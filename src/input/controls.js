@@ -129,7 +129,7 @@ export class InputController {
     // while ignoring interactive buttons cleanly!
     window.addEventListener('pointerdown', (e) => {
       if (!this.isGameplayActive()) return;
-      if (e.target && e.target.closest && e.target.closest('button, .ad-overlay')) return;
+      if (e.target && e.target.closest && e.target.closest('button, .apx-overlay')) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (this.pointerActive) return;
 

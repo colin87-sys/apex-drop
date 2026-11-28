@@ -34,7 +34,7 @@ const app = document.getElementById('app');
 
 // ---------- WebGL Scene & Sunlit Alpine Lighting ----------
 const canvas = document.createElement('canvas');
-canvas.className = 'ad-canvas';
+canvas.className = 'apx-canvas';
 app.appendChild(canvas);
 
 const renderer = new THREE.WebGLRenderer({
@@ -364,7 +364,7 @@ function handleEvents(events) {
   }
 }
 
-// Expose read-only inspection / testing helper for automated visual checks
+// Expose reapx-only inspection / testing helper for automated visual checks
 window.__apexDrop = {
   game,
   getState: () => uiState,

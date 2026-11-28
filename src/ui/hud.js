@@ -10,11 +10,11 @@ const VEHICLE_ICONS = {
 };
 
 const FEATURE_ICONS = {
-  rail: `<svg class="ad-f-ico" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 12L16 6M5 11v4M13 7.5V15"/></svg>`,
-  kicker: `<svg class="ad-f-ico" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 14Q10 14 15 4v10H2z"/></svg>`,
-  rings: `<svg class="ad-f-ico" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="9" cy="9" r="6"/><circle cx="9" cy="9" r="2.2"/></svg>`,
-  smash: `<svg class="ad-f-ico" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M9 2l2 4.5L16 6l-3.5 3.5L15 15l-6-2.5L3 15l2.5-5.5L2 6l5 .5z"/></svg>`,
-  pipe: `<svg class="ad-f-ico" viewBox="0 0 18 18" fill="currentColor"><path d="M9 1.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L9 13.3 4.4 15.8l.9-5.2L1.5 7l5.2-.7z"/></svg>`,
+  rail: `<svg class="apx-f-ico" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 12L16 6M5 11v4M13 7.5V15"/></svg>`,
+  kicker: `<svg class="apx-f-ico" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 14Q10 14 15 4v10H2z"/></svg>`,
+  rings: `<svg class="apx-f-ico" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="9" cy="9" r="6"/><circle cx="9" cy="9" r="2.2"/></svg>`,
+  smash: `<svg class="apx-f-ico" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M9 2l2 4.5L16 6l-3.5 3.5L15 15l-6-2.5L3 15l2.5-5.5L2 6l5 .5z"/></svg>`,
+  pipe: `<svg class="apx-f-ico" viewBox="0 0 18 18" fill="currentColor"><path d="M9 1.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L9 13.3 4.4 15.8l.9-5.2L1.5 7l5.2-.7z"/></svg>`,
 };
 
 const ICON_SOUND_ON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>`;
@@ -34,98 +34,98 @@ export class ApexHud {
 
   _buildDom() {
     this.layer = document.createElement('div');
-    this.layer.className = 'ad-hud-root';
+    this.layer.className = 'apx-hud-root';
     this.layer.innerHTML = `
       <!-- LIVE IN-GAME HUD -->
-      <div id="ad-hud" class="ad-hud hidden">
+      <div id="apx-hud" class="apx-hud hidden">
         <!-- Speed lines radial overlay -->
-        <div id="ad-speed-vignette" class="ad-speed-vignette"></div>
+        <div id="apx-speed-vignette" class="apx-speed-vignette"></div>
 
         <!-- TOP LEFT: Score, Distance & 3 Flow Shields -->
-        <div class="ad-top-left">
-          <div class="ad-score-block">
-            <div class="ad-label">SCORE</div>
-            <div id="ad-score" class="ad-score-val">0</div>
+        <div class="apx-top-left">
+          <div class="apx-score-block">
+            <div class="apx-label">SCORE</div>
+            <div id="apx-score" class="apx-score-val">0</div>
           </div>
-          <div class="ad-meta-row">
-            <span id="ad-dist" class="ad-dist-pill">0 m</span>
-            <div id="ad-shields" class="ad-shields" title="Flow Shields">
-              <span class="ad-shield on"></span>
-              <span class="ad-shield on"></span>
-              <span class="ad-shield on"></span>
+          <div class="apx-meta-row">
+            <span id="apx-dist" class="apx-dist-pill">0 m</span>
+            <div id="apx-shields" class="apx-shields" title="Flow Shields">
+              <span class="apx-shield on"></span>
+              <span class="apx-shield on"></span>
+              <span class="apx-shield on"></span>
             </div>
-            <span id="ad-shards" class="ad-shard-pill" title="Smash 3 repair crates to restore a Shield">REPAIR 0/3</span>
+            <span id="apx-shards" class="apx-shard-pill" title="Smash 3 repair crates to restore a Shield">REPAIR 0/3</span>
           </div>
 
           <!-- SSX + RIDERS REPUBLIC LIVE COMBO PILL (Cleanly anchored top-left under Score — never blocks the slope!) -->
-          <div id="ad-combo" class="ad-combo hidden">
-            <div class="ad-combo-top">
-              <span id="ad-combo-pts" class="ad-combo-pts">2,400</span>
-              <span id="ad-combo-mult" class="ad-combo-mult">×4</span>
+          <div id="apx-combo" class="apx-combo hidden">
+            <div class="apx-combo-top">
+              <span id="apx-combo-pts" class="apx-combo-pts">2,400</span>
+              <span id="apx-combo-mult" class="apx-combo-mult">×4</span>
             </div>
-            <div id="ad-combo-trick" class="ad-combo-trick">BACKFLIP + INDY GRAB</div>
-            <div class="ad-combo-timer"><div id="ad-combo-bar" class="ad-combo-bar"></div></div>
+            <div id="apx-combo-trick" class="apx-combo-trick">BACKFLIP + INDY GRAB</div>
+            <div class="apx-combo-timer"><div id="apx-combo-bar" class="apx-combo-bar"></div></div>
           </div>
         </div>
 
         <!-- TOP CENTER: Biome Strip + Live 3-Feature Strategic Fork Radar -->
-        <div class="ad-top-center">
-          <div class="ad-biome-strip">
-            <span id="ad-biome-name" class="ad-biome-name">BLUEBIRD SNOWPARK</span>
-            <span id="ad-tier-tag" class="ad-tier-tag">TIER 1</span>
-            <div class="ad-biome-progress"><div id="ad-biome-bar" class="ad-biome-bar"></div></div>
+        <div class="apx-top-center">
+          <div class="apx-biome-strip">
+            <span id="apx-biome-name" class="apx-biome-name">BLUEBIRD SNOWPARK</span>
+            <span id="apx-tier-tag" class="apx-tier-tag">TIER 1</span>
+            <div class="apx-biome-progress"><div id="apx-biome-bar" class="apx-biome-bar"></div></div>
           </div>
 
           <!-- 3-FEATURE STRATEGIC CHOICE RADAR -->
-          <div id="ad-radar" class="ad-radar hidden">
-            <div class="ad-radar-head">
+          <div id="apx-radar" class="apx-radar hidden">
+            <div class="apx-radar-head">
               <span>CHOOSE YOUR LINE</span>
-              <span id="ad-radar-dist" class="ad-radar-dist">95m</span>
+              <span id="apx-radar-dist" class="apx-radar-dist">95m</span>
             </div>
-            <div class="ad-radar-lanes">
-              <div id="ad-lane-0" class="ad-radar-lane"></div>
-              <div id="ad-lane-1" class="ad-radar-lane"></div>
-              <div id="ad-lane-2" class="ad-radar-lane"></div>
+            <div class="apx-radar-lanes">
+              <div id="apx-lane-0" class="apx-radar-lane"></div>
+              <div id="apx-lane-1" class="apx-radar-lane"></div>
+              <div id="apx-lane-2" class="apx-radar-lane"></div>
             </div>
           </div>
         </div>
 
         <!-- TOP RIGHT: Audio & Pause controls -->
-        <div class="ad-top-right">
-          <button id="ad-btn-mute" class="ad-icon-btn" title="Mute / Unmute [M]">${ICON_SOUND_ON}</button>
-          <button id="ad-btn-pause" class="ad-icon-btn" title="Pause [Esc]">${ICON_PAUSE}</button>
+        <div class="apx-top-right">
+          <button id="apx-btn-mute" class="apx-icon-btn" title="Mute / Unmute [M]">${ICON_SOUND_ON}</button>
+          <button id="apx-btn-pause" class="apx-icon-btn" title="Pause [Esc]">${ICON_PAUSE}</button>
         </div>
 
         <!-- RIGHT EDGE: Iconic SSX Tricky Vertical APEX Meter -->
-        <button id="ad-apex-meter" class="ad-apex-meter" title="Press [F] or Click when full for APEX OVERDRIVE!">
-          <div id="ad-apex-label" class="ad-apex-label">APEX</div>
-          <div id="ad-apex-rungs" class="ad-apex-rungs">
-            ${Array.from({ length: 12 }, (_, i) => `<div class="ad-rung" data-idx="${11 - i}"></div>`).join('')}
+        <button id="apx-apex-meter" class="apx-apex-meter" title="Press [F] or Click when full for APEX OVERDRIVE!">
+          <div id="apx-apex-label" class="apx-apex-label">APEX</div>
+          <div id="apx-apex-rungs" class="apx-apex-rungs">
+            ${Array.from({ length: 12 }, (_, i) => `<div class="apx-rung" data-idx="${11 - i}"></div>`).join('')}
           </div>
-          <div id="ad-apex-key" class="ad-apex-key">[F]</div>
+          <div id="apx-apex-key" class="apx-apex-key">[F]</div>
         </button>
 
         <!-- CENTER-BOTTOM ANNOUNCER CALLOUT TOAST & NON-OVERLAPPING BIOME TRANSITION -->
-        <div id="ad-toast" class="ad-toast hidden"></div>
-        <div id="ad-biome-banner" class="ad-biome-banner hidden">
-          <div id="ad-bb-title" class="ad-bb-title">RED ROCK CANYON</div>
-          <div id="ad-bb-sub" class="ad-bb-sub">OPTIMAL: DOWNHILL MTB [Q]</div>
+        <div id="apx-toast" class="apx-toast hidden"></div>
+        <div id="apx-biome-banner" class="apx-biome-banner hidden">
+          <div id="apx-bb-title" class="apx-bb-title">RED ROCK CANYON</div>
+          <div id="apx-bb-sub" class="apx-bb-sub">OPTIMAL: DOWNHILL MTB [Q]</div>
         </div>
 
         <!-- BOTTOM LEFT: 4-Vehicle Multi-Sport Dock + Optimal Swap Prompt -->
-        <div class="ad-bottom-left">
-          <div id="ad-swap-hint" class="ad-swap-hint hidden">
-            <span class="ad-swap-key">Q</span>
-            <span id="ad-swap-text">OPTIMAL: BIKE</span>
+        <div class="apx-bottom-left">
+          <div id="apx-swap-hint" class="apx-swap-hint hidden">
+            <span class="apx-swap-key">Q</span>
+            <span id="apx-swap-text">OPTIMAL: BIKE</span>
           </div>
-          <div class="ad-vehicle-dock" id="ad-vehicle-dock">
+          <div class="apx-vehicle-dock" id="apx-vehicle-dock">
             ${VEHICLE_ORDER.map((id) => {
               const v = VEHICLES[id];
               return `
-                <button class="ad-veh-btn" data-veh="${id}" style="--veh-col:${v.color}">
-                  <span class="ad-veh-key">${v.key}</span>
-                  <span class="ad-veh-ico">${VEHICLE_ICONS[id]}</span>
-                  <span class="ad-veh-name">${v.short}</span>
+                <button class="apx-veh-btn" data-veh="${id}" style="--veh-col:${v.color}">
+                  <span class="apx-veh-key">${v.key}</span>
+                  <span class="apx-veh-ico">${VEHICLE_ICONS[id]}</span>
+                  <span class="apx-veh-name">${v.short}</span>
                 </button>
               `;
             }).join('')}
@@ -133,55 +133,55 @@ export class ApexHud {
         </div>
 
         <!-- FIRST-SECONDS QUICK CONTROL HINT (auto-fades once riding) -->
-        <div id="ad-live-hint" class="ad-live-hint">
+        <div id="apx-live-hint" class="apx-live-hint">
           <span>SLIDE / <kbd>A</kbd><kbd>D</kbd> CARVE</span>
           <span>SWIPE UP / <kbd>SPACE</kbd> JUMP &amp; GRAB</span>
           <span><kbd>Q</kbd> SMART SWAP</span>
         </div>
 
         <!-- BOTTOM RIGHT: Riders Republic Italic KM/H Speedometer + Jump/Trick & Nitro Boost Pads -->
-        <div class="ad-bottom-right">
-          <div class="ad-speed-wrap">
-            <div class="ad-speed-unit">KM/H</div>
-            <div id="ad-speed" class="ad-speed-val">112</div>
+        <div class="apx-bottom-right">
+          <div class="apx-speed-wrap">
+            <div class="apx-speed-unit">KM/H</div>
+            <div id="apx-speed" class="apx-speed-val">112</div>
           </div>
-          <div class="ad-action-row">
-            <button id="ad-jump-btn" class="ad-jump-btn" title="Press or Hold [SPACE] to Jump / Grab">
+          <div class="apx-action-row">
+            <button id="apx-jump-btn" class="apx-jump-btn" title="Press or Hold [SPACE] to Jump / Grab">
               <span>JUMP</span>
               <small>GRAB</small>
             </button>
-            <button id="ad-boost-wrap" class="ad-boost-wrap" title="Hold [SHIFT] or Press for NITRO BOOST">
-              <span class="ad-boost-tag">NITRO <kbd>SHIFT</kbd></span>
-              <div class="ad-boost-track"><div id="ad-boost-bar" class="ad-boost-bar"></div></div>
+            <button id="apx-boost-wrap" class="apx-boost-wrap" title="Hold [SHIFT] or Press for NITRO BOOST">
+              <span class="apx-boost-tag">NITRO <kbd>SHIFT</kbd></span>
+              <div class="apx-boost-track"><div id="apx-boost-bar" class="apx-boost-bar"></div></div>
             </button>
           </div>
         </div>
       </div>
 
       <!-- TITLE SCREEN OVERLAY (Sits cleanly over live animated 3D mountain!) -->
-      <div id="ad-title" class="ad-overlay ad-title-screen">
-        <div class="ad-title-card">
-          <div class="ad-kicker-tag">ENDLESS MULTI-SPORT MOUNTAIN ARCADE</div>
-          <h1 class="ad-logo"><span class="ad-logo-apex">APEX</span><span class="ad-logo-drop">DROP</span></h1>
-          <p class="ad-tagline">
+      <div id="apx-title" class="apx-overlay apx-title-screen">
+        <div class="apx-title-card">
+          <div class="apx-kicker-tag">ENDLESS MULTI-SPORT MOUNTAIN ARCADE</div>
+          <h1 class="apx-logo"><span class="apx-logo-apex">APEX</span><span class="apx-logo-drop">DROP</span></h1>
+          <p class="apx-tagline">
             Carve sunlit peaks, pick your line at <strong>3-feature tactical forks</strong>, and morph mid-run between Snowboard, Skis, Downhill MTB &amp; Rocket Wingsuit.
           </p>
 
-          <div class="ad-picker-label">CHOOSE STARTING RIDE <span class="ad-picker-sub">(SWAP ANYTIME WITH 1–4 OR Q)</span></div>
-          <div class="ad-veh-picker" id="ad-title-picker">
+          <div class="apx-picker-label">CHOOSE STARTING RIDE <span class="apx-picker-sub">(SWAP ANYTIME WITH 1–4 OR Q)</span></div>
+          <div class="apx-veh-picker" id="apx-title-picker">
             ${VEHICLE_ORDER.map((id) => {
               const v = VEHICLES[id];
               return `
-                <button class="ad-pick-card ${id === 'board' ? 'selected' : ''}" data-pick="${id}" style="--veh-col:${v.color}">
-                  <div class="ad-pick-ico">${VEHICLE_ICONS[id]}</div>
-                  <div class="ad-pick-name">${v.name}</div>
-                  <div class="ad-pick-desc">${v.tagline}</div>
+                <button class="apx-pick-card ${id === 'board' ? 'selected' : ''}" data-pick="${id}" style="--veh-col:${v.color}">
+                  <div class="apx-pick-ico">${VEHICLE_ICONS[id]}</div>
+                  <div class="apx-pick-name">${v.name}</div>
+                  <div class="apx-pick-desc">${v.tagline}</div>
                 </button>
               `;
             }).join('')}
           </div>
 
-          <div class="ad-controls-bar">
+          <div class="apx-controls-bar">
             <span><kbd>A/D</kbd> or Drag: Carve &amp; Spin</span>
             <span><kbd>W/S</kbd> or Swipe: Flip &amp; Stomp</span>
             <span><kbd>SPACE</kbd> / Tap: Jump &amp; Grab</span>
@@ -190,42 +190,42 @@ export class ApexHud {
             <span><kbd>F</kbd> APEX ÜBER</span>
           </div>
 
-          <div class="ad-title-actions">
-            <button id="ad-btn-play" class="ad-primary-btn">DROP IN &nbsp;▸</button>
-            <div id="ad-best-pill" class="ad-best-pill">BEST: 0 PTS</div>
+          <div class="apx-title-actions">
+            <button id="apx-btn-play" class="apx-primary-btn">DROP IN &nbsp;▸</button>
+            <div id="apx-best-pill" class="apx-best-pill">BEST: 0 PTS</div>
           </div>
         </div>
       </div>
 
       <!-- PAUSE OVERLAY -->
-      <div id="ad-pause" class="ad-overlay hidden">
-        <div class="ad-modal">
+      <div id="apx-pause" class="apx-overlay hidden">
+        <div class="apx-modal">
           <h2>RUN PAUSED</h2>
-          <p class="ad-modal-sub">Catch your breath — the summit isn't going anywhere.</p>
-          <div class="ad-modal-btns">
-            <button id="ad-btn-resume" class="ad-primary-btn">RESUME</button>
-            <button id="ad-btn-restart-pause" class="ad-secondary-btn">RESTART</button>
+          <p class="apx-modal-sub">Catch your breath — the summit isn't going anywhere.</p>
+          <div class="apx-modal-btns">
+            <button id="apx-btn-resume" class="apx-primary-btn">RESUME</button>
+            <button id="apx-btn-restart-pause" class="apx-secondary-btn">RESTART</button>
           </div>
         </div>
       </div>
 
       <!-- RESULTS SUMMARY OVERLAY -->
-      <div id="ad-results" class="ad-overlay hidden">
-        <div class="ad-modal ad-results-modal">
-          <div id="ad-res-medal" class="ad-medal">GOLD RUN</div>
-          <h2 id="ad-res-score" class="ad-res-score">84,250</h2>
-          <div id="ad-res-newbest" class="ad-newbest hidden">★ NEW PERSONAL BEST!</div>
-          <div class="ad-res-grid">
-            <div class="ad-stat"><span>DISTANCE</span><strong id="ad-res-dist">1,420 m</strong></div>
-            <div class="ad-stat"><span>BEST COMBO</span><strong id="ad-res-combo">24,800</strong></div>
-            <div class="ad-stat"><span>BEST TRICK</span><strong id="ad-res-trick">CORK 720</strong></div>
-            <div class="ad-stat"><span>PERFECT SWAPS</span><strong id="ad-res-swaps">4</strong></div>
-            <div class="ad-stat"><span>SKY RINGS</span><strong id="ad-res-rings">7</strong></div>
-            <div class="ad-stat"><span>CRATES SMASHED</span><strong id="ad-res-crates">12</strong></div>
+      <div id="apx-results" class="apx-overlay hidden">
+        <div class="apx-modal apx-results-modal">
+          <div id="apx-res-medal" class="apx-medal">GOLD RUN</div>
+          <h2 id="apx-res-score" class="apx-res-score">84,250</h2>
+          <div id="apx-res-newbest" class="apx-newbest hidden">★ NEW PERSONAL BEST!</div>
+          <div class="apx-res-grid">
+            <div class="apx-stat"><span>DISTANCE</span><strong id="apx-res-dist">1,420 m</strong></div>
+            <div class="apx-stat"><span>BEST COMBO</span><strong id="apx-res-combo">24,800</strong></div>
+            <div class="apx-stat"><span>BEST TRICK</span><strong id="apx-res-trick">CORK 720</strong></div>
+            <div class="apx-stat"><span>PERFECT SWAPS</span><strong id="apx-res-swaps">4</strong></div>
+            <div class="apx-stat"><span>SKY RINGS</span><strong id="apx-res-rings">7</strong></div>
+            <div class="apx-stat"><span>CRATES SMASHED</span><strong id="apx-res-crates">12</strong></div>
           </div>
-          <div class="ad-modal-btns">
-            <button id="ad-btn-retry" class="ad-primary-btn">DROP AGAIN [SPACE]</button>
-            <button id="ad-btn-menu" class="ad-secondary-btn">CHANGE RIDE</button>
+          <div class="apx-modal-btns">
+            <button id="apx-btn-retry" class="apx-primary-btn">DROP AGAIN [SPACE]</button>
+            <button id="apx-btn-menu" class="apx-secondary-btn">CHANGE RIDE</button>
           </div>
         </div>
       </div>
@@ -234,47 +234,47 @@ export class ApexHud {
 
     // Cache fast HUD elements
     this.el = {
-      hud: this.layer.querySelector('#ad-hud'),
-      title: this.layer.querySelector('#ad-title'),
-      pause: this.layer.querySelector('#ad-pause'),
-      results: this.layer.querySelector('#ad-results'),
-      score: this.layer.querySelector('#ad-score'),
-      dist: this.layer.querySelector('#ad-dist'),
-      shields: this.layer.querySelector('#ad-shields'),
-      shards: this.layer.querySelector('#ad-shards'),
-      biomeName: this.layer.querySelector('#ad-biome-name'),
-      tierTag: this.layer.querySelector('#ad-tier-tag'),
-      biomeBar: this.layer.querySelector('#ad-biome-bar'),
-      radar: this.layer.querySelector('#ad-radar'),
-      radarDist: this.layer.querySelector('#ad-radar-dist'),
+      hud: this.layer.querySelector('#apx-hud'),
+      title: this.layer.querySelector('#apx-title'),
+      pause: this.layer.querySelector('#apx-pause'),
+      results: this.layer.querySelector('#apx-results'),
+      score: this.layer.querySelector('#apx-score'),
+      dist: this.layer.querySelector('#apx-dist'),
+      shields: this.layer.querySelector('#apx-shields'),
+      shards: this.layer.querySelector('#apx-shards'),
+      biomeName: this.layer.querySelector('#apx-biome-name'),
+      tierTag: this.layer.querySelector('#apx-tier-tag'),
+      biomeBar: this.layer.querySelector('#apx-biome-bar'),
+      radar: this.layer.querySelector('#apx-radar'),
+      radarDist: this.layer.querySelector('#apx-radar-dist'),
       lanes: [
-        this.layer.querySelector('#ad-lane-0'),
-        this.layer.querySelector('#ad-lane-1'),
-        this.layer.querySelector('#ad-lane-2'),
+        this.layer.querySelector('#apx-lane-0'),
+        this.layer.querySelector('#apx-lane-1'),
+        this.layer.querySelector('#apx-lane-2'),
       ],
-      combo: this.layer.querySelector('#ad-combo'),
-      comboPts: this.layer.querySelector('#ad-combo-pts'),
-      comboMult: this.layer.querySelector('#ad-combo-mult'),
-      comboTrick: this.layer.querySelector('#ad-combo-trick'),
-      comboBar: this.layer.querySelector('#ad-combo-bar'),
-      apexMeter: this.layer.querySelector('#ad-apex-meter'),
-      apexLabel: this.layer.querySelector('#ad-apex-label'),
-      apexRungs: Array.from(this.layer.querySelectorAll('.ad-rung')),
-      toast: this.layer.querySelector('#ad-toast'),
-      biomeBanner: this.layer.querySelector('#ad-biome-banner'),
-      bbTitle: this.layer.querySelector('#ad-bb-title'),
-      bbSub: this.layer.querySelector('#ad-bb-sub'),
-      swapHint: this.layer.querySelector('#ad-swap-hint'),
-      swapText: this.layer.querySelector('#ad-swap-text'),
-      vehBtns: Array.from(this.layer.querySelectorAll('.ad-veh-btn')),
-      speed: this.layer.querySelector('#ad-speed'),
-      boostBar: this.layer.querySelector('#ad-boost-bar'),
-      boostWrap: this.layer.querySelector('#ad-boost-wrap'),
-      jumpBtn: this.layer.querySelector('#ad-jump-btn'),
-      liveHint: this.layer.querySelector('#ad-live-hint'),
-      speedVignette: this.layer.querySelector('#ad-speed-vignette'),
-      bestPill: this.layer.querySelector('#ad-best-pill'),
-      btnMute: this.layer.querySelector('#ad-btn-mute'),
+      combo: this.layer.querySelector('#apx-combo'),
+      comboPts: this.layer.querySelector('#apx-combo-pts'),
+      comboMult: this.layer.querySelector('#apx-combo-mult'),
+      comboTrick: this.layer.querySelector('#apx-combo-trick'),
+      comboBar: this.layer.querySelector('#apx-combo-bar'),
+      apexMeter: this.layer.querySelector('#apx-apex-meter'),
+      apexLabel: this.layer.querySelector('#apx-apex-label'),
+      apexRungs: Array.from(this.layer.querySelectorAll('.apx-rung')),
+      toast: this.layer.querySelector('#apx-toast'),
+      biomeBanner: this.layer.querySelector('#apx-biome-banner'),
+      bbTitle: this.layer.querySelector('#apx-bb-title'),
+      bbSub: this.layer.querySelector('#apx-bb-sub'),
+      swapHint: this.layer.querySelector('#apx-swap-hint'),
+      swapText: this.layer.querySelector('#apx-swap-text'),
+      vehBtns: Array.from(this.layer.querySelectorAll('.apx-veh-btn')),
+      speed: this.layer.querySelector('#apx-speed'),
+      boostBar: this.layer.querySelector('#apx-boost-bar'),
+      boostWrap: this.layer.querySelector('#apx-boost-wrap'),
+      jumpBtn: this.layer.querySelector('#apx-jump-btn'),
+      liveHint: this.layer.querySelector('#apx-live-hint'),
+      speedVignette: this.layer.querySelector('#apx-speed-vignette'),
+      bestPill: this.layer.querySelector('#apx-best-pill'),
+      btnMute: this.layer.querySelector('#apx-btn-mute'),
     };
 
     this._bindButtons();
@@ -282,21 +282,21 @@ export class ApexHud {
 
   _bindButtons() {
     // Title vehicle picker
-    this.layer.querySelectorAll('.ad-pick-card').forEach((btn) => {
+    this.layer.querySelectorAll('.apx-pick-card').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.pick;
         this.selectedStartVehicle = id;
-        this.layer.querySelectorAll('.ad-pick-card').forEach((b) => b.classList.toggle('selected', b === btn));
+        this.layer.querySelectorAll('.apx-pick-card').forEach((b) => b.classList.toggle('selected', b === btn));
         if (this.cb.onSelectStartVehicle) this.cb.onSelectStartVehicle(id);
       });
     });
 
-    this.layer.querySelector('#ad-btn-play').addEventListener('click', () => this.cb.onPlay(this.selectedStartVehicle));
-    this.layer.querySelector('#ad-btn-pause').addEventListener('click', () => this.cb.onPause());
-    this.layer.querySelector('#ad-btn-resume').addEventListener('click', () => this.cb.onResume());
-    this.layer.querySelector('#ad-btn-restart-pause').addEventListener('click', () => this.cb.onRestart());
-    this.layer.querySelector('#ad-btn-retry').addEventListener('click', () => this.cb.onRestart());
-    this.layer.querySelector('#ad-btn-menu').addEventListener('click', () => this.cb.onShowTitle());
+    this.layer.querySelector('#apx-btn-play').addEventListener('click', () => this.cb.onPlay(this.selectedStartVehicle));
+    this.layer.querySelector('#apx-btn-pause').addEventListener('click', () => this.cb.onPause());
+    this.layer.querySelector('#apx-btn-resume').addEventListener('click', () => this.cb.onResume());
+    this.layer.querySelector('#apx-btn-restart-pause').addEventListener('click', () => this.cb.onRestart());
+    this.layer.querySelector('#apx-btn-retry').addEventListener('click', () => this.cb.onRestart());
+    this.layer.querySelector('#apx-btn-menu').addEventListener('click', () => this.cb.onShowTitle());
 
     this.el.btnMute.addEventListener('click', () => {
       const muted = this.cb.onToggleMute();
@@ -350,15 +350,15 @@ export class ApexHud {
     this.el.results.classList.toggle('hidden', state !== 'results');
 
     if (state === 'results' && summary) {
-      this.layer.querySelector('#ad-res-medal').textContent = `${summary.medal} RUN`;
-      this.layer.querySelector('#ad-res-score').textContent = summary.score.toLocaleString();
-      this.layer.querySelector('#ad-res-newbest').classList.toggle('hidden', !isNewBest);
-      this.layer.querySelector('#ad-res-dist').textContent = `${summary.distance.toLocaleString()} m`;
-      this.layer.querySelector('#ad-res-combo').textContent = summary.bestCombo.toLocaleString();
-      this.layer.querySelector('#ad-res-trick').textContent = summary.bestTrickName;
-      this.layer.querySelector('#ad-res-swaps').textContent = String(summary.perfectSwaps);
-      this.layer.querySelector('#ad-res-rings').textContent = String(summary.ringsPassed);
-      this.layer.querySelector('#ad-res-crates').textContent = String(summary.cratesSmashed);
+      this.layer.querySelector('#apx-res-medal').textContent = `${summary.medal} RUN`;
+      this.layer.querySelector('#apx-res-score').textContent = summary.score.toLocaleString();
+      this.layer.querySelector('#apx-res-newbest').classList.toggle('hidden', !isNewBest);
+      this.layer.querySelector('#apx-res-dist').textContent = `${summary.distance.toLocaleString()} m`;
+      this.layer.querySelector('#apx-res-combo').textContent = summary.bestCombo.toLocaleString();
+      this.layer.querySelector('#apx-res-trick').textContent = summary.bestTrickName;
+      this.layer.querySelector('#apx-res-swaps').textContent = String(summary.perfectSwaps);
+      this.layer.querySelector('#apx-res-rings').textContent = String(summary.ringsPassed);
+      this.layer.querySelector('#apx-res-crates').textContent = String(summary.cratesSmashed);
     }
   }
 
@@ -434,9 +434,9 @@ export class ApexHud {
         laneEl.classList.toggle('aligned', i === activeLane);
         const optVeh = VEHICLES[feat.optimal];
         laneEl.innerHTML = `
-          <div class="ad-rl-top">${FEATURE_ICONS[feat.type]} ${feat.short}</div>
-          <div class="ad-rl-sub">${feat.tag}</div>
-          <div class="ad-rl-veh">${optVeh ? optVeh.short : ''}</div>
+          <div class="apx-rl-top">${FEATURE_ICONS[feat.type]} ${feat.short}</div>
+          <div class="apx-rl-sub">${feat.tag}</div>
+          <div class="apx-rl-veh">${optVeh ? optVeh.short : ''}</div>
         `;
       }
     } else {

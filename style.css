@@ -36,14 +36,14 @@ body,
   color: var(--snow);
 }
 
-.ad-canvas {
+.apx-canvas {
   display: block;
   width: 100%;
   height: 100%;
   touch-action: none;
 }
 
-.ad-hud-root {
+.apx-hud-root {
   position: fixed;
   inset: 0;
   pointer-events: none;
@@ -55,7 +55,7 @@ body,
 }
 
 /* ---------- SPEED VIGNETTE ---------- */
-.ad-speed-vignette {
+.apx-speed-vignette {
   position: fixed;
   inset: 0;
   pointer-events: none;
@@ -63,12 +63,12 @@ body,
   transition: opacity 0.15s ease;
   background: radial-gradient(circle at 50% 50%, transparent 56%, rgba(255, 255, 255, 0.24) 100%);
 }
-.ad-speed-vignette.apex {
+.apx-speed-vignette.apex {
   background: radial-gradient(circle at 50% 50%, transparent 50%, rgba(255, 165, 0, 0.36) 100%);
 }
 
 /* ---------- TOP LEFT: Score, Distance & Shields ---------- */
-.ad-top-left {
+.apx-top-left {
   position: fixed;
   top: 18px;
   left: 22px;
@@ -77,13 +77,13 @@ body,
   gap: 8px;
 }
 
-.ad-score-block {
+.apx-score-block {
   display: flex;
   flex-direction: column;
   line-height: 1;
 }
 
-.ad-label {
+.apx-label {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.18em;
@@ -91,7 +91,7 @@ body,
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.55);
 }
 
-.ad-score-val {
+.apx-score-val {
   font-family: var(--font-display);
   font-size: clamp(28px, 3.6vw, 44px);
   font-style: italic;
@@ -101,14 +101,14 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-.ad-meta-row {
+.apx-meta-row {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
-.ad-dist-pill,
-.ad-shard-pill {
+.apx-dist-pill,
+.apx-shard-pill {
   background: var(--ink-glass);
   backdrop-filter: blur(8px);
   padding: 4px 10px;
@@ -120,11 +120,11 @@ body,
   color: #e8f4ff;
 }
 
-.ad-shard-pill {
+.apx-shard-pill {
   color: var(--emerald);
 }
 
-.ad-shields {
+.apx-shields {
   display: flex;
   gap: 6px;
   background: var(--ink-glass);
@@ -133,7 +133,7 @@ body,
   border-radius: 6px;
 }
 
-.ad-shield {
+.apx-shield {
   width: 14px;
   height: 14px;
   transform: rotate(45deg);
@@ -142,13 +142,13 @@ body,
   transition: transform 0.2s ease, background 0.2s ease;
 }
 
-.ad-shield.on {
+.apx-shield.on {
   background: linear-gradient(135deg, #22f59e, #00d4ff);
   box-shadow: 0 0 10px rgba(16, 232, 138, 0.7);
 }
 
 /* ---------- TOP CENTER: Biome + 3-Feature Tactical Radar + SSX Combo ---------- */
-.ad-top-center {
+.apx-top-center {
   position: fixed;
   top: 14px;
   left: 50%;
@@ -160,7 +160,7 @@ body,
   width: min(560px, calc(100vw - 180px));
 }
 
-.ad-biome-strip {
+.apx-biome-strip {
   position: relative;
   display: flex;
   align-items: center;
@@ -172,14 +172,14 @@ body,
   overflow: hidden;
 }
 
-.ad-biome-name {
+.apx-biome-name {
   font-weight: 700;
   font-size: 13px;
   letter-spacing: 0.14em;
   color: #ffffff;
 }
 
-.ad-tier-tag {
+.apx-tier-tag {
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
@@ -189,7 +189,7 @@ body,
   color: #fff;
 }
 
-.ad-biome-progress {
+.apx-biome-progress {
   position: absolute;
   left: 0;
   right: 0;
@@ -198,14 +198,14 @@ body,
   background: rgba(255, 255, 255, 0.16);
 }
 
-.ad-biome-bar {
+.apx-biome-bar {
   height: 100%;
   width: 0%;
   background: linear-gradient(90deg, var(--cyan), var(--gold));
 }
 
 /* LIVE 3-FEATURE RADAR */
-.ad-radar {
+.apx-radar {
   width: 100%;
   background: rgba(10, 18, 32, 0.82);
   backdrop-filter: blur(10px);
@@ -214,7 +214,7 @@ body,
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
 }
 
-.ad-radar-head {
+.apx-radar-head {
   display: flex;
   justify-content: space-between;
   font-size: 10px;
@@ -225,18 +225,18 @@ body,
   padding: 0 3px;
 }
 
-.ad-radar-dist {
+.apx-radar-dist {
   font-family: var(--font-mono);
   color: var(--gold);
 }
 
-.ad-radar-lanes {
+.apx-radar-lanes {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 7px;
 }
 
-.ad-radar-lane {
+.apx-radar-lane {
   background: rgba(255, 255, 255, 0.08);
   border-radius: 7px;
   padding: 6px 8px;
@@ -245,13 +245,13 @@ body,
   transition: transform 0.12s ease, background 0.12s ease;
 }
 
-.ad-radar-lane.aligned {
+.apx-radar-lane.aligned {
   background: rgba(255, 255, 255, 0.22);
   transform: translateY(-2px) scale(1.03);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
 
-.ad-rl-top {
+.apx-rl-top {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -262,21 +262,21 @@ body,
   color: #ffffff;
 }
 
-.ad-f-ico {
+.apx-f-ico {
   width: 14px;
   height: 14px;
   color: var(--lane-col, #00e5ff);
   flex-shrink: 0;
 }
 
-.ad-rl-sub {
+.apx-rl-sub {
   font-size: 10px;
   font-weight: 700;
   color: var(--lane-col, #00e5ff);
   margin-top: 2px;
 }
 
-.ad-rl-veh {
+.apx-rl-veh {
   font-family: var(--font-mono);
   font-size: 9px;
   color: rgba(255, 255, 255, 0.72);
@@ -284,7 +284,7 @@ body,
 }
 
 /* SSX + RIDERS REPUBLIC COMBO BANNER (Cleanly anchored top-left under Score!) */
-.ad-combo {
+.apx-combo {
   margin-top: 4px;
   background: linear-gradient(135deg, rgba(14, 24, 44, 0.88), rgba(24, 38, 66, 0.84));
   backdrop-filter: blur(8px);
@@ -297,7 +297,7 @@ body,
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.38);
 }
 
-.ad-combo-top {
+.apx-combo-top {
   display: flex;
   align-items: baseline;
   justify-content: flex-start;
@@ -305,7 +305,7 @@ body,
   line-height: 1;
 }
 
-.ad-combo-pts {
+.apx-combo-pts {
   font-family: var(--font-display);
   font-style: italic;
   font-size: 26px;
@@ -313,7 +313,7 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-.ad-combo-mult {
+.apx-combo-mult {
   font-family: var(--font-display);
   font-style: italic;
   font-size: 26px;
@@ -321,7 +321,7 @@ body,
   text-shadow: 0 2px 10px rgba(255, 196, 0, 0.55);
 }
 
-.ad-combo-trick {
+.apx-combo-trick {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -332,7 +332,7 @@ body,
   text-overflow: ellipsis;
 }
 
-.ad-combo-timer {
+.apx-combo-timer {
   height: 4px;
   margin-top: 6px;
   border-radius: 99px;
@@ -340,13 +340,13 @@ body,
   overflow: hidden;
 }
 
-.ad-combo-bar {
+.apx-combo-bar {
   height: 100%;
   background: linear-gradient(90deg, var(--solar), var(--gold));
 }
 
 /* ---------- TOP RIGHT: Controls ---------- */
-.ad-top-right {
+.apx-top-right {
   position: fixed;
   top: 18px;
   right: 22px;
@@ -355,7 +355,7 @@ body,
   pointer-events: auto;
 }
 
-.ad-icon-btn {
+.apx-icon-btn {
   width: 40px;
   height: 40px;
   border: 0;
@@ -370,13 +370,13 @@ body,
   transition: transform 0.12s ease, background 0.12s ease;
 }
 
-.ad-icon-btn:hover {
+.apx-icon-btn:hover {
   background: var(--ink-strong);
   transform: scale(1.06);
 }
 
 /* ---------- RIGHT EDGE: SSX TRICKY VERTICAL APEX METER ---------- */
-.ad-apex-meter {
+.apx-apex-meter {
   position: fixed;
   right: 22px;
   top: 50%;
@@ -396,24 +396,24 @@ body,
   transition: transform 0.15s ease;
 }
 
-.ad-apex-meter:hover {
+.apx-apex-meter:hover {
   transform: translateY(-50%) scale(1.05);
 }
 
-.ad-apex-label {
+.apx-apex-label {
   font-family: var(--font-display);
   font-size: 11px;
   letter-spacing: 0.08em;
   color: var(--gold);
 }
 
-.ad-apex-rungs {
+.apx-apex-rungs {
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
-.ad-rung {
+.apx-rung {
   width: 22px;
   height: 9px;
   border-radius: 3px;
@@ -421,31 +421,31 @@ body,
   transition: background 0.12s ease, box-shadow 0.12s ease;
 }
 
-.ad-rung.lit {
+.apx-rung.lit {
   background: var(--gold);
   box-shadow: 0 0 8px rgba(255, 196, 0, 0.7);
 }
-.ad-rung[data-idx="8"].lit,
-.ad-rung[data-idx="9"].lit {
+.apx-rung[data-idx="8"].lit,
+.apx-rung[data-idx="9"].lit {
   background: var(--solar);
   box-shadow: 0 0 10px rgba(255, 107, 26, 0.8);
 }
-.ad-rung[data-idx="10"].lit,
-.ad-rung[data-idx="11"].lit {
+.apx-rung[data-idx="10"].lit,
+.apx-rung[data-idx="11"].lit {
   background: var(--crimson);
   box-shadow: 0 0 12px rgba(255, 51, 85, 0.9);
 }
 
-.ad-apex-meter.ready {
+.apx-apex-meter.ready {
   animation: apexPulse 0.65s ease-in-out infinite alternate;
   background: rgba(255, 107, 26, 0.88);
 }
-.ad-apex-meter.active {
+.apx-apex-meter.active {
   background: rgba(255, 51, 85, 0.92);
   box-shadow: 0 0 28px rgba(255, 107, 26, 0.8);
 }
 
-.ad-apex-key {
+.apx-apex-key {
   font-family: var(--font-mono);
   font-size: 10px;
   font-weight: 700;
@@ -464,7 +464,7 @@ body,
 }
 
 /* ---------- ANNOUNCER CALLOUT TOAST & NON-OVERLAPPING BIOME BANNER ---------- */
-.ad-toast {
+.apx-toast {
   position: fixed;
   left: 50%;
   bottom: 112px;
@@ -482,12 +482,12 @@ body,
   white-space: nowrap;
 }
 
-.ad-toast.big {
+.apx-toast.big {
   font-size: 23px;
   padding: 9px 22px;
 }
 
-.ad-toast.pop {
+.apx-toast.pop {
   animation: toastPop 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -502,7 +502,7 @@ body,
   }
 }
 
-.ad-biome-banner {
+.apx-biome-banner {
   position: fixed;
   left: 50%;
   bottom: 20px;
@@ -516,7 +516,7 @@ body,
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
 }
 
-.ad-bb-title {
+.apx-bb-title {
   font-family: var(--font-display);
   font-style: italic;
   font-size: clamp(18px, 2.3vw, 24px);
@@ -525,7 +525,7 @@ body,
   line-height: 1.05;
 }
 
-.ad-bb-sub {
+.apx-bb-sub {
   display: inline-block;
   margin-top: 5px;
   padding: 3px 11px;
@@ -538,7 +538,7 @@ body,
 }
 
 /* ---------- BOTTOM LEFT: 4-VEHICLE MULTI-SPORT DOCK ---------- */
-.ad-bottom-left {
+.apx-bottom-left {
   position: fixed;
   left: 22px;
   bottom: 20px;
@@ -548,7 +548,7 @@ body,
   pointer-events: auto;
 }
 
-.ad-swap-hint {
+.apx-swap-hint {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -565,7 +565,7 @@ body,
   animation: swapBounce 0.7s ease-in-out infinite alternate;
 }
 
-.ad-swap-key {
+.apx-swap-key {
   background: var(--swap-col, var(--gold));
   color: var(--ink);
   font-family: var(--font-mono);
@@ -583,12 +583,12 @@ body,
   }
 }
 
-.ad-vehicle-dock {
+.apx-vehicle-dock {
   display: flex;
   gap: 8px;
 }
 
-.ad-veh-btn {
+.apx-veh-btn {
   position: relative;
   border: 0;
   width: 68px;
@@ -605,25 +605,25 @@ body,
   transition: transform 0.12s ease;
 }
 
-.ad-veh-btn:hover {
+.apx-veh-btn:hover {
   transform: translateY(-2px);
   color: #ffffff;
 }
 
-.ad-veh-btn.active {
+.apx-veh-btn.active {
   background: #ffffff;
   color: var(--ink) !important;
   transform: translateY(-4px);
   box-shadow: inset 0 -4px 0 var(--veh-col), 0 8px 20px rgba(0, 0, 0, 0.35);
 }
 
-.ad-veh-btn.recommended:not(.active) {
+.apx-veh-btn.recommended:not(.active) {
   background: rgba(12, 20, 36, 0.92);
   color: #ffffff;
   box-shadow: inset 0 -3px 0 var(--veh-col), 0 0 18px rgba(255, 196, 0, 0.45);
 }
 
-.ad-veh-key {
+.apx-veh-key {
   position: absolute;
   top: 4px;
   left: 6px;
@@ -633,20 +633,20 @@ body,
   opacity: 0.65;
 }
 
-.ad-veh-ico {
+.apx-veh-ico {
   width: 26px;
   height: 26px;
   display: block;
 }
 
-.ad-veh-name {
+.apx-veh-name {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
 }
 
 /* ---------- BOTTOM RIGHT: Riders Republic Speedometer + Nitro ---------- */
-.ad-bottom-right {
+.apx-bottom-right {
   position: fixed;
   right: 22px;
   bottom: 20px;
@@ -657,12 +657,12 @@ body,
   pointer-events: auto;
 }
 
-.ad-speed-wrap {
+.apx-speed-wrap {
   text-align: right;
   line-height: 0.95;
 }
 
-.ad-speed-unit {
+.apx-speed-unit {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -670,7 +670,7 @@ body,
   text-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
 }
 
-.ad-speed-val {
+.apx-speed-val {
   font-family: var(--font-display);
   font-style: italic;
   font-size: clamp(36px, 4.4vw, 54px);
@@ -679,7 +679,7 @@ body,
   font-variant-numeric: tabular-nums;
 }
 
-.ad-boost-wrap {
+.apx-boost-wrap {
   border: 0;
   cursor: pointer;
   background: var(--ink-glass);
@@ -692,14 +692,14 @@ body,
   color: #ffffff;
 }
 
-.ad-boost-tag {
+.apx-boost-tag {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.1em;
   white-space: nowrap;
 }
 
-.ad-boost-tag kbd {
+.apx-boost-tag kbd {
   font-family: var(--font-mono);
   background: rgba(255, 255, 255, 0.16);
   padding: 1px 5px;
@@ -707,7 +707,7 @@ body,
   font-size: 10px;
 }
 
-.ad-boost-track {
+.apx-boost-track {
   width: 122px;
   height: 10px;
   border-radius: 99px;
@@ -715,20 +715,20 @@ body,
   overflow: hidden;
 }
 
-.ad-boost-bar {
+.apx-boost-bar {
   height: 100%;
   width: 65%;
   background: linear-gradient(90deg, var(--solar), var(--gold));
   transition: width 0.06s linear;
 }
 
-.ad-boost-wrap.boosting .ad-boost-bar {
+.apx-boost-wrap.boosting .apx-boost-bar {
   background: linear-gradient(90deg, var(--cyan), #ffffff);
   box-shadow: 0 0 14px var(--cyan);
 }
 
 /* ---------- TITLE, PAUSE & RESULTS OVERLAYS ---------- */
-.ad-overlay {
+.apx-overlay {
   position: fixed;
   inset: 0;
   display: grid;
@@ -738,7 +738,7 @@ body,
   background: linear-gradient(180deg, rgba(10, 26, 56, 0.22) 0%, rgba(10, 20, 38, 0.62) 100%);
 }
 
-.ad-title-card {
+.apx-title-card {
   width: min(780px, 100%);
   background: rgba(11, 20, 36, 0.82);
   backdrop-filter: blur(14px);
@@ -748,7 +748,7 @@ body,
   text-align: center;
 }
 
-.ad-kicker-tag {
+.apx-kicker-tag {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.24em;
@@ -756,7 +756,7 @@ body,
   margin-bottom: 4px;
 }
 
-.ad-logo {
+.apx-logo {
   margin: 0;
   font-family: var(--font-display);
   font-style: italic;
@@ -765,18 +765,18 @@ body,
   letter-spacing: -0.02em;
 }
 
-.ad-logo-apex {
+.apx-logo-apex {
   color: #ffffff;
   text-shadow: 0 5px 0 #0d63d8;
 }
 
-.ad-logo-drop {
+.apx-logo-drop {
   color: var(--solar);
   margin-left: 8px;
   text-shadow: 0 5px 0 #7a2308;
 }
 
-.ad-tagline {
+.apx-tagline {
   margin: 12px auto 20px;
   max-width: 580px;
   font-size: 15px;
@@ -784,7 +784,7 @@ body,
   color: rgba(235, 245, 255, 0.88);
 }
 
-.ad-picker-label {
+.apx-picker-label {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -792,19 +792,19 @@ body,
   margin-bottom: 10px;
 }
 
-.ad-picker-sub {
+.apx-picker-sub {
   color: var(--cyan);
   font-weight: 600;
 }
 
-.ad-veh-picker {
+.apx-veh-picker {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 10px;
   margin-bottom: 18px;
 }
 
-.ad-pick-card {
+.apx-pick-card {
   border: 0;
   cursor: pointer;
   background: rgba(255, 255, 255, 0.08);
@@ -816,12 +816,12 @@ body,
   transition: transform 0.15s ease, background 0.15s ease;
 }
 
-.ad-pick-card:hover {
+.apx-pick-card:hover {
   background: rgba(255, 255, 255, 0.15);
   transform: translateY(-2px);
 }
 
-.ad-pick-card.selected {
+.apx-pick-card.selected {
   background: #ffffff;
   color: var(--ink);
   border-bottom-color: var(--veh-col);
@@ -829,26 +829,26 @@ body,
   box-shadow: 0 12px 26px rgba(0, 0, 0, 0.35);
 }
 
-.ad-pick-ico {
+.apx-pick-ico {
   width: 32px;
   height: 32px;
   margin: 0 auto 6px;
 }
 
-.ad-pick-name {
+.apx-pick-name {
   font-family: var(--font-display);
   font-size: 13px;
   letter-spacing: 0.02em;
 }
 
-.ad-pick-desc {
+.apx-pick-desc {
   font-size: 11px;
   opacity: 0.78;
   margin-top: 3px;
   line-height: 1.25;
 }
 
-.ad-controls-bar {
+.apx-controls-bar {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -861,7 +861,7 @@ body,
   margin-bottom: 20px;
 }
 
-.ad-controls-bar kbd {
+.apx-controls-bar kbd {
   font-family: var(--font-mono);
   font-weight: 700;
   background: rgba(255, 255, 255, 0.18);
@@ -871,7 +871,7 @@ body,
   margin-right: 4px;
 }
 
-.ad-title-actions {
+.apx-title-actions {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -879,7 +879,7 @@ body,
   flex-wrap: wrap;
 }
 
-.ad-primary-btn {
+.apx-primary-btn {
   border: 0;
   cursor: pointer;
   font-family: var(--font-display);
@@ -894,12 +894,12 @@ body,
   transition: transform 0.14s ease, filter 0.14s ease;
 }
 
-.ad-primary-btn:hover {
+.apx-primary-btn:hover {
   transform: translateY(-2px) scale(1.03);
   filter: brightness(1.08);
 }
 
-.ad-secondary-btn {
+.apx-secondary-btn {
   border: 0;
   cursor: pointer;
   font-family: var(--font-display);
@@ -911,11 +911,11 @@ body,
   transition: background 0.14s ease;
 }
 
-.ad-secondary-btn:hover {
+.apx-secondary-btn:hover {
   background: rgba(255, 255, 255, 0.24);
 }
 
-.ad-best-pill {
+.apx-best-pill {
   font-family: var(--font-mono);
   font-size: 13px;
   font-weight: 700;
@@ -926,7 +926,7 @@ body,
 }
 
 /* PAUSE & RESULTS MODALS */
-.ad-modal {
+.apx-modal {
   width: min(520px, 100%);
   background: rgba(11, 20, 36, 0.9);
   backdrop-filter: blur(14px);
@@ -936,19 +936,19 @@ body,
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
 }
 
-.ad-modal h2 {
+.apx-modal h2 {
   margin: 0;
   font-family: var(--font-display);
   font-style: italic;
   font-size: 32px;
 }
 
-.ad-modal-sub {
+.apx-modal-sub {
   color: rgba(235, 245, 255, 0.78);
   margin: 8px 0 22px;
 }
 
-.ad-medal {
+.apx-medal {
   display: inline-block;
   font-family: var(--font-mono);
   font-size: 12px;
@@ -961,13 +961,13 @@ body,
   margin-bottom: 8px;
 }
 
-.ad-res-score {
+.apx-res-score {
   font-size: 52px !important;
   color: #ffffff;
   text-shadow: 0 4px 0 #0d63d8;
 }
 
-.ad-newbest {
+.apx-newbest {
   color: var(--emerald);
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -975,14 +975,14 @@ body,
   margin-top: 4px;
 }
 
-.ad-res-grid {
+.apx-res-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 10px;
   margin: 20px 0 24px;
 }
 
-.ad-stat {
+.apx-stat {
   background: rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   padding: 10px 8px;
@@ -991,33 +991,33 @@ body,
   gap: 4px;
 }
 
-.ad-stat span {
+.apx-stat span {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.12em;
   color: rgba(255, 255, 255, 0.65);
 }
 
-.ad-stat strong {
+.apx-stat strong {
   font-family: var(--font-mono);
   font-size: 14px;
   color: #ffffff;
 }
 
-.ad-modal-btns {
+.apx-modal-btns {
   display: flex;
   justify-content: center;
   gap: 12px;
   flex-wrap: wrap;
 }
 
-.ad-action-row {
+.apx-action-row {
   display: flex;
   align-items: stretch;
   gap: 8px;
 }
 
-.ad-jump-btn {
+.apx-jump-btn {
   border: 0;
   cursor: pointer;
   background: linear-gradient(135deg, #00c2ff, #0077ff);
@@ -1033,24 +1033,24 @@ body,
   transition: transform 0.1s ease;
 }
 
-.ad-jump-btn:active {
+.apx-jump-btn:active {
   transform: scale(0.94);
 }
 
-.ad-jump-btn span {
+.apx-jump-btn span {
   font-family: var(--font-display);
   font-size: 13px;
   letter-spacing: 0.04em;
 }
 
-.ad-jump-btn small {
+.apx-jump-btn small {
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.1em;
   opacity: 0.88;
 }
 
-.ad-live-hint {
+.apx-live-hint {
   position: fixed;
   left: 50%;
   top: 138px;
@@ -1071,7 +1071,7 @@ body,
   white-space: nowrap;
 }
 
-.ad-live-hint kbd {
+.apx-live-hint kbd {
   font-family: var(--font-mono);
   background: rgba(255, 255, 255, 0.2);
   color: #ffffff;
@@ -1082,104 +1082,104 @@ body,
 
 /* ---------- RESPONSIVE COMPACT MOBILE PORTRAIT LAYOUT ---------- */
 @media (max-width: 720px) {
-  .ad-overlay {
+  .apx-overlay {
     padding: 12px;
     overflow-y: auto;
     align-items: center;
   }
-  .ad-title-card {
+  .apx-title-card {
     padding: 18px 16px 16px;
     border-radius: 14px;
   }
-  .ad-logo {
+  .apx-logo {
     font-size: 42px;
   }
-  .ad-tagline {
+  .apx-tagline {
     font-size: 13px;
     margin: 8px auto 12px;
   }
-  .ad-veh-picker {
+  .apx-veh-picker {
     grid-template-columns: repeat(2, 1fr);
     gap: 8px;
     margin-bottom: 12px;
   }
-  .ad-pick-card {
+  .apx-pick-card {
     padding: 9px 8px;
   }
-  .ad-pick-ico {
+  .apx-pick-ico {
     width: 24px;
     height: 24px;
     margin-bottom: 3px;
   }
-  .ad-pick-desc {
+  .apx-pick-desc {
     display: none;
   }
-  .ad-controls-bar {
+  .apx-controls-bar {
     font-size: 11px;
     padding: 8px 10px;
     margin-bottom: 14px;
     gap: 6px 10px;
   }
-  .ad-primary-btn {
+  .apx-primary-btn {
     padding: 12px 28px;
     font-size: 17px;
   }
-  .ad-top-left {
+  .apx-top-left {
     top: 10px;
     left: 10px;
     gap: 5px;
   }
-  .ad-score-val {
+  .apx-score-val {
     font-size: 26px;
   }
-  .ad-meta-row {
+  .apx-meta-row {
     gap: 6px;
   }
-  .ad-dist-pill,
-  .ad-shard-pill {
+  .apx-dist-pill,
+  .apx-shard-pill {
     font-size: 10px;
     padding: 3px 7px;
   }
-  .ad-shields {
+  .apx-shields {
     padding: 4px 7px;
     gap: 5px;
   }
-  .ad-shield {
+  .apx-shield {
     width: 11px;
     height: 11px;
   }
-  .ad-top-right {
+  .apx-top-right {
     top: 10px;
     right: 10px;
   }
-  .ad-icon-btn {
+  .apx-icon-btn {
     width: 34px;
     height: 34px;
   }
-  .ad-top-center {
+  .apx-top-center {
     width: calc(100vw - 20px);
     top: 74px;
     gap: 6px;
   }
-  .ad-biome-strip {
+  .apx-biome-strip {
     padding: 4px 12px 6px;
   }
-  .ad-biome-name {
+  .apx-biome-name {
     font-size: 11px;
   }
-  .ad-radar {
+  .apx-radar {
     padding: 5px 7px 6px;
   }
-  .ad-radar-lane {
+  .apx-radar-lane {
     padding: 5px 4px;
   }
-  .ad-rl-top {
+  .apx-rl-top {
     font-size: 10px;
   }
-  .ad-rl-sub {
+  .apx-rl-sub {
     font-size: 9px;
   }
-  .ad-combo {
+  .apx-combo {
     position: fixed;
     top: 196px;
     left: 10px;
@@ -1188,14 +1188,14 @@ body,
     min-width: 120px;
     max-width: 175px;
   }
-  .ad-combo-pts,
-  .ad-combo-mult {
+  .apx-combo-pts,
+  .apx-combo-mult {
     font-size: 18px;
   }
-  .ad-combo-trick {
+  .apx-combo-trick {
     font-size: 9px;
   }
-  .ad-live-hint {
+  .apx-live-hint {
     top: auto;
     bottom: 148px;
     white-space: normal;
@@ -1205,72 +1205,72 @@ body,
     max-width: calc(100vw - 28px);
     border-radius: 10px;
   }
-  .ad-apex-meter {
+  .apx-apex-meter {
     right: 8px;
     top: 46%;
     padding: 6px 5px;
   }
-  .ad-rung {
+  .apx-rung {
     width: 15px;
     height: 6px;
   }
-  .ad-bottom-left {
+  .apx-bottom-left {
     left: 10px;
     bottom: 12px;
     gap: 6px;
   }
-  .ad-vehicle-dock {
+  .apx-vehicle-dock {
     gap: 5px;
   }
-  .ad-veh-btn {
+  .apx-veh-btn {
     width: 48px;
     padding: 6px 2px 5px;
   }
-  .ad-veh-ico {
+  .apx-veh-ico {
     width: 20px;
     height: 20px;
   }
-  .ad-veh-name {
+  .apx-veh-name {
     font-size: 9px;
   }
-  .ad-bottom-right {
+  .apx-bottom-right {
     right: 10px;
     bottom: 12px;
     gap: 6px;
   }
-  .ad-speed-val {
+  .apx-speed-val {
     font-size: 32px;
   }
-  .ad-action-row {
+  .apx-action-row {
     flex-direction: column;
     align-items: flex-end;
     gap: 6px;
   }
-  .ad-jump-btn {
+  .apx-jump-btn {
     width: 100%;
     padding: 8px 14px;
     flex-direction: row;
     gap: 6px;
   }
-  .ad-boost-wrap {
+  .apx-boost-wrap {
     padding: 6px 9px;
     gap: 7px;
   }
-  .ad-boost-tag kbd {
+  .apx-boost-tag kbd {
     display: none;
   }
-  .ad-boost-track {
+  .apx-boost-track {
     width: 54px;
   }
-  .ad-biome-banner {
+  .apx-biome-banner {
     display: none;
   }
-  .ad-toast {
+  .apx-toast {
     bottom: 128px;
     font-size: 15px;
     padding: 6px 14px;
   }
-  .ad-res-grid {
+  .apx-res-grid {
     grid-template-columns: repeat(2, 1fr);
   }
 }
