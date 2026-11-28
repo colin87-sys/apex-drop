@@ -1,0 +1,1216 @@
+// APEX DROP — Deterministic 60Hz Arcade Physics & Multi-Vehicle Simulation
+
+import {
+  BIOMES,
+  FEATURE_TYPES,
+  GRAVITY,
+  PHYSICS,
+  SCORING,
+  SYNERGY,
+  TICK,
+  TRACK,
+  VEHICLE_ORDER,
+  VEHICLES,
+} from './constants.js';
+import { MountainTerrain } from './terrain.js';
+import { CourseGenerator } from './course.js';
+import { FreshTracker, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
+
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
+}
+
+function wrapAngleDeg(a) {
+  let r = ((a + 180) % 360 + 360) % 360 - 180;
+  return r;
+}
+
+export class ApexGame {
+  constructor(opts = {}) {
+    this.seed = opts.seed || 1337;
+    this.startVehicle = opts.vehicle && VEHICLES[opts.vehicle] ? opts.vehicle : 'board';
+    this.terrain = new MountainTerrain(this.seed);
+    this.course = new CourseGenerator(this.terrain, this.seed);
+    this.fresh = new FreshTracker(4);
+
+    this.reset(this.startVehicle, this.seed);
+  }
+
+  reset(vehicleId = this.startVehicle, seed = this.seed) {
+    this.seed = seed;
+    this.startVehicle = VEHICLES[vehicleId] ? vehicleId : 'board';
+    this.terrain = new MountainTerrain(this.seed);
+    this.course = new CourseGenerator(this.terrain, this.seed);
+    this.fresh.reset();
+
+    this.time = 0;
+    this.over = false;
+
+    // Rider kinematic state in track coordinates (s, u, h above deck)
+    this.s = 0;
+    this.u = 0;
+    this.h = 0; // height above local ground (or reference deck over chasm)
+    this.speed = 32; // forward m/s along slope
+    this.vu = 0; // lateral velocity m/s
+    this.vy = 0; // vertical velocity m/s
+
+    // Ground / Air / Rail / Pipe / Wipeout mode
+    this.mode = 'ground'; // 'ground' | 'air' | 'rail' | 'pipe' | 'wipeout'
+    this.vehicle = this.startVehicle;
+    this.prevBiomeId = this.terrain.getBiomeInfo(0).biome.id;
+
+    // Feature tracking
+    this.activeRail = null;
+    this.railGrindDist = 0;
+    this.railSwitchCount = 0;
+    this.railGrindName = '50-50 GRIND';
+    this.activePipe = null;
+    this.onKicker = null; // currently riding up a kicker/thermal ramp
+
+    // Input buffers & timers
+    this.popBufferT = 0;
+    this.coyoteT = 0;
+    this.crouchCharge = 0; // 0..1 while holding jump/crouch on ground
+    this.invulnT = 1.0; // brief spawn grace
+    this.wipeoutT = 0;
+    this.swapFlashT = 0;
+    this.swapWindowT = 0; // remaining time for PERFECT SWAP bonus
+    this.swapTargetVehicle = null;
+    this.lastAirSwapT = 0;
+
+    // Trick & rotation state (degrees)
+    this.airT = 0;
+    this.spinDeg = 0; // visual & accumulated yaw in air
+    this.flipDeg = 0; // visual & accumulated pitch in air
+    this.accumSpinDeg = 0;
+    this.accumFlipDeg = 0;
+    this.flipCount = 0;
+    this.grabbing = false;
+    this.grabObj = null;
+    this.grabT = 0;
+    this.grabCount = 0;
+    this.uberInAir = false;
+    this.uberT = 0;
+    this.uberRepairedThisApex = false;
+    this.perfectPopAir = false;
+    this.stomping = false;
+    this.stompChain = 0;
+
+    // Meters & Economy
+    this.boost = 0.65; // 0..1 Nitro Boost gauge
+    this.boosting = false;
+    this.apex = 0; // 0..1 SSX-style APEX Overdrive meter
+    this.apexActiveT = 0; // >0 when APEX OVERDRIVE is blazing!
+    this.shields = PHYSICS.maxShields;
+    this.repairShards = 0;
+
+    // Scoring & Combos
+    this.score = 0;
+    this.comboPts = 0;
+    this.comboMult = 1;
+    this.comboClock = 0;
+    this.comboTricks = [];
+    this.bestCombo = 0;
+    this.bestTrickPts = 0;
+    this.bestTrickName = 'NONE';
+    this.tricksLanded = 0;
+    this.perfectSwaps = 0;
+    this.cratesSmashed = 0;
+    this.ringsPassed = 0;
+    this.proximityT = 0;
+    this.proximityActive = false;
+
+    // Visual helpers exposed cleanly to renderer/camera/HUD
+    this.steerSmooth = 0;
+    this.carveIntensity = 0;
+    this.isOptimalVehicle = true;
+    this.recommendedVehicle = this.terrain.getBiomeInfo(0).biome.primaryOptimal;
+    this.recommendedReason = '';
+    this.events = [];
+
+    // Seed initial course ahead
+    this.course.update(0);
+    this._updateRecommendation();
+  }
+
+  emit(type, data = {}) {
+    this.events.push({ type, time: this.time, ...data });
+  }
+
+  consumeEvents() {
+    if (this.events.length === 0) return [];
+    const out = this.events;
+    this.events = [];
+    return out;
+  }
+
+  getVehicleSpec() {
+    return VEHICLES[this.vehicle];
+  }
+
+  getBiomeInfo() {
+    return this.terrain.getBiomeInfo(this.s);
+  }
+
+  /** Computes the smartest recommended vehicle right now for HUD cue & [Q] Smart Swap */
+  _updateRecommendation() {
+    const biomeInfo = this.terrain.getBiomeInfo(this.s);
+    const biome = biomeInfo.biome;
+    const chasm = this.terrain.getChasmInfo(this.s);
+    const upcomingFork = this.course.getUpcomingFork(this.s);
+
+    let rec = biome.primaryOptimal;
+    let reason = biome.name;
+
+    // 1. Imminent or active Sky Chasm strongly recommends WINGSUIT!
+    if (chasm.inChasm || (chasm.upcomingDist !== null && chasm.upcomingDist < 85)) {
+      rec = 'wing';
+      reason = 'SKY CHASM AHEAD';
+    } else if (biomeInfo.remaining < 65) {
+      // Telegraph upcoming biome transition early so skilled players nail PERFECT SWAP!
+      rec = biomeInfo.nextBiome.primaryOptimal;
+      reason = `NEXT: ${biomeInfo.nextBiome.name}`;
+    } else if (upcomingFork && upcomingFork.dist < 62 && upcomingFork.dist > -10) {
+      // Check which lane the rider is currently carving toward!
+      let closestFeat = upcomingFork.fork.lanes[1];
+      let bestDu = Infinity;
+      for (const feat of upcomingFork.fork.lanes) {
+        const du = Math.abs(this.u - feat.u);
+        if (du < bestDu) {
+          bestDu = du;
+          closestFeat = feat;
+        }
+      }
+      if (closestFeat && bestDu < 5.2) {
+        rec = closestFeat.optimal;
+        reason = closestFeat.label;
+      }
+    }
+
+    // If airborne high enough over snow/chasm and approaching sky rings, recommend wing
+    if (this.mode === 'air' && this.h > 6.5) {
+      for (const f of this.course.features) {
+        if (f.type === 'rings' && f.s <= this.s + 15 && f.sEnd >= this.s) {
+          rec = 'wing';
+          reason = 'SKY RINGS';
+          break;
+        }
+      }
+    }
+
+    // Open a PERFECT SWAP window whenever the recommendation shifts to a new vehicle!
+    if (rec !== this.recommendedVehicle && rec !== this.vehicle) {
+      this.swapWindowT = 2.6;
+      this.swapTargetVehicle = rec;
+    }
+
+    this.recommendedVehicle = rec;
+    this.recommendedReason = reason;
+
+    // Determine whether current vehicle is optimal for current terrain/situation
+    if (chasm.inChasm) {
+      this.isOptimalVehicle = this.vehicle === 'wing';
+    } else if (this.mode === 'rail') {
+      this.isOptimalVehicle = this.vehicle === 'board' || this.vehicle === 'ski';
+    } else {
+      this.isOptimalVehicle = biome.optimalVehicles.includes(this.vehicle);
+    }
+  }
+
+  /** Swap vehicle immediately; awards PERFECT SWAP if matching active transition cue! */
+  swapVehicle(targetId) {
+    if (this.over || this.mode === 'wipeout') return false;
+    if (!VEHICLES[targetId] || targetId === this.vehicle) return false;
+
+    const prev = this.vehicle;
+    this.vehicle = targetId;
+    this.swapFlashT = 0.45;
+
+    // Switching into Wingsuit mid-air stabilizes vertical drop smoothly!
+    if (targetId === 'wing' && this.mode === 'air') {
+      if (this.vy < -4) this.vy = Math.max(this.vy * 0.35, -3.5);
+      this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 6);
+      this.spinDeg = 0;
+      this.flipDeg = 0;
+    }
+    // Switching OUT of Wingsuit mid-air while diving lets you land cleanly on snow/dirt!
+    if (prev === 'wing' && targetId !== 'wing' && this.mode === 'air') {
+      this.spinDeg = 0;
+      this.flipDeg = 0;
+    }
+
+    // Check PERFECT SWAP timing!
+    const isPerfect =
+      targetId === this.recommendedVehicle ||
+      (this.swapWindowT > 0 && targetId === this.swapTargetVehicle);
+
+    if (isPerfect && this.time - this.lastAirSwapT > 1.2) {
+      this.lastAirSwapT = this.time;
+      this.swapWindowT = 0;
+      this.perfectSwaps++;
+      this._addComboPoints(SCORING.perfectSwap, 'PERFECT SWAP!', 1);
+      this._addBoost(0.2);
+      this._addApex(0.12);
+      this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 5.5);
+      this.emit('perfectSwap', { from: prev, to: targetId, reason: this.recommendedReason });
+    } else {
+      this.emit('vehicleSwap', { from: prev, to: targetId });
+    }
+
+    this._updateRecommendation();
+    return true;
+  }
+
+  smartSwap() {
+    // Context-aware 1-button optimal swap!
+    const biomeInfo = this.terrain.getBiomeInfo(this.s);
+    const chasm = this.terrain.getChasmInfo(this.s);
+
+    // If gliding in wingsuit close to solid ground outside a chasm, drop cleanly into biome ground gear!
+    if (this.vehicle === 'wing' && !chasm.inChasm && this.h < 5.5 && this.recommendedVehicle === 'wing') {
+      const groundRec = biomeInfo.biome.surface === 'dirt' ? 'bike' : 'board';
+      return this.swapVehicle(groundRec);
+    }
+
+    if (this.recommendedVehicle && this.recommendedVehicle !== this.vehicle) {
+      return this.swapVehicle(this.recommendedVehicle);
+    }
+
+    // If already on recommended vehicle and airborne high, flare wingsuit for fun!
+    if (this.mode === 'air' && this.h > 4.0 && this.vehicle !== 'wing') {
+      return this.swapVehicle('wing');
+    }
+
+    // Otherwise cycle smoothly to the next vehicle
+    const idx = VEHICLE_ORDER.indexOf(this.vehicle);
+    return this.swapVehicle(VEHICLE_ORDER[(idx + 1) % VEHICLE_ORDER.length]);
+  }
+
+  triggerApexOverdrive() {
+    if (this.over || this.mode === 'wipeout') return false;
+
+    // If APEX Overdrive is already active and player is in mid-air -> unleash ÜBER TRICK!
+    if (this.apexActiveT > 0 && this.mode === 'air' && !this.uberInAir) {
+      this._triggerUberTrick();
+      return true;
+    }
+
+    // Otherwise ignite APEX OVERDRIVE if meter is full (>= 0.99)!
+    if (this.apex >= 0.99 && this.apexActiveT <= 0) {
+      this.apex = 1.0;
+      this.apexActiveT = PHYSICS.apexDuration;
+      this.uberRepairedThisApex = false;
+      this.boost = 1.0;
+      this.speed = Math.min(PHYSICS.maxSpeed, this.speed + PHYSICS.apexSpeedBoost);
+      this.emit('apexIgnite', { vehicle: this.vehicle });
+      if (this.mode === 'air') {
+        this._triggerUberTrick();
+      }
+      return true;
+    }
+    return false;
+  }
+
+  _triggerUberTrick() {
+    this.uberInAir = true;
+    this.uberT = 0.85;
+    this.vy = Math.max(this.vy, 5.5); // dramatic heroic hangtime boost during ÜBER pose!
+    const veh = this.getVehicleSpec();
+    this.emit('uberTrigger', { name: veh.uberName, vehicle: this.vehicle });
+  }
+
+  /** Main 60Hz simulation tick */
+  step(dt = TICK, input = {}) {
+    if (this.over) return;
+
+    this.time += dt;
+    if (this.invulnT > 0) this.invulnT = Math.max(0, this.invulnT - dt);
+    if (this.swapFlashT > 0) this.swapFlashT = Math.max(0, this.swapFlashT - dt);
+    if (this.swapWindowT > 0) this.swapWindowT = Math.max(0, this.swapWindowT - dt);
+    if (this.popBufferT > 0) this.popBufferT = Math.max(0, this.popBufferT - dt);
+    if (this.coyoteT > 0) this.coyoteT = Math.max(0, this.coyoteT - dt);
+    if (this.uberT > 0) this.uberT = Math.max(0, this.uberT - dt);
+
+    // Handle discrete actions from input
+    if (input.jumpPressed) this.popBufferT = PHYSICS.popBuffer;
+    if (input.swapVehicle) this.swapVehicle(input.swapVehicle);
+    else if (input.smartSwap) this.smartSwap();
+    else if (input.cycleVehicle) {
+      const next = VEHICLE_ORDER[(VEHICLE_ORDER.indexOf(this.vehicle) + 1) % VEHICLE_ORDER.length];
+      this.swapVehicle(next);
+    }
+    if (input.apexPressed) this.triggerApexOverdrive();
+
+    // Update APEX Overdrive active timer
+    if (this.apexActiveT > 0) {
+      this.apexActiveT -= dt;
+      this.apex = Math.max(0, this.apexActiveT / PHYSICS.apexDuration);
+      if (this.apexActiveT <= 0) {
+        this.apexActiveT = 0;
+        this.apex = 0;
+        this.emit('apexEnd');
+      }
+    }
+
+    // Handle Wipeout recovery
+    if (this.mode === 'wipeout') {
+      this.wipeoutT -= dt;
+      this.speed = Math.max(14, this.speed - 28 * dt);
+      this.s += this.speed * dt;
+      this.vu *= Math.exp(-8 * dt);
+      this.u = clamp(this.u + this.vu * dt, -TRACK.halfWidth + 2, TRACK.halfWidth - 2);
+      this.h = 0;
+      if (this.wipeoutT <= 0) {
+        this.mode = 'ground';
+        this.speed = 32;
+        this.spinDeg = 0;
+        this.flipDeg = 0;
+        this.invulnT = PHYSICS.invulnAfterWipeout;
+      }
+      this.course.update(this.s);
+      this._updateRecommendation();
+      return;
+    }
+
+    const steer = clamp(input.steer || 0, -1, 1);
+    const pitch = clamp(input.pitch || 0, -1, 1); // +1 = Backflip / Flare Up, -1 = Frontflip / Stomp / Dive
+    const wantBoost = !!(input.boost && (this.boost > 0.03 || this.apexActiveT > 0));
+    const holdingGrab = !!(input.grab || (this.mode === 'air' && input.jumpHeld && this.airT > 0.14));
+
+    this.steerSmooth += (steer - this.steerSmooth) * Math.min(1, dt * 14);
+    this.boosting = wantBoost;
+
+    // Boost fuel update
+    if (this.apexActiveT > 0) {
+      this.boost = 1.0;
+    } else if (this.boosting) {
+      this.boost = Math.max(0, this.boost - PHYSICS.boostDrain * dt);
+    } else {
+      this.boost = Math.min(1, this.boost + PHYSICS.boostPassiveRegen * dt);
+    }
+
+    // Biome & synergy physics
+    const biomeInfo = this.terrain.getBiomeInfo(this.s);
+    const biome = biomeInfo.biome;
+    if (biome.id !== this.prevBiomeId) {
+      this.prevBiomeId = biome.id;
+      this.emit('biomeChange', {
+        biomeId: biome.id,
+        name: biome.name,
+        subtitle: biome.subtitle,
+        optimal: biome.primaryOptimal,
+        tier: biomeInfo.tier,
+      });
+    }
+
+    const veh = this.getVehicleSpec();
+    const surfaceSyn = SYNERGY[biome.surface]?.[this.vehicle] ?? 1.0;
+    const tierSpeed = (biomeInfo.tier - 1) * PHYSICS.tierSpeedBonus;
+    const targetCruise = (veh.baseTopSpeed + tierSpeed) * surfaceSyn;
+    const targetTop =
+      (this.boosting || this.apexActiveT > 0
+        ? veh.boostTopSpeed + tierSpeed + (this.apexActiveT > 0 ? PHYSICS.apexSpeedBoost : 0)
+        : targetCruise);
+
+    // Update forward speed
+    if (this.speed < targetTop) {
+      const accel = (this.boosting || this.apexActiveT > 0 ? PHYSICS.boostAccel : veh.accel) * surfaceSyn;
+      this.speed = Math.min(targetTop, this.speed + accel * dt);
+    } else {
+      const drag = this.mode === 'air' ? 3.5 : 8.5;
+      this.speed = Math.max(targetTop, this.speed - drag * dt);
+    }
+    this.speed = clamp(this.speed, PHYSICS.minSpeed, PHYSICS.maxSpeed);
+
+    // Advance forward along mountain
+    const prevS = this.s;
+    const ds = this.speed * dt;
+    this.s += ds;
+
+    // Dispatch by movement state
+    if (this.mode === 'rail') {
+      this._stepRail(dt, ds, steer, input);
+    } else if (this.mode === 'pipe') {
+      this._stepPipe(dt, ds, steer, input);
+    } else if (this.mode === 'ground') {
+      this._stepGround(dt, ds, steer, input, veh);
+    } else if (this.mode === 'air') {
+      this._stepAir(dt, ds, steer, pitch, holdingGrab, input, veh);
+    }
+
+    // Check pickups, rings, smash crates, chasm launchers, obstacles & near-misses
+    this._checkWorldInteractions(prevS, dt);
+
+    // Update combo clock (frozen while airborne, grinding, or pipe wallriding!)
+    if (this.comboPts > 0) {
+      if (this.mode === 'ground') {
+        // Holding Boost or hard carving slows combo decay to reward aggressive flow!
+        const decayRate = this.boosting ? 0.45 : 1.0;
+        this.comboClock -= dt * decayRate;
+        if (this.comboClock <= 0) {
+          this._bankCombo();
+        }
+      } else {
+        this.comboClock = Math.max(this.comboClock, 1.4);
+      }
+    }
+
+    // Stream upcoming mountain features and update optimal vehicle hint
+    this.course.update(this.s);
+    this._updateRecommendation();
+  }
+
+  _stepGround(dt, ds, steer, input, veh) {
+    this.coyoteT = PHYSICS.coyoteTime;
+    this.proximityActive = false;
+
+    // Responsive arcade carving
+    const targetVu = steer * veh.carveSpeed;
+    this.vu += (targetVu - this.vu) * Math.min(1, dt * veh.carveResponse);
+    this.u += this.vu * dt;
+
+    // Natural alpine bowl wall push-back
+    if (Math.abs(this.u) > TRACK.halfWidth - 1.2) {
+      this.u = Math.sign(this.u) * (TRACK.halfWidth - 1.2);
+      this.vu *= -0.2;
+    }
+    this.carveIntensity = Math.min(1, Math.abs(this.vu) / veh.carveSpeed);
+
+    // Hard carving gently charges Boost & APEX!
+    if (this.carveIntensity > 0.65) {
+      this._addBoost(0.03 * dt);
+      this._addApex(0.015 * dt);
+    }
+
+    // Crouch / charge jump while holding Space/Jump on ground
+    if (input.jumpHeld) {
+      this.crouchCharge = Math.min(1, this.crouchCharge + dt * 2.4);
+    } else {
+      this.crouchCharge = Math.max(0, this.crouchCharge - dt * 5);
+    }
+
+    // Check if riding up a Kicker, Thermal Ramp, Rail, Pipe, or Chasm Launcher!
+    this.onKicker = null;
+    this.h = 0;
+
+    // 1. Check Chasm Launchers first
+    for (const cl of this.course.chasmLaunchers) {
+      if (this.s >= cl.s && this.s <= cl.sLip + 3) {
+        const t = clamp((this.s - cl.s) / (cl.sLip - cl.s), 0, 1);
+        this.h = t * t * 3.4;
+        if (this.s >= cl.sLip - 1.5 && !cl.launched) {
+          cl.launched = true;
+          const isPerfect = this.popBufferT > 0;
+          const vy = 19.5 + (isPerfect ? 4.5 : 0);
+          // Auto-flare into Wingsuit if player hits Jump right on chasm lip OR already in Wing!
+          if (isPerfect && this.vehicle !== 'wing') {
+            this.swapVehicle('wing');
+          }
+          this._launchAir(vy, isPerfect, 'CHASM LAUNCH');
+          return;
+        }
+      }
+    }
+
+    // 2. Check entering any 3-Feature Fork lane!
+    for (const feat of this.course.features) {
+      if (this.s < feat.s - 2 || this.s > feat.sEnd + 2) continue;
+
+      if (feat.type === 'kicker' || feat.type === 'rings') {
+        if (Math.abs(this.u - feat.u) <= feat.width * 0.55 && this.s <= feat.s + feat.length + 2) {
+          const t = clamp((this.s - feat.s) / feat.length, 0, 1);
+          this.h = t * t * feat.lipHeight;
+          this.onKicker = feat;
+
+          // Launch at the lip!
+          if (t >= 0.88 && !feat.triggered) {
+            feat.triggered = true;
+            const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
+            const vy = feat.launchVy * veh.kickerMul * (isPerfect ? 1.2 : 1.0);
+            this._launchAir(vy, isPerfect, feat.type === 'rings' ? 'THERMAL LAUNCH' : 'MEGA KICKER');
+            if (isPerfect) {
+              this._addComboPoints(SCORING.perfectPop, 'PERFECT POP!', 1);
+              this._addBoost(0.14);
+              this.emit('perfectPop', { feature: feat.type });
+            } else {
+              this.emit('kickerLaunch', { feature: feat.type });
+            }
+            return;
+          }
+        }
+      } else if (feat.type === 'rail') {
+        const railU = this._railUAt(feat, this.s);
+        if (this.s >= feat.s - 1.5 && this.s <= feat.sEnd - 3 && Math.abs(this.u - railU) <= feat.width * 0.65) {
+          this._enterRail(feat);
+          return;
+        }
+      } else if (feat.type === 'pipe') {
+        if (this.s >= feat.s && this.s <= feat.sEnd - 3 && Math.abs(this.u - feat.u) <= feat.width * 0.6) {
+          this._enterPipe(feat);
+          return;
+        }
+      }
+    }
+
+    // 3. Check falling off into a Sky Chasm without hitting launcher
+    const chasm = this.terrain.getChasmInfo(this.s);
+    if (chasm.inChasm) {
+      this._launchAir(this.vehicle === 'wing' ? 12 : 4, false, 'CLIFF DROP');
+      return;
+    }
+
+    // 4. Standard Ollie / Jump
+    if (this.popBufferT > 0) {
+      const chargeBonus = this.crouchCharge * 3.4;
+      const vy = veh.ollieVy + chargeBonus;
+      this.crouchCharge = 0;
+      this._launchAir(vy, false, 'OLLIE');
+      this.emit('pop', { vy });
+    }
+  }
+
+  _railUAt(feat, s) {
+    const t = clamp((s - feat.s) / feat.length, 0, 1);
+    return feat.u + Math.sin(t * Math.PI) * feat.kinkU;
+  }
+
+  _enterRail(feat) {
+    this.mode = 'rail';
+    this.activeRail = feat;
+    this.railGrindDist = 0;
+    this.railSwitchCount = 0;
+    const names = GRIND_NAMES[this.vehicle] || GRIND_NAMES.board;
+    this.railGrindName = names[Math.floor(this.s) % names.length];
+    this.h = feat.height;
+    this.vy = 0;
+    this.spinDeg = 0;
+    this.flipDeg = 0;
+    this.grabbing = false;
+    this.comboClock = PHYSICS.comboWindow;
+    this.speed = Math.max(this.speed, 38);
+    this._addComboPoints(250, this.railGrindName, 1);
+    this.emit('railStart', { name: this.railGrindName, feature: feat });
+  }
+
+  _stepRail(dt, ds, steer, input) {
+    const feat = this.activeRail;
+    if (!feat) {
+      this.mode = 'ground';
+      return;
+    }
+
+    const veh = this.getVehicleSpec();
+    const railU = this._railUAt(feat, this.s);
+    this.u += (railU - this.u) * Math.min(1, dt * 20);
+    this.vu = 0;
+    this.h = feat.height;
+    this.railGrindDist += ds;
+
+    // Grinding feeds Boost, APEX & continuous style points!
+    this._addBoost(0.24 * dt);
+    this._addApex(0.085 * dt);
+    this.comboPts += Math.round(ds * SCORING.railPerMeter * veh.railBonus);
+    this.comboClock = PHYSICS.comboWindow;
+    this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 8 * dt);
+
+    // Tap Grab/Trick while grinding -> GRIND SWITCH-UP!
+    if (input.grabPressed) {
+      this.railSwitchCount++;
+      const names = GRIND_NAMES[this.vehicle] || GRIND_NAMES.board;
+      this.railGrindName = names[this.railSwitchCount % names.length];
+      this._addComboPoints(SCORING.switchUp * veh.railBonus, `SWITCH ${this.railGrindName}`, 1);
+      this._addBoost(0.08);
+      this.emit('railSwitch', { name: this.railGrindName, count: this.railSwitchCount });
+    }
+
+    // Pop off rail early with Jump -> crisp bonus air!
+    if (this.popBufferT > 0) {
+      const nearEnd = this.s > feat.sEnd - 5;
+      this.activeRail = null;
+      this._launchAir(veh.ollieVy * (nearEnd ? 1.35 : 1.15), nearEnd, 'RAIL POP');
+      this.emit('railEnd', { popped: true });
+      return;
+    }
+
+    // Exit smoothly at end of rail with a stylish little lift
+    if (this.s >= feat.sEnd) {
+      this.activeRail = null;
+      this._launchAir(7.8, false, 'RAIL EXIT');
+      this.emit('railEnd', { popped: false });
+    }
+  }
+
+  _enterPipe(feat) {
+    this.mode = 'pipe';
+    this.activePipe = feat;
+    this.vy = 0;
+    this.spinDeg = 0;
+    this.flipDeg = 0;
+    this.comboClock = PHYSICS.comboWindow;
+    this._addComboPoints(350, 'STAR WALLRIDE', 1);
+    this.emit('pipeStart', { feature: feat });
+  }
+
+  _stepPipe(dt, ds, steer, input) {
+    const feat = this.activePipe;
+    if (!feat) {
+      this.mode = 'ground';
+      return;
+    }
+    const t = clamp((this.s - feat.s) / feat.length, 0, 1);
+    const arc = Math.sin(t * Math.PI);
+    const targetU = feat.u + feat.wallSide * arc * 1.4;
+    this.u += (targetU - this.u) * Math.min(1, dt * 12);
+    this.h = 0.6 + arc * 3.1;
+    this.comboPts += Math.round(ds * 42);
+    this.comboClock = PHYSICS.comboWindow;
+    this._addApex(0.08 * dt);
+    this._addBoost(0.12 * dt);
+
+    if (this.popBufferT > 0) {
+      this.activePipe = null;
+      this._launchAir(15.5, true, 'WALL BOOST');
+      return;
+    }
+
+    if (this.s >= feat.sEnd) {
+      this.activePipe = null;
+      this._launchAir(8.5, false, 'WALL EXIT');
+    }
+  }
+
+  _launchAir(vy, perfectPop = false, source = 'AIR') {
+    this.mode = 'air';
+    this.vy = vy;
+    this.popBufferT = 0;
+    this.coyoteT = 0;
+    this.airT = 0;
+    this.spinDeg = 0;
+    this.flipDeg = 0;
+    this.accumSpinDeg = 0;
+    this.accumFlipDeg = 0;
+    this.flipCount = 0;
+    this.grabbing = false;
+    this.grabObj = null;
+    this.grabT = 0;
+    this.grabCount = 0;
+    this.uberInAir = false;
+    this.perfectPopAir = perfectPop;
+    this.stomping = false;
+    this.comboClock = Math.max(this.comboClock, PHYSICS.comboWindow);
+    this.emit('airStart', { vy, perfectPop, source });
+  }
+
+  _stepAir(dt, ds, steer, pitch, holdingGrab, input, veh) {
+    this.airT += dt;
+    const chasm = this.terrain.getChasmInfo(this.s);
+
+    // 1. WINGSUIT FLIGHT PHYSICS — joyful soaring glide + proximity skimming!
+    if (this.vehicle === 'wing') {
+      const targetVu = steer * veh.carveSpeed;
+      this.vu += (targetVu - this.vu) * Math.min(1, dt * veh.carveResponse);
+      this.u = clamp(this.u + this.vu * dt, -TRACK.halfWidth + 1.2, TRACK.halfWidth - 1.2);
+
+      // Pitch up flares for lift (slight speed cost), pitch down dives for rocket speed!
+      const lift = this.speed * PHYSICS.wingLiftFromSpeed + pitch * 7.2 + (this.boosting ? 3.5 : 0);
+      const netGravity = Math.max(1.2, PHYSICS.wingGravity - lift * 0.45);
+      this.vy -= netGravity * dt;
+      this.vy = clamp(this.vy, -16, 12);
+
+      if (pitch < -0.25) {
+        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + PHYSICS.wingDiveSpeedBonus * dt);
+      }
+
+      // Wing barrel roll on Grab!
+      if (holdingGrab) {
+        if (!this.grabbing) {
+          this.grabbing = true;
+          this.grabObj = pickGrab('wing', steer, this.grabCount++);
+          this.grabT = 0;
+        }
+        this.grabT += dt;
+        this.spinDeg += 540 * dt;
+        this.accumSpinDeg += 540 * dt;
+      } else {
+        this.grabbing = false;
+        this.spinDeg *= Math.exp(-8 * dt);
+      }
+
+      this.h += this.vy * dt;
+
+      // PROXIMITY SKIMMING BONUS when flying low over solid ground!
+      if (!chasm.inChasm && this.h >= PHYSICS.proximityMinH && this.h <= PHYSICS.proximityMaxH) {
+        this.proximityActive = true;
+        this.proximityT += dt;
+        this.comboPts += Math.round(SCORING.proximityPerSec * dt);
+        this.comboClock = PHYSICS.comboWindow;
+        this._addBoost(0.18 * dt);
+        this._addApex(0.11 * dt);
+        if (Math.floor(this.proximityT * 2) !== Math.floor((this.proximityT - dt) * 2)) {
+          this.emit('proximity', { h: this.h });
+        }
+      } else {
+        this.proximityActive = false;
+      }
+
+      // Smooth wingsuit touchdown if descending onto solid snow/dirt
+      if (!chasm.inChasm && this.h <= 0) {
+        this.h = 0;
+        this.vy = 0;
+        this._finishLanding(true);
+      } else if (chasm.inChasm && this.h < -14) {
+        // Thermal updraft catches wingsuit deep in chasm
+        this.vy = 11;
+        this.emit('thermalSave');
+      }
+      return;
+    }
+
+    // 2. GROUND-VEHICLE BIG AIR TRICK PHYSICS (Board / Ski / MTB Bike)
+    this.proximityActive = false;
+
+    // Gentle mid-air lateral steering so player can line up landings & rails!
+    const airTargetVu = steer * 13.5;
+    this.vu += (airTargetVu - this.vu) * Math.min(1, dt * 6.5);
+    this.u = clamp(this.u + this.vu * dt, -TRACK.halfWidth + 1.2, TRACK.halfWidth - 1.2);
+
+    // STOMP SLAM: Tap Down/S while descending & relatively upright -> slams down with shockwave & speed burst!
+    if (input.stompPressed && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
+      const flipErr = Math.abs(wrapAngleDeg(this.flipDeg));
+      if (flipErr < 65) {
+        this.stomping = true;
+        this.vy = -34;
+        this.flipDeg = 0;
+        this.spinDeg = Math.round(this.spinDeg / 180) * 180;
+        this.emit('stompStart');
+      }
+    }
+
+    // Gravity with slight progressive downforce on ultra-long airs so flow stays punchy
+    const extraDown = this.airT > 1.7 ? (this.airT - 1.7) * 12 : 0;
+    this.vy -= (GRAVITY + extraDown) * dt;
+    this.h += this.vy * dt;
+
+    // Mid-air Spins (Left / Right) & Flips (Up / Down)
+    const apexRotMul = this.apexActiveT > 0 ? 1.22 : 1.0;
+    let rotating = false;
+    if (!this.stomping) {
+      if (Math.abs(steer) > 0.15) {
+        const dSpin = -steer * veh.spinRate * apexRotMul * dt;
+        this.spinDeg += dSpin;
+        this.accumSpinDeg += Math.abs(dSpin);
+        rotating = true;
+      }
+      if (Math.abs(pitch) > 0.15) {
+        const dFlip = pitch * veh.flipRate * apexRotMul * dt;
+        this.flipDeg += dFlip;
+        this.accumFlipDeg += dFlip;
+        this.flipCount = Math.trunc(this.accumFlipDeg / 315);
+        rotating = true;
+      }
+    }
+
+    // Style Grab holding
+    if (holdingGrab && !this.stomping) {
+      if (!this.grabbing) {
+        this.grabbing = true;
+        this.grabObj = pickGrab(this.vehicle, steer, this.grabCount++);
+        this.grabT = 0;
+        this.emit('grabStart', { name: this.grabObj.name });
+      }
+      this.grabT += dt;
+    } else if (this.grabbing) {
+      this.grabbing = false;
+    }
+
+    // Forgiving casual-friendly auto-leveling when player releases rotation keys near landing
+    if (!rotating && this.vy < 2 && this.h < 7) {
+      const targetSpin = Math.round(this.spinDeg / 180) * 180;
+      const dsErr = targetSpin - this.spinDeg;
+      this.spinDeg += clamp(dsErr, -PHYSICS.autoLevelRate * dt, PHYSICS.autoLevelRate * dt);
+
+      const targetFlip = Math.round(this.flipDeg / 360) * 360;
+      const dfErr = targetFlip - this.flipDeg;
+      this.flipDeg += clamp(dfErr, -PHYSICS.autoLevelRate * dt, PHYSICS.autoLevelRate * dt);
+    }
+
+    // Mid-air magnetic Rail Landing! (Landing cleanly onto a rail from big air feels AMAZING!)
+    if (this.vy < 0 && this.h <= 3.0) {
+      for (const feat of this.course.features) {
+        if (feat.type !== 'rail') continue;
+        if (this.s >= feat.s - 1 && this.s <= feat.sEnd - 3) {
+          const railU = this._railUAt(feat, this.s);
+          if (Math.abs(this.u - railU) < 3.2 && this.h <= feat.height + 1.3 && this.h >= feat.height - 1.2) {
+            this._awardAirTrick('clean');
+            this._enterRail(feat);
+            return;
+          }
+        }
+      }
+    }
+
+    // Check emergency rescue if dropping deep into a Sky Chasm without Wingsuit!
+    if (chasm.inChasm && this.h < -10) {
+      // Auto-deploy emergency wing chute onto the far side (costs 1 Shield, never cheap soft-lock!)
+      this._triggerWipeout('CHASM DROP — AUTO-CHUTE!');
+      this.s = chasm.gapEnd + 6;
+      this.h = 4;
+      this.vy = 4;
+      this.vehicle = 'wing';
+      return;
+    }
+
+    // Touchdown on solid ground!
+    if (!chasm.inChasm && this.h <= 0) {
+      this.h = 0;
+      this.vy = 0;
+      this._finishLanding(false);
+    }
+  }
+
+  _finishLanding(isWingsuit) {
+    if (isWingsuit) {
+      this.mode = 'ground';
+      if (this.grabT > 0.1 || this.uberInAir) {
+        this._awardAirTrick('clean');
+      }
+      this.spinDeg = 0;
+      this.flipDeg = 0;
+      this.emit('landClean', { stomped: false, wing: true });
+      return;
+    }
+
+    const flipErr = Math.abs(wrapAngleDeg(this.flipDeg));
+    // Board & Ski can land switch (180° multiples); Bike prefers 360° multiples with generous tolerance
+    const spinMod = this.vehicle === 'bike' ? 360 : 180;
+    const rawSpinMod = ((this.spinDeg % spinMod) + spinMod) % spinMod;
+    const spinErr = Math.min(rawSpinMod, spinMod - rawSpinMod);
+    const totalErr = Math.max(flipErr, spinErr * 0.75);
+
+    if (totalErr > PHYSICS.sketchyLandingDeg && this.airT > 0.35 && this.apexActiveT <= 0) {
+      this._triggerWipeout('BAD LANDING!');
+      return;
+    }
+
+    const quality = totalErr <= PHYSICS.cleanLandingDeg || this.apexActiveT > 0 ? 'clean' : 'sketchy';
+    this.mode = 'ground';
+    this.spinDeg = 0;
+    this.flipDeg = 0;
+
+    this._awardAirTrick(quality);
+
+    if (quality === 'clean') {
+      if (this.stomping) {
+        this.stompChain = Math.min(4, this.stompChain + 1);
+        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 10);
+        this._addBoost(0.18);
+        this.emit('stomp', { chain: this.stompChain });
+      } else {
+        this.stompChain = 0;
+        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 3.5);
+      }
+      this.emit('landClean', { stomped: this.stomping });
+    } else {
+      this.stompChain = 0;
+      this.speed = Math.max(PHYSICS.minSpeed, this.speed * 0.84);
+      this.emit('landSketchy');
+    }
+
+    this.stomping = false;
+    this.grabbing = false;
+    this.uberInAir = false;
+  }
+
+  _awardAirTrick(quality) {
+    const tweaked = this.grabT >= 0.45;
+    const sig = `${this.vehicle}_${Math.round(this.accumSpinDeg / 180)}_${this.flipCount}_${this.grabObj?.id || ''}`;
+    const { freshness, mul: freshMul } = this.fresh.evaluate(
+      this.accumSpinDeg >= 140 || this.flipCount !== 0 || this.grabObj ? sig : ''
+    );
+
+    const res = scoreAirTrick({
+      vehicleId: this.vehicle,
+      spinDeg: this.accumSpinDeg,
+      flipCount: this.flipCount,
+      grabName: this.grabObj?.name || '',
+      grabDuration: this.grabT,
+      tweaked,
+      uberDone: this.uberInAir,
+      perfectPop: this.perfectPopAir,
+      stomped: this.stomping,
+      landingQuality: quality,
+      freshMul,
+    });
+
+    if (res.points <= 0) return;
+
+    this.tricksLanded++;
+    const multAdd =
+      (Math.abs(this.flipCount) >= 1 ? 1 : 0) +
+      (this.accumSpinDeg >= 300 ? 1 : 0) +
+      (this.grabObj ? 1 : 0) +
+      (this.uberInAir ? 3 : 0);
+
+    this._addComboPoints(res.points, res.title, Math.max(1, multAdd));
+
+    // Feed Boost & APEX meters proportionally!
+    this._addBoost(clamp(res.points / 5500, 0.06, 0.38));
+    if (this.apexActiveT <= 0) {
+      this._addApex(clamp(res.points / 4200, 0.06, 0.34));
+    }
+
+    // Landing an ÜBER Trick during APEX Overdrive repairs +1 lost Flow Shield!
+    if (this.uberInAir && !this.uberRepairedThisApex && this.shields < PHYSICS.maxShields) {
+      this.uberRepairedThisApex = true;
+      this.shields++;
+      this.emit('shieldRepair', { shields: this.shields, source: 'ÜBER TRICK!' });
+    }
+
+    if (res.points > this.bestTrickPts) {
+      this.bestTrickPts = res.points;
+      this.bestTrickName = res.title;
+    }
+
+    this.emit('trickLanded', {
+      title: res.title,
+      points: res.points,
+      freshness,
+      quality,
+      uber: this.uberInAir,
+      comboPts: this.comboPts,
+      comboMult: this.comboMult,
+    });
+  }
+
+  _checkWorldInteractions(prevS, dt) {
+    const canSmash =
+      this.getVehicleSpec().smashNatural || this.boosting || this.apexActiveT > 0;
+
+    // 1. Check 3-Feature Rings, Smash Crates, and Pipe Stars!
+    for (const feat of this.course.features) {
+      if (feat.sEnd < this.s - 10 || feat.s > this.s + 25) continue;
+
+      if (feat.type === 'rings' && feat.rings) {
+        for (const ring of feat.rings) {
+          if (ring.collected) continue;
+          if (prevS <= ring.s + 3 && this.s >= ring.s - 3) {
+            const du = this.u - ring.u;
+            const dh = this.h - ring.h;
+            if (Math.hypot(du, dh) <= ring.radius + 1.8) {
+              ring.collected = true;
+              this.ringsPassed++;
+              this._addComboPoints(SCORING.ringPass, 'SKY RING!', 1);
+              this._addBoost(0.22);
+              this._addApex(0.16);
+              this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 6);
+              this.vy = Math.max(this.vy, 6.5); // gentle lift through each ring!
+              this.emit('ringPass', { ring });
+            }
+          }
+        }
+      }
+
+      if (feat.type === 'smash' && feat.crates) {
+        for (const crate of feat.crates) {
+          if (crate.smashed) continue;
+          if (Math.abs(this.s - crate.s) < 2.6 && Math.abs(this.u - crate.u) < 2.4 && this.h < 2.2) {
+            if (canSmash) {
+              crate.smashed = true;
+              this.cratesSmashed++;
+              this._addComboPoints(SCORING.smashCrate, crate.isRepairShard ? 'REPAIR SMASH!' : 'CRATE SMASH!', 1);
+              this._addBoost(0.22);
+              this._addApex(0.11);
+              this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 3.5);
+              if (crate.isRepairShard) {
+                this._collectRepairShard();
+              }
+              this.emit('crateSmash', { crate, repair: crate.isRepairShard });
+            } else if (this.invulnT <= 0) {
+              crate.smashed = true;
+              this._triggerWipeout('SMASHED BARRIER! USE BIKE [3] OR BOOST');
+              return;
+            }
+          }
+        }
+      }
+
+      if (feat.type === 'pipe' && feat.stars) {
+        for (const star of feat.stars) {
+          if (star.collected) continue;
+          if (Math.abs(this.s - star.s) < 3.4 && Math.abs(this.u - star.u) < 3.5 && Math.abs(this.h - star.h) < 3.4) {
+            star.collected = true;
+            this._addComboPoints(SCORING.starCollect, 'MULTIPLIER STAR ★', 1);
+            this._addBoost(0.14);
+            this._addApex(0.12);
+            this.emit('starCollect', { star });
+          }
+        }
+      }
+    }
+
+    // 2. Check Glacier Sky-Chasm Aerial Rings!
+    for (const cl of this.course.chasmLaunchers) {
+      for (const ring of cl.rings) {
+        if (ring.collected) continue;
+        if (prevS <= ring.s + 3.5 && this.s >= ring.s - 3.5) {
+          const du = this.u - ring.u;
+          const dh = this.h - ring.h;
+          if (Math.hypot(du, dh) <= ring.radius + 2.2) {
+            ring.collected = true;
+            this.ringsPassed++;
+            this._addComboPoints(SCORING.ringPass * 1.25, 'CHASM SKY RING!', 2);
+            this._addBoost(0.28);
+            this._addApex(0.18);
+            this.vy = Math.max(this.vy, 5.0);
+            this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 6);
+            this.emit('ringPass', { ring, chasm: true });
+          }
+        }
+      }
+    }
+
+    // 3. Check Flow Shards
+    for (const p of this.course.pickups) {
+      if (p.collected) continue;
+      if (Math.abs(this.s - p.s) < 2.8 && Math.abs(this.u - p.u) < 2.5 && this.h < 3.2) {
+        p.collected = true;
+        this.score += SCORING.shardCollect;
+        if (this.comboPts > 0) this.comboClock = Math.min(PHYSICS.comboWindow, this.comboClock + 0.35);
+        this._addBoost(0.05);
+        this._addApex(0.025);
+        this.emit('shardCollect', { pickup: p });
+      }
+    }
+
+    // 4. Check Obstacles & Near-Misses
+    for (const o of this.course.obstacles) {
+      if (o.smashed) continue;
+      const ds = Math.abs(this.s - o.s);
+      if (ds > 3.5) continue;
+      const du = Math.abs(this.u - o.u);
+      const hitH = o.height;
+
+      if (ds < 1.8 && du < o.radius + 0.55 && this.h < hitH - 0.3) {
+        if (this.apexActiveT > 0 || (o.destructible && canSmash)) {
+          o.smashed = true;
+          this.cratesSmashed++;
+          this._addComboPoints(SCORING.smashCrate, 'APEX SMASH!', 1);
+          this._addBoost(0.16);
+          this.emit('crateSmash', { obstacle: o });
+        } else if (this.invulnT <= 0) {
+          o.smashed = true;
+          this._triggerWipeout('OBSTACLE COLLISION!');
+          return;
+        }
+      } else if (!o.nearMissed && ds < 2.2 && du < o.radius + PHYSICS.nearMissDist && this.h < hitH + 1.2) {
+        o.nearMissed = true;
+        this._addComboPoints(SCORING.nearMiss, 'CLOSE CALL!', 1);
+        this._addBoost(0.14);
+        this._addApex(0.09);
+        this.emit('nearMiss', { obstacle: o });
+      }
+    }
+  }
+
+  _collectRepairShard() {
+    this.repairShards++;
+    if (this.repairShards >= PHYSICS.shardsForShield) {
+      this.repairShards = 0;
+      if (this.shields < PHYSICS.maxShields) {
+        this.shields++;
+        this.emit('shieldRepair', { shields: this.shields, source: 'SHARD REPAIR!' });
+      } else {
+        this._addComboPoints(1500, 'MAX SHIELD BONUS!', 2);
+      }
+    }
+  }
+
+  _addComboPoints(pts, label, multDelta = 0) {
+    const apexMul = this.apexActiveT > 0 ? PHYSICS.apexScoreMul : 1.0;
+    this.comboPts += Math.round(pts * apexMul);
+    if (multDelta > 0) {
+      this.comboMult = Math.min(PHYSICS.maxMultiplier, this.comboMult + multDelta);
+    }
+    this.comboClock = PHYSICS.comboWindow;
+    if (label) {
+      this.comboTricks.push(label);
+      if (this.comboTricks.length > 5) this.comboTricks.shift();
+    }
+  }
+
+  _bankCombo() {
+    if (this.comboPts <= 0) return;
+    const banked = Math.round(this.comboPts * this.comboMult);
+    this.score += banked;
+    if (banked > this.bestCombo) this.bestCombo = banked;
+    this.emit('comboBank', { total: banked, base: this.comboPts, mult: this.comboMult });
+    this.comboPts = 0;
+    this.comboMult = 1;
+    this.comboClock = 0;
+    this.comboTricks = [];
+  }
+
+  _addBoost(amount) {
+    this.boost = Math.min(1, this.boost + amount);
+  }
+
+  _addApex(amount) {
+    if (this.apexActiveT > 0) return;
+    const prevFull = this.apex >= 0.99;
+    this.apex = Math.min(1, this.apex + amount);
+    if (!prevFull && this.apex >= 0.99) {
+      this.emit('apexReady');
+    }
+  }
+
+  _triggerWipeout(reason = 'WIPEOUT!') {
+    const dropped = this.comboPts * this.comboMult;
+    this.comboPts = 0;
+    this.comboMult = 1;
+    this.comboClock = 0;
+    this.comboTricks = [];
+    this.activeRail = null;
+    this.activePipe = null;
+    this.grabbing = false;
+    this.stomping = false;
+    this.uberInAir = false;
+    this.shields = Math.max(0, this.shields - 1);
+
+    this.emit('wipeout', { reason, dropped, shieldsLeft: this.shields });
+
+    if (this.shields <= 0) {
+      this.over = true;
+      this.mode = 'wipeout';
+      this.emit('gameOver', this.getSummary());
+      return;
+    }
+
+    this.mode = 'wipeout';
+    this.wipeoutT = PHYSICS.wipeoutDuration;
+    this.invulnT = PHYSICS.invulnAfterWipeout;
+  }
+
+  getSummary() {
+    const finalScore = this.score + Math.round(this.comboPts * this.comboMult);
+    const medal =
+      finalScore >= 120000
+        ? 'APEX LEGEND'
+        : finalScore >= 60000
+          ? 'GOLD'
+          : finalScore >= 25000
+            ? 'SILVER'
+            : 'BRONZE';
+    return {
+      score: finalScore,
+      distance: Math.round(this.s),
+      bestCombo: this.bestCombo,
+      bestTrickPts: this.bestTrickPts,
+      bestTrickName: this.bestTrickName,
+      tricksLanded: this.tricksLanded,
+      perfectSwaps: this.perfectSwaps,
+      cratesSmashed: this.cratesSmashed,
+      ringsPassed: this.ringsPassed,
+      medal,
+    };
+  }
+}

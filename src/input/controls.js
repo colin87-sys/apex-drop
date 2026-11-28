@@ -1,0 +1,258 @@
+// APEX DROP — Unified Keyboard + Floating-Thumb Mobile Touch + Mouse Controls
+
+export class InputController {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.keys = new Set();
+
+    // One-shot frame latches (cleared after each simulation step)
+    this.latched = {
+      jumpPressed: false,
+      grabPressed: false,
+      stompPressed: false,
+      apexPressed: false,
+      smartSwap: false,
+      cycleVehicle: false,
+      swapVehicle: null,
+    };
+
+    // Touch / virtual button overrides
+    this.touchSteer = 0;
+    this.touchPitch = 0;
+    this.touchBoost = false;
+    this.touchGrab = false;
+    this.touchJumpHeld = false;
+
+    this.pointerActive = false;
+    this.pointerId = null;
+    this.anchorX = 0;
+    this.anchorY = 0;
+    this.startX = 0;
+    this.startY = 0;
+    this.swipeConsumed = false;
+
+    this.onPauseToggle = null;
+    this.onMuteToggle = null;
+    this.onStartOrRestart = null;
+    this.isGameplayActive = () => true;
+
+    this._bindKeyboard();
+    this._bindTouch();
+  }
+
+  _bindKeyboard() {
+    window.addEventListener(
+      'keydown',
+      (e) => {
+        const code = e.code;
+        if (
+          code === 'Space' ||
+          code === 'ArrowUp' ||
+          code === 'ArrowDown' ||
+          code === 'ArrowLeft' ||
+          code === 'ArrowRight' ||
+          code === 'Tab'
+        ) {
+          e.preventDefault();
+        }
+
+        if (e.repeat) return;
+        this.keys.add(code);
+
+        if (code === 'Escape' || code === 'KeyP') {
+          if (this.onPauseToggle) this.onPauseToggle();
+          return;
+        }
+        if (code === 'KeyM') {
+          if (this.onMuteToggle) this.onMuteToggle();
+          return;
+        }
+        if (code === 'Enter' || code === 'Space') {
+          if (this.onStartOrRestart && this.onStartOrRestart()) {
+            return;
+          }
+        }
+
+        if (code === 'Space') {
+          this.latched.jumpPressed = true;
+          this.latched.grabPressed = true;
+        }
+        if (code === 'KeyJ' || code === 'KeyX' || code === 'KeyK') {
+          this.latched.grabPressed = true;
+        }
+        if (code === 'KeyS' || code === 'ArrowDown') {
+          this.latched.stompPressed = true;
+        }
+        if (code === 'KeyF' || code === 'KeyC') {
+          this.latched.apexPressed = true;
+        }
+        if (code === 'KeyQ') {
+          this.latched.smartSwap = true;
+        }
+        if (code === 'KeyE' || code === 'Tab') {
+          this.latched.cycleVehicle = true;
+        }
+        if (code === 'Digit1') this.latched.swapVehicle = 'board';
+        if (code === 'Digit2') this.latched.swapVehicle = 'ski';
+        if (code === 'Digit3') this.latched.swapVehicle = 'bike';
+        if (code === 'Digit4') this.latched.swapVehicle = 'wing';
+      },
+      { passive: false }
+    );
+
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+    });
+
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.touchSteer = 0;
+      this.touchPitch = 0;
+      this.touchBoost = false;
+      this.touchGrab = false;
+      this.touchJumpHeld = false;
+      this.pointerActive = false;
+    });
+  }
+
+  _bindTouch() {
+    // Listen on window so steering never drops if finger drifts over HUD labels,
+    // while ignoring interactive buttons cleanly!
+    window.addEventListener('pointerdown', (e) => {
+      if (!this.isGameplayActive()) return;
+      if (e.target && e.target.closest && e.target.closest('button, .ad-overlay')) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (this.pointerActive) return;
+
+      this.pointerActive = true;
+      this.pointerId = e.pointerId;
+      this.anchorX = e.clientX;
+      this.anchorY = e.clientY;
+      this.startX = e.clientX;
+      this.startY = e.clientY;
+      this.swipeConsumed = false;
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!this.pointerActive || e.pointerId !== this.pointerId) return;
+      const dx = e.clientX - this.anchorX;
+      const dy = e.clientY - this.anchorY;
+
+      // Floating-anchor responsive steering (deadzone 6px, full carve at 56px, anchor follows far drags!)
+      const maxSpan = 56;
+      if (Math.abs(dx) > maxSpan) {
+        this.anchorX = e.clientX - Math.sign(dx) * maxSpan;
+      }
+      this.touchSteer = Math.abs(dx) < 6 ? 0 : Math.max(-1, Math.min(1, dx / maxSpan));
+
+      // Vertical drag for air flips / wingsuit pitch + crisp swipe UP jump / swipe DOWN stomp!
+      this.touchPitch = Math.abs(dy) < 18 ? 0 : Math.max(-1, Math.min(1, -dy / 60));
+
+      if (!this.swipeConsumed && dy < -44) {
+        this.latched.jumpPressed = true;
+        this.swipeConsumed = true;
+        this.anchorY = e.clientY;
+      } else if (!this.swipeConsumed && dy > 50) {
+        this.latched.stompPressed = true;
+        this.swipeConsumed = true;
+        this.anchorY = e.clientY;
+      }
+    });
+
+    const endPtr = (e) => {
+      if (!this.pointerActive || e.pointerId !== this.pointerId) return;
+      const totalDx = Math.abs(e.clientX - this.startX);
+      const totalDy = Math.abs(e.clientY - this.startY);
+      // Crisp tap anywhere on slope/air -> Ollie / Grab / Grind Switch-Up!
+      if (totalDx < 16 && totalDy < 16) {
+        this.latched.jumpPressed = true;
+        this.latched.grabPressed = true;
+      }
+      this.pointerActive = false;
+      this.pointerId = null;
+      this.touchSteer = 0;
+      this.touchPitch = 0;
+    };
+    window.addEventListener('pointerup', endPtr);
+    window.addEventListener('pointercancel', endPtr);
+  }
+
+  triggerSwap(vehicleId) {
+    this.latched.swapVehicle = vehicleId;
+  }
+
+  triggerSmartSwap() {
+    this.latched.smartSwap = true;
+  }
+
+  triggerApex() {
+    this.latched.apexPressed = true;
+  }
+
+  setTouchJump(down) {
+    if (down && !this.touchJumpHeld) {
+      this.latched.jumpPressed = true;
+      this.latched.grabPressed = true;
+    }
+    this.touchJumpHeld = !!down;
+    this.touchGrab = !!down;
+  }
+
+  setTouchBoost(down) {
+    this.touchBoost = !!down;
+  }
+
+  setTouchFlip(dir) {
+    this.touchPitch = dir;
+    if (dir < 0) this.latched.stompPressed = true;
+  }
+
+  sample() {
+    let steer = 0;
+    if (this.keys.has('KeyA') || this.keys.has('ArrowLeft')) steer -= 1;
+    if (this.keys.has('KeyD') || this.keys.has('ArrowRight')) steer += 1;
+    if (steer === 0 && Math.abs(this.touchSteer) > 0.04) steer = this.touchSteer;
+
+    let pitch = 0;
+    if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) pitch += 1;
+    if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) pitch -= 1;
+    if (pitch === 0 && Math.abs(this.touchPitch) > 0.05) pitch = this.touchPitch;
+
+    const jumpHeld = this.keys.has('Space') || this.touchJumpHeld;
+    const grab =
+      this.keys.has('KeyJ') ||
+      this.keys.has('KeyX') ||
+      this.keys.has('KeyK') ||
+      this.touchGrab;
+    const boost =
+      this.keys.has('ShiftLeft') ||
+      this.keys.has('ShiftRight') ||
+      this.touchBoost;
+
+    const snapshot = {
+      steer,
+      pitch,
+      jumpHeld,
+      grab,
+      boost,
+      jumpPressed: this.latched.jumpPressed,
+      grabPressed: this.latched.grabPressed,
+      stompPressed: this.latched.stompPressed,
+      apexPressed: this.latched.apexPressed,
+      smartSwap: this.latched.smartSwap,
+      cycleVehicle: this.latched.cycleVehicle,
+      swapVehicle: this.latched.swapVehicle,
+    };
+
+    // Reset one-shot latches
+    this.latched.jumpPressed = false;
+    this.latched.grabPressed = false;
+    this.latched.stompPressed = false;
+    this.latched.apexPressed = false;
+    this.latched.smartSwap = false;
+    this.latched.cycleVehicle = false;
+    this.latched.swapVehicle = null;
+
+    return snapshot;
+  }
+}

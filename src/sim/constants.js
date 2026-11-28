@@ -1,0 +1,293 @@
+// APEX DROP — Core Simulation Constants, Vehicle Specs, Biomes & Tuning
+
+export const TICK = 1 / 60;
+export const GRAVITY = 28.0; // m/s² — punchy arcade gravity (big air feels heroic, landings snappy)
+
+export const TRACK = {
+  halfWidth: 16.5, // full playable width = 33m (roomy 3-lane strategic forks)
+  laneX: [-8.6, 0, 8.6], // Left / Center / Right feature lane anchors
+  wallStart: 13.8, // gentle dished walls start here to naturally bank riders back in
+  wallSteepness: 0.14,
+  forkSpacing: 132, // meters between 3-feature tactical forks
+  firstForkS: 105, // first 3-feature fork hits ~3s into the run for instant excitement!
+  biomeLength: 480, // meters per biome zone
+};
+
+export const VEHICLES = {
+  board: {
+    id: 'board',
+    name: 'SNOWBOARD',
+    short: 'BOARD',
+    key: '1',
+    color: '#00d4ff',
+    accent: '#ff6b2b',
+    icon: 'board',
+    baseTopSpeed: 46,
+    boostTopSpeed: 68,
+    accel: 18,
+    carveSpeed: 24,
+    carveResponse: 13,
+    ollieVy: 11.2,
+    kickerMul: 1.04,
+    spinRate: 490,
+    flipRate: 440,
+    railBonus: 1.35,
+    grabBonus: 1.25,
+    smashNatural: false,
+    isAerial: false,
+    uberName: 'SUPERMAN BOARD-SPIN',
+    tagline: 'Rail & Grab Freestyle King',
+  },
+  ski: {
+    id: 'ski',
+    name: 'TWIN-TIP SKIS',
+    short: 'SKI',
+    key: '2',
+    color: '#ffe12b',
+    accent: '#ff3b5c',
+    icon: 'ski',
+    baseTopSpeed: 49,
+    boostTopSpeed: 72,
+    accel: 20,
+    carveSpeed: 28,
+    carveResponse: 16.5,
+    ollieVy: 11.8,
+    kickerMul: 1.08,
+    spinRate: 620,
+    flipRate: 570,
+    railBonus: 1.1,
+    grabBonus: 1.15,
+    smashNatural: false,
+    isAerial: false,
+    uberName: 'HELI-CORK 1440',
+    tagline: 'Razor Carve & Rapid Double-Corks',
+  },
+  bike: {
+    id: 'bike',
+    name: 'DOWNHILL MTB',
+    short: 'BIKE',
+    key: '3',
+    color: '#ff6d24',
+    accent: '#ffd000',
+    icon: 'bike',
+    baseTopSpeed: 52,
+    boostTopSpeed: 76,
+    accel: 24,
+    carveSpeed: 23,
+    carveResponse: 14,
+    ollieVy: 10.6,
+    kickerMul: 1.0,
+    spinRate: 450,
+    flipRate: 470,
+    railBonus: 0.9,
+    grabBonus: 1.2,
+    smashNatural: true, // plows straight through Smash Gauntlet crates without needing Boost!
+    isAerial: false,
+    uberName: 'SEAT-GRAB BACKFLIP',
+    tagline: 'Dirt Rocket & Crate Basher',
+  },
+  wing: {
+    id: 'wing',
+    name: 'ROCKET WINGSUIT',
+    short: 'WING',
+    key: '4',
+    color: '#10e88a',
+    accent: '#00f0ff',
+    icon: 'wing',
+    baseTopSpeed: 58,
+    boostTopSpeed: 82,
+    accel: 25,
+    carveSpeed: 29,
+    carveResponse: 10.5,
+    ollieVy: 13.5, // rocket-flare lift off ground or lip!
+    kickerMul: 1.12,
+    spinRate: 520,
+    flipRate: 420,
+    railBonus: 0.5,
+    grabBonus: 1.0,
+    smashNatural: false,
+    isAerial: true,
+    uberName: 'JET BARREL-ROLL',
+    tagline: 'Sky-Chasm Flight & Proximity Skim',
+  },
+};
+
+export const VEHICLE_ORDER = ['board', 'ski', 'bike', 'wing'];
+
+export const BIOMES = [
+  {
+    id: 'alpine',
+    name: 'BLUEBIRD SNOWPARK',
+    subtitle: 'SUNLIT ALPINE FREESTYLE',
+    surface: 'snow',
+    optimalVehicles: ['board', 'ski'],
+    primaryOptimal: 'board',
+    skyTop: '#0d63d8',
+    skyMid: '#58b4ff',
+    skyHorizon: '#dff3ff',
+    fogColor: '#cce9ff',
+    sunColor: '#fff6d8',
+    groundBase: '#f3f8ff',
+    groundAccent: '#dceeff',
+    wallColor: '#c9def5',
+    ambientColor: '#98c3f5',
+  },
+  {
+    id: 'canyon',
+    name: 'RED ROCK CANYON',
+    subtitle: 'DOWNHILL DIRT RIDGE',
+    surface: 'dirt',
+    optimalVehicles: ['bike'],
+    primaryOptimal: 'bike',
+    skyTop: '#1968bf',
+    skyMid: '#7cb5e8',
+    skyHorizon: '#ffe0b3',
+    fogColor: '#f5cfa3',
+    sunColor: '#ffdf9e',
+    groundBase: '#d46a34',
+    groundAccent: '#b34b20',
+    wallColor: '#9e3e1b',
+    ambientColor: '#ffb885',
+  },
+  {
+    id: 'chasm',
+    name: 'GLACIER SKY-CHASM',
+    subtitle: 'HIGH-ALTITUDE WINGSUIT DROP',
+    surface: 'ice',
+    optimalVehicles: ['wing'],
+    primaryOptimal: 'wing',
+    skyTop: '#083a94',
+    skyMid: '#2f94eb',
+    skyHorizon: '#ccf6ff',
+    fogColor: '#b3e6ff',
+    sunColor: '#ffffff',
+    groundBase: '#daf2ff',
+    groundAccent: '#9fd4f5',
+    wallColor: '#6da5d1',
+    ambientColor: '#88ccff',
+  },
+  {
+    id: 'sunset',
+    name: 'SUNSET SUMMIT STADIUM',
+    subtitle: 'GOLDEN HOUR MEGA-PARK',
+    surface: 'snow',
+    optimalVehicles: ['ski', 'board'],
+    primaryOptimal: 'ski',
+    skyTop: '#1c2559',
+    skyMid: '#d9534f',
+    skyHorizon: '#ffc875',
+    fogColor: '#f5a57a',
+    sunColor: '#ffba66',
+    groundBase: '#ffece0',
+    groundAccent: '#f5c7ad',
+    wallColor: '#b36b70',
+    ambientColor: '#ff9d76',
+  },
+];
+
+// Surface synergy multipliers: rewards optimal vehicle without punishing casuals harshly
+export const SYNERGY = {
+  snow: { board: 1.12, ski: 1.14, bike: 0.84, wing: 0.96 },
+  dirt: { board: 0.80, ski: 0.80, bike: 1.22, wing: 0.96 },
+  ice: { board: 1.05, ski: 1.16, bike: 0.86, wing: 1.24 },
+};
+
+export const FEATURE_TYPES = {
+  rail: {
+    id: 'rail',
+    label: 'FLOW RAIL',
+    short: 'RAIL',
+    tag: 'SAFE LINK + BOOST',
+    color: '#00e5ff',
+    optimal: 'board',
+  },
+  kicker: {
+    id: 'kicker',
+    label: 'MEGA KICKER',
+    short: 'BIG AIR',
+    tag: 'HUGE TRICKS + APEX',
+    color: '#ffb800',
+    optimal: 'ski',
+  },
+  rings: {
+    id: 'rings',
+    label: 'SKY RINGS',
+    short: 'WING RINGS',
+    tag: 'GLIDE +3× MULT',
+    color: '#10e88a',
+    optimal: 'wing',
+  },
+  smash: {
+    id: 'smash',
+    label: 'SMASH LANE',
+    short: 'SMASH',
+    tag: 'NITRO + SHIELD',
+    color: '#ff5533',
+    optimal: 'bike',
+  },
+  pipe: {
+    id: 'pipe',
+    label: 'STAR WALL',
+    short: 'STAR PIPE',
+    tag: 'STARS + FLOW',
+    color: '#ff3b8d',
+    optimal: 'board',
+  },
+};
+
+export const PHYSICS = {
+  minSpeed: 22,
+  cruiseBase: 36,
+  tierSpeedBonus: 4.5, // extra cruise speed per full 4-biome loop
+  maxSpeed: 90,
+  boostAccel: 34,
+  boostDrain: 0.28, // per second
+  boostPassiveRegen: 0.035,
+  apexDuration: 9.5, // seconds of APEX OVERDRIVE
+  apexSpeedBoost: 14,
+  apexScoreMul: 2.0,
+  popBuffer: 0.22, // forgiving jump input buffer
+  coyoteTime: 0.14,
+  perfectLipWindow: 0.14, // jump near kicker/rail lip for PERFECT POP!
+  comboWindow: 4.2, // seconds to link next feature/trick
+  maxMultiplier: 30,
+  maxShields: 3,
+  shardsForShield: 3, // smashing 3 repair shards restores a lost shield!
+  wipeoutDuration: 0.85,
+  invulnAfterWipeout: 2.0,
+  nearMissDist: 3.4,
+  proximityMinH: 0.8,
+  proximityMaxH: 5.5,
+  wingGravity: 6.8, // smooth aerodynamic glide gravity
+  wingPitchSpeed: 12,
+  wingLiftFromSpeed: 0.11,
+  wingDiveSpeedBonus: 18,
+  // Forgiving casual landing window with clear mastery tiers
+  cleanLandingDeg: 42,
+  sketchyLandingDeg: 82, // >82° upside down = wipeout!
+  autoLevelRate: 260, // gentle auto-leveling assist when player stops spinning near landing
+};
+
+export const SCORING = {
+  per180: 250,
+  perFlip: 650,
+  grabPerSec: 600,
+  grabBase: 280,
+  tweakMul: 1.5,
+  railPerMeter: 55,
+  switchUp: 400,
+  perfectPop: 550,
+  perfectSwap: 1500,
+  ringPass: 850,
+  smashCrate: 450,
+  starCollect: 500,
+  shardCollect: 100,
+  nearMiss: 400,
+  proximityPerSec: 450,
+  stompBonus: 700,
+  uberTrick: 4500,
+  freshMul: 1.35,
+  staleMul: 0.55,
+  cleanMul: 1.25,
+  sketchyMul: 0.5,
+};

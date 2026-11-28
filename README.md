@@ -1,0 +1,29 @@
+# APEX DROP
+
+High-octane, endless multi-sport extreme mountain arcade game inspired by **Riders Republic**, **Steep**, **Shredders**, and **SSX Tricky**.
+
+## Play Live
+Open on mobile or desktop: **https://colin87-sys.github.io/apex-drop/**
+
+## Key Features
+- **3-Feature Tactical Forks**: Every feature setpiece presents 3 distinct, color-coded lanes (**Flow Rail**, **Mega Kicker**, plus a rotating 3rd utility feature: **Thermal Sky Rings**, **Smash Lane**, or **Star Wall**) with a live 3-lane radar.
+- **4 Swappable Vehicles + Optimal Transitions**: Start on and morph mid-run between **Snowboard**, **Twin-Tip Skis**, **Downhill MTB**, and **Rocket Wingsuit** (`1–4`, `E`, or `Q` Smart Swap).
+- **4 Seamless Biomes**: Bluebird Snowpark, Red Rock Canyon, Glacier Sky-Chasm, and Sunset Summit Stadium.
+- **SSX-Style APEX Overdrive**: Fill the vertical APEX meter to ignite 2× score overdrive, invincible obstacle smashing, and vehicle-specific **ÜBER Tricks**.
+
+## Controls
+| Action | Desktop Keyboard | Mobile / Touch |
+|---|---|---|
+| **Carve & Air Spin** | `A / D` or `← / →` | Slide finger left / right anywhere |
+| **Flips / Stomp / Wingsuit Pitch** | `W / S` or `↑ / ↓` | Swipe Up / Swipe Down |
+| **Jump / Grab / Switch-Up** | `Space` (or `J / X`) | Tap screen or press **JUMP / GRAB** button |
+| **Nitro Boost** | `Shift` | Hold **NITRO** button |
+| **Swap Ride** | `1 / 2 / 3 / 4` or `Q` (Smart Swap) | Tap any vehicle icon or **SWAP** pill |
+| **APEX Overdrive / ÜBER Trick** | `F` | Tap the right-side **APEX** meter |
+
+## Local Development & Tests
+```bash
+npm install
+npm test
+npm run dev
+```
