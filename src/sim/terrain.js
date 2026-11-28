@@ -56,12 +56,13 @@ export class MountainTerrain {
         const dStart = info.localS - g.start;
         const dEnd = g.end - info.localS;
         const edge = Math.min(1, Math.min(dStart, dEnd) / 8);
+        const biomeStartS = Math.max(0, s) - info.localS;
         return {
           inChasm: true,
           depth: 42 * edge,
           edgeProgress: (info.localS - g.start) / (g.end - g.start),
-          gapStart: g.start,
-          gapEnd: g.end,
+          gapStart: biomeStartS + g.start,
+          gapEnd: biomeStartS + g.end,
           upcomingDist: 0,
         };
       }

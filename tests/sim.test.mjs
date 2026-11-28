@@ -464,3 +464,26 @@ test('MTB clean landing triggers Downhill PUMP BOOST and getVehiclePassiveHud() 
   }
 });
 
+test('Chasm drop auto-chute rescue advances forward to world gapEnd and keeps course props streaming', () => {
+  const game = new ApexGame('board', 1337);
+  // Biome 2 (chasm) starts at s = 960; Gap 1 is localS 125..235 -> world s 1085..1195
+  game.s = 1110;
+  game.course.update(game.s);
+  game.mode = 'air';
+  game.h = -11;
+  game.vy = -8;
+  game.step(TICK, {});
+
+  assert.ok(game.s >= 1195, `Auto-chute rescue must land on far edge (>=1195), got s=${game.s}`);
+  assert.ok(!game.terrain.getChasmInfo(game.s).inChasm, 'Rescue position must be outside chasm on solid ground');
+  const upcomingForks = game.course.forks.filter((f) => f.s > game.s);
+  assert.ok(upcomingForks.length > 0, 'Course must have forks & props streaming ahead after chasm rescue');
+
+  // Also verify Tier 2 chasm (cycle 1 -> biome 2 starts at 1920 + 960 = 2880, Gap 1 = 3005..3115)
+  const c2 = game.terrain.getChasmInfo(3030);
+  assert.equal(c2.inChasm, true);
+  assert.equal(c2.gapStart, 3005);
+  assert.equal(c2.gapEnd, 3115);
+});
+
+

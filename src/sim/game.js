@@ -1094,10 +1094,14 @@ export class ApexGame {
     if (chasm.inChasm && this.h < -10) {
       // Auto-deploy emergency wing chute onto the far side (costs 1 Shield, never cheap soft-lock!)
       this._triggerWipeout('CHASM DROP — AUTO-CHUTE!');
-      this.s = chasm.gapEnd + 6;
-      this.h = 4;
-      this.vy = 4;
-      this.vehicle = 'wing';
+      if (!this.over) {
+        this.s = Math.max(this.s + 6, chasm.gapEnd + 6);
+        this.u = 0;
+        this.h = 4;
+        this.vy = 4;
+        this.vehicle = 'wing';
+        this.course.update(this.s);
+      }
       return;
     }
 
