@@ -22,6 +22,7 @@ export class CourseGenerator {
     this.nextForkS = TRACK.firstForkS;
     this.nextScatterS = 42;
     this.forkIndex = 0;
+    this.betweenIndex = 0;
     this.nextId = 1;
 
     // Active streaming entities (pruned behind player, spawned ahead of player)
@@ -30,6 +31,8 @@ export class CourseGenerator {
     this.chasmLaunchers = []; // thermal launchers & sky ring corridors across chasms
     this.obstacles = []; // rocks, pines, canyon boulders (fair, well-spaced!)
     this.pickups = []; // golden APEX shards / floating stars
+    this.slalomGates = []; // rhythmic 3-gate glowing carving slalom chains between forks
+    this.miniKickers = []; // natural snow/dirt bonus rollers & mini-jumps between forks
     this.generatedChasms = new Set();
   }
 
@@ -41,7 +44,8 @@ export class CourseGenerator {
     // 1. Check and spawn Chasm Launchers + Aerial Ring Corridors for upcoming Glacier Sky-Chasms
     this._ensureChasmSetpieces(playerS, spawnHorizon);
 
-    // 2. Spawn 3-Feature Tactical Forks every TRACK.forkSpacing meters
+    // 2. Spawn 3-Feature Tactical Forks with tightened zero-dead-air spacing
+    const forkSpacing = Math.min(TRACK.forkSpacing, 114);
     while (this.nextForkS < spawnHorizon) {
       const s = this.nextForkS;
       const chasmStart = this.terrain.getChasmInfo(s);
@@ -51,17 +55,19 @@ export class CourseGenerator {
       if (!chasmStart.inChasm && !chasmEnd.inChasm && !chasmPre.inChasm) {
         this._spawnTripleFork(s);
       }
-      this.nextForkS += TRACK.forkSpacing;
+      this.nextForkS += forkSpacing;
     }
 
-    // 3. Spawn flow shards & fair obstacles between forks
+    // 3. Spawn rhythmic slalom chains, bonus mini-kickers, flow shards & fair obstacles between forks
     while (this.nextScatterS < spawnHorizon) {
       const s = this.nextScatterS;
       const chasm = this.terrain.getChasmInfo(s);
-      if (!chasm.inChasm && !this._nearAnyFork(s, 30, 56)) {
-        this._spawnBetweenFlow(s);
+      if (!chasm.inChasm && !this._nearAnyFork(s, 22, 12)) {
+        const advance = this._spawnBetweenFlow(s);
+        this.nextScatterS += advance;
+      } else {
+        this.nextScatterS += 10;
       }
-      this.nextScatterS += 34;
     }
 
     // 4. Prune behind camera/player
@@ -70,6 +76,8 @@ export class CourseGenerator {
     this.chasmLaunchers = this.chasmLaunchers.filter((c) => c.sEnd > pruneBehind);
     this.obstacles = this.obstacles.filter((o) => o.s > pruneBehind);
     this.pickups = this.pickups.filter((p) => p.s > pruneBehind && !p.collected);
+    this.slalomGates = this.slalomGates.filter((g) => g.s > pruneBehind);
+    this.miniKickers = this.miniKickers.filter((k) => k.s + k.length > pruneBehind);
   }
 
   _nearAnyFork(s, padBefore, padAfter) {
@@ -300,30 +308,128 @@ export class CourseGenerator {
 
   _spawnBetweenFlow(s) {
     const biome = this.terrain.getBiomeInfo(s).biome;
-    // Pick a clean curve lane for golden flow shards
-    const shardLane = TRACK.laneX[Math.floor(this.rng() * 3)];
-    const curveDir = shardLane < 0 ? 1 : shardLane > 0 ? -1 : this.rng() > 0.5 ? 1 : -1;
+    const isSlalom = this.betweenIndex % 2 === 0;
+    const chainParity = Math.floor(this.betweenIndex / 2) % 2 === 0 ? 1 : -1;
+    this.betweenIndex++;
 
-    for (let i = 0; i < 3; i++) {
-      const ps = s + i * 6.5;
-      const pu = Math.max(-12, Math.min(12, shardLane + curveDir * i * 1.4));
-      this.pickups.push({
-        id: this.nextId++,
-        kind: 'shard',
-        s: ps,
-        u: pu,
-        h: 1.0,
-        collected: false,
-      });
+    if (isSlalom) {
+      // Rhythmic 3-Gate Slalom Chain spaced 18m apart alternating Left/Right (-7 / +6 / -5)
+      const gateUs = [-7 * chainParity, 6 * chainParity, -5 * chainParity];
+      let spawnedCount = 0;
+
+      for (let i = 0; i < 3; i++) {
+        const gs = s + i * 18;
+        const gu = gateUs[i];
+        if (this.terrain.getChasmInfo(gs).inChasm || this._nearAnyFork(gs, 12, 10)) {
+          continue;
+        }
+        this.slalomGates.push({
+          id: this.nextId++,
+          s: gs,
+          u: gu,
+          width: 6.2,
+          passed: false,
+          color: '#00e5ff',
+        });
+        // Guiding golden flow shard centered right inside each slalom gate
+        this.pickups.push({
+          id: this.nextId++,
+          kind: 'shard',
+          s: gs,
+          u: gu,
+          h: 1.05,
+          collected: false,
+        });
+        spawnedCount++;
+      }
+
+      // One fair hazard tucked well outside the slalom carving line
+      if (spawnedCount > 0) {
+        const hs = s + 9;
+        if (!this.terrain.getChasmInfo(hs).inChasm && !this._nearAnyFork(hs, 14, 10)) {
+          const hu = chainParity > 0 ? 9.2 : -9.2;
+          const kind =
+            biome.id === 'canyon'
+              ? this.rng() < 0.6 ? 'hoodoo' : 'crate'
+              : biome.id === 'chasm'
+                ? 'icePillar'
+                : this.rng() < 0.55 ? 'pine' : 'rock';
+          this.obstacles.push({
+            id: this.nextId++,
+            kind,
+            s: hs,
+            u: hu,
+            radius: kind === 'pine' ? 1.35 : 1.55,
+            height: kind === 'pine' ? 6.5 : 2.3,
+            destructible: kind === 'crate' || kind === 'icePillar',
+            smashed: false,
+            nearMissed: false,
+          });
+        }
+      }
+
+      return 46;
     }
 
-    // Spawn 1-2 fair hazards AWAY from the shard line so there is always a clean high-speed gap
+    // Natural Bonus Mini-Kicker + arcing flow shards so players can pop quick tricks anywhere!
+    const kickerLanes = [-7.2, 0, 7.2];
+    const ku = kickerLanes[Math.floor(this.rng() * kickerLanes.length)];
+    const canPlaceKicker =
+      !this.terrain.getChasmInfo(s + 11).inChasm &&
+      !this._nearAnyFork(s + 9.5, 10, 8);
+
+    if (canPlaceKicker) {
+      this.miniKickers.push({
+        id: this.nextId++,
+        s,
+        u: ku,
+        width: 5.4,
+        length: 9.5,
+        lipHeight: 2.1,
+        launchVy: 14.8,
+        triggered: false,
+      });
+
+      // Arcing flow shards floating off the mini-kicker lip to reward stylish pops
+      const arcHeights = [2.5, 3.4, 2.3];
+      for (let i = 0; i < 3; i++) {
+        const ps = s + 11 + i * 5.2;
+        if (this.terrain.getChasmInfo(ps).inChasm) continue;
+        this.pickups.push({
+          id: this.nextId++,
+          kind: 'shard',
+          s: ps,
+          u: ku,
+          h: arcHeights[i],
+          collected: false,
+        });
+      }
+    } else {
+      // Fallback: curving golden flow shards if space before fork/chasm is tight
+      const curveDir = ku < 0 ? 1 : ku > 0 ? -1 : this.rng() > 0.5 ? 1 : -1;
+      for (let i = 0; i < 3; i++) {
+        const ps = s + i * 6.0;
+        const pu = Math.max(-12, Math.min(12, ku + curveDir * i * 1.4));
+        this.pickups.push({
+          id: this.nextId++,
+          kind: 'shard',
+          s: ps,
+          u: pu,
+          h: 1.0,
+          collected: false,
+        });
+      }
+    }
+
+    // Spawn 1-2 fair hazards AWAY from the mini-kicker / shard line
     const hazardCount = this.rng() < 0.65 ? 1 : 2;
     for (let k = 0; k < hazardCount; k++) {
       let hu = (this.rng() * 2 - 1) * 11.5;
-      if (Math.abs(hu - shardLane) < 4.5) {
-        hu = shardLane > 0 ? -7.5 : 7.5;
+      if (Math.abs(hu - ku) < 5.4) {
+        hu = ku >= 0 ? -8.5 : 8.5;
       }
+      const hs = s + 5 + k * 11;
+      if (this.terrain.getChasmInfo(hs).inChasm || this._nearAnyFork(hs, 12, 8)) continue;
       const kind =
         biome.id === 'canyon'
           ? this.rng() < 0.6 ? 'hoodoo' : 'crate'
@@ -333,7 +439,7 @@ export class CourseGenerator {
       this.obstacles.push({
         id: this.nextId++,
         kind,
-        s: s + 8 + k * 11,
+        s: hs,
         u: hu,
         radius: kind === 'pine' ? 1.35 : 1.55,
         height: kind === 'pine' ? 6.5 : 2.3,
@@ -342,6 +448,8 @@ export class CourseGenerator {
         nearMissed: false,
       });
     }
+
+    return 38;
   }
 
   /** Return the nearest upcoming 3-feature fork ahead of `playerS` (for HUD 3-Lane Radar!) */

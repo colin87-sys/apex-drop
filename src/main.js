@@ -6,6 +6,7 @@ import { TICK, VEHICLES } from './sim/constants.js';
 import { SkyDome } from './render/sky.js';
 import { MountainWorld } from './render/world.js';
 import { RiderRig } from './render/rider.js';
+import { RivalPackView } from './render/rivals.js';
 import { TrailTracks } from './render/tracks.js';
 import { ParticleSystem } from './render/particles.js';
 import { PostPipeline } from './render/post.js';
@@ -13,6 +14,7 @@ import { ChaseCamera } from './render/camera.js';
 import { SynthAudio } from './audio/synthAudio.js';
 import { InputController } from './input/controls.js';
 import { ApexHud } from './ui/hud.js';
+import { ProgressionStore } from './meta/progression.js';
 
 const STORAGE_KEY = 'apexdrop.best.v1';
 
@@ -92,7 +94,9 @@ handleResize();
 
 // ---------- Game State & Subsystems ----------
 let uiState = 'title'; // 'title' | 'play' | 'pause' | 'results'
-let bestScore = loadBest();
+const progression = new ProgressionStore();
+let bestScore = Math.max(loadBest(), progression.bestScore || 0);
+let pbRecordBroken = false;
 let selectedVehicle = 'board';
 let runSeed = 1337;
 
@@ -100,11 +104,27 @@ const game = new ApexGame({ seed: runSeed, vehicle: selectedVehicle });
 const sky = new SkyDome(scene);
 const world = new MountainWorld(scene, game.terrain);
 const rider = new RiderRig(scene);
+const rivalsView = new RivalPackView(scene);
 const tracks = new TrailTracks(scene);
 const particles = new ParticleSystem(scene);
 const chaseCam = new ChaseCamera(camera);
 const audio = new SynthAudio();
 const controls = new InputController(canvas);
+
+function applyRiderLivery(livery) {
+  if (!livery) return;
+  const jacketHex = livery.jacket || livery.jacketHex || '#ef3b24';
+  const col = new THREE.Color(jacketHex);
+  rider.bodyGroup.traverse((obj) => {
+    if (!obj.isMesh || !obj.material || !obj.material.color) return;
+    // Update the rider's technical shell jacket meshes (identified by warm crimson-red default or tagged)
+    if (obj.userData.isJacketMat || (obj.material.color.r > 0.72 && obj.material.color.g < 0.36 && obj.material.color.b < 0.28)) {
+      obj.userData.isJacketMat = true;
+      obj.material.color.copy(col);
+    }
+  });
+}
+applyRiderLivery(progression.getSelectedLivery());
 
 const hud = new ApexHud(app, {
   onSelectStartVehicle: (vehId) => {
@@ -113,6 +133,13 @@ const hud = new ApexHud(app, {
     game.swapFlashT = 0.4;
     audio.unlock();
     audio.playSwap(false);
+  },
+  onSelectLivery: (livery) => {
+    progression.selectLivery(livery.id);
+    applyRiderLivery(progression.getSelectedLivery());
+    hud.setProgression(progression);
+    audio.unlock();
+    audio.playSwap(true);
   },
   onPlay: (vehId) => startRun(vehId || selectedVehicle),
   onPause: () => togglePause(),
@@ -148,6 +175,7 @@ const hud = new ApexHud(app, {
 controls.isGameplayActive = () => uiState === 'play';
 
 hud.setBestScore(bestScore);
+hud.setProgression(progression);
 hud.setState('title');
 
 controls.onPauseToggle = () => {
@@ -177,26 +205,33 @@ function startRun(vehId = selectedVehicle) {
   }
   window.focus();
   selectedVehicle = vehId;
+  pbRecordBroken = false;
   runSeed = ((Date.now() ^ (Math.random() * 65535)) & 0xffff) || 1337;
   game.reset(selectedVehicle, runSeed);
   tracks.clear();
   world.terrain = game.terrain;
   // Clear cached meshes from previous run cleanly
-  for (const m of world.featureMeshes.values()) world.root.remove(m);
-  world.featureMeshes.clear();
-  for (const m of world.chasmMeshes.values()) world.root.remove(m);
-  world.chasmMeshes.clear();
-  for (const m of world.obstacleMeshes.values()) world.root.remove(m);
-  world.obstacleMeshes.clear();
-  for (const m of world.pickupMeshes.values()) world.root.remove(m);
-  world.pickupMeshes.clear();
-  for (const m of world.sceneryBuckets.values()) world.root.remove(m);
-  world.sceneryBuckets.clear();
+  for (const map of [
+    world.featureMeshes,
+    world.chasmMeshes,
+    world.obstacleMeshes,
+    world.pickupMeshes,
+    world.sceneryBuckets,
+    world.slalomMeshes,
+    world.miniKickerMeshes,
+  ]) {
+    if (!map) continue;
+    for (const m of map.values()) world.root.remove(m);
+    map.clear();
+  }
+  if (world.syncRecordArch) world.syncRecordArch(progression.bestDist || 0);
 
   uiState = 'play';
+  hud.setProgression(progression);
   hud.setState('play');
   world.update(game, 0.016);
   rider.update(game, 0.016);
+  rivalsView.update(game, 0.016);
   chaseCam.snap(game, rider.root.position);
   hud.showBiomeBanner('BLUEBIRD SNOWPARK', 'board');
   audio.playPop(true);
@@ -208,6 +243,7 @@ function showTitle() {
   game.reset(selectedVehicle, runSeed);
   world.terrain = game.terrain;
   hud.setBestScore(bestScore);
+  hud.setProgression(progression);
   hud.setState('title');
 }
 
@@ -365,6 +401,66 @@ function handleEvents(events) {
           hud.showToast(`BANKED +${ev.total.toLocaleString()}!`, '#ffe14d');
         }
         break;
+      case 'manualStart':
+        if (audio.playManualStart) audio.playManualStart();
+        rider.triggerSquash(-1.8);
+        break;
+      case 'butterPop':
+        audio.playPop(true);
+        rider.triggerSquash(4.2);
+        hud.showToast('BUTTER POP! +250', '#00e5ff');
+        break;
+      case 'carveSlingshot':
+        audio.playApexIgnite();
+        chaseCam.addShake(0.35);
+        particles.burst(rp.x, rp.y + 0.4, rp.z, 20, { color: 0xffe12b, speed: 12, up: 6 });
+        hud.showToast('CARVE SLINGSHOT! +600', '#ffe12b', true);
+        break;
+      case 'wingFlare':
+        audio.playRing();
+        chaseCam.addShake(0.3);
+        particles.burst(rp.x, rp.y + 0.5, rp.z, 22, { color: 0x10ff96, speed: 14, up: 8, gravity: 4 });
+        hud.showToast('SKY FLARE SLINGSHOT! +750', '#10e88a', true);
+        break;
+      case 'bikePump':
+        if (audio.playBikePump) audio.playBikePump();
+        chaseCam.addShake(0.24);
+        rider.triggerSquash(-2.4);
+        particles.burst(rp.x, rp.y + 0.35, rp.z, 18, { color: 0xff6d24, speed: 12, up: 5, gravity: 14 });
+        hud.showToast('PUMP BOOST! +300', '#ff6d24');
+        break;
+      case 'railSpinOut':
+        audio.playTrick(game.comboMult);
+        hud.showToast('RAIL SPIN-OUT! +350', '#00e5ff');
+        break;
+      case 'rivalOvertake':
+        if (audio.playOvertake) audio.playOvertake();
+        hud.showToast(`OVERTAKE ${ev.name || ''}! +1,000`.trim(), '#00e5ff');
+        particles.burst(rp.x, rp.y + 0.8, rp.z, 12, { color: 0x00e5ff, speed: 10, up: 4, gravity: 5 });
+        break;
+      case 'rivalTakedown':
+        if (audio.playTakedown) audio.playTakedown();
+        chaseCam.addShake(0.75);
+        hitstopT = 0.045;
+        particles.burst(rp.x, rp.y + 0.9, rp.z, 30, { color: 0xff3b5c, speed: 16, up: 9, gravity: 14 });
+        hud.showToast(`TAKEDOWN! +2,200 · +2×`, '#ff3b5c', true);
+        break;
+      case 'slalomGate':
+        if (audio.playSlalomGate) audio.playSlalomGate(ev.streak || 1);
+        particles.burst(rp.x, rp.y + 0.8, rp.z, 14, { color: 0x10ff96, speed: 11, up: 5, gravity: 6 });
+        hud.showToast(`SLALOM GATE${ev.streak > 1 ? ` ×${ev.streak}` : ''}! +500`, '#00e5ff');
+        break;
+      case 'miniKickerLaunch':
+        audio.playPop(false);
+        rider.triggerSquash(3.5);
+        break;
+      case 'liveCallComplete':
+        if (audio.playLiveCallComplete) audio.playLiveCallComplete();
+        chaseCam.addShake(0.4);
+        if (hud.flashLiveCallComplete) hud.flashLiveCallComplete(ev.title, ev.rewardPts || 3500);
+        particles.burst(rp.x, rp.y + 1.0, rp.z, 28, { color: 0x10ff96, speed: 15, up: 8, gravity: 5 });
+        hud.showToast(`CALL COMPLETE! +${(ev.rewardPts || 3500).toLocaleString()}`, '#10e88a', true);
+        break;
       case 'wipeout':
         audio.playWipeout();
         chaseCam.addShake(1.1);
@@ -374,28 +470,35 @@ function handleEvents(events) {
         break;
       case 'gameOver': {
         uiState = 'results';
-        const isNewBest = ev.score > bestScore;
-        if (isNewBest) {
+        const progResult = progression.recordRun(ev);
+        const isNewBest = progResult.isNewBestScore || ev.score > bestScore;
+        if (ev.score > bestScore) {
           bestScore = ev.score;
           saveBest(bestScore);
-          hud.setBestScore(bestScore);
         }
-        hud.setState('results', ev, isNewBest);
+        hud.setBestScore(bestScore);
+        hud.setProgression(progression);
+        if (progResult.rankedUp || (progResult.completedMissions && progResult.completedMissions.length > 0)) {
+          if (audio.playMissionComplete) audio.playMissionComplete();
+        }
+        hud.setState('results', ev, isNewBest, progResult);
         break;
       }
     }
   }
 }
 
-// Expose reapx-only inspection / testing helper for automated visual checks
+// Expose read-only inspection / testing helper for automated visual & gameplay checks
 window.__apexDrop = {
   game,
+  progression,
   getState: () => uiState,
   startRun,
   swapVehicle: (v) => game.swapVehicle(v),
   snapCamera: () => {
     world.update(game, 0.016);
     rider.update(game, 0.016);
+    rivalsView.update(game, 0.016);
     chaseCam.snap(game, rider.root.position);
   },
   jumpToBiome: (biomeIdx) => {
@@ -407,6 +510,7 @@ window.__apexDrop = {
     game.course.update(game.s);
     world.update(game, 0.016);
     rider.update(game, 0.016);
+    rivalsView.update(game, 0.016);
     chaseCam.snap(game, rider.root.position);
   },
 };
@@ -436,8 +540,20 @@ function frame(now) {
         }
       }
     }
+
+    // Celebrate smashing through your own Personal Best distance arch!
+    if (progression.bestDist >= 100 && !pbRecordBroken && game.s >= progression.bestDist) {
+      pbRecordBroken = true;
+      if (audio.playRecordBreak) audio.playRecordBreak();
+      chaseCam.addShake(0.5);
+      const rp = rider.root.position;
+      particles.burst(rp.x, rp.y + 1.4, rp.z, 38, { color: 0xffd000, speed: 18, up: 11, gravity: 6 });
+      hud.showToast('★ NEW DISTANCE RECORD!', '#ffd000', true);
+    }
+
     world.update(game, rawDt);
     rider.update(game, rawDt);
+    rivalsView.update(game, rawDt);
     tracks.update(game, rider.root.position, rawDt);
     particles.emitContinuous(game, rider.root.position, rawDt);
     particles.update(rawDt, camera, game);

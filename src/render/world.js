@@ -40,7 +40,12 @@ export class MountainWorld {
     this.chasmMeshes = new Map();
     this.obstacleMeshes = new Map();
     this.pickupMeshes = new Map();
+    this.slalomMeshes = new Map();
+    this.miniKickerMeshes = new Map();
     this.sceneryBuckets = new Map(); // keyed by bucket index (every 28m)
+    this.recordArch = null;
+    this.recordArchTex = null;
+    this.recordArchDist = 0;
 
     this._initSharedMaterials();
     this._initSharedGeometries();
@@ -310,6 +315,94 @@ export class MountainWorld {
     );
     this.whiteBasicMat = markShared(new THREE.MeshBasicMaterial({ color: 0xffffff }));
     this.standRoofMat = markShared(new THREE.MeshStandardMaterial({ color: 0xff6d24, roughness: 0.45, metalness: 0.3 }));
+
+    // Slalom Speed Gate materials (glowing cyan/gold -> flashes bright emerald when passed!)
+    this.slalomGlowCyanMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0x00e5ff,
+        emissive: 0x00c8ff,
+        emissiveIntensity: 0.95,
+        roughness: 0.2,
+        metalness: 0.3,
+      })
+    );
+    this.slalomGlowGoldMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0xffd000,
+        emissive: 0xffa800,
+        emissiveIntensity: 0.9,
+        roughness: 0.2,
+        metalness: 0.3,
+      })
+    );
+    this.slalomGlowEmeraldMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0x10ff96,
+        emissive: 0x00e676,
+        emissiveIntensity: 1.35,
+        roughness: 0.18,
+        metalness: 0.2,
+      })
+    );
+    this.slalomFlagEmeraldMat = markShared(
+      new THREE.MeshBasicMaterial({ color: 0x10ff96, side: THREE.DoubleSide })
+    );
+    this.slalomStripCyanMat = markShared(
+      new THREE.MeshBasicMaterial({
+        map: this.chevrons.rail,
+        transparent: true,
+        opacity: 0.72,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.slalomStripEmeraldMat = markShared(
+      new THREE.MeshBasicMaterial({
+        map: this.chevrons.rings,
+        transparent: true,
+        opacity: 0.94,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+
+    // Natural sculpted Mini-Kicker materials + subtle chevron & gold lip accents
+    this.miniKickerSnowMat = markShared(
+      new THREE.MeshStandardMaterial({ color: 0xf4f9ff, roughness: 0.56, metalness: 0.04 })
+    );
+    this.miniKickerDirtMat = markShared(
+      new THREE.MeshStandardMaterial({ color: 0xc95e2c, roughness: 0.84, metalness: 0.03 })
+    );
+    this.miniKickerIceMat = markShared(
+      new THREE.MeshStandardMaterial({ color: 0xbeeaff, roughness: 0.26, metalness: 0.08 })
+    );
+    this.miniKickerChevronMat = markShared(
+      new THREE.MeshBasicMaterial({
+        map: this.chevrons.kicker,
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.miniKickerLipMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0xffd23f,
+        emissive: 0xff9f00,
+        emissiveIntensity: 0.78,
+        roughness: 0.24,
+        metalness: 0.42,
+      })
+    );
+    this.recordStripMat = markShared(
+      new THREE.MeshBasicMaterial({
+        color: 0xffd23f,
+        transparent: true,
+        opacity: 0.82,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
   }
 
   _getArchAccentMat(accentHex) {
@@ -353,7 +446,25 @@ export class MountainWorld {
       railLeadStrip: markShared(new THREE.PlaneGeometry(3.4, 9)),
       unitBox: markShared(new THREE.BoxGeometry(1, 1, 1)),
       updraftCyl: markShared(new THREE.CylinderGeometry(2.6, 1.5, 7.5, 14, 1, true)),
+      slalomPole: markShared(new THREE.CylinderGeometry(0.075, 0.1, 3.3, 6)),
+      slalomCollar: markShared(new THREE.CylinderGeometry(0.115, 0.115, 0.85, 6)),
+      slalomCap: markShared(new THREE.SphereGeometry(0.14, 8, 6)),
+      slalomStrip: markShared(new THREE.PlaneGeometry(1, 2.4)),
+      slalomFlagTri: markShared(this._createTriFlagGeometry()),
+      recordFinial: markShared(new THREE.OctahedronGeometry(0.68, 0)),
     };
+  }
+
+  _createTriFlagGeometry() {
+    const geo = new THREE.BufferGeometry();
+    const verts = new Float32Array([
+      0, 0.46, 0,
+      0, -0.46, 0,
+      1.32, 0.06, 0,
+    ]);
+    geo.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+    geo.computeVertexNormals();
+    return geo;
   }
 
   _disposeObject(obj) {
@@ -508,13 +619,18 @@ export class MountainWorld {
     this.terrainGeo.computeVertexNormals();
   }
 
-  /** Sync all streaming 3D course features, chasm rings, obstacles, pickups, and scenery */
+  /** Sync all streaming 3D course features, chasm rings, obstacles, pickups, slalom gates, mini-kickers, and scenery */
   update(game, dt) {
     this._updateTerrainRibbon(game.s);
     this._syncFeatures(game.course.features, game.time);
     this._syncChasms(game.course.chasmLaunchers, game.time);
     this._syncObstacles(game.course.obstacles);
     this._syncPickups(game.course.pickups, game.time);
+    this._syncSlalomGates(game.course.slalomGates || [], game.time);
+    this._syncMiniKickers(game.course.miniKickers || []);
+    if (typeof game.bestDist === 'number') {
+      this.syncRecordArch(game.bestDist);
+    }
     this._syncScenery(game.s, game.time);
   }
 
@@ -1092,6 +1208,309 @@ export class MountainWorld {
         this.pickupMeshes.delete(id);
       }
     }
+  }
+
+  _buildSlalomGate(gate) {
+    const g = new THREE.Group();
+    const width = gate.width || 6.2;
+    const hw = width * 0.5;
+    const isGold =
+      gate.color &&
+      (gate.color.toLowerCase().startsWith('#ff') || gate.color.toLowerCase().includes('gold'));
+    const glowMat = isGold ? this.slalomGlowGoldMat : this.slalomGlowCyanMat;
+    const flagMat = isGold ? this.flagGoldMat : this.flagCyanMat;
+
+    const glowParts = [];
+    const caps = [];
+    const flags = [];
+
+    for (const side of [-1, 1]) {
+      const wp = this.terrain.toWorld(gate.s, gate.u + side * hw, 0);
+
+      const pole = new THREE.Mesh(this.geos.slalomPole, this.postMat);
+      pole.position.set(wp.x, wp.y + 1.65, wp.z);
+      pole.castShadow = true;
+      g.add(pole);
+
+      const collar = new THREE.Mesh(this.geos.slalomCollar, glowMat);
+      collar.position.set(wp.x, wp.y + 2.55, wp.z);
+      g.add(collar);
+      glowParts.push(collar);
+
+      const cap = new THREE.Mesh(this.geos.slalomCap, glowMat);
+      cap.position.set(wp.x, wp.y + 3.34, wp.z);
+      g.add(cap);
+      glowParts.push(cap);
+      caps.push(cap);
+
+      // Crisp triangular fluttering slalom pennant
+      const flag = new THREE.Mesh(this.geos.slalomFlagTri, flagMat);
+      flag.position.set(wp.x, wp.y + 2.82, wp.z);
+      const baseRotY = side < 0 ? Math.PI + 0.12 : -0.12;
+      flag.rotation.y = baseRotY;
+      flag.userData.baseRotY = baseRotY;
+      g.add(flag);
+      flags.push(flag);
+    }
+
+    // Subtle glowing ground chevron strip connecting the paired slalom poles
+    const midWp = this.terrain.toWorld(gate.s, gate.u, 0.12);
+    const slopePitch = Math.atan2(this.terrain.baseYSlope(gate.s), 1);
+    const strip = new THREE.Mesh(this.geos.slalomStrip, this.slalomStripCyanMat);
+    strip.scale.set(width, 1, 1);
+    strip.rotation.x = -Math.PI / 2 + slopePitch;
+    strip.position.set(midWp.x, midWp.y, midWp.z);
+    g.add(strip);
+
+    g.userData.glowParts = glowParts;
+    g.userData.caps = caps;
+    g.userData.flags = flags;
+    g.userData.strip = strip;
+    g.userData.wasPassed = false;
+    g.userData.passTime = 0;
+    return g;
+  }
+
+  _syncSlalomGates(gates, time) {
+    const activeIds = new Set();
+    for (const gate of gates) {
+      activeIds.add(gate.id);
+      let g = this.slalomMeshes.get(gate.id);
+      if (!g) {
+        g = this._buildSlalomGate(gate);
+        this.slalomMeshes.set(gate.id, g);
+        this.root.add(g);
+      }
+
+      // Flutter triangular flags cleanly in the mountain breeze
+      const flags = g.userData.flags;
+      if (flags) {
+        for (let i = 0; i < flags.length; i++) {
+          flags[i].rotation.y =
+            flags[i].userData.baseRotY + Math.sin(time * 8.5 + gate.s * 0.35 + i * 1.4) * 0.22;
+        }
+      }
+
+      // Flash bright emerald immediately when the rider carves through the gate!
+      if (gate.passed && !g.userData.wasPassed) {
+        g.userData.wasPassed = true;
+        g.userData.passTime = time;
+        for (const p of g.userData.glowParts) p.material = this.slalomGlowEmeraldMat;
+        for (const f of g.userData.flags) f.material = this.slalomFlagEmeraldMat;
+        if (g.userData.strip) g.userData.strip.material = this.slalomStripEmeraldMat;
+      }
+
+      if (g.userData.wasPassed && g.userData.caps) {
+        const dtPass = time - g.userData.passTime;
+        const pulse = dtPass < 0.45 ? 1 + Math.sin((dtPass / 0.45) * Math.PI) * 0.85 : 1.0;
+        for (const c of g.userData.caps) {
+          c.scale.setScalar(pulse);
+        }
+      }
+    }
+
+    for (const [id, g] of this.slalomMeshes) {
+      if (!activeIds.has(id)) {
+        this.root.remove(g);
+        this._disposeObject(g);
+        this.slalomMeshes.delete(id);
+      }
+    }
+  }
+
+  _buildMiniKicker(kicker) {
+    const g = new THREE.Group();
+    const steps = 6;
+    const hw = kicker.width * 0.5;
+    const biomeId = this.terrain.getBiomeInfo(kicker.s).biome.id;
+    const bodyMat =
+      biomeId === 'canyon'
+        ? this.miniKickerDirtMat
+        : biomeId === 'chasm'
+          ? this.miniKickerIceMat
+          : this.miniKickerSnowMat;
+
+    // Build terrain-conforming sculpted natural snow/dirt wedge ramp (top deck + side skirts + back face)
+    const positions = [];
+    const indices = [];
+    const topL = [];
+    const topR = [];
+    const botL = [];
+    const botR = [];
+
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const ks = kicker.s + t * kicker.length;
+      const lift = t * t * kicker.lipHeight;
+      topL.push(this.terrain.toWorld(ks, kicker.u - hw, lift));
+      topR.push(this.terrain.toWorld(ks, kicker.u + hw, lift));
+      botL.push(this.terrain.toWorld(ks, kicker.u - hw * 1.12, -0.06));
+      botR.push(this.terrain.toWorld(ks, kicker.u + hw * 1.12, -0.06));
+    }
+
+    const pushVert = (v) => {
+      positions.push(v.x, v.y, v.z);
+      return positions.length / 3 - 1;
+    };
+
+    // Top ramp surface
+    for (let i = 0; i < steps; i++) {
+      const a = pushVert(topL[i]);
+      const b = pushVert(topR[i]);
+      const c = pushVert(topL[i + 1]);
+      const d = pushVert(topR[i + 1]);
+      indices.push(a, b, d, a, d, c);
+    }
+    // Left & right sculpted snow/dirt side skirts
+    for (let i = 0; i < steps; i++) {
+      const a = pushVert(botL[i]);
+      const b = pushVert(topL[i]);
+      const c = pushVert(botL[i + 1]);
+      const d = pushVert(topL[i + 1]);
+      indices.push(a, b, d, a, d, c);
+
+      const e = pushVert(topR[i]);
+      const f = pushVert(botR[i]);
+      const h = pushVert(topR[i + 1]);
+      const k = pushVert(botR[i + 1]);
+      indices.push(e, f, k, e, k, h);
+    }
+    // Back lip drop face
+    {
+      const a = pushVert(topL[steps]);
+      const b = pushVert(topR[steps]);
+      const c = pushVert(botL[steps]);
+      const d = pushVert(botR[steps]);
+      indices.push(a, d, b, a, c, d);
+    }
+
+    const moundGeo = new THREE.BufferGeometry();
+    moundGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    moundGeo.setIndex(indices);
+    moundGeo.computeVertexNormals();
+
+    const mound = new THREE.Mesh(moundGeo, bodyMat);
+    mound.castShadow = true;
+    mound.receiveShadow = true;
+    g.add(mound);
+
+    // Subtle chevron guide strip hugging the ramp surface
+    const cPos = [];
+    const cUv = [];
+    const cIdx = [];
+    const chw = hw * 0.82;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const ks = kicker.s + t * kicker.length;
+      const lift = t * t * kicker.lipHeight + 0.05;
+      const lw = this.terrain.toWorld(ks, kicker.u - chw, lift);
+      const rw = this.terrain.toWorld(ks, kicker.u + chw, lift);
+      cPos.push(lw.x, lw.y, lw.z, rw.x, rw.y, rw.z);
+      cUv.push(0, t * 1.6, 1, t * 1.6);
+      if (i < steps) {
+        const a = i * 2;
+        cIdx.push(a, a + 1, a + 3, a, a + 3, a + 2);
+      }
+    }
+    const chevGeo = new THREE.BufferGeometry();
+    chevGeo.setAttribute('position', new THREE.Float32BufferAttribute(cPos, 3));
+    chevGeo.setAttribute('uv', new THREE.Float32BufferAttribute(cUv, 2));
+    chevGeo.setIndex(cIdx);
+    chevGeo.computeVertexNormals();
+    const chevMesh = new THREE.Mesh(chevGeo, this.miniKickerChevronMat);
+    g.add(chevMesh);
+
+    // Crisp subtle gold lip edge marker right across the takeoff edge
+    const lipMid = this.terrain.toWorld(kicker.s + kicker.length, kicker.u, kicker.lipHeight + 0.02);
+    const lipBar = new THREE.Mesh(this.geos.unitBox, this.miniKickerLipMat);
+    lipBar.scale.set(kicker.width, 0.14, 0.24);
+    lipBar.position.set(lipMid.x, lipMid.y, lipMid.z);
+    g.add(lipBar);
+
+    return g;
+  }
+
+  _syncMiniKickers(kickers) {
+    const activeIds = new Set();
+    for (const kicker of kickers) {
+      activeIds.add(kicker.id);
+      if (!this.miniKickerMeshes.has(kicker.id)) {
+        const mesh = this._buildMiniKicker(kicker);
+        this.miniKickerMeshes.set(kicker.id, mesh);
+        this.root.add(mesh);
+      }
+    }
+
+    for (const [id, mesh] of this.miniKickerMeshes) {
+      if (!activeIds.has(id)) {
+        this.root.remove(mesh);
+        this._disposeObject(mesh);
+        this.miniKickerMeshes.delete(id);
+      }
+    }
+  }
+
+  /** Plant a towering golden PERSONAL BEST finish-line arch right on the mountain at s = bestDist */
+  syncRecordArch(bestDist) {
+    if (!bestDist || bestDist < 100) {
+      if (this.recordArch) {
+        this.root.remove(this.recordArch);
+        this._disposeObject(this.recordArch);
+        if (this.recordArchTex) {
+          this.recordArchTex.dispose();
+          this.recordArchTex = null;
+        }
+        this.recordArch = null;
+        this.recordArchDist = 0;
+      }
+      return;
+    }
+
+    const rounded = Math.round(bestDist);
+    if (this.recordArch && this.recordArchDist === rounded) {
+      return;
+    }
+
+    if (this.recordArch) {
+      this.root.remove(this.recordArch);
+      this._disposeObject(this.recordArch);
+      if (this.recordArchTex) {
+        this.recordArchTex.dispose();
+        this.recordArchTex = null;
+      }
+    }
+
+    const bannerTex = createBannerTexture(
+      `PERSONAL BEST · ${rounded}M`,
+      'RECORD FINISH LINE',
+      '#ffd000'
+    );
+    const arch = this._buildArch(bannerTex, '#ffd000', 20, 9.6);
+
+    // Gleaming golden trophy diamond finials atop both pylons
+    for (const side of [-1, 1]) {
+      const finial = new THREE.Mesh(this.geos.recordFinial, this.ringGoldMat);
+      finial.position.set(side * 10.08, 10.35, 0);
+      arch.add(finial);
+    }
+
+    // Golden ground finish-line threshold strip spanning the track
+    const slopePitch = Math.atan2(this.terrain.baseYSlope(bestDist), 1);
+    const finishLine = new THREE.Mesh(this.geos.slalomStrip, this.recordStripMat);
+    finishLine.scale.set(20, 0.7, 1);
+    finishLine.rotation.x = -Math.PI / 2 + slopePitch;
+    finishLine.position.set(0, 0.14, 0);
+    arch.add(finishLine);
+
+    const wp = this.terrain.toDeckWorld(bestDist, 0, 0);
+    const headingYaw = -Math.atan2(this.terrain.centerXSlope(bestDist), 1);
+    arch.position.set(wp.x, wp.y, wp.z);
+    arch.rotation.y = headingYaw;
+
+    this.recordArch = arch;
+    this.recordArchTex = bannerTex;
+    this.recordArchDist = rounded;
+    this.root.add(arch);
   }
 
   /** Streams lush side-of-run evergreens, Bryce Canyon terraced mesas, SSX grandstands & hot air balloons! */

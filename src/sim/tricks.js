@@ -1,6 +1,6 @@
 // APEX DROP — Multi-Vehicle Trick System, Style Grabs, ÜBER Tricks & Fresh/Stale Variety
 
-import { SCORING, VEHICLES } from './constants.js';
+import { MANUAL_LABELS, SCORING, VEHICLES } from './constants.js';
 
 export const VEHICLE_GRABS = {
   board: [
@@ -38,6 +38,10 @@ export const GRIND_NAMES = {
   bike: ['PEG GRIND', 'SPROCKET SLIDE', 'FEEBLE GRIND', 'SMITH GRIND'],
   wing: ['WING SKIM', 'RAIL BUZZ'],
 };
+
+export function getManualLabel(vehicleId) {
+  return MANUAL_LABELS[vehicleId] || 'MANUAL';
+}
 
 export function pickGrab(vehicleId, steerDir, indexSeed) {
   const list = VEHICLE_GRABS[vehicleId] || VEHICLE_GRABS.board;
@@ -101,6 +105,7 @@ export function scoreAirTrick({
   uberDone,
   perfectPop,
   stomped,
+  railSpinOut,
   landingQuality, // 'clean' | 'sketchy'
   freshMul,
 }) {
@@ -135,6 +140,11 @@ export function scoreAirTrick({
   if (uberDone) {
     pts += SCORING.uberTrick;
     parts.unshift(`★ ÜBER ${veh.uberName}`);
+  }
+
+  if (railSpinOut) {
+    pts += SCORING.railSpinOut;
+    parts.push('RAIL SPIN-OUT');
   }
 
   if (perfectPop) pts += SCORING.perfectPop;

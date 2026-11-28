@@ -32,7 +32,7 @@ export const VEHICLES = {
     spinRate: 490,
     flipRate: 440,
     railBonus: 1.35,
-    grabBonus: 1.25,
+    grabBonus: 1.35,
     smashNatural: false,
     isAerial: false,
     uberName: 'SUPERMAN BOARD-SPIN',
@@ -259,14 +259,50 @@ export const PHYSICS = {
   proximityMinH: 0.8,
   proximityMaxH: 5.5,
   wingGravity: 6.8, // smooth aerodynamic glide gravity
-  wingPitchSpeed: 12,
+  wingPitchSpeed: 8.5,
   wingLiftFromSpeed: 0.11,
   wingDiveSpeedBonus: 18,
   // Forgiving casual landing window with clear mastery tiers
   cleanLandingDeg: 42,
   sketchyLandingDeg: 82, // >82° upside down = wipeout!
   autoLevelRate: 260, // gentle auto-leveling assist when player stops spinning near landing
+  // Manual / Butter / Wheelie combo-bridging tuning
+  manualPitchThreshold: -0.35,
+  manualCarveMul: 0.72,
+  boardManualCarveMul: 0.88,
+  bikeDirtManualCarveMul: 0.85,
+  manualDrag: 3.5,
+  // Vehicle signature mechanics
+  carveFlowSteerThreshold: 0.65,
+  carveFlowWindow: 1.4,
+  smashChainWindow: 3.5,
+  // Live Calls pacing
+  firstLiveCallS: 140,
+  liveCallIntervalS: 180,
+  liveCallDurationS: 260,
 };
+
+export const MANUAL_LABELS = {
+  board: 'NOSE BUTTER',
+  ski: 'TAIL PRESS',
+  bike: 'WHEELIE',
+};
+
+export const LIVE_CALLS = {
+  SPIN_540: { id: 'SPIN_540', title: 'LAND A 540°+ SPIN', target: 1, rewardPts: 3500 },
+  PERFECT_SWAP: { id: 'PERFECT_SWAP', title: 'NAIL A PERFECT SWAP [Q]', target: 1, rewardPts: 3500 },
+  SMASH_3: { id: 'SMASH_3', title: 'SMASH 3 CRATES', target: 3, rewardPts: 3500 },
+  RINGS_2: { id: 'RINGS_2', title: 'THREAD 2 SKY RINGS', target: 2, rewardPts: 3500 },
+  MANUAL_2S: { id: 'MANUAL_2S', title: 'BUTTER / WHEELIE 1.5s', target: 1.5, rewardPts: 3500 },
+  OVERTAKE_2: { id: 'OVERTAKE_2', title: 'OVERTAKE 2 RIVALS', target: 2, rewardPts: 3500 },
+};
+
+export const RIVAL_ROSTER = [
+  { id: 1, name: 'KAI', vehicle: 'board', color: '#00d4ff' },
+  { id: 2, name: 'ZARA', vehicle: 'ski', color: '#ffe12b' },
+  { id: 3, name: 'REX', vehicle: 'bike', color: '#ff6d24' },
+  { id: 4, name: 'NOVA', vehicle: 'wing', color: '#10e88a' },
+];
 
 export const SCORING = {
   per180: 250,
@@ -286,6 +322,17 @@ export const SCORING = {
   proximityPerSec: 450,
   stompBonus: 700,
   uberTrick: 4500,
+  manualStart: 150,
+  manualPerSec: 180,
+  butterPop: 250,
+  carveSlingshot: 600,
+  wingFlare: 750,
+  bikePump: 300,
+  railSpinOut: 350,
+  liveCallReward: 3500,
+  rivalOvertake: 1000,
+  rivalTakedown: 2200,
+  slalomGate: 500,
   freshMul: 1.35,
   staleMul: 0.55,
   cleanMul: 1.25,

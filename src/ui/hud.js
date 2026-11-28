@@ -37,13 +37,41 @@ function renderStatRow(label, pct) {
   `;
 }
 
+const ICON_LOCK = `<svg viewBox="0 0 16 16" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>`;
+
+function formatShortPts(val) {
+  const n = Math.round(Number(val) || 0);
+  if (n >= 1000) {
+    const k = n / 1000;
+    return `${Number.isInteger(k) ? k : k.toFixed(1)}K`;
+  }
+  return String(n);
+}
+
+function formatMissionRatio(m) {
+  const cur = Math.max(0, Math.floor(Number(m.current) || 0));
+  const tgt = Math.max(1, Math.floor(Number(m.target) || 1));
+  if (m.type === 'score') return `${formatShortPts(cur)} / ${formatShortPts(tgt)}`;
+  if (m.type === 'distance') return `${cur.toLocaleString()}m / ${tgt.toLocaleString()}m`;
+  if (m.type === 'comboMult') return `${cur}× / ${tgt}×`;
+  return `${cur} / ${tgt}`;
+}
+
 export class ApexHud {
   constructor(root, callbacks) {
     this.root = root;
-    this.cb = callbacks;
+    this.cb = callbacks || {};
     this.selectedStartVehicle = 'board';
     this.toastTimer = 0;
     this.biomeBannerTimer = 0;
+
+    // Meta-progression state
+    this.progression = null;
+    this.bestDist = 0;
+    this._liveCallFlashT = 0;
+    this._liveCallFlashText = '';
+    this._liveCallFlashReward = '';
+    this._lastCompletedCallId = null;
 
     // Trick feed & reactive HUD telemetry state
     this.trickFeedItems = [];
@@ -77,6 +105,7 @@ export class ApexHud {
           </div>
           <div class="apx-meta-row">
             <span id="apx-dist" class="apx-dist-pill">0 m</span>
+            <span id="apx-pb-pace" class="apx-pb-pace hidden">0m TO PB</span>
             <div id="apx-shields" class="apx-shields" title="Flow Shields">
               <span class="apx-shield on"></span>
               <span class="apx-shield on"></span>
@@ -90,6 +119,7 @@ export class ApexHud {
             <div class="apx-combo-top">
               <span id="apx-combo-pts" class="apx-combo-pts">2,400</span>
               <span id="apx-combo-mult" class="apx-combo-mult">×4</span>
+              <span id="apx-manual-tag" class="apx-manual-tag hidden">NOSE BUTTER</span>
             </div>
             <div id="apx-combo-trick" class="apx-combo-trick">BACKFLIP + INDY GRAB</div>
             <div class="apx-combo-timer"><div id="apx-combo-bar" class="apx-combo-bar"></div></div>
@@ -124,6 +154,13 @@ export class ApexHud {
           <button id="apx-btn-pause" class="apx-icon-btn" title="Pause [Esc]">${ICON_PAUSE}</button>
         </div>
 
+        <!-- LIVE CALL MICRO-OBJECTIVE CHIP -->
+        <div id="apx-live-call" class="apx-live-call hidden" aria-live="polite">
+          <span id="apx-lc-badge" class="apx-lc-badge">CALL</span>
+          <span id="apx-lc-text" class="apx-lc-text">LAND 540°+ SPIN (0/1)</span>
+          <span id="apx-lc-reward" class="apx-lc-reward">+3.5K</span>
+        </div>
+
         <!-- RIGHT EDGE: Iconic SSX Tricky Vertical Glowing APEX Coil Meter -->
         <button id="apx-apex-meter" class="apx-apex-meter" title="Press [F] or Click when full for APEX OVERDRIVE!">
           <div id="apx-apex-core" class="apx-apex-core"></div>
@@ -144,11 +181,18 @@ export class ApexHud {
           <div id="apx-bb-sub" class="apx-bb-sub">OPTIMAL: DOWNHILL MTB [Q]</div>
         </div>
 
-        <!-- BOTTOM LEFT: 4-Vehicle Multi-Sport Dock + Optimal Swap Prompt -->
+        <!-- BOTTOM LEFT: 4-Vehicle Multi-Sport Dock + Optimal Swap Prompt + Vehicle Signature Micro-Gauge -->
         <div class="apx-bottom-left">
           <div id="apx-swap-hint" class="apx-swap-hint hidden">
             <span class="apx-swap-key">Q</span>
             <span id="apx-swap-text">OPTIMAL: BIKE</span>
+          </div>
+          <div id="apx-veh-passive" class="apx-veh-passive hidden">
+            <div class="apx-vp-head">
+              <span id="apx-vp-label" class="apx-vp-label">CARVE FLOW</span>
+              <span id="apx-vp-val" class="apx-vp-val">0/3</span>
+            </div>
+            <div class="apx-vp-track"><div id="apx-vp-bar" class="apx-vp-bar"></div></div>
           </div>
           <div class="apx-vehicle-dock" id="apx-vehicle-dock">
             ${VEHICLE_ORDER.map((id) => {
@@ -200,12 +244,26 @@ export class ApexHud {
               Carve sunlit peaks, pick your line at <strong>3-feature tactical forks</strong>, and morph mid-run between Snowboard, Skis, MTB &amp; Rocket Wingsuit.
             </p>
           </div>
-          <div id="apx-best-pill" class="apx-best-pill">BEST: 0 PTS</div>
+          <div class="apx-hero-badges">
+            <div id="apx-title-rank" class="apx-rank-pill hidden">
+              <div class="apx-rank-top">
+                <span id="apx-rank-badge" class="apx-rank-badge">R1</span>
+                <span id="apx-rank-title" class="apx-rank-title">ROOKIE</span>
+                <span id="apx-rank-xp" class="apx-rank-xp">0 / 650 XP</span>
+              </div>
+              <div class="apx-rank-track"><div id="apx-rank-bar" class="apx-rank-bar"></div></div>
+            </div>
+            <div id="apx-best-pill" class="apx-best-pill">BEST: 0 PTS</div>
+          </div>
         </div>
 
         <div class="apx-title-card">
           <div class="apx-deck-head">
             <div class="apx-picker-label">SELECT STARTING RIDE <span class="apx-picker-sub">· SWAP ANYTIME WITH 1–4 OR Q</span></div>
+            <div id="apx-livery-wrap" class="apx-livery-wrap hidden">
+              <span class="apx-livery-lbl">SUIT</span>
+              <div id="apx-livery-row" class="apx-livery-row"></div>
+            </div>
           </div>
 
           <div class="apx-veh-picker" id="apx-title-picker">
@@ -233,14 +291,21 @@ export class ApexHud {
             }).join('')}
           </div>
 
+          <!-- COMPACT 3-MISSION PREVIEW STRIP -->
+          <div id="apx-missions-strip" class="apx-missions-strip hidden">
+            <span class="apx-ms-tag">MISSIONS</span>
+            <div id="apx-missions-list" class="apx-missions-list"></div>
+          </div>
+
           <div class="apx-deck-footer">
             <div class="apx-controls-bar">
-              <span><kbd>A/D</kbd> Carve</span>
-              <span><kbd>W/S</kbd> Flip</span>
-              <span><kbd>SPACE</kbd> Jump &amp; Grab</span>
-              <span><kbd>SHIFT</kbd> Nitro</span>
+              <span><kbd>A/D</kbd> Carve &amp; Spin</span>
+              <span><kbd>W/S</kbd> Flip / Wing Pitch</span>
+              <span><kbd>Hold S</kbd> Butter/Wheelie</span>
+              <span><kbd>Space</kbd> Jump/Grab</span>
+              <span><kbd>Shift</kbd> Nitro</span>
               <span><kbd>Q</kbd> Smart Swap</span>
-              <span><kbd>F</kbd> ÜBER</span>
+              <span><kbd>F</kbd> APEX</span>
             </div>
 
             <div class="apx-title-actions">
@@ -268,6 +333,27 @@ export class ApexHud {
           <div id="apx-res-medal" class="apx-medal">GOLD RUN</div>
           <h2 id="apx-res-score" class="apx-res-score">84,250</h2>
           <div id="apx-res-newbest" class="apx-newbest hidden">★ NEW PERSONAL BEST!</div>
+
+          <!-- ANIMATED RANK & XP PROGRESSION CARD -->
+          <div id="apx-res-prog" class="apx-res-prog hidden">
+            <div class="apx-rp-head">
+              <div class="apx-rp-rank">
+                <span id="apx-res-rank-badge" class="apx-rank-badge">R1</span>
+                <span id="apx-res-rank-title" class="apx-rp-title">ROOKIE</span>
+                <span id="apx-res-rankup" class="apx-rankup-badge hidden">★ RANK UP!</span>
+              </div>
+              <span id="apx-res-xp-gain" class="apx-xp-gain">+450 XP</span>
+            </div>
+            <div class="apx-rp-track"><div id="apx-res-xp-bar" class="apx-rp-bar"></div></div>
+            <div class="apx-rp-foot">
+              <span id="apx-res-xp-text" class="apx-rp-xp">450 / 650 XP</span>
+              <span id="apx-res-unlock" class="apx-rp-unlock hidden"></span>
+            </div>
+          </div>
+
+          <!-- COMPLETED MISSIONS CHECKMARKS -->
+          <div id="apx-res-missions" class="apx-res-missions hidden"></div>
+
           <div class="apx-res-grid">
             <div class="apx-stat"><span>DISTANCE</span><strong id="apx-res-dist">1,420 m</strong></div>
             <div class="apx-stat"><span>BEST COMBO</span><strong id="apx-res-combo">24,800</strong></div>
@@ -275,6 +361,8 @@ export class ApexHud {
             <div class="apx-stat"><span>PERFECT SWAPS</span><strong id="apx-res-swaps">4</strong></div>
             <div class="apx-stat"><span>SKY RINGS</span><strong id="apx-res-rings">7</strong></div>
             <div class="apx-stat"><span>CRATES SMASHED</span><strong id="apx-res-crates">12</strong></div>
+            <div class="apx-stat"><span>OVERTAKES</span><strong id="apx-res-overtakes">0</strong></div>
+            <div class="apx-stat"><span>LIVE CALLS</span><strong id="apx-res-calls">0</strong></div>
           </div>
           <div class="apx-modal-btns">
             <button id="apx-btn-retry" class="apx-primary-btn">DROP AGAIN [SPACE]</button>
@@ -293,6 +381,7 @@ export class ApexHud {
       results: this.layer.querySelector('#apx-results'),
       score: this.layer.querySelector('#apx-score'),
       dist: this.layer.querySelector('#apx-dist'),
+      pbPace: this.layer.querySelector('#apx-pb-pace'),
       shields: this.layer.querySelector('#apx-shields'),
       shards: this.layer.querySelector('#apx-shards'),
       biomeName: this.layer.querySelector('#apx-biome-name'),
@@ -308,8 +397,13 @@ export class ApexHud {
       combo: this.layer.querySelector('#apx-combo'),
       comboPts: this.layer.querySelector('#apx-combo-pts'),
       comboMult: this.layer.querySelector('#apx-combo-mult'),
+      manualTag: this.layer.querySelector('#apx-manual-tag'),
       comboTrick: this.layer.querySelector('#apx-combo-trick'),
       comboBar: this.layer.querySelector('#apx-combo-bar'),
+      liveCall: this.layer.querySelector('#apx-live-call'),
+      lcBadge: this.layer.querySelector('#apx-lc-badge'),
+      lcText: this.layer.querySelector('#apx-lc-text'),
+      lcReward: this.layer.querySelector('#apx-lc-reward'),
       apexMeter: this.layer.querySelector('#apx-apex-meter'),
       apexLabel: this.layer.querySelector('#apx-apex-label'),
       apexRungs: Array.from(this.layer.querySelectorAll('.apx-rung')),
@@ -320,6 +414,10 @@ export class ApexHud {
       bbSub: this.layer.querySelector('#apx-bb-sub'),
       swapHint: this.layer.querySelector('#apx-swap-hint'),
       swapText: this.layer.querySelector('#apx-swap-text'),
+      vehPassive: this.layer.querySelector('#apx-veh-passive'),
+      vpLabel: this.layer.querySelector('#apx-vp-label'),
+      vpVal: this.layer.querySelector('#apx-vp-val'),
+      vpBar: this.layer.querySelector('#apx-vp-bar'),
       vehBtns: Array.from(this.layer.querySelectorAll('.apx-veh-btn')),
       speed: this.layer.querySelector('#apx-speed'),
       boostBar: this.layer.querySelector('#apx-boost-bar'),
@@ -328,6 +426,24 @@ export class ApexHud {
       liveHint: this.layer.querySelector('#apx-live-hint'),
       speedVignette: this.layer.querySelector('#apx-speed-vignette'),
       bestPill: this.layer.querySelector('#apx-best-pill'),
+      titleRank: this.layer.querySelector('#apx-title-rank'),
+      rankBadge: this.layer.querySelector('#apx-rank-badge'),
+      rankTitle: this.layer.querySelector('#apx-rank-title'),
+      rankXp: this.layer.querySelector('#apx-rank-xp'),
+      rankBar: this.layer.querySelector('#apx-rank-bar'),
+      liveryWrap: this.layer.querySelector('#apx-livery-wrap'),
+      liveryRow: this.layer.querySelector('#apx-livery-row'),
+      missionsStrip: this.layer.querySelector('#apx-missions-strip'),
+      missionsList: this.layer.querySelector('#apx-missions-list'),
+      resProg: this.layer.querySelector('#apx-res-prog'),
+      resRankBadge: this.layer.querySelector('#apx-res-rank-badge'),
+      resRankTitle: this.layer.querySelector('#apx-res-rank-title'),
+      resRankup: this.layer.querySelector('#apx-res-rankup'),
+      resXpGain: this.layer.querySelector('#apx-res-xp-gain'),
+      resXpBar: this.layer.querySelector('#apx-res-xp-bar'),
+      resXpText: this.layer.querySelector('#apx-res-xp-text'),
+      resUnlock: this.layer.querySelector('#apx-res-unlock'),
+      resMissions: this.layer.querySelector('#apx-res-missions'),
       btnMute: this.layer.querySelector('#apx-btn-mute'),
     };
 
@@ -397,6 +513,98 @@ export class ApexHud {
     this.el.bestPill.textContent = `BEST: ${Math.round(best).toLocaleString()} PTS`;
   }
 
+  setProgression(prog) {
+    this.progression = prog || null;
+    if (!prog) return;
+    this.bestDist = Number(prog.bestDist) || 0;
+    if (prog.bestScore > 0) {
+      this.setBestScore(prog.bestScore);
+    }
+    this._renderTitleProgression();
+  }
+
+  _renderTitleProgression() {
+    const prog = this.progression;
+    if (!prog) return;
+
+    // 1. Top Header Rank + XP Pill
+    const info = prog.getRankInfo();
+    this.el.titleRank.classList.remove('hidden');
+    this.el.rankBadge.textContent = `R${info.rankNum}`;
+    this.el.rankTitle.textContent = info.title;
+    this.el.rankXp.textContent = info.isMax
+      ? `${info.xp.toLocaleString()} XP · MAX`
+      : `${info.xp.toLocaleString()} / ${info.nextXp.toLocaleString()} XP`;
+    this.el.rankBar.style.width = `${Math.round(info.progress * 100)}%`;
+
+    // 2. 4-Swatch Suit Livery Selector
+    if (typeof prog.getLiveriesWithStatus === 'function') {
+      const liveries = prog.getLiveriesWithStatus();
+      this.el.liveryWrap.classList.remove('hidden');
+      this.el.liveryRow.innerHTML = liveries
+        .map((liv) => {
+          const lockedCls = liv.unlocked ? '' : ' locked';
+          const selCls = liv.selected ? ' selected' : '';
+          const title = liv.unlocked ? liv.name : `${liv.name} (Unlocks at Rank ${liv.unlockRank})`;
+          const jacket = liv.jacket || liv.jacketHex || '#ef3b24';
+          const accent = liv.accent || liv.accentHex || '#ffffff';
+          return `
+            <button
+              class="apx-livery-btn${lockedCls}${selCls}"
+              data-livery="${liv.id}"
+              title="${title}"
+              style="--liv-a:${jacket};--liv-b:${accent}"
+            >
+              <span class="apx-liv-swatch"></span>
+              ${liv.unlocked ? '' : `<span class="apx-liv-lock">${ICON_LOCK}<em>R${liv.unlockRank}</em></span>`}
+            </button>
+          `;
+        })
+        .join('');
+
+      this.el.liveryRow.querySelectorAll('.apx-livery-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.livery;
+          if (btn.classList.contains('locked')) {
+            btn.classList.remove('shake');
+            void btn.offsetWidth;
+            btn.classList.add('shake');
+            return;
+          }
+          const chosen = prog.selectLivery(id);
+          if (chosen) {
+            this._renderTitleProgression();
+            if (this.cb.onSelectLivery) this.cb.onSelectLivery(chosen);
+          }
+        });
+      });
+    }
+
+    // 3. Compact 3 Active Missions Preview Strip
+    const missions = typeof prog.getActiveMissions === 'function' ? prog.getActiveMissions() : prog.activeMissions || [];
+    if (missions.length > 0) {
+      this.el.missionsStrip.classList.remove('hidden');
+      this.el.missionsList.innerHTML = missions
+        .slice(0, 3)
+        .map(
+          (m) => `
+            <div class="apx-ms-chip" title="${m.label}">
+              <span class="apx-ms-dot"></span>
+              <span class="apx-ms-txt">${m.short || m.label}</span>
+              <span class="apx-ms-xp">+${m.xpReward}</span>
+            </div>
+          `
+        )
+        .join('');
+    }
+  }
+
+  flashLiveCallComplete(label = 'LIVE CALL COMPLETE!', reward = 0) {
+    this._liveCallFlashT = 1.9;
+    this._liveCallFlashText = String(label || 'LIVE CALL COMPLETE!').toUpperCase();
+    this._liveCallFlashReward = reward > 0 ? `+${formatShortPts(reward)}` : 'DONE!';
+  }
+
   _clearTrickFeed() {
     this.trickFeedItems = [];
     this._recentFeedNames = [];
@@ -405,8 +613,14 @@ export class ApexHud {
     this._prevLastTrick = '';
     this._prevTricksLanded = 0;
     this._lastRadarFork = null;
+    this._liveCallFlashT = 0;
+    this._lastCompletedCallId = null;
     if (this.el.trickFeed) {
       this.el.trickFeed.innerHTML = '';
+    }
+    if (this.el.liveCall) {
+      this.el.liveCall.classList.add('hidden');
+      this.el.liveCall.classList.remove('done');
     }
   }
 
@@ -467,14 +681,33 @@ export class ApexHud {
     }
   }
 
-  setState(state, summary = null, isNewBest = false) {
+  setState(state, summary = null, isNewBest = false, progResult = null) {
     this.el.title.classList.toggle('hidden', state !== 'title');
-    this.el.hud.classList.toggle('hidden', state === 'title');
+    this.el.hud.classList.toggle('hidden', state !== 'play');
     this.el.pause.classList.toggle('hidden', state !== 'pause');
     this.el.results.classList.toggle('hidden', state !== 'results');
 
-    if (state === 'play' || state === 'title') {
+    if (state === 'results' || state === 'title') {
+      this.toastTimer = 0;
+      this.biomeBannerTimer = 0;
+      if (this.el.toast) {
+        this.el.toast.classList.add('hidden');
+        this.el.toast.classList.remove('pop', 'big');
+        this.el.toast.textContent = '';
+      }
+      if (this.el.biomeBanner) {
+        this.el.biomeBanner.classList.add('hidden');
+        this.el.biomeBanner.classList.remove('show', 'fade-out');
+      }
+    }
+
+    if (state === 'play' || state === 'title' || state === 'results') {
       this._clearTrickFeed();
+    }
+
+    if (state === 'title' && this.progression) {
+      this.bestDist = Number(this.progression.bestDist) || 0;
+      this._renderTitleProgression();
     }
 
     if (state === 'results' && summary) {
@@ -487,6 +720,118 @@ export class ApexHud {
       this.layer.querySelector('#apx-res-swaps').textContent = String(summary.perfectSwaps);
       this.layer.querySelector('#apx-res-rings').textContent = String(summary.ringsPassed);
       this.layer.querySelector('#apx-res-crates').textContent = String(summary.cratesSmashed);
+
+      const overtakes = summary.rivalsOvertaken ?? summary.overtakes ?? 0;
+      const calls = summary.liveCallsCompleted ?? summary.liveCalls ?? 0;
+      const ovEl = this.layer.querySelector('#apx-res-overtakes');
+      const lcEl = this.layer.querySelector('#apx-res-calls');
+      if (ovEl) ovEl.textContent = String(overtakes);
+      if (lcEl) lcEl.textContent = String(calls);
+
+      // Animated Rank & XP progression + Active Missions Progress
+      if (progResult) {
+        this._renderResultsProgression(progResult, summary);
+      } else if (this.progression) {
+        const info = this.progression.getRankInfo();
+        const missionProgress =
+          typeof this.progression.evaluateActiveMissions === 'function'
+            ? this.progression.evaluateActiveMissions(summary)
+            : [];
+        this._renderResultsProgression(
+          {
+            xpGained: 0,
+            prevRank: info,
+            newRank: info,
+            rankedUp: false,
+            completedMissions: [],
+            missionProgress,
+            newlyUnlockedLiveries: [],
+          },
+          summary
+        );
+      } else {
+        this.el.resProg.classList.add('hidden');
+        this.el.resMissions.classList.add('hidden');
+      }
+    }
+  }
+
+  _renderResultsProgression(res, summary = null) {
+    const newRank = res.newRank;
+    const prevRank = res.prevRank || newRank;
+    if (!newRank) {
+      this.el.resProg.classList.add('hidden');
+      this.el.resMissions.classList.add('hidden');
+      return;
+    }
+
+    this.el.resProg.classList.remove('hidden');
+    this.el.resRankBadge.textContent = `R${newRank.rankNum}`;
+    this.el.resRankTitle.textContent = newRank.title;
+    this.el.resRankup.classList.toggle('hidden', !res.rankedUp);
+    this.el.resProg.classList.toggle('ranked-up', Boolean(res.rankedUp));
+    this.el.resXpGain.textContent = res.xpGained > 0 ? `+${Math.round(res.xpGained).toLocaleString()} XP` : 'RANK PROGRESS';
+    this.el.resXpText.textContent = newRank.isMax
+      ? `${newRank.xp.toLocaleString()} XP · MAX RANK`
+      : `${newRank.xp.toLocaleString()} / ${newRank.nextXp.toLocaleString()} XP`;
+
+    // Newly unlocked livery callout
+    const unlocked = Array.isArray(res.newlyUnlockedLiveries) ? res.newlyUnlockedLiveries : [];
+    if (unlocked.length > 0) {
+      this.el.resUnlock.textContent = `★ UNLOCKED SUIT: ${unlocked.map((l) => l.name).join(', ')}`;
+      this.el.resUnlock.classList.remove('hidden');
+    } else {
+      this.el.resUnlock.classList.add('hidden');
+    }
+
+    // Smooth animated XP bar fill
+    const startPct = res.rankedUp ? 0 : Math.round((prevRank.progress || 0) * 100);
+    const endPct = Math.round((newRank.progress || 0) * 100);
+    this.el.resXpBar.style.transition = 'none';
+    this.el.resXpBar.style.width = `${startPct}%`;
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        this.el.resXpBar.style.transition = 'width 0.85s cubic-bezier(0.22, 1, 0.36, 1)';
+        this.el.resXpBar.style.width = `${endPct}%`;
+      });
+    });
+
+    // Active Missions Progress (both newly completed with +XP AND ongoing with progress bars!)
+    let missions = Array.isArray(res.missionProgress) && res.missionProgress.length > 0 ? res.missionProgress : null;
+    if (!missions && this.progression && typeof this.progression.evaluateActiveMissions === 'function') {
+      const done = Array.isArray(res.completedMissions)
+        ? res.completedMissions.map((m) => ({ ...m, current: m.target, progress: 1, completed: true }))
+        : [];
+      const ongoing = this.progression.evaluateActiveMissions(summary || {}).filter((m) => !done.some((d) => d.id === m.id));
+      missions = [...done, ...ongoing].slice(0, 3);
+    } else if (!missions && Array.isArray(res.completedMissions) && res.completedMissions.length > 0) {
+      missions = res.completedMissions.map((m) => ({ ...m, current: m.target, progress: 1, completed: true }));
+    }
+
+    if (missions && missions.length > 0) {
+      this.el.resMissions.classList.remove('hidden');
+      this.el.resMissions.innerHTML = missions
+        .slice(0, 3)
+        .map((m) => {
+          const isDone = Boolean(m.completed);
+          const pct = isDone ? 100 : Math.round(Math.max(0, Math.min(1, Number(m.progress) || 0)) * 100);
+          const nearCls = !isDone && pct >= 50 ? ' near' : '';
+          const rightText = isDone ? `+${m.xpReward} XP!` : formatMissionRatio(m);
+          return `
+            <div class="apx-rm-item${isDone ? ' done' : ' ongoing'}${nearCls}">
+              <div class="apx-rm-row">
+                <span class="apx-rm-check">${isDone ? '✓' : '◎'}</span>
+                <span class="apx-rm-label">${m.label}</span>
+                <span class="apx-rm-xp">${rightText}</span>
+              </div>
+              <div class="apx-rm-track"><div class="apx-rm-bar" style="width:${pct}%"></div></div>
+            </div>
+          `;
+        })
+        .join('');
+    } else {
+      this.el.resMissions.classList.add('hidden');
+      this.el.resMissions.innerHTML = '';
     }
   }
 
@@ -564,13 +909,69 @@ export class ApexHud {
     this._prevLastTrick = latestTrickName;
     this._prevTricksLanded = game.tricksLanded;
 
-    // Score, Distance, Shields, Shards
+    // Score, Distance, PB Pace, Shields, Shards
     this.el.score.textContent = Math.round(game.score).toLocaleString();
     this.el.dist.textContent = `${Math.floor(game.s).toLocaleString()} m`;
+
+    const bestDist = this.progression ? Number(this.progression.bestDist) || 0 : this.bestDist;
+    if (this.el.pbPace) {
+      if (bestDist > 0) {
+        this.el.pbPace.classList.remove('hidden');
+        if (game.s >= bestDist) {
+          this.el.pbPace.textContent = '★ NEW RECORD!';
+          this.el.pbPace.classList.add('record');
+        } else {
+          const rem = Math.max(1, Math.ceil(bestDist - game.s));
+          this.el.pbPace.textContent = `${rem.toLocaleString()}m TO PB`;
+          this.el.pbPace.classList.remove('record');
+        }
+      } else {
+        this.el.pbPace.classList.add('hidden');
+      }
+    }
+
     this.el.shards.textContent = `REPAIR ${game.repairShards}/${PHYSICS.shardsForShield}`;
     const shieldEls = this.el.shields.children;
     for (let i = 0; i < shieldEls.length; i++) {
       shieldEls[i].classList.toggle('on', i < game.shields);
+    }
+
+    // Live Call Micro-Objective Pill
+    if (this._liveCallFlashT > 0) {
+      this._liveCallFlashT = Math.max(0, this._liveCallFlashT - dt);
+    }
+    const lc = game.liveCall || game.activeLiveCall || null;
+    if (lc && (lc.completed || lc.done)) {
+      const cid = lc.id || lc.title || lc.label || 'done';
+      if (this._lastCompletedCallId !== cid) {
+        this._lastCompletedCallId = cid;
+        this.flashLiveCallComplete(lc.title || lc.label || 'LIVE CALL', lc.reward || lc.bonus || 0);
+      }
+    }
+    if (this.el.liveCall) {
+      if (this._liveCallFlashT > 0) {
+        this.el.liveCall.classList.remove('hidden');
+        this.el.liveCall.classList.add('done');
+        this.el.lcBadge.textContent = '✓ DONE';
+        this.el.lcText.textContent = this._liveCallFlashText;
+        this.el.lcReward.textContent = this._liveCallFlashReward;
+      } else if (lc && !lc.completed && !lc.done) {
+        this.el.liveCall.classList.remove('hidden', 'done');
+        const label = String(lc.title || lc.label || lc.text || 'LIVE CHALLENGE').toUpperCase();
+        const progVal = lc.progress ?? lc.current;
+        const targetVal = lc.target ?? lc.goal;
+        const progStr =
+          typeof progVal === 'number' && typeof targetVal === 'number' && targetVal > 0
+            ? ` (${Math.min(Math.floor(progVal), targetVal)}/${targetVal})`
+            : '';
+        const rew = lc.reward ?? lc.bonus ?? 0;
+        this.el.lcBadge.textContent = 'CALL';
+        this.el.lcText.textContent = `${label}${progStr}`;
+        this.el.lcReward.textContent = rew > 0 ? `+${formatShortPts(rew)}` : '';
+      } else {
+        this.el.liveCall.classList.add('hidden');
+        this.el.liveCall.classList.remove('done');
+      }
     }
 
     // Biome progress
@@ -621,9 +1022,19 @@ export class ApexHud {
       this._lastRadarFork = null;
     }
 
-    // Live SSX Combo Pill
-    if (game.comboPts > 0) {
+    // Live SSX Combo Pill + Manual / Butter / Wheelie Highlight
+    const isManualing = Boolean(game.manualing);
+    if (game.comboPts > 0 || isManualing) {
       this.el.combo.classList.remove('hidden');
+      this.el.combo.classList.toggle('manualing', isManualing);
+      if (this.el.manualTag) {
+        this.el.manualTag.classList.toggle('hidden', !isManualing);
+        if (isManualing) {
+          const defaultMan =
+            game.vehicle === 'bike' ? 'WHEELIE' : game.vehicle === 'ski' ? 'TAIL PRESS' : 'NOSE BUTTER';
+          this.el.manualTag.textContent = String(game.manualName || defaultMan).toUpperCase();
+        }
+      }
       this.el.comboPts.textContent = Math.round(game.comboPts).toLocaleString();
       this.el.comboMult.textContent = `×${game.comboMult}`;
       if (game.comboMult > this._prevComboMult) {
@@ -638,11 +1049,15 @@ export class ApexHud {
           ? `${game.grabObj.name}${game.grabT > 0.45 ? ' (TWEAKED!)' : ''}`
           : game.proximityActive
             ? 'PROXIMITY SKIM!'
-            : game.comboTricks[game.comboTricks.length - 1] || 'FLOW CHAIN';
+            : isManualing
+              ? `${this.el.manualTag ? this.el.manualTag.textContent : 'MANUAL'} CHAIN`
+              : game.comboTricks[game.comboTricks.length - 1] || 'FLOW CHAIN';
       this.el.comboTrick.textContent = latestTrick;
       this.el.comboBar.style.width = `${Math.max(0, Math.min(100, (game.comboClock / PHYSICS.comboWindow) * 100))}%`;
     } else {
       this.el.combo.classList.add('hidden');
+      this.el.combo.classList.remove('manualing');
+      if (this.el.manualTag) this.el.manualTag.classList.add('hidden');
       this._prevComboMult = 1;
     }
 
@@ -680,6 +1095,69 @@ export class ApexHud {
       const shortReason = shortReasons[rawReason] || rawReason;
       this.el.swapText.textContent = `SWAP → ${rv.short}${shortReason ? ` · ${shortReason}` : ''}`;
       this.el.swapHint.style.setProperty('--swap-col', rv.color);
+    }
+
+    // Live Vehicle Signature Micro-Gauge (driven by game.getVehiclePassiveHud?.())
+    if (this.el.vehPassive) {
+      let vp = null;
+      if (typeof game.getVehiclePassiveHud === 'function') {
+        vp = game.getVehiclePassiveHud();
+      } else {
+        const vDef = VEHICLES[game.vehicle] || VEHICLES.board;
+        if (game.vehicle === 'ski') {
+          const cf = Math.max(0, Math.min(3, Math.floor(game.carveFlow || 0)));
+          vp = { label: `CARVE FLOW ${cf}/3`, progress: cf / 3, color: vDef.color, active: cf > 0 };
+        } else if (game.vehicle === 'bike') {
+          const ramp = Math.max(0, Math.floor(game.smashRampage || game.cratesSmashed || 0));
+          vp = {
+            label: ramp > 0 ? `SMASH RAMPAGE ×${ramp}` : 'SMASH RAMPAGE',
+            progress: Math.min(1, ramp / 4),
+            color: vDef.color,
+            active: ramp > 0,
+          };
+        } else if (game.vehicle === 'wing') {
+          const flare = Math.max(0, Math.min(1, Number(game.diveFlareCharge ?? game.diveEnergy ?? 0)));
+          vp = {
+            label: `DIVE FLARE ${Math.round(flare * 100)}%`,
+            progress: flare,
+            color: vDef.color,
+            active: flare > 0.05 || game.mode === 'air',
+          };
+        } else {
+          const man = Boolean(game.manualing);
+          const cf = Math.max(0, Math.min(3, Math.floor(game.carveFlow || 0)));
+          vp = man
+            ? { label: String(game.manualName || 'NOSE BUTTER').toUpperCase(), progress: 1, color: '#00e5ff', active: true }
+            : { label: `CARVE FLOW ${cf}/3`, progress: cf / 3, color: vDef.color, active: cf > 0 };
+        }
+      }
+
+      if (vp && vp.hidden !== true && (vp.label || vp.name || vp.title)) {
+        const vDef = VEHICLES[game.vehicle] || VEHICLES.board;
+        const rawLabel = String(vp.label || vp.name || vp.title).toUpperCase();
+        const rawVal = vp.value ?? vp.valueText ?? vp.sub ?? vp.tag ?? '';
+        let pct = Number(vp.progress ?? vp.fill ?? vp.ratio ?? vp.pct ?? 0);
+        if (!Number.isFinite(pct)) pct = 0;
+        if (pct > 1) pct = pct / 100;
+        pct = Math.max(0, Math.min(1, pct));
+        const col = vp.color || vp.accent || vDef.color || '#00e5ff';
+        const isHot = Boolean(vp.active || vp.hot || vp.charged || vp.ready || pct >= 0.99);
+
+        this.el.vehPassive.classList.remove('hidden');
+        this.el.vehPassive.classList.toggle('hot', isHot);
+        this.el.vehPassive.style.setProperty('--vp-col', col);
+        this.el.vpLabel.textContent = rawLabel;
+        if (rawVal) {
+          this.el.vpVal.textContent = String(rawVal).toUpperCase();
+          this.el.vpVal.classList.remove('hidden');
+        } else {
+          this.el.vpVal.textContent = '';
+          this.el.vpVal.classList.add('hidden');
+        }
+        this.el.vpBar.style.width = `${Math.round(pct * 100)}%`;
+      } else {
+        this.el.vehPassive.classList.add('hidden');
+      }
     }
 
     for (const btn of this.el.vehBtns) {

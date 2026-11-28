@@ -22,6 +22,7 @@ export class InputController {
     this.touchBoost = false;
     this.touchGrab = false;
     this.touchJumpHeld = false;
+    this.touchManual = false;
 
     this.pointerActive = false;
     this.pointerId = null;
@@ -40,6 +41,19 @@ export class InputController {
     this._bindTouch();
   }
 
+  _clearAllInputs() {
+    this.keys.clear();
+    this.touchSteer = 0;
+    this.touchPitch = 0;
+    this.touchBoost = false;
+    this.touchGrab = false;
+    this.touchJumpHeld = false;
+    this.touchManual = false;
+    this.pointerActive = false;
+    this.pointerId = null;
+    this.swipeConsumed = false;
+  }
+
   _bindKeyboard() {
     window.addEventListener(
       'keydown',
@@ -56,8 +70,9 @@ export class InputController {
           e.preventDefault();
         }
 
-        if (e.repeat) return;
+        // Always register held state even on repeat (e.g. key held across focus transitions)
         this.keys.add(code);
+        if (e.repeat) return;
 
         if (code === 'Escape' || code === 'KeyP') {
           if (this.onPauseToggle) this.onPauseToggle();
@@ -90,6 +105,7 @@ export class InputController {
           this.latched.grabPressed = true;
         }
         if (code === 'KeyS' || code === 'ArrowDown') {
+          // One-shot stomp tap in air; holding S/ArrowDown outputs pitch = -1 for Manual/Butter/Wheelie!
           this.latched.stompPressed = true;
         }
         if (code === 'KeyF' || code === 'KeyC') {
@@ -114,13 +130,11 @@ export class InputController {
     });
 
     window.addEventListener('blur', () => {
-      this.keys.clear();
-      this.touchSteer = 0;
-      this.touchPitch = 0;
-      this.touchBoost = false;
-      this.touchGrab = false;
-      this.touchJumpHeld = false;
-      this.pointerActive = false;
+      this._clearAllInputs();
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this._clearAllInputs();
     });
   }
 
@@ -147,24 +161,49 @@ export class InputController {
       const dx = e.clientX - this.anchorX;
       const dy = e.clientY - this.anchorY;
 
-      // Floating-anchor responsive steering (deadzone 6px, full carve at 56px, anchor follows far drags!)
-      const maxSpan = 56;
+      // Floating-anchor responsive steering (deadzone 5px, full carve at 54px, anchor follows far drags!)
+      // Always stays 100% independent of vertical drag so players can carve freely while in Manual/Butter!
+      const maxSpan = 54;
       if (Math.abs(dx) > maxSpan) {
         this.anchorX = e.clientX - Math.sign(dx) * maxSpan;
       }
-      this.touchSteer = Math.abs(dx) < 6 ? 0 : Math.max(-1, Math.min(1, dx / maxSpan));
+      if (Math.abs(dx) < 5) {
+        this.touchSteer = 0;
+      } else {
+        const raw = Math.max(-1, Math.min(1, dx / maxSpan));
+        // Subtle tactile curve for crisp micro-carves + snappy full lock
+        this.touchSteer = Math.sign(raw) * Math.pow(Math.abs(raw), 0.92);
+      }
 
-      // Vertical drag for air flips / wingsuit pitch + crisp swipe UP jump / swipe DOWN stomp!
-      this.touchPitch = Math.abs(dy) < 18 ? 0 : Math.max(-1, Math.min(1, -dy / 60));
+      // Vertical drag (completely independent of horizontal steering so carving never locks out!):
+      // - Dragging UP (dy < -10) smoothly ramps touchPitch toward +1 (Wingsuit flare / frontflip)
+      // - Dragging DOWN (dy > 10) smoothly ramps touchPitch toward -1 (Wingsuit dive / Manual/Butter/Wheelie)
+      // - Quick swipe UP (dy < -44) fires Ollie/Jump; quick swipe DOWN (dy > 50) fires Stomp!
+      // - anchorY is NEVER hard-reset on swipe so holding thumb up or down sustains full +1 / -1 pitch!
+      const pitchDeadzone = 10;
+      const pitchFullSpan = 46;
+      if (dy > pitchDeadzone) {
+        this.touchPitch = -Math.min(1, (dy - pitchDeadzone) / (pitchFullSpan - pitchDeadzone));
+        if (dy > 90) {
+          this.anchorY = e.clientY - 90;
+        }
+      } else if (dy < -pitchDeadzone) {
+        this.touchPitch = Math.min(1, (-dy - pitchDeadzone) / (pitchFullSpan - pitchDeadzone));
+        if (dy < -90) {
+          this.anchorY = e.clientY + 90;
+        }
+      } else {
+        this.touchPitch = 0;
+        // Returning near neutral re-arms swipes within the same touch gesture
+        this.swipeConsumed = false;
+      }
 
       if (!this.swipeConsumed && dy < -44) {
         this.latched.jumpPressed = true;
         this.swipeConsumed = true;
-        this.anchorY = e.clientY;
       } else if (!this.swipeConsumed && dy > 50) {
         this.latched.stompPressed = true;
         this.swipeConsumed = true;
-        this.anchorY = e.clientY;
       }
     });
 
@@ -181,6 +220,7 @@ export class InputController {
       this.pointerId = null;
       this.touchSteer = 0;
       this.touchPitch = 0;
+      this.swipeConsumed = false;
     };
     window.addEventListener('pointerup', endPtr);
     window.addEventListener('pointercancel', endPtr);
@@ -211,6 +251,13 @@ export class InputController {
     this.touchBoost = !!down;
   }
 
+  setTouchManual(down) {
+    if (down && !this.touchManual) {
+      this.latched.stompPressed = true;
+    }
+    this.touchManual = !!down;
+  }
+
   setTouchFlip(dir) {
     this.touchPitch = dir;
     if (dir < 0) this.latched.stompPressed = true;
@@ -225,7 +272,10 @@ export class InputController {
     let pitch = 0;
     if (this.keys.has('KeyW') || this.keys.has('ArrowUp')) pitch += 1;
     if (this.keys.has('KeyS') || this.keys.has('ArrowDown')) pitch -= 1;
-    if (pitch === 0 && Math.abs(this.touchPitch) > 0.05) pitch = this.touchPitch;
+    if (pitch === 0) {
+      if (this.touchManual) pitch = -1;
+      else if (Math.abs(this.touchPitch) > 0.05) pitch = this.touchPitch;
+    }
 
     const jumpHeld = this.keys.has('Space') || this.touchJumpHeld;
     const grab =

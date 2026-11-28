@@ -132,7 +132,7 @@ test('MTB Bike smashes through Smash Gauntlet crates naturally and earns repair 
   game.repairShards = 2; // 1 more repair shard should heal a shield!
   game.boosting = false;
 
-  const ev = stepFrames(game, 75, {});
+  const ev = stepFrames(game, 50, {});
   assert.ok(game.cratesSmashed >= 3, 'MTB Bike should smash crates without needing Boost');
   assert.ok(ev.some((e) => e.type === 'crateSmash'), 'Should emit crateSmash events');
   assert.equal(game.shields, 3, 'Collecting 3rd repair shard should restore lost Flow Shield');
@@ -153,3 +153,314 @@ test('Wingsuit glides across Glacier Sky-Chasm smoothly without falling', () => 
   assert.ok(game.s > chasmStart + 100, 'Wingsuit should soar smoothly across the entire chasm');
   assert.equal(game.shields, 3, 'Should cross chasm with full shields intact');
 });
+
+test('Manual / Butter / Wheelie freezes combo clock, accrues points, applies drag, and supports BUTTER POP', () => {
+  const game = new ApexGame({ seed: 601, vehicle: 'board' });
+  // Give an active combo and check manual labels across board/ski/bike
+  game.comboPts = 1000;
+  game.comboClock = 2.0;
+  game.speed = 42;
+  const speedBefore = game.speed;
+
+  const evStart = stepFrames(game, 60, { pitch: -0.6 });
+  assert.equal(game.manualing, true, 'Holding pitch < -0.35 on ground enters manualing');
+  assert.equal(game.manualLabel, 'NOSE BUTTER', 'Snowboard manual label is NOSE BUTTER');
+  assert.ok(evStart.some((e) => e.type === 'manualStart'), 'Should emit manualStart');
+  assert.ok(game.comboClock >= 2.0, 'Combo clock must stay frozen while manualing');
+  assert.ok(game.comboPts > 1250, 'Manual should award +150 link bonus + ~180 pts/sec');
+  assert.ok(game.speed < speedBefore, 'Manual should apply gentle speed drag for risk/reward');
+
+  // Verify Ski & Bike manual labels
+  game.swapVehicle('ski');
+  stepFrames(game, 2, { pitch: -0.6 });
+  assert.equal(game.manualLabel, 'TAIL PRESS', 'Ski manual label is TAIL PRESS');
+
+  game.swapVehicle('bike');
+  stepFrames(game, 2, { pitch: -0.6 });
+  assert.equal(game.manualLabel, 'WHEELIE', 'MTB manual label is WHEELIE');
+
+  // Tap Jump out of a manual -> BUTTER POP!
+  const ptsBeforePop = game.comboPts;
+  const evPop = stepFrames(game, 2, (i) => ({ pitch: -0.6, jumpPressed: i === 0 }));
+  assert.equal(game.mode, 'air', 'Butter Pop launches into air');
+  assert.equal(game.manualing, false, 'Manualing ends on air launch');
+  assert.ok(evPop.some((e) => e.type === 'butterPop'), 'Should emit butterPop event');
+  assert.ok(game.comboPts >= ptsBeforePop + 250, 'Butter Pop awards +250 combo pts');
+});
+
+test('Twin-Tip Skis Slalom Carve Slingshot builds carveFlow and fires speed + boost burst', () => {
+  const game = new ApexGame({ seed: 701, vehicle: 'ski' });
+  game.boost = 0.3;
+  game.speed = 40;
+  // Alternate hard Left / Right carves within 1.4s: L -> R (1) -> L (2) -> R (3 -> SLINGSHOT!)
+  const ev = stepFrames(game, 40, (i) => {
+    if (i < 10) return { steer: -1 };
+    if (i < 20) return { steer: 1 };
+    if (i < 30) return { steer: -1 };
+    return { steer: 1 };
+  });
+  assert.ok(ev.some((e) => e.type === 'carveSlingshot'), '3rd alternating hard carve should fire carveSlingshot');
+  assert.equal(game.carveFlow, 0, 'carveFlow resets after firing slingshot');
+  assert.ok(game.comboPts >= 600, 'Carve Slingshot awards +600 pts');
+  assert.ok(game.boost >= 0.44, 'Carve Slingshot awards +15% Boost');
+});
+
+test('Downhill MTB Smash Rampage chains escalating points and speed bursts', () => {
+  const game = new ApexGame({ seed: 702, vehicle: 'bike' });
+  game.course.update(600);
+  const smashFeat = game.course.features.find((f) => f.type === 'smash');
+  assert.ok(smashFeat, 'Should find smash lane');
+  game.s = smashFeat.s - 2;
+  game.u = smashFeat.u;
+  game.speed = 44;
+
+  const ev = stepFrames(game, 48, {});
+  const smashes = ev.filter((e) => e.type === 'crateSmash');
+  assert.ok(smashes.length >= 3, 'Should smash at least 3 crates in sequence');
+  assert.ok(game.smashChain >= 3, `smashChain should escalate to >=3, got ${game.smashChain}`);
+  // Escalating points: 450 + 900 + 1350 = 2700+ (plus possible 4th crate 1800)
+  assert.ok(game.comboPts >= 2700, `Expected escalating Smash Rampage points >= 2700, got ${game.comboPts}`);
+});
+
+test('Wingsuit Dive-to-Flare Slingshot and Proximity Heat work in flight', () => {
+  const game = new ApexGame({ seed: 703, vehicle: 'wing' });
+  game.mode = 'air';
+  game.s = 50;
+  game.h = 18;
+  game.vy = 0;
+  game.speed = 50;
+
+  // Dive to charge diveEnergy
+  stepFrames(game, 45, { pitch: -0.9 });
+  assert.ok(game.diveEnergy >= 0.6, `Diving should build diveEnergy, got ${game.diveEnergy}`);
+
+  // Pull up to trigger Dive-to-Flare Slingshot!
+  const speedPreFlare = game.speed;
+  const evFlare = stepFrames(game, 4, { pitch: 0.9 });
+  assert.ok(evFlare.some((e) => e.type === 'wingFlare'), 'Pulling up after dive should emit wingFlare');
+  assert.equal(game.diveEnergy, 0, 'diveEnergy should discharge on flare');
+  assert.ok(game.speed >= speedPreFlare + 8, 'Flare should grant +10 m/s speed surge');
+  assert.ok(game.vy > 6, 'Flare should grant strong upward vertical lift');
+
+  // Proximity Skimming low over terrain escalates proximityHeat
+  game.h = 2.5;
+  game.vy = 0;
+  game.proximityT = 0;
+  for (let i = 0; i < 90; i++) {
+    game.h = 2.5; // keep skimming low
+    game.step(TICK, { pitch: 0.1 });
+  }
+  assert.ok(game.proximityHeat >= 2, `Proximity heat should escalate >= 2, got ${game.proximityHeat}`);
+});
+
+test('Snowboard Rail & Butter Mastery awards +35% bonuses and RAIL SPIN-OUT off rails', () => {
+  assert.equal(VEHICLES.board.railBonus, 1.35);
+  assert.equal(VEHICLES.board.grabBonus, 1.35);
+
+  const game = new ApexGame({ seed: 704, vehicle: 'board' });
+  const rail = game.course.forks[0].lanes.find((f) => f.type === 'rail');
+  game.s = rail.s - 2;
+  game.u = rail.u;
+  game.speed = 42;
+
+  // Ride onto rail, pop off, spin 360°, and land cleanly!
+  stepFrames(game, 12, {});
+  assert.equal(game.mode, 'rail', 'Should lock onto rail');
+  stepFrames(game, 2, (i) => ({ jumpPressed: i === 0 }));
+  assert.equal(game.mode, 'air', 'Should pop off rail');
+  assert.equal(game.airFromRail, true, 'airFromRail should be true after rail pop');
+
+  const ev = stepFrames(game, 80, (i) => (i < 34 ? { steer: 1 } : {}));
+  assert.ok(ev.some((e) => e.type === 'railSpinOut'), 'Spinning off rail on Snowboard should emit railSpinOut');
+});
+
+test('Live Calls trigger at s >= 140, track progress, award rewards, and clear after 1.5s', () => {
+  const game = new ApexGame({ seed: 801, vehicle: 'board' });
+  game.s = 142;
+  const evStart = stepFrames(game, 2, {});
+  assert.ok(game.liveCall !== null, 'Live Call should activate once s >= 140');
+  assert.ok(evStart.some((e) => e.type === 'liveCallStart'), 'Should emit liveCallStart');
+
+  // Force a MANUAL_2S call to test deterministic completion & reward payout
+  game.liveCall = {
+    id: 'MANUAL_2S',
+    title: 'BUTTER / WHEELIE 1.5s',
+    target: 1.5,
+    progress: 0,
+    rewardPts: 3500,
+    completed: false,
+    expiresS: game.s + 300,
+  };
+  game.apex = 0;
+  game.repairShards = 0;
+
+  const evComp = stepFrames(game, 96, { pitch: -0.7 });
+  assert.ok(evComp.some((e) => e.type === 'liveCallComplete'), 'Should emit liveCallComplete');
+  assert.equal(game.liveCallsCompleted, 1, 'liveCallsCompleted should increment');
+  assert.ok(game.comboPts >= 3500, 'Should award +3500 pts');
+  assert.ok(game.comboMult >= 3, 'Should award +2× mult');
+  assert.ok(game.apex >= 0.28, 'Should award +28% APEX');
+  assert.equal(game.repairShards, 1, 'Should award +1 Repair Shard');
+
+  // Clears after 1.5s (~90 frames)
+  stepFrames(game, 95, {});
+  assert.equal(game.liveCall, null, 'Completed Live Call should clear after 1.5s');
+});
+
+test('Rival Pack simulates 4 rivals with Overtakes, Takedowns, non-lethal Bumps, and Respawns', () => {
+  const game = new ApexGame({ seed: 901, vehicle: 'board' });
+  assert.equal(game.rivals.length, 4, 'Should maintain 4 AI rivals');
+
+  // 1. Clean Overtake
+  const r0 = game.rivals[0];
+  game.s = 50;
+  game.u = 0;
+  game.speed = 50;
+  r0.s = 50.4;
+  r0.u = 5.0; // within 12m, not colliding
+  r0.speed = 25;
+  r0.overtaken = false;
+  r0.downedT = 0;
+  const evOvertake = stepFrames(game, 5, {});
+  assert.ok(evOvertake.some((e) => e.type === 'rivalOvertake'), 'Passing rival within 12m emits rivalOvertake');
+  assert.equal(game.rivalsOvertaken, 1);
+
+  // 2. Shoulder Bump (no boost, not bike, no APEX) -> NO wipeout!
+  const r1 = game.rivals[1];
+  r1.s = game.s + 0.5;
+  r1.u = game.u + 0.5;
+  r1.h = game.h;
+  r1.downedT = 0;
+  const shieldsBefore = game.shields;
+  const evBump = stepFrames(game, 2, {});
+  assert.ok(evBump.some((e) => e.type === 'rivalBump'), 'Non-boost rival contact emits rivalBump');
+  assert.equal(game.shields, shieldsBefore, 'Rival bump must NOT cause wipeout or shield loss');
+
+  // 3. Takedown while Boosting!
+  const r2 = game.rivals[2];
+  r2.s = game.s + 0.5;
+  r2.u = game.u;
+  r2.h = game.h;
+  r2.downedT = 0;
+  game.boost = 1.0;
+  const evTakedown = stepFrames(game, 2, { boost: true });
+  assert.ok(evTakedown.some((e) => e.type === 'rivalTakedown'), 'Boosting into rival emits rivalTakedown');
+  assert.equal(game.rivalsTakedown, 1);
+  assert.ok(r2.downedT > 2.0, 'Downed rival should tumble for ~2.5s');
+
+  // 4. Respawn ahead once >45m behind
+  r0.s = game.s - 60;
+  stepFrames(game, 1, {});
+  assert.ok(r0.s >= game.s + 90 && r0.s <= game.s + 160, 'Rival >45m behind should respawn 95–150m ahead');
+  assert.equal(r0.overtaken, false, 'Respawned rival resets overtaken flag');
+});
+
+test('Slalom Gates, Mini-Kickers, and getSummary() new telemetry work cleanly', () => {
+  const game = new ApexGame({ seed: 950, vehicle: 'ski' });
+  game.s = 20;
+  game.u = 0;
+  game.speed = 45;
+
+  // Inject slalom gate & mini-kicker directly on course to verify full support
+  game.course.slalomGates = [
+    { id: 1, s: 22, u: 0, width: 6.5, passed: false, missed: false },
+  ];
+  game.course.miniKickers = [
+    { id: 2, s: 28, u: 0, length: 8, width: 5.5, lipHeight: 2.0, launchVy: 14.0, triggered: false },
+  ];
+
+  const ev = stepFrames(game, 25, {});
+  assert.ok(ev.some((e) => e.type === 'slalomGate'), 'Passing through slalom gate emits slalomGate');
+  assert.equal(game.slalomGatesPassed, 1);
+  assert.equal(game.slalomStreak, 1);
+  assert.ok(ev.some((e) => e.type === 'miniKickerLaunch'), 'Riding over mini-kicker emits miniKickerLaunch');
+
+  const summary = game.getSummary();
+  assert.equal(typeof summary.rivalsOvertaken, 'number');
+  assert.equal(typeof summary.rivalsTakedown, 'number');
+  assert.equal(typeof summary.liveCallsCompleted, 'number');
+  assert.equal(summary.slalomGatesPassed, 1);
+});
+
+test('Wingsuit pitch UP genuinely climbs, pitch DOWN dives with speed, and W on ground rocket-flares into flight', () => {
+  const game = new ApexGame({ seed: 960, vehicle: 'wing' });
+
+  // Grounded W (pitch > 0.35) immediately rocket-flares wingsuit into air
+  assert.equal(game.mode, 'ground');
+  stepFrames(game, 2, { pitch: 1 });
+  assert.equal(game.mode, 'air', 'Pressing W on ground with wingsuit should rocket-flare into air');
+
+  // Airborne pitch UP (pitch: 1) genuinely climbs (vy > 3 and h increases!)
+  game.s = 30;
+  game.h = 10;
+  game.vy = 0;
+  game.wingPitch = 0;
+  game.speed = 55;
+  const hStartClimb = game.h;
+  stepFrames(game, 35, { pitch: 1 });
+  assert.ok(game.vy > 3, `Wingsuit pitching UP should climb with vy > 3, got ${game.vy}`);
+  assert.ok(game.h > hStartClimb + 2, `Wingsuit height should increase while pitching UP (${hStartClimb} -> ${game.h})`);
+
+  // Airborne pitch DOWN (pitch: -1) genuinely dives (vy < -4 and speed increases!)
+  game.h = 30;
+  game.vy = 0;
+  game.wingPitch = 0;
+  game.speed = 50;
+  const speedStartDive = game.speed;
+  stepFrames(game, 35, { pitch: -1 });
+  assert.ok(game.vy < -4, `Wingsuit pitching DOWN should dive with vy < -4, got ${game.vy}`);
+  assert.ok(game.speed > speedStartDive + 5, `Wingsuit diving should accelerate forward (${speedStartDive} -> ${game.speed})`);
+});
+
+test('Smart Swap recommendation does NOT nag a Skier to switch to Board on neutral Snow', () => {
+  const game = new ApexGame({ seed: 961, vehicle: 'ski' });
+  // Neutral snow in Bluebird Snowpark, away from forks and transitions
+  game.s = 15;
+  game.u = 0;
+  game._updateRecommendation();
+  assert.equal(game.recommendedVehicle, 'ski', 'Skier on neutral Snow should NOT be nagged to switch to Board');
+  assert.equal(game.isOptimalVehicle, true, 'Skier is optimal on Snow');
+
+  // Also check Sunset Summit Stadium (biome index 3)
+  game.s = TRACK.biomeLength * 3 + 20;
+  game.swapVehicle('board');
+  game._updateRecommendation();
+  assert.equal(game.recommendedVehicle, 'board', 'Boarder on neutral Sunset Snow should NOT be nagged to switch to Ski');
+});
+
+test('MTB clean landing triggers Downhill PUMP BOOST and getVehiclePassiveHud() reports all 4 vehicles', () => {
+  const game = new ApexGame({ seed: 962, vehicle: 'bike' });
+  game.s = 20;
+  game.u = 0;
+  game.speed = 40;
+  game.boost = 0.4;
+
+  // Jump and land cleanly on MTB
+  stepFrames(game, 2, (i) => ({ jumpPressed: i === 0 }));
+  assert.equal(game.mode, 'air', 'MTB should jump into air');
+  const speedInAir = game.speed;
+  const boostInAir = game.boost;
+  const landEv = [];
+  for (let i = 0; i < 80 && game.mode === 'air'; i++) {
+    game.step(TICK, {});
+    landEv.push(...game.consumeEvents());
+  }
+  assert.equal(game.mode, 'ground', 'MTB should land cleanly');
+  assert.ok(landEv.some((e) => e.type === 'bikePump'), 'Clean MTB landing should emit bikePump');
+  assert.ok(game.speed >= speedInAir + 5.5, `MTB Pump Boost should surge speed (+7 m/s), got ${speedInAir} -> ${game.speed}`);
+  assert.ok(game.comboPts >= 300, `MTB Pump Boost should award +300 pts, got ${game.comboPts}`);
+  assert.ok(game.boost >= boostInAir + 0.09, 'MTB Pump Boost should award +10% Boost');
+
+  // Verify getVehiclePassiveHud() shape across all 4 vehicles
+  for (const v of ['board', 'ski', 'bike', 'wing']) {
+    game.vehicle = v;
+    const hud = game.getVehiclePassiveHud();
+    assert.equal(typeof hud.label, 'string');
+    assert.equal(typeof hud.value, 'string');
+    assert.equal(typeof hud.progress, 'number');
+    assert.ok(hud.progress >= 0 && hud.progress <= 1, `progress in [0,1] for ${v}`);
+    assert.equal(typeof hud.color, 'string');
+    assert.equal(typeof hud.active, 'boolean');
+  }
+});
+

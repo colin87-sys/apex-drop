@@ -1412,22 +1412,44 @@ export class RiderRig {
       }
     }
 
-    // Apply overall Trick Spin / Flip / Carve Lean / Wipeout Tumble!
+    // Apply overall Trick Spin / Flip / Carve Lean / Manual / Wheelie / Wipeout Tumble!
     if (game.mode === 'wipeout') {
       this.rotPivot.rotation.set(game.time * 12, game.time * 9, game.time * 14);
     } else if (game.mode === 'air') {
       const spinRad = THREE.MathUtils.degToRad(game.spinDeg);
       const flipRad = THREE.MathUtils.degToRad(game.flipDeg);
-      const bankRad = isWingAir ? -steer * 0.72 : -steer * 0.22;
-      const pitchRad = isWingAir ? Math.max(-0.35, Math.min(0.35, game.vy * 0.035)) : flipRad;
-      this.rotPivot.rotation.set(pitchRad, spinRad, bankRad);
+      const bankRad = isWingAir ? -steer * 0.80 : -steer * 0.22;
+      const wingPitchTarget = isWingAir
+        ? Math.max(-0.58, Math.min(0.58, (game.wingPitch || 0) * 0.48 + game.vy * 0.022))
+        : flipRad;
+      this.rotPivot.rotation.set(wingPitchTarget, spinRad, bankRad);
     } else if (game.mode === 'rail') {
       const grindYaw = game.vehicle === 'board' ? (game.railSwitchCount % 2 === 0 ? 0.55 : -0.55) : 0;
       this.rotPivot.rotation.set(slopePitch, grindYaw, Math.sin(game.time * 14) * 0.08);
     } else {
       const carveRoll = -steer * (isSki ? 0.46 : 0.36);
       const carveYaw = -steer * 0.22;
-      this.rotPivot.rotation.set(slopePitch, carveYaw, carveRoll);
+      let manualPitch = 0;
+      let manualRoll = 0;
+      let manualYaw = 0;
+      if (game.manualing) {
+        const sway = Math.sin(game.time * 10);
+        if (isBike) {
+          // MTB Wheelie: front wheel lifted high with subtle balance oscillation
+          manualPitch = 0.44 + sway * 0.04;
+          manualRoll = sway * 0.06;
+        } else if (isBoard) {
+          // Snowboard Tail Butter: nose pitched up + stylish counter-rotated butter yaw
+          manualPitch = 0.34 + sway * 0.04;
+          manualYaw = 0.22 * Math.sin(game.time * 4.5);
+          manualRoll = sway * 0.07;
+        } else if (isSki) {
+          // Ski Tail Press: tips lifted cleanly off the snow
+          manualPitch = 0.32 + sway * 0.035;
+          manualRoll = sway * 0.05;
+        }
+      }
+      this.rotPivot.rotation.set(slopePitch + manualPitch, carveYaw + manualYaw, carveRoll + manualRoll);
     }
 
     // Morph Swap Shockwave Ring FX
