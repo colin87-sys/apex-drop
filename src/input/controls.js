@@ -24,6 +24,7 @@ export class InputController {
     this.touchJumpHeld = false;
     this.touchManual = false;
 
+    // Multi-touch state: Finger 1 = floating direction/pitch stick, Finger 2 = auto-Boost/Nitro (+ quick-tap Jump)
     this.pointerActive = false;
     this.pointerId = null;
     this.anchorX = 0;
@@ -31,6 +32,12 @@ export class InputController {
     this.startX = 0;
     this.startY = 0;
     this.swipeConsumed = false;
+
+    this.secondPointerId = null;
+    this.secondTouchBoost = false;
+    this.secondStartX = 0;
+    this.secondStartY = 0;
+    this.secondStartTime = 0;
 
     this.onPauseToggle = null;
     this.onMuteToggle = null;
@@ -52,6 +59,8 @@ export class InputController {
     this.pointerActive = false;
     this.pointerId = null;
     this.swipeConsumed = false;
+    this.secondPointerId = null;
+    this.secondTouchBoost = false;
   }
 
   _bindKeyboard() {
@@ -140,20 +149,38 @@ export class InputController {
 
   _bindTouch() {
     // Listen on window so steering never drops if finger drifts over HUD labels,
-    // while ignoring interactive buttons cleanly!
+    // while ignoring interactive buttons, slide-to-swap dock, and tappable radar lanes!
     window.addEventListener('pointerdown', (e) => {
       if (!this.isGameplayActive()) return;
-      if (e.target && e.target.closest && e.target.closest('button, .apx-overlay')) return;
+      if (
+        e.target &&
+        e.target.closest &&
+        e.target.closest('button, .apx-overlay, .apx-vehicle-dock, .apx-radar-lane')
+      ) {
+        return;
+      }
       if (e.pointerType === 'mouse' && e.button !== 0) return;
-      if (this.pointerActive) return;
 
-      this.pointerActive = true;
-      this.pointerId = e.pointerId;
-      this.anchorX = e.clientX;
-      this.anchorY = e.clientY;
-      this.startX = e.clientX;
-      this.startY = e.clientY;
-      this.swipeConsumed = false;
+      // 1st finger anywhere on screen -> floating direction & pitch stick
+      if (!this.pointerActive) {
+        this.pointerActive = true;
+        this.pointerId = e.pointerId;
+        this.anchorX = e.clientX;
+        this.anchorY = e.clientY;
+        this.startX = e.clientX;
+        this.startY = e.clientY;
+        this.swipeConsumed = false;
+        return;
+      }
+
+      // 2nd finger anywhere on screen -> automatic Nitro Boost (+ air Grab), quick tap = Jump!
+      if (this.secondPointerId === null && e.pointerId !== this.pointerId) {
+        this.secondPointerId = e.pointerId;
+        this.secondTouchBoost = true;
+        this.secondStartX = e.clientX;
+        this.secondStartY = e.clientY;
+        this.secondStartTime = performance.now();
+      }
     });
 
     window.addEventListener('pointermove', (e) => {
@@ -208,6 +235,19 @@ export class InputController {
     });
 
     const endPtr = (e) => {
+      // Handle 2nd finger (auto-Nitro / quick-tap Jump) release
+      if (this.secondPointerId !== null && e.pointerId === this.secondPointerId) {
+        const dur = performance.now() - this.secondStartTime;
+        const dist = Math.hypot(e.clientX - this.secondStartX, e.clientY - this.secondStartY);
+        if (dur < 220 && dist < 24) {
+          this.latched.jumpPressed = true;
+          this.latched.grabPressed = true;
+        }
+        this.secondPointerId = null;
+        this.secondTouchBoost = false;
+        return;
+      }
+
       if (!this.pointerActive || e.pointerId !== this.pointerId) return;
       const totalDx = Math.abs(e.clientX - this.startX);
       const totalDy = Math.abs(e.clientY - this.startY);
@@ -232,6 +272,10 @@ export class InputController {
 
   triggerSmartSwap() {
     this.latched.smartSwap = true;
+  }
+
+  triggerCycleVehicle() {
+    this.latched.cycleVehicle = true;
   }
 
   triggerApex() {
@@ -282,11 +326,13 @@ export class InputController {
       this.keys.has('KeyJ') ||
       this.keys.has('KeyX') ||
       this.keys.has('KeyK') ||
-      this.touchGrab;
+      this.touchGrab ||
+      this.secondTouchBoost;
     const boost =
       this.keys.has('ShiftLeft') ||
       this.keys.has('ShiftRight') ||
-      this.touchBoost;
+      this.touchBoost ||
+      this.secondTouchBoost;
 
     const snapshot = {
       steer,

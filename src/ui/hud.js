@@ -215,7 +215,7 @@ export class ApexHud {
           <span><kbd>Q</kbd> SMART SWAP</span>
         </div>
 
-        <!-- BOTTOM RIGHT: Riders Republic Italic KM/H Speedometer + Jump/Trick & Nitro Boost Pads -->
+        <!-- BOTTOM RIGHT: Riders Republic Italic KM/H Speedometer + Jump/Trick, Mobile Quick-Swap & Nitro Boost -->
         <div class="apx-bottom-right">
           <div class="apx-speed-wrap">
             <div class="apx-speed-unit">KM/H</div>
@@ -226,7 +226,11 @@ export class ApexHud {
               <span>JUMP</span>
               <small>GRAB</small>
             </button>
-            <button id="apx-boost-wrap" class="apx-boost-wrap" title="Hold [SHIFT] or Press for NITRO BOOST">
+            <button id="apx-quick-swap" class="apx-quick-swap" title="Tap to Smart-Swap or Swipe to Cycle Ride">
+              <span id="apx-qs-ico" class="apx-qs-ico">${VEHICLE_ICONS.ski}</span>
+              <span id="apx-qs-lbl" class="apx-qs-lbl">SWAP</span>
+            </button>
+            <button id="apx-boost-wrap" class="apx-boost-wrap" title="Hold [SHIFT] or 2nd Finger Anywhere for NITRO BOOST">
               <span class="apx-boost-tag">NITRO <kbd>SHIFT</kbd></span>
               <div class="apx-boost-track"><div id="apx-boost-bar" class="apx-boost-bar"></div></div>
             </button>
@@ -298,7 +302,7 @@ export class ApexHud {
           </div>
 
           <div class="apx-deck-footer">
-            <div class="apx-controls-bar">
+            <div class="apx-controls-bar apx-controls-desktop">
               <span><kbd>A/D</kbd> Carve &amp; Spin</span>
               <span><kbd>W/S</kbd> Flip / Wing Pitch</span>
               <span><kbd>Hold S</kbd> Butter/Wheelie</span>
@@ -306,6 +310,11 @@ export class ApexHud {
               <span><kbd>Shift</kbd> Nitro</span>
               <span><kbd>Q</kbd> Smart Swap</span>
               <span><kbd>F</kbd> APEX</span>
+            </div>
+            <div class="apx-controls-bar apx-controls-mobile">
+              <span><strong>1 Finger</strong> Steer &amp; Pitch</span>
+              <span><strong>2nd Finger</strong> Auto-Nitro / Tap Jump</span>
+              <span><strong>Swap</strong> Pill · Slide Dock · Tap Radar</span>
             </div>
 
             <div class="apx-title-actions">
@@ -419,10 +428,14 @@ export class ApexHud {
       vpVal: this.layer.querySelector('#apx-vp-val'),
       vpBar: this.layer.querySelector('#apx-vp-bar'),
       vehBtns: Array.from(this.layer.querySelectorAll('.apx-veh-btn')),
+      vehDock: this.layer.querySelector('#apx-vehicle-dock'),
       speed: this.layer.querySelector('#apx-speed'),
       boostBar: this.layer.querySelector('#apx-boost-bar'),
       boostWrap: this.layer.querySelector('#apx-boost-wrap'),
       jumpBtn: this.layer.querySelector('#apx-jump-btn'),
+      quickSwap: this.layer.querySelector('#apx-quick-swap'),
+      qsIco: this.layer.querySelector('#apx-qs-ico'),
+      qsLbl: this.layer.querySelector('#apx-qs-lbl'),
       liveHint: this.layer.querySelector('#apx-live-hint'),
       speedVignette: this.layer.querySelector('#apx-speed-vignette'),
       bestPill: this.layer.querySelector('#apx-best-pill'),
@@ -479,6 +492,98 @@ export class ApexHud {
     this.el.vehBtns.forEach((btn) => {
       btn.addEventListener('click', () => this.cb.onSwapVehicle(btn.dataset.veh));
     });
+
+    // Slide-to-Swap across the 4-vehicle dock (drag thumb horizontally to scrub/swap without pinpoint taps!)
+    const dock = this.el.vehDock;
+    if (dock) {
+      let dockPtrId = null;
+      let lastDockVeh = null;
+      const pickVehAtX = (clientX) => {
+        const rect = dock.getBoundingClientRect();
+        if (rect.width <= 0) return null;
+        const t = Math.max(0, Math.min(0.999, (clientX - rect.left) / rect.width));
+        const idx = Math.floor(t * VEHICLE_ORDER.length);
+        return VEHICLE_ORDER[idx] || null;
+      };
+      dock.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        dockPtrId = e.pointerId;
+        if (dock.setPointerCapture) {
+          try {
+            dock.setPointerCapture(e.pointerId);
+          } catch {}
+        }
+        const veh = pickVehAtX(e.clientX);
+        if (veh) {
+          lastDockVeh = veh;
+          this.cb.onSwapVehicle(veh);
+        }
+      });
+      dock.addEventListener('pointermove', (e) => {
+        if (dockPtrId === null || e.pointerId !== dockPtrId) return;
+        e.stopPropagation();
+        const veh = pickVehAtX(e.clientX);
+        if (veh && veh !== lastDockVeh) {
+          lastDockVeh = veh;
+          this.cb.onSwapVehicle(veh);
+        }
+      });
+      const endDock = (e) => {
+        if (dockPtrId === null || e.pointerId !== dockPtrId) return;
+        dockPtrId = null;
+        lastDockVeh = null;
+      };
+      dock.addEventListener('pointerup', endDock);
+      dock.addEventListener('pointercancel', endDock);
+    }
+
+    // Tappable Tactical Line Radar lanes -> instant swap to that lane's optimal ride!
+    this.el.lanes.forEach((laneEl) => {
+      if (!laneEl) return;
+      laneEl.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        const opt = laneEl.dataset.optimalVeh;
+        if (opt && this.cb.onSwapVehicle) {
+          this.cb.onSwapVehicle(opt);
+        }
+      });
+    });
+
+    // Sleek Mobile Quick-Swap Pill (Tap = Smart Swap, Horizontal Swipe = Cycle Previous/Next Ride!)
+    const qs = this.el.quickSwap;
+    if (qs) {
+      let qsPtrId = null;
+      let qsStartX = 0;
+      let qsSwiped = false;
+      qs.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        qsPtrId = e.pointerId;
+        qsStartX = e.clientX;
+        qsSwiped = false;
+      });
+      qs.addEventListener('pointermove', (e) => {
+        if (qsPtrId === null || e.pointerId !== qsPtrId || qsSwiped) return;
+        const dx = e.clientX - qsStartX;
+        if (Math.abs(dx) >= 24) {
+          qsSwiped = true;
+          const curIdx = VEHICLE_ORDER.indexOf(this._lastVehicle || 'board');
+          const dir = dx > 0 ? 1 : -1;
+          const nextVeh = VEHICLE_ORDER[(curIdx + dir + VEHICLE_ORDER.length) % VEHICLE_ORDER.length];
+          if (this.cb.onSwapVehicle) this.cb.onSwapVehicle(nextVeh);
+        }
+      });
+      const endQs = (e) => {
+        if (qsPtrId === null || e.pointerId !== qsPtrId) return;
+        qsPtrId = null;
+        if (!qsSwiped) {
+          if (this.cb.onSmartSwap) this.cb.onSmartSwap();
+        }
+      };
+      qs.addEventListener('pointerup', endQs);
+      qs.addEventListener('pointercancel', () => {
+        qsPtrId = null;
+      });
+    }
 
     // Touch / Click Jump & Grab button support
     const jb = this.el.jumpBtn;
@@ -1008,6 +1113,7 @@ export class ApexHud {
         laneEl.classList.toggle('aligned', i === activeLane);
         if (forkChanged) {
           laneEl.style.setProperty('--lane-col', feat.color);
+          laneEl.dataset.optimalVeh = feat.optimal || '';
           const optVeh = VEHICLES[feat.optimal];
           laneEl.innerHTML = `
             <div class="apx-rl-glow"></div>
@@ -1074,7 +1180,8 @@ export class ApexHud {
       rung.classList.toggle('lit', idx < litRungs || isApexOn);
     }
 
-    // 4-Vehicle Dock + Optimal Smart Swap Cue
+    // 4-Vehicle Dock + Optimal Smart Swap Cue + Sleek Mobile Quick-Swap Pill
+    this._lastVehicle = game.vehicle;
     const rec = game.recommendedVehicle;
     const showSwapPrompt = rec && rec !== game.vehicle;
     this.el.swapHint.classList.toggle('hidden', !showSwapPrompt);
@@ -1095,6 +1202,20 @@ export class ApexHud {
       const shortReason = shortReasons[rawReason] || rawReason;
       this.el.swapText.textContent = `SWAP → ${rv.short}${shortReason ? ` · ${shortReason}` : ''}`;
       this.el.swapHint.style.setProperty('--swap-col', rv.color);
+    }
+
+    if (this.el.quickSwap) {
+      const targetId = showSwapPrompt
+        ? rec
+        : VEHICLE_ORDER[(VEHICLE_ORDER.indexOf(game.vehicle) + 1) % VEHICLE_ORDER.length];
+      const tv = VEHICLES[targetId] || VEHICLES.board;
+      this.el.quickSwap.classList.toggle('urgent', !!showSwapPrompt);
+      this.el.quickSwap.style.setProperty('--qs-col', tv.color);
+      if (this._lastQsTarget !== targetId) {
+        this._lastQsTarget = targetId;
+        this.el.qsIco.innerHTML = VEHICLE_ICONS[targetId] || '';
+      }
+      this.el.qsLbl.textContent = showSwapPrompt ? tv.short : `⇄ ${tv.short}`;
     }
 
     // Live Vehicle Signature Micro-Gauge (driven by game.getVehiclePassiveHud?.())
