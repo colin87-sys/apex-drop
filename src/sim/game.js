@@ -517,16 +517,20 @@ export class ApexGame {
       if (this.s < feat.s - 2 || this.s > feat.sEnd + 2) continue;
 
       if (feat.type === 'kicker' || feat.type === 'rings') {
-        if (Math.abs(this.u - feat.u) <= feat.width * 0.55 && this.s <= feat.s + feat.length + 2) {
+        if (Math.abs(this.u - feat.u) <= feat.width * 0.72 && this.s <= feat.s + feat.length + 2.5) {
           const t = clamp((this.s - feat.s) / feat.length, 0, 1);
           this.h = t * t * feat.lipHeight;
           this.onKicker = feat;
+          // Gentle centering pull so grazing the edge of a ramp still rides cleanly up the deck
+          this.u += (feat.u - this.u) * Math.min(1, dt * 4.5);
 
-          // Launch at the lip!
-          if (t >= 0.88 && !feat.triggered) {
+          // Launch at the lip — OR immediately with PERFECT POP if player taps Jump on the upper half of the ramp!
+          const earlyPerfectPop = t >= 0.45 && this.popBufferT > 0;
+          if ((t >= 0.85 || earlyPerfectPop) && !feat.triggered) {
             feat.triggered = true;
             const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
             const vy = feat.launchVy * veh.kickerMul * (isPerfect ? 1.2 : 1.0);
+            this.h = Math.max(this.h, feat.lipHeight * (earlyPerfectPop ? 0.85 : 1.0));
             this._launchAir(vy, isPerfect, feat.type === 'rings' ? 'THERMAL LAUNCH' : 'MEGA KICKER');
             if (isPerfect) {
               this._addComboPoints(SCORING.perfectPop, 'PERFECT POP!', 1);
@@ -559,8 +563,8 @@ export class ApexGame {
       return;
     }
 
-    // 4. Standard Ollie / Jump
-    if (this.popBufferT > 0) {
+    // 4. Standard Ollie / Jump (if already climbing the lower half of a kicker, hold buffer for lip Perfect Pop!)
+    if (this.popBufferT > 0 && !this.onKicker) {
       const chargeBonus = this.crouchCharge * 3.4;
       const vy = veh.ollieVy + chargeBonus;
       this.crouchCharge = 0;
@@ -832,6 +836,27 @@ export class ApexGame {
       const targetFlip = Math.round(this.flipDeg / 360) * 360;
       const dfErr = targetFlip - this.flipDeg;
       this.flipDeg += clamp(dfErr, -PHYSICS.autoLevelRate * dt, PHYSICS.autoLevelRate * dt);
+    }
+
+    // Catch low-air approaches into Kicker / Thermal Ramps so vehicles never clip through ramp geometry!
+    for (const feat of this.course.features) {
+      if ((feat.type !== 'kicker' && feat.type !== 'rings') || feat.triggered) continue;
+      if (this.s >= feat.s && this.s <= feat.s + feat.length + 2 && Math.abs(this.u - feat.u) <= feat.width * 0.7) {
+        const t = clamp((this.s - feat.s) / feat.length, 0, 1);
+        const rampH = t * t * feat.lipHeight;
+        if (this.h <= rampH + 0.85) {
+          this.h = rampH;
+          if (t >= 0.72) {
+            feat.triggered = true;
+            const vy = feat.launchVy * veh.kickerMul;
+            this.vy = Math.max(this.vy, vy);
+            this.emit('kickerLaunch', { feature: feat.type });
+            return;
+          } else {
+            this.vy = Math.max(this.vy, 6.5);
+          }
+        }
+      }
     }
 
     // Mid-air magnetic Rail Landing! (Landing cleanly onto a rail from big air feels AMAZING!)
