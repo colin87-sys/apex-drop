@@ -1173,6 +1173,12 @@ body,
   transform: scale(0.94);
 }
 
+@media (pointer: fine) and (min-width: 721px) {
+  .apx-jump-btn {
+    display: none;
+  }
+}
+
 .apx-jump-btn span {
   font-family: var(--font-display);
   font-style: italic;

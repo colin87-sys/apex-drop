@@ -468,7 +468,9 @@ export class ApexGame {
     const veh = this.getVehicleSpec();
     const surfaceSyn = SYNERGY[biome.surface]?.[this.vehicle] ?? 1.0;
     const tierSpeed = (biomeInfo.tier - 1) * PHYSICS.tierSpeedBonus;
-    const targetCruise = (veh.baseTopSpeed + tierSpeed) * surfaceSyn;
+    this.inLull = this.mode === 'ground' && !!this.course.isInLull?.(this.s);
+    const lullMul = this.inLull ? PHYSICS.lullCruiseMul : 1.0;
+    const targetCruise = (veh.baseTopSpeed + tierSpeed) * surfaceSyn * lullMul;
     const targetTop =
       (this.boosting || this.apexActiveT > 0
         ? veh.boostTopSpeed + tierSpeed + (this.apexActiveT > 0 ? PHYSICS.apexSpeedBoost : 0)
@@ -1005,9 +1007,11 @@ export class ApexGame {
       }
     }
 
-    // Gravity with slight progressive downforce on ultra-long airs so flow stays punchy
-    const extraDown = this.airT > 1.7 ? (this.airT - 1.7) * 12 : 0;
-    this.vy -= (GRAVITY + extraDown) * dt;
+    // Snappy arcade gravity: floaty rise, heavier fall (Riders Republic / SSX feel) + progressive
+    // downforce on long airs so one jump can never sail past the next feature set.
+    const fallMul = this.vy < 0 ? PHYSICS.fallGravityMul : 1.0;
+    const extraDown = this.airT > 1.0 ? (this.airT - 1.0) * 22 : 0;
+    this.vy -= (GRAVITY * fallMul + extraDown) * dt;
     this.h += this.vy * dt;
 
     // Mid-air Spins (Left / Right) & Flips (Up / Down)

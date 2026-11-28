@@ -1,7 +1,7 @@
 // APEX DROP — Core Simulation Constants, Vehicle Specs, Biomes & Tuning
 
 export const TICK = 1 / 60;
-export const GRAVITY = 28.0; // m/s² — punchy arcade gravity (big air feels heroic, landings snappy)
+export const GRAVITY = 34.0; // m/s² — punchy arcade gravity (heroic rise, snappy committed landings)
 
 export const TRACK = {
   halfWidth: 16.5, // full playable width = 33m (roomy 3-lane strategic forks)
@@ -236,6 +236,8 @@ export const FEATURE_TYPES = {
 };
 
 export const PHYSICS = {
+  fallGravityMul: 1.25, // heavier descent than ascent for committed, readable landings
+  lullCruiseMul: 1.12, // open "tuck" runs before a big set let speed build up
   minSpeed: 22,
   cruiseBase: 36,
   tierSpeedBonus: 4.5, // extra cruise speed per full 4-biome loop

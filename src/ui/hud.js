@@ -760,10 +760,10 @@ export class ApexHud {
     }
 
     this.el.trickFeed.appendChild(pill);
-    this.trickFeedItems.push({ el: pill, ttl: isUber ? 3.2 : 2.6, fading: false });
+    this.trickFeedItems.push({ el: pill, ttl: isUber ? 2.8 : 2.0, fading: false });
 
-    // Stack up to 3 recent trick pills cleanly
-    while (this.trickFeedItems.length > 3) {
+    // Stack up to 2 recent trick pills cleanly (decluttered)
+    while (this.trickFeedItems.length > 2) {
       const oldest = this.trickFeedItems.shift();
       if (oldest && oldest.el && oldest.el.parentNode) {
         oldest.el.parentNode.removeChild(oldest.el);
@@ -941,13 +941,15 @@ export class ApexHud {
   }
 
   showToast(text, accent = '#ffb800', big = false) {
+    // Declutter: only headline moments (big) get a center callout. Minor events (gates, shards,
+    // overtakes, pumps...) are already conveyed by the trick feed, combo pill, audio & particles.
+    if (!big) return;
     this.el.toast.textContent = text;
     this.el.toast.style.setProperty('--toast-col', accent);
     this.el.toast.classList.remove('hidden', 'pop', 'big');
     void this.el.toast.offsetWidth;
-    this.el.toast.classList.add('pop');
-    if (big) this.el.toast.classList.add('big');
-    this.toastTimer = big ? 1.7 : 1.2;
+    this.el.toast.classList.add('pop', 'big');
+    this.toastTimer = 1.5;
   }
 
   showBiomeBanner(name, optimalId) {
@@ -968,7 +970,7 @@ export class ApexHud {
 
     // Live 3-Feature Strategic Fork Radar visibility check first so hints/banners never collide
     const up = game.course.getUpcomingFork(game.s);
-    const radarVisible = Boolean(up && up.dist > -6 && up.dist < 165);
+    const radarVisible = Boolean(up && up.dist > -4 && up.dist < 110);
 
     if (this.biomeBannerTimer > 0) {
       this.biomeBannerTimer -= dt;
@@ -1020,14 +1022,15 @@ export class ApexHud {
 
     const bestDist = this.progression ? Number(this.progression.bestDist) || 0 : this.bestDist;
     if (this.el.pbPace) {
-      if (bestDist > 0) {
+      const rem = Math.ceil(bestDist - game.s);
+      const nearRecord = bestDist > 0 && (rem <= 250 && rem > -150);
+      if (nearRecord) {
         this.el.pbPace.classList.remove('hidden');
-        if (game.s >= bestDist) {
+        if (rem <= 0) {
           this.el.pbPace.textContent = '★ NEW RECORD!';
           this.el.pbPace.classList.add('record');
         } else {
-          const rem = Math.max(1, Math.ceil(bestDist - game.s));
-          this.el.pbPace.textContent = `${rem.toLocaleString()}m TO PB`;
+          this.el.pbPace.textContent = `${Math.max(1, rem).toLocaleString()}m TO PB`;
           this.el.pbPace.classList.remove('record');
         }
       } else {
@@ -1036,6 +1039,7 @@ export class ApexHud {
     }
 
     this.el.shards.textContent = `REPAIR ${game.repairShards}/${PHYSICS.shardsForShield}`;
+    this.el.shards.classList.toggle('hidden', game.shields >= 3 && game.repairShards === 0);
     const shieldEls = this.el.shields.children;
     for (let i = 0; i < shieldEls.length; i++) {
       shieldEls[i].classList.toggle('on', i < game.shields);
@@ -1263,8 +1267,9 @@ export class ApexHud {
         pct = Math.max(0, Math.min(1, pct));
         const col = vp.color || vp.accent || vDef.color || '#00e5ff';
         const isHot = Boolean(vp.active || vp.hot || vp.charged || vp.ready || pct >= 0.99);
+        const relevant = isHot || pct > 0.02;
 
-        this.el.vehPassive.classList.remove('hidden');
+        this.el.vehPassive.classList.toggle('hidden', !relevant);
         this.el.vehPassive.classList.toggle('hot', isHot);
         this.el.vehPassive.style.setProperty('--vp-col', col);
         this.el.vpLabel.textContent = rawLabel;

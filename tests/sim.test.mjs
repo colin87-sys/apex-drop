@@ -19,7 +19,7 @@ test('3-feature tactical forks always spawn 3 distinct strategic choices across 
     game.course.update(s);
     for (const f of game.course.forks) seenForks.set(f.id, f);
   }
-  assert.ok(seenForks.size >= 10, `Should spawn >=10 forks over 1800m, got ${seenForks.size}`);
+  assert.ok(seenForks.size >= 5, `Should spawn >=5 rhythmic forks over 1800m, got ${seenForks.size}`);
 
   const wildSeen = new Set();
   for (const fork of seenForks.values()) {
@@ -484,6 +484,67 @@ test('Chasm drop auto-chute rescue advances forward to world gapEnd and keeps co
   assert.equal(c2.inChasm, true);
   assert.equal(c2.gapStart, 3005);
   assert.equal(c2.gapEnd, 3115);
+});
+
+test('Rhythm course avoids ramp-after-ramp, includes tuck lulls, spaces forks, and lands big air within runout', () => {
+  const game = new ApexGame({ seed: 77, vehicle: 'board' });
+  const forks = new Map();
+  const miniKickers = new Map();
+  const lulls = new Map();
+
+  for (let s = 0; s <= 2400; s += 150) {
+    game.course.update(s);
+    for (const f of game.course.forks) forks.set(f.id, f);
+    for (const k of game.course.miniKickers) miniKickers.set(k.id, k);
+    for (const l of game.course.lulls) lulls.set(l.id, l);
+  }
+
+  const sortedForks = [...forks.values()].sort((a, b) => a.s - b.s);
+  const sortedMinis = [...miniKickers.values()].sort((a, b) => a.s - b.s);
+
+  assert.ok(lulls.size >= 4, `Should generate tuck lulls for breathing room, got ${lulls.size}`);
+
+  // No two forks closer than 175m
+  for (let i = 1; i < sortedForks.length; i++) {
+    const gap = sortedForks[i].s - sortedForks[i - 1].s;
+    assert.ok(gap >= 175, `Forks must breathe (>=175m apart), got ${gap}m`);
+  }
+
+  // No two mini-kickers closer than 65m
+  for (let i = 1; i < sortedMinis.length; i++) {
+    const gap = sortedMinis[i].s - sortedMinis[i - 1].s;
+    assert.ok(gap >= 65, `Mini-kickers must not spawn back-to-back (>=65m), got ${gap}m`);
+  }
+
+  // No mini-kicker within 70m after a fork or 24m before a fork
+  for (const mk of sortedMinis) {
+    for (const f of sortedForks) {
+      assert.ok(
+        mk.s < f.s - 20 || mk.s > f.sEnd + 60,
+        `Mini-kicker at ${mk.s} too close to fork [${f.s}, ${f.sEnd}]`
+      );
+    }
+  }
+
+  // Big-air kicker launch lands within 85m under stronger gravity (never skips next set)
+  const g2 = new ApexGame({ seed: 99, vehicle: 'board' });
+  g2.course.update(0);
+  const fork0 = g2.course.forks[0];
+  const kicker = fork0.lanes.find((l) => l.type === 'kicker');
+  g2.s = kicker.s - 2;
+  g2.u = kicker.u;
+  g2.speed = 48;
+  for (let i = 0; i < 40 && g2.mode !== 'air'; i++) g2.step(TICK, {});
+  assert.equal(g2.mode, 'air', 'Should launch off fork kicker');
+  const launchS = g2.s;
+  let guard = 0;
+  while (g2.mode === 'air' && guard < 180) {
+    g2.step(TICK, {});
+    guard++;
+  }
+  assert.equal(g2.mode, 'ground', 'Should land cleanly');
+  const airDist = g2.s - launchS;
+  assert.ok(airDist >= 35 && airDist <= 85, `Big-air landing distance should be 35-85m, got ${airDist.toFixed(1)}m`);
 });
 
 
