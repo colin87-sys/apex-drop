@@ -285,7 +285,7 @@ export class MountainWorld {
         new THREE.PlaneGeometry(3.4, 9),
         new THREE.MeshBasicMaterial({ map: this.chevrons.rail, transparent: true, opacity: 0.92 })
       );
-      strip.rotation.x = -Math.PI / 2 - slopePitch;
+      strip.rotation.x = -Math.PI / 2 + slopePitch;
       strip.position.set(startPos.x, startPos.y + 0.14, startPos.z + 4.5);
       g.add(strip);
 
@@ -395,14 +395,33 @@ export class MountainWorld {
         g.userData.rings.push(torus);
       }
     } else if (feat.type === 'smash') {
-      // Blazing coral turbo runway strip
-      const midWp = this.terrain.toWorld(feat.s + feat.length * 0.5, feat.u, 0.15);
+      // Terrain-conforming blazing coral turbo runway strip (hugs every roller flush with the ground!)
+      const segs = 12;
+      const hw = feat.width * 0.5;
+      const sPos = [];
+      const sUv = [];
+      const sIdx = [];
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const ks = feat.s + t * feat.length;
+        const lw = this.terrain.toWorld(ks, feat.u - hw, 0.14);
+        const rw = this.terrain.toWorld(ks, feat.u + hw, 0.14);
+        sPos.push(lw.x, lw.y, lw.z, rw.x, rw.y, rw.z);
+        sUv.push(0, t * 5, 1, t * 5);
+        if (i < segs) {
+          const a = i * 2;
+          sIdx.push(a, a + 1, a + 3, a, a + 3, a + 2);
+        }
+      }
+      const stripGeo = new THREE.BufferGeometry();
+      stripGeo.setAttribute('position', new THREE.Float32BufferAttribute(sPos, 3));
+      stripGeo.setAttribute('uv', new THREE.Float32BufferAttribute(sUv, 2));
+      stripGeo.setIndex(sIdx);
+      stripGeo.computeVertexNormals();
       const strip = new THREE.Mesh(
-        new THREE.PlaneGeometry(feat.width, feat.length),
-        new THREE.MeshBasicMaterial({ map: this.chevrons.smash, transparent: true, opacity: 0.88 })
+        stripGeo,
+        new THREE.MeshBasicMaterial({ map: this.chevrons.smash, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
       );
-      strip.rotation.x = -Math.PI / 2 - slopePitch;
-      strip.position.set(midWp.x, midWp.y, midWp.z);
       g.add(strip);
 
       // 4 Destructible Festival Crates (4th crate = glowing Shield Repair crate!)
