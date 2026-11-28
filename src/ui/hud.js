@@ -1,12 +1,19 @@
-// APEX DROP — Riders Republic + SSX Tricky Hybrid HUD, 3-Feature Radar, Vehicle Dock & Overlays
+// APEX DROP — AAA Broadcast Sports HUD (Riders Republic + SSX Tricky Hybrid), 3-Feature Radar, Vehicle Dock & Overlays
 
-import { FEATURE_TYPES, PHYSICS, TRACK, VEHICLE_ORDER, VEHICLES } from '../sim/constants.js';
+import { PHYSICS, TRACK, VEHICLE_ORDER, VEHICLES } from '../sim/constants.js';
 
 const VEHICLE_ICONS = {
   board: `<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><rect x="9" y="3" width="10" height="22" rx="5"/><line x1="10" y1="10" x2="18" y2="10"/><line x1="10" y1="18" x2="18" y2="18"/></svg>`,
   ski: `<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M10 4v19M18 4v19M8 7l2-3 2 3M16 7l2-3 2 3"/></svg>`,
   bike: `<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="19" r="4.5"/><circle cx="21" cy="19" r="4.5"/><path d="M7 19l5-8h6l3 8M12 11l-2-3h3M18 11l1-4h3"/></svg>`,
   wing: `<svg viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 5l11 9-5 9-6-4-6 4-5-9 11-9z"/><path d="M14 5v14"/></svg>`,
+};
+
+const VEHICLE_STATS = {
+  board: { speed: 72, air: 84, rail: 100, smash: 48 },
+  ski: { speed: 80, air: 96, rail: 82, smash: 48 },
+  bike: { speed: 88, air: 70, rail: 60, smash: 100 },
+  wing: { speed: 100, air: 100, rail: 35, smash: 55 },
 };
 
 const FEATURE_ICONS = {
@@ -21,6 +28,15 @@ const ICON_SOUND_ON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="non
 const ICON_SOUND_OFF = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>`;
 const ICON_PAUSE = `<svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>`;
 
+function renderStatRow(label, pct) {
+  return `
+    <div class="apx-stat-row">
+      <span class="apx-stat-lbl">${label}</span>
+      <div class="apx-stat-track"><div class="apx-stat-fill" style="width:${pct}%"></div></div>
+    </div>
+  `;
+}
+
 export class ApexHud {
   constructor(root, callbacks) {
     this.root = root;
@@ -28,6 +44,15 @@ export class ApexHud {
     this.selectedStartVehicle = 'board';
     this.toastTimer = 0;
     this.biomeBannerTimer = 0;
+
+    // Trick feed & reactive HUD telemetry state
+    this.trickFeedItems = [];
+    this._recentFeedNames = [];
+    this._prevComboPts = 0;
+    this._prevComboMult = 1;
+    this._prevLastTrick = '';
+    this._prevTricksLanded = 0;
+    this._lastRadarFork = null;
 
     this._buildDom();
   }
@@ -41,11 +66,14 @@ export class ApexHud {
         <!-- Speed lines radial overlay -->
         <div id="apx-speed-vignette" class="apx-speed-vignette"></div>
 
-        <!-- TOP LEFT: Score, Distance & 3 Flow Shields -->
+        <!-- TOP LEFT: Riders Republic Broadcast Score, Distance & 3 Flow Shields -->
         <div class="apx-top-left">
           <div class="apx-score-block">
             <div class="apx-label">SCORE</div>
-            <div id="apx-score" class="apx-score-val">0</div>
+            <div class="apx-score-line">
+              <div id="apx-score" class="apx-score-val">0</div>
+              <span class="apx-score-unit">PTS</span>
+            </div>
           </div>
           <div class="apx-meta-row">
             <span id="apx-dist" class="apx-dist-pill">0 m</span>
@@ -57,7 +85,7 @@ export class ApexHud {
             <span id="apx-shards" class="apx-shard-pill" title="Smash 3 repair crates to restore a Shield">REPAIR 0/3</span>
           </div>
 
-          <!-- SSX + RIDERS REPUBLIC LIVE COMBO PILL (Cleanly anchored top-left under Score — never blocks the slope!) -->
+          <!-- SSX + RIDERS REPUBLIC LIVE COMBO PILL -->
           <div id="apx-combo" class="apx-combo hidden">
             <div class="apx-combo-top">
               <span id="apx-combo-pts" class="apx-combo-pts">2,400</span>
@@ -79,7 +107,7 @@ export class ApexHud {
           <!-- 3-FEATURE STRATEGIC CHOICE RADAR -->
           <div id="apx-radar" class="apx-radar hidden">
             <div class="apx-radar-head">
-              <span>CHOOSE YOUR LINE</span>
+              <span class="apx-radar-title"><span class="apx-radar-dot"></span>TACTICAL LINE RADAR</span>
               <span id="apx-radar-dist" class="apx-radar-dist">95m</span>
             </div>
             <div class="apx-radar-lanes">
@@ -96,14 +124,18 @@ export class ApexHud {
           <button id="apx-btn-pause" class="apx-icon-btn" title="Pause [Esc]">${ICON_PAUSE}</button>
         </div>
 
-        <!-- RIGHT EDGE: Iconic SSX Tricky Vertical APEX Meter -->
+        <!-- RIGHT EDGE: Iconic SSX Tricky Vertical Glowing APEX Coil Meter -->
         <button id="apx-apex-meter" class="apx-apex-meter" title="Press [F] or Click when full for APEX OVERDRIVE!">
+          <div id="apx-apex-core" class="apx-apex-core"></div>
           <div id="apx-apex-label" class="apx-apex-label">APEX</div>
           <div id="apx-apex-rungs" class="apx-apex-rungs">
             ${Array.from({ length: 12 }, (_, i) => `<div class="apx-rung" data-idx="${11 - i}"></div>`).join('')}
           </div>
           <div id="apx-apex-key" class="apx-apex-key">[F]</div>
         </button>
+
+        <!-- RIDERS REPUBLIC STACKED GOLDEN TRICK FEED PILLS -->
+        <div id="apx-trick-feed" class="apx-trick-feed" aria-live="polite"></div>
 
         <!-- CENTER-BOTTOM ANNOUNCER CALLOUT TOAST & NON-OVERLAPPING BIOME TRANSITION -->
         <div id="apx-toast" class="apx-toast hidden"></div>
@@ -158,41 +190,62 @@ export class ApexHud {
         </div>
       </div>
 
-      <!-- TITLE SCREEN OVERLAY (Sits cleanly over live animated 3D mountain!) -->
+      <!-- TITLE SCREEN OVERLAY (Asymmetrical AAA Broadcast Layout — Sunlit 3D Rider & Peaks Unobstructed!) -->
       <div id="apx-title" class="apx-overlay apx-title-screen">
-        <div class="apx-title-card">
-          <div class="apx-kicker-tag">ENDLESS MULTI-SPORT MOUNTAIN ARCADE</div>
-          <h1 class="apx-logo"><span class="apx-logo-apex">APEX</span><span class="apx-logo-drop">DROP</span></h1>
-          <p class="apx-tagline">
-            Carve sunlit peaks, pick your line at <strong>3-feature tactical forks</strong>, and morph mid-run between Snowboard, Skis, Downhill MTB &amp; Rocket Wingsuit.
-          </p>
+        <div class="apx-title-hero">
+          <div class="apx-title-brand">
+            <div class="apx-kicker-tag">ENDLESS MULTI-SPORT MOUNTAIN ARCADE</div>
+            <h1 class="apx-logo"><span class="apx-logo-apex">APEX</span><span class="apx-logo-drop">DROP</span></h1>
+            <p class="apx-tagline">
+              Carve sunlit peaks, pick your line at <strong>3-feature tactical forks</strong>, and morph mid-run between Snowboard, Skis, MTB &amp; Rocket Wingsuit.
+            </p>
+          </div>
+          <div id="apx-best-pill" class="apx-best-pill">BEST: 0 PTS</div>
+        </div>
 
-          <div class="apx-picker-label">CHOOSE STARTING RIDE <span class="apx-picker-sub">(SWAP ANYTIME WITH 1–4 OR Q)</span></div>
+        <div class="apx-title-card">
+          <div class="apx-deck-head">
+            <div class="apx-picker-label">SELECT STARTING RIDE <span class="apx-picker-sub">· SWAP ANYTIME WITH 1–4 OR Q</span></div>
+          </div>
+
           <div class="apx-veh-picker" id="apx-title-picker">
             ${VEHICLE_ORDER.map((id) => {
               const v = VEHICLES[id];
+              const st = VEHICLE_STATS[id];
               return `
                 <button class="apx-pick-card ${id === 'board' ? 'selected' : ''}" data-pick="${id}" style="--veh-col:${v.color}">
-                  <div class="apx-pick-ico">${VEHICLE_ICONS[id]}</div>
-                  <div class="apx-pick-name">${v.name}</div>
-                  <div class="apx-pick-desc">${v.tagline}</div>
+                  <div class="apx-pick-top">
+                    <span class="apx-pick-key">${v.key}</span>
+                    <div class="apx-pick-ico">${VEHICLE_ICONS[id]}</div>
+                    <div class="apx-pick-meta">
+                      <div class="apx-pick-name">${v.name}</div>
+                      <div class="apx-pick-desc">${v.tagline}</div>
+                    </div>
+                  </div>
+                  <div class="apx-stat-bars">
+                    ${renderStatRow('SPEED', st.speed)}
+                    ${renderStatRow('AIR', st.air)}
+                    ${renderStatRow('RAIL', st.rail)}
+                    ${renderStatRow('SMASH', st.smash)}
+                  </div>
                 </button>
               `;
             }).join('')}
           </div>
 
-          <div class="apx-controls-bar">
-            <span><kbd>A/D</kbd> or Drag: Carve &amp; Spin</span>
-            <span><kbd>W/S</kbd> or Swipe: Flip &amp; Stomp</span>
-            <span><kbd>SPACE</kbd> / Tap: Jump &amp; Grab</span>
-            <span><kbd>SHIFT</kbd> Nitro</span>
-            <span><kbd>1–4 / Q</kbd> Swap</span>
-            <span><kbd>F</kbd> APEX ÜBER</span>
-          </div>
+          <div class="apx-deck-footer">
+            <div class="apx-controls-bar">
+              <span><kbd>A/D</kbd> Carve</span>
+              <span><kbd>W/S</kbd> Flip</span>
+              <span><kbd>SPACE</kbd> Jump &amp; Grab</span>
+              <span><kbd>SHIFT</kbd> Nitro</span>
+              <span><kbd>Q</kbd> Smart Swap</span>
+              <span><kbd>F</kbd> ÜBER</span>
+            </div>
 
-          <div class="apx-title-actions">
-            <button id="apx-btn-play" class="apx-primary-btn">DROP IN &nbsp;▸</button>
-            <div id="apx-best-pill" class="apx-best-pill">BEST: 0 PTS</div>
+            <div class="apx-title-actions">
+              <button id="apx-btn-play" class="apx-primary-btn">DROP IN &nbsp;▸</button>
+            </div>
           </div>
         </div>
       </div>
@@ -260,6 +313,7 @@ export class ApexHud {
       apexMeter: this.layer.querySelector('#apx-apex-meter'),
       apexLabel: this.layer.querySelector('#apx-apex-label'),
       apexRungs: Array.from(this.layer.querySelectorAll('.apx-rung')),
+      trickFeed: this.layer.querySelector('#apx-trick-feed'),
       toast: this.layer.querySelector('#apx-toast'),
       biomeBanner: this.layer.querySelector('#apx-biome-banner'),
       bbTitle: this.layer.querySelector('#apx-bb-title'),
@@ -343,11 +397,85 @@ export class ApexHud {
     this.el.bestPill.textContent = `BEST: ${Math.round(best).toLocaleString()} PTS`;
   }
 
+  _clearTrickFeed() {
+    this.trickFeedItems = [];
+    this._recentFeedNames = [];
+    this._prevComboPts = 0;
+    this._prevComboMult = 1;
+    this._prevLastTrick = '';
+    this._prevTricksLanded = 0;
+    this._lastRadarFork = null;
+    if (this.el.trickFeed) {
+      this.el.trickFeed.innerHTML = '';
+    }
+  }
+
+  pushTrickFeed(name, pts, isFresh = false, isUber = false) {
+    if (!this.el.trickFeed || !name) return;
+
+    const pill = document.createElement('div');
+    pill.className = `apx-trick-pill${isUber ? ' uber' : ''}`;
+
+    if (isUber) {
+      const badge = document.createElement('span');
+      badge.className = 'apx-tp-badge uber';
+      badge.textContent = 'ÜBER!';
+      pill.appendChild(badge);
+    } else if (isFresh) {
+      const badge = document.createElement('span');
+      badge.className = 'apx-tp-badge fresh';
+      badge.textContent = 'FRESH!';
+      pill.appendChild(badge);
+    }
+
+    const titleSpan = document.createElement('span');
+    titleSpan.className = 'apx-tp-name';
+    titleSpan.textContent = String(name).toUpperCase();
+    pill.appendChild(titleSpan);
+
+    if (pts > 0) {
+      const ptsSpan = document.createElement('span');
+      ptsSpan.className = 'apx-tp-pts';
+      ptsSpan.textContent = `+${Math.round(pts).toLocaleString()}`;
+      pill.appendChild(ptsSpan);
+    }
+
+    this.el.trickFeed.appendChild(pill);
+    this.trickFeedItems.push({ el: pill, ttl: isUber ? 3.2 : 2.6, fading: false });
+
+    // Stack up to 3 recent trick pills cleanly
+    while (this.trickFeedItems.length > 3) {
+      const oldest = this.trickFeedItems.shift();
+      if (oldest && oldest.el && oldest.el.parentNode) {
+        oldest.el.parentNode.removeChild(oldest.el);
+      }
+    }
+  }
+
+  _tickTrickFeed(dt) {
+    for (let i = this.trickFeedItems.length - 1; i >= 0; i--) {
+      const item = this.trickFeedItems[i];
+      item.ttl -= dt;
+      if (item.ttl <= 0.45 && !item.fading) {
+        item.fading = true;
+        item.el.classList.add('fade-out');
+      }
+      if (item.ttl <= 0) {
+        if (item.el.parentNode) item.el.parentNode.removeChild(item.el);
+        this.trickFeedItems.splice(i, 1);
+      }
+    }
+  }
+
   setState(state, summary = null, isNewBest = false) {
     this.el.title.classList.toggle('hidden', state !== 'title');
     this.el.hud.classList.toggle('hidden', state === 'title');
     this.el.pause.classList.toggle('hidden', state !== 'pause');
     this.el.results.classList.toggle('hidden', state !== 'results');
+
+    if (state === 'play' || state === 'title') {
+      this._clearTrickFeed();
+    }
 
     if (state === 'results' && summary) {
       this.layer.querySelector('#apx-res-medal').textContent = `${summary.medal} RUN`;
@@ -376,10 +504,10 @@ export class ApexHud {
     const veh = VEHICLES[optimalId];
     this.el.bbTitle.textContent = name;
     this.el.bbSub.textContent = `OPTIMAL RIDE: ${veh ? veh.name : 'ANY'} [Q]`;
-    this.el.biomeBanner.classList.remove('hidden', 'show');
+    this.el.biomeBanner.classList.remove('hidden', 'show', 'fade-out');
     void this.el.biomeBanner.offsetWidth;
     this.el.biomeBanner.classList.add('show');
-    this.biomeBannerTimer = 2.0;
+    this.biomeBannerTimer = 1.6;
   }
 
   update(game, dt) {
@@ -387,13 +515,54 @@ export class ApexHud {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.el.toast.classList.add('hidden');
     }
+
+    // Live 3-Feature Strategic Fork Radar visibility check first so hints/banners never collide
+    const up = game.course.getUpcomingFork(game.s);
+    const radarVisible = Boolean(up && up.dist > -6 && up.dist < 165);
+
     if (this.biomeBannerTimer > 0) {
       this.biomeBannerTimer -= dt;
-      if (this.biomeBannerTimer <= 0) this.el.biomeBanner.classList.add('hidden');
+      if (this.biomeBannerTimer <= 0 || this.toastTimer > 0 || radarVisible) {
+        this.biomeBannerTimer = 0;
+        this.el.biomeBanner.classList.add('hidden');
+        this.el.biomeBanner.classList.remove('fade-out');
+      } else if (this.biomeBannerTimer <= 0.4) {
+        this.el.biomeBanner.classList.add('fade-out');
+      }
     }
+
     if (this.el.liveHint) {
-      this.el.liveHint.classList.toggle('hidden', game.time > 5.5);
+      this.el.liveHint.classList.toggle('hidden', game.time > 3.2 || radarVisible);
     }
+
+    // Tick Riders Republic stacked trick feed timers
+    this._tickTrickFeed(dt);
+
+    // Auto-detect newly landed tricks from sim combo stream for the Stacked Trick Feed
+    const latestTrickName = game.comboTricks.length > 0 ? game.comboTricks[game.comboTricks.length - 1] : '';
+    const comboDelta = Math.round(game.comboPts - this._prevComboPts);
+    const trickCountIncreased = game.tricksLanded > this._prevTricksLanded;
+    if (
+      game.comboPts > 0 &&
+      latestTrickName &&
+      comboDelta >= 180 &&
+      (latestTrickName !== this._prevLastTrick || trickCountIncreased)
+    ) {
+      const upper = latestTrickName.toUpperCase();
+      const isUber =
+        upper.includes('ÜBER') ||
+        upper.includes('SUPERMAN') ||
+        upper.includes('HELI-CORK') ||
+        upper.includes('SEAT-GRAB') ||
+        upper.includes('JET BARREL');
+      const isFresh = !this._recentFeedNames.includes(upper);
+      this._recentFeedNames.push(upper);
+      if (this._recentFeedNames.length > 4) this._recentFeedNames.shift();
+      this.pushTrickFeed(latestTrickName, comboDelta, isFresh, isUber);
+    }
+    this._prevComboPts = game.comboPts;
+    this._prevLastTrick = latestTrickName;
+    this._prevTricksLanded = game.tricksLanded;
 
     // Score, Distance, Shields, Shards
     this.el.score.textContent = Math.round(game.score).toLocaleString();
@@ -410,13 +579,13 @@ export class ApexHud {
     this.el.tierTag.textContent = `TIER ${bInfo.tier}`;
     this.el.biomeBar.style.width = `${Math.min(100, (bInfo.localS / TRACK.biomeLength) * 100)}%`;
 
-    // Live 3-Feature Strategic Fork Radar!
-    const up = game.course.getUpcomingFork(game.s);
-    if (up && up.dist > -6 && up.dist < 165) {
+    // Live 3-Feature Strategic Fork Radar
+    if (radarVisible) {
       this.el.radar.classList.remove('hidden');
       this.el.radarDist.textContent = up.dist > 0 ? `${Math.round(up.dist)}m` : 'NOW!';
+      this.el.radar.classList.toggle('imminent', up.dist <= 38);
 
-      // Determine which of the 3 lanes rider is currently closest to!
+      // Determine which of the 3 lanes rider is currently closest to
       let activeLane = 1;
       let bestDu = Infinity;
       for (let i = 0; i < 3; i++) {
@@ -427,20 +596,29 @@ export class ApexHud {
         }
       }
 
+      const forkChanged = this._lastRadarFork !== up.fork;
+      if (forkChanged) {
+        this._lastRadarFork = up.fork;
+      }
+
       for (let i = 0; i < 3; i++) {
         const feat = up.fork.lanes[i];
         const laneEl = this.el.lanes[i];
-        laneEl.style.setProperty('--lane-col', feat.color);
         laneEl.classList.toggle('aligned', i === activeLane);
-        const optVeh = VEHICLES[feat.optimal];
-        laneEl.innerHTML = `
-          <div class="apx-rl-top">${FEATURE_ICONS[feat.type]} ${feat.short}</div>
-          <div class="apx-rl-sub">${feat.tag}</div>
-          <div class="apx-rl-veh">${optVeh ? optVeh.short : ''}</div>
-        `;
+        if (forkChanged) {
+          laneEl.style.setProperty('--lane-col', feat.color);
+          const optVeh = VEHICLES[feat.optimal];
+          laneEl.innerHTML = `
+            <div class="apx-rl-glow"></div>
+            <div class="apx-rl-top">${FEATURE_ICONS[feat.type]} <span>${feat.short}</span></div>
+            <div class="apx-rl-sub">${feat.tag}</div>
+            <div class="apx-rl-veh">${optVeh ? optVeh.short : ''}</div>
+          `;
+        }
       }
     } else {
       this.el.radar.classList.add('hidden');
+      this._lastRadarFork = null;
     }
 
     // Live SSX Combo Pill
@@ -448,6 +626,13 @@ export class ApexHud {
       this.el.combo.classList.remove('hidden');
       this.el.comboPts.textContent = Math.round(game.comboPts).toLocaleString();
       this.el.comboMult.textContent = `×${game.comboMult}`;
+      if (game.comboMult > this._prevComboMult) {
+        this.el.comboMult.classList.remove('bump');
+        void this.el.comboMult.offsetWidth;
+        this.el.comboMult.classList.add('bump');
+      }
+      this._prevComboMult = game.comboMult;
+
       const latestTrick =
         game.mode === 'air' && game.grabObj
           ? `${game.grabObj.name}${game.grabT > 0.45 ? ' (TWEAKED!)' : ''}`
@@ -458,28 +643,42 @@ export class ApexHud {
       this.el.comboBar.style.width = `${Math.max(0, Math.min(100, (game.comboClock / PHYSICS.comboWindow) * 100))}%`;
     } else {
       this.el.combo.classList.add('hidden');
+      this._prevComboMult = 1;
     }
 
-    // SSX Vertical APEX Coil Meter
+    // SSX Tricky Vertical Glowing APEX Coil Meter
     const litRungs = Math.round(game.apex * 12);
     const isApexFull = game.apex >= 0.99;
     const isApexOn = game.apexActiveT > 0;
     this.el.apexMeter.classList.toggle('ready', isApexFull && !isApexOn);
     this.el.apexMeter.classList.toggle('active', isApexOn);
-    this.el.apexLabel.textContent = isApexOn ? 'ÜBER!' : isApexFull ? 'READY' : 'APEX';
+    this.el.apexLabel.textContent = isApexOn ? 'ÜBER!' : isApexFull ? 'ÜBER READY' : 'APEX';
 
     for (const rung of this.el.apexRungs) {
       const idx = Number(rung.dataset.idx);
       rung.classList.toggle('lit', idx < litRungs || isApexOn);
     }
 
-    // 4-Vehicle Dock + Optimal Smart Swap Cue!
+    // 4-Vehicle Dock + Optimal Smart Swap Cue
     const rec = game.recommendedVehicle;
     const showSwapPrompt = rec && rec !== game.vehicle;
     this.el.swapHint.classList.toggle('hidden', !showSwapPrompt);
     if (showSwapPrompt) {
       const rv = VEHICLES[rec];
-      this.el.swapText.textContent = `SWAP → ${rv.short} (${game.recommendedReason})`;
+      const rawReason = (game.recommendedReason || '').toUpperCase();
+      const shortReasons = {
+        'MEGA KICKER': 'BIG AIR',
+        'FLOW RAIL': 'RAIL',
+        'SKY RINGS': 'RINGS',
+        'SMASH LANE': 'SMASH',
+        'STAR WALL': 'PIPE',
+        'BLUEBIRD SNOWPARK': 'SNOW',
+        'RED ROCK CANYON': 'CANYON',
+        'GLACIER SKY-CHASM': 'CHASM',
+        'SUNSET SUMMIT STADIUM': 'SUNSET',
+      };
+      const shortReason = shortReasons[rawReason] || rawReason;
+      this.el.swapText.textContent = `SWAP → ${rv.short}${shortReason ? ` · ${shortReason}` : ''}`;
       this.el.swapHint.style.setProperty('--swap-col', rv.color);
     }
 
@@ -492,10 +691,11 @@ export class ApexHud {
     // Riders Republic Speedometer + Nitro Boost Bar
     const kmh = Math.round(game.speed * 2.75);
     this.el.speed.textContent = String(kmh);
+    this.el.speed.classList.toggle('overdrive', game.boosting || isApexOn || kmh >= 160);
     this.el.boostBar.style.width = `${Math.round(game.boost * 100)}%`;
     this.el.boostWrap.classList.toggle('boosting', game.boosting || isApexOn);
 
-    // High-speed kinetic radial vignette!
+    // High-speed kinetic radial vignette
     const fastK = Math.max(0, Math.min(1, (game.speed - 45) / 38)) + (isApexOn ? 0.35 : 0);
     this.el.speedVignette.style.opacity = String(Math.min(0.85, fastK * 0.65));
     this.el.speedVignette.classList.toggle('apex', isApexOn);

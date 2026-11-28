@@ -1,19 +1,19 @@
-// APEX DROP — Dynamic High-Octane Chase Camera (Tight Heroic Framing, Zero Slope Lag, FOV Warp & Title Vista)
-
-import * as THREE from 'three';
+// APEX DROP — Dynamic High-Octane Chase Camera (Heroic Framing, Big-Air Dutch-Tilt, Crest Clearance & Title Vista)
 
 export class ChaseCamera {
   constructor(camera) {
     this.camera = camera;
     this.offsetX = 0;
-    this.offsetY = 3.1;
-    this.offsetZ = 7.8;
+    this.offsetY = 2.45;
+    this.offsetZ = 6.6;
     this.lookOffX = 0;
-    this.lookOffY = 1.6;
-    this.fov = 66;
+    this.lookOffY = 1.2;
+    this.fov = 64;
     this.roll = 0;
     this.shake = 0;
-    this.titleAngle = 0.35;
+    this.shakePhase = 0;
+    this.airDutchSign = 1;
+    this.titleAngle = 0.0;
   }
 
   addShake(amount) {
@@ -22,91 +22,136 @@ export class ChaseCamera {
 
   snap(game, riderPos) {
     this.offsetX = 0;
-    this.offsetY = 3.0;
-    this.offsetZ = 7.6;
+    this.offsetY = 2.45;
+    this.offsetZ = 6.6;
     this.lookOffX = 0;
-    this.lookOffY = 1.4;
+    this.lookOffY = 1.2;
     this.roll = 0;
     this.shake = 0;
     this.update(game, riderPos, 1 / 60, 'play');
   }
 
+  _minClearanceY(game, camX, camZ, riderPos, pad = 2.35) {
+    const camS = Math.max(0, -camZ);
+    const camU = camX - game.terrain.centerX(camS);
+    let minY = -99999;
+
+    if (!game.terrain.getChasmInfo(camS).inChasm) {
+      minY = Math.max(minY, game.terrain.groundY(camS, camU) + pad);
+    }
+
+    // Also guard midpoint between camera and rider so sharp terrain crests never clip the lens
+    const midZ = (camZ + riderPos.z) * 0.5;
+    const midS = Math.max(0, -midZ);
+    if (!game.terrain.getChasmInfo(midS).inChasm) {
+      const midX = (camX + riderPos.x) * 0.5;
+      const midU = midX - game.terrain.centerX(midS);
+      minY = Math.max(minY, game.terrain.groundY(midS, midU) + pad * 0.58);
+    }
+
+    return minY;
+  }
+
   update(game, riderPos, dt, state = 'play') {
     if (state === 'title') {
-      // Sweeping heroic showcase framing the sunlit alpine peak, bluebird sky & rider!
-      this.titleAngle += dt * 0.22;
-      const orbitX = riderPos.x + Math.sin(this.titleAngle) * 6.5;
-      const orbitY = riderPos.y + 2.6 + Math.sin(this.titleAngle * 0.6) * 0.4;
-      const orbitZ = riderPos.z + 7.2 + Math.cos(this.titleAngle) * 1.4;
-      this.camera.position.set(orbitX, orbitY, orbitZ);
-      this.camera.lookAt(riderPos.x, riderPos.y + 1.1, riderPos.z - 18);
-      this.camera.fov += (62 - this.camera.fov) * Math.min(1, dt * 5);
+      // Heroic Title Showcase: full sculpted rider + board/skis/bike stands cleanly in the
+      // upper-center 55% of the viewport, 100% ABOVE the bottom vehicle dock (zero waist-slicing!),
+      // with the sunlit alpine peaks & sweeping mountain course framed behind them.
+      this.titleAngle += dt * 0.26;
+      const swayX = Math.sin(this.titleAngle) * 0.55;
+      const swayY = Math.sin(this.titleAngle * 0.7) * 0.14;
+      const swayZ = Math.cos(this.titleAngle * 0.5) * 0.25;
+
+      const camX = riderPos.x - 1.1 + swayX;
+      const camZ = riderPos.z + 5.15 + swayZ;
+      const minY = this._minClearanceY(game, camX, camZ, riderPos, 1.25);
+      const camY = Math.max(riderPos.y + 1.38 + swayY, minY);
+
+      this.camera.position.set(camX, camY, camZ);
+      // Pitch gently downhill so the rider's feet sit around ~54% from top & head at ~19% from top
+      this.camera.lookAt(riderPos.x - 0.55, riderPos.y - 2.75, riderPos.z - 20);
+      this.camera.rotation.z = 0.02 * Math.sin(this.titleAngle * 0.5);
+      this.camera.fov += (56 - this.camera.fov) * Math.min(1, dt * 5);
       this.camera.updateProjectionMatrix();
       return;
     }
 
     const isWingAir = game.vehicle === 'wing' && game.mode === 'air';
+    const isBigAir = game.mode === 'air' && !isWingAir;
     const speedRatio = Math.max(0, Math.min(1, (game.speed - 28) / 55));
+    const carve = game.carveIntensity || 0;
 
-    // Tight Riders Republic / SSX Tricky camera offsets relative to rider (ZERO downhill vertical lag!)
-    let targetBack = 7.4 + speedRatio * 1.3;
-    let targetUp = 2.95;
-    let targetLookUp = 1.1;
-    let lookAhead = 32;
-
-    if (game.mode === 'air' && !isWingAir) {
-      // Heroic SSX Big-Air framing — rider silhouette pops against sunlit bluebird sky & distant peaks!
-      targetBack = 8.8 + Math.min(2.2, game.h * 0.14);
-      targetUp = 2.0 - Math.min(1.1, game.h * 0.06);
-      targetLookUp = 0.6 - Math.min(1.5, game.h * 0.08);
-    } else if (isWingAir) {
-      // Sweeping Steep / Riders Republic wingsuit dive sweep!
-      targetBack = 7.0 + (game.proximityActive ? -0.9 : 0.7);
-      targetUp = 2.25;
-      targetLookUp = -0.3;
-      lookAhead = 44;
-    } else if (game.mode === 'rail') {
-      targetBack = 6.9;
-      targetUp = 2.7;
+    // Remember steer direction on launch so Big-Air Dutch-tilt leans heroically into the jump
+    if (game.mode === 'ground' && Math.abs(game.steerSmooth) > 0.12) {
+      this.airDutchSign = game.steerSmooth >= 0 ? -1 : 1;
     }
 
-    // Track tangent smoothly curves camera around sweeping mountain bends!
+    // Punchy tight Riders Republic / Steep athletic chase framing on snow & terracotta dirt
+    let targetBack = 6.4 + speedRatio * 1.1 + (game.boosting ? 0.25 : 0);
+    let targetUp = 2.45 - carve * 0.22 - (game.boosting ? 0.12 : 0);
+    let targetLookUp = 1.05;
+    let lookAhead = 33;
+    let lateralLead = -game.steerSmooth * 1.15;
+
+    if (isBigAir) {
+      // Heroic Shredders / Riders Republic Big-Air close low-angle framing:
+      // keeps the inverted grab silhouette commanding at 22-28% of screen height against the sky!
+      const h = Math.max(0, game.h || 0);
+      targetBack = Math.min(7.4, 6.2 + h * 0.08);
+      targetUp = 1.2 - Math.min(0.4, h * 0.025);
+      targetLookUp = 0.9 - Math.min(0.45, h * 0.025);
+      lookAhead = 34;
+      lateralLead = -game.steerSmooth * 1.15 + this.airDutchSign * Math.min(0.55, h * 0.04);
+    } else if (isWingAir) {
+      // Sweeping Steep / Riders Republic wingsuit dive framing with deep horizon sightline
+      targetBack = 6.6 + (game.proximityActive ? -0.95 : 0.65);
+      targetUp = 2.0 - (game.proximityActive ? 0.22 : 0);
+      targetLookUp = -0.35;
+      lookAhead = 48;
+      lateralLead = -game.steerSmooth * 1.5;
+    } else if (game.mode === 'rail') {
+      // Punchy close-up rail grind framing to showcase cyan sparks & stylish balance
+      targetBack = 6.0;
+      targetUp = 2.25;
+      targetLookUp = 1.0;
+      lookAhead = 30;
+    }
+
+    // Track tangent smoothly swings camera around sweeping mountain bends!
     const xSlope = game.terrain.centerXSlope(game.s);
-    const targetOffX = -xSlope * targetBack * 0.65 - game.steerSmooth * 1.15;
+    const targetOffX = -xSlope * targetBack * 0.62 + lateralLead;
 
     const smooth = Math.min(1, dt * 9.0);
     this.offsetX += (targetOffX - this.offsetX) * smooth;
     this.offsetY += (targetUp - this.offsetY) * smooth;
     this.offsetZ += (targetBack - this.offsetZ) * smooth;
 
-    // Impact shake decay
-    this.shake = Math.max(0, this.shake - dt * 4.0);
-    const sx = (Math.random() - 0.5) * this.shake * 0.7;
-    const sy = (Math.random() - 0.5) * this.shake * 0.7;
+    // Punchy organic impact shake decay
+    this.shake = Math.max(0, this.shake - dt * 4.2);
+    this.shakePhase += dt * 46;
+    const shakeMag = this.shake * this.shake * 0.52;
+    const sx = (Math.sin(this.shakePhase) * 0.6 + (Math.random() - 0.5) * 0.8) * shakeMag;
+    const sy = (Math.cos(this.shakePhase * 1.27) * 0.6 + (Math.random() - 0.5) * 0.8) * shakeMag;
 
-    // Position locked directly to rider + damped local offsets, clamped cleanly ABOVE terrain crest at camera S!
+    // Position locked directly to rider + damped offsets, with rock-solid terrain-crest clearance
     const camX = riderPos.x + this.offsetX;
     const camZ = riderPos.z + this.offsetZ;
-    const camS = Math.max(0, -camZ);
-    const camU = camX - game.terrain.centerX(camS);
-    const terrainAtCam = game.terrain.getChasmInfo(camS).inChasm
-      ? -99999
-      : game.terrain.groundY(camS, camU);
-    const minCamY = terrainAtCam + 2.6;
+    const minCamY = this._minClearanceY(game, camX, camZ, riderPos, 2.35);
     const camY = Math.max(riderPos.y + this.offsetY, minCamY);
 
     this.camera.position.set(camX + sx, camY + sy, camZ);
 
-    // Look down the curved mountain horizon so sky, distant peaks AND upcoming 3-feature arches shine!
+    // Look down the curved mountain horizon so sunlit sky, distant peaks AND 3-feature arches shine!
     const aheadS = game.s + lookAhead;
     const aheadCenterX = game.terrain.centerX(aheadS);
-    const targetLookX = aheadCenterX + game.u * 0.62 - riderPos.x;
-    // Slightly elevated look horizon keeps the sunlit alpine sky occupying the top ~42% of the viewport!
+    const targetLookX = aheadCenterX + game.u * 0.6 - riderPos.x;
     const slopeDrop = game.terrain.baseY(aheadS) - game.terrain.baseY(game.s);
-    const targetLookY = slopeDrop * 0.42 + targetLookUp;
+    const targetLookY = isBigAir
+      ? slopeDrop * 0.22 + targetLookUp
+      : slopeDrop * 0.42 + targetLookUp;
 
     this.lookOffX += (targetLookX - this.lookOffX) * Math.min(1, dt * 10);
-    this.lookOffY += (targetLookY - this.lookOffY) * Math.min(1, dt * 8);
+    this.lookOffY += (targetLookY - this.lookOffY) * Math.min(1, dt * 8.5);
 
     this.camera.lookAt(
       riderPos.x + this.lookOffX,
@@ -114,20 +159,31 @@ export class ChaseCamera {
       riderPos.z - lookAhead
     );
 
-    // Dynamic carve/wingsuit banking roll for kinetic flow!
-    const targetRoll = -game.steerSmooth * (isWingAir ? 0.13 : 0.05);
-    this.roll += (targetRoll - this.roll) * Math.min(1, dt * 7.5);
+    // Dynamic carve banking + responsive Big-Air Dutch-angle tilt + sweeping Wingsuit roll!
+    let targetRoll = -game.steerSmooth * 0.065;
+    if (isWingAir) {
+      targetRoll = -game.steerSmooth * 0.15;
+    } else if (isBigAir) {
+      const airLift = Math.min(1, Math.max(0, (game.h || 0) - 1.0) / 8.5);
+      const dutch = this.airDutchSign * (0.05 + airLift * 0.08);
+      targetRoll = dutch - game.steerSmooth * 0.04;
+    } else if (game.mode === 'rail') {
+      targetRoll = -game.steerSmooth * 0.085;
+    }
+    this.roll += (targetRoll - this.roll) * Math.min(1, dt * 7.2);
     this.camera.rotation.z += this.roll;
 
-    // Speed + Boost + APEX Overdrive FOV Warp!
+    // Speed + Boost + APEX Overdrive + Proximity Skim FOV Warp (tighter in Big Air for heroic scale!)
     const targetFov =
-      64 +
-      speedRatio * 13 +
+      62 +
+      speedRatio * 12.5 +
+      (isBigAir ? -3.0 : 0) +
       (game.boosting ? 5.0 : 0) +
       (game.apexActiveT > 0 ? 6.0 : 0) +
-      (game.proximityActive ? 4.0 : 0);
-    this.fov += (targetFov - this.fov) * Math.min(1, dt * 6);
+      (game.proximityActive ? 4.5 : 0);
+    this.fov += (targetFov - this.fov) * Math.min(1, dt * 6.2);
     this.camera.fov = this.fov;
     this.camera.updateProjectionMatrix();
   }
 }
+

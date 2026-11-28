@@ -6,7 +6,9 @@ import { TICK, VEHICLES } from './sim/constants.js';
 import { SkyDome } from './render/sky.js';
 import { MountainWorld } from './render/world.js';
 import { RiderRig } from './render/rider.js';
+import { TrailTracks } from './render/tracks.js';
 import { ParticleSystem } from './render/particles.js';
+import { PostPipeline } from './render/post.js';
 import { ChaseCamera } from './render/camera.js';
 import { SynthAudio } from './audio/synthAudio.js';
 import { InputController } from './input/controls.js';
@@ -45,23 +47,37 @@ const renderer = new THREE.WebGLRenderer({
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
+renderer.toneMappingExposure = 1.04;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-const fog = new THREE.FogExp2('#cce9ff', 0.0024);
+const fog = new THREE.FogExp2('#8ec6f5', 0.00072);
 scene.fog = fog;
 
 const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.3, 1800);
 scene.add(camera);
 
-// Crisp sunlit key light + sky/snow hemisphere fill light
-const hemiLight = new THREE.HemisphereLight('#98c3f5', '#c9def5', 1.15);
+// Crisp sunlit key light with real-time alpine shadows + sky/snow hemisphere fill light
+const hemiLight = new THREE.HemisphereLight('#98c3f5', '#c9def5', 1.1);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight('#fff6d8', 2.05);
+const sunLight = new THREE.DirectionalLight('#fff6d8', 2.25);
 sunLight.position.set(80, 120, -140);
+sunLight.castShadow = true;
+sunLight.shadow.mapSize.set(2048, 2048);
+sunLight.shadow.camera.near = 20;
+sunLight.shadow.camera.far = 360;
+sunLight.shadow.camera.left = -52;
+sunLight.shadow.camera.right = 52;
+sunLight.shadow.camera.top = 52;
+sunLight.shadow.camera.bottom = -52;
+sunLight.shadow.bias = -0.0006;
+sunLight.shadow.normalBias = 0.04;
 scene.add(sunLight);
 scene.add(sunLight.target);
+
+const post = new PostPipeline(renderer, scene, camera);
 
 function handleResize() {
   const w = window.innerWidth;
@@ -69,6 +85,7 @@ function handleResize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  post.setSize(w, h);
 }
 window.addEventListener('resize', handleResize);
 handleResize();
@@ -83,6 +100,7 @@ const game = new ApexGame({ seed: runSeed, vehicle: selectedVehicle });
 const sky = new SkyDome(scene);
 const world = new MountainWorld(scene, game.terrain);
 const rider = new RiderRig(scene);
+const tracks = new TrailTracks(scene);
 const particles = new ParticleSystem(scene);
 const chaseCam = new ChaseCamera(camera);
 const audio = new SynthAudio();
@@ -161,6 +179,7 @@ function startRun(vehId = selectedVehicle) {
   selectedVehicle = vehId;
   runSeed = ((Date.now() ^ (Math.random() * 65535)) & 0xffff) || 1337;
   game.reset(selectedVehicle, runSeed);
+  tracks.clear();
   world.terrain = game.terrain;
   // Clear cached meshes from previous run cleanly
   for (const m of world.featureMeshes.values()) world.root.remove(m);
@@ -185,6 +204,7 @@ function startRun(vehId = selectedVehicle) {
 
 function showTitle() {
   uiState = 'title';
+  tracks.clear();
   game.reset(selectedVehicle, runSeed);
   world.terrain = game.terrain;
   hud.setBestScore(bestScore);
@@ -248,6 +268,9 @@ function handleEvents(events) {
         break;
       case 'trickLanded':
         audio.playTrick(game.comboMult);
+        if (hud.pushTrickFeed) {
+          hud.pushTrickFeed(ev.title, ev.points, ev.freshness === 'FRESH', ev.uber);
+        }
         if (ev.uber) {
           hud.showToast(`${ev.title}! +${ev.points.toLocaleString()}`, '#ffd000', true);
         } else if (ev.freshness === 'FRESH' && ev.points >= 900) {
@@ -376,6 +399,7 @@ window.__apexDrop = {
     chaseCam.snap(game, rider.root.position);
   },
   jumpToBiome: (biomeIdx) => {
+    tracks.clear();
     game.s = biomeIdx * 480 + 18;
     game.u = 0;
     game.h = 0;
@@ -414,10 +438,12 @@ function frame(now) {
     }
     world.update(game, rawDt);
     rider.update(game, rawDt);
+    tracks.update(game, rider.root.position, rawDt);
     particles.emitContinuous(game, rider.root.position, rawDt);
-    particles.update(rawDt);
+    particles.update(rawDt, camera, game);
     chaseCam.update(game, rider.root.position, rawDt, 'play');
     sky.update(camera.position, game.getBiomeInfo(), sunLight, hemiLight, fog);
+    post.setApexIntensity(game.apexActiveT > 0 ? 1 : 0);
     hud.update(game, rawDt);
     audio.update(game, rawDt, true);
   } else if (uiState === 'title') {
@@ -432,17 +458,18 @@ function frame(now) {
     if (game.swapFlashT > 0) game.swapFlashT = Math.max(0, game.swapFlashT - rawDt);
     world.update(game, rawDt);
     rider.update(game, rawDt);
-    particles.update(rawDt);
+    particles.update(rawDt, camera, game);
     chaseCam.update(game, rider.root.position, rawDt, 'title');
     sky.update(camera.position, game.getBiomeInfo(), sunLight, hemiLight, fog);
+    post.setApexIntensity(0);
     audio.update(game, rawDt, false);
   } else {
     // Pause or Results keeps crisp frozen 3D backdrop
-    particles.update(rawDt * 0.25);
+    particles.update(rawDt * 0.25, camera, game);
     audio.update(game, rawDt, false);
   }
 
-  renderer.render(scene, camera);
+  post.render();
 }
 
 // Initial world sync before first paint

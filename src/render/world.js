@@ -1,12 +1,18 @@
-// APEX DROP — Streaming 3D Alpine/Canyon World, 3-Feature Setpieces & Festival Scenery
+// APEX DROP — Streaming 3D Alpine/Canyon World, AAA Park Setpieces & Festival Scenery
 
 import * as THREE from 'three';
 import { TRACK } from '../sim/constants.js';
 import {
   createBannerTexture,
   createChevronTexture,
+  createContainerBumpTexture,
+  createContainerTexture,
   createCrateTexture,
+  createSandstoneTexture,
+  createTerrainBumpTexture,
+  createTerrainRoughnessTexture,
   createTerrainTexture,
+  createWoodTexture,
 } from './textures.js';
 
 const SLICE_COUNT = 96;
@@ -17,15 +23,10 @@ const CROSS_U = [
 ];
 const CROSS_COUNT = CROSS_U.length;
 
-function makeStarMesh(mat) {
-  const g = new THREE.Group();
-  const oct1 = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 0), mat);
-  oct1.scale.set(1, 1, 0.35);
-  const oct2 = new THREE.Mesh(new THREE.OctahedronGeometry(1.15, 0), mat);
-  oct2.scale.set(1, 1, 0.35);
-  oct2.rotation.z = Math.PI / 4;
-  g.add(oct1, oct2);
-  return g;
+function markShared(resource) {
+  resource.userData = resource.userData || {};
+  resource.userData.shared = true;
+  return resource;
 }
 
 export class MountainWorld {
@@ -42,6 +43,7 @@ export class MountainWorld {
     this.sceneryBuckets = new Map(); // keyed by bucket index (every 28m)
 
     this._initSharedMaterials();
+    this._initSharedGeometries();
     this._initTerrainRibbon();
     this._tmpA = new THREE.Color();
     this._tmpB = new THREE.Color();
@@ -49,11 +51,21 @@ export class MountainWorld {
   }
 
   _initSharedMaterials() {
+    // Procedural PBR terrain snow/dirt/ice material with corduroy bump & sunlit snow micro-sparkles
     this.terrainTex = createTerrainTexture();
-    this.terrainMat = new THREE.MeshLambertMaterial({
-      map: this.terrainTex,
-      vertexColors: true,
-    });
+    this.terrainBump = createTerrainBumpTexture();
+    this.terrainRough = createTerrainRoughnessTexture();
+    this.terrainMat = markShared(
+      new THREE.MeshStandardMaterial({
+        map: this.terrainTex,
+        bumpMap: this.terrainBump,
+        bumpScale: 0.28,
+        roughnessMap: this.terrainRough,
+        roughness: 0.62,
+        metalness: 0.04,
+        vertexColors: true,
+      })
+    );
 
     this.banners = {
       rail: createBannerTexture('FLOW RAIL', 'SAFE LINK · +BOOST', '#00e5ff'),
@@ -63,6 +75,10 @@ export class MountainWorld {
       pipe: createBannerTexture('STAR WALL', 'MULTIPLIER ★ · FLOW', '#ff3b8d'),
       chasm: createBannerTexture('SKY CHASM DROP!', 'FLARE WINGSUIT [Q]', '#10e88a'),
     };
+    this.bannerMats = {};
+    for (const [k, tex] of Object.entries(this.banners)) {
+      this.bannerMats[k] = markShared(new THREE.MeshBasicMaterial({ map: tex }));
+    }
 
     this.chevrons = {
       rail: createChevronTexture('#00e5ff', '#0b2236'),
@@ -71,66 +87,328 @@ export class MountainWorld {
       smash: createChevronTexture('#ff5533', '#2e110c'),
       pipe: createChevronTexture('#ff3b8d', '#2b0d20'),
     };
+    this.chevronMats = {
+      rail: markShared(new THREE.MeshBasicMaterial({ map: this.chevrons.rail, transparent: true, opacity: 0.92 })),
+      kicker: markShared(new THREE.MeshBasicMaterial({ map: this.chevrons.kicker, side: THREE.DoubleSide })),
+      rings: markShared(new THREE.MeshBasicMaterial({ map: this.chevrons.rings })),
+      smash: markShared(
+        new THREE.MeshBasicMaterial({ map: this.chevrons.smash, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
+      ),
+    };
 
-    this.crateMat = new THREE.MeshLambertMaterial({ map: createCrateTexture(false) });
-    this.repairCrateMat = new THREE.MeshLambertMaterial({
-      map: createCrateTexture(true),
-      emissive: 0x0a4d35,
-      emissiveIntensity: 0.4,
-    });
+    this.crateMat = markShared(
+      new THREE.MeshStandardMaterial({
+        map: createCrateTexture(false),
+        roughness: 0.78,
+        metalness: 0.08,
+      })
+    );
+    this.repairCrateMat = markShared(
+      new THREE.MeshStandardMaterial({
+        map: createCrateTexture(true),
+        emissive: 0x0a5c3f,
+        emissiveIntensity: 0.45,
+        roughness: 0.45,
+        metalness: 0.2,
+      })
+    );
 
-    this.postMat = new THREE.MeshLambertMaterial({ color: 0x1a2438 });
-    this.railCyanMat = new THREE.MeshStandardMaterial({
-      color: 0x00f0ff,
-      emissive: 0x00b8e6,
-      emissiveIntensity: 0.65,
-      metalness: 0.6,
-      roughness: 0.25,
+    // Dark brushed-steel gantry truss & stanchion material
+    this.postMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0x1e293b,
+        roughness: 0.46,
+        metalness: 0.65,
+      })
+    );
+    this.steelBraceMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0x334155,
+        roughness: 0.42,
+        metalness: 0.72,
+      })
+    );
+    this.floodLightMat = markShared(
+      new THREE.MeshBasicMaterial({ color: 0xfff4c4 })
+    );
+
+    // Brushed steel glowing Flow Rail material
+    this.railCyanMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0x00f0ff,
+        emissive: 0x00b8e6,
+        emissiveIntensity: 0.68,
+        metalness: 0.72,
+        roughness: 0.22,
+      })
+    );
+
+    // Shredders-style corrugated steel shipping containers with street-art graffiti (3 variants)
+    const containerBump = createContainerBumpTexture();
+    this.containerMats = [0, 1, 2].map((v) =>
+      markShared(
+        new THREE.MeshStandardMaterial({
+          map: createContainerTexture(v),
+          bumpMap: containerBump,
+          bumpScale: 0.16,
+          metalness: 0.42,
+          roughness: 0.54,
+        })
+      )
+    );
+    this.containerMat = this.containerMats[0];
+
+    // Sky Ring double-halo materials (outer brushed glowing ring + inner energy core)
+    this.ringEmeraldMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0x10ff96,
+        emissive: 0x00cc70,
+        emissiveIntensity: 0.78,
+        metalness: 0.35,
+        roughness: 0.2,
+      })
+    );
+    this.ringEmeraldInnerMat = markShared(
+      new THREE.MeshBasicMaterial({
+        color: 0xbaffdf,
+        transparent: true,
+        opacity: 0.88,
+      })
+    );
+    this.ringGoldMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0xffd23f,
+        emissive: 0xff9900,
+        emissiveIntensity: 0.78,
+        metalness: 0.38,
+        roughness: 0.2,
+      })
+    );
+    this.ringGoldInnerMat = markShared(
+      new THREE.MeshBasicMaterial({
+        color: 0xfff5b8,
+        transparent: true,
+        opacity: 0.88,
+      })
+    );
+
+    this.starMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0xffe14d,
+        emissive: 0xff9900,
+        emissiveIntensity: 0.72,
+        metalness: 0.35,
+        roughness: 0.2,
+      })
+    );
+    this.shardMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0xffd447,
+        emissive: 0xff8800,
+        emissiveIntensity: 0.65,
+        metalness: 0.3,
+        roughness: 0.24,
+      })
+    );
+
+    // Organic alpine evergreen materials (bark + 2 rich spruce tones + sunlit snow caps)
+    this.pineTrunkMat = markShared(
+      new THREE.MeshStandardMaterial({ color: 0x52351f, roughness: 0.92, metalness: 0.02 })
+    );
+    this.pineLeafMat = markShared(
+      new THREE.MeshStandardMaterial({ color: 0x1a533c, roughness: 0.84, metalness: 0.02, flatShading: true })
+    );
+    this.pineLeafDarkMat = markShared(
+      new THREE.MeshStandardMaterial({ color: 0x133e2d, roughness: 0.86, metalness: 0.02, flatShading: true })
+    );
+    this.pineSnowMat = markShared(
+      new THREE.MeshStandardMaterial({ color: 0xf1f7ff, roughness: 0.56, metalness: 0.04, flatShading: true })
+    );
+
+    this.rockMat = markShared(
+      new THREE.MeshStandardMaterial({ color: 0x5c6a7d, roughness: 0.88, metalness: 0.06, flatShading: true })
+    );
+
+    // Bryce Canyon terraced sandstone materials (stratified red-rock + ochre + pale caprock)
+    const sandstoneTex = createSandstoneTexture();
+    this.hoodooMat = markShared(
+      new THREE.MeshStandardMaterial({
+        map: sandstoneTex,
+        color: 0xd96b38,
+        roughness: 0.86,
+        metalness: 0.02,
+        flatShading: true,
+      })
+    );
+    this.hoodooAccentMat = markShared(
+      new THREE.MeshStandardMaterial({
+        map: sandstoneTex,
+        color: 0xb84621,
+        roughness: 0.88,
+        metalness: 0.02,
+        flatShading: true,
+      })
+    );
+    this.hoodooCapMat = markShared(
+      new THREE.MeshStandardMaterial({
+        map: sandstoneTex,
+        color: 0xf2b579,
+        roughness: 0.82,
+        metalness: 0.03,
+        flatShading: true,
+      })
+    );
+
+    this.iceMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0x8ae8ff,
+        emissive: 0x1b7ca8,
+        emissiveIntensity: 0.36,
+        roughness: 0.14,
+        metalness: 0.12,
+        flatShading: true,
+      })
+    );
+
+    this.woodMat = markShared(
+      new THREE.MeshStandardMaterial({
+        map: createWoodTexture(),
+        roughness: 0.82,
+        metalness: 0.05,
+      })
+    );
+
+    this.pipeWallMat = markShared(
+      new THREE.MeshStandardMaterial({ color: 0xedf5ff, roughness: 0.52, metalness: 0.06 })
+    );
+    this.pipeCopingMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0xff3b8d,
+        emissive: 0xd91868,
+        emissiveIntensity: 0.68,
+        metalness: 0.4,
+        roughness: 0.25,
+      })
+    );
+
+    this.flagRedMat = markShared(new THREE.MeshBasicMaterial({ color: 0xff4522, side: THREE.DoubleSide }));
+    this.flagCyanMat = markShared(new THREE.MeshBasicMaterial({ color: 0x00d4ff, side: THREE.DoubleSide }));
+    this.flagGoldMat = markShared(new THREE.MeshBasicMaterial({ color: 0xffb800, side: THREE.DoubleSide }));
+    this.updraftMat = markShared(
+      new THREE.MeshBasicMaterial({
+        color: 0x10ff96,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+
+    this.archAccentMats = new Map();
+    this.balloonMats = [0xff5533, 0xffd000, 0x00d4ff, 0x10e88a].map((c) =>
+      markShared(new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.05 }))
+    );
+    this.whiteBasicMat = markShared(new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    this.standRoofMat = markShared(new THREE.MeshStandardMaterial({ color: 0xff6d24, roughness: 0.45, metalness: 0.3 }));
+  }
+
+  _getArchAccentMat(accentHex) {
+    let m = this.archAccentMats.get(accentHex);
+    if (!m) {
+      m = markShared(
+        new THREE.MeshStandardMaterial({
+          color: accentHex,
+          emissive: accentHex,
+          emissiveIntensity: 0.72,
+          roughness: 0.25,
+          metalness: 0.2,
+          side: THREE.DoubleSide,
+        })
+      );
+      this.archAccentMats.set(accentHex, m);
+    }
+    return m;
+  }
+
+  _initSharedGeometries() {
+    this.geos = {
+      starOct: markShared(new THREE.OctahedronGeometry(1.15, 0)),
+      shardOct: markShared(new THREE.OctahedronGeometry(0.68, 0)),
+      crateBox: markShared(new THREE.BoxGeometry(2.2, 2.2, 2.2)),
+      obsCrateBox: markShared(new THREE.BoxGeometry(2.1, 2.1, 2.1)),
+      containerBox: markShared(new THREE.BoxGeometry(2.35, 1.65, 9.6)),
+      rockDodec: markShared(new THREE.DodecahedronGeometry(1.45, 0)),
+      icePillarCone: markShared(new THREE.ConeGeometry(1.3, 3.8, 5)),
+      chasmSpireCone: markShared(new THREE.ConeGeometry(4.4, 30, 6)),
+      pineTrunk: markShared(new THREE.CylinderGeometry(0.24, 0.46, 2.4, 7)),
+      pineTier: markShared(new THREE.ConeGeometry(1, 1, 8)),
+      pineSnow: markShared(new THREE.ConeGeometry(1, 1, 8)),
+      hoodooCyl: markShared(new THREE.CylinderGeometry(1, 1, 1, 7)),
+      flagPole: markShared(new THREE.CylinderGeometry(0.07, 0.08, 3.6, 5)),
+      flagBanner: markShared(new THREE.PlaneGeometry(1.15, 0.82)),
+      ringFin: markShared(new THREE.BoxGeometry(0.26, 0.95, 0.32)),
+      balloonSphere: markShared(new THREE.SphereGeometry(6.5, 14, 12)),
+      balloonStripe: markShared(new THREE.TorusGeometry(6.42, 0.72, 6, 18)),
+      balloonBasket: markShared(new THREE.BoxGeometry(2.0, 1.6, 2.0)),
+      railLeadStrip: markShared(new THREE.PlaneGeometry(3.4, 9)),
+      unitBox: markShared(new THREE.BoxGeometry(1, 1, 1)),
+      updraftCyl: markShared(new THREE.CylinderGeometry(2.6, 1.5, 7.5, 14, 1, true)),
+    };
+  }
+
+  _disposeObject(obj) {
+    obj.traverse((child) => {
+      if (child.geometry && !(child.geometry.userData && child.geometry.userData.shared)) {
+        child.geometry.dispose();
+      }
+      if (child.material) {
+        const mats = Array.isArray(child.material) ? child.material : [child.material];
+        for (const m of mats) {
+          if (m && !(m.userData && m.userData.shared)) {
+            m.dispose();
+          }
+        }
+      }
     });
-    this.containerMat = new THREE.MeshLambertMaterial({ color: 0xb84624 });
-    this.ringEmeraldMat = new THREE.MeshStandardMaterial({
-      color: 0x10ff96,
-      emissive: 0x00cc70,
-      emissiveIntensity: 0.75,
-      roughness: 0.2,
-    });
-    this.ringGoldMat = new THREE.MeshStandardMaterial({
-      color: 0xffd23f,
-      emissive: 0xff9900,
-      emissiveIntensity: 0.75,
-      roughness: 0.2,
-    });
-    this.starMat = new THREE.MeshStandardMaterial({
-      color: 0xffe14d,
-      emissive: 0xff9900,
-      emissiveIntensity: 0.7,
-      roughness: 0.2,
-    });
-    this.shardMat = new THREE.MeshStandardMaterial({
-      color: 0xffd447,
-      emissive: 0xff8800,
-      emissiveIntensity: 0.65,
-      roughness: 0.25,
-    });
-    this.pineTrunkMat = new THREE.MeshLambertMaterial({ color: 0x5c3c24 });
-    this.pineLeafMat = new THREE.MeshLambertMaterial({ color: 0x1d5c42 });
-    this.pineSnowMat = new THREE.MeshLambertMaterial({ color: 0xedf6ff });
-    this.rockMat = new THREE.MeshLambertMaterial({ color: 0x67758a, flatShading: true });
-    this.hoodooMat = new THREE.MeshLambertMaterial({ color: 0xc95528, flatShading: true });
-    this.iceMat = new THREE.MeshStandardMaterial({
-      color: 0x8ae8ff,
-      emissive: 0x1b7ca8,
-      emissiveIntensity: 0.35,
-      roughness: 0.15,
-      flatShading: true,
-    });
-    this.woodMat = new THREE.MeshLambertMaterial({ color: 0x8c562c });
-    this.pipeWallMat = new THREE.MeshLambertMaterial({ color: 0xf0f6ff });
-    this.pipeCopingMat = new THREE.MeshStandardMaterial({
-      color: 0xff3b8d,
-      emissive: 0xd91868,
-      emissiveIntensity: 0.65,
-    });
+  }
+
+  _makeStarMesh() {
+    const g = new THREE.Group();
+    const oct1 = new THREE.Mesh(this.geos.starOct, this.starMat);
+    oct1.scale.set(1, 1, 0.35);
+    const oct2 = new THREE.Mesh(this.geos.starOct, this.starMat);
+    oct2.scale.set(1, 1, 0.35);
+    oct2.rotation.z = Math.PI / 4;
+    g.add(oct1, oct2);
+    return g;
+  }
+
+  _buildSkyRing(radius, outerMat, innerMat, tubeRadius = 0.38) {
+    const g = new THREE.Group();
+
+    // Primary glowing outer ring
+    const outer = new THREE.Mesh(new THREE.TorusGeometry(radius, tubeRadius, 12, 32), outerMat);
+    g.add(outer);
+
+    // Counter-rotating luminous inner energy halo!
+    const inner = new THREE.Mesh(
+      new THREE.TorusGeometry(radius * 0.78, tubeRadius * 0.42, 8, 28),
+      innerMat
+    );
+    g.add(inner);
+
+    // 4 cardinal steel/beacon fins around outer perimeter for crisp depth silhouette
+    for (let i = 0; i < 4; i++) {
+      const ang = (i * Math.PI) / 2;
+      const fin = new THREE.Mesh(this.geos.ringFin, this.steelBraceMat);
+      fin.position.set(Math.cos(ang) * (radius + tubeRadius * 0.6), Math.sin(ang) * (radius + tubeRadius * 0.6), 0);
+      fin.rotation.z = ang + Math.PI / 2;
+      g.add(fin);
+    }
+
+    g.userData.outerRing = outer;
+    g.userData.innerRing = inner;
+    return g;
   }
 
   _initTerrainRibbon() {
@@ -240,32 +518,72 @@ export class MountainWorld {
     this._syncScenery(game.s, game.time);
   }
 
+  /** Sleek aerodynamic brushed-steel carbon pylon gantry with glowing accent strips & compact crisp banner */
   _buildArch(bannerTex, accentHex, width = 6.4, height = 6.2) {
     const g = new THREE.Group();
-    const pillarGeo = new THREE.BoxGeometry(0.45, height, 0.45);
-    const leftP = new THREE.Mesh(pillarGeo, this.postMat);
-    leftP.position.set(-width / 2, height / 2, 0);
-    const rightP = new THREE.Mesh(pillarGeo, this.postMat);
-    rightP.position.set(width / 2, height / 2, 0);
+    const accentMat = this._getArchAccentMat(accentHex);
 
-    const accentMat = new THREE.MeshStandardMaterial({
-      color: accentHex,
-      emissive: accentHex,
-      emissiveIntensity: 0.65,
-    });
-    const stripGeo = new THREE.BoxGeometry(0.18, height * 0.85, 0.5);
-    const ls = new THREE.Mesh(stripGeo, accentMat);
-    ls.position.set(-width / 2, height / 2, 0);
-    const rs = new THREE.Mesh(stripGeo, accentMat);
-    rs.position.set(width / 2, height / 2, 0);
+    // Find cached shared banner material if available
+    let boardMat = null;
+    for (const [k, tex] of Object.entries(this.banners)) {
+      if (tex === bannerTex) {
+        boardMat = this.bannerMats[k];
+        break;
+      }
+    }
+    if (!boardMat) {
+      boardMat = new THREE.MeshBasicMaterial({ map: bannerTex });
+    }
 
-    const board = new THREE.Mesh(
-      new THREE.BoxGeometry(width + 0.8, 1.85, 0.35),
-      new THREE.MeshBasicMaterial({ map: bannerTex })
-    );
-    board.position.set(0, height - 0.3, 0);
+    // Sleek slim aerodynamic uprights so sightlines to features & alpine peaks stay wide open!
+    for (const side of [-1, 1]) {
+      const tx = (side * width) / 2;
 
-    g.add(leftP, rightP, ls, rs, board);
+      // Compact grounded steel base shoe
+      const base = new THREE.Mesh(this.geos.unitBox, this.postMat);
+      base.scale.set(0.52, 0.34, 0.56);
+      base.position.set(tx, 0.16, 0);
+      base.castShadow = true;
+      g.add(base);
+
+      // Slim tapered carbon-steel aerodynamic pylon leaning slightly outward
+      const pylon = new THREE.Mesh(this.geos.unitBox, this.postMat);
+      pylon.scale.set(0.22, height, 0.34);
+      pylon.position.set(tx + side * 0.08, height * 0.5, 0);
+      pylon.rotation.z = -side * 0.035;
+      pylon.castShadow = true;
+      g.add(pylon);
+
+      // Clean vertical glowing LED accent strip inset on inner face
+      const led = new THREE.Mesh(this.geos.unitBox, accentMat);
+      led.scale.set(0.08, height * 0.86, 0.12);
+      led.position.set(tx - side * 0.04, height * 0.48, 0.14);
+      led.rotation.z = -side * 0.035;
+      g.add(led);
+    }
+
+    // Slim horizontal carbon crossbar
+    const topBeam = new THREE.Mesh(this.geos.unitBox, this.steelBraceMat);
+    topBeam.scale.set(width + 0.55, 0.16, 0.28);
+    topBeam.position.set(0, height + 0.28, -0.02);
+    g.add(topBeam);
+
+    // Compact twin accent LED pods on top edge
+    for (const lx of [-width * 0.28, width * 0.28]) {
+      const pod = new THREE.Mesh(this.geos.unitBox, this.floodLightMat);
+      pod.scale.set(0.38, 0.12, 0.2);
+      pod.position.set(lx, height + 0.4, 0.12);
+      g.add(pod);
+    }
+
+    // Compact, crisp high-contrast overhead banner placard (leaves clear sky & track sightline below!)
+    const boardH = Math.min(1.48, height * 0.23);
+    const board = new THREE.Mesh(this.geos.unitBox, boardMat);
+    board.scale.set(width + 0.4, boardH, 0.22);
+    board.position.set(0, height - boardH * 0.38, 0.06);
+    board.castShadow = true;
+    g.add(board);
+
     return g;
   }
 
@@ -274,17 +592,14 @@ export class MountainWorld {
     const startPos = this.terrain.toWorld(feat.s, feat.u, 0);
     const slopePitch = Math.atan2(this.terrain.baseYSlope(feat.s), 1);
 
-    // Overhead high-contrast Festival Arch at entry of EVERY lane so 3 choices read from 130m away!
+    // Overhead high-contrast Festival Truss Gantry at entry of EVERY lane so 3 choices read from 130m away!
     const arch = this._buildArch(this.banners[feat.type], feat.color, 6.2, 6.4);
     arch.position.set(startPos.x, startPos.y, startPos.z + 2.5);
     g.add(arch);
 
     if (feat.type === 'rail') {
       // Glowing cyan chevron lead-in strip
-      const strip = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.4, 9),
-        new THREE.MeshBasicMaterial({ map: this.chevrons.rail, transparent: true, opacity: 0.92 })
-      );
+      const strip = new THREE.Mesh(this.geos.railLeadStrip, this.chevronMats.rail);
       strip.rotation.x = -Math.PI / 2 + slopePitch;
       strip.position.set(startPos.x, startPos.y + 0.14, startPos.z + 4.5);
       g.add(strip);
@@ -299,23 +614,34 @@ export class MountainWorld {
         const wp = this.terrain.toWorld(rs, ru, feat.height);
         pts.push(new THREE.Vector3(wp.x, wp.y, wp.z));
 
-        // Support stanchions along the rail
+        // Support stanchions with steel base plates along the rail
         if (i % 3 === 0) {
-          const post = new THREE.Mesh(new THREE.BoxGeometry(0.28, feat.height + 0.8, 0.28), this.postMat);
+          const post = new THREE.Mesh(this.geos.unitBox, this.postMat);
+          post.scale.set(0.28, feat.height + 0.8, 0.28);
           post.position.set(wp.x, wp.y - feat.height * 0.5, wp.z);
+          post.castShadow = true;
           g.add(post);
+
+          const foot = new THREE.Mesh(this.geos.unitBox, this.steelBraceMat);
+          foot.scale.set(0.68, 0.14, 0.68);
+          foot.position.set(wp.x, wp.y - feat.height - 0.02, wp.z);
+          g.add(foot);
         }
       }
       const curve = new THREE.CatmullRomCurve3(pts);
       const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.24, 8, false), this.railCyanMat);
+      tube.castShadow = true;
       g.add(tube);
 
-      // Shredders-style shipping container bonk base under middle of rail!
+      // Shredders-style corrugated graffiti shipping container bonk base under middle of rail!
       const midS = feat.s + feat.length * 0.45;
-      const midWp = this.terrain.toWorld(midS, feat.u + feat.kinkU * 0.9, 0.65);
-      const container = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.5, 9.5), this.containerMat);
+      const midWp = this.terrain.toWorld(midS, feat.u + feat.kinkU * 0.9, 0.72);
+      const cMat = this.containerMats[Math.abs(feat.id || Math.round(feat.s)) % this.containerMats.length];
+      const container = new THREE.Mesh(this.geos.containerBox, cMat);
       container.position.set(midWp.x, midWp.y, midWp.z);
       container.rotation.x = slopePitch;
+      container.castShadow = true;
+      container.receiveShadow = true;
       g.add(container);
     } else if (feat.type === 'kicker') {
       // Sculpted Mega Kicker ramp mesh following curved quadratic lip profile!
@@ -344,55 +670,79 @@ export class MountainWorld {
       deckGeo.setIndex(indices);
       deckGeo.computeVertexNormals();
 
-      const deck = new THREE.Mesh(
-        deckGeo,
-        new THREE.MeshBasicMaterial({ map: this.chevrons.kicker, side: THREE.DoubleSide })
-      );
+      const deck = new THREE.Mesh(deckGeo, this.chevronMats.kicker);
+      deck.receiveShadow = true;
       g.add(deck);
 
-      // Sculpted wooden park support tucked cleanly underneath the lip!
+      // Weathered timber park support & side truss ribs tucked cleanly underneath the lip!
       const lipWp = this.terrain.toWorld(feat.s + feat.length, feat.u, 0);
-      const support = new THREE.Mesh(
-        new THREE.BoxGeometry(feat.width - 0.15, feat.lipHeight - 0.35, 2.2),
-        this.woodMat
-      );
-      support.position.set(lipWp.x, lipWp.y + (feat.lipHeight - 0.35) * 0.5 - 0.1, lipWp.z + 1.15);
+      const supH = Math.max(0.8, feat.lipHeight - 0.3);
+      const support = new THREE.Mesh(this.geos.unitBox, this.woodMat);
+      support.scale.set(feat.width - 0.15, supH, 2.2);
+      support.position.set(lipWp.x, lipWp.y + supH * 0.5 - 0.1, lipWp.z + 1.15);
+      support.castShadow = true;
       g.add(support);
+
+      // Side timber truss posts, diagonal braces & festival flags flanking the kicker lip!
+      for (const side of [-1, 1]) {
+        const sx = feat.u + side * (hw + 0.12);
+        for (const tFrac of [0.55, 0.85]) {
+          const ks = feat.s + tFrac * feat.length;
+          const lift = tFrac * tFrac * feat.lipHeight;
+          const wp = this.terrain.toWorld(ks, sx, 0);
+          const postH = Math.max(0.4, lift - 0.08);
+          const timber = new THREE.Mesh(this.geos.unitBox, this.woodMat);
+          timber.scale.set(0.28, postH, 0.28);
+          timber.position.set(wp.x, wp.y + postH * 0.5, wp.z);
+          timber.castShadow = true;
+          g.add(timber);
+        }
+
+        // Slanting side rail timber beam
+        const midSideWp = this.terrain.toWorld(feat.s + feat.length * 0.72, sx, feat.lipHeight * 0.38);
+        const sideBeam = new THREE.Mesh(this.geos.unitBox, this.woodMat);
+        sideBeam.scale.set(0.22, 0.26, feat.length * 0.55);
+        sideBeam.position.set(midSideWp.x, midSideWp.y, midSideWp.z);
+        sideBeam.rotation.x = 0.26;
+        g.add(sideBeam);
+
+        // Tall golden festival flags marking the kicker lip!
+        const flagWp = this.terrain.toWorld(feat.s + feat.length, feat.u + side * (hw + 0.45), feat.lipHeight * 0.4);
+        const pole = new THREE.Mesh(this.geos.flagPole, this.postMat);
+        pole.position.set(flagWp.x, flagWp.y + 1.8, flagWp.z);
+        const flag = new THREE.Mesh(this.geos.flagBanner, this.flagGoldMat);
+        flag.position.set(flagWp.x + side * 0.6, flagWp.y + 3.05, flagWp.z);
+        g.add(pole, flag);
+      }
     } else if (feat.type === 'rings') {
       // Emerald thermal launch ramp
       const endWp = this.terrain.toWorld(feat.s + feat.length, feat.u, feat.lipHeight);
-      const rampMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(feat.width, 0.5, feat.length),
-        new THREE.MeshBasicMaterial({ map: this.chevrons.rings })
-      );
+      const rampMesh = new THREE.Mesh(this.geos.unitBox, this.chevronMats.rings);
+      rampMesh.scale.set(feat.width, 0.5, feat.length);
       const midWp = this.terrain.toWorld(feat.s + feat.length * 0.5, feat.u, feat.lipHeight * 0.45);
       rampMesh.position.set(midWp.x, midWp.y, midWp.z);
       rampMesh.rotation.x = Math.atan2(endWp.y - startPos.y, feat.length);
       g.add(rampMesh);
 
       // Rising glowing emerald updraft column at the lip!
-      const updraft = new THREE.Mesh(
-        new THREE.CylinderGeometry(2.6, 1.5, 7.5, 12, 1, true),
-        new THREE.MeshBasicMaterial({
-          color: 0x10ff96,
-          transparent: true,
-          opacity: 0.24,
-          side: THREE.DoubleSide,
-          depthWrite: false,
-        })
-      );
+      const updraft = new THREE.Mesh(this.geos.updraftCyl, this.updraftMat);
       updraft.position.set(endWp.x, endWp.y + 3.2, endWp.z);
       g.add(updraft);
 
-      // 3 Colossal Glowing Aerial Sky Rings!
+      // 3 Colossal Double-Halo Glowing Aerial Sky Rings!
       g.userData.rings = [];
       for (const ring of feat.rings) {
         const rw = this.terrain.toDeckWorld(ring.s, ring.u, ring.h);
-        const torus = new THREE.Mesh(new THREE.TorusGeometry(ring.radius, 0.38, 10, 28), this.ringEmeraldMat);
-        torus.position.set(rw.x, rw.y, rw.z);
-        torus.userData.ringRef = ring;
-        g.add(torus);
-        g.userData.rings.push(torus);
+        const ringGroup = this._buildSkyRing(
+          ring.radius,
+          this.ringEmeraldMat,
+          this.ringEmeraldInnerMat,
+          0.38
+        );
+        ringGroup.position.set(rw.x, rw.y, rw.z);
+        ringGroup.userData.ringRef = ring;
+        g.add(ringGroup);
+        g.userData.rings.push(ringGroup);
       }
     } else if (feat.type === 'smash') {
       // Terrain-conforming blazing coral turbo runway strip (hugs every roller flush with the ground!)
@@ -418,10 +768,7 @@ export class MountainWorld {
       stripGeo.setAttribute('uv', new THREE.Float32BufferAttribute(sUv, 2));
       stripGeo.setIndex(sIdx);
       stripGeo.computeVertexNormals();
-      const strip = new THREE.Mesh(
-        stripGeo,
-        new THREE.MeshBasicMaterial({ map: this.chevrons.smash, transparent: true, opacity: 0.9, side: THREE.DoubleSide })
-      );
+      const strip = new THREE.Mesh(stripGeo, this.chevronMats.smash);
       g.add(strip);
 
       // 4 Destructible Festival Crates (4th crate = glowing Shield Repair crate!)
@@ -429,41 +776,55 @@ export class MountainWorld {
       for (const crate of feat.crates) {
         const cw = this.terrain.toWorld(crate.s, crate.u, 1.15);
         const box = new THREE.Mesh(
-          new THREE.BoxGeometry(2.2, 2.2, 2.2),
+          this.geos.crateBox,
           crate.isRepairShard ? this.repairCrateMat : this.crateMat
         );
         box.position.set(cw.x, cw.y, cw.z);
+        box.castShadow = true;
+        box.receiveShadow = true;
         box.userData.crateRef = crate;
         g.add(box);
         g.userData.crates.push(box);
       }
     } else if (feat.type === 'pipe') {
-      // Sweeping banked Star Quarter-Wall with hot-pink neon coping + 3 floating Golden Stars!
+      // Sweeping banked Star Quarter-Wall with hot-pink neon coping + steel rear framing + 3 floating Golden Stars!
       const wallSegs = 8;
+      const segLen = feat.length / wallSegs + 0.6;
       for (let i = 0; i < wallSegs; i++) {
         const t = (i + 0.5) / wallSegs;
         const ws = feat.s + t * feat.length;
         const arc = Math.sin(t * Math.PI);
         const ww = this.terrain.toWorld(ws, feat.u + feat.wallSide * 1.4, 1.2 + arc * 1.0);
-        const panel = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.6, feat.length / wallSegs + 0.6), this.pipeWallMat);
+
+        const panel = new THREE.Mesh(this.geos.unitBox, this.pipeWallMat);
+        panel.scale.set(1.1, 3.6, segLen);
         panel.position.set(ww.x, ww.y, ww.z);
         panel.rotation.z = feat.wallSide * 0.42;
         panel.rotation.x = slopePitch;
+        panel.castShadow = true;
+        panel.receiveShadow = true;
         g.add(panel);
 
-        const coping = new THREE.Mesh(
-          new THREE.BoxGeometry(0.45, 0.45, feat.length / wallSegs + 0.6),
-          this.pipeCopingMat
-        );
+        const coping = new THREE.Mesh(this.geos.unitBox, this.pipeCopingMat);
+        coping.scale.set(0.45, 0.45, segLen);
         coping.position.set(ww.x - feat.wallSide * 0.55, ww.y + 1.75, ww.z);
         coping.rotation.x = slopePitch;
         g.add(coping);
+
+        // Rear steel support strut every other panel
+        if (i % 2 === 0) {
+          const strut = new THREE.Mesh(this.geos.unitBox, this.postMat);
+          strut.scale.set(0.28, 3.2, 0.28);
+          strut.position.set(ww.x + feat.wallSide * 0.9, ww.y - 0.4, ww.z);
+          strut.rotation.z = -feat.wallSide * 0.28;
+          g.add(strut);
+        }
       }
 
       g.userData.stars = [];
       for (const star of feat.stars) {
         const sw = this.terrain.toWorld(star.s, star.u, star.h);
-        const sm = makeStarMesh(this.starMat);
+        const sm = this._makeStarMesh();
         sm.position.set(sw.x, sw.y, sw.z);
         sm.userData.starRef = star;
         g.add(sm);
@@ -488,7 +849,10 @@ export class MountainWorld {
       if (mesh.userData.rings) {
         for (const r of mesh.userData.rings) {
           r.visible = !r.userData.ringRef.collected;
-          r.rotation.z = time * 1.6;
+          r.rotation.z = time * 1.4;
+          if (r.userData.innerRing) {
+            r.userData.innerRing.rotation.z = -time * 3.1;
+          }
         }
       }
       if (mesh.userData.crates) {
@@ -510,6 +874,7 @@ export class MountainWorld {
     for (const [id, mesh] of this.featureMeshes) {
       if (!activeIds.has(id)) {
         this.root.remove(mesh);
+        this._disposeObject(mesh);
         this.featureMeshes.delete(id);
       }
     }
@@ -522,7 +887,7 @@ export class MountainWorld {
       let g = this.chasmMeshes.get(cl.id);
       if (!g) {
         g = new THREE.Group();
-        // Giant full-width WINGSUIT DROP festival gateway right before the chasm!
+        // Giant full-width WINGSUIT DROP festival truss gateway right before the chasm!
         const startWp = this.terrain.toDeckWorld(cl.s, 0, 0);
         const arch = this._buildArch(this.banners.chasm, '#10e88a', 20, 9.5);
         arch.position.set(startWp.x, startWp.y, startWp.z);
@@ -530,23 +895,26 @@ export class MountainWorld {
 
         // Wide glowing launch deck into the abyss
         const deckWp = this.terrain.toDeckWorld((cl.s + cl.sLip) * 0.5, 0, 1.5);
-        const deck = new THREE.Mesh(
-          new THREE.BoxGeometry(19, 0.6, cl.sLip - cl.s),
-          new THREE.MeshBasicMaterial({ map: this.chevrons.rings })
-        );
+        const deck = new THREE.Mesh(this.geos.unitBox, this.chevronMats.rings);
+        deck.scale.set(19, 0.6, cl.sLip - cl.s);
         deck.position.set(deckWp.x, deckWp.y, deckWp.z);
         deck.rotation.x = 0.22;
         g.add(deck);
 
-        // 4 Colossal Golden-Emerald Sky Rings spanning the Glacier Chasm!
+        // 4 Colossal Double-Halo Golden-Emerald Sky Rings spanning the Glacier Chasm!
         g.userData.rings = [];
         for (const ring of cl.rings) {
           const rw = this.terrain.toDeckWorld(ring.s, ring.u, ring.h);
-          const torus = new THREE.Mesh(new THREE.TorusGeometry(ring.radius, 0.45, 10, 32), this.ringGoldMat);
-          torus.position.set(rw.x, rw.y, rw.z);
-          torus.userData.ringRef = ring;
-          g.add(torus);
-          g.userData.rings.push(torus);
+          const ringGroup = this._buildSkyRing(
+            ring.radius,
+            this.ringGoldMat,
+            this.ringGoldInnerMat,
+            0.46
+          );
+          ringGroup.position.set(rw.x, rw.y, rw.z);
+          ringGroup.userData.ringRef = ring;
+          g.add(ringGroup);
+          g.userData.rings.push(ringGroup);
         }
 
         // Dramatic glacier spires jutting up from chasm abyss below for thrilling sense of height!
@@ -554,8 +922,9 @@ export class MountainWorld {
           const spS = cl.gapStart + 14 + i * 16;
           const spU = (i % 2 === 0 ? -1 : 1) * (10 + (i % 3) * 4);
           const spW = this.terrain.toDeckWorld(spS, spU, -16);
-          const spire = new THREE.Mesh(new THREE.ConeGeometry(4.2, 28, 5), this.iceMat);
+          const spire = new THREE.Mesh(this.geos.chasmSpireCone, this.iceMat);
           spire.position.set(spW.x, spW.y, spW.z);
+          spire.rotation.y = i * 0.9;
           g.add(spire);
         }
 
@@ -566,7 +935,10 @@ export class MountainWorld {
       if (g.userData.rings) {
         for (const r of g.userData.rings) {
           r.visible = !r.userData.ringRef.collected;
-          r.rotation.z = time * 1.4;
+          r.rotation.z = time * 1.2;
+          if (r.userData.innerRing) {
+            r.userData.innerRing.rotation.z = -time * 2.8;
+          }
         }
       }
     }
@@ -574,28 +946,82 @@ export class MountainWorld {
     for (const [id, g] of this.chasmMeshes) {
       if (!activeIds.has(id)) {
         this.root.remove(g);
+        this._disposeObject(g);
         this.chasmMeshes.delete(id);
       }
     }
   }
 
+  /** Lush 5-tiered organic snow-laden alpine evergreen (Steep & Shredders quality, castShadow = true) */
   _buildPine(scale = 1) {
     const g = new THREE.Group();
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 2.2, 6), this.pineTrunkMat);
-    trunk.position.y = 1.1;
+
+    const trunk = new THREE.Mesh(this.geos.pineTrunk, this.pineTrunkMat);
+    trunk.scale.set(scale, scale, scale);
+    trunk.position.y = 1.15 * scale;
+    trunk.castShadow = true;
+    trunk.receiveShadow = true;
     g.add(trunk);
 
-    for (let i = 0; i < 3; i++) {
-      const r = (2.1 - i * 0.48) * scale;
-      const h = (2.6 - i * 0.25) * scale;
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7), this.pineLeafMat);
-      cone.position.y = 2.6 + i * 1.55 * scale;
+    // 5 irregular angled foliage tiers with varied snow caps draped organically over each whorl
+    const tiers = [
+      { r: 2.35, h: 2.3, y: 2.35, tiltX: 0.04, tiltZ: -0.03, rotY: 0.2, snowScale: 0.68 },
+      { r: 1.95, h: 2.15, y: 3.55, tiltX: -0.03, tiltZ: 0.05, rotY: 1.1, snowScale: 0.72 },
+      { r: 1.55, h: 2.0, y: 4.7, tiltX: 0.05, tiltZ: 0.02, rotY: 2.2, snowScale: 0.76 },
+      { r: 1.15, h: 1.85, y: 5.75, tiltX: -0.04, tiltZ: -0.04, rotY: 3.3, snowScale: 0.8 },
+      { r: 0.72, h: 1.65, y: 6.72, tiltX: 0.02, tiltZ: 0.03, rotY: 4.4, snowScale: 0.84 },
+    ];
+
+    for (let i = 0; i < tiers.length; i++) {
+      const t = tiers[i];
+      const mat = i % 2 === 0 ? this.pineLeafMat : this.pineLeafDarkMat;
+
+      const cone = new THREE.Mesh(this.geos.pineTier, mat);
+      cone.scale.set(t.r * scale, t.h * scale, t.r * scale);
+      cone.position.y = t.y * scale;
+      cone.rotation.set(t.tiltX, t.rotY, t.tiltZ);
+      cone.castShadow = true;
+      cone.receiveShadow = true;
       g.add(cone);
 
-      // Snow cap on evergreen branches (like Steep & Shredders!)
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.65, h * 0.42, 7), this.pineSnowMat);
-      cap.position.y = cone.position.y + h * 0.32;
+      // Draped snow cap perched on upper slope of each evergreen tier
+      const cap = new THREE.Mesh(this.geos.pineSnow, this.pineSnowMat);
+      cap.scale.set(t.r * t.snowScale * scale, t.h * 0.44 * scale, t.r * t.snowScale * scale);
+      cap.position.set(t.tiltZ * 0.25 * scale, (t.y + t.h * 0.31) * scale, -t.tiltX * 0.25 * scale);
+      cap.rotation.set(t.tiltX * 0.8, t.rotY + 0.35, t.tiltZ * 0.8);
+      cap.castShadow = true;
+      cap.receiveShadow = true;
       g.add(cap);
+    }
+    return g;
+  }
+
+  /** Layered terraced Bryce Canyon sandstone hoodoo / mesa with stepped sedimentary caprocks */
+  _buildHoodoo(height = 12, baseRadius = 3.2, seed = 0) {
+    const g = new THREE.Group();
+    const layers = [
+      { yFrac: 0.0, hFrac: 0.24, rScale: 1.08, mat: this.hoodooAccentMat, offX: 0, offZ: 0 },
+      { yFrac: 0.22, hFrac: 0.24, rScale: 0.84, mat: this.hoodooMat, offX: 0.06, offZ: -0.05 },
+      { yFrac: 0.44, hFrac: 0.22, rScale: 0.62, mat: this.hoodooAccentMat, offX: -0.05, offZ: 0.04 },
+      { yFrac: 0.64, hFrac: 0.2, rScale: 0.88, mat: this.hoodooMat, offX: 0.04, offZ: 0.03 },
+      { yFrac: 0.82, hFrac: 0.18, rScale: 0.96, mat: this.hoodooCapMat, offX: -0.02, offZ: -0.02 },
+    ];
+
+    for (let i = 0; i < layers.length; i++) {
+      const L = layers[i];
+      const lh = height * L.hFrac;
+      const lr = baseRadius * L.rScale;
+      const slab = new THREE.Mesh(this.geos.hoodooCyl, L.mat);
+      slab.scale.set(lr, lh, lr * (0.92 + ((seed + i) % 3) * 0.08));
+      slab.position.set(
+        L.offX * baseRadius,
+        height * L.yFrac + lh * 0.5,
+        L.offZ * baseRadius
+      );
+      slab.rotation.y = seed * 0.7 + i * 0.55;
+      slab.castShadow = true;
+      slab.receiveShadow = true;
+      g.add(slab);
     }
     return g;
   }
@@ -611,18 +1037,20 @@ export class MountainWorld {
         if (o.kind === 'pine') {
           mesh = this._buildPine(0.95);
         } else if (o.kind === 'hoodoo') {
-          mesh = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.65, 3.4, 6), this.hoodooMat);
-          mesh.position.y = 1.6;
+          mesh = this._buildHoodoo(3.8, 1.5, Math.round(o.s));
         } else if (o.kind === 'icePillar') {
-          mesh = new THREE.Mesh(new THREE.ConeGeometry(1.3, 3.8, 5), this.iceMat);
+          mesh = new THREE.Mesh(this.geos.icePillarCone, this.iceMat);
           mesh.position.y = 1.8;
+          mesh.castShadow = true;
         } else if (o.kind === 'crate') {
-          mesh = new THREE.Mesh(new THREE.BoxGeometry(2.1, 2.1, 2.1), this.crateMat);
+          mesh = new THREE.Mesh(this.geos.obsCrateBox, this.crateMat);
           mesh.position.y = 1.05;
+          mesh.castShadow = true;
         } else {
-          mesh = new THREE.Mesh(new THREE.DodecahedronGeometry(1.45, 0), this.rockMat);
+          mesh = new THREE.Mesh(this.geos.rockDodec, this.rockMat);
           mesh.scale.set(1.2, 0.85, 1.1);
           mesh.position.y = 1.0;
+          mesh.castShadow = true;
         }
         const wrapper = new THREE.Group();
         wrapper.position.set(wp.x, wp.y, wp.z);
@@ -635,6 +1063,7 @@ export class MountainWorld {
     for (const [id, mesh] of this.obstacleMeshes) {
       if (!activeIds.has(id)) {
         this.root.remove(mesh);
+        this._disposeObject(mesh);
         this.obstacleMeshes.delete(id);
       }
     }
@@ -648,7 +1077,7 @@ export class MountainWorld {
       let m = this.pickupMeshes.get(p.id);
       if (!m) {
         const wp = this.terrain.toWorld(p.s, p.u, p.h);
-        m = new THREE.Mesh(new THREE.OctahedronGeometry(0.68, 0), this.shardMat);
+        m = new THREE.Mesh(this.geos.shardOct, this.shardMat);
         m.position.set(wp.x, wp.y, wp.z);
         this.pickupMeshes.set(p.id, m);
         this.root.add(m);
@@ -665,7 +1094,7 @@ export class MountainWorld {
     }
   }
 
-  /** Streams lush side-of-run evergreens, Bryce Canyon mesas, SSX grandstands & hot air balloons! */
+  /** Streams lush side-of-run evergreens, Bryce Canyon terraced mesas, SSX grandstands & hot air balloons! */
   _syncScenery(playerS, time) {
     const step = 28;
     const minB = Math.floor((playerS - 45) / step);
@@ -689,9 +1118,103 @@ export class MountainWorld {
     for (const [b, g] of this.sceneryBuckets) {
       if (!active.has(b)) {
         this.root.remove(g);
+        this._disposeObject(g);
         this.sceneryBuckets.delete(b);
       }
     }
+  }
+
+  /** Computes exact world position resting cleanly on the outer panoramic terrain flank */
+  _flankWorldPos(s, u) {
+    const wp = this.terrain.toWorld(s, u, 0);
+    const out = Math.max(0, Math.abs(u) - TRACK.halfWidth);
+    if (out > 0) {
+      const hillWave = Math.sin(s * 0.02 + u * 0.09) * 3.8 + Math.cos(s * 0.011 - u * 0.06) * 2.8;
+      wp.y += Math.min(5.5, out * 0.22) + hillWave * Math.min(1, out / 14) - Math.max(0, out - 24) * 0.16;
+    }
+    return wp;
+  }
+
+  /** Towering 18–32m Bryce Canyon striated red-rock cliff wall segment with stepped ledges & caprocks */
+  _buildCanyonCliffWall(height, lengthZ, depthX, side, seed) {
+    const g = new THREE.Group();
+    // 4 stepped sedimentary strata slabs jutting slightly toward the canyon floor
+    const tiers = [
+      { yFrac: 0.0, hFrac: 0.32, xScale: 1.15, zScale: 1.04, inward: 0.0, mat: this.hoodooAccentMat },
+      { yFrac: 0.28, hFrac: 0.28, xScale: 0.96, zScale: 0.96, inward: 0.55, mat: this.hoodooMat },
+      { yFrac: 0.54, hFrac: 0.26, xScale: 0.84, zScale: 0.9, inward: 0.25, mat: this.hoodooAccentMat },
+      { yFrac: 0.78, hFrac: 0.22, xScale: 0.94, zScale: 0.94, inward: 0.85, mat: this.hoodooCapMat },
+    ];
+
+    for (let i = 0; i < tiers.length; i++) {
+      const t = tiers[i];
+      const sh = height * t.hFrac;
+      const sx = depthX * t.xScale;
+      const sz = lengthZ * t.zScale;
+      const block = new THREE.Mesh(this.geos.unitBox, t.mat);
+      block.scale.set(sx, sh, sz);
+      block.position.set(
+        side * (sx * 0.35 - t.inward),
+        height * t.yFrac + sh * 0.5,
+        ((seed + i) % 3 - 1) * 1.1
+      );
+      block.rotation.y = ((seed * 13 + i * 7) % 11 - 5) * 0.025;
+      block.castShadow = true;
+      block.receiveShadow = true;
+      g.add(block);
+    }
+
+    // Protruding faceted canyon rock buttress spire hugging the inner cliff face
+    const spire = this._buildHoodoo(height * 0.78, 3.2 + (seed % 3) * 0.55, seed + 5);
+    spire.position.set(-side * (depthX * 0.22), 0, ((seed % 2) * 2 - 1) * 4.5);
+    g.add(spire);
+    return g;
+  }
+
+  /** Tall X-Games / SSX Tricky Summit Stadium Floodlight Tower + Glowing Festival Banner */
+  _buildFloodlightTower(side, accentMat) {
+    const g = new THREE.Group();
+    const h = 15.5;
+
+    // Grounded concrete/steel base
+    const base = new THREE.Mesh(this.geos.unitBox, this.postMat);
+    base.scale.set(1.2, 1.0, 1.2);
+    base.position.y = 0.5;
+    g.add(base);
+
+    // Tall sleek steel mast
+    const mast = new THREE.Mesh(this.geos.unitBox, this.postMat);
+    mast.scale.set(0.42, h, 0.42);
+    mast.position.y = h * 0.5;
+    mast.castShadow = true;
+    g.add(mast);
+
+    // Vertical festival accent neon strip along mast
+    const strip = new THREE.Mesh(this.geos.unitBox, accentMat);
+    strip.scale.set(0.14, h * 0.65, 0.14);
+    strip.position.set(-side * 0.24, h * 0.48, 0.18);
+    g.add(strip);
+
+    // Angled overhead floodlight head housing & brilliant warm-white LED bank facing track
+    const head = new THREE.Mesh(this.geos.unitBox, this.steelBraceMat);
+    head.scale.set(1.2, 2.2, 3.4);
+    head.position.set(-side * 0.65, h - 0.5, 0);
+    head.rotation.z = side * 0.35;
+    g.add(head);
+
+    const lamp = new THREE.Mesh(this.geos.unitBox, this.floodLightMat);
+    lamp.scale.set(0.28, 1.9, 3.1);
+    lamp.position.set(-side * 1.18, h - 0.72, 0);
+    lamp.rotation.z = side * 0.35;
+    g.add(lamp);
+
+    // Tall fluttering vertical festival stadium banner hung midway up the tower
+    const banner = new THREE.Mesh(this.geos.unitBox, accentMat);
+    banner.scale.set(0.08, 4.4, 1.45);
+    banner.position.set(-side * 0.95, 7.6, 0);
+    g.add(banner);
+
+    return g;
   }
 
   _buildSceneryBucket(idx, s) {
@@ -701,58 +1224,125 @@ export class MountainWorld {
 
     if (!chasm.inChasm) {
       for (const side of [-1, 1]) {
-        const u = side * (19.5 + ((idx * 17 + (side > 0 ? 7 : 0)) % 14));
-        const wp = this.terrain.toWorld(s, u, 0);
-        // Match open panoramic flank elevation cleanly!
-        const out = Math.abs(u) - TRACK.halfWidth;
-        const hillWave = Math.sin(s * 0.02 + u * 0.09) * 3.8 + Math.cos(s * 0.011 - u * 0.06) * 2.8;
-        wp.y += Math.min(5.5, out * 0.22) + hillWave * Math.min(1, out / 14) - Math.max(0, out - 24) * 0.16;
-
         if (biomeId === 'canyon') {
-          // Tall Bryce Canyon terraced red-rock hoodoo pillar!
-          const h = 10 + ((idx * 13) % 14);
-          const pillar = new THREE.Mesh(
-            new THREE.CylinderGeometry(2.0, 3.6, h, 6),
-            this.hoodooMat
-          );
-          pillar.position.set(wp.x, wp.y + h * 0.42, wp.z);
-          g.add(pillar);
-        } else if (biomeId === 'sunset' && idx % 3 === 0 && side === 1) {
-          // SSX Tricky Festival Grandstand & Floodlight Tower!
-          const stand = new THREE.Group();
-          const deck = new THREE.Mesh(new THREE.BoxGeometry(6, 4.5, 16), this.postMat);
-          deck.position.y = 2.2;
-          const roof = new THREE.Mesh(
-            new THREE.BoxGeometry(7, 0.5, 17),
-            new THREE.MeshBasicMaterial({ color: 0xff6d24 })
-          );
-          roof.position.y = 7.2;
-          const lightBar = new THREE.Mesh(
-            new THREE.BoxGeometry(0.6, 0.8, 15),
-            new THREE.MeshBasicMaterial({ color: 0xfff0b3 })
-          );
-          lightBar.position.set(-2.5, 6.7, 0);
-          stand.add(deck, roof, lightBar);
-          stand.position.set(wp.x, wp.y, wp.z);
-          g.add(stand);
+          // Towering 18–32m Bryce Canyon striated sandstone cliff walls flanking BOTH sides of the corridor!
+          const wallH = 19 + ((idx * 17 + (side > 0 ? 7 : 0)) % 14);
+          const wallU = side * (TRACK.halfWidth + 4.8 + ((idx * 5 + (side > 0 ? 3 : 0)) % 4));
+          const wp = this._flankWorldPos(s, wallU);
+          const cliff = this._buildCanyonCliffWall(wallH, 27.5, 11.5, side, idx * 7 + (side > 0 ? 11 : 3));
+          cliff.position.set(wp.x, wp.y - 2.5, wp.z);
+          g.add(cliff);
+
+          // Additional stepped sandstone pinnacle slightly further back for deep canyon parallax!
+          const backU = side * (TRACK.halfWidth + 16 + ((idx * 9) % 7));
+          const bwp = this._flankWorldPos(s + 9, backU);
+          const mesa = this._buildHoodoo(22 + ((idx * 11) % 12), 4.6, idx * 5 + side);
+          mesa.position.set(bwp.x, bwp.y - 3.0, bwp.z);
+          g.add(mesa);
         } else {
-          // Crisp snow-dusted alpine evergreen trees!
-          const tree = this._buildPine(1.25 + ((idx * 11) % 6) * 0.14);
-          tree.position.set(wp.x, wp.y, wp.z);
-          g.add(tree);
+          // Clustered groves of 3–4 varied-height snow-laden pines along BOTH flanks (Mammoth / Steep forest density!)
+          const treeCount = biomeId === 'sunset' ? 3 : 4;
+          for (let t = 0; t < treeCount; t++) {
+            const seed = idx * 31 + t * 13 + (side > 0 ? 17 : 5);
+            const tS = s - 11 + t * 7.5 + ((seed % 5) - 2) * 1.4;
+            const tU = side * (TRACK.halfWidth + 2.4 + (t % 2) * 5.2 + (seed % 9) * 1.35);
+            const twp = this._flankWorldPos(tS, tU);
+            const scale = 0.88 + ((seed * 7) % 11) * 0.095;
+            const tree = this._buildPine(scale);
+            tree.position.set(twp.x, twp.y - 0.25, twp.z);
+            tree.rotation.y = (seed * 1.37) % (Math.PI * 2);
+            g.add(tree);
+          }
+
+          // Alpine boulder cluster nestled along the tree-line edge
+          const bU = side * (TRACK.halfWidth + 2.2 + ((idx * 7 + (side > 0 ? 3 : 0)) % 5));
+          const bwp = this._flankWorldPos(s + 4, bU);
+          for (let b = 0; b < 2; b++) {
+            const rock = new THREE.Mesh(this.geos.rockDodec, this.rockMat);
+            const rs = 0.9 + ((idx + b * 3) % 4) * 0.35;
+            rock.scale.set(rs * 1.3, rs * 0.78, rs * 1.1);
+            rock.position.set(bwp.x + b * side * 1.6, bwp.y + rs * 0.35, bwp.z - b * 1.8);
+            rock.rotation.set(b * 0.4, idx + b, 0);
+            rock.castShadow = true;
+            rock.receiveShadow = true;
+            g.add(rock);
+          }
+
+          // Bright red/blue piste safety fencing (poles + safety netting ribbon along both track flanks!)
+          const fenceMat = side < 0 ? this.flagRedMat : this.flagCyanMat;
+          const fenceU = side * (TRACK.halfWidth - 0.35);
+          const p0 = this.terrain.toWorld(s - 10, fenceU, 0);
+          const p1 = this.terrain.toWorld(s + 4, fenceU, 0);
+          for (const fp of [p0, p1]) {
+            const pole = new THREE.Mesh(this.geos.unitBox, this.postMat);
+            pole.scale.set(0.11, 1.55, 0.11);
+            pole.position.set(fp.x, fp.y + 0.75, fp.z);
+            g.add(pole);
+          }
+          // Bright safety netting ribbon connecting the two piste poles
+          const midX = (p0.x + p1.x) * 0.5;
+          const midY = (p0.y + p1.y) * 0.5 + 0.85;
+          const midZ = (p0.z + p1.z) * 0.5;
+          const segLen = Math.hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
+          const net = new THREE.Mesh(this.geos.unitBox, fenceMat);
+          net.scale.set(0.08, 0.78, segLen);
+          net.position.set(midX, midY, midZ);
+          net.rotation.x = Math.atan2(p1.y - p0.y, Math.abs(p1.z - p0.z) || 1);
+          g.add(net);
+
+          // Sunset Summit Stadium: Tall glowing floodlight towers + X-Games tiered grandstands!
+          if (biomeId === 'sunset') {
+            const towerU = side * (TRACK.halfWidth + 2.8);
+            const twp = this._flankWorldPos(s - 4, towerU);
+            const accentMat = this._getArchAccentMat(side < 0 ? '#ff6d24' : '#ffb800');
+            const tower = this._buildFloodlightTower(side, accentMat);
+            tower.position.set(twp.x, twp.y - 0.2, twp.z);
+            g.add(tower);
+
+            if (idx % 2 === 0 && side === 1) {
+              const standU = side * (TRACK.halfWidth + 6.5);
+              const swp = this._flankWorldPos(s + 6, standU);
+              const stand = new THREE.Group();
+              for (let tier = 0; tier < 3; tier++) {
+                const stepMesh = new THREE.Mesh(this.geos.unitBox, this.postMat);
+                stepMesh.scale.set(2.2, 1.35 + tier * 1.15, 16.5);
+                stepMesh.position.set(tier * 1.75 - 1.5, (1.35 + tier * 1.15) * 0.5, 0);
+                stepMesh.castShadow = true;
+                stand.add(stepMesh);
+              }
+              for (const rz of [-7.5, 0, 7.5]) {
+                const col = new THREE.Mesh(this.geos.unitBox, this.steelBraceMat);
+                col.scale.set(0.32, 7.4, 0.32);
+                col.position.set(2.4, 3.7, rz);
+                stand.add(col);
+              }
+              const roof = new THREE.Mesh(this.geos.unitBox, this.standRoofMat);
+              roof.scale.set(7.4, 0.55, 17.6);
+              roof.position.set(0.2, 7.5, 0);
+              roof.rotation.z = 0.08;
+              roof.castShadow = true;
+              const lightBar = new THREE.Mesh(this.geos.unitBox, this.floodLightMat);
+              lightBar.scale.set(0.55, 0.75, 15.5);
+              lightBar.position.set(-2.9, 6.95, 0);
+              stand.add(roof, lightBar);
+              stand.position.set(swp.x, swp.y, swp.z);
+              g.add(stand);
+            }
+          }
         }
 
         // Bright festival slalom flags marking the outer track edge every 2 buckets!
         if (idx % 2 === 0) {
           const edgeU = side * (TRACK.halfWidth - 0.5);
           const ew = this.terrain.toWorld(s, edgeU, 0);
-          const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.6, 5), this.postMat);
+          const pole = new THREE.Mesh(this.geos.flagPole, this.postMat);
           pole.position.set(ew.x, ew.y + 1.8, ew.z);
           const flag = new THREE.Mesh(
-            new THREE.BoxGeometry(1.1, 0.85, 0.08),
-            new THREE.MeshBasicMaterial({ color: side < 0 ? 0xff4522 : 0x00d4ff })
+            this.geos.flagBanner,
+            side < 0 ? this.flagRedMat : this.flagCyanMat
           );
-          flag.position.set(ew.x + side * 0.55, ew.y + 3.0, ew.z);
+          flag.position.set(ew.x + side * 0.58, ew.y + 3.0, ew.z);
+          flag.rotation.y = side * 0.14;
           g.add(pole, flag);
         }
       }
@@ -763,18 +1353,14 @@ export class MountainWorld {
       const bSide = idx % 2 === 0 ? -1 : 1;
       const bw = this.terrain.toDeckWorld(s, bSide * 38, 32 + (idx % 3) * 8);
       const balloon = new THREE.Group();
-      const colors = [0xff5533, 0xffd000, 0x00d4ff, 0x10e88a];
       const envelope = new THREE.Mesh(
-        new THREE.SphereGeometry(6.5, 12, 10),
-        new THREE.MeshLambertMaterial({ color: colors[idx % colors.length] })
+        this.geos.balloonSphere,
+        this.balloonMats[idx % this.balloonMats.length]
       );
       envelope.scale.set(1, 1.22, 1);
-      const stripe = new THREE.Mesh(
-        new THREE.TorusGeometry(6.4, 0.75, 6, 16),
-        new THREE.MeshBasicMaterial({ color: 0xffffff })
-      );
+      const stripe = new THREE.Mesh(this.geos.balloonStripe, this.whiteBasicMat);
       stripe.rotation.x = Math.PI / 2;
-      const basket = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.6, 2.0), this.woodMat);
+      const basket = new THREE.Mesh(this.geos.balloonBasket, this.woodMat);
       basket.position.y = -9.5;
       balloon.add(envelope, stripe, basket);
       balloon.position.set(bw.x, bw.y, bw.z);
