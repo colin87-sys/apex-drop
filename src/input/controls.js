@@ -67,7 +67,16 @@ export class InputController {
           if (this.onMuteToggle) this.onMuteToggle();
           return;
         }
-        if (code === 'Enter' || code === 'Space') {
+        if (
+          code === 'Enter' ||
+          code === 'Space' ||
+          code === 'KeyA' ||
+          code === 'KeyD' ||
+          code === 'KeyW' ||
+          code === 'ArrowLeft' ||
+          code === 'ArrowRight' ||
+          code === 'ArrowUp'
+        ) {
           if (this.onStartOrRestart && this.onStartOrRestart()) {
             return;
           }

@@ -421,23 +421,19 @@ function frame(now) {
     hud.update(game, rawDt);
     audio.update(game, rawDt, true);
   } else if (uiState === 'title') {
-    // Live kinetic demo run carving down the sunlit mountain behind the Title card!
+    // Rider poised at the sunlit summit start gate, ready to drop in!
     game.time += rawDt;
-    game.s += 22 * rawDt;
-    const demoSteer = Math.sin(game.time * 1.15) * 0.65;
-    game.steerSmooth += (demoSteer - game.steerSmooth) * Math.min(1, rawDt * 6);
-    game.u = Math.sin(game.time * 1.15) * 6.5;
-    game.carveIntensity = Math.abs(demoSteer);
-    game.speed = 38;
+    game.s = 0;
+    game.u = 0;
     game.h = 0;
     game.mode = 'ground';
+    game.steerSmooth = Math.sin(game.time * 0.9) * 0.12;
+    game.carveIntensity = 0;
     if (game.swapFlashT > 0) game.swapFlashT = Math.max(0, game.swapFlashT - rawDt);
-    game.course.update(game.s);
     world.update(game, rawDt);
     rider.update(game, rawDt);
-    particles.emitContinuous(game, rider.root.position, rawDt);
     particles.update(rawDt);
-    chaseCam.update(game, rider.root.position, rawDt, 'play');
+    chaseCam.update(game, rider.root.position, rawDt, 'title');
     sky.update(camera.position, game.getBiomeInfo(), sunLight, hemiLight, fog);
     audio.update(game, rawDt, false);
   } else {
