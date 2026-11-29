@@ -131,6 +131,7 @@ export function createBackend({ canvas, isMobile }) {
       localRider = rider;
       rider.root.userData.budget = 'localRider';
       adoptTree(rider.root);
+      if (lighting.nearCascadeOnly) lighting.nearCascadeOnly(rider.root);
     },
 
     resetForRun(game, bestDist) {
@@ -165,6 +166,7 @@ export function createBackend({ canvas, isMobile }) {
     async whenReady() {
       if (lastGame && terrainView.buildAllNow) terrainView.buildAllNow(lastGame);
       await whenAssetsReady();
+      adoptTree(scene); // everything gets the shared chunks (aerial, CSM) before compiling
       await precompile(renderer, scene, camera);
     },
 
@@ -173,7 +175,10 @@ export function createBackend({ canvas, isMobile }) {
       const dt = (now - lastFrameTs) / 1000;
       scaler.sample(now - lastFrameTs, dt);
       lastFrameTs = now;
-      if (localRider && (frameNo & 31) === 0) adoptTree(localRider.root);
+      if (localRider && (frameNo & 31) === 0) {
+        adoptTree(localRider.root);
+        if (lighting.nearCascadeOnly) lighting.nearCascadeOnly(localRider.root);
+      }
       renderer.info.reset();
       if (budget) {
         budget.instrument(scene);
