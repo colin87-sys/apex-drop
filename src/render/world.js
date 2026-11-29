@@ -42,6 +42,8 @@ export class MountainWorld {
     this.pickupMeshes = new Map();
     this.slalomMeshes = new Map();
     this.miniKickerMeshes = new Map();
+    this.zoneGateMeshes = new Map();
+    this.zoneBannerCache = new Map();
     this.sceneryBuckets = new Map(); // keyed by bucket index (every 28m)
     this.recordArch = null;
     this.recordArchTex = null;
@@ -660,6 +662,7 @@ export class MountainWorld {
     this._syncPickups(game.course.pickups, game.time);
     this._syncSlalomGates(game.course.slalomGates || [], game.time);
     this._syncMiniKickers(game.course.miniKickers || []);
+    this._syncZoneGates(game.course.zoneGates || []);
     if (typeof game.bestDist === 'number') {
       this.syncRecordArch(game.bestDist);
     }
@@ -1096,6 +1099,32 @@ export class MountainWorld {
         this.root.remove(g);
         this._disposeObject(g);
         this.chasmMeshes.delete(id);
+      }
+    }
+  }
+
+  _syncZoneGates(zoneGates) {
+    const activeIds = new Set();
+    for (const zg of zoneGates) {
+      activeIds.add(zg.id);
+      if (!this.zoneGateMeshes.has(zg.id)) {
+        let bannerTex = this.zoneBannerCache.get(zg.zoneId);
+        if (!bannerTex) {
+          bannerTex = createBannerTexture(zg.name, zg.subtitle, zg.color);
+          this.zoneBannerCache.set(zg.zoneId, bannerTex);
+        }
+        const arch = this._buildArch(bannerTex, zg.color, 21.5, 9.4);
+        const wp = this.terrain.toDeckWorld(zg.s, 0, 0);
+        arch.position.set(wp.x, wp.y, wp.z);
+        this.zoneGateMeshes.set(zg.id, arch);
+        this.root.add(arch);
+      }
+    }
+    for (const [id, g] of this.zoneGateMeshes) {
+      if (!activeIds.has(id)) {
+        this.root.remove(g);
+        this._disposeObject(g);
+        this.zoneGateMeshes.delete(id);
       }
     }
   }

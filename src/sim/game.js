@@ -141,7 +141,9 @@ export class ApexGame {
     this.smashChainT = 0;
     this.diveEnergy = 0;
     this.wingPitch = 0;
+    this.wingFlareBurstT = 0;
     this.airFromRail = false;
+    this.prevZoneId = this.terrain.getZoneInfo(0).zone.id;
 
     // Live Calls (Mid-run Micro-Challenges)
     this.liveCall = null;
@@ -173,6 +175,10 @@ export class ApexGame {
     this._updateRecommendation();
   }
 
+  getZoneInfo() {
+    return this.terrain.getZoneInfo(this.s);
+  }
+
   emit(type, data = {}) {
     this.events.push({ type, time: this.time, ...data });
   }
@@ -196,24 +202,34 @@ export class ApexGame {
   _updateRecommendation() {
     const biomeInfo = this.terrain.getBiomeInfo(this.s);
     const biome = biomeInfo.biome;
+    const zoneInfo = this.terrain.getZoneInfo(this.s);
+    const zone = zoneInfo.zone;
     const chasm = this.terrain.getChasmInfo(this.s);
     const upcomingFork = this.course.getUpcomingFork(this.s);
 
-    let rec = biome.optimalVehicles.includes(this.vehicle) ? this.vehicle : biome.primaryOptimal;
-    let reason = biome.name;
+    // Exclusive zones recommend their signature sport; Open Freeride never nags optimal ground gear!
+    let rec = zone.exclusive
+      ? zone.exclusive
+      : biome.optimalVehicles.includes(this.vehicle)
+        ? this.vehicle
+        : biome.primaryOptimal;
+    let reason = zone.exclusive ? zone.name : biome.name;
 
     // 1. Imminent or active Sky Chasm strongly recommends WINGSUIT!
     if (chasm.inChasm || (chasm.upcomingDist !== null && chasm.upcomingDist < 85)) {
       rec = 'wing';
       reason = 'SKY CHASM AHEAD';
-    } else if (biomeInfo.remaining < 65) {
-      // Telegraph upcoming biome transition early so skilled players nail PERFECT SWAP!
+    } else if (zoneInfo.remaining < 62 && zoneInfo.nextZone.exclusive) {
+      // Telegraph upcoming Exclusive Sport Zone early so skilled players nail PERFECT SWAP!
+      rec = zoneInfo.nextZone.exclusive;
+      reason = `NEXT: ${zoneInfo.nextZone.name}`;
+    } else if (biomeInfo.remaining < 65 && !zoneInfo.nextZone.exclusive) {
       rec = biomeInfo.nextBiome.optimalVehicles.includes(this.vehicle)
         ? this.vehicle
         : biomeInfo.nextBiome.primaryOptimal;
       reason = `NEXT: ${biomeInfo.nextBiome.name}`;
-    } else if (upcomingFork && upcomingFork.dist < 62 && upcomingFork.dist > -10) {
-      // Check which lane the rider is currently carving toward!
+    } else if (!zone.exclusive && upcomingFork && upcomingFork.dist < 62 && upcomingFork.dist > -10) {
+      // In Open Freeride, check which lane of the upcoming fork the rider is carving toward!
       let closestFeat = upcomingFork.fork.lanes[1];
       let bestDu = Infinity;
       for (const feat of upcomingFork.fork.lanes) {
@@ -249,9 +265,11 @@ export class ApexGame {
     this.recommendedVehicle = rec;
     this.recommendedReason = reason;
 
-    // Determine whether current vehicle is optimal for current terrain/situation
+    // Determine whether current vehicle is optimal for current terrain/zone
     if (chasm.inChasm) {
       this.isOptimalVehicle = this.vehicle === 'wing';
+    } else if (zone.exclusive) {
+      this.isOptimalVehicle = this.vehicle === zone.exclusive;
     } else if (this.mode === 'rail') {
       this.isOptimalVehicle = this.vehicle === 'board' || this.vehicle === 'ski';
     } else {
@@ -401,6 +419,7 @@ export class ApexGame {
     if (this.coyoteT > 0) this.coyoteT = Math.max(0, this.coyoteT - dt);
     if (this.uberT > 0) this.uberT = Math.max(0, this.uberT - dt);
     if (this.wingLaunchAssistT > 0) this.wingLaunchAssistT = Math.max(0, this.wingLaunchAssistT - dt);
+    if (this.wingFlareBurstT > 0) this.wingFlareBurstT = Math.max(0, this.wingFlareBurstT - dt);
     if (this.fakieT > 0) {
       this.fakieT = Math.max(0, this.fakieT - dt);
       // Smoothly revert backwards/switch landing back to forward over ~0.55s
@@ -471,7 +490,7 @@ export class ApexGame {
       this.boost = Math.min(1, this.boost + PHYSICS.boostPassiveRegen * dt);
     }
 
-    // Biome & synergy physics
+    // Biome & Sport Zone transition tracking
     const biomeInfo = this.terrain.getBiomeInfo(this.s);
     const biome = biomeInfo.biome;
     if (biome.id !== this.prevBiomeId) {
@@ -484,6 +503,18 @@ export class ApexGame {
         tier: biomeInfo.tier,
       });
     }
+    const zoneInfo = this.terrain.getZoneInfo(this.s);
+    const zone = zoneInfo.zone;
+    if (zone.id !== this.prevZoneId) {
+      this.prevZoneId = zone.id;
+      this.emit('zoneChange', {
+        zoneId: zone.id,
+        name: zone.name,
+        subtitle: zone.subtitle,
+        exclusive: zone.exclusive,
+        color: zone.color,
+      });
+    }
 
     const veh = this.getVehicleSpec();
     const surfaceSyn = SYNERGY[biome.surface]?.[this.vehicle] ?? 1.0;
@@ -491,17 +522,18 @@ export class ApexGame {
     this.inLull = this.mode === 'ground' && !!this.course.isInLull?.(this.s);
     const lullMul = this.inLull ? PHYSICS.lullCruiseMul : 1.0;
     const targetCruise = (veh.baseTopSpeed + tierSpeed) * surfaceSyn * lullMul;
+    const flareAdd = this.vehicle === 'wing' && this.wingFlareBurstT > 0 ? 16 : 0;
     const targetTop =
       (this.boosting || this.apexActiveT > 0
         ? veh.boostTopSpeed + tierSpeed + (this.apexActiveT > 0 ? PHYSICS.apexSpeedBoost : 0)
-        : targetCruise);
+        : targetCruise) + flareAdd;
 
     // Update forward speed (with gentle drag risk/reward when holding a Manual/Butter/Wheelie!)
     if (this.manualing && this.mode === 'ground' && !this.boosting && this.apexActiveT <= 0) {
       const manualDrag = this.vehicle === 'bike' && biome.surface === 'dirt' ? 1.8 : PHYSICS.manualDrag;
       this.speed = Math.max(PHYSICS.minSpeed, this.speed - manualDrag * dt);
     } else if (this.speed < targetTop) {
-      const accel = (this.boosting || this.apexActiveT > 0 ? PHYSICS.boostAccel : veh.accel) * surfaceSyn;
+      const accel = (this.boosting || this.apexActiveT > 0 || flareAdd > 0 ? PHYSICS.boostAccel : veh.accel) * surfaceSyn;
       this.speed = Math.min(targetTop, this.speed + accel * dt);
     } else {
       const drag = this.mode === 'air' ? 3.5 : 8.5;
@@ -949,20 +981,21 @@ export class ApexGame {
       this.vy += (targetVy - this.vy) * Math.min(1, dt * vyLerp);
       this.vy = clamp(this.vy, -18, 16);
 
-      if (pitch < -0.25) {
-        this.diveEnergy = Math.min(1, this.diveEnergy + dt * 1.4);
-      } else if (pitch > 0.25 && this.diveEnergy >= 0.40) {
-        // DIVE-TO-FLARE SLINGSHOT!
+      if (pitch < -0.22) {
+        this.diveEnergy = Math.min(1, this.diveEnergy + dt * 1.75);
+      } else if (pitch > 0.2 && this.diveEnergy >= 0.28) {
+        // EXPLOSIVE DIVE-TO-FLARE SLINGSHOT!
         const power = this.diveEnergy;
         this.diveEnergy = 0;
-        this.vy = clamp(Math.max(this.vy, 11 + power * 5), -18, 16);
-        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 10);
+        this.wingFlareBurstT = 1.15;
+        this.vy = clamp(Math.max(this.vy, 13.5 + power * 5.5), -18, 17.5);
+        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 18);
         this._addComboPoints(SCORING.wingFlare, 'SKY FLARE SLINGSHOT!', 1);
-        this._addBoost(0.18);
-        this._addApex(0.12);
+        this._addBoost(0.25);
+        this._addApex(0.14);
         this.emit('wingFlare', { power, speed: this.speed, vy: this.vy });
       } else {
-        this.diveEnergy = Math.max(0, this.diveEnergy - dt * 0.25);
+        this.diveEnergy = Math.max(0, this.diveEnergy - dt * 0.2);
       }
 
       // Wing barrel roll on Grab!
@@ -1416,11 +1449,25 @@ export class ApexGame {
           gate.passed = true;
           this.slalomStreak++;
           this.slalomGatesPassed++;
-          const label = this.slalomStreak >= 3 ? `SLALOM ${this.slalomStreak}×!` : 'SLALOM GATE!';
-          this._addComboPoints(SCORING.slalomGate, label, 1);
-          this._addBoost(0.15);
-          this._addApex(0.06);
-          this.emit('slalomGate', { gate, streak: this.slalomStreak });
+          const veh = this.getVehicleSpec();
+          const slalomPts = Math.round(SCORING.slalomGate * (veh.slalomBonus || 1.0));
+          const isSki = this.vehicle === 'ski';
+          if (isSki) {
+            this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 7.5);
+            this.carveFlow = Math.min(3, this.carveFlow + 1);
+            this.carveFlowT = PHYSICS.carveFlowWindow;
+          }
+          const label = isSki
+            ? this.slalomStreak >= 3
+              ? `SUPER-G ${this.slalomStreak}×!`
+              : 'SKI SLALOM +45%!'
+            : this.slalomStreak >= 3
+              ? `SLALOM ${this.slalomStreak}×!`
+              : 'SLALOM GATE!';
+          this._addComboPoints(slalomPts, label, 1);
+          this._addBoost(isSki ? 0.22 : 0.15);
+          this._addApex(isSki ? 0.08 : 0.06);
+          this.emit('slalomGate', { gate, streak: this.slalomStreak, ski: isSki });
         }
       } else if (this.s > gate.s + 4) {
         gate.missed = true;

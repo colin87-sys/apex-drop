@@ -1,6 +1,6 @@
 // APEX DROP — Procedural 3-Feature Strategic Fork & Endless Course Generator
 
-import { FEATURE_TYPES, TRACK } from './constants.js';
+import { BIOMES, FEATURE_TYPES, TRACK, ZONES } from './constants.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -19,8 +19,9 @@ export class CourseGenerator {
     this.seed = seed;
     this.rng = mulberry32(seed + 7919);
 
-    // Riders Republic-style RHYTHM: the course is authored as "sets" (phrases) instead of a strict
-    // every-X-meters grid: varied flow features -> open tuck lull (speed builds) -> big moment.
+    // Riders Republic-style RHYTHM + STRUCTURED SPORT ZONES:
+    // Alternates exclusive sport playgrounds (Snowboard Park, MTB Downhill, Wingsuit Corridor,
+    // Ski Super-G) with Open Freeride sections built from varied flow -> tuck lull -> big moment.
     this.cursorS = 40; // next free meter for set generation
     this.setIndex = 0;
     this.forkIndex = 0;
@@ -31,12 +32,14 @@ export class CourseGenerator {
     this.forks = []; // 3-feature strategic choice clusters
     this.features = []; // flat list of individual features for fast physics queries
     this.chasmLaunchers = []; // thermal launchers & sky ring corridors across chasms
+    this.zoneGates = []; // towering Riders Republic-style sport zone transition arches
     this.obstacles = []; // rocks, pines, canyon boulders (fair, well-spaced!)
     this.pickups = []; // golden APEX shards / floating stars
-    this.slalomGates = []; // rhythmic 3-gate glowing carving slalom chains between forks
+    this.slalomGates = []; // rhythmic glowing yellow-beam carving slalom chains
     this.miniKickers = []; // natural snow/dirt bonus rollers & mini-jumps between forks
     this.lulls = []; // open "tuck" runs where speed builds before the next big set
     this.generatedChasms = new Set();
+    this.generatedZoneGates = new Set();
   }
 
   /** Advance procedural generation to cover at least upToS, and prune far behind minS */
@@ -44,10 +47,11 @@ export class CourseGenerator {
     const spawnHorizon = playerS + 460;
     const pruneBehind = playerS - 90;
 
-    // 1. Check and spawn Chasm Launchers + Aerial Ring Corridors for upcoming Glacier Sky-Chasms
+    // 1. Spawn Zone Transition Arches & Chasm/Wingsuit Aerial Ring Corridors
+    this._ensureZoneGates(playerS, spawnHorizon);
     this._ensureChasmSetpieces(playerS, spawnHorizon);
 
-    // 2. Stream authored rhythm sets (flow features -> tuck lull -> big moment) ahead of the player
+    // 2. Stream zone-tailored rhythm sets (exclusive sport legs + open freeride sets)
     while (this.cursorS < spawnHorizon) {
       this._spawnNextSet();
     }
@@ -56,11 +60,41 @@ export class CourseGenerator {
     this.forks = this.forks.filter((f) => f.sEnd > pruneBehind);
     this.features = this.features.filter((f) => f.sEnd > pruneBehind);
     this.chasmLaunchers = this.chasmLaunchers.filter((c) => c.sEnd > pruneBehind);
+    this.zoneGates = this.zoneGates.filter((g) => g.s > pruneBehind);
     this.obstacles = this.obstacles.filter((o) => o.s > pruneBehind);
     this.pickups = this.pickups.filter((p) => p.s > pruneBehind && !p.collected);
     this.slalomGates = this.slalomGates.filter((g) => g.s > pruneBehind);
     this.miniKickers = this.miniKickers.filter((k) => k.s + k.length > pruneBehind);
     this.lulls = this.lulls.filter((l) => l.sEnd > pruneBehind);
+  }
+
+  /** Spawn towering Sport Transition Arches at the start of every Exclusive & Freeride Zone */
+  _ensureZoneGates(playerS, horizonS) {
+    const cycleLen = TRACK.biomeLength * BIOMES.length;
+    const startCycle = Math.max(0, Math.floor((playerS - 80) / cycleLen));
+    const endCycle = Math.floor((horizonS + 120) / cycleLen);
+
+    for (let c = startCycle; c <= endCycle; c++) {
+      for (let zi = 0; zi < ZONES.length; zi++) {
+        const z = ZONES[zi];
+        const gateS = c * cycleLen + z.startS;
+        if (gateS < 60) continue; // don't spawn a gate right on top of spawn at s=0
+        const key = `${c}_${zi}`;
+        if (this.generatedZoneGates.has(key)) continue;
+        if (gateS <= horizonS + 40 && gateS >= playerS - 40) {
+          this.generatedZoneGates.add(key);
+          this.zoneGates.push({
+            id: this.nextId++,
+            s: gateS,
+            zoneId: z.id,
+            name: z.name,
+            subtitle: z.subtitle,
+            exclusive: z.exclusive,
+            color: z.color,
+          });
+        }
+      }
+    }
   }
 
   /** True while the player is on an open tuck run (speed-build lull) */
@@ -107,9 +141,101 @@ export class CourseGenerator {
       return;
     }
 
-    const phrase = this._pickPhrase();
+    const zInfo = this.terrain.getZoneInfo(this.cursorS);
+    const zoneId = zInfo.zone.id;
     this.setIndex++;
     let s = this.cursorS;
+
+    // === EXCLUSIVE ZONE 1: WINGSUIT SKY CORRIDOR (varied aerial rings & soaring lines) ===
+    if (zoneId === 'wing_corridor') {
+      if (!this._blocked(s, 75)) {
+        // Spawn a soaring mid-corridor aerial ring arc over the glacial ridge between chasms
+        const feat = this._createFeature('rings', s, (this.rng() > 0.5 ? 1 : -1) * 4.5, 1, 'chasm', true);
+        this.features.push(feat);
+        s += 95;
+      } else {
+        s += 38;
+      }
+      this.cursorS = s;
+      return;
+    }
+
+    // === EXCLUSIVE ZONE 2: SKI SUPER-G SLALOM (fast 4-gate yellow-beam giant slalom + speed rollers) ===
+    if (zoneId === 'ski_slalom') {
+      if (!this._blocked(s, 110)) {
+        this._spawnSlalom(s, this.betweenIndex % 2 === 0 ? 1 : -1, 4);
+        this.betweenIndex++;
+        s += 108;
+      }
+      const lullLen = 62;
+      if (!this._blocked(s, lullLen)) {
+        this.lulls.push({ id: this.nextId++, s: s + 6, sEnd: s + lullLen });
+        this._spawnTuckTrail(s + 12, lullLen - 18);
+      }
+      s += lullLen;
+      if (!this._blocked(s - 20, 80)) {
+        this._spawnTripleFork(s, true);
+        s += 90;
+      } else {
+        s += 30;
+      }
+      this.cursorS = s;
+      return;
+    }
+
+    // === EXCLUSIVE ZONE 3: SNOWBOARD FREESTYLE PARK (standalone park rail/pipe + tuck + hero park fork) ===
+    if (zoneId === 'board_park') {
+      if (!this._blocked(s, 56)) {
+        const laneIdx = this.betweenIndex % 2 === 0 ? 0 : 2;
+        const parkType = this.betweenIndex % 2 === 0 ? 'rail' : 'pipe';
+        const feat = this._createFeature(parkType, s, TRACK.laneX[laneIdx], laneIdx, 'alpine', true);
+        this.features.push(feat);
+        this.betweenIndex++;
+        s += 62;
+      }
+      const lullLen = 58;
+      if (!this._blocked(s, lullLen)) {
+        this.lulls.push({ id: this.nextId++, s: s + 6, sEnd: s + lullLen });
+        this._spawnTuckTrail(s + 12, lullLen - 16);
+      }
+      s += lullLen;
+      if (!this._blocked(s - 20, 80)) {
+        this._spawnTripleFork(s, true);
+        s += 92;
+      } else {
+        s += 30;
+      }
+      this.cursorS = s;
+      return;
+    }
+
+    // === EXCLUSIVE ZONE 4: MTB RED ROCK DOWNHILL (smash crate gauntlet + dirt roller + canyon fork) ===
+    if (zoneId === 'bike_downhill') {
+      if (!this._blocked(s, 56)) {
+        const laneIdx = this.betweenIndex % 2 === 0 ? 1 : this.rng() > 0.5 ? 0 : 2;
+        const feat = this._createFeature('smash', s, TRACK.laneX[laneIdx], laneIdx, 'canyon', false);
+        this.features.push(feat);
+        this.betweenIndex++;
+        s += 64;
+      }
+      const lullLen = 60;
+      if (!this._blocked(s, lullLen)) {
+        this.lulls.push({ id: this.nextId++, s: s + 6, sEnd: s + lullLen });
+        this._spawnTuckTrail(s + 12, lullLen - 16);
+      }
+      s += lullLen;
+      if (!this._blocked(s - 20, 80)) {
+        this._spawnTripleFork(s, false);
+        s += 85;
+      } else {
+        s += 30;
+      }
+      this.cursorS = s;
+      return;
+    }
+
+    // === OPEN FREERIDE ZONES (any vehicle shines! Varied flow -> open tuck lull -> big fork/roller) ===
+    const phrase = this._pickPhrase();
 
     // A. Varied flow features (never the same type twice in a row, never a kicker right after a landing)
     let lastKind = 'kicker';
@@ -174,26 +300,50 @@ export class CourseGenerator {
         if (this.generatedChasms.has(key)) continue;
         if (g.start <= horizonS + 40 && g.end >= playerS - 40) {
           this.generatedChasms.add(key);
-          this._spawnChasmCorridor(g.start, g.end);
+          this._spawnChasmCorridor(g.start, g.end, c * 2 + g.idx);
         }
       }
     }
   }
 
-  _spawnChasmCorridor(gapStart, gapEnd) {
+  /**
+   * Varied 3D Wingsuit Aerial Ring Corridors across Sky-Chasms!
+   * Cycles between 3 dynamic 5-ring spatial courses so flying never feels repetitive:
+   *  0) Dive-to-Flare Valley : high entry -> deep dive ring -> soaring flare climb ring -> weave -> exit
+   *  1) Aerial Slalom Corkscrew : wide left/right/up/down weaving ring slalom across the abyss
+   *  2) High-Arc Summit : ascending staircase into heroic peak ring, then swooping dive exit
+   */
+  _spawnChasmCorridor(gapStart, gapEnd, patternIdx = 0) {
     const rings = [];
-    const count = 4;
-    const uPattern = [0, (this.rng() > 0.5 ? 1 : -1) * 5.2, (this.rng() > 0.5 ? -1 : 1) * 4.5, 0];
+    const pat = patternIdx % 3;
+    const flip = this.rng() > 0.5 ? 1 : -1;
+    let uPattern;
+    let hPattern;
+
+    if (pat === 0) {
+      // Dive-to-Flare Valley (teaches & rewards diving low then flaring high!)
+      uPattern = [0, -4.8 * flip, 3.6 * flip, -3.2 * flip, 0];
+      hPattern = [12.0, 5.8, 13.8, 9.6, 10.5];
+    } else if (pat === 1) {
+      // Aerial Slalom Corkscrew (wide 3D banking S-turns!)
+      uPattern = [-5.4 * flip, 5.8 * flip, -6.0 * flip, 5.2 * flip, 0];
+      hPattern = [10.8, 14.2, 8.2, 13.4, 9.2];
+    } else {
+      // High-Arc Summit (ascending thermal climb -> heroic dive exit)
+      uPattern = [0, 4.4 * flip, 0, -4.8 * flip, 0];
+      hPattern = [9.5, 13.2, 16.0, 10.6, 7.6];
+    }
+
+    const count = uPattern.length;
     for (let i = 0; i < count; i++) {
-      const t = (i + 0.6) / (count + 0.4);
+      const t = (i + 0.45) / (count + 0.1);
       const rs = gapStart + t * (gapEnd - gapStart);
-      const rh = 11.5 - t * 3.5; // soaring smooth glide arc across the chasm
       rings.push({
         id: this.nextId++,
         s: rs,
         u: uPattern[i],
-        h: rh,
-        radius: 4.8,
+        h: hPattern[i],
+        radius: 5.0,
         collected: false,
       });
     }
@@ -400,14 +550,14 @@ export class CourseGenerator {
     });
   }
 
-  _spawnSlalom(s, parity = 1) {
+  _spawnSlalom(s, parity = 1, count = 3) {
     const biomeId = this.terrain.getBiomeInfo(s).biome.id;
-    const gateUs = [-4.2 * parity, 4.2 * parity, -3.4 * parity];
+    const gateUs = [-4.2 * parity, 4.2 * parity, -3.8 * parity, 3.8 * parity];
     let spawnedCount = 0;
 
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < count; i++) {
       const gs = s + i * 26;
-      const gu = gateUs[i];
+      const gu = gateUs[i % gateUs.length];
       if (this.terrain.getChasmInfo(gs).inChasm || this._nearAnyFork(gs, 12, 12)) continue;
       this.slalomGates.push({
         id: this.nextId++,

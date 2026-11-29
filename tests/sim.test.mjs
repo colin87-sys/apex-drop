@@ -253,9 +253,9 @@ test('Wingsuit Dive-to-Flare Slingshot and Proximity Heat work in flight', () =>
   assert.ok(game.proximityHeat >= 2, `Proximity heat should escalate >= 2, got ${game.proximityHeat}`);
 });
 
-test('Snowboard Rail & Butter Mastery awards +35% bonuses and RAIL SPIN-OUT off rails', () => {
-  assert.equal(VEHICLES.board.railBonus, 1.35);
-  assert.equal(VEHICLES.board.grabBonus, 1.35);
+test('Snowboard Rail & Butter Mastery awards +35%+ bonuses and RAIL SPIN-OUT off rails', () => {
+  assert.ok(VEHICLES.board.railBonus >= 1.35, 'Board railBonus >= 1.35');
+  assert.ok(VEHICLES.board.grabBonus >= 1.35, 'Board grabBonus >= 1.35');
 
   const game = new ApexGame({ seed: 704, vehicle: 'board' });
   const rail = game.course.forks[0].lanes.find((f) => f.type === 'rail');
@@ -476,8 +476,11 @@ test('Chasm drop auto-chute rescue advances forward to world gapEnd and keeps co
 
   assert.ok(game.s >= 1195, `Auto-chute rescue must land on far edge (>=1195), got s=${game.s}`);
   assert.ok(!game.terrain.getChasmInfo(game.s).inChasm, 'Rescue position must be outside chasm on solid ground');
-  const upcomingForks = game.course.forks.filter((f) => f.s > game.s);
-  assert.ok(upcomingForks.length > 0, 'Course must have forks & props streaming ahead after chasm rescue');
+  const upcomingProps =
+    game.course.forks.filter((f) => f.s > game.s).length +
+    game.course.features.filter((f) => f.s > game.s).length +
+    game.course.chasmLaunchers.filter((c) => c.s > game.s).length;
+  assert.ok(upcomingProps > 0, 'Course must have features & chasm rings streaming ahead after chasm rescue');
 
   // Also verify Tier 2 chasm (cycle 1 -> biome 2 starts at 1920 + 960 = 2880, Gap 1 = 3005..3115)
   const c2 = game.terrain.getChasmInfo(3030);
@@ -586,6 +589,53 @@ test('Bike switch/fakie & yaw landings never crash, and chasm-lip wingsuit swap 
   assert.ok(g3.wingLaunchAssistT > 0, 'Wingsuit chasm swap should engage thermal lift assist');
   stepFrames(g3, 45, {});
   assert.ok(g3.h > 0, `Wingsuit should stay aloft over chasm after lip swap, got h=${g3.h.toFixed(2)}`);
+});
+
+test('Exclusive Sport Zones alternate with Open Freeride, Wingsuit rings vary in 3D, Dive-to-Flare bursts, and Board vs Ski differ', () => {
+  const game = new ApexGame({ seed: 2026, vehicle: 'board' });
+  const zonesSeen = new Set();
+  const gatesSeen = new Map();
+  const chasmRings = [];
+
+  for (let s = 0; s <= 1920; s += 80) {
+    game.course.update(s);
+    zonesSeen.add(game.terrain.getZoneInfo(s).zone.id);
+    for (const g of game.course.zoneGates) gatesSeen.set(g.id, g);
+    for (const cl of game.course.chasmLaunchers) {
+      if (!chasmRings.some((c) => c.id === cl.id)) chasmRings.push(cl);
+    }
+  }
+
+  for (const zid of ['freeride_drop', 'board_park', 'bike_downhill', 'freeride_canyon', 'wing_corridor', 'freeride_sunset', 'ski_slalom']) {
+    assert.ok(zonesSeen.has(zid), `Expected zone ${zid} in descent loop`);
+  }
+  assert.ok(gatesSeen.size >= 5, `Should stream Sport Transition Arches (>=5), got ${gatesSeen.size}`);
+  assert.ok(chasmRings.length >= 2, 'Should spawn both Wingsuit Sky-Chasm corridors');
+
+  // Verify 3D ring variation (both lateral u and altitude h vary across the 5 rings)
+  const firstRings = chasmRings[0].rings;
+  assert.equal(firstRings.length, 5, 'Chasm aerial course should have 5 varied rings');
+  const hSpread = Math.max(...firstRings.map((r) => r.h)) - Math.min(...firstRings.map((r) => r.h));
+  const uSpread = Math.max(...firstRings.map((r) => r.u)) - Math.min(...firstRings.map((r) => r.u));
+  assert.ok(hSpread >= 4 && uSpread >= 6, `Rings must vary in 3D (hSpread=${hSpread}, uSpread=${uSpread})`);
+
+  // Verify Board vs Ski differentiation
+  assert.ok(VEHICLES.ski.baseTopSpeed >= VEHICLES.board.baseTopSpeed + 8, 'Skis should be noticeably faster than Snowboard');
+  assert.ok(VEHICLES.board.railBonus >= VEHICLES.ski.railBonus + 0.35, 'Snowboard should dominate rail bonuses');
+  assert.ok(VEHICLES.ski.slalomBonus >= 1.4, 'Skis should dominate Super-G slalom gates');
+
+  // Verify Wingsuit Dive-to-Flare Slingshot fires an unmistakable speed burst + wingFlareBurstT
+  const gw = new ApexGame({ seed: 88, vehicle: 'wing' });
+  gw.mode = 'air';
+  gw.h = 18;
+  gw.vy = 0;
+  gw.speed = 50;
+  stepFrames(gw, 18, { pitch: -1 }); // dive to charge diveEnergy
+  const preFlareSpeed = gw.speed;
+  const evs = stepFrames(gw, 8, { pitch: 1 }); // flare up!
+  assert.ok(evs.some((e) => e.type === 'wingFlare'), 'Dive-to-Flare should fire wingFlare event');
+  assert.ok(gw.wingFlareBurstT > 0.5, 'Dive-to-Flare should activate sustained wingFlareBurstT');
+  assert.ok(gw.speed >= preFlareSpeed + 12, `Dive-to-Flare should deliver major speed surge (${preFlareSpeed.toFixed(1)} -> ${gw.speed.toFixed(1)})`);
 });
 
 

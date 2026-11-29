@@ -393,7 +393,11 @@ function handleEvents(events) {
         hud.showToast(`SHIELD RESTORED! (${ev.source})`, '#10e88a', true);
         break;
       case 'biomeChange':
-        hud.showBiomeBanner(ev.name, ev.optimal);
+        // Handled cleanly by zoneChange so exclusive sport & freeride banners never duplicate
+        break;
+      case 'zoneChange':
+        audio.playSwap(true);
+        hud.showBiomeBanner(ev.name, ev.exclusive, ev.subtitle);
         break;
       case 'comboBank':
         if (ev.total >= 2000) {
@@ -417,9 +421,10 @@ function handleEvents(events) {
         hud.showToast('CARVE SLINGSHOT! +600', '#ffe12b', true);
         break;
       case 'wingFlare':
-        audio.playRing();
-        chaseCam.addShake(0.3);
-        particles.burst(rp.x, rp.y + 0.5, rp.z, 22, { color: 0x10ff96, speed: 14, up: 8, gravity: 4 });
+        audio.playApexIgnite();
+        chaseCam.addShake(0.45);
+        particles.burst(rp.x, rp.y + 0.5, rp.z, 34, { color: 0x10ff96, speed: 18, up: 9, gravity: 2 });
+        particles.burst(rp.x, rp.y + 0.4, rp.z + 0.6, 18, { color: 0x00f0ff, speed: 15, up: 6, gravity: 1 });
         hud.showToast('SKY FLARE SLINGSHOT! +750', '#10e88a', true);
         break;
       case 'bikePump':

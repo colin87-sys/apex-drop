@@ -1,6 +1,6 @@
 // APEX DROP — Deterministic Procedural Endless Mountain Terrain & Biome Spine
 
-import { BIOMES, TRACK } from './constants.js';
+import { BIOMES, TRACK, ZONES } from './constants.js';
 
 export class MountainTerrain {
   constructor(seed = 1337) {
@@ -35,6 +35,37 @@ export class MountainTerrain {
       remaining: len - localS,
       blend,
       tier,
+    };
+  }
+
+  /** Structured Sport Zone info (Exclusive Sport Leg vs Open Freeride) at distance `s` */
+  getZoneInfo(s) {
+    const safeS = Math.max(0, s);
+    const totalCycle = TRACK.biomeLength * BIOMES.length;
+    const cycle = Math.floor(safeS / totalCycle);
+    const posInCycle = safeS % totalCycle;
+    let idx = 0;
+    for (let i = 0; i < ZONES.length; i++) {
+      if (posInCycle >= ZONES[i].startS && posInCycle < ZONES[i].endS) {
+        idx = i;
+        break;
+      }
+    }
+    const zone = ZONES[idx];
+    const nextZone = ZONES[(idx + 1) % ZONES.length];
+    const remaining = zone.endS - posInCycle;
+    const worldStartS = cycle * totalCycle + zone.startS;
+    const worldEndS = cycle * totalCycle + zone.endS;
+    return {
+      zone,
+      nextZone,
+      zoneIndex: idx,
+      cycle,
+      localS: posInCycle - zone.startS,
+      remaining,
+      worldStartS,
+      worldEndS,
+      isExclusive: Boolean(zone.exclusive),
     };
   }
 

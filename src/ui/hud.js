@@ -181,7 +181,7 @@ export class ApexHud {
           <div id="apx-bb-sub" class="apx-bb-sub">OPTIMAL: DOWNHILL MTB [Q]</div>
         </div>
 
-        <!-- BOTTOM LEFT: 4-Vehicle Multi-Sport Dock + Optimal Swap Prompt + Vehicle Signature Micro-Gauge -->
+        <!-- BOTTOM LEFT: Mobile Quick-Swap Pill + 4-Vehicle Multi-Sport Dock + Optimal Swap Prompt -->
         <div class="apx-bottom-left">
           <div id="apx-swap-hint" class="apx-swap-hint hidden">
             <span class="apx-swap-key">Q</span>
@@ -194,6 +194,10 @@ export class ApexHud {
             </div>
             <div class="apx-vp-track"><div id="apx-vp-bar" class="apx-vp-bar"></div></div>
           </div>
+          <button id="apx-quick-swap" class="apx-quick-swap" title="Tap to Smart-Swap or Swipe to Cycle Ride">
+            <span id="apx-qs-ico" class="apx-qs-ico">${VEHICLE_ICONS.ski}</span>
+            <span id="apx-qs-lbl" class="apx-qs-lbl">SWAP</span>
+          </button>
           <div class="apx-vehicle-dock" id="apx-vehicle-dock">
             ${VEHICLE_ORDER.map((id) => {
               const v = VEHICLES[id];
@@ -215,7 +219,7 @@ export class ApexHud {
           <span><kbd>Q</kbd> SMART SWAP</span>
         </div>
 
-        <!-- BOTTOM RIGHT: Riders Republic Italic KM/H Speedometer + Jump/Trick, Mobile Quick-Swap & Nitro Boost -->
+        <!-- BOTTOM RIGHT: Riders Republic Italic KM/H Speedometer + Nitro Boost -->
         <div class="apx-bottom-right">
           <div class="apx-speed-wrap">
             <div class="apx-speed-unit">KM/H</div>
@@ -225,10 +229,6 @@ export class ApexHud {
             <button id="apx-jump-btn" class="apx-jump-btn" title="Press or Hold [SPACE] to Jump / Grab">
               <span>JUMP</span>
               <small>GRAB</small>
-            </button>
-            <button id="apx-quick-swap" class="apx-quick-swap" title="Tap to Smart-Swap or Swipe to Cycle Ride">
-              <span id="apx-qs-ico" class="apx-qs-ico">${VEHICLE_ICONS.ski}</span>
-              <span id="apx-qs-lbl" class="apx-qs-lbl">SWAP</span>
             </button>
             <button id="apx-boost-wrap" class="apx-boost-wrap" title="Hold [SHIFT] or 2nd Finger Anywhere for NITRO BOOST">
               <span class="apx-boost-tag">NITRO <kbd>SHIFT</kbd></span>
@@ -952,10 +952,10 @@ export class ApexHud {
     this.toastTimer = 1.5;
   }
 
-  showBiomeBanner(name, optimalId) {
+  showBiomeBanner(name, optimalId, customSub = null) {
     const veh = VEHICLES[optimalId];
     this.el.bbTitle.textContent = name;
-    this.el.bbSub.textContent = `OPTIMAL RIDE: ${veh ? veh.name : 'ANY'} [Q]`;
+    this.el.bbSub.textContent = customSub || `OPTIMAL RIDE: ${veh ? veh.name : 'ANY'} [Q]`;
     this.el.biomeBanner.classList.remove('hidden', 'show', 'fade-out');
     void this.el.biomeBanner.offsetWidth;
     this.el.biomeBanner.classList.add('show');

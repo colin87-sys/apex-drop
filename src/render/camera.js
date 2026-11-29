@@ -14,6 +14,9 @@ export class ChaseCamera {
     this.shakePhase = 0;
     this.airDutchSign = 1;
     this.titleAngle = 0.0;
+    this._wasBoosting = false;
+    this.boostKick = 0;
+    this.flareKick = 0;
   }
 
   addShake(amount) {
@@ -28,6 +31,9 @@ export class ChaseCamera {
     this.lookOffY = 1.2;
     this.roll = 0;
     this.shake = 0;
+    this._wasBoosting = false;
+    this.boostKick = 0;
+    this.flareKick = 0;
     this.update(game, riderPos, 1 / 60, 'play');
   }
 
@@ -81,15 +87,28 @@ export class ChaseCamera {
     const speedRatio = Math.max(0, Math.min(1, (game.speed - 28) / 55));
     const carve = game.carveIntensity || 0;
 
+    // Punchy Boost ignition G-force kick + Wingsuit Dive-to-Flare Slingshot camera surge!
+    if (game.boosting && !this._wasBoosting) {
+      this.boostKick = 1.0;
+      this.addShake(0.26);
+    }
+    this._wasBoosting = Boolean(game.boosting);
+    this.boostKick = Math.max(0, this.boostKick - dt * 2.8);
+
+    const flareActive = (game.wingFlareBurstT || 0) > 0;
+    const targetFlareKick = flareActive ? Math.min(1, game.wingFlareBurstT / 0.7) : 0;
+    this.flareKick += (targetFlareKick - this.flareKick) * Math.min(1, dt * (flareActive ? 14 : 4.5));
+
     // Remember steer direction on launch so Big-Air Dutch-tilt leans heroically into the jump
     if (game.mode === 'ground' && Math.abs(game.steerSmooth) > 0.12) {
       this.airDutchSign = game.steerSmooth >= 0 ? -1 : 1;
     }
 
     // Punchy tight Riders Republic / Steep athletic chase framing on snow & terracotta dirt
-    let targetBack = 6.4 + speedRatio * 1.1 + (game.boosting ? 0.25 : 0);
-    let targetUp = 2.45 - carve * 0.22 - (game.boosting ? 0.12 : 0);
-    let targetLookUp = 1.05;
+    const kickPullback = this.boostKick * 1.25 + this.flareKick * 1.45;
+    let targetBack = 6.4 + speedRatio * 1.1 + (game.boosting ? 0.45 : 0) + kickPullback;
+    let targetUp = 2.45 - carve * 0.22 - (game.boosting ? 0.16 : 0) - this.boostKick * 0.22;
+    let targetLookUp = 1.05 + this.flareKick * 0.65;
     let lookAhead = 33;
     let lateralLead = -game.steerSmooth * 1.15;
 
@@ -97,21 +116,21 @@ export class ChaseCamera {
       // Heroic Shredders / Riders Republic Big-Air close low-angle framing:
       // keeps the inverted grab silhouette commanding at 22-28% of screen height against the sky!
       const h = Math.max(0, game.h || 0);
-      targetBack = Math.min(7.4, 6.2 + h * 0.08);
+      targetBack = Math.min(7.8, 6.2 + h * 0.08 + kickPullback * 0.6);
       targetUp = 1.2 - Math.min(0.4, h * 0.025);
       targetLookUp = 0.9 - Math.min(0.45, h * 0.025);
       lookAhead = 34;
       lateralLead = -game.steerSmooth * 1.15 + this.airDutchSign * Math.min(0.55, h * 0.04);
     } else if (isWingAir) {
       // Sweeping Steep / Riders Republic wingsuit dive framing with deep horizon sightline
-      targetBack = 6.6 + (game.proximityActive ? -0.95 : 0.65);
-      targetUp = 2.0 - (game.proximityActive ? 0.22 : 0);
-      targetLookUp = -0.35;
+      targetBack = 6.6 + (game.proximityActive ? -0.95 : 0.65) + kickPullback;
+      targetUp = 2.0 - (game.proximityActive ? 0.22 : 0) - this.flareKick * 0.35;
+      targetLookUp = -0.35 + this.flareKick * 0.85;
       lookAhead = 48;
       lateralLead = -game.steerSmooth * 1.5;
     } else if (game.mode === 'rail') {
       // Punchy close-up rail grind framing to showcase cyan sparks & stylish balance
-      targetBack = 6.0;
+      targetBack = 6.0 + this.boostKick * 0.7;
       targetUp = 2.25;
       targetLookUp = 1.0;
       lookAhead = 30;
@@ -162,7 +181,7 @@ export class ChaseCamera {
     // Dynamic carve banking + responsive Big-Air Dutch-angle tilt + sweeping Wingsuit roll!
     let targetRoll = -game.steerSmooth * 0.065;
     if (isWingAir) {
-      targetRoll = -game.steerSmooth * 0.15;
+      targetRoll = -game.steerSmooth * 0.16;
     } else if (isBigAir) {
       const airLift = Math.min(1, Math.max(0, (game.h || 0) - 1.0) / 8.5);
       const dutch = this.airDutchSign * (0.05 + airLift * 0.08);
@@ -173,15 +192,17 @@ export class ChaseCamera {
     this.roll += (targetRoll - this.roll) * Math.min(1, dt * 7.2);
     this.camera.rotation.z += this.roll;
 
-    // Speed + Boost + APEX Overdrive + Proximity Skim FOV Warp (tighter in Big Air for heroic scale!)
+    // Speed + Boost Kick + Dive-to-Flare Slingshot + APEX Overdrive + Proximity Skim FOV Warp!
     const targetFov =
       62 +
       speedRatio * 12.5 +
       (isBigAir ? -3.0 : 0) +
-      (game.boosting ? 5.0 : 0) +
-      (game.apexActiveT > 0 ? 6.0 : 0) +
+      (game.boosting ? 6.5 : 0) +
+      this.boostKick * 7.5 +
+      this.flareKick * 10.5 +
+      (game.apexActiveT > 0 ? 5.5 : 0) +
       (game.proximityActive ? 4.5 : 0);
-    this.fov += (targetFov - this.fov) * Math.min(1, dt * 6.2);
+    this.fov += (targetFov - this.fov) * Math.min(1, dt * (this.boostKick > 0.2 || this.flareKick > 0.2 ? 12.0 : 6.2));
     this.camera.fov = this.fov;
     this.camera.updateProjectionMatrix();
   }
