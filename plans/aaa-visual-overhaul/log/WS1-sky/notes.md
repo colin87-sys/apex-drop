@@ -37,11 +37,47 @@
   uSkyGlow (w = sky intensity), uFogRGB (w = max fog), uInscatterStrength, uDeck, uAbyssRange,
   uAbyssAmount. Old ones unchanged (uFogColor now = horizon colour).
 
+## Round 2 (this round)
+- Merged aaa/best/ws2-light (WS2 now: renderer.toneMapping = None, own Neutral tone map + grade
+  in post, procedural starburst in post). So sky/tonemap.js now only sRGB-decodes; colours are
+  tuned BY EYE against WS2's grade (it boosts saturation: authored #1f74e4 came out #006eff, so
+  alpine sky colours are authored desaturated, e.g. zenith #3d82d6 -> screen ~#1973eb).
+- NEW far ranges baked into the dome (r1-1): tools/envgen/skypano.py (numpy, ~25 s/biome)
+  column-raycasts an analytic heightfield per biome (ridged peaks / stepped mesas), 6-70 km, 2x2
+  SS, earth curvature, normals by central differences scaled with distance, sun shadows + AO on a
+  100 m grid, baked lighting with each biome's sun (KEEP IN SYNC with params.js sun az/el).
+  Writes public/assets/env/<biome>/skypano.webp (2560x256 RGBA, lit*0.5 sRGB + coverage) and
+  skypanod.png (1280x128 log distance, dilated). Strip: az -105..105, el -10..12 (PANO_AZ/EL in
+  sky/pano.js must match). Inside 4.5-7 km the field drops to a valley floor (WS3's vista owns
+  1-6 km: tools/envgen/terrain-vista.mjs on aaa/ws3-terrain, r1 = 5.6 km).
+  sky/pano.js: SkyPano loads + binds current/next biome textures (cross-fade on blend), GLSL
+  apexPano(): live aerial perspective (panoHaze per km x exp(-alt/panoHazeHeight), uFogRGB blue
+  shift, fog colour = apexSkyBase + in-scatter), valley mist by altitude (panoMistTop/Soft/
+  Amount/panoMist). 0 draws; ~16 MB texture memory for 4 biomes (with mips).
+- Dome order now: sky -> cirrus/altocumulus -> cumulus bank -> far ranges -> cloud sea (only in
+  front of ranges whose ground lies below the sea crowns) -> sun disc.
+- Sun disc (r1-2): measured on the image plane (view-space tangent distance x cos), so it is
+  round at any FOV; fwidth AA, limb darkening, warm golden halo (sunGlow, coronaTight). Dome
+  starburst removed (WS2 post does it).
+- Cloud sea: heightfield slab traced 7 (LQ 4) steps (seaThick, seaRelief, seaHaze); billows =
+  sqrt(n - cover) domes + cauliflower fluff. Chasm seaDepth 600 (was 140: grazing view looked
+  like water). The volume look comes mostly from the instanced cards (chasm cardDensity 0.85).
+- Altocumulus for sunset: low stretch, low-frequency coverage noise (no repeating clumps), rim
+  lighting from the density derivative toward the sun, dark cores. Alpine cirrus: one faint wisp.
+- apexSkyBase: the warm horizon under the sun now also holds back the mid colour (warm*0.6), so
+  the sun side of a low-sun sky stays orange/gold higher up (affects fog colour too).
+- Cards off in alpine/sunset (read as mirrored clouds on water); mist sheets off in chasm and
+  canyon (streaky slabs).
+
 ## Sun directions (azimuth from -Z, + right; elevation)
 alpine 52/33 (front-right, shadows fall left toward camera), canyon -45/57, chasm 33/14.5
 (lands at the target's 1455,40 in H3), sunset -47/10.5 (left, just above the kicker deck in H4;
 -40 was hidden behind the legacy lane flag). Hero camera matrices: scratch script staged shots
 and read gfx.camera; H4 camera is lower than the target's so the true horizon is hidden by deck.
+
+## Budget (round 2)
+sky = 2-3 main draws (dome incl. far ranges, mist, cards). Gate passed: gated high 40-71,
+medium 35-66. No new programs (pano lives in the dome shader).
 
 ## Budget (round 1)
 sky = 3 main draws (dome, mist, cards; 2 in canyon), ~3.7k tris. Gate passed high+medium.
@@ -54,7 +90,22 @@ Programs +7..9 (dome, env dome, mist, cards, PMREM internals, envmap variants of
 - First card shape used q.y = 2*uv.y: dome only in the bottom third -> invisible.
 - envIntensity 0.65-0.7 + HDR sky turned snow lavender/pink in chasm -> 0.35-0.55.
 
+## Tried / did not work (round 2)
+- Dome cloud sea with sharp billow plateaus (clamp then sqrt) or strong lit/shade relief read as
+  rippling water at grazing angles; seen from 140 m above even worse. Kept it soft (seaRelief
+  -0.3 in chasm) and let the cards carry the heaps.
+- First panorama march started at 6 km: everything below the first sample became vertical
+  streak walls -> start at 1.5 km over a low valley floor.
+
 ## Next
+- Cloud sea still the weakest piece (cloud_sea_sun crop): try a second card band farther out
+  (bigger cards on a coarser grid), card shading with warm crowns / violet bases, and darker
+  abyss gaps between cards; maybe bake a cloud-sea strip into the panorama near the horizon.
+- Once WS3's vista lands (1-6 km), re-check overlap: lower/haze my first layer if it competes;
+  alpine/sunset pano peaks are kept <= ~6-8 deg so WS3's massifs lead.
+- Canyon: mesas a bit pink/washed; target wants saturated red near, blue-violet far.
+- Ask WS2 for a forward display curve (setDisplayCurve) so authored colours land exactly.
+
 - Cumulus bank: rounder billows (abs-noise / worley channel), flatter bases, depth layering;
   the chasm cloud sea near the horizon still reads flat/streaky (plane projection at grazing
   angle) -> more card coverage, maybe a second card band farther out.

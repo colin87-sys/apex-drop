@@ -5,7 +5,8 @@
 //   update(frame)           frame = { cameraPos, biomeInfo, time }
 //   environment             the PMREM texture assigned to scene.environment
 //
-// Draws (budget category 'sky', 4 main / 0 shadow): sky dome (1), mist slices (1), cloud cards (1).
+// Draws (budget category 'sky', 4 main / 0 shadow): sky dome (1, incl. the baked far ranges of
+// sky/pano.js), mist slices (1), cloud cards (1).
 // Per frame it blends the per-biome parameters of sky/params.js across biome borders
 // (biomeInfo.blend) and writes them to the shared atmosphere uniforms (core/atmosphere.js) that
 // the fog/aerial chunk in every lit material reads, and to its own dome/mist uniforms.
@@ -20,6 +21,7 @@ import { displayToScene } from './tonemap.js';
 import { makeSkyMaterial, makeSkyUniforms } from './dome.js';
 import { MistLayers } from './mist.js';
 import { CloudCards } from './cards.js';
+import { SkyPano } from './pano.js';
 
 const DEG = Math.PI / 180;
 const COLOR_KEYS = Object.keys(SKY_DEFAULTS).filter((k) => typeof SKY_DEFAULTS[k] === 'string');
@@ -56,6 +58,7 @@ export class NextSky {
     this.uniforms.uZenith = atmosphere.uSkyZenith;
     this.uniforms.uHorizon = atmosphere.uSkyHorizon;
 
+    this.pano = new SkyPano(this.uniforms);
     this.material = makeSkyMaterial(this.uniforms, { lq });
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(100, 48, 24), this.material);
     this.mesh.name = 'sky:dome';
@@ -141,7 +144,12 @@ export class NextSky {
     U.uSeaLit.value.copy(c.seaLit);
     U.uSeaShade.value.copy(c.seaShade);
     U.uSeaGap.value.copy(c.seaGap);
-    U.uSun.value.set(n.sunDisc, Math.cos(n.sunSize * DEG), n.coronaTight, n.starburst);
+    U.uSeaShape.value.set(n.seaThick, n.seaRelief, n.seaHaze, 0);
+    U.uSun.value.set(n.sunDisc, n.sunSize * DEG, n.coronaTight, 0);
+    U.uSunGlowCol.value.copy(c.sunGlow);
+    U.uPanoFx.value.set(U.uPanoFx.value.x, n.panoGain, n.panoHaze, n.panoHazeHeight);
+    U.uPanoMist.value.set(n.panoMistTop, n.panoMistSoft, n.panoMistAmount, n.panoAmount);
+    U.uPanoMistCol.value.copy(c.panoMist);
 
     this.mist.uniforms.uMistColor.value.copy(c.mistColor);
     this.mist.set(n.mistAmount, n.mistCover, n.mistNear, n.mistFar, n.mistOffset, n.mistSpacing);
@@ -183,6 +191,7 @@ export class NextSky {
         this._blendKey = key;
         this._blend(this._get(info.biome.id), this._get(info.nextBiome.id), t);
       }
+      this.pano.update(info.biome.id, info.nextBiome.id, t);
       // Regenerate the environment only on biome change or every quarter of a border blend.
       const envKey = info.biome.id + '|' + info.nextBiome.id + '|' + Math.round(t * 4);
       if (envKey !== this._envKey) {
