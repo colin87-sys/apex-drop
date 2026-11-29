@@ -44,6 +44,11 @@ export function chainHook(mat, key, fn) {
   const ud = mat.userData;
   if (!ud.__hooks) {
     ud.__hooks = [];
+    // Keep a hook the material's creator assigned directly (e.g. the rider's vertex-colour
+    // emissive in wearables.js): it becomes the first link of the chain instead of being lost.
+    if (Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile') && typeof mat.onBeforeCompile === 'function') {
+      ud.__hooks.push({ key: 'own', fn: mat.onBeforeCompile });
+    }
     const base = mat.customProgramCacheKey ? mat.customProgramCacheKey.bind(mat) : () => '';
     mat.onBeforeCompile = function (shader, renderer) {
       for (const h of ud.__hooks) h.fn.call(this, shader, renderer);
@@ -66,6 +71,7 @@ export function wrapExternalHook(mat, key) {
   const external = mat.onBeforeCompile;
   const hooks = mat.userData.__hooks || [];
   mat.userData.__hooks = null;
+  delete mat.onBeforeCompile; // captured above; do not let chainHook capture it twice as 'own'
   chainHook(mat, key, function (shader, renderer) {
     external.call(this, shader, renderer);
   });
