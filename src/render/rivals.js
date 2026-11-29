@@ -2,6 +2,23 @@
 
 import * as THREE from 'three';
 import { createRadialGlowTexture } from './textures.js';
+import {
+  BOTTOMS,
+  COLOURWAYS,
+  FEET,
+  HEADGEAR,
+  TOPS,
+  getColourway,
+  getHeadgear,
+  normalizeOutfit,
+} from '../meta/customization.js';
+import {
+  HEADGEAR_MOUNT_Y,
+  WEARABLES_BASE_PATH,
+  applyColourwayToGroup,
+  instantiateAssetGroup,
+  loadMergedAssetBuckets,
+} from './wearables.js';
 
 const HERO_POOL_SIZE = 8;
 const MAX_INSTANCES = 64;
@@ -10,6 +27,30 @@ const DEFAULT_PALETTES = [
   0x38f57b, 0xff2e93, 0x00d4ff, 0xffc400,
   0xff6b2b, 0xb967ff, 0x10e88a, 0xff4d6d,
 ];
+
+function hashRivalId(id) {
+  if (typeof id === 'number' && Number.isFinite(id)) return Math.abs(Math.floor(id));
+  const s = String(id || '0');
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+function getDeterministicBotOutfit(rivalId) {
+  const h = hashRivalId(rivalId);
+  const head = HEADGEAR[(h * 3 + 1) % HEADGEAR.length].id;
+  return normalizeOutfit({
+    head,
+    headgear: head,
+    top: TOPS[(h * 5 + 2) % TOPS.length].id,
+    bottom: BOTTOMS[(h * 7 + 3) % BOTTOMS.length].id,
+    feet: FEET[(h * 11 + 4) % FEET.length].id,
+    colourway: COLOURWAYS[(h * 13 + 2) % COLOURWAYS.length].id,
+  });
+}
 
 function createDeltaWingGeometry() {
   const geo = new THREE.BufferGeometry();
@@ -190,6 +231,11 @@ export class RivalPackView {
     visor.position.set(0, 1.54, -0.17);
     bodyPivot.add(visor);
 
+    // Modular Blender headgear mount (uses shared pooled colourway materials, 0 extra materials)
+    const headMount = new THREE.Group();
+    headMount.position.set(0, HEADGEAR_MOUNT_Y, 0);
+    bodyPivot.add(headMount);
+
     // 4 lightweight vehicle silhouettes
     const vehicles = {};
 
@@ -284,6 +330,13 @@ export class RivalPackView {
       root,
       rotPivot,
       bodyPivot,
+      helmet,
+      visor,
+      headMount,
+      customHeadNode: null,
+      headgearId: '',
+      colourwayId: '',
+      headToken: 0,
       vehicles,
       wheels,
       marker,
@@ -298,6 +351,52 @@ export class RivalPackView {
       leanSmooth: 0,
       tumblePhase: 0,
     };
+  }
+
+  _syncUnitOutfit(unit, outfit) {
+    if (!outfit) return;
+    const headSpec = getHeadgear(outfit.head || outfit.headgear);
+    const cwSpec = getColourway(outfit.colourway);
+    const targetHead = headSpec.id;
+    const targetCw = cwSpec.id;
+
+    if (unit.headgearId === targetHead) {
+      if (unit.colourwayId !== targetCw) {
+        unit.colourwayId = targetCw;
+        if (unit.customHeadNode) {
+          applyColourwayToGroup(unit.customHeadNode, targetCw);
+        }
+      }
+      return;
+    }
+
+    unit.headgearId = targetHead;
+    unit.colourwayId = targetCw;
+    const token = ++unit.headToken;
+    const url = `${WEARABLES_BASE_PATH}${headSpec.file}`;
+
+    loadMergedAssetBuckets(url)
+      .then((buckets) => {
+        if (token !== unit.headToken) return;
+        if (unit.customHeadNode) {
+          unit.headMount.remove(unit.customHeadNode);
+        }
+        const nextNode = instantiateAssetGroup(buckets, unit.colourwayId, `RivalHead_${targetHead}`);
+        // Keep Hero-LOD rivals lightweight on mobile (no extra shadow-pass draw calls)
+        nextNode.traverse((child) => {
+          if (child.isMesh) {
+            child.castShadow = false;
+            child.receiveShadow = false;
+          }
+        });
+        unit.headMount.add(nextNode);
+        unit.customHeadNode = nextNode;
+        unit.helmet.visible = false;
+        unit.visor.visible = false;
+      })
+      .catch(() => {
+        // Keep procedural helmet fallback visible if offline/Node
+      });
   }
 
   _getNameTexture(label, accentHex = '#00e5ff') {
@@ -417,8 +516,13 @@ export class RivalPackView {
       const isLeader = game.massDrop && r.id === leaderId;
       unit.root.visible = true;
 
+      // Sync custom modular headgear + colourway (human synced outfit or deterministic bot style)
+      const rivalOutfit = r.outfit || getDeterministicBotOutfit(r.id);
+      this._syncUnitOutfit(unit, rivalOutfit);
+
       // Dynamically sync unit colors (zero allocation)
-      const colVal = r.color || DEFAULT_PALETTES[r.id % DEFAULT_PALETTES.length];
+      const cwPrimary = rivalOutfit ? getColourway(rivalOutfit.colourway).primary : null;
+      const colVal = r.isHuman && r.color ? r.color : cwPrimary || r.color || DEFAULT_PALETTES[hashRivalId(r.id) % DEFAULT_PALETTES.length];
       if (unit.lastColor !== colVal) {
         unit.lastColor = colVal;
         this._tmpColor.set(colVal);

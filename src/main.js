@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { ApexGame } from './sim/game.js';
-import { TICK, VEHICLES } from './sim/constants.js';
+import { TICK, TRACK, VEHICLES } from './sim/constants.js';
 import { SkyDome } from './render/sky.js';
 import { MountainWorld } from './render/world.js';
 import { RiderRig } from './render/rider.js';
@@ -11,10 +11,20 @@ import { TrailTracks } from './render/tracks.js';
 import { ParticleSystem } from './render/particles.js';
 import { PostPipeline } from './render/post.js';
 import { ChaseCamera } from './render/camera.js';
+import { LobbyStage } from './render/lobbyStage.js';
+import {
+  computeOptimalDpr,
+  getRendererOptions,
+  getShadowConfig,
+  isMobileDevice,
+  snapShadowTargetToTexels,
+} from './render/perfConfig.js';
 import { SynthAudio } from './audio/synthAudio.js';
 import { InputController } from './input/controls.js';
 import { ApexHud } from './ui/hud.js';
+import { CharacterLobbyUI } from './ui/lobby.js';
 import { ProgressionStore } from './meta/progression.js';
+import { loadOutfit, normalizeOutfit, saveOutfit } from './meta/customization.js';
 import { getUrlRoomCode, MultiplayerClient, sanitizePlayerName } from './net/multiplayer.js';
 
 const STORAGE_KEY = 'apexdrop.best.v1';
@@ -53,18 +63,18 @@ function savePlayerName(name) {
 }
 
 const app = document.getElementById('app');
+const isMobile = isMobileDevice();
+const shadowCfg = getShadowConfig(isMobile);
 
 // ---------- WebGL Scene & Sunlit Alpine Lighting ----------
 const canvas = document.createElement('canvas');
 canvas.className = 'apx-canvas';
 app.appendChild(canvas);
 
-const renderer = new THREE.WebGLRenderer({
-  canvas,
-  antialias: true,
-  powerPreference: 'high-performance',
-});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const renderer = new THREE.WebGLRenderer(getRendererOptions(canvas, true));
+renderer.setPixelRatio(
+  computeOptimalDpr(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1, isMobile)
+);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.04;
@@ -78,30 +88,52 @@ scene.fog = fog;
 const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.3, 1800);
 scene.add(camera);
 
-// Crisp sunlit key light with real-time alpine shadows + sky/snow hemisphere fill light
+// Crisp sunlit key light with tight texel-snapped hero shadows + sky/snow hemisphere fill light
 const hemiLight = new THREE.HemisphereLight('#98c3f5', '#c9def5', 1.1);
 scene.add(hemiLight);
 
 const sunLight = new THREE.DirectionalLight('#fff6d8', 2.25);
 sunLight.position.set(80, 120, -140);
 sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(2048, 2048);
-sunLight.shadow.camera.near = 20;
-sunLight.shadow.camera.far = 360;
-sunLight.shadow.camera.left = -52;
-sunLight.shadow.camera.right = 52;
-sunLight.shadow.camera.top = 52;
-sunLight.shadow.camera.bottom = -52;
-sunLight.shadow.bias = -0.0006;
-sunLight.shadow.normalBias = 0.04;
+sunLight.shadow.mapSize.set(shadowCfg.mapSize, shadowCfg.mapSize);
+sunLight.shadow.camera.near = shadowCfg.near;
+sunLight.shadow.camera.far = shadowCfg.far;
+sunLight.shadow.camera.left = -shadowCfg.frustumHalf;
+sunLight.shadow.camera.right = shadowCfg.frustumHalf;
+sunLight.shadow.camera.top = shadowCfg.frustumHalf;
+sunLight.shadow.camera.bottom = -shadowCfg.frustumHalf;
+sunLight.shadow.bias = shadowCfg.bias;
+sunLight.shadow.normalBias = shadowCfg.normalBias;
 scene.add(sunLight);
 scene.add(sunLight.target);
+
+const _snappedSunTarget = new THREE.Vector3();
+function updateHeroSunShadow(targetPos) {
+  if (!targetPos) return;
+  const sunDir = sky.uniforms.uSunDir.value;
+  snapShadowTargetToTexels(
+    _snappedSunTarget,
+    targetPos,
+    sunDir,
+    shadowCfg.frustumHalf,
+    shadowCfg.mapSize
+  );
+  sunLight.target.position.copy(_snappedSunTarget);
+  sunLight.position.set(
+    _snappedSunTarget.x + sunDir.x * 110,
+    _snappedSunTarget.y + sunDir.y * 110 + 28,
+    _snappedSunTarget.z + sunDir.z * 110
+  );
+  sunLight.target.updateMatrixWorld();
+}
 
 const post = new PostPipeline(renderer, scene, camera);
 
 function handleResize() {
   const w = window.innerWidth;
   const h = window.innerHeight;
+  const dpr = computeOptimalDpr(w, h, window.devicePixelRatio || 1, isMobile);
+  renderer.setPixelRatio(dpr);
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
@@ -111,12 +143,13 @@ window.addEventListener('resize', handleResize);
 handleResize();
 
 // ---------- Game State & Subsystems ----------
-let uiState = 'title'; // 'title' | 'play' | 'pause' | 'results'
+let uiState = 'title'; // 'title' | 'lobby' | 'play' | 'pause' | 'results'
 const progression = new ProgressionStore();
 let bestScore = Math.max(loadBest(), progression.bestScore || 0);
 let pbRecordBroken = false;
 const urlRoomCode = getUrlRoomCode();
 let playerName = loadPlayerName();
+let playerOutfit = loadOutfit();
 let selectedVehicle = 'board';
 let selectedMode = 'live'; // 'live' (default: 32-player cloud lobby + bot backfill) | 'mass32' | 'mass64' | 'solo'
 let runSeed = 1337;
@@ -130,21 +163,37 @@ function getModeOpts(mode = selectedMode) {
 const game = new ApexGame({ seed: runSeed, vehicle: selectedVehicle, ...getModeOpts(selectedMode) });
 const sky = new SkyDome(scene);
 const world = new MountainWorld(scene, game.terrain);
-const rider = new RiderRig(scene);
+const rider = new RiderRig(scene, { outfit: playerOutfit, vehicle: selectedVehicle });
 const rivalsView = new RivalPackView(scene);
 const tracks = new TrailTracks(scene);
 const particles = new ParticleSystem(scene);
 const chaseCam = new ChaseCamera(camera);
+const lobbyStage = new LobbyStage(scene, canvas);
 const audio = new SynthAudio();
 const controls = new InputController(canvas);
 const mp = new MultiplayerClient({
   playerName,
+  outfit: playerOutfit,
   onStatusChange: (info) => {
     if (selectedMode === 'live') {
       hud.setMultiplayerStatus(info);
     }
   },
 });
+
+function applyPlayerOutfit(nextOutfit, playSfx = false, bounceStage = false) {
+  playerOutfit = saveOutfit(normalizeOutfit(nextOutfit));
+  rider.setOutfit(playerOutfit);
+  mp.setOutfit(playerOutfit);
+  if (lobbyUI) lobbyUI.setState(playerOutfit, selectedVehicle);
+  if (bounceStage && lobbyStage.active) {
+    lobbyStage.triggerSwapBounce();
+  }
+  if (playSfx) {
+    audio.unlock();
+    audio.playSwap(true);
+  }
+}
 
 function applyRiderLivery(livery) {
   if (!livery) return;
@@ -166,9 +215,11 @@ const hud = new ApexHud(app, {
     selectedVehicle = vehId;
     game.vehicle = vehId;
     game.swapFlashT = 0.4;
+    if (lobbyUI) lobbyUI.setState(playerOutfit, selectedVehicle);
     audio.unlock();
     audio.playSwap(false);
   },
+  onOpenLobby: () => openLobby(),
   onSelectMode: (mode) => {
     selectedMode = mode || 'mass32';
     if (selectedMode === 'live') {
@@ -251,6 +302,27 @@ const hud = new ApexHud(app, {
   },
 });
 
+const lobbyUI = new CharacterLobbyUI(app, {
+  outfit: playerOutfit,
+  vehicle: selectedVehicle,
+  callbacks: {
+    onOutfitChange: (nextOutfit, isWacky) => {
+      applyPlayerOutfit(nextOutfit, true, true);
+      if (isWacky) audio.playPop(true);
+    },
+    onVehicleChange: (vehId) => {
+      selectedVehicle = vehId;
+      game.vehicle = vehId;
+      hud.setSelectedStartVehicle(vehId);
+      lobbyStage.triggerSwapBounce();
+      audio.unlock();
+      audio.playSwap(false);
+    },
+    onDropIn: (vehId) => startRun(vehId || selectedVehicle),
+    onClose: () => closeLobby(),
+  },
+});
+
 controls.isGameplayActive = () => uiState === 'play';
 
 hud.setBestScore(bestScore);
@@ -267,6 +339,7 @@ if (selectedMode === 'live') {
 controls.onPauseToggle = () => {
   if (uiState === 'play') togglePause();
   else if (uiState === 'pause') resumeRun();
+  else if (uiState === 'lobby') closeLobby();
 };
 controls.onMuteToggle = () => {
   audio.unlock();
@@ -284,13 +357,44 @@ controls.onStartOrRestart = () => {
   return false;
 };
 
+function openLobby() {
+  audio.unlock();
+  audio.playSwap(true);
+  uiState = 'lobby';
+  game.s = 0;
+  game.u = 0;
+  game.h = 0;
+  game.mode = 'ground';
+  game.vehicle = selectedVehicle;
+  rider.setLobbyMode(true);
+  rider.update(game, 0.016);
+  lobbyStage.setActive(true, rider.root.position);
+  lobbyStage.snapCamera(rider, camera, selectedVehicle);
+  lobbyUI.setState(playerOutfit, selectedVehicle);
+  lobbyUI.setVisible(true);
+  hud.setState('lobby');
+}
+
+function closeLobby() {
+  lobbyStage.setActive(false);
+  lobbyUI.setVisible(false);
+  rider.setLobbyMode(false);
+  rider.root.scale.setScalar(1.24);
+  showTitle();
+}
+
 function startRun(vehId = selectedVehicle) {
   audio.unlock();
   if (document.activeElement && document.activeElement.blur) {
     document.activeElement.blur();
   }
   window.focus();
+  lobbyStage.setActive(false);
+  lobbyUI.setVisible(false);
+  rider.setLobbyMode(false);
+  rider.root.scale.setScalar(1.24);
   selectedVehicle = vehId;
+  hud.setSelectedStartVehicle(selectedVehicle);
   pbRecordBroken = false;
   lastOvertakeSfxT = -1;
   runSeed =
@@ -332,10 +436,15 @@ function startRun(vehId = selectedVehicle) {
 }
 
 function showTitle() {
+  lobbyStage.setActive(false);
+  lobbyUI.setVisible(false);
+  rider.setLobbyMode(false);
+  rider.root.scale.setScalar(1.24);
   uiState = 'title';
   tracks.clear();
   game.reset(selectedVehicle, runSeed, getModeOpts(selectedMode));
   world.terrain = game.terrain;
+  hud.setSelectedStartVehicle(selectedVehicle);
   hud.setBestScore(bestScore);
   hud.setProgression(progression);
   hud.setState('title');
@@ -638,7 +747,21 @@ function handleEvents(events) {
 window.__apexDrop = {
   game,
   progression,
+  rider,
+  lobbyStage,
+  lobbyUI,
   getState: () => uiState,
+  openLobby,
+  closeLobby,
+  setOutfit: (outfit) => applyPlayerOutfit(outfit, false, true),
+  setLobbyTab: (tab) => lobbyUI.setTab(tab),
+  setVehicle: (vehId) => {
+    selectedVehicle = vehId;
+    game.vehicle = vehId;
+    hud.setSelectedStartVehicle(vehId);
+    lobbyUI.setState(playerOutfit, vehId);
+    if (lobbyStage.active) lobbyStage.triggerSwapBounce();
+  },
   startRun,
   swapVehicle: (v) => game.swapVehicle(v),
   snapCamera: () => {
@@ -708,9 +831,27 @@ function frame(now) {
     particles.update(rawDt, camera, game);
     chaseCam.update(game, rider.root.position, rawDt, 'play');
     sky.update(camera.position, game.getBiomeInfo(), sunLight, hemiLight, fog);
+    updateHeroSunShadow(rider.root.position);
     post.setApexIntensity(game.apexActiveT > 0 ? 1 : 0);
     hud.update(game, rawDt);
     audio.update(game, rawDt, true);
+  } else if (uiState === 'lobby') {
+    // 3D Interactive Alpine Festival Character Customization Stage
+    game.time += rawDt;
+    game.s = 0;
+    game.u = 0;
+    game.h = 0;
+    game.mode = 'ground';
+    game.vehicle = selectedVehicle;
+    game.steerSmooth = 0;
+    game.carveIntensity = 0;
+    world.update(game, rawDt);
+    rider.update(game, rawDt);
+    lobbyStage.update(rawDt, rider, camera, selectedVehicle);
+    sky.update(camera.position, game.getBiomeInfo(), sunLight, hemiLight, fog);
+    updateHeroSunShadow(rider.root.position);
+    post.setApexIntensity(0);
+    audio.update(game, rawDt, false);
   } else if (uiState === 'title') {
     // Rider poised at the sunlit summit start gate, ready to drop in!
     game.time += rawDt;
@@ -726,6 +867,7 @@ function frame(now) {
     particles.update(rawDt, camera, game);
     chaseCam.update(game, rider.root.position, rawDt, 'title');
     sky.update(camera.position, game.getBiomeInfo(), sunLight, hemiLight, fog);
+    updateHeroSunShadow(rider.root.position);
     post.setApexIntensity(0);
     audio.update(game, rawDt, false);
   } else {
@@ -742,5 +884,6 @@ world.update(game, 0.016);
 rider.update(game, 0.016);
 chaseCam.update(game, rider.root.position, 0.016, 'title');
 sky.update(camera.position, game.getBiomeInfo(), sunLight, hemiLight, fog);
+updateHeroSunShadow(rider.root.position);
 
 requestAnimationFrame(frame);

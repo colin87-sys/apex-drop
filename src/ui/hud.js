@@ -355,6 +355,10 @@ export class ApexHud {
                 <span class="apx-mp-dot"></span>
                 <span id="apx-mp-text">LIVE LOBBY</span>
               </button>
+              <button type="button" id="apx-btn-locker" class="apx-locker-btn" title="Customize Rider Archetype, Wacky Headgear, Colourway & Vehicle">
+                <span class="apx-locker-ico">✦</span>
+                <span>LOCKER / CUSTOMIZE</span>
+              </button>
               <button id="apx-btn-play" class="apx-primary-btn">DROP IN &nbsp;▸</button>
             </div>
           </div>
@@ -552,6 +556,12 @@ export class ApexHud {
       });
     }
 
+    const lockerBtn = this.layer.querySelector('#apx-btn-locker');
+    if (lockerBtn) {
+      lockerBtn.addEventListener('click', () => {
+        if (this.cb.onOpenLobby) this.cb.onOpenLobby();
+      });
+    }
     this.layer.querySelector('#apx-btn-play').addEventListener('click', () => this.cb.onPlay(this.selectedStartVehicle));
     this.layer.querySelector('#apx-btn-pause').addEventListener('click', () => this.cb.onPause());
     this.layer.querySelector('#apx-btn-resume').addEventListener('click', () => this.cb.onResume());
@@ -694,6 +704,13 @@ export class ApexHud {
 
   setBestScore(best) {
     this.el.bestPill.textContent = `BEST: ${Math.round(best).toLocaleString()} PTS`;
+  }
+
+  setSelectedStartVehicle(vehId) {
+    this.selectedStartVehicle = vehId || 'board';
+    this.layer.querySelectorAll('.apx-pick-card').forEach((b) => {
+      b.classList.toggle('selected', b.dataset.pick === this.selectedStartVehicle);
+    });
   }
 
   setSelectedMode(mode) {

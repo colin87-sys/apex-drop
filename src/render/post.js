@@ -5,6 +5,7 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { computeOptimalDpr, isMobileDevice } from './perfConfig.js';
 
 const BASE_THRESHOLD = 0.94;
 const BASE_STRENGTH = 0.22;
@@ -22,24 +23,31 @@ export class PostPipeline {
     this.outputPass = null;
     this.renderTarget = null;
     this.apexIntensity = 0;
+    this.isMobile = isMobileDevice();
 
     try {
       const size = new THREE.Vector2();
       renderer.getSize(size);
-      const w = Math.max(1, Math.floor(size.x || window.innerWidth || 1280));
-      const h = Math.max(1, Math.floor(size.y || window.innerHeight || 720));
-      const pr = Math.min(renderer.getPixelRatio ? renderer.getPixelRatio() : 1, 2);
+      const fallbackW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+      const fallbackH = typeof window !== 'undefined' ? window.innerHeight : 720;
+      const w = Math.max(1, Math.floor(size.x || fallbackW || 1280));
+      const h = Math.max(1, Math.floor(size.y || fallbackH || 720));
+      const rawDpr = renderer.getPixelRatio
+        ? renderer.getPixelRatio()
+        : (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+      const pr = computeOptimalDpr(w, h, rawDpr, this.isMobile);
 
-      // Prefer HalfFloat HDR render target with MSAA on WebGL2 so only true HDR emissives
+      // Prefer HalfFloat HDR render target with adaptive MSAA on WebGL2 so only true HDR emissives
       // bloom while sunlit alpine snow, sky, and mountains stay 100% razor-sharp & contrasty.
       const isWebGL2 = Boolean(renderer.capabilities && renderer.capabilities.isWebGL2);
+      const samples = isWebGL2 ? (this.isMobile ? 0 : 2) : 0;
       try {
         this.renderTarget = new THREE.WebGLRenderTarget(
           Math.max(1, Math.floor(w * pr)),
           Math.max(1, Math.floor(h * pr)),
           {
             type: THREE.HalfFloatType,
-            samples: isWebGL2 ? 4 : 0,
+            samples,
           }
         );
         this.composer = new EffectComposer(renderer, this.renderTarget);
@@ -54,8 +62,11 @@ export class PostPipeline {
       this.renderPass = new RenderPass(scene, camera);
       this.composer.addPass(this.renderPass);
 
+      // Run bloom at half resolution for 4x fewer fragment invocations with identical soft glow
+      const bloomW = Math.max(1, Math.floor(w * 0.5));
+      const bloomH = Math.max(1, Math.floor(h * 0.5));
       this.bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(w, h),
+        new THREE.Vector2(bloomW, bloomH),
         BASE_STRENGTH,
         BASE_RADIUS,
         BASE_THRESHOLD
@@ -80,11 +91,17 @@ export class PostPipeline {
     const safeW = Math.max(1, Math.floor(w || 1));
     const safeH = Math.max(1, Math.floor(h || 1));
     try {
-      const pr = Math.min(this.renderer.getPixelRatio ? this.renderer.getPixelRatio() : 1, 2);
+      const rawDpr = this.renderer.getPixelRatio
+        ? this.renderer.getPixelRatio()
+        : (typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1);
+      const pr = computeOptimalDpr(safeW, safeH, rawDpr, this.isMobile);
       this.composer.setPixelRatio(pr);
       this.composer.setSize(safeW, safeH);
       if (this.bloomPass && this.bloomPass.setSize) {
-        this.bloomPass.setSize(safeW, safeH);
+        this.bloomPass.setSize(
+          Math.max(1, Math.floor(safeW * 0.5)),
+          Math.max(1, Math.floor(safeH * 0.5))
+        );
       }
     } catch (_) {
       this.enabled = false;

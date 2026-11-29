@@ -2,6 +2,8 @@
 // Connects to auto-scaling 32-player public lobbies or private ?room=CODE links,
 // with 15Hz state sync, 60fps smooth interpolation, and automatic bot backfill to 32 riders!
 
+import { DEFAULT_OUTFIT, decodeOutfit, encodeOutfit, normalizeOutfit } from '../meta/customization.js';
+
 const SEND_INTERVAL = 1 / 15; // 15Hz upstream telemetry (~24 bytes/frame)
 export const DEFAULT_MP_URL = 'https://apex-drop-mp.onrender.com';
 
@@ -46,6 +48,8 @@ export class MultiplayerClient {
   constructor(opts = {}) {
     this.serverUrl = normalizeServerBase(opts.serverUrl ?? getConfiguredServerUrl());
     this.playerName = sanitizePlayerName(opts.playerName || '');
+    this.outfit = normalizeOutfit(opts.outfit || DEFAULT_OUTFIT);
+    this.encodedOutfit = encodeOutfit(this.outfit);
     this.status = 'offline'; // 'offline' | 'connecting' | 'connected' | 'unconfigured' | 'error'
     this.roomId = '';
     this.playerId = '';
@@ -66,6 +70,17 @@ export class MultiplayerClient {
   setPlayerName(name) {
     this.playerName = sanitizePlayerName(name);
     return this.playerName;
+  }
+
+  setOutfit(outfit) {
+    this.outfit = normalizeOutfit(outfit);
+    this.encodedOutfit = encodeOutfit(this.outfit);
+    if (this.ws && this.ws.readyState === 1) {
+      try {
+        this.ws.send(JSON.stringify({ t: 'outfit', outfit: this.encodedOutfit }));
+      } catch (_) {}
+    }
+    return this.encodedOutfit;
   }
 
   _setStatus(st) {
@@ -123,8 +138,11 @@ export class MultiplayerClient {
       }
 
       const wsBase = this.serverUrl.replace(/^http/i, 'ws');
-      const nameQuery = this.playerName ? `?name=${encodeURIComponent(this.playerName)}` : '';
-      const wsUrl = `${wsBase}/ws/room/${encodeURIComponent(targetRoom)}${nameQuery}`;
+      const queryParams = [];
+      if (this.playerName) queryParams.push(`name=${encodeURIComponent(this.playerName)}`);
+      if (this.encodedOutfit) queryParams.push(`outfit=${encodeURIComponent(this.encodedOutfit)}`);
+      const queryStr = queryParams.length > 0 ? `?${queryParams.join('&')}` : '';
+      const wsUrl = `${wsBase}/ws/room/${encodeURIComponent(targetRoom)}${queryStr}`;
       const ws = new WebSocket(wsUrl);
       this.ws = ws;
       this.roomId = targetRoom;
@@ -222,7 +240,7 @@ export class MultiplayerClient {
     }
   }
 
-  /** Apply a server room snapshot array: [id, name, color, s, u, h, vu, speed, vehicle, boosting, downedT] */
+  /** Apply a server room snapshot array: [id, name, color, s, u, h, vu, speed, vehicle, boosting, downedT, outfitCode?] */
   applySnapshot(entries, totalHumans) {
     const seen = new Set();
     for (let i = 0; i < entries.length; i++) {
@@ -231,6 +249,7 @@ export class MultiplayerClient {
       if (!id || id === this.playerId) continue;
       seen.add(id);
 
+      const rawOutfitCode = typeof row[11] === 'string' && row[11].trim() ? row[11].trim() : '';
       let rp = this.remotePlayers.get(id);
       if (!rp) {
         rp = {
@@ -246,6 +265,8 @@ export class MultiplayerClient {
           vehicle: row[8] || 'board',
           boosting: Boolean(row[9]),
           downedT: Number(row[10]) || 0,
+          outfitCode: rawOutfitCode,
+          outfit: rawOutfitCode ? decodeOutfit(rawOutfitCode) : null,
           targetS: Number(row[3]) || 0,
           targetU: Number(row[4]) || 0,
           targetH: Number(row[5]) || 0,
@@ -265,6 +286,10 @@ export class MultiplayerClient {
         rp.vehicle = row[8] || rp.vehicle;
         rp.boosting = Boolean(row[9]);
         rp.downedT = Number(row[10]) || 0;
+        if (rawOutfitCode && rawOutfitCode !== rp.outfitCode) {
+          rp.outfitCode = rawOutfitCode;
+          rp.outfit = decodeOutfit(rawOutfitCode);
+        }
       }
     }
 
@@ -301,6 +326,7 @@ export class MultiplayerClient {
               vehicle: game.vehicle,
               boosting: game.boosting || game.apexActiveT > 0,
               downedT: game.mode === 'wipeout' ? game.wipeoutT : 0,
+              outfit: this.encodedOutfit,
             })
           );
         } catch (_) {}
