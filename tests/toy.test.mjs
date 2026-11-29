@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { TOY_BONES, TOY_PARENT, TOY_JOINT_PROPS, toyBindWorld } from '../src/render/toy/rig.js';
 import { TOY_PARTS, TOY_SLOTS, GRID_W, GRID_H, TEX_H, paletteUV, paletteData, resolvePartColours, DEFAULT_PART_COLOURS } from '../src/render/toy/palette.js';
-import { TOY_BASE_PARTS, toyPartsForOutfit } from '../src/render/toy/catalog.js';
+import { TOY_BASE_PARTS, TOY_THEMES, TOY_NAMES, toyPartsForOutfit, toyLabel } from '../src/render/toy/catalog.js';
+import { HEADGEAR, TOPS, BOTTOMS, FEET, OUTFIT_SETS } from '../src/meta/customization.js';
 
 function readGlbJson(path) {
   const buf = fs.readFileSync(path);
@@ -71,4 +72,40 @@ test('toy base parts exist, are skinned to the toy bones and fit the rider budge
   }
   assert.ok(total <= 16000, `toy rider is ${total} triangles`);
   assert.equal(toyPartsForOutfit({}).length, 4);
+});
+
+function glbTris(file) {
+  const j = readGlbJson(file);
+  assert.ok(j.skins?.length, `${file} has a skin`);
+  for (const n of j.skins[0].joints) assert.ok(TOY_BONES.includes(j.nodes[n].name), `${file}: ${j.nodes[n].name} is a toy bone`);
+  let tris = 0;
+  for (const m of j.meshes) for (const prim of m.primitives) {
+    assert.ok('JOINTS_0' in prim.attributes && 'WEIGHTS_0' in prim.attributes && 'TEXCOORD_0' in prim.attributes, `${file} skin + uv`);
+    tris += j.accessors[prim.indices].count / 3;
+  }
+  assert.ok(j.extras?.toyPalette || j.scenes?.[0]?.extras?.toyPalette || j.nodes.some((n) => n.extras?.toyPalette) || j.meshes.some((m) => m.extras?.toyPalette), `${file} carries its palette`);
+  return tris;
+}
+
+test('toy themes: every piece is in the catalogue and every themed rider is skinned and in budget', () => {
+  const catalogue = { head: HEADGEAR, top: TOPS, bottom: BOTTOMS, feet: FEET };
+  for (const [theme, pieces] of Object.entries(TOY_THEMES)) {
+    let total = 0;
+    for (const slot of TOY_SLOTS) {
+      assert.ok(catalogue[slot].some((p) => p.id === pieces[slot]), `${theme}: ${pieces[slot]} is a ${slot} piece`);
+      const file = `public/assets/toy/toy_${slot}_${theme}.glb`;
+      assert.ok(fs.existsSync(file), `${file} exists`);
+      total += glbTris(file);
+    }
+    assert.ok(total <= 16000, `${theme} rider is ${total} triangles`);
+    assert.ok(toyPartsForOutfit(pieces).every((f) => f.endsWith(`_${theme}.glb`)), `${theme} outfit uses its toy files`);
+  }
+});
+
+test('toy names: renamed ids exist and only apply with toy riders on', () => {
+  const ids = new Set([...OUTFIT_SETS, ...HEADGEAR, ...TOPS, ...BOTTOMS, ...FEET].map((x) => x.id));
+  for (const id of Object.keys(TOY_NAMES)) assert.ok(ids.has(id), `${id} is a catalogue id`);
+  const set = OUTFIT_SETS.find((s) => s.id === 'set_dj_mello');
+  assert.equal(toyLabel(set, true).name, 'BASS DROP');
+  assert.equal(toyLabel(set, false).name, set.name);
 });

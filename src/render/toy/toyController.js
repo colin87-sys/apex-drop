@@ -1,23 +1,10 @@
 // APEX DROP — mounts a toy rider on a RiderRig (src/render/rider.js): the rider's procedural joints
 // keep animating, the toy SkinnedMesh follows them, and the procedural body meshes are hidden.
 import { loadToyPart, buildToyRider } from './toyRider.js';
-import { toyPartsForOutfit } from './catalog.js';
+import { toyPartsForOutfit, toyBasePart, toyRidersEnabled } from './catalog.js';
 import { getColourway } from '../../meta/customization.js';
 
-/** Opt in with ?toy=1 (remembered) and out with ?toy=0 while the toy themes are being built. */
-export function toyRidersEnabled() {
-  try {
-    const q = new URLSearchParams(globalThis.location?.search || '');
-    if (q.has('toy')) {
-      const on = q.get('toy') !== '0';
-      globalThis.localStorage?.setItem('apexToyRiders', on ? '1' : '0');
-      return on;
-    }
-    return globalThis.localStorage?.getItem('apexToyRiders') === '1';
-  } catch {
-    return false;
-  }
-}
+export { toyRidersEnabled };
 
 export class ToyRiderController {
   constructor(rig, { outfit } = {}) {
@@ -45,7 +32,8 @@ export class ToyRiderController {
     const token = ++this._token;
     const files = toyPartsForOutfit(outfit);
     try {
-      const parts = await Promise.all(files.map((f) => loadToyPart(f)));
+      // a missing themed piece falls back to the base piece for that slot
+      const parts = await Promise.all(files.map((f, i) => loadToyPart(f).catch(() => loadToyPart(toyBasePart(i)))));
       if (token !== this._token) return false;
       const cw = outfit?.colourway ? getColourway(outfit.colourway) : null;
       this.rider?.dispose();
