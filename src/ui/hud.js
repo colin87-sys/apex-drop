@@ -256,6 +256,11 @@ export class ApexHud {
             <div class="apx-speed-unit">KM/H</div>
             <div id="apx-speed" class="apx-speed-val">112</div>
           </div>
+          <div id="apx-band" class="apx-band hidden" title="Jump speed: hit the green band for the sweet spot">
+            <span class="apx-band-tag">JUMP SPEED</span>
+            <div class="apx-band-track"><div id="apx-band-zone" class="apx-band-zone"></div><div id="apx-band-mark" class="apx-band-mark"></div></div>
+            <span id="apx-band-state" class="apx-band-state">OK</span>
+          </div>
           <div class="apx-action-row">
             <button id="apx-jump-btn" class="apx-jump-btn" title="Press or Hold [SPACE] to Jump / Grab">
               <span>JUMP</span>
@@ -490,6 +495,10 @@ export class ApexHud {
       vehBtns: Array.from(this.layer.querySelectorAll('.apx-veh-btn')),
       vehDock: this.layer.querySelector('#apx-vehicle-dock'),
       speed: this.layer.querySelector('#apx-speed'),
+      band: this.layer.querySelector('#apx-band'),
+      bandZone: this.layer.querySelector('#apx-band-zone'),
+      bandMark: this.layer.querySelector('#apx-band-mark'),
+      bandState: this.layer.querySelector('#apx-band-state'),
       boostBar: this.layer.querySelector('#apx-boost-bar'),
       boostWrap: this.layer.querySelector('#apx-boost-wrap'),
       jumpBtn: this.layer.querySelector('#apx-jump-btn'),
@@ -1522,6 +1531,25 @@ export class ApexHud {
     this.el.speed.classList.toggle('overdrive', game.boosting || isApexOn || kmh >= 160);
     this.el.boostBar.style.width = `${Math.round(game.boost * 100)}%`;
     this.el.boostWrap.classList.toggle('boosting', game.boosting || isApexOn);
+
+    // Speed-check gauge on the windup before a big jump: where the speed sits against the band
+    // the kicker is designed for (in the band = the speed-solved lip lands you on the sweet spot)
+    const check = game.mode === 'ground' && game.course.speedCheckAt ? game.course.speedCheckAt(game.s) : null;
+    if (this.el.band) {
+      this.el.band.classList.toggle('hidden', !check);
+      if (check) {
+        const [lo, hi] = check.band;
+        const min = lo - 14;
+        const max = hi + 14;
+        const pct = (v) => Math.max(0, Math.min(100, ((v - min) / (max - min)) * 100));
+        this.el.bandZone.style.left = `${pct(lo)}%`;
+        this.el.bandZone.style.width = `${pct(hi) - pct(lo)}%`;
+        this.el.bandMark.style.left = `${pct(game.speed)}%`;
+        const state = game.speed < lo ? 'slow' : game.speed > hi ? 'fast' : 'ok';
+        this.el.band.dataset.state = state;
+        this.el.bandState.textContent = state === 'slow' ? 'PUSH' : state === 'fast' ? 'CHECK' : 'LOCKED';
+      }
+    }
 
     // High-speed kinetic radial vignette
     const fastK = Math.max(0, Math.min(1, (game.speed - 45) / 38)) + (isApexOn ? 0.35 : 0);

@@ -60,7 +60,10 @@ export default {
     if (path.startsWith('/ws/room/')) {
       const rawId = decodeURIComponent(path.slice('/ws/room/'.length));
       const roomId = sanitizeRoomId(rawId) || 'PUB-1';
-      const roomObjId = env.RACE_ROOM.idFromName(roomId);
+      // Clients on different course versions build different mountains from the same seed, so
+      // each course version gets its own room instance (legacy clients send no cv)
+      const cv = Math.max(1, Math.min(999, parseInt(url.searchParams.get('cv') || '1', 10) || 1));
+      const roomObjId = env.RACE_ROOM.idFromName(cv > 1 ? `${roomId}~cv${cv}` : roomId);
       const roomStub = env.RACE_ROOM.get(roomObjId);
 
       // Forward upgrade request with roomId header
@@ -298,6 +301,7 @@ export class RaceRoomDO {
         color,
         roomId: this.roomId,
         seed: this.seed,
+        cv: Math.max(1, parseInt(url.searchParams.get('cv') || '1', 10) || 1),
         humans: this.players.size,
         maxHumans: MAX_HUMANS_PER_ROOM,
       })

@@ -1,0 +1,885 @@
+// APEX DROP — Lap planner: the rhythm tier and geometry tier of the course
+// (plans/course-redesign, sections 5 and 7).
+//
+// plan(lap) is a pure function of (seed, lap): it picks an act template for every biome,
+// realises each phrase into terrain pieces (the mountain's fall line) and gameplay entities,
+// designs every big jump's landing from the sim's own flight model, and returns everything the
+// terrain and the course window need. Nothing here depends on the player, frame rate or
+// update order, so all 64 clients in a room build identical courses from the room seed.
+
+import { BIOMES, FEATURE_TYPES, TICK, TRACK, ZONES } from './constants.js';
+import { rngFor } from './rng.js';
+import { PieceBuilder, Profile } from './profile.js';
+import { flyToTouchdown, gravityAccel, solveLaunchVy, descentDeg } from './air.js';
+import { ACTS_PHASE1, BEAT_INTENSITY, BIOME_DESIGN, BOUNDARY_GRADE, JUMP_SIZES } from './grammar.js';
+
+export const LAP_LENGTH = TRACK.biomeLength * BIOMES.length;
+/** Opening act of a run (lap 0, first biome): a short calm, then straight into a fork. */
+const INTRO_ACT = [['Calm', 1.2], ['Fork', 2.4], ['Rhythm', 2.6], ['Calm', 4.2], ['Build', 4.5], ['Chain', 1.3]];
+const BL = TRACK.biomeLength;
+const EDGE_BLEND = 30; // metres of grade blend at each biome boundary
+const DEG = Math.PI / 180;
+
+function lapStartY(lap) {
+  let lapDrop = 0;
+  for (const b of BIOMES) lapDrop += BIOME_DESIGN[b.id].drop;
+  return lapDrop * lap;
+}
+
+/** Fixed grade {k:0} or flex-relative grade {k:1}. */
+const G = (off) => ({ k: 0, off });
+const F = (off = 0) => ({ k: 1, off });
+
+// =====================================================================================
+// The Rift (PLAN section 8): corridor description for one chasm biome, phase 1 cut.
+// All values are local metres from the chasm biome start. Depth D is below the deck.
+// =====================================================================================
+export const RIFT_PHASE1 = {
+  start: 130, // the Exit: cliff edge
+  end: 790, // the Out: floor meets the deck again
+  uc: -5, // corridor centre (track-relative); rim trail on the +u side
+  // [localS, depth m, half width m]
+  knots: [
+    [130, 0, 10.5],
+    [150, 24, 10.5],
+    [300, 92, 10.5], // Wall Dive
+    [340, 96, 7.5], // into the Narrows
+    [400, 98, 7.5], // Ice Arch at 360..392
+    [440, 100, 10.5],
+    [505, 34, 10.5], // Ridge Rollover crest
+    [545, 110, 10.5],
+    [600, 112, 10.5],
+    [700, 60, 10.5], // The Out: floor rises
+    [790, 0, 10.5],
+  ],
+  arch: { s0: 360, s1: 392, bottom: -16 }, // natural ice bridge: underside 16 m below the rim
+};
+
+/** Piecewise-linear lookup in RIFT knots: returns [depth, halfWidth]. */
+export function riftAt(local, out) {
+  const K = RIFT_PHASE1.knots;
+  if (local <= K[0][0] || local >= K[K.length - 1][0]) {
+    out[0] = 0;
+    out[1] = K[0][2];
+    return out;
+  }
+  let i = 0;
+  while (i < K.length - 2 && K[i + 1][0] <= local) i++;
+  const a = K[i];
+  const b = K[i + 1];
+  const t = (local - a[0]) / (b[0] - a[0]);
+  // smoothstep on depth for rounded floors, linear on width
+  const ts = t * t * (3 - 2 * t);
+  out[0] = a[1] + (b[1] - a[1]) * ts;
+  out[1] = a[2] + (b[2] - a[2]) * t;
+  return out;
+}
+
+// =====================================================================================
+// Planner
+// =====================================================================================
+export class CoursePlanner {
+  constructor(seed = 1337) {
+    this.seed = seed >>> 0;
+    this.cache = new Map();
+  }
+
+  lapOf(s) {
+    return Math.max(0, Math.floor(s / LAP_LENGTH));
+  }
+
+  /** Memoised lap plan. */
+  plan(lap) {
+    let p = this.cache.get(lap);
+    if (!p) {
+      p = buildLap(this.seed, lap);
+      this.cache.set(lap, p);
+      // Keep memory bounded on very long runs (plans are pure, so they can be rebuilt)
+      if (this.cache.size > 4) {
+        const oldest = Math.min(...this.cache.keys());
+        if (oldest !== lap) this.cache.delete(oldest);
+      }
+    }
+    return p;
+  }
+
+  planAt(s) {
+    return this.plan(this.lapOf(s));
+  }
+}
+
+function emptyLists() {
+  return {
+    features: [], miniKickers: [], pads: [], slalomGates: [], skyEvents: [], obstacles: [], pickups: [],
+    chasmLaunchers: [], zoneGates: [], forks: [], lulls: [], arches: [], speedChecks: [], jumps: [],
+    anchors: [], segments: [], minDrops: [],
+  };
+}
+
+const FALLBACK_ACT = [['Calm', 4.3], ['Rhythm', 3], ['Rest', 2], ['Swing', 3], ['Calm', 3]];
+
+/** Realise one biome into its own entity lists (merged by the caller only if it fits). */
+function realiseBiome(seed, lap, b, biome, design, s0, template, actId) {
+  const own = emptyLists();
+  const ctx = new BiomeCtx(seed, lap, b, biome, design, s0, own);
+  ctx.actId = actId;
+  try {
+    ctx.realiseAct(template, actId);
+  } catch (err) {
+    if (actId === 'fallback' || (typeof process !== 'undefined' && process.env && process.env.PLANNER_DEBUG)) throw err;
+    return { ctx: null, solved: null };
+  }
+  const solved = ctx.pb.solve(s0, design.drop);
+  ctx.gFlex = solved.gFlex;
+  return { ctx, solved };
+}
+
+function buildLap(seed, lap) {
+  const lapS0 = lap * LAP_LENGTH;
+  const out = emptyLists();
+  const ks = [];
+  const kg = [];
+  let rift = null;
+
+  // Template choice per biome: each biome rotates through its variants lap by lap, and a seeded
+  // permutation keeps the three ground biomes on different variants within a lap (so every lap
+  // has exactly one Fork act and never repeats a biome's previous act).
+  const perm = [0, 1, 2];
+  const pr = rngFor(seed, 77);
+  for (let i = 2; i > 0; i--) {
+    const j = pr.int(0, i);
+    [perm[i], perm[j]] = [perm[j], perm[i]];
+  }
+  let groundIdx = 0;
+  for (let b = 0; b < BIOMES.length; b++) {
+    const biome = BIOMES[b];
+    const design = BIOME_DESIGN[biome.id];
+    const s0 = lapS0 + b * BL;
+    const variants = ACTS_PHASE1[biome.id];
+    let vIdx = 0;
+    if (variants.length > 1) vIdx = (perm[groundIdx++ % 3] + lap) % variants.length;
+    // The very first act of a run opens on a fork, ~2.5 s in, so the run starts with a choice
+    const template = lap === 0 && b === 0 ? INTRO_ACT : variants[vIdx];
+    let { ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, template, lap === 0 && b === 0 ? 'intro' : vIdx);
+    if (!ctx || !solved.reachable) {
+      // Safety net for any seed: an act that cannot fit its biome or its drop falls back to a
+      // simple calm-and-rhythm act, which always fits (no fixed-grade jumps)
+      ({ ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, FALLBACK_ACT, 'fallback'));
+    }
+    for (const k of Object.keys(ctx.out)) out[k].push(...ctx.out[k]);
+    out.minDrops.push({ id: biome.id, min: ctx.pb.minDrop(s0), reachable: solved.reachable, act: ctx.actId });
+    ctx.gFlex = solved.gFlex;
+    for (let i = 0; i < solved.ks.length; i++) {
+      if (ks.length && Math.abs(solved.ks[i] - ks[ks.length - 1]) < 1e-6) continue;
+      ks.push(solved.ks[i]);
+      kg.push(solved.kg[i]);
+    }
+    if (ctx.rift) rift = ctx.rift;
+  }
+
+  // Zone gates (same zone layer as before)
+  for (let zi = 0; zi < ZONES.length; zi++) {
+    const z = ZONES[zi];
+    const gateS = lapS0 + z.startS;
+    if (gateS < 60) continue;
+    out.zoneGates.push({
+      id: 900000 + lap * 100 + zi, s: gateS, zoneId: z.id, name: z.name, subtitle: z.subtitle,
+      exclusive: z.exclusive, color: z.color,
+    });
+  }
+
+  const profile = new Profile(ks, kg, lapStartY(lap));
+  for (const key of Object.keys(out)) {
+    if (Array.isArray(out[key])) out[key].sort((a, b) => (a.s ?? a.s0) - (b.s ?? b.s0));
+  }
+  return { lap, s0: lapS0, s1: lapS0 + LAP_LENGTH, profile, rift, ...out };
+}
+
+
+// =====================================================================================
+// Jump design (shared by the planner and tests)
+// =====================================================================================
+export const LAND_TRANSITION = 26;
+
+/**
+ * Design one table jump in lip-local coordinates (x metres past the lip, y metres relative to the
+ * approach line extended through the lip). Pure and deterministic.
+ */
+export function designJump(spec, gApproach, vc) {
+  const gDeck = gApproach;
+  let x = 0;
+  let y = spec.lipH;
+  let vy = spec.pop;
+  let t = 0;
+  let Q = null;
+  let P = null;
+  const arc = [];
+  while (t < 4) {
+    x += vc * TICK;
+    t += TICK;
+    vy -= gravityAccel(vy, t) * TICK;
+    y += (vy + vc * gApproach) * TICK;
+    const h = y - gDeck * x;
+    if (!Q && vy < 0 && h <= spec.clear) Q = { x, y };
+    if (!P && vy < 0 && h <= -spec.drop) {
+      P = { x, y, t, vyW: vy + vc * gApproach };
+      break;
+    }
+    arc.push([x, h]);
+  }
+  const gLand = (P.y - Q.y) / (P.x - Q.x);
+  const eps = 0.25; // landing sits just under the arc
+  const b = Q.y - eps - gLand * Q.x;
+  const xk = b / (gDeck - gLand);
+  const kT = Math.max(3, Math.min(8, xk * 0.15));
+  const zone = P.x - xk;
+  const sweet0 = P.x - 0.45 * zone;
+  const sweet1 = P.x + 0.35 * zone;
+  const landEnd = P.x + 0.6 * zone + 4;
+  const ground = (s) => {
+    if (s <= 0) return gApproach * s;
+    const a = xk - kT / 2;
+    if (s <= a) return gDeck * s;
+    if (s <= xk + kT / 2) {
+      const dd = s - a;
+      return gDeck * s + 0.5 * ((gLand - gDeck) / kT) * dd * dd;
+    }
+    return gDeck * a + ((gDeck + gLand) / 2) * kT + gLand * (s - xk - kT / 2);
+  };
+  return {
+    gDeck, gLand, xk, kT, deckEnd: xk - kT / 2, targetX: P.x, sweet0, sweet1, landEnd, ground, arc,
+    descent: descentDeg(P.vyW, vc), airTime: P.t,
+  };
+}
+
+// =====================================================================================
+// Biome context: realises one act into pieces and entities
+// =====================================================================================
+class BiomeCtx {
+  constructor(seed, lap, b, biome, design, s0, out) {
+    this.seed = seed;
+    this.lap = lap;
+    this.b = b;
+    this.biome = biome;
+    this.id = biome.id;
+    this.design = design;
+    this.s0 = s0;
+    this.out = out;
+    this.pb = new PieceBuilder(BOUNDARY_GRADE, BOUNDARY_GRADE);
+    this.rng = rngFor(seed, lap, b, 1);
+    this.cursor = s0; // world s of the end of the last piece
+    this.nextId = 1_000_000 + lap * 60_000 + b * 15_000;
+    this.rift = null;
+    this.lastLineU = 0;
+  }
+
+  id_() {
+    return this.nextId++;
+  }
+
+  v() {
+    return this.design.designSpeed;
+  }
+
+  // ---------- profile helpers (always advance the cursor) ----------
+  hold(len, off, flex = true) {
+    this.pb.hold(len, off, flex);
+    this.cursor += len;
+  }
+
+  holdFixed(len, grade) {
+    this.pb.hold(len, grade, false);
+    this.cursor += len;
+  }
+
+  ramp(len, a, b) {
+    this.pb.ramp(len, a, b);
+    this.cursor += len;
+  }
+
+  blend(len) {
+    this.pb.blend(len);
+    this.cursor += len;
+  }
+
+  /** Grade spec at the end of the last piece (flex 0 after a blend). */
+  lastG() {
+    const P = this.pb.pieces;
+    for (let i = P.length - 1; i >= 0; i--) {
+      if (P[i].type !== 'blend') return { ...P[i].g1 };
+      break;
+    }
+    return F(0);
+  }
+
+  /**
+   * Ease into a fixed approach grade, then hold it. The ease is long enough that the grade change
+   * never forms a convex knuckle (which would launch riders) and `total` includes it.
+   */
+  approach(g, total, minHold = 6) {
+    const a = this.lastG();
+    // The flex grade is unknown until the biome is solved: assume the flattest case
+    const est = a.k ? Math.max(Math.abs(-0.05 + a.off - g), Math.abs(-0.3 + a.off - g)) : Math.abs(a.off - g);
+    const easeLen = Math.max(8, Math.min(total - minHold, est * 140));
+    this.ramp(easeLen, a, G(g));
+    this.holdFixed(Math.max(minHold, total - easeLen), g);
+  }
+
+  segment(kind, s0, s1, intensity, extra = {}) {
+    this.out.segments.push({ id: this.id_(), kind, s: s0, s0, s1, biomeId: this.id, intensity, ...extra });
+  }
+
+  anchor(id, kind, s, u, length, side = 0) {
+    this.out.anchors.push({ id: `${this.id}.${id}`, kind, s, u, side, length, biomeId: this.id, lap: this.lap });
+  }
+
+  // ---------- act ----------
+  realiseAct(template, variantIdx) {
+    const v = this.v();
+    const total = BL - 2 * EDGE_BLEND;
+    const secs = template.reduce((a, [, t]) => a + t, 0);
+    const scale = total / (secs * v);
+    this.blend(EDGE_BLEND);
+    const end = this.s0 + BL - EDGE_BLEND;
+    this.end = end;
+    for (let i = 0; i < template.length; i++) {
+      const [phrase, t] = template[i];
+      const isLast = i === template.length - 1;
+      const target = isLast ? end : this.cursor + t * v * scale;
+      // Never let a phrase overrun the biome: if its minimum footprint no longer fits, it
+      // becomes a rest (the profile must end exactly on the biome boundary)
+      const need = this.minNeed(phrase);
+      const name = need > 0 && this.cursor + need > end ? 'Rest' : phrase;
+      const fn = this[`p${name}`];
+      const startS = this.cursor;
+      fn.call(this, Math.min(Math.max(target, this.cursor), end), i, variantIdx);
+      // Fill any remainder with a calm flex hold
+      if (this.cursor < target - 0.5) this.hold(target - this.cursor, this.design.calmGradeOff * 0.5);
+      if (phrase !== 'Rift') this.segment(name, startS, this.cursor, null);
+    }
+    if (this.cursor < end) this.hold(end - this.cursor, 0);
+    if (this.cursor > end + 1e-6) throw new Error(`planner: ${this.id} act overran its biome by ${(this.cursor - end).toFixed(1)} m`);
+    this.blend(EDGE_BLEND);
+    this.anchor(`act${variantIdx}`, 'act', this.s0, 0, BL);
+  }
+
+  /** Minimum length a phrase needs from its start (0 = it always fits its target). */
+  minNeed(phrase) {
+    const v = this.v();
+    if (phrase === 'Build') return 2.2 * v + this.jumpLength(JUMP_SIZES.M) + 0.3 * v;
+    if (phrase === 'Chain') return 42 + this.jumpLength(JUMP_SIZES.S) + 5;
+    if (phrase === 'Choice') return 44 + this.jumpLength(JUMP_SIZES.M) + 5;
+    return 0;
+  }
+
+  fits(len) {
+    return this.cursor + len <= this.end + 1e-9;
+  }
+
+  // ---------- phrases ----------
+  /** Calm: open flex stretch, carve line, flavour pad, at most one sky event (PLAN 5.2). */
+  pCalm(target) {
+    const s = this.cursor;
+    const len = target - s;
+    this.hold(len, this.design.calmGradeOff);
+    this.out.lulls.push({ id: this.id_(), s: s + 6, sEnd: target - 4 });
+    if (len > 50) this.carveLine(s + len * 0.3, this.rng.sign());
+    if (len > 150) this.carveLine(s + len * 0.7, -this.rng.sign());
+    if (this.id === 'alpine' && len > 80) {
+      this.out.pads.push({ id: this.id_(), kind: 'butter', s: s + len * 0.15, u: 6.2 * this.rng.sign(), length: 26, width: 7.2, triggered: false, butterAwarded: false, intensity: 0.15 });
+    }
+    if (len > 90 && this.rng.chance(0.6)) {
+      // Wingsuit sky layer: one overhead event per calm keeps calm calm for ground riders
+      const kind = this.rng.pick(['thermal', 'target', 'needle']);
+      this.skyEvent(kind, s + len * 0.55, this.rng.range(-4, 4), kind === 'thermal' ? 9 : 12, { alt: 'sky' });
+    }
+    this.scenery(s, target, 2);
+  }
+
+  /** Rest: short flat regroup (Joyride's berms "to regroup"). */
+  pRest(target) {
+    const s = this.cursor;
+    this.hold(target - s, this.design.calmGradeOff * 1.2);
+    if (target - s > 50) this.carveLine(s + 10, this.rng.sign());
+  }
+
+  /** Rhythm: 3 to 5 same-kind pops or jibs on an even beat. */
+  pRhythm(target) {
+    const s = this.cursor;
+    const len = target - s;
+    const v = this.v();
+    const spacing = this.rng.range(0.7, 0.95) * v;
+    const lead = 10;
+    const n = Math.max(3, Math.min(5, Math.floor((len - lead - 20) / spacing)));
+    this.hold(len, 0);
+    const side = this.rng.sign();
+    if (this.id === 'alpine') {
+      // Rail/box garden on a bench: alternating sides, short jibs
+      for (let i = 0; i < n; i++) {
+        const fs = s + lead + i * spacing;
+        const u = (i % 2 === 0 ? 1 : -1) * side * 6.5;
+        const rail = this.feature('rail', fs, u, { length: 20, sEnd: fs + 20, height: 1.1, width: 3.8, intensity: 0.38 });
+        this.out.features.push(rail);
+      }
+    } else if (this.id === 'canyon') {
+      // Whoops: tight dirt roller train (bike pump terrain)
+      for (let i = 0; i < n + 1; i++) this.miniKicker(s + lead + i * spacing * 0.8, 0, { lipHeight: 1.4, launchVy: 9.5, length: 8, width: 7.5, intensity: 0.3, noHazard: true });
+    } else {
+      // Sunset: tower slalom gates
+      this.slalom(s + lead, side, n + 1, spacing * 0.7);
+    }
+  }
+
+  /** Swing: alternating carve and pop. */
+  pSwing(target) {
+    const s = this.cursor;
+    const len = target - s;
+    const v = this.v();
+    this.hold(len, 0.02);
+    let x = s + 10;
+    let i = 0;
+    const side = this.rng.sign();
+    while (x < target - 30) {
+      if (i % 2 === 0) {
+        this.slalom(x, i % 4 === 0 ? side : -side, 2, 0.6 * v);
+        x += 1.3 * v;
+      } else {
+        if (this.id === 'canyon' && this.rng.chance(0.5)) {
+          const smash = this.feature('smash', x, (i % 4 === 1 ? -1 : 1) * 7.5, { intensity: 0.4 });
+          this.out.features.push(smash);
+          x += 0.9 * v;
+        } else {
+          this.miniKicker(x, 0, { intensity: BEAT_INTENSITY.pop });
+          x += 0.9 * v;
+        }
+      }
+      i++;
+    }
+  }
+
+  /** Build: windup (grade steepens, speed check) into an L or XL jump with a designed landing. */
+  pBuild(target) {
+    const v = this.v();
+    let size = this.id === 'canyon' ? (this.rng.chance(0.6) ? 'XL' : 'L') : this.rng.chance(0.7) ? 'XL' : 'L';
+    // Step the size down until the windup and the jump fit what is left of the biome
+    while (size !== 'M' && !this.fits(2.2 * v + this.jumpLength(JUMP_SIZES[size]) + 0.3 * v)) size = size === 'XL' ? 'L' : 'M';
+    const spec = JUMP_SIZES[size];
+    const needAfter = this.jumpLength(spec) + 0.9 * v;
+    const room = this.end - this.cursor - this.jumpLength(spec) - 0.3 * v;
+    const windup = Math.max(2.2 * v, Math.min(3.2 * v, room, target - this.cursor - needAfter));
+    const ws = this.cursor;
+    // The windup steepens past the biome's jump grade (gate: >= 0.04 over the windup)
+    const gApproach = this.design.approach - 0.05;
+    const u = this.lineU();
+    this.approach(gApproach, windup, windup * 0.4);
+    if (this.id !== 'alpine') {
+      // Turbo pad at the top of the windup: commit to the speed the big jump wants
+      this.out.pads.push({ id: this.id_(), kind: 'turbo', s: ws + 8, u, length: 22, width: 7.5, triggered: false, butterAwarded: false, intensity: 0.2 });
+    }
+    const jump = this.jump(spec, size, u, gApproach, { hero: size === 'XL' });
+    this.out.speedChecks.push({ id: this.id_(), s: ws + 6, sEnd: jump.lipS, jumpId: jump.id, band: jump.band, u, size });
+    this.segment('windup', ws, ws + windup, BEAT_INTENSITY.windup, { rise: [0.15, 0.38] });
+    this.anchor(`build${size}`, 'heroJump', jump.lipS, u, jump.landEnd - jump.rampS, 0);
+    this.afterLanding(jump, target, true);
+  }
+
+  /** Chain: a hit, then a jib or pop placed on the landing's exit line 0.8-1.5 s after touchdown. */
+  pChain(target) {
+    let size = this.rng.chance(0.55) ? 'M' : 'L';
+    while (size !== 'S' && !this.fits(42 + this.jumpLength(JUMP_SIZES[size]) + 5)) size = size === 'L' ? 'M' : 'S';
+    const spec = JUMP_SIZES[size];
+    const lead = Math.max(42, Math.min(50, this.end - this.cursor - this.jumpLength(spec) - 5, (target - this.cursor) - this.jumpLength(spec) - 60));
+    this.approach(this.design.approach, lead);
+    const u = this.lineU();
+    const jump = this.jump(spec, size, u, this.design.approach, {});
+    this.afterLanding(jump, target, true);
+  }
+
+  /** Line: rising S -> M -> L progression (Trek: tables before gaps). */
+  pLine(target) {
+    // The run-in between hits stays on the jump grade, so the landing transition blends straight
+    // into the next approach: 1.2-2.0 s from touchdown to the next lip.
+    const sizes = ['S', 'M', 'L'];
+    const u = this.lineU();
+    let first = true;
+    let last = null;
+    for (let i = 0; i < sizes.length; i++) {
+      const spec = JUMP_SIZES[sizes[i]];
+      const runInLen = first ? 44 : this.rng.range(0.45, 0.7) * this.v();
+      if (target - this.cursor < runInLen + this.jumpLength(spec) - LAND_TRANSITION + 10) break;
+      const runIn = this.cursor;
+      if (first) this.approach(this.design.approach, runInLen);
+      else {
+        this.holdFixed(runInLen, this.design.approach);
+        this.segment('runin', runIn, this.cursor, 0.3);
+      }
+      last = this.jump(spec, sizes[i], u, this.design.approach, {});
+      first = false;
+    }
+    if (last) this.anchor('parkLine', 'jumpLine', last.rampS, u, last.landEnd - last.rampS);
+    if (this.cursor < target) this.hold(target - this.cursor, 0.03);
+  }
+
+  /** Choice: A-line kicker over a step-down vs B-line rollers and crates beside it. */
+  pChoice(target) {
+    const spec = JUMP_SIZES.M;
+    const lead = 44;
+    this.approach(this.design.approach, lead);
+    const side = this.rng.sign();
+    const aU = -7.5 * side;
+    const bU = 7.5 * side;
+    const bStart = this.cursor - lead + 4;
+    const jump = this.jump(spec, 'M', aU, this.design.approach, {});
+    // B-line: two rollers then the knuckle roll-off, plus crates for the bike
+    this.miniKicker(bStart, bU, { lipHeight: 1.3, launchVy: 9, length: 8, width: 6, intensity: BEAT_INTENSITY.pop, noHazard: true, alt: 'bline' });
+    if (this.id === 'canyon') {
+      const smash = this.feature('smash', jump.landS + 8, bU, { intensity: 0.5, alt: 'bline' });
+      this.out.features.push(smash);
+    }
+    this.anchor('choice', 'choice', jump.rampS, 0, jump.landEnd - jump.rampS);
+    this.afterLanding(jump, target, false);
+  }
+
+  /** Fork: the legacy three-lane fork, once per act at most. */
+  pFork(target) {
+    const s = this.cursor;
+    this.hold(target - s, 0.02);
+    const fs = s + 20;
+    if (target - fs > 60) {
+      this.tripleFork(fs, this.rng.chance(0.4));
+      // Release out of the fork: a short carve through two gates if there is room
+      const after = fs + 68 + 0.6 * this.v();
+      if (target - after > 70) this.slalom(after, this.rng.sign(), 2, 0.6 * this.v());
+    }
+  }
+
+  /** Sunset set piece: two L booters on one grade, then the windup into the XL stadium jump. */
+  pStadium(target) {
+    const sizes = ['L', 'L', 'XL'];
+    const u = 0;
+    const st = this.cursor;
+    for (let i = 0; i < sizes.length; i++) {
+      const spec = JUMP_SIZES[sizes[i]];
+      const lead = i === 0 ? 44 : i === 1 ? this.rng.range(0.45, 0.65) * this.v() : 70;
+      if (target - this.cursor < lead + this.jumpLength(spec) - LAND_TRANSITION + 10) break;
+      const ws = this.cursor;
+      if (i === 0) this.approach(this.design.approach, lead);
+      else if (i === 1) {
+        this.holdFixed(lead, this.design.approach);
+        this.segment('runin', ws, this.cursor, 0.3);
+      } else this.approach(this.design.approach - 0.05, lead, 24);
+      const jump = this.jump(spec, sizes[i], u, i === 2 ? this.design.approach - 0.05 : this.design.approach, { hero: i === 2 });
+      if (i === 2) {
+        this.out.speedChecks.push({ id: this.id_(), s: ws + 4, sEnd: jump.lipS, jumpId: jump.id, band: jump.band, u, size: 'XL' });
+        this.segment('windup', ws, jump.rampS, BEAT_INTENSITY.windup, { rise: [0.2, 0.4] });
+      }
+    }
+    if (this.cursor < target) this.hold(target - this.cursor, 0.03);
+    this.anchor('stadium', 'setPiece', st, 0, this.cursor - st);
+  }
+
+  /** The Rift (chasm biome). */
+  pRift(target) {
+    const s0 = this.s0;
+    const R = RIFT_PHASE1;
+    // Deck: ridge approach, then the rim trail along the canyon's +u side
+    const ridgeLen = R.start - (this.cursor - s0);
+    this.hold(ridgeLen, 0.08);
+    this.hold(target - this.cursor, -0.02);
+    const gapStart = s0 + R.start;
+    const gapEnd = s0 + R.end;
+    this.rift = { s0: gapStart, s1: gapEnd, biomeS0: s0, uc: R.uc, arch: { s0: s0 + R.arch.s0, s1: s0 + R.arch.s1, bottom: R.arch.bottom } };
+
+    // Heights in the Rift are placed from the corridor floor (h is relative to the deck)
+    const fl = [0, 0];
+    const above = (ls, c) => -riftAt(ls, fl)[0] + c;
+    // The Exit: launch deck at the cliff edge on the corridor line
+    const rings = [];
+    const ring = (ls, du, c) => rings.push({ id: this.id_(), s: s0 + ls, u: R.uc + du, h: above(ls, c), radius: 5.4, collected: false });
+    ring(185, 0, 12); // Wall Dive: along the wall, diving
+    ring(250, 3, 14);
+    ring(470, 0, 12); // after the arch, climbing toward the ridge
+    ring(650, -2, 13); // climbing out
+    this.out.chasmLaunchers.push({
+      id: this.id_(), s: gapStart - 16, sLip: gapStart - 1, sEnd: gapEnd + 8, gapStart, gapEnd, rings,
+      launched: false, u: R.uc, halfWidth: RIFT_PHASE1.knots[0][2],
+    });
+    // Ice arch: thread under it
+    this.out.arches.push({ id: this.id_(), s: s0 + R.arch.s0, s0: s0 + R.arch.s0, s1: s0 + R.arch.s1, u: R.uc, halfWidth: 8.5, bottom: R.arch.bottom, passed: false, hit: false });
+    // Serac needles in the narrows, ridge-crest target, thermals in the out, bridge-and-falls targets
+    this.skyEvent('needle', s0 + 330, R.uc, above(330, 9), { gapWidth: 9 });
+    this.skyEvent('target', s0 + 505, R.uc + 2, above(505, 7)); // skim the ridge crest
+    this.skyEvent('thermal', s0 + 600, R.uc - 3, above(600, 10), { radius: 7.5 });
+    this.skyEvent('thermal', s0 + 690, R.uc + 3, above(690, 10), { radius: 7.5 });
+    this.skyEvent('target', s0 + 735, R.uc, above(735, 9));
+
+    // Rim trail for ground riders who did not swap: rollers and a ledge line on the +u side
+    for (const ls of [220, 330, 470, 600]) {
+      this.miniKicker(s0 + ls, 12, { lipHeight: 1.5, launchVy: 10, length: 8, width: 5.5, intensity: 0.4, noHazard: true, alt: 'rim' });
+    }
+    this.carveLine(s0 + 400, 1, 12, 3);
+
+    // Timeline segments (PLAN 8.2 phase 1 cut)
+    const seg = (kind, a, b, inten) => this.segment(kind, s0 + a, s0 + b, inten, { rift: true });
+    seg('Rest', 24, R.start - 30, 0.1);
+    this.segment('windup', s0 + R.start - 60, s0 + R.start, 0.3, { rift: true, rise: [0.2, 0.4] });
+    seg('WallDive', R.start, 300, 0.7);
+    seg('Narrows', 300, 360, 0.8);
+    seg('IceArch', 360, 392, 0.95);
+    seg('Basin', 392, 450, 0.25);
+    seg('RidgeRollover', 450, 545, 0.85);
+    seg('BridgeAndFalls', 545, 700, 0.55);
+    seg('Out', 700, R.end, 0.3);
+    this.anchor('exit', 'riftExit', gapStart, R.uc, 20);
+    this.anchor('arch', 'riftArch', s0 + R.arch.s0, R.uc, R.arch.s1 - R.arch.s0);
+    this.anchor('ridge', 'riftRidge', s0 + 505, R.uc, 40);
+    this.anchor('out', 'riftOut', gapEnd, R.uc, 40);
+    this.scenery(s0 + 30, gapStart - 20, 2);
+  }
+
+  // ---------- modules ----------
+  lineU() {
+    // Alternate the jump line so consecutive acts don't always use the centre
+    const options = [0, -6.5, 6.5];
+    const u = this.rng.pick(options.filter((x) => x !== this.lastLineU)) ?? 0;
+    this.lastLineU = u;
+    return u;
+  }
+
+  /** Rough planning length of a jump (ramp + table + landing + transition) at the design speed. */
+  jumpLength(spec) {
+    const d = designJump(spec, this.design.approach, this.v());
+    return spec.rampLen + d.landEnd + LAND_TRANSITION;
+  }
+
+  /**
+   * Designed table jump (PLAN 6.3): the kicker prop sits on a fixed-grade approach; the deck runs
+   * at the approach grade to the knuckle, where the design arc (pop vy at the band's centre speed)
+   * comes back down to `clear` metres above it; the landing slope is the chord of the arc from the
+   * knuckle to the touchdown point `drop` metres below the deck, so a rider anywhere in the speed
+   * band, given the speed-solved launch, touches down on the landing nearly parallel to it.
+   */
+  jump(spec, size, u, gApproach, opts = {}) {
+    const band = this.design.band;
+    const vc = (band[0] + band[1]) / 2;
+    const rampS = this.cursor;
+    const lipS = rampS + spec.rampLen;
+    const d = designJump(spec, gApproach, vc);
+    const gfn = d.ground;
+    // The jump's own speed band: the speeds (within the biome band) at which the speed-solved
+    // launch, which has to clear the knuckle, actually touches down in the sweet zone
+    let okLo = null;
+    let okHi = null;
+    let vyLo = spec.pop;
+    let vyHi = spec.pop;
+    for (let v = Math.round(vc); v >= band[0]; v--) {
+      const vy = solveLaunchVy(gfn, 0, spec.lipH, gApproach, v, d.targetX);
+      const x = flyToTouchdown(gfn, 0, spec.lipH, vy, gApproach, v).s;
+      if (x < d.sweet0 || x > d.sweet1) break;
+      okLo = v;
+      vyLo = vy;
+    }
+    for (let v = Math.round(vc); v <= band[1]; v++) {
+      const vy = solveLaunchVy(gfn, 0, spec.lipH, gApproach, v, d.targetX);
+      const x = flyToTouchdown(gfn, 0, spec.lipH, vy, gApproach, v).s;
+      if (x < d.sweet0 || x > d.sweet1) break;
+      okHi = v;
+      vyHi = vy;
+    }
+    // (one m/s of margin at the top leaves room for the board's slightly deeper pop)
+    const jBand = okLo !== null && okHi !== null ? [okLo, Math.max(okLo, okHi - 1)] : [Math.round(vc) - 2, Math.round(vc) + 2];
+
+    // Pieces: kicker on the approach grade, deck, rounded knuckle, landing, transition
+    this.holdFixed(spec.rampLen, gApproach);
+    this.holdFixed(d.deckEnd, d.gDeck);
+    this.ramp(d.kT, G(d.gDeck), G(d.gLand));
+    this.holdFixed(d.landEnd - d.deckEnd - d.kT, d.gLand);
+    this.blend(LAND_TRANSITION);
+
+    const id = this.id_();
+    const rec = {
+      id, size, u, rampS, lipS, knuckleS: lipS + d.xk, landS: lipS + d.xk + d.kT * 0.5,
+      sweet0: lipS + d.sweet0, sweet1: lipS + d.sweet1, targetS: lipS + d.targetX,
+      landEnd: lipS + d.landEnd, exitS: lipS + d.landEnd + LAND_TRANSITION,
+      band: jBand, biomeBand: band.slice(), vyRange: [Math.min(vyLo, vyHi), Math.max(vyLo, vyHi)], vyDesign: spec.pop,
+      landingDeg: Math.atan(-d.gLand) / DEG, descentDeg: d.descent, airTime: d.airTime,
+      approachGrade: gApproach, lipH: spec.lipH, biomeId: this.id,
+    };
+    this.out.jumps.push(rec);
+    // The kicker prop the renderers draw and the sim launches from
+    const feat = this.feature('kicker', rampS, u, {
+      length: spec.rampLen, sEnd: lipS, width: spec.width, lipHeight: spec.lipH,
+      launchVy: spec.pop, hero: !!opts.hero, jump: rec, intensity: spec.intensity, beat: spec.beat, size,
+    });
+    this.out.features.push(feat);
+    // Shards along the design arc reward a clean line
+    for (const f of [0.3, 0.5, 0.7]) {
+      const p = d.arc[Math.floor(d.arc.length * f)];
+      if (!p || p[1] < 1.5) continue;
+      this.out.pickups.push({ id: this.id_(), kind: 'shard', s: lipS + p[0], u, h: Math.min(p[1], 14), collected: false });
+    }
+    this.segment(spec.beat, rampS, rec.landEnd, spec.intensity, { jumpId: id });
+    this.segment('land', rec.landEnd, rec.exitS, BEAT_INTENSITY.land, { jumpId: id });
+    return rec;
+  }
+
+  /** After a landing: the chained feature on the landing's exit line, then fill to target. */
+  afterLanding(jump, target, chain) {
+    const v = this.v();
+    const chainS = jump.exitS + this.rng.range(0.8, 1.3) * v - 26; // 0.8-1.3 s after touchdown transition
+    if (chain && chainS < target - 30) {
+      // flat bench under the chained feature
+      const len = Math.max(0, target - this.cursor);
+      this.hold(len, 0.06);
+      if (this.id === 'alpine' || (this.id === 'sunset' && this.rng.chance(0.5))) {
+        const rail = this.feature('rail', chainS, jump.u, { length: 26, sEnd: chainS + 26, height: 1.0, width: 4.0, intensity: BEAT_INTENSITY.jib, chained: true });
+        this.out.features.push(rail);
+      } else if (this.id === 'canyon') {
+        if (this.rng.chance(0.5)) {
+          const pipe = this.feature('pipe', chainS, jump.u <= 0 ? -9 : 9, { intensity: BEAT_INTENSITY.jib, chained: true });
+          this.out.features.push(pipe);
+        } else {
+          const smash = this.feature('smash', chainS, jump.u, { intensity: 0.5, chained: true });
+          this.out.features.push(smash);
+        }
+      } else {
+        const pipe = this.feature('pipe', chainS, jump.u <= 0 ? -8 : 8, { intensity: BEAT_INTENSITY.jib, chained: true });
+        this.out.features.push(pipe);
+      }
+      this.segment('chain', chainS - 4, chainS + 30, BEAT_INTENSITY.jib);
+    } else if (this.cursor < target) {
+      this.hold(target - this.cursor, 0.04);
+    }
+  }
+
+  feature(type, s, u, extra = {}) {
+    const meta = FEATURE_TYPES[type];
+    const laneIdx = u < -3 ? 0 : u > 3 ? 2 : 1;
+    const base = {
+      id: this.id_(), type, label: meta.label, short: meta.short, tag: meta.tag, color: meta.color,
+      optimal: meta.optimal, laneIdx, s, u, biomeId: this.id, triggered: false,
+    };
+    if (type === 'rail') {
+      const length = extra.length || 36;
+      return { ...base, length, sEnd: s + length, width: 3.6, height: 1.55, kinkU: this.rng.range(-1.3, 1.3), ...extra };
+    }
+    if (type === 'kicker') {
+      return { ...base, length: 17, sEnd: s + 17, width: 5.8, lipHeight: 4.0, launchVy: 19.5, hero: false, ...extra };
+    }
+    if (type === 'rings') {
+      const rings = [];
+      for (let i = 0; i < 3; i++) {
+        rings.push({ id: this.id_(), s: s + 24 + i * 20, u: u + (i === 1 ? (laneIdx === 0 ? 1.5 : laneIdx === 2 ? -1.5 : 0) : 0), h: 9.2 + (i === 1 ? 1.8 : 0), radius: 4.3, collected: false });
+      }
+      return { ...base, length: 13, sEnd: s + 68, width: 5.4, lipHeight: 2.8, launchVy: 18.8, rings, ...extra };
+    }
+    if (type === 'smash') {
+      const crates = [];
+      for (let i = 0; i < 4; i++) {
+        crates.push({ id: this.id_(), s: s + 7 + i * 8.5, u: u + (i % 2 === 0 ? -0.4 : 0.4), smashed: false, isRepairShard: i === 3 });
+      }
+      return { ...base, length: 38, sEnd: s + 38, width: 5.2, crates, ...extra };
+    }
+    // pipe (star quarter wall / wallride)
+    const stars = [];
+    for (let i = 0; i < 3; i++) {
+      stars.push({ id: this.id_(), s: s + 8 + i * 10, u: u + (laneIdx === 0 ? -1.2 : laneIdx === 2 ? 1.2 : 0), h: 3.1 + (i === 1 ? 0.7 : 0), collected: false });
+    }
+    return { ...base, length: 34, sEnd: s + 34, width: 5.6, wallSide: u < 0 ? -1 : 1, stars, ...extra };
+  }
+
+  tripleFork(s, hero) {
+    const forkIndex = this.lap * 8 + this.b * 2 + (hero ? 1 : 0);
+    // The wild lane cycles through all three archetypes over consecutive laps
+    // (every lap has one Fork act; lap 0 also opens on a fork)
+    const wildType = ['rings', 'smash', 'pipe'][this.lap % 3];
+    const types = ['rail', 'kicker', wildType];
+    const order = [0, 1, 2];
+    for (let i = 2; i > 0; i--) {
+      const j = Math.floor(this.rng.next() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    const lanes = [null, null, null];
+    let maxEnd = s + 36;
+    for (let idx = 0; idx < 3; idx++) {
+      const laneIdx = order[idx];
+      const type = types[idx];
+      const u = TRACK.laneX[laneIdx];
+      const extra = type === 'kicker' ? { length: 17, sEnd: s + 17, width: hero ? 6.4 : 5.8, lipHeight: hero ? 4.6 : 4.0, launchVy: hero ? 21.5 : 19.5, hero } : {};
+      const feat = this.feature(type, s, u, { ...extra, laneIdx, fork: true, intensity: 0.8 });
+      if (type === 'rail') feat.kinkU = laneIdx === 0 ? 1.2 : laneIdx === 2 ? -1.2 : feat.kinkU;
+      lanes[laneIdx] = feat;
+      this.out.features.push(feat);
+      if (feat.sEnd > maxEnd) maxEnd = feat.sEnd;
+    }
+    this.out.forks.push({ id: this.id_(), index: forkIndex, s, sEnd: maxEnd, biomeId: this.id, hero: !!hero, lanes, entered: false });
+    this.segment('fork', s, maxEnd, 0.6);
+    this.anchor('fork', 'fork', s, 0, maxEnd - s);
+  }
+
+  miniKicker(s, u, extra = {}) {
+    const hero = !!extra.hero;
+    const mk = {
+      id: this.id_(), s, u, width: hero ? 7.0 : 5.4, length: hero ? 11.0 : 9.5, lipHeight: hero ? 2.8 : 2.1,
+      launchVy: hero ? 17.0 : 14.8, hero, triggered: false, ...extra,
+    };
+    delete mk.noHazard;
+    this.out.miniKickers.push(mk);
+    const arc = hero ? [3.2, 4.4, 3.0] : [2.5, 3.4, 2.3];
+    for (let i = 0; i < 3; i++) {
+      this.out.pickups.push({ id: this.id_(), kind: 'shard', s: s + (hero ? 13 : 11) + i * 5.2, u, h: arc[i] * Math.min(1, mk.launchVy / 14.8), collected: false });
+    }
+    if (!extra.noHazard) {
+      let hu = this.rng.range(-11.5, 11.5);
+      if (Math.abs(hu - u) < 5.4) hu = u >= 0 ? -8.5 : 8.5;
+      this.hazard(s + 6, hu);
+    }
+  }
+
+  slalom(s, parity, count, spacing = 26) {
+    const gateUs = [-4.2 * parity, 4.2 * parity, -3.8 * parity, 3.8 * parity];
+    for (let i = 0; i < count; i++) {
+      const gs = s + i * spacing;
+      const gu = gateUs[i % gateUs.length];
+      this.out.slalomGates.push({ id: this.id_(), s: gs, u: gu, width: 7.0, passed: false, color: '#ffd43b' });
+      this.out.pickups.push({ id: this.id_(), kind: 'shard', s: gs, u: gu, h: 1.05, collected: false });
+    }
+    this.hazard(s + 13, parity > 0 ? 10.5 : -10.5);
+  }
+
+  carveLine(s, dir, uOff = 0, amp = 7.0) {
+    for (let i = 0; i < 6; i++) {
+      const pu = uOff + Math.sin((i / 5) * Math.PI * 1.4) * amp * dir;
+      // The first shard tags the line: a low-intensity 'carve' interaction for the pacing meter
+      this.out.pickups.push({ id: this.id_(), kind: 'shard', s: s + i * 8, u: pu, h: 1.0, collected: false, ...(i === 0 ? { line: 'carve' } : {}) });
+    }
+  }
+
+  skyEvent(kind, s, u, h, extra = {}) {
+    this.out.skyEvents.push({
+      id: this.id_(), kind, s, u, h,
+      radius: extra.radius || (kind === 'thermal' ? 5.8 : kind === 'target' ? 4.6 : 5.2),
+      gapWidth: extra.gapWidth || 9.8, triggered: false, ...(extra.alt ? { alt: extra.alt } : {}),
+    });
+  }
+
+  hazard(s, u) {
+    const kind = this.id === 'canyon' ? (this.rng.chance(0.6) ? 'hoodoo' : 'crate') : this.id === 'chasm' ? 'icePillar' : this.rng.chance(0.55) ? 'pine' : 'rock';
+    this.out.obstacles.push({
+      id: this.id_(), kind, s, u, radius: kind === 'pine' ? 1.35 : 1.55, height: kind === 'pine' ? 6.5 : 2.3,
+      destructible: kind === 'crate' || kind === 'icePillar', smashed: false, nearMissed: false,
+    });
+  }
+
+  /** Edge scenery hazards in calm stretches (outside the riding line). */
+  scenery(s0, s1, n) {
+    for (let i = 0; i < n; i++) {
+      const s = s0 + ((i + 0.5) / n) * (s1 - s0);
+      this.hazard(s, (i % 2 === 0 ? 1 : -1) * this.rng.range(12.2, 14.2));
+      const o = this.out.obstacles[this.out.obstacles.length - 1];
+      if (o.kind === 'crate') o.kind = 'hoodoo';
+      if (o.kind === 'icePillar') o.kind = 'rock';
+      o.destructible = false;
+    }
+  }
+}

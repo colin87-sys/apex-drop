@@ -80,3 +80,108 @@ test('groundY is pure and cheap', () => {
   console.log(`# groundY: ${ns.toFixed(0)} ns/call (checksum ${acc.toFixed(1)})`);
   assert.ok(ns < 2000, `groundY too slow: ${ns.toFixed(0)} ns/call`);
 });
+
+// ---------------------------------------------------------------------------------------------
+// Phase 1 course redesign (plans/course-redesign): profile, landability, pacing gates
+// ---------------------------------------------------------------------------------------------
+import { CoursePlanner, LAP_LENGTH } from '../src/sim/planner.js';
+import { BIOME_DESIGN } from '../src/sim/grammar.js';
+import { ApexGame } from '../src/sim/game.js';
+import { GRAVITY, TICK } from '../src/sim/constants.js';
+import { analyze } from '../tools/course/pacing.mjs';
+
+const GATE_SEEDS = Array.from({ length: 20 }, (_, i) => i * 7919 + 13);
+
+test('Every biome drops exactly its designed height and the fall line is continuous across laps', () => {
+  for (const seed of GATE_SEEDS) {
+    const P = new CoursePlanner(seed);
+    for (let lap = 0; lap < 3; lap++) {
+      const p = P.plan(lap);
+      const pr = p.profile;
+      for (let k = 1; k < pr.n; k++) assert.ok(pr.ks[k] > pr.ks[k - 1], `knots strictly increase (seed ${seed} lap ${lap})`);
+      for (const d of p.minDrops) assert.notEqual(d.act, 'fallback', `seed ${seed} lap ${lap} ${d.id} needed the fallback act`);
+      BIOMES.forEach((b, i) => {
+        const drop = pr.y(p.s0 + (i + 1) * TRACK.biomeLength) - pr.y(p.s0 + i * TRACK.biomeLength);
+        assert.ok(Math.abs(drop - BIOME_DESIGN[b.id].drop) < 0.01, `${b.id} drop ${drop} (seed ${seed} lap ${lap})`);
+        assert.ok(Math.abs(pr.grade(p.s0 + i * TRACK.biomeLength) + 0.26) < 1e-6, 'biome boundary grade is fixed');
+      });
+      // Continuity at the lap boundary: the next lap starts where this one ends
+      const next = P.plan(lap + 1).profile;
+      assert.ok(Math.abs(pr.y(p.s1) - next.y(p.s1)) < 1e-6, 'fall line is continuous across laps');
+    }
+  }
+});
+
+test('Only designed knuckles launch riders: no stray crests anywhere on the fall line', () => {
+  for (const seed of GATE_SEEDS.slice(0, 10)) {
+    const p = new CoursePlanner(seed).plan(0);
+    for (let s = p.s0; s < p.s1; s += 0.5) {
+      if (p.profile.curvature(s) * 72 * 72 < -GRAVITY * 1.3) {
+        assert.ok(p.jumps.some((j) => s >= j.rampS && s <= j.exitS), `stray launch crest at s=${s} (seed ${seed})`);
+      }
+    }
+  }
+});
+
+test('Designed jumps land in the sweet spot anywhere in their speed band, and grade misses', () => {
+  const HOME = { alpine: 'board', canyon: 'bike', sunset: 'ski' };
+  const fly = (seed, j, speed, vehicle) => {
+    const g = new ApexGame({ seed, vehicle });
+    g.s = j.rampS - 3;
+    g.u = j.u;
+    g.speed = speed;
+    g.course.update(g.s);
+    let launched = false;
+    for (let i = 0; i < 400; i++) {
+      g.step(TICK, {});
+      g.speed = speed; // hold speed so the test isolates the jump design
+      g.consumeEvents();
+      if (g.mode === 'air') launched = true;
+      if (launched && g.mode === 'ground') return g.lastLandingGrade;
+    }
+    return 'none';
+  };
+  let checked = 0;
+  for (const seed of [1337, 229, 77]) {
+    const jumps = new ApexGame({ seed }).terrain.planner.plan(0).jumps;
+    for (const j of jumps) {
+      const veh = HOME[j.biomeId] || 'board';
+      for (const v of [j.band[0], (j.band[0] + j.band[1]) / 2, j.band[1]]) {
+        const grade = fly(seed, j, v, veh);
+        assert.ok(['sweet', 'deep'].includes(grade), `${j.biomeId} ${j.size} at ${v} m/s landed ${grade} (seed ${seed})`);
+        checked++;
+      }
+      // Far too fast overshoots the landing; that is graded, not hidden
+      const fast = fly(seed, j, Math.min(95, j.band[1] + 22), veh);
+      assert.ok(['deep', 'flat'].includes(fast), `overspeed on ${j.size} should land deep or flat, got ${fast}`);
+    }
+  }
+  assert.ok(checked >= 24, `checked ${checked} band landings`);
+});
+
+test('Pacing gates: calms, build-ups and peaks (plans/course-redesign section 5.4)', () => {
+  for (const seed of GATE_SEEDS) {
+    const r = analyze(seed, 2);
+    assert.ok(r.calmShare >= 0.2 && r.calmShare <= 0.36, `calm share ${r.calmShare} (seed ${seed})`);
+    assert.ok(r.longestCalm_s >= 3 && r.longestCalm_s <= 9, `longest calm ${r.longestCalm_s}s (seed ${seed})`);
+    assert.ok(r.longestIntense_s <= 10, `longest intense ${r.longestIntense_s}s (seed ${seed})`);
+    assert.ok(r.medianGap_s >= 1.2 && r.medianGap_s <= 2.0, `median gap ${r.medianGap_s}s (seed ${seed})`);
+    assert.ok(r.peaksPerMin >= 4 && r.peaksPerMin <= 9, `peaks ${r.peaksPerMin}/min (seed ${seed})`);
+  }
+});
+
+test('The Rift: corridor void with a rim trail, floor-relative rings, and a lap-stable position', () => {
+  const t = new ApexGame({ seed: 4242 }).terrain;
+  const chasmS0 = 2 * TRACK.biomeLength;
+  const info = t.getChasmInfo(chasmS0 + 400);
+  assert.equal(info.inChasm, true);
+  assert.ok(t.riftFloor(chasmS0 + 400) > 80, 'the Narrows are deep');
+  assert.ok(t.voidDepth(chasmS0 + 400, info.uc) > 80);
+  assert.equal(t.voidDepth(chasmS0 + 400, TRACK.halfWidth - 1), 0, 'rim trail is solid');
+  assert.ok(t.halfWidthAt(chasmS0 + 380) < TRACK.halfWidth, 'the corridor narrows');
+  const p = t.planner.plan(0);
+  assert.equal(p.arches.length, 1);
+  assert.ok(p.rift.s0 === chasmS0 + 130 && p.rift.s1 === chasmS0 + 790);
+  const p1 = t.planner.plan(1);
+  assert.equal(p1.rift.s0 - p.rift.s0, LAP_LENGTH);
+});

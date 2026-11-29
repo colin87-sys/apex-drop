@@ -16,11 +16,14 @@ function stepFrames(game, frames, input = {}) {
 test('3-feature tactical forks always spawn 3 distinct strategic choices across lanes', () => {
   const game = new ApexGame({ seed: 42 });
   const seenForks = new Map();
-  for (let s = 0; s <= 2400; s += 150) {
+  // Forks are one act per lap now (plus the opening fork), so look across three laps
+  for (let s = 0; s <= 3 * 4 * TRACK.biomeLength; s += 150) {
     game.course.update(s);
     for (const f of game.course.forks) seenForks.set(f.id, f);
   }
-  assert.ok(seenForks.size >= 5, `Should spawn >=5 rhythmic forks over 2400m, got ${seenForks.size}`);
+  assert.ok(seenForks.size >= 3, `Should spawn a fork every lap, got ${seenForks.size}`);
+  const firstFork = [...seenForks.values()].sort((a, b) => a.s - b.s)[0];
+  assert.ok(firstFork.s < 200, `The run opens on a fork within ~3 s, got s=${firstFork.s}`);
 
   const wildSeen = new Set();
   for (const fork of seenForks.values()) {
@@ -208,8 +211,11 @@ test('Twin-Tip Skis Slalom Carve Slingshot builds carveFlow and fires speed + bo
 
 test('Downhill MTB Smash Rampage chains escalating points and speed bursts', () => {
   const game = new ApexGame({ seed: 702, vehicle: 'bike' });
-  game.course.update(600);
-  const smashFeat = game.course.features.find((f) => f.type === 'smash');
+  let smashFeat = null;
+  for (let s = 0; s <= 4 * TRACK.biomeLength * 3 && !smashFeat; s += 300) {
+    game.course.update(s);
+    smashFeat = game.course.features.find((f) => f.type === 'smash' && f.s > s);
+  }
   assert.ok(smashFeat, 'Should find smash lane');
   game.s = smashFeat.s - 2;
   game.u = smashFeat.u;
@@ -465,75 +471,60 @@ test('MTB clean landing triggers Downhill PUMP BOOST and getVehiclePassiveHud() 
   }
 });
 
-test('Chasm drop auto-chute rescue advances forward to world gapEnd and keeps course props streaming', () => {
-  const game = new ApexGame('board', 1337);
+test('Dropping into the Rift corridor deploys the wingsuit (no shield cost) and keeps the course streaming', () => {
+  const game = new ApexGame('bike', 1337);
   const chasmBase = TRACK.biomeLength * 2;
-  const gap1Start = chasmBase + 125;
-  const gap1End = chasmBase + 315;
-  game.s = gap1Start + 30;
+  const info = game.terrain.getChasmInfo(chasmBase + 200);
+  assert.equal(info.inChasm, true, 'The Rift runs through the chasm biome');
+  game.s = chasmBase + 200;
+  game.u = info.uc;
   game.course.update(game.s);
+  game.vehicle = 'bike';
   game.mode = 'air';
-  game.h = -11;
+  game.h = -8;
   game.vy = -8;
-  game.step(TICK, {});
-
-  assert.ok(game.s >= gap1End, `Auto-chute rescue must land on far edge (>=${gap1End}), got s=${game.s}`);
-  assert.ok(!game.terrain.getChasmInfo(game.s).inChasm, 'Rescue position must be outside chasm on solid ground');
+  const shields = game.shields;
+  const ev = stepFrames(game, 2, {});
+  assert.ok(ev.some((e) => e.type === 'autoChute'), 'Falling into the corridor should auto-deploy the wingsuit');
+  assert.equal(game.vehicle, 'wing');
+  assert.equal(game.mode, 'air');
+  assert.equal(game.shields, shields, 'Auto-chute in the Rift costs no shield');
   const upcomingProps =
-    game.course.forks.filter((f) => f.s > game.s).length +
     game.course.features.filter((f) => f.s > game.s).length +
     game.course.chasmLaunchers.filter((c) => c.s > game.s).length +
     game.course.skyEvents.filter((e) => e.s > game.s).length;
-  assert.ok(upcomingProps > 0, 'Course must have features & sky events streaming ahead after chasm rescue');
+  assert.ok(upcomingProps > 0, 'Course must have features & sky events streaming ahead in the Rift');
 
-  // Also verify Tier 2 chasm (cycle 1 -> biome 2)
+  // Riders on the rim trail (outside the corridor) never fall in
+  assert.equal(game.terrain.isVoid(chasmBase + 300, 14), false, 'Rim trail on the +u side is solid');
+  assert.equal(game.terrain.isVoid(chasmBase + 300, info.uc), true, 'Corridor centre is open air');
+
+  // Same Rift on the next lap
   const cycleLen = TRACK.biomeLength * 4;
-  const t2Start = cycleLen + chasmBase + 125;
-  const t2End = cycleLen + chasmBase + 315;
-  const c2 = game.terrain.getChasmInfo(t2Start + 25);
+  const c2 = game.terrain.getChasmInfo(cycleLen + chasmBase + 200);
   assert.equal(c2.inChasm, true);
-  assert.equal(c2.gapStart, t2Start);
-  assert.equal(c2.gapEnd, t2End);
+  assert.equal(c2.gapStart, cycleLen + info.gapStart);
+  assert.equal(c2.gapEnd, cycleLen + info.gapEnd);
 });
 
-test('Rhythm course avoids ramp-after-ramp, includes tuck lulls, spaces forks, and lands big air within runout', () => {
+test('Rhythm course breathes: tuck lulls every biome, forks spaced, and big air lands within runout', () => {
   const game = new ApexGame({ seed: 77, vehicle: 'board' });
   const forks = new Map();
-  const miniKickers = new Map();
   const lulls = new Map();
 
   for (let s = 0; s <= 3360; s += 150) {
     game.course.update(s);
     for (const f of game.course.forks) forks.set(f.id, f);
-    for (const k of game.course.miniKickers) miniKickers.set(k.id, k);
     for (const l of game.course.lulls) lulls.set(l.id, l);
   }
 
   const sortedForks = [...forks.values()].sort((a, b) => a.s - b.s);
-  const sortedMinis = [...miniKickers.values()].sort((a, b) => a.s - b.s);
-
   assert.ok(lulls.size >= 4, `Should generate tuck lulls for breathing room, got ${lulls.size}`);
 
   // No two forks closer than 150m
   for (let i = 1; i < sortedForks.length; i++) {
     const gap = sortedForks[i].s - sortedForks[i - 1].s;
     assert.ok(gap >= 150, `Forks must breathe (>=150m apart), got ${gap}m`);
-  }
-
-  // No two mini-kickers closer than 65m
-  for (let i = 1; i < sortedMinis.length; i++) {
-    const gap = sortedMinis[i].s - sortedMinis[i - 1].s;
-    assert.ok(gap >= 65, `Mini-kickers must not spawn back-to-back (>=65m), got ${gap}m`);
-  }
-
-  // No mini-kicker within 70m after a fork or 24m before a fork
-  for (const mk of sortedMinis) {
-    for (const f of sortedForks) {
-      assert.ok(
-        mk.s < f.s - 20 || mk.s > f.sEnd + 60,
-        `Mini-kicker at ${mk.s} too close to fork [${f.s}, ${f.sEnd}]`
-      );
-    }
   }
 
   // Big-air kicker launch lands within 85m under stronger gravity (never skips next set)
@@ -585,7 +576,7 @@ test('Bike switch/fakie & yaw landings never crash, and chasm-lip wingsuit swap 
 
   // 3. Swapping to wingsuit right at the top of a chasm ramp preserves upward climb cleanly
   const g3 = new ApexGame({ seed: 57, vehicle: 'board' });
-  const gap1Start = TRACK.biomeLength * 2 + 125;
+  const gap1Start = g3.terrain.getChasmInfo(TRACK.biomeLength * 2 + 200).gapStart;
   g3.s = gap1Start - 13;
   g3.h = 1.2;
   g3.speed = 46;
@@ -595,7 +586,9 @@ test('Bike switch/fakie & yaw landings never crash, and chasm-lip wingsuit swap 
   assert.ok(g3.vy >= 8, `Wingsuit chasm swap should launch upward, got vy=${g3.vy}`);
   assert.ok(g3.wingLaunchAssistT > 0, 'Wingsuit chasm swap should engage thermal lift assist');
   stepFrames(g3, 45, {});
-  assert.ok(g3.h > 0, `Wingsuit should stay aloft over chasm after lip swap, got h=${g3.h.toFixed(2)}`);
+  const clearance = g3.h + g3.terrain.voidDepth(g3.s, g3.u);
+  assert.equal(g3.mode, 'air', 'Wingsuit keeps flying into the Rift after the lip swap');
+  assert.ok(clearance > 1, `Wingsuit should stay clear of the Rift floor, got clearance=${clearance.toFixed(2)}`);
 });
 
 test('Long Exclusive Sport Zones offer varied 5-move pools, Butter/Turbo pads, and spacious Wingsuit thermals/needles/targets', () => {
@@ -621,7 +614,9 @@ test('Long Exclusive Sport Zones offer varied 5-move pools, Butter/Turbo pads, a
     assert.ok(zonesSeen.has(zid), `Expected zone ${zid} in descent loop`);
   }
   assert.ok(gatesSeen.size >= 5, `Should stream Sport Transition Arches (>=5), got ${gatesSeen.size}`);
-  assert.ok(chasmLaunchers.length >= 2, 'Should spawn both sweeping 190m Wingsuit Sky-Chasms');
+  assert.ok(chasmLaunchers.length >= 1, 'Should spawn the Rift launcher at the cliff edge');
+  assert.ok(chasmLaunchers[0].rings.length >= 4, 'The Rift threads at least 4 rings along the corridor');
+  assert.ok(game.course.planner.plan(0).arches.length >= 1, 'The Rift has an ice arch to thread');
   assert.ok(padsSeen.size >= 2, `Should spawn Butter/Turbo pads in exclusive sections, got ${padsSeen.size}`);
 
   const skyKinds = new Set([...skyEventsSeen.values()].map((e) => e.kind));
@@ -632,6 +627,10 @@ test('Long Exclusive Sport Zones offer varied 5-move pools, Butter/Turbo pads, a
     if (cl.rings.length >= 2) {
       const gap = cl.rings[1].s - cl.rings[0].s;
       assert.ok(gap >= 45, `Chasm rings should be spacious (>=45m apart), got ${gap.toFixed(1)}m`);
+      for (const ring of cl.rings) {
+        const floor = -game.terrain.riftFloor(ring.s);
+        assert.ok(ring.h > floor + 6, `Rift rings float well above the corridor floor (ring ${ring.h.toFixed(1)}, floor ${floor.toFixed(1)})`);
+      }
     }
   }
 
@@ -697,7 +696,10 @@ test('Mass Drop mode spawns 32/64-rider packs, auto-swaps vehicles by zone, trac
   stepFrames(g32, 30, {});
   assert.equal(g32.rivals[0].vehicle, 'bike', 'Bot in Downhill MTB zone should auto-swap to bike');
   assert.equal(g32.rivals[1].vehicle, 'wing', 'Bot in Wingsuit Sky Corridor should auto-swap to wing');
-  assert.ok(g32.rivals[1].h > 2.0, `Bot in Wingsuit Sky Corridor should fly airborne, got h=${g32.rivals[1].h}`);
+  const bot = g32.rivals[1];
+  const botClear = bot.h + g32.terrain.voidDepth(bot.s, bot.u);
+  assert.ok(botClear > 2.0, `Bot in the Rift should fly above the corridor floor, got clearance=${botClear}`);
+  assert.ok(g32.terrain.isVoid(bot.s, bot.u), 'Bot flies inside the Rift corridor');
 
   // Verify live racePos updates all the way to 1ST PLACE and emits raceMilestone
   g32.s = 4000; // overtake entire pack

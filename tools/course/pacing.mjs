@@ -15,7 +15,7 @@ export const INTENSITY = {
   rail: 0.6, kicker: 0.9, rings: 0.8, smash: 0.6, pipe: 0.6,
   mini: 0.5, miniHero: 0.7, pad: 0.3, gate: 0.3,
   thermal: 0.4, needle: 0.7, target: 0.4, chasm: 1.0, crate: 0.3,
-  iceArch: 0.95, speedCheck: 0.15, swapGate: 0.1,
+  iceArch: 0.95, speedCheck: 0.15, swapGate: 0.1, carveLine: 0.15,
 };
 
 // Design speeds per biome id (centre of each biome's home band); legacy fallback per zone.
@@ -30,21 +30,33 @@ export function collectEvents(seed, laps = 2, step = 5) {
   const put = (key, s, w, kind) => {
     if (!ev.has(key)) ev.set(key, { s, w, kind });
   };
+  // Alternate routes (B-lines, the Rift rim trail) run beside the main line: one rider rides one
+  const putMain = (key, x, w, kind) => {
+    if (!x.alt) put(key, x.s, w, kind);
+  };
   for (let s = 0; s <= lapLen * laps; s += step) {
     course.update(s);
     for (const f of course.features) {
-      if (f.intensity !== undefined) put(`f${f.id}`, f.s, f.intensity, f.type);
-      else put(`f${f.id}`, f.s, INTENSITY[f.type] ?? 0.5, f.type);
+      putMain(`f${f.id}`, f, f.intensity ?? INTENSITY[f.type] ?? 0.5, f.type);
     }
-    for (const k of course.miniKickers) put(`k${k.id}`, k.s, k.intensity ?? (k.hero ? INTENSITY.miniHero : INTENSITY.mini), 'mini');
-    for (const p of course.pads) put(`p${p.id}`, p.s, INTENSITY.pad, `pad:${p.kind}`);
+    for (const k of course.miniKickers) putMain(`k${k.id}`, k, k.intensity ?? (k.hero ? INTENSITY.miniHero : INTENSITY.mini), 'mini');
+    for (const p of course.pads) put(`p${p.id}`, p.s, p.intensity ?? INTENSITY.pad, `pad:${p.kind}`);
     for (const g of course.slalomGates) put(`g${g.id}`, g.s, INTENSITY.gate, 'gate');
-    for (const e of course.skyEvents) put(`e${e.id}`, e.s, INTENSITY[e.kind] ?? 0.4, e.kind);
+    for (const e of course.skyEvents) putMain(`e${e.id}`, e, INTENSITY[e.kind] ?? 0.4, e.kind);
     for (const l of course.chasmLaunchers) put(`c${l.id}`, l.sLip, INTENSITY.chasm, 'chasm');
     for (const o of course.obstacles) if (o.destructible) put(`o${o.id}`, o.s, INTENSITY.crate, 'crate');
     for (const a of course.arches || []) put(`a${a.id}`, a.s, INTENSITY.iceArch, 'iceArch');
+    for (const p of course.pickups) if (p.line === 'carve') put(`l${p.id}`, p.s, INTENSITY.carveLine, 'carve');
   }
-  return { terrain, course, events: [...ev.values()].filter((e) => e.s < lapLen * laps).sort((a, b) => a.s - b.s), lapLen, laps };
+  // Planned beat segments (jump flights and landings, windups, the Rift's sections) carry their
+  // own intensity over their whole span; older generators have none.
+  const segments = [];
+  if (terrain.planner) {
+    for (let lap = 0; lap < laps; lap++) {
+      for (const g of terrain.planner.plan(lap).segments) if (g.intensity != null) segments.push(g);
+    }
+  }
+  return { terrain, course, segments, events: [...ev.values()].filter((e) => e.s < lapLen * laps).sort((a, b) => a.s - b.s), lapLen, laps };
 }
 
 /** Time (s) at which the design rider reaches every metre, integrating 1/designSpeed. */
@@ -60,7 +72,7 @@ export function timeline(terrain, totalS) {
 }
 
 export function analyze(seed, laps = 2) {
-  const { terrain, events, lapLen } = collectEvents(seed, laps);
+  const { terrain, events, segments, lapLen } = collectEvents(seed, laps);
   const totalS = lapLen * laps;
   const T = timeline(terrain, totalS);
   const total = T[Math.min(T.length - 1, Math.round(totalS))];
@@ -78,12 +90,28 @@ export function analyze(seed, laps = 2) {
       I[i] += e.w * Math.exp((-d * d) / (2 * sigma * sigma));
     }
   });
-  let calm = 0, runCalm = 0, maxCalm = 0, runHi = 0, maxHi = 0, peaks = 0;
+  for (const g of segments) {
+    const t0 = T[Math.min(T.length - 1, Math.max(0, Math.round(g.s0)))];
+    const t1 = T[Math.min(T.length - 1, Math.max(0, Math.round(g.s1)))];
+    const i0 = Math.max(0, Math.floor(t0 * hz));
+    const i1 = Math.min(N - 1, Math.ceil(t1 * hz));
+    for (let i = i0; i <= i1; i++) {
+      // Windups rise toward the lip (rise: [from, to]); other segments hold their intensity
+      const v = g.rise ? g.rise[0] + ((g.rise[1] - g.rise[0]) * (i - i0)) / Math.max(1, i1 - i0) : g.intensity;
+      if (I[i] < v) I[i] = v;
+    }
+  }
+  let calm = 0, runCalm = 0, maxCalm = 0, runHi = 0, maxHi = 0, peaks = 0, armed = true;
   for (let i = 0; i < N; i++) {
     const v = Math.min(1, I[i]);
     if (v < 0.25) { calm++; runCalm++; maxCalm = Math.max(maxCalm, runCalm); } else runCalm = 0;
     if (v > 0.6) { runHi++; maxHi = Math.max(maxHi, runHi); } else runHi = 0;
-    if (i > 0 && i < N - 1 && v >= 0.8 && I[i] >= I[i - 1] && I[i] > I[i + 1]) peaks++;
+    // A peak is a local maximum >= 0.8 that is separated from the previous one by a dip < 0.6
+    if (v < 0.6) armed = true;
+    if (armed && i > 0 && i < N - 1 && v >= 0.8 && I[i] >= I[i - 1] && I[i] > I[i + 1]) {
+      peaks++;
+      armed = false;
+    }
   }
   // Longest calm per biome visit (needs at least one 4 s calm per biome per the gates)
   const biomeCalm = [];
