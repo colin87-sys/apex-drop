@@ -95,10 +95,10 @@ export class PostPipeline {
     const clamped = Math.max(0, Math.min(1, Number(k) || 0));
     this.apexIntensity = clamped;
     if (!this.bloomPass) return;
-    // Ramp strength up to 0.48 and threshold down to 0.84 during APEX Overdrive!
-    this.bloomPass.strength = BASE_STRENGTH + clamped * 0.26;
-    this.bloomPass.radius = BASE_RADIUS + clamped * 0.16;
-    this.bloomPass.threshold = BASE_THRESHOLD - clamped * 0.10;
+    // Gentle golden HDR pop without blowing out snow or hiding obstacles
+    this.bloomPass.strength = BASE_STRENGTH + clamped * 0.08;
+    this.bloomPass.radius = BASE_RADIUS + clamped * 0.05;
+    this.bloomPass.threshold = BASE_THRESHOLD - clamped * 0.025;
   }
 
   render() {

@@ -119,7 +119,7 @@ export class CourseGenerator {
       else if (lastKind === 'slalom') kind = this.rng() < 0.65 ? 'kicker' : 'carve';
       else kind = this.rng() < 0.6 ? 'kicker' : 'slalom';
 
-      const len = kind === 'kicker' ? 68 : kind === 'slalom' ? 56 : 48;
+      const len = kind === 'kicker' ? 68 : kind === 'slalom' ? 76 : 48;
       if (!this._blocked(s, len)) {
         if (kind === 'kicker') this._spawnMiniKicker(s, false);
         else if (kind === 'slalom') this._spawnSlalom(s, this.betweenIndex % 2 === 0 ? 1 : -1);
@@ -402,20 +402,20 @@ export class CourseGenerator {
 
   _spawnSlalom(s, parity = 1) {
     const biomeId = this.terrain.getBiomeInfo(s).biome.id;
-    const gateUs = [-7 * parity, 6 * parity, -5 * parity];
+    const gateUs = [-4.2 * parity, 4.2 * parity, -3.4 * parity];
     let spawnedCount = 0;
 
     for (let i = 0; i < 3; i++) {
-      const gs = s + i * 18;
+      const gs = s + i * 26;
       const gu = gateUs[i];
       if (this.terrain.getChasmInfo(gs).inChasm || this._nearAnyFork(gs, 12, 12)) continue;
       this.slalomGates.push({
         id: this.nextId++,
         s: gs,
         u: gu,
-        width: 6.2,
+        width: 7.0,
         passed: false,
-        color: '#00e5ff',
+        color: '#ffd43b',
       });
       this.pickups.push({
         id: this.nextId++,
@@ -429,7 +429,7 @@ export class CourseGenerator {
     }
 
     if (spawnedCount > 0) {
-      this._spawnHazard(s + 9, parity > 0 ? 9.2 : -9.2, biomeId);
+      this._spawnHazard(s + 13, parity > 0 ? 9.6 : -9.6, biomeId);
     }
   }
 

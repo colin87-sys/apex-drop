@@ -1177,7 +1177,7 @@ export class ApexHud {
     const isApexOn = game.apexActiveT > 0;
     this.el.apexMeter.classList.toggle('ready', isApexFull && !isApexOn);
     this.el.apexMeter.classList.toggle('active', isApexOn);
-    this.el.apexLabel.textContent = isApexOn ? 'ÜBER!' : isApexFull ? 'ÜBER READY' : 'APEX';
+    this.el.apexLabel.textContent = isApexOn ? '2× PTS' : isApexFull ? '2× READY' : 'APEX';
 
     for (const rung of this.el.apexRungs) {
       const idx = Number(rung.dataset.idx);

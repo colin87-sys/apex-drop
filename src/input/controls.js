@@ -225,7 +225,7 @@ export class InputController {
         this.swipeConsumed = false;
       }
 
-      if (!this.swipeConsumed && dy < -44) {
+      if (!this.swipeConsumed && dy < -36) {
         this.latched.jumpPressed = true;
         this.swipeConsumed = true;
       } else if (!this.swipeConsumed && dy > 50) {

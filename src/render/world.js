@@ -316,51 +316,79 @@ export class MountainWorld {
     this.whiteBasicMat = markShared(new THREE.MeshBasicMaterial({ color: 0xffffff }));
     this.standRoofMat = markShared(new THREE.MeshStandardMaterial({ color: 0xff6d24, roughness: 0.45, metalness: 0.3 }));
 
-    // Slalom Speed Gate materials (glowing cyan/gold -> flashes bright emerald when passed!)
-    this.slalomGlowCyanMat = markShared(
-      new THREE.MeshStandardMaterial({
-        color: 0x00e5ff,
-        emissive: 0x00c8ff,
-        emissiveIntensity: 0.95,
-        roughness: 0.2,
-        metalness: 0.3,
-      })
-    );
+    // Riders Republic-style translucent vertical checkpoint light beam texture (bright base -> soft sky fade)
+    const beamCanvas = document.createElement('canvas');
+    beamCanvas.width = 4;
+    beamCanvas.height = 64;
+    const bctx = beamCanvas.getContext('2d');
+    const bgrad = bctx.createLinearGradient(0, 64, 0, 0);
+    bgrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.95)');
+    bgrad.addColorStop(0.18, 'rgba(255, 255, 255, 0.55)');
+    bgrad.addColorStop(0.55, 'rgba(255, 255, 255, 0.18)');
+    bgrad.addColorStop(1.0, 'rgba(255, 255, 255, 0.0)');
+    bctx.fillStyle = bgrad;
+    bctx.fillRect(0, 0, 4, 64);
+    const beamTex = new THREE.CanvasTexture(beamCanvas);
+    beamTex.needsUpdate = true;
+
+    // Slalom Checkpoint Gate materials (Riders Republic golden-yellow light beams -> flashes emerald on pass!)
     this.slalomGlowGoldMat = markShared(
       new THREE.MeshStandardMaterial({
-        color: 0xffd000,
-        emissive: 0xffa800,
-        emissiveIntensity: 0.9,
+        color: 0xffd43b,
+        emissive: 0xffb703,
+        emissiveIntensity: 1.15,
         roughness: 0.2,
-        metalness: 0.3,
+        metalness: 0.25,
       })
     );
+    this.slalomGlowCyanMat = this.slalomGlowGoldMat;
     this.slalomGlowEmeraldMat = markShared(
       new THREE.MeshStandardMaterial({
         color: 0x10ff96,
         emissive: 0x00e676,
-        emissiveIntensity: 1.35,
+        emissiveIntensity: 1.4,
         roughness: 0.18,
         metalness: 0.2,
       })
     );
-    this.slalomFlagEmeraldMat = markShared(
-      new THREE.MeshBasicMaterial({ color: 0x10ff96, side: THREE.DoubleSide })
-    );
-    this.slalomStripCyanMat = markShared(
+    this.slalomBeamGoldMat = markShared(
       new THREE.MeshBasicMaterial({
-        map: this.chevrons.rail,
+        map: beamTex,
+        color: 0xffd43b,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.62,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    this.slalomBeamEmeraldMat = markShared(
+      new THREE.MeshBasicMaterial({
+        map: beamTex,
+        color: 0x10ff96,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    this.slalomStripGoldMat = markShared(
+      new THREE.MeshBasicMaterial({
+        map: this.chevrons.kicker,
+        color: 0xffd43b,
+        transparent: true,
+        opacity: 0.65,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
     );
+    this.slalomStripCyanMat = this.slalomStripGoldMat;
     this.slalomStripEmeraldMat = markShared(
       new THREE.MeshBasicMaterial({
         map: this.chevrons.rings,
         transparent: true,
-        opacity: 0.94,
+        opacity: 0.92,
         side: THREE.DoubleSide,
         depthWrite: false,
       })
@@ -449,7 +477,11 @@ export class MountainWorld {
       slalomPole: markShared(new THREE.CylinderGeometry(0.075, 0.1, 3.3, 6)),
       slalomCollar: markShared(new THREE.CylinderGeometry(0.115, 0.115, 0.85, 6)),
       slalomCap: markShared(new THREE.SphereGeometry(0.14, 8, 6)),
-      slalomStrip: markShared(new THREE.PlaneGeometry(1, 2.4)),
+      slalomPad: markShared(new THREE.CylinderGeometry(0.46, 0.56, 0.18, 12)),
+      slalomRing: markShared(new THREE.TorusGeometry(0.42, 0.065, 8, 18)),
+      slalomBeam: markShared(new THREE.CylinderGeometry(0.44, 0.34, 11.5, 14, 1, true)),
+      slalomBeamCore: markShared(new THREE.CylinderGeometry(0.14, 0.14, 10.0, 10, 1, true)),
+      slalomStrip: markShared(new THREE.PlaneGeometry(1, 2.2)),
       slalomFlagTri: markShared(this._createTriFlagGeometry()),
       recordFinial: markShared(new THREE.OctahedronGeometry(0.68, 0)),
     };
@@ -1212,59 +1244,54 @@ export class MountainWorld {
 
   _buildSlalomGate(gate) {
     const g = new THREE.Group();
-    const width = gate.width || 6.2;
+    const width = gate.width || 7.0;
     const hw = width * 0.5;
-    const isGold =
-      gate.color &&
-      (gate.color.toLowerCase().startsWith('#ff') || gate.color.toLowerCase().includes('gold'));
-    const glowMat = isGold ? this.slalomGlowGoldMat : this.slalomGlowCyanMat;
-    const flagMat = isGold ? this.flagGoldMat : this.flagCyanMat;
 
     const glowParts = [];
-    const caps = [];
-    const flags = [];
+    const beams = [];
+    const rings = [];
 
     for (const side of [-1, 1]) {
       const wp = this.terrain.toWorld(gate.s, gate.u + side * hw, 0);
 
-      const pole = new THREE.Mesh(this.geos.slalomPole, this.postMat);
-      pole.position.set(wp.x, wp.y + 1.65, wp.z);
-      pole.castShadow = true;
-      g.add(pole);
+      // Low-profile dark-carbon ground emitter pad
+      const pad = new THREE.Mesh(this.geos.slalomPad, this.postMat);
+      pad.position.set(wp.x, wp.y + 0.08, wp.z);
+      g.add(pad);
 
-      const collar = new THREE.Mesh(this.geos.slalomCollar, glowMat);
-      collar.position.set(wp.x, wp.y + 2.55, wp.z);
-      g.add(collar);
-      glowParts.push(collar);
+      // Glowing golden-yellow emitter ring on the snow
+      const ring = new THREE.Mesh(this.geos.slalomRing, this.slalomGlowGoldMat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(wp.x, wp.y + 0.19, wp.z);
+      g.add(ring);
+      glowParts.push(ring);
+      rings.push(ring);
 
-      const cap = new THREE.Mesh(this.geos.slalomCap, glowMat);
-      cap.position.set(wp.x, wp.y + 3.34, wp.z);
-      g.add(cap);
-      glowParts.push(cap);
-      caps.push(cap);
+      // Tall Riders Republic-style translucent golden-yellow vertical light beam (fades cleanly into sky)
+      const beam = new THREE.Mesh(this.geos.slalomBeam, this.slalomBeamGoldMat);
+      beam.position.set(wp.x, wp.y + 5.75, wp.z);
+      g.add(beam);
+      beams.push(beam);
 
-      // Crisp triangular fluttering slalom pennant
-      const flag = new THREE.Mesh(this.geos.slalomFlagTri, flagMat);
-      flag.position.set(wp.x, wp.y + 2.82, wp.z);
-      const baseRotY = side < 0 ? Math.PI + 0.12 : -0.12;
-      flag.rotation.y = baseRotY;
-      flag.userData.baseRotY = baseRotY;
-      g.add(flag);
-      flags.push(flag);
+      // Bright inner laser core for crisp distance readability
+      const core = new THREE.Mesh(this.geos.slalomBeamCore, this.slalomBeamGoldMat);
+      core.position.set(wp.x, wp.y + 5.0, wp.z);
+      g.add(core);
+      beams.push(core);
     }
 
-    // Subtle glowing ground chevron strip connecting the paired slalom poles
+    // Glowing golden-yellow chevron threshold across the snow between the two light beams
     const midWp = this.terrain.toWorld(gate.s, gate.u, 0.12);
     const slopePitch = Math.atan2(this.terrain.baseYSlope(gate.s), 1);
-    const strip = new THREE.Mesh(this.geos.slalomStrip, this.slalomStripCyanMat);
+    const strip = new THREE.Mesh(this.geos.slalomStrip, this.slalomStripGoldMat);
     strip.scale.set(width, 1, 1);
     strip.rotation.x = -Math.PI / 2 + slopePitch;
     strip.position.set(midWp.x, midWp.y, midWp.z);
     g.add(strip);
 
     g.userData.glowParts = glowParts;
-    g.userData.caps = caps;
-    g.userData.flags = flags;
+    g.userData.beams = beams;
+    g.userData.rings = rings;
     g.userData.strip = strip;
     g.userData.wasPassed = false;
     g.userData.passTime = 0;
@@ -1282,29 +1309,35 @@ export class MountainWorld {
         this.root.add(g);
       }
 
-      // Flutter triangular flags cleanly in the mountain breeze
-      const flags = g.userData.flags;
-      if (flags) {
-        for (let i = 0; i < flags.length; i++) {
-          flags[i].rotation.y =
-            flags[i].userData.baseRotY + Math.sin(time * 8.5 + gate.s * 0.35 + i * 1.4) * 0.22;
+      // Subtle living energy pulse on the vertical light beams
+      const beams = g.userData.beams;
+      if (beams && !g.userData.wasPassed) {
+        const pulse = 0.96 + Math.sin(time * 5.2 + gate.s * 0.15) * 0.06;
+        for (let i = 0; i < beams.length; i++) {
+          beams[i].scale.set(pulse, 1, pulse);
         }
       }
 
-      // Flash bright emerald immediately when the rider carves through the gate!
+      // Flash crisp emerald-green and surge upward when the rider carves through the gate!
       if (gate.passed && !g.userData.wasPassed) {
         g.userData.wasPassed = true;
         g.userData.passTime = time;
         for (const p of g.userData.glowParts) p.material = this.slalomGlowEmeraldMat;
-        for (const f of g.userData.flags) f.material = this.slalomFlagEmeraldMat;
+        for (const b of g.userData.beams) b.material = this.slalomBeamEmeraldMat;
         if (g.userData.strip) g.userData.strip.material = this.slalomStripEmeraldMat;
       }
 
-      if (g.userData.wasPassed && g.userData.caps) {
+      if (g.userData.wasPassed && g.userData.rings) {
         const dtPass = time - g.userData.passTime;
-        const pulse = dtPass < 0.45 ? 1 + Math.sin((dtPass / 0.45) * Math.PI) * 0.85 : 1.0;
-        for (const c of g.userData.caps) {
-          c.scale.setScalar(pulse);
+        const ringPulse = dtPass < 0.45 ? 1 + Math.sin((dtPass / 0.45) * Math.PI) * 0.65 : 1.0;
+        for (const r of g.userData.rings) {
+          r.scale.setScalar(ringPulse);
+        }
+        if (beams) {
+          const beamFade = Math.max(0.25, 1 - dtPass * 1.4);
+          for (const b of beams) {
+            b.scale.set(beamFade, 1 + Math.min(0.4, dtPass * 0.9), beamFade);
+          }
         }
       }
     }

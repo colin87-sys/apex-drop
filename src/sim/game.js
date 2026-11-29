@@ -98,6 +98,9 @@ export class ApexGame {
     this.perfectPopAir = false;
     this.stomping = false;
     this.stompChain = 0;
+    this.fakieT = 0; // smooth switch/fakie landing auto-revert timer
+    this.fakieYaw = 0; // radians of residual switch yaw decaying smoothly to 0
+    this.wingLaunchAssistT = 0; // thermal lift window after swapping/launching into wingsuit
 
     // Meters & Economy
     this.boost = 0.65; // 0..1 Nitro Boost gauge
@@ -283,17 +286,26 @@ export class ApexGame {
       this.wingPitch = 0;
     }
 
-    // Switching into Wingsuit mid-air stabilizes vertical drop smoothly!
-    if (targetId === 'wing' && this.mode === 'air') {
-      if (this.vy < -4) this.vy = Math.max(this.vy * 0.35, -3.5);
-      this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 6);
-      this.spinDeg = 0;
-      this.flipDeg = 0;
+    // Switching into Wingsuit mid-air, off a ramp, or approaching a chasm launches smoothly upward!
+    if (targetId === 'wing') {
+      const chasm = this.terrain.getChasmInfo(this.s);
+      const nearChasm = chasm.inChasm || (chasm.upcomingDist !== null && chasm.upcomingDist < 48);
+      if (this.mode === 'air' || nearChasm || this.h > 0.35) {
+        this.mode = 'air';
+        this.h = Math.max(this.h, nearChasm ? 4.5 : 1.5);
+        this.vy = Math.max(this.vy, nearChasm ? 10.5 : 5.5);
+        this.wingPitch = 0.22;
+        this.wingLaunchAssistT = 0.65;
+        this.speed = Math.min(PHYSICS.maxSpeed, Math.max(this.speed + 6, 46));
+        this.spinDeg = 0;
+        this.flipDeg = 0;
+      }
     }
     // Switching OUT of Wingsuit mid-air while diving lets you land cleanly on snow/dirt!
     if (prev === 'wing' && targetId !== 'wing' && this.mode === 'air') {
       this.spinDeg = 0;
       this.flipDeg = 0;
+      this.wingLaunchAssistT = 0;
     }
 
     // Check PERFECT SWAP timing!
@@ -388,6 +400,14 @@ export class ApexGame {
     if (this.popBufferT > 0) this.popBufferT = Math.max(0, this.popBufferT - dt);
     if (this.coyoteT > 0) this.coyoteT = Math.max(0, this.coyoteT - dt);
     if (this.uberT > 0) this.uberT = Math.max(0, this.uberT - dt);
+    if (this.wingLaunchAssistT > 0) this.wingLaunchAssistT = Math.max(0, this.wingLaunchAssistT - dt);
+    if (this.fakieT > 0) {
+      this.fakieT = Math.max(0, this.fakieT - dt);
+      // Smoothly revert backwards/switch landing back to forward over ~0.55s
+      const p = this.fakieT / 0.55;
+      this.fakieYaw = Math.sign(this.fakieYaw || 1) * Math.PI * (p * p);
+      if (this.fakieT <= 0) this.fakieYaw = 0;
+    }
     if (this.smashChainT > 0) {
       this.smashChainT = Math.max(0, this.smashChainT - dt);
       if (this.smashChainT <= 0) this.smashChain = 0;
@@ -656,6 +676,10 @@ export class ApexGame {
           if (isPerfect && this.vehicle !== 'wing') {
             this.swapVehicle('wing');
           }
+          if (this.vehicle === 'wing') {
+            this.wingPitch = 0.25;
+            this.wingLaunchAssistT = 0.75;
+          }
           this._launchAir(vy, isPerfect, 'CHASM LAUNCH');
           return;
         }
@@ -911,7 +935,8 @@ export class ApexGame {
 
       // Responsive Riders Republic / Steep aerodynamic pitch flight!
       this.wingPitch += (pitch - this.wingPitch) * Math.min(1, dt * PHYSICS.wingPitchSpeed);
-      const neutralVy = this.boosting ? 2.4 : -1.4;
+      const launchLift = this.wingLaunchAssistT > 0 ? 4.2 : 0;
+      const neutralVy = this.boosting ? 2.4 + launchLift * 0.5 : -1.4 + launchLift;
       let targetVy = neutralVy;
       if (this.wingPitch > 0.02) {
         targetVy = neutralVy + this.wingPitch * (11.5 - neutralVy);
@@ -920,7 +945,8 @@ export class ApexGame {
         targetVy = neutralVy + Math.abs(this.wingPitch) * (-16.0 - neutralVy);
         this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 28 * Math.abs(this.wingPitch) * dt);
       }
-      this.vy += (targetVy - this.vy) * Math.min(1, dt * 6.5);
+      const vyLerp = this.wingLaunchAssistT > 0 && pitch >= -0.1 ? 2.6 : 6.5;
+      this.vy += (targetVy - this.vy) * Math.min(1, dt * vyLerp);
       this.vy = clamp(this.vy, -18, 16);
 
       if (pitch < -0.25) {
@@ -1007,10 +1033,9 @@ export class ApexGame {
       }
     }
 
-    // Snappy arcade gravity: floaty rise, heavier fall (Riders Republic / SSX feel) + progressive
-    // downforce on long airs so one jump can never sail past the next feature set.
+    // Snappy arcade gravity: juicy rise, committed fall + gentle progressive downforce on long airs
     const fallMul = this.vy < 0 ? PHYSICS.fallGravityMul : 1.0;
-    const extraDown = this.airT > 1.0 ? (this.airT - 1.0) * 22 : 0;
+    const extraDown = this.airT > 1.15 ? (this.airT - 1.15) * 16 : 0;
     this.vy -= (GRAVITY * fallMul + extraDown) * dt;
     this.h += this.vy * dt;
 
@@ -1047,8 +1072,8 @@ export class ApexGame {
       this.grabbing = false;
     }
 
-    // Forgiving casual-friendly auto-leveling when player releases rotation keys near landing
-    if (!rotating && this.vy < 2 && this.h < 7) {
+    // Forgiving Riders Republic-style auto-leveling when player releases rotation or nears touchdown
+    if (!rotating && this.vy < 3 && this.h < 8.5) {
       const targetSpin = Math.round(this.spinDeg / 180) * 180;
       const dsErr = targetSpin - this.spinDeg;
       this.spinDeg += clamp(dsErr, -PHYSICS.autoLevelRate * dt, PHYSICS.autoLevelRate * dt);
@@ -1131,21 +1156,29 @@ export class ApexGame {
     }
 
     const flipErr = Math.abs(wrapAngleDeg(this.flipDeg));
-    // Board & Ski can land switch (180° multiples); Bike prefers 360° multiples with generous tolerance
-    const spinMod = this.vehicle === 'bike' ? 360 : 180;
-    const rawSpinMod = ((this.spinDeg % spinMod) + spinMod) % spinMod;
-    const spinErr = Math.min(rawSpinMod, spinMod - rawSpinMod);
-    const totalErr = Math.max(flipErr, spinErr * 0.75);
+    // ALL ground vehicles (Board, Ski, AND MTB Bike) can land forward (0°) OR switch/fakie (180°)!
+    const rawSpinMod = ((this.spinDeg % 180) + 180) % 180;
+    const spinErr = Math.min(rawSpinMod, 180 - rawSpinMod);
+    const wrappedSpin = wrapAngleDeg(this.spinDeg);
+    const landedSwitch = Math.abs(wrappedSpin) > 110 && this.accumSpinDeg >= 120;
 
-    if (totalErr > PHYSICS.sketchyLandingDeg && this.airT > 0.35 && this.apexActiveT <= 0) {
+    // Only a genuinely upside-down FLIP can cause a crash; yaw/air-steering NEVER wipes you out!
+    if (flipErr > PHYSICS.sketchyLandingDeg && this.airT > 0.35 && this.apexActiveT <= 0) {
       this._triggerWipeout('BAD LANDING!');
       return;
     }
 
-    const quality = totalErr <= PHYSICS.cleanLandingDeg || this.apexActiveT > 0 ? 'clean' : 'sketchy';
+    const isClean = (flipErr <= PHYSICS.cleanLandingDeg && spinErr <= 54) || this.apexActiveT > 0;
+    const quality = isClean ? 'clean' : 'sketchy';
     this.mode = 'ground';
     this.spinDeg = 0;
     this.flipDeg = 0;
+
+    // Smooth visual auto-revert when landing backwards (switch / fakie) so momentum never breaks!
+    if (landedSwitch) {
+      this.fakieT = 0.55;
+      this.fakieYaw = (wrappedSpin >= 0 ? 1 : -1) * Math.PI;
+    }
 
     this._awardAirTrick(quality);
 

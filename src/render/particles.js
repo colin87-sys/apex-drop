@@ -603,11 +603,11 @@ export class ParticleSystem {
     // Speed-streak intensity: fades in smoothly above 125 km/h (34.72 m/s), surges on Boost & APEX!
     const kmh = game.speed * 3.6;
     const baseSpeedFactor = Math.max(0, Math.min(1, (kmh - 125) / 95));
-    const boostAdd = game.boosting ? 0.35 : 0;
-    const apexAdd = game.apexActiveT > 0 ? 0.55 : 0;
-    this.targetSpeedIntensity = Math.min(1.0, baseSpeedFactor + (kmh > 110 ? boostAdd + apexAdd : apexAdd * 0.7));
-    this.targetBoostGlow = game.boosting ? 1.0 : 0.0;
-    this.targetApexGlow = game.apexActiveT > 0 ? 1.0 : 0.0;
+    const boostAdd = game.boosting ? 0.30 : 0;
+    const apexAdd = game.apexActiveT > 0 ? 0.22 : 0;
+    this.targetSpeedIntensity = Math.min(0.85, baseSpeedFactor + (kmh > 110 ? boostAdd + apexAdd : apexAdd * 0.6));
+    this.targetBoostGlow = game.boosting ? 0.75 : 0.0;
+    this.targetApexGlow = game.apexActiveT > 0 ? 0.42 : 0.0;
 
     // 1. Massive Billowing Terracotta Canyon Dust Clouds & Alpine Snow Powder Roost!
     if (game.mode === 'ground' && game.speed > 14) {
@@ -701,60 +701,33 @@ export class ParticleSystem {
       }
     }
 
-    // 3. Blazing Nitro Boost & Fiery Golden-Crimson APEX Overdrive Plasma Sparks + Ribbon Bursts!
+    // 3. Crisp Nitro Boost & Sleek Trailing APEX Overdrive Embers (behind rider, zero view obstruction!)
     if (game.boosting || game.apexActiveT > 0) {
       const isApex = game.apexActiveT > 0;
-      const sparkCount = isApex ? 6 : 3;
+      const sparkCount = isApex ? 2 : 2;
       for (let i = 0; i < sparkCount; i++) {
         const flameCol = isApex
-          ? i % 3 === 0
+          ? i === 0
             ? 0xffd500
-            : i % 3 === 1
-              ? 0xff5a1f
-              : 0xff1e56
+            : 0xff7b22
           : i === 0
             ? 0x80f8ff
             : 0x00d9ff;
         this.spawn({
           kind: 'spark',
-          x: riderPos.x + (Math.random() - 0.5) * (isApex ? 1.15 : 0.45),
-          y: riderPos.y + 0.65 + (Math.random() - 0.5) * (isApex ? 0.75 : 0.25),
-          z: riderPos.z + 0.75 + Math.random() * 0.4,
-          vx: (Math.random() - 0.5) * (isApex ? 5.5 : 2.0),
-          vy: (Math.random() - 0.5) * (isApex ? 3.8 : 1.4),
-          vz: (isApex ? 7.5 : 6.0) + Math.random() * 5.5,
+          x: riderPos.x + (Math.random() - 0.5) * 0.55,
+          y: riderPos.y + 0.45 + (Math.random() - 0.5) * 0.25,
+          z: riderPos.z + 0.95 + Math.random() * 0.45,
+          vx: (Math.random() - 0.5) * 1.8,
+          vy: (Math.random() - 0.5) * 1.2,
+          vz: (isApex ? 6.5 : 5.5) + Math.random() * 4.0,
           color: flameCol,
-          size: isApex ? 0.95 + Math.random() * 0.35 : 0.72,
-          life: isApex ? 0.28 : 0.22,
+          size: isApex ? 0.52 : 0.48,
+          life: 0.2,
           gravity: 0,
-          stretch: isApex ? 3.2 : 2.6,
-          boost: isApex ? 2.7 : 2.1,
+          stretch: 2.2,
+          boost: isApex ? 1.5 : 1.4,
         });
-      }
-
-      // Spiraling glowing plasma ribbon bursts around the rider during APEX Overdrive!
-      if (isApex) {
-        const ang1 = this.time * 14.0;
-        const ang2 = ang1 + Math.PI;
-        for (const ang of [ang1, ang2]) {
-          const rx = Math.cos(ang) * 1.15;
-          const ry = 0.85 + Math.sin(ang) * 0.72;
-          this.spawn({
-            kind: 'spark',
-            x: riderPos.x + rx,
-            y: riderPos.y + ry,
-            z: riderPos.z + 0.35,
-            vx: -Math.sin(ang) * 3.6,
-            vy: Math.cos(ang) * 2.8,
-            vz: 9.0,
-            color: ang === ang1 ? 0xffc800 : 0xff2b63,
-            size: 0.72,
-            life: 0.3,
-            gravity: 0,
-            stretch: 3.8,
-            boost: 2.8,
-          });
-        }
       }
 
       // Luminous exhaust vapor puff

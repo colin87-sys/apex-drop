@@ -1038,156 +1038,158 @@ export class RiderRig {
     const g = new THREE.Group();
 
     const wingLiveryTex = createWingsuitLiveryTexture();
-    const wingMainMat = new THREE.MeshStandardMaterial({
+    const wingFabricMat = new THREE.MeshStandardMaterial({
       map: wingLiveryTex,
       color: 0xffffff,
-      emissive: 0x064e3b,
-      emissiveIntensity: 0.42,
-      roughness: 0.28,
-      metalness: 0.15,
+      emissive: 0x063d2e,
+      emissiveIntensity: 0.28,
+      roughness: 0.52,
+      metalness: 0.08,
+      side: THREE.DoubleSide,
     });
     const wingDarkMat = new THREE.MeshStandardMaterial({
-      color: 0x141d2e,
-      roughness: 0.42,
-      metalness: 0.22,
+      color: 0x162033,
+      roughness: 0.48,
+      metalness: 0.18,
     });
-    const wingAccentMat = new THREE.MeshStandardMaterial({
-      color: 0xff3b22,
-      emissive: 0x551000,
-      emissiveIntensity: 0.3,
-      roughness: 0.34,
-    });
-    const cyanGlowMat = new THREE.MeshStandardMaterial({
-      color: 0x00f5ff,
-      emissive: 0x00e5ff,
-      emissiveIntensity: 1.6,
-      roughness: 0.15,
+    const cyanTrimMat = new THREE.MeshStandardMaterial({
+      color: 0x00f0ff,
+      emissive: 0x00d9ff,
+      emissiveIntensity: 1.15,
+      roughness: 0.2,
     });
     const turbineMat = new THREE.MeshStandardMaterial({
-      color: 0x2a374b,
-      roughness: 0.25,
-      metalness: 0.82,
+      color: 0x263244,
+      roughness: 0.26,
+      metalness: 0.84,
     });
     const nozzleGlowMat = new THREE.MeshStandardMaterial({
       color: 0xff6b1a,
       emissive: 0xff5500,
-      emissiveIntensity: 1.45,
+      emissiveIntensity: 1.35,
       roughness: 0.2,
       metalness: 0.5,
     });
 
-    // === SCULPTED AERODYNAMIC DELTA AIRFOIL WING MEMBRANE WITH RACING LIVERY ===
-    const wingShape = new THREE.Shape();
-    wingShape.moveTo(0, 0.94);
-    wingShape.quadraticCurveTo(-0.92, 0.46, -1.86, -0.18);
-    wingShape.quadraticCurveTo(-1.46, -0.8, -0.8, -1.34);
-    wingShape.lineTo(0.8, -1.34);
-    wingShape.quadraticCurveTo(1.46, -0.8, 1.86, -0.18);
-    wingShape.quadraticCurveTo(0.92, 0.46, 0, 0.94);
+    // === SLEEK BODY-HUGGING BATWING ARM MEMBRANES (Riders Republic Rocket Wingsuit silhouette) ===
+    this.wingMembraneGroup = new THREE.Group();
+    this.wingMembraneGroup.position.set(0, 0.78, 0.12);
+    g.add(this.wingMembraneGroup);
 
-    const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
-      depth: 0.06,
+    const armWingShape = new THREE.Shape();
+    // Left arm-wing: tapers smoothly from shoulder (-0.22, 0.36) out to wrist (-1.18, -0.02) and down to hip (-0.24, -0.78)
+    armWingShape.moveTo(-0.20, 0.36);
+    armWingShape.quadraticCurveTo(-0.72, 0.26, -1.16, -0.04);
+    armWingShape.quadraticCurveTo(-0.92, -0.44, -0.24, -0.78);
+    armWingShape.closePath();
+
+    const armWingGeo = new THREE.ExtrudeGeometry(armWingShape, {
+      depth: 0.022,
       bevelEnabled: true,
-      bevelThickness: 0.026,
-      bevelSize: 0.032,
-      bevelSegments: 3,
+      bevelThickness: 0.01,
+      bevelSize: 0.012,
+      bevelSegments: 2,
     });
-    const wingMesh = new THREE.Mesh(wingGeo, wingMainMat);
-    wingMesh.rotation.x = -Math.PI / 2;
-    wingMesh.position.set(0, 0.74, 0.14);
-    g.add(wingMesh);
 
-    // Sculpted inflatable aerodynamic airfoil cell ribs + glowing cyan leading edges
     for (const side of [-1, 1]) {
-      for (let r = 0; r < 4; r++) {
-        const rx = side * (0.42 + r * 0.35);
-        const ribLen = 1.34 - r * 0.24;
-        const rz = 0.25 + r * 0.04;
-        const rib = new THREE.Mesh(
-          new THREE.CapsuleGeometry(0.038, ribLen, 6, 8),
-          r % 2 === 0 ? wingDarkMat : wingAccentMat
-        );
-        rib.rotation.x = Math.PI / 2;
-        rib.scale.set(1.1, 1, 0.65);
-        rib.position.set(rx, 0.79, rz);
-        g.add(rib);
+      const wingPanel = new THREE.Mesh(armWingGeo, wingFabricMat);
+      wingPanel.rotation.x = -Math.PI / 2;
+      if (side === 1) {
+        wingPanel.scale.x = -1;
       }
+      this.wingMembraneGroup.add(wingPanel);
 
-      const leadStart = new THREE.Vector3(side * 0.26, 0.795, -0.64);
-      const leadEnd = new THREE.Vector3(side * 1.8, 0.795, 0.28);
-      g.add(createTubeBetween(leadStart, leadEnd, 0.036, 0.024, cyanGlowMat, 8));
-
-      const intakeScoop = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.072, 0.25, 10), wingDarkMat);
-      intakeScoop.rotation.x = Math.PI / 2;
-      intakeScoop.position.set(side * 0.62, 0.785, -0.32);
-      const scoopGlow = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.014, 6, 12), cyanGlowMat);
-      scoopGlow.position.set(side * 0.62, 0.785, -0.45);
-      g.add(intakeScoop, scoopGlow);
+      // Sleek curved leading-edge trim along the arm span
+      const leadStart = new THREE.Vector3(side * 0.22, 0.015, -0.34);
+      const leadEnd = new THREE.Vector3(side * 1.15, 0.015, 0.04);
+      this.wingMembraneGroup.add(createTubeBetween(leadStart, leadEnd, 0.024, 0.016, cyanTrimMat, 6));
     }
 
-    // === TWIN METALLIC JET-TURBINE NACELLES WITH LAYERED EXHAUST & SHOCK DIAMONDS ===
+    // Contoured leg-wing tail membrane tucked cleanly between the rider's legs
+    const legWingShape = new THREE.Shape();
+    legWingShape.moveTo(-0.14, -0.58);
+    legWingShape.lineTo(0.14, -0.58);
+    legWingShape.lineTo(0.28, -1.24);
+    legWingShape.quadraticCurveTo(0, -1.32, -0.28, -1.24);
+    legWingShape.closePath();
+    const legWingGeo = new THREE.ExtrudeGeometry(legWingShape, {
+      depth: 0.018,
+      bevelEnabled: true,
+      bevelThickness: 0.008,
+      bevelSize: 0.008,
+      bevelSegments: 2,
+    });
+    const legWingMesh = new THREE.Mesh(legWingGeo, wingFabricMat);
+    legWingMesh.rotation.x = -Math.PI / 2;
+    this.wingMembraneGroup.add(legWingMesh);
+
+    // === COMPACT CARBON-FIBER TWIN-JET ROCKET PACK ===
+    const packShell = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.56), wingDarkMat);
+    packShell.position.set(0, 0.15, 0.06);
+    this.wingMembraneGroup.add(packShell);
+
     const outerFlameMat = new THREE.MeshBasicMaterial({
       color: 0x00e5ff,
       transparent: true,
-      opacity: 0.75,
+      opacity: 0.7,
     });
     const innerFlameMat = new THREE.MeshBasicMaterial({
       color: 0xfff3c4,
       transparent: true,
-      opacity: 0.95,
+      opacity: 0.92,
     });
     const diamondMat = new THREE.MeshBasicMaterial({
       color: 0xff8c1a,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.88,
     });
 
     this.wingFlames = [];
     this.wingShockDiamonds = [];
 
-    for (const sx of [-0.25, 0.25]) {
+    for (const sx of [-0.19, 0.19]) {
       const nacelle = new THREE.Group();
-      nacelle.position.set(sx, 0.96, 0.36);
+      nacelle.position.set(sx, 0.16, 0.14);
 
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.13, 0.62, 14), turbineMat);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.098, 0.52, 12), turbineMat);
       body.rotation.x = Math.PI / 2;
       nacelle.add(body);
 
-      const intakeRing = new THREE.Mesh(new THREE.TorusGeometry(0.112, 0.016, 8, 16), cyanGlowMat);
-      intakeRing.position.z = -0.31;
+      const intakeRing = new THREE.Mesh(new THREE.TorusGeometry(0.084, 0.013, 8, 14), cyanTrimMat);
+      intakeRing.position.z = -0.26;
       nacelle.add(intakeRing);
 
-      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.088, 0.14, 14), nozzleGlowMat);
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.066, 0.12, 12), nozzleGlowMat);
       nozzle.rotation.x = Math.PI / 2;
-      nozzle.position.z = 0.36;
+      nozzle.position.z = 0.30;
       nacelle.add(nozzle);
 
       const plume = new THREE.Group();
-      plume.position.z = 0.42;
+      plume.position.z = 0.36;
 
-      const outerCone = new THREE.Mesh(new THREE.ConeGeometry(0.14, 1.1, 12), outerFlameMat);
+      const outerCone = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.85, 10), outerFlameMat);
       outerCone.rotation.x = Math.PI / 2;
-      outerCone.position.z = 0.54;
+      outerCone.position.z = 0.42;
       outerCone.userData.noShadow = true;
 
-      const innerCone = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.72, 10), innerFlameMat);
+      const innerCone = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.54, 8), innerFlameMat);
       innerCone.rotation.x = Math.PI / 2;
-      innerCone.position.z = 0.36;
+      innerCone.position.z = 0.27;
       innerCone.userData.noShadow = true;
 
-      const d1 = new THREE.Mesh(new THREE.OctahedronGeometry(0.056, 0), diamondMat);
-      d1.scale.set(0.85, 0.85, 1.6);
-      d1.position.z = 0.28;
+      const d1 = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), diamondMat);
+      d1.scale.set(0.85, 0.85, 1.5);
+      d1.position.z = 0.22;
       d1.userData.noShadow = true;
 
-      const d2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.044, 0), diamondMat);
-      d2.scale.set(0.85, 0.85, 1.5);
-      d2.position.z = 0.58;
+      const d2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.032, 0), diamondMat);
+      d2.scale.set(0.85, 0.85, 1.4);
+      d2.position.z = 0.46;
       d2.userData.noShadow = true;
 
       plume.add(outerCone, innerCone, d1, d2);
       nacelle.add(plume);
-      g.add(nacelle);
+      this.wingMembraneGroup.add(nacelle);
 
       this.wingFlames.push(plume);
       this.wingShockDiamonds.push(d1, d2);
@@ -1234,6 +1236,14 @@ export class RiderRig {
     const slopePitch = game.mode === 'ground' ? Math.atan2(game.terrain.baseYSlope(game.s), 1) : 0;
     this.root.rotation.set(0, headingYaw, 0);
 
+    // Smooth pose interpolation factor (eliminates snappy/janky limb teleports across state changes!)
+    const poseLerp = 1 - Math.exp(-15 * Math.min(dt, 0.05));
+    const lerpRot = (obj, tx, ty, tz) => {
+      obj.rotation.x += (tx - obj.rotation.x) * poseLerp;
+      obj.rotation.y += (ty - obj.rotation.y) * poseLerp;
+      obj.rotation.z += (tz - obj.rotation.z) * poseLerp;
+    };
+
     const isWingAir = game.vehicle === 'wing' && game.mode === 'air';
     const isBike = game.vehicle === 'bike';
     const isBoard = game.vehicle === 'board';
@@ -1242,118 +1252,164 @@ export class RiderRig {
     const carve = game.carveIntensity || 0;
     const steer = game.steerSmooth || 0;
     const landingFlex = Math.max(0, 1 - this.squashY) * 1.4;
+    const rideBob =
+      game.mode === 'ground' && game.speed > 10
+        ? Math.sin(game.time * (isBike ? 13.5 : 8.5)) * (isBike ? 0.032 : 0.018)
+        : 0;
 
-    // Reset base body transforms cleanly
-    this.bodyGroup.position.set(0, isBike ? 0.34 : 0, isBike ? 0.16 : 0);
-    this.bodyGroup.rotation.set(0, isBoard ? Math.PI * 0.36 : 0, 0);
-    this.head.rotation.set(0, -steer * 0.24, 0);
+    // Target pose variables (interpolated smoothly onto joints below)
+    let bodyX = 0, bodyY = isBike ? 0.34 + rideBob : 0, bodyZ = isBike ? 0.14 : 0;
+    let bodyRx = 0, bodyRy = isBoard ? Math.PI * 0.36 : 0, bodyRz = 0;
+    let hipsY = 0.81;
+    let torsoRx = -0.34, torsoRy = 0, torsoRz = -steer * 0.16;
+    let headRx = 0.24, headRy = -steer * 0.24, headRz = 0;
+    let lHipRx = 0.45, lHipRz = -0.1, rHipRx = 0.45, rHipRz = 0.1;
+    let lKneeRx = -0.8, rKneeRx = -0.8;
+    let lArmRx = 0.3, lArmRy = 0.1, lArmRz = -0.45;
+    let rArmRx = 0.3, rArmRy = -0.1, rArmRz = 0.45;
+    let lElbRx = 0.5, lElbRz = 0.1, rElbRx = 0.5, rElbRz = -0.1;
 
     if (isWingAir) {
-      // Superman horizontal aerodynamic wingsuit flight posture
-      this.bodyGroup.rotation.set(-Math.PI * 0.45, 0, 0);
-      this.bodyGroup.position.set(0, 0.72, 0.55);
-      this.hipsGroup.position.y = 0.86;
-      this.torso.rotation.set(0.1, 0, 0);
-      this.head.rotation.set(0.55, -steer * 0.2, 0);
+      // Sleek horizontal Superman aerodynamic wingsuit flight posture
+      bodyRx = -Math.PI * 0.45;
+      bodyY = 0.76;
+      bodyZ = 0.48;
+      hipsY = 0.86;
+      torsoRx = 0.08;
+      torsoRy = 0;
+      torsoRz = -steer * 0.14;
+      headRx = 0.52;
+      headRy = -steer * 0.22;
 
-      this.leftHip.rotation.set(0.08, 0, -0.14);
-      this.rightHip.rotation.set(0.08, 0, 0.14);
-      this.leftKnee.rotation.set(0.08, 0, 0);
-      this.rightKnee.rotation.set(0.08, 0, 0);
+      lHipRx = 0.06; lHipRz = -0.12;
+      rHipRx = 0.06; rHipRz = 0.12;
+      lKneeRx = -0.08; rKneeRx = -0.08;
 
-      this.leftArm.rotation.set(0.15, 0, -1.32);
-      this.rightArm.rotation.set(0.15, 0, 1.32);
-      this.leftElbow.rotation.set(-0.12, 0, 0);
-      this.rightElbow.rotation.set(-0.12, 0, 0);
+      // Arms swept out smoothly into the batwing membrane leading edges
+      lArmRx = 0.12; lArmRy = 0; lArmRz = -1.28;
+      rArmRx = 0.12; rArmRy = 0; rArmRz = 1.28;
+      lElbRx = 0.14; lElbRz = 0;
+      rElbRx = 0.14; rElbRz = 0;
     } else if (isBike) {
-      // Aggressive forward-hunched downhill MTB attack stance gripping wide handlebars!
-      const bikeFlex = 0.68 + crouch * 0.38 + landingFlex * 0.35;
-      this.hipsGroup.position.y = 0.78 - bikeFlex * 0.11;
-      this.torso.rotation.set(-0.92 - crouch * 0.22, 0, -steer * 0.14);
-      this.head.rotation.set(0.62, -steer * 0.22, 0);
+      // Aggressive forward-leaning downhill MTB attack stance with hands reaching FORWARD to handlebars!
+      // (Note: arms hang along -Y, so POSITIVE rotation.x swings arms & bends elbows FORWARD toward -Z!)
+      const bikeFlex = 0.62 + crouch * 0.34 + landingFlex * 0.32;
+      hipsY = 0.78 - bikeFlex * 0.09;
+      torsoRx = -0.74 - crouch * 0.18;
+      torsoRy = 0;
+      torsoRz = -steer * 0.16;
+      headRx = 0.54;
+      headRy = -steer * 0.24;
 
-      this.leftHip.rotation.set(0.72 + bikeFlex * 0.22, 0, -0.14);
-      this.rightHip.rotation.set(0.62 + bikeFlex * 0.22, 0, 0.14);
-      this.leftKnee.rotation.set(-1.12 - bikeFlex * 0.28, 0, 0);
-      this.rightKnee.rotation.set(-1.02 - bikeFlex * 0.28, 0, 0);
+      lHipRx = 0.68 + bikeFlex * 0.2; lHipRz = -0.14;
+      rHipRx = 0.58 + bikeFlex * 0.2; rHipRz = 0.14;
+      lKneeRx = -1.08 - bikeFlex * 0.24;
+      rKneeRx = -0.98 - bikeFlex * 0.24;
 
-      // Elbows flared wide, forearms angled directly to the wide downhill grips
-      this.leftArm.rotation.set(-0.82, 0.16, -0.44);
-      this.rightArm.rotation.set(-0.82, -0.16, 0.44);
-      this.leftElbow.rotation.set(-0.62, 0, 0.24);
-      this.rightElbow.rotation.set(-0.62, 0, -0.24);
+      // Arms angled FORWARD (+X) & slightly out, elbows bent FORWARD (+X) gripping the wide bars!
+      lArmRx = 1.05 + crouch * 0.12; lArmRy = 0.12; lArmRz = -0.34;
+      rArmRx = 1.05 + crouch * 0.12; rArmRy = -0.12; rArmRz = 0.34;
+      lElbRx = 0.46 + bikeFlex * 0.14; lElbRz = 0.14;
+      rElbRx = 0.46 + bikeFlex * 0.14; rElbRz = -0.14;
     } else {
-      // Deep sculpted athletic pro-rider carving stance (bent knees, pitched forward torso, fluid arms!)
-      const kneeBend = 0.54 + crouch * 0.64 + carve * 0.34 + landingFlex * 0.58;
-      this.hipsGroup.position.y = 0.81 - kneeBend * 0.14;
-      this.torso.rotation.set(-0.34 - crouch * 0.48, isBoard ? -0.28 : 0, -steer * 0.16);
-      this.head.rotation.set(0.24 + crouch * 0.25, isBoard ? -0.46 - steer * 0.2 : -steer * 0.26, 0);
+      // Fluid athletic freeride carving stance (bent knees, dynamic edge lean, natural forward elbow bend!)
+      const kneeBend = 0.52 + crouch * 0.6 + carve * 0.32 + landingFlex * 0.54;
+      hipsY = 0.81 - kneeBend * 0.13 + rideBob;
+      torsoRx = -0.32 - crouch * 0.44;
+      torsoRy = isBoard ? -0.26 : 0;
+      torsoRz = -steer * 0.18;
+      headRx = 0.22 + crouch * 0.22;
+      headRy = isBoard ? -0.44 - steer * 0.2 : -steer * 0.26;
 
-      this.leftHip.rotation.set(kneeBend * 0.82, 0, isBoard ? -0.18 : -0.06);
-      this.rightHip.rotation.set(kneeBend * 0.82, 0, isBoard ? 0.18 : 0.06);
-      this.leftKnee.rotation.set(-kneeBend * 1.48, 0, 0);
-      this.rightKnee.rotation.set(-kneeBend * 1.48, 0, 0);
+      lHipRx = kneeBend * 0.82; lHipRz = isBoard ? -0.18 : -0.06;
+      rHipRx = kneeBend * 0.82; rHipRz = isBoard ? 0.18 : 0.06;
+      lKneeRx = -kneeBend * 1.44;
+      rKneeRx = -kneeBend * 1.44;
 
       if (isSki) {
-        // Aggressive alpine ski tuck with poles gripped forward & elbows bent
-        this.leftArm.rotation.set(-0.62 - crouch * 0.22, 0.08, -0.38 - carve * 0.22);
-        this.rightArm.rotation.set(-0.62 - crouch * 0.22, -0.08, 0.38 + carve * 0.22);
-        this.leftElbow.rotation.set(-0.78, 0, 0.1);
-        this.rightElbow.rotation.set(-0.78, 0, -0.1);
+        // Athletic alpine ski tuck: arms forward (+X), elbows bent forward (+X) holding poles cleanly
+        lArmRx = 0.44 + crouch * 0.2; lArmRy = 0.08; lArmRz = -0.34 - carve * 0.18;
+        rArmRx = 0.44 + crouch * 0.2; rArmRy = -0.08; rArmRz = 0.34 + carve * 0.18;
+        lElbRx = 0.72; lElbRz = 0.08;
+        rElbRx = 0.72; rElbRz = -0.08;
       } else {
-        // Natural snowboard freeride stance: lead arm slightly forward, elbows relaxed & bent
-        this.leftArm.rotation.set(-0.38 - crouch * 0.18, 0.12, -0.52 - carve * 0.32);
-        this.rightArm.rotation.set(0.14, -0.1, 0.58 + carve * 0.32);
-        this.leftElbow.rotation.set(-0.58, 0, 0.14);
-        this.rightElbow.rotation.set(-0.52, 0, -0.12);
+        // Natural snowboard freeride stance: relaxed forward-bent elbows & balance arms
+        lArmRx = 0.34 + crouch * 0.16; lArmRy = 0.12; lArmRz = -0.48 - carve * 0.26;
+        rArmRx = -0.14; rArmRy = -0.1; rArmRz = 0.52 + carve * 0.26;
+        lElbRx = 0.54; lElbRz = 0.12;
+        rElbRx = 0.48; rElbRz = -0.1;
       }
     }
 
-    // === UNMISTAKABLY BOLD BIG AIR GRAB & ÜBER POSE OVERRIDES ===
+    // === BOLD BIG AIR GRAB & ÜBER POSE OVERRIDES (smoothly interpolated!) ===
     if (game.mode === 'air' && !isWingAir) {
       if (game.uberInAir) {
-        // Outrageous SSX-style ÜBER Superman/Heli stretch pose!
-        this.hipsGroup.position.y = 0.84;
-        this.torso.rotation.set(-0.92, 0, 0);
-        this.leftHip.rotation.set(-0.35, 0, -0.2);
-        this.rightHip.rotation.set(-0.35, 0, 0.2);
-        this.leftKnee.rotation.set(-0.25, 0, 0);
-        this.rightKnee.rotation.set(-0.25, 0, 0);
-        this.leftArm.rotation.set(-2.35, 0, -0.85);
-        this.rightArm.rotation.set(-2.35, 0, 0.85);
-        this.leftElbow.rotation.set(-0.1, 0, 0);
-        this.rightElbow.rotation.set(-0.1, 0, 0);
+        // SSX-style ÜBER Superman stretch pose
+        hipsY = 0.84;
+        torsoRx = -0.88; torsoRy = 0; torsoRz = 0;
+        lHipRx = -0.32; lHipRz = -0.2;
+        rHipRx = -0.32; rHipRz = 0.2;
+        lKneeRx = -0.24; rKneeRx = -0.24;
+        lArmRx = 2.35; lArmRy = 0; lArmRz = -0.75;
+        rArmRx = 2.35; rArmRy = 0; rArmRz = 0.75;
+        lElbRx = 0.12; lElbRz = 0;
+        rElbRx = 0.12; rElbRz = 0;
       } else if (game.grabbing) {
-        // Unmistakably dramatic Shredders / Riders-Republic-grade Big Air Grab!
         const grabName = (game.grabObj && game.grabObj.name) || '';
         const isMethod = grabName.includes('METHOD') || grabName.includes('JAPAN');
 
-        // Deep hip drop + compact forward/twisted torso + arched style
-        this.hipsGroup.position.y = 0.6;
-        this.torso.rotation.set(-1.12, isBoard ? -0.46 : -0.16, isMethod ? 0.42 : 0.26);
-        this.head.rotation.set(0.46, -0.34, -0.18);
+        hipsY = 0.62;
+        torsoRx = -1.04; torsoRy = isBoard ? -0.44 : -0.14; torsoRz = isMethod ? 0.38 : 0.24;
+        headRx = 0.44; headRy = -0.32; headRz = -0.16;
 
-        // Deeply tucked knees (-2.15+ rad)
-        this.leftHip.rotation.set(1.52, 0, -0.24);
-        this.rightHip.rotation.set(1.42, 0, 0.24);
-        this.leftKnee.rotation.set(-2.2, 0, 0);
-        this.rightKnee.rotation.set(-2.12, 0, 0);
+        lHipRx = 1.48; lHipRz = -0.24;
+        rHipRx = 1.38; rHipRz = 0.24;
+        lKneeRx = -2.14; rKneeRx = -2.06;
 
-        // Grabbing hand reaches firmly down onto board/ski rail; free arm thrown high & wide for style!
-        this.leftArm.rotation.set(-1.55, 0.28, 0.52);
-        this.leftElbow.rotation.set(-0.26, 0, 0);
-        this.rightArm.rotation.set(-0.45, -0.2, 2.55);
-        this.rightElbow.rotation.set(-0.18, 0, 0);
+        // Grabbing hand reaches forward/down to board/ski/frame; free arm thrown high & wide!
+        lArmRx = 1.25; lArmRy = 0.24; lArmRz = 0.44;
+        lElbRx = 0.32; lElbRz = 0;
+        rArmRx = 0.45; rArmRy = -0.2; rArmRz = 2.42;
+        rElbRx = 0.2; rElbRz = 0;
 
-        // Strongly tilt & lift snowboard/skis so the vibrant neon deck graphic flashes boldly!
         if (isBoard) {
-          this.vehicles.board.position.set(0.18, 0.44, 0.12);
-          this.vehicles.board.rotation.set(-0.46, isMethod ? 0.52 : 0.32, isMethod ? 0.68 : 0.56);
+          this.vehicles.board.position.set(0.16, 0.4, 0.1);
+          this.vehicles.board.rotation.set(-0.42, isMethod ? 0.48 : 0.3, isMethod ? 0.62 : 0.5);
         } else if (isSki) {
-          this.vehicles.ski.position.set(0.05, 0.38, 0.08);
-          this.vehicles.ski.rotation.set(-0.42, 0.34, 0.55);
+          this.vehicles.ski.position.set(0.05, 0.35, 0.08);
+          this.vehicles.ski.rotation.set(-0.38, 0.32, 0.5);
         }
       }
+    }
+
+    // Apply smooth interpolated transforms to all rider joints
+    this.bodyGroup.position.x += (bodyX - this.bodyGroup.position.x) * poseLerp;
+    this.bodyGroup.position.y += (bodyY - this.bodyGroup.position.y) * poseLerp;
+    this.bodyGroup.position.z += (bodyZ - this.bodyGroup.position.z) * poseLerp;
+    lerpRot(this.bodyGroup, bodyRx, bodyRy, bodyRz);
+    this.hipsGroup.position.y += (hipsY - this.hipsGroup.position.y) * poseLerp;
+    lerpRot(this.torso, torsoRx, torsoRy, torsoRz);
+    lerpRot(this.head, headRx, headRy, headRz);
+    lerpRot(this.leftHip, lHipRx, 0, lHipRz);
+    lerpRot(this.rightHip, rHipRx, 0, rHipRz);
+    lerpRot(this.leftKnee, lKneeRx, 0, 0);
+    lerpRot(this.rightKnee, rKneeRx, 0, 0);
+    lerpRot(this.leftArm, lArmRx, lArmRy, lArmRz);
+    lerpRot(this.rightArm, rArmRx, rArmRy, rArmRz);
+    lerpRot(this.leftElbow, lElbRx, 0, lElbRz);
+    lerpRot(this.rightElbow, rElbRx, 0, rElbRz);
+
+    // Smoothly fold/flare the Rocket Wingsuit membrane between ground stance & horizontal flight!
+    if (this.wingMembraneGroup && game.vehicle === 'wing') {
+      const targetWingSpan = isWingAir ? 1.0 : 0.46;
+      const targetWingRx = isWingAir ? 0 : Math.PI * 0.46;
+      const targetWingY = isWingAir ? 0.76 : 1.02;
+      const targetWingZ = isWingAir ? 0.12 : 0.24;
+      const flutter = isWingAir ? Math.sin(game.time * 28) * 0.025 : 0;
+      this.wingMembraneGroup.scale.x += (targetWingSpan - this.wingMembraneGroup.scale.x) * poseLerp;
+      this.wingMembraneGroup.rotation.x += (targetWingRx + flutter - this.wingMembraneGroup.rotation.x) * poseLerp;
+      this.wingMembraneGroup.position.y += (targetWingY - this.wingMembraneGroup.position.y) * poseLerp;
+      this.wingMembraneGroup.position.z += (targetWingZ - this.wingMembraneGroup.position.z) * poseLerp;
     }
 
     // Rotate MTB wheels dynamically with ground speed
@@ -1366,15 +1422,15 @@ export class RiderRig {
     // Animate Wingsuit rocket exhaust flames & Mach shock diamonds
     if (game.vehicle === 'wing' && this.wingFlames) {
       const boosted = game.boosting || game.apexActiveT > 0;
-      const fScale = (boosted ? 1.95 : 1.05) + Math.sin(game.time * 46) * 0.22;
-      const wScale = boosted ? 1.2 : 0.95;
+      const fScale = (boosted ? 1.8 : 0.95) + Math.sin(game.time * 46) * 0.2;
+      const wScale = boosted ? 1.15 : 0.92;
       for (const plume of this.wingFlames) {
         plume.scale.set(wScale, wScale, fScale);
       }
       for (let i = 0; i < this.wingShockDiamonds.length; i++) {
         const d = this.wingShockDiamonds[i];
-        const pulse = 0.85 + Math.sin(game.time * 55 + i * 1.7) * 0.28;
-        d.scale.set(0.85 * pulse, 0.85 * pulse, 1.55 * pulse);
+        const pulse = 0.85 + Math.sin(game.time * 55 + i * 1.7) * 0.24;
+        d.scale.set(0.85 * pulse, 0.85 * pulse, 1.5 * pulse);
       }
     }
 
@@ -1383,12 +1439,10 @@ export class RiderRig {
       this.scarfAnchor.visible = false;
     } else {
       this.scarfAnchor.visible = true;
-      // Align scarfAnchor exactly to rotPivot axes (+Z = straight back, -Y = down) by inverting bodyGroup * torso
       if (!this._qParent) this._qParent = new THREE.Quaternion();
       this._qParent.copy(this.bodyGroup.quaternion).multiply(this.torso.quaternion).invert();
       this.scarfAnchor.quaternion.copy(this._qParent);
 
-      // Note: positive rotation.x rotates +Z downward toward -Y (y = -sin(rx), z = cos(rx))!
       const isIdle = (game.speed || 0) < 10 || (game.s || 0) < 1;
       const speedFactor = Math.min(1.4, Math.max(0.35, (game.speed || 25) / 42));
       const waveFreq = 14 + speedFactor * 8;
@@ -1397,12 +1451,10 @@ export class RiderRig {
         const seg = this.scarfSegs[i];
         const phase = game.time * waveFreq - i * 1.1;
         if (isIdle) {
-          // Drape smoothly downward over the rider's back on title screen / low speed (never pointing up!)
           seg.rotation.x = (i === 0 ? 0.95 : 0.16) + Math.sin(game.time * 3.5 - i * 0.8) * 0.04;
           seg.rotation.y = Math.cos(game.time * 2.8 - i * 0.7) * 0.05;
           seg.rotation.z = 0;
         } else {
-          // Stream gently back-and-down along +Z with smooth wind flutter
           const amp = (0.055 + i * 0.035) * speedFactor;
           const baseDrape = i === 0 ? 0.28 : 0.06;
           seg.rotation.x = Math.max(0.06, baseDrape + Math.sin(phase) * amp);
@@ -1412,13 +1464,13 @@ export class RiderRig {
       }
     }
 
-    // Apply overall Trick Spin / Flip / Carve Lean / Manual / Wheelie / Wipeout Tumble!
+    // Apply overall Trick Spin / Flip / Carve Lean / Switch-Fakie Revert / Manual / Wheelie / Wipeout Tumble!
     if (game.mode === 'wipeout') {
       this.rotPivot.rotation.set(game.time * 12, game.time * 9, game.time * 14);
     } else if (game.mode === 'air') {
       const spinRad = THREE.MathUtils.degToRad(game.spinDeg);
       const flipRad = THREE.MathUtils.degToRad(game.flipDeg);
-      const bankRad = isWingAir ? -steer * 0.80 : -steer * 0.22;
+      const bankRad = isWingAir ? -steer * 0.78 : -steer * 0.22;
       const wingPitchTarget = isWingAir
         ? Math.max(-0.58, Math.min(0.58, (game.wingPitch || 0) * 0.48 + game.vy * 0.022))
         : flipRad;
@@ -1428,23 +1480,20 @@ export class RiderRig {
       this.rotPivot.rotation.set(slopePitch, grindYaw, Math.sin(game.time * 14) * 0.08);
     } else {
       const carveRoll = -steer * (isSki ? 0.46 : 0.36);
-      const carveYaw = -steer * 0.22;
+      const carveYaw = -steer * 0.22 + (game.fakieYaw || 0);
       let manualPitch = 0;
       let manualRoll = 0;
       let manualYaw = 0;
       if (game.manualing) {
         const sway = Math.sin(game.time * 10);
         if (isBike) {
-          // MTB Wheelie: front wheel lifted high with subtle balance oscillation
           manualPitch = 0.44 + sway * 0.04;
           manualRoll = sway * 0.06;
         } else if (isBoard) {
-          // Snowboard Tail Butter: nose pitched up + stylish counter-rotated butter yaw
           manualPitch = 0.34 + sway * 0.04;
           manualYaw = 0.22 * Math.sin(game.time * 4.5);
           manualRoll = sway * 0.07;
         } else if (isSki) {
-          // Ski Tail Press: tips lifted cleanly off the snow
           manualPitch = 0.32 + sway * 0.035;
           manualRoll = sway * 0.05;
         }
@@ -1464,12 +1513,13 @@ export class RiderRig {
       this.swapRing.visible = false;
     }
 
-    // APEX Overdrive glowing halo
+    // Subtle low-profile APEX Overdrive ground aura ring (keeps rider silhouette & track 100% clear)
     if (game.apexActiveT > 0) {
       this.apexHalo.visible = true;
-      this.apexHalo.material.opacity = 0.85;
-      this.apexHalo.rotation.y = game.time * 5;
-      this.apexHalo.rotation.x = Math.sin(game.time * 4) * 0.45;
+      this.apexHalo.position.y = 0.24;
+      this.apexHalo.material.opacity = 0.24;
+      this.apexHalo.rotation.y = game.time * 3.5;
+      this.apexHalo.rotation.x = Math.PI / 2;
     } else {
       this.apexHalo.visible = false;
     }

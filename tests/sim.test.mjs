@@ -15,11 +15,11 @@ function stepFrames(game, frames, input = {}) {
 test('3-feature tactical forks always spawn 3 distinct strategic choices across lanes', () => {
   const game = new ApexGame({ seed: 42 });
   const seenForks = new Map();
-  for (let s = 0; s <= 1800; s += 150) {
+  for (let s = 0; s <= 2400; s += 150) {
     game.course.update(s);
     for (const f of game.course.forks) seenForks.set(f.id, f);
   }
-  assert.ok(seenForks.size >= 5, `Should spawn >=5 rhythmic forks over 1800m, got ${seenForks.size}`);
+  assert.ok(seenForks.size >= 5, `Should spawn >=5 rhythmic forks over 2400m, got ${seenForks.size}`);
 
   const wildSeen = new Set();
   for (const fork of seenForks.values()) {
@@ -545,6 +545,47 @@ test('Rhythm course avoids ramp-after-ramp, includes tuck lulls, spaces forks, a
   assert.equal(g2.mode, 'ground', 'Should land cleanly');
   const airDist = g2.s - launchS;
   assert.ok(airDist >= 35 && airDist <= 85, `Big-air landing distance should be 35-85m, got ${airDist.toFixed(1)}m`);
+});
+
+test('Bike switch/fakie & yaw landings never crash, and chasm-lip wingsuit swap launches smoothly upward', () => {
+  // 1. Bike landing backwards (180° switch/fakie) succeeds and triggers smooth auto-revert
+  const g1 = new ApexGame({ seed: 55, vehicle: 'bike' });
+  g1.mode = 'air';
+  g1.h = 0.2;
+  g1.vy = -8;
+  g1.airT = 0.7;
+  g1.spinDeg = 180;
+  g1.accumSpinDeg = 180;
+  g1.flipDeg = 0;
+  stepFrames(g1, 4, {});
+  assert.equal(g1.mode, 'ground', 'Bike must land 180° switch/fakie without crashing');
+  assert.ok(g1.fakieT > 0, 'Switch landing should initiate smooth auto-revert');
+
+  // 2. Bike landing mid-steer (90° yaw) must NOT wipeout
+  const g2 = new ApexGame({ seed: 56, vehicle: 'bike' });
+  g2.mode = 'air';
+  g2.h = 0.2;
+  g2.vy = -8;
+  g2.airT = 0.7;
+  g2.spinDeg = 90;
+  g2.accumSpinDeg = 90;
+  g2.flipDeg = 0;
+  stepFrames(g2, 4, {});
+  assert.equal(g2.mode, 'ground', 'Mid-air yaw steering must never wipe out the bike');
+
+  // 3. Swapping to wingsuit right at the top of a chasm ramp preserves upward climb cleanly
+  const g3 = new ApexGame({ seed: 57, vehicle: 'board' });
+  // Chasm gap 1 starts at s = 1085
+  g3.s = 1072;
+  g3.h = 1.2;
+  g3.speed = 46;
+  g3.course.update(g3.s);
+  g3.swapVehicle('wing');
+  assert.equal(g3.mode, 'air', 'Swapping to wing near chasm must transition to air');
+  assert.ok(g3.vy >= 8, `Wingsuit chasm swap should launch upward, got vy=${g3.vy}`);
+  assert.ok(g3.wingLaunchAssistT > 0, 'Wingsuit chasm swap should engage thermal lift assist');
+  stepFrames(g3, 45, {});
+  assert.ok(g3.h > 0, `Wingsuit should stay aloft over chasm after lip swap, got h=${g3.h.toFixed(2)}`);
 });
 
 

@@ -1173,10 +1173,8 @@ body,
   transform: scale(0.94);
 }
 
-@media (pointer: fine) and (min-width: 721px) {
-  .apx-jump-btn {
-    display: none;
-  }
+.apx-jump-btn {
+  display: none !important;
 }
 
 .apx-jump-btn span {

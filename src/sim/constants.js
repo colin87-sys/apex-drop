@@ -1,7 +1,7 @@
 // APEX DROP — Core Simulation Constants, Vehicle Specs, Biomes & Tuning
 
 export const TICK = 1 / 60;
-export const GRAVITY = 34.0; // m/s² — punchy arcade gravity (heroic rise, snappy committed landings)
+export const GRAVITY = 31.0; // m/s² — crisp arcade gravity (juicy hangtime, grounded inside runouts)
 
 export const TRACK = {
   halfWidth: 16.5, // full playable width = 33m (roomy 3-lane strategic forks)
@@ -236,7 +236,7 @@ export const FEATURE_TYPES = {
 };
 
 export const PHYSICS = {
-  fallGravityMul: 1.25, // heavier descent than ascent for committed, readable landings
+  fallGravityMul: 1.15, // slightly heavier descent than ascent for committed, readable landings
   lullCruiseMul: 1.12, // open "tuck" runs before a big set let speed build up
   minSpeed: 22,
   cruiseBase: 36,
@@ -265,9 +265,9 @@ export const PHYSICS = {
   wingLiftFromSpeed: 0.11,
   wingDiveSpeedBonus: 18,
   // Forgiving casual landing window with clear mastery tiers
-  cleanLandingDeg: 42,
-  sketchyLandingDeg: 82, // >82° upside down = wipeout!
-  autoLevelRate: 260, // gentle auto-leveling assist when player stops spinning near landing
+  cleanLandingDeg: 44,
+  sketchyLandingDeg: 84, // >84° upside down flip = wipeout (yaw never crashes!)
+  autoLevelRate: 460, // crisp auto-leveling assist when player nears touchdown
   // Manual / Butter / Wheelie combo-bridging tuning
   manualPitchThreshold: -0.35,
   manualCarveMul: 0.72,
