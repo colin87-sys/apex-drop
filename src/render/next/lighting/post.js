@@ -5,7 +5,8 @@
 //                 filter downsample chain, tent upsample chain that sums each level back in
 //   shafts     -> (high, chasm/sunset) one quarter-res radial blur of the bright pass toward the
 //                 sun's screen position
-//   final      -> ONE pass: bloom + shafts, exposure, parametric Neutral tone map (or AgX for
+//   final      -> ONE pass: bloom + shafts, sun starburst + halo (one scene tap tests the disc),
+//                 exposure, parametric Neutral tone map with a white point (or AgX for
 //                 comparison), split-tone, saturation, contrast/pivot, lift/gamma/gain,
 //                 vignette, light sharpen (high) or FXAA (medium/low), dither, sRGB-ish out
 //
@@ -118,7 +119,8 @@ uniform vec2 uTexel;
 uniform float uExposure;
 uniform float uBloom;
 uniform vec3 uShaft;
-uniform vec2 uTone;
+uniform vec3 uTone;      // shoulder start, highlight desaturation, 1 / curve(white point)
+uniform float uWhite;    // white point
 uniform vec3 uLift;
 uniform vec3 uGammaInv;
 uniform vec3 uGain;
@@ -132,6 +134,7 @@ uniform vec3 uVigColor;
 uniform float uSharpen;
 uniform vec4 uSun;       // sun uv (xy), starburst strength (z), aspect (w)
 uniform vec3 uSunColor;
+uniform float uSunHalo;  // soft halo around the visible sun
 uniform vec2 uClarity;   // strength, 1 / number of summed levels
 varying vec2 vUv;
 
@@ -160,7 +163,7 @@ vec3 fxaa(vec2 uv, vec3 rgbM) {
 }
 #endif
 
-// Khronos PBR Neutral with tunable shoulder start and highlight desaturation: hue-preserving,
+// Khronos PBR Neutral with tunable shoulder start, highlight desaturation and white point: hue-preserving,
 // so saturated paint and emissives keep their colour instead of washing toward white.
 vec3 neutralTone(vec3 color) {
   float x = min(color.r, min(color.g, color.b));
@@ -168,12 +171,18 @@ vec3 neutralTone(vec3 color) {
   color -= offset;
   float peak = max(color.r, max(color.g, color.b));
   float start = uTone.x;
-  if (peak < start) return color;
+  if (peak < start) return color * uTone.z;
   float d = 1.0 - start;
   float newPeak = 1.0 - d * d / (peak + d - start);
   color *= newPeak / peak;
-  float g = 1.0 - 1.0 / (uTone.y * (peak - newPeak) + 1.0);
-  return mix(color, vec3(newPeak), g);
+  // highlight desaturation stops growing at the white point (1 / uTone.z ~ curve(white)), so
+  // emissives pushed past it keep their hue instead of washing to pastel
+  float g = 1.0 - 1.0 / (uTone.y * max(min(peak, uWhite) - newPeak, 0.0) + 1.0);
+  // ... but light sources far past it (the sun disc) still burn to white
+  g = max(g, smoothstep(uWhite * 3.0, uWhite * 16.0, peak));
+  // normalised so the white point maps to 1: display white is reachable at a finite radiance,
+  // so the display-referred sky stays below it and below the bloom threshold
+  return mix(color, vec3(newPeak), g) * uTone.z;
 }
 
 #ifdef TONE_AGX
@@ -231,16 +240,20 @@ void main() {
   c += texture2D(tShafts, uv).rgb * uShaft;
 #endif
 #ifdef BLOOM
-  if (uSun.z > 0.0) {
-    // starburst: thin streaks around the sun, scaled by how much of the sun the bloom chain
-    // actually saw (so it fades when the sun goes behind a ridge or the ring)
+  if (uSun.z + uSunHalo > 0.0) {
+    // starburst: thin streaks around the sun, scaled by whether the sun disc is actually
+    // visible (so it fades when the sun goes behind a ridge or the ring)
     vec2 d = (uv - uSun.xy) * vec2(uSun.w, 1.0);
     float r = length(d);
     float a = atan(d.y, d.x);
-    float seen = clamp(luma(texture2D(tBloom, uSun.xy).rgb) * 0.25, 0.0, 1.0);
+    // one tap of the scene at the sun centre: the disc is ~50+ radiance, anything in front of
+    // it (ridge, ring, rider) is far below, so this is a cheap exact occlusion test
+    float seen = smoothstep(4.0, 16.0, luma(texture2D(tScene, uSun.xy).rgb));
     float rays = pow(abs(cos(a * 3.0)), 60.0) + 0.6 * pow(abs(cos(a * 3.0 + 0.5236)), 90.0) + 0.35 * pow(abs(cos(a * 8.0 + 0.3)), 30.0);
-    float fall = exp(-r * 16.0) * 0.7 + exp(-r * 7.0) * 0.3;
-    c += uSunColor * (rays * fall * uSun.z * seen);
+    float fall = exp(-r * 14.0) * 0.8 + exp(-r * 6.0) * 0.12;
+    // plus a soft warm halo hugging the disc (the sky itself stays below the bloom threshold)
+    float halo = uSunHalo * (exp(-r * 38.0) + 0.12 * exp(-r * 9.0));
+    c += uSunColor * ((rays * fall * uSun.z + halo) * seen);
   }
 #endif
   // vignette in HDR (bright things such as the sun stay bright), tinted
@@ -259,10 +272,17 @@ void main() {
   float hw = smoothstep(0.0, 1.0, clamp(l / max(uBalance * 2.0, 1e-3), 0.0, 1.0));
   c *= mix(uShadowTint, uHighTint, hw);
   l = luma(c);
-  c = max(mix(vec3(l), c, uSat), 0.0);
+  c = max(mix(vec3(l), c, uSat), c * 0.25); // saturation never pushes a channel to zero
   // to gamma space for contrast and lift/gamma/gain
   vec3 p = pow(c, vec3(1.0 / 2.2));
-  p = (p - uContrast.y) * uContrast.x + uContrast.y;
+  // contrast as a two-sided power curve through the pivot: slope uContrast.x at the pivot, but
+  // 0 and 1 stay put, so darks roll off instead of clipping to black (no crushed shadows)
+  {
+    float pv = uContrast.y;
+    vec3 lo = pv * pow(clamp(p / pv, 0.0, 1.0), vec3(uContrast.x));
+    vec3 hi = 1.0 - (1.0 - pv) * pow(clamp((1.0 - p) / (1.0 - pv), 0.0, 1.0), vec3(uContrast.x));
+    p = mix(lo, hi, step(pv, p));
+  }
   p = p * uGain + uLift * (1.0 - p);
   p = pow(max(p, 0.0), uGammaInv);
   // dither against banding in sky gradients
@@ -337,7 +357,8 @@ export class PostChain {
       uExposure: { value: 1 },
       uBloom: { value: 0.5 },
       uShaft: { value: new THREE.Vector3() },
-      uTone: { value: new THREE.Vector2(0.76, 0.15) },
+      uTone: { value: new THREE.Vector3(0.76, 0.15, 1) },
+      uWhite: { value: 2.5 },
       uLift: { value: new THREE.Vector3() },
       uGammaInv: { value: new THREE.Vector3(1, 1, 1) },
       uGain: { value: new THREE.Vector3(1, 1, 1) },
@@ -351,6 +372,7 @@ export class PostChain {
       uSharpen: { value: 0.3 },
       uSun: { value: new THREE.Vector4(0.5, 0.5, 0, 1) },
       uSunColor: { value: new THREE.Vector3(1, 1, 1) },
+      uSunHalo: { value: 0 },
       uClarity: { value: new THREE.Vector2(0, 1) },
     };
     this.finalMat = makePass(FINAL, this.u);

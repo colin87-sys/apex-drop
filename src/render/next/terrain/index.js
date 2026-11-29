@@ -14,6 +14,7 @@
 //   shellFar    1  ring of 96 m chunks, ds 8 m, full width; rows under the near rings are sunk
 //   vista       1-2 camera-relative eroded mountain panorama per biome (vista.js)
 //   water       0-2 canyon river and resort stream ribbons (water.js)
+//   abyss       0-1 stacked violet cloud sheets in the two chasm gaps (abyss.js)
 // Everything is built once per chunk by an allocation-free, time-sliced builder (build.js) and
 // copied into a slot of a ring buffer geometry (ring.js) with update ranges.
 
@@ -24,6 +25,7 @@ import { ChunkRing } from './ring.js';
 import { createTerrainMaterial } from './material.js';
 import { NextVista } from './vista.js';
 import { NextWater } from './water.js';
+import { AbyssClouds } from './abyss.js';
 
 const NEAR_CHUNK = 32;
 const FAR_CHUNK = 96;
@@ -68,6 +70,7 @@ export class NextTerrain {
 
     this.vista = new NextVista(ctx, this.root);
     this.water = new NextWater(ctx, this.root);
+    this.abyss = new AbyssClouds(this.root);
 
     // job state
     this.nearJob = { c: 0, stage: -1 }; // stage 0 = track rows, 1 = shell rows, -1 idle
@@ -86,6 +89,7 @@ export class NextTerrain {
     this.nearJob.stage = -1;
     this.farJob.active = false;
     this.water.setTerrain(terrain, this.hm);
+    this.abyss.reset();
   }
 
   heightAt(s, u) {
@@ -192,6 +196,7 @@ export class NextTerrain {
     this._work(game.s, SLICE_MS);
     this._updateSink(game.s);
     this.water.update(game.s);
+    this.abyss.update(this.terrain, game.s);
   }
 
   /** Build every chunk in range now (shot staging). */
@@ -201,6 +206,7 @@ export class NextTerrain {
     this._work(game.s, 1e9);
     this._updateSink(game.s);
     this.water.update(game.s);
+    this.abyss.update(this.terrain, game.s);
   }
 
   frame(frame) {
