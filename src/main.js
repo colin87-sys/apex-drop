@@ -31,13 +31,14 @@ import { getUrlRoomCode, MultiplayerClient, sanitizePlayerName } from './net/mul
 // Extra test knobs (not remembered): ?race=endless keeps the race endless, ?rivals=pip,bruno,mika,juno
 // picks the four named rivals, ?botskill=0.8 scales every bot's skill (0.5 to 1).
 function readBotsFlags() {
-  const out = { bots: 1, race: undefined, rivals: undefined, botSkill: undefined };
+  const out = { bots: import.meta.env?.VITE_BOTS_DEFAULT === '2' ? 2 : 1, race: undefined, rivals: undefined, botSkill: undefined };
   try {
     const params = new URLSearchParams(window.location.search);
     const q = params.get('bots');
     if (q === '1' || q === '2') localStorage.setItem('apexdrop_bots', q);
     const saved = q || localStorage.getItem('apexdrop_bots');
-    out.bots = saved === '2' ? 2 : 1;
+    // Preview builds can default to v2 (VITE_BOTS_DEFAULT=2); the live build defaults to v1
+    out.bots = saved === '2' || (!saved && import.meta.env?.VITE_BOTS_DEFAULT === '2') ? 2 : 1;
     const race = params.get('race');
     if (race === 'endless' || race === 'finish') out.race = race;
     const rivals = params.get('rivals');
