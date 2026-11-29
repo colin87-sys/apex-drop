@@ -1475,6 +1475,71 @@ export class ApexGame {
       }
     }
 
+    // 3c. Check Glowing Ground Pads (Snowboard Butter Pads & MTB/Ski Turbo Speed Pads!)
+    for (const pad of this.course.pads || []) {
+      if (this.s < pad.s || this.s > pad.s + pad.length) continue;
+      if (Math.abs(this.u - pad.u) > pad.width * 0.55 || this.h > 1.8) continue;
+      if (pad.kind === 'turbo' && !pad.triggered) {
+        pad.triggered = true;
+        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 14);
+        this._addBoost(0.22);
+        this._addApex(0.08);
+        this._addComboPoints(550, 'TURBO PAD!', 1);
+        this.emit('turboPad', { pad });
+      } else if (pad.kind === 'butter') {
+        if (this.manualing && !pad.butterAwarded) {
+          pad.butterAwarded = true;
+          pad.triggered = true;
+          const isBoard = this.vehicle === 'board';
+          const pts = isBoard ? 900 : 650;
+          this._addComboPoints(pts, isBoard ? 'BUTTER PAD ×2!' : 'MANUAL PAD!', 2);
+          this._addBoost(0.24);
+          this._addApex(0.1);
+          this.emit('butterPad', { pad, manual: true });
+        } else if (!pad.triggered) {
+          pad.triggered = true;
+          this.comboClock = Math.max(this.comboClock, PHYSICS.comboWindow * 0.85);
+          this._addBoost(0.1);
+          this._addComboPoints(250, 'FLOW PAD!', 0);
+          this.emit('butterPad', { pad, manual: false });
+        }
+      }
+    }
+
+    // 3d. Check Wingsuit Sky Events (Thermal Updrafts, Twin-Spire Sky Needles & Sky-Target Orbs!)
+    for (const se of this.course.skyEvents || []) {
+      if (se.triggered) continue;
+      if (prevS <= se.s + 3.5 && this.s >= se.s - 3.5) {
+        const du = Math.abs(this.u - se.u);
+        const dh = Math.abs(this.h - se.h);
+        if (se.kind === 'thermal' && du <= se.radius && this.h >= -6 && this.h <= 28) {
+          se.triggered = true;
+          this.vy = Math.max(this.vy, 14.0);
+          this.wingLaunchAssistT = Math.max(this.wingLaunchAssistT, 0.55);
+          this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 8);
+          this._addComboPoints(650, 'THERMAL LIFT!', 1);
+          this._addBoost(0.28);
+          this._addApex(0.1);
+          this.emit('thermalLift', { event: se });
+        } else if (se.kind === 'needle' && du <= se.gapWidth * 0.5 && dh <= 6.2) {
+          se.triggered = true;
+          this.proximityHeat = Math.min(4, Math.max(2, this.proximityHeat + 1));
+          this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 10);
+          this._addComboPoints(1100, 'THREAD THE NEEDLE!', 2);
+          this._addBoost(0.25);
+          this._addApex(0.14);
+          this.emit('needleThread', { event: se });
+        } else if (se.kind === 'target' && du <= se.radius && dh <= se.radius) {
+          se.triggered = true;
+          this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 8);
+          this._addComboPoints(750, 'SKY TARGET POP!', 1);
+          this._addBoost(0.2);
+          this._addApex(0.1);
+          this.emit('skyTargetPop', { event: se });
+        }
+      }
+    }
+
     // 4. Check Obstacles & Near-Misses
     for (const o of this.course.obstacles) {
       if (o.smashed) continue;

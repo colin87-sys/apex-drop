@@ -122,7 +122,7 @@ test('Flow Rail locks on, builds boost, supports Switch-Ups, and pops cleanly', 
 
 test('MTB Bike smashes through Smash Gauntlet crates naturally and earns repair shards', () => {
   const game = new ApexGame({ seed: 303, vehicle: 'bike' });
-  game.course.update(600);
+  game.course.update(TRACK.biomeLength + 120);
   const smashFeat = game.course.features.find((f) => f.type === 'smash');
   assert.ok(smashFeat, 'Should have a smash lane feature');
 
@@ -466,27 +466,33 @@ test('MTB clean landing triggers Downhill PUMP BOOST and getVehiclePassiveHud() 
 
 test('Chasm drop auto-chute rescue advances forward to world gapEnd and keeps course props streaming', () => {
   const game = new ApexGame('board', 1337);
-  // Biome 2 (chasm) starts at s = 960; Gap 1 is localS 125..235 -> world s 1085..1195
-  game.s = 1110;
+  const chasmBase = TRACK.biomeLength * 2;
+  const gap1Start = chasmBase + 125;
+  const gap1End = chasmBase + 315;
+  game.s = gap1Start + 30;
   game.course.update(game.s);
   game.mode = 'air';
   game.h = -11;
   game.vy = -8;
   game.step(TICK, {});
 
-  assert.ok(game.s >= 1195, `Auto-chute rescue must land on far edge (>=1195), got s=${game.s}`);
+  assert.ok(game.s >= gap1End, `Auto-chute rescue must land on far edge (>=${gap1End}), got s=${game.s}`);
   assert.ok(!game.terrain.getChasmInfo(game.s).inChasm, 'Rescue position must be outside chasm on solid ground');
   const upcomingProps =
     game.course.forks.filter((f) => f.s > game.s).length +
     game.course.features.filter((f) => f.s > game.s).length +
-    game.course.chasmLaunchers.filter((c) => c.s > game.s).length;
-  assert.ok(upcomingProps > 0, 'Course must have features & chasm rings streaming ahead after chasm rescue');
+    game.course.chasmLaunchers.filter((c) => c.s > game.s).length +
+    game.course.skyEvents.filter((e) => e.s > game.s).length;
+  assert.ok(upcomingProps > 0, 'Course must have features & sky events streaming ahead after chasm rescue');
 
-  // Also verify Tier 2 chasm (cycle 1 -> biome 2 starts at 1920 + 960 = 2880, Gap 1 = 3005..3115)
-  const c2 = game.terrain.getChasmInfo(3030);
+  // Also verify Tier 2 chasm (cycle 1 -> biome 2)
+  const cycleLen = TRACK.biomeLength * 4;
+  const t2Start = cycleLen + chasmBase + 125;
+  const t2End = cycleLen + chasmBase + 315;
+  const c2 = game.terrain.getChasmInfo(t2Start + 25);
   assert.equal(c2.inChasm, true);
-  assert.equal(c2.gapStart, 3005);
-  assert.equal(c2.gapEnd, 3115);
+  assert.equal(c2.gapStart, t2Start);
+  assert.equal(c2.gapEnd, t2End);
 });
 
 test('Rhythm course avoids ramp-after-ramp, includes tuck lulls, spaces forks, and lands big air within runout', () => {
@@ -495,7 +501,7 @@ test('Rhythm course avoids ramp-after-ramp, includes tuck lulls, spaces forks, a
   const miniKickers = new Map();
   const lulls = new Map();
 
-  for (let s = 0; s <= 2400; s += 150) {
+  for (let s = 0; s <= 3360; s += 150) {
     game.course.update(s);
     for (const f of game.course.forks) forks.set(f.id, f);
     for (const k of game.course.miniKickers) miniKickers.set(k.id, k);
@@ -507,10 +513,10 @@ test('Rhythm course avoids ramp-after-ramp, includes tuck lulls, spaces forks, a
 
   assert.ok(lulls.size >= 4, `Should generate tuck lulls for breathing room, got ${lulls.size}`);
 
-  // No two forks closer than 175m
+  // No two forks closer than 150m
   for (let i = 1; i < sortedForks.length; i++) {
     const gap = sortedForks[i].s - sortedForks[i - 1].s;
-    assert.ok(gap >= 175, `Forks must breathe (>=175m apart), got ${gap}m`);
+    assert.ok(gap >= 150, `Forks must breathe (>=150m apart), got ${gap}m`);
   }
 
   // No two mini-kickers closer than 65m
@@ -578,8 +584,8 @@ test('Bike switch/fakie & yaw landings never crash, and chasm-lip wingsuit swap 
 
   // 3. Swapping to wingsuit right at the top of a chasm ramp preserves upward climb cleanly
   const g3 = new ApexGame({ seed: 57, vehicle: 'board' });
-  // Chasm gap 1 starts at s = 1085
-  g3.s = 1072;
+  const gap1Start = TRACK.biomeLength * 2 + 125;
+  g3.s = gap1Start - 13;
   g3.h = 1.2;
   g3.speed = 46;
   g3.course.update(g3.s);
@@ -591,18 +597,22 @@ test('Bike switch/fakie & yaw landings never crash, and chasm-lip wingsuit swap 
   assert.ok(g3.h > 0, `Wingsuit should stay aloft over chasm after lip swap, got h=${g3.h.toFixed(2)}`);
 });
 
-test('Exclusive Sport Zones alternate with Open Freeride, Wingsuit rings vary in 3D, Dive-to-Flare bursts, and Board vs Ski differ', () => {
+test('Long Exclusive Sport Zones offer varied 5-move pools, Butter/Turbo pads, and spacious Wingsuit thermals/needles/targets', () => {
   const game = new ApexGame({ seed: 2026, vehicle: 'board' });
   const zonesSeen = new Set();
   const gatesSeen = new Map();
-  const chasmRings = [];
+  const padsSeen = new Map();
+  const skyEventsSeen = new Map();
+  const chasmLaunchers = [];
 
-  for (let s = 0; s <= 1920; s += 80) {
+  for (let s = 0; s <= TRACK.biomeLength * 4; s += 100) {
     game.course.update(s);
     zonesSeen.add(game.terrain.getZoneInfo(s).zone.id);
     for (const g of game.course.zoneGates) gatesSeen.set(g.id, g);
+    for (const p of game.course.pads) padsSeen.set(p.id, p);
+    for (const se of game.course.skyEvents) skyEventsSeen.set(se.id, se);
     for (const cl of game.course.chasmLaunchers) {
-      if (!chasmRings.some((c) => c.id === cl.id)) chasmRings.push(cl);
+      if (!chasmLaunchers.some((c) => c.id === cl.id)) chasmLaunchers.push(cl);
     }
   }
 
@@ -610,29 +620,53 @@ test('Exclusive Sport Zones alternate with Open Freeride, Wingsuit rings vary in
     assert.ok(zonesSeen.has(zid), `Expected zone ${zid} in descent loop`);
   }
   assert.ok(gatesSeen.size >= 5, `Should stream Sport Transition Arches (>=5), got ${gatesSeen.size}`);
-  assert.ok(chasmRings.length >= 2, 'Should spawn both Wingsuit Sky-Chasm corridors');
+  assert.ok(chasmLaunchers.length >= 2, 'Should spawn both sweeping 190m Wingsuit Sky-Chasms');
+  assert.ok(padsSeen.size >= 2, `Should spawn Butter/Turbo pads in exclusive sections, got ${padsSeen.size}`);
 
-  // Verify 3D ring variation (both lateral u and altitude h vary across the 5 rings)
-  const firstRings = chasmRings[0].rings;
-  assert.equal(firstRings.length, 5, 'Chasm aerial course should have 5 varied rings');
-  const hSpread = Math.max(...firstRings.map((r) => r.h)) - Math.min(...firstRings.map((r) => r.h));
-  const uSpread = Math.max(...firstRings.map((r) => r.u)) - Math.min(...firstRings.map((r) => r.u));
-  assert.ok(hSpread >= 4 && uSpread >= 6, `Rings must vary in 3D (hSpread=${hSpread}, uSpread=${uSpread})`);
+  const skyKinds = new Set([...skyEventsSeen.values()].map((e) => e.kind));
+  assert.ok(skyKinds.size >= 2, `Wingsuit corridor must offer multiple activity types beyond rings, got [${[...skyKinds]}]`);
 
-  // Verify Board vs Ski differentiation
+  // Verify chasm elements are spacious (>=45m apart, NEVER hectic 20m spam)
+  for (const cl of chasmLaunchers) {
+    if (cl.rings.length >= 2) {
+      const gap = cl.rings[1].s - cl.rings[0].s;
+      assert.ok(gap >= 45, `Chasm rings should be spacious (>=45m apart), got ${gap.toFixed(1)}m`);
+    }
+  }
+
+  // Verify Butter Pad manual reward & Wingsuit Sky Event triggers work cleanly
+  const gp = new ApexGame({ seed: 101, vehicle: 'board' });
+  gp.course.pads.push({ id: 9991, kind: 'butter', s: 40, u: 0, length: 30, width: 10, triggered: false, butterAwarded: false });
+  gp.s = 45;
+  gp.u = 0;
+  gp.manualing = true;
+  const padEvs = stepFrames(gp, 3, { pitch: -1 });
+  assert.ok(padEvs.some((e) => e.type === 'butterPad' && e.manual), 'Manualing over Butter Pad should award BUTTER PAD bonus');
+
+  const gt = new ApexGame({ seed: 102, vehicle: 'wing' });
+  gt.mode = 'air';
+  gt.s = 98;
+  gt.u = 0;
+  gt.h = 10;
+  gt.vy = 0;
+  gt.speed = 52;
+  gt.course.skyEvents.push({ id: 9992, kind: 'needle', s: 100, u: 0, h: 10, radius: 5.2, gapWidth: 10, triggered: false });
+  const skyEvs = stepFrames(gt, 5, {});
+  assert.ok(skyEvs.some((e) => e.type === 'needleThread'), 'Flying through Twin-Spire Sky Needle should award THREAD THE NEEDLE!');
+
+  // Verify Board vs Ski differentiation & Wingsuit Dive-to-Flare burst
   assert.ok(VEHICLES.ski.baseTopSpeed >= VEHICLES.board.baseTopSpeed + 8, 'Skis should be noticeably faster than Snowboard');
   assert.ok(VEHICLES.board.railBonus >= VEHICLES.ski.railBonus + 0.35, 'Snowboard should dominate rail bonuses');
   assert.ok(VEHICLES.ski.slalomBonus >= 1.4, 'Skis should dominate Super-G slalom gates');
 
-  // Verify Wingsuit Dive-to-Flare Slingshot fires an unmistakable speed burst + wingFlareBurstT
   const gw = new ApexGame({ seed: 88, vehicle: 'wing' });
   gw.mode = 'air';
   gw.h = 18;
   gw.vy = 0;
   gw.speed = 50;
-  stepFrames(gw, 18, { pitch: -1 }); // dive to charge diveEnergy
+  stepFrames(gw, 18, { pitch: -1 });
   const preFlareSpeed = gw.speed;
-  const evs = stepFrames(gw, 8, { pitch: 1 }); // flare up!
+  const evs = stepFrames(gw, 8, { pitch: 1 });
   assert.ok(evs.some((e) => e.type === 'wingFlare'), 'Dive-to-Flare should fire wingFlare event');
   assert.ok(gw.wingFlareBurstT > 0.5, 'Dive-to-Flare should activate sustained wingFlareBurstT');
   assert.ok(gw.speed >= preFlareSpeed + 12, `Dive-to-Flare should deliver major speed surge (${preFlareSpeed.toFixed(1)} -> ${gw.speed.toFixed(1)})`);

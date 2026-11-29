@@ -10,7 +10,7 @@ export const TRACK = {
   wallSteepness: 0.14,
   forkSpacing: 132, // meters between 3-feature tactical forks
   firstForkS: 105, // first 3-feature fork hits ~3s into the run for instant excitement!
-  biomeLength: 480, // meters per biome zone
+  biomeLength: 840, // meters per biome — long enough to link 2-3 rich combos per section!
 };
 
 export const VEHICLES = {
@@ -190,32 +190,32 @@ export const BIOMES = [
 ];
 
 // Structured Riders Republic-style Sport Zones alternating Exclusive Sport Legs with Open Freeride!
-// Positions are local to each 1920m (4 * 480m) mountain loop.
+// Positions are local to each 3360m (4 * 840m) mountain loop (~10-15s per exclusive section!).
 export const ZONES = [
   {
     id: 'freeride_drop',
     name: 'OPEN FREERIDE DROP',
     subtitle: 'ANY RIDE — FIND YOUR FLOW',
     startS: 0,
-    endS: 160,
+    endS: 220,
     exclusive: null,
     color: '#00d4ff',
   },
   {
     id: 'board_park',
     name: 'SNOWBOARD FREESTYLE PARK',
-    subtitle: 'RAILS • PIPES • BIG AIR — BOARD +35%',
-    startS: 160,
-    endS: 480,
+    subtitle: 'RAILS • BUTTER PADS • BIG AIR — BOARD +50%',
+    startS: 220,
+    endS: 840,
     exclusive: 'board',
     color: '#00d4ff',
   },
   {
     id: 'bike_downhill',
     name: 'MTB RED ROCK DOWNHILL',
-    subtitle: 'SMASH LANES • DIRT ROLLERS — BIKE +25%',
-    startS: 480,
-    endS: 760,
+    subtitle: 'SMASH LANES • PUMP WHOOPS • TURBO PADS — BIKE +25%',
+    startS: 840,
+    endS: 1420,
     exclusive: 'bike',
     color: '#ff6d24',
   },
@@ -223,17 +223,17 @@ export const ZONES = [
     id: 'freeride_canyon',
     name: 'CANYON OPEN FREERIDE',
     subtitle: 'OPEN RIDGE — CHOOSE YOUR LINE',
-    startS: 760,
-    endS: 960,
+    startS: 1420,
+    endS: 1680,
     exclusive: null,
     color: '#ffd43b',
   },
   {
     id: 'wing_corridor',
     name: 'WINGSUIT SKY CORRIDOR',
-    subtitle: 'AERIAL RING SLALOM • DIVE & FLARE',
-    startS: 960,
-    endS: 1440,
+    subtitle: 'THERMALS • SKY NEEDLES • TARGETS • RINGS',
+    startS: 1680,
+    endS: 2520,
     exclusive: 'wing',
     color: '#10e88a',
   },
@@ -241,17 +241,17 @@ export const ZONES = [
     id: 'freeride_sunset',
     name: 'SUNSET OPEN FREERIDE',
     subtitle: 'GOLDEN HOUR — ANY RIDE FLOWS',
-    startS: 1440,
-    endS: 1640,
+    startS: 2520,
+    endS: 2780,
     exclusive: null,
     color: '#ff8a5b',
   },
   {
     id: 'ski_slalom',
     name: 'SKI SUPER-G SLALOM',
-    subtitle: 'HIGH-SPEED GATES — SKI CARVE +45%',
-    startS: 1640,
-    endS: 1920,
+    subtitle: 'GIANT SLALOM • TURBO PADS — SKI +45%',
+    startS: 2780,
+    endS: 3360,
     exclusive: 'ski',
     color: '#ffe12b',
   },

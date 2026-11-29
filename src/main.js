@@ -455,6 +455,41 @@ function handleEvents(events) {
         particles.burst(rp.x, rp.y + 0.8, rp.z, 14, { color: 0x10ff96, speed: 11, up: 5, gravity: 6 });
         hud.showToast(`SLALOM GATE${ev.streak > 1 ? ` ×${ev.streak}` : ''}! +500`, '#00e5ff');
         break;
+      case 'turboPad':
+        audio.playApexIgnite();
+        chaseCam.addShake(0.32);
+        chaseCam.boostKick = Math.max(chaseCam.boostKick || 0, 0.85);
+        particles.burst(rp.x, rp.y + 0.35, rp.z, 24, { color: 0xffb800, speed: 15, up: 6, gravity: 8 });
+        hud.showToast('TURBO PAD! +550', '#ffb800', true);
+        break;
+      case 'butterPad':
+        if (ev.manual) {
+          audio.playTrick(game.comboMult);
+          particles.burst(rp.x, rp.y + 0.3, rp.z, 22, { color: 0x00f0ff, speed: 13, up: 6, gravity: 6 });
+          hud.showToast('BUTTER PAD ×2!', '#00f0ff', true);
+        } else {
+          audio.playShard();
+        }
+        break;
+      case 'thermalLift':
+        audio.playApexIgnite();
+        chaseCam.addShake(0.3);
+        particles.burst(rp.x, rp.y + 0.6, rp.z, 26, { color: 0x10ff96, speed: 14, up: 14, gravity: 1 });
+        hud.showToast('THERMAL LIFT! +650', '#10e88a', true);
+        break;
+      case 'needleThread':
+        audio.playApexIgnite();
+        chaseCam.addShake(0.42);
+        chaseCam.flareKick = Math.max(chaseCam.flareKick || 0, 0.9);
+        particles.burst(rp.x, rp.y + 0.6, rp.z, 32, { color: 0x00f0ff, speed: 17, up: 8, gravity: 2 });
+        hud.showToast('THREAD THE NEEDLE! +1,100', '#00f0ff', true);
+        break;
+      case 'skyTargetPop':
+        audio.playSmash();
+        chaseCam.addShake(0.35);
+        particles.burst(rp.x, rp.y + 0.6, rp.z, 30, { color: 0xff3b8d, speed: 16, up: 9, gravity: 3 });
+        hud.showToast('SKY TARGET POP! +750', '#ff3b8d', true);
+        break;
       case 'miniKickerLaunch':
         audio.playPop(false);
         rider.triggerSquash(3.5);
@@ -508,7 +543,7 @@ window.__apexDrop = {
   },
   jumpToBiome: (biomeIdx) => {
     tracks.clear();
-    game.s = biomeIdx * 480 + 18;
+    game.s = biomeIdx * TRACK.biomeLength + 18;
     game.u = 0;
     game.h = 0;
     game.mode = 'ground';

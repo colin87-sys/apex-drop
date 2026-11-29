@@ -44,6 +44,8 @@ export class MountainWorld {
     this.miniKickerMeshes = new Map();
     this.zoneGateMeshes = new Map();
     this.zoneBannerCache = new Map();
+    this.padMeshes = new Map();
+    this.skyEventMeshes = new Map();
     this.sceneryBuckets = new Map(); // keyed by bucket index (every 28m)
     this.recordArch = null;
     this.recordArchTex = null;
@@ -486,7 +488,89 @@ export class MountainWorld {
       slalomStrip: markShared(new THREE.PlaneGeometry(1, 2.2)),
       slalomFlagTri: markShared(this._createTriFlagGeometry()),
       recordFinial: markShared(new THREE.OctahedronGeometry(0.68, 0)),
+      padDeck: markShared(new THREE.PlaneGeometry(1, 1)),
+      padRail: markShared(new THREE.BoxGeometry(0.22, 0.22, 1)),
+      thermalCol: markShared(new THREE.CylinderGeometry(4.2, 3.0, 24, 16, 1, true)),
+      thermalRing: markShared(new THREE.TorusGeometry(3.8, 0.14, 8, 22)),
+      needlePillar: markShared(new THREE.CylinderGeometry(0.95, 2.1, 26, 7)),
+      needleBridge: markShared(new THREE.BoxGeometry(1, 0.65, 1.4)),
+      skyTargetCore: markShared(new THREE.OctahedronGeometry(2.1, 1)),
+      skyTargetGyro: markShared(new THREE.TorusGeometry(3.3, 0.22, 8, 24)),
     };
+
+    this.butterPadMat = markShared(
+      new THREE.MeshBasicMaterial({
+        map: this.chevrons.rail,
+        color: 0x00f0ff,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.turboPadMat = markShared(
+      new THREE.MeshBasicMaterial({
+        map: this.chevrons.kicker,
+        color: 0xffb800,
+        transparent: true,
+        opacity: 0.85,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.butterRailMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0x00e5ff,
+        emissive: 0x00d4ff,
+        emissiveIntensity: 1.2,
+        roughness: 0.2,
+      })
+    );
+    this.turboRailMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0xffb800,
+        emissive: 0xff6d00,
+        emissiveIntensity: 1.3,
+        roughness: 0.2,
+      })
+    );
+    this.thermalColMat = markShared(
+      new THREE.MeshBasicMaterial({
+        color: 0x10ff96,
+        transparent: true,
+        opacity: 0.24,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      })
+    );
+    this.needleSpireMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0xbfeaff,
+        emissive: 0x0e4a73,
+        emissiveIntensity: 0.35,
+        roughness: 0.28,
+        metalness: 0.15,
+      })
+    );
+    this.skyTargetCoreMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0xff3b8d,
+        emissive: 0xff1e78,
+        emissiveIntensity: 1.45,
+        roughness: 0.2,
+        metalness: 0.3,
+      })
+    );
+    this.skyTargetGyroMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0xffd43b,
+        emissive: 0xffa800,
+        emissiveIntensity: 1.3,
+        roughness: 0.2,
+        metalness: 0.5,
+      })
+    );
   }
 
   _createTriFlagGeometry() {
@@ -663,6 +747,8 @@ export class MountainWorld {
     this._syncSlalomGates(game.course.slalomGates || [], game.time);
     this._syncMiniKickers(game.course.miniKickers || []);
     this._syncZoneGates(game.course.zoneGates || []);
+    this._syncPads(game.course.pads || []);
+    this._syncSkyEvents(game.course.skyEvents || [], game.time);
     if (typeof game.bestDist === 'number') {
       this.syncRecordArch(game.bestDist);
     }
@@ -1125,6 +1211,147 @@ export class MountainWorld {
         this.root.remove(g);
         this._disposeObject(g);
         this.zoneGateMeshes.delete(id);
+      }
+    }
+  }
+
+  _syncPads(pads) {
+    const activeIds = new Set();
+    for (const pad of pads) {
+      activeIds.add(pad.id);
+      let g = this.padMeshes.get(pad.id);
+      if (!g) {
+        g = new THREE.Group();
+        const midS = pad.s + pad.length * 0.5;
+        const wp = this.terrain.toWorld(midS, pad.u, 0.14);
+        const slopePitch = Math.atan2(this.terrain.baseYSlope(midS), 1);
+        const isButter = pad.kind === 'butter';
+
+        const deck = new THREE.Mesh(this.geos.padDeck, isButter ? this.butterPadMat : this.turboPadMat);
+        deck.scale.set(pad.width, pad.length, 1);
+        deck.rotation.x = -Math.PI / 2 + slopePitch;
+        deck.position.set(wp.x, wp.y, wp.z);
+        g.add(deck);
+
+        const railMat = isButter ? this.butterRailMat : this.turboRailMat;
+        const rails = [];
+        for (const side of [-1, 1]) {
+          const rwp = this.terrain.toWorld(midS, pad.u + side * (pad.width * 0.5), 0.22);
+          const rail = new THREE.Mesh(this.geos.padRail, railMat);
+          rail.scale.set(1, 1, pad.length);
+          rail.rotation.x = slopePitch;
+          rail.position.set(rwp.x, rwp.y, rwp.z);
+          g.add(rail);
+          rails.push(rail);
+        }
+
+        g.userData = { deck, rails, flashed: false };
+        this.padMeshes.set(pad.id, g);
+        this.root.add(g);
+      }
+
+      if ((pad.triggered || pad.butterAwarded) && !g.userData.flashed) {
+        g.userData.flashed = true;
+        g.userData.deck.material = this.slalomStripEmeraldMat;
+        for (const r of g.userData.rails) r.material = this.slalomGlowEmeraldMat;
+      }
+    }
+
+    for (const [id, g] of this.padMeshes) {
+      if (!activeIds.has(id)) {
+        this.root.remove(g);
+        this._disposeObject(g);
+        this.padMeshes.delete(id);
+      }
+    }
+  }
+
+  _syncSkyEvents(skyEvents, time) {
+    const activeIds = new Set();
+    for (const se of skyEvents) {
+      activeIds.add(se.id);
+      let g = this.skyEventMeshes.get(se.id);
+      if (!g) {
+        g = new THREE.Group();
+        const wp = this.terrain.toDeckWorld(se.s, se.u, se.h);
+
+        if (se.kind === 'thermal') {
+          // Tall swirling emerald-gold Thermal Updraft Column with 3 rising animated halo rings!
+          const col = new THREE.Mesh(this.geos.thermalCol, this.thermalColMat);
+          col.position.set(wp.x, wp.y + 4, wp.z);
+          g.add(col);
+          const rings = [];
+          for (let i = 0; i < 3; i++) {
+            const r = new THREE.Mesh(this.geos.thermalRing, this.slalomGlowEmeraldMat);
+            r.rotation.x = Math.PI / 2;
+            r.position.set(wp.x, wp.y - 6 + i * 7, wp.z);
+            g.add(r);
+            rings.push(r);
+          }
+          g.userData = { kind: 'thermal', baseY: wp.y - 6, rings };
+        } else if (se.kind === 'needle') {
+          // Giant Twin-Spire Glacier Sky Needle with glowing cyan overhead bridge arch!
+          const halfGap = (se.gapWidth || 10.0) * 0.5 + 1.3;
+          for (const side of [-1, 1]) {
+            const spire = new THREE.Mesh(this.geos.needlePillar, this.needleSpireMat);
+            spire.position.set(wp.x + side * halfGap, wp.y - 2, wp.z);
+            spire.rotation.z = side * -0.06;
+            g.add(spire);
+            const beacon = new THREE.Mesh(this.geos.slalomRing, this.butterRailMat);
+            beacon.rotation.x = Math.PI / 2;
+            beacon.scale.setScalar(2.4);
+            beacon.position.set(wp.x + side * halfGap, wp.y + 1.5, wp.z);
+            g.add(beacon);
+          }
+          const bridge = new THREE.Mesh(this.geos.needleBridge, this.butterRailMat);
+          bridge.scale.set(halfGap * 2, 1, 1);
+          bridge.position.set(wp.x, wp.y + 6.8, wp.z);
+          g.add(bridge);
+          g.userData = { kind: 'needle', bridge, flashed: false };
+        } else {
+          // Hovering Neon Sky-Target Orb with spinning golden gyro ring!
+          const core = new THREE.Mesh(this.geos.skyTargetCore, this.skyTargetCoreMat);
+          core.position.set(wp.x, wp.y, wp.z);
+          const gyro = new THREE.Mesh(this.geos.skyTargetGyro, this.skyTargetGyroMat);
+          gyro.position.set(wp.x, wp.y, wp.z);
+          g.add(core, gyro);
+          g.userData = { kind: 'target', core, gyro, baseY: wp.y };
+        }
+
+        this.skyEventMeshes.set(se.id, g);
+        this.root.add(g);
+      }
+
+      if (g.userData.kind === 'thermal' && g.userData.rings) {
+        for (let i = 0; i < g.userData.rings.length; i++) {
+          const r = g.userData.rings[i];
+          const phase = ((time * 1.15 + i / 3) % 1);
+          r.position.y = g.userData.baseY + phase * 22;
+          const sc = 0.8 + phase * 0.45;
+          r.scale.setScalar(sc);
+        }
+      } else if (g.userData.kind === 'needle' && se.triggered && !g.userData.flashed) {
+        g.userData.flashed = true;
+        g.userData.bridge.material = this.slalomGlowEmeraldMat;
+      } else if (g.userData.kind === 'target') {
+        if (se.triggered) {
+          g.visible = false;
+        } else {
+          const bob = Math.sin(time * 3.6 + se.id) * 0.55;
+          g.userData.core.position.y = g.userData.baseY + bob;
+          g.userData.gyro.position.y = g.userData.baseY + bob;
+          g.userData.core.rotation.y = time * 2.2;
+          g.userData.gyro.rotation.x = time * 2.6;
+          g.userData.gyro.rotation.y = time * 1.8;
+        }
+      }
+    }
+
+    for (const [id, g] of this.skyEventMeshes) {
+      if (!activeIds.has(id)) {
+        this.root.remove(g);
+        this._disposeObject(g);
+        this.skyEventMeshes.delete(id);
       }
     }
   }

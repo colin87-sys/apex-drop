@@ -75,11 +75,11 @@ export class MountainTerrain {
     if (info.biome.id !== 'chasm') {
       return { inChasm: false, depth: 0, edgeProgress: 0, upcomingDist: null };
     }
-    // Two exhilarating dramatic Sky Chasms per Glacier Sky-Chasm biome!
-    // Gap 1: localS 125..235 (110m gap), Gap 2: localS 315..425 (110m gap)
+    // Two sweeping, spacious 190m Sky Chasms per Glacier Sky-Chasm biome (plenty of room for calm flight!)
+    // Gap 1: localS 125..315 (190m gap), Gap 2: localS 505..695 (190m gap)
     const gaps = [
-      { start: 125, end: 235 },
-      { start: 315, end: 425 },
+      { start: 125, end: 315 },
+      { start: 505, end: 695 },
     ];
     for (const g of gaps) {
       if (info.localS >= g.start && info.localS <= g.end) {
