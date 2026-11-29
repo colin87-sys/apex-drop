@@ -123,6 +123,7 @@ export function createBackend({ canvas, isMobile }) {
       const riders = new NextRiders(ctx);
       gfx.rivals = riders;
       const fx = createFx(ctx);
+      gfx.fx = fx;
       gfx.tracks = fx.tracks;
       gfx.particles = fx.particles;
     },
@@ -131,6 +132,7 @@ export function createBackend({ canvas, isMobile }) {
       localRider = rider;
       rider.root.userData.budget = 'localRider';
       adoptTree(rider.root);
+      if (gfx.fx) gfx.fx.setLocalRider(rider); // WS10: jet trail accent colour
       if (lighting.adoptRider) lighting.adoptRider(rider);
       else if (lighting.nearCascadeOnly) lighting.nearCascadeOnly(rider.root);
     },
@@ -162,6 +164,11 @@ export function createBackend({ canvas, isMobile }) {
 
     setApexIntensity(k) {
       lighting.setApexIntensity(k);
+    },
+
+    /** Staged shots: replay ~0.9 s of riding through the effects so a still shows them (WS10). */
+    async shotWarmup(game, rider) {
+      if (gfx.fx) gfx.fx.warmup(game, rider.root.position, camera);
     },
 
     async whenReady() {
