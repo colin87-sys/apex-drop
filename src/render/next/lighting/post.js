@@ -8,9 +8,9 @@
 //   final      -> ONE pass: bloom + shafts, sun starburst + halo (one scene tap tests the disc),
 //                 exposure, parametric Neutral tone map with a white point (or AgX for
 //                 comparison), split-tone, saturation, contrast/pivot, lift/gamma/gain,
-//                 vignette, light sharpen (off in the toy style) or FXAA (medium/low), ink
-//                 outlines from the scene depth (high 8 + medium 4 neighbour taps, low off),
-//                 dither, sRGB-ish out
+//                 vignette, light sharpen (off) or FXAA (medium/low), screen-space coloured rim
+//                 and weight-varied ink outlines from the scene depth (high: 8 silhouette + 4
+//                 crease + 2 rim taps, medium/low: 4 silhouette + 1 rim tap), dither, out
 //
 // Draws: high 1 + 3 + 3 + 1 = 8 (<= 13; + 1 with shafts), medium 1 + 2 + 1 + 1 = 5, low 1.
 // Full-res-equivalent pixels: high ~1.7, medium ~1.39, low 1.0 (budgets: 3.0 / 1.75 / 1.25).
@@ -146,36 +146,74 @@ varying vec2 vUv;
 // Ink outlines from the scene depth (no extra pass, no normal buffer). 1/z is affine in screen
 // space on any plane, so its second difference is ~0 on flat and gently curved surfaces and
 // large where the surface steps back (silhouettes) or folds away from the camera (convex
-// creases). One-sided (only where the centre is NEARER than its neighbours' average), so the
-// line sits on the front object and is as wide as the tap radius.
+// creases: the normal reconstructed from depth changes). One-sided (only where the centre is
+// NEARER than its neighbours' average), so the line sits on the front object and is as wide as
+// the tap radius. Weight varies: silhouettes use a wide radius that tapers with view distance
+// (near objects get the heavy line), creases (high tier) a 1-texel radius (thin line).
 uniform sampler2D tDepth;
-uniform vec4 uInk;       // strength, tap radius (texels), fade start, fade end (view metres)
-uniform vec2 uInkThr;    // edge threshold low, high (relative second difference of 1/z)
+uniform vec4 uInk;       // strength, silhouette radius near (texels), fade start, fade end (view metres)
+uniform vec4 uInkW;      // far radius factor, taper start, taper end (view metres), crease strength
+uniform vec2 uInkThr;    // silhouette threshold low, high (relative second difference of 1/z)
+uniform vec2 uCreaseThr; // crease threshold low, high (1-texel second difference)
 uniform vec2 uNearFar;   // camera near, far
 uniform vec3 uInkCol;    // display-space ink colour
+// Screen-space rim: a hard coloured band just inside silhouettes on the side facing away from
+// the sun (and on top), one or two depth taps. Full strength on rim-class materials (scene alpha
+// 0: riders, course, props), weak on terrain.
+uniform vec4 uRim;       // radius (texels), strength, fade start, fade end (view metres)
+uniform vec4 uRimDir;    // xy: screen direction away from the sun, z: terrain factor, w: top-rim weight
+uniform vec3 uRimCol;    // display-space rim colour
 float invZ(vec2 uv) {
   float d = texture2D(tDepth, uv).x;
   return (uNearFar.y - d * (uNearFar.y - uNearFar.x)) / (uNearFar.x * uNearFar.y);
 }
-float inkMask(vec2 uv) {
+float inkMask(vec2 uv, out float z0) {
   float w0 = invZ(uv);
-  float z0 = 1.0 / w0;
+  z0 = 1.0 / w0;
   if (z0 > uInk.w) return 0.0;
-  vec2 o = uTexel * uInk.y;
+  float rad = uInk.y * mix(1.0, uInkW.x, smoothstep(uInkW.y, uInkW.z, z0));
+  vec2 o = uTexel * rad;
   float wl = invZ(uv - vec2(o.x, 0.0));
   float wr = invZ(uv + vec2(o.x, 0.0));
   float wd = invZ(uv - vec2(0.0, o.y));
   float wu = invZ(uv + vec2(0.0, o.y));
   float e = max(2.0 * w0 - wl - wr, 2.0 * w0 - wd - wu);
 #ifdef INK_DIAG
-  float wa = invZ(uv + o);
-  float wb = invZ(uv - o);
-  float wc = invZ(uv + vec2(o.x, -o.y));
-  float wdg = invZ(uv + vec2(-o.x, o.y));
-  e = max(e, 0.6 * max(2.0 * w0 - wa - wb, 2.0 * w0 - wc - wdg));
+  vec2 q = o * 0.7071;
+  float wa = invZ(uv + q);
+  float wb = invZ(uv - q);
+  float wc = invZ(uv + vec2(q.x, -q.y));
+  float wdg = invZ(uv + vec2(-q.x, q.y));
+  e = max(e, max(2.0 * w0 - wa - wb, 2.0 * w0 - wc - wdg));
 #endif
   float k = smoothstep(uInkThr.x, uInkThr.y, e / w0);
+#ifdef INK_CREASE
+  {
+    vec2 t = uTexel;
+    float cl = invZ(uv - vec2(t.x, 0.0));
+    float cr = invZ(uv + vec2(t.x, 0.0));
+    float cd = invZ(uv - vec2(0.0, t.y));
+    float cu = invZ(uv + vec2(0.0, t.y));
+    float ce = max(2.0 * w0 - cl - cr, 2.0 * w0 - cd - cu);
+    // creases only near the camera (far terrain facets would scribble)
+    float cf = 1.0 - smoothstep(uInk.z * 0.35, uInk.z * 0.8, z0);
+    k = max(k, smoothstep(uCreaseThr.x, uCreaseThr.y, ce / w0) * uInkW.w * cf);
+  }
+#endif
   return k * uInk.x * (1.0 - smoothstep(uInk.z, uInk.w, z0));
+}
+float rimTap(vec2 uv, vec2 dir, float z0) {
+  float rad = uRim.x * mix(1.0, uInkW.x, smoothstep(uInkW.y, uInkW.z, z0));
+  float zs = 1.0 / invZ(uv + dir * uTexel * rad);
+  return smoothstep(0.1, 0.2, (zs - z0) / z0) * step(0.5, zs - z0);
+}
+float rimMask(vec2 uv, float z0, float cls) {
+  if (z0 > uRim.w) return 0.0;
+  float j = rimTap(uv, uRimDir.xy, z0);
+#ifdef RIM_TOP
+  j = max(j, rimTap(uv, vec2(0.0, 1.0), z0) * uRimDir.w);
+#endif
+  return j * mix(uRimDir.z, 1.0, cls) * uRim.y * (1.0 - smoothstep(uRim.z, uRim.w, z0));
 }
 #endif
 
@@ -253,7 +291,8 @@ vec3 agxTone(vec3 color) {
 
 void main() {
   vec2 uv = vUv;
-  vec3 c = texture2D(tScene, uv).rgb;
+  vec4 c0 = texture2D(tScene, uv);
+  vec3 c = c0.rgb;
 #ifdef FXAA
   c = fxaa(uv, c);
 #endif
@@ -327,7 +366,12 @@ void main() {
   p = p * uGain + uLift * (1.0 - p);
   p = pow(max(p, 0.0), uGammaInv);
 #ifdef INK
-  p = mix(p, uInkCol, inkMask(uv));
+  {
+    float z0;
+    float ink = inkMask(uv, z0);
+    p = mix(p, uRimCol, rimMask(uv, z0, 1.0 - clamp(c0.a, 0.0, 1.0)));
+    p = mix(p, uInkCol, ink);
+  }
 #endif
   // dither against banding in sky gradients
   float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
@@ -420,11 +464,17 @@ export class PostChain {
       uClarity: { value: new THREE.Vector2(0, 1) },
       tDepth: { value: null },
       uInk: { value: new THREE.Vector4(0.85, 1, 80, 300) },
-      uInkThr: { value: new THREE.Vector2(0.04, 0.12) },
+      uInkW: { value: new THREE.Vector4(0.4, 20, 140, 0.8) },
+      uInkThr: { value: new THREE.Vector2(0.05, 0.14) },
+      uCreaseThr: { value: new THREE.Vector2(0.012, 0.03) },
+      uRim: { value: new THREE.Vector4(5, 0.85, 50, 110) },
+      uRimDir: { value: new THREE.Vector4(-1, 0, 0.2, 0.6) },
+      uRimCol: { value: new THREE.Vector3(1, 0.3, 0.8) },
       uNearFar: { value: new THREE.Vector2(0.3, 6000) },
       uInkCol: { value: new THREE.Vector3() },
     };
-    this.inkWidth = 2.0; // line width in pixels at a 1080-pixel-high buffer
+    this.inkWidth = 3.4; // near silhouette line width in pixels at a 1080-pixel-high buffer
+    this.rimWidth = 3.0; // rim band width inside the ink, pixels at 1080
     // ink #07080c in display space (the final pass works in gamma 2.2 after the grade)
     this.u.uInkCol.value.set(0x07 / 255, 0x08 / 255, 0x0c / 255);
     this.finalMat = makePass(FINAL, this.u);
@@ -441,6 +491,8 @@ export class PostChain {
     for (const k of Object.keys(d)) delete d[k];
     if (cfg.ink > 0) d.INK = '';
     if (cfg.ink > 1) d.INK_DIAG = '';
+    if (cfg.ink > 1) d.INK_CREASE = '';
+    if (cfg.ink > 1) d.RIM_TOP = '';
     if (cfg.fxaa) d.FXAA = '';
     if (cfg.sharpen > 0 && !cfg.fxaa) d.SHARPEN = '';
     if (cfg.bloomLevels > 0) d.BLOOM = '';
@@ -506,14 +558,20 @@ export class PostChain {
     if (this.cfg) this._alloc();
   }
 
-  /** Ink strength and distance fade (view metres); width stays constant on screen when the
-   *  resolution scale changes (radius in texels follows the buffer height). */
-  setInk(strength, near, far, camera) {
+  /** Ink strength and distance fade (view metres); widths stay constant on screen when the
+   *  resolution scale changes (radii in texels follow the buffer height). ink: { strength,
+   *  near, far, farWidth, taperStart, taperEnd, crease }, rim: { strength, near, far, terrain,
+   *  top, dir: Vector2 (screen, away from the sun) }. */
+  setInk(ink, rim, camera) {
     const u = this.u;
-    const r = this.inkWidth * (this.size.y / 1080);
+    const k = this.size.y / 1080;
+    const r = this.inkWidth * k;
     // below one texel a tap would land on the same texel: keep one texel, lighten the line
-    u.uInk.value.set(strength * Math.min(1, r), Math.max(1, r), near, far);
+    u.uInk.value.set(ink.strength * Math.min(1, r), Math.max(1, r), ink.near, ink.far);
+    u.uInkW.value.set(ink.farWidth, ink.taperStart, ink.taperEnd, ink.crease);
     u.uNearFar.value.set(camera.near, camera.far);
+    u.uRim.value.set(Math.max(1.5, (this.inkWidth + this.rimWidth) * k), rim.strength, rim.near, rim.far);
+    u.uRimDir.value.set(rim.dir.x, rim.dir.y, rim.terrain, rim.top);
   }
 
   _pass(mat, target) {

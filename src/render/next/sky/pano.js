@@ -107,7 +107,8 @@ export class SkyPano {
   }
 }
 
-// GLSL: expects AERIAL_SKY_PARS (apexSkyBase, uFogRGB, uInscatter*) and the uniforms above.
+// GLSL: expects AERIAL_SKY_PARS (apexSkyBase, uFogRGB, uInscatter*), HALFTONE_GLSL (dome.js:
+// apexDots, uHalf, uInk, uInkFx) and the uniforms above.
 // Returns fogged radiance (rgb) and coverage (a); out: alt = altitude of the hit relative to the
 // camera (m), dist = its distance (m).
 export const PANO_GLSL = /* glsl */ `
@@ -122,24 +123,34 @@ uniform vec3 uPanoMistCol;
 vec4 apexPano(vec3 d, out float alt, out float dist) {
   alt = 0.0;
   dist = 1e6;
-  float el = asin(clamp(d.y, -1.0, 1.0)) * 57.29578;
-  float az = atan(d.x, -d.z) * 57.29578;
+  float elr = asin(clamp(d.y, -1.0, 1.0));
+  float azr = atan(d.x, -d.z);
+  float el = elr * 57.29578;
+  float az = azr * 57.29578;
   vec2 uv = vec2((az - (${PANO_AZ[0].toFixed(1)})) / ${(PANO_AZ[1] - PANO_AZ[0]).toFixed(1)},
                  (el - (${PANO_EL[0].toFixed(1)})) / ${(PANO_EL[1] - PANO_EL[0]).toFixed(1)});
   if (uv.y > 1.0 || uv.y < 0.0 || uv.x < 0.0 || uv.x > 1.0 || uPanoMist.w < 0.001) return vec4(0.0);
   vec4 c = texture2D(uPanoA, uv);
-  float dn = texture2D(uPanoDA, uv).r;
+  // r: log distance, g: shadow-face mask (halftone), b: ink (silhouettes and ridge lines)
+  vec3 dn = texture2D(uPanoDA, uv).rgb;
   if (uPanoFx.x > 0.001) {
     c = mix(c, texture2D(uPanoB, uv), uPanoFx.x);
-    dn = mix(dn, texture2D(uPanoDB, uv).r, uPanoFx.x);
+    dn = mix(dn, texture2D(uPanoDB, uv).rgb, uPanoFx.x);
   }
   c.a *= smoothstep(0.0, 0.06, uv.x) * smoothstep(1.0, 0.94, uv.x) * uPanoMist.w;
   if (c.a < 0.002) return vec4(0.0);
-  dist = 1000.0 * exp(dn * 4.3820266); // ln 80
+  dist = 1000.0 * exp(dn.r * 4.3820266); // ln 80
   alt = dist * d.y;
   vec3 col = c.rgb * uPanoFx.y;
+  // halftone screen on the shadow faces (dome anchored, like the clouds), darker toward the foot
+  float px = max(length(fwidth(d)), 1e-5) * 0.7;
+  vec2 g = vec2(azr * cos(elr), elr) / uHalf.x;
+  col *= 1.0 - 0.38 * apexDots(g, smoothstep(0.15, 0.9, dn.g) * 0.55, px / uHalf.x);
+  // ink: the baked mask is soft after magnification; re-sharpen it
+  float ink = smoothstep(0.3, 0.6, dn.b) * uInkFx.z;
+  col = mix(col, uInk, ink);
   // aerial perspective, thinning with altitude, blue first (uFogRGB). Grows with sqrt(distance)
-  // (not linearly) so the 3 flat layers at ~7, 16 and 35 km land on evenly spaced haze steps.
+  // (not linearly) so the 3 layers land on evenly spaced haze steps.
   float tau = sqrt(dist * 0.001) * uPanoFx.z * exp(-max(alt, -400.0) / uPanoFx.w);
   vec3 amount = vec3(1.0) - exp(-tau * uFogRGB.xyz);
   vec3 sd = normalize(vec3(d.x, max(d.y, 0.0) + 0.004, d.z));

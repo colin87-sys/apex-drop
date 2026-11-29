@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { chainHook } from '../core/materials.js';
 import { atmosphere } from '../core/atmosphere.js';
-import { terrainNoiseTexture, TOON_LIGHT, makeToonStandard } from './material.js';
+import { terrainNoiseTexture, TOON_LIGHT, TOON_PARS, TOON_UNIFORMS, makeToonStandard } from './material.js';
 import { LIP_U, BIOME_LEN, BIOME_IDS } from './heights.js';
 import { smoothstep } from './noise.js';
 
@@ -50,7 +50,8 @@ const FRAG_SURFACE = /* glsl */ `
   float tVis = 1.0;
   float tAO = 1.0;
   float tLevel = 1.0;
-  vec2 tBandE = vec2(0.035, 0.13);
+  float tHT = 0.6;
+  vec2 tBandE = vec2(0.1, 0.2);
   diffuseColor.rgb = tLit;
 `;
 
@@ -67,12 +68,12 @@ function createWaterMaterial(params) {
     uWShade: { value: new THREE.Color(params.shade) },
   };
   chainHook(mat, 'water', (shader) => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, TOON_UNIFORMS);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_PARS)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MAIN);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
+      .replace('#include <common>', '#include <common>\n' + TOON_PARS + FRAG_PARS)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_SURFACE)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + TOON_LIGHT);
   });
