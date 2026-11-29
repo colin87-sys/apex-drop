@@ -53,8 +53,8 @@ export function createBackend({ canvas, isMobile }) {
 
   const ctx = { scene, renderer, camera, isMobile, scaler, get tier() { return scaler.tier; } };
   const sky = new NextSky(ctx);
+  ctx.sky = sky; // before lighting: it registers its display curve with the sky
   const lighting = new NextLighting(ctx);
-  ctx.sky = sky;
   ctx.lighting = lighting;
 
   const budget = params.get('debug') === 'budget' || window.__apexBudget ? new BudgetCounters() : null;
@@ -131,7 +131,8 @@ export function createBackend({ canvas, isMobile }) {
       localRider = rider;
       rider.root.userData.budget = 'localRider';
       adoptTree(rider.root);
-      if (lighting.nearCascadeOnly) lighting.nearCascadeOnly(rider.root);
+      if (lighting.adoptRider) lighting.adoptRider(rider);
+      else if (lighting.nearCascadeOnly) lighting.nearCascadeOnly(rider.root);
     },
 
     resetForRun(game, bestDist) {
