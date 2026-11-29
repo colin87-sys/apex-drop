@@ -4,14 +4,14 @@
 // cell; the vertex shader hashes each world cell to decide whether it holds a cloud, where, how
 // big. So the clouds are world anchored (real parallax as the rider moves), cost no CPU per frame
 // and never allocate. Cards fade in at the grid's edge (no pops) and out near the camera.
-// Each card is an upright (Y-axis) billboard painted in the fragment shader: a domed cumulus
-// silhouette eroded by noise, lit by the sun from a pseudo-normal of the dome (so a low sun lights
-// one side and under-lights the base), then hazed with the shared aerial chunk.
+// Each card is an upright (Y-axis) billboard painted in the fragment shader in the toy style: a
+// smooth union of 5 round puffs with a flat base and an anti-aliased silhouette, toon lit from the
+// puff's sphere normal (lit top, cool coloured underside, no noise), then hazed with the shared
+// aerial chunk.
 
 import * as THREE from 'three';
 import { atmosphere } from '../core/atmosphere.js';
 import { AERIAL_PARS } from './aerial.js';
-import { NOISE_GLSL, getSkyNoise } from './noise.js';
 
 const VERT = /* glsl */ `
 attribute vec2 aCell; // cell offset from the camera cell (integer)
@@ -55,7 +55,7 @@ void main() {
   if (vFade <= 0.0) wp = center; // degenerate: rasterises nothing
   vApWorldPos = wp;
   vUv = vec2(position.x + 0.5, position.y + 0.5);
-  vSeed = r0 * 7.0 + r1 * 13.0;
+  vSeed = floor(r0 * 97.0) + floor(r1 * 89.0) * 101.0; // integer: the fragment hash needs it exact
   vRight = right;
   vToCam = toCam;
   gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
@@ -64,49 +64,55 @@ void main() {
 
 const FRAG = /* glsl */ `
 ${AERIAL_PARS}
-uniform sampler2D uNoise;
-uniform float uTime;
 uniform vec3 uCardLit;
 uniform vec3 uCardShade;
-uniform vec3 uCloudUnder;
-uniform vec2 uCloudFx; // underLight, silver
+uniform vec4 uCardFx; // top bias, toon step width
 uniform vec4 uCards;
 varying vec2 vUv;
 varying float vSeed;
 varying float vFade;
 varying vec3 vRight;
 varying vec3 vToCam;
-${NOISE_GLSL}
+float hsh(float n) { return fract(sin(n * 91.3458 + 17.137) * 47453.5453); }
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
 void main() {
   if (vFade <= 0.001) discard;
-  // Dome silhouette: flat soft base, rounded top, three overlapping heaps.
-  vec2 q = vec2(vUv.x * 2.0 - 1.0, vUv.y);
-  float s1 = 1.0 - length(q * vec2(1.05, 1.12));
-  float s2 = 1.0 - length((q - vec2(-0.45, 0.0)) * vec2(1.6, 1.55));
-  float s3 = 1.0 - length((q - vec2(0.48, 0.0)) * vec2(1.7, 1.8));
-  float shape = max(s1, max(s2, s3));
-  vec2 np = vUv * vec2(1.6, 1.6 * uCards.w) + vec2(vSeed, vSeed * 0.37) + vec2(uTime * 0.002, 0.0);
-  float n = skyFbm(np);
-  float n2 = skyFbm(np * 2.9 + 0.5);
-  float dens = shape + (n - 0.5) * 0.75 + (n2 - 0.5) * 0.3;
-  float a = smoothstep(0.0, 0.2, dens) * smoothstep(0.0, 0.14, vUv.y);
+  // Painted cumulus: smooth union of 5 round puffs (round in world space), flat base.
+  float hgt = 2.0 * uCards.w; // card height in half widths
+  vec2 q = vec2(vUv.x * 2.0 - 1.0, vUv.y * hgt);
+  float fit = min(1.0, hgt / 0.78);
+  float s = floor(vSeed + 0.5) * 0.0137; // varyings interpolate inexactly: snap back to the integer
+  float sd = 1e5;
+  float own = 1e5;
+  vec3 pc = vec3(0.0, 0.0, 1.0);
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float x = -0.66 + fi * 0.33 + (hsh(s + fi * 3.1) - 0.5) * 0.12;
+    float r = (0.25 + 0.2 * hsh(s + fi * 7.3)) * (1.0 - abs(x) * 0.6) * fit;
+    vec2 c = vec2(x, r * 0.6 + 0.04 * hsh(s + fi * 1.7));
+    float d = length(q - c) - r;
+    sd = smin(sd, d, 0.08);
+    if (d < own) { own = d; pc = vec3(c, r); }
+  }
+  sd = max(sd, -q.y + 0.02);
+  float aa = max(fwidth(sd), 1e-4) * 1.2;
+  float a = 1.0 - smoothstep(-aa, aa, sd);
   if (a < 0.004) discard;
-  // Pseudo-normal of the heap in world space (billboard basis), bumped by the noise.
-  float nx = q.x * 0.9 + (n - n2) * 0.6;
-  float ny = 0.2 + q.y * 1.4;
-  float nz = sqrt(max(0.05, 1.0 - nx * nx * 0.6));
-  vec3 N = normalize(vRight * nx + vec3(0.0, ny, 0.0) + vToCam * nz);
-  float ndl = dot(N, uSunDir);
-  float lit = clamp(ndl * 0.75 + 0.4 + (dens - 0.3) * 0.3, 0.0, 1.0);
-  lit = lit * lit * (3.0 - 2.0 * lit);
-  vec3 col = mix(uCardShade, uCardLit * mix(vec3(1.0), uSunColor, 0.4), lit);
-  // Under-light from a low sun on the base; silver lining on thin edges toward the sun.
-  float lowSun = 1.0 - smoothstep(0.05, 0.45, uSunDir.y);
-  float facing = max(dot(-vToCam, normalize(vec3(uSunDir.x, 0.0, uSunDir.z) + 1e-4)), 0.0);
-  col += uCloudUnder * (uCloudFx.x * lowSun * (1.0 - smoothstep(0.0, 0.5, vUv.y)) * 0.6);
-  col += uSunColor * (uCloudFx.y * pow(facing, 4.0) * (1.0 - smoothstep(0.0, 0.25, dens)) * 1.2);
-  col *= uSkyGlow.w;
+  vec2 n2 = mix((q - pc.xy) / pc.z, vec2(q.x * 0.9, (q.y - hgt * 0.35) / (hgt * 0.5)), 0.5);
+  float l2 = min(dot(n2, n2), 1.0);
+  vec3 N = vRight * n2.x + vec3(0.0, n2.y, 0.0) + vToCam * sqrt(1.0 - l2);
+  // painted light: never fully from behind (a backlit card still shows a lit side), tops biased lit
+  float back = min(dot(uSunDir, vToCam), 0.0);
+  vec3 Lp = normalize(uSunDir - vToCam * back + vToCam * 0.45 + vec3(0.0, uCardFx.x, 0.0));
+  float t = dot(N, Lp);
+  float lit = smoothstep(-uCardFx.y, uCardFx.y, t - 0.05);
+  vec3 col = mix(uCardShade, uCardLit, lit) * uSkyGlow.w;
   col = apexAerial(col, vApWorldPos);
+  // the base melts into the haze below (cards stand in a sea: no hard flat bottoms)
+  a *= smoothstep(0.0, 0.35, q.y / hgt);
   gl_FragColor = vec4(col, a * vFade);
 }
 `;
@@ -132,13 +138,11 @@ export class CloudCards {
     geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e7);
     this.uniforms = {
       ...atmosphere,
-      uNoise: { value: getSkyNoise() },
       uCards: { value: new THREE.Vector4(0, 600, 260, 0.45) },
       uCards2: { value: new THREE.Vector4(40, 30, 140, half) },
       uCardLit: { value: new THREE.Color() },
       uCardShade: { value: new THREE.Color() },
-      uCloudUnder: { value: new THREE.Color() },
-      uCloudFx: { value: new THREE.Vector2() },
+      uCardFx: { value: new THREE.Vector4(0.5, 0.12, 0, 0) },
     };
     this.material = new THREE.ShaderMaterial({
       name: 'sky:cards',

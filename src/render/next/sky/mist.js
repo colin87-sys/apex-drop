@@ -1,6 +1,7 @@
 // APEX DROP next — valley mist / cloud-sea slices (owned by WS1).
 //
-// One draw: 2-3 stacked horizontal sheets of soft noise below the track deck, merged into one
+// One draw: 2-3 stacked horizontal sheets of big soft flat haze banks (one low noise octave, toy
+// look: no wisps) below the track deck, merged into one
 // geometry. They follow the camera in XZ but their noise is world anchored, so they parallax
 // against each other and against the terrain. Near the camera each sheet tilts with the track's
 // mean descent (so the sheets stay under the deck instead of cutting through the track ahead) and
@@ -10,7 +11,7 @@
 import * as THREE from 'three';
 import { atmosphere } from '../core/atmosphere.js';
 import { AERIAL_PARS } from './aerial.js';
-import { NOISE_GLSL, getSkyNoise } from './noise.js';
+import { getSkyNoise } from './noise.js';
 
 const RADIUS = 3600;
 
@@ -63,12 +64,12 @@ uniform vec3 uMistColor;
 uniform vec4 uMistShape;
 uniform float uLayers;
 varying float vSlice;
-${NOISE_GLSL}
 void main() {
   vec3 wp = vApWorldPos;
-  vec2 p = wp.xz * 0.0016 + vec2(uTime * 0.003 * (1.0 + vSlice * 0.4), vSlice * 0.371);
-  float n = skyFbm(p) * 0.68 + skyFbm(p * 3.1 + vec2(0.17, 0.53) + vSlice * 0.13) * 0.32;
-  float a = smoothstep(uMist.y, uMist.y + 0.24, n);
+  // toy look: one big low-frequency octave -> large soft flat banks, no wisps
+  vec2 p = wp.xz * 0.0011 + vec2(uTime * 0.002 * (1.0 + vSlice * 0.4), vSlice * 0.371);
+  float n = texture2D(uNoise, p).r;
+  float a = smoothstep(uMist.y - 0.12, uMist.y + 0.22, n);
   float dist = length(wp.xz - uCameraPos.xz);
   a *= smoothstep(uMist.z, uMist.w, dist) * (1.0 - smoothstep(uMistShape.z * 0.55, uMistShape.z * 0.95, dist));
   // Top sheet densest; lower sheets thin out and darken slightly (self-shadowed).
@@ -77,8 +78,7 @@ void main() {
   vec3 dir = normalize(wp - uCameraPos);
   float mu = max(dot(dir, uSunDir), 0.0);
   vec3 col = uMistColor * uSkyGlow.w * (0.8 + 0.2 * layerK);
-  col *= mix(vec3(1.0), uSunColor, 0.25 + 0.25 * smoothstep(0.55, 0.8, n));
-  col += uInscatterColor * uSunColor * (pow(mu, uInscatterPower) * uInscatterStrength * 0.6);
+  col += uInscatterColor * uSunColor * (pow(mu, uInscatterPower) * uInscatterStrength * 0.3);
   col = apexAerial(col, wp);
   gl_FragColor = vec4(col, clamp(a, 0.0, 1.0));
 }

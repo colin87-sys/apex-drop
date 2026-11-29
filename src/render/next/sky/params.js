@@ -5,8 +5,8 @@
 // (biomeInfo.blend), the sun as a normalised direction.
 //
 // Colours listed in DISPLAY_KEYS are DISPLAY-referred: the colour you want to see on screen
-// (picked from the targets). sky/tonemap.js inverts the active tone map at load to find the linear
-// radiance that produces them. The other colours (sun, under-light, in-scatter, env ground) are
+// (from the toy palette). sky/tonemap.js inverts the display curve at load to find the linear
+// radiance that produces them. The other colours (sun, in-scatter, env ground) are
 // light tints, converted sRGB -> linear as usual.
 //
 // Sun direction: sunAzimuth in degrees, 0 = straight down the track (-Z), +90 = right (+X);
@@ -22,70 +22,88 @@
 // `sky: { ...overrides }` and sky/index.js merges it over the entry here (see resolveSkyParams).
 
 export const DISPLAY_KEYS = [
-  'zenith', 'skyMid', 'horizon', 'horizonSun', 'below',
-  'cloudLit', 'cloudShade', 'seaLit', 'seaShade', 'seaGap', 'mistColor', 'abyssColor', 'cardLit', 'cardShade',
-  'panoMist',
+  'zenith', 'skyMid', 'horizon', 'horizonSun', 'below', 'sunGlow',
+  'cloudLit', 'cloudShade', 'cloudRim', 'seaLit', 'seaShade', 'seaGap', 'mistColor', 'abyssColor',
+  'cardLit', 'cardShade', 'panoMist',
 ];
+
+// Toy-world palette (dusty saturated): ink #07080c, cream #f1e9dc (snow lit), lavender #c3b1dd
+// (snow shadow), sky #4f6be0 .. #9fb4ee, deep blue #3363d7, warm orange #d74f19, violet #ac7bdb.
+// Shadows are coloured, never grey.
 
 export const SKY_DEFAULTS = {
   // Sun
   sunAzimuth: 30,
   sunElevation: 35,
   sunColor: '#fff4dc', // direct sun colour (also drives the directional light colour)
-  sunDisc: 60, // HDR radiance of the disc (blooms)
-  sunSize: 0.55, // angular radius of the disc, degrees (round on screen at any FOV)
-  coronaWide: 0.18, // broad Mie glow (pow 6)
-  coronaMid: 0.45, // tighter glow (pow 60)
-  coronaTight: 2.2, // warm halo hugging the disc (exp falloff in disc radii)
-  sunGlow: '#ffcc80', // tint of that halo (golden, not white)
+  sunDisc: 18, // radiance of the flat disc (just enough for WS2's post to find it)
+  sunSize: 0.9, // angular radius of the disc, degrees (round on screen at any FOV)
+  sunHalo: 0.35, // flat soft halo: how far it pulls the sky toward sunGlow
+  sunHaloSize: 3.5, // halo radius in disc radii
+  sunGlow: '#fff0d0', // halo colour (display-referred)
+  coronaWide: 0.04, // broad sun glow in the gradient (also tints the fog toward the sun)
+  coronaMid: 0.0, // tight glow (pow 60): off in the toy look
 
-  // Sky gradient (rendered in linear HDR before WS2's tone map)
-  zenith: '#0b3fb0',
-  skyMid: '#2a78e0',
-  horizon: '#b9d6f2', // horizon away from the sun
-  horizonSun: '#e8eef5', // horizon under the sun
-  below: '#c8d8ea', // below the horizon (haze over the valleys)
+  // Sky gradient (display-referred, smooth, no noise)
+  zenith: '#3f5fd6',
+  skyMid: '#5b78e2',
+  horizon: '#a6b9ee', // horizon away from the sun
+  horizonSun: '#c4cff2', // horizon under the sun
+  below: '#b4c0ee', // below the horizon (haze over the valleys)
   midHeight: 0.22, // sin(elevation) where the mid colour sits
   horizonSharp: 7.0, // how quickly the horizon colour gives way to the mid colour
   horizonSunPow: 3.0, // azimuthal spread of the warm horizon under the sun (higher = narrower)
   horizonSunHeight: 0.18, // how far up the sky the sun-side warmth reaches (sin elevation)
   skyIntensity: 1.0,
 
-  // Clouds painted in the dome
-  cirrusCover: 0.62, // 0 none .. 1 overcast (threshold on noise)
-  cirrusOpacity: 0.35,
-  cirrusScale: 1.0,
-  cirrusStretch: 5.0,
-  cirrusAngle: 20, // wind direction of the streaks, degrees
-  cumulusCover: 0.62,
-  cumulusOpacity: 0.9,
-  cumulusTop: 0.09, // sin(elevation) of the tallest cumulus tops
-  cumulusScale: 1.0,
-  cloudLit: '#ffffff', // sunlit side
-  cloudShade: '#9fb2cf', // shadowed side
-  cloudUnder: '#ffb070', // under-light from a low sun (sunset)
-  underLight: 0.0, // 0..1
-  cloudSilver: 0.6, // forward-scatter silver lining near the sun
+  // Painted clouds (sky/dome.js): two bands of puff clusters. A = far, low, small; B = nearer.
+  cloudAEl: 1.5, // base elevation, degrees
+  cloudASpread: 2, // random spread of the bases, degrees
+  cloudACells: 36, // cells around the sky (one cloud at most per cell)
+  cloudACover: 0.0, // share of cells holding a cloud
+  cloudASquash: 0.7, // height / width of the puffs (< 1 flattens)
+  cloudASize: 0.4, // half width as a share of the cell
+  cloudAHaze: 0.3, // pull toward the horizon colour
+  cloudAOpacity: 1.0,
+  cloudBEl: 9,
+  cloudBSpread: 8,
+  cloudBCells: 18,
+  cloudBCover: 0.0,
+  cloudBSquash: 0.85,
+  cloudBSize: 0.4,
+  cloudBHaze: 0.08,
+  cloudBOpacity: 1.0,
+  cloudLit: '#f6f0e6', // sunlit top
+  cloudShade: '#b3b8e8', // cool coloured underside
+  cloudRim: '#fff6ea', // sun-facing edge
+  cloudTopBias: 0.5, // + lights the tops whatever the sun does, - under-lights (sunset)
+  cloudRimAmount: 0.4,
+  cloudFront: 0.45, // light from the viewer's side: how lit a backlit cloud stays
+  cloudSoft: 1.2, // silhouette softness in pixels
+  cloudToon: 0.12, // width of the lit/shade step (small = hard toon step)
 
-  // Cloud sea / valley mist below the horizon (dome: ray-plane, mist.js: parallax slices)
+  // Cloud sea / valley haze below the horizon: 3 rows of puffs at fixed distances
   seaAmount: 0.0, // 0 none .. 1 solid cloud sea in the dome below the horizon
-  seaDepth: 160, // metres below the camera of the dome cloud sea
-  seaCover: 0.45,
-  seaScale: 1.0,
-  seaThick: 90, // metres of billow relief in the cloud-sea slab
-  seaRelief: 0.5, // lit / shaded contrast of the billows
-  seaHaze: 0.00012, // per metre: far sea melts into the horizon
+  seaDepth: 600, // metres below the camera of the puff crowns
+  seaCover: 0.9, // share of puffs present along a row
+  seaPuff: 450, // puff radius, metres
+  seaFar: 16000, // row distances, metres
+  seaMid: 6500,
+  seaNear: 2600,
+  seaPuffy: 1.0, // 0 flat haze bands .. 1 round puffs
+  seaHaze: 0.00008, // per metre: far rows melt into the horizon
+  seaRim: 0.5,
   seaLit: '#ffffff',
-  seaShade: '#a9b4d6',
-  seaGap: '#6d7fae', // what shows between clouds
-  mistAmount: 0.5, // opacity of the parallax mist slices
+  seaShade: '#b8b4e4',
+  seaGap: '#8a74c8', // the body deeper below each row
+  mistAmount: 0.0, // opacity of the parallax mist sheets (sky/mist.js)
   mistOffset: 55, // metres below the track deck of the top slice
   mistSpacing: 14, // metres between slices
   mistCover: 0.5,
   mistNear: 160, // fully transparent within this many metres of the camera
   mistFar: 420, // full strength from here
   mistColor: '#e6eefa',
-  // Instanced cumulus cards on the cloud sea / mist banks in the valleys (sky/cards.js)
+  // Instanced painted cloud cards on the cloud sea (sky/cards.js)
   cardDensity: 0.0, // share of world cells holding a card (0 = none)
   cardCell: 600, // world cell size, metres
   cardWidth: 300, // mean card width, metres
@@ -99,8 +117,8 @@ export const SKY_DEFAULTS = {
   // Far ranges baked into the dome (sky/pano.js, tools/envgen/skypano.py)
   panoAmount: 1.0,
   panoGain: 2.0, // radiance gain (the strip is stored at half scale)
-  panoHaze: 0.05, // aerial extinction per km at the camera's altitude
-  panoHazeHeight: 1500, // m: haze thins with altitude over this scale height
+  panoHaze: 0.3, // aerial extinction per sqrt(km) at the camera's altitude (sky/pano.js)
+  panoHazeHeight: 4000, // m: haze thins with altitude over this scale height
   panoMistTop: -600, // m relative to the camera: valley-mist top over the far ranges
   panoMistSoft: 250,
   panoMistAmount: 0.6,
@@ -111,129 +129,115 @@ export const SKY_DEFAULTS = {
   fogHeightFalloff: 0.006, // per metre above the base
   fogBaseOffset: 25, // base height = track deck under the camera minus this
   fogStart: 30, // metres of clear air around the camera
-  fogR: 0.7, // per-channel extinction scale: blue-shift with distance (aerial perspective)
-  fogG: 0.9,
-  fogB: 1.25,
+  fogR: 0.85, // per-channel extinction scale (slight blue shift with distance)
+  fogG: 0.95,
+  fogB: 1.1,
   fogMax: 1.0, // cap on the fog amount (keeps silhouettes of very far ridges)
   inscatter: '#fff0d8', // sun in-scatter tint in the fog
   inscatterPower: 6.0,
-  inscatterStrength: 0.6,
-  abyssColor: '#5a4a9a',
+  inscatterStrength: 0.25,
+  abyssColor: '#6a4cb0',
   abyssAmount: 0.0, // 0 off .. 1 full violet abyss tint below the deck (chasm)
   abyssDepth: 25, // metres below the track deck where the abyss tint starts
   abyssRange: 60, // metres over which it fades in
 
   // Image-based light generated from this sky (PMREM, once per biome)
-  envIntensity: 0.7,
+  envIntensity: 0.5,
   envBelow: '#c8d4e4', // the lower hemisphere of the env map (ground bounce)
 };
 
 export const SKY_PARAMS = {
-  // Resort: deep azure, sun high front-right, a few small cumulus low on the horizon, a mist
-  // bank in the valley, blue haze on the far ridges.
+  // Resort: clean blue gradient, sun high front-right, a few small painted cumulus low on the
+  // horizon, flat lavender-blue haze bands in the valleys, cream / lavender snowy far ranges.
   alpine: {
-    cardShade: '#b8c8e8',
-    cardLit: '#f4f8ff',
-    cardNear: 250,
-    cardJitter: 30,
-    cardOffset: 50,
-    cardAspect: 0.18,
-    cardWidth: 420,
-    cardCell: 600,
-    cardDensity: 0,
-    cumulusScale: 1.0,
     sunAzimuth: 52,
     sunElevation: 33,
     sunColor: '#fff1d8',
-    sunDisc: 50,
-    coronaWide: 0.12,
-    coronaMid: 0.3,
-    zenith: '#3d82d6',
-    skyMid: '#4a92e4',
-    horizon: '#8cc4f4',
-    horizonSun: '#a8d2f6',
-    below: '#a8c4ea',
+    sunSize: 1.0,
+    zenith: '#3a5ad4',
+    skyMid: '#5574e0',
+    horizon: '#a2b6ee',
+    horizonSun: '#b8c8f2',
+    below: '#b0bdee',
     midHeight: 0.12,
-    horizonSharp: 14,
-    skyIntensity: 1.0,
-    cirrusCover: 0.8,
-    cirrusOpacity: 0.18,
-    cumulusCover: 0.68,
-    cumulusOpacity: 0.95,
-    cumulusTop: 0.07,
-    cloudLit: '#f4f6fc',
-    cloudShade: '#a8bde0',
-    seaAmount: 0.7,
-    seaDepth: 220,
-    seaCover: 0.5,
-    seaLit: '#f4f8ff',
-    seaShade: '#b4c6e6',
-    seaGap: '#c8d6ee',
-    mistAmount: 0.55,
+    horizonSharp: 9,
+    cloudACover: 0.5,
+    cloudAEl: 1.2,
+    cloudASpread: 1.5,
+    cloudACells: 40,
+    cloudASquash: 0.6,
+    cloudASize: 0.38,
+    cloudAHaze: 0.3,
+    cloudBCover: 0.35,
+    cloudBEl: 12,
+    cloudBSpread: 10,
+    cloudBCells: 22,
+    cloudBSquash: 0.8,
+    cloudBSize: 0.36,
+    cloudBHaze: 0.06,
+    cloudLit: '#f7f1e8',
+    cloudShade: '#aeb6ea',
+    cloudRim: '#ffffff',
+    cloudTopBias: 0.6,
+    seaAmount: 0.9,
+    seaDepth: 260,
+    seaCover: 0.8,
+    seaPuff: 380,
+    seaPuffy: 0.6,
+    seaLit: '#e8eaf8',
+    seaShade: '#c4caf2',
+    seaGap: '#aab6ec',
+    seaRim: 0.0,
+    seaHaze: 0.00006,
+    mistAmount: 0.5,
     mistOffset: 60,
-    mistColor: '#dfe8f8',
+    mistColor: '#dfe3f8',
     fogDensity: 0.0008,
     fogHeightFalloff: 0.005,
-    fogR: 0.55,
-    fogG: 0.8,
-    fogB: 1.3,
     inscatter: '#fff2dc',
-    inscatterStrength: 0.45,
-    envIntensity: 0.55,
-    envBelow: '#dfe8f5',
-    cirrusStretch: 3,
-    panoHaze: 0.07,
+    inscatterStrength: 0.2,
+    envIntensity: 0.5,
+    envBelow: '#dfe4f5',
+    panoHaze: 0.3,
     panoMistTop: -300,
-    panoMist: '#e4eefc',
-    sunGlow: '#fff0d0',
-    coronaTight: 1.0,
-    seaThick: 60,
+    panoMist: '#d4dcf6',
+    sunGlow: '#eef0fa',
   },
-  // Canyon: high sun front-left, cloudless saturated blue, warm dusty haze low down and
-  // blue-violet haze on the far mesas.
+  // Canyon: high sun front-left, cloudless clean blue, warm dusty haze low down and blue-violet
+  // haze on the far banded mesas.
   canyon: {
     sunAzimuth: -45,
     sunElevation: 57,
     sunColor: '#fff0d4',
-    sunDisc: 50,
-    coronaWide: 0.1,
-    coronaMid: 0.25,
-    zenith: '#4a92ee',
-    skyMid: '#78b4fa',
-    horizon: '#b8dcfd',
-    horizonSun: '#cfe6fd',
-    below: '#b88a80',
+    zenith: '#3363d7',
+    skyMid: '#5274e2',
+    horizon: '#a4b6ee',
+    horizonSun: '#bcc4ee',
+    below: '#c9a2a0',
     midHeight: 0.2,
-    horizonSharp: 10,
-    skyIntensity: 1.0,
-    cirrusCover: 0.98,
-    cirrusOpacity: 0.0,
-    cumulusCover: 0.99,
-    cumulusOpacity: 0.0,
+    horizonSharp: 8,
     seaAmount: 0.0,
     mistAmount: 0,
-    mistOffset: 70,
     mistColor: '#cfc4d2',
     fogDensity: 0.0007,
     fogHeightFalloff: 0.004,
-    fogR: 0.6,
-    fogG: 0.8,
-    fogB: 1.25,
+    fogR: 0.8,
+    fogG: 0.92,
+    fogB: 1.12,
     inscatter: '#ffe4c0',
-    inscatterStrength: 0.4,
+    inscatterStrength: 0.15,
     envIntensity: 0.35,
     envBelow: '#d9906a',
-    panoHaze: 0.018,
+    panoHaze: 0.32,
     panoMistAmount: 0,
     panoMist: '#c9c0d8',
-    sunGlow: '#fff0d0',
-    coronaTight: 1.0,
+    sunGlow: '#e8ecfa',
   },
-  // Ice chasm: low sun upper right with a starburst, pastel peach/pink horizon to blue above, a
-  // thick pink-lit cumulus sea, violet abyss below.
+  // Ice chasm: low sun upper right, peach/pink horizon to periwinkle above, a painted cumulus
+  // bank lit pink on the horizon and a cloud sea of the same puffs below, violet abyss.
   chasm: {
-    cardShade: '#a8a4d8',
-    cardLit: '#fff0e8',
+    cardShade: '#ad9fe0',
+    cardLit: '#fde6e0',
     cardNear: 120,
     cardJitter: 35,
     cardOffset: 22,
@@ -244,133 +248,133 @@ export const SKY_PARAMS = {
     sunAzimuth: 33,
     sunElevation: 14.5,
     sunColor: '#ffdcc0',
-    sunDisc: 90,
-    sunSize: 0.35,
-    coronaWide: 0.3,
-    coronaMid: 0.9,
-    coronaTight: 3.0,
-    zenith: '#6f86d0',
-    skyMid: '#9aaadb',
-    horizon: '#e6b8cc',
-    horizonSun: '#ffd2b0',
-    below: '#b8a8d8',
-    midHeight: 0.18,
+    sunSize: 0.85,
+    sunHalo: 0.45,
+    sunHaloSize: 4.0,
+    sunGlow: '#fff0dc',
+    zenith: '#5468d6',
+    skyMid: '#8e98e4',
+    horizon: '#e6b2cc',
+    horizonSun: '#f8caa8',
+    below: '#b8a4e0',
+    midHeight: 0.16,
     horizonSharp: 9.0,
     horizonSunPow: 2.0,
-    horizonSunHeight: 0.12,
-    skyIntensity: 1.0,
-    cirrusCover: 0.6,
-    cirrusOpacity: 0.4,
-    cumulusCover: 0.5,
-    cumulusOpacity: 1.0,
-    cumulusTop: 0.12,
-    cloudLit: '#fff0e8',
-    cloudShade: '#a8a4d8',
-    cloudUnder: '#ffb39a',
-    underLight: 0.35,
-    cloudSilver: 1.0,
+    horizonSunHeight: 0.14,
+    cloudACover: 0.7,
+    cloudAEl: 0.6,
+    cloudASpread: 2.5,
+    cloudACells: 22,
+    cloudASquash: 0.85,
+    cloudASize: 0.46,
+    cloudAHaze: 0.22,
+    cloudBCover: 0.3,
+    cloudBEl: 7,
+    cloudBSpread: 7,
+    cloudBCells: 16,
+    cloudBSquash: 0.75,
+    cloudBSize: 0.4,
+    cloudBHaze: 0.04,
+    cloudLit: '#fde8e2',
+    cloudShade: '#a99ede',
+    cloudRim: '#ffc6b4',
+    cloudTopBias: 0.45,
+    cloudRimAmount: 0.6,
     seaAmount: 1.0,
     seaDepth: 600,
-    seaCover: 0.36,
-    seaScale: 1.2,
-    seaLit: '#fff0e0',
-    seaShade: '#8a7cc0',
-    seaGap: '#4a3a8a',
+    seaCover: 0.95,
+    seaPuff: 520,
+    seaPuffy: 1.0,
+    seaLit: '#fde4e0',
+    seaShade: '#ae9fe0',
+    seaGap: '#8768c6',
+    seaRim: 0.6,
+    seaHaze: 0.00007,
     mistAmount: 0,
-    mistOffset: 48,
-    mistSpacing: 12,
-    mistCover: 0.42,
-    mistNear: 90,
-    mistFar: 260,
     mistColor: '#efdcec',
     fogDensity: 0.0006,
     fogHeightFalloff: 0.004,
-    fogR: 0.75,
-    fogG: 0.8,
-    fogB: 1.15,
+    fogR: 0.85,
+    fogG: 0.9,
+    fogB: 1.05,
     inscatter: '#ffcfae',
     inscatterPower: 5.0,
-    inscatterStrength: 0.8,
-    abyssColor: '#5a3e8e',
+    inscatterStrength: 0.35,
+    abyssColor: '#7a52c0',
     abyssAmount: 1.0,
     abyssDepth: 18,
     abyssRange: 40,
     envIntensity: 0.4,
     envBelow: '#c2b4e6',
-    seaThick: 320,
     panoMistAmount: 0,
-    panoHaze: 0.04,
-    sunGlow: '#ffd090',
-    seaRelief: -0.3,
-    seaHaze: 0.00008,
+    panoHaze: 0.28,
   },
-  // Sunset stadium: sun on the horizon left of frame, orange -> pink -> magenta -> violet sky,
-  // streaked under-lit cloud, lavender mist bands between the ridges.
+  // Sunset stadium: sun on the horizon left of frame, orange/gold horizon to violet top, broken
+  // flat painted clouds lit pink at the edges and gold underneath, lavender haze bands.
   sunset: {
-    cardShade: '#8c6aa8',
-    cardLit: '#f0b4c8',
-    cardNear: 250,
-    cardOffset: 55,
-    cardAspect: 0.2,
-    cardWidth: 450,
-    cardCell: 600,
-    cardDensity: 0,
     sunAzimuth: -47,
     sunElevation: 10.5,
     sunColor: '#ffb070',
-    sunDisc: 80,
-    sunSize: 0.9,
-    coronaWide: 0.7,
-    coronaMid: 1.0,
-    coronaTight: 4,
-    zenith: '#9a6aa8',
-    skyMid: '#d87896',
-    horizon: '#f08070',
-    horizonSun: '#ff9a30',
-    below: '#a87aa8',
-    midHeight: 0.12,
-    horizonSharp: 4,
-    horizonSunPow: 2.0,
-    horizonSunHeight: 0.4,
-    skyIntensity: 1.0,
-    cirrusCover: 0.42,
-    cirrusOpacity: 1.0,
-    cirrusScale: 0.8,
-    cirrusStretch: 2.2,
-    cirrusAngle: -8,
-    cumulusCover: 0.62,
-    cumulusOpacity: 0.6,
-    cumulusTop: 0.07,
-    cloudLit: '#f8a0a8',
-    cloudShade: '#7a3a80',
-    cloudUnder: '#ff8040',
-    underLight: 1.0,
-    cloudSilver: 1.2,
-    seaAmount: 0.45,
-    seaDepth: 200,
-    seaCover: 0.5,
-    seaLit: '#e8b4d0',
-    seaShade: '#a080b0',
-    seaGap: '#b890c0',
-    mistAmount: 0.6,
+    sunSize: 1.3,
+    sunHalo: 0.55,
+    sunHaloSize: 3.6,
+    sunGlow: '#ffd890',
+    zenith: '#5a4cc0',
+    skyMid: '#b67ad0',
+    horizon: '#ee8c66',
+    horizonSun: '#f8b048',
+    below: '#a67cc8',
+    midHeight: 0.14,
+    horizonSharp: 5,
+    horizonSunPow: 1.6,
+    horizonSunHeight: 0.35,
+    cloudACover: 0.7,
+    cloudAEl: 3,
+    cloudASpread: 3,
+    cloudACells: 26,
+    cloudASquash: 0.5,
+    cloudASize: 0.46,
+    cloudAHaze: 0.12,
+    cloudBCover: 0.9,
+    cloudBEl: 12,
+    cloudBSpread: 18,
+    cloudBCells: 28,
+    cloudBSquash: 0.55,
+    cloudBSize: 0.48,
+    cloudBHaze: 0.0,
+    cloudLit: '#f6a088',
+    cloudShade: '#8e64c0',
+    cloudRim: '#ffc6a8',
+    cloudTopBias: -0.45,
+    cloudRimAmount: 0.8,
+    cloudFront: 0.1,
+    cloudToon: 0.2,
+    seaAmount: 0.8,
+    seaDepth: 220,
+    seaCover: 0.8,
+    seaPuff: 380,
+    seaPuffy: 0.6,
+    seaLit: '#eeaac4',
+    seaShade: '#b88cc8',
+    seaGap: '#9c78c2',
+    seaRim: 0.3,
+    mistAmount: 0.5,
     mistOffset: 55,
     mistColor: '#d6a8d0',
     fogDensity: 0.001,
     fogHeightFalloff: 0.005,
-    fogR: 0.8,
-    fogG: 0.85,
-    fogB: 1.1,
+    fogR: 0.9,
+    fogG: 0.95,
+    fogB: 1.05,
     inscatter: '#ff9a50',
     inscatterPower: 4.0,
-    inscatterStrength: 1.0,
+    inscatterStrength: 0.45,
     envIntensity: 0.35,
     envBelow: '#d6a8c4',
-    sunGlow: '#ffb050',
-    panoHaze: 0.05,
+    panoHaze: 0.3,
     panoMist: '#c898c8',
     panoMistTop: -250,
     panoMistAmount: 0.7,
-    seaThick: 60,
   },
 };
 

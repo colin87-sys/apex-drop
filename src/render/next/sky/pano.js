@@ -1,8 +1,9 @@
 // APEX DROP next — far-range panorama strip in the sky dome (owned by WS1).
 //
-// tools/envgen/skypano.py bakes, per biome, the farthest receding mountain / mesa layers
-// (6 to 70 km, beyond WS3's camera-relative vista) into public/assets/env/<biome>/skypano.webp
-// (lit colour + coverage) and skypanod.png (log distance). The dome samples them by
+// tools/envgen/skypano.py bakes, per biome, 3 flat layered silhouettes of far ranges (toy style:
+// rounded snowy peaks or banded mesas at ~7, 16 and 35 km, beyond WS3's camera-relative vista)
+// into public/assets/env/<biome>/skypano.webp (flat colour + coverage) and skypanod.png (log
+// distance, one value per layer, so whole layers take one haze step). The dome samples them by
 // (azimuth, elevation) and applies aerial perspective with the live sky colours, valley mist by
 // altitude and the cloud sea in front of the bases. Zero draws, 2-4 taps per sky fragment in the
 // strip. Across a biome border the two biomes' strips cross-fade (biomeInfo.blend).
@@ -32,7 +33,7 @@ export function makePanoUniforms() {
     uPanoDA: { value: blankTex() },
     uPanoB: { value: blankTex() },
     uPanoDB: { value: blankTex() },
-    // x: blend toward B, y: radiance gain, z: haze per km at the camera's altitude, w: haze scale height (m)
+    // x: blend toward B, y: radiance gain, z: haze per sqrt(km) at the camera's altitude, w: haze scale height (m)
     uPanoFx: { value: new THREE.Vector4(0, 2, 0.05, 1500) },
     // x: valley-mist top (m relative to the camera), y: mist softness (m), z: mist amount, w: strip amount
     uPanoMist: { value: new THREE.Vector4(-600, 250, 0.6, 1) },
@@ -114,8 +115,9 @@ vec4 apexPano(vec3 d, out float alt, out float dist) {
   dist = 1000.0 * exp(dn * 4.3820266); // ln 80
   alt = dist * d.y;
   vec3 col = c.rgb * uPanoFx.y;
-  // aerial perspective: exponential haze thinning with altitude, blue first (uFogRGB)
-  float tau = dist * 0.001 * uPanoFx.z * exp(-max(alt, -400.0) / uPanoFx.w);
+  // aerial perspective, thinning with altitude, blue first (uFogRGB). Grows with sqrt(distance)
+  // (not linearly) so the 3 flat layers at ~7, 16 and 35 km land on evenly spaced haze steps.
+  float tau = sqrt(dist * 0.001) * uPanoFx.z * exp(-max(alt, -400.0) / uPanoFx.w);
   vec3 amount = vec3(1.0) - exp(-tau * uFogRGB.xyz);
   vec3 sd = normalize(vec3(d.x, max(d.y, 0.0) + 0.004, d.z));
   vec3 fogCol = apexSkyBase(sd);

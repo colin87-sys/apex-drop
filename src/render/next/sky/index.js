@@ -133,19 +133,24 @@ export class NextSky {
     A.uAbyssAmount.value = n.abyssAmount;
     U.uEnvBelow.value.copy(c.envBelow);
 
-    U.uCirrus.value.set(n.cirrusCover, n.cirrusOpacity, n.cirrusScale, n.cirrusStretch);
-    U.uCirrusDir.value.set(Math.cos(n.cirrusAngle * DEG), Math.sin(n.cirrusAngle * DEG));
-    U.uCumulus.value.set(n.cumulusCover, n.cumulusOpacity, n.cumulusTop, n.cumulusScale);
+    const cA = (Math.PI * 2) / Math.max(1, Math.round(n.cloudACells));
+    const cB = (Math.PI * 2) / Math.max(1, Math.round(n.cloudBCells));
+    U.uCloudA.value.set(n.cloudAEl * DEG, n.cloudASpread * DEG, cA, n.cloudACover);
+    U.uCloudA2.value.set(n.cloudASquash, n.cloudASize, n.cloudAHaze, n.cloudAOpacity);
+    U.uCloudB.value.set(n.cloudBEl * DEG, n.cloudBSpread * DEG, cB, n.cloudBCover);
+    U.uCloudB2.value.set(n.cloudBSquash, n.cloudBSize, n.cloudBHaze, n.cloudBOpacity);
     U.uCloudLit.value.copy(c.cloudLit);
     U.uCloudShade.value.copy(c.cloudShade);
-    U.uCloudUnder.value.copy(c.cloudUnder);
-    U.uCloudFx.value.set(n.underLight, n.cloudSilver);
-    U.uSea.value.set(n.seaAmount, n.seaDepth, n.seaCover, n.seaScale);
+    U.uCloudRim.value.copy(c.cloudRim);
+    U.uCloudFx.value.set(n.cloudTopBias, n.cloudRimAmount, n.cloudSoft, n.cloudToon);
+    U.uCloudFx2.value.set(n.cloudFront, 0, 0, 0);
+    U.uSea.value.set(n.seaAmount, n.seaDepth, n.seaCover, n.seaPuff);
+    U.uSeaRows.value.set(n.seaFar, n.seaMid, n.seaNear, n.seaPuffy);
     U.uSeaLit.value.copy(c.seaLit);
     U.uSeaShade.value.copy(c.seaShade);
     U.uSeaGap.value.copy(c.seaGap);
-    U.uSeaShape.value.set(n.seaThick, n.seaRelief, n.seaHaze, 0);
-    U.uSun.value.set(n.sunDisc, n.sunSize * DEG, n.coronaTight, 0);
+    U.uSeaShape.value.set(n.seaHaze, n.seaRim, 0, 0);
+    U.uSun.value.set(n.sunDisc, n.sunSize * DEG, n.sunHalo, n.sunHaloSize);
     U.uSunGlowCol.value.copy(c.sunGlow);
     U.uPanoFx.value.set(U.uPanoFx.value.x, n.panoGain, n.panoHaze, n.panoHazeHeight);
     U.uPanoMist.value.set(n.panoMistTop, n.panoMistSoft, n.panoMistAmount, n.panoAmount);
@@ -157,8 +162,7 @@ export class NextSky {
     const CU = this.cards.uniforms;
     CU.uCardLit.value.copy(c.cardLit);
     CU.uCardShade.value.copy(c.cardShade);
-    CU.uCloudUnder.value.copy(c.cloudUnder);
-    CU.uCloudFx.value.set(n.underLight, n.cloudSilver);
+    CU.uCardFx.value.set(n.cloudTopBias, n.cloudToon, 0, 0);
     this.cards.set(n.cardDensity, n.cardCell, n.cardWidth, n.cardAspect, n.cardOffset, n.cardJitter, n.cardNear);
   }
 
