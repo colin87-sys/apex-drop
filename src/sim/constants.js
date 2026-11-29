@@ -307,6 +307,15 @@ export const FEATURE_TYPES = {
   },
 };
 
+// Race format for Mass Drop with bots v2 (plans/bots-and-progression/PLAN.md section 8).
+// A cycle is one pass through all four biomes (4 x 840 m); the race ends after `cycles` of them.
+export const RACE = {
+  cycles: 3, // 3 x 3,360 m = 10,080 m, about 2 minutes at racing pace
+  finalStretchFrac: 0.2, // "FINAL STRETCH" from 80% of the distance
+  runoutT: 6, // seconds of run-out after you cross the line while the field finishes
+  zeroShieldWipeoutT: 2.6, // a wipeout with no shields left costs about 2 s more instead of ending the race
+};
+
 export const PHYSICS = {
   fallGravityMul: 1.15, // slightly heavier descent than ascent for committed, readable landings
   lullCruiseMul: 1.12, // open "tuck" runs before a big set let speed build up

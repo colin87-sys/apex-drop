@@ -7,6 +7,7 @@ import {
   LIVE_CALLS,
   MANUAL_LABELS,
   PHYSICS,
+  RACE,
   RIVAL_ROSTER,
   SCORING,
   SYNERGY,
@@ -16,6 +17,9 @@ import {
   VEHICLES,
 } from './constants.js';
 import { MountainTerrain } from './terrain.js';
+import { paceTarget, stepSpeed } from './pace.js';
+import { recommendVehicle } from './recommend.js';
+import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
@@ -29,6 +33,13 @@ function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
+export function formatRaceTime(t) {
+  if (!Number.isFinite(t)) return '--:--.-';
+  const m = Math.floor(t / 60);
+  const sec = t - m * 60;
+  return `${m}:${sec < 10 ? '0' : ''}${sec.toFixed(1)}`;
+}
+
 function wrapAngleDeg(a) {
   let r = ((a + 180) % 360 + 360) % 360 - 180;
   return r;
@@ -40,6 +51,11 @@ export class ApexGame {
     this.startVehicle = opts.vehicle && VEHICLES[opts.vehicle] ? opts.vehicle : 'board';
     this.massDrop = Boolean(opts.massDrop);
     this.packSize = Math.max(5, Math.min(64, Math.floor(opts.packSize || 32)));
+    // 1 = original bots, 2 = bot brain v2 + finish line (plans/bots-and-progression/PLAN.md)
+    this.bots = opts.bots === 2 ? 2 : 1;
+    this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
+    this.botSkill = Number.isFinite(opts.botSkill) ? opts.botSkill : 1;
+    this.raceOpt = opts.race || null; // 'finish' | 'endless' | null (default per bots version)
     this.terrain = new MountainTerrain(this.seed);
     this.course = new CourseGenerator(this.terrain, this.seed);
     this.fresh = new FreshTracker(4);
@@ -56,12 +72,27 @@ export class ApexGame {
     if (opts && opts.packSize !== undefined) {
       this.packSize = Math.max(5, Math.min(64, Math.floor(opts.packSize)));
     }
+    if (opts && opts.bots !== undefined) this.bots = opts.bots === 2 ? 2 : 1;
+    if (opts && opts.rivals !== undefined) this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
+    if (opts && opts.botSkill !== undefined && Number.isFinite(opts.botSkill)) this.botSkill = opts.botSkill;
+    if (opts && opts.race !== undefined) this.raceOpt = opts.race;
     this.terrain = new MountainTerrain(this.seed);
     this.course = new CourseGenerator(this.terrain, this.seed);
     this.fresh.reset();
 
     this.time = 0;
+    this.tickCount = 0;
     this.over = false;
+
+    // Race format: a finish line after RACE.cycles biome cycles (bots v2 default), or endless
+    this.raceMode = (this.raceOpt || (this.bots === 2 ? 'finish' : 'endless')) === 'finish' ? 'finish' : 'endless';
+    this.finishS = this.raceMode === 'finish' ? RACE.cycles * TRACK.biomeLength * BIOMES.length : 0;
+    this.finished = false;
+    this.finishT = null;
+    this.runoutT = 0;
+    this.raceResult = null;
+    this.finalStretch = false;
+    this.timePenaltyWipeouts = 0;
 
     // Rider kinematic state in track coordinates (s, u, h above deck)
     this.s = 0;
@@ -230,61 +261,12 @@ export class ApexGame {
 
   /** Computes the smartest recommended vehicle right now for HUD cue & [Q] Smart Swap */
   _updateRecommendation() {
-    const biomeInfo = this.terrain.getBiomeInfo(this.s);
-    const biome = biomeInfo.biome;
-    const zoneInfo = this.terrain.getZoneInfo(this.s);
-    const zone = zoneInfo.zone;
-    const chasm = this.terrain.getChasmInfo(this.s);
-    const upcomingFork = this.course.getUpcomingFork(this.s);
-
-    // Exclusive zones recommend their signature sport; Open Freeride never nags optimal ground gear!
-    let rec = zone.exclusive
-      ? zone.exclusive
-      : biome.optimalVehicles.includes(this.vehicle)
-        ? this.vehicle
-        : biome.primaryOptimal;
-    let reason = zone.exclusive ? zone.name : biome.name;
-
-    // 1. Imminent or active Sky Chasm strongly recommends WINGSUIT!
-    if (chasm.inChasm || (chasm.upcomingDist !== null && chasm.upcomingDist < 85)) {
-      rec = 'wing';
-      reason = 'SKY CHASM AHEAD';
-    } else if (zoneInfo.remaining < 62 && zoneInfo.nextZone.exclusive) {
-      // Telegraph upcoming Exclusive Sport Zone early so skilled players nail PERFECT SWAP!
-      rec = zoneInfo.nextZone.exclusive;
-      reason = `NEXT: ${zoneInfo.nextZone.name}`;
-    } else if (biomeInfo.remaining < 65 && !zoneInfo.nextZone.exclusive) {
-      rec = biomeInfo.nextBiome.optimalVehicles.includes(this.vehicle)
-        ? this.vehicle
-        : biomeInfo.nextBiome.primaryOptimal;
-      reason = `NEXT: ${biomeInfo.nextBiome.name}`;
-    } else if (!zone.exclusive && upcomingFork && upcomingFork.dist < 62 && upcomingFork.dist > -10) {
-      // In Open Freeride, check which lane of the upcoming fork the rider is carving toward!
-      let closestFeat = upcomingFork.fork.lanes[1];
-      let bestDu = Infinity;
-      for (const feat of upcomingFork.fork.lanes) {
-        const du = Math.abs(this.u - feat.u);
-        if (du < bestDu) {
-          bestDu = du;
-          closestFeat = feat;
-        }
-      }
-      if (closestFeat && bestDu < 5.2) {
-        rec = closestFeat.optimal;
-        reason = closestFeat.label;
-      }
-    }
-
-    // If airborne high enough over snow/chasm and approaching sky rings, recommend wing
-    if (this.mode === 'air' && this.h > 6.5) {
-      for (const f of this.course.features) {
-        if (f.type === 'rings' && f.s <= this.s + 15 && f.sEnd >= this.s) {
-          rec = 'wing';
-          reason = 'SKY RINGS';
-          break;
-        }
-      }
-    }
+    const recInfo = recommendVehicle(this.terrain, this.course, this.s, this.u, this.vehicle, {
+      mode: this.mode,
+      h: this.h,
+    });
+    const rec = recInfo.vehicle;
+    const reason = recInfo.reason;
 
     // Open a PERFECT SWAP window whenever the recommendation shifts to a new vehicle!
     if (rec !== this.recommendedVehicle && rec !== this.vehicle) {
@@ -296,15 +278,7 @@ export class ApexGame {
     this.recommendedReason = reason;
 
     // Determine whether current vehicle is optimal for current terrain/zone
-    if (chasm.inChasm) {
-      this.isOptimalVehicle = this.vehicle === 'wing';
-    } else if (zone.exclusive) {
-      this.isOptimalVehicle = this.vehicle === zone.exclusive;
-    } else if (this.mode === 'rail') {
-      this.isOptimalVehicle = this.vehicle === 'board' || this.vehicle === 'ski';
-    } else {
-      this.isOptimalVehicle = biome.optimalVehicles.includes(this.vehicle);
-    }
+    this.isOptimalVehicle = recInfo.optimal;
   }
 
   /** Swap vehicle immediately; awards PERFECT SWAP if matching active transition cue! */
@@ -442,6 +416,7 @@ export class ApexGame {
     if (this.over) return;
 
     this.time += dt;
+    this.tickCount++;
     if (this.invulnT > 0) this.invulnT = Math.max(0, this.invulnT - dt);
     if (this.swapFlashT > 0) this.swapFlashT = Math.max(0, this.swapFlashT - dt);
     if (this.swapWindowT > 0) this.swapWindowT = Math.max(0, this.swapWindowT - dt);
@@ -487,6 +462,7 @@ export class ApexGame {
     if (this.mode === 'wipeout') {
       this.wipeoutT -= dt;
       this.speed = Math.max(14, this.speed - 28 * dt);
+      const prevWipeS = this.s;
       this.s += this.speed * dt;
       this.vu *= Math.exp(-8 * dt);
       this.u = clamp(this.u + this.vu * dt, -TRACK.halfWidth + 2, TRACK.halfWidth - 2);
@@ -497,6 +473,11 @@ export class ApexGame {
         this.spinDeg = 0;
         this.flipDeg = 0;
         this.invulnT = PHYSICS.invulnAfterWipeout;
+      }
+      // Bots v2 keep racing while you are down (v1 froze the pack)
+      if (this.bots === 2) {
+        this._stepRivals(dt, prevWipeS);
+        this._stepRace(dt);
       }
       this.course.update(this.s);
       this._updateRecommendation();
@@ -548,29 +529,27 @@ export class ApexGame {
     }
 
     const veh = this.getVehicleSpec();
-    const surfaceSyn = SYNERGY[biome.surface]?.[this.vehicle] ?? 1.0;
-    const tierSpeed = (biomeInfo.tier - 1) * PHYSICS.tierSpeedBonus;
     this.inLull = (this.mode === 'ground' || this.vehicle === 'wing') && !!this.course.isInLull?.(this.s);
-    const lullMul = this.inLull ? PHYSICS.lullCruiseMul : 1.0;
-    const targetCruise = (veh.baseTopSpeed + tierSpeed) * surfaceSyn * lullMul;
-    const flareAdd = this.vehicle === 'wing' && this.wingFlareBurstT > 0 ? 16 : 0;
-    const targetTop =
-      (this.boosting || this.apexActiveT > 0
-        ? veh.boostTopSpeed + tierSpeed + (this.apexActiveT > 0 ? PHYSICS.apexSpeedBoost : 0)
-        : targetCruise) + flareAdd;
+    // One speed formula for the player and the bots (src/sim/pace.js)
+    const pace = paceTarget({
+      vehicle: this.vehicle,
+      surface: biome.surface,
+      tier: biomeInfo.tier,
+      lull: this.inLull,
+      boosting: this.boosting,
+      apex: this.apexActiveT > 0,
+      flareAdd: this.vehicle === 'wing' && this.wingFlareBurstT > 0 ? 16 : 0,
+    });
+    this.paceTop = pace.top;
 
     // Update forward speed (with gentle drag risk/reward when holding a Manual/Butter/Wheelie!)
     if (this.manualing && this.mode === 'ground' && !this.boosting && this.apexActiveT <= 0) {
       const manualDrag = this.vehicle === 'bike' && biome.surface === 'dirt' ? 1.8 : PHYSICS.manualDrag;
       this.speed = Math.max(PHYSICS.minSpeed, this.speed - manualDrag * dt);
-    } else if (this.speed < targetTop) {
-      const accel = (this.boosting || this.apexActiveT > 0 || flareAdd > 0 ? PHYSICS.boostAccel : veh.accel) * surfaceSyn;
-      this.speed = Math.min(targetTop, this.speed + accel * dt);
+      this.speed = clamp(this.speed, PHYSICS.minSpeed, PHYSICS.maxSpeed);
     } else {
-      const drag = this.mode === 'air' ? 3.5 : 8.5;
-      this.speed = Math.max(targetTop, this.speed - drag * dt);
+      this.speed = stepSpeed(this.speed, pace, dt, this.mode === 'air');
     }
-    this.speed = clamp(this.speed, PHYSICS.minSpeed, PHYSICS.maxSpeed);
 
     // Advance forward along mountain
     const prevS = this.s;
@@ -594,6 +573,7 @@ export class ApexGame {
     // Simulate Rival Pack & Live Calls
     this._stepRivals(dt, prevS);
     this._stepLiveCalls(dt, biome);
+    this._stepRace(dt);
 
     // Update combo clock (FROZEN while manualing, airborne, grinding, or pipe wallriding!)
     if (this.comboPts > 0) {
@@ -1769,6 +1749,11 @@ export class ApexGame {
   }
 
   _initRivals() {
+    if (this.bots === 2) {
+      this.rivals = createBotField(this, { rivals: this.botRivals, skillScale: this.botSkill });
+      this.botStats = { kicks: {}, wipeouts: 0, sketchy: 0 };
+      return;
+    }
     if (!this.massDrop) {
       const startOffsets = [38, 68, 102, 138];
       const startLanes = [-7.2, 6.2, -3.5, 8.2];
@@ -1847,6 +1832,10 @@ export class ApexGame {
   }
 
   _updateRacePosition() {
+    if (this.finished) {
+      this.racePos = this.finishPlace;
+      return;
+    }
     let ahead = 0;
     for (let i = 0; i < this.rivals.length; i++) {
       if (this.rivals[i].s > this.s) ahead++;
@@ -1865,9 +1854,17 @@ export class ApexGame {
     const isMass = this.massDrop;
     const maxU = TRACK.halfWidth - 2.2;
 
+    const v2 = this.bots === 2;
+    if (v2) stepBots(this, dt);
+
     for (let i = 0; i < this.rivals.length; i++) {
       const r = this.rivals[i];
-      const prevRivalS = r.s;
+      let prevRivalS = r.s;
+
+      if (v2) {
+        // Bot brain v2 already moved every bot this tick (src/sim/bots/brain.js)
+        prevRivalS = r._prevS ?? r.s;
+      } else {
       const chasm = this.terrain.getChasmInfo(r.s);
 
       if (r.isHuman) {
@@ -1991,6 +1988,7 @@ export class ApexGame {
         r.overtaken = false;
         r.downedT = 0;
         continue;
+      }
       }
 
       // Check Collision / TAKEDOWN first!
@@ -2248,6 +2246,19 @@ export class ApexGame {
     this.smashChain = 0;
     this.diveEnergy = 0;
     this.wingPitch = 0;
+    if (this.raceMode === 'finish') {
+      // Race rule (choice C2): shields absorb hits as before, but with none left a wipeout
+      // costs time instead of ending the race.
+      const hadShield = this.shields > 0;
+      this.shields = Math.max(0, this.shields - 1);
+      if (!hadShield) this.timePenaltyWipeouts++;
+      this.emit('wipeout', { reason, dropped, shieldsLeft: this.shields, timePenalty: !hadShield });
+      this.mode = 'wipeout';
+      this.wipeoutT = hadShield ? PHYSICS.wipeoutDuration : RACE.zeroShieldWipeoutT;
+      this.invulnT = PHYSICS.invulnAfterWipeout;
+      return;
+    }
+
     this.shields = Math.max(0, this.shields - 1);
 
     this.emit('wipeout', { reason, dropped, shieldsLeft: this.shields });
@@ -2262,6 +2273,115 @@ export class ApexGame {
     this.mode = 'wipeout';
     this.wipeoutT = PHYSICS.wipeoutDuration;
     this.invulnT = PHYSICS.invulnAfterWipeout;
+  }
+
+  /** Finish line, final stretch and run-out (raceMode 'finish' only). */
+  _stepRace(dt) {
+    if (this.raceMode !== 'finish' || this.over) return;
+    if (!this.finalStretch && this.s >= this.finishS * (1 - RACE.finalStretchFrac)) {
+      this.finalStretch = true;
+      this.emit('finalStretch', { remaining: Math.round(this.finishS - this.s) });
+    }
+    if (!this.finished && this.s >= this.finishS) {
+      const over = (this.s - this.finishS) / Math.max(1, this.speed);
+      this.finishT = this.time - over;
+      this.finished = true;
+      this.runoutT = RACE.runoutT;
+      this.invulnT = Math.max(this.invulnT, RACE.runoutT + 1);
+      let ahead = 0;
+      for (const r of this.rivals) {
+        if (r.finishT !== null && r.finishT !== undefined && r.finishT < this.finishT) ahead++;
+        else if (r.isHuman && r.s > this.s) ahead++;
+      }
+      this.finishPlace = ahead + 1;
+      this.racePos = this.finishPlace;
+      this.emit('raceFinish', { place: this.finishPlace, time: this.finishT, total: this.totalRiders });
+    }
+    if (this.finished) {
+      this.racePos = this.finishPlace;
+      this.runoutT -= dt;
+      if (this.runoutT <= 0) {
+        this.raceResult = this._buildRaceResult();
+        this.over = true;
+        this.emit('gameOver', this.getSummary());
+      }
+    }
+  }
+
+  /** Final standings, gaps, rivals and Drop Points (plans/bots-and-progression 8.2). */
+  _buildRaceResult() {
+    const riders = [{ name: 'YOU', isPlayer: true, finishT: this.finishT, s: this.s, speed: this.speed }];
+    for (const r of this.rivals) {
+      riders.push({
+        name: r.name,
+        isHuman: Boolean(r.isHuman),
+        rivalId: r.rivalId || null,
+        rivalTag: r.rivalTag || null,
+        rivalLine: r.rivalLine || null,
+        botTier: r.botTier || null,
+        finishT: r.finishT ?? null,
+        s: r.s,
+        speed: r.speed,
+        vehicle: r.vehicle,
+      });
+    }
+    for (const x of riders) {
+      x.finished = x.finishT !== null && x.finishT !== undefined;
+      // Riders still on course are placed by distance, with a projected time
+      x.time = x.finished ? x.finishT : this.time + (this.finishS - x.s) / Math.max(20, x.speed || 20);
+    }
+    riders.sort((a, b) => a.time - b.time);
+    riders.forEach((x, i) => (x.pos = i + 1));
+    const me = riders.find((x) => x.isPlayer);
+    const place = me.pos;
+    const ahead = riders[place - 2] || null;
+    const behind = riders[place] || null;
+    const gapAhead = ahead ? me.time - ahead.time : null;
+    const gapBehind = behind ? behind.time - me.time : null;
+    let marginLabel;
+    if (place === 1) {
+      marginLabel = gapBehind !== null && gapBehind < 0.5 ? 'PHOTO FINISH' : gapBehind !== null && gapBehind > 5 ? 'DOMINANT' : 'CLEAN WIN';
+    } else {
+      marginLabel = gapAhead !== null && gapAhead < 0.5 ? 'PHOTO FINISH' : `+${(me.time - riders[0].time).toFixed(1)} s`;
+    }
+    const n = riders.length;
+    const placementPts =
+      place === 1 ? 100 : place === 2 ? 85 : place === 3 ? 75 : place <= 10 ? Math.round(60 - ((place - 4) * 30) / 6) : Math.max(1, Math.round(25 - ((place - 11) * 24) / Math.max(1, n - 11)));
+    const score = this.score + Math.round(this.comboPts * this.comboMult);
+    const stylePts = Math.min(60, Math.round(score / 1500));
+    const rivals = riders
+      .filter((x) => x.rivalId)
+      .map((x) => ({
+        name: x.name,
+        tag: x.rivalTag,
+        line: x.rivalLine,
+        pos: x.pos,
+        beat: place < x.pos,
+        gap: Math.round((x.time - me.time) * 10) / 10,
+      }));
+    const lostTo = rivals.filter((r) => !r.beat).sort((a, b) => a.pos - b.pos);
+    let nextGoal;
+    if (lostTo.length) nextGoal = `NEXT: beat ${lostTo[lostTo.length - 1].name}. ${lostTo[lostTo.length - 1].line}`;
+    else if (place > 1) nextGoal = `NEXT: take the win. ${riders[0].name} was ${(me.time - riders[0].time).toFixed(1)} s ahead`;
+    else if (gapBehind !== null && gapBehind <= 5) nextGoal = 'NEXT: win by more than 5 s';
+    else nextGoal = `NEXT: beat your time of ${formatRaceTime(me.time)}`;
+    return {
+      place,
+      total: n,
+      time: me.time,
+      gapAhead,
+      gapBehind,
+      aheadName: ahead ? ahead.name : null,
+      behindName: behind ? behind.name : null,
+      marginLabel,
+      placementPts,
+      stylePts,
+      dropPoints: placementPts + stylePts,
+      timePenaltyWipeouts: this.timePenaltyWipeouts,
+      standings: riders.slice(0, 10).map((x) => ({ pos: x.pos, name: x.name, isPlayer: !!x.isPlayer, rivalId: x.rivalId || null, time: x.time, finished: x.finished })),
+      rivals,
+      nextGoal,
+    };
   }
 
   getSummary() {
@@ -2293,6 +2413,8 @@ export class ApexGame {
       bestRacePos: this.bestRacePos,
       totalRiders: this.totalRiders,
       medal,
+      raceMode: this.raceMode,
+      race: this.raceResult,
     };
   }
 

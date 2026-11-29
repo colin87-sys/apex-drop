@@ -1,0 +1,39 @@
+Race harness: bots v2, 5 riders, 10 seeds, finish at 3 cycles, shields held (no-crash)
+
+## swapper
+seed    place   time   margin_s  1st@dist  leadChg  winner      rivals
+2026        5  142.3     -19.0         —        1  ZARA        ZARA1 KAI2 REX3 NOVA4
+4242        5  138.1     -13.9         —        1  ZARA        ZARA1 REX2 KAI3 NOVA4
+777         5  145.3     -20.6         —        1  ZARA        ZARA1 KAI2 REX3 NOVA4
+1337        5  140.9     -16.8         —        1  ZARA        ZARA1 KAI2 REX3 NOVA4
+9001        5  142.6     -20.0         —        1  ZARA        ZARA1 KAI2 REX3 NOVA4
+31337       5  147.1     -23.1         —        1  ZARA        ZARA1 KAI2 NOVA3 REX4
+555         5  143.1     -20.1         —        5  ZARA        ZARA1 KAI2 NOVA3 REX4
+8080        5  142.7     -17.2         —        1  ZARA        ZARA1 KAI2 NOVA3 REX4
+123         5  142.3     -20.7         —        1  ZARA        ZARA1 KAI2 NOVA3 REX4
+456         5  142.8     -17.1         —        4  ZARA        ZARA1 REX2 KAI3 NOVA4
+-> wins 0/10, median place 5, median first lead at —% of the distance, median winning margin — s, median lead changes 1
+
+## racer
+seed    place   time   margin_s  1st@dist  leadChg  winner      rivals
+2026        2  124.5      -1.4         —        1  ZARA        ZARA1 KAI3 REX4 NOVA5
+4242        1  120.0       4.2        8%        2  YOU         ZARA2 REX3 KAI4 NOVA5
+777         2  126.2      -1.9         —        1  ZARA        ZARA1 KAI3 REX4 NOVA5
+1337        1  122.2       3.2       35%        4  YOU         ZARA2 KAI3 REX4 NOVA5
+9001        1  121.0       1.8       72%        2  YOU         ZARA2 REX3 NOVA4 KAI5
+31337       1  122.0       1.4       77%        2  YOU         ZARA2 NOVA3 REX4 KAI5
+555         2  124.9      -2.3       38%        6  ZARA        ZARA1 KAI3 NOVA4 REX5
+8080        1  124.8       0.3       75%        2  YOU         ZARA2 REX3 NOVA4 KAI5
+123         2  123.7      -2.1         —        1  ZARA        ZARA1 KAI3 REX4 NOVA5
+456         1  123.2       2.4       16%        6  YOU         REX2 NOVA3 KAI4 ZARA5
+-> wins 6/10, median place 1, median first lead at 38% of the distance, median winning margin 2.1 s, median lead changes 2
+
+bot tier     wrongVeh%(freeride)  maxSec<0.8syn  wipeouts/race  nitroUptime%
+rival                        0.0            0.0            1.1             —
+KAI                            —              —              —          68.3
+ZARA                           —              —              —          74.7
+REX                            —              —              —          66.5
+NOVA                           —              —              —          67.2
+player (racer) Nitro uptime: 75.1%
+
+bot step cost: 0.003 ms per tick (median, 4 bots, node, this machine)

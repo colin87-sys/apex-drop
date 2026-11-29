@@ -1,0 +1,88 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><base href="/"><title>Apex Drop model preview</title>
+<style>html,body{margin:0;background:#e9eaee;overflow:hidden}canvas{display:block}</style></head>
+<body>
+<script type="module">
+// Dev-only contact-sheet viewer for the modular wearables & vehicles.
+// Usage: /tools/preview/?mode=sets|vehicles|heads|tops|bottoms|feet&cw=signature&yaw=0.5
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { OUTFIT_SETS, HEADGEAR, TOPS, BOTTOMS, FEET } from '/src/meta/customization.js';
+import { loadMergedOutfitBuckets, loadMergedAssetBuckets, instantiateAssetGroup, HEADGEAR_MOUNT_Y, VEHICLE_FILE_MAP } from '/src/render/wearables.js';
+
+const q = new URLSearchParams(location.search);
+const mode = q.get('mode') || 'sets';
+const cwOverride = q.get('cw');
+const yaw = parseFloat(q.get('yaw') ?? (mode === 'vehicles' ? '0.55' : String(Math.PI - 0.45)));
+const pitch = parseFloat(q.get('pitch') ?? '0.12');
+const only = q.get('only');
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color('#e9eaee');
+// Same light rig as the game (src/main.js): sky hemisphere + warm sun, no environment map.
+renderer.toneMappingExposure = 1.04;
+const sun = new THREE.DirectionalLight('#fff6d8', 2.25); sun.position.set(3, 8, 6); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -12, right: 12, top: 8, bottom: -4 });
+scene.add(sun, new THREE.HemisphereLight('#98c3f5', '#c9def5', 1.1));
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 30), new THREE.ShadowMaterial({ opacity: 0.18 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+
+let items = [];
+if (mode === 'ride') {
+  // Rider seated on each vehicle with the same offsets as src/render/rider.js (play mode).
+  const set = OUTFIT_SETS[parseInt(q.get('set') ?? '0', 10)];
+  items = ['board', 'ski', 'bike', 'wing'].map((v) => ({ kind: 'ride', v, outfit: { ...set, colourway: cwOverride || set.colourway } }));
+} else if (mode === 'sets') items = OUTFIT_SETS.map((s) => ({ kind: 'outfit', outfit: { ...s, colourway: cwOverride || s.colourway } }));
+else if (mode === 'vehicles') items = ['board', 'ski', 'bike', 'wing'].map((v) => ({ kind: 'veh', v }));
+else {
+  const list = { heads: HEADGEAR, tops: TOPS, bottoms: BOTTOMS, feet: FEET }[mode];
+  items = list.map((p) => ({ kind: 'part', url: `./assets/wearables/${p.file}`, oy: mode === 'heads' ? HEADGEAR_MOUNT_Y : 0 }));
+}
+if (only) items = only.split(',').map((i) => items[+i]);
+const spacing = mode === 'vehicles' || mode === 'ride' ? 2.6 : 1.05;
+const groups = [];
+for (let i = 0; i < items.length; i++) {
+  const it = items[i];
+  let buckets, cw = cwOverride || 'signature';
+  if (it.kind === 'outfit') { buckets = await loadMergedOutfitBuckets(it.outfit); cw = it.outfit.colourway; }
+  else if (it.kind === 'ride') {
+    const body = instantiateAssetGroup(await loadMergedOutfitBuckets(it.outfit), it.outfit.colourway, 'body');
+    const veh = instantiateAssetGroup(await loadMergedAssetBuckets(`./assets/vehicles/${VEHICLE_FILE_MAP[it.v]}`), 'signature', 'veh');
+    const BOARD_YAW = -0.12;
+    if (it.v === 'board') { body.position.set(0, 0.044, 0); body.rotation.set(-0.08, BOARD_YAW - Math.PI / 2, 0); veh.rotation.y = BOARD_YAW; }
+    if (it.v === 'ski') { body.position.set(0, 0.036, 0); body.rotation.set(-0.08, 0, 0); }
+    if (it.v === 'bike') { body.position.set(0, 0.30, 0.08); body.rotation.set(-0.38, 0, 0); }
+    const g0 = new THREE.Group(); g0.add(body, veh);
+    buckets = null; it.group = g0;
+  }
+  else if (it.kind === 'veh') { buckets = await loadMergedAssetBuckets(`./assets/vehicles/${VEHICLE_FILE_MAP[it.v]}`); cw = 'signature'; }
+  else { buckets = await loadMergedAssetBuckets(it.url); }
+  const g = it.group || instantiateAssetGroup(buckets, cw, 'p' + i);
+  if (it.oy) g.position.y = it.oy;
+  const holder = new THREE.Group(); holder.add(g);
+  holder.position.x = (i - (items.length - 1) / 2) * spacing;
+  holder.rotation.y = yaw;
+  if (it.kind === 'veh' && it.v === 'wing') { holder.position.y = 0.0; }
+  scene.add(holder); groups.push(holder);
+}
+// Auto-frame the bounding box of everything shown.
+const bb = new THREE.Box3();
+for (const g of groups) bb.expandByObject(g);
+const centre = bb.getCenter(new THREE.Vector3());
+const size = bb.getSize(new THREE.Vector3());
+const cam = new THREE.PerspectiveCamera(24, W / H, 0.05, 200);
+const zoom = parseFloat(q.get('zoom') ?? '1');
+const fitH = (size.y * 0.5 + 0.05) / Math.tan(THREE.MathUtils.degToRad(12));
+const fitW = (size.x * 0.5 + 0.05) / Math.tan(THREE.MathUtils.degToRad(12)) / (W / H);
+const dist = Math.max(fitH, fitW) * 1.12 / zoom + size.z * 0.5;
+const cy = q.get('cy') !== null ? parseFloat(q.get('cy')) : centre.y;
+cam.position.set(centre.x, cy + Math.sin(pitch) * dist, centre.z + Math.cos(pitch) * dist);
+cam.lookAt(centre.x, cy, centre.z);
+let tris = 0; scene.traverse((o) => { if (o.isMesh && o !== ground) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+renderer.render(scene, cam);
+window.__previewDone = { tris: Math.round(tris), perItem: Math.round(tris / items.length) };
+</script></body></html>
