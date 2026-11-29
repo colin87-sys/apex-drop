@@ -152,6 +152,7 @@ export class ApexGame {
     this.wingFlareBurstT = 0;
     this.airFromRail = false;
     this.prevZoneId = this.terrain.getZoneInfo(0).zone.id;
+    this.currentZoneScore = 0;
 
     // Live Calls (Mid-run Micro-Challenges)
     this.liveCall = null;
@@ -521,6 +522,7 @@ export class ApexGame {
     const zone = zoneInfo.zone;
     if (zone.id !== this.prevZoneId) {
       this.prevZoneId = zone.id;
+      this.currentZoneScore = 0;
       this.emit('zoneChange', {
         zoneId: zone.id,
         name: zone.name,
@@ -1967,7 +1969,9 @@ export class ApexGame {
 
   _addComboPoints(pts, label, multDelta = 0) {
     const apexMul = this.apexActiveT > 0 ? PHYSICS.apexScoreMul : 1.0;
-    this.comboPts += Math.round(pts * apexMul);
+    const gained = Math.round(pts * apexMul);
+    this.comboPts += gained;
+    this.currentZoneScore = (this.currentZoneScore || 0) + gained;
     if (multDelta > 0) {
       this.comboMult = Math.min(PHYSICS.maxMultiplier, this.comboMult + multDelta);
     }
@@ -1982,12 +1986,20 @@ export class ApexGame {
     if (this.comboPts <= 0) return;
     const banked = Math.round(this.comboPts * this.comboMult);
     this.score += banked;
+    this.currentZoneScore = (this.currentZoneScore || 0) + Math.max(0, banked - this.comboPts);
     if (banked > this.bestCombo) this.bestCombo = banked;
     this.emit('comboBank', { total: banked, base: this.comboPts, mult: this.comboMult });
     this.comboPts = 0;
     this.comboMult = 1;
     this.comboClock = 0;
     this.comboTricks = [];
+  }
+
+  awardRevengeBonus(nemesisName = 'RIVAL') {
+    this._addComboPoints(2500, `REVENGE vs ${nemesisName}!`, 1);
+    this._addBoost(0.22);
+    this._addApex(0.14);
+    this.emit('nemesisRevenge', { name: nemesisName, points: 2500 });
   }
 
   _addBoost(amount) {

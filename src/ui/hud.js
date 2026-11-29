@@ -161,10 +161,28 @@ export class ApexHud {
           </div>
         </div>
 
-        <!-- TOP RIGHT: Audio & Pause controls -->
+        <!-- TOP RIGHT: Audio & Pause controls + Live Lobby Trick Scoreboard -->
         <div class="apx-top-right">
-          <button id="apx-btn-mute" class="apx-icon-btn" title="Mute / Unmute [M]">${ICON_SOUND_ON}</button>
-          <button id="apx-btn-pause" class="apx-icon-btn" title="Pause [Esc]">${ICON_PAUSE}</button>
+          <div class="apx-top-right-btns">
+            <button id="apx-btn-mute" class="apx-icon-btn" title="Mute / Unmute [M]">${ICON_SOUND_ON}</button>
+            <button id="apx-btn-pause" class="apx-icon-btn" title="Pause [Esc]">${ICON_PAUSE}</button>
+          </div>
+          <div id="apx-live-board" class="apx-live-board hidden">
+            <div class="apx-lb-head"><span>👑 TRICK KING</span><span id="apx-lb-zone" class="apx-lb-zone"></span></div>
+            <div id="apx-lb-rows" class="apx-lb-rows"></div>
+            <div id="apx-lb-nemesis" class="apx-lb-nemesis hidden">⚔ NEMESIS</div>
+          </div>
+        </div>
+
+        <!-- 1-TAP MOBILE QUICK EMOTE DOCK (Zero Typing — Rides Beside Right Thumb!) -->
+        <div id="apx-emote-dock" class="apx-emote-dock hidden">
+          <div id="apx-emote-tray" class="apx-emote-tray hidden">
+            <button type="button" class="apx-emote-opt" data-emote="🔥">🔥</button>
+            <button type="button" class="apx-emote-opt" data-emote="⚡">⚡</button>
+            <button type="button" class="apx-emote-opt" data-emote="👑">👑</button>
+            <button type="button" class="apx-emote-opt" data-emote="GG">GG</button>
+          </div>
+          <button type="button" id="apx-emote-btn" class="apx-emote-btn" title="Send Quick Emote">🔥</button>
         </div>
 
         <!-- LIVE CALL MICRO-OBJECTIVE CHIP -->
@@ -498,6 +516,13 @@ export class ApexHud {
       mpChip: this.layer.querySelector('#apx-mp-chip'),
       mpText: this.layer.querySelector('#apx-mp-text'),
       nameInput: this.layer.querySelector('#apx-name-input'),
+      liveBoard: this.layer.querySelector('#apx-live-board'),
+      lbZone: this.layer.querySelector('#apx-lb-zone'),
+      lbRows: this.layer.querySelector('#apx-lb-rows'),
+      lbNemesis: this.layer.querySelector('#apx-lb-nemesis'),
+      emoteDock: this.layer.querySelector('#apx-emote-dock'),
+      emoteTray: this.layer.querySelector('#apx-emote-tray'),
+      emoteBtn: this.layer.querySelector('#apx-emote-btn'),
       btnMute: this.layer.querySelector('#apx-btn-mute'),
     };
 
@@ -549,6 +574,22 @@ export class ApexHud {
         const cleaned = cleanTag(this.el.nameInput.value);
         this.el.nameInput.value = cleaned;
         if (this.cb.onChangePlayerName) this.cb.onChangePlayerName(cleaned);
+      });
+    }
+
+    if (this.el.emoteBtn && this.el.emoteTray) {
+      this.el.emoteBtn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        this.el.emoteTray.classList.toggle('hidden');
+      });
+      this.el.emoteTray.querySelectorAll('.apx-emote-opt').forEach((btn) => {
+        btn.addEventListener('pointerdown', (e) => {
+          e.stopPropagation();
+          const icon = btn.dataset.emote || '🔥';
+          this.el.emoteBtn.textContent = icon;
+          this.el.emoteTray.classList.add('hidden');
+          if (this.cb.onSendEmote) this.cb.onSendEmote(icon);
+        });
       });
     }
 
@@ -727,6 +768,45 @@ export class ApexHud {
     } else {
       this.el.mpChip.classList.add('warn');
       this.el.mpText.textContent = 'WAKING SERVER · BOT PACK READY';
+    }
+  }
+
+  updateLiveBoard(mp, game, isLiveMode) {
+    if (!this.el.liveBoard || !this.el.emoteDock) return;
+    const connected = Boolean(isLiveMode && mp && mp.status === 'connected');
+    this.el.emoteDock.classList.toggle('hidden', !connected);
+    if (!connected || !mp.topScores || mp.topScores.length === 0) {
+      this.el.liveBoard.classList.add('hidden');
+      return;
+    }
+
+    this.el.liveBoard.classList.remove('hidden');
+    const zone = game && game.getZoneInfo ? game.getZoneInfo().zone : null;
+    const zKing = zone && mp.zoneKings ? mp.zoneKings[zone.id] : null;
+    if (this.el.lbZone) {
+      this.el.lbZone.textContent = zKing ? `★ ${zKing.name}` : '';
+    }
+
+    const html = mp.topScores
+      .slice(0, 3)
+      .map((row, idx) => {
+        const cls = row.isSelf ? 'apx-lb-row self' : 'apx-lb-row';
+        const crown = idx === 0 && row.score >= 1000 ? '👑 ' : `${idx + 1}. `;
+        return `<div class="${cls}"><span>${crown}${row.name}</span><b>${formatShortPts(row.score)}</b></div>`;
+      })
+      .join('');
+    if (this._lastLbHtml !== html) {
+      this._lastLbHtml = html;
+      this.el.lbRows.innerHTML = html;
+    }
+
+    if (this.el.lbNemesis) {
+      if (mp.nemesisName) {
+        this.el.lbNemesis.classList.remove('hidden');
+        this.el.lbNemesis.textContent = `⚔ NEMESIS: ${mp.nemesisName}`;
+      } else {
+        this.el.lbNemesis.classList.add('hidden');
+      }
     }
   }
 

@@ -756,6 +756,50 @@ test('MultiplayerClient syncs remote human riders with smooth interpolation and 
   assert.equal(MAX_PLAYER_NAME_LEN, 15);
   assert.equal(sanitizePlayerName('colin_shred!@#123456789'), 'COLIN_SHRED1234');
   assert.equal(sanitizePlayerName('colin_shred!@#123456789').length, 15);
+
+  // Verify Trick King, Zone Kings, Emote, and Live Nemesis -> Revenge (+2,500)
+  let nemesisTagged = '';
+  let revengeWon = '';
+  mp.onNemesis = (e) => { nemesisTagged = e.name; };
+  mp.onRevenge = (e) => { revengeWon = e.name; };
+
+  mp.applySnapshot(
+    [
+      ['P1', 'LOCAL', '#00d4ff', 100, 0, 0, 0, 40, 'board', 0, 0, 12000, ''],
+      ['P2', 'TWITTER-PRO', '#ff2e93', 98, -2, 0, 0, 60, 'ski', 1, 0, 24000, '🔥'],
+    ],
+    2,
+    {
+      trickKingId: 'P2',
+      topScores: [['P2', 'TWITTER-PRO', 24000], ['P1', 'LOCAL', 12000]],
+      zoneKings: { board_park: { id: 'P2', name: 'TWITTER-PRO', score: 9500 } },
+    }
+  );
+  assert.equal(mp.trickKingId, 'P2');
+  assert.equal(mp.topScores[0].name, 'TWITTER-PRO');
+  assert.equal(mp.zoneKings.board_park.name, 'TWITTER-PRO');
+  const p2 = mp.remotePlayers.get('P2');
+  assert.equal(p2.emote, '🔥');
+  assert.equal(p2.isTrickKing, true);
+
+  // P2 overtakes local player -> tagged as NEMESIS
+  game.s = 100;
+  mp._prevPlayerS = 100;
+  p2.s = 98;
+  p2.targetS = 108;
+  mp.syncIntoGame(game, 0.25);
+  assert.equal(nemesisTagged, 'TWITTER-PRO', 'Human overtaking player should trigger Nemesis tag');
+  assert.equal(mp.nemesisId, 'P2');
+
+  // Player overtakes Nemesis back -> Revenge bonus (+2,500)!
+  const comboBefore = game.comboPts;
+  game.s = 120;
+  p2.s = 106;
+  p2.targetS = 106;
+  p2.targetSpeed = 0;
+  mp.syncIntoGame(game, 0.05);
+  assert.equal(revengeWon, 'TWITTER-PRO', 'Overtaking Nemesis back should trigger Revenge');
+  assert.ok(game.comboPts >= comboBefore + 2500, 'Revenge should award +2,500 combo points');
 });
 
 

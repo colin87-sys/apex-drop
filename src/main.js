@@ -137,12 +137,43 @@ const particles = new ParticleSystem(scene);
 const chaseCam = new ChaseCamera(camera);
 const audio = new SynthAudio();
 const controls = new InputController(canvas);
+const ZONE_LABELS = {
+  board_park: 'BOARD PARK',
+  bike_downhill: 'DOWNHILL MTB',
+  wing_corridor: 'SKY CORRIDOR',
+  ski_slalom: 'SKI SLALOM',
+};
+
 const mp = new MultiplayerClient({
   playerName,
   onStatusChange: (info) => {
     if (selectedMode === 'live') {
       hud.setMultiplayerStatus(info);
     }
+  },
+  onZoneKing: (ev) => {
+    if (uiState !== 'play') return;
+    const zLabel = ZONE_LABELS[ev.zoneId] || 'ZONE';
+    audio.playApexIgnite();
+    hud.showToast(`👑 ${ev.name} CLAIMED ${zLabel}!`, '#ffd000', true);
+  },
+  onEmote: (ev) => {
+    if (uiState !== 'play') return;
+    if (ev.id !== mp.playerId) {
+      if (audio.playShard) audio.playShard();
+    }
+  },
+  onNemesis: (ev) => {
+    if (uiState !== 'play') return;
+    hud.showToast(`⚔ NEMESIS: ${ev.name}! PASS BACK FOR +2.5K`, '#ff3b5c', true);
+  },
+  onRevenge: (ev) => {
+    if (uiState !== 'play') return;
+    audio.playApexIgnite();
+    chaseCam.addShake(0.45);
+    const rp = rider.root.position;
+    particles.burst(rp.x, rp.y + 1.0, rp.z, 28, { color: 0xff3b5c, speed: 15, up: 8, gravity: 4 });
+    hud.showToast(`⚔ REVENGE vs ${ev.name}! +2,500`, '#ff3b5c', true);
   },
 });
 
@@ -211,6 +242,14 @@ const hud = new ApexHud(app, {
     savePlayerName(playerName);
     if (selectedMode === 'live' && uiState === 'title') {
       mp.connect(mp.roomId || urlRoomCode);
+    }
+  },
+  onSendEmote: (icon) => {
+    audio.unlock();
+    if (mp.sendEmote(icon)) {
+      if (audio.playPop) audio.playPop(true);
+      const rp = rider.root.position;
+      particles.burst(rp.x, rp.y + 1.4, rp.z, 14, { color: 0xffd000, speed: 9, up: 6, gravity: 2 });
     }
   },
   onSelectLivery: (livery) => {
@@ -710,6 +749,7 @@ function frame(now) {
     sky.update(camera.position, game.getBiomeInfo(), sunLight, hemiLight, fog);
     post.setApexIntensity(game.apexActiveT > 0 ? 1 : 0);
     hud.update(game, rawDt);
+    hud.updateLiveBoard(mp, game, selectedMode === 'live');
     audio.update(game, rawDt, true);
   } else if (uiState === 'title') {
     // Rider poised at the sunlit summit start gate, ready to drop in!

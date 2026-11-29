@@ -54,6 +54,15 @@ export class MultiplayerClient {
     this.maxHumans = 32;
     this.ws = null;
     this._sendAccum = 0;
+    this._lastEmoteMs = 0;
+
+    // Competitive Social Features: Trick King, Zone Kings, Emotes, Live Nemesis
+    this.trickKingId = '';
+    this.topScores = []; // [{ id, name, score, isSelf }]
+    this.zoneKings = {};
+    this.nemesisId = '';
+    this.nemesisName = '';
+    this._prevPlayerS = 0;
 
     /** @type {Map<string, object>} remoteId -> interpolated rider record */
     this.remotePlayers = new Map();
@@ -61,6 +70,23 @@ export class MultiplayerClient {
     // Optional callbacks
     this.onWelcome = opts.onWelcome || null;
     this.onStatusChange = opts.onStatusChange || null;
+    this.onZoneKing = opts.onZoneKing || null;
+    this.onEmote = opts.onEmote || null;
+    this.onNemesis = opts.onNemesis || null;
+    this.onRevenge = opts.onRevenge || null;
+  }
+
+  sendEmote(icon) {
+    const clean = String(icon || '').slice(0, 4);
+    const now = Date.now();
+    if (!clean || now - this._lastEmoteMs < 1400) return false;
+    this._lastEmoteMs = now;
+    if (this.ws && this.ws.readyState === 1) {
+      try {
+        this.ws.send(JSON.stringify({ t: 'emote', icon: clean }));
+      } catch (_) {}
+    }
+    return true;
   }
 
   setPlayerName(name) {
@@ -155,12 +181,20 @@ export class MultiplayerClient {
               this.seed = Number(msg.seed) || 1337;
               this.humanCount = Number(msg.humans) || 1;
               this.maxHumans = Number(msg.maxHumans) || 32;
+              if (msg.zoneKings) this.zoneKings = msg.zoneKings;
               this._startPing();
               this._setStatus('connected');
               if (this.onWelcome) this.onWelcome(msg);
               finish({ ok: true, roomId: this.roomId, seed: this.seed, humans: this.humanCount });
             } else if (msg.t === 'snap' && Array.isArray(msg.p)) {
-              this.applySnapshot(msg.p, msg.humans);
+              this.applySnapshot(msg.p, msg.humans, msg);
+            } else if (msg.t === 'zoneKing') {
+              if (msg.zoneId) {
+                this.zoneKings[msg.zoneId] = { id: msg.id, name: msg.name, score: msg.score };
+              }
+              if (this.onZoneKing) this.onZoneKing(msg);
+            } else if (msg.t === 'emote') {
+              if (this.onEmote) this.onEmote(msg);
             }
           } catch (_) {}
         });
@@ -215,6 +249,10 @@ export class MultiplayerClient {
       this.ws = null;
     }
     this.remotePlayers.clear();
+    this.topScores = [];
+    this.trickKingId = '';
+    this.nemesisId = '';
+    this.nemesisName = '';
     this.humanCount = 1;
     this.playerId = '';
     if (this.status !== 'offline') {
@@ -222,14 +260,30 @@ export class MultiplayerClient {
     }
   }
 
-  /** Apply a server room snapshot array: [id, name, color, s, u, h, vu, speed, vehicle, boosting, downedT] */
-  applySnapshot(entries, totalHumans) {
+  /** Apply a server room snapshot array: [id, name, color, s, u, h, vu, speed, vehicle, boosting, downedT, score, emote] */
+  applySnapshot(entries, totalHumans, meta = null) {
+    if (meta) {
+      if (typeof meta.trickKingId === 'string') this.trickKingId = meta.trickKingId;
+      if (meta.zoneKings) this.zoneKings = meta.zoneKings;
+      if (Array.isArray(meta.topScores)) {
+        this.topScores = meta.topScores.map((row) => ({
+          id: row[0],
+          name: row[1] || row[0],
+          score: Number(row[2]) || 0,
+          isSelf: row[0] === this.playerId,
+        }));
+      }
+    }
+
     const seen = new Set();
     for (let i = 0; i < entries.length; i++) {
       const row = entries[i];
       const id = row[0];
       if (!id || id === this.playerId) continue;
       seen.add(id);
+
+      const scoreVal = Number(row[11]) || 0;
+      const emoteVal = typeof row[12] === 'string' ? row[12] : '';
 
       let rp = this.remotePlayers.get(id);
       if (!rp) {
@@ -246,6 +300,11 @@ export class MultiplayerClient {
           vehicle: row[8] || 'board',
           boosting: Boolean(row[9]),
           downedT: Number(row[10]) || 0,
+          score: scoreVal,
+          emote: emoteVal,
+          isTrickKing: id === this.trickKingId,
+          isNemesis: id === this.nemesisId,
+          wasBehindPlayer: false,
           targetS: Number(row[3]) || 0,
           targetU: Number(row[4]) || 0,
           targetH: Number(row[5]) || 0,
@@ -265,11 +324,21 @@ export class MultiplayerClient {
         rp.vehicle = row[8] || rp.vehicle;
         rp.boosting = Boolean(row[9]);
         rp.downedT = Number(row[10]) || 0;
+        rp.score = scoreVal;
+        rp.emote = emoteVal;
+        rp.isTrickKing = id === this.trickKingId;
+        rp.isNemesis = id === this.nemesisId;
       }
     }
 
     for (const id of this.remotePlayers.keys()) {
-      if (!seen.has(id)) this.remotePlayers.delete(id);
+      if (!seen.has(id)) {
+        this.remotePlayers.delete(id);
+        if (id === this.nemesisId) {
+          this.nemesisId = '';
+          this.nemesisName = '';
+        }
+      }
     }
 
     const nextCount = typeof totalHumans === 'number' ? totalHumans : this.remotePlayers.size + 1;
@@ -289,6 +358,8 @@ export class MultiplayerClient {
       this._sendAccum += stepDt;
       if (this._sendAccum >= SEND_INTERVAL) {
         this._sendAccum = 0;
+        const zoneInfo = game.getZoneInfo ? game.getZoneInfo() : null;
+        const liveScore = Math.round((game.score || 0) + (game.comboPts || 0) * (game.comboMult || 1));
         try {
           this.ws.send(
             JSON.stringify({
@@ -301,29 +372,58 @@ export class MultiplayerClient {
               vehicle: game.vehicle,
               boosting: game.boosting || game.apexActiveT > 0,
               downedT: game.mode === 'wipeout' ? game.wipeoutT : 0,
+              score: liveScore,
+              zoneId: zoneInfo && zoneInfo.zone ? zoneInfo.zone.id : '',
+              zoneScore: Math.round(game.currentZoneScore || 0),
             })
           );
         } catch (_) {}
       }
     }
 
-    if (this.remotePlayers.size === 0) return;
+    if (this.remotePlayers.size === 0) {
+      this._prevPlayerS = game.s;
+      return;
+    }
 
-    // 2. Smoothly dead-reckon & interpolate remote humans at 60fps
+    // 2. Smoothly dead-reckon & interpolate remote humans at 60fps + track Nemesis Rivalry!
     const lerpK = Math.min(1, stepDt * 12);
     for (const rp of this.remotePlayers.values()) {
-      // Dead-reckon forward by speed, then smoothly pull toward authoritative snapshot target
+      const prevRpS = rp.s;
       rp.s += rp.targetSpeed * stepDt;
       const ds = rp.targetS - rp.s;
       if (Math.abs(ds) > 40) {
-        rp.s = rp.targetS; // snap on respawn / teleport
+        rp.s = rp.targetS;
       } else {
         rp.s += ds * lerpK;
       }
       rp.u += (rp.targetU - rp.u) * lerpK;
       rp.h += (rp.targetH - rp.h) * lerpK;
       rp.speed += (rp.targetSpeed - rp.speed) * lerpK;
+
+      // Live Nemesis detection: if a real human overtakes you while you're riding (>30m in), tag them!
+      if (game.s > 30) {
+        if (prevRpS < this._prevPlayerS && rp.s >= game.s + 1.5 && rp.id !== this.nemesisId) {
+          this.nemesisId = rp.id;
+          this.nemesisName = rp.name;
+          if (this.onNemesis) this.onNemesis({ id: rp.id, name: rp.name });
+        } else if (
+          rp.id === this.nemesisId &&
+          this._prevPlayerS <= prevRpS &&
+          game.s > rp.s + 1.5
+        ) {
+          const beatenName = rp.name;
+          this.nemesisId = '';
+          this.nemesisName = '';
+          if (game.awardRevengeBonus) game.awardRevengeBonus(beatenName);
+          if (this.onRevenge) this.onRevenge({ id: rp.id, name: beatenName });
+        }
+      }
+
+      rp.isTrickKing = rp.id === this.trickKingId;
+      rp.isNemesis = rp.id === this.nemesisId;
     }
+    this._prevPlayerS = game.s;
 
     // 3. Merge live humans + bot backfill into game.rivals so pack stays at exact target size (e.g. 32!)
     const targetBotsTotal = Math.max(0, (game.totalRiders || 32) - 1);
