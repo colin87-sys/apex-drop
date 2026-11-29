@@ -292,3 +292,25 @@ test('Chains: a landing rolls into its jib, and jib lines link piece to piece', 
   assert.ok(shapes.size >= 4, `rail shapes vary (${[...shapes]})`);
   assert.ok(Math.max(...lengths) - Math.min(...lengths) >= 16, `rail lengths vary (${Math.min(...lengths)}-${Math.max(...lengths)} m)`);
 });
+
+test('Bends: the run turns in every ground biome, stays square through take-offs, and laps join', () => {
+  for (const seed of [1337, 229, 77]) {
+    const t = new ApexGame({ seed }).terrain;
+    const p = t.planner.plan(0);
+    const byBiome = {};
+    for (const b of p.centre.bends) byBiome[b.biome] = (byBiome[b.biome] || 0) + 1;
+    for (const id of ['alpine', 'canyon', 'chasm']) assert.ok(byBiome[id] >= 2, `${id} has bends (${byBiome[id] || 0})`);
+    for (const j of p.jumps) {
+      for (let s = j.rampS - 40; s <= j.lipS; s += 5) {
+        assert.ok(Math.abs(t.centerXSlope(s)) < 0.03, `run-in to ${j.size} at ${s.toFixed(0)} is straight (slope ${t.centerXSlope(s).toFixed(3)})`);
+      }
+    }
+    let maxH = 0;
+    for (let s = 0; s < LAP_LENGTH; s += 4) maxH = Math.max(maxH, Math.abs(Math.atan(t.centerXSlope(s))));
+    assert.ok(maxH > 15 * Math.PI / 180 && maxH < 32 * Math.PI / 180, `peak heading ${(maxH * 180 / Math.PI).toFixed(1)} deg`);
+    // laps join with no step or kink
+    const e = LAP_LENGTH;
+    assert.ok(Math.abs(t.centerX(e - 0.01) - t.centerX(e + 0.01)) < 0.05, 'centreline continuous across laps');
+    assert.ok(Math.abs(t.centerXSlope(e - 0.01) - t.centerXSlope(e + 0.01)) < 0.01, 'heading continuous across laps');
+  }
+});

@@ -2,6 +2,7 @@
 
 import { BIOMES, TRACK, ZONES } from './constants.js';
 import { CoursePlanner, LAP_LENGTH, riftAt, riftWall } from './planner.js';
+import { sampleCentre } from './centreline.js';
 
 const _rift = [0, 0, 0];
 
@@ -182,20 +183,16 @@ export class MountainTerrain {
     return { inChasm: false, depth: 0, edgeProgress: 0, upcomingDist: null };
   }
 
-  /** Horizontal sweeping S-curve spine of the mountain */
+  /** Lateral world position of the run's centreline (designed bends, see centreline.js). */
   centerX(s) {
-    return (
-      Math.sin(s * 0.0052 + this.p1) * 32 +
-      Math.sin(s * 0.0115 + this.p2) * 14
-    );
+    const c = this.planAt(s).centre;
+    return sampleCentre(c, s, c.x);
   }
 
-  /** Derivative dX/ds for track orientation and banking */
+  /** Derivative dX/ds (tan of the run's heading) for track orientation and banking */
   centerXSlope(s) {
-    return (
-      Math.cos(s * 0.0052 + this.p1) * 32 * 0.0052 +
-      Math.cos(s * 0.0115 + this.p2) * 14 * 0.0115
-    );
+    const c = this.planAt(s).centre;
+    return sampleCentre(c, s, c.slope);
   }
 
   /** Base mountain elevation Y(s): the planned fall line (benches, windups, tables, landings). */

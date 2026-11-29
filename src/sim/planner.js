@@ -8,6 +8,7 @@
 // update order, so all 64 clients in a room build identical courses from the room seed.
 
 import { railU } from './rails.js';
+import { buildCentreline } from './centreline.js';
 import { BIOMES, FEATURE_TYPES, TICK, TRACK, ZONES } from './constants.js';
 import { rngFor } from './rng.js';
 import { PieceBuilder, Profile } from './profile.js';
@@ -205,10 +206,18 @@ function buildLap(seed, lap) {
   }
 
   const profile = new Profile(ks, kg, lapStartY(lap));
+  // Designed bends: straight through every jump's run-in and take-off (the landing may sweep
+  // round, as slopestyle landings do), every windup, and the Rift's Exit
+  const blocked = [];
+  for (const j of out.jumps) blocked.push([j.rampS - 45, j.knuckleS]);
+  for (const c of out.speedChecks) blocked.push([c.s - 10, c.sEnd]);
+  if (rift) blocked.push([rift.s0 - 80, rift.s0 + 40]);
+  blocked.sort((a, b) => a[0] - b[0]);
+  const centre = buildCentreline(seed, lap, lapS0, LAP_LENGTH, blocked);
   for (const key of Object.keys(out)) {
     if (Array.isArray(out[key])) out[key].sort((a, b) => (a.s ?? a.s0) - (b.s ?? b.s0));
   }
-  return { lap, s0: lapS0, s1: lapS0 + LAP_LENGTH, profile, rift, ...out };
+  return { lap, s0: lapS0, s1: lapS0 + LAP_LENGTH, profile, rift, centre, ...out };
 }
 
 
@@ -434,8 +443,14 @@ class BiomeCtx {
       // air transfers (0.2-0.35 s gaps) and short ride-ons, stepping a little side to side
       this.jibLine(s + lead, side * this.rng.pick([0, 3.5, 6.5]), target - 24, { maxPieces: 5 });
     } else if (this.id === 'canyon') {
-      // Whoops: tight dirt roller train (bike pump terrain)
-      for (let i = 0; i < n + 1; i++) this.miniKicker(s + lead + i * spacing * 0.8, 0, { lipHeight: 1.4, launchVy: 9.5, length: 8, width: 7.5, intensity: 0.3, noHazard: true });
+      // Whoops: tight dirt roller train (bike pump terrain). Spacing varies roller to roller:
+      // evenly spaced rollers set up a resonance that bucks riders (FIS ski cross guidelines)
+      let x = s + lead;
+      for (let i = 0; i < n + 1; i++) {
+        const lip = this.rng.range(1.2, 1.8);
+        this.miniKicker(x, 0, { lipHeight: lip, launchVy: 8 + lip * 1.2, length: 8, width: 7.5, intensity: 0.3, noHazard: true });
+        x += spacing * this.rng.range(0.62, 0.98);
+      }
     } else {
       // Sunset: tower slalom gates
       this.slalom(s + lead, side, n + 1, spacing * 0.7);
