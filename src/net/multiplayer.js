@@ -3,6 +3,7 @@
 // with 15Hz state sync, 60fps smooth interpolation, and automatic bot backfill to 32 riders!
 
 const SEND_INTERVAL = 1 / 15; // 15Hz upstream telemetry (~24 bytes/frame)
+export const DEFAULT_MP_URL = 'https://apex-drop-mp.onrender.com';
 
 function normalizeServerBase(raw) {
   if (!raw || typeof raw !== 'string') return '';
@@ -19,7 +20,7 @@ export function getConfiguredServerUrl() {
     const envUrl = import.meta && import.meta.env && import.meta.env.VITE_MP_URL;
     if (envUrl) return normalizeServerBase(envUrl);
   } catch (_) {}
-  return '';
+  return DEFAULT_MP_URL;
 }
 
 export function getUrlRoomCode() {

@@ -100,7 +100,7 @@ let bestScore = Math.max(loadBest(), progression.bestScore || 0);
 let pbRecordBroken = false;
 const urlRoomCode = getUrlRoomCode();
 let selectedVehicle = 'board';
-let selectedMode = urlRoomCode ? 'live' : 'mass32'; // 'mass32' | 'mass64' | 'live' | 'solo'
+let selectedMode = 'live'; // 'live' (default: 32-player cloud lobby + bot backfill) | 'mass32' | 'mass64' | 'solo'
 let runSeed = 1337;
 
 function getModeOpts(mode = selectedMode) {

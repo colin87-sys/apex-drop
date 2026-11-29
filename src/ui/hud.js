@@ -332,9 +332,9 @@ export class ApexHud {
 
             <div class="apx-title-actions">
               <div class="apx-mode-toggle" id="apx-mode-toggle" role="group" aria-label="Race Mode">
-                <button type="button" class="apx-mode-btn selected" data-mode="mass32" title="32-Rider Mass Drop (Competitive Bots)">MASS 32</button>
+                <button type="button" class="apx-mode-btn selected" data-mode="live" title="Live 32-Player Multiplayer Lobby (Auto-Scales Rooms + Bot Backfill)">LIVE</button>
+                <button type="button" class="apx-mode-btn" data-mode="mass32" title="32-Rider Mass Drop (Offline Bots)">BOTS 32</button>
                 <button type="button" class="apx-mode-btn" data-mode="mass64" title="64-Rider Mega Mass Drop">MEGA 64</button>
-                <button type="button" class="apx-mode-btn" data-mode="live" title="Live Multiplayer Lobby (Auto-Scales 32-Player Rooms + Bot Backfill)">LIVE</button>
                 <button type="button" class="apx-mode-btn" data-mode="solo" title="Classic 4-Rival Freeride">SOLO</button>
               </div>
               <button type="button" id="apx-mp-chip" class="apx-mp-chip hidden" title="Click to copy invite link for friends">
@@ -677,13 +677,13 @@ export class ApexHud {
       this.el.mpChip.classList.add('connected');
       this.el.mpText.textContent = `${info.roomId} · ${info.humans}/${info.maxHumans} LIVE · COPY LINK`;
     } else if (info.status === 'connecting') {
-      this.el.mpText.textContent = 'CONNECTING LOBBY…';
+      this.el.mpText.textContent = 'JOINING LIVE LOBBY…';
     } else if (info.status === 'copied') {
       this.el.mpChip.classList.add('connected');
       this.el.mpText.textContent = '✓ INVITE LINK COPIED!';
     } else {
       this.el.mpChip.classList.add('warn');
-      this.el.mpText.textContent = 'SERVER NOT DEPLOYED · BOT PACK';
+      this.el.mpText.textContent = 'WAKING SERVER · BOT PACK READY';
     }
   }
 
