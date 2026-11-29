@@ -1,0 +1,362 @@
+{
+ "vehicle": "ski",
+ "fps": 24,
+ "clips": [
+  {
+   "name": "ski_ride",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.8
+  },
+  {
+   "name": "ski_idle",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 6.0
+  },
+  {
+   "name": "ski_carve_l",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "ski_carve_r",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "ski_tuck",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.6
+  },
+  {
+   "name": "ski_preload",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "ski_air",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.6
+  },
+  {
+   "name": "ski_air_tuck",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "ski_air_layout",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "ski_pole_plant_l",
+   "loop": false,
+   "mask": "arms",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "plant"
+   ],
+   "duration": 0.25
+  },
+  {
+   "name": "ski_pole_plant_r",
+   "loop": false,
+   "mask": "arms",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "plant"
+   ],
+   "duration": 0.25
+  },
+  {
+   "name": "ski_pop",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "release": 0.08
+   },
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.4
+  },
+  {
+   "name": "ski_land_soft",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "contact": 0.0
+   },
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.6
+  },
+  {
+   "name": "ski_land_hard",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "contact": 0.0
+   },
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.85
+  },
+  {
+   "name": "ski_land_sketchy",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "contact": 0.0
+   },
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.6
+  },
+  {
+   "name": "ski_grab_mute",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.20400000000000001
+   },
+   "hold": [
+    0.34,
+    1.04
+   ],
+   "ik": {},
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.4
+  },
+  {
+   "name": "ski_grab_safety",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.20400000000000001
+   },
+   "hold": [
+    0.34,
+    1.04
+   ],
+   "ik": {},
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.4
+  },
+  {
+   "name": "ski_grab_screamin",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.24
+   },
+   "hold": [
+    0.4,
+    1.1
+   ],
+   "ik": {},
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.5
+  },
+  {
+   "name": "ski_grab_daffy",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.18
+   },
+   "hold": [
+    0.3,
+    1.0
+   ],
+   "ik": {},
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.32
+  },
+  {
+   "name": "ski_grab_tailcross",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.20400000000000001
+   },
+   "hold": [
+    0.34,
+    1.04
+   ],
+   "ik": {},
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.4
+  },
+  {
+   "name": "ski_uber_heli",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": [
+    0.3,
+    1.0
+   ],
+   "ik": {},
+   "tags": [
+    "uber"
+   ],
+   "duration": 1.35
+  },
+  {
+   "name": "ski_rail_slide",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "rail"
+   ],
+   "duration": 2.1
+  },
+  {
+   "name": "ski_rail_enter",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.3
+  },
+  {
+   "name": "ski_rail_exit",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.55
+  },
+  {
+   "name": "ski_bail_yardsale",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "bail"
+   ],
+   "duration": 0.7
+  },
+  {
+   "name": "ski_getup",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.35
+  },
+  {
+   "name": "ski_hockey_stop",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.8
+  },
+  {
+   "name": "ski_celebrate",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate"
+   ],
+   "duration": 0.9
+  }
+ ]
+}

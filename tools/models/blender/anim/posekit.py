@@ -57,6 +57,7 @@ class Pose:
         self.vehicle = vehicle
         self.rot = {b: Quaternion() for b in BONES}
         self.pos = {'root': Vector((0, 0, 0))}
+        self.reach = {}   # IK targets out of reach: bone -> metres short (clip checks)
         self.vbones = [b['name'] for b in VEH[vehicle]['bones']]
         self.vparent = {b['name']: b['parent'] for b in VEH[vehicle]['bones']}
         self.vrest = {b['name']: Vector(b['rest']) for b in VEH[vehicle]['bones']}
@@ -130,6 +131,7 @@ class Pose:
         Wp = self.rider_world_upto('hips')
         H = Wp @ REST[hip]
         d = Vector(ankle) - H
+        self.reach[foot] = max(0.0, d.length - (THIGH + SHIN))
         dist = max(1e-4, min(THIGH + SHIN - 1e-4, d.length))
         dn = d.normalized()
         pole = Vector(pole)
@@ -160,6 +162,7 @@ class Pose:
         Wp = self.rider_world_upto('chest')
         S = Wp @ REST[arm]
         d = Vector(wrist) - S
+        self.reach[hand] = max(0.0, d.length - (UPPER + FORE))
         dist = max(1e-4, min(UPPER + FORE - 1e-4, d.length))
         dn = d.normalized()
         pole = Vector(pole)
@@ -222,6 +225,16 @@ def lerp_val(a, b, t):
     return a if t < 1 else b
 
 
+def _neutral(v):
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return 0.0
+    if isinstance(v, (tuple, list)) and all(isinstance(x, (int, float)) for x in v):
+        return tuple(0.0 for _ in v)
+    return None
+
+
 def merge(*specs, **kw):
     out = {}
     for s in specs:
@@ -239,6 +252,37 @@ class Clip:
         self.ik = ik or {}
         self.tags = tags or []
         self.duration = keys[-1][0]
+        self._normalise_ik()
+
+    _IK_RELATED = {'Hand': ('hand%sOff', 'hand%sPos', 'elbow%sPole'), 'Foot': ('foot%sOff', 'foot%sPos', 'foot%sRot', 'knee%sPole')}
+
+    def _normalise_ik(self):
+        """IK on / off inside a clip blends by weight instead of popping: a key without a target (or with None) borrows
+        the nearest key's target with weight 0, so the limb eases between its FK angles and the IK solution."""
+        keys = [list(k) for k in self.keys]
+        for k in keys:
+            k[1] = dict(k[1])
+        for kind, rel in self._IK_RELATED.items():
+            for side in 'LR':
+                name = 'ik%s%s' % (kind, side)
+                wname = name + 'W'
+                has = [i for i, k in enumerate(keys) if k[1].get(name)]
+                if not has:
+                    continue
+                for i, k in enumerate(keys):
+                    sp = k[1]
+                    if sp.get(name):
+                        sp.setdefault(wname, 1.0)
+                        continue
+                    j = min(has, key=lambda h: (abs(h - i), h > i))
+                    src = keys[j][1]
+                    sp[name] = src[name]
+                    for r in rel:
+                        rr = r % side
+                        if rr in src and rr not in sp:
+                            sp[rr] = src[rr]
+                    sp[wname] = 0.0
+        self.keys = [tuple(k) for k in keys]
 
     def spec_at(self, t):
         keys = self.keys
@@ -253,8 +297,13 @@ class Clip:
                 for name in set(s0) | set(s1):
                     if name in s0 and name in s1:
                         out[name] = lerp_val(s0[name], s1[name], k)
-                    elif name in s1:
-                        out[name] = s1[name]
+                    else:
+                        # a parameter only one side names eases from / to its neutral value (0, or a zero tuple)
+                        a = s0[name] if name in s0 else _neutral(s1[name])
+                        b = s1[name] if name in s1 else _neutral(s0[name])
+                        out[name] = lerp_val(a, b, k) if a is not None and b is not None else (s1.get(name) if k >= 1 or name in s1 else s0[name])
+                        if out[name] is None:
+                            out.pop(name)
                 return out
         return dict(keys[-1][1])
 

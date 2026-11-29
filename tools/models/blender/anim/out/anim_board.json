@@ -75,6 +75,54 @@
    "duration": 1.6
   },
   {
+   "name": "board_flip_tuck",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "board_spin_l",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "board_spin_r",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "board_butter",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 2.1
+  },
+  {
    "name": "board_idle",
    "loop": true,
    "mask": "full",
@@ -85,6 +133,20 @@
     "base"
    ],
    "duration": 6.0
+  },
+  {
+   "name": "board_skate_push",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {
+    "feet": false
+   },
+   "tags": [
+    "base"
+   ],
+   "duration": 0.9
   },
   {
    "name": "board_ollie",
@@ -99,6 +161,28 @@
    "duration": 0.46
   },
   {
+   "name": "board_nollie",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "release": 0.08
+   },
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.46
+  },
+  {
+   "name": "board_gate_hop",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.9
+  },
+  {
    "name": "board_land_soft",
    "loop": false,
    "mask": "full",
@@ -109,6 +193,339 @@
    "ik": {},
    "tags": [],
    "duration": 0.6
+  },
+  {
+   "name": "board_land_hard",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "contact": 0.0
+   },
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.85
+  },
+  {
+   "name": "board_land_sketchy",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "contact": 0.0
+   },
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.6
+  },
+  {
+   "name": "board_grab_indy",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.20400000000000001
+   },
+   "hold": [
+    0.34,
+    1.04
+   ],
+   "ik": {},
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.4
+  },
+  {
+   "name": "board_grab_method",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.24
+   },
+   "hold": [
+    0.4,
+    1.1
+   ],
+   "ik": {},
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.5
+  },
+  {
+   "name": "board_grab_melon",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.20400000000000001
+   },
+   "hold": [
+    0.34,
+    1.04
+   ],
+   "ik": {},
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.4
+  },
+  {
+   "name": "board_grab_japan",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.252
+   },
+   "hold": [
+    0.42,
+    1.12
+   ],
+   "ik": {},
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.5
+  },
+  {
+   "name": "board_grab_tail",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.20400000000000001
+   },
+   "hold": [
+    0.34,
+    1.04
+   ],
+   "ik": {},
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.4
+  },
+  {
+   "name": "board_grab_mute",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.20400000000000001
+   },
+   "hold": [
+    0.34,
+    1.04
+   ],
+   "ik": {},
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.4
+  },
+  {
+   "name": "board_grab_nose",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.20400000000000001
+   },
+   "hold": [
+    0.34,
+    1.04
+   ],
+   "ik": {},
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.4
+  },
+  {
+   "name": "board_grab_stalefish",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.20400000000000001
+   },
+   "hold": [
+    0.34,
+    1.04
+   ],
+   "ik": {},
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.4
+  },
+  {
+   "name": "board_uber_superman",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": [
+    0.5,
+    1.0
+   ],
+   "ik": {
+    "feet": false
+   },
+   "tags": [
+    "uber"
+   ],
+   "duration": 1.35
+  },
+  {
+   "name": "board_uber_rocket",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": [
+    0.3,
+    1.0
+   ],
+   "ik": {},
+   "tags": [
+    "uber"
+   ],
+   "duration": 1.35
+  },
+  {
+   "name": "board_uber_onefoot",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": [
+    0.3,
+    1.0
+   ],
+   "ik": {
+    "feet": false
+   },
+   "tags": [
+    "uber"
+   ],
+   "duration": 1.35
+  },
+  {
+   "name": "board_rail_5050",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "rail"
+   ],
+   "duration": 1.8
+  },
+  {
+   "name": "board_rail_boardslide",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "rail"
+   ],
+   "duration": 2.1
+  },
+  {
+   "name": "board_rail_nosepress",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "rail"
+   ],
+   "duration": 1.6
+  },
+  {
+   "name": "board_rail_tailpress",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "rail"
+   ],
+   "duration": 1.6
+  },
+  {
+   "name": "board_rail_enter",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.3
+  },
+  {
+   "name": "board_rail_exit",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.5
+  },
+  {
+   "name": "board_bail_faceplant",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "bail"
+   ],
+   "duration": 0.7
+  },
+  {
+   "name": "board_bail_backslam",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "bail"
+   ],
+   "duration": 0.7
+  },
+  {
+   "name": "board_getup",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.35
+  },
+  {
+   "name": "board_hockey_stop",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.8
+  },
+  {
+   "name": "board_celebrate",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate"
+   ],
+   "duration": 0.9
   }
  ]
 }

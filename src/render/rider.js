@@ -1675,7 +1675,11 @@ export class RiderRig {
     }
 
     // Apply overall Trick Spin / Flip / Carve Lean / Switch-Fakie Revert / Manual / Wheelie / Wipeout Tumble!
-    if (game.mode === 'wipeout') {
+    // (?anim=2 clips carry the edge lean, manuals, grind stance and the bail tumble themselves)
+    const anim2 = Boolean(this.animator && this.animator.active);
+    if (game.mode === 'wipeout' && anim2) {
+      this.rotPivot.rotation.set(slopePitch, 0, 0);
+    } else if (game.mode === 'wipeout') {
       this.rotPivot.rotation.set(game.time * 12, game.time * 9, game.time * 14);
     } else if (game.mode === 'air') {
       const spinRad = THREE.MathUtils.degToRad(game.spinDeg);
@@ -1686,15 +1690,15 @@ export class RiderRig {
         : flipRad;
       this.rotPivot.rotation.set(wingPitchTarget, spinRad, bankRad);
     } else if (game.mode === 'rail') {
-      const grindYaw = game.vehicle === 'board' ? (game.railSwitchCount % 2 === 0 ? 0.55 : -0.55) : 0;
+      const grindYaw = game.vehicle === 'board' && !anim2 ? (game.railSwitchCount % 2 === 0 ? 0.55 : -0.55) : 0;
       this.rotPivot.rotation.set(slopePitch, grindYaw, Math.sin(game.time * 14) * 0.08);
     } else {
-      const carveRoll = -steer * (isSki ? 0.46 : 0.36);
+      const carveRoll = -steer * (isSki ? 0.46 : 0.36) * (anim2 ? 0.45 : 1);
       const carveYaw = -steer * 0.22 + (game.fakieYaw || 0);
       let manualPitch = 0;
       let manualRoll = 0;
       let manualYaw = 0;
-      if (game.manualing) {
+      if (game.manualing && !anim2) {
         const sway = Math.sin(game.time * 10);
         if (isBike) {
           manualPitch = 0.44 + sway * 0.04;
