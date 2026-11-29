@@ -1,0 +1,99 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><base href="/"><title>Apex Drop toy rider preview</title>
+<style>html,body{margin:0;background:#e9eaee;overflow:hidden}canvas{display:block}</style></head>
+<body>
+<script type="module">
+// Dev viewer for toy riders.  /tools/preview/toy.html?parts=toy_head_base,toy_top_hoodie,toy_bottom_cargo,toy_feet_boots
+//   &poses=bind,board,ski,bike   &yaw=2.7  &sil=1 (black silhouettes)  &expr=happy  &cw=<colourway id>  &zoom=1 &cy=
+import * as THREE from 'three';
+import { TOY_BONES, TOY_PARENT } from '/src/render/toy/rig.js';
+import { loadToyPart, buildToyRider } from '/src/render/toy/toyRider.js';
+import { getColourway } from '/src/meta/customization.js';
+
+const q = new URLSearchParams(location.search);
+const parts = (q.get('parts') || 'toy_head_base,toy_top_hoodie,toy_bottom_cargo,toy_feet_boots').split(',');
+const poses = (q.get('poses') || (q.get('sheet') === '1' ? 'stand,stand,stand,stand' : 'bind')).split(',');
+const yaw = parseFloat(q.get('yaw') ?? String(Math.PI - 0.5));
+// sheet=1: match the concept sheets (front, side, back, three-quarter; long lens; no ground shadow)
+const sheet = q.get('sheet') === '1';
+const yaws = (q.get('yaws') || (sheet ? '3.14159,4.712,0,2.5' : '')).split(',').filter(Boolean).map(Number);
+const spacing = parseFloat(q.get('spacing') ?? (sheet ? '1.2' : '1.25'));
+const pitch = parseFloat(q.get('pitch') ?? (q.get('sheet') === '1' ? '0.05' : '0.1'));
+const sil = q.get('sil') === '1';
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMappingExposure = 1.04;
+renderer.shadowMap.enabled = !sil;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(sil ? '#ffffff' : '#e9eaee');
+const sun = new THREE.DirectionalLight('#fff6d8', 2.25); sun.position.set(3, 8, 6); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 6, bottom: -3 });
+scene.add(sun, new THREE.HemisphereLight('#98c3f5', '#c9def5', 1.1));
+if (!sil && !sheet) {
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 30), new THREE.ShadowMaterial({ opacity: 0.18 }));
+  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+}
+
+// Static versions of the gameplay poses in src/render/rider.js (crouch/steer = 0).
+const POSES = {
+  bind: null,
+  rest: { hipsY: 0.84 },
+  stand: { hipsY: 0.84, armL: [0, 0, -0.4], armR: [0, 0, 0.4], elbowL: [0, 0, -0.06], elbowR: [0, 0, 0.06], hipL: [0, 0, -0.03], hipR: [0, 0, 0.03] },
+  board: { hipsY: 0.742, torso: [-0.32, -0.26, 0], head: [0.22, -0.44, 0], hipL: [0.426, 0, -0.18], hipR: [0.426, 0, 0.18], kneeL: [-0.749, 0, 0], kneeR: [-0.749, 0, 0],
+    armL: [0.34, 0.12, -0.48], armR: [-0.14, -0.1, 0.52], elbowL: [0.54, 0, 0.12], elbowR: [0.48, 0, -0.1] },
+  ski: { hipsY: 0.742, torso: [-0.32, 0, 0], head: [0.22, 0, 0], hipL: [0.426, 0, -0.06], hipR: [0.426, 0, 0.06], kneeL: [-0.749, 0, 0], kneeR: [-0.749, 0, 0],
+    armL: [0.44, 0.08, -0.34], armR: [0.44, -0.08, 0.34], elbowL: [0.72, 0, 0.08], elbowR: [0.72, 0, -0.08] },
+  bike: { hipsY: 0.724, torso: [-0.74, 0, 0], head: [0.54, 0, 0], hipL: [0.804, 0, -0.14], hipR: [0.704, 0, 0.14], kneeL: [-1.229, 0, 0], kneeR: [-1.129, 0, 0],
+    armL: [1.05, 0.12, -0.34], armR: [1.05, -0.12, 0.34], elbowL: [0.547, 0, 0.14], elbowR: [0.547, 0, -0.14] },
+  grab: { hipsY: 0.62, torso: [-1.04, -0.14, 0.24], head: [0.44, -0.32, -0.16], hipL: [1.48, 0, -0.24], hipR: [1.38, 0, 0.24], kneeL: [-2.14, 0, 0], kneeR: [-2.06, 0, 0],
+    armL: [1.25, 0.24, 0.44], armR: [0.45, -0.2, 2.42], elbowL: [0.32, 0, 0], elbowR: [0.2, 0, 0] },
+};
+
+const loaded = await Promise.all(parts.map((p) => loadToyPart(`./assets/toy/${p}.glb`)));
+const cw = q.get('cw') ? getColourway(q.get('cw')) : null;
+const silMat = new THREE.MeshBasicMaterial({ color: '#000000' });
+const holders = [];
+let tris = 0;
+poses.forEach((pose, i) => {
+  const holder = new THREE.Group();
+  holder.position.x = (i - (poses.length - 1) / 2) * spacing;
+  holder.rotation.y = yaws.length ? yaws[i % yaws.length] : yaw;
+  scene.add(holder);
+  const root = new THREE.Group();
+  holder.add(root);
+  const joints = {};
+  for (const b of TOY_BONES) { joints[b] = new THREE.Group(); joints[b].name = b; }
+  for (const b of TOY_BONES) (TOY_PARENT[b] ? joints[TOY_PARENT[b]] : root).add(joints[b]);
+  const rider = buildToyRider(loaded, { joints, root, colourway: cw, key: parts.join('|'), expression: q.get('expr') });
+  const P = POSES[pose];
+  if (P === null) {
+    // keep the bind (A-pose)
+    for (const b of TOY_BONES) joints[b].rotation.set(0, 0, 0);
+    joints.armL.rotation.z = -0.62; joints.armR.rotation.z = 0.62; joints.elbowL.rotation.z = -0.08; joints.elbowR.rotation.z = 0.08;
+    joints.hipL.rotation.z = -0.045; joints.hipR.rotation.z = 0.045;
+  } else {
+    if (P.hipsY) joints.hips.position.y = P.hipsY;
+    for (const b of TOY_BONES) if (P[b]) joints[b].rotation.set(...P[b]);
+  }
+  if (q.get('onefoot') === '1') { joints.kneeL.position.y = -1000; root.position.x = -joints.hipR.position.x - 0.01; root.position.z = 0.04; }
+  if (sil) { rider.mesh.material = silMat; if (rider.screen) rider.screen.material = silMat; }
+  rider.mesh.castShadow = true;
+  holders.push(holder);
+  tris += rider.mesh.geometry.index.count / 3 + (rider.screen ? rider.screen.geometry.index.count / 3 : 0);
+});
+scene.updateMatrixWorld(true);
+const bb = new THREE.Box3();
+for (const h of holders) h.traverse((o) => { if (o.isSkinnedMesh) { o.skeleton.update(); const b = new THREE.Box3(); const v = new THREE.Vector3(); for (let i = 0; i < o.geometry.attributes.position.count; i += 7) { o.getVertexPosition(i, v); v.applyMatrix4(o.matrixWorld); if (v.y > -100) b.expandByPoint(v); } bb.union(b); } });
+const centre = bb.getCenter(new THREE.Vector3()), size = bb.getSize(new THREE.Vector3());
+const cam = new THREE.PerspectiveCamera(parseFloat(q.get('fov') ?? (sil || sheet ? 10 : 24)), W / H, 0.05, 200);
+const zoom = parseFloat(q.get('zoom') ?? '1');
+const half = THREE.MathUtils.degToRad(cam.fov / 2);
+const dist = Math.max((size.y * 0.5 + 0.05) / Math.tan(half), (size.x * 0.5 + 0.05) / Math.tan(half) / (W / H)) * 1.1 / zoom + size.z * 0.5;
+const cy = q.get('cy') !== null ? parseFloat(q.get('cy')) : centre.y;
+cam.position.set(centre.x, cy + Math.sin(pitch) * dist, centre.z + Math.cos(pitch) * dist);
+cam.lookAt(centre.x, cy, centre.z);
+renderer.render(scene, cam);
+window.__previewDone = { tris: Math.round(tris / poses.length) };
+</script></body></html>

@@ -2,23 +2,39 @@
 // Inspired by Riders Republic, Fortnite & Shopify BFCM Skate (10×10×10×10 × 8 × 4 = 320,000 combos).
 
 import {
-  BOTTOMS,
+  BOTTOMS as BASE_BOTTOMS,
   COLOURWAYS,
-  FEET,
-  HEADGEAR,
-  OUTFIT_SETS,
-  TOPS,
-  findMatchingOutfitSet,
-  getBottom,
+  FEET as BASE_FEET,
+  HEADGEAR as BASE_HEADGEAR,
+  OUTFIT_SETS as BASE_OUTFIT_SETS,
+  TOPS as BASE_TOPS,
+  findMatchingOutfitSet as baseFindMatchingOutfitSet,
+  getBottom as baseGetBottom,
   getColourway,
-  getFeet,
-  getHeadgear,
-  getOutfitSet,
-  getTop,
+  getFeet as baseGetFeet,
+  getHeadgear as baseGetHeadgear,
+  getOutfitSet as baseGetOutfitSet,
+  getTop as baseGetTop,
   normalizeOutfit,
   randomWackyOutfit,
   saveOutfit,
 } from '../meta/customization.js';
+import { toyLabel, toyRidersEnabled } from '../render/toy/catalog.js';
+
+// Toy riders rename some sets and pieces (same ids); everything the lobby shows goes through this.
+const TOY_ON = toyRidersEnabled();
+const L = (x) => toyLabel(x, TOY_ON);
+const OUTFIT_SETS = BASE_OUTFIT_SETS.map(L);
+const HEADGEAR = BASE_HEADGEAR.map(L);
+const TOPS = BASE_TOPS.map(L);
+const BOTTOMS = BASE_BOTTOMS.map(L);
+const FEET = BASE_FEET.map(L);
+const findMatchingOutfitSet = (o) => L(baseFindMatchingOutfitSet(o));
+const getOutfitSet = (id) => L(baseGetOutfitSet(id));
+const getHeadgear = (id) => L(baseGetHeadgear(id));
+const getTop = (id) => L(baseGetTop(id));
+const getBottom = (id) => L(baseGetBottom(id));
+const getFeet = (id) => L(baseGetFeet(id));
 import { VEHICLE_ORDER, VEHICLES } from '../sim/constants.js';
 
 const VEHICLE_ICONS = {

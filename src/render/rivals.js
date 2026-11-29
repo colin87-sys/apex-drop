@@ -10,6 +10,7 @@ import {
   TOPS,
   getColourway,
   getHeadgear,
+  getOutfitSet,
   normalizeOutfit,
 } from '../meta/customization.js';
 import {
@@ -517,7 +518,7 @@ export class RivalPackView {
       unit.root.visible = true;
 
       // Sync custom modular headgear + colourway (human synced outfit or deterministic bot style)
-      const rivalOutfit = r.outfit || getDeterministicBotOutfit(r.id);
+      const rivalOutfit = r.outfit || (r.outfitSet ? getOutfitSet(r.outfitSet) : getDeterministicBotOutfit(r.id));
       this._syncUnitOutfit(unit, rivalOutfit);
 
       // Dynamically sync unit colors (zero allocation)

@@ -1,0 +1,20 @@
+// Shared vehicle palette (vehicle concept sheet).
+export const C = {
+  navy: '#14285a',
+  navyDeep: '#0d1a3d',
+  teal: '#1cc3c4',
+  tealDeep: '#0f8f95',
+  orange: '#f47422',
+  orangeHot: '#ff8a2a',
+  black: '#17191d',
+  rubber: '#23262c',
+  steel: '#c9ced6',
+  gunmetal: '#5d636d',
+  white: '#f1eee6',
+  red: '#dc3a27',
+  maroon: '#5b1620',
+  gold: '#d9a441',
+  coral: '#ef7a5a',
+  cream: '#e9dcc0',
+  copper: '#b8743f',
+};

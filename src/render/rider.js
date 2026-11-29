@@ -2,7 +2,10 @@
 
 import * as THREE from 'three';
 import { createRadialGlowTexture } from './textures.js';
-import { HEADGEAR_MOUNT_Y, ModularRiderAssets } from './wearables.js';
+import { HEADGEAR_MOUNT_Y, ModularRiderAssets, VEHICLE_FILE_MAP } from './wearables.js';
+import { ToyRiderController, toyRidersEnabled } from './toy/toyController.js';
+import { animV2Enabled } from './anim/flags.js';
+import { RiderAnimator } from './anim/riderAnimator.js';
 import { DEFAULT_OUTFIT, normalizeOutfit } from '../meta/customization.js';
 
 function makeCanvas(w, h) {
@@ -309,13 +312,23 @@ export class RiderRig {
     this._requestedModularVehicle = initialVehicle;
     this.lobbyMode = false;
 
+    // ?anim=2: the new animator on the toy rig (skeleton v2, wingsuit membrane, per-vehicle clips)
+    this.animV2 = animV2Enabled() && toyRidersEnabled();
     this.modular = new ModularRiderAssets(this.modularRoot, {
       outfit: this.outfit,
       vehicle: initialVehicle,
+      // the membrane is skinned to the rider, so the wingsuit model is only the jet pack
+      vehicleFiles: this.animV2 ? { ...VEHICLE_FILE_MAP, wing: 'wingsuit_pack.glb', wingsuit: 'wingsuit_pack.glb' } : undefined,
     });
     this.modular.bodySlot.visible = false;
     this.modular.headSlot.visible = false;
     this.modular.vehicleSlot.visible = false;
+
+    // Toy riders (skinned parts on the procedural joints above). Opt-in while the themes are built.
+    this.toy = toyRidersEnabled()
+      ? new ToyRiderController(this, { outfit: this.outfit })
+      : null;
+    this.animator = this.animV2 && this.toy ? new RiderAnimator(this) : null;
 
     // Exhaust plumes for the generated wingsuit's twin jets (lives beside the swappable vehicle node)
     this.jetFlames = new THREE.Group();
@@ -382,6 +395,7 @@ export class RiderRig {
   /** Apply a new modular rider outfit (archetype + headgear + colourway) with hitch-free atomic swap. */
   setOutfit(outfit) {
     this.outfit = normalizeOutfit(outfit);
+    if (this.toy) this.toy.setOutfit(this.outfit);
     return this.modular.setOutfit(this.outfit);
   }
 
@@ -484,7 +498,11 @@ export class RiderRig {
     // === HIPS & ARTICULATED LEGS ===
     this.hipsGroup = new THREE.Group();
     this.hipsGroup.position.set(0, 0.86, 0);
-    g.add(this.hipsGroup);
+    // skeleton v2 root (whole-body clip motion); identity unless the new animator drives it
+    this.animRoot = new THREE.Group();
+    this.animRoot.name = 'animRoot';
+    g.add(this.animRoot);
+    this.animRoot.add(this.hipsGroup);
 
     const pelvis = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.16, 8, 12), pantsMat);
     pelvis.rotation.z = Math.PI / 2;
@@ -756,7 +774,33 @@ export class RiderRig {
     this.skiPoles = [leftArmRig.poleGroup, rightArmRig.poleGroup];
 
     this.torso.add(this.leftArm, this.rightArm);
+    this._addSkeletonV2Joints();
     return g;
+  }
+
+  /**
+   * Skeleton v2 joints (src/render/toy/rig.js): a chest between the torso and the head/arms, wrists, ankles and
+   * two accessory joints. They sit at identity for the procedural body, so its look and poses are unchanged;
+   * toy riders move them to the toy proportions and the ?anim=2 animator poses them.
+   */
+  _addSkeletonV2Joints() {
+    this.chest = new THREE.Group();
+    this.chest.name = 'chest';
+    this.torso.add(this.chest);
+    this.chest.add(this.head, this.leftArm, this.rightArm);
+    const joint = (name, parent, y = 0) => {
+      const j = new THREE.Group();
+      j.name = name;
+      j.position.y = y;
+      parent.add(j);
+      return j;
+    };
+    this.leftHand = joint('leftHand', this.leftElbow, -0.2);
+    this.rightHand = joint('rightHand', this.rightElbow, -0.2);
+    this.leftFoot = joint('leftFoot', this.leftKnee, -0.3);
+    this.rightFoot = joint('rightFoot', this.rightKnee, -0.3);
+    this.acc0 = joint('acc0', this.chest);
+    this.acc1 = joint('acc1', this.hipsGroup);
   }
 
   _buildSkiPole(side) {
@@ -1282,7 +1326,13 @@ export class RiderRig {
   }
 
   triggerSquash(impulse) {
-    this.squashVy += impulse;
+    // the ?anim=2 animator absorbs landings in the legs, so the whole-body squash is capped (plan 5.1)
+    this.squashVy += this.animator ? impulse * 0.25 : impulse;
+  }
+
+  /** Sim events (game.consumeEvents) for the ?anim=2 animator. */
+  onSimEvents(events) {
+    if (this.animator && events.length) this.animator.pushEvents(events);
   }
 
   update(game, dt) {
@@ -1307,6 +1357,12 @@ export class RiderRig {
     this.modular.bodySlot.visible = useModularBody;
     this.modular.headSlot.visible = useModularBody;
     this.modular.vehicleSlot.visible = modularVehReady;
+    if (this.toy && this.toy.ready) {
+      // Toy rider is skinned onto the procedural joints: keep them posing, hide the static outfit.
+      this.bodyGroup.visible = true;
+      this.modular.bodySlot.visible = false;
+      this.modular.headSlot.visible = false;
+    }
 
     for (const [id, mesh] of Object.entries(this.vehicles)) {
       mesh.visible = id === game.vehicle && !modularVehReady;
@@ -1502,6 +1558,15 @@ export class RiderRig {
           this.vehicles.ski.rotation.set(-0.38, 0.32, 0.5);
         }
       }
+    }
+
+    // A toy rider stands on the modular board: match the modular body's stance (sideways across the
+    // bindings, facing +X) instead of the old procedural one, and mirror the torso / head twist.
+    if (this.toy && this.toy.ready && isBoard && !this.lobbyMode) {
+      bodyRy = BOARD_YAW - Math.PI * 0.5;
+      torsoRy = -torsoRy;
+      headRy = -headRy;
+      bodyY += BOARD_STANCE_LIFT;
     }
 
     // Apply smooth interpolated transforms to all rider joints
@@ -1763,6 +1828,8 @@ export class RiderRig {
         vSlot.rotation.set(0, vehYaw, 0);
       }
     }
+
+    if (this.animator) this.animator.update(game, dt);
 
     // Morph Swap Shockwave Ring FX
     if (game.swapFlashT > 0 && !this.lobbyMode) {

@@ -422,6 +422,8 @@ export class Model {
     this.name = name;
     this.buckets = new Map();
     this.triCount = 0;
+    /** Baked ambient occlusion multiplied into vertex colours at compile(). Set to false/0 to skip. */
+    this.ao = { strength: 0.75, radius: 0.1, rays: 28 };
   }
 
   /**
@@ -545,7 +547,76 @@ export class Model {
       }
       out.push({ slot, positions: pos, normals: nrm, colors: colr, indices: idx });
     }
+    if (this.ao && this.ao.strength > 0) bakeAO(out, this.ao);
     return out;
+  }
+}
+
+/**
+ * Bake ambient occlusion into vertex colours. Voxelises every triangle of the piece
+ * (all slots) into a 7 mm occupancy grid, then marches a cosine-weighted hemisphere of
+ * rays from each vertex. Gives cheap contact shadows in creases, under collars, between
+ * straps and the garment, etc. Emissive slots are left untouched.
+ */
+export function bakeAO(prims, { strength = 0.75, radius = 0.1, rays = 28, cell = 0.007, skip = 0.014 } = {}) {
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (const p of prims) for (let i = 0; i < p.positions.length; i += 3) for (let k = 0; k < 3; k++) {
+    min[k] = Math.min(min[k], p.positions[i + k]); max[k] = Math.max(max[k], p.positions[i + k]);
+  }
+  for (let k = 0; k < 3; k++) { min[k] -= radius + cell; max[k] += radius + cell; }
+  const dim = [0, 1, 2].map((k) => Math.ceil((max[k] - min[k]) / cell) + 1);
+  if (dim[0] * dim[1] * dim[2] > 60e6) return; // too big (shouldn't happen for a single piece)
+  const grid = new Uint8Array(dim[0] * dim[1] * dim[2]);
+  const mark = (x, y, z) => {
+    const i = Math.floor((x - min[0]) / cell), j = Math.floor((y - min[1]) / cell), k = Math.floor((z - min[2]) / cell);
+    grid[(k * dim[1] + j) * dim[0] + i] = 1;
+  };
+  for (const p of prims) {
+    const P = p.positions, I = p.indices;
+    for (let t = 0; t < I.length; t += 3) {
+      const a = I[t] * 3, b = I[t + 1] * 3, c = I[t + 2] * 3;
+      const e1 = Math.hypot(P[b] - P[a], P[b + 1] - P[a + 1], P[b + 2] - P[a + 2]);
+      const e2 = Math.hypot(P[c] - P[a], P[c + 1] - P[a + 1], P[c + 2] - P[a + 2]);
+      const n = Math.max(1, Math.ceil(Math.max(e1, e2) / (cell * 0.7)));
+      for (let u = 0; u <= n; u++) for (let v = 0; v <= n - u; v++) {
+        const fu = u / n, fv = v / n, fw = 1 - fu - fv;
+        mark(P[a] * fw + P[b] * fu + P[c] * fv, P[a + 1] * fw + P[b + 1] * fu + P[c + 1] * fv, P[a + 2] * fw + P[b + 2] * fu + P[c + 2] * fv);
+      }
+    }
+  }
+  const occ = (x, y, z) => {
+    const i = Math.floor((x - min[0]) / cell), j = Math.floor((y - min[1]) / cell), k = Math.floor((z - min[2]) / cell);
+    if (i < 0 || j < 0 || k < 0 || i >= dim[0] || j >= dim[1] || k >= dim[2]) return 0;
+    return grid[(k * dim[1] + j) * dim[0] + i];
+  };
+  // Fixed cosine-weighted hemisphere directions (Fibonacci), rotated onto each normal.
+  const dirs = [];
+  for (let r = 0; r < rays; r++) {
+    const u = (r + 0.5) / rays, phi = r * 2.399963;
+    const s = Math.sqrt(u);
+    dirs.push([Math.cos(phi) * s, Math.sin(phi) * s, Math.sqrt(1 - u)]);
+  }
+  const step = cell * 0.9;
+  for (const p of prims) {
+    if (p.slot === 'mat_emissive') continue;
+    const P = p.positions, N = p.normals, C = p.colors;
+    for (let i = 0; i < P.length; i += 3) {
+      const nx = N[i], ny = N[i + 1], nz = N[i + 2];
+      // tangent frame
+      const ax = Math.abs(nx) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+      let tx = ny * ax[2] - nz * ax[1], ty = nz * ax[0] - nx * ax[2], tz = nx * ax[1] - ny * ax[0];
+      const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+      const bx = ny * tz - nz * ty, by = nz * tx - nx * tz, bz = nx * ty - ny * tx;
+      let blocked = 0;
+      for (const d of dirs) {
+        const dx = tx * d[0] + bx * d[1] + nx * d[2], dy = ty * d[0] + by * d[1] + ny * d[2], dz = tz * d[0] + bz * d[1] + nz * d[2];
+        for (let t = skip; t < radius; t += step) {
+          if (occ(P[i] + dx * t, P[i + 1] + dy * t, P[i + 2] + dz * t)) { blocked += 1 - (t / radius) * 0.6; break; }
+        }
+      }
+      const ao = 1 - strength * Math.min(1, blocked / rays * 1.25);
+      C[i] *= ao; C[i + 1] *= ao; C[i + 2] *= ao;
+    }
   }
 }
 
