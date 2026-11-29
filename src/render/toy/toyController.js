@@ -16,6 +16,8 @@ export class ToyRiderController {
       hips: rig.hipsGroup, torso: rig.torso, head: rig.head,
       hipL: rig.leftHip, kneeL: rig.leftKnee, hipR: rig.rightHip, kneeR: rig.rightKnee,
       armL: rig.leftArm, elbowL: rig.leftElbow, armR: rig.rightArm, elbowR: rig.rightElbow,
+      chest: rig.chest, handL: rig.leftHand, handR: rig.rightHand, footL: rig.leftFoot, footR: rig.rightFoot,
+      acc0: rig.acc0, acc1: rig.acc1, root: rig.animRoot,
     };
     this._procedural = [];
     const poles = new Set(rig.skiPoles || []);

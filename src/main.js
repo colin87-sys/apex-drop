@@ -511,6 +511,7 @@ let hitstopT = 0;
 let lastOvertakeSfxT = -1;
 
 function handleEvents(events) {
+  rider.onSimEvents(events);
   const rp = rider.root.position;
   for (const ev of events) {
     switch (ev.type) {
