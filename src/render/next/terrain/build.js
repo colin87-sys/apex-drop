@@ -109,13 +109,13 @@ function classify(hm, k, s, u, d, rel, ny, y, out) {
       a *= 1 - steep;
     }
     // painted distant forest (kits own the near trees)
-    if (d > 38) {
-      const lim = (sunset ? 190 : 230) + 70 * n1;
+    if (d > 30) {
+      const lim = (sunset ? 200 : 250) + 70 * n1;
       const f =
-        smoothstep(38, 70, d) *
+        smoothstep(30, 60, d) *
         (1 - smoothstep(lim - 40, lim + 10, rel)) *
-        smoothstep(0.68, 0.8, ny) *
-        smoothstep(-0.25, 0.05, n1 + 0.35 * n2);
+        smoothstep(0.62, 0.76, ny) *
+        smoothstep(-0.45, -0.1, n1 + 0.35 * n2);
       if (f > 0) {
         const fr = sunset ? 0.02 : 0.022;
         const fg = sunset ? 0.034 : 0.05;

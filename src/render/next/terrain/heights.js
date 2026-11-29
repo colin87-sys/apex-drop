@@ -156,7 +156,8 @@ export class HeightModel {
     if (side < 0) {
       // Red-rock wall on the left, stepped by world-horizontal bedding.
       let wall = 32 * smoothstep(3, 24, d) + 55 * smoothstep(34, 190, d) + 25 * smoothstep(220, 600, d);
-      wall *= 0.8 + 0.4 * fbm(sx / 140, 2.1, 3);
+      // the red-rock wall grows out of the snow line over the first 200 m of the canyon
+      wall *= (0.8 + 0.4 * fbm(sx / 140, 2.1, 3)) * (0.25 + 0.75 * smoothstep(0, 200, this.localS(s)));
       wall += fbm(sx / 30, d / 26, 3) * 5 * r;
       const tw = terrace(edgeY + wall + 2.5 * fbm(sx / 55, d / 40 + 5, 2), 9, 0.7) - edgeY;
       h = lerp(wall, tw, 0.55 * smoothstep(4, 14, d));
