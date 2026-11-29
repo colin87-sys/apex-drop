@@ -6,6 +6,17 @@ import { HEADGEAR_MOUNT_Y, ModularRiderAssets, VEHICLE_FILE_MAP } from './wearab
 import { ToyRiderController, toyRidersEnabled } from './toy/toyController.js';
 import { animV2Enabled } from './anim/flags.js';
 import { RiderAnimator } from './anim/riderAnimator.js';
+import { offAxisTilt } from '../sim/airTrick.js';
+
+// Air tricks v2 scratch (no per-frame allocation)
+const _airQ = new THREE.Quaternion();
+const _qSpin = new THREE.Quaternion();
+const _qTilt = new THREE.Quaternion();
+const _AX_X = new THREE.Vector3(1, 0, 0);
+const _AX_Y = new THREE.Vector3(0, 1, 0);
+const _AX_Z = new THREE.Vector3(0, 0, 1);
+const _AIR_PIVOT = new THREE.Vector3(0, 0.95, 0);
+const _pivotV = new THREE.Vector3();
 import { DEFAULT_OUTFIT, normalizeOutfit } from '../meta/customization.js';
 
 function makeCanvas(w, h) {
@@ -1519,6 +1530,34 @@ export class RiderRig {
       }
     }
 
+    // === AIR TRICKS v2 BODY PHASES: compact while rotating, open up and spot once the rotation is done ===
+    const airV2 = game.air === 2 && game.mode === 'air' && !isWingAir && game.airTrick;
+    if (airV2 && !game.uberInAir && !game.grabbing) {
+      const ph = game.airTrick.phase;
+      if (ph === 'rotating' || ph === 'finishing') {
+        hipsY = 0.66;
+        torsoRx = -0.62; torsoRy = 0; torsoRz = 0;
+        lHipRx = 1.2; lHipRz = -0.12;
+        rHipRx = 1.12; rHipRz = 0.12;
+        lKneeRx = -1.8; rKneeRx = -1.74;
+        lArmRx = 0.95; lArmRy = 0.1; lArmRz = -0.22;
+        rArmRx = 0.95; rArmRy = -0.1; rArmRz = 0.22;
+        lElbRx = 1.15; lElbRz = 0;
+        rElbRx = 1.15; rElbRz = 0;
+      } else if (ph === 'spotted') {
+        hipsY = 0.76;
+        torsoRx = -0.3; torsoRy = 0; torsoRz = 0;
+        headRx = 0.32; headRy = 0; headRz = 0;
+        lHipRx = 0.62; lHipRz = -0.16;
+        rHipRx = 0.58; rHipRz = 0.16;
+        lKneeRx = -0.95; rKneeRx = -0.9;
+        lArmRx = 0.35; lArmRy = 0; lArmRz = -1.15;
+        rArmRx = 0.35; rArmRy = 0; rArmRz = 1.15;
+        lElbRx = 0.3; lElbRz = 0;
+        rElbRx = 0.3; rElbRz = 0;
+      }
+    }
+
     // === BOLD BIG AIR GRAB & ÜBER POSE OVERRIDES (smoothly interpolated!) ===
     if (game.mode === 'air' && !isWingAir) {
       if (game.uberInAir) {
@@ -1675,7 +1714,32 @@ export class RiderRig {
     }
 
     // Apply overall Trick Spin / Flip / Carve Lean / Switch-Fakie Revert / Manual / Wheelie / Wipeout Tumble!
-    if (game.mode === 'wipeout') {
+    this.rotPivot.position.set(0, 0, 0);
+    if (game.mode === 'air' && !isWingAir && game.air === 2 && game.airTrick && game.airTrick.axis) {
+      // Air tricks v2: one rotation about one axis, built as a quaternion around the rider's middle, so it can
+      // never tumble. Off-axis tricks dip the spin axis over and back (cork / rodeo / misty).
+      const at = game.airTrick;
+      const rad = THREE.MathUtils.degToRad(at.angle);
+      const q = _airQ.identity();
+      if (at.axis === 'flip') {
+        q.setFromAxisAngle(_AX_X, at.dir * rad);
+      } else {
+        _qSpin.setFromAxisAngle(_AX_Y, -at.dir * rad);
+        if (at.offAxis) {
+          const tilt = THREE.MathUtils.degToRad(offAxisTilt(at));
+          if (at.offAxis === 'cork') _qTilt.setFromAxisAngle(_AX_Z, at.dir * tilt);
+          else if (at.offAxis === 'rodeo') _qTilt.setFromAxisAngle(_AX_X, tilt);
+          else _qTilt.setFromAxisAngle(_AX_X, -tilt);
+          q.multiplyQuaternions(_qTilt, _qSpin);
+        } else {
+          q.copy(_qSpin);
+        }
+      }
+      this.rotPivot.quaternion.copy(q);
+      // rotate about the rider's middle, not the feet
+      _pivotV.copy(_AIR_PIVOT).applyQuaternion(q);
+      this.rotPivot.position.copy(_AIR_PIVOT).sub(_pivotV);
+    } else if (game.mode === 'wipeout') {
       this.rotPivot.rotation.set(game.time * 12, game.time * 9, game.time * 14);
     } else if (game.mode === 'air') {
       const spinRad = THREE.MathUtils.degToRad(game.spinDeg);

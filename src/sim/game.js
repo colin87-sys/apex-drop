@@ -21,7 +21,18 @@ import { paceTarget, stepSpeed } from './pace.js';
 import { recommendVehicle } from './recommend.js';
 import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
-import { FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
+import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
+import {
+  AIR_V2,
+  airGravity,
+  createAirTrick,
+  derivedAngles,
+  FLOAT_SOURCES,
+  gradeLanding,
+  startAirTrick,
+  stepAirTrick,
+  trickSummary,
+} from './airTrick.js';
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -47,6 +58,8 @@ export class ApexGame {
     this.packSize = Math.max(5, Math.min(64, Math.floor(opts.packSize || 32)));
     // 1 = original bots, 2 = bot brain v2 + finish line (plans/bots-and-progression/PLAN.md)
     this.bots = opts.bots === 2 ? 2 : 1;
+    // 1 = original free air rotation, 2 = air tricks v2 (plans/air-tricks/PLAN.md)
+    this.air = opts.air === 2 ? 2 : 1;
     this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
     this.botSkill = Number.isFinite(opts.botSkill) ? opts.botSkill : 1;
     this.raceOpt = opts.race || null; // 'finish' | 'endless' | null (default per bots version)
@@ -67,6 +80,11 @@ export class ApexGame {
       this.packSize = Math.max(5, Math.min(64, Math.floor(opts.packSize)));
     }
     if (opts && opts.bots !== undefined) this.bots = opts.bots === 2 ? 2 : 1;
+    if (opts && opts.air !== undefined) this.air = opts.air === 2 ? 2 : 1;
+    this.airTrick = createAirTrick();
+    this.airFloat = false;
+    this.perfectChain = 0;
+    this.lastLandingGrade = '';
     if (opts && opts.rivals !== undefined) this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
     if (opts && opts.botSkill !== undefined && Number.isFinite(opts.botSkill)) this.botSkill = opts.botSkill;
     if (opts && opts.race !== undefined) this.raceOpt = opts.race;
@@ -294,6 +312,11 @@ export class ApexGame {
     }
     if (targetId === 'wing') {
       this.wingPitch = 0;
+      this.airTrick.phase = 'none';
+    } else if (this.air === 2 && this.mode === 'air' && prev !== 'wing') {
+      // Swapping between ground vehicles mid-air: an uncommitted air takes the new vehicle's rules,
+      // a committed trick finishes with the rules it started with
+      if (this.airTrick.phase === 'window' || this.airTrick.phase === 'straight') this.airTrick.vehicle = targetId;
     }
 
     // Switching into Wingsuit mid-air, off a ramp, or approaching a chasm launches smoothly upward!
@@ -316,6 +339,10 @@ export class ApexGame {
       this.spinDeg = 0;
       this.flipDeg = 0;
       this.wingLaunchAssistT = 0;
+      if (this.air === 2) {
+        startAirTrick(this.airTrick, { vehicle: targetId, h: this.h, vy: this.vy, floated: false, straight: true });
+        this.airFloat = false;
+      }
     }
 
     // Check PERFECT SWAP timing!
@@ -426,7 +453,7 @@ export class ApexGame {
     }
 
     // Handle discrete actions from input
-    if (input.jumpPressed) this.popBufferT = PHYSICS.popBuffer;
+    if (input.jumpPressed && !(this.air === 2 && this.mode === 'air')) this.popBufferT = PHYSICS.popBuffer;
     if (input.swapVehicle) this.swapVehicle(input.swapVehicle);
     else if (input.smartSwap) this.smartSwap();
     else if (input.cycleVehicle) {
@@ -951,6 +978,16 @@ export class ApexGame {
     this.airFromRail = fromRail;
     this.stomping = false;
     this.comboClock = Math.max(this.comboClock, PHYSICS.comboWindow);
+    if (this.air === 2) {
+      this.airFloat = FLOAT_SOURCES.has(source);
+      startAirTrick(this.airTrick, {
+        vehicle: this.vehicle,
+        h: this.h,
+        vy,
+        floated: this.airFloat,
+        straight: this.vehicle === 'wing',
+      });
+    }
     this.emit('airStart', { vy, perfectPop, source });
   }
 
@@ -1049,12 +1086,24 @@ export class ApexGame {
     this.proximityActive = false;
 
     // Gentle mid-air lateral steering so player can line up landings & rails!
-    const airTargetVu = steer * 13.5;
+    const at = this.airTrick;
+    const v2Rotating = this.air === 2 && (at.phase === 'rotating' || at.phase === 'finishing');
+    // v2: sideways control drops while the trick is turning, full again once it is spotted
+    const airTargetVu = steer * 13.5 * (v2Rotating ? AIR_V2.airLateralWhileRotating : 1);
     this.vu += (airTargetVu - this.vu) * Math.min(1, dt * 6.5);
     this.u = clamp(this.u + this.vu * dt, -TRACK.halfWidth + 1.2, TRACK.halfWidth - 1.2);
 
     // STOMP SLAM: Tap Down/S while descending & relatively upright -> slams down with shockwave & speed burst!
-    if (input.stompPressed && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
+    if (this.air === 2) {
+      // v2: stomp only once the trick is spotted (or in a straight air); it never rewrites the rotation
+      // (a down-swipe inside the commit window is a frontflip, not a stomp)
+      const canStomp = at.phase === 'spotted' || at.phase === 'straight' || at.phase === 'none';
+      if (input.stompPressed && canStomp && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
+        this.stomping = true;
+        this.vy = -34;
+        this.emit('stompStart');
+      }
+    } else if (input.stompPressed && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
       const flipErr = Math.abs(wrapAngleDeg(this.flipDeg));
       if (flipErr < 65) {
         this.stomping = true;
@@ -1066,16 +1115,42 @@ export class ApexGame {
     }
 
     // Snappy arcade gravity: juicy rise, committed fall + gentle progressive downforce on long airs
-    const fallMul = this.vy < 0 ? PHYSICS.fallGravityMul : 1.0;
-    const extraDown = this.airT > 1.15 ? (this.airT - 1.15) * 16 : 0;
-    this.vy -= (GRAVITY * fallMul + extraDown) * dt;
+    if (this.air === 2) {
+      // v2: apex float on trick launches (kickers, thermal ramps): hang time without extra height
+      this.vy -= airGravity(this.vy, this.airT, this.airFloat && !this.stomping) * dt;
+    } else {
+      const fallMul = this.vy < 0 ? PHYSICS.fallGravityMul : 1.0;
+      const extraDown = this.airT > 1.15 ? (this.airT - 1.15) * 16 : 0;
+      this.vy -= (GRAVITY * fallMul + extraDown) * dt;
+    }
     this.h += this.vy * dt;
 
     // Mid-air Spins (Left / Right) & Flips (Up / Down)
     const apexRotMul = this.apexActiveT > 0 ? 1.22 : 1.0;
     const railSpinMul = this.vehicle === 'board' && this.airFromRail ? 1.18 : 1.0;
     let rotating = false;
-    if (!this.stomping) {
+    if (this.air === 2) {
+      const evs = stepAirTrick(at, { steer, pitch }, {
+        dt,
+        tick: this.tickCount,
+        airT: this.airT,
+        h: this.h,
+        vy: this.vy,
+        vehRates: { spinRate: veh.spinRate, flipRate: veh.flipRate },
+        rateMul: apexRotMul * railSpinMul,
+        stomping: this.stomping,
+      });
+      for (const ev of evs) {
+        if (ev.type === 'commit') this.emit('trickCommit', { axis: ev.axis, dir: ev.dir, cap: at.capUnits, unit: at.unit });
+        else if (ev.type === 'unit') this.emit('trickUnit', { units: ev.units, unit: at.unit, axis: at.axis, offAxis: at.offAxis });
+        else if (ev.type === 'upgrade') this.emit('trickUpgrade', { offAxis: ev.offAxis });
+        else if (ev.type === 'max') this.emit('trickMax', {});
+        else if (ev.type === 'spotted') this.emit('trickSpotted', {});
+      }
+      const ang = derivedAngles(at);
+      this.spinDeg = ang.spinDeg;
+      this.flipDeg = ang.flipDeg;
+    } else if (!this.stomping) {
       if (Math.abs(steer) > 0.15) {
         const dSpin = -steer * veh.spinRate * apexRotMul * railSpinMul * dt;
         this.spinDeg += dSpin;
@@ -1105,7 +1180,7 @@ export class ApexGame {
     }
 
     // Forgiving Riders Republic-style auto-leveling when player releases rotation or nears touchdown
-    if (!rotating && this.vy < 3 && this.h < 8.5) {
+    if (this.air !== 2 && !rotating && this.vy < 3 && this.h < 8.5) {
       const targetSpin = Math.round(this.spinDeg / 180) * 180;
       const dsErr = targetSpin - this.spinDeg;
       this.spinDeg += clamp(dsErr, -PHYSICS.autoLevelRate * dt, PHYSICS.autoLevelRate * dt);
@@ -1127,6 +1202,13 @@ export class ApexGame {
             feat.triggered = true;
             const vy = feat.launchVy * veh.kickerMul;
             this.vy = Math.max(this.vy, vy);
+            if (this.air === 2) {
+              this.airFloat = true;
+              if (at.phase === 'window' || at.phase === 'straight' || at.phase === 'none') {
+                startAirTrick(at, { vehicle: this.vehicle, h: this.h, vy: this.vy, floated: true });
+                this.airT = 0;
+              }
+            }
             this.emit('kickerLaunch', { feature: feat.type });
             return;
           } else {
@@ -1201,6 +1283,11 @@ export class ApexGame {
       return;
     }
 
+    if (this.air === 2) {
+      this._finishLandingV2();
+      return;
+    }
+
     const flipErr = Math.abs(wrapAngleDeg(this.flipDeg));
     // ALL ground vehicles (Board, Ski, AND MTB Bike) can land forward (0°) OR switch/fakie (180°)!
     const rawSpinMod = ((this.spinDeg % 180) + 180) % 180;
@@ -1263,7 +1350,90 @@ export class ApexGame {
     this.uberInAir = false;
   }
 
-  _awardAirTrick(quality) {
+  /** v2 touchdown: grade the orientation (PLAN.md section 7), then pay or punish. */
+  _finishLandingV2() {
+    const at = this.airTrick;
+    const g = gradeLanding(at, { grabbing: this.grabbing });
+    let grade = g.grade;
+    if (this.apexActiveT > 0 && (grade === 'bail' || grade === 'sketchy')) grade = 'clean'; // APEX forgives, as today
+    if (grade === 'bail' && this.airT > 0.35) {
+      this.perfectChain = 0;
+      this.lastLandingGrade = 'bail';
+      this.emit('landGrade', { grade: 'bail', err: g.err });
+      at.phase = 'none';
+      this._triggerWipeout('BAD LANDING!');
+      return;
+    }
+    if (grade === 'bail') grade = 'sketchy';
+
+    this.mode = 'ground';
+    this.spinDeg = 0;
+    this.flipDeg = 0;
+    if (g.switchLanding) {
+      this.fakieT = 0.55;
+      this.fakieYaw = (at.dir >= 0 ? -1 : 1) * Math.PI;
+    }
+
+    const rotated = at.axis !== '' && at.angle >= 90;
+    let extraMul = 1;
+    if (grade === 'perfect') {
+      // Chain perfect landings (only rotation tricks extend the chain)
+      if (rotated) this.perfectChain = Math.min(Math.round(AIR_V2.perfectChainMax / AIR_V2.perfectChainStep), this.perfectChain + 1);
+      extraMul = AIR_V2.perfectMul * (1 + Math.max(0, this.perfectChain - 1) * AIR_V2.perfectChainStep);
+    } else if (grade !== 'clean') {
+      this.perfectChain = 0;
+    }
+    this.lastLandingGrade = grade;
+    const quality = grade === 'sketchy' ? 'sketchy' : 'clean';
+    this._awardAirTrick(quality, { extraMul, perfect: grade === 'perfect', switchLanding: g.switchLanding });
+
+    if (quality === 'clean') {
+      if (this.stomping) {
+        this.stompChain = Math.min(4, this.stompChain + 1);
+        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 10);
+        this._addBoost(0.18);
+        this.emit('stomp', { chain: this.stompChain });
+      } else if (this.vehicle === 'bike') {
+        this.stompChain = 0;
+        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 7);
+      } else {
+        this.stompChain = 0;
+        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 3.5);
+      }
+      if (this.vehicle === 'bike') {
+        if (this.stomping) this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 7);
+        this._addComboPoints(SCORING.bikePump, 'PUMP BOOST!', 0);
+        this._addBoost(0.1);
+        this.emit('bikePump', { speed: this.speed, bonus: SCORING.bikePump });
+      }
+      if (grade === 'perfect' && rotated) {
+        this._addBoost(0.12);
+        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 2);
+      }
+      this.emit('landClean', { stomped: this.stomping, perfect: grade === 'perfect' && rotated });
+    } else {
+      this.stompChain = 0;
+      this.speed = Math.max(PHYSICS.minSpeed, this.speed * 0.88);
+      this.emit('landSketchy');
+    }
+    this.emit('landGrade', { grade: rotated ? grade : grade === 'sketchy' ? 'sketchy' : 'clean', err: g.err, chain: this.perfectChain });
+
+    at.phase = 'none';
+    this.stomping = false;
+    this.grabbing = false;
+    this.uberInAir = false;
+  }
+
+  _awardAirTrick(quality, v2 = null) {
+    if (this.air === 2 && this.airTrick.axis) {
+      // v2: points and names come from completed units, never accumulated degrees
+      const sum = trickSummary(this.airTrick);
+      this.accumSpinDeg = sum.spinDeg;
+      this.flipCount = sum.flips;
+      this.v2TrickName = formatTrickV2(sum, this.airTrick.vehicle);
+    } else {
+      this.v2TrickName = '';
+    }
     const tweaked = this.grabT >= 0.45;
     const sig = `${this.vehicle}_${Math.round(this.accumSpinDeg / 180)}_${this.flipCount}_${this.grabObj?.id || ''}`;
     const { freshness, mul: freshMul } = this.fresh.evaluate(
@@ -1284,6 +1454,9 @@ export class ApexGame {
       railSpinOut: isRailSpinOut,
       landingQuality: quality,
       freshMul,
+      nameOverride: this.v2TrickName || '',
+      extraMul: v2?.extraMul || 1,
+      perfect: !!v2?.perfect,
     });
 
     this.airFromRail = false;
@@ -1295,6 +1468,7 @@ export class ApexGame {
       (this.accumSpinDeg >= 300 ? 1 : 0) +
       (this.grabObj ? 1 : 0) +
       (isRailSpinOut ? 1 : 0) +
+      (v2?.perfect ? 1 : 0) +
       (this.uberInAir ? 3 : 0);
 
     this._addComboPoints(res.points, res.title, Math.max(1, multAdd));

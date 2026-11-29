@@ -32,6 +32,8 @@ export class InputController {
     this.startX = 0;
     this.startY = 0;
     this.swipeConsumed = false;
+    this.lastX = 0;
+    this.lastY = 0;
 
     this.secondPointerId = null;
     this.secondTouchBoost = false;
@@ -169,6 +171,8 @@ export class InputController {
         this.anchorY = e.clientY;
         this.startX = e.clientX;
         this.startY = e.clientY;
+        this.lastX = e.clientX;
+        this.lastY = e.clientY;
         this.swipeConsumed = false;
         return;
       }
@@ -185,6 +189,8 @@ export class InputController {
 
     window.addEventListener('pointermove', (e) => {
       if (!this.pointerActive || e.pointerId !== this.pointerId) return;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
       const dx = e.clientX - this.anchorX;
       const dy = e.clientY - this.anchorY;
 
@@ -264,6 +270,19 @@ export class InputController {
     };
     window.addEventListener('pointerup', endPtr);
     window.addEventListener('pointercancel', endPtr);
+  }
+
+  /**
+   * Air tricks v2: re-centre the floating stick on the thumb at takeoff, so a carve or swipe held through the lip
+   * reads as neutral and a trick needs a fresh push. Keys are unaffected (the sim requires a pass through neutral).
+   */
+  reanchorStick() {
+    if (!this.pointerActive) return;
+    this.anchorX = this.lastX;
+    this.anchorY = this.lastY;
+    this.touchSteer = 0;
+    this.touchPitch = 0;
+    this.swipeConsumed = true;
   }
 
   triggerSwap(vehicleId) {

@@ -523,3 +523,34 @@ world-space air; until then position counts as `sweet`.
 - **Predicted airtime wrong on odd terrain** (PR #7 step-downs, chasm edges). Mitigation: refresh the prediction every
   0.25 s; Assisted re-fits the rate within ×0.85 to ×1.15; if it still can't fit, the landing is SKETCHY, never a
   surprise bail.
+
+---
+
+## 16. Trial build (`?air=2`)
+
+A first playable version is on this branch so the rules can be felt on a phone before the rest is built.
+
+**In the trial**
+
+- `src/sim/airTrick.js`: commit window (0.4 s or 35% of the air), four swipe directions, a pass through neutral
+  after takeoff, hold to count, airtime cap recomputed every tick, release finishes the current unit forwards,
+  assisted rate fit (×0.85 to ×1.15), spot gap, off-axis upgrade (slide the thumb up or down within the first 72
+  degrees or 0.3 s of a spin: board rodeo / cork, ski misty / cork), monotonic angle.
+- Apex float on kicker and thermal launches (gravity ×0.5 while `|vy| < 8`, no long-air downforce).
+- Landing grades PERFECT / CLEAN / SKETCHY / BAIL by orientation, perfect chain (+10% a link up to +50%), +1
+  multiplier and +0.12 Nitro on PERFECT, sketchy speed ×0.88, names from units (`540 SPIN`, `CORK 720`,
+  `DOUBLE BACKFLIP`).
+- Stomp only once the trick is spotted or in a straight air, and it no longer rewrites the rotation. Air taps don't
+  queue an ollie for the landing. Sideways air control is 35% while rotating.
+- Touch: the floating stick re-centres on the thumb at takeoff (`controls.reanchorStick()`).
+- Renderer: one quaternion about the rider's middle; compact pose while rotating and open-up pose once spotted (visible
+  on the toy riders; the modular riders are rigid meshes). A live count under the rider (`360`, `540 MAX`) and the
+  grade after landing; audio tick per unit, a spot chime, and a perfect sting.
+- Tests: `tests/airTrick.test.mjs` (12). The bots legacy hash test confirms `?air=1` is unchanged.
+
+**Not in the trial yet:** tuck / open-up shaping, Pro mode, bike set-trick clips, wingsuit barrel rolls, lip carry,
+PR #7's position grade, bots doing tricks and the net descriptor (remote riders and bots still show the old air
+pose), pre-commit on the run-in.
+
+**Deviation:** a grab still held at touchdown blocks PERFECT instead of forcing SKETCHY, because on `main` the second
+finger is also Nitro on the ground (PR #6 changes that).
