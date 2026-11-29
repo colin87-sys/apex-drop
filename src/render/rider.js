@@ -1071,83 +1071,86 @@ export class RiderRig {
       metalness: 0.5,
     });
 
-    // === SLEEK BODY-HUGGING BATWING ARM MEMBRANES (Riders Republic Rocket Wingsuit silhouette) ===
+    // === AUTHENTIC RIDERS REPUBLIC WINGSUIT SILHOUETTE (ANCHORED AT SHOULDERS!) ===
+    // When prone (bodyRx ≈ -86°), shoulders are at (0, 0.96, -0.62) and boots at (0, 0.90, +0.78).
+    // Shape XY rotates -90° around X, so shape +Y = forward (-Z) and shape -Y = backward (+Z toward boots).
     this.wingMembraneGroup = new THREE.Group();
-    this.wingMembraneGroup.position.set(0, 0.78, 0.12);
+    this.wingMembraneGroup.position.set(0, 0.96, -0.62);
     g.add(this.wingMembraneGroup);
 
     const armWingShape = new THREE.Shape();
-    // Left arm-wing: tapers smoothly from shoulder (-0.22, 0.36) out to wrist (-1.18, -0.02) and down to hip (-0.24, -0.78)
-    armWingShape.moveTo(-0.20, 0.36);
-    armWingShape.quadraticCurveTo(-0.72, 0.26, -1.16, -0.04);
-    armWingShape.quadraticCurveTo(-0.92, -0.44, -0.24, -0.78);
+    // Left arm-wing: shoulder (-0.18, 0.04) -> swept arm/wrist (-1.04, -0.32) -> curved trailing edge -> ankle (-0.20, -1.26) -> hip (-0.16, -0.60)
+    armWingShape.moveTo(-0.18, 0.04);
+    armWingShape.quadraticCurveTo(-0.62, -0.10, -1.04, -0.34);
+    armWingShape.quadraticCurveTo(-0.90, -0.82, -0.22, -1.26);
+    armWingShape.lineTo(-0.15, -0.62);
     armWingShape.closePath();
 
     const armWingGeo = new THREE.ExtrudeGeometry(armWingShape, {
-      depth: 0.022,
+      depth: 0.02,
       bevelEnabled: true,
-      bevelThickness: 0.01,
-      bevelSize: 0.012,
+      bevelThickness: 0.008,
+      bevelSize: 0.01,
       bevelSegments: 2,
     });
 
     this.wingSidePivots = [];
     for (const side of [-1, 1]) {
       const pivot = new THREE.Group();
-      pivot.position.set(side * 0.2, 0, -0.1);
+      pivot.position.set(side * 0.18, 0, 0);
 
       const wingPanel = new THREE.Mesh(armWingGeo, wingFabricMat);
       wingPanel.rotation.x = -Math.PI / 2;
-      wingPanel.position.set(-side * 0.2, 0, 0.1);
+      wingPanel.position.set(-side * 0.18, 0, 0);
       if (side === 1) {
         wingPanel.scale.x = -1;
       }
       pivot.add(wingPanel);
 
-      // Sleek curved leading-edge trim along the arm span
-      const leadStart = new THREE.Vector3(0, 0.015, -0.24);
-      const leadEnd = new THREE.Vector3(side * 0.95, 0.015, 0.14);
-      pivot.add(createTubeBetween(leadStart, leadEnd, 0.024, 0.016, cyanTrimMat, 6));
+      // Sleek curved leading-edge rib running right along the swept arm to the wrist
+      const leadStart = new THREE.Vector3(0, 0.015, -0.02);
+      const leadEnd = new THREE.Vector3(side * 0.85, 0.015, 0.34);
+      pivot.add(createTubeBetween(leadStart, leadEnd, 0.02, 0.014, cyanTrimMat, 6));
 
       this.wingMembraneGroup.add(pivot);
       this.wingSidePivots.push({ side, pivot });
     }
 
-    // Contoured leg-wing tail membrane tucked cleanly between the rider's legs (articulated pivot!)
+    // Contoured leg-wing membrane stretched cleanly BETWEEN thighs, knees & ankles
     const legWingShape = new THREE.Shape();
-    legWingShape.moveTo(-0.14, 0);
-    legWingShape.lineTo(0.14, 0);
-    legWingShape.lineTo(0.28, -0.68);
-    legWingShape.quadraticCurveTo(0, -0.76, -0.28, -0.68);
+    legWingShape.moveTo(-0.12, 0);
+    legWingShape.lineTo(0.12, 0);
+    legWingShape.lineTo(0.24, -0.72);
+    legWingShape.quadraticCurveTo(0, -0.78, -0.24, -0.72);
     legWingShape.closePath();
     const legWingGeo = new THREE.ExtrudeGeometry(legWingShape, {
-      depth: 0.018,
+      depth: 0.016,
       bevelEnabled: true,
-      bevelThickness: 0.008,
-      bevelSize: 0.008,
+      bevelThickness: 0.006,
+      bevelSize: 0.006,
       bevelSegments: 2,
     });
     this.wingTailPivot = new THREE.Group();
-    this.wingTailPivot.position.set(0, 0, 0.56);
+    this.wingTailPivot.position.set(0, -0.02, 0.62);
     const legWingMesh = new THREE.Mesh(legWingGeo, wingFabricMat);
     legWingMesh.rotation.x = -Math.PI / 2;
     this.wingTailPivot.add(legWingMesh);
     this.wingMembraneGroup.add(this.wingTailPivot);
 
-    // === COMPACT CARBON-FIBER TWIN-JET ROCKET PACK ===
-    const packShell = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.56), wingDarkMat);
-    packShell.position.set(0, 0.15, 0.06);
+    // === COMPACT CARBON-FIBER TWIN-JET ROCKET PACK (STRAPPED TO UPPER BACK / SHOULDER BLADES!) ===
+    const packShell = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.48), wingDarkMat);
+    packShell.position.set(0, 0.14, 0.26);
     this.wingMembraneGroup.add(packShell);
 
     const outerFlameMat = new THREE.MeshBasicMaterial({
       color: 0x00e5ff,
       transparent: true,
-      opacity: 0.7,
+      opacity: 0.72,
     });
     const innerFlameMat = new THREE.MeshBasicMaterial({
       color: 0xfff3c4,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.94,
     });
     const diamondMat = new THREE.MeshBasicMaterial({
       color: 0xff8c1a,
@@ -1158,11 +1161,11 @@ export class RiderRig {
     this.wingFlames = [];
     this.wingShockDiamonds = [];
 
-    for (const sx of [-0.19, 0.19]) {
+    for (const sx of [-0.16, 0.16]) {
       const nacelle = new THREE.Group();
-      nacelle.position.set(sx, 0.16, 0.14);
+      nacelle.position.set(sx, 0.15, 0.34);
 
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.098, 0.52, 12), turbineMat);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.084, 0.44, 12), turbineMat);
       body.rotation.x = Math.PI / 2;
       nacelle.add(body);
 
@@ -1281,41 +1284,41 @@ export class RiderRig {
     let lElbRx = 0.5, lElbRz = 0.1, rElbRx = 0.5, rElbRz = -0.1;
 
     if (isWingAir) {
-      // Dynamic, fluid aerodynamic wingsuit flight posture responding to pitch, dive, flare & carve!
+      // Authentic horizontal prone Riders Republic wingsuit posture — arms swept sleekly along the leading edge!
       const wpitch = game.wingPitch || 0; // +1 flare up, -1 fast dive
       const flareGlow = Math.min(1, (game.wingFlareBurstT || 0) / 0.7);
       const diveTuck = Math.max(0, -wpitch);
-      const flareArch = Math.max(0, wpitch) + flareGlow * 0.45;
-      const windWave = Math.sin(game.time * 18) * 0.03;
+      const flareArch = Math.max(0, wpitch) + flareGlow * 0.4;
+      const windWave = Math.sin(game.time * 18) * 0.025;
 
-      bodyRx = -Math.PI * 0.45 + flareArch * 0.12 - diveTuck * 0.08;
-      bodyY = 0.76 + flareArch * 0.06;
-      bodyZ = 0.48;
+      bodyRx = -Math.PI * 0.48 + flareArch * 0.1 - diveTuck * 0.07;
+      bodyY = 0.90 + flareArch * 0.04;
+      bodyZ = 0.78;
       hipsY = 0.86;
-      torsoRx = 0.08 + flareArch * 0.22 - diveTuck * 0.16;
-      torsoRy = -steer * 0.18;
-      torsoRz = -steer * 0.24;
-      headRx = 0.52 + flareArch * 0.22 - diveTuck * 0.14;
-      headRy = -steer * 0.3;
+      torsoRx = 0.04 + flareArch * 0.16 - diveTuck * 0.12;
+      torsoRy = -steer * 0.14;
+      torsoRz = -steer * 0.2;
+      headRx = 0.62 + flareArch * 0.18 - diveTuck * 0.14;
+      headRy = -steer * 0.26;
 
-      // Legs flex subtly into turns & arch gracefully on flare
-      lHipRx = 0.06 - flareArch * 0.18 + Math.max(0, steer) * 0.16 + windWave;
-      lHipRz = -0.14 - flareArch * 0.06 + diveTuck * 0.06;
-      rHipRx = 0.06 - flareArch * 0.18 + Math.max(0, -steer) * 0.16 - windWave;
-      rHipRz = 0.14 + flareArch * 0.06 - diveTuck * 0.06;
-      lKneeRx = -0.08 - diveTuck * 0.14 - Math.max(0, steer) * 0.2;
-      rKneeRx = -0.08 - diveTuck * 0.14 - Math.max(0, -steer) * 0.2;
+      // Legs extended straight back in a slight V framing the leg-wing membrane
+      lHipRx = 0.04 - flareArch * 0.12 + Math.max(0, steer) * 0.12 + windWave;
+      lHipRz = -0.14 - flareArch * 0.04 + diveTuck * 0.04;
+      rHipRx = 0.04 - flareArch * 0.12 + Math.max(0, -steer) * 0.12 - windWave;
+      rHipRz = 0.14 + flareArch * 0.04 - diveTuck * 0.04;
+      lKneeRx = -0.06 - diveTuck * 0.1 - Math.max(0, steer) * 0.14;
+      rKneeRx = -0.06 - diveTuck * 0.1 - Math.max(0, -steer) * 0.14;
 
-      // Arms tuck sleekly back in dives, spread wide & camber upward when flaring!
-      const armSpread = 1.28 + flareArch * 0.16 - diveTuck * 0.34;
-      lArmRx = 0.12 - diveTuck * 0.22 + flareArch * 0.16 - steer * 0.18;
-      lArmRy = diveTuck * 0.26 - flareArch * 0.12;
-      lArmRz = -armSpread + steer * 0.12;
-      rArmRx = 0.12 - diveTuck * 0.22 + flareArch * 0.16 + steer * 0.18;
-      rArmRy = -diveTuck * 0.26 + flareArch * 0.12;
-      rArmRz = armSpread + steer * 0.12;
-      lElbRx = 0.14 + diveTuck * 0.25; lElbRz = 0;
-      rElbRx = 0.14 + diveTuck * 0.25; rElbRz = 0;
+      // Arms swept out & slightly BACK along the exact leading edge of the batwing membranes (no T-pose!)
+      const armSpread = 1.08 + flareArch * 0.12 - diveTuck * 0.28;
+      lArmRx = -0.06 - diveTuck * 0.14 + flareArch * 0.1 - steer * 0.12;
+      lArmRy = 0.18 + diveTuck * 0.22 - flareArch * 0.08;
+      lArmRz = -armSpread + steer * 0.1;
+      rArmRx = -0.06 - diveTuck * 0.14 + flareArch * 0.1 + steer * 0.12;
+      rArmRy = -0.18 - diveTuck * 0.22 + flareArch * 0.08;
+      rArmRz = armSpread + steer * 0.1;
+      lElbRx = 0.12 + diveTuck * 0.18; lElbRz = 0;
+      rElbRx = 0.12 + diveTuck * 0.18; rElbRz = 0;
     } else if (isBike) {
       // Aggressive forward-leaning downhill MTB attack stance with hands reaching FORWARD to handlebars!
       // (Note: arms hang along -Y, so POSITIVE rotation.x swings arms & bends elbows FORWARD toward -Z!)
@@ -1432,10 +1435,10 @@ export class RiderRig {
       const diveTuck = Math.max(0, -wpitch);
       const flareBloom = Math.max(0, wpitch) * 0.14 + flareGlow * 0.18;
 
-      const targetWingSpan = isWingAir ? Math.max(0.76, 1.0 + flareBloom - diveTuck * 0.22) : 0.44;
-      const targetWingRx = isWingAir ? flareBloom * 0.25 - diveTuck * 0.14 : Math.PI * 0.46;
-      const targetWingY = isWingAir ? 0.76 : 1.02;
-      const targetWingZ = isWingAir ? 0.12 : 0.24;
+      const targetWingSpan = isWingAir ? Math.max(0.8, 1.0 + flareBloom - diveTuck * 0.2) : 0.42;
+      const targetWingRx = isWingAir ? flareBloom * 0.16 - diveTuck * 0.1 : Math.PI * 0.46;
+      const targetWingY = isWingAir ? 0.96 + flareBloom * 0.04 : 1.12;
+      const targetWingZ = isWingAir ? -0.62 : 0.16;
       this.wingMembraneGroup.scale.x += (targetWingSpan - this.wingMembraneGroup.scale.x) * poseLerp;
       this.wingMembraneGroup.rotation.x += (targetWingRx - this.wingMembraneGroup.rotation.x) * poseLerp;
       this.wingMembraneGroup.position.y += (targetWingY - this.wingMembraneGroup.position.y) * poseLerp;
