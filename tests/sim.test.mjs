@@ -670,6 +670,12 @@ test('Long Exclusive Sport Zones offer varied 5-move pools, Butter/Turbo pads, a
   assert.ok(evs.some((e) => e.type === 'wingFlare'), 'Dive-to-Flare should fire wingFlare event');
   assert.ok(gw.wingFlareBurstT > 0.5, 'Dive-to-Flare should activate sustained wingFlareBurstT');
   assert.ok(gw.speed >= preFlareSpeed + 12, `Dive-to-Flare should deliver major speed surge (${preFlareSpeed.toFixed(1)} -> ${gw.speed.toFixed(1)})`);
+
+  // Verify Open Freeride zones accommodate ALL 4 vehicles simultaneously (sky events + butter pad + smash crates)
+  const freerideSky = [...skyEventsSeen.values()].filter((e) => !game.terrain.getZoneInfo(e.s).isExclusive);
+  const freeridePads = [...padsSeen.values()].filter((p) => !game.terrain.getZoneInfo(p.s).isExclusive);
+  assert.ok(freerideSky.length >= 2, `Open Freeride must include overhead Wingsuit Sky Events, got ${freerideSky.length}`);
+  assert.ok(freeridePads.length >= 1, `Open Freeride must include Snowboard Butter Pads, got ${freeridePads.length}`);
 });
 
 

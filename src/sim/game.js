@@ -519,7 +519,7 @@ export class ApexGame {
     const veh = this.getVehicleSpec();
     const surfaceSyn = SYNERGY[biome.surface]?.[this.vehicle] ?? 1.0;
     const tierSpeed = (biomeInfo.tier - 1) * PHYSICS.tierSpeedBonus;
-    this.inLull = this.mode === 'ground' && !!this.course.isInLull?.(this.s);
+    this.inLull = (this.mode === 'ground' || this.vehicle === 'wing') && !!this.course.isInLull?.(this.s);
     const lullMul = this.inLull ? PHYSICS.lullCruiseMul : 1.0;
     const targetCruise = (veh.baseTopSpeed + tierSpeed) * surfaceSyn * lullMul;
     const flareAdd = this.vehicle === 'wing' && this.wingFlareBurstT > 0 ? 16 : 0;

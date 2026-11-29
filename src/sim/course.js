@@ -179,6 +179,7 @@ export class CourseGenerator {
     if (this.setIndex === 0) {
       this.setIndex++;
       this._spawnSlalom(this.cursorS, 1);
+      this._spawnSkyEvent('target', 76, 0, 11.2);
       this._spawnTripleFork(TRACK.firstForkS, false);
       this.cursorS = TRACK.firstForkS + 85;
       return;
@@ -401,11 +402,15 @@ export class CourseGenerator {
     }
 
     // =========================================================================
-    // 5. OPEN FREERIDE ZONES (any ride shines! Varied flow -> open tuck -> big moment)
+    // 5. OPEN FREERIDE ZONES — True Multi-Sport Playground where ALL 4 rides shine!
+    //    - Ski: Yellow-beam slalom & carve lines   - Board: Butter Pad + kickers/rails
+    //    - MTB Bike: Off-line smash crates + Turbo Pad + rollers
+    //    - Wingsuit: Elevated overhead Thermal / Sky-Target Orb / Sky Needle (zero ground clutter!)
     // =========================================================================
     const phrase = this._pickPhrase();
+    const freerideDir = this.betweenIndex % 2 === 0 ? 1 : -1;
 
-    // A. Varied flow features (never the same type twice in a row, never a kicker right after a landing)
+    // A. Varied ground flow features (never the same type twice in a row, never a kicker right after landing)
     let lastKind = 'kicker';
     for (let i = 0; i < phrase.flow; i++) {
       let kind;
@@ -424,11 +429,38 @@ export class CourseGenerator {
       s += len;
     }
 
-    // B. Open tuck lull — clean snow, a guiding shard line, and a speed build so the next hit is BIG
+    // B. Open Freeride breather — clean speed-build + dedicated optional lines for EVERY vehicle!
     const lullLen = Math.round(phrase.lull);
     if (!this._blocked(s, lullLen)) {
       this.lulls.push({ id: this.nextId++, s: s + 8, sEnd: s + lullLen });
       this._spawnTuckTrail(s + 14, lullLen - 20);
+
+      // Snowboard line: glowing Butter Pad on left/right flank (doesn't block center tuck)
+      this._spawnPad('butter', s + 16, -6.2 * freerideDir, 28, 7.2);
+
+      // MTB Bike line: 2 off-line destructible smash crates on the opposite flank -> Smash Rampage!
+      for (let c = 0; c < 2; c++) {
+        this.obstacles.push({
+          id: this.nextId++,
+          kind: 'crate',
+          s: s + 20 + c * 18,
+          u: 7.4 * freerideDir,
+          radius: 1.55,
+          height: 2.2,
+          destructible: true,
+          smashed: false,
+          nearMissed: false,
+        });
+      }
+
+      // Wingsuit sky layer (high overhead at h=10-13m, zero clutter for ground riders!):
+      // Alternates Thermal + Sky-Target Orb and Twin-Spire Sky Needle so flying through Freeride is a blast!
+      if (this.setIndex % 2 === 0) {
+        this._spawnSkyEvent('thermal', s + 16, 2.5 * freerideDir, 9.0);
+        this._spawnSkyEvent('target', s + Math.min(lullLen - 8, 70), -3.2 * freerideDir, 13.0);
+      } else {
+        this._spawnSkyEvent('needle', s + Math.round(lullLen * 0.45), 0, 11.2, { gapWidth: 10.6 });
+      }
     }
     s += lullLen;
 
