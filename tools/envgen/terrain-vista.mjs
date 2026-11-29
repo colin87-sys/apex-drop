@@ -164,17 +164,19 @@ function hero(list, type, az, r, H, Rr, n, rot, id, extra = {}) {
 const LAYOUT = {
   alpine() {
     const L = [];
-    // layer 3: the hero range at the back (faceted peaks, snow faces)
-    hero(L, 'peak', 19, 3900, 1550, 2000, 4, 0.4, 1);
-    hero(L, 'peak', 32, 4600, 1150, 1700, 3, 1.3, 2);
-    hero(L, 'peak', 44, 5100, 1000, 1600, 4, 2.2, 3);
-    hero(L, 'peak', -24, 4900, 1050, 1800, 4, 0.9, 4);
-    hero(L, 'peak', -6, 5300, 850, 1500, 3, 2.7, 5);
-    ring(L, 'peak', -170, 170, 4600, 5300, 22, 650, 1000, { n: 3, aspect: 1.7 }, 100);
-    // layer 2: rounded middle range
-    ring(L, 'dome', -175, 175, 2600, 3300, 26, 330, 520, { aspect: 3.4, stretch: 1.5 }, 200);
-    // layer 1: low forested hills
-    ring(L, 'dome', -175, 175, 1350, 1900, 22, 150, 240, { aspect: 4.2, stretch: 1.4 }, 300);
+    // layer 3: the hero range at the back (faceted peaks, crisp aretes: lit gold / shadow blue faces)
+    hero(L, 'peak', 19, 3900, 1550, 1800, 4, 0.4, 1, { bevel: 40 });
+    hero(L, 'peak', 32, 4600, 1150, 1500, 3, 1.3, 2, { bevel: 40 });
+    hero(L, 'peak', 44, 5100, 1000, 1400, 4, 2.2, 3, { bevel: 40 });
+    hero(L, 'peak', -24, 4900, 1050, 1600, 4, 0.9, 4, { bevel: 40 });
+    hero(L, 'peak', -6, 5300, 850, 1300, 3, 2.7, 5, { bevel: 40 });
+    ring(L, 'peak', -170, 170, 4600, 5300, 24, 650, 1000, { n: 3, aspect: 1.5, bevel: 40 }, 100);
+    // shoulder peaks in front of the heroes: a jagged saw-tooth skyline
+    ring(L, 'peak', -70, 80, 3500, 4300, 18, 480, 820, { n: 3, aspect: 1.25, bevel: 32 }, 150);
+    // layer 2: jagged middle range
+    ring(L, 'peak', -175, 175, 2600, 3300, 30, 300, 560, { n: 3, aspect: 1.5, bevel: 30 }, 200);
+    // layer 1: low chunky forested peaks
+    ring(L, 'peak', -175, 175, 1350, 1900, 26, 150, 260, { n: 3, aspect: 2.1, bevel: 26 }, 300);
     return L;
   },
   canyon() {
@@ -213,9 +215,9 @@ const LAYOUT = {
     ])
       hero(L, 'peak', az, r, H, Rr, n, rot, id);
     ring(L, 'peak', 80, 330, 4500, 5300, 16, 600, 900, { n: 3, aspect: 1.8 }, 1000);
-    // rounded middle range, lower toward the sun (left)
-    ring(L, 'dome', -175, 175, 2500, 3200, 24, 260, 430, { aspect: 3.4, stretch: 1.5 }, 1100);
-    ring(L, 'dome', -175, 175, 1300, 1900, 20, 120, 200, { aspect: 4.2, stretch: 1.4 }, 1200);
+    // jagged middle range, lower toward the sun (left)
+    ring(L, 'peak', -175, 175, 2500, 3200, 26, 260, 460, { n: 3, aspect: 1.6, bevel: 30 }, 1100);
+    ring(L, 'peak', -175, 175, 1300, 1900, 22, 120, 220, { n: 3, aspect: 2.2, bevel: 26 }, 1200);
     return L;
   },
 };
@@ -331,7 +333,7 @@ function build(biome) {
       hU16[v] = clamp(Math.round((h - H_MIN) / H_STEP), 0, 65535);
       // normals over a stencil about one ring wide: creases then turn over 2-3 vertices, so the
       // shader's toon band draws a clean edge instead of a staircase along the triangle diagonals
-      const e = clamp(r * 0.03, 30, 140);
+      const e = clamp(r * 0.02, 22, 100);
       const hx = (shape(x + e, f) - shape(x - e, f)) / (2 * e);
       const hf = (shape(x, f + e) - shape(x, f - e)) / (2 * e);
       // world: x right, -Z forward => dy/dz = -hf
@@ -373,7 +375,7 @@ function build(biome) {
       let veg = 0;
       let water = 0;
       if (biome === 'alpine' || biome === 'sunset') {
-        const line = (biome === 'alpine' ? 560 : 520) + 90 * n2;
+        const line = (biome === 'alpine' ? 440 : 480) + 90 * n2;
         // wide transitions (2-3 vertices): the shader thresholds them into clean edges without
         // the polar grid's staircase
         const high = smoothstep(line - 90, line + 90, h);
