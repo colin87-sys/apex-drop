@@ -1,0 +1,37 @@
+<!doctype html><html><body style="margin:0;background:#dfe3ea"><script type="module">
+// Round-trip check for the Blender clip prototype: samples the exported clip, retargets it onto the game joints,
+// compares with the authored angles, and renders an 8-frame strip on a toy rider. Open via the vite dev server.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { TOY_BONES, TOY_PARENT, TOY_REST, TOY_BIND_ROT } from '/src/render/toy/rig.js';
+import { loadToyPart, buildToyRider } from '/src/render/toy/toyRider.js';
+const spec = await (await fetch('/plans/rider-animation/proto/blender-clip/board_land_hard.spec.json')).json();
+const gltf = await new GLTFLoader().loadAsync('/plans/rider-animation/proto/blender-clip/board_land_hard.glb');
+const clip = gltf.animations[0];
+const scene0 = gltf.scene; scene0.updateMatrixWorld(true);
+const node = (b) => scene0.getObjectByName(b);
+// game-side bind world (our joints)
+const fk = (rot, hipsY) => { const W = {}; for (const b of TOY_BONES) { const p = TOY_PARENT[b]; const pos = new THREE.Vector3(...TOY_REST[b]); if (b === 'hips') pos.y = hipsY; const L = new THREE.Matrix4().compose(pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(...(rot[b] || [0,0,0]), 'XYZ')), new THREE.Vector3(1,1,1)); W[b] = p ? W[p].clone().multiply(L) : L; } return W; };
+const Jb = fk(Object.fromEntries(TOY_BONES.map(b => [b, TOY_BIND_ROT[b] || [0,0,0]])), TOY_REST.hips[1]);
+const Kp = {}; for (const b of TOY_BONES) Kp[b] = node(b).matrixWorld.clone().invert().multiply(Jb[b]);
+const mixer = new THREE.AnimationMixer(scene0); { const a = mixer.clipAction(clip); a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; a.play(); }
+function sample(t) { mixer.setTime(Math.min(t, clip.duration - 1e-4)); scene0.updateMatrixWorld(true); const J = {}, out = {}; for (const b of TOY_BONES) { J[b] = node(b).matrixWorld.clone().multiply(Kp[b]); const p = TOY_PARENT[b]; const L = p ? J[p].clone().invert().multiply(J[b]) : J[b].clone(); const pos = new THREE.Vector3(), q = new THREE.Quaternion(); L.decompose(pos, q, new THREE.Vector3()); out[b] = { q, pos }; } return out; }
+let maxErr = 0, maxHip = 0; const per = {}; const names = []; scene0.traverse(o => names.push(o.name + (o.isBone ? '(b)' : '') + ':' + o.rotation.toArray().slice(0,3).map(x=>x.toFixed(2)).join(',')));
+for (const k of spec.keys) { const s = sample(k.f / spec.fps); for (const b of TOY_BONES) { const qe = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(k.rot[b] || [0,0,0]), 'XYZ')); const e = s[b].q.angleTo(qe); maxErr = Math.max(maxErr, e); per[k.f + ':' + b] = +(e * 57.3).toFixed(1); } maxHip = Math.max(maxHip, Math.abs(s.hips.pos.y - k.hipsY)); }
+// render a strip on the toy rider
+const parts = ['toy_head_shark','toy_top_shark','toy_bottom_shark','toy_feet_shark'];
+const loaded = await Promise.all(parts.map(p => loadToyPart(`/assets/toy/${p}.glb`)));
+const N = 8, cell = 220; const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(N * cell, cell); r.setPixelRatio(1); r.outputColorSpace = THREE.SRGBColorSpace; document.body.appendChild(r.domElement);
+const sc = new THREE.Scene(); sc.background = new THREE.Color('#dfe3ea'); const sun = new THREE.DirectionalLight('#fff', 2.3); sun.position.set(3, 6, 4); sc.add(sun, new THREE.HemisphereLight('#cde', '#887', 1.3));
+const dur = clip.duration;
+for (let i = 0; i < N; i++) {
+  const root = new THREE.Group(); root.position.x = i * 2.0; root.rotation.y = Math.PI / 2; sc.add(root);
+  const joints = {}; for (const b of TOY_BONES) joints[b] = new THREE.Group(); for (const b of TOY_BONES) (TOY_PARENT[b] ? joints[TOY_PARENT[b]] : root).add(joints[b]);
+  buildToyRider(loaded, { joints, root, key: parts.join('|') });
+  const s = sample(dur * i / (N - 1)); for (const b of TOY_BONES) { joints[b].quaternion.copy(s[b].q); if (b === 'hips') joints[b].position.copy(s[b].pos); }
+}
+sc.updateMatrixWorld(true);
+const cam = new THREE.OrthographicCamera(-1.0, N * 2.0 - 1.0, 1.15, -1.05, 0.1, 50); cam.position.set(0, 1, 10); cam.lookAt(0, 1, 0);
+r.render(sc, cam);
+window.__previewDone = { clip: clip.name, dur: +dur.toFixed(3), tracks: clip.tracks.length, maxRotErrDeg: +(maxErr * 180 / Math.PI).toFixed(4), maxHipErr: +maxHip.toFixed(5), per, names, tracks0: clip.tracks.map(t => t.name).slice(0, 6) };
+</script></body></html>

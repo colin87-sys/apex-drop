@@ -1,5 +1,7 @@
 // APEX DROP — which toy part files a rider outfit uses. Themes map here as their toy parts land;
 // anything not mapped yet falls back to the base helmet / hoodie / cargo / boots.
+import { animV2Enabled } from '../anim/flags.js';
+
 export const TOY_BASE_PATH = './assets/toy/';
 
 export const TOY_BASE_PARTS = {
@@ -26,6 +28,8 @@ export const TOY_THEMES = {
 
 /** Opt in with ?toy=1 (remembered) and out with ?toy=0 while the toy themes are being built; a build can default it on. */
 export function toyRidersEnabled() {
+  // the new animator (?anim=2) is built on the toy rig, so it brings the toy riders with it
+  if (animV2Enabled()) return true;
   try {
     const q = new URLSearchParams(globalThis.location?.search || '');
     if (q.has('toy')) {
