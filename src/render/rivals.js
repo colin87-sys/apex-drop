@@ -335,8 +335,13 @@ export class RivalPackView {
       }
     }
 
-    // Sort closest first so the 8 nearest bots always get full Hero LOD meshes
-    vis.sort((a, b) => a.distSq - b.distSq);
+    // Sort closest first, prioritizing real human players for the 8 Hero LOD detailed slots!
+    vis.sort((a, b) => {
+      if (Boolean(a.r.isHuman) !== Boolean(b.r.isHuman)) {
+        return a.r.isHuman ? -1 : 1;
+      }
+      return a.distSq - b.distSq;
+    });
 
     const heroCount = Math.min(HERO_POOL_SIZE, vis.length);
 

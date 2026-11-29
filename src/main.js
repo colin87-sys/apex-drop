@@ -15,6 +15,7 @@ import { SynthAudio } from './audio/synthAudio.js';
 import { InputController } from './input/controls.js';
 import { ApexHud } from './ui/hud.js';
 import { ProgressionStore } from './meta/progression.js';
+import { getUrlRoomCode, MultiplayerClient } from './net/multiplayer.js';
 
 const STORAGE_KEY = 'apexdrop.best.v1';
 
@@ -97,8 +98,9 @@ let uiState = 'title'; // 'title' | 'play' | 'pause' | 'results'
 const progression = new ProgressionStore();
 let bestScore = Math.max(loadBest(), progression.bestScore || 0);
 let pbRecordBroken = false;
+const urlRoomCode = getUrlRoomCode();
 let selectedVehicle = 'board';
-let selectedMode = 'mass32'; // 'mass32' | 'mass64' | 'solo'
+let selectedMode = urlRoomCode ? 'live' : 'mass32'; // 'mass32' | 'mass64' | 'live' | 'solo'
 let runSeed = 1337;
 
 function getModeOpts(mode = selectedMode) {
@@ -117,6 +119,13 @@ const particles = new ParticleSystem(scene);
 const chaseCam = new ChaseCamera(camera);
 const audio = new SynthAudio();
 const controls = new InputController(canvas);
+const mp = new MultiplayerClient({
+  onStatusChange: (info) => {
+    if (selectedMode === 'live') {
+      hud.setMultiplayerStatus(info);
+    }
+  },
+});
 
 function applyRiderLivery(livery) {
   if (!livery) return;
@@ -143,10 +152,40 @@ const hud = new ApexHud(app, {
   },
   onSelectMode: (mode) => {
     selectedMode = mode || 'mass32';
-    game.reset(selectedVehicle, runSeed, getModeOpts(selectedMode));
-    rivalsView.update(game, 0.016);
+    if (selectedMode === 'live') {
+      hud.setMultiplayerStatus({ status: 'connecting' });
+      mp.connect(urlRoomCode).then((res) => {
+        if (res && res.ok && res.seed) {
+          runSeed = res.seed;
+        }
+        game.reset(selectedVehicle, runSeed, getModeOpts(selectedMode));
+        rivalsView.update(game, 0.016);
+      });
+    } else {
+      mp.disconnect();
+      hud.setMultiplayerStatus({ hidden: true });
+      game.reset(selectedVehicle, runSeed, getModeOpts(selectedMode));
+      rivalsView.update(game, 0.016);
+    }
     audio.unlock();
     audio.playSwap(true);
+  },
+  onCopyInvite: () => {
+    const shareUrl = mp.getShareUrl() || window.location.href;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(shareUrl).catch(() => {});
+    }
+    hud.setMultiplayerStatus({ status: 'copied' });
+    setTimeout(() => {
+      if (selectedMode === 'live') {
+        hud.setMultiplayerStatus({
+          status: mp.status,
+          roomId: mp.roomId,
+          humans: mp.humanCount,
+          maxHumans: mp.maxHumans,
+        });
+      }
+    }, 1800);
   },
   onSelectLivery: (livery) => {
     progression.selectLivery(livery.id);
@@ -190,7 +229,13 @@ controls.isGameplayActive = () => uiState === 'play';
 
 hud.setBestScore(bestScore);
 hud.setProgression(progression);
+hud.setSelectedMode(selectedMode);
 hud.setState('title');
+if (selectedMode === 'live') {
+  mp.connect(urlRoomCode).then((res) => {
+    if (res && res.ok && res.seed) runSeed = res.seed;
+  });
+}
 
 controls.onPauseToggle = () => {
   if (uiState === 'play') togglePause();
@@ -221,7 +266,10 @@ function startRun(vehId = selectedVehicle) {
   selectedVehicle = vehId;
   pbRecordBroken = false;
   lastOvertakeSfxT = -1;
-  runSeed = ((Date.now() ^ (Math.random() * 65535)) & 0xffff) || 1337;
+  runSeed =
+    selectedMode === 'live' && mp.seed
+      ? mp.seed
+      : ((Date.now() ^ (Math.random() * 65535)) & 0xffff) || 1337;
   game.reset(selectedVehicle, runSeed, getModeOpts(selectedMode));
   tracks.clear();
   world.terrain = game.terrain;
@@ -622,6 +670,9 @@ function frame(now) {
       hud.showToast('★ NEW DISTANCE RECORD!', '#ffd000', true);
     }
 
+    if (selectedMode === 'live') {
+      mp.syncIntoGame(game, rawDt);
+    }
     world.update(game, rawDt);
     rider.update(game, rawDt);
     rivalsView.update(game, rawDt);

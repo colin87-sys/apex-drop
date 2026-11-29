@@ -332,10 +332,15 @@ export class ApexHud {
 
             <div class="apx-title-actions">
               <div class="apx-mode-toggle" id="apx-mode-toggle" role="group" aria-label="Race Mode">
-                <button type="button" class="apx-mode-btn selected" data-mode="mass32" title="Riders Republic-style 32-Rider Mass Race">MASS 32</button>
-                <button type="button" class="apx-mode-btn" data-mode="mass64" title="64-Rider Mega Mass Race (GPU Instanced)">MEGA 64</button>
+                <button type="button" class="apx-mode-btn selected" data-mode="mass32" title="32-Rider Mass Drop (Competitive Bots)">MASS 32</button>
+                <button type="button" class="apx-mode-btn" data-mode="mass64" title="64-Rider Mega Mass Drop">MEGA 64</button>
+                <button type="button" class="apx-mode-btn" data-mode="live" title="Live Multiplayer Lobby (Auto-Scales 32-Player Rooms + Bot Backfill)">LIVE</button>
                 <button type="button" class="apx-mode-btn" data-mode="solo" title="Classic 4-Rival Freeride">SOLO</button>
               </div>
+              <button type="button" id="apx-mp-chip" class="apx-mp-chip hidden" title="Click to copy invite link for friends">
+                <span class="apx-mp-dot"></span>
+                <span id="apx-mp-text">LIVE LOBBY</span>
+              </button>
               <button id="apx-btn-play" class="apx-primary-btn">DROP IN &nbsp;▸</button>
             </div>
           </div>
@@ -476,6 +481,8 @@ export class ApexHud {
       resXpText: this.layer.querySelector('#apx-res-xp-text'),
       resUnlock: this.layer.querySelector('#apx-res-unlock'),
       resMissions: this.layer.querySelector('#apx-res-missions'),
+      mpChip: this.layer.querySelector('#apx-mp-chip'),
+      mpText: this.layer.querySelector('#apx-mp-text'),
       btnMute: this.layer.querySelector('#apx-btn-mute'),
     };
 
@@ -501,6 +508,12 @@ export class ApexHud {
         if (this.cb.onSelectMode) this.cb.onSelectMode(mode);
       });
     });
+
+    if (this.el.mpChip) {
+      this.el.mpChip.addEventListener('click', () => {
+        if (this.cb.onCopyInvite) this.cb.onCopyInvite();
+      });
+    }
 
     this.layer.querySelector('#apx-btn-play').addEventListener('click', () => this.cb.onPlay(this.selectedStartVehicle));
     this.layer.querySelector('#apx-btn-pause').addEventListener('click', () => this.cb.onPause());
@@ -644,6 +657,34 @@ export class ApexHud {
 
   setBestScore(best) {
     this.el.bestPill.textContent = `BEST: ${Math.round(best).toLocaleString()} PTS`;
+  }
+
+  setSelectedMode(mode) {
+    this.selectedMode = mode || 'mass32';
+    this.layer.querySelectorAll('.apx-mode-btn').forEach((b) => {
+      b.classList.toggle('selected', b.dataset.mode === this.selectedMode);
+    });
+  }
+
+  setMultiplayerStatus(info) {
+    if (!this.el.mpChip || !this.el.mpText) return;
+    if (!info || info.hidden) {
+      this.el.mpChip.classList.add('hidden');
+      return;
+    }
+    this.el.mpChip.classList.remove('hidden', 'connected', 'warn');
+    if (info.status === 'connected') {
+      this.el.mpChip.classList.add('connected');
+      this.el.mpText.textContent = `${info.roomId} · ${info.humans}/${info.maxHumans} LIVE · COPY LINK`;
+    } else if (info.status === 'connecting') {
+      this.el.mpText.textContent = 'CONNECTING LOBBY…';
+    } else if (info.status === 'copied') {
+      this.el.mpChip.classList.add('connected');
+      this.el.mpText.textContent = '✓ INVITE LINK COPIED!';
+    } else {
+      this.el.mpChip.classList.add('warn');
+      this.el.mpText.textContent = 'SERVER NOT DEPLOYED · BOT PACK';
+    }
   }
 
   setProgression(prog) {

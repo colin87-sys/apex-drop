@@ -1710,7 +1710,9 @@ export class ApexGame {
       const prevRivalS = r.s;
       const chasm = this.terrain.getChasmInfo(r.s);
 
-      if (r.downedT > 0) {
+      if (r.isHuman) {
+        // Remote human rider: s, u, h, speed, vehicle are driven smoothly by MultiplayerClient!
+      } else if (r.downedT > 0) {
         r.downedT = Math.max(0, r.downedT - dt);
         r.boosting = false;
         r.speed = Math.max(12, r.speed - 25 * dt);

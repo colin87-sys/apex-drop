@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApexGame } from '../src/sim/game.js';
 import { TICK, TRACK, VEHICLES } from '../src/sim/constants.js';
+import { MultiplayerClient } from '../src/net/multiplayer.js';
 
 function stepFrames(game, frames, input = {}) {
   const allEvents = [];
@@ -721,6 +722,37 @@ test('Mass Drop mode spawns 32/64-rider packs, auto-swaps vehicles by zone, trac
   assert.equal(summary.bestRacePos, 1);
   assert.ok(summary.racePos >= 1 && summary.racePos <= 2);
 });
+
+test('MultiplayerClient syncs remote human riders with smooth interpolation and automatic bot backfill to 32 riders', () => {
+  const game = new ApexGame({ seed: 777, vehicle: 'board', massDrop: true, packSize: 32 });
+  const mp = new MultiplayerClient({ serverUrl: '' });
+  mp.playerId = 'P1';
+
+  // Server sends 3 live players (P1 = local, P2 & P3 = remote humans)
+  mp.applySnapshot(
+    [
+      ['P1', 'LOCAL', '#00d4ff', 10, 0, 0, 0, 35, 'board', 0, 0],
+      ['P2', 'TWITTER-PRO', '#ff2e93', 240, -3.5, 0, 0, 58, 'ski', 1, 0],
+      ['P3', 'MOBILE-ACE', '#38f57b', 180, 4.2, 6.5, 0, 62, 'wing', 1, 0],
+    ],
+    3
+  );
+  assert.equal(mp.remotePlayers.size, 2, 'Should track 2 remote human players');
+  assert.equal(mp.humanCount, 3, 'Should reflect 3 total live humans');
+
+  mp.syncIntoGame(game, 1 / 60);
+  assert.equal(game.rivals.length, 31, 'Total rivals should backfill cleanly to 31 (2 humans + 29 bots = 32 riders)');
+  const humansInGame = game.rivals.filter((r) => r.isHuman);
+  assert.equal(humansInGame.length, 2, 'Both remote human riders should be present in game.rivals');
+  assert.equal(humansInGame[0].name, 'TWITTER-PRO');
+  assert.equal(humansInGame[1].vehicle, 'wing');
+
+  // Stepping the simulation must NOT overwrite human rider vehicle/AI coordinates
+  const prevHumanS = humansInGame[0].s;
+  stepFrames(game, 5, {});
+  assert.equal(humansInGame[0].s, prevHumanS, 'game.step() must preserve network-driven human coordinates');
+});
+
 
 
 

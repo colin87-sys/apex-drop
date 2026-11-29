@@ -1,0 +1,13 @@
+name = "apex-drop-mp"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+[durable_objects]
+bindings = [
+  { name = "MATCHMAKER", class_name = "MatchmakerDO" },
+  { name = "RACE_ROOM", class_name = "RaceRoomDO" }
+]
+
+[[migrations]]
+tag = "v1"
+new_classes = ["MatchmakerDO", "RaceRoomDO"]

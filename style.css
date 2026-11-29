@@ -2727,3 +2727,43 @@ body,
   }
 }
 
+.apx-mp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 229, 255, 0.45);
+  background: rgba(8, 18, 34, 0.85);
+  color: #dff6ff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.apx-mp-chip .apx-mp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #ffb800;
+}
+
+.apx-mp-chip.connected {
+  border-color: rgba(56, 245, 123, 0.7);
+  box-shadow: 0 0 12px rgba(56, 245, 123, 0.3);
+}
+
+.apx-mp-chip.connected .apx-mp-dot {
+  background: #38f57b;
+  box-shadow: 0 0 8px #38f57b;
+}
+
+.apx-mp-chip.warn {
+  border-color: rgba(255, 184, 0, 0.55);
+  color: #ffe399;
+}
+
+
