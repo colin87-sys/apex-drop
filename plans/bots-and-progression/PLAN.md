@@ -417,7 +417,7 @@ Per race, appended to a ring buffer of the last 50 races in localStorage, export
 
 | # | Choice | Recommendation |
 |---|---|---|
-| C1 | Give Mass Drop a finish line (3 biome cycles, about 2 to 2.5 min, or 1 long cycle after course phase 2) and keep Endless as its own mode, or keep Mass Drop endless with checkpoints at the end of each cycle | **Finish line.** "1st" only means something if the race ends |
+| C1 | Give Mass Drop a finish line (3 biome cycles, about 2 to 2.5 min, or 1 long cycle after course phase 2) and keep Endless as its own mode, or keep Mass Drop endless with checkpoints at the end of each cycle | **Decided 2026-11-29: finish line, 3 biome cycles first.** Revisit 1 long cycle after playtesting |
 | C2 | In a race, a wipeout at 0 shields costs time instead of ending the run | **Yes.** Endless keeps today's rule |
 | C3 | Difficulty: Auto by default with Chill, Pro and Apex overrides | **Yes** |
 | C4 | Keep every current outfit free; rewards are new colourways, trails, titles and tag frames | **Yes.** Locking free things feels bad |
@@ -439,7 +439,7 @@ Per race, appended to a ring buffer of the last 50 races in localStorage, export
 | 5 | Goals v2, Daily Drop, rematch ghost, mastery, medals, prestige, reward catalogue | `src/meta/progression.js`, `src/meta/rewards.js`, `src/meta/customization.js` (append colourways) | Goals and rewards tests; telemetry shows second-race rate |
 | 6 | Optional: seasons, shared Daily Drop leaderboard (server) | `server/`, `server-node/` | Needs a separate go-ahead |
 
-Phases 0 and 1 don't depend on any choice and can start straight away. Phase 2 waits for C1 and C2.
+Phases 0 and 1 don't depend on any choice and can start straight away. Phase 2 waits for C2 (C1 is decided: 3 biome cycles).
 
 ---
 
