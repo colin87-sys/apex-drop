@@ -1,0 +1,259 @@
+// APEX DROP — Free-Tier Cloud Multiplayer Server (Node.js + ws for Render.com)
+// Auto-scales multiple 32-player Mass Drop lobbies (PUB-1, PUB-2, ...) + private ?room=CODE rooms!
+
+import http from 'node:http';
+import { WebSocketServer } from 'ws';
+
+const PORT = Number(process.env.PORT) || 8787;
+const MAX_HUMANS_PER_ROOM = 32;
+const BROADCAST_MS = 66; // ~15 Hz batched snapshots
+const IDLE_TIMEOUT_MS = 18_000;
+
+const PALETTE = [
+  '#38f57b', '#ff2e93', '#00d4ff', '#ffc400', '#ff6b2b', '#b967ff',
+  '#10e88a', '#ff4d6d', '#38bdf8', '#facc15', '#fb923c', '#e879f9',
+];
+
+function sanitizeRoomId(raw) {
+  return String(raw || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 18);
+}
+
+/** @type {Map<string, { id: string, seed: number, nextSeq: number, players: Map<string, any> }>} */
+const rooms = new Map();
+let nextPublicNum = 1;
+
+function getOrCreateRoom(roomId) {
+  let room = rooms.get(roomId);
+  if (!room) {
+    room = {
+      id: roomId,
+      seed: Math.floor(1000 + Math.random() * 60000),
+      nextSeq: 1,
+      players: new Map(),
+    };
+    rooms.set(roomId, room);
+  }
+  return room;
+}
+
+function pickPublicRoom() {
+  let best = null;
+  for (const room of rooms.values()) {
+    if (!room.id.startsWith('PUB-')) continue;
+    if (room.players.size < MAX_HUMANS_PER_ROOM) {
+      if (!best || room.players.size > best.players.size) {
+        best = room;
+      }
+    }
+  }
+  if (!best) {
+    const newId = `PUB-${nextPublicNum++}`;
+    best = getOrCreateRoom(newId);
+  }
+  return best;
+}
+
+function sendJson(res, data, status = 200) {
+  res.writeHead(status, {
+    'Content-Type': 'application/json',
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type',
+  });
+  res.end(JSON.stringify(data));
+}
+
+const server = http.createServer((req, res) => {
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type',
+    });
+    res.end();
+    return;
+  }
+
+  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+
+  if (url.pathname === '/health') {
+    return sendJson(res, { ok: true });
+  }
+
+  if (url.pathname === '/api/matchmake') {
+    const room = pickPublicRoom();
+    return sendJson(res, {
+      roomId: room.id,
+      humans: room.players.size,
+      maxHumans: MAX_HUMANS_PER_ROOM,
+    });
+  }
+
+  if (url.pathname === '/api/status') {
+    let online = 0;
+    const lobbies = [];
+    for (const room of rooms.values()) {
+      if (room.players.size === 0) continue;
+      online += room.players.size;
+      if (room.id.startsWith('PUB-')) {
+        lobbies.push({ id: room.id, count: room.players.size, max: MAX_HUMANS_PER_ROOM });
+      }
+    }
+    return sendJson(res, { online, lobbies });
+  }
+
+  return sendJson(res, {
+    service: 'apex-drop-mp-node',
+    status: 'ok',
+    endpoints: ['/api/matchmake', '/api/status', '/ws/room/:roomId'],
+  });
+});
+
+const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+
+server.on('upgrade', (req, socket, head) => {
+  const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  if (!url.pathname.startsWith('/ws/room/')) {
+    socket.destroy();
+    return;
+  }
+
+  const rawId = decodeURIComponent(url.pathname.slice('/ws/room/'.length));
+  const roomId = sanitizeRoomId(rawId) || 'PUB-1';
+  const room = getOrCreateRoom(roomId);
+
+  if (room.players.size >= MAX_HUMANS_PER_ROOM) {
+    socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n');
+    socket.destroy();
+    return;
+  }
+
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    const rawName = (url.searchParams.get('name') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12);
+    const seq = room.nextSeq++;
+    const playerId = `P${seq}`;
+    const name = rawName || `RIDER-${String(seq).padStart(2, '0')}`;
+    const color = PALETTE[seq % PALETTE.length];
+
+    const player = {
+      ws,
+      id: playerId,
+      name,
+      color,
+      s: 0,
+      u: 0,
+      h: 0,
+      vu: 0,
+      speed: 32,
+      vehicle: 'board',
+      boosting: false,
+      downedT: 0,
+      lastSeen: Date.now(),
+    };
+    room.players.set(playerId, player);
+
+    ws.send(
+      JSON.stringify({
+        t: 'welcome',
+        id: playerId,
+        name,
+        color,
+        roomId: room.id,
+        seed: room.seed,
+        humans: room.players.size,
+        maxHumans: MAX_HUMANS_PER_ROOM,
+      })
+    );
+
+    ws.on('message', (buf) => {
+      try {
+        const msg = JSON.parse(String(buf));
+        if (msg.t === 'state') {
+          player.s = Math.max(-50, Math.min(1_000_000, Number(msg.s) || 0));
+          player.u = Math.max(-30, Math.min(30, Number(msg.u) || 0));
+          player.h = Math.max(-20, Math.min(200, Number(msg.h) || 0));
+          player.vu = Math.max(-60, Math.min(60, Number(msg.vu) || 0));
+          player.speed = Math.max(0, Math.min(150, Number(msg.speed) || 0));
+          player.vehicle =
+            msg.vehicle === 'ski' || msg.vehicle === 'bike' || msg.vehicle === 'wing'
+              ? msg.vehicle
+              : 'board';
+          player.boosting = Boolean(msg.boosting);
+          player.downedT = Math.max(0, Math.min(10, Number(msg.downedT) || 0));
+          player.lastSeen = Date.now();
+        }
+      } catch (_) {}
+    });
+
+    const cleanup = () => {
+      room.players.delete(playerId);
+      if (room.players.size === 0) {
+        rooms.delete(room.id);
+      }
+    };
+    ws.on('close', cleanup);
+    ws.on('error', cleanup);
+  });
+});
+
+// 15 Hz batched room snapshot broadcast loop
+setInterval(() => {
+  const now = Date.now();
+  for (const [roomId, room] of rooms.entries()) {
+    if (room.players.size === 0) {
+      rooms.delete(roomId);
+      continue;
+    }
+
+    const snapshot = [];
+    for (const [pid, p] of room.players.entries()) {
+      if (now - p.lastSeen > IDLE_TIMEOUT_MS || p.ws.readyState !== 1) {
+        try {
+          p.ws.close(1000, 'timeout');
+        } catch (_) {}
+        room.players.delete(pid);
+        continue;
+      }
+      snapshot.push([
+        p.id,
+        p.name,
+        p.color,
+        Math.round(p.s * 10) / 10,
+        Math.round(p.u * 100) / 100,
+        Math.round(p.h * 100) / 100,
+        Math.round(p.vu * 10) / 10,
+        Math.round(p.speed * 10) / 10,
+        p.vehicle,
+        p.boosting ? 1 : 0,
+        Math.round(p.downedT * 10) / 10,
+      ]);
+    }
+
+    if (snapshot.length === 0) {
+      rooms.delete(roomId);
+      continue;
+    }
+
+    const payload = JSON.stringify({
+      t: 'snap',
+      roomId: room.id,
+      humans: snapshot.length,
+      p: snapshot,
+    });
+
+    for (const p of room.players.values()) {
+      if (p.ws.readyState === 1) {
+        try {
+          p.ws.send(payload);
+        } catch (_) {}
+      }
+    }
+  }
+}, BROADCAST_MS);
+
+server.listen(PORT, () => {
+  console.log(`[APEX DROP MP] Listening on port ${PORT}`);
+});

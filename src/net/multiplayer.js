@@ -126,7 +126,7 @@ export class MultiplayerClient {
             this._setStatus('error');
             finish({ ok: false, reason: 'timeout', roomId: targetRoom });
           }
-        }, 5000);
+        }, 35000);
 
         ws.addEventListener('message', (ev) => {
           try {
