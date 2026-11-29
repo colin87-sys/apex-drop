@@ -13,6 +13,13 @@
 // from atmosphere.uSunDir, set by sky/), one hemisphere light whose sky colour is what shadowed
 // up-facing surfaces receive (the coloured shadows), and scene.environment from the sky for IBL.
 // Shadows: lighting/shadows.js. Post: lighting/post.js. Parameters: lighting/params.js.
+// Display: the post chain tone-maps and grades itself (renderer.toneMapping = None); its exact
+// transform (lighting/grade.js) is registered with sky/tonemap.js setDisplayCurve, per biome, so
+// the sky's display-referred colours land on screen as authored. Contract: the curve reaches
+// white at `white` (2.5, after exposure), the sky stays below it, the bloom threshold sits just
+// above it, so only the sun and light-source emissives (lifted by `emissive`) bloom.
+// Shader hooks on every lit adopted material: 'rim' (sun back-light + sky edge light) and
+// 'glow' (emissive lift).
 // Debug: ?greykit=1 turns every adopted material neutral grey (judge the light alone);
 //        ?tonemap=agx swaps the parametric Neutral curve for AgX for comparison.
 
@@ -23,11 +30,13 @@ import { SKY_PARAMS } from '../sky/params.js';
 import { LIGHT_PARAMS, LIGHT_TIERS } from './params.js';
 import { SunShadows } from './shadows.js';
 import { PostChain } from './post.js';
+import { makeDisplayCurve, neutralPeak } from './grade.js';
+import { setDisplayCurve } from '../sky/tonemap.js';
 
 const NUM = [
-  'contactTint', 'clarity', 'rim', 'sunIntensity', 'hemiIntensity', 'envIntensity', 'hemiWithEnv', 'exposure', 'shadowSoftness',
+  'contactTint', 'clarity', 'rim', 'rimSky', 'sunIntensity', 'hemiIntensity', 'envIntensity', 'hemiWithEnv', 'exposure', 'shadowSoftness',
   'saturation', 'contrast', 'pivot', 'shadowAmt', 'highAmt', 'balance', 'vignette', 'bloom',
-  'bloomThreshold', 'bloomScatter', 'shafts', 'starburst',
+  'bloomThreshold', 'bloomScatter', 'shafts', 'starburst', 'sunHalo', 'white', 'emissive',
 ];
 const COL = ['sunColor', 'hemiSky', 'hemiGround', 'shadowTint', 'highTint', 'vignetteColor'];
 const VEC = ['lift', 'gamma', 'gain', 'tone'];
@@ -58,10 +67,12 @@ const _size = new THREE.Vector2();
 // update per frame for every material. Opt out with material.userData.noRim = true.
 const RIM = {
   uApexRim: { value: new THREE.Vector3() }, // sun colour x strength (linear)
+  uApexRimSky: { value: new THREE.Vector3() }, // sky colour x strength: view-facing edge light
   uApexRimSun: atmosphere.uSunDir,
 };
 const RIM_PARS = /* glsl */ `
 uniform vec3 uApexRim;
+uniform vec3 uApexRimSky;
 uniform vec3 uApexRimSun;
 `;
 const RIM_FRAG = /* glsl */ `
@@ -76,6 +87,9 @@ const RIM_FRAG = /* glsl */ `
   float rimUp = ( vec4( rimN, 0.0 ) * viewMatrix ).y;
   float rimK = rimF * rimBack * rimBack * rimWrap * ( 1.0 - smoothstep( 0.5, 0.85, rimUp ) );
   outgoingLight += uApexRim * rimK * mix( diffuseColor.rgb, vec3( 1.0 ), 0.45 );
+  // sky edge light in every view direction: silhouettes (riders, props) separate from the ground
+  float rimE = rimF * rimF * ( 1.0 - smoothstep( 0.3, 0.8, rimUp ) );
+  outgoingLight += uApexRimSky * rimE * mix( diffuseColor.rgb, vec3( 1.0 ), 0.6 );
 }
 `;
 function injectRim(shader) {
@@ -86,6 +100,26 @@ function injectRim(shader) {
     .replace('#include <common>', '#include <common>\n' + RIM_PARS)
     .replace('#include <opaque_fragment>', RIM_FRAG + '\n#include <opaque_fragment>');
 }
+// Emissive glow: light-source emissives (emissive x intensity >= ~1: rider lights, gate lamps,
+// jets) are lifted above the display white point so they, and only they (plus the sun), reach
+// the bloom threshold. Self-lit tints (< ~0.8, e.g. pickups and trims) keep their shading.
+// One shared uniform, per-biome strength.
+const GLOW = { uApexGlow: { value: 1 } };
+const GLOW_FRAG = /* glsl */ `
+{
+  float glowE = max( totalEmissiveRadiance.r, max( totalEmissiveRadiance.g, totalEmissiveRadiance.b ) );
+  totalEmissiveRadiance *= mix( 1.0, uApexGlow, smoothstep( 0.8, 1.1, glowE ) );
+}
+`;
+function injectGlow(shader) {
+  if (!shader.fragmentShader.includes('#include <aomap_fragment>')) return;
+  if (!shader.fragmentShader.includes('totalEmissiveRadiance')) return;
+  Object.assign(shader.uniforms, GLOW);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform float uApexGlow;')
+    .replace('#include <aomap_fragment>', GLOW_FRAG + '\n#include <aomap_fragment>');
+}
+
 const LIT = (m) =>
   m && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshToonMaterial);
 
@@ -143,12 +177,14 @@ export class NextLighting {
     this.shadows = new SunShadows(ctx);
     const rim = (m) => {
       if (LIT(m) && !m.userData.noRim) chainHook(m, 'rim', injectRim);
+      if (LIT(m) && !this.greykit) chainHook(m, 'glow', injectGlow);
     };
     registry.onCreate.push(rim);
     for (const m of registry.materials) rim(m);
     this.post = new PostChain(renderer, scene, camera);
     const tone = q.get('tonemap');
     if (tone === 'agx') this.post.toneOverride = 'agx';
+    this._registerDisplayCurve(tone === 'agx');
 
     // Fallback image-based light until the sky provides scene.environment: one tiny PMREM per
     // biome of an analytic sky gradient (sky/params.js colours + a soft sun lobe), built once.
@@ -162,6 +198,26 @@ export class NextLighting {
     this._sunVisible = 0;
     this._configure();
     this.resize();
+  }
+
+  /** The sky authors display-referred colours and inverts the display curve at load: give it
+   *  the post chain's real transform (exposure, tone map and grade) for the biome it compiles. */
+  _registerDisplayCurve(skip) {
+    if (skip) return;
+    const curves = {};
+    for (const [id, p] of Object.entries(this.params)) curves[id] = makeDisplayCurve(p);
+    let biome = 'alpine';
+    const sky = this.ctx.sky;
+    // sky/index.js compiles each biome lazily through _get(id): note which one it is compiling.
+    if (sky && typeof sky._get === 'function' && !sky.__apexCurve) {
+      sky.__apexCurve = true;
+      const get = sky._get.bind(sky);
+      sky._get = (id) => {
+        biome = curves[id] ? id : 'alpine';
+        return get(id);
+      };
+    }
+    setDisplayCurve((lin, out) => curves[biome](lin, out));
   }
 
   _grey(m) {
@@ -307,6 +363,7 @@ export class NextLighting {
 
     // rim / back light from the sun
     RIM.uApexRim.value.set(p.sunColor.r, p.sunColor.g, p.sunColor.b).multiplyScalar(p.rim);
+    RIM.uApexRimSky.value.set(p.hemiSky.r, p.hemiSky.g, p.hemiSky.b).multiplyScalar(p.rimSky);
 
     // contact shadow: tinted by the shadowed-sky colour, never neutral grey/black
     if (this.contact && !this.greykit) {
@@ -320,8 +377,10 @@ export class NextLighting {
     atmosphere.uExposure.value = exposure;
     this.post.bloomStrength = p.bloom * (1 + 0.7 * ax); // post normalises by the level weights
     this.post.scatter = p.bloomScatter;
-    this.post.uPre.uThreshold.value.set(p.bloomThreshold * (1 - 0.08 * ax), 0.45, 6);
-    u.uTone.value.set(p.tone[0], p.tone[1]);
+    this.post.uPre.uThreshold.value.set(p.bloomThreshold * (1 - 0.08 * ax), 0.15, 8);
+    u.uTone.value.set(p.tone[0], p.tone[1], 1 / neutralPeak(p.white, p.tone[0]));
+    u.uWhite.value = p.white;
+    GLOW.uApexGlow.value = p.emissive * (1 + 0.3 * ax);
     u.uLift.value.set(p.lift[0], p.lift[1], p.lift[2]);
     u.uGammaInv.value.set(1 / p.gamma[0], 1 / p.gamma[1], 1 / p.gamma[2]);
     u.uGain.value.set(p.gain[0] * (1 + 0.03 * ax), p.gain[1] * (1 + 0.015 * ax), p.gain[2]);
@@ -349,7 +408,11 @@ export class NextLighting {
     u.uShaft.value.set(p.sunColor.r, p.sunColor.g, p.sunColor.b).multiplyScalar(this._shaft);
     const onScreen = sunVis > 0 && _sunUv.x > 0 && _sunUv.x < 1 && _sunUv.y > 0 && _sunUv.y < 1;
     u.uSun.value.set(_sunUv.x, _sunUv.y, onScreen ? p.starburst * sunVis : 0, u.uVig.value.y);
-    u.uSunColor.value.set(p.sunColor.r, p.sunColor.g, p.sunColor.b);
+    u.uSunHalo.value = onScreen ? p.sunHalo * sunVis : 0;
+    // starburst / halo take the SKY's sun colour (the disc's hue), not the light's
+    // (pushed toward white: added to an already sun-coloured sky, a pure hue would not show)
+    const sc = atmosphere.uSunColor.value;
+    u.uSunColor.value.set(sc.r * 0.5 + 0.5, sc.g * 0.5 + 0.5, sc.b * 0.5 + 0.5);
   }
 
   resize() {
