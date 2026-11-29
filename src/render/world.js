@@ -18,8 +18,8 @@ import {
 const SLICE_COUNT = 96;
 const SLICE_STEP = 4.5; // covers ~432m lengthwise smoothly!
 const CROSS_U = [
-  -44, -34, -26, -20, -16.5, -14, -11.5, -9, -6.5, -4, -1.8, 0,
-  1.8, 4, 6.5, 9, 11.5, 14, 16.5, 20, 26, 34, 44,
+  -60, -48, -40, -36, -32, -28, -24, -20, -16.5, -14, -11.5, -9, -6.5, -4, -1.8, 0,
+  1.8, 4, 6.5, 9, 11.5, 14, 16.5, 20, 24, 28, 32, 36, 40, 48, 60,
 ];
 const CROSS_COUNT = CROSS_U.length;
 
@@ -699,14 +699,16 @@ export class MountainWorld {
         const absU = Math.abs(u);
 
         let y = this.terrain.groundY(s, u);
+        // Inside the Rift the canyon walls are the terrain: no flank hills on them
+        const riftOpen = chasm.inChasm && chasm.depth > 0 ? this.terrain.voidDepth(s, u) / chasm.depth : 0;
         // Open panoramic sunlit alpine/canyon flanks — gentle rolling hills on outer edges, never blocking the sky!
-        if (absU > TRACK.halfWidth) {
+        if (absU > TRACK.halfWidth && riftOpen < 0.98) {
           const out = absU - TRACK.halfWidth;
           const hillWave =
             Math.sin(s * 0.02 + u * 0.09) * 3.8 +
             Math.cos(s * 0.011 - u * 0.06) * 2.8;
           // Slight terraced rise near track edge, then sloping gracefully out into wide alpine valleys!
-          y += Math.min(5.5, out * 0.22) + hillWave * Math.min(1, out / 14) - Math.max(0, out - 24) * 0.16;
+          y += (Math.min(5.5, out * 0.22) + hillWave * Math.min(1, out / 14) - Math.max(0, out - 24) * 0.16) * (1 - riftOpen);
         }
 
         pos.setXYZ(idx, cx + u, y, -s);
@@ -717,9 +719,10 @@ export class MountainWorld {
         if (absU > 14.5) mixW = Math.min(1, (absU - 14.5) / 18);
         let shade = 1.0;
         if (chasm.inChasm) {
-          // The Rift: only the corridor is open; it darkens with depth, the rim trail stays lit
+          // The Rift: the canyon darkens with depth; the walls band slightly so their slope reads
           const vd = this.terrain.voidDepth(s, u);
-          if (vd > 0.5) shade = Math.max(0.42, 0.78 - vd * 0.0035);
+          if (vd > 0.5) shade = Math.max(0.42, 0.8 - vd * 0.0034) * (0.94 + 0.06 * Math.sin(vd * 0.35));
+          if (vd > 0.5) mixW = Math.max(mixW, Math.min(1, vd / Math.max(1, chasm.depth)) * 0.65);
         }
         const r = (baseR * (1 - mixW) + wallR * mixW) * shade;
         const g = (baseG * (1 - mixW) + wallG * mixW) * shade;
@@ -1130,15 +1133,15 @@ export class MountainWorld {
         g = new THREE.Group();
         // Giant full-width WINGSUIT DROP festival truss gateway right before the chasm!
         const startWp = this.terrain.toDeckWorld(cl.s, cl.u ?? 0, 0);
-        const arch = this._buildArch(this.banners.chasm, '#10e88a', cl.halfWidth ? cl.halfWidth * 1.8 : 20, 9.5);
+        const arch = this._buildArch(this.banners.chasm, '#10e88a', 34, 9.5);
         arch.position.set(startWp.x, startWp.y, startWp.z);
         g.add(arch);
 
-        // Launch deck at the Exit, on the corridor line (the rim trail runs beside it)
+        // Launch deck at the Exit, across the run
         const cu = cl.u ?? 0;
         const deckWp = this.terrain.toDeckWorld((cl.s + cl.sLip) * 0.5, cu, 1.5);
         const deck = new THREE.Mesh(this.geos.unitBox, this.chevronMats.rings);
-        deck.scale.set(cl.halfWidth ? cl.halfWidth * 1.6 : 19, 0.6, cl.sLip - cl.s);
+        deck.scale.set(30, 0.6, cl.sLip - cl.s);
         deck.position.set(deckWp.x, deckWp.y, deckWp.z);
         deck.rotation.x = 0.22;
         g.add(deck);
@@ -1167,7 +1170,7 @@ export class MountainWorld {
           const r = this.terrain.riftAt(spS);
           if (!r) continue;
           const side = i % 2 === 0 ? -1 : 1;
-          const spU = uc + side * Math.max(2, r.halfWidth - 2.6);
+          const spU = uc + side * (r.halfWidth + 1.5 + (i % 3) * 2);
           const spW = this.terrain.toDeckWorld(spS, spU, -this.terrain.voidDepth(spS, spU) + 6);
           const spire = new THREE.Mesh(this.geos.chasmSpireCone, this.iceMat);
           spire.scale.set(0.5, 0.6 + (i % 3) * 0.25, 0.5);
@@ -1184,7 +1187,7 @@ export class MountainWorld {
           const thick = -archInfo.bottom;
           const aw = this.terrain.toDeckWorld(midS, uc, -thick * 0.5);
           const slab = new THREE.Mesh(this.geos.unitBox, this.iceMat);
-          slab.scale.set((ar ? ar.halfWidth : 9) * 2 + 3, thick, archInfo.s1 - archInfo.s0);
+          slab.scale.set((ar ? ar.rimHalfWidth : 20) * 2 + 6, thick, archInfo.s1 - archInfo.s0);
           slab.position.set(aw.x, aw.y, aw.z);
           slab.rotation.x = Math.atan(this.terrain.baseYSlope(midS));
           slab.castShadow = true;

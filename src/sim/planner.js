@@ -37,30 +37,34 @@ const F = (off = 0) => ({ k: 1, off });
 export const RIFT_PHASE1 = {
   start: 130, // the Exit: cliff edge
   end: 790, // the Out: floor meets the deck again
-  uc: -5, // corridor centre (track-relative); rim trail on the +u side
-  // [localS, depth m, half width m]
+  uc: 0, // corridor centre (track-relative): the canyon spans the whole run, rim to rim
+  // [localS, depth m, floor half width m, rim half width m]. The walls slope from the rim down
+  // to the floor (steep near the rim, easing into talus near the floor), so the canyon is
+  // 50-70 m across at the rim and narrows the lower you fly: proximity is a choice of altitude.
   knots: [
-    [130, 0, 10.5],
-    [150, 24, 10.5],
-    [300, 92, 10.5], // Wall Dive
-    [340, 96, 7.5], // into the Narrows
-    [400, 98, 7.5], // Ice Arch at 360..392
-    [440, 100, 10.5],
-    [505, 34, 10.5], // Ridge Rollover crest
-    [545, 110, 10.5],
-    [600, 112, 10.5],
-    [700, 60, 10.5], // The Out: floor rises
-    [790, 0, 10.5],
+    [130, 0, 14, 30],
+    [150, 24, 14, 30],
+    [300, 92, 13, 32], // Wall Dive
+    [340, 96, 9, 22], // into the Narrows
+    [400, 98, 9, 22], // Ice Arch at 360..392
+    [440, 100, 14, 30],
+    [505, 34, 12, 28], // Ridge Rollover crest
+    [545, 110, 16, 34],
+    [600, 112, 18, 36],
+    [700, 60, 16, 32], // The Out: floor rises
+    [790, 0, 14, 30],
   ],
   arch: { s0: 360, s1: 392, bottom: -16 }, // natural ice bridge: underside 16 m below the rim
+  glide: 12, // hands-off glide line: metres above the corridor floor (rings sit on or near it)
 };
 
-/** Piecewise-linear lookup in RIFT knots: returns [depth, halfWidth]. */
+/** Piecewise-linear lookup in RIFT knots: returns [depth, floorHalfWidth, rimHalfWidth]. */
 export function riftAt(local, out) {
   const K = RIFT_PHASE1.knots;
   if (local <= K[0][0] || local >= K[K.length - 1][0]) {
     out[0] = 0;
     out[1] = K[0][2];
+    out[2] = K[0][3];
     return out;
   }
   let i = 0;
@@ -68,11 +72,22 @@ export function riftAt(local, out) {
   const a = K[i];
   const b = K[i + 1];
   const t = (local - a[0]) / (b[0] - a[0]);
-  // smoothstep on depth for rounded floors, linear on width
+  // smoothstep on depth and widths for rounded floors and flowing walls
   const ts = t * t * (3 - 2 * t);
   out[0] = a[1] + (b[1] - a[1]) * ts;
-  out[1] = a[2] + (b[2] - a[2]) * t;
+  out[1] = a[2] + (b[2] - a[2]) * ts;
+  out[2] = a[3] + (b[3] - a[3]) * ts;
   return out;
+}
+
+/** Wall profile: void depth fraction at lateral distance du from the corridor centre. */
+export function riftWall(du, floorHW, rimHW) {
+  if (du <= floorHW) return 1;
+  if (du >= rimHW) return 0;
+  const t = (rimHW - du) / (rimHW - floorHW); // 0 at the rim, 1 at the floor
+  const k = 1 - (1 - t) * (1 - t); // steep near the rim, easing into the floor
+  // soften the rim lip so it reads as a rounded edge rather than a crease
+  return t < 0.08 ? k * (t / 0.08) * (t / 0.08) * (3 - 2 * (t / 0.08)) : k;
 }
 
 // =====================================================================================
@@ -578,11 +593,11 @@ class BiomeCtx {
     this.anchor('stadium', 'setPiece', st, 0, this.cursor - st);
   }
 
-  /** The Rift (chasm biome). */
+  /** The Rift (chasm biome): a wide, winding canyon flown rim to floor. */
   pRift(target) {
     const s0 = this.s0;
     const R = RIFT_PHASE1;
-    // Deck: ridge approach, then the rim trail along the canyon's +u side
+    // Deck: ridge approach to the Exit, then the deck the canyon is cut into
     const ridgeLen = R.start - (this.cursor - s0);
     this.hold(ridgeLen, 0.08);
     this.hold(target - this.cursor, -0.02);
@@ -590,34 +605,34 @@ class BiomeCtx {
     const gapEnd = s0 + R.end;
     this.rift = { s0: gapStart, s1: gapEnd, biomeS0: s0, uc: R.uc, arch: { s0: s0 + R.arch.s0, s1: s0 + R.arch.s1, bottom: R.arch.bottom } };
 
-    // Heights in the Rift are placed from the corridor floor (h is relative to the deck)
-    const fl = [0, 0];
+    // Heights in the Rift are placed from the corridor floor (h is relative to the deck).
+    // The hands-off glide line sits R.glide m above the floor; rings sit on it or one small
+    // pitch input off it, and the one thermal is a choice: ride it up to the high target.
+    const fl = [0, 0, 0];
     const above = (ls, c) => -riftAt(ls, fl)[0] + c;
-    // The Exit: launch deck at the cliff edge on the corridor line
+    const G = R.glide;
     const rings = [];
-    const ring = (ls, du, c) => rings.push({ id: this.id_(), s: s0 + ls, u: R.uc + du, h: above(ls, c), radius: 5.4, collected: false });
-    ring(185, 0, 12); // Wall Dive: along the wall, diving
-    ring(250, 3, 14);
-    ring(470, 0, 12); // after the arch, climbing toward the ridge
-    ring(650, -2, 13); // climbing out
+    const ring = (ls, du, c) => rings.push({ id: this.id_(), s: s0 + ls, u: R.uc + du, h: above(ls, c), radius: 5.8, collected: false });
+    ring(190, 0, G); // Wall Dive: on the line
+    ring(250, -8, G - 3); // dive toward the left wall
+    ring(290, 6, G - 4); // and carve back right, low
+    ring(470, 0, G); // the Basin, climbing toward the ridge
+    ring(560, 7, G); // over the far side of the ridge
+    ring(715, -9, G + 9); // the Out: on the way down from the thermal (a pull-up from the glide line)
+    ring(750, 0, G + 2);
     this.out.chasmLaunchers.push({
       id: this.id_(), s: gapStart - 16, sLip: gapStart - 1, sEnd: gapEnd + 8, gapStart, gapEnd, rings,
-      launched: false, u: R.uc, halfWidth: RIFT_PHASE1.knots[0][2],
+      launched: false, u: R.uc, halfWidth: R.knots[0][3],
     });
-    // Ice arch: thread under it
-    this.out.arches.push({ id: this.id_(), s: s0 + R.arch.s0, s0: s0 + R.arch.s0, s1: s0 + R.arch.s1, u: R.uc, halfWidth: 8.5, bottom: R.arch.bottom, passed: false, hit: false });
-    // Serac needles in the narrows, ridge-crest target, thermals in the out, bridge-and-falls targets
-    this.skyEvent('needle', s0 + 330, R.uc, above(330, 9), { gapWidth: 9 });
-    this.skyEvent('target', s0 + 505, R.uc + 2, above(505, 7)); // skim the ridge crest
-    this.skyEvent('thermal', s0 + 600, R.uc - 3, above(600, 10), { radius: 7.5 });
-    this.skyEvent('thermal', s0 + 690, R.uc + 3, above(690, 10), { radius: 7.5 });
-    this.skyEvent('target', s0 + 735, R.uc, above(735, 9));
-
-    // Rim trail for ground riders who did not swap: rollers and a ledge line on the +u side
-    for (const ls of [220, 330, 470, 600]) {
-      this.miniKicker(s0 + ls, 12, { lipHeight: 1.5, launchVy: 10, length: 8, width: 5.5, intensity: 0.4, noHazard: true, alt: 'rim' });
-    }
-    this.carveLine(s0 + 400, 1, 12, 3);
+    // Ice arch: a natural bridge across the Narrows, rim to rim
+    this.out.arches.push({ id: this.id_(), s: s0 + R.arch.s0, s0: s0 + R.arch.s0, s1: s0 + R.arch.s1, u: R.uc, halfWidth: 20, bottom: R.arch.bottom, passed: false, hit: false });
+    // Serac needles in the Narrows (fly low through the slot), ridge-crest target, one thermal
+    // with a high target above its column, then a low target in the Out
+    this.skyEvent('needle', s0 + 330, R.uc, above(330, G - 3), { gapWidth: 10, rift: true });
+    this.skyEvent('target', s0 + 505, R.uc + 4, above(505, G - 4), { rift: true }); // skim the ridge crest
+    this.skyEvent('thermal', s0 + 610, R.uc - 9, above(610, G), { radius: 8, rift: true, liftTo: 30 });
+    this.skyEvent('target', s0 + 655, R.uc - 9, above(655, 28), { radius: 6, rift: true });
+    this.skyEvent('target', s0 + 735, R.uc + 5, above(735, G - 2), { rift: true });
 
     // Timeline segments (PLAN 8.2 phase 1 cut)
     const seg = (kind, a, b, inten) => this.segment(kind, s0 + a, s0 + b, inten, { rift: true });
@@ -860,6 +875,7 @@ class BiomeCtx {
       id: this.id_(), kind, s, u, h,
       radius: extra.radius || (kind === 'thermal' ? 5.8 : kind === 'target' ? 4.6 : 5.2),
       gapWidth: extra.gapWidth || 9.8, triggered: false, ...(extra.alt ? { alt: extra.alt } : {}),
+      ...(extra.rift ? { rift: true } : {}), ...(extra.liftTo ? { liftTo: extra.liftTo } : {}),
     });
   }
 

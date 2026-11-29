@@ -20,6 +20,9 @@ import { CourseGenerator } from './course.js';
 import { FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
+import { RIFT_PHASE1 } from './planner.js';
+
+const RIFT_GLIDE = RIFT_PHASE1.glide;
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -115,6 +118,8 @@ export class ApexGame {
     this.fakieT = 0; // smooth switch/fakie landing auto-revert timer
     this.fakieYaw = 0; // radians of residual switch yaw decaying smoothly to 0
     this.wingLaunchAssistT = 0; // thermal lift window after swapping/launching into wingsuit
+    this.riftLiftT = 0; // Rift thermal: time left on the raised glide line
+    this.riftLiftTo = 0;
 
     // Meters & Economy
     this.boost = 0.65; // 0..1 Nitro Boost gauge
@@ -1006,7 +1011,9 @@ export class ApexGame {
     if (this.vehicle === 'wing') {
       const targetVu = steer * veh.carveSpeed;
       this.vu += (targetVu - this.vu) * Math.min(1, dt * veh.carveResponse);
-      this.u = clamp(this.u + this.vu * dt, -TRACK.halfWidth + 1.2, TRACK.halfWidth - 1.2);
+      // In the Rift the whole canyon is flyable, rim to rim; elsewhere the track width
+      const wingHW = chasm.inChasm ? this.terrain.halfWidthAt(this.s) : TRACK.halfWidth;
+      this.u = clamp(this.u + this.vu * dt, -wingHW + 1.2, wingHW - 1.2);
 
       // Responsive Riders Republic / Steep aerodynamic pitch flight!
       this.wingPitch += (pitch - this.wingPitch) * Math.min(1, dt * PHYSICS.wingPitchSpeed);
@@ -1066,13 +1073,23 @@ export class ApexGame {
         const prevFloor = this.terrain.riftFloor(this.s - ds);
         const dFloor = rift.depth - prevFloor; // > 0 while the floor drops away
         this.h -= dFloor * (dFloor > 0 ? 0.9 : 1.0);
+        // Hands-off glide line: with neutral pitch the suit settles onto a line a fixed height
+        // above the floor (where the rings are); pitch to leave it, a thermal lifts it for a while
+        const floorClr = this.h + rift.depth;
+        if (this.riftLiftT > 0) this.riftLiftT = Math.max(0, this.riftLiftT - dt);
+        const lineH = this.riftLiftT > 0 ? this.riftLiftTo : RIFT_GLIDE;
+        if (Math.abs(this.wingPitch) < 0.12 && this.wingFlareBurstT <= 0) {
+          const pull = (lineH - floorClr) * Math.min(1, dt * (this.riftLiftT > 0 ? 2.6 : 1.5));
+          this.h += pull;
+          if (pull * this.vy < 0) this.vy *= Math.exp(-4 * dt); // settle, don't bounce
+        }
         this._riftContact(rift, vd, dt);
       }
       // Clearance to the nearest surface below (floor in the Rift, the deck elsewhere)
       const clearance = this.h + vd;
 
       // PROXIMITY SKIMMING BONUS with escalating Proximity Heat (1× -> 4×)!
-      const wallGap = rift ? rift.halfWidth - Math.abs(this.u - rift.uc) : 99;
+      const wallGap = rift ? this.terrain.riftWidthAt(this.s, this.h + rift.depth) - Math.abs(this.u - rift.uc) : 99;
       const nearWall = rift && this.h < -3 && wallGap < 3.2;
       if ((clearance >= PHYSICS.proximityMinH && clearance <= PHYSICS.proximityMaxH) || nearWall) {
         this.proximityActive = true;
@@ -1292,10 +1309,11 @@ export class ApexGame {
       scraped = true;
     }
     if (this.h < -1.5) {
-      const lim = rift.halfWidth - 1.1;
+      // Sloped walls: past the canyon's width at this height, ease back toward the middle
+      const lim = this.terrain.riftWidthAt(this.s, this.h + rift.depth) - 1.1;
       const du = this.u - rift.uc;
       if (Math.abs(du) > lim) {
-        this.u = rift.uc + Math.sign(du) * lim;
+        this.u = rift.uc + Math.sign(du) * Math.max(0, lim);
         this.vu = -Math.sign(du) * Math.min(Math.abs(this.vu), 2);
         scraped = true;
       }
@@ -1668,10 +1686,20 @@ export class ApexGame {
       if (prevS <= se.s + 3.5 && this.s >= se.s - 3.5) {
         const du = Math.abs(this.u - se.u);
         const dh = Math.abs(this.h - se.h);
-        if (se.kind === 'thermal' && du <= se.radius && this.h >= -6 && this.h <= 28) {
+        // Rift events are placed from the floor: compare floor clearance, not deck height
+        const riftD = se.rift ? this.terrain.riftFloor(se.s) : 0;
+        const thermalH = this.h + riftD;
+        if (se.kind === 'thermal' && du <= se.radius && thermalH >= -6 && thermalH <= (se.rift ? 40 : 28)) {
           se.triggered = true;
-          this.vy = Math.max(this.vy, 14.0);
-          this.wingLaunchAssistT = Math.max(this.wingLaunchAssistT, 0.55);
+          if (se.rift) {
+            // Rift thermal: a measured lift to the high line (~1 s, about 85 m), then back to the glide line
+            this.riftLiftT = 1.0;
+            this.riftLiftTo = se.liftTo || RIFT_GLIDE + 16;
+            this.vy = Math.max(this.vy, 7.5);
+          } else {
+            this.vy = Math.max(this.vy, 11.0);
+            this.wingLaunchAssistT = Math.max(this.wingLaunchAssistT, 0.3);
+          }
           this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 8);
           this._addComboPoints(650, 'THERMAL LIFT!', 1);
           this._addBoost(0.28);
@@ -1941,7 +1969,7 @@ export class ApexGame {
         }
         r.u = clamp(r.u, -maxU, maxU);
         if (chasm.inChasm && chasm.uc !== undefined) {
-          const hw = (chasm.halfWidth ?? 10) - 3.8; // stay off the walls
+          const hw = this.terrain.riftWidthAt(r.s, 7) - 3.8; // stay off the walls at glide height
           r.u = clamp(r.u, chasm.uc - hw, chasm.uc + hw);
         }
         r.vu = dt > 0 ? (r.u - prevU) / dt : 0;

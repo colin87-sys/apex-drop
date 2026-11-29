@@ -495,9 +495,10 @@ test('Dropping into the Rift corridor deploys the wingsuit (no shield cost) and 
     game.course.skyEvents.filter((e) => e.s > game.s).length;
   assert.ok(upcomingProps > 0, 'Course must have features & sky events streaming ahead in the Rift');
 
-  // Riders on the rim trail (outside the corridor) never fall in
-  assert.equal(game.terrain.isVoid(chasmBase + 300, 14), false, 'Rim trail on the +u side is solid');
-  assert.equal(game.terrain.isVoid(chasmBase + 300, info.uc), true, 'Corridor centre is open air');
+  // The canyon is open rim to rim across the whole run; solid ground starts past the rim
+  assert.equal(game.terrain.isVoid(chasmBase + 300, 14), true, 'The canyon spans the whole run');
+  assert.equal(game.terrain.isVoid(chasmBase + 300, info.uc), true, 'Canyon centre is open air');
+  assert.equal(game.terrain.isVoid(chasmBase + 300, 40), false, 'Solid ground past the rim');
 
   // Same Rift on the next lap
   const cycleLen = TRACK.biomeLength * 4;

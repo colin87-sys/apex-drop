@@ -1,10 +1,9 @@
 // APEX DROP — Deterministic Procedural Endless Mountain Terrain & Biome Spine
 
 import { BIOMES, TRACK, ZONES } from './constants.js';
-import { CoursePlanner, LAP_LENGTH, riftAt } from './planner.js';
+import { CoursePlanner, LAP_LENGTH, riftAt, riftWall } from './planner.js';
 
-const RIFT_WALL = 3.2; // metres of near-vertical wall between the corridor floor and the rim
-const _rift = [0, 0];
+const _rift = [0, 0, 0];
 
 export class MountainTerrain {
   constructor(seed = 1337) {
@@ -30,8 +29,8 @@ export class MountainTerrain {
   }
 
   /**
-   * Depth of the Rift void below the deck at (s, u): 0 outside the corridor.
-   * Allocation-free; the walls are steep smoothsteps from the floor up to the rim.
+   * Depth of the Rift void below the deck at (s, u): 0 outside the canyon.
+   * Allocation-free; the walls slope from the rim down to the floor (riftWall).
    */
   voidDepth(s, u) {
     const p = this.planAt(s);
@@ -40,12 +39,7 @@ export class MountainTerrain {
     riftAt(s - r.biomeS0, _rift);
     const D = _rift[0];
     if (D <= 0) return 0;
-    const du = Math.abs(u - r.uc);
-    const hw = _rift[1];
-    if (du <= hw - RIFT_WALL) return D;
-    if (du >= hw) return 0;
-    const t = (hw - du) / RIFT_WALL;
-    return D * t * t * (3 - 2 * t);
+    return D * riftWall(Math.abs(u - r.uc), _rift[1], _rift[2]);
   }
 
   /** Rift corridor floor depth below the deck at s (0 outside the Rift). Allocation-free. */
@@ -66,13 +60,24 @@ export class MountainTerrain {
     const r = p.rift;
     if (!r || s <= r.s0 || s >= r.s1) return null;
     riftAt(s - r.biomeS0, _rift);
-    return { uc: r.uc, halfWidth: _rift[1], depth: _rift[0], s0: r.s0, s1: r.s1, arch: r.arch };
+    return { uc: r.uc, halfWidth: _rift[1], rimHalfWidth: _rift[2], depth: _rift[0], s0: r.s0, s1: r.s1, arch: r.arch };
   }
 
-  /** Playable half width at s (the corridor narrows in the Rift; elsewhere the track width). */
+  /** Playable half width at s (the canyon's rim half width in the Rift; elsewhere the track width). */
   halfWidthAt(s) {
     const r = this.riftAt(s);
-    return r ? r.halfWidth : TRACK.halfWidth;
+    return r ? Math.max(TRACK.halfWidth, r.rimHalfWidth) : TRACK.halfWidth;
+  }
+
+  /** Canyon half width at a height above the Rift floor (flying lower is narrower). */
+  riftWidthAt(s, clearance) {
+    const r = this.riftAt(s);
+    if (!r) return TRACK.halfWidth;
+    if (r.depth <= 0) return r.rimHalfWidth;
+    // invert riftWall's k = 1 - (1 - t)^2 for the wall height fraction
+    const f = Math.min(1, Math.max(0, 1 - clearance / r.depth));
+    const t = 1 - Math.sqrt(1 - f);
+    return r.rimHalfWidth - t * (r.rimHalfWidth - r.halfWidth);
   }
 
   /** Landform grade curvature d(grade)/ds at s (negative over crests and knuckles). */
@@ -168,6 +173,7 @@ export class MountainTerrain {
         upcomingDist: 0,
         uc: r.uc,
         halfWidth: _rift[1],
+        rimHalfWidth: _rift[2],
       };
     }
     if (s < r.s0 && r.s0 - s < 110) {
