@@ -1,0 +1,89 @@
+{
+  "_doc": "Deterministic shots for the visual harness (WS0 builds the ?shot= staging API that consumes this). All shots: viewport 1672x941, deviceScaleFactor 1, HUD hidden, time frozen, seed 229 unless stated. Seed 229 was found by scanning seeds so the forks match the target layouts without touching the sim: alpine fork at s=698 is rail/kicker/star-wall left to right, canyon fork at s=1203 has the smash lane on the right, chasm rings sit at s=1843, 1961 and 2219, sunset fork at s=2743 is rail/kicker/star-wall. Camera numbers are starting values: WS0 tunes them once so the framing lines up with the target, then they are frozen.",
+  "seed": 229,
+  "viewport": [1672, 941],
+  "hero": [
+    {
+      "id": "H1-resort",
+      "target": "targets/target_snowboard_resort.jpg",
+      "biome": "alpine", "vehicle": "board",
+      "rider": { "s": 655, "u": -1.5, "h": 0, "mode": "ground", "steer": -0.6, "carve": 0.8, "speed": 44 },
+      "camera": { "mode": "chase", "offset": [0.6, 3.1, 7.4], "lookAhead": 14, "fov": 62 },
+      "riders": "none",
+      "notes": "Fork at s=698 ahead: cyan rail left, kicker centre, magenta star wall with 3 gold stars right. Lodge + chairlift set piece must be placed on the left flank around s=700-760 and the stream under the rail approach."
+    },
+    {
+      "id": "H2-canyon",
+      "target": "targets/target_mtb_canyon.jpg",
+      "biome": "canyon", "vehicle": "bike",
+      "rider": { "s": 1168, "u": -3.0, "h": 0, "mode": "ground", "steer": 0.25, "carve": 0.4, "speed": 48 },
+      "camera": { "mode": "chase", "offset": [-1.6, 1.5, 4.2], "lookAhead": 18, "fov": 60 },
+      "riders": "none",
+      "notes": "Fork at s=1203: smash lane (coral chevrons + crates) on the right. Rock arch + wooden wall-ride set piece spans the track around s=1225-1245. Canyon drop with river must be visible on the right flank."
+    },
+    {
+      "id": "H3-icechasm",
+      "target": "targets/target_wingsuit_ice.jpg",
+      "biome": "chasm", "vehicle": "wing",
+      "rider": { "s": 1829, "u": 0.5, "h": 9.5, "mode": "air", "steer": 0.0, "pitch": -0.1, "speed": 62, "boosting": true },
+      "camera": { "mode": "chase", "offset": [0.0, 2.6, 6.0], "lookAhead": 30, "fov": 68 },
+      "riders": "none",
+      "notes": "Ring at s=1843 (radius 5.2) fills the frame. Two leaning ice shards beyond it, cloud sea and purple abyss below, flowered rock ledges on both sides."
+    },
+    {
+      "id": "H4-sunset",
+      "target": "targets/target_slopestyle_sunset.jpg",
+      "biome": "sunset", "vehicle": "ski",
+      "rider": { "s": 2775, "u": 0.0, "h": 7.5, "mode": "air", "steer": 0.0, "trick": "grab", "spinDeg": 20, "speed": 50 },
+      "camera": { "mode": "free", "positionRel": [-1.0, -5.2, 15.0], "lookAtRel": [0.5, -2.0, -60], "fov": 58 },
+      "riders": "none",
+      "notes": "Cinematic camera low behind the kicker lip (positionRel is relative to the rider, in metres, x right / y up / z back). Kicker deck with painted edges in the foreground, grandstands both sides, sun on the left horizon, alpenglow massif right."
+    }
+  ],
+  "gameplay": [
+    { "id": "G-alpine-a",  "biome": "alpine", "vehicle": "board", "s": 120,  "camera": "chase-default", "riders": "pack63" },
+    { "id": "G-alpine-b",  "biome": "alpine", "vehicle": "board", "s": 430,  "camera": "chase-default", "riders": "pack63" },
+    { "id": "G-alpine-c",  "biome": "alpine", "vehicle": "ski",   "s": 640,  "camera": "chase-default", "riders": "spread63" },
+    { "id": "G-canyon-a",  "biome": "canyon", "vehicle": "bike",  "s": 900,  "camera": "chase-default", "riders": "pack63" },
+    { "id": "G-canyon-b",  "biome": "canyon", "vehicle": "bike",  "s": 1150, "camera": "chase-default", "riders": "pack63" },
+    { "id": "G-canyon-c",  "biome": "canyon", "vehicle": "board", "s": 1500, "camera": "chase-default", "riders": "spread63" },
+    { "id": "G-chasm-a",   "biome": "chasm",  "vehicle": "wing",  "s": 1760, "camera": "chase-default", "riders": "pack63" },
+    { "id": "G-chasm-b",   "biome": "chasm",  "vehicle": "wing",  "s": 1900, "h": 10, "camera": "chase-default", "riders": "pack63-air" },
+    { "id": "G-chasm-c",   "biome": "chasm",  "vehicle": "ski",   "s": 2080, "camera": "chase-default", "riders": "spread63" },
+    { "id": "G-sunset-a",  "biome": "sunset", "vehicle": "ski",   "s": 2560, "camera": "chase-default", "riders": "pack63" },
+    { "id": "G-sunset-b",  "biome": "sunset", "vehicle": "ski",   "s": 2700, "camera": "chase-default", "riders": "pack63" },
+    { "id": "G-sunset-c",  "biome": "sunset", "vehicle": "board", "s": 3050, "camera": "chase-default", "riders": "spread63" }
+  ],
+  "transitions": [
+    { "id": "X-alpine-canyon", "s": 820,  "vehicle": "board" },
+    { "id": "X-canyon-chasm",  "s": 1660, "vehicle": "bike" },
+    { "id": "X-chasm-sunset",  "s": 2500, "vehicle": "wing" },
+    { "id": "X-sunset-alpine", "s": 3340, "vehicle": "ski" }
+  ],
+  "temporal": [
+    { "id": "T-alpine", "from": 300,  "to": 560,  "vehicle": "board", "frames": 9, "everyMs": 500, "riders": "pack63" },
+    { "id": "T-canyon", "from": 1000, "to": 1260, "vehicle": "bike",  "frames": 9, "everyMs": 500, "riders": "pack63" },
+    { "id": "T-chasm",  "from": 1760, "to": 2020, "vehicle": "wing",  "frames": 9, "everyMs": 500, "riders": "pack63" },
+    { "id": "T-sunset", "from": 2640, "to": 2900, "vehicle": "ski",   "frames": 9, "everyMs": 500, "riders": "pack63" }
+  ],
+  "smoke": [
+    { "id": "S-title", "state": "title" },
+    { "id": "S-lobby", "state": "lobby" }
+  ],
+  "riderLayouts": {
+    "none": "no remote riders drawn",
+    "pack63": "63 remote riders, all flagged isHuman with names, packed 6-90 m ahead across the full track width (worst case for T1/T2 + nameplates)",
+    "pack63-air": "as pack63 but airborne on wingsuits at h 6-14 m",
+    "spread63": "63 remote riders spread 0-550 m ahead (exercises T2 to T3 hand-off and impostors)"
+  },
+  "pieceShots": {
+    "_doc": "Isolation shots each work stream adds for its own loop. Built by the owner of the piece on top of the same staging API.",
+    "WS1-sky": ["4 compass directions + straight up per biome, scenery hidden"],
+    "WS2-light": ["H1-H4 with the neutral 'grey kit' material override on and off"],
+    "WS3-terrain": ["track surface close-up at 1.5 m eye height per biome", "flank + shell wide shot per biome", "vista only per biome"],
+    "WS4-course": ["turntable of every feature type under each biome's lighting", "fork approach from 130 m, 60 m, 15 m"],
+    "WS5..8-biomes": ["kit contact sheet (every asset, 3 LODs, neutral light)", "set-piece beauty shot", "the hero shot + 3 gameplay shots of that biome"],
+    "WS9-riders": ["pack63 at 8 m, 40 m, 120 m, 300 m", "T1/T2/T3 side by side at matched screen size", "nameplate wall (63 humans)"],
+    "WS10-fx": ["carve spray, landing burst, dust roost, jet trails: 4-frame strips at 60 ms spacing"]
+  }
+}
