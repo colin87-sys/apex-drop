@@ -1,9 +1,43 @@
 {
+ "photoreal": {
   "_doc": "Critic calibration per CRITIC.md, run once in WS0 with fresh critics given only CRITIC.md and the images.",
   "date": "2026-11-29",
   "pairs": [
-    { "pair": "baseline alpine_300 vs target_snowboard_resort (full)", "required": "weighted 1.5-4.0, LOSE", "weighted": 2.6, "verdict": "LOSE", "forcedChoice": "target clearly better", "pass": true },
-    { "pair": "target_wingsuit_ice vs itself downscaled 50% and back up (full)", "required": "weighted >= 9.0", "weighted": 9.4, "verdict": "WIN", "forcedChoice": "target slightly better", "pass": true }
+   {
+    "pair": "baseline alpine_300 vs target_snowboard_resort (full)",
+    "required": "weighted 1.5-4.0, LOSE",
+    "weighted": 2.6,
+    "verdict": "LOSE",
+    "forcedChoice": "target clearly better",
+    "pass": true
+   },
+   {
+    "pair": "target_wingsuit_ice vs itself downscaled 50% and back up (full)",
+    "required": "weighted >= 9.0",
+    "weighted": 9.4,
+    "verdict": "WIN",
+    "forcedChoice": "target slightly better",
+    "pass": true
+   }
   ],
   "result": "calibrated; CRITIC.md unchanged"
+ },
+ "graffiti": {
+  "date": "2026-11-29",
+  "brief": "CRITIC.md retuned for graffiti cel shading",
+  "baseline": {
+   "pair": "current build H1-resort vs target_snowboard_resort (full, kicker)",
+   "weighted": 2.6,
+   "verdict": "LOSE",
+   "range": "1.5-4.0",
+   "pass": true
+  },
+  "blurredTarget": {
+   "pair": "target_wingsuit_ice vs 50% down/up copy (full, ring)",
+   "weighted": 9.23,
+   "verdict": "WIN",
+   "range": ">=9.0",
+   "pass": true
+  }
+ }
 }
