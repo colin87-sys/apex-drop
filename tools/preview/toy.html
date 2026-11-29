@@ -12,9 +12,13 @@ import { getColourway } from '/src/meta/customization.js';
 
 const q = new URLSearchParams(location.search);
 const parts = (q.get('parts') || 'toy_head_base,toy_top_hoodie,toy_bottom_cargo,toy_feet_boots').split(',');
-const poses = (q.get('poses') || 'bind').split(',');
+const poses = (q.get('poses') || (q.get('sheet') === '1' ? 'stand,stand,stand,stand' : 'bind')).split(',');
 const yaw = parseFloat(q.get('yaw') ?? String(Math.PI - 0.5));
-const pitch = parseFloat(q.get('pitch') ?? '0.1');
+// sheet=1: match the concept sheets (front, side, back, three-quarter; long lens; no ground shadow)
+const sheet = q.get('sheet') === '1';
+const yaws = (q.get('yaws') || (sheet ? '3.14159,4.712,0,2.5' : '')).split(',').filter(Boolean).map(Number);
+const spacing = parseFloat(q.get('spacing') ?? (sheet ? '1.2' : '1.25'));
+const pitch = parseFloat(q.get('pitch') ?? (q.get('sheet') === '1' ? '0.05' : '0.1'));
 const sil = q.get('sil') === '1';
 const W = innerWidth, H = innerHeight;
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -27,7 +31,7 @@ const scene = new THREE.Scene(); scene.background = new THREE.Color(sil ? '#ffff
 const sun = new THREE.DirectionalLight('#fff6d8', 2.25); sun.position.set(3, 8, 6); sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 6, bottom: -3 });
 scene.add(sun, new THREE.HemisphereLight('#98c3f5', '#c9def5', 1.1));
-if (!sil) {
+if (!sil && !sheet) {
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 30), new THREE.ShadowMaterial({ opacity: 0.18 }));
   ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 }
@@ -36,6 +40,7 @@ if (!sil) {
 const POSES = {
   bind: null,
   rest: { hipsY: 0.84 },
+  stand: { hipsY: 0.84, armL: [0, 0, -0.4], armR: [0, 0, 0.4], elbowL: [0, 0, -0.06], elbowR: [0, 0, 0.06], hipL: [0, 0, -0.03], hipR: [0, 0, 0.03] },
   board: { hipsY: 0.742, torso: [-0.32, -0.26, 0], head: [0.22, -0.44, 0], hipL: [0.426, 0, -0.18], hipR: [0.426, 0, 0.18], kneeL: [-0.749, 0, 0], kneeR: [-0.749, 0, 0],
     armL: [0.34, 0.12, -0.48], armR: [-0.14, -0.1, 0.52], elbowL: [0.54, 0, 0.12], elbowR: [0.48, 0, -0.1] },
   ski: { hipsY: 0.742, torso: [-0.32, 0, 0], head: [0.22, 0, 0], hipL: [0.426, 0, -0.06], hipR: [0.426, 0, 0.06], kneeL: [-0.749, 0, 0], kneeR: [-0.749, 0, 0],
@@ -53,8 +58,8 @@ const holders = [];
 let tris = 0;
 poses.forEach((pose, i) => {
   const holder = new THREE.Group();
-  holder.position.x = (i - (poses.length - 1) / 2) * 1.25;
-  holder.rotation.y = yaw;
+  holder.position.x = (i - (poses.length - 1) / 2) * spacing;
+  holder.rotation.y = yaws.length ? yaws[i % yaws.length] : yaw;
   scene.add(holder);
   const root = new THREE.Group();
   holder.add(root);
@@ -72,6 +77,7 @@ poses.forEach((pose, i) => {
     if (P.hipsY) joints.hips.position.y = P.hipsY;
     for (const b of TOY_BONES) if (P[b]) joints[b].rotation.set(...P[b]);
   }
+  if (q.get('onefoot') === '1') { joints.kneeL.position.y = -1000; root.position.x = -joints.hipR.position.x - 0.01; root.position.z = 0.04; }
   if (sil) { rider.mesh.material = silMat; if (rider.screen) rider.screen.material = silMat; }
   rider.mesh.castShadow = true;
   holders.push(holder);
@@ -79,9 +85,9 @@ poses.forEach((pose, i) => {
 });
 scene.updateMatrixWorld(true);
 const bb = new THREE.Box3();
-for (const h of holders) h.traverse((o) => { if (o.isSkinnedMesh) { o.skeleton.update(); const b = new THREE.Box3(); const v = new THREE.Vector3(); for (let i = 0; i < o.geometry.attributes.position.count; i += 7) { o.getVertexPosition(i, v); v.applyMatrix4(o.matrixWorld); b.expandByPoint(v); } bb.union(b); } });
+for (const h of holders) h.traverse((o) => { if (o.isSkinnedMesh) { o.skeleton.update(); const b = new THREE.Box3(); const v = new THREE.Vector3(); for (let i = 0; i < o.geometry.attributes.position.count; i += 7) { o.getVertexPosition(i, v); v.applyMatrix4(o.matrixWorld); if (v.y > -100) b.expandByPoint(v); } bb.union(b); } });
 const centre = bb.getCenter(new THREE.Vector3()), size = bb.getSize(new THREE.Vector3());
-const cam = new THREE.PerspectiveCamera(sil ? 10 : 24, W / H, 0.05, 200);
+const cam = new THREE.PerspectiveCamera(parseFloat(q.get('fov') ?? (sil || sheet ? 10 : 24)), W / H, 0.05, 200);
 const zoom = parseFloat(q.get('zoom') ?? '1');
 const half = THREE.MathUtils.degToRad(cam.fov / 2);
 const dist = Math.max((size.y * 0.5 + 0.05) / Math.tan(half), (size.x * 0.5 + 0.05) / Math.tan(half) / (W / H)) * 1.1 / zoom + size.z * 0.5;

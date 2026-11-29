@@ -52,7 +52,7 @@ J = {
     'wristL': bone_point('elbowL', 0, -0.2, 0), 'wristR': bone_point('elbowR', 0, -0.2, 0),
     'handL': bone_point('elbowL', 0, -0.26, 0), 'handR': bone_point('elbowR', 0, -0.26, 0),
     'ankleL': bone_point('kneeL', 0, -0.36, 0), 'ankleR': bone_point('kneeR', 0, -0.36, 0),
-    'head': bone_point('head', 0, 0.24, 0),
+    'head': bone_point('head', 0, 0.27, 0),
 }
 
 
@@ -419,13 +419,48 @@ def bake_ao(obj, samples=48, distance=0.1, strength=0.85):
             ca.data[li].color = (k, k, k, 1.0)
 
 
-def finalize(objects, out_path, palette=None, extras=None, screen=None, ao=True, name='part'):
-    """Apply, paint, weight, join, bake AO and export a skinned glb."""
+# triangle budgets per slot (whole rider <= ~15k incl. the screen)
+BUDGET = {'head': 4200, 'top': 4600, 'bottom': 3200, 'feet': 2600}
+
+
+def _tris(o):
+    return sum(len(p.vertices) - 2 for p in o.data.polygons)
+
+
+def _decimate(o, ratio):
+    bpy.ops.object.select_all(action='DESELECT')
+    o.select_set(True)
+    bpy.context.view_layer.objects.active = o
+    m = o.modifiers.new('dec', 'DECIMATE')
+    m.decimate_type = 'COLLAPSE'
+    m.ratio = ratio
+    m.use_collapse_triangulate = False
+    bpy.ops.object.modifier_apply(modifier=m.name)
+
+
+def finalize(objects, out_path, palette=None, extras=None, screen=None, ao=True, name='part', budget=None):
+    """Apply, decimate to the slot budget, paint, weight, join, bake AO and export a skinned glb.
+
+    budget: max triangles (default from BUDGET by the name's slot: toy_<slot>_...). Smooth parts are
+    collapsed evenly; small parts (< 300 tris) are left alone. Painting happens after decimation so
+    palette regions stay crisp per face."""
     rig = make_armature()
     mat = bpy.data.materials.get('Wearables') or bpy.data.materials.new('Wearables')
     mat.use_nodes = True
     for o in objects:
         _apply_all(o)
+    if budget is None:
+        slot = name.split('_')[1] if name.startswith('toy_') and name.count('_') >= 1 else None
+        budget = BUDGET.get(slot)
+    if budget:
+        total = sum(_tris(o) for o in objects)
+        if total > budget:
+            small = sum(_tris(o) for o in objects if _tris(o) < 300)
+            ratio = max(0.12, (budget - small) / max(1, total - small))
+            for o in objects:
+                if _tris(o) >= 300:
+                    _decimate(o, ratio)
+    for o in objects:
         paint_uvs(o)
         _assign_weights(o)
         o.data.materials.clear()

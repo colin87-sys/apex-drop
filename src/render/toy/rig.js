@@ -49,13 +49,13 @@ export const TOY_REST = {
   hips: [0, 0.84, 0],
   torso: [0, 0.08, 0],
   head: [0, 0.45, 0],
-  hipL: [-0.105, -0.03, 0],
+  hipL: [-0.13, -0.03, 0],
   kneeL: [0, -0.35, 0],
-  hipR: [0.105, -0.03, 0],
+  hipR: [0.13, -0.03, 0],
   kneeR: [0, -0.35, 0],
-  armL: [-0.19, 0.37, 0],
+  armL: [-0.24, 0.28, 0],
   elbowL: [0, -0.235, 0],
-  armR: [0.19, 0.37, 0],
+  armR: [0.24, 0.28, 0],
   elbowR: [0, -0.235, 0],
 };
 
@@ -74,8 +74,8 @@ export const TOY_DIMS = {
   forearm: 0.2, // elbow -> wrist
   hand: 0.1, // wrist -> fingertips
   shin: 0.36, // knee -> sole (approx.)
-  helmetCentreUp: 0.24, // head joint (neck pivot) -> helmet centre
-  helmetR: 0.25,
+  helmetCentreUp: 0.27, // head joint (neck pivot) -> helmet centre
+  helmetR: 0.31,
 };
 
 /**

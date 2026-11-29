@@ -7,10 +7,11 @@ export const EXPRESSIONS = [
   'heart', 'cross', 'star', 'wink',
   'ring', 'sad', 'line', 'laugh',
   'bars', 'shard', 'hypno', 'blank',
+  'pill', 'pixel', 'slant', 'tall',
 ];
 
 let _atlas = null;
-const COLS = 4, ROWS = 4, CELL = 256;
+const COLS = 4, ROWS = 5, CELL = 256;
 
 /** Lazily build the shared atlas texture: white eyes on the dark screen colour. */
 export function getEyeAtlas() {
@@ -83,6 +84,18 @@ function drawEye(g, name, x, y, r, side) {
       break;
     case 'shard':
       g.beginPath(); g.moveTo(x - r * side, y - r); g.lineTo(x + r * side, y); g.lineTo(x - r * 0.4 * side, y + r); g.closePath(); g.fill(); break;
+    case 'pill': // the toy-sheet default: soft vertical capsules
+      g.beginPath(); g.roundRect(x - r * 0.72, y - r * 2.3, r * 1.44, r * 4.6, r * 0.72); g.fill(); break;
+    case 'tall':
+      g.beginPath(); g.roundRect(x - r * 0.5, y - r * 1.25, r * 1.0, r * 2.5, r * 0.5); g.fill(); break;
+    case 'slant': // narrowed, inner corners down
+      g.save(); g.translate(x, y); g.rotate(side * -0.35);
+      g.beginPath(); g.roundRect(-r * 0.45, -r * 0.8, r * 0.9, r * 1.6, r * 0.4); g.fill(); g.restore(); break;
+    case 'pixel': { // chunky pixel plus
+      const q = r * 0.42;
+      g.fillRect(x - q * 0.5, y - q * 1.5, q, q * 3); g.fillRect(x - q * 1.5, y - q * 0.5, q * 3, q);
+      break;
+    }
     case 'hypno':
       g.lineWidth = r * 0.25;
       for (let k = 1; k <= 3; k++) { g.beginPath(); g.arc(x, y, r * 0.38 * k, 0, Math.PI * 2); g.stroke(); }
