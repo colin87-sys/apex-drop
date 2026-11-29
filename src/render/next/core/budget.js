@@ -66,7 +66,8 @@ export class BudgetCounters {
         const c = categoryOf(this);
         self.main[c] = (self.main[c] || 0) + 1;
         if (c === 'untagged') self.untaggedNames.add(this.name || this.type);
-        const idx = geo.index ? geo.index.count : geo.attributes.position ? geo.attributes.position.count : 0;
+        const full = geo.index ? geo.index.count : geo.attributes.position ? geo.attributes.position.count : 0;
+        const idx = Math.min(full, geo.drawRange.count); // merged layers draw a sub-range (WS4)
         const inst = this.isInstancedMesh ? this.count : 1;
         self.trisMain[c] = (self.trisMain[c] || 0) + (idx / 3) * inst;
         if (prevR) prevR.call(this, r, sc, cam, geo, mat, grp);
