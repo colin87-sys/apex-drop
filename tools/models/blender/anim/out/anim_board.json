@@ -1,0 +1,114 @@
+{
+ "vehicle": "board",
+ "fps": 24,
+ "clips": [
+  {
+   "name": "board_ride",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 2.0
+  },
+  {
+   "name": "board_carve_heel",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "board_carve_toe",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "board_tuck",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "board_preload",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "board_air",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.6
+  },
+  {
+   "name": "board_idle",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 6.0
+  },
+  {
+   "name": "board_ollie",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "release": 0.08
+   },
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.46
+  },
+  {
+   "name": "board_land_soft",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "contact": 0.0
+   },
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.6
+  }
+ ]
+}

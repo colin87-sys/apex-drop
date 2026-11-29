@@ -72,8 +72,14 @@ function binding(m, at, { accent = C.teal } = {}) {
 // SNOWBOARD — long axis on Z, toes toward +X (rider stands across the board).
 // Board bottom at y = 0, deck top ~0.02, binding baseplates on top.
 // ---------------------------------------------------------------------------
-export function buildBoard() {
-  const m = new Model('board');
+export function buildBoard({ rig = false } = {}) {
+  const m = new Model(rig ? 'board_rig' : 'board');
+  if (rig) {
+    // ?anim=2 rig: the nose and tail flex for butters and presses (BFCM's Front_Bend / Back_Bend)
+    const sm = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+    m.bones = ['board', 'nose', 'tail'];
+    m.bone = (p) => (p.z < 0 ? [['nose', sm(-0.26, -0.5, p.z)], ['board', 1]] : [['tail', sm(0.26, 0.5, p.z)], ['board', 1]]);
+  }
   const L = 0.78;
   const hw = (z) => {
     const s = Math.abs(z) / L;

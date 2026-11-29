@@ -424,6 +424,22 @@ export class Model {
     this.triCount = 0;
     /** Baked ambient occlusion multiplied into vertex colours at compile(). Set to false/0 to skip. */
     this.ao = { strength: 0.75, radius: 0.1, rays: 28 };
+    /**
+     * Optional rig (src/render/anim/vehicleRigs.js): bone names, and the bone the next add()s are skinned to.
+     * `bone` is a name or fn(p: Vector3) -> [[name, w], [name, w]?]. Written to the glb as _SKIN (j0, j1, w0, w1).
+     */
+    this.bones = null;
+    this.bone = null;
+  }
+
+  _skinOf(p, spec) {
+    const s = spec ?? this.bone ?? this.bones[0];
+    const ws = typeof s === 'function' ? s(p) : [[s, 1]];
+    const j0 = this.bones.indexOf(ws[0][0]);
+    if (j0 < 0) throw new Error(`${this.name}: unknown bone ${ws[0][0]}`);
+    const j1 = ws[1] ? this.bones.indexOf(ws[1][0]) : j0;
+    const w0 = Math.round(Math.max(0, Math.min(1, ws[0][1])) * 255);
+    return [j0, j1 < 0 ? j0 : j1, w0, 255 - w0];
   }
 
   /**
@@ -483,6 +499,7 @@ export class Model {
           b.pos.push(P[k].x, P[k].y, P[k].z);
           b.nrm.push(N[k].x, N[k].y, N[k].z);
           b.col.push(rgb[0], rgb[1], rgb[2]);
+          if (this.bones) b.skin.push(...this._skinOf(P[k], opts.bone));
         }
         this.triCount++;
       }
@@ -492,7 +509,7 @@ export class Model {
 
   _bucket(slot) {
     if (!SLOTS.includes(slot)) throw new Error(`Unknown slot ${slot}`);
-    if (!this.buckets.has(slot)) this.buckets.set(slot, { pos: [], nrm: [], col: [] });
+    if (!this.buckets.has(slot)) this.buckets.set(slot, { pos: [], nrm: [], col: [], skin: [] });
     return this.buckets.get(slot);
   }
 
@@ -511,6 +528,10 @@ export class Model {
         if (nm) v.applyMatrix3(nm).normalize();
         dst.nrm.push(v.x, v.y, v.z);
         dst.col.push(b.col[i], b.col[i + 1], b.col[i + 2]);
+        if (this.bones) {
+          v.set(dst.pos[dst.pos.length - 3], dst.pos[dst.pos.length - 2], dst.pos[dst.pos.length - 1]);
+          dst.skin.push(...this._skinOf(v));
+        }
       }
     }
     this.triCount += other.triCount;
@@ -527,13 +548,16 @@ export class Model {
       const pos = [];
       const nrm = [];
       const colr = [];
+      const skin = [];
       const idx = [];
       const n = b.pos.length / 3;
+      const rigged = b.skin && b.skin.length === n * 4;
       for (let i = 0; i < n; i++) {
         const px = b.pos[i * 3], py = b.pos[i * 3 + 1], pz = b.pos[i * 3 + 2];
         const nx = b.nrm[i * 3], ny = b.nrm[i * 3 + 1], nz = b.nrm[i * 3 + 2];
         const cr = b.col[i * 3], cg = b.col[i * 3 + 1], cb = b.col[i * 3 + 2];
-        const key = `${Math.round(px * 1e5)},${Math.round(py * 1e5)},${Math.round(pz * 1e5)},${Math.round(nx * 127)},${Math.round(ny * 127)},${Math.round(nz * 127)},${Math.round(cr * 4000)},${Math.round(cg * 4000)},${Math.round(cb * 4000)}`;
+        let key = `${Math.round(px * 1e5)},${Math.round(py * 1e5)},${Math.round(pz * 1e5)},${Math.round(nx * 127)},${Math.round(ny * 127)},${Math.round(nz * 127)},${Math.round(cr * 4000)},${Math.round(cg * 4000)},${Math.round(cb * 4000)}`;
+        if (rigged) key += `,${b.skin[i * 4]},${b.skin[i * 4 + 1]},${b.skin[i * 4 + 2]}`;
         let id = map.get(key);
         if (id === undefined) {
           id = pos.length / 3;
@@ -542,10 +566,11 @@ export class Model {
           const l = Math.hypot(nx, ny, nz) || 1;
           nrm.push(nx / l, ny / l, nz / l);
           colr.push(cr, cg, cb);
+          if (rigged) skin.push(b.skin[i * 4], b.skin[i * 4 + 1], b.skin[i * 4 + 2], b.skin[i * 4 + 3]);
         }
         idx.push(id);
       }
-      out.push({ slot, positions: pos, normals: nrm, colors: colr, indices: idx });
+      out.push({ slot, positions: pos, normals: nrm, colors: colr, indices: idx, ...(rigged ? { skin, bones: this.bones } : {}) });
     }
     if (this.ao && this.ao.strength > 0) bakeAO(out, this.ao);
     return out;
