@@ -11,7 +11,8 @@
 // Layout (draw calls):
 //   track       1  ring of 32 m chunks, ds 1 m, |u| <= 20 (+skirts), exact groundY inside the lip
 //                  (over a PR #7 Rift each row's columns follow the canyon walls: see build.js)
-//   shellNear   1  ring of 32 m chunks, ds 2 m, 20 <= |u| <= 2400, hole over the track
+//   shellNear   1  ring of 32 m chunks, ds 2 m (low tier: 4 m, quality.js shellNearDs),
+//                  20 <= |u| <= 2400, hole over the track
 //   shellFar    1  ring of 96 m chunks, ds 8 m, full width; rows under the near rings are sunk
 //   vista       1-2 camera-relative eroded mountain panorama per biome (vista.js)
 //   water       0-2 canyon river and resort stream ribbons (water.js)
@@ -51,20 +52,14 @@ export class NextTerrain {
 
     // warp: column ranges that may follow the Rift walls (PR #7 terrain only; end columns fixed)
     this.trackB = new ChunkBuilder({ cols: TRACK_COLS, chunkLen: NEAR_CHUNK, ds: 1, margin: 1, macroAO: false, march: MARCH_TRACK, warp: [[-20, 20]] });
-    this.nearB = new ChunkBuilder({ cols: NEAR_SHELL_COLS, chunkLen: NEAR_CHUNK, ds: 2, margin: 2, trackMaskOn: false, warp: [[-60, -20], [20, 60]] });
+    this.nearB = this._nearBuilder(this._shellDs());
     this.farB = new ChunkBuilder({ cols: FAR_COLS, chunkLen: FAR_CHUNK, ds: 8, margin: 1, warp: [[-60, 60]] });
 
     const nearSlots = Math.ceil((NEAR_BACK + NEAR_AHEAD) / NEAR_CHUNK) + 2;
     const farSlots = Math.ceil((FAR_BACK + FAR_AHEAD) / FAR_CHUNK) + 2;
     this.track = new ChunkRing({ name: 'terrain:track', builder: this.trackB, slots: nearSlots, material: this.matNear, budget: 'track' });
-    this.near = new ChunkRing({
-      name: 'terrain:shellNear',
-      builder: this.nearB,
-      slots: nearSlots,
-      holeAfter: NEAR_SHELL_COLS.hole - 1,
-      material: this.matNear,
-      budget: 'terrainShell',
-    });
+    this.nearSlots = nearSlots;
+    this.near = this._nearRing();
     this.far = new ChunkRing({ name: 'terrain:shellFar', builder: this.farB, slots: farSlots, material: this.matFar, budget: 'terrainShell' });
     this.track.mesh.renderOrder = -2; // near to far: cheaper overdraw
     this.near.mesh.renderOrder = -1;
@@ -78,6 +73,41 @@ export class NextTerrain {
     this.nearJob = { c: 0, stage: -1 }; // stage 0 = track rows, 1 = shell rows, -1 idle
     this.farJob = { c: 0, active: false };
     this.s = 0;
+  }
+
+  /** Near shell row spacing for the current tier (low: 4 m, else 2 m). */
+  _shellDs() {
+    const t = this.ctx.tier;
+    return (t && t.shellNearDs) || 2;
+  }
+
+  _nearBuilder(ds) {
+    return new ChunkBuilder({ cols: NEAR_SHELL_COLS, chunkLen: NEAR_CHUNK, ds, margin: 2, trackMaskOn: false, warp: [[-60, -20], [20, 60]] });
+  }
+
+  _nearRing() {
+    return new ChunkRing({
+      name: 'terrain:shellNear',
+      builder: this.nearB,
+      slots: this.nearSlots,
+      holeAfter: NEAR_SHELL_COLS.hole - 1,
+      material: this.matNear,
+      budget: 'terrainShell',
+    });
+  }
+
+  /** The auto-scaler changed tier: rebuild the near shell ring at that tier's row spacing. */
+  _syncTier() {
+    const ds = this._shellDs();
+    if (ds === this.nearB.ds) return;
+    const old = this.near.mesh;
+    this.nearB = this._nearBuilder(ds);
+    this.near = this._nearRing();
+    this.near.mesh.renderOrder = old.renderOrder;
+    this.root.remove(old);
+    old.geometry.dispose();
+    this.root.add(this.near.mesh);
+    if (this.nearJob.stage === 1) this.nearJob.stage = -1; // its shell builder is gone; redo the chunk
   }
 
   setTerrain(terrain) {
@@ -194,6 +224,7 @@ export class NextTerrain {
 
   update(game) {
     if (!this.terrain || this.terrain !== game.terrain) this.setTerrain(game.terrain);
+    this._syncTier();
     this.s = game.s;
     this._work(game.s, SLICE_MS);
     this._updateSink(game.s);
@@ -204,6 +235,7 @@ export class NextTerrain {
   /** Build every chunk in range now (shot staging). */
   buildAllNow(game) {
     if (!this.terrain || this.terrain !== game.terrain) this.setTerrain(game.terrain);
+    this._syncTier();
     this.s = game.s;
     this._work(game.s, 1e9);
     this._updateSink(game.s);

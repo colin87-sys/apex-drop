@@ -4,6 +4,8 @@
 // forces one and disables tier changes (resolution scaling still runs unless ?autoscale=0).
 // Hard numbers per tier live in plans/aaa-visual-overhaul/budgets.json; the feature knobs each
 // render system reads live here.
+//   shellNearDs       terrain/: row spacing (m along s) of the near shell ring
+//   riderShadowProxy  riders/shadowProxy.js: local rider casts from a low-poly shadow-only copy
 
 export const TIERS = {
   high: {
@@ -17,6 +19,8 @@ export const TIERS = {
     crowd: 1.0,
     foliageDensity: 1.0,
     drawDistance: 1.0,
+    shellNearDs: 2,
+    riderShadowProxy: false,
     fxaa: false,
     maxDpr: 2.0,
     pixelBudget: 4_976_640,
@@ -32,6 +36,8 @@ export const TIERS = {
     crowd: 0.5,
     foliageDensity: 0.7,
     drawDistance: 0.8,
+    shellNearDs: 2,
+    riderShadowProxy: false,
     fxaa: true,
     maxDpr: 1.5,
     pixelBudget: 2_073_600,
@@ -47,6 +53,10 @@ export const TIERS = {
     crowd: 0.25,
     foliageDensity: 0.45,
     drawDistance: 0.65,
+    // triangles are the tight budget on low: the near shell ring samples every 4 m along s
+    // (the track ring keeps 1 m), and the local rider casts from a clustered low-poly proxy
+    shellNearDs: 4,
+    riderShadowProxy: true,
     fxaa: true,
     maxDpr: 1.25,
     pixelBudget: 1_440_000,

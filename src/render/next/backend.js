@@ -22,6 +22,7 @@ import { NextTerrain } from './terrain/index.js';
 import { NextCourse } from './course/index.js';
 import { BiomeKits } from './biomes/index.js';
 import { NextRiders } from './riders/index.js';
+import { RiderShadowProxy } from './riders/shadowProxy.js';
 import { createFx } from './fx/index.js';
 
 export function createBackend({ canvas, isMobile }) {
@@ -65,6 +66,7 @@ export function createBackend({ canvas, isMobile }) {
   let kits = null;
   let lastGame = null;
   let localRider = null;
+  const riderShadow = new RiderShadowProxy(); // low tier: the local rider casts from a proxy
   let frameNo = 0;
   let lastFrameTs = performance.now();
   const frameInfo = { cameraPos: camera.position, biomeInfo: null, riderPos: null, time: 0 };
@@ -135,6 +137,7 @@ export function createBackend({ canvas, isMobile }) {
       if (gfx.fx) gfx.fx.setLocalRider(rider); // WS10: jet trail accent colour
       if (lighting.adoptRider) lighting.adoptRider(rider);
       else if (lighting.nearCascadeOnly) lighting.nearCascadeOnly(rider.root);
+      riderShadow.sync(rider.root, scaler.tier.riderShadowProxy);
     },
 
     resetForRun(game, bestDist) {
@@ -187,6 +190,7 @@ export function createBackend({ canvas, isMobile }) {
         adoptTree(localRider.root);
         if (lighting.nearCascadeOnly) lighting.nearCascadeOnly(localRider.root);
       }
+      if (localRider) riderShadow.sync(localRider.root, scaler.tier.riderShadowProxy);
       renderer.info.reset();
       if (budget) {
         budget.instrument(scene);
@@ -212,6 +216,7 @@ export function createBackend({ canvas, isMobile }) {
         calls: i.render.calls,
         triangles: i.render.triangles,
         budget: gfx.budgetSnapshot || null,
+        riderShadowProxy: riderShadow.enabled ? riderShadow.stats() : null,
       };
     },
   };

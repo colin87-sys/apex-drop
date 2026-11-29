@@ -119,8 +119,13 @@ export async function captureShot(page, id, file, overrides) {
   const meta = await page.evaluate(async ([id, overrides]) => window.__apexDrop.shot(id, overrides), [id, overrides || null]);
   const frame = await page.evaluate(() => {
     const g = window.__gl;
+    // Worst-case frame: every shadow cascade redraws (the staggered schedule otherwise
+    // hides shadow passes from the count, since staged shots never update lighting here).
+    const gfx = window.__apexDrop.gfx;
+    gfx.scene.traverse((o) => { if (o.isLight && o.castShadow && o.shadow) o.shadow.needsUpdate = true; });
+    if (gfx.renderer.shadowMap) gfx.renderer.shadowMap.needsUpdate = true;
     g.calls = 0; g.tris = 0; g.multiDrawSubs = 0;
-    window.__apexDrop.gfx.render();
+    gfx.render();
     const out = { calls: g.calls, tris: Math.round(g.tris), multiDrawSubs: g.multiDrawSubs };
     const st = window.__apexDrop.gfx.stats ? window.__apexDrop.gfx.stats() : {};
     return { ...out, stats: st };
