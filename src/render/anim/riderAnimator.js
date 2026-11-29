@@ -290,6 +290,11 @@ export class RiderAnimator {
     dst.t[0] = src.t[0]; dst.t[1] = src.t[1]; dst.t[2] = src.t[2];
   }
 
+  /** Drop every playing clip (a bot slot handed to another rider). */
+  reset() {
+    if (this.vehicle) this._switchVehicle(this.vehicle);
+  }
+
   _switchVehicle(v) {
     this.vehicle = v;
     this.layout = layoutFor(v);

@@ -486,9 +486,11 @@ export class RivalPackView {
     const list = BOT_GRABS[veh] || BOT_GRABS.board;
     g.grabbing = inAir && h > 1.6 && (r.vy || 0) < 4;
     g.grabObj = list[(Number(r.id) || 0) % list.length];
-    if (hero.id !== r.id) { hero.id = r.id; g.steerSmooth = steer; }
+    // a slot handed to another bot starts clean (no clips carried over from the last one)
+    const fresh = hero.id !== r.id;
+    if (fresh) { hero.id = r.id; g.steerSmooth = steer; rig.animator?.reset(); }
     // LOD: half-rate beyond 20 m
-    const far = distSq > ANIM_FULL_RATE_DIST * ANIM_FULL_RATE_DIST;
+    const far = !fresh && distSq > ANIM_FULL_RATE_DIST * ANIM_FULL_RATE_DIST;
     if (!far || (this._animFrame + i) % 2 === 0) rig.update(g, far ? dt * 2 : dt);
     rig.root.visible = true;
     rig.shadow.visible = false;
