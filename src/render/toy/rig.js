@@ -7,9 +7,24 @@
 //
 // Conventions: rider faces -Z, +X is the rider's RIGHT (so "L" joints sit at -X), ground at y = 0.
 // Parts are authored in the BIND pose below: an A-pose (arms ~35 degrees out, legs slightly apart).
+//
+// Skeleton v2 (rider animation plan, section 5.3) appends 8 bones: chest (shoulders turn apart from the
+// waist), wrists, ankles, two accessory bones (acc0 on the chest: capes, coat tails; acc1 on the hips:
+// tails) and a root above the hips for whole-body clip motion. Head and arms now hang off the chest;
+// their bind world positions are unchanged, so v1 parts still skin correctly.
 
-/** Bone order = skin joint index used in JOINTS_0. Never reorder (GLBs store these indices). */
-export const TOY_BONES = ['hips', 'torso', 'head', 'hipL', 'kneeL', 'hipR', 'kneeR', 'armL', 'elbowL', 'armR', 'elbowR'];
+/** Bone order = skin joint index used in JOINTS_0. Never reorder (GLBs store these indices); only append. */
+export const TOY_BONES = [
+  'hips', 'torso', 'head', 'hipL', 'kneeL', 'hipR', 'kneeR', 'armL', 'elbowL', 'armR', 'elbowR',
+  'chest', 'handL', 'handR', 'footL', 'footR', 'acc0', 'acc1', 'root',
+];
+
+/** The v1 skeleton size (parts exported before skeleton v2 only reference these). */
+export const TOY_BONES_V1 = 11;
+
+/** Bones in parent-first order (for forward kinematics). */
+export const TOY_BONES_FK = ['root', 'hips', 'torso', 'chest', 'head', 'hipL', 'kneeL', 'footL', 'hipR', 'kneeR', 'footR',
+  'armL', 'elbowL', 'handL', 'armR', 'elbowR', 'handR', 'acc0', 'acc1'];
 
 /** rider.js joint property names for each bone. */
 export const TOY_JOINT_PROPS = {
@@ -24,21 +39,37 @@ export const TOY_JOINT_PROPS = {
   elbowL: 'leftElbow',
   armR: 'rightArm',
   elbowR: 'rightElbow',
+  chest: 'chest',
+  handL: 'leftHand',
+  handR: 'rightHand',
+  footL: 'leftFoot',
+  footR: 'rightFoot',
+  acc0: 'acc0',
+  acc1: 'acc1',
+  root: 'animRoot',
 };
 
 /** Parent of each joint (null = the body root). */
 export const TOY_PARENT = {
-  hips: null,
+  root: null,
+  hips: 'root',
   torso: 'hips',
-  head: 'torso',
+  chest: 'torso',
+  head: 'chest',
   hipL: 'hips',
   kneeL: 'hipL',
   hipR: 'hips',
   kneeR: 'hipR',
-  armL: 'torso',
+  armL: 'chest',
   elbowL: 'armL',
-  armR: 'torso',
+  armR: 'chest',
   elbowR: 'armR',
+  handL: 'elbowL',
+  handR: 'elbowR',
+  footL: 'kneeL',
+  footR: 'kneeR',
+  acc0: 'chest',
+  acc1: 'hips',
 };
 
 /**
@@ -46,16 +77,24 @@ export const TOY_PARENT = {
  * Hips height and leg lengths match the procedural rig so the existing poses keep feet on the vehicles.
  */
 export const TOY_REST = {
+  root: [0, 0, 0],
   hips: [0, 0.84, 0],
   torso: [0, 0.08, 0],
-  head: [0, 0.45, 0],
+  chest: [0, 0.2, 0], // ~60% up the torso block
+  head: [0, 0.25, 0], // chest + head = 0.45 above the torso joint, as in v1
+  handL: [0, -0.2, 0], // wrist (TOY_DIMS.forearm)
+  handR: [0, -0.2, 0],
+  footL: [0, -0.3, 0], // ankle
+  footR: [0, -0.3, 0],
+  acc0: [0, 0.07, 0.13], // back of the collar (capes and coat tails hang from here)
+  acc1: [0, -0.04, 0.15], // the seat (tails)
   hipL: [-0.13, -0.03, 0],
   kneeL: [0, -0.35, 0],
   hipR: [0.13, -0.03, 0],
   kneeR: [0, -0.35, 0],
-  armL: [-0.24, 0.28, 0],
+  armL: [-0.24, 0.08, 0], // chest + arm = 0.28 above the torso joint, as in v1
   elbowL: [0, -0.235, 0],
-  armR: [0.24, 0.28, 0],
+  armR: [0.24, 0.08, 0],
   elbowR: [0, -0.235, 0],
 };
 
