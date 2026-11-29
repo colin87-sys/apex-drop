@@ -53,7 +53,7 @@ vec3 apexSkyBase(vec3 d) {
   float az = (sl > 1e-4 && hl > 1e-4) ? dot(d.xz, sxz) / (sl * hl) * 0.5 + 0.5 : 0.5;
   float warm = pow(az, uSkyShape.z) * (1.0 - smoothstep(0.0, uSkyShape.w, yc));
   vec3 col = mix(uSkyHorizon, uSkyHorizonSun, warm);
-  col = mix(col, uSkyMid, tH);
+  col = mix(col, uSkyMid, tH * (1.0 - warm * 0.6)); // the warm sun side reaches higher
   col = mix(col, uSkyZenith, tZ);
   col = mix(col, uSkyBelow, smoothstep(-0.015, -0.12, d.y));
   float mu = max(dot(d, uSunDir), 0.0);
