@@ -203,7 +203,9 @@ export function partGeometry(part) {
   g.setAttribute('position', new THREE.BufferAttribute(d.pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(d.nrm, 3));
   g.setAttribute('color', new THREE.BufferAttribute(d.col, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(d.uv, 2));
   g.setIndex(new THREE.BufferAttribute(d.idx, 1));
+  g.userData.atlasUv = true;
   g.computeBoundingSphere();
   return g;
 }

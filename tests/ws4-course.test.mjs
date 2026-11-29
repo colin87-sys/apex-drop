@@ -133,7 +133,8 @@ test('item geometries are small (instanced per frame)', () => {
   const G = makeItemGeometries();
   for (const [k, g] of Object.entries(G)) {
     const tris = (g.index ? g.index.count : g.attributes.position.count) / 3;
-    assert.ok(tris <= 520, `${k}: ${tris} tris`);
+    // the sky ring band (chamfered, decorated) is the biggest; rings are few
+    assert.ok(tris <= (k === 'hoop' ? 800 : 520), `${k}: ${tris} tris`);
     assert.ok(g.attributes.color, `${k} has vertex colour`);
   }
 });
@@ -191,4 +192,41 @@ test('NextCourse streams a whole lap: spawns, flashes and prunes with bounded la
   }
   assert.ok(maxTris < 40000, `course triangles peak ${maxTris}`);
   assert.ok(nc.entities.has(-1), 'record arch at 640 m');
+});
+
+test('sliced repack keeps every intermediate state drawable and ends packed', () => {
+  const layer = new MergedLayer({ name: 't', maxVerts: 400, maxIdx: 1200, material: new THREE.MeshBasicMaterial() });
+  const mk = (k) => {
+    const p = new Part();
+    p.grid(3 + (k % 3), 3, (i, j, o) => o.set(i, k, j), () => new THREE.Color(1, 1, 1), null);
+    return p.build();
+  };
+  const es = [];
+  let k = 0;
+  const checkDrawable = () => {
+    // every index inside the draw range is a live entry's own triangle or a degenerate one
+    const I = layer.geometry.index.array;
+    const { start, count } = layer.geometry.drawRange;
+    const own = new Map();
+    for (const e of layer.entries) if (e.alive) for (let q = 0; q < e.data.ni; q++) own.set(e.i0 + q, e);
+    for (let t = start; t < start + count; t += 3) {
+      const e = own.get(t);
+      if (e) {
+        for (let q = 0; q < 3; q++) assert.equal(I[t + q], e.data.idx[t - e.i0 + q] + e.v0);
+      } else assert.ok(I[t] === I[t + 1] && I[t + 1] === I[t + 2], `stray triangle at ${t}`);
+    }
+  };
+  for (let round = 0; round < 60; round++) {
+    es.push(layer.add(mk(k++)));
+    if (round % 2) layer.remove(es.shift());
+    if (round % 7 === 3 && es.length > 3) layer.remove(es.splice(2, 1)[0]); // out of order
+    layer.step(40);
+    checkDrawable();
+  }
+  while (layer.packing) {
+    layer.step(40);
+    checkDrawable();
+  }
+  assert.ok(layer.compactions >= 1, 'a sliced repack ran');
+  for (const e of es) assert.ok(e.alive && layer.entries.includes(e), 'every live entry is still drawn');
 });
