@@ -281,10 +281,14 @@ export class RiderRig {
       bike: this._buildBike(),
       wing: this._buildWingsuit(),
     };
-    for (const v of Object.values(this.vehicles)) {
+    for (const [key, v] of Object.entries(this.vehicles)) {
       v.visible = false;
       enableShadows(v);
-      this.rotPivot.add(v);
+      if (key === 'wing') {
+        this.torso.add(v);
+      } else {
+        this.rotPivot.add(v);
+      }
     }
     enableShadows(this.bodyGroup);
 
@@ -554,6 +558,7 @@ export class RiderRig {
     buckle.position.set(0, 0.06, -0.4);
     packGroup.add(sternumStrap, buckle);
 
+    this.packGroup = packGroup;
     this.torso.add(packGroup);
 
     // === AERODYNAMIC HELMET + CURVED IRIDESCENT CHROME-CYAN GOGGLES ===
@@ -1071,46 +1076,46 @@ export class RiderRig {
       metalness: 0.5,
     });
 
-    // === AUTHENTIC RIDERS REPUBLIC WINGSUIT SILHOUETTE (ANCHORED AT SHOULDERS!) ===
-    // When prone (bodyRx ≈ -86°), shoulders are at (0, 0.96, -0.62) and boots at (0, 0.90, +0.78).
-    // Shape XY rotates -90° around X, so shape +Y = forward (-Z) and shape -Y = backward (+Z toward boots).
+    // === AUTHENTIC RIDERS REPUBLIC WINGSUIT (PARENTED DIRECTLY TO TORSO!) ===
+    // Torso local space: +Y = head (forward when prone), -Y = hips/boots (back), +Z = out of back (up when prone)
+    // Shoulders sit at (±0.32, +0.56, 0), swept wrists at (±0.85, +0.28, 0), boots at (±0.22, -0.76, 0).
     this.wingMembraneGroup = new THREE.Group();
-    this.wingMembraneGroup.position.set(0, 0.96, -0.62);
+    this.wingMembraneGroup.position.set(0, 0, 0);
     g.add(this.wingMembraneGroup);
 
     const armWingShape = new THREE.Shape();
-    // Left arm-wing: shoulder (-0.18, 0.04) -> swept arm/wrist (-1.04, -0.32) -> curved trailing edge -> ankle (-0.20, -1.26) -> hip (-0.16, -0.60)
-    armWingShape.moveTo(-0.18, 0.04);
-    armWingShape.quadraticCurveTo(-0.62, -0.10, -1.04, -0.34);
-    armWingShape.quadraticCurveTo(-0.90, -0.82, -0.22, -1.26);
-    armWingShape.lineTo(-0.15, -0.62);
+    // Left arm-wing in torso XY: shoulder (-0.26, 0.56) -> exact arm/wrist (-0.90, 0.27) -> graceful curve to ankle (-0.24, -0.76) -> hip (-0.17, 0.0)
+    armWingShape.moveTo(-0.26, 0.56);
+    armWingShape.quadraticCurveTo(-0.58, 0.43, -0.90, 0.27);
+    armWingShape.quadraticCurveTo(-0.84, -0.26, -0.24, -0.76);
+    armWingShape.lineTo(-0.17, 0.0);
     armWingShape.closePath();
 
     const armWingGeo = new THREE.ExtrudeGeometry(armWingShape, {
-      depth: 0.02,
+      depth: 0.022,
       bevelEnabled: true,
       bevelThickness: 0.008,
-      bevelSize: 0.01,
+      bevelSize: 0.008,
       bevelSegments: 2,
     });
+    armWingGeo.translate(0, 0, -0.011);
 
     this.wingSidePivots = [];
     for (const side of [-1, 1]) {
       const pivot = new THREE.Group();
-      pivot.position.set(side * 0.18, 0, 0);
+      pivot.position.set(side * 0.26, 0.56, 0);
 
       const wingPanel = new THREE.Mesh(armWingGeo, wingFabricMat);
-      wingPanel.rotation.x = -Math.PI / 2;
-      wingPanel.position.set(-side * 0.18, 0, 0);
+      wingPanel.position.set(-side * 0.26, -0.56, 0);
       if (side === 1) {
         wingPanel.scale.x = -1;
       }
       pivot.add(wingPanel);
 
-      // Sleek curved leading-edge rib running right along the swept arm to the wrist
-      const leadStart = new THREE.Vector3(0, 0.015, -0.02);
-      const leadEnd = new THREE.Vector3(side * 0.85, 0.015, 0.34);
-      pivot.add(createTubeBetween(leadStart, leadEnd, 0.02, 0.014, cyanTrimMat, 6));
+      // Sleek leading-edge trim running right under the arm from shoulder to wrist
+      const leadStart = new THREE.Vector3(0, 0, 0.01);
+      const leadEnd = new THREE.Vector3(side * 0.64, -0.29, 0.01);
+      pivot.add(createTubeBetween(leadStart, leadEnd, 0.018, 0.013, cyanTrimMat, 6));
 
       this.wingMembraneGroup.add(pivot);
       this.wingSidePivots.push({ side, pivot });
@@ -1118,8 +1123,8 @@ export class RiderRig {
 
     // Contoured leg-wing membrane stretched cleanly BETWEEN thighs, knees & ankles
     const legWingShape = new THREE.Shape();
-    legWingShape.moveTo(-0.12, 0);
-    legWingShape.lineTo(0.12, 0);
+    legWingShape.moveTo(-0.11, 0);
+    legWingShape.lineTo(0.11, 0);
     legWingShape.lineTo(0.24, -0.72);
     legWingShape.quadraticCurveTo(0, -0.78, -0.24, -0.72);
     legWingShape.closePath();
@@ -1130,16 +1135,16 @@ export class RiderRig {
       bevelSize: 0.006,
       bevelSegments: 2,
     });
+    legWingGeo.translate(0, 0, -0.008);
     this.wingTailPivot = new THREE.Group();
-    this.wingTailPivot.position.set(0, -0.02, 0.62);
+    this.wingTailPivot.position.set(0, -0.05, 0);
     const legWingMesh = new THREE.Mesh(legWingGeo, wingFabricMat);
-    legWingMesh.rotation.x = -Math.PI / 2;
     this.wingTailPivot.add(legWingMesh);
     this.wingMembraneGroup.add(this.wingTailPivot);
 
-    // === COMPACT CARBON-FIBER TWIN-JET ROCKET PACK (STRAPPED TO UPPER BACK / SHOULDER BLADES!) ===
-    const packShell = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.48), wingDarkMat);
-    packShell.position.set(0, 0.14, 0.26);
+    // === COMPACT CARBON-FIBER TWIN-JET ROCKET PACK (MOUNTED HIGH ON UPPER BACK — ZERO LEG CLIPPING!) ===
+    const packShell = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.14), wingDarkMat);
+    packShell.position.set(0, 0.36, 0.24);
     this.wingMembraneGroup.add(packShell);
 
     const outerFlameMat = new THREE.MeshBasicMaterial({
@@ -1161,50 +1166,52 @@ export class RiderRig {
     this.wingFlames = [];
     this.wingShockDiamonds = [];
 
-    for (const sx of [-0.16, 0.16]) {
+    for (const sx of [-0.23, 0.23]) {
       const nacelle = new THREE.Group();
-      nacelle.position.set(sx, 0.15, 0.34);
+      // Mounted high on back (+Z = +0.32) & wide (±0.23), angled slightly away from legs (+Z) so flames never clip!
+      nacelle.position.set(sx, 0.28, 0.32);
+      nacelle.rotation.x = Math.PI / 2 - 0.16;
+      nacelle.rotation.y = sx > 0 ? 0.08 : -0.08;
 
-      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.084, 0.44, 12), turbineMat);
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.078, 0.42, 12), turbineMat);
       body.rotation.x = Math.PI / 2;
       nacelle.add(body);
 
-      const intakeRing = new THREE.Mesh(new THREE.TorusGeometry(0.084, 0.013, 8, 14), cyanTrimMat);
-      intakeRing.position.z = -0.26;
+      const intakeRing = new THREE.Mesh(new THREE.TorusGeometry(0.076, 0.012, 8, 14), cyanTrimMat);
+      intakeRing.position.z = -0.22;
       nacelle.add(intakeRing);
 
-      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.066, 0.12, 12), nozzleGlowMat);
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.06, 0.11, 12), nozzleGlowMat);
       nozzle.rotation.x = Math.PI / 2;
-      nozzle.position.z = 0.30;
+      nozzle.position.z = 0.25;
       nacelle.add(nozzle);
 
       const plume = new THREE.Group();
-      plume.position.z = 0.36;
+      plume.position.z = 0.31;
 
-      const outerCone = new THREE.Mesh(new THREE.ConeGeometry(0.095, 0.85, 10), outerFlameMat);
+      const outerCone = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.72, 10), outerFlameMat);
       outerCone.rotation.x = Math.PI / 2;
-      outerCone.position.z = 0.42;
+      outerCone.position.z = 0.36;
       outerCone.userData.noShadow = true;
 
-      const innerCone = new THREE.Mesh(new THREE.ConeGeometry(0.052, 0.54, 8), innerFlameMat);
+      const innerCone = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.46, 8), innerFlameMat);
       innerCone.rotation.x = Math.PI / 2;
-      innerCone.position.z = 0.27;
+      innerCone.position.z = 0.23;
       innerCone.userData.noShadow = true;
 
-      const d1 = new THREE.Mesh(new THREE.OctahedronGeometry(0.042, 0), diamondMat);
+      const d1 = new THREE.Mesh(new THREE.OctahedronGeometry(0.036, 0), diamondMat);
       d1.scale.set(0.85, 0.85, 1.5);
-      d1.position.z = 0.22;
+      d1.position.z = 0.18;
       d1.userData.noShadow = true;
 
-      const d2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.032, 0), diamondMat);
+      const d2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.026, 0), diamondMat);
       d2.scale.set(0.85, 0.85, 1.4);
-      d2.position.z = 0.46;
+      d2.position.z = 0.38;
       d2.userData.noShadow = true;
 
       plume.add(outerCone, innerCone, d1, d2);
       nacelle.add(plume);
       this.wingMembraneGroup.add(nacelle);
-
       this.wingFlames.push(plume);
       this.wingShockDiamonds.push(d1, d2);
     }
@@ -1428,37 +1435,37 @@ export class RiderRig {
     lerpRot(this.leftElbow, lElbRx, 0, lElbRz);
     lerpRot(this.rightElbow, rElbRx, 0, rElbRz);
 
-    // Smoothly articulate Rocket Wingsuit panels: dive tuck, flare bloom, asymmetric turn flex & wind ripple!
+    // Hide regular hydration backpack when Rocket Wingsuit jet pack is equipped
+    if (this.packGroup) {
+      this.packGroup.visible = game.vehicle !== 'wing';
+    }
+
+    // Smoothly articulate torso-mounted Wingsuit panels: dive tuck, flare bloom & subtle wind ripple!
     if (this.wingMembraneGroup && game.vehicle === 'wing') {
       const wpitch = game.wingPitch || 0;
       const flareGlow = Math.min(1, (game.wingFlareBurstT || 0) / 0.7);
       const diveTuck = Math.max(0, -wpitch);
-      const flareBloom = Math.max(0, wpitch) * 0.14 + flareGlow * 0.18;
+      const flareBloom = Math.max(0, wpitch) * 0.1 + flareGlow * 0.12;
 
-      const targetWingSpan = isWingAir ? Math.max(0.8, 1.0 + flareBloom - diveTuck * 0.2) : 0.42;
-      const targetWingRx = isWingAir ? flareBloom * 0.16 - diveTuck * 0.1 : Math.PI * 0.46;
-      const targetWingY = isWingAir ? 0.96 + flareBloom * 0.04 : 1.12;
-      const targetWingZ = isWingAir ? -0.62 : 0.16;
+      const targetWingSpan = isWingAir ? Math.max(0.86, 1.0 + flareBloom - diveTuck * 0.16) : 0.65;
       this.wingMembraneGroup.scale.x += (targetWingSpan - this.wingMembraneGroup.scale.x) * poseLerp;
-      this.wingMembraneGroup.rotation.x += (targetWingRx - this.wingMembraneGroup.rotation.x) * poseLerp;
-      this.wingMembraneGroup.position.y += (targetWingY - this.wingMembraneGroup.position.y) * poseLerp;
-      this.wingMembraneGroup.position.z += (targetWingZ - this.wingMembraneGroup.position.z) * poseLerp;
+      this.wingMembraneGroup.rotation.set(0, 0, 0);
+      this.wingMembraneGroup.position.set(0, 0, 0);
 
       if (this.wingSidePivots) {
-        const speedRip = Math.min(1.6, Math.max(0.4, (game.speed || 45) / 55));
+        const speedRip = Math.min(1.5, Math.max(0.4, (game.speed || 45) / 55));
         for (const { side, pivot } of this.wingSidePivots) {
-          const flutter = isWingAir ? Math.sin(game.time * (26 + side * 3.5) + side) * 0.065 * speedRip : 0;
-          // Sweep back on fast dive, flare forward on pull-up, flex asymmetrically when banking!
-          const sweepY = isWingAir ? side * (diveTuck * 0.32 - flareBloom * 0.3) : side * 0.25;
-          const bankFlexZ = isWingAir ? -steer * 0.24 - side * flareBloom * 0.28 + flutter : 0;
-          const camberX = isWingAir ? flareBloom * 0.18 + steer * side * 0.1 : 0;
-          lerpRot(pivot, camberX, sweepY, bankFlexZ);
+          const flutter = isWingAir ? Math.sin(game.time * (26 + side * 3.5) + side) * 0.045 * speedRip : 0;
+          // Subtle organic billow & bank flex in torso space while staying welded to the arms!
+          const sweepZ = isWingAir ? side * (flareBloom * 0.14 - diveTuck * 0.16) : side * 0.18;
+          const billowY = isWingAir ? -side * (flareBloom * 0.16 + flutter) + steer * 0.12 : 0;
+          lerpRot(pivot, 0, billowY, sweepZ);
         }
       }
       if (this.wingTailPivot) {
-        const tailRipple = isWingAir ? Math.sin(game.time * 24) * 0.05 : 0;
-        const tailPitch = isWingAir ? -wpitch * 0.22 - flareGlow * 0.24 + tailRipple : 0;
-        const tailYaw = isWingAir ? -steer * 0.2 : 0;
+        const tailRipple = isWingAir ? Math.sin(game.time * 24) * 0.04 : 0;
+        const tailPitch = isWingAir ? wpitch * 0.14 + flareGlow * 0.14 + tailRipple : 0;
+        const tailYaw = isWingAir ? -steer * 0.14 : 0;
         lerpRot(this.wingTailPivot, tailPitch, tailYaw, 0);
       }
     }
