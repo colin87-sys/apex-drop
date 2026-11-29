@@ -1,50 +1,201 @@
 {
-  "_doc": "Regions of each 1672x941 target that each piece must beat, as [x0, y0, x1, y1] pixels. Starting values; adjust once in WS0 after the hero cameras are aligned, then freeze. The same rectangle is cut from our render of the matching hero shot for the side-by-side sheet.",
-  "target_snowboard_resort": {
-    "shot": "H1-resort",
-    "full": [0, 0, 1672, 941],
-    "sky_vista": [560, 0, 1672, 330],
-    "trees_rocks": [0, 0, 330, 470],
-    "lodge_lift": [330, 20, 900, 340],
-    "rail_stream": [0, 330, 640, 620],
-    "kicker": [640, 290, 1010, 470],
-    "star_wall": [1160, 190, 1672, 520],
-    "snow_surface_shadows": [860, 480, 1672, 941],
-    "spray_fx": [0, 600, 700, 941]
-  },
-  "target_mtb_canyon": {
-    "shot": "H2-canyon",
-    "full": [0, 0, 1672, 941],
-    "arch_berm": [540, 0, 1240, 420],
-    "cliff_vegetation": [0, 0, 560, 480],
-    "canyon_vista_river": [1180, 60, 1672, 720],
-    "trail_dirt_jumps": [420, 420, 1100, 941],
-    "crates_chevrons": [900, 380, 1440, 720],
-    "bridge": [1100, 250, 1450, 440],
-    "foreground_rocks_flowers": [740, 640, 1672, 941],
-    "dust_fx": [0, 740, 420, 941]
-  },
-  "target_wingsuit_ice": {
-    "shot": "H3-icechasm",
-    "full": [0, 0, 1672, 941],
-    "ring": [320, 0, 1420, 790],
-    "ice_cliffs": [0, 0, 420, 941],
-    "ice_shards_far_valley": [440, 20, 1250, 480],
-    "cloud_sea_sun": [1250, 0, 1672, 420],
-    "abyss_fog": [560, 430, 1250, 941],
-    "flower_ledge": [0, 250, 330, 640],
-    "jet_trails": [500, 640, 900, 941]
-  },
-  "target_slopestyle_sunset": {
-    "shot": "H4-sunset",
-    "full": [0, 0, 1672, 941],
-    "sky_sun": [0, 0, 1672, 260],
-    "alpenglow_massif_glacier": [880, 30, 1672, 400],
-    "grandstand_crowd_floodlights": [0, 160, 600, 600],
-    "grandstand_right": [1380, 320, 1672, 520],
-    "course_midground": [480, 400, 1300, 720],
-    "kicker_deck_foreground": [0, 720, 1672, 941],
-    "rail": [1200, 520, 1640, 660],
-    "trees_rocks": [0, 300, 330, 800]
-  }
+ "_doc": "Regions of each 1672x941 graffiti key-art target (generated from the 'Graffiti world prompt pack') that each piece must beat, as [x0,y0,x1,y1]. Photoreal originals are in targets/photoreal/. The same rectangle is cut from our render of the matching hero shot.",
+ "target_snowboard_resort": {
+  "shot": "H1-resort",
+  "full": [
+   0,
+   0,
+   1672,
+   941
+  ],
+  "sky_vista": [
+   520,
+   0,
+   1672,
+   260
+  ],
+  "trees_rocks": [
+   440,
+   60,
+   700,
+   340
+  ],
+  "lodge_lift": [
+   0,
+   0,
+   700,
+   300
+  ],
+  "rail_stream": [
+   0,
+   280,
+   560,
+   580
+  ],
+  "kicker": [
+   680,
+   60,
+   1130,
+   470
+  ],
+  "star_wall": [
+   1200,
+   100,
+   1672,
+   500
+  ],
+  "snow_surface_shadows": [
+   1000,
+   480,
+   1672,
+   941
+  ],
+  "spray_fx": [
+   0,
+   640,
+   620,
+   941
+  ]
+ },
+ "target_mtb_canyon": {
+  "shot": "H2-canyon",
+  "full": [
+   0,
+   0,
+   1672,
+   941
+  ],
+  "arch_berm": [
+   0,
+   0,
+   1090,
+   560
+  ],
+  "cliff_vegetation": [
+   0,
+   400,
+   360,
+   860
+  ],
+  "canyon_vista_river": [
+   1040,
+   180,
+   1672,
+   560
+  ],
+  "trail_dirt_jumps": [
+   300,
+   470,
+   1170,
+   941
+  ],
+  "crates_chevrons": [
+   1020,
+   440,
+   1620,
+   820
+  ],
+  "foreground_rocks_flowers": [
+   0,
+   560,
+   420,
+   941
+  ],
+  "dust_fx": [
+   0,
+   680,
+   760,
+   941
+  ]
+ },
+ "target_wingsuit_ice": {
+  "shot": "H3-icechasm",
+  "full": [
+   0,
+   0,
+   1672,
+   941
+  ],
+  "ring": [
+   460,
+   0,
+   1200,
+   760
+  ],
+  "ice_cliffs": [
+   0,
+   0,
+   480,
+   941
+  ],
+  "ice_shards_far_valley": [
+   660,
+   200,
+   1060,
+   640
+  ],
+  "cloud_sea_sun": [
+   1200,
+   0,
+   1672,
+   240
+  ],
+  "abyss_fog": [
+   600,
+   380,
+   1100,
+   700
+  ],
+  "jet_trails": [
+   0,
+   660,
+   480,
+   941
+  ]
+ },
+ "target_slopestyle_sunset": {
+  "shot": "H4-sunset",
+  "full": [
+   0,
+   0,
+   1672,
+   941
+  ],
+  "sky_sun": [
+   0,
+   0,
+   1200,
+   640
+  ],
+  "alpenglow_massif_glacier": [
+   1160,
+   420,
+   1672,
+   660
+  ],
+  "grandstand_crowd_floodlights": [
+   0,
+   0,
+   520,
+   760
+  ],
+  "grandstand_right": [
+   1200,
+   320,
+   1672,
+   820
+  ],
+  "course_midground": [
+   760,
+   600,
+   1120,
+   820
+  ],
+  "kicker_deck_foreground": [
+   0,
+   660,
+   940,
+   941
+  ]
+ }
 }

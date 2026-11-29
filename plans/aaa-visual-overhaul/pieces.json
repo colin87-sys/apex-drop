@@ -1,54 +1,250 @@
 {
-  "_doc": "Per-piece loop config used by tools/visual/round.mjs. crops: { targetName: [cropIds] } from targets/crops.json. focus doubles those rubric dimensions in the critic's weighted score.",
-  "WS1-sky": {
-    "name": "Sky and atmosphere", "dir": "src/render/next/sky", "focus": ["colour", "atmosphere"],
-    "crops": { "target_snowboard_resort": ["sky_vista"], "target_slopestyle_sunset": ["sky_sun"], "target_wingsuit_ice": ["cloud_sea_sun"], "target_mtb_canyon": ["canyon_vista_river"] },
-    "gameplay": ["G-alpine-b", "G-canyon-b", "G-chasm-b", "G-sunset-b"]
+ "_doc": "Per-piece loop config used by tools/visual/round.mjs. crops: { targetName: [cropIds] } from targets/crops.json. focus doubles those rubric dimensions in the critic's weighted score.",
+ "WS1-sky": {
+  "name": "Sky and atmosphere",
+  "dir": "src/render/next/sky",
+  "focus": [
+   "colour",
+   "atmosphere"
+  ],
+  "crops": {
+   "target_snowboard_resort": [
+    "sky_vista"
+   ],
+   "target_slopestyle_sunset": [
+    "sky_sun"
+   ],
+   "target_wingsuit_ice": [
+    "cloud_sea_sun"
+   ],
+   "target_mtb_canyon": [
+    "canyon_vista_river"
+   ]
   },
-  "WS2-light": {
-    "name": "Lighting, shadows, post and grade", "dir": "src/render/next/lighting", "focus": ["lighting", "colour", "polish"],
-    "crops": { "target_snowboard_resort": ["full"], "target_mtb_canyon": ["full"], "target_wingsuit_ice": ["full"], "target_slopestyle_sunset": ["full"] },
-    "gameplay": ["G-alpine-b", "G-canyon-b", "G-chasm-b", "G-sunset-b"]
+  "gameplay": [
+   "G-alpine-b",
+   "G-canyon-b",
+   "G-chasm-b",
+   "G-sunset-b"
+  ]
+ },
+ "WS2-light": {
+  "name": "Lighting, shadows, post and grade",
+  "dir": "src/render/next/lighting",
+  "focus": [
+   "lighting",
+   "colour",
+   "polish"
+  ],
+  "crops": {
+   "target_snowboard_resort": [
+    "full"
+   ],
+   "target_mtb_canyon": [
+    "full"
+   ],
+   "target_wingsuit_ice": [
+    "full"
+   ],
+   "target_slopestyle_sunset": [
+    "full"
+   ]
   },
-  "WS3-terrain": {
-    "name": "Terrain, mid-ground and vista", "dir": "src/render/next/terrain", "focus": ["materials", "richness", "shape"],
-    "crops": { "target_snowboard_resort": ["snow_surface_shadows"], "target_mtb_canyon": ["trail_dirt_jumps", "canyon_vista_river"], "target_slopestyle_sunset": ["kicker_deck_foreground", "alpenglow_massif_glacier"], "target_wingsuit_ice": ["abyss_fog"] },
-    "gameplay": ["G-alpine-a", "G-canyon-b", "G-chasm-c", "G-sunset-c"]
+  "gameplay": [
+   "G-alpine-b",
+   "G-canyon-b",
+   "G-chasm-b",
+   "G-sunset-b"
+  ]
+ },
+ "WS3-terrain": {
+  "name": "Terrain, mid-ground and vista",
+  "dir": "src/render/next/terrain",
+  "focus": [
+   "materials",
+   "richness",
+   "shape"
+  ],
+  "crops": {
+   "target_snowboard_resort": [
+    "snow_surface_shadows"
+   ],
+   "target_mtb_canyon": [
+    "trail_dirt_jumps",
+    "canyon_vista_river"
+   ],
+   "target_slopestyle_sunset": [
+    "kicker_deck_foreground",
+    "alpenglow_massif_glacier"
+   ],
+   "target_wingsuit_ice": [
+    "abyss_fog"
+   ]
   },
-  "WS4-course": {
-    "name": "Course features", "dir": "src/render/next/course", "focus": ["gameplayRead", "materials", "richness"],
-    "crops": { "target_snowboard_resort": ["rail_stream", "kicker", "star_wall"], "target_wingsuit_ice": ["ring"], "target_mtb_canyon": ["crates_chevrons"], "target_slopestyle_sunset": ["course_midground", "rail"] },
-    "gameplay": ["G-alpine-b", "G-canyon-b", "G-chasm-b", "G-sunset-b"]
+  "gameplay": [
+   "G-alpine-a",
+   "G-canyon-b",
+   "G-chasm-c",
+   "G-sunset-c"
+  ]
+ },
+ "WS4-course": {
+  "name": "Course features",
+  "dir": "src/render/next/course",
+  "focus": [
+   "gameplayRead",
+   "materials",
+   "richness"
+  ],
+  "crops": {
+   "target_snowboard_resort": [
+    "rail_stream",
+    "kicker",
+    "star_wall"
+   ],
+   "target_wingsuit_ice": [
+    "ring"
+   ],
+   "target_mtb_canyon": [
+    "crates_chevrons"
+   ],
+   "target_slopestyle_sunset": [
+    "course_midground"
+   ]
   },
-  "WS5-alpine": {
-    "name": "Resort kit (alpine)", "dir": "src/render/next/biomes/alpine.js", "focus": ["richness", "materials", "shape"],
-    "crops": { "target_snowboard_resort": ["full", "trees_rocks", "lodge_lift", "rail_stream"] },
-    "gameplay": ["G-alpine-a", "G-alpine-b", "G-alpine-c"]
+  "gameplay": [
+   "G-alpine-b",
+   "G-canyon-b",
+   "G-chasm-b",
+   "G-sunset-b"
+  ]
+ },
+ "WS5-alpine": {
+  "name": "Resort kit (alpine)",
+  "dir": "src/render/next/biomes/alpine.js",
+  "focus": [
+   "richness",
+   "materials",
+   "shape"
+  ],
+  "crops": {
+   "target_snowboard_resort": [
+    "full",
+    "trees_rocks",
+    "lodge_lift",
+    "rail_stream"
+   ]
   },
-  "WS6-canyon": {
-    "name": "Canyon kit", "dir": "src/render/next/biomes/canyon.js", "focus": ["materials", "richness", "atmosphere"],
-    "crops": { "target_mtb_canyon": ["full", "arch_berm", "cliff_vegetation", "foreground_rocks_flowers", "bridge"] },
-    "gameplay": ["G-canyon-a", "G-canyon-b", "G-canyon-c"]
+  "gameplay": [
+   "G-alpine-a",
+   "G-alpine-b",
+   "G-alpine-c"
+  ]
+ },
+ "WS6-canyon": {
+  "name": "Canyon kit",
+  "dir": "src/render/next/biomes/canyon.js",
+  "focus": [
+   "materials",
+   "richness",
+   "atmosphere"
+  ],
+  "crops": {
+   "target_mtb_canyon": [
+    "full",
+    "arch_berm",
+    "cliff_vegetation",
+    "foreground_rocks_flowers"
+   ]
   },
-  "WS7-chasm": {
-    "name": "Ice chasm kit", "dir": "src/render/next/biomes/chasm.js", "focus": ["materials", "atmosphere", "lighting"],
-    "crops": { "target_wingsuit_ice": ["full", "ice_cliffs", "ice_shards_far_valley", "flower_ledge"] },
-    "gameplay": ["G-chasm-a", "G-chasm-b", "G-chasm-c"]
+  "gameplay": [
+   "G-canyon-a",
+   "G-canyon-b",
+   "G-canyon-c"
+  ]
+ },
+ "WS7-chasm": {
+  "name": "Ice chasm kit",
+  "dir": "src/render/next/biomes/chasm.js",
+  "focus": [
+   "materials",
+   "atmosphere",
+   "lighting"
+  ],
+  "crops": {
+   "target_wingsuit_ice": [
+    "full",
+    "ice_cliffs",
+    "ice_shards_far_valley"
+   ]
   },
-  "WS8-sunset": {
-    "name": "Sunset stadium kit", "dir": "src/render/next/biomes/sunset.js", "focus": ["lighting", "colour", "richness"],
-    "crops": { "target_slopestyle_sunset": ["full", "grandstand_crowd_floodlights", "grandstand_right", "trees_rocks"] },
-    "gameplay": ["G-sunset-a", "G-sunset-b", "G-sunset-c"]
+  "gameplay": [
+   "G-chasm-a",
+   "G-chasm-b",
+   "G-chasm-c"
+  ]
+ },
+ "WS8-sunset": {
+  "name": "Sunset stadium kit",
+  "dir": "src/render/next/biomes/sunset.js",
+  "focus": [
+   "lighting",
+   "colour",
+   "richness"
+  ],
+  "crops": {
+   "target_slopestyle_sunset": [
+    "full",
+    "grandstand_crowd_floodlights",
+    "grandstand_right"
+   ]
   },
-  "WS9-riders": {
-    "name": "Remote riders at scale", "dir": "src/render/next/riders", "focus": ["gameplayRead", "polish", "richness"],
-    "crops": {},
-    "gameplay": ["G-alpine-a", "G-canyon-a", "G-chasm-b", "G-sunset-c"],
-    "temporal": "T-alpine"
+  "gameplay": [
+   "G-sunset-a",
+   "G-sunset-b",
+   "G-sunset-c"
+  ]
+ },
+ "WS9-riders": {
+  "name": "Remote riders at scale",
+  "dir": "src/render/next/riders",
+  "focus": [
+   "gameplayRead",
+   "polish",
+   "richness"
+  ],
+  "crops": {},
+  "gameplay": [
+   "G-alpine-a",
+   "G-canyon-a",
+   "G-chasm-b",
+   "G-sunset-c"
+  ],
+  "temporal": "T-alpine"
+ },
+ "WS10-fx": {
+  "name": "Effects",
+  "dir": "src/render/next/fx",
+  "focus": [
+   "richness",
+   "polish",
+   "atmosphere"
+  ],
+  "crops": {
+   "target_snowboard_resort": [
+    "spray_fx"
+   ],
+   "target_mtb_canyon": [
+    "dust_fx"
+   ],
+   "target_wingsuit_ice": [
+    "jet_trails"
+   ]
   },
-  "WS10-fx": {
-    "name": "Effects", "dir": "src/render/next/fx", "focus": ["richness", "polish", "atmosphere"],
-    "crops": { "target_snowboard_resort": ["spray_fx"], "target_mtb_canyon": ["dust_fx"], "target_wingsuit_ice": ["jet_trails"] },
-    "gameplay": ["G-alpine-b", "G-canyon-b", "G-chasm-b"]
-  }
+  "gameplay": [
+   "G-alpine-b",
+   "G-canyon-b",
+   "G-chasm-b"
+  ]
+ }
 }
