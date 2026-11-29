@@ -1,108 +1,92 @@
-# WS2-light notes (lighting, shadows, post, grade)
+# WS2-light notes (lighting, shadows, post, grade): toy restyle
 
-## Approach
-- `lighting/index.js` NextLighting: hemisphere light + CSM sun, per-biome params blended across
-  borders (biomeInfo.blend), apex boost (eased), ?greykit=1, ?tonemap=agx, tier/shed handling in
-  resize(). Uses sky.environment for scene.environment when WS1 provides one (hemi scaled by
-  hemiWithEnv, scene.environmentIntensity = envIntensity).
-- `lighting/shadows.js` SunShadows: three CSM.js. Tier table in params.js LIGHT_TIERS
-  (high 3x2048 to 240 m splits .06/.25/1 with fade; medium 2x1024 to 150 m; low 1x1024 55 m).
-  Staggered: c0 every frame, c1 odd frames, c2 frames%4==2 (so <=2 cascades/frame), all on a
-  camera cut (>6 m/frame) or fov change. shadow.autoUpdate=false + needsUpdate. CSM snaps texels.
-  Every cascade camera enables SHADOW_ONLY_LAYER. Materials: registry.onCreate ->
-  csm.setupMaterial + wrapExternalHook('csm'). Tier change: csm.remove() (NOT dispose, which
-  deletes hooks) + new CSM + re-setup all registry materials.
-  Fallback patch: CSM's chunk lit non-CSM materials once per cascade light (3x bright); patched
-  to use light 0 only. nearCascadeOnly(root): overrides mesh.intersectsFrustum to reject the
-  far-cascade frusta (identity test) -> local rider casts only in c0 (backend calls it).
-  PCF radius per cascade (4/2.4/1.5 texels at 2048, scaled by mapSize) x shadowSoftness.
-- `lighting/post.js` PostChain (no EffectComposer): HalfFloat scene RT (MSAA 4 on high) ->
-  bloom prefilter 1/2 res (exposure, soft knee threshold, Karis 4-tap, clamp 48) -> dual-filter
-  down chain -> tent up chain summing levels (high 5 levels up to 1/2; medium 3 levels up to 1/4;
-  low no bloom) -> optional 1/4-res radial shafts (high, chasm/sunset) -> ONE final pass:
-  FXAA (med/low) or luma-ratio sharpen (high), exposure, bloom/levels, shafts, procedural sun
-  starburst (occlusion = bloom luma at sun uv), HDR tinted vignette, parametric Khronos-Neutral
-  tone map (start, desat), split tone, saturation, contrast/pivot (gamma space), lift/gain/gamma,
-  dither. Output gamma 2.2.
-  Draws: high 11 (10 w/o shafts), medium 5, low 1. Full-res-equivalent ~1.75 / 1.39 / 1.0.
-- `params.js` LIGHT_PARAMS per biome (sRGB hex; linearised once). Tune with
-  /tmp/claude-0/setp.py style regex edits (script not committed).
+Direction: stylised toy world (vinyl-toy shapes, flat matte palette, soft toon light, warm key,
+coloured shade, thin ink outlines, no HDR/filmic look). Style reference: the Toy world prompt
+pack style block + BFCM study (global toon pass with noToon opt-out, ink outlines).
 
-## Shared-file changes (additive, backwards compatible)
-- core/materials.js chainHook: keeps a pre-existing own onBeforeCompile as first hook 'own'
-  (wearables.js vertex-colour emissive was being dropped -> rider emissive read white/pale).
-  wrapExternalHook deletes the own property after capturing it so it is not captured twice.
-- backend.js: adoptRider + 32-frame re-adopt call lighting.nearCascadeOnly(rider.root);
-  whenReady() does adoptTree(scene) before precompile so shots see every material with
-  aerial + CSM + greykit (legacy course adopts only every 16 frames).
+## Kept (plumbing from rounds 1-3)
+- CSM (shadows.js): tiers 3x2048 / 2x1024 / 1x1024, staggered cascade updates, texel snapping,
+  deterministic bilinear PCF patch, nearCascadeOnly for riders, fallback single-light chunk.
+- Post chain (post.js): HalfFloat scene RT (MSAA 4 on high), emissive-only bloom chain, ONE
+  final pass. Display curve still mirrored on the CPU (grade.js) and registered with the sky
+  (sky/tonemap.js setDisplayCurve), so the sky lands on screen as WS1 authored it.
+- Per-biome params blended across borders, apex boost, ?greykit=1, ?tonemap=agx.
 
-## Round 2
-- Lights scaled instead of exposure (keep exposure ~0.84-1.0). Shadows: deterministic bilinear
-  PCF patched into ShaderChunk.shadowmap_pars_fragment (3x3 high, 2x2 medium/low), radii
-  2.6/1.9/1.4 texels x softness. Contact shadow: lighting.adoptRider turns the legacy blob into
-  a tight radial texture tinted hemiSky x contactTint. Fallback IBL: 64px PMREM per biome while
-  sky.environment is null. Sun rim hook 'rim' (fresnel^2 x back-to-sun x wrap, not on floors;
-  opt out material.userData.noRim). Clarity from the bloom chain's alpha (local luma average).
-  Bloom: coarser levels x bloomScatter (.6), normalised by the weight sum.
+## What changed this round
+1. Global toon lighting: `lighting/toon.js`, hook key 'toon', chained from the registry
+   onCreate for every lit material (standard/physical/lambert/phong, and the WS3 terrain /
+   vista / water hooks built on them). Skipped when `material.userData.noToon`.
+   - Replaces `irradiance = dotNL * directLight.color` inside the lights_*_pars chunks with a
+     soft 3-band ramp of (N.L x shadow): shade 0 / mid 0.6 / lit 1, edges at 0.04 and 0.36,
+     smoothed +-0.06. The shadow factor is recovered as max3(light colour) / max3(unshadowed
+     sun) (uniform uApexToonKey), so cast shadows and the terminator share the bands and the
+     PCF penumbra reads as a soft toy edge. CSM fade mode calls RE_Direct per cascade with the
+     full light and blends after, so the ramp is per cascade before the blend (correct).
+   - Coloured shade: after lights_fragment_end the ambient (hemi + IBL) keeps its brightness
+     but takes a per-biome shade hue, weighted by (1 - ramp) so only shadowed faces shift:
+     lavender on snow, plum on canyon rock, deep blue-violet in the chasm, violet at sunset.
+     A hue blend, not a multiply (orange albedo has no blue to multiply). Self-lit surfaces
+     (emissive >= ~0.4: ring tubes, signs) keep their hue (without this the gold ring went
+     salmon).
+   - Matte: sun specular x0.4 and clamped to 1.0, env specular clamped to 1.5 (killed the white
+     grazing-angle sparkles on rider silhouettes).
+   - Works on the PR #2 toy rider: its 'Wearables' material is a stock MeshStandardMaterial
+     (maps + emissiveMap x2.4), so the hook applies as-is; LED faces still bloom via 'glow'.
+     tests/ws2-toon.test.mjs guards the patch points against a three upgrade.
+2. Ink outlines in the final pass (no extra pass, no normal buffer): the scene RT gets a
+   DepthTexture (MSAA depth resolved by three's blit on high). 1/z is affine in screen space on
+   any plane, so its second difference is ~0 on flat/gently curved ground (no grazing-angle
+   false lines) and large on silhouettes and convex creases. One-sided (centre nearer than its
+   neighbours) so the line sits on the front object. Width = 2 px at a 1080-high buffer, scaled
+   with the buffer height (constant on screen when the AutoScaler drops resolution; below one
+   texel it lightens instead of vanishing). Faded out 70 -> 280 m view distance so far terrain
+   and vista never scribble. Colour #07080c in display space after the grade.
+   Tiers: high 8 neighbours (9 nearest taps), medium 4 (5 taps), low off. Cost: no draw, no
+   pass; ~5-9 texture taps per pixel in the existing final pass, plus the depth texture store
+   on tile GPUs (~4 B/px/frame on medium). Low (the phone floor) keeps the plain final pass.
+3. Tone and grade toward flat saturated colour: clarity 0, sharpen off (high), contrast 1.0,
+   starburst/halo 0, light shafts 0 in every biome (shaft target not even allocated now),
+   vignette 0.1. Bloom: high 4 levels (was 5), scatter 0.45 (tight); threshold still above the
+   white point so only emissives (LED faces, ring glow, lamps) and the sun disc bloom.
+   Same Neutral curve with white point 2.5, shared with the sky.
+4. Rim: thin banded rim (smoothstep 0.5..0.8 of 1 - N.V) instead of a soft fresnel glow;
+   strengths lowered (sun rim 0.35-0.45, sky edge 0.25).
+5. Shadows softened for toy read: shadowSoftness 1.35-1.45 (PCF radius).
+6. Light retune (warm key + cool coloured fill; the ramp lights whole faces at full sun, so
+   sun intensities dropped ~25-35%): alpine sun #fff0c4 x2.3, hemi #d4d4dc x3.0, env .18 ->
+   lit snow (234,228,227), shadow lavender (162,150,218). Canyon sun 2.5 hemi 1.6 shade plum.
+   Chasm sun 5.0 hemi 2.0. Sunset sun 2.6 hemi 2.7.
 
-## Round 3 (this round)
-- Merged aaa/best/ws1-sky (sky dome/cards/mist, PMREM env, sky/tonemap.js display solver);
-  ws3-terrain still at WS0 base. backend.js: ctx.sky is set BEFORE NextLighting (additive).
-- Display curve: lighting/grade.js mirrors the FINAL pass on the CPU (exposure, Neutral with
-  white point, split tone, sat, gamma 2.2, contrast, gain/lift/gamma). NextLighting registers it
-  with sky/tonemap.js setDisplayCurve, per biome (wraps sky._get(id) to know which biome is
-  compiling; WS1 could pass the id officially). Before this the sky solved against "linear"
-  and my grade pushed it to electric blue (0,104,255). Now sky = WS1's hex within 1-2/255.
-- Grade made invertible (the solver dies in dead zones): contrast is a two-sided power curve
-  through the pivot (0 and 1 fixed, no crushed blacks); saturation floor c*0.25 (never zeroes
-  a channel). Keep grades near identity (sat >= 1, gain 1, tiny lift): sat < 1 or non-neutral
-  gain makes bright saturated sky colours unreachable -> solver returns 50+ radiance -> washed
-  sky + bloom. Check: node plans/aaa-visual-overhaul/log/WS2-light/check-display.mjs.
-- White point `white` 2.5 (after exposure): Neutral normalised to reach 1.0 there. Display white
-  now costs ~2.5-2.9 instead of 20-60. Highlight desat capped at the white point (emissives past
-  it keep their hue) but values > 3W..16W (sun disc) still burn to white. tone desat 0.04.
-- Bloom threshold 3.0 (canyon 3.1), knee 0.15: the sky (max ~2.9) never blooms; the sun disc and
-  emissives lifted by the 'glow' hook do. 'glow' = totalEmissiveRadiance *= mix(1, emissive(5),
-  smoothstep(.8, 1.1, maxE)): only light-source emissives (x >= ~1: rider lights, gate lamps)
-  are lifted; self-lit tints (.72 pickups/trims) keep their facet shading.
-- Sun: starburst + new halo use the SKY sun colour pushed 50% to white (a pure sun hue added
-  to an orange sky is invisible); `seen` = one tScene tap at the sun centre (disc ~50+), not the
-  bloom. Starburst sunset 3.5 / chasm 4, halo 4 / 3, shorter ray tail.
-- rimSky: view-facing sky-coloured fresnel^4 edge light on lit non-floor surfaces (0.6).
-- Light retune vs target samples (sRGB): alpine sun 4.6, hemi #b2c2ec x1.95, env .24 -> lit
-  snow (227,227,239) target (235,235,245), shadow (80,103,180) target (80,110,180).
-  Sunset: sun #ffc8c8 x3.3, hemi #98a6ff x2.4, env .3, neutral split tone -> lavender snow
-  (220,155,194) / shadow violet; was hot pink (249,147,163). Target lit (210-238,167-186,203).
-  Chasm: sun #ffe2cc, hemi #8cb2f2 x1.6, env .34. Canyon: grade neutral, exposure .9.
-- Budget unchanged (post 11 high / 5 medium); gate passes; tests pass.
+## Budget (npm run budget, H1-H4, G-alpine-a, G-canyon-b; gate PASSED)
+- gated calls high 31-66 / 200, medium 28-63 / 140, low 24-59 / 100.
+- tris high 297-321k, medium 296-321k, low 296-321k / 350k (unchanged: no triangles added).
+- post draws: high 8 (was 10-11), medium 5, low 1. Full-res-equivalent ~1.7 / 1.39 / 1.0.
 
-## Not mine but judged on my full frames (tell the lead) — still true in round 3
-- H4 lower 2/3 = legacy kicker deck MeshBasic chevrons #ffb800 on #2b1908 (world.js ~94/101):
-  unlit dark brown = the "black sunset ramp" (fixFirst r1-1). Only WS4's kicker can fix it.
-- Canyon albedo #d46a34 (sim groundBase): (205,90,46) on screen vs target dirt (214,138,92). Light
-  colour cannot fix (albedo B ~0.03) and grade sat < 1 breaks the sky inversion. WS3 albedo.
-- Chasm milky lavender comes mostly from WS1 aerial fog; sun disc is small/elliptical (WS1).
-- The dotted black line across H1 snow, gem primitive, box NPCs: WS4 / WS9.
+## Shared-file changes
+- None this round (core/materials.js chainHook 'own' capture and backend.js adoptRider /
+  whenReady adoptTree are from earlier rounds).
 
-## Tried / rejected
-- AgX (WS0 default): washes saturated paint and emissives pale; kept only as ?tonemap=agx.
-- Strong grade saturation (1.2+) with Neutral: clips canyon/alpine to pure orange/blue. Grade is
-  now near-neutral (sat ~1.0-1.04); colour comes from light colours (hemi/sun) instead.
-- LDR vignette darkened the sun to grey in the chasm corner -> moved vignette into HDR.
-
-## Tried / rejected (round 2)
-- Lowering exposure to 0.6 to unclip snow: darkened/greyed WS1's sky. Scale lights instead.
-- Rim with fresnel^3 and back^2 only: invisible below rim~10 on small riders; now fresnel^2.
-
-## Tried / rejected (round 3)
-- Emissive lift on every emissive > .15 (x4.5-7): pickups/gems went flat pale peach (lost facets
-  and hue via highlight desat). Now only x >= ~1 emissives, and desat capped at the white point.
-- Desat capped for everything: the sunset sun disc turned orange = sky colour, vanished.
-- Canyon sat .84-.88 + green gain to turn the orange dirt tan: horizon unreachable, sky washed.
-
-## Next
-- Re-tune once WS3 terrain albedos/textures land (canyon especially) and WS4 replaces kickers.
-- Alpine snow reads flat: try a stronger key/fill on slopes or a sun-facing sheen hook once WS3
-  has normals/detail; sunset lit/shadow contrast could be stronger (sun 3.8 / hemi 2.1).
-- Check biome border blends in motion (contact sheet T-*), apex in play, autoscaler shedding.
+## Open issues / next
+- Lit snow is near-neutral cream; the pink/lavender cast in some views comes from WS3's snow
+  albedo/terrain shadow tint and WS1's env. Retune once their toy palettes land (target lit
+  #f1e9dc, shade #c3b1dd). Shadow on snow is still darker than #c3b1dd: raise hemi or shade
+  brightness when the terrain albedo is final.
+- WS3 terrain FRAG_LIGHT adds a soft wrap term on snow after the lights (softens the bands
+  there); ask WS3 to drop it or band it for the toy look.
+- Ink: convex creases only (concave folds would double silhouette width). Lines are aliased
+  1-2 px (depth resolve takes one MSAA sample; FXAA runs before the ink on medium). If they
+  shimmer in motion, try a 2-radius tap average for a soft edge.
+- Transparent/depthWrite:false objects (sprites, abyss, flames) get no outline and do not hide
+  outlines behind them.
+- H4 lower 2/3 = legacy kicker deck MeshBasic (unlit, no toon): only WS4 can fix it.
+- BFCM-style surface-ID outlines (per-object IDs) would need an MRT/ID buffer: not worth a
+  second target on medium; depth outlines cover silhouettes and big creases.
 - Ask WS1 to pass the biome id to the display curve (drop the sky._get wrapper).
+
+## Tried / rejected (this round)
+- Ambient shade as a multiply: cannot make orange rock plum; replaced by a hue blend.
+- Shade hue on all ambient (lit faces too): lit snow went pink (250,235,249).
+- Saturated luma-normalised shade colours (#5a6cff): blue channel x4-5, washed the gold ring
+  pink; shade colours now dustier, and emissive surfaces exempt.
+- Ink width 1.25 px: lines broke up into fragments at 941 px; 2 px reads as ink.
+- Wide rim band (0.4..0.78): torus tubes turned pale; kept 0.5..0.8 and lower strengths.
