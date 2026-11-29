@@ -57,6 +57,7 @@ export class NextSky {
 
     const tierId = ctx.tier && ctx.tier.id;
     const lq = tierId === 'medium' || tierId === 'low';
+    this._lowTier = tierId === 'low'; // coarser halftone, thinner ink
     this.uniforms = makeSkyUniforms();
     // Kept for WS0 compatibility (old placeholder exposed these two).
     this.uniforms.uZenith = atmosphere.uSkyZenith;
@@ -77,7 +78,7 @@ export class NextSky {
     this.mist = new MistLayers(tierId === 'high' || !tierId ? 3 : 2);
     ctx.scene.add(this.mist.mesh);
 
-    this.cards = new CloudCards(tierId === 'high' || !tierId ? 8 : 6);
+    this.cards = new CloudCards(tierId === 'high' || !tierId ? 8 : 6, this.uniforms);
     ctx.scene.add(this.cards.mesh);
 
     // Environment capture: a dome without the sun disc, rendered into a PMREM on biome change.
@@ -152,11 +153,20 @@ export class NextSky {
     U.uCloudA2.value.set(n.cloudASquash, n.cloudASize, n.cloudAHaze, n.cloudAOpacity);
     U.uCloudB.value.set(n.cloudBEl * DEG, n.cloudBSpread * DEG, cB, n.cloudBCover);
     U.uCloudB2.value.set(n.cloudBSquash, n.cloudBSize, n.cloudBHaze, n.cloudBOpacity);
+    U.uCloudShape.value.set(n.cloudTower, n.cloudTail, n.cloudSculpt, 0);
+    U.uCloudHi.value.copy(c.cloudHi);
     U.uCloudLit.value.copy(c.cloudLit);
     U.uCloudShade.value.copy(c.cloudShade);
+    U.uCloudDeep.value.copy(c.cloudDeep);
     U.uCloudRim.value.copy(c.cloudRim);
     U.uCloudFx.value.set(n.cloudTopBias, n.cloudRimAmount, n.cloudSoft, n.cloudToon);
-    U.uCloudFx2.value.set(n.cloudFront, 0, 0, 0);
+    U.uCloudFx2.value.set(n.cloudFront, n.cloudHiThreshold, n.cloudHalftone, n.cloudTerminator);
+    U.uInk.value.copy(c.inkColor);
+    U.uInkFx.value.set(n.inkOuter, n.inkInner, n.panoInk, U.uInkFx.value.w);
+    U.uHalf.value.y = 1;
+    this._halfPx = n.halftonePx;
+    U.uRays.value.set(Math.round(n.raysCount), n.raysStrength, n.raysLength * DEG, n.raysOverCloud);
+    U.uRaysCol.value.copy(c.raysColor);
     U.uSea.value.set(n.seaAmount, n.seaDepth, n.seaCover, n.seaPuff);
     U.uSeaRows.value.set(n.seaFar, n.seaMid, n.seaNear, n.seaPuffy);
     U.uSeaLit.value.copy(c.seaLit);
@@ -164,6 +174,9 @@ export class NextSky {
     U.uSeaGap.value.copy(c.seaGap);
     U.uSeaShape.value.set(n.seaHaze, n.seaRim, 0, 0);
     U.uSun.value.set(n.sunDisc, n.sunSize * DEG, n.sunHalo, n.sunHaloSize);
+    U.uSun2.value.set(n.sunCore, n.sunDiscDots, n.sunRingDots, 0);
+    U.uSunDiscCol.value.copy(c.sunDiscColor);
+    U.uSunDiscShade.value.copy(c.sunDiscShade);
     U.uSunGlowCol.value.copy(c.sunGlow);
     U.uPanoFx.value.set(U.uPanoFx.value.x, n.panoGain, n.panoHaze, n.panoHazeHeight);
     U.uPanoMist.value.set(n.panoMistTop, n.panoMistSoft, n.panoMistAmount, n.panoAmount * this._farVis);
@@ -177,6 +190,24 @@ export class NextSky {
     CU.uCardShade.value.copy(c.cardShade);
     CU.uCardFx.value.set(n.cloudTopBias, n.cloudToon, 0, 0);
     this.cards.set(n.cardDensity, n.cardCell, n.cardWidth, n.cardAspect, n.cardOffset, n.cardJitter, n.cardNear);
+  }
+
+  // Halftone cell (radians) and ink pixel scale from the camera FOV and viewport height. The cell
+  // is quantised (quarter octaves) so a FOV kick does not make the dome-anchored dots swim.
+  _screenScale() {
+    const cam = this.ctx.camera;
+    const r = this.ctx.renderer;
+    if (!r || !r.getDrawingBufferSize) return;
+    r.getDrawingBufferSize(this._dbs || (this._dbs = new THREE.Vector2()));
+    const hpx = Math.max(1, this._dbs.y);
+    const fov = cam && cam.fov ? cam.fov * DEG : 60 * DEG;
+    const scale = hpx / 941;
+    const lowTier = this._lowTier ? 1.35 : 1;
+    const cell = ((this._halfPx || 5.5) * scale * lowTier * fov) / hpx;
+    const q = Math.pow(2, Math.round(Math.log2(cell) * 4) / 4);
+    const U = this.uniforms;
+    U.uHalf.value.x = q;
+    U.uInkFx.value.w = scale * (this._lowTier ? 0.8 : 1);
   }
 
   _regenEnv() {
@@ -234,5 +265,6 @@ export class NextSky {
     atmosphere.uAbyssY.value = deckY - n.abyssDepth;
     this.ctx.scene.environmentIntensity = n.envIntensity;
     this.mesh.position.copy(cam);
+    this._screenScale();
   }
 }
