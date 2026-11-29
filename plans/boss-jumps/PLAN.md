@@ -119,8 +119,54 @@ and the Steam forums (sources at the end):
 | Commitment | A clearly marked chicken line exists. Taking the boss is a choice |
 | The moment | Real height (12 to 22 m above the lip), 2.7 to 4.7 s of air, a camera cut, letterbox, an audio drop, and the biome change happening around you in the air |
 | Payoff | A tier stamp on landing, score, a medal that's remembered, cosmetics, and your tag on the landmark |
-| Mastery | The four boss jumps are authored and identical in every race, so they can be learned |
+| Mastery | The four arenas and their 12 boss jumps are authored and identical in every race, so they can be learned |
 | Fair failure | Rookie is safe. A bail costs time, never the race |
+
+### 2.5 The jumps people rave about (research for the finale)
+
+Asked by the person on 2026-11-30: which boss jumps and big jumps do people talk about most?
+
+**Descenders.** From the fan wiki, achievement guides and Steam threads:
+
+- **The Peaks helicopter jump is the most discussed.** It's the end of the main career. A ramp
+  section hangs from a helicopter, and the biggest bonus in the boss set is "Are You Insane!?"
+  (5,000 points) for jumping over the helicopter in mid-air. The wiki calls Peaks "one of the
+  most difficult areas in the game", and a 2020 forum comment puts the final-boss achievement
+  at about 20% of players.
+- **The Volcano is the rarest.** It's a hidden fifth region, reached only by clearing every
+  ring-of-fire variant in one run. The Peaks ramp "erupts in flames" to tell you that you made
+  it. Players who got there said the jump itself was "pretty easy". The rarity, not the
+  difficulty, made it famous.
+- **The Highlands train and the Desert pyramid** are remembered for their set pieces: a moving
+  train under the jump, and a pyramid you can land on top of (with a bonus for a 360 up
+  there).
+- **Canyon** is called the easiest: "essentially an ordinary jump over an abyss". A plain gap,
+  however big, is the least memorable boss.
+- We found no source for the statue jump in the person's clip. It looks like a community or
+  later map rather than one of the main bosses.
+
+**Real big jumps people rate as the greatest:**
+
+| Moment | What it was | Why it's legendary |
+|---|---|---|
+| Kelly McGarry, Red Bull Rampage 2013 | Backflip over a 72 ft canyon gap | Over 200 million YouTube views, the People's Choice award |
+| Cam Zink, Rampage 2010 and 2013 | A 360, then a backflip, off a giant wooden drop tower (the Oakley Sender) | Called "the world's highest 360 drop" and the highest backflip drop of its time. Crashed first, landed it on the second run, won |
+| Kyle Strait, Rampage 2013 | A suicide no-hander off the same drop | Won the event with a pose (the clip's no-hander) |
+| Danny Way, Great Wall of China, 2005 | A skateboard jump over a 61 ft gap from a mega ramp built at the wall | A first, with a broken foot. A world landmark under the jump |
+| Robbie Maddison, 2009 and 2010 | Up a 96 ft ramp onto the Arc de Triomphe replica in Las Vegas, then off an 80 ft drop; a backflip over the raised Tower Bridge; 80 m over the Corinth Canal at about 120 km/h | Landmarks, live TV, "only one opportunity to get it right" |
+| Candide Thovex | A D-spin 720 over Chad's Gap (a 120 ft void); a 173 ft overshoot off an arch jump in Tignes | The scale of the gap. The overshoot shows what happens when you're too fast |
+
+**What the most loved jumps have in common:**
+
+1. **Something you jump over that isn't the ground**: a helicopter, a train, a wall, a bridge,
+   a monument. A plain gap (Descenders' Canyon) is forgettable.
+2. **An optional, insane line** above the normal one ("Are You Insane!?", landing on the
+   Arc de Triomphe). That's our LEGEND tier and Crown.
+3. **A pose or a flip at the apex** (McGarry's flip, Strait's no-hander, the clip's arms-out
+   pose). That's our boss pose.
+4. **Rarity and build-up for the last one.** The Volcano is famous because few players reached
+   it, and the Peaks ramp bursts into flames as the signal. Our finale should be visible all
+   lap and announced.
 
 ---
 
@@ -145,35 +191,98 @@ whole vista spread below you. Then you land on a long landing painted with three
 Each border's landmark is part of biome A's kit, so it's the thing you have been riding
 towards for the whole biome.
 
-The four boss jumps are **authored set pieces**: the same geometry in every race and every
+The boss jumps are **authored set pieces**: the same geometry in every race and every
 seed. Only the acts between them are generated. That is what makes them learnable, and what
 makes "your best at the Big Frost" mean something.
 
 ---
 
-## 4. The four boss jumps
+## 4. Twelve boss jumps: four arenas, three laps, one finale
 
-Biome order and home vehicles come from the course plan (section 4 there). Names are working
-titles for the person to change. All four landmarks are original designs in our graffiti
-style, inspired by the clip's idea (a giant figure you fly past), not copied from it.
+**Decided by the person (2026-11-30):** a boss jump at every biome change on every lap, and
+they get "progressively more epic" so that "the final one should feel really, really, really
+cool". A race is 3 laps (bots plan 8.1: 3 biome cycles) of 4 borders, so there are **12 boss
+jumps per race**. The 12th is the finish.
 
-| Border | Boss | Landmark and corridor | Launch | Landing | Home vehicle |
+### 4.1 How it's structured
+
+Each border is an **arena** with one landmark that stays put. Each lap, the arena's boss jump
+is a different, bigger jump built around the same landmark. So you meet each landmark three
+times, and each time it asks more of you. The four arenas are authored set pieces, identical
+in every race and every seed, so all 12 jumps can be learned.
+
+| | Lap 1: warm-up | Lap 2: send it | Lap 3: legends | Finale (jump 12) |
+|---|---|---|---|---|
+| LEGEND zone (m past lip) | 130 | 180 | 250 | 340 |
+| LEGEND apex (m above lip) | 8 to 9 | 14 | 22 | 35 to 37 |
+| Air time (ski or bike / board) | 1.9 / 2.6 s | 2.6 / 3.6 s | 3.7 / 5.0 s | 5.0 / 6.8 s |
+| Windup | 2 s | 2.5 s | 3 s | 3.5 s, roll-in from a tower |
+| Footprint across the border | about 380 m | about 500 m | about 600 m | about 650 m |
+| Set piece | A landmark beside the jump | Something under the jump, or moving | Through, onto or over the landmark | Everything at once |
+| Camera | Light (Full the first time you ever meet it) | Full | Full, bigger crowd, fireworks, `FINAL LAP` | Full, plus true slow motion after you cross the finish |
+
+(Air times from `node tools/boss/boss-table.mjs`. Speeds also rise by 4.5 m/s per lap
+(`PHYSICS.tierSpeedBonus`), and the bands follow each lap's cruise, so later laps are faster
+and bigger at once.)
+
+### 4.2 The line-up
+
+Biome order per lap is alpine, canyon, chasm (the Rift), sunset. All landmarks are original
+designs in our graffiti style. The "inspired by" column names the real jump or game moment
+each one borrows its idea from (section 2.5).
+
+| # | Lap | Arena (border) | Boss jump | What happens | Inspired by |
 |---|---|---|---|---|---|
-| alpine to canyon | **BIG FROST** | A 45 m snow-and-ice sculpture of a chunky toy rider (our toy style: big head, screen face), holding a snowboard overhead with both arms to make a frame. It stands at the end of the park, beside the launch line. The corridor is a straight groomer lined with graffiti-tagged lift towers and snow walls | The park's last kicker, at the end of a steepening deck | Red-dirt step-down landing on the canyon's first mesa | Board |
-| canyon to chasm | **THE LEAP** | The Mouth: a huge sandstone arch on the canyon rim, painted as a gaping graffiti mouth. The slot canyon funnels straight into it | A rim kicker inside the arch, over the Rift's drop (up to 112 m deep) | No landing. A clean exit deploys the wingsuit, as today's chasm launcher does on a perfect pop, and the Rift's Wall Dive starts | Bike in, wingsuit out |
-| chasm to sunset | **SUNGATE** | A frozen ring at the mouth of the Rift, painted as a graffiti sun, with the sunset plateau and the stadium glowing beyond it | Fliers come out of the Narrows. Rim-trail riders hit the Rim Huck, a cliff drop off the end of the rim trail | A runway on the sunset plateau with the three zones painted on it. Fliers flare to land, rim riders drop onto it | Wingsuit in, skis out (the Rift's "Out", with the swap gate to skis) |
-| sunset to alpine | **BIG SCREEN** | The stadium's giant scoreboard tower. It shows your name and live speed in graffiti lettering, with fireworks on the tower top and grandstands on both sides of the run-in | The stadium's finale XL booter (it replaces the course plan's Stadium Line finale) | The bluebird park's first bench: from golden hour into morning | Skis |
+| 1 | 1 | Frost Park (alpine to canyon) | **FROST STEP** | A kicker beside BIG FROST, a 45 m snow sculpture of a toy rider. You fly past its knees and land on the first red mesa | The clip's statue |
+| 2 | 1 | The Rim (canyon to Rift) | **CANYON GAP** | A 22 m (72 ft) gap between two rock fins, with a flip bonus | Kelly McGarry's 72 ft canyon-gap backflip |
+| 3 | 1 | Rift Out (Rift to sunset) | **ICE RING** | Fliers thread a small ice ring and flare onto the plateau runway. Rim-trail riders drop off the rim onto the same runway | Descenders' ring-of-fire variants |
+| 4 | 1 | Summit Stadium (sunset to alpine) | **STADIUM BOOTER** | A big booter between packed grandstands, into the snowpark morning | SSX big air; the course plan's Stadium Line |
+| 5 | 2 | Frost Park | **SHOULDER HIGH** | A bigger kicker straight at BIG FROST. At the apex you're level with its head and shoulders, with the canyon spread out below. This is the clip's shot | The clip |
+| 6 | 2 | The Rim | **FREIGHT GAP** | A wider canyon gap with a graffiti-bombed freight train rolling through underneath on the canyon road | Descenders' Highlands train jump; Hardline's road gap ("the Hollywood feature") |
+| 7 | 2 | Rift Out | **BRIDGE BOLT** | An ice bridge across the Rift's exit, split in the middle with both halves raised like a drawbridge. Fliers thread the slot between the halves. Rim riders jump from one half to the other | Robbie Maddison's backflip over the raised Tower Bridge |
+| 8 | 2 | Summit Stadium | **SKYHOOK** | A cargo helicopter hovers over the stadium holding the last section of the ramp. You launch off the hanging ramp. LEGEND clears the helicopter itself (`ARE YOU INSANE?` bonus) | Descenders' Peaks helicopter jump, the most talked-about boss |
+| 9 | 3 | Frost Park | **ARM DROP** | The biggest kicker in the park. ROOKIE and PRO fly under BIG FROST's outstretched arm. LEGEND lands **on** the arm (a wide deck), rides it, and drops off the hand onto the canyon landing | Maddison's jump up onto the Arc de Triomphe replica and the drop off the far side; Cam Zink's record drops |
+| 10 | 3 | The Rim | **THE MOUTH** | Through a giant sandstone arch painted as a roaring mouth, off the rim and out over the Rift's 112 m drop. The wingsuit deploys at the apex (the full Rift Exit) | Maddison's Corinth Canal jump; Candide Thovex's arch jump |
+| 11 | 3 | Rift Out | **SUNGATE** | A giant frozen ring painted as a sun, at the mouth of the Rift, with the sunset blazing through it. Fly through it and flare onto the runway | Thread-the-needle wingsuit lines (course plan section 8) |
+| 12 | 3 | Summit Stadium | **THE APEX DROP** (finale) | See 4.3 | Danny Way's Great Wall jump, the Peaks helicopter, McGarry's flip |
 
-Notes:
+### 4.3 The finale: THE APEX DROP
 
-- **BIG FROST's screen face reacts.** Its eyes follow the nearest rider, it shows "!!" as you
-  fly past, a heart on a Legend landing and "x_x" on a bail. That costs one emissive texture
-  swap, using the same screen-face technique as the toy riders.
-- **THE LEAP and SUNGATE wrap the Rift.** The Rift (course plan section 8) already starts with
-  an Exit (a ridge, a crowd, a swap gate and a cliff launch) and ends with an Out (fly out
-  over the sunset plateau and flare to land). Those become the canyon-to-chasm and
-  chasm-to-sunset boss jumps. Their tiers are measured differently (section 7.4).
-- **BIG SCREEN is the race finish** on the final cycle (section 9.3).
+The game is called APEX DROP, so the last boss jump is the apex drop. On the final lap the
+stadium arena becomes the finish:
+
+1. **The climb.** A mega-ramp roll-in tower stands on the summit ridge above the stadium
+   (Danny Way scale), with both SKYHOOK helicopters hovering beside it holding the finish
+   banner. You've seen it from the start of the sunset biome.
+2. **The drop-in.** A 3.5 s roll-in straight at the setting sun. The crowd fills both sides,
+   and the gauge has a fourth band, `APEX`, above LEGEND.
+3. **The launch.** Up to 37 m above the lip, with up to 6.8 s of air. At the apex the camera
+   pulls out wide: the whole mountain you've just raced is laid out below you (BIG FROST, the
+   Rim, the Rift and the stadium), in the low sun.
+4. **The finish line is in the sky.** The finish arch hangs between the two helicopters,
+   under the arc. Your race time is taken as you pass it in the air (section 9.3).
+5. **Bullet time.** Once you've crossed the finish your race is over, so the sim can really
+   slow down for you: 0.3x for the rest of the descent while the camera orbits you, with
+   fireworks going off and the field still flying past. Then you land into the snowpark
+   (the start of lap 4 that nobody rides), and the results come in.
+6. **APEX tier** (fourth tier, finale only). Hit the APEX band with a perfect pop, hold your boss
+   pose through the arch, and land sweet. You get a gold `APEX` stamp, and your tag is sprayed
+   across the finish banner. The game's title becomes your trick.
+
+### 4.4 Notes
+
+- **BIG FROST reacts.** Its screen face follows the nearest rider, shows "!!" as you fly past,
+  a heart on a LEGEND landing and "x_x" on a bail. That costs one emissive texture swap, using
+  the toy riders' screen-face technique. On lap 3 it holds its arm out for ARM DROP.
+- **The Rim and Rift Out wrap the Rift.** The Rift (course plan section 8) already starts with
+  an Exit and ends with an Out. THE MOUTH is the full Exit. CANYON GAP and FREIGHT GAP are
+  earlier, smaller versions that land on the far fin, with a short ridge before the Exit. The
+  three Rift Out jumps are versions of the Out. Their tiers are measured as in section 7.4.
+- **Moving set pieces** (the train and the helicopters) are deterministic, so every client sees
+  them in the same place. The train is timed so that it's under the gap when the leading rider
+  arrives, and it has no collision. The helicopters hover in place with a little bob. Riders
+  who fall short land on the knuckle deck, never on the train or the helicopter.
+- **Wingsuit riders at ground arenas** fly through a gap in the landmark (section 7.4).
 
 ---
 
@@ -200,10 +309,9 @@ landing cam is always back at least 1.0 s before touchdown, so the landing can b
 setting, `Boss cam: Full / Light / Off`, is next to the existing camera options. Light keeps
 the letterbox, audio and slowed particles, but no camera cut.
 
-**Repetition.** A race passes each landmark more than once (section 9.2). The full hero cam
-plays the first time you meet each landmark in a race, on any boss jump where your entry speed
-is in the LEGEND band, and on the final boss of a race. The other passes use Light. That keeps
-the big moment big.
+**Escalation.** The presentation grows with the laps (section 9.2). Lap 1 uses Light, except
+the first time you ever meet each jump or when your entry speed is in the LEGEND band. Lap 2
+and lap 3 use Full. The finale adds bullet time. That keeps the biggest moments biggest.
 
 ---
 
@@ -283,30 +391,20 @@ physics (section 7.3).
 A LEGEND-band entry without a perfect pop is solved to the PRO zone, and the gauge says so
 (`POP IT!` flashes during the last 0.6 s).
 
-### 6.4 Length budget, and why the full set needs longer biomes
+### 6.4 Length budget
 
-At design speed, one boss jump takes about 3 s of windup, a 25 m kicker, up to 250 m of air,
-a 30 m transition and a 2 s run-out. The part before the apex sits in biome A and the rest in
-biome B:
+Footprints per lap are in section 4.1: about 380 m across the border on lap 1, about 500 m on
+lap 2, about 600 m on lap 3, and about 650 m for the finale. With today's 840 m biomes, the two
+boss jumps at a biome's ends take about 45% of it on lap 1, about 60% on lap 2 and about 70% on
+lap 3. Lap 1's bosses are about the size of the course plan's act climax (Build, then an XL),
+which they replace, so lap 1 keeps its rhythm. By lap 3 each biome is mostly build-up and boss
+jump, which suits a final lap that should feel like one long crescendo.
 
-| Border | In biome A (windup, kicker, lip to apex) | In biome B (apex to landing, run-out) |
-|---|---|---|
-| alpine to canyon | about 255 m | about 320 m |
-| canyon to chasm | about 215 m (no landing: the flight continues in the Rift) | the Rift's Wall Dive |
-| chasm to sunset | about 150 m (Narrows exit to the Sungate) | about 335 m (runway and run-out) |
-| sunset to alpine | about 310 m | about 295 m |
-
-With today's 840 m biomes, each biome would give 450 to 600 m (55 to 70%) to the two boss
-jumps at its ends. That leaves about 5 to 6 s for the act in between. With 3 race cycles that
-is 12 boss jumps in about 2 minutes, one every 10 s. That is too often for any of them to feel
-special, and it breaks the course plan's pacing gates (4 to 7 peaks a minute, and calm between
-them).
-
-With the course plan's phase 2 lengths (alpine 1,400 m, canyon 1,600 m, Rift 1,900 m, sunset
-1,700 m), the boss jumps take 35 to 40% of each biome. A race of 2 cycles has 8 boss jumps in
-about 3.5 minutes, one every 25 to 30 s. That works. **Recommendation: build and prove one
-boss jump (BIG FROST) on today's lengths behind a flag, and ship the full set with phase 2.**
-That is decision D1.
+The cost is frequency: 12 boss jumps in a race of about 2 minutes is one every 10 s or so.
+Two things keep that from wearing thin. Lap 1 is small, and the presentation only goes Full
+from lap 2 (section 5). If the course plan's longer phase 2 biomes land (1,400 to 1,900 m),
+every boss gets a full act of normal riding between them, and the escalation reads even more
+clearly. The boss plan works on either length.
 
 ---
 
@@ -337,7 +435,7 @@ the deferred verbs.
   vehicle's boss pose instead of a normal grab.
 - Holding it for 0.5 s or more inside the pose window (apex ± 0.6 s) scores **MIRROR**. You are
   copying the landmark: BIG FROST holds its board overhead, the Mouth "roars", the Sungate
-  "shines", the BIG SCREEN shows your pose live.
+  "shines", and the stadium's scoreboard shows your pose live.
 - Risk: the pose must be released at least 0.4 s before touchdown, or the landing is graded
   one step worse (sweet to deep, deep to knuckle). That is the no-hander's real risk: your
   hands have to get back to the bars.
@@ -346,8 +444,8 @@ the deferred verbs.
 
 ### 7.3 Home vehicle
 
-Riding the boss's home vehicle (board at BIG FROST, bike at THE LEAP, wingsuit at SUNGATE,
-skis at BIG SCREEN) gives:
+Riding the arena's home vehicle (board at Frost Park, bike at the Rim, wingsuit at Rift Out,
+skis at Summit Stadium) gives:
 
 - x1.25 boss score.
 - **The Crown**: a home-only target at the LEGEND apex, such as the frame of BIG FROST's raised
@@ -360,16 +458,17 @@ take the Crown.
 
 ### 7.4 The wingsuit versions
 
-- **THE LEAP** (ground in, wing out). Tiers are measured on the exit, not on a landing.
+- **CANYON GAP and FREIGHT GAP** are ordinary ground boss jumps with tiered landings on the far
+  fin. **THE MOUTH** (ground in, wing out) is measured on the exit, not on a landing.
   ROOKIE: a clean exit and deploy. PRO: thread the Tongue Gate, a ring 60 m out in the Mouth's
   shadow. LEGEND: PRO plus a proximity heat of 3x or more on the Wall Dive within 2 s of the
   deploy. A ground rider without a perfect pop doesn't deploy. They take the rim trail, as in
   the course plan, and score ROOKIE at most.
-- **SUNGATE** (wing in, skis out). ROOKIE: fly through the ring and land anywhere on the
+- **Rift Out: ICE RING, BRIDGE BOLT and SUNGATE** (wing in, skis out). ROOKIE: fly through the ring (or the bridge slot) and land anywhere on the
   runway. PRO: land in the yellow box. LEGEND: land in the pink box with a flare that brings
   vertical speed under 4 m/s at touchdown. Rim-trail riders take the Rim Huck (a 30 m
   step-down) onto the same runway zones, sized by the same solver.
-- **A wingsuit at a ground boss** (BIG FROST or BIG SCREEN, if the rider is flying there):
+- **A wingsuit at a ground boss** (Frost Park or Summit Stadium, if the rider is flying there):
   the landmark has a fly-through gap. ROOKIE: through it. PRO: through it with proximity heat
   of 2x or more. LEGEND: heat 4x plus the STARFISH pose. The landing is the normal ground
   landing for whatever vehicle the rider lands on.
@@ -409,7 +508,7 @@ the point.
   the kicker and down a side ramp to the run-out, about 0.3 to 0.6 s slower at design speed,
   with no boss score. It shows as `CHICKEN` in the results (a nod to Descenders' 1-point
   "Chicken" trick). It exists so a nervous or new player is never forced into a jump. On
-  THE LEAP the chicken line is the rim trail.
+  THE MOUTH the chicken line is the rim trail.
 - **Under ROOKIE speed** you land on the knuckle: sketchy, -15% speed, no tier.
 - **A bail** (rotation crash, or a held pose into the ground) uses the race wipeout rule from
   the bots plan (C2: about 2 s lost, the race continues). A boss jump never ends a race.
@@ -421,7 +520,7 @@ the point.
 - **In the race.** The HUD chip counts down to the next boss. The tier gauge shows your last
   entry speed on this boss in this race. The last cycle's boss jumps are announced as `FINAL`.
 - **Across races.** The Boss Book (section 10) shows which tiers and Crowns are still open, and
-  goals point at them ("LEGEND at THE LEAP on a bike").
+  goals point at them ("LEGEND at THE MOUTH on a bike").
 
 ---
 
@@ -450,31 +549,26 @@ Bots follow the bots plan's brain v2. Additions:
 
 ### 9.2 How many per race
 
-Race length is in whole biome cycles (bots plan 8.1), so every race passes every border the
-same number of times:
+A race is 3 laps of 4 borders: 12 boss jumps, escalating lap by lap (section 4). Each lap's
+geometry is fixed, so every jump can be learned. On top of the bigger jumps, the presentation
+escalates: lap 1 uses Light (Full the first time you ever meet each jump), lap 2 goes Full,
+lap 3 adds a bigger crowd, fireworks and `FINAL LAP` call-outs, and the finale adds bullet
+time after the finish.
 
-| Course lengths | Cycles | Boss jumps per race | About one every |
-|---|---|---|---|
-| Today (840 m biomes) | 3 | 12 | 10 s (too often, see 6.4) |
-| Phase 2 (1,400 to 1,900 m biomes) | 2 | 8 | 25 to 30 s |
-
-The geometry never changes from cycle to cycle, so each pass can be learned. The
-presentation escalates: on the final cycle the crowd is bigger, the fireworks are bigger and
-the boss is announced as `FINAL`.
-
-**Endless** (`ENDLESS DROP`) keeps every boss on every cycle. From cycle 4 on, each landmark
+**Endless** (`ENDLESS DROP`) cycles the lap 3 versions after lap 3. From lap 4 on, each arena
 switches to a **Neon** night variant: emissive neon tags and a neon hoop on the LEGEND line
-(Descenders' fire-node idea, in our art direction). There's a separate Neon stamp in the Boss
-Book.
+(Descenders' ring-of-fire idea, in our art direction). There's a separate Neon stamp in the
+Boss Book. THE APEX DROP is race-only, so it stays special.
 
 ### 9.3 The final boss is the finish line
 
-On the final cycle of a race, the finish (bots plan 8.1: the end of a sunset section) is the
-BIG SCREEN boss. The finish arch stands under the arc, about 60 m past the lip. Your finish
+On the final lap, the finish (bots plan 8.1: the end of a sunset section) is THE APEX DROP
+(section 4.3). The finish arch hangs between the two helicopters, under the arc, about 90 m
+past the lip. Your finish
 time is taken when your `s` crosses the arch, in the air. So the race is decided by the
 windup and the lip, and the landing decides your style score. The bots plan's 6 s slow-motion
-run-out follows the landing. (After the finish, the sim isn't racing anyone, so real slow
-motion is fine there.) A rider who chickens crosses a second arch on the chicken line at the
+run-out starts at the arch, as bullet time for the rest of the flight (section 4.3). After
+the finish the sim isn't racing anyone, so real slow motion is fine there. A rider who chickens crosses a second arch on the chicken line at the
 same `s`.
 
 ### 9.4 Multiplayer (64 players)
@@ -521,9 +615,10 @@ visible "something to work towards".
 |---|---|
 | First PRO at a landmark (any vehicle) | A graffiti sticker of the landmark for board and ski graphics and bike frames |
 | LEGEND on the home vehicle | A landmark colourway (appended to `COLOURWAYS`) |
-| LEGEND on all four vehicles at one landmark | A landmark trail (snowflake confetti, red dust, ice shards, firework sparks) from WS10's particle pool |
+| LEGEND on all four vehicles at one arena | A landmark trail (snowflake confetti, red dust, ice shards, firework sparks) from WS10's particle pool |
 | Every Crown | The title `FINAL BOSS` and a name-tag frame |
-| LEGEND at all four landmarks in one race | A finish-line emote: the boss poses as a celebration |
+| LEGEND at all four arenas on lap 3 of one race | A finish-line emote: the boss poses as a celebration |
+| APEX tier on THE APEX DROP | A gold title, `APEX`, and your tag on the finish banner (section 4.3) |
 
 Also:
 
@@ -554,7 +649,7 @@ in-race effect is the Nitro payback, if the person chooses it (D4).
 - Hero cam framing: the rider in the upper-centre third, the landmark's head and shoulders in
   the lower third, the horizon low. This is the clip's second frame.
 - `chaseCam.snap()` is used for the cut. The blend back is a 0.35 s ease.
-- It respects the `Boss cam: Full / Light / Off` setting, and Light on the repeats (section 5).
+- It respects the `Boss cam: Full / Light / Off` setting, and the per-lap presentation (section 9.2).
 
 ### 11.2 HUD (`src/ui/hud.js`)
 
@@ -568,7 +663,7 @@ in-race effect is the Nitro payback, if the person chooses it (D4).
 ### 11.3 Audio (`src/audio/synthAudio.js`, procedural, no new assets)
 
 A filtered riser in the windup, its pitch following your speed through the tier bands. At the
-lip, near silence with a heartbeat thump. At the apex, a crowd swell, plus the BIG SCREEN's air
+lip, near silence with a heartbeat thump. At the apex, a crowd swell, plus the stadium's air
 horn. On touchdown, a bass hit and the music back to full. The tier sticker has its own sting
 (three pitches for the three tiers).
 
@@ -616,13 +711,14 @@ flag off, the game is unchanged and the existing tests pass unchanged.
 | Step | Work | Depends on | Done when |
 |---|---|---|---|
 | BJ0 | Grow `tools/boss/boss-table.mjs` into the sizing tool. Add `tools/boss/flyover.mjs` (the visual harness, driving the camera along each tier's arc) | none | Tier table and arc contact sheets committed |
-| BJ1 | Sim: `bossJumps` list and `bossJump` anchors, border reservation in the planner (`planBorder(seed, lap, b)`, pure), boss kicker and tiered landing landforms, float flight, tier solve, tier grading, chicken line, contact off in boss air, `COURSE_VERSION` bump. BIG FROST only, on today's lengths, replacing alpine's climax | Course plan C2 (world-space air) and C3 (planner) | Tests in 14.1 pass |
-| BJ2 | Presentation: boss camera, tier gauge, chip, letterbox, name slam, audio, haptics, the `Boss cam` setting, the touchdown marker | Handling PR #6 camera code | Person's playtest of BIG FROST (14.3) |
+| BJ1 | Sim: `bossJumps` list and `bossJump` anchors, border reservation in the planner (`planBorder(seed, lap, b)`, pure, with per-lap footprints), boss kicker and tiered landing landforms, float flight, tier solve, tier grading, chicken line, contact off in boss air, `COURSE_VERSION` bump. Frost Park's three jumps first (FROST STEP, SHOULDER HIGH, ARM DROP), replacing alpine's climax | Course plan C2 (world-space air) and C3 (planner) | Tests in 14.1 pass |
+| BJ2 | Presentation: boss camera, tier gauge, chip, letterbox, name slam, audio, haptics, the `Boss cam` setting, the touchdown marker | Handling PR #6 camera code | Person's playtest of the Frost Park arena (14.3) |
 | BJ3 | Art: the four landmarks, zone paint, crowds, cloud burst, the WS11 border overrides | Visual WS5 to WS8, WS10 | Hero-cam contact sheets reviewed with the critic loop |
-| BJ4 | THE LEAP and SUNGATE (Rift exit and out, wing tiers, Rim Huck, runway), BIG SCREEN, home Crowns, boss poses | Course plan C5 (the Rift), rider animation clips | All four borders in a flyover |
+| BJ4 | The other three arenas: the Rim (CANYON GAP, FREIGHT GAP, THE MOUTH), Rift Out (ICE RING, BRIDGE BOLT, SUNGATE, wing tiers, rim drops, runway), Summit Stadium (STADIUM BOOTER, SKYHOOK); home Crowns, boss poses | Course plan C5 (the Rift), rider animation clips | All 11 non-finale jumps in a flyover |
+| BJ4b | THE APEX DROP finale: roll-in tower, helicopters and finish banner, APEX tier, bullet time after the finish, the wide apex shot of the whole mountain | BJ4, bots phase 2 (finish line) | Finale flyover video reviewed by the person |
 | BJ5 | Bots: boss tiers, Nitro reserve, near-bot arcs, callouts | Bots phase 1 (brain v2) | Bot tier and landing rates match 9.1 within ±5% in the race harness |
 | BJ6 | Race and meta: the final boss as the finish, the Boss Book, rewards, goals, apex snapshot, the room-wide LEGEND tag | Bots phases 2 and 5 | Results show the boss rows. Boss Book saved locally |
-| BJ7 | Full set on phase 2 lengths, Endless Neon variants, tuning from telemetry | Course plan C7 (phase 2), and decision D1 | Pacing gates hold, playtest done |
+| BJ7 | Endless Neon variants, tuning from telemetry, and re-fitting footprints if the course plan's phase 2 lengths land | Course plan C7 (optional) | Pacing gates hold, playtest done |
 
 ---
 
@@ -659,7 +755,7 @@ flag off, the game is unchanged and the existing tests pass unchanged.
 
 ### 14.3 Playtest (for the person)
 
-Three races with boss jumps on (BIG FROST only in BJ2; all four later):
+Three races with boss jumps on (Frost Park only in BJ2; all four arenas later):
 
 1. Did you see the landmark coming, and did you look forward to it?
 2. In the windup, did you know what you needed to do to get PRO or LEGEND?
@@ -674,11 +770,11 @@ Three races with boss jumps on (BIG FROST only in BJ2; all four later):
 
 | Risk | Mitigation |
 |---|---|
-| Too many boss jumps dilute them | Ship the full set with phase 2 lengths (D1). Light presentation on repeats |
+| 12 boss jumps in about 2 minutes could wear thin | Lap 1 jumps are small and use Light presentation, so the race builds. Longer phase 2 biomes would add breathing room. Telemetry tracks whether players chicken more on later laps |
 | The float feels like moon gravity | It's tunable per tier (`FLOAT_MIN`, apex heights). The board floats most by design. The playtest asks about it |
 | The camera cut makes the landing hard on a phone | The cut comes after the lip, the landing cam is back 1.0 s before touchdown, and there's the `Boss cam` setting |
 | Biome lengths and acts are owned by the course thread | A boss border is a reserved span that the planner skips (`planBorder`), and BJ1 waits for C3 |
-| The Rift exit and out change twice | THE LEAP and SUNGATE are built in BJ4, after course plan C5, on its anchors |
+| The Rift exit and out change twice | The Rim and Rift Out arenas are built in BJ4, after course plan C5, on its anchors |
 | A pack of 64 in the air | No contact in boss air, wide landings, two launch lanes in Mass Drop |
 | Visual budget on low-end phones | One mesh per landmark, nothing else in the windup, particles inside WS10's pool, the snapshot off on low |
 
@@ -690,13 +786,14 @@ Recommended answers in brackets.
 
 | # | Decision | Options | Recommended |
 |---|---|---|---|
-| D1 | When the full set ships | (a) Prototype BIG FROST now on today's 840 m biomes, and ship all four with the longer phase 2 biomes (2-cycle races, 8 boss jumps in about 3.5 min). (b) All four now: 12 boss jumps in a 2-minute race, about one every 10 s | **(a)**. At today's lengths, boss jumps would take over each biome |
+| D1 | How many and how they grow | A boss jump at every biome change on every lap, 12 per race, each lap more epic, with a huge finale | **Decided by the person on 2026-11-30.** Section 4 |
 | D2 | Big cinematic on every pass | (a) Full hero cam the first time per race, on LEGEND attempts and on the final boss, Light otherwise. (b) Full every time | **(a)**, so it stays special |
 | D3 | Slow motion | (a) Float gravity everywhere (real time, multiplayer-safe), plus a little real slow motion (0.6x around the apex) in solo races where every rider is local. (b) Float only. (c) Real slow motion everywhere | **(a)**. (c) breaks live multiplayer sync |
 | D4 | Nitro payback on PRO or LEGEND landings | (a) Yes. (b) No: score and cosmetics only | **(a)**. It makes saving Nitro a plan, and sticking it pays it back |
 | D5 | Chicken line | (a) Every boss has one (slower, no score). (b) No escape: everyone jumps | **(a)**. Nobody gets forced into it |
-| D6 | Final boss is the finish | (a) The finish arch is under the BIG SCREEN arc and you finish in the air. (b) The finish is after the landing | **(a)** |
-| D7 | Landmarks and names | BIG FROST (toy-rider snow sculpture), THE LEAP (the Mouth arch), SUNGATE (ice sun ring), BIG SCREEN (stadium scoreboard) | **Keep these** as working titles. Rename them freely |
+| D6 | Final boss is the finish | (a) The finish arch hangs under THE APEX DROP's arc and you finish in the air, then bullet time. (b) The finish is after the landing | **(a)** |
+| D7 | Arenas and names | The 12-jump line-up in section 4.2. The person liked BIG FROST and asked to replace BIG SCREEN, which is now the STADIUM BOOTER, SKYHOOK and THE APEX DROP | **Keep these** as working titles. Rename them freely |
+| D9 | Moving set pieces | (a) A freight train under FREIGHT GAP and helicopters at SKYHOOK and the finale (no collision, deterministic). (b) Static landmarks only | **(a)**. Moving set pieces are what players remember most (section 2.5) |
 | D8 | Room-wide LEGEND tag | (a) The first LEGEND in a room is sprayed on the landmark for everyone (a small server message, BJ6). (b) Only on your own screen | **(a)**, later |
 
 ---
