@@ -117,28 +117,48 @@ export function buildWingsuit() {
       paint: (c) => (c.v > 0.93 ? ['white', C.cream] : Math.abs(c.p.x) < 0.012 ? ['white', C.cream] : null),
     });
   }
-  // Twin-jet pack on the upper back
+  addJetPack(m);
+  return m;
+}
+
+/**
+ * Twin-jet pack. `o` maps a point authored in the legacy rider's body space; the default leaves it there.
+ * The toy pack (buildWingsuitPack) re-centres it on the skeleton v2 chest joint.
+ */
+function addJetPack(m, o = (p) => p) {
+  const at = (p, r) => ({ at: { p: o(p), ...(r ? { r } : {}) } });
   const jz = 0.25;
-  m.add(box(0.2, 0.32, 0.07, 0.03), 'metal', C.steel, { at: { p: [0, 1.2, jz - 0.03] } });
-  m.add(box(0.07, 0.26, 0.03, 0.012), 'dark', C.gunmetal, { at: { p: [0, 1.22, jz + 0.02] } });
-  m.add(box(0.05, 0.06, 0.02, 0.008), 'emissive', '#59f3ff', { at: { p: [0, 1.28, jz + 0.04] } });
+  m.add(box(0.2, 0.32, 0.07, 0.03), 'metal', C.steel, at([0, 1.2, jz - 0.03]));
+  m.add(box(0.07, 0.26, 0.03, 0.012), 'dark', C.gunmetal, at([0, 1.22, jz + 0.02]));
+  m.add(box(0.05, 0.06, 0.02, 0.008), 'emissive', '#59f3ff', at([0, 1.28, jz + 0.04]));
   for (const s of [-1, 1]) {
     const x = s * 0.1;
     // engine nacelle
     const prof = [[0.0, 0.2], [0.035, 0.195], [0.058, 0.17], [0.064, 0.1], [0.062, 0.0], [0.056, -0.06], [0.05, -0.08]];
     m.add(lathe(prof.map(([r, y]) => [r, y]), 24), 'metal', C.steel, {
-      at: { p: [x, 1.1, jz + 0.02] },
-      paint: (c) => (c.p.y > 1.27 ? ['dark', C.gunmetal] : Math.abs(c.p.y - 1.13) < 0.012 ? ['dark', C.gunmetal] : null),
+      ...at([x, 1.1, jz + 0.02]),
+      paint: (c) => (c.p.y > o([0, 1.27, 0])[1] ? ['dark', C.gunmetal] : Math.abs(c.p.y - o([0, 1.13, 0])[1]) < 0.012 ? ['dark', C.gunmetal] : null),
     });
     // intake grille ring + copper nozzle
-    m.add(torus(0.05, 0.008, 8, 24), 'dark', C.gunmetal, { at: { p: [x, 1.3, jz + 0.02], r: [Math.PI / 2, 0, 0] } });
+    m.add(torus(0.05, 0.008, 8, 24), 'dark', C.gunmetal, at([x, 1.3, jz + 0.02], [Math.PI / 2, 0, 0]));
     const noz = [[0.05, 0.0], [0.056, -0.01], [0.052, -0.06], [0.044, -0.06], [0.04, -0.01]];
-    m.add(lathe(noz, 24), 'metal', C.copper, { at: { p: [x, 1.02, jz + 0.02] } });
-    m.add(cyl(0.038, 0.038, 0.01, 18), 'emissive', '#ff8a3a', { at: { p: [x, 0.97, jz + 0.02] } });
+    m.add(lathe(noz, 24), 'metal', C.copper, at([x, 1.02, jz + 0.02]));
+    m.add(cyl(0.038, 0.038, 0.01, 18), 'emissive', '#ff8a3a', at([x, 0.97, jz + 0.02]));
     // shoulder strap (orange)
-    m.add(tube([[x * 0.9, 1.34, jz - 0.04], [x * 1.4, 1.45, 0.12], [x * 1.6, 1.42, -0.02], [x * 1.5, 1.28, -0.16]], 0.012, { seg: 6, samples: 20, rz: 0.028 }), 'accent', C.orange);
+    m.add(tube([[x * 0.9, 1.34, jz - 0.04], [x * 1.4, 1.45, 0.12], [x * 1.6, 1.42, -0.02], [x * 1.5, 1.28, -0.16]].map(o), 0.012, { seg: 6, samples: 20, rz: 0.028 }), 'accent', C.orange);
   }
   // Waist belt to the pack
-  m.add(box(0.36, 0.035, 0.03, 0.01), 'dark', C.black, { at: { p: [0, 1.0, jz - 0.05] } });
+  m.add(box(0.36, 0.035, 0.03, 0.01), 'dark', C.black, at([0, 1.0, jz - 0.05]));
+}
+
+/**
+ * Toy riders (?anim=2): the jet pack only, in the chest joint's space (the membrane is skinned to the rider,
+ * src/render/toy/wingMembrane.js). The legacy rider keeps wingsuit.glb with its rigid wings.
+ */
+export function buildWingsuitPack() {
+  const m = new Model('wingsuit_pack');
+  // legacy pack centre ~ (0, 1.17, 0.25) -> toy chest-local (0, 0.0, 0.24), a touch smaller
+  const k = 0.86;
+  addJetPack(m, ([x, y, z]) => [x * k, (y - 1.19) * k + 0.02, (z - 0.25) * k + 0.235]);
   return m;
 }

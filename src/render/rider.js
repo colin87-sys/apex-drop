@@ -2,8 +2,10 @@
 
 import * as THREE from 'three';
 import { createRadialGlowTexture } from './textures.js';
-import { HEADGEAR_MOUNT_Y, ModularRiderAssets } from './wearables.js';
+import { HEADGEAR_MOUNT_Y, ModularRiderAssets, VEHICLE_FILE_MAP } from './wearables.js';
 import { ToyRiderController, toyRidersEnabled } from './toy/toyController.js';
+import { animV2Enabled } from './anim/flags.js';
+import { RiderAnimator } from './anim/riderAnimator.js';
 import { DEFAULT_OUTFIT, normalizeOutfit } from '../meta/customization.js';
 
 function makeCanvas(w, h) {
@@ -310,9 +312,13 @@ export class RiderRig {
     this._requestedModularVehicle = initialVehicle;
     this.lobbyMode = false;
 
+    // ?anim=2: the new animator on the toy rig (skeleton v2, wingsuit membrane, per-vehicle clips)
+    this.animV2 = animV2Enabled() && toyRidersEnabled();
     this.modular = new ModularRiderAssets(this.modularRoot, {
       outfit: this.outfit,
       vehicle: initialVehicle,
+      // the membrane is skinned to the rider, so the wingsuit model is only the jet pack
+      vehicleFiles: this.animV2 ? { ...VEHICLE_FILE_MAP, wing: 'wingsuit_pack.glb', wingsuit: 'wingsuit_pack.glb' } : undefined,
     });
     this.modular.bodySlot.visible = false;
     this.modular.headSlot.visible = false;
@@ -322,6 +328,7 @@ export class RiderRig {
     this.toy = toyRidersEnabled()
       ? new ToyRiderController(this, { outfit: this.outfit })
       : null;
+    this.animator = this.animV2 && this.toy ? new RiderAnimator(this) : null;
 
     // Exhaust plumes for the generated wingsuit's twin jets (lives beside the swappable vehicle node)
     this.jetFlames = new THREE.Group();
@@ -1319,7 +1326,13 @@ export class RiderRig {
   }
 
   triggerSquash(impulse) {
-    this.squashVy += impulse;
+    // the ?anim=2 animator absorbs landings in the legs, so the whole-body squash is capped (plan 5.1)
+    this.squashVy += this.animator ? impulse * 0.25 : impulse;
+  }
+
+  /** Sim events (game.consumeEvents) for the ?anim=2 animator. */
+  onSimEvents(events) {
+    if (this.animator && events.length) this.animator.pushEvents(events);
   }
 
   update(game, dt) {
@@ -1815,6 +1828,8 @@ export class RiderRig {
         vSlot.rotation.set(0, vehYaw, 0);
       }
     }
+
+    if (this.animator) this.animator.update(game, dt);
 
     // Morph Swap Shockwave Ring FX
     if (game.swapFlashT > 0 && !this.lobbyMode) {
