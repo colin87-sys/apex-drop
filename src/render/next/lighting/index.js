@@ -7,6 +7,7 @@
 //   resize(w, h)              also picks up tier / resolution-scale changes from the AutoScaler
 //   setApexIntensity(k)       0..1, the apex boost (bloom, saturation and exposure lift)
 //   nearCascadeOnly(root)     meshes under root cast into the near cascade only
+//   adoptRider(rider)         local rider: near-cascade caster + soft tinted contact shadow
 //
 // Lights: one sun (the CSM cascade lights share colour, intensity and direction; direction comes
 // from atmosphere.uSunDir, set by sky/), one hemisphere light whose sky colour is what shadowed
@@ -17,15 +18,16 @@
 
 import * as THREE from 'three';
 import { atmosphere } from '../core/atmosphere.js';
-import { registry } from '../core/materials.js';
+import { registry, chainHook } from '../core/materials.js';
+import { SKY_PARAMS } from '../sky/params.js';
 import { LIGHT_PARAMS, LIGHT_TIERS } from './params.js';
 import { SunShadows } from './shadows.js';
 import { PostChain } from './post.js';
 
 const NUM = [
-  'sunIntensity', 'hemiIntensity', 'envIntensity', 'hemiWithEnv', 'exposure', 'shadowSoftness',
+  'contactTint', 'clarity', 'rim', 'sunIntensity', 'hemiIntensity', 'envIntensity', 'hemiWithEnv', 'exposure', 'shadowSoftness',
   'saturation', 'contrast', 'pivot', 'shadowAmt', 'highAmt', 'balance', 'vignette', 'bloom',
-  'bloomThreshold', 'shafts', 'starburst',
+  'bloomThreshold', 'bloomScatter', 'shafts', 'starburst',
 ];
 const COL = ['sunColor', 'hemiSky', 'hemiGround', 'shadowTint', 'highTint', 'vignetteColor'];
 const VEC = ['lift', 'gamma', 'gain', 'tone'];
@@ -50,6 +52,64 @@ const _v = new THREE.Vector3();
 const _f = new THREE.Vector3();
 const _sunUv = new THREE.Vector2();
 const _size = new THREE.Vector2();
+// Sun rim / back light: a fresnel edge term on lit materials, strongest when the camera looks
+// toward the sun (backlit riders, props and ridges get a warm rim). Up-facing surfaces (track
+// and terrain floors) are excluded so the ground never washes out. Shared uniform objects: one
+// update per frame for every material. Opt out with material.userData.noRim = true.
+const RIM = {
+  uApexRim: { value: new THREE.Vector3() }, // sun colour x strength (linear)
+  uApexRimSun: atmosphere.uSunDir,
+};
+const RIM_PARS = /* glsl */ `
+uniform vec3 uApexRim;
+uniform vec3 uApexRimSun;
+`;
+const RIM_FRAG = /* glsl */ `
+{
+  vec3 rimS = normalize( ( viewMatrix * vec4( uApexRimSun, 0.0 ) ).xyz );
+  vec3 rimV = geometryViewDir;
+  vec3 rimN = normalize( geometryNormal );
+  float rimF = 1.0 - saturate( dot( rimN, rimV ) );
+  rimF *= rimF;
+  float rimBack = saturate( dot( -rimV, rimS ) * 0.7 + 0.3 );
+  float rimWrap = saturate( dot( rimN, rimS ) * 0.66 + 0.34 );
+  float rimUp = ( vec4( rimN, 0.0 ) * viewMatrix ).y;
+  float rimK = rimF * rimBack * rimBack * rimWrap * ( 1.0 - smoothstep( 0.5, 0.85, rimUp ) );
+  outgoingLight += uApexRim * rimK * mix( diffuseColor.rgb, vec3( 1.0 ), 0.45 );
+}
+`;
+function injectRim(shader) {
+  if (!shader.fragmentShader.includes('#include <opaque_fragment>')) return;
+  if (!shader.fragmentShader.includes('#include <lights_fragment_begin>')) return;
+  Object.assign(shader.uniforms, RIM);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\n' + RIM_PARS)
+    .replace('#include <opaque_fragment>', RIM_FRAG + '\n#include <opaque_fragment>');
+}
+const LIT = (m) =>
+  m && (m.isMeshStandardMaterial || m.isMeshLambertMaterial || m.isMeshPhongMaterial || m.isMeshToonMaterial);
+
+let _contactTex = null;
+/** Tight radial falloff: dark core under the board/wheels, gone by ~0.8 m. */
+function contactTexture() {
+  if (_contactTex) return _contactTex;
+  const n = 128;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = n;
+  const g = cv.getContext('2d');
+  const grd = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  grd.addColorStop(0.0, 'rgba(255,255,255,0.92)');
+  grd.addColorStop(0.2, 'rgba(255,255,255,0.7)');
+  grd.addColorStop(0.38, 'rgba(255,255,255,0.3)');
+  grd.addColorStop(0.55, 'rgba(255,255,255,0.08)');
+  grd.addColorStop(0.72, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, n, n);
+  _contactTex = new THREE.CanvasTexture(cv);
+  _contactTex.colorSpace = THREE.SRGBColorSpace;
+  return _contactTex;
+}
+
 const LUMA = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 
 /** Luma-normalised tint, mixed toward white by (1 - amt), into a Vector3. */
@@ -81,9 +141,20 @@ export class NextLighting {
     if (this.greykit) registry.onCreate.push((m) => this._grey(m));
     for (const m of registry.materials) if (this.greykit) this._grey(m);
     this.shadows = new SunShadows(ctx);
+    const rim = (m) => {
+      if (LIT(m) && !m.userData.noRim) chainHook(m, 'rim', injectRim);
+    };
+    registry.onCreate.push(rim);
+    for (const m of registry.materials) rim(m);
     this.post = new PostChain(renderer, scene, camera);
     const tone = q.get('tonemap');
     if (tone === 'agx') this.post.toneOverride = 'agx';
+
+    // Fallback image-based light until the sky provides scene.environment: one tiny PMREM per
+    // biome of an analytic sky gradient (sky/params.js colours + a soft sun lobe), built once.
+    this.fallbackEnv = {};
+    if (!this.greykit) this._buildFallbackEnv();
+    this.contact = null;
 
     this.apex = 0;
     this.apexTarget = 0;
@@ -143,6 +214,70 @@ export class NextLighting {
     this.shadows.nearCascadeOnly(root);
   }
 
+  /** Local rider: cast into the near cascade only, and turn its legacy blob into a tight,
+   *  sky-tinted contact shadow (the cascades draw the real cast shadow). */
+  adoptRider(rider) {
+    if (!rider) return;
+    if (rider.root) this.nearCascadeOnly(rider.root);
+    const blob = rider.shadow;
+    if (!blob || !blob.material || blob.userData.__apexContact) return;
+    blob.userData.__apexContact = true;
+    blob.userData.budget = 'localRider';
+    const m = blob.material;
+    m.map = contactTexture();
+    m.color.setRGB(0.05, 0.06, 0.12);
+    m.needsUpdate = true;
+    this.contact = blob;
+  }
+
+  _buildFallbackEnv() {
+    const { renderer } = this.ctx;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const geo = new THREE.SphereGeometry(10, 32, 16);
+    const mat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      depthWrite: false,
+      uniforms: {
+        uZen: { value: new THREE.Color() },
+        uHor: { value: new THREE.Color() },
+        uGnd: { value: new THREE.Color() },
+        uSun: { value: new THREE.Color() },
+        uDir: { value: new THREE.Vector3() },
+      },
+      vertexShader: /* glsl */ `varying vec3 vD; void main() { vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uZen, uHor, uGnd, uSun, uDir; varying vec3 vD;
+        void main() {
+          vec3 d = normalize(vD);
+          float up = clamp(d.y, -1.0, 1.0);
+          vec3 sky = mix(uHor, uZen, pow(max(up, 0.0), 0.45));
+          vec3 c = up >= 0.0 ? sky : mix(uHor, uGnd, smoothstep(0.0, 0.25, -up));
+          float s = max(dot(d, uDir), 0.0);
+          c += uSun * (pow(s, 24.0) * 1.5 + pow(s, 4.0) * 0.25);
+          gl_FragColor = vec4(c, 1.0);
+        }`,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    const sc = new THREE.Scene();
+    sc.add(mesh);
+    const u = mat.uniforms;
+    for (const [id, sp] of Object.entries(SKY_PARAMS)) {
+      const lp = LIGHT_PARAMS[id] || LIGHT_PARAMS.alpine;
+      u.uZen.value.set(sp.zenith);
+      u.uHor.value.set(sp.horizon);
+      u.uGnd.value.set(lp.hemiGround).multiplyScalar(0.55);
+      u.uSun.value.set(sp.sunColor);
+      const az = THREE.MathUtils.degToRad(sp.sunAzimuth);
+      const el = THREE.MathUtils.degToRad(sp.sunElevation);
+      u.uDir.value.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).normalize();
+      const rt = pmrem.fromScene(sc, 0, 0.1, 100, { size: 64 });
+      this.fallbackEnv[id] = rt.texture;
+    }
+    geo.dispose();
+    mat.dispose();
+    pmrem.dispose();
+  }
+
   update(frame) {
     const { scene, camera, sky } = this.ctx;
     const p = this._blend(frame.biomeInfo);
@@ -159,22 +294,33 @@ export class NextLighting {
     this.shadows.update(sunDir, p.sunColor, sunI);
     this.shadows.setSoftness(p.shadowSoftness);
 
-    // sky light / IBL
-    if (sky && sky.environment && scene.environment !== sky.environment) scene.environment = sky.environment;
+    // sky light / IBL (the sky's env map when it has one, else the per-biome fallback)
+    const info = frame.biomeInfo;
+    const envTex = (sky && sky.environment) ||
+      this.fallbackEnv[(info.blend || 0) < 0.5 ? info.biome.id : info.nextBiome.id] || null;
+    if (scene.environment !== envTex) scene.environment = envTex;
     const env = !!scene.environment;
     this.hemi.color.copy(p.hemiSky);
     this.hemi.groundColor.copy(p.hemiGround);
     this.hemi.intensity = p.hemiIntensity * (env ? p.hemiWithEnv : 1);
     if (env) scene.environmentIntensity = p.envIntensity;
 
+    // rim / back light from the sun
+    RIM.uApexRim.value.set(p.sunColor.r, p.sunColor.g, p.sunColor.b).multiplyScalar(p.rim);
+
+    // contact shadow: tinted by the shadowed-sky colour, never neutral grey/black
+    if (this.contact && !this.greykit) {
+      this.contact.material.color.copy(p.hemiSky).multiplyScalar(p.contactTint);
+    }
+
     // grade uniforms
     const u = this.post.u;
     const exposure = p.exposure * (1 + 0.05 * ax);
     u.uExposure.value = exposure;
     atmosphere.uExposure.value = exposure;
-    const levels = Math.max(1, this.post.levels);
-    u.uBloom.value = (p.bloom * (1 + 0.7 * ax)) / levels;
-    this.post.uPre.uThreshold.value.set(p.bloomThreshold * (1 - 0.08 * ax), 0.45, 48);
+    this.post.bloomStrength = p.bloom * (1 + 0.7 * ax); // post normalises by the level weights
+    this.post.scatter = p.bloomScatter;
+    this.post.uPre.uThreshold.value.set(p.bloomThreshold * (1 - 0.08 * ax), 0.45, 6);
     u.uTone.value.set(p.tone[0], p.tone[1]);
     u.uLift.value.set(p.lift[0], p.lift[1], p.lift[2]);
     u.uGammaInv.value.set(1 / p.gamma[0], 1 / p.gamma[1], 1 / p.gamma[2]);
@@ -185,6 +331,7 @@ export class NextLighting {
     tintInto(u.uHighTint.value, p.highTint, p.highAmt);
     u.uBalance.value = p.balance;
     u.uVig.value.x = p.vignette;
+    u.uClarity.value.x = p.clarity;
     u.uVigColor.value.set(p.vignetteColor.r, p.vignetteColor.g, p.vignetteColor.b);
 
     // sun on screen: light shafts (high tier) and the starburst

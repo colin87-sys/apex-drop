@@ -36,6 +36,45 @@
   whenReady() does adoptTree(scene) before precompile so shots see every material with
   aerial + CSM + greykit (legacy course adopts only every 16 frames).
 
+## Round 2 (this round)
+- Merge: aaa/best/ws1-sky and ws3-terrain still at WS0 base (3a5a6cf) -> nothing new merged.
+- Light energy vs exposure: alpine/canyon now scale sun/hemi/env DOWN (~0.72x) instead of
+  lowering exposure, so WS1's unlit sky keeps its brightness while lit snow leaves the tone-map
+  shoulder (snow was clipped flat ~240). Rule: tune surfaces with light intensities, keep
+  exposure ~0.84-0.95 so the sky stays as WS1 authored it.
+- Shadows: replaced r187's noisy 5-tap Vogel+IGN PCF (speckled penumbrae, critic r1-4) with a
+  deterministic hardware-bilinear filter, patched into ShaderChunk.shadowmap_pars_fragment:
+  3x3 weighted taps on high, 2x2 on medium/low, chosen once per page from the first tier
+  (programs are cached by params, not chunk text). Radii 2.6/1.9/1.4 texels x softness.
+- Contact shadow: lighting.adoptRider(rider) (backend.adoptRider calls it, falls back to
+  nearCascadeOnly): the legacy grey 2.4x3.2 m blob becomes a tight radial contact texture
+  tinted hemiSky x contactTint every frame (no separate grey smudge).
+- Fallback IBL: one 64px PMREM per biome of an analytic gradient (sky/params.js zenith/horizon,
+  hemiGround, sun lobe), built once at start; used while sky.environment is null; swapped at
+  blend 0.5. Gives riders/pickups a specular response.
+- Sun rim/back light: chainHook 'rim' on every LIT adopted material (fresnel^2 x back-facing
+  toward sun x wrap, excluded on up-facing floors via world normal y). Per-biome `rim`
+  (alpine .9, canyon .8, chasm 2.2, sunset 3). Opt out: material.userData.noRim.
+- Clarity: prefilter writes unthresholded luma in alpha, down/up chain carries it, final pass
+  does c *= clamp((L/Lavg)^clarity, .72, 1.3) before bloom add. No extra taps. ~0.2-0.28.
+- Bloom: upsample weights coarser levels by bloomScatter (0.6) -> tight glows, no milky sun
+  halo; strength normalised by the level weight sum (high/medium now consistent); input clamp
+  48 -> 6 so the sun disc cannot flood the chain. Starburst shorter (exp 16/7) and weaker
+  (chasm .5, sunset .7).
+- Grade: alpine/canyon contrast 1.1 pivot .45, tone shoulder .8; chasm cooler (neutral high
+  tint, blue shadow tint, sat 1.14, contrast 1.16), canyon purple lift in the darks.
+- Measured (sRGB): alpine lit snow (233,233,251) target (235,235,245); shadow (96,116,192)
+  target (105,126,190). Budget unchanged (post 11 high / 5 medium).
+
+## Not mine but judged on my full frames (tell the lead)
+- H4 lower 2/3 = legacy kicker deck: MeshBasicMaterial chevron texture '#ffb800' on '#2b1908'
+  (src/render/world.js ~94/101), UNLIT, so no light/ambient reaches it -> "crushed brown"
+  (r1-1). Flags are MeshBasic too. WS4/WS3 (kicker_deck_foreground) must replace it.
+- Canyon ground albedo #d46a34 (sim groundBase) is over-saturated; grade can't fix without
+  greying the sky. Chasm pink haze + 4.7 deg sun disc are WS1 sky (pow(sd,900)*20).
+- Nameplates are in-scene sprites: the sun shows through them and they get bloom (WS9/UI).
+- H2 shot framing differs between runs (staging nondeterminism?) - lead/WS0.
+
 ## Round 1 results / measurements
 - Budget gate passes; post adds 10-11 draws high, 5 medium. Gated 39-71 high, 34-66 medium.
 - Legacy categories' counters overcount (gated excludes them); GL totals high-medium = 5 = post diff.
@@ -52,10 +91,13 @@
   now near-neutral (sat ~1.0-1.04); colour comes from light colours (hemi/sun) instead.
 - LDR vignette darkened the sun to grey in the chasm corner -> moved vignette into HDR.
 
+## Tried / rejected (round 2)
+- Lowering exposure to 0.6 to unclip snow: darkened/greyed WS1's sky. Scale lights instead.
+- Rim with fresnel^3 and back^2 only: invisible below rim~10 on small riders; now fresnel^2.
+
 ## Next
-- Shadow colour: less saturated blue in alpine (raise hemi G/R or add a little shadowTint lift).
-- Local rider contact/blob shadow (low tier) needs (s,u) of rider; remote rider blobs are WS9.
-- Fallback env (PMREM of the sky gradient) if WS1 env is late? Coordinate; currently none, so
-  glossy materials have no reflections.
+- Re-tune every biome once WS1 sky/env and WS3 terrain albedo land (fallback env auto-off).
+- Optional depth texture on the scene RT to keep the sky (except the sun core) out of bloom.
+- Warm-hue desaturation knob if WS3 albedos stay over-saturated.
 - Check biome border blends in motion (contact sheet T-*), apex in play, autoscaler shedding.
 - Revisit per-biome numbers once WS1 sky/env and WS3 terrain albedos land.
