@@ -171,6 +171,13 @@ const chaseCam = new ChaseCamera(camera);
 const lobbyStage = new LobbyStage(scene, canvas);
 const audio = new SynthAudio();
 const controls = new InputController(canvas);
+const ZONE_LABELS = {
+  board_park: 'BOARD PARK',
+  bike_downhill: 'DOWNHILL MTB',
+  wing_corridor: 'SKY CORRIDOR',
+  ski_slalom: 'SKI SLALOM',
+};
+
 const mp = new MultiplayerClient({
   playerName,
   outfit: playerOutfit,
@@ -178,6 +185,34 @@ const mp = new MultiplayerClient({
     if (selectedMode === 'live') {
       hud.setMultiplayerStatus(info);
     }
+  },
+  onZoneKing: (ev) => {
+    if (uiState !== 'play') return;
+    const zLabel = ZONE_LABELS[ev.zoneId] || 'ZONE';
+    audio.playApexIgnite();
+    hud.showToast(`👑 ${ev.name} CLAIMED ${zLabel}!`, '#ffd000', true);
+  },
+  onEmote: (ev) => {
+    if (uiState !== 'play') return;
+    if (ev.id !== mp.playerId) {
+      if (audio.playShard) audio.playShard();
+    }
+  },
+  onNemesis: (ev) => {
+    if (uiState !== 'play') return;
+    hud.showToast(`⚔ NEMESIS: ${ev.name}! PASS BACK FOR +2.5K`, '#ff3b5c', true);
+  },
+  onRevenge: (ev) => {
+    if (uiState !== 'play') return;
+    audio.playApexIgnite();
+    chaseCam.addShake(0.45);
+    const rp = rider.root.position;
+    particles.burst(rp.x, rp.y + 1.0, rp.z, 28, { color: 0xff3b5c, speed: 15, up: 8, gravity: 4 });
+    hud.showToast(`⚔ REVENGE vs ${ev.name}! +2,500`, '#ff3b5c', true);
+  },
+  onShoved: (ev) => {
+    if (uiState !== 'play') return;
+    game.applyNetworkShove(ev.fromName || 'RIVAL', ev.dir, ev.kind);
   },
 });
 
@@ -262,6 +297,14 @@ const hud = new ApexHud(app, {
     savePlayerName(playerName);
     if (selectedMode === 'live' && uiState === 'title') {
       mp.connect(mp.roomId || urlRoomCode);
+    }
+  },
+  onSendEmote: (icon) => {
+    audio.unlock();
+    if (mp.sendEmote(icon)) {
+      if (audio.playPop) audio.playPop(true);
+      const rp = rider.root.position;
+      particles.burst(rp.x, rp.y + 1.4, rp.z, 14, { color: 0xffd000, speed: 9, up: 6, gravity: 2 });
     }
   },
   onSelectLivery: (livery) => {
@@ -583,6 +626,9 @@ function handleEvents(events) {
         chaseCam.addShake(0.7);
         hitstopT = 0.055;
         particles.burst(rp.x, rp.y + 1, rp.z, 36, { color: 0xffb800, speed: 18, up: 10, gravity: 6 });
+        if (selectedMode === 'live') {
+          mp.sendApexWave(game.s, game.u);
+        }
         hud.showToast('APEX OVERDRIVE! 2× SCORE', '#ffb800', true);
         break;
       case 'uberTrigger':
@@ -663,7 +709,29 @@ function handleEvents(events) {
         chaseCam.addShake(0.75);
         hitstopT = 0.045;
         particles.burst(rp.x, rp.y + 0.9, rp.z, 30, { color: 0xff3b5c, speed: 16, up: 9, gravity: 14 });
-        hud.showToast(`TAKEDOWN! +2,200 · +2×`, '#ff3b5c', true);
+        if (ev.isHuman && ev.rival && selectedMode === 'live') {
+          mp.sendShove(ev.rival.id, ev.dir);
+          hud.showToast(`💥 SHOVED ${ev.name}! +20% NITRO`, '#ff3b5c', true);
+        } else {
+          hud.showToast(`TAKEDOWN! +2,200 · +2×`, '#ff3b5c', true);
+        }
+        break;
+      case 'slipstreamBurst':
+        audio.playApexIgnite();
+        chaseCam.boostKick = Math.max(chaseCam.boostKick || 0, 0.85);
+        particles.burst(rp.x, rp.y + 0.6, rp.z, 24, { color: 0x00f0ff, speed: 15, up: 5, gravity: 3 });
+        hud.showToast('SLIPSTREAM SLINGSHOT! +650', '#00e5ff', true);
+        break;
+      case 'networkShoved':
+        audio.playSmash();
+        chaseCam.addShake(0.65);
+        rider.triggerSquash(-3.2);
+        particles.burst(rp.x, rp.y + 0.9, rp.z, 22, { color: ev.kind === 'apexWave' ? 0xffb800 : 0xff3b5c, speed: 14, up: 7, gravity: 12 });
+        hud.showToast(
+          ev.kind === 'apexWave' ? `★ APEX WAVE BY ${ev.fromName}!` : `💥 SHOVED BY ${ev.fromName}!`,
+          ev.kind === 'apexWave' ? '#ffb800' : '#ff3b5c',
+          true
+        );
         break;
       case 'slalomGate':
         if (audio.playSlalomGate) audio.playSlalomGate(ev.streak || 1);
@@ -834,6 +902,7 @@ function frame(now) {
     updateHeroSunShadow(rider.root.position);
     post.setApexIntensity(game.apexActiveT > 0 ? 1 : 0);
     hud.update(game, rawDt);
+    hud.updateLiveBoard(mp, game, selectedMode === 'live');
     audio.update(game, rawDt, true);
   } else if (uiState === 'lobby') {
     // 3D Interactive Alpine Festival Character Customization Stage

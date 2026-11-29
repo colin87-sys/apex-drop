@@ -21,7 +21,11 @@ function sanitizeRoomId(raw) {
     .slice(0, 18);
 }
 
-/** @type {Map<string, { id: string, seed: number, nextSeq: number, players: Map<string, any> }>} */
+const VALID_EMOTES = new Set(['🔥', '⚡', '👑', 'GG']);
+const EXCLUSIVE_ZONES = new Set(['board_park', 'bike_downhill', 'wing_corridor', 'ski_slalom']);
+const ZONE_MIN_CAPTURE = 1500;
+
+/** @type {Map<string, { id: string, seed: number, nextSeq: number, players: Map<string, any>, zoneKings: Record<string, { id: string, name: string, score: number }> }>} */
 const rooms = new Map();
 let nextPublicNum = 1;
 
@@ -33,10 +37,22 @@ function getOrCreateRoom(roomId) {
       seed: Math.floor(1000 + Math.random() * 60000),
       nextSeq: 1,
       players: new Map(),
+      zoneKings: {},
     };
     rooms.set(roomId, room);
   }
   return room;
+}
+
+function broadcastRoom(room, obj) {
+  const payload = JSON.stringify(obj);
+  for (const p of room.players.values()) {
+    if (p.ws.readyState === 1) {
+      try {
+        p.ws.send(payload);
+      } catch (_) {}
+    }
+  }
 }
 
 function pickPublicRoom() {
@@ -158,6 +174,13 @@ server.on('upgrade', (req, socket, head) => {
       vehicle: 'board',
       boosting: false,
       downedT: 0,
+      score: 0,
+      zoneId: '',
+      zoneScore: 0,
+      emote: '',
+      emoteUntil: 0,
+      shoveImmuneUntil: 0,
+      lastApexWaveMs: 0,
       lastSeen: Date.now(),
     };
     room.players.set(playerId, player);
@@ -172,6 +195,7 @@ server.on('upgrade', (req, socket, head) => {
         seed: room.seed,
         humans: room.players.size,
         maxHumans: MAX_HUMANS_PER_ROOM,
+        zoneKings: room.zoneKings,
       })
     );
 
@@ -180,6 +204,59 @@ server.on('upgrade', (req, socket, head) => {
         const msg = JSON.parse(String(buf));
         if (msg.t === 'ping') {
           player.lastSeen = Date.now();
+        } else if (msg.t === 'emote') {
+          const icon = String(msg.icon || '').slice(0, 4);
+          if (VALID_EMOTES.has(icon)) {
+            player.emote = icon;
+            player.emoteUntil = Date.now() + 2600;
+            player.lastSeen = Date.now();
+            broadcastRoom(room, { t: 'emote', id: playerId, name: player.name, icon });
+          }
+        } else if (msg.t === 'shove') {
+          const targetId = String(msg.targetId || '').slice(0, 16);
+          const dir = Number(msg.dir) >= 0 ? 1 : -1;
+          const target = room.players.get(targetId);
+          const now = Date.now();
+          if (target && target.id !== playerId && target.ws.readyState === 1 && now >= target.shoveImmuneUntil) {
+            target.shoveImmuneUntil = now + 4000;
+            try {
+              target.ws.send(
+                JSON.stringify({
+                  t: 'shoved',
+                  fromId: playerId,
+                  fromName: player.name,
+                  dir,
+                  kind: 'shove',
+                })
+              );
+            } catch (_) {}
+          }
+        } else if (msg.t === 'apexWave') {
+          const now = Date.now();
+          if (now - player.lastApexWaveMs >= 6000) {
+            player.lastApexWaveMs = now;
+            const waveS = Number(msg.s) || player.s;
+            const waveU = Number(msg.u) || player.u;
+            for (const other of room.players.values()) {
+              if (other.id === playerId || other.ws.readyState !== 1) continue;
+              if (now < other.shoveImmuneUntil) continue;
+              if (Math.abs(other.s - waveS) <= 18 && Math.abs(other.u - waveU) <= 11) {
+                other.shoveImmuneUntil = now + 4000;
+                const pushDir = other.u >= waveU ? 1 : -1;
+                try {
+                  other.ws.send(
+                    JSON.stringify({
+                      t: 'shoved',
+                      fromId: playerId,
+                      fromName: player.name,
+                      dir: pushDir,
+                      kind: 'apexWave',
+                    })
+                  );
+                } catch (_) {}
+              }
+            }
+          }
         } else if (msg.t === 'state') {
           player.s = Math.max(-50, Math.min(1_000_000, Number(msg.s) || 0));
           player.u = Math.max(-30, Math.min(30, Number(msg.u) || 0));
@@ -192,7 +269,32 @@ server.on('upgrade', (req, socket, head) => {
               : 'board';
           player.boosting = Boolean(msg.boosting);
           player.downedT = Math.max(0, Math.min(10, Number(msg.downedT) || 0));
+          player.score = Math.max(0, Math.min(99_999_999, Math.round(Number(msg.score) || 0)));
+          player.zoneId = typeof msg.zoneId === 'string' ? msg.zoneId.slice(0, 24) : '';
+          player.zoneScore = Math.max(0, Math.min(9_999_999, Math.round(Number(msg.zoneScore) || 0)));
           player.lastSeen = Date.now();
+
+          // Check Zone King / District Capture!
+          if (EXCLUSIVE_ZONES.has(player.zoneId) && player.zoneScore >= ZONE_MIN_CAPTURE) {
+            const curKing = room.zoneKings[player.zoneId];
+            if (!curKing || player.zoneScore > curKing.score + 250) {
+              const isNewOwner = !curKing || curKing.id !== playerId;
+              room.zoneKings[player.zoneId] = {
+                id: playerId,
+                name: player.name,
+                score: player.zoneScore,
+              };
+              if (isNewOwner) {
+                broadcastRoom(room, {
+                  t: 'zoneKing',
+                  zoneId: player.zoneId,
+                  id: playerId,
+                  name: player.name,
+                  score: player.zoneScore,
+                });
+              }
+            }
+          }
         }
       } catch (_) {}
     });
@@ -218,6 +320,7 @@ setInterval(() => {
     }
 
     const snapshot = [];
+    const scoreBoard = [];
     for (const [pid, p] of room.players.entries()) {
       if (now - p.lastSeen > IDLE_TIMEOUT_MS || p.ws.readyState !== 1) {
         try {
@@ -226,6 +329,7 @@ setInterval(() => {
         room.players.delete(pid);
         continue;
       }
+      const activeEmote = p.emoteUntil > now ? p.emote : '';
       snapshot.push([
         p.id,
         p.name,
@@ -238,7 +342,10 @@ setInterval(() => {
         p.vehicle,
         p.boosting ? 1 : 0,
         Math.round(p.downedT * 10) / 10,
+        p.score || 0,
+        activeEmote,
       ]);
+      scoreBoard.push([p.id, p.name, p.score || 0]);
     }
 
     if (snapshot.length === 0) {
@@ -246,20 +353,19 @@ setInterval(() => {
       continue;
     }
 
-    const payload = JSON.stringify({
+    scoreBoard.sort((a, b) => b[2] - a[2]);
+    const topScores = scoreBoard.slice(0, 3);
+    const trickKingId = topScores.length > 0 && topScores[0][2] >= 1000 ? topScores[0][0] : '';
+
+    broadcastRoom(room, {
       t: 'snap',
       roomId: room.id,
       humans: snapshot.length,
+      trickKingId,
+      topScores,
+      zoneKings: room.zoneKings,
       p: snapshot,
     });
-
-    for (const p of room.players.values()) {
-      if (p.ws.readyState === 1) {
-        try {
-          p.ws.send(payload);
-        } catch (_) {}
-      }
-    }
   }
 }, BROADCAST_MS);
 

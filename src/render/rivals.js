@@ -587,11 +587,25 @@ export class RivalPackView {
         }
         if (unit.nameSprite) {
           if (r.isHuman && r.name) {
-            const accentStr = typeof r.color === 'string' ? r.color : '#00e5ff';
-            const nKey = `${r.name}|${accentStr}`;
+            const prefix = r.emote
+              ? `${r.emote} `
+              : r.isTrickKing
+                ? '👑 '
+                : r.isNemesis
+                  ? '⚔ '
+                  : '';
+            const displayLabel = `${prefix}${r.name}`.slice(0, 18);
+            const accentStr = r.isTrickKing
+              ? '#ffd000'
+              : r.isNemesis
+                ? '#ff3b5c'
+                : typeof r.color === 'string'
+                  ? r.color
+                  : '#00e5ff';
+            const nKey = `${displayLabel}|${accentStr}`;
             if (unit.lastNameKey !== nKey) {
               unit.lastNameKey = nKey;
-              unit.nameMat.map = this._getNameTexture(r.name, accentStr);
+              unit.nameMat.map = this._getNameTexture(displayLabel, accentStr);
               unit.nameMat.needsUpdate = true;
             }
             unit.nameSprite.visible = true;

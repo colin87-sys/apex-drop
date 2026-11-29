@@ -152,6 +152,7 @@ export class ApexGame {
     this.wingFlareBurstT = 0;
     this.airFromRail = false;
     this.prevZoneId = this.terrain.getZoneInfo(0).zone.id;
+    this.currentZoneScore = 0;
 
     // Live Calls (Mid-run Micro-Challenges)
     this.liveCall = null;
@@ -169,6 +170,9 @@ export class ApexGame {
     this.bestRacePos = this.totalRiders;
     this._prevRacePos = this.totalRiders;
     this.bumpCooldownT = 0;
+    this.slipstreamT = 0;
+    this.slipstreamActive = false;
+    this.slipstreamCooldownT = 0;
     this._initRivals();
     this._updateRacePosition();
 
@@ -521,6 +525,7 @@ export class ApexGame {
     const zone = zoneInfo.zone;
     if (zone.id !== this.prevZoneId) {
       this.prevZoneId = zone.id;
+      this.currentZoneScore = 0;
       this.emit('zoneChange', {
         zoneId: zone.id,
         name: zone.name,
@@ -1834,18 +1839,24 @@ export class ApexGame {
         Math.abs(this.u - r.u) < 1.9 &&
         Math.abs(this.h - r.h) < 2.2
       ) {
+        const pushDir = this.u >= r.u ? 1 : -1;
         if (this.boosting || this.apexActiveT > 0 || this.vehicle === 'bike') {
           r.downedT = 2.5;
           r.overtaken = true;
           this.rivalsTakedown++;
           this._addComboPoints(SCORING.rivalTakedown, `TAKEDOWN ${r.name}!`, 2);
           this._addApex(0.2);
-          this._addBoost(0.15);
+          this._addBoost(0.2);
           this._progressLiveCall('OVERTAKE_2', 1);
-          this.emit('rivalTakedown', { rival: r, name: r.name, massDrop: isMass });
+          this.emit('rivalTakedown', {
+            rival: r,
+            name: r.name,
+            massDrop: isMass,
+            isHuman: Boolean(r.isHuman),
+            dir: -pushDir,
+          });
         } else if (!isMass || this.bumpCooldownT <= 0) {
           // Gentle competitive shoulder-bump — never a cheap wipeout or midfield yeet!
-          const pushDir = this.u >= r.u ? 1 : -1;
           this.vu += pushDir * (isMass ? 4.5 : 10);
           r.u = clamp(r.u - pushDir * 1.4, -maxU, maxU);
           if (isMass) this.bumpCooldownT = 0.45;
@@ -1878,6 +1889,42 @@ export class ApexGame {
           totalRiders: this.totalRiders,
         });
       }
+    }
+
+    // Live Slipstream / Drafting: tucking 4–24m behind any rival builds free Nitro & fires SLIPSTREAM SLINGSHOT!
+    if (this.slipstreamCooldownT > 0) {
+      this.slipstreamCooldownT = Math.max(0, this.slipstreamCooldownT - dt);
+    }
+    let draftingTarget = null;
+    if (this.mode === 'ground' || this.vehicle === 'wing') {
+      for (let i = 0; i < this.rivals.length; i++) {
+        const r = this.rivals[i];
+        if (r.downedT > 0) continue;
+        const relS = r.s - this.s;
+        if (relS >= 4 && relS <= 24 && Math.abs(r.u - this.u) <= 2.8 && Math.abs((r.h || 0) - this.h) <= 3.5) {
+          draftingTarget = r;
+          break;
+        }
+      }
+    }
+    if (draftingTarget && this.slipstreamCooldownT <= 0) {
+      this.slipstreamActive = true;
+      this.slipstreamT += dt;
+      this._addBoost(0.08 * dt);
+      this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 4.5 * dt);
+      if (this.slipstreamT >= 1.15) {
+        this.slipstreamT = 0;
+        this.slipstreamActive = false;
+        this.slipstreamCooldownT = 3.5;
+        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 11.0);
+        this._addBoost(0.18);
+        this._addApex(0.08);
+        this._addComboPoints(650, 'SLIPSTREAM SLINGSHOT!', 1);
+        this.emit('slipstreamBurst', { name: draftingTarget.name, isHuman: Boolean(draftingTarget.isHuman) });
+      }
+    } else {
+      this.slipstreamActive = false;
+      this.slipstreamT = Math.max(0, this.slipstreamT - dt * 1.4);
     }
 
     // Update live race standings after all bots move
@@ -1967,7 +2014,9 @@ export class ApexGame {
 
   _addComboPoints(pts, label, multDelta = 0) {
     const apexMul = this.apexActiveT > 0 ? PHYSICS.apexScoreMul : 1.0;
-    this.comboPts += Math.round(pts * apexMul);
+    const gained = Math.round(pts * apexMul);
+    this.comboPts += gained;
+    this.currentZoneScore = (this.currentZoneScore || 0) + gained;
     if (multDelta > 0) {
       this.comboMult = Math.min(PHYSICS.maxMultiplier, this.comboMult + multDelta);
     }
@@ -1982,12 +2031,30 @@ export class ApexGame {
     if (this.comboPts <= 0) return;
     const banked = Math.round(this.comboPts * this.comboMult);
     this.score += banked;
+    this.currentZoneScore = (this.currentZoneScore || 0) + Math.max(0, banked - this.comboPts);
     if (banked > this.bestCombo) this.bestCombo = banked;
     this.emit('comboBank', { total: banked, base: this.comboPts, mult: this.comboMult });
     this.comboPts = 0;
     this.comboMult = 1;
     this.comboClock = 0;
     this.comboTricks = [];
+  }
+
+  awardRevengeBonus(nemesisName = 'RIVAL') {
+    this._addComboPoints(2500, `REVENGE vs ${nemesisName}!`, 1);
+    this._addBoost(0.22);
+    this._addApex(0.14);
+    this.emit('nemesisRevenge', { name: nemesisName, points: 2500 });
+  }
+
+  /** Fair incoming PvP shove or APEX shockwave from another human player (never wipes out or steals shields!) */
+  applyNetworkShove(fromName = 'RIVAL', dir = 1, kind = 'shove') {
+    if (this.over || this.mode === 'wipeout') return;
+    const push = dir >= 0 ? 1 : -1;
+    const isWave = kind === 'apexWave';
+    this.vu += push * (isWave ? 14 : 11);
+    this.speed = Math.max(PHYSICS.minSpeed + 6, this.speed - (isWave ? 9 : 12));
+    this.emit('networkShoved', { fromName, dir: push, kind });
   }
 
   _addBoost(amount) {
