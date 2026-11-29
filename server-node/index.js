@@ -40,20 +40,27 @@ function getOrCreateRoom(roomId) {
 }
 
 function pickPublicRoom() {
+  // 1. Prefer an active public room with players already in it that still has room (< 32)
   let best = null;
   for (const room of rooms.values()) {
     if (!room.id.startsWith('PUB-')) continue;
-    if (room.players.size < MAX_HUMANS_PER_ROOM) {
+    if (room.players.size > 0 && room.players.size < MAX_HUMANS_PER_ROOM) {
       if (!best || room.players.size > best.players.size) {
         best = room;
       }
     }
   }
-  if (!best) {
-    const newId = `PUB-${nextPublicNum++}`;
-    best = getOrCreateRoom(newId);
+  if (best) return best;
+
+  // 2. Otherwise pick the lowest-numbered available PUB-N (always PUB-1 first!)
+  for (let n = 1; n <= 999; n++) {
+    const id = `PUB-${n}`;
+    const existing = rooms.get(id);
+    if (!existing || existing.players.size < MAX_HUMANS_PER_ROOM) {
+      return getOrCreateRoom(id);
+    }
   }
-  return best;
+  return getOrCreateRoom(`PUB-${nextPublicNum++}`);
 }
 
 function sendJson(res, data, status = 200) {
@@ -171,7 +178,9 @@ server.on('upgrade', (req, socket, head) => {
     ws.on('message', (buf) => {
       try {
         const msg = JSON.parse(String(buf));
-        if (msg.t === 'state') {
+        if (msg.t === 'ping') {
+          player.lastSeen = Date.now();
+        } else if (msg.t === 'state') {
           player.s = Math.max(-50, Math.min(1_000_000, Number(msg.s) || 0));
           player.u = Math.max(-30, Math.min(30, Number(msg.u) || 0));
           player.h = Math.max(-20, Math.min(200, Number(msg.h) || 0));

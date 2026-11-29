@@ -155,6 +155,7 @@ export class MultiplayerClient {
               this.seed = Number(msg.seed) || 1337;
               this.humanCount = Number(msg.humans) || 1;
               this.maxHumans = Number(msg.maxHumans) || 32;
+              this._startPing();
               this._setStatus('connected');
               if (this.onWelcome) this.onWelcome(msg);
               finish({ ok: true, roomId: this.roomId, seed: this.seed, humans: this.humanCount });
@@ -167,6 +168,7 @@ export class MultiplayerClient {
         ws.addEventListener('close', () => {
           clearTimeout(timeout);
           if (this.ws === ws) {
+            this._stopPing();
             this.ws = null;
             this.remotePlayers.clear();
             this._setStatus('offline');
@@ -186,7 +188,26 @@ export class MultiplayerClient {
     }
   }
 
+  _startPing() {
+    this._stopPing();
+    this._pingTimer = setInterval(() => {
+      if (this.ws && this.ws.readyState === 1) {
+        try {
+          this.ws.send('{"t":"ping"}');
+        } catch (_) {}
+      }
+    }, 5000);
+  }
+
+  _stopPing() {
+    if (this._pingTimer) {
+      clearInterval(this._pingTimer);
+      this._pingTimer = null;
+    }
+  }
+
   disconnect() {
+    this._stopPing();
     if (this.ws) {
       try {
         this.ws.close(1000, 'leave');
