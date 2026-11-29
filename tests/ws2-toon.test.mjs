@@ -26,3 +26,37 @@ test('toon hook leaves unlit materials alone', () => {
   assert.equal(sh.fragmentShader, before);
   assert.equal(Object.keys(sh.uniforms).length, 0);
 });
+
+// Halftone: the dot screen must find its patch points in every lit family, pick the toon mask
+// after the toon hook, and WS3's band edge when their TOON_LIGHT is present.
+import { injectHalftone, HALFTONE } from '../src/render/next/lighting/toon.js';
+import { TOON_LIGHT } from '../src/render/next/terrain/material.js';
+
+for (const lib of ['standard', 'physical', 'lambert', 'phong']) {
+  test(`halftone hook patches the ${lib} family (after toon)`, () => {
+    const sh = shaderFor(lib);
+    injectToon(sh);
+    injectHalftone(sh);
+    assert.ok(sh.fragmentShader.includes('apexHalftone( outgoingLight, apexToonLit'), 'toon mask drives the dots');
+    for (const k of Object.keys(HALFTONE)) assert.equal(sh.uniforms[k], HALFTONE[k], `shared uniform ${k}`);
+  });
+}
+
+test('halftone hook uses the WS3 band edge on the TOON_LIGHT family', () => {
+  const sh = shaderFor('standard');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <color_fragment>', '#include <color_fragment>\nfloat tVis = 1.0; float tAO = 1.0; float tLevel = 1.0; vec2 tBandE = vec2(0.035, 0.13); vec3 tLit = diffuseColor.rgb; vec3 tShd = tLit;')
+    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + TOON_LIGHT);
+  injectHalftone(sh);
+  const fs = sh.fragmentShader;
+  assert.ok(fs.includes('smoothstep( tBandE.x, tBandE.y, apexHtK * tVis )'));
+  // the sun term is read BEFORE TOON_LIGHT rewrites reflectedLight
+  assert.ok(fs.indexOf('apexHtK = hRef') < fs.indexOf('reflectedLight.directDiffuse = tOut'));
+});
+
+test('halftone hook leaves unlit materials alone', () => {
+  const sh = shaderFor('basic');
+  const before = sh.fragmentShader;
+  injectHalftone(sh);
+  assert.equal(sh.fragmentShader, before);
+});
