@@ -6,13 +6,18 @@
 // distance, one value per layer, so whole layers take one haze step). The dome samples them by
 // (azimuth, elevation) and applies aerial perspective with the live sky colours, valley mist by
 // altitude and the cloud sea in front of the bases. Zero draws, 2-4 taps per sky fragment in the
-// strip. Across a biome border the two biomes' strips cross-fade (biomeInfo.blend).
+// strip. Across a biome border only one strip is shown: the WS11 weather front
+// (core/transition.js) fades the outgoing strip out behind the haze, swaps it at the densest
+// point and fades the incoming one in (sky/index.js scales the strip amount by farVis). The
+// shader keeps its A/B cross-fade path (uPanoFx.x) for a later art pass; it is driven at 0.
+// Streaming: a biome's two textures load only when that biome is wanted (core/assets.js
+// onBiomeAssets) and are uploaded to the GPU in a sliced job, not on the frame they first show.
 //
 // Strip layout (keep in sync with skypano.py): azimuth AZ0..AZ1 deg (0 = -Z, + right),
 // elevation EL0..EL1 deg, stored radiance = linear * 0.5, distance = 1 km * 80^v.
 
 import * as THREE from 'three';
-import { loadTexture } from '../core/assets.js';
+import { loadTexture, onBiomeAssets, sliceJob } from '../core/assets.js';
 
 export const PANO_AZ = [-105, 105];
 export const PANO_EL = [-10, 12];
@@ -42,25 +47,43 @@ export function makePanoUniforms() {
 }
 
 export class SkyPano {
-  constructor(uniforms) {
+  constructor(uniforms, renderer = null) {
     this.u = uniforms;
+    this.renderer = renderer;
     this.tex = {};
     this._a = '';
     this._b = '';
-    for (const b of BIOMES) {
-      const entry = { c: null, d: null };
-      this.tex[b] = entry;
-      loadTexture(`assets/env/${b}/skypano.webp`, { srgb: true, repeat: false }).then((t) => {
+    onBiomeAssets((b) => this._load(b));
+  }
+
+  _load(b) {
+    if (!BIOMES.includes(b) || this.tex[b]) return null;
+    const entry = { c: null, d: null };
+    this.tex[b] = entry;
+    const renderer = this.renderer;
+    const upload = (t) =>
+      sliceJob(`pano:${b}`, (function* () {
+        if (renderer && renderer.initTexture) renderer.initTexture(t);
+        yield;
+        return t;
+      })());
+    const pc = loadTexture(`assets/env/${b}/skypano.webp`, { srgb: true, repeat: false, bitmap: true })
+      .then(upload)
+      .then((t) => {
         entry.c = t;
         this._a = this._b = ''; // rebind
       });
-      loadTexture(`assets/env/${b}/skypanod.png`, { srgb: false, repeat: false }).then((t) => {
+    const pd = loadTexture(`assets/env/${b}/skypanod.png`, { srgb: false, repeat: false, bitmap: true })
+      .then((t) => {
         t.generateMipmaps = false;
         t.minFilter = THREE.LinearFilter;
+        return upload(t);
+      })
+      .then((t) => {
         entry.d = t;
         this._a = this._b = '';
       });
-    }
+    return Promise.all([pc, pd]);
   }
 
   _bind(id, cKey, dKey) {
@@ -70,7 +93,7 @@ export class SkyPano {
     this.u[dKey].value = ok ? e.d : blankTex();
   }
 
-  /** a, b: biome ids, t: blend toward b. */
+  /** a, b: biome ids, t: blend toward b (0 = only a's strip is sampled). */
   update(a, b, t) {
     if (a !== this._a) {
       this._a = a;

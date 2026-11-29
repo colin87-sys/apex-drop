@@ -36,6 +36,7 @@ export function listShots() {
     gameplay: SHOTS.gameplay.map((s) => s.id),
     transitions: SHOTS.transitions.map((s) => s.id),
     temporal: SHOTS.temporal.map((s) => s.id),
+    smoke: (SHOTS.smoke || []).map((s) => s.id),
   };
 }
 
@@ -100,6 +101,7 @@ export async function runShot(id, ctx, overrides = {}) {
   const { game, gfx, rider, chaseCam, camera } = ctx;
 
   Math.random = mulberry32(seed * 7919 + 17);
+  if (spec.state) return runSmokeShot(spec, ctx);
   ctx.enterShotMode();
 
   const vehicle = spec.vehicle || 'board';
@@ -199,6 +201,41 @@ export async function runShot(id, ctx, overrides = {}) {
     s,
     biome: game.getBiomeInfo().biome.id,
     camera: camera.position.toArray(),
+    riders: (game.rivals || []).length,
+  };
+}
+
+/**
+ * Smoke shots (shots.json "smoke": S-title, S-lobby): the real title screen or rider locker with
+ * its UI, driven by the game's own main loop (not frozen), so the layout is exactly what a player
+ * sees. Uses the inspection API in src/main.js (window.__apexDrop): closeLobby() returns to the
+ * title from any state, openLobby() opens the locker. Waits for the backend's assets and the
+ * network, then lets the loop run a few frames before resolving.
+ */
+async function runSmokeShot(spec, ctx) {
+  const api = typeof window !== 'undefined' ? window.__apexDrop : null;
+  if (!api || !api.closeLobby) throw new Error('smoke shots need window.__apexDrop');
+  const { game, gfx, rider, camera } = ctx;
+  api.releaseShot();
+  api.closeLobby(); // -> title (resets the run, keeps the outfit)
+  if (spec.state === 'lobby') api.openLobby();
+  const frames = (n) =>
+    new Promise((resolve) => {
+      let k = 0;
+      const tick = () => (++k >= n ? resolve() : requestAnimationFrame(tick));
+      requestAnimationFrame(tick);
+    });
+  await frames(2);
+  if (gfx.whenReady) await gfx.whenReady();
+  await waitForNetworkQuiet();
+  await frames(4);
+  return {
+    id: spec.id,
+    state: api.getState ? api.getState() : spec.state,
+    s: game.s,
+    biome: game.getBiomeInfo().biome.id,
+    camera: camera.position.toArray(),
+    riderVisible: Boolean(rider.root.visible),
     riders: (game.rivals || []).length,
   };
 }

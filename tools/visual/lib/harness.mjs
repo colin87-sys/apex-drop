@@ -130,6 +130,6 @@ export async function captureShot(page, id, file, overrides) {
     const st = window.__apexDrop.gfx.stats ? window.__apexDrop.gfx.stats() : {};
     return { ...out, stats: st };
   });
-  if (file) await page.screenshot({ path: file });
+  if (file) await page.screenshot({ path: file, timeout: 240000 }); // live smoke shots (title, lobby) keep the main loop running
   return { ...meta, ...frame };
 }

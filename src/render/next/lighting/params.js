@@ -2,7 +2,8 @@
 //
 // Sun DIRECTION comes from sky/params.js via atmosphere.uSunDir (one sun for sky and light);
 // everything here is colour and intensity. All colours are sRGB hex; lighting/index.js converts
-// them to linear once and blends every number across biome borders with biomeInfo.blend.
+// them to linear once and blends every number across biome borders with the WS11 weather
+// front's swap weight (core/transition.js: a short cross-fade at the densest point of the front).
 //
 // Light
 //   sunColor, sunIntensity     the directional sun (CSM cascades share it)

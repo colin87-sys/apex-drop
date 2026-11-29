@@ -9,7 +9,8 @@
 //   - the baked far ranges (sky/pano.js: 2-3 flat layered silhouettes) with live aerial haze,
 //   - below the horizon, a cloud sea / valley haze in 3 receding rows of the same painted puffs
 //     (rows at fixed distances, so they sort against the far-range layers by distance),
-//   - a soft round sun disc with a flat soft halo, measured on the image plane (round at any FOV).
+//   - a soft round sun disc with a flat soft halo, measured on the image plane (round at any FOV),
+//   - across a biome border, the WS11 weather-front veil (uFront) toward the horizon haze.
 // Every shape is an analytic signed distance (no texture taps except the far-range strip), so
 // edges stay clean at any resolution and the cost is a few dozen ALU ops per pixel.
 // Defines: SKY_ENV (environment-map capture: no disc, no clouds), SKY_LQ (medium/low tier: the
@@ -49,6 +50,9 @@ export function makeSkyUniforms() {
     uSunGlowCol: { value: new THREE.Color(1, 0.8, 0.5) },
     ...makePanoUniforms(),
     uEnvBelow: { value: new THREE.Color() }, // env capture: lower hemisphere (ground bounce)
+    // WS11 weather front veil (core/transition.js): x amount at the horizon, y amount overhead,
+    // z sin(elevation) where it reaches the overhead amount. Toward the dome's own horizon haze.
+    uFront: v4(0, 0, 0.5, 0),
   };
 }
 
@@ -82,6 +86,7 @@ uniform vec3 uSeaGap;
 uniform vec4 uSun;
 uniform vec3 uSunGlowCol;
 uniform vec3 uEnvBelow;
+uniform vec4 uFront;
 varying vec3 vDir;
 ${PANO_GLSL}
 
@@ -294,6 +299,11 @@ void main() {
   float x = sang / R;
   float halo = uSun.z * (1.0 - smoothstep(uSun.w * 0.55, uSun.w, x));
   col = mix(col, uSunGlowCol * uSkyGlow.w, halo * (1.0 - disc) * (1.0 - occl * 0.85));
+  // weather front (biome hand-off): everything, sun included, sinks into the horizon haze
+  if (uFront.x > 0.001) {
+    float veil = mix(uFront.x, uFront.y, smoothstep(0.0, uFront.z, max(d.y, 0.0)));
+    col = mix(col, hz, veil);
+  }
 #else
   col = mix(col, uEnvBelow * uSkyGlow.w, smoothstep(-0.02, -0.25, d.y));
 #endif

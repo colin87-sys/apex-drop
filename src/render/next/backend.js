@@ -8,14 +8,25 @@
 //   biomes/    BiomeKits      per-biome scenery kits                         (WS5-WS8)
 //   riders/    NextRiders     63 remote riders                               (WS9)
 //   fx/        createFx       particles, tracks                              (WS10)
-//   core/      quality tiers, budget counters, SBandPool, atmosphere, materials, assets
+//   core/      quality tiers, budget counters, SBandPool, atmosphere, materials, assets,
+//              transition (WS11 biome hand-off: the weather front)
+//
+// Integration (WS11):
+//   - every frame updateLighting() turns the sim's biomeInfo into one transition state
+//     (core/transition.js, frame.transition / gfx.transition) that sky, lighting and the vista
+//     all read, so the hand-off is one coherent event (fog thickens, swap at its densest point);
+//   - it wants the current and the next biome's assets (core/assets.js wantBiomes) and runs the
+//     sliced streaming jobs under a per-frame budget (STREAM_BUDGET_MS);
+//   - the first frame with the terrain around the camera built and nothing pending is marked
+//     'apex:first-playable' (performance.mark) for tools/visual/load.mjs.
 
 import * as THREE from 'three';
 import { AutoScaler, pickInitialTier, TIERS } from './core/quality.js';
 import { BudgetCounters, createBudgetOverlay } from './core/budget.js';
 import { updateAtmosphereFrame } from './core/atmosphere.js';
 import { adoptTree, precompile } from './core/materials.js';
-import { whenAssetsReady } from './core/assets.js';
+import { settle, wantBiomes, runJobs, jobStats, pendingAssets, queuedJobs, biomeStreamState } from './core/assets.js';
+import { computeTransition, makeTransition } from './core/transition.js';
 import { NextSky } from './sky/index.js';
 import { NextLighting } from './lighting/index.js';
 import { NextTerrain } from './terrain/index.js';
@@ -24,6 +35,9 @@ import { BiomeKits } from './biomes/index.js';
 import { NextRiders } from './riders/index.js';
 import { RiderShadowProxy } from './riders/shadowProxy.js';
 import { createFx } from './fx/index.js';
+
+/** Main-thread budget per frame for sliced streaming jobs (decode, upload) (ms). */
+const STREAM_BUDGET_MS = 2;
 
 export function createBackend({ canvas, isMobile }) {
   const params = new URLSearchParams(window.location.search);
@@ -69,7 +83,9 @@ export function createBackend({ canvas, isMobile }) {
   const riderShadow = new RiderShadowProxy(); // low tier: the local rider casts from a proxy
   let frameNo = 0;
   let lastFrameTs = performance.now();
-  const frameInfo = { cameraPos: camera.position, biomeInfo: null, riderPos: null, time: 0 };
+  const transition = makeTransition();
+  const frameInfo = { cameraPos: camera.position, biomeInfo: null, riderPos: null, time: 0, transition };
+  let firstPlayable = false;
 
   const world = {
     terrain: null,
@@ -95,6 +111,7 @@ export function createBackend({ canvas, isMobile }) {
     rivals: null,
     tracks: null,
     particles: null,
+    transition,
 
     resize(w, h) {
       const t = scaler.tier;
@@ -156,6 +173,9 @@ export function createBackend({ canvas, isMobile }) {
 
     updateLighting(cameraPos, biomeInfo, riderPos) {
       frameInfo.biomeInfo = biomeInfo;
+      computeTransition(biomeInfo, transition);
+      wantBiomes(transition.a, transition.b);
+      runJobs(STREAM_BUDGET_MS);
       frameInfo.riderPos = riderPos;
       frameInfo.time = lastGame ? lastGame.time : 0;
       updateAtmosphereFrame(camera, frameInfo.time);
@@ -176,7 +196,7 @@ export function createBackend({ canvas, isMobile }) {
 
     async whenReady() {
       if (lastGame && terrainView.buildAllNow) terrainView.buildAllNow(lastGame);
-      await whenAssetsReady();
+      await settle();
       adoptTree(scene); // everything gets the shared chunks (aerial, CSM) before compiling
       await precompile(renderer, scene, camera);
     },
@@ -202,6 +222,15 @@ export function createBackend({ canvas, isMobile }) {
         if (overlay && (frameNo & 7) === 0) overlay.show(gfx.budgetSnapshot, renderer.info, `tier ${scaler.tierId} res ${scaler.resScale.toFixed(2)}`);
       }
       frameNo++;
+      if (!firstPlayable && lastGame && pendingAssets() === 0 && terrainView.readyAround && terrainView.readyAround(lastGame.s)) {
+        firstPlayable = true;
+        performance.mark('apex:first-playable');
+      }
+    },
+
+    /** Streaming / load state for tools/visual/load.mjs. */
+    streamStats() {
+      return { pending: pendingAssets(), jobs: queuedJobs(), firstPlayable, ...biomeStreamState(), jobStats: { ...jobStats, slow: jobStats.slow.slice() } };
     },
 
     /** Programs, textures, geometries for the budget gate. */

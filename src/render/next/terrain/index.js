@@ -7,6 +7,7 @@
 //   frame(frame)              per-frame, after the camera moved
 //   heightAt(s, u)            visual ground height incl. flanks (for kits placing props)
 //   buildAllNow(game)         build everything in range now (shot staging)
+//   readyAround(s)            true when the track + near shell around s are built (first playable)
 //
 // Layout (draw calls):
 //   track       1  ring of 32 m chunks, ds 1 m, |u| <= 20 (+skirts), exact groundY inside the lip
@@ -36,6 +37,12 @@ const NEAR_AHEAD = 360;
 const FAR_BACK = 96;
 const FAR_AHEAD = 1150;
 const SLICE_MS = 1.5;
+// WS11: while the near ring has a hole right around the camera (boot, title, a new run or a
+// teleport) the builder may spend more per frame so the first playable view fills in quickly;
+// still under the 8 ms hitch limit. Steady riding stays on SLICE_MS.
+const CATCHUP_MS = 5;
+const READY_BACK = 32;
+const READY_AHEAD = 160;
 
 export class NextTerrain {
   constructor(ctx) {
@@ -226,10 +233,18 @@ export class NextTerrain {
     if (!this.terrain || this.terrain !== game.terrain) this.setTerrain(game.terrain);
     this._syncTier();
     this.s = game.s;
-    this._work(game.s, SLICE_MS);
+    this._work(game.s, this.readyAround(game.s) ? SLICE_MS : CATCHUP_MS);
     this._updateSink(game.s);
     this.water.update(game.s);
     this.abyss.update(this.terrain, game.s);
+  }
+
+  /** Track and near shell built from READY_BACK behind s to READY_AHEAD ahead of it. */
+  readyAround(s) {
+    const c0 = Math.max(0, Math.floor((s - READY_BACK) / NEAR_CHUNK));
+    const c1 = Math.floor((s + READY_AHEAD) / NEAR_CHUNK);
+    for (let c = c0; c <= c1; c++) if (!(this.track.has(c) && this.near.has(c))) return false;
+    return true;
   }
 
   /** Build every chunk in range now (shot staging). */

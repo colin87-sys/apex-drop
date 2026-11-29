@@ -7,11 +7,15 @@
 //
 // Draws (budget category 'sky', 4 main / 0 shadow): sky dome (1, incl. the baked far ranges of
 // sky/pano.js), mist slices (1), cloud cards (1).
-// Per frame it blends the per-biome parameters of sky/params.js across biome borders
-// (biomeInfo.blend) and writes them to the shared atmosphere uniforms (core/atmosphere.js) that
-// the fog/aerial chunk in every lit material reads, and to its own dome/mist uniforms.
-// The environment map is regenerated from the sky (PMREM, 256 px cube) only when the biome or the
-// quantised blend changes, inside update() (before the frame's draw-call counters reset).
+// Per frame it blends the per-biome parameters of sky/params.js across biome borders and writes
+// them to the shared atmosphere uniforms (core/atmosphere.js) that the fog/aerial chunk in every
+// lit material reads, and to its own dome/mist uniforms. Borders follow the WS11 weather front
+// (core/transition.js, frame.transition): the parameter sets cross inside a short window at the
+// densest point (transition.swap), the front thickens the fog / mist and veils the dome around
+// it (transition.front), and one far-range strip is shown at a time (farId, farVis).
+// The environment map is regenerated from the sky (PMREM, 256 px cube) at most twice per border:
+// once mid-swap and once with the incoming biome, each captured from the exact quantised state
+// (no front, full strip), inside update() (before the frame's draw-call counters reset).
 // No per-frame allocation.
 
 import * as THREE from 'three';
@@ -58,7 +62,10 @@ export class NextSky {
     this.uniforms.uZenith = atmosphere.uSkyZenith;
     this.uniforms.uHorizon = atmosphere.uSkyHorizon;
 
-    this.pano = new SkyPano(this.uniforms);
+    this.pano = new SkyPano(this.uniforms, ctx.renderer);
+    this._front = 0;
+    this._farVis = 1;
+    this._fp = null; // transition params (core/transition.js)
     this.material = makeSkyMaterial(this.uniforms, { lq });
     this.mesh = new THREE.Mesh(new THREE.SphereGeometry(100, 48, 24), this.material);
     this.mesh.name = 'sky:dome';
@@ -99,7 +106,9 @@ export class NextSky {
     return c;
   }
 
-  _blend(a, b, t) {
+  _blend(a, b, t, front = 0, farVis = 1) {
+    this._front = front;
+    this._farVis = farVis;
     const p = this.p;
     for (const k of COLOR_KEYS) p.colors[k].copy(a.colors[k]).lerp(b.colors[k], t);
     for (const k of NUM_KEYS) p.nums[k] = a.nums[k] + (b.nums[k] - a.nums[k]) * t;
@@ -120,11 +129,15 @@ export class NextSky {
     A.uSkyBelow.value.copy(c.below);
     A.uSkyShape.value.set(n.midHeight, n.horizonSharp, n.horizonSunPow, n.horizonSunHeight);
     A.uSkyGlow.value.set(n.coronaWide, n.coronaMid, 0, n.skyIntensity);
+    // weather front (core/transition.js): fog thickens, starts nearer, climbs, reaches its max
+    const f = this._fp ? this._front : 0;
+    const F = this._fp;
     A.uFogColor.value.copy(c.horizon);
-    A.uFogDensity.value = n.fogDensity;
-    A.uFogHeightFalloff.value = n.fogHeightFalloff;
-    A.uFogStart.value = n.fogStart;
-    A.uFogRGB.value.set(n.fogR, n.fogG, n.fogB, n.fogMax);
+    A.uFogDensity.value = n.fogDensity * (1 + (f ? F.fogDensity * f : 0));
+    A.uFogHeightFalloff.value = n.fogHeightFalloff * (1 - (f ? F.fogClimb * f : 0));
+    A.uFogStart.value = n.fogStart * (1 - (f ? F.fogStart * f : 0));
+    A.uFogRGB.value.set(n.fogR, n.fogG, n.fogB, n.fogMax + (1 - n.fogMax) * (f ? F.fogMax * f : 0));
+    U.uFront.value.set(f ? F.skyVeil * f : 0, f ? F.skyVeilZenith * f : 0, F ? F.skyVeilReach : 0.5, 0);
     A.uInscatterColor.value.copy(c.inscatter);
     A.uInscatterPower.value = n.inscatterPower;
     A.uInscatterStrength.value = n.inscatterStrength;
@@ -153,11 +166,11 @@ export class NextSky {
     U.uSun.value.set(n.sunDisc, n.sunSize * DEG, n.sunHalo, n.sunHaloSize);
     U.uSunGlowCol.value.copy(c.sunGlow);
     U.uPanoFx.value.set(U.uPanoFx.value.x, n.panoGain, n.panoHaze, n.panoHazeHeight);
-    U.uPanoMist.value.set(n.panoMistTop, n.panoMistSoft, n.panoMistAmount, n.panoAmount);
+    U.uPanoMist.value.set(n.panoMistTop, n.panoMistSoft, n.panoMistAmount, n.panoAmount * this._farVis);
     U.uPanoMistCol.value.copy(c.panoMist);
 
     this.mist.uniforms.uMistColor.value.copy(c.mistColor);
-    this.mist.set(n.mistAmount, n.mistCover, n.mistNear, n.mistFar, n.mistOffset, n.mistSpacing);
+    this.mist.set(n.mistAmount + (f ? F.mist * f : 0), n.mistCover, n.mistNear, n.mistFar, n.mistOffset, n.mistSpacing);
 
     const CU = this.cards.uniforms;
     CU.uCardLit.value.copy(c.cardLit);
@@ -188,20 +201,29 @@ export class NextSky {
       this._blendKey = '';
       this._envKey = '';
     }
-    if (info) {
-      const t = info.blend || 0;
-      const key = info.biome.id + '|' + info.nextBiome.id + '|' + t;
-      if (key !== this._blendKey) {
-        this._blendKey = key;
-        this._blend(this._get(info.biome.id), this._get(info.nextBiome.id), t);
-      }
-      this.pano.update(info.biome.id, info.nextBiome.id, t);
-      // Regenerate the environment only on biome change or every quarter of a border blend.
-      const envKey = info.biome.id + '|' + info.nextBiome.id + '|' + Math.round(t * 4);
+    const tr = frame.transition;
+    if (info && tr) {
+      this._fp = tr.params;
+      const key = tr.a + '|' + tr.b + '|' + tr.t;
+      const A = this._get(tr.a);
+      const B = this._get(tr.b);
+      // Environment: captured at most twice per border, from the quantised state (0, 0.5, 1 of
+      // the swap) without the front, so the incoming biome's map is exact once the swap is done
+      // and the sim's index flip (b, blend 0 == a, blend 1) costs nothing.
+      const q = tr.swap < 0.25 ? 0 : tr.swap < 0.75 ? 0.5 : 1;
+      const envKey = q === 0 ? tr.a : q === 1 ? tr.b : tr.a + '|' + tr.b;
       if (envKey !== this._envKey) {
         this._envKey = envKey;
+        this.pano.update(q < 1 ? tr.a : tr.b, q < 1 ? tr.a : tr.b, 0);
+        this._blend(A, B, q, 0, 1);
         this._regenEnv();
+        this._blendKey = '';
       }
+      if (key !== this._blendKey) {
+        this._blendKey = key;
+        this._blend(A, B, tr.swap, tr.front, tr.farVis);
+      }
+      this.pano.update(tr.farId, tr.farId, 0);
     }
     const n = this.p.nums;
     // Track deck under the camera (sim terrain, read-only).

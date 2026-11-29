@@ -7,13 +7,17 @@
 // becomes one Mesh (one draw) with a Vista material (MeshStandardMaterial + 'vista' hook, the
 // shared toon ramp TOON_LIGHT, the shared sun and aerial fog). Each depth layer gets its own
 // flat step of sky-coloured haze, so the panorama reads as 2-3 clear layers. No textures.
-// The current biome's vista is drawn; across the 55 m transition both are drawn (2 draws at
-// most) and swap like diorama flats: the outgoing range sinks below the horizon while the
-// incoming one rises (no dither, no transparency).
+// Exactly one vista is drawn at any time (1 draw). Across a biome border the WS11 weather front
+// (core/transition.js) fades the outgoing range into its own sky-coloured haze (uVVeil), swaps
+// the meshes at the densest point of the front, and fades the incoming range back out of the
+// haze (optionally sinking/rising like a diorama flat: params.vistaSink). No dither, no
+// transparency, never two ranges at once.
+// Streaming: a biome's vista.bin is fetched only when that biome is wanted (core/assets.js
+// onBiomeAssets: current + next biome), then decoded and uploaded in small time-sliced steps.
 
 import * as THREE from 'three';
 import { chainHook } from '../core/materials.js';
-import { track, assetUrl } from '../core/assets.js';
+import { track, assetUrl, onBiomeAssets, sliceJob } from '../core/assets.js';
 import { TOON_LIGHT, CANYON_BANDS, makeToonStandard } from './material.js';
 
 const BIOMES = ['alpine', 'canyon', 'chasm', 'sunset'];
@@ -44,6 +48,7 @@ uniform vec3 uVBands[8];
 uniform float uVKind;
 uniform vec3 uVLayer;
 uniform float uVLowAmt;
+uniform float uVVeil;
 varying vec4 vVA;
 varying vec4 vVB;
 varying vec3 vVLocal;
@@ -96,6 +101,13 @@ const FRAG_LAYERS = /* glsl */ `
     float amt = lay < 0.5 ? mix(uVLayer.x, uVLayer.y, lay * 2.0) : mix(uVLayer.y, uVLayer.z, lay * 2.0 - 1.0);
     float low = (1.0 - smoothstep(-330.0, -150.0, vVLocal.y)) * uVLowAmt;
     gl_FragColor.rgb = mix(gl_FragColor.rgb, vHz, clamp(max(amt, low), 0.0, 1.0));
+    // WS11 weather front: the whole range fades into the horizon haze while it is swapped (the
+    // same horizontal-direction sky colour the dome's front veil uses, so a fully veiled range
+    // has no silhouette against the veiled sky behind it)
+    if (uVVeil > 0.0) {
+      vec3 vHz0 = apexSkyBase(normalize(vec3(vDir.x, 0.0, vDir.z) + vec3(1e-4, 0.0, 0.0)));
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, vHz0, uVVeil);
+    }
   }
 `;
 
@@ -120,7 +132,11 @@ const PALETTE = {
 };
 const SLOTS = ['ground', 'rock', 'snow', 'water', 'veg'];
 
-function decodeVista(buf, base) {
+/** Rows of the polar grid decoded per sliced step (each step is well under a millisecond). */
+const ROWS_PER_STEP = 24;
+
+/** Decode vista.bin into a BufferGeometry in small steps (a generator for core/assets sliceJob). */
+function* decodeVista(buf, base) {
   const dv = new DataView(buf);
   const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
   if (magic !== 'VST2') throw new Error('bad vista file');
@@ -141,58 +157,52 @@ function decodeVista(buf, base) {
   o += nv * 4;
   const mB = new Uint8Array(buf, o, nv * 4);
   const pos = new Float32Array(nv * 3);
+  const nrm = new Float32Array(nv * 3);
+  const idx = new Uint32Array(A * (R - 1) * 6);
+  const rad = new Float32Array(R);
+  for (let r = 0; r < R; r++) rad[r] = r0 * Math.pow(r1 / r0, r / (R - 1));
+  let k = 0;
   for (let a = 0; a < A; a++) {
     const t = a / A;
     const th0 = Math.PI * (2 * t - 1);
     const th = th0 - warp * Math.sin(th0);
     const sx = Math.sin(th);
     const cz = Math.cos(th);
+    const a2 = (a + 1) % A;
     for (let r = 0; r < R; r++) {
       const v = a * R + r;
-      const rad = r0 * Math.pow(r1 / r0, r / (R - 1));
-      pos[v * 3] = sx * rad;
+      pos[v * 3] = sx * rad[r];
       pos[v * 3 + 1] = hMin + h[v] * hStep - base;
-      pos[v * 3 + 2] = -cz * rad;
+      pos[v * 3 + 2] = -cz * rad[r];
+      const x = n[v * 4] / 127;
+      const y = n[v * 4 + 1] / 127;
+      const z = n[v * 4 + 2] / 127;
+      const l = 1 / Math.hypot(x, y, z);
+      nrm[v * 3] = x * l;
+      nrm[v * 3 + 1] = y * l;
+      nrm[v * 3 + 2] = z * l;
+      if (r < R - 1) {
+        const p = v;
+        const q = a2 * R + r;
+        // CCW seen from above (angle increases clockwise from above)
+        idx[k++] = p;
+        idx[k++] = q;
+        idx[k++] = p + 1;
+        idx[k++] = q;
+        idx[k++] = q + 1;
+        idx[k++] = p + 1;
+      }
     }
-  }
-  const idx = new Uint32Array(A * (R - 1) * 6);
-  let k = 0;
-  for (let a = 0; a < A; a++) {
-    const a2 = (a + 1) % A;
-    for (let r = 0; r < R - 1; r++) {
-      const p = a * R + r;
-      const q = a2 * R + r;
-      // CCW seen from above (angle increases clockwise from above)
-      idx[k++] = p;
-      idx[k++] = q;
-      idx[k++] = p + 1;
-      idx[k++] = q;
-      idx[k++] = q + 1;
-      idx[k++] = p + 1;
-    }
+    if (a % ROWS_PER_STEP === ROWS_PER_STEP - 1) yield;
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('normal', new THREE.BufferAttribute(normals3(n, nv), 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
   geo.setAttribute('aVA', new THREE.BufferAttribute(new Uint8Array(mA), 4, true));
   geo.setAttribute('aVB', new THREE.BufferAttribute(new Uint8Array(mB), 4, true));
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), r1 + 3000);
   return geo;
-}
-
-function normals3(n, nv) {
-  const out = new Float32Array(nv * 3);
-  for (let v = 0; v < nv; v++) {
-    const x = n[v * 4] / 127;
-    const y = n[v * 4 + 1] / 127;
-    const z = n[v * 4 + 2] / 127;
-    const l = 1 / Math.hypot(x, y, z);
-    out[v * 3] = x * l;
-    out[v * 3 + 1] = y * l;
-    out[v * 3 + 2] = z * l;
-  }
-  return out;
 }
 
 function createVistaMaterial(biome) {
@@ -209,6 +219,7 @@ function createVistaMaterial(biome) {
     uVKind: { value: p.kind },
     uVLayer: { value: new THREE.Vector3(...p.layer) },
     uVLowAmt: { value: p.lowAmt },
+    uVVeil: { value: 0 },
   };
   mat.userData.vistaUniforms = uniforms;
   chainHook(mat, 'vista', (shader) => {
@@ -236,44 +247,47 @@ export class NextVista {
     this.group.userData.budget = 'vista';
     root.add(this.group);
     this.meshes = {};
-    for (const b of BIOMES) {
-      track(
-        fetch(assetUrl(`assets/env/${b}/vista.bin`))
-          .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`vista ${b}: ${r.status}`))))
-          .then((buf) => {
-            const geo = decodeVista(buf, VISTA_BASE[b]);
-            const mat = createVistaMaterial(b);
-            const mesh = new THREE.Mesh(geo, mat);
-            mesh.name = `vista:${b}`;
-            mesh.frustumCulled = false;
-            mesh.castShadow = false;
-            mesh.receiveShadow = false;
-            mesh.visible = false;
-            mesh.renderOrder = 1; // after the near terrain: most of it is hidden behind
-            this.meshes[b] = mesh;
-            this.group.add(mesh);
-          })
-      );
-    }
+    onBiomeAssets((b) => this._load(b));
+  }
+
+  _load(b) {
+    if (!BIOMES.includes(b) || this.meshes[b] !== undefined) return null;
+    this.meshes[b] = null;
+    return track(
+      fetch(assetUrl(`assets/env/${b}/vista.bin`))
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`vista ${b}: ${r.status}`))))
+        .then((buf) => sliceJob(`vista:${b}`, decodeVista(buf, VISTA_BASE[b])))
+        .then((geo) => {
+          const mat = createVistaMaterial(b);
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.name = `vista:${b}`;
+          mesh.frustumCulled = false;
+          mesh.castShadow = false;
+          mesh.receiveShadow = false;
+          mesh.visible = false;
+          mesh.renderOrder = 1; // after the near terrain: most of it is hidden behind
+          this.meshes[b] = mesh;
+          this.group.add(mesh);
+        })
+    );
   }
 
   frame(frame) {
-    const info = frame.biomeInfo;
-    if (!info) return;
+    const tr = frame.transition;
+    if (!tr) return;
     const cam = frame.cameraPos;
     this.group.position.set(cam.x, cam.y, cam.z);
-    const a = info.biome.id;
-    const b = info.nextBiome.id;
-    const t = info.blend;
+    const vis = tr.farVis;
+    const sink = tr.params.vistaSink || 0;
     for (const id of BIOMES) {
       const m = this.meshes[id];
       if (!m) continue;
-      let fade = 0;
-      if (id === a) fade = 1 - t;
-      if (id === b) fade = Math.max(fade, t);
-      m.visible = fade > 0.001;
-      const e = fade * fade * (3 - 2 * fade);
-      m.position.y = -(1 - e) * SINK;
+      const on = id === tr.farId && vis > 0.002;
+      m.visible = on;
+      if (!on) continue;
+      m.material.userData.vistaUniforms.uVVeil.value = 1 - vis;
+      const e = vis * vis * (3 - 2 * vis);
+      m.position.y = -(1 - e) * SINK * sink;
     }
   }
 }

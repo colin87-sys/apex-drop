@@ -266,10 +266,11 @@ export class NextLighting {
     });
   }
 
-  _blend(info) {
-    const a = this.params[info.biome.id] || this.params.alpine;
-    const b = this.params[info.nextBiome.id] || a;
-    const t = info.blend || 0;
+  /** Per-biome light + grade at the WS11 weather front's swap weight (core/transition.js). */
+  _blend(tr) {
+    const a = this.params[tr.a] || this.params.alpine;
+    const b = this.params[tr.b] || a;
+    const t = tr.swap;
     const c = this.cur;
     for (const k of NUM) c[k] = a[k] + (b[k] - a[k]) * t;
     for (const k of COL) c[k].copy(a[k]).lerp(b[k], t);
@@ -347,7 +348,8 @@ export class NextLighting {
 
   update(frame) {
     const { scene, camera, sky } = this.ctx;
-    const p = this._blend(frame.biomeInfo);
+    const tr = frame.transition;
+    const p = this._blend(tr);
     const sunDir = atmosphere.uSunDir.value;
 
     // apex boost eases in and out
@@ -357,14 +359,13 @@ export class NextLighting {
     // sun: dims and warms as it nears the horizon so a grazing sun never reads harsh
     const el = Math.max(0, sunDir.y);
     const horizon = THREE.MathUtils.smoothstep(el, 0.0, 0.12);
-    const sunI = p.sunIntensity * (0.55 + 0.45 * horizon);
+    // weather front at a biome border: the sun dims (overcast) around the swap
+    const sunI = p.sunIntensity * (0.55 + 0.45 * horizon) * (1 - tr.params.sunDip * tr.front);
     this.shadows.update(sunDir, p.sunColor, sunI);
     this.shadows.setSoftness(p.shadowSoftness);
 
     // sky light / IBL (the sky's env map when it has one, else the per-biome fallback)
-    const info = frame.biomeInfo;
-    const envTex = (sky && sky.environment) ||
-      this.fallbackEnv[(info.blend || 0) < 0.5 ? info.biome.id : info.nextBiome.id] || null;
+    const envTex = (sky && sky.environment) || this.fallbackEnv[tr.swap < 0.5 ? tr.a : tr.b] || null;
     if (scene.environment !== envTex) scene.environment = envTex;
     const env = !!scene.environment;
     this.hemi.color.copy(p.hemiSky);
