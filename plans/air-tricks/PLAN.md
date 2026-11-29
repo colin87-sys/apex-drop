@@ -7,6 +7,7 @@ of a free-floating toy. It is a plan only; nothing in `src/` changes in this PR.
 |---|---|
 | `PLAN.md` | This plan |
 | `RESEARCH.md` | Sources (READ / THIN / FAILED / PRIOR) and what we take from each |
+| `proto/hang-options.mjs` | Airtime, apex height and distance for today's jumps against apex-float options. Output in `proto/hang-options.txt` |
 | `proto/airtime-table.mjs` | Airtime per launch and vehicle with the live sim numbers, today's free-rotation range, and the proposed caps. Output in `proto/airtime-table.txt` |
 
 Related plans and how this one fits:
@@ -150,14 +151,14 @@ Rotation is a single angle along one axis, `trickAngle`, with an angular velocit
 | Spin (yaw) | frontside / backside 180 to 1440 | left / right 180 to 1620 | 360 and 720 only | Board and skis may land switch (180, 540, 900). The bike lands forwards only (decision D5) |
 | Backflip | 1, 2 | 1, 2 | 1, 2 | Doubles need about 1.4 s or more of air (section 6) |
 | Frontflip | 1 | 1 | 1 | Harder: smaller tolerance, more points |
-| Off-axis | **Cork** (spin tilted 35 degrees, down-diagonal) and **Rodeo** (backside, tilted 55, up-diagonal). Double cork from 900 | **Cork** and **Misty** (forward-tilted). Double cork from 900 | none in v1 (decision D7) | One rotation about a tilted axis. Named from the spin count and the inversions it passes through |
+| Off-axis | **Cork** (spin tilted 35 degrees: start a spin, slide the thumb down) and **Rodeo** (backside, tilted 55: start a spin, slide up). Double cork from 900 | **Cork** and **Misty** (forward-tilted), same slides. Double cork from 900 | none in v1 (decision D7) | One rotation about a tilted axis. Named from the spin count and the inversions it passes through |
 | Straight air | Shifty, grabs | Shifty, grabs | Set tricks: whip, tabletop, no-hander, superman, can-can, tailwhip, barspin (section 4.6) | What you get with no rotation gesture |
 
 ### 4.2 Windows
 
 | Window | Value | Rule |
 |---|---|---|
-| Commit window | From takeoff until 0.30 s, or 35% of predicted airtime if longer | The first trick gesture in it commits. After it closes with no commit, the air is a straight air: grabs, shifty, set clips and stomp only |
+| Commit window | From takeoff until 0.40 s, or 35% of predicted airtime if longer (0.40 s, not 0.30, because touch adds 50 to 80 ms of latency and the thumb is often still steering at the lip) | The first trick gesture in it commits. After it closes with no commit, the air is a straight air: grabs, shifty, set clips and stomp only |
 | Pre-commit on the run-in | While the PR #6 preload is armed on the ground | Holding a direction while preloading commits the trick **at the lip**, with no reaction lag. This is our version of Steep's hold-and-release and SSX's pre-wind. PR #6's "wound-up" bonus (×1.25 rate) still applies when the carve matches |
 | Upgrade window | The first 40% of the first unit (0 to 72 degrees of a spin, 0 to 144 of a flip) | Adding the perpendicular direction turns a spin into a cork/rodeo/misty, or a backflip into a rodeo flip. Only once, never after |
 | Release | Any time while rotating | Finishes the current unit forwards. Count is locked |
@@ -202,8 +203,8 @@ Two landing modes, the way Riders Republic does it. Assisted is the default (dec
 Some tricks are not rotations of the whole rider, they are a body or bike movement with a fixed length. These are
 committed clips, the way Descenders and skate do them:
 
-- **Bike:** a second-finger hold plus the thumb direction picks one (up = no-hander, up-diagonal = tabletop, side =
-  nac-nac / whip, down-diagonal = can-can, down = superman; tailwhip and barspin on a quick out-and-back flick). PR
+- **Bike:** a second-finger hold plus one of four thumb directions picks one (up = no-hander, left / right = whip
+  or tabletop, down = superman); a quick out-and-back flick is a tailwhip, a second one a barspin. No diagonals. PR
   #6's whip detection becomes the whip clip.
 - **Board and skis:** shifty (side flick in a straight air), and the grabs.
 - A set trick starts only if the predicted remaining air is at least the clip length plus 0.1 s. Otherwise the input is
@@ -232,17 +233,38 @@ leaks into a trick.
 | Drag left / right past 22 px and hold | Commit spin that way | Shifty (side flick) | Hold = keep counting |
 | Drag up past 22 px and hold | Commit backflip | nothing | Hold = keep counting |
 | Drag down past 22 px and hold | Commit frontflip | Down-flick = stomp | Hold = keep counting |
-| Drag on a diagonal (30 to 60 degrees off an axis) | Commit the off-axis trick (4.1) | nothing | |
-| Add the perpendicular direction | (upgrade window only) spin → cork / rodeo / misty | | |
+| While spinning, slide the thumb up or down (no lift) | | | (upgrade window only) spin → rodeo / cork / misty |
 | Push further out / pull back | | | Tuck / open up (4.4) |
 | Lift | | | Finish the current unit |
 | Finger 2 hold | | Grab | Grab on top |
 
-- The drag direction is read from the angle of the first 22 px of travel, in 8 sectors, so a slightly diagonal swipe
-  is a clean spin, not a cork. The diagonal sectors are narrower (30 degrees) than the axis sectors (60).
+- **Four directions only.** The drag direction is read from the first 22 px of travel in four 90-degree sectors, so a
+  sloppy diagonal is still a clean spin or flip. Off-axis tricks come from sliding the held thumb after the spin has
+  started, never from aiming a diagonal at the start, which is unreliable on a small phone (section 5.1).
 - Keyboard: arrows commit the same way (two arrows = off-axis), Shift = tuck.
 - Haptics (Android only, PR #6): a light tick per completed unit, a heavier one at SPOTTED.
 - Coach cards (PR #6's first-three-rides system): "SWIPE & HOLD TO SPIN · LET GO TO LAND".
+
+### 5.1 What mobile-first changes
+
+A phone player has one thumb, a hand covering part of the screen, 50 to 80 ms of touch latency, and (on iPhone) no
+haptics. That shapes the rules:
+
+- **Time overhead per air is about 0.35 s**, not 0.12: roughly 0.2 s to see the lip and start a swipe (unless
+  pre-committed), plus the 0.12 s spot gap. On today's 1.35 s board kicker that leaves about 1.0 s of actual rotation.
+- **Each unit must last at least about 0.3 s** so a release can be timed by thumb (touch release timing wobbles by
+  about 60 to 80 ms). Board 180 = 0.35 s, ski 180 = 0.29 s, flip = 0.63 to 0.78 s. Today's rates pass, so they stay.
+- **Four swipe directions, no diagonals at the start.** Off-axis tricks come from sliding the held thumb once the spin
+  is going, which is one continuous motion.
+- **Hold, then let go** is the whole skill, the way Alto does backflips. No combos to remember, no trick list.
+- **Feedback away from the thumb:** the count readout sits above the rider, an audio tick per completed unit (the only
+  cue on iPhone; haptic tick as well on Android), and a board flash on SPOTTED.
+- **Assisted is the default** because a thumb can't correct a landing angle the way a stick can.
+- **Portrait framing:** more air should come from hang time, not height, so the rider and the landing both stay in the
+  frame of a tall, narrow screen (section 6.1).
+- **Grabs need a second finger** (PR #6 D2), which is two-handed. Fine in landscape; in portrait, a straight air with
+  spare time does a default grab automatically after 0.3 s of no input (no points bonus, just style), so one-handed
+  play still looks good.
 
 ---
 
@@ -273,6 +295,9 @@ longer):
 Every boss air already reaches each vehicle's maximum from section 4.1, so on a boss the choice is how big to go and
 whether to add a grab in the spare air, not whether it fits. A rotation that finishes early just spots longer.
 
+This table is today's airtime with a fast 0.12 s commit (keyboard or pre-commit). With a phone swipe after the lip
+(about 0.35 s overhead in all) each cap drops by about one unit, which is why section 6.1 recommends more hang time.
+
 So skis out-spin the board on the same kicker (630 vs 510 deg/s, as PR #6 wanted), the board needs a bigger jump for
 the same number, and a perfect pop is worth one more unit. Off-axis tricks use the spin budget with a 10% slower rate
 (corks look heavier).
@@ -281,6 +306,52 @@ Kicker shape also adds **lip carry**: a steep lip (PR #7 lip angle over 30 degre
 rotation (up to 20 degrees, decays back to level before the spot gap) that a backflip inherits for free and a frontflip
 must overcome (frontflip rate ×0.9 off a steep lip). This is the "jump that curves sharply upward would induce backward
 rotation" effect, and it makes the lip matter without stealing control.
+
+### 6.1 Does the airtime need to change? Yes, on trick jumps
+
+Today's airs are short for what this plan asks, mostly because gravity is 31 m/s² (3.2 times real gravity) to keep the
+game snappy. Big real-world kickers give roughly 2 to 3 s of air (an estimate, not sourced in RESEARCH.md).
+
+What today's airtime allows on a phone (1.35 s board kicker, about 1.0 s usable after the 0.35 s overhead):
+
+- A 540 at most, released almost as soon as it starts. No time to choose.
+- **A spin plus a grab barely fits.** A BFCM-style grab is intro 0.44 s + hold + outro 0.34 s, about 1 s on its own
+  (PR #10), so it would have to start at the lip and end at touchdown with no visible hold. Spin-plus-grab is the core SSX / Riders Republic look.
+- A backflip fits once, with nothing else.
+
+**Recommendation: add apex float to trick launches only.** While `|vy| < 8 m/s` on an air that started from a kicker,
+hero kicker, thermal ramp or boss, gravity is halved. That is hang time without height, which is what arcade games do
+and what keeps the portrait frame working. Ollies, rollers, rail pops and drops keep today's physics, so racing stays
+snappy. The long-air downforce (`game.js` 1090) only starts after 1.15 s and changes very little; leave it off on
+floated airs. `proto/hang-options.txt` has the numbers:
+
+| Launch | Today | With float (`|vy| < 8`, ×0.5) | Apex height | Distance (board 47.5 m/s) |
+|---|---|---|---|---|
+| Board kicker | 1.35 s | **1.83 s** | 7.5 → 8.5 m | 64 → 87 m |
+| Board hero kicker | 1.48 s | **1.97 s** | 9.2 → 10.1 m | 70 → 93 m |
+| Board hero, perfect pop | 1.77 s | **2.27 s** | 13.2 → 14.2 m | 84 → 108 m |
+| Ski kicker | 1.27 s | **1.75 s** | 6.5 → 7.5 m | 81 → 111 m |
+| Bike kicker | 1.22 s | **1.68 s** | 6.0 → 6.9 m | 78 → 109 m |
+
+The air grows by about 0.5 s while the apex rises only about 1 m. What that buys, with the 0.35 s phone overhead:
+
+| Jump | Board | Skis | Bike |
+|---|---|---|---|
+| Kicker (about 1.8 s) | 720, or 540 + grab, or backflip + grab | 900, or 720 + grab | 360 + set trick, or backflip |
+| Hero kicker (about 2.0 to 2.3 s) | 900 or cork 720 + grab | 1080, cork 900, or double backflip | 720, or backflip + set trick |
+| Boss (2.7 to 4.7 s, PR #11) | 1440 max | 1620 max | 720 max |
+
+Why not the other options:
+
+- **Lower gravity everywhere:** makes every ollie floaty, slows the race and breaks the numbers PR #6, #7 and #11 are
+  built on.
+- **Bigger launch speeds:** air time grows linearly but height grows with the square. A 1.8 s kicker that way peaks
+  around 13 m and the landing drops out of a portrait frame.
+- **Slow motion at the apex** (1080 Avalanche does this): can't slow time for one rider in a 64-player race.
+
+Seams: PR #7 builds landings from trajectories, so kicker landings move about 20 to 30 m further out; it should take
+the float into its trajectory solver. PR #11's boss table should use the same float. Bots (PR #9) and remote riders
+fly the same deterministic physics, so nothing changes for sync.
 
 ---
 
@@ -395,7 +466,9 @@ Committing at takeoff makes both problems easier.
 | D5 | Can the bike land backwards? | Yes (today) / no, bike spins in 360s | **No.** It looks wrong and no bike game allows it |
 | D6 | Sideways air control while rotating | Full / 35% / none | **35%**, full again once the trick is spotted |
 | D7 | Off-axis for the bike | None / 360 flatspin on big airs | **None in v1**, revisit after playtest |
-| D8 | Pre-commit on the run-in (hold a direction while preloading) | Yes / no | **Yes** |
+| D8 | Pre-commit on the run-in (hold a direction while preloading) | Yes / no | **Yes, as an extra.** The main path is swipe after takeoff, because on a phone the thumb is still steering into the lip |
+| D9 | Change the airtime? | Keep it / add apex float to trick jumps only / slow every jump down (lower gravity) | **Apex float on kickers, hero kickers and bosses only** (section 6.1). Ollies, rollers and race lines stay snappy |
+| D10 | Air target per jump tier | Section 6.1 targets / other | **Kicker about 1.8 s, hero kicker about 2.0 to 2.3 s**, boss unchanged |
 
 ---
 
@@ -443,7 +516,7 @@ world-space air; until then position counts as `sweet`.
 
 - **Less freedom can feel like less fun.** Mitigation: the count climbs while you hold, so it still feels like you are
   doing it; Pro mode removes the caps; the playtest A/B decides.
-- **Swipe direction errors on small phones.** Mitigation: wide axis sectors, narrow diagonals, the 22 px read, and the
+- **Swipe direction errors on small phones.** Mitigation: four wide sectors, no diagonal starts, the 22 px read, and the
   accidental-trick metric.
 - **Conflict with rail line-ups.** Reduced air steering while rotating could make rail transfers harder. Mitigation:
   full control once spotted; rail magnet (game.js 1159-1191) unchanged; check the board rail drill in phase 1.
