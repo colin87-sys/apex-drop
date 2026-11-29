@@ -329,9 +329,9 @@ Planned split of the 200 on high (leaves 36 spare):
    with a copy button. The container cannot run this meaningfully (Chromium there renders
    on SwiftShader), so it runs on the person's devices via the live site behind the flag.
 
-Reference devices are an assumption to confirm with the person: an integrated-GPU laptop
-(Apple M1 or Intel Iris Xe class) at 1080p for high, and a 2021 phone (iPhone 12 or
-Pixel 6 class) for medium.
+Reference devices: an integrated-GPU laptop (Apple M1 or Intel Iris Xe class) at 1080p for
+high, and an iPhone 15-class phone for medium (confirmed by the person on 2026-11-29; they
+play on a 17 Pro Max but the game should target the more common iPhone 15 class).
 
 The banned list in `budgets.json` is part of the gate. WS0 adds lint-style checks for the
 ones that can be detected (transmission, extra lights, non-instanced repeats, texture size).
