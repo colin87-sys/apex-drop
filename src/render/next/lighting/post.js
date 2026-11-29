@@ -27,8 +27,10 @@ uniform vec2 uTexel;     // source texel
 uniform float uExposure;
 uniform vec3 uThreshold; // threshold, knee, clamp
 varying vec2 vUv;
+float gL = 0.0; // running sum of unthresholded luma (alpha channel: local average for clarity)
 vec3 pick(vec2 uv) {
   vec3 c = min(texture2D(tSrc, uv).rgb * uExposure, vec3(uThreshold.z));
+  gL += min(dot(c, vec3(0.2126, 0.7152, 0.0722)), 2.0);
   float br = max(c.r, max(c.g, c.b));
   float k = uThreshold.y;
   float rq = clamp(br - uThreshold.x + k, 0.0, 2.0 * k);
@@ -43,7 +45,7 @@ void main() {
   vec3 c = pick(vUv + uTexel * vec2(-1.0,  1.0));
   vec3 d = pick(vUv + uTexel * vec2( 1.0,  1.0));
   float wa = kw(a), wb = kw(b), wc = kw(c), wd = kw(d);
-  gl_FragColor = vec4((a * wa + b * wb + c * wc + d * wd) / (wa + wb + wc + wd), 1.0);
+  gl_FragColor = vec4((a * wa + b * wb + c * wc + d * wd) / (wa + wb + wc + wd), gL * 0.25);
 }`;
 
 const DOWN = /* glsl */ `
@@ -51,12 +53,12 @@ uniform sampler2D tSrc;
 uniform vec2 uTexel; // source texel
 varying vec2 vUv;
 void main() {
-  vec3 s = texture2D(tSrc, vUv).rgb * 4.0;
-  s += texture2D(tSrc, vUv + uTexel * vec2(-1.0, -1.0)).rgb;
-  s += texture2D(tSrc, vUv + uTexel * vec2( 1.0, -1.0)).rgb;
-  s += texture2D(tSrc, vUv + uTexel * vec2(-1.0,  1.0)).rgb;
-  s += texture2D(tSrc, vUv + uTexel * vec2( 1.0,  1.0)).rgb;
-  gl_FragColor = vec4(s * 0.125, 1.0);
+  vec4 s = texture2D(tSrc, vUv) * 4.0;
+  s += texture2D(tSrc, vUv + uTexel * vec2(-1.0, -1.0));
+  s += texture2D(tSrc, vUv + uTexel * vec2( 1.0, -1.0));
+  s += texture2D(tSrc, vUv + uTexel * vec2(-1.0,  1.0));
+  s += texture2D(tSrc, vUv + uTexel * vec2( 1.0,  1.0));
+  gl_FragColor = s * 0.125;
 }`;
 
 const UP = /* glsl */ `
@@ -67,15 +69,19 @@ uniform float uMix;
 varying vec2 vUv;
 void main() {
   vec2 t = uTexel;
-  vec3 s = texture2D(tLow, vUv + vec2(-2.0 * t.x, 0.0)).rgb;
-  s += texture2D(tLow, vUv + vec2( 2.0 * t.x, 0.0)).rgb;
-  s += texture2D(tLow, vUv + vec2(0.0, -2.0 * t.y)).rgb;
-  s += texture2D(tLow, vUv + vec2(0.0,  2.0 * t.y)).rgb;
-  s += texture2D(tLow, vUv + vec2(-t.x, -t.y)).rgb * 2.0;
-  s += texture2D(tLow, vUv + vec2( t.x, -t.y)).rgb * 2.0;
-  s += texture2D(tLow, vUv + vec2(-t.x,  t.y)).rgb * 2.0;
-  s += texture2D(tLow, vUv + vec2( t.x,  t.y)).rgb * 2.0;
-  gl_FragColor = vec4(s / 12.0 + texture2D(tHigh, vUv).rgb * uMix, 1.0);
+  vec4 s = texture2D(tLow, vUv + vec2(-2.0 * t.x, 0.0));
+  s += texture2D(tLow, vUv + vec2( 2.0 * t.x, 0.0));
+  s += texture2D(tLow, vUv + vec2(0.0, -2.0 * t.y));
+  s += texture2D(tLow, vUv + vec2(0.0,  2.0 * t.y));
+  s += texture2D(tLow, vUv + vec2(-t.x, -t.y)) * 2.0;
+  s += texture2D(tLow, vUv + vec2( t.x, -t.y)) * 2.0;
+  s += texture2D(tLow, vUv + vec2(-t.x,  t.y)) * 2.0;
+  s += texture2D(tLow, vUv + vec2( t.x,  t.y)) * 2.0;
+  // rgb: bloom, the coarser levels scaled by uMix (< 1 keeps the glow tight: emissives get a
+  // strong core, the sun no wide milky halo); a: plain sum of the levels' average luma
+  vec4 h = texture2D(tHigh, vUv);
+  s /= 12.0;
+  gl_FragColor = vec4(s.rgb * uMix + h.rgb, s.a + h.a);
 }`;
 
 const SHAFTS = /* glsl */ `
@@ -126,6 +132,7 @@ uniform vec3 uVigColor;
 uniform float uSharpen;
 uniform vec4 uSun;       // sun uv (xy), starburst strength (z), aspect (w)
 uniform vec3 uSunColor;
+uniform vec2 uClarity;   // strength, 1 / number of summed levels
 varying vec2 vUv;
 
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
@@ -210,7 +217,15 @@ void main() {
 #endif
   c *= uExposure;
 #ifdef BLOOM
-  c += texture2D(tBloom, uv).rgb * uBloom;
+  vec4 bl = texture2D(tBloom, uv);
+  {
+    // clarity: local contrast against the bloom chain's multi-scale average luma, so gentle
+    // form shading (sun vs shade sides, dips) reads stronger without crushing the range
+    float lc = luma(c) + 0.02;
+    float la = bl.a * uClarity.y + 0.02;
+    c *= clamp(pow(lc / la, uClarity.x), 0.72, 1.3);
+  }
+  c += bl.rgb * uBloom;
 #endif
 #ifdef SHAFTS
   c += texture2D(tShafts, uv).rgb * uShaft;
@@ -224,7 +239,7 @@ void main() {
     float a = atan(d.y, d.x);
     float seen = clamp(luma(texture2D(tBloom, uSun.xy).rgb) * 0.25, 0.0, 1.0);
     float rays = pow(abs(cos(a * 3.0)), 60.0) + 0.6 * pow(abs(cos(a * 3.0 + 0.5236)), 90.0) + 0.35 * pow(abs(cos(a * 8.0 + 0.3)), 30.0);
-    float fall = exp(-r * 9.0) * 0.6 + exp(-r * 3.5) * 0.4;
+    float fall = exp(-r * 16.0) * 0.7 + exp(-r * 7.0) * 0.3;
     c += uSunColor * (rays * fall * uSun.z * seen);
   }
 #endif
@@ -336,9 +351,12 @@ export class PostChain {
       uSharpen: { value: 0.3 },
       uSun: { value: new THREE.Vector4(0.5, 0.5, 0, 1) },
       uSunColor: { value: new THREE.Vector3(1, 1, 1) },
+      uClarity: { value: new THREE.Vector2(0, 1) },
     };
     this.finalMat = makePass(FINAL, this.u);
     this.toneOverride = null;
+    this.scatter = 0.7;
+    this.bloomStrength = 0.5;
   }
 
   /** cfg: { msaa, bloomLevels, bloomToHalf, fxaa, sharpen, shafts } */
@@ -430,11 +448,16 @@ export class PostChain {
         this.uUp.tLow.value = low.texture;
         this.uUp.tHigh.value = this.down[i].texture;
         this.uUp.uTexel.value.set(0.5 / low.width, 0.5 / low.height);
-        this.uUp.uMix.value = 1.0;
+        this.uUp.uMix.value = this.scatter;
         this._pass(this.upMat, this.up[i]);
         low = this.up[i];
       }
       u.tBloom.value = low.texture;
+      const n = Math.max(1, this.levels - lowest);
+      u.uClarity.value.y = 1 / n;
+      let wsum = 0;
+      for (let k = 0, w = 1; k < n; k++, w *= this.scatter) wsum += w;
+      u.uBloom.value = this.bloomStrength / wsum;
       if (this.shaftsOn && shaftStrength > 0.001 && sunUv) {
         this.uShafts.tSrc.value = this.down[0].texture;
         this.uShafts.uSun.value.copy(sunUv);

@@ -131,7 +131,8 @@ export function createBackend({ canvas, isMobile }) {
       localRider = rider;
       rider.root.userData.budget = 'localRider';
       adoptTree(rider.root);
-      if (lighting.nearCascadeOnly) lighting.nearCascadeOnly(rider.root);
+      if (lighting.adoptRider) lighting.adoptRider(rider);
+      else if (lighting.nearCascadeOnly) lighting.nearCascadeOnly(rider.root);
     },
 
     resetForRun(game, bestDist) {

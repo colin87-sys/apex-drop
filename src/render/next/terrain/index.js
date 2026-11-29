@@ -1,141 +1,209 @@
 // APEX DROP next — track surface, mid-ground shell, far vista and water (owned by WS3).
 //
-// WS0 placeholder: static chunks of the ground built once when they enter range (no per-frame
-// vertex rewrites), matching terrain.groundY exactly inside the playable width. WS3 replaces the
-// internals; keep the interface:
+// Interface (kept from WS0):
 //   new NextTerrain(ctx)      ctx = { scene, renderer, camera, tier }
 //   setTerrain(terrain)       new run / new seed: drop every chunk
-//   update(game, dt)          stream chunks around game.s (time-sliced)
-//   frame(frame)              per-frame, after the camera moved (optional)
+//   update(game, dt)          stream chunks around game.s (time-sliced, ~1.5 ms per frame)
+//   frame(frame)              per-frame, after the camera moved
 //   heightAt(s, u)            visual ground height incl. flanks (for kits placing props)
+//   buildAllNow(game)         build everything in range now (shot staging)
+//
+// Layout (draw calls):
+//   track       1  ring of 32 m chunks, ds 1 m, |u| <= 20 (+skirts), exact groundY inside the lip
+//   shellNear   1  ring of 32 m chunks, ds 2 m, 20 <= |u| <= 2400, hole over the track
+//   shellFar    1  ring of 96 m chunks, ds 8 m, full width; rows under the near rings are sunk
+//   vista       1-2 camera-relative eroded mountain panorama per biome (vista.js)
+//   water       0-2 canyon river and resort stream ribbons (water.js)
+// Everything is built once per chunk by an allocation-free, time-sliced builder (build.js) and
+// copied into a slot of a ring buffer geometry (ring.js) with update ranges.
 
 import * as THREE from 'three';
-import { TRACK } from '../../../sim/constants.js';
-import { makeMaterial } from '../core/materials.js';
+import { HeightModel } from './heights.js';
+import { ChunkBuilder, TRACK_COLS, NEAR_SHELL_COLS, FAR_COLS, MARCH_TRACK } from './build.js';
+import { ChunkRing } from './ring.js';
+import { createTerrainMaterial } from './material.js';
+import { NextVista } from './vista.js';
+import { NextWater } from './water.js';
 
-const CHUNK = 64; // metres of s per chunk
-const DS = 2; // s resolution
-const U_EDGE = 140;
-const U_STEPS = (() => {
-  const out = [];
-  for (let u = -U_EDGE; u <= U_EDGE + 1e-6; ) {
-    out.push(u);
-    const a = Math.abs(u);
-    u += a < TRACK.halfWidth + 2 ? 1 : a < 40 ? 3 : 8;
-  }
-  return out;
-})();
+const NEAR_CHUNK = 32;
+const FAR_CHUNK = 96;
+const NEAR_BACK = 64;
+const NEAR_AHEAD = 360;
+const FAR_BACK = 96;
+const FAR_AHEAD = 1150;
+const SLICE_MS = 1.5;
 
 export class NextTerrain {
   constructor(ctx) {
     this.ctx = ctx;
     this.root = new THREE.Group();
     this.root.name = 'next:terrain';
-    this.root.userData.budget = 'track';
+    this.root.userData.budget = 'terrainShell';
     ctx.scene.add(this.root);
     this.terrain = null;
-    this.chunks = new Map();
-    this.mat = makeMaterial('standard', { vertexColors: true, roughness: 0.92, metalness: 0 });
-    this._c = new THREE.Color();
-    this._d = new THREE.Color();
+    this.hm = null;
+
+    this.matNear = createTerrainMaterial({ name: 'terrain-near' });
+    this.matFar = createTerrainMaterial({ name: 'terrain-far' });
+
+    this.trackB = new ChunkBuilder({ cols: TRACK_COLS, chunkLen: NEAR_CHUNK, ds: 1, margin: 1, macroAO: false, march: MARCH_TRACK });
+    this.nearB = new ChunkBuilder({ cols: NEAR_SHELL_COLS, chunkLen: NEAR_CHUNK, ds: 2, margin: 2, trackMaskOn: false });
+    this.farB = new ChunkBuilder({ cols: FAR_COLS, chunkLen: FAR_CHUNK, ds: 8, margin: 1 });
+
+    const nearSlots = Math.ceil((NEAR_BACK + NEAR_AHEAD) / NEAR_CHUNK) + 2;
+    const farSlots = Math.ceil((FAR_BACK + FAR_AHEAD) / FAR_CHUNK) + 2;
+    this.track = new ChunkRing({ name: 'terrain:track', builder: this.trackB, slots: nearSlots, material: this.matNear, budget: 'track' });
+    this.near = new ChunkRing({
+      name: 'terrain:shellNear',
+      builder: this.nearB,
+      slots: nearSlots,
+      holeAfter: NEAR_SHELL_COLS.hole - 1,
+      material: this.matNear,
+      budget: 'terrainShell',
+    });
+    this.far = new ChunkRing({ name: 'terrain:shellFar', builder: this.farB, slots: farSlots, material: this.matFar, budget: 'terrainShell' });
+    this.track.mesh.renderOrder = -2; // near to far: cheaper overdraw
+    this.near.mesh.renderOrder = -1;
+    this.root.add(this.track.mesh, this.near.mesh, this.far.mesh);
+
+    this.vista = new NextVista(ctx, this.root);
+    this.water = new NextWater(ctx, this.root);
+
+    // job state
+    this.nearJob = { c: 0, stage: -1 }; // stage 0 = track rows, 1 = shell rows, -1 idle
+    this.farJob = { c: 0, active: false };
+    this.s = 0;
   }
 
   setTerrain(terrain) {
+    if (this.terrain === terrain && this.hm && this.hm.seedKey === terrain.seed) return;
     this.terrain = terrain;
-    for (const m of this.chunks.values()) {
-      this.root.remove(m);
-      m.geometry.dispose();
-    }
-    this.chunks.clear();
+    this.hm = new HeightModel(terrain);
+    this.hm.seedKey = terrain.seed;
+    this.track.clear();
+    this.near.clear();
+    this.far.clear();
+    this.nearJob.stage = -1;
+    this.farJob.active = false;
+    this.water.setTerrain(terrain, this.hm);
   }
 
   heightAt(s, u) {
-    const t = this.terrain;
-    const a = Math.abs(u);
-    if (a <= TRACK.halfWidth) return t.groundY(s, u);
-    // Outside the playable width: start from the edge height, add the legacy flank rise and
-    // rolling hills, then fall gently away into open valleys (no runaway parabolic bowl).
-    const edgeU = Math.sign(u) * TRACK.halfWidth;
-    let y = t.groundY(s, edgeU);
-    const out = a - TRACK.halfWidth;
-    const hillWave = Math.sin(s * 0.02 + u * 0.09) * 3.8 + Math.cos(s * 0.011 - u * 0.06) * 2.8;
-    y += Math.min(5.5, out * 0.22) + hillWave * Math.min(1, out / 14) - Math.max(0, out - 24) * 0.16;
-    return y;
+    if (!this.hm) return this.terrain ? this.terrain.groundY(s, u) : 0;
+    return this.hm.heightAt(s, u);
   }
 
-  _build(ci) {
-    const t = this.terrain;
-    const s0 = ci * CHUNK;
-    const ns = CHUNK / DS + 1;
-    const nu = U_STEPS.length;
-    const pos = new Float32Array(ns * nu * 3);
-    const col = new Float32Array(ns * nu * 3);
-    let k = 0;
-    for (let i = 0; i < ns; i++) {
-      const s = s0 + i * DS;
-      const cx = t.centerX(s);
-      const info = t.getBiomeInfo(s);
-      this._c.set(info.biome.groundBase).lerp(this._d.set(info.nextBiome.groundBase), info.blend);
-      for (let j = 0; j < nu; j++) {
-        const u = U_STEPS[j];
-        pos[k * 3] = cx + u;
-        pos[k * 3 + 1] = this.heightAt(s, u);
-        pos[k * 3 + 2] = -s;
-        col[k * 3] = this._c.r;
-        col[k * 3 + 1] = this._c.g;
-        col[k * 3 + 2] = this._c.b;
-        k++;
+
+  /** Pick the most urgent missing chunk. Returns true if a job was started. */
+  _pickJob(s) {
+    let best = Infinity;
+    let kind = 0;
+    let bc = 0;
+    const n0 = Math.floor((s - NEAR_BACK) / NEAR_CHUNK);
+    const n1 = Math.floor((s + NEAR_AHEAD) / NEAR_CHUNK);
+    for (let c = Math.max(0, n0); c <= n1; c++) {
+      if (this.track.has(c) && this.near.has(c)) continue;
+      const d = Math.abs(c * NEAR_CHUNK + NEAR_CHUNK * 0.5 - s);
+      if (d < best) {
+        best = d;
+        kind = 1;
+        bc = c;
       }
     }
-    const idx = [];
-    for (let i = 0; i < ns - 1; i++) {
-      for (let j = 0; j < nu - 1; j++) {
-        const a = i * nu + j;
-        const b = a + 1;
-        const c = a + nu;
-        const d = c + 1;
-        idx.push(a, b, d, a, d, c);
+    const f0 = Math.floor((s - FAR_BACK) / FAR_CHUNK);
+    const f1 = Math.floor((s + FAR_AHEAD) / FAR_CHUNK);
+    for (let c = Math.max(0, f0); c <= f1; c++) {
+      if (this.far.has(c)) continue;
+      // far chunks matter once the near ring is mostly there; they also cover holes
+      const d = Math.max(0, c * FAR_CHUNK - s) + 120;
+      if (d < best) {
+        best = d;
+        kind = 2;
+        bc = c;
       }
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    geo.computeBoundingSphere();
-    const mesh = new THREE.Mesh(geo, this.mat);
-    mesh.receiveShadow = true;
-    mesh.name = `terrain:${ci}`;
-    return mesh;
+    if (kind === 1) {
+      this.nearJob.c = bc;
+      this.nearJob.stage = 0;
+      this.trackB.start(this.hm, bc);
+      return true;
+    }
+    if (kind === 2) {
+      this.farJob.c = bc;
+      this.farJob.active = true;
+      this.farB.start(this.hm, bc);
+      return true;
+    }
+    return false;
+  }
+
+  _work(s, budgetMs) {
+    const t0 = performance.now();
+    for (;;) {
+      if (this.nearJob.stage < 0 && !this.farJob.active) {
+        if (!this._pickJob(s)) break;
+      }
+      if (this.nearJob.stage === 0) {
+        if (this.trackB.step()) {
+          this.nearJob.stage = 1;
+          this.nearB.start(this.hm, this.nearJob.c);
+        }
+      } else if (this.nearJob.stage === 1) {
+        if (this.nearB.step()) {
+          const c = this.nearJob.c;
+          const n0 = Math.floor((s - NEAR_BACK) / NEAR_CHUNK);
+          const n1 = Math.floor((s + NEAR_AHEAD) / NEAR_CHUNK);
+          if (c >= n0 - 1 && c <= n1 + 1) {
+            this.track.commit(c);
+            this.near.commit(c);
+          }
+          this.nearJob.stage = -1;
+        }
+      } else if (this.farJob.active) {
+        if (this.farB.step()) {
+          const c = this.farJob.c;
+          const f0 = Math.floor((s - FAR_BACK) / FAR_CHUNK);
+          const f1 = Math.floor((s + FAR_AHEAD) / FAR_CHUNK);
+          if (c >= f0 - 1 && c <= f1 + 1) this.far.commit(c);
+          this.farJob.active = false;
+        }
+      }
+      if (performance.now() - t0 > budgetMs) break;
+    }
+  }
+
+  _updateSink(s) {
+    const cc = Math.floor(s / NEAR_CHUNK);
+    const u = this.matFar.userData.terrainUniforms.uTSink.value;
+    if (!(this.track.has(cc) && this.near.has(cc))) {
+      u.set(1e9, -1e9);
+      return;
+    }
+    let lo = cc;
+    let hi = cc;
+    while (this.track.has(lo - 1) && this.near.has(lo - 1)) lo--;
+    while (this.track.has(hi + 1) && this.near.has(hi + 1)) hi++;
+    u.set(lo * NEAR_CHUNK, (hi + 1) * NEAR_CHUNK);
   }
 
   update(game) {
-    if (!this.terrain) this.setTerrain(game.terrain);
-    const s = game.s;
-    const c0 = Math.floor((s - 80) / CHUNK);
-    const c1 = Math.floor((s + 760) / CHUNK);
-    let built = 0;
-    for (let c = Math.max(0, c0); c <= c1; c++) {
-      if (this.chunks.has(c)) continue;
-      if (built >= 2 && this.chunks.size > 0 && c > Math.floor(s / CHUNK) + 2) break; // time-slice
-      const m = this._build(c);
-      this.chunks.set(c, m);
-      this.root.add(m);
-      built++;
-    }
-    for (const [c, m] of this.chunks) {
-      if (c < c0 || c > c1 + 1) {
-        this.root.remove(m);
-        m.geometry.dispose();
-        this.chunks.delete(c);
-      }
-    }
+    if (!this.terrain || this.terrain !== game.terrain) this.setTerrain(game.terrain);
+    this.s = game.s;
+    this._work(game.s, SLICE_MS);
+    this._updateSink(game.s);
+    this.water.update(game.s);
   }
 
   /** Build every chunk in range now (shot staging). */
   buildAllNow(game) {
-    for (let i = 0; i < 40; i++) this.update(game);
+    if (!this.terrain || this.terrain !== game.terrain) this.setTerrain(game.terrain);
+    this.s = game.s;
+    this._work(game.s, 1e9);
+    this._updateSink(game.s);
+    this.water.update(game.s);
   }
 
-  frame() {}
+  frame(frame) {
+    this.vista.frame(frame);
+  }
 }

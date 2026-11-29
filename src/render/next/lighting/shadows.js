@@ -42,6 +42,45 @@ function patchFallbackChunk() {
   THREE.ShaderChunk.lights_fragment_begin = src.slice(0, i0) + single + src.slice(i1);
 }
 
+// three r187's PCF is 5 Vogel taps rotated by per-pixel noise: without TAA that reads as
+// speckled, dithered penumbrae. Replace it with a deterministic filter of hardware-bilinear
+// compare taps (no noise): 3x3 taps (high) or 2x2 taps (medium/low), spaced by the light's
+// radius in texels, which gives a smooth tent-like penumbra. Chosen once per page (the chunk is
+// global and three caches programs by material parameters, not chunk text).
+function patchPcfChunk(taps) {
+  const src = THREE.ShaderChunk.shadowmap_pars_fragment;
+  if (src.includes('APEX_PCF')) return;
+  const i0 = src.indexOf('vec2 texelSize = vec2( 1.0 ) / shadowMapSize;');
+  const i1 = src.indexOf(') * 0.2;', i0);
+  if (i0 < 0 || i1 < 0) return;
+  const body = taps >= 9
+    ? /* glsl */ `// APEX_PCF 3x3
+				vec2 texelSize = vec2( 1.0 ) / shadowMapSize;
+				vec2 o = max( shadowRadius * 0.6, 0.75 ) * texelSize;
+				shadow = (
+					texture( shadowMap, vec3( shadowCoord.xy, shadowCoord.z ) ) * 0.2 +
+					( texture( shadowMap, vec3( shadowCoord.xy + vec2( o.x, 0.0 ), shadowCoord.z ) ) +
+					texture( shadowMap, vec3( shadowCoord.xy - vec2( o.x, 0.0 ), shadowCoord.z ) ) +
+					texture( shadowMap, vec3( shadowCoord.xy + vec2( 0.0, o.y ), shadowCoord.z ) ) +
+					texture( shadowMap, vec3( shadowCoord.xy - vec2( 0.0, o.y ), shadowCoord.z ) ) ) * 0.12 +
+					( texture( shadowMap, vec3( shadowCoord.xy + o, shadowCoord.z ) ) +
+					texture( shadowMap, vec3( shadowCoord.xy - o, shadowCoord.z ) ) +
+					texture( shadowMap, vec3( shadowCoord.xy + vec2( o.x, -o.y ), shadowCoord.z ) ) +
+					texture( shadowMap, vec3( shadowCoord.xy + vec2( -o.x, o.y ), shadowCoord.z ) ) ) * 0.08 )
+				`
+    : /* glsl */ `// APEX_PCF 2x2
+				vec2 texelSize = vec2( 1.0 ) / shadowMapSize;
+				vec2 o = max( shadowRadius * 0.4, 0.6 ) * texelSize;
+				shadow = (
+					texture( shadowMap, vec3( shadowCoord.xy + o, shadowCoord.z ) ) +
+					texture( shadowMap, vec3( shadowCoord.xy - o, shadowCoord.z ) ) +
+					texture( shadowMap, vec3( shadowCoord.xy + vec2( o.x, -o.y ), shadowCoord.z ) ) +
+					texture( shadowMap, vec3( shadowCoord.xy + vec2( -o.x, o.y ), shadowCoord.z ) )
+				) * 0.25
+				`;
+  THREE.ShaderChunk.shadowmap_pars_fragment = src.slice(0, i0) + body + src.slice(i1 + ') * 0.2'.length);
+}
+
 const _prevCam = new THREE.Vector3();
 
 export class SunShadows {
@@ -103,6 +142,7 @@ export class SunShadows {
     });
     this.csm.fade = cfg.fade;
     patchFallbackChunk();
+    patchPcfChunk(cfg.cascades >= 3 ? 9 : 4);
     this.farFrusta.clear();
     this.csm.lights.forEach((l, i) => {
       if (color) l.color.copy(color);
@@ -128,7 +168,7 @@ export class SunShadows {
       l.shadow.bias = -0.00012 * (i + 1);
       l.shadow.normalBias = Math.max(0.01, texel * 1.6);
       const k = c.shadowMapSize / 2048;
-      l.shadow.radius = Math.max(1.0, (i === 0 ? 4.0 : i === 1 ? 2.4 : 1.5) * this.softness * k);
+      l.shadow.radius = Math.max(1.0, (i === 0 ? 2.6 : i === 1 ? 1.9 : 1.4) * this.softness * k);
     });
   }
 
