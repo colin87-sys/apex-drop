@@ -2,6 +2,8 @@
 
 import * as THREE from 'three';
 import { createRadialGlowTexture } from './textures.js';
+import { HEADGEAR_MOUNT_Y, ModularRiderAssets } from './wearables.js';
+import { DEFAULT_OUTFIT, normalizeOutfit } from '../meta/customization.js';
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -260,7 +262,7 @@ function createCurvedDeckGeometry(width, length, thickness, rockerLift, widthSeg
 }
 
 export class RiderRig {
-  constructor(scene) {
+  constructor(scene, options = {}) {
     this.root = new THREE.Group();
     this.root.scale.setScalar(1.24);
     scene.add(this.root);
@@ -271,7 +273,7 @@ export class RiderRig {
     this.scalePivot.add(this.rotPivot);
     this.root.add(this.scalePivot);
 
-    // Build sculpted articulated rider body + 4 hero vehicles
+    // Build sculpted articulated rider body + 4 hero vehicles (instant procedural fallback)
     this.bodyGroup = this._buildRiderBody();
     this.rotPivot.add(this.bodyGroup);
 
@@ -291,6 +293,28 @@ export class RiderRig {
       }
     }
     enableShadows(this.bodyGroup);
+
+    // Sculpted Blender modular wearables & vehicles (.glb) with atomic swap & shared material pooling
+    this.modularRoot = new THREE.Group();
+    this.modularRoot.name = 'ModularRiderRoot';
+    this.rotPivot.add(this.modularRoot);
+
+    this.outfit = normalizeOutfit(options.outfit || DEFAULT_OUTFIT);
+    const initialVehicle = options.vehicle || 'board';
+    this._requestedModularVehicle = initialVehicle;
+    this.lobbyMode = false;
+
+    this.modular = new ModularRiderAssets(this.modularRoot, {
+      outfit: this.outfit,
+      vehicle: initialVehicle,
+    });
+    this.modular.bodySlot.visible = false;
+    this.modular.headSlot.visible = false;
+    this.modular.vehicleSlot.visible = false;
+
+    // Kick off non-blocking async load of default Blender wearables & vehicle
+    this.modular.setOutfit(this.outfit).catch(() => {});
+    this.modular.setVehicle(initialVehicle).catch(() => {});
 
     // Expanding glowing Morph Ring shown briefly on Vehicle Swap!
     this.swapRing = new THREE.Mesh(
@@ -326,6 +350,17 @@ export class RiderRig {
     this.squashY = 1;
     this.squashVy = 0;
     this.wheelSpin = 0;
+  }
+
+  /** Apply a new modular rider outfit (archetype + headgear + colourway) with hitch-free atomic swap. */
+  setOutfit(outfit) {
+    this.outfit = normalizeOutfit(outfit);
+    return this.modular.setOutfit(this.outfit);
+  }
+
+  /** Toggle 3D Character Lobby showcase mode (heroic upright posture on turntable pedestal). */
+  setLobbyMode(active) {
+    this.lobbyMode = Boolean(active);
   }
 
   _buildRiderBody() {
@@ -1230,12 +1265,28 @@ export class RiderRig {
 
     this.root.position.set(wp.x, chasm.inChasm ? wp.y : groundWp.y + game.h, wp.z);
 
+    // Sync modular Blender vehicle .glb whenever the active vehicle changes
+    if (game.vehicle !== this._requestedModularVehicle) {
+      this._requestedModularVehicle = game.vehicle;
+      this.modular.setVehicle(game.vehicle).catch(() => {});
+    }
+
+    const modularBodyReady = this.modular.hasLoaded('body') && this.modular.hasLoaded('head');
+    const modularVehReady =
+      this.modular.hasLoaded('vehicle') && this.modular.vehicleKey === game.vehicle;
+    const useModularBody = modularBodyReady && (game.vehicle !== 'wing' || modularVehReady);
+
+    this.bodyGroup.visible = !useModularBody;
+    this.modular.bodySlot.visible = useModularBody;
+    this.modular.headSlot.visible = useModularBody;
+    this.modular.vehicleSlot.visible = modularVehReady;
+
     for (const [id, mesh] of Object.entries(this.vehicles)) {
-      mesh.visible = id === game.vehicle;
+      mesh.visible = id === game.vehicle && !modularVehReady;
     }
     const isSki = game.vehicle === 'ski';
     for (const pole of this.skiPoles) {
-      pole.visible = isSki;
+      pole.visible = isSki && !useModularBody;
     }
 
     // Reset board/ski grab-tweak transforms cleanly each frame
@@ -1560,8 +1611,118 @@ export class RiderRig {
       this.rotPivot.rotation.set(slopePitch + manualPitch, carveYaw + manualYaw, carveRoll + manualRoll);
     }
 
+    // Drive modular Blender .glb rig with smooth athletic posture, vehicle seating & lobby breathing
+    const bSlot = this.modular.bodySlot;
+    const hSlot = this.modular.headSlot;
+    const vSlot = this.modular.vehicleSlot;
+
+    if (this.lobbyMode) {
+      this.rotPivot.rotation.set(0, 0, 0);
+      const breath = Math.sin((game.time || 0) * 2.4) * 0.012;
+      const headIdleY = Math.sin((game.time || 0) * 1.1) * 0.07;
+      const headSeatY = HEADGEAR_MOUNT_Y - 0.035;
+
+      this.modularRoot.position.set(0, 0, 0);
+      this.modularRoot.rotation.set(0, 0, 0);
+
+      if (isBike) {
+        // Heroic Riders-Republic-style diorama: rider stands beside their full-size Downhill MTB (zero frame/leg clipping!)
+        const rx = -0.34;
+        const rz = 0.22;
+        bSlot.position.set(rx, breath * 0.4, rz);
+        bSlot.rotation.set(0, 0.22, 0);
+        bSlot.scale.set(1, 1 + breath * 0.5, 1);
+
+        hSlot.position.set(rx, headSeatY + breath, rz);
+        hSlot.rotation.set(0, 0.22 + headIdleY, 0);
+
+        vSlot.position.set(0.38, 0, -0.32);
+        vSlot.rotation.set(0, -0.44, 0.06);
+        vSlot.scale.setScalar(1.08);
+      } else if (isBoard) {
+        // Authentic sideways freeride snowboard stance: board runs left-to-right directly under both feet!
+        const liftY = 0.075;
+        bSlot.position.set(0, liftY + breath * 0.4, 0);
+        bSlot.rotation.set(0, -0.14, 0);
+        bSlot.scale.set(1, 1 + breath * 0.5, 1);
+
+        hSlot.position.set(0, headSeatY + liftY + breath, 0);
+        hSlot.rotation.set(0, -0.04 + headIdleY, 0);
+
+        vSlot.position.set(0, 0, 0);
+        vSlot.rotation.set(0, Math.PI * 0.5 - 0.14, 0);
+        vSlot.scale.set(1.24, 1.12, 1.28);
+      } else if (isSki) {
+        const liftY = 0.065;
+        bSlot.position.set(0, liftY + breath * 0.4, 0);
+        bSlot.rotation.set(0, 0, 0);
+        bSlot.scale.set(1, 1 + breath * 0.5, 1);
+
+        hSlot.position.set(0, headSeatY + liftY + breath, 0);
+        hSlot.rotation.set(0, headIdleY, 0);
+
+        vSlot.position.set(0, 0, 0);
+        vSlot.rotation.set(0, 0, 0);
+        vSlot.scale.set(1.16, 1.08, 1.16);
+      } else {
+        // Wingsuit
+        bSlot.position.set(0, breath * 0.4, 0);
+        bSlot.rotation.set(0, 0, 0);
+        bSlot.scale.set(1, 1 + breath * 0.5, 1);
+
+        hSlot.position.set(0, headSeatY + breath, 0);
+        hSlot.rotation.set(0, headIdleY, 0);
+
+        vSlot.position.set(0, 0, 0);
+        vSlot.rotation.set(0, 0, 0);
+        vSlot.scale.set(1, 1, 1);
+      }
+    } else if (isWingAir) {
+      // Prone supersonic wingsuit flight posture
+      const wpitch = game.wingPitch || 0;
+      this.modularRoot.position.set(0, 0.88, 0.35);
+      this.modularRoot.rotation.set(-Math.PI * 0.46 + wpitch * 0.14, 0, 0);
+
+      bSlot.position.set(0, 0, 0);
+      bSlot.rotation.set(0, 0, -steer * 0.14);
+      bSlot.scale.set(1, 1, 1);
+
+      hSlot.position.set(0, HEADGEAR_MOUNT_Y - 0.03, 0);
+      hSlot.rotation.set(0.45, -steer * 0.22, 0);
+
+      vSlot.position.set(0, 0, 0);
+      vSlot.rotation.set(0, 0, 0);
+      vSlot.scale.set(1, 1, 1);
+    } else {
+      const crouchDrop = crouch * 0.14 + (game.grabbing ? 0.16 : 0);
+      const vehLiftY = isBike ? 0.30 + rideBob : isBoard ? 0.075 : isSki ? 0.065 : 0;
+      const vehOffsetZ = isBike ? 0.08 : 0;
+      const bodyYaw = isBoard ? 0.28 : 0;
+      const leanPitch = isBike ? -0.22 - crouch * 0.14 : -0.08 - crouch * 0.18 - (game.grabbing ? 0.22 : 0);
+      const squashBodyY = Math.max(0.84, 1 - crouchDrop * 0.55);
+
+      this.modularRoot.position.set(0, 0, 0);
+      this.modularRoot.rotation.set(0, 0, 0);
+
+      bSlot.position.set(0, vehLiftY - crouchDrop * 0.35, vehOffsetZ);
+      bSlot.rotation.set(leanPitch, bodyYaw, -steer * 0.12);
+      bSlot.scale.set(1 + (1 - squashBodyY) * 0.35, squashBodyY, 1 + (1 - squashBodyY) * 0.35);
+
+      hSlot.position.set(0, (HEADGEAR_MOUNT_Y - 0.03) * squashBodyY + vehLiftY - crouchDrop * 0.35, vehOffsetZ + leanPitch * 0.35);
+      hSlot.rotation.set(-leanPitch * 0.55, -steer * 0.24, 0);
+
+      vSlot.scale.set(1, 1, 1);
+      if (game.mode === 'air' && game.grabbing && (isBoard || isSki)) {
+        vSlot.position.set(0.1, 0.28, 0.08);
+        vSlot.rotation.set(-0.34, 0.28, 0.42);
+      } else {
+        vSlot.position.set(0, 0, 0);
+        vSlot.rotation.set(0, 0, 0);
+      }
+    }
+
     // Morph Swap Shockwave Ring FX
-    if (game.swapFlashT > 0) {
+    if (game.swapFlashT > 0 && !this.lobbyMode) {
       const p = 1 - game.swapFlashT / 0.45;
       this.swapRing.visible = true;
       this.swapRing.position.y = 0.9;
@@ -1573,7 +1734,7 @@ export class RiderRig {
     }
 
     // Subtle low-profile APEX Overdrive ground aura ring (keeps rider silhouette & track 100% clear)
-    if (game.apexActiveT > 0) {
+    if (game.apexActiveT > 0 && !this.lobbyMode) {
       this.apexHalo.visible = true;
       this.apexHalo.position.y = 0.24;
       this.apexHalo.material.opacity = 0.24;
@@ -1584,7 +1745,7 @@ export class RiderRig {
     }
 
     // Update dynamic blob shadow directly on terrain beneath rider
-    if (chasm.inChasm) {
+    if (chasm.inChasm || this.lobbyMode) {
       this.shadow.visible = false;
     } else {
       this.shadow.visible = true;
