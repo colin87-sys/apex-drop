@@ -9,6 +9,7 @@ import { PHYSICS, SYNERGY, TICK, TRACK, VEHICLES } from '../constants.js';
 import { paceTarget, stepSpeed } from '../pace.js';
 import { recommendVehicle } from '../recommend.js';
 import { hash32, rand01, randRange } from '../rng.js';
+import { LANDING_GRADES } from '../grammar.js';
 import {
   DEFAULT_RIVALS,
   LADDER_BY_ID,
@@ -45,7 +46,14 @@ export const KICKS = {
   apexIgnite: { speed: PHYSICS.apexSpeedBoost, boost: 0, apex: 0 },
   draft: { speed: 4.5, boost: 0.08, apex: 0 },        // per second while in a slipstream
   slingshot: { speed: 11, boost: 0.18, apex: 0.08 },
+  sweetSpot: { speed: LANDING_GRADES.sweet.speedAdd, boost: LANDING_GRADES.sweet.boost, apex: 0 }, // designed-table sweet spot
 };
+
+// Designed-table landing grades use the player's own LANDING_GRADES. These are how often each
+// happens per A-line jump, scaled by consistency. Fitted to the scripted racer on the
+// redesigned course: about 15% flat, a few short, almost no sweet spots.
+const LANDING = { flat: LANDING_GRADES.flat.speedMul, short: LANDING_GRADES.short.speedMul };
+const LANDING_ODDS = { flat: 0.3, short: 0.1, sweet: 0.08 };
 
 // What a bot meets along each zone, with the mistake profile of each feature.
 // sketchy: speed x0.84 (player's sketchy landing); wipe: 0.85 s wipeout; miss: no gain.
@@ -73,7 +81,7 @@ const OBSTACLE_WIPE = 0.04;
 /** Tuning that the race harness calibrates (tools/bots/race-sim.mjs). */
 export const BOT_TUNING = {
   featureSpacing: [80, 140], // metres between feature encounters
-  incomeScale: 1.0, // multiplies feature gauge income (fitted so nitroIQ 1 ~ the racer profile's uptime)
+  incomeScale: 0.93, // multiplies feature gauge income (fitted so nitroIQ 1 ~ the racer profile's uptime)
   // Start grid: [min, max] metres ahead of the start gate per tier
   grid: {
     rival: [120, 300],
@@ -448,6 +456,22 @@ function think(game, r, others) {
       r.boost = Math.min(1, r.boost + kk.boost * exec * (aLine ? 1 : 0.5));
       if (r.apexT <= 0) r.apex = Math.min(1, r.apex + kk.apex * exec * (aLine ? 1 : 0.5));
       if (game.botStats) game.botStats.kicks[type] = (game.botStats.kicks[type] || 0) + 1;
+      // Designed tables (course redesign): a jump landing is graded like the player's, so a bot
+      // pays the same flat-landing cost (x0.86) and earns the same sweet-spot bonus.
+      if ((type === 'kicker' || type === 'pump') && aLine && game.course.jumps) {
+        const g = rand01(seed, r.id, 805, k);
+        const pFlat = LANDING_ODDS.flat * (1 - 0.6 * consistency);
+        const pShort = LANDING_ODDS.short * (1 - 0.6 * consistency);
+        const pSweet = LANDING_ODDS.sweet * consistency;
+        if (g < pFlat) {
+          r.speed = Math.max(PHYSICS.minSpeed, r.speed * LANDING.flat);
+          if (game.botStats) game.botStats.flat = (game.botStats.flat || 0) + 1;
+        } else if (g < pFlat + pShort) {
+          r.speed = Math.max(PHYSICS.minSpeed, r.speed * LANDING.short);
+        } else if (g < pFlat + pShort + pSweet) {
+          kick(r, 'sweetSpot', 1, game);
+        }
+      }
     }
   }
 }
