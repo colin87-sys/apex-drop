@@ -1137,13 +1137,27 @@ export class ApexGame {
       }
     }
 
-    // Mid-air magnetic Rail Landing! (Landing cleanly onto a rail from big air feels AMAZING!)
-    if (this.vy < 0 && this.h <= 3.0) {
+    // Mid-air magnetic Rail Transfer & Landing! (Generous Snowboard magnetism makes rail-to-rail transfers feel electric!)
+    if (this.vy < 3.5 && this.h <= 4.6) {
+      const isBoard = this.vehicle === 'board';
+      const snapWidth = isBoard ? 4.8 : 3.8;
+      const pullWidth = isBoard ? 6.6 : 5.0;
       for (const feat of this.course.features) {
-        if (feat.type !== 'rail') continue;
-        if (this.s >= feat.s - 1 && this.s <= feat.sEnd - 3) {
-          const railU = this._railUAt(feat, this.s);
-          if (Math.abs(this.u - railU) < 3.2 && this.h <= feat.height + 1.3 && this.h >= feat.height - 1.2) {
+        if (feat.type !== 'rail' || feat === this.activeRail) continue;
+        if (this.s >= feat.s - 10 && this.s <= feat.sEnd - 2) {
+          const railU = this._railUAt(feat, Math.max(feat.s, this.s));
+          const du = railU - this.u;
+          // Gentle magnetic homing pull as you approach or drop toward a transfer rail
+          if (Math.abs(du) < pullWidth && this.vy < 2.0) {
+            this.u += du * Math.min(1, dt * (isBoard ? 7.5 : 5.0));
+          }
+          if (
+            this.vy < 2.2 &&
+            this.s >= feat.s - 2.0 &&
+            Math.abs(this.u - railU) < snapWidth &&
+            this.h <= feat.height + 1.9 &&
+            this.h >= feat.height - 1.3
+          ) {
             this._awardAirTrick('clean');
             this._enterRail(feat);
             return;

@@ -206,25 +206,25 @@ export class CourseGenerator {
       this.betweenIndex++;
 
       if (act === 'jumpToRail' && !this._blocked(s, 100)) {
-        // Jump -> fly cleanly onto aligned Flow Rail -> pop into glowing Butter Pad!
+        // Jump -> land cleanly on aligned Flow Rail -> pop straight onto glowing Butter Pad!
         this._spawnMiniKicker(s, false, sideU);
-        const rail = this._createFeature('rail', s + 44, sideU, sideLane, 'alpine', true);
+        const rail = this._createFeature('rail', s + 32, sideU, sideLane, 'alpine', true);
         this.features.push(rail);
-        this._spawnPad('butter', s + 90, sideU * 0.5, 32, 10.0);
-        s += 140;
+        this._spawnPad('butter', s + 76, sideU * 0.72, 34, 10.5);
+        s += 128;
       } else if (act === 'railToButter' && !this._blocked(s, 95)) {
-        // Long Flow Rail -> pop straight onto a wide glowing Butter Pad!
+        // Long Flow Rail -> pop straight onto a wide glowing Butter Pad right off the exit!
         const rail = this._createFeature('rail', s, sideU, sideLane, 'alpine', true);
         this.features.push(rail);
-        this._spawnPad('butter', s + 46, sideU * 0.55, 36, 10.5);
-        this._spawnTuckTrail(s + 48, 30);
-        s += 105;
+        this._spawnPad('butter', s + 42, sideU * 0.78, 36, 10.5);
+        this._spawnTuckTrail(s + 46, 30);
+        s += 102;
       } else if (act === 'doubleRail' && !this._blocked(s, 100)) {
-        // Step-down Twin Rail Transfer: grind Rail 1 -> pop across onto Rail 2!
+        // Clean Step-Down Twin Rail Transfer: short 6m gap & ~3.2m lateral hop so transfers lock on effortlessly!
         const r1 = this._createFeature('rail', s, sideU, sideLane, 'alpine', true);
-        const r2 = this._createFeature('rail', s + 48, 0, 1, 'alpine', true);
+        const r2 = this._createFeature('rail', s + 42, sideU * 0.56, 1, 'alpine', true);
         this.features.push(r1, r2);
-        s += 108;
+        s += 100;
       } else if (act === 'pipeToKicker' && !this._blocked(s, 115)) {
         // Banked Star Quarter-Pipe -> clean setup into Hero Center Kicker!
         const pipe = this._createFeature('pipe', s, sideU, sideLane, 'alpine', true);
