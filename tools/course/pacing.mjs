@@ -1,0 +1,138 @@
+// APEX DROP course pacing analyzer (plans/course-redesign, sections 5.4 and 10.2).
+//
+//   node tools/course/pacing.mjs [seed ...] [--laps N] [--json]
+//
+// Streams a course exactly as the game does, places every interactive element at the time the
+// biome's design rider reaches it, sums intensity weights with a Gaussian (sigma 0.6 s) and
+// reports the pacing metrics that the gates in PLAN.md section 5.4 are written against.
+// Works on any CourseGenerator that exposes the standard entity lists.
+
+import { MountainTerrain } from '../../src/sim/terrain.js';
+import { CourseGenerator } from '../../src/sim/course.js';
+import { BIOMES, TRACK } from '../../src/sim/constants.js';
+
+export const INTENSITY = {
+  rail: 0.6, kicker: 0.9, rings: 0.8, smash: 0.6, pipe: 0.6,
+  mini: 0.5, miniHero: 0.7, pad: 0.3, gate: 0.3,
+  thermal: 0.4, needle: 0.7, target: 0.4, chasm: 1.0, crate: 0.3,
+  iceArch: 0.95, speedCheck: 0.15, swapGate: 0.1,
+};
+
+// Design speeds per biome id (centre of each biome's home band); legacy fallback per zone.
+export const DESIGN_SPEED = { alpine: 49, canyon: 63, chasm: 66, sunset: 67 };
+
+/** Collect every interactive element of laps [0, laps) as {s, w, kind}. */
+export function collectEvents(seed, laps = 2, step = 5) {
+  const terrain = new MountainTerrain(seed);
+  const course = new CourseGenerator(terrain, seed);
+  const lapLen = TRACK.biomeLength * BIOMES.length;
+  const ev = new Map();
+  const put = (key, s, w, kind) => {
+    if (!ev.has(key)) ev.set(key, { s, w, kind });
+  };
+  for (let s = 0; s <= lapLen * laps; s += step) {
+    course.update(s);
+    for (const f of course.features) {
+      if (f.intensity !== undefined) put(`f${f.id}`, f.s, f.intensity, f.type);
+      else put(`f${f.id}`, f.s, INTENSITY[f.type] ?? 0.5, f.type);
+    }
+    for (const k of course.miniKickers) put(`k${k.id}`, k.s, k.intensity ?? (k.hero ? INTENSITY.miniHero : INTENSITY.mini), 'mini');
+    for (const p of course.pads) put(`p${p.id}`, p.s, INTENSITY.pad, `pad:${p.kind}`);
+    for (const g of course.slalomGates) put(`g${g.id}`, g.s, INTENSITY.gate, 'gate');
+    for (const e of course.skyEvents) put(`e${e.id}`, e.s, INTENSITY[e.kind] ?? 0.4, e.kind);
+    for (const l of course.chasmLaunchers) put(`c${l.id}`, l.sLip, INTENSITY.chasm, 'chasm');
+    for (const o of course.obstacles) if (o.destructible) put(`o${o.id}`, o.s, INTENSITY.crate, 'crate');
+    for (const a of course.arches || []) put(`a${a.id}`, a.s, INTENSITY.iceArch, 'iceArch');
+  }
+  return { terrain, course, events: [...ev.values()].filter((e) => e.s < lapLen * laps).sort((a, b) => a.s - b.s), lapLen, laps };
+}
+
+/** Time (s) at which the design rider reaches every metre, integrating 1/designSpeed. */
+export function timeline(terrain, totalS) {
+  const t = new Float64Array(Math.ceil(totalS) + 2);
+  let time = 0;
+  for (let s = 0; s < t.length; s++) {
+    t[s] = time;
+    const id = terrain.getBiomeInfo(s).biome.id;
+    time += 1 / (DESIGN_SPEED[id] || 55);
+  }
+  return t;
+}
+
+export function analyze(seed, laps = 2) {
+  const { terrain, events, lapLen } = collectEvents(seed, laps);
+  const totalS = lapLen * laps;
+  const T = timeline(terrain, totalS);
+  const total = T[Math.min(T.length - 1, Math.round(totalS))];
+  const hz = 20;
+  const N = Math.ceil(total * hz);
+  const I = new Float64Array(N);
+  const sigma = 0.6;
+  const times = events.map((e) => T[Math.min(T.length - 1, Math.round(e.s))]);
+  events.forEach((e, k) => {
+    const te = times[k];
+    const i0 = Math.max(0, Math.floor((te - 3 * sigma) * hz));
+    const i1 = Math.min(N - 1, Math.ceil((te + 3 * sigma) * hz));
+    for (let i = i0; i <= i1; i++) {
+      const d = i / hz - te;
+      I[i] += e.w * Math.exp((-d * d) / (2 * sigma * sigma));
+    }
+  });
+  let calm = 0, runCalm = 0, maxCalm = 0, runHi = 0, maxHi = 0, peaks = 0;
+  for (let i = 0; i < N; i++) {
+    const v = Math.min(1, I[i]);
+    if (v < 0.25) { calm++; runCalm++; maxCalm = Math.max(maxCalm, runCalm); } else runCalm = 0;
+    if (v > 0.6) { runHi++; maxHi = Math.max(maxHi, runHi); } else runHi = 0;
+    if (i > 0 && i < N - 1 && v >= 0.8 && I[i] >= I[i - 1] && I[i] > I[i + 1]) peaks++;
+  }
+  // Longest calm per biome visit (needs at least one 4 s calm per biome per the gates)
+  const biomeCalm = [];
+  {
+    let cur = null, run = 0, best = 0;
+    for (let i = 0; i < N; i++) {
+      const tt = i / hz;
+      // find s for time tt (binary search over T)
+      let lo = 0, hi = T.length - 1;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (T[m] < tt) lo = m + 1; else hi = m; }
+      const key = Math.floor(lo / TRACK.biomeLength);
+      if (key >= laps * BIOMES.length) break;
+      if (key !== cur) { if (cur !== null) biomeCalm.push(best / hz); cur = key; run = 0; best = 0; }
+      if (Math.min(1, I[i]) < 0.25) { run++; best = Math.max(best, run); } else run = 0;
+    }
+    biomeCalm.push(best / hz);
+  }
+  const gaps = [];
+  for (let k = 1; k < times.length; k++) { const g = times[k] - times[k - 1]; if (g > 0.05) gaps.push(g); }
+  gaps.sort((a, b) => a - b);
+  return {
+    seed,
+    laps,
+    lapSeconds: +(total / laps).toFixed(1),
+    events: events.length,
+    calmShare: +(calm / N).toFixed(3),
+    longestCalm_s: +(maxCalm / hz).toFixed(1),
+    minBiomeLongestCalm_s: +Math.min(...biomeCalm).toFixed(1),
+    longestIntense_s: +(maxHi / hz).toFixed(1),
+    peaksPerMin: +(peaks / (total / 60)).toFixed(1),
+    medianGap_s: +(gaps[Math.floor(gaps.length / 2)] || 0).toFixed(2),
+    p90Gap_s: +(gaps[Math.floor(gaps.length * 0.9)] || 0).toFixed(2),
+    curve: I,
+    hz,
+  };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const args = process.argv.slice(2);
+  const json = args.includes('--json');
+  const li = args.indexOf('--laps');
+  const laps = li >= 0 ? Number(args[li + 1]) : 2;
+  const seeds = args.filter((a, i) => /^\d+$/.test(a) && args[i - 1] !== '--laps').map(Number);
+  const out = [];
+  for (const seed of seeds.length ? seeds : [1337, 229, 77]) {
+    const r = analyze(seed, laps);
+    delete r.curve;
+    out.push(r);
+  }
+  if (json) console.log(JSON.stringify(out, null, 1));
+  else for (const r of out) console.log(r);
+}
