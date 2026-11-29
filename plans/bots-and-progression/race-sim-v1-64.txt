@@ -1,0 +1,50 @@
+Race harness: bots v1, 64 riders, 10 seeds, finish at 3 cycles, shields held (no-crash)
+
+## cruiser
+seed    place   time   margin_s  1st@dist  leadChg  winner      rivals
+2026       24  162.3     -16.2         —       10  RUSH-61     
+4242       24  162.3     -17.5         —        2  RUSH-61     
+777        27  163.4     -20.1         —        2  MAV-63      
+1337       22  159.2     -16.1         —        0  MAV-63      
+9001       22  162.3     -16.6         —       11  RUSH-61     
+31337      24  161.7     -17.4         —        0  RUSH-61     
+555        27  165.1     -19.4         —        9  KIRA-62     
+8080       26  165.2     -18.5         —        3  KIRA-62     
+123        25  161.9     -18.0         —        3  KIRA-62     
+456        23  163.2     -16.8         —        9  KIRA-62     
+-> wins 0/10, median place 24, median first lead at —% of the distance, median winning margin — s, median lead changes 3
+
+## swapper
+seed    place   time   margin_s  1st@dist  leadChg  winner      rivals
+2026       16  143.5      -5.2         —       10  RUSH-61     
+4242       10  141.6      -4.2         —        2  MAV-63      
+777        12  145.6      -4.8         —        2  MAV-63      
+1337       13  142.6      -4.6         —        0  MAV-63      
+9001       15  143.8      -5.1         —       15  RUSH-61     
+31337       8  140.0      -4.0         —        0  MAV-63      
+555         9  142.0      -3.6         —        3  KIRA-62     
+8080        8  140.7      -3.2         —        7  KIRA-62     
+123        13  142.4      -4.5         —        3  KIRA-62     
+456        11  140.3      -4.0         —       25  KIRA-62     
+-> wins 0/10, median place 11.5, median first lead at —% of the distance, median winning margin — s, median lead changes 3
+
+## racer
+seed    place   time   margin_s  1st@dist  leadChg  winner      rivals
+2026        1  120.1      11.1       37%        9  YOU         
+4242        1  118.5      10.2       40%        3  YOU         
+777         1  117.8      10.2       40%        5  YOU         
+1337        1  121.9       7.9       45%        1  YOU         
+9001        1  120.5       9.2       36%        9  YOU         
+31337       1  119.1      10.0       38%        1  YOU         
+555         1  121.8       8.8       40%        4  YOU         
+8080        1  122.5       7.9       48%        1  YOU         
+123         1  120.0       9.7       36%        4  YOU         
+456         1  121.2       7.9       38%        9  YOU         
+-> wins 10/10, median place 1, median first lead at 39% of the distance, median winning margin 9.5 s, median lead changes 4
+
+bot tier     wrongVeh%(freeride)  maxSec<0.8syn  wipeouts/race  nitroUptime%
+v1                             —            0.0            0.0          15.0
+elite                          —            0.0              —          40.9
+player (racer) Nitro uptime: 82.8%
+
+bot step cost: 0.015 ms per tick (median, 63 bots, node, this machine)
