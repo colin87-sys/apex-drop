@@ -1,0 +1,559 @@
+{
+ "_doc": "Boss jump markers for previewers (plans/boss-jumps/PLAN.md, section 4). s is metres along the run (game.s); u is lateral metres from the track centre; heights in metres. Design data, regenerate with node tools/boss/markers.mjs.",
+ "course": {
+  "biomeLength": 840,
+  "cycleLength": 3360,
+  "laps": 3,
+  "biomes": [
+   "alpine",
+   "canyon",
+   "chasm",
+   "sunset"
+  ]
+ },
+ "jumps": [
+  {
+   "n": 1,
+   "id": "frost-park-lap1",
+   "name": "FROST STEP",
+   "lap": 1,
+   "arena": "frost-park",
+   "border": "alpine>canyon",
+   "homeVehicle": "board",
+   "kind": "kicker",
+   "over": "past BIG FROST's knees",
+   "finale": false,
+   "camera": "light",
+   "designSpeed": 49,
+   "windupStartS": 699,
+   "lipS": 797,
+   "apexS": 840,
+   "apexHeightM": 9,
+   "zones": {
+    "ROOKIE": {
+     "s0": 876.3,
+     "s1": 894.5,
+     "dropM": 9.5
+    },
+    "PRO": {
+     "s0": 897.1,
+     "s1": 915.3,
+     "dropM": 11.8
+    },
+    "LEGEND": {
+     "s0": 917.9,
+     "s1": 936.1,
+     "dropM": 14
+    }
+   },
+   "landEndS": 966.1,
+   "runoutEndS": 1029.1,
+   "legendAirS": 2.7,
+   "landmark": {
+    "kind": "big-frost",
+    "pose": "board-overhead",
+    "heightM": 45,
+    "u": -28,
+    "s": 827
+   }
+  },
+  {
+   "n": 2,
+   "id": "the-rim-lap1",
+   "name": "CANYON GAP",
+   "lap": 1,
+   "arena": "the-rim",
+   "border": "canyon>chasm",
+   "homeVehicle": "bike",
+   "kind": "gap",
+   "over": "a 22 m gap between two rock fins",
+   "finale": false,
+   "camera": "light",
+   "designSpeed": 63,
+   "windupStartS": 1511,
+   "lipS": 1637,
+   "apexS": 1680,
+   "apexHeightM": 9,
+   "zones": {
+    "ROOKIE": {
+     "s0": 1716.3,
+     "s1": 1734.5,
+     "dropM": 9.5
+    },
+    "PRO": {
+     "s0": 1737.1,
+     "s1": 1755.3,
+     "dropM": 11.8
+    },
+    "LEGEND": {
+     "s0": 1757.9,
+     "s1": 1776.1,
+     "dropM": 14
+    }
+   },
+   "landEndS": 1806.1,
+   "runoutEndS": 1872.1,
+   "legendAirS": 2.1,
+   "landmark": {
+    "kind": "rock-fins",
+    "gapM": 22,
+    "u": 0,
+    "s": 1637
+   }
+  },
+  {
+   "n": 3,
+   "id": "rift-out-lap1",
+   "name": "ICE RING",
+   "lap": 1,
+   "arena": "rift-out",
+   "border": "chasm>sunset",
+   "homeVehicle": "wing",
+   "kind": "wing-ring",
+   "over": "through a small ice ring, flare onto the runway",
+   "finale": false,
+   "camera": "light",
+   "designSpeed": 66,
+   "windupStartS": 2345,
+   "lipS": 2477,
+   "apexS": 2520,
+   "apexHeightM": 9,
+   "zones": {
+    "ROOKIE": {
+     "s0": 2556.3,
+     "s1": 2574.5,
+     "dropM": 9.5
+    },
+    "PRO": {
+     "s0": 2577.1,
+     "s1": 2595.3,
+     "dropM": 11.8
+    },
+    "LEGEND": {
+     "s0": 2597.9,
+     "s1": 2616.1,
+     "dropM": 14
+    }
+   },
+   "landEndS": 2646.1,
+   "runoutEndS": 2713.1,
+   "legendAirS": 2,
+   "landmark": {
+    "kind": "ice-ring",
+    "diameterM": 14,
+    "u": 0,
+    "yAboveLip": 4,
+    "s": 2477
+   }
+  },
+  {
+   "n": 4,
+   "id": "summit-stadium-lap1",
+   "name": "STADIUM BOOTER",
+   "lap": 1,
+   "arena": "summit-stadium",
+   "border": "sunset>alpine",
+   "homeVehicle": "ski",
+   "kind": "kicker",
+   "over": "over the packed grandstands",
+   "finale": false,
+   "camera": "light",
+   "designSpeed": 67,
+   "windupStartS": 3183,
+   "lipS": 3317,
+   "apexS": 3360,
+   "apexHeightM": 9,
+   "zones": {
+    "ROOKIE": {
+     "s0": 3396.3,
+     "s1": 3414.5,
+     "dropM": 9.5
+    },
+    "PRO": {
+     "s0": 3417.1,
+     "s1": 3435.3,
+     "dropM": 11.8
+    },
+    "LEGEND": {
+     "s0": 3437.9,
+     "s1": 3456.1,
+     "dropM": 14
+    }
+   },
+   "landEndS": 3486.1,
+   "runoutEndS": 3535.1,
+   "legendAirS": 1.9,
+   "landmark": {
+    "kind": "grandstands",
+    "lengthM": 160,
+    "u": 0,
+    "s": 3237
+   }
+  },
+  {
+   "n": 5,
+   "id": "frost-park-lap2",
+   "name": "SHOULDER HIGH",
+   "lap": 2,
+   "arena": "frost-park",
+   "border": "alpine>canyon",
+   "homeVehicle": "board",
+   "kind": "kicker",
+   "over": "level with BIG FROST's head and shoulders",
+   "finale": false,
+   "camera": "full",
+   "designSpeed": 53.5,
+   "windupStartS": 4009.4,
+   "lipS": 4143.1,
+   "apexS": 4200,
+   "apexHeightM": 14,
+   "zones": {
+    "ROOKIE": {
+     "s0": 4252.9,
+     "s1": 4278.1,
+     "dropM": 19
+    },
+    "PRO": {
+     "s0": 4281.7,
+     "s1": 4306.9,
+     "dropM": 23.5
+    },
+    "LEGEND": {
+     "s0": 4310.5,
+     "s1": 4335.7,
+     "dropM": 28
+    }
+   },
+   "landEndS": 4365.7,
+   "runoutEndS": 4467,
+   "legendAirS": 3.4,
+   "landmark": {
+    "kind": "big-frost",
+    "pose": "board-overhead",
+    "heightM": 45,
+    "u": -22,
+    "s": 4198.1
+   }
+  },
+  {
+   "n": 6,
+   "id": "the-rim-lap2",
+   "name": "FREIGHT GAP",
+   "lap": 2,
+   "arena": "the-rim",
+   "border": "canyon>chasm",
+   "homeVehicle": "bike",
+   "kind": "gap",
+   "over": "a wide canyon gap with a freight train underneath",
+   "finale": false,
+   "camera": "full",
+   "designSpeed": 67.5,
+   "windupStartS": 4814.4,
+   "lipS": 4983.1,
+   "apexS": 5040,
+   "apexHeightM": 14,
+   "zones": {
+    "ROOKIE": {
+     "s0": 5092.9,
+     "s1": 5118.1,
+     "dropM": 19
+    },
+    "PRO": {
+     "s0": 5121.7,
+     "s1": 5146.9,
+     "dropM": 23.5
+    },
+    "LEGEND": {
+     "s0": 5150.5,
+     "s1": 5175.7,
+     "dropM": 28
+    }
+   },
+   "landEndS": 5205.7,
+   "runoutEndS": 5311.5,
+   "legendAirS": 2.7,
+   "landmark": {
+    "kind": "freight-train",
+    "gapM": 60,
+    "u": 0,
+    "moving": true,
+    "s": 4983.1
+   }
+  },
+  {
+   "n": 7,
+   "id": "rift-out-lap2",
+   "name": "BRIDGE BOLT",
+   "lap": 2,
+   "arena": "rift-out",
+   "border": "chasm>sunset",
+   "homeVehicle": "wing",
+   "kind": "wing-slot",
+   "over": "through the slot of a split, raised ice bridge",
+   "finale": false,
+   "camera": "full",
+   "designSpeed": 70.5,
+   "windupStartS": 5646.9,
+   "lipS": 5823.1,
+   "apexS": 5880,
+   "apexHeightM": 14,
+   "zones": {
+    "ROOKIE": {
+     "s0": 5932.9,
+     "s1": 5958.1,
+     "dropM": 19
+    },
+    "PRO": {
+     "s0": 5961.7,
+     "s1": 5986.9,
+     "dropM": 23.5
+    },
+    "LEGEND": {
+     "s0": 5990.5,
+     "s1": 6015.7,
+     "dropM": 28
+    }
+   },
+   "landEndS": 6045.7,
+   "runoutEndS": 6153,
+   "legendAirS": 2.6,
+   "landmark": {
+    "kind": "split-ice-bridge",
+    "slotM": 12,
+    "u": 0,
+    "s": 5863.1
+   }
+  },
+  {
+   "n": 8,
+   "id": "summit-stadium-lap2",
+   "name": "SKYHOOK",
+   "lap": 2,
+   "arena": "summit-stadium",
+   "border": "sunset>alpine",
+   "homeVehicle": "ski",
+   "kind": "hung-ramp",
+   "over": "off a ramp held by a helicopter; LEGEND clears the helicopter",
+   "finale": false,
+   "camera": "full",
+   "designSpeed": 71.5,
+   "windupStartS": 6484.4,
+   "lipS": 6663.1,
+   "apexS": 6720,
+   "apexHeightM": 14,
+   "zones": {
+    "ROOKIE": {
+     "s0": 6772.9,
+     "s1": 6798.1,
+     "dropM": 19
+    },
+    "PRO": {
+     "s0": 6801.7,
+     "s1": 6826.9,
+     "dropM": 23.5
+    },
+    "LEGEND": {
+     "s0": 6830.5,
+     "s1": 6855.7,
+     "dropM": 28
+    }
+   },
+   "landEndS": 6885.7,
+   "runoutEndS": 6966,
+   "legendAirS": 2.5,
+   "landmark": {
+    "kind": "cargo-helicopter",
+    "u": 0,
+    "yAboveLip": 6,
+    "moving": true,
+    "s": 6643.1
+   }
+  },
+  {
+   "n": 9,
+   "id": "frost-park-lap3",
+   "name": "ARM DROP",
+   "lap": 3,
+   "arena": "frost-park",
+   "border": "alpine>canyon",
+   "homeVehicle": "board",
+   "kind": "kicker-onto-landmark",
+   "over": "under (or onto) BIG FROST's outstretched arm, drop off its hand",
+   "finale": false,
+   "camera": "full+",
+   "designSpeed": 58,
+   "windupStartS": 7309.7,
+   "lipS": 7483.7,
+   "apexS": 7560,
+   "apexHeightM": 22,
+   "zones": {
+    "ROOKIE": {
+     "s0": 7636.2,
+     "s1": 7671.2,
+     "dropM": 35.4
+    },
+    "PRO": {
+     "s0": 7676.2,
+     "s1": 7711.2,
+     "dropM": 43.7
+    },
+    "LEGEND": {
+     "s0": 7716.2,
+     "s1": 7751.2,
+     "dropM": 52
+    }
+   },
+   "landEndS": 7781.2,
+   "runoutEndS": 7925.2,
+   "legendAirS": 4.3,
+   "landmark": {
+    "kind": "big-frost",
+    "pose": "arm-out",
+    "heightM": 45,
+    "u": -18,
+    "s": 7553.7
+   }
+  },
+  {
+   "n": 10,
+   "id": "the-rim-lap3",
+   "name": "THE MOUTH",
+   "lap": 3,
+   "arena": "the-rim",
+   "border": "canyon>chasm",
+   "homeVehicle": "bike",
+   "kind": "rim-launch",
+   "over": "through the roaring arch, over the 112 m Rift drop, wingsuit deploys",
+   "finale": false,
+   "camera": "full+",
+   "designSpeed": 72,
+   "windupStartS": 8107.7,
+   "lipS": 8323.7,
+   "apexS": 8400,
+   "apexHeightM": 22,
+   "zones": {
+    "ROOKIE": {
+     "s0": 8476.2,
+     "s1": 8511.2,
+     "dropM": 35.4
+    },
+    "PRO": {
+     "s0": 8516.2,
+     "s1": 8551.2,
+     "dropM": 43.7
+    },
+    "LEGEND": {
+     "s0": 8556.2,
+     "s1": 8591.2,
+     "dropM": 52
+    }
+   },
+   "landEndS": 8621.2,
+   "runoutEndS": 8771.2,
+   "legendAirS": 3.5,
+   "landmark": {
+    "kind": "mouth-arch",
+    "heightM": 40,
+    "u": 0,
+    "s": 8313.7
+   }
+  },
+  {
+   "n": 11,
+   "id": "rift-out-lap3",
+   "name": "SUNGATE",
+   "lap": 3,
+   "arena": "rift-out",
+   "border": "chasm>sunset",
+   "homeVehicle": "wing",
+   "kind": "wing-ring",
+   "over": "through the giant sun ring, flare onto the runway",
+   "finale": false,
+   "camera": "full+",
+   "designSpeed": 75,
+   "windupStartS": 8938.7,
+   "lipS": 9163.7,
+   "apexS": 9240,
+   "apexHeightM": 22,
+   "zones": {
+    "ROOKIE": {
+     "s0": 9316.2,
+     "s1": 9351.2,
+     "dropM": 35.4
+    },
+    "PRO": {
+     "s0": 9356.2,
+     "s1": 9391.2,
+     "dropM": 43.7
+    },
+    "LEGEND": {
+     "s0": 9396.2,
+     "s1": 9431.2,
+     "dropM": 52
+    }
+   },
+   "landEndS": 9461.2,
+   "runoutEndS": 9613.2,
+   "legendAirS": 3.3,
+   "landmark": {
+    "kind": "sun-ring",
+    "diameterM": 40,
+    "u": 0,
+    "yAboveLip": 10,
+    "s": 9163.7
+   }
+  },
+  {
+   "n": 12,
+   "id": "summit-stadium-lap3",
+   "name": "THE APEX DROP",
+   "lap": 3,
+   "arena": "summit-stadium",
+   "border": "sunset>alpine",
+   "homeVehicle": "ski",
+   "kind": "mega-roll-in",
+   "over": "over the whole stadium; finish line between two helicopters",
+   "finale": true,
+   "camera": "finale",
+   "designSpeed": 76,
+   "windupStartS": 9709.5,
+   "lipS": 9975.5,
+   "apexS": 10080,
+   "apexHeightM": 35,
+   "zones": {
+    "ROOKIE": {
+     "s0": 10182.9,
+     "s1": 10230.5,
+     "dropM": 54.4
+    },
+    "PRO": {
+     "s0": 10237.3,
+     "s1": 10284.9,
+     "dropM": 67.2
+    },
+    "LEGEND": {
+     "s0": 10291.7,
+     "s1": 10339.3,
+     "dropM": 80
+    },
+    "APEX": {
+     "s0": 10332.5,
+     "s1": 10380.1,
+     "dropM": 89.6
+    }
+   },
+   "landEndS": 10410.1,
+   "runoutEndS": 10526.1,
+   "legendAirS": 4.5,
+   "landmark": {
+    "kind": "roll-in-tower",
+    "heightM": 60,
+    "u": 0,
+    "helicopters": 2,
+    "finishArchSFromLip": 90,
+    "s": 9855.5
+   },
+   "finishArchS": 10065.5
+  }
+ ]
+}

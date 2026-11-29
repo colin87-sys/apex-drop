@@ -10,6 +10,7 @@ through section 13 in order. Companion file:
 | File | What it holds |
 |---|---|
 | `../../tools/boss/boss-table.mjs` | Tier sizing with the sim's gravity: for each vehicle and tier, the entry speed, launch speed, float gravity, apex, air time and landing angle (section 6) |
+| `boss-jumps.json` | The 12 race boss jumps as plain marker data for previewers and level tools: run-in, lip, apex, tier zones, landing end and landmark per jump, in course metres (`s`, the same axis as `game.s`). Regenerate with `node tools/boss/markers.mjs > plans/boss-jumps/boss-jumps.json` |
 
 It builds on, and must stay consistent with, five open plans:
 
@@ -283,6 +284,80 @@ stadium arena becomes the finish:
   arrives, and it has no collision. The helicopters hover in place with a little bob. Riders
   who fall short land on the knuckle deck, never on the train or the helicopter.
 - **Wingsuit riders at ground arenas** fly through a gap in the landmark (section 7.4).
+
+### 4.5 Walkthrough: what each jump looks like
+
+This is the shot list for the art and level work: what you see, what you jump over and how
+it lands, in race order. Heights are LEGEND apex heights from the table in 4.1.
+
+**Lap 1: the warm-up** (about 8 m high, around 2 s in the air, Light camera)
+
+1. **FROST STEP** (alpine to canyon). BIG FROST has been visible all through the snowpark:
+   a 45 m snow sculpture of a chunky toy rider, holding a snowboard over its head, with a
+   glowing screen face. The run-in is a short groomer between graffiti-tagged lift towers.
+   The kicker sits beside the statue, so you fly past its knees while its eyes follow you.
+   You punch through the cloud front, the red canyon appears below, and you land on the
+   first red mesa.
+2. **CANYON GAP** (canyon to Rift). A slot canyon funnels you to two tall rock fins with a
+   22 m gap between them and dusty red air below. A clean gap jump with a flip bonus. You
+   land on the far fin, with the Rift's ice ridge ahead.
+3. **ICE RING** (Rift to sunset). In the wingsuit, coming out of the Rift's ice walls. A
+   small frozen ring, about a house wide, hangs at the canyon mouth. You thread it, the
+   canyon opens into warm sunset light, and you flare onto a runway painted on the
+   plateau. Rim-trail riders drop off the cliff edge onto the same runway.
+4. **STADIUM BOOTER** (sunset to alpine). Golden hour. The run-in goes between packed
+   grandstands with flags and an air horn. One big booter launches you over the crowd and
+   through the cloud front, and you land in the snowpark's blue morning. Lap 2 starts.
+
+**Lap 2: send it** (about 14 m high, 2.6 to 3.6 s in the air, Full camera from here on)
+
+5. **SHOULDER HIGH** (alpine to canyon). The same statue, a much bigger kicker aimed
+   straight at it. This is the person's reference clip: at the apex you're level with BIG
+   FROST's head and shoulders, its screen shows "!!", and the hero cam frames you against
+   the sky with the canyon mesas spread below. The landing is a long red step-down.
+6. **FREIGHT GAP** (canyon to Rift). A much wider canyon gap with a road at the bottom. A
+   graffiti-covered freight train rolls through as you arrive, horn blaring under you. The
+   LEGEND arc goes high enough that the train looks like a toy. You land on the far rim,
+   the last stretch before the Rift.
+7. **BRIDGE BOLT** (Rift to sunset). An ice bridge spans the Rift's exit, split in the
+   middle with both halves tilted up like an opening drawbridge. Fliers thread the slot
+   between the raised halves. Rim-trail riders jump from one raised half to the other. Then
+   the sunset plateau and the runway.
+8. **SKYHOOK** (sunset to alpine). A cargo helicopter hovers above the stadium, holding the
+   last section of the ramp on cables, with rotor wash and swinging cables. You ride up the
+   ramp and launch off the section it's carrying. LEGEND clears the helicopter itself (the
+   `ARE YOU INSANE?` bonus). Then into the snowpark for the final lap.
+
+**Lap 3: legends** (about 22 m high, 3.7 to 5 s in the air, bigger crowds, fireworks,
+`FINAL LAP` call-outs)
+
+9. **ARM DROP** (alpine to canyon). BIG FROST now holds one arm straight out over the drop.
+   On the biggest kicker in the park, ROOKIE and PRO fly under the arm. LEGEND lands on the
+   arm (a wide deck), rides along it, and drops off the statue's hand down to the canyon.
+10. **THE MOUTH** (canyon to Rift). The canyon ends at a huge sandstone arch on the rim,
+    painted as a roaring graffiti mouth. You launch through the mouth and out over the
+    Rift's 112 m drop into ice. At the apex the wingsuit snaps open and you dive into the
+    Rift. Without a perfect pop you stay on the rim trail.
+11. **SUNGATE** (Rift to sunset). A giant frozen ring at the mouth of the Rift, painted as a
+    blazing graffiti sun, with the real sunset shining through it. You fly through the
+    middle, burst out over the plateau with the stadium lit up ahead, and flare onto the
+    runway. The finale is announced here.
+12. **THE APEX DROP** (the finale and the finish). A mega-ramp roll-in tower on the summit
+    above the stadium, with two helicopters hovering beside it, visible for the whole
+    sunset biome. A long drop-in at the setting sun, the crowd on both sides, and a fourth
+    band on the gauge, APEX. You fly up to 37 m high, over the whole stadium and past the
+    helicopters, for 5 to 7 s. At the apex the camera pulls wide and the whole mountain you
+    just raced is below you. The finish line hangs between the helicopters, so you finish in
+    mid-air. Then bullet time: the camera circles you, fireworks go off and the field flies
+    past, until you land and the results come in.
+
+**How it builds:**
+
+| | Lap 1 | Lap 2 | Lap 3 | Finale |
+|---|---|---|---|---|
+| Height | about 8 m | about 14 m | about 22 m | up to 37 m |
+| The set piece | The landmark beside the jump | Something huge under or around you (a train, a helicopter, a splitting bridge) | Through, onto or off the landmark itself | Everything at once |
+| Presentation | Light camera | Full cinematic cut | Fireworks, crowds, `FINAL LAP` | Mid-air finish and bullet time |
 
 ---
 
