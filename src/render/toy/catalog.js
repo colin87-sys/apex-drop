@@ -24,7 +24,7 @@ export const TOY_THEMES = {
   pirate_captain: { head: 'head_viking', top: 'top_viking_armor', bottom: 'bottom_viking_breeches', feet: 'feet_viking_boots' },
 };
 
-/** Opt in with ?toy=1 (remembered) and out with ?toy=0 while the toy themes are being built. */
+/** Opt in with ?toy=1 (remembered) and out with ?toy=0 while the toy themes are being built; a build can default it on. */
 export function toyRidersEnabled() {
   try {
     const q = new URLSearchParams(globalThis.location?.search || '');
@@ -33,10 +33,13 @@ export function toyRidersEnabled() {
       globalThis.localStorage?.setItem('apexToyRiders', on ? '1' : '0');
       return on;
     }
-    return globalThis.localStorage?.getItem('apexToyRiders') === '1';
+    const saved = globalThis.localStorage?.getItem('apexToyRiders');
+    if (saved) return saved === '1';
   } catch {
-    return false;
+    // storage blocked: fall through to the build default
   }
+  // preview builds can turn toy riders on by default: VITE_TOY_RIDERS=1 npx vite build
+  return import.meta.env?.VITE_TOY_RIDERS === '1';
 }
 
 /** Display names for sets and pieces whose toy theme replaced the original one (same ids, so saves keep working). */
