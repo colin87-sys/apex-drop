@@ -242,6 +242,10 @@ export function buildToyRider(parts, { joints, root, colourway = null, key = nul
     dispose() {
       root.remove(group);
       bones.forEach((b) => b.parent && b.parent.remove(b));
+      // per-rider GPU resources: the bone texture and the screen's own atlas copy (geometry and the
+      // palette material are shared through caches and stay)
+      skeleton.dispose();
+      screenMat?.map?.dispose();
       screenMat?.dispose();
     },
   };

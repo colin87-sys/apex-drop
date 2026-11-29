@@ -1517,6 +1517,15 @@ export class RiderRig {
       }
     }
 
+    // A toy rider stands on the modular board: match the modular body's stance (sideways across the
+    // bindings, facing +X) instead of the old procedural one, and mirror the torso / head twist.
+    if (this.toy && this.toy.ready && isBoard && !this.lobbyMode) {
+      bodyRy = BOARD_YAW - Math.PI * 0.5;
+      torsoRy = -torsoRy;
+      headRy = -headRy;
+      bodyY += BOARD_STANCE_LIFT;
+    }
+
     // Apply smooth interpolated transforms to all rider joints
     this.bodyGroup.position.x += (bodyX - this.bodyGroup.position.x) * poseLerp;
     this.bodyGroup.position.y += (bodyY - this.bodyGroup.position.y) * poseLerp;
