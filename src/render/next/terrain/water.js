@@ -2,14 +2,15 @@
 //
 // Each is a ribbon following the channel carved into the height field (heights.js riverD /
 // streamD), built once when a new biome instance comes into range (no per-frame vertex work).
-// Shading: MeshStandardMaterial + 'water' hook: two scrolling normal layers from the shared noise
-// texture, Fresnel sky tint, turquoise body that deepens toward the channel centre, bank foam.
+// Toy shading: MeshStandardMaterial + 'water' hook + the shared toon ramp. Flat turquoise bands
+// (deep centre, light shallows, a clean cream foam line at the banks) and a few slow, soft
+// lighter streaks drifting downstream. Matte: no reflections, no normal detail.
 // Opaque: no transmission, no extra pass.
 
 import * as THREE from 'three';
-import { makeMaterial, chainHook } from '../core/materials.js';
+import { chainHook } from '../core/materials.js';
 import { atmosphere } from '../core/atmosphere.js';
-import { terrainNoiseTexture } from './material.js';
+import { terrainNoiseTexture, TOON_LIGHT, makeToonStandard } from './material.js';
 import { LIP_U, BIOME_LEN, BIOME_IDS } from './heights.js';
 import { smoothstep } from './noise.js';
 
@@ -30,42 +31,31 @@ uniform float uWTime;
 uniform float uWSpeed;
 uniform vec3 uWDeep;
 uniform vec3 uWShallow;
-uniform vec3 uWSky;
-uniform vec3 uWHorizon;
+uniform vec3 uWShade;
 varying vec2 vW;
 varying vec3 vWWorld;
 `;
 const FRAG_SURFACE = /* glsl */ `
   float wt = uWTime * uWSpeed;
-  vec2 wp = vec2(vW.x * 4.0, vW.y);
-  vec4 w1 = texture2D(uWNoise, wp * vec2(0.09, 0.035) + vec2(0.0, -wt * 0.05));
-  vec4 w2 = texture2D(uWNoise, wp * vec2(0.23, 0.11) + vec2(0.31, -wt * 0.13));
-  vec2 wn = (w1.rg - 0.5) * 0.55 + (w2.gr - 0.5) * 0.35;
   float across = abs(vW.x);
-  float depthK = 1.0 - smoothstep(0.1, 0.95, across);
-  vec3 wcol = mix(uWShallow, uWDeep, depthK);
-  float foam = smoothstep(0.62, 0.95, across + (w2.r - 0.5) * 0.35);
-  foam += smoothstep(0.78, 0.92, w1.r * 0.6 + w2.g * 0.6) * 0.5;
-  wcol = mix(wcol, vec3(0.85, 0.92, 0.95), clamp(foam, 0.0, 1.0));
-  diffuseColor.rgb = wcol;
-  vec3 wN = normalize(vec3(wn.x, 1.0, -wn.y));
-  float wFoam = clamp(foam, 0.0, 1.0);
-`;
-const FRAG_NORMAL = /* glsl */ `
-  normal = normalize((viewMatrix * vec4(wN, 0.0)).xyz);
-`;
-const FRAG_LIGHT = /* glsl */ `
-  {
-    vec3 V = normalize(cameraPosition - vWWorld);
-    float fres = 0.03 + 0.97 * pow(1.0 - max(dot(wN, V), 0.0), 5.0);
-    vec3 R = reflect(-V, wN);
-    vec3 sky = mix(uWHorizon, uWSky, smoothstep(0.0, 0.5, R.y));
-    reflectedLight.indirectSpecular += sky * fres * (1.0 - wFoam) * 1.6;
-  }
+  float fw = max(fwidth(across), 1e-3);
+  // painted streaks drifting downstream (low frequency, crisp edges)
+  float st = texture2D(uWNoise, vec2(vW.x * 0.35, vW.y * 0.012 - wt * 0.02)).r;
+  float streak = smoothstep(0.62, 0.66, st) * (1.0 - smoothstep(0.55, 0.75, across));
+  vec3 tLit = mix(uWDeep, uWShallow, smoothstep(0.5 - fw, 0.5 + fw, across));
+  tLit = mix(tLit, uWShallow * 1.15, streak * 0.8);
+  float foam = smoothstep(0.86 - fw, 0.86 + fw, across);
+  tLit = mix(tLit, vec3(0.86, 0.84, 0.8), foam);
+  vec3 tShd = mix(uWShade, tLit * 0.6, 0.35);
+  float tVis = 1.0;
+  float tAO = 1.0;
+  float tLevel = 1.0;
+  vec2 tBandE = vec2(0.035, 0.13);
+  diffuseColor.rgb = tLit;
 `;
 
 function createWaterMaterial(params) {
-  const mat = makeMaterial('standard', { roughness: 0.07, metalness: 0.0 });
+  const mat = makeToonStandard({ roughness: 1.0, metalness: 0.0 });
   mat.name = 'water';
   mat.userData.family = 'Water';
   const uniforms = {
@@ -74,8 +64,7 @@ function createWaterMaterial(params) {
     uWSpeed: { value: params.speed },
     uWDeep: { value: new THREE.Color(params.deep) },
     uWShallow: { value: new THREE.Color(params.shallow) },
-    uWSky: { value: new THREE.Color(params.sky) },
-    uWHorizon: atmosphere.uFogColor,
+    uWShade: { value: new THREE.Color(params.shade) },
   };
   chainHook(mat, 'water', (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -85,8 +74,7 @@ function createWaterMaterial(params) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_SURFACE)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + FRAG_NORMAL)
-      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + FRAG_LIGHT);
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + TOON_LIGHT);
   });
   return mat;
 }
@@ -190,7 +178,7 @@ export class NextWater {
       biome: 'canyon',
       ds: 6,
       cols: 6,
-      mat: createWaterMaterial({ speed: 1.0, deep: '#0c5d6e', shallow: '#3aa6a0', sky: '#4f86d8' }),
+      mat: createWaterMaterial({ speed: 1.0, deep: '#2a9fb4', shallow: '#62d2d2', shade: '#3363d7' }),
       path: (hm, s, out) => {
         const d = hm.riverD(s);
         const u = LIP_U + d;
@@ -206,7 +194,7 @@ export class NextWater {
       biome: 'alpine',
       ds: 3,
       cols: 4,
-      mat: createWaterMaterial({ speed: 1.6, deep: '#0e6f84', shallow: '#47c9c4', sky: '#3f7fe0' }),
+      mat: createWaterMaterial({ speed: 1.6, deep: '#3aa8c8', shallow: '#7cdce0', shade: '#3363d7' }),
       path: (hm, s, out) => {
         const d = hm.streamD(s);
         const u = -(LIP_U + d);

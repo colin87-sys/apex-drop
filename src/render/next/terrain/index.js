@@ -10,6 +10,7 @@
 //
 // Layout (draw calls):
 //   track       1  ring of 32 m chunks, ds 1 m, |u| <= 20 (+skirts), exact groundY inside the lip
+//                  (over a PR #7 Rift each row's columns follow the canyon walls: see build.js)
 //   shellNear   1  ring of 32 m chunks, ds 2 m, 20 <= |u| <= 2400, hole over the track
 //   shellFar    1  ring of 96 m chunks, ds 8 m, full width; rows under the near rings are sunk
 //   vista       1-2 camera-relative eroded mountain panorama per biome (vista.js)
@@ -48,9 +49,10 @@ export class NextTerrain {
     this.matNear = createTerrainMaterial({ name: 'terrain-near' });
     this.matFar = createTerrainMaterial({ name: 'terrain-far' });
 
-    this.trackB = new ChunkBuilder({ cols: TRACK_COLS, chunkLen: NEAR_CHUNK, ds: 1, margin: 1, macroAO: false, march: MARCH_TRACK });
-    this.nearB = new ChunkBuilder({ cols: NEAR_SHELL_COLS, chunkLen: NEAR_CHUNK, ds: 2, margin: 2, trackMaskOn: false });
-    this.farB = new ChunkBuilder({ cols: FAR_COLS, chunkLen: FAR_CHUNK, ds: 8, margin: 1 });
+    // warp: column ranges that may follow the Rift walls (PR #7 terrain only; end columns fixed)
+    this.trackB = new ChunkBuilder({ cols: TRACK_COLS, chunkLen: NEAR_CHUNK, ds: 1, margin: 1, macroAO: false, march: MARCH_TRACK, warp: [[-20, 20]] });
+    this.nearB = new ChunkBuilder({ cols: NEAR_SHELL_COLS, chunkLen: NEAR_CHUNK, ds: 2, margin: 2, trackMaskOn: false, warp: [[-60, -20], [20, 60]] });
+    this.farB = new ChunkBuilder({ cols: FAR_COLS, chunkLen: FAR_CHUNK, ds: 8, margin: 1, warp: [[-60, 60]] });
 
     const nearSlots = Math.ceil((NEAR_BACK + NEAR_AHEAD) / NEAR_CHUNK) + 2;
     const farSlots = Math.ceil((FAR_BACK + FAR_AHEAD) / FAR_CHUNK) + 2;

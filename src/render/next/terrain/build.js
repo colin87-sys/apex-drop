@@ -1,14 +1,20 @@
 // APEX DROP next — chunk builder for the track surface and mid-ground shell rings (WS3).
 //
-// A chunk is a grid of rows along s and a fixed column list across u. Building is an
+// A chunk is a grid of rows along s and a fixed column COUNT across u. Building is an
 // allocation-free state machine: step() computes one row of heights (plus margin rows), then one
-// row of finished vertices (grid normals, baked AO, baked sun visibility, albedo/material masks),
+// row of finished vertices (grid normals, baked AO, baked sun visibility, material weights),
 // so the caller can time-slice it to ~1.5 ms per frame. The finished vertex data stays in the
 // builder's scratch arrays until the ring copies it into a slot.
+//
+// Rift walls (PR #7 course redesign, feature-detected through HeightModel.rift): the topology is
+// fixed (one index template per ring, one draw per layer), but each row may move its columns.
+// Over the Rift the columns inside the builder's warp segments are redistributed toward equal
+// arc length of the height profile across u (only rows and segments the void reaches), so the steep walls and the rim crease get
+// dense samples and the flat deck / floor sparse ones. Outside the Rift rows use the base list.
 
 import { SKY_PARAMS } from '../sky/params.js';
 import { BIOME_IDS, LIP_U, B_ALPINE, B_CANYON, B_CHASM, B_SUNSET } from './heights.js';
-import { fbm, ridged, smoothstep, clamp } from './noise.js';
+import { fbm, smoothstep, clamp } from './noise.js';
 
 /** Column lists (u, metres). */
 function sym(half) {
@@ -82,119 +88,54 @@ const MARCH = [4, 10, 21, 42, 85, 170];
 const MARCH_TRACK = [9, 26, 65, 160];
 
 /**
- * Colour (linear rgb) + surface coverage for biome kind k into out[0..3].
+ * Toy-world surface classification for biome kind k into out[0..3]: material weights the shader
+ * resolves against its per-biome palette (rock, vegetation, ice; the remainder is the biome's
+ * ground: snow, sand or snow-on-ice) plus one large soft tone patch value. No colours are baked:
+ * every colour is a flat palette block chosen in the shader (material.js).
  * d = lateral distance beyond the lip (negative inside the track), rel = height above the lip edge.
  */
-function classify(hm, k, s, u, d, rel, ny, y, out) {
+function classify(hm, k, s, u, d, rel, ny, out) {
   const side = u < 0 ? -1 : 1;
-  const n1 = fbm(s / 70 + side * 31, u / 70, 2);
-  const n2 = fbm(s / 23 - 7, u / 23 + side * 5, 2);
-  let r, g, b, a;
+  const n1 = fbm(s / 110 + side * 31, u / 110, 1);
+  const n2 = fbm(s / 48 - 7, u / 48 + side * 5, 1);
+  let rock = 0;
+  let veg = 0;
+  let ice = 0;
   if (k === B_ALPINE || k === B_SUNSET) {
     const sunset = k === B_SUNSET;
-    // snow
-    r = sunset ? 0.95 : 0.9;
-    g = sunset ? 0.9 : 0.91;
-    b = sunset ? 0.95 : 0.95;
-    a = 1;
-    // rock on steep faces, with snow lying on the flatter parts
-    const steep = 1 - smoothstep(0.6, 0.8 + 0.06 * n2, ny);
-    if (steep > 0) {
-      const rr = sunset ? 0.16 : 0.12;
-      const rg = sunset ? 0.115 : 0.12;
-      const rb = sunset ? 0.11 : 0.13;
-      const v = 0.75 + 0.5 * (0.5 + 0.5 * n2);
-      r += (rr * v - r) * steep;
-      g += (rg * v - g) * steep;
-      b += (rb * v - b) * steep;
-      a *= 1 - steep;
-    }
-    // painted distant forest (kits own the near trees)
+    rock = 1 - smoothstep(0.55, 0.68 + 0.05 * n2, ny);
     if (d > 30) {
+      // painted forest blocks on the valley walls below a wavy tree line
       const lim = (sunset ? 200 : 250) + 70 * n1;
-      const f =
-        smoothstep(30, 60, d) *
-        (1 - smoothstep(lim - 40, lim + 10, rel)) *
-        smoothstep(0.62, 0.76, ny) *
-        smoothstep(-0.45, -0.1, n1 + 0.35 * n2);
-      if (f > 0) {
-        const fr = sunset ? 0.02 : 0.022;
-        const fg = sunset ? 0.034 : 0.05;
-        const fb = sunset ? 0.03 : 0.032;
-        r += (fr - r) * f;
-        g += (fg - g) * f;
-        b += (fb - b) * f;
-        a *= 1 - f;
-      }
+      veg =
+        smoothstep(30, 52, d) *
+        (1 - smoothstep(lim - 25, lim + 5, rel)) *
+        smoothstep(0.64, 0.72, ny) *
+        smoothstep(-0.35, -0.2, n1 + 0.35 * n2);
     }
-    if (sunset && side > 0 && d > 180 && d < 450) {
-      const gl = hm.glacierMask(s, d) * smoothstep(0.85, 0.95, ny);
-      if (gl > 0) {
-        r += (0.58 - r) * gl;
-        g += (0.66 - g) * gl;
-        b += (0.86 - b) * gl;
-        a *= 1 - gl;
-      }
-    }
+    if (sunset && side > 0 && d > 180 && d < 450) ice = hm.glacierMask(s, d);
   } else if (k === B_CANYON) {
-    // packed dirt / sand on flats, sandstone on walls (the shader adds bedding strata)
-    const steep = 1 - smoothstep(0.55, 0.78, ny);
-    r = 0.5 + 0.06 * n1;
-    g = 0.2 + 0.03 * n1;
-    b = 0.075;
-    a = 1 - smoothstep(-1, 5, d);
-    // sage scrub dots on the bench and mesa tops
-    const scrub = smoothstep(0.05, 0.4, n2 + 0.2 * n1) * smoothstep(1, 6, d) * 0.65;
-    r += (0.17 - r) * scrub;
-    g += (0.2 - g) * scrub;
-    b += (0.12 - b) * scrub;
+    // sand/dirt ground; banded rock on every wall (bands by world height in the shader)
+    rock = 1 - smoothstep(0.6, 0.78, ny);
+    // big soft sage patches on the bench and mesa tops, a green band along the river
+    veg = smoothstep(0.1, 0.35, n2 + 0.25 * n1) * smoothstep(2, 8, d) * 0.85;
     if (side > 0) {
       const rd = hm.riverD(s);
-      const veg = (1 - smoothstep(10, 34, Math.abs(d - rd))) * smoothstep(0.75, 0.9, ny);
-      r += (0.035 - r) * veg;
-      g += (0.085 - g) * veg;
-      b += (0.025 - b) * veg;
-      // pale mesa caps
-      const cap = smoothstep(20, 80, rel) * smoothstep(0.85, 0.95, ny);
-      r += (0.62 - r) * cap * 0.6;
-      g += (0.36 - g) * cap * 0.6;
-      b += (0.18 - b) * cap * 0.6;
+      veg = Math.max(veg, (1 - smoothstep(12, 30, Math.abs(d - rd))) * smoothstep(0.75, 0.9, ny));
     }
-    r += (0.4 - r) * steep;
-    g += (0.12 - g) * steep;
-    b += (0.045 - b) * steep;
-    a *= 1 - steep;
+    veg *= 1 - rock;
   } else {
-    // chasm: snow tops, turquoise ice walls, dark rock ledges with moss
-    r = 0.85;
-    g = 0.9;
-    b = 0.97;
-    a = 1;
-    const steep = 1 - smoothstep(0.55, 0.8, ny);
-    const rocky = smoothstep(0.1, 0.45, n2) * 0.85;
-    const ir = 0.14 + 0.06 * n1;
-    const ig = 0.48 + 0.1 * n1;
-    const ib = 0.58 + 0.06 * n1;
-    const wr = ir + (0.05 - ir) * rocky;
-    const wg = ig + (0.055 - ig) * rocky;
-    const wb = ib + (0.06 - ib) * rocky;
-    r += (wr - r) * steep;
-    g += (wg - g) * steep;
-    b += (wb - b) * steep;
-    a *= 1 - steep;
-    // moss / dark rock showing through near the ledges
-    const moss = smoothstep(0.35, 0.6, n1) * smoothstep(2, 6, d) * (1 - smoothstep(14, 24, d)) * 0.7;
-    r += (0.06 - r) * moss;
-    g += (0.085 - g) * moss;
-    b += (0.04 - b) * moss;
-    a *= 1 - moss;
+    // chasm: snow tops, pale ice walls, a few big dark rock patches on the walls
+    const steep = 1 - smoothstep(0.58, 0.78, ny);
+    const rocky = smoothstep(0.15, 0.35, n2) * 0.9;
+    ice = steep * (1 - rocky);
+    rock = steep * rocky;
   }
-  out[0] = r;
-  out[1] = g;
-  out[2] = b;
-  out[3] = a;
-  void y;
-  void ridged;
+  out[0] = rock;
+  out[1] = veg;
+  out[2] = ice;
+  out[3] = 0.5 + 0.5 * n1; // big soft tone patches (+-4% in the shader)
+  void rel;
 }
 
 function occTerm(dh, dist) {
@@ -203,6 +144,10 @@ function occTerm(dh, dist) {
 }
 
 const C4 = new Float32Array(4);
+/** Rift column warp: fine-grid step (m), share of columns that follow the walls, slope cap. */
+const WARP_STEP = 0.2;
+const WARP_MAX = 0.72;
+const WARP_CAP = 30;
 const WB = new Float32Array(4);
 const ACC = new Float32Array(4);
 
@@ -212,8 +157,9 @@ export class ChunkBuilder {
   /**
    * cols: { u: number[], skirt?: number[] }, rows per chunk = chunkLen/ds + 1.
    * margin rows above and below are computed for grid normals / AO but not emitted.
+   * warp: [[uLo, uHi], ...] column ranges (end columns fixed) that may move toward Rift walls.
    */
-  constructor({ cols, chunkLen, ds, margin = 2, trackMaskOn = true, skirtDrop = 0.8, macroAO = true, march = MARCH }) {
+  constructor({ cols, chunkLen, ds, margin = 2, trackMaskOn = true, skirtDrop = 0.8, macroAO = true, march = MARCH, warp = [] }) {
     this.macroAO = macroAO;
     this.march = march;
     this.u = Float64Array.from(cols.u);
@@ -227,7 +173,27 @@ export class ChunkBuilder {
     this.skirtDrop = skirtDrop;
     const gridRows = this.nr + 2 * margin;
     this.H = new Float64Array(gridRows * this.nc);
+    this.U = new Float64Array(gridRows * this.nc); // per-row column positions
+    this.warped = new Uint8Array(gridRows);
     this.EDGE = new Float64Array(gridRows * 2); // lip edge heights per row (left, right)
+    // warp segments as column index ranges [j0, j1] (inclusive ends stay put)
+    this.segs = [];
+    let fine = 0;
+    for (const [lo, hi] of warp) {
+      let j0 = -1;
+      let j1 = -1;
+      for (let j = 0; j < this.nc; j++) {
+        if (this.skirt && this.skirt[j]) continue;
+        if (j0 < 0 && Math.abs(this.u[j] - lo) < 1e-6) j0 = j;
+        if (Math.abs(this.u[j] - hi) < 1e-6) j1 = j;
+      }
+      if (j0 >= 0 && j1 > j0 + 1) {
+        this.segs.push([j0, j1]);
+        fine = Math.max(fine, Math.ceil((this.u[j1] - this.u[j0]) / WARP_STEP));
+      }
+    }
+    this.wV = new Float64Array(fine + 1); // height profile on the fine grid
+    this.wC = new Float64Array(fine + 1); // cumulative density
     const nv = this.nr * this.nc;
     this.nv = nv;
     this.pos = new Float32Array(nv * 3);
@@ -294,13 +260,103 @@ export class ChunkBuilder {
     return true;
   }
 
+  /** Column positions of grid row g at s: the base list, or warped toward the Rift walls. */
+  _columns(g, s) {
+    const hm = this.hm;
+    const nc = this.nc;
+    const U = this.U;
+    const base = g * nc;
+    for (let j = 0; j < nc; j++) U[base + j] = this.u[j];
+    this.warped[g] = 0;
+    if (!hm.rift || this.segs.length === 0) return;
+    const D = hm.riftFloor(s);
+    if (!(D > 0.5)) return;
+    const lam = WARP_MAX * smoothstep(0.5, 12, D);
+    const V = this.wV;
+    const C = this.wC;
+    for (let q = 0; q < this.segs.length; q++) {
+      const j0 = this.segs[q][0];
+      const j1 = this.segs[q][1];
+      const u0 = this.u[j0];
+      const u1 = this.u[j1];
+      const K = Math.max(1, Math.ceil((u1 - u0) / WARP_STEP));
+      const du = (u1 - u0) / K;
+      let any = false;
+      for (let i = 0; i <= K; i++) {
+        const uu = u0 + i * du;
+        if (hm.voidDepth(s, uu) > 0) any = true;
+        V[i] = hm.heightAt(s, uu, false);
+      }
+      if (!any) continue;
+      // two normalised densities: the base list's own spacing, and arc length of the void profile
+      let P = 0;
+      for (let i = 0; i < K; i++) {
+        const sl = (V[i + 1] - V[i]) / du;
+        P += Math.min(WARP_CAP, Math.sqrt(1 + sl * sl));
+      }
+      const N = j1 - j0;
+      let jb = j0;
+      C[0] = 0;
+      for (let i = 0; i < K; i++) {
+        const um = u0 + (i + 0.5) * du;
+        while (jb < j1 - 1 && this.u[jb + 1] <= um) jb++;
+        const b = 1 / (N * (this.u[jb + 1] - this.u[jb])); // integrates to 1 over the segment
+        const sl = (V[i + 1] - V[i]) / du;
+        const p = Math.min(WARP_CAP, Math.sqrt(1 + sl * sl)) / P;
+        C[i + 1] = C[i] + ((1 - lam) * b + (lam * p) / du) * du;
+      }
+      const tot = C[K];
+      // invert the cumulative density at the base list's own fractions
+      let i = 0;
+      for (let j = j0 + 1; j < j1; j++) {
+        // base CDF of this column (exact for the base density): (j - j0) / N, mixed with lam
+        const target = ((j - j0) / N) * tot;
+        while (i < K - 1 && C[i + 1] < target) i++;
+        const span = C[i + 1] - C[i];
+        const f = span > 1e-12 ? (target - C[i]) / span : 0;
+        U[base + j] = u0 + (i + clamp(f, 0, 1)) * du;
+      }
+      this.warped[g] = 1;
+    }
+    if (this.warped[g] && this.skirt) {
+      // skirt columns duplicate their neighbours
+      for (let j = 0; j < nc; j++) {
+        if (!this.skirt[j]) continue;
+        U[base + j] = U[base + (j === 0 ? 1 : j - 1)];
+      }
+    }
+  }
+
   _heightsRow(r) {
     const hm = this.hm;
     const s = this.s0 + r * this.ds;
-    const base = (r + this.M) * this.nc;
-    for (let j = 0; j < this.nc; j++) this.H[base + j] = hm.heightAt(s, this.u[j]);
-    this.EDGE[(r + this.M) * 2] = hm.groundY(s, -LIP_U);
-    this.EDGE[(r + this.M) * 2 + 1] = hm.groundY(s, LIP_U);
+    const g = r + this.M;
+    this._columns(g, s);
+    const base = g * this.nc;
+    for (let j = 0; j < this.nc; j++) this.H[base + j] = hm.heightAt(s, this.U[base + j]);
+    this.EDGE[g * 2] = hm.edgeY(s, -1);
+    this.EDGE[g * 2 + 1] = hm.edgeY(s, 1);
+  }
+
+  /** Height of grid row g at column j's u in row gr (interpolated when either row is warped). */
+  _rowH(g, gr, j) {
+    const nc = this.nc;
+    if (!this.warped[g] && !this.warped[gr]) return this.H[g * nc + j];
+    const u = this.U[gr * nc + j];
+    const U = this.U;
+    const b = g * nc;
+    if (u <= U[b]) return this.H[b];
+    if (u >= U[b + nc - 1]) return this.H[b + nc - 1];
+    let lo = 0;
+    let hi = nc - 1;
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1;
+      if (U[b + m] <= u) lo = m;
+      else hi = m;
+    }
+    const w = U[b + hi] - U[b + lo];
+    const f = w > 1e-9 ? (u - U[b + lo]) / w : 0;
+    return this.H[b + lo] + (this.H[b + hi] - this.H[b + lo]) * f;
   }
 
   _finishRow(r) {
@@ -313,6 +369,8 @@ export class ChunkBuilder {
     const cx = t.centerX(s);
     const gr = r + M;
     const H = this.H;
+    const U = this.U;
+    const ub = gr * nc;
     const w = WB;
     w.set(hm.weights(s));
     const w0 = w[0];
@@ -321,18 +379,19 @@ export class ChunkBuilder {
     const w3 = w[3];
     const deckY = t.baseY(s);
     const chasmW = w2;
+    const legacyGap = hm.chasmDepth(s) > 0;
     for (let j = 0; j < nc; j++) {
       const v = r * nc + j;
-      const u = this.u[j];
+      const u = U[ub + j];
       const isSkirt = this.skirt && this.skirt[j];
       const h = H[gr * nc + j];
       // grid normal (central differences; one-sided at the ends)
       const jl = j > 0 ? j - 1 : j;
       const jr = j < nc - 1 ? j + 1 : j;
-      let du = this.u[jr] - this.u[jl];
+      let du = U[ub + jr] - U[ub + jl];
       let dhdu = du > 1e-6 ? (H[gr * nc + jr] - H[gr * nc + jl]) / du : 0;
       if (isSkirt) dhdu = 0;
-      const dhds = (H[(gr + 1) * nc + j] - H[(gr - 1) * nc + j]) / (2 * ds);
+      const dhds = (this._rowH(gr + 1, gr, j) - this._rowH(gr - 1, gr, j)) / (2 * ds);
       // world: x = u (+cx), z = -s  -> dy/dx = dhdu, dy/dz = -dhds
       let nx = -dhdu;
       let ny = 1;
@@ -351,14 +410,14 @@ export class ChunkBuilder {
       this.su[v * 2] = s;
       this.su[v * 2 + 1] = u;
 
-      // --- ambient occlusion: grid concavity + macro horizon at ~24 m
+      // --- ambient occlusion: grid concavity + macro horizon at ~24 m (soft: toy look)
       let occ = 0;
-      occ += occTerm(H[(gr - M) * nc + j] - h, M * ds);
-      occ += occTerm(H[(gr + M) * nc + j] - h, M * ds);
+      occ += occTerm(this._rowH(gr - M, gr, j) - h, M * ds);
+      occ += occTerm(this._rowH(gr + M, gr, j) - h, M * ds);
       const j2l = Math.max(0, j - 2);
       const j2r = Math.min(nc - 1, j + 2);
-      occ += occTerm(H[gr * nc + j2l] - h, Math.abs(u - this.u[j2l]));
-      occ += occTerm(H[gr * nc + j2r] - h, Math.abs(u - this.u[j2r]));
+      occ += occTerm(H[gr * nc + j2l] - h, Math.abs(u - U[ub + j2l]));
+      occ += occTerm(H[gr * nc + j2r] - h, Math.abs(u - U[ub + j2r]));
       const R = 26;
       let nOcc = 4;
       if (this.macroAO) {
@@ -366,7 +425,7 @@ export class ChunkBuilder {
         occ += occTerm(hm.heightAt(s, u + R, false) - h, R);
         nOcc += 2;
       }
-      const ao = clamp(1 - (occ / nOcc) * 1.35, 0.25, 1);
+      const ao = clamp(1 - (occ / nOcc) * 1.1, 0.4, 1);
 
       // --- baked sun visibility: march toward the sun over the macro height field
       const k = w0 >= w1 && w0 >= w2 && w0 >= w3 ? 0 : w1 >= w2 && w1 >= w3 ? 1 : w2 >= w3 ? 2 : 3;
@@ -383,7 +442,13 @@ export class ChunkBuilder {
         if (vis <= 0) break;
       }
 
-      // --- albedo + coverage, blended by biome weight
+      // --- material weights + tone, blended by biome weight. On the snow biomes slope classes use
+      // the flatter of the grid normal and a normal smoothed over ~24 m, so rock / forest come in
+      // big clean patches instead of per-vertex blotches (canyon / chasm walls keep the grid one).
+      const SR = 12;
+      const sx = hm.heightAt(s, u + SR, false) - hm.heightAt(s, u - SR, false);
+      const sz = hm.heightAt(s + SR, u, false) - hm.heightAt(s - SR, u, false);
+      const nyS = Math.max(ny, (2 * SR) / Math.hypot(sx, sz, 2 * SR));
       const a = Math.abs(u);
       const d = a - LIP_U;
       const edge = this.EDGE[gr * 2 + (u < 0 ? 0 : 1)];
@@ -392,7 +457,7 @@ export class ChunkBuilder {
       for (let kk = 0; kk < 4; kk++) {
         const wk = w[kk];
         if (wk <= 0) continue;
-        classify(hm, kk, s, u, d, rel, ny, h, C4);
+        classify(hm, kk, s, u, d, rel, kk === B_ALPINE || kk === B_SUNSET ? nyS : ny, C4);
         ACC[0] += C4[0] * wk;
         ACC[1] += C4[1] * wk;
         ACC[2] += C4[2] * wk;
@@ -405,9 +470,15 @@ export class ChunkBuilder {
       this.col[o4 + 3] = Math.round(clamp(ACC[3], 0, 1) * 255);
       const trackMask = this.trackMaskOn ? 1 - smoothstep(16.5, 19.6, a) : 0;
       const depth = deckY - h;
-      let abyss = smoothstep(10, 60, depth) * (0.55 + 0.45 * smoothstep(40, 120, depth));
-      // the sim's 42 m gap floor under the track reads as fog, not as ground
-      if (a < 22 && depth > 20) abyss = Math.max(abyss, 0.96 * (1 - smoothstep(19, 22, a)) * smoothstep(20, 40, depth));
+      let abyss;
+      if (hm.rift) {
+        // the Rift is flown rim to floor: depth reads as soft violet haze layers, never a fog wall
+        abyss = smoothstep(20, 115, depth) * 0.6;
+      } else {
+        abyss = smoothstep(10, 60, depth) * (0.55 + 0.45 * smoothstep(40, 120, depth));
+        // the sim's 42 m gap floor under the track reads as fog, not as ground
+        if (legacyGap && a < 22 && depth > 20) abyss = Math.max(abyss, 0.96 * (1 - smoothstep(19, 22, a)) * smoothstep(20, 40, depth));
+      }
       abyss *= chasmW;
       this.mat[o4] = Math.round(trackMask * 255);
       this.mat[o4 + 1] = Math.round(ao * 255);
