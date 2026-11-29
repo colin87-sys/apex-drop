@@ -491,7 +491,11 @@ export class RiderRig {
     // === HIPS & ARTICULATED LEGS ===
     this.hipsGroup = new THREE.Group();
     this.hipsGroup.position.set(0, 0.86, 0);
-    g.add(this.hipsGroup);
+    // skeleton v2 root (whole-body clip motion); identity unless the new animator drives it
+    this.animRoot = new THREE.Group();
+    this.animRoot.name = 'animRoot';
+    g.add(this.animRoot);
+    this.animRoot.add(this.hipsGroup);
 
     const pelvis = new THREE.Mesh(new THREE.CapsuleGeometry(0.18, 0.16, 8, 12), pantsMat);
     pelvis.rotation.z = Math.PI / 2;
@@ -763,7 +767,33 @@ export class RiderRig {
     this.skiPoles = [leftArmRig.poleGroup, rightArmRig.poleGroup];
 
     this.torso.add(this.leftArm, this.rightArm);
+    this._addSkeletonV2Joints();
     return g;
+  }
+
+  /**
+   * Skeleton v2 joints (src/render/toy/rig.js): a chest between the torso and the head/arms, wrists, ankles and
+   * two accessory joints. They sit at identity for the procedural body, so its look and poses are unchanged;
+   * toy riders move them to the toy proportions and the ?anim=2 animator poses them.
+   */
+  _addSkeletonV2Joints() {
+    this.chest = new THREE.Group();
+    this.chest.name = 'chest';
+    this.torso.add(this.chest);
+    this.chest.add(this.head, this.leftArm, this.rightArm);
+    const joint = (name, parent, y = 0) => {
+      const j = new THREE.Group();
+      j.name = name;
+      j.position.y = y;
+      parent.add(j);
+      return j;
+    };
+    this.leftHand = joint('leftHand', this.leftElbow, -0.2);
+    this.rightHand = joint('rightHand', this.rightElbow, -0.2);
+    this.leftFoot = joint('leftFoot', this.leftKnee, -0.3);
+    this.rightFoot = joint('rightFoot', this.rightKnee, -0.3);
+    this.acc0 = joint('acc0', this.chest);
+    this.acc1 = joint('acc1', this.hipsGroup);
   }
 
   _buildSkiPole(side) {

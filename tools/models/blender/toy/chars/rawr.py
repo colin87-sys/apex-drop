@@ -506,7 +506,7 @@ def tail():
     pts = [(tail_x(y, z), y, z) for y, z, a, b in TAIL]
     radii = [(a, b * 1.15) for y, z, a, b in TAIL]
     P, R = catmull(pts, radii, 2)
-    return tube('tail', P, R, seg=18, cap0=True, cap1=True, part='primary', rig='hips', up=(1, 0, 0))
+    return tube('tail', P, R, seg=18, cap0=True, cap1=True, part='primary', rig='tail', up=(1, 0, 0))
 
 
 def catmull(pts, radii, k):
@@ -551,7 +551,7 @@ def tail_plates():
         hl, hw = L * 0.52, L * 0.34
         rr = [(hl, hw), (hl * 0.94, hw * 0.92), (hl * 0.7, hw * 0.7), (hl * 0.38, hw * 0.42), (0.008, 0.008)]
         objs.append(tube(f'tplate{k}', [tuple(p) for p in pts], rr, seg=14, cap0=True, cap1=True, part='tertiary',
-                         rig='hips', up=(1, 0, 0)))
+                         rig='tail', up=(1, 0, 0)))
     return objs
 
 

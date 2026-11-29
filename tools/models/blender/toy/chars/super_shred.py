@@ -336,7 +336,7 @@ def cape(nu=24, nrows=11, thick=0.03):
         for i in range(nu):
             a = j * W + i
             faces.append((a, a + 1, a + W + 1, a + W))
-    obj = mesh_from('cape', verts, faces, part='secondary', rig='torso')
+    obj = mesh_from('cape', verts, faces, part='secondary', rig='cape')
     me = obj.data
     c = G(me.polygons[len(me.polygons) // 2].center)
     nn = G(me.polygons[len(me.polygons) // 2].normal)
