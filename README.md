@@ -27,3 +27,14 @@ npm install
 npm test
 npm run dev
 ```
+
+## Rider & Vehicle Models
+The character pieces (`public/assets/wearables/*.glb`) and vehicles (`public/assets/vehicles/*.glb`) are generated procedurally from code, modelled after the concept sheets:
+```bash
+node tools/models/build.mjs            # rebuild everything
+node tools/models/build.mjs shark bike # rebuild only matching pieces
+```
+- `tools/models/vehicles.mjs` holds the snowboard, skis, downhill bike and wingsuit.
+- `tools/models/wearables/<set>.mjs` holds each set's head, top, bottom and feet.
+- Colours are baked into the meshes. The **SIGNATURE** colour style shows them as designed; the other styles recolour the standard material slots.
+- Run `npm run dev` and open `/tools/preview/?mode=sets` (also `vehicles`, `heads`, `tops`, `bottoms`, `feet`, `ride`) for a contact sheet of the models under the game's lighting.

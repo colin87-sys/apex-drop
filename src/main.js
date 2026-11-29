@@ -914,6 +914,7 @@ function handleEvents(events) {
 // Expose read-only inspection / testing helper for automated visual & gameplay checks
 window.__apexDrop = {
   game,
+  chaseCam,
   progression,
   rider,
   lobbyStage,
