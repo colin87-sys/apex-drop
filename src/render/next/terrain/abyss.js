@@ -6,6 +6,10 @@
 // billows; deeper: violet, darker), drifting slowly, faded at the trench walls and gap ends so they
 // never show a hard intersection line. Built once per chasm instance (no per-frame vertex work),
 // unlit (MeshBasicMaterial + 'abyss' hook) so the aerial chunk still applies on top.
+// Toy restyle: painted cloud shapes (two low-frequency lookups, crisp soft edges), each layer a
+// flat palette tone: pale lavender lit tops, violet, deep violet.
+// PR #7 terrain (riftAt present): the gaps are gone and the Rift is flown down to its floor, so
+// the sheets are hidden there (the Rift's depth haze is in the terrain shader instead).
 
 import * as THREE from 'three';
 import { makeMaterial, chainHook } from '../core/materials.js';
@@ -44,6 +48,7 @@ uniform vec3 uAbTop;
 uniform vec3 uAbMid;
 uniform vec3 uAbDeep;
 uniform vec3 uAbSunCol;
+uniform float uAbLevel;
 varying vec4 vAb;
 varying vec3 vAbW;
 `;
@@ -52,20 +57,19 @@ const FRAG_SURFACE = /* glsl */ `
     float tone = vAb.z;
     vec2 q = vAbW.xz + vec2(tone * 37.0, tone * 113.0);
     vec2 drift = vec2(uAbTime * 0.25, -uAbTime * 0.4) * (1.0 - 0.5 * tone);
-    float b1 = texture2D(uAbNoise, (q + drift) / 90.0).r;                 // large heaps
-    float b2 = texture2D(uAbNoise, (q - drift * 0.6) / 170.0).a;          // worley: billow cells ~10 m
-    float b3 = texture2D(uAbNoise, (q + drift * 1.4) / 45.0).g;           // fine breakup
-    float dens = b1 * 0.7 + (1.0 - b2) * 0.5 + b3 * 0.25 - 0.45;
-    float cov = smoothstep(mix(0.42, 0.0, tone), mix(0.72, 0.4, tone), dens);
+    float b1 = texture2D(uAbNoise, (q + drift) / 140.0).r;                // large heaps
+    float b2 = texture2D(uAbNoise, (q - drift * 0.6) / 220.0).a;          // worley: round billows
+    float dens = b1 * 0.75 + (1.0 - b2) * 0.55 - 0.45;
+    float c0 = mix(0.36, 0.05, tone);
+    float cov = smoothstep(c0, c0 + 0.06, dens);                         // painted, crisp-soft edge
     // soft against the walls and at the gap ends
     float edge = (1.0 - smoothstep(0.55, 1.0, abs(vAb.x))) * smoothstep(0.0, 0.12, vAb.y) * smoothstep(1.0, 0.88, vAb.y);
     float a = cov * edge * vAb.w;
     // lit tops of the billows (sun from above), darker hollows; deeper layers sink into violet
-    float lit = smoothstep(0.05, 0.6, dens);
+    float lit = smoothstep(c0 + 0.16, c0 + 0.2, dens);                    // flat lit cap on each billow
     vec3 c = mix(uAbMid, uAbTop, lit * (1.0 - tone));
-    c = mix(c, uAbDeep, tone * (0.6 + 0.4 * (1.0 - lit)));
-    c += uAbSunCol * 0.18 * lit * (1.0 - tone);
-    diffuseColor = vec4(c, a);
+    c = mix(c, uAbDeep, tone);
+    diffuseColor = vec4(c * uAbLevel, a);
   }
 `;
 
@@ -76,10 +80,11 @@ function createAbyssMaterial() {
   const uniforms = {
     uAbNoise: { value: terrainNoiseTexture() },
     uAbTime: atmosphere.uTime,
-    uAbTop: { value: new THREE.Color('#f0d2f2') },
-    uAbMid: { value: new THREE.Color('#8a5cc4') },
-    uAbDeep: { value: new THREE.Color('#2a1060') },
+    uAbTop: { value: new THREE.Color('#e6d4f2') },
+    uAbMid: { value: new THREE.Color('#ac7bdb') },
+    uAbDeep: { value: new THREE.Color('#5a3f9e') },
     uAbSunCol: atmosphere.uSunColor,
+    uAbLevel: { value: 1.1 },
   };
   chainHook(mat, 'abyss', (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -139,6 +144,10 @@ export class AbyssClouds {
   }
 
   update(t, s) {
+    if (typeof t.riftAt === 'function') {
+      this.mesh.visible = false;
+      return;
+    }
     let want = NaN;
     const c0 = Math.floor((s - 400) / CYCLE);
     for (let c = c0; c <= c0 + 1 && Number.isNaN(want); c++) {

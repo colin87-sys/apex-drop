@@ -3,15 +3,19 @@
 //   scene      -> HalfFloat target (MSAA 4x on high), linear HDR
 //   bloom      -> prefilter to 1/2 res (exposure, soft threshold, Karis-weighted 4 taps), dual
 //                 filter downsample chain, tent upsample chain that sums each level back in
-//   shafts     -> (high, chasm/sunset) one quarter-res radial blur of the bright pass toward the
-//                 sun's screen position
+//   shafts     -> (high, only if a biome enables them; all 0 in the toy style) one quarter-res
+//                 radial blur of the bright pass toward the sun's screen position
 //   final      -> ONE pass: bloom + shafts, sun starburst + halo (one scene tap tests the disc),
 //                 exposure, parametric Neutral tone map with a white point (or AgX for
 //                 comparison), split-tone, saturation, contrast/pivot, lift/gamma/gain,
-//                 vignette, light sharpen (high) or FXAA (medium/low), dither, sRGB-ish out
+//                 vignette, light sharpen (off in the toy style) or FXAA (medium/low), ink
+//                 outlines from the scene depth (high 8 + medium 4 neighbour taps, low off),
+//                 dither, sRGB-ish out
 //
-// Draws: high 1 + 4 + 4 + 1 + 1 = 11 (<= 13), medium 1 + 2 + 1 + 1 = 5, low 1.
-// Full-res-equivalent pixels: high ~1.75, medium ~1.39, low 1.0 (budgets: 3.0 / 1.75 / 1.25).
+// Draws: high 1 + 3 + 3 + 1 = 8 (<= 13; + 1 with shafts), medium 1 + 2 + 1 + 1 = 5, low 1.
+// Full-res-equivalent pixels: high ~1.7, medium ~1.39, low 1.0 (budgets: 3.0 / 1.75 / 1.25).
+// The ink adds no pass: the scene target's depth goes to a DepthTexture (resolved from MSAA on
+// high) and the final pass reads it (9 / 5 nearest taps per pixel).
 
 import * as THREE from 'three';
 
@@ -137,6 +141,43 @@ uniform vec3 uSunColor;
 uniform float uSunHalo;  // soft halo around the visible sun
 uniform vec2 uClarity;   // strength, 1 / number of summed levels
 varying vec2 vUv;
+
+#ifdef INK
+// Ink outlines from the scene depth (no extra pass, no normal buffer). 1/z is affine in screen
+// space on any plane, so its second difference is ~0 on flat and gently curved surfaces and
+// large where the surface steps back (silhouettes) or folds away from the camera (convex
+// creases). One-sided (only where the centre is NEARER than its neighbours' average), so the
+// line sits on the front object and is as wide as the tap radius.
+uniform sampler2D tDepth;
+uniform vec4 uInk;       // strength, tap radius (texels), fade start, fade end (view metres)
+uniform vec2 uInkThr;    // edge threshold low, high (relative second difference of 1/z)
+uniform vec2 uNearFar;   // camera near, far
+uniform vec3 uInkCol;    // display-space ink colour
+float invZ(vec2 uv) {
+  float d = texture2D(tDepth, uv).x;
+  return (uNearFar.y - d * (uNearFar.y - uNearFar.x)) / (uNearFar.x * uNearFar.y);
+}
+float inkMask(vec2 uv) {
+  float w0 = invZ(uv);
+  float z0 = 1.0 / w0;
+  if (z0 > uInk.w) return 0.0;
+  vec2 o = uTexel * uInk.y;
+  float wl = invZ(uv - vec2(o.x, 0.0));
+  float wr = invZ(uv + vec2(o.x, 0.0));
+  float wd = invZ(uv - vec2(0.0, o.y));
+  float wu = invZ(uv + vec2(0.0, o.y));
+  float e = max(2.0 * w0 - wl - wr, 2.0 * w0 - wd - wu);
+#ifdef INK_DIAG
+  float wa = invZ(uv + o);
+  float wb = invZ(uv - o);
+  float wc = invZ(uv + vec2(o.x, -o.y));
+  float wdg = invZ(uv + vec2(-o.x, o.y));
+  e = max(e, 0.6 * max(2.0 * w0 - wa - wb, 2.0 * w0 - wc - wdg));
+#endif
+  float k = smoothstep(uInkThr.x, uInkThr.y, e / w0);
+  return k * uInk.x * (1.0 - smoothstep(uInk.z, uInk.w, z0));
+}
+#endif
 
 float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 
@@ -285,6 +326,9 @@ void main() {
   }
   p = p * uGain + uLift * (1.0 - p);
   p = pow(max(p, 0.0), uGammaInv);
+#ifdef INK
+  p = mix(p, uInkCol, inkMask(uv));
+#endif
   // dither against banding in sky gradients
   float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   p += (ign - 0.5) / 255.0;
@@ -374,18 +418,29 @@ export class PostChain {
       uSunColor: { value: new THREE.Vector3(1, 1, 1) },
       uSunHalo: { value: 0 },
       uClarity: { value: new THREE.Vector2(0, 1) },
+      tDepth: { value: null },
+      uInk: { value: new THREE.Vector4(0.85, 1, 80, 300) },
+      uInkThr: { value: new THREE.Vector2(0.04, 0.12) },
+      uNearFar: { value: new THREE.Vector2(0.3, 6000) },
+      uInkCol: { value: new THREE.Vector3() },
     };
+    this.inkWidth = 2.0; // line width in pixels at a 1080-pixel-high buffer
+    // ink #07080c in display space (the final pass works in gamma 2.2 after the grade)
+    this.u.uInkCol.value.set(0x07 / 255, 0x08 / 255, 0x0c / 255);
     this.finalMat = makePass(FINAL, this.u);
     this.toneOverride = null;
+    this.inkOn = false;
     this.scatter = 0.7;
     this.bloomStrength = 0.5;
   }
 
-  /** cfg: { msaa, bloomLevels, bloomToHalf, fxaa, sharpen, shafts } */
+  /** cfg: { msaa, bloomLevels, bloomToHalf, fxaa, sharpen, shafts, ink (0 off, 1 cross, 2 + diagonals) } */
   configure(cfg) {
     this.cfg = cfg;
     const d = this.finalMat.defines;
     for (const k of Object.keys(d)) delete d[k];
+    if (cfg.ink > 0) d.INK = '';
+    if (cfg.ink > 1) d.INK_DIAG = '';
     if (cfg.fxaa) d.FXAA = '';
     if (cfg.sharpen > 0 && !cfg.fxaa) d.SHARPEN = '';
     if (cfg.bloomLevels > 0) d.BLOOM = '';
@@ -393,7 +448,9 @@ export class PostChain {
     if (this.toneOverride === 'agx') d.TONE_AGX = '';
     this.u.uSharpen.value = cfg.sharpen;
     this.finalMat.needsUpdate = true;
-    const changed = cfg.msaa !== this.samples || cfg.bloomLevels !== this.levels || cfg.bloomToHalf !== this.toHalf || !!cfg.shafts !== this.shaftsOn;
+    const ink = cfg.ink > 0;
+    const changed = cfg.msaa !== this.samples || cfg.bloomLevels !== this.levels || cfg.bloomToHalf !== this.toHalf || !!cfg.shafts !== this.shaftsOn || ink !== this.inkOn;
+    this.inkOn = ink;
     this.samples = cfg.msaa;
     this.levels = cfg.bloomLevels;
     this.toHalf = cfg.bloomToHalf;
@@ -402,7 +459,10 @@ export class PostChain {
   }
 
   _dispose() {
-    if (this.sceneRT) this.sceneRT.dispose();
+    if (this.sceneRT) {
+      if (this.sceneRT.depthTexture) this.sceneRT.depthTexture.dispose();
+      this.sceneRT.dispose();
+    }
     for (const t of this.down) t.dispose();
     for (const t of this.up) if (t) t.dispose();
     if (this.shaftRT) this.shaftRT.dispose();
@@ -415,8 +475,16 @@ export class PostChain {
     this._dispose();
     const w = this.size.x;
     const h = this.size.y;
-    this.sceneRT = rt(w, h, { depthBuffer: true, samples: this.samples });
+    let depthTexture = null;
+    if (this.inkOn) {
+      // the ink outlines read the scene depth (resolved from the MSAA buffer on high)
+      depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
+      depthTexture.minFilter = THREE.NearestFilter;
+      depthTexture.magFilter = THREE.NearestFilter;
+    }
+    this.sceneRT = rt(w, h, { depthBuffer: true, samples: this.samples, depthTexture });
     this.sceneRT.texture.name = 'post:scene';
+    this.u.tDepth.value = depthTexture;
     for (let i = 0; i < this.levels; i++) {
       const s = 2 << i;
       this.down.push(rt(Math.ceil(w / s), Math.ceil(h / s)));
@@ -436,6 +504,16 @@ export class PostChain {
     if (w === this.size.x && h === this.size.y && this.sceneRT) return;
     this.size.set(w, h);
     if (this.cfg) this._alloc();
+  }
+
+  /** Ink strength and distance fade (view metres); width stays constant on screen when the
+   *  resolution scale changes (radius in texels follows the buffer height). */
+  setInk(strength, near, far, camera) {
+    const u = this.u;
+    const r = this.inkWidth * (this.size.y / 1080);
+    // below one texel a tap would land on the same texel: keep one texel, lighten the line
+    u.uInk.value.set(strength * Math.min(1, r), Math.max(1, r), near, far);
+    u.uNearFar.value.set(camera.near, camera.far);
   }
 
   _pass(mat, target) {

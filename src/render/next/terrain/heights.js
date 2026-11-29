@@ -4,6 +4,12 @@
 // Inside the sim's lip (|u| <= LIP_U) the height is exactly terrain.groundY(s, u) (re-implemented
 // without the per-call allocation of getChasmInfo, bit-identical: see tests). Outside it each biome
 // adds its own flank landscape on top of the lip edge height; biomes blend by shell weights.
+//
+// Course redesign (PR #7) support, feature-detected: when the terrain has riftAt / voidDepth /
+// deckY, the sim's own (allocation-free) groundY is used inside the lip, flanks sit on the deck
+// edge (deckY) and the Rift's void is cut through the flanks too (its rim can lie beyond the lip),
+// with the flank relief fading out over the corridor floor. The old chasm gaps are then gone.
+// Toy restyle: flanks are a few big, smooth forms (no fine noise octaves).
 
 import { BIOMES, TRACK } from '../../../sim/constants.js';
 import { fbm, ridged, smoothstep, terrace, clamp, lerp } from './noise.js';
@@ -24,8 +30,12 @@ export const B_CHASM = 2;
 export const B_SUNSET = 3;
 const KIND = BIOME_IDS.map((id) => ({ alpine: 0, canyon: 1, chasm: 2, sunset: 3 })[id] ?? 0);
 
-/** Far lateral columns fall towards this height below the lip edge (hazy valley floor). */
-const FAR_FLOOR = -460;
+/**
+ * Far lateral columns dive to this height below the lip edge between 650 m and 1100 m, under the
+ * camera-relative vista (which starts 900 m out): a slow fall made a long shallow intersection
+ * with the vista that read as a staircase seam.
+ */
+const FAR_FLOOR = -700;
 
 export class HeightModel {
   constructor(terrain) {
@@ -34,6 +44,34 @@ export class HeightModel {
     this.ox = ((seed * 7.31) % 97) * 3.1;
     this.oy = ((seed * 3.77) % 89) * 2.3;
     this.w = new Float32Array(4); // scratch biome weights
+    // PR #7 course redesign API (Rift corridor). Feature-detected, never required.
+    this.rift = typeof terrain.riftAt === 'function' && typeof terrain.voidDepth === 'function';
+    this.hasDeck = typeof terrain.deckY === 'function';
+    this.hasFloor = typeof terrain.riftFloor === 'function';
+  }
+
+  /** Rift void depth below the deck at (s, u) (0 without the PR #7 API or outside the Rift). */
+  voidDepth(s, u) {
+    return this.rift ? this.t.voidDepth(s, u) : 0;
+  }
+
+  /** Rift corridor floor depth below the deck at s (0 outside). Allocation-free. */
+  riftFloor(s) {
+    if (!this.rift) return 0;
+    if (this.hasFloor) return this.t.riftFloor(s);
+    const r = this.t.riftAt(s);
+    return r ? r.depth : 0;
+  }
+
+  /** Deck height (ground ignoring any void) at (s, u). */
+  deckY(s, u) {
+    if (this.hasDeck) return this.t.deckY(s, u);
+    return this.groundY(s, u);
+  }
+
+  /** Height of the lip edge the flanks are built on (the deck, without the Rift void). */
+  edgeY(s, side) {
+    return this.rift ? this.deckY(s, side * LIP_U) : this.groundY(s, side * LIP_U);
   }
 
   /** Biome index (into BIOMES) at s, local s and the 55 m blend, without allocation. */
@@ -53,6 +91,7 @@ export class HeightModel {
 
   /** Same arithmetic as MountainTerrain.getChasmInfo(s).depth. */
   chasmDepth(s) {
+    if (this.rift) return 0; // PR #7: the gaps are replaced by the Rift corridor (voidDepth)
     const safeS = Math.max(0, s);
     const pos = safeS % CYCLE;
     const idx = Math.floor(pos / BIOME_LEN) % BIOMES.length;
@@ -72,6 +111,7 @@ export class HeightModel {
   /** Exactly terrain.groundY(s, u). */
   groundY(s, u) {
     const t = this.t;
+    if (this.rift) return t.groundY(s, u);
     return t.baseY(s) + t.crossOffset(s, u) - this.chasmDepth(s);
   }
 
@@ -97,7 +137,7 @@ export class HeightModel {
     const a = Math.abs(u);
     if (a <= LIP_U) return this.groundY(s, u);
     const side = u < 0 ? -1 : 1;
-    const edgeY = this.groundY(s, side * LIP_U);
+    const edgeY = this.edgeY(s, side);
     const d = a - LIP_U;
     const w = this.weights(s);
     let y = 0;
@@ -105,6 +145,15 @@ export class HeightModel {
       const wk = w[k];
       if (wk <= 0) continue;
       y += wk * this.flank(k, s, u, d, side, edgeY, fine);
+    }
+    if (this.rift) {
+      const vd = this.t.voidDepth(s, u);
+      if (vd > 0) {
+        // inside the corridor the canyon walls are the terrain: flank relief fades over the floor
+        const fl = this.riftFloor(s);
+        const open = fl > 0 ? Math.min(1, vd / fl) : 0;
+        return edgeY + y * (1 - open) - vd;
+      }
     }
     return edgeY + y;
   }
@@ -119,7 +168,7 @@ export class HeightModel {
     else if (k === B_CANYON) h = this.canyon(s, dd, side, edgeY, fine, ox, oy);
     else if (k === B_CHASM) h = this.chasm(s, dd, side, fine, ox, oy);
     else h = this.sunset(s, dd, side, fine, ox, oy);
-    if (d > 650) h = lerp(h, FAR_FLOOR, smoothstep(650, 2300, d));
+    if (d > 650) h = lerp(h, FAR_FLOOR, smoothstep(650, 1100, d));
     return h;
   }
 
@@ -127,14 +176,14 @@ export class HeightModel {
     const sx = s + ox + side * 1300;
     const r = smoothstep(0, 8, d);
     // Snow banks rising off the piste, lumpy.
-    let h = Math.min(d, 34) * 0.26 * (0.85 + 0.3 * fbm(sx / 90, d / 60 + oy, 2));
-    // Granite outcrops near the piste (sharp ridged crests), fading out in the forest.
-    const oc = fbm(sx / 38, d / 30 + 3.3, 3);
-    h += smoothstep(0.18, 0.55, oc) * (7 + 9 * fbm(sx / 15, d / 15, 2)) * smoothstep(5, 18, d) * (1 - smoothstep(110, 200, d));
+    let h = Math.min(d, 34) * 0.26 * (0.85 + 0.3 * fbm(sx / 120, d / 80 + oy, 1));
+    // Rounded granite humps near the piste (smooth domes), fading out in the forest.
+    const oc = fbm(sx / 55, d / 42 + 3.3, 2);
+    h += smoothstep(0.18, 0.5, oc) * (7 + 5 * fbm(sx / 40, d / 40, 1)) * smoothstep(5, 18, d) * (1 - smoothstep(110, 200, d));
     // Valley walls: forested slopes rising to ridges.
-    h += smoothstep(26, 430, d) * (150 + 95 * fbm(sx / 420, d / 380 + 7, 3));
-    h += ridged(sx / 220, d / 200 + 1.7, 4) * 70 * smoothstep(90, 380, d);
-    if (fine) h += fbm(sx / 26, d / 22 + oy, 3) * 2.6 * r;
+    h += smoothstep(26, 430, d) * (150 + 95 * fbm(sx / 420, d / 380 + 7, 2));
+    h += (0.5 + 0.5 * fbm(sx / 260, d / 240 + 1.7, 2)) * 70 * smoothstep(90, 380, d);
+    if (fine) h += fbm(sx / 44, d / 36 + oy, 1) * 1.2 * r;
     if (side < 0) {
       // Stream gully along the left flank (water.js follows streamU()).
       const c = this.streamD(s);
@@ -157,8 +206,8 @@ export class HeightModel {
       // Red-rock wall on the left, stepped by world-horizontal bedding.
       let wall = 32 * smoothstep(3, 24, d) + 55 * smoothstep(34, 190, d) + 25 * smoothstep(220, 600, d);
       // the red-rock wall grows out of the snow line over the first 200 m of the canyon
-      wall *= (0.8 + 0.4 * fbm(sx / 140, 2.1, 3)) * (0.25 + 0.75 * smoothstep(0, 200, this.localS(s)));
-      wall += fbm(sx / 30, d / 26, 3) * 5 * r;
+      wall *= (0.8 + 0.4 * fbm(sx / 140, 2.1, 2)) * (0.25 + 0.75 * smoothstep(0, 200, this.localS(s)));
+      wall += fbm(sx / 60, d / 50, 2) * 4 * r;
       const tw = terrace(edgeY + wall + 2.5 * fbm(sx / 55, d / 40 + 5, 2), 9, 0.6) - edgeY;
       h = lerp(wall, tw, 0.3 * smoothstep(4, 14, d));
     } else {
@@ -168,14 +217,14 @@ export class HeightModel {
       // The trail rides a ridge crest: a convex shoulder with rocks and sage rolls off to the rim,
       // so the canyon opens up below instead of hiding behind its own edge.
       const sh = smoothstep(1, rimD, d);
-      let bench = -6 * sh * sh + 1.2 * fbm(sx / 24, d / 20, 3) * r;
-      bench += Math.max(0, ridged(sx / 30, d / 25 + 9, 2) - 0.72) * 6 * smoothstep(3, 8, d) * (1 - smoothstep(rimD, rimD + 4, d));
+      let bench = -6 * sh * sh + 1.0 * fbm(sx / 40, d / 34, 1) * r;
+      bench += Math.max(0, ridged(sx / 40, d / 32 + 9, 1) - 0.72) * 6 * smoothstep(3, 8, d) * (1 - smoothstep(rimD, rimD + 4, d));
       // Cliff edge right off the trail: drop into the canyon, then the far wall rising into mesas.
       const drop = (depth - 6) * smoothstep(rimD, rimD + 22, d);
       const farRise = (depth - 45 + 40 * fbm(sx / 300, 4.4, 2)) * smoothstep(riverD + 50, riverD + 200, d);
       const mesa = smoothstep(0.62, 0.72, ridged(sx / 260, d / 220 + 2.2, 3)) * (70 + 50 * fbm(sx / 90, d / 90, 2)) * smoothstep(riverD + 150, riverD + 260, d);
       let raw = bench - drop + farRise + mesa;
-      if (fine) raw += fbm(sx / 40, d / 34 + 1.1, 3) * 3.2 * smoothstep(rimD, rimD + 20, d);
+      if (fine) raw += fbm(sx / 60, d / 50 + 1.1, 1) * 2.0 * smoothstep(rimD, rimD + 20, d);
       // Bedding: terrace the canyon walls in world Y, keep the river floor smooth.
       const floorMask = 1 - smoothstep(30, 60, Math.abs(d - riverD));
       const tw = terrace(edgeY + raw, 12, 0.8) - edgeY;
@@ -206,18 +255,18 @@ export class HeightModel {
     const gap = this.chasmDepth(s) / 42;
     const r = smoothstep(0, 8, d);
     const wallD = 13 + 6 * fbm(sx / 110, side * 3.3, 2);
-    const wallH = 24 + 16 * fbm(sx / 70, 2.0 + side, 3);
-    let h = 3.2 * smoothstep(0, 9, d) + 2.2 * fbm(sx / 22, d / 18, 3) * r;
+    const wallH = 24 + 16 * fbm(sx / 70, 2.0 + side, 2);
+    let h = 3.2 * smoothstep(0, 9, d) + 1.6 * fbm(sx / 40, d / 30, 1) * r;
     // Ice cliffs on both sides; flat, snowy tops.
     h += wallH * smoothstep(wallD, wallD + 4.5, d);
-    h += fbm(sx / 36, d / 30 + 2, 3) * 5 * smoothstep(wallD + 2, wallD + 14, d);
+    h += fbm(sx / 50, d / 40 + 2, 2) * 4 * smoothstep(wallD + 2, wallD + 14, d);
     // Beyond the tops the world falls into the cloud sea.
     const edge2 = 78 + 26 * fbm(sx / 160, 6.1, 2);
     h -= (wallH + 240) * smoothstep(edge2, edge2 + 32, d);
     // Ice spires and far ridges rising out of the abyss.
-    const sp = ridged(sx / 85, d / 70 + 4.1, 4);
+    const sp = ridged(sx / 95, d / 80 + 4.1, 2);
     h += Math.max(0, sp - 0.5) * 560 * smoothstep(140, 230, d);
-    if (fine) h += fbm(sx / 18, d / 14 + 7, 2) * 1.4 * r;
+    if (fine) h += fbm(sx / 36, d / 28 + 7, 1) * 0.8 * r;
     // Sky-chasm gaps: an open trench between the walls.
     if (gap > 0) {
       const inner = 1 - smoothstep(wallD - 3, wallD + 1.5, d);
@@ -233,17 +282,17 @@ export class HeightModel {
     if (side < 0) {
       h = Math.min(d, 40) * 0.3;
       h += smoothstep(30, 400, d) * (120 + 60 * fbm(sx / 300, 1.3, 2));
-      h += ridged(sx / 200, d / 180 + 6.6, 4) * 90 * smoothstep(90, 400, d);
+      h += ridged(sx / 220, d / 200 + 6.6, 2) * 90 * smoothstep(90, 400, d);
     } else {
       // Right: the valley falls away toward the glacier; a low moraine ridge closes it so the far
       // alpenglow range (vista) stands clear behind it instead of being hidden by a near wall.
       h = Math.min(d, 26) * 0.2;
       h -= 135 * smoothstep(50, 330, d);
-      h += (150 + 50 * fbm(sx / 260, 3.3, 2)) * smoothstep(400, 650, d) * (0.6 + 0.5 * ridged(sx / 210, d / 200, 3));
-      h += ridged(sx / 120, d / 110 + 3.7, 3) * 30 * smoothstep(40, 200, d) * (1 - smoothstep(250, 360, d));
+      h += (150 + 50 * fbm(sx / 260, 3.3, 2)) * smoothstep(400, 650, d) * (0.6 + 0.5 * ridged(sx / 210, d / 200, 2));
+      h += ridged(sx / 140, d / 130 + 3.7, 2) * 30 * smoothstep(40, 200, d) * (1 - smoothstep(250, 360, d));
     }
-    h += smoothstep(0.2, 0.55, fbm(sx / 40, d / 32 + 3.3, 3)) * (6 + 8 * fbm(sx / 15, d / 15, 2)) * smoothstep(6, 20, d) * (1 - smoothstep(110, 200, d));
-    if (fine) h += fbm(sx / 26, d / 22 + oy, 3) * 2.4 * r;
+    h += smoothstep(0.2, 0.5, fbm(sx / 55, d / 42 + 3.3, 2)) * (6 + 5 * fbm(sx / 40, d / 40, 1)) * smoothstep(6, 20, d) * (1 - smoothstep(110, 200, d));
+    if (fine) h += fbm(sx / 44, d / 36 + oy, 1) * 1.2 * r;
     return h;
   }
 

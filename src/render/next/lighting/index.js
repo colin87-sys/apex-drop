@@ -18,8 +18,12 @@
 // the sky's display-referred colours land on screen as authored. Contract: the curve reaches
 // white at `white` (2.5, after exposure), the sky stays below it, the bloom threshold sits just
 // above it, so only the sun and light-source emissives (lifted by `emissive`) bloom.
-// Shader hooks on every lit adopted material: 'rim' (sun back-light + sky edge light) and
-// 'glow' (emissive lift).
+// Toy render style: 'toon' (lighting/toon.js: banded sun ramp, coloured shade, matte specular;
+// opt out with material.userData.noToon), ink outlines from depth in the post chain's final
+// pass (high: 8 taps, medium: 4, low: off), flat grade (no clarity, sharpen, shafts or
+// starburst; bloom kept small and only above the white point = emissives and the sun).
+// Shader hooks on every lit adopted material: 'toon', 'rim' (thin banded sun rim + sky edge
+// light) and 'glow' (emissive lift).
 // Debug: ?greykit=1 turns every adopted material neutral grey (judge the light alone);
 //        ?tonemap=agx swaps the parametric Neutral curve for AgX for comparison.
 
@@ -32,13 +36,15 @@ import { SunShadows } from './shadows.js';
 import { PostChain } from './post.js';
 import { makeDisplayCurve, neutralPeak } from './grade.js';
 import { setDisplayCurve } from '../sky/tonemap.js';
+import { TOON, injectToon } from './toon.js';
 
 const NUM = [
   'contactTint', 'clarity', 'rim', 'rimSky', 'sunIntensity', 'hemiIntensity', 'envIntensity', 'hemiWithEnv', 'exposure', 'shadowSoftness',
   'saturation', 'contrast', 'pivot', 'shadowAmt', 'highAmt', 'balance', 'vignette', 'bloom',
   'bloomThreshold', 'bloomScatter', 'shafts', 'starburst', 'sunHalo', 'white', 'emissive',
+  'toon', 'toonEdge', 'toonEdge2', 'toonMid', 'toonSoft', 'shadeAmt', 'toonSpec', 'ink', 'inkNear', 'inkFar',
 ];
-const COL = ['sunColor', 'hemiSky', 'hemiGround', 'shadowTint', 'highTint', 'vignetteColor'];
+const COL = ['sunColor', 'hemiSky', 'hemiGround', 'shadowTint', 'highTint', 'vignetteColor', 'shade'];
 const VEC = ['lift', 'gamma', 'gain', 'tone'];
 
 function compile(p) {
@@ -77,18 +83,18 @@ uniform vec3 uApexRimSun;
 `;
 const RIM_FRAG = /* glsl */ `
 {
+  // toy rim: a thin band on the silhouette (smoothstep on 1 - N.V, not a soft fresnel glow)
   vec3 rimS = normalize( ( viewMatrix * vec4( uApexRimSun, 0.0 ) ).xyz );
   vec3 rimV = geometryViewDir;
   vec3 rimN = normalize( geometryNormal );
-  float rimF = 1.0 - saturate( dot( rimN, rimV ) );
-  rimF *= rimF;
-  float rimBack = saturate( dot( -rimV, rimS ) * 0.7 + 0.3 );
+  float rimF = smoothstep( 0.5, 0.8, 1.0 - saturate( dot( rimN, rimV ) ) );
+  float rimBack = saturate( dot( -rimV, rimS ) * 0.6 + 0.4 );
   float rimWrap = saturate( dot( rimN, rimS ) * 0.66 + 0.34 );
   float rimUp = ( vec4( rimN, 0.0 ) * viewMatrix ).y;
-  float rimK = rimF * rimBack * rimBack * rimWrap * ( 1.0 - smoothstep( 0.5, 0.85, rimUp ) );
+  float rimK = rimF * rimBack * rimWrap * ( 1.0 - smoothstep( 0.5, 0.85, rimUp ) );
   outgoingLight += uApexRim * rimK * mix( diffuseColor.rgb, vec3( 1.0 ), 0.45 );
-  // sky edge light in every view direction: silhouettes (riders, props) separate from the ground
-  float rimE = rimF * rimF * ( 1.0 - smoothstep( 0.3, 0.8, rimUp ) );
+  // sky-coloured edge light in every view direction: silhouettes separate from the ground
+  float rimE = rimF * ( 1.0 - smoothstep( 0.3, 0.8, rimUp ) );
   outgoingLight += uApexRimSky * rimE * mix( diffuseColor.rgb, vec3( 1.0 ), 0.6 );
 }
 `;
@@ -176,6 +182,7 @@ export class NextLighting {
     for (const m of registry.materials) if (this.greykit) this._grey(m);
     this.shadows = new SunShadows(ctx);
     const rim = (m) => {
+      if (LIT(m) && !m.userData.noToon) chainHook(m, 'toon', injectToon);
       if (LIT(m) && !m.userData.noRim) chainHook(m, 'rim', injectRim);
       if (LIT(m) && !this.greykit) chainHook(m, 'glow', injectGlow);
     };
@@ -238,7 +245,10 @@ export class NextLighting {
     const tier = scaler ? scaler.tier : this.ctx.tier;
     const id = tier.id || 'high';
     const lt = LIGHT_TIERS[id] || LIGHT_TIERS.high;
-    const shafts = !!(scaler ? scaler.knob('lightShafts') : tier.lightShafts);
+    // toy style: shafts are off in every biome (no bloom haze); skip their target unless a biome
+    // turns them back on
+    const anyShafts = Object.values(LIGHT_PARAMS).some((b) => b.shafts > 0);
+    const shafts = anyShafts && !!(scaler ? scaler.knob('lightShafts') : tier.lightShafts);
     const slowFar = !!(scaler && scaler.shed.has('farCascade'));
     const key = `${id}|${shafts}|${slowFar}`;
     if (key === this._tierKey) return;
@@ -252,6 +262,7 @@ export class NextLighting {
       fxaa: lt.fxaa,
       sharpen: lt.sharpen,
       shafts,
+      ink: this.greykit ? 0 : lt.ink,
     });
   }
 
@@ -364,6 +375,19 @@ export class NextLighting {
     // rim / back light from the sun
     RIM.uApexRim.value.set(p.sunColor.r, p.sunColor.g, p.sunColor.b).multiplyScalar(p.rim);
     RIM.uApexRimSky.value.set(p.hemiSky.r, p.hemiSky.g, p.hemiSky.b).multiplyScalar(p.rimSky);
+
+    // toon ramp and coloured shade (lighting/toon.js)
+    TOON.uApexToonKey.value = Math.max(p.sunColor.r, p.sunColor.g, p.sunColor.b) * sunI;
+    TOON.uApexToonBand.value.set(p.toonEdge, p.toonEdge2, p.toonMid, p.toonSoft);
+    TOON.uApexToonAmt.value = p.toon;
+    {
+      const l = Math.max(1e-4, LUMA(p.shade));
+      TOON.uApexToonShade.value.set(p.shade.r / l, p.shade.g / l, p.shade.b / l, this.greykit ? 0 : p.shadeAmt);
+    }
+    TOON.uApexToonSpec.value = p.toonSpec;
+
+    // ink outlines (post.js final pass)
+    this.post.setInk(p.ink, p.inkNear, p.inkFar, this.ctx.camera);
 
     // contact shadow: tinted by the shadowed-sky colour, never neutral grey/black
     if (this.contact && !this.greykit) {
