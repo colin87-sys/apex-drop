@@ -1,13 +1,29 @@
 # Distinct Vehicle Handling — Plan (v2 handling)
 
-Status: plan only, nothing in `src/` is changed by this PR.
-Owner of execution: a later implementation thread.
+Status: implemented behind a test toggle (see "Implementation status" below). The live default is still v1.
 Scope: snowboard, skis and MTB must each feel distinct, mainly through touch gestures. The wingsuit gets small refinements.
 Hard constraints: mobile first (portrait and landscape), 60 Hz fixed-step sim stays deterministic, and 64-player multiplayer keeps working with no protocol break.
 
 Companion file: `plans/vehicle-handling/proto/carve-model.mjs` is a runnable prototype of the new steering model. Every v2 number in section 5.3 comes from it (`node plans/vehicle-handling/proto/carve-model.mjs`).
 
 Related plan: the course/biome redesign thread (branch `claude/project-thread-dy7a68`, `plans/course-redesign/`) owns world-space air, landing grading by slope and kicker geometry. This plan owns input, the ground steering model, the speed economy, air rotation input, and per-vehicle camera, audio and haptics. Section 11 lists the seams between the two.
+
+## Implementation status
+
+Turn it on with `?handling=2` (remembered on the device); `?handling=1` switches back. Default is v1, and the v1 sim is byte-identical to `main` (12 scripted 90 s runs compared, final state identical). v1 also gets no vibration and no audio change.
+
+Built (v2 only):
+- Edge → heading carve model for board, ski and MTB (section 5), with surface multipliers and the slope-aware speed economy.
+- Ski tuck (hold thumb down), board butter pivot spins, board wind-up spins, MTB timed pump (down-flick at touchdown) and moto whip, rail tap = switch-up without a pop, quick taps no longer flash Nitro (160 ms), the stick re-centres at takeoff, no Nitro in the air for ground vehicles.
+- Per-vehicle camera (lead, roll, FOV, MTB chatter, tuck framing), audio (ski hiss, board scrape, MTB ratchet, edge clicks, tuck whoosh), rider lean from the edge, Android haptics, first-ride coach lines.
+- Wingsuit flight rework (added after the plan, at the owner's request): body attitude is rate-limited, the flight path follows it with lag, diving banks speed and climbing spends it, a sustained unpowered climb ends in a clear stall (nose drops until speed recovers), rockets pay for a sustained climb, and the suit banks before it turns. Constants live in `WING_V2`.
+
+Skipped for now (owner's call, high risk or likely annoying):
+- Press-hold-release preload ollie (4.2).
+- Fast cross-flick moves: board slash, MTB drift, ski edge pulse (4.3).
+- MTB second-finger pedal taps (6.3).
+
+Tests: `tests/handling.test.mjs` (carve signatures measured in the real sim, tuck, pump, whip, air rules, wingsuit dive/climb/stall/boost/bank, determinism, pace parity with v1).
 
 ---
 
