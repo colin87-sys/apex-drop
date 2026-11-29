@@ -1,0 +1,452 @@
+# APEX DROP: air tricks that feel pro
+
+This is the plan for how rotation in the air should work so it reads like a professional arcade sports game instead
+of a free-floating toy. It is a plan only; nothing in `src/` changes in this PR.
+
+| File | What it is |
+|---|---|
+| `PLAN.md` | This plan |
+| `RESEARCH.md` | Sources (READ / THIN / FAILED / PRIOR) and what we take from each |
+| `proto/airtime-table.mjs` | Airtime per launch and vehicle with the live sim numbers, today's free-rotation range, and the proposed caps. Output in `proto/airtime-table.txt` |
+
+Related plans and how this one fits:
+
+| Plan | PR | Seam |
+|---|---|---|
+| Vehicle handling v2 (`?handling=2`) | #6 | Owns input, the gesture recognizer, take-off re-anchor, pre-wind, MTB whip and air steering. **This plan replaces its "spin whenever `|steer| > 0.15`" air rule** and builds on its re-anchor, pre-wind and whip work (section 11) |
+| Course redesign | #7 | Owns world-space air and landing **position** grading (sweet / deep / knuckle / flat). This plan owns landing **orientation** grading and combines the two (section 7) |
+| Rider animation (`?anim=2`) | #10 | Owns clips, IK and LOD. This plan defines the trick phases the clips hook into and replaces the proposed 8-bit spin and flip net angles with a trick descriptor (sections 9, 10) |
+| Bots v2 (`?bots=2`) | #8, #9 | Bots pick and land tricks through the same trick module (section 10) |
+| Boss jumps | #11 | 2.7 to 4.7 s airs. Caps scale with airtime, so bosses unlock 1080s and doubles automatically (section 6) |
+
+---
+
+## 0. The short answer
+
+**How do the arcade games do it?** None of them let you rotate freely. They do one of three things:
+
+1. **Set it at takeoff.** Steep holds a trigger on the run-in and releases at the lip; "the longer you hold it, the more
+   they'll spin". Shredders "pre-loads" a spin or flip the same way. SSX pre-winds by holding jump and a direction
+   before the lip. Riders Republic has a separate "rotation preparation" input. This copies real riders, who get their
+   rotation from the takeoff and "cannot change [it] once they are in the air" (Scientific American).
+2. **Hold a direction, get a named trick.** SSX, Amped and 1080 Avalanche spin or flip while you hold the stick, but
+   holding two directions produces a named off-axis trick (rodeo, cork, misty), and the name is built from the counts.
+   You can't wander. A trick still rotating at touchdown crashes.
+3. **Play a committed clip.** skate's flick tricks, Descenders' Superman / Tailwhip / Barspin and Tony Hawk's flip
+   tricks are set animations triggered by a gesture. Once started they play out.
+
+**Can you lock in a spin and then add a flip?** In SSX and Riders Republic, yes, but only as an upgrade into one
+off-axis trick early in the air, and it is drawn as one rotation about a tilted axis, not a spin with a flip stacked
+on. No game lets you reverse a rotation, stop one dead, or start a new one on the way down.
+
+**What about landing?** Every game grades it. Riders Republic's Auto mode "will automatically adjust players' spins and
+flips to complete full rotations cleanly" but pays no landing bonus; its Manual mode grades Bad, Medium and Perfect and
+chains perfects. OlliOlli has a perfect window just before the wheels touch. Steep's "Trick Safety" (on by default)
+refuses tricks you can't land. Descenders has an "In Air Correction" perk that straightens a bad angle.
+
+**What is wrong with ours?** Rotation in APEX DROP is a position you push around with the thumb at a fixed rate, on two
+independent axes, at any time, with an auto-level that drags you back to the nearest legal angle when you let go. It
+can start, stop and reverse. That reads as fake because no rider, and no pro game, moves like that.
+
+**The proposal in one line: the takeoff commits the trick, the hold sets how many, the release finishes it, and the
+landing is graded.** Sections 4 to 8 give the rules and numbers; section 12 lists the decisions for you.
+
+---
+
+## 1. How air rotation works today (measured)
+
+All line numbers are `origin/main`.
+
+- **Free rate rotation on two axes** (`src/sim/game.js` 1094-1111). While `|steer| > 0.15`, `spinDeg += -steer x
+  spinRate x dt`; while `|pitch| > 0.15`, `flipDeg += pitch x flipRate x dt`. Both run at once, from the first tick of the
+  air to touchdown. Rates: board 510 / 460 deg/s, skis 630 / 570, bike 450 / 470.
+- **It can reverse and stop.** Pushing the other way runs the angle back; letting go freezes it.
+- **Spin and steering are the same input** (1071-1074 and 1100). Every sideways correction to line up a landing or a rail
+  is also a spin. PR #6 fixed the take-off leak (re-anchor, B2) but not this.
+- **Auto-level rewinds the trick** (1127-1136). Once you let go, are falling and are below 8.5 m, both angles snap toward
+  the nearest 180 (spin) and 360 (flip) at 460 deg/s. Let go at 80 degrees and the rider visibly un-spins back to 0.
+  Let go at 100 and it spins forward to 180. This is the single most "fake" moment.
+- **Stomp teleports** (1077-1086): `flipDeg = 0` and spin rounded to the nearest 180 in one tick.
+- **Points can be farmed by wiggling** (1102, 1288-1297): `accumSpinDeg += |dSpin|`, so left-right-left wiggles score as
+  a big spin. `flipCount = trunc(accumFlipDeg / 315)`, so 315 degrees counts as a full flip.
+- **Landing barely checks** (1211-1249): spin never crashes ("yaw/air-steering NEVER wipes you out"), flips crash past
+  84 degrees, clean is flip within 44 and spin within 54. Any vehicle may land backwards, including the bike.
+- **Drawn as Euler angles** (`src/render/rider.js` 1636-1644): `rotPivot.rotation.set(flip, spin, bank)` in XYZ order.
+  The flip is applied about the world sideways axis after the spin, so a 90 degree spin plus a flip becomes a barrel
+  roll, and mixed input tumbles on whatever axis the two angles happen to make. There's no cork shape, no tuck, no
+  spotting of the landing.
+- **Too much rotation for the airtime.** `proto/airtime-table.txt`: a board ollie (0.72 s) allows 366 degrees of spin
+  and 330 of flip at the same time; a ski on a normal kicker 788 + 713. Real riders do a 180 off an ollie.
+- **Other riders never rotate.** Bots and remote humans in the air get a wobble pose (`src/render/rivals.js` 622-628),
+  and the snapshot has no trick data (`src/net/multiplayer.js` 304).
+- **Wingsuit grab** spins 540 deg/s while held and decays on release (game.js 1021-1033).
+
+---
+
+## 2. Goals
+
+1. Every air reads as one deliberate trick with a name, a start and a finish.
+2. Rotation never reverses, never stops dead and never starts on the way down.
+3. How much you can do is set by the jump: a small hop is a 180 or a shifty, a kicker is a 540 to 720, a boss is a 1080
+   or a double.
+4. The landing is a moment: the rider stops rotating, spots the landing, and the game grades it.
+5. One thumb on a phone. No trick buttons.
+6. Each vehicle has its own vocabulary (board, skis, bike, wingsuit).
+7. Cheap to send over the network and easy for bots: a trick is a few numbers, not a stream of angles.
+
+Acceptance targets (measured in tests and a phone playtest, section 13):
+
+| Target | Measure |
+|---|---|
+| No reversal | Over a recorded 10-minute run, the angle along the committed axis is monotonic in every air |
+| No late starts | No rotation begins after the commit window (section 4.2) |
+| Readable result | 100% of airs with rotation end in a trick name built from whole units (180 spin, 360 flip) |
+| Feels fair | In a 10-try drill per vehicle, players land what they meant to at least 8 of 10 times in Assisted mode |
+| Landing beat | In PERFECT landings, rotation ends at least 0.1 s before touchdown |
+| Net | A remote rider's rotation matches the local one within 3 degrees at every frame, from one 2-byte descriptor |
+
+---
+
+## 3. The model: commit, count, finish, land
+
+Each ground-vehicle air runs one small state machine. It lives in a new pure module, `src/sim/airTrick.js`, stepped at
+the fixed 60 Hz tick and fully deterministic.
+
+```
+TAKEOFF ──(gesture in the window)──► COMMITTED ──(holding)──► ROTATING ──(release / cap)──► FINISHING ──► SPOTTED ──► TOUCHDOWN
+   │                                                    │                                                   graded
+   └──(no gesture by the end of the window)──► STRAIGHT AIR (grabs, shifty, stomp)                           (section 7)
+```
+
+- **Takeoff.** The lip (or an ollie) starts the air. The sim predicts the airtime from the launch (section 6).
+- **Committed.** The first trick gesture inside the commit window picks the **axis and direction** for the whole air:
+  spin left or right, backflip, frontflip, or one off-axis trick. It can't change afterwards.
+- **Rotating.** While the thumb stays held in that direction, the rider rotates at the vehicle's rate and the **count
+  climbs**: 180, 360, 540 (spins) or 1, 2 (flips). The count is shown live (section 8). It stops climbing at the cap the
+  airtime allows.
+- **Finishing.** Letting go (or hitting the cap) finishes the **current unit** at the same rate, never backwards.
+  Release at 400 degrees and the rider carries on to 540. This replaces auto-level.
+- **Spotted.** The rotation is done. The rider opens up, holds still and looks at the landing. This beat is what makes a
+  trick look landed, and it is what the PERFECT grade checks.
+- **Touchdown.** Graded by orientation (this plan) and by position on the landing (PR #7).
+
+Rotation is a single angle along one axis, `trickAngle`, with an angular velocity that ramps in and out:
+
+- ramp in over 0.10 s (no instant full speed),
+- constant rate while held,
+- on release, continue at the same rate to the next unit boundary, easing out over the last 30 degrees,
+- tuck and open-up (section 4.4) change the rate within limits, never its sign.
+
+`spinDeg` and `flipDeg` are still derived from it every tick, so the HUD, landing checks and old code keep working.
+
+---
+
+## 4. Rules
+
+### 4.1 What a trick can be
+
+| Axis | Board | Skis | Bike | Notes |
+|---|---|---|---|---|
+| Spin (yaw) | frontside / backside 180 to 1440 | left / right 180 to 1620 | 360 and 720 only | Board and skis may land switch (180, 540, 900). The bike lands forwards only (decision D5) |
+| Backflip | 1, 2 | 1, 2 | 1, 2 | Doubles need about 1.4 s or more of air (section 6) |
+| Frontflip | 1 | 1 | 1 | Harder: smaller tolerance, more points |
+| Off-axis | **Cork** (spin tilted 35 degrees, down-diagonal) and **Rodeo** (backside, tilted 55, up-diagonal). Double cork from 900 | **Cork** and **Misty** (forward-tilted). Double cork from 900 | none in v1 (decision D7) | One rotation about a tilted axis. Named from the spin count and the inversions it passes through |
+| Straight air | Shifty, grabs | Shifty, grabs | Set tricks: whip, tabletop, no-hander, superman, can-can, tailwhip, barspin (section 4.6) | What you get with no rotation gesture |
+
+### 4.2 Windows
+
+| Window | Value | Rule |
+|---|---|---|
+| Commit window | From takeoff until 0.30 s, or 35% of predicted airtime if longer | The first trick gesture in it commits. After it closes with no commit, the air is a straight air: grabs, shifty, set clips and stomp only |
+| Pre-commit on the run-in | While the PR #6 preload is armed on the ground | Holding a direction while preloading commits the trick **at the lip**, with no reaction lag. This is our version of Steep's hold-and-release and SSX's pre-wind. PR #6's "wound-up" bonus (×1.25 rate) still applies when the carve matches |
+| Upgrade window | The first 40% of the first unit (0 to 72 degrees of a spin, 0 to 144 of a flip) | Adding the perpendicular direction turns a spin into a cork/rodeo/misty, or a backflip into a rodeo flip. Only once, never after |
+| Release | Any time while rotating | Finishes the current unit forwards. Count is locked |
+| Spot gap | The last 0.12 s before predicted touchdown | Rotation should be finished by here for PERFECT. In Assisted mode the rate is fitted so it is (section 6) |
+| Grab | Any time after the commit window, with a second finger held (PR #6 D2) | Grabs layer on top of rotation (intro / hold / outro clips from PR #10). A grab still held at touchdown is SKETCHY at best |
+| Stomp | Down-flick while falling, once rotation is SPOTTED (or in a straight air) | No more teleport: stomp only adds the slam (vy -34, shockwave, speed). A stomp during rotation is ignored |
+
+### 4.3 What you can't do
+
+- Reverse a rotation. Holding the opposite direction opens the rider up (slows by up to 40%) but never runs it back.
+- Stop a rotation dead. Releasing always finishes the unit you're in.
+- Start rotating after the commit window, or add a second axis after the upgrade window.
+- Earn spin by wiggling. Points come from completed units, not accumulated degrees.
+- Steer sideways at full strength while rotating. While ROTATING, air lateral control drops to 35% of PR #6's value
+  (13.5 m/s scaled by speed); full control returns once SPOTTED, so you can still line up the landing or a rail
+  (decision D6).
+
+### 4.4 Tuck and open-up (shaping, not inventing)
+
+Real riders speed up by tucking and slow down by opening up. On the phone:
+
+- Push the held thumb further out (past 1.5x the full-stick span) = **tuck**: rate ×1.15. The rider pulls in.
+- Pull the thumb back toward centre without letting go, or hold the opposite direction = **open up**: rate ×0.6. The
+  rider extends arms.
+- Both are capped by the fit rule (section 6), so neither can start or reverse a rotation.
+
+### 4.5 Assisted and Pro
+
+Two landing modes, the way Riders Republic does it. Assisted is the default (decision D3).
+
+| | Assisted (default) | Pro |
+|---|---|---|
+| Count cap | Capped to what the airtime allows; the count stops climbing and the readout glows MAX | No cap. You can over-commit and bail |
+| Rate fit | Rate adjusted between ×0.85 and ×1.15 so the trick ends one spot gap before touchdown | Fixed rate; tuck and open-up are yours |
+| Settle | Up to 25 degrees of leftover error corrected in the last 0.2 s (counts as CLEAN, never PERFECT) | Up to 8 degrees |
+| Spin bail | Never; a badly under-rotated spin is SKETCHY | Past 90 degrees off |
+| Flip bail | Only if a flip was committed with less than 60% of its unit possible (rare, the cap prevents it) | Past 60 degrees off |
+| Score | ×1.0 | ×1.15, and PERFECT chains pay (section 7) |
+
+### 4.6 Set tricks (committed clips)
+
+Some tricks are not rotations of the whole rider, they are a body or bike movement with a fixed length. These are
+committed clips, the way Descenders and skate do them:
+
+- **Bike:** a second-finger hold plus the thumb direction picks one (up = no-hander, up-diagonal = tabletop, side =
+  nac-nac / whip, down-diagonal = can-can, down = superman; tailwhip and barspin on a quick out-and-back flick). PR
+  #6's whip detection becomes the whip clip.
+- **Board and skis:** shifty (side flick in a straight air), and the grabs.
+- A set trick starts only if the predicted remaining air is at least the clip length plus 0.1 s. Otherwise the input is
+  ignored (no half-played clip into the ground).
+- One more can be **queued** while one plays (buffer 0.2 s). It starts when the first ends, if it still fits.
+
+### 4.7 Wingsuit
+
+The wingsuit isn't a trick-rotation vehicle. Today's 540 deg/s spin on a held grab becomes:
+
+- **Barrel roll:** a side flick does one committed 360 roll in 0.55 s. One more can be queued. Rolling through a ring
+  or a proximity line pays.
+- The flare, dive and proximity system from PR #6 is unchanged.
+- Swapping out of the wingsuit mid-air starts a ground-vehicle air with the commit window **closed** (a straight air),
+  so a held dive can't turn into a frontflip.
+
+---
+
+## 5. Touch gestures
+
+Built on PR #6's recognizer (`src/input/gestures.js`) and its take-off re-anchor, so a held carve or swipe-jump never
+leaks into a trick.
+
+| Gesture (finger 1, after re-anchor) | In the commit window | After it (straight air) | While rotating |
+|---|---|---|---|
+| Drag left / right past 22 px and hold | Commit spin that way | Shifty (side flick) | Hold = keep counting |
+| Drag up past 22 px and hold | Commit backflip | nothing | Hold = keep counting |
+| Drag down past 22 px and hold | Commit frontflip | Down-flick = stomp | Hold = keep counting |
+| Drag on a diagonal (30 to 60 degrees off an axis) | Commit the off-axis trick (4.1) | nothing | |
+| Add the perpendicular direction | (upgrade window only) spin → cork / rodeo / misty | | |
+| Push further out / pull back | | | Tuck / open up (4.4) |
+| Lift | | | Finish the current unit |
+| Finger 2 hold | | Grab | Grab on top |
+
+- The drag direction is read from the angle of the first 22 px of travel, in 8 sectors, so a slightly diagonal swipe
+  is a clean spin, not a cork. The diagonal sectors are narrower (30 degrees) than the axis sectors (60).
+- Keyboard: arrows commit the same way (two arrows = off-axis), Shift = tuck.
+- Haptics (Android only, PR #6): a light tick per completed unit, a heavier one at SPOTTED.
+- Coach cards (PR #6's first-three-rides system): "SWIPE & HOLD TO SPIN · LET GO TO LAND".
+
+---
+
+## 6. How the jump sets the size
+
+At takeoff the sim predicts the air from the launch: today `h` and `vy` with the known gravity; with PR #7's world-space
+air, a ballistic sample against `groundY` along the line (cheap: about 30 samples once at takeoff, refreshed at the
+commit and every 0.25 s). That gives the **air budget**:
+
+```
+usable = predictedAir - commitLatency(actual) - spotGap(0.12 s)
+capUnits = floor(usable x rate x fitMax(1.15) / unitSize)
+```
+
+With today's launches (`proto/airtime-table.txt`, flat landing at lip height; PR #7's step-down landings only make airs
+longer):
+
+| Launch | Air (board / ski / bike) | Board spin cap | Ski spin cap | Bike spin cap | Flips (all) |
+|---|---|---|---|---|---|
+| Ollie | 0.72 / 0.70 / 0.65 s | 180 | 180 | none | none (flips need 0.9 s) |
+| Roller | 1.03 / 0.95 / 0.92 s | 360 | 360 | none | 1 |
+| Hero roller | 1.18 / 1.10 / 1.05 s | 540 | 540 | 360 | 1 |
+| Kicker | 1.35 / 1.25 / 1.22 s | 540 | 720 | 360 | 1 |
+| Hero kicker | 1.48 / 1.38 / 1.33 s | 720 | 720 | 360 | 1 (ski 2) |
+| Hero kicker, perfect pop | 1.77 / 1.65 / 1.60 s | 720 | 900 | 360 | 2 |
+| Boss (PR #11: 2.7 to 4.7 s) | | 1440 (vehicle max) | 1620 (vehicle max) | 720 (vehicle max) | 2 (max) |
+
+Every boss air already reaches each vehicle's maximum from section 4.1, so on a boss the choice is how big to go and
+whether to add a grab in the spare air, not whether it fits. A rotation that finishes early just spots longer.
+
+So skis out-spin the board on the same kicker (630 vs 510 deg/s, as PR #6 wanted), the board needs a bigger jump for
+the same number, and a perfect pop is worth one more unit. Off-axis tricks use the spin budget with a 10% slower rate
+(corks look heavier).
+
+Kicker shape also adds **lip carry**: a steep lip (PR #7 lip angle over 30 degrees) gives a small automatic backward
+rotation (up to 20 degrees, decays back to level before the spot gap) that a backflip inherits for free and a frontflip
+must overcome (frontflip rate ×0.9 off a steep lip). This is the "jump that curves sharply upward would induce backward
+rotation" effect, and it makes the lip matter without stealing control.
+
+---
+
+## 7. Landing grades and what they pay
+
+Two grades are combined at touchdown: **orientation** (this plan) and **position** (PR #7: sweet, deep, knuckle, flat).
+The result is the worse of the two, and PERFECT needs both.
+
+Orientation is the error between the board / skis / wheels and the landing slope after the settle, plus whether the
+rotation was finished before the spot gap.
+
+| Grade | Orientation | Position (PR #7) | Pays |
+|---|---|---|---|
+| **PERFECT** | Error 8 degrees or less, spotted at least 0.10 s, no grab held | `sweet` | Trick points ×1.25, +0.12 Nitro, per-vehicle landing speed (board +3.5, bike perfect pump, stomp), combo multiplier +1, "STOMPED" text, landing sound and camera punch. Consecutive perfects chain: +10% per link up to +50% (Riders Republic chains perfects) |
+| **CLEAN** | 25 degrees or less (Assisted settle lands here) | `sweet` or `deep` | Trick points ×1.0, today's clean speed effects |
+| **SKETCHY** | Spin 26 to 70, flip 21 to 45, grab held at touchdown, or still rotating at touchdown in Assisted | `knuckle`, or `flat` under 9 m | Trick points ×0.5, speed ×0.88, combo kept but its clock halved, wobble clip |
+| **BAIL** | Pro: spin over 90 or flip over 60. Both modes: a flip over 84 (today's rule) | `flat` over 9 m (PR #7) | No trick points, combo lost, today's wipeout (0.85 s, shield rules), scripted tumble (PR #10 C3) |
+
+Today's 44 / 84 degree checks become these tiers. Tolerances are tighter for frontflips (×0.8) and wider for the bike's
+landing (×1.2) because the bike's suspension absorbs more.
+
+Scoring changes (`src/sim/tricks.js`):
+
+- Points from **completed units** (`spinUnits`, `flipUnits`, `offAxis`), not accumulated degrees.
+- Names from the trick: `BS 540 MELON`, `CORK 720`, `RODEO 540`, `DOUBLE BACKFLIP`, `SWITCH 900`.
+- Off-axis ×1.35 (as today), frontflip ×1.2 over a backflip, switch landing ×1.1.
+- FreshTracker keys on the trick name, so repeating the same trick still goes stale.
+
+---
+
+## 8. Looking right
+
+The rules fix the feel; this section fixes the look. Most of it is renderer work with hooks from PR #10.
+
+- **Quaternions, not Euler angles.** The renderer builds the air orientation as `heading x axisRotation(trickAngle)`,
+  where the axis is the rider's up (spin), the take-off sideways axis (flip), or up tilted by the cork angle
+  (off-axis). One axis per trick, so it can never tumble. Lip carry and the settle are small extra rotations on top.
+- **Body phases** (PR #10 clip slots): pop clip at takeoff; a **compact** pose while rotating (knees up, arms in, more
+  so in a tuck); **open up** over the last 0.2 s (legs extend toward the landing, arms out); **head spot** (the head
+  turns to the landing 0.25 s before touchdown, the BFCM skater reference); then land soft (CLEAN / PERFECT), land hard
+  (big drops), sketchy wobble, or the bail tumble.
+- **Speed curve**: ease in, constant, ease out. The ease-out into the spot is what makes a rotation look "stuck".
+- **Camera**: keep it steady during rotation (don't follow the rider's roll), a small pull-back on big counts, a
+  punch-in on PERFECT. PR #6 owns the camera; these are requests.
+- **HUD**: a small count readout next to the rider while rotating (`360 ... 540 ... MAX`), and the trick name slams on
+  landing with its grade. No meters.
+
+---
+
+## 9. Code changes (for the build phase)
+
+| File | Change |
+|---|---|
+| new `src/sim/airTrick.js` | Pure state machine: `startAir(launch, vehicle, predictedAir)`, `step(dt, gesture, flags)`, `land(slopeAngle)`. State: `phase`, `axis`, `dir`, `offAxisTilt`, `trickAngle`, `omega`, `unitsTarget`, `unitsDone`, `capUnits`, `spotT`, `mode` (assisted / pro). Derives `spinDeg` and `flipDeg` |
+| `src/sim/game.js` `_launchAir`, `_stepAir`, `_finishLanding`, `_awardAirTrick` | Behind `?air=2`: call the module instead of the free rate code (1094-1111), drop auto-level (1127-1136), stomp no longer rewrites angles (1077-1086), lateral control scaled while rotating, landing grade from section 7 |
+| `src/sim/tricks.js` | `scoreAirTrick` takes units and trick type; `formatTrickName` replaces `formatSpinName` |
+| `src/input/gestures.js` (PR #6) | Emits `trickDir` (8-sector), `trickHeld`, `trickReach` (for tuck / open up), `trickRelease`, `flick` |
+| `src/render/rider.js` 1636-1644 | Quaternion air orientation; trick phase drives the pose (and the PR #10 clip layer under `?anim=2`) |
+| `src/render/rivals.js` 622-628 | Remote and bot riders rotate from their trick descriptor (section 10) |
+| `src/ui/hud.js` | Count readout, trick name with grade |
+| `src/sim/constants.js` | `AIR_V2` table: windows, fit range, tolerances, rates (unchanged by default) |
+| `tests/airTrick.test.mjs` | Section 13 |
+
+Feature flag `?air=2`, needs `?handling=2` for the touch gestures (keyboard works on its own). `?air=1` keeps today's
+behaviour so v1 replays and tests stay identical.
+
+---
+
+## 10. Bots and 64-player sync
+
+Committing at takeoff makes both problems easier.
+
+- **The trick is a descriptor, not a stream.** Everything about an air is decided by a few numbers: axis and direction,
+  off-axis tilt, units, the tick it committed, the tick it was released, grab id, and the landing grade. Given the
+  shared launch (`h`, `vy`, which remote clients already get), the whole rotation replays exactly.
+- **Netcode** (seam with PR #10 section 10): instead of spin and flip angles as 8-bit fields at 15 Hz (at 630 deg/s
+  that's 42 degrees between snapshots, which judders), send one 16-bit `trick` field: `axis+dir (3 bits) | offAxis (2) |
+  units (4) | grab (3) | grade (2) | phase (2)`, plus the commit and release tick offsets as one byte each when they
+  change. Old clients ignore it. Remote riders run the same `airTrick` module in replay mode and match within a few
+  degrees.
+- **Bots (PR #9 brain v2)** choose a trick at takeoff from their style profile (trick-greedy bots go for the cap, safe
+  bots one unit under), push it through the same module with a scripted gesture, and their landing roll from the
+  brain's probability table (`kicker: sketchy 0.2, wipe 0.06`) becomes the grade. So you'll see a bot over-commit a 720
+  and wash out, instead of a box wobbling in the air. Cost: one small state struct per bot in the air, no physics.
+- **LOD** (PR #10): T0 and T1 riders get the full quaternion plus clips; T2 baked archetypes rotate the instance matrix
+  by the same quaternion; T3 impostors skip rotation.
+
+---
+
+## 11. Per-vehicle summary
+
+| | Board | Skis | Bike | Wingsuit |
+|---|---|---|---|---|
+| Spin rate (unchanged) | 510 deg/s | 630 | 450 | none |
+| Flip rate (unchanged) | 460 | 570 | 470 | none |
+| Spin unit | 180 (switch OK) | 180 (switch OK) | 360 | none |
+| Off-axis | cork, rodeo, double cork | cork, misty, double cork | none in v1 | none |
+| Set tricks | shifty, 5 grabs | shifty, 5 grabs | whip, tabletop, no-hander, superman, can-can, tailwhip, barspin | barrel roll (queued), flare |
+| Feel | Slow, floaty, big counts need big jumps | Fast, twisty, the spin vehicle | Few rotations, many set tricks, forgiving landing | Rolls and flight lines, no landing grade |
+| From PR #6 kept | pre-wind ×1.25, preload pop | preload pop | whip (now a clip), perfect pump on PERFECT/CLEAN | dive / flare / bank |
+
+---
+
+## 12. Decisions for you
+
+| # | Question | Options | Recommendation |
+|---|---|---|---|
+| D1 | How tricks are decided | (a) Commit at takeoff, hold to count, release to finish (this plan). (b) SSX-style held directions, but no reversing and off-axis drawn as one rotation. (c) Everything is a committed clip (Descenders / Tony Hawk) | **(a).** It fixes the free-floating look completely, works with one thumb, and is the easiest to sync. (b) is closer to today but keeps some wandering |
+| D2 | Can you add a flip after a spin? | Never / once, early, as a cork or rodeo / any time | **Once, in the first 40% of the first unit, as one off-axis trick** |
+| D3 | Landing mode | Assisted only / Assisted default with a Pro toggle (×1.15) / Pro only | **Assisted default, Pro toggle in settings** |
+| D4 | Can a bad spin crash you? | Never / Pro only / both modes | **Pro only.** Assisted makes it SKETCHY, so today's "yaw never wipes you out" promise stays for most players |
+| D5 | Can the bike land backwards? | Yes (today) / no, bike spins in 360s | **No.** It looks wrong and no bike game allows it |
+| D6 | Sideways air control while rotating | Full / 35% / none | **35%**, full again once the trick is spotted |
+| D7 | Off-axis for the bike | None / 360 flatspin on big airs | **None in v1**, revisit after playtest |
+| D8 | Pre-commit on the run-in (hold a direction while preloading) | Yes / no | **Yes** |
+
+---
+
+## 13. Verification
+
+Tests (`tests/airTrick.test.mjs`, the same harness as PR #6's `tests/handling.test.mjs`):
+
+- **T1 Monotonic:** random gesture streams over 1,000 airs, the committed angle never decreases.
+- **T2 Window:** a gesture after the commit window never starts rotation; a perpendicular input after the upgrade
+  window never changes the axis.
+- **T3 Cap:** on each launch in the airtime table, Assisted never commits beyond `capUnits` and always finishes before
+  the spot gap.
+- **T4 Release:** releasing at any angle lands on the next unit boundary, never the previous one.
+- **T5 Wiggle:** alternating left-right input scores no spin.
+- **T6 Grades:** constructed touchdowns hit each grade at the boundaries in section 7, in both modes.
+- **T7 Replay:** a remote replay from the 16-bit descriptor matches the local angle within 3 degrees every frame.
+- **T8 Determinism and v1:** same seed and inputs give the same hash; `?air=1` reproduces today's hash.
+- **T9 Bots:** a 64-rider bench with bots doing tricks stays inside PR #10's LOD budgets.
+
+Phone playtest (portrait and landscape, the person signs off like PR #10 C5):
+
+- 10-try drill per vehicle: "180 off a roller", "540 off a kicker", "backflip", "cork 720 (skis)": land the intended
+  trick 8 of 10 in Assisted.
+- Accidental tricks: fewer than 1 per minute of free riding (rotation committed when the player only steered).
+- A blind A/B with `?air=1` and `?air=2` recordings: which looks like a real game.
+
+---
+
+## 14. Work order
+
+| Phase | What | Exit |
+|---|---|---|
+| 0 | `airTrick.js` with tests T1 to T6, T8; `?air=2` flag; keyboard input; quaternion renderer; scoring by units | Tests pass; v1 hash unchanged |
+| 1 | Touch gestures on PR #6's recognizer; count HUD; Assisted / Pro; landing grades and rewards; stomp rules | Phone drill above |
+| 2 | Per-vehicle sets: bike set-trick clips and queue, wingsuit rolls, off-axis tables, lip carry | Each vehicle's drill |
+| 3 | PR #10 clip hooks (compact, open up, spot, land, wobble, bail); bots through the module; `trick` net field and replay | T7, T9 |
+| 4 | Tuning pass on a phone; make `?air=2` the default with `?handling=2` once you sign off | Playtest targets |
+
+Merge order: phase 0 can land any time. Phase 1 needs PR #6's recognizer merged. Section 7's position half needs PR #7's
+world-space air; until then position counts as `sweet`.
+
+---
+
+## 15. Risks
+
+- **Less freedom can feel like less fun.** Mitigation: the count climbs while you hold, so it still feels like you are
+  doing it; Pro mode removes the caps; the playtest A/B decides.
+- **Swipe direction errors on small phones.** Mitigation: wide axis sectors, narrow diagonals, the 22 px read, and the
+  accidental-trick metric.
+- **Conflict with rail line-ups.** Reduced air steering while rotating could make rail transfers harder. Mitigation:
+  full control once spotted; rail magnet (game.js 1159-1191) unchanged; check the board rail drill in phase 1.
+- **Predicted airtime wrong on odd terrain** (PR #7 step-downs, chasm edges). Mitigation: refresh the prediction every
+  0.25 s; Assisted re-fits the rate within ×0.85 to ×1.15; if it still can't fit, the landing is SKETCHY, never a
+  surprise bail.
