@@ -10,6 +10,11 @@ Files in this folder:
 - `baseline/wingsuit-today-shark.png`, `baseline/wingsuit-today-legacy-rider.png`: today's wingsuit, toy rider and old rider.
 - `proto/wing-membrane.mjs`: a working prototype of the membrane fix (section 9).
 - `proto/wingsuit-membrane-before-after.png`, `proto/wingsuit-membrane-characters.png`: renders of the prototype.
+- `proto/blender-clip/`: a working prototype of the Blender clip pipeline: `author.py` keys a snowboard hard landing in
+  Blender on the shared toy rig and exports `board_land_hard.glb`; `check.html` plays it back on the game's joints
+  (0.004 degrees and 0.01 mm of error) and renders `board_land_hard-strip.png` (section 5.4).
+- `baseline/board-stance-today.png`, `baseline/ingame-board-chase.png`: the snowboard stance today, in the pose harness
+  and in a real run (section 2.5).
 
 Tool added: `tools/preview/rider-poses.html` drives the real `RiderRig.update()` with a stub game state and renders any
 list of `state:view` cells. It becomes the pose-sheet harness for every phase (section 11). Flags: `?toy=1&char=<theme>`,
@@ -47,6 +52,12 @@ for the snowboarder, for some movement and tricks where suitable."
    fabric between the arms and the legs, and the leg wing is hidden inside the trousers (section 9).
 7. Bots and other players never use the toy riders: the 8 nearest are the old procedural units, the rest instanced boxes.
 
+**What the person added (2026-11-30):** use Blender; make every pose and animation correct for its sport; the
+snowboarder must ride **sideways like the BFCM skater**, not face forward; carving, jumping and landing must be proper
+animations; research ski, MTB and wingsuit games the same way; every vehicle must look and move differently, and
+jumps and landings must not share one animation. Decisions: Blender for clips, add the bones needed, scripted tumble for
+crashes, wingsuit fabric in each character's colours, ship behind `?anim=2` first (section 13).
+
 **What this plan does:**
 
 1. **Fix the wingsuit first** (Phase 1, small, independent): a membrane skinned to the shared toy rig, spanning
@@ -56,11 +67,20 @@ for the snowboarder, for some movement and tricks where suitable."
 2. **A layered pose stack** per rider (section 5): base locomotion blended from authored key poses, short baked event
    clips (pop, grabs with intro/hold/outro, landings, grinds, bails, get-up, celebrations), spring secondary motion,
    two-bone IK for feet and hands, then today's body-level spin/flip/lean on top.
-3. **Six more bones, appended** (11 to 17): wrists, ankles and two accessory bones (capes, tails). The Blender scripts
-   already tag hands and feet, so this is a weight-map change and a scripted re-export, not remodelling.
-4. **Clips are data**, authored as sparse key poses in a small in-repo pose editor page, about 45 clips and 35 key
-   poses, roughly 15 KB gzipped. BFCM Skate is the reference for snowboard movement and tricks: same grab names, same
-   intro/hold/outro structure, measured landing timings, mirrored "switch" variants (section 3.2).
+3. **Eight more bones, appended** (11 to 19): chest, wrists, ankles, a root and two accessory bones (capes, tails),
+   plus a small skinned rig per vehicle (wheels, fork, cranks, two separate skis, board flex). The Blender scripts
+   already tag hands and feet, so the rider side is a weight-map change and a scripted re-export, not remodelling.
+4. **Clips are keyframed in Blender** on the shared toy rig plus a small rig per vehicle (board, two skis, bike frame,
+   fork, wheels, cranks), exported as one armature-only `.glb` per vehicle (the way BFCM ships one `clips.glb`), and
+   converted at build time to a compact runtime format. The pipeline is proven (`proto/blender-clip/`). BFCM Skate is
+   the reference for snowboard movement and tricks: same grab names, same intro/hold/outro structure, measured landing
+   timings, mirrored "switch" variants (section 3.2).
+4b. **No shared movement between vehicles.** Each vehicle gets its own clip set: about 30 board, 26 ski, 26 MTB and 20
+   wingsuit clips, plus 10 character celebrations. A snowboard ollie, a ski pop, a bike preload-and-punch and a wingsuit
+   exit are different clips with different timing, and so are the four landings and the four crashes (section 6.0).
+4c. **Sideways snowboard stance done properly:** the board runs down the fall line, hips and shoulders stay across it,
+   the head turns about 70 degrees to look down the hill over the front shoulder, front hand leads. Bots and other
+   players get the same stance (today they ride facing forward with the board across), section 2.5 and 6.1.
 5. **Per-vehicle specs** for idle, ride/carve, tuck, pop, air, grabs, landing, rail, crash and recovery, and
    celebration, for board, skis, MTB and wingsuit (section 6).
 6. **Personality per character** from a style profile (stance, looseness, idle, grab style, celebration, expression
@@ -71,8 +91,7 @@ for the snowboarder, for some movement and tricks where suitable."
 8. **Proof:** pose sheets and timing strips rendered by the harness for every state and character, numeric contact and
    pop tests in `node --test`, a CPU bench, and a phone check (section 11).
 
-**Choices for the person** are in section 13. The main ones: author clips in our own pose editor (recommended) or in
-Blender; add the six bones (recommended); membrane colours from each character's palette (recommended).
+**Decisions** are recorded in section 13 (all five answered on 2026-11-30).
 
 ---
 
@@ -161,6 +180,29 @@ The Blender pipeline already tags geometry with `rig='hand'` and `rig='foot'` (`
 `weights_for`), and today maps those to the elbow and knee. Adding wrist and ankle bones means changing those two
 lines, appending bones in `rig.js`, re-running `export_rig.mjs` and the 11 build scripts.
 
+### 2.5 The snowboard stance today
+
+- **The player's toy rider already stands across the board** in the current code and in the live `/toy/` build
+  (`rider.js` turns the body by `BOARD_YAW - pi/2` when a toy rider is on a board; `baseline/board-stance-today.png`
+  shows the profile from the chase camera). What makes it read as "facing forward":
+  - the head is turned the same way as the body, so from behind you see a helmet side-on, not a rider looking down the
+    hill over the front shoulder;
+  - both arms hang at the sides, the hips and shoulders are square, the knees are nearly straight: there is no front
+    hand leading, no counter-rotation, nothing that says "sideways on a board";
+  - from the chase camera the board is hidden under the body, so the stance is hard to read at all;
+  - in the lobby and on the old non-toy rider the body faces the camera.
+- **Bots and other players do ride facing forward:** the hero units in `rivals.js` turn the body only 0.55 rad (31
+  degrees) on a board and the instanced pack doesn't turn at all, so 30-plus riders on screen face down the hill with
+  the board across their path (`baseline/ingame-board-chase.png`, the magenta rider). That is most of what you see.
+- Section 6.1 specifies the stance; section 10 gives bots and remote riders the same rig and clips.
+
+### 2.6 The vehicle models can't move
+
+The four vehicle `.glb` files are merged by material into one rigid mesh each (`bike_mat_primary`, ... ; no nodes, no
+skins). So the bike's wheels don't turn, the bars don't steer, the cranks don't go round, the two skis are glued
+together (no daffy, no tail cross, no independent edging), and the board can't flex or be grabbed separately from the
+feet except by moving the whole model. Section 5.3 gives each vehicle a small skinned rig.
+
 ---
 
 ## 3. Research and what we take from it
@@ -177,6 +219,12 @@ Full notes in `RESEARCH.md`.
 | GRAIL (indie skate, devlog) | Fully procedural: FABRIK legs with feet parented to the board, Verlet torso and arms for lag and overshoot, a spring on pelvis height for jump/landing bob | Feet locked to the vehicle by IK; spring secondary motion on arms and head; a pelvis spring for absorb |
 | Descenders | Moves are combinations of motions (pump, scrub, whip, manual), not button combos | MTB animation keyed to the same verbs PR #6 adds (pump, whip, pedal) |
 | MotoGP (Climax) | Crash = rider as a sphere plus many short clips strung together to flop the limbs; a shaky low crash camera made it read better than more animation | Bails: tumble the root with simple physics, play short flail clips, and let the camera sell it |
+| Versant (three.js skiing, 2026) | No authored clips: each leg solved from the foot with "one law of cosines per leg, per frame"; each ski seated on its highest contact and pitched to the terrain; poles are a separate hand-to-snow constraint; snowplough to parallel through the fall line; hop with flight and landing absorption | Skis follow the feet (per-ski bones), feet by IK, pole plants as a constraint; procedural base layer under authored event clips |
+| Grand Mountain Adventure (mobile) | Tried realistic, speed-dependent control and crashes from external forces; it "made the game feel random and annoying", so they took "a middle way between realism and fun" | Crashes from clear causes only; readable over realistic |
+| Lonely Mountains: Downhill | Crashing is part of the game, shown as comical physics falls off the bike | MTB bails are funny, quick and separate the rider from the bike |
+| Real snowboarding (Jones carving 101, REI) | Knees and ankles flexed, knees over toes, hips and shoulders in line with the board; carve: roll onto the edge with weight on the front foot, push into both feet at the apex, bend "without folding at the waist"; heelside like "sitting in a chair" | Ride, heelside and toeside poses in 6.1 |
+| Real freestyle skiing (NBC glossary) | Pop = "the extension or snap at the end of the jump"; tuck = knees at 90 degrees to the body; pike = folded at the waist, legs straight; layout = straight; good takeoff: "knees, hips and arms all completely extended"; safety grab = outside of the ski under the binding; moguls: absorb up, extend down | Ski pop, air shapes and grabs in 6.2 |
+| Real MTB jumping (REI, BikeRadar) | Attack position: standing, pedals level, weight central; takeoff: "compress from the hips and keep your chest up", extend at the lip; air: head and core follow "a smooth arc"; landing: both wheels together, arms and legs absorb; manual: "preload and punch", arms straight, hips low over the rear wheel | MTB attack, preload, air and landing in 6.3 |
 | Real wingsuit flying | Flat glide: "arms fully open and aligned with the body", head, shoulders, hips and toes on a line; slow "floaty" = head forward, hips high, knees bent; flare/deploy: chin up, chest arch, knees bent; suits have "two arm wings and one leg wing" | The three flight poses (glide, dive, flare) and the arm-to-leg plus leg-to-leg membrane layout |
 
 ### 3.2 BFCM Skate (`bfcm.shopify.com/skate`): the reference the person asked for
@@ -229,6 +277,7 @@ playing the clips on their rider to render key poses. Copies no data.
 | Contact | Feet within 1.5 cm of the bindings on board and skis, within 2 cm of the pedals on the bike, hands within 2 cm of the grips, in every non-trick state. Grab hand within 4 cm of its grab point at hold |
 | Weight | Soft landing: hip drop at least 25% of leg length by 0.12 s; hard: at least 40% by 0.2 s; recovered by 0.4 s / 0.8 s |
 | No jank | Outside event clips, no joint exceeds 12 rad/s angular speed and no joint changes direction more than twice in 0.25 s (measured over a recorded 60 s run). No pose discontinuity at any state change (C0 continuity tested) |
+| Vehicles differ | No vehicle shares a clip with another. In the "different per vehicle" sheet (section 11), the same moment on two vehicles has silhouette IoU below 0.8; snowboard rides sideways with the head turned down the hill in every on-board state |
 | No added latency | The pose responds on the same frame as the sim event (tested) |
 | Wingsuit | Membrane edges within 1 mm of the limb lines in all test poses; in the top view the membrane covers at least 80% of the wrist-shoulder-hip-ankle area; no fabric on the ground |
 | Character | A blind check: from a 3 s celebration clip in silhouette, testers name the character at least 60% of the time |
@@ -248,51 +297,96 @@ playing the clips on their rider to render key poses. Copies no data.
 4  body              existing rotPivot spin/flip/carve roll/slope; toy squash capped at 8%
 ```
 
-Output: local rotations of the 17 joints plus a hips offset, written to the same `RiderRig` joints the toy skin already
+Output: local rotations of the 19 rider joints and the vehicle bones, plus a root offset, written to the same `RiderRig` joints the toy skin already
 follows. The old procedural body keeps working off the same joints, but nothing is tuned for it any more.
 
 ### 5.2 Files (new, all under `src/render/anim/`, render-only, no sim imports except types)
 
 ```
-anim/pose.js           Pose = Float32Array(17 x 4 quats + 3 hips offset); blend (nlerp), additive, mirror L<->R, masks
-anim/library.js        loads poses/*.json and clips/*.json, precomputes quats, mirror variants on demand
-anim/clipPlayer.js     plays clips: keys with per-key easing, loop/hold windows, intro/hold/outro, crossfades, events
+anim/pose.js           Pose = Float32Array(bones x 4 quats + 3 root offset); blend (nlerp), additive, mirror L<->R, masks
+anim/library.js        loads the per-vehicle clip packs (anim_<vehicle>.bin + .json index), mirror variants on demand
+anim/clipPlayer.js     samples clips (rider bones + vehicle bones), intro/hold/outro windows, crossfades, event marks
 anim/springs.js        critically and under-damped springs (scalar and quat), zero allocation
 anim/ik.js             analytic two-bone IK with pole vector and soft limit; foot/hand roll from target normal
 anim/vehicleMounts.js  contact points per vehicle (bindings, grips, pedals and crank axis, pole tips, grab points)
+anim/vehicleRig.js     poses the vehicle skeleton: wheel spin, steer, crank, suspension, ski edging, board flex
 anim/riderAnimator.js  the stack for one rider: state machine per vehicle -> layers -> joints
 anim/animLite.js       T1 version: base + clips, IK only within 20 m, half-rate beyond 20 m
 anim/personality.js    style profiles per character theme (section 8)
 anim/stateFromGame.js  maps ApexGame fields + events (or a bot / remote record) to animator inputs
-src/render/anim/data/poses/*.json, clips/*.json    authored data
-tools/preview/pose-editor.html                     the authoring page (section 5.4)
+public/assets/anim/anim_board|ski|bike|wing|char.bin + .json    runtime clip packs (built, section 5.4)
+tools/models/blender/anim/rig.py                   builds the authoring rig: toy armature + vehicle armature + IK controls
+tools/models/blender/anim/clips_<vehicle>.py       keyframes every clip for that vehicle (code, reviewable in diffs)
+tools/models/blender/anim/export.py                bakes IK to FK, exports anim_<vehicle>.glb (armature only)
+tools/models/blender/anim/render_sheets.py         renders contact sheets and timing strips in Blender (section 11)
+tools/anim/pack-clips.mjs                          glb -> compact runtime pack, retargeted to the game joints
 ```
 
 `RiderRig.update` keeps its world placement, vehicle, flame and FX code and calls `riderAnimator.update(input, dt)`
 instead of its inline pose block. The old block stays behind a flag until Phase 4 is accepted: `?anim=1` (today) vs
 `?anim=2` (new), defaulting to 2 when toy riders are on.
 
-### 5.3 Skeleton v2 (append-only)
+### 5.3 Skeleton v2 (append-only) and vehicle rigs
 
-`TOY_BONES` grows from 11 to 17: `handL`, `handR` (wrist, child of elbow at the forearm end, `TOY_DIMS.forearm` 0.2),
-`footL`, `footR` (ankle, child of knee at 0.30 down), `acc0`, `acc1` (accessory bones, parent and rest offset set per
-character: Super Shred's cape on `torso`, Rawr's tail on `hips`...). Existing indices 0 to 10 don't move, so old
-`.glb` files still load; parts re-exported with the new weights gain wrist and ankle motion. Bone count stays far below
-WebGL bone-texture limits. The procedural `RiderRig` gets matching child `Object3D`s.
+**Rider:** `TOY_BONES` grows from 11 to 19, appended so the 40 existing `.glb` files keep working:
 
-### 5.4 Authoring: clips are data
+| New bone | Parent | Why |
+|---|---|---|
+| `chest` | `torso` (at about 60% of its height) | Shoulders turn and lean separately from the waist: snowboard counter-rotation, ski angulation (hips in, chest level), bike elbows-out attack. The toy torso is short, so one extra joint is enough |
+| `handL`, `handR` | elbows, at the wrist (`TOY_DIMS.forearm` 0.2) | Gloves orient to grabs, grips and poles |
+| `footL`, `footR` | knees, at the ankle (0.30 down) | Boots stay flat on the board, skis and pedals while the knees bend |
+| `acc0`, `acc1` | per character (Super Shred cape on `chest`, Rawr tail on `hips`, Pirate coat tails...) | Capes, tails, manes, coat tails move |
+| `root` | none (above `hips`) | Whole-body motion in clips (hops, crash tumbles, the hockey stop) without touching `rotPivot` |
 
-- **Key pose:** a JSON object of per-bone Euler angles (degrees, readable) and a hips offset. **Clip:** a list of
-  `{ t, pose, ease }` keys (typically 3 to 6 keys, not 24 fps), a bone mask, loop or hold window, and event marks
-  (`release`, `contact`). Example: `grab_method.json` = intro keys at 0, 0.2, 0.42 s, a hold pose with a "tweak" key,
-  outro keys over 0.35 s.
-- **Editor:** `tools/preview/pose-editor.html` loads a toy rider on a vehicle with the harness renderer, shows sliders
-  and a rotate gizmo per joint, scrubs a clip timeline, overlays the contact targets and the IK result, mirrors L/R, and
-  saves JSON. Claude can author by writing JSON and checking renders; the person can tweak with the mouse.
-- **Why not Blender actions:** the rig is defined in JS and every pose is relative to it; JSON key poses are reviewable
-  in a diff, mirrorable and tiny; a Blender round trip adds an exporter and a second source of truth. Blender stays the
-  tool for skin weights. (Choice C1.)
-- **Size:** about 35 key poses and 45 clips, under 80 KB of JSON, about 15 KB gzipped.
+The re-weighting is small: `lib.py` `weights_for` already tags `hand` and `foot`; tops near the shoulders gain
+`chest`; then the 11 character scripts re-export everything. The procedural `RiderRig` gets matching `Object3D`s.
+
+**Vehicles get their own small skinned rigs** (one mesh, one palette material, one draw call each, like the riders):
+
+| Vehicle | Bones |
+|---|---|
+| Board | `board` (root), `nose`, `tail` (flex for butters and presses, as BFCM's `Front_Bend`/`Back_Bend`) |
+| Skis | `skiL`, `skiR` (each follows its boot; independent edging, crossing, daffies), `poleL`, `poleR` (held in the hands) |
+| Bike | `frame`, `fork` (steer), `wheelF`, `wheelR` (spin), `swingarm` (rear suspension), `crank`, `pedalL`, `pedalR` |
+| Wingsuit | `pack` (jet pack on the chest bone); the membrane is skinned to the rider bones (section 9) |
+
+Vehicle builders (`tools/models/vehicles/*.mjs`, or a Blender port of them) keep each part separate and skin it to its
+bone. Clips animate rider and vehicle bones together, so a tailwhip, a board tweak or a daffy lives in one clip.
+
+### 5.4 Authoring in Blender (decided 2026-11-30)
+
+**Pipeline**, all headless `bpy` 4.2 like the toy models, so a thread can build it and the person can open the `.blend`:
+
+1. `rig.py` builds the authoring scene from `tools/models/blender/toy/rig.json`: the toy armature (same bone names and
+   rest pose as the game), the vehicle armature for the chosen vehicle, the toy character and vehicle meshes for
+   viewing, and **IK controls**: foot targets pinned to the bindings/pedals/skis, hand targets for grips, grab points and
+   pole tips, pole targets for knees and elbows. Animators work with feet locked to the vehicle the way BFCM's rig does
+   (`Leg_IK`, `Hand_IK`).
+2. `clips_<vehicle>.py` keys every clip of that vehicle as code: each key is a pose written in game terms (joint angles
+   as `rider.js` uses them, hips height, IK target offsets) at a frame, with per-key interpolation (Bezier ease, linear,
+   or constant for snappy robot moves). Code keeps clips reviewable in diffs and lets Claude author them; the person can
+   still open the `.blend`, scrub, tweak a key by hand, and the script can read hand edits back (`--import-edits`).
+3. `export.py` bakes the IK to plain bone rotations (24 fps), exports `anim_<vehicle>.glb` with armature only and one
+   action per clip (`board_land_hard`, `board_grab_method_intro`...), like BFCM's single `clips.glb`.
+4. `tools/anim/pack-clips.mjs` (Node) retargets every track onto the game joints, drops redundant keys (error under 0.3
+   degrees), quantises rotations to 16-bit, and writes `anim_<vehicle>.bin` plus a small JSON index (names, durations,
+   loop and hold windows, event marks such as `release` and `contact`). The game never loads Blender's bone frames.
+5. Mirrored variants (goofy riders, switch riding) are generated at load by swapping L/R bones, as BFCM's `__switch`.
+
+**Prototype (done in this PR, `proto/blender-clip/`):** `author.py` builds the toy armature with the existing
+`lib.make_armature()`, keys a 4-key snowboard hard landing from game-space joint angles, and exports
+`board_land_hard.glb` (14 KB, 33 tracks). `check.html` plays it with three.js, retargets it onto the game joints and
+compares with the authored angles: **0.004 degrees and 0.01 mm of maximum error**. It renders the strip below on the
+Shark toy rider. Two pitfalls found and solved: three.js Euler `XYZ` is Blender `ZYX` (rotation order), and a clip
+sampled exactly at its end wraps to frame 0 unless the action is set to play once.
+
+![Blender-authored hard landing on the toy rig](proto/blender-clip/board_land_hard-strip.png)
+
+The strip also shows today's limitation: with no ankle bone, the boots tilt and leave the board as the knees bend. The
+ankle bones and foot IK in skeleton v2 fix that.
+
+**Size estimate:** about 112 clips plus 10 character celebrations; packed at 16-bit with key reduction, about 300 KB
+in total, 60 to 90 KB gzipped, loaded per vehicle on first use (the board pack first).
 
 ### 5.5 Blending rules
 
@@ -333,10 +427,54 @@ WebGL bone-texture limits. The procedural `RiderRig` gets matching child `Object
 
 ## 6. Per-vehicle pose and animation spec
 
-Angles are starting values for the toy rig (degrees, joint local), to be tuned in the editor against the pose sheet.
+Angles are starting values for the toy rig (degrees, joint local), to be tuned in Blender against the pose sheet.
 "Ref" points to the reference behind the choice. IK targets come from `vehicleMounts.js`.
 
+### 6.0 Every vehicle moves differently
+
+Rule: **no clip is shared between vehicles.** Only the layer machinery (springs, IK, blending, face) is shared. Each
+vehicle has its own clip pack, its own timing and its own silhouette for the same moment:
+
+| Moment | Snowboard | Skis | MTB | Wingsuit |
+|---|---|---|---|---|
+| Body orientation | Sideways, across the board, head turned down the hill over the front shoulder | Square to the fall line, facing forward | Standing over the frame, facing forward, hips back | Prone, face down, head up |
+| Base stance | Low and wide, knees and ankles flexed, front hand leads, back hand loose | Ankles and knees flexed, hands forward at hip width, poles angled back | Attack position: pedals level, elbows and knees bent and out | Arms out at shoulder height, legs spread, chest arched |
+| Turning | Heel/toe edge: sit back into heelside, drive knees into toeside, shoulders counter-rotate | Angulation: hips inside, chest level and facing downhill, pole plant at each edge change | Bike leans more than the rider, outside pedal down, inside elbow out, bars steer | Shoulder dip, hip twist, inside arm sweeps back |
+| Speed | Board tuck: low, both hands over the front knee | Egg tuck: chest on thighs, hands in front of the face, poles under the arms | Chest to the bars, elbows out, crank spinning | Dive: arms swept back to the hips, legs together |
+| Jump (pop) | Ollie: weight to the tail, snap the front knee up, then the back; 0.46 s (BFCM Ollie) | Two-footed pop: arms swing forward and up, full extension at the lip, skis together; 0.4 s | Preload and punch: compress from the hips at the face, extend at the lip, chest up; 0.5 s | Exit: dive off the lip head first, then open over 0.4 s |
+| Air | Knees to chest, arms out, the board stays on the feet; grabs bring the board to the hand | Skis together and level, poles out like wings; tuck, pike or layout shapes | Bike floats under the rider, soft arms and legs, head on a smooth arc; whips move the bike, not the rider | Glide, dive and flare poses; rolls and knife edge |
+| Landing | Soft: hips drop 35% by 0.12 s, arms out; hard: 45%, a hand taps the snow | Both skis flat, absorb through ankles and knees, poles out; a hard landing plants both poles ("four-point") | Both wheels together, arms and legs absorb, suspension compresses; pump-perfect shows a sharp extend | Flare, legs swing down, two run-out steps while the suit folds |
+| Sketchy landing | Arms windmill, torso pitches past and back, hand down | Skis splay into a wedge, arms flail, one pole drags | Front wheel washes, a foot comes off a pedal and dabs | Tumble roll and pop up |
+| Crash | Catch an edge: faceplant or backslam, board stays on | "Yard sale": skis cross, faceplant, poles fly up | Over the bars: rider flies, bike tumbles on its own path | Spin-out cartwheel, fabric flapping |
+| Rail | 50-50 or boardslide, arms out | Skis across the rail, upper body down the line | Peg grind standing | Wing skim (low pass over the rail) |
+| Celebration (riding) | Fist pump, point the board's nose up | Pole raised overhead | One hand off the bars, wheelie at the finish | Barrel roll and a wave |
+
+**Clip catalogue** (durations are starting values; `+io` = with intro and outro clips; every clip has a mirrored
+variant generated at load):
+
+| Vehicle | Clips |
+|---|---|
+| Snowboard (about 30) | idle (6 s loop), gate hop, skate-out push (0.9 s loop), ride loop with bumps, carve heel and toe (base poses), board tuck, preload, ollie (0.46), nollie, air neutral, spin wind-up left/right, flip tuck, grabs Indy, Method, Melon, Japan, Tail, Mute, Nose, Stalefish (+io, intros 0.3 to 0.45 s, outros 0.35 s), über one-footer, über rocket air, land soft (0.6), land hard (0.85), land sketchy (0.6), 50-50 (+enter/exit 0.3), boardslide (+enter/exit), nose press, tail press, butter 180, hockey stop (0.8), bail faceplant, bail backslam, get-up (0.35) |
+| Skis (about 26) | idle on poles, ride loop, carve base poses, pole plant L/R (0.25), egg tuck, preload, pop (0.4), air neutral, tuck/pike/layout shapes, grabs Mute, Safety, Screamin Seamen, Daffy, Tail Cross (+io), land soft, land hard (four-point), land sketchy (wedge), rail slide (+enter/exit), switch-up hop, hockey stop with spray, yard-sale bail, get-up |
+| MTB (about 26) | idle with a foot down, attack ride loop, seated pedal loop, standing pedal loop, corner base poses, tuck, preload, punch (0.5), air neutral, whip, tabletop, superman, no-hander, tailwhip (bike bones), moto whip (+io for the held tricks), land, pump-perfect land, land sketchy (foot dab), manual, nose manual (stoppie), peg grind, OTB bail, bike tumble, remount (0.4), finish wheelie |
+| Wingsuit (about 20) | stand with the suit folded, exit dive (0.3) and open (0.4), glide, dive, flare, flare burst, bank L/R, proximity tight, AERO ROLL, KNIFE EDGE, SKY FLARE, COBRA DIVE (+io), wing skim, land flare and run-out (0.6), spin-out bail, recover |
+| Characters (10) | one signature celebration each (1.5 to 2 s) plus an upper-body version (0.8 s), section 8 |
+
 ### 6.1 Snowboard (sideways stance, regular or goofy by character)
+
+**The stance, exactly** (like the BFCM skater, and like real riding):
+
+- The board runs down the fall line; the rider stands across it, toes on one edge and heels on the other. Regular =
+  left foot forward, goofy = right foot forward (set per character, mirrored clips).
+- Feet about 1.3 shoulder-widths apart over the bindings, binding angles "duck" (front +15, back -9 degrees), so the
+  toes splay slightly toward the nose and tail. Ankle bones keep both boots flat on the deck.
+- Hips and shoulders stay roughly in line with the board (across the direction of travel), opening at most 20 to 30
+  degrees toward the nose when riding; the chest bone counter-rotates into turns.
+- **Head turned about 70 degrees toward the nose, looking down the hill over the front shoulder.** This is the single
+  biggest read from the chase camera: you see the side of the body and the visor face looking where it's going.
+- Front arm forward over the nose, slightly bent, at about chest height; back arm relaxed behind the back hip.
+- Knees and ankles flexed, knees over the toes, hips low ("sitting in a chair" on the heelside).
+- Bots and remote riders use the same rig and stance (section 10), replacing today's forward-facing units.
 
 | State | Pose and motion | Drivers, timing | IK | Ref |
 |---|---|---|---|---|
@@ -418,15 +556,15 @@ arms swept back toward the hips, legs closer; flare = chin up, chest arched, kne
 
 ### 7.1 Crash and recovery (no physics engine)
 
-- **Bail:** on `wipeout`, pick one of 4 bail clips from the impact (forward faceplant, backward slam, side roll, wingsuit
-  spin-out). The root (`rotPivot`) gets a simple damped tumble: initial angular velocity from speed and impact
+- **Bail (decided: scripted tumble):** on `wipeout`, pick the vehicle's own bail clip from the impact (board: faceplant
+  or backslam; skis: yard sale; MTB: over the bars with the bike tumbling separately; wingsuit: spin-out). The root (`rotPivot`) gets a simple damped tumble: initial angular velocity from speed and impact
   direction, ground friction, one or two bounces, all render-only, ending face-down or on the back by 0.6 s.
 - **Flail:** limbs get spring impulses on each bounce (arms and legs flop), accessory bones whip. The visor shows `cross`
   eyes, then `sleepy`.
 - **Get-up:** at 0.6 s, a 0.35 s get-up clip (push off the snow, hop back onto the board/skis/bike) blending into the
   ride pose by the time `wipeoutT` ends (0.85 s). The MTB bike tumbles on its own path and the rider remounts.
 - **Camera:** a low, shakier crash framing for 0.5 s sells it cheaply (MotoGP lesson); a seam with the camera owner.
-- **Option for later (C3):** a tiny Verlet ragdoll (17 particles, distance constraints, ground plane) for the local
+- **Option for later (C3):** a tiny Verlet ragdoll (19 particles, distance constraints, ground plane) for the local
   rider only, about 0.05 ms. Not in the first pass.
 
 ### 7.2 Celebrations
@@ -560,6 +698,8 @@ Tiers follow PR #3 section 6 (WS9 owns the remote-rider renderer; this plan prov
 | T2 pack | Others within 220 m | No skeleton. Pre-posed meshes baked at load per vehicle x pose (board ride, board air, ski ride, ski tuck, ski air, bike ride, bike air, wing glide, wing dive: 9 archetypes x 1.5k triangles) with `bakePosedGeometry`, picked per instance; lean and bank by instance matrix | Matrix only, inside WS9's 0.6 ms |
 | T3 impostor | 220 to 600 m | Atlas frames from the T2 archetypes (WS9) | |
 
+- **Stance for everyone:** bots and remote riders on a board ride sideways like the player (today they face forward),
+  through the same rig at T1 and through the sideways board archetypes at T2 and T3.
 - **Bots** are local: their animator inputs come from the bot record (vehicle, mode, `vu`, `h`, `downedT`, and the new
   bot brain's events from PR #9: grabs, sketchy landings, wipeouts).
 - **Remote humans** send 15 Hz state with no mode, grab or trick data. Proposal (seam with the netcode owner): one extra
@@ -579,6 +719,12 @@ Tiers follow PR #3 section 6 (WS9 owns the remote-rider renderer; this plan prov
   sequence into one strip, like the BFCM timeline renders), a silhouette mode, and every character.
 - Each phase attaches before/after sheets per vehicle to its PR, and keeps a golden set in
   `plans/rider-animation/sheets/` that later PRs diff against.
+- **Blender sheets** (`render_sheets.py`): for every clip, a timing strip (8 to 12 frames, side and chase views) of the
+  toy character on its vehicle, rendered in Blender straight from the authoring scene, so clips are reviewed before they
+  reach the game. The browser harness then renders the same clips in-game; both strips go in the PR.
+- **"Different per vehicle" sheet:** one grid with a row per vehicle and a column per moment (ride, turn, tuck, pop,
+  air, land, sketchy, crash, rail, celebrate). Silhouettes in the same column must differ (IoU below 0.8). This is the
+  check for "they all move the same".
 
 ### 11.2 Tests (`node --test`, every commit)
 
@@ -619,15 +765,18 @@ not". The perf overlay shows the animator's ms.
 
 ---
 
-## 13. Choices for the person
+## 13. Decisions (answered by the person on 2026-11-30)
 
-| # | Choice | Options | Recommendation |
-|---|---|---|---|
-| C1 | How clips are authored | (a) JSON key poses in our own pose-editor page; (b) Blender actions exported as glTF | (a): diffable, tiny, mirrorable, and the person can tweak in the browser |
-| C2 | Skeleton v2 | (a) append wrist, ankle and 2 accessory bones and re-export all 40 toy parts; (b) keep 11 bones | (a): without ankles the boots can't stay flat on the board, without wrists grabs look stiff, without accessory bones capes and tails can't move |
-| C3 | Crashes | (a) authored bails + root tumble + limb springs; (b) also a small Verlet ragdoll for the local rider | (a) now, (b) only if crashes still feel canned after Phase 7 |
-| C4 | Wingsuit colours | (a) membrane from each character's palette; (b) one fixed teal/coral livery for everyone | (a): matches the character; the jet pack stays the shared design |
-| C5 | Rollout | (a) behind `?anim=2`, default on with toy riders once Phase 4 passes; (b) replace in place | (a), as with `?toy=1` and `?handling=2` |
+| # | Question | Decision |
+|---|---|---|
+| C1 | How clips are authored | **Blender.** Clips keyed in Blender on the shared rig (scripted, openable `.blend`), exported per vehicle, packed for runtime (section 5.4). The in-browser pose editor is dropped; the browser harness stays for in-game checks |
+| C2 | Skeleton | **Add the bones needed:** chest, wrists, ankles, root, two accessory bones (11 to 19), plus vehicle rigs (section 5.3) |
+| C3 | Crashes | **Scripted tumble:** authored bail clips per vehicle + root tumble + limb springs (section 7.1). No ragdoll engine |
+| C4 | Wingsuit colours | **Each character's colours** for the membrane; the jet pack stays the shared design |
+| C5 | Rollout | **Behind `?anim=2`** first, default later once the person signs off on a phone |
+
+Still open, no answer needed to start: whether characters mix regular and goofy stances (the plan assumes a mix by
+personality, section 8).
 
 ---
 
@@ -636,14 +785,14 @@ not". The perf overlay shows the animator's ms.
 | Phase | Work | Gate |
 |---|---|---|
 | 1 | **Wingsuit membrane** (section 9): membrane module from the prototype, new flight pose in `rider.js` (toy only), pack-only `wingsuit.glb`, palette rows, billow shader, fold on the ground | Section 9.4 gates 1 to 4; the person's phone check |
-| 2 | Foundation: `src/render/anim/` pose, clip player, springs, `stateFromGame`, harness `anim=2`; port today's poses as data (parity sheet) | Parity sheet matches today within 2 degrees; tests green |
-| 3 | Skeleton v2 + IK: bones, Blender weights, re-export, `vehicleMounts`, foot and hand IK, toy ski poles | Contact tests; sheets show flat boots and hands on grips |
-| 4 | Base locomotion for all 4 vehicles: idle, ride, carve, tuck, pedal; pose editor page | Section 4 targets for these states; critic pass; then `?anim=2` default with toy riders |
-| 5 | Air: pop, air, grabs (all 20 grabs on 5 pose ids + wing tricks), über, landing soft/hard/sketchy, anticipation | Landing timing tests; critic pass on air sheets and timing strips |
+| 2 | Foundation: Blender authoring rig (`rig.py`, IK controls), `export.py`, `pack-clips.mjs`, Blender sheet renderer; `src/render/anim/` pose, clip player, springs, `stateFromGame`, harness `anim=2` | Round-trip test (Blender angles vs game joints under 0.05 degrees); tests green |
+| 3 | Skeleton v2 + vehicle rigs + IK: rider bones, Blender weights, re-export of the 40 parts, vehicle skeletons (board flex, two skis and poles, bike wheels/fork/crank/swingarm), foot and hand IK | Contact tests; sheets show flat boots, separate skis, turning wheels, hands on grips |
+| 4 | Base locomotion for all 4 vehicles, each its own clips: idle, ride, carve, tuck, pedal; the sideways snowboard stance with the head down the hill | Section 4 targets; side-by-side sheet of the 4 vehicles' ride/carve/tuck shows 12 distinct poses; critic pass; the person's phone check of `?anim=2` |
+| 5 | Air, per vehicle (own pop, air, landing clips for each of the 4): pop, air, grabs (all 20 grabs on 5 pose ids + wing tricks), über, landing soft/hard/sketchy, anticipation | Landing timing tests; critic pass on air sheets and timing strips |
 | 6 | Rail, butter/manual, pipe | Critic pass |
 | 7 | Crash and recovery, crash camera seam | No snap at recovery (C0 test); critic on strips |
 | 8 | Personality: 10 style profiles, signature celebrations, accessory springs, faces, lobby | Blind character test (section 4) |
-| 9 | LOD: `animLite` for T1, T2 baked archetypes incl. membrane, bot events, optional net field | 63-rider bench within budget; `pack63` shot |
+| 9 | LOD: `animLite` for T1, T2 baked archetypes incl. membrane and sideways board stance for bots and remote riders, bot events, optional net field | 63-rider bench within budget; `pack63` shot |
 | 10 | Polish loop with the person on a phone | Person's sign-off |
 
 Phase 1 can start immediately and ship on its own. Phases 2 to 4 are the core; 5 to 8 can run in parallel once 4 is in.
@@ -656,7 +805,15 @@ Phase 1 can start immediately and ship on its own. Phases 2 to 4 are the core; 5
   edge test covers the trick poses; if needed, add mid-patch helper weights or switch the membrane to a vertex-shader
   Coons patch fed by 7 bone points (same look, no skin weights).
 - **Toy proportions limit poses:** the big helmet blocks deep tucks and the short arms barely reach the board. Grab
-  clips move the board to the hand more than the hand to the board (as BFCM does), and the editor shows contact live.
+  clips move the board to the hand more than the hand to the board (as BFCM does), and the Blender authoring rig shows hand-to-board contact live.
+- **Blender in the toolchain:** authoring needs Blender (4.x, run headless from scripts) on the machine that changes
+  clips; the game only loads the packed output, so players and CI without Blender are unaffected. Clips stay
+  scriptable (`clips/*.py` plus specs), so changes are reviewable as text, and the round-trip test catches an Euler or
+  axis mix-up (both bit the prototype: wrong Euler order gave 40 degrees of error, a looping mixer 20 degrees on the
+  last key).
+- **Clip count:** about 112 vehicle clips plus 10 celebrations is a lot of keying. Mitigations: mirrored switch/goofy
+  variants are generated, not authored; grabs share an intro/hold/outro template per vehicle; the critic pass ranks
+  which clips matter most so the first playable set (ride, carve, tuck, pop, land soft/hard, bail per vehicle) comes first.
 - **Re-export churn:** skeleton v2 touches all 40 toy parts. The scripts are deterministic; the sheet-compare tool
   (`tools/models/toy/sheet_compare.py`) re-checks silhouettes.
 - **Over-animation hurts control:** every player action responds on the same frame; celebrations are upper-body only and
