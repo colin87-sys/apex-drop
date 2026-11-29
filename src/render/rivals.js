@@ -1,19 +1,19 @@
-// APEX DROP — Lightweight 3D Animated Rival Pack (Pooled 4-Rider Riders-Republic Mass Race Pack)
+// APEX DROP — Hybrid LOD + GPU-Instanced Rival Pack Renderer (Sustains 32–64 Bots at 60fps on Mobile WebGL!)
 
 import * as THREE from 'three';
 import { createRadialGlowTexture } from './textures.js';
 
-const RIVAL_PALETTES = [
-  { name: 'LIME', jacket: 0x38f57b, accent: 0x10291a, glow: 0x38f57b },
-  { name: 'MAGENTA', jacket: 0xff2e93, accent: 0x2b0d1e, glow: 0xff2e93 },
-  { name: 'COBALT', jacket: 0x00d4ff, accent: 0x0a2333, glow: 0x00d4ff },
-  { name: 'GOLD', jacket: 0xffc400, accent: 0x302306, glow: 0xffc400 },
+const HERO_POOL_SIZE = 8;
+const MAX_INSTANCES = 64;
+
+const DEFAULT_PALETTES = [
+  0x38f57b, 0xff2e93, 0x00d4ff, 0xffc400,
+  0xff6b2b, 0xb967ff, 0x10e88a, 0xff4d6d,
 ];
 
 function createDeltaWingGeometry() {
   const geo = new THREE.BufferGeometry();
   const verts = new Float32Array([
-    // Top airfoil surface (left & right delta panels)
     0, 0.04, -0.75,
     -1.25, -0.02, 0.65,
     0, 0.02, 0.55,
@@ -34,28 +34,43 @@ export class RivalPackView {
     scene.add(this.root);
 
     this._initSharedAssets();
-    this.pool = RIVAL_PALETTES.map((pal) => this._buildRivalUnit(pal));
+    // Tier 1: 8 detailed animated Hero LOD units (dynamically bound to the 8 closest visible bots)
+    this.pool = Array.from({ length: HERO_POOL_SIZE }, (_, i) =>
+      this._buildRivalUnit(DEFAULT_PALETTES[i % DEFAULT_PALETTES.length])
+    );
+
+    // Tier 2: 4 GPU-Instanced draw calls for ALL remaining visible pack bots (up to 64!)
+    this._initInstancedPack();
+
+    // Reusable scratch objects (zero per-frame GC allocation)
+    this._dummy = new THREE.Object3D();
+    this._tmpColor = new THREE.Color();
+    this._visibleBuf = [];
   }
 
   _initSharedAssets() {
     this.geos = {
-      torso: new THREE.CylinderGeometry(0.24, 0.19, 0.58, 8),
+      torso: new THREE.CylinderGeometry(0.24, 0.19, 0.58, 7),
       shoulder: new THREE.BoxGeometry(0.56, 0.18, 0.24),
       legs: new THREE.BoxGeometry(0.34, 0.62, 0.22),
       arm: new THREE.BoxGeometry(0.11, 0.44, 0.11),
-      helmet: new THREE.SphereGeometry(0.21, 10, 8),
+      helmet: new THREE.SphereGeometry(0.21, 8, 7),
       visor: new THREE.BoxGeometry(0.32, 0.11, 0.14),
       pack: new THREE.BoxGeometry(0.26, 0.34, 0.14),
       board: new THREE.BoxGeometry(0.46, 0.06, 2.08),
       ski: new THREE.BoxGeometry(0.14, 0.05, 2.02),
       skiPole: new THREE.CylinderGeometry(0.015, 0.012, 1.15, 5),
       bikeFrame: new THREE.BoxGeometry(0.14, 0.54, 1.32),
-      bikeWheel: new THREE.TorusGeometry(0.36, 0.075, 6, 12),
+      bikeWheel: new THREE.TorusGeometry(0.36, 0.075, 6, 10),
       bikeBar: new THREE.BoxGeometry(0.76, 0.065, 0.065),
       wing: createDeltaWingGeometry(),
       jetPod: new THREE.CylinderGeometry(0.075, 0.09, 0.46, 6),
-      chevron: new THREE.ConeGeometry(0.38, 0.62, 3),
+      chevron: new THREE.ConeGeometry(0.34, 0.56, 3),
       shadow: new THREE.PlaneGeometry(2.1, 2.8),
+      // Compact LOD geometries for GPU-instanced pack bots
+      instBody: new THREE.BoxGeometry(0.48, 0.72, 0.32),
+      instDark: new THREE.BoxGeometry(0.34, 0.85, 0.26),
+      instGear: new THREE.BoxGeometry(0.44, 0.16, 1.95),
     };
 
     this.mats = {
@@ -76,7 +91,44 @@ export class RivalPackView {
     this.shadowTex = createRadialGlowTexture('rgba(12, 22, 42, 0.68)', 'rgba(12, 22, 42, 0)');
   }
 
-  _buildRivalUnit(pal) {
+  _initInstancedPack() {
+    const whiteMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.42,
+      metalness: 0.1,
+    });
+    const darkMat = new THREE.MeshStandardMaterial({
+      color: 0x182030,
+      roughness: 0.65,
+      metalness: 0.12,
+    });
+    const gearMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.35,
+      metalness: 0.2,
+    });
+    const wingMat = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.35,
+      metalness: 0.15,
+      side: THREE.DoubleSide,
+    });
+
+    this.instTorso = new THREE.InstancedMesh(this.geos.instBody, whiteMat, MAX_INSTANCES);
+    this.instLegsHead = new THREE.InstancedMesh(this.geos.instDark, darkMat, MAX_INSTANCES);
+    this.instGear = new THREE.InstancedMesh(this.geos.instGear, gearMat, MAX_INSTANCES);
+    this.instWing = new THREE.InstancedMesh(this.geos.wing, wingMat, MAX_INSTANCES);
+
+    for (const im of [this.instTorso, this.instLegsHead, this.instGear, this.instWing]) {
+      im.count = 0;
+      im.frustumCulled = false;
+      im.castShadow = false;
+      im.receiveShadow = false;
+      this.root.add(im);
+    }
+  }
+
+  _buildRivalUnit(initialColor) {
     const root = new THREE.Group();
     root.scale.setScalar(1.18);
     root.visible = false;
@@ -89,31 +141,29 @@ export class RivalPackView {
     rotPivot.add(bodyPivot);
 
     const jacketMat = new THREE.MeshStandardMaterial({
-      color: pal.jacket,
-      emissive: pal.accent,
-      emissiveIntensity: 0.25,
+      color: initialColor,
+      emissive: initialColor,
+      emissiveIntensity: 0.16,
       roughness: 0.4,
       metalness: 0.08,
     });
     const wingMat = new THREE.MeshStandardMaterial({
-      color: pal.jacket,
-      emissive: pal.glow,
-      emissiveIntensity: 0.3,
+      color: initialColor,
+      emissive: initialColor,
+      emissiveIntensity: 0.24,
       roughness: 0.36,
       metalness: 0.15,
       side: THREE.DoubleSide,
     });
-    const markerMat = new THREE.MeshBasicMaterial({ color: pal.glow });
+    const markerMat = new THREE.MeshBasicMaterial({ color: initialColor });
 
-    // Stylized athletic rider silhouette
+    // Stylized athletic rider silhouette (castShadow = false for mobile 60fps headroom)
     const legs = new THREE.Mesh(this.geos.legs, this.mats.pants);
     legs.position.y = 0.46;
-    legs.castShadow = true;
     bodyPivot.add(legs);
 
     const torso = new THREE.Mesh(this.geos.torso, jacketMat);
     torso.position.y = 1.04;
-    torso.castShadow = true;
     bodyPivot.add(torso);
 
     const shoulders = new THREE.Mesh(this.geos.shoulder, jacketMat);
@@ -132,33 +182,27 @@ export class RivalPackView {
       bodyPivot.add(arm);
     }
 
-    // Helmet + reflective visor
     const helmet = new THREE.Mesh(this.geos.helmet, this.mats.helmet);
     helmet.position.set(0, 1.54, -0.02);
-    helmet.castShadow = true;
     bodyPivot.add(helmet);
 
     const visor = new THREE.Mesh(this.geos.visor, this.mats.visor);
     visor.position.set(0, 1.54, -0.17);
     bodyPivot.add(visor);
 
-    // 4 lightweight vehicle silhouettes (swapped cleanly per rival.vehicle)
+    // 4 lightweight vehicle silhouettes
     const vehicles = {};
 
-    // 1. Snowboard
     const boardGroup = new THREE.Group();
     const boardMesh = new THREE.Mesh(this.geos.board, jacketMat);
     boardMesh.position.y = 0.08;
-    boardMesh.castShadow = true;
     boardGroup.add(boardMesh);
     vehicles.board = boardGroup;
 
-    // 2. Twin-Tip Skis
     const skiGroup = new THREE.Group();
     for (const side of [-1, 1]) {
       const ski = new THREE.Mesh(this.geos.ski, jacketMat);
       ski.position.set(side * 0.18, 0.07, 0);
-      ski.castShadow = true;
       skiGroup.add(ski);
 
       const pole = new THREE.Mesh(this.geos.skiPole, this.mats.whiteStripe);
@@ -168,11 +212,9 @@ export class RivalPackView {
     }
     vehicles.ski = skiGroup;
 
-    // 3. Downhill MTB Bike
     const bikeGroup = new THREE.Group();
     const frame = new THREE.Mesh(this.geos.bikeFrame, jacketMat);
     frame.position.set(0, 0.54, 0);
-    frame.castShadow = true;
     bikeGroup.add(frame);
 
     const handlebar = new THREE.Mesh(this.geos.bikeBar, this.mats.metal);
@@ -189,7 +231,6 @@ export class RivalPackView {
     }
     vehicles.bike = bikeGroup;
 
-    // 4. Rocket Wingsuit
     const wingGroup = new THREE.Group();
     const airfoil = new THREE.Mesh(this.geos.wing, wingMat);
     airfoil.position.set(0, 1.05, 0.05);
@@ -207,19 +248,19 @@ export class RivalPackView {
       rotPivot.add(v);
     }
 
-    // Floating overhead downward chevron marker so rivals read clearly from 80m uphill!
+    // Floating overhead chevron marker (clean & subtle so pack stays readable)
     const marker = new THREE.Mesh(this.geos.chevron, markerMat);
-    marker.rotation.x = Math.PI; // point downward toward rival
-    marker.position.y = 3.1;
+    marker.rotation.x = Math.PI;
+    marker.position.y = 3.05;
     root.add(marker);
 
-    // Individual ground shadow blob (shares shadowTex & geometry)
+    // Individual ground shadow blob (only for 8 closest Hero LOD bots)
     const shadow = new THREE.Mesh(
       this.geos.shadow,
       new THREE.MeshBasicMaterial({
         map: this.shadowTex,
         transparent: true,
-        opacity: 0.6,
+        opacity: 0.58,
         depthWrite: false,
       })
     );
@@ -235,6 +276,10 @@ export class RivalPackView {
       wheels,
       marker,
       shadow,
+      jacketMat,
+      wingMat,
+      markerMat,
+      lastColor: null,
       leanSmooth: 0,
       tumblePhase: 0,
     };
@@ -245,17 +290,69 @@ export class RivalPackView {
     const time = (game && game.time) || 0;
     const stepDt = Math.min(dt || 0.016, 0.05);
 
+    if (!game || !game.terrain || rivals.length === 0) {
+      for (let i = 0; i < this.pool.length; i++) {
+        this.pool[i].root.visible = false;
+        this.pool[i].shadow.visible = false;
+      }
+      this.instTorso.count = 0;
+      this.instLegsHead.count = 0;
+      this.instGear.count = 0;
+      this.instWing.count = 0;
+      return;
+    }
+
+    // 1. Gather visible rivals within [-28m, +280m], filtering out camera-obstructing cone
+    const vis = this._visibleBuf;
+    vis.length = 0;
+    for (let i = 0; i < rivals.length; i++) {
+      const r = rivals[i];
+      const relS = r.s - game.s;
+      if (relS < -28 || relS > 280) continue;
+
+      // Camera sightline protection: never let a bot directly block the camera-to-player cone!
+      const h = r.h || 0;
+      if (
+        relS > -6.5 &&
+        relS < 2.2 &&
+        Math.abs(r.u - game.u) < 1.35 &&
+        Math.abs(h - (game.h || 0)) < 1.8
+      ) {
+        continue;
+      }
+
+      const distSq = relS * relS + (r.u - game.u) * (r.u - game.u);
+      vis.push({ r, distSq, relS });
+    }
+
+    // Sort closest first so the 8 nearest bots always get full Hero LOD meshes
+    vis.sort((a, b) => a.distSq - b.distSq);
+
+    const heroCount = Math.min(HERO_POOL_SIZE, vis.length);
+
+    // 2. Render Tier 1: Hero LOD (up to 8 nearest bots)
     for (let i = 0; i < this.pool.length; i++) {
       const unit = this.pool[i];
-      const r = rivals[i];
-
-      if (!r || !game.terrain || r.s < game.s - 35 || r.s > game.s + 280) {
+      if (i >= heroCount) {
         unit.root.visible = false;
         unit.shadow.visible = false;
         continue;
       }
 
+      const { r } = vis[i];
       unit.root.visible = true;
+
+      // Dynamically sync unit colors (zero allocation)
+      const colVal = r.color || DEFAULT_PALETTES[r.id % DEFAULT_PALETTES.length];
+      if (unit.lastColor !== colVal) {
+        unit.lastColor = colVal;
+        this._tmpColor.set(colVal);
+        unit.jacketMat.color.copy(this._tmpColor);
+        unit.jacketMat.emissive.copy(this._tmpColor);
+        unit.wingMat.color.copy(this._tmpColor);
+        unit.wingMat.emissive.copy(this._tmpColor);
+        unit.markerMat.color.copy(this._tmpColor);
+      }
 
       const h = r.h || 0;
       const wp = game.terrain.toDeckWorld(r.s, r.u, h);
@@ -263,7 +360,7 @@ export class RivalPackView {
       const groundWp = game.terrain.toWorld(r.s, r.u, 0);
       const baseY = chasm.inChasm ? wp.y : groundWp.y + h;
       const downed = (r.downedT || 0) > 0;
-      const bounceY = downed ? Math.abs(Math.sin(time * 10 + i)) * 0.65 : 0;
+      const bounceY = downed ? Math.abs(Math.sin(time * 10 + r.id)) * 0.65 : 0;
 
       unit.root.position.set(wp.x, baseY + bounceY, wp.z);
 
@@ -271,22 +368,25 @@ export class RivalPackView {
       const slopePitch = h <= 0.25 && !chasm.inChasm ? Math.atan2(game.terrain.baseYSlope(r.s), 1) : 0;
       unit.root.rotation.set(0, headingYaw, 0);
 
-      // Toggle active vehicle silhouette
       const veh = r.vehicle && unit.vehicles[r.vehicle] ? r.vehicle : 'board';
       unit.vehicles.board.visible = veh === 'board';
       unit.vehicles.ski.visible = veh === 'ski';
       unit.vehicles.bike.visible = veh === 'bike';
       unit.vehicles.wing.visible = veh === 'wing';
 
-      // Smooth carving lean from lateral velocity or steer input
+      if (veh === 'bike' && unit.wheels) {
+        const spin = (r.speed || 35) * stepDt * 2.2;
+        unit.wheels[0].rotation.z -= spin;
+        unit.wheels[1].rotation.z -= spin;
+      }
+
       const rawSteer =
         typeof r.steer === 'number'
           ? Math.max(-1, Math.min(1, r.steer))
-          : Math.max(-1, Math.min(1, (r.vu || 0) / 14));
+          : Math.max(-1, Math.min(1, (r.vu || 0) / 12));
       unit.leanSmooth += (rawSteer - unit.leanSmooth) * Math.min(1, stepDt * 10);
 
       if (downed) {
-        // Dramatic spinning tumble after a Takedown!
         unit.tumblePhase += stepDt * 13.5;
         unit.rotPivot.rotation.set(
           unit.tumblePhase * 1.15,
@@ -299,31 +399,30 @@ export class RivalPackView {
         const inAir = h > 0.35 || r.mode === 'air' || chasm.inChasm;
         const isWing = veh === 'wing';
 
-        unit.marker.visible = true;
-        unit.marker.position.y = (isWing && inAir ? 2.45 : 3.15) + Math.sin(time * 5.2 + i * 1.7) * 0.22;
-        unit.marker.rotation.y = time * 2.2 + i;
+        // In Mass Drop, keep chevrons only on the 4 closest bots so screen stays clean!
+        unit.marker.visible = !game.massDrop || i < 4;
+        if (unit.marker.visible) {
+          unit.marker.position.y = (isWing && inAir ? 2.45 : 3.05) + Math.sin(time * 5.2 + r.id * 1.7) * 0.2;
+          unit.marker.rotation.y = time * 2.2 + r.id;
+        }
 
         if (isWing && inAir) {
-          // Prone aerodynamic wingsuit glide posture
           unit.bodyPivot.rotation.set(-1.12, 0, 0);
           const pitch = Math.max(-0.32, Math.min(0.32, (r.vy || 0) * 0.03));
           unit.rotPivot.rotation.set(pitch, 0, -unit.leanSmooth * 0.65);
         } else if (inAir) {
-          // Stylish tucked air posture
           unit.bodyPivot.rotation.set(-0.36, veh === 'board' ? 0.45 : 0, unit.leanSmooth * 0.16);
           unit.rotPivot.rotation.set(
-            -0.2 + Math.sin(time * 6 + i) * 0.12,
+            -0.2 + Math.sin(time * 6 + r.id) * 0.12,
             -unit.leanSmooth * 0.28,
             -unit.leanSmooth * 0.34
           );
         } else {
-          // Aggressive high-speed carving stance
           unit.bodyPivot.rotation.set(-0.22, veh === 'board' ? 0.55 : 0, 0);
           unit.rotPivot.rotation.set(slopePitch, -unit.leanSmooth * 0.24, -unit.leanSmooth * 0.42);
         }
       }
 
-      // Update ground shadow blob
       if (chasm.inChasm) {
         unit.shadow.visible = false;
       } else {
@@ -331,8 +430,87 @@ export class RivalPackView {
         unit.shadow.position.set(groundWp.x, groundWp.y + 0.09, groundWp.z);
         const altFade = Math.max(0.15, 1 - h / 16);
         unit.shadow.scale.setScalar(0.85 + h * 0.05);
-        unit.shadow.material.opacity = altFade * 0.62;
+        unit.shadow.material.opacity = altFade * 0.58;
       }
+    }
+
+    // 3. Render Tier 2: GPU-Instanced Pack LOD (all remaining visible bots in 4 draw calls!)
+    let instIdx = 0;
+    let wingIdx = 0;
+    const dummy = this._dummy;
+
+    for (let i = heroCount; i < vis.length && instIdx < MAX_INSTANCES; i++) {
+      const { r } = vis[i];
+      const h = r.h || 0;
+      const wp = game.terrain.toDeckWorld(r.s, r.u, h);
+      const chasm = game.terrain.getChasmInfo(r.s);
+      const baseY = chasm.inChasm ? wp.y : game.terrain.toWorld(r.s, r.u, 0).y + h;
+
+      const headingYaw = -Math.atan2(game.terrain.centerXSlope(r.s), 1);
+      const lean = Math.max(-0.5, Math.min(0.5, -(r.vu || 0) * 0.032));
+      const isWing = r.vehicle === 'wing';
+      const isBike = r.vehicle === 'bike';
+
+      this._tmpColor.set(r.color || DEFAULT_PALETTES[r.id % DEFAULT_PALETTES.length]);
+
+      // Colored torso/jacket
+      dummy.position.set(wp.x, baseY + (isWing ? 1.05 : 1.22), wp.z);
+      dummy.rotation.set(isWing ? -1.1 : -0.18, headingYaw, lean);
+      dummy.scale.set(1.18, 1.18, 1.18);
+      dummy.updateMatrix();
+      this.instTorso.setMatrixAt(instIdx, dummy.matrix);
+      this.instTorso.setColorAt(instIdx, this._tmpColor);
+
+      // Dark legs + helmet silhouette
+      dummy.position.set(wp.x, baseY + (isWing ? 0.95 : 0.72), wp.z);
+      dummy.rotation.set(isWing ? -1.1 : 0, headingYaw, lean * 0.8);
+      dummy.scale.set(1.15, 1.15, 1.15);
+      dummy.updateMatrix();
+      this.instLegsHead.setMatrixAt(instIdx, dummy.matrix);
+
+      // Ground gear (board/ski/bike)
+      dummy.position.set(wp.x, baseY + (isBike ? 0.45 : 0.12), wp.z);
+      dummy.rotation.set(0, headingYaw, lean * 0.6);
+      if (isWing) {
+        dummy.scale.set(0.001, 0.001, 0.001);
+      } else if (isBike) {
+        dummy.scale.set(0.65, 3.2, 0.88);
+      } else {
+        dummy.scale.set(1.15, 1.0, 1.15);
+      }
+      dummy.updateMatrix();
+      this.instGear.setMatrixAt(instIdx, dummy.matrix);
+      this.instGear.setColorAt(instIdx, this._tmpColor);
+
+      // Wingsuit delta wing (only pushed to instWing when bot is flying!)
+      if (isWing && wingIdx < MAX_INSTANCES) {
+        dummy.position.set(wp.x, baseY + 1.18, wp.z);
+        dummy.rotation.set(-0.12, headingYaw, lean * 1.4);
+        dummy.scale.set(1.22, 1.22, 1.22);
+        dummy.updateMatrix();
+        this.instWing.setMatrixAt(wingIdx, dummy.matrix);
+        this.instWing.setColorAt(wingIdx, this._tmpColor);
+        wingIdx++;
+      }
+
+      instIdx++;
+    }
+
+    this.instTorso.count = instIdx;
+    this.instLegsHead.count = instIdx;
+    this.instGear.count = instIdx;
+    this.instWing.count = wingIdx;
+
+    if (instIdx > 0) {
+      this.instTorso.instanceMatrix.needsUpdate = true;
+      if (this.instTorso.instanceColor) this.instTorso.instanceColor.needsUpdate = true;
+      this.instLegsHead.instanceMatrix.needsUpdate = true;
+      this.instGear.instanceMatrix.needsUpdate = true;
+      if (this.instGear.instanceColor) this.instGear.instanceColor.needsUpdate = true;
+    }
+    if (wingIdx > 0) {
+      this.instWing.instanceMatrix.needsUpdate = true;
+      if (this.instWing.instanceColor) this.instWing.instanceColor.needsUpdate = true;
     }
   }
 }

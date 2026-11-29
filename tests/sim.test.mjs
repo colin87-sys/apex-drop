@@ -678,4 +678,49 @@ test('Long Exclusive Sport Zones offer varied 5-move pools, Butter/Turbo pads, a
   assert.ok(freeridePads.length >= 1, `Open Freeride must include Snowboard Butter Pads, got ${freeridePads.length}`);
 });
 
+test('Mass Drop mode spawns 32/64-rider packs, auto-swaps vehicles by zone, tracks live racePos, and protects against unfair pack crashes', () => {
+  const g32 = new ApexGame({ seed: 2026, vehicle: 'board', massDrop: true, packSize: 32 });
+  assert.equal(g32.totalRiders, 32);
+  assert.equal(g32.rivals.length, 31, '32-rider Mass Drop should spawn 31 bots');
+  assert.ok(g32.racePos >= 20 && g32.racePos <= 32, `Player starts back in the pack, got POS ${g32.racePos}`);
+
+  // 64-rider Mega Drop
+  const g64 = new ApexGame({ seed: 2026, vehicle: 'ski', massDrop: true, packSize: 64 });
+  assert.equal(g64.totalRiders, 64);
+  assert.equal(g64.rivals.length, 63, '64-rider Mega Drop should spawn 63 bots');
+
+  // Verify bots auto-swap to zone exclusive sport (bike in bike_downhill, wing in wing_corridor)
+  g32.rivals[0].s = 1200; // inside bike_downhill (1100..1680)
+  g32.rivals[1].s = 1900; // inside wing_corridor (1680..2520)
+  g32.rivals[1].h = 0;
+  stepFrames(g32, 30, {});
+  assert.equal(g32.rivals[0].vehicle, 'bike', 'Bot in Downhill MTB zone should auto-swap to bike');
+  assert.equal(g32.rivals[1].vehicle, 'wing', 'Bot in Wingsuit Sky Corridor should auto-swap to wing');
+  assert.ok(g32.rivals[1].h > 2.0, `Bot in Wingsuit Sky Corridor should fly airborne, got h=${g32.rivals[1].h}`);
+
+  // Verify live racePos updates all the way to 1ST PLACE and emits raceMilestone
+  g32.s = 4000; // overtake entire pack
+  const milestoneEvs = stepFrames(g32, 2, {});
+  assert.equal(g32.racePos, 1, 'Player ahead of all bots should be 1ST place');
+  assert.equal(g32.bestRacePos, 1);
+  assert.ok(milestoneEvs.some((e) => e.type === 'raceMilestone' && e.pos === 1), 'Reaching 1st place should emit raceMilestone');
+
+  // Verify non-lethal pack bump cooldown never removes shields
+  const shieldsBefore = g32.shields;
+  g32.rivals[2].s = g32.s + 0.4;
+  g32.rivals[2].u = g32.u + 0.4;
+  g32.rivals[2].h = g32.h;
+  g32.rivals[2].downedT = 0;
+  stepFrames(g32, 2, {});
+  assert.equal(g32.shields, shieldsBefore, 'Mass Drop pack brush must never cause wipeout or shield loss');
+  assert.ok(g32.bumpCooldownT > 0, 'Mass Drop pack bump should activate brief cooldown against chain-yeeting');
+
+  const summary = g32.getSummary();
+  assert.equal(summary.massDrop, true);
+  assert.equal(summary.totalRiders, 32);
+  assert.equal(summary.bestRacePos, 1);
+  assert.ok(summary.racePos >= 1 && summary.racePos <= 2);
+});
+
+
 

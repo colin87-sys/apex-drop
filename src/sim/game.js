@@ -32,6 +32,8 @@ export class ApexGame {
   constructor(opts = {}) {
     this.seed = opts.seed || 1337;
     this.startVehicle = opts.vehicle && VEHICLES[opts.vehicle] ? opts.vehicle : 'board';
+    this.massDrop = Boolean(opts.massDrop);
+    this.packSize = Math.max(5, Math.min(64, Math.floor(opts.packSize || 32)));
     this.terrain = new MountainTerrain(this.seed);
     this.course = new CourseGenerator(this.terrain, this.seed);
     this.fresh = new FreshTracker(4);
@@ -39,9 +41,15 @@ export class ApexGame {
     this.reset(this.startVehicle, this.seed);
   }
 
-  reset(vehicleId = this.startVehicle, seed = this.seed) {
+  reset(vehicleId = this.startVehicle, seed = this.seed, opts = {}) {
     this.seed = seed;
     this.startVehicle = VEHICLES[vehicleId] ? vehicleId : 'board';
+    if (opts && opts.massDrop !== undefined) {
+      this.massDrop = Boolean(opts.massDrop);
+    }
+    if (opts && opts.packSize !== undefined) {
+      this.packSize = Math.max(5, Math.min(64, Math.floor(opts.packSize)));
+    }
     this.terrain = new MountainTerrain(this.seed);
     this.course = new CourseGenerator(this.terrain, this.seed);
     this.fresh.reset();
@@ -152,11 +160,17 @@ export class ApexGame {
     this._liveCallSeq = 0;
     this.liveCallsCompleted = 0;
 
-    // Rival Pack Simulation
+    // Rival Pack Simulation (Solo 4-Rival or Riders Republic-style Mass Drop 32/64)
     this.rivals = [];
     this.rivalsOvertaken = 0;
     this.rivalsTakedown = 0;
+    this.totalRiders = this.massDrop ? this.packSize : RIVAL_ROSTER.length + 1;
+    this.racePos = this.totalRiders;
+    this.bestRacePos = this.totalRiders;
+    this._prevRacePos = this.totalRiders;
+    this.bumpCooldownT = 0;
     this._initRivals();
+    this._updateRacePosition();
 
     // Slalom Gates tracking
     this.slalomStreak = 0;
@@ -1595,26 +1609,104 @@ export class ApexGame {
   }
 
   _initRivals() {
-    const startOffsets = [38, 68, 102, 138];
-    const startLanes = [-7.2, 6.2, -3.5, 8.2];
-    this.rivals = RIVAL_ROSTER.map((spec, idx) => ({
-      id: spec.id,
-      name: spec.name,
-      vehicle: spec.vehicle,
-      color: spec.color,
-      s: startOffsets[idx],
-      u: startLanes[idx],
-      h: 0,
-      speed: 34 + idx * 2.2,
-      laneTargetU: startLanes[idx],
-      overtaken: false,
-      downedT: 0,
-    }));
+    if (!this.massDrop) {
+      const startOffsets = [38, 68, 102, 138];
+      const startLanes = [-7.2, 6.2, -3.5, 8.2];
+      this.rivals = RIVAL_ROSTER.map((spec, idx) => ({
+        id: spec.id,
+        name: spec.name,
+        vehicle: spec.vehicle,
+        baseVehicle: spec.vehicle,
+        color: spec.color,
+        s: startOffsets[idx],
+        u: startLanes[idx],
+        h: 0,
+        vu: 0,
+        speed: 34 + idx * 2.2,
+        laneTargetU: startLanes[idx],
+        tier: idx / Math.max(1, RIVAL_ROSTER.length - 1),
+        overtaken: false,
+        downedT: 0,
+      }));
+      return;
+    }
+
+    // Riders Republic-style MASS DROP starting pack (31 or 63 bots = 32 or 64 total riders!)
+    const botCount = Math.max(4, this.packSize - 1);
+    const callsigns = [
+      'KAI', 'NOVA', 'BLITZ', 'VEX', 'ASH', 'ROK', 'JET', 'ZED',
+      'NYX', 'ACE', 'FLUX', 'SOL', 'RUSH', 'KIRA', 'MAV', 'ECHO',
+      'TORQ', 'ZANE', 'LYRA', 'DRIFT', 'APEX', 'PULSE', 'VIBE', 'STRIX',
+    ];
+    const palette = [
+      '#38f57b', '#ff2e93', '#00d4ff', '#ffc400', '#ff6b2b', '#b967ff',
+      '#10e88a', '#ff4d6d', '#38bdf8', '#facc15', '#fb923c', '#e879f9',
+    ];
+    const vehPool = ['board', 'ski', 'bike', 'board', 'ski'];
+    const maxU = TRACK.halfWidth - 2.4;
+
+    this.rivals = [];
+    for (let idx = 0; idx < botCount; idx++) {
+      // Normalized skill tier: 0 = tailender near start gate, 1 = elite frontrunner
+      const tier = idx / Math.max(1, botCount - 1);
+      // Stagger pack densely ahead from s = -6m (beside/behind start) up to +360m
+      // Denser in the first 140m so the opening drop feels like an electric stampede!
+      const curve = Math.pow(tier, 1.32);
+      const jitter = (((idx * 73 + this.seed * 17) % 100) / 100 - 0.5) * 9.0;
+      const startS = -6 + curve * 360 + jitter;
+      // Golden-ratio lateral distribution so bots fan across the full mountain width cleanly
+      const frac = ((idx * 0.61803398875 + (this.seed % 19) * 0.05) % 1 + 1) % 1;
+      let startU = (frac * 2 - 1) * maxU;
+      // Keep immediate spawn lane around player (s in [-4, 14], |u| < 2.2) clear on frame 0
+      if (Math.abs(startS) < 12 && Math.abs(startU) < 2.4) {
+        startU = startU >= 0 ? 3.2 : -3.2;
+      }
+
+      const baseVeh = vehPool[(idx + this.seed) % vehPool.length];
+      const zoneInfo = this.terrain.getZoneInfo(Math.max(0, startS));
+      const startVeh = zoneInfo.zone && zoneInfo.zone.exclusive ? zoneInfo.zone.exclusive : baseVeh;
+
+      this.rivals.push({
+        id: idx,
+        name: `${callsigns[idx % callsigns.length]}-${String(idx + 1).padStart(2, '0')}`,
+        vehicle: startVeh,
+        baseVehicle: baseVeh,
+        color: palette[idx % palette.length],
+        s: startS,
+        u: startU,
+        h: startVeh === 'wing' ? 6.2 + (idx % 5) * 1.1 : 0,
+        vu: 0,
+        speed: 32 + tier * 15,
+        laneTargetU: startU,
+        tier,
+        overtaken: startS < 0,
+        downedT: 0,
+      });
+    }
+  }
+
+  _updateRacePosition() {
+    let ahead = 0;
+    for (let i = 0; i < this.rivals.length; i++) {
+      if (this.rivals[i].s > this.s) ahead++;
+    }
+    this.racePos = 1 + ahead;
+    if (this.racePos < this.bestRacePos) {
+      this.bestRacePos = this.racePos;
+    }
   }
 
   _stepRivals(dt, prevS) {
+    if (this.bumpCooldownT > 0) {
+      this.bumpCooldownT = Math.max(0, this.bumpCooldownT - dt);
+    }
+
+    const isMass = this.massDrop;
+    const maxU = TRACK.halfWidth - 2.2;
+
     for (let i = 0; i < this.rivals.length; i++) {
       const r = this.rivals[i];
+      const prevRivalS = r.s;
       const chasm = this.terrain.getChasmInfo(r.s);
 
       if (r.downedT > 0) {
@@ -1623,46 +1715,87 @@ export class ApexGame {
         r.s += r.speed * dt;
         r.h = Math.max(0, r.h - 10 * dt);
       } else {
-        // Dynamic rubber-band pacing so there's constant exciting Mass-Race traffic around player!
-        const biomeInfo = this.terrain.getBiomeInfo(r.s);
+        const biomeInfo = this.terrain.getBiomeInfo(Math.max(0, r.s));
+        const zoneInfo = this.terrain.getZoneInfo(Math.max(0, r.s));
+        const zone = zoneInfo.zone;
         const relS = r.s - this.s;
-        let targetSpeed = 35 + i * 2.1 + (biomeInfo.tier - 1) * 3;
-        if (relS > 95) targetSpeed *= 0.85;
-        else if (relS < -12) targetSpeed = Math.max(targetSpeed, this.speed * 0.82);
 
-        r.speed += (targetSpeed - r.speed) * Math.min(1, dt * 2.5);
+        // Pacing model
+        let targetSpeed;
+        if (isMass) {
+          // Tiered Mass Race peloton: tailenders ~33-38, midfield ~39-47, frontrunners ~48-57 m/s
+          const tierPace = 33.5 + r.tier * 21.5 + (biomeInfo.tier - 1) * 2.4;
+          const wave = Math.sin(this.time * 0.45 + r.id * 1.1) * 2.2;
+          targetSpeed = tierPace + wave;
+          // Gentle elastic pacing at extremes so frontrunners remain catchable and top-3 pressure stays alive
+          if (relS > 220) targetSpeed *= 0.84;
+          else if (r.tier > 0.86 && relS < -35 && relS > -180) {
+            targetSpeed = Math.max(targetSpeed, this.speed * 0.96);
+          }
+        } else {
+          // Classic 4-rival rubber-band pacing
+          targetSpeed = 35 + i * 2.1 + (biomeInfo.tier - 1) * 3;
+          if (relS > 95) targetSpeed *= 0.85;
+          else if (relS < -12) targetSpeed = Math.max(targetSpeed, this.speed * 0.82);
+        }
+
+        r.speed += (targetSpeed - r.speed) * Math.min(1, dt * 2.4);
         r.s += r.speed * dt;
 
-        // Smooth lane-switching across the 3-lane track
-        const phase = Math.floor((this.time + i * 1.7) / 3.2);
-        const targetLaneIdx = (phase + i + this.seed) % 3;
-        r.laneTargetU = TRACK.laneX[Math.abs(targetLaneIdx)];
-        r.u += (r.laneTargetU - r.u) * Math.min(1, dt * 2.6);
-        r.u = clamp(r.u, -TRACK.halfWidth + 2, TRACK.halfWidth - 2);
-
-        // Adapt height & vehicle visually over chasms or kickers
-        if (chasm.inChasm || (chasm.upcomingDist !== null && chasm.upcomingDist < 20)) {
-          r.vehicle = 'wing';
-          r.h += (7.2 - r.h) * Math.min(1, dt * 5);
+        // Smooth carving across mountain width
+        const prevU = r.u;
+        if (isMass) {
+          const phase = Math.floor((this.time * 0.85 + r.id * 1.37) / 2.8);
+          const hash = Math.sin(phase * 12.9898 + r.id * 78.233 + this.seed) * 43758.5453;
+          const norm = (hash - Math.floor(hash)) * 2 - 1;
+          r.laneTargetU = norm * (maxU - 0.6);
+          r.u += (r.laneTargetU - r.u) * Math.min(1, dt * 1.9);
         } else {
-          r.vehicle = RIVAL_ROSTER[i].vehicle;
+          const phase = Math.floor((this.time + i * 1.7) / 3.2);
+          const targetLaneIdx = (phase + i + this.seed) % 3;
+          r.laneTargetU = TRACK.laneX[Math.abs(targetLaneIdx)];
+          r.u += (r.laneTargetU - r.u) * Math.min(1, dt * 2.6);
+        }
+        r.u = clamp(r.u, -maxU, maxU);
+        r.vu = dt > 0 ? (r.u - prevU) / dt : 0;
+
+        // Zone-aware multi-sport vehicle switching & altitude (Riders Republic signature!)
+        if (chasm.inChasm || (chasm.upcomingDist !== null && chasm.upcomingDist < 22)) {
+          r.vehicle = 'wing';
+          const glideH = 6.6 + (r.id % 5) * 0.95;
+          r.h += (glideH - r.h) * Math.min(1, dt * 5);
+        } else if (isMass && zone && zone.exclusive === 'wing') {
+          r.vehicle = 'wing';
+          const skyH = 5.5 + (r.id % 6) * 1.35 + Math.sin(this.time * 1.4 + r.id) * 1.1;
+          r.h += (skyH - r.h) * Math.min(1, dt * 4);
+        } else {
+          if (isMass && zone && zone.exclusive) {
+            r.vehicle = zone.exclusive;
+          } else {
+            r.vehicle = r.baseVehicle || (RIVAL_ROSTER[i] ? RIVAL_ROSTER[i].vehicle : 'board');
+          }
+
+          // Only check nearby course features for bots within visual range (huge CPU win for 64 bots!)
           let targetH = 0;
-          for (const feat of this.course.features) {
-            if (r.s >= feat.s && r.s <= feat.sEnd && Math.abs(r.u - feat.u) < 3.2) {
-              if (feat.type === 'rail') targetH = feat.height;
-              else if (feat.type === 'kicker') {
-                const t = clamp((r.s - feat.s) / feat.length, 0, 1);
-                targetH = t * t * feat.lipHeight;
+          if (relS > -30 && relS < 180) {
+            for (let fIdx = 0; fIdx < this.course.features.length; fIdx++) {
+              const feat = this.course.features[fIdx];
+              if (r.s >= feat.s && r.s <= feat.sEnd && Math.abs(r.u - feat.u) < 3.2) {
+                if (feat.type === 'rail') targetH = feat.height;
+                else if (feat.type === 'kicker') {
+                  const t = clamp((r.s - feat.s) / feat.length, 0, 1);
+                  targetH = t * t * feat.lipHeight;
+                }
+                break;
               }
-              break;
             }
           }
           r.h += (targetH - r.h) * Math.min(1, dt * 8);
         }
       }
 
-      // Respawn 95–150m ahead once 45m behind the player!
-      if (r.s < this.s - 45) {
+      // Solo mode respawns rivals 95–150m ahead once >45m behind; Mass Drop keeps true race standings!
+      if (!isMass && r.s < this.s - 45) {
         const ahead = 95 + ((r.id * 37 + Math.floor(Math.abs(this.s))) % 56);
         r.s = this.s + ahead;
         r.u = TRACK.laneX[(r.id + Math.floor(this.time)) % 3];
@@ -1689,30 +1822,54 @@ export class ApexGame {
           this._addApex(0.2);
           this._addBoost(0.15);
           this._progressLiveCall('OVERTAKE_2', 1);
-          this.emit('rivalTakedown', { rival: r, name: r.name });
-        } else {
-          // Gentle competitive shoulder-bump — never a cheap wipeout!
+          this.emit('rivalTakedown', { rival: r, name: r.name, massDrop: isMass });
+        } else if (!isMass || this.bumpCooldownT <= 0) {
+          // Gentle competitive shoulder-bump — never a cheap wipeout or midfield yeet!
           const pushDir = this.u >= r.u ? 1 : -1;
-          this.vu += pushDir * 10;
-          r.u = clamp(r.u - pushDir * 1.4, -TRACK.halfWidth + 2, TRACK.halfWidth - 2);
-          this.emit('rivalBump', { rival: r, name: r.name, dir: pushDir });
+          this.vu += pushDir * (isMass ? 4.5 : 10);
+          r.u = clamp(r.u - pushDir * 1.4, -maxU, maxU);
+          if (isMass) this.bumpCooldownT = 0.45;
+          this.emit('rivalBump', { rival: r, name: r.name, dir: pushDir, massDrop: isMass });
         }
       }
 
-      // Check clean OVERTAKE!
+      // Check clean OVERTAKE! (re-arm if rival surges back ahead in Mass Drop)
+      if (isMass && r.overtaken && r.s > this.s + 6) {
+        r.overtaken = false;
+      }
       if (
         !r.overtaken &&
         r.downedT <= 0 &&
-        prevS < r.s &&
+        prevS < prevRivalS &&
         this.s >= r.s &&
-        Math.abs(this.u - r.u) < 12
+        Math.abs(this.u - r.u) < (isMass ? 18 : 12)
       ) {
         r.overtaken = true;
         this.rivalsOvertaken++;
-        this._addComboPoints(SCORING.rivalOvertake, `OVERTAKE ${r.name}!`, 1);
-        this._addBoost(0.12);
+        const pts = isMass ? Math.round(SCORING.rivalOvertake * 0.45) : SCORING.rivalOvertake;
+        this._addComboPoints(pts, `OVERTAKE ${r.name}!`, isMass ? 0 : 1);
+        this._addBoost(isMass ? 0.05 : 0.12);
         this._progressLiveCall('OVERTAKE_2', 1);
-        this.emit('rivalOvertake', { rival: r, name: r.name });
+        this.emit('rivalOvertake', {
+          rival: r,
+          name: r.name,
+          massDrop: isMass,
+          racePos: this.racePos,
+          totalRiders: this.totalRiders,
+        });
+      }
+    }
+
+    // Update live race standings after all bots move
+    const oldPos = this.racePos;
+    this._updateRacePosition();
+    if (isMass && this.racePos < oldPos) {
+      if (this.racePos === 1 && oldPos > 1) {
+        this.emit('raceMilestone', { pos: 1, total: this.totalRiders, label: '1ST PLACE! LEADER!' });
+      } else if (this.racePos <= 3 && oldPos > 3) {
+        this.emit('raceMilestone', { pos: this.racePos, total: this.totalRiders, label: 'PODIUM · TOP 3!' });
+      } else if (this.racePos <= 10 && oldPos > 10) {
+        this.emit('raceMilestone', { pos: this.racePos, total: this.totalRiders, label: 'TOP 10 PACK!' });
       }
     }
   }
@@ -1883,6 +2040,10 @@ export class ApexGame {
       rivalsTakedown: this.rivalsTakedown,
       liveCallsCompleted: this.liveCallsCompleted,
       slalomGatesPassed: this.slalomGatesPassed,
+      massDrop: this.massDrop,
+      racePos: this.racePos,
+      bestRacePos: this.bestRacePos,
+      totalRiders: this.totalRiders,
       medal,
     };
   }

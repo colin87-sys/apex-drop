@@ -57,11 +57,23 @@ function formatMissionRatio(m) {
   return `${cur} / ${tgt}`;
 }
 
+function formatOrdinal(n) {
+  const num = Math.max(1, Math.floor(Number(n) || 1));
+  const mod100 = num % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${num}TH`;
+  const mod10 = num % 10;
+  if (mod10 === 1) return `${num}ST`;
+  if (mod10 === 2) return `${num}ND`;
+  if (mod10 === 3) return `${num}RD`;
+  return `${num}TH`;
+}
+
 export class ApexHud {
   constructor(root, callbacks) {
     this.root = root;
     this.cb = callbacks || {};
     this.selectedStartVehicle = 'board';
+    this.selectedMode = 'mass32'; // 'mass32' | 'mass64' | 'solo'
     this.toastTimer = 0;
     this.biomeBannerTimer = 0;
 
@@ -104,6 +116,7 @@ export class ApexHud {
             </div>
           </div>
           <div class="apx-meta-row">
+            <span id="apx-race-pos" class="apx-race-pos hidden">POS 24 / 32</span>
             <span id="apx-dist" class="apx-dist-pill">0 m</span>
             <span id="apx-pb-pace" class="apx-pb-pace hidden">0m TO PB</span>
             <div id="apx-shields" class="apx-shields" title="Flow Shields">
@@ -318,6 +331,11 @@ export class ApexHud {
             </div>
 
             <div class="apx-title-actions">
+              <div class="apx-mode-toggle" id="apx-mode-toggle" role="group" aria-label="Race Mode">
+                <button type="button" class="apx-mode-btn selected" data-mode="mass32" title="Riders Republic-style 32-Rider Mass Race">MASS 32</button>
+                <button type="button" class="apx-mode-btn" data-mode="mass64" title="64-Rider Mega Mass Race (GPU Instanced)">MEGA 64</button>
+                <button type="button" class="apx-mode-btn" data-mode="solo" title="Classic 4-Rival Freeride">SOLO</button>
+              </div>
               <button id="apx-btn-play" class="apx-primary-btn">DROP IN &nbsp;▸</button>
             </div>
           </div>
@@ -389,6 +407,7 @@ export class ApexHud {
       pause: this.layer.querySelector('#apx-pause'),
       results: this.layer.querySelector('#apx-results'),
       score: this.layer.querySelector('#apx-score'),
+      racePos: this.layer.querySelector('#apx-race-pos'),
       dist: this.layer.querySelector('#apx-dist'),
       pbPace: this.layer.querySelector('#apx-pb-pace'),
       shields: this.layer.querySelector('#apx-shields'),
@@ -471,6 +490,15 @@ export class ApexHud {
         this.selectedStartVehicle = id;
         this.layer.querySelectorAll('.apx-pick-card').forEach((b) => b.classList.toggle('selected', b === btn));
         if (this.cb.onSelectStartVehicle) this.cb.onSelectStartVehicle(id);
+      });
+    });
+
+    this.layer.querySelectorAll('.apx-mode-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.mode || 'mass32';
+        this.selectedMode = mode;
+        this.layer.querySelectorAll('.apx-mode-btn').forEach((b) => b.classList.toggle('selected', b === btn));
+        if (this.cb.onSelectMode) this.cb.onSelectMode(mode);
       });
     });
 
@@ -816,7 +844,10 @@ export class ApexHud {
     }
 
     if (state === 'results' && summary) {
-      this.layer.querySelector('#apx-res-medal').textContent = `${summary.medal} RUN`;
+      const posTag = summary.massDrop
+        ? ` · ${formatOrdinal(summary.racePos)} / ${summary.totalRiders}`
+        : '';
+      this.layer.querySelector('#apx-res-medal').textContent = `${summary.medal} RUN${posTag}`;
       this.layer.querySelector('#apx-res-score').textContent = summary.score.toLocaleString();
       this.layer.querySelector('#apx-res-newbest').classList.toggle('hidden', !isNewBest);
       this.layer.querySelector('#apx-res-dist').textContent = `${summary.distance.toLocaleString()} m`;
@@ -1016,8 +1047,20 @@ export class ApexHud {
     this._prevLastTrick = latestTrickName;
     this._prevTricksLanded = game.tricksLanded;
 
-    // Score, Distance, PB Pace, Shields, Shards
+    // Score, Mass Drop Position, Distance, PB Pace, Shields, Shards
     this.el.score.textContent = Math.round(game.score).toLocaleString();
+    if (this.el.racePos) {
+      if (game.massDrop) {
+        this.el.racePos.classList.remove('hidden');
+        const pos = game.racePos || game.totalRiders;
+        const tot = game.totalRiders || 32;
+        this.el.racePos.textContent = `${formatOrdinal(pos)} / ${tot}`;
+        this.el.racePos.classList.toggle('podium', pos <= 3);
+        this.el.racePos.classList.toggle('leader', pos === 1);
+      } else {
+        this.el.racePos.classList.add('hidden');
+      }
+    }
     this.el.dist.textContent = `${Math.floor(game.s).toLocaleString()} m`;
 
     const bestDist = this.progression ? Number(this.progression.bestDist) || 0 : this.bestDist;

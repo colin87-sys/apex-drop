@@ -98,9 +98,16 @@ const progression = new ProgressionStore();
 let bestScore = Math.max(loadBest(), progression.bestScore || 0);
 let pbRecordBroken = false;
 let selectedVehicle = 'board';
+let selectedMode = 'mass32'; // 'mass32' | 'mass64' | 'solo'
 let runSeed = 1337;
 
-const game = new ApexGame({ seed: runSeed, vehicle: selectedVehicle });
+function getModeOpts(mode = selectedMode) {
+  if (mode === 'mass64') return { massDrop: true, packSize: 64 };
+  if (mode === 'solo') return { massDrop: false, packSize: 5 };
+  return { massDrop: true, packSize: 32 };
+}
+
+const game = new ApexGame({ seed: runSeed, vehicle: selectedVehicle, ...getModeOpts(selectedMode) });
 const sky = new SkyDome(scene);
 const world = new MountainWorld(scene, game.terrain);
 const rider = new RiderRig(scene);
@@ -133,6 +140,13 @@ const hud = new ApexHud(app, {
     game.swapFlashT = 0.4;
     audio.unlock();
     audio.playSwap(false);
+  },
+  onSelectMode: (mode) => {
+    selectedMode = mode || 'mass32';
+    game.reset(selectedVehicle, runSeed, getModeOpts(selectedMode));
+    rivalsView.update(game, 0.016);
+    audio.unlock();
+    audio.playSwap(true);
   },
   onSelectLivery: (livery) => {
     progression.selectLivery(livery.id);
@@ -206,8 +220,9 @@ function startRun(vehId = selectedVehicle) {
   window.focus();
   selectedVehicle = vehId;
   pbRecordBroken = false;
+  lastOvertakeSfxT = -1;
   runSeed = ((Date.now() ^ (Math.random() * 65535)) & 0xffff) || 1337;
-  game.reset(selectedVehicle, runSeed);
+  game.reset(selectedVehicle, runSeed, getModeOpts(selectedMode));
   tracks.clear();
   world.terrain = game.terrain;
   // Clear cached meshes from previous run cleanly
@@ -233,14 +248,18 @@ function startRun(vehId = selectedVehicle) {
   rider.update(game, 0.016);
   rivalsView.update(game, 0.016);
   chaseCam.snap(game, rider.root.position);
-  hud.showBiomeBanner('BLUEBIRD SNOWPARK', 'board');
+  hud.showBiomeBanner(
+    game.massDrop ? `MASS DROP · ${game.totalRiders} RIDERS` : 'BLUEBIRD SNOWPARK',
+    'board',
+    game.massDrop ? 'CARVE THE PACK TO 1ST PLACE!' : null
+  );
   audio.playPop(true);
 }
 
 function showTitle() {
   uiState = 'title';
   tracks.clear();
-  game.reset(selectedVehicle, runSeed);
+  game.reset(selectedVehicle, runSeed, getModeOpts(selectedMode));
   world.terrain = game.terrain;
   hud.setBestScore(bestScore);
   hud.setProgression(progression);
@@ -262,6 +281,7 @@ function resumeRun() {
 
 // ---------- Process Simulation Events -> Juice, FX, Audio & Callouts ----------
 let hitstopT = 0;
+let lastOvertakeSfxT = -1;
 
 function handleEvents(events) {
   const rp = rider.root.position;
@@ -439,9 +459,20 @@ function handleEvents(events) {
         hud.showToast('RAIL SPIN-OUT! +350', '#00e5ff');
         break;
       case 'rivalOvertake':
-        if (audio.playOvertake) audio.playOvertake();
-        hud.showToast(`OVERTAKE ${ev.name || ''}! +1,000`.trim(), '#00e5ff');
-        particles.burst(rp.x, rp.y + 0.8, rp.z, 12, { color: 0x00e5ff, speed: 10, up: 4, gravity: 5 });
+        if (!ev.massDrop || game.time - lastOvertakeSfxT >= 0.28) {
+          lastOvertakeSfxT = game.time;
+          if (audio.playOvertake) audio.playOvertake();
+          particles.burst(rp.x, rp.y + 0.8, rp.z, ev.massDrop ? 6 : 12, { color: 0x00e5ff, speed: 10, up: 4, gravity: 5 });
+        }
+        if (!ev.massDrop) {
+          hud.showToast(`OVERTAKE ${ev.name || ''}! +1,000`.trim(), '#00e5ff');
+        }
+        break;
+      case 'raceMilestone':
+        audio.playApexIgnite();
+        chaseCam.addShake(0.32);
+        particles.burst(rp.x, rp.y + 1.0, rp.z, 26, { color: 0xffd000, speed: 14, up: 8, gravity: 4 });
+        hud.showToast(ev.label || 'PACK LEADER!', '#ffd000', true);
         break;
       case 'rivalTakedown':
         if (audio.playTakedown) audio.playTakedown();
