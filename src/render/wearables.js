@@ -32,7 +32,26 @@ export const STANDARD_MATERIAL_SLOTS = Object.freeze([
   'mat_emissive',
   'mat_metal',
   'mat_white',
+  'mat_detail',
 ]);
+
+/** Slots that keep their baked per-vertex (signature) colours under every colourway. */
+export const FIXED_COLOUR_SLOTS = Object.freeze(['mat_detail']);
+
+/** Physical look of each slot; colours come from the colourway (or the baked vertex colours). */
+const SLOT_SURFACE = Object.freeze({
+  mat_primary: { roughness: 0.62, metalness: 0.04 },
+  mat_secondary: { roughness: 0.7, metalness: 0.04 },
+  mat_accent: { roughness: 0.48, metalness: 0.08 },
+  mat_dark: { roughness: 0.72, metalness: 0.06 },
+  mat_emissive: { roughness: 0.28, metalness: 0.0 },
+  mat_metal: { roughness: 0.34, metalness: 0.55 },
+  mat_white: { roughness: 0.6, metalness: 0.02 },
+  mat_detail: { roughness: 0.66, metalness: 0.04 },
+});
+
+/** Vehicles always show their authored livery (baked vertex colours). */
+export const VEHICLE_COLOURWAY = 'signature';
 
 export const VEHICLE_FILE_MAP = Object.freeze({
   board: 'board.glb',
@@ -67,6 +86,7 @@ export function resolveMaterialSlot(rawName) {
   if (!rawName || typeof rawName !== 'string') return 'mat_primary';
   const base = rawName.toLowerCase().split('.')[0].trim();
   if (STANDARD_MATERIAL_SLOTS.includes(base)) return base;
+  if (base.includes('detail') || base.includes('skin') || base.includes('fixed')) return 'mat_detail';
   if (base.includes('emissive') || base.includes('glow')) return 'mat_emissive';
   if (base.includes('metal') || base.includes('steel') || base.includes('chrome')) return 'mat_metal';
   if (base.includes('white') || base.includes('stripe')) return 'mat_white';
@@ -78,8 +98,12 @@ export function resolveMaterialSlot(rawName) {
 
 /**
  * Shopify-Skate-style shared material pool.
- * Returns one cached map of the 7 standardized MeshStandardMaterials per colourway ID,
+ * Returns one cached map of the 8 standardized MeshStandardMaterials per colourway ID,
  * so 32+ players wearing the same colourway share the exact same GPU material instances (0 extra materials).
+ *
+ * The SIGNATURE colourway shows each wearable's baked per-vertex colours (the concept-sheet look).
+ * Palette colourways recolour the 7 standard slots; `mat_detail` (skin, leather, fur, graphics)
+ * always keeps its baked colours.
  */
 export function getColourwayMaterials(colourwayId) {
   const cw = getColourway(colourwayId);
@@ -87,55 +111,91 @@ export function getColourwayMaterials(colourwayId) {
   const cached = _colourwayMaterialPool.get(key);
   if (cached) return cached;
 
-  const mats = {
-    mat_primary: new THREE.MeshStandardMaterial({
-      name: `${key}:mat_primary`,
-      color: new THREE.Color(cw.primary),
-      roughness: 0.58,
-      metalness: 0.08,
-    }),
-    mat_secondary: new THREE.MeshStandardMaterial({
-      name: `${key}:mat_secondary`,
-      color: new THREE.Color(cw.secondary),
-      roughness: 0.65,
-      metalness: 0.08,
-    }),
-    mat_accent: new THREE.MeshStandardMaterial({
-      name: `${key}:mat_accent`,
-      color: new THREE.Color(cw.accent),
-      roughness: 0.42,
-      metalness: 0.12,
-    }),
-    mat_dark: new THREE.MeshStandardMaterial({
-      name: `${key}:mat_dark`,
-      color: new THREE.Color('#141820'),
-      roughness: 0.68,
-      metalness: 0.08,
-    }),
-    mat_emissive: new THREE.MeshStandardMaterial({
-      name: `${key}:mat_emissive`,
-      color: new THREE.Color(cw.emissive),
-      emissive: new THREE.Color(cw.emissive),
-      emissiveIntensity: 1.85,
-      roughness: 0.18,
-      metalness: 0.0,
-    }),
-    mat_metal: new THREE.MeshStandardMaterial({
-      name: `${key}:mat_metal`,
-      color: new THREE.Color(cw.metal),
-      roughness: 0.22,
-      metalness: 0.90,
-    }),
-    mat_white: new THREE.MeshStandardMaterial({
-      name: `${key}:mat_white`,
-      color: new THREE.Color('#f4f7fb'),
-      roughness: 0.48,
-      metalness: 0.05,
-    }),
+  const signature = Boolean(cw.signature);
+  const paletteColour = {
+    mat_primary: cw.primary,
+    mat_secondary: cw.secondary,
+    mat_accent: cw.accent,
+    mat_dark: '#141820',
+    mat_emissive: cw.emissive,
+    mat_metal: cw.metal,
+    mat_white: '#f4f7fb',
+    mat_detail: '#ffffff',
   };
+
+  const mats = {};
+  for (const slot of STANDARD_MATERIAL_SLOTS) {
+    const useVertex = signature || FIXED_COLOUR_SLOTS.includes(slot);
+    const surface = SLOT_SURFACE[slot];
+    const mat = new THREE.MeshStandardMaterial({
+      name: `${key}:${slot}`,
+      color: new THREE.Color(useVertex ? '#ffffff' : paletteColour[slot]),
+      roughness: surface.roughness,
+      metalness: surface.metalness,
+      vertexColors: useVertex,
+    });
+    if (slot === 'mat_emissive') {
+      mat.emissive = new THREE.Color(useVertex ? '#ffffff' : paletteColour[slot]);
+      mat.emissiveIntensity = useVertex ? 1.6 : 1.85;
+      if (useVertex) {
+        // Glow in each face's baked colour instead of a single flat emissive colour.
+        mat.onBeforeCompile = (shader) => {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            'vec3 totalEmissiveRadiance = emissive;',
+            'vec3 totalEmissiveRadiance = emissive * vColor.rgb;'
+          );
+        };
+        mat.customProgramCacheKey = () => 'apex-vertex-emissive';
+      }
+    }
+    mats[slot] = mat;
+  }
 
   _colourwayMaterialPool.set(key, mats);
   return mats;
+}
+
+/**
+ * Copy an attribute into a plain Float32 attribute with `itemSize` components
+ * (de-normalizing quantized glTF data so transforms and merges stay exact).
+ */
+function toPlainAttribute(attr, itemSize) {
+  const n = attr.count;
+  const out = new Float32Array(n * itemSize);
+  const src = attr.itemSize;
+  for (let i = 0; i < n; i++) {
+    out[i * itemSize] = attr.getX(i);
+    if (itemSize > 1) out[i * itemSize + 1] = src > 1 ? attr.getY(i) : 0;
+    if (itemSize > 2) out[i * itemSize + 2] = src > 2 ? attr.getZ(i) : 0;
+  }
+  return new THREE.BufferAttribute(out, itemSize);
+}
+
+/**
+ * Normalize a non-indexed geometry to exactly position + normal + color (float32, itemSize 3)
+ * so every wearable and vehicle piece can be merged together. Missing colours default to white.
+ */
+function normalizeWearableAttributes(g) {
+  const pos = g.getAttribute('position');
+  g.setAttribute('position', toPlainAttribute(pos, 3));
+  const nrm = g.getAttribute('normal');
+  if (nrm) {
+    g.setAttribute('normal', toPlainAttribute(nrm, 3));
+  } else {
+    g.computeVertexNormals();
+  }
+  const colour = g.getAttribute('color');
+  if (colour) {
+    g.setAttribute('color', toPlainAttribute(colour, 3));
+  } else {
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(pos.count * 3).fill(1), 3));
+  }
+  for (const attrName of Object.keys(g.attributes)) {
+    if (attrName !== 'position' && attrName !== 'normal' && attrName !== 'color') {
+      g.deleteAttribute(attrName);
+    }
+  }
+  return g;
 }
 
 /**
@@ -157,17 +217,8 @@ function extractMergedBucketsFromGLTF(gltfScene) {
     const pushGeo = (rawGeo, matObj) => {
       const slot = resolveMaterialSlot(matObj?.name);
       if (!slotMaterials.has(slot)) slotMaterials.set(slot, matObj);
-      const g = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo.clone();
+      const g = normalizeWearableAttributes(rawGeo.index ? rawGeo.toNonIndexed() : rawGeo.clone());
       g.applyMatrix4(relMat);
-      if (!g.getAttribute('normal')) {
-        g.computeVertexNormals();
-      }
-      // Strip optional attributes that might not match across sub-meshes before merging
-      for (const attrName of Object.keys(g.attributes)) {
-        if (attrName !== 'position' && attrName !== 'normal') {
-          g.deleteAttribute(attrName);
-        }
-      }
       if (!slotGeos.has(slot)) slotGeos.set(slot, []);
       slotGeos.get(slot).push(g);
     };
@@ -178,14 +229,18 @@ function extractMergedBucketsFromGLTF(gltfScene) {
       const posAttr = nonIndexed.getAttribute('position');
       const normAttr = nonIndexed.getAttribute('normal');
       for (const grp of geom.groups) {
+        const colAttr = nonIndexed.getAttribute('color');
         const sub = new THREE.BufferGeometry();
         const start = grp.start;
         const count = grp.count;
         const end = start + count;
-        sub.setAttribute('position', new THREE.BufferAttribute(posAttr.array.slice(start * 3, end * 3), 3));
-        if (normAttr) {
-          sub.setAttribute('normal', new THREE.BufferAttribute(normAttr.array.slice(start * 3, end * 3), 3));
-        }
+        const sliceAttr = (attr) => {
+          const plain = toPlainAttribute(attr, 3);
+          return new THREE.BufferAttribute(plain.array.slice(start * 3, end * 3), 3);
+        };
+        sub.setAttribute('position', sliceAttr(posAttr));
+        if (normAttr) sub.setAttribute('normal', sliceAttr(normAttr));
+        if (colAttr) sub.setAttribute('color', sliceAttr(colAttr));
         pushGeo(sub, matList[grp.materialIndex]);
       }
     } else {
@@ -224,17 +279,9 @@ export function mergeOutfitBucketLists(partSpecs) {
 
     for (const { slot, geometry } of part.buckets) {
       if (!geometry) continue;
-      const g = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+      const g = normalizeWearableAttributes(geometry.index ? geometry.toNonIndexed() : geometry.clone());
       if (offsetY !== 0) {
         g.translate(0, offsetY, 0);
-      }
-      if (!g.getAttribute('normal')) {
-        g.computeVertexNormals();
-      }
-      for (const attrName of Object.keys(g.attributes)) {
-        if (attrName !== 'position' && attrName !== 'normal') {
-          g.deleteAttribute(attrName);
-        }
       }
       if (!slotGeos.has(slot)) slotGeos.set(slot, []);
       slotGeos.get(slot).push(g);
@@ -351,6 +398,7 @@ export function loadMergedOutfitBuckets(rawOutfit, options = {}) {
 /**
  * Build a lightweight THREE.Group from cached merged geometry buckets using shared colourway materials.
  * A null colourway uses the authored GLB material for each bucket.
+ * Vehicles use the pooled 'signature' materials so their baked livery shows.
  * Applies wearable shadow rules: castShadow = true, receiveShadow = false.
  */
 export function instantiateAssetGroup(buckets, colourwayId, name = 'wear:body') {
@@ -524,7 +572,7 @@ export class ModularRiderAssets {
     try {
       const buckets = await loadMergedAssetBuckets(url);
       if (token !== this._tokens.vehicle) return false;
-      const nextGroup = instantiateAssetGroup(buckets, null, `Vehicle_${vehicleKey}`);
+      const nextGroup = instantiateAssetGroup(buckets, VEHICLE_COLOURWAY, `Vehicle_${vehicleKey}`);
       this._atomicSwap('vehicle', this.vehicleSlot, nextGroup);
       this.vehicleKey = vehicleKey;
       return true;

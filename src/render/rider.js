@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { createRadialGlowTexture } from './textures.js';
 import { HEADGEAR_MOUNT_Y, ModularRiderAssets } from './wearables.js';
+import { ToyRiderController, toyRidersEnabled } from './toy/toyController.js';
 import { DEFAULT_OUTFIT, normalizeOutfit } from '../meta/customization.js';
 
 function makeCanvas(w, h) {
@@ -261,6 +262,11 @@ function createCurvedDeckGeometry(width, length, thickness, rockerLift, widthSeg
   return geo;
 }
 
+// Vehicle seating for the generated vehicle models (tools/models/vehicles.mjs).
+const BOARD_STANCE_LIFT = 0.044; // boot soles on the binding baseplates
+const SKI_STANCE_LIFT = 0.036; // boot soles on the ski risers
+const BOARD_YAW = -0.12; // board runs (almost) straight down the fall line
+
 export class RiderRig {
   constructor(scene, options = {}) {
     this.root = new THREE.Group();
@@ -312,6 +318,33 @@ export class RiderRig {
     this.modular.headSlot.visible = false;
     this.modular.vehicleSlot.visible = false;
 
+    // Toy riders (skinned parts on the procedural joints above). Opt-in while the themes are built.
+    this.toy = toyRidersEnabled()
+      ? new ToyRiderController(this, { outfit: this.outfit })
+      : null;
+
+    // Exhaust plumes for the generated wingsuit's twin jets (lives beside the swappable vehicle node)
+    this.jetFlames = new THREE.Group();
+    this.jetFlames.name = 'WingsuitJetFlames';
+    const flameMatOuter = new THREE.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false });
+    const flameMatCore = new THREE.MeshBasicMaterial({ color: 0xfff1b0, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (const sx of [-1, 1]) {
+      const plume = new THREE.Group();
+      plume.position.set(sx * 0.1, 0.965, 0.27);
+      const outer = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.42, 12, 1, true), flameMatOuter);
+      outer.rotation.x = Math.PI;
+      outer.position.y = -0.21;
+      const core = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.24, 10, 1, true), flameMatCore);
+      core.rotation.x = Math.PI;
+      core.position.y = -0.12;
+      outer.userData.noShadow = true;
+      core.userData.noShadow = true;
+      plume.add(outer, core);
+      this.jetFlames.add(plume);
+    }
+    this.jetFlames.visible = false;
+    this.modular.vehicleSlot.add(this.jetFlames);
+
     // Kick off non-blocking async load of default Blender wearables & vehicle
     this.modular.setOutfit(this.outfit).catch(() => {});
     this.modular.setVehicle(initialVehicle).catch(() => {});
@@ -355,6 +388,7 @@ export class RiderRig {
   /** Apply a new modular rider outfit (archetype + headgear + colourway) with hitch-free atomic swap. */
   setOutfit(outfit) {
     this.outfit = normalizeOutfit(outfit);
+    if (this.toy) this.toy.setOutfit(this.outfit);
     return this.modular.setOutfit(this.outfit);
   }
 
@@ -1280,9 +1314,23 @@ export class RiderRig {
     this.modular.bodySlot.visible = useModularBody;
     this.modular.headSlot.visible = useModularBody;
     this.modular.vehicleSlot.visible = modularVehReady;
+    if (this.toy && this.toy.ready) {
+      // Toy rider is skinned onto the procedural joints: keep them posing, hide the static outfit.
+      this.bodyGroup.visible = true;
+      this.modular.bodySlot.visible = false;
+      this.modular.headSlot.visible = false;
+    }
 
     for (const [id, mesh] of Object.entries(this.vehicles)) {
       mesh.visible = id === game.vehicle && !modularVehReady;
+    }
+    this.jetFlames.visible = modularVehReady && game.vehicle === 'wing' && game.mode === 'air' && !this.lobbyMode;
+    if (this.jetFlames.visible) {
+      const burst = (game.wingFlareBurstT || 0) > 0;
+      const boosted = game.boosting || game.apexActiveT > 0 || burst;
+      const len = (burst ? 2.3 : boosted ? 1.7 : 0.9) + Math.sin((game.time || 0) * 47) * 0.18;
+      const wid = burst ? 1.35 : boosted ? 1.15 : 0.9;
+      for (const plume of this.jetFlames.children) plume.scale.set(wid, len, wid);
     }
     const isSki = game.vehicle === 'ski';
     for (const pole of this.skiPoles) {
@@ -1469,6 +1517,15 @@ export class RiderRig {
       }
     }
 
+    // A toy rider stands on the modular board: match the modular body's stance (sideways across the
+    // bindings, facing +X) instead of the old procedural one, and mirror the torso / head twist.
+    if (this.toy && this.toy.ready && isBoard && !this.lobbyMode) {
+      bodyRy = BOARD_YAW - Math.PI * 0.5;
+      torsoRy = -torsoRy;
+      headRy = -headRy;
+      bodyY += BOARD_STANCE_LIFT;
+    }
+
     // Apply smooth interpolated transforms to all rider joints
     this.bodyGroup.position.x += (bodyX - this.bodyGroup.position.x) * poseLerp;
     this.bodyGroup.position.y += (bodyY - this.bodyGroup.position.y) * poseLerp;
@@ -1641,7 +1698,7 @@ export class RiderRig {
         vSlot.scale.setScalar(1.08);
       } else if (isBoard) {
         // Authentic sideways freeride snowboard stance: board runs left-to-right directly under both feet!
-        const liftY = 0.075;
+        const liftY = BOARD_STANCE_LIFT;
         bSlot.position.set(0, liftY + breath * 0.4, 0);
         bSlot.rotation.set(0, -0.14, 0);
         bSlot.scale.set(1, 1 + breath * 0.5, 1);
@@ -1649,11 +1706,12 @@ export class RiderRig {
         hSlot.position.set(0, headSeatY + liftY + breath, 0);
         hSlot.rotation.set(0, -0.04 + headIdleY, 0);
 
+        // Board toes point along the board's +X, bindings sit under the feet at z = +/-0.15
         vSlot.position.set(0, 0, 0);
         vSlot.rotation.set(0, Math.PI * 0.5 - 0.14, 0);
-        vSlot.scale.set(1.24, 1.12, 1.28);
+        vSlot.scale.set(1, 1, 1);
       } else if (isSki) {
-        const liftY = 0.065;
+        const liftY = SKI_STANCE_LIFT;
         bSlot.position.set(0, liftY + breath * 0.4, 0);
         bSlot.rotation.set(0, 0, 0);
         bSlot.scale.set(1, 1 + breath * 0.5, 1);
@@ -1663,7 +1721,7 @@ export class RiderRig {
 
         vSlot.position.set(0, 0, 0);
         vSlot.rotation.set(0, 0, 0);
-        vSlot.scale.set(1.16, 1.08, 1.16);
+        vSlot.scale.set(1, 1, 1);
       } else {
         // Wingsuit
         bSlot.position.set(0, breath * 0.4, 0);
@@ -1690,15 +1748,18 @@ export class RiderRig {
       hSlot.position.set(0, HEADGEAR_MOUNT_Y - 0.03, 0);
       hSlot.rotation.set(0.45, -steer * 0.22, 0);
 
-      vSlot.position.set(0, 0, 0);
-      vSlot.rotation.set(0, 0, 0);
+      // Wings and jets are strapped to the body: follow its roll exactly
+      vSlot.position.copy(bSlot.position);
+      vSlot.rotation.copy(bSlot.rotation);
       vSlot.scale.set(1, 1, 1);
     } else {
       const crouchDrop = crouch * 0.14 + (game.grabbing ? 0.16 : 0);
-      const vehLiftY = isBike ? 0.30 + rideBob : isBoard ? 0.075 : isSki ? 0.065 : 0;
+      const vehLiftY = isBike ? 0.30 + rideBob : isBoard ? BOARD_STANCE_LIFT : isSki ? SKI_STANCE_LIFT : 0;
       const vehOffsetZ = isBike ? 0.08 : 0;
-      const bodyYaw = isBoard ? 0.28 : 0;
-      const leanPitch = isBike ? -0.22 - crouch * 0.14 : -0.08 - crouch * 0.18 - (game.grabbing ? 0.22 : 0);
+      // Snowboard: rider stands sideways across the board (feet in the bindings), board runs down the fall line.
+      const bodyYaw = isBoard ? BOARD_YAW - Math.PI * 0.5 : 0;
+      // DH bike: aggressive attack position so the hands reach the grips.
+      const leanPitch = isBike ? -0.38 - crouch * 0.1 : -0.08 - crouch * 0.18 - (game.grabbing ? 0.22 : 0);
       const squashBodyY = Math.max(0.84, 1 - crouchDrop * 0.55);
 
       this.modularRoot.position.set(0, 0, 0);
@@ -1712,12 +1773,16 @@ export class RiderRig {
       hSlot.rotation.set(-leanPitch * 0.55, -steer * 0.24, 0);
 
       vSlot.scale.set(1, 1, 1);
+      const vehYaw = isBoard ? BOARD_YAW : 0;
       if (game.mode === 'air' && game.grabbing && (isBoard || isSki)) {
         vSlot.position.set(0.1, 0.28, 0.08);
-        vSlot.rotation.set(-0.34, 0.28, 0.42);
+        vSlot.rotation.set(-0.34, vehYaw + 0.28, 0.42);
+      } else if (game.vehicle === 'wing') {
+        vSlot.position.copy(bSlot.position);
+        vSlot.rotation.copy(bSlot.rotation);
       } else {
         vSlot.position.set(0, 0, 0);
-        vSlot.rotation.set(0, 0, 0);
+        vSlot.rotation.set(0, vehYaw, 0);
       }
     }
 

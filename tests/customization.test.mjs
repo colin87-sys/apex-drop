@@ -38,7 +38,7 @@ import {
   ModularRiderAssets,
 } from '../src/render/wearables.js';
 
-test('Modular 4-slot catalog defines 10x10x10x10 wearables, 10 OUTFIT_SETS, 8 colourways & legacy ARCHETYPES', () => {
+test('Modular 4-slot catalog defines 10x10x10x10 wearables, 10 OUTFIT_SETS, 9 colourways & legacy ARCHETYPES', () => {
   assert.equal(HEADGEAR.length, 10);
   assert.deepEqual(
     HEADGEAR.map((h) => h.id),
@@ -126,7 +126,8 @@ test('Modular 4-slot catalog defines 10x10x10x10 wearables, 10 OUTFIT_SETS, 8 co
     assert.equal(getOutfitSet(set.id).id, set.id);
   }
 
-  assert.equal(COLOURWAYS.length, 8);
+  assert.equal(COLOURWAYS.length, 9);
+  assert.equal(COLOURWAYS[COLOURWAYS.length - 1].id, 'signature');
   assert.equal(ARCHETYPES.length, 6);
   for (const c of COLOURWAYS) {
     assert.ok(c.primary && c.secondary && c.accent && c.emissive && c.metal);
@@ -261,4 +262,71 @@ test('4-slot mergeOutfitBucketLists combines head @ Y=1.44 + top + bottom + feet
   assets.dispose();
   for (const g of [gHead, gTop, gBottom, gFeet]) g.dispose();
   for (const b of mergedBuckets) b.geometry.dispose();
+});
+
+test('SIGNATURE colourway shows baked vertex colours; palettes keep mat_detail baked', () => {
+  const sig = getColourwayMaterials('signature');
+  for (const slot of STANDARD_MATERIAL_SLOTS) {
+    assert.equal(sig[slot].vertexColors, true, `${slot} should use vertex colours in SIGNATURE`);
+  }
+  const palette = getColourwayMaterials('alpine_red');
+  assert.equal(palette.mat_primary.vertexColors, false);
+  assert.equal(palette.mat_detail.vertexColors, true);
+  assert.equal(resolveMaterialSlot('mat_detail'), 'mat_detail');
+  for (const set of OUTFIT_SETS) assert.equal(set.colourway, 'signature');
+  assert.equal(DEFAULT_OUTFIT.colourway, 'signature');
+});
+
+test('Merging keeps baked colours and fills white for pieces without COLOR_0', () => {
+  const coloured = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+  const n = coloured.getAttribute('position').count;
+  coloured.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(0.5), 3));
+  const plain = new THREE.BoxGeometry(0.3, 0.3, 0.3);
+  const merged = mergeOutfitBucketLists([
+    { buckets: [{ slot: 'mat_primary', geometry: coloured }], offsetY: HEADGEAR_MOUNT_Y },
+    { buckets: [{ slot: 'mat_primary', geometry: plain }], offsetY: 0 },
+  ]);
+  assert.equal(merged.length, 1);
+  const col = merged[0].geometry.getAttribute('color');
+  assert.ok(col, 'merged geometry keeps a colour attribute');
+  assert.equal(col.itemSize, 3);
+  const values = new Set(Array.from(col.array).map((v) => v.toFixed(2)));
+  assert.ok(values.has('0.50') && values.has('1.00'));
+});
+
+test('Generated GLB assets exist for every catalog piece and stay within the triangle budget', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+  const root = path.resolve(import.meta.dirname, '..', 'public', 'assets');
+  const loader = new GLTFLoader();
+  const load = (file) =>
+    new Promise((resolve, reject) => {
+      const buf = fs.readFileSync(file);
+      loader.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength), '', resolve, reject);
+    });
+  const count = (scene) => {
+    let tris = 0;
+    let coloured = true;
+    scene.traverse((o) => {
+      if (!o.isMesh) return;
+      tris += (o.geometry.index ? o.geometry.index.count : o.geometry.getAttribute('position').count) / 3;
+      if (!o.geometry.getAttribute('color')) coloured = false;
+    });
+    return { tris, coloured };
+  };
+  for (const list of [HEADGEAR, TOPS, BOTTOMS, FEET]) {
+    for (const piece of list) {
+      const gltf = await load(path.join(root, 'wearables', piece.file));
+      const { tris, coloured } = count(gltf.scene);
+      assert.ok(coloured, `${piece.file} has baked colours`);
+      assert.ok(tris > 500 && tris < 26000, `${piece.file} triangle count ${tris}`);
+    }
+  }
+  for (const file of ['board.glb', 'ski.glb', 'bike.glb', 'wingsuit.glb']) {
+    const gltf = await load(path.join(root, 'vehicles', file));
+    const { tris, coloured } = count(gltf.scene);
+    assert.ok(coloured, `${file} has baked colours`);
+    assert.ok(tris > 2000 && tris < 36000, `${file} triangle count ${tris}`);
+  }
 });
