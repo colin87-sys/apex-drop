@@ -1,0 +1,28 @@
+Mass Drop baseline: 64 riders, 5 seeds, 240s, shields held (no-crash)
+
+## cruiser
+seed   1st@s  pos30 pos60 pos120 pos180 final  lead_m  pAvg  eliteAvg  botWrongVeh%  passedBack
+2026        —    55    49     30     22    17    -877  66.6      66.9          42.2           0
+4242        —    52    46     30     22    15   -1008  66.7      68.2          42.3           0
+777         —    60    51     35     25    17   -1213  66.1      68.1          41.9           0
+1337        —    54    44     28     20    12    -716  66.7      68.5          42.0           0
+9001        —    54    49     29     20    12    -643  67.0      67.2          42.4           0
+
+## swapper
+seed   1st@s  pos30 pos60 pos120 pos180 final  lead_m  pAvg  eliteAvg  botWrongVeh%  passedBack
+2026    207.0    33    23     18      7     1     283  74.6      69.6          41.7           0
+4242    198.9    34    23     14      2     1     282  74.2      71.1          41.8           1
+777     187.8    34    22     16      3     1     286  73.8      71.1          41.9           2
+1337    192.2    32    24     15      4     1     316  74.9      70.8          42.1           1
+9001    198.1    35    22     17      4     1     263  73.9      69.9          41.8           0
+
+## racer
+seed   1st@s  pos30 pos60 pos120 pos180 final  lead_m  pAvg  eliteAvg  botWrongVeh%  passedBack
+2026     45.7    10     1      1      1     1    2221  85.9      71.1          41.9           0
+4242     49.2    15     1      1      1     1    2190  86.0      72.2          42.1           0
+777      49.7    13     1      1      1     1    2335  86.5      72.6          42.0           0
+1337     57.5    11     1      1      1     1    2017  85.6      72.2          41.8           0
+9001     43.5    10     1      1      1     1    2289  86.4      71.2          42.3           0
+
+racer economy (seed 2026): Nitro on 82.8% of ticks, APEX on 43.5%, player on non-optimal vehicle 5.0%
+bot step cost: 0.026 ms per tick for 63 bots (node, this machine)
