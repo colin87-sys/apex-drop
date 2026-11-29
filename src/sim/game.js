@@ -1649,11 +1649,10 @@ export class ApexGame {
     for (let idx = 0; idx < botCount; idx++) {
       // Normalized skill tier: 0 = tailender near start gate, 1 = elite frontrunner
       const tier = idx / Math.max(1, botCount - 1);
-      // Stagger pack densely ahead from s = -6m (beside/behind start) up to +360m
-      // Denser in the first 140m so the opening drop feels like an electric stampede!
-      const curve = Math.pow(tier, 1.32);
-      const jitter = (((idx * 73 + this.seed * 17) % 100) / 100 - 0.5) * 9.0;
-      const startS = -6 + curve * 360 + jitter;
+      // Stagger pack densely in the opening 220m for instant chaos, with elite podium leaders up to +520m ahead!
+      const curve = Math.pow(tier, 1.48);
+      const jitter = (((idx * 73 + this.seed * 17) % 100) / 100 - 0.5) * 10.0;
+      const startS = -4 + curve * 520 + jitter;
       // Golden-ratio lateral distribution so bots fan across the full mountain width cleanly
       const frac = ((idx * 0.61803398875 + (this.seed % 19) * 0.05) % 1 + 1) % 1;
       let startU = (frac * 2 - 1) * maxU;
@@ -1665,6 +1664,7 @@ export class ApexGame {
       const baseVeh = vehPool[(idx + this.seed) % vehPool.length];
       const zoneInfo = this.terrain.getZoneInfo(Math.max(0, startS));
       const startVeh = zoneInfo.zone && zoneInfo.zone.exclusive ? zoneInfo.zone.exclusive : baseVeh;
+      const vSpec = VEHICLES[startVeh] || VEHICLES.board;
 
       this.rivals.push({
         id: idx,
@@ -1676,9 +1676,10 @@ export class ApexGame {
         u: startU,
         h: startVeh === 'wing' ? 6.2 + (idx % 5) * 1.1 : 0,
         vu: 0,
-        speed: 32 + tier * 15,
+        speed: vSpec.baseTopSpeed * (0.86 + tier * 0.36),
         laneTargetU: startU,
         tier,
+        boosting: false,
         overtaken: startS < 0,
         downedT: 0,
       });
@@ -1711,6 +1712,7 @@ export class ApexGame {
 
       if (r.downedT > 0) {
         r.downedT = Math.max(0, r.downedT - dt);
+        r.boosting = false;
         r.speed = Math.max(12, r.speed - 25 * dt);
         r.s += r.speed * dt;
         r.h = Math.max(0, r.h - 10 * dt);
@@ -1720,46 +1722,7 @@ export class ApexGame {
         const zone = zoneInfo.zone;
         const relS = r.s - this.s;
 
-        // Pacing model
-        let targetSpeed;
-        if (isMass) {
-          // Tiered Mass Race peloton: tailenders ~33-38, midfield ~39-47, frontrunners ~48-57 m/s
-          const tierPace = 33.5 + r.tier * 21.5 + (biomeInfo.tier - 1) * 2.4;
-          const wave = Math.sin(this.time * 0.45 + r.id * 1.1) * 2.2;
-          targetSpeed = tierPace + wave;
-          // Gentle elastic pacing at extremes so frontrunners remain catchable and top-3 pressure stays alive
-          if (relS > 220) targetSpeed *= 0.84;
-          else if (r.tier > 0.86 && relS < -35 && relS > -180) {
-            targetSpeed = Math.max(targetSpeed, this.speed * 0.96);
-          }
-        } else {
-          // Classic 4-rival rubber-band pacing
-          targetSpeed = 35 + i * 2.1 + (biomeInfo.tier - 1) * 3;
-          if (relS > 95) targetSpeed *= 0.85;
-          else if (relS < -12) targetSpeed = Math.max(targetSpeed, this.speed * 0.82);
-        }
-
-        r.speed += (targetSpeed - r.speed) * Math.min(1, dt * 2.4);
-        r.s += r.speed * dt;
-
-        // Smooth carving across mountain width
-        const prevU = r.u;
-        if (isMass) {
-          const phase = Math.floor((this.time * 0.85 + r.id * 1.37) / 2.8);
-          const hash = Math.sin(phase * 12.9898 + r.id * 78.233 + this.seed) * 43758.5453;
-          const norm = (hash - Math.floor(hash)) * 2 - 1;
-          r.laneTargetU = norm * (maxU - 0.6);
-          r.u += (r.laneTargetU - r.u) * Math.min(1, dt * 1.9);
-        } else {
-          const phase = Math.floor((this.time + i * 1.7) / 3.2);
-          const targetLaneIdx = (phase + i + this.seed) % 3;
-          r.laneTargetU = TRACK.laneX[Math.abs(targetLaneIdx)];
-          r.u += (r.laneTargetU - r.u) * Math.min(1, dt * 2.6);
-        }
-        r.u = clamp(r.u, -maxU, maxU);
-        r.vu = dt > 0 ? (r.u - prevU) / dt : 0;
-
-        // Zone-aware multi-sport vehicle switching & altitude (Riders Republic signature!)
+        // Zone-aware multi-sport vehicle switching FIRST so pacing uses the bot's actual vehicle spec!
         if (chasm.inChasm || (chasm.upcomingDist !== null && chasm.upcomingDist < 22)) {
           r.vehicle = 'wing';
           const glideH = 6.6 + (r.id % 5) * 0.95;
@@ -1792,6 +1755,61 @@ export class ApexGame {
           }
           r.h += (targetH - r.h) * Math.min(1, dt * 8);
         }
+
+        // Competitive Pacing Model
+        let targetSpeed;
+        if (isMass) {
+          const vSpec = VEHICLES[r.vehicle] || VEHICLES.board;
+          // Backmarkers: 0.88..1.0x base | Midfield: 1.0..1.16x | Top-8 Elites: 1.16..1.32x base!
+          const tierMul = 0.88 + r.tier * 0.44;
+          const wave = Math.sin(this.time * 0.65 + r.id * 1.3) * 2.6;
+          targetSpeed = vSpec.baseTopSpeed * tierMul + (biomeInfo.tier - 1) * 3.0 + wave;
+
+          // Periodic Nitro Surge bursts for midfield & elite contenders (makes podium battles real!)
+          const burstCycle = (this.time + r.id * 1.93) % (r.tier > 0.72 ? 6.8 : 9.4);
+          const isSurging = r.tier > 0.35 && burstCycle < (r.tier > 0.72 ? 2.8 : 1.8);
+          r.boosting = isSurging;
+          if (isSurging) {
+            targetSpeed += r.tier > 0.72 ? 12.5 : 7.5;
+          }
+          targetSpeed = Math.min(targetSpeed, vSpec.boostTopSpeed * (0.94 + r.tier * 0.08));
+
+          // Competitive elastic pressure:
+          // - Leaders >420m ahead ease slightly (0.94x) so skilled runs can hunt them down
+          // - Elite contenders close behind you (-70m..0m) draft & fight to re-pass if you slip up!
+          if (relS > 420) {
+            targetSpeed *= 0.94;
+          } else if (r.tier >= 0.72 && relS < 0 && relS > -75) {
+            const draftFloor = this.speed * (isSurging ? 1.05 : 0.99);
+            targetSpeed = Math.max(targetSpeed, Math.min(vSpec.boostTopSpeed * 1.02, draftFloor));
+          }
+        } else {
+          // Classic 4-rival rubber-band pacing
+          r.boosting = false;
+          targetSpeed = 35 + i * 2.1 + (biomeInfo.tier - 1) * 3;
+          if (relS > 95) targetSpeed *= 0.85;
+          else if (relS < -12) targetSpeed = Math.max(targetSpeed, this.speed * 0.82);
+        }
+
+        r.speed += (targetSpeed - r.speed) * Math.min(1, dt * (isMass ? 3.2 : 2.4));
+        r.s += r.speed * dt;
+
+        // Smooth carving across mountain width
+        const prevU = r.u;
+        if (isMass) {
+          const phase = Math.floor((this.time * 0.85 + r.id * 1.37) / 2.8);
+          const hash = Math.sin(phase * 12.9898 + r.id * 78.233 + this.seed) * 43758.5453;
+          const norm = (hash - Math.floor(hash)) * 2 - 1;
+          r.laneTargetU = norm * (maxU - 0.6);
+          r.u += (r.laneTargetU - r.u) * Math.min(1, dt * 1.9);
+        } else {
+          const phase = Math.floor((this.time + i * 1.7) / 3.2);
+          const targetLaneIdx = (phase + i + this.seed) % 3;
+          r.laneTargetU = TRACK.laneX[Math.abs(targetLaneIdx)];
+          r.u += (r.laneTargetU - r.u) * Math.min(1, dt * 2.6);
+        }
+        r.u = clamp(r.u, -maxU, maxU);
+        r.vu = dt > 0 ? (r.u - prevU) / dt : 0;
       }
 
       // Solo mode respawns rivals 95–150m ahead once >45m behind; Mass Drop keeps true race standings!

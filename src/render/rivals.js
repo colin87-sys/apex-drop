@@ -325,6 +325,16 @@ export class RivalPackView {
       vis.push({ r, distSq, relS });
     }
 
+    // Find the current #1 leading bot so we can crown them with a gold marker!
+    let leaderId = -1;
+    let bestS = -Infinity;
+    for (let i = 0; i < rivals.length; i++) {
+      if (rivals[i].s > bestS) {
+        bestS = rivals[i].s;
+        leaderId = rivals[i].id;
+      }
+    }
+
     // Sort closest first so the 8 nearest bots always get full Hero LOD meshes
     vis.sort((a, b) => a.distSq - b.distSq);
 
@@ -340,6 +350,7 @@ export class RivalPackView {
       }
 
       const { r } = vis[i];
+      const isLeader = game.massDrop && r.id === leaderId;
       unit.root.visible = true;
 
       // Dynamically sync unit colors (zero allocation)
@@ -351,8 +362,9 @@ export class RivalPackView {
         unit.jacketMat.emissive.copy(this._tmpColor);
         unit.wingMat.color.copy(this._tmpColor);
         unit.wingMat.emissive.copy(this._tmpColor);
-        unit.markerMat.color.copy(this._tmpColor);
       }
+      unit.jacketMat.emissiveIntensity = r.boosting ? 0.55 : 0.16;
+      unit.markerMat.color.set(isLeader ? 0xffd000 : colVal);
 
       const h = r.h || 0;
       const wp = game.terrain.toDeckWorld(r.s, r.u, h);
