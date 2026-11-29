@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApexGame } from '../src/sim/game.js';
 import { TICK, TRACK, VEHICLES } from '../src/sim/constants.js';
-import { MultiplayerClient } from '../src/net/multiplayer.js';
+import { MAX_PLAYER_NAME_LEN, MultiplayerClient, sanitizePlayerName } from '../src/net/multiplayer.js';
 
 function stepFrames(game, frames, input = {}) {
   const allEvents = [];
@@ -751,6 +751,11 @@ test('MultiplayerClient syncs remote human riders with smooth interpolation and 
   const prevHumanS = humansInGame[0].s;
   stepFrames(game, 5, {});
   assert.equal(humansInGame[0].s, prevHumanS, 'game.step() must preserve network-driven human coordinates');
+
+  // Riders Republic / Ubisoft standard 15-character gamertag limit & sanitization
+  assert.equal(MAX_PLAYER_NAME_LEN, 15);
+  assert.equal(sanitizePlayerName('colin_shred!@#123456789'), 'COLIN_SHRED1234');
+  assert.equal(sanitizePlayerName('colin_shred!@#123456789').length, 15);
 });
 
 

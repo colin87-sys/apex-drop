@@ -277,9 +277,23 @@ export class ApexHud {
         <div class="apx-title-card">
           <div class="apx-deck-head">
             <div class="apx-picker-label">SELECT STARTING RIDE <span class="apx-picker-sub">· SWAP ANYTIME WITH 1–4 OR Q</span></div>
-            <div id="apx-livery-wrap" class="apx-livery-wrap hidden">
-              <span class="apx-livery-lbl">SUIT</span>
-              <div id="apx-livery-row" class="apx-livery-row"></div>
+            <div class="apx-deck-tools">
+              <label class="apx-name-wrap" title="Rider Gamertag (3–15 chars, letters/numbers/_/-)">
+                <span class="apx-livery-lbl">TAG</span>
+                <input
+                  id="apx-name-input"
+                  class="apx-name-input"
+                  type="text"
+                  maxlength="15"
+                  autocomplete="off"
+                  spellcheck="false"
+                  placeholder="RIDER TAG"
+                />
+              </label>
+              <div id="apx-livery-wrap" class="apx-livery-wrap hidden">
+                <span class="apx-livery-lbl">SUIT</span>
+                <div id="apx-livery-row" class="apx-livery-row"></div>
+              </div>
             </div>
           </div>
 
@@ -483,6 +497,7 @@ export class ApexHud {
       resMissions: this.layer.querySelector('#apx-res-missions'),
       mpChip: this.layer.querySelector('#apx-mp-chip'),
       mpText: this.layer.querySelector('#apx-mp-text'),
+      nameInput: this.layer.querySelector('#apx-name-input'),
       btnMute: this.layer.querySelector('#apx-btn-mute'),
     };
 
@@ -512,6 +527,28 @@ export class ApexHud {
     if (this.el.mpChip) {
       this.el.mpChip.addEventListener('click', () => {
         if (this.cb.onCopyInvite) this.cb.onCopyInvite();
+      });
+    }
+
+    if (this.el.nameInput) {
+      const cleanTag = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 15);
+      this.el.nameInput.addEventListener('keydown', (e) => {
+        // Prevent Space/1-4/WASD game shortcuts while typing gamertag!
+        e.stopPropagation();
+        if (e.key === 'Enter') {
+          this.el.nameInput.blur();
+        }
+      });
+      this.el.nameInput.addEventListener('input', () => {
+        const cleaned = cleanTag(this.el.nameInput.value);
+        if (this.el.nameInput.value !== cleaned) {
+          this.el.nameInput.value = cleaned;
+        }
+      });
+      this.el.nameInput.addEventListener('change', () => {
+        const cleaned = cleanTag(this.el.nameInput.value);
+        this.el.nameInput.value = cleaned;
+        if (this.cb.onChangePlayerName) this.cb.onChangePlayerName(cleaned);
       });
     }
 
@@ -664,6 +701,12 @@ export class ApexHud {
     this.layer.querySelectorAll('.apx-mode-btn').forEach((b) => {
       b.classList.toggle('selected', b.dataset.mode === this.selectedMode);
     });
+  }
+
+  setPlayerName(name) {
+    if (this.el.nameInput) {
+      this.el.nameInput.value = String(name || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 15);
+    }
   }
 
   setMultiplayerStatus(info) {

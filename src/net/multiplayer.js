@@ -33,9 +33,19 @@ export function getUrlRoomCode() {
   }
 }
 
+export const MAX_PLAYER_NAME_LEN = 15; // Standard Riders Republic / Ubisoft Connect gamertag limit
+
+export function sanitizePlayerName(raw) {
+  return String(raw || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, MAX_PLAYER_NAME_LEN);
+}
+
 export class MultiplayerClient {
   constructor(opts = {}) {
     this.serverUrl = normalizeServerBase(opts.serverUrl ?? getConfiguredServerUrl());
+    this.playerName = sanitizePlayerName(opts.playerName || '');
     this.status = 'offline'; // 'offline' | 'connecting' | 'connected' | 'unconfigured' | 'error'
     this.roomId = '';
     this.playerId = '';
@@ -51,6 +61,11 @@ export class MultiplayerClient {
     // Optional callbacks
     this.onWelcome = opts.onWelcome || null;
     this.onStatusChange = opts.onStatusChange || null;
+  }
+
+  setPlayerName(name) {
+    this.playerName = sanitizePlayerName(name);
+    return this.playerName;
   }
 
   _setStatus(st) {
@@ -73,7 +88,7 @@ export class MultiplayerClient {
     try {
       const url = new URL(window.location.href);
       if (this.roomId) url.searchParams.set('room', this.roomId);
-      if (this.serverUrl && !import.meta?.env?.VITE_MP_URL) {
+      if (this.serverUrl && !import.meta?.env?.VITE_MP_URL && this.serverUrl !== DEFAULT_MP_URL) {
         url.searchParams.set('server', this.serverUrl);
       }
       return url.toString();
@@ -100,7 +115,7 @@ export class MultiplayerClient {
     try {
       let targetRoom = cleanRoom;
       if (!targetRoom) {
-        // Ask global MatchmakerDO for an open public lobby (auto-overflows into PUB-2, PUB-3, ...)
+        // Ask global Matchmaker for an open public lobby (auto-overflows into PUB-2, PUB-3, ...)
         const res = await fetch(`${this.serverUrl}/api/matchmake`, { method: 'POST' });
         if (!res.ok) throw new Error(`Matchmake HTTP ${res.status}`);
         const data = await res.json();
@@ -108,7 +123,8 @@ export class MultiplayerClient {
       }
 
       const wsBase = this.serverUrl.replace(/^http/i, 'ws');
-      const wsUrl = `${wsBase}/ws/room/${encodeURIComponent(targetRoom)}`;
+      const nameQuery = this.playerName ? `?name=${encodeURIComponent(this.playerName)}` : '';
+      const wsUrl = `${wsBase}/ws/room/${encodeURIComponent(targetRoom)}${nameQuery}`;
       const ws = new WebSocket(wsUrl);
       this.ws = ws;
       this.roomId = targetRoom;

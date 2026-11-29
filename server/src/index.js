@@ -260,7 +260,7 @@ export class RaceRoomDO {
     }
 
     const url = new URL(request.url);
-    const rawName = (url.searchParams.get('name') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12);
+    const rawName = (url.searchParams.get('name') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 15).toUpperCase();
     const seq = this.nextPlayerSeq++;
     const playerId = `P${seq}`;
     const name = rawName || `RIDER-${String(seq).padStart(2, '0')}`;

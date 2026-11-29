@@ -2766,4 +2766,56 @@ body,
   color: #ffe399;
 }
 
+.apx-deck-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.apx-name-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.apx-name-input {
+  width: 132px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(0, 229, 255, 0.42);
+  background: rgba(8, 16, 30, 0.85);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  outline: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.apx-name-input::placeholder {
+  color: rgba(200, 225, 255, 0.45);
+  font-weight: 600;
+}
+
+.apx-name-input:focus {
+  border-color: #00e5ff;
+  box-shadow: 0 0 10px rgba(0, 229, 255, 0.4);
+}
+
+@media (max-width: 720px) {
+  .apx-deck-tools {
+    width: 100%;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .apx-name-input {
+    width: 118px;
+    font-size: 10.5px;
+  }
+}
+
+
 

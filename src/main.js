@@ -15,9 +15,10 @@ import { SynthAudio } from './audio/synthAudio.js';
 import { InputController } from './input/controls.js';
 import { ApexHud } from './ui/hud.js';
 import { ProgressionStore } from './meta/progression.js';
-import { getUrlRoomCode, MultiplayerClient } from './net/multiplayer.js';
+import { getUrlRoomCode, MultiplayerClient, sanitizePlayerName } from './net/multiplayer.js';
 
 const STORAGE_KEY = 'apexdrop.best.v1';
+const NAME_STORAGE_KEY = 'apexdrop.playerName.v1';
 
 function loadBest() {
   try {
@@ -30,6 +31,22 @@ function loadBest() {
 function saveBest(val) {
   try {
     localStorage.setItem(STORAGE_KEY, String(Math.round(val)));
+  } catch (_) {
+    /* ignore */
+  }
+}
+
+function loadPlayerName() {
+  try {
+    return sanitizePlayerName(localStorage.getItem(NAME_STORAGE_KEY) || '');
+  } catch (_) {
+    return '';
+  }
+}
+
+function savePlayerName(name) {
+  try {
+    localStorage.setItem(NAME_STORAGE_KEY, sanitizePlayerName(name));
   } catch (_) {
     /* ignore */
   }
@@ -99,6 +116,7 @@ const progression = new ProgressionStore();
 let bestScore = Math.max(loadBest(), progression.bestScore || 0);
 let pbRecordBroken = false;
 const urlRoomCode = getUrlRoomCode();
+let playerName = loadPlayerName();
 let selectedVehicle = 'board';
 let selectedMode = 'live'; // 'live' (default: 32-player cloud lobby + bot backfill) | 'mass32' | 'mass64' | 'solo'
 let runSeed = 1337;
@@ -120,6 +138,7 @@ const chaseCam = new ChaseCamera(camera);
 const audio = new SynthAudio();
 const controls = new InputController(canvas);
 const mp = new MultiplayerClient({
+  playerName,
   onStatusChange: (info) => {
     if (selectedMode === 'live') {
       hud.setMultiplayerStatus(info);
@@ -187,6 +206,13 @@ const hud = new ApexHud(app, {
       }
     }, 1800);
   },
+  onChangePlayerName: (name) => {
+    playerName = mp.setPlayerName(name);
+    savePlayerName(playerName);
+    if (selectedMode === 'live' && uiState === 'title') {
+      mp.connect(mp.roomId || urlRoomCode);
+    }
+  },
   onSelectLivery: (livery) => {
     progression.selectLivery(livery.id);
     applyRiderLivery(progression.getSelectedLivery());
@@ -230,6 +256,7 @@ controls.isGameplayActive = () => uiState === 'play';
 hud.setBestScore(bestScore);
 hud.setProgression(progression);
 hud.setSelectedMode(selectedMode);
+hud.setPlayerName(playerName);
 hud.setState('title');
 if (selectedMode === 'live') {
   mp.connect(urlRoomCode).then((res) => {

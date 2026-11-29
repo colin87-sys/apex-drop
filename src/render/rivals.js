@@ -254,6 +254,18 @@ export class RivalPackView {
     marker.position.y = 3.05;
     root.add(marker);
 
+    // Floating 3D Gamertag Nameplate (only shown above real human multiplayer riders!)
+    const nameMat = new THREE.SpriteMaterial({
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
+    const nameSprite = new THREE.Sprite(nameMat);
+    nameSprite.position.set(0, 3.85, 0);
+    nameSprite.scale.set(3.2, 0.8, 1);
+    nameSprite.visible = false;
+    root.add(nameSprite);
+
     // Individual ground shadow blob (only for 8 closest Hero LOD bots)
     const shadow = new THREE.Mesh(
       this.geos.shadow,
@@ -275,6 +287,9 @@ export class RivalPackView {
       vehicles,
       wheels,
       marker,
+      nameSprite,
+      nameMat,
+      lastNameKey: '',
       shadow,
       jacketMat,
       wingMat,
@@ -283,6 +298,50 @@ export class RivalPackView {
       leanSmooth: 0,
       tumblePhase: 0,
     };
+  }
+
+  _getNameTexture(label, accentHex = '#00e5ff') {
+    if (!this._nameTexCache) this._nameTexCache = new Map();
+    const key = `${label}|${accentHex}`;
+    if (this._nameTexCache.has(key)) return this._nameTexCache.get(key);
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.clearRect(0, 0, 256, 64);
+      // Sleek broadcast pill background
+      ctx.fillStyle = 'rgba(8, 16, 30, 0.82)';
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 3;
+      const r = 14;
+      const x = 10, y = 10, w = 236, h = 44;
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '800 22px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(String(label || 'RIDER').slice(0, 15), 128, 33);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    this._nameTexCache.set(key, tex);
+    return tex;
   }
 
   update(game, dt) {
@@ -416,11 +475,26 @@ export class RivalPackView {
         const inAir = h > 0.35 || r.mode === 'air' || chasm.inChasm;
         const isWing = veh === 'wing';
 
-        // In Mass Drop, keep chevrons only on the 4 closest bots so screen stays clean!
-        unit.marker.visible = !game.massDrop || i < 4;
+        // In Mass Drop, keep chevrons on humans + 4 closest bots; show 3D gamertag above real humans!
+        unit.marker.visible = Boolean(r.isHuman) || !game.massDrop || i < 4;
         if (unit.marker.visible) {
-          unit.marker.position.y = (isWing && inAir ? 2.45 : 3.05) + Math.sin(time * 5.2 + r.id * 1.7) * 0.2;
-          unit.marker.rotation.y = time * 2.2 + r.id;
+          unit.marker.position.y = (isWing && inAir ? 2.45 : 3.05) + Math.sin(time * 5.2 + (Number(r.id) || i) * 1.7) * 0.2;
+          unit.marker.rotation.y = time * 2.2 + (Number(r.id) || i);
+        }
+        if (unit.nameSprite) {
+          if (r.isHuman && r.name) {
+            const accentStr = typeof r.color === 'string' ? r.color : '#00e5ff';
+            const nKey = `${r.name}|${accentStr}`;
+            if (unit.lastNameKey !== nKey) {
+              unit.lastNameKey = nKey;
+              unit.nameMat.map = this._getNameTexture(r.name, accentStr);
+              unit.nameMat.needsUpdate = true;
+            }
+            unit.nameSprite.visible = true;
+            unit.nameSprite.position.y = isWing && inAir ? 3.25 : 3.85;
+          } else {
+            unit.nameSprite.visible = false;
+          }
         }
 
         if (isWing && inAir) {
