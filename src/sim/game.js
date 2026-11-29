@@ -1293,11 +1293,13 @@ export class ApexGame {
     this.proximityActive = false;
 
     // Gentle mid-air lateral steering so player can line up landings & rails!
-    const airTargetVu = steer * 13.5;
+    // v2: sideways air speed scales with forward speed, so the line still bends at Nitro speed
+    const v2 = this.handling === 2;
+    const airLateral = v2 ? 13.5 * clamp(this.speed / 48, 1, 1.6) : 13.5;
+    const airTargetVu = steer * airLateral;
     this.vu += (airTargetVu - this.vu) * Math.min(1, dt * 6.5);
     this.u = clamp(this.u + this.vu * dt, -TRACK.halfWidth + 1.2, TRACK.halfWidth - 1.2);
 
-    const v2 = this.handling === 2;
     // v2 MTB: a down-swipe close to the ground is a PUMP into the landing, not a slam
     let stompPressed = !!input.stompPressed;
     if (v2 && stompPressed && this.vehicle === 'bike' && this.h <= TUNING_V2.pumpStompMaxH && this.vy < 0) {

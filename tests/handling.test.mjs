@@ -231,3 +231,16 @@ test('v2 wingsuit: hands-off glide keeps pace with v1 (within 10%)', () => {
   const ratio = dist(2) / dist(1);
   assert.ok(ratio > 0.9 && ratio < 1.1, `wing pace ratio ${ratio.toFixed(3)}`);
 });
+
+test('v2: air steering still bends the line at Nitro speed', () => {
+  const sideways = (handling) => {
+    const g = cleanGame('board', { handling });
+    g.boost = 1;
+    run(g, 1.0, { boost: true });
+    g._launchAir(14);
+    const u0 = g.u;
+    run(g, 0.6, { steer: 1, boost: true });
+    return g.u - u0;
+  };
+  assert.ok(sideways(2) > sideways(1) * 1.2, `v2 ${sideways(2).toFixed(1)} m vs v1 ${sideways(1).toFixed(1)} m`);
+});

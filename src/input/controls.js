@@ -295,14 +295,14 @@ export class InputController {
   }
 
   /**
-   * v2: re-centre the floating stick on the finger's current position (called on takeoff),
-   * so a carve or press held through the lip doesn't turn into an unwanted spin or flip.
+   * v2: re-centre the stick's vertical axis on the finger's current position (called on takeoff),
+   * so a press held through the lip doesn't turn into an unwanted flip. Steering is left alone.
    */
   reanchorStick() {
     if (!this.pointerActive) return;
-    this.anchorX = this.lastX;
+    // Only the vertical axis re-centres: a held press must not become a flip, but a held
+    // sideways steer stays live so you can keep steering (and wind up a spin) through the lip.
     this.anchorY = this.lastY;
-    this.touchSteer = 0;
     this.touchPitch = 0;
     this.swipeConsumed = false;
     this._yHist.length = 0;
