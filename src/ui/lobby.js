@@ -100,7 +100,7 @@ export class CharacterLobbyUI {
             <span id="apx-lobby-cw-badge" class="apx-lobby-badge subtle">ALPINE RED</span>
           </div>
           <div id="apx-lobby-arch-name" class="apx-lobby-np-title">ALPINE PRO</div>
-          <div id="apx-lobby-sub-line" class="apx-lobby-np-sub">AERO HELMET · ALPINE SHELL</div>
+          <div id="apx-lobby-sub-line" class="apx-lobby-np-sub">SUMMIT GOGGLES · ALPINE SHELL</div>
           <div id="apx-lobby-mix-line" class="apx-lobby-np-mix">ALPINE PANTS · SNOW BOOTS · SNOWBOARD</div>
         </div>
       </div>
@@ -392,7 +392,7 @@ export class CharacterLobbyUI {
                           class="apx-lobby-card${sel ? ' selected' : ''}"
                           data-item-kind="set"
                           data-item-id="${s.id}"
-                          style="--card-accent:${defCw.primary}"
+                          style="--card-accent:${s.swatch || defCw.primary}"
                         >
                           <div class="apx-lc-top">
                             <span class="apx-lc-pill cat-${s.category.toLowerCase()}">${s.category}</span>
@@ -465,7 +465,7 @@ export class CharacterLobbyUI {
       this.refs.body.innerHTML = `
         ${headerHtml}
         <div class="apx-lobby-grid cols-2">
-          ${COLOURWAYS.map((c) => {
+          ${[...COLOURWAYS].sort((a, b) => Number(Boolean(b.signature)) - Number(Boolean(a.signature))).map((c) => {
             const sel = this.outfit.colourway === c.id;
             return `
               <button
