@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { createRadialGlowTexture } from './textures.js';
 import { HEADGEAR_MOUNT_Y, ModularRiderAssets } from './wearables.js';
+import { ToyRiderController, toyRidersEnabled } from './toy/toyController.js';
 import { DEFAULT_OUTFIT, normalizeOutfit } from '../meta/customization.js';
 
 function makeCanvas(w, h) {
@@ -317,6 +318,11 @@ export class RiderRig {
     this.modular.headSlot.visible = false;
     this.modular.vehicleSlot.visible = false;
 
+    // Toy riders (skinned parts on the procedural joints above). Opt-in while the themes are built.
+    this.toy = toyRidersEnabled()
+      ? new ToyRiderController(this, { outfit: this.outfit })
+      : null;
+
     // Exhaust plumes for the generated wingsuit's twin jets (lives beside the swappable vehicle node)
     this.jetFlames = new THREE.Group();
     this.jetFlames.name = 'WingsuitJetFlames';
@@ -382,6 +388,7 @@ export class RiderRig {
   /** Apply a new modular rider outfit (archetype + headgear + colourway) with hitch-free atomic swap. */
   setOutfit(outfit) {
     this.outfit = normalizeOutfit(outfit);
+    if (this.toy) this.toy.setOutfit(this.outfit);
     return this.modular.setOutfit(this.outfit);
   }
 
@@ -1307,6 +1314,12 @@ export class RiderRig {
     this.modular.bodySlot.visible = useModularBody;
     this.modular.headSlot.visible = useModularBody;
     this.modular.vehicleSlot.visible = modularVehReady;
+    if (this.toy && this.toy.ready) {
+      // Toy rider is skinned onto the procedural joints: keep them posing, hide the static outfit.
+      this.bodyGroup.visible = true;
+      this.modular.bodySlot.visible = false;
+      this.modular.headSlot.visible = false;
+    }
 
     for (const [id, mesh] of Object.entries(this.vehicles)) {
       mesh.visible = id === game.vehicle && !modularVehReady;
