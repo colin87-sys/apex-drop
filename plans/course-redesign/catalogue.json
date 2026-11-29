@@ -1,0 +1,1348 @@
+{
+ "_doc": "Feature and landform catalogue for plans/course-redesign/PLAN.md. 'vehicles' is affinity: 2 home, 1 favoured, 0 neutral, -1 penalised (B-line expected). 'intensity' is the weight used by the pacing analyzer (section 5.4). 'implementation' says whether the feature is terrain shape (landform:...), a sim entity the renderers draw (entity:...), or both. Ranges are [min, max]. Jump sizes and landing geometry come from tools/course/jump-table.mjs.",
+ "surfaces": {
+  "groomed": "default snow",
+  "powder": "off-piste; slightly slower for bike",
+  "ice": "Rift ledges; skis favoured",
+  "dirt": "canyon default",
+  "rock": "canyon ledges",
+  "rough": "rock gardens and roots; non-bike ground vehicles about -15% target speed"
+ },
+ "landform_kinds": [
+  "table",
+  "kicker-lip",
+  "landing",
+  "step",
+  "ledge",
+  "berm",
+  "roller-train",
+  "gully",
+  "wall",
+  "bench",
+  "cornice",
+  "quarter",
+  "spine",
+  "basin",
+  "ridge",
+  "couloir",
+  "canyon"
+ ],
+ "features": [
+  {
+   "id": "roller",
+   "family": "jump",
+   "implementation": "landform:roller-train",
+   "beat": "pop",
+   "intensity": 0.35,
+   "vehicles": {
+    "board": 0,
+    "ski": 1,
+    "bike": 2,
+    "wing": 0
+   },
+   "biomes": [
+    "alpine",
+    "canyon",
+    "sunset"
+   ],
+   "params": {
+    "height_m": [
+     0.8,
+     2.0
+    ],
+    "wavelength_m": [
+     18,
+     30
+    ],
+    "count": [
+     1,
+     5
+    ]
+   },
+   "notes": "Pump terrain: a timed down-press on the backside adds speed (bike pump from the handling plan). Also the grade reversal IMBA recommends every few hundred metres."
+  },
+  {
+   "id": "whoops",
+   "family": "jump",
+   "implementation": "landform:roller-train",
+   "beat": "pop",
+   "intensity": 0.45,
+   "vehicles": {
+    "board": -1,
+    "ski": 0,
+    "bike": 2,
+    "wing": 0
+   },
+   "biomes": [
+    "canyon"
+   ],
+   "params": {
+    "height_m": [
+     0.6,
+     1.2
+    ],
+    "wavelength_m": [
+     8,
+     12
+    ],
+    "count": [
+     4,
+     8
+    ]
+   },
+   "notes": "Tight roller train; bike can manual or pump through, others get bounced (rough)."
+  },
+  {
+   "id": "table",
+   "family": "jump",
+   "implementation": "landform:table + entity:kicker",
+   "beat": "hit-M",
+   "intensity": 0.6,
+   "vehicles": {
+    "board": 2,
+    "ski": 1,
+    "bike": 1,
+    "wing": 0
+   },
+   "biomes": [
+    "alpine",
+    "canyon",
+    "sunset"
+   ],
+   "params": {
+    "sizes": [
+     "S",
+     "M",
+     "L"
+    ],
+    "deck_m": [
+     8,
+     40
+    ],
+    "lip_deg": [
+     16,
+     28
+    ],
+    "landing": "from jump-table.mjs"
+   },
+   "notes": "Low consequence if cased (lands on the deck: knuckle grade). Progression step before gaps (Trek)."
+  },
+  {
+   "id": "gap",
+   "family": "jump",
+   "implementation": "landform:kicker-lip + landing, no deck",
+   "beat": "hit-L",
+   "intensity": 0.8,
+   "vehicles": {
+    "board": 1,
+    "ski": 1,
+    "bike": 2,
+    "wing": 0
+   },
+   "biomes": [
+    "alpine",
+    "canyon",
+    "sunset"
+   ],
+   "params": {
+    "sizes": [
+     "M",
+     "L"
+    ],
+    "gap_m": [
+     20,
+     60
+    ]
+   },
+   "notes": "Casing is a wipeout risk above 0.35 s air. Always paired with a table or roller B-line."
+  },
+  {
+   "id": "step-up",
+   "family": "jump",
+   "implementation": "landform:kicker-lip + raised landing",
+   "beat": "hit-M",
+   "intensity": 0.6,
+   "vehicles": {
+    "board": 1,
+    "ski": 1,
+    "bike": 2,
+    "wing": 0
+   },
+   "biomes": [
+    "canyon",
+    "alpine"
+   ],
+   "params": {
+    "rise_m": [
+     2,
+     5
+    ],
+    "X_m": [
+     40,
+     55
+    ]
+   },
+   "notes": "Speed bleed after landing: place before a calm or a downhill windup (IMBA: fast section before uphill)."
+  },
+  {
+   "id": "step-down",
+   "family": "jump",
+   "implementation": "landform:step",
+   "beat": "hit-L",
+   "intensity": 0.8,
+   "vehicles": {
+    "board": 1,
+    "ski": 2,
+    "bike": 2,
+    "wing": 0
+   },
+   "biomes": [
+    "alpine",
+    "canyon",
+    "sunset"
+   ],
+   "params": {
+    "drop_m": [
+     8,
+     30
+    ],
+    "X_m": [
+     50,
+     90
+    ]
+   },
+   "notes": "The main source of big hang time at game speeds; course becomes a descending staircase."
+  },
+  {
+   "id": "ledge-drop",
+   "family": "jump",
+   "implementation": "landform:ledge",
+   "beat": "hit-M",
+   "intensity": 0.65,
+   "vehicles": {
+    "board": 0,
+    "ski": 0,
+    "bike": 2,
+    "wing": 0
+   },
+   "biomes": [
+    "canyon"
+   ],
+   "params": {
+    "drop_m": [
+     3,
+     8
+    ],
+    "landing_deg": [
+     20,
+     32
+    ]
+   },
+   "notes": "Natural rock ledge, no lip: you roll off. Bike lands into pump bonus."
+  },
+  {
+   "id": "cliff-drop",
+   "family": "jump",
+   "implementation": "landform:ledge",
+   "beat": "hit-XL",
+   "intensity": 0.95,
+   "vehicles": {
+    "board": 1,
+    "ski": 2,
+    "bike": 1,
+    "wing": 1
+   },
+   "biomes": [
+    "sunset",
+    "chasm"
+   ],
+   "params": {
+    "drop_m": [
+     15,
+     35
+    ]
+   },
+   "notes": "Freeride-style air off a natural cliff; steep powder landing."
+  },
+  {
+   "id": "hip",
+   "family": "jump",
+   "implementation": "landform:kicker-lip + landing rotated 20-35 deg",
+   "beat": "hit-M",
+   "intensity": 0.65,
+   "vehicles": {
+    "board": 2,
+    "ski": 1,
+    "bike": 1,
+    "wing": 0
+   },
+   "biomes": [
+    "alpine",
+    "sunset"
+   ],
+   "params": {
+    "turn_deg": [
+     20,
+     35
+    ],
+    "X_m": [
+     35,
+     55
+    ]
+   },
+   "notes": "Changes the rider's line mid-air; used to cross from one line to another in a Choice phrase."
+  },
+  {
+   "id": "spine",
+   "family": "jump",
+   "implementation": "landform:spine",
+   "beat": "hit-M",
+   "intensity": 0.6,
+   "vehicles": {
+    "board": 2,
+    "ski": 1,
+    "bike": 1,
+    "wing": 0
+   },
+   "biomes": [
+    "alpine",
+    "sunset"
+   ],
+   "params": {
+    "height_m": [
+     3,
+     6
+    ],
+    "length_m": [
+     30,
+     60
+    ]
+   },
+   "notes": "Ridge with landings on both sides; transfer across. Stadium uses spines between booters."
+  },
+  {
+   "id": "quarter",
+   "family": "jump",
+   "implementation": "landform:quarter + entity:pipe",
+   "beat": "jib",
+   "intensity": 0.55,
+   "vehicles": {
+    "board": 2,
+    "ski": 1,
+    "bike": 1,
+    "wing": 0
+   },
+   "biomes": [
+    "alpine",
+    "sunset"
+   ],
+   "params": {
+    "height_m": [
+     3,
+     5
+    ],
+    "length_m": [
+     24,
+     40
+    ]
+   },
+   "notes": "Replaces Star Wall as a real transition; hit it, air out, land back in. Stars kept as pickups."
+  },
+  {
+   "id": "wind-lip",
+   "family": "jump",
+   "implementation": "landform:cornice (soft)",
+   "beat": "pop",
+   "intensity": 0.4,
+   "vehicles": {
+    "board": 1,
+    "ski": 2,
+    "bike": 0,
+    "wing": 0
+   },
+   "biomes": [
+    "alpine",
+    "sunset"
+   ],
+   "params": {
+    "height_m": [
+     1,
+     2.5
+    ]
+   },
+   "notes": "Natural lip at a groomer edge; physical takeoff, long natural landing."
+  },
+  {
+   "id": "cornice-drop",
+   "family": "jump",
+   "implementation": "landform:cornice",
+   "beat": "hit-XL",
+   "intensity": 0.9,
+   "vehicles": {
+    "board": 1,
+    "ski": 2,
+    "bike": 0,
+    "wing": 1
+   },
+   "biomes": [
+    "sunset",
+    "chasm"
+   ],
+   "params": {
+    "drop_m": [
+     10,
+     25
+    ]
+   },
+   "notes": "Overhanging snow edge; the Rift's Exit and the sunset cornice line."
+  },
+  {
+   "id": "road-gap",
+   "family": "jump",
+   "implementation": "landform:kicker-lip + landing + set piece under",
+   "beat": "hit-XL",
+   "intensity": 1.0,
+   "vehicles": {
+    "board": 1,
+    "ski": 1,
+    "bike": 2,
+    "wing": 0
+   },
+   "biomes": [
+    "canyon"
+   ],
+   "params": {
+    "gap_m": [
+     45,
+     70
+    ],
+    "X_m": [
+     110,
+     140
+    ]
+   },
+   "notes": "Canyon set piece: gap over the canyon road with a truck parked below. B-line: road switchback."
+  },
+  {
+   "id": "hero-booter",
+   "family": "jump",
+   "implementation": "landform:kicker-lip + landing + entity:kicker(hero)",
+   "beat": "hit-XL",
+   "intensity": 1.0,
+   "vehicles": {
+    "board": 2,
+    "ski": 2,
+    "bike": 1,
+    "wing": 0
+   },
+   "biomes": [
+    "alpine",
+    "sunset"
+   ],
+   "params": {
+    "sizes": [
+     "XL"
+    ],
+    "from": "jump-table.mjs park-XL-hero / sunset-XL-stadium"
+   },
+   "notes": "Climax of an act. Speed band gauge in the windup."
+  },
+  {
+   "id": "roof-gap",
+   "family": "jump",
+   "implementation": "landform:step + set piece (lodge)",
+   "beat": "hit-L",
+   "intensity": 0.85,
+   "vehicles": {
+    "board": 2,
+    "ski": 1,
+    "bike": 0,
+    "wing": 1
+   },
+   "biomes": [
+    "alpine"
+   ],
+   "params": {
+    "X_m": [
+     55,
+     75
+    ]
+   },
+   "notes": "Jump onto/over the lodge roof (anchor alpine.lodge). SSX-style environment use."
+  },
+  {
+   "id": "rail",
+   "family": "jib",
+   "implementation": "entity:rail",
+   "beat": "jib",
+   "intensity": 0.6,
+   "vehicles": {
+    "board": 2,
+    "ski": 1,
+    "bike": -1,
+    "wing": -1
+   },
+   "biomes": [
+    "alpine",
+    "sunset"
+   ],
+   "params": {
+    "length_m": [
+     20,
+     40
+    ],
+    "height_m": [
+     0.8,
+     1.6
+    ]
+   },
+   "notes": "Kept. On a bench, not on the open slope."
+  },
+  {
+   "id": "down-rail",
+   "family": "jib",
+   "implementation": "entity:rail(slopeDeg)",
+   "beat": "jib",
+   "intensity": 0.6,
+   "vehicles": {
+    "board": 2,
+    "ski": 1,
+    "bike": -1,
+    "wing": -1
+   },
+   "biomes": [
+    "alpine"
+   ],
+   "params": {
+    "length_m": [
+     20,
+     36
+    ],
+    "slope_deg": [
+     18,
+     30
+    ]
+   },
+   "notes": "Rides down a step between benches; the natural chain target after a landing."
+  },
+  {
+   "id": "flat-down",
+   "family": "jib",
+   "implementation": "entity:rail(kinked)",
+   "beat": "jib",
+   "intensity": 0.65,
+   "vehicles": {
+    "board": 2,
+    "ski": 1,
+    "bike": -1,
+    "wing": -1
+   },
+   "biomes": [
+    "alpine"
+   ],
+   "params": {
+    "flat_m": [
+     8,
+     16
+    ],
+    "down_m": [
+     12,
+     20
+    ]
+   },
+   "notes": "Flat section on the bench then down the step."
+  },
+  {
+   "id": "kinked-rail",
+   "family": "jib",
+   "implementation": "entity:rail(kinked)",
+   "beat": "jib",
+   "intensity": 0.7,
+   "vehicles": {
+    "board": 2,
+    "ski": 1,
+    "bike": -1,
+    "wing": -1
+   },
+   "biomes": [
+    "alpine",
+    "sunset"
+   ],
+   "params": {
+    "segments": [
+     "down",
+     "flat",
+     "down"
+    ]
+   },
+   "notes": "Rail garden centrepiece."
+  },
+  {
+   "id": "rainbow-rail",
+   "family": "jib",
+   "implementation": "entity:rail(arched)",
+   "beat": "jib",
+   "intensity": 0.6,
+   "vehicles": {
+    "board": 2,
+    "ski": 1,
+    "bike": -1,
+    "wing": -1
+   },
+   "biomes": [
+    "alpine"
+   ],
+   "params": {
+    "rise_m": [
+     0.6,
+     1.4
+    ]
+   },
+   "notes": "Kept from today's kinkU arc, made explicit."
+  },
+  {
+   "id": "box",
+   "family": "jib",
+   "implementation": "entity:box",
+   "beat": "jib",
+   "intensity": 0.45,
+   "vehicles": {
+    "board": 2,
+    "ski": 1,
+    "bike": 0,
+    "wing": -1
+   },
+   "biomes": [
+    "alpine"
+   ],
+   "params": {
+    "width_m": [
+     0.8,
+     1.4
+    ],
+    "length_m": [
+     12,
+     24
+    ]
+   },
+   "notes": "Wider, easier jib for intro Rhythm phrases."
+  },
+  {
+   "id": "log-ride",
+   "family": "jib",
+   "implementation": "entity:logRide",
+   "beat": "jib",
+   "intensity": 0.55,
+   "vehicles": {
+    "board": 0,
+    "ski": -1,
+    "bike": 2,
+    "wing": -1
+   },
+   "biomes": [
+    "canyon",
+    "alpine"
+   ],
+   "params": {
+    "length_m": [
+     14,
+     26
+    ],
+    "height_m": [
+     0.5,
+     1.5
+    ]
+   },
+   "notes": "Bike skinny; board can grind it as a rail. Alpine version is the log bridge over the stream."
+  },
+  {
+   "id": "wallride",
+   "family": "jib",
+   "implementation": "landform:wall + entity:wallride",
+   "beat": "jib",
+   "intensity": 0.65,
+   "vehicles": {
+    "board": 1,
+    "ski": 0,
+    "bike": 2,
+    "wing": 0
+   },
+   "biomes": [
+    "canyon"
+   ],
+   "params": {
+    "length_m": [
+     20,
+     40
+    ],
+    "bank_deg": [
+     60,
+     80
+    ]
+   },
+   "notes": "Slot canyon wall or timber wall-ride through the rock arch (visual target)."
+  },
+  {
+   "id": "butter-deck",
+   "family": "jib",
+   "implementation": "entity:pad(butter) on landform:bench",
+   "beat": "pop",
+   "intensity": 0.3,
+   "vehicles": {
+    "board": 2,
+    "ski": 1,
+    "bike": 0,
+    "wing": 0
+   },
+   "biomes": [
+    "alpine"
+   ],
+   "params": {
+    "length_m": [
+     20,
+     36
+    ]
+   },
+   "notes": "Today's butter pad, placed on flat benches as Calm/Rest flavour."
+  },
+  {
+   "id": "lift-tower-jib",
+   "family": "jib",
+   "implementation": "entity:rail(tower) + set piece",
+   "beat": "jib",
+   "intensity": 0.6,
+   "vehicles": {
+    "board": 2,
+    "ski": 1,
+    "bike": -1,
+    "wing": 0
+   },
+   "biomes": [
+    "alpine"
+   ],
+   "params": {},
+   "notes": "Jib the base of a chairlift tower; wing skims the cable overhead."
+  },
+  {
+   "id": "berm",
+   "family": "carve",
+   "implementation": "landform:berm",
+   "beat": "carve",
+   "intensity": 0.3,
+   "vehicles": {
+    "board": 1,
+    "ski": 1,
+    "bike": 2,
+    "wing": 0
+   },
+   "biomes": [
+    "canyon",
+    "alpine",
+    "sunset"
+   ],
+   "params": {
+    "radius_m": [
+     25,
+     60
+    ],
+    "bank_deg": [
+     20,
+     45
+    ],
+    "height_m": "scales with entry speed (IMBA)"
+   },
+   "notes": "Requires centerX curvature from the plan: the spine bends here."
+  },
+  {
+   "id": "berm-pair",
+   "family": "carve",
+   "implementation": "landform:berm x2",
+   "beat": "carve",
+   "intensity": 0.4,
+   "vehicles": {
+    "board": 1,
+    "ski": 1,
+    "bike": 2,
+    "wing": 0
+   },
+   "biomes": [
+    "canyon"
+   ],
+   "params": {
+    "spacing_s": [
+     1.0,
+     1.8
+    ]
+   },
+   "notes": "Swing phrase core; regroup points between big features (Joyride 2018)."
+  },
+  {
+   "id": "gates",
+   "family": "carve",
+   "implementation": "entity:slalomGate",
+   "beat": "carve",
+   "intensity": 0.3,
+   "vehicles": {
+    "board": 0,
+    "ski": 2,
+    "bike": 0,
+    "wing": 0
+   },
+   "biomes": [
+    "sunset",
+    "alpine"
+   ],
+   "params": {
+    "count": [
+     2,
+     6
+    ],
+    "spacing_s": [
+     0.6,
+     1.0
+    ]
+   },
+   "notes": "Kept. In sunset, gates hang from floodlight towers (tower-gates)."
+  },
+  {
+   "id": "compression",
+   "family": "carve",
+   "implementation": "landform:gully(short)",
+   "beat": "carve",
+   "intensity": 0.25,
+   "vehicles": {
+    "board": 0,
+    "ski": 2,
+    "bike": 1,
+    "wing": 0
+   },
+   "biomes": [
+    "sunset",
+    "canyon"
+   ],
+   "params": {
+    "depth_m": [
+     2,
+     5
+    ],
+    "length_m": [
+     30,
+     60
+    ]
+   },
+   "notes": "Dip then rise; skis gain speed through it with a tuck."
+  },
+  {
+   "id": "carve-line",
+   "family": "carve",
+   "implementation": "pickups",
+   "beat": "carve",
+   "intensity": 0.2,
+   "vehicles": {
+    "board": 1,
+    "ski": 2,
+    "bike": 1,
+    "wing": 0
+   },
+   "biomes": [
+    "all"
+   ],
+   "params": {},
+   "notes": "Kept; the only content allowed in a Calm phrase besides scenery."
+  },
+  {
+   "id": "rock-garden",
+   "family": "carve",
+   "implementation": "landform:rough patch",
+   "beat": "carve",
+   "intensity": 0.4,
+   "vehicles": {
+    "board": -1,
+    "ski": -1,
+    "bike": 2,
+    "wing": 0
+   },
+   "biomes": [
+    "canyon"
+   ],
+   "params": {
+    "length_m": [
+     20,
+     50
+    ]
+   },
+   "notes": "surface rough: non-bike ground vehicles lose about 15% target speed (handling thread tunes).",
+   "surface": "rough"
+  },
+  {
+   "id": "pump-line",
+   "family": "carve",
+   "implementation": "landform:roller-train + berms",
+   "beat": "carve",
+   "intensity": 0.45,
+   "vehicles": {
+    "board": 0,
+    "ski": 0,
+    "bike": 2,
+    "wing": 0
+   },
+   "biomes": [
+    "canyon"
+   ],
+   "params": {},
+   "notes": "Pump-track B-line beside park jumps for bikes."
+  },
+  {
+   "id": "turbo-pad",
+   "family": "carve",
+   "implementation": "entity:pad(turbo)",
+   "beat": "pop",
+   "intensity": 0.3,
+   "vehicles": {
+    "board": 0,
+    "ski": 1,
+    "bike": 1,
+    "wing": 0
+   },
+   "biomes": [
+    "canyon",
+    "sunset"
+   ],
+   "params": {},
+   "notes": "Kept but rare: only in windups for vehicles below the band."
+  },
+  {
+   "id": "crate-lane",
+   "family": "smash",
+   "implementation": "entity:smash",
+   "beat": "jib",
+   "intensity": 0.5,
+   "vehicles": {
+    "board": -1,
+    "ski": -1,
+    "bike": 2,
+    "wing": 0
+   },
+   "biomes": [
+    "canyon"
+   ],
+   "params": {},
+   "notes": "Kept for bike identity; never on the only line."
+  },
+  {
+   "id": "breakable-fence",
+   "family": "smash",
+   "implementation": "obstacle(destructible)",
+   "beat": "pop",
+   "intensity": 0.4,
+   "vehicles": {
+    "board": -1,
+    "ski": -1,
+    "bike": 2,
+    "wing": 0
+   },
+   "biomes": [
+    "canyon"
+   ],
+   "params": {},
+   "notes": "A bike-only shortcut through a fence onto a faster line (SSX-style shortcut)."
+  },
+  {
+   "id": "thermal-column",
+   "family": "wing",
+   "implementation": "entity:skyEvent(thermal, persistent)",
+   "beat": "carve",
+   "intensity": 0.25,
+   "vehicles": {
+    "wing": 2
+   },
+   "biomes": [
+    "chasm",
+    "all"
+   ],
+   "params": {
+    "radius_m": [
+     6,
+     10
+    ],
+    "height_m": [
+     20,
+     60
+    ]
+   },
+   "notes": "Lift while inside; Basin calm."
+  },
+  {
+   "id": "needle",
+   "family": "wing",
+   "implementation": "entity:skyEvent(needle) as seracs",
+   "beat": "hit-M",
+   "intensity": 0.7,
+   "vehicles": {
+    "wing": 2
+   },
+   "biomes": [
+    "chasm"
+   ],
+   "params": {
+    "gap_m": [
+     8,
+     12
+    ]
+   },
+   "notes": "Thread between two seracs in the Narrows."
+  },
+  {
+   "id": "ice-arch",
+   "family": "wing",
+   "implementation": "landform:canyon(ceiling)",
+   "beat": "hit-L",
+   "intensity": 0.95,
+   "vehicles": {
+    "wing": 2
+   },
+   "biomes": [
+    "chasm"
+   ],
+   "params": {
+    "clearance_m": [
+     10,
+     16
+    ],
+    "length_m": [
+     30,
+     60
+    ]
+   },
+   "notes": "Fly under; flare out."
+  },
+  {
+   "id": "ring",
+   "family": "wing",
+   "implementation": "entity:ring",
+   "beat": "pop",
+   "intensity": 0.4,
+   "vehicles": {
+    "wing": 2,
+    "board": 0,
+    "ski": 0,
+    "bike": 0
+   },
+   "biomes": [
+    "chasm",
+    "all"
+   ],
+   "params": {},
+   "notes": "Kept; used along the couloir and in freeride sky layer."
+  },
+  {
+   "id": "target",
+   "family": "wing",
+   "implementation": "entity:skyEvent(target)",
+   "beat": "pop",
+   "intensity": 0.4,
+   "vehicles": {
+    "wing": 2
+   },
+   "biomes": [
+    "chasm",
+    "all"
+   ],
+   "params": {},
+   "notes": "Kept; Bridge and Falls rhythm."
+  },
+  {
+   "id": "wall-strip",
+   "family": "wing",
+   "implementation": "landform:canyon(wall)",
+   "beat": "jib",
+   "intensity": 0.7,
+   "vehicles": {
+    "wing": 2
+   },
+   "biomes": [
+    "chasm",
+    "canyon"
+   ],
+   "params": {
+    "length_m": [
+     100,
+     300
+    ]
+   },
+   "notes": "Proximity scored against the wall surface; Wall Dive and Narrows."
+  },
+  {
+   "id": "ridge-rollover",
+   "family": "wing",
+   "implementation": "landform:ridge",
+   "beat": "hit-L",
+   "intensity": 0.85,
+   "vehicles": {
+    "wing": 2
+   },
+   "biomes": [
+    "chasm"
+   ],
+   "params": {
+    "drop_after_m": [
+     50,
+     100
+    ]
+   },
+   "notes": "Fly down to the crest, skim, ground drops away (Gerdes: fly down to it)."
+  },
+  {
+   "id": "couloir",
+   "family": "wing",
+   "implementation": "landform:couloir",
+   "beat": "hit-L",
+   "intensity": 0.8,
+   "vehicles": {
+    "wing": 2,
+    "ski": 1
+   },
+   "biomes": [
+    "chasm",
+    "sunset"
+   ],
+   "params": {
+    "width_m": [
+     14,
+     22
+    ],
+    "pitch_deg": [
+     40,
+     55
+    ]
+   },
+   "notes": "Dive line; flare at the exit over a cornice."
+  },
+  {
+   "id": "ice-cave",
+   "family": "wing",
+   "implementation": "landform:canyon(ceiling, tight)",
+   "beat": "hit-L",
+   "intensity": 0.9,
+   "vehicles": {
+    "wing": 2
+   },
+   "biomes": [
+    "chasm"
+   ],
+   "params": {
+    "width_m": [
+     12,
+     16
+    ],
+    "clearance_m": [
+     8,
+     12
+    ]
+   },
+   "notes": "Low line of a Choice phrase; higher risk of wall scrape."
+  },
+  {
+   "id": "rope-bridge",
+   "family": "wing",
+   "implementation": "entity:ropeBridge",
+   "beat": "pop",
+   "intensity": 0.5,
+   "vehicles": {
+    "wing": 2,
+    "bike": 1
+   },
+   "biomes": [
+    "chasm",
+    "canyon"
+   ],
+   "params": {},
+   "notes": "Fly under (wing); in canyon the bike rides across it on the rim trail."
+  },
+  {
+   "id": "cable-skim",
+   "family": "wing",
+   "implementation": "entity:liftCable",
+   "beat": "pop",
+   "intensity": 0.45,
+   "vehicles": {
+    "wing": 2
+   },
+   "biomes": [
+    "alpine"
+   ],
+   "params": {},
+   "notes": "Proximity to the chairlift cable."
+  },
+  {
+   "id": "rim-launch",
+   "family": "wing",
+   "implementation": "landform:ledge at canyon rim",
+   "beat": "hit-L",
+   "intensity": 0.8,
+   "vehicles": {
+    "wing": 2,
+    "bike": 1
+   },
+   "biomes": [
+    "canyon"
+   ],
+   "params": {},
+   "notes": "Launch off the canyon rim into a long glide along the drop."
+  },
+  {
+   "id": "bench",
+   "family": "structure",
+   "implementation": "landform:bench",
+   "beat": "cruise",
+   "intensity": 0.0,
+   "vehicles": {
+    "board": 2,
+    "ski": 1,
+    "bike": 1,
+    "wing": 0
+   },
+   "biomes": [
+    "alpine"
+   ],
+   "params": {
+    "length_m": [
+     40,
+     120
+    ],
+    "grade": [
+     -0.05,
+     -0.12
+    ]
+   },
+   "notes": "Flat deck for rail gardens and calm; separated by step-downs."
+  },
+  {
+   "id": "slot",
+   "family": "structure",
+   "implementation": "landform:wall pair",
+   "beat": "carve",
+   "intensity": 0.3,
+   "vehicles": {
+    "bike": 2,
+    "board": 0,
+    "ski": 0,
+    "wing": 1
+   },
+   "biomes": [
+    "canyon"
+   ],
+   "params": {
+    "width_m": [
+     14,
+     22
+    ],
+    "length_m": [
+     150,
+     400
+    ]
+   },
+   "notes": "Narrows the track; halfWidthAt(s) reports it."
+  },
+  {
+   "id": "rim-trail",
+   "family": "structure",
+   "implementation": "landform:bench + wall(one side open)",
+   "beat": "cruise",
+   "intensity": 0.1,
+   "vehicles": {
+    "bike": 2,
+    "board": 0,
+    "ski": 0,
+    "wing": 1
+   },
+   "biomes": [
+    "canyon",
+    "chasm"
+   ],
+   "params": {
+    "width_m": [
+     10,
+     14
+    ]
+   },
+   "notes": "Calm with exposure; vista."
+  },
+  {
+   "id": "basin",
+   "family": "structure",
+   "implementation": "landform:canyon(wide)",
+   "beat": "cruise",
+   "intensity": 0.1,
+   "vehicles": {
+    "wing": 2
+   },
+   "biomes": [
+    "chasm"
+   ],
+   "params": {
+    "width_m": [
+     120,
+     250
+    ]
+   },
+   "notes": "The Rift's calm."
+  },
+  {
+   "id": "swap-gate",
+   "family": "structure",
+   "implementation": "entity:swapGate",
+   "beat": "rest",
+   "intensity": 0.1,
+   "vehicles": {
+    "board": 0,
+    "ski": 0,
+    "bike": 0,
+    "wing": 0
+   },
+   "biomes": [
+    "all"
+   ],
+   "params": {},
+   "notes": "Shown in the calm before a set piece; highlights the home vehicle."
+  },
+  {
+   "id": "speed-check",
+   "family": "structure",
+   "implementation": "entity:speedCheck",
+   "beat": "windup",
+   "intensity": 0.15,
+   "vehicles": {
+    "board": 0,
+    "ski": 0,
+    "bike": 0,
+    "wing": 0
+   },
+   "biomes": [
+    "all"
+   ],
+   "params": {},
+   "notes": "Marks a windup; shows the speed band gauge until the lip."
+  },
+  {
+   "id": "fork",
+   "family": "structure",
+   "implementation": "entity:fork (legacy three-lane)",
+   "beat": "hit-L",
+   "intensity": 0.8,
+   "vehicles": {
+    "board": 1,
+    "ski": 1,
+    "bike": 1,
+    "wing": 1
+   },
+   "biomes": [
+    "all"
+   ],
+   "params": {
+    "max_per_act": 1
+   },
+   "notes": "Kept as one phrase type; matches the visual targets."
+  }
+ ]
+}
