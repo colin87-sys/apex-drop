@@ -343,7 +343,7 @@ export const COLOURWAYS = [
     primary: '#f1f5f9',
     secondary: '#1e293b',
     accent: '#38bdf8',
-    emissive: '#7dd3fc',
+    emissive: '#00b3f5',
     metal: '#e2e8f0',
   },
   {

@@ -33,7 +33,7 @@ from mathutils import Vector, Euler
 # PATHS & CONFIGURATION
 # =============================================================================
 
-REPO_ROOT = "/home/antigravity/colin87-sys/apex-drop"
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 EXPORT_DIR = os.path.join(REPO_ROOT, "public", "assets", "wearables")
 DEFAULT_CRITIC_DIR = (
     "/home/antigravity/.gemini/jetski/brain/"
@@ -122,8 +122,11 @@ def set_smooth(obj, angle_deg=42.0):
     mesh = obj.data
     for poly in mesh.polygons:
         poly.use_smooth = True
-    mesh.use_auto_smooth = True
-    mesh.auto_smooth_angle = math.radians(angle_deg)
+    if hasattr(mesh, "set_sharp_from_angle"):
+        mesh.set_sharp_from_angle(angle=math.radians(angle_deg))
+    else:
+        mesh.use_auto_smooth = True
+        mesh.auto_smooth_angle = math.radians(angle_deg)
 
 
 def apply_modifiers_and_join(objs, name):
@@ -512,7 +515,7 @@ def build_head_yeti_horned(mats):
         superellipse_ring((0, -0.010,  0.214), 0.152, 0.146, 10, 2.0, y_front_scale=0.90),
         superellipse_ring((0, -0.016,  0.276), 0.120, 0.122, 10, 2.0),
         superellipse_ring((0, -0.020,  0.308), 0.058, 0.062, 10, 2.0),
-    ], mats["mat_primary"]))
+    ], mats["mat_white"]))
 
     # 2. Chunky Stylized Shaggy Fur Tufts (Crown mohawk, central brow tuft, nape mane, bottom rim skirt)
     crown_tufts = [
@@ -523,12 +526,12 @@ def build_head_yeti_horned(mats):
     for idx, (p0, p1, p2, p3, r0) in enumerate(crown_tufts):
         pts = bezier_points(p0, p1, p2, p3, steps=3)
         rads = [(r0 * (1.0 - 0.80 * (i / 3.0) ** 1.1), r0 * 0.72 * (1.0 - 0.80 * (i / 3.0) ** 1.1)) for i in range(4)]
-        objs.append(make_tube(f"yeti_crown_tuft_{idx}", pts, rads, mats["mat_primary"], segs=5))
+        objs.append(make_tube(f"yeti_crown_tuft_{idx}", pts, rads, mats["mat_white"], segs=5))
 
     # Central furrowed brow fur tuft overhanging top center bezel of goggles
     c_brow_pts = bezier_points((0.0, 0.122, 0.278), (0.0, 0.178, 0.272), (0.0, 0.206, 0.254), (0.0, 0.210, 0.228), steps=3)
     c_brow_rads = [(0.040, 0.026), (0.036, 0.024), (0.024, 0.016), (0.006, 0.006)]
-    objs.append(make_tube("yeti_brow_center", c_brow_pts, c_brow_rads, mats["mat_primary"], segs=5))
+    objs.append(make_tube("yeti_brow_center", c_brow_pts, c_brow_rads, mats["mat_white"], segs=5))
 
     # Back nape shaggy fur mane locks
     nape_tufts = [
@@ -541,7 +544,7 @@ def build_head_yeti_horned(mats):
     for idx, (p0, p1, p2, p3, r0) in enumerate(nape_tufts):
         pts = bezier_points(p0, p1, p2, p3, steps=3)
         rads = [r0 * (1.0 - 0.78 * (i / 3.0) ** 1.1) for i in range(4)]
-        objs.append(make_tube(f"yeti_nape_tuft_{idx}", pts, rads, mats["mat_primary"], segs=5))
+        objs.append(make_tube(f"yeti_nape_tuft_{idx}", pts, rads, mats["mat_white"], segs=5))
 
     # Ring of 8 staggered downward-draping fur tufts around the bottom rim (kills flat snowglobe cut!)
     for idx in range(8):
@@ -558,12 +561,12 @@ def build_head_yeti_horned(mats):
         pts = bezier_points(p0, p1, p2, p3, steps=2)
         r0 = 0.050 if (idx % 2 == 0) else 0.044
         rads = [(r0 * (1.0 - 0.76 * (i / 2.0)), r0 * 0.68 * (1.0 - 0.76 * (i / 2.0))) for i in range(3)]
-        objs.append(make_tube(f"yeti_rim_tuft_{idx}", pts, rads, mats["mat_primary"], segs=5))
+        objs.append(make_tube(f"yeti_rim_tuft_{idx}", pts, rads, mats["mat_white"], segs=5))
 
     # Chunky shaggy chin goatee tuft
     chin_pts = bezier_points((0.0, 0.126, 0.030), (0.0, 0.158, 0.004), (0.0, 0.148, -0.028), (0.0, 0.118, -0.052), steps=2)
     chin_rads = [(0.052 * (1.0 - 0.72 * (i / 2.0)), 0.032 * (1.0 - 0.72 * (i / 2.0))) for i in range(3)]
-    objs.append(make_tube("yeti_chin_tuft", chin_pts, chin_rads, mats["mat_primary"], segs=5))
+    objs.append(make_tube("yeti_chin_tuft", chin_pts, chin_rads, mats["mat_white"], segs=5))
 
     # 3. Glacial Ice-Blue Yeti Face & Snout (raised slightly to open clean dark mouth recess)
     objs.append(make_sphere("yeti_face_plate", (0.0, 0.076, 0.126), (0.122, 0.094, 0.098), mats["mat_secondary"], 8, 6))
@@ -631,7 +634,7 @@ def build_head_yeti_horned(mats):
     for idx, (p0, p1, p2, p3, r0) in enumerate(brow_tuft_specs):
         pts = bezier_points(p0, p1, p2, p3, steps=3)
         rads = [(r0 * (1.0 - 0.78 * (i / 3.0) ** 1.1), r0 * 0.72 * (1.0 - 0.78 * (i / 3.0) ** 1.1)) for i in range(4)]
-        side_parts.append(make_tube(f"yeti_brow_tuft_{idx}", pts, rads, mats["mat_primary"], segs=5))
+        side_parts.append(make_tube(f"yeti_brow_tuft_{idx}", pts, rads, mats["mat_white"], segs=5))
 
     # Lower canine tusks seated cleanly inside lower jaw, emerging in front of dark mouth interior (NOT poking through muzzle!)
     tusk_pts = bezier_points(
@@ -653,7 +656,7 @@ def build_head_yeti_horned(mats):
     for idx, (p0, p1, p2, p3, r0) in enumerate(cheek_tufts):
         pts = bezier_points(p0, p1, p2, p3, steps=3)
         rads = [r0 * (1.0 - 0.78 * (i / 3.0) ** 1.1) for i in range(4)]
-        side_parts.append(make_tube(f"yeti_cheek_tuft_{idx}", pts, rads, mats["mat_primary"], segs=5))
+        side_parts.append(make_tube(f"yeti_cheek_tuft_{idx}", pts, rads, mats["mat_white"], segs=5))
 
     # Sculpted Yeti Ears peeking behind goggle strap
     side_parts.append(make_sphere("yeti_ear_outer", (0.160, -0.022, 0.144), (0.028, 0.040, 0.042), mats["mat_secondary"], 7, 5, rot=(0, -16, -12)))
@@ -675,9 +678,9 @@ def build_head_yeti_horned(mats):
     ))
 
     h_p0 = (0.142, -0.006, 0.258)
-    h_p1 = (0.288, -0.055, 0.352)
-    h_p2 = (0.365, -0.178, 0.285)
-    h_p3 = (0.305, -0.068, 0.158)
+    h_p1 = (0.238, -0.070, 0.269)
+    h_p2 = (0.297, -0.071, 0.316)
+    h_p3 = (0.261, -0.026, 0.430)
     horn_steps = 14
     horn_pts = bezier_points(h_p0, h_p1, h_p2, h_p3, steps=horn_steps)
     horn_rads = []
@@ -685,10 +688,10 @@ def build_head_yeti_horned(mats):
         t = i / float(horn_steps)
         base_r = 0.047 * (1.0 - 0.82 * (t ** 1.12))
         horn_rads.append((base_r, base_r * 0.92))
-    side_parts.append(make_tube("yeti_horn", horn_pts, horn_rads, mats["mat_metal"], segs=8, smooth_angle=60.0))
+    side_parts.append(make_tube("yeti_horn", horn_pts, horn_rads, mats["mat_primary"], segs=8, smooth_angle=60.0))
 
     # 5 Raised Dark-Grooved Keratin Rings spaced cleanly along the smooth horn curve
-    for r_idx, step_i in enumerate((2, 4, 6, 8, 10)):
+    for r_idx, step_i in enumerate((2, 4)):
         p_prev = horn_pts[step_i - 1]
         p_cur = horn_pts[step_i]
         p_next = horn_pts[step_i + 1]
@@ -882,7 +885,7 @@ def build_head_oni_samurai(mats):
         th = max(0.016 * (1.0 - 0.68 * t), 0.004)
         maedate_rads.append((th, w))
     side_parts.append(make_tube(
-        "oni_maedate_blade", maedate_pts, maedate_rads, mats["mat_metal"],
+        "oni_maedate_blade", maedate_pts, maedate_rads, mats["mat_accent"],
         segs=6, power=1.5, smooth_angle=32.0
     ))
 

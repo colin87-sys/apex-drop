@@ -70,8 +70,22 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def create_standard_materials():
-    """Create the 7 standardized PBR materials for Three.js colourway pooling & Cycles studio renders."""
+# Paint, chassis and trim for each vehicle. Colors are specified in sRGB.
+VEHICLE_LIVERIES = {
+    "board": ("#12356a", "#14bfc7", "#f47728"),
+    "ski": ("#eae7dc", "#243447", "#ec5633"),
+    "bike": ("#008a8d", "#24373b", "#ed692c"),
+    "wingsuit": ("#139fa2", "#273442", "#ec7046"),
+}
+
+
+def linear_rgba(hex_color):
+    rgb = [int(hex_color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    return (*(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in rgb), 1.0)
+
+
+def create_standard_materials(vehicle):
+    """Build a shared slot layout with the vehicle's own paint and surface finishes."""
     specs = {
         "mat_primary": {
             "color": (0.85, 0.08, 0.06, 1.0),   # Deep Glossy Alpine Red Lacquer
@@ -125,6 +139,12 @@ def create_standard_materials():
         },
     }
 
+    for slot, color in zip(("mat_primary", "mat_secondary", "mat_accent"), VEHICLE_LIVERIES[vehicle]):
+        specs[slot]["color"] = linear_rgba(color)
+    if vehicle == "wingsuit":
+        for slot in ("mat_primary", "mat_secondary", "mat_accent", "mat_white"):
+            specs[slot].update(roughness=0.68, metallic=0.02, coat=0.0)
+
     mats = {}
     for name, s in specs.items():
         mat = bpy.data.materials.new(name=name)
@@ -145,7 +165,9 @@ def create_standard_materials():
 
 def finalize_mesh(mesh, auto_smooth_deg=35.0):
     mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
-    if hasattr(mesh, "use_auto_smooth"):
+    if hasattr(mesh, "set_sharp_from_angle"):
+        mesh.set_sharp_from_angle(angle=math.radians(auto_smooth_deg))
+    else:
         mesh.use_auto_smooth = True
         mesh.auto_smooth_angle = math.radians(auto_smooth_deg)
     mesh.update()
@@ -464,19 +486,13 @@ def build_board(mats, col):
                 f.material_index = mat_idx
             prev_l, prev_r = vl, vr
 
-    # Bold SSX/Riders Republic graphic blocking
-    add_topsheet_strip(-0.48, 0.48, -0.94, 0.25, -0.25, 0.94, mat_idx=4, lift=0.0014, steps=12)
-    # Bold crisp white speed chevrons (thick, readable at distance!)
-    for cy in (-0.11, 0.05):
-        add_topsheet_strip(cy - 0.075, cy + 0.035, -0.82, -0.45, -0.14, 0.14, mat_idx=5, lift=0.0024, steps=4)
-        add_topsheet_strip(cy - 0.075, cy + 0.035, 0.45, 0.82, -0.14, 0.14, mat_idx=5, lift=0.0024, steps=4)
-    # Bold cyan & white nose/tail graphic panels + glowing edge accent
-    for sign in (-1, 1):
-        add_topsheet_strip(sign * 0.50, sign * 0.62, -0.88, 0.88, -0.80, 0.80, mat_idx=3, lift=0.0020, steps=4)
-        add_topsheet_strip(sign * 0.65, sign * 0.72, -0.74, 0.74, -0.62, 0.62, mat_idx=5, lift=0.0022, steps=3)
-        add_topsheet_strip(sign * 0.74, sign * 0.775, -0.48, 0.48, -0.36, 0.36, mat_idx=6, lift=0.0026, steps=2)
-
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    # The wide turquoise slash ties the bindings together, with orange kick graphics at both ends.
+    add_topsheet_strip(-0.74, 0.74, -0.88, -0.10, 0.10, 0.88, mat_idx=4, steps=24)
+    add_topsheet_strip(-0.62, 0.61, -0.21, -0.05, 0.76, 0.92, mat_idx=5, lift=0.0030, steps=22)
+    add_topsheet_strip(-0.78, -0.45, -0.91, 0.92, -0.90, -0.40, mat_idx=3, lift=0.0038, steps=12)
+    add_topsheet_strip(0.48, 0.78, 0.31, 0.92, -0.89, 0.89, mat_idx=3, lift=0.0038, steps=12)
+
     mesh = bpy.data.meshes.new("BoardDeck")
     bm.to_mesh(mesh)
     bm.free()
@@ -691,28 +707,28 @@ def build_skis(mats, col):
         bm.faces.new(list(reversed(rings[0]))).material_index = 2
         bm.faces.new(rings[-1]).material_index = 2
 
-        def add_ski_panel(y0, y1, f0, f1, mat_idx, lift=0.0016, steps=6):
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+
+        def add_ski_panel(y0, y1, widths_start, widths_end, mat_idx, lift=0.0016, steps=6):
             pl = pr = None
             for k in range(steps + 1):
                 t = k / steps
                 y = y0 + (y1 - y0) * t
                 z = ski_profile_z(y) + ski_thickness(y) + 0.0013 + lift
                 hw = ski_half_width(y) - 0.008
-                vl = bm.verts.new((sx + hw * f0, y, z))
-                vr = bm.verts.new((sx + hw * f1, y, z))
+                left, right = (a + (b - a) * t for a, b in zip(widths_start, widths_end))
+                vl = bm.verts.new((sx + hw * left, y, z))
+                vr = bm.verts.new((sx + hw * right, y, z))
                 if pl is not None:
                     f = bm.faces.new((pl, pr, vr, vl))
                     f.material_index = mat_idx
                 pl, pr = vl, vr
 
-        add_ski_panel(-0.46, 0.46, -0.88, 0.88, mat_idx=4, lift=0.0012, steps=10)
-        add_ski_panel(0.48, 0.62, -0.84, 0.84, mat_idx=5, lift=0.0018, steps=4)
-        add_ski_panel(-0.62, -0.48, -0.84, 0.84, mat_idx=5, lift=0.0018, steps=4)
-        add_ski_panel(0.64, 0.72, -0.74, 0.74, mat_idx=3, lift=0.0020, steps=3)
-        add_ski_panel(-0.72, -0.64, -0.74, 0.74, mat_idx=3, lift=0.0020, steps=3)
-        add_ski_panel(0.74, 0.78, -0.48, 0.48, mat_idx=6, lift=0.0024, steps=2)
+        add_ski_panel(-0.77, -0.36, (-0.9, 0.9), (-0.84, -0.42), 3, steps=12)
+        add_ski_panel(0.36, 0.79, (0.32, 0.86), (-0.90, 0.90), 3, steps=12)
+        add_ski_panel(-0.67, -0.30, (-0.12, 0.21), (0.50, 0.87), 4, lift=0.0032, steps=12)
+        add_ski_panel(0.28, 0.67, (-0.87, -0.50), (-0.19, 0.14), 4, lift=0.0032, steps=12)
 
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         mesh = bpy.data.meshes.new(f"SkiDeck_{tag}")
         bm.to_mesh(mesh)
         bm.free()
@@ -878,18 +894,18 @@ def build_bike(mats, col):
         Vector((0.0, 0.07, 0.40)),
         bb + Vector((0, 0.02, 0.01)),
     ]
-    add_polyline_tube(bm_pri, dt_pts, [0.031, 0.036, 0.038, 0.034], segs=8, oval_ratio=1.22)
+    add_polyline_tube(bm_pri, dt_pts, [0.040, 0.047, 0.048, 0.037], segs=8, oval_ratio=1.35)
     guard_pts = [p + Vector((0, 0.018, -0.028)) for p in dt_pts[1:]]
     add_polyline_tube(bm_dark, guard_pts, [0.022, 0.024, 0.024], segs=5, oval_ratio=0.55)
-    for sx in (-0.034, 0.034):
+    for sx in (-0.045, 0.045):
         add_tube(bm_wht, (sx, 0.24, 0.60), (sx, 0.06, 0.42), 0.0055, 0.0065, segs=4)
 
     tt_pts = [
         head_top + Vector((0, -0.015, -0.018)),
-        Vector((0.0, 0.07, 0.768)),
+        Vector((0.0, 0.078, 0.748)),
         seat_top + Vector((0, 0.01, -0.024)),
     ]
-    add_polyline_tube(bm_pri, tt_pts, [0.026, 0.024, 0.023], segs=8, oval_ratio=1.15)
+    add_polyline_tube(bm_pri, tt_pts, [0.030, 0.032, 0.027], segs=8, oval_ratio=1.32)
     add_tube(bm_pri, (0.0, -0.08, 0.72), seat_mid + Vector((0, 0, 0.03)), 0.016, 0.015, segs=6)
     add_tube(bm_pri, bb, seat_top, 0.025, 0.023, segs=8)
     add_tube(bm_sec, (-0.052, bb.y, bb.z), (0.052, bb.y, bb.z), 0.032, 0.032, segs=8)
@@ -901,13 +917,13 @@ def build_bike(mats, col):
             Vector((sx * 0.064, -0.26, 0.325)),
             Vector((sx * 0.066, rear_y, axle_z)),
         ]
-        add_polyline_tube(bm_sec, cs_pts, [0.018, 0.016, 0.014], segs=6)
+        add_polyline_tube(bm_pri, cs_pts, [0.018, 0.016, 0.014], segs=6)
         ss_pts = [
             Vector((sx * 0.066, rear_y, axle_z + 0.018)),
             Vector((sx * 0.058, -0.37, 0.51)),
             Vector((sx * 0.040, -0.20, 0.605)),
         ]
-        add_polyline_tube(bm_sec, ss_pts, [0.013, 0.015, 0.015], segs=6)
+        add_polyline_tube(bm_pri, ss_pts, [0.013, 0.015, 0.015], segs=6)
         add_tube(bm_acc, (sx * 0.036, -0.20, 0.605), (sx * 0.032, -0.10, 0.585), 0.013, 0.015, segs=5)
         add_tube(bm_acc, (sx * 0.032, -0.10, 0.585), (sx * 0.030, -0.16, 0.535), 0.012, 0.012, segs=5)
 
@@ -941,9 +957,9 @@ def build_bike(mats, col):
     for sx in (-0.070, 0.070):
         off = Vector((sx, 0, 0))
         add_tube(bm_met, fork_top_c + off, fork_mid_c + off, 0.020, 0.020, segs=8)
-        add_tube(bm_sec, fork_mid_c + off, front_axle + off, 0.025, 0.021, segs=8)
+        add_tube(bm_acc, fork_mid_c + off, front_axle + off, 0.029, 0.024, segs=8)
         add_tube(bm_dark, fork_mid_c + off + fork_dir * 0.012, fork_mid_c + off - fork_dir * 0.012, 0.027, 0.027, segs=8)
-        add_tube(bm_pri, fork_mid_c + off + fork_dir * 0.07, fork_mid_c + off + fork_dir * 0.21, 0.0255, 0.024, segs=6)
+        add_tube(bm_dark, fork_mid_c + off + fork_dir * 0.065, fork_mid_c + off + fork_dir * 0.13, 0.030, 0.029, segs=6)
 
     for cc in (crown_up_c, crown_lo_c):
         add_box(bm_dark, (0.176, 0.050, 0.020), cc, rot=(-0.44, 0, 0))
@@ -1090,7 +1106,7 @@ def build_wingsuit(mats, col):
             cell_idx = iu // sub_per_cell
             for ic in range(n_chord):
                 if ic == 0:
-                    m_idx = 2  # Crisp cyan leading-edge airfoil lip
+                    m_idx = 1  # Dark reinforced leading edge
                 elif mat_pattern is not None:
                     m_idx = mat_pattern(cell_idx, ic, n_cells, n_chord)
                 else:
@@ -1140,17 +1156,12 @@ def build_wingsuit(mats, col):
         return (x, y, z)
 
     def arm_livery(cell_idx, ic, n_cells, n_chord):
-        if cell_idx == n_cells - 1:
-            return 1  # Carbon navy wingtip
-        if ic == n_chord - 1:
-            return 1  # Dark trailing-edge seam trim
-        if cell_idx == 2 and 1 <= ic <= n_chord - 2:
-            return 6  # High-contrast white chevron band
-        if cell_idx == 4 and ic >= n_chord - 3:
-            return 2  # Electric cyan aero stripe
-        if cell_idx in (0, 3):
+        if cell_idx == n_cells - 1 or ic == n_chord - 1:
             return 1
-        return 0
+        boundary = 1 + cell_idx // 2
+        if ic == boundary:
+            return 6
+        return 0 if ic < boundary else 2
 
     for mx in (-1.0, 1.0):
         build_ram_air_panel(arm_lead, arm_trail, n_cells=6, sub_per_cell=3, n_chord=6, max_thick=0.088, mat_pattern=arm_livery, mirror_x=mx)
@@ -1192,8 +1203,11 @@ def build_wingsuit(mats, col):
     bm_emi = bmesh.new()
 
     for mx in (-1.0, 1.0):
-        spar_pts = [Vector((arm_lead(u)[0] * mx, arm_lead(u)[1] + 0.012, arm_lead(u)[2])) for u in (0.0, 0.25, 0.5, 0.75, 1.0)]
-        add_polyline_tube(bm_acc, spar_pts, [0.016, 0.015, 0.013, 0.011, 0.008], segs=6)
+        spar_pts = [Vector((arm_lead(u)[0] * mx, arm_lead(u)[1] + 0.012, arm_lead(u)[2]))
+                    for u in (0.0, 0.25, 0.5, 0.75, 1.0)]
+        add_polyline_tube(bm_sec, spar_pts, [0.050, 0.055, 0.045, 0.038, 0.029], segs=9)
+        binding = [pt + Vector((0, -0.048, -0.017)) for pt in spar_pts]
+        add_polyline_tube(bm_wht, binding, [0.008, 0.008, 0.007, 0.007, 0.005], segs=5)
         tip = spar_pts[-1]
         # Swept aerodynamic wingtip sharklet
         add_bevel_box(bm_sec, (0.016, 0.080, 0.110), tip + Vector((mx * 0.014, -0.032, -0.008)), rot=(0.24, mx * 0.25, 0), bevel_width=0.003)
@@ -1201,7 +1215,7 @@ def build_wingsuit(mats, col):
         for u_vent in (0.22, 0.46, 0.70):
             vp = Vector(arm_lead(u_vent))
             vp.x *= mx
-            add_box(bm_dark, (0.082, 0.044, 0.028), vp + Vector((0, 0.016, -0.034)), rot=(0.25, 0, -mx * 0.34))
+            add_box(bm_dark, (0.082, 0.044, 0.028), vp + Vector((0, -0.051, -0.030)), rot=(0.25, 0, -mx * 0.34))
 
     # Ripstop torso harness + shoulder armor + straps
     add_bevel_box(bm_sec, (0.34, 0.16, 0.52), (0.0, 0.0, 1.19), bevel_width=0.040, segments=2)
@@ -1439,7 +1453,7 @@ def main():
     for key, label, fn, cam_loc, cam_target, floor_z in builders:
         print(f"\n=== Building {key} ===")
         clear_scene()
-        mats = create_standard_materials()
+        mats = create_standard_materials(key)
         col = bpy.data.collections.new(f"Col_{key}")
         bpy.context.scene.collection.children.link(col)
 

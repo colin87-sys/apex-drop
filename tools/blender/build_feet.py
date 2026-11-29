@@ -38,7 +38,7 @@ from mathutils import Vector, Euler, Matrix
 # PATHS & CONFIGURATION
 # =============================================================================
 
-REPO_ROOT = "/home/antigravity/colin87-sys/apex-drop"
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 EXPORT_DIR = os.path.join(REPO_ROOT, "public", "assets", "wearables")
 DEFAULT_CRITIC_DIR = (
     "/home/antigravity/.gemini/jetski/brain/"
@@ -190,8 +190,11 @@ def set_smooth(obj, angle_deg=40.0):
     mesh = obj.data
     for poly in mesh.polygons:
         poly.use_smooth = True
-    mesh.use_auto_smooth = True
-    mesh.auto_smooth_angle = math.radians(angle_deg)
+    if hasattr(mesh, "set_sharp_from_angle"):
+        mesh.set_sharp_from_angle(angle=math.radians(angle_deg))
+    else:
+        mesh.use_auto_smooth = True
+        mesh.auto_smooth_angle = math.radians(angle_deg)
 
 
 def apply_modifiers_and_join(objs, name):
@@ -768,7 +771,7 @@ def build_snow_boots(mats):
             superellipse_ring((cx, 0.000, 0.255), 0.072, 0.078, segs=10, power=2.2, tilt_x=8.0),
             superellipse_ring((cx, 0.002, 0.270), 0.066, 0.072, segs=10, power=2.2, tilt_x=8.0),
         ]
-        parts.append(make_loft("snow_shell", boot_rings, mats["mat_primary"]))
+        parts.append(make_loft("snow_shell", boot_rings, mats["mat_secondary"]))
 
         # Armored matte-black rubber toe cap
         toe_rings = [
@@ -793,7 +796,7 @@ def build_snow_boots(mats):
             superellipse_ring((cx, 0.002, 0.266), 0.076, 0.082, segs=10, power=2.2, tilt_x=8.0),
             superellipse_ring((cx, 0.003, 0.276), 0.069, 0.074, segs=10, power=2.2, tilt_x=8.0),
         ]
-        parts.append(make_loft("snow_cuff", cuff_rings, mats["mat_accent"]))
+        parts.append(make_loft("snow_cuff", cuff_rings, mats["mat_primary"]))
 
         # Snug curved top power-strap hugging the cuff + lateral metallic side buckle clasp (NO floating box!)
         parts.append(make_curved_strap(
@@ -824,6 +827,10 @@ def build_snow_boots(mats):
                 f"snow_ratchet_tongue_{r_idx}", (cx, ry + ry_s * 0.96, rz + 0.003),
                 (0.054, 0.010, 0.012), mats["mat_dark"], rot=(tilt, 0.0, 0.0), bevel=0.0
             ))
+
+        for fl in (-1, 1):
+            parts.append(make_bevel_box(f"snow_heel_guard_{fl}", (cx + fl * 0.063, -0.059, 0.086),
+                (0.021, 0.065, 0.071), mats["mat_primary"], rot=(15, 0, 0), bevel=0.006))
 
         # Signature BOA Dial on outer lateral ankle!
         boa_x = cx + side * 0.070
@@ -908,7 +915,7 @@ def build_skate_kicks(mats):
             shoe_footprint_ring(cx, 0.045, 0.052, 0.065, 0.070, 0.174, segs=10, power=2.3, arch_pinch=0.0, side=side),
             shoe_footprint_ring(cx, 0.076, 0.050, 0.061, 0.080, 0.163, segs=10, power=2.2, arch_pinch=0.0, side=side),
         ]
-        parts.append(make_loft("skate_toe_overlay", toe_rings, mats["mat_secondary"], cap_start=False, cap_end=True))
+        parts.append(make_loft("skate_toe_overlay", toe_rings, mats["mat_white"], cap_start=False, cap_end=True))
 
         # Sculpted puffed street-skate tongue rising proudly ABOVE the collar!
         tongue_rings = [
@@ -943,7 +950,7 @@ def build_skate_kicks(mats):
             ]
             parts.append(make_tube(
                 f"skate_stripe_{fl}", wave_pts,
-                [(0.004, 0.011), (0.005, 0.014), (0.005, 0.013), (0.004, 0.008)],
+                [(0.007, 0.016), (0.007, 0.021), (0.008, 0.018), (0.005, 0.011)],
                 mats["mat_white"], segs=5, power=2.6
             ))
 
@@ -1021,7 +1028,7 @@ def build_led_hightops(mats):
             superellipse_ring((cx, -0.010, 0.246), 0.065, 0.072, segs=10, power=2.2, achilles_dip=0.024),
             superellipse_ring((cx, -0.010, 0.256), 0.060, 0.067, segs=10, power=2.2, achilles_dip=0.024),
         ]
-        parts.append(make_loft("led_upper", up_rings, mats["mat_white"]))
+        parts.append(make_loft("led_upper", up_rings, mats["mat_secondary"]))
 
         # Sculpted padded high-top tongue rising proudly ABOVE the collar! (mat_dark)
         tongue_rings = [
@@ -1103,7 +1110,7 @@ def build_shark_stompers(mats):
             shoe_footprint_ring(cx, 0.036, 0.062, 0.072, -0.108, 0.182, segs=10, power=2.5, arch_pinch=0.04, side=side),
             shoe_footprint_ring(cx, 0.040, 0.056, 0.066, -0.102, 0.176, segs=10, power=2.4, arch_pinch=0.04, side=side),
         ]
-        parts.append(make_loft("shark_midsole", mid_rings, mats["mat_accent"]))
+        parts.append(make_loft("shark_midsole", mid_rings, mats["mat_white"]))
 
         # Recessed dark gum ridge channel along the midsole (teeth sit cleanly inside this dark recess!)
         gum_rings = [
@@ -1124,11 +1131,11 @@ def build_shark_stompers(mats):
         for fl in (-1, 1):
             for idx, ty in enumerate(tooth_ys):
                 rx_at = 0.056 + (0.066 - 0.056) * ((ty + 0.08) / 0.22)
-                tx = cx + fl * (rx_at + 0.001)
+                tx = cx + fl * (rx_at + 0.005)
                 tooth_verts = [
                     (ty - 0.014, 0.057),
                     (ty + 0.014, 0.057),
-                    (ty + 0.002, 0.032),
+                    (ty + 0.002, 0.027),
                 ]
                 parts.append(make_wedge_fin(
                     f"shark_tooth_{fl}_{idx}", tooth_verts, 0.011, tx, mats["mat_white"], taper_tip=0.40
@@ -1276,12 +1283,12 @@ def build_cyber_thrusters(mats):
         for fl in (-1, 1):
             tx = cx + fl * 0.036
             parts.append(make_cylinder(
-                f"cyber_thruster_pod_{fl}", (tx, -0.106, 0.088),
-                0.026, 0.020, 0.056, mats["mat_metal"], segs=8, rot=(58.0, 0.0, fl * -8.0)
+                f"cyber_thruster_pod_{fl}", (tx, -0.112, 0.088),
+                0.033, 0.024, 0.059, mats["mat_metal"], segs=8, rot=(58.0, 0.0, fl * -8.0)
             ))
             parts.append(make_cylinder(
-                f"cyber_thruster_core_{fl}", (tx, -0.124, 0.076),
-                0.019, 0.016, 0.022, mats["mat_emissive"], segs=8, rot=(58.0, 0.0, fl * -8.0)
+                f"cyber_thruster_core_{fl}", (tx, -0.135, 0.076),
+                0.024, 0.020, 0.027, mats["mat_emissive"], segs=8, rot=(58.0, 0.0, fl * -8.0)
             ))
 
         # Upper rear thruster intake vent
@@ -1348,7 +1355,7 @@ def build_retro_runners(mats):
             shoe_footprint_ring(cx, 0.116, 0.054, 0.048, -0.086, 0.104, segs=10, power=2.1, arch_pinch=0.04, side=side),
             superellipse_ring((cx, -0.014, 0.144), 0.059, 0.069, segs=10, power=2.1, tilt_x=-6.0, achilles_dip=0.020),
         ]
-        parts.append(make_loft("retro_upper", up_rings, mats["mat_primary"]))
+        parts.append(make_loft("retro_upper", up_rings, mats["mat_accent"]))
 
         # Padded runner collar rim with Achilles dip
         collar_rings = [
@@ -1369,7 +1376,7 @@ def build_retro_runners(mats):
         for fl in (-1, 1):
             parts.append(make_bevel_box(
                 f"retro_chevron_a_{fl}", (cx + fl * 0.056, 0.012, 0.088),
-                (0.008, 0.066, 0.015), mats["mat_accent"], rot=(28.0, 0.0, 0.0), bevel=0.0
+                (0.012, 0.066, 0.018), mats["mat_white"], rot=(28.0, 0.0, 0.0), bevel=0.0
             ))
             parts.append(make_bevel_box(
                 f"retro_chevron_b_{fl}", (cx + fl * 0.056, -0.012, 0.092),
@@ -1448,9 +1455,9 @@ def build_yeti_paws(mats):
             superellipse_ring((cx, -0.010, 0.246), 0.074, 0.078, segs=10, power=2.0),
             superellipse_ring((cx, -0.010, 0.262), 0.066, 0.070, segs=10, power=2.0),
         ]
-        parts.append(make_loft("yeti_paw_body", paw_rings, mats["mat_primary"]))
+        parts.append(make_loft("yeti_paw_body", paw_rings, mats["mat_white"]))
 
-        # 3 BOLD HIGH-CONTRAST CHARCOAL/DARK CLAWS (mat_dark) with metallic root sockets!
+        # Broad frost-blue claws sit under white knuckle tufts.
         claw_specs = [
             (-0.048, 0.154, -14.0, 0.024, 0.064),  # left claw
             ( 0.000, 0.166,   0.0, 0.028, 0.076),  # center big claw
@@ -1468,7 +1475,7 @@ def build_yeti_paws(mats):
                 [p0, p1, p2, p3],
                 [(r_base * 0.78, r_base * 1.00), (r_base * 0.62, r_base * 0.78),
                  (r_base * 0.34, r_base * 0.42), (0.003, 0.004)],
-                mats["mat_dark"], segs=7, power=2.2
+                mats["mat_primary"], segs=7, power=2.2
             ))
             # Chunky rounded knuckle fur clump over each claw root
             parts.append(make_chunky_fur_clump(
@@ -1553,7 +1560,7 @@ def build_viking_boots(mats):
             superellipse_ring((cx, -0.010, 0.195), 0.066, 0.072, segs=10, power=2.0),
             superellipse_ring((cx, -0.010, 0.252), 0.068, 0.074, segs=10, power=2.0),
         ]
-        parts.append(make_loft("viking_leather", boot_rings, mats["mat_primary"]))
+        parts.append(make_loft("viking_leather", boot_rings, mats["mat_secondary"]))
 
         # Smoothly beveled & rounded reinforced dark leather toe cap (NO blocky toe box!)
         toe_rings = [
@@ -1593,7 +1600,7 @@ def build_viking_boots(mats):
 
         # Crisscrossed leather lacing on front vamp
         parts.extend(make_laces(
-            cx, 0.094, 0.048, 0.094, 0.168, 0.044, 0.050, 3, 0.0052, mats["mat_accent"], arch_z=0.007
+            cx, 0.094, 0.048, 0.094, 0.168, 0.051, 0.057, 3, 0.0090, mats["mat_metal"], arch_z=0.007
         ))
 
         # Chunky metallic bronze Viking buckles on lateral side!
@@ -1665,7 +1672,7 @@ def build_samurai_tabi(mats):
             superellipse_ring((big_x, 0.124, 0.062), 0.023, 0.044, segs=8, power=2.1),
             superellipse_ring((big_x, 0.112, 0.084), 0.018, 0.032, segs=8, power=2.0),
         ]
-        parts.append(make_loft("tabi_big_toe", big_toe, mats["mat_dark"]))
+        parts.append(make_loft("tabi_big_toe", big_toe, mats["mat_secondary"]))
 
         # Main-toes sole + lug + armored upper lobe
         main_sole = [
@@ -1683,7 +1690,7 @@ def build_samurai_tabi(mats):
             superellipse_ring((main_x, 0.120, 0.064), 0.033, 0.046, segs=8, power=2.2, rot_z=side * -6.0),
             superellipse_ring((main_x, 0.106, 0.086), 0.028, 0.034, segs=8, power=2.1, rot_z=side * -6.0),
         ]
-        parts.append(make_loft("tabi_main_toe", main_toe, mats["mat_dark"]))
+        parts.append(make_loft("tabi_main_toe", main_toe, mats["mat_secondary"]))
 
         # Metallic armor caps on split toes!
         parts.append(make_bevel_box(
@@ -1718,6 +1725,12 @@ def build_samurai_tabi(mats):
             "tabi_crest", (cx, 0.068, 0.232), (0.022, 0.014, 0.084),
             mats["mat_accent"], rot=(-6.0, 0.0, 0.0), bevel=0.002
         ))
+
+        for fl in (-1, 1):
+            parts.append(make_tube(f"tabi_wrap_{fl}",
+                [(cx + fl * 0.056, 0.051, 0.177), (cx, 0.088, 0.125),
+                 (cx - fl * 0.052, 0.090, 0.091)],
+                0.007, mats["mat_metal"], segs=6))
 
         # 3 Metallic Kohaze Shin Clasps along outer lateral side!
         for idx, cz in enumerate((0.145, 0.188, 0.232)):
@@ -1787,13 +1800,13 @@ def build_moon_boots(mats):
             shoe_footprint_ring(cx, 0.128, 0.072, 0.072, -0.102, 0.148, segs=10, power=2.0, arch_pinch=0.0, side=side),
             shoe_footprint_ring(cx, 0.138, 0.064, 0.056, -0.092, 0.108, segs=10, power=2.0, arch_pinch=0.0, side=side),
         ]
-        parts.append(make_loft("moon_toe_puff", toe_puff, mats["mat_primary"]))
+        parts.append(make_loft("moon_toe_puff", toe_puff, mats["mat_white"]))
 
         # STACKED QUILTED INFLATABLE PUFFER CHAMBERS (3 plump rings up the shaft!)
         chambers = [
-            (0.130, 0.178, 0.082, 0.088, mats["mat_white"]),
-            (0.174, 0.224, 0.084, 0.090, mats["mat_primary"]),
-            (0.220, 0.264, 0.082, 0.088, mats["mat_white"]),
+            (0.125, 0.180, 0.096, 0.102, mats["mat_white"]),
+            (0.174, 0.224, 0.093, 0.099, mats["mat_white"]),
+            (0.220, 0.264, 0.088, 0.094, mats["mat_white"]),
         ]
         for idx, (z0, z1, rx, ry, cmat) in enumerate(chambers):
             zm = 0.5 * (z0 + z1)
@@ -1820,7 +1833,16 @@ def build_moon_boots(mats):
             mats["mat_emissive"], bevel=0.0
         ))
 
-        # SIGNATURE CRISS-CROSS TUBULAR CORD LACES wrapping around the puffy shaft!
+        # An insulated boot can carry its own ankle buckle and rocker guards.
+        for fl in (-1, 1):
+            parts.append(make_bevel_box(f"moon_ankle_buckle_{fl}", (cx + fl * 0.087, 0.043, 0.185),
+                (0.023, 0.057, 0.040), mats["mat_dark"], bevel=0.006))
+            parts.append(make_bevel_box(f"moon_rocker_guard_{fl}", (cx + fl * 0.075, 0.093, 0.041),
+                (0.019, 0.074, 0.049), mats["mat_dark"], rot=(12, 0, 0), bevel=0.007))
+            parts.append(make_bevel_box(f"moon_buckle_clip_{fl}", (cx + fl * 0.099, 0.047, 0.185),
+                (0.011, 0.030, 0.020), mats["mat_accent"], bevel=0.003))
+
+        # Criss-cross cord laces on the instep.
         parts.extend(make_laces(
             cx, 0.132, 0.082, 0.118, 0.242, 0.068, 0.074, 4, 0.0065, mats["mat_accent"], arch_z=0.012
         ))
@@ -1858,11 +1880,13 @@ FEET_BUILDERS = [
 # EXPORT PIPELINE
 # =============================================================================
 
-def export_all_glbs():
+def export_all_glbs(selected=None):
     os.makedirs(EXPORT_DIR, exist_ok=True)
     report = []
 
     for asset_name, builder_fn in FEET_BUILDERS:
+        if selected and asset_name not in selected:
+            continue
         clear_scene()
         mats = create_materials(SHOWCASE_PALETTES.get(asset_name))
         parts = builder_fn(mats)
@@ -2042,10 +2066,11 @@ def main():
     parser.add_argument("--critic-dir", default=DEFAULT_CRITIC_DIR, help="Output directory for critic contact sheets")
     parser.add_argument("--skip-export", action="store_true", help="Skip GLB export")
     parser.add_argument("--skip-render", action="store_true", help="Skip studio contact sheet render")
+    parser.add_argument("--asset", action="append", choices=[key for key, _ in FEET_BUILDERS])
     args = parser.parse_args(argv)
 
     if not args.skip_export:
-        export_all_glbs()
+        export_all_glbs(args.asset)
 
     if not args.skip_render:
         os.makedirs(args.critic_dir, exist_ok=True)

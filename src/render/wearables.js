@@ -20,6 +20,10 @@ export const WEARABLES_BASE_PATH = './assets/wearables/';
 export const VEHICLES_BASE_PATH = './assets/vehicles/';
 export const HEADGEAR_MOUNT_Y = 1.44;
 
+// The production bundle name changes when a release changes. Use it to keep
+// the published app and its stable-name GLBs on the same browser cache version.
+const releaseAssetVersion = import.meta.env?.PROD ? new URL(import.meta.url).pathname.split('/').pop() : null;
+
 export const STANDARD_MATERIAL_SLOTS = Object.freeze([
   'mat_primary',
   'mat_secondary',
@@ -41,7 +45,7 @@ export const VEHICLE_FILE_MAP = Object.freeze({
 // Shared material pool: colourwayId -> { mat_primary, mat_secondary, mat_accent, mat_dark, mat_emissive, mat_metal, mat_white }
 const _colourwayMaterialPool = new Map();
 
-// Per-GLB asset geometry cache: url -> Promise<Array<{ slot: string, geometry: THREE.BufferGeometry }>>
+// Per-GLB asset geometry and authored material cache, keyed by URL.
 const _assetBucketsCache = new Map();
 
 // Merged 4-slot body cache: "head.top.bottom.feet" -> Promise<Array<{ slot: string, geometry: THREE.BufferGeometry }>>
@@ -87,20 +91,20 @@ export function getColourwayMaterials(colourwayId) {
     mat_primary: new THREE.MeshStandardMaterial({
       name: `${key}:mat_primary`,
       color: new THREE.Color(cw.primary),
-      roughness: 0.30,
-      metalness: 0.16,
+      roughness: 0.58,
+      metalness: 0.08,
     }),
     mat_secondary: new THREE.MeshStandardMaterial({
       name: `${key}:mat_secondary`,
       color: new THREE.Color(cw.secondary),
-      roughness: 0.38,
-      metalness: 0.20,
+      roughness: 0.65,
+      metalness: 0.08,
     }),
     mat_accent: new THREE.MeshStandardMaterial({
       name: `${key}:mat_accent`,
       color: new THREE.Color(cw.accent),
-      roughness: 0.24,
-      metalness: 0.24,
+      roughness: 0.42,
+      metalness: 0.12,
     }),
     mat_dark: new THREE.MeshStandardMaterial({
       name: `${key}:mat_dark`,
@@ -125,7 +129,7 @@ export function getColourwayMaterials(colourwayId) {
     mat_white: new THREE.MeshStandardMaterial({
       name: `${key}:mat_white`,
       color: new THREE.Color('#f4f7fb'),
-      roughness: 0.28,
+      roughness: 0.48,
       metalness: 0.05,
     }),
   };
@@ -142,6 +146,7 @@ function extractMergedBucketsFromGLTF(gltfScene) {
   gltfScene.updateMatrixWorld(true);
   const rootInv = new THREE.Matrix4().copy(gltfScene.matrixWorld).invert();
   const slotGeos = new Map();
+  const slotMaterials = new Map();
 
   gltfScene.traverse((node) => {
     if (!node.isMesh || !node.geometry) return;
@@ -151,6 +156,7 @@ function extractMergedBucketsFromGLTF(gltfScene) {
 
     const pushGeo = (rawGeo, matObj) => {
       const slot = resolveMaterialSlot(matObj?.name);
+      if (!slotMaterials.has(slot)) slotMaterials.set(slot, matObj);
       const g = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo.clone();
       g.applyMatrix4(relMat);
       if (!g.getAttribute('normal')) {
@@ -199,7 +205,7 @@ function extractMergedBucketsFromGLTF(gltfScene) {
     }
     if (merged) {
       merged.computeBoundingSphere();
-      buckets.push({ slot, geometry: merged });
+      buckets.push({ slot, geometry: merged, material: slotMaterials.get(slot) });
     }
   }
   return buckets;
@@ -261,10 +267,13 @@ export function loadMergedAssetBuckets(url) {
   if (_assetBucketsCache.has(url)) {
     return _assetBucketsCache.get(url);
   }
+  const useReleaseVersion = releaseAssetVersion &&
+    (url.startsWith(WEARABLES_BASE_PATH) || url.startsWith(VEHICLES_BASE_PATH));
+  const assetUrl = useReleaseVersion ? `${url}?v=${encodeURIComponent(releaseAssetVersion)}` : url;
   const promise = new Promise((resolve, reject) => {
     const loader = getGLTFLoader();
     loader.load(
-      url,
+      assetUrl,
       (gltf) => {
         try {
           const buckets = extractMergedBucketsFromGLTF(gltf.scene);
@@ -341,14 +350,15 @@ export function loadMergedOutfitBuckets(rawOutfit, options = {}) {
 
 /**
  * Build a lightweight THREE.Group from cached merged geometry buckets using shared colourway materials.
+ * A null colourway uses the authored GLB material for each bucket.
  * Applies wearable shadow rules: castShadow = true, receiveShadow = false.
  */
 export function instantiateAssetGroup(buckets, colourwayId, name = 'wear:body') {
-  const mats = getColourwayMaterials(colourwayId);
+  const mats = colourwayId === null ? null : getColourwayMaterials(colourwayId);
   const group = new THREE.Group();
   group.name = name;
-  for (const { slot, geometry } of buckets) {
-    const mat = mats[slot] || mats.mat_primary;
+  for (const { slot, geometry, material } of buckets) {
+    const mat = mats ? mats[slot] || mats.mat_primary : material;
     const mesh = new THREE.Mesh(geometry, mat);
     mesh.name = `${name}_${slot}`;
     mesh.userData.materialSlot = slot;
@@ -421,21 +431,21 @@ export class ModularRiderAssets {
     return Boolean(this._loadedState[slotName]);
   }
 
-  /** Instantly recolour all currently mounted pieces using the shared material pool. */
+  /** Recolour the outfit. Vehicle paint is authored independently in the vehicle GLBs. */
   setColourway(colourwayId) {
     const cw = getColourway(colourwayId);
     this.outfit.colourway = cw.id;
     applyColourwayToGroup(this.bodySlot, cw.id);
     applyColourwayToGroup(this.headSlot, cw.id);
-    applyColourwayToGroup(this.vehicleSlot, cw.id);
   }
 
   /** Apply a full 4-slot modular outfit (head + top + bottom + feet + colourway) as one merged wear:body group. */
   async setOutfit(rawOutfit) {
     const next = normalizeOutfit(rawOutfit);
     const nextKey = getOutfitBodyKey(next);
-    const prevKey = this.outfitKey;
-    const alreadyMounted = this._loadedState.body && this._currentNodes.body && prevKey === nextKey;
+    const alreadyMounted = this._currentNodes.body?.userData.outfitKey === nextKey;
+    const token = ++this._tokens.body;
+    this._tokens.head = token;
 
     this.outfit = next;
     this.outfitKey = nextKey;
@@ -445,9 +455,6 @@ export class ModularRiderAssets {
     if (alreadyMounted) {
       return { bodyOk: true, headOk: true, outfit: { ...this.outfit } };
     }
-
-    const token = ++this._tokens.body;
-    this._tokens.head = token;
 
     try {
       const mergedBuckets = await loadMergedOutfitBuckets(next, {
@@ -510,15 +517,16 @@ export class ModularRiderAssets {
   async setVehicle(vehicleKey) {
     const file = VEHICLE_FILE_MAP[vehicleKey];
     if (!file) return false;
-    this.vehicleKey = vehicleKey;
     const token = ++this._tokens.vehicle;
+    if (this._loadedState.vehicle && this.vehicleKey === vehicleKey) return true;
     const url = `${this.vehiclesBasePath}${file}`;
 
     try {
       const buckets = await loadMergedAssetBuckets(url);
       if (token !== this._tokens.vehicle) return false;
-      const nextGroup = instantiateAssetGroup(buckets, this.outfit.colourway, `Vehicle_${vehicleKey}`);
+      const nextGroup = instantiateAssetGroup(buckets, null, `Vehicle_${vehicleKey}`);
       this._atomicSwap('vehicle', this.vehicleSlot, nextGroup);
+      this.vehicleKey = vehicleKey;
       return true;
     } catch (_) {
       return false;

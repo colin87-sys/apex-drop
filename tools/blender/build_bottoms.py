@@ -38,7 +38,7 @@ from mathutils import Vector, Euler
 # PATHS & SHARED ANATOMICAL CONSTANTS
 # =============================================================================
 
-REPO_ROOT = "/home/antigravity/colin87-sys/apex-drop"
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 EXPORT_DIR = os.path.join(REPO_ROOT, "public", "assets", "wearables")
 DEFAULT_CRITIC_DIR = (
     "/home/antigravity/.gemini/jetski/brain/"
@@ -192,8 +192,11 @@ def set_smooth(obj, angle_deg=42.0):
     mesh = obj.data
     for poly in mesh.polygons:
         poly.use_smooth = True
-    mesh.use_auto_smooth = True
-    mesh.auto_smooth_angle = math.radians(angle_deg)
+    if hasattr(mesh, "set_sharp_from_angle"):
+        mesh.set_sharp_from_angle(angle=math.radians(angle_deg))
+    else:
+        mesh.use_auto_smooth = True
+        mesh.auto_smooth_angle = math.radians(angle_deg)
 
 
 def apply_modifiers_and_join(objs, name):
@@ -538,7 +541,7 @@ def build_belt_ring(mat, z_bot=0.788, z_top=0.834, rx=WAIST_RX + 0.011, ry=WAIST
 def build_bottom_alpine_pants(mats):
     """Articulated snow pants, belt with metal buckle, non-clipping offset knee pads + strap tabs, flared boot gaiter cuffs."""
     parts = []
-    parts.append(build_pelvis_core(mats["mat_primary"], rx_hip=0.222, ry_hip=0.144, z_crotch=0.615, segs=14))
+    parts.append(build_pelvis_core(mats["mat_dark"], rx_hip=0.222, ry_hip=0.144, z_crotch=0.615, segs=14))
 
     # Waistband & alpine belt with quick-release metal buckle
     parts.append(build_belt_ring(mats["mat_dark"], z_bot=0.790, z_top=0.836, rx=WAIST_RX + 0.010, ry=WAIST_RY + 0.010, segs=14))
@@ -563,7 +566,7 @@ def build_bottom_alpine_pants(mats):
         superellipse_ring((0.135, 0.006, 0.275), 0.100, 0.104, 14, 2.3),
         superellipse_ring((0.135, 0.008, 0.195), 0.116, 0.124, 14, 2.4, y_front_scale=1.10),
     ]
-    rparts.append(make_loft("alpine_leg", leg_rings, mats["mat_primary"]))
+    rparts.append(make_loft("alpine_leg", leg_rings, mats["mat_dark"]))
     rparts.append(build_ankle_seam_core(mats["mat_dark"], r=ANKLE_R))
 
     # Reinforced articulated knee pad shell cleanly offset +12mm OUTSIDE leg (ZERO pant mesh bleed-through!)
@@ -625,7 +628,7 @@ def build_bottom_alpine_pants(mats):
 def build_bottom_baggy_cargo(mats):
     """Wide-leg snowboarder cargo pants with soft draped legs, knee-bend creases, beveled 3D cargo pockets + snaps, sculpted cuffs."""
     parts = []
-    parts.append(build_pelvis_core(mats["mat_primary"], rx_hip=0.228, ry_hip=0.150, z_crotch=0.595))
+    parts.append(build_pelvis_core(mats["mat_secondary"], rx_hip=0.228, ry_hip=0.150, z_crotch=0.595))
 
     # Street webbing belt + metal buckle + hanging strap tail on left hip
     parts.append(build_belt_ring(mats["mat_dark"], z_bot=0.792, z_top=0.836, rx=WAIST_RX + 0.011, ry=WAIST_RY + 0.011))
@@ -655,7 +658,7 @@ def build_bottom_baggy_cargo(mats):
         superellipse_ring((0.135, 0.008, 0.222), 0.116, 0.120, 16, 2.20),
         superellipse_ring((0.135, 0.004, 0.188), 0.106, 0.110, 16, 2.20),
     ]
-    rparts.append(make_loft("cargo_leg", leg_rings, mats["mat_primary"]))
+    rparts.append(make_loft("cargo_leg", leg_rings, mats["mat_secondary"]))
     # Sculpted cuff cinch hem band
     rparts.append(make_loft("cargo_cuff_band", [
         superellipse_ring((0.135, 0.004, 0.186), 0.109, 0.113, 16, 2.2),
@@ -718,9 +721,9 @@ def build_bottom_baggy_cargo(mats):
 # =============================================================================
 
 def build_bottom_dj_track(mats):
-    """Sleek tapered athletic track pants with neon side-stripe recessed in a dark piping channel & zippered cuffs."""
+    """Relaxed white track pants with cyan piping and gathered ankle cuffs."""
     parts = []
-    parts.append(build_pelvis_core(mats["mat_primary"], rx_hip=0.208, ry_hip=0.136, z_crotch=0.620))
+    parts.append(build_pelvis_core(mats["mat_white"], rx_hip=0.208, ry_hip=0.136, z_crotch=0.620))
 
     # Ribbed athletic waistband (3 stacked subtle elastic ridges)
     for idx, zz in enumerate((0.796, 0.814, 0.832)):
@@ -745,14 +748,15 @@ def build_bottom_dj_track(mats):
 
     rparts = []
     leg_rings = [
-        superellipse_ring((0.114, 0.002, 0.695), 0.104, 0.110, 16, 2.2),
-        superellipse_ring((0.130, 0.015, 0.580), 0.098, 0.104, 16, 2.2),
-        superellipse_ring((0.136, 0.032, 0.470), 0.088, 0.094, 16, 2.2, tilt_x=-5),
-        superellipse_ring((0.135, 0.016, 0.365), 0.082, 0.086, 16, 2.2),
-        superellipse_ring((0.135, 0.004, 0.255), 0.074, 0.078, 16, 2.2),
+        superellipse_ring((0.114, 0.002, 0.695), 0.112, 0.122, 16, 2.2),
+        superellipse_ring((0.130, 0.015, 0.580), 0.115, 0.122, 16, 2.2),
+        superellipse_ring((0.136, 0.032, 0.470), 0.103, 0.109, 16, 2.2, tilt_x=-5),
+        superellipse_ring((0.135, 0.016, 0.365), 0.106, 0.111, 16, 2.2),
+        superellipse_ring((0.135, 0.004, 0.275), 0.100, 0.106, 16, 2.2, tilt_x=5),
+        superellipse_ring((0.135, 0.004, 0.242), 0.078, 0.083, 16, 2.2),
         superellipse_ring((0.135, 0.000, ANKLE_Z), ANKLE_R, ANKLE_R * 1.02, 16, 2.2),
     ]
-    rparts.append(make_loft("track_leg", leg_rings, mats["mat_primary"]))
+    rparts.append(make_loft("track_leg", leg_rings, mats["mat_white"]))
 
     # Fitted ribbed zippered ankle cuff
     rparts.append(make_loft("track_cuff", [
@@ -760,24 +764,21 @@ def build_bottom_dj_track(mats):
         superellipse_ring((0.135, 0.003, 0.245), 0.078, 0.082, 14, 2.3),
     ], mats["mat_secondary"]))
 
-    # Glowing neon side-stripe RECESSED cleanly inside a wide matte dark piping channel!
+    # Side piping follows the gathered outside seam.
     stripe_base = [
         (WAIST_RX + 0.010, 0.004, 0.798),
         (0.214, 0.005, 0.718),
-        (0.228, 0.015, 0.582),
-        (0.225, 0.032, 0.470),
-        (0.217, 0.016, 0.365),
-        (0.210, 0.004, 0.252),
+        (0.245, 0.015, 0.582),
+        (0.239, 0.032, 0.470),
+        (0.242, 0.016, 0.365),
+        (0.235, 0.004, 0.275),
+        (0.213, 0.004, 0.242),
         (0.206, 0.001, 0.192),
     ]
-    # Dark outer piping channel backing + raised dark side rails framing the neon core!
-    rparts.append(make_tube("track_piping_channel", stripe_base, (0.010, 0.034), mats["mat_dark"], segs=8, power=3.2))
-    for dy, rail_name in ((0.025, "track_rail_f"), (-0.025, "track_rail_b")):
-        r_pts = [(p[0] + 0.005, p[1] + dy, p[2]) for p in stripe_base]
-        rparts.append(make_tube(rail_name, r_pts, (0.006, 0.006), mats["mat_dark"], segs=6, power=3.0))
-    # Glowing cyan neon stripe seated cleanly inside the recessed dark channel!
-    neon_pts = [(p[0] + 0.011, p[1], p[2]) for p in stripe_base]
-    rparts.append(make_tube("neon_stripe_core", neon_pts, (0.008, 0.014), mats["mat_emissive"], segs=6, power=2.8))
+    # A slim contrast seam, like piping sewn into white tracksuit fabric.
+    rparts.append(make_tube("track_piping", stripe_base, 0.013, mats["mat_accent"], segs=7))
+    neon_pts = [(x + 0.011, y + 0.012, z) for x, y, z in stripe_base]
+    rparts.append(make_tube("track_light_pipe", neon_pts, 0.007, mats["mat_emissive"], segs=6))
 
     # Diagonal hip zip pocket with magenta accent welt + metal pull
     rparts.append(make_bevel_box(
@@ -804,7 +805,7 @@ def build_bottom_dj_track(mats):
 def build_bottom_shark_joggers(mats):
     """Athletic tapered joggers with angular fin-chevron side panels, matte knee gussets, cinched cuffs."""
     parts = []
-    parts.append(build_pelvis_core(mats["mat_primary"], rx_hip=0.218, ry_hip=0.142, z_crotch=0.618))
+    parts.append(build_pelvis_core(mats["mat_secondary"], rx_hip=0.218, ry_hip=0.142, z_crotch=0.618))
 
     parts.append(build_belt_ring(mats["mat_secondary"], z_bot=0.790, z_top=0.838, rx=WAIST_RX + 0.009, ry=WAIST_RY + 0.009))
     parts.append(make_bevel_box("shark_clasp", (0.020, WAIST_RY + 0.016, 0.814), (0.072, 0.016, 0.038), mats["mat_dark"], bevel=0.004))
@@ -820,7 +821,7 @@ def build_bottom_shark_joggers(mats):
         superellipse_ring((0.135, 0.002, 0.228), 0.070, 0.072, 16, 2.2),
         superellipse_ring((0.135, 0.000, ANKLE_Z), ANKLE_R, ANKLE_R * 1.02, 16, 2.2),
     ]
-    rparts.append(make_loft("shark_leg", leg_rings, mats["mat_primary"]))
+    rparts.append(make_loft("shark_leg", leg_rings, mats["mat_secondary"]))
 
     rparts.append(make_loft("shark_cuff", [
         superellipse_ring((0.135, 0.000, ANKLE_Z), ANKLE_R + 0.004, ANKLE_R + 0.005, 14, 2.3),
@@ -921,8 +922,11 @@ def build_bottom_cyber_legs(mats):
     rparts.append(make_bevel_box("mech_knee_led", (0.223, 0.026, 0.472), (0.008, 0.026, 0.026), mats["mat_emissive"], bevel=0.003))
     # Angular knee-cap shield hovering cleanly in front of joint
     rparts.append(make_bevel_box("mech_kneecap_shield", (0.136, 0.102, 0.478), (0.092, 0.036, 0.088), mats["mat_accent"], rot=(-12, 0, 0), bevel=0.008, taper_bot=(0.75, 0.85)))
-    # Rear chrome hydraulic piston rod behind knee
-    rparts.append(make_tube("mech_piston", [(0.135, -0.056, 0.560), (0.135, -0.058, 0.370)], 0.013, mats["mat_metal"], segs=8))
+    # Exposed outer actuator with a dark jack body and bright piston rod.
+    rparts.append(make_tube("mech_actuator", [(0.220, -0.029, 0.544), (0.218, -0.031, 0.486)],
+                            [0.024, 0.020], mats["mat_dark"], segs=8))
+    rparts.append(make_tube("mech_piston", [(0.218, -0.031, 0.487), (0.214, -0.042, 0.390)],
+                            [0.012, 0.012], mats["mat_metal"], segs=8))
 
     # Beveled armored SHIN GREAVES + glowing front/side power strips
     rparts.append(make_curved_plate(
@@ -954,7 +958,7 @@ def build_bottom_cyber_legs(mats):
 def build_bottom_denim_cuff(mats):
     """Stylized relaxed-fit cuffed jeans with pocket stitching seams, leather belt, metallic wallet chain loop on hip."""
     parts = []
-    parts.append(build_pelvis_core(mats["mat_primary"], rx_hip=0.208, ry_hip=0.136, z_crotch=0.618))
+    parts.append(build_pelvis_core(mats["mat_secondary"], rx_hip=0.208, ry_hip=0.136, z_crotch=0.618))
 
     # Classic saddle-tan leather belt + 5 denim belt loops + rectangular metal buckle
     parts.append(build_belt_ring(mats["mat_accent"], z_bot=0.790, z_top=0.834, rx=WAIST_RX + 0.010, ry=WAIST_RY + 0.010))
@@ -1015,7 +1019,7 @@ def build_bottom_denim_cuff(mats):
         superellipse_ring((0.135, 0.005, 0.275), 0.096, 0.100, 16, 2.2),
         superellipse_ring((0.135, 0.002, 0.210), 0.092, 0.096, 16, 2.2),
     ]
-    rparts.append(make_loft("denim_leg", leg_rings, mats["mat_primary"]))
+    rparts.append(make_loft("denim_leg", leg_rings, mats["mat_secondary"]))
     rparts.append(build_ankle_seam_core(mats["mat_dark"], r=ANKLE_R))
 
     # Thick rolled-up selvedge CUFF at bottom
@@ -1068,7 +1072,7 @@ def build_bottom_denim_cuff(mats):
 def build_bottom_yeti_fur(mats):
     """Chunky, staggered, overlapping sculpted shaggy fur clumps over thick furry legs + utility belt."""
     parts = []
-    parts.append(build_pelvis_core(mats["mat_primary"], rx_hip=0.222, ry_hip=0.148, z_crotch=0.605))
+    parts.append(build_pelvis_core(mats["mat_white"], rx_hip=0.222, ry_hip=0.148, z_crotch=0.605))
 
     # Rugged alpine leather utility belt + forged iron buckle + twin leather pouches
     parts.append(build_belt_ring(mats["mat_accent"], z_bot=0.785, z_top=0.838, rx=WAIST_RX + 0.016, ry=WAIST_RY + 0.016))
@@ -1107,24 +1111,25 @@ def build_bottom_yeti_fur(mats):
     rparts.append(make_loft("yeti_leg_core", core_rings, mats["mat_primary"]))
     rparts.append(build_ankle_seam_core(mats["mat_dark"], r=ANKLE_R))
 
-    # 4 STAGGERED TIERS of chunky overlapping sculpted 3D fur clumps (organic bulbous silhouette, ZERO cone rims!)
-    tuft_tiers = [
-        # (z_top, z_bot, cx, cy, r_in, r_out, count, phase_deg, mat_a, mat_b)
-        (0.680, 0.535, 0.132, 0.014, 0.095, 0.138, 5,  0.0, "mat_white",   "mat_primary"),
-        (0.565, 0.420, 0.136, 0.028, 0.090, 0.134, 5, 36.0, "mat_primary", "mat_white"),
-        (0.450, 0.305, 0.136, 0.018, 0.092, 0.136, 5,  0.0, "mat_white",   "mat_primary"),
-        (0.335, 0.200, 0.135, 0.006, 0.094, 0.140, 5, 36.0, "mat_primary", "mat_white"),
+    # Long sweeping locks vary in length and stay clear of the inside leg seam.
+    tiers = [
+        (0.704, 0.490, 0.132, 0.015, 0.145, 0.0),
+        (0.573, 0.349, 0.136, 0.026, 0.140, 24.0),
+        (0.431, 0.205, 0.136, 0.012, 0.140, 9.0),
     ]
-    for tidx, (zt, zb, cx, cy, r_in, r_out, cnt, phase, ma, mb) in enumerate(tuft_tiers):
-        for k in range(cnt):
-            ang_deg = phase + (360.0 * k) / cnt
-            a = math.radians(ang_deg)
-            ca, sa = math.cos(a), math.sin(a)
-            z_jit = 0.012 if (k % 2 == 0) else -0.008
-            p0 = (cx + ca * r_in,  cy + sa * r_in,  zt + z_jit)
-            p1 = (cx + ca * r_out, cy + sa * r_out, max(zb + z_jit, 0.194))
-            mkey = ma if (k % 2 == 0) else mb
-            rparts.append(make_fur_tuft(f"yeti_clump_{tidx}_{k}", p0, p1, 0.054, 0.066, mats[mkey], segs=6))
+    for row, (top, end, cx, cy, radius, phase) in enumerate(tiers):
+        for column in range(6):
+            angle = math.radians(phase + column * 60)
+            x0, y0 = math.cos(angle), math.sin(angle)
+            x1, y1 = math.cos(angle + 0.19), math.sin(angle + 0.19)
+            inner = x0 < -0.45
+            reach = radius * (0.74 if inner else 1.0)
+            z_jitter = (column % 3 - 1) * 0.020
+            p0 = (cx + x0 * 0.093, cy + y0 * 0.101, top + z_jitter)
+            p1 = (cx + x1 * reach, cy + y1 * reach, max(end - z_jitter, 0.190))
+            mat = mats["mat_primary"] if (column + row * 2) % 5 == 1 else mats["mat_white"]
+            rparts.append(make_fur_tuft(f"yeti_fur_lock_{row}_{column}", p0, p1,
+                                        0.041 if inner else 0.053, 0.036, mat, segs=6))
 
     parts.extend(mirror_list(rparts))
     return parts
@@ -1137,7 +1142,7 @@ def build_bottom_yeti_fur(mats):
 def build_bottom_viking_breeches(mats):
     """Layered fur-trimmed armored tassets/belt skirt over sturdy quilted trousers & strapped leather shin wraps."""
     parts = []
-    parts.append(build_pelvis_core(mats["mat_primary"], rx_hip=0.214, ry_hip=0.140, z_crotch=0.615))
+    parts.append(build_pelvis_core(mats["mat_secondary"], rx_hip=0.214, ry_hip=0.140, z_crotch=0.615))
 
     parts.append(build_belt_ring(mats["mat_dark"], z_bot=0.778, z_top=0.838, rx=WAIST_RX + 0.015, ry=WAIST_RY + 0.015))
     parts.append(make_bevel_box("viking_buckle_rim", (0.0, WAIST_RY + 0.023, 0.808), (0.088, 0.022, 0.064), mats["mat_accent"], bevel=0.007))
@@ -1177,7 +1182,7 @@ def build_bottom_viking_breeches(mats):
         superellipse_ring((0.135, 0.004, 0.255), 0.074, 0.078, 14, 2.2),
         superellipse_ring((0.135, 0.000, ANKLE_Z), ANKLE_R, ANKLE_R * 1.02, 14, 2.2),
     ]
-    rparts.append(make_loft("viking_trouser", leg_rings, mats["mat_primary"]))
+    rparts.append(make_loft("viking_trouser", leg_rings, mats["mat_secondary"]))
 
     rparts.append(make_loft("viking_knee_fur", [
         superellipse_ring((0.136, 0.024, 0.415), 0.104, 0.108, 12, 2.2, radial_mod=pelt_mod),
@@ -1247,15 +1252,15 @@ def build_bottom_samurai_hakama(mats):
         superellipse_ring((0.148, 0.020, 0.545), 0.162, 0.156, 28, 2.2, radial_mod=hakama_pleat),
         superellipse_ring((0.148, 0.024, 0.478), 0.160, 0.154, 28, 2.2, radial_mod=hakama_pleat),
         # Graceful drape cinch into armored shin greaves
-        superellipse_ring((0.140, 0.022, 0.432), 0.122, 0.120, 28, 2.2, radial_mod=hakama_pleat),
-        superellipse_ring((0.135, 0.016, 0.395), 0.086, 0.090, 28, 2.2),
+        superellipse_ring((0.149, 0.022, 0.432), 0.154, 0.147, 28, 2.2, radial_mod=hakama_pleat),
+        superellipse_ring((0.142, 0.016, 0.366), 0.112, 0.110, 28, 2.2, radial_mod=hakama_pleat),
     ]
     rparts.append(make_loft("hakama_pleated_thigh", hakama_rings, mats["mat_primary"], smooth_angle=68.0))
 
     # Matching pleated gold hem trim following the EXACT same pleat wave (+5mm offset — ZERO clipping!)
     rparts.append(make_loft("hakama_hem_gold", [
-        superellipse_ring((0.145, 0.023, 0.456), 0.149, 0.144, 28, 2.2, radial_mod=hakama_pleat),
-        superellipse_ring((0.148, 0.024, 0.482), 0.166, 0.160, 28, 2.2, radial_mod=hakama_pleat),
+        superellipse_ring((0.144, 0.018, 0.375), 0.123, 0.123, 28, 2.2, radial_mod=hakama_pleat),
+        superellipse_ring((0.146, 0.020, 0.390), 0.135, 0.132, 28, 2.2, radial_mod=hakama_pleat),
     ], mats["mat_accent"], smooth_angle=68.0))
 
     # Fitted dark lower leg under shin armor down to ankle seam
@@ -1332,6 +1337,11 @@ def build_bottom_puffer_pants(mats):
         superellipse_ring((0.136, 0.032, 0.488), 0.112, 0.115, 16, 2.2),
     ], mats["mat_secondary"], smooth_angle=52.0))
 
+    rparts.append(make_tube("puffer_knee_ember",
+        [(0.051, 0.141, 0.448), (0.095, 0.159, 0.467), (0.133, 0.174, 0.432),
+         (0.177, 0.165, 0.469), (0.224, 0.139, 0.446)],
+        0.011, mats["mat_accent"], segs=7))
+
     # Clean vertical outer side-seam welt running smoothly from hip to gaiter cuff!
     welt_pts = [
         (0.224, 0.004, 0.740),
@@ -1389,11 +1399,13 @@ BOTTOM_BUILDERS = [
 ]
 
 
-def export_all_glbs():
+def export_all_glbs(selected=None):
     os.makedirs(EXPORT_DIR, exist_ok=True)
     report = []
 
     for asset_name, builder_fn in BOTTOM_BUILDERS:
+        if selected and asset_name not in selected:
+            continue
         clear_scene()
         mats = create_materials(SHOWCASE_PALETTES.get(asset_name))
         parts = builder_fn(mats)
@@ -1545,10 +1557,11 @@ def main():
     parser.add_argument("--critic-dir", default=DEFAULT_CRITIC_DIR, help="Output directory for critic contact sheet")
     parser.add_argument("--skip-export", action="store_true", help="Skip GLB export")
     parser.add_argument("--skip-render", action="store_true", help="Skip studio contact sheet render")
+    parser.add_argument("--asset", action="append", choices=[key for key, _ in BOTTOM_BUILDERS])
     args = parser.parse_args(argv)
 
     if not args.skip_export:
-        export_all_glbs()
+        export_all_glbs(args.asset)
 
     if not args.skip_render:
         os.makedirs(args.critic_dir, exist_ok=True)

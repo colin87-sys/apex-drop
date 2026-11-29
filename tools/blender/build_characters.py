@@ -24,7 +24,7 @@ from mathutils import Vector, Euler
 # PATHS & CONFIGURATION
 # =============================================================================
 
-REPO_ROOT = "/home/antigravity/colin87-sys/apex-drop"
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 EXPORT_DIR = os.path.join(REPO_ROOT, "public", "assets", "wearables")
 DEFAULT_CRITIC_DIR = (
     "/home/antigravity/.gemini/jetski/brain/"
@@ -184,8 +184,11 @@ def set_smooth(obj, angle_deg=40.0):
     mesh = obj.data
     for poly in mesh.polygons:
         poly.use_smooth = True
-    mesh.use_auto_smooth = True
-    mesh.auto_smooth_angle = math.radians(angle_deg)
+    if hasattr(mesh, "set_sharp_from_angle"):
+        mesh.set_sharp_from_angle(angle=math.radians(angle_deg))
+    else:
+        mesh.use_auto_smooth = True
+        mesh.auto_smooth_angle = math.radians(angle_deg)
 
 
 def apply_modifiers_and_join(objs, name):
@@ -1110,7 +1113,7 @@ def build_head_pro_helmet(mats):
 
     # Genuine CURVED wrap-around mirrored ski goggles (frame + curved iridescent lens!)
     objs.append(make_curved_visor("pro_h_goggle_frame", 0.010, 0.164, 0.142, 0.150, 0.102, arc_deg=126, thickness=0.022, segs=14, mat=mats["mat_dark"], nose_notch=0.018))
-    objs.append(make_curved_visor("pro_h_goggle_lens",  0.014, 0.164, 0.140, 0.152, 0.078, arc_deg=116, thickness=0.014, segs=14, mat=mats["mat_emissive"], nose_notch=0.014))
+    objs.append(make_curved_visor("pro_h_goggle_lens",  0.014, 0.164, 0.140, 0.152, 0.078, arc_deg=116, thickness=0.014, segs=14, mat=mats["mat_accent"], nose_notch=0.014))
 
     # Goggle elastic strap + rear clip
     strap_pts = [(-0.132, 0.065, 0.164), (-0.146, -0.025, 0.164), (-0.105, -0.158, 0.164), (0.0, -0.186, 0.164),
@@ -1127,78 +1130,52 @@ def build_head_pro_helmet(mats):
 
 
 def build_head_marshmello(mats):
-    """Marshmello DJ Bucket: crisp matte-white chamfered bucket, high-contrast dark obsidian X-eyes & smile with neon LED inner glow, chunky studio DJ headphones."""
-    objs = []
-    # Snug dark neck gasket at Z=-0.01..0.02
-    objs.append(make_loft("mello_gasket", [
+    """Flat-topped white DJ bucket with a wraparound soundwave display."""
+    objs = [make_loft("mello_gasket", [
         superellipse_ring((0, 0, -0.012), 0.092, 0.092, 16, 2.0),
-        superellipse_ring((0, 0, 0.025), 0.125, 0.125, 16, 2.0),
-    ], mats["mat_dark"]))
+        superellipse_ring((0, 0, 0.041), 0.134, 0.134, 20, 2.0),
+    ], mats["mat_dark"])]
 
-    # Crisp matte-white chamfered bucket cylinder (Z=0.01 to 0.34) — clean flat chamfered top!
+    shell_radius = 0.173
     objs.append(make_loft("mello_bucket", [
-        superellipse_ring((0, 0, 0.008), 0.138, 0.138, 24, 2.0),
-        superellipse_ring((0, 0, 0.030), 0.158, 0.158, 24, 2.0),
-        superellipse_ring((0, 0, 0.175), 0.160, 0.160, 24, 2.0),
-        superellipse_ring((0, 0, 0.315), 0.158, 0.158, 24, 2.0),
-        superellipse_ring((0, 0, 0.336), 0.138, 0.138, 24, 2.0),
+        superellipse_ring((0, 0, 0.028), 0.151, 0.151, 32, 2.0),
+        superellipse_ring((0, 0, 0.051), shell_radius, shell_radius, 32, 2.0),
+        superellipse_ring((0, 0, 0.352), shell_radius, shell_radius, 32, 2.0),
+        superellipse_ring((0, 0, 0.369), 0.157, 0.157, 32, 2.0),
     ], mats["mat_white"]))
 
-    # Subtle top bevelled rim lip
-    objs.append(make_loft("mello_top_rim", [
-        superellipse_ring((0, 0, 0.308), 0.163, 0.163, 24, 2.0),
-        superellipse_ring((0, 0, 0.324), 0.163, 0.163, 24, 2.0),
-    ], mats["mat_white"]))
-
-    # High-contrast deep obsidian X-eyes with crisp glowing cyan inner LED bars!
-    for sx in (-1, 1):
-        ex = sx * 0.060
-        ey = 0.152
-        ez = 0.214
-        for ang in (45, -45):
-            objs.append(make_bevel_box(
-                f"mello_eye_bg_{sx}_{ang}", (ex, ey, ez), (0.076, 0.020, 0.028),
-                mats["mat_dark"], rot=(0, ang, -sx * 20), bevel=0.004
-            ))
-            objs.append(make_bevel_box(
-                f"mello_eye_led_{sx}_{ang}", (ex, ey + 0.010, ez), (0.062, 0.008, 0.010),
-                mats["mat_emissive"], rot=(0, ang, -sx * 20), bevel=0.002
-            ))
-
-    # Wide curved obsidian smile with crisp glowing inner arc
-    smile_bg, smile_led = [], []
-    for i in range(11):
-        t = (i / 10.0) * 2.0 - 1.0
-        ang = t * math.radians(44.0)
-        r = 0.158
-        x = math.sin(ang) * r
-        y = math.cos(ang) * r
-        z = 0.098 + (t * t) * 0.048
-        smile_bg.append((x, y, z))
-        smile_led.append((x * 1.045, y * 1.045, z))
-    objs.append(make_tube("mello_smile_bg", smile_bg, 0.018, mats["mat_dark"], segs=8))
-    objs.append(make_tube("mello_smile_led", smile_led, 0.007, mats["mat_emissive"], segs=8))
-
-    # Chunky oversized DJ studio headphones arching cleanly OVER the flat top (no grey dome!)
-    band_pts = []
-    for i in range(13):
-        t = (i / 12.0) * math.pi
-        x = math.cos(t) * 0.184
-        z = 0.185 + math.sin(t) * 0.195
-        band_pts.append((x, -0.005, z))
-    objs.append(make_tube("mello_dj_band", band_pts, [(0.022, 0.042)] * 13, mats["mat_dark"], segs=10, power=2.8))
+    visor_radius = 0.178
+    objs.append(make_curved_visor(
+        "mello_display", 0, 0.201, visor_radius, visor_radius, 0.164,
+        arc_deg=158, thickness=0.016, segs=24, mat=mats["mat_dark"],
+    ))
+    # A centered waveform reads clearly in silhouette and at the locker camera distance.
+    heights = (0.018, 0.039, 0.065, 0.043, 0.083, 0.119, 0.058,
+               0.026, 0.044, 0.085, 0.055, 0.032, 0.014)
+    for i, height in enumerate(heights):
+        angle = math.radians((i - 6) * 9.5)
+        x = math.sin(angle) * (visor_radius + 0.003)
+        y = math.cos(angle) * (visor_radius + 0.003)
+        objs.append(make_bevel_box(
+            f"mello_wave_{i}", (x, y, 0.199), (0.012, 0.009, height),
+            mats["mat_emissive"], rot=(0, 0, -math.degrees(angle)), bevel=0.003,
+        ))
 
     side_parts = [
-        make_bevel_box("mello_earcup_pad",   (0.172, -0.005, 0.175), (0.042, 0.115, 0.125), mats["mat_dark"], bevel=0.018),
-        make_bevel_box("mello_earcup_shell", (0.198, -0.005, 0.175), (0.036, 0.098, 0.110), mats["mat_accent"], bevel=0.015),
-        make_bevel_box("mello_earcup_led",   (0.214, -0.005, 0.175), (0.012, 0.064, 0.072), mats["mat_emissive"], bevel=0.004),
+        make_tube("mello_pad", [(0.149, 0, 0.197), (0.185, 0, 0.197)],
+                  [0.075, 0.075], mats["mat_dark"], segs=16),
+        make_tube("mello_earcup", [(0.182, 0, 0.197), (0.211, 0, 0.197)],
+                  [0.069, 0.060], mats["mat_white"], segs=16),
+        make_tube("mello_ear_rim", [(0.209, 0, 0.197), (0.218, 0, 0.197)],
+                  [0.057, 0.054], mats["mat_emissive"], segs=16),
+        make_tube("mello_ear_cap", [(0.216, 0, 0.197), (0.223, 0, 0.197)],
+                  [0.045, 0.043], mats["mat_dark"], segs=16),
     ]
     objs.extend(mirror_list(side_parts))
     return objs
 
-
 def build_head_shark(mats):
-    """Apex Shark Mascot (Fortnite Chomp Sr. style): chunky sculpted shark cowl, smooth sweeping snout, clean bold teeth, dark glossy visor inside, curved dorsal fin."""
+    """Apex Shark Mascot (ocean mascot): chunky sculpted shark cowl, smooth sweeping snout, clean bold teeth, dark glossy visor inside, curved dorsal fin."""
     objs = []
     # Snug shark neck cowl extending cleanly to Z=-0.015
     objs.append(make_loft("shark_neck_cowl", [
@@ -1228,27 +1205,28 @@ def build_head_shark(mats):
     objs.append(make_sphere("shark_visor_dark", (0, 0.042, 0.126), (0.112, 0.116, 0.086), mats["mat_dark"], 18, 12))
 
     # Thick sweeping curved Bezier dorsal fin
-    fin_pts = bezier_points((0, 0.055, 0.275), (0, 0.020, 0.365), (0, -0.055, 0.435), (0, -0.155, 0.455), steps=6)
+    fin_pts = bezier_points((0, 0.055, 0.275), (0, 0.002, 0.394), (0, -0.079, 0.493), (0, -0.193, 0.494), steps=6)
     fin_rad = [(0.034 * (1 - i / 8), 0.105 * (1 - i / 7.5)) for i in range(len(fin_pts))]
     objs.append(make_tube("shark_dorsal_fin", fin_pts, fin_rad, mats["mat_primary"], segs=10, power=2.5))
 
-    # Clean bold stylized white triangular teeth (5 upper, 5 lower, well-spaced)
-    for i in range(-2, 3):
-        ang = i * math.radians(22.0)
-        tx = math.sin(ang) * 0.104
-        ty = 0.095 + math.cos(ang) * 0.118
-        objs.append(make_tube(
-            f"shark_tooth_u_{i}",
-            [(tx, ty, 0.174), (tx * 0.94, ty - 0.006, 0.132)],
-            [0.018, 0.003], mats["mat_white"], segs=6
-        ))
-        tx2 = math.sin(ang) * 0.088
-        ty2 = 0.082 + math.cos(ang) * 0.100
-        objs.append(make_tube(
-            f"shark_tooth_l_{i}",
-            [(tx2, ty2, 0.062), (tx2 * 0.94, ty2 - 0.004, 0.098)],
-            [0.015, 0.003], mats["mat_white"], segs=6
-        ))
+    # An ivory lip follows the snout instead of leaving individual teeth floating in front.
+    jaw_points = [(-0.134, 0.143, 0.144), (-0.104, 0.205, 0.163), (-0.061, 0.246, 0.175),
+                  (0, 0.269, 0.184), (0.061, 0.246, 0.175), (0.104, 0.205, 0.163),
+                  (0.134, 0.143, 0.144)]
+    objs.append(make_tube("shark_ivory_lip", jaw_points, 0.015, mats["mat_white"], segs=7))
+    for i, (x, y, z) in enumerate(jaw_points):
+        objs.append(make_tube(f"shark_tooth_{i}",
+            [(x, y, z), (x * 0.92, y + 0.003, z - 0.049)],
+            [0.020, 0.0015], mats["mat_white"], segs=5))
+    for i in (-1, 0, 1):
+        objs.append(make_tube(f"shark_lower_tooth_{i}",
+            [(i * 0.035, 0.188, 0.055), (i * 0.032, 0.184, 0.080)],
+            [0.013, 0.0015], mats["mat_white"], segs=5))
+
+    # The inside of the jaw is still a wearable ski mask. The scoop exposes
+    # the cream teeth, while the mascot's two eyes sit on the shell above it.
+    objs.append(make_curved_visor("shark_inner_goggle", 0.065, 0.139, 0.105, 0.109, 0.042,
+        arc_deg=94, thickness=0.012, segs=12, mat=mats["mat_secondary"]))
 
     # Fierce expressive brow ridge + bold glowing eyes + sculpted gill slits (mirrored)
     side_parts = [
@@ -1262,6 +1240,15 @@ def build_head_shark(mats):
             (0.020, 0.014, 0.080), mats["mat_dark"], rot=(10, 0, -10), bevel=0.004
         ))
     objs.extend(mirror_list(side_parts))
+    bpy.context.view_layer.update()
+    for piece in objs:
+        to_world = piece.matrix_world
+        to_local = to_world.inverted()
+        for vertex in piece.data.vertices:
+            point = to_world @ vertex.co
+            weight = min(1.0, max(0.0, (point.z - 0.070) / 0.095))
+            point.x *= 1 + 0.14 * weight
+            vertex.co = to_local @ point
     return objs
 
 
@@ -1275,9 +1262,9 @@ def build_head_crt_tv(mats):
     ], mats["mat_dark"]))
 
     # Main chunky CRT cabinet (Z=0.03 to 0.33)
-    objs.append(make_bevel_box("crt_body_front", (0, 0.012, 0.180), (0.352, 0.235, 0.292), mats["mat_primary"], bevel=0.026, bevel_segs=3))
+    objs.append(make_bevel_box("crt_body_front", (0, 0.012, 0.180), (0.352, 0.235, 0.292), mats["mat_white"], bevel=0.026, bevel_segs=3))
     # Classic tapered rear CRT cathode-ray housing (-Y) with vent louvers
-    objs.append(make_bevel_box("crt_body_rear", (0, -0.135, 0.180), (0.260, 0.130, 0.220), mats["mat_secondary"], bevel=0.024, taper_top=(0.90, 0.90)))
+    objs.append(make_bevel_box("crt_body_rear", (0, -0.135, 0.180), (0.260, 0.130, 0.220), mats["mat_white"], bevel=0.024, taper_top=(0.90, 0.90)))
     for vz in (0.13, 0.17, 0.21, 0.25):
         objs.append(make_bevel_box(f"crt_vent_{vz}", (0, -0.200, vz), (0.16, 0.014, 0.012), mats["mat_dark"], bevel=0.003))
 
@@ -1285,13 +1272,16 @@ def build_head_crt_tv(mats):
     objs.append(make_bevel_box("crt_bezel", (-0.024, 0.128, 0.182), (0.255, 0.030, 0.228), mats["mat_dark"], bevel=0.014))
     objs.append(make_sphere("crt_glass", (-0.024, 0.124, 0.182), (0.114, 0.032, 0.096), mats["mat_dark"], 18, 12))
 
-    # Crisp glowing neon-cyan pixel-art happy eyes (^ ^) and blocky smile POPPING off the dark glass!
-    for ex in (-0.072, 0.024):
-        objs.append(make_bevel_box(f"crt_eye_l_{ex}", (ex - 0.013, 0.156, 0.208), (0.034, 0.012, 0.014), mats["mat_emissive"], rot=(0, 35, 0), bevel=0.003))
-        objs.append(make_bevel_box(f"crt_eye_r_{ex}", (ex + 0.013, 0.156, 0.208), (0.034, 0.012, 0.014), mats["mat_emissive"], rot=(0, -35, 0), bevel=0.003))
-    objs.append(make_bevel_box("crt_smile_mid", (-0.024, 0.156, 0.146), (0.072, 0.012, 0.016), mats["mat_emissive"], bevel=0.003))
-    objs.append(make_bevel_box("crt_smile_l", (-0.064, 0.154, 0.160), (0.018, 0.012, 0.022), mats["mat_emissive"], bevel=0.003))
-    objs.append(make_bevel_box("crt_smile_r", (0.016, 0.154, 0.160), (0.018, 0.012, 0.022), mats["mat_emissive"], bevel=0.003))
+    # Block-pixel signal on the curved glass, with a low baseline on each side.
+    signal = ("......#......", "......#.#....", "..#..##.#....",
+              "####.#.##.###", "...#.#..###..", "...##........")
+    for row, pixels in enumerate(signal):
+        for col, pixel in enumerate(pixels):
+            if pixel == "#":
+                x = -0.024 + (col - 6) * 0.013
+                depth = 0.155 + 0.007 * (1 - ((col - 6) / 7) ** 2)
+                objs.append(make_bevel_box(f"crt_pixel_{row}_{col}", (x, depth, 0.218 - row * 0.014),
+                            (0.012, 0.008, 0.012), mats["mat_emissive"], bevel=0.001))
 
     # Right-side rotary tuning dials + speaker grille
     for dz, mat_d in ((0.244, "mat_accent"), (0.190, "mat_metal")):
@@ -1328,11 +1318,14 @@ def build_head_cat_cyber(mats):
     ], mats["mat_primary"]))
 
     # HUGE unbroken glossy obsidian curved panoramic faceplate visor (cleanly proud of dome — zero clipping!)
-    objs.append(make_curved_visor("cat_visor", 0.022, 0.162, 0.154, 0.172, 0.140, arc_deg=144, thickness=0.020, segs=16, mat=mats["mat_dark"], nose_notch=0.0))
+    objs.append(make_curved_visor("cat_visor_frame", 0.026, 0.165, 0.157, 0.177, 0.154,
+        arc_deg=150, thickness=0.017, segs=18, mat=mats["mat_metal"], nose_notch=0.020))
+    objs.append(make_curved_visor("cat_visor", 0.029, 0.167, 0.153, 0.180, 0.122,
+        arc_deg=139, thickness=0.018, segs=18, mat=mats["mat_dark"], nose_notch=0.015))
 
     side_parts = []
     # Razor-sharp glowing neon-magenta cat eyes & HUD cheek whiskers set cleanly on dark obsidian visor
-    side_parts.append(make_bevel_box("cat_eye_led",    (0.056, 0.194, 0.184), (0.062, 0.012, 0.022), mats["mat_emissive"], rot=(0, -18, -24), bevel=0.004))
+    side_parts.append(make_bevel_box("cat_eye_led",    (0.056, 0.200, 0.184), (0.062, 0.012, 0.022), mats["mat_emissive"], rot=(0, -18, -24), bevel=0.004))
     side_parts.append(make_bevel_box("cat_whisker_1",  (0.122, 0.148, 0.136), (0.052, 0.012, 0.012), mats["mat_emissive"], rot=(0, 8, -48), bevel=0.003))
     side_parts.append(make_bevel_box("cat_whisker_2",  (0.126, 0.140, 0.110), (0.048, 0.012, 0.012), mats["mat_emissive"], rot=(0, -6, -48), bevel=0.003))
 
@@ -1357,43 +1350,42 @@ def build_head_cat_cyber(mats):
 
 
 def build_head_bear_beanie(mats):
-    """Shredder Bear Mascot: charismatic bear head, ribbed knit slouchy beanie + fluffy pom, curved snow goggles on forehead, glossy eyes."""
-    objs = []
-    # Sculpted charismatic bear head & cheeks
-    objs.append(make_sphere("bear_head", (0, 0.000, 0.152), (0.152, 0.148, 0.142), mats["mat_primary"], 18, 12))
-    objs.append(make_sphere("bear_cheeks", (0, 0.024, 0.112), (0.162, 0.132, 0.092), mats["mat_primary"], 16, 10))
-    # Contrasting snout + glossy dark nose + cute smile
-    objs.append(make_sphere("bear_muzzle", (0, 0.138, 0.114), (0.076, 0.072, 0.058), mats["mat_secondary"], 16, 10))
-    objs.append(make_sphere("bear_nose", (0, 0.204, 0.134), (0.034, 0.024, 0.022), mats["mat_dark"], 12, 8))
-    objs.append(make_tube("bear_mouth", [(-0.030, 0.194, 0.096), (0.0, 0.204, 0.088), (0.030, 0.194, 0.096)], 0.007, mats["mat_dark"], segs=8))
-
-    # Slouchy knit beanie with thick ribbed fold-over cuff!
-    objs.append(make_loft("bear_beanie_cuff", [
-        superellipse_ring((0, -0.022, 0.196), 0.160, 0.160, 20, 2.2, tilt_x=18),
-        superellipse_ring((0, -0.028, 0.224), 0.166, 0.166, 20, 2.2, tilt_x=18),
-        superellipse_ring((0, -0.034, 0.246), 0.156, 0.156, 20, 2.2, tilt_x=18),
-    ], mats["mat_accent"]))
-    objs.append(make_loft("bear_beanie", [
-        superellipse_ring((0, -0.034, 0.235), 0.152, 0.152, 18, 2.2, tilt_x=22),
-        superellipse_ring((0, -0.060, 0.295), 0.136, 0.138, 18, 2.2, tilt_x=26),
-        superellipse_ring((0, -0.095, 0.348), 0.098, 0.102, 18, 2.1, tilt_x=30),
-        superellipse_ring((0, -0.122, 0.378), 0.048, 0.050, 18, 2.0, tilt_x=32),
-    ], mats["mat_accent"]))
-    objs.append(make_sphere("bear_pompom", (0, -0.140, 0.398), (0.050, 0.050, 0.050), mats["mat_white"], 14, 10))
-
-    # Genuine CURVED alpine goggles pushed up on the forehead (NOT a flat rectangle!)
-    objs.append(make_curved_visor("bear_gog_frame", 0.015, 0.238, 0.154, 0.158, 0.088, arc_deg=116, thickness=0.024, segs=14, mat=mats["mat_dark"], tilt_x=-14, nose_notch=0.014))
-    objs.append(make_curved_visor("bear_gog_lens",  0.020, 0.238, 0.152, 0.160, 0.064, arc_deg=106, thickness=0.014, segs=14, mat=mats["mat_emissive"], tilt_x=-14, nose_notch=0.010))
-
-    side_parts = [
-        make_sphere("bear_ear_outer", (0.132, -0.005, 0.288), (0.058, 0.036, 0.058), mats["mat_primary"], 12, 8, rot=(0, -18, 0)),
-        make_sphere("bear_ear_inner", (0.132, 0.016, 0.288), (0.036, 0.022, 0.036), mats["mat_secondary"], 10, 8, rot=(0, -18, 0)),
-        make_sphere("bear_eye",       (0.066, 0.132, 0.164), (0.024, 0.022, 0.026), mats["mat_dark"], 12, 8),
-        make_sphere("bear_eye_shine", (0.073, 0.150, 0.174), (0.009, 0.008, 0.009), mats["mat_white"], 8, 6),
-    ]
-    objs.extend(mirror_list(side_parts))
+    """Padded bear-ear knit hat, amber goggles, and a dark snow gaiter."""
+    objs = [make_loft("beanie_gaiter", [
+        superellipse_ring((0, 0, -0.012), 0.090, 0.092, 16, 2.2),
+        superellipse_ring((0, 0.008, 0.070), 0.113, 0.116, 16, 2.4),
+        superellipse_ring((0, 0.004, 0.152), 0.131, 0.129, 16, 2.2),
+        superellipse_ring((0, -0.012, 0.238), 0.129, 0.121, 16, 2.1),
+    ], mats["mat_dark"])]
+    objs.append(make_loft("beanie_knit_cap", [
+        superellipse_ring((0, -0.010, 0.174), 0.139, 0.139, 24, 2.2, tilt_x=-9),
+        superellipse_ring((0, -0.026, 0.238), 0.150, 0.144, 24, 2.2, tilt_x=-7),
+        superellipse_ring((0, -0.043, 0.299), 0.132, 0.127, 24, 2.2, tilt_x=-2),
+        superellipse_ring((0, -0.064, 0.342), 0.092, 0.110, 24, 2.1),
+        superellipse_ring((0, -0.091, 0.367), 0.036, 0.045, 24, 2.0),
+    ], mats["mat_primary"]))
+    objs.append(make_loft("beanie_fold", [
+        superellipse_ring((0, -0.012, 0.180), 0.145, 0.143, 24, 2.2, tilt_x=-9),
+        superellipse_ring((0, -0.020, 0.225), 0.155, 0.151, 24, 2.2, tilt_x=-7),
+    ], mats["mat_primary"]))
+    for i in range(18):
+        angle = i * math.tau / 18
+        x, y = math.sin(angle), math.cos(angle)
+        objs.append(make_tube(f"beanie_rib_{i}",
+            [(0.144 * x, -0.012 + 0.146 * y, 0.181 - 0.020 * y),
+             (0.156 * x, -0.020 + 0.153 * y, 0.225 - 0.019 * y)],
+            [0.004, 0.004], mats["mat_secondary"], segs=5))
+    objs.append(make_curved_visor("beanie_goggle_frame", 0.017, 0.138, 0.144, 0.139, 0.097,
+        arc_deg=126, thickness=0.022, segs=14, mat=mats["mat_dark"], nose_notch=0.020))
+    objs.append(make_curved_visor("beanie_goggle_lens", 0.020, 0.140, 0.142, 0.144, 0.069,
+        arc_deg=114, thickness=0.014, segs=14, mat=mats["mat_accent"], nose_notch=0.014))
+    objs.extend(mirror_list([
+        make_sphere("beanie_ear_outer", (0.120, -0.013, 0.311), (0.061, 0.037, 0.065),
+                    mats["mat_primary"], 14, 10, rot=(0, -20, 0)),
+        make_sphere("beanie_ear_lining", (0.122, 0.013, 0.319), (0.037, 0.019, 0.041),
+                    mats["mat_white"], 12, 8, rot=(0, -20, 0)),
+    ]))
     return objs
-
 
 def build_head_viking(mats):
     """Frost Viking Helm: riveted steel dome + crest, silky-smooth Bezier curved ivory horns, riveted fur brow band, glowing frost eyes (compact low-seated profile!)."""
@@ -1428,6 +1420,13 @@ def build_head_viking(mats):
         superellipse_ring((0, 0.000, 0.146), 0.162, 0.172, 20, 2.2),
         superellipse_ring((0, 0.000, 0.166), 0.158, 0.168, 20, 2.2),
     ], mats["mat_accent"]))
+
+    for sign in (-1, 1):
+        for i in range(3):
+            x = sign * (0.119 + i * 0.018)
+            objs.append(make_tube(f"viking_shearling_{sign}_{i}",
+                [(x, 0.109 - i * 0.033, 0.113), (x * 1.04, 0.116 - i * 0.033, 0.055 - i * 0.007)],
+                [0.023, 0.006], mats["mat_white"], segs=6))
 
     # Metallic rivets around brow rim & steel dome
     for i in range(8):
@@ -1478,42 +1477,23 @@ def build_head_crown_flame(mats):
     objs.append(make_curved_visor("crown_shades_frame", 0.010, 0.160, 0.152, 0.164, 0.078, arc_deg=154, thickness=0.018, segs=18, mat=mats["mat_dark"], nose_notch=0.018))
     objs.append(make_curved_visor("crown_shades_lens",  0.014, 0.160, 0.150, 0.166, 0.058, arc_deg=146, thickness=0.012, segs=18, mat=mats["mat_emissive"], nose_notch=0.014))
 
-    # Chunky beveled royal golden crown perched with bold 8-deg jaunty swagger tilt!
-    tilt = Euler((math.radians(-6), math.radians(8), 0), 'XYZ').to_matrix()
-    def c_pt(x, y, z):
-        return (tilt @ Vector((x, y, z - 0.265))) + Vector((0, 0, 0.265))
-
-    crown_band_rings = []
-    for cz, rx, ry in ((0.250, 0.136, 0.144), (0.312, 0.150, 0.158)):
-        ring = []
-        for s in range(16):
-            a = (2.0 * math.pi * s) / 16
-            ring.append(c_pt(math.cos(a) * rx, math.sin(a) * ry, cz))
-        crown_band_rings.append(ring)
-    objs.append(make_loft("crown_band", crown_band_rings, mats["mat_metal"]))
-
-    # 5 bold chunky faceted royal crown peaks + glowing inset gems
-    for i in range(5):
-        ang = (2.0 * math.pi * i) / 5.0 + math.pi / 10.0
-        bx = math.cos(ang) * 0.140
-        by = math.sin(ang) * 0.148
-        is_front = (by > 0.05)
-        peak_h = 0.445 if is_front else 0.415
-        objs.append(make_tube(
-            f"crown_peak_{i}",
-            [c_pt(bx, by, 0.302), c_pt(bx * 1.10, by * 1.10, peak_h)],
-            [(0.050, 0.030), (0.014, 0.012)],
-            mats["mat_metal"], segs=6, power=3.2
-        ))
-        # Subtle gold orb finial on each crown peak
-        objs.append(make_sphere(f"crown_orb_{i}", c_pt(bx * 1.11, by * 1.11, peak_h + 0.010), 0.018, mats["mat_metal"], 10, 8))
-        # Glowing neon gem inset cleanly on crown band
-        objs.append(make_bevel_box(
-            f"crown_gem_{i}",
-            c_pt(math.cos(ang) * 0.152, math.sin(ang) * 0.160, 0.284),
-            (0.026, 0.020, 0.032),
-            mats["mat_emissive"], rot=(0, 45, math.degrees(ang)), bevel=0.004
-        ))
+    peak_z = (0.441, 0.305, 0.394, 0.305, 0.411, 0.305,
+              0.436, 0.305, 0.409, 0.305, 0.389, 0.305)
+    count = len(peak_z) * 2
+    band_bottom, band_middle, band_top = [], [], []
+    for i in range(count):
+        angle = math.pi / 2 + math.tau * i / count
+        x, y = math.cos(angle), math.sin(angle)
+        height = peak_z[i // 2] if i % 2 == 0 else 0.5 * (peak_z[i // 2] + peak_z[((i + 1) % count) // 2])
+        band_bottom.append((0.127 * x, 0.135 * y, 0.236))
+        band_middle.append((0.151 * x, 0.154 * y, 0.299 + (height - 0.305) * 0.46))
+        band_top.append(((0.154 + (height - 0.305) * 0.18) * x,
+                         (0.157 + (height - 0.305) * 0.18) * y, height))
+    objs.append(make_loft("crown_flame_base", [band_bottom, band_middle], mats["mat_accent"],
+                          cap_start=False, cap_end=False))
+    inner = [(x * 0.88, y * 0.88, z - 0.013) for x, y, z in band_top]
+    objs.append(make_loft("crown_flame_tips", [band_middle, band_top, inner], mats["mat_primary"],
+                          cap_start=False, cap_end=False))
 
     return objs
 
@@ -1556,11 +1536,13 @@ ARCHETYPE_HEAD_PAIRINGS = {
 # EXPORT PIPELINE
 # =============================================================================
 
-def export_all_glbs():
+def export_all_glbs(selected=None):
     os.makedirs(EXPORT_DIR, exist_ok=True)
     report = []
 
     for asset_name, builder_fn in BODY_BUILDERS + HEAD_BUILDERS:
+        if selected and asset_name not in selected:
+            continue
         clear_scene()
         mats = create_materials(SHOWCASE_PALETTES.get(asset_name))
         parts = builder_fn(mats)
@@ -1759,10 +1741,11 @@ def main():
     parser.add_argument("--critic-dir", default=DEFAULT_CRITIC_DIR, help="Output directory for critic contact sheets")
     parser.add_argument("--skip-export", action="store_true", help="Skip GLB export")
     parser.add_argument("--skip-render", action="store_true", help="Skip studio contact sheet renders")
+    parser.add_argument("--asset", action="append", choices=[key for key, _ in BODY_BUILDERS + HEAD_BUILDERS])
     args = parser.parse_args(argv)
 
     if not args.skip_export:
-        export_all_glbs()
+        export_all_glbs(args.asset)
 
     if not args.skip_render:
         os.makedirs(args.critic_dir, exist_ok=True)

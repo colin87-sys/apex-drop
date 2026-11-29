@@ -37,7 +37,7 @@ from mathutils import Vector, Euler
 # PATHS & CONSTANTS
 # =============================================================================
 
-REPO_ROOT = "/home/antigravity/colin87-sys/apex-drop"
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 EXPORT_DIR = os.path.join(REPO_ROOT, "public", "assets", "wearables")
 DEFAULT_CRITIC_DIR = (
     "/home/antigravity/.gemini/jetski/brain/"
@@ -188,8 +188,11 @@ def set_smooth(obj, angle_deg=42.0):
     mesh = obj.data
     for poly in mesh.polygons:
         poly.use_smooth = True
-    mesh.use_auto_smooth = True
-    mesh.auto_smooth_angle = math.radians(angle_deg)
+    if hasattr(mesh, "set_sharp_from_angle"):
+        mesh.set_sharp_from_angle(angle=math.radians(angle_deg))
+    else:
+        mesh.use_auto_smooth = True
+        mesh.auto_smooth_angle = math.radians(angle_deg)
 
 
 def apply_modifiers_and_join(objs, name):
@@ -781,6 +784,40 @@ def build_stylized_hand(mats, wrist_pos, dir_vec, style="glove", scale=1.0,
 # 1. TOP_ALPINE_SHELL — Alpine Pro Shell (Tailored Athletic V-Taper)
 # =============================================================================
 
+def make_front_mark(name, profile, outline, mat, width, offset):
+    points = [Vector(point) for point in outline]
+    edges = []
+    for i, point in enumerate(points):
+        prev = points[max(0, i - 1)]
+        next_point = points[min(len(points) - 1, i + 1)]
+        tangent = (next_point - prev).normalized()
+        normal = Vector((-tangent.y, tangent.x)) * width * 0.5
+        edges.append((point - normal, point + normal))
+
+    verts = []
+    for i, edge in enumerate(edges):
+        samples = [edge] if i == len(edges) - 1 else [
+            (edge[0].lerp(edges[i + 1][0], step / 4),
+             edge[1].lerp(edges[i + 1][1], step / 4))
+            for step in range(4)
+        ]
+        for left, right in samples:
+            for x, z in (left, right):
+                verts.append((x, profile.front_y(z, x) + offset, z))
+
+    faces = []
+    for i in range(0, len(verts) - 2, 2):
+        faces.append((i, i + 1, i + 3, i + 2))
+    mesh = bpy.data.meshes.new(name)
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.data.materials.append(mat)
+    set_smooth(obj)
+    return obj
+
+
 def build_top_alpine_shell(mats):
     objs = []
     objs.append(build_shared_neck_gaiter(mats, "mat_dark"))
@@ -809,8 +846,7 @@ def build_top_alpine_shell(mats):
     ], mats["mat_white"]))
 
     # Non-clipping racing chest yoke (+10mm) & crisp white racing stripe (+11mm)
-    objs.append(prof.build_offset_band("alpine_chest_yoke", 1.145, 1.245, 0.010, mats["mat_accent"], segs=18))
-    objs.append(prof.build_offset_band("alpine_chest_stripe", 1.115, 1.148, 0.011, mats["mat_white"], segs=18))
+    objs.append(make_front_mark("alpine_ridge", prof, [(-0.197, 1.034), (-0.113, 1.139), (-0.054, 1.071), (0.032, 1.173), (0.186, 1.022)], mats["mat_white"], 0.024, 0.01))
 
     # Contoured waterproof front zipper placket hugging exact torso surface (+12mm)
     zip_pts = prof.front_strip_pts(0.730, 1.415, x=0.0, offset=0.012, steps=10)
@@ -896,8 +932,8 @@ def build_top_street_hoodie(mats):
 
     # Real sculpted 3D folded hood resting behind collar (-Y) + front crossover cowl
     hood_back = [
-        superellipse_ring((0, -0.088, 1.255), 0.196, 0.148, 16, 2.3, y_back_scale=1.32),
-        superellipse_ring((0, -0.108, 1.345), 0.212, 0.168, 16, 2.3, y_back_scale=1.38),
+        superellipse_ring((0, -0.104, 1.255), 0.196, 0.162, 16, 2.3, y_back_scale=1.32),
+        superellipse_ring((0, -0.120, 1.345), 0.222, 0.176, 16, 2.3, y_back_scale=1.38),
         superellipse_ring((0, -0.095, 1.430), 0.184, 0.146, 16, 2.2, y_back_scale=1.32),
         superellipse_ring((0, -0.048, 1.478), 0.136, 0.118, 16, 2.1, y_back_scale=1.18),
     ]
@@ -931,22 +967,15 @@ def build_top_street_hoodie(mats):
             mats["mat_secondary"], rot=(0, sx * 12, -sx * 36), bevel=0.004
         ))
 
-    # Clean non-clipping streetwear chest graphic bar (+10mm & +16mm!)
-    objs.append(prof.build_curved_front_patch(
-        "hoodie_chest_stripe", 1.135, 1.198, arc_deg=78.0, offset=0.006, thickness=0.012,
-        mat=mats["mat_white"], segs=10
-    ))
-    objs.append(prof.build_curved_front_patch(
-        "hoodie_chest_accent", 1.155, 1.178, arc_deg=64.0, offset=0.016, thickness=0.010,
-        mat=mats["mat_accent"], segs=8
-    ))
+    objs.append(make_front_mark("hoodie_flash", prof, [(0.144, 1.228), (0.060, 1.138), (0.119, 1.143), (0.035, 1.050)], mats["mat_white"], 0.031, 0.01))
+    objs.append(make_front_mark("hoodie_sling", prof, [(-0.188, 1.329), (-0.109, 1.255), (0.014, 1.147), (0.171, 1.011)], mats["mat_secondary"], 0.025, 0.029))
 
     side_parts = []
     # Clean non-clipping drawstrings curving strictly OUTSIDE the chest (+18mm) with chrome grommets & gold aglets
     gx = 0.044
     gy = prof.front_y(1.365, gx) + 0.014
     side_parts.append(make_cylinder("hoodie_grommet", (gx, gy, 1.365), 0.011, 0.012, mats["mat_metal"], segs=8, rot=(80, 0, -12)))
-    ds_zs = [1.362, 1.290, 1.205, 1.125, 1.060]
+    ds_zs = [1.362, 1.305, 1.266, 1.238, 1.205]
     ds_xs = [0.044, 0.048, 0.052, 0.050, 0.048]
     ds_pts = [(x, prof.front_y(z, x) + 0.022, z) for x, z in zip(ds_xs, ds_zs)]
     side_parts.append(make_tube("hoodie_drawstring", ds_pts, 0.009, mats["mat_white"], segs=7))
@@ -985,7 +1014,7 @@ def build_top_dj_bomber(mats):
         (1.355, 0.006, 0.206, 0.136, 2.5, 1.04, 1.02),
         (1.428, 0.000, 0.120, 0.112, 2.3, 1.00, 1.02),
     ])
-    objs.append(prof.build_loft("dj_torso", mats["mat_primary"], segs=18))
+    objs.append(prof.build_loft("dj_torso", mats["mat_white"], segs=18))
 
     # Glossy ribbed waistband (+10mm) + neon magenta belt stripe (+14mm)
     objs.append(prof.build_offset_band("dj_waistband", 0.720, 0.786, 0.010, mats["mat_dark"], segs=18))
@@ -1002,9 +1031,23 @@ def build_top_dj_bomber(mats):
         superellipse_ring((0, 0.003, 1.456), 0.126, 0.122, 16, 2.3, y_back_scale=1.12),
     ], mats["mat_emissive"]))
 
-    # Polished chrome front zipper hugging torso strictly outside (+12mm)
-    zip_pts = prof.front_strip_pts(0.730, 1.415, x=0.0, offset=0.012, steps=10)
-    objs.append(make_tube("dj_zip", zip_pts, (0.012, 0.008), mats["mat_metal"], segs=8, power=3.2))
+    objs.append(make_front_mark("dj_zip_piping", prof, [(-0.032, 0.790), (-0.053, 1.110), (-0.095, 1.306), (-0.138, 1.369)], mats["mat_accent"], 0.011, 0.01))
+    objs.append(make_front_mark("dj_zip_piping_right", prof, [(0.032, 0.790), (0.053, 1.110), (0.095, 1.306), (0.138, 1.369)], mats["mat_accent"], 0.011, 0.01))
+
+    # The open front shows a separate dark stage tee. It ends above the
+    # bomber hem, so the design stays on the top when any trousers are fitted.
+    objs.append(prof.build_curved_front_patch("dj_tee", 0.793, 1.383, arc_deg=38,
+        offset=0.007, thickness=0.014, mat=mats["mat_dark"], segs=10))
+    for i, height in enumerate((0.054, 0.102, 0.078, 0.130, 0.063)):
+        x = (i - 2) * 0.024
+        z = 1.142
+        y = prof.front_y(z, x) + 0.029
+        objs.append(make_bevel_box(f"dj_tee_signal_{i}", (x, y, z), (0.014, 0.010, height),
+            mats["mat_emissive"] if i % 2 else mats["mat_accent"], bevel=0.002))
+    for side in (-1, 1):
+        points = [(side * x, z) for x, z in ((0.055, 0.794), (0.069, 1.074),
+                  (0.077, 1.230), (0.097, 1.350))]
+        objs.append(make_front_mark(f"dj_zip_edge_{side}", prof, points, mats["mat_white"], 0.026, 0.031))
 
     # Compact festival dual-woofer speaker-pack on back (-Y)
     objs.append(make_bevel_box("dj_speaker_pack", (0, -0.236, 1.145), (0.295, 0.118, 0.245), mats["mat_dark"], bevel=0.022))
@@ -1037,9 +1080,9 @@ def build_top_dj_bomber(mats):
     side_parts.append(make_bevel_box("dj_sh_piping", (0.168, 0.014, 1.358), (0.115, 0.032, 0.016), mats["mat_accent"], rot=(0, 20, 0), bevel=0.004))
 
     # Smoothly blended puffed bomber sleeves + glowing forearm LED band + bicep pocket
-    side_parts.append(build_blended_deltoid("dj_deltoid", mats["mat_secondary"], cx=0.234, cy=0.004, cz=1.298, radii=(0.106, 0.108, 0.088)))
+    side_parts.append(build_blended_deltoid("dj_deltoid", mats["mat_white"], cx=0.234, cy=0.004, cz=1.298, radii=(0.106, 0.108, 0.088)))
     arm_rad = [(0.094, 0.096), (0.102, 0.104), (0.096, 0.098), (0.086, 0.088), (0.080, 0.082), (0.060, 0.062)]
-    side_parts.append(make_tube("dj_arm", STD_ARM_PTS, arm_rad, mats["mat_secondary"], segs=12, power=2.3))
+    side_parts.append(make_tube("dj_arm", STD_ARM_PTS, arm_rad, mats["mat_white"], segs=12, power=2.3))
     side_parts.append(make_tube("dj_arm_led", STD_ARM_PTS[3:5], [0.091, 0.085], mats["mat_emissive"], segs=12))
     side_parts.append(make_bevel_box("dj_arm_pocket", (0.345, 0.022, 1.185), (0.044, 0.064, 0.084), mats["mat_dark"], rot=(0, 18, 12), bevel=0.007))
     side_parts.extend(build_stylized_hand(mats, STD_ARM_PTS[-1], STD_HAND_DIR, style="fingerless", scale=1.02, mat_main="mat_dark", mat_cuff="mat_emissive", mat_detail="mat_white"))
@@ -1094,17 +1137,8 @@ def build_top_shark_parka(mats):
     # HERO 2: Contoured Shark-Tooth Zipper Placket (+12mm strictly outside torso!)
     zip_pts = prof.front_strip_pts(0.730, 1.410, x=0.0, offset=0.012, steps=10)
     objs.append(make_tube("shark_zip_core", zip_pts, (0.022, 0.010), mats["mat_dark"], segs=8, power=3.2))
-    for ti in range(6):
-        tz = 0.84 + ti * 0.094
-        ty_L = prof.front_y(tz, 0.034) + 0.018
-        objs.append(make_bevel_box(
-            f"shark_tooth_L_{ti}", (0.034, ty_L, tz), (0.042, 0.016, 0.028),
-            mats["mat_white"], rot=(0, 26, -12), bevel=0.003, taper_top=(0.35, 0.8)
-        ))
-        objs.append(make_bevel_box(
-            f"shark_tooth_R_{ti}", (-0.034, ty_L, tz), (0.042, 0.016, 0.028),
-            mats["mat_white"], rot=(0, -26, 12), bevel=0.003, taper_top=(0.35, 0.8)
-        ))
+    objs.append(make_front_mark("shark_bite_left", prof, [(-0.209, 1.226), (-0.166, 1.186), (-0.123, 1.224), (-0.083, 1.181), (-0.046, 1.215)], mats["mat_white"], 0.013, 0.01))
+    objs.append(make_front_mark("shark_bite_right", prof, [(0.209, 1.226), (0.166, 1.186), (0.123, 1.224), (0.083, 1.181), (0.046, 1.215)], mats["mat_white"], 0.013, 0.01))
 
     side_parts = []
     # HERO 3: 3 Angled Gill-Slit Vents cleanly offset radially outside ribcage (+14mm)
@@ -1181,11 +1215,11 @@ def build_top_cyber_mech(mats):
     # Raised angular collar-guard rim behind & flanking neck
     objs.append(make_bevel_box("mech_collar_back", (0, -0.118, 1.445), (0.210, 0.042, 0.068), mats["mat_primary"], rot=(-16, 0, 0), bevel=0.006))
 
-    # HERO: Glowing Arc Reactor Core strictly outside sternum (+16mm!)
-    ry_core = chest_prof.front_y(1.185, 0.0) + 0.014
-    objs.append(make_cylinder("mech_reactor_ring", (0, ry_core, 1.185), 0.068, 0.028, mats["mat_secondary"], segs=8, rot=(84, 0, 0), bevel=0.005))
-    objs.append(make_cylinder("mech_reactor_bezel", (0, ry_core + 0.008, 1.185), 0.056, 0.022, mats["mat_metal"], segs=8, rot=(84, 0, 0), bevel=0.003))
-    objs.append(make_cylinder("mech_reactor_core", (0, ry_core + 0.016, 1.185), 0.044, 0.014, mats["mat_emissive"], segs=8, rot=(84, 0, 0)))
+    for i, z in enumerate((1.216, 1.148)):
+        points = [(-0.173, z + 0.077), (-0.093, z + 0.033), (0, z),
+                  (0.093, z + 0.033), (0.173, z + 0.077)]
+        objs.append(make_front_mark(f"mech_core_frame_{i}", chest_prof, points, mats["mat_dark"], 0.051, 0.040))
+        objs.append(make_front_mark(f"mech_core_light_{i}", chest_prof, points, mats["mat_emissive"], 0.026, 0.047))
 
     # Dual-vented cyber jet/cooling backpack (-Y)
     objs.append(make_bevel_box("mech_back_chassis", (0, -0.224, 1.18), (0.285, 0.110, 0.300), mats["mat_secondary"], bevel=0.014, taper_bot=(0.82, 0.85)))
@@ -1202,7 +1236,7 @@ def build_top_cyber_mech(mats):
     px_m, pz_m = 0.128, 1.215
     py_m = chest_prof.front_y(pz_m, px_m) + 0.018
     yaw_m = chest_prof.front_yaw_deg(pz_m, px_m)
-    side_parts.append(make_bevel_box("mech_pec_plate", (px_m, py_m, pz_m), (0.112, 0.030, 0.112), mats["mat_white"], rot=(-6, 6, yaw_m), bevel=0.006))
+    side_parts.append(make_bevel_box("mech_pec_plate", (px_m, py_m, pz_m), (0.112, 0.030, 0.112), mats["mat_metal"], rot=(-6, 6, yaw_m), bevel=0.006))
     side_parts.append(make_bevel_box("mech_conduit", (0.115, chest_prof.front_y(1.292, 0.115) + 0.018, 1.292), (0.095, 0.014, 0.016), mats["mat_emissive"], rot=(-4, 18, yaw_m), bevel=0.002))
 
     # HERO: Layered Floating Shoulder Pauldrons (crisp bevels + cyan edge)
@@ -1240,7 +1274,7 @@ def build_top_varsity_jacket(mats):
         (1.355, 0.006, 0.202, 0.136, 2.5, 1.04, 1.02),
         (1.428, 0.000, 0.120, 0.112, 2.3, 1.00, 1.02),
     ])
-    objs.append(prof.build_loft("varsity_torso", mats["mat_primary"], segs=18))
+    objs.append(prof.build_loft("varsity_torso", mats["mat_accent"], segs=18))
 
     # Crisp 3-band striped rib-knit waistband (+9mm / +11mm strictly outside torso!)
     for idx, (z0, z1, dr, mname) in enumerate([
@@ -1275,9 +1309,9 @@ def build_top_varsity_jacket(mats):
     ey = prof.front_y(ez, ex) + 0.016
     eyaw = prof.front_yaw_deg(ez, ex)
     objs.append(make_bevel_box("varsity_emblem_bg", (ex, ey, ez), (0.098, 0.016, 0.106), mats["mat_white"], rot=(-2, 0, eyaw), bevel=0.005))
-    objs.append(make_bevel_box("varsity_A_L", (ex - 0.016, ey + 0.011, ez + 0.003), (0.020, 0.012, 0.078), mats["mat_accent"], rot=(-2, -18, eyaw), bevel=0.002))
-    objs.append(make_bevel_box("varsity_A_R", (ex + 0.016, ey + 0.005, ez + 0.003), (0.020, 0.012, 0.078), mats["mat_accent"], rot=(-2, 18, eyaw), bevel=0.002))
-    objs.append(make_bevel_box("varsity_A_bar", (ex, ey + 0.009, ez - 0.010), (0.054, 0.012, 0.018), mats["mat_accent"], rot=(-2, 0, eyaw), bevel=0.002))
+    objs.append(make_bevel_box("varsity_A_L", (ex - 0.016, ey + 0.011, ez + 0.003), (0.020, 0.012, 0.078), mats["mat_secondary"], rot=(-2, -18, eyaw), bevel=0.002))
+    objs.append(make_bevel_box("varsity_A_R", (ex + 0.016, ey + 0.005, ez + 0.003), (0.020, 0.012, 0.078), mats["mat_secondary"], rot=(-2, 18, eyaw), bevel=0.002))
+    objs.append(make_bevel_box("varsity_A_bar", (ex, ey + 0.009, ez - 0.010), (0.054, 0.012, 0.018), mats["mat_secondary"], rot=(-2, 0, eyaw), bevel=0.002))
 
     # Back retro arcade varsity crest patch (-Y)
     by_crest = prof.back_y(1.16, 0.0) - 0.014
@@ -1344,12 +1378,15 @@ def build_top_yeti_vest(mats):
         p1 = Vector((math.sin(ang) * 0.168, math.cos(ang) * 0.158, 1.348))
         objs.append(make_fur_tuft(f"yeti_ruff_{i}", p0, p1, 0.044, 0.052, mats["mat_white"], segs=7))
 
-    # Tactical Rescue Vest strictly offset +16mm OUTSIDE the fur torso (Z=0.74 to 1.24 -> ZERO fur/vest z-fighting!)
-    objs.append(fur_prof.build_offset_band("yeti_vest", 0.742, 1.235, 0.016, mats["mat_accent"], segs=18, steps=6))
-
-    # Vest center zipper (+24mm outside fur = +8mm outside vest!)
-    zip_pts = fur_prof.front_strip_pts(0.750, 1.230, x=0.0, offset=0.025, steps=8)
-    objs.append(make_tube("yeti_vest_zip", zip_pts, (0.018, 0.010), mats["mat_secondary"], segs=8, power=3.2))
+    # Overlapping fur under a diagonal rescue harness.
+    for row, z in enumerate((1.301, 1.193, 1.081, 0.969, 0.868)):
+        for column in range(8):
+            angle = column * 45 + (row % 2) * 22.5
+            p0 = fur_prof.surface_pt(z, angle, dr=-0.013)
+            p1 = fur_prof.surface_pt(z - 0.108, angle + 7, dr=0.056)
+            mat = mats["mat_primary"] if (row + column * 2) % 5 == 1 else mats["mat_white"]
+            objs.append(make_fur_tuft(f"yeti_body_tuft_{row}_{column}", p0, p1, 0.061, 0.047, mat, segs=6))
+    objs.append(make_front_mark("yeti_harness", fur_prof, [(0.169, 1.372), (0.096, 1.232), (-0.042, 1.071), (-0.170, 0.924)], mats["mat_secondary"], 0.032, 0.066))
 
     # Heavy-duty tactical waist belt (+24mm outside fur = +8mm outside vest!) + steel buckle
     objs.append(fur_prof.build_offset_band("yeti_belt", 0.725, 0.790, 0.024, mats["mat_dark"], segs=18, steps=3))
@@ -1370,16 +1407,9 @@ def build_top_yeti_vest(mats):
     objs.append(make_bevel_box("yeti_back_stripe", (0, by_pk - 0.042, 1.12), (0.180, 0.014, 0.034), mats["mat_white"], bevel=0.004))
 
     side_parts = []
-    # Tactical vest shoulder straps bridging from vest top over shaggy fur shoulders
-    strap_pts = [
-        (0.136, fur_prof.back_y(1.22, 0.136) - 0.022, 1.22),
-        (0.146, 0.000, 1.388),
-        (0.140, fur_prof.front_y(1.22, 0.140) + 0.024, 1.22),
-    ]
-    side_parts.append(make_tube("yeti_vest_strap", strap_pts, (0.036, 0.014), mats["mat_secondary"], segs=8, power=3.0))
     # Lower tactical cargo pouches cleanly outside vest (+34mm outside fur)
     px_y, pz_y = 0.138, 0.905
-    py_y = fur_prof.front_y(pz_y, px_y) + 0.034
+    py_y = fur_prof.front_y(pz_y, px_y) + 0.065
     side_parts.append(make_bevel_box("yeti_cargo_pouch", (px_y, py_y, pz_y), (0.092, 0.042, 0.102), mats["mat_secondary"], rot=(-2, 0, fur_prof.front_yaw_deg(pz_y, px_y)), bevel=0.009))
     side_parts.append(make_bevel_box("yeti_carabiner", (0.142, fur_prof.front_y(1.265, 0.142) + 0.030, 1.265), (0.026, 0.018, 0.042), mats["mat_metal"], rot=(-8, 0, -14), bevel=0.004))
 
@@ -1391,7 +1421,12 @@ def build_top_yeti_vest(mats):
     side_parts.append(make_fur_tuft("yeti_sh_tuft_1", (0.268,  0.045, 1.325), (0.315,  0.060, 1.210), 0.054, 0.062, mats["mat_white"], segs=8))
     side_parts.append(make_fur_tuft("yeti_sh_tuft_2", (0.274, -0.042, 1.320), (0.322, -0.056, 1.205), 0.054, 0.062, mats["mat_white"], segs=8))
     side_parts.append(make_fur_tuft("yeti_el_tuft",   (0.342, -0.022, 1.115), (0.375, -0.015, 1.005), 0.050, 0.058, mats["mat_white"], segs=8))
-    side_parts.extend(build_stylized_hand(mats, STD_ARM_PTS[-1], STD_HAND_DIR, style="clawed", scale=1.05, mat_main="mat_white", mat_cuff="mat_primary", mat_detail="mat_dark"))
+    for i in range(4):
+        x, y, z = STD_ARM_PTS[i + 1]
+        side_parts.append(make_fur_tuft(f"yeti_sleeve_shag_{i}",
+            (x + 0.024, y + 0.083, z + 0.036), (x + 0.088, y + 0.074, z - 0.098),
+            0.050, 0.049, mats["mat_white"], segs=6))
+    side_parts.extend(build_stylized_hand(mats, STD_ARM_PTS[-1], STD_HAND_DIR, style="clawed", scale=1.05, mat_main="mat_primary", mat_cuff="mat_white", mat_detail="mat_dark"))
 
     objs.extend(mirror_list(side_parts))
     return objs
@@ -1437,13 +1472,15 @@ def build_top_viking_armor(mats):
         superellipse_ring((0,  0.000, 1.464), 0.124, 0.116, 18, 2.2),
     ]
     objs.append(make_loft("viking_fur_mantle", mantle_rings, mats["mat_secondary"]))
-    # Chunky overlapping sculpted fur tufts draped OUTSIDE the mantle edge (ZERO steel clipping!)
-    for i in range(12):
-        ang_deg = i * 30.0
-        p0 = prof.surface_pt(1.340, ang_deg, dr=0.032)
-        p1 = prof.surface_pt(1.235, ang_deg, dr=0.042)
-        tmat = mats["mat_secondary"] if i % 2 == 0 else mats["mat_white"]
-        objs.append(make_fur_tuft(f"viking_fur_tuft_{i}", p0, p1, 0.046, 0.054, tmat, segs=7))
+    # Layer the shearling around the shoulders. Keep the first row clear
+    # of the central neck so it works with wide headgear and lower helmets.
+    for row, (top, end, lift) in enumerate(((1.398, 1.251, 0.039), (1.323, 1.162, 0.025))):
+        for i in range(14):
+            angle = (i + row * 0.5) * (360.0 / 14)
+            p0 = prof.surface_pt(top, angle, dr=lift)
+            p1 = prof.surface_pt(end - 0.023 * (i % 3), angle + 9, dr=lift + 0.033)
+            mat = mats["mat_secondary"] if (i + row) % 4 == 0 else mats["mat_white"]
+            objs.append(make_fur_tuft(f"viking_mantle_lock_{row}_{i}", p0, p1, 0.050, 0.037, mat, segs=7))
 
     # Offset leather X-straps (cross-baldrics) hugging strictly OUTSIDE the breastplate (+16mm!)
     def make_baldric_pts(sign):
@@ -1470,13 +1507,13 @@ def build_top_viking_armor(mats):
 
     side_parts = []
     # Riveted metal shoulder pauldrons sitting cleanly below fur mantle
-    side_parts.append(make_bevel_box("viking_pauldron", (0.284, 0.004, 1.242), (0.120, 0.152, 0.064), mats["mat_primary"], rot=(0, 32, 0), bevel=0.010))
+    side_parts.append(make_bevel_box("viking_pauldron", (0.284, 0.004, 1.242), (0.120, 0.152, 0.064), mats["mat_metal"], rot=(0, 32, 0), bevel=0.010))
     side_parts.append(make_sphere("viking_rivet_1", (0.304, 0.054, 1.256), 0.012, mats["mat_accent"], segs=6, rings_cnt=5))
     side_parts.append(make_sphere("viking_rivet_2", (0.304, -0.048, 1.256), 0.012, mats["mat_accent"], segs=6, rings_cnt=5))
 
     # Armored chainmail sleeves + riveted bracers + gauntlets (+12% heroic length)
     arm_rad = [(0.088, 0.090), (0.092, 0.094), (0.084, 0.086), (0.076, 0.078), (0.072, 0.074), (0.058, 0.060)]
-    side_parts.append(make_tube("viking_arm", STD_ARM_PTS, arm_rad, mats["mat_primary"], segs=12, power=2.4))
+    side_parts.append(make_tube("viking_arm", STD_ARM_PTS, arm_rad, mats["mat_secondary"], segs=12, power=2.4))
     side_parts.append(make_tube("viking_bracer", STD_ARM_PTS[3:6], [0.084, 0.082, 0.068], mats["mat_dark"], segs=10, power=2.9))
     side_parts.append(make_tube("viking_bracer_trim", STD_ARM_PTS[4:6], [0.085, 0.072], mats["mat_accent"], segs=10, power=2.9))
     side_parts.extend(build_stylized_hand(mats, STD_ARM_PTS[-1], STD_HAND_DIR, style="gauntlet", scale=1.05, mat_main="mat_dark", mat_cuff="mat_metal", mat_detail="mat_accent"))
@@ -1517,13 +1554,20 @@ def build_top_samurai_haori(mats):
     lap_R_xs = [-0.088, -0.092, -0.056, -0.005, 0.036]
     lapel_L = [(x, prof.front_y(z, x) + 0.015, z) for x, z in zip(lap_L_xs, lap_zs)]
     lapel_R = [(x, prof.front_y(z, x) + 0.013, z) for x, z in zip(lap_R_xs, lap_zs)]
-    objs.append(make_tube("samurai_lapel_L", lapel_L, (0.028, 0.012), mats["mat_white"], segs=8, power=3.2))
-    objs.append(make_tube("samurai_lapel_R", lapel_R, (0.028, 0.012), mats["mat_white"], segs=8, power=3.2))
+    objs.append(make_tube("samurai_lapel_L", lapel_L, (0.028, 0.012), mats["mat_accent"], segs=8, power=3.2))
+    objs.append(make_tube("samurai_lapel_R", lapel_R, (0.028, 0.012), mats["mat_accent"], segs=8, power=3.2))
 
     # Glowing Cyber Chest Rig Buckle strictly outside lapels (+26mm!)
     yrig = prof.front_y(1.135, 0.0) + 0.026
     objs.append(make_bevel_box("samurai_chest_rig", (0, yrig, 1.135), (0.122, 0.024, 0.062), mats["mat_secondary"], rot=(-2, 0, 0), bevel=0.006))
     objs.append(make_bevel_box("samurai_chest_led", (0, yrig + 0.013, 1.135), (0.080, 0.010, 0.016), mats["mat_emissive"], rot=(-2, 0, 0), bevel=0.002))
+
+    for i, z in enumerate((1.198, 1.111, 1.024, 0.937)):
+        objs.append(prof.build_curved_front_patch(f"samurai_lame_{i}", z, z + 0.081,
+            arc_deg=82 - i * 4, offset=0.005, thickness=0.013,
+            mat=mats["mat_dark"] if i % 2 == 0 else mats["mat_secondary"], segs=8))
+        objs.append(prof.build_curved_front_patch(f"samurai_lame_binding_{i}", z, z + 0.012,
+            arc_deg=82 - i * 4, offset=0.017, thickness=0.004, mat=mats["mat_metal"], segs=8))
 
     # Back cyber-katana spine mount (-Y)
     ybk = prof.back_y(1.16, 0.0) - 0.026
@@ -1602,7 +1646,8 @@ def build_top_puffer_down(mats):
     objs.append(prof.build_loft("puffer_torso", mats["mat_primary"], segs=18))
 
     # Crisp white color-blocked chest baffle band (+7mm outside baffle 4!)
-    objs.append(prof.build_offset_band("puffer_white_baffle", 1.108, 1.234, 0.007, mats["mat_white"], segs=18, steps=5))
+    objs.append(make_front_mark("puffer_ember", prof, [(-0.220, 1.054), (-0.130, 1.142), (-0.071, 1.092), (-0.019, 1.207), (0.064, 1.083), (0.127, 1.133), (0.221, 1.061)], mats["mat_accent"], 0.029, 0.018))
+    objs.append(make_front_mark("puffer_ember_core", prof, [(-0.220, 1.053), (-0.130, 1.124), (-0.070, 1.077), (-0.018, 1.171), (0.065, 1.069), (0.127, 1.118), (0.221, 1.060)], mats["mat_white"], 0.012, 0.023))
 
     # Wider high plush stand-up down collar wrapping neck cleanly
     objs.append(make_loft("puffer_collar", [
@@ -1679,11 +1724,13 @@ TOP_BUILDERS = [
 ]
 
 
-def export_all_glbs():
+def export_all_glbs(selected=None):
     os.makedirs(EXPORT_DIR, exist_ok=True)
     report = []
 
     for asset_name, builder_fn in TOP_BUILDERS:
+        if selected and asset_name not in selected:
+            continue
         clear_scene()
         mats = create_materials(TOP_PALETTES.get(asset_name))
         parts = builder_fn(mats)
@@ -1877,10 +1924,11 @@ def main():
     parser.add_argument("--critic-dir", default=DEFAULT_CRITIC_DIR, help="Output directory for critic contact sheet")
     parser.add_argument("--skip-export", action="store_true", help="Skip GLB export")
     parser.add_argument("--skip-render", action="store_true", help="Skip studio contact sheet render")
+    parser.add_argument("--asset", action="append", choices=[key for key, _ in TOP_BUILDERS])
     args = parser.parse_args(argv)
 
     if not args.skip_export:
-        export_all_glbs()
+        export_all_glbs(args.asset)
 
     if not args.skip_render:
         os.makedirs(args.critic_dir, exist_ok=True)
