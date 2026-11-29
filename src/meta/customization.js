@@ -7,21 +7,21 @@ export const OUTFIT_STORAGE_KEY = 'apexdrop.outfit.v1';
 export const HEADGEAR = [
   {
     id: 'head_pro_helmet',
-    name: 'AERO HELMET',
-    tag: 'PRO VISOR',
+    name: 'SUMMIT GOGGLES',
+    tag: 'ALPINE PRO',
     wacky: false,
     file: 'head_pro_helmet.glb',
   },
   {
     id: 'head_bear_beanie',
-    name: 'BEAR BEANIE',
+    name: 'CAT BEANIE',
     tag: 'PARK COZY',
     wacky: false,
     file: 'head_bear_beanie.glb',
   },
   {
     id: 'head_marshmello',
-    name: 'MELLO BUCKET',
+    name: 'LED SCREEN',
     tag: 'EDM ICON',
     wacky: true,
     file: 'head_marshmello.glb',
@@ -373,7 +373,21 @@ export const COLOURWAYS = [
     emissive: '#ccff00',
     metal: '#b8c4b4',
   },
+  {
+    // Shows every piece in its own concept-sheet colours (baked into the models).
+    // Kept last so existing compact multiplayer codes keep their colourway indices.
+    id: 'signature',
+    name: 'SIGNATURE',
+    signature: true,
+    primary: '#ff6a1f',
+    secondary: '#123a63',
+    accent: '#1fc8c0',
+    emissive: '#4ef2ff',
+    metal: '#d9dde3',
+  },
 ];
+
+export const SIGNATURE_COLOURWAY = 'signature';
 
 /** 10 Cohesive 1-Tap Themed Outfit Sets (Human / Cyber / Wacky) */
 export const OUTFIT_SETS = [
@@ -386,7 +400,8 @@ export const OUTFIT_SETS = [
     top: 'top_alpine_shell',
     bottom: 'bottom_alpine_pants',
     feet: 'feet_snow_boots',
-    colourway: 'alpine_red',
+    colourway: 'signature',
+    swatch: '#d7262b',
   },
   {
     id: 'set_street_shredder',
@@ -397,7 +412,8 @@ export const OUTFIT_SETS = [
     top: 'top_street_hoodie',
     bottom: 'bottom_baggy_cargo',
     feet: 'feet_skate_kicks',
-    colourway: 'tokyo_pop',
+    colourway: 'signature',
+    swatch: '#ef5a9c',
   },
   {
     id: 'set_dj_mello',
@@ -408,7 +424,8 @@ export const OUTFIT_SETS = [
     top: 'top_dj_bomber',
     bottom: 'bottom_dj_track',
     feet: 'feet_led_hightops',
-    colourway: 'mello_ice',
+    colourway: 'signature',
+    swatch: '#eef2f6',
   },
   {
     id: 'set_apex_shark',
@@ -419,7 +436,8 @@ export const OUTFIT_SETS = [
     top: 'top_shark_parka',
     bottom: 'bottom_shark_joggers',
     feet: 'feet_shark_stompers',
-    colourway: 'cyber_cyan',
+    colourway: 'signature',
+    swatch: '#127f86',
   },
   {
     id: 'set_cyber_droid',
@@ -430,7 +448,8 @@ export const OUTFIT_SETS = [
     top: 'top_cyber_mech',
     bottom: 'bottom_cyber_legs',
     feet: 'feet_cyber_thrusters',
-    colourway: 'cyber_cyan',
+    colourway: 'signature',
+    swatch: '#28d3e6',
   },
   {
     id: 'set_retro_crt',
@@ -441,7 +460,8 @@ export const OUTFIT_SETS = [
     top: 'top_varsity_jacket',
     bottom: 'bottom_denim_cuff',
     feet: 'feet_retro_runners',
-    colourway: 'toxic_volt',
+    colourway: 'signature',
+    swatch: '#5b2a86',
   },
   {
     id: 'set_alpine_yeti',
@@ -452,7 +472,8 @@ export const OUTFIT_SETS = [
     top: 'top_yeti_vest',
     bottom: 'bottom_yeti_fur',
     feet: 'feet_yeti_paws',
-    colourway: 'yeti_frost',
+    colourway: 'signature',
+    swatch: '#cfe2f3',
   },
   {
     id: 'set_frost_viking',
@@ -463,7 +484,8 @@ export const OUTFIT_SETS = [
     top: 'top_viking_armor',
     bottom: 'bottom_viking_breeches',
     feet: 'feet_viking_boots',
-    colourway: 'solar_gold',
+    colourway: 'signature',
+    swatch: '#8a5a35',
   },
   {
     id: 'set_cyber_samurai',
@@ -474,7 +496,8 @@ export const OUTFIT_SETS = [
     top: 'top_samurai_haori',
     bottom: 'bottom_samurai_hakama',
     feet: 'feet_samurai_tabi',
-    colourway: 'phantom_neon',
+    colourway: 'signature',
+    swatch: '#9be22b',
   },
   {
     id: 'set_apex_puffer',
@@ -485,7 +508,8 @@ export const OUTFIT_SETS = [
     top: 'top_puffer_down',
     bottom: 'bottom_puffer_pants',
     feet: 'feet_moon_boots',
-    colourway: 'solar_gold',
+    colourway: 'signature',
+    swatch: '#f2a51c',
   },
 ];
 
@@ -573,7 +597,7 @@ export const DEFAULT_OUTFIT = Object.freeze({
   top: TOPS[0].id,
   bottom: BOTTOMS[0].id,
   feet: FEET[0].id,
-  colourway: COLOURWAYS[0].id,
+  colourway: 'signature',
   archetype: ARCHETYPES[0].id,
   headgear: HEADGEAR[0].id,
 });

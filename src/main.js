@@ -541,6 +541,7 @@ let hitstopT = 0;
 let lastOvertakeSfxT = -1;
 
 function handleEvents(events) {
+  rider.onSimEvents(events);
   const rp = rider.root.position;
   for (const ev of events) {
     switch (ev.type) {
@@ -858,6 +859,7 @@ function handleEvents(events) {
 // Expose read-only inspection / testing helper for automated visual & gameplay checks
 window.__apexDrop = {
   game,
+  chaseCam,
   progression,
   rider,
   lobbyStage,
