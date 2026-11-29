@@ -802,6 +802,47 @@ test('MultiplayerClient syncs remote human riders with smooth interpolation and 
   assert.ok(game.comboPts >= comboBefore + 2500, 'Revenge should award +2,500 combo points');
 });
 
+test('Live Slipstream Drafting builds slingshot burst and incoming PvP Shove / APEX Wave nudges cleanly without shield loss', () => {
+  const game = new ApexGame({ seed: 4242, vehicle: 'ski', massDrop: true, packSize: 32 });
+  game.s = 20;
+  game.u = -12;
+  game.speed = 45;
+  game.boost = 0.2;
+
+  // Place a rival 12m directly ahead matching speed so we stay in their slipstream for ~1.25s
+  const lead = game.rivals[0];
+  lead.isHuman = true;
+  lead.name = 'DRAFT-PRO';
+  lead.downedT = 0;
+  let burstFired = false;
+  for (let i = 0; i < 85; i++) {
+    lead.s = game.s + 12;
+    lead.u = game.u;
+    lead.h = game.h;
+    game.step(TICK, {});
+    const evs = game.consumeEvents();
+    if (evs.some((e) => e.type === 'slipstreamBurst')) {
+      burstFired = true;
+      break;
+    }
+  }
+  assert.ok(burstFired, 'Drafting 4–24m behind a rival for ~1.15s should fire slipstreamBurst');
+  assert.ok(game.speed >= 52, `Slipstream slingshot should surge forward speed, got ${game.speed}`);
+  assert.ok(game.boost > 0.35, `Slipstream should charge Nitro boost, got ${game.boost}`);
+
+  // Incoming networked shove & APEX shockwave must NEVER remove shields or cause wipeout
+  const shieldsBefore = game.shields;
+  const speedBefore = game.speed;
+  game.applyNetworkShove('COLIN', 1, 'shove');
+  const shoveEvs = game.consumeEvents();
+  assert.equal(game.shields, shieldsBefore, 'Network shove must NEVER cause shield loss');
+  assert.notEqual(game.mode, 'wipeout', 'Network shove must NEVER trigger unfair wipeout');
+  assert.ok(game.vu >= 8, `Network shove should apply lateral nudge, got vu=${game.vu}`);
+  assert.ok(game.speed < speedBefore, 'Network shove should apply brief speed wobble');
+  assert.ok(shoveEvs.some((e) => e.type === 'networkShoved' && e.fromName === 'COLIN'));
+});
+
+
 
 
 

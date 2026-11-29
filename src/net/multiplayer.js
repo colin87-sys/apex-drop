@@ -74,6 +74,27 @@ export class MultiplayerClient {
     this.onEmote = opts.onEmote || null;
     this.onNemesis = opts.onNemesis || null;
     this.onRevenge = opts.onRevenge || null;
+    this.onShoved = opts.onShoved || null;
+  }
+
+  sendShove(targetId, dir = 1) {
+    if (!targetId || !this.ws || this.ws.readyState !== 1) return false;
+    try {
+      this.ws.send(JSON.stringify({ t: 'shove', targetId: String(targetId), dir: dir >= 0 ? 1 : -1 }));
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  sendApexWave(s, u) {
+    if (!this.ws || this.ws.readyState !== 1) return false;
+    try {
+      this.ws.send(JSON.stringify({ t: 'apexWave', s: Math.round(s * 10) / 10, u: Math.round(u * 10) / 10 }));
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   sendEmote(icon) {
@@ -195,6 +216,8 @@ export class MultiplayerClient {
               if (this.onZoneKing) this.onZoneKing(msg);
             } else if (msg.t === 'emote') {
               if (this.onEmote) this.onEmote(msg);
+            } else if (msg.t === 'shoved') {
+              if (this.onShoved) this.onShoved(msg);
             }
           } catch (_) {}
         });

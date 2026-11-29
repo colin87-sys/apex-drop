@@ -179,6 +179,8 @@ server.on('upgrade', (req, socket, head) => {
       zoneScore: 0,
       emote: '',
       emoteUntil: 0,
+      shoveImmuneUntil: 0,
+      lastApexWaveMs: 0,
       lastSeen: Date.now(),
     };
     room.players.set(playerId, player);
@@ -209,6 +211,51 @@ server.on('upgrade', (req, socket, head) => {
             player.emoteUntil = Date.now() + 2600;
             player.lastSeen = Date.now();
             broadcastRoom(room, { t: 'emote', id: playerId, name: player.name, icon });
+          }
+        } else if (msg.t === 'shove') {
+          const targetId = String(msg.targetId || '').slice(0, 16);
+          const dir = Number(msg.dir) >= 0 ? 1 : -1;
+          const target = room.players.get(targetId);
+          const now = Date.now();
+          if (target && target.id !== playerId && target.ws.readyState === 1 && now >= target.shoveImmuneUntil) {
+            target.shoveImmuneUntil = now + 4000;
+            try {
+              target.ws.send(
+                JSON.stringify({
+                  t: 'shoved',
+                  fromId: playerId,
+                  fromName: player.name,
+                  dir,
+                  kind: 'shove',
+                })
+              );
+            } catch (_) {}
+          }
+        } else if (msg.t === 'apexWave') {
+          const now = Date.now();
+          if (now - player.lastApexWaveMs >= 6000) {
+            player.lastApexWaveMs = now;
+            const waveS = Number(msg.s) || player.s;
+            const waveU = Number(msg.u) || player.u;
+            for (const other of room.players.values()) {
+              if (other.id === playerId || other.ws.readyState !== 1) continue;
+              if (now < other.shoveImmuneUntil) continue;
+              if (Math.abs(other.s - waveS) <= 18 && Math.abs(other.u - waveU) <= 11) {
+                other.shoveImmuneUntil = now + 4000;
+                const pushDir = other.u >= waveU ? 1 : -1;
+                try {
+                  other.ws.send(
+                    JSON.stringify({
+                      t: 'shoved',
+                      fromId: playerId,
+                      fromName: player.name,
+                      dir: pushDir,
+                      kind: 'apexWave',
+                    })
+                  );
+                } catch (_) {}
+              }
+            }
           }
         } else if (msg.t === 'state') {
           player.s = Math.max(-50, Math.min(1_000_000, Number(msg.s) || 0));

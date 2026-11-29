@@ -175,6 +175,10 @@ const mp = new MultiplayerClient({
     particles.burst(rp.x, rp.y + 1.0, rp.z, 28, { color: 0xff3b5c, speed: 15, up: 8, gravity: 4 });
     hud.showToast(`⚔ REVENGE vs ${ev.name}! +2,500`, '#ff3b5c', true);
   },
+  onShoved: (ev) => {
+    if (uiState !== 'play') return;
+    game.applyNetworkShove(ev.fromName || 'RIVAL', ev.dir, ev.kind);
+  },
 });
 
 function applyRiderLivery(livery) {
@@ -513,6 +517,9 @@ function handleEvents(events) {
         chaseCam.addShake(0.7);
         hitstopT = 0.055;
         particles.burst(rp.x, rp.y + 1, rp.z, 36, { color: 0xffb800, speed: 18, up: 10, gravity: 6 });
+        if (selectedMode === 'live') {
+          mp.sendApexWave(game.s, game.u);
+        }
         hud.showToast('APEX OVERDRIVE! 2× SCORE', '#ffb800', true);
         break;
       case 'uberTrigger':
@@ -593,7 +600,29 @@ function handleEvents(events) {
         chaseCam.addShake(0.75);
         hitstopT = 0.045;
         particles.burst(rp.x, rp.y + 0.9, rp.z, 30, { color: 0xff3b5c, speed: 16, up: 9, gravity: 14 });
-        hud.showToast(`TAKEDOWN! +2,200 · +2×`, '#ff3b5c', true);
+        if (ev.isHuman && ev.rival && selectedMode === 'live') {
+          mp.sendShove(ev.rival.id, ev.dir);
+          hud.showToast(`💥 SHOVED ${ev.name}! +20% NITRO`, '#ff3b5c', true);
+        } else {
+          hud.showToast(`TAKEDOWN! +2,200 · +2×`, '#ff3b5c', true);
+        }
+        break;
+      case 'slipstreamBurst':
+        audio.playApexIgnite();
+        chaseCam.boostKick = Math.max(chaseCam.boostKick || 0, 0.85);
+        particles.burst(rp.x, rp.y + 0.6, rp.z, 24, { color: 0x00f0ff, speed: 15, up: 5, gravity: 3 });
+        hud.showToast('SLIPSTREAM SLINGSHOT! +650', '#00e5ff', true);
+        break;
+      case 'networkShoved':
+        audio.playSmash();
+        chaseCam.addShake(0.65);
+        rider.triggerSquash(-3.2);
+        particles.burst(rp.x, rp.y + 0.9, rp.z, 22, { color: ev.kind === 'apexWave' ? 0xffb800 : 0xff3b5c, speed: 14, up: 7, gravity: 12 });
+        hud.showToast(
+          ev.kind === 'apexWave' ? `★ APEX WAVE BY ${ev.fromName}!` : `💥 SHOVED BY ${ev.fromName}!`,
+          ev.kind === 'apexWave' ? '#ffb800' : '#ff3b5c',
+          true
+        );
         break;
       case 'slalomGate':
         if (audio.playSlalomGate) audio.playSlalomGate(ev.streak || 1);
