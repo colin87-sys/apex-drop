@@ -1,0 +1,454 @@
+// APEX DROP next — post chain (owned by WS2).
+//
+//   scene      -> HalfFloat target (MSAA 4x on high), linear HDR
+//   bloom      -> prefilter to 1/2 res (exposure, soft threshold, Karis-weighted 4 taps), dual
+//                 filter downsample chain, tent upsample chain that sums each level back in
+//   shafts     -> (high, chasm/sunset) one quarter-res radial blur of the bright pass toward the
+//                 sun's screen position
+//   final      -> ONE pass: bloom + shafts, exposure, parametric Neutral tone map (or AgX for
+//                 comparison), split-tone, saturation, contrast/pivot, lift/gamma/gain,
+//                 vignette, light sharpen (high) or FXAA (medium/low), dither, sRGB-ish out
+//
+// Draws: high 1 + 4 + 4 + 1 + 1 = 11 (<= 13), medium 1 + 2 + 1 + 1 = 5, low 1.
+// Full-res-equivalent pixels: high ~1.75, medium ~1.39, low 1.0 (budgets: 3.0 / 1.75 / 1.25).
+
+import * as THREE from 'three';
+
+const VERT = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = position.xy * 0.5 + 0.5;
+  gl_Position = vec4(position.xy, 0.0, 1.0);
+}`;
+
+const PREFILTER = /* glsl */ `
+uniform sampler2D tSrc;
+uniform vec2 uTexel;     // source texel
+uniform float uExposure;
+uniform vec3 uThreshold; // threshold, knee, clamp
+varying vec2 vUv;
+vec3 pick(vec2 uv) {
+  vec3 c = min(texture2D(tSrc, uv).rgb * uExposure, vec3(uThreshold.z));
+  float br = max(c.r, max(c.g, c.b));
+  float k = uThreshold.y;
+  float rq = clamp(br - uThreshold.x + k, 0.0, 2.0 * k);
+  rq = rq * rq / (4.0 * k + 1e-4);
+  float w = max(rq, br - uThreshold.x) / max(br, 1e-4);
+  return c * w;
+}
+float kw(vec3 c) { return 1.0 / (1.0 + max(c.r, max(c.g, c.b))); }
+void main() {
+  vec3 a = pick(vUv + uTexel * vec2(-1.0, -1.0));
+  vec3 b = pick(vUv + uTexel * vec2( 1.0, -1.0));
+  vec3 c = pick(vUv + uTexel * vec2(-1.0,  1.0));
+  vec3 d = pick(vUv + uTexel * vec2( 1.0,  1.0));
+  float wa = kw(a), wb = kw(b), wc = kw(c), wd = kw(d);
+  gl_FragColor = vec4((a * wa + b * wb + c * wc + d * wd) / (wa + wb + wc + wd), 1.0);
+}`;
+
+const DOWN = /* glsl */ `
+uniform sampler2D tSrc;
+uniform vec2 uTexel; // source texel
+varying vec2 vUv;
+void main() {
+  vec3 s = texture2D(tSrc, vUv).rgb * 4.0;
+  s += texture2D(tSrc, vUv + uTexel * vec2(-1.0, -1.0)).rgb;
+  s += texture2D(tSrc, vUv + uTexel * vec2( 1.0, -1.0)).rgb;
+  s += texture2D(tSrc, vUv + uTexel * vec2(-1.0,  1.0)).rgb;
+  s += texture2D(tSrc, vUv + uTexel * vec2( 1.0,  1.0)).rgb;
+  gl_FragColor = vec4(s * 0.125, 1.0);
+}`;
+
+const UP = /* glsl */ `
+uniform sampler2D tLow;   // smaller level (being upsampled)
+uniform sampler2D tHigh;  // this level's downsample, summed back in
+uniform vec2 uTexel;      // low texel
+uniform float uMix;
+varying vec2 vUv;
+void main() {
+  vec2 t = uTexel;
+  vec3 s = texture2D(tLow, vUv + vec2(-2.0 * t.x, 0.0)).rgb;
+  s += texture2D(tLow, vUv + vec2( 2.0 * t.x, 0.0)).rgb;
+  s += texture2D(tLow, vUv + vec2(0.0, -2.0 * t.y)).rgb;
+  s += texture2D(tLow, vUv + vec2(0.0,  2.0 * t.y)).rgb;
+  s += texture2D(tLow, vUv + vec2(-t.x, -t.y)).rgb * 2.0;
+  s += texture2D(tLow, vUv + vec2( t.x, -t.y)).rgb * 2.0;
+  s += texture2D(tLow, vUv + vec2(-t.x,  t.y)).rgb * 2.0;
+  s += texture2D(tLow, vUv + vec2( t.x,  t.y)).rgb * 2.0;
+  gl_FragColor = vec4(s / 12.0 + texture2D(tHigh, vUv).rgb * uMix, 1.0);
+}`;
+
+const SHAFTS = /* glsl */ `
+uniform sampler2D tSrc;   // half-res bright pass
+uniform vec2 uSun;        // sun position in uv
+uniform float uAspect;
+varying vec2 vUv;
+#define N 28
+void main() {
+  vec2 d = (uSun - vUv);
+  float len = length(d * vec2(uAspect, 1.0));
+  vec2 stepUv = d * (0.92 / float(N));
+  vec2 uv = vUv;
+  float decay = 1.0;
+  vec3 acc = vec3(0.0);
+  float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  uv += stepUv * j;
+  for (int i = 0; i < N; i++) {
+    vec3 c = texture2D(tSrc, uv).rgb;
+    acc += min(c, vec3(4.0)) * decay;
+    decay *= 0.955;
+    uv += stepUv;
+  }
+  acc /= float(N);
+  float fall = 1.0 / (1.0 + len * len * 6.0);
+  gl_FragColor = vec4(acc * fall, 1.0);
+}`;
+
+const FINAL = /* glsl */ `
+uniform sampler2D tScene;
+uniform sampler2D tBloom;
+uniform sampler2D tShafts;
+uniform vec2 uTexel;
+uniform float uExposure;
+uniform float uBloom;
+uniform vec3 uShaft;
+uniform vec2 uTone;
+uniform vec3 uLift;
+uniform vec3 uGammaInv;
+uniform vec3 uGain;
+uniform float uSat;
+uniform vec2 uContrast;
+uniform vec3 uShadowTint;
+uniform vec3 uHighTint;
+uniform float uBalance;
+uniform vec2 uVig;       // amount, aspect
+uniform vec3 uVigColor;
+uniform float uSharpen;
+uniform vec4 uSun;       // sun uv (xy), starburst strength (z), aspect (w)
+uniform vec3 uSunColor;
+varying vec2 vUv;
+
+float luma(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+
+#ifdef FXAA
+float lumaT(vec3 c) { float l = luma(c); return sqrt(l / (1.0 + l)); }
+vec3 fxaa(vec2 uv, vec3 rgbM) {
+  vec2 t = uTexel;
+  float lNW = lumaT(texture2D(tScene, uv + vec2(-t.x, -t.y)).rgb);
+  float lNE = lumaT(texture2D(tScene, uv + vec2( t.x, -t.y)).rgb);
+  float lSW = lumaT(texture2D(tScene, uv + vec2(-t.x,  t.y)).rgb);
+  float lSE = lumaT(texture2D(tScene, uv + vec2( t.x,  t.y)).rgb);
+  float lM = lumaT(rgbM);
+  float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+  float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+  if (lMax - lMin < max(0.0312, lMax * 0.125)) return rgbM;
+  vec2 dir = vec2(-((lNW + lNE) - (lSW + lSE)), ((lNW + lSW) - (lNE + lSE)));
+  float reduce = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
+  float rcp = 1.0 / (min(abs(dir.x), abs(dir.y)) + reduce);
+  dir = clamp(dir * rcp, -8.0, 8.0) * t;
+  vec3 a = 0.5 * (texture2D(tScene, uv + dir * (1.0 / 3.0 - 0.5)).rgb + texture2D(tScene, uv + dir * (2.0 / 3.0 - 0.5)).rgb);
+  vec3 b = a * 0.5 + 0.25 * (texture2D(tScene, uv - dir * 0.5).rgb + texture2D(tScene, uv + dir * 0.5).rgb);
+  float lB = lumaT(b);
+  return (lB < lMin || lB > lMax) ? a : b;
+}
+#endif
+
+// Khronos PBR Neutral with tunable shoulder start and highlight desaturation: hue-preserving,
+// so saturated paint and emissives keep their colour instead of washing toward white.
+vec3 neutralTone(vec3 color) {
+  float x = min(color.r, min(color.g, color.b));
+  float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+  color -= offset;
+  float peak = max(color.r, max(color.g, color.b));
+  float start = uTone.x;
+  if (peak < start) return color;
+  float d = 1.0 - start;
+  float newPeak = 1.0 - d * d / (peak + d - start);
+  color *= newPeak / peak;
+  float g = 1.0 - 1.0 / (uTone.y * (peak - newPeak) + 1.0);
+  return mix(color, vec3(newPeak), g);
+}
+
+#ifdef TONE_AGX
+vec3 agxContrast(vec3 x) {
+  vec3 x2 = x * x; vec3 x4 = x2 * x2;
+  return + 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+}
+vec3 agxTone(vec3 color) {
+  const mat3 LINEAR_SRGB_TO_LINEAR_REC2020 = mat3(vec3(0.6274, 0.0691, 0.0164), vec3(0.3293, 0.9195, 0.0880), vec3(0.0433, 0.0113, 0.8956));
+  const mat3 LINEAR_REC2020_TO_LINEAR_SRGB = mat3(vec3(1.6605, -0.1246, -0.0182), vec3(-0.5876, 1.1329, -0.1006), vec3(-0.0728, -0.0083, 1.1187));
+  const mat3 AgXInsetMatrix = mat3(vec3(0.856627153315983, 0.137318972929847, 0.11189821299995), vec3(0.0951212405381588, 0.761241990602591, 0.0767994186031903), vec3(0.0482516061458583, 0.101439036467562, 0.811302368396859));
+  const mat3 AgXOutsetMatrix = mat3(vec3(1.1271005818144368, -0.1413297634984383, -0.14132976349843826), vec3(-0.11060664309660323, 1.157823702216272, -0.11060664309660294), vec3(-0.016493938717834573, -0.016493938717834257, 1.2519364065950405));
+  const float AgxMinEv = -12.47393; const float AgxMaxEv = 4.026069;
+  color = LINEAR_SRGB_TO_LINEAR_REC2020 * color;
+  color = AgXInsetMatrix * color;
+  color = max(color, 1e-10);
+  color = log2(color);
+  color = (color - AgxMinEv) / (AgxMaxEv - AgxMinEv);
+  color = clamp(color, 0.0, 1.0);
+  color = agxContrast(color);
+  color = AgXOutsetMatrix * color;
+  color = pow(max(vec3(0.0), color), vec3(2.2));
+  color = LINEAR_REC2020_TO_LINEAR_SRGB * color;
+  return clamp(color, 0.0, 1.0);
+}
+#endif
+
+void main() {
+  vec2 uv = vUv;
+  vec3 c = texture2D(tScene, uv).rgb;
+#ifdef FXAA
+  c = fxaa(uv, c);
+#endif
+#ifdef SHARPEN
+  {
+    vec3 n = texture2D(tScene, uv + vec2(0.0, uTexel.y)).rgb + texture2D(tScene, uv - vec2(0.0, uTexel.y)).rgb
+           + texture2D(tScene, uv + vec2(uTexel.x, 0.0)).rgb + texture2D(tScene, uv - vec2(uTexel.x, 0.0)).rgb;
+    float lc = luma(c), la = luma(n) * 0.25;
+    c *= 1.0 + uSharpen * clamp((lc - la) / (lc + la + 1e-3), -0.2, 0.2);
+  }
+#endif
+  c *= uExposure;
+#ifdef BLOOM
+  c += texture2D(tBloom, uv).rgb * uBloom;
+#endif
+#ifdef SHAFTS
+  c += texture2D(tShafts, uv).rgb * uShaft;
+#endif
+#ifdef BLOOM
+  if (uSun.z > 0.0) {
+    // starburst: thin streaks around the sun, scaled by how much of the sun the bloom chain
+    // actually saw (so it fades when the sun goes behind a ridge or the ring)
+    vec2 d = (uv - uSun.xy) * vec2(uSun.w, 1.0);
+    float r = length(d);
+    float a = atan(d.y, d.x);
+    float seen = clamp(luma(texture2D(tBloom, uSun.xy).rgb) * 0.25, 0.0, 1.0);
+    float rays = pow(abs(cos(a * 3.0)), 60.0) + 0.6 * pow(abs(cos(a * 3.0 + 0.5236)), 90.0) + 0.35 * pow(abs(cos(a * 8.0 + 0.3)), 30.0);
+    float fall = exp(-r * 9.0) * 0.6 + exp(-r * 3.5) * 0.4;
+    c += uSunColor * (rays * fall * uSun.z * seen);
+  }
+#endif
+  // vignette in HDR (bright things such as the sun stay bright), tinted
+  {
+    vec2 q = (uv - 0.5) * vec2(uVig.y, 1.0);
+    float v = smoothstep(0.35, 1.05, length(q) * 1.1);
+    c *= mix(vec3(1.0), uVigColor, v * uVig.x);
+  }
+#ifdef TONE_AGX
+  c = agxTone(c);
+#else
+  c = clamp(neutralTone(max(c, 0.0)), 0.0, 1.0);
+#endif
+  // split tone: multiply by a tint that runs from shadow to highlight colour (luma-normalised)
+  float l = luma(c);
+  float hw = smoothstep(0.0, 1.0, clamp(l / max(uBalance * 2.0, 1e-3), 0.0, 1.0));
+  c *= mix(uShadowTint, uHighTint, hw);
+  l = luma(c);
+  c = max(mix(vec3(l), c, uSat), 0.0);
+  // to gamma space for contrast and lift/gamma/gain
+  vec3 p = pow(c, vec3(1.0 / 2.2));
+  p = (p - uContrast.y) * uContrast.x + uContrast.y;
+  p = p * uGain + uLift * (1.0 - p);
+  p = pow(max(p, 0.0), uGammaInv);
+  // dither against banding in sky gradients
+  float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  p += (ign - 0.5) / 255.0;
+  gl_FragColor = vec4(clamp(p, 0.0, 1.0), 1.0);
+}`;
+
+function makePass(frag, uniforms, defines = {}) {
+  return new THREE.ShaderMaterial({
+    vertexShader: VERT,
+    fragmentShader: frag,
+    uniforms,
+    defines,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  });
+}
+
+function rt(w, h, opts = {}) {
+  return new THREE.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), {
+    type: THREE.HalfFloatType,
+    format: THREE.RGBAFormat,
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    depthBuffer: false,
+    generateMipmaps: false,
+    ...opts,
+  });
+}
+
+export class PostChain {
+  constructor(renderer, scene, camera) {
+    this.renderer = renderer;
+    this.scene = scene;
+    this.camera = camera;
+    this.size = new THREE.Vector2(1, 1);
+    this.cfg = null;
+    this.samples = 0;
+    this.levels = 0;
+    this.toHalf = false;
+    this.shaftsOn = false;
+    this.sceneRT = null;
+    this.down = [];
+    this.up = [];
+    this.shaftRT = null;
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+    this.quad = new THREE.Mesh(geo, null);
+    this.quad.frustumCulled = false;
+    this.quad.userData.budget = 'post';
+    this.quadScene = new THREE.Scene();
+    this.quadScene.add(this.quad);
+    this.quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+    this.uPre = { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uExposure: { value: 1 }, uThreshold: { value: new THREE.Vector3(1.2, 0.5, 40) } };
+    this.preMat = makePass(PREFILTER, this.uPre);
+    this.uDown = { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } };
+    this.downMat = makePass(DOWN, this.uDown);
+    this.uUp = { tLow: { value: null }, tHigh: { value: null }, uTexel: { value: new THREE.Vector2() }, uMix: { value: 1 } };
+    this.upMat = makePass(UP, this.uUp);
+    this.uShafts = { tSrc: { value: null }, uSun: { value: new THREE.Vector2(0.5, 0.5) }, uAspect: { value: 1 } };
+    this.shaftMat = makePass(SHAFTS, this.uShafts);
+
+    this.u = {
+      tScene: { value: null },
+      tBloom: { value: null },
+      tShafts: { value: null },
+      uTexel: { value: new THREE.Vector2() },
+      uExposure: { value: 1 },
+      uBloom: { value: 0.5 },
+      uShaft: { value: new THREE.Vector3() },
+      uTone: { value: new THREE.Vector2(0.76, 0.15) },
+      uLift: { value: new THREE.Vector3() },
+      uGammaInv: { value: new THREE.Vector3(1, 1, 1) },
+      uGain: { value: new THREE.Vector3(1, 1, 1) },
+      uSat: { value: 1 },
+      uContrast: { value: new THREE.Vector2(1, 0.45) },
+      uShadowTint: { value: new THREE.Vector3(1, 1, 1) },
+      uHighTint: { value: new THREE.Vector3(1, 1, 1) },
+      uBalance: { value: 0.35 },
+      uVig: { value: new THREE.Vector2(0.25, 1.78) },
+      uVigColor: { value: new THREE.Vector3(0.1, 0.1, 0.2) },
+      uSharpen: { value: 0.3 },
+      uSun: { value: new THREE.Vector4(0.5, 0.5, 0, 1) },
+      uSunColor: { value: new THREE.Vector3(1, 1, 1) },
+    };
+    this.finalMat = makePass(FINAL, this.u);
+    this.toneOverride = null;
+  }
+
+  /** cfg: { msaa, bloomLevels, bloomToHalf, fxaa, sharpen, shafts } */
+  configure(cfg) {
+    this.cfg = cfg;
+    const d = this.finalMat.defines;
+    for (const k of Object.keys(d)) delete d[k];
+    if (cfg.fxaa) d.FXAA = '';
+    if (cfg.sharpen > 0 && !cfg.fxaa) d.SHARPEN = '';
+    if (cfg.bloomLevels > 0) d.BLOOM = '';
+    if (cfg.shafts) d.SHAFTS = '';
+    if (this.toneOverride === 'agx') d.TONE_AGX = '';
+    this.u.uSharpen.value = cfg.sharpen;
+    this.finalMat.needsUpdate = true;
+    const changed = cfg.msaa !== this.samples || cfg.bloomLevels !== this.levels || cfg.bloomToHalf !== this.toHalf || !!cfg.shafts !== this.shaftsOn;
+    this.samples = cfg.msaa;
+    this.levels = cfg.bloomLevels;
+    this.toHalf = cfg.bloomToHalf;
+    this.shaftsOn = !!cfg.shafts;
+    if (changed || !this.sceneRT) this._alloc();
+  }
+
+  _dispose() {
+    if (this.sceneRT) this.sceneRT.dispose();
+    for (const t of this.down) t.dispose();
+    for (const t of this.up) if (t) t.dispose();
+    if (this.shaftRT) this.shaftRT.dispose();
+    this.down = [];
+    this.up = [];
+    this.shaftRT = null;
+  }
+
+  _alloc() {
+    this._dispose();
+    const w = this.size.x;
+    const h = this.size.y;
+    this.sceneRT = rt(w, h, { depthBuffer: true, samples: this.samples });
+    this.sceneRT.texture.name = 'post:scene';
+    for (let i = 0; i < this.levels; i++) {
+      const s = 2 << i;
+      this.down.push(rt(Math.ceil(w / s), Math.ceil(h / s)));
+    }
+    // up[i] has the size of down[i]; up chain runs from the second-smallest level to level 0
+    // (high) or level 1 (medium).
+    const lowest = this.toHalf ? 0 : 1;
+    for (let i = 0; i < this.levels - 1; i++) {
+      this.up.push(i >= lowest ? rt(Math.ceil(w / (2 << i)), Math.ceil(h / (2 << i))) : null);
+    }
+    if (this.shaftsOn) this.shaftRT = rt(Math.ceil(w / 4), Math.ceil(h / 4), { type: THREE.UnsignedByteType });
+  }
+
+  setSize(w, h) {
+    w = Math.max(1, Math.floor(w));
+    h = Math.max(1, Math.floor(h));
+    if (w === this.size.x && h === this.size.y && this.sceneRT) return;
+    this.size.set(w, h);
+    if (this.cfg) this._alloc();
+  }
+
+  _pass(mat, target) {
+    this.quad.material = mat;
+    this.renderer.setRenderTarget(target);
+    this.renderer.render(this.quadScene, this.quadCam);
+  }
+
+  /** s: { sunUv: Vector2|null, sunVisible, shaftStrength } — uniforms already set by the owner. */
+  render(sunUv, shaftStrength) {
+    const r = this.renderer;
+    r.setRenderTarget(this.sceneRT);
+    r.render(this.scene, this.camera);
+    const src = this.sceneRT.texture;
+    const w = this.size.x;
+    const h = this.size.y;
+    const u = this.u;
+    if (this.levels > 0) {
+      this.uPre.tSrc.value = src;
+      this.uPre.uTexel.value.set(1 / w, 1 / h);
+      this.uPre.uExposure.value = u.uExposure.value;
+      this._pass(this.preMat, this.down[0]);
+      for (let i = 1; i < this.levels; i++) {
+        const s = this.down[i - 1];
+        this.uDown.tSrc.value = s.texture;
+        this.uDown.uTexel.value.set(1 / s.width, 1 / s.height);
+        this._pass(this.downMat, this.down[i]);
+      }
+      let low = this.down[this.levels - 1];
+      const lowest = this.toHalf ? 0 : 1;
+      for (let i = this.levels - 2; i >= lowest; i--) {
+        this.uUp.tLow.value = low.texture;
+        this.uUp.tHigh.value = this.down[i].texture;
+        this.uUp.uTexel.value.set(0.5 / low.width, 0.5 / low.height);
+        this.uUp.uMix.value = 1.0;
+        this._pass(this.upMat, this.up[i]);
+        low = this.up[i];
+      }
+      u.tBloom.value = low.texture;
+      if (this.shaftsOn && shaftStrength > 0.001 && sunUv) {
+        this.uShafts.tSrc.value = this.down[0].texture;
+        this.uShafts.uSun.value.copy(sunUv);
+        this.uShafts.uAspect.value = w / h;
+        this._pass(this.shaftMat, this.shaftRT);
+        u.tShafts.value = this.shaftRT.texture;
+      } else {
+        u.uShaft.value.set(0, 0, 0);
+        u.tShafts.value = this.shaftRT ? this.shaftRT.texture : null;
+      }
+    }
+    u.tScene.value = src;
+    u.uTexel.value.set(1 / w, 1 / h);
+    u.uVig.value.y = w / h;
+    this._pass(this.finalMat, null);
+  }
+}
