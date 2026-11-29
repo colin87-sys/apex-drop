@@ -716,7 +716,11 @@ export class MountainWorld {
         let mixW = 0;
         if (absU > 14.5) mixW = Math.min(1, (absU - 14.5) / 18);
         let shade = 1.0;
-        if (chasm.inChasm) shade = 0.68;
+        if (chasm.inChasm) {
+          // The Rift: only the corridor is open; it darkens with depth, the rim trail stays lit
+          const vd = this.terrain.voidDepth(s, u);
+          if (vd > 0.5) shade = Math.max(0.42, 0.78 - vd * 0.0035);
+        }
         const r = (baseR * (1 - mixW) + wallR * mixW) * shade;
         const g = (baseG * (1 - mixW) + wallG * mixW) * shade;
         const b = (baseB * (1 - mixW) + wallB * mixW) * shade;
@@ -1125,15 +1129,16 @@ export class MountainWorld {
       if (!g) {
         g = new THREE.Group();
         // Giant full-width WINGSUIT DROP festival truss gateway right before the chasm!
-        const startWp = this.terrain.toDeckWorld(cl.s, 0, 0);
-        const arch = this._buildArch(this.banners.chasm, '#10e88a', 20, 9.5);
+        const startWp = this.terrain.toDeckWorld(cl.s, cl.u ?? 0, 0);
+        const arch = this._buildArch(this.banners.chasm, '#10e88a', cl.halfWidth ? cl.halfWidth * 1.8 : 20, 9.5);
         arch.position.set(startWp.x, startWp.y, startWp.z);
         g.add(arch);
 
-        // Wide glowing launch deck into the abyss
-        const deckWp = this.terrain.toDeckWorld((cl.s + cl.sLip) * 0.5, 0, 1.5);
+        // Launch deck at the Exit, on the corridor line (the rim trail runs beside it)
+        const cu = cl.u ?? 0;
+        const deckWp = this.terrain.toDeckWorld((cl.s + cl.sLip) * 0.5, cu, 1.5);
         const deck = new THREE.Mesh(this.geos.unitBox, this.chevronMats.rings);
-        deck.scale.set(19, 0.6, cl.sLip - cl.s);
+        deck.scale.set(cl.halfWidth ? cl.halfWidth * 1.6 : 19, 0.6, cl.sLip - cl.s);
         deck.position.set(deckWp.x, deckWp.y, deckWp.z);
         deck.rotation.x = 0.22;
         g.add(deck);
@@ -1154,15 +1159,36 @@ export class MountainWorld {
           g.userData.rings.push(ringGroup);
         }
 
-        // Dramatic glacier spires jutting up from chasm abyss below for thrilling sense of height!
-        for (let i = 0; i < 6; i++) {
-          const spS = cl.gapStart + 14 + i * 16;
-          const spU = (i % 2 === 0 ? -1 : 1) * (10 + (i % 3) * 4);
-          const spW = this.terrain.toDeckWorld(spS, spU, -16);
+        // Glacier spires standing on the corridor floor along both walls, for scale and speed
+        const rift = this.terrain.riftAt((cl.gapStart + cl.gapEnd) * 0.5);
+        const uc = rift ? rift.uc : 0;
+        for (let i = 0; i < 14; i++) {
+          const spS = cl.gapStart + 30 + i * ((cl.gapEnd - cl.gapStart - 60) / 13);
+          const r = this.terrain.riftAt(spS);
+          if (!r) continue;
+          const side = i % 2 === 0 ? -1 : 1;
+          const spU = uc + side * Math.max(2, r.halfWidth - 2.6);
+          const spW = this.terrain.toDeckWorld(spS, spU, -this.terrain.voidDepth(spS, spU) + 6);
           const spire = new THREE.Mesh(this.geos.chasmSpireCone, this.iceMat);
+          spire.scale.set(0.5, 0.6 + (i % 3) * 0.25, 0.5);
           spire.position.set(spW.x, spW.y, spW.z);
           spire.rotation.y = i * 0.9;
           g.add(spire);
+        }
+
+        // The ice arch: a natural bridge across the corridor, from its underside up to the rim
+        const archInfo = rift && rift.arch;
+        if (archInfo) {
+          const midS = (archInfo.s0 + archInfo.s1) * 0.5;
+          const ar = this.terrain.riftAt(midS);
+          const thick = -archInfo.bottom;
+          const aw = this.terrain.toDeckWorld(midS, uc, -thick * 0.5);
+          const slab = new THREE.Mesh(this.geos.unitBox, this.iceMat);
+          slab.scale.set((ar ? ar.halfWidth : 9) * 2 + 3, thick, archInfo.s1 - archInfo.s0);
+          slab.position.set(aw.x, aw.y, aw.z);
+          slab.rotation.x = Math.atan(this.terrain.baseYSlope(midS));
+          slab.castShadow = true;
+          g.add(slab);
         }
 
         this.chasmMeshes.set(cl.id, g);
