@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 // APEX DROP — far-vista generator (WS3). Builds one eroded mountain heightfield per biome and
 // samples it onto a camera-centred polar mesh (dense toward the forward view), writing
-//   public/assets/env/<biome>/vista.bin
+//   public/assets/env/<biome>/vista.bin       polar mesh (heights, normals, masks)
+//   public/assets/env/<biome>/vista-detail.png 1024^2 RGB over the whole grid (12.5 m texels):
+//       R,G = world normal x,z (*0.5+0.5), B = baked sun visibility (cast shadows for that biome's
+//       fixed sun, soft). The runtime shades with it per pixel, so ridges, gullies, rock ribs and
+//       long low-sun shadows read far below the mesh resolution.
 // Usage: node tools/envgen/terrain-vista.mjs [--biomes alpine,canyon,chasm,sunset] [--preview dir]
 //
 // Coordinates: x = right, f = forward (world -Z), metres, camera at the origin. Heights are metres
@@ -17,6 +21,7 @@
 // Vertex (a, r): theta = warpTheta(a / A), radius = r0 * (r1 / r0) ^ (r / (R - 1)).
 
 import fs from 'node:fs';
+import zlib from 'node:zlib';
 import path from 'node:path';
 import { fbm, ridged, gnoise, smoothstep, terrace, lerp, clamp } from '../../src/render/next/terrain/noise.js';
 
@@ -56,28 +61,59 @@ function warpXY(x, f, s, amp, seed) {
   return [x + amp * fbm(x / s + seed, f / s - seed, 3), f + amp * fbm(x / s - 3.1 + seed, f / s + 7.7, 3)];
 }
 
+/**
+ * A horn peak: a pyramidal summit with nR aretes radiating from it and cirque bowls between them.
+ * (wx, wf): warped position; (cx, cf): summit; R: base radius; H: summit height.
+ */
+function horn(wx, wf, cx, cf, R, H, nR, rot, seed) {
+  const dx = wx - cx;
+  const df = wf - cf;
+  const d = Math.hypot(dx, df);
+  if (d >= R) return 0;
+  const t = 1 - d / R;
+  const phi = Math.atan2(dx, df);
+  const ph = (phi * nR) / 2 + rot + 0.55 * fbm(d / 700 + seed, phi * 0.9 + seed, 3);
+  const arete = 1 - Math.abs(Math.sin(ph)); // 1 on a ridge line, 0 in the bowl between
+  const prof = Math.pow(t, 1.35);
+  // bowls are carved away from the summit; near the top the horn stays a sharp pyramid
+  const bowl = 0.5 + 0.5 * Math.pow(arete, 0.55);
+  const shape = prof * lerp(bowl, 1, Math.pow(t, 4));
+  const rough = 0.84 + 0.26 * ridged(wx / 380 + seed, wf / 380 - seed, 5);
+  return H * shape * rough;
+}
+
+/** Jagged crest detail on high ground: ridged noise whose amplitude grows with height. */
+function crest(h, wx, wf, amp, scale, seed) {
+  const k = smoothstep(250, 1100, h);
+  if (k <= 0) return h;
+  const r = ridged(wx / scale + seed, wf / scale - seed, 5);
+  return h + (r * r - 0.25) * amp * k;
+}
+
 const SHAPES = {
   alpine(x, f) {
     const r = Math.hypot(x, f);
-    const [wx, wf] = warpXY(x, f, 2200, 500, 1.3);
-    const ring = smoothstep(1400, 3000, r) * (1 - smoothstep(5600, 6300, r));
-    let h = ring * (300 + 220 * fbm(wx / 2600, wf / 2600, 3));
-    h += ring * Math.pow(ridged(wx / 1500, wf / 1500, 6), 1.5) * 720;
-    // dominant massif, right of centre
-    const [mx, mf] = dirTo(19, 3700);
-    const dm = Math.hypot(wx - mx, (wf - mf) * 0.9);
-    const peak = Math.pow(Math.max(0, 1 - dm / 2600), 1.7) * 1650 * (0.72 + 0.4 * ridged(wx / 650, wf / 650, 5));
-    // shoulder peaks around it
-    const [sx, sf] = dirTo(33, 4300);
-    const ds2 = Math.hypot(wx - sx, wf - sf);
-    const peak2 = Math.pow(Math.max(0, 1 - ds2 / 1800), 1.6) * 1150 * (0.7 + 0.4 * ridged(wx / 500, wf / 500, 4));
-    const [lx, lf] = dirTo(-28, 4800);
-    const dl = Math.hypot(wx - lx, wf - lf);
-    const peak3 = Math.pow(Math.max(0, 1 - dl / 2000), 1.6) * 950 * (0.7 + 0.4 * ridged(wx / 520, wf / 520, 4));
-    h = Math.max(h, peak, peak2, peak3) + 0.15 * Math.min(h, Math.max(peak, peak2, peak3));
+    const [wx, wf] = warpXY(x, f, 2200, 420, 1.3);
+    const ring = smoothstep(1500, 3000, r) * (1 - smoothstep(5800, 6300, r));
+    let h = ring * (240 + 200 * fbm(wx / 2600, wf / 2600, 3));
+    h += ring * Math.pow(ridged(wx / 1300, wf / 1300, 6), 1.6) * 820;
+    // dominant horn right of centre with a long serrated ridge falling away to the right
+    const [mx, mf] = dirTo(19, 3800);
+    const peak = horn(wx, wf, mx, mf, 2500, 1500, 4, 0.4, 2.1);
+    const [sx, sf] = dirTo(31, 4500);
+    const peak2 = horn(wx, wf, sx, sf, 1900, 1050, 3, 1.3, 5.7);
+    const [tx, tf] = dirTo(41, 5000);
+    const peak3 = horn(wx, wf, tx, tf, 1700, 900, 3, 2.2, 8.3);
+    const [lx, lf] = dirTo(-26, 4900);
+    const peak4 = horn(wx, wf, lx, lf, 2000, 950, 4, 0.9, 3.9);
+    const [kx, kf] = dirTo(-5, 5400);
+    const peak5 = horn(wx, wf, kx, kf, 1700, 780, 3, 2.7, 6.1);
+    const pk = Math.max(peak, peak2, peak3, peak4, peak5);
+    h = Math.max(h, pk) + 0.18 * Math.min(h, pk);
+    h = crest(h, wx, wf, 160, 330, 4.4);
     // rolling forested foothills in the valley in front
-    const near = 1 - smoothstep(1500, 2600, r);
-    h = lerp(h, 90 + 110 * fbm(x / 900, f / 900, 4) + 60 * ridged(x / 500, f / 500, 3), near * 0.85);
+    const near = 1 - smoothstep(1600, 2700, r);
+    h = lerp(h, 90 + 110 * fbm(x / 900, f / 900, 4) + 70 * ridged(x / 500, f / 500, 3), near * 0.85);
     return h;
   },
   canyon(x, f) {
@@ -104,29 +140,42 @@ const SHAPES = {
     const [wx, wf] = warpXY(x, f, 1800, 450, 7.9);
     const ring = smoothstep(1200, 2600, r);
     let h = 60 + 90 * fbm(wx / 1400, wf / 1400, 3);
-    const sp = Math.pow(ridged(wx / 1200, wf / 1200, 6), 2.1);
-    h += ring * sp * 1050;
+    const sp = Math.pow(ridged(wx / 1100, wf / 1100, 6), 2.0);
+    h += ring * sp * 1000;
     const [mx, mf] = dirTo(-14, 3300);
-    const dm = Math.hypot(wx - mx, wf - mf);
-    h = Math.max(h, Math.pow(Math.max(0, 1 - dm / 1700), 1.5) * 1150 * (0.7 + 0.4 * ridged(wx / 500, wf / 500, 4)));
+    h = Math.max(h, horn(wx, wf, mx, mf, 1700, 1250, 4, 0.6, 1.7));
     const [nx, nf] = dirTo(48, 3900);
-    const dn = Math.hypot(wx - nx, wf - nf);
-    h = Math.max(h, Math.pow(Math.max(0, 1 - dn / 1900), 1.5) * 1050 * (0.7 + 0.4 * ridged(wx / 520, wf / 520, 4)));
-    return h;
+    h = Math.max(h, horn(wx, wf, nx, nf, 1900, 1150, 3, 1.9, 4.2));
+    const [ox, of] = dirTo(14, 4700);
+    h = Math.max(h, horn(wx, wf, ox, of, 1500, 980, 4, 2.4, 6.6));
+    const [px, pf] = dirTo(-40, 4200);
+    h = Math.max(h, horn(wx, wf, px, pf, 1500, 900, 3, 0.2, 9.1));
+    return crest(h, wx, wf, 140, 300, 2.2);
   },
   sunset(x, f) {
     const r = Math.hypot(x, f);
     const az = (Math.atan2(x, f) * 180) / Math.PI;
-    const [wx, wf] = warpXY(x, f, 2000, 450, 2.6);
-    const ring = smoothstep(1500, 3000, r) * (1 - smoothstep(5600, 6300, r));
-    let h = ring * (260 + 200 * fbm(wx / 2400, wf / 2400, 3));
-    h += ring * Math.pow(ridged(wx / 1300, wf / 1300, 6), 1.5) * 600;
-    // the alpenglow range on the right
-    const right = smoothstep(-5, 15, az) * (1 - smoothstep(85, 110, az)) * smoothstep(2200, 3300, r);
-    h += right * (850 + 800 * Math.pow(ridged(wx / 900, wf / 900, 6), 1.3));
-    const [mx, mf] = dirTo(30, 3800);
-    const dm = Math.hypot(wx - mx, wf - mf);
-    h = Math.max(h, Math.pow(Math.max(0, 1 - dm / 2100), 1.4) * 2500 * (0.75 + 0.35 * ridged(wx / 520, wf / 520, 5)));
+    const [wx, wf] = warpXY(x, f, 2000, 400, 2.6);
+    const ring = smoothstep(1500, 3000, r) * (1 - smoothstep(5800, 6300, r));
+    let h = ring * (220 + 180 * fbm(wx / 2400, wf / 2400, 3));
+    h += ring * Math.pow(ridged(wx / 1200, wf / 1200, 6), 1.6) * 650;
+    // the alpenglow range on the right: a serrated wall of horns behind the glacier
+    const right = smoothstep(-5, 15, az) * (1 - smoothstep(85, 110, az)) * smoothstep(2300, 3400, r);
+    h += right * (700 + 650 * Math.pow(ridged(wx / 800, wf / 800, 6), 1.4));
+    const horns = [
+      [24, 4300, 2000, 1850, 4, 0.3, 1.1],
+      [38, 4700, 1700, 1700, 3, 1.4, 2.9],
+      [52, 4500, 1600, 1500, 4, 2.2, 4.4],
+      [12, 5000, 1500, 1350, 3, 0.8, 6.3],
+      [66, 4200, 1500, 1250, 3, 1.9, 7.7],
+    ];
+    let pk = 0;
+    for (const [paz, pr, R, H, n, rot, sd] of horns) {
+      const [px, pf] = dirTo(paz, pr);
+      pk = Math.max(pk, horn(wx, wf, px, pf, R, H, n, rot, sd));
+    }
+    h = Math.max(h, pk) + 0.2 * Math.min(h, pk);
+    h = crest(h, wx, wf, 190, 300, 5.5);
     // lower hills toward the sun (left)
     const left = smoothstep(-20, -60, az);
     h *= 1 - 0.35 * left;
@@ -299,6 +348,129 @@ function blur(src, n, rads) {
   return out;
 }
 
+
+// ------------------------------------------------------------------------- detail texture
+
+/** Sun (azimuth from forward, + right; elevation) per biome: must match sky/params.js. */
+const SUN = {
+  // [azimuth, elevation, longest shadow march in m: a low sun only self-shadows the range so the
+  // sun-facing walls keep their alpenglow instead of sinking under far foothills]
+  alpine: [52, 33, 3000],
+  canyon: [-45, 57, 2000],
+  chasm: [33, 18, 1600],
+  sunset: [-47, 15, 1300], // (baked a few degrees higher than the 10.5 deg sun: softer, fewer cast shadows)
+};
+
+const CRC = (() => {
+  const t = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC[(c ^ buf[i]) & 255] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+function pngChunk(type, data) {
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length);
+  const td = Buffer.concat([Buffer.from(type, 'ascii'), data]);
+  const crc = Buffer.alloc(4);
+  crc.writeUInt32BE(crc32(td));
+  return Buffer.concat([len, td, crc]);
+}
+/** Minimal PNG writer (8-bit, ch = 1 grey or 3 RGB), 'Up' filter on every row. */
+export function encodePNG(w, h, ch, px) {
+  const stride = w * ch;
+  const raw = Buffer.alloc((stride + 1) * h);
+  for (let y = 0; y < h; y++) {
+    raw[y * (stride + 1)] = 2;
+    for (let x = 0; x < stride; x++) {
+      const v = px[y * stride + x];
+      const up = y > 0 ? px[(y - 1) * stride + x] : 0;
+      raw[y * (stride + 1) + 1 + x] = (v - up) & 255;
+    }
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = ch === 3 ? 2 : 0;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', zlib.deflateSync(raw, { level: 9 })),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+/**
+ * Per-texel world normal (x, z) and soft sun visibility for the biome's fixed sun, at grid
+ * resolution. PNG row 0 = the farthest-forward grid row, so with three's default flipY the
+ * texture's v runs with grid j (forward).
+ */
+function bakeDetail(H, sun) {
+  const az = rad(sun[0]);
+  const el = rad(sun[1]);
+  const sx = Math.sin(az);
+  const sf = Math.cos(az);
+  const tanE = Math.tan(el);
+  const px = new Uint8Array(N * N * 3);
+  const shade = new Uint8Array(N * N);
+  const hb = (gx, gy) => {
+    if (gx < 0 || gy < 0 || gx >= N - 1 || gy >= N - 1) return -1e9;
+    const ix = gx | 0;
+    const iy = gy | 0;
+    const fx = gx - ix;
+    const fy = gy - iy;
+    const i = iy * N + ix;
+    return H[i] * (1 - fx) * (1 - fy) + H[i + 1] * fx * (1 - fy) + H[i + N] * (1 - fx) * fy + H[i + N + 1] * fx * fy;
+  };
+  const L = [sx * Math.cos(el), Math.sin(el), -sf * Math.cos(el)];
+  for (let j = 0; j < N; j++) {
+    for (let i = 0; i < N; i++) {
+      const k = j * N + i;
+      const i0 = Math.max(0, i - 1);
+      const i1 = Math.min(N - 1, i + 1);
+      const j0 = Math.max(0, j - 1);
+      const j1 = Math.min(N - 1, j + 1);
+      const hx = (H[j * N + i1] - H[j * N + i0]) / ((i1 - i0) * CELL);
+      const hf = (H[j1 * N + i] - H[j0 * N + i]) / ((j1 - j0) * CELL);
+      let nx = -hx;
+      let ny = 1;
+      let nz = hf;
+      const il = 1 / Math.hypot(nx, ny, nz);
+      nx *= il;
+      ny *= il;
+      nz *= il;
+      // soft cast shadow: march toward the sun, penumbra grows with distance
+      const h0 = H[k] + 2;
+      let occ = 0;
+      let t = CELL;
+      while (t < sun[2]) {
+        const hh = hb(i + (sx * t) / CELL, j + (sf * t) / CELL);
+        if (hh < -1e8) break;
+        const o = (hh - (h0 + t * tanE)) / (6 + t * 0.045);
+        if (o > occ) occ = o;
+        if (occ >= 1) break;
+        t += Math.max(CELL, t * 0.07);
+      }
+      const vis = 1 - smoothstep(0, 1, occ);
+      const row = (N - 1 - j) * N + i;
+      px[row * 3] = clamp(Math.round((nx * 0.5 + 0.5) * 255), 0, 255);
+      px[row * 3 + 1] = clamp(Math.round((nz * 0.5 + 0.5) * 255), 0, 255);
+      px[row * 3 + 2] = Math.round(vis * 255);
+      const lam = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]) * vis;
+      shade[row] = clamp(Math.round(40 + 215 * lam), 0, 255);
+    }
+  }
+  return { png: encodePNG(N, N, 3, px), shade: encodePNG(N, N, 1, shade) };
+}
+
 // ------------------------------------------------------------------------- per-biome build
 
 function build(biome) {
@@ -313,8 +485,16 @@ function build(biome) {
       H[j * N + i] = shape(x, f) / SCALE;
     }
   }
-  const flux = erode(H, N, biome === 'canyon' ? 260000 : 340000, 1234 + biome.length * 77);
+  const flux = erode(H, N, biome === 'canyon' ? 420000 : 900000, 1234 + biome.length * 77);
   for (let i = 0; i < H.length; i++) H[i] *= SCALE;
+  if (biome !== 'canyon') {
+    // unsharp mask on high ground: crisp aretes and deeper couloirs after the erosion
+    const Hb = blur(H, N, 2);
+    for (let i = 0; i < H.length; i++) {
+      const k = smoothstep(180, 700, H[i]);
+      H[i] += (H[i] - Hb[i]) * 1.1 * k;
+    }
+  }
   // post shaping
   let W = null;
   if (biome === 'canyon') {
@@ -479,7 +659,11 @@ function build(biome) {
   const dir = path.join(ROOT, 'public/assets/env', biome);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'vista.bin'), buf);
+  const det = bakeDetail(H, SUN[biome]);
+  fs.writeFileSync(path.join(dir, 'vista-detail.png'), det.png);
   if (PREVIEW) {
+    fs.mkdirSync(PREVIEW, { recursive: true });
+    fs.writeFileSync(path.join(PREVIEW, `${biome}-shade.png`), det.shade);
     fs.mkdirSync(PREVIEW, { recursive: true });
     const pgm = Buffer.alloc(N * N);
     let hi = 0;
@@ -487,7 +671,7 @@ function build(biome) {
     for (let i = 0; i < H.length; i++) pgm[i] = clamp(Math.round((H[i] / hi) * 255), 0, 255);
     fs.writeFileSync(path.join(PREVIEW, `${biome}.pgm`), Buffer.concat([Buffer.from(`P5 ${N} ${N} 255\n`), pgm]));
   }
-  console.log(`${biome}: ${(buf.length / 1024).toFixed(0)} KB, ${A}x${R} verts, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  console.log(`${biome}: ${(buf.length / 1024).toFixed(0)} KB + detail ${(det.png.length / 1024).toFixed(0)} KB, ${A}x${R} verts, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 }
 
 for (const b of BIOMES) build(b);

@@ -66,7 +66,8 @@ export const FAR_COLS = (() => ({ u: sym(farHalf()) }))();
 function sunFor(id, out) {
   const p = SKY_PARAMS[id] || SKY_PARAMS.alpine;
   const az = (p.sunAzimuth * Math.PI) / 180;
-  const el = (Math.max(10, p.sunElevation || 30) * Math.PI) / 180;
+  // baked at >= 15 deg: a grazing sunset sun would leave every far ridge in the left range's shadow
+  const el = (Math.max(15, p.sunElevation || 30) * Math.PI) / 180;
   out[0] = Math.cos(az); // along +s
   out[1] = Math.sin(az); // along +u
   out[2] = Math.tan(el); // rise per horizontal metre
@@ -92,9 +93,9 @@ function classify(hm, k, s, u, d, rel, ny, y, out) {
   if (k === B_ALPINE || k === B_SUNSET) {
     const sunset = k === B_SUNSET;
     // snow
-    r = sunset ? 0.93 : 0.86;
-    g = sunset ? 0.84 : 0.9;
-    b = sunset ? 0.92 : 0.97;
+    r = sunset ? 0.95 : 0.9;
+    g = sunset ? 0.9 : 0.91;
+    b = sunset ? 0.95 : 0.95;
     a = 1;
     // rock on steep faces, with snow lying on the flatter parts
     const steep = 1 - smoothstep(0.6, 0.8 + 0.06 * n2, ny);

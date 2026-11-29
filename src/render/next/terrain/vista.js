@@ -9,7 +9,7 @@
 
 import * as THREE from 'three';
 import { makeMaterial, chainHook } from '../core/materials.js';
-import { track, assetUrl } from '../core/assets.js';
+import { track, assetUrl, loadTexture } from '../core/assets.js';
 import { atmosphere } from '../core/atmosphere.js';
 import { terrainNoiseTexture, strataTexture } from './material.js';
 
@@ -20,6 +20,7 @@ export const VISTA_BASE = { alpine: 420, canyon: 260, chasm: 420, sunset: 420 };
 const VERT_PARS = /* glsl */ `
 attribute vec4 aVA;
 attribute vec4 aVB;
+uniform float uVHaze;
 varying vec4 vVA;
 varying vec4 vVB;
 varying vec3 vVLocal;
@@ -35,6 +36,10 @@ const VERT_MAIN = /* glsl */ `
 const FRAG_PARS = /* glsl */ `
 uniform sampler2D uVNoise;
 uniform sampler2D uVStrata;
+uniform sampler2D uVDetail;
+uniform vec2 uVSnowLine;
+uniform float uVAmb;
+uniform vec3 uVGlowTint;
 uniform float uVFade;
 uniform float uVKind;
 uniform vec3 uVSnow;
@@ -66,56 +71,81 @@ float vBayer(vec2 p) {
 
 const FRAG_SURFACE = /* glsl */ `
   if (uVFade < 0.999 && vBayer(gl_FragCoord.xy) > uVFade) discard;
-  vec3 vN = normalize(vVNw);
+  // per-pixel detail baked at 12.5 m: world normal (x, z) and the biome sun's cast shadows
+  vec2 vUV = vec2(vVLocal.x, -vVLocal.z) * (1.0 / 12800.0) + 0.5;
+  vec3 vDet = texture2D(uVDetail, vUV).rgb;
+  vec2 vNxz = vDet.rg * 2.0 - 1.0;
+  vec3 vN = normalize(vec3(vNxz.x, sqrt(max(0.03, 1.0 - dot(vNxz, vNxz))), vNxz.y));
+  float vSunVis = vDet.b;
   vec4 n1 = texture2D(uVNoise, vVLocal.xz * 0.0011);
   vec4 n2 = texture2D(uVNoise, vVLocal.xz * 0.0047 + vec2(0.3, 0.7));
-  vec4 n3 = texture2D(uVNoise, vec2(vVLocal.x + vVLocal.z, vVLocal.y * 2.5) * 0.004);
+  vec4 n3 = texture2D(uVNoise, vec2((vVLocal.x + vVLocal.z) * 0.009, vVLocal.y * 0.0022));
+  vec4 n4 = texture2D(uVNoise, vec2((vVLocal.x - vVLocal.z) * 0.028, vVLocal.y * 0.0065));
   float snow = vVA.x;
-  float rock = vVA.y;
   float veg = vVA.z;
-  // crisp snow/rock breakup below mesh resolution: snow clings to flatter facets
-  float sb = snow + (n2.r - 0.5) * 0.7 + (vN.y - 0.75) * 1.2;
-  float snowC = smoothstep(0.42, 0.58, sb) * (1.0 - veg);
-  vec3 rockCol = uVRock * (0.65 + 0.7 * n3.r) * (0.85 + 0.3 * n1.g);
+  float flow = vVB.y;
+  // snow clings to facets flatter than ~45 deg, gullies hold it, ribs shed it
+  float streak = texture2D(uVNoise, vec2((vVLocal.x + vVLocal.z) * 0.021, vVLocal.y * 0.004)).r;
+  float sb = vN.y + (n2.r - 0.5) * 0.16 + (n3.g - 0.5) * 0.08 + flow * 0.22 + (snow - 0.5) * 0.06
+    + smoothstep(0.55, 0.8, streak) * 0.22 * (1.0 - vN.y);   // snow-filled couloirs on the faces
+  float snowC = smoothstep(uVSnowLine.x, uVSnowLine.y, sb) * (1.0 - veg);
+  vec3 rockCol = uVRock * (0.55 + 0.6 * n3.r + 0.25 * n4.g) * (0.85 + 0.3 * n1.g);
   vec3 col = rockCol;
   if (uVKind > 0.5 && uVKind < 1.5) {
-    // canyon: bedding strata by height, pale caps, sage flats
-    float band = vVLocal.y * 0.006 + (n3.g - 0.5) * 0.05 + vVB.z * 0.1;
-    vec3 st = texture2D(uVStrata, vec2(band, 0.5)).rgb;
-    col = mix(st * (0.8 + 0.4 * n3.r), uVVeg * (0.7 + 0.6 * n2.g), veg);
+    // canyon: bedding strata by height on the walls, sage and juniper on the benches
+    float band = vVLocal.y * 0.0075 + (n3.g - 0.5) * 0.04 + vVB.z * 0.1;
+    vec3 st = texture2D(uVStrata, vec2(band, 0.5)).rgb * (0.75 + 0.5 * n3.r);
+    float bench = smoothstep(0.8, 0.92, vN.y);
+    vec3 vegCol = uVVeg * (0.55 + 0.8 * n2.g) * (0.8 + 0.4 * n4.r);
+    vec3 flatC = mix(st * 1.08, vegCol, smoothstep(0.45, 0.7, n2.g + veg * 0.5) * 0.8);
+    col = mix(st, flatC, max(bench, veg * 0.8));
     snowC = 0.0;
   } else {
     vec3 vegCol = uVVeg * (0.55 + 0.9 * n2.g * n1.r);
-    vegCol = mix(vegCol, uVSnow * 0.5, smoothstep(0.6, 0.8, n2.a) * 0.35);
+    vegCol = mix(vegCol, uVSnow * 0.55, smoothstep(0.55, 0.8, n2.a) * 0.4);
     col = mix(col, vegCol, veg);
   }
-  col = mix(col, uVSnow * (0.92 + 0.08 * n1.r), snowC);
+  col = mix(col, uVSnow * (0.9 + 0.1 * n1.r), snowC);
   float glacier = vVB.x;
   if (uVKind > 0.5 && uVKind < 1.5) {
-    // canyon river: blue-white water with sky sheen
-    float flow = texture2D(uVNoise, vec2(vVLocal.x * 0.004, vVLocal.z * 0.004)).g;
-    col = mix(col, mix(vec3(0.18, 0.42, 0.55), vec3(0.75, 0.88, 0.95), smoothstep(0.55, 0.8, flow)), smoothstep(0.2, 0.6, glacier));
+    // canyon river: blue-green water with a sky sheen
+    float fl = texture2D(uVNoise, vec2(vVLocal.x * 0.004, vVLocal.z * 0.004)).g;
+    col = mix(col, mix(vec3(0.05, 0.22, 0.26), vec3(0.55, 0.75, 0.85), smoothstep(0.55, 0.85, fl)), smoothstep(0.2, 0.6, glacier));
     glacier = 0.0;
   }
   if (glacier > 0.01) {
-    float flow = texture2D(uVNoise, vec2(vVLocal.x * 0.0015, vVLocal.z * 0.008)).g;
-    vec3 gcol = mix(vec3(0.55, 0.66, 0.85), vec3(0.85, 0.9, 0.98), flow);
+    // glacier tongue: flow-aligned ogives, medial moraine stripes, blue crevasse fields
+    vec2 gp = vVLocal.xz;
+    float og = texture2D(uVNoise, vec2(gp.x * 0.0012 + gp.y * 0.0009, gp.y * 0.0002 - gp.x * 0.0003)).g;
+    float mor = smoothstep(0.62, 0.7, texture2D(uVNoise, vec2((gp.x - gp.y * 0.4) * 0.0035, gp.y * 0.0006)).r);
+    float crev = smoothstep(0.55, 0.8, n4.a) * (1.0 - smoothstep(0.88, 0.97, vN.y));
+    vec3 gcol = mix(uVSnow * 0.97, vec3(0.62, 0.72, 0.9), crev * 0.6 + og * 0.15);
+    gcol = mix(gcol, uVRock * 0.8, mor * 0.65);
     col = mix(col, gcol, glacier);
-    snowC = max(snowC, glacier);
+    snowC = max(snowC, glacier * (1.0 - mor));
   }
   diffuseColor.rgb = col;
   float vSnowAmt = snowC;
 `;
 
 const FRAG_LIGHT = /* glsl */ `
-  reflectedLight.indirectDiffuse *= vVA.w * mix(vec3(1.0), uVShadowTint, vSnowAmt);
-  reflectedLight.directDiffuse *= mix(1.0, vVA.w, 0.5);
+  // sky light from above: faces turned up are brighter, so shadowed walls keep their relief
+  reflectedLight.indirectDiffuse *= vVA.w * uVAmb * (0.55 + 0.55 * vN.y) * mix(vec3(1.0), uVShadowTint, vSnowAmt);
+  reflectedLight.directDiffuse *= vSunVis;
+  reflectedLight.directSpecular *= vSunVis;
   {
-    // alpenglow: high, sun-facing slopes catch extra warm light (same sun, art-directed gain)
-    vec2 Lh = normalize(uVSunDir.xz + vec2(1e-4));
-    float facing = clamp(dot(normalize(vN.xz + vec2(1e-4)), Lh) * 0.65 + 0.35, 0.0, 1.0) * smoothstep(0.0, 0.35, length(vN.xz));
+    // alpenglow: the same sun, an art-directed extra warm gain on high sun-facing faces
+    // wrapped lobe: a low sun grazes the faces turned toward it and the whole crest catches it.
+    // The sun light itself is shifted toward the glow hue (a hue shift, not just more light, so
+    // the tone map's path to white does not bleach it), plus a small additive glow.
+    float ndl = smoothstep(-0.25, 0.7, dot(vN, uVSunDir));
     float high = smoothstep(uVGlowAlt.x, uVGlowAlt.y, vVLocal.y);
-    reflectedLight.directDiffuse += diffuseColor.rgb * uVSunCol * uVSunCol * uVGlow * facing * facing * high;
+    float vis = mix(vSunVis, 1.0, 0.35 * high);
+    float gk = clamp(uVGlow * 0.25, 0.0, 1.0) * high;
+    reflectedLight.directDiffuse *= mix(vec3(1.0), uVGlowTint * 1.5, gk);
+    // where the glow lands the low sun dominates: let the lavender sky fill recede there
+    reflectedLight.indirectDiffuse *= 1.0 - 0.85 * gk * ndl * vis;
+    reflectedLight.directDiffuse += diffuseColor.rgb * uVGlowTint * dot(uVSunCol, vec3(0.3, 0.5, 0.2)) * uVGlow * 0.3 * ndl * vis * high;
   }
 `;
 
@@ -128,10 +158,10 @@ const FRAG_LOW = /* glsl */ `
 `;
 
 const PALETTE = {
-  alpine: { kind: 0, snow: '#eef3fb', rock: '#262a33', veg: '#0f2418', shadow: [0.75, 0.88, 1.25], low: '#c9dcf2', lowAmt: 0.45 },
-  canyon: { kind: 1, snow: '#ffffff', rock: '#a8502a', veg: '#5c6640', shadow: [1.0, 0.95, 1.05], low: '#b9a7c8', lowAmt: 0.15 },
-  chasm: { kind: 2, snow: '#f2f5fc', rock: '#3d4a66', veg: '#3a4a40', shadow: [0.85, 0.85, 1.2], low: '#eedcef', lowAmt: 0.9, glow: 0.6, glowAlt: [0, 700] },
-  sunset: { kind: 3, snow: '#f6e6f0', rock: '#2e2230', veg: '#101c17', shadow: [0.95, 0.7, 1.25], low: '#d8a4c8', lowAmt: 0.5, glow: 2.8, glowAlt: [-100, 900] },
+  alpine: { kind: 0, snow: '#f3f6fc', rock: '#4f4741', veg: '#14301f', shadow: [0.96, 0.98, 1.04], amb: 1.35, haze: 0.7, low: '#c9dcf2', lowAmt: 0.4, snowLine: [0.54, 0.66], glow: 0.35, glowTint: [1.0, 0.92, 0.8], glowAlt: [200, 1100] },
+  canyon: { kind: 1, snow: '#ffffff', rock: '#a8502a', veg: '#5f7040', shadow: [0.95, 0.92, 1.1], haze: 0.5, low: '#b9a7c8', lowAmt: 0.12, snowLine: [2, 3] },
+  chasm: { kind: 2, snow: '#f2f5fc', rock: '#3a4c6e', veg: '#3a4a40', shadow: [0.8, 0.84, 1.25], low: '#eedcef', lowAmt: 0.9, snowLine: [0.48, 0.6], amb: 1.2, haze: 0.85, glow: 0.8, glowTint: [1.0, 0.78, 0.6], glowAlt: [0, 700] },
+  sunset: { kind: 3, snow: '#f2e2dc', rock: '#7a4c3c', veg: '#122019', shadow: [0.9, 0.68, 1.3], low: '#d8a4c8', lowAmt: 0.45, snowLine: [0.55, 0.66], amb: 1.0, haze: 0.4, glow: 5.5, glowTint: [1.0, 0.42, 0.06], glowAlt: [-100, 900] },
 };
 
 function decodeVista(buf, base) {
@@ -217,6 +247,11 @@ function createVistaMaterial(biome) {
   const uniforms = {
     uVNoise: { value: terrainNoiseTexture() },
     uVStrata: { value: strataTexture() },
+    uVDetail: { value: null },
+    uVSnowLine: { value: new THREE.Vector2(...p.snowLine) },
+    uVAmb: { value: p.amb ?? 1 },
+    uVHaze: { value: p.haze ?? 1 },
+    uVGlowTint: { value: new THREE.Vector3(...(p.glowTint || [1, 1, 1])) },
     uVFade: { value: 1 },
     uVKind: { value: p.kind },
     uVSnow: { value: new THREE.Color(p.snow) },
@@ -235,10 +270,17 @@ function createVistaMaterial(biome) {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_PARS)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MAIN);
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MAIN)
+      // haze distance: the aerial chunk sees the vista at uVHaze of its distance (direction kept),
+      // so the far range keeps its colour through the biome's fog (art-directed, per biome)
+      .replace('#include <fog_vertex>', '#include <fog_vertex>\nvApWorldPos = cameraPosition + (vApWorldPos - cameraPosition) * uVHaze;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_SURFACE)
+      .replace(
+        '#include <normal_fragment_maps>',
+        '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(vN, 0.0)).xyz);'
+      )
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + FRAG_LIGHT)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' + FRAG_LOW);
   });
@@ -259,7 +301,13 @@ export class NextVista {
           .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(`vista ${b}: ${r.status}`))))
           .then((buf) => {
             const geo = decodeVista(buf, VISTA_BASE[b]);
-            const mesh = new THREE.Mesh(geo, createVistaMaterial(b));
+            const mat = createVistaMaterial(b);
+            const mesh = new THREE.Mesh(geo, mat);
+            loadTexture(`assets/env/${b}/vista-detail.png`, { srgb: false, repeat: false }).then((t) => {
+              t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+              t.anisotropy = 8;
+              mat.userData.vistaUniforms.uVDetail.value = t;
+            });
             mesh.name = `vista:${b}`;
             mesh.frustumCulled = false;
             mesh.castShadow = false;
@@ -288,7 +336,7 @@ export class NextVista {
       let fade = 0;
       if (id === a) fade = 1 - t;
       if (id === b) fade = Math.max(fade, t);
-      m.visible = fade > 0.001;
+      m.visible = fade > 0.001 && !!m.material.userData.vistaUniforms.uVDetail.value;
       m.material.userData.vistaUniforms.uVFade.value = fade;
     }
   }

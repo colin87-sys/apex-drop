@@ -61,11 +61,56 @@ Build cost in V8: track chunk ~16 ms, near-shell chunk ~17 ms, far chunk ~8 ms (
   tuned). Forest/strata look depends heavily on WS1 density; re-check when ws1 best changes.
 - H4 camera sits inside the legacy kicker deck (WS4) so the sunset foreground crop can't be judged.
 
+## Round 2 (merged ws1-sky + ws2-light best; no shared core/ or backend.js changes)
+- Vista detail map: `terrain-vista.mjs` now also writes public/assets/env/<biome>/vista-detail.png
+  (1024^2 RGB, 12.5 m texels over the 12.8 km grid: R,G = world normal x,z; B = soft cast-shadow
+  visibility for the biome's fixed sun, march limited per biome (SUN table, must match
+  sky/params.js; sunset/chasm baked a few degrees higher so the range is not all in shadow)).
+  ~1.8-2.3 MB each. Minimal PNG encoder in the generator (no deps). Runtime: vista.js samples it by
+  camera-local xz; vista hidden until the texture is loaded.
+- Vista shapes: `horn()` pyramidal peaks with nR aretes + cirque bowls, `crest()` ridged detail on
+  high ground, 900k erosion droplets, unsharp mask on high ground -> jagged massifs. Alpine hero
+  horn az 19 r 3800; sunset 5 horns az 12-66 behind the glacier; chasm 4 horns.
+- Vista shading: snow/rock from the per-pixel normal (snowLine per biome) + couloir streak noise +
+  flow; sky light x (0.55+0.55 N.y) so shadowed walls keep relief; alpenglow = hue shift of the
+  sun term toward glowTint + small additive, and sky fill receding under it; glacier ogives,
+  moraine stripes, crevasse fields; canyon benches sage/juniper, river blue-green.
+- `uVHaze` (per biome): the aerial chunk sees the vista at haze x its distance (vApWorldPos rewritten
+  after fog_vertex). Canyon 0.5 made the mesas/river red and readable; sunset barely changes.
+- Snow: corduroy is relief only (6.5 cm ribs + 21 cm swell, footprint-faded, wobbling passes),
+  4 rider carve lines sweeping across, 3-8 m groomed swell, no albedo stripes. Glints: 7% of
+  2.8 cm cells, only when the jittered facet mirrors the sun, < 14 m (fixes salt-and-pepper).
+- Dirt: tan-orange base, braided ruts (7), tyre prints, cracked clods, irregular small pebbles
+  (no contact ring: rings read as coins), streaks that survive into the distance.
+- Ice walls: columnar Voronoi facets (tVoronoi, 2 scales) with per-cell tilt/tint, crack seams
+  faded by pixel footprint, parallax inner layer, drip streaks. Track ice: isotropic scoured
+  windows instead of along-track streaks (critic r1-8 "stretched blobs").
+- Abyss: `abyss.js` (1 draw, terrainShell): 4 stacked translucent cloud sheets per chasm gap
+  (8/20/34/70 m below the deck; lit pink tops -> violet -> deep), worley billows, drift, faded at
+  walls/ends; trench floor now -260; FRAG_ABYSS colours darker.
+- Shell: removed the screen-derivative bump (2x2-quad blocks = critic's "camouflage pixels"),
+  replaced by noise-gradient tilt; canyon strata on all walls; left canyon terrace mix 0.3;
+  canyon right rim 8 m off the lip (cliff drops right after the sim bank); alpine/sunset granite
+  outcrops in the shader (cover reduced there); snow albedo whiter; shell sun bake >= 15 deg;
+  sunset right shell ridge lowered (150 m) so the vista range stands behind it.
+
+## Budget (round 2)
+Gate passed high+medium. track 1 / 53k; terrainShell 4-5 (near, far, stream/river, abyss) /
+~128k; vista 1 / 57k. Detail textures: 4 x 1024^2 RGBA8 + mips ~ 21 MB GPU.
+
+## Tried / did not work (round 2)
+- Screen-derivative bump on the vista (dFdx of noise) -> blocky dithered rock. Removed.
+- Sunset alpenglow: gain/tint/haze tweaks barely move H4: the lit faces sit at R=255 with G~B
+  (~255,145,135); fog + lavender fill + grade make them salmon-pink, not orange. A debug render
+  (green albedo) showed lit faces still get R~200 from specular/post. Needs: less bright lit snow
+  (exposure-aware), maybe exclude vista from the in-scatter, or ask WS1/WS2 about sunset fog/grade.
+- H2: the right "shoulder" is the sim's own bank (inside |u|<=18.3): the canyon to the right can
+  only show beyond it; the rim now drops right after it.
+
 ## Next
-- Re-check all crops after merging ws1/ws2 best (fog density, exposure, sun dirs).
-- Snow: brighter, more contrast in grooves under the final sun; carved-edge snow on lip/banks.
-- Vista: sharper ridges (more radial rings 2-4.5 km), ridge cast shadows baked at load, alpine
-  forest band on the massif foot, canyon mesa silhouettes stronger, chasm peaks vs WS1 cloud sea.
-- Alpine shell: break up flat banks (snow pillows/drifts), stream waterfall steps near rail.
-- Sunset glacier visibility from H4 camera; violet shadows on shell snow.
-- Medium tier: consider fewer vista rings / shell columns (tri budget fine, draws fine).
+- Sunset massif: get orange (see above); glacier tongue visibility from H4 (currently hidden).
+- Alpine massif reads blue under WS1 fog; more lit faces toward camera (sun az 52 lights the back).
+- Chasm: far wall tops look boxy (flat tables) -> irregular tops, icicle fringe at wall lips,
+  snow caps; abyss sheets still a bit "carpet" -> more gaps/darker deep layer.
+- Canyon: near left wall still smooth mound -> stronger ledges; trail far field still soft.
+- Vista detail PNG size (~8 MB total): consider 768^2 or RG-only + separate 8-bit shadow.

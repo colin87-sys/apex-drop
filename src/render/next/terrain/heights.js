@@ -159,19 +159,19 @@ export class HeightModel {
       // the red-rock wall grows out of the snow line over the first 200 m of the canyon
       wall *= (0.8 + 0.4 * fbm(sx / 140, 2.1, 3)) * (0.25 + 0.75 * smoothstep(0, 200, this.localS(s)));
       wall += fbm(sx / 30, d / 26, 3) * 5 * r;
-      const tw = terrace(edgeY + wall + 2.5 * fbm(sx / 55, d / 40 + 5, 2), 9, 0.7) - edgeY;
-      h = lerp(wall, tw, 0.55 * smoothstep(4, 14, d));
+      const tw = terrace(edgeY + wall + 2.5 * fbm(sx / 55, d / 40 + 5, 2), 9, 0.6) - edgeY;
+      h = lerp(wall, tw, 0.3 * smoothstep(4, 14, d));
     } else {
       const rimD = this.canyonRimD(s);
       const riverD = this.riverD(s);
       const depth = this.canyonDepth(s);
       // The trail rides a ridge crest: a convex shoulder with rocks and sage rolls off to the rim,
       // so the canyon opens up below instead of hiding behind its own edge.
-      const sh = smoothstep(2, rimD, d);
-      let bench = -20 * sh * sh + 1.4 * fbm(sx / 24, d / 20, 3) * r;
-      bench += Math.max(0, ridged(sx / 30, d / 25 + 9, 2) - 0.72) * 10 * smoothstep(4, 14, d);
-      // Drop into the canyon, then the far wall rising into mesas.
-      const drop = (depth - 20) * smoothstep(rimD, rimD + 34, d);
+      const sh = smoothstep(1, rimD, d);
+      let bench = -6 * sh * sh + 1.2 * fbm(sx / 24, d / 20, 3) * r;
+      bench += Math.max(0, ridged(sx / 30, d / 25 + 9, 2) - 0.72) * 6 * smoothstep(3, 8, d) * (1 - smoothstep(rimD, rimD + 4, d));
+      // Cliff edge right off the trail: drop into the canyon, then the far wall rising into mesas.
+      const drop = (depth - 6) * smoothstep(rimD, rimD + 22, d);
       const farRise = (depth - 45 + 40 * fbm(sx / 300, 4.4, 2)) * smoothstep(riverD + 50, riverD + 200, d);
       const mesa = smoothstep(0.62, 0.72, ridged(sx / 260, d / 220 + 2.2, 3)) * (70 + 50 * fbm(sx / 90, d / 90, 2)) * smoothstep(riverD + 150, riverD + 260, d);
       let raw = bench - drop + farRise + mesa;
@@ -189,12 +189,12 @@ export class HeightModel {
   }
 
   canyonRimD(s) {
-    return 24 + 5 * Math.sin(s * 0.0091 + 0.7) + 3 * Math.sin(s * 0.023);
+    return 8 + 3 * Math.sin(s * 0.0091 + 0.7) + 2 * Math.sin(s * 0.023);
   }
 
   /** Lateral distance beyond the lip (right side) of the canyon river centre. */
   riverD(s) {
-    return this.canyonRimD(s) + 150 + 34 * Math.sin(s * 0.0062 + 2.1) + 12 * Math.sin(s * 0.017);
+    return this.canyonRimD(s) + 135 + 34 * Math.sin(s * 0.0062 + 2.1) + 12 * Math.sin(s * 0.017);
   }
 
   canyonDepth(s) {
@@ -221,7 +221,7 @@ export class HeightModel {
     // Sky-chasm gaps: an open trench between the walls.
     if (gap > 0) {
       const inner = 1 - smoothstep(wallD - 3, wallD + 1.5, d);
-      h = lerp(h, -150 * gap, gap * inner);
+      h = lerp(h, -260 * gap, gap * inner);
     }
     return h;
   }
@@ -235,9 +235,11 @@ export class HeightModel {
       h += smoothstep(30, 400, d) * (120 + 60 * fbm(sx / 300, 1.3, 2));
       h += ridged(sx / 200, d / 180 + 6.6, 4) * 90 * smoothstep(90, 400, d);
     } else {
+      // Right: the valley falls away toward the glacier; a low moraine ridge closes it so the far
+      // alpenglow range (vista) stands clear behind it instead of being hidden by a near wall.
       h = Math.min(d, 26) * 0.2;
       h -= 135 * smoothstep(50, 330, d);
-      h += (330 + 80 * fbm(sx / 260, 3.3, 2)) * smoothstep(390, 650, d) * (0.6 + 0.6 * ridged(sx / 210, d / 200, 3));
+      h += (150 + 50 * fbm(sx / 260, 3.3, 2)) * smoothstep(400, 650, d) * (0.6 + 0.5 * ridged(sx / 210, d / 200, 3));
       h += ridged(sx / 120, d / 110 + 3.7, 3) * 30 * smoothstep(40, 200, d) * (1 - smoothstep(250, 360, d));
     }
     h += smoothstep(0.2, 0.55, fbm(sx / 40, d / 32 + 3.3, 3)) * (6 + 8 * fbm(sx / 15, d / 15, 2)) * smoothstep(6, 20, d) * (1 - smoothstep(110, 200, d));
