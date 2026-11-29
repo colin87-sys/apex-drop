@@ -21,6 +21,7 @@ import { FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } fr
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { RIFT_PHASE1 } from './planner.js';
+import { railU, railH, railT } from './rails.js';
 
 const RIFT_GLIDE = RIFT_PHASE1.glide;
 
@@ -861,8 +862,11 @@ export class ApexGame {
   }
 
   _railUAt(feat, s) {
-    const t = clamp((s - feat.s) / feat.length, 0, 1);
-    return feat.u + Math.sin(t * Math.PI) * feat.kinkU;
+    return railU(feat, railT(feat, s));
+  }
+
+  _railHAt(feat, s) {
+    return railH(feat, railT(feat, s));
   }
 
   _enterRail(feat) {
@@ -873,7 +877,7 @@ export class ApexGame {
     this.railSwitchCount = 0;
     const names = GRIND_NAMES[this.vehicle] || GRIND_NAMES.board;
     this.railGrindName = names[Math.floor(this.s) % names.length];
-    this.h = feat.height;
+    this.h = this._railHAt(feat, this.s);
     this.vy = 0;
     this.spinDeg = 0;
     this.flipDeg = 0;
@@ -895,7 +899,7 @@ export class ApexGame {
     const railU = this._railUAt(feat, this.s);
     this.u += (railU - this.u) * Math.min(1, dt * 20);
     this.vu = 0;
-    this.h = feat.height;
+    this.h = this._railHAt(feat, this.s);
     this.railGrindDist += ds;
 
     // Grinding feeds Boost, APEX & continuous style points!
@@ -1231,8 +1235,8 @@ export class ApexGame {
             this.vy < 2.2 &&
             this.s >= feat.s - 2.0 &&
             Math.abs(this.u - railU) < snapWidth &&
-            this.h <= feat.height + 1.9 &&
-            this.h >= feat.height - 1.3
+            this.h <= this._railHAt(feat, this.s) + 1.9 &&
+            this.h >= this._railHAt(feat, this.s) - 1.3
           ) {
             this._awardAirTrick('clean');
             this._enterRail(feat);
@@ -1902,8 +1906,9 @@ export class ApexGame {
           if (relS > -30 && relS < 180) {
             for (let fIdx = 0; fIdx < this.course.features.length; fIdx++) {
               const feat = this.course.features[fIdx];
-              if (r.s >= feat.s && r.s <= feat.sEnd && Math.abs(r.u - feat.u) < 3.2) {
-                if (feat.type === 'rail') targetH = feat.height;
+              const fu = feat.type === 'rail' ? this._railUAt(feat, r.s) : feat.u;
+              if (r.s >= feat.s && r.s <= feat.sEnd && Math.abs(r.u - fu) < 3.2) {
+                if (feat.type === 'rail') targetH = this._railHAt(feat, r.s);
                 else if (feat.type === 'kicker') {
                   const t = clamp((r.s - feat.s) / feat.length, 0, 1);
                   targetH = t * t * feat.lipHeight;

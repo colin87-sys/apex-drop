@@ -15,6 +15,8 @@ import {
   createWoodTexture,
 } from './textures.js';
 
+import { railU, railH } from '../sim/rails.js';
+
 const SLICE_COUNT = 96;
 const SLICE_STEP = 4.5; // covers ~432m lengthwise smoothly!
 const CROSS_U = [
@@ -836,10 +838,13 @@ export class MountainWorld {
     const startPos = this.terrain.toWorld(feat.s, feat.u, 0);
     const slopePitch = Math.atan2(this.terrain.baseYSlope(feat.s), 1);
 
-    // Overhead high-contrast Festival Truss Gantry at entry of EVERY lane so 3 choices read from 130m away!
-    const arch = this._buildArch(this.banners[feat.type], feat.color, 6.2, 6.4);
-    arch.position.set(startPos.x, startPos.y, startPos.z + 2.5);
-    g.add(arch);
+    // Overhead high-contrast Festival Truss Gantry at entry of every fork lane and every line's
+    // first feature, so choices read from 130 m away (later pieces of a jib line stay clean)
+    if (!feat.line || feat.lineStart) {
+      const arch = this._buildArch(this.banners[feat.type], feat.color, 6.2, 6.4);
+      arch.position.set(startPos.x, startPos.y, startPos.z + 2.5);
+      g.add(arch);
+    }
 
     if (feat.type === 'rail') {
       // Glowing cyan chevron lead-in strip
@@ -848,45 +853,66 @@ export class MountainWorld {
       strip.position.set(startPos.x, startPos.y + 0.14, startPos.z + 4.5);
       g.add(strip);
 
-      // Curved double-kink steel park rail built cleanly along the mountain slope!
+      // Park rail or box along its shape (straight, kink, C-arc, S, down-flat-down, rainbow)
       const pts = [];
-      const segs = 14;
+      const segs = Math.max(8, Math.round(feat.length / 2.2));
+      const postEvery = Math.max(2, Math.round(segs / Math.max(2, Math.round(feat.length / 7))));
       for (let i = 0; i <= segs; i++) {
         const t = i / segs;
         const rs = feat.s + t * feat.length;
-        const ru = feat.u + Math.sin(t * Math.PI) * feat.kinkU;
-        const wp = this.terrain.toWorld(rs, ru, feat.height);
+        const rh = railH(feat, t);
+        const wp = this.terrain.toWorld(rs, railU(feat, t), rh);
         pts.push(new THREE.Vector3(wp.x, wp.y, wp.z));
 
         // Support stanchions with steel base plates along the rail
-        if (i % 3 === 0) {
+        if (!feat.box && (i % postEvery === 0 || i === segs)) {
           const post = new THREE.Mesh(this.geos.unitBox, this.postMat);
-          post.scale.set(0.28, feat.height + 0.8, 0.28);
-          post.position.set(wp.x, wp.y - feat.height * 0.5, wp.z);
+          post.scale.set(0.28, rh + 0.8, 0.28);
+          post.position.set(wp.x, wp.y - rh * 0.5, wp.z);
           post.castShadow = true;
           g.add(post);
 
           const foot = new THREE.Mesh(this.geos.unitBox, this.steelBraceMat);
           foot.scale.set(0.68, 0.14, 0.68);
-          foot.position.set(wp.x, wp.y - feat.height - 0.02, wp.z);
+          foot.position.set(wp.x, wp.y - rh - 0.02, wp.z);
           g.add(foot);
         }
       }
       const curve = new THREE.CatmullRomCurve3(pts);
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.24, 8, false), this.railCyanMat);
-      tube.castShadow = true;
-      g.add(tube);
+      if (feat.box) {
+        // Jib box: a wide flat-topped slab following the line, skirted to the snow
+        for (let i = 0; i < segs; i++) {
+          const a = pts[i];
+          const b2 = pts[i + 1];
+          const slab = new THREE.Mesh(this.geos.unitBox, this.containerMats[Math.abs(feat.id || 0) % this.containerMats.length]);
+          const len = a.distanceTo(b2);
+          const hgt = railH(feat, (i + 0.5) / segs);
+          slab.scale.set(1.5, hgt, len + 0.05);
+          slab.position.set((a.x + b2.x) / 2, (a.y + b2.y) / 2 - hgt / 2, (a.z + b2.z) / 2);
+          slab.lookAt(b2.x, b2.y - hgt / 2, b2.z);
+          slab.castShadow = true;
+          g.add(slab);
+        }
+        const top = new THREE.Mesh(new THREE.TubeGeometry(curve, segs * 2, 0.12, 6, false), this.railCyanMat);
+        g.add(top);
+      } else {
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, segs * 2, 0.24, 8, false), this.railCyanMat);
+        tube.castShadow = true;
+        g.add(tube);
+      }
 
-      // Shredders-style corrugated graffiti shipping container bonk base under middle of rail!
-      const midS = feat.s + feat.length * 0.45;
-      const midWp = this.terrain.toWorld(midS, feat.u + feat.kinkU * 0.9, 0.72);
-      const cMat = this.containerMats[Math.abs(feat.id || Math.round(feat.s)) % this.containerMats.length];
-      const container = new THREE.Mesh(this.geos.containerBox, cMat);
-      container.position.set(midWp.x, midWp.y, midWp.z);
-      container.rotation.x = slopePitch;
-      container.castShadow = true;
-      container.receiveShadow = true;
-      g.add(container);
+      // Shredders-style corrugated graffiti shipping container bonk base under long straight rails
+      if (!feat.box && feat.length >= 24 && (!feat.shape || feat.shape === 'kink' || feat.shape === 'straight')) {
+        const midS = feat.s + feat.length * 0.45;
+        const midWp = this.terrain.toWorld(midS, railU(feat, 0.45) + (feat.shape === 'straight' ? 0 : 0), 0.72);
+        const cMat = this.containerMats[Math.abs(feat.id || Math.round(feat.s)) % this.containerMats.length];
+        const container = new THREE.Mesh(this.geos.containerBox, cMat);
+        container.position.set(midWp.x, midWp.y, midWp.z);
+        container.rotation.x = slopePitch;
+        container.castShadow = true;
+        container.receiveShadow = true;
+        g.add(container);
+      }
     } else if (feat.type === 'kicker') {
       // Sculpted Mega Kicker ramp mesh following curved quadratic lip profile!
       const steps = 10;

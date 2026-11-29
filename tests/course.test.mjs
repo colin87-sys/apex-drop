@@ -138,6 +138,7 @@ test('Designed jumps land in the sweet spot anywhere in their speed band, and gr
       g.consumeEvents();
       if (g.mode === 'air') launched = true;
       if (launched && g.mode === 'ground') return g.lastLandingGrade;
+      if (launched && g.mode === 'rail') return 'rail'; // overshot onto the chained jib
     }
     return 'none';
   };
@@ -153,7 +154,7 @@ test('Designed jumps land in the sweet spot anywhere in their speed band, and gr
       }
       // Far too fast overshoots the landing; that is graded, not hidden
       const fast = fly(seed, j, Math.min(95, j.band[1] + 22), veh);
-      assert.ok(['deep', 'flat'].includes(fast), `overspeed on ${j.size} should land deep or flat, got ${fast}`);
+      assert.ok(['deep', 'flat', 'rail'].includes(fast), `overspeed on ${j.size} should land deep or flat, got ${fast}`);
     }
   }
   assert.ok(checked >= 24, `checked ${checked} band landings`);
@@ -232,4 +233,62 @@ test('The Rift: hands-off flight holds the glide line, and the thermal is a boun
     assert.ok(t.peak > 22 && t.peak < 38, `thermal lifts to the high line (peak ${t.peak.toFixed(1)} m)`);
     assert.ok(t.clr[t.clr.length - 1] < 18, `back on the glide line by the Out (${t.clr[t.clr.length - 1].toFixed(1)} m)`);
   }
+});
+
+test('Chains: a landing rolls into its jib, and jib lines link piece to piece', async () => {
+  const { railU, railT } = await import('../src/sim/rails.js');
+  const follow = (g, pieces) => {
+    const nxt = pieces.find((r) => r.sEnd > g.s + 2) || pieces[pieces.length - 1];
+    const tu = railU(nxt, railT(nxt, Math.max(nxt.s, g.s)));
+    return { steer: Math.max(-1, Math.min(1, (tu - g.u) * 0.5)) };
+  };
+  let lines = 0;
+  let pieces = 0;
+  let hit = 0;
+  let chains = 0;
+  let chained = 0;
+  const shapes = new Set();
+  const lengths = [];
+  for (const [seed, lap] of [[1337, 0], [229, 0], [77, 0], [4242, 0], [1337, 1], [77, 1]]) {
+    const plan = new ApexGame({ seed }).terrain.planner.plan(lap);
+    const rails = plan.features.filter((f) => f.type === 'rail' && f.line);
+    for (const r of rails) {
+      shapes.add(r.shape);
+      lengths.push(r.length);
+    }
+    const groups = [];
+    for (const r of rails) {
+      if (r.lineStart) groups.push([r]);
+      else if (groups.length) groups[groups.length - 1].push(r);
+    }
+    for (const line of groups) {
+      const veh = line[0].biomeId === 'sunset' ? 'ski' : 'board';
+      // Chained lines: ride the jump before it at its band centre
+      const jump = plan.jumps.find((j) => j.landEnd < line[0].s && line[0].s - j.landEnd < 80 && Math.abs(j.u - line[0].u) < 0.1);
+      const g = new ApexGame({ seed, vehicle: veh });
+      g.s = jump ? jump.rampS - 3 : line[0].s - 40;
+      g.u = jump ? jump.u : line[0].u;
+      const v = jump ? (jump.band[0] + jump.band[1]) / 2 : 50;
+      g.speed = v;
+      g.course.update(g.s);
+      const got = new Set();
+      for (let i = 0; i < 60 * 10 && g.s < line[line.length - 1].sEnd + 5; i++) {
+        g.step(TICK, follow(g, line));
+        if (g.s < line[0].s) g.speed = Math.max(g.speed, v * 0.97);
+        for (const e of g.consumeEvents()) if (e.type === 'railStart') got.add(e.feature.id);
+      }
+      lines++;
+      pieces += line.length;
+      hit += line.filter((r) => got.has(r.id)).length;
+      if (jump) {
+        chains++;
+        if (got.has(line[0].id)) chained++;
+      }
+    }
+  }
+  assert.ok(lines >= 6, `jib lines in the first laps (${lines})`);
+  assert.ok(hit >= pieces * 0.9, `a rider on the line links its pieces (${hit}/${pieces})`);
+  assert.ok(chains >= 3 && chained === chains, `landings roll into their jib (${chained}/${chains})`);
+  assert.ok(shapes.size >= 4, `rail shapes vary (${[...shapes]})`);
+  assert.ok(Math.max(...lengths) - Math.min(...lengths) >= 16, `rail lengths vary (${Math.min(...lengths)}-${Math.max(...lengths)} m)`);
 });

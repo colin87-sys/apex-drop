@@ -7,6 +7,7 @@
 // terrain and the course window need. Nothing here depends on the player, frame rate or
 // update order, so all 64 clients in a room build identical courses from the room seed.
 
+import { railU } from './rails.js';
 import { BIOMES, FEATURE_TYPES, TICK, TRACK, ZONES } from './constants.js';
 import { rngFor } from './rng.js';
 import { PieceBuilder, Profile } from './profile.js';
@@ -429,13 +430,9 @@ class BiomeCtx {
     this.hold(len, 0);
     const side = this.rng.sign();
     if (this.id === 'alpine') {
-      // Rail/box garden on a bench: alternating sides, short jibs
-      for (let i = 0; i < n; i++) {
-        const fs = s + lead + i * spacing;
-        const u = (i % 2 === 0 ? 1 : -1) * side * 6.5;
-        const rail = this.feature('rail', fs, u, { length: 20, sEnd: fs + 20, height: 1.1, width: 3.8, intensity: 0.38 });
-        this.out.features.push(rail);
-      }
+      // Jib line on a bench: rails and boxes of mixed length and shape on one line, linked by
+      // air transfers (0.2-0.35 s gaps) and short ride-ons, stepping a little side to side
+      this.jibLine(s + lead, side * this.rng.pick([0, 3.5, 6.5]), target - 24, { maxPieces: 5 });
     } else if (this.id === 'canyon') {
       // Whoops: tight dirt roller train (bike pump terrain)
       for (let i = 0; i < n + 1; i++) this.miniKicker(s + lead + i * spacing * 0.8, 0, { lipHeight: 1.4, launchVy: 9.5, length: 8, width: 7.5, intensity: 0.3, noHazard: true });
@@ -531,7 +528,11 @@ class BiomeCtx {
       last = this.jump(spec, sizes[i], u, this.design.approach, {});
       first = false;
     }
-    if (last) this.anchor('parkLine', 'jumpLine', last.rampS, u, last.landEnd - last.rampS);
+    if (last) {
+      this.anchor('parkLine', 'jumpLine', last.rampS, u, last.landEnd - last.rampS);
+      // the line's last landing rolls straight into a jib
+      this.afterLanding(last, target, true);
+    }
     if (this.cursor < target) this.hold(target - this.cursor, 0.03);
   }
 
@@ -741,30 +742,105 @@ class BiomeCtx {
   /** After a landing: the chained feature on the landing's exit line, then fill to target. */
   afterLanding(jump, target, chain) {
     const v = this.v();
-    const chainS = jump.exitS + this.rng.range(0.8, 1.3) * v - 26; // 0.8-1.3 s after touchdown transition
-    if (chain && chainS < target - 30) {
-      // flat bench under the chained feature
-      const len = Math.max(0, target - this.cursor);
-      this.hold(len, 0.06);
+    // The chained piece sits on the landing's exit line 0.45-0.65 s after a sweet-spot touchdown,
+    // close enough to ride straight onto without re-setting (Burton/park lines: land, then the
+    // next feature as soon as you're settled), and never on the landing slope itself
+    const chainS = Math.max(jump.landEnd + 8, jump.targetS + this.rng.range(0.45, 0.65) * v);
+    // A chain may run past the phrase's time budget (the next phrase starts where it ends),
+    // but never past the biome: the landing always gets its follow-up when there is room
+    const until = Math.min(this.end - 14, Math.max(target - 20, chainS + 1.5 * v));
+    if (chain && chainS + 40 < until) {
+      // flat bench under the chained features (laid once the chain's end is known)
+      let end = chainS;
       if (this.id === 'alpine' || (this.id === 'sunset' && this.rng.chance(0.5))) {
-        const rail = this.feature('rail', chainS, jump.u, { length: 26, sEnd: chainS + 26, height: 1.0, width: 4.0, intensity: BEAT_INTENSITY.jib, chained: true });
-        this.out.features.push(rail);
+        end = this.jibLine(chainS, jump.u, until, { maxPieces: this.id === 'alpine' ? 3 : 2, chained: true, first: { maxLen: 30 } });
       } else if (this.id === 'canyon') {
         if (this.rng.chance(0.5)) {
           const pipe = this.feature('pipe', chainS, jump.u <= 0 ? -9 : 9, { intensity: BEAT_INTENSITY.jib, chained: true });
           this.out.features.push(pipe);
+          end = pipe.sEnd;
         } else {
           const smash = this.feature('smash', chainS, jump.u, { intensity: 0.5, chained: true });
           this.out.features.push(smash);
+          end = smash.sEnd;
+          // a dirt hip right off the crate line keeps the combo going
+          const hipS = end + this.rng.range(0.35, 0.5) * v;
+          if (hipS + 9 < until) {
+            this.miniKicker(hipS, jump.u, { lipHeight: 1.8, launchVy: 12.5, length: 9, width: 6.5, intensity: BEAT_INTENSITY.pop, noHazard: true, chained: true });
+            end = hipS + 9;
+          }
         }
       } else {
         const pipe = this.feature('pipe', chainS, jump.u <= 0 ? -8 : 8, { intensity: BEAT_INTENSITY.jib, chained: true });
         this.out.features.push(pipe);
+        end = pipe.sEnd;
       }
-      this.segment('chain', chainS - 4, chainS + 30, BEAT_INTENSITY.jib);
+      this.hold(Math.max(0, Math.min(this.end, Math.max(target, end + 12)) - this.cursor), 0.06);
+      this.segment('chain', chainS - 4, end + 4, BEAT_INTENSITY.jib);
     } else if (this.cursor < target) {
       this.hold(target - this.cursor, 0.04);
     }
+  }
+
+  /**
+   * Rail or box with a shape and length picked for the biome (park variety: short boxes,
+   * long flat bars, C-arcs, S-rails, down-flat-downs, rainbows).
+   */
+  railPiece(s, u, extra = {}) {
+    const r = this.rng;
+    const shapes = this.id === 'alpine'
+      ? ['straight', 'straight', 'arc', 'arc', 's', 'dfd', 'rainbow', 'kink']
+      : ['straight', 'arc', 'arc', 'dfd', 'rainbow'];
+    const shape = extra.shape || r.pick(shapes);
+    const lens = { straight: [12, 44], kink: [22, 36], arc: [18, 34], s: [26, 40], dfd: [24, 36], rainbow: [14, 22] }[shape];
+    let length = Math.round(r.range(lens[0], Math.min(lens[1], extra.maxLen || 99)));
+    length = Math.max(lens[0], length);
+    const box = shape === 'straight' && r.chance(0.45);
+    const piece = {
+      shape, length, sEnd: s + length, box,
+      height: box ? r.range(0.7, 0.9) : shape === 'rainbow' ? 0.9 : r.range(1.0, 1.3),
+      width: box ? 4.4 : 3.8,
+      curve: shape === 'arc' ? r.sign() * r.range(2.5, 4.5) : shape === 's' ? r.sign() * r.range(1.8, 2.8) : 0,
+      rise: shape === 'rainbow' ? r.range(0.9, 1.4) : 0,
+      kinkU: shape === 'kink' ? r.range(-1.3, 1.3) : 0,
+      intensity: BEAT_INTENSITY.jib,
+    };
+    const { maxLen, ...rest } = extra;
+    const feat = this.feature('rail', s, u, { ...piece, ...rest });
+    this.out.features.push(feat);
+    return feat;
+  }
+
+  /**
+   * Jib line: pieces on one line, each linked to the next by an air transfer (10-18 m gap, the
+   * rail-exit hop lands on it) or a short ride-on (0.45-0.6 s), with small side steps the
+   * transfer magnet covers. Returns the s where the line ends.
+   */
+  jibLine(s, u, until, opts = {}) {
+    const v = this.v();
+    const r = this.rng;
+    let x = s;
+    let lineU = u;
+    let n = 0;
+    const max = opts.maxPieces || 4;
+    while (n < max) {
+      const room = until - x;
+      if (room < 14) break;
+      const first = n === 0 ? opts.first || {} : {};
+      const feat = this.railPiece(x, lineU, {
+        maxLen: Math.min(first.maxLen || 99, room - 2), line: true, lineStart: n === 0, ...(opts.chained ? { chained: true } : {}),
+      });
+      n++;
+      x = feat.sEnd;
+      const endU = railU(feat, 1);
+      // next piece: transfer (hop across) or ride-on, stepping up to 3 m sideways
+      const transfer = r.chance(0.55);
+      const gap = transfer ? r.range(10, 18) : r.range(0.45, 0.6) * v;
+      lineU = Math.max(-11, Math.min(11, endU + (transfer ? r.range(-3, 3) : r.range(-1.5, 1.5))));
+      if (x + gap + 14 > until) break;
+      x += gap;
+    }
+    return x;
   }
 
   feature(type, s, u, extra = {}) {
@@ -790,17 +866,21 @@ class BiomeCtx {
     }
     if (type === 'smash') {
       const crates = [];
-      for (let i = 0; i < 4; i++) {
-        crates.push({ id: this.id_(), s: s + 7 + i * 8.5, u: u + (i % 2 === 0 ? -0.4 : 0.4), smashed: false, isRepairShard: i === 3 });
+      const n = extra.fork ? 4 : this.rng.int(3, 6);
+      const gap = this.rng.range(7, 9);
+      for (let i = 0; i < n; i++) {
+        crates.push({ id: this.id_(), s: s + 7 + i * gap, u: u + (i % 2 === 0 ? -0.4 : 0.4), smashed: false, isRepairShard: i === n - 1 });
       }
-      return { ...base, length: 38, sEnd: s + 38, width: 5.2, crates, ...extra };
+      const length = Math.round(7 + (n - 1) * gap + 6);
+      return { ...base, length, sEnd: s + length, width: 5.2, crates, ...extra };
     }
     // pipe (star quarter wall / wallride)
+    const pipeLen = extra.fork ? 34 : Math.round(this.rng.range(24, 46));
     const stars = [];
     for (let i = 0; i < 3; i++) {
-      stars.push({ id: this.id_(), s: s + 8 + i * 10, u: u + (laneIdx === 0 ? -1.2 : laneIdx === 2 ? 1.2 : 0), h: 3.1 + (i === 1 ? 0.7 : 0), collected: false });
+      stars.push({ id: this.id_(), s: s + pipeLen * (0.24 + i * 0.29), u: u + (laneIdx === 0 ? -1.2 : laneIdx === 2 ? 1.2 : 0), h: 3.1 + (i === 1 ? 0.7 : 0), collected: false });
     }
-    return { ...base, length: 34, sEnd: s + 34, width: 5.6, wallSide: u < 0 ? -1 : 1, stars, ...extra };
+    return { ...base, length: pipeLen, sEnd: s + pipeLen, width: 5.6, wallSide: u < 0 ? -1 : 1, stars, ...extra };
   }
 
   tripleFork(s, hero) {
