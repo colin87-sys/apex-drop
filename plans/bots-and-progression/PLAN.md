@@ -297,11 +297,12 @@ botSkill   = traitValue × skillScale            (rivals: their ladder traits; o
 
 ### 8.1 Finish line (recommended, choice C1)
 
-- Mass Drop gets a finish after a whole number of mountain laps. Phase 1 (840 m biomes, 3,360 m lap): **3 laps, 10.1 km**, about 1:57 at the `racer` pace and 2:32 at the `cruiser` pace. After the course plan's phase 2 (lap about 6,600 m): 2 laps.
-- `RACE` block in `constants.js`: `laps`, `finishS`, `finalStretchFrac: 0.2`. HUD: a progress bar with your dot and the rivals' dots, and "FINAL STRETCH" at 80%.
+- The run stays a single point-to-point descent. A "lap" here is not a circuit: today the mountain already repeats its four biomes every 3,360 m (Snowpark, Canyon, Sky-Chasm, Sunset, then Snowpark again), with fresh features from the seed and +4.5 m/s cruise per cycle (`PHYSICS.tierSpeedBonus`). The plan calls one pass through all four biomes a **cycle**.
+- Mass Drop gets a finish after a whole number of cycles, so every race visits every biome and ends at the bottom of a Sunset section (the stadium is a natural finish). Phase 1 (840 m biomes, 3,360 m cycle): **3 cycles, 10.1 km**, about 1:57 at the `racer` pace and 2:32 at the `cruiser` pace. After the course plan's phase 2 (cycle about 6,600 m): 2 cycles. If repeating biomes feels wrong, the alternative is **1 long cycle** (each biome visited once, about 1:45 after phase 2), at the cost of a shorter race until phase 2 lands.
+- `RACE` block in `constants.js`: `cycles`, `finishS`, `finalStretchFrac: 0.2`. HUD: a progress bar with your dot and the rivals' dots, and "FINAL STRETCH" at 80%.
 - At the finish the player crosses an arch (course anchor `finish`), rides a 6 s slow-motion run-out while the rest of the top 10 finish, then the results. Bots that haven't finished are placed by distance after the run-out (no waiting for filler).
 - **Wipeouts in a race don't eliminate** (choice C2): shields still absorb hits and give their bonus, but at 0 shields a wipeout costs time (about 2 s) instead of ending the run. Endless mode keeps today's shield rule.
-- **Endless** stays as its own mode ("ENDLESS DROP") with today's rules, and adds standings checkpoints every lap so position still means something there.
+- **Endless** stays as its own mode ("ENDLESS DROP") with today's rules, and adds standings checkpoints at the end of every cycle so position still means something there.
 
 ### 8.2 Results that reward the race and the riding
 
@@ -406,7 +407,7 @@ Per race, appended to a ring buffer of the last 50 races in localStorage, export
 | Thread | We need | We give |
 |---|---|---|
 | Vehicle handling (PR #6) | `paceTarget` extracted as the single speed formula; tuck, pedal, pump, grade term exposed as state flags so bots can set them; their final Nitro economy | A harness that shows Nitro uptime (today 83%). Recommendation for them: aim for 40 to 60% so Nitro is a decision; bots will match whatever they pick |
-| Course redesign (PR #7) | Ghost lines per segment, B-lines, swap gates, segment-indexed feature and obstacle lists, `course.anchors` (we add `finish`), design speed per segment for medal times | Bots that follow ghost lines (their 7.4), a finish line anchor request, and race length in laps |
+| Course redesign (PR #7) | Ghost lines per segment, B-lines, swap gates, segment-indexed feature and obstacle lists, `course.anchors` (we add `finish`), design speed per segment for medal times | Bots that follow ghost lines (their 7.4), a finish line anchor request, and race length in biome cycles |
 | AAA visual (PR #3, WS9 remote riders) | Rivals and nemesis drawn within the remote-rider tiers; one atlas draw for up to 5 name tags; wipeout and swap flashes for bots within view use the existing pooled effects | No new meshes. Rival outfits are existing sets and colourways |
 | Outfits (PR #2, PR #5) | Append-only `COLOURWAYS`; new trails and tag frames are data | A reward catalogue (`roster.json` rewards, section 9.4) |
 
@@ -416,7 +417,7 @@ Per race, appended to a ring buffer of the last 50 races in localStorage, export
 
 | # | Choice | Recommendation |
 |---|---|---|
-| C1 | Give Mass Drop a finish line (3 laps, about 2 to 2.5 min) and keep Endless as its own mode, or keep Mass Drop endless with lap checkpoints | **Finish line.** "1st" only means something if the race ends |
+| C1 | Give Mass Drop a finish line (3 biome cycles, about 2 to 2.5 min, or 1 long cycle after course phase 2) and keep Endless as its own mode, or keep Mass Drop endless with checkpoints at the end of each cycle | **Finish line.** "1st" only means something if the race ends |
 | C2 | In a race, a wipeout at 0 shields costs time instead of ending the run | **Yes.** Endless keeps today's rule |
 | C3 | Difficulty: Auto by default with Chill, Pro and Apex overrides | **Yes** |
 | C4 | Keep every current outfit free; rewards are new colourways, trails, titles and tag frames | **Yes.** Locking free things feels bad |
