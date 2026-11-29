@@ -21,7 +21,17 @@ import {
   loadMergedAssetBuckets,
 } from './wearables.js';
 
+import { animV2Enabled } from './anim/flags.js';
+import { toyRidersEnabled } from './toy/catalog.js';
+import { RiderRig } from './rider.js';
+import { VEHICLE_GRABS } from '../sim/tricks.js';
+
 const HERO_POOL_SIZE = 8;
+// ?anim=2: the nearest bots are full toy riders on the new animator (same rig, clips and stance as the player);
+// beyond ANIM_FULL_RATE_DIST metres they animate at half rate
+const ANIM_HEROES = 6;
+const ANIM_FULL_RATE_DIST = 20;
+const BOT_GRABS = VEHICLE_GRABS;
 const MAX_INSTANCES = 64;
 
 const DEFAULT_PALETTES = [
@@ -83,6 +93,10 @@ export class RivalPackView {
 
     // Tier 2: 4 GPU-Instanced draw calls for ALL remaining visible pack bots (up to 64!)
     this._initInstancedPack();
+
+    // ?anim=2 hero riders (created on first use), one proxy game state each
+    this.animHeroes = animV2Enabled() && toyRidersEnabled() ? [] : null;
+    this._animFrame = 0;
 
     // Reusable scratch objects (zero per-frame GC allocation)
     this._dummy = new THREE.Object3D();
@@ -444,6 +458,59 @@ export class RivalPackView {
     return tex;
   }
 
+  /** ?anim=2: pose hero slot i's toy rider from a bot record (bots have no sim events: the animator infers them). */
+  _updateAnimHero(i, r, outfit, veh, game, dt, distSq, downed) {
+    let hero = this.animHeroes[i];
+    if (!hero) {
+      const rig = new RiderRig(this.scene, { outfit: normalizeOutfit(outfit), vehicle: veh });
+      rig.root.visible = false;
+      hero = this.animHeroes[i] = { rig, outfitKey: '', g: this._newBotGame(), id: null };
+    }
+    const { rig, g } = hero;
+    const key = `${outfit.head}|${outfit.top}|${outfit.bottom}|${outfit.feet}|${outfit.colourway}`;
+    if (key !== hero.outfitKey) { hero.outfitKey = key; rig.setOutfit(normalizeOutfit(outfit)); }
+    if (!rig.toy?.ready) { rig.root.visible = false; rig.shadow.visible = false; return false; }
+    const h = r.h || 0;
+    const inAir = h > 0.35 || r.mode === 'air';
+    g.terrain = game.terrain; g.s = r.s; g.u = r.u; g.h = h; g.time = game.time || 0;
+    g.vehicle = veh;
+    g.mode = downed ? 'wipeout' : r.mode === 'rail' ? 'rail' : inAir ? 'air' : 'ground';
+    g.wipeoutT = downed ? Math.min(0.85, r.downedT) : 0;
+    g.speed = r.speed || 35; g.vy = r.vy || 0;
+    const steer = typeof r.steer === 'number' ? r.steer : Math.max(-1, Math.min(1, (r.vu || 0) / 12));
+    g.steerSmooth += (steer - g.steerSmooth) * Math.min(1, dt * 10);
+    g.carveIntensity = Math.min(1, Math.abs(g.steerSmooth));
+    g.boosting = Boolean(r.boosting);
+    g.wingPitch = Math.max(-1, Math.min(1, -(r.vy || 0) * 0.05));
+    // bots grab on big airs: a stable pick per bot from its vehicle's trick list
+    const list = BOT_GRABS[veh] || BOT_GRABS.board;
+    g.grabbing = inAir && h > 1.6 && (r.vy || 0) < 4;
+    g.grabObj = list[(Number(r.id) || 0) % list.length];
+    if (hero.id !== r.id) { hero.id = r.id; g.steerSmooth = steer; }
+    // LOD: half-rate beyond 20 m
+    const far = distSq > ANIM_FULL_RATE_DIST * ANIM_FULL_RATE_DIST;
+    if (!far || (this._animFrame + i) % 2 === 0) rig.update(g, far ? dt * 2 : dt);
+    rig.root.visible = true;
+    rig.shadow.visible = false;
+    return true;
+  }
+
+  _newBotGame() {
+    return {
+      terrain: null, s: 0, u: 0, h: 0, mode: 'ground', vehicle: 'board', speed: 35, time: 0, vy: 0,
+      crouchCharge: 0, carveIntensity: 0, steerSmooth: 0, boosting: false, apexActiveT: 0, wingPitch: 0, wingFlareBurstT: 0,
+      uberInAir: false, grabbing: false, grabObj: null, railSwitchCount: 0, fakieYaw: 0, manualing: false, spinDeg: 0, flipDeg: 0,
+      swapFlashT: 0, wipeoutT: 0, railGrindName: '', getVehicleSpec: () => ({ color: '#ffffff' }),
+    };
+  }
+
+  _hideAnimHero(i) {
+    const hero = this.animHeroes[i];
+    if (!hero) return;
+    hero.rig.root.visible = false;
+    hero.rig.shadow.visible = false;
+  }
+
   update(game, dt) {
     const rivals = (game && game.rivals) || [];
     const time = (game && game.time) || 0;
@@ -458,6 +525,7 @@ export class RivalPackView {
       this.instLegsHead.count = 0;
       this.instGear.count = 0;
       this.instWing.count = 0;
+      if (this.animHeroes) for (let i = 0; i < this.animHeroes.length; i++) this._hideAnimHero(i);
       return;
     }
 
@@ -633,6 +701,12 @@ export class RivalPackView {
         }
       }
 
+      // ?anim=2: the toy rider on the animator replaces this unit's procedural body (marker, name and shadow stay)
+      if (this.animHeroes) {
+        const animated = i < ANIM_HEROES && this._updateAnimHero(i, r, rivalOutfit, veh, game, stepDt, vis[i].distSq, downed);
+        unit.rotPivot.visible = !animated;
+      }
+
       if (chasm.inChasm) {
         unit.shadow.visible = false;
       } else {
@@ -642,6 +716,11 @@ export class RivalPackView {
         unit.shadow.scale.setScalar(0.85 + h * 0.05);
         unit.shadow.material.opacity = altFade * 0.58;
       }
+    }
+
+    if (this.animHeroes) {
+      for (let i = heroCount; i < this.animHeroes.length; i++) this._hideAnimHero(i);
+      this._animFrame++;
     }
 
     // 3. Render Tier 2: GPU-Instanced Pack LOD (all remaining visible bots in 4 draw calls!)
@@ -663,9 +742,12 @@ export class RivalPackView {
 
       this._tmpColor.set(r.color || DEFAULT_PALETTES[r.id % DEFAULT_PALETTES.length]);
 
+      // ?anim=2: snowboard bots stand across the board like the player
+      const stanceYaw = this.animHeroes && (r.vehicle || 'board') === 'board' ? -1.25 : 0;
+
       // Colored torso/jacket
       dummy.position.set(wp.x, baseY + (isWing ? 1.05 : 1.22), wp.z);
-      dummy.rotation.set(isWing ? -1.1 : -0.18, headingYaw, lean);
+      dummy.rotation.set(isWing ? -1.1 : -0.18, headingYaw + stanceYaw, lean);
       dummy.scale.set(1.18, 1.18, 1.18);
       dummy.updateMatrix();
       this.instTorso.setMatrixAt(instIdx, dummy.matrix);
@@ -673,7 +755,7 @@ export class RivalPackView {
 
       // Dark legs + helmet silhouette
       dummy.position.set(wp.x, baseY + (isWing ? 0.95 : 0.72), wp.z);
-      dummy.rotation.set(isWing ? -1.1 : 0, headingYaw, lean * 0.8);
+      dummy.rotation.set(isWing ? -1.1 : 0, headingYaw + stanceYaw, lean * 0.8);
       dummy.scale.set(1.15, 1.15, 1.15);
       dummy.updateMatrix();
       this.instLegsHead.setMatrixAt(instIdx, dummy.matrix);

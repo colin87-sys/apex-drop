@@ -862,6 +862,7 @@ window.__apexDrop = {
   chaseCam,
   progression,
   rider,
+  rivalsView,
   lobbyStage,
   lobbyUI,
   getState: () => uiState,
