@@ -159,7 +159,15 @@ export class ChaseCamera {
     const camX = riderPos.x + this.offsetX;
     const camZ = riderPos.z + this.offsetZ;
     const minCamY = this._minClearanceY(game, camX, camZ, riderPos, 2.35);
-    const camY = Math.max(riderPos.y + this.offsetY, minCamY);
+    let camY = Math.max(riderPos.y + this.offsetY, minCamY);
+    // Under the Rift's ice arch the camera stays below its underside (never inside the bridge)
+    const camS = Math.max(0, -camZ);
+    const archRift = game.mode === 'air' && game.terrain.riftAt ? game.terrain.riftAt(camS) : null;
+    const arch = archRift && archRift.arch;
+    if (arch && camS >= arch.s0 - 3 && camS <= arch.s1 + 3 && game.h < arch.bottom) {
+      const under = game.terrain.toDeckWorld(camS, camX - game.terrain.centerX(camS), arch.bottom - 1.2).y;
+      camY = Math.min(camY, Math.max(under, riderPos.y + 0.6));
+    }
 
     this.camera.position.set(camX + sx, camY + sy, camZ);
 

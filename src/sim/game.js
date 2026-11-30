@@ -1040,7 +1040,7 @@ export class ApexGame {
     const rift = this.terrain.riftAt(s);
     const a = rift && rift.arch;
     if (a) {
-      const under = a.bottom - 4;
+      const under = a.bottom - 8; // room for the chase camera under the arch too
       const smooth = (x) => x * x * (3 - 2 * x);
       let k = 0;
       if (s >= a.s0 - 90 && s < a.s0 - 20) k = smooth((s - (a.s0 - 90)) / 70);
