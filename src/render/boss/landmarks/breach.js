@@ -107,10 +107,10 @@ export default function breach(g, b, L) {
   const fin = this._put(g, this.cone, this.mats.shark, new THREE.Vector3(c.x, floorY + 1.8, c.z), 0.8, 3.4, 3.2);
   fin.userData.dynamic = true;
   const slabs = [];
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 10; i++) {
     const m = this._put(g, this.box, this.mats.ice, new THREE.Vector3(sp.x, floorY - 5, sp.z), 4 + (i % 3) * 1.5, 0.8, 3 + (i % 2) * 2.5);
     m.userData.dynamic = true;
-    const a = (i / 12) * Math.PI * 2;
+    const a = (i / 10) * Math.PI * 2;
     slabs.push({ m, vx: Math.cos(a) * (9 + (i % 4) * 3), vz: Math.sin(a) * (9 + (i % 3) * 3), vy: 18 + (i % 5) * 4 });
   }
 
@@ -119,11 +119,11 @@ export default function breach(g, b, L) {
   hole.userData.dynamic = true;
   hole.visible = false;
   const drops = [];
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 8; i++) {
     const m = this._put(g, this.sphere, FROST.splash, new THREE.Vector3(sp.x, floorY, sp.z), 2 + (i % 3), 2 + (i % 3), 2 + (i % 3));
     m.userData.dynamic = true;
     m.visible = false;
-    const a = (i / 10) * Math.PI * 2;
+    const a = (i / 8) * Math.PI * 2;
     drops.push({ m, vx: Math.cos(a) * 5, vz: Math.sin(a) * 5, vy: 14 + (i % 4) * 4 });
   }
 
