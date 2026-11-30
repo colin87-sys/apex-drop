@@ -26,6 +26,7 @@ export class BiomeKits {
     this.kits = [];
     this.byId = {};
     this.terrain = null;
+    this.lastGame = null;
     onBiomeAssets((id) => this._load(id));
   }
 
@@ -39,6 +40,9 @@ export class BiomeKits {
         this.byId[id] = kit;
         this.kits.push(kit);
         if (this.terrain) kit.setTerrain(this.terrain);
+        // WS8: a kit that arrives after this frame's update still queues its pieces now, so shot
+        // staging (settle) builds them before the capture
+        if (this.lastGame) kit.update(this.lastGame, 0);
       })
     );
   }
@@ -48,6 +52,7 @@ export class BiomeKits {
     for (const k of this.kits) k.setTerrain(terrain);
   }
   update(game, dt) {
+    this.lastGame = game;
     for (const k of this.kits) k.update(game, dt);
   }
   frame(frame) {
