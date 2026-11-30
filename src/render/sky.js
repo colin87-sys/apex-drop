@@ -1,6 +1,6 @@
 // APEX DROP — Dynamic Biome-Blended Alpine Sky Dome, Optical Sun Flare, Valley Cloud-Sea & Razor-Sharp Fractal Mountain Panorama
 
-import { vista } from './vista.js';
+import { flightSky, vista } from './vista.js';
 import * as THREE from 'three';
 import {
   createCloudSeaTexture,
@@ -420,7 +420,14 @@ export class SkyDome {
     // Keep sky centered on camera so horizon feels infinite!
     this.group.position.set(cameraPos.x, cameraPos.y - 25, cameraPos.z);
     // Boss run-ins open the valley: the ranges sink and flatten so the landmark peak stands clear
-    const vo = vista.open;
+    const fh = flightSky.hide;
+    const vo = fh > 0 ? Math.max(vista.open, fh) : vista.open;
+    if (this.cloudSea && (this._flightHide || 0) !== fh) {
+      // flight: the cloud sea fades out with the ranges (the flight brings its own, fixed in the world)
+      this._flightHide = fh;
+      this.cloudSeaMat.opacity = 0.65 * (1 - fh);
+      this.cloudSea.visible = fh < 0.999;
+    }
     if (this.mountainRing && this._vistaOpen !== vo) {
       this._vistaOpen = vo;
       const [inner, outer] = this.mountainRing.children;
@@ -490,6 +497,11 @@ export class SkyDome {
     // Sync scene lighting & fog cleanly
     if (fog) {
       blendColor(a.fogColor, b.fogColor, fog.color);
+      // flight: thinner haze so the valley and the far ranges read from the top of the cliff
+      if (fh > 0 || this._fogBase !== undefined) {
+        if (this._fogBase === undefined) this._fogBase = fog.density;
+        fog.density = this._fogBase * (1 - 0.5 * fh);
+      }
     }
     if (sunLight) {
       sunLight.color.copy(this.uniforms.uSunColor.value);

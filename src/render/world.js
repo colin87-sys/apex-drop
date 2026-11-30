@@ -17,6 +17,7 @@ import {
 
 import { railU, railH } from '../sim/rails.js';
 import { BossScenery } from './bossScenery.js';
+import { FlightScenery } from './flightScenery.js';
 
 const SLICE_COUNT = 96;
 const SLICE_STEP = 4.5; // covers ~432m lengthwise smoothly!
@@ -74,6 +75,7 @@ export class MountainWorld {
     this.recordArchDist = 0;
 
     this.bossScenery = null; // built on the first boss jump (plans/boss-jumps, ?boss=1)
+    this.flightScenery = null; // built when the course has a flight biome (plans/flight-paths, ?flight=1)
     this._initSharedMaterials();
     this._initSharedGeometries();
     this._initTerrainRibbon();
@@ -769,11 +771,53 @@ export class MountainWorld {
     col.needsUpdate = true;
     uv.needsUpdate = true;
     this.terrainGeo.computeVertexNormals();
+    if (this.flightScenery) this._hideRibbonSlices(baseSlice);
+  }
+
+  /** flight: drop the ribbon's quads inside the flight span (the flight terrain draws there). */
+  _hideRibbonSlices(baseSlice) {
+    const hr = this.flightScenery.hideRange;
+    let a = SLICE_COUNT;
+    let b = -1;
+    if (hr) {
+      for (let i = 0; i < SLICE_COUNT; i++) {
+        const s = (baseSlice + i) * SLICE_STEP;
+        if (s > hr[0] && s < hr[1]) {
+          if (i < a) a = i;
+          b = i;
+        }
+      }
+    }
+    const key = b < 0 ? 'none' : `${a}:${b}`;
+    if (key === this._ribbonHideKey) return;
+    this._ribbonHideKey = key;
+    const index = this.terrainGeo.index;
+    const arr = index.array;
+    let k = 0;
+    for (let i = 0; i < SLICE_COUNT - 1; i++) {
+      // a quad is hidden when either of its slices is inside the span
+      const hidden = b >= 0 && i + 1 >= a && i <= b;
+      for (let j = 0; j < CROSS_COUNT - 1; j++) {
+        const p = i * CROSS_COUNT + j;
+        if (hidden) {
+          arr[k++] = 0; arr[k++] = 0; arr[k++] = 0; arr[k++] = 0; arr[k++] = 0; arr[k++] = 0;
+        } else {
+          const q = p + 1;
+          const c = p + CROSS_COUNT;
+          const d = c + 1;
+          arr[k++] = p; arr[k++] = q; arr[k++] = d; arr[k++] = p; arr[k++] = d; arr[k++] = c;
+        }
+      }
+    }
+    index.needsUpdate = true;
   }
 
   /** Sync all streaming 3D course features, chasm rings, obstacles, pickups, slalom gates, mini-kickers, and scenery */
   update(game, dt) {
     this.beamNearFade.value = game.handling === 2 ? 1 : 0;
+    // flight: its own static terrain replaces the ribbon over the flight span (built ahead, in chunks)
+    if (this.terrain.flight && !this.flightScenery) this.flightScenery = new FlightScenery(this.root, this);
+    if (this.flightScenery) this.flightScenery.update(game, dt);
     this._updateTerrainRibbon(game.s);
     this._syncFeatures(game.course.features, game.time);
     this._syncChasms(game.course.chasmLaunchers, game.time);

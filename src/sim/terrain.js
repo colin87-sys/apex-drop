@@ -285,11 +285,12 @@ export class MountainTerrain {
     if (!this.flight) return base;
     const r = this.planAt(s).rift;
     if (!r || !r.flight || s < r.s0 - 60 || s > r.s1 + 60) return base;
-    // flight: flat for 40 m either side of the centre, rising gently beyond; blended in over 60 m
-    // before the lip and out over 60 m after touchdown
+    // flight: flat for 40 m either side of the centre, then rolling gently away (no berm, no
+    // channel: the lane is the open crest of the slope); blended in over 60 m before the lip and
+    // out over 60 m after touchdown
     const k = s < r.s0 ? smooth01((s - (r.s0 - 60)) / 60) : s > r.s1 ? smooth01(((r.s1 + 60) - s) / 60) : 1;
     const over = Math.max(0, Math.abs(u) - 40);
-    const flat = 0.0065 * over * over;
+    const flat = -0.002 * over * over;
     return base + (flat - base) * k;
   }
 

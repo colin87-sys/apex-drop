@@ -1,0 +1,420 @@
+// APEX DROP — flight biome scenery for the legacy renderer (plans/flight-paths/PLAN.md section 9).
+//
+// Owns everything the flight draws: one static terrain for the flight span (the cliff, the face,
+// the pull-out and the slipstream floor) that replaces the moving terrain ribbon there, and the
+// sky fade. Built in chunks while the rider is still far before the biome (at most one chunk per
+// frame, so nothing pops), removed behind the camera after touchdown. Deterministic: no random
+// numbers, every shape is a function of (s, u).
+
+import * as THREE from 'three';
+import { TRACK } from '../sim/constants.js';
+import { flightSky } from './vista.js';
+
+const OVERLAP = 30; // the flight terrain runs this far under the ribbon at each end
+const BLEND = 60; // the ribbon hides from here before the lip to here after touchdown
+const BUILD_AHEAD = 1500; // start building this far before the lip
+const DROP_BEHIND = 300; // remove this far after touchdown
+const CHUNK = 240; // metres of flight terrain per chunk (frustum culling per chunk)
+const LANE_U = [-60, -54, -48, -42, -36, -30, -24, -18, -12, -6, 0, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60];
+const WING_U = [56, 64, 74, 86, 100, 118, 140, 166, 196, 232, 274, 322, 400, 520, 680, 880, 1120, 1400, 1700];
+const VALLEY = 1500; // the valley floor runs on past touchdown (under the next biome's ribbon)
+const RANGE_U = 2300; // far ranges stand this far either side of the lane
+const SKY_FADE = 0.5; // per second (2 s fades)
+
+const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+const smooth = (x) => { const k = clamp01(x); return k * k * (3 - 2 * k); };
+const fract = (x) => x - Math.floor(x);
+/** Cheap deterministic value noise in [0, 1] on a lattice (two octaves are enough for ribs). */
+function hash2(i, j) {
+  return fract(Math.sin(i * 127.1 + j * 311.7) * 43758.5453);
+}
+function vnoise(x, y) {
+  const i = Math.floor(x);
+  const j = Math.floor(y);
+  const fx = x - i;
+  const fy = y - j;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const a = hash2(i, j);
+  const b = hash2(i + 1, j);
+  const c = hash2(i, j + 1);
+  const d = hash2(i + 1, j + 1);
+  return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
+}
+
+/**
+ * Rock and ice for the wall and the face (PLAN 9): the ribbon's snow material, plus, where the
+ * ground is steep (the per-vertex `steep` attribute), banded strata by world height, thin snow
+ * ledges along the strata and ice streaks down the fall line, all in the fragment shader so they
+ * are sharp at any mesh resolution and never stretch with the slope.
+ */
+function flightRockMaterial(world) {
+  const mat = new THREE.MeshStandardMaterial({
+    map: world.terrainTex,
+    bumpMap: world.terrainBump,
+    bumpScale: 0.18,
+    roughness: 0.78,
+    metalness: 0.02,
+    vertexColors: true,
+  });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float steep;\nattribute float lat;\nvarying float vSteep;\nvarying float vLat;\nvarying vec3 vFW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSteep = steep;\nvLat = lat;\nvFW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying float vSteep;
+varying float vLat;
+varying vec3 vFW;
+float fh21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float fn2(vec2 p) {
+  vec2 i = floor(p); vec2 f = fract(p); vec2 u = f * f * (3.0 - 2.0 * f);
+  return mix(mix(fh21(i), fh21(i + vec2(1.0, 0.0)), u.x), mix(fh21(i + vec2(0.0, 1.0)), fh21(i + vec2(1.0, 1.0)), u.x), u.y);
+}`)
+      .replace('#include <map_fragment>', `#include <map_fragment>
+float fRock = smoothstep(0.6, 1.2, vSteep);
+diffuseColor.rgb = mix(diffuseColor.rgb, diffuse, fRock * 0.85);`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+if (fRock > 0.001) {
+  float wob = fn2(vFW.xz * vec2(0.006, 0.002)) * 3.0 + fn2(vFW.xz * vec2(0.03, 0.01)) * 0.6;
+  float yb = vFW.y * 0.07 + wob;
+  float strata = clamp(0.5 + 0.35 * sin(yb * 1.7) + 0.25 * sin(yb * 4.3 + 1.3) + 0.25 * (fn2(vFW.xz * vec2(0.04, 0.015)) - 0.5), 0.0, 1.0);
+  vec3 rockA = vec3(0.105, 0.125, 0.165);
+  vec3 rockB = vec3(0.032, 0.040, 0.058);
+  vec3 rock = mix(rockA, rockB, strata);
+  // crack lines at the band edges
+  rock *= 1.0 - 0.35 * smoothstep(0.93, 0.99, sin(yb * 1.7 + 0.4));
+  // close-up grain: fine bedding lines and grit, so the face streams past at speed
+  float fine = sin(vFW.y * 1.9 + fn2(vFW.xz * vec2(0.08, 0.03)) * 6.0);
+  rock *= 0.82 + 0.18 * smoothstep(-0.2, 0.9, fine) + 0.12 * (fn2(vFW.xz * 0.45 + vFW.y * 0.3) - 0.5);
+  // ice streaks down the fall line
+  float ice = smoothstep(0.72, 0.9, fn2(vec2(vFW.x * 0.16, vFW.y * 0.025))) * smoothstep(0.3, 0.6, fn2(vFW.xz * 0.01 + 3.0));
+  rock = mix(rock, vec3(0.20, 0.36, 0.52), ice * 0.8);
+  // snow on the ledges: thin bands along the strata, broken along their length
+  float ledge = smoothstep(0.9, 0.97, sin(yb * 1.7 + 2.2)) * smoothstep(0.45, 0.65, fn2(vFW.xz * vec2(0.04, 0.008) + 9.0));
+  rock = mix(rock, vec3(0.78, 0.84, 0.92), ledge * 0.9);
+  diffuseColor.rgb = mix(diffuseColor.rgb, rock, fRock);
+}
+// the valley below the face: pine forest in drifts away from the lane, for scale from far above
+vec2 fw = vFW.xz * 0.009 + vec2(fn2(vFW.xz * 0.004), fn2(vFW.xz * 0.004 + 7.0)) * 2.2;
+float fN = fn2(fw) * 0.65 + fn2(fw * 3.1 + 2.0) * 0.35;
+float fForest = smoothstep(0.52, 0.6, fN) * smoothstep(45.0 + 50.0 * fn2(vFW.xz * 0.01), 110.0, vLat) * (1.0 - fRock);
+if (fForest > 0.001) {
+  float trees = smoothstep(0.35, 0.75, fn2(vFW.xz * 0.6));
+  vec3 forest = mix(vec3(0.012, 0.03, 0.034), vec3(0.32, 0.4, 0.46), trees * 0.35);
+  diffuseColor.rgb = mix(diffuseColor.rgb, forest, fForest * 0.9);
+}`);
+  };
+  mat.customProgramCacheKey = () => 'flightRock1';
+  return mat;
+}
+
+export class FlightScenery {
+  constructor(root, world) {
+    this.root = root;
+    this.world = world;
+    this.group = new THREE.Group();
+    this.group.name = 'flight';
+    this.root.add(this.group);
+    this.span = null; // { key, lip, touch, a0, a1, chunks: [], next }
+    this.hideRange = null; // [s0, s1] where the ribbon must not draw
+    this._skyTarget = 0;
+    this.mat = flightRockMaterial(world);
+    this._c = new THREE.Color();
+    this._snow = new THREE.Color('#e9f5ff');
+    this._snowShade = new THREE.Color('#c4dcf2');
+    this._rock = new THREE.Color('#4d5d72');
+    this._rockDark = new THREE.Color('#2f3a4c');
+    this._ice = new THREE.Color('#8fc4e8');
+    this._forest = new THREE.Color('#25403f');
+  }
+
+  /** The flight span the rider is in or approaching, or null. */
+  _spanFor(terrain, s) {
+    if (!terrain.flight) return null;
+    const lap = terrain.layout.lapOf(Math.max(0, s));
+    for (const l of [lap, lap + 1]) {
+      const r = terrain.planner.plan(l).rift;
+      if (!r || !r.flight) continue;
+      if (s >= r.s0 - BUILD_AHEAD && s <= r.s1 + DROP_BEHIND) return r;
+    }
+    return null;
+  }
+
+  update(game, dt) {
+    const terrain = this.world.terrain;
+    const s = game.s;
+    const r = this._spanFor(terrain, s);
+    const key = r ? `${terrain.seed}:${r.s0}` : null;
+    if (this.span && (!r || this.span.key !== key || this.span.terrain !== terrain)) this.clear();
+    if (r && !this.span) this._start(terrain, r, key);
+    if (this.span) {
+      // Build one chunk per frame until the span is done
+      // (a staged shot updates with dt 0: build everything at once)
+      if (dt <= 0) while (!this.span.done) this._buildChunk();
+      else if (!this.span.done) this._buildChunk();
+      if (this.span.done && !this.span.ranges) this._buildRanges();
+      this.hideRange = this.span.done ? [r.s0 - BLEND, r.s1 + BLEND] : null;
+    } else {
+      this.hideRange = null;
+    }
+    // Sky: fade the camera-attached cloud sea and ranges out over the ridge, back in after touchdown
+    const inFlight = r && s >= r.biomeS0 + 40 && s <= r.s1;
+    this._skyTarget = inFlight ? 1 : 0;
+    const k = Math.min(1, SKY_FADE * Math.max(0, dt));
+    flightSky.hide = dt > 0 ? flightSky.hide + Math.max(-k, Math.min(k, this._skyTarget - flightSky.hide)) : this._skyTarget;
+    if (flightSky.hide < 1e-4) flightSky.hide = 0;
+  }
+
+  clear() {
+    if (!this.span) return;
+    for (const m of [...this.span.chunks, ...(this.span.rangeMeshes || [])]) {
+      this.group.remove(m);
+      m.geometry.dispose();
+    }
+    this.span = null;
+    this.hideRange = null;
+  }
+
+  _start(terrain, r, key) {
+    const lip = r.s0;
+    const touch = r.s1;
+    const a0 = lip - BLEND - OVERLAP;
+    const a1 = touch + BLEND + OVERLAP;
+    // Row positions: 2 m over the Edge, 3 m over the pull-out, 6 m elsewhere
+    const F = r.flight;
+    const b0 = r.biomeS0;
+    const rows = [];
+    const pull0 = b0 + (F.pull0 ?? 0);
+    const pull1 = b0 + (F.pull1 ?? 0);
+    for (let x = a0; x < a1; ) {
+      rows.push(x);
+      const step = x > lip - 8 && x < lip + 100 ? 2 : x > pull0 - 10 && x < pull1 + 10 ? 3 : 6;
+      x += step;
+    }
+    rows.push(a1);
+    // past the span the valley floor runs on, coarse, under the next biome's ribbon
+    for (let x = a1 + 24; x <= touch + VALLEY; x += 24) rows.push(x);
+    // Arc length along the centre (texture runs along the surface, not stretched by the slope)
+    const arc = new Float64Array(rows.length);
+    for (let i = 1; i < rows.length; i++) {
+      const dy = terrain.groundY(rows[i], 0) - terrain.groundY(rows[i - 1], 0);
+      arc[i] = arc[i - 1] + Math.hypot(rows[i] - rows[i - 1], dy);
+    }
+    this.span = { key, terrain, lip, touch, a0, a1, rows, arc, chunks: [], next: 0, done: false, ranges: false };
+  }
+
+  /** Height of the flight terrain at (s, u): the lane is the sim's ground, the wings fall away. */
+  heightAt(s, u) {
+    const au = Math.abs(u);
+    if (au <= 60) return this._laneY(s, u);
+    // Wings: the edge of the lane, then the face continues sideways as one massif (a base-jump
+    // wall, not a spine): a gentle fall, buttress ribs running down the fall line
+    const edge = this._laneY(s, Math.sign(u) * 60);
+    const d = au - 60;
+    const fall = 0.05 * d;
+    const rib = (vnoise(u * 0.022 + 11, s * 0.0035) - 0.45) * 26 + (vnoise(u * 0.06 - 3, s * 0.01) - 0.5) * 8;
+    // ribs on the face; the valley floor stays gentle
+    const ribK = clamp01((d - 10) / 90) * clamp01((Math.abs(this.span.terrain.baseYSlope(s)) - 0.4) / 0.8);
+    return edge - fall + rib * ribK - 0.3 * clamp01(d / 4);
+  }
+
+  /** The lane strip (|u| <= 60): the sim's ground in the span, the ribbon's look at each end. */
+  _laneY(s, u) {
+    const sp = this.span;
+    const terrain = sp.terrain;
+    const au = Math.abs(u);
+    const kIn = smooth((s - (sp.lip - BLEND - OVERLAP)) / (BLEND + OVERLAP));
+    const kOut = smooth(((sp.touch + BLEND + OVERLAP) - s) / (BLEND + OVERLAP));
+    const k = Math.min(kIn, kOut);
+    let y = terrain.groundY(s, u);
+    if (k < 1 && au > TRACK.halfWidth) y += this._ribbonHill(s, u) * (1 - k);
+    // under the ribbon in the overlaps (the ribbon wins there), and further under past the span
+    if (s < sp.lip - BLEND) y -= 0.15;
+    else if (s > sp.touch + BLEND) y -= 0.15 + 2.35 * smooth((s - (sp.touch + BLEND + OVERLAP)) / 30);
+    return y;
+  }
+
+  /** The ribbon's own flank hill offset (world.js _updateTerrainRibbon), so the joins match. */
+  _ribbonHill(s, u) {
+    const absU = Math.abs(u);
+    if (absU <= TRACK.halfWidth) return 0;
+    const out = absU - TRACK.halfWidth;
+    const hillWave = Math.sin(s * 0.02 + u * 0.09) * 3.8 + Math.cos(s * 0.011 - u * 0.06) * 2.8;
+    return Math.min(5.5, out * 0.22) + hillWave * Math.min(1, out / 14) - Math.max(0, out - 24) * 0.16;
+  }
+
+  /** Vertex colour: the ribbon's snow colours (rock and ice are drawn by the material). */
+  _colour(s, u, terrain, out) {
+    const b = terrain.getBiomeInfo(Math.min(s, this.span.touch + BLEND + OVERLAP));
+    out.set(b.biome.groundBase).lerp(this._c.set(b.nextBiome.groundBase), b.blend);
+    const wall = this._ice.set(b.biome.wallColor).lerp(this._c.set(b.nextBiome.wallColor), b.blend);
+    const au = Math.abs(u);
+    // the ribbon's edge shading near the ends, a wide open lane in the span
+    const sp = this.span;
+    const kIn = smooth((s - (sp.lip - BLEND - OVERLAP)) / (BLEND + OVERLAP));
+    const kOut = smooth(((sp.touch + BLEND + OVERLAP) - s) / (BLEND + OVERLAP));
+    const k = Math.min(kIn, kOut);
+    const edge = TRACK.halfWidth - 2 + (70 - TRACK.halfWidth) * k;
+    const mixW = au > edge ? Math.min(1, (au - edge) / 18) : 0;
+    out.lerp(wall, mixW);
+    if (k < 1 && au > 14.2 && au < 17.2) out.setRGB(out.r * 0.9, out.g * 0.94, Math.min(1, out.b * 1.05));
+    return out;
+  }
+
+  _buildChunk() {
+    const sp = this.span;
+    const terrain = sp.terrain;
+    const i0 = sp.next;
+    let i1 = i0;
+    while (i1 < sp.rows.length - 1 && sp.rows[i1] - sp.rows[i0] < CHUNK) i1++;
+    sp.next = i1;
+    const nR = i1 - i0 + 1;
+    const cols = [...WING_U.map((x) => -x).reverse(), ...LANE_U.slice(1, -1), ...WING_U];
+    // lane columns -60..60 meet the wing columns at +-56..64 (wings start under the lane edge)
+    const nC = cols.length;
+    const pos = new Float32Array(nR * nC * 3);
+    const nor = new Float32Array(nR * nC * 3);
+    const col = new Float32Array(nR * nC * 3);
+    const uv = new Float32Array(nR * nC * 2);
+    const st = new Float32Array(nR * nC);
+    const lat = new Float32Array(nR * nC);
+    const c = new THREE.Color();
+    const e = 0.75;
+    for (let a = 0; a < nR; a++) {
+      const s = sp.rows[i0 + a];
+      const cx = terrain.centerX(s);
+      for (let b = 0; b < nC; b++) {
+        const u = cols[b];
+        const y = this.heightAt(s, u);
+        const k = a * nC + b;
+        pos[k * 3] = cx + u;
+        pos[k * 3 + 1] = y;
+        pos[k * 3 + 2] = -s;
+        const hs = (this.heightAt(s + e, u) - this.heightAt(s - e, u)) / (2 * e);
+        const hu = (this.heightAt(s, u + e) - this.heightAt(s, u - e)) / (2 * e);
+        const inv = 1 / Math.hypot(hu, 1, hs);
+        nor[k * 3] = -hu * inv;
+        nor[k * 3 + 1] = inv;
+        nor[k * 3 + 2] = hs * inv;
+        const steep = Math.hypot(hs, hu);
+        st[k] = steep;
+        lat[k] = Math.abs(u);
+        this._colour(s, u, terrain, c);
+        col[k * 3] = c.r;
+        col[k * 3 + 1] = c.g;
+        col[k * 3 + 2] = c.b;
+        uv[k * 2] = (u + 44) / 28;
+        uv[k * 2 + 1] = (sp.a0 + sp.arc[i0 + a]) / 42;
+      }
+    }
+    const idx = [];
+    for (let a = 0; a < nR - 1; a++) {
+      for (let b = 0; b < nC - 1; b++) {
+        const p = a * nC + b;
+        const q = p + 1;
+        const r = p + nC;
+        const t = r + 1;
+        idx.push(p, q, t, p, t, r);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute('steep', new THREE.BufferAttribute(st, 1));
+    geo.setAttribute('lat', new THREE.BufferAttribute(lat, 1));
+    geo.setIndex(idx);
+    geo.computeBoundingSphere();
+    geo.computeBoundingBox();
+    const m = new THREE.Mesh(geo, this.mat);
+    m.receiveShadow = true;
+    m.name = 'flightTerrain';
+    m.matrixAutoUpdate = false;
+    this.group.add(m);
+    sp.chunks.push(m);
+    if (sp.next >= sp.rows.length - 1) sp.done = true;
+  }
+
+  /**
+   * Far ranges fixed in the world: jagged peaks either side of the valley and across its far end,
+   * so the look-down has a valley to fall into and the slipstream a funnel that is far away.
+   */
+  _buildRanges() {
+    const sp = this.span;
+    const terrain = sp.terrain;
+    const pos = [];
+    const col = [];
+    const idx = [];
+    const snow = new THREE.Color('#eef4fb');
+    const rock = new THREE.Color('#3d4c63');
+    const rock2 = new THREE.Color('#566a86');
+    const c = new THREE.Color();
+    const footY = (s) => terrain.groundY(Math.min(s, sp.touch + VALLEY), 0) - 60;
+    // A strip of jagged peaks: rows of points across the range (foot .. crest .. back), columns along it
+    const strip = (cols, rowAt) => {
+      const nRow = 5;
+      const base = pos.length / 3;
+      for (let a = 0; a < cols.length; a++) {
+        for (let r = 0; r < nRow; r++) {
+          const p = rowAt(cols[a], r / (nRow - 1));
+          pos.push(p[0], p[1], p[2]);
+          const t = p[3];
+          c.copy(rock).lerp(rock2, vnoise(cols[a] * 0.01, r * 1.7));
+          c.lerp(snow, smooth((t - 0.6) / 0.18));
+          col.push(c.r, c.g, c.b);
+        }
+      }
+      for (let a = 0; a < cols.length - 1; a++) {
+        for (let r = 0; r < nRow - 1; r++) {
+          const p = base + a * nRow + r;
+          const q = p + nRow;
+          idx.push(p, q, p + 1, q, q + 1, p + 1);
+        }
+      }
+    };
+    // height profile across a range: t 0 foot (inner), 0.5 crest, 1 back
+    const prof = (t, H, jag) => {
+      const up = t <= 0.5 ? smooth(t / 0.5) ** 1.6 : 1 - 0.55 * smooth((t - 0.5) / 0.5);
+      return H * up * (t > 0.3 && t < 0.7 ? 1 + jag : 1);
+    };
+    for (const side of [-1, 1]) {
+      const cols = [];
+      for (let x = sp.lip - 900; x <= sp.touch + VALLEY + 300; x += 55) cols.push(x);
+      strip(side > 0 ? cols : [...cols].reverse(), (x, t) => {
+        const H = 360 + 520 * vnoise(x * 0.0032 + side * 13, 3.1) + 220 * vnoise(x * 0.011 + side * 7, 8.7);
+        const jag = (vnoise(x * 0.03 + side, t * 4) - 0.5) * 0.35;
+        const cx = terrain.centerX(Math.min(x, sp.touch + VALLEY));
+        const u = side * (RANGE_U - 700 + 1400 * t + 160 * (vnoise(x * 0.005, side * 5) - 0.5));
+        const y = footY(x) + prof(t, H, jag);
+        return [cx + u, y, -x, (y - footY(x)) / (360 + 520 + 220)];
+      });
+    }
+    {
+      const x0 = sp.touch + VALLEY - 100;
+      const cx = terrain.centerX(x0);
+      const cols = [];
+      for (let u = -RANGE_U - 900; u <= RANGE_U + 900; u += 70) cols.push(u);
+      strip(cols, (u, t) => {
+        const H = 480 + 640 * vnoise(u * 0.003 + 31, 1.7) + 200 * vnoise(u * 0.012, 2.2);
+        const jag = (vnoise(u * 0.03, t * 4 + 9) - 0.5) * 0.35;
+        const y = footY(x0) + prof(t, H, jag);
+        return [cx + u, y, -(x0 + 1100 * t), (y - footY(x0)) / 1320];
+      });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+    if (!this.rangeMat) this.rangeMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(geo, this.rangeMat);
+    m.name = 'flightRanges';
+    m.matrixAutoUpdate = false;
+    this.group.add(m);
+    sp.rangeMeshes = [m];
+    sp.ranges = true;
+  }
+}

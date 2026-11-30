@@ -1299,7 +1299,7 @@ class BiomeCtx {
     this.holdFixed(target - this.cursor, D.boundaryGrade);
     this.rift = {
       s0: s0 + FL.lip, s1: s0 + FL.sTouch, biomeS0: s0, uc: 0,
-      flight: { lap: this.lap, lapIx: flightLapIx(this.lap), biomeLen: FL.biomeLen, lip: s0 + FL.lip, touch: s0 + FL.sTouch },
+      flight: { lap: this.lap, lapIx: flightLapIx(this.lap), biomeLen: FL.biomeLen, lip: s0 + FL.lip, touch: s0 + FL.sTouch, pull0: FL.sPull, pull1: FL.sSlip },
     };
     const seg = (kind, a, b, inten) => this.segment(kind, s0 + a, s0 + b, inten, { flight: true });
     const S = FL.sec;
