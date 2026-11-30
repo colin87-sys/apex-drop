@@ -52,6 +52,10 @@ export function createBackend({ canvas, isMobile }) {
     powerPreference: 'high-performance',
   });
   renderer.info.autoReset = false;
+  // Error checks call getProgramParameter/getProgramInfoLog right after linking, which makes the
+  // browser finish every compile synchronously (a long stall on iPhone Safari). Keep them for
+  // debugging and the visual tools (?shot).
+  renderer.debug.checkShaderErrors = params.has('debug') || params.has('shot');
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
@@ -74,6 +78,7 @@ export function createBackend({ canvas, isMobile }) {
 
   const budget = params.get('debug') === 'budget' || window.__apexBudget ? new BudgetCounters() : null;
   const overlay = params.get('debug') === 'budget' ? createBudgetOverlay() : null;
+  const perf = params.get('perf') === '1' ? createPerfOverlay() : null;
 
   let terrainView = null;
   let course = null;
@@ -86,15 +91,16 @@ export function createBackend({ canvas, isMobile }) {
   const transition = makeTransition();
   const frameInfo = { cameraPos: camera.position, biomeInfo: null, riderPos: null, time: 0, transition };
   let firstPlayable = false;
-
   const world = {
     terrain: null,
     update(game, dt) {
+      const t0 = perf ? performance.now() : 0;
       lastGame = game;
       world.terrain = game.terrain;
       terrainView.update(game, dt);
       course.update(game, dt);
       kits.update(game, dt);
+      if (perf) perf.work(performance.now() - t0);
     },
   };
 
@@ -172,6 +178,7 @@ export function createBackend({ canvas, isMobile }) {
     },
 
     updateLighting(cameraPos, biomeInfo, riderPos) {
+      const t0 = perf ? performance.now() : 0;
       frameInfo.biomeInfo = biomeInfo;
       computeTransition(biomeInfo, transition);
       wantBiomes(transition.a, transition.b);
@@ -183,6 +190,7 @@ export function createBackend({ canvas, isMobile }) {
       lighting.update(frameInfo);
       terrainView.frame(frameInfo);
       kits.frame(frameInfo);
+      if (perf) perf.work(performance.now() - t0);
     },
 
     setApexIntensity(k) {
@@ -217,7 +225,9 @@ export function createBackend({ canvas, isMobile }) {
         budget.instrument(scene);
         budget.reset();
       }
+      const r0 = perf ? performance.now() : 0;
       lighting.render();
+      if (perf) perf.frame(now, performance.now() - r0, renderer.info, scaler);
       if (budget) {
         gfx.budgetSnapshot = budget.snapshot();
         if (overlay && (frameNo & 7) === 0) overlay.show(gfx.budgetSnapshot, renderer.info, `tier ${scaler.tierId} res ${scaler.resScale.toFixed(2)}`);
@@ -252,4 +262,55 @@ export function createBackend({ canvas, isMobile }) {
   };
   void TIERS;
   return gfx;
+}
+
+/**
+ * ?perf=1: a one-glance frame readout for testing on a phone (no console there). Per second:
+ * fps, average / p90 / worst frame interval, the CPU time of the scene update (terrain, course,
+ * kits, streaming jobs, sky and lighting) and of the render submit, frames over
+ * 50 ms (hitches), draw calls, triangles, shader programs (a rising count means compiles during
+ * play), and the auto-scaler's tier and resolution scale.
+ */
+function createPerfOverlay() {
+  const el = document.createElement('pre');
+  el.style.cssText =
+    'position:fixed;left:6px;top:38%;' +
+    'z-index:99999;margin:0;padding:4px 8px;background:rgba(0,0,0,.72);color:#9f9;' +
+    'font:10px/1.3 monospace;pointer-events:none;white-space:pre;border-radius:4px';
+  document.body.appendChild(el);
+  let last = 0;
+  let win = 0;
+  const iv = [];
+  let cpu = 0;
+  let work = 0;
+  let hitches = 0;
+  return {
+    work(ms) {
+      work += ms;
+    },
+    frame(now, cpuMs, info, scaler) {
+      if (last) {
+        const d = now - last;
+        iv.push(d);
+        if (d > 50) hitches++;
+      }
+      last = now;
+      cpu += cpuMs;
+      if (now - win < 1000) return;
+      win = now;
+      const n = iv.length || 1;
+      const s = iv.slice().sort((a, b) => a - b);
+      const avg = s.reduce((a, b) => a + b, 0) / n;
+      const p90 = s[Math.min(s.length - 1, Math.floor(s.length * 0.9))] || 0;
+      const worst = s[s.length - 1] || 0;
+      el.textContent =
+        `${(1000 / avg).toFixed(0)} fps  avg ${avg.toFixed(1)}  p90 ${p90.toFixed(1)}  max ${worst.toFixed(0)} ms\n` +
+        `world ${(work / n).toFixed(1)}  submit ${(cpu / n).toFixed(1)} ms  hitches ${hitches}\n` +
+        `calls ${info.render.calls}  tris ${(info.render.triangles / 1000).toFixed(0)}k  progs ${info.programs ? info.programs.length : '?'}\n` +
+        `${scaler.tierId} x${scaler.resScale.toFixed(2)}${scaler.shed.size ? ' -' + [...scaler.shed].join(',-') : ''}  vsync ${(scaler.refreshMs || 0).toFixed(1)} ms`;
+      iv.length = 0;
+      cpu = 0;
+      work = 0;
+    },
+  };
 }
