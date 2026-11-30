@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { Part } from './part.js';
 import { PAL, LANE } from './palette.js';
-import { bevelBox, box, cyl, cone, torus, octa, icosa, dodeca, starGeo, partGeometry, trs } from './shapes.js';
+import { bevelBox, box, cyl, cone, torus, octa, icosa, dodeca, starGeo, chevronGeo, partGeometry, trs } from './shapes.js';
 import { CELL } from './atlas.js';
 import { decal, boxFaceDecal } from './decals.js';
 
@@ -181,7 +181,7 @@ export function makeItemGeometries() {
         }
         return c.x * c.z > 0 ? PAL.orangeLight : PAL.pink;
       }),
-      M(0, 0, 0, 0, 0, 0, 0.9, 1.6, 0.9),
+      M(0, 0, 0, 0, 0, 0, 0.62, 1.12, 0.62),
       null
     );
   });
@@ -263,43 +263,12 @@ export function makeItemGeometries() {
       p.geo(bevelBox(0.95, 0.95, 0.95, 0.12), M(Math.cos(a) * 3.3, Math.sin(a) * 3.3, 0, 0, 0, a), PAL.ink);
     }
   });
-  // thermal: a lime updraft band (unlit paint) with white stencil chevrons pointing up and ink
-  // edges, so a thermal close to the camera reads as a designed marker, not a pale hoop
+  // thermal: an updraft marker, not a ring: a chunky lime chevron prism pointing UP with a white
+  // inner stroke (turned to face the camera each frame). Several rise through the column and
+  // grow as they climb, so a thermal reads as "lift here", never as a gate to fly through
   G.thermal = P((p) => {
-    const r = 3.8;
-    const hh = 0.42;
-    const seg = 28;
-    const rowsA = [];
-    for (let i = 0; i <= seg; i++) rowsA.push((i / seg) * Math.PI * 2);
-    const band = (y0, y1, rr, col, out1) =>
-      p.grid(
-        seg + 1,
-        2,
-        (i, j, out) => out.set(Math.cos(rowsA[i]) * rr, j ? y1 : y0, Math.sin(rowsA[i]) * rr),
-        () => col,
-        (i, out) => out.set(Math.cos(rowsA[i]) * rr * (out1 ? 0.5 : 2), (y0 + y1) / 2, Math.sin(rowsA[i]) * rr * (out1 ? 0.5 : 2))
-      );
-    band(-hh, hh, r, LANE.rings.body, true);
-    band(-hh, hh, r - 0.02, RING_GREEN, false);
-    band(hh, hh + 0.12, r + 0.005, PAL.ink, true);
-    band(-hh - 0.12, -hh, r + 0.005, PAL.ink, true);
-    const n = 10;
-    for (let k = 0; k < n; k++) {
-      const a0 = (k / n) * Math.PI * 2 + 0.1;
-      const a1 = ((k + 1) / n) * Math.PI * 2 - 0.1;
-      decal(
-        p,
-        CELL.CHEVRON,
-        PAL.white,
-        (u, v, out) => {
-          const a = a1 - (a1 - a0) * u;
-          return out.set(Math.cos(a) * (r + 0.03), -hh + 0.05 + (2 * hh - 0.1) * v, Math.sin(a) * (r + 0.03));
-        },
-        (out) => out.set(0, 0, 0),
-        2,
-        4
-      );
-    }
+    p.geo(chevronGeo(5.2, 3.2, 1.25, 0.55), M(0, 0, 0), LANE.rings.body);
+    for (const z of [0.29, -0.29]) p.geo(chevronGeo(3.7, 2.2, 0.42, 0.04), M(0, 0.12, z), PAL.white);
   });
   // obstacles: indigo spruce with snow tiers, plum rock with a snow cap, banded hoodoo, crystal
   G.pine = P((p) => {

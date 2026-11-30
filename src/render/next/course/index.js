@@ -38,11 +38,10 @@ import {
   buildPad,
   buildSlalom,
   buildNeedle,
-  buildFlank,
-  FLANK_PIECES,
   ground,
   deck,
 } from './features.js';
+import { buildFlank, buildTargetRig, FLANK_PIECES } from './flank.js';
 
 const LAYERS = ['lit', 'decal', 'glow', 'label'];
 const NONE = [];
@@ -144,6 +143,31 @@ function injectCourseFog(shader) {
     .replace('#include <common>', '#include <common>\nuniform float uCourseFog;')
     .replace(AERIAL_LINE, '{ vec3 cfC = gl_FragColor.rgb; gl_FragColor.rgb = mix( cfC, apexAerial( cfC, vApWorldPos ), uCourseFog ); }');
 }
+// Near-camera dissolve (course materials only): geometry closer than uCourseNear.y metres to
+// the camera breaks up into a halftone dot screen and is gone inside uCourseNear.x, so a chase or
+// staged camera that ends up on a kicker deck, inside a crate burst or against a ring sees the
+// course beyond instead of a wall of paint (the standard camera-occluder fade, done as comic
+// dots on the screen grid). Discarded fragments write no depth: the post ink skips them too.
+// x: gone within, y: solid beyond (m), z: dot cell (px), w: 1 = on
+const COURSE_NEAR = { uCourseNear: { value: new THREE.Vector4(1.6, 3.6, 6, 1) } };
+const NEAR_CHUNK = /* glsl */ `
+if ( uCourseNear.w > 0.5 ) {
+  float cnF = smoothstep( uCourseNear.x, uCourseNear.y, distance( vApWorldPos, cameraPosition ) );
+  if ( cnF < 0.999 ) {
+    vec2 cnP = gl_FragCoord.xy / max( uCourseNear.z, 2.0 );
+    cnP = vec2( cnP.x + cnP.y, cnP.x - cnP.y ) * 0.70710678;
+    if ( length( fract( cnP ) - 0.5 ) > 0.72 * cnF ) discard;
+  }
+}
+`;
+function injectCourseNear(shader) {
+  if (!shader.fragmentShader.includes('varying vec3 vApWorldPos')) return;
+  if (!shader.fragmentShader.includes('#include <clipping_planes_fragment>')) return;
+  Object.assign(shader.uniforms, COURSE_NEAR);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform vec4 uCourseNear;')
+    .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n' + NEAR_CHUNK);
+}
 const RECORD_KEY = -1;
 /** Entity key of a fork flank piece (negative, never collides with sim ids or RECORD_KEY). */
 export const flankKey = (forkId, piece) => -(forkId * 8 + piece + 10);
@@ -173,6 +197,7 @@ export class NextCourse {
     lit.userData.noHalftone = true;
     chainHook(lit, 'courseShade', injectCourseShade);
     chainHook(lit, 'courseFog', injectCourseFog);
+    chainHook(lit, 'courseNear', injectCourseNear);
     // paint on the track: same program as lit (the rim hook already skips up-facing surfaces)
     const decal = makeMaterial('standard', {
       vertexColors: true,
@@ -187,15 +212,18 @@ export class NextCourse {
     decal.name = 'course:decal';
     decal.userData.noHalftone = true;
     chainHook(decal, 'courseShade', injectCourseShade);
+    chainHook(decal, 'courseNear', injectCourseNear);
     const glow = makeMaterial('basic', { vertexColors: true, map: atlas, alphaTest: 0.5 });
     glow.color.setScalar(GLOW_GAIN);
     glow.name = 'course:glow';
     chainHook(glow, 'courseFog', injectCourseFog);
+    chainHook(glow, 'courseNear', injectCourseNear);
     // flat neon paint (unlit, gain 1): ring bands and thermals keep their lime at every distance
     // and on the face turned away from the sun; same program family as glow (no new draws)
     const paint = makeMaterial('basic', { vertexColors: true, map: atlas, alphaTest: 0.5 });
     paint.name = 'course:paint';
     chainHook(paint, 'courseFog', injectCourseFog);
+    chainHook(paint, 'courseNear', injectCourseNear);
     this.atlas = new LabelAtlas();
     const label = makeMaterial('basic', { map: this.atlas.texture });
     label.name = 'course:label';
@@ -291,6 +319,9 @@ export class NextCourse {
       case 'flank':
         buildFlank(parts, T, obj.fork, obj.piece);
         break;
+      case 'target':
+        if (T.getBiomeInfo(obj.s).biome.id !== 'chasm') buildTargetRig(parts, T, obj, deck);
+        break;
     }
     const out = {};
     for (const k of LAYERS) out[k] = parts[k].empty ? null : parts[k].build();
@@ -368,6 +399,10 @@ export class NextCourse {
       if (g.passed) this._flash(e);
     }
     for (const se of c.skyEvents || NONE) {
+      if (se.kind === 'target') {
+        this._touch(se.id, 'target', se);
+        continue;
+      }
       if (se.kind !== 'needle') continue;
       const e = this._touch(se.id, 'needle', se, true);
       if (se.triggered) this._flash(e);
@@ -379,7 +414,7 @@ export class NextCourse {
   // Instanced, animated items
   // ------------------------------------------------------------------------------------------
 
-  _syncDynamic(c, time) {
+  _syncDynamic(c, time, game) {
     const T = this.terrain;
     const P = this.pools;
     const list = this._poolList;
@@ -415,8 +450,11 @@ export class NextCourse {
       else if (o.kind === 'icePillar') P.icePillar.push(_p.x, _p.y, _p.z, 0, ry, 0);
       else P.rock.push(_p.x, _p.y, _p.z, 0, ry, 0);
     }
+    // pickups the player has already passed are dropped (they can never be reached again and,
+    // between the rider and the chase camera, they only block the view)
+    const passed = (typeof game.s === 'number' ? game.s : -Infinity) - 0.3;
     for (const pk of c.pickups || NONE) {
-      if (pk.collected) continue;
+      if (pk.collected || pk.s < passed) continue;
       ground(T, pk.s, pk.u, pk.h, _p);
       P.gem.push(_p.x, _p.y, _p.z, Math.sin(time * 2.5 + pk.s) * 0.25, time * 3.0 + pk.s * 0.2, 0);
     }
@@ -424,15 +462,20 @@ export class NextCourse {
       if (se.kind === 'thermal') {
         deck(T, se.s, se.u, se.h, _p);
         const baseY = _p.y - 6;
+        // the chevrons turn to face the camera (a flat marker never goes edge-on)
+        const cam = this.ctx.camera;
+        const yaw = cam ? Math.atan2(cam.position.x - _p.x, cam.position.z - _p.z) : -Math.atan(T.centerXSlope(se.s));
         for (let i = 0; i < 4; i++) {
           const ph = (time * 0.55 + i / 4) % 1;
-          P.thermal.push(_p.x, baseY + ph * 22, _p.z, 0, 0, 0, 0.8 + ph * 0.45);
+          P.thermal.push(_p.x, baseY + ph * 22, _p.z, 0, yaw, 0, 0.7 + ph * 0.5);
         }
       } else if (se.kind === 'target' && !se.triggered) {
+        // hangs from the rig's cable (index: buildTargetRig): the gyro faces the flight path and
+        // spins in its own plane so its top stays on the hanger; the core spins inside it
         deck(T, se.s, se.u, se.h, _p);
-        const bob = Math.sin(time * 3.6 + se.id) * 0.55;
-        P.targetCore.push(_p.x, _p.y + bob, _p.z, 0, time * 2.2, 0);
-        P.targetGyro.push(_p.x, _p.y + bob, _p.z, time * 1.3, time * 0.9, 0);
+        const yaw = -Math.atan(T.centerXSlope(se.s));
+        P.targetCore.push(_p.x, _p.y, _p.z, 0, time * 2.2, 0);
+        P.targetGyro.push(_p.x, _p.y, _p.z, 0, yaw, time * 0.9 + se.id);
       }
     }
     for (let i = 0; i < list.length; i++) list[i].end();
@@ -455,6 +498,7 @@ export class NextCourse {
     this._castTier = tier;
     const ht = HT_TIER[tier] || HT_TIER.medium;
     COURSE_SHADE.uCourseHT.value.set(ht[0], ht[1], ht[2], 0);
+    COURSE_NEAR.uCourseNear.value.z = Math.max(4, HALFTONE.uApexDot.value.x * ht[0]);
     // low tier: triangles are the tight budget; the merged course does not cast there
     this.layers.lit.mesh.castShadow = tier !== 'low';
     for (const k of ['crate', 'repair', 'pine', 'rock', 'hoodoo', 'icePillar']) this.pools[k].mesh.castShadow = tier !== 'low';
@@ -478,7 +522,7 @@ export class NextCourse {
         break;
       }
     }
-    this._syncDynamic(c, game.time || 0);
+    this._syncDynamic(c, game.time || 0, game);
     if (typeof game.bestDist === 'number') this.syncRecordArch(game.bestDist);
   }
 

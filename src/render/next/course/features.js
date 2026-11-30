@@ -51,16 +51,16 @@ export function basisAt(T, s, origin, out = new THREE.Matrix4()) {
   return out;
 }
 
-function put(part, geo, basis, x, y, z, col, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
+export function put(part, geo, basis, x, y, z, col, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) {
   trs(x, y, z, rx, ry, rz, sx, sy, sz, _L);
   _L.premultiply(basis);
   part.geo(geo, _L, col);
 }
 
-const r1 = (x) => Math.round(x * 10) / 10;
+export const r1 = (x) => Math.round(x * 10) / 10;
 
 /** Small deterministic generator per entity (same tags on every run and every client). */
-function rngFor(id) {
+export function rngFor(id) {
   let a = (Math.imul((id | 0) + 0x9e37, 0x85ebca6b) ^ 0x5bd1e995) >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -70,10 +70,10 @@ function rngFor(id) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const pick = (R, arr) => arr[Math.floor(R() * arr.length) % arr.length];
+export const pick = (R, arr) => arr[Math.floor(R() * arr.length) % arr.length];
 
 /** Spray colours that read on every lane colour. */
-const TAG_ON = {
+export const TAG_ON = {
   rail: [PAL.pink, PAL.yellow, PAL.white],
   kicker: [PAL.pink, PAL.cyan, PAL.ink],
   rings: [PAL.pink, PAL.ink, PAL.white],
@@ -115,6 +115,9 @@ function leadIn(decalPart, T, s, u, lane, R) {
   groundDecal(decalPart, T, ground, CELL.SPLAT, lane.body, s - 13.5, u + (R() - 0.5) * 2.4, 3.6, 3.4, lf, R() * 6.28);
   chevron(decalPart, T, s - 2.2, u, 2.6, 2.2, PAL.white);
   chevron(decalPart, T, s - 4.8, u, 2.6, 2.2, PAL.white);
+  // lane runway: big stencil chevrons in the lane colour from ~28 m out, so each lane's colour
+  // reads on the snow long before the feature itself does (and under the fork gantry banner)
+  for (let k = 0; k < 2; k++) chevron(decalPart, T, s - 19 - k * 7.5, u, 3.6, 3.0, lane.body, DECAL_LIFT + 0.014);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -432,6 +435,23 @@ export function ramp(part, T, { s, u, length, width, lip, cols: cols0, chevrons 
       2,
       5
     );
+  }
+  // inner faces of the cheeks under the deck (seen only when the camera sits on the deck and the
+  // deck dissolves around it, index.js COURSE_NEAR): a big black stencil chevron pointing at
+  // the lip and an X sticker, so the view out of a kicker still reads as a painted build
+  if (cheeks) {
+    const cIn = hw - 0.3;
+    for (const side of [-1, 1]) {
+      const at = (t, y, out) => pos(T, S(t), u + side * (cIn - 0.03), y, out);
+      const inPt = (t) => (out) => pos(T, S(t), u + side * (cIn + 0.25), Math.max(0.3, lift(t) * 0.4), out);
+      const ta = 0.68;
+      const tb = 0.95;
+      const yTop = lift(ta) - 0.2;
+      if (yTop > 1.0) decal(part, CELL.CHEVRON2, PAL.ink, (a, b, out) => at(ta + (tb - ta) * a, 0.3 + (yTop - 0.3) * b, out), inPt(0.8), 2, 3);
+      const tx = 0.6;
+      const sx = Math.min(1.1, lift(tx) - 0.5);
+      if (sx > 0.5) decal(part, CELL.XMARK, PAL.white, (a, b, out) => at(tx + ((a - 0.5) * sx) / length, 0.3 + sx * b, out), inPt(tx), 2, 2);
+    }
   }
   // drifts of snow (or dirt) piled against the toe and the sides
   if (toe) {
@@ -944,8 +964,46 @@ export function buildChasm(parts, T, cl, labelSlot) {
     const w = deck(T, spS, spU, -16, new THREE.Vector3());
     const B = basisAt(T, spS, w);
     const lean = (i % 2 ? 1 : -1) * 0.12;
-    put(parts.lit, cyl(3.2, 4.0, 22, 6), B, 0, 0, 0, i % 2 ? PAL.ice : PAL.iceDeep, 0, 0, lean);
-    put(parts.lit, cone(3.2, 8, 6), B, -Math.sin(lean) * 15, 15 * Math.cos(lean), 0, PAL.iceLight, 0, 0, lean);
+    crystal(parts.lit, B, 4.0, 3.2, 22, 8, lean, i * 1.3);
+    crystal(parts.lit, B, 1.8, 1.4, 12, 4.5, -lean * 2.4, i * 2.1 + 1, 2.6 * (i % 2 ? -1 : 1));
+  }
+}
+
+const _cm = new THREE.Matrix4();
+const _cr = new THREE.Matrix4();
+/**
+ * Faceted ice crystal: hex prism with hard facets and a painted gradient on every face (deep
+ * blue at the foot -> ice -> near white at the shoulder), alternating light / deep facets, and
+ * a pyramid tip with one white facet. lean around z, rot around y, offset x.
+ */
+function crystal(part, B, r0, r1, h, tipH, lean, rot, ox = 0) {
+  _cm.copy(B).multiply(_cr.makeTranslation(ox, 0, 0)).multiply(_cr.makeRotationZ(lean)).multiply(_cr.makeRotationY(rot));
+  const M = _cm.clone();
+  const P = (r, a, y) => new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).applyMatrix4(M);
+  const inside = new THREE.Vector3(0, h * 0.5, 0).applyMatrix4(M);
+  const tip = new THREE.Vector3(0, h + tipH, 0).applyMatrix4(M);
+  for (let k = 0; k < 6; k++) {
+    const a0 = (k / 6) * Math.PI * 2;
+    const a1 = ((k + 1) / 6) * Math.PI * 2;
+    const lightFace = k % 2 === 0;
+    const pts = [P(r0, a0, -1), P(r0, a1, -1), P(r1, a1, h), P(r1, a0, h)];
+    part.grid(
+      3,
+      2,
+      (i, j, out) => {
+        const f = i / 2;
+        const lo = j ? pts[1] : pts[0];
+        const hi = j ? pts[2] : pts[3];
+        return out.copy(lo).lerp(hi, f);
+      },
+      (i) => {
+        const f = i / 2;
+        if (f < 0.5) return _col.copy(PAL.iceDeep).lerp(lightFace ? PAL.ice : PAL.iceDeep, f * 2);
+        return _col.copy(lightFace ? PAL.ice : PAL.iceDeep).lerp(lightFace ? PAL.iceLight : PAL.ice, (f - 0.5) * 2);
+      },
+      (i, out) => out.copy(inside)
+    );
+    part.fan([P(r1, a0, h), P(r1, a1, h), tip], k === 1 ? PAL.white : lightFace ? PAL.iceLight : PAL.ice, inside);
   }
 }
 
@@ -1080,135 +1138,4 @@ export function buildNeedle(parts, T, se, flashed = false) {
     put(parts.glow, torus(1.6, 0.2, 4, 16), B, side * halfGap + side * 0.2, 1.5, 0, glow, Math.PI / 2);
   }
   put(parts.glow, bevelBox(r1(halfGap * 2), 0.65, 1.4, 0.12), B, 0, 6.8, 0, glow);
-}
-
-
-
-// ---------------------------------------------------------------------------------------------
-// Fork flanks: tagged trackside walls / crate barriers framing every three-lane fork
-// ---------------------------------------------------------------------------------------------
-
-const FLANK_U = 17.4; // on the sim's banking lip, just outside the playable half width (16.5)
-
-/**
- * Trackside set dressing around a fork (scenery, never in the playable width): a run of chunky
- * bevelled wall panels on both track edges from ~60 m before the fork to its end, sprayed with
- * the atlas (stencil chevrons pointing downhill, crown / X / bolt tags, wildstyle, drips, a
- * hazard band at the foot). The panels level with the outer lanes carry that lane's paint (a
- * pink wall with yellow stars beside the star wall lane, a cyan one beside the rail), so the
- * fork's colour code reads from the flanks too. Per biome: alpine lilac concrete, sunset orange
- * and cream striped barriers, canyon a row of burnt orange chevron crates on the cliff edge.
- */
-export const FLANK_PIECES = 4;
-/** piece 0..3: (side, half) = (left, near) (left, far) (right, near) (right, far); built one
- *  piece per frame by the caller (each piece is ~2-5k vertices). */
-export function buildFlank(parts, T, fork, piece = -1) {
-  const biome = fork.biomeId || T.getBiomeInfo(fork.s).biome.id;
-  if (biome === 'chasm') return;
-  const R = rngFor(fork.id + 101 + Math.max(0, piece) * 7);
-  const lit = parts.lit;
-  const crates0 = biome === 'canyon';
-  const seg0 = crates0 ? 4.0 : 6.4;
-  const sA = fork.s - 62;
-  const sB = Math.min(fork.sEnd + 6, fork.s + 52);
-  // split on a panel boundary so the two halves tile exactly
-  const sMid = sA + seg0 * Math.round((fork.s - 2 - sA) / seg0);
-  const half = piece < 0 ? -1 : piece % 2;
-  const s0 = half === 1 ? sMid : sA;
-  const s1 = half === 0 ? sMid + seg0 * 0.2 : sB;
-  const crates = biome === 'canyon';
-  const seg = crates ? 4.0 : 6.4;
-  const lanes = fork.lanes || [];
-  const laneKey = (f) => (f ? (f.type === 'pipe' ? 'pipe' : f.type) : null);
-  for (const side of piece < 0 ? [-1, 1] : [piece < 2 ? -1 : 1]) {
-    const lf = lanes[side < 0 ? 0 : 2];
-    const key = laneKey(lf);
-    const lane = key ? LANE[key] : null;
-    const face = side < 0 ? '+x' : '-x';
-    const fl = side < 0 ? 1 : -1; // mirror so arrows point downhill on both walls
-    let k = Math.round((s0 - sA) / seg);
-    for (let sa = s0; sa + seg * 0.8 < s1; sa += seg, k++) {
-      const sc = sa + seg / 2;
-      const uc = side * FLANK_U;
-      const gA = ground(T, sa, uc, 0, new THREE.Vector3());
-      const gB = ground(T, sa + seg, uc, 0, new THREE.Vector3());
-      const gC = ground(T, sc, uc, 0, new THREE.Vector3());
-      const gIn = ground(T, sc, uc - side * 0.6, 0, new THREE.Vector3()).y;
-      const base = Math.min(gA.y, gB.y, gC.y, gIn) - 0.6;
-      const near = lane && sc > fork.s - 34 && sc < fork.s + 30 && k % 2 === 0;
-      const nearTag = lane && sc > fork.s - 34 && sc < fork.s + 30 && !near;
-      const B = basisAt(T, sc, new THREE.Vector3(gC.x, base, gC.z));
-      if (crates) {
-        // one chunky crate per slot (every 4th slot a stack of two), chevrons point downhill
-        const cs = 2.5;
-        const y0 = gC.y - base;
-        const stack = k % 4 === 1 ? 2 : 1;
-        for (let q = 0; q < stack; q++) {
-          const y = y0 + cs / 2 - 0.15 + q * cs * 0.98;
-          const w = q ? cs * 0.86 : cs;
-          const ry = (R() - 0.5) * 0.16;
-          trs(0, y, 0, 0, ry, 0, 1, 1, 1, _L);
-          _L.premultiply(B);
-          const BB = _L.clone();
-          lit.geo(bevelBox(w, w, w, 0.2), BB, PAL.orangeLight);
-          // plank frame
-          for (const yy of [-1, 1]) lit.geo(box(w + 0.04, 0.3, w + 0.04), trs(0, yy * (w / 2 - 0.15), 0, 0, 0, 0, 1, 1, 1, new THREE.Matrix4()).premultiply(BB), PAL.orange);
-          const h = w / 2 + 0.02;
-          boxFaceDecal(lit, BB, CELL.CHEVRON2, PAL.cream, face, 0, 0, 0, h, h, h, w * 0.8 * fl, w * 0.62, 0, 0.05, 0.03);
-          boxFaceDecal(lit, BB, CELL.HAZARD, PAL.white, face, 0, 0, 0, h, h, h, w * 0.86, 0.3, 0, -w * 0.5 + 0.17, 0.025);
-          for (const f2 of ['+z', '-z']) boxFaceDecal(lit, BB, CELL.CHEVRON2, PAL.cream, f2, 0, 0, 0, h, h, h, w * 0.72, w * 0.56, 0, 0.05, 0.03);
-          if (R() < 0.45) boxFaceDecal(lit, BB, pick(R, [CELL.BOLT, CELL.SPLAT, CELL.CROWN]), pick(R, [PAL.yellow, PAL.violet, PAL.yellow]), face, 0, 0, 0, h, h, h, w * 0.32, w * 0.36, w * 0.3 * fl, w * 0.18, 0.045);
-        }
-        continue;
-      }
-      // wall panel: bevelled slab with a coping, painted per biome / lane
-      const H = (near ? 4.4 : 3.0) + (gC.y - base) + (R() - 0.5) * 0.3;
-      const L = seg - 0.35;
-      const th = 0.9;
-      const sunsetStripe = biome === 'sunset' && !near;
-      const body = near ? lane.body : sunsetStripe ? (k % 2 ? PAL.cream : PAL.orange) : k % 3 === 2 ? PAL.lavender : PAL.concrete;
-      put(lit, bevelBox(th, r1(H), L, 0.2), B, 0, H / 2, 0, body);
-      put(lit, bevelBox(th + 0.3, 0.36, L + 0.1, 0.1), B, 0, H + 0.1, 0, near ? lane.deep : PAL.concreteDeep);
-      const hx = th / 2;
-      const hy = H / 2;
-      const hz = L / 2;
-      const yc = H / 2;
-      const gy = gC.y - base; // ground level on the panel
-      const vis = H - gy; // visible height above the ground
-      const dvAt = (y) => y - yc; // offset from panel centre to height y
-      // hazard band at the foot
-      boxFaceDecal(lit, B, CELL.HAZARD, PAL.white, face, 0, yc, 0, hx, hy, hz, L * 0.96, 0.45, 0, dvAt(gy + 0.3), 0.02);
-      // drips under the coping
-      boxFaceDecal(lit, B, CELL.DRIPS, near ? lane.deep : PAL.plumDeep, face, 0, yc, 0, hx, hy, hz, L * 0.9, 1.0, 0, dvAt(H - 0.55), 0.03);
-      const mid = gy + vis * 0.52;
-      if (near) {
-        // lane mural: the lane's own motif, big
-        const motif = key === 'pipe' ? CELL.STAR : key === 'rail' ? CELL.BOLT : key === 'kicker' ? CELL.CHEVRON2 : key === 'rings' ? CELL.CROWN : CELL.CHEVRON2;
-        const mc = key === 'pipe' ? PAL.yellow : key === 'rail' ? PAL.yellow : key === 'kicker' ? PAL.ink : key === 'rings' ? PAL.pink : PAL.white;
-        if (key === 'pipe') {
-          for (const du of [-1.9, 0, 1.9]) boxFaceDecal(lit, B, CELL.STAR, mc, face, 0, yc, 0, hx, hy, hz, 1.9, 1.9, du, dvAt(mid + 0.45), 0.04);
-          boxFaceDecal(lit, B, CELL.ZIGZAG, PAL.white, face, 0, yc, 0, hx, hy, hz, L * 0.85, 1.1, 0, dvAt(gy + 1.05), 0.045);
-        } else {
-          boxFaceDecal(lit, B, motif, mc, face, 0, yc, 0, hx, hy, hz, (motif === CELL.CHEVRON2 ? 3.6 : 2.2) * fl, 2.4, -0.9 * fl, dvAt(mid + 0.2), 0.04);
-          boxFaceDecal(lit, B, pick(R, [CELL.WILD, CELL.SPLAT, CELL.XMARK]), PAL.white, face, 0, yc, 0, hx, hy, hz, 1.8, 1.4, 1.9 * fl, dvAt(mid - 0.3), 0.05);
-        }
-      } else {
-        const r = R();
-        if (k % 2 === 0) {
-          // big stencil chevrons pointing downhill
-          boxFaceDecal(lit, B, CELL.CHEVRON2, PAL.white, face, 0, yc, 0, hx, hy, hz, 3.4 * fl, 1.9, -0.8 * fl, dvAt(mid + 0.1), 0.04);
-          boxFaceDecal(lit, B, pick(R, [CELL.CROWN, CELL.XMARK, CELL.BOLT, CELL.STARSTICKER]), pick(R, [PAL.yellow, PAL.pink, PAL.cyan]), face, 0, yc, 0, hx, hy, hz, 1.2, 1.2, 2.0 * fl, dvAt(mid + 0.3), 0.05);
-        } else if (nearTag) {
-          // concrete between lane murals: a big lane-coloured tag and white chevrons
-          boxFaceDecal(lit, B, pick(R, [CELL.CROWN, CELL.BURST, CELL.SPLAT]), lane.body, face, 0, yc, 0, hx, hy, hz, 2.6, 2.3, 1.2 * fl, dvAt(mid + 0.2), 0.04);
-          boxFaceDecal(lit, B, CELL.CHEVRON2, PAL.white, face, 0, yc, 0, hx, hy, hz, 2.4 * fl, 1.3, -1.7 * fl, dvAt(mid - 0.2), 0.05);
-        } else if (r < 0.5) {
-          boxFaceDecal(lit, B, CELL.WILD, PAL.white, face, 0, yc, 0, hx, hy, hz, 4.4, 2.2, 0, dvAt(mid), 0.04);
-        } else {
-          boxFaceDecal(lit, B, pick(R, [CELL.CROWN, CELL.ZIGZAG, CELL.BURST]), pick(R, [PAL.pink, PAL.yellow, PAL.cyan]), face, 0, yc, 0, hx, hy, hz, 3.0, 2.0, -0.6, dvAt(mid), 0.04);
-          boxFaceDecal(lit, B, CELL.SPLAT, pick(R, [PAL.cyan, PAL.pink, PAL.violet]), face, 0, yc, 0, hx, hy, hz, 1.6, 1.5, 2.0, dvAt(mid - 0.4), 0.05);
-        }
-      }
-    }
-  }
 }
