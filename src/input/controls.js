@@ -232,6 +232,9 @@ export class InputController {
       // and the other finger keeps boosting. Otherwise a swipe with the "wrong" thumb did nothing.
       if (this.airV2 && e.pointerId === this.secondPointerId && e.pointerId !== this.pointerId) {
         if (Math.hypot(e.clientX - this.secondStartX, e.clientY - this.secondStartY) < 14) return;
+        // ...but never while the steering thumb is pushed: it is holding a trick (or a carve), and a resting boost
+        // finger that shifts a little must not take the stick away mid-spin
+        if (this.pointerActive && Math.max(Math.abs(this.touchSteer), Math.abs(this.touchPitch)) >= 0.2) return;
         const oldId = this.pointerActive ? this.pointerId : null;
         const now = performance.now();
         this.pointerActive = true;
@@ -628,6 +631,7 @@ export class InputController {
       swapVehicle: this.latched.swapVehicle,
       prewind: this.latched.prewind,
       recentred: this.latched.recentred,
+      stickHeld: this.pointerActive, // the steering thumb is on the glass (air v2: keeps a trick counting)
     };
 
     // Reset one-shot latches

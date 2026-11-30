@@ -307,3 +307,28 @@ test('A18 a handling v2 landing rides on from the landing line', () => {
   assert.ok(Math.abs(g.heading) < 0.05, `kept the pre-takeoff heading ${g.heading}`);
   assert.equal(g.edge, 0);
 });
+
+test('A19 a touch thumb still on the glass keeps the trick counting; lifting it or pushing back finishes it', () => {
+  const fly = (inputAt) => {
+    const st = createAirTrick();
+    startAirTrick(st, { vehicle: 'board', h: 0, vy: 26, floated: true });
+    let h = 0;
+    let vy = 26;
+    let airT = 0;
+    for (let k = 0; k < 400 && h >= 0; k++) {
+      stepAirTrick(st, { ...inputAt(airT), recentred: k === 4 }, { dt: TICK, tick: k, airT, h, vy, vehRates: { spinRate: 510, flipRate: 460 } });
+      vy -= 31 * TICK;
+      h += vy * TICK;
+      airT += TICK;
+    }
+    return st;
+  };
+  const swipeThen = (after) => (t) => (t < 0.08 ? {} : t < 0.25 ? { steer: 1, stickHeld: true } : after);
+  const held = fly(swipeThen({ steer: 0.05, stickHeld: true })); // thumb relaxed back to the anchor, still down
+  const lifted = fly(swipeThen({}));
+  const pushedBack = fly(swipeThen({ steer: -0.6, stickHeld: true }));
+  assert.ok(held.angle >= 3 * held.unit, `relaxed thumb stopped at ${held.angle}`);
+  assert.equal(held.angle, held.capNow * held.unit);
+  assert.equal(lifted.angle, lifted.unit, `lift finished at ${lifted.angle}`);
+  assert.equal(pushedBack.angle, pushedBack.unit, `push back finished at ${pushedBack.angle}`);
+});

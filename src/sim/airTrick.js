@@ -225,7 +225,10 @@ export function stepAirTrick(st, input, ctx) {
 
   if (st.phase === 'rotating') {
     const along = st.axis === 'spin' ? steer * st.dir : pitch * st.dir;
-    st.holding = along >= AIR_V2.holdThreshold;
+    // A key or stick holds while pushed. A touch thumb holds while it stays on the glass: thumbs relax back toward
+    // the anchor mid-spin, and that drift must not read as letting go. Lifting it (or a clear push the other way)
+    // finishes the trick.
+    st.holding = along >= AIR_V2.holdThreshold || (!!input.stickHeld && along > -AIR_V2.commitThreshold);
 
     // Upgrade a young spin into one off-axis trick (board and skis only)
     if (

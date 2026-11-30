@@ -555,12 +555,17 @@ A first playable version is on this branch so the rules can be felt on a phone b
   When a wingsuit the game deployed (chasm deploy or auto-chute) touches down, the rider's own gear comes back.
 - Boost: on touch, whichever finger moves is the stick; a boost finger held through takeoff keeps boosting but
   isn't a grab (a new finger in the air grabs).
+- Hold on touch means the thumb is on the glass. Thumbs relax back toward the anchor mid-spin; that drift used to
+  read as letting go (about 45 px back from the furthest point stopped the count). Now a touch trick keeps counting
+  while the steering thumb is down and isn't pushed clearly the other way (past the commit ring); lifting finishes
+  it. Keys and sticks still hold by pushing. A resting boost finger that shifts a little can't take the stick while
+  the thumb is pushed (that swap also dropped the hold). `touch-playtest.mjs . hold` covers both.
 - Small airs are forgiving: flips need 1.15 s of predicted air (medium kickers and up), so a stray up or down push
   on an ollie, bump or roller does nothing and the rider lands level.
 - Renderer: one quaternion about the rider's middle; compact pose while rotating and open-up pose once spotted (visible
   on the toy riders; the modular riders are rigid meshes). A live count under the rider (`360`, `540 MAX`) and the
   grade after landing; audio tick per unit, a spot chime, and a perfect sting.
-- Tests: `tests/airTrick.test.mjs` (16). `plans/air-tricks/proto/touch-playtest.mjs` drives the real touch
+- Tests: `tests/airTrick.test.mjs` (19). `plans/air-tricks/proto/touch-playtest.mjs` drives the real touch
   controller and sim on real kickers with a fake clock. The bots legacy hash test confirms `?air=1` is unchanged.
 
 **Not in the trial yet:** tuck / open-up shaping, Pro mode, bike set-trick clips, wingsuit barrel rolls, lip carry,

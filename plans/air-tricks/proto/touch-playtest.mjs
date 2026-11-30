@@ -1,4 +1,4 @@
-// Touch playtest (run: node plans/air-tricks/proto/touch-playtest.mjs . [all|swipe|acc|boost]).
+// Touch playtest (run: node plans/air-tricks/proto/touch-playtest.mjs . [all|swipe|acc|boost|hold]).
 // Node playtest: the real touch controller + the real sim on real course kickers, driven like main.js's loop,
 // with a fake clock so timing is exact. Usage: node nodeplay.mjs <repo dir>
 const REPO = process.argv[2] && process.argv[2] !== '.' ? process.argv[2] : new URL('../../..', import.meta.url).pathname.replace(/\/$/, '');
@@ -13,7 +13,7 @@ const { TICK } = await import(REPO + '/src/sim/constants.js');
 const target = { closest: () => null };
 const fire = (type, x, y, id) => (listeners[type] || []).forEach((f) => f({ type, pointerId: id, clientX: x, clientY: y, pointerType: 'touch', button: 0, target }));
 
-function trial({ vehicle, held, offset, dx, dy, dur, seed = 1, boost = null }, lipAt = null) {
+function trial({ vehicle, held, offset, dx, dy, dur, seed = 1, boost = null, relax = 0, wiggle = 0 }, lipAt = null) {
   const controls = new InputController(null);
   controls.airV2 = true;
   const g = new ApexGame({ seed, vehicle, massDrop: false, packSize: 5, air: 2, handling: process.env.HANDLING === '2' ? 2 : 1 });
@@ -52,9 +52,15 @@ function trial({ vehicle, held, offset, dx, dy, dur, seed = 1, boost = null }, l
         const n = Math.max(1, Math.round(dur / 8));
         for (let i = 1; i <= n; i++) moves.push([NOW + i * 8, fx + (dx * i) / n, fy + (dy * i) / n]);
         fx += dx; fy += dy;
+        // hold scenarios: the thumb relaxes back toward where it started while still on the glass
+        if (relax) for (let i = 1; i <= 10; i++) moves.push([NOW + dur + 200 + i * 15, fx - (Math.sign(dx) * relax * i) / 10, fy, id]);
+        // the resting boost finger shifts a little mid-spin
+        if (wiggle) for (let i = 1; i <= 5; i++) moves.push([NOW + dur + 250 + i * 15, 320 - (wiggle * i) / 5, 500, 99]);
+        moves.sort((a, b) => a[0] - b[0]);
+        if (relax) fx -= Math.sign(dx) * relax;
       }
     }
-    while (moves.length && moves[0][0] <= NOW) { const [, x, y] = moves.shift(); fire('pointermove', x, y, id); }
+    while (moves.length && moves[0][0] <= NOW) { const [, x, y, pid = id] = moves.shift(); fire('pointermove', x, y, pid); }
     if (NOW >= nextFrame) {
       nextFrame += frameMs;
       acc += frameMs / 1000;
@@ -106,6 +112,17 @@ if (which === 'boost') {
         const r = trial(s, dry.takeoffRel);
         console.log(`boost ${String(boost).padEnd(6)} ${held ? 'held ' : 'fresh'} start ${offset}s | air ${r.air} | ${r.trick} -> ${r.result} | ${r.tk}`);
       }
+  process.exit(0);
+}
+if (which === 'hold') {
+  // swipe right and keep the finger down: the spin should keep counting to the airtime cap whatever the thumb does
+  for (const vehicle of ['board', 'ski', 'bike'])
+    for (const [relax, wiggle, boost] of [[0, 0, null], [30, 0, null], [50, 0, null], [70, 0, null], [0, 18, 'second'], [0, -18, 'second'], [50, 18, 'second']]) {
+      const s = { vehicle, held: false, offset: 0.1, dx: 70, dy: 0, dur: 100, relax, wiggle, boost };
+      const dry = trial({ ...s, offset: 99 });
+      const r = trial(s, dry.takeoffRel);
+      console.log(`hold ${vehicle.padEnd(5)} thumb back ${String(relax).padStart(2)}px | boost finger shift ${String(wiggle).padStart(3)}px | air ${r.air} | ${r.trick} -> ${r.result}`);
+    }
   process.exit(0);
 }
 if (which === 'two') { for (const o of [0.6, 0.1]) { globalThis.DBG = o === 0.1; console.log(JSON.stringify(trial({ vehicle: 'board', held: false, offset: o, dx: 60, dy: 0, dur: 100 }))); } process.exit(0); }
