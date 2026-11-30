@@ -30,15 +30,18 @@ export const CHALETS = [
 export const LIFTS = [
   {
     id: 0,
+    // hero line framing H1: the first station sits behind the chase cameras, the tall tower at
+    // ls 712 stands right of the lodge, and the cable runs on down the left flank
     pts: [
-      [684, -33],
-      [724, -33.5],
-      [758, -34.5],
-      [790, -36],
-      [818, -37.5],
+      [598, -34],
+      [655, -31],
+      [712, -30],
+      [762, -32],
+      [810, -35],
       [839, -38.5],
     ],
-    height: 15.5,
+    height: 24,
+    hero: 2,
   },
   {
     id: 1,
@@ -67,6 +70,35 @@ export const HERO_PINES = [
 export const SNOWCATS = [
   { ls: 764, u: -55, yaw: 0.5 },
   { ls: 322, u: 34, yaw: -2.6 },
+];
+
+/**
+ * Vista dressing (range.js): massifs and forested foothills ahead of and beside the alpine valley,
+ * [ls, u, H, R, ridges, kind]. They stand where the valley opens toward the next biome (local s
+ * 950..1750, below the canyon rim) so the chase camera sees them over the course's horizon, and
+ * they are shown only while the alpine far layer is (core/transition.js farId). Footprints stay
+ * >= 40 m clear of the course at every s (tested).
+ */
+export const RANGE = [
+  // right: steep gold-rock peaks, back to front (the vista ring starts ~900 m out: keep in front)
+  [1500, 360, 660, 240, 5, 'peak'],
+  [1350, 440, 560, 240, 4, 'peak'],
+  [1400, 215, 540, 140, 4, 'peak'],
+  [1300, 280, 480, 180, 4, 'peak'],
+  [1250, 200, 400, 125, 3, 'peak'],
+  [1150, 260, 420, 170, 4, 'peak'],
+  [1000, 230, 330, 150, 3, 'peak'],
+  // left
+  [1450, -420, 380, 210, 4, 'peak'],
+  [1350, -560, 320, 230, 4, 'peak'],
+  [1300, -340, 250, 170, 5, 'peak'],
+  [1250, -470, 230, 180, 3, 'peak'],
+  // forested foothills in front of them
+  [1080, 178, 150, 112, 3, 'hill'],
+  [1220, 175, 190, 105, 3, 'hill'],
+  [1150, -215, 120, 130, 3, 'hill'],
+  [1040, -180, 100, 110, 3, 'hill'],
+  [950, -265, 120, 150, 3, 'hill'],
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -298,6 +330,22 @@ export function* scatterAlpineGen(T, height, cycle = 0, density = 1, seed = 229)
       const sc = 0.7 + R() * 0.9;
       const y = height(s, u) - 0.05;
       drifts.push(world({ kind: 'drift', v: Math.floor(R() * 3), sc, sy: sc * (0.7 + 0.5 * R()), yaw: Math.PI / 2 + (R() - 0.5) * 0.7, d: dj, side, mirror: side > 0 }, s, u, y));
+    }
+  }
+
+  // --- snow banks: a lumpy berm chain hugging the outside of the flank walls ------------------
+  for (const side of [-1, 1]) {
+    for (let ls = 3 + R() * 4; ls < ALPINE_LEN - 6; ls += 5.5 + R() * 3.5) {
+      const s = S0 + ls;
+      const dj = 3.9 + R() * 1.4;
+      const u = side * (LIP_U + dj);
+      const rr = R();
+      if (inSetPiece(ls, u, 0.5) || rr < 0.12) continue;
+      if (side < 0 && dj + 2.2 > streamD(s) - 1.5) continue;
+      const sc = 1.0 + R() * 0.5;
+      const y = height(s, u) - 0.1;
+      // tall enough to show over the WS4 wall tops (3 to 4.4 m): snow heaped behind the walls
+      drifts.push(world({ kind: 'drift', v: Math.floor(R() * 3), sc, sy: sc * (2.0 + 0.9 * R()), yaw: Math.PI / 2 + (R() - 0.5) * 0.3 + (side > 0 ? Math.PI : 0), d: dj, side, mirror: side > 0, berm: true }, s, u, y));
     }
   }
 

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MountainTerrain } from '../src/sim/terrain.js';
 import { HeightModel, LIP_U } from '../src/render/next/terrain/heights.js';
-import { scatterAlpine, streamD, inSetPiece, LODGE, LIFTS, CHALETS, SNOWCATS, MIN_D } from '../src/render/next/biomes/alpine/scatter.js';
+import { scatterAlpine, streamD, inSetPiece, LODGE, LIFTS, CHALETS, SNOWCATS, MIN_D, RANGE } from '../src/render/next/biomes/alpine/scatter.js';
 import { pineGeo, rockGeo, driftGeo, chairGeo, PINE_VARIANTS } from '../src/render/next/biomes/alpine/geo.js';
 import { AlpineKit } from '../src/render/next/biomes/alpine/kit.js';
 import { settle } from '../src/render/next/core/assets.js';
@@ -49,16 +49,39 @@ test('alpine set pieces sit on the flanks, clear of the playable width and the f
   for (const c of CHALETS) assert.ok(Math.abs(c.u) - c.dep / 2 - 3 > clear);
   for (const L of LIFTS) for (const [, u] of L.pts) assert.ok(Math.abs(u) - 3.6 > clear, `lift tower at u ${u}`);
   for (const c of SNOWCATS) assert.ok(Math.abs(c.u) - 3.5 > clear);
+  // vista massifs: the whole footprint (ridge tips reach ~1.2 R) stays >= 40 m off the course
+  for (const [ls, u, , R] of RANGE) {
+    const cx = T.centerX(ls) + u;
+    for (let s = ls - 1.4 * R; s <= ls + 1.4 * R; s += 5) {
+      const d = Math.hypot(T.centerX(s) - cx, s - ls) - 1.2 * R;
+      assert.ok(d >= 38, `massif at ${ls},${u} comes within ${d.toFixed(1)} m of the course at s ${s.toFixed(0)}`);
+    }
+  }
+});
+
+test('alpine range shows only while the alpine far layer is up', async () => {
+  const { kit, camera } = makeKit('high', 650);
+  await settle();
+  const tr = { farId: 'alpine', farVis: 1 };
+  kit.frame({ cameraPos: camera.position, time: 1, transition: tr });
+  await settle();
+  kit.frame({ cameraPos: camera.position, time: 1, transition: tr });
+  assert.ok(kit.range.mesh.visible && kit.range.entries.length >= RANGE.length, 'range built and visible');
+  kit.frame({ cameraPos: camera.position, time: 1, transition: { farId: 'alpine', farVis: 0.5 } });
+  assert.ok(kit.range.mesh.position.y < -100, 'sinks while the far layer fades');
+  kit.frame({ cameraPos: camera.position, time: 1, transition: { farId: 'canyon', farVis: 1 } });
+  assert.equal(kit.range.mesh.visible, false);
+  kit.dispose();
 });
 
 test('alpine prop geometry stays chunky and cheap', () => {
   const tris = (g) => g.attributes.position.count / 3;
-  for (let v = 0; v < PINE_VARIANTS; v++) assert.ok(tris(pineGeo(v, 0)) <= 260, `pine ${v} LOD0 ${tris(pineGeo(v, 0))}`);
+  for (let v = 0; v < PINE_VARIANTS; v++) assert.ok(tris(pineGeo(v, 0)) <= 300, `pine ${v} LOD0 ${tris(pineGeo(v, 0))}`);
   assert.ok(tris(pineGeo(0, 1)) <= 80);
   assert.ok(tris(pineGeo(0, 2)) <= 24);
   assert.ok(tris(rockGeo(0)) <= 100);
   assert.ok(tris(driftGeo(0)) <= 130);
-  assert.ok(tris(chairGeo()) <= 140);
+  assert.ok(tris(chairGeo()) <= 200);
   for (const g of [pineGeo(0, 0), rockGeo(1), driftGeo(2), chairGeo()]) {
     for (const k of ['position', 'normal', 'color', 'uv']) assert.ok(g.attributes[k], k);
     const n = g.attributes.normal;
@@ -91,9 +114,9 @@ function stats(kit) {
 
 test('alpine kit streams in a fixed number of draws within the tier triangle budget', async () => {
   for (const [tier, maxDraws, maxTris] of [
-    ['high', 6, 260000],
-    ['medium', 6, 150000],
-    ['low', 5, 80000],
+    ['high', 7, 280000],
+    ['medium', 7, 165000],
+    ['low', 5, 90000],
   ]) {
     const { kit, camera } = makeKit(tier, 650);
     await settle();

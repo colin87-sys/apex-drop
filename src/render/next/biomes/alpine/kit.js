@@ -14,18 +14,22 @@
 //   far    1  InstancedMesh, LOD2 pine (~20 tris): everything else out to ~1.3 km.
 //   chairs 1  InstancedMesh: chairlift chairs riding the cable loops (matrices on the CPU,
 //          ~60 chairs, only while a lift is within range).
+//   range  1  MergedLayer, rangeMat (no shadow): vista-dressing massifs + forested hills (range.js),
+//          shown only while the alpine far layer is up (transition.farId), sunk with its fade.
+//          Low tier: merged into the pieces layer instead (no extra draw).
 // Ink lines, cel bands, the indigo halftone shade and the rim come from the shared toon hook
 // (lighting/toon.js) and the post pass; the graffiti from the course atlas (course/atlas.js).
 
 import * as THREE from 'three';
-import { makeMaterial } from '../../core/materials.js';
+import { makeMaterial, chainHook } from '../../core/materials.js';
 import { sliceJob } from '../../core/assets.js';
 import { courseAtlas } from '../../course/atlas.js';
 import { GLOW_GAIN } from '../../course/palette.js';
 import { MergedLayer } from '../../course/layer.js';
 import { Part } from '../../course/part.js';
 import { pineGeo, chairGeo } from './geo.js';
-import { scatterAlpineGen, ALPINE_LEN, CYCLE_LEN, NEAR_D, LODGE, CHALETS, LIFTS, SNOWCATS } from './scatter.js';
+import { scatterAlpineGen, ALPINE_LEN, CYCLE_LEN, NEAR_D, LODGE, CHALETS, LIFTS, SNOWCATS, RANGE } from './scatter.js';
+import { massifGeo } from './range.js';
 import { writeTree, writeRock, writeDrift, writePole, VARIANT_SHAPE, recMatrix } from './props.js';
 import { buildLodge, buildLift, buildSnowcat } from './setpieces.js';
 
@@ -34,11 +38,15 @@ const BEHIND = 50; // near chunks kept behind the camera (m)
 // per tier: near window ahead (m), mid band end, far band end, near tree LOD, cast shadows,
 // merged capacity (vertices)
 const TIER = {
-  high: { near: 200, mid: 380, far: 1400, nearLod: 0, cast: true, castPieces: true, cap: 260000, chairEvery: 1, marks: 1150 },
-  medium: { near: 130, mid: 240, far: 1100, nearLod: 1, cast: true, castPieces: false, cap: 130000, chairEvery: 2, marks: 760 },
-  low: { near: 90, mid: 200, far: 760, nearLod: 1, cast: false, castPieces: false, cap: 90000, chairEvery: 0, marks: 430 },
+  high: { near: 200, mid: 380, far: 1400, nearLod: 0, cast: true, castPieces: true, cap: 260000, chairEvery: 1, marks: 1150, rangeForest: 1, rangeNR: 9 },
+  medium: { near: 130, mid: 240, far: 1100, nearLod: 1, cast: true, castPieces: false, cap: 130000, chairEvery: 2, marks: 760, rangeForest: 0.7, rangeNR: 8 },
+  low: { near: 90, mid: 200, far: 760, nearLod: 1, cast: false, castPieces: false, cap: 90000, chairEvery: 0, marks: 430, rangeForest: 0.3, rangeNR: 6, rangeInPieces: true },
 };
 const LANDMARK_BEHIND = 140;
+/** How far the range sinks while the alpine far layer is hidden at a biome border (m). */
+const RANGE_SINK = 1400;
+/** The range rises from RANGE_RISE[2] m below as the camera goes from local s [0] to [1]. */
+const RANGE_RISE = [150, 380, 700];
 const CHAIR_SPACING = 15;
 const CHAIR_SPEED = 2.4; // m/s
 
@@ -108,11 +116,17 @@ function makeStore(recs, lod) {
     st.s[i] = r.s;
     const vs = VARIANT_SHAPE[r.v];
     // mid / far LODs share variant 0's geometry; variants come from the non-uniform scale
-    recMatrix(r, _m, vs[0], vs[1] * (lod === 2 ? 1.02 : 1));
+    // silhouette variety on the shared mid / far geometry: per-tree width jitter on top of the
+    // variant shape, and a depth fade toward blue-violet with a little teal / indigo hue jitter
+    const jit = (r.col * 97.31) % 1;
+    recMatrix(r, _m, vs[0] * (0.84 + 0.32 * jit), vs[1] * (lod === 2 ? 1.02 : 1) * (0.94 + 0.14 * ((jit * 7.7) % 1)));
     _m.toArray(st.m, i * 16);
-    st.c[i * 3] = r.col;
-    st.c[i * 3 + 1] = r.col;
-    st.c[i * 3 + 2] = r.col;
+    const fd = Math.min(1, Math.max(0, (r.d - 40) / 360));
+    const fade = fd * fd * (3 - 2 * fd);
+    const hue = (jit * 3.3) % 1;
+    st.c[i * 3] = r.col * (1 - 0.2 * fade);
+    st.c[i * 3 + 1] = r.col * (1 - 0.16 * fade) * (0.94 + 0.12 * hue);
+    st.c[i * 3 + 2] = r.col * (1 + 0.04 * fade);
   }
   return st;
 }
@@ -143,6 +157,13 @@ export class AlpineKit {
     const atlas = courseAtlas();
     this.lit = makeMaterial('standard', { vertexColors: true, roughness: 0.86, metalness: 0, map: atlas, alphaTest: 0.5 });
     this.lit.name = 'alpine:lit';
+    // range: same look, but the aerial haze sees it closer than it is (like the WS3 vista), so the
+    // massifs keep their cel bands and snow caps instead of washing out at 500-850 m
+    this.rangeMat = makeMaterial('standard', { vertexColors: true, roughness: 0.9, metalness: 0 });
+    this.rangeMat.name = 'alpine:range';
+    chainHook(this.rangeMat, 'alpineRangeHaze', (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\nvApWorldPos = cameraPosition + (vApWorldPos - cameraPosition) * 0.5;');
+    });
     this.glowMat = makeMaterial('basic', { vertexColors: true, map: atlas, alphaTest: 0.5 });
     this.glowMat.color.setScalar(GLOW_GAIN);
     this.glowMat.name = 'alpine:glow';
@@ -173,7 +194,8 @@ export class AlpineKit {
   _makeLayers() {
     const { cfg } = this._tier();
     if (this.near) {
-      this.root.remove(this.near.mesh, this.glow.mesh, this.pieces.mesh);
+      this.root.remove(this.near.mesh, this.glow.mesh, this.pieces.mesh, this.range.mesh);
+      this.range.geometry.dispose();
       this.near.geometry.dispose();
       this.glow.geometry.dispose();
       this.pieces.geometry.dispose();
@@ -184,6 +206,11 @@ export class AlpineKit {
     this.pieces = new MergedLayer({ name: 'alpinePieces', maxVerts: 110000, maxIdx: 110000, material: this.lit, castShadow: cfg.castPieces });
     this.pieces.mesh.name = 'alpine:pieces';
     this.root.add(this.pieces.mesh);
+    // vista dressing: massifs + forested foothills (no shadow, follows the far-layer hand-off)
+    this.range = new MergedLayer({ name: 'alpineRange', maxVerts: 90000, maxIdx: 90000, material: this.rangeMat, castShadow: false, receiveShadow: false });
+    this.range.mesh.name = 'alpine:range';
+    this.range.mesh.matrixAutoUpdate = true;
+    this.root.add(this.range.mesh);
     this.glow = new MergedLayer({ name: 'alpineGlow', maxVerts: 12000, maxIdx: 12000, material: this.glowMat });
     this.glow.mesh.name = 'alpine:glow';
     this.root.add(this.near.mesh, this.glow.mesh);
@@ -201,6 +228,7 @@ export class AlpineKit {
     this.insts.clear();
     this.near.clear();
     this.pieces.clear();
+    this.range.clear();
     this.glow.clear();
     this.mid.fill([]);
     this.far.fill([]);
@@ -229,6 +257,7 @@ export class AlpineKit {
     const camS = frame && frame.cameraPos ? -frame.cameraPos.z : this._camS();
     if (frame && frame.time !== undefined) this.time = frame.time;
     this._sync(camS);
+    this._rangeVis(frame && frame.transition);
     this._bands(camS);
     this._animateChairs(camS);
   }
@@ -304,6 +333,7 @@ export class AlpineKit {
         inst.stores.flankFar = makeStore(flank, 2);
         inst.ready = true;
         self._window(inst, self._camS(), self._tier());
+        self._buildRange(inst, TIER[tier.id]);
       })()
     );
   }
@@ -312,6 +342,7 @@ export class AlpineKit {
     inst.dead = true;
     for (const c of inst.chunks.values()) this._removeEntry(c);
     for (const c of inst.marks.values()) this._removeEntry(c);
+    this._dropRange(inst);
     this.insts.delete(k);
   }
 
@@ -433,6 +464,98 @@ export class AlpineKit {
     );
   }
 
+  /** Vista dressing for one alpine instance: one massif per slice step into the range layer. */
+  _buildRange(inst, cfg) {
+    const self = this;
+    const T = this.T;
+    const height = (s, u) => this._height(s, u);
+    inst.range = [];
+    // low tier: the range shares the set-piece layer (no extra draw; plain kit haze)
+    const layer = cfg.rangeInPieces ? this.pieces : this.range;
+    inst.rangeLayer = layer;
+    sliceJob(
+      `alpine:range:${inst.cycle}`,
+      (function* () {
+        const m = new THREE.Matrix4();
+        const q = new THREE.Quaternion();
+        const up = new THREE.Vector3(0, 1, 0);
+        const sc = new THREE.Vector3(1, 1, 1);
+        const p = new THREE.Vector3();
+        for (let i = 0; i < RANGE.length; i++) {
+          yield;
+          if (inst.dead) return;
+          const [ls, u, H, R, n, kind] = RANGE[i];
+          const s = inst.S0 + ls;
+          let base = height(s, u);
+          for (let a = 0; a < 8; a++) base = Math.min(base, height(s + Math.cos(a * 0.785) * 0.8 * R, u + Math.sin(a * 0.785) * 0.8 * R));
+          const hill = kind === 'hill';
+          const geo = massifGeo({
+            H,
+            R,
+            n,
+            seed: inst.cycle * 131 + i * 17 + 5,
+            snow: hill ? 0.7 : 0.5,
+            p: hill ? 0.85 : 1.18,
+            subs: hill ? 1 : 2,
+            forest: Math.round((hill ? 260 : 70) * cfg.rangeForest),
+            treeH: hill ? 24 : 26,
+            forestTop: hill ? 0.72 : 0.36,
+            rock: !hill,
+            NR: cfg.rangeNR,
+          });
+          yield;
+          if (inst.dead) return;
+          const part = new Part();
+          p.set(T.centerX(s) + u, base, -s);
+          q.setFromAxisAngle(up, 0);
+          m.compose(p, q, sc);
+          part.geo(geo, m, null);
+          geo.dispose();
+          yield;
+          if (inst.dead) return;
+          if (inst.dropRange) return;
+          const e = layer.add(part.build());
+          if (e) inst.range.push(e);
+        }
+      })()
+    );
+  }
+
+  _dropRange(inst) {
+    inst.dropRange = true;
+    if (inst.range) for (const e of inst.range) inst.rangeLayer.remove(e);
+    inst.range = null;
+  }
+
+  /** Show the range only while the alpine far layer is up; sink it with the hand-off fade. */
+  _rangeVis(tr) {
+    const mesh = this.range.mesh;
+    if (!tr || !tr.farId) return;
+    const on = tr.farId === 'alpine' && tr.farVis > 0.002;
+    if (!on) {
+      // low tier (range in the set-piece layer): drop it for good once the camera has left
+      const camS = this._camS();
+      for (const inst of this.insts.values()) if (inst.rangeLayer === this.pieces && inst.range && camS > inst.S0 + ALPINE_LEN / 2) this._dropRange(inst);
+    }
+    if (!on) {
+      mesh.visible = false;
+      return;
+    }
+    const v = tr.farVis;
+    const e = v * v * (3 - 2 * v);
+    // and rise out of the valley floor as the camera comes down the upper slope (while the
+    // massifs are still behind the vista ring), so no peak tip pokes through the far range
+    let rise = 0;
+    const camS = this._camS();
+    for (const inst of this.insts.values()) {
+      if (!inst.range) continue;
+      const t = Math.min(1, Math.max(0, (camS - inst.S0 - RANGE_RISE[0]) / (RANGE_RISE[1] - RANGE_RISE[0])));
+      rise = Math.max(rise, t * t * (3 - 2 * t));
+    }
+    mesh.position.y = -(1 - e) * RANGE_SINK - (1 - rise) * RANGE_RISE[2];
+    mesh.visible = this.range.entries.length > 0;
+  }
+
   _commit(c, lit, glow) {
     if (lit) c.lit = (c.layer || this.near).add(lit);
     if (glow) c.glow = this.glow.add(glow);
@@ -531,6 +654,8 @@ export class AlpineKit {
     this.ctx.scene.remove(this.root);
     this.near.geometry.dispose();
     this.pieces.geometry.dispose();
+    this.range.geometry.dispose();
+    this.rangeMat.dispose();
     this.glow.geometry.dispose();
     this.mid.mesh.dispose();
     this.far.mesh.dispose();
