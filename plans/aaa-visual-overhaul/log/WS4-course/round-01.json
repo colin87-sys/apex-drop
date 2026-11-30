@@ -1,0 +1,170 @@
+{
+ "round": 1,
+ "gate": "pass",
+ "commit": "d0e819c",
+ "weighted": 2.68,
+ "confirm": null,
+ "scores": {
+  "shape": 2,
+  "colour": 3.5,
+  "lighting": 2.5,
+  "materials": 2.5,
+  "richness": 2,
+  "atmosphere": 3.5,
+  "polish": 3,
+  "gameplayRead": 3
+ },
+ "verdict": "LOSE",
+ "forcedChoice": "target clearly better",
+ "oneLine": "Most hero crops show no course feature at all, and the features we do have are small, pale, undecorated primitives jammed into one cluster, so the course has neither the graffiti richness nor the neon lane read of the target.",
+ "compare": "{\"target_snowboard_resort/rail_stream\":{\"deltaE8\":33.73,\"histDist\":1.338,\"edgeRatio\":0.143},\"target_snowboard_resort/kicker\":{\"deltaE8\":51.93,\"histDist\":1.231,\"edgeRatio\":0.147},\"target_snowboard_resort/star_wall\":{\"deltaE8\":45.07,\"histDist\":1.584,\"edgeRatio\":0.099},\"target_wingsuit_ice/ring\":{\"deltaE8\":64.36,\"histDist\":1.004,\"edgeRatio\":0.853},\"target_mtb_canyon/crates_chevrons\":{\"deltaE8\":36.52,\"histDist\":1.49,\"edgeRatio\":0.313},\"target_slopestyle_sunset/course_midground\":{\"deltaE8\":84.04,\"histDist\":1.81,\"edgeRatio\":0.729}}",
+ "budget": {
+  "high": 83,
+  "medium": 66
+ },
+ "build": "The merge brought in nothing: all three aaa/best refs were at the base commit. Round 1 restyles src/render/next/course/ in the graffiti direction. npm test passes (72 tests) and the high/medium budget gate passes.\n- New one-texture graffiti atlas (atlas.js): 1024x1024, 16 cells drawn once in code — crown, X, bolt, chevrons, star, drips, splat, stickers, zig-zag, hazard stripes, arrow, abstract wildstyle, burst. The shared course materials sample it with map plus alphaTest. Every course vertex now has an atlas uv, and decals are conforming grids in the existing merged layers and pools (decals.js), so they add no draws or programs.\n- Lane-arch placards are removed. Each lane split gets spray splats in the lane colour and white stencil chevrons on the snow.\n- Features restyled with painted gradients and decals:\n  - Kicker: yellow, black stencil chevrons, side tags, pink drips, snow drifts at the base.\n  - Rail: chunky cyan tube with stickers and drips, posts on hazard-striped feet.\n  - Star wall: pink with a flatter top, 3 yellow stars, white zig-zag tag, concrete ends.\n  - Rings: wide lime band with chevrons and a crown tag, glowing inner edge.\n  - Crates: orange in a plank frame with stencil chevrons and a hazard band.\n  - Gems, stars, pads, banner gates, gantries, obstacles and label cards also restyled.\n- New course-only shade hook: keeps each paint's hue in shade with brightness floors, and adds a halftone dot screen in shade with per-tier dot size. Setting uCourseHT.y to 0 turns the dots off if WS2 adds a global halftone.\n- The merged-layer repack is now time-sliced (about 6k vertices per frame). A new test checks every intermediate draw state, and the notes file is rewritten.",
+ "images": "/home/user/aaa-rounds/WS4-course/round-01/manifest.json",
+ "critic": {
+  "piece": "WS4-course",
+  "round": 1,
+  "scores": {
+   "shape": 2,
+   "colour": 3.5,
+   "lighting": 2.5,
+   "materials": 2.5,
+   "richness": 2,
+   "atmosphere": 3.5,
+   "polish": 3,
+   "gameplayRead": 3
+  },
+  "weighted": 2.68,
+  "forcedChoice": "target clearly better",
+  "verdict": "LOSE",
+  "lastDefects": [],
+  "defects": [
+   {
+    "id": "r1-1",
+    "severity": "blocker",
+    "where": "rail_stream, star_wall and crates_chevrons hero crops, whole frame",
+    "seenIn": "hero",
+    "what": "The feature this region is supposed to show is missing from the frame. The rail crop is bare beige snow and a lilac slope with a couple of stray ink lines. The star wall crop is an empty hill against a sky. The crates crop is flat brown dirt with a pink/yellow gem pickup in it. Either the features are not placed where the shot expects them or they are not rendering, and the region reads as an empty level.",
+    "targetHas": "A cyan dripping rail on graffiti-tagged posts in front of a tagged wall, a magenta star wall with yellow dripping stars and a cream scribble arrow, and a row of chunky orange crates with cream chevrons, hazard stripes and a lightning tag, each filling the frame.",
+    "fix": "Place the rail, star wall and crate row in each biome so they sit where the hero camera frames them, and check every hero crop shows its named feature before submitting."
+   },
+   {
+    "id": "r1-2",
+    "severity": "blocker",
+    "where": "course_midground crop (sunset), whole frame",
+    "seenIn": "hero",
+    "what": "The whole crop is one flat orange-yellow halftone surface with a dark sliver at the top. Something (probably a kicker or gate face) is sitting right in front of the camera and hides the course. The orange and cream striped start gate with chevrons, the purple splat tag and the crowd behind it are all missing.",
+    "targetHas": "A chunky orange/cream hazard-striped gate arch with a cream chevron panel, a purple paint splat and drips, framing the course, with crowd, flags and sunset hills behind.",
+    "fix": "Move the feature that blocks the camera, then build the sunset start gate as a bevelled, ink-outlined arch with striped paint and chevron and splat decals."
+   },
+   {
+    "id": "r1-3",
+    "severity": "blocker",
+    "where": "kicker crop and gameplay alpine/sunset, the yellow kicker",
+    "seenIn": "hero",
+    "what": "The kicker is a small plain yellow box at the bottom edge with a thin scribbled line on it. It has no ramp silhouette, no lip, no black chevrons, no drips and no snow on top. In sunset gameplay it is a lumpy yellow halftone blob with two scribble marks. It reads as an undesigned primitive.",
+    "targetHas": "A big sweeping yellow ramp with a thick black outline, side walls, three large black halftone chevrons with drips pointing up the lip, and a snow cap on top.",
+    "fix": "Model the kicker as a proper curved ramp with side walls and a bevelled lip, then put large dripping black chevron decals on its deck so the jump direction is clear from distance."
+   },
+   {
+    "id": "r1-4",
+    "severity": "major",
+    "where": "Gameplay alpine and sunset, the cyan rail at mid-right",
+    "seenIn": "gameplay",
+    "what": "The rail reads as a thin pale-blue tube with a few drips. It has no heavy ink outline, no bright cyan core with a white highlight, and its posts are not tagged. At 100 m it disappears into the lilac snow, and in alpine it is lost behind riders.",
+    "targetHas": "A fat saturated cyan rail with a white specular stripe, thick black outline, long paint drips, and posts with yellow lightning and X tags, so the cyan line reads at once.",
+    "fix": "Make the rail thicker and fully saturated cyan with a hard white highlight band and a heavy ink outline, and put graffiti posters on its posts."
+   },
+   {
+    "id": "r1-5",
+    "severity": "major",
+    "where": "Gameplay alpine, orange crates centre; canyon has none visible",
+    "seenIn": "gameplay",
+    "what": "The crates are tiny red-orange boxes with small chevrons, partly hidden behind the rider crowd and the kicker. They have no bevel, hazard stripes or tags you can read. In canyon gameplay no orange crate lane can be found at all.",
+    "targetHas": "Chunky bevelled orange crates with big cream chevrons, black/cream hazard stripes along the base, cracked paint edges, a lightning tag with purple splatter, and a thick black outline with a blue rim light.",
+    "fix": "Scale the crates up, bevel the edges, add a hazard-stripe band and a large chevron panel with a thick ink outline, and put them in the canyon lane as well."
+   },
+   {
+    "id": "r1-6",
+    "severity": "major",
+    "where": "Gameplay alpine, the floating pink star in a yellow ring centre-top",
+    "seenIn": "gameplay",
+    "what": "The pink star feature is a flat pastel pink star cut-out clipped through a gold ring and floating in the sky. It is pale, has no ink weight and no graffiti, and it does not read as a star wall. In sunset it is a pink lump half hidden by the crowd.",
+    "targetHas": "A large hot-magenta quarter-pipe wall with weathered wood planks, three yellow dripping stars, a cream scribble arrow, ink outline and snow at the base, sitting on the ground.",
+    "fix": "Build the star wall as a grounded, hot-magenta curved wall and paint the stars and scribble on it as decals. Do not float a star cut-out."
+   },
+   {
+    "id": "r1-7",
+    "severity": "major",
+    "where": "Gameplay chasm, yellow-cream ring hoops top-left and lower-left",
+    "seenIn": "gameplay",
+    "what": "The rings near the camera are pale cream-yellow flat bands with no chevrons, no lime colour and no graffiti. They look like plain torus primitives. Only the small far ring carries a lime check pattern. In the ring hero crop the near ring is pale cream on lime with a red arrow tag, but the chevrons are missing and the ring's own band is a washed-out cream instead of neon lime.",
+    "targetHas": "A thick neon-lime ring with alternating green and cream chevrons around the band, a pink crown tag with drips, a glowing inner neon edge and a heavy black ink outline.",
+    "fix": "Make every ring band saturated lime with a chevron pattern running around it and an inner glow edge, and keep that design at all distances, including when the ring fills the screen."
+   },
+   {
+    "id": "r1-8",
+    "severity": "major",
+    "where": "All gameplay frames, snow and dirt ground plane",
+    "seenIn": "gameplay",
+    "what": "The course ground is a flat untextured beige or brown plane with no ink, halftone, grooves or decals. More than half of each frame is this empty surface, which makes the course look unfinished.",
+    "targetHas": "Snow with painted blue-violet shadows and halftone dot fields, cyan and yellow spray streaks, chunky ink-edged snow drifts, and dirt with brush-stroke grooves.",
+    "fix": "Add a stylised ground material with painted streaks, halftone in the shadow areas and spray-paint lane decals that lead toward the features."
+   },
+   {
+    "id": "r1-9",
+    "severity": "major",
+    "where": "Gameplay alpine, canyon and sunset, mid-ground crowd of AI riders and their name tags",
+    "seenIn": "gameplay",
+    "what": "The course features are piled together in a single cluster about 100 m ahead, behind a wall of overlapping rider name tags and dust puffs. The kicker, crates, star and rail overlap each other and cannot be read separately. The name tags overlap too (TORQ-17 on top of another tag).",
+    "targetHas": "Each feature has its own space in the lane with a clear silhouette and a neon lane colour that reads from distance.",
+    "fix": "Space the features along the course so each one shows on its own, and thin out or fade the name tags beyond a set distance so they do not cover the features."
+   },
+   {
+    "id": "r1-10",
+    "severity": "major",
+    "where": "All crops, feature lighting",
+    "seenIn": "hero",
+    "what": "None of the features has a hard coloured rim light or a hard cel shadow band. Shadows are soft lilac smudges, and features cast no shadows on the snow.",
+    "targetHas": "A hard warm key with blue-violet halftone shadows, a cyan or blue rim on every feature, and a hard cast shadow under the rail and crates.",
+    "fix": "Give the feature materials a two-band cel ramp with a halftone shadow tint and a hard rim term, and turn on cast shadows for features."
+   },
+   {
+    "id": "r1-11",
+    "severity": "minor",
+    "where": "rail_stream and star_wall crops, small black specks and a tiny glyph near the slope edge; crates crop, thin white streak across the gem",
+    "seenIn": "hero",
+    "what": "Stray black specks and a few-pixel glyph float over the snow, and a white speed-line streak cuts across the gem. These read as rendering debris.",
+    "targetHas": "Clean surfaces where every mark is a deliberate decal.",
+    "fix": "Remove or clamp the stray particles and the debug glyph, and keep speed lines off objects close to the camera."
+   },
+   {
+    "id": "r1-12",
+    "severity": "minor",
+    "where": "Ring crop, cyan crystal spikes and halftone crystals in the lower half",
+    "seenIn": "hero",
+    "what": "The ice spikes are plain cones with a coarse checker-halftone fill and thin outlines. The crude dot pattern looks like a texture error, not a halftone.",
+    "targetHas": "Chunky ice blocks with snow caps, cel-banded blue faces and fine halftone only in the shadow.",
+    "fix": "Bevel the ice shards, add snow caps, and limit the halftone to their shadow faces with a finer, screen-aligned dot pattern."
+   },
+   {
+    "id": "r1-13",
+    "severity": "minor",
+    "where": "Gameplay canyon, the far course end",
+    "seenIn": "gameplay",
+    "what": "The finish and features at the end of the course are a faint washed-out blue blob in the haze. Milky fog removes all lane colour beyond about 80 m.",
+    "targetHas": "Far features keep their saturated lane colour and ink outline against the background.",
+    "fix": "Exclude course features from distance fog, or cap the fog amount on them, so their lane colour still reads at the far end."
+   }
+  ],
+  "fixFirst": [
+   "r1-1",
+   "r1-3",
+   "r1-2"
+  ],
+  "oneLine": "Most hero crops show no course feature at all, and the features we do have are small, pale, undecorated primitives jammed into one cluster, so the course has neither the graffiti richness nor the neon lane read of the target."
+ }
+}

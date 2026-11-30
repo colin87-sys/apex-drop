@@ -3,22 +3,11 @@
 import * as THREE from 'three';
 import { ApexGame } from './sim/game.js';
 import { TICK, TRACK, VEHICLES } from './sim/constants.js';
-import { SkyDome } from './render/sky.js';
-import { MountainWorld } from './render/world.js';
 import { RiderRig } from './render/rider.js';
-import { RivalPackView } from './render/rivals.js';
-import { TrailTracks } from './render/tracks.js';
-import { ParticleSystem } from './render/particles.js';
-import { PostPipeline } from './render/post.js';
 import { ChaseCamera } from './render/camera.js';
 import { LobbyStage } from './render/lobbyStage.js';
-import {
-  computeOptimalDpr,
-  getRendererOptions,
-  getShadowConfig,
-  isMobileDevice,
-  snapShadowTargetToTexels,
-} from './render/perfConfig.js';
+import { isMobileDevice } from './render/perfConfig.js';
+import { createRenderBackend, getRenderBackendKind } from './render/backend.js';
 import { SynthAudio } from './audio/synthAudio.js';
 import { InputController } from './input/controls.js';
 import { ApexHud } from './ui/hud.js';
@@ -180,80 +169,19 @@ function savePlayerName(name) {
 
 const app = document.getElementById('app');
 const isMobile = isMobileDevice();
-const shadowCfg = getShadowConfig(isMobile);
 
-// ---------- WebGL Scene & Sunlit Alpine Lighting ----------
+// ---------- Render backend (?gfx=legacy | next) ----------
+// The AAA renderer lives under src/render/next/ and is opt-in with ?gfx=next. Each backend is a
+// dynamic import, so players on one backend download none of the other.
 const canvas = document.createElement('canvas');
 canvas.className = 'apx-canvas';
 app.appendChild(canvas);
 
-const renderer = new THREE.WebGLRenderer(getRendererOptions(canvas, true));
-renderer.setPixelRatio(
-  computeOptimalDpr(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1, isMobile)
-);
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.04;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
-const scene = new THREE.Scene();
-const fog = new THREE.FogExp2('#8ec6f5', 0.00072);
-scene.fog = fog;
-
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.3, 2200); // far enough for the horizon landmarks (Fuji sits 1 km out and 3 km wide)
-scene.add(camera);
-
-// Crisp sunlit key light with tight texel-snapped hero shadows + sky/snow hemisphere fill light
-const hemiLight = new THREE.HemisphereLight('#98c3f5', '#c9def5', 1.1);
-scene.add(hemiLight);
-
-const sunLight = new THREE.DirectionalLight('#fff6d8', 2.25);
-sunLight.position.set(80, 120, -140);
-sunLight.castShadow = true;
-sunLight.shadow.mapSize.set(shadowCfg.mapSize, shadowCfg.mapSize);
-sunLight.shadow.camera.near = shadowCfg.near;
-sunLight.shadow.camera.far = shadowCfg.far;
-sunLight.shadow.camera.left = -shadowCfg.frustumHalf;
-sunLight.shadow.camera.right = shadowCfg.frustumHalf;
-sunLight.shadow.camera.top = shadowCfg.frustumHalf;
-sunLight.shadow.camera.bottom = -shadowCfg.frustumHalf;
-sunLight.shadow.bias = shadowCfg.bias;
-sunLight.shadow.normalBias = shadowCfg.normalBias;
-scene.add(sunLight);
-scene.add(sunLight.target);
-
-const _snappedSunTarget = new THREE.Vector3();
-function updateHeroSunShadow(targetPos) {
-  if (!targetPos) return;
-  const sunDir = sky.uniforms.uSunDir.value;
-  snapShadowTargetToTexels(
-    _snappedSunTarget,
-    targetPos,
-    sunDir,
-    shadowCfg.frustumHalf,
-    shadowCfg.mapSize
-  );
-  sunLight.target.position.copy(_snappedSunTarget);
-  sunLight.position.set(
-    _snappedSunTarget.x + sunDir.x * 110,
-    _snappedSunTarget.y + sunDir.y * 110 + 28,
-    _snappedSunTarget.z + sunDir.z * 110
-  );
-  sunLight.target.updateMatrixWorld();
-}
-
-const post = new PostPipeline(renderer, scene, camera);
+const gfx = await createRenderBackend(getRenderBackendKind(window.location.search), { canvas, isMobile });
+const { renderer, scene, camera } = gfx;
 
 function handleResize() {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  const dpr = computeOptimalDpr(w, h, window.devicePixelRatio || 1, isMobile);
-  renderer.setPixelRatio(dpr);
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
-  post.setSize(w, h);
+  gfx.resize(window.innerWidth, window.innerHeight);
 }
 window.addEventListener('resize', handleResize);
 handleResize();
@@ -278,12 +206,14 @@ function getModeOpts(mode = selectedMode) {
 }
 
 const game = new ApexGame({ seed: runSeed, vehicle: selectedVehicle, ...getModeOpts(selectedMode) });
-const sky = new SkyDome(scene);
-const world = new MountainWorld(scene, game.terrain);
+gfx.initWorld(game);
+const world = gfx.world;
 const rider = new RiderRig(scene, { outfit: playerOutfit, vehicle: selectedVehicle });
-const rivalsView = new RivalPackView(scene);
-const tracks = new TrailTracks(scene);
-const particles = new ParticleSystem(scene);
+gfx.initActors();
+gfx.adoptRider(rider);
+const rivalsView = gfx.rivals;
+const tracks = gfx.tracks;
+const particles = gfx.particles;
 const chaseCam = new ChaseCamera(camera);
 const lobbyStage = new LobbyStage(scene, canvas);
 const audio = new SynthAudio();
@@ -570,22 +500,7 @@ function startRun(vehId = selectedVehicle) {
       : ((Date.now() ^ (Math.random() * 65535)) & 0xffff) || 1337;
   game.reset(selectedVehicle, runSeed, getModeOpts(selectedMode));
   tracks.clear();
-  world.terrain = game.terrain;
-  // Clear cached meshes from previous run cleanly
-  for (const map of [
-    world.featureMeshes,
-    world.chasmMeshes,
-    world.obstacleMeshes,
-    world.pickupMeshes,
-    world.sceneryBuckets,
-    world.slalomMeshes,
-    world.miniKickerMeshes,
-  ]) {
-    if (!map) continue;
-    for (const m of map.values()) world.root.remove(m);
-    map.clear();
-  }
-  if (world.syncRecordArch) world.syncRecordArch(progression.bestDist || 0);
+  gfx.resetForRun(game, progression.bestDist || 0);
 
   uiState = 'play';
   hud.setProgression(progression);
@@ -621,7 +536,7 @@ function showTitle() {
   uiState = 'title';
   tracks.clear();
   game.reset(selectedVehicle, runSeed, getModeOpts(selectedMode));
-  world.terrain = game.terrain;
+  gfx.setTerrain(game);
   hud.setSelectedStartVehicle(selectedVehicle);
   hud.setBestScore(bestScore);
   hud.setProgression(progression);
@@ -1047,6 +962,29 @@ function handleEvents(events) {
   }
 }
 
+// ---------- Deterministic shot staging for the visual harness (tools/visual/) ----------
+// shotCtl.hold freezes the main loop; a staged shot renders its own frames.
+const shotCtl = { hold: false };
+const shotCtx = {
+  game,
+  gfx,
+  rider,
+  chaseCam,
+  camera,
+  enterShotMode() {
+    shotCtl.hold = true;
+    uiState = 'play';
+    lobbyStage.setActive(false);
+    lobbyUI.setVisible(false);
+    rider.setLobbyMode(false);
+    rider.root.scale.setScalar(1.24);
+    document.body.classList.add('apx-shot-mode');
+  },
+  resetRun(g) {
+    gfx.resetForRun(g, 0);
+  },
+};
+
 // Expose read-only inspection / testing helper for automated visual & gameplay checks
 window.__apexDrop = {
   game,
@@ -1078,6 +1016,13 @@ window.__apexDrop = {
     rider.update(game, 0.016);
     rivalsView.update(game, 0.016);
     chaseCam.snap(game, rider.root.position);
+  },
+  gfx,
+  shot: (id, overrides) => import('./render/shots.js').then((m) => m.runShot(id, shotCtx, overrides)),
+  stepShot: (dt) => import('./render/shots.js').then((m) => m.stepShot(shotCtx, dt)),
+  releaseShot: () => {
+    shotCtl.hold = false;
+    document.body.classList.remove('apx-shot-mode');
   },
   jumpToBiome: (biomeIdx) => {
     tracks.clear();
@@ -1239,6 +1184,10 @@ let debugFixedDt = null; // __apexDrop.setFixedDt(1 / 60): one fixed step per fr
 
 function frame(now) {
   requestAnimationFrame(frame);
+  if (shotCtl.hold) {
+    lastTs = now;
+    return;
+  }
   if (uiState !== 'play' && trickReadout.textContent) setTrickReadout('');
   if (inputDebug) inputDebug.setUiState(uiState, game, controls);
   const rawDt = debugFixedDt ?? Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
@@ -1284,9 +1233,8 @@ function frame(now) {
     particles.emitContinuous(game, rider.root.position, rawDt);
     particles.update(rawDt, camera, game);
     chaseCam.update(game, rider.root.position, rawDt, 'play');
-    sky.update(camera.position, game.getBiomeInfo(), sunLight, hemiLight, fog);
-    updateHeroSunShadow(rider.root.position);
-    post.setApexIntensity(game.apexActiveT > 0 ? 1 : 0);
+    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position);
+    gfx.setApexIntensity(game.apexActiveT > 0 ? 1 : 0);
     hud.update(game, rawDt);
     updateTrickReadout(rawDt);
     if (inputDebug) inputDebug.update(game, controls, lastInput, rawDt);
@@ -1305,9 +1253,8 @@ function frame(now) {
     world.update(game, rawDt);
     rider.update(game, rawDt);
     lobbyStage.update(rawDt, rider, camera, selectedVehicle);
-    sky.update(camera.position, game.getBiomeInfo(), sunLight, hemiLight, fog);
-    updateHeroSunShadow(rider.root.position);
-    post.setApexIntensity(0);
+    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position);
+    gfx.setApexIntensity(0);
     audio.update(game, rawDt, false);
   } else if (uiState === 'title') {
     // Rider poised at the sunlit summit start gate, ready to drop in!
@@ -1323,9 +1270,8 @@ function frame(now) {
     rider.update(game, rawDt);
     particles.update(rawDt, camera, game);
     chaseCam.update(game, rider.root.position, rawDt, 'title');
-    sky.update(camera.position, game.getBiomeInfo(), sunLight, hemiLight, fog);
-    updateHeroSunShadow(rider.root.position);
-    post.setApexIntensity(0);
+    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position);
+    gfx.setApexIntensity(0);
     audio.update(game, rawDt, false);
   } else {
     // Pause or Results keeps crisp frozen 3D backdrop
@@ -1333,14 +1279,13 @@ function frame(now) {
     audio.update(game, rawDt, false);
   }
 
-  post.render();
+  gfx.render();
 }
 
 // Initial world sync before first paint
 world.update(game, 0.016);
 rider.update(game, 0.016);
 chaseCam.update(game, rider.root.position, 0.016, 'title');
-sky.update(camera.position, game.getBiomeInfo(), sunLight, hemiLight, fog);
-updateHeroSunShadow(rider.root.position);
+gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position);
 
 requestAnimationFrame(frame);

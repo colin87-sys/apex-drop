@@ -3896,6 +3896,9 @@ body,
   min-width: 0;
 }
 
+/* Visual harness shot mode: hide every overlay so only the 3D canvas is captured. */
+body.apx-shot-mode #app > *:not(canvas) { display: none !important; }
+
 /* ---------- Race progress bar & race results (bots v2 finish line) ---------- */
 .apx-race-bar {
   position: relative;

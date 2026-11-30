@@ -1,0 +1,250 @@
+{
+ "round": 3,
+ "gate": "pass",
+ "commit": "a8b83d7",
+ "weighted": 4.6,
+ "confirm": null,
+ "scores": {
+  "shape": 4,
+  "colour": 5.5,
+  "lighting": 4.5,
+  "materials": 4.5,
+  "richness": 4,
+  "atmosphere": 4,
+  "polish": 4.5,
+  "gameplayRead": 6
+ },
+ "verdict": "LOSE",
+ "forcedChoice": "target clearly better",
+ "oneLine": "The sunset sky is getting close, but the alpine hump, the fogged canyon with no sky, the missing cloud sea and the clip-art sun spokes still make this a clearly cheaper game than the key art.",
+ "compare": "{\"target_snowboard_resort/sky_vista\":{\"deltaE8\":45.81,\"histDist\":0.923,\"edgeRatio\":0.431},\"target_slopestyle_sunset/sky_sun\":{\"deltaE8\":48.92,\"histDist\":0.642,\"edgeRatio\":2.033},\"target_wingsuit_ice/cloud_sea_sun\":{\"deltaE8\":58.28,\"histDist\":0.835,\"edgeRatio\":0.858},\"target_mtb_canyon/canyon_vista_river\":{\"deltaE8\":60.69,\"histDist\":1.328,\"edgeRatio\":0.873}}",
+ "budget": {
+  "high": 83,
+  "medium": 66
+ },
+ "build": "Set aaa/best/ws1-sky to 33fe492 and merged the best branches of ws2, ws3 and ws4 with no conflicts. Tests pass (78/78) and the budget gate passed.\n- Clouds (r2-3): each cloud is now built from 15 lobes of mixed size (9 on medium): big low billows, mid-size lobes along the upper edge and small ones on top. They sit on a flattish wavy base, and the underside is one shaded mass, so the rows of lit lens shapes are gone. Shadows shift from warm to cool. The halftone uses two dot sizes, with coarser dots in the deep shadow. The ink line varies in width, is heaviest underneath and disappears on the lit tops.\n- Cirrus (r2-6, r2-14): rewritten as brushstrokes pointed at both ends, each with a thinner second stroke underneath, a hard lit top edge and an ink line under the thick part. The comb-like strands that made the ruled lines are gone. Sunset strokes are pink with a gold underside, and alpine now has cirrus too. The sky gradient also gets faint horizontal brush streaks (one texture lookup).\n- Sun (r2-5, r2-13): the disc is solid, and its hot centre uses the disc colour instead of the peach sun colour that made it look hollow. The dot ring and dotted crescent are off in alpine and chasm, and the glow is gold. The sunset sun moved from azimuth -42 / elevation 6 to -24 / 9.5 and grew to 5.5 degrees, so it now shows half-set behind the deck in H4 and G-sunset (before, the left range hid it). This also changes the light direction in the sunset biome. The sunset sunburst is hot yellow and stronger.\n- God rays (r2-9): solid gold near the sun, and farther out they only lighten the sky in its own colour, so they no longer turn the sky grey. They are not drawn over the far ranges and only faintly over clouds.\n- Far ranges and fog (r2-7, r2-2, r2-8): the baked far ranges have a gold rim along the sun-facing crests, and all four biomes were rebaked. Fog is lower: canyon 0.00025 to 0.0001 (max 0.5), alpine to 0.0003, chasm and sunset to 0.0003. Alpine and sunset mist dropped to 0.1.\n- Chasm cloud sea (r2-4, r2-12): the 3D cloud cards now sit 120 m below the deck (they were 22 m, at mid-peak height where they cut through the far peaks), are bigger, have 7 lobes of varied size and keep more colour through the haze. The low cloud band is a full bank behind the peaks. Backlit chasm clouds and the canyon clouds now keep lit pink-gold or cream tops.\n- Not mine: the biggest defects still on screen belong to WS3's far terrain: the smooth humps (H1 right half, alpine walls, chasm pyramid, sunset cone) and the milky canyon mid-distance. Notes: /home/user/ws/ws1-sky/plans/aaa-visual-overhaul/log/WS1-sky/notes.md",
+ "images": "/home/user/aaa-rounds/WS1-sky/round-03/manifest.json",
+ "critic": {
+  "piece": "WS1-sky",
+  "round": 3,
+  "scores": {
+   "shape": 4,
+   "colour": 5.5,
+   "lighting": 4.5,
+   "materials": 4.5,
+   "richness": 4,
+   "atmosphere": 4,
+   "polish": 4.5,
+   "gameplayRead": 6
+  },
+  "weighted": 4.6,
+  "forcedChoice": "target clearly better",
+  "verdict": "LOSE",
+  "lastDefects": [
+   {
+    "id": "r2-1",
+    "status": "partly",
+    "note": "The valley walls in G-alpine-b now have a few ink lines and value bands, and the sunset left range has shadow shapes. But the right half of sky_vista is still one smooth blue hump that hides the clouds, the big centre pyramid in G-sunset-b is still a smooth cone, and the pale lavender cones in the centre of G-chasm-b are still plain."
+   },
+   {
+    "id": "r2-2",
+    "status": "partly",
+    "note": "In G-canyon-b the far mesas now have cliff bands, ink and blue sky behind them. The hero crop canyon_vista_river is unchanged in kind: blurry pink mesas, an olive-khaki smear, a soft cyan river and no sky. The olive and milky band is still there in the gameplay frame too."
+   },
+   {
+    "id": "r2-3",
+    "status": "partly",
+    "note": "The clouds now have cream lit tops and violet halftone undersides, and the sliced-plate look is gone. They still read as clusters of perfect circles inside one even, heavy outline, the undersides use one mechanical dot grid at one scale, and the canyon cloud has a flat cut-off base."
+   },
+   {
+    "id": "r2-4",
+    "status": "not fixed",
+    "note": "There is still no cloud sea in cloud_sea_sun or G-chasm-b, only a violet gradient with a couple of small puffs."
+   },
+   {
+    "id": "r2-5",
+    "status": "fixed",
+    "note": "The disc is now solid and warm-white. Its new starburst is a separate problem (r3-3)."
+   },
+   {
+    "id": "r2-6",
+    "status": "partly",
+    "note": "The sky_sun streak now has an ink edge, a halftone underside and a tapered end. In G-sunset-b the upper-left streaks still read as long flat ruled cards, and the new cirrus in G-alpine-b and G-canyon-b are identical flat blades."
+   },
+   {
+    "id": "r2-7",
+    "status": "partly",
+    "note": "The sunset left range now has lit faces and cast shadow blobs, and the alpine walls have some side shading. The chasm peaks, the sky_vista hump and the canyon middle distance are still evenly lit, with no coloured rim on ridges facing the sun."
+   },
+   {
+    "id": "r2-8",
+    "status": "partly",
+    "note": "The G-sunset-b valley now has a warm haze step. The bottom third of sky_vista and the centre valley of G-alpine-b still merge into one blue-lavender haze."
+   },
+   {
+    "id": "r2-9",
+    "status": "partly",
+    "note": "The grey-violet wash is reduced. The rays are now evenly spaced, pale clip-art spokes that cross the sky and the label in G-chasm-b. The target's broad golden shafts falling through cloud gaps are still missing."
+   },
+   {
+    "id": "r2-10",
+    "status": "partly",
+    "note": "The centre of cloud_sea_sun is clean now. Black dots and diamonds still float over canyon_vista_river and G-canyon-b, and specks remain around the rider in G-chasm-b and at the bottom left of G-alpine-b."
+   },
+   {
+    "id": "r2-11",
+    "status": "partly",
+    "note": "The bottom right of sky_vista is clean. White diagonal slivers remain at the bottom left of sky_sun, on the right of G-canyon-b and in G-alpine-b."
+   },
+   {
+    "id": "r2-12",
+    "status": "partly",
+    "note": "The clouds now sit more consistently behind the peaks. The sun in G-chasm-b is still covered by the ECHO-16 name label."
+   },
+   {
+    "id": "r2-13",
+    "status": "partly",
+    "note": "The sun is now a solid disc with a halftone edge. The burst is still a few soft beams, nowhere near the target's bold, saturated radial fan."
+   },
+   {
+    "id": "r2-14",
+    "status": "partly",
+    "note": "G-alpine-b now has a few cirrus blades. The sky in sky_vista is still an empty, clean gradient."
+   }
+  ],
+  "defects": [
+   {
+    "id": "r3-1",
+    "severity": "blocker",
+    "where": "sky_vista right half and G-alpine-b centre background",
+    "seenIn": "hero",
+    "what": "A single smooth cobalt hump fills more than half the frame. It has no ridges, rock, snow or ink, it hides the sun-side clouds, and two thin white shards stand in for the whole massif.",
+    "targetHas": "A broad snow massif with many ridgelines, gold-lit faces, blue halftone shadow sides and layered ranges receding into a warm haze.",
+    "fix": "Replace the near-far hump with a designed ridgeline mesh using snow shelves, rock bands and ink on its silhouette, and step it down into two or three lighter range layers."
+   },
+   {
+    "id": "r3-2",
+    "severity": "blocker",
+    "where": "canyon_vista_river: the whole frame. G-canyon-b: the band behind the start",
+    "seenIn": "hero",
+    "what": "The hero crop shows no sky. The mesas are blurred pink shapes, the olive-khaki smear and the soft cyan river have no ink, and a giant pink-and-yellow octahedron primitive sits in the foreground. Black diamonds float in the air.",
+    "targetHas": "Crisp layered red-orange mesas with ink, dark purple shadow faces, gold tops and a blue sky with cirrus above.",
+    "fix": "Remove the blur and fog from the canyon mid-distance, drop the olive band, give every mesa ink and a lit-and-shadow split, and make sure sky shows above the vista."
+   },
+   {
+    "id": "r3-3",
+    "severity": "major",
+    "where": "The sun in cloud_sea_sun, G-alpine-b and G-chasm-b",
+    "seenIn": "hero",
+    "what": "The rays are about 12 evenly spaced, rigid spokes radiating from the sun, like clip-art. They tint the whole sky pale lavender and cross over clouds and labels.",
+    "targetHas": "A few broad golden shafts of uneven width that fall through gaps in the cloud, warm and saturated, fading with distance.",
+    "fix": "Swap the radial spoke burst for three to five irregular, warm-gold shafts masked by the clouds, with a hot core next to the disc."
+   },
+   {
+    "id": "r3-4",
+    "severity": "major",
+    "where": "Mountain faces in G-chasm-b (everything), the right range in G-sunset-b, the left range in sky_sun",
+    "seenIn": "gameplay",
+    "what": "A Voronoi crackle of ink cells covers the rock, so the mountains read as crazy paving or giraffe skin, not as rock strata.",
+    "targetHas": "Directional ink hatching and strata that follow the slope, with snow shelves and gullies.",
+    "fix": "Replace the cell pattern with slope-aligned strata and gully lines that are heavier on shadow faces and fade on lit faces."
+   },
+   {
+    "id": "r3-5",
+    "severity": "major",
+    "where": "cloud_sea_sun and G-chasm-b horizon",
+    "seenIn": "hero",
+    "what": "There is still no sea of cloud, only an empty violet gradient below the peaks.",
+    "targetHas": "A thick pink and gold cumulus deck rolling to the horizon, with the peaks rising out of it.",
+    "fix": "Add a continuous cumulus deck plane below the peaks, with lit tops, violet halftone shadow and a soft horizon fade."
+   },
+   {
+    "id": "r3-6",
+    "severity": "major",
+    "where": "Cumulus in G-alpine-b, sky_vista, G-canyon-b and G-chasm-b",
+    "seenIn": "gameplay",
+    "what": "The clouds are clusters of perfect circles inside one even, heavy outline, with one mechanical dot grid on the underside and a flat cut-off base (the canyon cloud). They read as balloon cutouts.",
+    "targetHas": "Billowing towers with painted turbulence, uneven lobes, a varied outline that thins on the lit side, and coloured shadow that grades into the sky.",
+    "fix": "Vary lobe size and break up the circles with noise, taper the ink weight on the lit side, and blend the halftone density with shadow depth."
+   },
+   {
+    "id": "r3-7",
+    "severity": "major",
+    "where": "Far terrain in G-chasm-b, the sky_vista hump, the G-sunset-b centre pyramid",
+    "seenIn": "gameplay",
+    "what": "The far ranges are still lit evenly from the front. No ridge facing the sun carries a warm rim, and nothing casts a hard shadow across the range.",
+    "targetHas": "Hard gold or orange rim on ridges facing the sun, and purple cast shadows that cut across the slopes.",
+    "fix": "Add a sun-direction rim term and hard cel shadow banding to the far-range shader."
+   },
+   {
+    "id": "r3-8",
+    "severity": "major",
+    "where": "Black specks and diamonds over canyon_vista_river and G-canyon-b, and around the rider in G-chasm-b",
+    "seenIn": "gameplay",
+    "what": "Black dots and outlined diamonds float in the air with no meaning, like dead pixels.",
+    "targetHas": "Clean air.",
+    "fix": "Remove the specks, or render them as coloured sparkle decals that clearly belong to an effect."
+   },
+   {
+    "id": "r3-9",
+    "severity": "major",
+    "where": "Bottom third of sky_vista and the centre valley of G-alpine-b",
+    "seenIn": "hero",
+    "what": "The distant layers merge into one blue-lavender haze with no value steps.",
+    "targetHas": "Three or more distinct range layers, each lighter and warmer, plus tree silhouettes for scale.",
+    "fix": "Build stepped far-range cards with set values per layer and a warm haze at the horizon."
+   },
+   {
+    "id": "r3-10",
+    "severity": "minor",
+    "where": "Cirrus in G-canyon-b and G-alpine-b, the streak cloud in the upper left of G-sunset-b",
+    "seenIn": "gameplay",
+    "what": "The cirrus are identical, parallel white blades at the same angle, like cut-paper strips.",
+    "targetHas": "Varied wispy streaks of mixed length and curvature, warm-tinted on the lit side.",
+    "fix": "Vary the length, curve and spacing, and break the edges into feathered brush strokes."
+   },
+   {
+    "id": "r3-11",
+    "severity": "minor",
+    "where": "Left of cloud_sea_sun",
+    "seenIn": "hero",
+    "what": "A lime-green crosshatched slope with no form dominates the left edge and clashes with the sky.",
+    "targetHas": "Ice crystals with a cyan glow and a crisp rim, against a lavender cliff.",
+    "fix": "Give this element form shading, or keep it out of the sky composition."
+   },
+   {
+    "id": "r3-12",
+    "severity": "minor",
+    "where": "G-chasm-b sun",
+    "seenIn": "gameplay",
+    "what": "The sun sits directly behind the ECHO-16 name label.",
+    "targetHas": "A sun that is clearly visible.",
+    "fix": "Fade or offset the name labels that overlap the sun's screen position."
+   },
+   {
+    "id": "r3-13",
+    "severity": "minor",
+    "where": "Sunset sun burst in sky_sun and G-sunset-b",
+    "seenIn": "hero",
+    "what": "The burst is a few pale thin beams. It does not have the target's dense, saturated fan of orange and yellow rays.",
+    "targetHas": "A full radial fan of alternating orange and yellow wedges with halftone in the disc.",
+    "fix": "Add a saturated wedge fan behind the sunset disc, alternating two warm hues."
+   },
+   {
+    "id": "r3-14",
+    "severity": "minor",
+    "where": "Upper sky in sky_vista",
+    "seenIn": "hero",
+    "what": "The sky is a clean, empty cobalt gradient with no warm light near the sun and no texture.",
+    "targetHas": "Deep blue that warms to cream near the sun, with painted grain.",
+    "fix": "Add a warm sun-side gradient and subtle painted noise to the sky dome."
+   }
+  ],
+  "fixFirst": [
+   "r3-1",
+   "r3-2",
+   "r3-5"
+  ],
+  "oneLine": "The sunset sky is getting close, but the alpine hump, the fogged canyon with no sky, the missing cloud sea and the clip-art sun spokes still make this a clearly cheaper game than the key art."
+ }
+}

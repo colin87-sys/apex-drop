@@ -1,0 +1,248 @@
+{
+  "round": 3,
+  "gate": "pass",
+  "commit": "8bb759a",
+  "weighted": 4.36,
+  "confirm": null,
+  "scores": {
+    "shape": 4.5,
+    "colour": 5.5,
+    "lighting": 4.5,
+    "materials": 4,
+    "richness": 3.5,
+    "atmosphere": 4.5,
+    "polish": 3.5,
+    "gameplayRead": 4
+  },
+  "verdict": "LOSE",
+  "forcedChoice": "target clearly better",
+  "oneLine": "The sky, sun and ring finally show intent, but the big lit forms are still flat single values, the sunset kicker looks corrupted, and the chasm is unreadable, so this is still a cheaper game than the key art.",
+  "compare": {
+    "target_snowboard_resort/full": {
+      "deltaE8": 39.63,
+      "histDist": 0.936,
+      "edgeRatio": 0.316
+    },
+    "target_mtb_canyon/full": {
+      "deltaE8": 43.04,
+      "histDist": 0.943,
+      "edgeRatio": 0.577
+    },
+    "target_wingsuit_ice/full": {
+      "deltaE8": 56.59,
+      "histDist": 0.843,
+      "edgeRatio": 0.669
+    },
+    "target_slopestyle_sunset/full": {
+      "deltaE8": 57.29,
+      "histDist": 1.02,
+      "edgeRatio": 0.306
+    }
+  },
+  "budget": {
+    "high": 83,
+    "medium": 66
+  },
+  "build": "Reverted to 12ee1ad (round 2's halo and halftone direction was not right). Then merged aaa/best/ws1-sky, ws3-terrain and ws4-course with no conflicts.\n- Halftone (toon.js): skips terrain and course shaders, because WS3's tDots and WS4's uCourseHT now print their own dots. The two grids of different cell size had made a cross-hatch moire on the kicker, the ring and the snow shadows. Riders get no dots, and the lit-side fringe is gone, so dots appear only in the shade band (r2-3, r2-10, r2-12).\n- New cel key light (index.js _keyDir, params.js KEY_DEFAULTS). The sky's sun is low and down the track in every biome, so all features and riders were back-lit and sat in shade. Shadows, the toon ramp, WS3's TOON_LIGHT and the rims now use a fixed world-direction key up the track on the sun's side (azimuth 105 deg, elevation 26). The visible sun, sky and clouds keep atmosphere.uSunDir. The kicker now reads lit yellow, the ring lime, and shadows fall as blue halftone shapes (r2-1, r2-6).\n- Riders get a hard rim only on the side away from the key; there is no halo (r2-10).\n- Ink is 4.4 px near (was 3.4) and far width 0.5x (was 0.38x). A painted lit gradient (toonGrad) was added but stays weak on course paint because WS4's shade floor runs after it.\n- tests/ws2-toon.test.mjs now checks the WS3/WS4 halftone skip. npm test passes (78/78) and the budget gate passed.\n- Notes: /home/user/ws/ws2-light/plans/aaa-visual-overhaul/log/WS2-light/notes.md",
+  "images": "/home/user/aaa-rounds/WS2-light/round-03/manifest.json",
+  "critic": {
+    "piece": "WS2-light",
+    "round": 3,
+    "scores": {
+      "shape": 4.5,
+      "colour": 5.5,
+      "lighting": 4.5,
+      "materials": 4,
+      "richness": 3.5,
+      "atmosphere": 4.5,
+      "polish": 3.5,
+      "gameplayRead": 4
+    },
+    "weighted": 4.36,
+    "forcedChoice": "target clearly better",
+    "verdict": "LOSE",
+    "lastDefects": [
+      {
+        "id": "r2-1",
+        "status": "partly",
+        "note": "The kicker is now saturated yellow with an ink edge, but it is still one flat yellow plane filling the lower 60% of the frame. Its 'graphic' is a scatter of black blobs and a thick black band that read as broken shadow fragments, not chevrons. The rider is still a tiny dark figure in the sky."
+      },
+      {
+        "id": "r2-2",
+        "status": "partly",
+        "note": "In gameplay the features now have height: a yellow box kicker, a pink star wall, red chevron crates and a cyan rail. They are tiny, bunched behind the gate and hidden under nameplates, and the kicker reads as a crate, not a ramp."
+      },
+      {
+        "id": "r2-3",
+        "status": "partly",
+        "note": "Dots are now mostly on the shadow sides of clouds and mountains. They still sit on lit faces (the alpine right mountain, the sunset gameplay left snow band, the ice walls), and there is no value step between key and shadow on the big forms."
+      },
+      {
+        "id": "r2-4",
+        "status": "partly",
+        "note": "There is now a blue halftone rider shadow, a lavender carve track and paint splats in gameplay. The lower half of the alpine hero is still blank white with no key-light form or sculpted grooves."
+      },
+      {
+        "id": "r2-5",
+        "status": "partly",
+        "note": "Alpine and chasm now have a sun with hard rays and god rays, and the clouds have lit cream tops with a halftone underside, which is a real gain. The sunset hero has no sun disc, only one faint shaft, and its sky is a plain gradient."
+      },
+      {
+        "id": "r2-6",
+        "status": "partly",
+        "note": "The ring is now lime with white chevrons and a pink crown tag. It is still one pale flat value with no dark green band and no neon inner glow. The walls now carry a crackle pattern but are still box extrusions, and the spikes are still plain pale cones."
+      },
+      {
+        "id": "r2-7",
+        "status": "partly",
+        "note": "The ground is now saturated orange and the mesas have red and violet strata. The ground is still one flat value with a darker diagonal stripe at lower left, and a milky olive-grey fog band sits across the middle distance."
+      },
+      {
+        "id": "r2-8",
+        "status": "partly",
+        "note": "There is a crown tag on the ring, chevrons on the crates and drips on the sunset wall. There is still nothing on the terrain, rock, ice walls or gates, and the kicker graphic does not read."
+      },
+      {
+        "id": "r2-9",
+        "status": "not fixed",
+        "note": "The canyon pickup is still a giant two-tone octahedron covering the right fifth of the frame, floating with no glow or shadow. The alpine one is unchanged."
+      },
+      {
+        "id": "r2-10",
+        "status": "partly",
+        "note": "The dot screen on cloth is mostly gone and the jacket now reads red. The bike rider still has a uniform cyan outline all round instead of a key-side rim, and riders have no cel bands."
+      },
+      {
+        "id": "r2-11",
+        "status": "not fixed",
+        "note": "Two huge pale lime ellipses still cover the top and bottom thirds. Orange and pink laser trails still cross the right half, and a knot of riders and nameplates still hides your own rider and the lane."
+      },
+      {
+        "id": "r2-12",
+        "status": "partly",
+        "note": "The alpine right hill seam has softened, but the sunset gameplay left snow has a dot band that stops on a hard horizontal edge."
+      },
+      {
+        "id": "r2-13",
+        "status": "not fixed",
+        "note": "There are still random white scratches on the canyon hero's left hill and in the sky of the alpine and sunset frames."
+      }
+    ],
+    "defects": [
+      {
+        "id": "r3-1",
+        "severity": "blocker",
+        "where": "Sunset hero, the yellow kicker surface across the lower 60% of the frame",
+        "seenIn": "hero",
+        "what": "The kicker deck is covered in loose black blobs and one thick black diagonal band. They read as broken shadow-map fragments or a corrupt decal, not as a chevron graphic. The deck itself is one flat yellow with no lip, side wall or bevel.",
+        "targetHas": "A kicker with a cream lip, a lit top and a darker side wall, bold black chevrons with paint drips, a pink crown tag, a sticker and halftone only in the shadowed side.",
+        "fix": "Replace the blob decal with a clean, inked two-chevron stencil with drips. Give the kicker a cream lip and a shaded side face so it reads as a ramp."
+      },
+      {
+        "id": "r3-2",
+        "severity": "blocker",
+        "where": "Chasm gameplay, the whole frame",
+        "seenIn": "gameplay",
+        "what": "Pale yellow-lime ring ellipses fill the upper and lower thirds close to camera. Laser trails and a cluster of riders and nameplates sit over the centre, so the lane and your own rider are unreadable.",
+        "targetHas": "One hero ring framing the route, with smaller rings receding through it and a clear centre.",
+        "fix": "Fade or cull rings within a few metres of the camera and thin the opponent trails so the next ring and the player read first."
+      },
+      {
+        "id": "r3-3",
+        "severity": "major",
+        "where": "Sunset gameplay right mountain, ice hero left peak, chasm ice walls, sunset hero right rocks",
+        "seenIn": "both",
+        "what": "Every rock and ice face carries the same even crackle-cell pattern. It reads as reptile skin or a turtle shell tiling over the form, not as rock strata or ice facets.",
+        "targetHas": "Rock with a few big chiselled facets, hard cel bands and sparse inked cracks. Ice with large crystal planes, a bright edge highlight and halftone in shadow.",
+        "fix": "Drop the cell pattern. Use a few large inked facets plus a cel terminator band, with sparse hand-placed cracks."
+      },
+      {
+        "id": "r3-4",
+        "severity": "major",
+        "where": "Canyon hero and gameplay middle distance, alpine valley floor, sunset valley",
+        "seenIn": "both",
+        "what": "A milky, desaturated haze band (olive grey in the canyon, a pink-green rainbow smear on the alpine left hill) washes out the middle distance between the foreground and the far mesas or peaks.",
+        "targetHas": "Depth carried by saturated, cooler value steps: violet far mesas and blue far ridges, with no grey milk.",
+        "fix": "Tint the fog toward the biome's shadow hue (violet or blue) and cap its strength, so the far layers step in value rather than fading to grey."
+      },
+      {
+        "id": "r3-5",
+        "severity": "major",
+        "where": "Canyon hero and gameplay lane, alpine hero and gameplay behind the rider",
+        "seenIn": "both",
+        "what": "Dust and snow spray are strings of inked spheres that look like orange or white balls rolling beside the rider. They are undesigned primitives, and they crowd the lane.",
+        "targetHas": "Spray as cel-shaded cloud puffs and flicked chunks with halftone undersides and pointed streak tails.",
+        "fix": "Swap the spheres for flat billboard puff sprites with lit tops, halftone shadow undersides and directional streak tails."
+      },
+      {
+        "id": "r3-6",
+        "severity": "major",
+        "where": "Alpine hero right of centre, the big blue mountain and lower snow; canyon foreground ground; sunset kicker deck",
+        "seenIn": "both",
+        "what": "The large forms are lit as a single flat value. There is no terminator, no cel band and no painted gradient, so the key light gives no sense of form.",
+        "targetHas": "Every big form has a warm lit face, a hard cel step into a coloured shadow, and a painted gradient across the lit face.",
+        "fix": "Add a two-band cel ramp driven by the key light, with a hue-shifted shadow band and a gradient across the lit band, on terrain and on the big features."
+      },
+      {
+        "id": "r3-7",
+        "severity": "major",
+        "where": "Wingsuit ice hero, the lime ring",
+        "seenIn": "hero",
+        "what": "The ring is one pale yellow-lime value with low-contrast white chevrons, a hairline ink edge and no glow. It looks washed out next to the target.",
+        "targetHas": "A two-tone saturated green tube with a dark green shadow band, a bright neon inner rim glow, thick ink and cream chevrons.",
+        "fix": "Shift the ring to saturated green with a darker green cel band on the shadow side. Add an emissive neon inner rim and thicken the ink."
+      },
+      {
+        "id": "r3-8",
+        "severity": "major",
+        "where": "Sunset gameplay lower 40% of the frame, alpine gameplay foreground",
+        "seenIn": "gameplay",
+        "what": "The paint splats are huge flat pink, yellow and cyan pools. They use the same neons as the lane features, so they compete with the lane read, and the loose oval drops look stamped.",
+        "targetHas": "Splats that hug a feature's base, with drips and spatter, sized smaller than the feature, and directional.",
+        "fix": "Shrink the splats and anchor them to the features. Add spatter and streak direction, and drop the saturation of the ones near the lane."
+      },
+      {
+        "id": "r3-9",
+        "severity": "major",
+        "where": "Rider in every biome",
+        "seenIn": "both",
+        "what": "Riders have no cel bands and no key-side rim. The canyon bike rider has a uniform cyan outline all round, and the alpine hero rider is a flat red figure.",
+        "targetHas": "A hard magenta or yellow rim on the key side only, chunky ink, and a two-band cel on the jacket and helmet.",
+        "fix": "Drive the rim from the key light direction, so it is bright on the lit side and absent on the far side, and add a cel shadow band on the cloth."
+      },
+      {
+        "id": "r3-10",
+        "severity": "major",
+        "where": "Alpine gameplay upper centre, the pink star inside a gold ring",
+        "seenIn": "gameplay",
+        "what": "A large pink star in a tilted gold hoop floats in the sky above the valley with no anchor, glow or shadow. It reads as a stray object.",
+        "targetHas": "Pickups and targets that sit on the course, with glow and clear purpose.",
+        "fix": "Ground it over the lane with a glow halo and a drop marker, or scale it down."
+      },
+      {
+        "id": "r3-11",
+        "severity": "minor",
+        "where": "Canyon hero and gameplay, the rider's cast shadow on the ground",
+        "seenIn": "both",
+        "what": "The cast shadow is a scribbled violet loop offset far to the right, which does not read as a bike shadow.",
+        "targetHas": "A clean, hard-edged shadow under the bike that matches the key light.",
+        "fix": "Tighten the shadow filter and pull it under the wheels so its shape reads as the bike."
+      },
+      {
+        "id": "r3-12",
+        "severity": "minor",
+        "where": "Alpine hero left third, the thin black lines across the snow",
+        "seenIn": "hero",
+        "what": "Long, uniform hairline ink lines run straight across the flat snow and continue past the hill silhouette like scratches. Ink weight is the same everywhere.",
+        "targetHas": "Thick, tapered ink on silhouettes and thinner interior lines, with no lines on flat open snow.",
+        "fix": "Scale ink width with depth and silhouette strength, and suppress crease lines on low-curvature ground."
+      }
+    ],
+    "fixFirst": [
+      "r3-1",
+      "r3-6",
+      "r3-2"
+    ],
+    "oneLine": "The sky, sun and ring finally show intent, but the big lit forms are still flat single values, the sunset kicker looks corrupted, and the chasm is unreadable, so this is still a cheaper game than the key art."
+  }
+}

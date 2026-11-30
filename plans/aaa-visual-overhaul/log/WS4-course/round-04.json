@@ -1,0 +1,250 @@
+{
+ "round": 4,
+ "gate": "pass",
+ "commit": "90c4bc5",
+ "weighted": 5.1,
+ "confirm": null,
+ "scores": {
+  "shape": 4.5,
+  "colour": 6.5,
+  "lighting": 4.5,
+  "materials": 5.5,
+  "richness": 5.5,
+  "atmosphere": 6,
+  "polish": 4,
+  "gameplayRead": 4.5
+ },
+ "verdict": "LOSE",
+ "forcedChoice": "target clearly better",
+ "oneLine": "The gantry clutter is gone and the sunset kicker finally exists, but two hero regions still frame empty ground where the crate and kicker should be, and ground paint pools in the lane colours swamp the read, so this is nowhere near the key art.",
+ "compare": "{\"target_snowboard_resort/rail_stream\":{\"deltaE8\":38.05,\"histDist\":0.885,\"edgeRatio\":0.95},\"target_snowboard_resort/kicker\":{\"deltaE8\":64.02,\"histDist\":1.026,\"edgeRatio\":0.445},\"target_snowboard_resort/star_wall\":{\"deltaE8\":61.38,\"histDist\":0.735,\"edgeRatio\":0.796},\"target_wingsuit_ice/ring\":{\"deltaE8\":76.46,\"histDist\":0.606,\"edgeRatio\":0.992},\"target_mtb_canyon/crates_chevrons\":{\"deltaE8\":49.31,\"histDist\":1.225,\"edgeRatio\":0.499},\"target_slopestyle_sunset/course_midground\":{\"deltaE8\":69.57,\"histDist\":0.72,\"edgeRatio\":1.198}}",
+ "budget": {
+  "high": 83,
+  "medium": 66
+ },
+ "build": "Moved aaa/best/ws4-course to 965e614 and merged ws1-sky, ws2-light and ws3-terrain (no conflicts). npm test passes (81/81).\nr3-3/r3-2: removed the fork lane gantry and its sign banners, so the course reads from the features. The kicker gets yellow spray streaks and bursts on the snow at its toe. It still cannot fill the H1 kicker crop: the sim places it 43-60 m from the hero camera.\nr3-8 rim: bevel chamfers, kicker deck edges and cheek tops are flagged through the atlas SOLID-cell uv. The course shade hook paints them a hard cream highlight on the key or sky side and cyan on the side away from the key. No extra draws or programs.\nr3-6 (H4): when the camera is inside a kicker, rings ramp or mini kicker, that ramp's whole volume is discarded, so H4 now looks out at the course. Zone gates are chunkier, with lane-colour pillars, cream bands and stripes, chevrons and a violet splat; sunset gates are orange and cream. The label card is smaller.\nr3-1/r3-10 crates: canyon flank crates are fewer and bigger (single, pair or stack), turned, and use 5 different graffiti sets. The smash crate has a different piece on each face. Canyon smash lanes get cream runway chevrons. The H2 crop's lower half is still mostly dirt.\nr3-7 rail: chunky wood posts every 3.2 m with big yellow/magenta tags, a halftone shadow band and cyan/yellow spray streaks on the snow. r3-9 quarter pipe: plank seams, a cream zigzag arrow, tagged end posts.\nAtlas grown to 1024x1536 with 8 new cells (planks, streak, dots, panel, zigzag arrow, sprayed X, stripes, spray burst). Sky target now hangs from a crane arm (r3-12), thermals are smaller and culled within 20 m (r3-5), and far gems shrink away to fix sky specks (r3-14). Notes at /home/user/ws/ws4-course/plans/aaa-visual-overhaul/log/WS4-course/notes.md.",
+ "images": "/home/user/aaa-rounds/WS4-course/round-04/manifest.json",
+ "critic": {
+  "piece": "WS4-course",
+  "round": 4,
+  "scores": {
+   "shape": 4.5,
+   "colour": 6.5,
+   "lighting": 4.5,
+   "materials": 5.5,
+   "richness": 5.5,
+   "atmosphere": 6,
+   "polish": 4,
+   "gameplayRead": 4.5
+  },
+  "weighted": 5.1,
+  "forcedChoice": "target clearly better",
+  "verdict": "LOSE",
+  "lastDefects": [
+   {
+    "id": "r3-1",
+    "status": "not fixed",
+    "note": "The crates_chevrons crop is still about 90 % flat orange dirt with red stripes and a jagged purple shadow. The crates are still a sliver of red pixels along the top edge, and now there are broken ink fragments and a floating pale pink quad as well."
+   },
+   {
+    "id": "r3-2",
+    "status": "partly",
+    "note": "There is a real yellow kicker with black chevrons in sunset gameplay, left of centre, and a yellow block sits behind the rider in alpine. The kicker hero crop still has no kicker: it shows sky, mountains, the rider, an unlit orange slab and a small sign at the bottom edge."
+   },
+   {
+    "id": "r3-3",
+    "status": "fixed",
+    "note": "The three billboard signs are gone. The gantry is now a slim purple L-arm and no longer blocks the course."
+   },
+   {
+    "id": "r3-4",
+    "status": "not fixed",
+    "note": "The tags still stack in alpine, canyon and sunset: TORQ-17 over E-34, with DRIFT-44 and ZED-08 crushed underneath. Chasm now has eight tags."
+   },
+   {
+    "id": "r3-5",
+    "status": "fixed",
+    "note": "The huge lime chevrons in front of the camera are gone."
+   },
+   {
+    "id": "r3-6",
+    "status": "partly",
+    "note": "The big orange slab is gone, but a red and white checker post is still cut off at the right edge. There is no gate in the crop, only three tiny overlapping lime rings. The palette is cold violet where the target is a hot orange sunset."
+   },
+   {
+    "id": "r3-7",
+    "status": "partly",
+    "note": "The rail now has a row of posts with tag boxes. The lower half is still empty lilac snow with a stretched cyan streak and a moiré hatch band, and every post repeats the same orange box with an M and an X tag."
+   },
+   {
+    "id": "r3-8",
+    "status": "not fixed",
+    "note": "There is still no hard coloured rim light on the rail, kicker, star wall, crates or ring. Features separate from the background only by ink and flat fill."
+   },
+   {
+    "id": "r3-9",
+    "status": "partly",
+    "note": "The left box now has a crown graphic and drips, and the ramp has vertical streaks and stars. The zigzag is dark purple and hard to see where the target's is bold white, the streaks read as drips rather than planks, and the ground is still a coarse blue halftone with a pink spill."
+   },
+   {
+    "id": "r3-10",
+    "status": "partly",
+    "note": "The crate faces now vary (crown, chevron, X, bolt, a white and cyan variant). The flanks still read as two identical stacked walls of the same box."
+   },
+   {
+    "id": "r3-11",
+    "status": "not fixed",
+    "note": "The snow puffs are still pale ink-outlined spheres with a shaded spot, and the large one at the bottom centre still reads as eyeballs. The canyon dust is still orange ink-outlined bubbles that cover the bottom third."
+   },
+   {
+    "id": "r3-12",
+    "status": "fixed",
+    "note": "The gold ring now hangs from the gantry arm. It is still big and centred in the sky, but it is held up."
+   },
+   {
+    "id": "r3-13",
+    "status": "fixed",
+    "note": "The jagged sign chevrons are gone, and the wall chevrons are clean."
+   },
+   {
+    "id": "r3-14",
+    "status": "not fixed",
+    "note": "Black specks are still visible in the chasm sky at the top centre and around the left clouds."
+   }
+  ],
+  "defects": [
+   {
+    "id": "r4-1",
+    "severity": "blocker",
+    "where": "crates_chevrons crop (canyon), whole frame",
+    "seenIn": "hero",
+    "what": "There is still no crate in the crate region. The frame is flat orange ground with stripes and a jagged purple shadow. Detached black ink fragments and a floating pale pink quad sit in the top third.",
+    "targetHas": "Three big bevelled wooden crates fill the frame, with chevron panels, a hazard stripe base, a magenta-splattered side with a bolt, and a cyan rim line.",
+    "fix": "Put a crate cluster at the framed spot (or reframe the hero camera) so one bevelled crate takes up at least 40 % of the crop, with the chevron and bolt faces turned to camera."
+   },
+   {
+    "id": "r4-2",
+    "severity": "blocker",
+    "where": "kicker crop, centre and bottom",
+    "seenIn": "hero",
+    "what": "The kicker crop still shows no kicker. Behind the rider is an unlit orange slab with a gradient, no ink and no graphic, and a small chevron sign at the bottom edge.",
+    "targetHas": "A huge yellow ramp with black spray chevrons and drips fills two thirds of the frame, with the rider's helmet in front of it.",
+    "fix": "Put the yellow chevron kicker (the one in sunset gameplay) straight ahead of the staged camera on every slope, big enough to fill the lower two thirds, and remove or ink the orange slab."
+   },
+   {
+    "id": "r4-3",
+    "severity": "major",
+    "where": "alpine and sunset gameplay, the slope floor",
+    "seenIn": "gameplay",
+    "what": "Huge flat paint pools (red, yellow, cyan, magenta, mustard) cover 40 to 50 % of the snow. Their colours are the same as the lane colours (cyan rail, yellow kicker, pink star wall), so the features blend into the decals and the lane can't be read.",
+    "targetHas": "Paint splats are small accents on the snow. The neon colours belong to the features, so they stand out.",
+    "fix": "Cut the ground splat size and count by about 70 % and keep them off the lane centre. Do not use the rail, kicker and star wall hues for ground splats."
+   },
+   {
+    "id": "r4-4",
+    "severity": "major",
+    "where": "all gameplay, mid ground name tags",
+    "seenIn": "gameplay",
+    "what": "AI rider tags still overlap (TORQ-17 over E-34, DRIFT-44 and ZED-08 cut off). The bunch of riders hides the kicker and star wall at the vanishing point.",
+    "targetHas": "A clean view down the lane to the features.",
+    "fix": "Stack or cull tags by distance (show only the nearest few, fade the far ones) and spread the AI start grid so riders do not bunch on the lane."
+   },
+   {
+    "id": "r4-5",
+    "severity": "major",
+    "where": "all features, lighting",
+    "seenIn": "hero",
+    "what": "There is no hard coloured rim light on the kicker, rail posts, star wall, crates or ring. The faces are flat fills with no key-light band.",
+    "targetHas": "A warm key light on one face, coloured halftone shadow on the other, and a hot rim along the silhouette edges.",
+    "fix": "Add a hard fresnel rim in a contrasting neon on the features, and a two-tone cel band from the key direction."
+   },
+   {
+    "id": "r4-6",
+    "severity": "major",
+    "where": "rail_stream crop, lower 60 %",
+    "seenIn": "hero",
+    "what": "Under the rail there is a moiré band of aliased blue hatching, a stretched cyan smear (a decal sliding along the slope) and then blank lilac snow. The posts are identical copies of one tag box (the same M and X) on squat plates.",
+    "targetHas": "Tall, varied wooden posts with different tags (bolt, X, Z), cyan drips off the rail, and rich snow with sprayed streaks and halftone shadow.",
+    "fix": "Fix the halftone scale and filtering under the rail, remove or re-project the stretched decal, make the posts taller and give them three or four tag variants, and add drips under the rail."
+   },
+   {
+    "id": "r4-7",
+    "severity": "major",
+    "where": "star_wall crop, ramp face and ground",
+    "seenIn": "hero",
+    "what": "The zigzag on the ramp is dark purple and hard to see. The vertical streaks read as drips, not planks. The top edge has no snow lip. The ground is still an oversized blue checker halftone with a flat pink spill.",
+    "targetHas": "A bold cream zigzag arrow, grain and plank seams, a snow cap with an ink edge, and a snow ground with fine halftone.",
+    "fix": "Make the zigzag cream or white with an ink edge, add horizontal plank seams and a snow lip, and halve the ground halftone dot size."
+   },
+   {
+    "id": "r4-8",
+    "severity": "major",
+    "where": "ring crop and chasm gameplay, background mountain and ice crystals",
+    "seenIn": "hero",
+    "what": "A plain white pyramid with flat faces and no ink detail stands in the middle of the view. The foreground ice crystals are plain hexagonal prisms with one flat gradient, so they read as primitives.",
+    "targetHas": "Faceted ice cliffs with snow caps, cracks and blue cel bands.",
+    "fix": "Break the pyramid's silhouette and add cel bands and ridge ink. Chip, cluster and inner-ink the crystals."
+   },
+   {
+    "id": "r4-9",
+    "severity": "major",
+    "where": "chasm gameplay, centre",
+    "seenIn": "gameplay",
+    "what": "Dozens of tiny debris chunks, multicoloured speed lines crossing the screen and eight name tags crowd around the lime ring, so the ring can't be found at a glance.",
+    "targetHas": "The next ring sits clearly framed in open sky, with smaller rings leading the line.",
+    "fix": "Cut the debris and the coloured speed lines near the lane centre, and give the next ring a glow so it stands out."
+   },
+   {
+    "id": "r4-10",
+    "severity": "major",
+    "where": "course_midground crop (sunset)",
+    "seenIn": "hero",
+    "what": "There is no gate and no hot sunset palette. The frame is a cold violet slope, three far lime rings overlapping in a tangle, and a checker post cut off at the right edge.",
+    "targetHas": "A big orange-and-white striped gate with a purple splat and white chevrons, against a burning orange sky.",
+    "fix": "Put the striped arch gate in the sunset mid ground and warm the slope grade toward orange and magenta."
+   },
+   {
+    "id": "r4-11",
+    "severity": "minor",
+    "where": "alpine and sunset gameplay around the rider; canyon dust",
+    "seenIn": "gameplay",
+    "what": "The snow puffs are ink-outlined spheres that read as eyeballs or snowballs. The canyon dust is solid orange bubbles that cover the bottom third.",
+    "targetHas": "Sprayed snow streaks and soft painted dust.",
+    "fix": "Swap the spheres for flat, painted spray-burst sprites with a broken outline, and make them smaller and more see-through."
+   },
+   {
+    "id": "r4-12",
+    "severity": "minor",
+    "where": "canyon gameplay, both flanks",
+    "seenIn": "gameplay",
+    "what": "The crate stacks still read as two mirrored walls of the same box, even with the new face variants.",
+    "targetHas": "Crates of different sizes set at angles along the lane.",
+    "fix": "Vary the crate scale, rotation and stack height, and leave gaps."
+   },
+   {
+    "id": "r4-13",
+    "severity": "minor",
+    "where": "chasm gameplay, sky",
+    "seenIn": "gameplay",
+    "what": "Black specks still float in the sky near the clouds.",
+    "targetHas": "A clean sky.",
+    "fix": "Find the particle or ink source of the specks and remove it."
+   },
+   {
+    "id": "r4-14",
+    "severity": "minor",
+    "where": "alpine gameplay, sky",
+    "seenIn": "gameplay",
+    "what": "The gold ring with a cyan diamond hangs large in the centre of the sky and pulls the eye away from the lane.",
+    "targetHas": "Sky elements frame the course without competing with it.",
+    "fix": "Shrink the start ring or move it off-centre."
+   }
+  ],
+  "fixFirst": [
+   "r4-1",
+   "r4-2",
+   "r4-3"
+  ],
+  "oneLine": "The gantry clutter is gone and the sunset kicker finally exists, but two hero regions still frame empty ground where the crate and kicker should be, and ground paint pools in the lane colours swamp the read, so this is nowhere near the key art."
+ }
+}
