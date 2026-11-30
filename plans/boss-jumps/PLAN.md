@@ -314,90 +314,76 @@ smaller set pieces for the lap 1 and lap 2 jumps.
 | The landmark | On the horizon, framed at the end of the line | Beside you at the apex, close enough to see its face | You go over, through or onto it | Everything at once, and the whole mountain below |
 
 **Every jump is bigger than the one before** (the person, 2026-11-30: "make sure that every
-jump is proportionally, it becomes more and more epic"), not only every lap. Sizes per jump
-(`SIZES` in `tools/boss/markers.mjs`). Air time is a LEGEND launch on skis at that lap's
-cruise; boards hang about a third longer. The wingsuit jumps (3, 7, 11) have no kicker; they
-grow by how tight the gap is and how big the thing around it is.
-
-| # | Jump | LEGEND zone (m past lip) | LEGEND apex (m above lip) | Drop at LEGEND (m) | Air, skis | What makes it big |
-|---|---|---|---|---|---|---|
-| 1 | LIFT GAP | 120 | 8 | 13 | 1.7 s | A chairlift crossing at lip height |
-| 2 | CANYON GAP | 130 | 9 | 15 | 1.8 s | The first jump you can fail: a 60 m gap over a 120 m deep canyon, revealed 2 s before the lip |
-| 3 | THE CRACK | 140 | (wingsuit) | 17 | | A 14 m crack in a 70 m ice wall |
-| 4 | STADIUM BOOTER | 150 | 11 | 19 | 2.1 s | A packed grandstand, top row 3 m under you |
-| 5 | SHOULDER HIGH | 170 | 13 | 24 | 2.2 s | Level with BIG FROST's head (45 m) |
-| 6 | FREIGHT GAP | 180 | 14 | 28 | 2.3 s | A 95 m gap and a train on a bridge right under you |
-| 7 | KEYHOLE | 195 | (wingsuit) | 31 | | An 8 m hole, then a 6 m hole, in an 80 m fin |
-| 8 | SKYHOOK | 205 | 17 | 35 | 2.7 s | A shipping container slung between two cargo helicopters, right across your line |
-| 9 | THE GIANT'S BOARD | 230 | 19 | 44 | 2.8 s | Land on BIG FROST's board, 13 m above the snow |
-| 10 | THE MOUTH | 250 | 22 | 52 | 3.0 s | Through a 40 m arch and off a 112 m drop |
-| 11 | SUNGATE | 270 | (wingsuit) | 58 | | Through a 35 m arch in a 130 m ice mountain |
-| 12 | THE APEX DROP | 340 | 35 | 80 | 4.1 s | A 60 m tower, the whole stadium, finish in the air |
+jump is proportionally, it becomes more and more epic"), not only every lap. Current sizes
+(lip, apex and drop) are in the line-up table in 4.2 and in `BOSS_SIZES` in `src/sim/boss.js`.
+The LEGEND zone runs from 160 m past the lip (#1) to 340 m (#12).
 
 Presentation per lap:
 
 | | Lap 1: promise | Lap 2: pass | Lap 3: conquer | Finale (jump 12) |
 |---|---|---|---|---|
-| LEGEND apex (m above lip) | 8 to 11 | 13 to 17 | 19 to 25 | 35 |
-| Windup | 2 s | 2.5 s | 3 s | 3.5 s, roll-in from a tower |
-| Footprint across the border | about 380 m | about 500 m | about 600 m | about 650 m |
+| LEGEND apex (m above lip) | 14 to 17 | 19 to 24 | 26 to 30 | 38 |
+| Windup | 4 s | 4.5 s | 5 s | 4 s |
+| Footprint (the biome grows by this) | about 450 to 550 m | about 520 to 640 m | about 600 to 760 m | about 760 m |
 | Camera | Light (Full the first time you ever meet it) | Full | Full, bigger crowd, fireworks, `FINAL LAP` | Full, plus true slow motion after you cross the finish |
 
 (Speeds also rise by 4.5 m/s per lap
 (`PHYSICS.tierSpeedBonus`), and the bands follow each lap's cruise, so later laps are faster
 and bigger at once.)
 
-### 4.2 The line-up
+### 4.2 The line-up (revised by the person, 2026-11-30)
 
-Biome order per lap is alpine, canyon, chasm (the Rift), sunset. All landmarks are original
-designs in our graffiti style. Every jump follows the one-straight-line rule (section 2.6):
-run-up, landmark and landing on one line.
+**Revised after the reference video and the person's review.** Cut: STADIUM BOOTER (crowds
+alone are dull), SHOULDER HIGH (the same idea as THE GIANT'S BOARD, only lower), RAINBOW ROAD
+and SKI JUMP (generic). Spares: SKYHOOK and FOSSIL GAP (a T. rex ribcage, better as a wingsuit
+thread). New: TORII RUN, BREACH, THE DROP, BROADSIDE and ERUPTION (the finale). The
+reference-image prompt pack is in the "Boss jumps: reference image prompt pack" doc.
 
-| Arena | Hero landmark | Lap 1: promise | Lap 2: pass | Lap 3: conquer |
+Each arena keeps one hero landmark that changes role lap by lap (4.1):
+
+| Arena (biome) | Hero landmark | Lap 1: promise | Lap 2: pass | Lap 3: conquer |
 |---|---|---|---|---|
-| Frost Park (alpine to canyon) | **BIG FROST**: a 45 m snow sculpture of a chunky toy rider with a screen face, holding a snowboard over its head | 1. **LIFT GAP** | 5. **SHOULDER HIGH** | 9. **THE GIANT'S BOARD** |
-| The Rim (canyon to Rift) | **THE MOUTH**: a huge sandstone arch on the canyon rim, painted as a roaring graffiti mouth, over the Rift's 112 m drop | 2. **CANYON GAP** | 6. **FREIGHT GAP** | 10. **THE MOUTH** |
-| Rift Out (Rift to sunset) | **SUNGATE**: a natural arch right through an ice mountain at the Rift's mouth, with the sun setting exactly inside it | 3. **THE CRACK** | 7. **KEYHOLE** | 11. **SUNGATE** |
-| Summit Stadium (sunset to alpine) | **THE APEX TOWER**: a mega-ramp roll-in tower on the summit above the stadium | 4. **STADIUM BOOTER** | 8. **SKYHOOK** | 12. **THE APEX DROP** (finale) |
+| Frost Park (alpine) | **BIG FROST**, the 45 m toy-rider snow statue | 1. **LIFT GAP** | 5. **BREACH** | 9. **THE GIANT'S BOARD** |
+| The Rim (canyon) | **THE MOUTH**, the roaring graffiti arch on the rim | 2. **CANYON GAP** | 6. **FREIGHT GAP** | 10. **BROADSIDE** |
+| Rift Out (the Rift, wingsuit) | the cliff and the windows in it (7.5) | 3. **THE EDGE** (BASE reveal) | 7. **KEYHOLE** | 11. **SUNGATE** |
+| The Summit (sunset) | **THE VOLCANO**, a snow-capped cone that fills the sky at sunset | 4. **TORII RUN** | 8. **THE DROP** | 12. **ERUPTION** (finale) |
 
-| # | Boss jump | What you jump over or fly through | Where the landmark is | Inspired by |
+| # | Boss jump | What you clear | Lip / apex / drop at LEGEND (m) | Show moment (fires for your own rider, 4.4) |
 |---|---|---|---|---|
-| 1 | LIFT GAP | A kicker over the chairlift: the cable crosses 30 m out, level with the lip, chairs swinging just below it | BIG FROST far down the line, framed dead centre | Hardline's road gap; the clip's approach |
-| 2 | CANYON GAP | A 60 m gap between two rock fins over a 120 m deep slot canyon, hidden until the last 2 s of the run-in. The first jump you can come up short on. Big backflip bonus (about three times McGarry's 22 m gap, because we're going over 220 km/h) | THE MOUTH glowing on the rim far ahead | Kelly McGarry's canyon-gap backflip |
-| 3 | THE CRACK | (wingsuit) A narrow crack in an ice wall, then out of the Rift | SUNGATE far ahead, the sun inside it | Corliss's Crack and Flying Dagger |
-| 4 | STADIUM BOOTER | A booter over packed grandstands that fill the dip, top row 3 m below the lip | THE APEX TOWER on the summit above the stadium | SSX big air |
-| 5 | SHOULDER HIGH | A big kicker beside BIG FROST: at the apex you're level with its head and shoulders | Right beside you, its face turning to follow you | The person's clip |
-| 6 | FREIGHT GAP | A 95 m canyon gap with a graffiti freight train crossing a trestle bridge 40 m out, its roof level with the lip | THE MOUTH filling the view ahead as you land | Descenders' Highlands train |
-| 7 | KEYHOLE | (wingsuit) A small hole through an ice fin; LEGEND takes a second, smaller hole | SUNGATE looming close, filling the sky | Uli Emanuele's 2 m hole |
-| 8 | SKYHOOK | Two cargo helicopters hover either side of the line, carrying a graffiti shipping container slung between them, 70 m out with its roof 3 m above the lip. You fly over the container and between the helicopters; LEGEND passes level with them, in their rotor wash | THE APEX TOWER beside the stadium | Helicopter tandem lifts; Descenders' helicopter jumps, done our own way (D12) |
-| 9 | THE GIANT'S BOARD | One kicker. BIG FROST leans in from beside the landing, holding its board out flat over the line. ROOKIE lands in front, PRO flies under the board, LEGEND lands on the board and its boost pads fire you off the tail | You land on it | The person's "land on his snowboard" |
-| 10 | THE MOUTH | Through the arch, off the rim and over the Rift's 112 m drop; the wingsuit opens at the apex | You go through it | Maddison's Corinth Canal; Thovex's arch |
-| 11 | SUNGATE | Through the arch in the ice mountain, into the sunset | You fly through it | Heaven's Gate (Tianmen Mountain) |
-| 12 | THE APEX DROP | Roll in from the tower, over the whole stadium, through a jet-smoke arch, across the finish line hung between two helicopters | You drop from it | Danny Way's Great Wall jump; Red Bull's sky tunnel |
+| 1 | LIFT GAP | A chairlift: the cable at lip height, with chairs and riders | 18 / 14 / 42 | Chairs swing under you |
+| 2 | CANYON GAP | A slot canyon 110 m deep. It shows as a dark line across the horizon for 10 s; come up short and you go in | 18 / 15 / 45 | Dust blows off the rim at launch |
+| 3 | THE EDGE (wing) | Nothing ahead but sky. At the stall the camera tilts straight down: you've left a cliff top, and you're BASE jumping | (wing) | The camera tilt, the suit opens |
+| 4 | TORII RUN | A three-tier pagoda; the run-in passes through a tunnel of about 30 red torii gates, with the volcano behind | 19 / 17 / 52 | Lanterns and petals |
+| 5 | BREACH | A frozen lake; a giant cartoon shark bursts up through the ice under you | 19 / 19 / 57 | The shark breaches at your apex |
+| 6 | FREIGHT GAP | A canyon gap with a graffiti freight train on a trestle, its roof at lip height | 19 / 20 / 61 | The train crosses under you |
+| 7 | KEYHOLE (wing) | The reveal, then a short build-up into a window in the rock to thread | (wing) | |
+| 8 | THE DROP | A festival main stage, from behind: over the roof and the crowd, landing on a deck that splits the crowd | 20 / 24 / 70 | The beat drops at your apex: lasers and pyro |
+| 9 | THE GIANT'S BOARD | BIG FROST's board; LEGEND lands on it | 21 / 26 / 77 | Big Frost's face follows you |
+| 10 | BROADSIDE | A pirate galleon wedged across the canyon; you fly between its masts | 21 / 28 / 83 | The cannons fire a broadside as you pass |
+| 11 | SUNGATE (wing) | The biggest version: a longer drop, more windows, a tighter line | (wing) | |
+| 12 | ERUPTION | The volcano's crater and lava lake, from the rim to the outer slope | 23 / 38 / 98 | It erupts while you're in the air; you fly between smoke columns |
 
-### 4.3 The finale: THE APEX DROP
+Lip is the kicker tower's height. Drop at LEGEND is measured from the lip, so it includes the
+tower. The volcano ties the Summit together. On lap 1 it's the cone behind the torii tunnel. On
+lap 2 the festival stage sits at its foot, with smoke on the horizon. On lap 3 you jump its
+crater.
 
-The game is called APEX DROP, so the last boss jump is the apex drop. On the final lap the
-stadium arena becomes the finish:
+### 4.3 The finale: ERUPTION
 
-1. **The climb.** THE APEX TOWER, a mega-ramp roll-in on the summit ridge above the stadium
-   (Danny Way scale), with both SKYHOOK helicopters hovering beside it holding the finish
-   banner. You've seen it on every lap: from the stadium on lap 1, beside you on lap 2.
-2. **The drop-in.** A 3.5 s roll-in straight at the setting sun. The crowd fills both sides,
-   and the gauge has a fourth band, `APEX`, above LEGEND.
-3. **The launch.** Up to 37 m above the lip, with up to 6.8 s of air. Two jets cross
-   overhead laying a graffiti-coloured smoke arch, and you fly through it (Red Bull's "painted
-   sky tunnel"). At the apex the camera pulls out wide: the whole mountain you've just raced is
-   laid out below you (BIG FROST, THE MOUTH, SUNGATE and the stadium), in the low sun.
-4. **The finish line is in the sky.** The finish arch hangs between the two helicopters,
-   under the arc. Your race time is taken as you pass it in the air (section 9.3).
-5. **Bullet time.** Once you've crossed the finish your race is over, so the sim can really
-   slow down for you: 0.3x for the rest of the descent while the camera orbits you, with
-   fireworks going off and the field still flying past. Then you land into the snowpark
-   (the start of lap 4 that nobody rides), and the results come in.
-6. **APEX tier** (fourth tier, finale only). Hit the APEX band with a perfect pop, hold your boss
-   pose through the arch, and land sweet. You get a gold `APEX` stamp, and your tag is sprayed
-   across the finish banner. The game's title becomes your trick.
+The last boss jump is the volcano you've seen all race:
+
+1. **The run-in.** It's black cracked rock dusted with ash and snow, with lava rivers on both
+   sides. Pairs of fire jets fire as you pass them, and the tower ramp glows on the crater rim
+   under smoke columns.
+2. **The launch.** It's the biggest tower in the race (about 23 m lip). The gauge has a fourth
+   band, `APEX`, above LEGEND.
+3. **The air.** It's about 5 s across the crater, up to 38 m above the lip, over a churning lava
+   lake 150 m down. The volcano erupts while you're in the air (a lava fountain beside the
+   line) and you fly between the smoke columns.
+4. **The finish.** The finish line hangs in the sky over the far rim, so your time is taken in
+   the air. Then bullet time as before: 0.3x while the camera circles you, until you land on the
+   outer slope and the results come in.
+5. **APEX tier.** Hit the APEX band with a perfect pop and land sweet: a gold `APEX` stamp.
 
 ### 4.4 Notes
 
@@ -425,13 +411,13 @@ stadium arena becomes the finish:
   invisible geometry. The holes and gaps (KEYHOLE, SUNGATE, the nose of BIG FROST's board) use
   collision shapes slightly *smaller* than the art, never bigger, and a glancing touch is a
   scrape, not a crash (course plan 8.3).
-- **Moving set pieces** (the chairlift, the train, the helicopters and the jets) are deterministic, so every client sees
-  them in the same place. The train and the jets are timed so that it's under the gap when the leading rider
-  arrives, and it has no collision. The helicopters hover in place with a little bob. Riders
-  who fall short land on the knuckle deck, never on the train or the helicopters. The SKYHOOK
-  container and its cables have soft collision: a touch is a scrape (course plan 8.3), never a
-  crash. The chairlift
-  cable and chairs have no collision either.
+- **Show moments fire for your own rider** (the person asked how a shark can breach on time
+  for 64 riders, 2026-11-30). The shark, the train, the cannons, the stage drop and the eruption
+  have no collision, so they're cosmetic. Each player's game fires the moment when that
+  player's own rider reaches the apex, so everyone gets the perfect timing on their own screen.
+  Other riders' moments also play on your screen as they reach theirs, so the lake keeps
+  erupting as the pack goes over. Riders who fall short land on the knuckle, never on a set
+  piece.
 - **One kicker, skill decides.** Every boss jump has a single kicker. Entry speed (line, tuck,
   pump, saved Nitro) and, for LEGEND, a perfect pop pick the tier (section 6.3). Nobody picks a
   ramp.
@@ -439,109 +425,60 @@ stadium arena becomes the finish:
 
 ### 4.5 Walkthrough: what each jump looks like
 
-This is the shot list for the art and level work: what you see, what you jump over and how
-it lands, in race order. Heights are LEGEND apex heights from the table in 4.1. Every jump is
-one straight line from the run-up through the landmark to the landing.
+This is the shot list for the art and level work, in race order. Every ground jump follows the
+reference-video rules:
+- A straight 4 to 5 s run-in, taped from the full lane width down to the ramp.
+- The tower ramp on the skyline the whole way.
+- What you clear sits at lip height, dead on the line.
+- A built landing deck you can see from the lip.
+- The chase camera rises over the drop.
 
-**Lap 1: promise** (about 8 m high, around 2 s in the air, Light camera). The landmarks are
-far away, framed at the end of each line.
+Before every boss there is a full act of features (rails, boxes, slalom, rings, mini kickers)
+to build meter and combo. After the landing the next biome's features start straight away.
 
-1. **LIFT GAP** (alpine to canyon). A straight groomer runs up to a kicker over the chairlift.
-   The cable crosses 30 m out, level with the lip, so on the run-in you see it cutting across
-   the sky right at the top of the kicker, with chairs (and toy riders on them) swinging just
-   below and a 22 m dip under them. The lift towers stand either side of the line like
-   goalposts. Even ROOKIE clears the cable by about 4 m. Dead ahead, far
-   down the line on a snowy rise, stands BIG FROST: a 45 m toy-rider statue holding a
-   snowboard over its head. You fly over the lift and through the cloud front, and land on the
-   first red mesa of the canyon.
-2. **CANYON GAP** (canyon to Rift). The chairlift was about something moving past under you;
-   this one is about nothing under you. It's the first jump in the race you can fail.
-   - **The stakes.** Come up short and you fall into the canyon (about 3 s lost, section 8.4).
-     The tier gauge shows a red `MAKE IT` line, and the chicken line around it is the only
-     way out.
-   - **The reveal.** The run-in is a narrow slot canyon, so walls hide the gap until the last
-     2 s. Then they open and the far fin is right there, level with the lip, with nothing in
-     between.
-   - **The depth.** The canyon is about 120 m deep (the chairlift dip is 22 m), sheer and
-     narrow, with a river glinting at the bottom. Mid-air the camera tilts down for about
-     0.4 s to show the drop under you, then comes back up for the landing.
-   - **The witnesses.** Spectators line the rim and the far fin, with a flag on top, like
-     Red Bull Rampage. Wind howls and dust blows off the edge as you launch.
-   - **The trick.** A backflip over the gap scores a big bonus (McGarry's backflip).
+**Lap 1: promise.** The landmarks are on the horizon.
 
-   On the far rim ahead you can see THE MOUTH, a giant arch painted as a roaring face, glowing
-   in the haze. You land on the far fin.
-3. **THE CRACK** (Rift to sunset). In the wingsuit, at the end of the Rift. A 70 m ice wall
-   closes the canyon except for one 14 m crack, and you dive down it (the Death Star trench feeling), then burst
-   out over the sunset plateau. Far ahead, SUNGATE: an ice mountain with a hole right through
-   it and the sun inside. Rim-trail riders drop off the cliff onto the runway below.
-4. **STADIUM BOOTER** (sunset to alpine). Golden hour. Packed grandstands on both sides, flags
-   and an air horn. A big booter launches you over a grandstand that fills the dip under the
-   jump; its top row starts just under the lip, so you skim about 4 m over the fans' heads.
-   The main grandstand fills the bowl at the foot of the landing, facing you, so you come down
-   toward a wall of fans, as at a real big air event. High on the summit above the
-   stadium you can see THE APEX TOWER, a mega-ramp with helicopters parked beside it. You land
-   in the snowpark's blue morning.
+1. **LIFT GAP** (Frost Park). A chairlift crosses 30 m out, the cable level with the lip, the
+   towers like goalposts either side of the line. BIG FROST stands far down the line. You land
+   on a timber deck in the dip.
+2. **CANYON GAP** (The Rim). The gap shows as a dark line across the horizon for the whole
+   run-in, so you see it coming for 10 s. It's 110 m deep with rock fins in it. Come up short
+   and you go in. THE MOUTH glows on the far rim.
+3. **THE EDGE** (Rift Out, wingsuit). Past the lip there's only sky. You launch, do your trick,
+   and at the stall the camera tilts straight down: you've left the top of a sheer cliff. The
+   suit opens and you skim the face for pickups (7.5).
+4. **TORII RUN** (The Summit). The last 150 m of the run-in runs through a tunnel of about 30
+   vermilion torii gates with lanterns. The lip is dressed as a curved pagoda roof. You fly over
+   a three-tier pagoda, its top just under the lip line. The snow-capped volcano fills the sky
+   ahead at sunset.
 
-**Lap 2: pass** (about 14 m high, 2.6 to 3.6 s in the air, Full camera from here on). You get
-close enough to the landmarks to feel their size.
+**Lap 2: pass.** You get close to the landmarks.
 
-5. **SHOULDER HIGH** (alpine to canyon). This time the line runs right past BIG FROST, and the
-   kicker is much bigger. This is the person's clip: at the apex you're level with the
-   statue's head and shoulders, its screen face turns to follow you and shows "!!", and the
-   canyon is spread out below.
-6. **FREIGHT GAP** (canyon to Rift). A 95 m canyon gap with an old trestle rail bridge across
-   it, 40 m out. A graffiti freight train rolls across the bridge as you fly over it, horn
-   blaring. Its roof is level with the lip, so you see it sliding across your line on the
-   run-in, and the canyon floor is 70 m below it. Even ROOKIE clears the roof by 5 m. As you come down, THE
-   MOUTH fills the view ahead: you're landing right at its feet.
-7. **KEYHOLE** (Rift to sunset). An 80 m ice fin stands across the Rift's mouth with an 8 m
-   hole through it, just wide enough for a wingsuit. Thread it. LEGEND takes a second, smaller hole just
-   behind it. SUNGATE now looms close, filling half the sky.
-8. **SKYHOOK** (sunset to alpine). Two cargo helicopters hover over the stadium, one either
-   side of your line, 32 m apart, carrying a graffiti shipping container slung between them on
-   cables. It hangs across your line 70 m out, with its roof 3 m above the lip, swaying
-   slightly in the downwash. On the run-in it fills the gap between the helicopters like a
-   gate. You launch, skim over the container (ROOKIE by about 5 m) and fly out between the
-   helicopters. LEGEND passes level with their cabins, deep in the rotor wash and the noise.
-   THE APEX TOWER is right beside the stadium now, and on the final lap the same two
-   helicopters carry the finish banner.
+5. **BREACH** (Frost Park). A frozen lake fills the dip past the lip, with a dark fin in a
+   channel of open water. At your apex a giant cartoon shark (about 30 m) bursts up through
+   the ice beneath you, jaws open, with ice slabs flying. BIG FROST watches from the shore.
+6. **FREIGHT GAP** (The Rim). A canyon gap with a trestle bridge 40 m out. A graffiti freight
+   train crosses under you, horn blaring, its roof level with the lip. THE MOUTH fills the
+   view as you land.
+7. **KEYHOLE** (Rift Out, wingsuit). The reveal again, then a short build-up into a window in
+   the rock you have to thread (7.5).
+8. **THE DROP** (The Summit). You come in from behind the festival main stage: scaffold,
+   speaker stacks, the roof, with lasers sweeping up from the far side. The lip is on the rear
+   rigging. You fly over the roof as the crowd appears below: phones glowing, pyro firing, the
+   beat dropping at your apex. You land on a deck that splits the crowd like a runway. The
+   volcano smokes on the horizon.
 
-**Lap 3: conquer** (about 22 m high, 3.7 to 5 s in the air, bigger crowds, fireworks, `FINAL
-LAP` call-outs). Now you go over, through or onto each landmark.
+**Lap 3: conquer.** You go over, through or onto each landmark.
 
-9. **THE GIANT'S BOARD** (alpine to canyon). The biggest kicker in the park, aimed down the
-   landing. BIG FROST stands in a hollow 16 m beside the landing and leans in, holding its
-   snowboard out flat over your line, 13 m above the snow (a 38 m board, 9 m wide, tilted like
-   a landing). ROOKIE lands in front of it. PRO flies under the board and lands in its shadow.
-   Only a LEGEND launch carries high enough to land on the board itself: its boost pads fire
-   you off the upturned tail, and you land 70 m further down, ahead of everyone. Its screen
-   shows a heart.
-10. **THE MOUTH** (canyon to Rift). The canyon ends at the arch. You ride straight into the
-    roaring mouth, launch through it and out over the Rift's 112 m drop into ice. At the apex
-    the wingsuit snaps open and you dive into the Rift.
-11. **SUNGATE** (Rift to sunset). You fly straight through the hole in the ice mountain, with
-    the sun setting exactly inside it. You come out the far side into gold light with the
-    stadium blazing ahead, and flare onto the runway. The finale is announced.
-12. **THE APEX DROP** (the finale and the finish). You drop into THE APEX TOWER's roll-in
-    straight at the setting sun, with the crowd roaring on both sides and the gauge showing a
-    fourth tier, APEX. Two jets cross overhead, laying a graffiti-coloured smoke arch across the
-    sky. You launch up to 37 m high, over the whole stadium and through the smoke arch, for 5 to
-    7 s. At the apex the camera pulls wide: BIG FROST, THE MOUTH, SUNGATE and the stadium, the
-    whole mountain you just raced, are all below you. The finish line hangs between the two
-    helicopters, so you finish in mid-air. Then bullet time: the camera circles you, fireworks
-    go off and the field flies past, until you land and the results come in.
-
-**How it builds:**
-
-| | Lap 1: promise | Lap 2: pass | Lap 3: conquer | Finale |
-|---|---|---|---|---|
-| Height | 8 to 11 m | 13 to 17 m | 19 to 25 m | 35 m |
-| The landmark | Far away, framed at the end of the line | Right beside you | You land on it, fly through it or drop off it | All four landmarks below you |
-| What you jump | A gap or ramp in the arena | Something huge under you or a hole to thread | The landmark itself | A tower, a stadium, a smoke arch and the finish line |
-| Presentation | Light camera | Full cinematic cut | Fireworks, crowds, `FINAL LAP` | Mid-air finish and bullet time |
-
----
+9. **THE GIANT'S BOARD** (Frost Park). BIG FROST leans in beside the landing, holding its board
+   out flat over your line. ROOKIE lands in front of it. PRO flies under it. LEGEND lands on
+   the board, and its boost pads fire you off the tail.
+10. **BROADSIDE** (The Rim). An old galleon is wedged across the canyon at THE MOUTH, masts up,
+    with torn black sails. You fly between its two main masts as its cannons fire a broadside
+    of smoke. You land on the far rim.
+11. **SUNGATE** (Rift Out, wingsuit). The biggest reveal: a longer drop, more windows and a
+    tighter line (7.5).
+12. **ERUPTION** (The Summit, the finale). See 4.3.
 
 ## 5. Anatomy of one boss jump (timeline)
 
