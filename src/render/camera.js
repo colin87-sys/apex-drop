@@ -1,5 +1,12 @@
 // APEX DROP — Dynamic High-Octane Chase Camera (Heroic Framing, Big-Air Dutch-Tilt, Crest Clearance & Title Vista)
-import { bossKick, bossPerch, bossPerchX } from '../sim/boss.js';
+import { bossKick, bossPerch, bossPerchDeck, bossPerchX } from '../sim/boss.js';
+
+/** Lowest camera y over a perch deck d at lip-relative x (its top plus `clear`), or -Infinity off it. */
+export function perchCamFloor(d, x, clear = 2.5) {
+  if (!d || x < d.x0 - 6 || x > d.x1 + 2) return -Infinity;
+  const k = Math.max(0, Math.min(1, (x - d.x0) / (d.x1 - d.x0)));
+  return d.y0 + (d.y1 - d.y0) * k + clear;
+}
 
 export class ChaseCamera {
   constructor(camera) {
@@ -230,15 +237,15 @@ export class ChaseCamera {
     const camZ = riderPos.z + this.offsetZ;
     const minCamY = this._minClearanceY(game, camX, camZ, riderPos, 2.35);
     let camY = Math.max(riderPos.y + this.offsetY, minCamY);
-    // Riding TORII RUN's perch deck: the camera stays above the deck's sloped top (it trails you
-    // down a steep deck, so a plain offset over the rider would sit inside it)
-    const pd = game.mode === 'air' && game.bossAir && game.bossAir.perched ? game.bossAir.perchDeck : null;
-    if (pd) {
-      const cx = Math.max(0, -camZ) - game.bossAir.boss.lipS;
-      if (cx > pd.x0 - 6 && cx < pd.x1 + 2) {
-        const k = Math.max(0, Math.min(1, (cx - pd.x0) / (pd.x1 - pd.x0)));
-        camY = Math.max(camY, pd.y0 + (pd.y1 - pd.y0) * k + 2.5);
+    // A perch deck (TORII's torii deck, THE GIANT'S BOARD's slide): the camera never goes under
+    // its top. It trails you down a steep deck, so a plain offset over the rider would sit inside it
+    const ba2 = game.mode === 'air' ? game.bossAir : null;
+    if (ba2 && ba2.tier === 'LEGEND') {
+      if (this._perchFor !== ba2) {
+        this._perchFor = ba2;
+        this._perchDeck = ba2.perchDeck !== undefined ? ba2.perchDeck : bossPerchDeck(ba2.boss, game.terrain);
       }
+      camY = Math.max(camY, perchCamFloor(this._perchDeck, Math.max(0, -camZ) - ba2.boss.lipS));
     }
     // Under the Rift's ice arch the camera stays below its underside (never inside the bridge)
     const camS = Math.max(0, -camZ);
