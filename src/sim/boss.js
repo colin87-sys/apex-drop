@@ -65,19 +65,29 @@ export const BOSS_FINALE_WINDUP_S = 3.25;
  * `apex`. Jumps not listed keep the old flat arc until they get the same treatment.
  */
 export const BOSS_KICK = {
-  4: { fwd: 0.6, apex: 3, perch: { dx: -12, deck: 26, endH: 5 } },
+  4: { fwd: 0.6, apex: 3, perch: { dx: -12, deck: 26, endH: 5, points: 2500, boost: 0.1, label: 'TORII TOP!' } },
 };
 
 /**
- * Perch (TORII RUN): LEGEND lands on the landmark. A deck runs down from the top of a giant gate
- * to a low far edge: its near edge sits on the LEGEND arc `dx` metres before the LEGEND zone
- * centre, it is `deck` metres long, and its far edge is `endH` metres above the landing. A LEGEND
- * flight lands on it (a bonus), rides down it and leaves it moving along it, low, so the
- * touchdown stays on the built landing (a level exit from a high deck carried 50 to 80 m past it).
- * That landing pays LEGEND plus `boost`. `catch` is how far below / above the near edge a flight
- * may cross and still be caught.
+ * Perch (PLAN 4.6, AUDIT 3.4): the landmark LEGEND lands on. A deck `deck` metres long stands in
+ * the landing, its near edge on the LEGEND arc `dx` metres before the LEGEND zone centre. A LEGEND
+ * flight lands on it (`points`, toast `label`), rides across it and leaves its far edge with a
+ * `pop` (m/s) at full gravity; the landing then pays LEGEND plus `boost`.
+ *
+ * Each jump's perch lives in its own BOSS_KICK line; BOSS_PERCH holds the defaults for fields a
+ * jump leaves out. `endH` (m) is the deck top's height above the landing at its far edge: left
+ * out, the deck is flat at the near edge's height (TORII's first deck) and the rider leaves it
+ * level; set, the top runs straight from the near edge down to `endH` over the ground and the
+ * rider leaves moving along it, so the hop is short. `catch` is how far above the deck top
+ * (m) a falling rider is still caught.
  */
-export const BOSS_PERCH = { points: 2500, label: 'TORII TOP!', boost: 0.1, catch: [6, 4] };
+export const BOSS_PERCH = { points: 2500, label: 'TOP!', deck: 22, pop: 5, boost: 0.1, catch: 3 };
+
+/** Boss n's perch record (BOSS_PERCH defaults filled in), or null when it has none. */
+export function bossPerch(n) {
+  const p = bossKick(n).perch;
+  return p ? { ...BOSS_PERCH, ...p } : null;
+}
 
 /** Lip-relative x of the perch deck's near edge for boss b, or null. */
 export function bossPerchX(b) {
@@ -86,23 +96,53 @@ export function bossPerchX(b) {
 }
 
 /**
- * The perch deck in world terms: { x0, x1, y0, y1 } (lip-relative x, world y). y0 is the LEGEND
- * arc at the near edge, launched from the lip on the centre line; the float's arc in x does not
- * depend on the speed (the solve fixes the apex and the touchdown), so every LEGEND flight crosses
- * it there. y1 is `endH` over the landing at the far edge.
+ * The perch deck of boss b on terrain t: lip-relative x of its near and far edges and the world
+ * height of its top there, { x0, x1, y0, y1 }, or null. y0 is the LEGEND arc at the near edge,
+ * launched from the lip on the centre line: with the arc-first solve every LEGEND flight, on any
+ * vehicle, crosses it there.
  */
 export function bossPerchDeck(b, t) {
+  const p = bossPerch(b.n);
   const x0 = bossPerchX(b);
-  if (x0 === null) return null;
-  const p = bossKick(b.n).perch;
+  if (!p || x0 === null) return null;
   const z = b.zones.LEGEND;
-  const ly = t.groundY(b.lipS, 0) + b.lipH;
+  const yl = t.groundY(b.lipS, 0) + b.lipH;
   const sl = t.baseYSlope(b.lipS);
-  const v = 40;
-  const sol = solveBossLaunch(v, z.x, z.apex, ly + sl * z.x - t.groundY(b.lipS + z.x, 0));
-  const tt = x0 / v;
+  const sol = solveBossLaunch(40, z.x, z.apex, yl + sl * z.x - t.groundY(b.lipS + z.x, 0));
+  const tt = x0 / sol.v;
+  const y0 = yl + sl * x0 + sol.vy * tt - 0.5 * sol.g * tt * tt;
   const x1 = x0 + p.deck;
-  return { x0, x1, y0: ly + sl * x0 + sol.vy * tt - 0.5 * sol.g * tt * tt, y1: t.groundY(b.lipS + x1, 0) + p.endH };
+  const y1 = p.endH === undefined ? y0 : t.groundY(b.lipS + x1, 0) + p.endH;
+  return { x0, x1, y0, y1 };
+}
+
+/** World height of boss b's perch deck top at lip-relative x (the near edge when x is left out), or null. */
+export function bossPerchTop(b, t, x) {
+  const d = bossPerchDeck(b, t);
+  if (!d) return null;
+  if (x === undefined) return d.y0;
+  const k = Math.max(0, Math.min(1, (x - d.x0) / (d.x1 - d.x0)));
+  return d.y0 + (d.y1 - d.y0) * k;
+}
+
+/**
+ * Extra landing (m) boss n needs past its last zone for a perched LEGEND flight: the deck, the hop
+ * off its far edge and 12 m to spare. Closed form: the rider leaves `endH` above the landing with
+ * vertical speed `pop` relative to it (a deck parallel to the landing; a steeper slide comes down
+ * sooner), at full gravity, at the fastest LEGEND air speed any vehicle flies (the float at
+ * FLOAT_MAX gravity, arc-first). A jump with no perch, or a flat deck with no `endH` (TORII RUN's
+ * first deck, whose landing is its own thread's call), adds 0.
+ */
+export function bossPerchExtra(n) {
+  const p = bossPerch(n);
+  if (!p || p.endH === undefined) return 0;
+  const L = bossTierTargets(n).LEGEND;
+  const q = Math.sqrt(2 * L.apex) + Math.sqrt(2 * (L.apex + L.drop));
+  const vMax = L.x / (q / Math.sqrt(FLOAT_MAX * GRAVITY));
+  const tHop = (p.pop + Math.sqrt(p.pop * p.pop + 2 * GRAVITY * p.endH)) / GRAVITY;
+  // the deck's far edge sits deck + dx past the LEGEND zone centre; the zones end 0.07 LX past it
+  const pastZone = Math.max(0, p.dx + p.deck - (L.x1 - L.x));
+  return Math.ceil(pastZone + vMax * tHop + 12);
 }
 
 export function bossKick(n) {
@@ -199,23 +239,22 @@ export function tierAtX(boss, x) {
  * x = X past the lip, where the ground is `drop` metres below the line. Closed form for constant
  * gravity g' (no fall multiplier, no extra downforce, speed held through the flight):
  *   w^2 = 2 g' A,  w T - g' T^2 / 2 = -H,  T = X / v   =>   sqrt(g') = (sqrt(2A) + sqrt(2(A + H))) / T
- * g' is clamped to [FLOAT_MIN, FLOAT_MAX] x GRAVITY; when the clamp bites, w is re-solved from the
- * touchdown condition alone, so the rider still lands on X with a slightly different apex.
- * Returns { vy, g, apex, T }.
+ * g' is clamped to [FLOAT_MIN, FLOAT_MAX] x GRAVITY. When the clamp bites the arc is kept
+ * ("arc-first", AUDIT 3.3): the apex and the touchdown stay as designed and the air time T, and
+ * so the forward air speed v = X / T, change instead. Every vehicle then flies the same arc in x,
+ * which is what the hero landmark, the perch and the gauge are built on.
+ * Returns { vy, g, apex, T, v } (v is the forward speed to fly at).
  */
 export function solveBossLaunch(v, X, apex, drop) {
-  const T = X / Math.max(1, v);
-  const A0 = Math.max(0.5, apex);
-  const H = drop;
-  let g = ((Math.sqrt(2 * A0) + Math.sqrt(2 * Math.max(0, A0 + H))) / T) ** 2;
+  const A = Math.max(0.5, apex);
+  const q = Math.sqrt(2 * A) + Math.sqrt(2 * Math.max(0, A + drop));
+  let T = X / Math.max(1, v);
+  let g = (q / T) ** 2;
   const gMin = FLOAT_MIN * GRAVITY;
   const gMax = FLOAT_MAX * GRAVITY;
-  let w = Math.sqrt(2 * g * A0);
   if (g < gMin || g > gMax) {
     g = Math.min(gMax, Math.max(gMin, g));
-    // w T - g T^2 / 2 = -H  =>  w = (g T^2 / 2 - H) / T
-    w = (g * T * T * 0.5 - H) / T;
+    T = q / Math.sqrt(g); // keep the arc, change the air time
   }
-  const A = w > 0 ? (w * w) / (2 * g) : 0;
-  return { vy: w, g, apex: A, T };
+  return { vy: Math.sqrt(2 * g * A), g, apex: A, T, v: X / T };
 }

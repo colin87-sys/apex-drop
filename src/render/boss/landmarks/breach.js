@@ -1,10 +1,5 @@
 // Boss landmark: breach (called with `this` = the BossScenery, like a method)
 import * as THREE from 'three';
-import { createBannerTexture } from '../../textures.js';
-import { BOSS_KICKER, bossKick, solveBossLaunch } from '../../../sim/boss.js';
-import { BIOME_DESIGN } from '../../../sim/grammar.js';
-import { JP, makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from '../japan.js';
-import { HERO_CLEAR, TIER_COLORS, loadLandmark, plankTexture, shared, smooth01 } from '../../bossScenery.js';
 
 /** BREACH: a frozen lake in the gap past the lip; a giant shark bursts up through the ice at your apex. */
 export default function breach(g, b, L) {
@@ -54,12 +49,15 @@ export default function breach(g, b, L) {
   }
   const sp = t.toWorld(b.lipS + xa, 0, 0);
   sh.position.set(sp.x, floorY - 30, sp.z);
+  sh.userData.dynamic = true; // animated: the bake leaves it alone
   g.add(sh);
   // An ambient fin patrolling the open-water channel
   const fin = this._put(g, this.cone, this.mats.shark, new THREE.Vector3(c.x, floorY + 1.8, c.z), 0.8, 3.4, 3.2);
+  fin.userData.dynamic = true;
   const slabs = [];
   for (let i = 0; i < 10; i++) {
     const m = this._put(g, this.box, this.mats.ice, new THREE.Vector3(sp.x, floorY - 5, sp.z), 3 + (i % 3), 0.6, 2 + (i % 2) * 2);
+    m.userData.dynamic = true;
     const a = (i / 10) * Math.PI * 2;
     slabs.push({ m, vx: Math.cos(a) * (8 + (i % 4) * 3), vz: Math.sin(a) * (8 + (i % 3) * 3), vy: 14 + (i % 5) * 3 });
   }

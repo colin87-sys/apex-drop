@@ -1,5 +1,5 @@
 // APEX DROP — Dynamic High-Octane Chase Camera (Heroic Framing, Big-Air Dutch-Tilt, Crest Clearance & Title Vista)
-import { bossKick, bossPerchX } from '../sim/boss.js';
+import { bossKick, bossPerch, bossPerchX } from '../sim/boss.js';
 
 export class ChaseCamera {
   constructor(camera) {
@@ -193,7 +193,8 @@ export class ChaseCamera {
     if (px !== null) {
       const x = game.s - ba.boss.lipS;
       const sm = (e0, e1, v) => { const q = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return q * q * (3 - 2 * q); };
-      perchT = sm(px - 60, px - 25, x) * (1 - sm(px + 20, px + 40, x));
+      const D = bossPerch(ba.boss.n).deck;
+      perchT = sm(px - 60, px - 25, x) * (1 - sm(px + D, px + D + 28, x));
     }
     this.perchLift = (this.perchLift || 0) + (perchT - (this.perchLift || 0)) * Math.min(1, dt * 4);
     targetUp += this.perchLift * 5;
@@ -231,7 +232,7 @@ export class ChaseCamera {
     let camY = Math.max(riderPos.y + this.offsetY, minCamY);
     // Riding TORII RUN's perch deck: the camera stays above the deck's sloped top (it trails you
     // down a steep deck, so a plain offset over the rider would sit inside it)
-    const pd = game.mode === 'air' && game.bossAir && game.bossAir.perched ? game.bossAir.deck : null;
+    const pd = game.mode === 'air' && game.bossAir && game.bossAir.perched ? game.bossAir.perchDeck : null;
     if (pd) {
       const cx = Math.max(0, -camZ) - game.bossAir.boss.lipS;
       if (cx > pd.x0 - 6 && cx < pd.x1 + 2) {

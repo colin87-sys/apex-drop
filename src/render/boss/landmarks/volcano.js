@@ -1,10 +1,5 @@
 // Boss landmark: volcano (called with `this` = the BossScenery, like a method)
 import * as THREE from 'three';
-import { createBannerTexture } from '../../textures.js';
-import { BOSS_KICKER, bossKick, solveBossLaunch } from '../../../sim/boss.js';
-import { BIOME_DESIGN } from '../../../sim/grammar.js';
-import { JP, makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from '../japan.js';
-import { HERO_CLEAR, TIER_COLORS, loadLandmark, plankTexture, shared, smooth01 } from '../../bossScenery.js';
 
 /** ERUPTION: fire jets down the run-in, lava in the crater, smoke columns, and the volcano erupts as you fly. */
 export default function volcano(g, b, L) {
@@ -18,7 +13,7 @@ export default function volcano(g, b, L) {
       const p = t.toWorld(s, side * 15.5, 0);
       this._put(g, this.cyl, this.mats.steel, new THREE.Vector3(p.x, p.y + 1.5, p.z), 0.6, 3, 0.6);
       const f = this._put(g, this.coneR, this.mats.flame, new THREE.Vector3(p.x, p.y + 3, p.z), 1.6, 0.01, 1.6);
-      f.castShadow = false;
+      f.userData.dynamic = true;
       jets.push({ f, s, y: p.y + 3 });
     }
   }
@@ -59,7 +54,7 @@ export default function volcano(g, b, L) {
     for (let i = 0; i < 7; i++) {
       const r = 10 + i * 3;
       const m = this._put(g, this.sphere, i % 2 ? this.mats.smoke : this.mats.smokeDark, new THREE.Vector3(c.x + side * 34, floorY + 20 + i * 22, c.z + side * 6), r, r * 0.9, r);
-      m.castShadow = false;
+      m.userData.dynamic = true;
       cols.push({ m, y0: floorY + 20 + i * 22, i });
     }
   }
@@ -75,11 +70,11 @@ export default function volcano(g, b, L) {
   this._pylons(g, b, L, hero, 30, 32, 5, this.mats.flame, this.mats.lava);
   const fount = this._put(g, this.coneR, this.mats.lava, new THREE.Vector3(c.x + 26, floorY, c.z - 10), 10, 0.01, 10);
   fount.rotation.x = Math.PI;
-  fount.castShadow = false;
+  fount.userData.dynamic = true;
   const bombs = [];
   for (let i = 0; i < 14; i++) {
     const m = this._put(g, this.sphere, this.mats.lava, new THREE.Vector3(c.x + 26, floorY - 5, c.z - 10), 2.4, 2.4, 2.4);
-    m.castShadow = false;
+    m.userData.dynamic = true;
     bombs.push({ m, vx: Math.cos(i * 2.4) * 10, vz: Math.sin(i * 2.4) * 10, vy: 50 + (i % 5) * 9 });
   }
   const fountH = lipY + 40 - floorY;

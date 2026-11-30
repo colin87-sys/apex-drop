@@ -12,31 +12,38 @@ import * as THREE from 'three';
 import { createBannerTexture } from './textures.js';
 import { BOSS_KICKER, bossKick, solveBossLaunch } from '../sim/boss.js';
 import { BIOME_DESIGN } from '../sim/grammar.js';
-import { JP, makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from './boss/japan.js';
+import { frostPlaceholder } from './boss/frost.js';
+import { cloudBank, volcanoHorizon } from './boss/summit.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import chairlift from './boss/landmarks/chairlift.js';
-import canyon_gap from './boss/landmarks/canyon-gap.js';
-import grandstand from './boss/landmarks/grandstand.js';
-import big_frost_beside from './boss/landmarks/big-frost-beside.js';
-import big_frost_board from './boss/landmarks/big-frost-board.js';
-import freight_bridge from './boss/landmarks/freight-bridge.js';
-import container_lift from './boss/landmarks/container-lift.js';
-import mouth_arch from './boss/landmarks/mouth-arch.js';
-import apex_tower from './boss/landmarks/apex-tower.js';
-import torii from './boss/landmarks/torii.js';
-import breach from './boss/landmarks/breach.js';
-import festival_stage from './boss/landmarks/festival-stage.js';
-import galleon from './boss/landmarks/galleon.js';
-import volcano from './boss/landmarks/volcano.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import * as chairlift from './boss/landmarks/chairlift.js';
+import * as canyon_gap from './boss/landmarks/canyon-gap.js';
+import * as big_frost_beside from './boss/landmarks/big-frost-beside.js';
+import * as big_frost_board from './boss/landmarks/big-frost-board.js';
+import * as freight_bridge from './boss/landmarks/freight-bridge.js';
+import * as mouth_arch from './boss/landmarks/mouth-arch.js';
+import * as torii from './boss/landmarks/torii.js';
+import * as breach from './boss/landmarks/breach.js';
+import * as festival_stage from './boss/landmarks/festival-stage.js';
+import * as galleon from './boss/landmarks/galleon.js';
+import * as volcano from './boss/landmarks/volcano.js';
 
-/** One builder per landmark (src/render/boss/landmarks/), called with `this` = the BossScenery. */
-const LANDMARKS = { chairlift, canyon_gap, grandstand, big_frost_beside, big_frost_board, freight_bridge, container_lift, mouth_arch, apex_tower, torii, breach, festival_stage, galleon, volcano };
+/** `?log=1`: print each jump's draw-call stats once, when it is built. */
+const LOG = typeof location !== 'undefined' && new URLSearchParams(location.search).get('log') === '1';
+
+/**
+ * One module per landmark (src/render/boss/landmarks/): `build` is its default export, called with
+ * `this` = the BossScenery; `dress` its optional named export (see _build).
+ */
+const LANDMARKS = Object.fromEntries(
+  Object.entries({ chairlift, canyon_gap, big_frost_beside, big_frost_board, freight_bridge, mouth_arch, torii, breach, festival_stage, galleon, volcano }).map(([k, m]) => [k, { build: m.default, dress: m.dress || null }]),
+);
 
 /** Landmark GLBs (public/assets/landmarks), loaded once and shared; resolves null on failure. */
 const landmarkCache = new Map();
 export function loadLandmark(name) {
   if (!landmarkCache.has(name)) {
-    const url = `${import.meta.env.BASE_URL}assets/landmarks/${name}.glb`;
+    const url = `${import.meta.env?.BASE_URL ?? '/'}assets/landmarks/${name}.glb`;
     landmarkCache.set(name, new GLTFLoader().loadAsync(url).then((gl) => {
       // Exported without normals (flat-shaded low poly): faceted shading like the rest of the world
       gl.scene.traverse((o) => {
@@ -143,13 +150,9 @@ export class BossScenery {
       lava: std(0xff5a12, { emissive: 0xff4a00, emissiveIntensity: 1.4, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
       ash: std(0x2c2a2a, { roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
       snowCap: std(0xffffff),
-      farCone: shared(new THREE.MeshBasicMaterial({ color: 0x4a3a48, fog: false })),
-      farCap: shared(new THREE.MeshBasicMaterial({ color: 0xffe6d8, fog: false })),
-      farSmoke: shared(new THREE.MeshBasicMaterial({ color: 0x5a5058, transparent: true, opacity: 0.8, fog: false, depthWrite: false })),
       flame: shared(new THREE.MeshBasicMaterial({ color: 0xffa21a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })),
       laserG: shared(new THREE.MeshBasicMaterial({ color: 0x3dff7a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })),
       laserP: shared(new THREE.MeshBasicMaterial({ color: 0xff3bd0, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })),
-      cloud: shared(new THREE.MeshStandardMaterial({ color: 0xfff1ea, transparent: true, opacity: 0.72, roughness: 1, depthWrite: false })),
       smoke: shared(new THREE.MeshStandardMaterial({ color: 0x6b6b70, transparent: true, opacity: 0.75, roughness: 1, depthWrite: false })),
       smokeDark: shared(new THREE.MeshStandardMaterial({ color: 0x302e30, transparent: true, opacity: 0.85, roughness: 1, depthWrite: false })),
     };
@@ -222,11 +225,11 @@ export class BossScenery {
     const H = y0 + t0.baseYSlope(b.lipS) * R.x - t0.groundY(b.lipS + R.x, 0);
     const sol = solveBossLaunch(v, R.x, R.apex, H);
     const arc = (x) => {
-      const t = x / v;
+      const t = x / sol.v;
       return sol.vy * t - 0.5 * sol.g * t * t;
     };
     // frac 'apex': under the ROOKIE apex, where the landmark can stand tallest
-    let x = frac === 'apex' ? Math.min(R.x0 - 25, (v * sol.vy) / sol.g) : Math.min(maxX, Math.max(22, R.x0 * frac));
+    let x = frac === 'apex' ? Math.min(R.x0 - 25, (sol.v * sol.vy) / sol.g) : Math.min(maxX, Math.max(22, R.x0 * frac));
     if (b.gap) x = Math.min(b.gap.x1 - 12, Math.max(b.gap.x0 + 12, x));
     return { x, top: arc(x) - HERO_CLEAR, arc };
   }
@@ -247,7 +250,7 @@ export class BossScenery {
     const H = y0 + t0.baseYSlope(b.lipS) * z.x - t0.groundY(b.lipS + z.x, 0);
     const sol = solveBossLaunch(v, z.x, z.apex, H);
     return (x) => {
-      const t = x / v;
+      const t = x / sol.v;
       return sol.vy * t - 0.5 * sol.g * t * t;
     };
   }
@@ -268,12 +271,15 @@ export class BossScenery {
     }
   }
 
+  /**
+   * One static piece. It casts no shadow by default: after the bake only the kicker and pieces a
+   * module marks `userData.shadow = true` cast (see _bake).
+   */
   _put(g, geo, mat, p, sx, sy, sz, rotX = 0) {
     const m = new THREE.Mesh(geo, mat);
     m.position.copy(p);
     m.scale.set(sx, sy, sz);
     if (rotX) m.rotation.x = rotX;
-    m.castShadow = true;
     g.add(m);
     return m;
   }
@@ -290,16 +296,130 @@ export class BossScenery {
     const g = new THREE.Group();
     const L = this._frame(b);
     const slope = Math.atan2(b.approachGrade, 1);
-    this._deck(g, b);
+    const mod = LANDMARKS[b.landmark.replace(/-/g, '_')];
+    // A landmark module may dress the jump (`export const dress`): a key replaces that default
+    // piece, `false` drops it. The tier paint (_zones) is the same on every jump.
+    const dress = (mod && mod.dress) || {};
+    const piece = (key, fn) => {
+      const d = dress[key];
+      if (d === false) return;
+      const n0 = g.children.length;
+      if (typeof d === 'function') d.call(this, g, b);
+      else fn.call(this, g, b);
+      // the kicker is one of the few pieces that casts a shadow after the bake
+      if (key === 'scaffold') for (let i = n0; i < g.children.length; i++) g.children[i].userData.shadow = true;
+    };
+    piece('deck', this._deck);
     this._zones(g, b);
-    this._arch(g, b);
-    this._funnel(g, b);
-    this._scaffold(g, b);
+    piece('arch', this._arch);
+    piece('funnel', this._funnel);
+    piece('scaffold', this._scaffold);
     g.userData.boss = b;
     g.userData.hero = this._hero(b);
-    const fn = LANDMARKS[b.landmark.replace(/-/g, '_')];
-    if (fn) fn.call(this, g, b, L, slope);
+    if (mod) mod.build.call(this, g, b, L, slope);
+    this._bake(g);
+    g.userData.stats = BossScenery.count(g);
+    if (LOG) console.log(`[boss] #${b.n} ${b.name}`, g.userData.stats);
     return g;
+  }
+
+  /**
+   * Scenery bake (AUDIT 5): merge every static mesh in the jump's group by material into one mesh
+   * per material (world matrices applied), so a jump is a few dozen draw calls, not hundreds.
+   * Left alone: anything with `userData.dynamic` on it or an ancestor (animated pieces, and
+   * stand-ins a GLB replaces later), InstancedMesh, skinned or multi-material meshes, and
+   * transparent meshes with a renderOrder (draw order matters). After the bake only the kicker
+   * and pieces marked `userData.shadow` (on them or an ancestor) cast shadows. A module may also
+   * bake a dynamic group on its own (`this._bake(group)`), e.g. a stand-in a GLB replaces later.
+   */
+  _bake(g) {
+    g.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
+    const groups = new Map();
+    const take = [];
+    const walk = (o, shadow) => {
+      if (o.userData.dynamic) return;
+      shadow = shadow || !!o.userData.shadow;
+      if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !Array.isArray(o.material) && o.geometry && o.geometry.attributes.position && !o.morphTargetInfluences && !(o.material.transparent && o.renderOrder !== 0) && o.visible) {
+        const geo = o.geometry;
+        const attrs = Object.keys(geo.attributes).filter((k) => k === 'position' || k === 'normal' || k === 'uv').sort();
+        const key = `${o.material.uuid}|${attrs.join(',')}|${shadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${o.renderOrder}`;
+        let e = groups.get(key);
+        if (!e) groups.set(key, (e = { mat: o.material, attrs, shadow, receive: o.receiveShadow, order: o.renderOrder, list: [] }));
+        e.list.push(o);
+        take.push(o);
+      }
+      for (const c of o.children) walk(c, shadow);
+    };
+    for (const c of g.children) walk(c, !!g.userData.shadow);
+    const m4 = new THREE.Matrix4();
+    for (const e of groups.values()) {
+      const geos = e.list.map((o) => {
+        let src = o.geometry;
+        const gg = new THREE.BufferGeometry();
+        if (src.index) src = src.toNonIndexed();
+        for (const k of e.attrs) gg.setAttribute(k, src.attributes[k].clone());
+        if (src !== o.geometry) src.dispose();
+        gg.applyMatrix4(m4.multiplyMatrices(inv, o.matrixWorld));
+        return gg;
+      });
+      const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+      if (geos.length > 1) for (const x of geos) x.dispose();
+      if (!merged) continue;
+      const m = new THREE.Mesh(merged, e.mat);
+      m.castShadow = e.shadow;
+      m.receiveShadow = e.receive;
+      m.renderOrder = e.order;
+      m.userData.baked = e.list.length;
+      merged.computeBoundingSphere();
+      g.add(m);
+      for (const o of e.list) {
+        o.parent.remove(o);
+        if (!o.geometry.userData?.shared) o.geometry.dispose();
+      }
+    }
+    // Drop the groups the bake emptied
+    const prune = (o) => {
+      for (const c of [...o.children]) {
+        prune(c);
+        if (!c.isMesh && !c.isLight && !c.isCamera && !c.isPoints && !c.isLine && !c.isSprite && c.children.length === 0 && c.type === 'Group' && !c.userData.dynamic && c.name !== 'hero') o.remove(c);
+      }
+    };
+    prune(g);
+  }
+
+  /**
+   * Draw-call count for a jump's group: { meshes, shadowCasters, materials, triangles, static }.
+   * `static` leaves out InstancedMesh and pieces under `userData.dynamic` (the budget is on it).
+   */
+  static count(g) {
+    let meshes = 0;
+    let statics = 0;
+    let shadowCasters = 0;
+    let triangles = 0;
+    const mats = new Set();
+    const walk = (o, dyn) => {
+      dyn = dyn || !!o.userData.dynamic;
+      if (o.isMesh && !dyn && !o.isInstancedMesh) statics++;
+      for (const c of o.children) walk(c, dyn);
+    };
+    walk(g, false);
+    g.traverse((o) => {
+      if (!o.isMesh) return;
+      meshes++;
+      if (o.castShadow) shadowCasters++;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) mats.add(m);
+      const geo = o.geometry;
+      const tri = (geo.index ? geo.index.count : geo.attributes.position.count) / 3;
+      triangles += tri * (o.isInstancedMesh ? o.count : 1);
+    });
+    return { meshes, shadowCasters, materials: mats.size, triangles: Math.round(triangles), static: statics };
+  }
+
+  /** Stats for a built jump (by planner id), or null: { meshes, shadowCasters, materials, triangles }. */
+  stats(id) {
+    const g = this.meshes.get(id);
+    return g ? BossScenery.count(g) : null;
   }
 
   /**
@@ -576,15 +696,19 @@ export class BossScenery {
     }
   }
 
-  /** BIG FROST: a giant snowman-ish statue beside the landing. */
+  /** BIG FROST placeholder (src/render/boss/frost.js). */
   _frost(g, base, scale) {
-    const parts = [
-      [0, 6, 12],
-      [0, 15, 9],
-      [0, 22.5, 6.5],
-    ];
-    for (const [, y, d] of parts) this._put(g, this.sphere, this.mats.frost, new THREE.Vector3(base.x, base.y + y * scale, base.z), d * scale, d * scale, d * scale);
-    this._put(g, this.box, this.mats.gold, new THREE.Vector3(base.x, base.y + 26.5 * scale, base.z), 6 * scale, 0.8 * scale, 6 * scale);
+    return frostPlaceholder.call(this, g, base, scale);
+  }
+
+  /** The mountain on the Summit's horizon (src/render/boss/summit.js). */
+  _volcanoHorizon(g, b, act) {
+    return volcanoHorizon.call(this, g, b, act);
+  }
+
+  /** The finale's cloud bank (src/render/boss/summit.js). */
+  _cloudBank(g, b, s) {
+    return cloudBank.call(this, g, b, s);
   }
 
   // ---------- show moments (cosmetic; each fires when this player's own rider reaches it) ----------
@@ -625,90 +749,5 @@ export class BossScenery {
     }
   }
 
-  /** The volcano on the Summit's horizon (TORII RUN, THE DROP): a snow-capped cone far down the line. */
-  /**
-   * The mountain on the horizon: one peak that the race keeps heading toward. Lap 1 (TORII RUN)
-   * shows it far off and asleep under full snow; lap 2 (THE DROP) shows it closer, its snow
-   * thinner, with a thin column of smoke; lap 3 (ERUPTION) is the finale on its crater. It is
-   * drawn per jump in front of the rider (the course runs downhill, so it can't be one rock).
-   */
-  _volcanoHorizon(g, b, act) {
-    g.userData.valley = [b.windupS - 450, b.windupS + 60, b.lipS + 450, b.lipS + 1000];
-    const t = this.terrain;
-    const dist = act === 1 ? 1000 : 1050;
-    const k = act === 1 ? 0.8 : 1.0;
-    const s = b.lipS + dist;
-    const base = t.toWorld(s, 0, 0);
-    const H = 760 * k;
-    const R = 520 * k;
-    // The course runs downhill toward it: lift lap 1's peak so it clears the run-in's horizon
-    const y0 = base.y + (act === 1 ? 40 : -80);
-    const cone = this._put(g, this.coneR, this.mats.farCone, new THREE.Vector3(base.x, y0 + H / 2, base.z), R * 2, H, R * 2);
-    cone.castShadow = false;
-    // Snow cap: full and low on lap 1, melted back to the summit on lap 2
-    const capF = act === 1 ? 0.42 : 0.26;
-    const cap = this._put(g, this.coneR, this.mats.farCap, new THREE.Vector3(base.x, y0 + H * (1 - capF / 2), base.z), R * 2 * capF, H * capF + 1, R * 2 * capF);
-    cap.castShadow = false;
-    // The Fuji model (art/landmarks/fuji-build.py) replaces the placeholder cone once loaded, at
-    // its true proportions (a wide, low spread, like the real mountain), lower than the cone so
-    // its skirt stays inside the far plane.
-    loadLandmark('fuji-backdrop').then((src) => {
-      if (!src || !cone.parent) return;
-      const m = src.clone();
-      const bb = new THREE.Box3().setFromObject(m);
-      // A little further back than the cone, so it sits on the horizon instead of filling the
-      // sky; its foot stays at the cone's height (the terrain in front hides it, like the town in
-      // the photo)
-      const fb = t.toWorld(b.lipS + dist * 1.3, 0, 0);
-      const ky = (H * 0.8) / (bb.max.y - bb.min.y);
-      m.scale.setScalar(ky);
-      m.position.set(fb.x, y0 - 60 - bb.min.y * ky, fb.z);
-      // Notch side (+x in the model) faces away; nothing casts or receives shadow out here
-      // It is backlit by the sunset; like a painted backdrop it carries its own light (the build
-      // script bakes lit and shaded sides into its colours), so it reads like the photo
-      m.traverse((o) => {
-        if (!o.isMesh) return;
-        o.castShadow = false;
-        o.receiveShadow = false;
-        if (!o.material.userData.backdrop) {
-          o.material.userData.backdrop = true;
-          if (o.material.emissiveIntensity === 0 || o.material.emissive.getHex() === 0) {
-            o.material.emissive.copy(o.material.color).multiplyScalar(0.75);
-            o.material.emissiveIntensity = 1;
-          }
-        }
-      });
-      g.add(m);
-      g.remove(cone);
-      g.remove(cap);
-    });
-    if (act === 2) {
-      // A thin column of smoke leaning off the summit: something is waking up
-      for (let i = 0; i < 7; i++) {
-        const r = 14 + i * 7;
-        this._put(g, this.sphere, this.mats.farSmoke, new THREE.Vector3(base.x + i * i * 2.5, y0 + H + 20 + i * 42, base.z - i * 3), r * 1.6, r * 1.3, r * 1.6).castShadow = false;
-      }
-    }
-  }
-
-  /**
-   * A cloud bank across the course before the finale run-in: you ride into white and come out on
-   * the volcano's flank, so the distant peak of laps 1 and 2 turns into the ground under you.
-   */
-  _cloudBank(g, b, s) {
-    const t = this.terrain;
-    for (let i = 0; i < 46; i++) {
-      const a = Math.sin(i * 12.9898) * 43758.5453;
-      const r1 = a - Math.floor(a);
-      const r2 = (i * 0.618034) % 1;
-      const ss = s + (r1 - 0.5) * 70;
-      const u = (r2 - 0.5) * 140;
-      const p = t.toWorld(ss, u, 0);
-      const R = 16 + r1 * 22;
-      // Low puffs at the sides, high ones over the lane so the pack rides under and through them
-      const y = Math.abs(u) < 20 ? 9 + r2 * 10 : 2 + r1 * 14;
-      this._put(g, this.sphere, this.mats.cloud, new THREE.Vector3(p.x, p.y + y, p.z), R * 1.8, R * 0.9, R * 1.4).castShadow = false;
-    }
-  }
 
 }

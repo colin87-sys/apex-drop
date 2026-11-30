@@ -17,7 +17,7 @@ import { flyToTouchdown, gravityAccel, solveLaunchVy, descentDeg } from './air.j
 import { ACTS_PHASE1, BEAT_INTENSITY, BIOME_DESIGN, BOUNDARY_GRADE, JUMP_SIZES } from './grammar.js';
 import {
   BOSS_FINALE_WINDUP_S, BOSS_GAPS, BOSS_KICKER, BOSS_LANDMARKS, bossLipHeight, BOSS_NAMES, BOSS_SIZES, BOSS_WINDUP_S,
-  bossNumber, bossTierNames, bossTierTargets, isFinale,
+  bossNumber, bossPerchExtra, bossTierNames, bossTierTargets, isFinale,
 } from './boss.js';
 
 export const LAP_LENGTH = TRACK.biomeLength * BIOMES.length;
@@ -541,7 +541,7 @@ class BiomeCtx {
   bossFootprint() {
     const tg = bossTierTargets(this.bossN);
     const top = tg.APEX || tg.LEGEND;
-    return this.bossWindup() + BOSS_KICKER.rampLen + top.x1 + 16 + LAND_TRANSITION;
+    return this.bossWindup() + BOSS_KICKER.rampLen + top.x1 + 16 + bossPerchExtra(this.bossN) + LAND_TRANSITION;
   }
 
   /**
@@ -567,7 +567,8 @@ class BiomeCtx {
     const R = tg.ROOKIE;
     const kT = 10;
     const top = tg[names[names.length - 1]];
-    const landEndX = top.x1 + 16;
+    // a perch carries LEGEND past its zone: the landing runs on to catch the hop (AUDIT 3.4)
+    const landEndX = top.x1 + 16 + bossPerchExtra(n);
     const gapSpec = BOSS_GAPS[n];
     let gap = null;
     let x;
