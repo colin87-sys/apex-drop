@@ -1,4 +1,4 @@
-# WS4-course notes (course features + graffiti decals), graffiti round 3
+# WS4-course notes (course features + graffiti decals), graffiti round 5
 
 ## Direction (graffiti overhaul)
 Street-graffiti cel shading x chunky stylised hero shapes. Lane code everywhere: rail cyan #22e6ff,
@@ -13,9 +13,10 @@ keep their text: gameplay meaning).
   each. `dynamic.js` instanced pools refilled per frame. `features.js` builders at the sim's
   exact positions; `ramp()` deck = t^2 * lip exactly (tested); wall face passes the wall-ride
   path (tested).
-- **New: graffiti atlas** (`atlas.js`): 1024^2 canvas, 4x4 cells of 256 px, drawn once in code
-  (seeded). Cells: SOLID, CHEVRON, CHEVRON2, CROWN, XMARK, BOLT, STAR, DRIPS, SPLAT, SMILEY,
-  ZIGZAG, HAZARD, ARROW, WILD, STARSTICKER, BURST. White cells are tinted by vertex colour;
+- **Graffiti atlas** (`atlas.js`): 1024x1536 canvas (r4; was 1024^2), 4 cols x 6 rows of 256 px,
+  drawn once in code (seeded). Cells: SOLID, CHEVRON, CHEVRON2, CROWN, XMARK, BOLT, STAR, DRIPS,
+  SPLAT, SMILEY, ZIGZAG, HAZARD, ARROW, WILD, STARSTICKER, BURST + (r4) PLANKS, STREAK, DOTS,
+  PANEL (crate chevron plate, chevrons cut out), ZIGARROW, XSPRAY, STRIPES, SPRAYBURST. White cells are tinted by vertex colour;
   stickers / hazard are pre-coloured (white vertex colour). Node: 1x1 white DataTexture.
 - **Every course vertex has a uv** (Part always writes uv; plain geometry -> centre of SOLID).
   lit, decal and glow materials take `map: atlas, alphaTest: 0.5`; decals are small conforming
@@ -42,61 +43,56 @@ keep their text: gameplay meaning).
   Synchronous compact() is only the fallback when an add cannot fit. Test: every
   intermediate state is checked triangle by triangle.
 
-## Round 2 (critic r1 2.68 -> r2 4.86)
-- Fork flanks (`buildFlank`, now flank.js): trackside walls at u = +-17.4 from fork.s-62 to the
-  fork end, lane murals + tagged concrete, canyon crate rows; built under negative keys
-  (flankKey) one piece per frame; `buildAllNow` (backend whenReady, one-line noted edit).
-- Kicker cheeks, snow cap, deck-wide chevrons; fat cyan rail + white glow stripe; star wall
-  plateau; unlit 'paint' rings with chevron band + glow edge; comic HSV shade shift.
+## Rounds 2-3 (r1 2.68 -> r2 4.86 -> r3 5.27; details in git history 0a4806d, 965e614)
+- Fork flanks (flank.js, built one piece per frame under negative keys, buildAllNow for shots):
+  walls at u +-17.4 from fork.s-62, lane murals / tagged concrete; canyon crate rows.
+- Flank rail beside a rail lane (cyan tube R 0.5, u 17.15, 1.45 m up, white glow stripe);
+  flank star quarter pipe beside a star wall lane (R 3.6, H 6, fork.s-36.4 .. fork.s-13.4).
+- Kicker cheeks, snow cap, deck-wide chevrons; unlit 'paint' rings, chevron band + glow edge;
+  comic HSV shade shift. Near-camera dot dissolve 1.6-3.6 m (COURSE_NEAR). Pickups behind the
+  player hidden. Lane runway chevrons at fork.s-19 / -26.5. Chasm crystals faceted.
+- Geometry: H1 camera 47.5 m before the fork (features 43-60 m away); H4 camera sits inside
+  the sunset kicker (now cut, r4); H2 sim crates 47+ m away on the right.
 
-## Round 3 (critic r2 4.86; fixFirst r2-1 H4 camera in kicker, r2-3 no kicker, r2-4 no rail)
-- Merged aaa/best/ws1-sky, ws3-terrain (ws2-light already in). No conflicts.
-- Geometry probe (tools/visual/_probe_tmp.mjs, deleted): H1 camera sits 47.5 m before the fork,
-  so sim features are 43-60 m away (kicker lip ~60 px); H4 camera is 14 cm ABOVE the sunset
-  kicker deck (the deck fills the frame); H2 gem was a pickup 1 m behind the rider.
-- flank.js (new, moved out of features.js): pieces = 2 sides x 3 ranges (approach / quarter
-  pipe zone / fork, cut on panel joints) + gantry = 7 per fork, each <= ~1.6 ms in node.
-  - FORK LANE GANTRY (piece 6) at fork.s-9: concrete pillars at u=+-19.2 (outside play), plum
-    beam with hazard ends + wildstyle, one banner per lane 5.9-9.5 m up: bevelled deep frame
-    (lit) + flat neon face and art in the GLOW layer (exact lane colour against the sun):
-    kicker = 3 stacked black chevrons, rail = yellow bolt, pipe = 3 yellow stars + zigzag,
-    rings = pink crown, smash = cream chevrons. Fills the H1 kicker crop, lane read at 100 m+.
-  - FLANK RAIL beside a rail lane: neon cyan tube R 0.5 at u=+-17.15, 1.45 m up, white glow
-    stripe, plum sticker-bombed posts on hazard footings every 6.4 m, cyan drips, stickers;
-    walls step back 2 m there; cyan splats on the snow under it. Fills the rail crop.
-  - FLANK QUARTER PIPE beside a star wall lane: curved pink face (R 3.6, H 6) from fork.s-36.4
-    to fork.s-13.4, coping, cream end posts with hazard bands, 3 big yellow stars (glow layer),
-    cream zigzags, cyan crown, white drips, drifts. Fills the star_wall crop.
-  - Canyon crates: 3.3 m, 5.6 m pitch, gap every 4th, stack every 3rd, light top slab + deep
-    plank bands, 4 tag variants (bolt / splat / crown / X).
-- NEAR-CAMERA DISSOLVE (index.js COURSE_NEAR, all course mats): fragments within 1.6-3.6 m of
-  the camera break up on a 45-degree dot grid and vanish (no depth -> no ink). H4 now looks out
-  through the kicker at the course and a zone gate; cheek inner faces got black chevrons + X.
-- Sky targets hang from a cable between two masts (buildTargetRig, entity key = target id,
-  skipped in chasm); gyro faces the flight path, spins in plane, no bob.
-- Thermals: chunky lime chevron prisms with a white stroke, turned to face the camera (were
-  flat horizontal bands that read as rings). No decal spray specks on them any more.
-- Pickups the player has passed (s < game.s - 0.3) are not drawn. Gem 1.92 -> 1.12 m tall.
-- Lane runway: two big lane-colour chevrons at fork.s-19 / -26.5 per lane (leadIn).
-- Chasm gap crystals: faceted hex prisms with per-face painted gradient + white tip facet.
-- Tests: FLANK_PIECES from flank.js, targets counted, course tri bound 40k -> 60k (budget 120k).
+## Round 4 (r3 5.27 -> r4 5.10, commit 90c4bc5; kept in r5, see below)
+- Fork gantry removed (r3: "signs stand in for features"). Edge rim on bevelBox chamfers / kicker
+  deck edges (EDGE_UV flag -> course shade hook paints a hard rim). Camera-inside-ramp cut
+  (index.js rampCut, uCourseCut). Striped zone gates (sunset orange/cream). Canyon flank crates
+  (CRATE_SETS, 5 graffiti sets). Flank rail wood posts. QP plank seams, zigzag, end-post tags.
+  Sky target = crane mast + arm, gyro clamped under the arm. Thermals culled < 20 m.
 
-## Budget (round 2; round 3 below)
-- Gate PASSED high + medium, 8 shots: gated high 61-83/200, medium 57-66/140; tris high
-  361k-593k, medium 359k-506k. Course: main 8-11, shadow 2-6, 10k-22k tris (18 / 8 / 120k).
+## Round 5 (critic r4 5.10 < best 5.27; KEPT r4, did not revert: its defects were framing /
+## unfinished items, the critic credited the gantry removal and the sunset kicker)
+- Ground paint (r4-3): my lane-colour splats are gone (leadIn splats, kicker toe streaks, smash
+  lane splats, flank rail DOTS band + STREAK + splats, QP splats). leadIn keeps one small
+  violet/white spray burst beside the lane; runway chevrons are WHITE (were lane colour).
+  The BIG pools in G-alpine-b / G-sunset-b are WS3's terrain splats (terrain/index.js _splats,
+  r 5.2 in lane colours at ft.s-13): not ours, flagged for the lead.
+- Smash lead-in crates (r4-1, index.js SMASH_LEAD / _smashLead): 4 loose hero crates (one
+  stacked) in a row on the approach to every smash lane (ds -30..-16, du -3.6..-2.4), drawn
+  from the crate pool (no new draw), chevron panel turned to the riders. Decoration: any rider
+  (player or game.rivals) touching one breaks it for the rest of the run (bitmask per lane id,
+  cleared on reset). In H2 they now fill the right third of the frame like the key art.
+- Canyon flank crates (r4-12): per-group seed, 22% gaps, single / pair / stack / stack of 3,
+  sizes 3-5.2 m, turns +-0.4.
+- Flank rail (r4-6): rail 1.85 m up, slimmer taller posts with lean / colour jitter, 6 tag
+  variants (POST_TAGS, no M-like zigzag), cyan drips down each post and under every span.
+- Star QP (r4-7): cream zigzag + zigarrow in the GLOW layer over a fatter ink copy (was shaded to
+  purple); plank seams rotated to run along the wall (faceDecal rot); lumpy snow lip on the deck.
+- Kicker: flared side buttresses (ramp deco.wings = 0.32 x height; trapezoid silhouette of the
+  key art); side tags / drips sit on the sloped skin (sideAt), toe drifts moved out.
+- Rim (r4-5): every upright chamfer takes the hot cyan rim (cream rim vanished on yellow/cream),
+  top edges warm white; strength 1.0.
+- Zone gate (r4-10): moved to 65 m past a kicker / ring ramp lip that lies within 55 m before it
+  (zoneGateAt: never stands in a landing). H4's gate now sits in the course_midground crop.
+  Sunset gate ochre/orange; cream stripes + white chevrons on gates in the GLOW layer.
+- Sky target drawn at TARGET_SCALE 0.62 (r4-14), rig arm lowered to match.
+- Chasm crystals (r4-8): white glint slash + jagged ink crack facets, two extra shards / cluster.
+- Gems culled beyond 38 m (r4-13: far gems were black ink diamonds in the sky).
 
-## Budget (round 3)
-- Gate PASSED high + medium, 8 shots: gated high 61-83/200, medium 57-66/140; tris high
-  361k-605k, medium 358k-515k. Course tris peak in the lap test ~47k (bound 60k, budget 120k).
-
-## Round 1 feature summary (details in git history, d0e819c)
-- Lane arches removed: lane splits get two spray splats in the lane colour + two white stencil
-  chevrons on the snow. Pads: lane paint + 3 chevrons between hazard kerbs. Slalom gates: neon
-  poles on hazard footings with a sagging chevron banner. Gantries (zone / chasm / record):
-  concrete pillars, zone-colour beam with burst + wildstyle, plum poster label card.
-- Crates: burnt orange in a deep plank frame, white CHEVRON2 + hazard foot, splat, bolt, crown.
-  Gem: faceted yellow / pink crystal with a white facet. Obstacles: indigo spruce, plum rock,
-  crystal ice pillar; chasm spires faceted hex crystals.
+## Budget (round 5)
+- Gate PASSED high + medium, 8 shots: gated high 61-83/200, medium 57-66/140. Course main
+  8-11, shadow 2-6 draws (18 / 8 budget), course tris <= 32k in the 8 shots.
 
 ## Tried / did not work
 - Halftone radius 0.6 of the cell merged the dots into a full screen and, with a 35% push to
@@ -109,10 +105,13 @@ keep their text: gameplay meaning).
   burnt orange red; replaced by the HSV comic shift.
 
 ## Next
-- H2 crates crop: sim crates are 47 m away; nothing legal fits in front of the camera (the
-  playable half width is 16.5 m). Only flank dressing and ground paint can reach it.
-- H4: the dissolve band shows dots on the right cheek; try 2.4-3.4 m if the critic flags it.
-- Hard coloured rim on flat features (r2-10): WS2's rim only hits curved silhouettes; a bevel
-  highlight colour on bevelBox chamfers (vertex colour per face) would be the cheap fix.
-- Low tier: skip flank decals / gantry back art if triangles get tight.
-- Name tag clutter (r2-6) and puff spheres (r2-11) are UI / fx, not ours.
+- H1 kicker crop: the sim kicker is 48-65 m away and sits BELOW the crop (crop y 60-470, kicker
+  base y ~490). Probed: only a ~40 m tall off-course landmark at s~850 u~+35 would reach the
+  crop (and only its bottom-right corner): rejected as a fake feature. Accept; make the real
+  kicker read harder.
+- H2 crates crop is y 440-820 = ground 3-10 m ahead of a 2.3 m eye: crates can only fill its
+  top third (now done). H4 kicker_deck_foreground: the camera sits UNDER the kicker deck.
+- WS3 terrain lane splats (r 5.2) still swamp the snow in gameplay: needs WS3 / lead.
+- Next ring glow halo (r4-9) would need a pool (+1 draw): consider.
+- Global rim (WS2) turns whole grazing crate faces pale blue (flat normals): ask WS2 or opt out.
+- Low tier: skip flank decals if triangles get tight.

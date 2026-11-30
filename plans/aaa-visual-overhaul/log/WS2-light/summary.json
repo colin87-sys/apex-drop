@@ -1,0 +1,39 @@
+{
+  "ws": "WS2-light",
+  "end": "diminishing",
+  "bestRound": 4,
+  "bestCommit": "f47d8c2",
+  "bestWeighted": 4.8,
+  "rounds": [
+    {
+      "round": 1,
+      "weighted": 3.86,
+      "verdict": "LOSE"
+    },
+    {
+      "round": 2,
+      "weighted": 3.64,
+      "verdict": "LOSE"
+    },
+    {
+      "round": 3,
+      "weighted": 4.36,
+      "verdict": "LOSE"
+    },
+    {
+      "round": 4,
+      "weighted": 4.8,
+      "verdict": "LOSE"
+    },
+    {
+      "round": 5,
+      "weighted": 4.45,
+      "verdict": "LOSE"
+    },
+    {
+      "round": 6,
+      "weighted": 4.7,
+      "verdict": "LOSE"
+    }
+  ]
+}

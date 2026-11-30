@@ -2,84 +2,92 @@
 
 ## Direction
 Street-graffiti cel shading x chunky stylised hero shapes. Targets: plans/aaa-visual-overhaul/targets/
-target_*.jpg. Snow = cool white lit, lavender painted mid tone, hard blue-violet shadow with halftone,
-navy brush slashes; canyon dirt orange with cream / red-orange / plum bands, ruts; rock in strata
-bands with broken ink; chasm ice electric blue facets with cyan bevels; abyss = painted cumulus sea.
+target_*.jpg. Snow = cool white lit, lavender mid strokes, deep blue-violet shadow with halftone,
+navy slashes, neon lane splats; canyon dirt orange with red-orange bands, ruts, dark dry-brush
+streaks; rock strata; chasm ice electric blue facets with cyan lips; abyss = painted cumulus sea.
 Plumbing kept: ring-buffer streaming (track / shellNear / shellFar, one draw each), Rift wall warp,
 shellNearDs low-tier knob, vista weather-front swap, water, abyss, CSM receive.
 
 ## Score history
-- r1 3.70 (0a61508, = aaa/best/ws3-terrain): flat fills, blank snow, one-value dirt.
+- r1 3.70 (0a61508): flat fills. r2 4.05 (f97f2f5 = aaa/best/ws3-terrain): "no graphic layer".
+- r3 3.82 (7ed4506): ground graffiti from WS4's atlas etc. Most of the r3 drop was non-terrain
+  (kicker moire, eyeball spray, pickups); critic r3-10 asked for MORE of the r3 decal direction,
+  so r4 KEPT r3 (no revert) and built on it.
 
 ## Approach (all in-shader, no extra draws or passes)
-- `material.js` TOON_LIGHT (shared by terrain, vista, water). Surfaces must declare
-  tLit, tShd, tHi, tMidK, tBrush, tVis, tAO, tHT, tLevel, tBandE (see the doc comment).
-  - tK = sun term (N.L x CSM shadow) / fully lit, x baked tVis. tKf = how lit FLAT ground is
-    (view-space up . sun dir): mid / highlight bands are relative to it, so a low sun does not
-    turn every slope mid-tone.
-  - Bands: shadow (tK < tE), mid (tK < tKf - 0.15: lavender on snow, red-orange on dirt;
-    colour = mix(lit, shadow, uTLook.z = 0.4)), lit, highlight (tK > max(tKf + 0.22, 0.8),
-    albedo tHi: cream on dirt). NOTE: hi at tKf + 0.09 put the whole downhill piste (it faces the
-    sun) in the hi band and erased every stroke; strokes are now painted into tHi too.
-  - Brushy edges: tBrush (-1..1, uTNoise .r stretched down the fall line) shifts the terminator
-    by 0.2 x tKf and the mid edge by 0.07.
-  - Halftone tDots in shadow (radius grows with turned-away / AO / shadow core) + lit-side ramp.
-  - Terrain / vista / water set userData.noHalftone (WS2's halftone hook would double the dot
-    screen, it put fine dots over all lit snow); uTDot.x is copied from WS2's HALFTONE.uApexDot.x
-    each frame (index.js frame()) so the whole frame shares one dot cell.
-- Palette `TERRAIN_PALETTE`: 9 slots x (lit, shadow) per biome: ground, groomed, sweep, rock, veg,
-  ice, streak, slash, hi. uTPal[72]. Index (biome*9 + slot)*2.
-  Lit gain uTLook.x = 1.4 CLIPS light colours: a stroke colour must be well below white to read
-  (lavender sweep #a3a0e8, not #c9c8f6).
-- Strokes `tStroke()` in track (s,u) space: columns W wide, strokes L long with fat head, thin
-  tail, wobbling edge, slant and gentle arc. Four fields: big mid-tone sweeps (W 8, hw 1.4-3.4,
-  50%), deeper sweeps (mix toward slash), navy slashes (hw 0.22-0.55, fewer on the lane centre),
-  light carve / dry-brush lines (canyon: wider, denser, curved). Fade with fwidth(u).
-- Canyon: 4 tyre ruts (slash colour, 0.3-0.56 m wide) wandering down the trail with a cream lip,
-  on/off along s, |u| < 16; sparse inked pebbles (2.3 x 2.9 m cells, 20%, cream cap) off-centre.
-  Canyon veg is dry ochre now (olive read as mud). Terrain aerial haze distance x per biome
-  uTHazeB (alpine .85, canyon .4, chasm .9, sunset .85) via fog_vertex (like the vista).
-- Rock: strata bands everywhere (canyon: 4 band colours; others: 2 tones), ink only as broken,
-  tapered dashes on band borders (chasm mostly off). Voronoi now only tilts big facet normals
-  (30 x 36 m) - no crack net on rock (critic: read as procedural tile).
-- Ice: 24 x 34 m facets, +-20% tone, cyan bevel highlight on ~45% of facet edges, thin ink on
-  some others, vertical cyan light streaks inside faces.
-- Splats / tags (`NextTerrain._splats`, uTSplat[16], z < 0 = tag): lane-colour splats 13 m before
-  each lane feature + kicker landing / rail exit; crown tags (outline SDF + spike balls + drips,
-  dark ink rim, stretched 2.6x along s) 5 m before each fork between the lanes. X sticker SDF
-  exists (kind + 5) but is not placed: on the ground it read as a road marking.
-- Abyss (abyss.js, non-Rift chasm gaps): crisp billows, pink lit caps, violet bodies with dots,
-  dark ink rim, indigo deep layers. Terrain FRAG_ABYSS (Rift floors) has the same idea.
-- Vista: firmer material edges (min width 0.06; a hard step draws grid teeth on the coarse polar
-  mesh), ink on water and snow lines, crease ink from curvature per metre (rarely fires). Canyon
-  haze 0.035; sunset rock gold-orange.
+- `material.js` TOON_LIGHT (terrain, vista, water) needs tLit, tShd, tHi, tMidK, tBrush, tVis,
+  tAO, tHT, tLevel, tBandE. tK = sun term x tVis; tKf = flat-ground light; bands: shadow / mid
+  (tK < tKf - .15) / lit / highlight. Halftone tDots in shadow + lit-side ramp. tHT > 1 = bigger
+  dots (r4: dirt 1.3). r4: shadow dots shrink with distance (tFar), far shadows read flat.
+- Palette `TERRAIN_PALETTE` 9 slots x (lit, shadow) per biome, uTPal[72], (biome*9+slot)*2.
+  Lit gain uTLook.x = 1.4 clips light colours: stroke colours must sit well below white.
+- Strokes `tStroke()` in track (s,u) space; fields: mid sweeps (x), deeper sweeps (y, r4: 62% of
+  the way to the slash colour), navy slashes (z, r4: p .2, hw .24-.62; slash clusters 85% of
+  cells), carve arcs, light streak lines (w). `tSpeckle()` (r4): tapered dabs 0.04-0.1 m x 5
+  long, 30% of 1.5 x 0.5 m cells (mid / dark), fade < ~1 px = snow grain / dirt grit.
+- Canyon: 4 ruts (r4: almost always on, .36 m, cream lip), forced into the shadow band (purple
+  halftone in the grooves); r4 dense thin dark-red dry-brush streaks that bend (tStroke W .8).
+  Pebbles REMOVED r4 (critic r3-11: read as flat "coins" from the chase cam).
+- Painted shadow patches (tPaintVis), dirt berm bands + red-orange pigment (tPatchC).
+- Rock strata + broken ink dashes; ice / chasm rock: Voronoi tone facets (r4: ice cells 11 x 19
+  m, tone +-32%, shadow colour follows the facet tone), vertical cracks with cyan lip, cyan rim.
+- Splats (`NextTerrain._splats`, uTSplat[16], z < 0 = crown tag): r4 lane splat R 6.0 at
+  ft.s - 21 (was 5.2 at -13: foreshortened to a sliver under the feature from the hero cams),
+  kicker landing R 5, rail exit R 4.2. Crown tags 5 m before each fork between lanes.
+  NOTE: ft.s - 34 put a giant cyan pool under the H2 camera (H2 rider is 35 m before its fork).
+- Ground graffiti `tGraffiti()` samples WS4's course atlas (one candidate per 32 x 15 m cell).
+  r4: splat cells 7.5-10 m wide; the fade uses the footprint AREA (sqrt(|gx||gy|)), not the max
+  axis (the max axis faded every decal past ~25 m at the chase cam's grazing angle).
+- r4 biome hold: vBio = tBiomeW(min(s, uTCamS + 40)) (uTCamS = game.s each frame): ground far
+  ahead keeps the biome found just ahead of the rider, so H1's left hill is no longer canyon
+  orange; the next biome's colours arrive with the WS11 weather front.
+- r4 terrain sets userData.noForm (WS2's 'form' hook: its foreground ground ramp tinted all near
+  snow lilac; critic wants white lit snow). Vista + water keep WS2's form hook.
+- r4 FRAG_GLOW (terrain, after TOON_LIGHT, sunset only): faces turned to the REAL sun
+  (atmosphere uSunDir, not WS2's cel key) + backlit crests get hard gold / orange diagonal
+  brush strokes, solid hot band near the crest, rock / steep ground only.
+- Abyss (abyss.js + FRAG_ABYSS on Rift floors): inked billows, pink caps, violet dots.
+- Vista: firm material edges (min width 0.06), ink on water / snow lines, crease ink.
+  r4 canyon: terrain-vista.mjs canyon floor is TERRACED (fbm x 4.2 steps of 42 m, risers at
+  .78-.94 of each step), near buttes 140-240 m with 3 tiers (+2 hero mesas), cliff bands
+  steeper (smoothstep .06). Shader: harder gold tops, vertical plum cracks on cliff faces (in
+  metres around the camera), ink lip where each top breaks into its cliff.
+  r4 FRAG_GLOW (vista): glow threshold -0.12, laid as diagonal brush strokes, solid where hot.
 
-## Budget (gate PASSED r2, high + medium, H1-H4, G-chasm-a/b, G-canyon-b)
-High gated 57-87/200, medium 53-70/140. No draws, passes, textures or triangles added.
-Shader cost up: 4 stroke fields (~7 hashes each), 4 rut evaluations (canyon), pebble cell,
-splat/tag loop <= 16. Low tier: uTDot.z = 0 skips slashes, carve lines, ruts, pebbles;
-uTDot.w = 0 skips ink / Voronoi borders.
+## Budget (gate PASSED r4, high + medium, H1-H4, G-chasm-a/b, G-canyon-b)
+High gated 57-87/200, medium 53-70/140, programs unchanged.
+No draws, passes, textures or triangles added (atlas is WS4's; vista.bin same size). Low:
+uTDot.z = 0 skips slashes / carves / ruts / specks / dirt streaks / sunset glow, uTDot.w = 0
+skips ink, uTGraf.x 0.35.
 
 ## Known issues / not mine
-- Lavender straight band from the rider (critic r1-10) = WS10 carve trench (fx/trench.js).
-- The pink layered mesas on the canyon horizon are WS1's skypano strips, not the vista.
-- Dotted row of small squares over the left snow in G-chasm-c: not terrain (FX / course).
-- H1 left hill shows canyon orange: the sim's 55 m biome blend at s 785-840 on the shell.
-- Kicker / pickups / dust puffs (r1-1, r1-3, r1-11) are course / FX.
+- Lavender straight band from the rider = WS10 carve trench (fx/trench.js).
+- Eyeball spray / dust spheres = WS10; pickups, kicker deck (H4 foreground), H3 corner shards,
+  canyon blue crystals (course dynamic.js / features.js) = WS4.
+- Silhouette ink taper = WS2 post. Pink layered mesas on the canyon horizon + the big peach dome
+  in H4 / G-sunset-c = WS1's skypano strips.
+- Dotted row of small squares in G-chasm-c left: not terrain (FX / course).
+- H4 orange banks left / right of the kicker look like course flank walls (not checked).
 
 ## Tried, did not work
-- Lit-side dot ramp 0.4 wide: dotted all low-sun snow. Now 0.17.
-- Small Voronoi cells with ink on every border: honeycomb tiles (r1 critic).
-- Pale stroke colours (#c9c8f6): clipped to white by the 1.4 lit gain, invisible.
-- Hard step on vista material masks: zigzag grid teeth along mesas.
-- Crown / X tags 24-36 m before the fork: landed under the hero camera (H2) as a huge pink slab.
+- Lit-side dot ramp 0.4 wide: dotted all low-sun snow (now 0.17).
+- Small Voronoi cells with ink on every border: honeycomb tiles. Pale stroke colours: clipped.
+- Hard step on vista material masks: grid teeth. Crown / X tags 24-36 m before the fork: H2 slab.
+- Mid-band patches on dirt: muddy brown; use pigment. Pure-yellow mesa tops: lemon valley.
+- r4: speckles as round dots r .05-.12 m: polka-dot cow spots near the camera. Now thin dabs.
+- r4: a second lane splat at ft.s - 34: giant cyan pool filling the H2 foreground.
 
 ## Next
-- Snow still lacks the big painted lavender SHADOW bands of the target at the hero camera; try a
-  second, larger sweep field (6-10 m wide) driven by the shell's macro slope, or bigger hw.
-- Canyon dirt: berm arcs on the trail edges, curvier cream strokes, magenta dots in the mid band.
-- Sunset massif: painted alpenglow gold band on upper ridges (height + facing), regardless of
-  the back-lit sun; hi band gold.
-- Vista silhouettes: real ink (post ink stops at ~320 m); maybe a baked edge attribute in
-  terrain-vista.mjs (crest flag per vertex) instead of curvature.
-- Abyss: check the billows read as cumulus (not spots) from the H3 camera.
+- H1 snow near camera still mostly lit white + lavender wedges; consider rider-relative carve
+  slashes (from uniforms) and more navy strokes right in the foreground.
+- Canyon trail: the ruts read as broad purple bands near the camera; try 6-8 narrower grooves.
+- Sunset flank glow strokes can look like regular hatching in places: vary stroke angle / length.
+- Vista silhouettes: real ink (post ink stops at ~320 m); maybe a baked crest flag per vertex.
+- Canyon vista terraces can read as wobbly contour lines from above: fewer, bigger steps.
+
+## Loop end (diminishing)
+The critic loop stopped with diminishing returns. Best round: r2 4.05 (f97f2f5). aaa/ws3-terrain and
+aaa/best/ws3-terrain were reset to f97f2f5, so the r3/r4 code described above (ground graffiti,
+speckle, biome hold, noForm, FRAG_GLOW, terraced canyon vista, small ice facets) is NOT on the
+branch. It is kept on aaa/archive/ws3-terrain-r4 (657a3cf) to cherry-pick from. Remaining defects
+for the integration pass are in open-gaps.md.

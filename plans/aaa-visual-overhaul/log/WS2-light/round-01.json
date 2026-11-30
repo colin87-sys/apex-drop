@@ -1,0 +1,209 @@
+{
+  "round": 1,
+  "gate": "pass",
+  "commit": "12ee1ad",
+  "weighted": 3.86,
+  "confirm": null,
+  "scores": {
+    "shape": 3.5,
+    "colour": 4.5,
+    "lighting": 3.5,
+    "materials": 4,
+    "richness": 2.5,
+    "atmosphere": 4,
+    "polish": 4,
+    "gameplayRead": 4.5
+  },
+  "verdict": "LOSE",
+  "forcedChoice": "target clearly better",
+  "oneLine": "Right now the lighting is a dot-screen filter over a pastel wash: there is no hard rim on the riders, no real cel ramp, and no sun drama. Build proper light bands with a coloured rim before adding anything else.",
+  "compare": {
+    "target_snowboard_resort/full": {
+      "deltaE8": 40.83,
+      "histDist": 0.963,
+      "edgeRatio": 0.253
+    },
+    "target_mtb_canyon/full": {
+      "deltaE8": 32.38,
+      "histDist": 1.214,
+      "edgeRatio": 0.574
+    },
+    "target_wingsuit_ice/full": {
+      "deltaE8": 46.16,
+      "histDist": 0.968,
+      "edgeRatio": 0.896
+    },
+    "target_slopestyle_sunset/full": {
+      "deltaE8": 54.14,
+      "histDist": 0.711,
+      "edgeRatio": 1.16
+    }
+  },
+  "budget": {
+    "high": 83,
+    "medium": 66
+  },
+  "build": "Merged the aaa/best/ws1-sky, ws3-terrain and ws4-course refs; all three were already up to date.\nCel shading (lighting/toon.js 'toon' hook): a hard 2-tone sun ramp with a crisp terminator and a faint painted gradient on the lit side. The shade hue is now max-normalised (deep indigo, plum or violet) and applied to the albedo's value, weaker on saturated paint so neon colours keep their own hue.\nNew 'halftone' hook on every lit material, including WS3's terrain/vista/water through their own band edge (tBandE/tVis); terrain/ was not edited. It draws a screen-space 45-degree dot screen in the shade band, scaled with buffer height (coarser on low), plus a dot fringe on the lit side of the terminator, a per-biome shade multiplier and a fade with distance. It exports HALFTONE_PARS, HALFTONE_K and halftoneApply for WS3.\nInk in the final pass: silhouettes about 3.4 px at 1080p near, thinning to 0.38x by 120 m, plus thin crease taps on high. Low tier now has cheap cross-tap ink (it was off).\nNew hard coloured rim from scene depth in the final pass, on the screen side away from the sun plus a top tap on high. It uses per-biome colours (magenta, cyan, lime, pink) and is gated by a rim-class alpha tag written by the 'rim' hook, so it is weak on terrain. The material rim band is now hard and uses the rim colour.\nGrade: near-white sun with higher exposure (lit snow is now about 234,229,252 instead of beige), saturation 1.24, contrast 1.12, blue-violet shadow split-tone. No new passes or draws.\nAdded 6 halftone tests; npm test passes (77/77). Notes are in plans/aaa-visual-overhaul/log/WS2-light/notes.md.",
+  "images": "/home/user/aaa-rounds/WS2-light/round-01/manifest.json",
+  "critic": {
+    "piece": "WS2-light",
+    "round": 1,
+    "scores": {
+      "shape": 3.5,
+      "colour": 4.5,
+      "lighting": 3.5,
+      "materials": 4,
+      "richness": 2.5,
+      "atmosphere": 4,
+      "polish": 4,
+      "gameplayRead": 4.5
+    },
+    "weighted": 3.86,
+    "forcedChoice": "target clearly better",
+    "verdict": "LOSE",
+    "lastDefects": [],
+    "defects": [
+      {
+        "id": "r1-1",
+        "severity": "blocker",
+        "where": "Slopestyle sunset hero, the kicker slab filling the centre and right two thirds of the frame",
+        "seenIn": "hero",
+        "what": "The kicker is a giant flat mud-brown plane with a dark dot screen over the whole surface. It has no cel bands, no lit face against a shadow face, no paint, no chevrons and no lip bevel. Next to it, a flat violet quad (left) shares the same dot screen. It reads as an untextured primitive, and its brown-maroon value kills the sunset palette.",
+        "targetHas": "A saturated yellow-orange kicker with a cream lip highlight, a hard lit face and a purple shadow face, halftone only in the shadow band, plus black chevrons, drips and pink tags",
+        "fix": "Give feature surfaces a real two-to-three-band cel ramp in the lane colour (lit yellow, mid orange, shadow magenta-purple). Keep the halftone to the shadow band and the terminator, never the whole face."
+      },
+      {
+        "id": "r1-2",
+        "severity": "blocker",
+        "where": "All four biomes, rider silhouettes (hero and chase cam)",
+        "seenIn": "hero",
+        "what": "Riders have no hard coloured rim light. The airborne sunset rider is a near-black purple blot against the sky, and the canyon and alpine riders are mostly dark red and black with no edge separation. The ink outline is thin and disappears against dark clothing.",
+        "targetHas": "A thick hot-pink, cyan or lime rim plus a 5-8px black contour on every rider, so the rider pops at thumbnail size",
+        "fix": "Add a hard fresnel/rim term, coloured per biome (magenta at sunset, cyan on ice, orange in the canyon), with a sharp step and no soft falloff, plus a thicker silhouette ink pass on characters."
+      },
+      {
+        "id": "r1-3",
+        "severity": "major",
+        "where": "Alpine hero and gameplay, the snow ground in the lower 60% of the frame",
+        "seenIn": "hero",
+        "what": "The snow is one flat pale lavender-white value with no key-light form, no cel band, no sculpted grooves and no blue shadow areas. The only shading is the rider's drop shadow and one soft lilac carve stripe. Half the screen is blank.",
+        "targetHas": "Snow modelled with a hard cobalt-blue halftone shadow side and painted carve streaks, with spray splats of cyan, yellow and pink at feature bases",
+        "fix": "Drive snow through a key-light cel ramp, white to lavender to saturated cobalt, with halftone in the darkest band. Add low-frequency undulation so the band actually appears on the run surface."
+      },
+      {
+        "id": "r1-4",
+        "severity": "major",
+        "where": "Every surface (canyon left hillside, chasm ice walls, sunset slab, distant alpine hills)",
+        "seenIn": "hero",
+        "what": "Halftone is a uniform, fine, regular dot screen laid over whole objects like a post filter, including lit faces. It flattens values, lowers contrast and reads as a print texture, not as shading.",
+        "targetHas": "Larger, varied halftone dots used only in coloured core shadows and at the terminator, fading out toward the light",
+        "fix": "Mask the halftone by N\u00b7L (shadow and terminator only), scale dot size with darkness, and tint the dots with the shadow hue rather than darkening toward black."
+      },
+      {
+        "id": "r1-5",
+        "severity": "major",
+        "where": "Sky and sun in all biomes (sun top-left at sunset, top-right on ice, missing in the canyon)",
+        "seenIn": "hero",
+        "what": "The sun is a small soft blurred disc with a bloom haze. It has no rays, no lit cloud rims and no god rays. Clouds are small flat lozenges stuck in a plain gradient. The key light has no visible source drama.",
+        "targetHas": "A hard radial sunburst or god-ray fan, big cel-shaded cumulus with warm lit tops and violet undersides, and rays cutting across the scene",
+        "fix": "Add a stylised sunburst (hard alternating ray wedges) and a screen-space god-ray pass aligned with the key direction. Shade clouds with a two-band lit/shadow ramp."
+      },
+      {
+        "id": "r1-6",
+        "severity": "major",
+        "where": "Silhouette ink on terrain, mountains and props in all shots",
+        "seenIn": "hero",
+        "what": "Ink lines are thin (1-2px), uniform in weight, and missing on most mountain and hill silhouettes and inner creases. Terrain edges get only a single hairline.",
+        "targetHas": "Thick, tapered outer contours that are heavier at the bottom and on near objects, plus inner crease lines on rocks and ice",
+        "fix": "Make outline width depth- and normal-aware: 4-6px on the near silhouette, thinning with distance, plus a crease pass from normal discontinuities."
+      },
+      {
+        "id": "r1-7",
+        "severity": "major",
+        "where": "Canyon hero and gameplay, the ground plane and the mid-to-far mesas",
+        "seenIn": "hero",
+        "what": "The ground is one flat salmon value. A hard brown diagonal shadow stripe crosses it from nothing visible. The distant mesas wash out into milky pink and lavender fog and lose all their red-orange and their shape.",
+        "targetHas": "Burnt-orange dirt with tyre streaks, layered red mesas with hard purple shadow faces, and only light warm haze at the far horizon",
+        "fix": "Pull the fog back and tint it warm orange, not lilac, so mesas keep a saturated red lit face and a purple shadow face. Give the trail a cel ramp and streak texture."
+      },
+      {
+        "id": "r1-8",
+        "severity": "major",
+        "where": "Ice chasm hero and gameplay, the ring and the ice walls",
+        "seenIn": "hero",
+        "what": "The ring is dull dark teal and mint with four blue octagonal knuckle blocks. It is not the lime neon lane colour and has no glow or chevrons. The ice walls are blocky blue extrusions under a dot screen, with no crystal facets, no specular cel highlight and no snow caps.",
+        "targetHas": "An emissive lime ring with cream chevrons and a hot glow, plus faceted cyan crystals with hard white highlight bands and icicle snow caps",
+        "fix": "Retint the ring to lime with an emissive hard halo and chevron texture. Give ice a three-band cel ramp (white highlight, cyan, deep blue) with sharp spec slashes."
+      },
+      {
+        "id": "r1-9",
+        "severity": "major",
+        "where": "Colour grade overall, alpine and ice especially",
+        "seenIn": "hero",
+        "what": "The palette is pastel and lavender-washed. Whites dominate, saturation peaks only on small props, and blacks never get deep. The value range is compressed into the upper half.",
+        "targetHas": "Full value range with deep navy and purple darks, saturated neon accents and warm/cool split toning",
+        "fix": "Apply a grade with a stronger S-curve, crushed coloured shadows (navy/violet), and raised saturation on mid-tones. Reduce the global lavender fog tint."
+      },
+      {
+        "id": "r1-10",
+        "severity": "major",
+        "where": "Track gates in all biomes (purple/blue/brown post-and-beam arches)",
+        "seenIn": "gameplay",
+        "what": "The gates are plain rectangular posts and beams with a dot screen and one small icon sign. They have no bevel, tags or stickers, so they read as undecorated primitives. The general prop and decal density is far below the target.",
+        "targetHas": "Bevelled, sprayed structures carrying chevrons, crowns, X marks, drips and stickers",
+        "fix": "Add a bevel and edge-highlight band to the gate meshes, plus a decal atlas (chevrons, tags, drips) projected on posts and beams."
+      },
+      {
+        "id": "r1-11",
+        "severity": "major",
+        "where": "Alpine gameplay centre-top, the floating ring with a flat pink pentagon; chasm gameplay, mint ellipses at left",
+        "seenIn": "gameplay",
+        "what": "The pink pentagon is an unshaded flat-filled polygon inside an orange ring, floating mid-air. The chasm mint rings are flat unlit planes with no shading, glow or chevrons and look like 2D stickers.",
+        "targetHas": "Shaded, glowing lane objects with ink, cel bands and graphics",
+        "fix": "Run collectibles and rings through the same cel, rim and emissive material as heroes, and replace the flat pentagon fill with a designed emblem."
+      },
+      {
+        "id": "r1-12",
+        "severity": "minor",
+        "where": "Rider drop shadows (alpine hero lower left, canyon hero under the bike)",
+        "seenIn": "hero",
+        "what": "The shadow hue (purple) is right, but the shadow edges are ragged dithered noise, not hard cel edges, and the canyon shadow smears into a blotchy shape.",
+        "targetHas": "Hard-edged coloured shadow shapes with crisp halftone inside",
+        "fix": "Threshold the shadow map to a hard edge before the halftone, and filter the shadow so it does not crawl."
+      },
+      {
+        "id": "r1-13",
+        "severity": "minor",
+        "where": "Dust and snow puffs behind riders (all biomes)",
+        "seenIn": "gameplay",
+        "what": "The puffs are hairline-outlined translucent circles that read as soap bubbles, not stylised spray or dust clouds. The canyon puffs are bright orange discs that compete with the orange crate lane colour.",
+        "targetHas": "Chunky cel-shaded cloud clusters with a thick ink base and halftone shadow, plus flying chunks",
+        "fix": "Use opaque two-tone puff sprites with thick bottom ink, tinted to the ground colour but desaturated against lane colours."
+      },
+      {
+        "id": "r1-14",
+        "severity": "minor",
+        "where": "Gameplay name tags at the gate cluster (TORQ-17 overlapping another tag, DRIFT-44 and ZED-08 stacked)",
+        "seenIn": "gameplay",
+        "what": "Labels overlap and clip each other into unreadable text. Tags also sit in front of the lane gates and hide them.",
+        "targetHas": "n/a (clean lane read)",
+        "fix": "Declutter: stack or fade overlapping tags by distance, and hide far tags behind a threshold."
+      },
+      {
+        "id": "r1-15",
+        "severity": "minor",
+        "where": "Alpine hero left hillside (teal/pink smear)",
+        "seenIn": "hero",
+        "what": "The left slope has a smeared teal-to-pink-to-lavender gradient blob that reads as noisy vertex colour, not designed paint. Its soft edges break the cel language.",
+        "targetHas": "Pine forests and snow banks with hard-edged shapes",
+        "fix": "Quantise the terrain colour bands to hard steps, or replace the blob with tree-line silhouettes."
+      }
+    ],
+    "fixFirst": [
+      "r1-2",
+      "r1-1",
+      "r1-4"
+    ],
+    "oneLine": "Right now the lighting is a dot-screen filter over a pastel wash: there is no hard rim on the riders, no real cel ramp, and no sun drama. Build proper light bands with a coloured rim before adding anything else."
+  }
+}

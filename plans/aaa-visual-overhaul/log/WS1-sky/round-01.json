@@ -1,0 +1,170 @@
+{
+ "round": 1,
+ "gate": "pass",
+ "commit": "39f6c78",
+ "weighted": 4.2,
+ "confirm": null,
+ "scores": {
+  "shape": 3.5,
+  "colour": 5,
+  "lighting": 4,
+  "materials": 4,
+  "richness": 3,
+  "atmosphere": 4,
+  "polish": 4,
+  "gameplayRead": 5.5
+ },
+ "verdict": "LOSE",
+ "forcedChoice": "target clearly better",
+ "oneLine": "The sky reads as smooth primitive cones, milky fog and pebble-pile clouds under a timid grade; build real ridged, sunlit ranges, kill the wash, and paint billowing lit cumulus before anything else.",
+ "compare": "{\"target_snowboard_resort/sky_vista\":{\"deltaE8\":30.54,\"histDist\":0.839,\"edgeRatio\":0.307},\"target_slopestyle_sunset/sky_sun\":{\"deltaE8\":38.45,\"histDist\":0.749,\"edgeRatio\":0.415},\"target_wingsuit_ice/cloud_sea_sun\":{\"deltaE8\":49.96,\"histDist\":0.853,\"edgeRatio\":1.023},\"target_mtb_canyon/canyon_vista_river\":{\"deltaE8\":31.64,\"histDist\":1.258,\"edgeRatio\":0.365}}",
+ "budget": {
+  "high": 83,
+  "medium": 66
+ },
+ "build": "Round 1 of the street-graffiti direction for the sky (the merge of the aaa/best refs was already up to date).\n- sky/dome.js: new sculpted cumulus, a stack of 10 puffs per cloud (6 on medium/low). The silhouette ink is heavier on the shaded underside, and thinner ink is drawn where one puff overlaps another. Hard cel bands go cream to gold to violet, with halftone dots across the terminator and deep dots in the shade. Also added a hard rim on the sun side, scalloped cloud tops and wind-streaked base sheets. The sun is a hard disc with an optional hot core, halftone on its lower half and a ring of halftone dots. God-ray wedges are drawn in the dome, with no extra pass. The cloud-sea rows now have ink and halftone. The halftone dots are fixed to the dome, not the screen, and their size follows the camera FOV and screen height, so they stay put when the camera turns.\n- tools/envgen/skypano.py plus rebaked public/assets/env/*/skypano*: jagged cel peaks with gold-lit faces, blue-violet shadow faces, gullies, a gold crest, snow and forest; the canyon gets banded mesas with gold caps and plum walls. The distance PNG is now RGB at full resolution: distance, a shadow mask and an ink mask. sky/pano.js applies the halftone and sharpened ink, with much lighter haze.\n- sky/cards.js: the chasm cloud-sea cards now use cel shading, halftone and ink, sharing the dome's uniforms.\n- sky/params.js: new schema and deep, saturated palettes for each biome, taken from the targets. Sun moved so it lands where the targets put it: alpine 52/33 to 30/11, sunset -47/10.5 to -42/6 with a 4.5-degree disc. WS2 and terrain read these values.\n- npm test passes 71/71; the budget gate passes. Notes are in plans/aaa-visual-overhaul/log/WS1-sky/notes.md.",
+ "images": "/home/user/aaa-rounds/WS1-sky/round-01/manifest.json",
+ "critic": {
+  "piece": "WS1-sky",
+  "round": 1,
+  "scores": {
+   "shape": 3.5,
+   "colour": 5,
+   "lighting": 4,
+   "materials": 4,
+   "richness": 3,
+   "atmosphere": 4,
+   "polish": 4,
+   "gameplayRead": 5.5
+  },
+  "weighted": 4.2,
+  "forcedChoice": "target clearly better",
+  "verdict": "LOSE",
+  "lastDefects": [],
+  "defects": [
+   {
+    "id": "r1-1",
+    "severity": "blocker",
+    "where": "Far mountain ranges: right half of sky_vista (big lavender cone), the blue cone on the right of G-alpine-b, the centre peaks in G-chasm-b",
+    "seenIn": "hero",
+    "what": "The far ranges are smooth, single-colour cones and humps with no ridgelines, no rock and snow bands, no ink and no sunlit faces. They look like untextured primitives sitting in front of the sky.",
+    "targetHas": "Jagged, layered peaks with sharp ridges, ink-lined crests, hatched blue-violet shadow faces and hot gold sunlit faces, plus tree lines at the base",
+    "fix": "Replace the cone meshes with authored jagged ridge silhouettes, and paint a two-tone cel split (gold key face against violet shadow face) with ink on the crests and snow and rock banding"
+   },
+   {
+    "id": "r1-2",
+    "severity": "blocker",
+    "where": "Canyon far vista, the whole upper two-thirds of canyon_vista_river and the background of G-canyon-b",
+    "seenIn": "hero",
+    "what": "Milky pink-lavender fog washes out the far mesas until they are blurry boxes with no ink and no value contrast. The river is a soft blue smear. Atmospheric perspective has turned into a wash over everything.",
+    "targetHas": "Crisp, saturated orange-red mesas with violet shadow faces and gold tops, inked edges, and only a light blue-violet haze on the farthest layer under a deep blue sky",
+    "fix": "Pull fog density right down and tint it blue-violet rather than milky pink, so the mesas keep their full saturation and ink out to the second range"
+   },
+   {
+    "id": "r1-3",
+    "severity": "blocker",
+    "where": "Sunset sky: the long pink streak cloud upper left of sky_sun and the strip leading into the cloud under the rider; the same strips in G-sunset-b",
+    "seenIn": "hero",
+    "what": "The streak clouds are flat cards with hard, square-cut ends. They read as stretched billboard planes, not clouds.",
+    "targetHas": "Wispy, tapered cirrus with feathered ends and swept brush strokes, lit hot pink and orange underneath",
+    "fix": "Give the streak clouds tapered alpha ends and a brush-stroke silhouette. Never let a card edge show"
+   },
+   {
+    "id": "r1-4",
+    "severity": "major",
+    "where": "Cumulus clouds everywhere: top left and top centre of sky_vista, the cloud decks in G-canyon-b and G-alpine-b",
+    "seenIn": "hero",
+    "what": "The clouds are flat-bottomed piles of pebble lumps with heavy uniform outlines and dark seams between cells, so they read as cracked paving stones floating in the sky. The halftone is one regular dot grid with no change in scale.",
+    "targetHas": "Tall, billowing cumulus with rounded cauliflower tops, soft painted volumes, warm cream-gold lit tops grading into lilac and blue undersides, and a thin, varied line only on the silhouette",
+    "fix": "Remove the inner cell seams, stack the lobes vertically into towering forms, keep the ink only on the outer silhouette with tapered weight, and grade the halftone so it is dense in shadow and fades towards the light"
+   },
+   {
+    "id": "r1-5",
+    "severity": "major",
+    "where": "God rays from the sun: top right of sky_vista and G-alpine-b, the whole of cloud_sea_sun, the upper left of sky_sun",
+    "seenIn": "hero",
+    "what": "The rays are flat, translucent beige wedges with hard ends that are drawn over everything. They look grey and washed out, not luminous, and they ignore the clouds and peaks.",
+    "targetHas": "Saturated golden shafts that break through gaps in the clouds, are brightest at the source, fall off softly and are occluded by the cloud masses",
+    "fix": "Use an additive warm-gold ray shader with a soft length falloff, masked by the cloud and terrain silhouettes, so the shafts start from cloud gaps rather than from a flat starburst"
+   },
+   {
+    "id": "r1-6",
+    "severity": "major",
+    "where": "Sun discs: centre top of cloud_sea_sun, the right of G-alpine-b and G-chasm-b",
+    "seenIn": "hero",
+    "what": "The sun core is a pale peach-white disc inside a hard-edged circular dot halo, so it reads as a sticker pasted on the sky and gives off no heat. The dots are large and mechanical.",
+    "targetHas": "A hot white-yellow core with a strong bloom, a halo that bleeds into the clouds, and fine halftone that fades out instead of stopping at a circle",
+    "fix": "Push the core to hot white-yellow with bloom, and fade the halftone halo radially so it has no visible circular edge"
+   },
+   {
+    "id": "r1-7",
+    "severity": "major",
+    "where": "Sunset palette over the whole sky_sun frame and G-sunset-b",
+    "seenIn": "hero",
+    "what": "The upper sky is a dull, flat violet. The orange and yellow sit only in a thin band at the horizon. The far mountains are dusty mauve and grey. The grade is far more timid than the target.",
+    "targetHas": "A blazing gradient from magenta and violet through hot orange to yellow, with fiery orange and pink cloud edges, sunburst bands across the whole frame and saturated purple silhouettes",
+    "fix": "Raise the orange-magenta band into the upper third, push saturation in the mid-sky, and light the cloud edges hot pink and orange against the sun"
+   },
+   {
+    "id": "r1-8",
+    "severity": "major",
+    "where": "Cloud sea in cloud_sea_sun and G-chasm-b",
+    "seenIn": "hero",
+    "what": "There is no cloud sea, only a lavender gradient with a few low, pale mounds and sandy pebble clouds. There is no pink or gold cumulus and no depth.",
+    "targetHas": "A layer of saturated pink and gold cumulus lit from behind by the sun, set against a deep ultramarine sky with crystalline ice peaks",
+    "fix": "Build an actual cloud sea layer below the horizon from billowing pink-gold cumulus, with warm rim light from the sun side and violet undersides"
+   },
+   {
+    "id": "r1-9",
+    "severity": "major",
+    "where": "Depth layering at the horizon: the bottom third of sky_vista, the centre valley of G-alpine-b",
+    "seenIn": "hero",
+    "what": "The distant ranges are soft, blurred, low humps with almost no silhouette and no value steps between layers, so depth collapses into one lavender haze.",
+    "targetHas": "Three to four distinct ranges, each with a crisp silhouette, stepping from saturated near peaks to blue-violet far peaks",
+    "fix": "Add at least two more distinct far-ridge silhouette layers with clear value and hue steps between them, and keep the edges crisp instead of blurred"
+   },
+   {
+    "id": "r1-10",
+    "severity": "major",
+    "where": "Lighting on the far terrain and the sky in all four regions",
+    "seenIn": "hero",
+    "what": "Nothing in the vista carries a key-light direction. The mountains and mesas are evenly lit, with no warm lit side, no coloured shadow side and no rim light on the ridges facing the sun.",
+    "targetHas": "A strong key from the sun with gold-orange faces, hard violet and blue shadow faces, and rim-lit edges along the cloud and ridge silhouettes",
+    "fix": "Drive the far-terrain and cloud shading from the sun direction with a hard two-band split, and add a warm rim term on the silhouettes facing the sun"
+   },
+   {
+    "id": "r1-11",
+    "severity": "major",
+    "where": "Canyon sky: top band of G-canyon-b and canyon_vista_river",
+    "seenIn": "gameplay",
+    "what": "The sky is an empty, flat cobalt gradient with pancake cloud decks floating on flat bottoms. It has no cirrus streaks and nothing designed in the upper half of the frame.",
+    "targetHas": "A deep blue sky with sweeping white cirrus streaks that have lilac undersides and lead the eye towards the mesas",
+    "fix": "Add swept cirrus streak layers with tapered ends to the canyon sky, and thin out the flat-bottomed cumulus decks"
+   },
+   {
+    "id": "r1-12",
+    "severity": "minor",
+    "where": "Floating white diagonal slivers in the sky: the centre of sky_vista, the top of canyon_vista_river, the upper left of sky_sun",
+    "seenIn": "hero",
+    "what": "Thin white speed streaks sit over the sky and peaks as if painted on the lens. They read as scratches or artefacts, not as designed effects.",
+    "targetHas": "Clean sky with no stray lens marks. Its motion lines are deliberate brush strokes tied to the rider",
+    "fix": "Keep the speed streaks out of the sky layer, or tie them to the rider's motion near the screen edges only"
+   },
+   {
+    "id": "r1-13",
+    "severity": "minor",
+    "where": "G-chasm-b: the pink cloud masses at the centre and on the right, and the cloud bank on the left",
+    "seenIn": "gameplay",
+    "what": "The cloud masses cut through the mountain silhouettes and overlap the peaks with no consistent depth order, so the read between sky and terrain is muddled.",
+    "targetHas": "A clear sky, cloud and peak depth order, with clouds sitting behind or wrapping around the peaks",
+    "fix": "Place the cloud layers by depth so they never cut through terrain, or fade them softly where they meet it"
+   }
+  ],
+  "fixFirst": [
+   "r1-1",
+   "r1-2",
+   "r1-4"
+  ],
+  "oneLine": "The sky reads as smooth primitive cones, milky fog and pebble-pile clouds under a timid grade; build real ridged, sunlit ranges, kill the wash, and paint billowing lit cumulus before anything else."
+ }
+}

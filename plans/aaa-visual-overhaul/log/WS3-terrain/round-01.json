@@ -1,0 +1,152 @@
+{
+  "round": 1,
+  "gate": "pass",
+  "commit": "0a61508",
+  "weighted": 3.7,
+  "confirm": null,
+  "scores": {
+    "shape": 3.5,
+    "colour": 4,
+    "lighting": 4,
+    "materials": 3,
+    "richness": 2.5,
+    "atmosphere": 4.5,
+    "polish": 3.5,
+    "gameplayRead": 5.5
+  },
+  "verdict": "LOSE",
+  "forcedChoice": "target clearly better",
+  "oneLine": "The terrain is flat colour fills with almost no paint, ink or halftone: the snow is blank white, the dirt is one orange and the kicker is two bare planes, so the surface material, value range and graphic density all have to be built before anything else.",
+  "compare": "{\"target_snowboard_resort/snow_surface_shadows\":{\"deltaE8\":32.28,\"histDist\":1.482,\"edgeRatio\":0.115},\"target_mtb_canyon/trail_dirt_jumps\":{\"deltaE8\":35.3,\"histDist\":1.473,\"edgeRatio\":0.272},\"target_mtb_canyon/canyon_vista_river\":{\"deltaE8\":44.44,\"histDist\":1.285,\"edgeRatio\":0.442},\"target_slopestyle_sunset/kicker_deck_foreground\":{\"deltaE8\":61.3,\"histDist\":1.744,\"edgeRatio\":0.099},\"target_slopestyle_sunset/alpenglow_massif_glacier\":{\"deltaE8\":51.08,\"histDist\":1.195,\"edgeRatio\":0.284},\"target_wingsuit_ice/abyss_fog\":{\"deltaE8\":76.16,\"histDist\":0.566,\"edgeRatio\":0.948}}",
+  "budget": {
+    "high": 86,
+    "medium": 71
+  },
+  "build": "Round 1 commit 0a61508 on aaa/ws3-terrain. The merges were already up to date. npm test passes 71/71 and the budget gate passed.\n\n- Shared cel shading for terrain, vista and water: one hard antialiased edge between two bands, deep saturated shadow colours instead of grey, and a screen-space halftone dot screen. Dots fill the shadow and a narrow band just past the light edge. Dot size scales with render height and is coarser on low tier. Lit snow now renders as cool white (about 245); before it was beige-grey (about 212).\n- New per-biome palettes: white snow with blue-violet shadows; orange canyon dirt with plum shadows and rust/ochre/orange/plum rock bands; electric-blue ice with cyan tops and violet shadows; sunset violet.\n- The berm stripe at |u| 16.5-18.7 m is gone; groomed snow now fades into off-piste over |u| 13-20 m.\n- Carve streaks and wide sweep strokes along the fall line, drawn in track (s,u) space and faded with distance so they don't alias. Dirt gets stronger strokes.\n- Neon paint splats are drawn inside the terrain shader (16 uniform slots, no extra draw), placed from the sim's course forks (game.course.forks): one before each lane feature in its lane colour, plus kicker landings and rail exits.\n- Rock and ice get large hard facets with broken, varied black ink on the facet edges; canyon rock bands get ink lines. Low tier skips the ink.\n- Alpine and sunset valley walls now have jagged ridged crests and keep more snow. The vista generator (tools/envgen/terrain-vista.mjs) builds faceted peaks instead of rounded domes; alpine and sunset vista.bin were regenerated. Vista palettes and haze were retuned (canyon haze cut).\n- Not fixed: the critic's r1-10 straight lilac band behind the rider. It comes from WS10's carve-trench effect (src/render/next/fx/trench.js), which is outside my allowed files. Details are in /home/user/ws/ws3-terrain/plans/aaa-visual-overhaul/log/WS3-terrain/notes.md.",
+  "images": "/home/user/aaa-rounds/WS3-terrain/round-01/manifest.json",
+  "critic": {
+    "piece": "WS3-terrain",
+    "round": 1,
+    "scores": {
+      "shape": 3.5,
+      "colour": 4,
+      "lighting": 4,
+      "materials": 3,
+      "richness": 2.5,
+      "atmosphere": 4.5,
+      "polish": 3.5,
+      "gameplayRead": 5.5
+    },
+    "weighted": 3.7,
+    "forcedChoice": "target clearly better",
+    "verdict": "LOSE",
+    "lastDefects": [],
+    "defects": [
+      {
+        "id": "r1-1",
+        "severity": "blocker",
+        "where": "kicker_deck_foreground, the whole frame: kicker deck and side wall",
+        "seenIn": "hero",
+        "what": "The kicker is two untextured flat planes, a lilac deck and a brown side, split by one thin ink line. It has no graphic, no halftone, no bevel and no paint. It reads as a grey-boxed primitive and is the cheapest-looking thing in the round. The deck is lilac instead of the yellow the lane-read rule asks for.",
+        "targetHas": "A saturated yellow-orange deck with big black dripping chevrons, a pink crown tag, a sticker X, purple halftone dot gradients on the shadow side, and pink and white painted streaks on the lip. Thick, varied ink along every edge.",
+        "fix": "Give the kicker deck and walls a painted trim sheet: yellow base, black stencil chevrons with drips, a tag and a sticker decal, halftone in the shadow band and a thick bevelled ink edge. The deck must read yellow."
+      },
+      {
+        "id": "r1-2",
+        "severity": "blocker",
+        "where": "snow_surface_shadows, whole snow plane; also G-chasm-c and G-alpine-a foreground snow",
+        "seenIn": "hero",
+        "what": "The snow is an almost uniform off-white (around #f0f0f3) with a few faint hairline speed streaks. There are no lavender shadow bands, no painted strokes, no deep navy motion slashes and no value range. At thumbnail size it is a blank white rectangle.",
+        "targetHas": "Pink-white snow with large painted lavender and periwinkle shadow bands, heavy navy brush slashes radiating from the rider, and paint splats (magenta, yellow) on the surface. The value range runs from near-white to deep navy.",
+        "fix": "Replace the flat snow albedo with a painted ramp: a warm pink-white base, two cel bands into lavender and periwinkle, plus a world-space brush-stroke streak texture with navy accents that is strong enough to read at thumbnail size."
+      },
+      {
+        "id": "r1-3",
+        "severity": "blocker",
+        "where": "snow_surface_shadows and canyon_vista_river, floating gem/diamond pickups and a pyramid in the foreground; G-sunset-c centre",
+        "seenIn": "hero",
+        "what": "Undesigned octahedra and pyramids with flat Lambert shading float over the terrain. In the canyon vista, a huge plain gold pyramid fills a third of the frame and the right half of the terrain is not visible behind it. A tiny white blob and a ring outline hover over the empty snow.",
+        "targetHas": "Every object is a designed prop with ink, cel bands and graphics. Nothing undecorated sits in the foreground of the vista.",
+        "fix": "Give pickups a stylised cel material with inner rim, ink and a glow, scale them down, and keep them from occluding the vista from the staged and chase cameras."
+      },
+      {
+        "id": "r1-4",
+        "severity": "major",
+        "where": "trail_dirt_jumps, the dirt trail surface; G-canyon-b lower half",
+        "seenIn": "gameplay",
+        "what": "The trail is one flat orange with a single soft brown shadow wedge and a few white speed hairlines. There are no berm shapes, ruts, tyre tracks, rocks or cel bands. The orange has one value. The dirt reads as an untextured plane.",
+        "targetHas": "Curving painted ruts and berms with cream highlight strokes, deep red-orange and purple shadow bands, magenta halftone in shadow, ink-outlined dust clouds and spiky kick-up shapes.",
+        "fix": "Add a dirt material with two to three cel bands (cream highlight, orange, red-violet shadow), painted rut and track strokes following the trail spline, and purple halftone in the shadow band."
+      },
+      {
+        "id": "r1-5",
+        "severity": "major",
+        "where": "canyon_vista_river, mesas and cliffs in the mid and far distance; G-canyon-b horizon",
+        "seenIn": "hero",
+        "what": "The far canyon is a washed-out, soft, blurry pink-and-olive mush. The mesas have no ink, no stepped strata and no crisp silhouettes. Olive-green patches muddy the palette. The river is a soft, glowing cyan smear with blurred edges. The whole vista looks like a low-res billboard seen through milky fog.",
+        "targetHas": "Crisp, ink-outlined, stepped mesas and buttes with hard red, orange and violet cel planes, sunlit yellow tops, strong strata lines, and a saturated cobalt sky with painted clouds.",
+        "fix": "Rebuild the vista as layered, ink-outlined mesa silhouettes with hard cel planes (yellow top, red face, violet shadow), and cut the haze so the far layers stay saturated and sharp."
+      },
+      {
+        "id": "r1-6",
+        "severity": "major",
+        "where": "alpenglow_massif_glacier, foreground brown slope and the mountain face; G-sunset-c rock faces",
+        "seenIn": "hero",
+        "what": "The foreground is a flat, dull brown wedge with no shading. The mountain behind is desaturated salmon and grey-brown with a Voronoi crack pattern that reads as a procedural tile, not as painted rock. The magenta glacier band is a flat fill. The palette is muddy brown where the target is hot purple and gold.",
+        "targetHas": "A violet massif with hard golden alpenglow bands raking across the ridges, dense purple halftone and crosshatching, and bright yellow rim light on the crests.",
+        "fix": "Repaint the rock ramp to violet in shadow and hot gold-orange in the lit band with a hard terminator, and replace the Voronoi crack overlay with ink strata strokes that follow the slope."
+      },
+      {
+        "id": "r1-7",
+        "severity": "major",
+        "where": "abyss_fog, the chasm walls and fog floor; G-chasm-c side walls",
+        "seenIn": "hero",
+        "what": "The ice walls are a flat periwinkle with a uniform Voronoi ink net and one even halftone, so every wall looks the same tiled material. The abyss fog is a pale lilac milk with no layered cloud shapes. There are no pink or magenta cloud masses and no depth bands.",
+        "targetHas": "Faceted blue crystal cliffs with cyan highlights, and a sea of saturated pink and violet painted cumulus going down into depth with clear layering.",
+        "fix": "Swap the fog plane for layered painted cloud cards (pink tops, violet undersides, ink rims), and break the wall Voronoi with large facet planes and cyan highlight bands."
+      },
+      {
+        "id": "r1-8",
+        "severity": "major",
+        "where": "Gameplay frames, terrain everywhere: G-alpine-a, G-canyon-b, G-chasm-c, G-sunset-c",
+        "seenIn": "gameplay",
+        "what": "The terrain carries no graphic language at all: no paint splats, tags, stencils or stickers on the snow or dirt. The only graphic marks are thin speed lines. In G-alpine-a the right foreground box is a plain brown block with a flat blue shadow.",
+        "targetHas": "Paint splats (magenta, yellow) on the snow, chevron crates, tags and stickers scattered along the course.",
+        "fix": "Scatter a small library of splat, tag and stencil decals on the terrain near features, kept clear of the lane centre, and give the course-side blocks a trim-sheet graphic."
+      },
+      {
+        "id": "r1-9",
+        "severity": "major",
+        "where": "Large terrain shadow shapes in G-alpine-a (right foreground blue square) and G-sunset-c (left purple slope)",
+        "seenIn": "gameplay",
+        "what": "Cast shadows are large, saturated, flat blue or purple polygons with even halftone and ruler-straight edges. They read as stamped quads, not as painted shadow. In G-sunset-c the left slope flips from pink to solid purple along one hard horizontal line that looks like a broken shadow cascade.",
+        "targetHas": "Coloured shadows with painted, brushy edges and a halftone gradient that fades toward the light.",
+        "fix": "Add a brushed noise to the shadow terminator and a halftone density ramp from core to edge, and check the shadow-cascade split on long slopes."
+      },
+      {
+        "id": "r1-10",
+        "severity": "minor",
+        "where": "Snow and dirt surface, horizon line in all gameplay frames",
+        "seenIn": "gameplay",
+        "what": "The terrain silhouette against the far mountains is a single thin, uniform ink line with no width variation. In G-chasm-c a dotted row of tiny square artefacts floats over the left snow.",
+        "targetHas": "Thick, tapering ink on near silhouettes that thins with distance.",
+        "fix": "Scale outline width with distance and curvature, and remove the stray square sprites."
+      },
+      {
+        "id": "r1-11",
+        "severity": "minor",
+        "where": "trail_dirt_jumps, dust puff clouds top left; G-canyon-b",
+        "seenIn": "gameplay",
+        "what": "The dust puffs are smooth beige spheres with a gradient shade, which look like plastic balls. They lack the target's cauliflower clumps, halftone and spiky kick-up.",
+        "targetHas": "Ink-outlined lobed dust clouds in orange with magenta halftone shadow and spiky flame-like spray.",
+        "fix": "Replace the sphere puffs with flat lobed cel sprites in the dirt palette, with halftone shading and spiky shards."
+      }
+    ],
+    "fixFirst": [
+      "r1-2",
+      "r1-4",
+      "r1-1"
+    ],
+    "oneLine": "The terrain is flat colour fills with almost no paint, ink or halftone: the snow is blank white, the dirt is one orange and the kicker is two bare planes, so the surface material, value range and graphic density all have to be built before anything else."
+  }
+}
