@@ -560,12 +560,20 @@ A first playable version is on this branch so the rules can be felt on a phone b
   while the steering thumb is down and isn't pushed clearly the other way (past the commit ring); lifting finishes
   it. Keys and sticks still hold by pushing. A resting boost finger that shifts a little can't take the stick while
   the thumb is pushed (that swap also dropped the hold). `touch-playtest.mjs . hold` covers both.
+- Release carry: letting go used to finish the current unit at full speed, so an early release on a big kicker spun
+  for half a second and then hung frozen, facing forward, for up to 1.5 s. Now the rotation carries on at a natural
+  pace and finishes on the unit nearest touchdown (`releaseCarry`, `carryPace` 0.7 of the full rate, never slower
+  than `finishMin` 0.45), easing down from full speed over `finishDecel` and spotted about 0.25 s before touchdown, so
+  it is still PERFECT. Holding still counts higher (up to the cap); small airs are unchanged. Turning `releaseCarry`
+  off restores "let go = finish this unit".
+- Touchdown blend (renderer): whatever rotation is left at touchdown (a landing a little short, the switch revert,
+  the slope) turns into the ground pose over 0.24 s instead of snapping.
 - Small airs are forgiving: flips need 1.15 s of predicted air (medium kickers and up), so a stray up or down push
   on an ollie, bump or roller does nothing and the rider lands level.
 - Renderer: one quaternion about the rider's middle; compact pose while rotating and open-up pose once spotted (visible
   on the toy riders; the modular riders are rigid meshes). A live count under the rider (`360`, `540 MAX`) and the
   grade after landing; audio tick per unit, a spot chime, and a perfect sting.
-- Tests: `tests/airTrick.test.mjs` (19). `plans/air-tricks/proto/touch-playtest.mjs` drives the real touch
+- Tests: `tests/airTrick.test.mjs` (20). `plans/air-tricks/proto/touch-playtest.mjs` drives the real touch
   controller and sim on real kickers with a fake clock. The bots legacy hash test confirms `?air=1` is unchanged.
 
 **Not in the trial yet:** tuck / open-up shaping, Pro mode, bike set-trick clips, wingsuit barrel rolls, lip carry,

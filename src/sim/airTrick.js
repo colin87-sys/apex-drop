@@ -21,6 +21,14 @@ export const AIR_V2 = {
   spotGap: 0.12, // s: rotation should be done this long before touchdown
   fitMin: 0.85, // assisted rate fit range
   fitMax: 1.15,
+  // Release carry: letting go keeps the rider turning at a natural pace and finishes on the unit nearest touchdown,
+  // so a big air never shows a quick spin that stops dead and hangs facing forward. carryPace picks that unit;
+  // finishMin is the slowest the finishing rotation may turn (share of the full rate).
+  releaseCarry: true,
+  carryPace: 0.7,
+  finishMin: 0.45,
+  finishDecel: 0.35, // s to slow from full rate after letting go (a fast spin eases down instead of braking)
+  finishLead: 0.12, // s: extra lead for the ease-out, so a carried rotation is spotted (PERFECT) before touchdown
   flipMinAir: 1.15, // s of predicted air needed to offer a flip: medium kickers and up. Bumps, rollers and ollies stay forgiving
   rampIn: 0.1, // s to reach full rate
   easeOutDeg: 30,
@@ -260,6 +268,12 @@ export function stepAirTrick(st, input, ctx) {
       // released: finish the unit the rotation is in now (a release just past a boundary never turns it back)
       const into = Math.min(st.capNow, Math.ceil((st.angle - 0.001) / st.unit));
       if (into > st.unitsTarget) st.unitsTarget = into;
+      if (AIR_V2.releaseCarry) {
+        // momentum carries the rotation on: finish on the unit a natural pace reaches nearest touchdown
+        const avail = Math.max(0, st.remaining - AIR_V2.spotGap - AIR_V2.finishLead);
+        const carry = Math.min(st.capNow, Math.round((st.angle + avail * st.rate * AIR_V2.carryPace) / st.unit));
+        if (carry > st.unitsTarget) st.unitsTarget = carry;
+      }
       st.phase = 'finishing';
     }
   }
@@ -270,9 +284,11 @@ export function stepAirTrick(st, input, ctx) {
     let wantOmega = st.rate;
     if (st.phase === 'finishing' || st.unitsTarget >= st.capNow) {
       // Assisted fit: finish one spot gap before touchdown, within the fit range
-      const avail = Math.max(0.05, st.remaining - AIR_V2.spotGap);
+      const lead = st.phase === 'finishing' && AIR_V2.releaseCarry ? AIR_V2.finishLead : 0;
+      const avail = Math.max(0.05, st.remaining - AIR_V2.spotGap - lead);
       const fit = remainingDeg / avail;
-      wantOmega = Math.min(st.rate * AIR_V2.fitMax, Math.max(st.rate * AIR_V2.fitMin, fit));
+      const floor = st.phase === 'finishing' && AIR_V2.releaseCarry ? AIR_V2.finishMin : AIR_V2.fitMin;
+      wantOmega = Math.min(st.rate * AIR_V2.fitMax, Math.max(st.rate * floor, fit));
     }
     // Ease out over the last few degrees so the rotation "sticks" instead of stopping dead
     if (st.phase === 'finishing' && remainingDeg < AIR_V2.easeOutDeg) {
@@ -281,7 +297,11 @@ export function stepAirTrick(st, input, ctx) {
     // Ramp in (never instant full speed); omega never goes negative
     const accel = st.rate / AIR_V2.rampIn;
     if (st.omega < wantOmega) st.omega = Math.min(wantOmega, st.omega + accel * dt);
-    else st.omega = Math.max(wantOmega, st.omega - accel * 2 * dt);
+    else {
+      // after letting go, ease down to the finishing pace (the last few degrees still brake quickly to stick it)
+      const gentle = st.phase === 'finishing' && AIR_V2.releaseCarry && remainingDeg >= AIR_V2.easeOutDeg;
+      st.omega = Math.max(wantOmega, st.omega - (gentle ? st.rate / AIR_V2.finishDecel : accel * 2) * dt);
+    }
 
     const step = st.omega * dt;
     const atCap = st.unitsTarget >= st.capNow;

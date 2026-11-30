@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { ApexGame } from '../src/sim/game.js';
 import { TICK, VEHICLES } from '../src/sim/constants.js';
 import {
+  AIR_V2,
   createAirTrick,
   gradeLanding,
   predictAirRemaining,
@@ -286,7 +287,8 @@ test('A17 releasing on the tick just past a unit boundary finishes forwards, nev
       airT += TICK;
     }
     assert.ok(crossed, `${vehicle}: never got past one unit`);
-    assert.equal(st.angle, 2 * st.unit, `${vehicle}: finished at ${st.angle}, not the unit it was in`);
+    assert.ok(st.angle >= 2 * st.unit, `${vehicle}: finished at ${st.angle}, short of the unit it was in`);
+    assert.equal(st.angle % st.unit, 0);
   }
 });
 
@@ -325,10 +327,35 @@ test('A19 a touch thumb still on the glass keeps the trick counting; lifting it 
   };
   const swipeThen = (after) => (t) => (t < 0.08 ? {} : t < 0.25 ? { steer: 1, stickHeld: true } : after);
   const held = fly(swipeThen({ steer: 0.05, stickHeld: true })); // thumb relaxed back to the anchor, still down
+  // without the release carry (A20), letting go finishes the unit the rotation is in
+  AIR_V2.releaseCarry = false;
   const lifted = fly(swipeThen({}));
   const pushedBack = fly(swipeThen({ steer: -0.6, stickHeld: true }));
+  AIR_V2.releaseCarry = true;
   assert.ok(held.angle >= 3 * held.unit, `relaxed thumb stopped at ${held.angle}`);
   assert.equal(held.angle, held.capNow * held.unit);
   assert.equal(lifted.angle, lifted.unit, `lift finished at ${lifted.angle}`);
   assert.equal(pushedBack.angle, pushedBack.unit, `push back finished at ${pushedBack.angle}`);
+});
+
+test('A20 letting go early on a big air keeps the rotation turning to touchdown, no dead stop and hang', () => {
+  for (const vehicle of ['board', 'ski', 'bike']) {
+    for (const [vy, source] of [[21.8, 'MEGA KICKER'], [26, 'MEGA KICKER']]) {
+      for (const release of [0.2, 0.4, 0.7]) {
+        const g = quietGame(vehicle);
+        const r = flyAir(g, vy, source, (t) => (t >= 0.1 && t < release ? { steer: 1, stickHeld: true, recentred: t < 0.12 } : {}));
+        const air = r.trace[r.trace.length - 1].t;
+        const spot = r.trace.find((x) => x.phase === 'spotted');
+        assert.ok(spot, `${vehicle} ${vy} release ${release}: never finished`);
+        const hang = air - spot.t;
+        assert.ok(hang <= 0.6, `${vehicle} ${vy} release ${release}: stopped and hung ${hang.toFixed(2)}s`);
+        assert.equal(r.grade, 'perfect', `${vehicle} ${vy} release ${release}: ${r.grade}`);
+        for (let i = 1; i < r.trace.length; i++) assert.ok(r.trace[i].angle >= r.trace[i - 1].angle - 1e-9);
+      }
+    }
+  }
+  // small airs are unchanged: a quick swipe on a roller is still a 180
+  const g = quietGame('board');
+  const r = flyAir(g, 14, 'ROLLER', (t) => (t >= 0.1 && t < 0.2 ? { steer: 1, stickHeld: true, recentred: t < 0.12 } : {}));
+  assert.equal(r.trace[r.trace.length - 1].angle, 180);
 });
