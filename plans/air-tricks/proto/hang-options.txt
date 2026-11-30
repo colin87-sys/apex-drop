@@ -1,0 +1,32 @@
+┌─────────┬────────────────────────┬────────────────────────────────────┬────────┬────────┬────────────┐
+│ (index) │ launch                 │ option                             │ air_s  │ apex_m │ distance_m │
+├─────────┼────────────────────────┼────────────────────────────────────┼────────┼────────┼────────────┤
+│ 0       │ 'ollie (board)'        │ 'today'                            │ '0.72' │ '2.1'  │ 34         │
+│ 1       │ 'ollie (board)'        │ 'no long-air downforce'            │ '0.72' │ '2.1'  │ 34         │
+│ 2       │ 'ollie (board)'        │ 'float |vy|<8 x0.5, no downforce'  │ '1.22' │ '3.1'  │ 58         │
+│ 3       │ 'ollie (board)'        │ 'float |vy|<10 x0.4, no downforce' │ '1.60' │ '4.3'  │ 76         │
+│ 4       │ 'roller (board)'       │ 'today'                            │ '1.03' │ '4.3'  │ 49         │
+│ 5       │ 'roller (board)'       │ 'no long-air downforce'            │ '1.03' │ '4.3'  │ 49         │
+│ 6       │ 'roller (board)'       │ 'float |vy|<8 x0.5, no downforce'  │ '1.52' │ '5.3'  │ 72         │
+│ 7       │ 'roller (board)'       │ 'float |vy|<10 x0.4, no downforce' │ '1.93' │ '6.7'  │ 92         │
+│ 8       │ 'kicker (board)'       │ 'today'                            │ '1.35' │ '7.5'  │ 64         │
+│ 9       │ 'kicker (board)'       │ 'no long-air downforce'            │ '1.35' │ '7.5'  │ 64         │
+│ 10      │ 'kicker (board)'       │ 'float |vy|<8 x0.5, no downforce'  │ '1.83' │ '8.5'  │ 87         │
+│ 11      │ 'kicker (board)'       │ 'float |vy|<10 x0.4, no downforce' │ '2.27' │ '9.9'  │ 108        │
+│ 12      │ 'hero kicker (board)'  │ 'today'                            │ '1.48' │ '9.2'  │ 70         │
+│ 13      │ 'hero kicker (board)'  │ 'no long-air downforce'            │ '1.50' │ '9.2'  │ 71         │
+│ 14      │ 'hero kicker (board)'  │ 'float |vy|<8 x0.5, no downforce'  │ '1.97' │ '10.1' │ 93         │
+│ 15      │ 'hero kicker (board)'  │ 'float |vy|<10 x0.4, no downforce' │ '2.38' │ '11.4' │ 113        │
+│ 16      │ 'hero perfect (board)' │ 'today'                            │ '1.77' │ '13.2' │ 84         │
+│ 17      │ 'hero perfect (board)' │ 'no long-air downforce'            │ '1.80' │ '13.2' │ 85         │
+│ 18      │ 'hero perfect (board)' │ 'float |vy|<8 x0.5, no downforce'  │ '2.27' │ '14.2' │ 108        │
+│ 19      │ 'hero perfect (board)' │ 'float |vy|<10 x0.4, no downforce' │ '2.70' │ '15.5' │ 128        │
+│ 20      │ 'kicker (ski)'         │ 'today'                            │ '1.27' │ '6.5'  │ 81         │
+│ 21      │ 'kicker (ski)'         │ 'no long-air downforce'            │ '1.27' │ '6.5'  │ 81         │
+│ 22      │ 'kicker (ski)'         │ 'float |vy|<8 x0.5, no downforce'  │ '1.75' │ '7.5'  │ 111        │
+│ 23      │ 'kicker (ski)'         │ 'float |vy|<10 x0.4, no downforce' │ '2.18' │ '8.9'  │ 139        │
+│ 24      │ 'kicker (bike)'        │ 'today'                            │ '1.22' │ '6.0'  │ 78         │
+│ 25      │ 'kicker (bike)'        │ 'no long-air downforce'            │ '1.22' │ '6.0'  │ 78         │
+│ 26      │ 'kicker (bike)'        │ 'float |vy|<8 x0.5, no downforce'  │ '1.68' │ '6.9'  │ 109        │
+│ 27      │ 'kicker (bike)'        │ 'float |vy|<10 x0.4, no downforce' │ '2.10' │ '8.2'  │ 135        │
+└─────────┴────────────────────────┴────────────────────────────────────┴────────┴────────┴────────────┘
