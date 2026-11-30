@@ -21,9 +21,10 @@ function withMats(self, mats) {
 }
 
 /**
- * THE DROP: you come in from behind a festival main stage, launch off rigging, clear the roof,
- * and the whole crowd opens up below. You land on a runway that splits the crowd; LEGEND lands on
- * the B-stage at its end. The volcano smokes on the horizon.
+ * THE DROP: the main stage faces you. You ride down through the crowd toward its LED wall and
+ * lasers for the whole run-in, launch off the rigging, clear its roof, and land on the runway
+ * behind it through more of the crowd; LEGEND lands on the B-stage at its end. The volcano
+ * smokes on the horizon.
  */
 export default function festival_stage(g, b, L) {
   const t = this.terrain;
@@ -47,7 +48,8 @@ export default function festival_stage(g, b, L) {
   const stage = new THREE.Group();
   stage.name = 'hero';
   stage.position.set(c.x, gy, c.z);
-  stage.rotation.y = yawAt(b.lipS + xm);
+  // its front (the model's -z: LED wall, lasers, pyro) faces up the run-in, at you
+  stage.rotation.y = yawAt(b.lipS + xm) + Math.PI;
   stage.userData.dynamic = true; // the GLB replaces its children: bake it on its own
   stage.userData.shadow = true;
   {
@@ -159,9 +161,9 @@ export default function festival_stage(g, b, L) {
     pyro.push({ f, y: py });
   }
 
-  // ---------- the run-in: backstage ----------
-  // Flight cases, generators, parked trucks and LED totems down both sides of the run-in (nothing
-  // overhead). The totems pulse faster as you near the ramp.
+  // ---------- the run-in: the crowd's barrier ----------
+  // LED totems on flight cases down both barriers of the run-in (nothing overhead). The totems
+  // pulse faster as you near the ramp.
   for (let s = b.windupS + 24, i = 0; s < b.rampS - 8; s += 19, i++) {
     for (const sd of [-1, 1]) {
       const p = t.toWorld(s, sd * 16.5, 0);
@@ -170,48 +172,27 @@ export default function festival_stage(g, b, L) {
       this._put(g, this.box, SUMMIT.case, new THREE.Vector3(p.x, p.y + 6.2, p.z), 1.3, 0.4, 1.3);
     }
   }
-  const yawR = yawAt(b.windupS + 100);
-  for (let k = 0; k < 14; k++) {
-    const sd = k % 2 ? 1 : -1;
-    const s = b.windupS + 30 + rnd(k, 3) * (b.rampS - b.windupS - 60);
-    const u = sd * (21 + rnd(k, 5) * 12);
-    const p = t.toWorld(s, u, 0);
-    const kind = k % 7;
-    if (kind === 0 || kind === 4) {
-      // a parked artic: trailer and cab, along the run-in
-      const yaw = yawAt(s);
-      const tr = this._put(g, this.box, SUMMIT.trailer, new THREE.Vector3(p.x, p.y + 2.4, p.z), 2.6, 3.4, 13);
-      tr.rotation.y = yaw;
-      const cp = t.toWorld(s + 8.5, u, 0);
-      const cab = this._put(g, this.box, SUMMIT.cab, new THREE.Vector3(cp.x, cp.y + 1.8, cp.z), 2.6, 3, 3.2);
-      cab.rotation.y = yaw;
-    } else if (kind === 1 || kind === 5) {
-      const gs = this._put(g, this.box, SUMMIT.genset, new THREE.Vector3(p.x, p.y + 1.2, p.z), 2.4, 2.4, 5);
-      gs.rotation.y = yawR + 0.2;
-    } else {
-      // a stack of flight cases with bright corners
-      for (let q = 0; q < 3; q++) {
-        const cs = this._put(g, this.box, q === 1 ? SUMMIT.caseEdge : SUMMIT.case, new THREE.Vector3(p.x + q * 0.2, p.y + 0.6 + q * 1.2, p.z + q * 1.7), 1.8, 1.2, 1.6);
-        cs.rotation.y = yawR + q * 0.3;
-      }
-    }
-  }
-
   // ---------- the crowd: in front of the stage and round the B-stage, densest at the barrier ----------
   const d = bossPerchDeck(b, t);
   const nFans = DROP_CROWD[quality] || DROP_CROWD.high;
+  // Half the crowd is in front of the stage: the run-in, facing it as you ride through them. The
+  // rest fill the runway behind it and round the B-stage.
+  const xr0 = Math.max(b.windupS - b.lipS + 20, -200);
+  const xr1 = b.rampS - b.lipS - 2;
   const xs0 = x0 + depth + 4;
   const xs1 = xs0 + 120;
   const near = [];
   const far = [];
   for (let i = 0; i < nFans; i++) {
-    // 80 % in the first 120 m, the rest round the B-stage
-    const atB = d && i % 5 === 4;
-    const x = atB ? d.x0 - 6 + rnd(i, 1) * (d.x1 - d.x0 + 12) : xs0 + rnd(i, 1) * (xs1 - xs0);
-    // squared spread across: most fans press up against the barrier at 14 m
+    const r = i % 10;
+    const atB = d && r === 9;
+    const inFront = r < 5;
+    const x = atB ? d.x0 - 6 + rnd(i, 1) * (d.x1 - d.x0 + 12) : inFront ? xr0 + rnd(i, 1) * (xr1 - xr0) : xs0 + rnd(i, 1) * (xs1 - xs0);
+    // squared spread across: most fans press up against the barrier at 14 m (18 on the run-in,
+    // outside the totems)
     const k = rnd(i, 2);
-    const u = (i % 2 ? 1 : -1) * (14.2 + 20 * k * k);
-    (Math.abs(u) < 20 ? near : far).push([x, u, i]);
+    const u = (i % 2 ? 1 : -1) * ((inFront ? 18 : 14.2) + 20 * k * k);
+    (Math.abs(u) < 22 ? near : far).push([x, u, i]);
   }
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();

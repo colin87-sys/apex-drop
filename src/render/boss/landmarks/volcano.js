@@ -96,12 +96,9 @@ export default function volcano(g, b, L) {
     this._put(g, this.box, SUMMIT.basalt, new THREE.Vector3(p.x, floorY + 0.9, p.z), 8 + r1 * 14, 0.8, 6 + ((i * 3) % 5) * 3);
   }
   const lipY = L(xm, 0, 0).y;
-  // the walls rise from the lake to 30 m over the lip line, well out to the sides
-  for (const side of [-1, 1]) {
-    const hW = lipY + 30 - floorY;
-    const m = this._put(g, this.coneR, this.mats.ash, new THREE.Vector3(c.x + side * 90, floorY + hW / 2, c.z), 80, hW, lenG * 0.9);
-    m.castShadow = false;
-  }
+  // The volcano itself: the kicker is the last climb up its flank, the gap is its crater, and the
+  // landing runs down its far flank. Its rim towers either side of the flight.
+  craterCone.call(this, g, b, xm, floorY);
   // Smoke columns either side, 40 m off the line and low (under the flight, never between the
   // camera and the rider). Each column is one mesh that scrolls up (two transparent draws).
   const cols = [];
@@ -271,3 +268,119 @@ export const dress = {
     this._put(g, this.box, SUMMIT.obsidian, new THREE.Vector3(lip.x, lip.y + b.lipH - 0.5, lip.z - 0.4), 21.2, 1.2, 1.4);
   },
 };
+
+/** The crater cone's shape (m): along and across radii of the rim, rim height over the lip at the
+ * sides, flank slope, and the half-width of the riding corridor it never covers. */
+export const CRATER = { Ra: null, Rw: 62, side: 75, slope: 0.62, corridor: 17.5 };
+
+/**
+ * ERUPTION's volcano at Descenders scale: an elliptical cone centred on the crater, its near rim at
+ * the lip (the kicker climbs its flank) and its far rim at the landing (you land on its far flank).
+ * Either side of the flight the rim stands CRATER.side metres over the lip. The riding corridor
+ * is cut out down to the ground (the kicker and the course run through notches), so it never
+ * covers the track or the flight. One mesh, vertex coloured, plus a lava band under the rim.
+ */
+export function craterCone(g, b, xm, floorY) {
+  const t = this.terrain;
+  const lipTop = t.groundY(b.lipS, 0) + b.lipH;
+  const Ra = CRATER.Ra || xm + 2; // the near rim sits on the lip
+  const Rw = CRATER.Rw;
+  const cs = b.lipS + xm;
+  const kickLen = b.lipS - b.rampS;
+  const kickY = (s) => {
+    const x = s - b.rampS;
+    return t.groundY(s, 0) + (x <= 0 ? 0 : x >= kickLen ? b.lipH : (x / kickLen) ** 2 * b.lipH);
+  };
+  const farY = t.groundY(cs + Ra, 0);
+  const sm = (a, c, x) => {
+    const k = Math.max(0, Math.min(1, (x - a) / (c - a)));
+    return k * k * (3 - 2 * k);
+  };
+  // rim height at angle th (0 = the far rim, pi = the lip), jagged
+  const rimY = (th) => {
+    const a = Math.abs(th); // 0..pi
+    const lat = Math.sin(a);
+    const near = lipTop - 1 + (CRATER.side + 1) * sm(0.12, 0.75, lat);
+    const far = farY + 6 + (lipTop + CRATER.side - farY - 6) * sm(0.15, 0.8, lat);
+    const blend = sm(Math.PI / 2 - 0.25, Math.PI / 2 + 0.25, a);
+    const y = (1 - blend) * far + blend * near;
+    const jag = (Math.sin(th * 7.3) * 0.6 + Math.sin(th * 17.1 + 1.3) * 0.4) * 9 * sm(0.2, 0.6, lat);
+    return y + jag;
+  };
+  const NA = 160;
+  const RHO = [0.62, 0.72, 0.8, 0.87, 0.92, 0.96, 0.99, 1.0, 1.02, 1.06, 1.12, 1.2, 1.32, 1.48, 1.7, 2.0, 2.4, 2.9, 3.5, 4.3, 5.3, 6.6];
+  const pos = [];
+  const col = [];
+  const idx = [];
+  const c = new THREE.Color();
+  for (let i = 0; i <= NA; i++) {
+    const th = -Math.PI + (2 * Math.PI * i) / NA;
+    const ry = rimY(th);
+    const R = Math.hypot(Ra * Math.cos(th), Rw * Math.sin(th));
+    for (const rho of RHO) {
+      const a = rho * Ra * Math.cos(th);
+      const w = rho * Rw * Math.sin(th);
+      const s = cs + a;
+      let y;
+      if (rho <= 1) {
+        // the inner wall: steep from the rim down to the lava lake
+        const k = Math.max(0, (rho - 0.62) / 0.38);
+        y = floorY - 3 + (ry - floorY + 3) * k ** 1.7;
+      } else {
+        // the outer flank falls away, flattening as it goes
+        const d = (rho - 1) * R;
+        y = ry - CRATER.slope * d * (1 - Math.min(0.45, d / 2200));
+      }
+      // never over the riding corridor: the kicker and the course run through it
+      if (Math.abs(w) < CRATER.corridor) {
+        const onKicker = s > b.rampS - 2 && s < b.lipS + 1 && Math.abs(w) < 11.5;
+        const cap = onKicker ? t.groundY(s, w) - 1 : s > b.rampS - 2 && s < b.lipS + 1 ? kickY(s) - 0.6 : t.groundY(s, w) - 1.2;
+        y = Math.min(y, cap);
+      }
+      const p = t.toWorld(s, w, 0);
+      pos.push(p.x, y, p.z);
+      // black basalt, warmer and lit from below near the rim inside
+      const glow = rho <= 1 ? sm(0.8, 0.98, rho) * 0.5 : 0;
+      const n = 0.5 + 0.5 * Math.sin(th * 23.1 + rho * 9.7);
+      c.setRGB(0.07 + 0.03 * n + glow * 0.55, 0.06 + 0.02 * n + glow * 0.16, 0.065 + 0.02 * n);
+      col.push(c.r, c.g, c.b);
+    }
+  }
+  const NR = RHO.length;
+  for (let i = 0; i < NA; i++) {
+    for (let j = 0; j < NR - 1; j++) {
+      const k = i * NR + j;
+      idx.push(k, k + NR, k + 1, k + 1, k + NR, k + NR + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  const cone = new THREE.Mesh(geo, CONE_MAT);
+  cone.name = 'volcano-cone';
+  cone.receiveShadow = true;
+  g.add(cone);
+  // a glowing lava band just under the rim, inside, either side of the flight
+  for (const sd of [-1, 1]) {
+    const top = [];
+    const bot = [];
+    for (let i = 0; i <= 60; i++) {
+      const th = sd * (0.35 + (Math.PI - 0.7) * (i / 60));
+      const ry = rimY(th);
+      const at = (rho, dy) => {
+        const p = t.toWorld(cs + rho * Ra * Math.cos(th), rho * Rw * Math.sin(th), 0);
+        return new THREE.Vector3(p.x, ry + dy, p.z);
+      };
+      top.push(at(0.975, -4));
+      bot.push(at(0.95, -11));
+    }
+    this._strip(g, top, bot, SUMMIT.crack);
+  }
+  g.userData.crater = { cs, Ra, Rw, lipTop, sideTop: lipTop + CRATER.side };
+}
+
+const CONE_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
+CONE_MAT.userData.shared = true;

@@ -70,6 +70,7 @@ export default function breach(g, b, L) {
   const xa = Math.min(gap.floor1 - 4, Math.max(gap.floor0 + 4, hero.x));
   const apexY = L(xa, 0, hero.top).y; // jaws peak here: HERO_CLEAR under the ROOKIE arc
   const SL = 55; // its length
+  const BITE_GAP = 2.2; // its jaws peak this far under your feet
   const sh = new THREE.Group();
   {
     // Stand-in until the GLB loads: the old primitive shark, scaled to 55 m (30 units at S = 1)
@@ -167,7 +168,9 @@ export default function breach(g, b, L) {
   }
 
   // ---------- show moments ----------
-  g.userData.fireX = xa - 34; // the shark rises as you close in, jaws open as you pass over
+  // the slabs and the shark go off with the lunge (anim), never on the generic show timer
+  g.userData.fireX = Infinity;
+  const yaw = -Math.atan2(t.centerXSlope(b.lipS + xa), 1);
   let ring = null;
   g.userData.anim = (u, game, dt) => {
     fin.position.z = c.z + Math.sin(u.clock * 0.6) * len * 0.3;
@@ -223,15 +226,35 @@ export default function breach(g, b, L) {
       hole.visible = false;
       frost.userData.face('idle');
     }
-    const T = u.showT;
+    // The lunge: it times its rise to meet you over the hole and comes up almost to your board,
+    // whatever tier you fly (it tracks you live, so its jaws peak BITE_GAP under your feet as you
+    // pass over it), on your side of the line.
+    const UP = 0.85;
+    if (ba && ba.boss && ba.boss.id === b.id && u.lungeT === undefined) {
+      const tt = (b.lipS + xa - game.s) / Math.max(10, game.speed);
+      if (tt <= UP) {
+        u.lungeT = 0;
+        u.showT = 0; // the ice slabs burst with it
+        sh.position.x = sp.x + Math.max(-12, Math.min(12, game.u || 0)) * Math.cos(yaw);
+        sh.position.z = sp.z - Math.max(-12, Math.min(12, game.u || 0)) * Math.sin(yaw);
+      }
+    }
+    if (!ba && game.s < b.windupS) u.lungeT = undefined;
+    const T = u.lungeT;
     if (T === undefined || T < 0) return;
-    const up = 0.7;
+    u.lungeT += dt;
+    const riderY = ba && ba.boss && ba.boss.id === b.id ? game.terrain.toWorld(game.s, game.u, 0).y + game.h : (u.lastRiderY ?? peakY + SL);
+    u.lastRiderY = riderY;
+    if (T < UP + 0.55) u.jawsY = riderY - BITE_GAP; // keeps tracking you through the bite
+    const top = u.jawsY - SL;
     let y;
-    if (T < up) y = hideY + (peakY - hideY) * (1 - (1 - T / up) ** 3);
-    else if (T < up + 0.6) y = peakY + Math.sin(((T - up) / 0.6) * Math.PI) * 2;
-    else y = peakY - 9.8 * (T - up - 0.6) ** 2 * 5;
+    if (T < UP) y = hideY + (top - hideY) * (1 - (1 - T / UP) ** 3);
+    else if (T < UP + 0.55) y = top + Math.sin(((T - UP) / 0.55) * Math.PI) * 0.8;
+    else y = top - 9.8 * (T - UP - 0.55) ** 2 * 4;
     sh.position.y = Math.max(hideY, y);
-    sh.rotation.x = T > up + 0.6 ? -Math.min(1.2, (T - up - 0.6) * 1.0) : 0;
+    sh.rotation.x = T > UP + 0.55 ? -Math.min(1.2, (T - UP - 0.55) * 1.0) : 0;
+    if (y <= hideY && T > UP) u.lungeT = -1;
+    if (u.showT === undefined || u.showT < 0) return;
     for (const sl of slabs) {
       if (T < 0.15) {
         sl.m.position.set(sp.x, floorY + 0.5, sp.z);
@@ -242,6 +265,6 @@ export default function breach(g, b, L) {
       sl.m.rotation.x += dt * 3;
       if (sl.m.position.y < floorY) sl.m.position.y = floorY;
     }
-    if (T > 6) u.showT = -1;
+    if (u.showT > 6) u.showT = -1;
   };
 }
