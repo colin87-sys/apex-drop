@@ -1043,7 +1043,7 @@ let lastTs = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   if (uiState !== 'play' && trickReadout.textContent) setTrickReadout('');
-  if (inputDebug) inputDebug.setVisible(uiState === 'play');
+  if (inputDebug) inputDebug.setUiState(uiState, game, controls);
   const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
   lastTs = now;
 

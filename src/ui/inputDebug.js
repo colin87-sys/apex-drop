@@ -20,8 +20,6 @@ export function inputDebugEnabled() {
   }
 }
 
-const f2 = (x) => (x >= 0 ? x.toFixed(2) : '—');
-
 export class InputDebugOverlay {
   constructor() {
     this.canvas = document.createElement('canvas');
@@ -29,25 +27,74 @@ export class InputDebugOverlay {
     this.panel = document.createElement('pre');
     Object.assign(this.panel.style, {
       position: 'fixed',
-      left: '6px',
-      top: '30%',
       margin: '0',
-      padding: '6px 8px',
-      maxWidth: 'min(62vw, 330px)',
-      background: 'rgba(5,10,25,0.72)',
       color: '#e8f4ff',
-      font: '600 10px/1.35 ui-monospace, Menlo, monospace',
-      whiteSpace: 'pre-wrap',
-      borderRadius: '8px',
       pointerEvents: 'none',
       zIndex: '61',
     });
+    this.mode = '';
+    this._setMode('play');
     document.body.append(this.canvas, this.panel);
     this.ctx = this.canvas.getContext('2d');
     this.prevPhase = '';
     this.flashT = 0;
     this.trail = [];
     this.lastText = '';
+  }
+
+  /** 'play' = one thin line at the very top while riding; 'full' = the whole panel (pause and results). */
+  _setMode(mode) {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    this.lastText = '';
+    const st = this.panel.style;
+    if (mode === 'full') {
+      Object.assign(st, {
+        left: '8px',
+        right: '8px',
+        top: 'calc(env(safe-area-inset-top, 0px) + 64px)',
+        transform: 'none',
+        maxWidth: 'none',
+        padding: '8px 10px',
+        background: 'rgba(5,10,25,0.88)',
+        font: '600 11px/1.4 ui-monospace, Menlo, monospace',
+        whiteSpace: 'pre-wrap',
+        overflow: 'visible',
+        textOverflow: 'clip',
+        borderRadius: '10px',
+      });
+    } else {
+      Object.assign(st, {
+        left: '50%',
+        right: 'auto',
+        top: 'calc(env(safe-area-inset-top, 0px) + 1px)',
+        transform: 'translateX(-50%)',
+        maxWidth: '96vw',
+        padding: '1px 6px',
+        background: 'rgba(5,10,25,0.5)',
+        font: '600 9px/1.3 ui-monospace, Menlo, monospace',
+        whiteSpace: 'nowrap',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        borderRadius: '0 0 6px 6px',
+      });
+    }
+  }
+
+  /** Called every frame with the UI state: thin line while riding, full log when paused or on results. */
+  setUiState(uiState, game, controls) {
+    const visible = uiState === 'play' || uiState === 'pause' || uiState === 'results';
+    this.canvas.style.display = uiState === 'play' ? '' : 'none';
+    this.panel.style.display = visible ? '' : 'none';
+    if (!visible) return;
+    this._setMode(uiState === 'play' ? 'play' : 'full');
+    if (this.mode === 'full') {
+      const text = this._fullLines(game, controls).join('\n') + '\n\n(thin line at the top while riding · ?inputdebug=0 to hide)';
+      if (text !== this.lastText) {
+        this.panel.textContent = text;
+        this.lastText = text;
+      }
+    }
   }
 
   _resize() {
@@ -120,52 +167,67 @@ export class InputDebugOverlay {
       ctx.strokeRect(3, 3, window.innerWidth - 6, window.innerHeight - 6);
     }
 
-    // ---- Text ----
-    const L = [];
-    const dx = controls.pointerActive ? Math.round(controls.lastX - controls.anchorX) : 0;
-    const dy = controls.pointerActive ? Math.round(controls.lastY - controls.anchorY) : 0;
-    L.push(`INPUT  finger ${controls.pointerActive ? 'DOWN' : 'up  '}  dx ${dx} dy ${dy}`);
-    L.push(`       steer ${(input.steer || 0).toFixed(2)}  pitch ${(input.pitch || 0).toFixed(2)}  (commit ≥ ${AIR_V2.commitThreshold})`);
-    L.push(`       2nd finger ${controls.secondPointerId !== null ? 'DOWN (= nitro / grab, not the stick)' : 'up'}`);
-    L.push(`       touches ${d.downs || 0}  ignored on HUD ${d.ignored || 0}${d.lastIgnored ? ` (last: ${d.lastIgnored}, ${((now - d.lastIgnoredAt) / 1000).toFixed(1)}s ago)` : ''}`);
-    L.push(`       re-centre at takeoff ${d.reanchors || 0}${d.reanchors ? (d.lastReanchorHeld ? ' (finger was down)' : ' (finger was up)') : ''}`);
-    if (inAir && at) {
-      const left = at.windowEnd - game.airT;
-      const caps = previewCaps(at, { spinRate: game.getVehicleSpec().spinRate, flipRate: game.getVehicleSpec().flipRate });
-      L.push(`AIR    ${game.airSource || ''}  t ${game.airT.toFixed(2)} / ${at.predictedAir.toFixed(2)}s`);
-      L.push(`       window ${at.phase === 'window' ? `OPEN ${left.toFixed(2)}s left` : at.commitT >= 0 ? `used at ${at.commitT.toFixed(2)}s` : 'CLOSED'}  centre seen ${at.neutralSeen ? '✓' : '✗ (let thumb return)'}`);
-      L.push(`       phase ${at.phase}${at.axis ? ` ${at.axis} ${at.dir > 0 ? (at.axis === 'spin' ? 'R' : 'back') : at.axis === 'spin' ? 'L' : 'front'}` : ''}${at.offAxis ? ' ' + at.offAxis : ''}  angle ${Math.round(at.angle)}`);
-      L.push(`       room now: spin ${caps.spin * caps.spinUnit}°  flips ${caps.flip}`);
-      if (at.pushReject) L.push(`       REFUSED at ${at.pushRejectT.toFixed(2)}s: ${WHY[at.pushReject] || at.pushReject}`);
-      if (at.latePushT >= 0) L.push(`       LATE push at ${at.latePushT.toFixed(2)}s (window closed ${at.windowEnd.toFixed(2)}s)`);
-    } else {
-      L.push(`AIR    ${game.mode}`);
-    }
-    L.push('LAST AIRS (newest first)');
-    for (const a of (game.airLog || []).slice(0, 6)) {
-      let what;
-      if (a.commitT >= 0) {
-        const deg = a.units * a.unit;
-        const name = a.axis === 'flip' ? `${a.units}× ${a.dir > 0 ? 'back' : 'front'}flip` : `${a.offAxis ? a.offAxis + ' ' : ''}${deg}`;
-        what = `${name} (swipe ${a.commitT.toFixed(2)}s)`;
-      } else if (a.pushReject) {
-        what = `NO TRICK: ${WHY[a.pushReject] || a.pushReject} @${a.pushRejectT.toFixed(2)}s`;
-      } else if (a.latePushT >= 0) {
-        what = `NO TRICK: swipe at ${a.latePushT.toFixed(2)}s, window shut ${a.windowEnd.toFixed(2)}s`;
-      } else {
-        what = 'no swipe seen';
-      }
-      L.push(` ${a.source.slice(0, 12).padEnd(12)} ${a.air.toFixed(2)}s ${what} → ${a.result}`);
-    }
-    const text = L.join('\n');
+    // ---- Text: one thin line while riding ----
+    if (this.mode !== 'play') return;
+    const text = this._miniLine(game, controls, input, now);
     if (text !== this.lastText) {
       this.panel.textContent = text;
       this.lastText = text;
     }
   }
 
-  setVisible(v) {
-    this.canvas.style.display = v ? '' : 'none';
-    this.panel.style.display = v ? '' : 'none';
+  _airWhat(a) {
+    if (a.commitT >= 0) {
+      const deg = a.units * a.unit;
+      const name = a.axis === 'flip' ? `${a.units}x ${a.dir > 0 ? 'back' : 'front'}flip` : `${a.offAxis ? a.offAxis + ' ' : ''}${deg}`;
+      return `${name} (swipe ${a.commitT.toFixed(2)}s)`;
+    }
+    if (a.pushReject) return `NO TRICK: ${WHY[a.pushReject] || a.pushReject} @${a.pushRejectT.toFixed(2)}s`;
+    if (a.latePushT >= 0) return `NO TRICK: swipe at ${a.latePushT.toFixed(2)}s, window shut ${a.windowEnd.toFixed(2)}s`;
+    return 'no swipe seen';
   }
+
+  _miniLine(game, controls, input, now) {
+    const at = game.airTrick;
+    const d = controls.dbg || {};
+    const inAir = game.mode === 'air' && game.vehicle !== 'wing' && at;
+    if (inAir) {
+      const parts = [`AIR ${game.airT.toFixed(2)}/${at.predictedAir.toFixed(2)}s`];
+      if (at.phase === 'window') parts.push(`window ${(at.windowEnd - game.airT).toFixed(2)}s`);
+      else if (at.commitT >= 0) parts.push(`${at.axis} @${at.commitT.toFixed(2)}s`);
+      else parts.push('window SHUT');
+      parts.push(`centre ${at.neutralSeen ? 'ok' : 'NO'}`);
+      parts.push(`in ${(input.steer || 0).toFixed(1)},${(input.pitch || 0).toFixed(1)}`);
+      if (at.pushReject) parts.push(`REFUSED: ${at.pushReject}`);
+      if (at.latePushT >= 0) parts.push(`LATE ${at.latePushT.toFixed(2)}s`);
+      if (controls.secondPointerId !== null) parts.push('2nd finger down');
+      return parts.join(' | ');
+    }
+    const last = (game.airLog || [])[0];
+    const ign = d.lastIgnoredAt && now - d.lastIgnoredAt < 2500 ? ` | touch ignored on ${d.lastIgnored}` : '';
+    if (last) return `LAST ${last.source.slice(0, 10)} ${last.air.toFixed(2)}s: ${this._airWhat(last)} -> ${last.result}${ign}`;
+    return `input debug on (pause for the full log)${ign}`;
+  }
+
+  _fullLines(game, controls) {
+    const at = game.airTrick;
+    const d = controls.dbg || {};
+    const L = [];
+    L.push(`touches ${d.downs || 0} | ignored on HUD ${d.ignored || 0}${d.lastIgnored ? ` (last: ${d.lastIgnored})` : ''} | re-centred at takeoff ${d.reanchors || 0}`);
+    L.push(`commit: push past the ring (${AIR_V2.commitThreshold} of full stick) within ${AIR_V2.commitWindow}s or ${Math.round(AIR_V2.commitWindowFrac * 100)}% of the air, after the thumb has been at centre`);
+    if (at && at.predictedAir) {
+      const caps = previewCaps(at, { spinRate: game.getVehicleSpec().spinRate, flipRate: game.getVehicleSpec().flipRate });
+      L.push(`now: ${game.mode} ${at.phase} | room spin ${caps.spin * caps.spinUnit}deg, flips ${caps.flip}`);
+    }
+    L.push('');
+    L.push('LAST AIRS (newest first)');
+    const log = game.airLog || [];
+    if (!log.length) L.push(' none yet');
+    for (const a of log) {
+      L.push(` ${a.source.slice(0, 14).padEnd(14)} air ${a.air.toFixed(2)}s, window ${a.windowEnd.toFixed(2)}s, centre ${a.neutralAtT >= 0 ? a.neutralAtT.toFixed(2) + 's' : 'never'}`);
+      L.push(`   ${this._airWhat(a)} -> ${a.result}`);
+    }
+    return L;
+  }
+
 }
