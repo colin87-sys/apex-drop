@@ -760,13 +760,13 @@ export class ApexGame {
 
           // Launch at the lip — OR immediately with PERFECT POP if player taps Jump on the upper half of the ramp!
           const earlyPerfectPop = t >= 0.45 && this.popBufferT > 0;
-          // v2 rides the ramp all the way to the lip (v1 left at 85% of the ramp and jumped up to lip height)
-          const lipT = this.air === 2 ? 0.96 : 0.85;
-          if ((t >= lipT || earlyPerfectPop) && !feat.triggered) {
+          // Launch at the lip (the rider rides the whole ramp face), or earlier with a perfect pop
+          if ((t >= 1 || earlyPerfectPop) && !feat.triggered) {
             feat.triggered = true;
             const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
             const vy = feat.launchVy * veh.kickerMul * (isPerfect ? 1.2 : 1.0);
-            this.h = Math.max(this.h, feat.lipHeight * (earlyPerfectPop ? 0.85 : 1.0));
+            // leave from where the rider is on the ramp (the lip, or the ramp face for an early pop): no jump up
+            this.h = t * t * feat.lipHeight;
             this._launchAir(vy, isPerfect, feat.type === 'rings' ? 'THERMAL LAUNCH' : 'MEGA KICKER');
             this.launchRampSlope = (2 * t * feat.lipHeight) / feat.length;
             if (isPerfect) {
@@ -804,11 +804,11 @@ export class ApexGame {
         this.h = Math.max(this.h, t * t * lipH);
         this.onKicker = mk;
         const earlyPop = t >= 0.45 && this.popBufferT > 0;
-        if ((t >= 0.82 || earlyPop) && !mk.triggered) {
+        if ((t >= 1 || earlyPop) && !mk.triggered) {
           mk.triggered = true;
           const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
           const vy = launchVy * veh.kickerMul * (isPerfect ? 1.18 : 1.0);
-          this.h = Math.max(this.h, lipH * 0.85);
+          this.h = Math.max(this.h, t * t * lipH);
           this._launchAir(vy, isPerfect, 'BONUS ROLLER');
           this.launchRampSlope = (2 * t * lipH) / len;
           if (isPerfect) {
@@ -1138,7 +1138,7 @@ export class ApexGame {
     const railSpinMul = this.vehicle === 'board' && this.airFromRail ? 1.18 : 1.0;
     let rotating = false;
     if (this.air === 2) {
-      const evs = stepAirTrick(at, { steer, pitch, prewind: !!input.prewind }, {
+      const evs = stepAirTrick(at, { steer, pitch, prewind: !!input.prewind, recentred: !!input.recentred }, {
         dt,
         tick: this.tickCount,
         airT: this.airT,

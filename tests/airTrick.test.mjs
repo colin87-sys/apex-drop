@@ -201,3 +201,19 @@ test('A14 small airs are forgiving: a stray up or down push on a roller does not
     }
   }
 });
+
+test('A15 a swipe still moving through the lip counts once the touch stick re-centred at takeoff', () => {
+  const g = quietGame('board');
+  let first = true;
+  // the thumb never reads centre in the sim (0.3 on the first air tick, then more), but the controller re-centred it
+  const r = flyAir(g, 21.8, 'MEGA KICKER', (t) => {
+    const inp = { steer: Math.min(1, 0.3 + t * 4), recentred: first };
+    first = false;
+    return t < 0.6 ? inp : {};
+  });
+  assert.ok(g.airLog[0].commitT >= 0, `no commit: ${g.airLog[0].pushReject}`);
+  assert.ok(r.events.some((e) => e.type === 'trickLanded'));
+  const g2 = quietGame('board');
+  flyAir(g2, 21.8, 'MEGA KICKER', (t) => (t < 0.6 ? { steer: Math.min(1, 0.3 + t * 4) } : {}));
+  assert.equal(g2.airLog[0].pushReject, 'no-neutral', 'keys / a held stick still need a pass through centre');
+});

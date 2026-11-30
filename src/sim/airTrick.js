@@ -167,6 +167,11 @@ export function stepAirTrick(st, input, ctx) {
       st.neutralAtT = ctx.airT;
       st.prewind = true;
     }
+    // The touch stick was re-centred on the thumb at takeoff: that is the pass through centre
+    if (input.recentred && !st.neutralSeen) {
+      st.neutralSeen = true;
+      st.neutralAtT = ctx.airT;
+    }
     if (!st.neutralSeen && mag < AIR_V2.neutralThreshold) {
       st.neutralSeen = true;
       st.neutralAtT = ctx.airT;

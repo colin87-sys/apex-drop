@@ -15,6 +15,7 @@ export class InputController {
       cycleVehicle: false,
       swapVehicle: null,
       prewind: false,
+      recentred: false,
     };
 
     // Touch / virtual button overrides
@@ -311,13 +312,11 @@ export class InputController {
       this.dbg.lastTakeoff = 'no thumb down';
       return;
     }
-    // Net thumb travel over the last 180 ms
-    let from = null;
+    // Net thumb travel over the last 180 ms (from where the thumb was 180 ms ago)
+    let from = this.moveHist[0] || null;
     for (const p of this.moveHist) {
-      if (now - p[0] <= 180) {
-        from = p;
-        break;
-      }
+      if (now - p[0] >= 180) from = p;
+      else break;
     }
     const dx = from ? this.lastX - from[1] : 0;
     const dy = from ? this.lastY - from[2] : 0;
@@ -339,6 +338,9 @@ export class InputController {
     this.touchSteer = 0;
     this.touchPitch = 0;
     this.swipeConsumed = true;
+    // The stick is at centre now, so tell the sim: a swipe still moving through the lip can then count from here
+    // (the sim otherwise waits to see the thumb at centre, and a thumb that never stops is never seen there)
+    this.latched.recentred = takeoff;
     if (flick && dy < 0) {
       this.reanchorUntil = now + 90;
       this.dbg.lastTakeoff = 'jump swipe, re-centred';
@@ -429,6 +431,7 @@ export class InputController {
       cycleVehicle: this.latched.cycleVehicle,
       swapVehicle: this.latched.swapVehicle,
       prewind: this.latched.prewind,
+      recentred: this.latched.recentred,
     };
 
     // Reset one-shot latches
@@ -440,6 +443,7 @@ export class InputController {
     this.latched.cycleVehicle = false;
     this.latched.swapVehicle = null;
     this.latched.prewind = false;
+    this.latched.recentred = false;
 
     return snapshot;
   }
