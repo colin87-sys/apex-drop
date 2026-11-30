@@ -179,12 +179,15 @@ export class SynthAudio {
           targetQ = 1.05 - diveAmt * 0.25 + flareAmt * 0.55 + (proxActive ? 0.35 : 0);
         } else {
           const isDirt = game.getBiomeInfo().biome.surface === 'dirt';
+          const v2 = game.handling === 2;
+          const tucking = v2 && !!game.tucking;
           targetGain = Math.min(
-            0.28,
+            v2 ? 0.3 : 0.28,
             0.03 +
               (game.speed / 85) * 0.14 +
               (game.carveIntensity || 0) * 0.08 +
-              (manualing ? (isBike ? 0.065 : 0.075) : 0)
+              (manualing ? (isBike ? 0.065 : 0.075) : 0) +
+              (tucking ? 0.06 : 0)
           );
           surfaceFreq =
             game.mode === 'air'
@@ -197,7 +200,21 @@ export class SynthAudio {
                     game.speed * 10 +
                     (game.carveIntensity || 0) * 500 +
                     (manualing ? 560 : 0);
-          targetQ = manualing ? (isBike ? 1.85 : 2.65) : 1.2;
+          // v2: skis hiss higher & tighter, the board scrapes lower & broader, tuck roars
+          if (v2 && game.mode === 'ground' && !isDirt && !isBike) {
+            if (game.vehicle === 'ski') surfaceFreq += tucking ? -250 : 650;
+            else if (game.vehicle === 'board') surfaceFreq -= 260;
+          }
+          targetQ = manualing ? (isBike ? 1.85 : 2.65) : v2 && game.vehicle === 'ski' && game.mode === 'ground' ? 1.9 : 1.2;
+
+          // v2 MTB freewheel ratchet: soft ticks that speed up with speed while rolling
+          if (v2 && isBike && game.mode === 'ground' && !game.boosting) {
+            this._ratchetT = (this._ratchetT || 0) - dt;
+            if (this._ratchetT <= 0) {
+              this._ratchetT = 1 / (8 + game.speed * 0.3);
+              this._tone(2600, 2400, 0.012, 'square', 0.025);
+            }
+          }
         }
       }
 
@@ -560,6 +577,25 @@ export class SynthAudio {
     this._tone(f * 1.5, f * 1.5, 0.18, 'sine', 0.18, 0.04);
   }
 
+  // Air tricks v2: a whoosh-tick per completed 180 / flip (the only rotation cue on iPhone, which has no haptics)
+  playTrickUnit(units = 1) {
+    const f = 620 + Math.min(8, units) * 70;
+    this._noise(0.07, 2400, 900, 'bandpass', 2.2, 0.12, 0);
+    this._tone(f, f * 1.18, 0.07, 'triangle', 0.16, 0.01);
+  }
+
+  // Air tricks v2: the rotation has stopped and the rider is spotting the landing
+  playTrickSpotted() {
+    this._tone(880, 1320, 0.09, 'sine', 0.14, 0);
+  }
+
+  // Air tricks v2: PERFECT landing sting
+  playLandPerfect(chain = 1) {
+    const f = 660 * Math.pow(1.06, Math.min(5, chain));
+    this._tone(f, f * 1.5, 0.18, 'triangle', 0.24, 0.02);
+    this._tone(f * 1.5, f * 2, 0.22, 'sine', 0.18, 0.07);
+  }
+
   playSwap(perfect = false) {
     this._tone(320, 640, 0.14, 'sawtooth', 0.24);
     if (perfect) {
@@ -663,6 +699,22 @@ export class SynthAudio {
   }
 
   // Subtle rhythmic ski/board butter slide hiss during sustained Manual/Butter!
+  /** v2: edge-to-edge transition click (board = soft low "chk", skis = crisp high click) */
+  playEdgeClick(vehicle = 'board', speed = 40) {
+    const s = Math.min(1, Math.max(0, (speed - 25) / 50));
+    if (vehicle === 'ski') {
+      this._noise(0.035, 2600 + s * 600, 1900, 'bandpass', 3.2, 0.11, 0);
+      this._tone(3200, 2800, 0.018, 'triangle', 0.05);
+    } else {
+      this._noise(0.06, 760 + s * 200, 380, 'bandpass', 1.8, 0.14, 0);
+    }
+  }
+
+  /** v2: ski tuck whoosh */
+  playTuck(on = true) {
+    if (on) this._noise(0.28, 420, 1800, 'lowpass', 0.9, 0.12, 0);
+  }
+
   playManualTick() {
     this._noise(0.065, 1650, 1250, 'bandpass', 2.8, 0.1, 0);
   }
