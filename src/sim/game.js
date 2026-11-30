@@ -1882,11 +1882,12 @@ export class ApexGame {
     let sol = solveBossLaunch(v, X, z.apex, H);
     if (!tier && b.gap) {
       // Too slow for the gap: a plain pop off the lip, and down you go
-      sol = { vy: Math.sqrt(2 * GRAVITY * z.apex), g: GRAVITY, apex: z.apex, T: 0 };
+      sol = { vy: Math.sqrt(2 * GRAVITY * z.apex), g: GRAVITY, apex: z.apex, T: 0, v };
     }
     this._launchAir(sol.vy, isPerfect, 'BOSS JUMP', false, null);
-    // Steep kick: forward speed traded for height in the air, given back on landing
-    this.speed = v;
+    // Steep kick: forward speed traded for height in the air, given back on landing. Arc-first:
+    // the solve may change the air speed so every vehicle flies the designed arc (AUDIT 3.3)
+    this.speed = sol.v;
     this.bossAir = { boss: b, tier, g: sol.g, ratio, perfect: isPerfect, cruise, T: sol.T || 2, apex: sol.apex, lipSpeed };
     this.emit('bossLaunch', { n: b.n, name: b.name, tier, ratio, perfect: isPerfect, apex: sol.apex, airT: sol.T });
   }

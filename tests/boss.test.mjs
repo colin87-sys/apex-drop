@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MountainTerrain } from '../src/sim/terrain.js';
-import { ApexGame } from '../src/sim/game.js';
-import { BOSS_SIZES, bossTierTargets, pickTier, solveBossLaunch } from '../src/sim/boss.js';
+import { BOSS_SIZES, FLOAT_MAX, FLOAT_MIN, bossTierTargets, pickTier, solveBossLaunch } from '../src/sim/boss.js';
+import { rideBoss } from './lib/boss-ride.mjs';
 import { GRAVITY } from '../src/sim/constants.js';
 
 test('boss: every jump is bigger than the one before (height, length and drop)', () => {
@@ -28,10 +28,46 @@ test('boss: tier picks from speed against own cruise, LEGEND and APEX need the p
 
 test('boss: float solve peaks at the apex and comes down on the target', () => {
   const v = 48;
-  const { vy, g, apex, T } = solveBossLaunch(v, 120, 8, 13);
-  assert.ok(g >= 0.4 * GRAVITY - 1e-9 && g <= GRAVITY + 1e-9);
+  const { vy, g, apex, T, v: va } = solveBossLaunch(v, 120, 8, 13);
+  assert.ok(g >= FLOAT_MIN * GRAVITY - 1e-9 && g <= FLOAT_MAX * GRAVITY + 1e-9);
   assert.ok(Math.abs(apex - 8) < 0.01);
   assert.ok(Math.abs(vy * T - 0.5 * g * T * T + 13) < 1e-6, 'lands 13 m below the line at x = 120');
+  assert.ok(Math.abs(va * T - 120) < 1e-6, 'air speed carries it to x = 120');
+  // Clamp bites (too fast, too slow): the arc is kept, the air speed changes (arc-first)
+  for (const vv of [400, 4]) {
+    const s = solveBossLaunch(vv, 120, 8, 13);
+    assert.ok(Math.abs(s.apex - 8) < 1e-9 && Math.abs((s.vy * s.vy) / (2 * s.g) - 8) < 1e-6, `v ${vv}: apex kept`);
+    assert.ok(Math.abs(s.vy * s.T - 0.5 * s.g * s.T * s.T + 13) < 1e-6, `v ${vv}: still lands on the drop`);
+    assert.ok(Math.abs(s.v * s.T - 120) < 1e-6, `v ${vv}: and on x`);
+  }
+});
+
+const BUILT = [1, 2, 4, 5, 6, 8, 9, 10, 12];
+const TIER_RIDES = [['ROOKIE', 0.97, false], ['PRO', 1.04, false], ['LEGEND', 1.12, true]];
+
+test('boss: arc-first, every vehicle flies the tier\'s designed apex (within 0.5 m)', () => {
+  for (const n of BUILT) {
+    const rides = n === 12 ? [...TIER_RIDES, ['APEX', 1.2, true]] : TIER_RIDES;
+    for (const [tier, ratio, pop] of rides) {
+      for (const vehicle of ['board', 'ski', 'bike']) {
+        const r = rideBoss(vehicle, n, ratio, pop);
+        const want = r.boss.zones[tier].apex;
+        assert.ok(Math.abs(r.apex - want) < 0.5, `#${n} ${tier} ${vehicle}: apex ${r.apex.toFixed(2)} vs ${want.toFixed(2)}`);
+      }
+    }
+  }
+});
+
+test('boss: air time across vehicles differs by at most sqrt(FLOAT_MAX / FLOAT_MIN)', () => {
+  const lim = Math.sqrt(FLOAT_MAX / FLOAT_MIN) + 0.03; // + a tick or two of sampling
+  for (const n of BUILT) {
+    const rides = n === 12 ? [...TIER_RIDES, ['APEX', 1.2, true]] : TIER_RIDES;
+    for (const [tier, ratio, pop] of rides) {
+      const ts = ['board', 'ski', 'bike'].map((v) => rideBoss(v, n, ratio, pop).Tf);
+      const k = Math.max(...ts) / Math.min(...ts);
+      assert.ok(k <= lim, `#${n} ${tier}: air ${ts.map((x) => x.toFixed(2)).join('/')} s, ratio ${k.toFixed(2)}`);
+    }
+  }
 });
 
 test('boss: flag off leaves the course exactly as it was', () => {
@@ -68,24 +104,6 @@ test('boss: gap jumps can be failed, and short means you go in', () => {
     assert.ok(r.last && r.last.fell, `#${n} too slow falls in`);
   }
 });
-
-/** Ride straight into boss n at a fixed speed ratio; returns the landing result. */
-function rideBoss(vehicle, n, ratio, pop) {
-  const g = new ApexGame({ seed: 1337, vehicle, boss: true, massDrop: false, packSize: 5 });
-  let b = null;
-  for (let lap = 0; lap < 3 && !b; lap++) b = g.terrain.planner.plan(lap).bossJumps.find((x) => x.n === n);
-  g.s = b.lipS - 70;
-  g.u = 0;
-  g.h = 0;
-  g.mode = 'ground';
-  for (let i = 0; i < 60 * 15 && !g.lastBoss; i++) {
-    if (g.mode === 'ground' && g.bossGauge) g.speed = g.bossGauge.cruise * ratio;
-    if (pop && g.bossGauge && g.bossGauge.toLip < 9) g.popBufferT = 0.3;
-    g.step(1 / 60, {});
-    g.consumeEvents();
-  }
-  return { last: g.lastBoss, speed: g.speed, cruise: g.bossAir?.cruise };
-}
 
 test('boss: each tier lands in its own zone, on every ground vehicle', () => {
   for (const vehicle of ['board', 'ski', 'bike']) {

@@ -254,12 +254,12 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
       const s = b.lipS + x;
       const i = Math.round((s - s0) / LINE_STEP);
       if (i < 0 || i >= n) continue;
-      const t = x / v;
+      const t = x / sol.v;
       y[i] = Math.max(terrain.groundY(s, 0), y0 + g0 * x + sol.vy * t - 0.5 * sol.g * t * t);
       u[i] = 0;
       mode[i] = MODE_AIR;
     }
-    bossFlights.push({ boss: b, tier, T: sol.T, g: sol.g, apex: sol.apex, s0: b.lipS, s1: b.lipS + X, speed: v });
+    bossFlights.push({ boss: b, tier, T: sol.T, g: sol.g, apex: sol.apex, s0: b.lipS, s1: b.lipS + X, speed: sol.v });
   }
 
   // The Rift: the wingsuit glide line RIFT_PHASE1.glide metres above the corridor floor,

@@ -222,11 +222,11 @@ export class BossScenery {
     const H = y0 + t0.baseYSlope(b.lipS) * R.x - t0.groundY(b.lipS + R.x, 0);
     const sol = solveBossLaunch(v, R.x, R.apex, H);
     const arc = (x) => {
-      const t = x / v;
+      const t = x / sol.v;
       return sol.vy * t - 0.5 * sol.g * t * t;
     };
     // frac 'apex': under the ROOKIE apex, where the landmark can stand tallest
-    let x = frac === 'apex' ? Math.min(R.x0 - 25, (v * sol.vy) / sol.g) : Math.min(maxX, Math.max(22, R.x0 * frac));
+    let x = frac === 'apex' ? Math.min(R.x0 - 25, (sol.v * sol.vy) / sol.g) : Math.min(maxX, Math.max(22, R.x0 * frac));
     if (b.gap) x = Math.min(b.gap.x1 - 12, Math.max(b.gap.x0 + 12, x));
     return { x, top: arc(x) - HERO_CLEAR, arc };
   }
@@ -247,7 +247,7 @@ export class BossScenery {
     const H = y0 + t0.baseYSlope(b.lipS) * z.x - t0.groundY(b.lipS + z.x, 0);
     const sol = solveBossLaunch(v, z.x, z.apex, H);
     return (x) => {
-      const t = x / v;
+      const t = x / sol.v;
       return sol.vy * t - 0.5 * sol.g * t * t;
     };
   }

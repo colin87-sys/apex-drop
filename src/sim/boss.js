@@ -95,7 +95,7 @@ export function bossPerchTop(b, t) {
   const sl = t.baseYSlope(b.lipS);
   const v = 40;
   const sol = solveBossLaunch(v, z.x, z.apex, y0 + sl * z.x - t.groundY(b.lipS + z.x, 0));
-  const tt = px / v;
+  const tt = px / sol.v;
   return y0 + sl * px + sol.vy * tt - 0.5 * sol.g * tt * tt;
 }
 
@@ -193,23 +193,22 @@ export function tierAtX(boss, x) {
  * x = X past the lip, where the ground is `drop` metres below the line. Closed form for constant
  * gravity g' (no fall multiplier, no extra downforce, speed held through the flight):
  *   w^2 = 2 g' A,  w T - g' T^2 / 2 = -H,  T = X / v   =>   sqrt(g') = (sqrt(2A) + sqrt(2(A + H))) / T
- * g' is clamped to [FLOAT_MIN, FLOAT_MAX] x GRAVITY; when the clamp bites, w is re-solved from the
- * touchdown condition alone, so the rider still lands on X with a slightly different apex.
- * Returns { vy, g, apex, T }.
+ * g' is clamped to [FLOAT_MIN, FLOAT_MAX] x GRAVITY. When the clamp bites the arc is kept
+ * ("arc-first", AUDIT 3.3): the apex and the touchdown stay as designed and the air time T, and
+ * so the forward air speed v = X / T, change instead. Every vehicle then flies the same arc in x,
+ * which is what the hero landmark, the perch and the gauge are built on.
+ * Returns { vy, g, apex, T, v } (v is the forward speed to fly at).
  */
 export function solveBossLaunch(v, X, apex, drop) {
-  const T = X / Math.max(1, v);
-  const A0 = Math.max(0.5, apex);
-  const H = drop;
-  let g = ((Math.sqrt(2 * A0) + Math.sqrt(2 * Math.max(0, A0 + H))) / T) ** 2;
+  const A = Math.max(0.5, apex);
+  const q = Math.sqrt(2 * A) + Math.sqrt(2 * Math.max(0, A + drop));
+  let T = X / Math.max(1, v);
+  let g = (q / T) ** 2;
   const gMin = FLOAT_MIN * GRAVITY;
   const gMax = FLOAT_MAX * GRAVITY;
-  let w = Math.sqrt(2 * g * A0);
   if (g < gMin || g > gMax) {
     g = Math.min(gMax, Math.max(gMin, g));
-    // w T - g T^2 / 2 = -H  =>  w = (g T^2 / 2 - H) / T
-    w = (g * T * T * 0.5 - H) / T;
+    T = q / Math.sqrt(g); // keep the arc, change the air time
   }
-  const A = w > 0 ? (w * w) / (2 * g) : 0;
-  return { vy: w, g, apex: A, T };
+  return { vy: Math.sqrt(2 * g * A), g, apex: A, T, v: X / T };
 }
