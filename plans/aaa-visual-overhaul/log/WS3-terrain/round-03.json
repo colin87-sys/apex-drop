@@ -1,0 +1,245 @@
+{
+  "round": 3,
+  "gate": "pass",
+  "commit": "7ed4506",
+  "weighted": 3.82,
+  "confirm": null,
+  "scores": {
+    "shape": 3.5,
+    "colour": 4.5,
+    "lighting": 4,
+    "materials": 3.5,
+    "richness": 3.5,
+    "atmosphere": 4.5,
+    "polish": 2.5,
+    "gameplayRead": 4.5
+  },
+  "verdict": "LOSE",
+  "forcedChoice": "target clearly better",
+  "oneLine": "The skies and a few new tags are moving in the right direction, but the terrain still reads as cheap: the kicker is a moire plaid, the spray is eyeballs, the pickups are bare pyramids and the snow and dirt are near-empty planes, so this is a clear LOSE.",
+  "compare": "{\"target_snowboard_resort/snow_surface_shadows\":{\"deltaE8\":30.15,\"histDist\":1.515,\"edgeRatio\":0.275},\"target_mtb_canyon/trail_dirt_jumps\":{\"deltaE8\":45.9,\"histDist\":1.374,\"edgeRatio\":0.341},\"target_mtb_canyon/canyon_vista_river\":{\"deltaE8\":62.29,\"histDist\":1.088,\"edgeRatio\":0.979},\"target_slopestyle_sunset/kicker_deck_foreground\":{\"deltaE8\":44.98,\"histDist\":0.959,\"edgeRatio\":3.523},\"target_slopestyle_sunset/alpenglow_massif_glacier\":{\"deltaE8\":51.23,\"histDist\":1.014,\"edgeRatio\":1.446},\"target_wingsuit_ice/abyss_fog\":{\"deltaE8\":81.63,\"histDist\":0.835,\"edgeRatio\":1.473}}",
+  "budget": {
+    "high": 86,
+    "medium": 71
+  },
+  "build": "Set aaa/best/ws3-terrain to f97f2f5 and merged aaa/best/ws1-sky and aaa/best/ws4-course; ws2-light was already merged, and there were no conflicts.\nGround graffiti (r2-5): the terrain shader now samples WS4's course graffiti atlas, the same texture the course uses, so no texture, draw or program is added. It scatters splats, crown tags, zig-zags, bursts and stickers on the snow, and black stencil chevrons and arrows on the dirt. There is one decal at most per 32x15 m cell and one textureGrad fetch per fragment; decals are sparser on the racing line, and the low tier gets fewer.\nSnow (r2-4): painted shadow patches push some ground into the lavender mid band, with a deep halftone core off the lane. Also added: a warm pink-white base, deep-navy slashes in clusters of 3-5, wavy carve tracks across the fall line, a second shorter lavender stroke field and dry-brush gaps near the camera.\nDirt (r2-6): hard red-orange bands with wavy edges along the trail sides, red-orange patches, ruts that are thinner, show more often and sit in shadow (purple halftone), and bigger, denser pebbles.\nShadow edge (r2-11): the brush amplitude on the shadow edge no longer shrinks at a low sun, so the sunset slope seam is now broken and painted. Chasm ice and rock (r2-9): the cell-border ink net is gone, replaced by vertical crack strokes of varied weight with cyan lips and a cyan rim band at the wall tops.\nFar mountains: a new hard gold alpenglow band (strongest at sunset, weaker on alpine snow, cyan on chasm snow) and ochre-gold canyon mesa tops (r2-8 / r2-7). Canyon terrain haze is halved. npm test passes (78/78), the budget gate passes and the low tier renders.",
+  "images": "/home/user/aaa-rounds/WS3-terrain/round-03/manifest.json",
+  "critic": {
+    "piece": "WS3-terrain",
+    "round": 3,
+    "scores": {
+      "shape": 3.5,
+      "colour": 4.5,
+      "lighting": 4,
+      "materials": 3.5,
+      "richness": 3.5,
+      "atmosphere": 4.5,
+      "polish": 2.5,
+      "gameplayRead": 4.5
+    },
+    "weighted": 3.82,
+    "forcedChoice": "target clearly better",
+    "verdict": "LOSE",
+    "lastDefects": [
+      {
+        "id": "r2-1",
+        "status": "not fixed",
+        "note": "The kicker crop is now a full-frame orange-brown diagonal plaid moire with one white streak. There is no deck, edge, lip, chevron, tag or sticker to read. The colour is burnt orange, not lane yellow, and the moire makes it worse than last round."
+      },
+      {
+        "id": "r2-2",
+        "status": "not fixed",
+        "note": "The pickups now have ink outlines and a halftone fill, but they are still raw octahedra and pyramids. A yellow, pink and red pyramid still covers the right half of the canyon vista. The snow crop has a red, blue and gold diamond and a hollow cream diamond. G-sunset-c centre still has orange diamonds, and the abyss has two cyan diamonds."
+      },
+      {
+        "id": "r2-3",
+        "status": "not fixed",
+        "note": "Snow spray is still white or pink spheres with a navy dot (eyeballs) in G-alpine-a, G-chasm-c and G-sunset-c. Dust is still tan beach balls in G-canyon-b and trail_dirt_jumps top left."
+      },
+      {
+        "id": "r2-4",
+        "status": "partly",
+        "note": "In gameplay the snow now has bolder periwinkle shadow strokes and some halftone. The hero snow crop is still about 70% blank pale lilac with soft lavender wedges and one royal-blue hairline. It still reads as an empty rectangle at thumbnail size."
+      },
+      {
+        "id": "r2-5",
+        "status": "partly",
+        "note": "There is now a drip tag on the G-alpine-a block, a star roundel on the G-sunset-c slope, pink splats in G-chasm-c and G-alpine-a, a yellow arrow decal in G-canyon-b and drips on the glacier. The snow, dirt and kicker hero crops still have none."
+      },
+      {
+        "id": "r2-6",
+        "status": "partly",
+        "note": "G-canyon-b now has purple rut bands and some oval markings. The hero dirt crop is unchanged: one flat orange, soft darker wedges and two white hairlines, with no ruts, rocks, berm lip or cel band."
+      },
+      {
+        "id": "r2-7",
+        "status": "not fixed",
+        "note": "The mesas are still soft pink and red blobs with halftone patches and striped slabs in a pink haze. The G-canyon-b horizon is still extruded boxes. There are still no cliff faces or ledges."
+      },
+      {
+        "id": "r2-8",
+        "status": "partly",
+        "note": "The foreground wedge is now orange with a crosshatch and a black jagged mark. The glacier now has pink drips. The peaks are still flat purple with only a faint orange smear and no gold rim light or painted strokes."
+      },
+      {
+        "id": "r2-9",
+        "status": "not fixed",
+        "note": "The abyss walls have gained some vertical ink strokes but are still one indigo under one even halftone. In G-chasm-c the left wall is still big flat cyan planes with a stepped base, and the right wall is still a flat indigo sheet."
+      },
+      {
+        "id": "r2-10",
+        "status": "not fixed",
+        "note": "Two flat cyan diamonds still float in the centre. The corner cones now have a blue halftone and ink, but they are still bare spike cones."
+      },
+      {
+        "id": "r2-11",
+        "status": "partly",
+        "note": "The G-alpine-a block now carries a graffiti drip tag, but it is still a plain box filling the right fifth. The G-sunset-c violet left half still meets the pink right half along a hard seam in the lane."
+      },
+      {
+        "id": "r2-12",
+        "status": "fixed",
+        "note": "The maroon gate post is no longer in the canyon crop."
+      },
+      {
+        "id": "r2-13",
+        "status": "not fixed",
+        "note": "The horizon is still a thin, uniform ink line. A dotted row still floats at horizon height on the left of G-chasm-c."
+      }
+    ],
+    "defects": [
+      {
+        "id": "r3-1",
+        "severity": "blocker",
+        "where": "kicker_deck_foreground, the whole frame",
+        "seenIn": "hero",
+        "what": "The kicker surface renders as a full-frame diagonal plaid moire: the halftone screen aliases against itself in burnt orange and brown. Apart from one white streak there is no form, edge, lip, ink line or graphic. It looks like a broken texture.",
+        "targetHas": "A yellow deck with a white-pink painted top band, a hard ink edge, big black dripping chevrons, a pink crown tag, an X sticker and a purple halftone shadow on the side wall.",
+        "fix": "Kill the double halftone or moire on the kicker. Give it a flat lane-yellow base with one hard cel band and a single coarse halftone in the shadow only, then add the chevron and tag decal."
+      },
+      {
+        "id": "r3-2",
+        "severity": "blocker",
+        "where": "canyon_vista_river right half (pyramid); snow_surface_shadows top left and right (diamonds); abyss_fog centre (cyan diamonds); G-sunset-c centre",
+        "seenIn": "hero and gameplay",
+        "what": "Pickups are still bare platonic solids. The canyon pyramid covers half the vista, and loose diamonds float over blank snow and fog. Adding ink and halftone has not made them designed objects.",
+        "targetHas": "No floating primitives. Every collectable or prop is a designed object: bevelled, decaled and silhouetted.",
+        "fix": "Replace the octahedron and pyramid with a designed pickup, such as a spray can, token or star badge with a bevel and graphic. Cap its screen size so it can never cover the vista."
+      },
+      {
+        "id": "r3-3",
+        "severity": "blocker",
+        "where": "Spray and dust behind every rider: G-alpine-a, G-chasm-c and G-sunset-c lower centre; G-canyon-b around the rider; trail_dirt_jumps top left",
+        "seenIn": "gameplay and hero",
+        "what": "Snow spray is still chains of spheres with one navy dot, so they read as rolling eyeballs. Dust is still smooth tan beach balls. They are the largest and cheapest-looking foreground shapes on screen.",
+        "targetHas": "Inked cumulus dust clouds with scalloped silhouettes, an orange-to-purple cel band and halftone in the shadow, plus spiky spray streaks.",
+        "fix": "Replace the sphere particles with camera-facing scalloped cloud cards that have an ink rim, a two-tone cel band and halftone shadow, and add jagged spray-flick cards."
+      },
+      {
+        "id": "r3-4",
+        "severity": "major",
+        "where": "snow_surface_shadows, the whole snow plane",
+        "seenIn": "hero",
+        "what": "The snow is still mostly blank pale lilac with soft, blurred lavender wedges and one thin royal-blue line. The value range is narrow, there are no hard dark navy shadow strokes, and there is no paint.",
+        "targetHas": "Dense directional brush strokes in three values from pale to deep navy, sharp-edged shadow streaks, grainy texture, and a huge pink paint splat and a yellow splat on the snow.",
+        "fix": "Add a deep navy, hard-edged stroke layer and grain to the snow shader, and scatter large paint-splat decals across the run."
+      },
+      {
+        "id": "r3-5",
+        "severity": "major",
+        "where": "trail_dirt_jumps, the trail surface",
+        "seenIn": "hero",
+        "what": "The dirt is one bright orange plane with soft darker wedges, two white hairlines and cyan puddle blobs. It has no ruts, rocks, berm lip, cel band or texture.",
+        "targetHas": "Carved tyre grooves with white highlight strokes, rocky berm edges, purple halftone shadows and textured, varied orange.",
+        "fix": "Paint rut grooves with a hard purple shadow side and a pale lip highlight, and add a coarse halftone to the dirt's shadow band."
+      },
+      {
+        "id": "r3-6",
+        "severity": "major",
+        "where": "canyon_vista_river mesas; G-canyon-b horizon",
+        "seenIn": "hero and gameplay",
+        "what": "The mesas are uninked pink blobs and striped rectangular slabs in a pink haze. The horizon reads as extruded boxes. There are no cliff faces, ledges or strata cracks, and the crop has no sky.",
+        "targetHas": "Layered butte and mesa forms with vertical cliff faces, horizontal gold-lit ledges, purple-shadowed cracks, ink edges and a blue sky with cumulus.",
+        "fix": "Model stepped mesa silhouettes with a lit gold top plane, a red cliff face and purple cracks under a hard ink rim, and lower the pink haze."
+      },
+      {
+        "id": "r3-7",
+        "severity": "major",
+        "where": "G-sunset-c, left half of the slope",
+        "seenIn": "gameplay",
+        "what": "The left half of the run is a saturated violet sheet that meets pale pink along a hard seam through the lane. It reads as a broken shadow volume.",
+        "targetHas": "Warm sunset-lit snow with purple cast shadows that follow the forms.",
+        "fix": "Fix the shadow and light boundary so the shadow follows the terrain relief, or blend the band edge with a halftone ramp."
+      },
+      {
+        "id": "r3-8",
+        "severity": "major",
+        "where": "alpenglow_massif_glacier, the peaks and foreground wedge",
+        "seenIn": "hero",
+        "what": "The peaks are flat purple with only a faint orange smear and no gold alpenglow rim. The foreground orange crosshatch wedge carries a black jagged shape that reads as a hole or tear, not a tag.",
+        "targetHas": "Purple massif with bold gold and orange brush strokes, hot rim highlights on the ridgelines and fine textured hatching.",
+        "fix": "Add a gold rim and brush-stroke band on the sun-facing ridge planes, and replace the black jag with a readable stencil or tag."
+      },
+      {
+        "id": "r3-9",
+        "severity": "major",
+        "where": "abyss_fog chasm walls and the corner cones; G-chasm-c side walls",
+        "seenIn": "hero and gameplay",
+        "what": "The walls are one indigo with even halftone and sparse vertical ink. The corner spikes are plain cones. In G-chasm-c the left ice wall is large flat cyan planes with a stair-stepped edge.",
+        "targetHas": "Faceted blue ice pillars with lit cyan faces, deep blue shadows, vertical crack lines and depth fade into pink cloud.",
+        "fix": "Add per-facet value variation and a cyan rim to the walls, break the even halftone with distance fade, and replace the cones with faceted ice shards."
+      },
+      {
+        "id": "r3-10",
+        "severity": "major",
+        "where": "Hero crops of snow, dirt and kicker",
+        "seenIn": "hero",
+        "what": "Graffiti language is still missing from the hero surfaces. The few tags that exist only show up in gameplay frames.",
+        "targetHas": "Splats, chevrons, crowns, X stickers and drips on every hero surface.",
+        "fix": "Add a terrain decal pass that places splat and stencil decals on the snow, dirt and kicker with a guaranteed density near the lane."
+      },
+      {
+        "id": "r3-11",
+        "severity": "minor",
+        "where": "canyon_vista_river left middle (blue crystal spikes) and scattered black diamond specks; G-canyon-b gold oval rings on the trail",
+        "seenIn": "hero and gameplay",
+        "what": "Blue ice-like crystal spikes sit in a desert canyon. Tiny black diamonds float over the vista. Gold ovals on the trail read as hovering coins.",
+        "targetHas": "No foreign props or floating specks in the vista.",
+        "fix": "Remove the ice spikes and floating specks from the canyon biome, and lay the trail ovals flat or replace them with rut marks."
+      },
+      {
+        "id": "r3-12",
+        "severity": "minor",
+        "where": "G-alpine-a left edge lime slab and right block; G-sunset-c blue cone tree",
+        "seenIn": "gameplay",
+        "what": "A flat lime slab clips the left edge. The right block is still a plain box shape under its tag. The tree is a blue cone stack.",
+        "targetHas": "Bevelled, inked props with designed silhouettes.",
+        "fix": "Bevel and ink the blocks and give the trees a stylised layered silhouette with an ink rim."
+      },
+      {
+        "id": "r3-13",
+        "severity": "minor",
+        "where": "Horizon silhouettes in all gameplay frames; G-chasm-c left at horizon height",
+        "seenIn": "gameplay",
+        "what": "The terrain-to-sky edge is a thin, uniform ink line, and a dotted row of tiny artefacts still floats on the left of G-chasm-c.",
+        "targetHas": "Varied, tapered ink weight that is heavier on near silhouettes.",
+        "fix": "Vary the outline width with depth and curvature, and remove the floating dot row."
+      },
+      {
+        "id": "r3-14",
+        "severity": "minor",
+        "where": "alpenglow_massif_glacier, the glacier band",
+        "seenIn": "hero",
+        "what": "The glacier is a flat magenta slab with uniform pink drip rectangles under a straight hard edge. It reads as a stripe pattern, not ice or paint.",
+        "targetHas": "Crowd, flags and gantry in front of a textured massif. Any ice is painted with cel bands.",
+        "fix": "Break the glacier edge into an irregular form and vary the drip length and width with ink-outlined tips."
+      }
+    ],
+    "fixFirst": [
+      "r3-1",
+      "r3-3",
+      "r3-2"
+    ],
+    "oneLine": "The skies and a few new tags are moving in the right direction, but the terrain still reads as cheap: the kicker is a moire plaid, the spray is eyeballs, the pickups are bare pyramids and the snow and dirt are near-empty planes, so this is a clear LOSE."
+  }
+}

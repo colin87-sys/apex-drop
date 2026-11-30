@@ -1,0 +1,243 @@
+{
+  "_doc": "Hard per-frame budgets for the new renderer. Worst case = 63 remote riders in view at the densest fork of each biome. 'drawCalls' is counted at the WebGL layer across ALL passes (shadow cascades + main + post), as tools/visual/baseline-measure.mjs does. A round that breaks any number here fails before the critic sees it.",
+  "baseline_measured": {
+    "drawCalls": [
+      744,
+      1793
+    ],
+    "triangles": [
+      78000,
+      108000
+    ],
+    "sceneMeshes": [
+      849,
+      1801
+    ],
+    "shadowCasters": [
+      470,
+      1356
+    ],
+    "materials": [
+      107,
+      142
+    ]
+  },
+  "tiers": {
+    "high": {
+      "who": "desktop default",
+      "drawCalls": 200,
+      "triangles": 1500000,
+      "shadowCascades": 3,
+      "textureMemoryMB": 200,
+      "geometryMemoryMB": 60,
+      "shaderPrograms": 40,
+      "fullScreenPassesFullResEquivalent": 3.0,
+      "cpuFrameWorkMsP95": 4.0,
+      "gpuFrameMsP95": 9.0,
+      "framesOver16_7msPct": 1.0
+    },
+    "medium": {
+      "who": "mobile default, weak desktop",
+      "drawCalls": 140,
+      "triangles": 700000,
+      "shadowCascades": 2,
+      "textureMemoryMB": 96,
+      "geometryMemoryMB": 40,
+      "shaderPrograms": 32,
+      "fullScreenPassesFullResEquivalent": 1.75,
+      "cpuFrameWorkMsP95": 6.0,
+      "gpuFrameMsP95": null,
+      "framesOver16_7msPct": 2.0
+    },
+    "low": {
+      "who": "safety floor the auto-scaler can drop to",
+      "drawCalls": 100,
+      "triangles": 350000,
+      "shadowCascades": 1,
+      "textureMemoryMB": 64,
+      "geometryMemoryMB": 30,
+      "shaderPrograms": 24,
+      "fullScreenPassesFullResEquivalent": 1.25,
+      "cpuFrameWorkMsP95": 6.0,
+      "gpuFrameMsP95": null,
+      "framesOver16_7msPct": 2.0
+    }
+  },
+  "categories_high": {
+    "_doc": "Planned split of the 200-call cap on the high tier. [main pass, shadow passes summed over cascades, triangles in thousands]. Every renderable carries userData.budget = one of these keys so the harness can attribute calls.",
+    "sky": {
+      "main": 4,
+      "shadow": 0,
+      "trisK": 15
+    },
+    "vista": {
+      "main": 4,
+      "shadow": 0,
+      "trisK": 120
+    },
+    "terrainShell": {
+      "main": 6,
+      "shadow": 0,
+      "trisK": 150
+    },
+    "track": {
+      "main": 4,
+      "shadow": 0,
+      "trisK": 60
+    },
+    "scenery": {
+      "main": 30,
+      "shadow": 16,
+      "trisK": 500
+    },
+    "course": {
+      "main": 18,
+      "shadow": 8,
+      "trisK": 120
+    },
+    "localRider": {
+      "main": 10,
+      "shadow": 3,
+      "trisK": 80
+    },
+    "remoteRiders": {
+      "main": 22,
+      "shadow": 5,
+      "trisK": 200
+    },
+    "fx": {
+      "main": 10,
+      "shadow": 0,
+      "trisK": 40
+    },
+    "post": {
+      "main": 13,
+      "shadow": 0,
+      "trisK": 0
+    },
+    "reserve": {
+      "main": 8,
+      "shadow": 3,
+      "trisK": 65
+    },
+    "_planned_total": {
+      "main": 129,
+      "shadow": 35,
+      "all": 164,
+      "cap": 200
+    }
+  },
+  "categories_medium": {
+    "sky": {
+      "main": 3,
+      "shadow": 0
+    },
+    "vista": {
+      "main": 3,
+      "shadow": 0
+    },
+    "terrainShell": {
+      "main": 4,
+      "shadow": 0
+    },
+    "track": {
+      "main": 3,
+      "shadow": 0
+    },
+    "scenery": {
+      "main": 20,
+      "shadow": 8
+    },
+    "course": {
+      "main": 14,
+      "shadow": 4
+    },
+    "localRider": {
+      "main": 6,
+      "shadow": 2
+    },
+    "remoteRiders": {
+      "main": 14,
+      "shadow": 0
+    },
+    "fx": {
+      "main": 8,
+      "shadow": 0
+    },
+    "post": {
+      "main": 6,
+      "shadow": 0
+    },
+    "reserve": {
+      "main": 6,
+      "shadow": 2
+    },
+    "_planned_total": {
+      "main": 87,
+      "shadow": 16,
+      "all": 103,
+      "cap": 140
+    }
+  },
+  "remoteRiders": {
+    "count": 63,
+    "tiers": [
+      {
+        "id": "T1-hero",
+        "max": 6,
+        "range_m": [
+          0,
+          45
+        ],
+        "drawsEach": 2,
+        "trisEach": 15000,
+        "lod": "LOD1, about 20-25% of the source mesh",
+        "shadow": "real, cascade 0 only, inside 25 m; blob beyond"
+      },
+      {
+        "id": "T2-pack",
+        "max": 57,
+        "range_m": [
+          0,
+          220
+        ],
+        "drawsTotal": 2,
+        "drawsTotalFallback": 4,
+        "trisEach": 1500,
+        "lod": "LOD2, about 2-3% of the source mesh",
+        "shadow": "instanced blob"
+      },
+      {
+        "id": "T3-impostor",
+        "max": 57,
+        "range_m": [
+          220,
+          600
+        ],
+        "drawsTotal": 1,
+        "trisEach": 2,
+        "shadow": "none"
+      }
+    ],
+    "shared": {
+      "nameplates": 1,
+      "markers": 1,
+      "blobShadows": 1
+    },
+    "cpuMsFor63": 0.6,
+    "perFrameAllocations": 0,
+    "fxEmitters": "nearest 12 riders only, shared particle buffers, 0 extra draw calls",
+    "sourceAssets": "PR #2 models: full outfit 35-45k tris, vehicle 13-33k tris, so one full-detail rider is 50-78k tris. 63 of those would be 3-5M triangles, so full detail is for the local player only."
+  },
+  "banned": [
+    "MeshPhysicalMaterial.transmission / any refraction or reflection render pass (planar reflector, SSR, cube camera per frame)",
+    "point lights and spot lights (one directional sun + hemisphere + baked IBL only; everything else is emissive + bloom)",
+    "skinned meshes for remote riders or crowds",
+    "per-frame geometry rebuilds (computeVertexNormals or attribute rewrites every frame)",
+    "more than 3 non-instanced copies of the same prop",
+    "alpha-blended (sorted transparent) foliage; use alpha test + alpha-to-coverage",
+    "textures above 2048 px on a side (vista panorama strips may be 4096 x 1024)",
+    "per-frame canvas texture uploads",
+    "any change under src/sim, src/net, src/input, src/audio, src/meta, src/ui without the lead's sign-off"
+  ]
+}

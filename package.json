@@ -12,7 +12,11 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4173",
     "preview:dev": "vite --config tools/level-preview/vite.config.js",
-    "preview:build": "vite build --config tools/level-preview/vite.config.js"
+    "preview:build": "vite build --config tools/level-preview/vite.config.js",
+    "shots": "node tools/visual/shots.mjs",
+    "budget": "node tools/visual/budget.mjs",
+    "compare": "python3 tools/visual/compare.py",
+    "contact": "node tools/visual/contact.mjs"
   },
   "keywords": [],
   "type": "module",
