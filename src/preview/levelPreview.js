@@ -57,9 +57,14 @@ async function loadBossJumps() {
 // ---------- URL state ----------
 // ?boss=1 previews the built boss jumps (plans/boss-jumps) on the real course
 // (test builds can default it on with VITE_BOSS_DEFAULT=1)
+// ?flight=1 previews the flight biome (plans/flight-paths); flight implies boss
+const FLIGHT_BUILD = (() => {
+  const q = new URLSearchParams(location.search).get('flight');
+  return q ? q === '1' : import.meta.env?.VITE_FLIGHT_DEFAULT === '1';
+})();
 const BOSS_BUILD = (() => {
   const q = new URLSearchParams(location.search).get('boss');
-  return q ? q === '1' : import.meta.env?.VITE_BOSS_DEFAULT === '1';
+  return FLIGHT_BUILD || (q ? q === '1' : import.meta.env?.VITE_BOSS_DEFAULT === '1');
 })();
 
 /**
@@ -229,9 +234,9 @@ function range() {
 }
 
 function pacingPerMetre(seed) {
-  const r = analyzePacing(seed, RACE_LAPS, { boss: BOSS_BUILD });
+  const r = analyzePacing(seed, RACE_LAPS, { boss: BOSS_BUILD, flight: FLIGHT_BUILD });
   const total = Math.ceil(courseLayout(BOSS_BUILD).lapStart(RACE_LAPS));
-  const T = pacingTimeline(new MountainTerrain(seed, { boss: BOSS_BUILD }), total);
+  const T = pacingTimeline(new MountainTerrain(seed, { boss: BOSS_BUILD, flight: FLIGHT_BUILD }), total);
   const I = new Float32Array(total + 1);
   for (let s = 0; s <= total; s++) I[s] = r.curve[Math.min(r.curve.length - 1, Math.round(T[s] * r.hz))] || 0;
   return { I, stats: r };
@@ -261,7 +266,7 @@ async function buildCourse(seed) {
   $('#pv-loading').hidden = false;
   await new Promise((r) => setTimeout(r, 30));
   state.seed = seed;
-  terrain = new MountainTerrain(seed, { boss: BOSS_BUILD });
+  terrain = new MountainTerrain(seed, { boss: BOSS_BUILD, flight: FLIGHT_BUILD });
   view.terrain = terrain;
   course = new PreviewCourse(terrain);
   view.course = course;

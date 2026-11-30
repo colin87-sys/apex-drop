@@ -8,6 +8,7 @@
 
 import { BIOMES, TRACK } from './constants.js';
 import { BIOME_DESIGN } from './grammar.js';
+import { flightFor } from './flight.js';
 import { BOSS_FINALE_WINDUP_S, BOSS_KICKER, BOSS_RUN_S, BOSS_WINDUP_S, bossNumber, bossPerchExtra, bossTierTargets, isFinale } from './boss.js';
 
 const BL = TRACK.biomeLength;
@@ -28,7 +29,9 @@ export function bossFootprintM(n, v, lap) {
 
 export class CourseLayout {
   constructor(opts = {}) {
-    this.boss = !!opts.boss;
+    // flight (plans/flight-paths, behind ?flight=1) turns boss on and replaces the chasm biome
+    this.flight = !!opts.flight;
+    this.boss = !!opts.boss || this.flight;
     // Biome lengths for laps 0, 1 and 2 (lap 2's repeat from then on)
     this.lens = [];
     for (let lap = 0; lap < 3; lap++) {
@@ -36,7 +39,9 @@ export class CourseLayout {
       for (let b = 0; b < NB; b++) {
         const n = this.boss ? bossNumber(lap, b) : 0;
         const extra = n ? Math.ceil(bossFootprintM(n, BIOME_DESIGN[BIOMES[b].id].designSpeed, lap)) : 0;
-        row.push(BL + extra);
+        // flight: the chasm biome is the flight biome, as long as its design
+        if (this.flight && BIOMES[b].id === 'chasm') row.push(flightFor(lap).biomeLen);
+        else row.push(BL + extra);
       }
       this.lens.push(row);
     }
@@ -94,10 +99,10 @@ export class CourseLayout {
   }
 }
 
-/** Shared layouts (the flag only has two values). */
+/** Shared layouts (one per flag combination; flight implies boss). */
 const LAYOUTS = new Map();
-export function courseLayout(boss = false) {
-  const k = !!boss;
-  if (!LAYOUTS.has(k)) LAYOUTS.set(k, new CourseLayout({ boss: k }));
+export function courseLayout(boss = false, flight = false) {
+  const k = flight ? 'flight' : !!boss;
+  if (!LAYOUTS.has(k)) LAYOUTS.set(k, new CourseLayout({ boss: !!boss || !!flight, flight: !!flight }));
   return LAYOUTS.get(k);
 }

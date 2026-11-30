@@ -3,21 +3,28 @@
 import { BIOMES, TRACK, ZONES } from './constants.js';
 import { CoursePlanner, RIFT_PHASE1, riftAt, riftLineAt, riftWall } from './planner.js';
 import { sampleCentre } from './centreline.js';
+import { FLIGHT_DESIGN, flightLine } from './flight.js';
+
+const FLIGHT_HW = FLIGHT_DESIGN.laneHalf; // flight: the lane is 30 m either side, lip to touchdown
 
 const _rift = [0, 0, 0];
+const FLIGHT_B = BIOMES.findIndex((b) => b.id === 'chasm');
+const smooth01 = (x) => { const k = x < 0 ? 0 : x > 1 ? 1 : x; return k * k * (3 - 2 * k); };
 const _line = [0, 0];
 const _lineOut = { h: 0, slope: 0 };
 
 export class MountainTerrain {
   constructor(seed = 1337, opts = {}) {
     this.seed = seed;
-    this.boss = !!opts.boss;
+    // flight (plans/flight-paths): the chasm biome is the flight biome; it reports as a chasm
+    this.flight = !!opts.flight;
+    this.boss = !!opts.boss || this.flight;
     // Deterministic phase offsets derived from seed
     this.p1 = ((seed * 17) % 628) / 100;
     this.p2 = ((seed * 31) % 628) / 100;
     this.p3 = ((seed * 53) % 628) / 100;
     // The lap planner owns the fall line (profile), landforms and the Rift corridor
-    this.planner = new CoursePlanner(seed, { boss: this.boss });
+    this.planner = new CoursePlanner(seed, { boss: this.boss, flight: this.flight });
     this.layout = this.planner.layout;
     this._lap = -1;
     this._plan = null;
@@ -40,7 +47,7 @@ export class MountainTerrain {
   voidDepth(s, u) {
     const p = this.planAt(s);
     const r = p.rift;
-    if (!r || s <= r.s0 || s >= r.s1) return 0;
+    if (!r || r.flight || s <= r.s0 || s >= r.s1) return 0; // flight: no void anywhere
     riftAt(s - r.biomeS0, _rift);
     const D = _rift[0];
     if (D <= 0) return 0;
@@ -54,6 +61,7 @@ export class MountainTerrain {
   riftLine(s) {
     const r = this.planAt(s).rift;
     if (!r || s <= r.s0 || s >= r.s1) return null;
+    if (r.flight) return flightLine(s - r.biomeS0, r.flight.lap, _lineOut); // flight: the authored line
     riftLineAt(s - r.biomeS0, _line);
     _lineOut.h = -_line[0] + RIFT_PHASE1.glide;
     _lineOut.slope = -_line[1];
@@ -63,7 +71,7 @@ export class MountainTerrain {
   /** Rift corridor floor depth below the deck at s (0 outside the Rift). Allocation-free. */
   riftFloor(s) {
     const r = this.planAt(s).rift;
-    if (!r || s <= r.s0 || s >= r.s1) return 0;
+    if (!r || r.flight || s <= r.s0 || s >= r.s1) return 0;
     return riftAt(s - r.biomeS0, _rift)[0];
   }
 
@@ -76,19 +84,21 @@ export class MountainTerrain {
   riftAt(s) {
     const p = this.planAt(s);
     const r = p.rift;
-    if (!r || s <= r.s0 || s >= r.s1) return null;
+    if (!r || r.flight || s <= r.s0 || s >= r.s1) return null; // flight: no trench shape
     riftAt(s - r.biomeS0, _rift);
     return { uc: r.uc, halfWidth: _rift[1], rimHalfWidth: _rift[2], depth: _rift[0], s0: r.s0, s1: r.s1, arch: r.arch };
   }
 
   /** Playable half width at s (the canyon's rim half width in the Rift; elsewhere the track width). */
   halfWidthAt(s) {
+    if (this.inFlight(s)) return FLIGHT_HW;
     const r = this.riftAt(s);
     return r ? Math.max(TRACK.halfWidth, r.rimHalfWidth) : TRACK.halfWidth;
   }
 
   /** Canyon half width at a height above the Rift floor (flying lower is narrower). */
   riftWidthAt(s, clearance) {
+    if (this.inFlight(s)) return FLIGHT_HW;
     const r = this.riftAt(s);
     if (!r) return TRACK.halfWidth;
     if (r.depth <= 0) return r.rimHalfWidth;
@@ -96,6 +106,18 @@ export class MountainTerrain {
     const f = Math.min(1, Math.max(0, 1 - clearance / r.depth));
     const t = 1 - Math.sqrt(1 - f);
     return r.rimHalfWidth - t * (r.rimHalfWidth - r.halfWidth);
+  }
+
+  /** Flight span (lip to touchdown) of the plan covering s, or null. */
+  flightAt(s) {
+    const r = this.planAt(s).rift;
+    return r && r.flight ? r : null;
+  }
+
+  /** True between the flight lip and touchdown. */
+  inFlight(s) {
+    const r = this.planAt(s).rift;
+    return !!(r && r.flight && s >= r.s0 && s <= r.s1);
   }
 
   /** Landform grade curvature d(grade)/ds at s (negative over crests and knuckles). */
@@ -164,6 +186,7 @@ export class MountainTerrain {
         break;
       }
     }
+    if (this.flight && at.b === FLIGHT_B) return this._flightZone(safeS, at);
     const zone = ZONES[idx];
     const nextZone = ZONES[(idx + 1) % ZONES.length];
     const worldStartS = this._uniformToS(cycle, zone.startS);
@@ -182,6 +205,22 @@ export class MountainTerrain {
     };
   }
 
+  /** flight: the wing zone covers lip to touchdown only; the ridge and the Out are open freeride. */
+  _flightZone(s, at) {
+    const r = this.planAt(s).rift;
+    const wing = ZONES.findIndex((z) => z.id === 'wing_corridor');
+    const free = ZONES.findIndex((z) => z.id === 'freeride_canyon');
+    let idx;
+    let a;
+    let b;
+    if (s < r.s0) { idx = free; a = at.s0; b = r.s0; } else if (s <= r.s1) { idx = wing; a = r.s0; b = r.s1; } else { idx = free; a = r.s1; b = at.s0 + at.len; }
+    const zone = ZONES[idx];
+    return {
+      zone, nextZone: ZONES[(wing + 1) % ZONES.length], zoneIndex: idx, cycle: at.lap, localS: s - a, remaining: b - s,
+      worldStartS: a, worldEndS: b, isExclusive: Boolean(zone.exclusive),
+    };
+  }
+
   /**
    * Legacy chasm query, now derived from the Rift corridor: `inChasm` while s is between the
    * Exit (cliff edge) and the Out, `depth` is the corridor floor depth at s (the void only exists
@@ -191,6 +230,13 @@ export class MountainTerrain {
     const p = this.planAt(s);
     const r = p.rift;
     if (!r) return { inChasm: false, depth: 0, edgeProgress: 0, upcomingDist: null };
+    if (r.flight && s >= r.s0 && s <= r.s1) {
+      // flight: open sky over a real cliff, a 60 m lane, the authored line (PLAN 8.1)
+      return {
+        inChasm: true, flight: true, depth: 0, edgeProgress: (s - r.s0) / (r.s1 - r.s0), gapStart: r.s0, gapEnd: r.s1,
+        upcomingDist: 0, uc: 0, halfWidth: FLIGHT_HW, rimHalfWidth: FLIGHT_HW,
+      };
+    }
     if (s >= r.s0 && s <= r.s1) {
       riftAt(s - r.biomeS0, _rift);
       return {
@@ -235,6 +281,19 @@ export class MountainTerrain {
 
   /** Cross-track natural gently dished alpine/canyon slope at lateral `u` */
   crossOffset(s, u) {
+    const base = this._crossOffset(s, u);
+    if (!this.flight) return base;
+    const r = this.planAt(s).rift;
+    if (!r || !r.flight || s < r.s0 - 60 || s > r.s1 + 60) return base;
+    // flight: flat for 40 m either side of the centre, rising gently beyond; blended in over 60 m
+    // before the lip and out over 60 m after touchdown
+    const k = s < r.s0 ? smooth01((s - (r.s0 - 60)) / 60) : s > r.s1 ? smooth01(((r.s1 + 60) - s) / 60) : 1;
+    const over = Math.max(0, Math.abs(u) - 40);
+    const flat = 0.0065 * over * over;
+    return base + (flat - base) * k;
+  }
+
+  _crossOffset(s, u) {
     const absU = Math.abs(u);
     let bowl = 0.0065 * u * u;
     if (absU > TRACK.wallStart) {

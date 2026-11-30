@@ -23,7 +23,7 @@ export const DESIGN_SPEED = { alpine: 49, canyon: 63, chasm: 66, sunset: 67 };
 
 /** Collect every interactive element of laps [0, laps) as {s, w, kind}. */
 export function collectEvents(seed, laps = 2, step = 5, opts = {}) {
-  const terrain = new MountainTerrain(seed, { boss: !!opts.boss });
+  const terrain = new MountainTerrain(seed, { boss: !!opts.boss, flight: !!opts.flight });
   const course = new CourseGenerator(terrain, seed);
   // Average lap length (laps differ in length when boss jumps are on)
   const lapLen = terrain.layout.lapStart(laps) / laps;

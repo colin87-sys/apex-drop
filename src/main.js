@@ -104,7 +104,20 @@ function readAirFlag() {
     return def;
   }
 }
-const BOSS_FLAG = readBossFlag();
+// Flight biome (plans/flight-paths): ?flight=1 or a test build with VITE_FLIGHT_DEFAULT=1. Not
+// remembered. Flight turns boss jumps on and forces a bots race (no live rooms until it has its
+// own course version).
+function readFlightFlag() {
+  const def = import.meta.env?.VITE_FLIGHT_DEFAULT === '1';
+  try {
+    const q = new URLSearchParams(window.location.search).get('flight');
+    return q ? q === '1' : def;
+  } catch {
+    return def;
+  }
+}
+const FLIGHT_FLAG = readFlightFlag();
+const BOSS_FLAG = FLIGHT_FLAG || readBossFlag();
 const AIR_VERSION = readAirFlag();
 
 // Balance toggle: ?balance=2 turns on vehicle balance v2 (terrain speed, slower APEX meter, vehicle APEX perks),
@@ -195,11 +208,11 @@ const urlRoomCode = getUrlRoomCode();
 let playerName = loadPlayerName();
 let playerOutfit = loadOutfit();
 let selectedVehicle = 'board';
-let selectedMode = 'live'; // 'live' (default: 32-player cloud lobby + bot backfill) | 'mass32' | 'mass64' | 'solo'
+let selectedMode = FLIGHT_FLAG ? 'mass32' : 'live'; // 'live' (default: 32-player cloud lobby + bot backfill) | 'mass32' | 'mass64' | 'solo'
 let runSeed = 1337;
 
 function getModeOpts(mode = selectedMode) {
-  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill, air: AIR_VERSION, balance: BALANCE, boss: BOSS_FLAG };
+  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill, air: AIR_VERSION, balance: BALANCE, boss: BOSS_FLAG, ...(FLIGHT_FLAG ? { flight: true } : {}) };
   if (mode === 'mass64') return { massDrop: true, packSize: 64, handling: HANDLING, ...botOpts };
   if (mode === 'solo') return { massDrop: false, packSize: 5, handling: HANDLING, ...botOpts };
   return { massDrop: true, packSize: 32, handling: HANDLING, ...botOpts };
@@ -310,6 +323,7 @@ const hud = new ApexHud(app, {
   onOpenLobby: () => openLobby(),
   onSelectMode: (mode) => {
     selectedMode = mode || 'mass32';
+    if (FLIGHT_FLAG && selectedMode === 'live') selectedMode = 'mass32'; // flight: no live rooms yet
     if (selectedMode === 'live') {
       hud.setMultiplayerStatus({ status: 'connecting' });
       mp.connect(urlRoomCode).then((res) => {

@@ -13,6 +13,7 @@ import { BIOMES, FEATURE_TYPES, TICK, TRACK, ZONES } from './constants.js';
 import { rngFor } from './rng.js';
 import { PieceBuilder, Profile } from './profile.js';
 import { courseLayout } from './layout.js';
+import { FLIGHT_DESIGN, flightFor, flightLapIx } from './flight.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy, descentDeg } from './air.js';
 import { ACTS_PHASE1, BEAT_INTENSITY, BIOME_DESIGN, BOUNDARY_GRADE, JUMP_SIZES } from './grammar.js';
 import {
@@ -35,6 +36,8 @@ const DEG = Math.PI / 180;
  */
 const BOSS_DROP_K = 1.25;
 function biomeDrop(layout, lap, b) {
+  // flight: the flight biome drops exactly its design (the cliff is solved from the path)
+  if (layout.flight && BIOMES[b].id === 'chasm') return -flightFor(lap).biomeDrop;
   return BIOME_DESIGN[BIOMES[b].id].drop * (1 + BOSS_DROP_K * (layout.biomeLen(lap, b) / BL - 1));
 }
 
@@ -181,8 +184,9 @@ export class CoursePlanner {
   /** opts.boss: a boss jump closes every ground biome (plans/boss-jumps, behind ?boss=1). */
   constructor(seed = 1337, opts = {}) {
     this.seed = seed >>> 0;
-    this.boss = !!opts.boss;
-    this.layout = courseLayout(this.boss);
+    this.flight = !!opts.flight; // plans/flight-paths: flight implies boss
+    this.boss = !!opts.boss || this.flight;
+    this.layout = courseLayout(this.boss, this.flight);
     this.cache = new Map();
   }
 
@@ -194,7 +198,7 @@ export class CoursePlanner {
   plan(lap) {
     let p = this.cache.get(lap);
     if (!p) {
-      p = buildLap(this.seed, lap, this.boss, this.layout);
+      p = buildLap(this.seed, lap, this.boss, this.layout, this.flight);
       this.cache.set(lap, p);
       // Keep memory bounded on very long runs (plans are pure, so they can be rebuilt)
       if (this.cache.size > 4) {
@@ -225,14 +229,17 @@ const FLOW_KIT = {
   sunset: ['rollers', 'side', 'gates', 'box'],
 };
 
+/** The flight biome (plans/flight-paths): one phrase that lays the whole fall line. */
+const FLIGHT_ACT = [['Flight', 1]];
 const FALLBACK_ACT = [['Calm', 4.3], ['Rhythm', 3], ['Rest', 2], ['Swing', 3], ['Calm', 3]];
 /** With a boss jump closing the biome, the fallback is a calm and a short rhythm before the windup. */
 const BOSS_FALLBACK_ACT = [['Calm', 4.3], ['Rhythm', 2]];
 
 /** Realise one biome into its own entity lists (merged by the caller only if it fits). */
-function realiseBiome(seed, lap, b, biome, design, s0, template, actId, boss = false, len = BL, drop = design.drop) {
+function realiseBiome(seed, lap, b, biome, design, s0, template, actId, boss = false, len = BL, drop = design.drop, flight = false) {
   const own = emptyLists();
   const ctx = new BiomeCtx(seed, lap, b, biome, design, s0, own);
+  ctx.flight = flight;
   ctx.len = len;
   ctx.actId = actId;
   ctx.bossN = boss ? bossNumber(lap, b) : 0;
@@ -240,7 +247,7 @@ function realiseBiome(seed, lap, b, biome, design, s0, template, actId, boss = f
   try {
     ctx.realiseAct(template, actId);
   } catch (err) {
-    if (actId === 'fallback' || (typeof process !== 'undefined' && process.env && process.env.PLANNER_DEBUG)) throw err;
+    if (actId === 'fallback' || actId === 'flight' || (typeof process !== 'undefined' && process.env && process.env.PLANNER_DEBUG)) throw err;
     return { ctx: null, solved: null };
   }
   const solved = ctx.pb.solve(s0, drop);
@@ -248,7 +255,7 @@ function realiseBiome(seed, lap, b, biome, design, s0, template, actId, boss = f
   return { ctx, solved };
 }
 
-function buildLap(seed, lap, boss = false, layout = courseLayout(boss)) {
+function buildLap(seed, lap, boss = false, layout = courseLayout(boss), flight = false) {
   const lapS0 = layout.lapStart(lap);
   const lapLen = layout.lapLen(lap);
   const out = emptyLists();
@@ -276,8 +283,10 @@ function buildLap(seed, lap, boss = false, layout = courseLayout(boss)) {
     let vIdx = 0;
     if (variants.length > 1) vIdx = (perm[groundIdx++ % 3] + lap) % variants.length;
     // The very first act of a run opens on a fork, ~2.5 s in, so the run starts with a choice
-    const template = lap === 0 && b === 0 ? INTRO_ACT : variants[vIdx];
-    let { ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, template, lap === 0 && b === 0 ? 'intro' : vIdx, boss, bLen, bDrop);
+    const isFlight = flight && biome.id === 'chasm';
+    const template = isFlight ? FLIGHT_ACT : lap === 0 && b === 0 ? INTRO_ACT : variants[vIdx];
+    let { ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, template, isFlight ? 'flight' : lap === 0 && b === 0 ? 'intro' : vIdx, boss, bLen, bDrop, isFlight);
+    if (isFlight && !solved.reachable) throw new Error(`planner: the flight biome cannot reach its drop on lap ${lap}`);
     if (!ctx || !solved.reachable) {
       // Safety net for any seed: an act that cannot fit its biome or its drop falls back to a
       // simple calm-and-rhythm act, which always fits (no fixed-grade jumps)
@@ -316,9 +325,11 @@ function buildLap(seed, lap, boss = false, layout = courseLayout(boss)) {
   for (const j of out.jumps) blocked.push([j.rampS - 45, j.knuckleS]);
   for (const c of out.speedChecks) blocked.push([c.s - 10, c.sEnd]);
   for (const bj of out.bossJumps) blocked.push([bj.windupS - 20, bj.lipS + bj.landEndX]);
-  if (rift) blocked.push([rift.s0 - 80, rift.s0 + 40]);
+  if (rift && rift.flight) blocked.push([rift.biomeS0 + FLIGHT_DESIGN.edgeBlend + FLIGHT_DESIGN.ridge - 60, rift.biomeS0 + rift.flight.biomeLen + 60]);
+  else if (rift) blocked.push([rift.s0 - 80, rift.s0 + 40]);
   blocked.sort((a, b) => a[0] - b[0]);
-  const centre = buildCentreline(seed, lap, lapS0, lapLen, blocked, layout);
+  const straight = rift && rift.flight ? [[rift.biomeS0 + FLIGHT_DESIGN.edgeBlend + FLIGHT_DESIGN.ridge - 2, rift.biomeS0 + rift.flight.biomeLen + 2]] : null;
+  const centre = buildCentreline(seed, lap, lapS0, lapLen, blocked, layout, straight);
   for (const key of Object.keys(out)) {
     if (Array.isArray(out[key])) out[key].sort((a, b) => (a.s ?? a.s0) - (b.s ?? b.s0));
   }
@@ -508,7 +519,7 @@ class BiomeCtx {
       fn.call(this, Math.min(Math.max(target, this.cursor), end), i, variantIdx);
       // Fill any remainder with a calm flex hold
       if (this.cursor < target - 0.5) this.hold(target - this.cursor, this.design.calmGradeOff * 0.5);
-      if (phrase !== 'Rift') this.segment(name, startS, this.cursor, null);
+      if (phrase !== 'Rift' && phrase !== 'Flight') this.segment(name, startS, this.cursor, null);
     }
     if (this.cursor < end) this.hold(end - this.cursor, 0);
     if (this.cursor > end + 1e-6) throw new Error(`planner: ${this.id} act overran its biome by ${(this.cursor - end).toFixed(1)} m`);
@@ -1267,6 +1278,42 @@ class BiomeCtx {
     this.anchor('ridge', 'riftRidge', s0 + 505, R.uc, 40);
     this.anchor('out', 'riftOut', gapEnd, R.uc, 40);
     this.scenery(s0 + 30, gapStart - 20, 2);
+  }
+
+  /**
+   * The flight biome (plans/flight-paths/PLAN.md 8.3): a ridge to ride, a dead straight run-in to a
+   * full-width kicker, then the cliff solved from the flight path in flight.js: roll-over, a short
+   * 69 degree wall, the 60 degree face, the pull-out, the slipstream floor and the Out. Only the
+   * ridge is flex, so the solver lands its grade at the design's -0.14.
+   */
+  pFlight(target) {
+    const s0 = this.s0;
+    const FL = flightFor(this.lap);
+    const K = FL.knots;
+    const D = FLIGHT_DESIGN;
+    // K[0] is the biome start, K[1] the end of the edge blend (realiseAct laid that blend)
+    this.hold(D.ridge - 20, 0, true);
+    this.ramp(20, F(0), G(K[3][1]));
+    for (let i = 4; i < K.length - 1; i++) this.ramp(K[i][0] - K[i - 1][0], G(K[i - 1][1]), G(K[i][1]));
+    // the biome is a whole number of metres: the fraction is boundary grade after the Out
+    this.holdFixed(target - this.cursor, D.boundaryGrade);
+    this.rift = {
+      s0: s0 + FL.lip, s1: s0 + FL.sTouch, biomeS0: s0, uc: 0,
+      flight: { lap: this.lap, lapIx: flightLapIx(this.lap), biomeLen: FL.biomeLen, lip: s0 + FL.lip, touch: s0 + FL.sTouch },
+    };
+    const seg = (kind, a, b, inten) => this.segment(kind, s0 + a, s0 + b, inten, { flight: true });
+    const S = FL.sec;
+    seg('Ridge', S.ridge[0], S.ridge[1], 0.35);
+    this.segment('windup', s0 + S.runIn[0], s0 + FL.lip, 0.3, { flight: true, rise: [0.2, 0.4] });
+    seg('TheEdge', FL.lip, S.float[1], 0.9);
+    seg('Dive', S.plunge[0], S.plunge[1], 1);
+    seg('FaceSkim', S.skim[0], S.skim[1], 0.85);
+    seg('PullOut', S.pullOut[0], S.pullOut[1], 0.6);
+    seg('Slipstream', S.slipstream[0], S.slipstream[1], 0.9);
+    seg('Thread', S.thread[0], S.thread[1], 1);
+    seg('Out', S.out[0], FL.biomeLen - D.edgeBlend, 0.3);
+    this.anchor('edge', 'flightEdge', s0 + FL.lip, 0, 20);
+    this.anchor('gate', 'flightGate', s0 + FL.sThread, 0, D.thread);
   }
 
   // ---------- modules ----------

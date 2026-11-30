@@ -130,6 +130,10 @@ registerMarkerSource({
     for (const p of plans) {
       const r = p.rift;
       if (!r) continue;
+      if (r.flight) {
+        out.push({ id: `flight:${p.lap}`, s: r.s0, s1: r.s1, kind: 'rift', label: 'THE EDGE', short: 'EDGE', detail: 'Wingsuit flight: lip to touchdown' });
+        continue;
+      }
       out.push({ id: `rift:${p.lap}`, s: r.s0, s1: r.s1, kind: 'rift', label: 'THE RIFT', short: 'RIFT', detail: 'Wingsuit canyon: Exit to Out' });
       if (r.arch) out.push({ id: `arch:${p.lap}`, s: r.arch.s0, kind: 'arch', label: 'ICE ARCH', short: 'ARCH', detail: 'Natural ice bridge over the Narrows' });
     }

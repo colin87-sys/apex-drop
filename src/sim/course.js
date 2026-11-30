@@ -40,7 +40,7 @@ export class CourseGenerator {
   constructor(terrain, seed = 1337) {
     this.terrain = terrain;
     this.seed = seed;
-    this.planner = terrain && terrain.planner && terrain.planner.seed === seed >>> 0 ? terrain.planner : new CoursePlanner(seed);
+    this.planner = terrain && terrain.planner && terrain.planner.seed === seed >>> 0 ? terrain.planner : new CoursePlanner(seed, { boss: !!(terrain && terrain.boss), flight: !!(terrain && terrain.flight) });
     for (const k of KEYS) this[k] = [];
     this._loaded = new Map(); // lap -> { lists (cloned), cursor per key }
     this._doneLaps = new Set();

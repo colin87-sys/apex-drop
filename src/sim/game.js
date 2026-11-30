@@ -85,8 +85,10 @@ export class ApexGame {
     this.botSkill = Number.isFinite(opts.botSkill) ? opts.botSkill : 1;
     this.raceOpt = opts.race || null; // 'finish' | 'endless' | null (default per bots version)
     // Boss jumps at every ground biome's end (plans/boss-jumps, behind ?boss=1)
-    this.bossJumps = !!opts.boss;
-    this.terrain = new MountainTerrain(this.seed, { boss: this.bossJumps });
+    // The flight biome (plans/flight-paths, behind ?flight=1) replaces the Rift; flight implies boss
+    this.flight = !!opts.flight;
+    this.bossJumps = !!opts.boss || this.flight;
+    this.terrain = new MountainTerrain(this.seed, { boss: this.bossJumps, flight: this.flight });
     this.course = new CourseGenerator(this.terrain, this.seed);
     this.fresh = new FreshTracker(4);
 
@@ -118,8 +120,10 @@ export class ApexGame {
     if (opts && opts.rivals !== undefined) this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
     if (opts && opts.botSkill !== undefined && Number.isFinite(opts.botSkill)) this.botSkill = opts.botSkill;
     if (opts && opts.race !== undefined) this.raceOpt = opts.race;
+    if (opts && opts.flight !== undefined) this.flight = !!opts.flight;
     if (opts && opts.boss !== undefined) this.bossJumps = !!opts.boss;
-    this.terrain = new MountainTerrain(this.seed, { boss: this.bossJumps });
+    if (this.flight) this.bossJumps = true;
+    this.terrain = new MountainTerrain(this.seed, { boss: this.bossJumps, flight: this.flight });
     this.course = new CourseGenerator(this.terrain, this.seed);
     this.fresh.reset();
 
