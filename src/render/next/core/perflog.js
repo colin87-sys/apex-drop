@@ -6,6 +6,16 @@
 // biome) and the device and GPU info. Two small buttons copy the log as JSON or download it as a
 // file. Off (no listeners, no buffers, no DOM) unless ?log=1. The same JSON comes from
 // window.__apexPerfLog.snapshot() for tools/visual/perfrun.mjs.
+//
+// Auto-upload: every 30 s while new frames arrive, when a run ends and when the page is hidden,
+// a compact form of the log (per-second rows for up to 20 minutes, long frames, input events,
+// device, summary; well under 256 KiB) is saved, one slot per page session, so it can be read
+// back without anyone downloading a file:
+//   - inside a claude.ai artifact (window.claude): the artifact's db, doc perflog/<session>
+//   - elsewhere: POST to the game server's /api/perf-log drop box (server-node/perfLogs.js)
+// ?logurl=<origin> points the POST elsewhere; ?logurl=off turns uploading off.
+
+import { withQueryDefaults } from '../../backend.js';
 
 const LOG_FRAMES = 7200; // 2 minutes at 60 fps
 const MAX_EVENTS = 3000;
@@ -23,12 +33,26 @@ export function createPerfLog(renderer, scaler) {
   const TIER_NAME = ['high', 'medium', 'low'];
   let head = 0;
   let count = 0;
+  let total = 0; // frames ever recorded (count stops at the buffer size)
   let last = 0;
   let pendingWork = 0;
   const events = [];
   const samples = [];
+  // per-second rollup (kept for 20 minutes): tMs, frames, avg, p90, max ms, world, submit, calls,
+  // tris, tier, resScale, game state, distance, biome
+  const secRows = [];
+  const longFrames = []; // [tMs, intervalMs] for frames over 2x the refresh period
+  let secIv = [];
+  let secWork = 0;
+  let secSubmit = 0;
+  let secStart = 0;
   let nextSample = 0;
   const t0 = performance.now();
+  const session = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const q = withQueryDefaults(new URLSearchParams(location.search));
+  // Server upload only when asked for with ?logurl=<server> (that server needs POST /api/perf-log).
+  const rawLogUrl = q.get('logurl');
+  const logUrl = rawLogUrl && rawLogUrl !== 'off' ? rawLogUrl.replace(/\/$/, '') : null;
 
   const ev = (type, detail) => {
     if (events.length >= MAX_EVENTS) events.shift();
@@ -120,6 +144,7 @@ export function createPerfLog(renderer, scaler) {
     return {
       kind: 'apex-perf-log',
       version: 1,
+      session,
       recordedAt: new Date().toISOString(),
       device: device(),
       summary: summary(iv),
@@ -132,6 +157,26 @@ export function createPerfLog(renderer, scaler) {
       samples: samples.slice(),
       eventColumns: ['tMs', 'type', 'detail'],
       events: events.slice(),
+    };
+  };
+
+  const compact = () => {
+    const full = snapshot();
+    return {
+      kind: 'apex-perf-log',
+      version: 1,
+      compact: true,
+      session,
+      recordedAt: full.recordedAt,
+      device: full.device,
+      summary: full.summary,
+      scaler: full.scaler,
+      programs: full.programs,
+      state: full.state,
+      perSecondColumns: 'tMs,frames,avgMs,p90Ms,maxMs,worldMs,submitMs,calls,tris,tier,resScale,state,distM,biome',
+      perSecond: secRows.join('\n'),
+      longFrames: longFrames.map((r) => r.join(',')).join('\n'),
+      events: events.slice(-800).map((e) => e.join(',')).join('\n'),
     };
   };
 
@@ -177,7 +222,47 @@ export function createPerfLog(renderer, scaler) {
     setTimeout(() => URL.revokeObjectURL(url), 5000);
     flash(b, label, 'Saved');
   });
+  const status = document.createElement('span');
+  status.style.cssText = 'align-self:center;padding:3px 6px;border-radius:4px;background:rgba(0,0,0,.6);color:#9f9;font:10px/1.2 monospace';
+  status.textContent = 'log: recording';
+  bar.prepend(status);
   document.body.appendChild(bar);
+
+  let uploading = false;
+  let uploadedCount = -1;
+  let nextUpload = 0;
+  // inside a claude.ai artifact: the artifact's db (resolves null elsewhere or when not granted)
+  const dbP = window.claude && window.claude.use ? window.claude.use('db').catch(() => null) : Promise.resolve(null);
+  const send = async () => {
+    const db = await dbP;
+    if (!db && !logUrl) return null; // nowhere to send: Copy/Download only
+    const body = compact();
+    if (db) {
+      await db.doc(`perflog/${session}`).set(body);
+      return { id: session, where: 'artifact' };
+    }
+    const r = await fetch(`${logUrl}/api/perf-log`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    return r.json();
+  };
+  const upload = (why) => {
+    if (uploading || total === uploadedCount || total < 30) return;
+    uploading = true;
+    const sentCount = total;
+    send()
+      .then((j) => {
+        uploadedCount = sentCount;
+        if (!j) return;
+        status.textContent = j && j.id ? `log sent ${new Date().toTimeString().slice(0, 5)} (${why})` : `log: ${j && j.error ? j.error : 'rejected'}`;
+      })
+      .catch((e) => {
+        status.textContent = `log: upload failed${e && e.code ? ' ' + e.code : ''}`;
+      })
+      .finally(() => {
+        uploading = false;
+      });
+  };
+  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && upload('hidden'));
+  let lastState = '';
 
   const api = {
     /** Scene-update CPU time for this frame (added up until the next frame() call). */
@@ -195,12 +280,48 @@ export function createPerfLog(renderer, scaler) {
       tierAt[head] = TIER_IDX[scaler.tierId] ?? 0;
       head = (head + 1) % LOG_FRAMES;
       count = Math.min(LOG_FRAMES, count + 1);
+      total++;
+      if (last) {
+        const d = now - last;
+        secIv.push(d);
+        if (d > (scaler.refreshMs || 16.7) * 2 && longFrames.length < 2000) longFrames.push([Math.round(now - t0), +d.toFixed(1)]);
+      }
+      secWork += pendingWork;
+      secSubmit += submitMs;
+      if (!secStart) secStart = now;
+      if (now - secStart >= 1000 && secIv.length) {
+        const n = secIv.length;
+        const srt = secIv.slice().sort((a, b) => a - b);
+        const avg = srt.reduce((a, b) => a + b, 0) / n;
+        const A = window.__apexDrop;
+        const g = A && A.game;
+        let biome = '';
+        try {
+          const bi = g && g.terrain && g.terrain.getBiomeInfo(g.s || 0);
+          biome = (bi && bi.biome && bi.biome.id) || '';
+        } catch (_) {}
+        secRows.push([Math.round(now - t0), n, avg.toFixed(1), srt[Math.min(n - 1, Math.floor(n * 0.9))].toFixed(1), srt[n - 1].toFixed(0),
+          (secWork / n).toFixed(2), (secSubmit / n).toFixed(2), info.render.calls, info.render.triangles, scaler.tierId, scaler.resScale.toFixed(2),
+          A && A.getState ? A.getState() : '', g ? Math.round(g.s || 0) : '', biome].join(','));
+        if (secRows.length > 1200) secRows.shift();
+        secIv = [];
+        secWork = 0;
+        secSubmit = 0;
+        secStart = now;
+      }
       last = now;
       pendingWork = 0;
+      if (now >= nextUpload) {
+        if (nextUpload) upload('30 s');
+        nextUpload = now + 30000;
+      }
       if (now >= nextSample) {
         nextSample = now + 1000;
         pollPads();
         const A = window.__apexDrop;
+        const st = A && A.getState ? A.getState() : '';
+        if (lastState === 'play' && st !== 'play') upload(`run ${st}`);
+        lastState = st;
         const g = A && A.game;
         if (g) {
           let biome = '';
@@ -216,6 +337,7 @@ export function createPerfLog(renderer, scaler) {
       }
     },
     snapshot,
+    compact,
   };
   window.__apexPerfLog = api;
   return api;
