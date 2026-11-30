@@ -4,6 +4,7 @@
 <body><script type="module">
 import * as THREE from 'three';
 import { makePagoda } from '/src/render/boss/japan.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 const q = new URLSearchParams(location.search);
 const tiers = Number(q.get('tiers') || 5);
 const yaw = Number(q.get('yaw') || 35) * Math.PI / 180;
@@ -17,11 +18,26 @@ const sun = new THREE.DirectionalLight(0xfff2e0, 2.4); sun.position.set(30, 60, 
 sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 60, bottom: -10 });
 scene.add(sun);
 const H = 40;
-const p = makePagoda({ H, tiers }); p.rotation.y = yaw; scene.add(p);
+let p;
+if (q.get('model') === 'glb') {
+  const gl = await new GLTFLoader().loadAsync('/public/assets/landmarks/gpt-pagoda.glb'.replace('/public', ''));
+  p = gl.scene; const bb = new THREE.Box3().setFromObject(p); const sz = bb.getSize(new THREE.Vector3());
+  const k = H / sz.y; p.scale.setScalar(k); p.position.y = -bb.min.y * k;
+  const c = bb.getCenter(new THREE.Vector3()); p.position.x = -c.x * k; p.position.z = -c.z * k;
+  const w = new THREE.Group(); w.add(p); p = w;
+} else p = makePagoda({ H, tiers });
+p.rotation.y = yaw; scene.add(p);
+let tris = 0, meshes = 0, mats = new Set();
+p.traverse((m) => { if (m.isMesh) { meshes++; mats.add(m.material); const g = m.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3; } });
+window.__stats = { tris: Math.round(tris), meshes, mats: mats.size };
 p.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.18 }));
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 const cam = new THREE.PerspectiveCamera(30, innerWidth / innerHeight, 1, 1000);
-cam.position.set(0, H * 0.55, H * 2.6); cam.lookAt(0, H * 0.47, 0);
+const view = q.get('view') || 'iso';
+if (view === 'side') { cam.position.set(0, H * 0.45, H * 2.8); cam.lookAt(0, H * 0.45, 0); }
+else if (view === 'air') { cam.position.set(0, H * 1.35, H * 1.9); cam.lookAt(0, H * 0.4, 0); }
+else if (view === 'far') { cam.fov = 10; cam.updateProjectionMatrix(); cam.position.set(0, H * 1.2, H * 9); cam.lookAt(0, H * 0.5, 0); }
+else { cam.position.set(0, H * 0.55, H * 2.6); cam.lookAt(0, H * 0.47, 0); }
 renderer.render(scene, cam); window.__done = true;
 </script></body></html>

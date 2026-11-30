@@ -838,6 +838,21 @@ export class BossScenery {
     const pag = makePagoda({ H: Math.max(16, tipY - gy), tiers: 5 });
     place(pag, b.lipS + x, 0);
     pag.name = 'hero';
+    // Comparison hook (?pagoda=glb): swap in the GLB model at the same spot and height
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('pagoda') === 'glb') {
+      const Hp = Math.max(16, tipY - gy);
+      import('three/examples/jsm/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}assets/landmarks/gpt-pagoda.glb`)).then((gl) => {
+        const m = gl.scene;
+        const bb = new THREE.Box3().setFromObject(m);
+        const k = Hp / (bb.max.y - bb.min.y);
+        const c = bb.getCenter(new THREE.Vector3());
+        m.scale.setScalar(k);
+        m.position.set(-c.x * k, -bb.min.y * k, -c.z * k);
+        m.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+        pag.clear();
+        pag.add(m);
+      });
+    }
     // A giant torii stands past the end of the landing: the gate you aim at on the way down,
     // framing the tier zones (it is beyond every arc, so nothing flies through its beam)
     {
