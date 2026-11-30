@@ -13,7 +13,7 @@ DIRT_DECK.userData.shared = true;
 const CARS = 7;          // boxcars behind the loco
 const CAR = 17;          // boxcar pitch (16 m car + coupling)
 const LOCO = 20;         // loco pitch
-const TRAIN_U0 = 48;     // where the train waits, just right of the kicker (m across): in view from the run-in
+const TRAIN_U0 = 34;     // where the train waits, just right of the kicker (m across): in view from the run-in
 
 /** Themed pieces: a rail-yard kicker, crossing signals down the run-in, no tape. */
 export const dress = {
@@ -189,13 +189,17 @@ export default function freight_bridge(g, b, L) {
         const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yawAt(t, sm) + Math.PI / 2, slope, 'YXZ'));
         yard.set(i++, new THREE.Matrix4().compose(new THREE.Vector3(t.centerX(sm) + u, top - 4.6, -sm), q, new THREE.Vector3(sx, 1, 1)));
       }
-      // the tramway trestle under each track: legs to the snow, a stringer under the wheels
-      for (let xx = d.x0 + 2; xx <= d.x1 - 1; xx += 6) {
-        const gy = t.groundY(b.lipS + xx, u);
-        const top = d.top(xx) - 4.6;
-        if (top - gy > 1) this._beam(g, P(xx - x, u, gy), P(xx - x, u, top), 0.5, 0.5, RIM.timberDark);
-      }
       this._beam(g, P(d.x0 - x, u, d.top(d.x0) - 4.7), P(d.x1 - x, u, d.top(d.x1) - 4.7), 0.6, 0.4, RIM.steel);
+    }
+    // the tramway trestle: cross girders under the tracks on legs at the landing's edges only,
+    // so PRO and ROOKIE ride under the yard with nothing in their way
+    for (let xx = d.x0 + 2; xx <= d.x1 - 1; xx += 7) {
+      const top = d.top(xx) - 4.8;
+      this._beam(g, P(xx - x, -14, top), P(xx - x, 14, top), 0.8, 1.0, RIM.steel);
+      for (const u of [-14, 14]) {
+        const gy = t.groundY(b.lipS + xx, u);
+        if (top - gy > 1) this._beam(g, P(xx - x, u, gy), P(xx - x, u, top), 0.8, 0.8, RIM.rust);
+      }
     }
     yard.commit();
     // Read it from the air: a glowing near edge and gold side edges along the outer roofs

@@ -67,7 +67,7 @@ export const BOSS_FINALE_WINDUP_S = 3.25;
 export const BOSS_KICK = {
   2: { fwd: 0.65, apex: 2.8, perch: { dx: -8, deck: 20, endH: 7, pop: 0, label: 'TABLE ROCK!' } },
   4: { fwd: 0.6, apex: 3, perch: { dx: -12, deck: 26, endH: 5, points: 2500, boost: 0.1, label: 'TORII TOP!' } },
-  6: { fwd: 0.65, apex: 2.6, perch: { dx: -10, deck: 24, endH: 8, pop: 0, label: 'ROOF RUN!' } },
+  6: { fwd: 0.65, apex: 2.6, perch: { dx: -14, deck: 24, endH: 11, pop: 0, label: 'ROOF RUN!' } },
   10: { fwd: 0.7, apex: 2.1, perch: { dx: -10, deck: 24, endH: 8, pop: 0, boost: 0.15, label: 'QUARTERDECK!' } },
 };
 
