@@ -737,8 +737,14 @@ export class ApexGame {
           const isPerfect = this.popBufferT > 0;
           const vy = 19.5 + (isPerfect ? 4.5 : 0);
           // Auto-flare into Wingsuit if player hits Jump right on chasm lip OR already in Wing!
-          if (isPerfect && this.vehicle !== 'wing') {
+          // (v2: a jump at the lip is a perfect pop on your own gear for a bigger trick; the wingsuit deploys after
+          // the trick, and the dock still swaps to it any time. An up-swipe on the ramp used to steal the trick.)
+          if (isPerfect && this.vehicle !== 'wing' && this.air !== 2) {
             this.swapVehicle('wing');
+          }
+          if (isPerfect && this.vehicle !== 'wing' && this.air === 2) {
+            this._addComboPoints(SCORING.perfectPop, 'PERFECT POP!', 1);
+            this.emit('perfectPop', { feature: 'chasm' });
           }
           if (this.vehicle === 'wing') {
             this.wingPitch = 0.25;
@@ -844,7 +850,7 @@ export class ApexGame {
     }
 
     // v2: no ollie on a chasm launcher's ramp, or it hops you over the launcher into the chasm with a tiny air
-    // (a jump right at its lip is still the perfect pop into the wingsuit)
+    // (a jump right at its lip is a perfect pop: a bigger launch)
     if (this.popBufferT > 0 && !this.onKicker && !(this.air === 2 && onChasmRamp)) {
       const wasManualing = this.manualing;
       const chargeBonus = this.crouchCharge * 3.4;

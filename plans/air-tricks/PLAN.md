@@ -548,7 +548,8 @@ A first playable version is on this branch so the rules can be felt on a phone b
   kickers: the earlier 80 ms follow swallowed swipes that started at or just before the lip. The controller also
   tells the sim it re-centred (`recentred`), which counts as the pass through centre, so a swipe still moving
   through the lip is no longer refused as `no-neutral`.
-- Chasm: on board, ski or bike the chasm launcher always fires (no ollie on its ramp), and a finished or straight
+- Chasm: on board, ski or bike the chasm launcher always fires (no ollie on its ramp; a jump at its lip is a perfect
+  pop on your own gear, no longer an automatic wingsuit swap), and a finished or straight
   air that comes down through deck height over the chasm is graded and paid like a landing, then the wingsuit
   deploys (`chasmDeploy`) with no wipeout. A rotation still mid-unit is a bail into the old auto-chute wipeout.
   When a wingsuit the game deployed (chasm deploy or auto-chute) touches down, the rider's own gear comes back.
