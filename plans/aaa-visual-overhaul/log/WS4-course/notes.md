@@ -1,4 +1,4 @@
-# WS4-course notes (course features + graffiti decals), graffiti round 1
+# WS4-course notes (course features + graffiti decals), graffiti round 2
 
 ## Direction (graffiti overhaul)
 Street-graffiti cel shading x chunky stylised hero shapes. Lane code everywhere: rail cyan #22e6ff,
@@ -27,11 +27,14 @@ keep their text: gameplay meaning).
   - hue keep (as before) + shade floors: saturated paint >= 0.85 x albedo, white/concrete
     >= 0.8 x albedo tinted 55% toward the biome shade hue;
   - saturated paint deepens toward its own hue in shade (yellow -> orange, pink -> magenta);
-  - halftone: screen-space 45-degree dot screen in the shaded band (1 - apexToonLit); inside a
-    dot the paint goes deeper (x0.6) and multiplies toward its own hue squared (keeps
-    saturation); whites toward the shade hue. Per tier cell px / amount / depth: high 6.5/1/0.6,
-    medium 7.5/1/0.62, low 9.5/0.85/0.66. `uCourseHT.y = 0` turns it off (if WS2 adds a
-    global halftone, set it to 0 or share the uniform to avoid double dots).
+  - halftone: course mats set userData.noHalftone (WS2's global halftone skips them) and run
+    their own dot screen ON WS2's GRID (shares HALFTONE.uApexDot; cell = uCourseHT.x x global
+    cell), so there is one screen, no moire. Round 2: shade is a comic HUE SHIFT (HSV, csShift:
+    yellow->orange, orange->red only slightly, pink->magenta, lime->green, cyan->blue), never a
+    darken toward brown/grey; half shift in the shade band, full shift + a bit deeper in dots.
+  - fog cap (round 2): 'courseFog' hook on lit / glow / paint mats rewrites the aerial line to
+    mix(c, apexAerial(c), uCourseFog = 0.45): far features keep lane colour. Decal layer
+    (ground paint) keeps full fog so it matches the terrain.
 - **New: time-sliced repack** (`layer.js` step()): once a layer is >70% full and >=25% wasted
   (or holes >10%), live entries move down ~6k verts per frame (one layer per frame).
   Invariant: [packing.i, packing.deg) holds only degenerate triangles; each move fills the gap
@@ -39,42 +42,51 @@ keep their text: gameplay meaning).
   Synchronous compact() is only the fallback when an add cannot fit. Test: every
   intermediate state is checked triangle by triangle.
 
-## What changed this round (features)
-- Lane arches with icon boards REMOVED: features carry the read. Lane splits get two big
-  spray splats in the lane colour + two white stencil chevrons on the snow (decal layer).
-- Kicker / mini kicker / ring ramp / chasm deck: painted gradient deck (deep at toe -> light at
-  lip), snow (dirt in canyon) dusting at the toe + drift lumps along the base, big ink stencil
-  chevrons (CHEVRON cell, 5 m wide on the mega kicker), side tags fitted under the curved edge
-  by aspect (WILD/ZIGZAG/BURST/BOLT + splat/sticker), pink drips from the top edge near the lip.
-- Rail: 0.3 m painted cyan tube (light top, deep joint bands), wrapped stickers (star sticker,
-  smiley, X) both sides, cyan drips hanging under the tube, square deep-cyan posts with sticker,
-  concrete footings with hazard stripes on 4 faces.
-- Star wall: pink face gradient, plateau top (reads as a wall, not a hump), concrete coping and
-  end blocks, 3 yellow STAR cells with drips, white ZIGZAG band, crown + cyan splat, white drips
-  under the coping, WILD + crown on the back, hazard + star sticker on the approach end.
-- Rings: wide flat chamfered lime band (ri 0.94r, ro 1.3r, unit radius scaled), 8 white stencil
-  chevron panels per face + pink crown, glowing inner wall + thin glow line on both faces.
-- Crates: burnt orange in a deep plank frame, white CHEVRON2 + hazard foot on 4 faces, cyan
-  splat, yellow bolt, crown on top. Repair crate lime with white plus.
-- Pickups: gem = tall faceted crystal (yellow / light yellow top, one white highlight facet,
-  orange / pink below). Star = yellow faces, pink sides. Sky target core = glow pink star.
-- Pads: lane paint + 3 stencil chevrons, concrete kerbs with hazard strips (one cell / 1.4 m).
-- Slalom gates: neon poles (cyan / pink by id, lime when passed) on hazard footings carrying a
-  two-sided sagging banner with chevrons + starburst.
-- Gantries (zone / chasm / record): concrete pillars + hazard footings + crown/X/bolt tags,
-  zone-colour beam with BURST + WILD + drips, plum card. Label atlas restyled to a street poster
-  (plum card, white type with ink edge and colour drop, hazard ends).
-- Obstacles: indigo spruce with snow tiers, plum rock with snow cap, crystal ice pillar.
-  Chasm spires are faceted hex crystals.
+## Round 2 (critic r1: 2.68; fixFirst r1-1 crops empty, r1-3 kicker primitive, r1-2 H4 deck)
+- Merged aaa/best/ws1-sky, ws2-light, ws3-terrain (no conflicts).
+- FORK FLANKS (new, `buildFlank`, biggest win): the hero cameras are frozen and features sit
+  43 m ahead at the sim's positions, so the rail / star wall / crate crops showed empty snow.
+  Every fork now gets trackside set dressing at u = +-17.4 (sim banking lip, outside the 16.5
+  playable half width; never collides) from fork.s-62 to fork.s+52: chunky bevelled wall
+  panels (6.4 m) with coping, hazard foot band, drips under the coping, stencil chevrons that
+  point downhill on both sides, crown / X / bolt / wildstyle tags. Panels level with an outer
+  lane alternate a lane-colour mural (pink + 3 yellow stars + zigzag beside the star wall,
+  cyan + yellow bolt beside the rail, yellow + ink chevrons beside the kicker, orange beside
+  smash) with concrete carrying a big lane-coloured tag. Canyon: a row of chunky burnt-orange
+  crates (2.5 m, 4 m pitch, every 4th stacked) with cream chevrons, plank bands and hazard
+  stripes on the cliff edge. Sunset: orange / cream alternating panels. Chasm: none.
+  Built as 4 pieces per fork (side x near/far half) under negative entity keys
+  (flankKey), ONE PIECE PER FRAME (~2.5k verts, ~2.4 ms in node; a whole fork was ~13 ms).
+  `NextCourse.buildAllNow(game)` builds every pending piece; backend.js whenReady calls it
+  (one-line noted edit, mirrors terrainView.buildAllNow) so staged shots show them.
+- Kicker: chunky side cheeks straddling both deck edges (ground to deck + 0.42 m, ink top),
+  side tags moved onto the cheek faces, snow cap slab over the lip with drifts, 3 chevrons
+  that each fill a third of the deck (dl = 0.235 x length; before they were 2.9 m and read
+  as thin lines), fatter CHEVRON atlas stroke, five snow-dust splats on the upper deck.
+- Rail: tube radius 0.3 -> 0.4, saturated cyan (no pale band), hard white specular stripe on
+  top in the glow layer, longer drips, 0.5 m plum posts with a tag on all four faces.
+- Star wall: plateau 2.4 -> 5.1 m with steep ends, stars higher and bigger, pink end caps.
+- Rings: new unlit 'course:paint' material (basic, gain 1, same program family) for hoops
+  and thermals. Band = 8 alternating lime / green panels per face with cream CHEVRON2 around
+  the band, pink crown, ink outer chamfer (outline face-on), ink line inside the glow edge.
+  Thermals: lime band with white up-chevrons and ink edges (were pale cream torus hoops).
+- Sky target: cyan-white glow crystal in a yellow gyro with ink blocks (the pink star in a
+  ring read as a floating star wall).
+- Smash crates drawn 1.15x (collision unchanged). Tests updated (hoop <= 1200 tris; flank
+  keys in the lap test).
 
-## Budget
-- Gate PASSED (high, medium; 8 shots): gated calls high 61-83/200, medium 57-66/140; tris high
-  357k-568k, medium 354k-487k. Course category: main 7-11, shadow 2-6, ~7k-12k tris (budget 18
-  / 8 / 120k). Medium shadow is 5 on some shots vs the planned medium split of 4 (gate is on
-  totals; the low tier turns course casting off). Programs 72-85 (not gated; mostly others).
-- Course remains 4 merged layers + pools with instances (no new draws). Lit layer capacity
-  raised to 110k verts (decals add verts).
-- Builders: rail ~0.6 ms, kicker ~0.4-1.1 ms, wall ~1.5 ms in node (spawn time only).
+## Budget (round 2)
+- Gate PASSED high + medium, 8 shots: gated high 61-83/200, medium 57-66/140; tris high
+  361k-593k, medium 359k-506k. Course: main 8-11, shadow 2-6, 10k-22k tris (18 / 8 / 120k).
+
+## Round 1 feature summary (details in git history, d0e819c)
+- Lane arches removed: lane splits get two spray splats in the lane colour + two white stencil
+  chevrons on the snow. Pads: lane paint + 3 chevrons between hazard kerbs. Slalom gates: neon
+  poles on hazard footings with a sagging chevron banner. Gantries (zone / chasm / record):
+  concrete pillars, zone-colour beam with burst + wildstyle, plum poster label card.
+- Crates: burnt orange in a deep plank frame, white CHEVRON2 + hazard foot, splat, bolt, crown.
+  Gem: faceted yellow / pink crystal with a white facet. Obstacles: indigo spruce, plum rock,
+  crystal ice pillar; chasm spires faceted hex crystals.
 
 ## Tried / did not work
 - Halftone radius 0.6 of the cell merged the dots into a full screen and, with a 35% push to
@@ -82,12 +94,17 @@ keep their text: gameplay meaning).
   the paint's own hue instead of mixing to the shade colour.
 - Debugging lighting: a temporary `#define` output switch (albedo / hkOut / spec / direct)
   found it in 5 renders; keep that approach (removed from the code).
+- Round 2: lane-colour murals on EVERY near flank panel made solid cyan / pink corridors;
+  now alternating mural / concrete-with-lane-tag. Hue-squared shade turned pink crimson and
+  burnt orange red; replaced by the HSV comic shift.
 
 ## Next
-- Look at the critic's list first. Likely: features still small in H1 (camera fixed; consider
-  taller wall / chunkier kicker sides within "visual may extend slightly"), ring white chevrons
-  read lavender in shade, H4 camera sits on the kicker deck (only the deck shows).
-- Low tier: fewer decals (skip side tags / stickers) if triangles get tight.
-- PR #7 entities (`course.arches`, `course.jumps`) still not drawn.
-- Consider a rim colour per lane (WS2 owns the rim hook; could add lane-coloured rim in the
-  course shade hook cheaply).
+- H4 camera sits ~3 m above the sunset kicker deck: the frame is mostly deck. Chevrons + snow
+  dust help; the gate / crowd in the target are behind the lip (not reachable by course).
+- Gameplay: features are bunched behind the rider pack and name tags (sim spacing + UI, not
+  ours). Consider lane-colour beacons above features (glow layer) visible over the pack.
+- Flank build is still ~2.4 ms per piece; split further (8 pieces) if a frame spike shows.
+- Low tier: skip half the flank decals if triangles get tight (currently tiny: ~20k course).
+- Ice spires in the chasm (r1-12) still plain cyl + cone; bevel + snow caps.
+- Kicker in H1 still small (sim size); a taller painted backboard behind the lip was rejected
+  (would read as a landing table the rider passes through).

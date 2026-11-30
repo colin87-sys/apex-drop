@@ -92,59 +92,60 @@ function facetColours(g, pick) {
 
 /**
  * Wide flat ring band of unit radius (scaled per ring): inner radius ri, outer ro, half depth
- * dz, chamfered edges, each face its own strip (hard edges), stencil chevrons and a crown tag on
- * the front and back faces.
+ * dz, chamfered edges. Drawn with the unlit course paint material (flat neon: the ring keeps the
+ * same lime at every distance and on its shaded face). Faces: alternating lime / green panels
+ * with cream stencil chevrons running around the band and a pink crown tag, an ink outer
+ * chamfer (reads as a heavy outline face-on), an ink line inside the glowing inner edge.
  */
+const RING_GREEN = new THREE.Color(0x2fb526);
 function ringBand(p, ri, ro, dz, b, seg) {
   const lane = LANE.rings;
-  const X = [
-    [ri + b, dz, lane.body],
-    [ro - b, dz, lane.light],
-    [ro, dz - b, lane.deep],
-    [ro, -dz + b, lane.deep],
-    [ro - b, -dz, lane.body],
-    [ri + b, -dz, lane.body],
-    [ri, -dz + b, lane.light],
-    [ri, dz - b, lane.light],
-  ];
-  for (let k = 0; k < 8; k++) {
-    const A = X[k];
-    const B = X[(k + 1) % 8];
-    const mid = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+  const ring = (rows, r0, z0, r1, z1, col, inside) =>
     p.grid(
-      seg + 1,
+      rows.length,
       2,
       (i, j, out) => {
-        const a = (i / seg) * Math.PI * 2;
-        const r = j ? B[0] : A[0];
-        return out.set(Math.cos(a) * r, Math.sin(a) * r, j ? B[1] : A[1]);
+        const a = rows[i];
+        const r = j ? r1 : r0;
+        return out.set(Math.cos(a) * r, Math.sin(a) * r, j ? z1 : z0);
       },
-      (i, j) => (j ? B[2] : A[2]),
-      (i, out) => {
-        const a = (i / seg) * Math.PI * 2;
-        // a point inside the band's cross-section, pushed away from this face
-        const cr = (ri + ro) / 2;
-        const r = cr + (cr - mid[0]) * 0.01;
-        return out.set(Math.cos(a) * r, Math.sin(a) * r, 0);
-      },
-      null,
-      false
+      col,
+      inside
     );
-  }
-  // graffiti on both faces: 8 stencil chevron panels around the band, one crown tag
+  const full = [];
+  for (let i = 0; i <= seg; i++) full.push((i / seg) * Math.PI * 2);
+  const midIn = (rr) => (i, out) => {
+    const a = full[Math.min(i, seg)];
+    const cr = (ri + ro) / 2;
+    return out.set(Math.cos(a) * (cr + (cr - rr) * 0.01), Math.sin(a) * (cr + (cr - rr) * 0.01), 0);
+  };
+  const ink = () => PAL.ink;
+  // outer chamfers (ink), outer wall (deep green), inner chamfers (green)
+  ring(full, ro - b, dz, ro, dz - b, ink, midIn(ro));
+  ring(full, ro, dz - b, ro, -dz + b, () => RING_GREEN, midIn(ro + 0.1));
+  ring(full, ro, -dz + b, ro - b, -dz, ink, midIn(ro));
+  ring(full, ri + b, -dz, ri, -dz + b, () => RING_GREEN, midIn(ri));
+  ring(full, ri, -dz + b, ri, dz - b, () => lane.light, midIn(ri - 0.1));
+  ring(full, ri, dz - b, ri + b, dz, () => RING_GREEN, midIn(ri));
+  // flat faces: 8 panels per face, alternating lime / green, each with a cream double chevron
   const n = 8;
+  const per = Math.max(2, Math.round(seg / n));
   for (const f of [1, -1]) {
     for (let k = 0; k < n; k++) {
-      const a0 = (k / n) * Math.PI * 2 + 0.07;
-      const a1 = ((k + 1) / n) * Math.PI * 2 - 0.07;
+      const rows = [];
+      for (let i = 0; i <= per; i++) rows.push(((k + i / per) / n) * Math.PI * 2);
+      const col = k % 2 ? RING_GREEN : lane.body;
+      ring(f > 0 ? rows : rows.slice().reverse(), ri + b, f * dz, ro - b, f * dz, () => col, (i, out) => out.set(0, 0, -f));
+      const a0 = (k / n) * Math.PI * 2 + 0.06;
+      const a1 = ((k + 1) / n) * Math.PI * 2 - 0.06;
       const crown = k === (f > 0 ? 1 : 5);
       decal(
         p,
         crown ? CELL.CROWN : CELL.CHEVRON2,
-        crown ? PAL.pink : PAL.white,
+        crown ? PAL.pink : PAL.cream,
         (u, v, out) => {
           const a = f > 0 ? a1 - (a1 - a0) * u : a0 + (a1 - a0) * u;
-          const r = ri + b + 0.02 + (ro - ri - 2 * b - 0.04) * v;
+          const r = ri + b + 0.03 + (ro - ri - 2 * b - 0.06) * v;
           return out.set(Math.cos(a) * r, Math.sin(a) * r, f * (dz + 0.006));
         },
         (out) => out.set(Math.cos((a0 + a1) / 2) * (ri + ro) * 0.5, Math.sin((a0 + a1) / 2) * (ri + ro) * 0.5, 0),
@@ -152,6 +153,8 @@ function ringBand(p, ri, ro, dz, b, seg) {
         5
       );
     }
+    // ink line just outside the glowing inner edge
+    ring(f > 0 ? full : full.slice().reverse(), ri + b - 0.005, f * (dz + 0.004), ri + b + 0.03, f * (dz + 0.004), ink, (i, out) => out.set(0, 0, -f));
   }
 }
 
@@ -216,7 +219,7 @@ export function makeItemGeometries() {
     }
   });
   // sky ring: wide lime band (unit radius; the hole stays at the sim radius)
-  G.hoop = P((p) => ringBand(p, 0.94, 1.3, 0.1, 0.03, 32));
+  G.hoop = P((p) => ringBand(p, 0.94, 1.32, 0.1, 0.045, 48));
   // glowing inner edge: the inner wall of the band plus a thin bright line on both faces
   G.ringGlow = P((p) => {
     const ri = 0.935;
@@ -248,13 +251,56 @@ export function makeItemGeometries() {
       );
     }
   });
-  // sky target: a chunky hot pink glow star in a yellow gyro ring
-  G.targetCore = P((p) => p.geo(starGeo(2.5, 1.1, 0.9, 0.2), M(0, 0, 0), PAL.glowPink));
-  G.targetGyro = P((p) => {
-    p.geo(torus(3.3, 0.3, 6, 24), M(0, 0, 0), PAL.yellow);
-    for (let k = 0; k < 2; k++) p.geo(bevelBox(0.6, 0.8, 0.7, 0.1), M(k ? -3.3 : 3.3, 0, 0), PAL.plum);
+  // sky target: a glowing cyan-white crystal core in a yellow gyro ring with ink hazard blocks
+  // (no pink star: that shape belongs to the star wall lane)
+  G.targetCore = P((p) => {
+    p.geo(octa(1.5), M(0, 0, 0, 0, 0, 0, 1, 1.5, 1), PAL.glowCyan);
   });
-  G.thermal = P((p) => p.geo(torus(3.8, 0.24, 4, 24), M(0, 0, 0, Math.PI / 2), PAL.glowLime));
+  G.targetGyro = P((p) => {
+    p.geo(torus(3.3, 0.34, 6, 28), M(0, 0, 0), PAL.yellow);
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2;
+      p.geo(bevelBox(0.95, 0.95, 0.95, 0.12), M(Math.cos(a) * 3.3, Math.sin(a) * 3.3, 0, 0, 0, a), PAL.ink);
+    }
+  });
+  // thermal: a lime updraft band (unlit paint) with white stencil chevrons pointing up and ink
+  // edges, so a thermal close to the camera reads as a designed marker, not a pale hoop
+  G.thermal = P((p) => {
+    const r = 3.8;
+    const hh = 0.42;
+    const seg = 28;
+    const rowsA = [];
+    for (let i = 0; i <= seg; i++) rowsA.push((i / seg) * Math.PI * 2);
+    const band = (y0, y1, rr, col, out1) =>
+      p.grid(
+        seg + 1,
+        2,
+        (i, j, out) => out.set(Math.cos(rowsA[i]) * rr, j ? y1 : y0, Math.sin(rowsA[i]) * rr),
+        () => col,
+        (i, out) => out.set(Math.cos(rowsA[i]) * rr * (out1 ? 0.5 : 2), (y0 + y1) / 2, Math.sin(rowsA[i]) * rr * (out1 ? 0.5 : 2))
+      );
+    band(-hh, hh, r, LANE.rings.body, true);
+    band(-hh, hh, r - 0.02, RING_GREEN, false);
+    band(hh, hh + 0.12, r + 0.005, PAL.ink, true);
+    band(-hh - 0.12, -hh, r + 0.005, PAL.ink, true);
+    const n = 10;
+    for (let k = 0; k < n; k++) {
+      const a0 = (k / n) * Math.PI * 2 + 0.1;
+      const a1 = ((k + 1) / n) * Math.PI * 2 - 0.1;
+      decal(
+        p,
+        CELL.CHEVRON,
+        PAL.white,
+        (u, v, out) => {
+          const a = a1 - (a1 - a0) * u;
+          return out.set(Math.cos(a) * (r + 0.03), -hh + 0.05 + (2 * hh - 0.1) * v, Math.sin(a) * (r + 0.03));
+        },
+        (out) => out.set(0, 0, 0),
+        2,
+        4
+      );
+    }
+  });
   // obstacles: indigo spruce with snow tiers, plum rock with a snow cap, banded hoodoo, crystal
   G.pine = P((p) => {
     p.geo(cyl(0.3, 0.42, 1.6, 6), M(0, 0.8, 0), PAL.bark);

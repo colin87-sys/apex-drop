@@ -1,7 +1,7 @@
 // APEX DROP next — per-biome light and grade parameters (owned by WS2).
 //
-// Sun DIRECTION comes from sky/params.js via atmosphere.uSunDir (one sun for sky and light);
-// everything here is colour and intensity. All colours are sRGB hex; lighting/index.js converts
+// The visible sun's DIRECTION comes from sky/params.js via atmosphere.uSunDir; the cel KEY that
+// lights the scene is derived from it (KEY_DEFAULTS below). The rest is colour and intensity. All colours are sRGB hex; lighting/index.js converts
 // them to linear once and blends every number across biome borders with the WS11 weather
 // front's swap weight (core/transition.js: a short cross-fade at the densest point of the front).
 //
@@ -50,7 +50,8 @@
 //                              WS3's terrain family): deeper, more saturated shadows
 //   dotColor                   halftone dot colour (multiplier on the shaded colour)
 //   dotCell                    dot grid cell in pixels at a 1080-high buffer
-//   dotCov, dotFringe, dotAmt  dot coverage in shade, on the lit side of the terminator, strength
+//   dotCov, dotFringe, dotAmt  dot coverage in shade (dots ONLY in the shade band), how much the
+//                              coverage thins toward the terminator (0 = even), strength
 //   toonSpec                   sun specular scale (matte paint)
 //   ink                        outline strength; inkNear/inkFar fade it out with view distance
 //                              so far terrain never turns into scribble
@@ -62,6 +63,46 @@
 //   rimNear, rimFar            post rim fade with view distance (riders and features only)
 //   rim                        material rim strength (in rimColor)
 //   rimSky                     view-facing sky-coloured edge light on lit, non-floor surfaces
+// Key light (round 3). The sky's sun sits low and DOWN the track in every biome (azimuth within
+// +-45 degrees of -Z), so with the light from the sun every feature, ring and rider face the
+// camera sees is back-lit and lands in the shade band. Like the key art, the cel key is cheated:
+// it comes from behind the camera's usual heading (up the track) on the sun's side, at a fixed
+// WORLD direction (no swimming with the camera). The visible sun, the sky, the clouds' lit rims
+// and the aerial glow keep the true sun (atmosphere.uSunDir); the cascades, the cel ramp, the
+// terrain TOON_LIGHT (it reads the cascade light) and the rims use the key.
+//   keySwing                   0 = light from the sky's sun, 1 = from the key below
+//   keyAz                      key azimuth, degrees from down-track (-Z), on the sun's side
+//   keyElev                    key elevation, degrees
+// Hero rim (riders: adopted materials with no registry family, or userData.apexHero): a hard
+// band on the rider's edges ONLY on the side away from the key (a one-sided kicker light).
+//   rimHero, rimHeroStart      strength, band start on (1 - N.V)
+export const KEY_DEFAULTS = {
+  keySwing: 1.0,
+  keyAz: 105,
+  keyElev: 26,
+  rimHero: 0.95,
+  rimHeroStart: 0.5,
+  // painted gradient on lit saturated paint toward grazing view (0 = flat lit band)
+  toonGrad: 0.9,
+  // Form gradient (round 4, toon.js 'form'): lit band graded relative to flat ground: formLit =
+  // depth of the cool tint (formLo) toward the terminator, formWarm = warm highlight (formHi)
+  // on faces turned to the key, formCore = core shade (formCoreCol) on faces turned away,
+  // formAmt = overall (0 = off). Colours are multipliers (sRGB hex, converted to linear).
+  formLit: 0.6,
+  formCore: 0.5,
+  formWarm: 0.7,
+  formAmt: 1.0,
+  // ground ramp: lit ground seen steeply down from the camera (the player's feet) takes formLo
+  // at formGnd, fading out by the elevation sine formGndTo (~8 degrees down)
+  formGnd: 0.7,
+  formGndAt: -0.5,
+  formGndTo: -0.14,
+  // hero key (view space, before normalising): side-on, a little above and toward the camera
+  heroSide: 0.85,
+  heroUp: 0.55,
+  heroFront: 0.3,
+};
+
 export const LIGHT_PARAMS = {
   alpine: {
     sunColor: '#f6f8ff', sunIntensity: 2.6,
@@ -74,7 +115,7 @@ export const LIGHT_PARAMS = {
     exposure: 1.28, shadowSoftness: 1.0,
     tone: [0.78, 0.0],
     lift: [0.0, 0.0, 0.02], gamma: [1.0, 1.0, 1.0], gain: [1.0, 1.0, 1.0],
-    saturation: 1.24, contrast: 1.12, pivot: 0.42,
+    saturation: 1.28, contrast: 1.18, pivot: 0.42,
     shadowTint: '#3a3cff', shadowAmt: 0.08, highTint: '#ffffff', highAmt: 0.0, balance: 0.35,
     vignette: 0.12, vignetteColor: '#1a1a60',
     white: 2.5, emissive: 5,
@@ -97,21 +138,22 @@ export const LIGHT_PARAMS = {
     dotColor: '#6a58d8',
     dotCell: 6.5,
     dotCov: 0.3,
-    dotFringe: 0.14,
+    dotFringe: 0.6,
     dotAmt: 1.0,
     ink: 1.0,
     inkNear: 90,
     inkFar: 320,
-    inkFarW: 0.38,
+    inkFarW: 0.5,
     inkTaper0: 12,
     inkTaper1: 120,
     inkCrease: 0.75,
     rimColor: '#ff3cc8',
     rimPost: 0.9,
     rimTerrain: 0.0,
-    rimTop: 0.5,
+    rimTop: 0.0,
     rimNear: 45,
     rimFar: 110,
+    formLo: '#c4c0ff', formHi: '#ffe2b0', formCoreCol: '#7c70e8',
   },
   canyon: {
     sunColor: '#fff6e8', sunIntensity: 2.6,
@@ -124,7 +166,7 @@ export const LIGHT_PARAMS = {
     exposure: 1.12, shadowSoftness: 1.0,
     tone: [0.78, 0.0],
     lift: [0.01, 0.0, 0.025], gamma: [1.0, 1.0, 1.0], gain: [1.0, 1.0, 1.0],
-    saturation: 1.24, contrast: 1.12, pivot: 0.42,
+    saturation: 1.28, contrast: 1.18, pivot: 0.42,
     shadowTint: '#8a30d0', shadowAmt: 0.16, highTint: '#fff0d8', highAmt: 0.02, balance: 0.32,
     vignette: 0.12, vignetteColor: '#3a1040',
     white: 2.5, emissive: 5,
@@ -147,21 +189,22 @@ export const LIGHT_PARAMS = {
     dotColor: '#7a2878',
     dotCell: 6.5,
     dotCov: 0.3,
-    dotFringe: 0.14,
+    dotFringe: 0.6,
     dotAmt: 1.0,
     ink: 1.0,
     inkNear: 90,
     inkFar: 320,
-    inkFarW: 0.38,
+    inkFarW: 0.5,
     inkTaper0: 12,
     inkTaper1: 120,
     inkCrease: 0.75,
     rimColor: '#22e6ff',
     rimPost: 0.9,
     rimTerrain: 0.0,
-    rimTop: 0.5,
+    rimTop: 0.0,
     rimNear: 45,
     rimFar: 110,
+    formLo: '#e8a8c8', formHi: '#ffe0a8', formCoreCol: '#a060b8',
   },
   chasm: {
     sunColor: '#fff2ea', sunIntensity: 4.6,
@@ -174,7 +217,7 @@ export const LIGHT_PARAMS = {
     exposure: 1.12, shadowSoftness: 1.0,
     tone: [0.74, 0.0],
     lift: [0.0, 0.0, 0.03], gamma: [1.0, 1.0, 1.0], gain: [1.0, 1.0, 1.0],
-    saturation: 1.24, contrast: 1.12, pivot: 0.42,
+    saturation: 1.28, contrast: 1.18, pivot: 0.42,
     shadowTint: '#4a40ff', shadowAmt: 0.1, highTint: '#ffffff', highAmt: 0.0, balance: 0.38,
     vignette: 0.12, vignetteColor: '#2a1060',
     white: 2.5, emissive: 5,
@@ -197,21 +240,22 @@ export const LIGHT_PARAMS = {
     dotColor: '#5a48d0',
     dotCell: 6.5,
     dotCov: 0.3,
-    dotFringe: 0.14,
+    dotFringe: 0.6,
     dotAmt: 1.0,
     ink: 1.0,
     inkNear: 90,
     inkFar: 320,
-    inkFarW: 0.38,
+    inkFarW: 0.5,
     inkTaper0: 12,
     inkTaper1: 120,
     inkCrease: 0.75,
     rimColor: '#c6ff2e',
     rimPost: 0.9,
     rimTerrain: 0.0,
-    rimTop: 0.5,
+    rimTop: 0.0,
     rimNear: 45,
     rimFar: 110,
+    formLo: '#bcc8ff', formHi: '#fff0d0', formCoreCol: '#7078f0',
   },
   sunset: {
     sunColor: '#ffd8c4', sunIntensity: 2.8,
@@ -224,7 +268,7 @@ export const LIGHT_PARAMS = {
     exposure: 1.15, shadowSoftness: 1.0,
     tone: [0.74, 0.0],
     lift: [0.015, 0.0, 0.035], gamma: [1.0, 1.0, 1.0], gain: [1.02, 1.0, 1.0],
-    saturation: 1.24, contrast: 1.12, pivot: 0.42,
+    saturation: 1.28, contrast: 1.18, pivot: 0.42,
     shadowTint: '#7a30ff', shadowAmt: 0.16, highTint: '#ffd8b8', highAmt: 0.04, balance: 0.36,
     vignette: 0.12, vignetteColor: '#2a0c40',
     white: 2.5, emissive: 5,
@@ -247,29 +291,31 @@ export const LIGHT_PARAMS = {
     dotColor: '#6a2ab8',
     dotCell: 6.5,
     dotCov: 0.3,
-    dotFringe: 0.14,
+    dotFringe: 0.6,
     dotAmt: 1.0,
     ink: 1.0,
     inkNear: 90,
     inkFar: 320,
-    inkFarW: 0.38,
+    inkFarW: 0.5,
     inkTaper0: 12,
     inkTaper1: 120,
     inkCrease: 0.75,
     rimColor: '#ff2e88',
     rimPost: 0.9,
     rimTerrain: 0.0,
-    rimTop: 0.5,
+    rimTop: 0.0,
     rimNear: 45,
     rimFar: 110,
+    formLo: '#e4b4ff', formHi: '#ffd0a8', formCoreCol: '#9a5ce0',
   },
 };
 
 /** Tier knobs for the light/post systems (read beside core/quality.js TIERS). */
 export const LIGHT_TIERS = {
-  // ink: 2 = 8 silhouette + 4 crease + 2 rim taps, 1 = 4 silhouette + 1 rim tap (cross), 0 = off.
+  // ink: 3 = 8 full-width + 4 thin + 4 crease + 2 rim taps, 2 = 4 full-width + 4 thin + 1 rim
+  // tap, 1 = 4 silhouette + 1 rim tap (cross, one width), 0 = off.
   // dotScale: halftone cell multiplier (low: coarser dots, fewer visible cells)
-  high: { cascades: 3, mapSize: 2048, shadowFar: 240, splits: [0.06, 0.25, 1], fade: true, bloomLevels: 4, bloomToHalf: true, fxaa: false, sharpen: 0.0, ink: 2, dotScale: 1.0 },
-  medium: { cascades: 2, mapSize: 1024, shadowFar: 150, splits: [0.16, 1], fade: false, bloomLevels: 3, bloomToHalf: false, fxaa: true, sharpen: 0.0, ink: 1, dotScale: 1.0 },
+  high: { cascades: 3, mapSize: 2048, shadowFar: 240, splits: [0.06, 0.25, 1], fade: true, bloomLevels: 4, bloomToHalf: true, fxaa: false, sharpen: 0.0, ink: 3, dotScale: 1.0 },
+  medium: { cascades: 2, mapSize: 1024, shadowFar: 150, splits: [0.16, 1], fade: false, bloomLevels: 3, bloomToHalf: false, fxaa: true, sharpen: 0.0, ink: 2, dotScale: 1.0 },
   low: { cascades: 1, mapSize: 1024, shadowFar: 55, splits: [1], fade: false, bloomLevels: 0, bloomToHalf: false, fxaa: true, sharpen: 0.0, ink: 1, dotScale: 1.3 },
 };

@@ -196,6 +196,7 @@ export function createBackend({ canvas, isMobile }) {
 
     async whenReady() {
       if (lastGame && terrainView.buildAllNow) terrainView.buildAllNow(lastGame);
+      if (lastGame && course.buildAllNow) course.buildAllNow(lastGame); // WS4: flank pieces are built one per frame
       await settle();
       adoptTree(scene); // everything gets the shared chunks (aerial, CSM) before compiling
       await precompile(renderer, scene, camera);

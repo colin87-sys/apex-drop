@@ -42,16 +42,19 @@ for (const lib of ['standard', 'physical', 'lambert', 'phong']) {
   });
 }
 
-test('halftone hook uses the WS3 band edge on the TOON_LIGHT family', () => {
+test('halftone hook skips surfaces that print their own dots (WS3 TOON_LIGHT, WS4 course)', () => {
   const sh = shaderFor('standard');
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <color_fragment>', '#include <color_fragment>\nfloat tVis = 1.0; float tAO = 1.0; float tLevel = 1.0; vec2 tBandE = vec2(0.035, 0.13); vec3 tLit = diffuseColor.rgb; vec3 tShd = tLit;')
     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + TOON_LIGHT);
+  const before = sh.fragmentShader;
   injectHalftone(sh);
-  const fs = sh.fragmentShader;
-  assert.ok(fs.includes('smoothstep( tBandE.x, tBandE.y, apexHtK * tVis )'));
-  // the sun term is read BEFORE TOON_LIGHT rewrites reflectedLight
-  assert.ok(fs.indexOf('apexHtK = hRef') < fs.indexOf('reflectedLight.directDiffuse = tOut'));
+  assert.equal(sh.fragmentShader, before, 'no second dot screen on the terrain family');
+  const sc = shaderFor('standard');
+  sc.fragmentShader = sc.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uCourseHT;');
+  const b2 = sc.fragmentShader;
+  injectHalftone(sc);
+  assert.equal(sc.fragmentShader, b2, 'no second dot screen on course paint');
 });
 
 test('halftone hook leaves unlit materials alone', () => {
@@ -59,4 +62,34 @@ test('halftone hook leaves unlit materials alone', () => {
   const before = sh.fragmentShader;
   injectHalftone(sh);
   assert.equal(sh.fragmentShader, before);
+});
+
+// Round 4: painted form gradient on toon-lit and WS3 TOON_LIGHT materials; hero key on riders.
+import { injectForm, injectHeroKey, FORM, HERO } from '../src/render/next/lighting/toon.js';
+
+test('form hook grades toon-lit materials with the toon mask', () => {
+  const sh = shaderFor('standard');
+  injectToon(sh);
+  injectForm(sh);
+  assert.ok(sh.fragmentShader.includes('apexForm( outgoingLight, apexToonLit, apexToonK, apexToonN'));
+  for (const k of Object.keys(FORM)) assert.equal(sh.uniforms[k], FORM[k], `shared uniform ${k}`);
+});
+
+test('form hook uses the WS3 band on TOON_LIGHT materials', () => {
+  const sh = shaderFor('standard');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <map_fragment>', '#include <map_fragment>\n  float tVis = 1.0; vec2 tBandE = vec2(0.1, 0.2);')
+    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + TOON_LIGHT);
+  injectForm(sh);
+  assert.ok(sh.fragmentShader.includes('apexFormK * tVis'));
+  assert.ok(sh.fragmentShader.indexOf('apexFormK = fRef') < sh.fragmentShader.indexOf('#include <lights_fragment_end>'));
+});
+
+test('hero key hook swaps the ramp direction after toon', () => {
+  const sh = shaderFor('physical');
+  injectToon(sh);
+  injectHeroKey(sh);
+  assert.ok(sh.fragmentShader.includes('apexToonIrradiance( dot( geometryNormal, uApexHeroKey )'));
+  assert.ok(!sh.fragmentShader.includes('apexToonIrradiance( dot( geometryNormal, directLight.direction )'));
+  assert.equal(sh.uniforms.uApexHeroKey, HERO.uApexHeroKey);
 });

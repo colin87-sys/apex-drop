@@ -200,9 +200,10 @@ const PAINT = [
   // 1 CHEVRON (points up = +v), drips below
   (g, R) => {
     g.fillStyle = W;
-    poly(g, [24, 150, 128, 46, 232, 150, 232, 206, 128, 104, 24, 206]);
+    // fat stencil stroke (reads at a grazing angle on a kicker deck or the snow)
+    poly(g, [14, 132, 128, 22, 242, 132, 242, 214, 128, 104, 14, 214]);
     g.fill();
-    drips(g, R, 30, 226, 196, 9, 44, 11, W);
+    drips(g, R, 26, 230, 206, 10, 38, 13, W);
     spray(g, R, 128, 130, 120, 90, 40, W, 2.6);
     grain(g, R, 220);
   },
