@@ -153,7 +153,7 @@ function templeRoof(g, y, w, h, wallW) {
   for (const [dx, dz, ry] of [[0, 1, 0], [0, -1, 0], [1, 0, Math.PI / 2], [-1, 0, Math.PI / 2]]) {
     for (let i = 0; i < nb; i++) {
       const o = (i / (nb - 1) - 0.5) * wallW * 0.95;
-      put(g, G.box, JP.vermilion, dx ? dx * wallW * 0.56 : o, y - 0.25, dz ? dz * wallW * 0.56 : o, wallW * 0.05, 0.6, wallW * 0.14, 0, ry, 0);
+      put(g, G.box, JP.vermilion, dx ? dx * wallW * 0.56 : o, y - 0.25, dz ? dz * wallW * 0.56 : o, wallW * 0.035, 0.45, wallW * 0.1, 0, ry, 0);
     }
   }
   put(g, G.box, JP.vermilionDark, 0, y + 0.05, 0, wallW * 1.2, 0.4, wallW * 1.2);
@@ -166,8 +166,8 @@ function templeRoof(g, y, w, h, wallW) {
   // Gold ridge lines down the four hips
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
-      const hook = put(g, G.cone4, JP.gold, sx * w * 0.52, y + 0.9, sz * w * 0.52, w * 0.035, w * 0.13, w * 0.035);
-      hook.rotation.set(sz * 0.55, 0, -sx * 0.55);
+      const hook = put(g, G.cone4, JP.gold, sx * w * 0.515, y + 0.75, sz * w * 0.515, w * 0.03, w * 0.08, w * 0.03);
+      hook.rotation.set(sz * 0.35, 0, -sx * 0.35);
       // Lantern hanging under the corner
       const lx = sx * w * 0.42, lz = sz * w * 0.42;
       put(g, G.cyl, JP.rope, lx, y - 0.9, lz, 0.08, 1.6, 0.08);
@@ -203,17 +203,18 @@ export function makePagoda({ H = 40, tiers = 3 } = {}) {
   let y = plinth + 0.3;
   const step = body / tiers;
   for (let k = 0; k < tiers; k++) {
-    const w = W0 * (1 - k * 0.17);
-    const wall = step * 0.56;
+    const w = W0 * (1 - k * (tiers > 3 ? 0.1 : 0.17));
+    const wall = step * 0.62;
+    const rail = Math.min(1.5, wall * 0.28);
     // Balcony round the storey: deck, posts and a top rail
     const bw = w * (k === 0 ? 1.22 : 1.1);
     put(g, G.box, JP.vermilionDark, 0, y + 0.2, 0, bw, 0.4, bw);
     for (const [dx, dz] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) {
-      put(g, G.box, JP.vermilion, dx * bw * 0.49, y + 1.5, dz * bw * 0.49, dx ? 0.3 : bw, 0.3, dz ? 0.3 : bw);
-      put(g, G.box, JP.vermilion, dx * bw * 0.49, y + 0.9, dz * bw * 0.49, dx ? 0.18 : bw, 0.15, dz ? 0.18 : bw);
+      put(g, G.box, JP.vermilion, dx * bw * 0.49, y + 0.4 + rail, dz * bw * 0.49, dx ? 0.25 : bw, 0.25, dz ? 0.25 : bw);
+      put(g, G.box, JP.vermilion, dx * bw * 0.49, y + 0.4 + rail * 0.5, dz * bw * 0.49, dx ? 0.14 : bw, 0.12, dz ? 0.14 : bw);
       for (let i = 0; i <= 6; i++) {
         const o = (i / 6 - 0.5) * bw;
-        put(g, G.box, JP.vermilion, dx ? dx * bw * 0.49 : o, y + 0.9, dz ? dz * bw * 0.49 : o, 0.25, 1.3, 0.25);
+        put(g, G.box, JP.vermilion, dx ? dx * bw * 0.49 : o, y + 0.4 + rail * 0.5, dz ? dz * bw * 0.49 : o, 0.2, rail, 0.2);
       }
     }
     // Walls: cream, vermilion posts at the corners and between the windows, a beam at the top
@@ -222,30 +223,30 @@ export function makePagoda({ H = 40, tiers = 3 } = {}) {
     for (const [dx, dz, ry] of [[0, 1, 0], [0, -1, 0], [1, 0, Math.PI / 2], [-1, 0, Math.PI / 2]]) {
       for (let i = 0; i < 4; i++) {
         const o = (i / 3 - 0.5) * ww;
-        put(g, G.box, JP.vermilion, dx ? dx * ww * 0.51 : o, y + wall / 2, dz ? dz * ww * 0.51 : o, ww * 0.05, wall, ww * 0.05);
+        put(g, G.box, JP.vermilion, dx ? dx * ww * 0.51 : o, y + wall / 2, dz ? dz * ww * 0.51 : o, ww * 0.035, wall, ww * 0.035);
       }
       for (let i = 0; i < 3; i++) {
         const o = (i - 1) * ww * 0.333;
         const wx = dx ? dx * ww * 0.505 : o;
         const wz = dz ? dz * ww * 0.505 : o;
-        put(g, G.box, JP.window, wx, y + wall * 0.55, wz, ww * 0.17, wall * 0.5, 0.15, 0, ry, 0);
+        put(g, G.box, JP.window, wx, y + wall * 0.6, wz, ww * 0.17, wall * 0.42, 0.15, 0, ry, 0);
         // lattice
-        put(g, G.box, JP.vermilionDark, wx, y + wall * 0.55, wz, 0.12, wall * 0.5, 0.2, 0, ry, 0);
-        put(g, G.box, JP.vermilionDark, wx, y + wall * 0.55, wz, ww * 0.17, 0.12, 0.2, 0, ry, 0);
+        put(g, G.box, JP.vermilionDark, wx, y + wall * 0.6, wz, 0.12, wall * 0.42, 0.2, 0, ry, 0);
+        put(g, G.box, JP.vermilionDark, wx, y + wall * 0.6, wz, ww * 0.17, 0.12, 0.2, 0, ry, 0);
       }
-      put(g, G.box, JP.vermilion, dx ? dx * ww * 0.51 : 0, y + wall - 0.3, dz ? dz * ww * 0.51 : 0, dx ? 0.4 : ww * 1.04, 0.6, dz ? 0.4 : ww * 1.04);
-      put(g, G.box, JP.vermilion, dx ? dx * ww * 0.51 : 0, y + 0.4, dz ? dz * ww * 0.51 : 0, dx ? 0.4 : ww * 1.04, 0.5, dz ? 0.4 : ww * 1.04);
+      put(g, G.box, JP.vermilion, dx ? dx * ww * 0.51 : 0, y + wall - 0.2, dz ? dz * ww * 0.51 : 0, dx ? 0.3 : ww * 1.04, 0.4, dz ? 0.3 : ww * 1.04);
+      put(g, G.box, JP.vermilion, dx ? dx * ww * 0.51 : 0, y + 0.3 + rail, dz ? dz * ww * 0.51 : 0, dx ? 0.3 : ww * 1.04, 0.3, dz ? 0.3 : ww * 1.04);
     }
     const roofH = step - wall;
-    y = templeRoof(g, y + wall + 0.6, w * 1.7, roofH * 0.8, ww);
-    y -= roofH * 0.12;
+    y = templeRoof(g, y + wall + 0.5, w * 1.7, roofH * 1.25, ww);
+    y -= roofH * 0.75;
   }
   // Sorin: square base, a mast, rings that shrink as they rise, a ball finial and a point
   put(g, G.box, JP.gold, 0, y + 0.6, 0, W0 * 0.16, 1.2, W0 * 0.16);
   put(g, G.cyl, JP.gold, 0, y + spire / 2, 0, W0 * 0.03, spire, W0 * 0.03);
-  for (let i = 0; i < 7; i++) {
-    const rr = W0 * (0.13 - i * 0.009);
-    put(g, G.torus, JP.gold, 0, y + spire * (0.16 + i * 0.085), 0, rr * 2, rr * 2, rr * 3, Math.PI / 2);
+  for (let i = 0; i < 9; i++) {
+    const rr = W0 * (0.1 - i * 0.004);
+    put(g, G.torus, JP.gold, 0, y + spire * (0.14 + i * 0.075), 0, rr * 2, rr * 2, rr * 0.9, Math.PI / 2);
   }
   put(g, G.sphere, JP.gold, 0, y + spire * 0.86, 0, W0 * 0.08, W0 * 0.08, W0 * 0.08);
   put(g, G.cone4, JP.gold, 0, y + spire * 0.96, 0, W0 * 0.03, spire * 0.1, W0 * 0.03);

@@ -835,7 +835,7 @@ export class BossScenery {
     const x = hero.x;
     const tipY = L(x, 0, hero.top).y;
     const gy = t.groundY(b.lipS + x, 0);
-    const pag = makePagoda({ H: Math.max(16, tipY - gy) });
+    const pag = makePagoda({ H: Math.max(16, tipY - gy), tiers: 5 });
     place(pag, b.lipS + x, 0);
     pag.name = 'hero';
     // A giant torii stands past the end of the landing: the gate you aim at on the way down,
