@@ -44,6 +44,7 @@ export const TOON = {
   uApexToonForm: { value: 0.1 }, // lit-side painted gradient depth (0 = flat lit band)
   uApexToonShade: { value: new THREE.Vector4(1, 1, 1, 0) }, // shade hue (max-normalised rgb), amount
   uApexToonSpec: { value: 0.5 }, // direct specular scale
+  uApexToonGrad: { value: 0.0 }, // painted lit-band gradient toward grazing (saturated paint)
 };
 
 export const HALFTONE = {
@@ -97,6 +98,11 @@ const END = /* glsl */ `
   float tE = max( totalEmissiveRadiance.r, max( totalEmissiveRadiance.g, totalEmissiveRadiance.b ) );
   float tW = uApexToonShade.a * ( 1.0 - apexToonLit ) * ( 1.0 - smoothstep( 0.1, 0.4, tE ) ) * mix( 1.0, 0.3, tSat );
   reflectedLight.indirectDiffuse = mix( tInd, tHue, tW );
+  // painted gradient on big lit faces: saturated paint runs "value down, chroma up" toward
+  // grazing view angles (yellow -> orange across a kicker face, pink -> magenta); whites and
+  // greys are untouched (albedo / its max is ~1 there)
+  float tG = uApexToonGrad * apexToonLit * smoothstep( 0.15, 0.95, 1.0 - saturate( dot( normalize( geometryNormal ), geometryViewDir ) ) );
+  reflectedLight.directDiffuse *= mix( vec3( 1.0 ), tAlb / tAMx, tG * smoothstep( 0.15, 0.5, tSat ) );
   // matte paint: weaker sun highlights, and no grazing-angle fireflies
   reflectedLight.directSpecular = min( reflectedLight.directSpecular * uApexToonSpec, vec3( 1.0 ) );
   reflectedLight.indirectSpecular = min( reflectedLight.indirectSpecular, vec3( 1.5 ) );
@@ -136,7 +142,7 @@ export function injectToon(shader) {
   if (!hit || !fs.includes('#include <lights_fragment_end>')) return;
   Object.assign(shader.uniforms, TOON);
   fs = fs
-    .replace('#include <common>', '#include <common>\nuniform vec4 uApexToonShade;\nuniform float uApexToonSpec;')
+    .replace('#include <common>', '#include <common>\nuniform vec4 uApexToonShade;\nuniform float uApexToonSpec;\nuniform float uApexToonGrad;')
     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + END);
   shader.fragmentShader = fs;
 }
@@ -164,7 +170,9 @@ float apexDotMask( float cov ) {
 vec3 apexHalftone( vec3 col, float lit, float k, float edge, float keep, float dist ) {
   float sh = 1.0 - lit;
   col *= mix( vec3( 1.0 ), uApexShadeMul.rgb, sh * uApexShadeMul.a * keep );
-  float cov = uApexDot.y * sh + uApexDot.z * lit * ( 1.0 - smoothstep( edge, edge + 0.3, k ) );
+  // dots ONLY inside the shade band (lit faces stay clean paint); uApexDot.z is a narrow dot
+  // fringe on the shade side of the terminator, fading in from the edge (follows the form)
+  float cov = uApexDot.y * sh * ( 1.0 - uApexDot.z * ( 1.0 - smoothstep( 0.0, edge, k ) ) );
   // far surfaces keep fewer dots (distant ranges read as tone, not speckle)
   float far = mix( 1.0, uApexDotFar.z, smoothstep( uApexDotFar.x, uApexDotFar.y, dist ) );
   float d = apexDotMask( cov ) * uApexDot.w * keep * far;
@@ -203,6 +211,9 @@ export function halftoneApply(litExpr, kExpr, edgeExpr) {
 export function injectHalftone(shader) {
   let fs = shader.fragmentShader;
   if (!fs.includes('#include <lights_fragment_end>') || !fs.includes('#include <opaque_fragment>')) return;
+  // surfaces that already print their own shade dots (WS3 terrain TOON_LIGHT: tDots, WS4 course
+  // shade hook: uCourseHT): a second, differently sized screen would beat into a cross-hatch moire
+  if (fs.includes('tDots(') || fs.includes('uCourseHT')) return;
   if (!fs.includes('totalEmissiveRadiance') || !fs.includes('vViewPosition')) return;
   let apply;
   if (fs.includes('apexToonLit')) {

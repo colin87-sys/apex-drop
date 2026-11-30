@@ -473,7 +473,7 @@ export class PostChain {
       uNearFar: { value: new THREE.Vector2(0.3, 6000) },
       uInkCol: { value: new THREE.Vector3() },
     };
-    this.inkWidth = 3.4; // near silhouette line width in pixels at a 1080-pixel-high buffer
+    this.inkWidth = 4.4; // near silhouette line width in pixels at a 1080-pixel-high buffer
     this.rimWidth = 3.0; // rim band width inside the ink, pixels at 1080
     // ink #07080c in display space (the final pass works in gamma 2.2 after the grade)
     this.u.uInkCol.value.set(0x07 / 255, 0x08 / 255, 0x0c / 255);

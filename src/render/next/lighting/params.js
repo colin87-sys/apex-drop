@@ -1,7 +1,7 @@
 // APEX DROP next — per-biome light and grade parameters (owned by WS2).
 //
-// Sun DIRECTION comes from sky/params.js via atmosphere.uSunDir (one sun for sky and light);
-// everything here is colour and intensity. All colours are sRGB hex; lighting/index.js converts
+// The visible sun's DIRECTION comes from sky/params.js via atmosphere.uSunDir; the cel KEY that
+// lights the scene is derived from it (KEY_DEFAULTS below). The rest is colour and intensity. All colours are sRGB hex; lighting/index.js converts
 // them to linear once and blends every number across biome borders with the WS11 weather
 // front's swap weight (core/transition.js: a short cross-fade at the densest point of the front).
 //
@@ -50,7 +50,8 @@
 //                              WS3's terrain family): deeper, more saturated shadows
 //   dotColor                   halftone dot colour (multiplier on the shaded colour)
 //   dotCell                    dot grid cell in pixels at a 1080-high buffer
-//   dotCov, dotFringe, dotAmt  dot coverage in shade, on the lit side of the terminator, strength
+//   dotCov, dotFringe, dotAmt  dot coverage in shade (dots ONLY in the shade band), how much the
+//                              coverage thins toward the terminator (0 = even), strength
 //   toonSpec                   sun specular scale (matte paint)
 //   ink                        outline strength; inkNear/inkFar fade it out with view distance
 //                              so far terrain never turns into scribble
@@ -62,6 +63,29 @@
 //   rimNear, rimFar            post rim fade with view distance (riders and features only)
 //   rim                        material rim strength (in rimColor)
 //   rimSky                     view-facing sky-coloured edge light on lit, non-floor surfaces
+// Key light (round 3). The sky's sun sits low and DOWN the track in every biome (azimuth within
+// +-45 degrees of -Z), so with the light from the sun every feature, ring and rider face the
+// camera sees is back-lit and lands in the shade band. Like the key art, the cel key is cheated:
+// it comes from behind the camera's usual heading (up the track) on the sun's side, at a fixed
+// WORLD direction (no swimming with the camera). The visible sun, the sky, the clouds' lit rims
+// and the aerial glow keep the true sun (atmosphere.uSunDir); the cascades, the cel ramp, the
+// terrain TOON_LIGHT (it reads the cascade light) and the rims use the key.
+//   keySwing                   0 = light from the sky's sun, 1 = from the key below
+//   keyAz                      key azimuth, degrees from down-track (-Z), on the sun's side
+//   keyElev                    key elevation, degrees
+// Hero rim (riders: adopted materials with no registry family, or userData.apexHero): a hard
+// band on the rider's edges ONLY on the side away from the key (a one-sided kicker light).
+//   rimHero, rimHeroStart      strength, band start on (1 - N.V)
+export const KEY_DEFAULTS = {
+  keySwing: 1.0,
+  keyAz: 105,
+  keyElev: 26,
+  rimHero: 0.95,
+  rimHeroStart: 0.42,
+  // painted gradient on lit saturated paint toward grazing view (0 = flat lit band)
+  toonGrad: 0.9,
+};
+
 export const LIGHT_PARAMS = {
   alpine: {
     sunColor: '#f6f8ff', sunIntensity: 2.6,
@@ -97,12 +121,12 @@ export const LIGHT_PARAMS = {
     dotColor: '#6a58d8',
     dotCell: 6.5,
     dotCov: 0.3,
-    dotFringe: 0.14,
+    dotFringe: 0.6,
     dotAmt: 1.0,
     ink: 1.0,
     inkNear: 90,
     inkFar: 320,
-    inkFarW: 0.38,
+    inkFarW: 0.5,
     inkTaper0: 12,
     inkTaper1: 120,
     inkCrease: 0.75,
@@ -147,12 +171,12 @@ export const LIGHT_PARAMS = {
     dotColor: '#7a2878',
     dotCell: 6.5,
     dotCov: 0.3,
-    dotFringe: 0.14,
+    dotFringe: 0.6,
     dotAmt: 1.0,
     ink: 1.0,
     inkNear: 90,
     inkFar: 320,
-    inkFarW: 0.38,
+    inkFarW: 0.5,
     inkTaper0: 12,
     inkTaper1: 120,
     inkCrease: 0.75,
@@ -197,12 +221,12 @@ export const LIGHT_PARAMS = {
     dotColor: '#5a48d0',
     dotCell: 6.5,
     dotCov: 0.3,
-    dotFringe: 0.14,
+    dotFringe: 0.6,
     dotAmt: 1.0,
     ink: 1.0,
     inkNear: 90,
     inkFar: 320,
-    inkFarW: 0.38,
+    inkFarW: 0.5,
     inkTaper0: 12,
     inkTaper1: 120,
     inkCrease: 0.75,
@@ -247,12 +271,12 @@ export const LIGHT_PARAMS = {
     dotColor: '#6a2ab8',
     dotCell: 6.5,
     dotCov: 0.3,
-    dotFringe: 0.14,
+    dotFringe: 0.6,
     dotAmt: 1.0,
     ink: 1.0,
     inkNear: 90,
     inkFar: 320,
-    inkFarW: 0.38,
+    inkFarW: 0.5,
     inkTaper0: 12,
     inkTaper1: 120,
     inkCrease: 0.75,

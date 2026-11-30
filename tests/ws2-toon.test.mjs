@@ -42,16 +42,19 @@ for (const lib of ['standard', 'physical', 'lambert', 'phong']) {
   });
 }
 
-test('halftone hook uses the WS3 band edge on the TOON_LIGHT family', () => {
+test('halftone hook skips surfaces that print their own dots (WS3 TOON_LIGHT, WS4 course)', () => {
   const sh = shaderFor('standard');
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <color_fragment>', '#include <color_fragment>\nfloat tVis = 1.0; float tAO = 1.0; float tLevel = 1.0; vec2 tBandE = vec2(0.035, 0.13); vec3 tLit = diffuseColor.rgb; vec3 tShd = tLit;')
     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + TOON_LIGHT);
+  const before = sh.fragmentShader;
   injectHalftone(sh);
-  const fs = sh.fragmentShader;
-  assert.ok(fs.includes('smoothstep( tBandE.x, tBandE.y, apexHtK * tVis )'));
-  // the sun term is read BEFORE TOON_LIGHT rewrites reflectedLight
-  assert.ok(fs.indexOf('apexHtK = hRef') < fs.indexOf('reflectedLight.directDiffuse = tOut'));
+  assert.equal(sh.fragmentShader, before, 'no second dot screen on the terrain family');
+  const sc = shaderFor('standard');
+  sc.fragmentShader = sc.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uCourseHT;');
+  const b2 = sc.fragmentShader;
+  injectHalftone(sc);
+  assert.equal(sc.fragmentShader, b2, 'no second dot screen on course paint');
 });
 
 test('halftone hook leaves unlit materials alone', () => {

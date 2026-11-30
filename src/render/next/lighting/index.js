@@ -34,7 +34,7 @@ import * as THREE from 'three';
 import { atmosphere } from '../core/atmosphere.js';
 import { registry, chainHook } from '../core/materials.js';
 import { SKY_PARAMS } from '../sky/params.js';
-import { LIGHT_PARAMS, LIGHT_TIERS } from './params.js';
+import { LIGHT_PARAMS, LIGHT_TIERS, KEY_DEFAULTS } from './params.js';
 import { SunShadows } from './shadows.js';
 import { PostChain } from './post.js';
 import { makeDisplayCurve, neutralPeak } from './grade.js';
@@ -48,11 +48,13 @@ const NUM = [
   'toon', 'toonEdge', 'toonEdge2', 'toonMid', 'toonSoft', 'toonForm', 'shadeAmt', 'toonSpec', 'ink', 'inkNear', 'inkFar',
   'inkFarW', 'inkTaper0', 'inkTaper1', 'inkCrease', 'shadeMulAmt', 'dotCell', 'dotCov', 'dotFringe', 'dotAmt',
   'rimPost', 'rimTerrain', 'rimTop', 'rimNear', 'rimFar',
+  'keySwing', 'keyAz', 'keyElev', 'rimHero', 'rimHeroStart', 'toonGrad',
 ];
 const COL = ['sunColor', 'hemiSky', 'hemiGround', 'shadowTint', 'highTint', 'vignetteColor', 'shade', 'shadeMul', 'dotColor', 'rimColor'];
 const VEC = ['lift', 'gamma', 'gain', 'tone'];
 
-function compile(p) {
+function compile(p0) {
+  const p = { ...KEY_DEFAULTS, ...p0 };
   const out = {};
   for (const k of NUM) out[k] = p[k];
   for (const k of COL) out[k] = new THREE.Color(p[k]); // sRGB hex -> linear
@@ -86,42 +88,59 @@ const _rim = { strength: 1, near: 45, far: 110, terrain: 0, top: 0.5, dir: new T
 const RIM = {
   uApexRim: { value: new THREE.Vector3() }, // rim colour x strength (linear)
   uApexRimSky: { value: new THREE.Vector3() }, // sky colour x strength: view-facing edge light
-  uApexRimSun: atmosphere.uSunDir,
+  uApexRimSun: { value: new THREE.Vector3(0, 1, 0) }, // the cel KEY direction (not the sky's sun)
+  uApexRimHero: { value: new THREE.Vector2(0.5, 0.95) }, // hero band start (1 - N.V), strength
 };
 const RIM_PARS = /* glsl */ `
 uniform vec3 uApexRim;
 uniform vec3 uApexRimSky;
 uniform vec3 uApexRimSun;
+uniform vec2 uApexRimHero;
 `;
-const RIM_FRAG = /* glsl */ `
+function rimFrag(hero) {
+  return /* glsl */ `
 {
   vec3 rimS = normalize( ( viewMatrix * vec4( uApexRimSun, 0.0 ) ).xyz );
   vec3 rimV = geometryViewDir;
   vec3 rimN = normalize( geometryNormal );
   float rimX = 1.0 - saturate( dot( rimN, rimV ) );
-  float rimF = smoothstep( 0.66, 0.7, rimX );
-  // away from the sun in screen space (kicker side), never fully off
-  float rimSide = 0.35 + 0.65 * smoothstep( -0.2, 0.3, -dot( normalize( rimN.xy + 1e-4 ), normalize( rimS.xy + 1e-4 ) ) );
+  // away from the key in screen space (kicker side)
+  float rimSd = smoothstep( -0.15, 0.25, -dot( normalize( rimN.xy + 1e-4 ), normalize( rimS.xy + 1e-4 ) ) );
   float rimUp = ( vec4( rimN, 0.0 ) * viewMatrix ).y;
-  float rimK = rimF * rimSide * ( 1.0 - smoothstep( 0.45, 0.8, rimUp ) );
-  outgoingLight = mix( outgoingLight, uApexRim, saturate( rimK ) * 0.8 );
-  float rimE = rimF * ( 1.0 - smoothstep( 0.3, 0.8, rimUp ) );
+${
+  hero
+    ? `  // hero (rider): a wide HARD band, only on the side the key does not reach (one-sided)
+  float rimF = smoothstep( uApexRimHero.x, uApexRimHero.x + 0.025, rimX );
+  float rimK = rimF * rimSd * smoothstep( 0.05, -0.25, dot( rimN, rimS ) ) * uApexRimHero.y;`
+    : `  float rimF = smoothstep( 0.66, 0.7, rimX );
+  float rimK = rimF * ( 0.35 + 0.65 * rimSd ) * ( 1.0 - smoothstep( 0.45, 0.8, rimUp ) ) * 0.8;`
+}
+  outgoingLight = mix( outgoingLight, uApexRim, saturate( rimK ) );
+  float rimE = smoothstep( 0.66, 0.7, rimX ) * ( 1.0 - smoothstep( 0.3, 0.8, rimUp ) );
   outgoingLight += uApexRimSky * rimE * mix( diffuseColor.rgb, vec3( 1.0 ), 0.6 );
 }
 `;
+}
 const RIM_TAG = /* glsl */ `
 #if defined( OPAQUE ) && !defined( PREMULTIPLIED_ALPHA )
   gl_FragColor.a = 0.0; // rim class for the post rim
 #endif
 `;
-function injectRim(shader) {
-  if (!shader.fragmentShader.includes('#include <opaque_fragment>')) return;
-  if (!shader.fragmentShader.includes('#include <lights_fragment_begin>')) return;
-  Object.assign(shader.uniforms, RIM);
-  shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', '#include <common>\n' + RIM_PARS)
-    .replace('#include <opaque_fragment>', RIM_FRAG + '\n#include <opaque_fragment>\n' + RIM_TAG);
+function rimHook(hero) {
+  const frag = rimFrag(hero);
+  return function injectRim(shader) {
+    if (!shader.fragmentShader.includes('#include <opaque_fragment>')) return;
+    if (!shader.fragmentShader.includes('#include <lights_fragment_begin>')) return;
+    Object.assign(shader.uniforms, RIM);
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\n' + RIM_PARS)
+      .replace('#include <opaque_fragment>', frag + '\n#include <opaque_fragment>\n' + RIM_TAG);
+  };
 }
+const injectRim = rimHook(false);
+const injectRimHero = rimHook(true);
+/** Riders: adopted with no registry family (rider.js / rivals.js wearables), or tagged. */
+const isHero = (m) => !!m.userData.apexHero || (!m.userData.family && !m.userData.noHero);
 // Emissive glow: light-source emissives (emissive x intensity >= ~1: rider lights, gate lamps,
 // jets) are lifted above the display white point so they, and only they (plus the sun), reach
 // the bloom threshold. Self-lit tints (< ~0.8, e.g. pickups and trims) keep their shading.
@@ -199,15 +218,20 @@ export class NextLighting {
     this.shadows = new SunShadows(ctx);
     // halftone goes LAST in the chain (after the creator's own hooks, e.g. WS3's TOON_LIGHT):
     // onCreate runs inside makeMaterial, before the creator chains its hooks, so defer it
-    const halftone = (m) => {
-      if (LIT(m) && !m.userData.noHalftone && !this.greykit) chainHook(m, 'halftone', injectHalftone);
+    // rim class and halftone are decided after the creator has named / tagged the material.
+    // Riders (hero) get a one-sided hard rim and NO dot screen (clean flat cel blocks); fx:*
+    // (puffs) get no rim.
+    const late = (m) => {
+      if (!LIT(m)) return;
+      const hero = isHero(m);
+      if (!m.userData.noRim && !/^fx:/.test(m.name || '')) chainHook(m, 'rim', hero ? injectRimHero : injectRim);
+      if (!hero && !m.userData.noHalftone && !this.greykit) chainHook(m, 'halftone', injectHalftone);
     };
-    const rim = (m, late) => {
+    const rim = (m, now) => {
       if (LIT(m) && !m.userData.noToon) chainHook(m, 'toon', injectToon);
-      if (LIT(m) && !m.userData.noRim) chainHook(m, 'rim', injectRim);
       if (LIT(m) && !this.greykit) chainHook(m, 'glow', injectGlow);
-      if (late) halftone(m);
-      else queueMicrotask(() => halftone(m));
+      if (now) late(m);
+      else queueMicrotask(() => late(m));
     };
     registry.onCreate.push((m) => rim(m, false));
     for (const m of registry.materials) rim(m, true);
@@ -375,7 +399,7 @@ export class NextLighting {
     const { scene, camera, sky } = this.ctx;
     const tr = frame.transition;
     const p = this._blend(tr);
-    const sunDir = atmosphere.uSunDir.value;
+    const sunDir = this._keyDir(atmosphere.uSunDir.value, p);
 
     // apex boost eases in and out
     this.apex += (this.apexTarget - this.apex) * 0.12;
@@ -401,6 +425,8 @@ export class NextLighting {
     // material rim in the biome's rim colour
     RIM.uApexRim.value.set(p.rimColor.r, p.rimColor.g, p.rimColor.b).multiplyScalar(p.rim);
     RIM.uApexRimSky.value.set(p.hemiSky.r, p.hemiSky.g, p.hemiSky.b).multiplyScalar(p.rimSky);
+    RIM.uApexRimSun.value.copy(sunDir);
+    RIM.uApexRimHero.value.set(p.rimHeroStart, this.greykit ? 0 : p.rimHero);
 
     // cel ramp and coloured shade (lighting/toon.js)
     TOON.uApexToonKey.value = Math.max(p.sunColor.r, p.sunColor.g, p.sunColor.b) * sunI;
@@ -412,6 +438,7 @@ export class NextLighting {
       TOON.uApexToonShade.value.set(p.shade.r / m, p.shade.g / m, p.shade.b / m, this.greykit ? 0 : p.shadeAmt);
     }
     TOON.uApexToonSpec.value = p.toonSpec;
+    TOON.uApexToonGrad.value = this.greykit ? 0 : p.toonGrad;
 
     // halftone dot screen + shade multiplier (toon.js 'halftone' hook, all lit materials)
     {
@@ -473,10 +500,11 @@ export class NextLighting {
     // sun on screen: light shafts (high tier) and the starburst
     this._shaft = 0;
     let sunVis = 0;
+    const skySun = atmosphere.uSunDir.value;
     camera.getWorldDirection(_f);
-    const facing = _f.dot(sunDir);
+    const facing = _f.dot(skySun);
     if (facing > 0.05) {
-      _v.copy(camera.position).addScaledVector(sunDir, 1000).project(camera);
+      _v.copy(camera.position).addScaledVector(skySun, 1000).project(camera);
       const edge = Math.max(Math.abs(_v.x), Math.abs(_v.y));
       sunVis = THREE.MathUtils.smoothstep(1.6 - edge, 0.0, 0.6) * THREE.MathUtils.smoothstep(facing, 0.05, 0.35);
       _sunUv.set(_v.x * 0.5 + 0.5, _v.y * 0.5 + 0.5);
@@ -490,6 +518,20 @@ export class NextLighting {
     // (pushed toward white: added to an already sun-coloured sky, a pure hue would not show)
     const sc = atmosphere.uSunColor.value;
     u.uSunColor.value.set(sc.r * 0.5 + 0.5, sc.g * 0.5 + 0.5, sc.b * 0.5 + 0.5);
+  }
+
+  /** The cel key direction (points TO the light): the sky's sun swung toward a fixed world
+   *  direction up the track on the sun's side (params.js KEY_DEFAULTS). */
+  _keyDir(sun, p) {
+    const k = this._key || (this._key = new THREE.Vector3());
+    if (!(p.keySwing > 0)) return k.copy(sun);
+    // the sun's side, smooth across sun.x = 0 (the two keys average to straight up the track)
+    const right = THREE.MathUtils.smoothstep(sun.x, -0.12, 0.12);
+    const az = THREE.MathUtils.degToRad(p.keyAz);
+    const el = THREE.MathUtils.degToRad(p.keyElev);
+    const sx = Math.sin(az) * Math.cos(el);
+    k.set(sx * (2 * right - 1), Math.sin(el), -Math.cos(az) * Math.cos(el));
+    return k.normalize().lerp(sun, 1 - Math.min(1, p.keySwing)).normalize();
   }
 
   resize() {
