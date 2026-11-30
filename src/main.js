@@ -214,6 +214,7 @@ const chaseCam = new ChaseCamera(camera);
 const lobbyStage = new LobbyStage(scene, canvas);
 const audio = new SynthAudio();
 const controls = new InputController(canvas);
+controls.airV2 = AIR_VERSION === 2;
 const ZONE_LABELS = {
   board_park: 'BOARD PARK',
   bike_downhill: 'DOWNHILL MTB',

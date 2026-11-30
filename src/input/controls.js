@@ -46,6 +46,10 @@ export class InputController {
     this.secondStartX = 0;
     this.secondStartY = 0;
     this.secondStartTime = 0;
+    // Air tricks v2 (main sets airV2): whichever finger moves is the stick, and a boost finger held through
+    // the takeoff isn't read as a grab in the air
+    this.airV2 = false;
+    this.secondCarried = false;
 
     this.onPauseToggle = null;
     this.onMuteToggle = null;
@@ -194,10 +198,38 @@ export class InputController {
         this.secondStartX = e.clientX;
         this.secondStartY = e.clientY;
         this.secondStartTime = performance.now();
+        this.secondCarried = false;
       }
     });
 
     window.addEventListener('pointermove', (e) => {
+      // v2: the boost finger starts moving (it went down first, or the steering thumb lifted): it becomes the stick
+      // and the other finger keeps boosting. Otherwise a swipe with the "wrong" thumb did nothing.
+      if (this.airV2 && e.pointerId === this.secondPointerId && e.pointerId !== this.pointerId) {
+        if (Math.hypot(e.clientX - this.secondStartX, e.clientY - this.secondStartY) < 14) return;
+        const oldId = this.pointerActive ? this.pointerId : null;
+        const now = performance.now();
+        this.pointerActive = true;
+        this.pointerId = e.pointerId;
+        this.anchorX = this.startX = this.secondStartX;
+        this.anchorY = this.startY = this.secondStartY;
+        this.moveHist.length = 0;
+        this.moveHist.push([now - 1, this.secondStartX, this.secondStartY]);
+        this.swipeConsumed = false;
+        this.reanchorUntil = 0;
+        this.dbg.swaps = (this.dbg.swaps || 0) + 1;
+        if (oldId !== null) {
+          this.secondPointerId = oldId;
+          this.secondTouchBoost = true;
+          this.secondStartX = this.lastX;
+          this.secondStartY = this.lastY;
+          this.secondStartTime = now - 1000; // its release is not a quick tap
+          this.secondCarried = true;
+        } else {
+          this.secondPointerId = null;
+          this.secondTouchBoost = false;
+        }
+      }
       if (!this.pointerActive || e.pointerId !== this.pointerId) return;
       this.lastX = e.clientX;
       this.lastY = e.clientY;
@@ -273,6 +305,7 @@ export class InputController {
         }
         this.secondPointerId = null;
         this.secondTouchBoost = false;
+        this.secondCarried = false;
         return;
       }
 
@@ -308,6 +341,8 @@ export class InputController {
     this.dbg.lastReanchorAt = now;
     this.dbg.lastReanchorHeld = this.pointerActive;
     this.reanchorUntil = 0;
+    // a boost finger already down at takeoff keeps boosting but isn't a grab (press a new finger to grab)
+    if (takeoff && this.airV2 && this.secondPointerId !== null) this.secondCarried = true;
     if (!this.pointerActive) {
       this.dbg.lastTakeoff = 'no thumb down';
       return;
@@ -410,7 +445,7 @@ export class InputController {
       this.keys.has('KeyX') ||
       this.keys.has('KeyK') ||
       this.touchGrab ||
-      this.secondTouchBoost;
+      (this.secondTouchBoost && !this.secondCarried);
     const boost =
       this.keys.has('ShiftLeft') ||
       this.keys.has('ShiftRight') ||
