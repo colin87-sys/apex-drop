@@ -1411,9 +1411,17 @@ export class RiderRig {
     const isBike = game.vehicle === 'bike';
     const isBoard = game.vehicle === 'board';
 
-    const crouch = (game.crouchCharge || 0) * 0.55 + (game.boosting ? 0.25 : 0);
+    const v2 = game.handling === 2 && !this.lobbyMode;
+    const crouch = (game.crouchCharge || 0) * 0.55 + (game.boosting ? 0.25 : 0) + (v2 && game.tucking ? 0.9 : 0);
     const carve = game.carveIntensity || 0;
-    const steer = game.steerSmooth || 0;
+    // v2: the body leans with the edge on the ground and with the bank in wingsuit flight
+    const steer = v2
+      ? game.mode === 'ground'
+        ? game.edge || 0
+        : isWingAir
+          ? game.wingBank || 0
+          : game.steerSmooth || 0
+      : game.steerSmooth || 0;
     const landingFlex = Math.max(0, 1 - this.squashY) * 1.4;
     const rideBob =
       game.mode === 'ground' && game.speed > 10
@@ -1689,7 +1697,7 @@ export class RiderRig {
       const grindYaw = game.vehicle === 'board' ? (game.railSwitchCount % 2 === 0 ? 0.55 : -0.55) : 0;
       this.rotPivot.rotation.set(slopePitch, grindYaw, Math.sin(game.time * 14) * 0.08);
     } else {
-      const carveRoll = -steer * (isSki ? 0.46 : 0.36);
+      const carveRoll = -steer * (isSki ? 0.46 : v2 && isBike ? 0.55 : v2 && isBoard ? 0.5 : 0.36);
       const carveYaw = -steer * 0.22 + (game.fakieYaw || 0);
       let manualPitch = 0;
       let manualRoll = 0;
@@ -1701,7 +1709,10 @@ export class RiderRig {
           manualRoll = sway * 0.06;
         } else if (isBoard) {
           manualPitch = 0.34 + sway * 0.04;
-          manualYaw = 0.22 * Math.sin(game.time * 4.5);
+          manualYaw =
+            v2 && game.butterYaw
+              ? THREE.MathUtils.degToRad(-game.butterYaw)
+              : 0.22 * Math.sin(game.time * 4.5);
           manualRoll = sway * 0.07;
         } else if (isSki) {
           manualPitch = 0.32 + sway * 0.035;

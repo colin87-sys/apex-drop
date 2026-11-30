@@ -421,3 +421,95 @@ export const SCORING = {
   cleanMul: 1.25,
   sketchyMul: 0.5,
 };
+
+// ---------------------------------------------------------------------------
+// v2 HANDLING (behind the `handling=2` toggle). See plans/vehicle-handling/PLAN.md.
+// Ground steering is an edge -> heading carve model instead of a lateral-velocity servo.
+// ---------------------------------------------------------------------------
+export const HANDLING_V2 = {
+  // engage/release: edge roll rates (1/s). k: how hard heading chases the edge (1/s).
+  // grip: lateral grip in m/s² (caps yaw rate at grip / speed). psiMax: max travel angle (rad).
+  board: { engage: 4, release: 30, k: 10, grip: 200, psiMax: 0.62 },
+  ski: { engage: 7, release: 20, k: 40, grip: 260, psiMax: 0.48 },
+  bike: { engage: 7, release: 30, k: 18, grip: 260, psiMax: 0.55, psiMaxSlow: 0.8, slowSpeed: 35, fastSpeed: 55 },
+};
+
+// Off-surface vehicles feel lazy, not just slower: multipliers on k / engage / grip.
+export const HANDLING_SURFACE = {
+  snow: {
+    board: { kMul: 1, engageMul: 1, gripMul: 1 },
+    ski: { kMul: 1, engageMul: 1, gripMul: 1 },
+    bike: { kMul: 0.5, engageMul: 0.5, gripMul: 0.6 },
+  },
+  dirt: {
+    board: { kMul: 0.7, engageMul: 0.7, gripMul: 0.75 },
+    ski: { kMul: 0.6, engageMul: 0.6, gripMul: 0.7 },
+    bike: { kMul: 1, engageMul: 1, gripMul: 1 },
+  },
+  ice: {
+    board: { kMul: 0.8, engageMul: 1, gripMul: 0.9 },
+    ski: { kMul: 1, engageMul: 1, gripMul: 1 },
+    bike: { kMul: 0.5, engageMul: 0.5, gripMul: 0.55 },
+  },
+};
+
+export const TUNING_V2 = {
+  // Slope nudges cruise target & accel by up to ±10%
+  gradeMean: -0.26,
+  gradeK: 0.6,
+  gradeMax: 0.1,
+  // Ski TUCK
+  tuckHold: 0.15,
+  tuckCruiseMul: 1.1,
+  tuckAccelMul: 1.3,
+  tuckPsiMul: 0.6,
+  tuckKMul: 0.5,
+  tuckGripMul: 0.55,
+  carveFlowComboAdd: 0.8,
+  // Board butter pivot & pre-wind
+  butterPivotRate: 300, // deg/s at full stick
+  butterPivotCarveMul: 0.4,
+  butterHalfPts: 200,
+  windUpEdge: 0.6,
+  windUpWindow: 0.3,
+  windUpSpinMul: 1.25,
+  // MTB timed pump & whip
+  pumpPerfectSpeed: 9,
+  pumpPlainSpeed: 3,
+  pumpEarly: 0.12,
+  pumpLate: 0.1,
+  pumpStompMaxH: 3.0,
+  whipMin: 45,
+  whipMax: 135,
+  whipLandMax: 25,
+  whipPts: 400,
+  // Lateral push impulse decay (1/s)
+  impulseDecay: 5,
+};
+
+// v2 WINGSUIT: attitude-driven glide with real speed <-> height trade, stall and bank-to-turn.
+export const WING_V2 = {
+  attitudeRate: 3.0, // how fast the body pitches toward the stick (1/s, full range = 2 units)
+  gammaTrim: -0.035, // flight-path angle at neutral stick (rad) — gentle descent
+  gammaUp: 0.32, // extra climb angle at full up
+  gammaDown: 0.36, // extra dive angle at full down
+  gammaResponse: 4.0, // flight path follows attitude (1/s) — this is the "mass" feel
+  energyG: 26, // speed lost per unit sin(climb angle) (m/s²) — the energy trade
+  drag: 0.25, // drag above the cruise/boost ceiling (1/s)
+  dragLo: 1.0, // weak glide restore below the ceiling (1/s) — sustained climbs end in a stall
+  speedStab: 0.12, // nose drops when slow (rad at 0 speed) so hands-off flight recovers speed
+  thrust: 14, // rocket thrust while boosting (m/s²)
+  boostLift: 0.06, // rockets also lift the nose a little (rad)
+  stallSpeed: 36,
+  stallSoft: 8, // m/s above stall speed where up-authority starts to fade (buffet)
+  stallDrop: 0.3, // flight path is forced at least this steep (rad, down) while stalled
+  stallRecover: 10, // m/s above stall speed before the stall clears
+  bankRate: 6, // bank follows stick (1/s)
+  turnSink: 0.03, // rad of extra sink at full bank
+  lateralSpeed: 29, // m/s at full bank at reference speed
+  lateralRef: 60,
+  lateralResponse: 5,
+  launchLiftGamma: 0.12, // thermal / launch assist floor on the flight path (rad)
+  vyMin: -26,
+  vyMax: 20,
+};
