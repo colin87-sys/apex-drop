@@ -183,6 +183,7 @@ export class NextSky {
     U.uSunDiscCol.value.copy(c.sunDiscColor);
     U.uSunDiscShade.value.copy(c.sunDiscShade);
     U.uSunGlowCol.value.copy(c.sunGlow);
+    U.uBrush.value.set(n.skyBrush, n.skyBrushX, n.skyBrushY, 0);
     U.uPanoFx.value.set(U.uPanoFx.value.x, n.panoGain, n.panoHaze, n.panoHazeHeight);
     U.uPanoMist.value.set(n.panoMistTop, n.panoMistSoft, n.panoMistAmount, n.panoAmount * this._farVis);
     U.uPanoMistCol.value.copy(c.panoMist);

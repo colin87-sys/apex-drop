@@ -15,8 +15,8 @@
 //
 // The hero cameras look about 4 to 12 degrees left of -Z (azimuth -4 to -12), so a sun at
 // azimuth 33 / elevation 14.5 lands in the upper-right corner of H3-icechasm (target: 1455, 40),
-// one at 30 / 11 in the upper right of H1-resort (target: 1510, 60) and one at -42 / 6 left of
-// centre above the kicker deck in H4-sunset (target: 330, 420; a huge disc, as in the key art).
+// one at 30 / 11 in the upper right of H1-resort (target: 1510, 60) and one at -24 / 9.5 left of
+// centre, half set behind the kicker deck in H4-sunset (at -42 it hid behind the left range).
 //
 // Per-biome parameters may later move into the biome files (WS5-WS8): they can export
 // `sky: { ...overrides }` and sky/index.js merges it over the entry here (see resolveSkyParams).
@@ -42,7 +42,7 @@ export const SKY_DEFAULTS = {
   sunCore: 0.45, // hot core radius as a share of the disc; the rest is sunDiscColor
   sunDiscColor: '#fff6d0', // disc outside the core (display-referred)
   sunDiscShade: '#ffc84a', // halftone dots over the lower half of the disc
-  sunDiscDots: 0.5, // density of those dots
+  sunDiscDots: 0.0, // density of those dots
   sunRingDots: 0.0, // ring of halftone dots in the sky around the disc
   sunHalo: 0.35, // flat soft halo: how far it pulls the sky toward sunGlow
   sunHaloSize: 3.5, // halo radius in disc radii
@@ -68,6 +68,9 @@ export const SKY_DEFAULTS = {
   horizonSunPow: 3.0, // azimuthal spread of the warm horizon under the sun (higher = narrower)
   horizonSunHeight: 0.18, // how far up the sky the sun-side warmth reaches (sin elevation)
   skyIntensity: 1.0,
+  skyBrush: 0.0, // brushed-paint streaks in the gradient (0 off .. 0.15 strong)
+  skyBrushX: 3, // streak repeats around the sky (horizontal scale of the noise)
+  skyBrushY: 16, // vertical scale (higher = thinner streaks)
 
   // Ink and halftone (shared by clouds, cloud sea and far ranges)
   inkColor: '#16123a',
@@ -198,15 +201,15 @@ export const SKY_PARAMS = {
     sunDiscColor: '#fffbe6',
     sunDiscShade: '#ffe27a',
     sunDiscDots: 0.0,
-    sunHalo: 0.6,
-    sunHaloSize: 3.2,
-    sunGlow: '#fff2b0',
-    sunRingDots: 0.5,
+    sunHalo: 0.55,
+    sunHaloSize: 4.0,
+    sunGlow: '#ffd870',
+    sunRingDots: 0.0,
     raysCount: 18,
-    raysStrength: 0.42,
+    raysStrength: 0.5,
     raysLength: 42,
-    raysOverCloud: 0.25,
-    raysColor: '#ffc94a',
+    raysOverCloud: 0.1,
+    raysColor: '#ffd050',
     zenith: '#1c3cb4',
     skyMid: '#2f5ed8',
     horizon: '#6a98f0',
@@ -237,10 +240,10 @@ export const SKY_PARAMS = {
     cloudRim: '#fff1b0',
     cloudTopBias: 0.55,
     seaAmount: 0.0,
-    mistAmount: 0.25,
+    mistAmount: 0.1,
     mistOffset: 60,
     mistColor: '#b4c4f6',
-    fogDensity: 0.0005,
+    fogDensity: 0.0003,
     fogHeightFalloff: 0.005,
     inscatter: '#fff2c8',
     inscatterStrength: 0.15,
@@ -248,13 +251,18 @@ export const SKY_PARAMS = {
     envBelow: '#dfe4f5',
     panoHaze: 0.07,
     panoMistAmount: 0.0,
-    cirrusCover: 0.0,
-    cirrusEl: 20,
-    cirrusSpread: 5,
-    cirrusCells: 16,
-    cirrusThick: 0.35,
+    cirrusCover: 0.45,
+    cirrusEl: 22,
+    cirrusSpread: 6,
+    cirrusCells: 14,
+    cirrusThick: 1.0,
     cirrusTop: '#ffffff',
-    cirrusUnder: '#b4b0f4',
+    cirrusUnder: '#a8b0f0',
+    cirrusLength: 0.5,
+    cirrusSlant: 5,
+    skyBrush: 0.08,
+    fogMax: 0.7,
+    coronaWide: 0.06,
   },
   // Canyon: high sun front-left, deep blue sky to bright cyan-blue, big cream cumulus with
   // lavender halftone undersides and wind-streaked bases, gold / orange / plum mesas.
@@ -290,10 +298,10 @@ export const SKY_PARAMS = {
     cloudShade: '#ab98e2',
     cloudDeep: '#6c5ac8',
     cloudRim: '#ffffff',
-    cloudTopBias: 0.7,
+    cloudTopBias: 1.1,
     seaAmount: 0.0,
     mistAmount: 0,
-    fogDensity: 0.00025,
+    fogDensity: 0.0001,
     fogHeightFalloff: 0.004,
     inscatter: '#fff0d8',
     inscatterStrength: 0.05,
@@ -310,20 +318,24 @@ export const SKY_PARAMS = {
     cirrusThick: 1.2,
     cirrusSlant: 7,
     cirrusTop: '#ffffff',
-    cirrusUnder: '#b0a0f0',
+    cirrusUnder: '#a898f0',
+    fogMax: 0.5,
+    skyBrush: 0.07,
+    cloudFront: 0.6,
+    cloudTerminator: -0.05,
   },
   // Ice chasm: low sun upper right, deep blue-violet sky to pink-violet at the horizon, pink and
   // gold lit cumulus with violet halftone shade, a cloud sea of the same puffs, violet abyss.
   chasm: {
     cardShade: '#8a6ae6',
     cardLit: '#ff9cc8',
-    cardNear: 120,
-    cardJitter: 35,
-    cardOffset: 22,
-    cardAspect: 0.42,
-    cardWidth: 420,
+    cardNear: 200,
+    cardJitter: 40,
+    cardOffset: 120,
+    cardAspect: 0.36,
+    cardWidth: 560,
     cardCell: 420,
-    cardDensity: 0.85,
+    cardDensity: 0.9,
     sunAzimuth: 33,
     sunElevation: 14.5,
     sunColor: '#ffdcc0',
@@ -332,12 +344,12 @@ export const SKY_PARAMS = {
     sunDiscColor: '#fffbe0',
     sunHalo: 0.55,
     sunHaloSize: 3.5,
-    sunGlow: '#ffe6b0',
-    sunRingDots: 0.5,
+    sunGlow: '#ffd070',
+    sunRingDots: 0.0,
     raysCount: 16,
     raysStrength: 0.38,
     raysLength: 45,
-    raysOverCloud: 0.4,
+    raysOverCloud: 0.1,
     raysColor: '#ffc860',
     zenith: '#2416bc',
     skyMid: '#5a3cd4',
@@ -348,13 +360,13 @@ export const SKY_PARAMS = {
     horizonSharp: 8.0,
     horizonSunPow: 2.0,
     horizonSunHeight: 0.2,
-    cloudACover: 0.8,
-    cloudAEl: 1.0,
+    cloudACover: 1.0,
+    cloudAEl: 3.0,
     cloudASpread: 2.5,
-    cloudACells: 22,
-    cloudASquash: 0.75,
-    cloudASize: 0.47,
-    cloudAHaze: 0.12,
+    cloudACells: 34,
+    cloudASquash: 0.62,
+    cloudASize: 0.5,
+    cloudAHaze: 0.05,
     cloudBCover: 0.6,
     cloudBEl: 7,
     cloudBSpread: 7,
@@ -368,7 +380,7 @@ export const SKY_PARAMS = {
     cloudShade: '#7c5ee0',
     cloudDeep: '#4428b0',
     cloudRim: '#ffd6a0',
-    cloudTopBias: 0.45,
+    cloudTopBias: 0.65,
     cloudRimAmount: 0.9,
     seaAmount: 1.0,
     seaDepth: 600,
@@ -382,7 +394,7 @@ export const SKY_PARAMS = {
     seaHaze: 0.00004,
     mistAmount: 0,
     mistColor: '#c09ae8',
-    fogDensity: 0.0005,
+    fogDensity: 0.0003,
     fogHeightFalloff: 0.004,
     fogR: 0.9,
     fogG: 0.95,
@@ -405,15 +417,18 @@ export const SKY_PARAMS = {
     cirrusThick: 0.4,
     cirrusTop: '#ffd0ec',
     cirrusUnder: '#9a7ae8',
+    sunDiscDots: 0.0,
+    skyBrush: 0.07,
+    cloudFront: 0.6,
   },
   // Sunset stadium: a huge yellow sun low on the left with orange god-ray wedges and a halftone
   // lower half, orange horizon through hot magenta to deep violet, streaky pink-lit clouds with
   // violet halftone undersides, gold-lit / violet jagged ranges.
   sunset: {
-    sunAzimuth: -42,
-    sunElevation: 6,
+    sunAzimuth: -24,
+    sunElevation: 9.5,
     sunColor: '#ffb070',
-    sunSize: 4.5,
+    sunSize: 5.5,
     sunCore: 0.0, // no hot core: a flat yellow disc as in the key art (no post starburst)
     sunDiscColor: '#ffe62a',
     sunDiscShade: '#ff9a1a',
@@ -421,12 +436,12 @@ export const SKY_PARAMS = {
     sunHalo: 0.4,
     sunHaloSize: 2.0,
     sunGlow: '#ffc23a',
-    sunRingDots: 0.55,
-    raysCount: 20,
-    raysStrength: 0.4,
-    raysLength: 60,
-    raysOverCloud: 0.25,
-    raysColor: '#ffc83a',
+    sunRingDots: 0.6,
+    raysCount: 16,
+    raysStrength: 0.8,
+    raysLength: 70,
+    raysOverCloud: 0.1,
+    raysColor: '#ffd24a',
     zenith: '#5a1ab8',
     skyMid: '#d8309c',
     horizon: '#ff6a1e',
@@ -447,9 +462,9 @@ export const SKY_PARAMS = {
     cloudBEl: 11,
     cloudBSpread: 14,
     cloudBCells: 16,
-    cloudBSquash: 0.62,
+    cloudBSquash: 0.5,
     cloudBSize: 0.46,
-    cloudTower: 0.8,
+    cloudTower: 0.6,
     cloudSculpt: 0.4,
     cloudTail: 0.0,
     cloudHi: '#ffd27a',
@@ -461,10 +476,10 @@ export const SKY_PARAMS = {
     cloudRimAmount: 1.0,
     cloudFront: 0.2,
     seaAmount: 0.0,
-    mistAmount: 0.3,
+    mistAmount: 0.1,
     mistOffset: 55,
     mistColor: '#a050c0',
-    fogDensity: 0.0006,
+    fogDensity: 0.0003,
     fogHeightFalloff: 0.005,
     fogR: 0.9,
     fogG: 0.95,
@@ -485,8 +500,9 @@ export const SKY_PARAMS = {
     cirrusLength: 0.65,
     cirrusThick: 1.2,
     cirrusSlant: 6,
-    cirrusTop: '#ffe2f0',
-    cirrusUnder: '#ff8a4a',
+    cirrusTop: '#ff7ab4',
+    cirrusUnder: '#ffb84a',
+    skyBrush: 0.08,
   },
 
 };

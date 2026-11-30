@@ -139,6 +139,7 @@ class Peaks:
     snow_line = 0.35  # share of the peak height above the range floor where snow starts
     nsides = (3, 5)
     detail = 0.22
+    crest = '#ffcf5a'  # hot rim light along the sun-facing crests (just inside the ink)
 
     def height_scale(self, az_deg):
         return 1.0
@@ -257,6 +258,7 @@ class Chasm(Peaks):
     sun_az = 33.0
     seed = 37
     hot, lit, shade, deep = '#ffd6ec', '#effcff', '#6a74ee', '#3c34b8'
+    crest = '#ffd2a0'
     rock_lit, rock_shade = '#8fd6ff', '#3646c4'
     forest, forest_lit = '#3a2a9a', '#4a3ab0'
     snow_line = 0.0
@@ -271,10 +273,11 @@ class Chasm(Peaks):
 
 
 class Sunset(Peaks):
-    # sky/params.js sunset: sunAzimuth -42 (the sun sits low, left: keep the ranges low there)
-    sun_az = -42.0
+    # sky/params.js sunset: sunAzimuth -24 (the sun sits low, left: keep the ranges low there)
+    sun_az = -24.0
     seed = 53
     hot, lit, shade, deep = '#ffd04a', '#ff9a3a', '#8a38c4', '#561c9a'
+    crest = '#ffe070'
     rock_lit, rock_shade = '#f07a3a', '#5a2496'
     forest, forest_lit = '#3c1470', '#4c1c88'
     snow_line = 0.0
@@ -283,7 +286,7 @@ class Sunset(Peaks):
              (10000, 0.3, 12, (1.2, 3.8), (0.7, 1.0), -4.0, 1.0, 0.3))
 
     def height_scale(self, az):
-        return 1.0 - 0.8 * float(smoothstep(-18.0, -34.0, np.float32(az)))
+        return 1.0 - 0.75 * float(np.exp(-((az + 24.0) / 14.0) ** 2))
 
 
 class Canyon(Peaks):
@@ -293,6 +296,7 @@ class Canyon(Peaks):
     seed = 23
     band_a, band_b, line = '#ff8c1c', '#f26a16', '#9a2a5a'
     cap, cap_hot = '#ffc45a', '#ffe08a'
+    crest = '#ffe8a0'
     shade, deep, ground, ground_sh = '#7a2a8e', '#52207a', '#c8642e', '#7a3070'
     specs = ((46000, 0.25, 18, (3.0, 7.0), (0.0, 0.0), -1.0, 0.6, 0.0),
              (22000, 0.3, 15, (1.8, 5.0), (0.0, 0.0), -2.0, 0.8, 0.0),
@@ -436,6 +440,17 @@ def render_layer(b, lay, az, el_rows):
     lle = np.roll(litp, 1, 1)
     arete = cov & ((litp != lup) | (litp != lle)) & (hrel > lay['relief'] * 0.3)
     w = SS * lay['ink']
+    # warm rim light: a hard band just under the silhouette top on the sun-facing (lit) faces
+    k_in = max(1, int(round(2.0 * w)))
+    k_out = int(round(4.6 * w))
+    sky_above = np.zeros(cov.shape, bool)
+    for k in range(k_in, k_out + 1):
+        sh_k = np.roll(cov, k, 0)
+        sh_k[:k] = False
+        sky_above |= ~sh_k
+    crest = cov & sky_above & litp
+    rgb = np.where(crest[None], srgb_to_lin(b.crest)[:, None, None], rgb)
+    shp = np.where(crest, 0.0, shp)
     ink = np.zeros(cov.shape, F32)
     ink = np.maximum(ink, dilate(sil_edge, 2.2 * w).astype(F32))
     ink = np.maximum(ink, dilate(over, 1.4 * w).astype(F32) * 0.95)
