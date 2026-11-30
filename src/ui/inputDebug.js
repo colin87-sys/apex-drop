@@ -192,7 +192,7 @@ export class InputDebugOverlay {
     const d = controls.dbg || {};
     const inAir = game.mode === 'air' && game.vehicle !== 'wing' && at;
     if (inAir) {
-      const parts = [`AIR ${game.airT.toFixed(2)}/${at.predictedAir.toFixed(2)}s`];
+      const parts = [`AIR ${(game.airSource || '').slice(0, 12)} ${game.airT.toFixed(2)}/${at.predictedAir.toFixed(2)}s`];
       if (at.phase === 'window') parts.push(`window ${(at.windowEnd - game.airT).toFixed(2)}s`);
       else if (at.commitT >= 0) parts.push(`${at.axis} @${at.commitT.toFixed(2)}s`);
       else parts.push('window SHUT');

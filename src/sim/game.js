@@ -724,8 +724,10 @@ export class ApexGame {
     this.h = 0;
 
     // 1. Check Chasm Launchers first
+    let onChasmRamp = false;
     for (const cl of this.course.chasmLaunchers) {
       if (this.s >= cl.s && this.s <= cl.sLip + 3) {
+        onChasmRamp = !cl.launched;
         const t = clamp((this.s - cl.s) / (cl.sLip - cl.s), 0, 1);
         this.h = t * t * 3.4;
         if (this.s >= cl.sLip - 1.5 && !cl.launched) {
@@ -839,7 +841,9 @@ export class ApexGame {
       return;
     }
 
-    if (this.popBufferT > 0 && !this.onKicker) {
+    // v2: no ollie on a chasm launcher's ramp, or it hops you over the launcher into the chasm with a tiny air
+    // (a jump right at its lip is still the perfect pop into the wingsuit)
+    if (this.popBufferT > 0 && !this.onKicker && !(this.air === 2 && onChasmRamp)) {
       const wasManualing = this.manualing;
       const chargeBonus = this.crouchCharge * 3.4;
       const vy = veh.ollieVy + chargeBonus + (wasManualing ? 1.2 : 0);
