@@ -1,5 +1,5 @@
 {
- "_doc": "Boss jump markers for previewers (plans/boss-jumps/PLAN.md, section 4). s is metres along the run (game.s); u is lateral metres from the track centre; heights in metres. landmark is the set piece you jump over or fly through; hero (laps 1 and 2) is the arena hero landmark seen ahead. A hero with vista: true is a far backdrop placed dead ahead along the run-in axis, which the course turns away from before reaching (draw it at s, raised, without collision). Design data, regenerate with node tools/boss/markers.mjs.",
+ "_doc": "Boss jump markers for previewers (plans/boss-jumps/PLAN.md, section 4). s is metres along the run (game.s); u is lateral metres from the track centre; heights in metres. landmark is the set piece you jump over or fly through; hero (laps 1 and 2) is the arena hero landmark seen ahead. Every zone carries its reward: ROOKIE is a normal landing, PRO earns points, LEGEND earns more points and boost pads (boost is a fraction of cruise speed, fading over 3 s). All tiers come off one kicker: entry speed and the pop decide the tier. A hero with vista: true is a far backdrop placed dead ahead along the run-in axis, which the course turns away from before reaching (draw it at s, raised, without collision). Design data, regenerate with node tools/boss/markers.mjs.",
  "course": {
   "biomeLength": 840,
   "cycleLength": 3360,
@@ -25,35 +25,52 @@
    "finale": false,
    "camera": "light",
    "designSpeed": 49,
-   "windupStartS": 699,
-   "lipS": 797,
+   "windupStartS": 702.6,
+   "lipS": 800.6,
    "apexS": 840,
-   "apexHeightM": 9,
+   "apexHeightM": 8,
    "zones": {
     "ROOKIE": {
-     "s0": 876.3,
-     "s1": 894.5,
-     "dropM": 9.5
+     "s0": 873.8,
+     "s1": 890.6,
+     "dropM": 8.8,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
     },
     "PRO": {
-     "s0": 897.1,
-     "s1": 915.3,
-     "dropM": 11.8
+     "s0": 893,
+     "s1": 909.8,
+     "dropM": 10.9,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
     },
     "LEGEND": {
-     "s0": 917.9,
-     "s1": 936.1,
-     "dropM": 14
+     "s0": 912.2,
+     "s1": 929,
+     "dropM": 13,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
     }
    },
-   "landEndS": 966.1,
-   "runoutEndS": 1029.1,
-   "legendAirS": 2.7,
+   "landEndS": 959,
+   "runoutEndS": 1022,
+   "legendAirS": 2.4,
    "landmark": {
     "kind": "chairlift",
     "u": 0,
+    "cableYAboveLip": 1,
+    "towersU": [
+     -30,
+     30
+    ],
     "moving": true,
-    "s": 837
+    "s": 830.6
    },
    "hero": {
     "kind": "big-frost",
@@ -61,7 +78,7 @@
     "vista": true,
     "heightM": 45,
     "u": 0,
-    "s": 1697
+    "s": 1700.6
    }
   },
   {
@@ -73,39 +90,51 @@
    "border": "canyon>chasm",
    "homeVehicle": "bike",
    "kind": "gap",
-   "over": "a 22 m gap between two rock fins; THE MOUTH far ahead",
+   "over": "a 60 m gap between two rock fins; THE MOUTH far ahead",
    "finale": false,
    "camera": "light",
    "designSpeed": 63,
-   "windupStartS": 1511,
-   "lipS": 1637,
+   "windupStartS": 1511.5,
+   "lipS": 1637.5,
    "apexS": 1680,
    "apexHeightM": 9,
    "zones": {
     "ROOKIE": {
-     "s0": 1716.3,
-     "s1": 1734.5,
-     "dropM": 9.5
+     "s0": 1716.8,
+     "s1": 1735,
+     "dropM": 10.2,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
     },
     "PRO": {
-     "s0": 1737.1,
-     "s1": 1755.3,
-     "dropM": 11.8
+     "s0": 1737.6,
+     "s1": 1755.8,
+     "dropM": 12.6,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
     },
     "LEGEND": {
-     "s0": 1757.9,
-     "s1": 1776.1,
-     "dropM": 14
+     "s0": 1758.4,
+     "s1": 1776.6,
+     "dropM": 15,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
     }
    },
-   "landEndS": 1806.1,
-   "runoutEndS": 1872.1,
+   "landEndS": 1806.6,
+   "runoutEndS": 1872.6,
    "legendAirS": 2.1,
    "landmark": {
     "kind": "rock-fins",
-    "gapM": 22,
+    "gapM": 60,
     "u": 0,
-    "s": 1637
+    "s": 1637.5
    },
    "hero": {
     "kind": "mouth-arch",
@@ -113,7 +142,7 @@
     "vista": true,
     "heightM": 40,
     "u": 0,
-    "s": 2537
+    "s": 2537.5
    }
   },
   {
@@ -129,35 +158,48 @@
    "finale": false,
    "camera": "light",
    "designSpeed": 66,
-   "windupStartS": 2345,
-   "lipS": 2477,
+   "windupStartS": 2342.4,
+   "lipS": 2474.4,
    "apexS": 2520,
-   "apexHeightM": 9,
+   "apexHeightM": 10,
    "zones": {
     "ROOKIE": {
-     "s0": 2556.3,
-     "s1": 2574.5,
-     "dropM": 9.5
+     "s0": 2559.8,
+     "s1": 2579.4,
+     "dropM": 11.6,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
     },
     "PRO": {
-     "s0": 2577.1,
-     "s1": 2595.3,
-     "dropM": 11.8
+     "s0": 2582.2,
+     "s1": 2601.8,
+     "dropM": 14.3,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
     },
     "LEGEND": {
-     "s0": 2597.9,
-     "s1": 2616.1,
-     "dropM": 14
+     "s0": 2604.6,
+     "s1": 2624.2,
+     "dropM": 17,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
     }
    },
-   "landEndS": 2646.1,
-   "runoutEndS": 2713.1,
-   "legendAirS": 2,
+   "landEndS": 2654.2,
+   "runoutEndS": 2721.2,
+   "legendAirS": 2.1,
    "landmark": {
     "kind": "ice-crack",
     "widthM": 14,
+    "wallHeightM": 60,
     "u": 0,
-    "s": 2417
+    "s": 2414.4
    },
    "hero": {
     "kind": "sungate",
@@ -165,7 +207,7 @@
     "vista": true,
     "heightM": 120,
     "u": 0,
-    "s": 3577
+    "s": 3574.4
    }
   },
   {
@@ -177,39 +219,52 @@
    "border": "sunset>alpine",
    "homeVehicle": "ski",
    "kind": "kicker",
-   "over": "over the packed grandstands; THE APEX TOWER on the summit",
+   "over": "over packed grandstands that fill the dip, top rows level with the lip; THE APEX TOWER on the summit",
    "finale": false,
    "camera": "light",
    "designSpeed": 67,
-   "windupStartS": 3183,
-   "lipS": 3317,
+   "windupStartS": 3177.3,
+   "lipS": 3311.3,
    "apexS": 3360,
-   "apexHeightM": 9,
+   "apexHeightM": 11,
    "zones": {
     "ROOKIE": {
-     "s0": 3396.3,
-     "s1": 3414.5,
-     "dropM": 9.5
+     "s0": 3402.8,
+     "s1": 3423.8,
+     "dropM": 12.9,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
     },
     "PRO": {
-     "s0": 3417.1,
-     "s1": 3435.3,
-     "dropM": 11.8
+     "s0": 3426.8,
+     "s1": 3447.8,
+     "dropM": 16,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
     },
     "LEGEND": {
-     "s0": 3437.9,
-     "s1": 3456.1,
-     "dropM": 14
+     "s0": 3450.8,
+     "s1": 3471.8,
+     "dropM": 19,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
     }
    },
-   "landEndS": 3486.1,
-   "runoutEndS": 3535.1,
-   "legendAirS": 1.9,
+   "landEndS": 3501.8,
+   "runoutEndS": 3550.8,
+   "legendAirS": 2.2,
    "landmark": {
     "kind": "grandstands",
-    "lengthM": 160,
+    "lengthM": 60,
+    "topYAboveLip": -2,
     "u": 0,
-    "s": 3237
+    "s": 3319.3
    },
    "hero": {
     "kind": "apex-tower",
@@ -217,7 +272,7 @@
     "vista": true,
     "heightM": 60,
     "u": 0,
-    "s": 4217
+    "s": 4211.3
    }
   },
   {
@@ -233,36 +288,48 @@
    "finale": false,
    "camera": "full",
    "designSpeed": 53.5,
-   "windupStartS": 4009.4,
-   "lipS": 4143.1,
+   "windupStartS": 4011.7,
+   "lipS": 4145.4,
    "apexS": 4200,
-   "apexHeightM": 14,
+   "apexHeightM": 13,
    "zones": {
     "ROOKIE": {
-     "s0": 4252.9,
-     "s1": 4278.1,
-     "dropM": 19
+     "s0": 4249.1,
+     "s1": 4272.9,
+     "dropM": 16.3,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
     },
     "PRO": {
-     "s0": 4281.7,
-     "s1": 4306.9,
-     "dropM": 23.5
+     "s0": 4276.3,
+     "s1": 4300.1,
+     "dropM": 20.2,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
     },
     "LEGEND": {
-     "s0": 4310.5,
-     "s1": 4335.7,
-     "dropM": 28
+     "s0": 4303.5,
+     "s1": 4327.3,
+     "dropM": 24,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
     }
    },
-   "landEndS": 4365.7,
-   "runoutEndS": 4467,
-   "legendAirS": 3.4,
+   "landEndS": 4357.3,
+   "runoutEndS": 4458.6,
+   "legendAirS": 3.2,
    "landmark": {
     "kind": "big-frost",
     "role": "beside",
     "heightM": 45,
     "u": -22,
-    "s": 4198.1
+    "s": 4200.4
    }
   },
   {
@@ -274,7 +341,7 @@
    "border": "canyon>chasm",
    "homeVehicle": "bike",
    "kind": "gap",
-   "over": "a wide canyon gap with a freight train underneath",
+   "over": "a wide canyon gap with a freight train crossing a trestle bridge right under you",
    "finale": false,
    "camera": "full",
    "designSpeed": 67.5,
@@ -286,17 +353,29 @@
     "ROOKIE": {
      "s0": 5092.9,
      "s1": 5118.1,
-     "dropM": 19
+     "dropM": 19,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
     },
     "PRO": {
      "s0": 5121.7,
      "s1": 5146.9,
-     "dropM": 23.5
+     "dropM": 23.5,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
     },
     "LEGEND": {
      "s0": 5150.5,
      "s1": 5175.7,
-     "dropM": 28
+     "dropM": 28,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
     }
    },
    "landEndS": 5205.7,
@@ -304,10 +383,12 @@
    "legendAirS": 2.7,
    "landmark": {
     "kind": "freight-train",
-    "gapM": 60,
+    "gapM": 95,
+    "onTrestle": true,
+    "roofYAboveLip": 2.5,
     "u": 0,
     "moving": true,
-    "s": 4983.1
+    "s": 5023.1
    },
    "hero": {
     "kind": "mouth-arch",
@@ -330,43 +411,56 @@
    "finale": false,
    "camera": "full",
    "designSpeed": 70.5,
-   "windupStartS": 5646.9,
-   "lipS": 5823.1,
+   "windupStartS": 5642.1,
+   "lipS": 5818.4,
    "apexS": 5880,
-   "apexHeightM": 14,
+   "apexHeightM": 15.5,
    "zones": {
     "ROOKIE": {
-     "s0": 5932.9,
-     "s1": 5958.1,
-     "dropM": 19
+     "s0": 5937.3,
+     "s1": 5964.6,
+     "dropM": 21.1,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
     },
     "PRO": {
-     "s0": 5961.7,
-     "s1": 5986.9,
-     "dropM": 23.5
+     "s0": 5968.5,
+     "s1": 5995.8,
+     "dropM": 26,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
     },
     "LEGEND": {
-     "s0": 5990.5,
-     "s1": 6015.7,
-     "dropM": 28
+     "s0": 5999.7,
+     "s1": 6027,
+     "dropM": 31,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
     }
    },
-   "landEndS": 6045.7,
-   "runoutEndS": 6153,
-   "legendAirS": 2.6,
+   "landEndS": 6057,
+   "runoutEndS": 6164.3,
+   "legendAirS": 2.8,
    "landmark": {
     "kind": "ice-fin-hole",
     "holeM": 8,
     "legendHoleM": 6,
+    "finHeightM": 80,
     "u": 0,
-    "s": 5863.1
+    "s": 5858.4
    },
    "hero": {
     "kind": "sungate",
     "role": "close",
     "heightM": 120,
     "u": 0,
-    "s": 6173.1
+    "s": 6168.4
    }
   },
   {
@@ -378,92 +472,138 @@
    "border": "sunset>alpine",
    "homeVehicle": "ski",
    "kind": "hung-ramp",
-   "over": "off a ramp held by a helicopter; LEGEND clears the helicopter",
+   "over": "off a ramp held by a helicopter; a second helicopter hovers beside the line and LEGEND flies higher than its rotor",
    "finale": false,
    "camera": "full",
    "designSpeed": 71.5,
-   "windupStartS": 6484.4,
-   "lipS": 6663.1,
+   "windupStartS": 6476.8,
+   "lipS": 6655.6,
    "apexS": 6720,
-   "apexHeightM": 14,
+   "apexHeightM": 17,
    "zones": {
     "ROOKIE": {
-     "s0": 6772.9,
-     "s1": 6798.1,
-     "dropM": 19
+     "s0": 6780.6,
+     "s1": 6809.3,
+     "dropM": 23.8,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
     },
     "PRO": {
-     "s0": 6801.7,
-     "s1": 6826.9,
-     "dropM": 23.5
+     "s0": 6813.4,
+     "s1": 6842.1,
+     "dropM": 29.4,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
     },
     "LEGEND": {
-     "s0": 6830.5,
-     "s1": 6855.7,
-     "dropM": 28
+     "s0": 6846.2,
+     "s1": 6874.9,
+     "dropM": 35,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
     }
    },
-   "landEndS": 6885.7,
-   "runoutEndS": 6966,
-   "legendAirS": 2.5,
+   "landEndS": 6904.9,
+   "runoutEndS": 6985.2,
+   "legendAirS": 2.9,
    "landmark": {
     "kind": "cargo-helicopter",
     "u": 0,
     "yAboveLip": 6,
     "moving": true,
-    "s": 6643.1
+    "rulerHelicopter": {
+     "u": 25,
+     "rotorBelowLegendM": 4
+    },
+    "s": 6635.6
    },
    "hero": {
     "kind": "apex-tower",
     "role": "beside",
     "heightM": 60,
     "u": 40,
-    "s": 6723.1
+    "s": 6715.6
    }
   },
   {
    "n": 9,
    "id": "frost-park-lap3",
-   "name": "OVER THE GIANT",
+   "name": "THE GIANT'S BOARD",
    "lap": 3,
    "arena": "frost-park",
    "border": "alpine>canyon",
    "homeVehicle": "board",
-   "kind": "kicker-over-landmark",
-   "over": "ROOKIE between BIG FROST's legs, PRO past its shoulder, LEGEND over its head through the board frame",
+   "kind": "kicker-onto-landmark",
+   "over": "one kicker at BIG FROST, which leans in holding its snowboard out over the landing: ROOKIE lands in front, PRO flies under the board, LEGEND lands on the board, hits its boost pads and launches off its tail",
    "finale": false,
    "camera": "full+",
    "designSpeed": 58,
-   "windupStartS": 7309.7,
-   "lipS": 7483.7,
+   "windupStartS": 7315.5,
+   "lipS": 7489.5,
    "apexS": 7560,
-   "apexHeightM": 22,
+   "apexHeightM": 19,
    "zones": {
     "ROOKIE": {
-     "s0": 7636.2,
-     "s1": 7671.2,
-     "dropM": 35.4
+     "s0": 7629.8,
+     "s1": 7662,
+     "dropM": 29.9,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
     },
     "PRO": {
-     "s0": 7676.2,
-     "s1": 7711.2,
-     "dropM": 43.7
+     "s0": 7666.6,
+     "s1": 7698.8,
+     "dropM": 37,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
     },
     "LEGEND": {
-     "s0": 7716.2,
-     "s1": 7751.2,
-     "dropM": 52
+     "s0": 7669.5,
+     "s1": 7703.5,
+     "dropM": 28.7,
+     "onBoard": true,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
     }
    },
-   "landEndS": 7781.2,
-   "runoutEndS": 7925.2,
-   "legendAirS": 4.3,
+   "landEndS": 7733.5,
+   "runoutEndS": 7877.5,
+   "legendAirS": 4,
    "landmark": {
     "kind": "big-frost",
-    "role": "over",
+    "role": "holds-landing",
     "heightM": 45,
-    "u": 0,
-    "s": 7578.7
+    "u": -16,
+    "feetYAboveLip": -64,
+    "s": 7686.5,
+    "board": {
+     "u": [
+      -4.5,
+      4.5
+     ],
+     "yAboveLip": [
+      -10,
+      -28.7
+     ],
+     "tailKick": true,
+     "boostPads": true,
+     "s": [
+      7669.5,
+      7703.5
+     ]
+    }
    }
   },
   {
@@ -487,17 +627,29 @@
     "ROOKIE": {
      "s0": 8476.2,
      "s1": 8511.2,
-     "dropM": 35.4
+     "dropM": 35.4,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
     },
     "PRO": {
      "s0": 8516.2,
      "s1": 8551.2,
-     "dropM": 43.7
+     "dropM": 43.7,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
     },
     "LEGEND": {
      "s0": 8556.2,
      "s1": 8591.2,
-     "dropM": 52
+     "dropM": 52,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
     }
    },
    "landEndS": 8621.2,
@@ -524,30 +676,42 @@
    "finale": false,
    "camera": "full+",
    "designSpeed": 75,
-   "windupStartS": 8938.7,
-   "lipS": 9163.7,
+   "windupStartS": 8932.2,
+   "lipS": 9157.2,
    "apexS": 9240,
-   "apexHeightM": 22,
+   "apexHeightM": 25,
    "zones": {
     "ROOKIE": {
-     "s0": 9316.2,
-     "s1": 9351.2,
-     "dropM": 35.4
+     "s0": 9321.9,
+     "s1": 9359.7,
+     "dropM": 39.4,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
     },
     "PRO": {
-     "s0": 9356.2,
-     "s1": 9391.2,
-     "dropM": 43.7
+     "s0": 9365.1,
+     "s1": 9402.9,
+     "dropM": 48.7,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
     },
     "LEGEND": {
-     "s0": 9396.2,
-     "s1": 9431.2,
-     "dropM": 52
+     "s0": 9408.3,
+     "s1": 9446.1,
+     "dropM": 58,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
     }
    },
-   "landEndS": 9461.2,
-   "runoutEndS": 9613.2,
-   "legendAirS": 3.3,
+   "landEndS": 9476.1,
+   "runoutEndS": 9628.1,
+   "legendAirS": 3.6,
    "landmark": {
     "kind": "sungate",
     "role": "through",
@@ -555,7 +719,7 @@
     "archM": 35,
     "u": 0,
     "yAboveLip": -10,
-    "s": 9223.7
+    "s": 9217.2
    }
   },
   {
@@ -579,22 +743,38 @@
     "ROOKIE": {
      "s0": 10182.9,
      "s1": 10230.5,
-     "dropM": 54.4
+     "dropM": 54.4,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
     },
     "PRO": {
      "s0": 10237.3,
      "s1": 10284.9,
-     "dropM": 67.2
+     "dropM": 67.2,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
     },
     "LEGEND": {
      "s0": 10291.7,
      "s1": 10339.3,
-     "dropM": 80
+     "dropM": 80,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
     },
     "APEX": {
      "s0": 10332.5,
      "s1": 10380.1,
-     "dropM": 89.6
+     "dropM": 89.6,
+     "reward": {
+      "points": 10000,
+      "boost": 0
+     }
     }
    },
    "landEndS": 10410.1,

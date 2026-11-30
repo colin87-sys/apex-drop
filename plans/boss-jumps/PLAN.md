@@ -11,6 +11,7 @@ through section 13 in order. Companion file:
 |---|---|
 | `../../tools/boss/boss-table.mjs` | Tier sizing with the sim's gravity: for each vehicle and tier, the entry speed, launch speed, float gravity, apex, air time and landing angle (section 6) |
 | `boss-jumps.json` | The 12 race boss jumps as plain marker data for previewers and level tools: run-in, lip, apex, tier zones, landing end and landmark per jump, in course metres (`s`, the same axis as `game.s`). Regenerate with `node tools/boss/markers.mjs > plans/boss-jumps/boss-jumps.json` |
+| `schematics.html` | To-scale side and top views of all 12 jumps: the three tier paths off one kicker, what you clear and by how much, the LEGEND boost pads, and the per-jump size table. Open it in a browser |
 
 It builds on, and must stay consistent with, five open plans:
 
@@ -284,18 +285,37 @@ smaller set pieces for the lap 1 and lap 2 jumps.
 |---|---|---|---|---|
 | The landmark | On the horizon, framed at the end of the line | Beside you at the apex, close enough to see its face | You go over, through or onto it | Everything at once, and the whole mountain below |
 
-Sizes and presentation per lap:
+**Every jump is bigger than the one before** (the person, 2026-11-30: "make sure that every
+jump is proportionally, it becomes more and more epic"), not only every lap. Sizes per jump
+(`SIZES` in `tools/boss/markers.mjs`). Air time is a LEGEND launch on skis at that lap's
+cruise; boards hang about a third longer. The wingsuit jumps (3, 7, 11) have no kicker; they
+grow by how tight the gap is and how big the thing around it is.
+
+| # | Jump | LEGEND zone (m past lip) | LEGEND apex (m above lip) | Drop at LEGEND (m) | Air, skis | What makes it big |
+|---|---|---|---|---|---|---|
+| 1 | LIFT GAP | 120 | 8 | 13 | 1.7 s | A chairlift crossing at lip height |
+| 2 | CANYON GAP | 130 | 9 | 15 | 1.8 s | A 60 m gap between rock fins |
+| 3 | THE CRACK | 140 | (wingsuit) | 17 | | A 14 m crack in a 70 m ice wall |
+| 4 | STADIUM BOOTER | 150 | 11 | 19 | 2.1 s | A packed grandstand, top row 3 m under you |
+| 5 | SHOULDER HIGH | 170 | 13 | 24 | 2.2 s | Level with BIG FROST's head (45 m) |
+| 6 | FREIGHT GAP | 180 | 14 | 28 | 2.3 s | A 95 m gap and a train on a bridge right under you |
+| 7 | KEYHOLE | 195 | (wingsuit) | 31 | | An 8 m hole, then a 6 m hole, in an 80 m fin |
+| 8 | SKYHOOK | 205 | 17 | 35 | 2.7 s | A ramp held by a helicopter, a second one beside you |
+| 9 | THE GIANT'S BOARD | 230 | 19 | 44 | 2.8 s | Land on BIG FROST's board, 13 m above the snow |
+| 10 | THE MOUTH | 250 | 22 | 52 | 3.0 s | Through a 40 m arch and off a 112 m drop |
+| 11 | SUNGATE | 270 | (wingsuit) | 58 | | Through a 35 m arch in a 130 m ice mountain |
+| 12 | THE APEX DROP | 340 | 35 | 80 | 4.1 s | A 60 m tower, the whole stadium, finish in the air |
+
+Presentation per lap:
 
 | | Lap 1: promise | Lap 2: pass | Lap 3: conquer | Finale (jump 12) |
 |---|---|---|---|---|
-| LEGEND zone (m past lip) | 130 | 180 | 250 | 340 |
-| LEGEND apex (m above lip) | 8 to 9 | 14 | 22 | 35 to 37 |
-| Air time (ski or bike / board) | 1.9 / 2.6 s | 2.6 / 3.6 s | 3.7 / 5.0 s | 5.0 / 6.8 s |
+| LEGEND apex (m above lip) | 8 to 11 | 13 to 17 | 19 to 25 | 35 |
 | Windup | 2 s | 2.5 s | 3 s | 3.5 s, roll-in from a tower |
 | Footprint across the border | about 380 m | about 500 m | about 600 m | about 650 m |
 | Camera | Light (Full the first time you ever meet it) | Full | Full, bigger crowd, fireworks, `FINAL LAP` | Full, plus true slow motion after you cross the finish |
 
-(Air times from `node tools/boss/boss-table.mjs`. Speeds also rise by 4.5 m/s per lap
+(Speeds also rise by 4.5 m/s per lap
 (`PHYSICS.tierSpeedBonus`), and the bands follow each lap's cruise, so later laps are faster
 and bigger at once.)
 
@@ -307,22 +327,22 @@ run-up, landmark and landing on one line.
 
 | Arena | Hero landmark | Lap 1: promise | Lap 2: pass | Lap 3: conquer |
 |---|---|---|---|---|
-| Frost Park (alpine to canyon) | **BIG FROST**: a 45 m snow sculpture of a chunky toy rider with a screen face, holding a snowboard over its head | 1. **LIFT GAP** | 5. **SHOULDER HIGH** | 9. **OVER THE GIANT** |
+| Frost Park (alpine to canyon) | **BIG FROST**: a 45 m snow sculpture of a chunky toy rider with a screen face, holding a snowboard over its head | 1. **LIFT GAP** | 5. **SHOULDER HIGH** | 9. **THE GIANT'S BOARD** |
 | The Rim (canyon to Rift) | **THE MOUTH**: a huge sandstone arch on the canyon rim, painted as a roaring graffiti mouth, over the Rift's 112 m drop | 2. **CANYON GAP** | 6. **FREIGHT GAP** | 10. **THE MOUTH** |
 | Rift Out (Rift to sunset) | **SUNGATE**: a natural arch right through an ice mountain at the Rift's mouth, with the sun setting exactly inside it | 3. **THE CRACK** | 7. **KEYHOLE** | 11. **SUNGATE** |
 | Summit Stadium (sunset to alpine) | **THE APEX TOWER**: a mega-ramp roll-in tower on the summit above the stadium | 4. **STADIUM BOOTER** | 8. **SKYHOOK** | 12. **THE APEX DROP** (finale) |
 
 | # | Boss jump | What you jump over or fly through | Where the landmark is | Inspired by |
 |---|---|---|---|---|
-| 1 | LIFT GAP | A gap over the chairlift line, with chairs swinging past underneath | BIG FROST far down the line, framed dead centre | Hardline's road gap; the clip's approach |
-| 2 | CANYON GAP | A 22 m (72 ft) gap between two rock fins, with a flip bonus | THE MOUTH glowing on the rim far ahead | Kelly McGarry's canyon-gap backflip |
+| 1 | LIFT GAP | A kicker over the chairlift: the cable crosses 30 m out, level with the lip, chairs swinging just below it | BIG FROST far down the line, framed dead centre | Hardline's road gap; the clip's approach |
+| 2 | CANYON GAP | A 60 m gap between two rock fins, with a flip bonus (about three times McGarry's 22 m, because we're going over 220 km/h) | THE MOUTH glowing on the rim far ahead | Kelly McGarry's canyon-gap backflip |
 | 3 | THE CRACK | (wingsuit) A narrow crack in an ice wall, then out of the Rift | SUNGATE far ahead, the sun inside it | Corliss's Crack and Flying Dagger |
-| 4 | STADIUM BOOTER | A booter over the packed grandstands | THE APEX TOWER on the summit above the stadium | SSX big air |
+| 4 | STADIUM BOOTER | A booter over packed grandstands that fill the dip, top row 3 m below the lip | THE APEX TOWER on the summit above the stadium | SSX big air |
 | 5 | SHOULDER HIGH | A big kicker beside BIG FROST: at the apex you're level with its head and shoulders | Right beside you, its face turning to follow you | The person's clip |
-| 6 | FREIGHT GAP | A wide canyon gap with a graffiti freight train rolling underneath | THE MOUTH filling the view ahead as you land | Descenders' Highlands train |
+| 6 | FREIGHT GAP | A 95 m canyon gap with a graffiti freight train crossing a trestle bridge 40 m out, its roof level with the lip | THE MOUTH filling the view ahead as you land | Descenders' Highlands train |
 | 7 | KEYHOLE | (wingsuit) A small hole through an ice fin; LEGEND takes a second, smaller hole | SUNGATE looming close, filling the sky | Uli Emanuele's 2 m hole |
-| 8 | SKYHOOK | A ramp section held by a hovering helicopter; LEGEND clears the helicopter | THE APEX TOWER beside the stadium, the helicopters parked next to it | Descenders' Peaks helicopter |
-| 9 | OVER THE GIANT | The kicker aims straight at BIG FROST. ROOKIE goes between its legs, PRO past its shoulder, LEGEND clears its head through the frame of the board it holds overhead | You go over it | The person's "jump over that boss" |
+| 8 | SKYHOOK | A ramp section held by a hovering helicopter. A second helicopter hovers 25 m beside the line, and LEGEND flies higher than its rotor | THE APEX TOWER beside the stadium, the helicopters parked next to it | Descenders' Peaks helicopter |
+| 9 | THE GIANT'S BOARD | One kicker. BIG FROST leans in from beside the landing, holding its board out flat over the line. ROOKIE lands in front, PRO flies under the board, LEGEND lands on the board and its boost pads fire you off the tail | You land on it | The person's "land on his snowboard" |
 | 10 | THE MOUTH | Through the arch, off the rim and over the Rift's 112 m drop; the wingsuit opens at the apex | You go through it | Maddison's Corinth Canal; Thovex's arch |
 | 11 | SUNGATE | Through the arch in the ice mountain, into the sunset | You fly through it | Heaven's Gate (Tianmen Mountain) |
 | 12 | THE APEX DROP | Roll in from the tower, over the whole stadium, through a jet-smoke arch, across the finish line hung between two helicopters | You drop from it | Danny Way's Great Wall jump; Red Bull's sky tunnel |
@@ -360,14 +380,31 @@ stadium arena becomes the finish:
   an Exit and ends with an Out. THE MOUTH is the full Exit. CANYON GAP and FREIGHT GAP are
   earlier, smaller jumps that land on the far rim, with THE MOUTH in view. THE CRACK, KEYHOLE
   and SUNGATE are versions of the Out. Their tiers are measured as in section 7.4.
+- **You can see what you jump** (the person: the chairlift "has to be almost like in line
+  with your lip ... so you feel like you're jumping over something"). On the run-in the camera
+  looks along the kicker, so anything well below the lip hides behind it until you're already
+  in the air. Lift gaps, bus jumps and Descenders' boss jumps solve it the same way, and every
+  jump here follows four rules: (1) the thing you clear sits at about lip height, from 3 m below
+  to 1 m above; (2) it sits 10 to 40 m past the lip, so it passes under you on the way up while
+  you're still looking at it; (3) it crosses your line (a cable, a train, a row of fans), so it
+  reads as something you jump over; (4) even the ROOKIE path clears it by 3 to 5 m. That's why
+  the chairlift is level with the lip, the train runs on a trestle bridge instead of the canyon
+  floor, and the grandstand's top row starts just under the lip. (Image sites were blocked
+  from the research session, so this comes from the geometry and how these jumps are generally
+  built, not from frame-by-frame study. Worth checking against reference footage in the art
+  pass.)
 - **Collision matches what you see.** Players' top complaint about flying in games is
-  invisible geometry. The holes and gaps (KEYHOLE, SUNGATE, the board frame on BIG FROST) use
+  invisible geometry. The holes and gaps (KEYHOLE, SUNGATE, the nose of BIG FROST's board) use
   collision shapes slightly *smaller* than the art, never bigger, and a glancing touch is a
   scrape, not a crash (course plan 8.3).
 - **Moving set pieces** (the chairlift, the train, the helicopters and the jets) are deterministic, so every client sees
   them in the same place. The train and the jets are timed so that it's under the gap when the leading rider
   arrives, and it has no collision. The helicopters hover in place with a little bob. Riders
-  who fall short land on the knuckle deck, never on the train or the helicopter.
+  who fall short land on the knuckle deck, never on the train or the helicopter. The chairlift
+  cable and chairs have no collision either.
+- **One kicker, skill decides.** Every boss jump has a single kicker. Entry speed (line, tuck,
+  pump, saved Nitro) and, for LEGEND, a perfect pop pick the tier (section 6.3). Nobody picks a
+  ramp.
 - **Wingsuit riders at ground arenas** fly through a gap in the landmark (section 7.4).
 
 ### 4.5 Walkthrough: what each jump looks like
@@ -379,20 +416,24 @@ one straight line from the run-up through the landmark to the landing.
 **Lap 1: promise** (about 8 m high, around 2 s in the air, Light camera). The landmarks are
 far away, framed at the end of each line.
 
-1. **LIFT GAP** (alpine to canyon). A straight groomer between graffiti-tagged lift towers runs
-   up to a kicker over the chairlift line, with chairs swinging past underneath. Dead ahead, far
+1. **LIFT GAP** (alpine to canyon). A straight groomer runs up to a kicker over the chairlift.
+   The cable crosses 30 m out, level with the lip, so on the run-in you see it cutting across
+   the sky right at the top of the kicker, with chairs (and toy riders on them) swinging just
+   below and a 22 m dip under them. The lift towers stand either side of the line like
+   goalposts. Even ROOKIE clears the cable by about 4 m. Dead ahead, far
    down the line on a snowy rise, stands BIG FROST: a 45 m toy-rider statue holding a
    snowboard over its head. You fly over the lift and through the cloud front, and land on the
    first red mesa of the canyon.
-2. **CANYON GAP** (canyon to Rift). A slot canyon funnels you to two rock fins with a 22 m gap
+2. **CANYON GAP** (canyon to Rift). A slot canyon funnels you to two rock fins with a 60 m gap
    and dusty red air below, with a flip bonus. On the far rim ahead you can see THE MOUTH, a
    giant arch painted as a roaring face, glowing in the haze. You land on the far fin.
-3. **THE CRACK** (Rift to sunset). In the wingsuit, at the end of the Rift. The ice walls
-   close into a narrow crack, and you dive down it (the Death Star trench feeling), then burst
+3. **THE CRACK** (Rift to sunset). In the wingsuit, at the end of the Rift. A 70 m ice wall
+   closes the canyon except for one 14 m crack, and you dive down it (the Death Star trench feeling), then burst
    out over the sunset plateau. Far ahead, SUNGATE: an ice mountain with a hole right through
    it and the sun inside. Rim-trail riders drop off the cliff onto the runway below.
 4. **STADIUM BOOTER** (sunset to alpine). Golden hour. Packed grandstands on both sides, flags
-   and an air horn. A big booter launches you over the crowd. High on the summit above the
+   and an air horn. A big booter launches you over a grandstand that fills the dip under the
+   jump; its top row starts just under the lip, so you skim about 4 m over the fans' heads. High on the summit above the
    stadium you can see THE APEX TOWER, a mega-ramp with helicopters parked beside it. You land
    in the snowpark's blue morning.
 
@@ -403,24 +444,29 @@ close enough to the landmarks to feel their size.
    kicker is much bigger. This is the person's clip: at the apex you're level with the
    statue's head and shoulders, its screen face turns to follow you and shows "!!", and the
    canyon is spread out below.
-6. **FREIGHT GAP** (canyon to Rift). A wide canyon gap with a road at the bottom and a
-   graffiti freight train rolling through underneath, horn blaring. As you come down, THE
+6. **FREIGHT GAP** (canyon to Rift). A 95 m canyon gap with an old trestle rail bridge across
+   it, 40 m out. A graffiti freight train rolls across the bridge as you fly over it, horn
+   blaring. Its roof is level with the lip, so you see it sliding across your line on the
+   run-in, and the canyon floor is 70 m below it. Even ROOKIE clears the roof by 5 m. As you come down, THE
    MOUTH fills the view ahead: you're landing right at its feet.
-7. **KEYHOLE** (Rift to sunset). An ice fin stands across the Rift's mouth with a hole through
-   it, just wide enough for a wingsuit. Thread it. LEGEND takes a second, smaller hole just
+7. **KEYHOLE** (Rift to sunset). An 80 m ice fin stands across the Rift's mouth with an 8 m
+   hole through it, just wide enough for a wingsuit. Thread it. LEGEND takes a second, smaller hole just
    behind it. SUNGATE now looms close, filling half the sky.
 8. **SKYHOOK** (sunset to alpine). A cargo helicopter hovers over the stadium, holding the last
    section of the ramp on cables. You ride up and launch off the section it's carrying, through
-   the rotor wash. LEGEND clears the helicopter itself. THE APEX TOWER is right beside the
-   stadium now, with its second helicopter waiting.
+   the rotor wash. A second helicopter hovers 25 m beside your line, and LEGEND flies higher
+   than its rotor. THE APEX TOWER is right beside the stadium now.
 
 **Lap 3: conquer** (about 22 m high, 3.7 to 5 s in the air, bigger crowds, fireworks, `FINAL
 LAP` call-outs). Now you go over, through or onto each landmark.
 
-9. **OVER THE GIANT** (alpine to canyon). The biggest kicker in the park, aimed straight at BIG
-   FROST. Your tier decides your line: ROOKIE shoots between its legs, PRO flies past its
-   shoulder, and LEGEND clears its head, straight through the frame of the board it holds
-   overhead. Its screen shows a heart if you stick it.
+9. **THE GIANT'S BOARD** (alpine to canyon). The biggest kicker in the park, aimed down the
+   landing. BIG FROST stands in a hollow 16 m beside the landing and leans in, holding its
+   snowboard out flat over your line, 13 m above the snow (a 38 m board, 9 m wide, tilted like
+   a landing). ROOKIE lands in front of it. PRO flies under the board and lands in its shadow.
+   Only a LEGEND launch carries high enough to land on the board itself: its boost pads fire
+   you off the upturned tail, and you land 70 m further down, ahead of everyone. Its screen
+   shows a heart.
 10. **THE MOUTH** (canyon to Rift). The canyon ends at the arch. You ride straight into the
     roaring mouth, launch through it and out over the Rift's 112 m drop into ice. At the apex
     the wingsuit snaps open and you dive into the Rift.
@@ -440,8 +486,8 @@ LAP` call-outs). Now you go over, through or onto each landmark.
 
 | | Lap 1: promise | Lap 2: pass | Lap 3: conquer | Finale |
 |---|---|---|---|---|
-| Height | about 8 m | about 14 m | about 22 m | up to 37 m |
-| The landmark | Far away, framed at the end of the line | Right beside you | You go over, through or onto it | All four landmarks below you |
+| Height | 8 to 11 m | 13 to 17 m | 19 to 25 m | 35 m |
+| The landmark | Far away, framed at the end of the line | Right beside you | You land on it, fly through it or drop off it | All four landmarks below you |
 | What you jump | A gap or ramp in the arena | Something huge under you or a hole to thread | The landmark itself | A tower, a stadium, a smoke arch and the finish line |
 | Presentation | Light camera | Full cinematic cut | Fireworks, crowds, `FINAL LAP` | Mid-air finish and bullet time |
 
@@ -480,7 +526,8 @@ and lap 3 use Full. The finale adds bullet time. That keeps the biggest moments 
 
 ### 6.1 Three landing zones, one landing
 
-A boss landing is one long landing with three painted zones. The numbers below are design
+A boss landing is one long landing with three painted zones, off one kicker. The numbers
+below are jump 10's (THE MOUTH); every jump scales them by its own size (section 4.1). They are design
 inputs. `tools/boss/boss-table.mjs` computes the rest.
 
 | Zone | Centre (m past lip) | Apex (m above lip) | Drop at centre (m below lip) | Paint |
@@ -661,7 +708,8 @@ the point.
 - **Nitro payback (decision D4).** Nitro spent during the windup is refunded on a PRO or
   LEGEND landing graded sweet or deep. If you send it and stick it, it was free. If you case it
   or bail, the Nitro is gone along with your speed. This is the only in-race effect beyond the
-  normal landing speed rules. Everything else is score and cosmetics.
+  normal landing speed rules and the LEGEND boost pads (section 10.1). Everything else is score
+and cosmetics.
 
 ### 8.4 The chicken line and failure
 
@@ -751,12 +799,30 @@ same `s`.
 
 ---
 
-## 10. Scoring and rewards (cosmetic only)
+## 10. Scoring and rewards
 
-### 10.1 Boss score
+### 10.1 What each tier earns (decided by the person, 2026-11-30)
+
+The person: LEGEND "should be rewarded ... boost pads that increase your speed by heaps, gives
+you points", PRO "some sort of points ... maybe no speed boost", and ROOKIE "just normal, no
+extra bonus points". So:
+
+| Tier | On landing |
+|---|---|
+| ROOKIE | A normal landing. No boss bonus (tricks still score as usual) |
+| PRO | 2,500 points. No boost |
+| LEGEND | 5,000 points, and pink **boost pads** painted in the LEGEND zone: +25% of your cruise speed, fading over 3 s (decision D11). With the FOV kick and speed lines it feels huge, and it's worth about a third of a second each time, so a run of LEGENDs adds up to a few seconds over a race |
+| APEX (finale) | 10,000 points. No boost: you've already finished |
+
+The risk side: LEGEND needs the top speed band, which usually means spending saved Nitro in
+the windup, plus a perfect pop, and its zone is the smallest and steepest landing (on jump 9,
+a 9 m wide board). A bail there costs about 2 s (section 8.4). Bots earn boosts on their own
+LEGEND rolls (section 9.1), so the boost is part of the race for everyone.
+
+### 10.2 Boss score
 
 ```
-boss score = tier base (ROOKIE 1,000 · PRO 2,500 · LEGEND 5,000)
+boss score = tier base (ROOKIE 0 · PRO 2,500 · LEGEND 5,000 · APEX 10,000)
            x landing grade (sweet 1.0 · deep 0.8 · knuckle 0.5 · flat 0.3 · bail 0)
            + air tricks x 1.5 (the existing trick system; repeats score less, as today)
            + MIRROR pose 1,500 + Crown 2,000
@@ -766,7 +832,7 @@ boss score = tier base (ROOKIE 1,000 · PRO 2,500 · LEGEND 5,000)
 Boss score goes into run score, so it feeds the style half of Drop Points (bots plan 8.2,
 `score / 1500` capped at 60). A great boss run can lift a mid-table finish, but can't buy a win.
 
-### 10.2 The Boss Book
+### 10.3 The Boss Book
 
 A collection page in the locker. For each of the 4 landmarks, there's a stamp per tier per
 vehicle (3 x 4 = 12), plus a Crown stamp and a Neon stamp: 56 stamps in all. It's the
@@ -794,8 +860,9 @@ Also:
   named vehicle", "3 boss jumps PRO or better in one race", "MIRROR at 2 landmarks", "take a
   Crown". The Daily Drop features one boss with a target tier.
 
-Nothing here changes speed, grip, Nitro capacity or shields, and nothing is for sale. The only
-in-race effect is the Nitro payback, if the person chooses it (D4).
+Nothing here changes speed, grip, Nitro capacity or shields, and nothing is for sale. The
+in-race effects are the LEGEND boost pads (10.1) and the Nitro payback, if the person
+chooses it (D4).
 
 ---
 
@@ -872,7 +939,7 @@ flag off, the game is unchanged and the existing tests pass unchanged.
 | Step | Work | Depends on | Done when |
 |---|---|---|---|
 | BJ0 | Grow `tools/boss/boss-table.mjs` into the sizing tool. Add `tools/boss/flyover.mjs` (the visual harness, driving the camera along each tier's arc) | none | Tier table and arc contact sheets committed |
-| BJ1 | Sim: `bossJumps` list and `bossJump` anchors, border reservation in the planner (`planBorder(seed, lap, b)`, pure, with per-lap footprints), boss kicker and tiered landing landforms, float flight, tier solve, tier grading, chicken line, contact off in boss air, `COURSE_VERSION` bump. Frost Park's three jumps first (LIFT GAP, SHOULDER HIGH, OVER THE GIANT), replacing alpine's climax | Course plan C2 (world-space air) and C3 (planner) | Tests in 14.1 pass |
+| BJ1 | Sim: `bossJumps` list and `bossJump` anchors, border reservation in the planner (`planBorder(seed, lap, b)`, pure, with per-lap footprints), boss kicker and tiered landing landforms, float flight, tier solve, tier grading, tier rewards and boost pads, chicken line, contact off in boss air, `COURSE_VERSION` bump. Frost Park's three jumps first (LIFT GAP, SHOULDER HIGH, THE GIANT'S BOARD, including the board deck and boost pads), replacing alpine's climax | Course plan C2 (world-space air) and C3 (planner) | Tests in 14.1 pass |
 | BJ2 | Presentation: boss camera, tier gauge, chip, letterbox, name slam, audio, haptics, the `Boss cam` setting, the touchdown marker | Handling PR #6 camera code | Person's playtest of the Frost Park arena (14.3) |
 | BJ3 | Art: the four landmarks, zone paint, crowds, cloud burst, the WS11 border overrides | Visual WS5 to WS8, WS10 | Hero-cam contact sheets reviewed with the critic loop |
 | BJ4 | The other three arenas: the Rim (CANYON GAP, FREIGHT GAP, THE MOUTH), Rift Out (THE CRACK, KEYHOLE, SUNGATE, wing tiers, rim drops, runway), Summit Stadium (STADIUM BOOTER, SKYHOOK); home Crowns, boss poses | Course plan C5 (the Rift), rider animation clips | All 11 non-finale jumps in a flyover |
@@ -937,6 +1004,8 @@ Three races with boss jumps on (Frost Park only in BJ2; all four arenas later):
 | Biome lengths and acts are owned by the course thread | A boss border is a reserved span that the planner skips (`planBorder`), and BJ1 waits for C3 |
 | The Rift exit and out change twice | The Rim and Rift Out arenas are built in BJ4, after course plan C5, on its anchors |
 | A pack of 64 in the air | No contact in boss air, wide landings, two launch lanes in Mass Drop |
+| LEGEND boosts snowball the leader | The boost fades in 3 s and is worth about 0.3 s. Bots earn it too. D11 sets the size, and telemetry checks the gap it opens |
+| Riders can't see what they jump | The four visibility rules in section 4.4, checked from the chase camera in the playtest |
 | Visual budget on low-end phones | One mesh per landmark, nothing else in the windup, particles inside WS10's pool, the snapshot off on low |
 
 ---
@@ -956,6 +1025,7 @@ Recommended answers in brackets.
 | D7 | Arenas and names | The line-up in section 4.2: BIG FROST, THE MOUTH, SUNGATE and THE APEX TOWER as the four hero landmarks, with 12 named jumps | **Keep these** as working titles. Rename them freely |
 | D10 | How the laps vary | (a) One hero landmark per arena that goes from the horizon (lap 1) to beside you (lap 2) to over or through it (lap 3), with a different jump each lap. (b) 12 unrelated jumps, each crazier | **(a)**. It's a promise and a payoff, it keeps the awe fresh by changing the view each lap, and it needs 4 hero pieces instead of 12 (section 4.1)
 | D9 | Moving set pieces | (a) Chairlift chairs, a freight train, helicopters and jets (no collision, deterministic). (b) Static landmarks only | **(a)**. Moving set pieces are what players remember most (section 2.5) |
+| D11 | LEGEND boost size | (a) +25% of cruise, fading over 3 s (about 0.3 s gained). (b) +15% (about 0.2 s). (c) +40% (about 0.5 s) | **(a)**. It feels like "heaps" without deciding races on its own. One kicker per jump and the tier rewards in 10.1 are **decided by the person on 2026-11-30** |
 | D8 | Room-wide LEGEND tag | (a) The first LEGEND in a room is sprayed on the landmark for everyone (a small server message, BJ6). (b) Only on your own screen | **(a)**, later |
 
 ---

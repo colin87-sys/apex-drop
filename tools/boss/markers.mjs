@@ -5,7 +5,8 @@
 // along the run, same axis as game.s), its run-in, lip, apex, tier zones, landing end and
 // landmark. Phase 1 course: 840 m biomes, a 3,360 m cycle, borders at multiples of 840.
 // The apex sits on the border (the "border is in the air", section 3). Sizes come from the
-// per-lap table in section 4.1; zone distances are measured from the lip.
+// per-jump table in section 4.1 (every jump is bigger than the one before); zone distances
+// are measured from the lip.
 // This is design data, not the sim: when the boss jumps are built, the planner's anchors
 // (kind 'bossJump') replace it, with the same field names where possible.
 import { solveTier } from './boss-table.mjs';
@@ -16,13 +17,27 @@ const BIOMES = ['alpine', 'canyon', 'chasm', 'sunset'];
 const DESIGN_SPEED = { alpine: 49, canyon: 63, chasm: 66, sunset: 67 }; // grammar.json (PR #7)
 const LAP_SPEED_BONUS = 4.5; // PHYSICS.tierSpeedBonus per cycle
 
-// Per lap: LEGEND zone X, apex A, drop H (section 4.1), windup seconds, run-out seconds
+// Per lap: windup seconds, run-out seconds, camera
 const LAPS = [
-  { legendX: 130, apex: 9, drop: 14, windup: 2.0, runout: 1.0, camera: 'light' },
-  { legendX: 180, apex: 14, drop: 28, windup: 2.5, runout: 1.5, camera: 'full' },
-  { legendX: 250, apex: 22, drop: 52, windup: 3.0, runout: 2.0, camera: 'full+' },
+  { windup: 2.0, runout: 1.0, camera: 'light' },
+  { windup: 2.5, runout: 1.5, camera: 'full' },
+  { windup: 3.0, runout: 2.0, camera: 'full+' },
 ];
-const FINALE = { legendX: 340, apex: 35, drop: 80, windup: 3.5, runout: 2.0, camera: 'finale' };
+const FINALE = { windup: 3.5, runout: 2.0, camera: 'finale' };
+// Per jump, in race order: LEGEND zone X (m past lip), LEGEND apex A (m above lip), drop H at
+// the LEGEND zone (m below lip). Every jump is bigger than the one before (section 4.1).
+export const SIZES = [
+  [120, 8, 13], [130, 9, 15], [140, 10, 17], [150, 11, 19],
+  [170, 13, 24], [180, 14, 28], [195, 15.5, 31], [205, 17, 35],
+  [230, 19, 44], [250, 22, 52], [270, 25, 58], [340, 35, 80],
+];
+// What each tier earns on landing (section 10.1). ROOKIE is a normal landing.
+export const REWARDS = {
+  ROOKIE: { points: 0, boost: 0 },
+  PRO: { points: 2500, boost: 0 },
+  LEGEND: { points: 5000, boost: 0.25 }, // boost pads: +25% of cruise speed, fading over 3 s
+  APEX: { points: 10000, boost: 0 }, // finale only; the race is over by the time you land
+};
 const ZONE_FRAC = { ROOKIE: 0.68, PRO: 0.84, LEGEND: 1.0, APEX: 1.12 };
 const ZONE_HALF = 0.07; // each zone spans +-7% of LEGEND X around its centre
 
@@ -36,19 +51,19 @@ const ARENAS = [
 // [lap][arena]: name, kind, landmark, what you jump over, set piece notes
 const JUMPS = [
   [
-    ['LIFT GAP', 'gap', { kind: 'chairlift', u: 0, sFromLip: 40, moving: true, hero: { kind: 'big-frost', role: 'horizon', vista: true, heightM: 45, u: 0, sFromLip: 900 } }, 'over the chairlift line; BIG FROST far ahead'],
-    ['CANYON GAP', 'gap', { kind: 'rock-fins', gapM: 22, u: 0, sFromLip: 0, hero: { kind: 'mouth-arch', role: 'horizon', vista: true, heightM: 40, u: 0, sFromLip: 900 } }, 'a 22 m gap between two rock fins; THE MOUTH far ahead'],
-    ['THE CRACK', 'wing-crack', { kind: 'ice-crack', widthM: 14, u: 0, sFromLip: -60, hero: { kind: 'sungate', role: 'horizon', vista: true, heightM: 120, u: 0, sFromLip: 1100 } }, 'down a narrow ice crack and out of the Rift; SUNGATE far ahead'],
-    ['STADIUM BOOTER', 'kicker', { kind: 'grandstands', lengthM: 160, u: 0, sFromLip: -80, hero: { kind: 'apex-tower', role: 'horizon', vista: true, heightM: 60, u: 0, sFromLip: 900 } }, 'over the packed grandstands; THE APEX TOWER on the summit'],
+    ['LIFT GAP', 'gap', { kind: 'chairlift', u: 0, sFromLip: 30, cableYAboveLip: 1, towersU: [-30, 30], moving: true, hero: { kind: 'big-frost', role: 'horizon', vista: true, heightM: 45, u: 0, sFromLip: 900 } }, 'over the chairlift line; BIG FROST far ahead'],
+    ['CANYON GAP', 'gap', { kind: 'rock-fins', gapM: 60, u: 0, sFromLip: 0, hero: { kind: 'mouth-arch', role: 'horizon', vista: true, heightM: 40, u: 0, sFromLip: 900 } }, 'a 60 m gap between two rock fins; THE MOUTH far ahead'],
+    ['THE CRACK', 'wing-crack', { kind: 'ice-crack', widthM: 14, wallHeightM: 60, u: 0, sFromLip: -60, hero: { kind: 'sungate', role: 'horizon', vista: true, heightM: 120, u: 0, sFromLip: 1100 } }, 'down a narrow ice crack and out of the Rift; SUNGATE far ahead'],
+    ['STADIUM BOOTER', 'kicker', { kind: 'grandstands', lengthM: 60, topYAboveLip: -2, u: 0, sFromLip: 8, hero: { kind: 'apex-tower', role: 'horizon', vista: true, heightM: 60, u: 0, sFromLip: 900 } }, 'over packed grandstands that fill the dip, top rows level with the lip; THE APEX TOWER on the summit'],
   ],
   [
     ['SHOULDER HIGH', 'kicker', { kind: 'big-frost', role: 'beside', heightM: 45, u: -22, sFromLip: 55 }, 'level with BIG FROST\'s head and shoulders'],
-    ['FREIGHT GAP', 'gap', { kind: 'freight-train', gapM: 60, u: 0, sFromLip: 0, moving: true, hero: { kind: 'mouth-arch', role: 'ahead', heightM: 40, u: 0, sFromLip: 320 } }, 'a wide canyon gap with a freight train underneath'],
-    ['KEYHOLE', 'wing-hole', { kind: 'ice-fin-hole', holeM: 8, legendHoleM: 6, u: 0, sFromLip: 40, hero: { kind: 'sungate', role: 'close', heightM: 120, u: 0, sFromLip: 350 } }, 'through a small hole in an ice fin; LEGEND takes a second, smaller hole'],
-    ['SKYHOOK', 'hung-ramp', { kind: 'cargo-helicopter', u: 0, sFromLip: -20, yAboveLip: 6, moving: true, hero: { kind: 'apex-tower', role: 'beside', heightM: 60, u: 40, sFromLip: 60 } }, 'off a ramp held by a helicopter; LEGEND clears the helicopter'],
+    ['FREIGHT GAP', 'gap', { kind: 'freight-train', gapM: 95, onTrestle: true, sFromLip: 40, roofYAboveLip: 2.5, u: 0, moving: true, hero: { kind: 'mouth-arch', role: 'ahead', heightM: 40, u: 0, sFromLip: 320 } }, 'a wide canyon gap with a freight train crossing a trestle bridge right under you'],
+    ['KEYHOLE', 'wing-hole', { kind: 'ice-fin-hole', holeM: 8, legendHoleM: 6, finHeightM: 80, u: 0, sFromLip: 40, hero: { kind: 'sungate', role: 'close', heightM: 120, u: 0, sFromLip: 350 } }, 'through a small hole in an ice fin; LEGEND takes a second, smaller hole'],
+    ['SKYHOOK', 'hung-ramp', { kind: 'cargo-helicopter', u: 0, sFromLip: -20, yAboveLip: 6, moving: true, hero: { kind: 'apex-tower', role: 'beside', heightM: 60, u: 40, sFromLip: 60 }, rulerHelicopter: { u: 25, rotorBelowLegendM: 4 } }, 'off a ramp held by a helicopter; a second helicopter hovers beside the line and LEGEND flies higher than its rotor'],
   ],
   [
-    ['OVER THE GIANT', 'kicker-over-landmark', { kind: 'big-frost', role: 'over', heightM: 45, u: 0, sFromLip: 95 }, 'ROOKIE between BIG FROST\'s legs, PRO past its shoulder, LEGEND over its head through the board frame'],
+    ['THE GIANT\'S BOARD', 'kicker-onto-landmark', { kind: 'big-frost', role: 'holds-landing', heightM: 45, u: -16, sFromLip: 197, feetYAboveLip: -64, board: { sFromLip: [180, 214], u: [-4.5, 4.5], yAboveLip: [-10, -28.7], tailKick: true, boostPads: true } }, 'one kicker at BIG FROST, which leans in holding its snowboard out over the landing: ROOKIE lands in front, PRO flies under the board, LEGEND lands on the board, hits its boost pads and launches off its tail'],
     ['THE MOUTH', 'rim-launch', { kind: 'mouth-arch', role: 'through', heightM: 40, u: 0, sFromLip: -10 }, 'through the roaring arch, over the 112 m Rift drop, wingsuit deploys'],
     ['SUNGATE', 'wing-arch', { kind: 'sungate', role: 'through', heightM: 120, archM: 35, u: 0, sFromLip: 60, yAboveLip: -10 }, 'through the arch in the ice mountain, with the sun inside it'],
     ['THE APEX DROP', 'mega-roll-in', { kind: 'apex-tower', role: 'from', heightM: 60, u: 0, sFromLip: -120, helicopters: 2, smokeArchSFromLip: 60, finishArchSFromLip: 90 }, 'from the tower over the whole stadium, through a jet-smoke arch, finish between two helicopters'],
@@ -67,7 +82,8 @@ for (let lap = 0; lap < 3; lap++) {
     n++;
     const arena = ARENAS[b];
     const finale = lap === 2 && b === 3;
-    const size = finale ? FINALE : LAPS[lap];
+    const size = { ...(finale ? FINALE : LAPS[lap]) };
+    [size.legendX, size.apex, size.drop] = SIZES[n - 1];
     const [name, kind, landmark, over] = JUMPS[lap][b];
     const vA = DESIGN_SPEED[arena.from] + LAP_SPEED_BONUS * lap;
     const vB = DESIGN_SPEED[arena.to] + LAP_SPEED_BONUS * lap;
@@ -78,12 +94,17 @@ for (let lap = 0; lap < 3; lap++) {
     for (const tier of finale ? ['ROOKIE', 'PRO', 'LEGEND', 'APEX'] : ['ROOKIE', 'PRO', 'LEGEND']) {
       const c = size.legendX * ZONE_FRAC[tier];
       const h = size.legendX * ZONE_HALF;
-      zones[tier] = { s0: r1(lipS + c - h), s1: r1(lipS + c + h), dropM: r1(size.drop * ZONE_FRAC[tier]) };
+      zones[tier] = { s0: r1(lipS + c - h), s1: r1(lipS + c + h), dropM: r1(size.drop * ZONE_FRAC[tier]), reward: REWARDS[tier] };
+    }
+    if (landmark.board) {
+      // THE GIANT'S BOARD: the LEGEND zone is the board deck, held above the landing
+      const bd = landmark.board;
+      zones.LEGEND = { s0: r1(lipS + bd.sFromLip[0]), s1: r1(lipS + bd.sFromLip[1]), dropM: r1(-bd.yAboveLip[1]), onBoard: true, reward: REWARDS.LEGEND };
     }
     const lastZone = finale ? zones.APEX : zones.LEGEND;
     const landEndS = lastZone.s1 + 30;
     const legend = solveTier(vA, size.legendX, size.apex, size.drop);
-    const { sFromLip, hero, ...lm } = landmark;
+    const { sFromLip, hero, board, ...lm } = landmark;
     out.push({
       n,
       id: `${arena.id}-lap${lap + 1}`,
@@ -105,7 +126,7 @@ for (let lap = 0; lap < 3; lap++) {
       landEndS: r1(landEndS),
       runoutEndS: r1(landEndS + size.runout * vB),
       legendAirS: r1(legend.T),
-      landmark: { ...lm, s: r1(lipS + sFromLip) },
+      landmark: { ...lm, s: r1(lipS + sFromLip), ...(board ? { board: { ...board, sFromLip: undefined, s: board.sFromLip.map((d) => r1(lipS + d)) } } : {}) },
       ...(hero ? { hero: { ...hero, sFromLip: undefined, s: r1(lipS + hero.sFromLip) } } : {}),
       ...(landmark.finishArchSFromLip ? { finishArchS: r1(lipS + landmark.finishArchSFromLip) } : {}),
     });
@@ -113,7 +134,7 @@ for (let lap = 0; lap < 3; lap++) {
 }
 
 console.log(JSON.stringify({
-  _doc: 'Boss jump markers for previewers (plans/boss-jumps/PLAN.md, section 4). s is metres along the run (game.s); u is lateral metres from the track centre; heights in metres. landmark is the set piece you jump over or fly through; hero (laps 1 and 2) is the arena hero landmark seen ahead. A hero with vista: true is a far backdrop placed dead ahead along the run-in axis, which the course turns away from before reaching (draw it at s, raised, without collision). Design data, regenerate with node tools/boss/markers.mjs.',
+  _doc: 'Boss jump markers for previewers (plans/boss-jumps/PLAN.md, section 4). s is metres along the run (game.s); u is lateral metres from the track centre; heights in metres. landmark is the set piece you jump over or fly through; hero (laps 1 and 2) is the arena hero landmark seen ahead. Every zone carries its reward: ROOKIE is a normal landing, PRO earns points, LEGEND earns more points and boost pads (boost is a fraction of cruise speed, fading over 3 s). All tiers come off one kicker: entry speed and the pop decide the tier. A hero with vista: true is a far backdrop placed dead ahead along the run-in axis, which the course turns away from before reaching (draw it at s, raised, without collision). Design data, regenerate with node tools/boss/markers.mjs.',
   course: { biomeLength: BIOME_LEN, cycleLength: CYCLE, laps: 3, biomes: BIOMES },
   jumps: out,
 }, null, 1));
