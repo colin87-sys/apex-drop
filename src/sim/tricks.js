@@ -72,6 +72,26 @@ export function formatSpinName(spinDeg, flipCount, vehicleId) {
   return '';
 }
 
+/** Air tricks v2 names from completed units: 540 SPIN, CORK 720, DOUBLE CORK 1080, RODEO 540, DOUBLE BACKFLIP. */
+export function formatTrickV2(sum, vehicleId) {
+  if (!sum) return '';
+  if (sum.spinDeg > 0) {
+    if (sum.offAxis && sum.spinDeg >= 360) {
+      const base = sum.offAxis.toUpperCase();
+      return `${Math.abs(sum.flips) >= 2 ? 'DOUBLE ' : ''}${base} ${sum.spinDeg}`;
+    }
+    return `${sum.spinDeg} SPIN`;
+  }
+  const f = Math.abs(sum.flips);
+  if (f >= 1) {
+    const dir = sum.flips > 0 ? 'BACKFLIP' : 'FRONTFLIP';
+    if (f === 1) return dir;
+    if (f === 2) return `DOUBLE ${dir}`;
+    return `${f}× ${dir}`;
+  }
+  return '';
+}
+
 export class FreshTracker {
   constructor(windowSize = 4) {
     this.windowSize = windowSize;
@@ -108,6 +128,9 @@ export function scoreAirTrick({
   railSpinOut,
   landingQuality, // 'clean' | 'sketchy'
   freshMul,
+  nameOverride = '', // air tricks v2: name from completed units
+  extraMul = 1, // air tricks v2: PERFECT landing and its chain
+  perfect = false,
 }) {
   const veh = VEHICLES[vehicleId] || VEHICLES.board;
   let pts = 0;
@@ -127,7 +150,7 @@ export function scoreAirTrick({
     pts *= 1.35; // Cork / Rodeo off-axis bonus!
   }
 
-  const rotLabel = formatSpinName(spinDeg, flipCount, vehicleId);
+  const rotLabel = nameOverride || formatSpinName(spinDeg, flipCount, vehicleId);
   if (rotLabel) parts.push(rotLabel);
 
   if (grabName && grabDuration > 0.05) {
@@ -153,6 +176,7 @@ export function scoreAirTrick({
   if (pts <= 0) return { points: 0, title: '' };
 
   pts *= freshMul || 1.0;
+  pts *= extraMul;
   if (landingQuality === 'clean') pts *= SCORING.cleanMul;
   else if (landingQuality === 'sketchy') pts *= SCORING.sketchyMul;
 

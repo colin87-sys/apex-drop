@@ -19,6 +19,8 @@ export class InputController {
       smartSwap: false,
       cycleVehicle: false,
       swapVehicle: null,
+      prewind: false,
+      recentred: false,
     };
 
     // Touch / virtual button overrides
@@ -39,6 +41,10 @@ export class InputController {
     this.swipeConsumed = false;
     this.lastX = 0;
     this.lastY = 0;
+    this.reanchorUntil = 0;
+    this.moveHist = []; // recent finger positions [t, x, y] for the takeoff flick check
+    // Input debug counters (?inputdebug=1)
+    this.dbg = { downs: 0, ignored: 0, lastIgnored: '', lastIgnoredAt: 0, reanchors: 0, lastReanchorAt: 0, lastReanchorHeld: false, lastTakeoff: '' };
     this._yHist = []; // recent {y, t} samples for down-flick detection
     this._lastDownFlickT = -1e9;
 
@@ -47,6 +53,10 @@ export class InputController {
     this.secondStartX = 0;
     this.secondStartY = 0;
     this.secondStartTime = 0;
+    // Air tricks v2 (main sets airV2): whichever finger moves is the stick, and a boost finger held through
+    // the takeoff isn't read as a grab in the air
+    this.airV2 = false;
+    this.secondCarried = false;
 
     this.onPauseToggle = null;
     this.onMuteToggle = null;
@@ -161,13 +171,15 @@ export class InputController {
     // while ignoring interactive buttons, slide-to-swap dock, and tappable radar lanes!
     window.addEventListener('pointerdown', (e) => {
       if (!this.isGameplayActive()) return;
-      if (
-        e.target &&
-        e.target.closest &&
-        e.target.closest('button, .apx-overlay, .apx-vehicle-dock, .apx-radar-lane')
-      ) {
+      const uiHit =
+        e.target && e.target.closest && e.target.closest('button, .apx-overlay, .apx-vehicle-dock, .apx-radar-lane');
+      if (uiHit) {
+        this.dbg.ignored++;
+        this.dbg.lastIgnored = uiHit.className ? String(uiHit.className).split(' ')[0] : uiHit.tagName.toLowerCase();
+        this.dbg.lastIgnoredAt = performance.now();
         return;
       }
+      this.dbg.downs++;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
 
       // 1st finger anywhere on screen -> floating direction & pitch stick
@@ -183,6 +195,8 @@ export class InputController {
         this._yHist.length = 0;
         this._yHist.push({ y: e.clientY, t: performance.now() });
         this.swipeConsumed = false;
+        this.moveHist.length = 0;
+        this.moveHist.push([performance.now(), e.clientX, e.clientY]);
         return;
       }
 
@@ -193,13 +207,53 @@ export class InputController {
         this.secondStartX = e.clientX;
         this.secondStartY = e.clientY;
         this.secondStartTime = performance.now();
+        this.secondCarried = false;
       }
     });
 
     window.addEventListener('pointermove', (e) => {
+      // v2: the boost finger starts moving (it went down first, or the steering thumb lifted): it becomes the stick
+      // and the other finger keeps boosting. Otherwise a swipe with the "wrong" thumb did nothing.
+      if (this.airV2 && e.pointerId === this.secondPointerId && e.pointerId !== this.pointerId) {
+        if (Math.hypot(e.clientX - this.secondStartX, e.clientY - this.secondStartY) < 14) return;
+        const oldId = this.pointerActive ? this.pointerId : null;
+        const now = performance.now();
+        this.pointerActive = true;
+        this.pointerId = e.pointerId;
+        this.anchorX = this.startX = this.secondStartX;
+        this.anchorY = this.startY = this.secondStartY;
+        this.moveHist.length = 0;
+        this.moveHist.push([now - 1, this.secondStartX, this.secondStartY]);
+        this.swipeConsumed = false;
+        this.reanchorUntil = 0;
+        this.dbg.swaps = (this.dbg.swaps || 0) + 1;
+        if (oldId !== null) {
+          this.secondPointerId = oldId;
+          this.secondTouchBoost = true;
+          this.secondStartX = this.lastX;
+          this.secondStartY = this.lastY;
+          this.secondStartTime = now - 1000; // its release is not a quick tap
+          this.secondCarried = true;
+        } else {
+          this.secondPointerId = null;
+          this.secondTouchBoost = false;
+        }
+      }
       if (!this.pointerActive || e.pointerId !== this.pointerId) return;
       this.lastX = e.clientX;
       this.lastY = e.clientY;
+      const tNow = performance.now();
+      this.moveHist.push([tNow, e.clientX, e.clientY]);
+      while (this.moveHist.length > 2 && tNow - this.moveHist[1][0] > 320) this.moveHist.shift();
+      // Air tricks v2: for a moment after takeoff the anchor follows the thumb, so the tail of the jump swipe
+      // (or of a carve into the lip) can't commit a flip or spin by accident
+      if (performance.now() < this.reanchorUntil) {
+        this.anchorX = e.clientX;
+        this.anchorY = e.clientY;
+        this.touchSteer = 0;
+        this.touchPitch = 0;
+        return;
+      }
       const dx = e.clientX - this.anchorX;
       const dy = e.clientY - this.anchorY;
 
@@ -273,6 +327,7 @@ export class InputController {
         }
         this.secondPointerId = null;
         this.secondTouchBoost = false;
+        this.secondCarried = false;
         return;
       }
 
@@ -295,17 +350,71 @@ export class InputController {
   }
 
   /**
-   * v2: re-centre the stick's vertical axis on the finger's current position (called on takeoff),
-   * so a press held through the lip doesn't turn into an unwanted flip. Steering is left alone.
+   * Air tricks v2, called at takeoff (and on a mid-air vehicle swap with takeoff=false). Three cases:
+   * - A sideways flick in the last moment before the lip (22 px+ inside 250 ms): that is the trick, so the stick
+   *   keeps reading it and the sim is told it was a fresh push (prewind). Thumbs start the swipe as they hit the lip.
+   * - An upward flick (the jump swipe): re-centre, and keep following the thumb while that swipe finishes, so its
+   *   tail can't commit a backflip by accident.
+   * - A thumb at rest or carving slowly: re-centre once, so a held carve reads as neutral and the next push counts in full.
    */
-  reanchorStick() {
-    if (!this.pointerActive) return;
-    // Only the vertical axis re-centres: a held press must not become a flip, but a held
-    // sideways steer stays live so you can keep steering (and wind up a spin) through the lip.
-    this.anchorY = this.lastY;
-    this.touchPitch = 0;
-    this.swipeConsumed = false;
+  reanchorStick(takeoff = true) {
+    if (!this.airV2) {
+      // handling v2 without air tricks v2: only the vertical axis re-centres, so a held press can't become a
+      // flip while a held sideways steer stays live
+      if (!this.pointerActive) return;
+      this.anchorY = this.lastY;
+      this.touchPitch = 0;
+      this.swipeConsumed = false;
+      this._yHist.length = 0;
+      return;
+    }
+    const now = performance.now();
     this._yHist.length = 0;
+    this.dbg.reanchors++;
+    this.dbg.lastReanchorAt = now;
+    this.dbg.lastReanchorHeld = this.pointerActive;
+    this.reanchorUntil = 0;
+    // a boost finger already down at takeoff keeps boosting but isn't a grab (press a new finger to grab)
+    if (takeoff && this.airV2 && this.secondPointerId !== null) this.secondCarried = true;
+    if (!this.pointerActive) {
+      this.dbg.lastTakeoff = 'no thumb down';
+      return;
+    }
+    // Net thumb travel over the last 250 ms (from where the thumb was 250 ms ago)
+    let from = this.moveHist[0] || null;
+    for (const p of this.moveHist) {
+      if (now - p[0] >= 250) from = p;
+      else break;
+    }
+    const dx = from ? this.lastX - from[1] : 0;
+    const dy = from ? this.lastY - from[2] : 0;
+    const flick = Math.hypot(dx, dy) >= 22;
+    if (takeoff && flick && Math.abs(dx) >= Math.abs(dy) * 1.2) {
+      // Keep the anchor so the stick reads the flick; push it out to a full commit if the anchor had drifted
+      const sx = this.lastX - this.anchorX;
+      if (Math.sign(sx) !== Math.sign(dx) || Math.abs(sx) < 30) this.anchorX = this.lastX - Math.sign(dx) * 30;
+      this.touchSteer = Math.sign(dx) * Math.min(1, Math.abs(this.lastX - this.anchorX) / 54);
+      this.touchPitch = 0;
+      this.anchorY = this.lastY;
+      this.swipeConsumed = true;
+      this.latched.prewind = true;
+      this.dbg.lastTakeoff = `flick ${Math.round(dx)}px kept as the trick`;
+      return;
+    }
+    this.anchorX = this.lastX;
+    this.anchorY = this.lastY;
+    this.touchSteer = 0;
+    this.touchPitch = 0;
+    this.swipeConsumed = true;
+    // The stick is at centre now, so tell the sim: a swipe still moving through the lip can then count from here
+    // (the sim otherwise waits to see the thumb at centre, and a thumb that never stops is never seen there)
+    this.latched.recentred = takeoff;
+    if (flick && dy < 0) {
+      this.reanchorUntil = now + 90;
+      this.dbg.lastTakeoff = 'jump swipe, re-centred';
+    } else {
+      this.dbg.lastTakeoff = flick ? 'flick re-centred' : 'thumb re-centred';
+    }
   }
 
   /** 2nd finger counts as held (Nitro on ground / grab in air). v2 waits 160ms so quick taps never flash Nitro. */
@@ -376,7 +485,7 @@ export class InputController {
       this.keys.has('KeyX') ||
       this.keys.has('KeyK') ||
       this.touchGrab ||
-      this._secondHeld();
+      (this._secondHeld() && !this.secondCarried);
     const boost =
       this.keys.has('ShiftLeft') ||
       this.keys.has('ShiftRight') ||
@@ -398,6 +507,8 @@ export class InputController {
       smartSwap: this.latched.smartSwap,
       cycleVehicle: this.latched.cycleVehicle,
       swapVehicle: this.latched.swapVehicle,
+      prewind: this.latched.prewind,
+      recentred: this.latched.recentred,
     };
 
     // Reset one-shot latches
@@ -410,6 +521,8 @@ export class InputController {
     this.latched.smartSwap = false;
     this.latched.cycleVehicle = false;
     this.latched.swapVehicle = null;
+    this.latched.prewind = false;
+    this.latched.recentred = false;
 
     return snapshot;
   }
