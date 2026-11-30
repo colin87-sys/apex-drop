@@ -59,13 +59,15 @@ function fromTo(a, b, maxA, o) {
 }
 
 /** Rotate a bone by a body-space rotation r (its parents unchanged): local' = inv(parentWorld) * r * world. */
+const _rp = [0, 0, 0], _rpq = [0, 0, 0, 1], _rbq = [0, 0, 0, 1], _rr = [0, 0, 0, 1];
 function rotateWorld(P, bone, parent, r) {
-  riderWorld(P, parent, _p, _q2);
-  riderWorld(P, bone, _p, _q3);
-  qmul(r, _q3, _q3);
-  qinv(_q2, _q2);
-  qmul(_q2, _q3, _q3);
-  P.setQ(bone, _q3[0], _q3[1], _q3[2], _q3[3]);
+  _rr[0] = r[0]; _rr[1] = r[1]; _rr[2] = r[2]; _rr[3] = r[3]; // r may be a shared scratch the reads below reuse
+  riderWorld(P, parent, _rp, _rpq);
+  riderWorld(P, bone, _rp, _rbq);
+  qmul(_rr, _rbq, _rbq);
+  qinv(_rpq, _rpq);
+  qmul(_rpq, _rbq, _rbq);
+  P.setQ(bone, _rbq[0], _rbq[1], _rbq[2], _rbq[3]);
 }
 
 class React {

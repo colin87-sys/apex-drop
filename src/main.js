@@ -861,6 +861,7 @@ function handleEvents(events) {
 window.__apexDrop = {
   game,
   chaseCam,
+  camera,
   progression,
   rider,
   rivalsView,

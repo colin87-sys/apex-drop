@@ -1360,7 +1360,7 @@ export class RiderRig {
       floorH = _floor.h;
     } else if (this._pushU) this._pushU *= Math.exp(-dt * 6);
     if (clear && this._pushU) u += this._pushU;
-    const h = clear ? Math.max(game.h, floorH) : game.h;
+    const h = clear && floorH > 0 ? Math.max(game.h, floorH) : game.h; // only lift onto a ramp: never raise a rider below the rim (Rift, drops)
     const wp = game.terrain.toDeckWorld(game.s, u, h);
     const chasm = game.terrain.getChasmInfo(game.s);
     const groundWp = game.terrain.toWorld(game.s, u, 0);
