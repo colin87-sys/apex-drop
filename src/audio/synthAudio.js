@@ -577,6 +577,25 @@ export class SynthAudio {
     this._tone(f * 1.5, f * 1.5, 0.18, 'sine', 0.18, 0.04);
   }
 
+  // Air tricks v2: a whoosh-tick per completed 180 / flip (the only rotation cue on iPhone, which has no haptics)
+  playTrickUnit(units = 1) {
+    const f = 620 + Math.min(8, units) * 70;
+    this._noise(0.07, 2400, 900, 'bandpass', 2.2, 0.12, 0);
+    this._tone(f, f * 1.18, 0.07, 'triangle', 0.16, 0.01);
+  }
+
+  // Air tricks v2: the rotation has stopped and the rider is spotting the landing
+  playTrickSpotted() {
+    this._tone(880, 1320, 0.09, 'sine', 0.14, 0);
+  }
+
+  // Air tricks v2: PERFECT landing sting
+  playLandPerfect(chain = 1) {
+    const f = 660 * Math.pow(1.06, Math.min(5, chain));
+    this._tone(f, f * 1.5, 0.18, 'triangle', 0.24, 0.02);
+    this._tone(f * 1.5, f * 2, 0.22, 'sine', 0.18, 0.07);
+  }
+
   playSwap(perfect = false) {
     this._tone(320, 640, 0.14, 'sawtooth', 0.24);
     if (perfect) {

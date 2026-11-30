@@ -25,11 +25,22 @@ import { paceTarget, stepSpeed } from './pace.js';
 import { recommendVehicle } from './recommend.js';
 import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
-import { FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
+import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, pickTier, solveBossLaunch, tierAtX } from './boss.js';
+import {
+  AIR_V2,
+  airGravity,
+  createAirTrick,
+  derivedAngles,
+  FLOAT_SOURCES,
+  gradeLanding as gradeTrickLanding,
+  startAirTrick,
+  stepAirTrick,
+  trickSummary,
+} from './airTrick.js';
 
 
 function clamp(v, lo, hi) {
@@ -64,6 +75,8 @@ export class ApexGame {
     this.riftLineFlight = opts.riftLineFlight !== false;
     // 1 = original bots, 2 = bot brain v2 + finish line (plans/bots-and-progression/PLAN.md)
     this.bots = opts.bots === 2 ? 2 : 1;
+    // 1 = original free air rotation, 2 = air tricks v2 (plans/air-tricks/PLAN.md)
+    this.air = opts.air === 2 ? 2 : 1;
     this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
     this.botSkill = Number.isFinite(opts.botSkill) ? opts.botSkill : 1;
     this.raceOpt = opts.race || null; // 'finish' | 'endless' | null (default per bots version)
@@ -89,6 +102,14 @@ export class ApexGame {
       this.handling = opts.handling === 2 ? 2 : 1;
     }
     if (opts && opts.bots !== undefined) this.bots = opts.bots === 2 ? 2 : 1;
+    if (opts && opts.air !== undefined) this.air = opts.air === 2 ? 2 : 1;
+    this.airTrick = createAirTrick();
+    this.airFloat = false;
+    this.perfectChain = 0;
+    this.lastLandingGrade = '';
+    this.airSource = '';
+    this.chuteFrom = ''; // v2: ground vehicle to hand back when a game-deployed wingsuit touches down
+    this.airLog = []; // input debug: the last few airs and why each did or didn't become a trick
     if (opts && opts.rivals !== undefined) this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
     if (opts && opts.botSkill !== undefined && Number.isFinite(opts.botSkill)) this.botSkill = opts.botSkill;
     if (opts && opts.race !== undefined) this.raceOpt = opts.race;
@@ -119,6 +140,7 @@ export class ApexGame {
     this.vu = 0; // lateral velocity m/s
     this.vy = 0; // vertical velocity m/s (relative to refGrade while airborne)
     this.refGrade = -0.26; // grade line the current air was launched from (world-space air)
+    this._predictAirBound = (h, vy, airT, floated) => this._predictAirTerrain(h, vy, airT, floated);
     this.airJump = null; // designed jump record the current air launched from (landing grades)
     this.lastLandingGrade = null;
     // Boss jumps: the float of the current air ({ boss, tier, g, x0 }), the windup gauge, the
@@ -333,13 +355,17 @@ export class ApexGame {
   swapVehicle(targetId) {
     if (this.over || this.mode === 'wipeout') return false;
     if (!VEHICLES[targetId] || targetId === this.vehicle) return false;
+    if (targetId !== 'wing') this.chuteFrom = ''; // the player chose their gear
 
     const prev = this.vehicle;
     // Rift freefall: tricks thrown before the suit opens score as landed, and opening it near
     // the top of the arc is an APEX DEPLOY
     const freefallDeploy = targetId === 'wing' && this.riftFreefall && this.mode === 'air';
     if (freefallDeploy) {
-      if (this.accumSpinDeg >= 140 || this.flipCount !== 0 || this.grabObj) this._awardAirTrick('clean');
+      if (this.air === 2) {
+        this._payAirV2OnDeploy();
+        this.chuteFrom = prev; // your own gear back when the suit touches down
+      } else if (this.accumSpinDeg >= 140 || this.flipCount !== 0 || this.grabObj) this._awardAirTrick('clean');
       this.accumSpinDeg = 0;
       this.accumFlipDeg = 0;
       this.flipCount = 0;
@@ -375,6 +401,11 @@ export class ApexGame {
     }
     if (targetId === 'wing') {
       this.wingPitch = 0;
+      this.airTrick.phase = 'none';
+    } else if (this.air === 2 && this.mode === 'air' && prev !== 'wing') {
+      // Swapping between ground vehicles mid-air: an uncommitted air takes the new vehicle's rules,
+      // a committed trick finishes with the rules it started with
+      if (this.airTrick.phase === 'window' || this.airTrick.phase === 'straight') this.airTrick.vehicle = targetId;
     }
 
     // Switching into Wingsuit mid-air, off a ramp, or approaching a chasm launches smoothly upward!
@@ -413,6 +444,10 @@ export class ApexGame {
       this.spinDeg = 0;
       this.flipDeg = 0;
       this.wingLaunchAssistT = 0;
+      if (this.air === 2) {
+        startAirTrick(this.airTrick, { vehicle: targetId, h: this.h, vy: this.vy, floated: false, straight: true });
+        this.airFloat = false;
+      }
     }
 
     // Check PERFECT SWAP timing!
@@ -528,7 +563,7 @@ export class ApexGame {
     // v2: a tap pops on the ground / wall, is a switch-up on a rail, and does nothing in the air.
     let jumpPressed = !!input.jumpPressed;
     if (input.tapPressed && (!v2 || this.mode === 'ground' || this.mode === 'pipe')) jumpPressed = true;
-    if (jumpPressed) this.popBufferT = PHYSICS.popBuffer;
+    if (jumpPressed && !(this.air === 2 && this.mode === 'air')) this.popBufferT = PHYSICS.popBuffer;
     if (v2 && input.downFlick) this._downFlickT = this.time;
     if (this._pumpWindowT > 0) this._pumpWindowT = Math.max(0, this._pumpWindowT - dt);
     if (input.swapVehicle) this.swapVehicle(input.swapVehicle);
@@ -965,9 +1000,11 @@ export class ApexGame {
     this.h = 0;
 
     // 1. Check Chasm Launchers first
+    let onChasmRamp = false;
     for (const cl of this.course.chasmLaunchers) {
       const onLine = cl.halfWidth === undefined || Math.abs(this.u - cl.u) <= cl.halfWidth;
       if (onLine && this.s >= cl.s && this.s <= cl.sLip + 3) {
+        onChasmRamp = !cl.launched;
         const t = clamp((this.s - cl.s) / (cl.sLip - cl.s), 0, 1);
         this.h = t * t * 3.4;
         if (this.s >= cl.sLip - 1.5 && !cl.launched) {
@@ -977,6 +1014,11 @@ export class ApexGame {
           // The Exit: riders leave the cliff on their own gear and deploy the wingsuit when they
           // choose (tap jump or swap): at the apex, after a flip, or late to drop straight onto
           // a low ring. If they never do, it opens itself as they fall through the flight line.
+          // A jump at the lip is a perfect pop for a bigger trick before the deploy.
+          if (isPerfect && this.vehicle !== 'wing') {
+            this._addComboPoints(SCORING.perfectPop, 'PERFECT POP!', 1);
+            this.emit('perfectPop', { feature: 'chasm' });
+          }
           this._launchAir(vy, isPerfect, 'CHASM LAUNCH');
           if (this.vehicle === 'wing') {
             this.wingPitch = 0.25;
@@ -1003,12 +1045,15 @@ export class ApexGame {
           // Gentle centering pull so grazing the edge of a ramp still rides cleanly up the deck
           this.u += (feat.u - this.u) * Math.min(1, dt * 4.5);
 
-          // Launch at the lip — OR immediately with PERFECT POP if player taps Jump on the upper half of the ramp!
+          // Launch AT the lip (the rider rides the whole ramp face and leaves from its edge) — OR earlier with a
+          // PERFECT POP if the player taps Jump on the upper half of the ramp. The check window runs 2.5 m past the
+          // lip, so even at top speed (under 1.2 m a tick) the launch is never skipped.
           const earlyPerfectPop = t >= 0.45 && this.popBufferT > 0;
-          if ((t >= 0.85 || earlyPerfectPop) && !feat.triggered) {
+          if ((t >= 1 || earlyPerfectPop) && !feat.triggered) {
             feat.triggered = true;
             const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
-            this.h = Math.max(this.h, feat.lipHeight * (earlyPerfectPop ? 0.85 : 1.0));
+            // leave from where the rider is on the ramp (the lip, or the ramp face for an early pop): no jump up
+            this.h = t * t * feat.lipHeight;
             if (feat.boss && this.vehicle !== 'wing') {
               this._launchBoss(feat.boss, isPerfect);
               return;
@@ -1017,6 +1062,7 @@ export class ApexGame {
               ? this._solveKickerVy(feat.jump, veh, isPerfect)
               : feat.launchVy * veh.kickerMul * (isPerfect ? 1.2 : 1.0);
             this._launchAir(vy, isPerfect, feat.type === 'rings' ? 'THERMAL LAUNCH' : 'MEGA KICKER', false, feat.jump || null);
+            this.launchRampSlope = (2 * t * feat.lipHeight) / feat.length;
             if (isPerfect) {
               this._addComboPoints(SCORING.perfectPop, 'PERFECT POP!', 1);
               this._addBoost(0.14);
@@ -1052,12 +1098,14 @@ export class ApexGame {
         this.h = Math.max(this.h, t * t * lipH);
         this.onKicker = mk;
         const earlyPop = t >= 0.45 && this.popBufferT > 0;
-        if ((t >= 0.82 || earlyPop) && !mk.triggered) {
+        // launch at the lip (or earlier with a pop), from the ramp height the rider is at
+        if ((t >= 1 || earlyPop) && !mk.triggered) {
           mk.triggered = true;
           const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
           const vy = launchVy * veh.kickerMul * (isPerfect ? 1.18 : 1.0);
-          this.h = Math.max(this.h, lipH * 0.85);
+          this.h = Math.max(this.h, t * t * lipH);
           this._launchAir(vy, isPerfect, 'BONUS ROLLER');
+          this.launchRampSlope = (2 * t * lipH) / len;
           if (isPerfect) {
             this._addComboPoints(Math.round(SCORING.perfectPop * 0.6), 'BONUS POP!', 1);
             this._addBoost(0.1);
@@ -1100,7 +1148,9 @@ export class ApexGame {
       return;
     }
 
-    if (this.popBufferT > 0 && !this.onKicker) {
+    // v2: no ollie on a chasm launcher's ramp, or it hops you over the launcher into the chasm with a tiny air
+    // (a jump right at its lip is a perfect pop: a bigger launch)
+    if (this.popBufferT > 0 && !this.onKicker && !(this.air === 2 && onChasmRamp)) {
       const wasManualing = this.manualing;
       const chargeBonus = this.crouchCharge * 3.4;
       const vy = veh.ollieVy + chargeBonus + (wasManualing ? 1.2 : 0);
@@ -1235,6 +1285,29 @@ export class ApexGame {
     }
   }
 
+  /**
+   * Touchdown time over the real deck: the same world-space step as _stepAir (gravity, the take-off grade line,
+   * the planned profile falling away or rising under the rider), so v2 tricks are sized to the air the jump gives.
+   */
+  _predictAirTerrain(h, vy, airT, floated) {
+    const ds = this.speed * TICK;
+    let s = this.s;
+    let y = h;
+    let v = vy;
+    let at = airT;
+    let d0 = this.terrain.deckY(s, this.u);
+    for (let i = 1; i <= 600; i++) {
+      v -= airGravity(v, at, floated) * TICK;
+      s += ds;
+      const d1 = this.terrain.deckY(s, this.u);
+      y += v * TICK + ds * this.refGrade - (d1 - d0);
+      d0 = d1;
+      at += TICK;
+      if (y <= 0) return i * TICK;
+    }
+    return 600 * TICK;
+  }
+
   _launchAir(vy, perfectPop = false, source = 'AIR', fromRail = false, jump = null) {
     this._clearManual();
     this.mode = 'air';
@@ -1273,6 +1346,19 @@ export class ApexGame {
       this._wingVyOut = vy;
     }
     this.comboClock = Math.max(this.comboClock, PHYSICS.comboWindow);
+    this.launchRampSlope = 0; // set by ramp launches, for the nose-up lip carry in the renderer
+    if (this.air === 2) {
+      this.airSource = source;
+      this.airFloat = FLOAT_SOURCES.has(source);
+      startAirTrick(this.airTrick, {
+        vehicle: this.vehicle,
+        h: this.h,
+        vy,
+        floated: this.airFloat,
+        straight: this.vehicle === 'wing',
+        predict: this._predictAirBound,
+      });
+    }
     this.emit('airStart', { vy, perfectPop, source });
   }
 
@@ -1477,10 +1563,13 @@ export class ApexGame {
     }
 
     // Gentle mid-air lateral steering so player can line up landings & rails!
-    // v2: sideways air speed scales with forward speed, so the line still bends at Nitro speed
+    const at = this.airTrick;
+    const v2Rotating = this.air === 2 && (at.phase === 'rotating' || at.phase === 'finishing');
+    // handling v2: sideways air speed scales with forward speed, so the line still bends at Nitro speed
     const v2 = this.handling === 2;
     const airLateral = v2 ? 13.5 * clamp(this.speed / 48, 1, 1.6) : 13.5;
-    const airTargetVu = steer * airLateral;
+    // air tricks v2: sideways control drops while the trick is turning, full again once it is spotted
+    const airTargetVu = steer * airLateral * (v2Rotating ? AIR_V2.airLateralWhileRotating : 1);
     this.vu += (airTargetVu - this.vu) * Math.min(1, dt * 6.5);
     const airHW = chasm.inChasm ? this.terrain.halfWidthAt(this.s) : TRACK.halfWidth;
     this.u = clamp(this.u + this.vu * dt, -airHW + 1.2, airHW - 1.2);
@@ -1493,7 +1582,16 @@ export class ApexGame {
     }
 
     // STOMP SLAM: Tap Down/S while descending & relatively upright -> slams down with shockwave & speed burst!
-    if (stompPressed && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
+    if (this.air === 2) {
+      // v2: stomp only once the trick is spotted (or in a straight air); it never rewrites the rotation
+      // (a down-swipe inside the commit window is a frontflip, not a stomp)
+      const canStomp = at.phase === 'spotted' || at.phase === 'straight' || at.phase === 'none';
+      if (stompPressed && canStomp && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
+        this.stomping = true;
+        this.vy = -34;
+        this.emit('stompStart');
+      }
+    } else if (stompPressed && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
       const flipErr = Math.abs(wrapAngleDeg(this.flipDeg));
       if (flipErr < 65) {
         this.stomping = true;
@@ -1509,6 +1607,9 @@ export class ApexGame {
       // Boss float: one constant, lighter gravity solved at the lip (no fall multiplier, no
       // extra downforce), so the arc peaks at the tier's apex and comes down on its zone
       this.vy -= this.bossAir.g * dt;
+    } else if (this.air === 2) {
+      // v2: apex float on trick launches (kickers, thermal ramps): hang time without extra height
+      this.vy -= airGravity(this.vy, this.airT, this.airFloat && !this.stomping) * dt;
     } else {
       const fallMul = this.vy < 0 ? PHYSICS.fallGravityMul : 1.0;
       const extraDown = this.airT > 1.15 ? (this.airT - 1.15) * 16 : 0;
@@ -1523,9 +1624,30 @@ export class ApexGame {
     const apexRotMul = this.apexActiveT > 0 ? 1.22 : 1.0;
     const railSpinMul = this.vehicle === 'board' && this.airFromRail ? 1.18 : 1.0;
     let rotating = false;
-    // v2: ignore rotation for the first ticks of an air so a held carve/press can't leak into a spin/flip
+    // handling v2: ignore rotation for the first ticks of an air so a held carve/press can't leak into a spin/flip
     const rotLocked = v2 && this.airT < TICK * 2.5;
-    if (!this.stomping && !rotLocked) {
+    if (this.air === 2) {
+      const evs = stepAirTrick(at, { steer, pitch, prewind: !!input.prewind, recentred: !!input.recentred }, {
+        dt,
+        tick: this.tickCount,
+        airT: this.airT,
+        h: this.h,
+        vy: this.vy,
+        vehRates: { spinRate: veh.spinRate, flipRate: veh.flipRate },
+        rateMul: apexRotMul * railSpinMul,
+        stomping: this.stomping,
+      });
+      for (const ev of evs) {
+        if (ev.type === 'commit') this.emit('trickCommit', { axis: ev.axis, dir: ev.dir, cap: at.capUnits, unit: at.unit });
+        else if (ev.type === 'unit') this.emit('trickUnit', { units: ev.units, unit: at.unit, axis: at.axis, offAxis: at.offAxis });
+        else if (ev.type === 'upgrade') this.emit('trickUpgrade', { offAxis: ev.offAxis });
+        else if (ev.type === 'max') this.emit('trickMax', {});
+        else if (ev.type === 'spotted') this.emit('trickSpotted', {});
+      }
+      const ang = derivedAngles(at);
+      this.spinDeg = ang.spinDeg;
+      this.flipDeg = ang.flipDeg;
+    } else if (!this.stomping && !rotLocked) {
       if (Math.abs(steer) > 0.15) {
         let windUpMul = 1.0;
         if (v2 && !this._airSpinStarted) {
@@ -1568,7 +1690,7 @@ export class ApexGame {
     }
 
     // Forgiving Riders Republic-style auto-leveling when player releases rotation or nears touchdown
-    if (!rotating && this.vy < 3 && this.h < 8.5) {
+    if (this.air !== 2 && !rotating && this.vy < 3 && this.h < 8.5) {
       const targetSpin = Math.round(this.spinDeg / 180) * 180;
       const dsErr = targetSpin - this.spinDeg;
       this.spinDeg += clamp(dsErr, -PHYSICS.autoLevelRate * dt, PHYSICS.autoLevelRate * dt);
@@ -1596,6 +1718,19 @@ export class ApexGame {
             this.vy = Math.max(this.vy, vy);
             this.refGrade = this.terrain.baseYSlope(this.s);
             this.airJump = feat.jump || null;
+            if (this.air === 2) {
+              this.airFloat = true;
+              if (at.phase === 'window' || at.phase === 'straight' || at.phase === 'none') {
+                // An ollie into a kicker: keep the "stick was centred" state, so a thumb already pushing
+                // after the ollie still commits off the kicker (otherwise it had to come back to centre first)
+                const keepNeutral = at.neutralSeen;
+                this._logAir('caught by kicker');
+                startAirTrick(at, { vehicle: this.vehicle, h: this.h, vy: this.vy, floated: true, predict: this._predictAirBound });
+                at.neutralSeen = keepNeutral;
+                this.airSource = 'KICKER (mid-air)';
+                this.airT = 0;
+              }
+            }
             this.emit('kickerLaunch', { feature: feat.type });
             return;
           } else {
@@ -1627,6 +1762,7 @@ export class ApexGame {
             this.h >= this._railHAt(feat, this.s) - 1.3
           ) {
             this._awardAirTrick('clean');
+            this._logAir('rail');
             this._enterRail(feat);
             return;
           }
@@ -1913,6 +2049,17 @@ export class ApexGame {
       this.wingBank = 0;
       if (this.handling === 2) this._syncHeadingFromVu();
       this.emit('landClean', { stomped: false, wing: true });
+      // v2: the game put you in the wingsuit (chasm deploy or auto-chute), so touchdown hands your gear back
+      if (this.air === 2 && this.chuteFrom) {
+        const back = this.chuteFrom;
+        this.chuteFrom = '';
+        this.swapVehicle(back);
+      }
+      return;
+    }
+
+    if (this.air === 2) {
+      this._finishLandingV2();
       return;
     }
     const v2 = this.handling === 2;
@@ -2014,7 +2161,174 @@ export class ApexGame {
     this.uberInAir = false;
   }
 
-  _awardAirTrick(quality) {
+  /** Input debug: remember how this air went (shown by ?inputdebug=1). */
+  _logAir(result) {
+    if (this.air !== 2) return;
+    const at = this.airTrick;
+    this.airLog.unshift({
+      source: this.airSource || 'AIR',
+      vehicle: at.vehicle,
+      air: this.airT,
+      predicted: at.predictedAir,
+      windowEnd: at.windowEnd,
+      axis: at.axis,
+      dir: at.dir,
+      offAxis: at.offAxis,
+      units: at.unit ? Math.floor((at.angle + 0.001) / at.unit) : 0,
+      unit: at.unit,
+      commitT: at.commitT,
+      neutralAtT: at.neutralAtT,
+      pushReject: at.pushReject,
+      pushRejectT: at.pushRejectT,
+      latePushT: at.latePushT,
+      prewind: at.prewind,
+      straight: at.phase === 'straight' && at.commitT < 0 && at.pushRejectT < 0 && at.latePushT < 0 && at.neutralAtT < 0,
+      result,
+    });
+    if (this.airLog.length > 8) this.airLog.length = 8;
+  }
+
+  /** v2 touchdown: grade the orientation (PLAN.md section 7), then pay or punish. */
+  /**
+   * v2: the rider comes down through deck height over a chasm on a ground vehicle. A finished (or straight) air
+   * is graded and paid like a landing, then the wingsuit deploys and flies on with no wipeout. A rotation still
+   * mid-unit is a bail: the rider keeps falling into the auto-chute wipeout as before. Returns true when caught.
+   */
+  /**
+   * v2: judge and pay the air as the wingsuit opens over the Rift (the deploy is the "landing").
+   * A trick still mid-rotation never wipes you out here: the suit catches you, it just doesn't pay.
+   */
+  _payAirV2OnDeploy() {
+    const at = this.airTrick;
+    if (at.phase === 'none') return; // already judged this air
+    const g = gradeTrickLanding(at, { grabbing: this.grabbing });
+    let grade = g.grade;
+    if (this.apexActiveT > 0 && (grade === 'bail' || grade === 'sketchy')) grade = 'clean';
+    if (grade === 'bail') {
+      this._logAir('bail (deploy)');
+      this.perfectChain = 0;
+      this.lastLandingGrade = 'bail';
+      this.emit('landGrade', { grade: 'bail', err: g.err });
+      at.phase = 'none';
+      return;
+    }
+    const rotated = at.axis !== '' && at.angle >= 90;
+    let extraMul = 1;
+    if (grade === 'perfect') {
+      if (rotated) this.perfectChain = Math.min(Math.round(AIR_V2.perfectChainMax / AIR_V2.perfectChainStep), this.perfectChain + 1);
+      extraMul = AIR_V2.perfectMul * (1 + Math.max(0, this.perfectChain - 1) * AIR_V2.perfectChainStep);
+    } else if (grade !== 'clean') {
+      this.perfectChain = 0;
+    }
+    this.lastLandingGrade = grade;
+    this._logAir(`${grade} -> wingsuit`);
+    const quality = grade === 'sketchy' ? 'sketchy' : 'clean';
+    if (rotated || this.grabT > 0.1) this._awardAirTrick(quality, { extraMul, perfect: grade === 'perfect', switchLanding: false });
+    this.emit('landGrade', { grade, err: g.err, chain: this.perfectChain, chasm: true });
+    if (grade === 'perfect' && rotated) this._addBoost(0.12);
+    this.spinDeg = 0;
+    this.flipDeg = 0;
+    this.grabbing = false;
+    at.phase = 'none';
+    // this air is paid: clear it so the wingsuit touchdown can't pay the same trick or grab again
+    at.axis = '';
+    at.angle = 0;
+    this.accumSpinDeg = 0;
+    this.accumFlipDeg = 0;
+    this.flipCount = 0;
+    this.grabObj = null;
+    this.grabT = 0;
+    this.grabCount = 0;
+    this.uberInAir = false;
+    this.emit('chasmDeploy', { grade });
+  }
+
+  _finishLandingV2() {
+    const at = this.airTrick;
+    const g = gradeTrickLanding(at, { grabbing: this.grabbing });
+    let grade = g.grade;
+    if (this.apexActiveT > 0 && (grade === 'bail' || grade === 'sketchy')) grade = 'clean'; // APEX forgives, as today
+    if (grade === 'bail' && this.airT > 0.35) {
+      this._logAir('bail');
+      this.perfectChain = 0;
+      this.lastLandingGrade = 'bail';
+      this.emit('landGrade', { grade: 'bail', err: g.err });
+      at.phase = 'none';
+      this._triggerWipeout('BAD LANDING!');
+      return;
+    }
+    if (grade === 'bail') grade = 'sketchy';
+
+    this.mode = 'ground';
+    this.spinDeg = 0;
+    this.flipDeg = 0;
+    if (this.handling === 2) this._syncHeadingFromVu(); // ride on from the landing line, not the pre-takeoff turn
+    if (g.switchLanding) {
+      this.fakieT = 0.55;
+      this.fakieYaw = (at.dir >= 0 ? -1 : 1) * Math.PI;
+    }
+
+    const rotated = at.axis !== '' && at.angle >= 90;
+    let extraMul = 1;
+    if (grade === 'perfect') {
+      // Chain perfect landings (only rotation tricks extend the chain)
+      if (rotated) this.perfectChain = Math.min(Math.round(AIR_V2.perfectChainMax / AIR_V2.perfectChainStep), this.perfectChain + 1);
+      extraMul = AIR_V2.perfectMul * (1 + Math.max(0, this.perfectChain - 1) * AIR_V2.perfectChainStep);
+    } else if (grade !== 'clean') {
+      this.perfectChain = 0;
+    }
+    this.lastLandingGrade = grade;
+    this._logAir(grade);
+    const quality = grade === 'sketchy' ? 'sketchy' : 'clean';
+    this._awardAirTrick(quality, { extraMul, perfect: grade === 'perfect', switchLanding: g.switchLanding });
+
+    if (quality === 'clean') {
+      if (this.stomping) {
+        this.stompChain = Math.min(4, this.stompChain + 1);
+        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 10);
+        this._addBoost(0.18);
+        this.emit('stomp', { chain: this.stompChain });
+      } else if (this.vehicle === 'bike') {
+        this.stompChain = 0;
+        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 7);
+      } else {
+        this.stompChain = 0;
+        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 3.5);
+      }
+      if (this.vehicle === 'bike') {
+        if (this.stomping) this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 7);
+        this._addComboPoints(SCORING.bikePump, 'PUMP BOOST!', 0);
+        this._addBoost(0.1);
+        this.emit('bikePump', { speed: this.speed, bonus: SCORING.bikePump });
+      }
+      if (grade === 'perfect' && rotated) {
+        this._addBoost(0.12);
+        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 2);
+      }
+      this.emit('landClean', { stomped: this.stomping, perfect: grade === 'perfect' && rotated });
+    } else {
+      this.stompChain = 0;
+      this.speed = Math.max(PHYSICS.minSpeed, this.speed * 0.88);
+      this.emit('landSketchy');
+    }
+    this.emit('landGrade', { grade: rotated ? grade : grade === 'sketchy' ? 'sketchy' : 'clean', err: g.err, chain: this.perfectChain });
+
+    at.phase = 'none';
+    this.stomping = false;
+    this.grabbing = false;
+    this.uberInAir = false;
+  }
+
+  _awardAirTrick(quality, v2 = null) {
+    if (this.air === 2 && this.vehicle !== 'wing' && this.airTrick.axis) {
+      // v2: points and names come from completed units, never accumulated degrees
+      const sum = trickSummary(this.airTrick);
+      this.accumSpinDeg = sum.spinDeg;
+      this.flipCount = sum.flips;
+      this.v2TrickName = formatTrickV2(sum, this.airTrick.vehicle);
+    } else {
+      this.v2TrickName = '';
+    }
     const tweaked = this.grabT >= 0.45;
     const sig = `${this.vehicle}_${Math.round(this.accumSpinDeg / 180)}_${this.flipCount}_${this.grabObj?.id || ''}`;
     const { freshness, mul: freshMul } = this.fresh.evaluate(
@@ -2035,6 +2349,9 @@ export class ApexGame {
       railSpinOut: isRailSpinOut,
       landingQuality: quality,
       freshMul,
+      nameOverride: this.v2TrickName || '',
+      extraMul: v2?.extraMul || 1,
+      perfect: !!v2?.perfect,
     });
 
     this.airFromRail = false;
@@ -2046,6 +2363,7 @@ export class ApexGame {
       (this.accumSpinDeg >= 300 ? 1 : 0) +
       (this.grabObj ? 1 : 0) +
       (isRailSpinOut ? 1 : 0) +
+      (v2?.perfect ? 1 : 0) +
       (this.uberInAir ? 3 : 0);
 
     this._addComboPoints(res.points, res.title, Math.max(1, multAdd));
