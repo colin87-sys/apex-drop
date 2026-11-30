@@ -1,0 +1,19 @@
+{
+  "note": "Recorded on the untouched base (PLAN F0.0). Do not regenerate on a branch with flight code.",
+  "course": {
+    "1337-boss0": "835950fb",
+    "1337-boss1": "23785d5e",
+    "229-boss0": "b6a2bf45",
+    "229-boss1": "f8424a03",
+    "4242-boss0": "c8df60cf",
+    "4242-boss1": "9d8a994f",
+    "90210-boss0": "27e680ce",
+    "90210-boss1": "ba2baf81"
+  },
+  "sim": {
+    "1337-bots1-boss0": "a6fb0e78:f4d89d5f:b5be236a:760f6119:16dfddac:9eba3d7b:682c4768:e9460360:203e5e1f:1c832345:04a779c4:e8499440:7f0fd71f",
+    "1337-bots1-boss1": "a6fb0e78:52df748a:13418a38:12442acc:78a92a72:10d2ac06:8c080612:f74a3a3a:cd758b57:6176abad:1bb791b6:964d976a:9fd85ed4",
+    "1337-bots2-boss0": "450dc068:f0aac518:3962fb73:8ab947b1:dfe25136:16b9d959:a5bc100c:e3fd27e9:d7e7565e:277813d4:43eef2dd:2fefcf34:f79f8d4a",
+    "1337-bots2-boss1": "450dc068:458a56fd:60f7b44c:a707919d:163e11a7:e37b3dd5:c365cfd3:f4cc9c63:fa1da9d0:dd299d58:9c1f2787:cd740ef2:03af0d2e"
+  }
+}
