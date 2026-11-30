@@ -249,6 +249,12 @@ test('A16 chasm: a clean trick off the chasm launch on a ground vehicle deploys 
     assert.ok(!evs.some((e) => e.type === 'wipeout'), `${vehicle}: wiped out`);
     assert.equal(g.vehicle, 'wing');
     assert.equal(g.shields, shields);
+    // glide to solid ground: the wingsuit hands the rider's own gear back on touchdown
+    for (let i = 0; i < 2400 && !(g.mode === 'ground' && g.vehicle !== 'wing'); i++) {
+      g.step(TICK, { pitch: -0.6 });
+      g.consumeEvents();
+    }
+    assert.equal(g.vehicle, vehicle, `${vehicle}: still in ${g.vehicle} after touchdown (mode ${g.mode})`);
     tested++;
   }
   assert.equal(tested, 2, 'no chasm found on the test course');

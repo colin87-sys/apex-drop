@@ -86,6 +86,7 @@ export class ApexGame {
     this.perfectChain = 0;
     this.lastLandingGrade = '';
     this.airSource = '';
+    this.chuteFrom = ''; // v2: ground vehicle to hand back when a game-deployed wingsuit touches down
     this.airLog = []; // input debug: the last few airs and why each did or didn't become a trick
     if (opts && opts.rivals !== undefined) this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
     if (opts && opts.botSkill !== undefined && Number.isFinite(opts.botSkill)) this.botSkill = opts.botSkill;
@@ -293,6 +294,7 @@ export class ApexGame {
   swapVehicle(targetId) {
     if (this.over || this.mode === 'wipeout') return false;
     if (!VEHICLES[targetId] || targetId === this.vehicle) return false;
+    if (targetId !== 'wing') this.chuteFrom = ''; // the player chose their gear
 
     const prev = this.vehicle;
     this.vehicle = targetId;
@@ -1276,6 +1278,7 @@ export class ApexGame {
     // Check emergency rescue if dropping deep into a Sky Chasm without Wingsuit!
     if (chasm.inChasm && this.h < -10) {
       // Auto-deploy emergency wing chute onto the far side (costs 1 Shield, never cheap soft-lock!)
+      if (this.air === 2 && this.vehicle !== 'wing') this.chuteFrom = this.vehicle;
       this._triggerWipeout('CHASM DROP — AUTO-CHUTE!');
       if (!this.over) {
         this.s = Math.max(this.s + 6, chasm.gapEnd + 6);
@@ -1306,6 +1309,12 @@ export class ApexGame {
       this.flipDeg = 0;
       this.wingPitch = 0;
       this.emit('landClean', { stomped: false, wing: true });
+      // v2: the game put you in the wingsuit (chasm deploy or auto-chute), so touchdown hands your gear back
+      if (this.air === 2 && this.chuteFrom) {
+        const back = this.chuteFrom;
+        this.chuteFrom = '';
+        this.swapVehicle(back);
+      }
       return;
     }
 
@@ -1441,7 +1450,9 @@ export class ApexGame {
     this.flipDeg = 0;
     this.grabbing = false;
     at.phase = 'none';
-    // deploy: swapVehicle lifts the flyer clear and hands over to the wingsuit's own flight
+    // deploy: swapVehicle lifts the flyer clear and hands over to the wingsuit's own flight; the rider gets their
+    // own gear back on touchdown
+    this.chuteFrom = this.vehicle;
     this.swapVehicle('wing');
     this.emit('chasmDeploy', { grade });
     return true;

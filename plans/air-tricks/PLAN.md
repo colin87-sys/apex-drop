@@ -551,6 +551,7 @@ A first playable version is on this branch so the rules can be felt on a phone b
 - Chasm: on board, ski or bike the chasm launcher always fires (no ollie on its ramp), and a finished or straight
   air that comes down through deck height over the chasm is graded and paid like a landing, then the wingsuit
   deploys (`chasmDeploy`) with no wipeout. A rotation still mid-unit is a bail into the old auto-chute wipeout.
+  When a wingsuit the game deployed (chasm deploy or auto-chute) touches down, the rider's own gear comes back.
 - Boost: on touch, whichever finger moves is the stick; a boost finger held through takeoff keeps boosting but
   isn't a grab (a new finger in the air grabs).
 - Small airs are forgiving: flips need 1.15 s of predicted air (medium kickers and up), so a stray up or down push
