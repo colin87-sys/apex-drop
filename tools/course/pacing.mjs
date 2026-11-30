@@ -39,7 +39,8 @@ export function collectEvents(seed, laps = 2, step = 5) {
     for (const f of course.features) {
       putMain(`f${f.id}`, f, f.intensity ?? INTENSITY[f.type] ?? 0.5, f.type);
     }
-    for (const k of course.miniKickers) putMain(`k${k.id}`, k, k.intensity ?? (k.hero ? INTENSITY.miniHero : INTENSITY.mini), 'mini');
+    // A roller train is one interaction: only its first roller counts toward the gaps
+    for (const k of course.miniKickers) putMain(`k${k.id}`, k, k.intensity ?? (k.hero ? INTENSITY.miniHero : INTENSITY.mini), k.roller && !k.rollerLead ? 'rollerTail' : 'mini');
     for (const p of course.pads) put(`p${p.id}`, p.s, p.intensity ?? INTENSITY.pad, `pad:${p.kind}`);
     for (const g of course.slalomGates) put(`g${g.id}`, g.s, INTENSITY.gate, 'gate');
     for (const e of course.skyEvents) putMain(`e${e.id}`, e, INTENSITY[e.kind] ?? 0.4, e.kind);
@@ -130,7 +131,8 @@ export function analyze(seed, laps = 2) {
     biomeCalm.push(best / hz);
   }
   const gaps = [];
-  for (let k = 1; k < times.length; k++) { const g = times[k] - times[k - 1]; if (g > 0.05) gaps.push(g); }
+  const gt = times.filter((_, k) => events[k].kind !== 'rollerTail');
+  for (let k = 1; k < gt.length; k++) { const g = gt[k] - gt[k - 1]; if (g > 0.05) gaps.push(g); }
   gaps.sort((a, b) => a - b);
   return {
     seed,

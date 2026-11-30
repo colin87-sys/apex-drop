@@ -166,7 +166,9 @@ test('Pacing gates: calms, build-ups and peaks (plans/course-redesign section 5.
     assert.ok(r.calmShare >= 0.2 && r.calmShare <= 0.36, `calm share ${r.calmShare} (seed ${seed})`);
     assert.ok(r.longestCalm_s >= 3 && r.longestCalm_s <= 9, `longest calm ${r.longestCalm_s}s (seed ${seed})`);
     assert.ok(r.longestIntense_s <= 10, `longest intense ${r.longestIntense_s}s (seed ${seed})`);
-    assert.ok(r.medianGap_s >= 1.2 && r.medianGap_s <= 2.0, `median gap ${r.medianGap_s}s (seed ${seed})`);
+    // Playtest round 2 ("calm, but not a lot to do"): calms are flow stretches with optional low
+    // hits, so interactions come a little closer together than the original 1.2 s floor
+    assert.ok(r.medianGap_s >= 0.9 && r.medianGap_s <= 2.0, `median gap ${r.medianGap_s}s (seed ${seed})`);
     assert.ok(r.peaksPerMin >= 4 && r.peaksPerMin <= 9, `peaks ${r.peaksPerMin}/min (seed ${seed})`);
   }
 });

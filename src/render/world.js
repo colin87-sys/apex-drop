@@ -1664,7 +1664,7 @@ export class MountainWorld {
 
   _buildMiniKicker(kicker) {
     const g = new THREE.Group();
-    const steps = 6;
+    const steps = kicker.roller ? 10 : 6;
     const hw = kicker.width * 0.5;
     const biomeId = this.terrain.getBiomeInfo(kicker.s).biome.id;
     const bodyMat =
@@ -1682,10 +1682,19 @@ export class MountainWorld {
     const botL = [];
     const botR = [];
 
+    // Rollers are rounded pump humps with a back side (no lip edge); kickers are wedges
+    const roller = !!kicker.roller;
+    const span = roller ? 1.6 : 1;
+    const profile = (t) =>
+      !roller
+        ? t * t * kicker.lipHeight
+        : t <= 1
+          ? kicker.lipHeight * 0.5 * (1 - Math.cos(Math.PI * t))
+          : kicker.lipHeight * 0.5 * (1 + Math.cos((Math.PI * (t - 1)) / (span - 1)));
     for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
+      const t = (i / steps) * span;
       const ks = kicker.s + t * kicker.length;
-      const lift = t * t * kicker.lipHeight;
+      const lift = profile(t);
       topL.push(this.terrain.toWorld(ks, kicker.u - hw, lift));
       topR.push(this.terrain.toWorld(ks, kicker.u + hw, lift));
       botL.push(this.terrain.toWorld(ks, kicker.u - hw * 1.12, -0.06));
@@ -1737,6 +1746,7 @@ export class MountainWorld {
     mound.castShadow = true;
     mound.receiveShadow = true;
     g.add(mound);
+    if (roller) return g;
 
     // Subtle chevron guide strip hugging the ramp surface
     const cPos = [];

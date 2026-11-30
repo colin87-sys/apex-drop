@@ -59,7 +59,7 @@ export const ACTS_PHASE1 = {
 /** Intensity weights for the pacing analyzer and the course timeline. */
 export const BEAT_INTENSITY = {
   cruise: 0.05, carve: 0.3, pop: 0.4, jib: 0.55, 'hit-M': 0.65, 'hit-L': 0.82, 'hit-XL': 0.98,
-  land: 0.3, windup: 0.2, rest: 0.1,
+  land: 0.3, windup: 0.2, rest: 0.1, flow: 0.12,
 };
 
 /**
