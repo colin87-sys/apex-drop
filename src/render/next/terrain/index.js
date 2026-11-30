@@ -29,6 +29,7 @@ import { createTerrainMaterial, TERRAIN_UNIFORMS, NEON_INDEX } from './material.
 import { NextVista } from './vista.js';
 import { NextWater } from './water.js';
 import { AbyssClouds } from './abyss.js';
+import { HALFTONE } from '../lighting/toon.js';
 
 const NEAR_CHUNK = 32;
 const FAR_CHUNK = 96;
@@ -60,7 +61,7 @@ function pushSplat(s, u, r, kind, id) {
   o.s = s;
   o.u = u;
   o.r = r;
-  // integer part = neon index, fraction = per-splat seed
+  // integer part = neon index (+5: X sticker instead of a crown when r < 0, a tag), fraction = seed
   o.w = kind + (((id * 0.6180339887) % 1) * 0.98 + 0.01);
   o.d = d < 0 ? -d * 3 : d; // prefer what lies ahead
 }
@@ -276,6 +277,11 @@ export class NextTerrain {
         const f = forks[i];
         if (f.sEnd < s0 - SPLAT_BACK || f.s > s0 + SPLAT_AHEAD) continue;
         const lanes = f.lanes || [];
+        // crown tags (the recurring motif) sprayed on the snow ahead of the split, between the
+        // lanes (kept off the lane lines), colours rotating per fork. (+5 on the kind = an X
+        // sticker: on the ground it read as a road marking, so it is not placed there now.)
+        if (lanes[0] && lanes[1]) pushSplat(f.s - 5, (lanes[0].u + lanes[1].u) * 0.5, -1.1, [4, 1, 0][f.id % 3], f.id * 3 + 7);
+        if (lanes[1] && lanes[2]) pushSplat(f.s - 5, (lanes[1].u + lanes[2].u) * 0.5, -1.1, [1, 4, 2][f.id % 3], f.id * 3 + 8);
         for (let k = 0; k < lanes.length; k++) {
           const ft = lanes[k];
           if (!ft) continue;
@@ -337,9 +343,11 @@ export class NextTerrain {
     const tier = this.ctx.tier;
     const low = tier && tier.id === 'low';
     const dot = TERRAIN_UNIFORMS.uTDot.value;
-    dot.x = Math.max(3, (low ? 7 : 5.5) * (h / 1080));
+    // one dot screen for the whole frame: WS2's cell (already scaled to the buffer and tier)
+    const ws2 = HALFTONE && HALFTONE.uApexDot && HALFTONE.uApexDot.value.x;
+    dot.x = ws2 > 0 ? ws2 : Math.max(3, (low ? 7 : 5.5) * (h / 1080));
     dot.y = 1;
-    dot.z = 1;
+    dot.z = low ? 0 : 1; // low: no slashes, carve lines, ruts or pebbles
     dot.w = low ? 0 : 1; // low: no in-shader ink (skips the Voronoi border pass)
   }
 }
