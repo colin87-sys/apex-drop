@@ -11,11 +11,14 @@ const cache = new Map();
  *   T      seconds in the air from the boss launch to the final touchdown
  *   Tf     seconds of the float itself (launch to touchdown, or to the perch)
  *   events every event emitted from the launch on
- * Results are cached per (vehicle, n, ratio, pop, seed), since the sim is deterministic.
+ * opts: { dt } the fixed step (default 1/60), { cache: false } to ride fresh (e.g. after patching
+ * BOSS_KICK). Results are cached per (vehicle, n, ratio, pop, seed, dt): the sim is deterministic.
  */
-export function rideBoss(vehicle, n, ratio, pop, seed = 1337) {
-  const key = `${vehicle}|${n}|${ratio}|${pop}|${seed}`;
-  if (cache.has(key)) return cache.get(key);
+export function rideBoss(vehicle, n, ratio, pop, seed = 1337, opts = {}) {
+  const dt = opts.dt || 1 / 60;
+  const useCache = opts.cache !== false;
+  const key = `${vehicle}|${n}|${ratio}|${pop}|${seed}|${dt}`;
+  if (useCache && cache.has(key)) return cache.get(key);
   const g = new ApexGame({ seed, vehicle, boss: true, massDrop: false, packSize: 5 });
   let b = null;
   for (let lap = 0; lap < 3 && !b; lap++) b = g.terrain.planner.plan(lap).bossJumps.find((x) => x.n === n);
@@ -29,8 +32,7 @@ export function rideBoss(vehicle, n, ratio, pop, seed = 1337) {
   let Tf = 0;
   let launched = false;
   const events = [];
-  const dt = 1 / 60;
-  for (let i = 0; i < 60 * 15 && !g.lastBoss; i++) {
+  for (let i = 0; i < 15 / dt && !g.lastBoss; i++) {
     if (g.mode === 'ground' && g.bossGauge) g.speed = g.bossGauge.cruise * ratio;
     if (pop && g.bossGauge && g.bossGauge.toLip < 9) g.popBufferT = 0.3;
     g.step(dt, {});
@@ -52,6 +54,6 @@ export function rideBoss(vehicle, n, ratio, pop, seed = 1337) {
     }
   }
   const r = { last: g.lastBoss, speed: g.speed, cruise: g.bossAir?.cruise, boss: b, apex, T, Tf, events };
-  cache.set(key, r);
+  if (useCache) cache.set(key, r);
   return r;
 }

@@ -1645,7 +1645,7 @@ export class ApexGame {
     // under them follows the planned profile. On a uniform slope the two cancel exactly.
     const deckNow = this.terrain.deckY(this.s, this.u);
     this.h += this.vy * dt + ds * this.refGrade - (deckNow - deckPrev);
-    if (this.bossAir && this.bossAir.tier === 'LEGEND') this._bossPerch(this.bossAir);
+    if (this.bossAir && this.bossAir.tier === 'LEGEND') this._bossPerch(this.bossAir, dt);
 
     // Mid-air Spins (Left / Right) & Flips (Up / Down)
     const apexRotMul = this.apexActiveT > 0 ? 1.22 : 1.0;
@@ -1912,10 +1912,12 @@ export class ApexGame {
   /**
    * Perch (boss.js bossPerch): a LEGEND flight comes down onto the landmark's deck, rides across
    * it and leaves its far edge onto the end of the landing. Caught only when falling and within
-   * `catch` metres above the deck top. A flat deck is left level with a pop; a deck with `endH`
+   * `catch` metres above the deck top. The catch is swept: a fast rider falls more than a metre a
+   * tick late in the arc, so one who was above the deck last tick, or is below it by no more than
+   * this tick's fall, is caught too. A flat deck is left level with a pop; a deck with `endH`
    * is left along its slope (plus the pop), so the hop to the landing is short.
    */
-  _bossPerch(air) {
+  _bossPerch(air, dt = TICK) {
     const b = air.boss;
     const t = this.terrain;
     if (air.perchDeck === undefined) {
@@ -1928,11 +1930,15 @@ export class ApexGame {
     const x = this.s - b.lipS;
     const topAt = (xx) => d.y0 + ((d.y1 - d.y0) * Math.max(0, Math.min(1, (xx - d.x0) / (d.x1 - d.x0))));
     if (!air.perched) {
-      if (x < d.x0 || x > d.x1 || this.vy > 0 || this.stomping) return;
       const dy = t.deckY(this.s, this.u) + this.h - topAt(x);
+      const prevDy = air.prevDy;
+      air.prevDy = dy;
+      if (x < d.x0 || x > d.x1 || this.vy > 0 || this.stomping) return;
       // a safety check: after the arc-first solve every LEGEND flight crosses the near edge at
       // the deck height, so this only refuses a rider who is well above it or already below it
-      if (dy > p.catch || dy < -2) return;
+      const fall = Math.abs(this.vy + this.refGrade * this.speed) * dt;
+      const crossed = prevDy !== undefined && prevDy >= 0;
+      if (dy > p.catch || (dy < -2 - fall && !crossed)) return;
       air.perched = true;
       this.vy = 0;
       this._addComboPoints(p.points, p.label, 1);
