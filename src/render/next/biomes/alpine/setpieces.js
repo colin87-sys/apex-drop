@@ -135,8 +135,15 @@ export function* buildLodge(parts, T, height, opts) {
   // graffiti on the timber walls: big yellow crown + pink wildstyle on the uphill end, a zig-zag
   // and a sticker on the front
   const wallMid = plinthH + (big ? floorH / 2 : floorH * 0.3);
-  boxFaceDecal(lit, B, CELL.CROWN, KIT.yellow, '+z', 0, wallMid, 0, wD / 2, floorH, wL / 2 + 0.1, big ? 4.0 : 2.4, big ? 3.2 : 1.9, wD * 0.2, 0.2, 0.12);
-  boxFaceDecal(lit, B, CELL.WILD, KIT.white, '+z', 0, wallMid, 0, wD / 2, floorH, wL / 2 + 0.1, big ? 3.6 : 2.4, big ? 2.6 : 1.8, -wD * 0.24, -0.2, 0.14);
+  boxFaceDecal(lit, B, CELL.CROWN, KIT.yellow, '+z', 0, wallMid, 0, wD / 2, floorH, wL / 2 + 0.1, big ? 5.8 : 2.8, big ? 4.6 : 2.2, wD * 0.16, 0.1, 0.12);
+  boxFaceDecal(lit, B, CELL.WILD, KIT.white, '+z', 0, wallMid, 0, wD / 2, floorH, wL / 2 + 0.1, big ? 4.2 : 2.4, big ? 3.0 : 1.8, -wD * 0.26, -0.5, 0.14);
+  // layered pink tags + drips over the lower logs (target: pink scribbles around the crown)
+  boxFaceDecal(lit, B, CELL.DRIPS, KIT.pink, '+z', 0, plinthH + 0.9, 0, wD / 2, 0.9, wL / 2 + 0.1, wD * 0.9, 1.6, 0, 0, 0.1);
+  boxFaceDecal(lit, B, CELL.ZIGZAG, KIT.pink, '+z', 0, wallMid, 0, wD / 2, floorH, wL / 2 + 0.1, big ? 3.4 : 2.0, big ? 1.6 : 1.0, wD * 0.3, -1.25, 0.16);
+  if (big) {
+    boxFaceDecal(lit, B, CELL.CROWN, KIT.yellow, '+x', 0, plinthH + floorH * 0.5, 0, wD / 2 + 0.1, 0.5, wL / 2, 4.2, 3.2, wL * 0.3, 0.2, 0.14);
+    boxFaceDecal(lit, B, CELL.WILD, KIT.white, '+x', 0, plinthH + floorH * 1.45, 0, wD / 2 + 0.1, 0.5, wL / 2, 3.4, 2.3, -wL * 0.08, 0, 0.14);
+  }
   boxFaceDecal(lit, B, CELL.ZIGZAG, KIT.pink, '+x', 0, plinthH + 0.6, 0, wD / 2 + 0.1, 0.5, wL / 2, wL * 0.5, 1.0, wL * 0.2, 0, 0.1);
   boxFaceDecal(lit, B, seed % 2 ? CELL.STARSTICKER : CELL.XMARK, KIT.white, '+x', 0, plinthH + floorH * 0.3, 0, wD / 2 + 0.1, 0.5, wL / 2, 1.1, 1.1, -wL * 0.38, 0, 0.12);
 
@@ -157,15 +164,26 @@ export function* buildLodge(parts, T, height, opts) {
     const nx = sx * Math.sin(pitch) * 0.55;
     const ny = Math.cos(pitch) * 0.55;
     put(lit, bevelBox(slab + 0.55, 0.7, roofL + 0.5, 0.3), B, cx + nx, cy + ny, 0, KIT.snow, 0, 0, -sx * pitch);
-    // eave lip roll of snow
-    const ex = sx * (halfSpan + 0.1);
-    put(lit, cyl(0.42, 0.42, roofL + 0.4, 7), B, ex, eaveY + 0.05, 0, KIT.snow, Math.PI / 2, 0, 0);
-    // icicles under the eave
-    const ni = Math.floor(roofL / 0.9);
+    // eave lip: a fat overhanging roll of snow with lumps along it
+    const ex = sx * (halfSpan + 0.25);
+    put(lit, cyl(0.62, 0.62, roofL + 0.6, 8), B, ex, eaveY + 0.1, 0, KIT.snow, Math.PI / 2, 0, 0);
+    const nl = Math.floor(roofL / 2.2);
+    for (let k = 0; k < nl; k++) {
+      const z = -roofL / 2 + 1.1 + k * 2.2 + (hash3(seed, k, 4 + sx) - 0.5) * 0.8;
+      const r = 0.7 + 0.5 * hash3(seed, k, 6 + sx);
+      // lumps sit on the slope a little above the eave, chunky icosa pillows
+      const t = 0.18 + 0.5 * hash3(seed, k, 8 + sx);
+      const lx = sx * (halfSpan * (1 - t)) + sx * Math.sin(pitch) * 0.9;
+      const ly = eaveY + rise * t + Math.cos(pitch) * 0.9;
+      put(lit, icosa(1.0), B, lx, ly, z, KIT.snow, 0, hash3(seed, k, 9) * 3, -sx * pitch, r * 1.5, r * 0.55, r * 1.1);
+    }
+    // icicles under the eave: dense, long, uneven
+    const ni = Math.floor(roofL / 0.6);
     for (let k = 0; k < ni; k++) {
-      const z = -roofL / 2 + 0.45 + k * 0.9;
-      const h = 0.4 + 0.9 * hash3(seed, k, sx);
-      put(lit, cone(0.13, h, 4), B, ex, eaveY - 0.3 - h / 2, z, KIT.snowBlue, Math.PI, 0, 0);
+      const z = -roofL / 2 + 0.3 + k * 0.6;
+      const hh = hash3(seed, k, sx);
+      const h = 0.5 + 1.7 * hh * hh;
+      put(lit, cone(0.16 + 0.06 * hh, h, 4), B, ex, eaveY - 0.35 - h / 2, z, hh > 0.6 ? KIT.snowBlue : KIT.snow, Math.PI, 0, 0);
     }
   }
   yield;
@@ -290,7 +308,7 @@ export function* buildLift(parts, T, height, lift, S0) {
     const g = Math.min(height(s, u), height(s + 1.5, u), height(s - 1.5, u), height(s, u + 1.5), height(s, u - 1.5)) - 0.2;
     frameAt(T, s, u, g, yaw, B);
     const station = i === 0 || i === P.length - 1;
-    const h = station ? 5.2 : H + (i % 2) * 0.8;
+    const h = station ? 5.2 : H + (i % 2) * 0.8 + (i === lift.hero ? 2.5 : 0);
     if (station) {
       // station: concrete house with a roof, the bull wheel on top
       put(lit, bevelBox(6.2, 3.4, 5.2, 0.25), B, 0, 1.7, i === 0 ? 1.2 : -1.2, KIT.concrete);
@@ -304,33 +322,41 @@ export function* buildLift(parts, T, height, lift, S0) {
       boxFaceDecal(lit, B, CELL.ARROW, KIT.yellow, '+x', 0, 1.7, i === 0 ? 1.2 : -1.2, 3.1, 1.7, 2.6, 2.6, 1.6, 0, 0.4, 0.04);
       put(glow, box(0.08, 0.5, 2.2), B, 3.12, 2.6, i === 0 ? 1.2 : -1.2, KIT.windowGlow);
     } else {
-      // tower: footing + snow mound, two-stage tapered column, ladder, crossarm with sheaves
-      put(lit, bevelBox(2.6, 1.4, 2.6, 0.2), B, 0, 0.5, 0, KIT.concrete);
-      put(lit, icosa(1.0), B, 0, 0.4, 0, KIT.snow, 0, 0.3, 0, 2.2, 0.55, 2.2);
-      const h1 = h * 0.5;
-      put(lit, bevelBox(1.45, h1, 1.45, 0.18), B, 0, 1.2 + h1 / 2, 0, KIT.steelLight);
-      put(lit, bevelBox(1.05, h - h1 - 0.6, 1.05, 0.14), B, 0, 1.2 + h1 + (h - h1 - 1.2) / 2, 0, KIT.steelLight);
-      put(lit, bevelBox(1.65, 0.3, 1.65, 0.08), B, 0, 1.2 + h1, 0, KIT.steel);
+      // tower (kit sheet): concrete footing in a snow mound, chunky tapered two-stage column
+      // (painted concrete, sprayed), ladder, dark steel head frame with a crossarm and sheave
+      // trains, a lamp on top
+      put(lit, bevelBox(3.0, 1.6, 3.0, 0.25), B, 0, 0.6, 0, KIT.concrete);
+      put(lit, icosa(1.0), B, 0, 0.5, 0, KIT.snow, 0, 0.3, 0, 2.6, 0.7, 2.6);
+      put(lit, icosa(1.0), B, 1.2, 0.3, -0.9, KIT.snowShade, 0, 1.1, 0, 1.4, 0.55, 1.2);
+      const h1 = h * 0.52;
+      put(lit, bevelBox(1.9, h1, 1.9, 0.26), B, 0, 1.3 + h1 / 2, 0, KIT.towerPaint);
+      put(lit, bevelBox(1.35, h - h1 - 1.6, 1.35, 0.2), B, 0, 1.3 + h1 + (h - h1 - 1.6) / 2, 0, KIT.towerPaint);
+      put(lit, bevelBox(2.2, 0.4, 2.2, 0.1), B, 0, 1.3 + h1, 0, KIT.steel);
       // ladder on the downhill face
-      for (const lx of [-0.32, 0.32]) put(lit, box(0.08, h - 1.6, 0.08), B, lx, 1.4 + (h - 1.6) / 2, -0.85, KIT.steel);
-      for (let k = 0; k < Math.floor((h - 2) / 0.7); k++) put(lit, box(0.64, 0.06, 0.06), B, 0, 1.8 + k * 0.7, -0.85, KIT.steel);
-      // crossarm and sheave trains
-      put(lit, bevelBox(5.6, 0.55, 0.7, 0.12), B, 0, h + 0.2, 0, KIT.steel);
+      for (const lx of [-0.34, 0.34]) put(lit, box(0.1, h - 1.8, 0.1), B, lx, 1.5 + (h - 1.8) / 2, -1.12, KIT.steel);
+      for (let k = 0; k < Math.floor((h - 2.2) / 0.75); k++) put(lit, box(0.68, 0.08, 0.08), B, 0, 1.9 + k * 0.75, -1.12, KIT.steel);
+      // head: A-frame posts up to a heavy crossarm, sheave trains hanging off both ends
+      for (const sx of [-1, 1]) put(lit, bevelBox(0.32, 2.0, 0.42, 0.06), B, sx * 1.0, h - 0.6, 0, KIT.steel, 0, 0, sx * 0.42);
+      put(lit, bevelBox(6.4, 0.7, 0.9, 0.16), B, 0, h + 0.35, 0, KIT.steel);
+      put(lit, bevelBox(6.6, 0.22, 1.0, 0.08), B, 0, h + 0.78, 0, KIT.snow);
       for (const sx of [-1, 1]) {
-        put(lit, bevelBox(0.35, 0.45, 2.6, 0.08), B, sx * 2.1, h - 0.25, 0, KIT.steel);
-        for (const z of [-0.85, 0, 0.85]) put(lit, cyl(0.32, 0.32, 0.3, 8), B, sx * 2.1, h - 0.4, z, KIT.steelLight, 0, 0, Math.PI / 2);
+        put(lit, bevelBox(0.4, 0.55, 3.0, 0.08), B, sx * 2.5, h - 0.25, 0, KIT.steel);
+        for (const z of [-1.05, -0.35, 0.35, 1.05]) put(lit, cyl(0.36, 0.36, 0.34, 8), B, sx * 2.5, h - 0.5, z, KIT.steelLight, 0, 0, Math.PI / 2);
+        put(lit, bevelBox(0.5, 0.3, 0.5, 0.06), B, sx * 2.5, h + 0.35, 0, KIT.yellow);
       }
-      put(glow, box(0.3, 0.2, 0.3), B, 0, h + 0.6, 0, KIT.windowGlow);
+      put(glow, box(0.36, 0.26, 0.36), B, 0, h + 1.05, 0, KIT.windowGlow);
       // stickers and spray on the column (track-facing side and the uphill side)
-      const cy = 1.2 + h1 * 0.55;
+      const cy = 1.3 + h1 * 0.55;
       const face = u < 0 ? '+x' : '-x';
-      boxFaceDecal(lit, B, CELL.DRIPS, KIT.pink, face, 0, cy, 0, 0.73, h1 / 2, 0.73, 1.4, 1.6, 0, h1 * 0.18, 0.03);
-      boxFaceDecal(lit, B, CELL.CHEVRON2, KIT.yellow, face, 0, cy, 0, 0.73, h1 / 2, 0.73, 1.3, 1.1, 0, -h1 * 0.15, 0.05);
-      boxFaceDecal(lit, B, [CELL.STARSTICKER, CELL.XMARK, CELL.SMILEY][i % 3], KIT.white, '+z', 0, cy, 0, 0.73, h1 / 2, 0.73, 0.9, 0.9, 0, 0, 0.04);
+      boxFaceDecal(lit, B, CELL.DRIPS, KIT.pink, face, 0, cy, 0, 0.95, h1 / 2, 0.95, 1.9, 2.2, 0, h1 * 0.2, 0.03);
+      boxFaceDecal(lit, B, CELL.CHEVRON2, KIT.yellow, face, 0, cy, 0, 0.95, h1 / 2, 0.95, 1.8, 1.5, 0, -h1 * 0.12, 0.05);
+      boxFaceDecal(lit, B, CELL.CROWN, KIT.yellow, '+z', 0, cy, 0, 0.95, h1 / 2, 0.95, 1.6, 1.3, 0, h1 * 0.22, 0.04);
+      boxFaceDecal(lit, B, [CELL.STARSTICKER, CELL.XMARK, CELL.SMILEY][i % 3], KIT.white, '+z', 0, cy, 0, 0.95, h1 / 2, 0.95, 1.1, 1.1, 0, -h1 * 0.1, 0.05);
+      boxFaceDecal(lit, B, CELL.WILD, KIT.white, face, 0, 1.3 + h1 + (h - h1 - 1.6) / 2, 0, 0.68, (h - h1 - 1.6) / 2, 0.68, 1.3, 1.6, 0, 0, 0.04);
     }
     // cable attachment points (left / right of the line at sheave height)
     const yC = station ? h + 0.2 : h - 0.15;
-    const half = station ? 2.35 : 2.1;
+    const half = station ? 2.35 : 2.5;
     tops.push({
       a: new THREE.Vector3(half, yC, 0).applyMatrix4(B),
       b: new THREE.Vector3(-half, yC, 0).applyMatrix4(B),

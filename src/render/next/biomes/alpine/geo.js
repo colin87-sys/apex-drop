@@ -51,6 +51,9 @@ export const KIT = {
   steel: C(0x55507a),
   steelLight: C(0x8a86ac),
   concrete: C(0xb3a6bd),
+  towerPaint: C(0x6c5c66),
+  benchWood: C(0xe7843a),
+  benchDeep: C(0x9a4a22),
   chairRed: C(0xe0353c),
   chairDeep: C(0x9c1c2c),
   catRed: C(0xe2322e),
@@ -250,6 +253,23 @@ export function pineGeo(variant = 0, lod = 0) {
       for (let k = 0; k < cn; k++) {
         S.tri(cap[k], cap[(k + 1) % cn], capTop, k % 2 ? snowCol : KIT.snow, [0, capTop[1] - h, 0]);
       }
+      if (lod === 0 && !top) {
+        // snow-load clumps sitting on a few bough tips (flattened octahedra)
+        for (let k = i % 2 ? 2 : 0; k < n; k += 4) {
+          if (hash3(i, k, variant + 3) < 0.4) continue;
+          const tip = hem[k];
+          const cx = tip[0] * 0.8;
+          const cz = tip[2] * 0.8;
+          const cy = tip[1] + 0.18 * r;
+          const rr = 0.26 * r + 0.15;
+          const P = [[cx + rr, cy, cz], [cx - rr, cy, cz], [cx, cy + rr * 0.55, cz], [cx, cy - rr * 0.3, cz], [cx, cy, cz + rr], [cx, cy, cz - rr]];
+          const c0 = [cx, cy, cz];
+          for (const [a, b] of [[0, 4], [4, 1], [1, 5], [5, 0]]) {
+            S.tri(P[a], P[b], P[2], KIT.snow, c0);
+            S.tri(P[a], P[b], P[3], KIT.snowShade, c0);
+          }
+        }
+      }
     }
     if (L.mound) {
       // snow mound around the trunk foot (hides the cut on a slope)
@@ -425,7 +445,7 @@ export function chairGeo() {
   return cached('chair', () => {
     const S = new Soup();
     const m = new THREE.Matrix4();
-    const K = 1.3; // slightly heroic scale so the chairs read from the chase camera
+    const K = 1.6; // heroic scale so the chairs read from the chase camera
     const bx = (w, h, d, x, y, z, col) => {
       m.makeTranslation(x * K, y * K, z * K);
       m.scale(new THREE.Vector3(K, K, K));
@@ -436,11 +456,17 @@ export function chairGeo() {
     bx(0.14, 2.3, 0.14, 0, -1.25, 0, KIT.steelLight);
     bx(0.14, 0.14, 0.9, 0, -2.35, 0.38, KIT.steelLight);
     bx(1.9, 0.12, 0.12, 0, -2.38, 0.8, KIT.steel); // seat frame bar
-    // bench: seat + back, chunky, red
-    bx(1.85, 0.2, 0.7, 0, -2.95, 1.05, KIT.chairRed);
-    bx(1.85, 0.75, 0.16, 0, -2.55, 1.36, KIT.chairDeep);
-    bx(0.12, 0.7, 0.12, -0.9, -2.65, 0.8, KIT.steel);
-    bx(0.12, 0.7, 0.12, 0.9, -2.65, 0.8, KIT.steel);
+    // bench (target: orange wood slats on a dark frame): seat + back, armrests
+    bx(1.95, 0.14, 0.12, 0, -2.84, 0.8, KIT.steel);
+    bx(1.85, 0.2, 0.7, 0, -2.95, 1.05, KIT.benchWood);
+    bx(1.87, 0.06, 0.72, 0, -2.83, 1.05, KIT.benchDeep);
+    bx(1.85, 0.32, 0.14, 0, -2.35, 1.38, KIT.benchWood);
+    bx(1.85, 0.32, 0.14, 0, -2.72, 1.36, KIT.benchWood);
+    bx(1.87, 0.06, 0.16, 0, -2.535, 1.37, KIT.benchDeep);
+    bx(0.12, 0.9, 0.12, -0.96, -2.6, 1.3, KIT.steel);
+    bx(0.12, 0.9, 0.12, 0.96, -2.6, 1.3, KIT.steel);
+    bx(0.12, 0.12, 0.75, -0.96, -2.55, 0.95, KIT.steel);
+    bx(0.12, 0.12, 0.75, 0.96, -2.55, 0.95, KIT.steel);
     // safety bar + footrest
     bx(1.6, 0.1, 0.1, 0, -2.5, 0.25, KIT.steelLight);
     bx(1.2, 0.1, 0.35, 0, -3.45, 0.45, KIT.steel);
