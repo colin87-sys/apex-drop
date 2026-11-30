@@ -51,6 +51,9 @@ const FRAG_SURFACE = /* glsl */ `
   float tAO = 1.0;
   float tLevel = 1.0;
   float tHT = 0.6;
+  vec3 tHi = tLit;
+  float tMidK = 0.0;
+  float tBrush = 0.0;
   vec2 tBandE = vec2(0.1, 0.2);
   diffuseColor.rgb = tLit;
 `;
