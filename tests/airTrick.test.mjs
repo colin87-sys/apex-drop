@@ -1,0 +1,314 @@
+// Air tricks v2 (?air=2): plans/air-tricks/PLAN.md section 13.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ApexGame } from '../src/sim/game.js';
+import { TICK, VEHICLES } from '../src/sim/constants.js';
+import {
+  createAirTrick,
+  gradeLanding,
+  predictAirRemaining,
+  startAirTrick,
+  stepAirTrick,
+  unitsDone,
+} from '../src/sim/airTrick.js';
+
+function quietGame(vehicle = 'board', air = 2) {
+  const g = new ApexGame({ seed: 4242, vehicle, massDrop: false, packSize: 5, air });
+  // The airtime numbers below are for a uniform slope; the course's own grade changes (knuckles, step-downs)
+  // would stretch or cut the air under world-space air, so these airs fly over an even grade
+  const grade = g.terrain.baseYSlope(0);
+  g.terrain.deckY = (s) => grade * s;
+  g.terrain.baseYSlope = () => grade;
+  return g;
+}
+
+/** Launch the player and fly one air with an input function of airT; returns the events and angle trace. */
+function flyAir(g, vy, source, inputAt) {
+  g.course.features.length = 0; // no rails, kickers or obstacles in the way
+  g.course.update = () => {};
+  g.h = 0;
+  g._launchAir(vy, false, source);
+  const trace = [];
+  const events = [];
+  let guard = 0;
+  while (g.mode === 'air' && guard++ < 600) {
+    const t = g.airT;
+    g.step(TICK, inputAt(t, g));
+    events.push(...g.consumeEvents());
+    trace.push({ t, angle: g.airTrick.angle, phase: g.airTrick.phase, h: g.h });
+  }
+  return { trace, events, grade: g.lastLandingGrade };
+}
+
+/** Swipe after a short reaction delay, hold until `releaseT`, then let go. */
+function swipe(dir, from, releaseT) {
+  return (t) => {
+    if (t < from || t > releaseT) return {};
+    return dir === 'right' ? { steer: 1 } : dir === 'left' ? { steer: -1 } : dir === 'up' ? { pitch: 1 } : { pitch: -1 };
+  };
+}
+
+test('A1 monotonic: the committed angle never goes backwards, whatever the thumb does', () => {
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 300; i++) {
+    const st = createAirTrick();
+    startAirTrick(st, { vehicle: ['board', 'ski', 'bike'][i % 3], h: 0, vy: 20 + rnd() * 6, floated: rnd() > 0.5 });
+    let h = 0;
+    let vy = 20;
+    let prev = 0;
+    let airT = 0;
+    for (let k = 0; k < 200 && h >= 0; k++) {
+      const inp = { steer: rnd() * 2 - 1, pitch: rnd() * 2 - 1 };
+      stepAirTrick(st, inp, { dt: TICK, tick: k, airT, h, vy, vehRates: { spinRate: 510, flipRate: 460 } });
+      assert.ok(st.angle >= prev - 1e-9, `angle went back: ${prev} -> ${st.angle}`);
+      prev = st.angle;
+      vy -= 31 * TICK;
+      h += vy * TICK;
+      airT += TICK;
+    }
+  }
+});
+
+test('A2 window: no rotation starts after the commit window, and a held carve at takeoff does not leak', () => {
+  const g = quietGame();
+  // Thumb already held right at takeoff and never released: needs a pass through neutral first
+  const r1 = flyAir(g, 21.8, 'MEGA KICKER', () => ({ steer: 1 }));
+  assert.equal(Math.max(...r1.trace.map((x) => x.angle)), 0, 'held carve leaked into a spin');
+
+  const g2 = quietGame();
+  const r2 = flyAir(g2, 21.8, 'MEGA KICKER', swipe('right', 0.7, 2));
+  assert.equal(Math.max(...r2.trace.map((x) => x.angle)), 0, 'late swipe started a rotation');
+});
+
+test('A3 release finishes the current unit forwards and the landing is clean or perfect', () => {
+  const g = quietGame();
+  const r = flyAir(g, 21.8, 'MEGA KICKER', swipe('right', 0.15, 0.55));
+  const last = r.trace[r.trace.length - 1];
+  assert.equal(last.angle % 180, 0, `ended between units at ${last.angle}`);
+  assert.ok(last.angle >= 180);
+  assert.ok(['perfect', 'clean'].includes(r.grade), `grade ${r.grade}`);
+  assert.ok(r.events.some((e) => e.type === 'trickLanded' && /SPIN/.test(e.title)));
+});
+
+test('A4 cap: holding forever never commits more than the air allows, and still lands', () => {
+  for (const vehicle of ['board', 'ski', 'bike']) {
+    for (const [vy, src] of [[11.6, 'OLLIE'], [21.8, 'MEGA KICKER'], [28.9, 'MEGA KICKER']]) {
+      const g = quietGame(vehicle);
+      const r = flyAir(g, vy, src, swipe('left', 0.1, 99));
+      const landed = r.trace[r.trace.length - 1];
+      if (landed.angle > 0) {
+        assert.ok(['perfect', 'clean'].includes(r.grade), `${vehicle} ${vy}: grade ${r.grade} at ${landed.angle}`);
+      }
+    }
+  }
+});
+
+test('A5 airtime: an ollie gives a 180 at most on the board; a floated kicker gives 720', () => {
+  const g = quietGame('board');
+  const r = flyAir(g, VEHICLES.board.ollieVy, 'OLLIE', swipe('right', 0.08, 99));
+  assert.ok(Math.max(...r.trace.map((x) => x.angle)) <= 180);
+
+  const g2 = quietGame('board');
+  const r2 = flyAir(g2, 19.5 * VEHICLES.board.kickerMul, 'MEGA KICKER', swipe('right', 0.15, 99));
+  assert.equal(Math.max(...r2.trace.map((x) => x.angle)), 720);
+  assert.ok(r2.trace.length * TICK > 1.75, `floated kicker air only ${r2.trace.length * TICK}s`);
+});
+
+test('A6 no wiggle farming: alternating left/right only ever commits one direction', () => {
+  const g = quietGame('ski');
+  const r = flyAir(g, 21.8, 'MEGA KICKER', (t) => (t < 0.1 ? {} : { steer: Math.floor(t * 8) % 2 ? 1 : -1 }));
+  const landed = r.events.find((e) => e.type === 'trickLanded');
+  if (landed) assert.ok(!/1080|1260|1440|1620/.test(landed.title), landed.title);
+  assert.equal(g.airTrick.axis === '' || g.airTrick.angle % 180 === 0, true);
+});
+
+test('A7 flips need air: no flip off an ollie; a backflip off a kicker lands', () => {
+  const g = quietGame('board');
+  const r = flyAir(g, VEHICLES.board.ollieVy, 'OLLIE', swipe('up', 0.08, 99));
+  assert.equal(Math.max(...r.trace.map((x) => x.angle)), 0);
+
+  const g2 = quietGame('board');
+  const r2 = flyAir(g2, 21.8, 'MEGA KICKER', swipe('up', 0.15, 0.4));
+  assert.equal(r2.trace[r2.trace.length - 1].angle, 360);
+  assert.ok(r2.events.some((e) => e.type === 'trickLanded' && /BACKFLIP/.test(e.title)));
+});
+
+test('A8 cork: sliding the thumb down early in a spin makes one off-axis trick', () => {
+  const g = quietGame('ski');
+  const r = flyAir(g, 21.8, 'MEGA KICKER', (t) => (t < 0.12 ? {} : t < 0.2 ? { steer: 1 } : t < 0.9 ? { steer: 1, pitch: -0.8 } : {}));
+  assert.ok(r.events.some((e) => e.type === 'trickUpgrade' && e.offAxis === 'cork'));
+  assert.ok(r.events.some((e) => e.type === 'trickLanded' && /CORK/.test(e.title)), 'no CORK in the trick name');
+});
+
+test('A9 grades: boundaries', () => {
+  const st = createAirTrick();
+  startAirTrick(st, { vehicle: 'board', h: 0, vy: 21.8, floated: true });
+  Object.assign(st, { phase: 'spotted', axis: 'spin', dir: 1, unit: 180, angle: 540, spotT: 0.2, unitsTarget: 3 });
+  assert.equal(gradeLanding(st, { grabbing: false }).grade, 'perfect');
+  assert.equal(gradeLanding(st, { grabbing: true }).grade, 'clean');
+  Object.assign(st, { phase: 'finishing', angle: 520 });
+  assert.equal(gradeLanding(st, { grabbing: false }).grade, 'clean');
+  Object.assign(st, { angle: 480 });
+  assert.equal(gradeLanding(st, { grabbing: false }).grade, 'sketchy');
+  Object.assign(st, { axis: 'flip', unit: 360, angle: 260 });
+  assert.equal(gradeLanding(st, { grabbing: false }).grade, 'bail');
+});
+
+test('A10 apex float: about +0.5 s of air for about +1 m of height on kickers; ollies unchanged', () => {
+  const plain = predictAirRemaining(0, 21.8, 0, false);
+  const floated = predictAirRemaining(0, 21.8, 0, true);
+  assert.ok(floated - plain > 0.4 && floated - plain < 0.6, `${plain} -> ${floated}`);
+  const g = quietGame('board');
+  const r = flyAir(g, 11.6, 'OLLIE', () => ({}));
+  assert.ok(Math.abs(r.trace.length * TICK - 0.72) < 0.03);
+});
+
+test('A11 determinism: same inputs give the same angles; air=1 still rotates freely', () => {
+  const a = flyAir(quietGame('board'), 21.8, 'MEGA KICKER', swipe('left', 0.15, 0.7)).trace.map((x) => x.angle.toFixed(6));
+  const b = flyAir(quietGame('board'), 21.8, 'MEGA KICKER', swipe('left', 0.15, 0.7)).trace.map((x) => x.angle.toFixed(6));
+  assert.deepEqual(a, b);
+  const g1 = quietGame('board', 1);
+  flyAir(g1, 21.8, 'MEGA KICKER', () => ({ steer: 1 }));
+  assert.equal(g1.airTrick.phase, 'none', 'v1 must not touch the v2 state');
+});
+
+test('A12 units are counted as whole units only', () => {
+  const st = createAirTrick();
+  st.unit = 180;
+  st.angle = 359.99;
+  assert.equal(unitsDone(st), 1);
+  st.angle = 360;
+  assert.equal(unitsDone(st), 2);
+});
+
+test('A13 a flick just before the lip (prewind) commits at once, even with the thumb still held', () => {
+  const g = quietGame('board');
+  let first = true;
+  const r = flyAir(g, 21.8, 'MEGA KICKER', (t) => {
+    if (t > 0.6) return {};
+    const inp = { steer: 1, prewind: first };
+    first = false;
+    return inp;
+  });
+  assert.ok(g.airLog[0].prewind, 'prewind not recorded');
+  assert.ok(g.airLog[0].commitT >= 0 && g.airLog[0].commitT < 0.05, `commit at ${g.airLog[0].commitT}`);
+  assert.ok(r.events.some((e) => e.type === 'trickLanded' && /SPIN|\d{3}/.test(e.title)));
+});
+
+test('A14 small airs are forgiving: a stray up or down push on a roller does nothing and lands clean', () => {
+  for (const vehicle of ['board', 'ski', 'bike']) {
+    for (const pitch of [1, -1, 0.5]) {
+      const g = quietGame(vehicle);
+      const r = flyAir(g, 13.8 * VEHICLES[vehicle].kickerMul * 1.18, 'BONUS ROLLER', (t) => (t > 0.1 && t < 0.5 ? { pitch } : {}));
+      assert.equal(Math.max(...r.trace.map((x) => x.angle)), 0, `${vehicle} pitch ${pitch} rotated`);
+      assert.ok(['perfect', 'clean'].includes(r.grade), `${vehicle} grade ${r.grade}`);
+    }
+  }
+});
+
+test('A15 a swipe still moving through the lip counts once the touch stick re-centred at takeoff', () => {
+  const g = quietGame('board');
+  let first = true;
+  // the thumb never reads centre in the sim (0.3 on the first air tick, then more), but the controller re-centred it
+  const r = flyAir(g, 21.8, 'MEGA KICKER', (t) => {
+    const inp = { steer: Math.min(1, 0.3 + t * 4), recentred: first };
+    first = false;
+    return t < 0.6 ? inp : {};
+  });
+  assert.ok(g.airLog[0].commitT >= 0, `no commit: ${g.airLog[0].pushReject}`);
+  assert.ok(r.events.some((e) => e.type === 'trickLanded'));
+  const g2 = quietGame('board');
+  flyAir(g2, 21.8, 'MEGA KICKER', (t) => (t < 0.6 ? { steer: Math.min(1, 0.3 + t * 4) } : {}));
+  assert.equal(g2.airLog[0].pushReject, 'no-neutral', 'keys / a held stick still need a pass through centre');
+});
+
+test('A16 chasm: a clean trick off the chasm launch on a ground vehicle deploys the wingsuit, no wipeout', () => {
+  let tested = 0;
+  for (const vehicle of ['board', 'bike']) {
+    const g = quietGame(vehicle);
+    let cl = null;
+    for (let k = 0; k < 400 && !cl; k++) {
+      g.s += 30;
+      for (let i = 0; i < 3; i++) g.step(TICK, {});
+      if (g.mode !== 'ground') Object.assign(g, { mode: 'ground', h: 0, vy: 0 });
+      cl = (g.course.chasmLaunchers || []).find((c) => !c.launched && c.s > g.s + 5);
+    }
+    if (!cl) continue; // this seed's course has no chasm in range
+    if (g.vehicle !== vehicle) g.swapVehicle(vehicle);
+    Object.assign(g, { s: cl.s - 10, mode: 'ground', h: 0, vy: 0 });
+    const shields = g.shields;
+    g.consumeEvents();
+    const evs = [];
+    let first = true;
+    for (let i = 0; i < 300; i++) {
+      const inAir = g.mode === 'air' && g.vehicle !== 'wing';
+      const inp = inAir && g.airT > 0.1 && g.airT < 0.5 ? { steer: 1, recentred: first } : {};
+      if (inAir && g.airT > 0.6) inp.grab = true; // a grab too: it must be paid once, not again at touchdown
+      if (inp.steer) first = false;
+      g.step(TICK, inp);
+      evs.push(...g.consumeEvents());
+      if (evs.some((e) => e.type === 'chasmDeploy')) break;
+    }
+    assert.ok(evs.some((e) => e.type === 'trickLanded'), `${vehicle}: trick not paid`);
+    assert.ok(evs.some((e) => e.type === 'chasmDeploy'), `${vehicle}: no wingsuit deploy`);
+    assert.ok(!evs.some((e) => e.type === 'wipeout'), `${vehicle}: wiped out`);
+    assert.equal(g.vehicle, 'wing');
+    assert.equal(g.shields, shields);
+    // glide to solid ground: the wingsuit hands the rider's own gear back on touchdown
+    const paid = evs.filter((e) => e.type === 'trickLanded').length;
+    let paidLater = 0;
+    for (let i = 0; i < 2400 && !(g.mode === 'ground' && g.vehicle !== 'wing'); i++) {
+      g.step(TICK, { pitch: -0.6 });
+      paidLater += g.consumeEvents().filter((e) => e.type === 'trickLanded').length;
+    }
+    assert.equal(paid, 1, `${vehicle}: chasm trick paid ${paid} times at deploy`);
+    assert.equal(paidLater, 0, `${vehicle}: the chasm trick was paid again at wingsuit touchdown`);
+    assert.equal(g.vehicle, vehicle, `${vehicle}: still in ${g.vehicle} after touchdown (mode ${g.mode})`);
+    tested++;
+  }
+  assert.equal(tested, 2, 'no chasm found on the test course');
+});
+
+test('A17 releasing on the tick just past a unit boundary finishes forwards, never turns back', () => {
+  for (const vehicle of ['board', 'ski']) {
+    const st = createAirTrick();
+    startAirTrick(st, { vehicle, h: 0, vy: 26, floated: true });
+    let h = 0;
+    let vy = 26;
+    let airT = 0;
+    let prev = 0;
+    let crossed = false;
+    let k = 0;
+    for (; k < 400 && h >= 0; k++) {
+      const steer = k >= 4 && !crossed ? 1 : 0;
+      stepAirTrick(st, { steer, pitch: 0, recentred: k === 4 }, { dt: TICK, tick: k, airT, h, vy, vehRates: { spinRate: 510, flipRate: 460 } });
+      if (st.angle > st.unit) crossed = true; // let go on the very next tick
+      assert.ok(st.angle >= prev - 1e-9, `${vehicle}: angle went back ${prev} -> ${st.angle}`);
+      prev = st.angle;
+      vy -= 31 * TICK;
+      h += vy * TICK;
+      airT += TICK;
+    }
+    assert.ok(crossed, `${vehicle}: never got past one unit`);
+    assert.equal(st.angle, 2 * st.unit, `${vehicle}: finished at ${st.angle}, not the unit it was in`);
+  }
+});
+
+test('A18 a handling v2 landing rides on from the landing line', () => {
+  const g = new ApexGame({ seed: 4242, vehicle: 'board', massDrop: false, packSize: 5, air: 2, handling: 2 });
+  g.course.features.length = 0;
+  g.course.update = () => {};
+  g.heading = 0.5; // carving hard before takeoff
+  g.edge = 0.8;
+  g.h = 0;
+  g._launchAir(14, false, 'ROLLER');
+  let guard = 0;
+  while (g.mode === 'air' && guard++ < 400) {
+    g.vu = 0; // steered straight in the air
+    g.step(TICK, {});
+  }
+  assert.equal(g.mode, 'ground');
+  assert.ok(Math.abs(g.heading) < 0.05, `kept the pre-takeoff heading ${g.heading}`);
+  assert.equal(g.edge, 0);
+});
