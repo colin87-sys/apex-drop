@@ -48,6 +48,10 @@ export class InputController {
     this.secondStartX = 0;
     this.secondStartY = 0;
     this.secondStartTime = 0;
+    this.secondX = 0;
+    this.secondY = 0;
+    this._moveT = 0;
+    this._secondMoveT = 0;
 
     this.onPauseToggle = null;
     this.onMuteToggle = null;
@@ -185,6 +189,8 @@ export class InputController {
         this._yHist.length = 0;
         this._yHist.push({ y: e.clientY, t: performance.now() });
         this.swipeConsumed = false;
+        this._downT = performance.now();
+        this._capture(e);
         return;
       }
 
@@ -195,11 +201,20 @@ export class InputController {
         this.secondStartX = e.clientX;
         this.secondStartY = e.clientY;
         this.secondStartTime = performance.now();
+        this.secondX = e.clientX;
+        this.secondY = e.clientY;
+        this._capture(e);
       }
     });
 
     window.addEventListener('pointermove', (e) => {
+      if (this.secondPointerId !== null && e.pointerId === this.secondPointerId) {
+        this.secondX = e.clientX;
+        this.secondY = e.clientY;
+        this._secondMoveT = performance.now();
+      }
       if (!this.pointerActive || e.pointerId !== this.pointerId) return;
+      this._moveT = performance.now();
       this.lastX = e.clientX;
       this.lastY = e.clientY;
       const dx = e.clientX - this.anchorX;
@@ -294,6 +309,99 @@ export class InputController {
     };
     window.addEventListener('pointerup', endPtr);
     window.addEventListener('pointercancel', endPtr);
+    window.addEventListener('lostpointercapture', (e) => {
+      // capture is only lost without a pointerup when the browser drops the finger: treat it as a release
+      if (e.pointerId === this.pointerId || e.pointerId === this.secondPointerId) this._dropPointer(e.pointerId);
+    });
+
+    // Safety net: the touch list is the truth about which fingers are on the glass. If a pointerup never
+    // arrived (an iOS system gesture, a webview sheet swipe, a finger lifted off a node the HUD replaced),
+    // the stick would stay pinned to its last steer and every new finger would count as the 2nd (Nitro).
+    // On every touch start/end, drop tracked fingers that no touch is near; a finger that has just
+    // landed takes over steering if the steering finger turned out to be stale.
+    const staleIds = (touches) => {
+      const near = (x, y) => {
+        for (let i = 0; i < touches.length; i++) {
+          if (Math.hypot(touches[i].clientX - x, touches[i].clientY - y) < 80) return true;
+        }
+        return false;
+      };
+      return {
+        first: this.pointerActive && !near(this.lastX, this.lastY) ? this.pointerId : null,
+        second: this.secondPointerId !== null && !near(this.secondX, this.secondY) ? this.secondPointerId : null,
+      };
+    };
+    // A new finger: pointerdown has already filed it, so act now.
+    window.addEventListener(
+      'touchstart',
+      (e) => {
+        if (!e.touches) return;
+        const st = staleIds(e.touches);
+        if (st.first !== null) {
+          this._dropPointer(st.first);
+          // the finger that just went down was taken as the 2nd (Nitro): it is really the new stick
+          if (st.second === null && this.secondPointerId !== null && performance.now() - this.secondStartTime < 250) {
+            this._promoteSecond();
+          }
+        }
+        if (st.second !== null) this._dropPointer(st.second);
+      },
+      { capture: true, passive: true }
+    );
+    // A finger left: its own pointerup normally lands first, so only clear what is still unanswered a
+    // moment later and has not moved since (a moving finger is alive whatever the snapshot said).
+    const onTouchEnd = (e) => {
+      if (!e.touches) return;
+      const st = staleIds(e.touches);
+      if (st.first === null && st.second === null) return;
+      const t = performance.now();
+      setTimeout(() => {
+        if (st.first !== null && st.first === this.pointerId && this._moveT < t) this._dropPointer(st.first);
+        if (st.second !== null && st.second === this.secondPointerId && this._secondMoveT < t) this._dropPointer(st.second);
+      }, 80);
+    };
+    window.addEventListener('touchend', onTouchEnd, { capture: true, passive: true });
+    window.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: true });
+  }
+
+  /** Keep a gameplay finger's up/cancel coming to window even if the node it landed on leaves the page. */
+  _capture(e) {
+    if (e.pointerType !== 'touch') return;
+    const root = document.documentElement;
+    try {
+      if (root.setPointerCapture) root.setPointerCapture(e.pointerId);
+    } catch {}
+  }
+
+  /** Forget a finger without firing its tap (it was lost, not lifted). */
+  _dropPointer(id) {
+    if (id === null || id === undefined) return;
+    if (this.secondPointerId !== null && id === this.secondPointerId) {
+      this.secondPointerId = null;
+      this.secondTouchBoost = false;
+    }
+    if (this.pointerActive && id === this.pointerId) {
+      this.pointerActive = false;
+      this.pointerId = null;
+      this.touchSteer = 0;
+      this.touchPitch = 0;
+      this.swipeConsumed = false;
+    }
+  }
+
+  /** The 2nd finger becomes the steering stick, anchored where it is now. */
+  _promoteSecond() {
+    this.pointerActive = true;
+    this.pointerId = this.secondPointerId;
+    this.anchorX = this.startX = this.lastX = this.secondX;
+    this.anchorY = this.startY = this.lastY = this.secondY;
+    this._yHist.length = 0;
+    this.swipeConsumed = false;
+    this.touchSteer = 0;
+    this.touchPitch = 0;
+    this._downT = this.secondStartTime;
+    this.secondPointerId = null;
+    this.secondTouchBoost = false;
   }
 
   /**

@@ -879,3 +879,16 @@ test('Kickers and bonus rollers launch at the lip, from lip height (no jump up o
     assert.ok(launched.prevH > f.lipHeight * 0.85, `${vehicle} rode up the ramp face (h ${launched.prevH.toFixed(2)} of ${f.lipHeight})`);
   }
 });
+
+test('a swap asked for during a wipeout applies at the get-up instead of being dropped', () => {
+  const g = new ApexGame({ seed: 11, vehicle: 'board' });
+  g.step(TICK, {});
+  g._triggerWipeout('TEST');
+  assert.equal(g.mode, 'wipeout');
+  g.step(TICK, { swapVehicle: 'bike' });
+  assert.equal(g.vehicle, 'board', 'no swap mid-crash');
+  for (let i = 0; i < 400 && g.mode === 'wipeout'; i++) g.step(TICK, {});
+  assert.notEqual(g.mode, 'wipeout');
+  assert.equal(g.vehicle, 'bike', 'queued swap applied on recovery');
+  assert.equal(g.pendingSwap, null);
+});

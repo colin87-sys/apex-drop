@@ -962,6 +962,7 @@ window.__apexDrop = {
   game,
   chaseCam,
   camera,
+  controls,
   progression,
   rider,
   rivalsView,

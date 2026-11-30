@@ -15,8 +15,9 @@ function v2(seed, extra = {}) {
 
 test('B11 legacy: bots=1 replays bit-identically to the pre-v2 code', () => {
   // Hashes recorded on main before pace/recommend were extracted, then re-recorded once when kickers and bonus
-  // rollers started launching at the lip instead of at 85% / 82% of the ramp (every run here takes one).
-  const expected = { '2026-64-racer': '8041d542', '4242-32-swapper': '105f3f60', '777-5-racer': '673e7a7f', '1337-64-cruiser': 'a4df0553' };
+  // rollers started launching at the lip instead of at 85% / 82% of the ramp (every run here takes one), and the
+  // swapping runs once more when a swap asked for during a wipeout started applying at the get-up instead of being dropped.
+  const expected = { '2026-64-racer': '8041d542', '4242-32-swapper': '885a2dce', '777-5-racer': '745152e3', '1337-64-cruiser': 'a4df0553' };
   for (const [seed, mass, pack, prof] of [[2026, true, 64, 'racer'], [4242, true, 32, 'swapper'], [777, false, 5, 'racer'], [1337, true, 64, 'cruiser']]) {
     const g = new ApexGame({ seed, vehicle: 'board', massDrop: mass, packSize: pack });
     runFrames(g, PROFILES[prof], 120);
