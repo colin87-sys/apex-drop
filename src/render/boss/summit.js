@@ -5,6 +5,8 @@
 
 import * as THREE from 'three';
 import { loadLandmark } from '../bossScenery.js';
+import { isMobileDevice } from '../perfConfig.js';
+import { pickInitialTier } from '../next/core/quality.js';
 
 function shared(m) {
   m.userData = m.userData || {};
@@ -18,7 +20,46 @@ export const SUMMIT = {
   farCap: shared(new THREE.MeshBasicMaterial({ color: 0xffe6d8, fog: false })),
   farSmoke: shared(new THREE.MeshBasicMaterial({ color: 0x5a5058, transparent: true, opacity: 0.8, fog: false, depthWrite: false })),
   cloud: shared(new THREE.MeshStandardMaterial({ color: 0xfff1ea, transparent: true, opacity: 0.72, roughness: 1, depthWrite: false })),
+  // act 2: the vent glowing on the waking summit
+  vent: shared(new THREE.MeshBasicMaterial({ color: 0xff6a1a, fog: false })),
+  // THE DROP: festival kit
+  truss: shared(new THREE.MeshStandardMaterial({ color: 0xa8a8b6, metalness: 0.6, roughness: 0.4 })),
+  cloth: shared(new THREE.MeshStandardMaterial({ color: 0x17151d, roughness: 1, side: THREE.DoubleSide })),
+  ledC: shared(new THREE.MeshStandardMaterial({ color: 0x3dd6ff, emissive: 0x3dd6ff, emissiveIntensity: 1.6, side: THREE.DoubleSide })),
+  ledM: shared(new THREE.MeshStandardMaterial({ color: 0xff3b8d, emissive: 0xff3b8d, emissiveIntensity: 1.6, side: THREE.DoubleSide })),
+  // the run-in totems pulse faster as you near the ramp (animated by festival-stage.js)
+  totem: shared(new THREE.MeshStandardMaterial({ color: 0xff3bd0, emissive: 0xff3bd0, emissiveIntensity: 1.2 })),
+  runway: shared(new THREE.MeshStandardMaterial({ color: 0x24212c, roughness: 0.55, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })),
+  runwaySide: shared(new THREE.MeshStandardMaterial({ color: 0x121117, roughness: 0.8, side: THREE.DoubleSide })),
+  barrier: shared(new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.5, roughness: 0.5 })),
+  case: shared(new THREE.MeshStandardMaterial({ color: 0x1c1c22, roughness: 0.6 })),
+  caseEdge: shared(new THREE.MeshStandardMaterial({ color: 0xc8c8d0, metalness: 0.7, roughness: 0.3 })),
+  genset: shared(new THREE.MeshStandardMaterial({ color: 0xe6b422, roughness: 0.6 })),
+  trailer: shared(new THREE.MeshStandardMaterial({ color: 0xe9e6ee, roughness: 0.7 })),
+  cab: shared(new THREE.MeshStandardMaterial({ color: 0x2f5fd0, roughness: 0.5, metalness: 0.3 })),
+  fan: shared(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 })),
+  // ERUPTION: basalt kicker and spire
+  basalt: shared(new THREE.MeshStandardMaterial({ color: 0x1d1a1c, roughness: 0.9, side: THREE.DoubleSide })),
+  obsidian: shared(new THREE.MeshStandardMaterial({ color: 0x0b0a10, roughness: 0.15, metalness: 0.4, side: THREE.DoubleSide })),
+  crack: shared(new THREE.MeshStandardMaterial({ color: 0xff6a1a, emissive: 0xff4a00, emissiveIntensity: 1.8, side: THREE.DoubleSide })),
 };
+
+/** A low-poly puff (80 triangles) for clouds and smoke: the 352-triangle sphere cost 16,000 on the cloud bank. */
+export const PUFF = new THREE.IcosahedronGeometry(0.5, 1);
+PUFF.userData.shared = true;
+
+/**
+ * The game's quality tier ('high', 'medium' or 'low'), read the way the renderer picks its first
+ * tier (src/render/next/core/quality.js: ?tier= forces one, phones start on medium). Boss scenery
+ * is built once per jump, so it follows the starting tier, not the auto-scaler's later drops.
+ */
+export function summitTier() {
+  try {
+    return pickInitialTier(typeof location !== 'undefined' ? location.search : '', isMobileDevice()).tier;
+  } catch {
+    return 'high';
+  }
+}
 
 /**
  * The mountain on the horizon: one peak that the race keeps heading toward. Lap 1 (TORII RUN)
@@ -77,13 +118,25 @@ export function volcanoHorizon(g, b, act) {
     g.add(m);
     g.remove(cone);
     g.remove(cap);
+    // act 2: the vent and smoke move up onto the model's summit
+    if (wake) wake.position.set(fb.x - base.x, m.position.y + bb.max.y * ky - (y0 + H) - 10, fb.z - base.z);
   });
+  let wake = null;
   if (act === 2) {
-    // A thin column of smoke leaning off the summit: something is waking up
+    // Something is waking up: a glowing vent in the summit and a thin column of smoke leaning
+    // off it. One group, so it can move onto the Fuji model's summit when that loads.
+    wake = new THREE.Group();
+    wake.position.set(0, 0, 0);
+    wake.userData.dynamic = true;
+    const top = new THREE.Vector3(base.x, y0 + H, base.z);
+    const vent = this._put(wake, this.sphere, SUMMIT.vent, new THREE.Vector3(top.x, top.y + 4, top.z), 90, 26, 90);
+    vent.castShadow = false;
     for (let i = 0; i < 7; i++) {
       const r = 14 + i * 7;
-      this._put(g, this.sphere, SUMMIT.farSmoke, new THREE.Vector3(base.x + i * i * 2.5, y0 + H + 20 + i * 42, base.z - i * 3), r * 1.6, r * 1.3, r * 1.6);
+      this._put(wake, this.sphere, SUMMIT.farSmoke, new THREE.Vector3(top.x + i * i * 2.5, top.y + 20 + i * 42, top.z - i * 3), r * 1.6, r * 1.3, r * 1.6);
     }
+    this._bake(wake);
+    g.add(wake);
   }
 }
 
@@ -103,6 +156,62 @@ export function cloudBank(g, b, s) {
     const R = 16 + r1 * 22;
     // Low puffs at the sides, high ones over the lane so the pack rides under and through them
     const y = Math.abs(u) < 20 ? 9 + r2 * 10 : 2 + r1 * 14;
-    this._put(g, this.sphere, SUMMIT.cloud, new THREE.Vector3(p.x, p.y + y, p.z), R * 1.8, R * 0.9, R * 1.4);
+    this._put(g, PUFF, SUMMIT.cloud, new THREE.Vector3(p.x, p.y + y, p.z), R * 1.8, R * 0.9, R * 1.4);
   }
+}
+
+/**
+ * ERUPTION's hero: a broad spire of black rock standing in the crater, lava running down three
+ * gullies from a glowing tip. H tall from its foot (local y = 0), R the foot radius. Returns a
+ * group of three meshes (rock, lava, tip), about 1,000 triangles.
+ */
+export function lavaSpire(H, R) {
+  const NS = 18;
+  const NR = 14;
+  const rock = [];
+  const lava = [];
+  const noise = (i, j) => {
+    const a = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453;
+    return a - Math.floor(a);
+  };
+  // a broad, stepped butte: wide skirt, a slimmer neck, a flared crown with a lava-filled vent
+  const prof = (k) => {
+    const r = k < 0.55 ? 1 - 0.75 * k : k < 0.88 ? 0.59 - 0.5 * (k - 0.55) : 0.43 + 0.25 * (k - 0.88);
+    return r * R;
+  };
+  const pt = (i, j) => {
+    const k = i / NR;
+    const th = (2 * Math.PI * j) / NS;
+    const r = prof(k) * (0.86 + 0.28 * noise(i, j % NS));
+    return [Math.cos(th) * r, k * H + (i > 0 && i < NR ? (noise(j, i) - 0.5) * H * 0.03 : 0), Math.sin(th) * r];
+  };
+  const GULLIES = [1, 7, 12];
+  for (let i = 0; i < NR; i++) {
+    for (let j = 0; j < NS; j++) {
+      const a = pt(i, j);
+      const b = pt(i, j + 1);
+      const c = pt(i + 1, j + 1);
+      const d = pt(i + 1, j);
+      // lava runs from the top down each gully, thinning out toward the foot
+      const run = GULLIES.some((g) => g === j) && i >= Math.floor(NR * (0.15 + noise(j, 3) * 0.3));
+      (run ? lava : rock).push(...a, ...c, ...b, ...a, ...d, ...c);
+    }
+  }
+  // the crown's vent: a lava disc just under the rim
+  const top = [];
+  for (let j = 0; j < NS; j++) {
+    const th0 = (2 * Math.PI * j) / NS;
+    const th1 = (2 * Math.PI * (j + 1)) / NS;
+    const r = prof(1) * 0.8;
+    top.push(0, H - 1.2, 0, Math.cos(th1) * r, H - 1.2, Math.sin(th1) * r, Math.cos(th0) * r, H - 1.2, Math.sin(th0) * r);
+  }
+  const mk = (arr, mat) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+    geo.computeVertexNormals();
+    return new THREE.Mesh(geo, mat);
+  };
+  const grp = new THREE.Group();
+  grp.add(mk(rock, SUMMIT.basalt), mk(lava, SUMMIT.crack), mk(top, SUMMIT.crack));
+  return grp;
 }
