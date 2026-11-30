@@ -99,6 +99,7 @@ export class BossScenery {
       flame: shared(new THREE.MeshBasicMaterial({ color: 0xffa21a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })),
       laserG: shared(new THREE.MeshBasicMaterial({ color: 0x3dff7a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })),
       laserP: shared(new THREE.MeshBasicMaterial({ color: 0xff3bd0, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })),
+      cloud: shared(new THREE.MeshStandardMaterial({ color: 0xfff1ea, transparent: true, opacity: 0.72, roughness: 1, depthWrite: false })),
       smoke: shared(new THREE.MeshStandardMaterial({ color: 0x6b6b70, transparent: true, opacity: 0.75, roughness: 1, depthWrite: false })),
       smokeDark: shared(new THREE.MeshStandardMaterial({ color: 0x302e30, transparent: true, opacity: 0.85, roughness: 1, depthWrite: false })),
     };
@@ -656,19 +657,52 @@ export class BossScenery {
   }
 
   /** The volcano on the Summit's horizon (TORII RUN, THE DROP): a snow-capped cone far down the line. */
-  _volcanoHorizon(g, b, dist, smoke) {
+  /**
+   * The mountain on the horizon: one peak that the race keeps heading toward. Lap 1 (TORII RUN)
+   * shows it far off and asleep under full snow; lap 2 (THE DROP) shows it closer, its snow
+   * thinner, with a thin column of smoke; lap 3 (ERUPTION) is the finale on its crater. It is
+   * drawn per jump in front of the rider (the course runs downhill, so it can't be one rock).
+   */
+  _volcanoHorizon(g, b, act) {
     const t = this.terrain;
+    const dist = act === 1 ? 1000 : 1050;
+    const k = act === 1 ? 0.8 : 1.0;
     const s = b.lipS + dist;
     const base = t.toWorld(s, 0, 0);
-    const H = 760;
-    const R = 520;
-    this._put(g, this.coneR, this.mats.farCone, new THREE.Vector3(base.x, base.y - 80 + H / 2, base.z), R * 2, H, R * 2).castShadow = false;
-    this._put(g, this.coneR, this.mats.farCap, new THREE.Vector3(base.x, base.y - 80 + H * 0.83, base.z), R * 0.68, H * 0.34 + 1, R * 0.68).castShadow = false;
-    if (smoke) {
-      for (let i = 0; i < 6; i++) {
-        const r = 30 + i * 12;
-        this._put(g, this.sphere, this.mats.farSmoke, new THREE.Vector3(base.x + i * 14, base.y - 80 + H + 30 + i * 55, base.z - i * 4), r * 1.8, r * 1.4, r * 1.8).castShadow = false;
+    const H = 760 * k;
+    const R = 520 * k;
+    // The course runs downhill toward it: lift lap 1's peak so it clears the run-in's horizon
+    const y0 = base.y + (act === 1 ? 40 : -80);
+    this._put(g, this.coneR, this.mats.farCone, new THREE.Vector3(base.x, y0 + H / 2, base.z), R * 2, H, R * 2).castShadow = false;
+    // Snow cap: full and low on lap 1, melted back to the summit on lap 2
+    const capF = act === 1 ? 0.42 : 0.26;
+    this._put(g, this.coneR, this.mats.farCap, new THREE.Vector3(base.x, y0 + H * (1 - capF / 2), base.z), R * 2 * capF, H * capF + 1, R * 2 * capF).castShadow = false;
+    if (act === 2) {
+      // A thin column of smoke leaning off the summit: something is waking up
+      for (let i = 0; i < 7; i++) {
+        const r = 14 + i * 7;
+        this._put(g, this.sphere, this.mats.farSmoke, new THREE.Vector3(base.x + i * i * 2.5, y0 + H + 20 + i * 42, base.z - i * 3), r * 1.6, r * 1.3, r * 1.6).castShadow = false;
       }
+    }
+  }
+
+  /**
+   * A cloud bank across the course before the finale run-in: you ride into white and come out on
+   * the volcano's flank, so the distant peak of laps 1 and 2 turns into the ground under you.
+   */
+  _cloudBank(g, b, s) {
+    const t = this.terrain;
+    for (let i = 0; i < 46; i++) {
+      const a = Math.sin(i * 12.9898) * 43758.5453;
+      const r1 = a - Math.floor(a);
+      const r2 = (i * 0.618034) % 1;
+      const ss = s + (r1 - 0.5) * 70;
+      const u = (r2 - 0.5) * 140;
+      const p = t.toWorld(ss, u, 0);
+      const R = 16 + r1 * 22;
+      // Low puffs at the sides, high ones over the lane so the pack rides under and through them
+      const y = Math.abs(u) < 20 ? 9 + r2 * 10 : 2 + r1 * 14;
+      this._put(g, this.sphere, this.mats.cloud, new THREE.Vector3(p.x, p.y + y, p.z), R * 1.8, R * 0.9, R * 1.4).castShadow = false;
     }
   }
 
@@ -714,7 +748,7 @@ export class BossScenery {
       this._put(g, this.cyl, this.mats.trunk, new THREE.Vector3(p.x, p.y + 2.5, p.z), 0.7, 5, 0.7);
       this._put(g, this.sphere, this.mats.blossom, new THREE.Vector3(p.x, p.y + 6.5, p.z), 8, 6, 8);
     }
-    this._volcanoHorizon(g, b, 1150, false);
+    this._volcanoHorizon(g, b, 1);
   }
 
   /** BREACH: a frozen lake in the gap past the lip; a giant shark bursts up through the ice at your apex. */
@@ -871,7 +905,7 @@ export class BossScenery {
       });
       if (T !== undefined && T > 3) u.showT = -1;
     };
-    this._volcanoHorizon(g, b, 1250, true);
+    this._volcanoHorizon(g, b, 2);
   }
 
   /** BROADSIDE: a galleon wedged across the canyon gap; you fly between its masts as it fires a broadside. */
@@ -935,6 +969,7 @@ export class BossScenery {
   _lm_volcano(g, b, L) {
     const t = this.terrain;
     const gap = b.gap;
+    this._cloudBank(g, b, b.windupS - 45);
     // Fire jets in pairs down the run-in (they fire as you pass), lava rivers either side
     const jets = [];
     for (let s = b.windupS + 30; s < b.rampS - 10; s += 26) {
