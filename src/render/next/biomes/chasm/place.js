@@ -146,12 +146,12 @@ export function placeChunk(env, c, out = []) {
         if (gap) push(out, 'shade', s + PANEL_STEP * 0.5, _m);
       }
 
-      // ---- ice arch over each sky-chasm gap, ~65 m before its far end (left side places it,
+      // ---- ice arch over each sky-chasm gap, 30-45 m before its far end, high (deck + 46) so it frames the far end through the ring (left side places it,
       // once): the gateway the wingsuit line aims through, framed by the first ring
-      if (side < 0 && gap && !env.gap(s + 5 * PANEL_STEP) && env.gap(s + 4 * PANEL_STEP) && env.gap(s - PANEL_STEP)) {
+      if (side < 0 && gap && !env.gap(s + 3 * PANEL_STEP) && env.gap(s + 2 * PANEL_STEP) && env.gap(s - PANEL_STEP)) {
         const cr = findCliff(env, s, 1);
-        const uL = LIP_U + cl.dFront + 2;
-        const uR = LIP_U + (cr ? cr.dFront : cl.dFront) + 2;
+        const uL = LIP_U + cl.dFront + 4;
+        const uR = LIP_U + (cr ? cr.dFront : cl.dFront) + 4;
         const sc = (uL + uR) / (2 * ARCH.HALF);
         const a = T.centerXSlope(s);
         const n = Math.hypot(1, a);
@@ -159,7 +159,7 @@ export function placeChunk(env, c, out = []) {
         _Z.set(-a / n, 0, 1 / n);
         B.makeBasis(_X, _Y, _Z);
         _q.setFromRotationMatrix(B);
-        wpos(T, s, (uR - uL) / 2, env.deck(s) + 34, _p);
+        wpos(T, s, (uR - uL) / 2, env.deck(s) + 46, _p);
         _s.set(sc, 1, 1);
         push(out, 'arch', s, _m.compose(_p, _q, _s));
       }
@@ -217,7 +217,8 @@ export function placeChunk(env, c, out = []) {
         const sc = 3 + Rk() * 2.5;
         wpos(T, ss, side * (LIP_U + d), env.deck(ss) - 45, _p);
         _q.setFromEuler(_e.set((Rk() - 0.5) * 0.3, Rk() * 6.28, (Rk() - 0.5) * 0.35));
-        _s.set(sc, sc * 1.25, sc);
+        // chunky, not a needle: wider than tall-scaled (kit sheet spires are stout)
+        _s.set(sc * 1.45, sc * 0.95, sc * 1.45);
         push(out, 'shard', ss, _m.compose(_p, _q, _s));
       }
       // ---- cloud banks out in the cloud sea beyond the plateau

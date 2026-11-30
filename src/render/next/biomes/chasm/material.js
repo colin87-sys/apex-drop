@@ -26,7 +26,7 @@ export const KIT_UNIFORMS = {
   // ...and that kept hue is pushed toward violet (walls and crystals shade violet, not royal blue)
   uKitShadeHue: { value: new THREE.Vector4(0.72, 0.26, 1.0, 0.72) }, // rgb (max 1), mix
   // distance haze: far props fade toward a light lavender (from, to view metres, amount)
-  uKitHaze: { value: new THREE.Vector3(80, 480, 0.6) },
+  uKitHaze: { value: new THREE.Vector3(120, 560, 0.4) },
   uKitHazeCol: { value: new THREE.Color(0xb7a2ff) },
 };
 

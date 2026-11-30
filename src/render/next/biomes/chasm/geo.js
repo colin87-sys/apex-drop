@@ -48,10 +48,10 @@ export const ICE = {
   facetC: hex(0x34a2ff),
   facetD: hex(0x2c5ff0),
   // clouds in the abyss
-  cloudTop: hex(0xffe6ef),
-  cloudPink: hex(0xff8fd0),
-  cloudMag: hex(0xd457dc),
-  cloudLow: hex(0x7444d8),
+  cloudTop: hex(0xffd8e4),
+  cloudPink: hex(0xff5cc0),
+  cloudMag: hex(0xc832d8),
+  cloudLow: hex(0x6a2ed0),
 };
 
 /** Painted wall ramp by local height (0 = cliff lip, down to -120). */
@@ -362,8 +362,8 @@ export function clusterGeometry(lod = 0, seed = 7) {
 export function shardGeometry(seed = 11) {
   const F = new Facets();
   const R = rng(seed);
-  F.M = new THREE.Matrix4().makeScale(1, 1, 0.7);
-  crystal(F, { x: 0, z: 0, r0: 2.3, r1: 1.9, h: 12, tip: 6, sides: 5, bevel: 0.06, R, lean: -0.0, rot: 0.2, glow: 0.45 });
+  F.M = new THREE.Matrix4().makeScale(1, 1, 0.85);
+  crystal(F, { x: 0, z: 0, r0: 2.9, r1: 2.5, h: 12, tip: 5.5, sides: 5, bevel: 0.06, R, lean: -0.0, rot: 0.2, glow: 0.45 });
   F.M = null;
   crystal(F, { x: -1.7, z: 1.3, r0: 1.0, r1: 0.85, h: 3.2, tip: 1.6, sides: 5, R, lean: 0.35, rot: 1 });
   crystal(F, { x: 1.5, z: -1.4, r0: 0.8, r1: 0.7, h: 2.2, tip: 1.2, sides: 5, R, lean: -0.4, rot: 2 });
@@ -786,63 +786,100 @@ export function archGeometry(seed = 21) {
   const F = new Facets();
   const R = rng(seed);
   const N = 9;
-  const gap = 0.022;
+  const gap = 0.007;
   const D = 5;
   const P = (th, ext) => [(ARCH_A + ext) * Math.cos(th), -ARCH_B + (ARCH_B + ext) * Math.sin(th)];
+  const Ts = [];
+  for (let i = 0; i <= N; i++) Ts.push(i === 0 || i === N ? ARCH_T : ARCH_T + (R() - 0.5) * 1.6);
   for (let i = 0; i < N; i++) {
     const t0 = (Math.PI * i) / N + gap;
     const t1 = (Math.PI * (i + 1)) / N - gap;
-    const T = ARCH_T + (R() - 0.5) * 2.2;
-    const T0 = i === 0 ? ARCH_T : T;
-    const T1 = i === N - 1 ? ARCH_T : T;
+    const T0 = Ts[i];
+    const T1 = Ts[i + 1];
+    const T = (T0 + T1) / 2;
     const i0 = P(t0, 0);
     const i1 = P(t1, 0);
     const e1 = P(t1, T1);
     const e0 = P(t0, T0);
-    const cIn = lerpC(ICE.wall2, ICE.wall3, 0.4);
-    const cEx = lerpC(ICE.wallHi, ICE.light, 0.25);
-    // cross-section i0 -> i1 (underside) -> e1 (joint) -> e0 (top) -> i0 (joint)
-    const Dv = D + (R() - 0.5) * 0.6;
-    prism(F, [i0, i1, e1, e0], Dv, 0.55, {
+    // painted front: violet-blue at the underside -> mid electric blue -> light ice at the top,
+    // alternate blocks a step lighter / darker (the key art's block-by-block tone change)
+    const alt = i % 2 ? 0.0 : 0.18;
+    const cIn = lerpC(ICE.wall2, ICE.wall1, 0.35 + alt);
+    const cEx = lerpC(ICE.wallTop, ICE.ice, 0.3 + alt);
+    const Dv = D + (R() - 0.5) * 0.4;
+    prism(F, [i0, i1, e1, e0], Dv, 0.6, {
       pt: [cIn, cIn, cEx, cEx],
-      edge: [ICE.wall3, ICE.groove, ICE.wallTop, ICE.groove],
+      edge: [ICE.wall2, ICE.groove, ICE.wallTop, ICE.groove],
     });
     // an ink crack across the front of most blocks (from the extrados down into the block)
     if (i % 3 !== 1) {
       const f = 0.3 + R() * 0.4;
-      const a = P(t0 + (t1 - t0) * f, T - 1.2);
-      const b = P(t0 + (t1 - t0) * (f + (R() - 0.5) * 0.3), T * 0.55);
-      const c = P(t0 + (t1 - t0) * (f + (R() - 0.5) * 0.4), T * 0.25);
-      crack(F, [a, b, c], Dv + 0.03, 0.26, true);
+      const a = P(t0 + (t1 - t0) * f, T - 3.2);
+      const b = P(t0 + (t1 - t0) * (f + (R() - 0.5) * 0.3), T * 0.5);
+      const c = P(t0 + (t1 - t0) * (f + (R() - 0.5) * 0.4), T * 0.22);
+      crack(F, [a, b, c], Dv + 0.03, 0.24, true);
     }
-    // thick snow cap on the extrados (all but the steep springers)
-    if (i > 0 && i < N - 1) {
-      const nx = Math.cos((t0 + t1) / 2);
-      const ny = Math.sin((t0 + t1) / 2);
-      const sh = 1.8 + R() * 0.8;
-      const prof = [
-        [-D - 0.8, -0.5],
-        [-D - 0.4, sh * 0.6],
-        [-D + 1.2, sh],
-        [D - 1.2, sh],
-        [D + 0.4, sh * 0.6],
-        [D + 0.8, -0.5],
-      ];
-      const pc = ['snowDeep', 'snowShade', 'snow', 'snow', 'snowShade', 'snowDeep'].map((k) => ICE[k]);
-      const ext = [P(t0 - gap * 0.8, T0), P(t1 + gap * 0.8, T1)];
-      const rows = ext.map(([x, y]) => prof.map(([z, off]) => [x + nx * off, y + ny * off, z]));
-      const ins = [(ext[0][0] + ext[1][0]) / 2 - nx * 2, (ext[0][1] + ext[1][1]) / 2 - ny * 2, 0];
-      for (let k = 0; k < prof.length - 1; k++) F.quad(rows[0][k], rows[1][k], rows[1][k + 1], rows[0][k + 1], [pc[k], pc[k], pc[k + 1], pc[k + 1]], ins);
-      for (const row of rows) for (let k = 1; k < prof.length - 1; k++) F.tri(row[0], row[k], row[k + 1], ICE.snowShade, ins);
-      // big icicles under the block
-      if (i > 1 && i < N - 2) {
-        for (let q = 0; q < 2; q++) {
-          const th = t0 + (t1 - t0) * (0.3 + 0.4 * q + (R() - 0.5) * 0.15);
-          const [x, y] = P(th, 0);
-          bigIcicle(F, x, y + 0.1, (R() - 0.5) * D * 1.4, 0.6 + R() * 0.3, 2.5 + R() * 4, R);
+    // big icicles under the block (hanging straight down from the intrados)
+    if (i > 1 && i < N - 2) {
+      for (let q = 0; q < 2; q++) {
+        const th = t0 + (t1 - t0) * (0.3 + 0.4 * q + (R() - 0.5) * 0.15);
+        const [x, y] = P(th, 0);
+        bigIcicle(F, x, y + 0.1, (R() - 0.5) * D * 1.4, 0.6 + R() * 0.3, 2.5 + R() * 4, R);
+      }
+    }
+  }
+  // one continuous pillowy snow cap along the extrados (wavy thickness, drooping lips over the
+  // front and back faces, icicle drips off the front lip) so the arch reads as one snowy span
+  {
+    const thA = 0.1 * Math.PI;
+    const thB = 0.9 * Math.PI;
+    const NS = 24;
+    const prof = [
+      [-1.6, -D - 0.9],
+      [-0.2, -D - 1.1],
+      [0.75, -D - 0.6],
+      [1.0, -D + 1.2],
+      [1.1, 0],
+      [1.0, D - 1.2],
+      [0.75, D + 0.6],
+      [-0.2, D + 1.1],
+      [-1.6, D + 0.9],
+    ];
+    const pc = ['snowDeep', 'snowShade', 'snow', 'snow', 'snow', 'snow', 'snow', 'snowShade', 'snowDeep'].map((k) => ICE[k]);
+    const rows = [];
+    for (let j = 0; j <= NS; j++) {
+      const th = thA + ((thB - thA) * j) / NS;
+      const f = (th / Math.PI) * N;
+      const ii = Math.min(N - 1, Math.floor(f));
+      const Tt = Ts[ii] + (Ts[ii + 1] - Ts[ii]) * (f - ii);
+      const [ex, ey] = P(th, Tt);
+      const nx = Math.cos(th);
+      const ny = Math.sin(th);
+      const sh = 2.2 + 0.7 * Math.sin(j * 1.7 + 0.5) + 0.4 * Math.sin(j * 0.6);
+      const sag = 0.5 + 0.5 * Math.sin(j * 2.3);
+      rows.push(
+        prof.map(([off, z], k) => {
+          const o = off > 0 ? off * sh : off * (1 + sag * 1.4);
+          return [ex + nx * o, ey + ny * o, z];
+        })
+      );
+    }
+    const C = P(Math.PI / 2, ARCH_T * 0.4);
+    for (let j = 0; j < NS; j++) {
+      for (let k = 0; k < prof.length - 1; k++) {
+        const ins = [(rows[j][k][0] + rows[j + 1][k][0]) / 2 - Math.cos(thA + ((thB - thA) * (j + 0.5)) / NS) * 3, (rows[j][k][1] + rows[j + 1][k][1]) / 2 - Math.sin(thA + ((thB - thA) * (j + 0.5)) / NS) * 3, 0];
+        F.quad(rows[j][k], rows[j + 1][k], rows[j + 1][k + 1], rows[j][k + 1], [pc[k], pc[k], pc[k + 1], pc[k + 1]], ins);
+      }
+      // icicle drips off the front / back lips
+      if (j % 2 === 0 && j > 1 && j < NS - 2) {
+        for (const kk of j % 4 === 0 ? [0, prof.length - 1] : [prof.length - 1]) {
+          const [x, y, z] = rows[j][kk];
+          const len = 1.4 + R() * 3.2;
+          bigIcicle(F, x, y + 0.2, z * 0.98, 0.35 + R() * 0.2, len, R);
         }
       }
     }
+    for (const row of [rows[0], rows[NS]]) for (let k = 1; k < prof.length - 1; k++) F.tri(row[0], row[k], row[k + 1], ICE.snowShade, [C[0], C[1], 0]);
   }
   // piers: stacked blocks from the springing line down into the walls
   for (const s of [-1, 1]) {

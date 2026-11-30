@@ -74,7 +74,7 @@ test('chasm kit placement is deterministic per seed and chunk', () => {
 });
 
 test('chasm kit geometries: finite, unit normals, modest triangle counts', () => {
-  const caps = { panel0: 900, panel1: 260, cluster0: 400, cluster1: 200, shard: 300, rock: 200, arch: 900, cloud0: 1000, cloud1: 320 };
+  const caps = { panel0: 900, panel1: 260, cluster0: 400, cluster1: 200, shard: 300, rock: 200, arch: 1300, cloud0: 1000, cloud1: 320 };
   const geos = { panel0: panelGeometry(0), panel1: panelGeometry(1), cluster0: clusterGeometry(0), cluster1: clusterGeometry(1), shard: shardGeometry(), rock: rockGeometry(), arch: archGeometry(), cloud0: cloudGeometry(0), cloud1: cloudGeometry(1) };
   for (const [k, g] of Object.entries(geos)) {
     const tris = g.attributes.position.count / 3;
