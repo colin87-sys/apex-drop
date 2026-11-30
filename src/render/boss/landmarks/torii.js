@@ -1,7 +1,7 @@
 // Boss landmark: torii (called with `this` = the BossScenery, like a method)
 import * as THREE from 'three';
 import { createBannerTexture } from '../../textures.js';
-import { BOSS_KICKER, BOSS_PERCH, bossKick, bossPerchTop, bossPerchX, solveBossLaunch } from '../../../sim/boss.js';
+import { BOSS_KICKER, BOSS_PERCH, bossKick, bossPerch, bossPerchTop, bossPerchX, solveBossLaunch } from '../../../sim/boss.js';
 import { BIOME_DESIGN } from '../../../sim/grammar.js';
 import { JP, makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from '../japan.js';
 import { HERO_CLEAR, TIER_COLORS, loadLandmark, plankTexture, shared, smooth01 } from '../../bossScenery.js';
@@ -115,7 +115,7 @@ export default function torii(g, b, L) {
   const px = bossPerchX(b);
   if (px !== null) {
     const top = bossPerchTop(b, t);
-    const D = BOSS_PERCH.deck;
+    const D = bossPerch(b.n).deck;
     for (const xg of [px + 1.5, px + D - 1.5]) {
       const sg = b.lipS + xg;
       const gy2 = Math.max(t.groundY(sg, -27), t.groundY(sg, 27));

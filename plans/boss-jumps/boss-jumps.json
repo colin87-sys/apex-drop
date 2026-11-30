@@ -201,7 +201,12 @@
     "apex": 3
    },
    "perch": {
-    "dx": -14
+    "dx": -14,
+    "deck": 22,
+    "pop": 5,
+    "points": 2500,
+    "boost": 0.1,
+    "label": "TORII TOP!"
    }
   },
   {

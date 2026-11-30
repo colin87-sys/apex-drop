@@ -192,3 +192,48 @@ test('boss: scenery bake keeps every arena jump within 40 static meshes, and onl
     assert.ok(r.shadowCasters <= 20, `#${r.n} ${r.name}: ${r.shadowCasters} shadow casters`);
   }
 });
+
+test('boss: a perched LEGEND flight comes down on the built landing, on every vehicle', async (t) => {
+  const { BOSS_KICK, bossPerch } = await import('../src/sim/boss.js');
+  for (const n of Object.keys(BOSS_KICK).map(Number).filter((k) => bossPerch(k))) {
+    const check = () => {
+      for (const vehicle of ['board', 'ski', 'bike']) {
+        const r = rideBoss(vehicle, n, 1.12, true);
+        assert.equal(r.last.perched, true, `#${n} ${vehicle} perches`);
+        assert.ok(r.last.x < r.boss.landEndX, `#${n} ${vehicle}: touchdown x ${r.last.x.toFixed(0)}, landing ends ${r.boss.landEndX.toFixed(0)}`);
+      }
+    };
+    if (n === 4 && bossPerch(4).endH === undefined) {
+      // TORII RUN's flat deck (no endH) hops 50 to 80 m past its landing (AUDIT 3.4). Its thread is
+      // moving it to a sloped deck with endH; until then this case is a known failure.
+      await t.test('#4 TORII RUN', { todo: 'flat perch deck lands past the landing until it gets endH (TORII thread)' }, check);
+    } else {
+      await t.test(`#${n}`, check);
+    }
+  }
+});
+
+test('boss: perch deck is per jump, and the landing grows by bossPerchExtra', async () => {
+  const B = await import('../src/sim/boss.js');
+  const { MountainTerrain } = await import('../src/sim/terrain.js');
+  assert.equal(B.bossPerch(1), null);
+  assert.equal(B.bossPerchExtra(1), 0);
+  assert.equal(B.bossPerch(4).label, 'TORII TOP!');
+  // A sloped deck on a test jump: the landing runs on by exactly the extra
+  const saved = B.BOSS_KICK[9];
+  try {
+    const before = new MountainTerrain(1337, { boss: true }).planner.plan(2).bossJumps.find((b) => b.n === 9);
+    B.BOSS_KICK[9] = { fwd: 1, apex: 1, perch: { dx: -4, deck: 20, endH: 5, label: 'BOARD!' } };
+    const ex = B.bossPerchExtra(9);
+    assert.ok(ex > 20 && ex < 120, `extra ${ex}`);
+    const t = new MountainTerrain(1337, { boss: true });
+    const b = t.planner.plan(2).bossJumps.find((x) => x.n === 9);
+    assert.ok(Math.abs(b.landEndX - before.landEndX - ex) < 1e-6, 'landEndX grows by the extra');
+    const d = B.bossPerchDeck(b, t);
+    assert.ok(Math.abs(d.y1 - (t.groundY(b.lipS + d.x1, 0) + 5)) < 1e-6, 'far edge endH above the ground');
+    assert.ok(Math.abs(B.bossPerchTop(b, t, (d.x0 + d.x1) / 2) - (d.y0 + d.y1) / 2) < 1e-6, 'straight deck top');
+  } finally {
+    if (saved) B.BOSS_KICK[9] = saved;
+    else delete B.BOSS_KICK[9];
+  }
+});

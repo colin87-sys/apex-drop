@@ -8,7 +8,7 @@
 
 import { BIOMES, TRACK } from './constants.js';
 import { BIOME_DESIGN } from './grammar.js';
-import { BOSS_FINALE_WINDUP_S, BOSS_KICKER, BOSS_WINDUP_S, bossNumber, bossTierTargets, isFinale } from './boss.js';
+import { BOSS_FINALE_WINDUP_S, BOSS_KICKER, BOSS_WINDUP_S, bossNumber, bossPerchExtra, bossTierTargets, isFinale } from './boss.js';
 
 const BL = TRACK.biomeLength;
 const NB = BIOMES.length;
@@ -20,7 +20,7 @@ export function bossFootprintM(n, v, lap) {
   const tg = bossTierTargets(n);
   const top = tg.APEX || tg.LEGEND;
   const windup = (isFinale(n) ? BOSS_FINALE_WINDUP_S : BOSS_WINDUP_S[Math.min(lap, 2)]) * v;
-  return windup + BOSS_KICKER.rampLen + top.x1 + 16 + BOSS_EXIT_BLEND;
+  return windup + BOSS_KICKER.rampLen + top.x1 + 16 + bossPerchExtra(n) + BOSS_EXIT_BLEND;
 }
 
 export class CourseLayout {

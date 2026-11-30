@@ -646,7 +646,7 @@ function handleEvents(events) {
         chaseCam.addShake(0.9);
         hitstopT = 0.07;
         particles.burst(rp.x, rp.y, rp.z, 50, { color: 0xffd000, speed: 16, up: 8 });
-        hud.showToast(`TORII TOP! +${ev.points.toLocaleString()}`, '#ffd000', true);
+        hud.showToast(`${ev.label || 'TOP!'} +${ev.points.toLocaleString()}`, '#ffd000', true);
         break;
       case 'bossPerchOff':
         rider.triggerSquash(4.5);
