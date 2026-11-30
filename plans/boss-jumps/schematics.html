@@ -536,31 +536,32 @@ svg text { font-family: var(--mono); }
     } });
 
   // 8 SKYHOOK
-  add({ n: 8, lap: 2, name: 'SKYHOOK', arena: 'Summit Stadium · sunset to snow', home: 'skis', range: [-110, 320, -60, 50],
-    what: 'A cargo helicopter hovers over the stadium holding the last section of the ramp on cables. You ride off the solid ramp onto the hanging section and launch off its end.',
-    landmark: 'THE APEX TOWER stands right beside the stadium now, with its second helicopter hovering next to it, 25 m to the side of your line.',
-    tiers: 'LEGEND flies higher than the second helicopter’s rotor (the ARE YOU INSANE? bonus). Nobody flies into it: it’s beside the line.',
+  add({ n: 8, lap: 2, name: 'SKYHOOK', arena: 'Summit Stadium · sunset to snow', home: 'skis', range: [-110, 320, -60, 45],
+    what: 'Two cargo helicopters hover either side of your line, 32 m apart, carrying a graffiti shipping container slung between them. It hangs across the line 70 m out, roof 3 m above the lip, swaying in the downwash. On the run-in it fills the gap between the helicopters like a gate. You skim over it and fly out between the helicopters.',
+    landmark: 'THE APEX TOWER stands right beside the stadium now. On the final lap the same two helicopters carry the finish banner.',
+    tiers: 'ROOKIE: normal landing, about 5 m over the container. PRO: points. LEGEND: big points and boost pads, passing level with the helicopters in their rotor wash.',
     draw(S) {
       const ts = tiers(8); const kx = 0.55 * ts[0].X;
-      const ri = runIn(S, 110, 0.2).filter((p) => p[0] <= -30);
-      drawGroundPoly(S, ri.concat([[-30, -9], [-28, -30], [kx - 4, -30], [kx, -6]]));
-      // hanging ramp section
-      S.poly([[-28, -7], [-14, -4.5], [0, 0]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 3) });
-      heli(S, -16, 22, 26, 'helicopter holding the ramp');
-      S.text(-60, 4, 'hanging section', { 'font-size': S.fs * 0.75, fill: 'var(--ink-soft)' });
-      S.poly([[-26, 22], [-27, -6.5]], { stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 0.8) });
-      S.poly([[-6, 22], [-1, -0.5]], { stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 0.8) });
+      const cx = 70, top = 3, hy = 14;
+      // helicopters (out of the line, either side): drawn faded behind
+      heli(S, cx, hy - 4, 26, '');
+      S.text(cx + 16, hy + 7, 'two helicopters, 16 m either side of the line', { 'font-size': S.fs * 0.75, fill: 'var(--ink-soft)' });
+      S.poly([[cx - 1, hy - 4], [cx - 1, top]], { stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 0.8) });
+      drawGroundPoly(S, runIn(S, 110, 0.2).concat([[2, -6], [6, -30], [kx - 4, -30], [kx, -6]]));
       drawGroundPoly(S, landingPts(ts, [kx, -6], 120));
-      const L = ts[2];
-      heli(S, L.xa, L.A - 4 - 7.8, 26, '');
-      S.text(L.xa + 22, L.A + 6, '2nd helicopter, 25 m to the side. Its rotor is 4 m under the LEGEND line', { 'font-size': S.fs * 0.75, fill: 'var(--ink-soft)' });
+      // container end-on, hanging across the line
+      S.rect(cx - 1.2, top - 2.6, 2.4, 2.6, { fill: 'var(--legend)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.6) });
+      S.text(cx + 3, top - 7, '← shipping container across the line, roof 3 m above the lip', { 'font-size': S.fs * 0.78, 'font-weight': 600 });
+      clearNote(S, cx, top, ts, '');
       front(S, ts[1].xa);
       drawArcs(S, ts); zoneLabels(S, ts); lipMark(S, 0, 0);
       S.planRect(-110, 320, -18, 18, { fill: 'var(--snow)' });
-      S.planRect(-30, 0, -4, 4, { fill: 'var(--ink-soft)' });
-      S.planText(-60, 8, 'hanging ramp');
-      S.planRect(L.xa - 10, L.xa + 10, 20, 30, { fill: 'var(--landmark)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.5) });
-      S.planText(L.xa + 12, 30, '2nd helicopter');
+      S.planRect(cx - 1.2, cx + 1.2, -6, 6, { fill: 'var(--legend)' });
+      [-16, 16].forEach((u) => S.planRect(cx - 7, cx + 7, u - 2.5, u + 2.5, { fill: 'var(--landmark)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.5) }));
+      S.planLine(cx, cx, -16, {});
+      S.planRect(cx - 0.25, cx + 0.25, -16, -6, { fill: 'var(--ink-soft)' });
+      S.planRect(cx - 0.25, cx + 0.25, 6, 16, { fill: 'var(--ink-soft)' });
+      S.planText(cx + 10, 22, 'helicopters either side, container slung between');
       S.planLine(-110, 320, 0, { stroke: 'var(--legend)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
       scaleBar(S);
     } });
@@ -753,7 +754,7 @@ svg text { font-family: var(--mono); }
       [5, 'SHOULDER HIGH', 'Level with BIG FROST\u2019s head (45 m)', 'kicker'],
       [6, 'FREIGHT GAP', 'A 95 m gap and a train on a bridge', 'kicker'],
       [7, 'KEYHOLE', 'An 8 m hole, then a 6 m hole, in an 80 m fin', 'wing'],
-      [8, 'SKYHOOK', 'A ramp held by a helicopter, a second one beside you', 'kicker'],
+      [8, 'SKYHOOK', 'A container slung between two helicopters, across your line', 'kicker'],
       [9, 'THE GIANT\u2019S BOARD', 'Land on BIG FROST\u2019s board, 13 m up', 'kicker'],
       [10, 'THE MOUTH', 'Through a 40 m arch and off a 112 m drop', 'kicker'],
       [11, 'SUNGATE', 'Through a 35 m arch in a 130 m ice mountain', 'wing'],

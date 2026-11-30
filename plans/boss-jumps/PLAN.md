@@ -255,7 +255,8 @@ against the layouts in section 4:
   statues, about 3 to 5 rider heights, right beside the line, and one quest has you land on the
   statue's shoulders. So proximity is what sells scale, and landing on the landmark is already
   a beloved move, which backs THE GIANT'S BOARD. Descenders' Peaks boss jump launches off a ramp
-  hung under a helicopter, which is very close to SKYHOOK (decision D12).
+  hung under a helicopter, which was very close to SKYHOOK, so SKYHOOK now has two helicopters
+  carrying a container across your line instead (decision D12).
 
 ## 3. Core concept: the border is in the air
 
@@ -327,7 +328,7 @@ grow by how tight the gap is and how big the thing around it is.
 | 5 | SHOULDER HIGH | 170 | 13 | 24 | 2.2 s | Level with BIG FROST's head (45 m) |
 | 6 | FREIGHT GAP | 180 | 14 | 28 | 2.3 s | A 95 m gap and a train on a bridge right under you |
 | 7 | KEYHOLE | 195 | (wingsuit) | 31 | | An 8 m hole, then a 6 m hole, in an 80 m fin |
-| 8 | SKYHOOK | 205 | 17 | 35 | 2.7 s | A ramp held by a helicopter, a second one beside you |
+| 8 | SKYHOOK | 205 | 17 | 35 | 2.7 s | A shipping container slung between two cargo helicopters, right across your line |
 | 9 | THE GIANT'S BOARD | 230 | 19 | 44 | 2.8 s | Land on BIG FROST's board, 13 m above the snow |
 | 10 | THE MOUTH | 250 | 22 | 52 | 3.0 s | Through a 40 m arch and off a 112 m drop |
 | 11 | SUNGATE | 270 | (wingsuit) | 58 | | Through a 35 m arch in a 130 m ice mountain |
@@ -368,7 +369,7 @@ run-up, landmark and landing on one line.
 | 5 | SHOULDER HIGH | A big kicker beside BIG FROST: at the apex you're level with its head and shoulders | Right beside you, its face turning to follow you | The person's clip |
 | 6 | FREIGHT GAP | A 95 m canyon gap with a graffiti freight train crossing a trestle bridge 40 m out, its roof level with the lip | THE MOUTH filling the view ahead as you land | Descenders' Highlands train |
 | 7 | KEYHOLE | (wingsuit) A small hole through an ice fin; LEGEND takes a second, smaller hole | SUNGATE looming close, filling the sky | Uli Emanuele's 2 m hole |
-| 8 | SKYHOOK | A ramp section held by a hovering helicopter. A second helicopter hovers 25 m beside the line, and LEGEND flies higher than its rotor | THE APEX TOWER beside the stadium, the helicopters parked next to it | Descenders' Peaks helicopter |
+| 8 | SKYHOOK | Two cargo helicopters hover either side of the line, carrying a graffiti shipping container slung between them, 70 m out with its roof 3 m above the lip. You fly over the container and between the helicopters; LEGEND passes level with them, in their rotor wash | THE APEX TOWER beside the stadium | Helicopter tandem lifts; Descenders' helicopter jumps, done our own way (D12) |
 | 9 | THE GIANT'S BOARD | One kicker. BIG FROST leans in from beside the landing, holding its board out flat over the line. ROOKIE lands in front, PRO flies under the board, LEGEND lands on the board and its boost pads fire you off the tail | You land on it | The person's "land on his snowboard" |
 | 10 | THE MOUTH | Through the arch, off the rim and over the Rift's 112 m drop; the wingsuit opens at the apex | You go through it | Maddison's Corinth Canal; Thovex's arch |
 | 11 | SUNGATE | Through the arch in the ice mountain, into the sunset | You fly through it | Heaven's Gate (Tianmen Mountain) |
@@ -427,7 +428,9 @@ stadium arena becomes the finish:
 - **Moving set pieces** (the chairlift, the train, the helicopters and the jets) are deterministic, so every client sees
   them in the same place. The train and the jets are timed so that it's under the gap when the leading rider
   arrives, and it has no collision. The helicopters hover in place with a little bob. Riders
-  who fall short land on the knuckle deck, never on the train or the helicopter. The chairlift
+  who fall short land on the knuckle deck, never on the train or the helicopters. The SKYHOOK
+  container and its cables have soft collision: a touch is a scrape (course plan 8.3), never a
+  crash. The chairlift
   cable and chairs have no collision either.
 - **One kicker, skill decides.** Every boss jump has a single kicker. Entry speed (line, tuck,
   pump, saved Nitro) and, for LEGEND, a perfect pop pick the tier (section 6.3). Nobody picks a
@@ -481,10 +484,14 @@ close enough to the landmarks to feel their size.
 7. **KEYHOLE** (Rift to sunset). An 80 m ice fin stands across the Rift's mouth with an 8 m
    hole through it, just wide enough for a wingsuit. Thread it. LEGEND takes a second, smaller hole just
    behind it. SUNGATE now looms close, filling half the sky.
-8. **SKYHOOK** (sunset to alpine). A cargo helicopter hovers over the stadium, holding the last
-   section of the ramp on cables. You ride up and launch off the section it's carrying, through
-   the rotor wash. A second helicopter hovers 25 m beside your line, and LEGEND flies higher
-   than its rotor. THE APEX TOWER is right beside the stadium now.
+8. **SKYHOOK** (sunset to alpine). Two cargo helicopters hover over the stadium, one either
+   side of your line, 32 m apart, carrying a graffiti shipping container slung between them on
+   cables. It hangs across your line 70 m out, with its roof 3 m above the lip, swaying
+   slightly in the downwash. On the run-in it fills the gap between the helicopters like a
+   gate. You launch, skim over the container (ROOKIE by about 5 m) and fly out between the
+   helicopters. LEGEND passes level with their cabins, deep in the rotor wash and the noise.
+   THE APEX TOWER is right beside the stadium now, and on the final lap the same two
+   helicopters carry the finish banner.
 
 **Lap 3: conquer** (about 22 m high, 3.7 to 5 s in the air, bigger crowds, fireworks, `FINAL
 LAP` call-outs). Now you go over, through or onto each landmark.
@@ -1053,7 +1060,7 @@ Recommended answers in brackets.
 | D6 | Final boss is the finish | (a) The finish arch hangs under THE APEX DROP's arc and you finish in the air, then bullet time. (b) The finish is after the landing | **(a)** |
 | D7 | Arenas and names | The line-up in section 4.2: BIG FROST, THE MOUTH, SUNGATE and THE APEX TOWER as the four hero landmarks, with 12 named jumps | **Keep these** as working titles. Rename them freely |
 | D10 | How the laps vary | (a) One hero landmark per arena that goes from the horizon (lap 1) to beside you (lap 2) to over or through it (lap 3), with a different jump each lap. (b) 12 unrelated jumps, each crazier | **(a)**. It's a promise and a payoff, it keeps the awe fresh by changing the view each lap, and it needs 4 hero pieces instead of 12 (section 4.1)
-| D12 | SKYHOOK is close to Descenders' Peaks boss jump (a ramp hung under a helicopter) | (a) Change it: a normal kicker, and a cargo helicopter carries a shipping container across your line at lip height on a four-cable sling, so you jump the container and LEGEND threads the gap between the container and the helicopter. (b) Keep the hung ramp | **(a)**. It follows the visibility rules, adds a moving obstacle, and is our own |
+| D12 | SKYHOOK is close to Descenders' Peaks boss jump (a ramp hung under a helicopter) | **Decided by the person on 2026-11-30:** change it. A normal kicker, and two cargo helicopters carry a shipping container slung between them across your line (section 4.5). Two helicopters instead of one keep the space above the container clear of cables | |
 | D9 | Moving set pieces | (a) Chairlift chairs, a freight train, helicopters and jets (no collision, deterministic). (b) Static landmarks only | **(a)**. Moving set pieces are what players remember most (section 2.5) |
 | D11 | LEGEND boost size | (a) +25% of cruise, fading over 3 s (about 0.3 s gained). (b) +15% (about 0.2 s). (c) +40% (about 0.5 s) | **(a)**. It feels like "heaps" without deciding races on its own. One kicker per jump and the tier rewards in 10.1 are **decided by the person on 2026-11-30** |
 | D8 | Room-wide LEGEND tag | (a) The first LEGEND in a room is sprayed on the landmark for everyone (a small server message, BJ6). (b) Only on your own screen | **(a)**, later |

@@ -471,8 +471,8 @@
    "arena": "summit-stadium",
    "border": "sunset>alpine",
    "homeVehicle": "ski",
-   "kind": "hung-ramp",
-   "over": "off a ramp held by a helicopter; a second helicopter hovers beside the line and LEGEND flies higher than its rotor",
+   "kind": "kicker",
+   "over": "over a shipping container slung between two hovering cargo helicopters, then out between them; LEGEND passes level with the helicopters",
    "finale": false,
    "camera": "full",
    "designSpeed": 71.5,
@@ -513,15 +513,19 @@
    "runoutEndS": 6985.2,
    "legendAirS": 2.9,
    "landmark": {
-    "kind": "cargo-helicopter",
+    "kind": "container-tandem-lift",
+    "containerM": 12,
+    "containerTopYAboveLip": 3,
     "u": 0,
-    "yAboveLip": 6,
-    "moving": true,
-    "rulerHelicopter": {
-     "u": 25,
-     "rotorBelowLegendM": 4
+    "helicopters": {
+     "u": [
+      -16,
+      16
+     ],
+     "yAboveLip": 14
     },
-    "s": 6635.6
+    "moving": true,
+    "s": 6725.6
    },
    "hero": {
     "kind": "apex-tower",
