@@ -5,8 +5,9 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { MountainTerrain } from '../src/sim/terrain.js';
 import { HeightModel, LIP_U } from '../src/render/next/terrain/heights.js';
-import { scatterAlpine, streamD, inSetPiece, LODGE, LIFTS, CHALETS, SNOWCATS, MIN_D, RANGE } from '../src/render/next/biomes/alpine/scatter.js';
+import { scatterAlpine, streamD, inSetPiece, LODGE, LIFTS, CHALETS, SNOWCATS, MIN_D, RANGE, RIDGES } from '../src/render/next/biomes/alpine/scatter.js';
 import { pineGeo, rockGeo, driftGeo, chairGeo, PINE_VARIANTS } from '../src/render/next/biomes/alpine/geo.js';
+import { ridgeGeo, ridgeBase } from '../src/render/next/biomes/alpine/range.js';
 import { AlpineKit } from '../src/render/next/biomes/alpine/kit.js';
 import { settle } from '../src/render/next/core/assets.js';
 import { TIERS } from '../src/render/next/core/quality.js';
@@ -57,6 +58,23 @@ test('alpine set pieces sit on the flanks, clear of the playable width and the f
       assert.ok(d >= 38, `massif at ${ls},${u} comes within ${d.toFixed(1)} m of the course at s ${s.toFixed(0)}`);
     }
   }
+  // crest-line ridges: every vertex standing above the ground skirt is >= 38 m off the course
+  for (const r of RIDGES) {
+    const g = ridgeGeo({ summits: r.summits, endL: r.endL, seed: 7, forest: 0 });
+    const pos = g.attributes.position;
+    const Hm = Math.max(...r.summits.map((q) => q[1]));
+    const cx = T.centerX(r.ls);
+    let n = 0;
+    for (let i = 0; i < pos.count; i++) {
+      if (pos.getY(i) < 0.01 * Hm) continue;
+      const s = r.ls - pos.getZ(i);
+      const d = Math.abs(cx + pos.getX(i) - T.centerX(s));
+      assert.ok(d >= 38, `ridge at ${r.ls} comes within ${d.toFixed(1)} m of the course at s ${s.toFixed(0)}`);
+      n++;
+    }
+    assert.ok(n > 50);
+    assert.ok(Number.isFinite(ridgeBase(r, 0, H)));
+  }
 });
 
 test('alpine range shows only while the alpine far layer is up', async () => {
@@ -66,7 +84,7 @@ test('alpine range shows only while the alpine far layer is up', async () => {
   kit.frame({ cameraPos: camera.position, time: 1, transition: tr });
   await settle();
   kit.frame({ cameraPos: camera.position, time: 1, transition: tr });
-  assert.ok(kit.range.mesh.visible && kit.range.entries.length >= RANGE.length, 'range built and visible');
+  assert.ok(kit.range.mesh.visible && kit.range.entries.length >= RANGE.length + RIDGES.length, 'range built and visible');
   kit.frame({ cameraPos: camera.position, time: 1, transition: { farId: 'alpine', farVis: 0.5 } });
   assert.ok(kit.range.mesh.position.y < -100, 'sinks while the far layer fades');
   kit.frame({ cameraPos: camera.position, time: 1, transition: { farId: 'canyon', farVis: 1 } });

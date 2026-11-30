@@ -28,8 +28,8 @@ import { GLOW_GAIN } from '../../course/palette.js';
 import { MergedLayer } from '../../course/layer.js';
 import { Part } from '../../course/part.js';
 import { pineGeo, chairGeo } from './geo.js';
-import { scatterAlpineGen, ALPINE_LEN, CYCLE_LEN, NEAR_D, LODGE, CHALETS, LIFTS, SNOWCATS, RANGE } from './scatter.js';
-import { massifGeo } from './range.js';
+import { scatterAlpineGen, ALPINE_LEN, CYCLE_LEN, NEAR_D, LODGE, CHALETS, LIFTS, SNOWCATS, RANGE, RIDGES } from './scatter.js';
+import { massifGeo, ridgeGeo, ridgeBase } from './range.js';
 import { writeTree, writeRock, writeDrift, writePole, VARIANT_SHAPE, recMatrix } from './props.js';
 import { buildLodge, buildLift, buildSnowcat } from './setpieces.js';
 
@@ -162,7 +162,10 @@ export class AlpineKit {
     this.rangeMat = makeMaterial('standard', { vertexColors: true, roughness: 0.9, metalness: 0 });
     this.rangeMat.name = 'alpine:range';
     chainHook(this.rangeMat, 'alpineRangeHaze', (shader) => {
-      shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\nvApWorldPos = cameraPosition + (vApWorldPos - cameraPosition) * 0.5;');
+      shader.vertexShader = shader.vertexShader.replace('#include <fog_vertex>', '#include <fog_vertex>\nvApWorldPos = cameraPosition + (vApWorldPos - cameraPosition) * 0.35;');
+      // each massif carries its anchor (world x, z) in uv: one farther than the WS3 vista ring
+      // (r 900 m around the camera) sinks whole, so no front spur pokes out of the vista alone
+      shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y -= smoothstep(860.0, 930.0, distance(uv, cameraPosition.xz)) * 1500.0;');
     });
     this.glowMat = makeMaterial('basic', { vertexColors: true, map: atlas, alphaTest: 0.5 });
     this.glowMat.color.setScalar(GLOW_GAIN);
@@ -313,7 +316,7 @@ export class AlpineKit {
         const flank = [];
         const grove = [];
         for (const t of data.trees) {
-          if (t.d < NEAR_D) {
+          if (t.d < NEAR_D || t.hero) {
             add(t, 'tree');
             flank.push(t);
           } else grove.push(t);
@@ -481,30 +484,63 @@ export class AlpineKit {
         const up = new THREE.Vector3(0, 1, 0);
         const sc = new THREE.Vector3(1, 1, 1);
         const p = new THREE.Vector3();
-        for (let i = 0; i < RANGE.length; i++) {
+        // low tier: the range rides in the set-piece layer (no anchor sink), so it keeps only the
+        // near foothills (ridges would poke spurs through the vista ring, and cost triangles)
+        const count = RANGE.length + (layer === self.range ? RIDGES.length : 0);
+        for (let i = 0; i < count; i++) {
           yield;
           if (inst.dead) return;
-          const [ls, u, H, R, n, kind] = RANGE[i];
-          const s = inst.S0 + ls;
-          let base = height(s, u);
-          for (let a = 0; a < 8; a++) base = Math.min(base, height(s + Math.cos(a * 0.785) * 0.8 * R, u + Math.sin(a * 0.785) * 0.8 * R));
-          const hill = kind === 'hill';
-          const geo = massifGeo({
-            H,
-            R,
-            n,
-            seed: inst.cycle * 131 + i * 17 + 5,
-            snow: hill ? 0.7 : 0.5,
-            p: hill ? 0.85 : 1.18,
-            subs: hill ? 1 : 2,
-            forest: Math.round((hill ? 260 : 70) * cfg.rangeForest),
-            treeH: hill ? 24 : 26,
-            forestTop: hill ? 0.72 : 0.36,
-            rock: !hill,
-            NR: cfg.rangeNR,
-          });
+          let geo;
+          let s;
+          let base;
+          let u = 0;
+          if (i < RANGE.length) {
+            const [ls, uu, H, R, n, kind] = RANGE[i];
+            u = uu;
+            s = inst.S0 + ls;
+            base = height(s, u);
+            for (let a = 0; a < 8; a++) base = Math.min(base, height(s + Math.cos(a * 0.785) * 0.8 * R, u + Math.sin(a * 0.785) * 0.8 * R));
+            const hill = kind === 'hill';
+            geo = massifGeo({
+              H,
+              R,
+              n,
+              seed: inst.cycle * 131 + i * 17 + 5,
+              snow: hill ? 0.7 : 0.5,
+              p: hill ? 0.85 : 1.18,
+              subs: hill ? 1 : 2,
+              forest: Math.round((hill ? 260 : 70) * cfg.rangeForest),
+              treeH: hill ? 24 : 26,
+              forestTop: hill ? 0.72 : 0.36,
+              rock: !hill,
+              NR: cfg.rangeNR,
+            });
+          } else {
+            // crest-line ridge: summits carry their own lateral offsets (u), origin on the centreline
+            const r = RIDGES[i - RANGE.length];
+            s = inst.S0 + r.ls;
+            base = ridgeBase(r, inst.S0, height);
+            geo = ridgeGeo({
+              summits: r.summits,
+              endL: r.endL,
+              seed: inst.cycle * 131 + i * 17 + 5,
+              snow: r.snow ?? 0.45,
+              forest: Math.round(110 * (r.forest ?? 1) * cfg.rangeForest),
+              treeH: 26,
+              forestTop: r.snow ? 0.42 : 0.34,
+              NZ: cfg.rangeNR + 4,
+              sub: cfg.rangeNR > 8 ? 5 : cfg.rangeNR > 6 ? 4 : 3,
+            });
+          }
           yield;
           if (inst.dead) return;
+          if (layer === self.range) {
+            // anchor for the vista-ring sink (rangeMat): the massif's centre / the ridge's middle summit
+            const ax = T.centerX(s) + (i < RANGE.length ? u : RIDGES[i - RANGE.length].summits[1][0]);
+            const uv = geo.attributes.uv;
+            for (let k = 0; k < uv.count; k++) uv.setXY(k, ax, -s);
+            geo.userData.atlasUv = true;
+          }
           const part = new Part();
           p.set(T.centerX(s) + u, base, -s);
           q.setFromAxisAngle(up, 0);

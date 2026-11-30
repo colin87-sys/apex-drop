@@ -67,6 +67,22 @@ export const HERO_PINES = [
   [761, -24.4, 1.5],
   [779, -24.0, 1.3],
 ];
+/** Round 3: a tall grove (ls, u, scale) behind the lodge and around the lift's lower end, so the
+ *  H1 trees_rocks / lodge_lift views get the key art's big snow-loaded pines (24-30 m). */
+export const HERO_GROVE = [
+  [774, -49, 2.6],
+  [788, -60, 3.2],
+  [797, -47, 2.5],
+  [807, -69, 3.5],
+  [819, -54, 3.0],
+  [831, -64, 3.4],
+  [781, -76, 3.1],
+  [823, -80, 3.2],
+  [812, -45, 2.6],
+  [834, -49, 2.7],
+  [764, -73, 2.9],
+  [796, -86, 3.4],
+];
 export const SNOWCATS = [
   { ls: 764, u: -55, yaw: 0.5 },
   { ls: 322, u: 34, yaw: -2.6 },
@@ -80,25 +96,29 @@ export const SNOWCATS = [
  * >= 40 m clear of the course at every s (tested).
  */
 export const RANGE = [
-  // right: steep gold-rock peaks, back to front (the vista ring starts ~900 m out: keep in front)
-  [1500, 360, 660, 240, 5, 'peak'],
-  [1350, 440, 560, 240, 4, 'peak'],
-  [1400, 215, 540, 140, 4, 'peak'],
-  [1300, 280, 480, 180, 4, 'peak'],
-  [1250, 200, 400, 125, 3, 'peak'],
-  [1150, 260, 420, 170, 4, 'peak'],
-  [1000, 230, 330, 150, 3, 'peak'],
-  // left
-  [1450, -420, 380, 210, 4, 'peak'],
-  [1350, -560, 320, 230, 4, 'peak'],
-  [1300, -340, 250, 170, 5, 'peak'],
-  [1250, -470, 230, 180, 3, 'peak'],
-  // forested foothills in front of them
+  // forested foothills (massifGeo 'hill': [ls, u, H, R, ridges, kind])
   [1080, 178, 150, 112, 3, 'hill'],
-  [1220, 175, 190, 105, 3, 'hill'],
   [1150, -215, 120, 130, 3, 'hill'],
   [1040, -180, 100, 110, 3, 'hill'],
   [950, -265, 120, 150, 3, 'hill'],
+];
+
+/**
+ * Round 3: crest-line ridges (range.js ridgeGeo) replace the lone spires. Each one shows the
+ * camera its broad side (summits along u at one ls) and runs away from the course, so the H1 /
+ * G-c view gets layered ranges right and left of the canyon pass. summits: [u, h, Df, Db];
+ * heights were tuned so the crests land where the key art has its range (tools: alpine-cam +
+ * a projection of the summits through the staged cameras). endL [low u end, high u end]: the end
+ * facing the course is a steep buttress. Everything stays < ~880 m from the H1 / G-c cameras
+ * (the WS3 vista ring hides what is farther).
+ */
+export const RIDGES = [
+  // right, far: the big snow range over the pass
+  { ls: 1320, endL: [95, 160], summits: [[138, 320, 288, 192], [235, 453, 408, 272], [385, 471, 424, 283]] },
+  // right, near: lower, more forest, in front of it
+  { ls: 1150, endL: [80, 150], forest: 1.6, snow: 0.6, summits: [[140, 222, 200, 133], [285, 267, 240, 160], [450, 286, 257, 172]] },
+  // left, far
+  { ls: 1380, endL: [160, 120], summits: [[-465, 326, 293, 196], [-305, 337, 303, 202], [-190, 236, 212, 142]] },
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -259,6 +279,8 @@ export function* scatterAlpineGen(T, height, cycle = 0, density = 1, seed = 229)
         // hero trees near the piste carry a tag (crown on the trunk / X on the boughs)
         if (dj < 36 && R() < 0.14) rec.tag = R() < 0.5 ? 1 : 2;
         rec.col = 0.92 + 0.14 * R();
+        // (after every draw from R, so the rest of the scatter keeps its layout)
+        if (HERO_GROVE.some((g) => Math.hypot(g[0] - lsj, g[1] - u) < 3.2 * g[2])) continue;
         trees.push(rec);
       }
       d += cell;
@@ -271,6 +293,14 @@ export function* scatterAlpineGen(T, height, cycle = 0, density = 1, seed = 229)
     const s = S0 + ls;
     const y = groundMin(s, u, 1.6) - 0.15;
     trees.push(world({ kind: 'pine', v: 2, sc, sy: sc * 1.08, yaw: R() * 6.283, d: Math.abs(u) - LIP_U, side: -1, tag: ls === 743 ? 1 : 0, col: 1, hero: true }, s, u, y));
+  }
+  for (let i = 0; i < HERO_GROVE.length; i++) {
+    const [ls, u, sc] = HERO_GROVE[i];
+    if (inSetPiece(ls, u, 1)) continue;
+    const s = S0 + ls;
+    const y = groundMin(s, u, 1.5 * sc) - 0.2;
+    const v = i % 3 === 1 ? 2 : 0;
+    trees.push(world({ kind: 'pine', v, sc, sy: sc * (1.02 + 0.1 * R()), yaw: R() * 6.283, d: Math.abs(u) - LIP_U, side: -1, tag: i === 2 ? 2 : 0, col: 0.9 + 0.12 * R(), hero: true }, s, u, y));
   }
   yield;
 
