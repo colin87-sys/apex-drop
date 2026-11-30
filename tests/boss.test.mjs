@@ -183,3 +183,12 @@ test('boss: nothing stands in a boss jump run-in, flight or landing', () => {
     }
   }
 });
+
+test('boss: scenery bake keeps every arena jump within 40 static meshes, and only a few cast shadows', async () => {
+  const { jumpStats } = await import('../tools/boss/scenery-stats.mjs');
+  for (const r of jumpStats(1337)) {
+    if (r.n === 4) continue; // TORII RUN: its own thread's budget (japan.js instancing)
+    assert.ok(r.static <= 40, `#${r.n} ${r.name}: ${r.static} static meshes`);
+    assert.ok(r.shadowCasters <= 20, `#${r.n} ${r.name}: ${r.shadowCasters} shadow casters`);
+  }
+});

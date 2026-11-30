@@ -89,6 +89,9 @@ export default function torii(g, b, L) {
     }
   };
   pag.name = 'hero';
+  // The GLB replaces its children when it loads: keep it out of the jump's bake, bake it on its own
+  pag.userData.dynamic = true;
+  this._bake(pag);
   // The hero model: the pagoda GLB (art/landmarks/pagoda-edit.py builds it from the source
   // model), scaled to the same height. The procedural pagoda stands in until it loads, and
   // stays with ?pagoda=proc.

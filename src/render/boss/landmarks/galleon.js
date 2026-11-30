@@ -1,10 +1,5 @@
 // Boss landmark: galleon (called with `this` = the BossScenery, like a method)
 import * as THREE from 'three';
-import { createBannerTexture } from '../../textures.js';
-import { BOSS_KICKER, BOSS_PERCH, bossKick, bossPerchTop, bossPerchX, solveBossLaunch } from '../../../sim/boss.js';
-import { BIOME_DESIGN } from '../../../sim/grammar.js';
-import { JP, makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from '../japan.js';
-import { HERO_CLEAR, TIER_COLORS, loadLandmark, plankTexture, shared, smooth01 } from '../../bossScenery.js';
 
 /** BROADSIDE: a galleon wedged across the canyon gap; you fly between its masts as it fires a broadside. */
 export default function galleon(g, b, L) {
@@ -45,7 +40,7 @@ export default function galleon(g, b, L) {
       const m = this._put(g, this.cyl, this.mats.cannon, new THREE.Vector3(c.x + u, deckY - 3, c.z + dz), 1, 3, 1);
       m.rotation.x = Math.PI / 2;
       const puff = this._put(g, this.sphere, this.mats.smoke, new THREE.Vector3(c.x + u, deckY - 3, c.z + dz * 1.4), 0.01, 0.01, 0.01);
-      puff.castShadow = false;
+      puff.userData.dynamic = true;
       puffs.push({ m: puff, i, dz });
     }
   }

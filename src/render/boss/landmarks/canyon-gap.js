@@ -1,10 +1,5 @@
 // Boss landmark: canyon-gap (called with `this` = the BossScenery, like a method)
 import * as THREE from 'three';
-import { createBannerTexture } from '../../textures.js';
-import { BOSS_KICKER, BOSS_PERCH, bossKick, bossPerchTop, bossPerchX, solveBossLaunch } from '../../../sim/boss.js';
-import { BIOME_DESIGN } from '../../../sim/grammar.js';
-import { JP, makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from '../japan.js';
-import { HERO_CLEAR, TIER_COLORS, loadLandmark, plankTexture, shared, smooth01 } from '../../bossScenery.js';
 
 /**
  * CANYON GAP: the terrain itself is cut away (planner), so this adds rock fins rising out of

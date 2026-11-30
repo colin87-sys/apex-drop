@@ -1,10 +1,5 @@
 // Boss landmark: festival-stage (called with `this` = the BossScenery, like a method)
 import * as THREE from 'three';
-import { createBannerTexture } from '../../textures.js';
-import { BOSS_KICKER, BOSS_PERCH, bossKick, bossPerchTop, bossPerchX, solveBossLaunch } from '../../../sim/boss.js';
-import { BIOME_DESIGN } from '../../../sim/grammar.js';
-import { JP, makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from '../japan.js';
-import { HERO_CLEAR, TIER_COLORS, loadLandmark, plankTexture, shared, smooth01 } from '../../bossScenery.js';
 
 /** THE DROP: you come in behind the main stage, fly over its roof and the crowd, and land through the crowd. */
 export default function festival_stage(g, b, L) {
@@ -41,6 +36,7 @@ export default function festival_stage(g, b, L) {
     pivot.position.set(c.x - W / 2 + 4 + i * ((W - 8) / 9), roofY + 0.5, c.z - depth / 2);
     m.position.set(0, 0, -80);
     pivot.add(m);
+    pivot.userData.dynamic = true;
     g.add(pivot);
     lasers.push(pivot);
   }
@@ -49,7 +45,7 @@ export default function festival_stage(g, b, L) {
     const px = c.x - W / 2 + 4 + i * ((W - 8) / 5);
     this._put(g, this.box, this.mats.speaker, new THREE.Vector3(px, gy + 4.6, c.z - depth / 2 - 1), 1.2, 1.2, 1.2);
     const f = this._put(g, this.coneR, this.mats.flame, new THREE.Vector3(px, gy + 5.2, c.z - depth / 2 - 1), 2.2, 0.01, 2.2);
-    f.castShadow = false;
+    f.userData.dynamic = true;
     pyro.push(f);
   }
   // The crowd: thousands of fans on both sides of the landing deck, each with a phone light
