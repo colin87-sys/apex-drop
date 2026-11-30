@@ -3,7 +3,7 @@
 // down inside it that you clear, TABLE ROCK on the far side for LEGEND, and THE MOUTH glowing on
 // the far skyline (plans/boss-jumps/briefs/the-rim.md section 3).
 import * as THREE from 'three';
-import { RIM, abyss, hexa, kickerLift, mouthHorizon, nameBoard, perchDeck, perchSkin, puff, reskinDeck, reskinKicker, rock, rockTower, runInSlots, yawAt, BOX } from '../rim.js';
+import { RIM, abyss, hexa, kickerLift, nameBoard, perchDeck, perchSkin, puff, reskinDeck, reskinKicker, rock, rockTower, runInSlots, yawAt, BOX } from '../rim.js';
 
 const DIRT_DECK = new THREE.MeshStandardMaterial({ color: 0xa06c44, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 DIRT_DECK.userData.shared = true;
@@ -149,8 +149,9 @@ export default function canyon_gap(g, b, L) {
     perchSkin(g, b, t, d, W, RIM.rockDark);
   }
 
-  // The promise: THE MOUTH glowing on the far skyline
-  mouthHorizon.call(this, g, b);
+  // Open the valley over the run-in so this jump's own landmark shows from far out (no preview
+  // of a later jump's landmark: what you see ahead is what you jump)
+  g.userData.valley = [b.windupS - 450, b.windupS + 60, b.lipS + 300, b.lipS + 700];
 
   // Show moment: dust blows off the near rim at launch; rocks fall from the bridge as you pass
   const dust = [];

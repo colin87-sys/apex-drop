@@ -167,5 +167,7 @@ export default function torii(g, b, L) {
     }
   }
   for (let xx = (b.gap ? b.gap.x1 : b.knuckleX); xx < b.landEndX; xx += 16) for (const side of [-1, 1]) place(makeStoneLantern(1.1), b.lipS + xx, side * 15);
-  this._volcanoHorizon(g, b, 1);
+  // Open the valley over the run-in so this jump's own landmark shows from far out (no preview
+  // of a later jump's landmark: what you see ahead is what you jump)
+  g.userData.valley = [b.windupS - 450, b.windupS + 60, b.lipS + 300, b.lipS + 700];
 }

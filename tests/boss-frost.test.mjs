@@ -63,7 +63,7 @@ test('boss-frost: LEGEND float time on the fastest vehicle (skis) is 3.5 to 5.5 
   }
 });
 
-test('boss-frost: scenery builds headless, BIG FROST on every lap, no tape, inside the budgets', async () => {
+test('boss-frost: scenery builds headless, BIG FROST at BREACH and THE GIANT\'S BOARD (no preview on lap 1), no tape, inside the budgets', async () => {
   await import('../tools/boss/headless.mjs');
   const THREE = await import('three');
   const { MountainTerrain } = await import('../src/sim/terrain.js');
@@ -82,7 +82,8 @@ test('boss-frost: scenery builds headless, BIG FROST on every lap, no tape, insi
         if (o.name === 'big-frost') frosts++;
         if (o.isMesh && (o.material === sc.mats.tape || o.material === sc.mats.tapeWhite)) tape++;
       });
-      assert.ok(frosts >= 1, `#${b.n} BIG FROST is there`);
+      if (b.n === 1) assert.equal(frosts, 0, '#1 no preview of BIG FROST');
+      else assert.ok(frosts >= 1, `#${b.n} BIG FROST is there`);
       assert.equal(tape, 0, `#${b.n} no red and white tape`);
       const s = BossScenery.count(g);
       assert.ok(s.static <= 40, `#${b.n} static meshes ${s.static}`);

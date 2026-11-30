@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { createBannerTexture } from '../../textures.js';
 import { bossPerchDeck } from '../../../sim/boss.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FROST, featherFlag, frostFunnel, frostHorizon, frostKicker, snowGun } from '../frost.js';
+import { FROST, featherFlag, frostFunnel, frostKicker, snowGun } from '../frost.js';
 
 /** Frost Park dressing: a snow park kicker and orange netting down the run-in. */
 export const dress = {
@@ -176,8 +176,7 @@ export default function chairlift(g, b, L) {
       else featherFlag.call(this, g, t.toWorld(s, u, 0), 7, k % 3 === 0 ? FROST.flagCyan : FROST.flagWhite);
     }
   }
-  // The promise: BIG FROST on the horizon, far down the valley. The ground there is about 310 m
-  // under the lip and the sight line over the lip from the top of the run-in about 97 m under
-  // it, so at 300 m tall his head and shoulders clear the lip (tools/boss sight check).
-  frostHorizon.call(this, g, b, { dist: 900, H: 300, u: -40 });
+  // Open the valley over the run-in so this jump's own landmark shows from far out (no preview
+  // of a later jump's landmark: what you see ahead is what you jump)
+  g.userData.valley = [b.windupS - 450, b.windupS + 60, b.lipS + 300, b.lipS + 700];
 }

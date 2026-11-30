@@ -348,7 +348,9 @@ export default function festival_stage(g, b, L) {
       }
     }
   };
-  this._volcanoHorizon(g, b, 2);
+  // Open the valley over the run-in so this jump's own landmark shows from far out (no preview
+  // of a later jump's landmark: what you see ahead is what you jump)
+  g.userData.valley = [b.windupS - 450, b.windupS + 60, b.lipS + 300, b.lipS + 700];
 }
 
 /**

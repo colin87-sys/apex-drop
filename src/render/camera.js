@@ -180,31 +180,27 @@ export class ChaseCamera {
       lookAhead = 30;
     }
 
-    // Boss windup: rise and pull back as the kicker nears, so the landmark and the drop beyond
-    // the lip come into view (the reveal); eases out once you are on the kicker
+    // Boss jumps, Descenders framing: the camera stays low and close behind you the whole way,
+    // so the ramp climbs up in front of you and the landmark rises over its lip; in the air it
+    // sits just behind and above you, looking ahead and down at what you are flying over. (It
+    // used to rise and drop far back, which made the rider and the landmark small.)
     const gauge = game.bossGauge;
-    // It holds to the lip (Descenders: on the ramp the camera is above you, looking over the lip
-    // at what you are about to fly over), then the boss air camera takes over
     const revealT = gauge && gauge.toLip > 0 ? Math.max(0, Math.min(1, (150 - gauge.toLip) / 90)) : 0;
     this.bossReveal += (revealT - this.bossReveal) * Math.min(1, dt * 2.5);
     const onRamp = gauge && gauge.toLip > 0 && gauge.toLip < 46 ? 1 - gauge.toLip / 46 : 0;
-    targetBack += this.bossReveal * 3.5;
-    targetUp += this.bossReveal * 4.5 + onRamp * 4;
-    targetLookUp += this.bossReveal * 1.5 - onRamp * 5;
-    // Boss air: the chase camera rises and drops back so you see the drop and the landing deck
-    // below you (it settles back in over the last 0.8 s, for the landing)
+    targetBack += this.bossReveal * 0.8 - onRamp * 0.6;
+    targetUp += this.bossReveal * 0.5 - onRamp * 0.6;
+    // on the ramp, look up it at the lip and the sky over it
+    targetLookUp += this.bossReveal * 0.6 + onRamp * 3.5;
+    // Boss air (it settles back in over the last 0.8 s, for the landing)
     const ba = game.mode === 'air' ? game.bossAir : null;
     const bossTarget = ba && game.airT < (ba.T || 2) - 0.8 ? 1 : 0;
     this.bossBlend += (bossTarget - this.bossBlend) * Math.min(1, dt * (bossTarget ? 1.6 : 2.6));
     const w = this.bossBlend * this.bossBlend * (3 - 2 * this.bossBlend);
-    // (Descenders-style: high behind and looking down, so the hero landmark slides under you)
-    // A steep kick already puts you high above the landmark, so the camera stays lower and looks
-    // ahead, seeing the landmark's side rather than its roof
     if (ba) this.bossSteep = bossKick(ba.boss.n).fwd < 1;
-    const steep = !!this.bossSteep;
-    targetBack += w * (steep ? 9 : 7);
-    targetUp += w * (steep ? 1.5 : 9);
-    targetLookUp -= w * (steep ? 1.5 : 6);
+    targetBack += w * 2.2;
+    targetUp += w * 2.4;
+    targetLookUp -= w * 2;
     // TORII RUN perch: a LEGEND flight comes down onto the deck on the giant torii, so the camera
     // climbs over it on the way in (looking down onto the touch) and settles as you ride down it
     let perchT = 0;
@@ -309,7 +305,7 @@ export class ChaseCamera {
     // not tilt the view up into the sky)
     if (w > 0.001 && ba && ba.boss) {
       const lineY = ba.boss.approachGrade * lookAhead * 0.5 - (this.bossSteep ? 3.5 : 12);
-      targetLookY += (lineY - targetLookY) * w;
+      targetLookY += (lineY - targetLookY) * w * 0.6;
     }
     this.lookOffX += (targetLookX - this.lookOffX) * Math.min(1, dt * 10);
     this.lookOffY += (targetLookY - this.lookOffY) * Math.min(1, dt * (isWingAir ? 3 : 8.5));
