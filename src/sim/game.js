@@ -165,6 +165,7 @@ export class ApexGame {
     this.crouchCharge = 0; // 0..1 while holding jump/crouch on ground
     this.invulnT = 1.0; // brief spawn grace
     this.wipeoutT = 0;
+    this.pendingSwap = null; // a swap asked for while down applies the moment you get up
     this.swapFlashT = 0;
     this.swapWindowT = 0; // remaining time for PERFECT SWAP bonus
     this.swapTargetVehicle = null;
@@ -347,7 +348,12 @@ export class ApexGame {
 
   /** Swap vehicle immediately; awards PERFECT SWAP if matching active transition cue! */
   swapVehicle(targetId) {
-    if (this.over || this.mode === 'wipeout') return false;
+    if (this.over) return false;
+    if (this.mode === 'wipeout') {
+      // can't swap mid-crash, but don't eat the tap: queue it for the get-up
+      this.pendingSwap = VEHICLES[targetId] && targetId !== this.vehicle ? targetId : null;
+      return false;
+    }
     if (!VEHICLES[targetId] || targetId === this.vehicle) return false;
     if (targetId !== 'wing') this.chuteFrom = ''; // the player chose their gear
 
@@ -598,6 +604,11 @@ export class ApexGame {
         this.spinDeg = 0;
         this.flipDeg = 0;
         this.invulnT = PHYSICS.invulnAfterWipeout;
+        if (this.pendingSwap) {
+          const target = this.pendingSwap;
+          this.pendingSwap = null;
+          this.swapVehicle(target);
+        }
       }
       // Bots v2 keep racing while you are down (v1 froze the pack)
       if (this.bots === 2) {
@@ -1473,8 +1484,9 @@ export class ApexGame {
         this.diveEnergy = Math.max(0, this.diveEnergy - dt * 0.2);
       }
 
-      // Wing barrel roll on Grab!
-      if (holdingGrab) {
+      // Wing barrel roll on Grab! Only a deliberate grab: boosting (second finger) or holding jump while
+      // steering the suit must not throw the flyer into a roll
+      if (holdingGrab && (input.grabExplicit ?? true)) {
         if (!this.grabbing) {
           this.grabbing = true;
           this.grabObj = pickGrab('wing', steer, this.grabCount++);

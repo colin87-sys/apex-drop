@@ -409,6 +409,7 @@ const hud = new ApexHud(app, {
   },
   onSendEmote: (icon) => {
     audio.unlock();
+    rider.emote(game);
     if (mp.sendEmote(icon)) {
       if (audio.playPop) audio.playPop(true);
       const rp = rider.root.position;
@@ -1015,8 +1016,10 @@ window.__apexDrop = {
   game,
   controls,
   chaseCam,
+  camera,
   progression,
   rider,
+  rivalsView,
   lobbyStage,
   lobbyUI,
   getState: () => uiState,
@@ -1032,6 +1035,7 @@ window.__apexDrop = {
     if (lobbyStage.active) lobbyStage.triggerSwapBounce();
   },
   startRun,
+  setFixedDt: (d) => { debugFixedDt = d || null; },
   swapVehicle: (v) => game.swapVehicle(v),
   snapCamera: () => {
     world.update(game, 0.016);
@@ -1195,12 +1199,13 @@ function tickEdgeFeedback() {
 // ---------- Main Fixed-Step Animation Loop ----------
 let acc = 0;
 let lastTs = performance.now();
+let debugFixedDt = null; // __apexDrop.setFixedDt(1 / 60): one fixed step per frame (slow-motion captures in tests)
 
 function frame(now) {
   requestAnimationFrame(frame);
   if (uiState !== 'play' && trickReadout.textContent) setTrickReadout('');
   if (inputDebug) inputDebug.setUiState(uiState, game, controls);
-  const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
+  const rawDt = debugFixedDt ?? Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
   lastTs = now;
 
   if (uiState === 'play') {
@@ -1210,6 +1215,7 @@ function frame(now) {
       acc += rawDt;
       while (acc >= TICK) {
         const input = controls.sample();
+        if (input.emote) rider.emote(game);
         lastInput = input;
         game.step(TICK, input);
         handleEvents(game.consumeEvents());

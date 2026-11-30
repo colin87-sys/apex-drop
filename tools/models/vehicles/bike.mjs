@@ -49,8 +49,11 @@ function wheel(m, cz, cy) {
   });
 }
 
-export function buildBike() {
-  const m = new Model('bike');
+export function buildBike({ rig = false } = {}) {
+  const m = new Model(rig ? 'bike_rig' : 'bike');
+  // ?anim=2 rig (src/render/anim/vehicleRigs.js): the frame, a steering fork with the front wheel and the bars,
+  // a spinning rear wheel, and cranks with pedals that stay level. m.bone is ignored when m.bones is null.
+  if (rig) m.bones = ['bike', 'fork', 'wheelF', 'wheelR', 'crank', 'pedalL', 'pedalR'];
   const axleY = 0.36;
   const fz = -0.64;
   const rz = 0.6;
@@ -62,8 +65,11 @@ export function buildBike() {
       paint: opts.paint || ((c) => (c.n.y < -0.6 ? ['primary', frameDeep] : null)),
     });
 
+  m.bone = 'wheelF';
   wheel(m, fz, axleY);
+  m.bone = 'wheelR';
   wheel(m, rz, axleY);
+  m.bone = 'fork';
 
   // --- Fork geometry: head angle 63 deg -----------------------------------
   const ha = (63 * Math.PI) / 180;
@@ -92,7 +98,7 @@ export function buildBike() {
     m.add(box(0.2, 0.028, 0.06, 0.012), 'dark', C.black, { at: { p: cp.toArray(), r: [-(Math.PI / 2 - ha), 0, 0] } });
   }
   // Head tube
-  m.add(rod(fp(0.43).toArray(), htTop.toArray(), 0.034, 16), 'primary', frameCol);
+  m.add(rod(fp(0.43).toArray(), htTop.toArray(), 0.034, 16), 'primary', frameCol, { bone: 'bike' });
   // Stem + riser bar + grips
   const stem = htTop.clone().add(V3(0, 0.03, -0.02));
   m.add(box(0.05, 0.04, 0.07, 0.01), 'dark', C.black, { at: { p: stem.toArray() } });
@@ -116,6 +122,7 @@ export function buildBike() {
   }
 
   // --- Frame ---------------------------------------------------------------
+  m.bone = 'bike';
   const bb = V3(0, 0.34, 0.05);
   const htBot = fp(0.45);
   const htUp = fp(0.62);
@@ -176,29 +183,33 @@ export function buildBike() {
 
   // --- Drivetrain -------------------------------------------------------------
   // Chainring, cranks and flat pedals under the feet (feet sit at y~0.30, z~+0.05 with body offset)
+  m.bone = 'crank';
   m.add(cyl(0.085, 0.085, 0.008, 32), 'metal', C.gunmetal, { at: { p: [0.07, bb.y, bb.z], r: [0, 0, Math.PI / 2] } });
   m.add(torus(0.088, 0.006, 4, 32), 'dark', C.black, { at: { p: [0.07, bb.y, bb.z], r: [0, Math.PI / 2, 0] } });
   for (const s of [-1, 1]) {
     const pedZ = bb.z + s * 0.08;
     const pedY = bb.y - 0.05;
     m.add(rod([s * 0.08, bb.y, bb.z], [s * 0.14, pedY, pedZ], 0.012, 8), 'dark', C.black);
-    m.add(box(0.1, 0.018, 0.1, 0.006), 'dark', C.black, { at: { p: [s * 0.135, pedY - 0.01, pedZ] } });
+    const pedal = s < 0 ? 'pedalL' : 'pedalR';
+    m.add(box(0.1, 0.018, 0.1, 0.006), 'dark', C.black, { at: { p: [s * 0.135, pedY - 0.01, pedZ] }, bone: pedal });
     for (const dx of [-0.035, 0.035]) for (const dz of [-0.04, 0.04]) {
-      m.add(cyl(0.004, 0.004, 0.012, 4), 'metal', C.steel, { at: { p: [s * 0.135 + dx, pedY + 0.002, pedZ + dz] } });
+      m.add(cyl(0.004, 0.004, 0.012, 4), 'metal', C.steel, { at: { p: [s * 0.135 + dx, pedY + 0.002, pedZ + dz] }, bone: pedal });
     }
   }
   // Chain: upper and lower runs to the cassette
+  m.bone = 'bike';
   const cass = V3(0.07, axleY, rz);
   m.add(rod([0.07, bb.y + 0.085, bb.z], [0.07, cass.y + 0.05, cass.z], 0.005, 5), 'metal', C.gunmetal);
   m.add(rod([0.07, bb.y - 0.085, bb.z], [0.07, cass.y - 0.08, cass.z - 0.02], 0.005, 5), 'metal', C.gunmetal);
-  m.add(cyl(0.05, 0.05, 0.03, 20), 'metal', C.steel, { at: { p: cass.toArray(), r: [0, 0, Math.PI / 2] } });
+  m.add(cyl(0.05, 0.05, 0.03, 20), 'metal', C.steel, { at: { p: cass.toArray(), r: [0, 0, Math.PI / 2] }, bone: 'wheelR' });
   // Derailleur + chain guide
   m.add(box(0.02, 0.09, 0.04, 0.008), 'dark', C.black, { at: { p: [0.085, axleY - 0.09, rz + 0.02], r: [0.3, 0, 0] } });
   m.add(box(0.012, 0.06, 0.1, 0.01), 'dark', C.black, { at: { p: [0.085, bb.y + 0.05, bb.z + 0.02] } });
   // Brake calipers (orange-accented)
-  m.add(box(0.03, 0.05, 0.04, 0.008), 'accent', C.orange, { at: { p: [-0.075, axleY + 0.06, fz + 0.06] } });
+  m.add(box(0.03, 0.05, 0.04, 0.008), 'accent', C.orange, { at: { p: [-0.075, axleY + 0.06, fz + 0.06] }, bone: 'fork' });
   m.add(box(0.03, 0.05, 0.04, 0.008), 'accent', C.orange, { at: { p: [-0.075, axleY + 0.07, rz - 0.06] } });
   // Brake hose
+  m.bone = 'fork';
   m.add(tube([[-0.27, barY + 0.04, barZ + 0.08], [-0.12, barY + 0.1, barZ + 0.06], [-0.07, crownHi.y, crownHi.z + 0.02], [-0.09, fp(0.25).y, fp(0.25).z + 0.03], [-0.075, axleY + 0.08, fz + 0.07]], 0.004, { seg: 5, samples: 30 }), 'dark', C.black);
   // Down-tube graphic block + frame number plate
   return m;
