@@ -26,6 +26,43 @@ import { CharacterLobbyUI } from './ui/lobby.js';
 import { ProgressionStore } from './meta/progression.js';
 import { loadOutfit, normalizeOutfit, saveOutfit } from './meta/customization.js';
 import { getUrlRoomCode, MultiplayerClient, sanitizePlayerName } from './net/multiplayer.js';
+import { Haptics } from './fx/haptics.js';
+
+// Handling version toggle: ?handling=2 turns on per-vehicle handling v2 (remembered), ?handling=1 turns it off.
+function readHandlingFlag() {
+  try {
+    const q = new URLSearchParams(window.location.search).get('handling');
+    if (q === '1' || q === '2') {
+      localStorage.setItem('apexdrop_handling', q);
+      return Number(q);
+    }
+    const saved = localStorage.getItem('apexdrop_handling');
+    if (saved === '1' || saved === '2') return Number(saved);
+  } catch {}
+  // Preview builds can default to v2 (VITE_HANDLING_DEFAULT=2); the live build defaults to v1
+  return import.meta.env?.VITE_HANDLING_DEFAULT === '2' ? 2 : 1;
+}
+const HANDLING = readHandlingFlag();
+let lastEdgeSide = 0;
+
+// v2 first-ride coaching: one line per vehicle, shown the first 3 times you ride it
+const COACH_LINES = {
+  board: 'BOARD: COMMIT TO EDGES · THUMB DOWN + SIDEWAYS = BUTTER SPIN',
+  ski: 'SKIS: FLICK LEFT-RIGHT FOR RHYTHM · THUMB DOWN = TUCK',
+  bike: 'MTB: FLICK DOWN AS YOU LAND = PERFECT PUMP · SWING & RETURN IN AIR = WHIP',
+  wing: 'WINGSUIT: DIVE FOR SPEED · PULL UP TO CLIMB · TOO SLOW = STALL',
+};
+function showCoach(vehId) {
+  if (HANDLING !== 2 || !COACH_LINES[vehId]) return;
+  try {
+    const key = `apexdrop_coach_${vehId}`;
+    const n = Number(localStorage.getItem(key) || 0);
+    if (n >= 3) return;
+    localStorage.setItem(key, String(n + 1));
+  } catch {}
+  const v = VEHICLES[vehId];
+  hud.showToast(COACH_LINES[vehId], v ? v.color : '#ffffff', true);
+}
 
 // Bots version toggle: ?bots=2 turns on bot brain v2 and the finish line (remembered), ?bots=1 turns it off.
 // Extra test knobs (not remembered): ?race=endless keeps the race endless, ?rivals=pip,bruno,mika,juno
@@ -179,9 +216,9 @@ let runSeed = 1337;
 
 function getModeOpts(mode = selectedMode) {
   const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill };
-  if (mode === 'mass64') return { massDrop: true, packSize: 64, ...botOpts };
-  if (mode === 'solo') return { massDrop: false, packSize: 5, ...botOpts };
-  return { massDrop: true, packSize: 32, ...botOpts };
+  if (mode === 'mass64') return { massDrop: true, packSize: 64, handling: HANDLING, ...botOpts };
+  if (mode === 'solo') return { massDrop: false, packSize: 5, handling: HANDLING, ...botOpts };
+  return { massDrop: true, packSize: 32, handling: HANDLING, ...botOpts };
 }
 
 const game = new ApexGame({ seed: runSeed, vehicle: selectedVehicle, ...getModeOpts(selectedMode) });
@@ -195,6 +232,11 @@ const chaseCam = new ChaseCamera(camera);
 const lobbyStage = new LobbyStage(scene, canvas);
 const audio = new SynthAudio();
 const controls = new InputController(canvas);
+controls.handling = HANDLING;
+const haptics = new Haptics();
+if (HANDLING !== 2) haptics.enabled = false; // v1 (live default) stays exactly as before: no vibration
+window.addEventListener('pointerdown', () => haptics.unlock(), { passive: true });
+window.addEventListener('keydown', () => haptics.unlock());
 const ZONE_LABELS = {
   board_park: 'BOARD PARK',
   bike_downhill: 'DOWNHILL MTB',
@@ -501,6 +543,11 @@ function startRun(vehId = selectedVehicle) {
     game.massDrop ? (raceKm ? `${raceKm} · BEAT ${rivalNames(game)}` : 'CARVE THE PACK TO 1ST PLACE!') : raceKm ? `BEAT ${rivalNames(game)}` : null
   );
   audio.playPop(true);
+  lastEdgeSide = 0;
+  if (HANDLING === 2) {
+    hud.showToast('HANDLING V2 ON', '#10e88a');
+    showCoach(selectedVehicle);
+  }
 }
 
 function rivalNames(g) {
@@ -545,7 +592,48 @@ function handleEvents(events) {
   const rp = rider.root.position;
   for (const ev of events) {
     switch (ev.type) {
+      case 'airStart':
+        // v2: re-centre the thumb at takeoff so a held carve/press doesn't become a spin/flip
+        if (HANDLING === 2 && game.vehicle !== 'wing') controls.reanchorStick();
+        break;
+      case 'tuckStart':
+        haptics.play('tuck');
+        if (audio.playTuck) audio.playTuck(true);
+        break;
+      case 'tuckEnd':
+        if (audio.playTuck) audio.playTuck(false);
+        break;
+      case 'carveFlowTick':
+        haptics.play('carveFlow');
+        break;
+      case 'butterSpin':
+        haptics.play('butter');
+        audio.playTrick(game.comboMult);
+        hud.showToast(`BUTTER ${ev.deg}! +200`, '#00d4ff');
+        break;
+      case 'windUp':
+        haptics.play('windUp');
+        hud.showToast('WOUND-UP SPIN!', '#00d4ff');
+        break;
+      case 'perfectPump':
+        haptics.play('perfectPump');
+        chaseCam.addShake(0.3);
+        if (audio.playBikePump) audio.playBikePump();
+        particles.burst(rp.x, rp.y + 0.35, rp.z, 24, { color: 0xffd000, speed: 14, up: 6, gravity: 14 });
+        hud.showToast(`PERFECT PUMP! +${ev.bonus}`, '#ffd000', true);
+        break;
+      case 'bikeWhip':
+        haptics.play('whip');
+        audio.playTrick(game.comboMult);
+        hud.showToast(`MOTO WHIP! +${ev.points}`, '#ff6d24');
+        break;
+      case 'wingStall':
+        haptics.play('wingStall');
+        chaseCam.addShake(0.25);
+        hud.showToast('STALL! DIVE TO RECOVER', '#ff7b47');
+        break;
       case 'pop':
+        haptics.play('pop');
         rider.triggerSquash(3.8);
         audio.playPop(false);
         particles.burst(rp.x, rp.y, rp.z, 10, { color: 0xffffff, speed: 6, up: 4 });
@@ -562,6 +650,7 @@ function handleEvents(events) {
         particles.burst(rp.x, rp.y, rp.z, 16, { color: 0xffb800, speed: 9, up: 7 });
         break;
       case 'landClean':
+        haptics.play('landClean');
         rider.triggerSquash(ev.stomped ? -6.5 : -4.0);
         audio.playLand(true, ev.stomped);
         particles.burst(rp.x, rp.y, rp.z, ev.stomped ? 22 : 12, {
@@ -575,6 +664,7 @@ function handleEvents(events) {
         }
         break;
       case 'landSketchy':
+        haptics.play('landSketchy');
         rider.triggerSquash(-3.2);
         chaseCam.addShake(0.35);
         audio.playLand(false, false);
@@ -636,12 +726,16 @@ function handleEvents(events) {
         break;
       case 'vehicleSwap': {
         const v = VEHICLES[ev.to];
+        if (HANDLING === 2 && game.mode === 'air' && ev.to !== 'wing') controls.reanchorStick();
+        showCoach(ev.to);
         audio.playSwap(false);
         particles.burst(rp.x, rp.y + 0.8, rp.z, 14, { color: v.color, speed: 9, up: 4, gravity: 4 });
         break;
       }
       case 'perfectSwap': {
         const v = VEHICLES[ev.to];
+        if (HANDLING === 2 && game.mode === 'air' && ev.to !== 'wing') controls.reanchorStick();
+        showCoach(ev.to);
         audio.playSwap(true);
         chaseCam.addShake(0.32);
         particles.burst(rp.x, rp.y + 0.8, rp.z, 26, { color: v.color, speed: 14, up: 7, gravity: 4 });
@@ -696,12 +790,14 @@ function handleEvents(events) {
         hud.showToast('BUTTER POP! +250', '#00e5ff');
         break;
       case 'carveSlingshot':
+        haptics.play('slingshot');
         audio.playApexIgnite();
         chaseCam.addShake(0.35);
         particles.burst(rp.x, rp.y + 0.4, rp.z, 20, { color: 0xffe12b, speed: 12, up: 6 });
         hud.showToast('CARVE SLINGSHOT! +600', '#ffe12b', true);
         break;
       case 'wingFlare':
+        haptics.play('wingFlare');
         audio.playApexIgnite();
         chaseCam.addShake(0.45);
         particles.burst(rp.x, rp.y + 0.5, rp.z, 34, { color: 0x10ff96, speed: 18, up: 9, gravity: 2 });
@@ -713,7 +809,10 @@ function handleEvents(events) {
         chaseCam.addShake(0.24);
         rider.triggerSquash(-2.4);
         particles.burst(rp.x, rp.y + 0.35, rp.z, 18, { color: 0xff6d24, speed: 12, up: 5, gravity: 14 });
-        hud.showToast('PUMP BOOST! +300', '#ff6d24');
+        if (!ev.perfect) {
+          haptics.play('pump');
+          hud.showToast('PUMP BOOST! +300', '#ff6d24');
+        }
         break;
       case 'railSpinOut':
         audio.playTrick(game.comboMult);
@@ -830,6 +929,7 @@ function handleEvents(events) {
         hud.showToast(`CALL COMPLETE! +${(ev.rewardPts || 3500).toLocaleString()}`, '#10e88a', true);
         break;
       case 'wipeout':
+        haptics.play('wipeout');
         audio.playWipeout();
         chaseCam.addShake(1.1);
         hitstopT = 0.06;
@@ -898,6 +998,23 @@ window.__apexDrop = {
   },
 };
 
+// v2: a crisp tick (sound + Android haptic) each time a board/ski rolls from one edge to the other
+function tickEdgeFeedback() {
+  if (game.mode !== 'ground' || (game.vehicle !== 'board' && game.vehicle !== 'ski')) {
+    lastEdgeSide = 0;
+    return;
+  }
+  const e = game.edge || 0;
+  const side = e > 0.5 ? 1 : e < -0.5 ? -1 : 0;
+  if (side !== 0 && side !== lastEdgeSide) {
+    if (lastEdgeSide !== 0) {
+      haptics.play(game.vehicle === 'ski' ? 'edgeSki' : 'edgeBoard');
+      if (audio.playEdgeClick) audio.playEdgeClick(game.vehicle, game.speed);
+    }
+    lastEdgeSide = side;
+  }
+}
+
 // ---------- Main Fixed-Step Animation Loop ----------
 let acc = 0;
 let lastTs = performance.now();
@@ -916,6 +1033,7 @@ function frame(now) {
         const input = controls.sample();
         game.step(TICK, input);
         handleEvents(game.consumeEvents());
+        if (HANDLING === 2) tickEdgeFeedback();
         acc -= TICK;
         if (uiState !== 'play') {
           acc = 0;
