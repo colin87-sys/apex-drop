@@ -787,10 +787,28 @@ export class BossScenery {
     const R = 520 * k;
     // The course runs downhill toward it: lift lap 1's peak so it clears the run-in's horizon
     const y0 = base.y + (act === 1 ? 40 : -80);
-    this._put(g, this.coneR, this.mats.farCone, new THREE.Vector3(base.x, y0 + H / 2, base.z), R * 2, H, R * 2).castShadow = false;
+    const cone = this._put(g, this.coneR, this.mats.farCone, new THREE.Vector3(base.x, y0 + H / 2, base.z), R * 2, H, R * 2);
+    cone.castShadow = false;
     // Snow cap: full and low on lap 1, melted back to the summit on lap 2
     const capF = act === 1 ? 0.42 : 0.26;
-    this._put(g, this.coneR, this.mats.farCap, new THREE.Vector3(base.x, y0 + H * (1 - capF / 2), base.z), R * 2 * capF, H * capF + 1, R * 2 * capF).castShadow = false;
+    const cap = this._put(g, this.coneR, this.mats.farCap, new THREE.Vector3(base.x, y0 + H * (1 - capF / 2), base.z), R * 2 * capF, H * capF + 1, R * 2 * capF);
+    cap.castShadow = false;
+    // The Fuji model (art/landmarks/fuji-build.py) replaces the placeholder cone once loaded. Its
+    // real 5:1 spread would swallow the horizon at 1 km, so it is drawn about 2.6:1 wide.
+    loadLandmark('fuji-backdrop').then((src) => {
+      if (!src || !cone.parent) return;
+      const m = src.clone();
+      const bb = new THREE.Box3().setFromObject(m);
+      const ky = H / (bb.max.y - bb.min.y);
+      const kx = (H * 2.6) / (bb.max.x - bb.min.x);
+      m.scale.set(kx, ky, kx);
+      m.position.set(base.x, y0 - bb.min.y * ky, base.z);
+      // Notch side (+x in the model) faces away; nothing casts or receives shadow out here
+      m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+      g.add(m);
+      g.remove(cone);
+      g.remove(cap);
+    });
     if (act === 2) {
       // A thin column of smoke leaning off the summit: something is waking up
       for (let i = 0; i < 7; i++) {

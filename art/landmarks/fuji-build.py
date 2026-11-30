@@ -7,9 +7,9 @@ from mathutils import Vector
 MODE = os.environ.get('MODE', 'backdrop')
 OUT = os.environ.get('OUT', f'fuji-{MODE}.glb')
 R0, H = 1800.0, 760.0          # base radius and summit height (m), about Fuji's 5:1 spread
-RT = 150.0                     # summit (crater rim) radius
+RT = 105.0                     # summit (crater rim) radius
 NS = 88 if MODE == 'eruption' else 80   # segments round
-NR = 24 if MODE == 'eruption' else 22   # rings up the slope
+NR = 34 if MODE == 'eruption' else 32   # rings up the slope
 
 def lin(h):
     h = h.lstrip('#'); c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
@@ -27,13 +27,15 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 MATS = [
     mat('Snow lit', '#f6e9ee'),          # 0
     mat('Snow shade', '#c9b8d8'),        # 1
-    mat('Slope violet', '#6f5d86'),      # 2
-    mat('Slope dusk', '#54456c'),        # 3
-    mat('Foot shadow', '#3e3354'),       # 4
+    mat('Slope violet', '#9384b2'),      # 2
+    mat('Slope dusk', '#6a5d8c'),        # 3
+    mat('Foot shadow', '#584c74'),       # 4
     mat('Warm rock', '#8a5a66'),         # 5
     mat('Ash basalt', '#2c2230'),        # 6
     mat('Lava', '#ffb040', em='#ff7a1a', ems=6.0, rough=0.5),        # 7
     mat('Lava crust', '#c03a12', em='#ff3a08', ems=1.6),             # 8
+    mat('Plume glow', '#c85a3a', em='#ff4a10', ems=1.2),             # 9
+    mat('Ash plume', '#5a4a5e', rough=1.0),                           # 10
 ]
 erupt = MODE == 'eruption'
 
@@ -44,7 +46,7 @@ def gully(th):
 def surface(s, th):
     """s: 0 at the rim, 1 at the foot. Returns (r, z) of the slope (concave Fuji profile)."""
     r = RT + (R0 - RT) * s
-    z = H * (1 - s) ** 2.1
+    z = H * (1 - s) ** 2.6
     # ridges cut deeper higher up (gullies), the foot stays smooth
     amp = (1 - s) ** 0.8 * 0.05 * r + 4
     r += gully(th) * amp
@@ -55,50 +57,53 @@ NOTCH = math.radians(180)       # landing notch faces the run (−y in Blender =
 bm = bmesh.new()
 rings = []
 for i in range(NR + 1):
-    s = (i / NR) ** 1.35            # denser rings near the summit
+    s = (i / NR) ** 1.6            # denser rings near the summit
     ring = []
     for j in range(NS):
         th = 2 * math.pi * j / NS
         r, z = surface(s, th)
         if erupt and i == 0:
             d = abs((th - NOTCH + math.pi) % (2 * math.pi) - math.pi)
-            z -= 45 * max(0, 1 - d / 0.45)   # the notch in the rim you fly through
+            z -= 80 * max(0, 1 - d / 0.3)    # the notch in the rim you fly through
         ring.append(bm.verts.new((r * math.cos(th), r * math.sin(th), z)))
     rings.append(ring)
 faces = []
+KIND = bm.faces.layers.int.new('kind')     # 1 = slope face, coloured after triangulation
 def quad(a, b, c, d, m):
     f = bm.faces.new((a, b, c, d)); f.material_index = m; faces.append(f); return f
-random.seed(7)
+
+def classify(zc, th):
+    """Material for a slope triangle at height zc and angle th."""
+    h = zc / H
+    # pointed streaks: sharp peaks of a few sines, so the snow runs down in tongues
+    streak = 0.26 * abs(math.sin(5.5 * th + 0.4)) ** 6 + 0.14 * abs(math.sin(13 * th + 2.0)) ** 4 + 0.06 * abs(math.sin(29 * th + 1.0)) ** 2
+    snowline = 0.66 - streak
+    lit = math.cos(th - math.radians(200)) > -0.1   # sun from the camera's side
+    dn = abs((th - NOTCH + math.pi) % (2 * math.pi) - math.pi)
+    if erupt and h > 0.8 and dn < 0.3:
+        m = 8                                  # the notch glows: your line through the rim
+    elif erupt and h > 0.93:
+        m = 6                                  # scorched lip round the active crater
+    elif h > snowline:
+        m = 0 if lit else 1
+    elif h > 0.18:
+        m = 2 if lit else 3
+    else:
+        m = 4
+    if erupt and h > 0.25:
+        # glowing lava flows down three gullies, widening as they run down
+        for fl in (math.radians(150), math.radians(215), math.radians(60)):
+            dd = abs((th - fl + math.pi) % (2 * math.pi) - math.pi)
+            w = 0.06 + 0.07 * (1 - h)
+            if dd < w:
+                m = 7 if dd < w * 0.55 else 8
+    return m
+
 for i in range(NR):
     for j in range(NS):
         j2 = (j + 1) % NS
-        v = (rings[i][j], rings[i][j2], rings[i + 1][j2], rings[i + 1][j])
-        zc = sum(x.co.z for x in v) / 4
-        th = 2 * math.pi * (j + 0.5) / NS
-        h = zc / H
-        # Snow line with long streaks down the gullies
-        # pointed streaks: sharp peaks of a few sines, so the snow runs down in tongues
-        streak = 0.26 * abs(math.sin(5.5 * th + 0.4)) ** 6 + 0.14 * abs(math.sin(13 * th + 2.0)) ** 4 + 0.06 * abs(math.sin(29 * th + 1.0)) ** 2
-        snowline = 0.66 - streak
-        lit = math.cos(th - math.radians(200)) > -0.1   # sun from the camera's side
-        if erupt and h > 0.93:
-            m = 6                                  # scorched lip round the active crater
-        elif h > snowline:
-            m = 0 if lit else 1
-        elif h > 0.18:
-            m = 2 if lit else 3
-        else:
-            m = 4
-        if m in (2, 3) and h > 0.3 and abs(math.sin(7 * th + 1.3)) > 0.97:
-            m = 5                                  # warm rock ribs between the gullies
-        # Eruption: glowing lava flows down three gullies
-        if erupt and h > 0.25:
-            for fl in (math.radians(150), math.radians(215), math.radians(60)):
-                dd = abs((th - fl + math.pi) % (2 * math.pi) - math.pi)
-                w = 0.06 + 0.07 * (1 - h)          # flows widen as they run down
-                if dd < w:
-                    m = 7 if dd < w * 0.55 else 8
-        quad(*v, m)
+        f = quad(rings[i][j], rings[i][j2], rings[i + 1][j2], rings[i + 1][j], 2)
+        f[KIND] = 1
 # Summit
 cen_z = H - (115 if erupt else 30)
 if erupt:
@@ -135,16 +140,35 @@ else:
     for j in range(NS):
         th = 2 * math.pi * j / NS
         rr = RT * 0.7
-        ring.append(bm.verts.new((rr * math.cos(th), rr * math.sin(th), H - 18 + 5 * gully(th * 2))))
+        ring.append(bm.verts.new((rr * math.cos(th), rr * math.sin(th), H - 35 + 10 * gully(th * 2))))
     for j in range(NS):
         j2 = (j + 1) % NS
         quad(ring[j], ring[j2], rings[0][j2], rings[0][j], 1)
-    c = bm.verts.new((0, 0, H - 30))
+    c = bm.verts.new((0, 0, H - 60))
     for j in range(NS):
         f = bm.faces.new((ring[j], ring[(j + 1) % NS], c)); f.material_index = 0
+pb = bmesh.new()
+if erupt:
+    # Ash plume: tumbling puffs that rise and spread, glowing from below, so the eruption reads
+    # from the far horizon; built from icospheres
+    random.seed(5)
+    for n in range(26):
+        k = n / 25
+        zc = cen_z + 120 + k * 1300
+        rad = 70 + k * 330
+        off = k * 260
+        for q in range(2 if k < 0.3 else 3):
+            a = random.uniform(0, 2 * math.pi)
+            x = off + math.cos(a) * rad * 0.4
+            y = math.sin(a) * rad * 0.4
+            res = bmesh.ops.create_icosphere(pb, subdivisions=1, radius=rad * random.uniform(0.6, 0.9))
+            for v in res['verts']:
+                v.co = Vector((v.co.x * 1.1 + x, v.co.y * 1.1 + y, v.co.z * 0.8 + zc))
+            fs = {f for v in res['verts'] for f in v.link_faces}
+            for f in fs: f.material_index = 9 if k < 0.12 else 10
 # Foothills: a broken ring of low ridges in front of the base, like the reference painting
 random.seed(11)
-for n in range(16):
+for n in range(0 if erupt else 16):
     a = 2 * math.pi * n / 16 + random.uniform(-0.1, 0.1)
     d = R0 * random.uniform(1.05, 1.45)
     w, hgt = random.uniform(300, 520), random.uniform(55, 120)
@@ -163,6 +187,11 @@ for n in range(16):
             f.material_index = m
 bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
 bmesh.ops.triangulate(bm, faces=bm.faces)
+# Colour the slope per triangle: diagonal edges turn the snow line into tapered tongues
+for f in bm.faces:
+    if f[KIND] == 1:
+        c = f.calc_center_median()
+        f.material_index = classify(c.z, math.atan2(c.y, c.x) % (2 * math.pi))
 me = bpy.data.meshes.new('Fuji'); bm.to_mesh(me); bm.free()
 for p in me.polygons: p.use_smooth = False
 o = bpy.data.objects.new('Fuji ' + MODE, me)
@@ -170,5 +199,14 @@ bpy.context.scene.collection.objects.link(o)
 for m in MATS: me.materials.append(m)
 bpy.context.view_layer.objects.active = o; o.select_set(True)
 bpy.ops.object.material_slot_remove_unused()
+if len(pb.faces):
+    pm = bpy.data.meshes.new('Plume'); pb.to_mesh(pm)
+    for p in pm.polygons: p.use_smooth = False
+    po = bpy.data.objects.new('Plume', pm); bpy.context.scene.collection.objects.link(po)
+    for m in MATS: pm.materials.append(m)
+    bpy.ops.object.select_all(action='DESELECT'); bpy.context.view_layer.objects.active = po; po.select_set(True)
+    bpy.ops.object.material_slot_remove_unused()
+    print('PLUME TRIS', len(pm.polygons))
+pb.free()
 print('TRIS', len(me.polygons), 'MATS', len(o.material_slots))
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', export_normals=False, export_apply=True)

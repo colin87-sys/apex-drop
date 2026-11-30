@@ -24,14 +24,14 @@ const gl = await new GLTFLoader().loadAsync('/assets/landmarks/' + q.get('file')
 const m = gl.scene;
 m.traverse((o) => { if (o.isMesh) { o.material.flatShading = true; o.material.needsUpdate = true; if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); } });
 // Normalise: base on y=0, summit height 760, centred
-const bb = new THREE.Box3().setFromObject(m); const k = 760 / (bb.max.y - bb.min.y); const c = bb.getCenter(new THREE.Vector3());
+const bb = new THREE.Box3(); m.updateMatrixWorld(true); m.traverse((o) => { if (!o.isMesh) return; let p = o, plume = false; while (p) { if (/plume/i.test(p.name)) plume = true; p = p.parent; } if (!plume) bb.expandByObject(o); }); const k = 760 / (bb.max.y - bb.min.y); const c = bb.getCenter(new THREE.Vector3());
 m.scale.setScalar(k); m.position.set(-c.x * k, -bb.min.y * k, -c.z * k); scene.add(m);
 let tris = 0, meshes = 0; const mats = new Set();
 m.traverse((o) => { if (o.isMesh) { meshes++; mats.add(o.material); tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; } });
 window.__stats = { tris: Math.round(tris), meshes, mats: mats.size };
 const cam = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 1, 30000);
 const v = q.get('view') || 'horizon';
-if (v === 'horizon') { cam.position.set(0, 60, 5200); cam.lookAt(0, 380, 0); }          // backdrop from the course, ~5 km
+if (v === 'horizon') { cam.position.set(0, 60, 5200); cam.lookAt(0, 600, 0); }          // backdrop from the course, ~5 km
 else if (v === 'mid') { cam.position.set(0, 500, 2600); cam.lookAt(0, 560, 0); }         // closing in on lap 3
 else if (v === 'crater') { cam.position.set(0, 1050, 420); cam.lookAt(0, 620, -60); }       // over the crater (the jump)
 else if (v === 'side') { cam.position.set(4200, 200, 1200); cam.lookAt(0, 380, 0); }
