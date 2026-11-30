@@ -6,8 +6,8 @@ import { MountainTerrain } from '../src/sim/terrain.js';
 import { TRACK } from '../src/sim/constants.js';
 import { HeightModel } from '../src/render/next/terrain/heights.js';
 import { TIERS } from '../src/render/next/core/quality.js';
-import { placeChunk, CHUNK, CLEAR_U } from '../src/render/next/biomes/chasm/place.js';
-import { panelGeometry, clusterGeometry, shardGeometry, rockGeometry, archGeometry } from '../src/render/next/biomes/chasm/geo.js';
+import { placeChunk, CHUNK, CLEAR_U, CLOUD_TOP, CLOUD_TOP_CLEAR } from '../src/render/next/biomes/chasm/place.js';
+import { panelGeometry, clusterGeometry, shardGeometry, rockGeometry, archGeometry, cloudGeometry, ARCH } from '../src/render/next/biomes/chasm/geo.js';
 import { createKit } from '../src/render/next/biomes/chasm.js';
 
 const CHASM0 = TRACK.biomeLength * 2;
@@ -42,9 +42,17 @@ test('chasm kit placement keeps every prop off the corridor (and abyss crystals 
         const u = p.x - t.centerX(it.s);
         if (it.kind === 'arch') {
           // overhead: the arch underside over the corridor (|u| <= 16.5) stays far above the rings
-          assert.ok(p.y - 9 * (16.5 / 36) ** 2 > env.deck(it.s) + 28, `arch too low at s ${it.s}`);
+          const sx = Math.hypot(it.e[0], it.e[1], it.e[2]);
+          assert.ok(p.y + ARCH.under(16.5 / sx) > env.deck(it.s) + 28, `arch too low at s ${it.s}`);
           continue;
         }
+        if (it.kind === 'cloud' && Math.abs(u) < CLEAR_U + 20) {
+          // under the corridor: cloud tops stay well below the deck
+          const sy = Math.hypot(it.e[4], it.e[5], it.e[6]);
+          assert.ok(p.y + CLOUD_TOP * sy < env.deck(it.s) - CLOUD_TOP_CLEAR + 1e-6, `cloud top too high at s ${it.s}`);
+          continue;
+        }
+        if (it.kind === 'shade') continue; // shadow-only twin of a gap panel
         if (it.kind === 'abyss' && Math.abs(u) < CLEAR_U + 8) {
           // under the corridor: the crystal top (cluster ~8.8 m x scale) stays deep in the trench
           const sc = Math.hypot(it.e[4], it.e[5], it.e[6]);
@@ -54,7 +62,7 @@ test('chasm kit placement keeps every prop off the corridor (and abyss crystals 
         assert.ok(Math.abs(u) >= CLEAR_U, `${it.kind} at s ${it.s.toFixed(1)} u ${u.toFixed(1)} is inside the corridor`);
       }
     }
-    for (const k of ['panel', 'cluster', 'shard', 'rock', 'abyss', 'arch']) assert.ok((counts[k] || 0) >= (k === 'arch' ? 2 : 4), `seed ${seed}: some ${k} (${counts[k] || 0})`);
+    for (const k of ['panel', 'cluster', 'shard', 'rock', 'abyss', 'arch', 'cloud']) assert.ok((counts[k] || 0) >= (k === 'arch' ? 2 : 4), `seed ${seed}: some ${k} (${counts[k] || 0})`);
   }
 });
 
@@ -66,8 +74,8 @@ test('chasm kit placement is deterministic per seed and chunk', () => {
 });
 
 test('chasm kit geometries: finite, unit normals, modest triangle counts', () => {
-  const caps = { panel0: 900, panel1: 220, cluster0: 600, cluster1: 260, shard: 400, rock: 200, arch: 500 };
-  const geos = { panel0: panelGeometry(0), panel1: panelGeometry(1), cluster0: clusterGeometry(0), cluster1: clusterGeometry(1), shard: shardGeometry(), rock: rockGeometry(), arch: archGeometry() };
+  const caps = { panel0: 900, panel1: 260, cluster0: 400, cluster1: 200, shard: 300, rock: 200, arch: 1300, cloud0: 1000, cloud1: 320 };
+  const geos = { panel0: panelGeometry(0), panel1: panelGeometry(1), cluster0: clusterGeometry(0), cluster1: clusterGeometry(1), shard: shardGeometry(), rock: rockGeometry(), arch: archGeometry(), cloud0: cloudGeometry(0), cloud1: cloudGeometry(1) };
   for (const [k, g] of Object.entries(geos)) {
     const tris = g.attributes.position.count / 3;
     assert.ok(tris > 10 && tris <= caps[k], `${k}: ${tris} tris`);
@@ -100,7 +108,7 @@ test('chasm kit streams in and stays within its per-tier draw allowance', () => 
     let tris = 0;
     kit.root.traverse((o) => {
       if (!o.isInstancedMesh || !o.visible || o.count === 0) return;
-      main++;
+      if (!o.userData.shadowOnly) main++;
       if (o.castShadow) casters++;
       tris += (o.geometry.attributes.position.count / 3) * o.count;
     });
