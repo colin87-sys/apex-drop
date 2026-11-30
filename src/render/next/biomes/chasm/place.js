@@ -13,9 +13,12 @@
 //           one right on the top edge breaking the skyline
 //   shard   big leaning shards on the cliff top, leaning over the corridor (tips kept outside
 //           |u| >= SHARD_TIP_U and well above the flight line); upright spires out in the cloud sea
-//   rock    floating ice rocks beside the corridor in the gaps and high over the cloud sea
+//   rock    floating ice rocks high over the cloud sea
 //   abyss   violet glowing crystals far below in the trench and rising out of the cloud sea
-// Nothing is placed over the playable corridor: every instance keeps |u| - radius >= CLEAR_U.
+//   cloud   two layers of pink / magenta cloud banks filling the trench under the flight line in
+//           the sky-chasm gaps (tops <= deck - CLOUD_TOP_CLEAR), and banks out in the cloud sea
+// Nothing is placed over the playable corridor: every instance keeps |u| - radius >= CLEAR_U,
+// except the arch (overhead) and the abyss crystals / clouds (far below the deck).
 
 import * as THREE from 'three';
 import { rng, SEL, ARCH } from './geo.js';
@@ -24,6 +27,9 @@ export const CHUNK = 60;
 export const PANEL_STEP = 15;
 export const CLEAR_U = 20.5; // lip of the sim corridor is 18.3; playable half width 16.5
 const SHARD_TIP_U = 25;
+/** Cloud bank top above its origin at scale 1 (geo.js cloudGeometry: 0.6 + 7.6 x 0.64). */
+export const CLOUD_TOP = 5.6;
+export const CLOUD_TOP_CLEAR = 15;
 const LIP_U = 18.3;
 
 const _X = new THREE.Vector3();
@@ -106,15 +112,18 @@ export function placeChunk(env, c, out = []) {
       if (!cl) continue;
       const k = Math.round(s / PANEL_STEP);
       const Rk = rng(env.seed * 977 + k * 13 + (side > 0 ? 5 : 0));
+      const gap = env.gap(s);
       let tag = TAGS[Math.floor(Rk() * TAGS.length)];
       if (tag === lastTag && tag !== SEL.PLAIN) tag = SEL.PLAIN;
+      // the gap walls tower right beside the wingsuit line: always a hero tag there (lime crown /
+      // chevron sign on the left, giant pink X / chevron sign on the right, like the key art)
+      if (gap && (tag === SEL.PLAIN || tag === lastTag)) tag = side < 0 ? (lastTag === SEL.CROWN ? -1 : SEL.CROWN) : lastTag === SEL.XMARK ? -1 : SEL.XMARK;
       lastTag = tag;
       if (tag === -1) tag = side < 0 ? SEL.CHEV_L : SEL.CHEV_R;
       sideBasis(T, s, side, B);
       const yaw = (Rk() - 0.5) * 0.12;
       _q.setFromRotationMatrix(B).multiply(new THREE.Quaternion().setFromEuler(_e.set(0, yaw, 0)));
       const u = side * (LIP_U + cl.dFront - 0.3 + (Rk() - 0.5) * 0.5);
-      const gap = env.gap(s);
       // in the sky-chasm gaps the whole flank sits 42 m down with the track (terrain/heights.js),
       // so the plateau is below the flight line: the wall modules stand up out of it to tower over
       // the wingsuit corridor like the target's canyon walls
@@ -123,6 +132,7 @@ export function placeChunk(env, c, out = []) {
       _s.set(0.95 + Rk() * 0.15, 1, 1);
       _m.compose(_p, _q, _s);
       push(out, 'panel', s, _m, tag, 1, 0);
+      if (gap) push(out, 'shade', s, _m);
       // stepped upper ledge: a second module set back and higher, so the walls tower over the
       // flight line in the gaps (and break the skyline into ledges elsewhere)
       if (gap || Rk() < 0.35) {
@@ -131,10 +141,13 @@ export function placeChunk(env, c, out = []) {
         wpos(T, s + PANEL_STEP * 0.5, uu, top + raise, _p);
         _q.setFromRotationMatrix(B).multiply(new THREE.Quaternion().setFromEuler(_e.set(0, (Rk() - 0.5) * 0.16, 0)));
         _s.set(0.9 + Rk() * 0.2, 1, 1);
-        push(out, 'panel', s + PANEL_STEP * 0.5, _m.compose(_p, _q, _s), raise > 13 && Rk() < 0.5 ? SEL.CROWN : SEL.PLAIN, 1, 0);
+        _m.compose(_p, _q, _s);
+        push(out, 'panel', s + PANEL_STEP * 0.5, _m, raise > 13 && Rk() < 0.5 ? SEL.CROWN : SEL.PLAIN, 1, 0);
+        if (gap) push(out, 'shade', s + PANEL_STEP * 0.5, _m);
       }
 
-      // ---- ice arch over each sky-chasm gap, ~65 m before its far end (left side places it, once)
+      // ---- ice arch over each sky-chasm gap, ~65 m before its far end (left side places it,
+      // once): the gateway the wingsuit line aims through, framed by the first ring
       if (side < 0 && gap && !env.gap(s + 5 * PANEL_STEP) && env.gap(s + 4 * PANEL_STEP) && env.gap(s - PANEL_STEP)) {
         const cr = findCliff(env, s, 1);
         const uL = LIP_U + cl.dFront + 2;
@@ -207,6 +220,16 @@ export function placeChunk(env, c, out = []) {
         _s.set(sc, sc * 1.25, sc);
         push(out, 'shard', ss, _m.compose(_p, _q, _s));
       }
+      // ---- cloud banks out in the cloud sea beyond the plateau
+      if (Rk() < 0.35) {
+        const d = cl.dFront + 120 + Rk() * 130;
+        const ss = s + (Rk() - 0.5) * 12;
+        const sc = 1.6 + Rk() * 1.2;
+        wpos(T, ss, side * (LIP_U + d), env.deck(ss) - 20 - Rk() * 35, _p);
+        _q.setFromEuler(_e.set(0, Rk() * 6.28, 0));
+        _s.set(sc, sc * (0.8 + Rk() * 0.3), sc);
+        push(out, 'cloud', ss, _m.compose(_p, _q, _s), 0, 1, 2);
+      }
       // ---- floating rocks high over the cloud sea
       if (Rk() < 0.14) {
         const d = cl.dFront + 35 + Rk() * 80;
@@ -235,18 +258,28 @@ export function placeChunk(env, c, out = []) {
           }
         }
       } else {
-        // ---- in a gap: floating rocks beside the corridor, violet crystal far below
-        if (Rk() < 0.25) {
-          const sc = 0.6 + Rk() * 0.5;
-          const rad = 3.3 * sc;
-          const uMin = Math.max(CLEAR_U + 3, 24) + rad;
-          const uMax = Math.max(uMin, LIP_U + cl.dFront - rad - 1);
-          const u = uMin + Rk() * (uMax - uMin);
-          const ss = s + (Rk() - 0.5) * 10;
-          wpos(T, ss, side * u, env.deck(ss) - 8 + Rk() * 14, _p);
-          _q.setFromEuler(_e.set((Rk() - 0.5) * 0.3, Rk() * 6.28, (Rk() - 0.5) * 0.3));
-          _s.set(sc, sc, sc);
-          push(out, 'rock', ss, _m.compose(_p, _q, _s));
+        // ---- in a gap: two layers of cloud banks fill the trench under the flight line (this
+        // side's half), a violet crystal far below rising through them
+        const uWall = LIP_U + cl.dFront;
+        if (Rk() < 0.7) {
+          const sc = 1.0 + Rk() * 0.5;
+          const ys = 0.85 + Rk() * 0.3;
+          const ss = s + (Rk() - 0.5) * 12;
+          const u = side * (4 + Rk() * Math.max(4, uWall - 12));
+          wpos(T, ss, u, env.deck(ss) - CLOUD_TOP_CLEAR - CLOUD_TOP * sc * ys - 0.5 - Rk() * 4, _p);
+          _q.setFromEuler(_e.set(0, Rk() * 6.28, 0));
+          _s.set(sc, sc * ys, sc);
+          push(out, 'cloud', ss, _m.compose(_p, _q, _s), 0, 1, 2);
+        }
+        if (k % 2 === (side < 0 ? 0 : 1)) {
+          // the lower bank sits just above the trench floor (deck - 42) and hides it
+          const sc = 1.6 + Rk() * 0.6;
+          const ss = s + (Rk() - 0.5) * 12;
+          const u = side * (2 + Rk() * Math.max(4, uWall - 6));
+          wpos(T, ss, u, env.deck(ss) - 31 - Rk() * 4, _p);
+          _q.setFromEuler(_e.set(0, Rk() * 6.28, 0));
+          _s.set(sc, sc * (0.8 + Rk() * 0.3), sc);
+          push(out, 'cloud', ss, _m.compose(_p, _q, _s), 0, 1, 2);
         }
         if (k % 6 === (side < 0 ? 1 : 4)) {
           const ss = s + (Rk() - 0.5) * 8;

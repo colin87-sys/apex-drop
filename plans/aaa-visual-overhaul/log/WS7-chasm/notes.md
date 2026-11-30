@@ -13,27 +13,29 @@
 - Instance params ride in `instanceColor` (SBandPool's colour slot), NOT a tint:
   x = decal selector (panel geometry carries all tag variants; non-matching decal tris collapse
   in the vertex shader -> one draw for all panel variants), y = glow gain, z = palette
-  (1 = violet abyss remap of the ice colours + a lit core).
-- `uKitKeep`: after the global toon shade recolour, saturated ice gets 75% of its own hue back
-  (shade on ice = deep electric blue / violet, not lavender). Hook inserted at aomap_fragment
-  (after the toon END block). Emissive = albedo x per-vertex glow (pale bevels, fracture lines,
-  neon tags keep hue in shade).
-- Cliff detection: `findCliff` scans the visual height field (ctx.ground.heightAt) across the
-  flank for the steepest rise, so it follows WS3's walls (and would follow a PR #7 Rift wall).
-- In the sky-chasm gaps WS3 drops the whole flank 42 m with the track, so the plateau is BELOW
-  the flight line. Panels there stand up to deck + 20..30 (upper ledge +9..18 more), so walls
-  tower over the wingsuit corridor like the target.
-- Props (tier draws): panel L0/L1, cluster L0/L1 (L0 casts), shard (leaning blades on the edge +
-  upright spires in the cloud sea), rock, abyss (cluster L1 geometry, violet), arch.
-  high 8 main + 3 shadow, medium 8 + 2, low 5 + 0 (LOD0s and rocks off; a LOD that is "off"
-  sets until = -behind so its behind band is empty too).
-- Streaming: chunks [s-120, s+1150] in chasm weight > 0.3, sliceJob one chunk per step (~1.7 ms);
+  (0 ice, 1 violet abyss remap + lit core, 2 cloud = weaker hue keep).
+- Material hook (chasm/material.js): after the global toon shade recolour, saturated albedo gets
+  80% of its own hue back, pushed toward violet (`uKitShadeHue` rgb + mix 0.72) so shade on ice
+  reads violet, not royal blue / lavender. Emissive = albedo x per-vertex glow (neon tags at
+  glow ~0.9 keep their hue in shade: the toon END skips self-lit surfaces). Distance haze toward
+  light lavender (`uKitHaze` 80..480 m, 0.6) after the shared aerial (fog_fragment).
+- Cliff detection: `findCliff` scans the visual height field across the flank for the steepest
+  rise. In the sky-chasm gaps WS3 drops the flank 42 m: floor under the corridor is deck - 42,
+  a -300 m slot at |u| 18-30, plateau at deck - 10 beyond |u| ~ 38. Panels there stand up to
+  deck + 20..30 (upper ledge +9..18 more) so the walls tower over the wingsuit corridor.
+- Pools / draws: high panel L0+L1, cluster L0+L1, shard, rock, abyss, arch, cloud L0+L1 = 10
+  main; shadow = `shade` (shadow-only stand-in, gap panels only) + cluster L0 = 2 x 3 cascades.
+  medium: no rock, cloud L1 only = 8 main, shade only (2). low: panel L1, cluster L1, shard,
+  arch, cloud L1 = 5, no shadows. (A LOD that is "off" sets until = -behind.)
+- Streaming: chunks [s-120, s+1150] in chasm weight > 0.3, sliceJob one chunk per step;
   `update(game, 0)` (shot staging) builds in range synchronously. Prune behind s-180.
-- Corridor: every prop keeps |u| - radius >= 20.5 (tested); gap abyss crystals under the
-  corridor stay < deck - 15; the arch is overhead (underside >= deck + 28 over |u| <= 16.5,
-  placed ~65 m before each gap's far end at deck + 34).
+- Corridor: every prop keeps |u| - radius >= 20.5 (tested); gap abyss crystals and clouds under
+  the corridor stay below deck - 15 (cloud top = y + 5.6 x yScale); the arch is overhead
+  (ARCH.under(16.5 / scale) + y > deck + 28), ~65 m before each gap's far end at deck + 34.
+- Debug trick (removed before commit): a `?chasmdbg=cloud.panel` URL hook that hid all other
+  pools, used with `npm run shots -- --extra "chasmdbg=..."`. Re-add when something vanishes.
 
-## Round 1 (this round)
+## Round 1 (4.80)
 - Built the whole kit from nothing: ice wall panels (17 m modules on the cliff face, flat centre
   facet + angled wings = V grooves, painted value ramp ice -> deep blue -> violet -> indigo,
   wavy snow cornice with drooping lip, 12-icicle fringe, pale glowing fracture strips, tag
@@ -45,20 +47,50 @@
 - Budget (gated, worst of the 4 chasm shots): high 78/200 calls 510k tris; medium 67/140 439k;
   low 46/100 286k/350k. Kit cost ~ +11 calls/+100k (high), +10/+70k (medium), +5/+30k (low).
 
+## Round 2
+Critic r1 fixFirst: r1-2 walls flat royal blue + streaks, r1-1 crystals untextured prisms (the
+big ones through the ring in H3 are WS4 course crystals, features.js crystal(): not ours),
+r1-3 no abyss depth / clouds. Changes:
+- Wall panel rebuilt as stacked masonry: 13 bevelled slabs/pillars (chamfered pale hot edges,
+  fronts at z 0.2..1.7, 0.45 m grooves over a deep indigo backing so depth ink outlines every
+  block), painted ramp royal blue at the lip -> blue-violet -> violet -> magenta bounce low down
+  (WALL_STOPS), designed ink cracks with a pale lip instead of the long glowing streaks.
+- Thick pillowy snow cornice (8-point rounded profile extruded, wavy, sagging, closed ends) and
+  5 big varied kinked icicles per panel instead of a 12-tooth comb.
+- Hero decals at target scale on the hero slab: lime crown 10 m + pink splat + lime spatter;
+  giant pink X 10.5 m with drips; raised navy chevron sign plate + pink crown; wildstyle. Gap
+  walls always carry a hero tag (left crown / chevron sign, right X / chevron sign).
+- Crystals re-cut: 5-6 big flat facets each its own hard tone (pale/light/ice/deep), white hot
+  bevels on two edges, antiprism shoulder (tilted face tops + diamond corner facets), apex.
+  Clusters chunkier (hero + 4, LOD1 hero + 2).
+- Arch rebuilt: 9 bevelled voussoirs (12 m thick, 10 m deep, ink seams), stacked piers down
+  into the walls, thick snow cap per block, big icicles, ink cracks on fronts.
+- Cloud banks (new pool, palette 2): 7 smooth-shaded flattened puffs (cream tops, hot pink,
+  magenta, violet underside), two layers in the gap trench (upper top <= deck - 15, lower just
+  above the deck - 42 floor, hiding it), sparse banks in the far cloud sea. receiveShadow off.
+- Removed the floating rocks beside the corridor in the gaps (critic: unattached fragments).
+
 ## Tried / learned
 - vColor is a vec4 in three 0.187 (color_vertex): the replacement must write vec4.
 - First pass put the walls at the plateau top in the gaps: the camera was above them (flat
   canyon from above). Raising panels in gaps fixed the framing.
 - Too many floating rocks read as floating gems/spam; cut to ~1 per 100 m beside the corridor.
 - First violet remap was magenta-pink; now g*0.55+b*0.25 for red (violet).
+- r2: clouds in the slot between 120 m walls sat wholly in the walls' cast shadow and read as
+  flat indigo with lit pink "puddles": cloud LODs now receiveShadow false.
+- r2: casting shadows from every wall panel (a stand-in proxy) put the whole snow track of
+  G-chasm-a/c in shadow (low sun): only gap panels get a shadow stand-in (`shade` pool).
+- r2: arch moved to ~20 m before the gap end: in H3 it then showed half-hidden behind the left
+  wall on the bend; reverted to ~65 m (centred through the ring like the target).
+- Low tier: kit sits at ~38-39k tris in the probe (budget leaves ~40k): low ranges cut (panel
+  460, cluster 320, shard 560, cloud 320) and LOD1 panels have no block sides.
 
 ## Next (ideas, not judged yet)
-- Arch reads thin at 90 m: make it chunkier (thicker blocks, vertical legs down into the walls
-  like the target's gateway), lighter lavender-blue.
-- Left wall in H3 is lit and still reads light cyan at its top rows; target walls are deep
-  blue with halftone even lit. Consider a cooler/deeper top or less form highlight on panels.
-- Foreground crystals in the H3 corners are WS4's course crystals (not ours); our clusters are
-  on shelves/tops. Maybe big hero clusters at the gap entry, outside |u| 20.5.
-- Dark rock ledges with moss + magenta flower clumps (PLAN WS7 list), feather flags.
-- Ink: snow cornices from below have weak ink; check post crease thresholds vs facet angles.
-- Fake ring light spill (lime tint) on nearby ice (vertex tint by distance to ring) - PLAN.
+- Arch blocks front faces read pale lavender and flat from far: add a top-to-bottom ice ->
+  violet gradient per block and a lime/pink tag on the keystone.
+- Clouds: add pink-violet inked cloud cards / a soft haze layer between the walls mid-frame;
+  more magenta through the middle of the frame (r1-6). Cloud tops could be warmer (sun spill).
+- Lit wall faces (sun side) read pale periwinkle; target lit faces are mid blue with lighter
+  cyan facets. Try per-block tone variation (alternate blocks a step lighter / darker).
+- Feather flags, dark rock ledges with magenta flower clumps (PLAN list), abyss crystals more
+  visible (they sit below the clouds now).
