@@ -1,5 +1,5 @@
 {
- "_doc": "Boss jump markers for previewers (plans/boss-jumps/PLAN.md, section 4). s is metres along the run (game.s); u is lateral metres from the track centre; heights in metres. Design data, regenerate with node tools/boss/markers.mjs.",
+ "_doc": "Boss jump markers for previewers (plans/boss-jumps/PLAN.md, section 4). s is metres along the run (game.s); u is lateral metres from the track centre; heights in metres. landmark is the set piece you jump over or fly through; hero (laps 1 and 2) is the arena hero landmark seen ahead. A hero with vista: true is a far backdrop placed dead ahead along the run-in axis, which the course turns away from before reaching (draw it at s, raised, without collision). Design data, regenerate with node tools/boss/markers.mjs.",
  "course": {
   "biomeLength": 840,
   "cycleLength": 3360,
@@ -15,13 +15,13 @@
   {
    "n": 1,
    "id": "frost-park-lap1",
-   "name": "FROST STEP",
+   "name": "LIFT GAP",
    "lap": 1,
    "arena": "frost-park",
    "border": "alpine>canyon",
    "homeVehicle": "board",
-   "kind": "kicker",
-   "over": "past BIG FROST's knees",
+   "kind": "gap",
+   "over": "over the chairlift line; BIG FROST far ahead",
    "finale": false,
    "camera": "light",
    "designSpeed": 49,
@@ -50,11 +50,18 @@
    "runoutEndS": 1029.1,
    "legendAirS": 2.7,
    "landmark": {
+    "kind": "chairlift",
+    "u": 0,
+    "moving": true,
+    "s": 837
+   },
+   "hero": {
     "kind": "big-frost",
-    "pose": "board-overhead",
+    "role": "horizon",
+    "vista": true,
     "heightM": 45,
-    "u": -28,
-    "s": 827
+    "u": 0,
+    "s": 1697
    }
   },
   {
@@ -66,7 +73,7 @@
    "border": "canyon>chasm",
    "homeVehicle": "bike",
    "kind": "gap",
-   "over": "a 22 m gap between two rock fins",
+   "over": "a 22 m gap between two rock fins; THE MOUTH far ahead",
    "finale": false,
    "camera": "light",
    "designSpeed": 63,
@@ -99,18 +106,26 @@
     "gapM": 22,
     "u": 0,
     "s": 1637
+   },
+   "hero": {
+    "kind": "mouth-arch",
+    "role": "horizon",
+    "vista": true,
+    "heightM": 40,
+    "u": 0,
+    "s": 2537
    }
   },
   {
    "n": 3,
    "id": "rift-out-lap1",
-   "name": "ICE RING",
+   "name": "THE CRACK",
    "lap": 1,
    "arena": "rift-out",
    "border": "chasm>sunset",
    "homeVehicle": "wing",
-   "kind": "wing-ring",
-   "over": "through a small ice ring, flare onto the runway",
+   "kind": "wing-crack",
+   "over": "down a narrow ice crack and out of the Rift; SUNGATE far ahead",
    "finale": false,
    "camera": "light",
    "designSpeed": 66,
@@ -139,11 +154,18 @@
    "runoutEndS": 2713.1,
    "legendAirS": 2,
    "landmark": {
-    "kind": "ice-ring",
-    "diameterM": 14,
+    "kind": "ice-crack",
+    "widthM": 14,
     "u": 0,
-    "yAboveLip": 4,
-    "s": 2477
+    "s": 2417
+   },
+   "hero": {
+    "kind": "sungate",
+    "role": "horizon",
+    "vista": true,
+    "heightM": 120,
+    "u": 0,
+    "s": 3577
    }
   },
   {
@@ -155,7 +177,7 @@
    "border": "sunset>alpine",
    "homeVehicle": "ski",
    "kind": "kicker",
-   "over": "over the packed grandstands",
+   "over": "over the packed grandstands; THE APEX TOWER on the summit",
    "finale": false,
    "camera": "light",
    "designSpeed": 67,
@@ -188,6 +210,14 @@
     "lengthM": 160,
     "u": 0,
     "s": 3237
+   },
+   "hero": {
+    "kind": "apex-tower",
+    "role": "horizon",
+    "vista": true,
+    "heightM": 60,
+    "u": 0,
+    "s": 4217
    }
   },
   {
@@ -229,7 +259,7 @@
    "legendAirS": 3.4,
    "landmark": {
     "kind": "big-frost",
-    "pose": "board-overhead",
+    "role": "beside",
     "heightM": 45,
     "u": -22,
     "s": 4198.1
@@ -278,18 +308,25 @@
     "u": 0,
     "moving": true,
     "s": 4983.1
+   },
+   "hero": {
+    "kind": "mouth-arch",
+    "role": "ahead",
+    "heightM": 40,
+    "u": 0,
+    "s": 5303.1
    }
   },
   {
    "n": 7,
    "id": "rift-out-lap2",
-   "name": "BRIDGE BOLT",
+   "name": "KEYHOLE",
    "lap": 2,
    "arena": "rift-out",
    "border": "chasm>sunset",
    "homeVehicle": "wing",
-   "kind": "wing-slot",
-   "over": "through the slot of a split, raised ice bridge",
+   "kind": "wing-hole",
+   "over": "through a small hole in an ice fin; LEGEND takes a second, smaller hole",
    "finale": false,
    "camera": "full",
    "designSpeed": 70.5,
@@ -318,10 +355,18 @@
    "runoutEndS": 6153,
    "legendAirS": 2.6,
    "landmark": {
-    "kind": "split-ice-bridge",
-    "slotM": 12,
+    "kind": "ice-fin-hole",
+    "holeM": 8,
+    "legendHoleM": 6,
     "u": 0,
     "s": 5863.1
+   },
+   "hero": {
+    "kind": "sungate",
+    "role": "close",
+    "heightM": 120,
+    "u": 0,
+    "s": 6173.1
    }
   },
   {
@@ -367,18 +412,25 @@
     "yAboveLip": 6,
     "moving": true,
     "s": 6643.1
+   },
+   "hero": {
+    "kind": "apex-tower",
+    "role": "beside",
+    "heightM": 60,
+    "u": 40,
+    "s": 6723.1
    }
   },
   {
    "n": 9,
    "id": "frost-park-lap3",
-   "name": "ARM DROP",
+   "name": "OVER THE GIANT",
    "lap": 3,
    "arena": "frost-park",
    "border": "alpine>canyon",
    "homeVehicle": "board",
-   "kind": "kicker-onto-landmark",
-   "over": "under (or onto) BIG FROST's outstretched arm, drop off its hand",
+   "kind": "kicker-over-landmark",
+   "over": "ROOKIE between BIG FROST's legs, PRO past its shoulder, LEGEND over its head through the board frame",
    "finale": false,
    "camera": "full+",
    "designSpeed": 58,
@@ -408,10 +460,10 @@
    "legendAirS": 4.3,
    "landmark": {
     "kind": "big-frost",
-    "pose": "arm-out",
+    "role": "over",
     "heightM": 45,
-    "u": -18,
-    "s": 7553.7
+    "u": 0,
+    "s": 7578.7
    }
   },
   {
@@ -453,6 +505,7 @@
    "legendAirS": 3.5,
    "landmark": {
     "kind": "mouth-arch",
+    "role": "through",
     "heightM": 40,
     "u": 0,
     "s": 8313.7
@@ -466,8 +519,8 @@
    "arena": "rift-out",
    "border": "chasm>sunset",
    "homeVehicle": "wing",
-   "kind": "wing-ring",
-   "over": "through the giant sun ring, flare onto the runway",
+   "kind": "wing-arch",
+   "over": "through the arch in the ice mountain, with the sun inside it",
    "finale": false,
    "camera": "full+",
    "designSpeed": 75,
@@ -496,11 +549,13 @@
    "runoutEndS": 9613.2,
    "legendAirS": 3.3,
    "landmark": {
-    "kind": "sun-ring",
-    "diameterM": 40,
+    "kind": "sungate",
+    "role": "through",
+    "heightM": 120,
+    "archM": 35,
     "u": 0,
-    "yAboveLip": 10,
-    "s": 9163.7
+    "yAboveLip": -10,
+    "s": 9223.7
    }
   },
   {
@@ -512,7 +567,7 @@
    "border": "sunset>alpine",
    "homeVehicle": "ski",
    "kind": "mega-roll-in",
-   "over": "over the whole stadium; finish line between two helicopters",
+   "over": "from the tower over the whole stadium, through a jet-smoke arch, finish between two helicopters",
    "finale": true,
    "camera": "finale",
    "designSpeed": 76,
@@ -546,10 +601,12 @@
    "runoutEndS": 10526.1,
    "legendAirS": 4.5,
    "landmark": {
-    "kind": "roll-in-tower",
+    "kind": "apex-tower",
+    "role": "from",
     "heightM": 60,
     "u": 0,
     "helicopters": 2,
+    "smokeArchSFromLip": 60,
     "finishArchSFromLip": 90,
     "s": 9855.5
    },
