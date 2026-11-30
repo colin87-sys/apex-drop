@@ -245,12 +245,15 @@ class Alpine(Peaks):
     # sky/params.js alpine: sunAzimuth 30, elevation 11 (keep the peaks low under the sun)
     sun_az = 30.0
     seed = 11
-    specs = ((44000, 0.25, 15, (6.5, 12.5), (0.9, 1.3), -1.5, 0.6, 0.0),
-             (21000, 0.3, 14, (3.5, 8.0), (0.8, 1.2), -2.5, 0.8, 0.0),
+    specs = ((44000, 0.25, 20, (6.5, 12.5), (0.9, 1.3), -1.5, 0.6, 0.0),
+             (21000, 0.3, 16, (3.5, 8.0), (0.8, 1.2), -2.5, 0.8, 0.0),
              (10000, 0.3, 13, (1.5, 4.5), (0.7, 1.0), -4.0, 1.0, 0.25))
 
     def height_scale(self, az):
-        return 1.0 - 0.45 * float(np.exp(-((az - 30.0) / 12.0) ** 2))
+        # low under the sun; a broad high snow massif behind the hero view's centre valley
+        # (az -20..+5) so it rises above WS3's vista instead of two lone shards
+        return (1.0 - 0.45 * float(np.exp(-((az - 30.0) / 12.0) ** 2))) * \
+            (1.0 + 0.4 * float(np.exp(-((az + 8.0) / 13.0) ** 2)))
 
 
 class Chasm(Peaks):

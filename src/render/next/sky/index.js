@@ -172,6 +172,10 @@ export class NextSky {
     this._halfPx = n.halftonePx;
     U.uRays.value.set(Math.round(n.raysCount), n.raysStrength, n.raysLength * DEG, n.raysOverCloud);
     U.uRaysCol.value.copy(c.raysColor);
+    U.uRays2.value.set(n.raysFan > 0.5 ? 1 : 0, n.raysSpread * DEG, n.raysWidth, 0);
+    U.uRaysCol2.value.copy(c.raysColor2);
+    U.uSunWarm.value.set(n.sunWarm, n.sunWarmSize * DEG, 0, 0);
+    U.uSunWarmCol.value.copy(c.sunWarmColor);
     U.uSea.value.set(n.seaAmount, n.seaDepth, n.seaCover, n.seaPuff);
     U.uSeaRows.value.set(n.seaFar, n.seaMid, n.seaNear, n.seaPuffy);
     U.uSeaLit.value.copy(c.seaLit);

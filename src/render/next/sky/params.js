@@ -23,7 +23,7 @@
 
 export const DISPLAY_KEYS = [
   'zenith', 'skyMid', 'horizon', 'horizonSun', 'below', 'sunGlow', 'sunDiscColor', 'sunDiscShade',
-  'raysColor', 'inkColor',
+  'raysColor', 'raysColor2', 'sunWarmColor', 'inkColor',
   'cloudHi', 'cloudLit', 'cloudShade', 'cloudDeep', 'cloudRim',
   'seaLit', 'seaShade', 'seaGap', 'mistColor', 'abyssColor',
   'cardLit', 'cardShade', 'panoMist', 'cirrusTop', 'cirrusUnder',
@@ -56,6 +56,13 @@ export const SKY_DEFAULTS = {
   raysLength: 40, // degrees from the sun
   raysOverCloud: 0.3, // share of the strength over clouds and far ranges
   raysColor: '#ffe9a0',
+  raysFan: 0, // 0: raysCount (3-6) broad uneven shafts falling away from the sun; 1: a full fan
+  raysSpread: 70, // shafts: total angular spread of the bundle, degrees
+  raysWidth: 1.0, // shafts: width scale
+  raysColor2: '#ff8a1a', // fan: the alternate wedge colour
+  sunWarm: 0.0, // warm wash around the sun in the sky gradient (0 off .. 1 full sunWarmColor)
+  sunWarmSize: 12, // its angular size, degrees
+  sunWarmColor: '#ffe6b0',
 
   // Sky gradient (display-referred)
   zenith: '#1d3fb8',
@@ -205,11 +212,11 @@ export const SKY_PARAMS = {
     sunHaloSize: 4.0,
     sunGlow: '#ffd870',
     sunRingDots: 0.0,
-    raysCount: 18,
-    raysStrength: 0.5,
-    raysLength: 42,
+    raysCount: 5,
+    raysStrength: 0.8,
+    raysLength: 40,
     raysOverCloud: 0.1,
-    raysColor: '#ffd050',
+    raysColor: '#ffd860',
     zenith: '#1c3cb4',
     skyMid: '#2f5ed8',
     horizon: '#6a98f0',
@@ -263,6 +270,11 @@ export const SKY_PARAMS = {
     skyBrush: 0.08,
     fogMax: 0.7,
     coronaWide: 0.06,
+    raysSpread: 150,
+    raysWidth: 1.15,
+    sunWarm: 0.6,
+    sunWarmSize: 15,
+    sunWarmColor: '#ffecbc',
   },
   // Canyon: high sun front-left, deep blue sky to bright cyan-blue, big cream cumulus with
   // lavender halftone undersides and wind-streaked bases, gold / orange / plum mesas.
@@ -284,8 +296,8 @@ export const SKY_PARAMS = {
     cloudASquash: 0.7,
     cloudASize: 0.46,
     cloudAHaze: 0.1,
-    cloudBCover: 0.45,
-    cloudBEl: 4,
+    cloudBCover: 0.6,
+    cloudBEl: 6,
     cloudBSpread: 4,
     cloudBCells: 11,
     cloudBSquash: 0.78,
@@ -323,6 +335,10 @@ export const SKY_PARAMS = {
     skyBrush: 0.07,
     cloudFront: 0.6,
     cloudTerminator: -0.05,
+    cloudHalftone: 0.6,
+    sunWarm: 0.35,
+    sunWarmSize: 22,
+    sunWarmColor: '#fff0c8',
   },
   // Ice chasm: low sun upper right, deep blue-violet sky to pink-violet at the horizon, pink and
   // gold lit cumulus with violet halftone shade, a cloud sea of the same puffs, violet abyss.
@@ -346,11 +362,11 @@ export const SKY_PARAMS = {
     sunHaloSize: 3.5,
     sunGlow: '#ffd070',
     sunRingDots: 0.0,
-    raysCount: 16,
-    raysStrength: 0.38,
-    raysLength: 45,
+    raysCount: 5,
+    raysStrength: 0.75,
+    raysLength: 44,
     raysOverCloud: 0.1,
-    raysColor: '#ffc860',
+    raysColor: '#ffcc66',
     zenith: '#2416bc',
     skyMid: '#5a3cd4',
     horizon: '#c26ee0',
@@ -361,18 +377,18 @@ export const SKY_PARAMS = {
     horizonSunPow: 2.0,
     horizonSunHeight: 0.2,
     cloudACover: 1.0,
-    cloudAEl: 3.0,
-    cloudASpread: 2.5,
-    cloudACells: 34,
-    cloudASquash: 0.62,
+    cloudAEl: 6.0,
+    cloudASpread: 2.0,
+    cloudACells: 22,
+    cloudASquash: 0.8,
     cloudASize: 0.5,
     cloudAHaze: 0.05,
-    cloudBCover: 0.6,
+    cloudBCover: 0.85,
     cloudBEl: 7,
     cloudBSpread: 7,
-    cloudBCells: 13,
+    cloudBCells: 11,
     cloudBSquash: 0.7,
-    cloudBSize: 0.44,
+    cloudBSize: 0.48,
     cloudTower: 1.3,
     cloudSculpt: 0.4,
     cloudHi: '#ffe6a6',
@@ -420,6 +436,11 @@ export const SKY_PARAMS = {
     sunDiscDots: 0.0,
     skyBrush: 0.07,
     cloudFront: 0.6,
+    raysSpread: 150,
+    raysWidth: 1.15,
+    sunWarm: 0.55,
+    sunWarmSize: 15,
+    sunWarmColor: '#ffc4a8',
   },
   // Sunset stadium: a huge yellow sun low on the left with orange god-ray wedges and a halftone
   // lower half, orange horizon through hot magenta to deep violet, streaky pink-lit clouds with
@@ -437,11 +458,11 @@ export const SKY_PARAMS = {
     sunHaloSize: 2.0,
     sunGlow: '#ffc23a',
     sunRingDots: 0.6,
-    raysCount: 16,
+    raysCount: 22,
     raysStrength: 0.8,
-    raysLength: 70,
+    raysLength: 48,
     raysOverCloud: 0.1,
-    raysColor: '#ffd24a',
+    raysColor: '#ffdc3c',
     zenith: '#5a1ab8',
     skyMid: '#d8309c',
     horizon: '#ff6a1e',
@@ -458,7 +479,7 @@ export const SKY_PARAMS = {
     cloudASquash: 0.55,
     cloudASize: 0.46,
     cloudAHaze: 0.1,
-    cloudBCover: 0.6,
+    cloudBCover: 0.75,
     cloudBEl: 11,
     cloudBSpread: 14,
     cloudBCells: 16,
@@ -503,6 +524,11 @@ export const SKY_PARAMS = {
     cirrusTop: '#ff7ab4',
     cirrusUnder: '#ffb84a',
     skyBrush: 0.08,
+    raysFan: 1,
+    raysColor2: '#ff8c1e',
+    sunWarm: 0.3,
+    sunWarmSize: 18,
+    sunWarmColor: '#ffb440',
   },
 
 };

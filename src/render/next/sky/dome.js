@@ -65,6 +65,13 @@ export function makeSkyUniforms() {
     // god-ray wedges: x count, y strength, z length (rad), w strength over clouds / ranges
     uRays: v4(14, 0, 0.6, 0.3),
     uRaysCol: col(),
+    // x: mode (0 = a few broad shafts falling away from the sun, 1 = a full radial fan of wedges
+    // alternating uRaysCol / uRaysCol2), y: shaft spread (rad), z: shaft width scale, w: unused
+    uRays2: v4(0, 1.2, 1, 0),
+    uRaysCol2: col(),
+    // warm wash around the sun in the dome gradient: x amount, y angular size (rad)
+    uSunWarm: v4(0, 0.25, 0, 0),
+    uSunWarmCol: col(),
     // x amount, y depth below camera (m), z row cover, w puff radius (m)
     uSea: v4(0, 600, 0.9, 450),
     // rows: x far, y mid, z near distance (m), w puffiness (0 flat haze bands .. 1 round puffs)
@@ -137,6 +144,10 @@ uniform vec4 uCloudFx;
 uniform vec4 uCloudFx2;
 uniform vec4 uRays;
 uniform vec3 uRaysCol;
+uniform vec4 uRays2;
+uniform vec3 uRaysCol2;
+uniform vec4 uSunWarm;
+uniform vec3 uSunWarmCol;
 uniform vec4 uSea;
 uniform vec4 uSeaRows;
 uniform vec4 uSeaShape;
@@ -246,10 +257,13 @@ vec4 cloudBand(float az, float el, float px, vec4 B, vec4 B2, float seed, vec3 h
     vec2 q = vec2(wrapA(az - cAz) * cos(el), (el - baseEl) / B2.x) / hw;
     if (abs(q.x) > 1.35 || q.y > H + 0.5 || q.y < -0.25) continue;
     float lean = (hsh(s + 6.1) - 0.5) * 0.3; // the crown leans to one side
+    // painted turbulence: a gentle domain warp so no lobe edge is a clean arc
+    vec2 qw = q + vec2(0.03 * sin(q.y * 23.0 + s * 3.0) + 0.015 * sin(q.y * 51.0 + s),
+                       0.025 * sin(q.x * 19.0 + s * 2.0) + 0.012 * sin(q.x * 47.0 + s * 5.0));
     // core body (fills the inside; it owns only what no lobe covers)
     vec2 cc = vec2(lean * 0.3, H * 0.4);
     vec2 ab = vec2(0.6, H * 0.38);
-    vec2 dq = (q - cc) / ab;
+    vec2 dq = (qw - cc) / ab;
     float d0 = (length(dq) - 1.0) * min(ab.x, ab.y);
     float sd = d0;
     vec2 ownN = vec2(0.0);
@@ -289,14 +303,19 @@ vec4 cloudBand(float az, float el, float px, vec4 B, vec4 B2, float seed, vec3 h
         c = cc + vec2(cos(a) * (0.38 + 0.1 * h3) + lean * 0.8, sin(a) * H * (0.62 + 0.1 * h3));
       }
       r *= 1.0 - abs(c.x) * 0.1;
-      vec2 e = q - c;
-      float d = length(e) - r;
+      vec2 e = qw - c;
+      float le = length(e);
+      // break the perfect circle: each lobe carries its own ring of small sub-billows
+      // (cauliflower), strongest on the upper side, flat toward the base
+      float bumps = sin(atan(e.y, e.x) * (4.0 + floor(h2 * 4.0)) + h1 * 6.3) * (0.5 + 0.5 * e.y / max(le, 1e-4));
+      float d = le - r * (1.0 + 0.09 * bumps);
       sd = smin(sd, d, 0.025 + 0.02 * h3);
       if (!owned && d < 0.0) { owned = true; ownN = e / r; }
       if (d < nearD) { nearD = d; nearN = e / r; }
     }
     // flattish, gently wavy base; the ends curl up into the skirt billows
-    float yb = 0.015 * sin(q.x * 9.0 + s * 5.0) + 0.02 * sin(q.x * 4.3 + s) + 0.3 * pow(abs(q.x), 3.0);
+    float yb = 0.03 * sin(q.x * 9.0 + s * 5.0) + 0.025 * sin(q.x * 4.3 + s) + 0.018 * sin(q.x * 21.0 + s * 3.0)
+             + 0.3 * pow(abs(q.x), 3.0);
     float cut = yb - q.y;
     float hcut = clamp(0.5 + 0.5 * (cut - sd) / 0.05, 0.0, 1.0);
     sd = mix(sd, cut, hcut) + 0.05 * hcut * (1.0 - hcut);
@@ -363,7 +382,7 @@ vec4 cirrusBand(float az, float el, float px, vec2 g, float aa, float inkScale) 
     float cEl0 = uCirrus.x + (hsh(s0 + 2.3) - 0.5) * 2.0 * uCirrus.y;
     float len0 = cw * uCirrus2.x * (0.55 + 0.6 * hsh(s0 + 3.7));
     float T0 = uCirrus2.y * (0.6 + 0.7 * hsh(s0 + 6.6));
-    float ang = uCirrus2.z * (0.5 + hsh(s0 + 4.1));
+    float ang = uCirrus2.z * (0.5 + hsh(s0 + 4.1)) + (hsh(s0 + 9.4) - 0.5) * 0.3;
     float ca = cos(ang);
     float sa = sin(ang);
     for (int m = 0; m < 2; m++) {
@@ -377,12 +396,15 @@ vec4 cirrusBand(float az, float el, float px, vec2 g, float aa, float inkScale) 
       r += fm * vec2(len0 * (0.25 + 0.2 * hsh(s + 1.0)), T0 * 2.1);
       float u = r.x / len;
       if (abs(u) > 1.0) continue;
-      float bend = len * 0.07 * (u * u - 0.33) * (0.4 + 0.6 * hsh(s + 5.5));
+      float bend = len * 0.1 * (u * u - 0.33) * (hsh(s + 5.5) * 2.0 - 0.7) + len * 0.03 * sin(u * 3.0 + hsh(s + 7.7) * 6.0);
       float v = (r.y - bend) / T;
       // pointed both ends: belly just behind the head (u = -0.45), long tail to u = 1
       float uu = (u + 0.45) / (u < -0.45 ? 0.55 : 1.45);
       float prof = pow(max(1.0 - uu * uu, 0.0), 0.85);
-      float wob = prof * (0.92 + 0.08 * sin(u * 17.0 + hsh(s + 8.1) * 6.0));
+      // feathered brush edge: the outline frays more toward the tail
+      float fray = smoothstep(-0.2, 0.9, u);
+      float wob = prof * (0.9 + 0.1 * sin(u * 17.0 + hsh(s + 8.1) * 6.0)
+                  + fray * (0.18 * sin(u * 43.0 + hsh(s + 3.3) * 9.0) + 0.1 * sin(u * 97.0 + v * 2.0)));
       if (abs(v) > wob + 0.3) continue;
       float pxv = px / T;
       float al = 1.0 - smoothstep(wob - pxv, wob + pxv, abs(v));
@@ -497,23 +519,62 @@ void main() {
 
   // ---- god-ray shafts: additive warm gold wedges of random width and length, soft edged,
   // brightest at the sun and falling off along their length (no hard ends), behind the clouds
+  // ---- warm wash around the sun: the deep blue warms to cream / peach toward the disc
+  if (uSunWarm.x > 0.001) {
+    float sa = acos(clamp(mu, -1.0, 1.0));
+    float ww = exp(-sa / uSunWarm.y);
+    // lighten through the sky's own light sun-side blue first, cream only close in (a straight
+    // blue -> cream mix greys out in the middle)
+    vec3 wc = mix(uSkyHorizonSun * uSkyGlow.w * 1.15, uSunWarmCol * uSkyGlow.w, smoothstep(0.35, 0.85, ww));
+    col = mix(col, wc, uSunWarm.x * smoothstep(0.0, 0.7, ww));
+  }
+
   float rays = 0.0;
   if (uRays.y > 0.001 && front && sang < uRays.z) {
-    float th = atan(ip.y, ip.x) / TAU * uRays.x;
-    float kc = floor(th);
-    float kk = mod(kc, uRays.x);
-    float fr = fract(th) - 0.5 - (hsh(kk + 2.2) - 0.5) * 0.3;
-    float wdt = 0.1 + 0.26 * hsh(kk + 0.7);
-    float waa = px / max(sang, 1e-4) * uRays.x / TAU;
-    float wedge = 1.0 - smoothstep(wdt * 0.55 - waa, wdt + waa, abs(fr));
-    float len = uRays.z * (0.45 + 0.55 * hsh(kk + 5.1));
-    float fall = exp(-3.0 * sang / len) * (1.0 - smoothstep(len * 0.6, len, sang));
-    rays = wedge * fall * smoothstep(R * 0.9, R * 1.6, sang) * step(0.22, hsh(kk + 9.3)) * uRays.y;
-    // near the sun the shafts are solid hot gold; farther out they only LIGHTEN the sky in its
-    // own hue (no translucent gold-over-blue greying)
-    float nearS = exp(-sang / (R * 7.0));
-    col = mix(col, uRaysCol * uSkyGlow.w * (1.0 + 1.5 * nearS), min(rays * (0.25 + 0.75 * nearS), 1.0));
-    col *= 1.0 + rays * 0.9 * (1.0 - nearS);
+    float ang = atan(ip.y, ip.x);
+    float waA = px / max(sang, 1e-4); // one pixel, in radians of angle around the sun
+    float nearS = exp(-sang / (R * 6.0));
+    float start = smoothstep(R * 0.9, R * 1.5, sang);
+    if (uRays2.x < 0.5) {
+      // a FEW broad, uneven warm-gold shafts falling away from the sun (toward the screen centre
+      // and down), each its own width, length and strength, a brighter spine, hard cel edges.
+      // Drawn behind the clouds, so they show through the gaps between them.
+      vec2 sIp = vs.xy / -vs.z;
+      vec2 sdir = normalize(-sIp + vec2(1e-4, 0.0));
+      float a0 = atan(sdir.y, sdir.x);
+      float sh = 0.0;
+      for (int k = 0; k < 6; k++) {
+        float fk = float(k);
+        if (fk >= uRays.x) break;
+        float h1 = hsh(fk * 3.7 + 1.3);
+        float h2 = hsh(fk * 5.3 + 2.9);
+        float h3 = hsh(fk * 7.1 + 0.7);
+        float ak = a0 + uRays2.y * ((fk + 0.5) / uRays.x - 0.5 + (h1 - 0.5) * 0.55 / uRays.x);
+        float wk = mix(0.035, 0.11, h2) * uRays2.z;
+        float da = abs(wrapA(ang - ak));
+        float edge = 1.0 - smoothstep(wk * 0.7 - waA, wk + waA, da);
+        float spine = 1.0 - 0.45 * smoothstep(0.0, wk, da);
+        float lenk = uRays.z * (0.5 + 0.5 * h3);
+        float fall = 1.0 - smoothstep(lenk * 0.25, lenk, sang);
+        sh = min(sh + edge * spine * fall * (0.55 + 0.45 * hsh(fk * 9.7 + 4.0)), 1.0);
+      }
+      rays = sh * start * uRays.y;
+      // hot core next to the disc: the shafts are solid warm gold there, fading to a light
+      // cream-gold glaze over the sky farther out
+      col = mix(col, uRaysCol * uSkyGlow.w * (1.0 + 1.2 * nearS), min(rays * (0.55 + 0.45 * nearS), 1.0));
+    } else {
+      // a FULL radial fan of wedges alternating two warm hues (sunset), uneven widths
+      float th = (ang + 0.07 * sin(ang * 3.0 + 1.0) + 0.04 * sin(ang * 7.0 + 2.0)) / TAU * uRays.x;
+      float pxTh = waA * uRays.x / TAU;
+      float par = clamp(0.5 + sin(PI * th) / (PI * max(pxTh, 1e-4) * 2.0), 0.0, 1.0);
+      float kc = floor(th);
+      float lenk = uRays.z * (0.65 + 0.35 * hsh(mod(kc, uRays.x) + 5.1));
+      float fall = 1.0 - smoothstep(lenk * 0.2, lenk, sang);
+      vec3 wc = mix(uRaysCol2, uRaysCol, par);
+      rays = fall * start * uRays.y;
+      col = mix(col, wc * uSkyGlow.w * (1.0 + 0.6 * nearS), min(rays * mix(0.65, 1.0, par), 1.0));
+      rays *= par;
+    }
   }
 
   // ---- fine halftone glow around the sun: dot density fades smoothly outward (no ring edge)

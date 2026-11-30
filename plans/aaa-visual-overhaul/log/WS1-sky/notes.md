@@ -11,40 +11,12 @@
 
 ## Round 1 (score 4.2): puff-stack clouds with inner ink seams, cone far ranges, wedge rays.
 
-## Round 2 changes
-- FAR RANGES rebuilt (`tools/envgen/skypano.py`, ~25-40 s per biome, numpy only):
-  each of 3 ranges (~10, ~21, ~44 km) is a real 2D heightfield slab rendered from the camera with
-  a voxel-space column renderer (per azimuth column, depth samples near->far, first sample whose
-  elevation reaches the row owns it; NZ=240, SS=2). Peaks = polygonal n-gon cones (flat facets,
-  sharp aretes) + domain-warped ridged detail; mesas = noisy superellipse footprints with tiers
-  and aprons. Normals from the heightfield (box-smoothed so faces stay clean) lit by a painted
-  light from the sun side: 3-band cel (hot gold / white or orange lit, blue-violet or plum
-  shade, deep indigo core). Ink: silhouette (2.2 px), overlap of a near ridge on a farther one
-  (1.4 px), aretes (thin). Forest serration on the near alpine/sunset range.
-  Heights are authored in ELEVATION DEGREES (alpine far range 6.5-12.5 deg) so the peaks rise
-  above WS3's vista in H1 / G-alpine (they were ~3 deg and hidden). Lower near the sun azimuth.
-  Strip EL range now -8..20 deg, 2560x320 (PANO_EL in pano.js must match).
-- CLOUDS (dome.js cloudBand): towering cauliflower cumulus: core body + 7 lobes along the upper
-  arc + 3 crown lobes + 3 rounded base lobes (LQ: 5+1+2). Front-to-back ownership (base, arc,
-  crown, core) gives each lobe its own sphere normal, so the cel terminator follows the lobes;
-  NO inner ink seams any more. Ink only on the outer silhouette, tapered by facing (1.4x on the
-  shaded underside, 0.35x on lit tops). Painted lit gradient (gold -> cream + hard highlight),
-  shade lilac -> blue-violet by height, GRADED halftone (dot size grows continuously from the lit
-  side of the terminator to merged in the core). Rim wider/hotter near the sun (sunNear).
-  Pancake tails (cloudTail) removed from the shader (param kept, unused).
-- CIRRUS (new, dome.js cirrusBand, params cirrus*): swept tapered brush strokes, 7 dry-brush
-  bristles each ending at its own length (feathered tails, gaps toward the tail), wobbling edge,
-  lit top / lilac or hot-orange underside with a few dots, thin ink lick under the head. Canyon
-  (cover 0.85) and sunset (0.75); off for alpine/chasm (thin ones read as lens scratches).
-- SUN / RAYS: rays are additive gold shafts with exp falloff from the sun (brightest at source,
-  extra boost near the disc for bloom), soft edges, still behind clouds (faint over them).
-  Halo is exponential (no circular edge); halo dots finer (g*1.6) with exponential density.
-  apexDots now fades the tiniest dots (smoothstep(0.01,0.08,dens)) so dot fields never stop at a
-  hard density circle (shared by clouds, pano, cards).
-- PALETTE: sunset sky raised (violet #5a1ab8 zenith, magenta #d8309c mid at sin 0.2, orange
-  horizon reaching up with horizonSharp 4, sun-side warmth to sin 0.45). Canyon haze: below
-  #b48ac0 (pink, the milky wash) -> #7c78e0 blue-violet, fogDensity 0.0005 -> 0.00025, inscatter
-  0.05. panoHaze 0.07 alpine/canyon. Gold ray colours (#ffc94a).
+## Round 2 (score 4.5): far ranges rebuilt in skypano.py as 3 real heightfield slabs (~10/21/44 km)
+  rendered per azimuth column (voxel-space, NZ=240, SS=2), polygonal cones + ridged detail, mesas
+  as superellipse tiers; 3-band cel light from the sun side, ink on silhouettes/overlaps/aretes.
+  Heights authored in ELEVATION DEGREES; strip EL -8..20, 2560x320 (PANO_EL in pano.js must match).
+  Clouds: front-to-back lobe ownership (own normal per lobe), ink only on the outer silhouette,
+  tapered by facing; graded halftone. apexDots fades the tiniest dots (no density circle).
 
 ## Round 2 score 4.5. Round 3 changes
 - CLOUDS (dome.js cloudBand/celCloud, r2-3): 15 lobes (LQ 9) in 3 size classes: 4 big skirt
@@ -75,6 +47,28 @@
   Band A = a horizon bank (cover 1, el 3) behind the peaks. cloudFront .6 so backlit clouds keep
   pink-gold tops. Canyon clouds: terminator -0.05, topBias 1.1 (were mostly shade).
 
+## Round 3 score 4.6. Round 4 changes (merged ws2/ws3/ws4 best first)
+- RAYS (r3-3/r3-13, dome.js uRays2/uRaysCol2): two modes. raysFan 0 (alpine/chasm): raysCount
+  (5) broad uneven shafts, each its own angle jitter, width (0.035-0.11 rad), length, strength,
+  brighter spine, soft-cel edges, summed; the bundle points from the sun toward the SCREEN CENTRE
+  (sdir = -sunIp) with raysSpread 150 deg, so a low sun behind WS3's hump still throws some up-left
+  shafts. Solid gold near the disc, light gold glaze farther out, behind the clouds (show through
+  gaps). raysFan 1 (sunset): full radial fan of 22 wedges alternating raysColor/raysColor2,
+  AA'd parity via sin(PI*th)/(PI*pxTh), widths warped by low sin terms, fades with length.
+- SUN WARM WASH (r3-14, uSunWarm/uSunWarmCol, params sunWarm/Size/Color): in the dome only (not
+  apexSkyBase, so WS3's vista haze is unchanged). Lightens through the sky's horizonSun colour
+  first, cream only near the disc: a straight blue->cream mix greyed to lavender mid-way.
+- CLOUDS (r3-6): domain warp (qw) on lobe + core distances, each lobe gets a ring of 4-7
+  sub-billow bumps (angle sin, upper side only) -> cauliflower edges instead of perfect circles;
+  wavier base (3 sin terms). Canyon cloudHalftone 0.6, canyon band B el 4->6, cover .6.
+- CIRRUS (r3-10): per-stroke slant jitter +-8.6 deg, bend sign varies + S-curve, frayed outline
+  toward the tail.
+- CHASM (r3-5): band A raised to a bank at el 6 (cells 22, squash .8) so a pink cumulus deck shows
+  above the vista ridges; band B cover .85, cells 11, size .48 -> cloud mass around the sun.
+- SUNSET: band B cover .75.
+- PANO alpine (r3-1/r3-9): far range 20 peaks, mid 16; height_scale x1.4 around az -8 (+-13):
+  a broad snow massif now rises above the vista in the H1/G-alpine-b centre valley.
+
 ## Not mine but visible (tell the lead / owners)
 - The smooth lavender/blue cones and humps in H1 right, G-alpine-b, the chasm pyramid and the
   milky pink canyon mid-distance are WS3's terrain/vista.js (its own layer haze uVLayer + palette),
@@ -92,6 +86,10 @@
   blue = grey-lavender wash.
 
 ## Next
+- r3-1 hump (H1 right half / G-alpine-b right) and r3-4 Voronoi crackle / r3-7 rim on far terrain
+  are WS3's vista.js meshes, not the pano: lead should route them to WS3. They hide the alpine
+  sun shafts in H1 (shafts point away from the sun; everything down-left of it is hump).
+- Clouds: core ellipse still shows a smooth flank on some; shading could use a noise tap.
 - The hero crops are dominated by WS3's vista humps (H1 right half, G-alpine-b walls, chasm
   pyramid, sunset right cone) and the canyon mid-distance wash (vista soft shading + olive veg
   band): the critic keeps scoring them against WS1. Lead should route r2-1/r2-2 to WS3.
