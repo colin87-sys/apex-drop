@@ -513,3 +513,40 @@ export const WING_V2 = {
   vyMin: -26,
   vyMax: 20,
 };
+
+// ---------------------------------------------------------------------------
+// BALANCE v2 (behind the `balance=2` toggle). See plans/vehicle-balance/PLAN.md.
+// Applies to the player and the bots alike (one speed formula, src/sim/pace.js).
+// ---------------------------------------------------------------------------
+export const BALANCE_V2 = {
+  // Terrain synergy per biome instead of per surface, so the park belongs to the board and the Super-G to the ski
+  synergy: {
+    alpine: { board: 1.2, ski: 1.0, bike: 0.78, wing: 0.94 },
+    canyon: { board: 0.74, ski: 0.74, bike: 1.24, wing: 0.96 },
+    chasm: { board: 0.98, ski: 1.1, bike: 0.8, wing: 1.26 },
+    sunset: { board: 1.0, ski: 1.18, bike: 0.78, wing: 0.94 },
+  },
+  // Board: closer to the ski on open snow (it was 25% slower cruising and 17% slower on Nitro)
+  // Board: freestyle king again (on the same jump the ski used to spin further: 720 vs 540)
+  vehicles: {
+    board: { baseTopSpeed: 48, boostTopSpeed: 72, spinRate: 630, flipRate: 540 },
+    ski: { spinRate: 520, flipRate: 470 },
+  },
+  // Nitro adds a fixed delta on top of your terrain speed (it used to ignore terrain, so the wrong vehicle on Nitro
+  // was as fast as the right one)
+  boostOverTerrain: true,
+  // APEX: one meter, filled about 2-3 times in a strong 2-minute race (it used to fill every ~4 s)
+  apexFillMul: 0.1,
+  apexOffTerrainMul: 0.5, // fill rate when you're not on a vehicle that suits the biome
+  // APEX perk: while it burns, the signature moves of the vehicle you're on pay x3 (instead of x2) and each one
+  // extends the burn a little. The perk follows your current vehicle, so swapping mid-APEX is fine.
+  signature: {
+    board: ['rail', 'trick', 'butter', 'star'],
+    ski: ['gate', 'carve', 'pop'],
+    bike: ['smash', 'pump', 'wheelie'],
+    wing: ['ring', 'sky', 'flare', 'prox'],
+  },
+  perkScoreMul: 1.5, // on top of APEX x2 -> x3
+  perkExtendT: 0.6, // s of APEX added per signature move
+  perkExtendMax: 5, // s at most per APEX
+};

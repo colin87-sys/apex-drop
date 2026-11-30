@@ -1786,7 +1786,15 @@ export class RiderRig {
       let manualPitch = 0;
       let manualRoll = 0;
       let manualYaw = 0;
-      if (game.manualing) {
+      // v2 MTB wheelie: pops up over ~0.15 s to a clear ~45 degrees and pivots on the rear tyre
+      const wheelieOn = v2 && isBike && game.manualing;
+      this._wheelieK = Math.max(0, Math.min(1, (this._wheelieK || 0) + (wheelieOn ? 7 : -5) * (dt || 0.016)));
+      if (v2 && isBike && this._wheelieK > 0) {
+        const sway = Math.sin(game.time * 7);
+        const k = this._wheelieK * (2 - this._wheelieK); // ease out
+        manualPitch = (0.78 + sway * 0.05) * k;
+        manualRoll = sway * 0.05 * k;
+      } else if (game.manualing) {
         const sway = Math.sin(game.time * 10);
         if (isBike) {
           manualPitch = 0.44 + sway * 0.04;
@@ -1804,6 +1812,17 @@ export class RiderRig {
         }
       }
       this.rotPivot.rotation.set(slopePitch + manualPitch, carveYaw + manualYaw, carveRoll + manualRoll);
+      if (v2 && isBike && manualPitch !== 0) {
+        // keep the rear tyre on the snow: rotate about the rear contact patch instead of the bike's middle
+        const c = (this._wheelieC ||= new THREE.Vector3());
+        const e0 = (this._wheelieE ||= new THREE.Euler());
+        e0.set(slopePitch, carveYaw + manualYaw, carveRoll + manualRoll);
+        const a = c.set(0, 0, 0.6).applyEuler(e0).clone();
+        const b = c.set(0, 0, 0.6).applyEuler(this.rotPivot.rotation);
+        this.rotPivot.position.copy(a.sub(b));
+      } else {
+        this.rotPivot.position.set(0, 0, 0);
+      }
     }
 
     // Drive modular Blender .glb rig with smooth athletic posture, vehicle seating & lobby breathing
