@@ -75,23 +75,33 @@ export function pickInitialTier(search, isMobile) {
 }
 
 /**
- * Watches frame time in one-second windows. With hysteresis it first lowers the resolution
- * scale (1.0 down to 0.6), then sheds features in SHED_ORDER, then drops a tier. It recovers in
- * the reverse order when there is sustained headroom.
+ * Watches the frame interval in one-second windows and keeps the frame rate at the display's
+ * refresh. With vsync the interval sits at the refresh period (16.7 ms at 60 Hz) however much
+ * headroom there is, so "slow" means dropped frames: p90 well above the refresh period (estimated
+ * from the fastest steady window, 16.7 ms until one is seen), or three or more frames over
+ * 100 ms in a window. When frames drop it first lowers the resolution scale
+ * (1.0 down to 0.6), then sheds features in SHED_ORDER, then drops a tier (after three overloaded
+ * windows in a row, since a tier change recompiles shaders). Vsync hides headroom, so recovery
+ * probes: after a calm stretch it steps back up once; if that drops frames within two windows it
+ * steps back down and waits twice as long before the next probe (up to a minute).
  */
 export class AutoScaler {
-  constructor({ tier, forced = false, targetMs = 10.0, enabled = true, onChange = () => {} }) {
+  constructor({ tier, forced = false, enabled = true, onChange = () => {} }) {
     this.tierId = tier;
     this.forced = forced;
     this.enabled = enabled;
-    this.targetMs = targetMs; // ~60% of the 16.7 ms frame
     this.onChange = onChange;
     this.resScale = 1.0;
     this.shed = new Set();
+    this.refreshMs = 16.7;
     this._acc = 0;
-    this._frames = 0;
     this._samples = [];
+    this._long = 0;
     this._calm = 0;
+    this._hot = 0;
+    this._settle = 2; // windows to ignore after a change (shader compiles, target reallocation)
+    this._probeWait = 5; // calm windows before an upward probe
+    this._probe = null; // { windows } while an upward step is on trial
   }
 
   get tier() {
@@ -105,51 +115,94 @@ export class AutoScaler {
     return t[name];
   }
 
-  /** frameMs = CPU+GPU-bound frame interval measured by the caller. */
-  sample(frameMs, dt) {
-    if (!this.enabled) return;
-    this._samples.push(frameMs);
-    this._acc += dt;
-    if (this._acc < 1.0) return;
-    const s = this._samples.sort((a, b) => a - b);
-    const p90 = s[Math.min(s.length - 1, Math.floor(s.length * 0.9))];
-    this._samples.length = 0;
-    this._acc = 0;
-    let changed = false;
-    if (p90 > this.targetMs * 1.25) {
-      this._calm = 0;
-      if (this.resScale > 0.6) {
-        this.resScale = Math.max(0.6, this.resScale - 0.1);
-        changed = true;
-      } else {
-        const next = SHED_ORDER.find((f) => !this.shed.has(f));
-        if (next) {
-          this.shed.add(next);
-          changed = true;
-        } else if (!this.forced) {
-          const i = ORDER.indexOf(this.tierId);
-          if (i < ORDER.length - 1) {
-            this.tierId = ORDER[i + 1];
-            this.shed.clear();
-            this.resScale = 0.85;
-            changed = true;
-          }
-        }
-      }
-    } else if (p90 < this.targetMs * 0.7) {
-      this._calm++;
-      if (this._calm >= 3) {
-        this._calm = 0;
-        if (this.shed.size) {
-          const last = [...this.shed].pop();
-          this.shed.delete(last);
-          changed = true;
-        } else if (this.resScale < 1.0) {
-          this.resScale = Math.min(1.0, this.resScale + 0.05);
-          changed = true;
-        }
+  _down() {
+    if (this.resScale > 0.6) {
+      this.resScale = Math.max(0.6, +(this.resScale - 0.1).toFixed(2));
+      return true;
+    }
+    const next = SHED_ORDER.find((f) => !this.shed.has(f));
+    if (next) {
+      this.shed.add(next);
+      return true;
+    }
+    if (!this.forced && this._hot >= 3) {
+      const i = ORDER.indexOf(this.tierId);
+      if (i < ORDER.length - 1) {
+        this.tierId = ORDER[i + 1];
+        this.shed.clear();
+        this.resScale = 0.85;
+        return true;
       }
     }
-    if (changed) this.onChange(this);
+    return false;
+  }
+
+  _up() {
+    if (this.shed.size) {
+      this.shed.delete([...this.shed].pop());
+      return true;
+    }
+    if (this.resScale < 1.0) {
+      this.resScale = Math.min(1.0, +(this.resScale + 0.05).toFixed(2));
+      return true;
+    }
+    return false;
+  }
+
+  /** frameMs = interval since the previous frame, measured by the caller. */
+  sample(frameMs, dt) {
+    if (!this.enabled) return;
+    if (frameMs > 1000) return; // tab hidden or a breakpoint: not a frame-rate signal
+    if (frameMs > 100) {
+      // one long frame is a GC or compile pause; several in a window are a device that's too slow
+      this._long++;
+    } else {
+      this._samples.push(frameMs);
+    }
+    this._acc += Math.min(dt, 0.25);
+    if (this._acc < 1.0) return;
+    const s = this._samples.sort((a, b) => a - b);
+    const n = s.length;
+    const p10 = n ? s[Math.floor(n * 0.1)] : 0;
+    const p90 = n ? s[Math.min(n - 1, Math.floor(n * 0.9))] : Infinity;
+    const long = this._long;
+    this._samples.length = 0;
+    this._long = 0;
+    this._acc = 0;
+    // refresh period: the fastest steady window seen so far (p90 within 15% of p10). Only steady
+    // windows count, and the estimate only goes down, so sustained dropped frames (every other
+    // refresh at 33 ms) are never learned as the display rate.
+    if (n >= 20 && !long && p90 <= p10 * 1.15) this.refreshMs = Math.max(6.5, Math.min(this.refreshMs, p10));
+    if (this._settle > 0) {
+      this._settle--;
+      return;
+    }
+    const hot = p90 > this.refreshMs * 1.4 || long >= 3;
+    let changed = false;
+    if (hot) {
+      this._calm = 0;
+      this._hot++;
+      if (this._probe) {
+        // the last upward step cost frames: undo it and back off
+        this._probe = null;
+        this._probeWait = Math.min(60, this._probeWait * 2);
+      }
+      changed = this._down();
+    } else {
+      this._hot = 0;
+      if (this._probe && ++this._probe.windows >= 2) {
+        this._probe = null; // the step held
+        this._probeWait = Math.max(5, Math.round(this._probeWait * 0.75));
+      }
+      if (!this._probe && ++this._calm >= this._probeWait) {
+        this._calm = 0;
+        changed = this._up();
+        if (changed) this._probe = { windows: 0 };
+      }
+    }
+    if (changed) {
+      this._settle = 1;
+      this.onChange(this);
+    }
   }
 }

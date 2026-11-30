@@ -1,68 +1,79 @@
 # WS6-canyon notes (builder memory between rounds)
 
-## Approach (round 1)
+## Approach
 - Files: `src/render/next/biomes/canyon.js` (kit: streaming, layers, material),
-  `biomes/canyon/mesh.js` (flat-faceted MeshBuilder, convex solids via three's ConvexHull,
-  `sprayDecal` = decal grid PROJECTED onto convex solids along a spray direction, wraps facets),
-  `biomes/canyon/props.js` (prop builders), `biomes/canyon/scatter.js` (deterministic 40 m
-  chunks, layout, set pieces). Test: `tests/ws6-canyon.test.mjs`.
-- No textures of our own: vertex colour (painted gradient light top -> deep foot, lighter
-  up-facing facets, per-facet value jitter, hard tier bands) + the shared course graffiti atlas
-  (`course/atlas.js`, cells CROWN/XMARK/STAR/ARROW/BOLT/CHEVRON2/DRIPS/SPLAT/WILD/stickers).
-  Toon cel, plum halftone shade, rim, ink all come free from the shared pipeline.
-- Draws: ONE `course/layer.js` MergedLayer ring for the whole kit (1 main draw) + one
-  shadow-only ring (SHADOW_ONLY_LAYER, 1 draw per cascade: high 3, medium 2, low 0).
-  Material: makeMaterial('standard', vertexColors, map = course atlas, alphaTest 0.5).
-- Streaming: chunks [s-behind, s+ahead] (high 560 ahead / medium 460 / low 320), built by a
-  core/assets sliceJob, one prop per generator step (warm worst step ~1.3 ms in node).
-  setTerrain() starts building around `-ctx.camera.position.z` so shot staging's settle()
-  includes the kit (the kit module loads during whenReady, before any update()).
-- Placement uses WS3's `HeightModel` (own instance) so props sit on the drawn flanks.
-  Corridor rule: nothing taller than ~1.5 m inside |u| < 20.6 (MIN_U); flowers from 19.5;
-  WS4 crates at 17.4, gantry pillars at 19.2. The test checks every vertex (only the arch
-  lintel may cross |u| < 18.4, and only > 14 m up).
-- Layout: left = red-rock wall: trail-edge rocks, flowers, shrubs, cacti, tagged boulders
-  (rust/ochre/plum), banded cliff modules (irregular chamfered slabs, cream band tier, tags,
-  drips), hoodoo spires. Right = shoulder only low props (rocks, shrubs, cacti, flowers,
-  ranch fence with stickers near the rim), hoodoos rising from the canyon floor below the
-  rim (tops 10-35 m under the edge), banded mesas across the river. View into the drop open.
-- Set pieces: rock arch at canyon local 372 (s=1212 first cycle) set DIAGONALLY
-  (right leg at s-6 / u=+25.8, left leg s+10 / u=-28.2, lintel crown underside 22 m above
-  the track), 5 voussoir blocks + stacked prism legs; pink bolt, cream chevrons, yellow drips
-  on the lintel; crown + star on the left leg, crown + arrow on the right leg. Hero tagged
-  rock stacks at arch-34 and arch-62 on the left. Water towers at local 192 (left) and 702
-  (right, u=25.4; G-canyon-c sees it) with pink crown + cyan splat.
-- Lighting facts that drive design: cel KEY comes from behind-left (lighting/params KEY
-  az 105, elev 26), NOT from the visible sun. So left-flank faces turned to the trail are in
-  shade -> their tags face (0.5, 0.2, 0.84) (toward riders); right-flank tags face the trail.
-  Arch was turned so its front faces the key (lit). Big props on the left cast long shadows
-  over the trail and killed the sunlit orange trail -> only small props (boulders > 1.5 m,
-  one fence segment per run, towers) cast; blocks, spires, arch do NOT cast.
+  `biomes/canyon/mesh.js` (flat-faceted MeshBuilder + `bend`, convex solids via ConvexHull,
+  `sprayDecal` = atlas decal grid PROJECTED onto convex solids), `biomes/canyon/props.js`
+  (prop builders), `biomes/canyon/scatter.js` (deterministic 40 m chunks, layout, set pieces).
+  Test: `tests/ws6-canyon.test.mjs`.
+- No textures of our own: vertex colour + the shared course atlas (`course/atlas.js`).
+- Draws: ONE MergedLayer ring (1 main draw) + one shadow-only ring (1 per cascade, none on low).
+- Streaming: chunks [s-behind, s+ahead] (high 560 / medium 460 / low 320) via core/assets
+  sliceJob, one prop per generator step.
+- Corridor: nothing taller than ~1.5 m inside |u| < 20.6 except the arch; test bands:
+  |u|<18.4 only > 14 m up (arch), 18.4-20 < 2 m. Track centre drifts ~0.12 m/m in x near the
+  arch, so leg positions need margin (uR 32.5).
 
-## Numbers (round 1, budget gate passed)
-- Scenery category: high 1 main + 3 shadow, ~52k tris; medium 1 + 2, ~42k; low 1 + 0, ~15k.
-- Whole canyon (21 chunks) high ~75k tris; worst chunk ~5.1k tris / 13.5k verts.
-- Gated totals after kit (final r1): high 57-63/200 calls, max 586k; medium 47-53/140,
-  max 495k/700k; low 31-37/100, max 303k/350k. Baseline before kit: high 53-59, medium
-  44-50, low 30-36 calls.
+## Lighting facts
+- Cel KEY (lighting/params az 105, elev 26, canyon sun on the left) = world dir about
+  (-0.87, 0.44, 0.23): faces turned to the trail on the LEFT flank and faces toward the chase
+  camera from the left are in shade. Faces toward +z (riders) are weakly lit.
+- r3: `MeshBuilder.bend(dir, k)` used ONLY on the hero stacks (HERO_BEND, k 1.2) so their
+  camera faces are lit. r2 bent everything and scored lower (not proven causal).
+
+## Round 3 (reverted r2 8b40551 -> r1 cd8a21c, then rebuilt on top)
+- Reason for revert: r2's arch at s~1205 was flat shards cropped at the frame top; its left
+  wall read as stacked cubes. r1's base was cleaner. r2 code kept in my scratch only; agave +
+  bend were re-ported.
+- NEW ARCH (biggest change): ARCH_LOCAL 410 (s=1250, ~82 m ahead of H2), legs u -34 / +32.5,
+  crown underside 33 m above track, thick 11, depth 12. `rockArch` = chunky chamfered WEDGE
+  voussoirs along a squared semi-arch centre line (pow(sin, 0.42)), N ~ arc/10.5 stones,
+  overlap 6%, random in/out shift. Whole silhouette sits upper-middle of H2 (crown y~25,
+  feet behind the gantry signs) and frames the vanishing point; in G-canyon-b it is a
+  complete inked arch. Paint: radial gradient (plum toward the opening, light toward sky),
+  cream band stones at k=1 and N-2, CYAN RIM inlay strip along the outer edge of every
+  front face (reads as the key art's sky-side rim; a chamfer-only cyan was invisible from
+  below). Graffiti relative to the crown stone (highest centre): pink bolt on crown-left,
+  cream chevrons + yellow drips on the right shoulder, cream crown + orange X on the left
+  leg, yellow crown + pink arrow on the right leg; zig-zag cracks + plum grunge on others.
+- `rockCol` (all rocks): gradCol + cream top planes (n.y>0.42), deep plum undersides, plum
+  cast on faces turned from the key, optional lilac haze (far mesas 0.18-0.6 by distance,
+  canyon hoodoos 0.12).
+- `crack` = atlas ZIGZAG tinted near-black plum, long + thin (w*1.3 x w*0.2), mostly running
+  down the face (short fat ones looked like bats). `grunge` = SPLAT in plum.
+- Cliff modules: slabs tilted (pitch/roll +-0.11, yaw jitter 0.8) to break the grid, cracks
+  on ~half the tiers, placed at 7 + size*0.95 (tilt pushed slabs into the lip band).
+- `heroStack`: base rust slab, cream band slab, red slab, ochre cap, crown + orange X + drips
+  + cracks + grunge; HERO at canyon local 358 (u -29, fills H2 top-left), 300, 560 (low: first
+  only), agave + rocks at the foot.
+- `agave` (ported from r2): blade wedges; on shoulders (3.5 left / 2.5 right per chunk, r 1.3-2.2,
+  20% yucca on the left), next to 55% of trail-edge rocks, at arch feet and hero feet.
+
+## Numbers (round 3, gate passed)
+- Gated: high 63-70/200 calls, max 647k/1500k; medium 53-59/140, max 524k/700k;
+  low 34-42/100, max 312k/350k. Kit ring tris (node): high ~72-79k, medium ~60k, low ~24k.
+- Worst chunk (the arch chunk): ~5.6k medium, ~4.3k low (test caps 8000/6500/5000).
+
+## Tools
+- Projection helper (rebuild if lost): PerspectiveCamera(60, 1672/941) at H2 camera
+  (31.214, -295.048, -1163.496) looking at T.toDeckWorld(1186, -1.5, 0) + 1 up; project
+  (T.centerX(s)+u, hm.heightAt(s,u)+h, -s). H2 ground lip u=-18 leaves the frame at y~316 on
+  the left: the crops cliff_vegetation [0,400,360,860] and foreground_rocks_flowers
+  [0,560,420,941] (crops.json at plans/.../targets/crops.json, NOT the photoreal one) are lane
+  + WS4 crates + fx dust in H2; nothing of mine can legally go there.
+- compare: `npm run compare -- --target target_mtb_canyon --ours <png> --out <dir> --crops ..`
+
+## Not mine (checked)
+- Dust balls (fx/), striped cone in G-c and blue mound (WS4 course), trail plane + horizon
+  wall (WS3), crystal spires at the vanishing point / G-c (WS7 chasm kit at s>=1680), gantry.
 
 ## Tried / did not work
-- Arch spanning straight across at s=1222/1212 with 21 m clearance and thick 9 m blocks:
-  from H2 it read as a giant red roof over the WS4 gantry; lintel shadow put the whole
-  foreground in plum shade. Slimmer lintel (5.6 m), 22 m crown, diagonal + no shadow is
-  better but in H2 the lintel still fills the top band and the legs hide behind WS4's gantry
-  pillars / crates. H2's composition is dominated by the fork gantry at s=1194.
-- Arch before the gantry (s~1185) is impossible: at 20-25 m the lintel is above the frame
-  and the legs are off-screen.
+- r1: arch straight across at 21-22 m clearance (red roof over the gantry); r2: arch at
+  s~1205 (lintel cut by the frame top, shards). Arch must be >= ~80 m ahead of H2.
+- Chamfer-only cyan rim: too thin seen from below.
 
-## Next (round 2 ideas)
-- Read the critic's defects first. Likely: arch still reads as a slab -> add a visible
-  opening/underside (plum halftone underside, more curvature, legs visible above crates),
-  cream band across the left leg like the target; consider halftone-friendly colour split.
-- Cliff modules: more strata lines (thin cream / plum bands), crack ink grooves, lighter
-  top planes; more spires/mesas silhouettes on the left skyline (target has mesa tops).
-- Shrubs read as small lime scraps on the plum wall; bigger, spikier, darker olive base.
-- Tags in shade on left-flank props are darkened by the toon shade; consider a small own
-  hook (like course 'courseShade') to keep decal paint saturated in shade.
-- Medium has ~210k tris headroom, low ~50k: room for denser trail-edge dressing.
-- Temporal: chunks pop in at 560 m ahead (high); check T-canyon for popping.
+## Next
+- Left arch leg is hidden behind the yellow sign / left gantry pillar in H2; try uL -40.
+- Left flank modules in G-a/G-c are mostly plum shade; maybe a mild bend (0.4) on left props.
+- Far buttes: check visibility; a lilac silhouette layer beyond WS3's wall may help r2-7.
+- Water tower / fence: not reviewed this round.

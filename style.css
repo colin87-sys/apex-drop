@@ -784,6 +784,15 @@ body,
   box-shadow: 0 8px 24px rgba(255, 46, 99, 0.45), 0 0 16px rgba(255, 196, 0, 0.4);
 }
 
+.apx-trick-pill.note {
+  padding-left: 10px;
+  background: rgba(9, 17, 32, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-left: 3px solid var(--note-col, var(--gold));
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  text-shadow: none;
+}
+
 .apx-trick-pill.fade-out {
   opacity: 0;
   transform: translateX(18px) scale(0.95);
