@@ -17,7 +17,7 @@ import { flyToTouchdown, gravityAccel, solveLaunchVy, descentDeg } from './air.j
 import { ACTS_PHASE1, BEAT_INTENSITY, BIOME_DESIGN, BOUNDARY_GRADE, JUMP_SIZES } from './grammar.js';
 import {
   BOSS_FINALE_WINDUP_S, BOSS_GAPS, BOSS_KICKER, BOSS_LANDMARKS, bossLipHeight, BOSS_NAMES, BOSS_SIZES, BOSS_WINDUP_S,
-  bossNumber, bossPerchExtra, bossTierNames, bossTierTargets, isFinale,
+  bossNumber, bossPerchExtra, bossTierNames, bossTierTargets, BOSS_RUN_S, isFinale,
 } from './boss.js';
 
 export const LAP_LENGTH = TRACK.biomeLength * BIOMES.length;
@@ -236,6 +236,7 @@ function realiseBiome(seed, lap, b, biome, design, s0, template, actId, boss = f
   ctx.len = len;
   ctx.actId = actId;
   ctx.bossN = boss ? bossNumber(lap, b) : 0;
+  ctx.bossMode = !!boss;
   try {
     ctx.realiseAct(template, actId);
   } catch (err) {
@@ -511,6 +512,8 @@ class BiomeCtx {
     }
     if (this.cursor < end) this.hold(end - this.cursor, 0);
     if (this.cursor > end + 1e-6) throw new Error(`planner: ${this.id} act overran its biome by ${(this.cursor - end).toFixed(1)} m`);
+    // Boss build: fill the empty stretches of the act with the biome's features (meter builders)
+    if (this.bossMode && this.id !== 'chasm') this.dressGaps(this.s0 + EDGE_BLEND + 12, end - 26);
     if (this.bossN) {
       // The boss run-in starts clean: a chained piece that hangs past the act's end is dropped
       const cut = end - 4;
@@ -524,11 +527,135 @@ class BiomeCtx {
         }
       }
       this.end = this.s0 + len - EDGE_BLEND;
+      // The meter run: a dense stretch of the biome's features into the boss windup
+      const run = BOSS_RUN_S * this.v();
+      const r0 = this.cursor;
+      this.hold(run, this.design.calmGradeOff * 0.3);
+      this.dressGaps(r0 + 4, this.cursor - 0.7 * this.v(), [0.22, 0.4]);
+      this.segment('MeterRun', r0, this.cursor, null);
+      const bs = this.cursor;
       this.pBoss(this.end);
-      this.segment('Boss', end, this.cursor, null);
+      this.segment('Boss', bs, this.cursor, null);
     }
     this.blend(EDGE_BLEND);
     this.anchor(`act${variantIdx}`, 'act', this.s0, 0, len);
+  }
+
+  // ---------- feature dressing (boss build) ----------
+  /**
+   * The boss build's course must never feel like "ramp, land, ramp" (the person, 2026-11-30): the
+   * features are what build the APEX meter for the boss. After the act is laid out this finds every
+   * stretch of ground with nothing on it (between s0 and s1, clear of every jump's run-in, flight
+   * and landing, every feature's exit and every windup) longer than about a second of riding, and
+   * fills it with the biome's own kit: slalom gates, rails and boxes, butter and turbo pads, crate
+   * rows, wallrides, rollers and side hits, never the same kind twice in a row. Nothing goes where a
+   * jump or a kicker lands. It uses its own random stream, so the act itself is unchanged.
+   */
+  dressGaps(s0, s1, gapK = [0.35, 0.6]) {
+    const v = this.v();
+    const busy = [];
+    const add = (a, b) => busy.push([a, b]);
+    const o = this.out;
+    for (const f of o.features) {
+      const after = f.type === 'kicker' ? 70 : f.type === 'rings' ? 24 : 14;
+      add(f.s - 8, f.sEnd + after);
+    }
+    for (const k of o.miniKickers) add(k.s - 6, k.s + (k.length || 9) + (k.roller ? 14 : k.hero ? 34 : 26));
+    for (const p of o.pads) add(p.s - 5, p.s + p.length + 5);
+    for (const g of o.slalomGates) add(g.s - 10, g.s + 12);
+    for (const j of o.jumps) add(j.rampS - 30, j.exitS + 8);
+    for (const w of o.bowls) add(w.s - 34, w.exitS + 8);
+    for (const c of o.speedChecks) add(c.s - 4, c.sEnd);
+    for (const g of o.segments) if (g.kind === 'windup' || g.kind === 'runin' || g.kind === 'fork') add(g.s0 - 4, g.s1 + 4);
+    for (const h of o.obstacles) if (Math.abs(h.u) < 11) add(h.s - 6, h.s + 6);
+    busy.sort((a, b) => a[0] - b[0]);
+    const free = [];
+    let at = s0;
+    for (const [a, b] of busy) {
+      if (a > at) free.push([at, Math.min(a, s1)]);
+      at = Math.max(at, b);
+      if (at >= s1) break;
+    }
+    if (at < s1) free.push([at, s1]);
+    const KIT = {
+      alpine: ['gates', 'rail', 'butter', 'side', 'turbo', 'rollers', 'rail'],
+      canyon: ['crate', 'gates', 'rollers', 'turbo', 'pipe', 'side'],
+      sunset: ['gates', 'rail', 'rollers', 'turbo', 'butter', 'crate'],
+    }[this.id] || ['gates', 'rollers', 'butter'];
+    const saved = this.rng;
+    this.rng = rngFor(this.seed, this.lap, this.b, 7);
+    const recent = [];
+    let prevU = 0;
+    try {
+      for (const [a, b] of free) {
+        if (b - a < Math.max(40, 0.8 * v)) continue;
+        let x = a + 6;
+        let side = this.rng.sign();
+        while (b - x > 20) {
+          const room = b - x - 4;
+          const fits = KIT.filter((k) => !recent.includes(k) && this.dressLen(k, room) <= room);
+          if (!fits.length) break;
+          const item = this.rng.pick(fits);
+          const u = Math.max(prevU - 7, Math.min(prevU + 7, side * this.rng.range(2.5, 6.5)));
+          const used = this.dressItem(item, x, u, room);
+          if (x > a + 8) this.flowLink(x - 0.6 * v + 4, prevU, x - 4, u);
+          recent.push(item);
+          if (recent.length > 2) recent.shift();
+          prevU = u;
+          side = -side;
+          x += used + this.rng.range(gapK[0], gapK[1]) * v;
+        }
+      }
+    } finally {
+      this.rng = saved;
+    }
+  }
+
+  /** Metres a dressing item needs, including the ground its exit lands on. */
+  dressLen(item, room) {
+    const v = this.v();
+    if (item === 'gates') return 1.1 * v + 8;
+    if (item === 'rail') return 26;
+    if (item === 'butter' || item === 'turbo') return 26;
+    if (item === 'side') return 40;
+    if (item === 'rollers') return room > 1.4 * v ? 0.9 * v + 22 : 0.46 * v + 22;
+    if (item === 'crate') return 40;
+    if (item === 'pipe') return 52;
+    return 30;
+  }
+
+  /** Lay one dressing item at x; returns the metres it occupies (exit landing included). */
+  dressItem(item, x, u, room) {
+    const v = this.v();
+    const tag = { dressed: true };
+    if (item === 'gates') {
+      const n0 = this.out.slalomGates.length;
+      this.slalom(x, Math.sign(u || 1), 3, 0.5 * v, { noHazard: true });
+      for (let i = n0; i < this.out.slalomGates.length; i++) Object.assign(this.out.slalomGates[i], tag);
+      return v + 8;
+    }
+    if (item === 'rail') {
+      const f = this.railPiece(x, u, { maxLen: Math.min(room - 12, 30), ...tag });
+      return f.length + 12;
+    }
+    if (item === 'butter' || item === 'turbo') {
+      this.out.pads.push({ id: this.id_(), kind: item, s: x, u, length: 22, width: item === 'turbo' ? 7.5 : 7.2, triggered: false, butterAwarded: false, intensity: item === 'turbo' ? 0.2 : 0.15, ...tag });
+      return 26;
+    }
+    if (item === 'pipe') {
+      const f = this.feature('pipe', x, u <= 0 ? -8 : 8, { intensity: BEAT_INTENSITY.jib, ...tag });
+      this.out.features.push(f);
+      return f.length + 6;
+    }
+    if (item === 'crate') {
+      const f = this.feature('smash', x, u, { intensity: BEAT_INTENSITY.flow, count: 3, ...tag });
+      this.out.features.push(f);
+      return f.length + 6;
+    }
+    const n0 = this.out.miniKickers.length;
+    const used = this.flowHit(item, x, u, room) + (item === 'side' ? 22 : 14);
+    for (let i = n0; i < this.out.miniKickers.length; i++) Object.assign(this.out.miniKickers[i], tag);
+    return used;
   }
 
   // ---------- boss jump (plans/boss-jumps) ----------
@@ -541,7 +668,7 @@ class BiomeCtx {
   bossFootprint() {
     const tg = bossTierTargets(this.bossN);
     const top = tg.APEX || tg.LEGEND;
-    return this.bossWindup() + BOSS_KICKER.rampLen + top.x1 + 16 + bossPerchExtra(this.bossN) + LAND_TRANSITION;
+    return BOSS_RUN_S * this.v() + this.bossWindup() + BOSS_KICKER.rampLen + top.x1 + 16 + bossPerchExtra(this.bossN) + LAND_TRANSITION;
   }
 
   /**

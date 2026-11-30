@@ -53,6 +53,13 @@ export const BOSS_REWARDS = {
 };
 export const BOSS_BOOST_T = 3;
 
+/**
+ * Meter run (the person, 2026-11-30: "drop in, ride through features to build the meter for the
+ * ramp"): seconds of dense features, at the biome's design speed, laid right before every boss
+ * windup. The biome grows by it on top of the jump's own footprint, so the act keeps its length.
+ */
+export const BOSS_RUN_S = 6;
+
 /** Windup seconds per lap (0-based), and the finale's. */
 export const BOSS_WINDUP_S = [3.0, 3.25, 3.5];
 export const BOSS_FINALE_WINDUP_S = 3.25;
