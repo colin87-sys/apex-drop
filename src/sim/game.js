@@ -1652,9 +1652,16 @@ export class ApexGame {
     if (this.h <= -vdAir) {
       this.h = -vdAir;
       this.vy = 0;
-      const grade = this._gradeLanding();
       const bossAir = this.bossAir;
       this.bossAir = null;
+      if (bossAir && bossAir.boss.gap) {
+        const gx = this.s - bossAir.boss.lipS;
+        if (gx > bossAir.boss.gap.x0 - 1 && gx < bossAir.boss.gap.x1 + 1) {
+          this._bossFail(bossAir);
+          return;
+        }
+      }
+      const grade = this._gradeLanding();
       this._finishLanding(false);
       this.h = 0;
       if (grade && this.mode === 'ground') this._applyLandingGrade(grade);
@@ -1678,7 +1685,11 @@ export class ApexGame {
     const ratio = this.speed / cruise;
     const bands = b.tierNames.map((t) => ({ tier: t, at: BOSS_BANDS[t] }));
     const tierNow = pickTier(ratio, true, b.n);
-    if (!this.bossGauge || this.bossGauge.n !== b.n) this.emit('bossWindup', { n: b.n, name: b.name, finale: b.finale });
+    if (!this.bossGauge || this.bossGauge.n !== b.n) {
+      // Race order among the built boss jumps (the Rift's wingsuit jumps 3, 7, 11 come later)
+      const order = Math.floor((b.n - 1) / 4) * 3 + [1, 2, 0, 3][(b.n - 1) % 4];
+      this.emit('bossWindup', { n: b.n, name: b.name, finale: b.finale, order, total: 9, toLip: b.lipS - this.s, speed: this.speed });
+    }
     this.bossGauge = { n: b.n, name: b.name, ratio, cruise, bands, tier: tierNow, needsPop: tierNow === 'LEGEND' || tierNow === 'APEX', toLip: b.lipS - this.s };
   }
 
@@ -1701,10 +1712,30 @@ export class ApexGame {
     const X = b.lipS + z.x - this.s;
     // Drop measured on the real ground, against the approach line through the launch point
     const H = y0 + g0 * X - t.groundY(b.lipS + z.x, u);
-    const sol = solveBossLaunch(v, X, z.apex, H);
+    let sol = solveBossLaunch(v, X, z.apex, H);
+    if (!tier && b.gap) {
+      // Too slow for the gap: a plain pop off the lip, and down you go
+      sol = { vy: Math.sqrt(2 * GRAVITY * z.apex), g: GRAVITY, apex: z.apex, T: 0 };
+    }
     this._launchAir(sol.vy, isPerfect, 'BOSS JUMP', false, null);
-    this.bossAir = { boss: b, tier, g: sol.g, ratio, perfect: isPerfect, cruise };
+    this.bossAir = { boss: b, tier, g: sol.g, ratio, perfect: isPerfect, cruise, T: sol.T || 2, apex: sol.apex };
     this.emit('bossLaunch', { n: b.n, name: b.name, tier, ratio, perfect: isPerfect, apex: sol.apex, airT: sol.T });
+  }
+
+  /**
+   * Into the gap: a wipeout, and you come back up on the far rim (about 3 s lost with the
+   * wipeout slide), never the race (PLAN 8.4).
+   */
+  _bossFail(air) {
+    const b = air.boss;
+    this.airJump = null;
+    this.lastBoss = { n: b.n, tier: null, aimed: air.tier, x: this.s - b.lipS, points: 0, clean: false, fell: true };
+    this.emit('bossLanding', { n: b.n, name: b.name, tier: null, aimed: air.tier, points: 0, boost: false, clean: false, fell: true });
+    this.s = b.lipS + b.gap.x1 + 4;
+    this.h = 0;
+    this.vy = 0;
+    this.speed = Math.min(this.speed, 30);
+    this._triggerWipeout('INTO THE CANYON!');
   }
 
   /** Boss touchdown: the zone you land in is the tier you earn (PLAN 10.1). */

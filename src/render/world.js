@@ -845,7 +845,8 @@ export class MountainWorld {
 
     // Overhead high-contrast Festival Truss Gantry at entry of every fork lane and every line's
     // first feature, so choices read from 130 m away (later pieces of a jib line stay clean)
-    if (!feat.line || feat.lineStart) {
+    // (a boss kicker gets its own arch and dressing from BossScenery)
+    if ((!feat.line || feat.lineStart) && !feat.boss) {
       const arch = this._buildArch(this.banners[feat.type], feat.color, 6.2, 6.4);
       arch.position.set(startPos.x, startPos.y, startPos.z + 2.5);
       g.add(arch);

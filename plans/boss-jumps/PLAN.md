@@ -731,6 +731,33 @@ take the Crown.
   of 2x or more. LEGEND: heat 4x plus the STARFISH pose. The landing is the normal ground
   landing for whatever vehicle the rider lands on.
 
+### 7.5 Wingsuit boss jumps: the camera reveal (decided by the person, 2026-11-30)
+
+Wingsuit boss jumps 3, 7 and 11 use the same principles as the ground ones. Each has a
+straight taped run-in, a tower ramp on the skyline, and a short build-up with the speed
+climbing. They then add a perspective change. Under the hood it is still one lane: the camera
+makes the world feel different.
+
+- **The reveal.** Past the lip the horizon is empty sky, so the run-in looks like it ends at
+  nothing. You launch, do your trick and hang at the top. As the arc stalls, the camera pans
+  straight down (vertical), and you see you've left the top of a sheer cliff: you're BASE
+  jumping. The suit opens and you fly vertically down the face.
+- **#3, the first time:** the pure reveal. Skim the cliff face, with pickups placed to collect
+  close to the rock.
+- **#7:** the reveal, then a short build-up into a window you must thread (a slot in the rock,
+  a hole or an arch, from 4.5).
+- **#11:** the biggest version. A longer drop, more windows and a tighter line.
+
+The ground boss jumps follow the reference video (Descenders, all boss jumps), and the
+wingsuit ones must too:
+- A dead-straight run-in, taped on both sides, with the ramp visible on the skyline the whole
+  way.
+- A build-up of about 4 to 5 s.
+- A tower ramp 10 or more times the rider's height. It is still about 20 m wide, because 64
+  players share it.
+- A built landing you can see from the lip.
+- The camera stays behind you and rises over the drop.
+
 ---
 
 ## 8. Preparation and risk

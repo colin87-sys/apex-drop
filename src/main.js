@@ -660,23 +660,23 @@ function handleEvents(events) {
         particles.burst(rp.x, rp.y, rp.z, 18, { color: 0xffd000, speed: 10, up: 8 });
         break;
       case 'bossWindup':
-        hud.showToast(ev.finale ? `FINALE · ${ev.name}` : `BOSS JUMP · ${ev.name}`, '#ff3b8d', true);
+        hud.showBossCard(ev);
+        audio.playBossRiser(Math.max(1.2, Math.min(3.2, ev.toLip / Math.max(20, ev.speed))));
         break;
       case 'bossLaunch':
         rider.triggerSquash(6);
-        audio.playPop(true);
-        chaseCam.addShake(0.4);
-        particles.burst(rp.x, rp.y, rp.z, 28, { color: 0xff3b8d, speed: 12, up: 9 });
+        audio.playBossLaunch();
+        chaseCam.addShake(0.7);
+        particles.burst(rp.x, rp.y, rp.z, 40, { color: 0xff3b8d, speed: 14, up: 10 });
         break;
       case 'bossLanding': {
-        const col = { ROOKIE: '#5cc8ff', PRO: '#40e68c', LEGEND: '#ffd000', APEX: '#ff3b8d' }[ev.tier] || '#ff7b47';
+        hud.showBossResult(ev);
+        audio.playBossLand(ev.fell ? null : ev.tier);
+        const col = { ROOKIE: 0x5cc8ff, PRO: 0x40e68c, LEGEND: 0xffd000, APEX: 0xff3b8d }[ev.tier] || 0xff6a3d;
+        chaseCam.addShake(ev.tier === 'LEGEND' || ev.tier === 'APEX' ? 1.1 : 0.7);
         if (ev.tier) {
-          const label = { ROOKIE: 'ROOKIE', PRO: 'PRO!', LEGEND: 'LEGEND!!', APEX: 'APEX!!!' }[ev.tier];
-          hud.showToast(ev.points ? `${label} +${ev.points.toLocaleString()}${ev.boost ? ' · BOOST' : ''}` : `${ev.name} · ${label}`, col, true);
-          chaseCam.addShake(ev.tier === 'ROOKIE' ? 0.4 : 0.8);
-          particles.burst(rp.x, rp.y, rp.z, ev.tier === 'ROOKIE' ? 16 : 40, { color: parseInt(col.slice(1), 16), speed: 16, up: 8 });
-        } else if (ev.clean) {
-          hud.showToast('TOO SHORT', col, true);
+          hitstopT = ev.tier === 'ROOKIE' ? 0.04 : 0.09;
+          particles.burst(rp.x, rp.y, rp.z, ev.tier === 'ROOKIE' ? 24 : 60, { color: col, speed: 18, up: 10 });
         }
         break;
       }

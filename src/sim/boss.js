@@ -12,9 +12,9 @@ import { GRAVITY } from './constants.js';
 
 /** LEGEND zone X (m past the lip), LEGEND apex A (m above the lip), drop H at LEGEND (m below the lip), in race order. */
 export const BOSS_SIZES = [
-  [120, 8, 13], [130, 9, 15], [140, 10, 17], [150, 11, 19],
-  [170, 13, 24], [180, 14, 28], [195, 15.5, 31], [205, 17, 35],
-  [230, 19, 44], [250, 22, 52], [270, 25, 58], [340, 35, 80],
+  [160, 14, 24], [170, 15, 27], [180, 16, 30], [190, 17, 33],
+  [205, 19, 38], [215, 20, 42], [230, 22, 46], [240, 24, 50],
+  [260, 26, 56], [275, 28, 62], [290, 30, 68], [340, 38, 75],
 ];
 
 /** Names in race order (n = 1..12). Jumps 3, 7 and 11 are the wingsuit jumps (Rift Out, later). */
@@ -54,15 +54,30 @@ export const BOSS_REWARDS = {
 export const BOSS_BOOST_T = 3;
 
 /** Windup seconds per lap (0-based), and the finale's. */
-export const BOSS_WINDUP_S = [2.0, 2.5, 3.0];
-export const BOSS_FINALE_WINDUP_S = 3.0;
+export const BOSS_WINDUP_S = [4.0, 4.5, 5.0];
+export const BOSS_FINALE_WINDUP_S = 4.0;
 
 /** Boss float gravity limits, as a fraction of GRAVITY. */
 export const FLOAT_MIN = 0.4;
 export const FLOAT_MAX = 1.0;
 
-/** Kicker prop for boss jumps: taller and wider than an XL. */
-export const BOSS_KICKER = { rampLen: 20, width: 9.5, maxGrade: -0.18 };
+/**
+ * Kicker prop for boss jumps: a scaffold-built tower ten-plus times the rider's height (lip 18 to
+ * 24 m), steep (about 45 degrees at the lip) and narrow, so it reads as a tower on the skyline from
+ * the top of the run-in. maxGrade caps the windup grade so every biome keeps its drop.
+ */
+export const BOSS_KICKER = { rampLen: 42, width: 20, maxGrade: -0.18 };
+
+/** Lip height of boss n's kicker (m above the run-in). */
+export function bossLipHeight(n) {
+  return 15 + 0.22 * BOSS_SIZES[n - 1][1];
+}
+
+/**
+ * Gap jumps: a canyon cut right across the course between the lip and the ROOKIE zone. Short of
+ * ROOKIE you go in (a wipeout that costs about 3 s), so the jump is a real commitment.
+ */
+export const BOSS_GAPS = { 2: { depth: 110 }, 6: { depth: 140 } };
 
 /**
  * Race-order number (1..12) of the boss jump that closes biome `b` on lap `lap`, or 0 when that
@@ -84,14 +99,18 @@ export function bossTierNames(n) {
   return isFinale(n) ? ['ROOKIE', 'PRO', 'LEGEND', 'APEX'] : ['ROOKIE', 'PRO', 'LEGEND'];
 }
 
-/** Lip-relative tier targets for jump n: { tier: { x, apex, drop, x0, x1 } }. */
+/**
+ * Lip-relative tier targets for jump n: { tier: { x, apex, drop, x0, x1 } }. Drops are below the
+ * lip, so they include the kicker's own height: you fall the tower and then the table's drop.
+ */
 export function bossTierTargets(n) {
   const [LX, LA, LH] = BOSS_SIZES[n - 1];
+  const lip = bossLipHeight(n);
   const out = {};
   for (const t of bossTierNames(n)) {
     const [fx, fa, fh] = BOSS_TIER_FRAC[t];
     const x = LX * fx;
-    out[t] = { x, apex: LA * fa, drop: LH * fh, x0: x - LX * BOSS_ZONE_HALF, x1: x + LX * BOSS_ZONE_HALF };
+    out[t] = { x, apex: LA * fa, drop: lip + LH * fh, x0: x - LX * BOSS_ZONE_HALF, x1: x + LX * BOSS_ZONE_HALF };
   }
   return out;
 }

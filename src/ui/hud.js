@@ -225,6 +225,14 @@ export class ApexHud {
 
         <!-- CENTER-BOTTOM ANNOUNCER CALLOUT TOAST & NON-OVERLAPPING BIOME TRANSITION -->
         <div id="apx-toast" class="apx-toast hidden"></div>
+        <!-- BOSS JUMP: cinematic letterbox and title card (plans/boss-jumps) -->
+        <div id="apx-boss-bars" class="apx-boss-bars" aria-hidden="true"><i></i><i></i></div>
+        <div id="apx-boss-card" class="apx-boss-card hidden" aria-live="polite">
+          <div id="apx-boss-kicker" class="apx-boss-kicker">BOSS JUMP 1 / 9</div>
+          <div id="apx-boss-name" class="apx-boss-name">LIFT GAP</div>
+          <div class="apx-boss-tiers"><span class="t-pro">PRO +2,500</span><span class="t-legend">LEGEND +5,000 · BOOST</span></div>
+        </div>
+        <div id="apx-boss-result" class="apx-boss-result hidden"></div>
         <div id="apx-biome-banner" class="apx-biome-banner hidden">
           <div id="apx-bb-title" class="apx-bb-title">RED ROCK CANYON</div>
           <div id="apx-bb-sub" class="apx-bb-sub">OPTIMAL: DOWNHILL MTB [Q]</div>
@@ -519,6 +527,11 @@ export class ApexHud {
       apexRungs: Array.from(this.layer.querySelectorAll('.apx-rung')),
       trickFeed: this.layer.querySelector('#apx-trick-feed'),
       toast: this.layer.querySelector('#apx-toast'),
+      bossBars: this.layer.querySelector('#apx-boss-bars'),
+      bossCard: this.layer.querySelector('#apx-boss-card'),
+      bossKicker: this.layer.querySelector('#apx-boss-kicker'),
+      bossName: this.layer.querySelector('#apx-boss-name'),
+      bossResult: this.layer.querySelector('#apx-boss-result'),
       biomeBanner: this.layer.querySelector('#apx-biome-banner'),
       bbTitle: this.layer.querySelector('#apx-bb-title'),
       bbSub: this.layer.querySelector('#apx-bb-sub'),
@@ -1282,6 +1295,33 @@ export class ApexHud {
     this.toastTimer = 1.5;
   }
 
+  /** Boss jump title card on the windup: number, name, what PRO and LEGEND pay. */
+  showBossCard(ev) {
+    const el = this.el;
+    if (!el.bossCard) return;
+    el.bossKicker.textContent = ev.finale ? 'FINALE · BOSS JUMP' : `BOSS JUMP ${ev.order} / ${ev.total}`;
+    el.bossName.textContent = ev.name;
+    el.bossCard.classList.toggle('finale', !!ev.finale);
+    el.bossCard.classList.remove('hidden', 'show');
+    void el.bossCard.offsetWidth;
+    el.bossCard.classList.add('show');
+    this.bossCardTimer = 2.6;
+  }
+
+  /** Big tier call on landing: ROOKIE / PRO! / LEGEND!! / APEX!!! or INTO THE CANYON. */
+  showBossResult(ev) {
+    const el = this.el;
+    if (!el.bossResult) return;
+    const label = ev.fell ? 'INTO THE CANYON' : ev.tier ? { ROOKIE: 'ROOKIE', PRO: 'PRO!', LEGEND: 'LEGEND!!', APEX: 'APEX!!!' }[ev.tier] : 'TOO SHORT';
+    const sub = ev.points ? `+${ev.points.toLocaleString()}${ev.boost ? ' · SPEED BOOST' : ''}` : ev.tier === 'ROOKIE' ? 'MADE IT' : '';
+    el.bossResult.innerHTML = `<b>${label}</b>${sub ? `<span>${sub}</span>` : ''}`;
+    el.bossResult.dataset.tier = ev.fell || !ev.tier ? 'fail' : ev.tier.toLowerCase();
+    el.bossResult.classList.remove('hidden', 'show');
+    void el.bossResult.offsetWidth;
+    el.bossResult.classList.add('show');
+    this.bossResultTimer = 2.2;
+  }
+
   /**
    * Boss windup gauge (plans/boss-jumps): your speed against your own cruise, with the ROOKIE,
    * PRO and LEGEND bands (and APEX on the finale). LEGEND and APEX also need a perfect pop.
@@ -1329,6 +1369,17 @@ export class ApexHud {
   }
 
   update(game, dt) {
+    if (this.el.bossBars) {
+      this.el.bossBars.classList.toggle('on', !!(game.bossGauge || (game.bossAir && game.mode === 'air')));
+      if (this.bossCardTimer > 0) {
+        this.bossCardTimer -= dt;
+        if (this.bossCardTimer <= 0) this.el.bossCard.classList.add('hidden');
+      }
+      if (this.bossResultTimer > 0) {
+        this.bossResultTimer -= dt;
+        if (this.bossResultTimer <= 0) this.el.bossResult.classList.add('hidden');
+      }
+    }
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.el.toast.classList.add('hidden');

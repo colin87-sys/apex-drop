@@ -610,6 +610,51 @@ export class SynthAudio {
     this._tone(660, 1760, 0.35, 'triangle', 0.24, 0.06);
   }
 
+  // ---------- Boss jumps (plans/boss-jumps) ----------
+  /** Windup: a rising whoosh and a low horn swelling into the lip. */
+  playBossRiser(dur = 2.6) {
+    if (!this.ctx || this.muted) return;
+    const t = this.ctx.currentTime;
+    const swell = (type, f0, f1, vol) => {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0, t);
+      osc.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.92);
+      g.gain.exponentialRampToValueAtTime(0.001, t + dur + 0.12);
+      osc.connect(g);
+      g.connect(this.sfxGain);
+      osc.start(t);
+      osc.stop(t + dur + 0.15);
+    };
+    swell('sawtooth', 55, 110, 0.16);
+    swell('sawtooth', 82.5, 165, 0.1);
+    swell('sine', 220, 880, 0.08);
+    this._noise(dur, 300, 5200, 'bandpass', 0.9, 0.12);
+    [0, 0.9, 1.8].forEach((d) => this._brassNote(110, 0.5, 0.12, d));
+  }
+
+  /** Take-off: a sub boom and a brass chord. */
+  playBossLaunch() {
+    this._tone(90, 32, 0.9, 'sine', 0.55);
+    this._noise(0.7, 2400, 260, 'lowpass', 0.7, 0.22);
+    [220, 277, 330, 440].forEach((f, i) => this._brassNote(f, 1.1, 0.13, i * 0.02));
+  }
+
+  /** Touchdown: a hit that grows with the tier. */
+  playBossLand(tier) {
+    const rank = { ROOKIE: 0, PRO: 1, LEGEND: 2, APEX: 3 }[tier];
+    if (rank === undefined) {
+      this._tone(160, 40, 0.6, 'sawtooth', 0.4);
+      return;
+    }
+    this._tone(110, 40, 0.5, 'sine', 0.5);
+    const chord = [[262, 330, 392], [294, 370, 440, 587], [330, 415, 494, 659, 988], [349, 440, 523, 698, 1046, 1397]][rank];
+    chord.forEach((f, i) => this._brassNote(f, 0.9 + rank * 0.25, 0.12, i * 0.05));
+  }
+
   playWipeout() {
     this._tone(210, 45, 0.38, 'sawtooth', 0.42);
     this._tone(150, 38, 0.42, 'square', 0.26, 0.05);

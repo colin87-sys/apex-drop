@@ -18,6 +18,9 @@ export class ChaseCamera {
     this.boostKick = 0;
     this.flareKick = 0;
     this.chatterPhase = 0;
+    // Boss jumps (plans/boss-jumps): windup reveal and the wide side shot in the air
+    this.bossBlend = 0;
+    this.bossReveal = 0;
   }
 
   addShake(amount) {
@@ -35,6 +38,8 @@ export class ChaseCamera {
     this._wasBoosting = false;
     this.boostKick = 0;
     this.flareKick = 0;
+    this.bossBlend = 0;
+    this.bossReveal = 0;
     this.update(game, riderPos, 1 / 60, 'play');
   }
 
@@ -155,6 +160,24 @@ export class ChaseCamera {
       lookAhead = 30;
     }
 
+    // Boss windup: rise and pull back as the kicker nears, so the landmark and the drop beyond
+    // the lip come into view (the reveal); eases out once you are on the kicker
+    const gauge = game.bossGauge;
+    const revealT = gauge && gauge.toLip > 0 ? Math.max(0, Math.min(1, (150 - gauge.toLip) / 90)) * Math.min(1, gauge.toLip / 25) : 0;
+    this.bossReveal += (revealT - this.bossReveal) * Math.min(1, dt * 2.5);
+    targetBack += this.bossReveal * 3.5;
+    targetUp += this.bossReveal * 4.5;
+    targetLookUp += this.bossReveal * 1.5;
+    // Boss air: the chase camera rises and drops back so you see the drop and the landing deck
+    // below you (it settles back in over the last 0.8 s, for the landing)
+    const ba = game.mode === 'air' ? game.bossAir : null;
+    const bossTarget = ba && game.airT < (ba.T || 2) - 0.8 ? 1 : 0;
+    this.bossBlend += (bossTarget - this.bossBlend) * Math.min(1, dt * (bossTarget ? 1.6 : 2.6));
+    const w = this.bossBlend * this.bossBlend * (3 - 2 * this.bossBlend);
+    targetBack += w * 7;
+    targetUp += w * 6;
+    targetLookUp -= w * 4;
+
     // Track tangent smoothly swings camera around sweeping mountain bends!
     const xSlope = game.terrain.centerXSlope(game.s);
     const targetOffX = -xSlope * targetBack * 0.62 + lateralLead;
@@ -193,7 +216,10 @@ export class ChaseCamera {
       camY = Math.min(camY, Math.max(under, riderPos.y + 0.6));
     }
 
-    this.camera.position.set(camX + sx, camY + sy, camZ);
+    let fx = camX + sx;
+    let fy = camY + sy;
+    let fz = camZ;
+    this.camera.position.set(fx, fy, fz);
 
     // Look down the curved mountain horizon so sunlit sky, distant peaks AND 3-feature arches shine!
     const aheadS = game.s + lookAhead;
@@ -205,18 +231,23 @@ export class ChaseCamera {
     const slopeDrop = isWingAir
       ? deckDrop + Math.max(-0.45, Math.min(0.3, (game.vy || 0) / Math.max(30, game.speed))) * lookAhead
       : deckDrop;
-    const targetLookY = isBigAir
+    let targetLookY = isBigAir
       ? slopeDrop * 0.22 + targetLookUp
       : slopeDrop * 0.42 + targetLookUp;
 
+    // Boss air: look down the jump's own line toward the landing (a gap's floor or far rim must
+    // not tilt the view up into the sky)
+    if (w > 0.001 && ba && ba.boss) {
+      const lineY = ba.boss.approachGrade * lookAhead * 0.5 - 5;
+      targetLookY += (lineY - targetLookY) * w;
+    }
     this.lookOffX += (targetLookX - this.lookOffX) * Math.min(1, dt * 10);
     this.lookOffY += (targetLookY - this.lookOffY) * Math.min(1, dt * (isWingAir ? 3 : 8.5));
 
-    this.camera.lookAt(
-      riderPos.x + this.lookOffX,
-      riderPos.y + this.lookOffY,
-      riderPos.z - lookAhead
-    );
+    const lx = riderPos.x + this.lookOffX;
+    const ly = riderPos.y + this.lookOffY;
+    const lz = riderPos.z - lookAhead;
+    this.camera.lookAt(lx, ly, lz);
 
     // Dynamic carve banking + responsive Big-Air Dutch-angle tilt + sweeping Wingsuit roll!
     const rollK = v2Ground ? (game.vehicle === 'ski' ? 0.05 : game.vehicle === 'bike' ? 0.11 : 0.085) : 0.065;
@@ -231,7 +262,7 @@ export class ChaseCamera {
       targetRoll = -game.steerSmooth * 0.085;
     }
     this.roll += (targetRoll - this.roll) * Math.min(1, dt * 7.2);
-    this.camera.rotation.z += this.roll;
+    this.camera.rotation.z += this.roll * (1 - 0.6 * w);
 
     // Speed + Boost Kick + Dive-to-Flare Slingshot + APEX Overdrive + Proximity Skim FOV Warp!
     const fovSpeedGain = v2Ground ? (game.vehicle === 'ski' ? 15 : game.vehicle === 'bike' ? 11 : 12.5) : 12.5;
@@ -244,7 +275,9 @@ export class ChaseCamera {
       this.boostKick * 7.5 +
       this.flareKick * 10.5 +
       (game.apexActiveT > 0 ? 5.5 : 0) +
-      (game.proximityActive ? 4.5 : 0);
+      (game.proximityActive ? 4.5 : 0) +
+      this.bossReveal * 6 +
+      w * 4;
     this.fov += (targetFov - this.fov) * Math.min(1, dt * (this.boostKick > 0.2 || this.flareKick > 0.2 ? 12.0 : 6.2));
     this.camera.fov = this.fov;
     this.camera.updateProjectionMatrix();

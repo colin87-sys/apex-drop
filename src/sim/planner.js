@@ -15,7 +15,7 @@ import { PieceBuilder, Profile } from './profile.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy, descentDeg } from './air.js';
 import { ACTS_PHASE1, BEAT_INTENSITY, BIOME_DESIGN, BOUNDARY_GRADE, JUMP_SIZES } from './grammar.js';
 import {
-  BOSS_FINALE_WINDUP_S, BOSS_KICKER, BOSS_LANDMARKS, BOSS_NAMES, BOSS_SIZES, BOSS_WINDUP_S,
+  BOSS_FINALE_WINDUP_S, BOSS_GAPS, BOSS_KICKER, BOSS_LANDMARKS, bossLipHeight, BOSS_NAMES, BOSS_SIZES, BOSS_WINDUP_S,
   bossNumber, bossTierNames, bossTierTargets, isFinale,
 } from './boss.js';
 
@@ -279,8 +279,10 @@ function buildLap(seed, lap, boss = false) {
   // Zone gates (same zone layer as before)
   for (let zi = 0; zi < ZONES.length; zi++) {
     const z = ZONES[zi];
-    const gateS = lapS0 + z.startS;
+    let gateS = lapS0 + z.startS;
     if (gateS < 60) continue;
+    // Keep the gate clear of a boss jump's windup, kicker and landing (it would stand over them)
+    for (const bj of out.bossJumps) if (gateS > bj.windupS - 90 && gateS < bj.exitS + 10) gateS = bj.exitS + 25;
     out.zoneGates.push({
       id: 900000 + lap * 100 + zi, s: gateS, zoneId: z.id, name: z.name, subtitle: z.subtitle,
       exclusive: z.exclusive, color: z.color,
@@ -391,6 +393,8 @@ class BiomeCtx {
 
   // ---------- profile helpers (always advance the cursor) ----------
   hold(len, off, flex = true) {
+    // The piece builder drops empty or negative pieces; the cursor must not move for them either
+    if (len <= 0.01) return;
     // Steepening onto a flex hold is eased so the join never forms a launch crest
     const a = this.lastG();
     if (flex && a.k && off < a.off - 0.004 && len > 1) {
@@ -412,16 +416,19 @@ class BiomeCtx {
   }
 
   holdFixed(len, grade) {
+    if (len <= 0.01) return;
     this.pb.hold(len, grade, false);
     this.cursor += len;
   }
 
   ramp(len, a, b) {
+    if (len <= 0.01) return;
     this.pb.ramp(len, a, b);
     this.cursor += len;
   }
 
   blend(len) {
+    if (len <= 0.01) return;
     this.pb.blend(len);
     this.cursor += len;
   }
@@ -517,8 +524,7 @@ class BiomeCtx {
     const v = this.v();
     const tg = bossTierTargets(n);
     const names = bossTierNames(n);
-    const [, LA] = BOSS_SIZES[n - 1];
-    const lipH = 2.6 + 0.1 * LA;
+    const lipH = bossLipHeight(n);
     const gA = Math.max(this.design.approach - 0.05, BOSS_KICKER.maxGrade);
     const windup = this.bossWindup();
     const ws = this.cursor;
@@ -528,15 +534,45 @@ class BiomeCtx {
     this.holdFixed(BOSS_KICKER.rampLen, gA);
     // Deck on the approach line to the knuckle, then landing grades through the tier points
     const R = tg.ROOKIE;
-    const xk = 0.5 * R.x;
     const kT = 10;
-    const pts = [[xk, -lipH]];
-    for (const t of names) pts.push([tg[t].x, -tg[t].drop]);
     const top = tg[names[names.length - 1]];
     const landEndX = top.x1 + 16;
-    this.holdFixed(xk - kT / 2, gA);
+    const gapSpec = BOSS_GAPS[n];
+    let gap = null;
+    let x;
+    let xk;
+    if (gapSpec) {
+      // Gap jump: a canyon cut across the course from just past the lip to the ROOKIE zone. Walls
+      // at +-D relative grade drop and climb by the same amount, so the landing line is unchanged.
+      const W = 14;
+      const r = 3;
+      const xe = R.x0 - 2;
+      const xs = Math.max(6, xe - 80);
+      const F = xe - xs - 4 * r - 2 * W;
+      const D = gapSpec.depth / (W + r);
+      // The far rim sits below the lip line by part of the ROOKIE drop, so a steep ROOKIE arc
+      // clears the rim and lands on the slope past it, not on the wall top
+      const extra = Math.max(0, R.drop * 0.8 - lipH);
+      const D2 = (gapSpec.depth - extra) / (W + r);
+      this.holdFixed(xs, gA);
+      this.ramp(r, G(gA), G(gA - D));
+      this.holdFixed(W, gA - D);
+      this.ramp(r, G(gA - D), G(gA));
+      this.holdFixed(F, gA);
+      this.ramp(r, G(gA), G(gA + D2));
+      this.holdFixed(W, gA + D2);
+      this.ramp(r, G(gA + D2), G(gA));
+      gap = { x0: xs, x1: xe, floor0: xs + W + 2 * r, floor1: xe - W - 2 * r, depth: gapSpec.depth, rimDrop: lipH + extra };
+      x = xe;
+      xk = xe + kT / 2;
+    } else {
+      xk = 0.5 * R.x;
+      this.holdFixed(xk - kT / 2, gA);
+      x = xk - kT / 2;
+    }
+    const pts = [[xk, gap ? -gap.rimDrop : -lipH]];
+    for (const t of names) pts.push([tg[t].x, -tg[t].drop]);
     let prevG = gA;
-    let x = xk - kT / 2;
     for (let i = 1; i < pts.length; i++) {
       const rel = Math.min(-0.04, (pts[i][1] - pts[i - 1][1]) / (pts[i][0] - pts[i - 1][0]));
       const g = gA + rel;
@@ -558,8 +594,11 @@ class BiomeCtx {
     const rec = {
       id, n, name: BOSS_NAMES[n - 1], landmark: BOSS_LANDMARKS[n - 1], lap: this.lap, biomeId: this.id,
       finale: isFinale(n), u: 0, windupS: ws, rampS, lipS, s: ws, knuckleX: xk, landEndX, exitS: lipS + exitX,
-      lipH, approachGrade: gA, tierNames: names, zones, designSpeed: v,
-      short: { x: xk + 6, apex: tg.ROOKIE.apex * 0.4, drop: lipH + 1 },
+      lipH, approachGrade: gA, tierNames: names, zones, designSpeed: v, gap,
+      // Short of ROOKIE: onto the knuckle, or into the gap on a gap jump
+      short: gap
+        ? { x: (gap.floor0 + gap.floor1) / 2, apex: R.apex * 0.5, drop: lipH + gap.depth }
+        : { x: xk + 6, apex: R.apex * 0.4, drop: lipH + 1 },
     };
     this.out.bossJumps.push(rec);
     const feat = this.feature('kicker', rampS, 0, {
