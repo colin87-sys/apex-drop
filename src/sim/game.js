@@ -1268,6 +1268,11 @@ export class ApexGame {
       }
     }
 
+    // v2: a trick off the chasm on board, ski or bike "lands" at deck height by deploying the wingsuit
+    if (this.air === 2 && this.vehicle !== 'wing' && chasm.inChasm && this.h <= 0 && this.vy < 0) {
+      if (this._chasmCatchV2()) return;
+    }
+
     // Check emergency rescue if dropping deep into a Sky Chasm without Wingsuit!
     if (chasm.inChasm && this.h < -10) {
       // Auto-deploy emergency wing chute onto the far side (costs 1 Shield, never cheap soft-lock!)
@@ -1399,6 +1404,49 @@ export class ApexGame {
   }
 
   /** v2 touchdown: grade the orientation (PLAN.md section 7), then pay or punish. */
+  /**
+   * v2: the rider comes down through deck height over a chasm on a ground vehicle. A finished (or straight) air
+   * is graded and paid like a landing, then the wingsuit deploys and flies on with no wipeout. A rotation still
+   * mid-unit is a bail: the rider keeps falling into the auto-chute wipeout as before. Returns true when caught.
+   */
+  _chasmCatchV2() {
+    const at = this.airTrick;
+    if (at.phase === 'none') return false; // already judged this air
+    const g = gradeLanding(at, { grabbing: this.grabbing });
+    let grade = g.grade;
+    if (this.apexActiveT > 0 && (grade === 'bail' || grade === 'sketchy')) grade = 'clean';
+    if (grade === 'bail') {
+      this._logAir('bail (chasm)');
+      this.perfectChain = 0;
+      this.lastLandingGrade = 'bail';
+      this.emit('landGrade', { grade: 'bail', err: g.err });
+      at.phase = 'none';
+      return false;
+    }
+    const rotated = at.axis !== '' && at.angle >= 90;
+    let extraMul = 1;
+    if (grade === 'perfect') {
+      if (rotated) this.perfectChain = Math.min(Math.round(AIR_V2.perfectChainMax / AIR_V2.perfectChainStep), this.perfectChain + 1);
+      extraMul = AIR_V2.perfectMul * (1 + Math.max(0, this.perfectChain - 1) * AIR_V2.perfectChainStep);
+    } else if (grade !== 'clean') {
+      this.perfectChain = 0;
+    }
+    this.lastLandingGrade = grade;
+    this._logAir(`${grade} -> wingsuit`);
+    const quality = grade === 'sketchy' ? 'sketchy' : 'clean';
+    if (rotated || this.grabT > 0.1) this._awardAirTrick(quality, { extraMul, perfect: grade === 'perfect', switchLanding: false });
+    this.emit('landGrade', { grade, err: g.err, chain: this.perfectChain, chasm: true });
+    if (grade === 'perfect' && rotated) this._addBoost(0.12);
+    this.spinDeg = 0;
+    this.flipDeg = 0;
+    this.grabbing = false;
+    at.phase = 'none';
+    // deploy: swapVehicle lifts the flyer clear and hands over to the wingsuit's own flight
+    this.swapVehicle('wing');
+    this.emit('chasmDeploy', { grade });
+    return true;
+  }
+
   _finishLandingV2() {
     const at = this.airTrick;
     const g = gradeLanding(at, { grabbing: this.grabbing });

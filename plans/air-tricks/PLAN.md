@@ -548,12 +548,18 @@ A first playable version is on this branch so the rules can be felt on a phone b
   kickers: the earlier 80 ms follow swallowed swipes that started at or just before the lip. The controller also
   tells the sim it re-centred (`recentred`), which counts as the pass through centre, so a swipe still moving
   through the lip is no longer refused as `no-neutral`.
+- Chasm: on board, ski or bike the chasm launcher always fires (no ollie on its ramp), and a finished or straight
+  air that comes down through deck height over the chasm is graded and paid like a landing, then the wingsuit
+  deploys (`chasmDeploy`) with no wipeout. A rotation still mid-unit is a bail into the old auto-chute wipeout.
+- Boost: on touch, whichever finger moves is the stick; a boost finger held through takeoff keeps boosting but
+  isn't a grab (a new finger in the air grabs).
 - Small airs are forgiving: flips need 1.15 s of predicted air (medium kickers and up), so a stray up or down push
   on an ollie, bump or roller does nothing and the rider lands level.
 - Renderer: one quaternion about the rider's middle; compact pose while rotating and open-up pose once spotted (visible
   on the toy riders; the modular riders are rigid meshes). A live count under the rider (`360`, `540 MAX`) and the
   grade after landing; audio tick per unit, a spot chime, and a perfect sting.
-- Tests: `tests/airTrick.test.mjs` (15). The bots legacy hash test confirms `?air=1` is unchanged.
+- Tests: `tests/airTrick.test.mjs` (16). `plans/air-tricks/proto/touch-playtest.mjs` drives the real touch
+  controller and sim on real kickers with a fake clock. The bots legacy hash test confirms `?air=1` is unchanged.
 
 **Not in the trial yet:** tuck / open-up shaping, Pro mode, bike set-trick clips, wingsuit barrel rolls, lip carry,
 PR #7's position grade, bots doing tricks and the net descriptor (remote riders and bots still show the old air

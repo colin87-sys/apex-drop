@@ -994,6 +994,9 @@ function handleAirTrickEvent(ev) {
       audio.playTrickSpotted?.();
       trickReadout.style.color = '#10e88a';
       break;
+    case 'chasmDeploy':
+      hud.showToast('WINGSUIT DEPLOYED!', '#00e5ff');
+      break;
     case 'landGrade':
       if (ev.grade === 'perfect') {
         audio.playLandPerfect?.(ev.chain || 1);

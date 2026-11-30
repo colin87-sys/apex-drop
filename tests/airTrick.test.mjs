@@ -217,3 +217,39 @@ test('A15 a swipe still moving through the lip counts once the touch stick re-ce
   flyAir(g2, 21.8, 'MEGA KICKER', (t) => (t < 0.6 ? { steer: Math.min(1, 0.3 + t * 4) } : {}));
   assert.equal(g2.airLog[0].pushReject, 'no-neutral', 'keys / a held stick still need a pass through centre');
 });
+
+test('A16 chasm: a clean trick off the chasm launch on a ground vehicle deploys the wingsuit, no wipeout', () => {
+  let tested = 0;
+  for (const vehicle of ['board', 'bike']) {
+    const g = quietGame(vehicle);
+    let cl = null;
+    for (let k = 0; k < 400 && !cl; k++) {
+      g.s += 30;
+      for (let i = 0; i < 3; i++) g.step(TICK, {});
+      if (g.mode !== 'ground') Object.assign(g, { mode: 'ground', h: 0, vy: 0 });
+      cl = (g.course.chasmLaunchers || []).find((c) => !c.launched && c.s > g.s + 5);
+    }
+    if (!cl) continue; // this seed's course has no chasm in range
+    if (g.vehicle !== vehicle) g.swapVehicle(vehicle);
+    Object.assign(g, { s: cl.s - 10, mode: 'ground', h: 0, vy: 0 });
+    const shields = g.shields;
+    g.consumeEvents();
+    const evs = [];
+    let first = true;
+    for (let i = 0; i < 300; i++) {
+      const inAir = g.mode === 'air' && g.vehicle !== 'wing';
+      const inp = inAir && g.airT > 0.1 && g.airT < 0.5 ? { steer: 1, recentred: first } : {};
+      if (inp.steer) first = false;
+      g.step(TICK, inp);
+      evs.push(...g.consumeEvents());
+      if (evs.some((e) => e.type === 'chasmDeploy')) break;
+    }
+    assert.ok(evs.some((e) => e.type === 'trickLanded'), `${vehicle}: trick not paid`);
+    assert.ok(evs.some((e) => e.type === 'chasmDeploy'), `${vehicle}: no wingsuit deploy`);
+    assert.ok(!evs.some((e) => e.type === 'wipeout'), `${vehicle}: wiped out`);
+    assert.equal(g.vehicle, 'wing');
+    assert.equal(g.shields, shields);
+    tested++;
+  }
+  assert.equal(tested, 2, 'no chasm found on the test course');
+});
