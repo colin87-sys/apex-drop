@@ -176,3 +176,17 @@ test('A12 units are counted as whole units only', () => {
   st.angle = 360;
   assert.equal(unitsDone(st), 2);
 });
+
+test('A13 a flick just before the lip (prewind) commits at once, even with the thumb still held', () => {
+  const g = quietGame('board');
+  let first = true;
+  const r = flyAir(g, 21.8, 'MEGA KICKER', (t) => {
+    if (t > 0.6) return {};
+    const inp = { steer: 1, prewind: first };
+    first = false;
+    return inp;
+  });
+  assert.ok(g.airLog[0].prewind, 'prewind not recorded');
+  assert.ok(g.airLog[0].commitT >= 0 && g.airLog[0].commitT < 0.05, `commit at ${g.airLog[0].commitT}`);
+  assert.ok(r.events.some((e) => e.type === 'trickLanded' && /SPIN|\d{3}/.test(e.title)));
+});

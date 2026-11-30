@@ -975,7 +975,7 @@ function handleAirTrickEvent(ev) {
       break;
     case 'vehicleSwap':
     case 'perfectSwap':
-      if (game.mode === 'air') controls.reanchorStick();
+      if (game.mode === 'air') controls.reanchorStick(false);
       break;
     case 'trickCommit':
     case 'trickUpgrade':

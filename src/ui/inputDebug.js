@@ -180,7 +180,7 @@ export class InputDebugOverlay {
     if (a.commitT >= 0) {
       const deg = a.units * a.unit;
       const name = a.axis === 'flip' ? `${a.units}x ${a.dir > 0 ? 'back' : 'front'}flip` : `${a.offAxis ? a.offAxis + ' ' : ''}${deg}`;
-      return `${name} (swipe ${a.commitT.toFixed(2)}s)`;
+      return `${name} (${a.prewind ? 'flick at the lip' : `swipe ${a.commitT.toFixed(2)}s`})`;
     }
     if (a.pushReject) return `NO TRICK: ${WHY[a.pushReject] || a.pushReject} @${a.pushRejectT.toFixed(2)}s`;
     if (a.latePushT >= 0) return `NO TRICK: swipe at ${a.latePushT.toFixed(2)}s, window shut ${a.windowEnd.toFixed(2)}s`;
@@ -213,7 +213,7 @@ export class InputDebugOverlay {
     const at = game.airTrick;
     const d = controls.dbg || {};
     const L = [];
-    L.push(`touches ${d.downs || 0} | ignored on HUD ${d.ignored || 0}${d.lastIgnored ? ` (last: ${d.lastIgnored})` : ''} | re-centred at takeoff ${d.reanchors || 0}`);
+    L.push(`touches ${d.downs || 0} | ignored on HUD ${d.ignored || 0}${d.lastIgnored ? ` (last: ${d.lastIgnored})` : ''} | last takeoff: ${d.lastTakeoff || '-'}`);
     L.push(`commit: push past the ring (${AIR_V2.commitThreshold} of full stick) within ${AIR_V2.commitWindow}s or ${Math.round(AIR_V2.commitWindowFrac * 100)}% of the air, after the thumb has been at centre`);
     if (at && at.predictedAir) {
       const caps = previewCaps(at, { spinRate: game.getVehicleSpec().spinRate, flipRate: game.getVehicleSpec().flipRate });

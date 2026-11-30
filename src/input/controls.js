@@ -14,6 +14,7 @@ export class InputController {
       smartSwap: false,
       cycleVehicle: false,
       swapVehicle: null,
+      prewind: false,
     };
 
     // Touch / virtual button overrides
@@ -35,8 +36,9 @@ export class InputController {
     this.lastX = 0;
     this.lastY = 0;
     this.reanchorUntil = 0;
+    this.moveHist = []; // recent finger positions [t, x, y] for the takeoff flick check
     // Input debug counters (?inputdebug=1)
-    this.dbg = { downs: 0, ignored: 0, lastIgnored: '', lastIgnoredAt: 0, reanchors: 0, lastReanchorAt: 0, lastReanchorHeld: false };
+    this.dbg = { downs: 0, ignored: 0, lastIgnored: '', lastIgnoredAt: 0, reanchors: 0, lastReanchorAt: 0, lastReanchorHeld: false, lastTakeoff: '' };
 
     this.secondPointerId = null;
     this.secondTouchBoost = false;
@@ -179,6 +181,8 @@ export class InputController {
         this.lastX = e.clientX;
         this.lastY = e.clientY;
         this.swipeConsumed = false;
+        this.moveHist.length = 0;
+        this.moveHist.push([performance.now(), e.clientX, e.clientY]);
         return;
       }
 
@@ -196,6 +200,9 @@ export class InputController {
       if (!this.pointerActive || e.pointerId !== this.pointerId) return;
       this.lastX = e.clientX;
       this.lastY = e.clientY;
+      const tNow = performance.now();
+      this.moveHist.push([tNow, e.clientX, e.clientY]);
+      while (this.moveHist.length > 2 && tNow - this.moveHist[1][0] > 260) this.moveHist.shift();
       // Air tricks v2: for a moment after takeoff the anchor follows the thumb, so the tail of the jump swipe
       // (or of a carve into the lip) can't commit a flip or spin by accident
       if (performance.now() < this.reanchorUntil) {
@@ -287,20 +294,57 @@ export class InputController {
   }
 
   /**
-   * Air tricks v2: re-centre the floating stick on the thumb at takeoff, so a carve or swipe held through the lip
-   * reads as neutral and a trick needs a fresh push. Keys are unaffected (the sim requires a pass through neutral).
+   * Air tricks v2, called at takeoff (and on a mid-air vehicle swap with takeoff=false). Three cases:
+   * - A sideways flick in the last moment before the lip (22 px+ inside 180 ms): that is the trick, so the stick
+   *   keeps reading it and the sim is told it was a fresh push (prewind). Thumbs start the swipe as they hit the lip.
+   * - An upward flick (the jump swipe): re-centre, and keep following the thumb while that swipe finishes, so its
+   *   tail can't commit a backflip by accident.
+   * - A thumb at rest or carving slowly: re-centre once, so a held carve reads as neutral and the next push counts in full.
    */
-  reanchorStick() {
+  reanchorStick(takeoff = true) {
+    const now = performance.now();
     this.dbg.reanchors++;
-    this.dbg.lastReanchorAt = performance.now();
+    this.dbg.lastReanchorAt = now;
     this.dbg.lastReanchorHeld = this.pointerActive;
-    if (!this.pointerActive) return;
-    this.reanchorUntil = performance.now() + 80;
+    this.reanchorUntil = 0;
+    if (!this.pointerActive) {
+      this.dbg.lastTakeoff = 'no thumb down';
+      return;
+    }
+    // Net thumb travel over the last 180 ms
+    let from = null;
+    for (const p of this.moveHist) {
+      if (now - p[0] <= 180) {
+        from = p;
+        break;
+      }
+    }
+    const dx = from ? this.lastX - from[1] : 0;
+    const dy = from ? this.lastY - from[2] : 0;
+    const flick = Math.hypot(dx, dy) >= 22;
+    if (takeoff && flick && Math.abs(dx) >= Math.abs(dy) * 1.2) {
+      // Keep the anchor so the stick reads the flick; push it out to a full commit if the anchor had drifted
+      const sx = this.lastX - this.anchorX;
+      if (Math.sign(sx) !== Math.sign(dx) || Math.abs(sx) < 30) this.anchorX = this.lastX - Math.sign(dx) * 30;
+      this.touchSteer = Math.sign(dx) * Math.min(1, Math.abs(this.lastX - this.anchorX) / 54);
+      this.touchPitch = 0;
+      this.anchorY = this.lastY;
+      this.swipeConsumed = true;
+      this.latched.prewind = true;
+      this.dbg.lastTakeoff = `flick ${Math.round(dx)}px kept as the trick`;
+      return;
+    }
     this.anchorX = this.lastX;
     this.anchorY = this.lastY;
     this.touchSteer = 0;
     this.touchPitch = 0;
     this.swipeConsumed = true;
+    if (flick && dy < 0) {
+      this.reanchorUntil = now + 90;
+      this.dbg.lastTakeoff = 'jump swipe, re-centred';
+    } else {
+      this.dbg.lastTakeoff = flick ? 'flick re-centred' : 'thumb re-centred';
+    }
   }
 
   triggerSwap(vehicleId) {
@@ -384,6 +428,7 @@ export class InputController {
       smartSwap: this.latched.smartSwap,
       cycleVehicle: this.latched.cycleVehicle,
       swapVehicle: this.latched.swapVehicle,
+      prewind: this.latched.prewind,
     };
 
     // Reset one-shot latches
@@ -394,6 +439,7 @@ export class InputController {
     this.latched.smartSwap = false;
     this.latched.cycleVehicle = false;
     this.latched.swapVehicle = null;
+    this.latched.prewind = false;
 
     return snapshot;
   }

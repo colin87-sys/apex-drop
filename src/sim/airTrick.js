@@ -101,6 +101,7 @@ export function createAirTrick() {
     pushRejectT: -1,
     latePushT: -1, // first push after the window closed
     neutralAtT: -1, // airT when the stick was first seen at centre
+    prewind: false, // the trick came from a flick just before the lip
   };
 }
 
@@ -160,6 +161,12 @@ export function stepAirTrick(st, input, ctx) {
   const mag = Math.max(Math.abs(steer), Math.abs(pitch));
 
   if (st.phase === 'window') {
+    // A flick made in the last moment before the lip counts as a fresh push (the controller decides, see reanchorStick)
+    if (input.prewind && !st.neutralSeen) {
+      st.neutralSeen = true;
+      st.neutralAtT = ctx.airT;
+      st.prewind = true;
+    }
     if (!st.neutralSeen && mag < AIR_V2.neutralThreshold) {
       st.neutralSeen = true;
       st.neutralAtT = ctx.airT;

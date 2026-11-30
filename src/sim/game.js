@@ -1138,7 +1138,7 @@ export class ApexGame {
     const railSpinMul = this.vehicle === 'board' && this.airFromRail ? 1.18 : 1.0;
     let rotating = false;
     if (this.air === 2) {
-      const evs = stepAirTrick(at, { steer, pitch }, {
+      const evs = stepAirTrick(at, { steer, pitch, prewind: !!input.prewind }, {
         dt,
         tick: this.tickCount,
         airT: this.airT,
@@ -1385,6 +1385,7 @@ export class ApexGame {
       pushReject: at.pushReject,
       pushRejectT: at.pushRejectT,
       latePushT: at.latePushT,
+      prewind: at.prewind,
       straight: at.phase === 'straight' && at.commitT < 0 && at.pushRejectT < 0 && at.latePushT < 0 && at.neutralAtT < 0,
       result,
     });
