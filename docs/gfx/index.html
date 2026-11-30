@@ -4,7 +4,7 @@
     <script data-apex-diag>// On-screen diagnostics for the /gfx/ test build (inlined into docs/gfx/index.html by
 // tools/visual/inject-gfx-diag.mjs). Phones have no console, so this prints uncaught errors,
 // rejected promises and console errors in a box at the top of the page, plus a "still loading"
-// note with the last fetched files if the game hasn't started after 12 s. ?diag=0 turns it off.
+// note with the last fetched files if the game hasn't booted after 12 s. ?diag=0 turns it off.
 (function () {
   if (/[?&]diag=0/.test(location.search)) return;
   var lines = [];
@@ -51,8 +51,8 @@
   };
   window.__apexDiagStarted = function () { started = true; };
   setTimeout(function () {
-    var btn = document.querySelector('.apx-primary-btn');
-    if (started || (btn && btn.offsetParent !== null)) return;
+    // src/main.js sets window.__apexDrop once the game has booted (menu, run or locker)
+    if (started || window.__apexDrop) return;
     var res = [];
     try {
       res = performance.getEntriesByType('resource').map(function (r) {
@@ -75,7 +75,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Chakra+Petch:wght@600;700&family=JetBrains+Mono:wght@700&display=swap" rel="stylesheet" />
-    <script type="module" crossorigin src="./assets/index-BCioo6hU.js"></script>
+    <script type="module" crossorigin src="./assets/index-CHyDK1lq.js"></script>
     <link rel="modulepreload" crossorigin href="./assets/three.core-CG8lv8eg.js">
     <link rel="modulepreload" crossorigin href="./assets/constants-jlbxu-Rj.js">
     <link rel="modulepreload" crossorigin href="./assets/GLTFLoader-BUHkWvUc.js">

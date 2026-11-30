@@ -1,7 +1,7 @@
 // On-screen diagnostics for the /gfx/ test build (inlined into docs/gfx/index.html by
 // tools/visual/inject-gfx-diag.mjs). Phones have no console, so this prints uncaught errors,
 // rejected promises and console errors in a box at the top of the page, plus a "still loading"
-// note with the last fetched files if the game hasn't started after 12 s. ?diag=0 turns it off.
+// note with the last fetched files if the game hasn't booted after 12 s. ?diag=0 turns it off.
 (function () {
   if (/[?&]diag=0/.test(location.search)) return;
   var lines = [];
@@ -48,8 +48,8 @@
   };
   window.__apexDiagStarted = function () { started = true; };
   setTimeout(function () {
-    var btn = document.querySelector('.apx-primary-btn');
-    if (started || (btn && btn.offsetParent !== null)) return;
+    // src/main.js sets window.__apexDrop once the game has booted (menu, run or locker)
+    if (started || window.__apexDrop) return;
     var res = [];
     try {
       res = performance.getEntriesByType('resource').map(function (r) {
