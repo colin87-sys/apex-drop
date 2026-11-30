@@ -1,0 +1,29 @@
+{
+  "ws": "WS3-terrain",
+  "end": "diminishing",
+  "bestRound": 2,
+  "bestCommit": "f97f2f5",
+  "bestWeighted": 4.05,
+  "rounds": [
+    {
+      "round": 1,
+      "weighted": 3.7,
+      "verdict": "LOSE"
+    },
+    {
+      "round": 2,
+      "weighted": 4.05,
+      "verdict": "LOSE"
+    },
+    {
+      "round": 3,
+      "weighted": 3.82,
+      "verdict": "LOSE"
+    },
+    {
+      "round": 4,
+      "weighted": 4,
+      "verdict": "LOSE"
+    }
+  ]
+}

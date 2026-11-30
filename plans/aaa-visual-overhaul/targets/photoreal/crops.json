@@ -1,0 +1,50 @@
+{
+  "_doc": "Regions of each 1672x941 target that each piece must beat, as [x0, y0, x1, y1] pixels. Starting values; adjust once in WS0 after the hero cameras are aligned, then freeze. The same rectangle is cut from our render of the matching hero shot for the side-by-side sheet.",
+  "target_snowboard_resort": {
+    "shot": "H1-resort",
+    "full": [0, 0, 1672, 941],
+    "sky_vista": [560, 0, 1672, 330],
+    "trees_rocks": [0, 0, 330, 470],
+    "lodge_lift": [330, 20, 900, 340],
+    "rail_stream": [0, 330, 640, 620],
+    "kicker": [640, 290, 1010, 470],
+    "star_wall": [1160, 190, 1672, 520],
+    "snow_surface_shadows": [860, 480, 1672, 941],
+    "spray_fx": [0, 600, 700, 941]
+  },
+  "target_mtb_canyon": {
+    "shot": "H2-canyon",
+    "full": [0, 0, 1672, 941],
+    "arch_berm": [540, 0, 1240, 420],
+    "cliff_vegetation": [0, 0, 560, 480],
+    "canyon_vista_river": [1180, 60, 1672, 720],
+    "trail_dirt_jumps": [420, 420, 1100, 941],
+    "crates_chevrons": [900, 380, 1440, 720],
+    "bridge": [1100, 250, 1450, 440],
+    "foreground_rocks_flowers": [740, 640, 1672, 941],
+    "dust_fx": [0, 740, 420, 941]
+  },
+  "target_wingsuit_ice": {
+    "shot": "H3-icechasm",
+    "full": [0, 0, 1672, 941],
+    "ring": [320, 0, 1420, 790],
+    "ice_cliffs": [0, 0, 420, 941],
+    "ice_shards_far_valley": [440, 20, 1250, 480],
+    "cloud_sea_sun": [1250, 0, 1672, 420],
+    "abyss_fog": [560, 430, 1250, 941],
+    "flower_ledge": [0, 250, 330, 640],
+    "jet_trails": [500, 640, 900, 941]
+  },
+  "target_slopestyle_sunset": {
+    "shot": "H4-sunset",
+    "full": [0, 0, 1672, 941],
+    "sky_sun": [0, 0, 1672, 260],
+    "alpenglow_massif_glacier": [880, 30, 1672, 400],
+    "grandstand_crowd_floodlights": [0, 160, 600, 600],
+    "grandstand_right": [1380, 320, 1672, 520],
+    "course_midground": [480, 400, 1300, 720],
+    "kicker_deck_foreground": [0, 720, 1672, 941],
+    "rail": [1200, 520, 1640, 660],
+    "trees_rocks": [0, 300, 330, 800]
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "viewport": [
+    1672,
+    941
+  ],
+  "url": "http://localhost:4173/",
+  "capturedAt": "2026-11-29T11:15:11.283Z",
+  "shots": {
+    "title": {
+      "calls": 1623,
+      "tris": 78593,
+      "multiDrawSubs": 0
+    },
+    "alpine_18": {
+      "calls": 1753,
+      "tris": 106191,
+      "multiDrawSubs": 0,
+      "s": 22,
+      "remoteRiders": 63,
+      "sceneMeshes": 1796,
+      "shadowCasters": 1299,
+      "materials": 142,
+      "geometries": 119,
+      "textures": 27
+    },
+    "alpine_300": {
+      "calls": 1793,
+      "tris": 108265,
+      "multiDrawSubs": 0,
+      "s": 302,
+      "remoteRiders": 63,
+      "sceneMeshes": 1801,
+      "shadowCasters": 1356,
+      "materials": 120,
+      "geometries": 106,
+      "textures": 26
+    },
+    "canyon_18": {
+      "calls": 1612,
+      "tris": 95881,
+      "multiDrawSubs": 0,
+      "s": 860,
+      "remoteRiders": 63,
+      "sceneMeshes": 895,
+      "shadowCasters": 597,
+      "materials": 111,
+      "geometries": 187,
+      "textures": 24
+    },
+    "canyon_300": {
+      "calls": 744,
+      "tris": 83567,
+      "multiDrawSubs": 0,
+      "s": 1140,
+      "remoteRiders": 63,
+      "sceneMeshes": 849,
+      "shadowCasters": 470,
+      "materials": 120,
+      "geometries": 109,
+      "textures": 28
+    },
+    "chasm_18": {
+      "calls": 845,
+      "tris": 86305,
+      "multiDrawSubs": 0,
+      "s": 1701,
+      "remoteRiders": 63,
+      "sceneMeshes": 1021,
+      "shadowCasters": 658,
+      "materials": 117,
+      "geometries": 154,
+      "textures": 21
+    },
+    "chasm_300": {
+      "calls": 1002,
+      "tris": 87903,
+      "multiDrawSubs": 0,
+      "s": 1988,
+      "remoteRiders": 63,
+      "sceneMeshes": 1009,
+      "shadowCasters": 673,
+      "materials": 107,
+      "geometries": 102,
+      "textures": 15
+    },
+    "sunset_18": {
+      "calls": 928,
+      "tris": 80305,
+      "multiDrawSubs": 0,
+      "s": 2542,
+      "remoteRiders": 63,
+      "sceneMeshes": 1712,
+      "shadowCasters": 1106,
+      "materials": 122,
+      "geometries": 107,
+      "textures": 22
+    },
+    "sunset_300": {
+      "calls": 1563,
+      "tris": 93007,
+      "multiDrawSubs": 0,
+      "s": 2824,
+      "remoteRiders": 63,
+      "sceneMeshes": 1639,
+      "shadowCasters": 1069,
+      "materials": 108,
+      "geometries": 93,
+      "textures": 16
+    }
+  }
+}

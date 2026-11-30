@@ -1,0 +1,29 @@
+{
+ "ws": "WS1-sky",
+ "end": "diminishing",
+ "bestRound": 4,
+ "bestCommit": "5844f90",
+ "bestWeighted": 4.68,
+ "rounds": [
+  {
+   "round": 1,
+   "weighted": 4.2,
+   "verdict": "LOSE"
+  },
+  {
+   "round": 2,
+   "weighted": 4.5,
+   "verdict": "LOSE"
+  },
+  {
+   "round": 3,
+   "weighted": 4.6,
+   "verdict": "LOSE"
+  },
+  {
+   "round": 4,
+   "weighted": 4.68,
+   "verdict": "LOSE"
+  }
+ ]
+}
