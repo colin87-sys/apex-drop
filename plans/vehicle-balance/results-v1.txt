@@ -1,0 +1,56 @@
+balance v1: plans x 8 seeds, 32 riders, handling v2, air v2, bots v2 finish race
+plan               place  time  lead(s)   score  maxMult banks drop  apex(fill/use) 1st-apex wipe
+cue                  1.0  115.8    5.2  19686936    30     0   160   9.1/9.1          3  0.1
+zone                 1.0  117.8    3.5  16494879    30     0   160   9.0/9.0          6  0.4
+mono:board           2.3  122.1    0.1   9189415    27     0   144   9.0/9.0          6  0.9
+mono:ski             1.0  114.8    6.4  15573404    28     0   160   9.0/9.0          3  0.1
+mono:ski+tuck        1.0  114.6    6.8  14464141    30     0   160   8.9/8.9          3  0.5
+mono:bike            1.0  115.2    5.8  15670725    30     0   160   9.0/9.0          5  0.1
+cue+holdski          1.0  120.1    1.6  10641088    30     0   160   3.9/3.0          3  0.8
+mono:ski+holdski     1.0  117.3    4.0  12323875    30     0   160   3.8/3.0          3  0.6
+cue+noapex           2.6  122.0    0.2   5411718    30     0   140   1.0/0.0          3  1.3
+mono:ski+noapex      1.0  119.3    2.5   6267164    29     0   160   1.0/0.0          3  1.0
+mono:board+noapex   16.1  133.8    0.0   4829399    25     0    80   1.0/0.0          6  1.5
+mono:bike+noapex     1.6  121.4    0.6   4990966    30     0   152   1.0/0.0          5  1.4
+
+BASE points by source (mean per race, before combo multipliers)
+cue                air tricks 215674 (65x), uber trick 64720 (3x), perfect swap 59375 (20x), rings 43073 (23x), rivals 41763 (30x), crates 41063 (19x), rails 37483 (6x), sky events 24256 (18x), slalom gates 23047 (22x), calls 22775 (17x), butter/manual 21150 (35x), dive flare 20625 (16x), carve flow 15075 (15x), pops 12059 (18x), shards/direct 6963 (0x), stars 5256 (6x), pump 4725 (10x), pipe 1970 (0x), other 1110 (0x), prox skim 802 (0x)
+zone               air tricks 188237 (63x), uber trick 43573 (3x), rails 41765 (7x), rivals 37231 (29x), rings 37151 (21x), dive flare 33844 (28x), crates 29663 (19x), sky events 26344 (21x), calls 23025 (17x), perfect swap 22625 (10x), butter/manual 22246 (37x), slalom gates 17591 (19x), pops 9185 (15x), carve flow 8625 (9x), shards/direct 5975 (0x), pump 3938 (9x), stars 2081 (4x), other 1125 (0x), pipe 835 (0x), prox skim 548 (0x)
+mono:board         air tricks 107261 (99x), rails 37137 (12x), uber trick 25178 (3x), rivals 24156 (33x), rings 22093 (17x), dive flare 20906 (26x), sky events 17025 (20x), butter/manual 15192 (24x), slalom gates 11500 (26x), calls 9425 (11x), perfect swap 6188 (4x), shards/direct 5513 (0x), pops 5019 (15x), stars 3006 (5x), crates 2913 (7x), pipe 1139 (0x), other 997 (0x), prox skim 236 (0x)
+mono:ski           air tricks 219315 (42x), uber trick 50174 (3x), carve flow 33825 (37x), rings 33234 (20x), rivals 30756 (29x), dive flare 28313 (25x), sky events 22344 (20x), calls 21763 (13x), perfect swap 20625 (8x), slalom gates 17419 (18x), rails 12875 (3x), pops 11206 (18x), butter/manual 9438 (16x), shards/direct 5188 (0x), crates 3769 (5x), stars 3594 (6x), pipe 1514 (0x), other 643 (0x), prox skim 291 (0x)
+mono:ski+tuck      air tricks 217691 (40x), uber trick 46885 (3x), rings 33364 (21x), dive flare 30281 (32x), rivals 26450 (29x), sky events 22950 (20x), calls 20225 (12x), perfect swap 17563 (7x), slalom gates 15028 (17x), pops 11674 (20x), carve flow 10200 (13x), butter/manual 9406 (17x), rails 9097 (3x), crates 7319 (9x), shards/direct 6500 (0x), stars 2081 (4x), pipe 1025 (0x), other 419 (0x), prox skim 264 (0x)
+mono:bike          air tricks 149776 (35x), crates 63469 (32x), rivals 43625 (28x), rings 39736 (21x), dive flare 33000 (25x), butter/manual 32965 (71x), uber trick 30214 (2x), sky events 30119 (22x), slalom gates 21950 (25x), calls 21775 (18x), pump 14550 (31x), perfect swap 12000 (4x), pops 11784 (18x), rails 9609 (5x), shards/direct 6488 (0x), stars 4750 (6x), pipe 1871 (0x), other 601 (0x), prox skim 349 (0x)
+cue+holdski        air tricks 136893 (67x), rails 30313 (7x), perfect swap 28688 (20x), rings 22215 (23x), rivals 20794 (33x), slalom gates 17484 (22x), crates 17319 (19x), carve flow 13050 (15x), butter/manual 12197 (36x), calls 11563 (16x), sky events 11475 (18x), uber trick 9543 (1x), dive flare 9281 (16x), pops 7728 (18x), shards/direct 6838 (0x), pump 2175 (9x), stars 1388 (5x), pipe 1012 (0x), other 862 (0x), prox skim 498 (0x)
+mono:ski+holdski   air tricks 186278 (44x), uber trick 53728 (3x), carve flow 24675 (37x), rings 21326 (21x), dive flare 18469 (27x), rivals 17375 (31x), slalom gates 15809 (18x), calls 14850 (13x), sky events 14219 (19x), perfect swap 12438 (8x), pops 9529 (19x), rails 8777 (2x), butter/manual 6294 (16x), shards/direct 5275 (0x), crates 3756 (7x), stars 1388 (4x), pipe 962 (0x), other 431 (0x), prox skim 318 (0x)
+cue+noapex         air tricks 64896 (68x), rails 17101 (8x), perfect swap 16750 (19x), crates 13113 (18x), rings 12801 (22x), sky events 7713 (18x), slalom gates 7400 (23x), butter/manual 7180 (35x), shards/direct 6850 (0x), carve flow 6825 (17x), dive flare 6656 (17x), calls 6150 (17x), rivals 5913 (32x), pops 3630 (19x), stars 1156 (5x), pump 1125 (10x), pipe 866 (0x), other 567 (0x), prox skim 322 (0x)
+mono:ski+noapex    air tricks 93529 (47x), rings 16107 (21x), carve flow 14925 (38x), dive flare 11063 (24x), perfect swap 10563 (8x), rivals 10538 (31x), sky events 10050 (19x), rails 9732 (4x), calls 9263 (13x), slalom gates 8316 (18x), pops 5335 (20x), shards/direct 5125 (0x), butter/manual 4094 (16x), crates 2900 (6x), stars 1619 (5x), pipe 1198 (0x), other 457 (0x), prox skim 238 (0x)
+mono:board+noapex  air tricks 65393 (110x), rails 30345 (13x), rivals 11625 (31x), butter/manual 9114 (26x), rings 7915 (17x), sky events 7238 (20x), slalom gates 6875 (29x), dive flare 6844 (24x), calls 6563 (11x), shards/direct 5875 (0x), perfect swap 3563 (4x), pops 2874 (15x), crates 1956 (6x), stars 1156 (5x), other 727 (0x), pipe 668 (0x), prox skim 166 (0x)
+mono:bike+noapex   air tricks 53980 (36x), crates 23213 (33x), rivals 12675 (33x), rings 11062 (20x), sky events 9775 (21x), dive flare 9656 (24x), butter/manual 9427 (70x), slalom gates 8650 (28x), calls 7100 (20x), shards/direct 6700 (0x), pump 4988 (31x), rails 4508 (5x), perfect swap 4375 (4x), pops 4153 (18x), stars 1388 (6x), pipe 1038 (0x), other 270 (0x), prox skim 191 (0x)
+
+BASE points per second on each vehicle (seconds ridden)
+cue                board 6393/s (28 s), ski 6043/s (36 s), bike 5750/s (28 s), wing 3553/s (30 s)
+zone               board 4639/s (38 s), ski 6519/s (21 s), bike 4826/s (29 s), wing 2872/s (36 s)
+mono:board         board 2567/s (97 s), wing 2119/s (31 s)
+mono:ski           ski 4811/s (90 s), wing 3038/s (31 s)
+mono:ski+tuck      ski 4525/s (88 s), wing 2783/s (33 s)
+mono:bike          bike 4676/s (90 s), wing 3435/s (31 s)
+cue+holdski        board 2761/s (31 s), ski 4205/s (35 s), bike 2506/s (30 s), wing 1784/s (31 s)
+mono:ski+holdski   ski 3868/s (93 s), wing 1861/s (30 s)
+cue+noapex         board 1585/s (31 s), ski 1650/s (37 s), bike 1464/s (30 s), wing 1107/s (31 s)
+mono:ski+noapex    ski 1842/s (95 s), wing 1317/s (30 s)
+mono:board+noapex  board 1310/s (109 s), wing 839/s (30 s)
+mono:bike+noapex   bike 1444/s (97 s), wing 1085/s (30 s)
+
+seconds per biome (3 cycles) and raw APEX income per race (1.0 = one full meter)
+cue                alpine 30.6  canyon 28.6  chasm 28.1  sunset 28.6   apex income 10.4
+zone               alpine 32.6  canyon 28.7  chasm 28.0  sunset 28.5   apex income 10.1
+mono:board         alpine 32.6  canyon 30.8  chasm 28.5  sunset 30.2   apex income 9.9
+mono:ski           alpine 29.2  canyon 28.9  chasm 28.1  sunset 28.6   apex income 10.3
+mono:ski+tuck      alpine 29.3  canyon 28.7  chasm 28.2  sunset 28.3   apex income 9.9
+mono:bike          alpine 30.1  canyon 28.7  chasm 28.1  sunset 28.4   apex income 10.1
+cue+holdski        alpine 33.5  canyon 30.1  chasm 28.2  sunset 28.3   apex income 26.1
+mono:ski+holdski   alpine 30.2  canyon 30.3  chasm 28.4  sunset 28.3   apex income 25.4
+cue+noapex         alpine 33.8  canyon 30.1  chasm 28.3  sunset 29.8   apex income 34.5
+mono:ski+noapex    alpine 30.6  canyon 30.4  chasm 28.4  sunset 29.8   apex income 32.4
+mono:board+noapex  alpine 37.2  canyon 34.3  chasm 29.3  sunset 33.1   apex income 30.1
+mono:bike+noapex   alpine 32.0  canyon 30.4  chasm 28.4  sunset 30.5   apex income 31.0

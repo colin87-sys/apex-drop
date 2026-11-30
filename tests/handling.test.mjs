@@ -110,17 +110,19 @@ test('v2 MTB: a down-flick just before touchdown is a PERFECT PUMP (+9), otherwi
       if (gg.mode === 'air') speedBefore = gg.speed;
       if (flickAtH !== null && !flicked && gg.mode === 'air' && gg.vy < 0 && gg.h <= flickAtH) {
         flicked = true;
-        return { stompPressed: true, downFlick: true };
+        // a real thumb flick also pulls the stick down, and the thumb stays there
+        return { stompPressed: true, downFlick: true, pitch: -1 };
       }
-      return {};
+      return flicked && gg.mode === 'air' ? { pitch: -1 } : {};
     });
     const pump = ev.find((e) => e.type === 'bikePump');
     return { ev, pump, g, speedBefore };
   };
-  const perfect = runLanding(0.25);
+  const perfect = runLanding(0.45);
   const plain = runLanding(null);
   assert.ok(perfect.ev.some((e) => e.type === 'perfectPump'), 'perfect pump emitted');
   assert.ok(!perfect.ev.some((e) => e.type === 'stomp'), 'a low flick is a pump, not a stomp slam');
+  assert.ok(!perfect.ev.some((e) => e.type === 'landSketchy'), 'the flick\'s pull-down does not flip the bike into a sketchy landing');
   assert.ok(!plain.ev.some((e) => e.type === 'perfectPump'));
   assert.ok(perfect.pump?.perfect === true && plain.pump?.perfect === false);
 });

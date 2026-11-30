@@ -29,6 +29,24 @@ function markShared(resource) {
   return resource;
 }
 
+
+/** Fade a transparent material's fragments that sit close to the camera (view depth ~5-9 m) while `on.value` is 1. */
+function addNearFade(mat, on) {
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNearFadeOn = on;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vNearFadeDepth;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\n  vNearFadeDepth = -mvPosition.z;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vNearFadeDepth;\nuniform float uNearFadeOn;')
+      .replace(
+        '#include <dithering_fragment>',
+        '#include <dithering_fragment>\n  gl_FragColor.a *= mix(1.0, mix(0.2, 1.0, smoothstep(5.0, 9.0, vNearFadeDepth)), uNearFadeOn);'
+      );
+  };
+  mat.customProgramCacheKey = () => 'apex-near-fade';
+}
+
 export class MountainWorld {
   constructor(scene, terrain) {
     this.scene = scene;
@@ -377,6 +395,10 @@ export class MountainWorld {
         blending: THREE.AdditiveBlending,
       })
     );
+    // handling v2: gate beams fade when they're right beside the camera / rider, so a bike or board
+    // turned sideways in the air never vanishes behind a bright additive beam
+    this.beamNearFade = { value: 0 };
+    for (const m of [this.slalomBeamGoldMat, this.slalomBeamEmeraldMat]) addNearFade(m, this.beamNearFade);
     this.slalomStripGoldMat = markShared(
       new THREE.MeshBasicMaterial({
         map: this.chevrons.kicker,
@@ -739,6 +761,7 @@ export class MountainWorld {
 
   /** Sync all streaming 3D course features, chasm rings, obstacles, pickups, slalom gates, mini-kickers, and scenery */
   update(game, dt) {
+    this.beamNearFade.value = game.handling === 2 ? 1 : 0;
     this._updateTerrainRibbon(game.s);
     this._syncFeatures(game.course.features, game.time);
     this._syncChasms(game.course.chasmLaunchers, game.time);
