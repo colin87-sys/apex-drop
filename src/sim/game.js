@@ -1852,7 +1852,8 @@ export class ApexGame {
     const bands = b.tierNames.map((t) => ({ tier: t, at: BOSS_BANDS[t] }));
     const tierNow = pickTier(ratio, true, b.n);
     if (!this.bossGauge || this.bossGauge.n !== b.n) {
-      // Race order among the built boss jumps (the Rift's wingsuit jumps 3, 7, 11 come later)
+      // Race order among the built boss jumps (the Rift's wingsuit jumps 3, 7, 11 come later;
+      // total becomes 12 when they exist)
       const order = Math.floor((b.n - 1) / 4) * 3 + [1, 2, 0, 3][(b.n - 1) % 4];
       this.emit('bossWindup', { n: b.n, name: b.name, finale: b.finale, order, total: 9, toLip: b.lipS - this.s, speed: this.speed });
     }

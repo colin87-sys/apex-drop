@@ -1,14 +1,12 @@
 {
- "_doc": "Boss jump markers for previewers (plans/boss-jumps/PLAN.md, section 4). s is metres along the run (game.s); u is lateral metres from the track centre; heights in metres. landmark is the set piece you jump over or fly through; hero (laps 1 and 2) is the arena hero landmark seen ahead. Every zone carries its reward: ROOKIE is a normal landing, PRO earns points, LEGEND earns more points and boost pads (boost is a fraction of cruise speed, fading over 3 s). All tiers come off one kicker: entry speed and the pop decide the tier. A hero with vista: true is a far backdrop placed dead ahead along the run-in axis, which the course turns away from before reaching (draw it at s, raised, without collision). Design data, regenerate with node tools/boss/markers.mjs.",
+ "_doc": "Boss jump markers for previewers, read from the built course (MountainTerrain seed 1337, boss on, laps 1 to 3). s is metres along the run (game.s); heights in metres. apexHeightM is the LEGEND apex above the lip line; each zone carries its tier apex, its drop below the lip and its reward (boost is a fraction of cruise speed, fading over 3 s). kick is the steep kick (air speed = fwd x lip speed, apexes x apex); perch is the landmark LEGEND lands on, if any. legendAirS is the LEGEND float at the biome's design speed. Regenerate with node tools/boss/markers.mjs.",
  "course": {
-  "biomeLength": 840,
-  "cycleLength": 3360,
+  "seed": 1337,
   "laps": 3,
-  "biomes": [
-   "alpine",
-   "canyon",
-   "chasm",
-   "sunset"
+  "lapLengths": [
+   4707,
+   4901,
+   5200
   ]
  },
  "jumps": [
@@ -20,66 +18,59 @@
    "arena": "frost-park",
    "border": "alpine>canyon",
    "homeVehicle": "board",
-   "kind": "gap",
+   "kind": "kicker",
    "over": "over the chairlift line; BIG FROST far ahead",
    "finale": false,
-   "camera": "light",
    "designSpeed": 49,
-   "windupStartS": 702.6,
-   "lipS": 800.6,
-   "apexS": 840,
-   "apexHeightM": 8,
+   "windupStartS": 810.8,
+   "rampS": 957.8,
+   "lipS": 999.8,
+   "lipHeightM": 18.1,
+   "apexS": 1053.2,
+   "apexHeightM": 14,
    "zones": {
     "ROOKIE": {
-     "s0": 873.8,
-     "s1": 890.6,
-     "dropM": 8.8,
+     "s0": 1097.4,
+     "s1": 1119.8,
+     "dropM": 28.2,
+     "apexM": 7.7,
      "reward": {
       "points": 0,
       "boost": 0
      }
     },
     "PRO": {
-     "s0": 893,
-     "s1": 909.8,
-     "dropM": 10.9,
+     "s0": 1123,
+     "s1": 1145.4,
+     "dropM": 34.6,
+     "apexM": 10.2,
      "reward": {
       "points": 2500,
       "boost": 0
      }
     },
     "LEGEND": {
-     "s0": 912.2,
-     "s1": 929,
-     "dropM": 13,
+     "s0": 1148.6,
+     "s1": 1171,
+     "dropM": 42.1,
+     "apexM": 14,
      "reward": {
       "points": 5000,
       "boost": 0.25
      }
     }
    },
-   "landEndS": 959,
-   "runoutEndS": 1022,
-   "legendAirS": 2.4,
+   "landEndS": 1187,
+   "runoutEndS": 1213,
+   "legendAirS": 2.9,
    "landmark": {
-    "kind": "chairlift",
-    "u": 0,
-    "cableYAboveLip": 1,
-    "towersU": [
-     -30,
-     30
-    ],
-    "moving": true,
-    "s": 830.6
+    "kind": "chairlift"
    },
-   "hero": {
-    "kind": "big-frost",
-    "role": "horizon",
-    "vista": true,
-    "heightM": 45,
-    "u": 0,
-    "s": 1700.6
-   }
+   "kick": {
+    "fwd": 1,
+    "apex": 1
+   },
+   "perch": null
   },
   {
    "n": 2,
@@ -90,251 +81,196 @@
    "border": "canyon>chasm",
    "homeVehicle": "bike",
    "kind": "gap",
-   "over": "a 60 m gap between two rock fins; THE MOUTH far ahead",
+   "over": "across the canyon gap between rock fins",
    "finale": false,
-   "camera": "light",
    "designSpeed": 63,
-   "windupStartS": 1511.5,
-   "lipS": 1637.5,
-   "apexS": 1680,
-   "apexHeightM": 9,
+   "windupStartS": 2053.1,
+   "rampS": 2242.1,
+   "lipS": 2284.1,
+   "lipHeightM": 18.3,
+   "apexS": 2340.3,
+   "apexHeightM": 15,
    "zones": {
     "ROOKIE": {
-     "s0": 1716.8,
-     "s1": 1735,
-     "dropM": 10.2,
+     "s0": 2387.8,
+     "s1": 2411.6,
+     "dropM": 29.6,
+     "apexM": 8.3,
      "reward": {
       "points": 0,
       "boost": 0
      }
     },
     "PRO": {
-     "s0": 1737.6,
-     "s1": 1755.8,
-     "dropM": 12.6,
+     "s0": 2415,
+     "s1": 2438.8,
+     "dropM": 36.9,
+     "apexM": 11,
      "reward": {
       "points": 2500,
       "boost": 0
      }
     },
     "LEGEND": {
-     "s0": 1758.4,
-     "s1": 1776.6,
-     "dropM": 15,
+     "s0": 2442.2,
+     "s1": 2466,
+     "dropM": 45.3,
+     "apexM": 15,
      "reward": {
       "points": 5000,
       "boost": 0.25
      }
     }
    },
-   "landEndS": 1806.6,
-   "runoutEndS": 1872.6,
-   "legendAirS": 2.1,
+   "landEndS": 2482,
+   "runoutEndS": 2508,
+   "legendAirS": 3,
+   "gap": {
+    "s0": 2292.1,
+    "s1": 2385.8,
+    "depthM": 110,
+    "fail": "INTO THE CANYON"
+   },
    "landmark": {
-    "kind": "rock-fins",
-    "gapM": 60,
-    "depthM": 120,
-    "failable": true,
-    "revealSBeforeLip": 2,
-    "slotRunIn": true,
-    "u": 0,
-    "s": 1637.5
+    "kind": "canyon-gap"
    },
-   "hero": {
-    "kind": "mouth-arch",
-    "role": "horizon",
-    "vista": true,
-    "heightM": 40,
-    "u": 0,
-    "s": 2537.5
-   }
-  },
-  {
-   "n": 3,
-   "id": "rift-out-lap1",
-   "name": "THE CRACK",
-   "lap": 1,
-   "arena": "rift-out",
-   "border": "chasm>sunset",
-   "homeVehicle": "wing",
-   "kind": "wing-crack",
-   "over": "down a narrow ice crack and out of the Rift; SUNGATE far ahead",
-   "finale": false,
-   "camera": "light",
-   "designSpeed": 66,
-   "windupStartS": 2342.4,
-   "lipS": 2474.4,
-   "apexS": 2520,
-   "apexHeightM": 10,
-   "zones": {
-    "ROOKIE": {
-     "s0": 2559.8,
-     "s1": 2579.4,
-     "dropM": 11.6,
-     "reward": {
-      "points": 0,
-      "boost": 0
-     }
-    },
-    "PRO": {
-     "s0": 2582.2,
-     "s1": 2601.8,
-     "dropM": 14.3,
-     "reward": {
-      "points": 2500,
-      "boost": 0
-     }
-    },
-    "LEGEND": {
-     "s0": 2604.6,
-     "s1": 2624.2,
-     "dropM": 17,
-     "reward": {
-      "points": 5000,
-      "boost": 0.25
-     }
-    }
+   "kick": {
+    "fwd": 1,
+    "apex": 1
    },
-   "landEndS": 2654.2,
-   "runoutEndS": 2721.2,
-   "legendAirS": 2.1,
-   "landmark": {
-    "kind": "ice-crack",
-    "widthM": 14,
-    "wallHeightM": 60,
-    "u": 0,
-    "s": 2414.4
-   },
-   "hero": {
-    "kind": "sungate",
-    "role": "horizon",
-    "vista": true,
-    "heightM": 120,
-    "u": 0,
-    "s": 3574.4
-   }
+   "perch": null
   },
   {
    "n": 4,
    "id": "summit-stadium-lap1",
-   "name": "STADIUM BOOTER",
+   "name": "TORII RUN",
    "lap": 1,
    "arena": "summit-stadium",
    "border": "sunset>alpine",
    "homeVehicle": "ski",
    "kind": "kicker",
-   "over": "over packed grandstands that fill the dip, top rows level with the lip; THE APEX TOWER on the summit",
+   "over": "out of the torii tunnel, past the pagoda; LEGEND lands on the giant torii",
    "finale": false,
-   "camera": "light",
    "designSpeed": 67,
-   "windupStartS": 3177.3,
-   "lipS": 3311.3,
-   "apexS": 3360,
-   "apexHeightM": 11,
+   "windupStartS": 4188.7,
+   "rampS": 4389.7,
+   "lipS": 4431.7,
+   "lipHeightM": 18.7,
+   "apexS": 4510.3,
+   "apexHeightM": 51,
    "zones": {
     "ROOKIE": {
-     "s0": 3402.8,
-     "s1": 3423.8,
-     "dropM": 12.9,
+     "s0": 4547.6,
+     "s1": 4574.2,
+     "dropM": 32.6,
+     "apexM": 28.1,
      "reward": {
       "points": 0,
       "boost": 0
      }
     },
     "PRO": {
-     "s0": 3426.8,
-     "s1": 3447.8,
-     "dropM": 16,
+     "s0": 4578,
+     "s1": 4604.6,
+     "dropM": 41.5,
+     "apexM": 37.2,
      "reward": {
       "points": 2500,
       "boost": 0
      }
     },
     "LEGEND": {
-     "s0": 3450.8,
-     "s1": 3471.8,
-     "dropM": 19,
+     "s0": 4608.4,
+     "s1": 4635,
+     "dropM": 51.7,
+     "apexM": 51,
      "reward": {
       "points": 5000,
       "boost": 0.25
      }
     }
    },
-   "landEndS": 3501.8,
-   "runoutEndS": 3550.8,
-   "legendAirS": 2.2,
+   "landEndS": 4651,
+   "runoutEndS": 4677,
+   "legendAirS": 4.4,
    "landmark": {
-    "kind": "grandstands",
-    "lengthM": 60,
-    "topYAboveLip": -2,
-    "u": 0,
-    "s": 3319.3
+    "kind": "torii"
    },
-   "hero": {
-    "kind": "apex-tower",
-    "role": "horizon",
-    "vista": true,
-    "heightM": 60,
-    "u": 0,
-    "s": 4211.3
+   "kick": {
+    "fwd": 0.6,
+    "apex": 3
+   },
+   "perch": {
+    "dx": -14
    }
   },
   {
    "n": 5,
    "id": "frost-park-lap2",
-   "name": "SHOULDER HIGH",
+   "name": "BREACH",
    "lap": 2,
    "arena": "frost-park",
    "border": "alpine>canyon",
    "homeVehicle": "board",
-   "kind": "kicker",
-   "over": "level with BIG FROST's head and shoulders",
+   "kind": "gap",
+   "over": "over the frozen lake as the shark breaches",
    "finale": false,
-   "camera": "full",
-   "designSpeed": 53.5,
-   "windupStartS": 4011.7,
-   "lipS": 4145.4,
-   "apexS": 4200,
-   "apexHeightM": 13,
+   "designSpeed": 49,
+   "windupStartS": 5517.4,
+   "rampS": 5676.7,
+   "lipS": 5718.7,
+   "lipHeightM": 19.2,
+   "apexS": 5786.7,
+   "apexHeightM": 19,
    "zones": {
     "ROOKIE": {
-     "s0": 4249.1,
-     "s1": 4272.9,
-     "dropM": 16.3,
+     "s0": 5843.7,
+     "s1": 5872.4,
+     "dropM": 35.1,
+     "apexM": 10.5,
      "reward": {
       "points": 0,
       "boost": 0
      }
     },
     "PRO": {
-     "s0": 4276.3,
-     "s1": 4300.1,
-     "dropM": 20.2,
+     "s0": 5876.5,
+     "s1": 5905.2,
+     "dropM": 45.4,
+     "apexM": 13.9,
      "reward": {
       "points": 2500,
       "boost": 0
      }
     },
     "LEGEND": {
-     "s0": 4303.5,
-     "s1": 4327.3,
-     "dropM": 24,
+     "s0": 5909.3,
+     "s1": 5938,
+     "dropM": 57.2,
+     "apexM": 19,
      "reward": {
       "points": 5000,
       "boost": 0.25
      }
     }
    },
-   "landEndS": 4357.3,
-   "runoutEndS": 4458.6,
-   "legendAirS": 3.2,
+   "landEndS": 5954,
+   "runoutEndS": 5980,
+   "legendAirS": 3.7,
+   "gap": {
+    "s0": 5726.7,
+    "s1": 5841.7,
+    "depthM": 14,
+    "fail": "THROUGH THE ICE"
+   },
    "landmark": {
-    "kind": "big-frost",
-    "role": "beside",
-    "heightM": 45,
-    "u": -22,
-    "s": 4200.4
-   }
+    "kind": "breach"
+   },
+   "kick": {
+    "fwd": 1,
+    "apex": 1
+   },
+   "perch": null
   },
   {
    "n": 6,
@@ -345,199 +281,126 @@
    "border": "canyon>chasm",
    "homeVehicle": "bike",
    "kind": "gap",
-   "over": "a wide canyon gap with a freight train crossing a trestle bridge right under you",
+   "over": "across the canyon over a freight train on a trestle",
    "finale": false,
-   "camera": "full",
-   "designSpeed": 67.5,
-   "windupStartS": 4814.4,
-   "lipS": 4983.1,
-   "apexS": 5040,
-   "apexHeightM": 14,
+   "designSpeed": 63,
+   "windupStartS": 6820.2,
+   "rampS": 7025,
+   "lipS": 7067,
+   "lipHeightM": 19.4,
+   "apexS": 7137.9,
+   "apexHeightM": 20,
    "zones": {
     "ROOKIE": {
-     "s0": 5092.9,
-     "s1": 5118.1,
-     "dropM": 19,
+     "s0": 7198.1,
+     "s1": 7228.2,
+     "dropM": 37,
+     "apexM": 11,
      "reward": {
       "points": 0,
       "boost": 0
      }
     },
     "PRO": {
-     "s0": 5121.7,
-     "s1": 5146.9,
-     "dropM": 23.5,
+     "s0": 7232.5,
+     "s1": 7262.6,
+     "dropM": 48.4,
+     "apexM": 14.6,
      "reward": {
       "points": 2500,
       "boost": 0
      }
     },
     "LEGEND": {
-     "s0": 5150.5,
-     "s1": 5175.7,
-     "dropM": 28,
+     "s0": 7266.9,
+     "s1": 7297,
+     "dropM": 61.4,
+     "apexM": 20,
      "reward": {
       "points": 5000,
       "boost": 0.25
      }
     }
    },
-   "landEndS": 5205.7,
-   "runoutEndS": 5311.5,
-   "legendAirS": 2.7,
+   "landEndS": 7313,
+   "runoutEndS": 7339,
+   "legendAirS": 3.4,
+   "gap": {
+    "s0": 7075,
+    "s1": 7196.1,
+    "depthM": 140,
+    "fail": "INTO THE CANYON"
+   },
    "landmark": {
-    "kind": "freight-train",
-    "gapM": 95,
-    "onTrestle": true,
-    "roofYAboveLip": 2.5,
-    "u": 0,
-    "moving": true,
-    "s": 5023.1
+    "kind": "freight-bridge"
    },
-   "hero": {
-    "kind": "mouth-arch",
-    "role": "ahead",
-    "heightM": 40,
-    "u": 0,
-    "s": 5303.1
-   }
-  },
-  {
-   "n": 7,
-   "id": "rift-out-lap2",
-   "name": "KEYHOLE",
-   "lap": 2,
-   "arena": "rift-out",
-   "border": "chasm>sunset",
-   "homeVehicle": "wing",
-   "kind": "wing-hole",
-   "over": "through a small hole in an ice fin; LEGEND takes a second, smaller hole",
-   "finale": false,
-   "camera": "full",
-   "designSpeed": 70.5,
-   "windupStartS": 5642.1,
-   "lipS": 5818.4,
-   "apexS": 5880,
-   "apexHeightM": 15.5,
-   "zones": {
-    "ROOKIE": {
-     "s0": 5937.3,
-     "s1": 5964.6,
-     "dropM": 21.1,
-     "reward": {
-      "points": 0,
-      "boost": 0
-     }
-    },
-    "PRO": {
-     "s0": 5968.5,
-     "s1": 5995.8,
-     "dropM": 26,
-     "reward": {
-      "points": 2500,
-      "boost": 0
-     }
-    },
-    "LEGEND": {
-     "s0": 5999.7,
-     "s1": 6027,
-     "dropM": 31,
-     "reward": {
-      "points": 5000,
-      "boost": 0.25
-     }
-    }
+   "kick": {
+    "fwd": 1,
+    "apex": 1
    },
-   "landEndS": 6057,
-   "runoutEndS": 6164.3,
-   "legendAirS": 2.8,
-   "landmark": {
-    "kind": "ice-fin-hole",
-    "holeM": 8,
-    "legendHoleM": 6,
-    "finHeightM": 80,
-    "u": 0,
-    "s": 5858.4
-   },
-   "hero": {
-    "kind": "sungate",
-    "role": "close",
-    "heightM": 120,
-    "u": 0,
-    "s": 6168.4
-   }
+   "perch": null
   },
   {
    "n": 8,
    "id": "summit-stadium-lap2",
-   "name": "SKYHOOK",
+   "name": "THE DROP",
    "lap": 2,
    "arena": "summit-stadium",
    "border": "sunset>alpine",
    "homeVehicle": "ski",
    "kind": "kicker",
-   "over": "over a shipping container slung between two hovering cargo helicopters, then out between them; LEGEND passes level with the helicopters",
+   "over": "off the back of the main stage, over the crowd",
    "finale": false,
-   "camera": "full",
-   "designSpeed": 71.5,
-   "windupStartS": 6476.8,
-   "lipS": 6655.6,
-   "apexS": 6720,
-   "apexHeightM": 17,
+   "designSpeed": 67,
+   "windupStartS": 9019.5,
+   "rampS": 9237.2,
+   "lipS": 9279.2,
+   "lipHeightM": 20.3,
+   "apexS": 9359.7,
+   "apexHeightM": 24,
    "zones": {
     "ROOKIE": {
-     "s0": 6780.6,
-     "s1": 6809.3,
-     "dropM": 23.8,
+     "s0": 9425.6,
+     "s1": 9459.2,
+     "dropM": 41.3,
+     "apexM": 13.2,
      "reward": {
       "points": 0,
       "boost": 0
      }
     },
     "PRO": {
-     "s0": 6813.4,
-     "s1": 6842.1,
-     "dropM": 29.4,
+     "s0": 9464,
+     "s1": 9497.6,
+     "dropM": 54.8,
+     "apexM": 17.5,
      "reward": {
       "points": 2500,
       "boost": 0
      }
     },
     "LEGEND": {
-     "s0": 6846.2,
-     "s1": 6874.9,
-     "dropM": 35,
+     "s0": 9502.4,
+     "s1": 9536,
+     "dropM": 70.3,
+     "apexM": 24,
      "reward": {
       "points": 5000,
       "boost": 0.25
      }
     }
    },
-   "landEndS": 6904.9,
-   "runoutEndS": 6985.2,
-   "legendAirS": 2.9,
+   "landEndS": 9552,
+   "runoutEndS": 9578,
+   "legendAirS": 3.7,
    "landmark": {
-    "kind": "container-tandem-lift",
-    "containerM": 12,
-    "containerTopYAboveLip": 3,
-    "u": 0,
-    "helicopters": {
-     "u": [
-      -16,
-      16
-     ],
-     "yAboveLip": 14
-    },
-    "moving": true,
-    "s": 6725.6
+    "kind": "festival-stage"
    },
-   "hero": {
-    "kind": "apex-tower",
-    "role": "beside",
-    "heightM": 60,
-    "u": 40,
-    "s": 6715.6
-   }
+   "kick": {
+    "fwd": 1,
+    "apex": 1
+   },
+   "perch": null
   },
   {
    "n": 9,
@@ -547,258 +410,205 @@
    "arena": "frost-park",
    "border": "alpine>canyon",
    "homeVehicle": "board",
-   "kind": "kicker-onto-landmark",
-   "over": "one kicker at BIG FROST, which leans in holding its snowboard out over the landing: ROOKIE lands in front, PRO flies under the board, LEGEND lands on the board, hits its boost pads and launches off its tail",
+   "kind": "kicker",
+   "over": "over BIG FROST, who holds his board out over the landing",
    "finale": false,
-   "camera": "full+",
-   "designSpeed": 58,
-   "windupStartS": 7315.5,
-   "lipS": 7489.5,
-   "apexS": 7560,
-   "apexHeightM": 19,
+   "designSpeed": 49,
+   "windupStartS": 10418.3,
+   "rampS": 10589.8,
+   "lipS": 10631.8,
+   "lipHeightM": 20.7,
+   "apexS": 10719,
+   "apexHeightM": 26,
    "zones": {
     "ROOKIE": {
-     "s0": 7629.8,
-     "s1": 7662,
-     "dropM": 29.9,
+     "s0": 10790.4,
+     "s1": 10826.8,
+     "dropM": 44.2,
+     "apexM": 14.3,
      "reward": {
       "points": 0,
       "boost": 0
      }
     },
     "PRO": {
-     "s0": 7666.6,
-     "s1": 7698.8,
-     "dropM": 37,
+     "s0": 10832,
+     "s1": 10868.4,
+     "dropM": 59.4,
+     "apexM": 19,
      "reward": {
       "points": 2500,
       "boost": 0
      }
     },
     "LEGEND": {
-     "s0": 7669.5,
-     "s1": 7703.5,
-     "dropM": 28.7,
-     "onBoard": true,
+     "s0": 10873.6,
+     "s1": 10910,
+     "dropM": 76.7,
+     "apexM": 26,
      "reward": {
       "points": 5000,
       "boost": 0.25
      }
     }
    },
-   "landEndS": 7733.5,
-   "runoutEndS": 7877.5,
-   "legendAirS": 4,
+   "landEndS": 10926,
+   "runoutEndS": 10952,
+   "legendAirS": 4.7,
    "landmark": {
-    "kind": "big-frost",
-    "role": "holds-landing",
-    "heightM": 45,
-    "u": -16,
-    "feetYAboveLip": -64,
-    "s": 7686.5,
-    "board": {
-     "u": [
-      -4.5,
-      4.5
-     ],
-     "yAboveLip": [
-      -10,
-      -28.7
-     ],
-     "tailKick": true,
-     "boostPads": true,
-     "s": [
-      7669.5,
-      7703.5
-     ]
-    }
-   }
+    "kind": "big-frost-board"
+   },
+   "kick": {
+    "fwd": 1,
+    "apex": 1
+   },
+   "perch": null
   },
   {
    "n": 10,
    "id": "the-rim-lap3",
-   "name": "THE MOUTH",
+   "name": "BROADSIDE",
    "lap": 3,
    "arena": "the-rim",
    "border": "canyon>chasm",
    "homeVehicle": "bike",
-   "kind": "rim-launch",
-   "over": "through the roaring arch, over the 112 m Rift drop, wingsuit deploys",
+   "kind": "gap",
+   "over": "across the canyon between the masts of a galleon firing a broadside",
    "finale": false,
-   "camera": "full+",
-   "designSpeed": 72,
-   "windupStartS": 8107.7,
-   "lipS": 8323.7,
-   "apexS": 8400,
-   "apexHeightM": 22,
+   "designSpeed": 63,
+   "windupStartS": 11792.3,
+   "rampS": 12012.8,
+   "lipS": 12054.8,
+   "lipHeightM": 21.2,
+   "apexS": 12146.5,
+   "apexHeightM": 28,
    "zones": {
     "ROOKIE": {
-     "s0": 8476.2,
-     "s1": 8511.2,
-     "dropM": 35.4,
+     "s0": 12222.5,
+     "s1": 12261,
+     "dropM": 47.2,
+     "apexM": 15.4,
      "reward": {
       "points": 0,
       "boost": 0
      }
     },
     "PRO": {
-     "s0": 8516.2,
-     "s1": 8551.2,
-     "dropM": 43.7,
+     "s0": 12266.5,
+     "s1": 12305,
+     "dropM": 63.9,
+     "apexM": 20.4,
      "reward": {
       "points": 2500,
       "boost": 0
      }
     },
     "LEGEND": {
-     "s0": 8556.2,
-     "s1": 8591.2,
-     "dropM": 52,
+     "s0": 12310.5,
+     "s1": 12349,
+     "dropM": 83.2,
+     "apexM": 28,
      "reward": {
       "points": 5000,
       "boost": 0.25
      }
     }
    },
-   "landEndS": 8621.2,
-   "runoutEndS": 8771.2,
-   "legendAirS": 3.5,
-   "landmark": {
-    "kind": "mouth-arch",
-    "role": "through",
-    "heightM": 40,
-    "u": 0,
-    "s": 8313.7
-   }
-  },
-  {
-   "n": 11,
-   "id": "rift-out-lap3",
-   "name": "SUNGATE",
-   "lap": 3,
-   "arena": "rift-out",
-   "border": "chasm>sunset",
-   "homeVehicle": "wing",
-   "kind": "wing-arch",
-   "over": "through the arch in the ice mountain, with the sun inside it",
-   "finale": false,
-   "camera": "full+",
-   "designSpeed": 75,
-   "windupStartS": 8932.2,
-   "lipS": 9157.2,
-   "apexS": 9240,
-   "apexHeightM": 25,
-   "zones": {
-    "ROOKIE": {
-     "s0": 9321.9,
-     "s1": 9359.7,
-     "dropM": 39.4,
-     "reward": {
-      "points": 0,
-      "boost": 0
-     }
-    },
-    "PRO": {
-     "s0": 9365.1,
-     "s1": 9402.9,
-     "dropM": 48.7,
-     "reward": {
-      "points": 2500,
-      "boost": 0
-     }
-    },
-    "LEGEND": {
-     "s0": 9408.3,
-     "s1": 9446.1,
-     "dropM": 58,
-     "reward": {
-      "points": 5000,
-      "boost": 0.25
-     }
-    }
+   "landEndS": 12365,
+   "runoutEndS": 12391,
+   "legendAirS": 4,
+   "gap": {
+    "s0": 12062.8,
+    "s1": 12220.5,
+    "depthM": 120,
+    "fail": "INTO THE CANYON"
    },
-   "landEndS": 9476.1,
-   "runoutEndS": 9628.1,
-   "legendAirS": 3.6,
    "landmark": {
-    "kind": "sungate",
-    "role": "through",
-    "heightM": 120,
-    "archM": 35,
-    "u": 0,
-    "yAboveLip": -10,
-    "s": 9217.2
-   }
+    "kind": "galleon"
+   },
+   "kick": {
+    "fwd": 1,
+    "apex": 1
+   },
+   "perch": null
   },
   {
    "n": 12,
    "id": "summit-stadium-lap3",
-   "name": "THE APEX DROP",
+   "name": "ERUPTION",
    "lap": 3,
    "arena": "summit-stadium",
    "border": "sunset>alpine",
    "homeVehicle": "ski",
-   "kind": "mega-roll-in",
-   "over": "from the tower over the whole stadium, through a jet-smoke arch, finish between two helicopters",
+   "kind": "gap",
+   "over": "over the crater as the volcano erupts",
    "finale": true,
-   "camera": "finale",
-   "designSpeed": 76,
-   "windupStartS": 9709.5,
-   "lipS": 9975.5,
-   "apexS": 10080,
-   "apexHeightM": 35,
+   "designSpeed": 67,
+   "windupStartS": 14071.7,
+   "rampS": 14289.4,
+   "lipS": 14331.4,
+   "lipHeightM": 23.4,
+   "apexS": 14448.7,
+   "apexHeightM": 38,
    "zones": {
     "ROOKIE": {
-     "s0": 10182.9,
-     "s1": 10230.5,
-     "dropM": 54.4,
+     "s0": 14538.8,
+     "s1": 14586.4,
+     "dropM": 54.9,
+     "apexM": 20.9,
      "reward": {
       "points": 0,
       "boost": 0
      }
     },
     "PRO": {
-     "s0": 10237.3,
-     "s1": 10284.9,
-     "dropM": 67.2,
+     "s0": 14593.2,
+     "s1": 14640.8,
+     "dropM": 75.1,
+     "apexM": 27.7,
      "reward": {
       "points": 2500,
       "boost": 0
      }
     },
     "LEGEND": {
-     "s0": 10291.7,
-     "s1": 10339.3,
-     "dropM": 80,
+     "s0": 14647.6,
+     "s1": 14695.2,
+     "dropM": 98.4,
+     "apexM": 38,
      "reward": {
       "points": 5000,
       "boost": 0.25
      }
     },
     "APEX": {
-     "s0": 10332.5,
-     "s1": 10380.1,
-     "dropM": 89.6,
+     "s0": 14688.4,
+     "s1": 14736,
+     "dropM": 109.6,
+     "apexM": 43.7,
      "reward": {
       "points": 10000,
       "boost": 0
      }
     }
    },
-   "landEndS": 10410.1,
-   "runoutEndS": 10526.1,
+   "landEndS": 14752,
+   "runoutEndS": 14778,
    "legendAirS": 4.5,
-   "landmark": {
-    "kind": "apex-tower",
-    "role": "from",
-    "heightM": 60,
-    "u": 0,
-    "helicopters": 2,
-    "smokeArchSFromLip": 60,
-    "finishArchSFromLip": 90,
-    "s": 9855.5
+   "gap": {
+    "s0": 14339.4,
+    "s1": 14536.8,
+    "depthM": 150,
+    "fail": "INTO THE CRATER"
    },
-   "finishArchS": 10065.5
+   "landmark": {
+    "kind": "volcano"
+   },
+   "kick": {
+    "fwd": 1,
+    "apex": 1
+   },
+   "perch": null
   }
  ]
 }
