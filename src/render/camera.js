@@ -193,7 +193,7 @@ export class ChaseCamera {
     if (px !== null) {
       const x = game.s - ba.boss.lipS;
       const sm = (e0, e1, v) => { const q = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return q * q * (3 - 2 * q); };
-      perchT = sm(px - 60, px - 25, x) * (1 - sm(px + 10, px + 40, x));
+      perchT = sm(px - 60, px - 25, x) * (1 - sm(px + 22, px + 50, x));
     }
     this.perchLift = (this.perchLift || 0) + (perchT - (this.perchLift || 0)) * Math.min(1, dt * 4);
     targetUp += this.perchLift * 9;

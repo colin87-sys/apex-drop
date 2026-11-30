@@ -31,7 +31,7 @@ import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, sco
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
-import { BOSS_BANDS, BOSS_BOOST_T, BOSS_PERCH, BOSS_REWARDS, bossKick, bossPerchX, pickTier, solveBossLaunch, tierAtX } from './boss.js';
+import { BOSS_BANDS, BOSS_BOOST_T, BOSS_PERCH, BOSS_REWARDS, bossKick, bossPerchTop, bossPerchX, pickTier, solveBossLaunch, tierAtX } from './boss.js';
 import {
   AIR_V2,
   airGravity,
@@ -1645,7 +1645,7 @@ export class ApexGame {
     // under them follows the planned profile. On a uniform slope the two cancel exactly.
     const deckNow = this.terrain.deckY(this.s, this.u);
     this.h += this.vy * dt + ds * this.refGrade - (deckNow - deckPrev);
-    if (this.bossAir && this.bossAir.tier === 'LEGEND' && !this.bossAir.perched) this._bossPerch(this.bossAir);
+    if (this.bossAir && this.bossAir.tier === 'LEGEND') this._bossPerch(this.bossAir);
 
     // Mid-air Spins (Left / Right) & Flips (Up / Down)
     const apexRotMul = this.apexActiveT > 0 ? 1.22 : 1.0;
@@ -1908,20 +1908,36 @@ export class ApexGame {
   }
 
   /**
-   * TORII RUN's perch: a LEGEND flight crosses the torii's top beam (built on the LEGEND arc) on
-   * its way down, touches it for a bonus and hops off onto the LEGEND zone.
+   * TORII RUN's perch: a LEGEND flight comes down onto the deck on top of the giant torii (built
+   * on the LEGEND arc), rides across it, and pops off the far edge onto the end of the landing.
    */
   _bossPerch(air) {
     const b = air.boss;
     const px = bossPerchX(b);
-    if (px === null || this.s - b.lipS < px || this.vy > 0 || this.stomping) return;
-    air.perched = true;
-    // Pop up off the beam and drop onto the end of the landing at full gravity (the beam stands
-    // high over a fast flight, so a float would carry you far past it)
+    if (px === null) return;
+    const x = this.s - b.lipS;
+    const t = this.terrain;
+    if (!air.perched) {
+      if (x < px || x > px + BOSS_PERCH.deck || this.vy > 0 || this.stomping) return;
+      air.perched = true;
+      air.perchTop = bossPerchTop(b, t);
+      this.vy = 0;
+      this._addComboPoints(BOSS_PERCH.points, BOSS_PERCH.label, 1);
+      this.emit('bossPerch', { n: b.n, name: b.name, points: BOSS_PERCH.points });
+    }
+    if (air.perchTop === undefined) return;
+    if (x < px + BOSS_PERCH.deck) {
+      // riding the deck: held on its flat top
+      this.h = air.perchTop - t.deckY(this.s, this.u);
+      this.vy = 0;
+      return;
+    }
+    // off the far edge: a pop, then down at full gravity (the deck stands high over a fast
+    // flight, so a float would carry you far past the landing)
+    air.perchTop = undefined;
     this.vy = BOSS_PERCH.pop;
     air.g = GRAVITY;
-    this._addComboPoints(BOSS_PERCH.points, BOSS_PERCH.label, 1);
-    this.emit('bossPerch', { n: b.n, name: b.name, points: BOSS_PERCH.points, x: this.s - b.lipS, h: this.h });
+    this.emit('bossPerchOff', { n: b.n });
   }
 
   /** Boss touchdown: the zone you land in is the tier you earn (PLAN 10.1). */

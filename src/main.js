@@ -639,6 +639,20 @@ function handleEvents(events) {
         }
         break;
       }
+      case 'bossPerch':
+        // TORII RUN: touchdown on the giant torii's deck
+        rider.triggerSquash(-6);
+        audio.playLand(true, true);
+        chaseCam.addShake(0.9);
+        hitstopT = 0.07;
+        particles.burst(rp.x, rp.y, rp.z, 50, { color: 0xffd000, speed: 16, up: 8 });
+        hud.showToast(`TORII TOP! +${ev.points.toLocaleString()}`, '#ffd000', true);
+        break;
+      case 'bossPerchOff':
+        rider.triggerSquash(4.5);
+        audio.playPop(true);
+        particles.burst(rp.x, rp.y, rp.z, 20, { color: 0xffb347, speed: 10, up: 7 });
+        break;
       case 'kickerLaunch':
         rider.triggerSquash(4.5);
         audio.playPop(true);

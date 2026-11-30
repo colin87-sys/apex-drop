@@ -10,9 +10,9 @@
 import { vista } from './vista.js';
 import * as THREE from 'three';
 import { createBannerTexture } from './textures.js';
-import { BOSS_KICKER, bossKick, bossPerchX, solveBossLaunch } from '../sim/boss.js';
+import { BOSS_KICKER, BOSS_PERCH, bossKick, bossPerchTop, bossPerchX, solveBossLaunch } from '../sim/boss.js';
 import { BIOME_DESIGN } from '../sim/grammar.js';
-import { makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from './boss/japan.js';
+import { JP, makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from './boss/japan.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 /** Landmark GLBs (public/assets/landmarks), loaded once and shared; resolves null on failure. */
@@ -991,30 +991,43 @@ export class BossScenery {
         pag.add(m);
       });
     }
-    // A giant torii stands in the landing with its top beam on the LEGEND arc (sim/boss.js
-    // BOSS_PERCH): a LEGEND flight touches down on the kasagi and hops off onto its zone. PRO and
-    // ROOKIE are on the ground by then and ride under it.
-    {
-      const xg = bossPerchX(b) ?? b.zones.LEGEND.x1 + 18;
-      const sg = b.lipS + xg;
+    // The perch (sim/boss.js BOSS_PERCH): two giant torii in the landing carry a flat deck on
+    // their kasagi, its near edge on the LEGEND arc. A LEGEND flight lands on it, rides across and
+    // pops off the far edge; PRO and ROOKIE are on the ground by then and ride under it.
+    const px = bossPerchX(b);
+    if (px !== null) {
+      const top = bossPerchTop(b, t);
+      const D = BOSS_PERCH.deck;
+      for (const xg of [px + 1.5, px + D - 1.5]) {
+        const sg = b.lipS + xg;
+        const gy2 = Math.max(t.groundY(sg, -27), t.groundY(sg, 27));
+        place(makeTorii({ span: 54, H: top - 0.6 - gy2, r: 1.8, lanterns: 2 }), sg, 0, gy2 - t.groundY(sg, 0));
+      }
+      const sm = b.lipS + px + D / 2;
+      const c = t.toWorld(sm, 0, 0);
+      const deck = new THREE.Group();
+      deck.position.set(c.x, top, c.z);
+      deck.rotation.y = yawAt(sm);
+      const slab = (mat, x, y, z, sx, sy, sz) => {
+        const m = new THREE.Mesh(this.box, mat);
+        m.position.set(x, y, z);
+        m.scale.set(sx, sy, sz);
+        m.castShadow = true;
+        deck.add(m);
+      };
+      // vermilion deck, dark tiled top, gold edges (the near edge glows: the line to land on)
+      slab(JP.vermilion, 0, -0.9, 0, 40, 1.6, D + 1);
+      slab(JP.tile, 0, -0.05, 0, 37, 0.1, D - 1);
+      slab(this.mats.lantern, 0, 0, D / 2 - 0.2, 40, 0.3, 1.2);
+      for (const sx of [-1, 1]) slab(JP.gold, sx * 19.5, 0.15, 0, 1, 0.5, D + 1);
+      slab(JP.gold, 0, 0, -D / 2 + 0.4, 40, 0.3, 0.8);
+      g.add(deck);
+      g.userData.perch = { x: px, top };
+    } else {
+      // others: a giant torii past the end of the landing, beyond every arc
+      const sg = b.lipS + b.zones.LEGEND.x1 + 18;
       const gy2 = Math.max(t.groundY(sg, -27), t.groundY(sg, 27));
-      let Hb = 34;
-      if (bossPerchX(b) !== null) {
-        const arc = this._tierArc(b, 'LEGEND');
-        const yTop = t.groundY(b.lipS, 0) + b.lipH + t.baseYSlope(b.lipS) * xg + arc(xg);
-        Hb = yTop - gy2;
-      }
-      const big = makeTorii({ span: 54, H: Hb, r: 1.8, lanterns: 2 });
-      if (bossPerchX(b) !== null) {
-        // the perch: a glowing gold strip along the top of the kasagi, across the line's width,
-        // so the beam reads as the thing to land on from the air
-        const plate = new THREE.Mesh(this.box, this.mats.lantern);
-        plate.position.set(0, Hb + 0.12, 0);
-        plate.scale.set(36, 0.4, 3.6);
-        big.add(plate);
-      }
-      place(big, sg, 0, gy2 - t.groundY(sg, 0));
-      g.userData.perch = { x: xg, top: gy2 + Hb };
+      place(makeTorii({ span: 54, H: 34, r: 1.8, lanterns: 2 }), sg, 0, gy2 - t.groundY(sg, 0));
     }
     // Cherry trees in bloom round the pagoda and down both sides of the landing, stone lanterns
     // along the deck

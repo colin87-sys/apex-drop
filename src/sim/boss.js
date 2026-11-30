@@ -69,18 +69,36 @@ export const BOSS_KICK = {
 };
 
 /**
- * Perch (TORII RUN): a giant torii stands in the landing with its top beam exactly on the LEGEND
- * arc, `dx` metres before the LEGEND zone centre. A LEGEND flight touches down on the beam, takes
- * a bonus, pops up off it (`pop` m/s) and drops at full gravity onto the end of the landing;
- * that landing pays LEGEND plus an extra `boost`.
+ * Perch (TORII RUN): a giant gate stands in the landing with a flat deck on top, `deck` metres long,
+ * whose near edge sits on the LEGEND arc `dx` metres before the LEGEND zone centre. A LEGEND
+ * flight lands on the deck (a bonus), rides across it, and pops off its far edge (`pop` m/s) to
+ * drop at full gravity onto the end of the landing; that landing pays LEGEND plus `boost`.
  */
-export const BOSS_PERCH = { points: 2500, label: 'TORII TOP!', pop: 5, boost: 0.1 };
+export const BOSS_PERCH = { points: 2500, label: 'TORII TOP!', deck: 22, pop: 5, boost: 0.1 };
 
-/** Lip-relative x of the perch beam for boss b, or null. */
+/** Lip-relative x of the perch deck's near edge for boss b, or null. */
 export function bossPerchX(b) {
   const p = bossKick(b.n).perch;
   return p && b.zones && b.zones.LEGEND ? b.zones.LEGEND.x + p.dx : null;
 }
+
+/**
+ * World height of the perch deck: the LEGEND arc at the deck's near edge, launched from the lip
+ * on the centre line. The float's arc in x does not depend on the speed (the solve fixes the apex
+ * and the touchdown), so this is where every LEGEND flight crosses it.
+ */
+export function bossPerchTop(b, t) {
+  const px = bossPerchX(b);
+  if (px === null) return null;
+  const z = b.zones.LEGEND;
+  const y0 = t.groundY(b.lipS, 0) + b.lipH;
+  const sl = t.baseYSlope(b.lipS);
+  const v = 40;
+  const sol = solveBossLaunch(v, z.x, z.apex, y0 + sl * z.x - t.groundY(b.lipS + z.x, 0));
+  const tt = px / v;
+  return y0 + sl * px + sol.vy * tt - 0.5 * sol.g * tt * tt;
+}
+
 export function bossKick(n) {
   return BOSS_KICK[n] || { fwd: 1, apex: 1 };
 }
