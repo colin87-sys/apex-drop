@@ -176,8 +176,8 @@ test('The Rift: a wide sloped canyon, floor-relative rings, and a lap-stable pos
   const chasmS0 = 2 * TRACK.biomeLength;
   const info = t.getChasmInfo(chasmS0 + 400);
   assert.equal(info.inChasm, true);
-  assert.ok(t.riftFloor(chasmS0 + 400) > 80, 'the Narrows are deep');
-  assert.ok(t.voidDepth(chasmS0 + 400, info.uc) > 80);
+  assert.ok(t.riftFloor(chasmS0 + 400) > 60, 'the Narrows are deep');
+  assert.ok(t.voidDepth(chasmS0 + 400, info.uc) > 60);
   // Width: at least 40 m rim to rim everywhere, 26 m at glide height even in the Narrows,
   // and wider the higher you fly (sloped walls)
   for (let ls = 160; ls < 780; ls += 20) {
@@ -197,7 +197,7 @@ test('The Rift: a wide sloped canyon, floor-relative rings, and a lap-stable pos
   assert.equal(p1.rift.s0 - p.rift.s0, LAP_LENGTH);
 });
 
-test('The Rift: hands-off flight holds the glide line, and the thermal is a bounded lift', () => {
+test('The Rift: hands-off flight rides the flight line, and the thermal is a bounded lift', () => {
   const base = 2 * TRACK.biomeLength;
   const fly = (seed, input) => {
     const g = new ApexGame({ seed, vehicle: 'board' });
@@ -205,33 +205,43 @@ test('The Rift: hands-off flight holds the glide line, and the thermal is a boun
     g.speed = 60;
     g.course.update(g.s);
     const rings = () => g.course.chasmLaunchers.flatMap((c) => c.rings);
-    let peak = 0;
-    const clr = [];
+    const off = [];
+    let peakOff = 0;
+    let minClr = Infinity;
+    let lastOff = 0;
     let allRings = null;
+    let prevVy = null;
+    let jerk = 0;
     for (let i = 0; i < 60 * 14 && g.s < base + 800; i++) {
       g.step(TICK, typeof input === 'function' ? input(g) : input);
       g.consumeEvents();
       if (!allRings && rings().length) allRings = rings();
       const ls = g.s - base;
-      const fl = g.terrain.riftFloor(g.s);
-      if (g.vehicle === 'wing' && ls > 200 && ls < 770 && fl > 20) {
-        clr.push(g.h + fl);
-        peak = Math.max(peak, g.h + fl);
+      const line = g.terrain.riftLine(g.s);
+      if (g.vehicle === 'wing' && line && ls > 200 && ls < 770) {
+        const d = g.h - line.h;
+        off.push(Math.abs(d));
+        peakOff = Math.max(peakOff, d);
+        lastOff = d;
+        minClr = Math.min(minClr, g.h + g.terrain.riftFloor(g.s));
+        if (prevVy !== null) jerk = Math.max(jerk, Math.abs(g.vy - prevVy) / TICK);
+        prevVy = g.vy;
       }
     }
-    return { g, clr, peak, got: allRings.filter((r) => r.collected).length, n: allRings.length };
+    return { off, peakOff, lastOff, minClr, jerk, got: allRings.filter((r) => r.collected).length, n: allRings.length };
   };
   for (const seed of [1337, 77]) {
     const r = fly(seed, {});
-    const med = r.clr.slice().sort((a, b) => a - b)[r.clr.length >> 1];
-    assert.ok(med > 8 && med < 18, `hands-off median clearance ${med.toFixed(1)} m (seed ${seed})`);
-    assert.ok(r.peak < 30, `hands-off flight never balloons out of the canyon (peak ${r.peak.toFixed(1)} m)`);
-    assert.ok(r.got >= 3, `hands-off flight threads the on-line rings (${r.got}/${r.n})`);
-    // Riding the thermal lifts to the high line, then settles back onto the glide line
-    const th = r.g.terrain.planner.plan(0).skyEvents.find((e) => e.kind === 'thermal' && e.rift);
+    const med = r.off.slice().sort((a, b) => a - b)[r.off.length >> 1];
+    assert.ok(med < 4, `hands-off flight sits on the line (median ${med.toFixed(1)} m off, seed ${seed})`);
+    assert.ok(r.minClr > 2, `hands-off flight never scrapes the floor (min ${r.minClr.toFixed(1)} m)`);
+    assert.ok(r.jerk < 160, `no vertical yanks (peak ${r.jerk.toFixed(0)} m/s²)`);
+    assert.ok(r.got >= 5, `hands-off flight threads the on-line rings (${r.got}/${r.n})`);
+    // Riding the thermal lifts above the line, then settles back onto it
+    const th = new ApexGame({ seed, vehicle: 'board' }).terrain.planner.plan(0).skyEvents.find((e) => e.kind === 'thermal' && e.rift);
     const t = fly(seed, (g) => ({ steer: Math.max(-1, Math.min(1, (th.u - g.u) * 0.4)) }));
-    assert.ok(t.peak > 22 && t.peak < 38, `thermal lifts to the high line (peak ${t.peak.toFixed(1)} m)`);
-    assert.ok(t.clr[t.clr.length - 1] < 18, `back on the glide line by the Out (${t.clr[t.clr.length - 1].toFixed(1)} m)`);
+    assert.ok(t.peakOff > 8 && t.peakOff < 24, `thermal lifts to the high line (+${t.peakOff.toFixed(1)} m)`);
+    assert.ok(Math.abs(t.lastOff) < 8, `settling back onto the line by the Out (${t.lastOff.toFixed(1)} m)`);
   }
 });
 

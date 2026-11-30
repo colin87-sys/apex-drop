@@ -24,10 +24,8 @@ import { CourseGenerator } from './course.js';
 import { FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
-import { RIFT_PHASE1 } from './planner.js';
 import { railU, railH, railT } from './rails.js';
 
-const RIFT_GLIDE = RIFT_PHASE1.glide;
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
@@ -44,6 +42,9 @@ function wrapAngleDeg(a) {
   let r = ((a + 180) % 360 + 360) % 360 - 180;
   return r;
 }
+
+// Rift thermal: how long the raised flight line lasts (a smooth swell up and back down)
+const RIFT_LIFT_T = 2.2;
 
 export class ApexGame {
   constructor(opts = {}) {
@@ -1002,7 +1003,18 @@ export class ApexGame {
       // Responsive Riders Republic / Steep aerodynamic pitch flight!
       this.wingPitch += (pitch - this.wingPitch) * Math.min(1, dt * PHYSICS.wingPitchSpeed);
       const launchLift = this.wingLaunchAssistT > 0 ? 4.2 : 0;
-      const neutralVy = this.boosting ? 2.4 + launchLift * 0.5 : -1.4 + launchLift;
+      let neutralVy = this.boosting ? 2.4 + launchLift * 0.5 : -1.4 + launchLift;
+      // In the Rift, neutral pitch flies the canyon's flight line: a smooth path that hugs the
+      // floor at a pace the suit can follow (no yanking over ridges or down drops). Pitch moves
+      // you off it; let go and you ease back onto it. A thermal raises the line for a moment.
+      const line = chasm.inChasm ? this.terrain.riftLine(this.s) : null;
+      if (line) {
+        if (this.riftLiftT > 0) this.riftLiftT = Math.max(0, this.riftLiftT - dt);
+        // Smooth sin² bump: the raised line swells and settles, never steps
+        const lp = this.riftLiftT > 0 ? Math.sin(Math.PI * (1 - this.riftLiftT / RIFT_LIFT_T)) : 0;
+        const lift = this.riftLiftTo * lp * lp;
+        neutralVy = clamp(line.slope * this.speed + (line.h + lift - this.h) * 2.0, -24, lift > 0.5 ? 36 : 26);
+      }
       let targetVy = neutralVy;
       if (this.wingPitch > 0.02) {
         targetVy = neutralVy + this.wingPitch * (11.5 - neutralVy);
@@ -1011,9 +1023,9 @@ export class ApexGame {
         targetVy = neutralVy + Math.abs(this.wingPitch) * (-16.0 - neutralVy);
         this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 28 * Math.abs(this.wingPitch) * dt);
       }
-      const vyLerp = this.wingLaunchAssistT > 0 && pitch >= -0.1 ? 2.6 : 6.5;
+      const vyLerp = line ? 6 : this.wingLaunchAssistT > 0 && pitch >= -0.1 ? 2.6 : 6.5;
       this.vy += (targetVy - this.vy) * Math.min(1, dt * vyLerp);
-      this.vy = clamp(this.vy, -18, 16);
+      this.vy = line ? clamp(this.vy, -26, this.riftLiftT > 0 ? 38 : 28) : clamp(this.vy, -18, 16);
 
       if (pitch < -0.22) {
         this.diveEnergy = Math.min(1, this.diveEnergy + dt * 1.75);
@@ -1047,28 +1059,12 @@ export class ApexGame {
         this.spinDeg *= Math.exp(-8 * dt);
       }
 
-      // Wingsuit flight stays deck-relative (it glides the terrain). Inside the Rift it follows
-      // the corridor floor instead, so diving the Wall Dive or climbing the Ridge is a line choice
-      // rather than a fight with the profile.
+      // Wingsuit flight stays deck-relative (it glides the terrain). Inside the Rift the flight
+      // line above steers it; the floor, walls and arch only matter if you touch them.
       this.h += this.vy * dt;
       const vd = this.terrain.voidDepth(this.s, this.u);
       const rift = chasm.inChasm && vd > 2 ? this.terrain.riftAt(this.s) : null;
-      if (rift) {
-        const prevFloor = this.terrain.riftFloor(this.s - ds);
-        const dFloor = rift.depth - prevFloor; // > 0 while the floor drops away
-        this.h -= dFloor * (dFloor > 0 ? 0.9 : 1.0);
-        // Hands-off glide line: with neutral pitch the suit settles onto a line a fixed height
-        // above the floor (where the rings are); pitch to leave it, a thermal lifts it for a while
-        const floorClr = this.h + rift.depth;
-        if (this.riftLiftT > 0) this.riftLiftT = Math.max(0, this.riftLiftT - dt);
-        const lineH = this.riftLiftT > 0 ? this.riftLiftTo : RIFT_GLIDE;
-        if (Math.abs(this.wingPitch) < 0.12 && this.wingFlareBurstT <= 0) {
-          const pull = (lineH - floorClr) * Math.min(1, dt * (this.riftLiftT > 0 ? 2.6 : 1.5));
-          this.h += pull;
-          if (pull * this.vy < 0) this.vy *= Math.exp(-4 * dt); // settle, don't bounce
-        }
-        this._riftContact(rift, vd, dt);
-      }
+      if (rift) this._riftContact(rift, vd, dt);
       // Clearance to the nearest surface below (floor in the Rift, the deck elsewhere)
       const clearance = this.h + vd;
 
@@ -1567,6 +1563,22 @@ export class ApexGame {
     for (const cl of this.course.chasmLaunchers) {
       for (const ring of cl.rings) {
         if (ring.collected) continue;
+        // Ring magnet (like the rail transfer magnet): heading roughly at a ring in the last
+        // ~0.5 s before it, the suit is eased onto its centre, so a close line counts
+        const ahead = ring.s - this.s;
+        if (this.vehicle === 'wing' && this.mode === 'air' && ahead > 3.5 && ahead < 42) {
+          const du0 = ring.u - this.u;
+          const dh0 = ring.h - this.h;
+          const dist = Math.hypot(du0, dh0);
+          if (dist < ring.radius + 8) {
+            // weight ramps in smoothly with closeness (no snap), acting on velocity, not position
+            const wa = Math.min(1, (42 - ahead) / 20);
+            const wd = 1 - dist / (ring.radius + 8);
+            const w = wa * wa * wd;
+            this.vy += dh0 * 9 * w * dt;
+            this.vu += du0 * 9 * w * dt;
+          }
+        }
         if (prevS <= ring.s + 3.5 && this.s >= ring.s - 3.5) {
           const du = this.u - ring.u;
           const dh = this.h - ring.h;
@@ -1576,7 +1588,7 @@ export class ApexGame {
             this._addComboPoints(SCORING.ringPass * 1.25, 'CHASM SKY RING!', 2);
             this._addBoost(0.28);
             this._addApex(0.18);
-            this.vy = Math.max(this.vy, 5.0);
+            // no upward kick: a ring keeps you on your line so the next one is still in reach
             this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 6);
             this._progressLiveCall('RINGS_2', 1);
             this.emit('ringPass', { ring, chasm: true });
@@ -1671,15 +1683,18 @@ export class ApexGame {
         const du = Math.abs(this.u - se.u);
         const dh = Math.abs(this.h - se.h);
         // Rift events are placed from the floor: compare floor clearance, not deck height
-        const riftD = se.rift ? this.terrain.riftFloor(se.s) : 0;
-        const thermalH = this.h + riftD;
-        if (se.kind === 'thermal' && du <= se.radius && thermalH >= -6 && thermalH <= (se.rift ? 40 : 28)) {
+        // Rift thermals sit on the flight line: anywhere within a band of it catches the lift
+        const seLine = se.rift ? this.terrain.riftLine(se.s) : null;
+        const thermalOk = seLine
+          ? Math.abs(this.h - seLine.h) <= 12
+          : this.h >= -6 && this.h <= 28;
+        if (se.kind === 'thermal' && du <= se.radius && thermalOk) {
           se.triggered = true;
           if (se.rift) {
-            // Rift thermal: a measured lift to the high line (~1 s, about 85 m), then back to the glide line
-            this.riftLiftT = 1.0;
-            this.riftLiftTo = se.liftTo || RIFT_GLIDE + 16;
-            this.vy = Math.max(this.vy, 7.5);
+            // Rift thermal: lifts the flight line 16 m for ~1.4 s (a high target sits up there), then
+            // the suit eases back down onto the line
+            this.riftLiftT = RIFT_LIFT_T;
+            this.riftLiftTo = se.lift || 16;
           } else {
             this.vy = Math.max(this.vy, 11.0);
             this.wingLaunchAssistT = Math.max(this.wingLaunchAssistT, 0.3);

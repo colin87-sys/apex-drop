@@ -1,10 +1,12 @@
 // APEX DROP — Deterministic Procedural Endless Mountain Terrain & Biome Spine
 
 import { BIOMES, TRACK, ZONES } from './constants.js';
-import { CoursePlanner, LAP_LENGTH, riftAt, riftWall } from './planner.js';
+import { CoursePlanner, LAP_LENGTH, RIFT_PHASE1, riftAt, riftLineAt, riftWall } from './planner.js';
 import { sampleCentre } from './centreline.js';
 
 const _rift = [0, 0, 0];
+const _line = [0, 0];
+const _lineOut = { h: 0, slope: 0 };
 
 export class MountainTerrain {
   constructor(seed = 1337) {
@@ -41,6 +43,19 @@ export class MountainTerrain {
     const D = _rift[0];
     if (D <= 0) return 0;
     return D * riftWall(Math.abs(u - r.uc), _rift[1], _rift[2]);
+  }
+
+  /**
+   * The Rift's flight line at s (null outside the Rift): h is the deck-relative height the suit
+   * settles onto with neutral pitch, slope is dh/ds. The returned object is reused.
+   */
+  riftLine(s) {
+    const r = this.planAt(s).rift;
+    if (!r || s <= r.s0 || s >= r.s1) return null;
+    riftLineAt(s - r.biomeS0, _line);
+    _lineOut.h = -_line[0] + RIFT_PHASE1.glide;
+    _lineOut.slope = -_line[1];
+    return _lineOut;
   }
 
   /** Rift corridor floor depth below the deck at s (0 outside the Rift). Allocation-free. */

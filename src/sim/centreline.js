@@ -20,7 +20,7 @@ export const CENTRE_STEP = 2; // metres between centreline samples
 const CHARACTER = {
   alpine: { mag: [12, 22], dur: [2.0, 3.0], link: [0.3, 0.9], series: [2, 3], rest: [0.8, 2.2] },
   canyon: { mag: [16, 26], dur: [1.6, 2.4], link: [0.2, 0.7], series: [2, 3], rest: [0.8, 2.2] },
-  chasm: { mag: [14, 24], dur: [1.8, 2.6], link: [0.3, 0.9], series: [2, 3], rest: [0.8, 2.0] },
+  chasm: { mag: [5, 9], dur: [3.0, 4.0], link: [0.6, 1.2], series: [2, 2], rest: [1.5, 2.5] }, // slow sweeps: a steady camera in flight
   sunset: { mag: [10, 18], dur: [2.0, 3.0], link: [0.4, 1.0], series: [2, 3], rest: [1.0, 2.4] },
 };
 const MAX_HEADING = 30 * DEG;

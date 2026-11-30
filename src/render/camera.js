@@ -122,9 +122,12 @@ export class ChaseCamera {
       lookAhead = 34;
       lateralLead = -game.steerSmooth * 1.15 + this.airDutchSign * Math.min(0.55, h * 0.04);
     } else if (isWingAir) {
-      // Sweeping Steep / Riders Republic wingsuit dive framing with deep horizon sightline
-      targetBack = 6.6 + (game.proximityActive ? -0.95 : 0.65) + kickPullback;
-      targetUp = 2.0 - (game.proximityActive ? 0.22 : 0) - this.flareKick * 0.35;
+      // Sweeping Steep / Riders Republic wingsuit dive framing with deep horizon sightline.
+      // Proximity tightens the shot through a slow blend, so skimming in and out of the
+      // proximity band never makes the camera jump back and forth.
+      this.proxBlend = (this.proxBlend || 0) + ((game.proximityActive ? 1 : 0) - (this.proxBlend || 0)) * Math.min(1, dt * 1.2);
+      targetBack = 6.6 + 0.65 - this.proxBlend * 1.6 + kickPullback;
+      targetUp = 2.0 - this.proxBlend * 0.22 - this.flareKick * 0.35;
       targetLookUp = -0.35 + this.flareKick * 0.85;
       lookAhead = 48;
       lateralLead = -game.steerSmooth * 1.5;
@@ -164,13 +167,18 @@ export class ChaseCamera {
     const aheadS = game.s + lookAhead;
     const aheadCenterX = game.terrain.centerX(aheadS);
     const targetLookX = aheadCenterX + game.u * 0.6 - riderPos.x;
-    const slopeDrop = game.terrain.baseY(aheadS) - game.terrain.baseY(game.s);
+    // Look down the slope; in flight, look along the flight path (deck drop plus the suit's own
+    // climb or dive relative to it), so diving into the canyon tilts the view smoothly with you
+    const deckDrop = game.terrain.baseY(aheadS) - game.terrain.baseY(game.s);
+    const slopeDrop = isWingAir
+      ? deckDrop + Math.max(-0.45, Math.min(0.3, (game.vy || 0) / Math.max(30, game.speed))) * lookAhead
+      : deckDrop;
     const targetLookY = isBigAir
       ? slopeDrop * 0.22 + targetLookUp
       : slopeDrop * 0.42 + targetLookUp;
 
     this.lookOffX += (targetLookX - this.lookOffX) * Math.min(1, dt * 10);
-    this.lookOffY += (targetLookY - this.lookOffY) * Math.min(1, dt * 8.5);
+    this.lookOffY += (targetLookY - this.lookOffY) * Math.min(1, dt * (isWingAir ? 3 : 8.5));
 
     this.camera.lookAt(
       riderPos.x + this.lookOffX,

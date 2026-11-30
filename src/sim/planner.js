@@ -43,21 +43,26 @@ export const RIFT_PHASE1 = {
   // [localS, depth m, floor half width m, rim half width m]. The walls slope from the rim down
   // to the floor (steep near the rim, easing into talus near the floor), so the canyon is
   // 50-70 m across at the rim and narrows the lower you fly: proximity is a choice of altitude.
+  // The floor descends at a rate the suit can follow at 70-90 m/s (about 1 in 4), so a flyer can
+  // stay low the whole way instead of being yanked down a cliff and back up a ridge.
   knots: [
     [130, 0, 14, 30],
-    [150, 24, 14, 30],
-    [300, 92, 13, 32], // Wall Dive
-    [340, 96, 9, 22], // into the Narrows
-    [400, 98, 9, 22], // Ice Arch at 360..392
-    [440, 100, 14, 30],
-    [505, 34, 12, 28], // Ridge Rollover crest
-    [545, 110, 16, 34],
-    [600, 112, 18, 36],
-    [700, 60, 16, 32], // The Out: floor rises
+    [170, 22, 14, 30], // the Exit: over the lip and down
+    [320, 60, 13, 32], // Wall Dive
+    [350, 64, 9, 22], // into the Narrows
+    [400, 66, 9, 22], // Ice Arch at 360..392
+    [450, 66, 14, 30], // the Basin
+    [520, 46, 12, 28], // Ridge Rollover crest
+    [590, 68, 16, 34], // Bridge and Falls
+    [630, 64, 18, 36],
+    [700, 40, 16, 32], // The Out: the floor rises to meet you
+    [750, 16, 15, 30],
     [790, 0, 14, 30],
   ],
   arch: { s0: 360, s1: 392, bottom: -16 }, // natural ice bridge: underside 16 m below the rim
-  glide: 12, // hands-off glide line: metres above the corridor floor (rings sit on or near it)
+  glide: 10, // hands-off glide line: metres above the flight line (rings sit on or near it)
+  lineSlope: 0.2, // steepest descent of the flight line
+  lineClimb: 0.3, // steepest climb (the Out lifts you back to the rim)
 };
 
 /** Piecewise-linear lookup in RIFT knots: returns [depth, floorHalfWidth, rimHalfWidth]. */
@@ -79,6 +84,67 @@ export function riftAt(local, out) {
   out[0] = a[1] + (b[1] - a[1]) * ts;
   out[1] = a[2] + (b[2] - a[2]) * ts;
   out[2] = a[3] + (b[3] - a[3]) * ts;
+  return out;
+}
+
+/**
+ * The Rift's flight line: a smooth path through the canyon that the suit settles onto with
+ * neutral pitch (RIFT_PHASE1.glide m above it). It hugs the floor but never dips below it and
+ * never climbs or drops faster than the suit can follow, so the floor can roll over a ridge
+ * without yanking the flyer. Returns [depth below the deck, d(depth)/ds].
+ */
+const RIFT_LINE_STEP = 2;
+const RIFT_LINE = (() => {
+  const R = RIFT_PHASE1;
+  const n = Math.round((R.end - R.start) / RIFT_LINE_STEP) + 1;
+  const out = [0, 0, 0];
+  const d = new Float64Array(n);
+  for (let i = 0; i < n; i++) d[i] = riftAt(R.start + i * RIFT_LINE_STEP, out)[0];
+  const box = (a, w) => {
+    const k = Math.round(w / RIFT_LINE_STEP);
+    const o = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      let sum = 0;
+      let c = 0;
+      for (let j = i - k; j <= i + k; j++) {
+        sum += a[Math.max(0, Math.min(n - 1, j))];
+        c++;
+      }
+      o[i] = sum / c;
+    }
+    return o;
+  };
+  // Slope-limited envelope: the deepest line that never goes below the floor and never climbs or
+  // descends steeper than R.lineSlope, then two +-36 m box passes for gentle curvature (the
+  // 9 m margin covers what the smoothing can add)
+  const lim = new Float64Array(n);
+  const kDown = R.lineSlope * RIFT_LINE_STEP;
+  const kUp = R.lineClimb * RIFT_LINE_STEP;
+  for (let i = 0; i < n; i++) {
+    let m = Infinity;
+    // a floor point behind i bounds how fast the line may have descended; one ahead, how fast it climbs
+    for (let j = 0; j < n; j++) m = Math.min(m, Math.max(0, d[j] - 9) + (j <= i ? kDown : kUp) * Math.abs(i - j));
+    lim[i] = m;
+  }
+  const line = box(box(lim, 36), 36);
+  line[0] = 0;
+  line[n - 1] = 0;
+  return line;
+})();
+
+export function riftLineAt(local, out) {
+  const R = RIFT_PHASE1;
+  const f = (local - R.start) / RIFT_LINE_STEP;
+  const n = RIFT_LINE.length;
+  if (f <= 0 || f >= n - 1) {
+    out[0] = 0;
+    out[1] = 0;
+    return out;
+  }
+  const i = Math.floor(f);
+  const t = f - i;
+  out[0] = RIFT_LINE[i] + (RIFT_LINE[i + 1] - RIFT_LINE[i]) * t;
+  out[1] = (RIFT_LINE[i + 1] - RIFT_LINE[i]) / RIFT_LINE_STEP;
   return out;
 }
 
@@ -621,34 +687,34 @@ class BiomeCtx {
     const gapEnd = s0 + R.end;
     this.rift = { s0: gapStart, s1: gapEnd, biomeS0: s0, uc: R.uc, arch: { s0: s0 + R.arch.s0, s1: s0 + R.arch.s1, bottom: R.arch.bottom } };
 
-    // Heights in the Rift are placed from the corridor floor (h is relative to the deck).
-    // The hands-off glide line sits R.glide m above the floor; rings sit on it or one small
-    // pitch input off it, and the one thermal is a choice: ride it up to the high target.
-    const fl = [0, 0, 0];
-    const above = (ls, c) => -riftAt(ls, fl)[0] + c;
+    // Heights in the Rift are placed from the flight line (h is relative to the deck): neutral
+    // pitch flies it, so every ring is on it or one short, gentle input off it (at 80 m/s the
+    // suit slides 29 m/s sideways and dives at up to 16 m/s). Consecutive pickups are 50-60 m
+    // apart (0.7 s) and never ask for a big move both sideways and down at once.
+    const ln = [0, 0];
     const G = R.glide;
+    const atLine = (ls, dh) => -riftLineAt(ls, ln)[0] + G + dh;
     const rings = [];
-    const ring = (ls, du, c) => rings.push({ id: this.id_(), s: s0 + ls, u: R.uc + du, h: above(ls, c), radius: 5.8, collected: false });
-    ring(190, 0, G); // Wall Dive: on the line
-    ring(250, -8, G - 3); // dive toward the left wall
-    ring(290, 6, G - 4); // and carve back right, low
-    ring(470, 0, G); // the Basin, climbing toward the ridge
-    ring(560, 7, G); // over the far side of the ridge
-    ring(715, -9, G + 9); // the Out: on the way down from the thermal (a pull-up from the glide line)
-    ring(750, 0, G + 2);
+    const ring = (ls, du, dh) => rings.push({ id: this.id_(), s: s0 + ls, u: R.uc + du, h: atLine(ls, dh), radius: 6.5, collected: false });
+    ring(200, 0, 0); // Wall Dive: on the line
+    ring(260, -7, -3); // drift left and a touch lower
+    ring(320, 5, -5); // carve right, low, into the Narrows
+    ring(430, 0, 0); // the Basin
+    ring(580, 8, 0); // over the far side of the ridge
+    ring(720, 0, 4); // the Out, coming down off the thermal
     this.out.chasmLaunchers.push({
       id: this.id_(), s: gapStart - 16, sLip: gapStart - 1, sEnd: gapEnd + 8, gapStart, gapEnd, rings,
       launched: false, u: R.uc, halfWidth: R.knots[0][3],
     });
-    // Ice arch: a natural bridge across the Narrows, rim to rim
+    // Ice arch: a natural bridge across the Narrows, rim to rim, high above the flight line
     this.out.arches.push({ id: this.id_(), s: s0 + R.arch.s0, s0: s0 + R.arch.s0, s1: s0 + R.arch.s1, u: R.uc, halfWidth: 20, bottom: R.arch.bottom, passed: false, hit: false });
-    // Serac needles in the Narrows (fly low through the slot), ridge-crest target, one thermal
-    // with a high target above its column, then a low target in the Out
-    this.skyEvent('needle', s0 + 330, R.uc, above(330, G - 3), { gapWidth: 10, rift: true });
-    this.skyEvent('target', s0 + 505, R.uc + 4, above(505, G - 4), { rift: true }); // skim the ridge crest
-    this.skyEvent('thermal', s0 + 610, R.uc - 9, above(610, G), { radius: 8, rift: true, liftTo: 30 });
-    this.skyEvent('target', s0 + 655, R.uc - 9, above(655, 28), { radius: 6, rift: true });
-    this.skyEvent('target', s0 + 735, R.uc + 5, above(735, G - 2), { rift: true });
+    // Serac needles in the Narrows, a ridge-crest skim, one thermal with a high target straight
+    // above its column (ride it or skip it), then a target on the line in the Out
+    this.skyEvent('needle', s0 + 376, R.uc, atLine(376, -2), { gapWidth: 11, rift: true });
+    this.skyEvent('target', s0 + 520, R.uc + 3, atLine(520, -4), { radius: 5.5, rift: true }); // skim the ridge crest
+    this.skyEvent('thermal', s0 + 580, R.uc - 10, atLine(580, 0), { radius: 7, rift: true, lift: 18 });
+    this.skyEvent('target', s0 + 705, R.uc - 10, atLine(705, 11), { radius: 6.5, rift: true });
+    this.skyEvent('target', s0 + 765, R.uc + 5, atLine(765, 0), { radius: 5.5, rift: true });
 
     // Timeline segments (PLAN 8.2 phase 1 cut)
     const seg = (kind, a, b, inten) => this.segment(kind, s0 + a, s0 + b, inten, { rift: true });
@@ -970,7 +1036,7 @@ class BiomeCtx {
       id: this.id_(), kind, s, u, h,
       radius: extra.radius || (kind === 'thermal' ? 5.8 : kind === 'target' ? 4.6 : 5.2),
       gapWidth: extra.gapWidth || 9.8, triggered: false, ...(extra.alt ? { alt: extra.alt } : {}),
-      ...(extra.rift ? { rift: true } : {}), ...(extra.liftTo ? { liftTo: extra.liftTo } : {}),
+      ...(extra.rift ? { rift: true } : {}), ...(extra.lift ? { lift: extra.lift } : {}),
     });
   }
 
