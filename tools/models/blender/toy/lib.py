@@ -280,38 +280,75 @@ def duplicate(obj, name, mirror=False):
 # ---------------------------------------------------------------------------------------------
 # weights
 # ---------------------------------------------------------------------------------------------
+def _hand_w(p, s):
+    """0 above the wrist .. 1 on the glove (skeleton v2 hand bone)."""
+    t = (p - J['elbow' + s]).dot(bone_down('elbow' + s))
+    return smooth(0.165, 0.215, t)
+
+
+def _foot_w(p, s):
+    """0 on the shin .. 1 below the ankle (skeleton v2 foot bone)."""
+    t = (p - J['knee' + s]).dot(bone_down('knee' + s))
+    return smooth(0.235, 0.305, t)
+
+
+def _chest_w(p):
+    """waist (torso bone) -> ribcage and shoulders (chest bone)"""
+    return smooth(1.04, 1.15, p.y)
+
+
 def weights_for(p, tag):
     """p: game Vector. Returns [(bone, w)]."""
+    s = 'L' if p.x < 0 else 'R'
+    # boots and gloves bound explicitly to a knee / elbow (one side only) get the v2 ankle / wrist split
+    if tag in ('kneeL', 'kneeR'):
+        w = _foot_w(p, tag[-1])
+        return [(tag, 1 - w), ('foot' + tag[-1], w)]
+    if tag in ('elbowL', 'elbowR'):
+        w = _hand_w(p, tag[-1])
+        return [(tag, 1 - w), ('hand' + tag[-1], w)]
+    if tag == 'cape':
+        # hangs from the collar (acc0): stiff at the top, swings fully from the shoulder blades down
+        w = smooth(1.24, 1.08, p.y)
+        return [('chest', 1 - w), ('acc0', w)]
+    if tag == 'tail':
+        # rides the seat (acc1), the root blends into the hips
+        w = smooth(0.06, 0.2, p.z)
+        return [('hips', 1 - w), ('acc1', w)]
     if tag in BONES:
         return [(tag, 1.0)]
-    s = 'L' if p.x < 0 else 'R'
     if tag == 'head':
         return [('head', 1.0)]
     if tag == 'hand':
-        return [('elbow' + s, 1.0)]
+        w = _hand_w(p, s)
+        return [('elbow' + s, 1 - w), ('hand' + s, w)]
     if tag == 'foot':
-        return [('knee' + s, 1.0)]
+        w = _foot_w(p, s)
+        return [('knee' + s, 1 - w), ('foot' + s, w)]
     if tag == 'pelvis':
         hip = J['hip' + s]
         legw = smooth(hip.y, hip.y - 0.14, p.y) * smooth(0.02, 0.09, abs(p.x)) * 0.7
         return [('hips', 1 - legw), ('hip' + s, legw)]
     if tag == 'torso':
         wt = smooth(0.9, 1.04, p.y)
+        wc = _chest_w(p)
         sh = J['shoulder' + s]
         cap = smooth(sh.y - 0.12, sh.y - 0.02, p.y) * smooth(abs(sh.x) - 0.06, abs(sh.x) + 0.02, abs(p.x)) * 0.45
-        return [('hips', (1 - wt) * (1 - cap)), ('torso', wt * (1 - cap)), ('arm' + s, cap)]
+        return [('hips', (1 - wt) * (1 - cap)), ('torso', wt * (1 - wc) * (1 - cap)), ('chest', wt * wc * (1 - cap)), ('arm' + s, cap)]
     if tag == 'leg':
         hip, knee = J['hip' + s], J['knee' + s]
         wh = smooth(hip.y + 0.04, hip.y - 0.08, p.y)
         wk = smooth(knee.y + 0.05, knee.y - 0.05, p.y)
-        return [('hips', 1 - wh), ('hip' + s, wh * (1 - wk)), ('knee' + s, wk)]
+        wf = _foot_w(p, s)
+        return [('hips', 1 - wh), ('hip' + s, wh * (1 - wk)), ('knee' + s, wk * (1 - wf)), ('foot' + s, wk * wf)]
     if tag == 'arm':
         sh, el = J['shoulder' + s], J['elbow' + s]
         t1 = (p - sh).dot(bone_down('arm' + s))
         t2 = (p - el).dot(bone_down('elbow' + s))
         wa = smooth(-0.06, 0.03, t1)
         we = smooth(-0.04, 0.04, t2)
-        return [('torso', 1 - wa), ('arm' + s, wa * (1 - we)), ('elbow' + s, we)]
+        wh = _hand_w(p, s)
+        return [('chest', 1 - wa), ('arm' + s, wa * (1 - we)), ('elbow' + s, we * (1 - wh)), ('hand' + s, we * wh)]
     raise ValueError('unknown rig tag ' + tag)
 
 

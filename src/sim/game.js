@@ -7,6 +7,7 @@ import {
   LIVE_CALLS,
   MANUAL_LABELS,
   PHYSICS,
+  RACE,
   RIVAL_ROSTER,
   SCORING,
   SYNERGY,
@@ -16,11 +17,25 @@ import {
   VEHICLES,
 } from './constants.js';
 import { MountainTerrain } from './terrain.js';
+import { paceTarget, stepSpeed } from './pace.js';
+import { recommendVehicle } from './recommend.js';
+import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
+import { solveLaunchVy } from './air.js';
+import { LANDING_GRADES, gradeLanding } from './grammar.js';
+import { railU, railH, railT } from './rails.js';
+
 
 function clamp(v, lo, hi) {
   return v < lo ? lo : v > hi ? hi : v;
+}
+
+export function formatRaceTime(t) {
+  if (!Number.isFinite(t)) return '--:--.-';
+  const m = Math.floor(t / 60);
+  const sec = t - m * 60;
+  return `${m}:${sec < 10 ? '0' : ''}${sec.toFixed(1)}`;
 }
 
 function wrapAngleDeg(a) {
@@ -28,12 +43,20 @@ function wrapAngleDeg(a) {
   return r;
 }
 
+// Rift thermal: how long the raised flight line lasts (a smooth swell up and back down)
+const RIFT_LIFT_T = 2.2;
+
 export class ApexGame {
   constructor(opts = {}) {
     this.seed = opts.seed || 1337;
     this.startVehicle = opts.vehicle && VEHICLES[opts.vehicle] ? opts.vehicle : 'board';
     this.massDrop = Boolean(opts.massDrop);
     this.packSize = Math.max(5, Math.min(64, Math.floor(opts.packSize || 32)));
+    // 1 = original bots, 2 = bot brain v2 + finish line (plans/bots-and-progression/PLAN.md)
+    this.bots = opts.bots === 2 ? 2 : 1;
+    this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
+    this.botSkill = Number.isFinite(opts.botSkill) ? opts.botSkill : 1;
+    this.raceOpt = opts.race || null; // 'finish' | 'endless' | null (default per bots version)
     this.terrain = new MountainTerrain(this.seed);
     this.course = new CourseGenerator(this.terrain, this.seed);
     this.fresh = new FreshTracker(4);
@@ -50,12 +73,27 @@ export class ApexGame {
     if (opts && opts.packSize !== undefined) {
       this.packSize = Math.max(5, Math.min(64, Math.floor(opts.packSize)));
     }
+    if (opts && opts.bots !== undefined) this.bots = opts.bots === 2 ? 2 : 1;
+    if (opts && opts.rivals !== undefined) this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
+    if (opts && opts.botSkill !== undefined && Number.isFinite(opts.botSkill)) this.botSkill = opts.botSkill;
+    if (opts && opts.race !== undefined) this.raceOpt = opts.race;
     this.terrain = new MountainTerrain(this.seed);
     this.course = new CourseGenerator(this.terrain, this.seed);
     this.fresh.reset();
 
     this.time = 0;
+    this.tickCount = 0;
     this.over = false;
+
+    // Race format: a finish line after RACE.cycles biome cycles (bots v2 default), or endless
+    this.raceMode = (this.raceOpt || (this.bots === 2 ? 'finish' : 'endless')) === 'finish' ? 'finish' : 'endless';
+    this.finishS = this.raceMode === 'finish' ? RACE.cycles * TRACK.biomeLength * BIOMES.length : 0;
+    this.finished = false;
+    this.finishT = null;
+    this.runoutT = 0;
+    this.raceResult = null;
+    this.finalStretch = false;
+    this.timePenaltyWipeouts = 0;
 
     // Rider kinematic state in track coordinates (s, u, h above deck)
     this.s = 0;
@@ -63,7 +101,11 @@ export class ApexGame {
     this.h = 0; // height above local ground (or reference deck over chasm)
     this.speed = 32; // forward m/s along slope
     this.vu = 0; // lateral velocity m/s
-    this.vy = 0; // vertical velocity m/s
+    this.vy = 0; // vertical velocity m/s (relative to refGrade while airborne)
+    this.refGrade = -0.26; // grade line the current air was launched from (world-space air)
+    this.airJump = null; // designed jump record the current air launched from (landing grades)
+    this.lastLandingGrade = null;
+    this._scrapeCd = 0;
 
     // Ground / Air / Rail / Pipe / Wipeout mode
     this.mode = 'ground'; // 'ground' | 'air' | 'rail' | 'pipe' | 'wipeout'
@@ -109,6 +151,13 @@ export class ApexGame {
     this.fakieT = 0; // smooth switch/fakie landing auto-revert timer
     this.fakieYaw = 0; // radians of residual switch yaw decaying smoothly to 0
     this.wingLaunchAssistT = 0; // thermal lift window after swapping/launching into wingsuit
+    this.riftLiftT = 0; // Rift thermal: time left on the raised glide line
+    this.riftLiftTo = 0;
+    this.riftHoldT = 0; // 0..1: how far the flight line has let go while the rider holds pitch
+    this.riftSwoopT = 0; // Rift swoop: a dive pulled out into a climb
+    this.riftSwoopPow = 0;
+    this.riftFreefall = false; // off the Rift Exit on board/ski/bike, wingsuit not deployed yet
+    this.riftFreefallT = 0;
 
     // Meters & Economy
     this.boost = 0.65; // 0..1 Nitro Boost gauge
@@ -218,61 +267,12 @@ export class ApexGame {
 
   /** Computes the smartest recommended vehicle right now for HUD cue & [Q] Smart Swap */
   _updateRecommendation() {
-    const biomeInfo = this.terrain.getBiomeInfo(this.s);
-    const biome = biomeInfo.biome;
-    const zoneInfo = this.terrain.getZoneInfo(this.s);
-    const zone = zoneInfo.zone;
-    const chasm = this.terrain.getChasmInfo(this.s);
-    const upcomingFork = this.course.getUpcomingFork(this.s);
-
-    // Exclusive zones recommend their signature sport; Open Freeride never nags optimal ground gear!
-    let rec = zone.exclusive
-      ? zone.exclusive
-      : biome.optimalVehicles.includes(this.vehicle)
-        ? this.vehicle
-        : biome.primaryOptimal;
-    let reason = zone.exclusive ? zone.name : biome.name;
-
-    // 1. Imminent or active Sky Chasm strongly recommends WINGSUIT!
-    if (chasm.inChasm || (chasm.upcomingDist !== null && chasm.upcomingDist < 85)) {
-      rec = 'wing';
-      reason = 'SKY CHASM AHEAD';
-    } else if (zoneInfo.remaining < 62 && zoneInfo.nextZone.exclusive) {
-      // Telegraph upcoming Exclusive Sport Zone early so skilled players nail PERFECT SWAP!
-      rec = zoneInfo.nextZone.exclusive;
-      reason = `NEXT: ${zoneInfo.nextZone.name}`;
-    } else if (biomeInfo.remaining < 65 && !zoneInfo.nextZone.exclusive) {
-      rec = biomeInfo.nextBiome.optimalVehicles.includes(this.vehicle)
-        ? this.vehicle
-        : biomeInfo.nextBiome.primaryOptimal;
-      reason = `NEXT: ${biomeInfo.nextBiome.name}`;
-    } else if (!zone.exclusive && upcomingFork && upcomingFork.dist < 62 && upcomingFork.dist > -10) {
-      // In Open Freeride, check which lane of the upcoming fork the rider is carving toward!
-      let closestFeat = upcomingFork.fork.lanes[1];
-      let bestDu = Infinity;
-      for (const feat of upcomingFork.fork.lanes) {
-        const du = Math.abs(this.u - feat.u);
-        if (du < bestDu) {
-          bestDu = du;
-          closestFeat = feat;
-        }
-      }
-      if (closestFeat && bestDu < 5.2) {
-        rec = closestFeat.optimal;
-        reason = closestFeat.label;
-      }
-    }
-
-    // If airborne high enough over snow/chasm and approaching sky rings, recommend wing
-    if (this.mode === 'air' && this.h > 6.5) {
-      for (const f of this.course.features) {
-        if (f.type === 'rings' && f.s <= this.s + 15 && f.sEnd >= this.s) {
-          rec = 'wing';
-          reason = 'SKY RINGS';
-          break;
-        }
-      }
-    }
+    const recInfo = recommendVehicle(this.terrain, this.course, this.s, this.u, this.vehicle, {
+      mode: this.mode,
+      h: this.h,
+    });
+    const rec = recInfo.vehicle;
+    const reason = recInfo.reason;
 
     // Open a PERFECT SWAP window whenever the recommendation shifts to a new vehicle!
     if (rec !== this.recommendedVehicle && rec !== this.vehicle) {
@@ -284,15 +284,7 @@ export class ApexGame {
     this.recommendedReason = reason;
 
     // Determine whether current vehicle is optimal for current terrain/zone
-    if (chasm.inChasm) {
-      this.isOptimalVehicle = this.vehicle === 'wing';
-    } else if (zone.exclusive) {
-      this.isOptimalVehicle = this.vehicle === zone.exclusive;
-    } else if (this.mode === 'rail') {
-      this.isOptimalVehicle = this.vehicle === 'board' || this.vehicle === 'ski';
-    } else {
-      this.isOptimalVehicle = biome.optimalVehicles.includes(this.vehicle);
-    }
+    this.isOptimalVehicle = recInfo.optimal;
   }
 
   /** Swap vehicle immediately; awards PERFECT SWAP if matching active transition cue! */
@@ -301,6 +293,18 @@ export class ApexGame {
     if (!VEHICLES[targetId] || targetId === this.vehicle) return false;
 
     const prev = this.vehicle;
+    // Rift freefall: tricks thrown before the suit opens score as landed, and opening it near
+    // the top of the arc is an APEX DEPLOY
+    const freefallDeploy = targetId === 'wing' && this.riftFreefall && this.mode === 'air';
+    if (freefallDeploy) {
+      if (this.accumSpinDeg >= 140 || this.flipCount !== 0 || this.grabObj) this._awardAirTrick('clean');
+      this.accumSpinDeg = 0;
+      this.accumFlipDeg = 0;
+      this.flipCount = 0;
+      this.grabbing = false;
+      this.grabObj = null;
+      this.grabT = 0;
+    }
     this.vehicle = targetId;
     this.swapFlashT = 0.45;
 
@@ -323,7 +327,23 @@ export class ApexGame {
     }
 
     // Switching into Wingsuit mid-air, off a ramp, or approaching a chasm launches smoothly upward!
-    if (targetId === 'wing') {
+    // (Over the Rift the suit opens where you are, with no kick: deploy height is your call)
+    const riftDeploy = targetId === 'wing' && this.mode === 'air' && this.terrain.getChasmInfo(this.s).inChasm;
+    if (riftDeploy) {
+      if (freefallDeploy) {
+        const apex = Math.abs(this.vy) < 5 && !this._autoDeploying;
+        if (apex) {
+          this._addComboPoints(500, 'APEX DEPLOY!', 1);
+          this._addBoost(0.15);
+        }
+        this.emit('wingDeploy', { apex, auto: !!this._autoDeploying });
+      }
+      this.vy = clamp(this.vy, -22, 12);
+      this.wingLaunchAssistT = 0;
+      this.riftFreefall = false;
+      this.spinDeg = 0;
+      this.flipDeg = 0;
+    } else if (targetId === 'wing') {
       const chasm = this.terrain.getChasmInfo(this.s);
       const nearChasm = chasm.inChasm || (chasm.upcomingDist !== null && chasm.upcomingDist < 48);
       if (this.mode === 'air' || nearChasm || this.h > 0.35) {
@@ -430,6 +450,7 @@ export class ApexGame {
     if (this.over) return;
 
     this.time += dt;
+    this.tickCount++;
     if (this.invulnT > 0) this.invulnT = Math.max(0, this.invulnT - dt);
     if (this.swapFlashT > 0) this.swapFlashT = Math.max(0, this.swapFlashT - dt);
     if (this.swapWindowT > 0) this.swapWindowT = Math.max(0, this.swapWindowT - dt);
@@ -475,6 +496,7 @@ export class ApexGame {
     if (this.mode === 'wipeout') {
       this.wipeoutT -= dt;
       this.speed = Math.max(14, this.speed - 28 * dt);
+      const prevWipeS = this.s;
       this.s += this.speed * dt;
       this.vu *= Math.exp(-8 * dt);
       this.u = clamp(this.u + this.vu * dt, -TRACK.halfWidth + 2, TRACK.halfWidth - 2);
@@ -485,6 +507,11 @@ export class ApexGame {
         this.spinDeg = 0;
         this.flipDeg = 0;
         this.invulnT = PHYSICS.invulnAfterWipeout;
+      }
+      // Bots v2 keep racing while you are down (v1 froze the pack)
+      if (this.bots === 2) {
+        this._stepRivals(dt, prevWipeS);
+        this._stepRace(dt);
       }
       this.course.update(this.s);
       this._updateRecommendation();
@@ -536,29 +563,31 @@ export class ApexGame {
     }
 
     const veh = this.getVehicleSpec();
-    const surfaceSyn = SYNERGY[biome.surface]?.[this.vehicle] ?? 1.0;
-    const tierSpeed = (biomeInfo.tier - 1) * PHYSICS.tierSpeedBonus;
     this.inLull = (this.mode === 'ground' || this.vehicle === 'wing') && !!this.course.isInLull?.(this.s);
-    const lullMul = this.inLull ? PHYSICS.lullCruiseMul : 1.0;
-    const targetCruise = (veh.baseTopSpeed + tierSpeed) * surfaceSyn * lullMul;
-    const flareAdd = this.vehicle === 'wing' && this.wingFlareBurstT > 0 ? 16 : 0;
-    const targetTop =
-      (this.boosting || this.apexActiveT > 0
-        ? veh.boostTopSpeed + tierSpeed + (this.apexActiveT > 0 ? PHYSICS.apexSpeedBoost : 0)
-        : targetCruise) + flareAdd;
+    // One speed formula for the player and the bots (src/sim/pace.js)
+    const pace = paceTarget({
+      vehicle: this.vehicle,
+      surface: biome.surface,
+      tier: biomeInfo.tier,
+      lull: this.inLull,
+      boosting: this.boosting,
+      apex: this.apexActiveT > 0,
+      flareAdd: this.vehicle === 'wing' && this.wingFlareBurstT > 0 ? 16 : 0,
+    });
+    this.paceTop = pace.top;
 
     // Update forward speed (with gentle drag risk/reward when holding a Manual/Butter/Wheelie!)
     if (this.manualing && this.mode === 'ground' && !this.boosting && this.apexActiveT <= 0) {
       const manualDrag = this.vehicle === 'bike' && biome.surface === 'dirt' ? 1.8 : PHYSICS.manualDrag;
       this.speed = Math.max(PHYSICS.minSpeed, this.speed - manualDrag * dt);
-    } else if (this.speed < targetTop) {
-      const accel = (this.boosting || this.apexActiveT > 0 || flareAdd > 0 ? PHYSICS.boostAccel : veh.accel) * surfaceSyn;
-      this.speed = Math.min(targetTop, this.speed + accel * dt);
+      this.speed = clamp(this.speed, PHYSICS.minSpeed, PHYSICS.maxSpeed);
+    } else if (this.vehicle === 'wing' && this.mode === 'air' && this.terrain.riftLine(this.s)) {
+      // Rift flight runs its own energy model (_stepAir): dive to gain speed, climb to spend it,
+      // drag settling toward this pace
+      this.riftCruise = pace.top;
     } else {
-      const drag = this.mode === 'air' ? 3.5 : 8.5;
-      this.speed = Math.max(targetTop, this.speed - drag * dt);
+      this.speed = stepSpeed(this.speed, pace, dt, this.mode === 'air');
     }
-    this.speed = clamp(this.speed, PHYSICS.minSpeed, PHYSICS.maxSpeed);
 
     // Advance forward along mountain
     const prevS = this.s;
@@ -582,6 +611,7 @@ export class ApexGame {
     // Simulate Rival Pack & Live Calls
     this._stepRivals(dt, prevS);
     this._stepLiveCalls(dt, biome);
+    this._stepRace(dt);
 
     // Update combo clock (FROZEN while manualing, airborne, grinding, or pipe wallriding!)
     if (this.comboPts > 0) {
@@ -716,22 +746,26 @@ export class ApexGame {
 
     // 1. Check Chasm Launchers first
     for (const cl of this.course.chasmLaunchers) {
-      if (this.s >= cl.s && this.s <= cl.sLip + 3) {
+      const onLine = cl.halfWidth === undefined || Math.abs(this.u - cl.u) <= cl.halfWidth;
+      if (onLine && this.s >= cl.s && this.s <= cl.sLip + 3) {
         const t = clamp((this.s - cl.s) / (cl.sLip - cl.s), 0, 1);
         this.h = t * t * 3.4;
         if (this.s >= cl.sLip - 1.5 && !cl.launched) {
           cl.launched = true;
           const isPerfect = this.popBufferT > 0;
           const vy = 19.5 + (isPerfect ? 4.5 : 0);
-          // Auto-flare into Wingsuit if player hits Jump right on chasm lip OR already in Wing!
-          if (isPerfect && this.vehicle !== 'wing') {
-            this.swapVehicle('wing');
-          }
+          // The Exit: riders leave the cliff on their own gear and deploy the wingsuit when they
+          // choose (tap jump or swap): at the apex, after a flip, or late to drop straight onto
+          // a low ring. If they never do, it opens itself as they fall through the flight line.
+          this._launchAir(vy, isPerfect, 'CHASM LAUNCH');
           if (this.vehicle === 'wing') {
             this.wingPitch = 0.25;
             this.wingLaunchAssistT = 0.75;
+          } else {
+            this.riftFreefall = true;
+            this.riftFreefallT = 0;
+            this.emit('riftFreefall', {});
           }
-          this._launchAir(vy, isPerfect, 'CHASM LAUNCH');
           return;
         }
       }
@@ -754,9 +788,11 @@ export class ApexGame {
           if ((t >= 0.85 || earlyPerfectPop) && !feat.triggered) {
             feat.triggered = true;
             const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
-            const vy = feat.launchVy * veh.kickerMul * (isPerfect ? 1.2 : 1.0);
             this.h = Math.max(this.h, feat.lipHeight * (earlyPerfectPop ? 0.85 : 1.0));
-            this._launchAir(vy, isPerfect, feat.type === 'rings' ? 'THERMAL LAUNCH' : 'MEGA KICKER');
+            const vy = feat.jump
+              ? this._solveKickerVy(feat.jump, veh, isPerfect)
+              : feat.launchVy * veh.kickerMul * (isPerfect ? 1.2 : 1.0);
+            this._launchAir(vy, isPerfect, feat.type === 'rings' ? 'THERMAL LAUNCH' : 'MEGA KICKER', false, feat.jump || null);
             if (isPerfect) {
               this._addComboPoints(SCORING.perfectPop, 'PERFECT POP!', 1);
               this._addBoost(0.14);
@@ -808,10 +844,26 @@ export class ApexGame {
       }
     }
 
-    // 3. Check falling off into a Sky Chasm without hitting launcher
-    const chasm = this.terrain.getChasmInfo(this.s);
-    if (chasm.inChasm) {
+    // 3. Riding off the Rift rim into the corridor without the launcher
+    if (this.terrain.isVoid(this.s, this.u)) {
       this._launchAir(this.vehicle === 'wing' ? 12 : 4, false, 'CLIFF DROP');
+      return;
+    }
+
+    // 3b. Terrain launch: over a knuckle or crest the ground falls away faster than gravity can
+    // hold the rider down (v² · curvature < -g), so they leave the ground with no pop at all
+    if (!this.onKicker && this.speed * this.speed * this.terrain.curvature(this.s) < -GRAVITY * 1.3) {
+      // Only riders on a table's own line get its landing graded; the line beside it rolls over
+      // the same knuckle as a plain step-down drop, and a bowl lip is a free launch
+      const jAt = this.course.jumpAt?.(this.s) || null;
+      const onTable = jAt && Math.abs(this.u - jAt.u) < 5.5 ? jAt : null;
+      const bowl = (this.course.bowls || []).some((b) => this.s >= b.lipS - 2 && this.s <= b.landS + 2);
+      this._launchAir(0, false, bowl ? 'BOWL' : 'KNUCKLE', false, onTable);
+      if (bowl) {
+        this._addComboPoints(300, 'BOWL LAUNCH!', 1);
+        this.emit('bowlLaunch', { s: this.s });
+      }
+      this.emit('terrainLaunch', { s: this.s });
       return;
     }
 
@@ -839,8 +891,11 @@ export class ApexGame {
   }
 
   _railUAt(feat, s) {
-    const t = clamp((s - feat.s) / feat.length, 0, 1);
-    return feat.u + Math.sin(t * Math.PI) * feat.kinkU;
+    return railU(feat, railT(feat, s));
+  }
+
+  _railHAt(feat, s) {
+    return railH(feat, railT(feat, s));
   }
 
   _enterRail(feat) {
@@ -851,7 +906,7 @@ export class ApexGame {
     this.railSwitchCount = 0;
     const names = GRIND_NAMES[this.vehicle] || GRIND_NAMES.board;
     this.railGrindName = names[Math.floor(this.s) % names.length];
-    this.h = feat.height;
+    this.h = this._railHAt(feat, this.s);
     this.vy = 0;
     this.spinDeg = 0;
     this.flipDeg = 0;
@@ -873,7 +928,7 @@ export class ApexGame {
     const railU = this._railUAt(feat, this.s);
     this.u += (railU - this.u) * Math.min(1, dt * 20);
     this.vu = 0;
-    this.h = feat.height;
+    this.h = this._railHAt(feat, this.s);
     this.railGrindDist += ds;
 
     // Grinding feeds Boost, APEX & continuous style points!
@@ -950,10 +1005,14 @@ export class ApexGame {
     }
   }
 
-  _launchAir(vy, perfectPop = false, source = 'AIR', fromRail = false) {
+  _launchAir(vy, perfectPop = false, source = 'AIR', fromRail = false, jump = null) {
     this._clearManual();
     this.mode = 'air';
     this.vy = vy;
+    // World-space air: vy stays relative to the take-off grade; the terrain then falls away or
+    // rises under the rider (step-downs, landings, knuckles) instead of the air following it.
+    this.refGrade = this.terrain.baseYSlope(this.s);
+    this.airJump = jump;
     this.popBufferT = 0;
     this.coyoteT = 0;
     this.airT = 0;
@@ -977,28 +1036,69 @@ export class ApexGame {
   _stepAir(dt, ds, steer, pitch, holdingGrab, input, veh) {
     this.airT += dt;
     const chasm = this.terrain.getChasmInfo(this.s);
+    // Deck height under the rider before this step's lateral move (world-space air)
+    const deckPrev = this.terrain.deckY(this.s - ds, this.u);
+    if (this._scrapeCd > 0) this._scrapeCd = Math.max(0, this._scrapeCd - dt);
 
     // 1. WINGSUIT FLIGHT PHYSICS — joyful soaring glide + Dive-to-Flare Slingshot + Proximity Heat!
     if (this.vehicle === 'wing') {
       const targetVu = steer * veh.carveSpeed;
       this.vu += (targetVu - this.vu) * Math.min(1, dt * veh.carveResponse);
-      this.u = clamp(this.u + this.vu * dt, -TRACK.halfWidth + 1.2, TRACK.halfWidth - 1.2);
+      // In the Rift the whole canyon is flyable, rim to rim; elsewhere the track width
+      const wingHW = chasm.inChasm ? this.terrain.halfWidthAt(this.s) : TRACK.halfWidth;
+      this.u = clamp(this.u + this.vu * dt, -wingHW + 1.2, wingHW - 1.2);
 
       // Responsive Riders Republic / Steep aerodynamic pitch flight!
       this.wingPitch += (pitch - this.wingPitch) * Math.min(1, dt * PHYSICS.wingPitchSpeed);
       const launchLift = this.wingLaunchAssistT > 0 ? 4.2 : 0;
-      const neutralVy = this.boosting ? 2.4 + launchLift * 0.5 : -1.4 + launchLift;
+      let neutralVy = this.boosting ? 2.4 + launchLift * 0.5 : -1.4 + launchLift;
+      // In the Rift, neutral pitch flies the canyon's flight line: a smooth path that hugs the
+      // floor at a pace the suit can follow (no yanking over ridges or down drops). Pitch moves
+      // you off it; let go and you ease back onto it. A thermal raises the line for a moment.
+      const line = chasm.inChasm ? this.terrain.riftLine(this.s) : null;
+      if (line) {
+        if (this.riftLiftT > 0) this.riftLiftT = Math.max(0, this.riftLiftT - dt);
+        // Smooth sin² bump: the raised line swells and settles, never steps
+        const lp = this.riftLiftT > 0 ? Math.sin(Math.PI * (1 - this.riftLiftT / RIFT_LIFT_T)) : 0;
+        const lift = this.riftLiftTo * lp * lp;
+        // Hold pitch and the line lets go (you fly); release and it eases you back onto it
+        const holding = Math.abs(pitch) > 0.12;
+        this.riftHoldT = holding ? Math.min(1, this.riftHoldT + dt * 5) : Math.max(0, this.riftHoldT - dt * 1.1);
+        const pull = 1.8 * (1 - this.riftHoldT) + (lift > 0.5 ? 1.2 : 0);
+        neutralVy = clamp(line.slope * this.speed + (line.h + lift - this.h) * pull, -24, lift > 0.5 ? 36 : 26);
+      }
       let targetVy = neutralVy;
-      if (this.wingPitch > 0.02) {
+      if (line) {
+        // Rift flight has real dive and climb. Dive: up to 32 m/s steeper than the line, and the
+        // drop turns into speed. Climb: as much as your speed buys, and it spends that speed.
+        // Pull out of a dive and the stored speed swoops you up (a smooth swell, not a snap).
+        const p = this.wingPitch;
+        const climbAuth = clamp((this.speed - 38) / 32, 0.12, 1.25);
+        if (p < -0.02) targetVy = neutralVy + p * 32;
+        else if (p > 0.02) targetVy = neutralVy + p * 20 * climbAuth;
+        if (this.riftSwoopT > 0) {
+          this.riftSwoopT = Math.max(0, this.riftSwoopT - dt);
+          const k = Math.sin(Math.PI * (1 - this.riftSwoopT / 1.1));
+          targetVy += k * k * (10 + this.riftSwoopPow * 12);
+        }
+        // Energy: vertical speed relative to the line trades with forward speed; drag settles
+        // you back toward the Rift's cruise speed
+        const rel = this.vy - line.slope * this.speed;
+        // (the line descends the whole way, so the glide carries a little more than ground pace,
+        // and a committed dive may run past the usual top speed)
+        const cruise = (this.riftCruise || 76) + 6;
+        this.speed += (-(GRAVITY * 1.2 * rel) / Math.max(30, this.speed) - (this.speed - cruise) * 0.3) * dt;
+        this.speed = clamp(this.speed, PHYSICS.minSpeed + 12, PHYSICS.maxSpeed + 12);
+      } else if (this.wingPitch > 0.02) {
         targetVy = neutralVy + this.wingPitch * (11.5 - neutralVy);
         this.speed = Math.max(PHYSICS.minSpeed + 6, this.speed - 10 * this.wingPitch * dt);
       } else if (this.wingPitch < -0.02) {
         targetVy = neutralVy + Math.abs(this.wingPitch) * (-16.0 - neutralVy);
         this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 28 * Math.abs(this.wingPitch) * dt);
       }
-      const vyLerp = this.wingLaunchAssistT > 0 && pitch >= -0.1 ? 2.6 : 6.5;
+      const vyLerp = line ? 4.2 : this.wingLaunchAssistT > 0 && pitch >= -0.1 ? 2.6 : 6.5;
       this.vy += (targetVy - this.vy) * Math.min(1, dt * vyLerp);
-      this.vy = clamp(this.vy, -18, 16);
+      this.vy = line ? clamp(this.vy, -42, this.riftLiftT > 0 ? 38 : 32) : clamp(this.vy, -18, 16);
 
       if (pitch < -0.22) {
         this.diveEnergy = Math.min(1, this.diveEnergy + dt * 1.75);
@@ -1007,8 +1107,15 @@ export class ApexGame {
         const power = this.diveEnergy;
         this.diveEnergy = 0;
         this.wingFlareBurstT = 1.15;
-        this.vy = clamp(Math.max(this.vy, 13.5 + power * 5.5), -18, 17.5);
-        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 18);
+        if (line) {
+          // In the Rift the swoop swells in over ~1 s (no vertical snap); the dive's speed pays for it
+          this.riftSwoopT = 1.1;
+          this.riftSwoopPow = power;
+          this.speed = Math.min(PHYSICS.maxSpeed + 12, this.speed + 6);
+        } else {
+          this.vy = clamp(Math.max(this.vy, 13.5 + power * 5.5), -18, 17.5);
+          this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 18);
+        }
         this._addComboPoints(SCORING.wingFlare, 'SKY FLARE SLINGSHOT!', 1);
         this._addBoost(0.25);
         this._addApex(0.14);
@@ -1032,10 +1139,19 @@ export class ApexGame {
         this.spinDeg *= Math.exp(-8 * dt);
       }
 
+      // Wingsuit flight stays deck-relative (it glides the terrain). Inside the Rift the flight
+      // line above steers it; the floor, walls and arch only matter if you touch them.
       this.h += this.vy * dt;
+      const vd = this.terrain.voidDepth(this.s, this.u);
+      const rift = chasm.inChasm && vd > 2 ? this.terrain.riftAt(this.s) : null;
+      if (rift) this._riftContact(rift, vd, dt);
+      // Clearance to the nearest surface below (floor in the Rift, the deck elsewhere)
+      const clearance = this.h + vd;
 
       // PROXIMITY SKIMMING BONUS with escalating Proximity Heat (1× -> 4×)!
-      if (!chasm.inChasm && this.h >= PHYSICS.proximityMinH && this.h <= PHYSICS.proximityMaxH) {
+      const wallGap = rift ? this.terrain.riftWidthAt(this.s, this.h + rift.depth) - Math.abs(this.u - rift.uc) : 99;
+      const nearWall = rift && this.h < -3 && wallGap < 3.2;
+      if ((clearance >= PHYSICS.proximityMinH && clearance <= PHYSICS.proximityMaxH) || nearWall) {
         this.proximityActive = true;
         this.proximityT += dt;
         this.proximityHeat = Math.min(4, 1 + Math.floor(this.proximityT / 1.2));
@@ -1044,7 +1160,7 @@ export class ApexGame {
         this._addBoost(0.18 * dt);
         this._addApex(0.11 * dt);
         if (Math.floor(this.proximityT * 2) !== Math.floor((this.proximityT - dt) * 2)) {
-          this.emit('proximity', { h: this.h, heat: this.proximityHeat });
+          this.emit('proximity', { h: clearance, heat: this.proximityHeat, wall: !!nearWall });
         }
       } else {
         this.proximityActive = false;
@@ -1052,15 +1168,11 @@ export class ApexGame {
         this.proximityHeat = Math.max(1, 1 + Math.floor(this.proximityT / 1.2));
       }
 
-      // Smooth wingsuit touchdown if descending onto solid snow/dirt
-      if (!chasm.inChasm && this.h <= 0) {
+      // Smooth wingsuit touchdown if descending onto solid snow/dirt (the rim counts)
+      if (vd <= 2 && this.h <= -vd) {
         this.h = 0;
         this.vy = 0;
         this._finishLanding(true);
-      } else if (chasm.inChasm && this.h < -14) {
-        // Thermal updraft catches wingsuit deep in chasm
-        this.vy = 11;
-        this.emit('thermalSave');
       }
       return;
     }
@@ -1068,10 +1180,27 @@ export class ApexGame {
     // 2. GROUND-VEHICLE BIG AIR TRICK PHYSICS (Board / Ski / MTB Bike)
     this.proximityActive = false;
 
+    // Off the Rift Exit: tap jump to open the suit whenever you like. It opens itself as you
+    // fall through the flight line (or after 2.6 s), so nobody rides down into the canyon.
+    if (this.riftFreefall) {
+      this.riftFreefallT += dt;
+      const line = this.terrain.riftLine(this.s);
+      const want = this.popBufferT > 0 && this.airT > 0.12;
+      const auto = this.riftFreefallT > 2.6 || (line && this.vy < 0 && this.h < line.h + 2);
+      if (want || auto) {
+        this.popBufferT = 0;
+        this._autoDeploying = !want;
+        this.swapVehicle('wing');
+        this._autoDeploying = false;
+        return;
+      }
+    }
+
     // Gentle mid-air lateral steering so player can line up landings & rails!
     const airTargetVu = steer * 13.5;
     this.vu += (airTargetVu - this.vu) * Math.min(1, dt * 6.5);
-    this.u = clamp(this.u + this.vu * dt, -TRACK.halfWidth + 1.2, TRACK.halfWidth - 1.2);
+    const airHW = chasm.inChasm ? this.terrain.halfWidthAt(this.s) : TRACK.halfWidth;
+    this.u = clamp(this.u + this.vu * dt, -airHW + 1.2, airHW - 1.2);
 
     // STOMP SLAM: Tap Down/S while descending & relatively upright -> slams down with shockwave & speed burst!
     if (input.stompPressed && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
@@ -1089,7 +1218,10 @@ export class ApexGame {
     const fallMul = this.vy < 0 ? PHYSICS.fallGravityMul : 1.0;
     const extraDown = this.airT > 1.15 ? (this.airT - 1.15) * 16 : 0;
     this.vy -= (GRAVITY * fallMul + extraDown) * dt;
-    this.h += this.vy * dt;
+    // World-space air (air.js): the rider moves along the take-off grade line while the deck
+    // under them follows the planned profile. On a uniform slope the two cancel exactly.
+    const deckNow = this.terrain.deckY(this.s, this.u);
+    this.h += this.vy * dt + ds * this.refGrade - (deckNow - deckPrev);
 
     // Mid-air Spins (Left / Right) & Flips (Up / Down)
     const apexRotMul = this.apexActiveT > 0 ? 1.22 : 1.0;
@@ -1145,8 +1277,10 @@ export class ApexGame {
           this.h = rampH;
           if (t >= 0.72) {
             feat.triggered = true;
-            const vy = feat.launchVy * veh.kickerMul;
+            const vy = feat.jump ? this._solveKickerVy(feat.jump, veh, false) : feat.launchVy * veh.kickerMul;
             this.vy = Math.max(this.vy, vy);
+            this.refGrade = this.terrain.baseYSlope(this.s);
+            this.airJump = feat.jump || null;
             this.emit('kickerLaunch', { feature: feat.type });
             return;
           } else {
@@ -1174,8 +1308,8 @@ export class ApexGame {
             this.vy < 2.2 &&
             this.s >= feat.s - 2.0 &&
             Math.abs(this.u - railU) < snapWidth &&
-            this.h <= feat.height + 1.9 &&
-            this.h >= feat.height - 1.3
+            this.h <= this._railHAt(feat, this.s) + 1.9 &&
+            this.h >= this._railHAt(feat, this.s) - 1.3
           ) {
             this._awardAirTrick('clean');
             this._enterRail(feat);
@@ -1185,30 +1319,118 @@ export class ApexGame {
       }
     }
 
-    // Check emergency rescue if dropping deep into a Sky Chasm without Wingsuit!
-    if (chasm.inChasm && this.h < -10) {
-      // Auto-deploy emergency wing chute onto the far side (costs 1 Shield, never cheap soft-lock!)
-      this._triggerWipeout('CHASM DROP — AUTO-CHUTE!');
-      if (!this.over) {
-        this.s = Math.max(this.s + 6, chasm.gapEnd + 6);
-        this.u = 0;
-        this.h = 4;
-        this.vy = 4;
-        this.vehicle = 'wing';
-        this.course.update(this.s);
-      }
+    // Dropping into the Rift corridor on a board, skis or bike: the wingsuit deploys and the
+    // rider flies the corridor (no shield cost: the Rift is meant to be flown, not a trap)
+    const vdAir = this.terrain.voidDepth(this.s, this.u);
+    if (vdAir > 2 && this.h < -6) {
+      this.swapVehicle('wing');
+      this.vehicle = 'wing';
+      this.mode = 'air';
+      this.vy = Math.max(this.vy, -4);
+      this.wingPitch = 0.2;
+      this.wingLaunchAssistT = 0.6;
+      this.emit('autoChute', { s: this.s });
       return;
     }
 
     // Touchdown on solid ground!
-    if (!chasm.inChasm && this.h <= 0) {
-      this.h = 0;
+    if (this.h <= -vdAir) {
+      this.h = -vdAir;
       this.vy = 0;
+      const grade = this._gradeLanding();
       this._finishLanding(false);
+      this.h = 0;
+      if (grade && this.mode === 'ground') this._applyLandingGrade(grade);
+    }
+  }
+
+  /** Speed-solved kicker launch (PLAN 6.4): the lip gives the vy that lands on the designed
+   *  touchdown at this speed, clamped to the jump's speed band, with each vehicle's flavour. */
+  _solveKickerVy(jump, veh, isPerfect) {
+    // Below the band (an off-biome vehicle, say a board in the dirt canyon) the kicker still
+    // carries you to the landing, with a floatier, higher arc, down to half the band floor
+    const v = clamp(this.speed, jump.band[0] * 0.5, jump.band[1]);
+    const u = this.u;
+    const t = this.terrain;
+    const y0 = t.deckY(this.s, u) + this.h;
+    let vy = solveLaunchVy((s) => t.groundY(s, u), this.s, y0, t.baseYSlope(this.s), v, jump.targetS);
+    if (jump.vyRange) vy = Math.min(vy, jump.vyRange[1] * 2.0);
+    // Board and wing pop a touch deeper, bike and ski a touch flatter: same sweet zone
+    vy *= 1 + (veh.kickerMul - 1) * 0.2;
+    if (isPerfect) vy *= 1.02;
+    return vy;
+  }
+
+  /** Grade a touchdown against the jump the rider launched from (null when not a designed jump). */
+  _gradeLanding() {
+    const j = this.airJump;
+    this.airJump = null;
+    if (!j || this.s < j.lipS || this.s > j.exitS + 40) return null;
+    return gradeLanding(j, this.s);
+  }
+
+  _applyLandingGrade(grade) {
+    const fx = LANDING_GRADES[grade];
+    this.lastLandingGrade = grade;
+    if (!fx) return;
+    if (fx.speedMul !== 1) this.speed = clamp(this.speed * fx.speedMul, PHYSICS.minSpeed, PHYSICS.maxSpeed);
+    if (fx.speedAdd) this.speed = Math.min(PHYSICS.maxSpeed, this.speed + fx.speedAdd);
+    if (fx.points) this._addComboPoints(fx.points, fx.label, fx.mult || 0);
+    if (fx.boost) this._addBoost(fx.boost);
+    this.emit('landingGrade', { grade, label: fx.label });
+  }
+
+  /** Wingsuit contact with the Rift floor and walls: a scrape costs speed, never a crash. */
+  _riftContact(rift, vd, dt) {
+    let scraped = false;
+    if (this.h < -vd + 0.8) {
+      this.h = -vd + 0.8;
+      this.vy = Math.max(this.vy, 3.5);
+      scraped = true;
+    }
+    if (this.h < -1.5) {
+      // Sloped walls: past the canyon's width at this height, ease back toward the middle
+      const lim = this.terrain.riftWidthAt(this.s, this.h + rift.depth) - 1.1;
+      const du = this.u - rift.uc;
+      if (Math.abs(du) > lim) {
+        this.u = rift.uc + Math.sign(du) * Math.max(0, lim);
+        this.vu = -Math.sign(du) * Math.min(Math.abs(this.vu), 2);
+        scraped = true;
+      }
+    }
+    // Ice arch: a natural bridge from its underside up to the rim. Thread it underneath.
+    const a = rift.arch;
+    if (a && this.s >= a.s0 && this.s <= a.s1) {
+      if (this.h > a.bottom - 1.2 && this.h < 0.5) {
+        this.h = a.bottom - 1.2;
+        this.vy = Math.min(this.vy, -2);
+        scraped = true;
+        for (const ar of this.course.arches) if (Math.abs(ar.s0 - a.s0) < 1) ar.hit = true;
+      }
+      if (this.s >= a.s1 - 1.5) {
+        for (const ar of this.course.arches) {
+          if (ar.passed || Math.abs(ar.s0 - a.s0) > 1) continue;
+          ar.passed = true;
+          if (!ar.hit && this.h < a.bottom) {
+            this._addComboPoints(SCORING.ringPass * 2, 'THREADED THE ARCH!', 1);
+            this._addBoost(0.3);
+            this._addApex(0.2);
+            this.emit('archThread', { arch: ar });
+          }
+        }
+      }
+    }
+    if (scraped) {
+      this.speed = Math.max(PHYSICS.minSpeed + 6, this.speed - 22 * dt);
+      if (this._scrapeCd <= 0) {
+        this._scrapeCd = 0.6;
+        this.emit('riftScrape', { s: this.s });
+      }
     }
   }
 
   _finishLanding(isWingsuit) {
+    this.riftFreefall = false;
     if (isWingsuit) {
       this.mode = 'ground';
       if (this.grabT > 0.1 || this.uberInAir) {
@@ -1442,6 +1664,22 @@ export class ApexGame {
     for (const cl of this.course.chasmLaunchers) {
       for (const ring of cl.rings) {
         if (ring.collected) continue;
+        // Ring magnet (like the rail transfer magnet): heading roughly at a ring in the last
+        // ~0.5 s before it, the suit is eased onto its centre, so a close line counts
+        const ahead = ring.s - this.s;
+        if (this.vehicle === 'wing' && this.mode === 'air' && ahead > 3.5 && ahead < 42) {
+          const du0 = ring.u - this.u;
+          const dh0 = ring.h - this.h;
+          const dist = Math.hypot(du0, dh0);
+          if (dist < ring.radius + 8) {
+            // weight ramps in smoothly with closeness (no snap), acting on velocity, not position
+            const wa = Math.min(1, (42 - ahead) / 20);
+            const wd = 1 - dist / (ring.radius + 8);
+            const w = wa * wa * wd;
+            this.vy += dh0 * 9 * w * dt;
+            this.vu += du0 * 9 * w * dt;
+          }
+        }
         if (prevS <= ring.s + 3.5 && this.s >= ring.s - 3.5) {
           const du = this.u - ring.u;
           const dh = this.h - ring.h;
@@ -1451,8 +1689,9 @@ export class ApexGame {
             this._addComboPoints(SCORING.ringPass * 1.25, 'CHASM SKY RING!', 2);
             this._addBoost(0.28);
             this._addApex(0.18);
-            this.vy = Math.max(this.vy, 5.0);
-            this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 6);
+            // no upward kick: a ring keeps you on your line so the next one is still in reach.
+            // A small nudge only: in the Rift, speed is what you earn diving
+            this.speed = Math.min(PHYSICS.maxSpeed + 12, this.speed + 2.5);
             this._progressLiveCall('RINGS_2', 1);
             this.emit('ringPass', { ring, chasm: true });
           }
@@ -1545,11 +1784,24 @@ export class ApexGame {
       if (prevS <= se.s + 3.5 && this.s >= se.s - 3.5) {
         const du = Math.abs(this.u - se.u);
         const dh = Math.abs(this.h - se.h);
-        if (se.kind === 'thermal' && du <= se.radius && this.h >= -6 && this.h <= 28) {
+        // Rift events are placed from the floor: compare floor clearance, not deck height
+        // Rift thermals sit on the flight line: anywhere within a band of it catches the lift
+        const seLine = se.rift ? this.terrain.riftLine(se.s) : null;
+        const thermalOk = seLine
+          ? Math.abs(this.h - seLine.h) <= 12
+          : this.h >= -6 && this.h <= 28;
+        if (se.kind === 'thermal' && du <= se.radius && thermalOk) {
           se.triggered = true;
-          this.vy = Math.max(this.vy, 14.0);
-          this.wingLaunchAssistT = Math.max(this.wingLaunchAssistT, 0.55);
-          this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 8);
+          if (se.rift) {
+            // Rift thermal: lifts the flight line 16 m for ~1.4 s (a high target sits up there), then
+            // the suit eases back down onto the line
+            this.riftLiftT = RIFT_LIFT_T;
+            this.riftLiftTo = se.lift || 16;
+          } else {
+            this.vy = Math.max(this.vy, 11.0);
+            this.wingLaunchAssistT = Math.max(this.wingLaunchAssistT, 0.3);
+          }
+          this.speed = se.rift ? Math.min(PHYSICS.maxSpeed + 12, this.speed + 3) : Math.min(PHYSICS.maxSpeed, this.speed + 8);
           this._addComboPoints(650, 'THERMAL LIFT!', 1);
           this._addBoost(0.28);
           this._addApex(0.1);
@@ -1557,14 +1809,14 @@ export class ApexGame {
         } else if (se.kind === 'needle' && du <= se.gapWidth * 0.5 && dh <= 6.2) {
           se.triggered = true;
           this.proximityHeat = Math.min(4, Math.max(2, this.proximityHeat + 1));
-          this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 10);
+          this.speed = se.rift ? Math.min(PHYSICS.maxSpeed + 12, this.speed + 3) : Math.min(PHYSICS.maxSpeed, this.speed + 10);
           this._addComboPoints(1100, 'THREAD THE NEEDLE!', 2);
           this._addBoost(0.25);
           this._addApex(0.14);
           this.emit('needleThread', { event: se });
         } else if (se.kind === 'target' && du <= se.radius && dh <= se.radius) {
           se.triggered = true;
-          this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 8);
+          this.speed = se.rift ? Math.min(PHYSICS.maxSpeed + 12, this.speed + 3) : Math.min(PHYSICS.maxSpeed, this.speed + 8);
           this._addComboPoints(750, 'SKY TARGET POP!', 1);
           this._addBoost(0.2);
           this._addApex(0.1);
@@ -1614,6 +1866,11 @@ export class ApexGame {
   }
 
   _initRivals() {
+    if (this.bots === 2) {
+      this.rivals = createBotField(this, { rivals: this.botRivals, skillScale: this.botSkill });
+      this.botStats = { kicks: {}, wipeouts: 0, sketchy: 0 };
+      return;
+    }
     if (!this.massDrop) {
       const startOffsets = [38, 68, 102, 138];
       const startLanes = [-7.2, 6.2, -3.5, 8.2];
@@ -1692,6 +1949,10 @@ export class ApexGame {
   }
 
   _updateRacePosition() {
+    if (this.finished) {
+      this.racePos = this.finishPlace;
+      return;
+    }
     let ahead = 0;
     for (let i = 0; i < this.rivals.length; i++) {
       if (this.rivals[i].s > this.s) ahead++;
@@ -1710,9 +1971,17 @@ export class ApexGame {
     const isMass = this.massDrop;
     const maxU = TRACK.halfWidth - 2.2;
 
+    const v2 = this.bots === 2;
+    if (v2) stepBots(this, dt);
+
     for (let i = 0; i < this.rivals.length; i++) {
       const r = this.rivals[i];
-      const prevRivalS = r.s;
+      let prevRivalS = r.s;
+
+      if (v2) {
+        // Bot brain v2 already moved every bot this tick (src/sim/bots/brain.js)
+        prevRivalS = r._prevS ?? r.s;
+      } else {
       const chasm = this.terrain.getChasmInfo(r.s);
 
       if (r.isHuman) {
@@ -1732,7 +2001,8 @@ export class ApexGame {
         // Zone-aware multi-sport vehicle switching FIRST so pacing uses the bot's actual vehicle spec!
         if (chasm.inChasm || (chasm.upcomingDist !== null && chasm.upcomingDist < 22)) {
           r.vehicle = 'wing';
-          const glideH = 6.6 + (r.id % 5) * 0.95;
+          // Bots fly the Rift corridor: a lane inside the walls, a few metres over the floor
+          const glideH = chasm.inChasm ? -chasm.depth + 7 + (r.id % 5) * 1.6 : 6.6 + (r.id % 5) * 0.95;
           r.h += (glideH - r.h) * Math.min(1, dt * 5);
         } else if (isMass && zone && zone.exclusive === 'wing') {
           r.vehicle = 'wing';
@@ -1750,8 +2020,9 @@ export class ApexGame {
           if (relS > -30 && relS < 180) {
             for (let fIdx = 0; fIdx < this.course.features.length; fIdx++) {
               const feat = this.course.features[fIdx];
-              if (r.s >= feat.s && r.s <= feat.sEnd && Math.abs(r.u - feat.u) < 3.2) {
-                if (feat.type === 'rail') targetH = feat.height;
+              const fu = feat.type === 'rail' ? this._railUAt(feat, r.s) : feat.u;
+              if (r.s >= feat.s && r.s <= feat.sEnd && Math.abs(r.u - fu) < 3.2) {
+                if (feat.type === 'rail') targetH = this._railHAt(feat, r.s);
                 else if (feat.type === 'kicker') {
                   const t = clamp((r.s - feat.s) / feat.length, 0, 1);
                   targetH = t * t * feat.lipHeight;
@@ -1816,6 +2087,10 @@ export class ApexGame {
           r.u += (r.laneTargetU - r.u) * Math.min(1, dt * 2.6);
         }
         r.u = clamp(r.u, -maxU, maxU);
+        if (chasm.inChasm && chasm.uc !== undefined) {
+          const hw = this.terrain.riftWidthAt(r.s, 7) - 3.8; // stay off the walls at glide height
+          r.u = clamp(r.u, chasm.uc - hw, chasm.uc + hw);
+        }
         r.vu = dt > 0 ? (r.u - prevU) / dt : 0;
       }
 
@@ -1830,6 +2105,7 @@ export class ApexGame {
         r.overtaken = false;
         r.downedT = 0;
         continue;
+      }
       }
 
       // Check Collision / TAKEDOWN first!
@@ -2087,6 +2363,19 @@ export class ApexGame {
     this.smashChain = 0;
     this.diveEnergy = 0;
     this.wingPitch = 0;
+    if (this.raceMode === 'finish') {
+      // Race rule (choice C2): shields absorb hits as before, but with none left a wipeout
+      // costs time instead of ending the race.
+      const hadShield = this.shields > 0;
+      this.shields = Math.max(0, this.shields - 1);
+      if (!hadShield) this.timePenaltyWipeouts++;
+      this.emit('wipeout', { reason, dropped, shieldsLeft: this.shields, timePenalty: !hadShield });
+      this.mode = 'wipeout';
+      this.wipeoutT = hadShield ? PHYSICS.wipeoutDuration : RACE.zeroShieldWipeoutT;
+      this.invulnT = PHYSICS.invulnAfterWipeout;
+      return;
+    }
+
     this.shields = Math.max(0, this.shields - 1);
 
     this.emit('wipeout', { reason, dropped, shieldsLeft: this.shields });
@@ -2101,6 +2390,115 @@ export class ApexGame {
     this.mode = 'wipeout';
     this.wipeoutT = PHYSICS.wipeoutDuration;
     this.invulnT = PHYSICS.invulnAfterWipeout;
+  }
+
+  /** Finish line, final stretch and run-out (raceMode 'finish' only). */
+  _stepRace(dt) {
+    if (this.raceMode !== 'finish' || this.over) return;
+    if (!this.finalStretch && this.s >= this.finishS * (1 - RACE.finalStretchFrac)) {
+      this.finalStretch = true;
+      this.emit('finalStretch', { remaining: Math.round(this.finishS - this.s) });
+    }
+    if (!this.finished && this.s >= this.finishS) {
+      const over = (this.s - this.finishS) / Math.max(1, this.speed);
+      this.finishT = this.time - over;
+      this.finished = true;
+      this.runoutT = RACE.runoutT;
+      this.invulnT = Math.max(this.invulnT, RACE.runoutT + 1);
+      let ahead = 0;
+      for (const r of this.rivals) {
+        if (r.finishT !== null && r.finishT !== undefined && r.finishT < this.finishT) ahead++;
+        else if (r.isHuman && r.s > this.s) ahead++;
+      }
+      this.finishPlace = ahead + 1;
+      this.racePos = this.finishPlace;
+      this.emit('raceFinish', { place: this.finishPlace, time: this.finishT, total: this.totalRiders });
+    }
+    if (this.finished) {
+      this.racePos = this.finishPlace;
+      this.runoutT -= dt;
+      if (this.runoutT <= 0) {
+        this.raceResult = this._buildRaceResult();
+        this.over = true;
+        this.emit('gameOver', this.getSummary());
+      }
+    }
+  }
+
+  /** Final standings, gaps, rivals and Drop Points (plans/bots-and-progression 8.2). */
+  _buildRaceResult() {
+    const riders = [{ name: 'YOU', isPlayer: true, finishT: this.finishT, s: this.s, speed: this.speed }];
+    for (const r of this.rivals) {
+      riders.push({
+        name: r.name,
+        isHuman: Boolean(r.isHuman),
+        rivalId: r.rivalId || null,
+        rivalTag: r.rivalTag || null,
+        rivalLine: r.rivalLine || null,
+        botTier: r.botTier || null,
+        finishT: r.finishT ?? null,
+        s: r.s,
+        speed: r.speed,
+        vehicle: r.vehicle,
+      });
+    }
+    for (const x of riders) {
+      x.finished = x.finishT !== null && x.finishT !== undefined;
+      // Riders still on course are placed by distance, with a projected time
+      x.time = x.finished ? x.finishT : this.time + (this.finishS - x.s) / Math.max(20, x.speed || 20);
+    }
+    riders.sort((a, b) => a.time - b.time);
+    riders.forEach((x, i) => (x.pos = i + 1));
+    const me = riders.find((x) => x.isPlayer);
+    const place = me.pos;
+    const ahead = riders[place - 2] || null;
+    const behind = riders[place] || null;
+    const gapAhead = ahead ? me.time - ahead.time : null;
+    const gapBehind = behind ? behind.time - me.time : null;
+    let marginLabel;
+    if (place === 1) {
+      marginLabel = gapBehind !== null && gapBehind < 0.5 ? 'PHOTO FINISH' : gapBehind !== null && gapBehind > 5 ? 'DOMINANT' : 'CLEAN WIN';
+    } else {
+      marginLabel = gapAhead !== null && gapAhead < 0.5 ? 'PHOTO FINISH' : `+${(me.time - riders[0].time).toFixed(1)} s`;
+    }
+    const n = riders.length;
+    const placementPts =
+      place === 1 ? 100 : place === 2 ? 85 : place === 3 ? 75 : place <= 10 ? Math.round(60 - ((place - 4) * 30) / 6) : Math.max(1, Math.round(25 - ((place - 11) * 24) / Math.max(1, n - 11)));
+    const score = this.score + Math.round(this.comboPts * this.comboMult);
+    const stylePts = Math.min(60, Math.round(score / 1500));
+    const rivals = riders
+      .filter((x) => x.rivalId)
+      .map((x) => ({
+        name: x.name,
+        tag: x.rivalTag,
+        line: x.rivalLine,
+        pos: x.pos,
+        beat: place < x.pos,
+        gap: Math.round((x.time - me.time) * 10) / 10,
+      }));
+    const lostTo = rivals.filter((r) => !r.beat).sort((a, b) => a.pos - b.pos);
+    let nextGoal;
+    if (lostTo.length) nextGoal = `NEXT: beat ${lostTo[lostTo.length - 1].name}. ${lostTo[lostTo.length - 1].line}`;
+    else if (place > 1) nextGoal = `NEXT: take the win. ${riders[0].name} was ${(me.time - riders[0].time).toFixed(1)} s ahead`;
+    else if (gapBehind !== null && gapBehind <= 5) nextGoal = 'NEXT: win by more than 5 s';
+    else nextGoal = `NEXT: beat your time of ${formatRaceTime(me.time)}`;
+    return {
+      place,
+      total: n,
+      time: me.time,
+      gapAhead,
+      gapBehind,
+      aheadName: ahead ? ahead.name : null,
+      behindName: behind ? behind.name : null,
+      marginLabel,
+      placementPts,
+      stylePts,
+      dropPoints: placementPts + stylePts,
+      timePenaltyWipeouts: this.timePenaltyWipeouts,
+      standings: riders.slice(0, 10).map((x) => ({ pos: x.pos, name: x.name, isPlayer: !!x.isPlayer, rivalId: x.rivalId || null, time: x.time, finished: x.finished })),
+      rivals,
+      nextGoal,
+    };
   }
 
   getSummary() {
@@ -2132,6 +2530,8 @@ export class ApexGame {
       bestRacePos: this.bestRacePos,
       totalRiders: this.totalRiders,
       medal,
+      raceMode: this.raceMode,
+      race: this.raceResult,
     };
   }
 

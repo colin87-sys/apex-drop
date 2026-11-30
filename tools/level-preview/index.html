@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a0f1a" />
+    <title>Apex Drop Level Preview</title>
+    <meta name="description" content="Fly through the Apex Drop course like scrubbing a video timeline: racing line, jump arcs, landing zones, pacing and boss jump markers." />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./preview.css" />
+  </head>
+  <body data-cam="rider">
+    <canvas id="pv-view" aria-label="3D view of the course"></canvas>
+
+    <header class="pv-top">
+      <div class="pv-brand"><b>APEX DROP</b><span>Level preview</span></div>
+      <div class="pv-seg pv-laps" role="group" aria-label="Lap">
+        <button data-lap="1" aria-pressed="true">Lap 1</button>
+        <button data-lap="2" aria-pressed="false">Lap 2</button>
+        <button data-lap="3" aria-pressed="false">Lap 3</button>
+        <button data-lap="race" aria-pressed="false" title="All three laps to the finish line">Race</button>
+      </div>
+      <button id="pv-menu" class="pv-icon" aria-label="Settings" aria-expanded="false" aria-controls="pv-sheet">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></svg>
+      </button>
+    </header>
+
+    <div id="pv-info" class="pv-info" aria-live="polite"></div>
+    <div id="pv-fps" class="pv-fps"></div>
+
+    <div id="pv-stick-wrap" class="pv-stick-wrap" hidden>
+      <div id="pv-stick" class="pv-stick" aria-label="Fly stick"><div id="pv-knob" class="pv-knob"></div></div>
+      <div class="pv-updown">
+        <button id="pv-up" class="pv-icon" aria-label="Fly up">▲</button>
+        <button id="pv-down" class="pv-icon" aria-label="Fly down">▼</button>
+      </div>
+    </div>
+
+    <section class="pv-dock" aria-label="Timeline">
+      <div class="pv-dock-row">
+        <div class="pv-seg pv-cams" role="group" aria-label="Camera">
+          <button data-cam="rider" aria-pressed="true" title="Game camera (1)">Rider</button>
+          <button data-cam="side" aria-pressed="false" title="Orbit, side on (2)">Side</button>
+          <button data-cam="drone" aria-pressed="false" title="High orbit (3)">Drone</button>
+          <button data-cam="free" aria-pressed="false" title="Free fly (4)">Free</button>
+        </div>
+        <span id="pv-hint" class="pv-hint"></span>
+        <div class="pv-zoom" role="group" aria-label="Timeline zoom">
+          <button id="pv-zoom-out" class="pv-icon pv-sm" aria-label="Zoom timeline out" title="Zoom out (-)">−</button>
+          <button id="pv-zoom-in" class="pv-icon pv-sm" aria-label="Zoom timeline in" title="Zoom in (+)">+</button>
+        </div>
+      </div>
+      <div class="pv-dock-row pv-transport">
+        <button id="pv-prev" class="pv-icon" aria-label="Previous marker ([)" title="Previous marker ([)">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M6 5h2v14H6zm3.5 7L18 5v14z"/></svg>
+        </button>
+        <button id="pv-play" class="pv-icon pv-play" aria-label="Play" aria-pressed="false" title="Play / pause (Space)">
+          <svg class="pv-i-play" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M7 4.5v15l12-7.5z"/></svg>
+          <svg class="pv-i-pause" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+        </button>
+        <button id="pv-next" class="pv-icon" aria-label="Next marker (])" title="Next marker (])">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M16 5h2v14h-2zM6 5l8.5 7L6 19z"/></svg>
+        </button>
+        <button id="pv-rate" class="pv-chip" title="Playback speed (J / K / L shuttle)">1×</button>
+        <span id="pv-time" class="pv-time">0:00.0 / 0:00.0</span>
+        <select id="pv-goto" class="pv-goto" aria-label="Jump to a marker"><option value="">Jump to…</option></select>
+      </div>
+      <div class="pv-tl-wrap">
+        <canvas id="pv-timeline" class="pv-timeline" aria-label="Course timeline: drag to scrub, tap a marker to jump"></canvas>
+      </div>
+      <div class="pv-legend">
+        <span><i class="pv-c-calm"></i>Calm</span><span><i class="pv-c-build"></i>Build</span><span><i class="pv-c-feature"></i>Feature</span>
+        <span class="pv-legend-sep"></span>
+        <span><i class="pv-c-xl"></i>Jumps</span><span><i class="pv-c-boss"></i>Boss</span>
+      </div>
+    </section>
+
+    <aside id="pv-sheet" class="pv-sheet" hidden aria-label="Preview settings">
+      <div class="pv-sheet-head"><b>Preview settings</b><button id="pv-sheet-close" class="pv-icon pv-sm" aria-label="Close">✕</button></div>
+      <div class="pv-field">
+        <label for="pv-seed">Course seed</label>
+        <div class="pv-field-row">
+          <input id="pv-seed" inputmode="numeric" />
+          <button id="pv-seed-go" class="pv-chip">Load</button>
+          <button id="pv-seed-rand" class="pv-chip">Random</button>
+        </div>
+      </div>
+      <div class="pv-group">
+        <b>Show in 3D</b>
+        <label class="pv-check"><input id="pv-t-line" type="checkbox" /> Racing line <small>blue on the ground, yellow in the air, green gliding</small></label>
+        <label class="pv-check"><input id="pv-t-pacing" type="checkbox" /> Colour the line by pacing</label>
+        <label class="pv-check"><input id="pv-t-jumps" type="checkbox" /> Jump arcs and landing zones <small>yellow design speed, blue slowest, red fastest</small></label>
+        <label class="pv-check"><input id="pv-t-markers" type="checkbox" /> Marker labels and boss jumps</label>
+        <label class="pv-check"><input id="pv-t-rider" type="checkbox" /> Rider</label>
+        <label class="pv-check"><input id="pv-t-scenery" type="checkbox" /> Scenery <small>trees, cliffs and stands beside the run</small></label>
+      </div>
+      <div class="pv-group">
+        <b>Timeline markers</b>
+        <div id="pv-sources"></div>
+        <small id="pv-boss-src" class="pv-muted">Loading boss jumps…</small>
+      </div>
+      <div class="pv-group">
+        <b>Landing zones</b>
+        <div class="pv-zones"><span style="--c:#ff3b3b">Knuckle</span><span style="--c:#ffb000">Short</span><span style="--c:#2bff88">Sweet</span><span style="--c:#3aa0ff">Deep</span><span style="--c:#ff3b3b">Flat</span></div>
+      </div>
+      <small id="pv-stats" class="pv-muted"></small>
+      <button id="pv-copy" class="pv-chip pv-wide">Copy link to this spot</button>
+      <small class="pv-muted">Keys: Space play · J K L shuttle · ← → 1 s · [ ] markers · 1–4 cameras · WASD Q E fly</small>
+    </aside>
+
+    <div id="pv-loading" class="pv-loading">Building the course…</div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

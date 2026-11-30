@@ -6,7 +6,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeGLB } from './lib/glb.mjs';
-import { buildBoard, buildSkis, buildBike, buildWingsuit } from './vehicles.mjs';
+import { buildBoard, buildSkis, buildBike, buildWingsuit, buildWingsuitPack } from './vehicles.mjs';
 import { WEARABLE_BUILDERS } from './wearables/index.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -17,6 +17,7 @@ const jobs = [
   ['vehicles/ski.glb', buildSkis],
   ['vehicles/bike.glb', buildBike],
   ['vehicles/wingsuit.glb', buildWingsuit],
+  ['vehicles/wingsuit_pack.glb', buildWingsuitPack],
   ...Object.entries(WEARABLE_BUILDERS).map(([id, fn]) => [`wearables/${id}.glb`, fn]),
 ];
 

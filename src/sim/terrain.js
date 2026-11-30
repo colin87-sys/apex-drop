@@ -1,6 +1,12 @@
 // APEX DROP — Deterministic Procedural Endless Mountain Terrain & Biome Spine
 
 import { BIOMES, TRACK, ZONES } from './constants.js';
+import { CoursePlanner, LAP_LENGTH, RIFT_PHASE1, riftAt, riftLineAt, riftWall } from './planner.js';
+import { sampleCentre } from './centreline.js';
+
+const _rift = [0, 0, 0];
+const _line = [0, 0];
+const _lineOut = { h: 0, slope: 0 };
 
 export class MountainTerrain {
   constructor(seed = 1337) {
@@ -9,6 +15,99 @@ export class MountainTerrain {
     this.p1 = ((seed * 17) % 628) / 100;
     this.p2 = ((seed * 31) % 628) / 100;
     this.p3 = ((seed * 53) % 628) / 100;
+    // The lap planner owns the fall line (profile), landforms and the Rift corridor
+    this.planner = new CoursePlanner(seed);
+    this._lap = -1;
+    this._plan = null;
+  }
+
+  /** Lap plan covering `s` (cached; allocation-free on the hot path). */
+  planAt(s) {
+    const lap = s < 0 ? 0 : Math.floor(s / LAP_LENGTH);
+    if (lap !== this._lap) {
+      this._lap = lap;
+      this._plan = this.planner.plan(lap);
+    }
+    return this._plan;
+  }
+
+  /**
+   * Depth of the Rift void below the deck at (s, u): 0 outside the canyon.
+   * Allocation-free; the walls slope from the rim down to the floor (riftWall).
+   */
+  voidDepth(s, u) {
+    const p = this.planAt(s);
+    const r = p.rift;
+    if (!r || s <= r.s0 || s >= r.s1) return 0;
+    riftAt(s - r.biomeS0, _rift);
+    const D = _rift[0];
+    if (D <= 0) return 0;
+    return D * riftWall(Math.abs(u - r.uc), _rift[1], _rift[2]);
+  }
+
+  /**
+   * The Rift's flight line at s (null outside the Rift): h is the deck-relative height the suit
+   * settles onto with neutral pitch, slope is dh/ds. The returned object is reused.
+   */
+  riftLine(s) {
+    const r = this.planAt(s).rift;
+    if (!r || s <= r.s0 || s >= r.s1) return null;
+    riftLineAt(s - r.biomeS0, _line);
+    _lineOut.h = -_line[0] + RIFT_PHASE1.glide;
+    _lineOut.slope = -_line[1];
+    return _lineOut;
+  }
+
+  /** Rift corridor floor depth below the deck at s (0 outside the Rift). Allocation-free. */
+  riftFloor(s) {
+    const r = this.planAt(s).rift;
+    if (!r || s <= r.s0 || s >= r.s1) return 0;
+    return riftAt(s - r.biomeS0, _rift)[0];
+  }
+
+  /** True when (s, u) is over the Rift corridor (floor more than 2 m below the rim). */
+  isVoid(s, u) {
+    return this.voidDepth(s, u) > 2;
+  }
+
+  /** Corridor description at s (null outside the Rift): centre u, half width, floor depth. */
+  riftAt(s) {
+    const p = this.planAt(s);
+    const r = p.rift;
+    if (!r || s <= r.s0 || s >= r.s1) return null;
+    riftAt(s - r.biomeS0, _rift);
+    return { uc: r.uc, halfWidth: _rift[1], rimHalfWidth: _rift[2], depth: _rift[0], s0: r.s0, s1: r.s1, arch: r.arch };
+  }
+
+  /** Playable half width at s (the canyon's rim half width in the Rift; elsewhere the track width). */
+  halfWidthAt(s) {
+    const r = this.riftAt(s);
+    return r ? Math.max(TRACK.halfWidth, r.rimHalfWidth) : TRACK.halfWidth;
+  }
+
+  /** Canyon half width at a height above the Rift floor (flying lower is narrower). */
+  riftWidthAt(s, clearance) {
+    const r = this.riftAt(s);
+    if (!r) return TRACK.halfWidth;
+    if (r.depth <= 0) return r.rimHalfWidth;
+    // invert riftWall's k = 1 - (1 - t)^2 for the wall height fraction
+    const f = Math.min(1, Math.max(0, 1 - clearance / r.depth));
+    const t = 1 - Math.sqrt(1 - f);
+    return r.rimHalfWidth - t * (r.rimHalfWidth - r.halfWidth);
+  }
+
+  /** Landform grade curvature d(grade)/ds at s (negative over crests and knuckles). */
+  curvature(s) {
+    return this.planAt(s).profile.curvature(s);
+  }
+
+  /** Planned anchors for the visual layer (set pieces, hero jumps, the Rift) near s. */
+  anchorsNear(s0, s1) {
+    const out = [];
+    for (let lap = Math.max(0, Math.floor(s0 / LAP_LENGTH)); lap * LAP_LENGTH <= s1; lap++) {
+      for (const a of this.planner.plan(lap).anchors) if (a.s + a.length >= s0 && a.s <= s1) out.push(a);
+    }
+    return out;
   }
 
   /** Biome index (0..3) and smooth blend factor into next biome */
@@ -21,7 +120,7 @@ export class MountainTerrain {
     const idx = Math.floor(posInCycle / len) % BIOMES.length;
     const localS = posInCycle - idx * len;
     const nextIdx = (idx + 1) % BIOMES.length;
-    const transitionSpan = 55; // smooth 55m visual transition into next biome
+    const transitionSpan = TRACK.biomeTransition || 55; // smooth visual transition into next biome
     const blend =
       localS > len - transitionSpan
         ? Math.min(1, (localS - (len - transitionSpan)) / transitionSpan)
@@ -35,6 +134,7 @@ export class MountainTerrain {
       remaining: len - localS,
       blend,
       tier,
+      transitionSpan,
     };
   }
 
@@ -69,79 +169,55 @@ export class MountainTerrain {
     };
   }
 
-  /** Check whether distance `s` falls inside a Sky-Chasm canyon gap (in the Chasm biome) */
+  /**
+   * Legacy chasm query, now derived from the Rift corridor: `inChasm` while s is between the
+   * Exit (cliff edge) and the Out, `depth` is the corridor floor depth at s (the void only exists
+   * inside the corridor: use voidDepth(s, u) or isVoid(s, u) for a position).
+   */
   getChasmInfo(s) {
-    const info = this.getBiomeInfo(s);
-    if (info.biome.id !== 'chasm') {
-      return { inChasm: false, depth: 0, edgeProgress: 0, upcomingDist: null };
+    const p = this.planAt(s);
+    const r = p.rift;
+    if (!r) return { inChasm: false, depth: 0, edgeProgress: 0, upcomingDist: null };
+    if (s >= r.s0 && s <= r.s1) {
+      riftAt(s - r.biomeS0, _rift);
+      return {
+        inChasm: true,
+        depth: _rift[0],
+        edgeProgress: (s - r.s0) / (r.s1 - r.s0),
+        gapStart: r.s0,
+        gapEnd: r.s1,
+        upcomingDist: 0,
+        uc: r.uc,
+        halfWidth: _rift[1],
+        rimHalfWidth: _rift[2],
+      };
     }
-    // Two sweeping, spacious 190m Sky Chasms per Glacier Sky-Chasm biome (plenty of room for calm flight!)
-    // Gap 1: localS 125..315 (190m gap), Gap 2: localS 505..695 (190m gap)
-    const gaps = [
-      { start: 125, end: 315 },
-      { start: 505, end: 695 },
-    ];
-    for (const g of gaps) {
-      if (info.localS >= g.start && info.localS <= g.end) {
-        // Smooth steep canyon walls on entry/exit (10m bevel)
-        const dStart = info.localS - g.start;
-        const dEnd = g.end - info.localS;
-        const edge = Math.min(1, Math.min(dStart, dEnd) / 8);
-        const biomeStartS = Math.max(0, s) - info.localS;
-        return {
-          inChasm: true,
-          depth: 42 * edge,
-          edgeProgress: (info.localS - g.start) / (g.end - g.start),
-          gapStart: biomeStartS + g.start,
-          gapEnd: biomeStartS + g.end,
-          upcomingDist: 0,
-        };
-      }
-      if (info.localS < g.start && g.start - info.localS < 110) {
-        return {
-          inChasm: false,
-          depth: 0,
-          edgeProgress: 0,
-          upcomingDist: g.start - info.localS,
-        };
-      }
+    if (s < r.s0 && r.s0 - s < 110) {
+      return { inChasm: false, depth: 0, edgeProgress: 0, upcomingDist: r.s0 - s, gapStart: r.s0, gapEnd: r.s1, uc: r.uc };
     }
     return { inChasm: false, depth: 0, edgeProgress: 0, upcomingDist: null };
   }
 
-  /** Horizontal sweeping S-curve spine of the mountain */
+  /** Lateral world position of the run's centreline (designed bends, see centreline.js). */
   centerX(s) {
-    return (
-      Math.sin(s * 0.0052 + this.p1) * 32 +
-      Math.sin(s * 0.0115 + this.p2) * 14
-    );
+    const c = this.planAt(s).centre;
+    return sampleCentre(c, s, c.x);
   }
 
-  /** Derivative dX/ds for track orientation and banking */
+  /** Derivative dX/ds (tan of the run's heading) for track orientation and banking */
   centerXSlope(s) {
-    return (
-      Math.cos(s * 0.0052 + this.p1) * 32 * 0.0052 +
-      Math.cos(s * 0.0115 + this.p2) * 14 * 0.0115
-    );
+    const c = this.planAt(s).centre;
+    return sampleCentre(c, s, c.slope);
   }
 
-  /** Base mountain elevation Y(s) — continuous alpine descent with heroic crests & rollers */
+  /** Base mountain elevation Y(s): the planned fall line (benches, windups, tables, landings). */
   baseY(s) {
-    const descent = -0.26 * s;
-    const rollers =
-      Math.sin(s * 0.016 + this.p2) * 5.2 +
-      Math.sin(s * 0.038 + this.p3) * 1.9;
-    // Slight dramatic drop just before chasm edges to sell verticality!
-    return descent + rollers;
+    return this.planAt(s).profile.y(s);
   }
 
   /** Slope derivative dY/ds (negative going downhill) */
   baseYSlope(s) {
-    return (
-      -0.26 +
-      Math.cos(s * 0.016 + this.p2) * 5.2 * 0.016 +
-      Math.cos(s * 0.038 + this.p3) * 1.9 * 0.038
-    );
+    return this.planAt(s).profile.grade(s);
   }
 
   /** Cross-track natural gently dished alpine/canyon slope at lateral `u` */
@@ -157,10 +233,14 @@ export class MountainTerrain {
     return bowl + ripple;
   }
 
-  /** Surface height Y at (s, u), including chasm drop-offs */
+  /** Surface height Y at (s, u), including the Rift void. Pure and allocation-free. */
   groundY(s, u) {
-    const chasm = this.getChasmInfo(s);
-    return this.baseY(s) + this.crossOffset(s, u) - chasm.depth;
+    return this.baseY(s) + this.crossOffset(s, u) - this.voidDepth(s, u);
+  }
+
+  /** Deck height (surface ignoring the Rift void) at (s, u). */
+  deckY(s, u) {
+    return this.baseY(s) + this.crossOffset(s, u);
   }
 
   /** Convert track coordinates (s, u, hAboveGround) into 3D world position {x, y, z} */

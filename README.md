@@ -28,6 +28,20 @@ npm test
 npm run dev
 ```
 
+## Level Preview (fly-through)
+Scrub through the course like a video timeline without playing: **https://colin87-sys.github.io/apex-drop/preview/**
+- Renders the real course from the lap planner with the game's own world, sky, rider and post renderers. A design rider rides the racing line at each biome's design speed and flies every designed jump with the sim's flight model.
+- **Timeline:** biomes, the pacing analyzer's calm / build / feature curve (`tools/course/pacing.mjs`), the planner's phrases, designed jumps, forks, the Rift and the boss jumps. Drag to scrub, tap a marker to jump to it, pinch or scroll to zoom.
+- **Cameras:** Rider (the game camera), Side and Drone (drag to orbit, pinch to zoom), Free (stick or WASD/QE, drag to look).
+- **Overlays:** racing line, jump arcs at the slowest, design and fastest speeds, landing zones (knuckle, short, sweet, deep, flat), boss jump zones and landmarks.
+- **Links:** `?seed=1337&lap=1|2|3|race&s=650&cam=rider|side|drone|free`, and "Copy link to this spot" in the menu.
+- **Keys:** Space play, J/K/L shuttle, ←/→ one second, `[`/`]` previous/next marker, 1–4 cameras.
+```bash
+npm run preview:dev     # http://localhost:4175/
+npm run preview:build   # rebuilds docs/preview/ (run it after course or art changes land)
+```
+New markers: register a source in `src/preview/markers.js` (and a 3D drawer in `src/preview/overlays.js` if it needs a shape). Boss jumps come from `plans/boss-jumps/boss-jumps.json`. Note that `npm run build` empties `docs/`, so rebuild the preview pages afterwards.
+
 ## Rider & Vehicle Models
 The character pieces (`public/assets/wearables/*.glb`) and vehicles (`public/assets/vehicles/*.glb`) are generated procedurally from code, modelled after the concept sheets:
 ```bash

@@ -320,6 +320,8 @@ export class ProgressionStore {
     const crates = Math.max(0, Number(summary.cratesSmashed) || 0);
     const overtakes = Math.max(0, Number(summary.rivalsOvertaken ?? summary.overtakes ?? 0) || 0);
     const liveCalls = Math.max(0, Number(summary.liveCallsCompleted ?? summary.liveCalls ?? 0) || 0);
+    // Finish-line races: Drop Points (placement + style) count towards XP, so racing well levels you up
+    const dropPoints = Math.max(0, Number(summary.race?.dropPoints) || 0);
 
     // Calculate addictive run XP from all expressive play actions
     const runXp = Math.max(
@@ -332,7 +334,8 @@ export class ProgressionStore {
           rings * 35 +
           crates * 20 +
           overtakes * 65 +
-          liveCalls * 180
+          liveCalls * 180 +
+          dropPoints * 4
       )
     );
 

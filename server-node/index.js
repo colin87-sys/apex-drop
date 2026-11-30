@@ -55,6 +55,11 @@ function broadcastRoom(room, obj) {
   }
 }
 
+/** Room id as players see it (course-version rooms share their public name). */
+function publicRoomId(id) {
+  return id.replace(/~cv\d+$/, '');
+}
+
 function pickPublicRoom() {
   // 1. Prefer an active public room with players already in it that still has room (< 32)
   let best = null;
@@ -109,7 +114,7 @@ const server = http.createServer((req, res) => {
   if (url.pathname === '/api/matchmake') {
     const room = pickPublicRoom();
     return sendJson(res, {
-      roomId: room.id,
+      roomId: publicRoomId(room.id),
       humans: room.players.size,
       maxHumans: MAX_HUMANS_PER_ROOM,
     });
@@ -122,7 +127,7 @@ const server = http.createServer((req, res) => {
       if (room.players.size === 0) continue;
       online += room.players.size;
       if (room.id.startsWith('PUB-')) {
-        lobbies.push({ id: room.id, count: room.players.size, max: MAX_HUMANS_PER_ROOM });
+        lobbies.push({ id: publicRoomId(room.id), count: room.players.size, max: MAX_HUMANS_PER_ROOM });
       }
     }
     return sendJson(res, { online, lobbies });
@@ -146,7 +151,10 @@ server.on('upgrade', (req, socket, head) => {
 
   const rawId = decodeURIComponent(url.pathname.slice('/ws/room/'.length));
   const roomId = sanitizeRoomId(rawId) || 'PUB-1';
-  const room = getOrCreateRoom(roomId);
+  // One room instance per course version (legacy clients send no cv): mixed versions would
+  // build different mountains from the same seed
+  const cv = Math.max(1, Math.min(999, parseInt(url.searchParams.get('cv') || '1', 10) || 1));
+  const room = getOrCreateRoom(cv > 1 ? `${roomId}~cv${cv}` : roomId);
 
   if (room.players.size >= MAX_HUMANS_PER_ROOM) {
     socket.write('HTTP/1.1 429 Too Many Requests\r\n\r\n');
@@ -191,8 +199,9 @@ server.on('upgrade', (req, socket, head) => {
         id: playerId,
         name,
         color,
-        roomId: room.id,
+        roomId: roomId,
         seed: room.seed,
+        cv,
         humans: room.players.size,
         maxHumans: MAX_HUMANS_PER_ROOM,
         zoneKings: room.zoneKings,
@@ -359,7 +368,7 @@ setInterval(() => {
 
     broadcastRoom(room, {
       t: 'snap',
-      roomId: room.id,
+      roomId: publicRoomId(room.id),
       humans: snapshot.length,
       trickKingId,
       topScores,

@@ -57,6 +57,17 @@ function formatMissionRatio(m) {
   return `${cur} / ${tgt}`;
 }
 
+function formatRaceClock(t) {
+  if (!Number.isFinite(t)) return '--:--.-';
+  const m = Math.floor(t / 60);
+  const sec = t - m * 60;
+  return `${m}:${sec < 10 ? '0' : ''}${sec.toFixed(1)}`;
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
 function formatOrdinal(n) {
   const num = Math.max(1, Math.floor(Number(n) || 1));
   const mod100 = num % 100;
@@ -125,6 +136,13 @@ export class ApexHud {
               <span class="apx-shield on"></span>
             </div>
             <span id="apx-shards" class="apx-shard-pill" title="Smash 3 repair crates to restore a Shield">REPAIR 0/3</span>
+          </div>
+
+          <!-- RACE PROGRESS (finish-line races): you, the named rivals and the leader -->
+          <div id="apx-race-bar" class="apx-race-bar hidden">
+            <div class="apx-race-track"><div id="apx-race-fill" class="apx-race-fill"></div></div>
+            <div id="apx-race-dots" class="apx-race-dots"></div>
+            <span id="apx-race-label" class="apx-race-label">10.1 KM</span>
           </div>
 
           <!-- SSX + RIDERS REPUBLIC LIVE COMBO PILL -->
@@ -255,6 +273,11 @@ export class ApexHud {
           <div class="apx-speed-wrap">
             <div class="apx-speed-unit">KM/H</div>
             <div id="apx-speed" class="apx-speed-val">112</div>
+          </div>
+          <div id="apx-band" class="apx-band hidden" title="Jump speed: hit the green band for the sweet spot">
+            <span class="apx-band-tag">JUMP SPEED</span>
+            <div class="apx-band-track"><div id="apx-band-zone" class="apx-band-zone"></div><div id="apx-band-mark" class="apx-band-mark"></div></div>
+            <span id="apx-band-state" class="apx-band-state">OK</span>
           </div>
           <div class="apx-action-row">
             <button id="apx-jump-btn" class="apx-jump-btn" title="Press or Hold [SPACE] to Jump / Grab">
@@ -419,6 +442,19 @@ export class ApexHud {
             </div>
           </div>
 
+          <!-- RACE RESULT (finish-line races): place, time, gaps, rivals, Drop Points, next goal -->
+          <div id="apx-res-race" class="apx-res-race hidden">
+            <div class="apx-rr-head">
+              <span id="apx-rr-place" class="apx-rr-place">1ST</span>
+              <span id="apx-rr-time" class="apx-rr-time">1:58.2</span>
+              <span id="apx-rr-margin" class="apx-rr-margin">CLEAN WIN</span>
+              <span id="apx-rr-dp" class="apx-rr-dp">+100 DP</span>
+            </div>
+            <ol id="apx-rr-standings" class="apx-rr-standings"></ol>
+            <div id="apx-rr-rivals" class="apx-rr-rivals"></div>
+            <div id="apx-rr-next" class="apx-rr-next">NEXT</div>
+          </div>
+
           <!-- COMPLETED MISSIONS CHECKMARKS -->
           <div id="apx-res-missions" class="apx-res-missions hidden"></div>
 
@@ -449,6 +485,11 @@ export class ApexHud {
       results: this.layer.querySelector('#apx-results'),
       score: this.layer.querySelector('#apx-score'),
       racePos: this.layer.querySelector('#apx-race-pos'),
+      raceBar: this.layer.querySelector('#apx-race-bar'),
+      raceFill: this.layer.querySelector('#apx-race-fill'),
+      raceDots: this.layer.querySelector('#apx-race-dots'),
+      raceLabel: this.layer.querySelector('#apx-race-label'),
+      resRace: this.layer.querySelector('#apx-res-race'),
       dist: this.layer.querySelector('#apx-dist'),
       pbPace: this.layer.querySelector('#apx-pb-pace'),
       shields: this.layer.querySelector('#apx-shields'),
@@ -490,6 +531,10 @@ export class ApexHud {
       vehBtns: Array.from(this.layer.querySelectorAll('.apx-veh-btn')),
       vehDock: this.layer.querySelector('#apx-vehicle-dock'),
       speed: this.layer.querySelector('#apx-speed'),
+      band: this.layer.querySelector('#apx-band'),
+      bandZone: this.layer.querySelector('#apx-band-zone'),
+      bandMark: this.layer.querySelector('#apx-band-mark'),
+      bandState: this.layer.querySelector('#apx-band-state'),
       boostBar: this.layer.querySelector('#apx-boost-bar'),
       boostWrap: this.layer.querySelector('#apx-boost-wrap'),
       jumpBtn: this.layer.querySelector('#apx-jump-btn'),
@@ -1025,10 +1070,13 @@ export class ApexHud {
     }
 
     if (state === 'results' && summary) {
-      const posTag = summary.massDrop
+      const posTag = summary.massDrop || summary.race
         ? ` · ${formatOrdinal(summary.racePos)} / ${summary.totalRiders}`
         : '';
-      this.layer.querySelector('#apx-res-medal').textContent = `${summary.medal} RUN${posTag}`;
+      this.layer.querySelector('#apx-res-medal').textContent = summary.race
+        ? `${summary.race.place === 1 ? 'RACE WON' : 'RACE'}${posTag}`
+        : `${summary.medal} RUN${posTag}`;
+      this._renderRaceResult(summary.race || null);
       this.layer.querySelector('#apx-res-score').textContent = summary.score.toLocaleString();
       this.layer.querySelector('#apx-res-newbest').classList.toggle('hidden', !isNewBest);
       this.layer.querySelector('#apx-res-dist').textContent = `${summary.distance.toLocaleString()} m`;
@@ -1071,6 +1119,74 @@ export class ApexHud {
         this.el.resMissions.classList.add('hidden');
       }
     }
+  }
+
+  _renderRaceResult(race) {
+    const el = this.el.resRace;
+    if (!el) return;
+    el.classList.toggle('hidden', !race);
+    if (!race) return;
+    const q = (id) => el.querySelector(id);
+    q('#apx-rr-place').textContent = `${formatOrdinal(race.place)} / ${race.total}`;
+    q('#apx-rr-time').textContent = formatRaceClock(race.time);
+    let margin = race.marginLabel;
+    if (race.place === 1 && race.gapBehind !== null) margin += ` · +${race.gapBehind.toFixed(1)} s`;
+    else if (race.place > 1 && race.gapAhead !== null) margin += ` · ${race.gapAhead.toFixed(1)} s to ${race.aheadName}`;
+    q('#apx-rr-margin').textContent = margin;
+    q('#apx-rr-margin').classList.toggle('win', race.place === 1);
+    q('#apx-rr-dp').textContent = `+${race.dropPoints} DP`;
+    q('#apx-rr-dp').title = `${race.placementPts} placement + ${race.stylePts} style`;
+    const winT = race.standings[0] ? race.standings[0].time : race.time;
+    const rows = race.standings.slice();
+    if (!rows.some((r) => r.isPlayer)) rows.push({ pos: race.place, name: 'YOU', isPlayer: true, time: race.time });
+    q('#apx-rr-standings').innerHTML = rows
+      .map((r) => {
+        const cls = r.isPlayer ? 'you' : r.rivalId ? 'rival' : '';
+        const t = r.pos === 1 ? formatRaceClock(r.time) : `+${(r.time - winT).toFixed(1)}`;
+        return `<li class="${cls}"><span class="p">${r.pos}</span><span class="n">${escapeHtml(r.name)}</span><span class="t">${t}${r.finished === false ? '*' : ''}</span></li>`;
+      })
+      .join('');
+    q('#apx-rr-rivals').innerHTML = race.rivals
+      .map((r) => `<span class="${r.beat ? 'beat' : 'lost'}">${r.beat ? '✓' : '✗'} ${escapeHtml(r.name)}</span>`)
+      .join('');
+    q('#apx-rr-next').textContent = race.nextGoal;
+  }
+
+  _updateRaceBar(game) {
+    const bar = this.el.raceBar;
+    if (!bar) return;
+    const on = Boolean(game.finishS) && !game.over;
+    bar.classList.toggle('hidden', !on);
+    if (!on) return;
+    const pct = (s) => `${Math.max(0, Math.min(100, (100 * s) / game.finishS)).toFixed(2)}%`;
+    this.el.raceFill.style.width = pct(game.s);
+    // Dots: leader (gold) + named rivals, rebuilt only when the field changes
+    const named = game.rivals.filter((r) => r.botTier === 'rival');
+    let leader = null;
+    for (const r of game.rivals) if (!leader || r.s > leader.s) leader = r;
+    const key = `${named.map((r) => r.name).join(',')}|${game.seed}`;
+    if (this._raceDotsKey !== key) {
+      this._raceDotsKey = key;
+      this.el.raceDots.innerHTML =
+        '<span class="apx-race-dot lead" title="LEADER"></span>' +
+        named.map((r) => `<span class="apx-race-dot rival" style="--c:${r.color}" title="${escapeHtml(r.name)}">${escapeHtml(r.name[0])}</span>`).join('') +
+        '<span class="apx-race-dot you" title="YOU"></span>';
+    }
+    const dots = this.el.raceDots.children;
+    if (dots.length >= named.length + 2) {
+      const leadAhead = leader && leader.s > game.s;
+      dots[0].style.left = pct(leader ? leader.s : 0);
+      dots[0].style.display = leadAhead ? '' : 'none';
+      named.forEach((r, i) => (dots[i + 1].style.left = pct(r.s)));
+      dots[dots.length - 1].style.left = pct(game.s);
+    }
+    const left = Math.max(0, game.finishS - game.s);
+    this.el.raceLabel.textContent = game.finished
+      ? 'FINISHED'
+      : game.finalStretch
+        ? `FINAL STRETCH · ${(left / 1000).toFixed(1)} KM`
+        : `${(left / 1000).toFixed(1)} KM TO GO`;
+    bar.classList.toggle('final', Boolean(game.finalStretch));
   }
 
   _renderResultsProgression(res, summary = null) {
@@ -1231,7 +1347,7 @@ export class ApexHud {
     // Score, Mass Drop Position, Distance, PB Pace, Shields, Shards
     this.el.score.textContent = Math.round(game.score).toLocaleString();
     if (this.el.racePos) {
-      if (game.massDrop) {
+      if (game.massDrop || game.finishS) {
         this.el.racePos.classList.remove('hidden');
         const pos = game.racePos || game.totalRiders;
         const tot = game.totalRiders || 32;
@@ -1243,6 +1359,7 @@ export class ApexHud {
       }
     }
     this.el.dist.textContent = `${Math.floor(game.s).toLocaleString()} m`;
+    this._updateRaceBar(game);
 
     const bestDist = this.progression ? Number(this.progression.bestDist) || 0 : this.bestDist;
     if (this.el.pbPace) {
@@ -1522,6 +1639,25 @@ export class ApexHud {
     this.el.speed.classList.toggle('overdrive', game.boosting || isApexOn || kmh >= 160);
     this.el.boostBar.style.width = `${Math.round(game.boost * 100)}%`;
     this.el.boostWrap.classList.toggle('boosting', game.boosting || isApexOn);
+
+    // Speed-check gauge on the windup before a big jump: where the speed sits against the band
+    // the kicker is designed for (in the band = the speed-solved lip lands you on the sweet spot)
+    const check = game.mode === 'ground' && game.course.speedCheckAt ? game.course.speedCheckAt(game.s) : null;
+    if (this.el.band) {
+      this.el.band.classList.toggle('hidden', !check);
+      if (check) {
+        const [lo, hi] = check.band;
+        const min = lo - 14;
+        const max = hi + 14;
+        const pct = (v) => Math.max(0, Math.min(100, ((v - min) / (max - min)) * 100));
+        this.el.bandZone.style.left = `${pct(lo)}%`;
+        this.el.bandZone.style.width = `${pct(hi) - pct(lo)}%`;
+        this.el.bandMark.style.left = `${pct(game.speed)}%`;
+        const state = game.speed < lo ? 'slow' : game.speed > hi ? 'fast' : 'ok';
+        this.el.band.dataset.state = state;
+        this.el.bandState.textContent = state === 'slow' ? 'PUSH' : state === 'fast' ? 'CHECK' : 'LOCKED';
+      }
+    }
 
     // High-speed kinetic radial vignette
     const fastK = Math.max(0, Math.min(1, (game.speed - 45) / 38)) + (isApexOn ? 0.35 : 0);

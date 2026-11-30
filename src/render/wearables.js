@@ -449,6 +449,7 @@ export class ModularRiderAssets {
     this.root = rootGroup || new THREE.Group();
     this.wearablesBasePath = options.wearablesBasePath || WEARABLES_BASE_PATH;
     this.vehiclesBasePath = options.vehiclesBasePath || VEHICLES_BASE_PATH;
+    this.vehicleFiles = options.vehicleFiles || VEHICLE_FILE_MAP;
     this.headMountY = typeof options.headMountY === 'number' ? options.headMountY : HEADGEAR_MOUNT_Y;
 
     this.bodySlot = new THREE.Group();
@@ -563,7 +564,7 @@ export class ModularRiderAssets {
 
   /** Hitch-free async swap of the vehicle ('board' | 'ski' | 'bike' | 'wing' | 'wingsuit'). */
   async setVehicle(vehicleKey) {
-    const file = VEHICLE_FILE_MAP[vehicleKey];
+    const file = this.vehicleFiles[vehicleKey];
     if (!file) return false;
     const token = ++this._tokens.vehicle;
     if (this._loadedState.vehicle && this.vehicleKey === vehicleKey) return true;

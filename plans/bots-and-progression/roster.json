@@ -1,0 +1,71 @@
+{
+  "_doc": "Starting values for bot brain v2 (plans/bots-and-progression/PLAN.md, sections 5-7). All skills are 0..1. 'skill' is the rival's place on the ladder at Auto difficulty; the race applies the difficulty mapping in section 7 on top. Personality traits shift behaviour, never physics caps. Outfit set ids are existing OUTFIT_SETS in src/meta/customization.js; colourway ids marked NEW are rewards to add (append-only, so encodeOutfit stays valid).",
+  "traits": {
+    "pace": "line efficiency: fraction of the legal cruise target the bot holds (0.90 + 0.10 * pace)",
+    "swapIQ": "vehicle-cue lookahead (0..80 m) and reaction (1.2 s .. 0.15 s); also how often a freeride choice is the best one",
+    "nitroIQ": "boost income from simulated tricks, swaps and pickups, and how well the bot spends it",
+    "consistency": "1 - mistake rate on features (sketchy landings, wipeouts, missed lines)",
+    "aggression": "drafting, blocking, shoulder bumps; same contact rules as the player",
+    "risk": "takes A-lines and big kickers (faster, more mistakes) vs B-lines (slower, safe)"
+  },
+  "tiers": {
+    "rival":     { "count64": 4,  "count32": 4,  "count5": 4, "skill": "from ladder", "visible": "name tag + intro card + gap bar" },
+    "contender": { "count64": 10, "count32": 6,  "count5": 0, "skill": [0.55, 0.80], "visible": "callsign tag within 60 m" },
+    "midpack":   { "count64": 25, "count32": 11, "count5": 0, "skill": [0.30, 0.55], "visible": "callsign tag within 30 m" },
+    "filler":    { "count64": 24, "count32": 10, "count5": 0, "skill": [0.05, 0.30], "visible": "no tag" }
+  },
+  "tierTraitRanges": {
+    "contender": { "pace": [0.6, 0.85], "swapIQ": [0.6, 0.9], "nitroIQ": [0.5, 0.8], "consistency": [0.7, 0.9], "aggression": [0.2, 0.7], "risk": [0.3, 0.7] },
+    "midpack":   { "pace": [0.35, 0.6], "swapIQ": [0.35, 0.65], "nitroIQ": [0.25, 0.55], "consistency": [0.5, 0.75], "aggression": [0.1, 0.5], "risk": [0.2, 0.6] },
+    "filler":    { "pace": [0.1, 0.35], "swapIQ": [0.15, 0.4], "nitroIQ": [0.05, 0.3], "consistency": [0.35, 0.6], "aggression": [0.0, 0.3], "risk": [0.1, 0.5] }
+  },
+  "ladder": [
+    { "rank": 10, "id": "pip",   "name": "PIP",   "tag": "FRESH TRACKS", "home": "board", "outfitSet": "set_street_shredder", "skill": 0.45,
+      "traits": { "pace": 0.45, "swapIQ": 0.55, "nitroIQ": 0.40, "consistency": 0.80, "aggression": 0.10, "risk": 0.15 },
+      "style": "Cautious rookie. Takes every B-line, never bumps, boosts only when clear. The first rival you beat.",
+      "reward": { "colourway": "NEW pip_mint", "title": "FRESH TRACKS" } },
+    { "rank": 9, "id": "bruno",  "name": "BRUNO", "tag": "THE TANK", "home": "bike", "outfitSet": "set_alpine_yeti", "skill": 0.52,
+      "traits": { "pace": 0.50, "swapIQ": 0.40, "nitroIQ": 0.50, "consistency": 0.75, "aggression": 0.70, "risk": 0.40 },
+      "style": "Smash-lane bully. Huge in the canyon, stays on the bike too long on snow (visible, punishable).",
+      "reward": { "colourway": "NEW bruno_rust", "trail": "dust_roost" } },
+    { "rank": 8, "id": "mika",   "name": "MIKA",  "tag": "METRONOME", "home": "ski", "outfitSet": "set_retro_crt", "skill": 0.58,
+      "traits": { "pace": 0.62, "swapIQ": 0.70, "nitroIQ": 0.55, "consistency": 0.92, "aggression": 0.15, "risk": 0.25 },
+      "style": "Never makes a mistake, never spends Nitro before the final third, then empties it. Beat MIKA by building a gap early.",
+      "reward": { "colourway": "NEW mika_static", "title": "METRONOME" } },
+    { "rank": 7, "id": "juno",   "name": "JUNO",  "tag": "GLITCH", "home": "board", "outfitSet": "set_cyber_droid", "skill": 0.64,
+      "traits": { "pace": 0.72, "swapIQ": 0.65, "nitroIQ": 0.80, "consistency": 0.45, "aggression": 0.35, "risk": 0.95 },
+      "style": "Trick-greedy. Always takes the XL kicker and rails, fastest when clean, wipes out often. Chaos rival.",
+      "reward": { "colourway": "NEW juno_glitch", "trail": "pixel_spark" } },
+    { "rank": 6, "id": "siggi",  "name": "SIGGI", "tag": "LONGSHIP", "home": "ski", "outfitSet": "set_frost_viking", "skill": 0.70,
+      "traits": { "pace": 0.70, "swapIQ": 0.75, "nitroIQ": 0.65, "consistency": 0.80, "aggression": 0.55, "risk": 0.40 },
+      "style": "Drafter. Sits in your slipstream and slingshots past in the last 15%. Beat SIGGI by breaking the tow (lane change, boost out of range).",
+      "reward": { "colourway": "NEW siggi_fjord", "title": "LONGSHIP" } },
+    { "rank": 5, "id": "rex",    "name": "REX",   "tag": "ROCKFALL", "home": "bike", "outfitSet": "set_apex_shark", "skill": 0.76,
+      "traits": { "pace": 0.78, "swapIQ": 0.75, "nitroIQ": 0.70, "consistency": 0.78, "aggression": 0.90, "risk": 0.60 },
+      "style": "Contact racer. Blocks your lane for up to 2 s, shoulder-bumps under the same rules as you, owns the canyon.",
+      "reward": { "colourway": "NEW rex_magma", "emote": "fist_bump" } },
+    { "rank": 4, "id": "nova",   "name": "NOVA",  "tag": "SKYLARK", "home": "wing", "outfitSet": "set_apex_puffer", "skill": 0.82,
+      "traits": { "pace": 0.80, "swapIQ": 0.90, "nitroIQ": 0.75, "consistency": 0.82, "aggression": 0.30, "risk": 0.70 },
+      "style": "Flyer. Average on the ground, gains 3-5 s in the wingsuit sections with proximity dives. Lead into the Rift or lose.",
+      "reward": { "colourway": "NEW nova_aurora", "trail": "contrail" } },
+    { "rank": 3, "id": "zara",   "name": "ZARA",  "tag": "REDLINE", "home": "ski", "outfitSet": "set_alpine_pro", "skill": 0.88,
+      "traits": { "pace": 0.92, "swapIQ": 0.85, "nitroIQ": 0.85, "consistency": 0.70, "aggression": 0.60, "risk": 0.80 },
+      "style": "Front-runner. Spends Nitro early, leads most of the race, fades and takes risks under pressure.",
+      "reward": { "colourway": "NEW zara_redline", "title": "REDLINE" } },
+    { "rank": 2, "id": "kai",    "name": "KAI",   "tag": "CLEAN LINE", "home": "board", "outfitSet": "set_cyber_samurai", "skill": 0.94,
+      "traits": { "pace": 0.95, "swapIQ": 1.00, "nitroIQ": 0.90, "consistency": 0.95, "aggression": 0.40, "risk": 0.50 },
+      "style": "Perfect swaps every time, almost never errs, wins on consistency. You beat KAI only with a clean run.",
+      "reward": { "colourway": "NEW kai_ink", "trail": "ink_brush" } },
+    { "rank": 1, "id": "vega",   "name": "VEGA",  "tag": "THE APEX", "home": "any", "outfitSet": "set_dj_mello", "skill": 1.00,
+      "traits": { "pace": 1.00, "swapIQ": 1.00, "nitroIQ": 1.00, "consistency": 0.92, "aggression": 0.65, "risk": 0.70 },
+      "style": "Champion. Rides the best vehicle for every biome, uses every system the player has, adapts aggression to the gap. No hidden speed.",
+      "reward": { "colourway": "NEW apex_champion", "title": "THE APEX", "nameTagFrame": "crown" } }
+  ],
+  "raceField": {
+    "_doc": "Which 4 ladder rivals ride in a race, given the player's ladder rank P (11 = unranked).",
+    "target": "rival at rank P-1 (beat them to climb)",
+    "stretch": "rival at rank P-2 (or VEGA cameo once P <= 3)",
+    "defend": "rival at rank P+1 (they climb past you if they finish ahead)",
+    "nemesis": "the ladder rival who most recently beat you twice in a row; else the next rival above stretch"
+  }
+}

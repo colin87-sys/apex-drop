@@ -27,6 +27,29 @@ import { ProgressionStore } from './meta/progression.js';
 import { loadOutfit, normalizeOutfit, saveOutfit } from './meta/customization.js';
 import { getUrlRoomCode, MultiplayerClient, sanitizePlayerName } from './net/multiplayer.js';
 
+// Bots version toggle: ?bots=2 turns on bot brain v2 and the finish line (remembered), ?bots=1 turns it off.
+// Extra test knobs (not remembered): ?race=endless keeps the race endless, ?rivals=pip,bruno,mika,juno
+// picks the four named rivals, ?botskill=0.8 scales every bot's skill (0.5 to 1).
+function readBotsFlags() {
+  const out = { bots: import.meta.env?.VITE_BOTS_DEFAULT === '2' ? 2 : 1, race: undefined, rivals: undefined, botSkill: undefined };
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const q = params.get('bots');
+    if (q === '1' || q === '2') localStorage.setItem('apexdrop_bots', q);
+    const saved = q || localStorage.getItem('apexdrop_bots');
+    // Preview builds can default to v2 (VITE_BOTS_DEFAULT=2); the live build defaults to v1
+    out.bots = saved === '2' || (!saved && import.meta.env?.VITE_BOTS_DEFAULT === '2') ? 2 : 1;
+    const race = params.get('race');
+    if (race === 'endless' || race === 'finish') out.race = race;
+    const rivals = params.get('rivals');
+    if (rivals) out.rivals = rivals.toLowerCase().split(',').map((x) => x.trim()).filter(Boolean);
+    const skill = Number(params.get('botskill'));
+    if (params.get('botskill') && Number.isFinite(skill)) out.botSkill = skill;
+  } catch {}
+  return out;
+}
+const BOTS_FLAGS = readBotsFlags();
+
 const STORAGE_KEY = 'apexdrop.best.v1';
 const NAME_STORAGE_KEY = 'apexdrop.playerName.v1';
 
@@ -155,9 +178,10 @@ let selectedMode = 'live'; // 'live' (default: 32-player cloud lobby + bot backf
 let runSeed = 1337;
 
 function getModeOpts(mode = selectedMode) {
-  if (mode === 'mass64') return { massDrop: true, packSize: 64 };
-  if (mode === 'solo') return { massDrop: false, packSize: 5 };
-  return { massDrop: true, packSize: 32 };
+  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill };
+  if (mode === 'mass64') return { massDrop: true, packSize: 64, ...botOpts };
+  if (mode === 'solo') return { massDrop: false, packSize: 5, ...botOpts };
+  return { massDrop: true, packSize: 32, ...botOpts };
 }
 
 const game = new ApexGame({ seed: runSeed, vehicle: selectedVehicle, ...getModeOpts(selectedMode) });
@@ -470,12 +494,18 @@ function startRun(vehId = selectedVehicle) {
   rider.update(game, 0.016);
   rivalsView.update(game, 0.016);
   chaseCam.snap(game, rider.root.position);
+  const raceKm = game.finishS ? `${(game.finishS / 1000).toFixed(1)} KM RACE` : null;
   hud.showBiomeBanner(
-    game.massDrop ? `MASS DROP · ${game.totalRiders} RIDERS` : 'BLUEBIRD SNOWPARK',
+    game.massDrop ? `MASS DROP · ${game.totalRiders} RIDERS` : raceKm ? `RACE · ${raceKm}` : 'BLUEBIRD SNOWPARK',
     'board',
-    game.massDrop ? 'CARVE THE PACK TO 1ST PLACE!' : null
+    game.massDrop ? (raceKm ? `${raceKm} · BEAT ${rivalNames(game)}` : 'CARVE THE PACK TO 1ST PLACE!') : raceKm ? `BEAT ${rivalNames(game)}` : null
   );
   audio.playPop(true);
+}
+
+function rivalNames(g) {
+  const names = g.rivals.filter((r) => r.botTier === 'rival').map((r) => r.name);
+  return names.length ? names.join(' · ') : 'THE PACK';
 }
 
 function showTitle() {
@@ -511,6 +541,7 @@ let hitstopT = 0;
 let lastOvertakeSfxT = -1;
 
 function handleEvents(events) {
+  rider.onSimEvents(events);
   const rp = rider.root.position;
   for (const ev of events) {
     switch (ev.type) {
@@ -670,6 +701,15 @@ function handleEvents(events) {
         particles.burst(rp.x, rp.y + 0.4, rp.z, 20, { color: 0xffe12b, speed: 12, up: 6 });
         hud.showToast('CARVE SLINGSHOT! +600', '#ffe12b', true);
         break;
+      case 'riftFreefall':
+        hud.showToast('JUMP TO DEPLOY THE WINGSUIT', '#00e5ff', true);
+        break;
+      case 'wingDeploy':
+        audio.playSwap(true);
+        chaseCam.addShake(ev.apex ? 0.3 : 0.15);
+        particles.burst(rp.x, rp.y + 0.5, rp.z, ev.apex ? 30 : 14, { color: 0x00f0ff, speed: 14, up: 5, gravity: 1 });
+        if (ev.apex) hud.showToast('APEX DEPLOY! +500', '#10e88a', true);
+        break;
       case 'wingFlare':
         audio.playApexIgnite();
         chaseCam.addShake(0.45);
@@ -697,6 +737,20 @@ function handleEvents(events) {
         if (!ev.massDrop) {
           hud.showToast(`OVERTAKE ${ev.name || ''}! +1,000`.trim(), '#00e5ff');
         }
+        break;
+      case 'finalStretch':
+        audio.playApexIgnite();
+        hud.showBiomeBanner('FINAL STRETCH', 'ski', `${(ev.remaining / 1000).toFixed(1)} KM TO THE LINE`);
+        break;
+      case 'raceFinish':
+        if (audio.playRecordBreak) audio.playRecordBreak();
+        chaseCam.addShake(0.5);
+        particles.burst(rp.x, rp.y + 1.2, rp.z, 40, { color: 0xffd000, speed: 16, up: 10, gravity: 4 });
+        hud.showToast(
+          ev.place === 1 ? 'WINNER!' : `FINISHED ${ev.place}${['ST', 'ND', 'RD'][ev.place - 1] || 'TH'}`,
+          '#ffd000',
+          true
+        );
         break;
       case 'raceMilestone':
         audio.playApexIgnite();
@@ -789,7 +843,7 @@ function handleEvents(events) {
         chaseCam.addShake(1.1);
         hitstopT = 0.06;
         particles.burst(rp.x, rp.y + 0.8, rp.z, 30, { color: 0xff4522, speed: 14, up: 9, gravity: 20 });
-        hud.showToast(ev.reason, '#ff3b5c', true);
+        hud.showToast(ev.timePenalty ? `${ev.reason} NO SHIELDS: TIME LOST` : ev.reason, '#ff3b5c', true);
         break;
       case 'gameOver': {
         uiState = 'results';

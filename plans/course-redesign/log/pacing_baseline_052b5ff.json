@@ -1,0 +1,44 @@
+[
+ {
+  "seed": 1337,
+  "laps": 2,
+  "lapSeconds": 55.7,
+  "events": 159,
+  "calmShare": 0.058,
+  "longestCalm_s": 2,
+  "minBiomeLongestCalm_s": 0,
+  "longestIntense_s": 19.4,
+  "peaksPerMin": 22.6,
+  "medianGap_s": 0.6,
+  "p90Gap_s": 1.86,
+  "hz": 20
+ },
+ {
+  "seed": 229,
+  "laps": 2,
+  "lapSeconds": 55.7,
+  "events": 161,
+  "calmShare": 0.053,
+  "longestCalm_s": 2.3,
+  "minBiomeLongestCalm_s": 0,
+  "longestIntense_s": 19.6,
+  "peaksPerMin": 22.1,
+  "medianGap_s": 0.65,
+  "p90Gap_s": 1.71,
+  "hz": 20
+ },
+ {
+  "seed": 77,
+  "laps": 2,
+  "lapSeconds": 55.7,
+  "events": 148,
+  "calmShare": 0.048,
+  "longestCalm_s": 1.6,
+  "minBiomeLongestCalm_s": 0,
+  "longestIntense_s": 15.3,
+  "peaksPerMin": 17.8,
+  "medianGap_s": 0.65,
+  "p90Gap_s": 1.82,
+  "hz": 20
+ }
+]

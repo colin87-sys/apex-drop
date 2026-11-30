@@ -1,0 +1,56 @@
+Race harness: bots v2, 32 riders, 10 seeds, finish at 3 cycles, shields held (no-crash)
+
+## cruiser
+seed    place   time   margin_s  1st@dist  leadChg  winner      rivals
+2026       32  164.3     -43.3         —        1  ZARA        ZARA1 KAI2 REX4 NOVA6
+4242       32  167.7     -47.8         —       17  ZARA        ZARA1 REX2 KAI4 NOVA7
+777        32  165.3     -43.5         —       13  KAI         KAI1 ZARA2 NOVA4 REX5
+1337       32  165.2     -44.6         —       14  VEX-02      ZARA2 KAI3 REX4 NOVA5
+9001       32  164.3     -43.3         —       12  ZARA        ZARA1 KAI2 REX3 NOVA6
+31337      32  164.4     -43.2         —        4  ZARA        ZARA1 KAI2 REX4 NOVA6
+555        32  164.3     -43.4         —       17  KAI         KAI1 ZARA2 NOVA3 REX10
+8080       32  165.2     -44.9         —        5  ZARA        ZARA1 KAI2 REX3 NOVA8
+123        32  163.1     -42.8         —        7  ZARA        ZARA1 KAI3 REX4 NOVA5
+456        32  164.0     -42.5         —       14  KAI         KAI1 ZARA2 REX4 NOVA5
+-> wins 0/10, median place 32, median first lead at —% of the distance, median winning margin — s, median lead changes 12.5
+
+## swapper
+seed    place   time   margin_s  1st@dist  leadChg  winner      rivals
+2026       31  141.6     -20.6         —        1  ZARA        ZARA1 KAI2 REX4 NOVA7
+4242       25  138.6     -18.6         —       19  REX         REX1 ZARA2 KAI3 NOVA8
+777        31  143.5     -21.4         —        8  KAI         KAI1 ZARA3 REX4 NOVA5
+1337       20  135.2     -14.9         —       18  VEX-02      ZARA2 KAI3 REX4 NOVA5
+9001       29  141.6     -20.4         —       11  ZARA        ZARA1 KAI2 REX4 NOVA8
+31337      32  147.2     -26.0         —        4  ZARA        ZARA1 KAI2 REX4 NOVA6
+555        28  142.6     -21.7         —       16  KAI         KAI1 ZARA2 NOVA3 REX10
+8080       27  140.8     -20.5         —        5  ZARA        ZARA1 KAI2 REX3 NOVA9
+123        31  142.6     -22.6         —        7  ZARA        ZARA1 KAI2 REX4 NOVA5
+456        24  138.7     -16.5         —       15  KAI         KAI1 ZARA2 REX3 NOVA4
+-> wins 0/10, median place 28.5, median first lead at —% of the distance, median winning margin — s, median lead changes 9.5
+
+## racer
+seed    place   time   margin_s  1st@dist  leadChg  winner      rivals
+2026        3  122.4      -1.5         —        3  ZARA        ZARA1 KAI4 REX5 NOVA9
+4242        1  118.2       2.7       12%        7  YOU         ZARA2 REX3 KAI4 NOVA10
+777         6  124.9      -3.5         —       12  KAI         KAI1 ZARA2 REX3 NOVA5
+1337        1  120.0       0.2       99%       18  YOU         ZARA3 KAI4 REX5 NOVA7
+9001        1  120.2       0.1       16%       11  YOU         ZARA2 KAI4 REX5 NOVA8
+31337       1  119.5       2.7       32%        7  YOU         ZARA2 NOVA3 KAI5 REX7
+555        10  125.0      -4.1         —       13  ZARA        ZARA1 KAI3 NOVA6 REX11
+8080        3  123.0      -2.9         —        7  ZARA        ZARA1 KAI2 NOVA6 REX7
+123         2  120.4      -0.0         —        5  ZARA        ZARA1 KAI3 NOVA5 REX6
+456         3  121.9      -0.7         —       18  ZARA        ZARA1 KAI2 REX4 NOVA8
+-> wins 4/10, median place 2.5, median first lead at 24% of the distance, median winning margin 1.4 s, median lead changes 9
+
+bot tier     wrongVeh%(freeride)  maxSec<0.8syn  wipeouts/race  nitroUptime%
+rival                        0.0            0.0            1.1             —
+contender                    0.0            0.0            0.8          64.3
+midpack                     12.1            3.2            1.2          53.0
+filler                      21.6            3.8            1.7          42.4
+KAI                            —              —              —          70.1
+ZARA                           —              —              —          78.2
+REX                            —              —              —          69.8
+NOVA                           —              —              —          69.5
+player (racer) Nitro uptime: 78.3%
+
+bot step cost: 0.021 ms per tick (median, 31 bots, node, this machine)
