@@ -30,6 +30,7 @@ export const STREAMED = {
   arches: (x) => x.s1,
   speedChecks: (x) => x.sEnd,
   jumps: (x) => x.exitS,
+  bossJumps: (x) => x.exitS,
   bowls: (x) => x.exitS,
   segments: (x) => x.s1,
   anchors: (x) => x.s + x.length,
@@ -120,6 +121,12 @@ export class CourseGenerator {
   }
 
   /** Active speed-check zone at s (windups before L/XL jumps). */
+  /** The boss jump whose windup, flight or landing covers s (behind ?boss=1). */
+  bossAt(s) {
+    for (const b of this.bossJumps) if (s >= b.windupS && s <= b.exitS) return b;
+    return null;
+  }
+
   speedCheckAt(s) {
     for (const c of this.speedChecks) if (s >= c.s && s <= c.sEnd) return c;
     return null;

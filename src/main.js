@@ -50,6 +50,21 @@ function readBotsFlags() {
 }
 const BOTS_FLAGS = readBotsFlags();
 
+// Boss jumps toggle (plans/boss-jumps): ?boss=1 turns them on (remembered), ?boss=0 turns them off.
+// Test builds can default them on (VITE_BOSS_DEFAULT=1).
+function readBossFlag() {
+  const def = import.meta.env?.VITE_BOSS_DEFAULT === '1';
+  try {
+    const q = new URLSearchParams(window.location.search).get('boss');
+    if (q === '1' || q === '0') localStorage.setItem('apexdrop_boss', q);
+    const saved = q || localStorage.getItem('apexdrop_boss');
+    return saved ? saved === '1' : def;
+  } catch {
+    return def;
+  }
+}
+const BOSS_FLAG = readBossFlag();
+
 const STORAGE_KEY = 'apexdrop.best.v1';
 const NAME_STORAGE_KEY = 'apexdrop.playerName.v1';
 
@@ -178,7 +193,7 @@ let selectedMode = 'live'; // 'live' (default: 32-player cloud lobby + bot backf
 let runSeed = 1337;
 
 function getModeOpts(mode = selectedMode) {
-  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill };
+  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill, boss: BOSS_FLAG };
   if (mode === 'mass64') return { massDrop: true, packSize: 64, ...botOpts };
   if (mode === 'solo') return { massDrop: false, packSize: 5, ...botOpts };
   return { massDrop: true, packSize: 32, ...botOpts };
@@ -556,6 +571,27 @@ function handleEvents(events) {
         hud.showToast('PERFECT POP! +550', '#ffb800');
         particles.burst(rp.x, rp.y, rp.z, 18, { color: 0xffd000, speed: 10, up: 8 });
         break;
+      case 'bossWindup':
+        hud.showToast(ev.finale ? `FINALE · ${ev.name}` : `BOSS JUMP · ${ev.name}`, '#ff3b8d', true);
+        break;
+      case 'bossLaunch':
+        rider.triggerSquash(6);
+        audio.playPop(true);
+        chaseCam.addShake(0.4);
+        particles.burst(rp.x, rp.y, rp.z, 28, { color: 0xff3b8d, speed: 12, up: 9 });
+        break;
+      case 'bossLanding': {
+        const col = { ROOKIE: '#5cc8ff', PRO: '#40e68c', LEGEND: '#ffd000', APEX: '#ff3b8d' }[ev.tier] || '#ff7b47';
+        if (ev.tier) {
+          const label = { ROOKIE: 'ROOKIE', PRO: 'PRO!', LEGEND: 'LEGEND!!', APEX: 'APEX!!!' }[ev.tier];
+          hud.showToast(ev.points ? `${label} +${ev.points.toLocaleString()}${ev.boost ? ' · BOOST' : ''}` : `${ev.name} · ${label}`, col, true);
+          chaseCam.addShake(ev.tier === 'ROOKIE' ? 0.4 : 0.8);
+          particles.burst(rp.x, rp.y, rp.z, ev.tier === 'ROOKIE' ? 16 : 40, { color: parseInt(col.slice(1), 16), speed: 16, up: 8 });
+        } else if (ev.clean) {
+          hud.showToast('TOO SHORT', col, true);
+        }
+        break;
+      }
       case 'kickerLaunch':
         rider.triggerSquash(4.5);
         audio.playPop(true);

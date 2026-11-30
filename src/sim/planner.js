@@ -14,6 +14,10 @@ import { rngFor } from './rng.js';
 import { PieceBuilder, Profile } from './profile.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy, descentDeg } from './air.js';
 import { ACTS_PHASE1, BEAT_INTENSITY, BIOME_DESIGN, BOUNDARY_GRADE, JUMP_SIZES } from './grammar.js';
+import {
+  BOSS_FINALE_WINDUP_S, BOSS_KICKER, BOSS_LANDMARKS, BOSS_NAMES, BOSS_SIZES, BOSS_WINDUP_S,
+  bossNumber, bossTierNames, bossTierTargets, isFinale,
+} from './boss.js';
 
 export const LAP_LENGTH = TRACK.biomeLength * BIOMES.length;
 /** Opening act of a run (lap 0, first biome): a short calm, then straight into a fork. */
@@ -162,8 +166,10 @@ export function riftWall(du, floorHW, rimHW) {
 // Planner
 // =====================================================================================
 export class CoursePlanner {
-  constructor(seed = 1337) {
+  /** opts.boss: a boss jump closes every ground biome (plans/boss-jumps, behind ?boss=1). */
+  constructor(seed = 1337, opts = {}) {
     this.seed = seed >>> 0;
+    this.boss = !!opts.boss;
     this.cache = new Map();
   }
 
@@ -175,7 +181,7 @@ export class CoursePlanner {
   plan(lap) {
     let p = this.cache.get(lap);
     if (!p) {
-      p = buildLap(this.seed, lap);
+      p = buildLap(this.seed, lap, this.boss);
       this.cache.set(lap, p);
       // Keep memory bounded on very long runs (plans are pure, so they can be rebuilt)
       if (this.cache.size > 4) {
@@ -195,7 +201,7 @@ function emptyLists() {
   return {
     features: [], miniKickers: [], pads: [], slalomGates: [], skyEvents: [], obstacles: [], pickups: [],
     chasmLaunchers: [], zoneGates: [], forks: [], lulls: [], arches: [], speedChecks: [], jumps: [],
-    anchors: [], segments: [], minDrops: [], bowls: [],
+    anchors: [], segments: [], minDrops: [], bowls: [], bossJumps: [],
   };
 }
 
@@ -207,12 +213,15 @@ const FLOW_KIT = {
 };
 
 const FALLBACK_ACT = [['Calm', 4.3], ['Rhythm', 3], ['Rest', 2], ['Swing', 3], ['Calm', 3]];
+/** With a boss jump closing the biome, the fallback is a calm and a short rhythm before the windup. */
+const BOSS_FALLBACK_ACT = [['Calm', 4.3], ['Rhythm', 2]];
 
 /** Realise one biome into its own entity lists (merged by the caller only if it fits). */
-function realiseBiome(seed, lap, b, biome, design, s0, template, actId) {
+function realiseBiome(seed, lap, b, biome, design, s0, template, actId, boss = false) {
   const own = emptyLists();
   const ctx = new BiomeCtx(seed, lap, b, biome, design, s0, own);
   ctx.actId = actId;
+  ctx.bossN = boss ? bossNumber(lap, b) : 0;
   try {
     ctx.realiseAct(template, actId);
   } catch (err) {
@@ -224,7 +233,7 @@ function realiseBiome(seed, lap, b, biome, design, s0, template, actId) {
   return { ctx, solved };
 }
 
-function buildLap(seed, lap) {
+function buildLap(seed, lap, boss = false) {
   const lapS0 = lap * LAP_LENGTH;
   const out = emptyLists();
   const ks = [];
@@ -250,11 +259,11 @@ function buildLap(seed, lap) {
     if (variants.length > 1) vIdx = (perm[groundIdx++ % 3] + lap) % variants.length;
     // The very first act of a run opens on a fork, ~2.5 s in, so the run starts with a choice
     const template = lap === 0 && b === 0 ? INTRO_ACT : variants[vIdx];
-    let { ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, template, lap === 0 && b === 0 ? 'intro' : vIdx);
+    let { ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, template, lap === 0 && b === 0 ? 'intro' : vIdx, boss);
     if (!ctx || !solved.reachable) {
       // Safety net for any seed: an act that cannot fit its biome or its drop falls back to a
       // simple calm-and-rhythm act, which always fits (no fixed-grade jumps)
-      ({ ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, FALLBACK_ACT, 'fallback'));
+      ({ ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, boss ? BOSS_FALLBACK_ACT : FALLBACK_ACT, 'fallback', boss));
     }
     for (const k of Object.keys(ctx.out)) out[k].push(...ctx.out[k]);
     out.minDrops.push({ id: biome.id, min: ctx.pb.minDrop(s0), reachable: solved.reachable, act: ctx.actId });
@@ -284,6 +293,7 @@ function buildLap(seed, lap) {
   const blocked = [];
   for (const j of out.jumps) blocked.push([j.rampS - 45, j.knuckleS]);
   for (const c of out.speedChecks) blocked.push([c.s - 10, c.sEnd]);
+  for (const bj of out.bossJumps) blocked.push([bj.windupS - 20, bj.lipS + bj.landEndX]);
   if (rift) blocked.push([rift.s0 - 80, rift.s0 + 40]);
   blocked.sort((a, b) => a[0] - b[0]);
   const centre = buildCentreline(seed, lap, lapS0, LAP_LENGTH, blocked);
@@ -450,11 +460,12 @@ class BiomeCtx {
   // ---------- act ----------
   realiseAct(template, variantIdx) {
     const v = this.v();
-    const total = BL - 2 * EDGE_BLEND;
+    const bossLen = this.bossN ? this.bossFootprint() : 0;
+    const total = BL - 2 * EDGE_BLEND - bossLen;
     const secs = template.reduce((a, [, t]) => a + t, 0);
     const scale = total / (secs * v);
     this.blend(EDGE_BLEND);
-    const end = this.s0 + BL - EDGE_BLEND;
+    const end = this.s0 + BL - EDGE_BLEND - bossLen;
     this.end = end;
     for (let i = 0; i < template.length; i++) {
       const [phrase, t] = template[i];
@@ -473,8 +484,96 @@ class BiomeCtx {
     }
     if (this.cursor < end) this.hold(end - this.cursor, 0);
     if (this.cursor > end + 1e-6) throw new Error(`planner: ${this.id} act overran its biome by ${(this.cursor - end).toFixed(1)} m`);
+    if (this.bossN) {
+      this.end = this.s0 + BL - EDGE_BLEND;
+      this.pBoss(this.end);
+      this.segment('Boss', end, this.cursor, null);
+    }
     this.blend(EDGE_BLEND);
     this.anchor(`act${variantIdx}`, 'act', this.s0, 0, BL);
+  }
+
+  // ---------- boss jump (plans/boss-jumps) ----------
+  bossWindup() {
+    const n = this.bossN;
+    return (isFinale(n) ? BOSS_FINALE_WINDUP_S : BOSS_WINDUP_S[Math.min(this.lap, 2)]) * this.v();
+  }
+
+  /** Metres from the start of the windup to the end of the boss landing's transition. */
+  bossFootprint() {
+    const tg = bossTierTargets(this.bossN);
+    const top = tg.APEX || tg.LEGEND;
+    return this.bossWindup() + BOSS_KICKER.rampLen + top.x1 + 16 + LAND_TRANSITION;
+  }
+
+  /**
+   * Boss: a long straight windup into one big kicker, a deck and one long landing through the
+   * tier zones. Geometry is lip-relative in the take-off frame: x metres past the lip, z metres
+   * relative to the approach line through the top of the lip (the frame the sim's air uses), so
+   * a tier's apex and drop are heights above and below the slope line, as a rider feels them.
+   */
+  pBoss(endS) {
+    const n = this.bossN;
+    const v = this.v();
+    const tg = bossTierTargets(n);
+    const names = bossTierNames(n);
+    const [, LA] = BOSS_SIZES[n - 1];
+    const lipH = 2.6 + 0.1 * LA;
+    const gA = Math.max(this.design.approach - 0.05, BOSS_KICKER.maxGrade);
+    const windup = this.bossWindup();
+    const ws = this.cursor;
+    this.approach(gA, windup, windup * 0.4);
+    const rampS = this.cursor;
+    const lipS = rampS + BOSS_KICKER.rampLen;
+    this.holdFixed(BOSS_KICKER.rampLen, gA);
+    // Deck on the approach line to the knuckle, then landing grades through the tier points
+    const R = tg.ROOKIE;
+    const xk = 0.5 * R.x;
+    const kT = 10;
+    const pts = [[xk, -lipH]];
+    for (const t of names) pts.push([tg[t].x, -tg[t].drop]);
+    const top = tg[names[names.length - 1]];
+    const landEndX = top.x1 + 16;
+    this.holdFixed(xk - kT / 2, gA);
+    let prevG = gA;
+    let x = xk - kT / 2;
+    for (let i = 1; i < pts.length; i++) {
+      const rel = Math.min(-0.04, (pts[i][1] - pts[i - 1][1]) / (pts[i][0] - pts[i - 1][0]));
+      const g = gA + rel;
+      const segEnd = i === pts.length - 1 ? landEndX : pts[i][0];
+      const rl = i === 1 ? kT : 6;
+      this.ramp(rl, G(prevG), G(g));
+      x += rl;
+      if (segEnd - x > 0.01) this.holdFixed(segEnd - x, g);
+      x = Math.max(x, segEnd);
+      prevG = g;
+    }
+    this.blend(LAND_TRANSITION);
+    const exitX = x + LAND_TRANSITION;
+    if (this.cursor < endS) this.hold(endS - this.cursor, 0.04);
+
+    const id = this.id_();
+    const zones = {};
+    for (const t of names) zones[t] = { ...tg[t], s0: lipS + tg[t].x0, s1: lipS + tg[t].x1 };
+    const rec = {
+      id, n, name: BOSS_NAMES[n - 1], landmark: BOSS_LANDMARKS[n - 1], lap: this.lap, biomeId: this.id,
+      finale: isFinale(n), u: 0, windupS: ws, rampS, lipS, s: ws, knuckleX: xk, landEndX, exitS: lipS + exitX,
+      lipH, approachGrade: gA, tierNames: names, zones, designSpeed: v,
+      short: { x: xk + 6, apex: tg.ROOKIE.apex * 0.4, drop: lipH + 1 },
+    };
+    this.out.bossJumps.push(rec);
+    const feat = this.feature('kicker', rampS, 0, {
+      length: BOSS_KICKER.rampLen, sEnd: lipS, width: BOSS_KICKER.width, lipHeight: lipH,
+      launchVy: 18, hero: true, boss: rec, intensity: 1, beat: 'hit-XL', size: 'BOSS',
+    });
+    this.out.features.push(feat);
+    // Aim line: shards converge on the kicker over the last part of the windup
+    this.flowLink(ws + windup * 0.5, 4, rampS - 6, 0);
+    this.segment('windup', ws, rampS, BEAT_INTENSITY.windup, { rise: [0.2, 0.45], boss: true });
+    this.segment('hit-XL', rampS, lipS + landEndX, 1, { bossId: id });
+    this.segment('land', lipS + landEndX, lipS + exitX, BEAT_INTENSITY.land, { bossId: id });
+    this.anchor(`boss${n}`, 'bossJump', lipS, 0, landEndX + BOSS_KICKER.rampLen, 0);
+    return rec;
   }
 
   /** Minimum length a phrase needs from its start (0 = it always fits its target). */

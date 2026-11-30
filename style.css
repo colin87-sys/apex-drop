@@ -1302,6 +1302,31 @@ body,
   color: #ffb02e;
 }
 
+/* Boss jump windup: tier bands against your own cruise (plans/boss-jumps) */
+.apx-band.boss .apx-band-track {
+  width: 150px;
+}
+.apx-band.boss .apx-band-tag {
+  color: #ff3b8d;
+}
+.apx-band-tier {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  opacity: 0.85;
+}
+.apx-band-tier.t-rookie { background: #5cc8ff; border-radius: 99px 0 0 99px; }
+.apx-band-tier.t-pro { background: #40e68c; }
+.apx-band-tier.t-legend { background: #ffd000; }
+.apx-band-tier.t-apex { background: #ff3b8d; border-radius: 0 99px 99px 0; }
+.apx-band.boss .apx-band-state {
+  min-width: 92px;
+}
+.apx-band[data-state='rookie'] .apx-band-state { color: #5cc8ff; }
+.apx-band[data-state='pro'] .apx-band-state { color: #40e68c; }
+.apx-band[data-state='legend'] .apx-band-state { color: #ffd000; }
+.apx-band[data-state='apex'] .apx-band-state { color: #ff3b8d; }
+
 /* ---------- FIRST-SECONDS QUICK CONTROL HINT ---------- */
 .apx-live-hint {
   position: fixed;

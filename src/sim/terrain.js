@@ -9,14 +9,15 @@ const _line = [0, 0];
 const _lineOut = { h: 0, slope: 0 };
 
 export class MountainTerrain {
-  constructor(seed = 1337) {
+  constructor(seed = 1337, opts = {}) {
     this.seed = seed;
+    this.boss = !!opts.boss;
     // Deterministic phase offsets derived from seed
     this.p1 = ((seed * 17) % 628) / 100;
     this.p2 = ((seed * 31) % 628) / 100;
     this.p3 = ((seed * 53) % 628) / 100;
     // The lap planner owns the fall line (profile), landforms and the Rift corridor
-    this.planner = new CoursePlanner(seed);
+    this.planner = new CoursePlanner(seed, { boss: this.boss });
     this._lap = -1;
     this._plan = null;
   }

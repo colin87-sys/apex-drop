@@ -25,6 +25,7 @@ import { FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } fr
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
+import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, pickTier, solveBossLaunch, tierAtX } from './boss.js';
 
 
 function clamp(v, lo, hi) {
@@ -57,7 +58,9 @@ export class ApexGame {
     this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
     this.botSkill = Number.isFinite(opts.botSkill) ? opts.botSkill : 1;
     this.raceOpt = opts.race || null; // 'finish' | 'endless' | null (default per bots version)
-    this.terrain = new MountainTerrain(this.seed);
+    // Boss jumps at every ground biome's end (plans/boss-jumps, behind ?boss=1)
+    this.bossJumps = !!opts.boss;
+    this.terrain = new MountainTerrain(this.seed, { boss: this.bossJumps });
     this.course = new CourseGenerator(this.terrain, this.seed);
     this.fresh = new FreshTracker(4);
 
@@ -77,7 +80,8 @@ export class ApexGame {
     if (opts && opts.rivals !== undefined) this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
     if (opts && opts.botSkill !== undefined && Number.isFinite(opts.botSkill)) this.botSkill = opts.botSkill;
     if (opts && opts.race !== undefined) this.raceOpt = opts.race;
-    this.terrain = new MountainTerrain(this.seed);
+    if (opts && opts.boss !== undefined) this.bossJumps = !!opts.boss;
+    this.terrain = new MountainTerrain(this.seed, { boss: this.bossJumps });
     this.course = new CourseGenerator(this.terrain, this.seed);
     this.fresh.reset();
 
@@ -105,6 +109,13 @@ export class ApexGame {
     this.refGrade = -0.26; // grade line the current air was launched from (world-space air)
     this.airJump = null; // designed jump record the current air launched from (landing grades)
     this.lastLandingGrade = null;
+    // Boss jumps: the float of the current air ({ boss, tier, g, x0 }), the windup gauge, the
+    // LEGEND speed bonus and the last result (for the HUD and tests)
+    this.bossAir = null;
+    this.bossGauge = null;
+    this.bossBoostT = 0;
+    this.bossBoostCruise = 0;
+    this.lastBoss = null;
     this._scrapeCd = 0;
 
     // Ground / Air / Rail / Pipe / Wipeout mode
@@ -575,6 +586,14 @@ export class ApexGame {
       flareAdd: this.vehicle === 'wing' && this.wingFlareBurstT > 0 ? 16 : 0,
     });
     this.paceTop = pace.top;
+    this._updateBossGauge(biome.surface, biomeInfo.tier);
+    let top = pace.top;
+    if (this.bossBoostT > 0) {
+      // LEGEND bonus: the top speed sits above cruise and fades back to it (PLAN 10.1)
+      this.bossBoostT = Math.max(0, this.bossBoostT - dt);
+      const k = BOSS_REWARDS.LEGEND.boost * (this.bossBoostT / BOSS_BOOST_T);
+      top = Math.max(top, this.bossBoostCruise * (1 + k));
+    }
 
     // Update forward speed (with gentle drag risk/reward when holding a Manual/Butter/Wheelie!)
     if (this.manualing && this.mode === 'ground' && !this.boosting && this.apexActiveT <= 0) {
@@ -585,8 +604,10 @@ export class ApexGame {
       // Rift flight runs its own energy model (_stepAir): dive to gain speed, climb to spend it,
       // drag settling toward this pace
       this.riftCruise = pace.top;
+    } else if (this.bossAir && this.mode === 'air') {
+      // Boss float: forward speed is held through the flight, so the solved arc lands on its zone
     } else {
-      this.speed = stepSpeed(this.speed, pace, dt, this.mode === 'air');
+      this.speed = stepSpeed(this.speed, pace, dt, this.mode === 'air', top);
     }
 
     // Advance forward along mountain
@@ -789,6 +810,10 @@ export class ApexGame {
             feat.triggered = true;
             const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
             this.h = Math.max(this.h, feat.lipHeight * (earlyPerfectPop ? 0.85 : 1.0));
+            if (feat.boss && this.vehicle !== 'wing') {
+              this._launchBoss(feat.boss, isPerfect);
+              return;
+            }
             const vy = feat.jump
               ? this._solveKickerVy(feat.jump, veh, isPerfect)
               : feat.launchVy * veh.kickerMul * (isPerfect ? 1.2 : 1.0);
@@ -1013,6 +1038,7 @@ export class ApexGame {
     // rises under the rider (step-downs, landings, knuckles) instead of the air following it.
     this.refGrade = this.terrain.baseYSlope(this.s);
     this.airJump = jump;
+    this.bossAir = null;
     this.popBufferT = 0;
     this.coyoteT = 0;
     this.airT = 0;
@@ -1215,9 +1241,15 @@ export class ApexGame {
     }
 
     // Snappy arcade gravity: juicy rise, committed fall + gentle progressive downforce on long airs
-    const fallMul = this.vy < 0 ? PHYSICS.fallGravityMul : 1.0;
-    const extraDown = this.airT > 1.15 ? (this.airT - 1.15) * 16 : 0;
-    this.vy -= (GRAVITY * fallMul + extraDown) * dt;
+    if (this.bossAir && !this.stomping) {
+      // Boss float: one constant, lighter gravity solved at the lip (no fall multiplier, no
+      // extra downforce), so the arc peaks at the tier's apex and comes down on its zone
+      this.vy -= this.bossAir.g * dt;
+    } else {
+      const fallMul = this.vy < 0 ? PHYSICS.fallGravityMul : 1.0;
+      const extraDown = this.airT > 1.15 ? (this.airT - 1.15) * 16 : 0;
+      this.vy -= (GRAVITY * fallMul + extraDown) * dt;
+    }
     // World-space air (air.js): the rider moves along the take-off grade line while the deck
     // under them follows the planned profile. On a uniform slope the two cancel exactly.
     const deckNow = this.terrain.deckY(this.s, this.u);
@@ -1277,6 +1309,10 @@ export class ApexGame {
           this.h = rampH;
           if (t >= 0.72) {
             feat.triggered = true;
+            if (feat.boss && this.vehicle !== 'wing') {
+              this._launchBoss(feat.boss, false);
+              return;
+            }
             const vy = feat.jump ? this._solveKickerVy(feat.jump, veh, false) : feat.launchVy * veh.kickerMul;
             this.vy = Math.max(this.vy, vy);
             this.refGrade = this.terrain.baseYSlope(this.s);
@@ -1338,10 +1374,74 @@ export class ApexGame {
       this.h = -vdAir;
       this.vy = 0;
       const grade = this._gradeLanding();
+      const bossAir = this.bossAir;
+      this.bossAir = null;
       this._finishLanding(false);
       this.h = 0;
       if (grade && this.mode === 'ground') this._applyLandingGrade(grade);
+      if (bossAir) this._landBoss(bossAir, this.mode === 'ground');
     }
+  }
+
+  /** Own-vehicle cruise for this biome without Nitro or a lull: what the boss bands are measured against. */
+  _bossCruise(surface, tier) {
+    return paceTarget({ vehicle: this.vehicle, surface, tier, lull: false, boosting: false, apex: false }).cruise;
+  }
+
+  /** Windup gauge: where your speed sits against the tier bands (null away from a boss windup). */
+  _updateBossGauge(surface, tier) {
+    const b = this.bossJumps && this.mode === 'ground' && this.vehicle !== 'wing' ? this.course.bossAt?.(this.s) : null;
+    if (!b || this.s > b.lipS) {
+      this.bossGauge = null;
+      return;
+    }
+    const cruise = this._bossCruise(surface, tier);
+    const ratio = this.speed / cruise;
+    const bands = b.tierNames.map((t) => ({ tier: t, at: BOSS_BANDS[t] }));
+    const tierNow = pickTier(ratio, true, b.n);
+    if (!this.bossGauge || this.bossGauge.n !== b.n) this.emit('bossWindup', { n: b.n, name: b.name, finale: b.finale });
+    this.bossGauge = { n: b.n, name: b.name, ratio, cruise, bands, tier: tierNow, needsPop: tierNow === 'LEGEND' || tierNow === 'APEX', toLip: b.lipS - this.s };
+  }
+
+  /**
+   * Boss launch (PLAN 4.4): one kicker; your speed against your own cruise, plus the pop, picks the
+   * tier, and the float is solved to peak at that tier's apex and land on its zone. Too slow for
+   * ROOKIE and you are solved short, onto the knuckle.
+   */
+  _launchBoss(b, isPerfect) {
+    const info = this.terrain.getBiomeInfo(this.s);
+    const cruise = this._bossCruise(info.biome.surface, info.tier);
+    const ratio = this.speed / cruise;
+    const tier = pickTier(ratio, isPerfect, b.n);
+    const z = tier ? b.zones[tier] : b.short;
+    const v = Math.max(8, this.speed);
+    const t = this.terrain;
+    const u = this.u;
+    const y0 = t.deckY(this.s, u) + this.h;
+    const g0 = t.baseYSlope(this.s);
+    const X = b.lipS + z.x - this.s;
+    // Drop measured on the real ground, against the approach line through the launch point
+    const H = y0 + g0 * X - t.groundY(b.lipS + z.x, u);
+    const sol = solveBossLaunch(v, X, z.apex, H);
+    this._launchAir(sol.vy, isPerfect, 'BOSS JUMP', false, null);
+    this.bossAir = { boss: b, tier, g: sol.g, ratio, perfect: isPerfect, cruise };
+    this.emit('bossLaunch', { n: b.n, name: b.name, tier, ratio, perfect: isPerfect, apex: sol.apex, airT: sol.T });
+  }
+
+  /** Boss touchdown: the zone you land in is the tier you earn (PLAN 10.1). */
+  _landBoss(air, clean) {
+    const b = air.boss;
+    const x = this.s - b.lipS;
+    const tier = clean ? tierAtX(b, x) : null;
+    const fx = tier ? BOSS_REWARDS[tier] : null;
+    if (fx && fx.points) this._addComboPoints(fx.points, `${b.name} ${fx.label}`, 1);
+    if (fx && fx.boost) {
+      this.bossBoostCruise = air.cruise;
+      this.bossBoostT = BOSS_BOOST_T;
+      this.speed = Math.min(PHYSICS.maxSpeed, Math.max(this.speed, air.cruise * (1 + fx.boost)));
+    }
+    this.lastBoss = { n: b.n, tier, aimed: air.tier, x, points: fx ? fx.points : 0, clean };
+    this.emit('bossLanding', { n: b.n, name: b.name, tier, aimed: air.tier, points: fx ? fx.points : 0, boost: !!(fx && fx.boost), clean });
   }
 
   /** Speed-solved kicker launch (PLAN 6.4): the lip gives the vy that lands on the designed

@@ -16,6 +16,7 @@ import {
 } from './textures.js';
 
 import { railU, railH } from '../sim/rails.js';
+import { BossScenery } from './bossScenery.js';
 
 const SLICE_COUNT = 96;
 const SLICE_STEP = 4.5; // covers ~432m lengthwise smoothly!
@@ -54,6 +55,7 @@ export class MountainWorld {
     this.recordArchTex = null;
     this.recordArchDist = 0;
 
+    this.bossScenery = null; // built on the first boss jump (plans/boss-jumps, ?boss=1)
     this._initSharedMaterials();
     this._initSharedGeometries();
     this._initTerrainRibbon();
@@ -760,6 +762,7 @@ export class MountainWorld {
     this._syncZoneGates(game.course.zoneGates || []);
     this._syncPads(game.course.pads || []);
     this._syncSkyEvents(game.course.skyEvents || [], game.time);
+    this._syncBossJumps(game.course.bossJumps || []);
     if (typeof game.bestDist === 'number') {
       this.syncRecordArch(game.bestDist);
     }
@@ -1270,6 +1273,18 @@ export class MountainWorld {
         this.zoneGateMeshes.delete(id);
       }
     }
+  }
+
+  _syncBossJumps(bossJumps) {
+    if (!this.bossScenery && bossJumps.length === 0) return;
+    if (!this.bossScenery) this.bossScenery = new BossScenery(this.root, this.terrain);
+    const dispose = (o) => this._disposeObject(o);
+    // A new run has a new terrain (and planner ids restart): rebuild from scratch
+    if (this.bossScenery.terrain !== this.terrain) {
+      this.bossScenery.clear(dispose);
+      this.bossScenery.setTerrain(this.terrain);
+    }
+    this.bossScenery.sync(bossJumps, dispose);
   }
 
   _syncPads(pads) {

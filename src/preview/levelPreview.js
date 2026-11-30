@@ -55,6 +55,8 @@ async function loadBossJumps() {
 }
 
 // ---------- URL state ----------
+// ?boss=1 previews the built boss jumps (plans/boss-jumps) on the real course
+const BOSS_BUILD = new URLSearchParams(location.search).get('boss') === '1';
 function readParams() {
   const q = new URLSearchParams(location.search);
   const seed = Number(q.get('seed'));
@@ -190,7 +192,7 @@ function range() {
 function pacingPerMetre(seed) {
   const r = analyzePacing(seed, RACE_LAPS);
   const total = RACE_LAPS * LAP_LENGTH;
-  const T = pacingTimeline(new MountainTerrain(seed), total);
+  const T = pacingTimeline(new MountainTerrain(seed, { boss: BOSS_BUILD }), total);
   const I = new Float32Array(total + 1);
   for (let s = 0; s <= total; s++) I[s] = r.curve[Math.min(r.curve.length - 1, Math.round(T[s] * r.hz))] || 0;
   return { I, stats: r };
@@ -219,7 +221,7 @@ async function buildCourse(seed) {
   $('#pv-loading').hidden = false;
   await new Promise((r) => setTimeout(r, 30));
   state.seed = seed;
-  terrain = new MountainTerrain(seed);
+  terrain = new MountainTerrain(seed, { boss: BOSS_BUILD });
   view.terrain = terrain;
   course = new PreviewCourse(terrain);
   view.course = course;

@@ -1,0 +1,144 @@
+// APEX DROP — boss jumps (plans/boss-jumps/PLAN.md). Behind ?boss=1.
+//
+// A boss jump closes each ground biome: a long straight windup, one big kicker and one long
+// landing painted with three tier zones (ROOKIE, PRO, LEGEND; the finale adds APEX). Your speed
+// at the lip, relative to your own vehicle's cruise, picks the tier, and LEGEND also needs a
+// perfect pop. The launch then solves a "boss float" arc (lighter gravity, no fall multiplier)
+// that peaks at the tier's apex height and comes down on the tier's zone, so the hang time is
+// long without slowing time (multiplayer-safe). Every jump in race order is bigger than the
+// one before (PLAN 4.1).
+
+import { GRAVITY } from './constants.js';
+
+/** LEGEND zone X (m past the lip), LEGEND apex A (m above the lip), drop H at LEGEND (m below the lip), in race order. */
+export const BOSS_SIZES = [
+  [120, 8, 13], [130, 9, 15], [140, 10, 17], [150, 11, 19],
+  [170, 13, 24], [180, 14, 28], [195, 15.5, 31], [205, 17, 35],
+  [230, 19, 44], [250, 22, 52], [270, 25, 58], [340, 35, 80],
+];
+
+/** Names in race order (n = 1..12). Jumps 3, 7 and 11 are the wingsuit jumps (Rift Out, later). */
+export const BOSS_NAMES = [
+  'LIFT GAP', 'CANYON GAP', 'THE CRACK', 'STADIUM BOOTER',
+  'SHOULDER HIGH', 'FREIGHT GAP', 'KEYHOLE', 'SKYHOOK',
+  "THE GIANT'S BOARD", 'THE MOUTH', 'SUNGATE', 'THE APEX DROP',
+];
+
+/** The landmark set piece each jump shows (placeholder shapes until the art pass). */
+export const BOSS_LANDMARKS = [
+  'chairlift', 'canyon-gap', 'ice-crack', 'grandstand',
+  'big-frost-beside', 'freight-bridge', 'ice-keyhole', 'container-lift',
+  'big-frost-board', 'mouth-arch', 'sungate', 'apex-tower',
+];
+
+/** Tier zone fractions of the LEGEND zone: [X, apex, drop]. */
+export const BOSS_TIER_FRAC = {
+  ROOKIE: [0.68, 0.55, 0.42],
+  PRO: [0.84, 0.73, 0.69],
+  LEGEND: [1, 1, 1],
+  APEX: [1.12, 1.15, 1.15],
+};
+/** Half-width of each tier zone, as a fraction of the LEGEND X. */
+export const BOSS_ZONE_HALF = 0.07;
+
+/** Entry speed bands as a fraction of the rider's own cruise. LEGEND and APEX need a perfect pop. */
+export const BOSS_BANDS = { ROOKIE: 0.93, PRO: 1.01, LEGEND: 1.09, APEX: 1.17 };
+
+/** What each tier earns on landing (PLAN 10.1). boost = fraction of cruise, fading over boostT seconds. */
+export const BOSS_REWARDS = {
+  ROOKIE: { points: 0, boost: 0, label: 'ROOKIE' },
+  PRO: { points: 2500, boost: 0, label: 'PRO!' },
+  LEGEND: { points: 5000, boost: 0.25, label: 'LEGEND!!' },
+  APEX: { points: 10000, boost: 0, label: 'APEX!!!' },
+};
+export const BOSS_BOOST_T = 3;
+
+/** Windup seconds per lap (0-based), and the finale's. */
+export const BOSS_WINDUP_S = [2.0, 2.5, 3.0];
+export const BOSS_FINALE_WINDUP_S = 3.0;
+
+/** Boss float gravity limits, as a fraction of GRAVITY. */
+export const FLOAT_MIN = 0.4;
+export const FLOAT_MAX = 1.0;
+
+/** Kicker prop for boss jumps: taller and wider than an XL. */
+export const BOSS_KICKER = { rampLen: 20, width: 9.5, maxGrade: -0.18 };
+
+/**
+ * Race-order number (1..12) of the boss jump that closes biome `b` on lap `lap`, or 0 when that
+ * biome has none in this build (the Rift's wingsuit jumps come later). Laps past the third reuse
+ * the third lap's sizes.
+ */
+export function bossNumber(lap, b) {
+  if (b === 2) return 0;
+  const l = Math.min(lap, 2);
+  return l * 4 + b + 1;
+}
+
+export function isFinale(n) {
+  return n === 12;
+}
+
+/** Tier names a jump uses, lowest first. */
+export function bossTierNames(n) {
+  return isFinale(n) ? ['ROOKIE', 'PRO', 'LEGEND', 'APEX'] : ['ROOKIE', 'PRO', 'LEGEND'];
+}
+
+/** Lip-relative tier targets for jump n: { tier: { x, apex, drop, x0, x1 } }. */
+export function bossTierTargets(n) {
+  const [LX, LA, LH] = BOSS_SIZES[n - 1];
+  const out = {};
+  for (const t of bossTierNames(n)) {
+    const [fx, fa, fh] = BOSS_TIER_FRAC[t];
+    const x = LX * fx;
+    out[t] = { x, apex: LA * fa, drop: LH * fh, x0: x - LX * BOSS_ZONE_HALF, x1: x + LX * BOSS_ZONE_HALF };
+  }
+  return out;
+}
+
+/**
+ * Pick the tier from the entry speed ratio (speed / own cruise) and the pop. Returns null below
+ * the ROOKIE band (the rider is solved short, onto the knuckle).
+ */
+export function pickTier(ratio, perfect, n) {
+  if (isFinale(n) && ratio >= BOSS_BANDS.APEX && perfect) return 'APEX';
+  if (ratio >= BOSS_BANDS.LEGEND && perfect) return 'LEGEND';
+  if (ratio >= BOSS_BANDS.PRO) return 'PRO';
+  if (ratio >= BOSS_BANDS.ROOKIE) return 'ROOKIE';
+  return null;
+}
+
+/** Tier a touchdown at lip-relative x falls in (the highest zone whose start it has passed). */
+export function tierAtX(boss, x) {
+  let tier = null;
+  for (const t of boss.tierNames) if (x >= boss.zones[t].x0) tier = t;
+  return tier;
+}
+
+/**
+ * Solve the boss float launch, in the take-off frame (the frame air.js uses): heights are relative
+ * to the approach line through the rider's launch point, and vy is relative to that line too. The
+ * rider leaves at forward speed v and must peak `apex` metres above the line and come down at
+ * x = X past the lip, where the ground is `drop` metres below the line. Closed form for constant
+ * gravity g' (no fall multiplier, no extra downforce, speed held through the flight):
+ *   w^2 = 2 g' A,  w T - g' T^2 / 2 = -H,  T = X / v   =>   sqrt(g') = (sqrt(2A) + sqrt(2(A + H))) / T
+ * g' is clamped to [FLOAT_MIN, FLOAT_MAX] x GRAVITY; when the clamp bites, w is re-solved from the
+ * touchdown condition alone, so the rider still lands on X with a slightly different apex.
+ * Returns { vy, g, apex, T }.
+ */
+export function solveBossLaunch(v, X, apex, drop) {
+  const T = X / Math.max(1, v);
+  const A0 = Math.max(0.5, apex);
+  const H = drop;
+  let g = ((Math.sqrt(2 * A0) + Math.sqrt(2 * Math.max(0, A0 + H))) / T) ** 2;
+  const gMin = FLOAT_MIN * GRAVITY;
+  const gMax = FLOAT_MAX * GRAVITY;
+  let w = Math.sqrt(2 * g * A0);
+  if (g < gMin || g > gMax) {
+    g = Math.min(gMax, Math.max(gMin, g));
+    // w T - g T^2 / 2 = -H  =>  w = (g T^2 / 2 - H) / T
+    w = (g * T * T * 0.5 - H) / T;
+  }
+  const A = w > 0 ? (w * w) / (2 * g) : 0;
+  return { vy: w, g, apex: A, T };
+}

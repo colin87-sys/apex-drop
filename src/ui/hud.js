@@ -276,7 +276,7 @@ export class ApexHud {
           </div>
           <div id="apx-band" class="apx-band hidden" title="Jump speed: hit the green band for the sweet spot">
             <span class="apx-band-tag">JUMP SPEED</span>
-            <div class="apx-band-track"><div id="apx-band-zone" class="apx-band-zone"></div><div id="apx-band-mark" class="apx-band-mark"></div></div>
+            <div class="apx-band-track"><div id="apx-band-zone" class="apx-band-zone"></div><div id="apx-band-tiers" class="apx-band-tiers"></div><div id="apx-band-mark" class="apx-band-mark"></div></div>
             <span id="apx-band-state" class="apx-band-state">OK</span>
           </div>
           <div class="apx-action-row">
@@ -535,6 +535,8 @@ export class ApexHud {
       bandZone: this.layer.querySelector('#apx-band-zone'),
       bandMark: this.layer.querySelector('#apx-band-mark'),
       bandState: this.layer.querySelector('#apx-band-state'),
+      bandTag: this.layer.querySelector('#apx-band .apx-band-tag'),
+      bandTiers: this.layer.querySelector('#apx-band-tiers'),
       boostBar: this.layer.querySelector('#apx-boost-bar'),
       boostWrap: this.layer.querySelector('#apx-boost-wrap'),
       jumpBtn: this.layer.querySelector('#apx-jump-btn'),
@@ -1280,6 +1282,42 @@ export class ApexHud {
     this.toastTimer = 1.5;
   }
 
+  /**
+   * Boss windup gauge (plans/boss-jumps): your speed against your own cruise, with the ROOKIE,
+   * PRO and LEGEND bands (and APEX on the finale). LEGEND and APEX also need a perfect pop.
+   */
+  _updateBossBand(boss) {
+    const el = this.el;
+    el.band.classList.toggle('boss', !!boss);
+    if (!boss) {
+      if (this._bossBandN) {
+        el.bandTiers.innerHTML = '';
+        el.bandTag.textContent = 'JUMP SPEED';
+        el.bandZone.style.display = '';
+        this._bossBandN = 0;
+      }
+      return;
+    }
+    const min = 0.85;
+    const max = 1.27;
+    const pct = (r) => Math.max(0, Math.min(100, ((r - min) / (max - min)) * 100));
+    if (this._bossBandN !== boss.n) {
+      this._bossBandN = boss.n;
+      el.band.classList.remove('hidden');
+      el.bandZone.style.display = 'none';
+      el.bandTag.textContent = boss.name;
+      el.bandTiers.innerHTML = boss.bands
+        .map((b, i) => {
+          const end = i + 1 < boss.bands.length ? boss.bands[i + 1].at : max;
+          return `<div class="apx-band-tier t-${b.tier.toLowerCase()}" style="left:${pct(b.at)}%;width:${pct(end) - pct(b.at)}%"></div>`;
+        })
+        .join('');
+    }
+    el.bandMark.style.left = `${pct(boss.ratio)}%`;
+    el.band.dataset.state = boss.tier ? boss.tier.toLowerCase() : 'slow';
+    el.bandState.textContent = !boss.tier ? 'PUSH' : boss.needsPop ? `${boss.tier} · POP!` : boss.tier;
+  }
+
   showBiomeBanner(name, optimalId, customSub = null) {
     const veh = VEHICLES[optimalId];
     this.el.bbTitle.textContent = name;
@@ -1643,7 +1681,9 @@ export class ApexHud {
     // Speed-check gauge on the windup before a big jump: where the speed sits against the band
     // the kicker is designed for (in the band = the speed-solved lip lands you on the sweet spot)
     const check = game.mode === 'ground' && game.course.speedCheckAt ? game.course.speedCheckAt(game.s) : null;
-    if (this.el.band) {
+    const boss = game.bossGauge;
+    if (this.el.band) this._updateBossBand(boss);
+    if (this.el.band && !boss) {
       this.el.band.classList.toggle('hidden', !check);
       if (check) {
         const [lo, hi] = check.band;
