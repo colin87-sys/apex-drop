@@ -56,7 +56,39 @@ async function loadBossJumps() {
 
 // ---------- URL state ----------
 // ?boss=1 previews the built boss jumps (plans/boss-jumps) on the real course
-const BOSS_BUILD = new URLSearchParams(location.search).get('boss') === '1';
+// (test builds can default it on with VITE_BOSS_DEFAULT=1)
+const BOSS_BUILD = (() => {
+  const q = new URLSearchParams(location.search).get('boss');
+  return q ? q === '1' : import.meta.env?.VITE_BOSS_DEFAULT === '1';
+})();
+
+/**
+ * With the built boss jumps on, the markers follow the real course: the design doc's names and
+ * landmarks, at the windup, lip, zones and run-out the planner actually built.
+ */
+function builtBossDoc(t, design) {
+  const byN = new Map((design?.jumps || []).map((j) => [j.n, j]));
+  const jumps = [];
+  for (let lap = 0; lap < RACE_LAPS; lap++) {
+    for (const b of t.planner.plan(lap).bossJumps) {
+      const d = byN.get(b.n) || {};
+      const top = b.zones[b.tierNames[b.tierNames.length - 1]];
+      const L = b.zones.LEGEND;
+      const zones = {};
+      for (const tier of b.tierNames) zones[tier] = { s0: b.zones[tier].s0, s1: b.zones[tier].s1, dropM: Math.round(b.zones[tier].drop * 10) / 10 };
+      const shift = d.lipS != null ? b.lipS - d.lipS : 0;
+      jumps.push({
+        ...d, n: b.n, id: d.id || `boss${b.n}`, name: b.name, finale: b.finale,
+        border: d.border || b.biomeId, kind: d.kind || 'kicker', over: d.over || '',
+        windupStartS: b.windupS, lipS: b.lipS, runoutEndS: b.exitS,
+        apexS: b.lipS + L.x * 0.5, apexHeightM: L.apex, zones,
+        landmark: d.landmark && d.landmark.s != null ? { ...d.landmark, s: d.landmark.s + shift } : d.landmark || null,
+        landS: top.s1,
+      });
+    }
+  }
+  return { ...(design || {}), jumps, built: true };
+}
 function readParams() {
   const q = new URLSearchParams(location.search);
   const seed = Number(q.get('seed'));
@@ -208,7 +240,8 @@ function markerTarget(m) {
 
 function rebuildMarkers() {
   const total = RACE_LAPS * LAP_LENGTH;
-  markers = collectMarkers({ terrain, s0: 0, s1: total, plans: plansIn(terrain, 0, total), data: { bossJumps: bossDoc } });
+  const doc = BOSS_BUILD ? builtBossDoc(terrain, bossDoc) : bossDoc;
+  markers = collectMarkers({ terrain, s0: 0, s1: total, plans: plansIn(terrain, 0, total), data: { bossJumps: doc } });
   for (const m of markers) m.target = clamp(markerTarget(m), 0, total);
   navMarkers = markers.filter((m) => !state.hidden.has(m.source));
   overlays.build(line, markers);
@@ -932,8 +965,10 @@ async function main() {
   const boss = await loadBossJumps();
   bossDoc = boss.doc;
   bossFrom = boss.from;
-  $('#pv-boss-src').textContent = bossDoc ? `${bossDoc.jumps.length} boss jumps (${bossFrom})` : 'Boss jump data not found';
-  if (bossDoc) rebuildMarkers();
+  $('#pv-boss-src').textContent = BOSS_BUILD
+    ? `9 built boss jumps (the game's ?boss=1 course)`
+    : bossDoc ? `${bossDoc.jumps.length} boss jumps (${bossFrom})` : 'Boss jump data not found';
+  if (bossDoc || BOSS_BUILD) rebuildMarkers();
   const st = pacing.stats;
   $('#pv-stats').textContent = `Lap ≈ ${st.lapSeconds} s · calm ${Math.round(st.calmShare * 100)}% · ${st.peaksPerMin} peaks/min · longest calm ${st.longestCalm_s} s`;
 }
