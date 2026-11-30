@@ -63,3 +63,33 @@ test('halftone hook leaves unlit materials alone', () => {
   injectHalftone(sh);
   assert.equal(sh.fragmentShader, before);
 });
+
+// Round 4: painted form gradient on toon-lit and WS3 TOON_LIGHT materials; hero key on riders.
+import { injectForm, injectHeroKey, FORM, HERO } from '../src/render/next/lighting/toon.js';
+
+test('form hook grades toon-lit materials with the toon mask', () => {
+  const sh = shaderFor('standard');
+  injectToon(sh);
+  injectForm(sh);
+  assert.ok(sh.fragmentShader.includes('apexForm( outgoingLight, apexToonLit, apexToonK, apexToonN'));
+  for (const k of Object.keys(FORM)) assert.equal(sh.uniforms[k], FORM[k], `shared uniform ${k}`);
+});
+
+test('form hook uses the WS3 band on TOON_LIGHT materials', () => {
+  const sh = shaderFor('standard');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <map_fragment>', '#include <map_fragment>\n  float tVis = 1.0; vec2 tBandE = vec2(0.1, 0.2);')
+    .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + TOON_LIGHT);
+  injectForm(sh);
+  assert.ok(sh.fragmentShader.includes('apexFormK * tVis'));
+  assert.ok(sh.fragmentShader.indexOf('apexFormK = fRef') < sh.fragmentShader.indexOf('#include <lights_fragment_end>'));
+});
+
+test('hero key hook swaps the ramp direction after toon', () => {
+  const sh = shaderFor('physical');
+  injectToon(sh);
+  injectHeroKey(sh);
+  assert.ok(sh.fragmentShader.includes('apexToonIrradiance( dot( geometryNormal, uApexHeroKey )'));
+  assert.ok(!sh.fragmentShader.includes('apexToonIrradiance( dot( geometryNormal, directLight.direction )'));
+  assert.equal(sh.uniforms.uApexHeroKey, HERO.uApexHeroKey);
+});

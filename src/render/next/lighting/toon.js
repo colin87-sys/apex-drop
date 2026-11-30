@@ -70,7 +70,9 @@ float apexToonRamp( float x ) {
 }
 float apexToonLit = 0.0; // how lit this fragment is (0 shade .. 1 lit), for the shade hue / halftone
 float apexToonK = 0.0;   // N.L x shadow (the ramp input), for the halftone fringe
+float apexToonN = -1.0;  // raw N.L of the key (the form gradient's core shadow)
 vec3 apexToonIrradiance( float ndl, vec3 col ) {
+  apexToonN = max( apexToonN, ndl );
   float n = saturate( ndl );
   float s = clamp( max( col.r, max( col.g, col.b ) ) / max( uApexToonKey, 1e-4 ), 0.0, 1.0 );
   vec3 full = col / max( s, 1e-3 );
@@ -109,6 +111,13 @@ const END = /* glsl */ `
 }
 `;
 
+// Hero (rider) key: the cel ramp on the rider reads a view-space key swung side-on (lighting/
+// index.js sets it from the world key's screen side), so a rider seen from behind splits into a
+// lit side and a shade side instead of reading as one flat lit colour.
+export const HERO = {
+  uApexHeroKey: { value: new THREE.Vector3(0.8, 0.5, 0.3).normalize() },
+};
+
 const CHUNKS = [
   'lights_physical_pars_fragment',
   'lights_lambert_pars_fragment',
@@ -144,6 +153,122 @@ export function injectToon(shader) {
   fs = fs
     .replace('#include <common>', '#include <common>\nuniform vec4 uApexToonShade;\nuniform float uApexToonSpec;\nuniform float uApexToonGrad;')
     .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + END);
+  shader.fragmentShader = fs;
+}
+
+/** onBeforeCompile hook for riders, chained AFTER 'toon': the ramp reads the hero key. */
+export function injectHeroKey(shader) {
+  const from = 'apexToonIrradiance( dot( geometryNormal, directLight.direction )';
+  if (!shader.fragmentShader.includes(from)) return;
+  Object.assign(shader.uniforms, HERO);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform vec3 uApexHeroKey;')
+    .split(from)
+    .join('apexToonIrradiance( dot( geometryNormal, uApexHeroKey )');
+}
+
+// ------------------------------------------------------------------------------- form
+//
+// Painted gradient on big forms (round 4). A hard cel band alone leaves every big face one flat
+// value; the key art paints each face: the lit band runs from the paint value on faces lit like
+// flat ground, through a cool hue-shifted tint toward the terminator, to a warm highlight on
+// faces turned to the key; the shade band deepens into a core on faces turned away from the key
+// (lighter where it faces the sky). Graded relative to how lit FLAT ground is, so a flat lane
+// keeps its pure paint value (pure white lit snow). Multiplies the lit colour; no extra draws.
+// Applied to every lit non-hero material, including WS3's TOON_LIGHT family (terrain, vista,
+// water: the sun term is rebuilt before TOON_LIGHT rewrites the light, like the old halftone
+// did) and WS4's course (after their shade hook). Opt out: userData.noForm.
+export const FORM = {
+  uApexForm: { value: new THREE.Vector4(0.5, 0.45, 0.6, 1) }, // lit gradient, core, warm highlight, amount
+  uApexFormLo: { value: new THREE.Vector3(0.8, 0.78, 1) }, // tint toward the terminator (multiplier)
+  uApexFormHi: { value: new THREE.Vector3(1.05, 0.95, 0.8) }, // warm highlight (multiplier)
+  uApexFormCore: { value: new THREE.Vector3(0.6, 0.55, 0.9) }, // core shade (multiplier)
+  uApexFormEl: { value: new THREE.Vector3(-0.5, -0.14, 0.5) }, // ground ramp: full at, ends at (sine of elevation), strength
+};
+
+export const FORM_PARS = /* glsl */ `
+uniform vec4 uApexForm;
+uniform vec3 uApexFormLo;
+uniform vec3 uApexFormHi;
+uniform vec3 uApexFormCore;
+float apexFormK = 1.0; // N.L x shadow of the key (relative to a fully lit face)
+uniform vec3 uApexFormEl; // ground ramp: elevation where it is full, where it ends, strength
+// lit: 0 shade .. 1 lit; k: N.L x shadow; ndl: raw N.L; up: normal . world up; kf: N.L of flat
+// ground; el: sine of the fragment's elevation seen from the camera (world, pitch independent);
+// keep: 0 = none
+vec3 apexForm( vec3 col, float lit, float k, float ndl, float up, float kf, float el, vec3 alb, float keep ) {
+  // saturated paint grades in its own hue (value down, chroma up: yellow -> orange, orange ->
+  // red), never toward the biome tint (lavender on yellow = grey, indigo on orange = brown)
+  vec3 fA = max( alb, vec3( 1e-3 ) );
+  float fMx = max( fA.r, max( fA.g, fA.b ) );
+  vec3 fHue = fA / fMx;
+  float fPaint = smoothstep( 0.25, 0.65, ( fMx - min( fA.r, min( fA.g, fA.b ) ) ) / fMx );
+  vec3 fLoT = mix( uApexFormLo, mix( vec3( 0.72 ), vec3( 1.0 ), fHue * fHue ), fPaint );
+  vec3 fCoT = mix( uApexFormCore, mix( vec3( 0.45 ), vec3( 0.95 ), fHue * fHue ), fPaint );
+  float r = k / max( kf, 0.2 );
+  float lo = ( 1.0 - smoothstep( 0.12, 0.95, r ) ) * uApexForm.x;
+  float hi = smoothstep( 1.05, 1.7, r ) * uApexForm.z;
+  // painted value ramp over the whole view: the ground at the player's feet runs cool and a
+  // little deeper (an illustrator's foreground), lit faces above eye level warm up (gold peaks)
+  float gnd = ( 1.0 - smoothstep( uApexFormEl.x, uApexFormEl.y, el ) ) * uApexFormEl.z;
+  hi = max( hi, smoothstep( 0.03, 0.3, el ) * uApexForm.z * 0.6 );
+  vec3 litM = mix( vec3( 1.0 ), fLoT, max( lo, gnd ) ) * mix( vec3( 1.0 ), uApexFormHi, hi );
+  float core = smoothstep( -0.02, -0.55, ndl ) * ( 1.0 - 0.6 * clamp( up, 0.0, 1.0 ) ) * uApexForm.y;
+  vec3 shM = mix( vec3( 1.0 ), fCoT, max( core, gnd * 0.6 ) );
+  return col * mix( vec3( 1.0 ), mix( shM, litM, lit ), keep * uApexForm.w );
+}
+`;
+
+const FORM_K = /* glsl */ `
+{
+  #if NUM_DIR_LIGHTS > 0
+    vec3 fSun = directionalLights[ 0 ].color * RECIPROCAL_PI;
+  #else
+    vec3 fSun = vec3( 0.0 );
+  #endif
+  const vec3 fLm = vec3( 0.2126, 0.7152, 0.0722 );
+  float fRef = dot( diffuseColor.rgb * fSun, fLm );
+  apexFormK = fRef > 1e-6 ? dot( reflectedLight.directDiffuse, fLm ) / fRef : 0.0;
+}
+`;
+
+function formApply(litExpr, kExpr, ndlExpr) {
+  return /* glsl */ `
+{
+  #if NUM_DIR_LIGHTS > 0
+    vec3 fL = directionalLights[ 0 ].direction;
+  #else
+    vec3 fL = vec3( 0.0, 1.0, 0.0 );
+  #endif
+  vec3 fUpV = normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz );
+  float fE = max( totalEmissiveRadiance.r, max( totalEmissiveRadiance.g, totalEmissiveRadiance.b ) );
+  float fEl = dot( -vViewPosition, fUpV ) / max( length( vViewPosition ), 1e-3 );
+  outgoingLight = apexForm( outgoingLight, ${litExpr}, ${kExpr}, ${ndlExpr}, dot( normal, fUpV ), dot( fUpV, fL ), fEl, diffuseColor.rgb, 1.0 - smoothstep( 0.1, 0.4, fE ) );
+}
+`;
+}
+
+/** onBeforeCompile hook: chain it after the creator's own hooks (late), before 'rim'. */
+export function injectForm(shader) {
+  let fs = shader.fragmentShader;
+  if (!fs.includes('#include <lights_fragment_end>') || !fs.includes('#include <opaque_fragment>')) return;
+  if (!fs.includes('totalEmissiveRadiance') || !fs.includes('#include <normal_fragment_begin>')) return;
+  if (!fs.includes('vViewPosition')) return;
+  let apply;
+  if (fs.includes('apexToonLit')) {
+    // cel-lit by the 'toon' hook
+    apply = formApply('apexToonLit', 'apexToonK', 'apexToonN');
+  } else if (fs.includes('vec2 tBandE')) {
+    // WS3 TOON_LIGHT family: their band edge and baked sun visibility are in scope
+    fs = fs.replace('#include <lights_fragment_end>', FORM_K + '\n#include <lights_fragment_end>');
+    apply = formApply('smoothstep( tBandE.x - 0.02, tBandE.x + 0.02, apexFormK * tVis )', 'apexFormK * tVis', 'dot( normal, fL )');
+  } else {
+    return;
+  }
+  Object.assign(shader.uniforms, FORM);
+  fs = fs
+    .replace('#include <common>', '#include <common>\n' + FORM_PARS)
+    .replace('#include <opaque_fragment>', apply + '\n#include <opaque_fragment>');
   shader.fragmentShader = fs;
 }
 

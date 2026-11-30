@@ -9,8 +9,8 @@
 //                 exposure, parametric Neutral tone map with a white point (or AgX for
 //                 comparison), split-tone, saturation, contrast/pivot, lift/gamma/gain,
 //                 vignette, light sharpen (off) or FXAA (medium/low), screen-space coloured rim
-//                 and weight-varied ink outlines from the scene depth (high: 8 silhouette + 4
-//                 crease + 2 rim taps, medium/low: 4 silhouette + 1 rim tap), dither, out
+//                 and weight-varied ink outlines from the scene depth (high: 8 full-width + 4
+//                 thin + 4 crease + 2 rim taps, medium: 4 + 4 + 1, low: 4 + 1), dither, out
 //
 // Draws: high 1 + 3 + 3 + 1 = 8 (<= 13; + 1 with shafts), medium 1 + 2 + 1 + 1 = 5, low 1.
 // Full-res-equivalent pixels: high ~1.7, medium ~1.39, low 1.0 (budgets: 3.0 / 1.75 / 1.25).
@@ -154,6 +154,7 @@ uniform sampler2D tDepth;
 uniform vec4 uInk;       // strength, silhouette radius near (texels), fade start, fade end (view metres)
 uniform vec4 uInkW;      // far radius factor, taper start, taper end (view metres), crease strength
 uniform vec2 uInkThr;    // silhouette threshold low, high (relative second difference of 1/z)
+uniform vec3 uInkThr2;   // full-width line threshold low, high; thin line radius factor
 uniform vec2 uCreaseThr; // crease threshold low, high (1-texel second difference)
 uniform vec2 uNearFar;   // camera near, far
 uniform vec3 uInkCol;    // display-space ink colour
@@ -167,17 +168,22 @@ float invZ(vec2 uv) {
   float d = texture2D(tDepth, uv).x;
   return (uNearFar.y - d * (uNearFar.y - uNearFar.x)) / (uNearFar.x * uNearFar.y);
 }
-float inkMask(vec2 uv, out float z0) {
+// second difference of 1/z at radius o (cross; + diagonals on high)
+float inkE(vec2 uv, float w0, vec2 o) {
+  float wl = invZ(uv - vec2(o.x, 0.0));
+  float wr = invZ(uv + vec2(o.x, 0.0));
+  float wd = invZ(uv - vec2(0.0, o.y));
+  float wu = invZ(uv + vec2(0.0, o.y));
+  return max(2.0 * w0 - wl - wr, 2.0 * w0 - wd - wu);
+}
+// cls: 1 = rim class (riders, course, props), 0 = terrain
+float inkMask(vec2 uv, float cls, out float z0) {
   float w0 = invZ(uv);
   z0 = 1.0 / w0;
   if (z0 > uInk.w) return 0.0;
   float rad = uInk.y * mix(1.0, uInkW.x, smoothstep(uInkW.y, uInkW.z, z0));
   vec2 o = uTexel * rad;
-  float wl = invZ(uv - vec2(o.x, 0.0));
-  float wr = invZ(uv + vec2(o.x, 0.0));
-  float wd = invZ(uv - vec2(0.0, o.y));
-  float wu = invZ(uv + vec2(0.0, o.y));
-  float e = max(2.0 * w0 - wl - wr, 2.0 * w0 - wd - wu);
+  float e = inkE(uv, w0, o);
 #ifdef INK_DIAG
   vec2 q = o * 0.7071;
   float wa = invZ(uv + q);
@@ -186,17 +192,22 @@ float inkMask(vec2 uv, out float z0) {
   float wdg = invZ(uv + vec2(-q.x, q.y));
   e = max(e, max(2.0 * w0 - wa - wb, 2.0 * w0 - wc - wdg));
 #endif
+#ifdef INK_INNER
+  // weight varies with silhouette strength: the full-width line only where the surface behind
+  // is much farther (outer silhouettes against the far ground / sky), a line about half as wide
+  // on every other depth step (an arm over the torso, a feature's foot on the snow)
+  float k = smoothstep(uInkThr2.x, uInkThr2.y, e / w0);
+  vec2 oi = uTexel * max(1.0, rad * uInkThr2.z);
+  k = max(k, smoothstep(uInkThr.x, uInkThr.y, inkE(uv, w0, oi) / w0));
+#else
   float k = smoothstep(uInkThr.x, uInkThr.y, e / w0);
+#endif
 #ifdef INK_CREASE
   {
     vec2 t = uTexel;
-    float cl = invZ(uv - vec2(t.x, 0.0));
-    float cr = invZ(uv + vec2(t.x, 0.0));
-    float cd = invZ(uv - vec2(0.0, t.y));
-    float cu = invZ(uv + vec2(0.0, t.y));
-    float ce = max(2.0 * w0 - cl - cr, 2.0 * w0 - cd - cu);
-    // creases only near the camera (far terrain facets would scribble)
-    float cf = 1.0 - smoothstep(uInk.z * 0.35, uInk.z * 0.8, z0);
+    float ce = inkE(uv, w0, t);
+    // creases only near the camera and never on the terrain (no scratches across open snow)
+    float cf = (1.0 - smoothstep(uInk.z * 0.35, uInk.z * 0.8, z0)) * cls;
     k = max(k, smoothstep(uCreaseThr.x, uCreaseThr.y, ce / w0) * uInkW.w * cf);
   }
 #endif
@@ -368,8 +379,9 @@ void main() {
 #ifdef INK
   {
     float z0;
-    float ink = inkMask(uv, z0);
-    p = mix(p, uRimCol, rimMask(uv, z0, 1.0 - clamp(c0.a, 0.0, 1.0)));
+    float cls = 1.0 - clamp(c0.a, 0.0, 1.0);
+    float ink = inkMask(uv, cls, z0);
+    p = mix(p, uRimCol, rimMask(uv, z0, cls));
     p = mix(p, uInkCol, ink);
   }
 #endif
@@ -466,6 +478,7 @@ export class PostChain {
       uInk: { value: new THREE.Vector4(0.85, 1, 80, 300) },
       uInkW: { value: new THREE.Vector4(0.4, 20, 140, 0.8) },
       uInkThr: { value: new THREE.Vector2(0.05, 0.14) },
+      uInkThr2: { value: new THREE.Vector3(0.2, 0.36, 0.5) },
       uCreaseThr: { value: new THREE.Vector2(0.012, 0.03) },
       uRim: { value: new THREE.Vector4(5, 0.85, 50, 110) },
       uRimDir: { value: new THREE.Vector4(-1, 0, 0.2, 0.6) },
@@ -473,7 +486,7 @@ export class PostChain {
       uNearFar: { value: new THREE.Vector2(0.3, 6000) },
       uInkCol: { value: new THREE.Vector3() },
     };
-    this.inkWidth = 4.4; // near silhouette line width in pixels at a 1080-pixel-high buffer
+    this.inkWidth = 5.8; // near silhouette line width in pixels at a 1080-pixel-high buffer (outer silhouettes; other depth steps get uInkThr2.z of it)
     this.rimWidth = 3.0; // rim band width inside the ink, pixels at 1080
     // ink #07080c in display space (the final pass works in gamma 2.2 after the grade)
     this.u.uInkCol.value.set(0x07 / 255, 0x08 / 255, 0x0c / 255);
@@ -484,15 +497,17 @@ export class PostChain {
     this.bloomStrength = 0.5;
   }
 
-  /** cfg: { msaa, bloomLevels, bloomToHalf, fxaa, sharpen, shafts, ink (0 off, 1 cross, 2 + diagonals) } */
+  /** cfg: { msaa, bloomLevels, bloomToHalf, fxaa, sharpen, shafts, ink (0 off, 1 cross, 2 + weight
+   *  split: full width on strong silhouettes, thin elsewhere, 3 + diagonals, creases, top rim) } */
   configure(cfg) {
     this.cfg = cfg;
     const d = this.finalMat.defines;
     for (const k of Object.keys(d)) delete d[k];
     if (cfg.ink > 0) d.INK = '';
-    if (cfg.ink > 1) d.INK_DIAG = '';
-    if (cfg.ink > 1) d.INK_CREASE = '';
-    if (cfg.ink > 1) d.RIM_TOP = '';
+    if (cfg.ink > 1) d.INK_INNER = '';
+    if (cfg.ink > 2) d.INK_DIAG = '';
+    if (cfg.ink > 2) d.INK_CREASE = '';
+    if (cfg.ink > 2) d.RIM_TOP = '';
     if (cfg.fxaa) d.FXAA = '';
     if (cfg.sharpen > 0 && !cfg.fxaa) d.SHARPEN = '';
     if (cfg.bloomLevels > 0) d.BLOOM = '';
@@ -565,7 +580,8 @@ export class PostChain {
   setInk(ink, rim, camera) {
     const u = this.u;
     const k = this.size.y / 1080;
-    const r = this.inkWidth * k;
+    // single-width ink (low tier): a thinner line, between the thin and the full width
+    const r = this.inkWidth * k * (this.cfg && this.cfg.ink === 1 ? 0.62 : 1);
     // below one texel a tap would land on the same texel: keep one texel, lighten the line
     u.uInk.value.set(ink.strength * Math.min(1, r), Math.max(1, r), ink.near, ink.far);
     u.uInkW.value.set(ink.farWidth, ink.taperStart, ink.taperEnd, ink.crease);

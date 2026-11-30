@@ -39,7 +39,7 @@ import { SunShadows } from './shadows.js';
 import { PostChain } from './post.js';
 import { makeDisplayCurve, neutralPeak } from './grade.js';
 import { setDisplayCurve } from '../sky/tonemap.js';
-import { TOON, HALFTONE, injectToon, injectHalftone } from './toon.js';
+import { TOON, HALFTONE, FORM, HERO, injectToon, injectHalftone, injectForm, injectHeroKey } from './toon.js';
 
 const NUM = [
   'contactTint', 'clarity', 'rim', 'rimSky', 'sunIntensity', 'hemiIntensity', 'envIntensity', 'hemiWithEnv', 'exposure', 'shadowSoftness',
@@ -49,8 +49,9 @@ const NUM = [
   'inkFarW', 'inkTaper0', 'inkTaper1', 'inkCrease', 'shadeMulAmt', 'dotCell', 'dotCov', 'dotFringe', 'dotAmt',
   'rimPost', 'rimTerrain', 'rimTop', 'rimNear', 'rimFar',
   'keySwing', 'keyAz', 'keyElev', 'rimHero', 'rimHeroStart', 'toonGrad',
+  'formLit', 'formCore', 'formWarm', 'formAmt', 'formGnd', 'formGndAt', 'formGndTo', 'heroSide', 'heroUp', 'heroFront',
 ];
-const COL = ['sunColor', 'hemiSky', 'hemiGround', 'shadowTint', 'highTint', 'vignetteColor', 'shade', 'shadeMul', 'dotColor', 'rimColor'];
+const COL = ['sunColor', 'hemiSky', 'hemiGround', 'shadowTint', 'highTint', 'vignetteColor', 'shade', 'shadeMul', 'dotColor', 'rimColor', 'formLo', 'formHi', 'formCoreCol'];
 const VEC = ['lift', 'gamma', 'gain', 'tone'];
 
 function compile(p0) {
@@ -106,14 +107,19 @@ function rimFrag(hero) {
   float rimX = 1.0 - saturate( dot( rimN, rimV ) );
   // away from the key in screen space (kicker side)
   float rimSd = smoothstep( -0.15, 0.25, -dot( normalize( rimN.xy + 1e-4 ), normalize( rimS.xy + 1e-4 ) ) );
+  // toward the key in screen space (the hero's lit side)
+  float rimSk = smoothstep( -0.05, 0.35, dot( normalize( rimN.xy + 1e-4 ), normalize( rimS.xy + 1e-4 ) ) );
   float rimUp = ( vec4( rimN, 0.0 ) * viewMatrix ).y;
 ${
   hero
-    ? `  // hero (rider): a wide HARD band, only on the side the key does not reach (one-sided)
+    ? `  // hero (rider): a wide HARD band on the KEY side only (lit edge), none on the shade side;
+  // the rider's ramp reads the hero key (uApexHeroKey, view space)
+  rimS = uApexHeroKey;
+  rimSk = smoothstep( -0.05, 0.35, dot( normalize( rimN.xy + 1e-4 ), normalize( rimS.xy + 1e-4 ) ) );
   float rimF = smoothstep( uApexRimHero.x, uApexRimHero.x + 0.025, rimX );
-  float rimK = rimF * rimSd * smoothstep( 0.05, -0.25, dot( rimN, rimS ) ) * uApexRimHero.y;`
+  float rimK = rimF * rimSk * smoothstep( 0.0, 0.2, dot( rimN, rimS ) ) * ( 1.0 - smoothstep( 0.4, 0.75, rimUp ) ) * uApexRimHero.y;`
     : `  float rimF = smoothstep( 0.66, 0.7, rimX );
-  float rimK = rimF * ( 0.35 + 0.65 * rimSd ) * ( 1.0 - smoothstep( 0.45, 0.8, rimUp ) ) * 0.8;`
+  float rimK = rimF * ( 0.35 + 0.65 * rimSk ) * ( 1.0 - smoothstep( 0.45, 0.8, rimUp ) ) * 0.8;`
 }
   outgoingLight = mix( outgoingLight, uApexRim, saturate( rimK ) );
   float rimE = smoothstep( 0.66, 0.7, rimX ) * ( 1.0 - smoothstep( 0.3, 0.8, rimUp ) );
@@ -132,8 +138,10 @@ function rimHook(hero) {
     if (!shader.fragmentShader.includes('#include <opaque_fragment>')) return;
     if (!shader.fragmentShader.includes('#include <lights_fragment_begin>')) return;
     Object.assign(shader.uniforms, RIM);
+    if (hero) Object.assign(shader.uniforms, HERO);
+    const pars = hero && !shader.fragmentShader.includes('uniform vec3 uApexHeroKey;') ? RIM_PARS + 'uniform vec3 uApexHeroKey;\n' : RIM_PARS;
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + RIM_PARS)
+      .replace('#include <common>', '#include <common>\n' + pars)
       .replace('#include <opaque_fragment>', frag + '\n#include <opaque_fragment>\n' + RIM_TAG);
   };
 }
@@ -224,6 +232,10 @@ export class NextLighting {
     const late = (m) => {
       if (!LIT(m)) return;
       const hero = isHero(m);
+      // riders: the cel ramp reads a side-on hero key (2-tone cloth seen from behind);
+      // everything else: the painted form gradient (lit-band gradient, warm highlight, core shade)
+      if (hero && !m.userData.noToon) chainHook(m, 'heroKey', injectHeroKey);
+      if (!hero && !m.userData.noForm && !this.greykit) chainHook(m, 'form', injectForm);
       if (!m.userData.noRim && !/^fx:/.test(m.name || '')) chainHook(m, 'rim', hero ? injectRimHero : injectRim);
       if (!hero && !m.userData.noHalftone && !this.greykit) chainHook(m, 'halftone', injectHalftone);
     };
@@ -336,6 +348,12 @@ export class NextLighting {
   adoptRider(rider) {
     if (!rider) return;
     if (rider.root) this.nearCascadeOnly(rider.root);
+    // the rider's cel ramp reads the side-on hero key (toon.js HERO); its own cast shadow from
+    // the WORLD key would put the whole back in shade whenever the key is in front of the
+    // camera, so the local rider casts (near cascade) but does not receive
+    // (re-applied in update(): a vehicle or customisation change rebuilds the meshes)
+    this._riderRoot = rider.root || null;
+    this._riderBlob = rider.shadow || null;
     const blob = rider.shadow;
     if (!blob || !blob.material || blob.userData.__apexContact) return;
     blob.userData.__apexContact = true;
@@ -440,6 +458,21 @@ export class NextLighting {
     TOON.uApexToonSpec.value = p.toonSpec;
     TOON.uApexToonGrad.value = this.greykit ? 0 : p.toonGrad;
 
+    // painted form gradient (toon.js 'form' hook, every lit non-rider material incl. WS3/WS4)
+    FORM.uApexForm.value.set(p.formLit, p.formCore, p.formWarm, this.greykit ? 0 : p.formAmt);
+    FORM.uApexFormLo.value.set(p.formLo.r, p.formLo.g, p.formLo.b);
+    FORM.uApexFormHi.value.set(p.formHi.r, p.formHi.g, p.formHi.b);
+    FORM.uApexFormCore.value.set(p.formCoreCol.r, p.formCoreCol.g, p.formCoreCol.b);
+    FORM.uApexFormEl.value.set(p.formGndAt, p.formGndTo, p.formGnd);
+
+    // hero key: the world key in view space, swung side-on on its own screen side (smooth across
+    // the centre), a little above and in front, so a rider seen from behind splits lit / shade
+    {
+      _v.copy(sunDir).transformDirection(camera.matrixWorldInverse);
+      const side = THREE.MathUtils.clamp(_v.x * 3, -1, 1);
+      HERO.uApexHeroKey.value.set(side * p.heroSide, p.heroUp, p.heroFront).normalize();
+    }
+
     // halftone dot screen + shade multiplier (toon.js 'halftone' hook, all lit materials)
     {
       const H = HALFTONE;
@@ -450,12 +483,12 @@ export class NextLighting {
       H.uApexDotEdge.value.set(p.toonEdge, p.toonSoft);
     }
 
-    // ink outlines + screen-space rim (post.js final pass). Rim direction: on screen, away from
-    // the sun (the side of a silhouette the key light does not reach)
+    // ink outlines + screen-space rim (post.js final pass). Rim direction: on screen, TOWARD the
+    // key (round 4: a hard coloured edge on the lit side only, none on the shade side)
     {
       _v.copy(sunDir).transformDirection(camera.matrixWorldInverse);
-      let dx = -_v.x;
-      let dy = -_v.y;
+      let dx = _v.x;
+      let dy = _v.y;
       const l = Math.hypot(dx, dy);
       if (l < 1e-3) { dx = 0; dy = -1; } else { dx /= l; dy /= l; }
       _ink.strength = p.ink; _ink.near = p.inkNear; _ink.far = p.inkFar;
@@ -467,6 +500,13 @@ export class NextLighting {
       const rc = this.post.u.uRimCol.value;
       rc.set(p.rimColor.r, p.rimColor.g, p.rimColor.b);
       rc.set(Math.pow(rc.x, 1 / 2.2), Math.pow(rc.y, 1 / 2.2), Math.pow(rc.z, 1 / 2.2));
+    }
+
+    if (this._riderRoot) {
+      const blob = this._riderBlob;
+      this._riderRoot.traverse((o) => {
+        if (o.isMesh && o !== blob && o.receiveShadow) o.receiveShadow = false;
+      });
     }
 
     // contact shadow: tinted by the shadowed-sky colour, never neutral grey/black
