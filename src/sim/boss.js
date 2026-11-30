@@ -36,7 +36,7 @@ export const BOSS_TIER_FRAC = {
   ROOKIE: [0.68, 0.55, 0.42],
   PRO: [0.84, 0.73, 0.69],
   LEGEND: [1, 1, 1],
-  APEX: [1.12, 1.15, 1.15],
+  APEX: [1.15, 1.15, 1.15],
 };
 /** Half-width of each tier zone, as a fraction of the LEGEND X. */
 export const BOSS_ZONE_HALF = 0.07;
@@ -66,6 +66,8 @@ export const BOSS_FINALE_WINDUP_S = 3.25;
  */
 export const BOSS_KICK = {
   4: { fwd: 0.6, apex: 3, perch: { dx: -12, deck: 26, endH: 5, points: 2500, boost: 0.1, label: 'TORII TOP!' } },
+  8: { fwd: 0.7, apex: 2.3, perch: { dx: -8, deck: 28, endH: 9, pop: 0, label: 'CENTRE STAGE!' } },
+  12: { fwd: 0.75, apex: 1.8 },
 };
 
 /**
@@ -174,7 +176,7 @@ export const BOSS_GAPS = {
   5: { depth: 14, fail: 'THROUGH THE ICE' },
   6: { depth: 140, fail: 'INTO THE CANYON' },
   10: { depth: 120, fail: 'INTO THE CANYON' },
-  12: { depth: 150, fail: 'INTO THE CRATER' },
+  12: { depth: 40, fail: 'INTO THE CRATER' },
 };
 
 /**
