@@ -322,7 +322,7 @@ grow by how tight the gap is and how big the thing around it is.
 | # | Jump | LEGEND zone (m past lip) | LEGEND apex (m above lip) | Drop at LEGEND (m) | Air, skis | What makes it big |
 |---|---|---|---|---|---|---|
 | 1 | LIFT GAP | 120 | 8 | 13 | 1.7 s | A chairlift crossing at lip height |
-| 2 | CANYON GAP | 130 | 9 | 15 | 1.8 s | A 60 m gap between rock fins |
+| 2 | CANYON GAP | 130 | 9 | 15 | 1.8 s | The first jump you can fail: a 60 m gap over a 120 m deep canyon, revealed 2 s before the lip |
 | 3 | THE CRACK | 140 | (wingsuit) | 17 | | A 14 m crack in a 70 m ice wall |
 | 4 | STADIUM BOOTER | 150 | 11 | 19 | 2.1 s | A packed grandstand, top row 3 m under you |
 | 5 | SHOULDER HIGH | 170 | 13 | 24 | 2.2 s | Level with BIG FROST's head (45 m) |
@@ -363,7 +363,7 @@ run-up, landmark and landing on one line.
 | # | Boss jump | What you jump over or fly through | Where the landmark is | Inspired by |
 |---|---|---|---|---|
 | 1 | LIFT GAP | A kicker over the chairlift: the cable crosses 30 m out, level with the lip, chairs swinging just below it | BIG FROST far down the line, framed dead centre | Hardline's road gap; the clip's approach |
-| 2 | CANYON GAP | A 60 m gap between two rock fins, with a flip bonus (about three times McGarry's 22 m, because we're going over 220 km/h) | THE MOUTH glowing on the rim far ahead | Kelly McGarry's canyon-gap backflip |
+| 2 | CANYON GAP | A 60 m gap between two rock fins over a 120 m deep slot canyon, hidden until the last 2 s of the run-in. The first jump you can come up short on. Big backflip bonus (about three times McGarry's 22 m gap, because we're going over 220 km/h) | THE MOUTH glowing on the rim far ahead | Kelly McGarry's canyon-gap backflip |
 | 3 | THE CRACK | (wingsuit) A narrow crack in an ice wall, then out of the Rift | SUNGATE far ahead, the sun inside it | Corliss's Crack and Flying Dagger |
 | 4 | STADIUM BOOTER | A booter over packed grandstands that fill the dip, top row 3 m below the lip | THE APEX TOWER on the summit above the stadium | SSX big air |
 | 5 | SHOULDER HIGH | A big kicker beside BIG FROST: at the apex you're level with its head and shoulders | Right beside you, its face turning to follow you | The person's clip |
@@ -454,9 +454,23 @@ far away, framed at the end of each line.
    down the line on a snowy rise, stands BIG FROST: a 45 m toy-rider statue holding a
    snowboard over its head. You fly over the lift and through the cloud front, and land on the
    first red mesa of the canyon.
-2. **CANYON GAP** (canyon to Rift). A slot canyon funnels you to two rock fins with a 60 m gap
-   and dusty red air below, with a flip bonus. On the far rim ahead you can see THE MOUTH, a
-   giant arch painted as a roaring face, glowing in the haze. You land on the far fin.
+2. **CANYON GAP** (canyon to Rift). The chairlift was about something moving past under you;
+   this one is about nothing under you. It's the first jump in the race you can fail.
+   - **The stakes.** Come up short and you fall into the canyon (about 3 s lost, section 8.4).
+     The tier gauge shows a red `MAKE IT` line, and the chicken line around it is the only
+     way out.
+   - **The reveal.** The run-in is a narrow slot canyon, so walls hide the gap until the last
+     2 s. Then they open and the far fin is right there, level with the lip, with nothing in
+     between.
+   - **The depth.** The canyon is about 120 m deep (the chairlift dip is 22 m), sheer and
+     narrow, with a river glinting at the bottom. Mid-air the camera tilts down for about
+     0.4 s to show the drop under you, then comes back up for the landing.
+   - **The witnesses.** Spectators line the rim and the far fin, with a flag on top, like
+     Red Bull Rampage. Wind howls and dust blows off the edge as you launch.
+   - **The trick.** A backflip over the gap scores a big bonus (McGarry's backflip).
+
+   On the far rim ahead you can see THE MOUTH, a giant arch painted as a roaring face, glowing
+   in the haze. You land on the far fin.
 3. **THE CRACK** (Rift to sunset). In the wingsuit, at the end of the Rift. A 70 m ice wall
    closes the canyon except for one 14 m crack, and you dive down it (the Death Star trench feeling), then burst
    out over the sunset plateau. Far ahead, SUNGATE: an ice mountain with a hole right through
@@ -754,7 +768,10 @@ and cosmetics.
   with no boss score. It shows as `CHICKEN` in the results (a nod to Descenders' 1-point
   "Chicken" trick). It exists so a nervous or new player is never forced into a jump. On
   THE MOUTH the chicken line is the rim trail.
-- **Under ROOKIE speed** you land on the knuckle: sketchy, -15% speed, no tier.
+- **Under ROOKIE speed** you land on the knuckle: sketchy, -15% speed, no tier. The gap jumps
+  (CANYON GAP, FREIGHT GAP) have no knuckle: under the `MAKE IT` speed you fall into the gap
+  and respawn on the far rim, about 3 s lost. They're the only boss jumps you can fail, and
+  the gauge's red line makes the minimum speed obvious.
 - **A bail** (rotation crash, or a held pose into the ground) uses the race wipeout rule from
   the bots plan (C2: about 2 s lost, the race continues). A boss jump never ends a race.
 

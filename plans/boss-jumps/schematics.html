@@ -367,22 +367,40 @@ svg text { font-family: var(--mono); }
     } });
 
   // 2 CANYON GAP
-  add({ n: 2, lap: 1, name: 'CANYON GAP', arena: 'The Rim · canyon to Rift', home: 'bike', range: [-110, 280, -70, 34],
-    what: 'A real gap between two rock fins, with a flip bonus. At our speeds (over 220 km/h) the gap is about 60 m, roughly three times McGarry’s 22 m canyon gap.',
+  add({ n: 2, lap: 1, name: 'CANYON GAP', arena: 'The Rim · canyon to Rift', home: 'bike', range: [-110, 280, -130, 40],
+    what: 'The first jump you can fail. You ride a narrow slot canyon whose walls hide the gap until the last 2 s, then they open: a 60 m gap between two rock fins over a 120 m deep canyon, with a river at the bottom and spectators on the rim. Mid-air the camera tilts down for a moment to show the drop.',
     landmark: 'THE MOUTH glows on the far rim, about 900 m ahead, straight down the line.',
-    tiers: 'Everyone clears the gap. The tiers decide how far down the far fin you land.',
+    tiers: 'Too slow (under the red MAKE IT line on the gauge): you fall in and lose about 3 s. ROOKIE: normal landing. PRO: points. LEGEND: big points and boost pads. Backflip bonus.',
     draw(S) {
       const ts = tiers(2); const kx = 0.7 * ts[0].X;
-      drawGroundPoly(S, runIn(S, 110, 0.22).concat([[1, 0], [1, -65]]));
-      S.rect(1, -70, kx - 1, 70, { fill: 'var(--void)' });
-      S.text((kx) / 2 - S.fs * 3, -40, `gap ≈ ${Math.round(kx)} m`, { 'font-size': S.fs * 0.9, 'font-weight': 600 });
-      drawGroundPoly(S, [[kx, -65], [kx, -4]].concat(landingPts(ts, [kx + 2, -5], 120).slice(1)));
+      // slot canyon walls beside the run-in (out of the line, drawn faded)
+      S.rect(-110, -2, 96, 34, { fill: 'var(--ground)', opacity: 0.35 });
+      S.text(-106, 26, 'slot canyon walls hide the gap until the last 2 s', { 'font-size': S.fs * 0.75, fill: 'var(--ink-soft)' });
+      drawGroundPoly(S, runIn(S, 110, 0.22).concat([[1, 0], [1, -120]]));
+      S.rect(1, -125, kx - 1, 125, { fill: 'var(--void)' });
+      S.rect(1, -120, kx - 1, 3, { fill: 'var(--ice)', opacity: 0.9 });
+      S.text(6, -112, 'river, 120 m below the lip', { 'font-size': S.fs * 0.78 });
+      S.text(kx / 2 - S.fs * 3, -60, `gap ≈ ${Math.round(kx)} m`, { 'font-size': S.fs * 0.9, 'font-weight': 600 });
+      drawGroundPoly(S, [[kx, -120], [kx, -4]].concat(landingPts(ts, [kx + 2, -5], 120).slice(1)));
+      // spectators on the far fin and a flag
+      for (let k = 0; k < 6; k++) S.rect(kx + 3 + k * 2.2, -4.5 + 0.0, 0.8, 1.8, { fill: 'var(--legend)' });
+      S.poly([[kx + 1.5, -4], [kx + 1.5, 6]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 1) });
+      S.polygon([[kx + 1.5, 6], [kx + 7, 4.5], [kx + 1.5, 3]], { fill: 'var(--pro)' });
+      S.text(kx + 9, 7, 'fans and a flag on the far fin', { 'font-size': S.fs * 0.72, fill: 'var(--ink-soft)' });
+      // too slow: falls in
+      const fail = arcOf('fail', 70, 2.5, 120, 0, 0);
+      S.curve(fail.y, 0, kx - 1, { stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 1.8), 'stroke-dasharray': '3 3' });
+      S.text(kx * 0.45, -28, 'too slow: into the canyon', { 'font-size': S.fs * 0.75, fill: 'var(--ink-soft)' });
       front(S, ts[1].xa);
       drawArcs(S, ts); zoneLabels(S, ts); lipMark(S, 0, 0);
       ahead(S, 'THE MOUTH, 900 m ahead');
-      S.planRect(-110, 0, -14, 14, { fill: 'var(--ground)', opacity: 0.6 });
+      S.planRect(-110, -14, 6, 22, { fill: 'var(--ground)' });
+      S.planRect(-110, -14, -22, -6, { fill: 'var(--ground)' });
+      S.planText(-40, 26, 'slot canyon');
+      S.planRect(-110, 0, -6, 6, { fill: 'var(--ground)', opacity: 0.5 });
       S.planRect(kx, 280, -14, 14, { fill: 'var(--ground)', opacity: 0.6 });
-      S.planText(kx / 2 - 12, 0, 'gap');
+      S.planRect(1, kx, -3, 3, { fill: 'var(--ice)', opacity: 0.8 });
+      S.planText(kx / 2 - 12, 8, 'gap, river far below');
       S.planLine(-110, 280, 0, { stroke: 'var(--legend)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
       scaleBar(S);
     } });
@@ -748,7 +766,7 @@ svg text { font-family: var(--mono); }
   (function grow() {
     const rows = [
       [1, 'LIFT GAP', 'A chairlift crossing at lip height', 'kicker'],
-      [2, 'CANYON GAP', 'A 60 m gap between rock fins', 'kicker'],
+      [2, 'CANYON GAP', 'The first jump you can fail: 60 m over a 120 m deep canyon', 'kicker'],
       [3, 'THE CRACK', 'A 14 m crack in a 70 m ice wall', 'wing'],
       [4, 'STADIUM BOOTER', 'A packed grandstand, top row 3 m under you', 'kicker'],
       [5, 'SHOULDER HIGH', 'Level with BIG FROST\u2019s head (45 m)', 'kicker'],

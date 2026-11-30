@@ -133,6 +133,10 @@
    "landmark": {
     "kind": "rock-fins",
     "gapM": 60,
+    "depthM": 120,
+    "failable": true,
+    "revealSBeforeLip": 2,
+    "slotRunIn": true,
     "u": 0,
     "s": 1637.5
    },

@@ -52,7 +52,7 @@ const ARENAS = [
 const JUMPS = [
   [
     ['LIFT GAP', 'gap', { kind: 'chairlift', u: 0, sFromLip: 30, cableYAboveLip: 1, towersU: [-30, 30], moving: true, hero: { kind: 'big-frost', role: 'horizon', vista: true, heightM: 45, u: 0, sFromLip: 900 } }, 'over the chairlift line; BIG FROST far ahead'],
-    ['CANYON GAP', 'gap', { kind: 'rock-fins', gapM: 60, u: 0, sFromLip: 0, hero: { kind: 'mouth-arch', role: 'horizon', vista: true, heightM: 40, u: 0, sFromLip: 900 } }, 'a 60 m gap between two rock fins; THE MOUTH far ahead'],
+    ['CANYON GAP', 'gap', { kind: 'rock-fins', gapM: 60, depthM: 120, failable: true, revealSBeforeLip: 2, slotRunIn: true, u: 0, sFromLip: 0, hero: { kind: 'mouth-arch', role: 'horizon', vista: true, heightM: 40, u: 0, sFromLip: 900 } }, 'a 60 m gap between two rock fins; THE MOUTH far ahead'],
     ['THE CRACK', 'wing-crack', { kind: 'ice-crack', widthM: 14, wallHeightM: 60, u: 0, sFromLip: -60, hero: { kind: 'sungate', role: 'horizon', vista: true, heightM: 120, u: 0, sFromLip: 1100 } }, 'down a narrow ice crack and out of the Rift; SUNGATE far ahead'],
     ['STADIUM BOOTER', 'kicker', { kind: 'grandstands', lengthM: 60, topYAboveLip: -2, u: 0, sFromLip: 8, hero: { kind: 'apex-tower', role: 'horizon', vista: true, heightM: 60, u: 0, sFromLip: 900 } }, 'over packed grandstands that fill the dip, top rows level with the lip; THE APEX TOWER on the summit'],
   ],
