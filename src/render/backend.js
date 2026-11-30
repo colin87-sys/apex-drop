@@ -22,8 +22,18 @@
 //   optional: whenReady() -> Promise, shotWarmup(game, rider, spec) -> Promise
 
 export function getRenderBackendKind(search = '') {
-  const params = new URLSearchParams(search);
+  const params = withQueryDefaults(new URLSearchParams(search));
   return params.get('gfx') === 'next' ? 'next' : 'legacy';
+}
+
+/**
+ * A build hosted where the URL can't carry a query (the claude.ai artifact test build) sets
+ * window.__apexQueryDefaults = 'gfx=next&...' before the game loads; the page's own query wins.
+ */
+export function withQueryDefaults(params) {
+  const d = typeof window !== 'undefined' && window.__apexQueryDefaults;
+  if (d) for (const [k, v] of new URLSearchParams(d)) if (!params.has(k)) params.set(k, v);
+  return params;
 }
 
 export async function createRenderBackend(kind, ctx) {

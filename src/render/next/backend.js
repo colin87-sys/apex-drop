@@ -24,6 +24,7 @@ import * as THREE from 'three';
 import { AutoScaler, pickInitialTier, TIERS } from './core/quality.js';
 import { BudgetCounters, createBudgetOverlay } from './core/budget.js';
 import { createPerfLog } from './core/perflog.js';
+import { withQueryDefaults } from '../backend.js';
 import { updateAtmosphereFrame } from './core/atmosphere.js';
 import { adoptTree, precompile } from './core/materials.js';
 import { settle, wantBiomes, runJobs, jobStats, pendingAssets, queuedJobs, biomeStreamState } from './core/assets.js';
@@ -41,8 +42,8 @@ import { createFx } from './fx/index.js';
 const STREAM_BUDGET_MS = 2;
 
 export function createBackend({ canvas, isMobile }) {
-  const params = new URLSearchParams(window.location.search);
-  const { tier, forced } = pickInitialTier(window.location.search, isMobile);
+  const params = withQueryDefaults(new URLSearchParams(window.location.search));
+  const { tier, forced } = pickInitialTier(params.toString(), isMobile);
 
   const renderer = new THREE.WebGLRenderer({
     canvas,
