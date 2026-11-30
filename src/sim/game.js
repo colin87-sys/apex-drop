@@ -1068,10 +1068,14 @@ export class ApexGame {
           // Launch AT the lip (the rider rides the whole ramp face and leaves from its edge) — OR earlier with a
           // PERFECT POP if the player taps Jump on the upper half of the ramp. The check window runs 2.5 m past the
           // lip, so even at top speed (under 1.2 m a tick) the launch is never skipped.
-          const earlyPerfectPop = t >= 0.45 && this.popBufferT > 0;
+          // A boss tower kicker always launches from its lip (an early pop would fly you out
+          // through the rest of the ramp): a pop on its upper half is held for the lip instead
+          if (feat.boss && t >= 0.45 && this.popBufferT > 0) this.bossPopHeld = true;
+          const earlyPerfectPop = !feat.boss && t >= 0.45 && this.popBufferT > 0;
           if ((t >= 1 || earlyPerfectPop) && !feat.triggered) {
             feat.triggered = true;
-            const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
+            const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35 || (feat.boss && this.bossPopHeld);
+            this.bossPopHeld = false;
             // leave from where the rider is on the ramp (the lip, or the ramp face for an early pop): no jump up
             this.h = t * t * feat.lipHeight;
             if (feat.boss && this.vehicle !== 'wing') {
@@ -1338,6 +1342,7 @@ export class ApexGame {
     this.airJump = jump;
     this.bossAir = null;
     this.popBufferT = 0;
+    this.bossPopHeld = false;
     this.coyoteT = 0;
     this.airT = 0;
     this.spinDeg = 0;

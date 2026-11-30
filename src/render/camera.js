@@ -174,9 +174,10 @@ export class ChaseCamera {
     const bossTarget = ba && game.airT < (ba.T || 2) - 0.8 ? 1 : 0;
     this.bossBlend += (bossTarget - this.bossBlend) * Math.min(1, dt * (bossTarget ? 1.6 : 2.6));
     const w = this.bossBlend * this.bossBlend * (3 - 2 * this.bossBlend);
+    // (Descenders-style: high behind and looking down, so the hero landmark slides under you)
     targetBack += w * 7;
-    targetUp += w * 6;
-    targetLookUp -= w * 4;
+    targetUp += w * 9;
+    targetLookUp -= w * 6;
 
     // Track tangent smoothly swings camera around sweeping mountain bends!
     const xSlope = game.terrain.centerXSlope(game.s);
@@ -238,7 +239,7 @@ export class ChaseCamera {
     // Boss air: look down the jump's own line toward the landing (a gap's floor or far rim must
     // not tilt the view up into the sky)
     if (w > 0.001 && ba && ba.boss) {
-      const lineY = ba.boss.approachGrade * lookAhead * 0.5 - 5;
+      const lineY = ba.boss.approachGrade * lookAhead * 0.5 - 12;
       targetLookY += (lineY - targetLookY) * w;
     }
     this.lookOffX += (targetLookX - this.lookOffX) * Math.min(1, dt * 10);

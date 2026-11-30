@@ -1,11 +1,19 @@
 // APEX DROP — boss jump scenery (plans/boss-jumps). Placeholder shapes until the art pass:
 // the tier zones painted on the landing, a gate over the lip and a simple stand-in for each
-// jump's landmark. Every landmark sits at lip height or above it, so you see it on the windup
-// (PLAN 4.4). Nothing here collides: the sim never reads it.
+// jump's landmark. Nothing here collides: the sim never reads it.
+//
+// The hero rule (PLAN 4.6, from the Descenders boss jumps): every jump has one hero landmark on
+// the centreline, about a third of the way to the first landing zone, with its top HERO_CLEAR
+// metres under the lowest (ROOKIE) flight path. Even a ROOKIE skims it, it stands above the lip
+// for the whole run-in, and in the air it slides right under the rider (see _hero).
 
 import * as THREE from 'three';
 import { createBannerTexture } from './textures.js';
-import { BOSS_KICKER } from '../sim/boss.js';
+import { BOSS_KICKER, solveBossLaunch } from '../sim/boss.js';
+import { BIOME_DESIGN } from '../sim/grammar.js';
+
+/** Metres between the ROOKIE flight path and the top of the hero landmark. */
+const HERO_CLEAR = 3.5;
 
 const TIER_COLORS = { ROOKIE: 0x2f8cff, PRO: 0x3fd65a, LEGEND: 0xffc81a, APEX: 0xff3b8d };
 
@@ -155,6 +163,43 @@ export class BossScenery {
     };
   }
 
+  /**
+   * The hero landmark's spot: x past the lip (35 % of the way to the ROOKIE zone, 22-70 m) and
+   * `top`, its height above the lip line there (HERO_CLEAR under the ROOKIE arc, which is the
+   * sim's own float solve at the biome's design speed). `arc(x)` is that ROOKIE path.
+   */
+  _hero(b, frac = 0.35) {
+    const R = b.zones.ROOKIE;
+    let v = 40;
+    try {
+      v = BIOME_DESIGN[this.terrain.getBiomeInfo(b.lipS).biome.id].designSpeed * 0.97;
+    } catch {}
+    const sol = solveBossLaunch(v, R.x, R.apex, R.drop);
+    const arc = (x) => {
+      const t = x / v;
+      return sol.vy * t - 0.5 * sol.g * t * t;
+    };
+    let x = Math.min(70, Math.max(22, R.x0 * frac));
+    if (b.gap) x = Math.min(b.gap.x1 - 12, Math.max(b.gap.x0 + 12, x));
+    return { x, top: arc(x) - HERO_CLEAR, arc };
+  }
+
+  /**
+   * The hero's frame: a pair of tall pieces either side of the flight at the hero, rising
+   * `above` metres over the hero top, so the landmark reads over and around the kicker from the
+   * start of the run-in (our run-ins are ~3x longer than Descenders', so things must be bigger).
+   */
+  _pylons(g, b, L, hero, u, above, w, mat, cap = null) {
+    const t = this.terrain;
+    for (const side of [-1, 1]) {
+      const top = L(hero.x, side * u, hero.top + above);
+      const gy = t.groundY(b.lipS + hero.x, side * u);
+      const h = top.y - gy;
+      this._put(g, this.cyl, mat, new THREE.Vector3(top.x, gy + h / 2, top.z), w, h, w);
+      if (cap) this._put(g, this.sphere, cap, new THREE.Vector3(top.x, top.y + w * 0.4, top.z), w * 1.6, w * 1.2, w * 1.6);
+    }
+  }
+
   _put(g, geo, mat, p, sx, sy, sz, rotX = 0) {
     const m = new THREE.Mesh(geo, mat);
     m.position.copy(p);
@@ -183,6 +228,7 @@ export class BossScenery {
     this._funnel(g, b);
     this._scaffold(g, b);
     g.userData.boss = b;
+    g.userData.hero = this._hero(b);
     const fn = this[`_lm_${b.landmark.replace(/-/g, '_')}`];
     if (fn) fn.call(this, g, b, L, slope);
     return g;
@@ -360,18 +406,22 @@ export class BossScenery {
     const x0 = b.gap ? b.gap.x1 + 2 : b.knuckleX - 4;
     const x1 = b.landEndX + 6;
     const N = Math.max(8, Math.round((x1 - x0) / 4));
-    const L = [];
-    const R = [];
+    // The deck follows the snow across the run as well as down it (a few columns, not one chord:
+    // a chord across a dished landing floats above its middle and the rider sinks into it)
+    const COLS = 8;
+    const rows = [];
+    for (let c = 0; c <= COLS; c++) rows.push([]);
     const Lb = [];
     const Rb = [];
     for (let i = 0; i <= N; i++) {
       const s = b.lipS + x0 + ((x1 - x0) * i) / N;
-      L.push(t.toWorld(s, -half, 0.1));
-      R.push(t.toWorld(s, half, 0.1));
+      for (let c = 0; c <= COLS; c++) rows[c].push(t.toWorld(s, -half + (2 * half * c) / COLS, 0.06));
       Lb.push(t.toWorld(s, -half, -0.6));
       Rb.push(t.toWorld(s, half, -0.6));
     }
-    this._strip(g, L, R, this.mats.deck, (x1 - x0) / 8);
+    const L = rows[0];
+    const R = rows[COLS];
+    for (let c = 0; c < COLS; c++) this._strip(g, rows[c], rows[c + 1], this.mats.deck, (x1 - x0) / 8);
     this._strip(g, L, Lb, this.mats.deckSide);
     this._strip(g, R, Rb, this.mats.deckSide);
     // Over a gap the deck stands on a timber trestle: a fascia under its front edge and braced legs
@@ -428,15 +478,19 @@ export class BossScenery {
       const steps = Math.max(2, Math.round((z.s1 - z.s0) / 3));
       const pos = [];
       const idx = [];
+      const C = 8; // columns across, so the paint follows a dished landing like the deck
       for (let i = 0; i <= steps; i++) {
         const s = z.s0 + ((z.s1 - z.s0) * i) / steps;
-        for (const u of [-half, half]) {
-          const p = t.toWorld(s, u, 0.2);
+        for (let c = 0; c <= C; c++) {
+          const p = t.toWorld(s, -half + (2 * half * c) / C, 0.12);
           pos.push(p.x, p.y, p.z);
         }
         if (i < steps) {
-          const a = i * 2;
-          idx.push(a, a + 1, a + 3, a, a + 3, a + 2);
+          for (let c = 0; c < C; c++) {
+            const a = i * (C + 1) + c;
+            const d = a + C + 1;
+            idx.push(a, a + 1, d + 1, a, d + 1, d);
+          }
         }
       }
       const geo = new THREE.BufferGeometry();
@@ -461,13 +515,16 @@ export class BossScenery {
    * riders on the chairs. You see the towers over the kicker; on the kicker you see the line.
    */
   _lm_chairlift(g, b, L) {
-    const x = 34;
-    const tu = 22;
-    const top = 14;
+    // The haul rope sags to the hero height on the centreline: you skim the chairs' rope
+    const hero = this._hero(b);
+    const x = hero.x;
+    const tu = 32;
+    const low = hero.top + 3.6; // chairs hang 3.6 m under the rope: their seats are the hero top
+    const top = low + 26;
     for (const u of [-tu, tu]) {
       for (const du of [-1.1, 1.1]) this._post(g, L, x, u + du, top, 0.5, this.mats.steel);
       // lattice rungs
-      for (let y = top - 2; y > -30; y -= 3) {
+      for (let y = top - 2; y > -80; y -= 3) {
         const p = L(x, u, y);
         if (p.y < this.terrain.groundY(-p.z, u)) break;
         this._put(g, this.box, this.mats.steel, p, 2.4, 0.18, 0.18);
@@ -475,7 +532,7 @@ export class BossScenery {
       this._put(g, this.box, this.mats.steel, L(x + 1.2, u, top + 0.3), 1.0, 0.7, 5.2);
       this._put(g, this.box, this.mats.gold, L(x + 1.2, u, top + 1.0), 0.8, 0.5, 4.6);
     }
-    const rope = (u) => 1 + (top - 1) * (u / tu) ** 2;
+    const rope = (u) => low + (top - low) * (u / tu) ** 2;
     for (const dx of [-1.2, 3.6]) {
       const n = 16;
       for (let i = 0; i < n; i++) {
@@ -532,6 +589,20 @@ export class BossScenery {
         this._put(g, this.sphere, (u / 6.5) % 2 ? this.mats.rock : this.mats.rockDark, p, 4.5, 2.6, 3.5);
       }
     }
+    // The hero: a natural rock arch spanning the canyon, its crown just under your wheels
+    const hero = this._hero(b);
+    const hs = b.lipS + hero.x;
+    const crown = L(hero.x, 0, hero.top).y;
+    const floor = t.groundY(hs, 0);
+    const span = 34;
+    const H = crown - floor;
+    const hc = t.toWorld(hs, 0, 0);
+    const arch = this._put(g, this.torus, this.mats.rock, new THREE.Vector3(hc.x, floor, hc.z), span, H, 110);
+    arch.castShadow = false;
+    // Thicken the crown and the legs so it reads as rock, not a ring
+    this._put(g, this.box, this.mats.rockDark, new THREE.Vector3(hc.x, crown - 2.5, hc.z), 18, 5, 9);
+    for (const side of [-1, 1]) this._put(g, this.box, this.mats.rockDark, new THREE.Vector3(hc.x + side * span, floor + H * 0.35, hc.z), 9, H * 0.7, 10);
+    this._pylons(g, b, L, hero, 36, 30, 9, this.mats.rockDark, this.mats.rock);
     // MAKE IT line just past the far rim
     const far = t.toWorld(b.lipS + gap.x1 + 3, 0, 0.25);
     this._put(g, this.box, this.mats.chair, far, 26, 0.4, 1.4);
@@ -570,8 +641,12 @@ export class BossScenery {
   /** THE GIANT'S BOARD: Big Frost holds his snowboard out over the LEGEND zone, lined with boost pads. */
   _lm_big_frost_board(g, b, L, slope) {
     const Lz = b.zones.LEGEND;
-    const p = this.terrain.toWorld(Lz.s0 - 20, -26, 0);
-    this._frost(g, p, 3.2);
+    // Big Frost stands on the centreline, his gold cap the hero top: you clear his head
+    const hero = this._hero(b);
+    const p = this.terrain.toWorld(b.lipS + hero.x, 0, 0);
+    const capY = L(hero.x, 0, hero.top).y;
+    this._frost(g, p, Math.max(1, (capY - p.y) / 26.9));
+    this._pylons(g, b, L, hero, 30, 26, 6, this.mats.frost, this.mats.snow);
     const mid = (Lz.s0 + Lz.s1) / 2;
     const top = this.terrain.toWorld(mid, 0, 1.2);
     this._put(g, this.box, this.mats.gold, top, 9, 0.6, Lz.s1 - Lz.s0 + 8, slope * 0.6);
@@ -583,18 +658,29 @@ export class BossScenery {
 
   /** FREIGHT GAP: a freight train on a trestle crossing 40 m out, roof 2.5 m above the lip. */
   _lm_freight_bridge(g, b, L) {
-    const x = 40;
-    this._put(g, this.box, this.mats.steel, L(x, 0, -1.5), 80, 1, 5);
-    for (const u of [-30, -12, 12, 30]) this._post(g, L, x, u, -2, 1.6, this.mats.steel);
+    // A truss viaduct across the canyon; the train's roof is the hero top, right under you
+    const hero = this._hero(b);
+    const x = hero.x;
+    const roof = hero.top;
+    const deck = roof - 4.6;
+    this._put(g, this.box, this.mats.steel, L(x, 0, deck - 0.6), 120, 1.4, 6);
+    for (let u = -54; u <= 54; u += 12) this._post(g, L, x, u, deck - 1.2, 2.2, this.mats.steel);
+    for (const dz of [-3, 3]) for (let u = -54; u < 54; u += 12) {
+      const a = L(x + dz * 0.01, u, deck - 1.3);
+      const c = L(x + dz * 0.01, u + 12, deck - 9);
+      a.z += dz;
+      c.z += dz;
+      this._beam(g, a, c, 0.4, 0.4, this.mats.steel);
+    }
     // Signal gantries either side, tall enough to read over the kicker on the windup
     for (const u of [-14, 14]) {
-      this._post(g, L, x - 4, u, 11, 0.7, this.mats.steel);
-      this._put(g, this.sphere, this.mats.chair, L(x - 4, u, 11.5), 1.4, 1.4, 1.4);
+      this._post(g, L, x - 4, u, roof + 26, 1.2, this.mats.steel);
+      this._put(g, this.sphere, this.mats.chair, L(x - 4, u, roof + 26.5), 2.4, 2.4, 2.4);
     }
     for (let i = 0; i < 4; i++) {
       const u = -27 + i * 18;
-      this._put(g, this.box, this.mats.train, L(x, u, 0.5), 16, 3.5, 3.4);
-      this._put(g, this.box, this.mats.trainRoof, L(x, u, 2.4), 16, 0.3, 3.4);
+      this._put(g, this.box, this.mats.train, L(x, u, roof - 2.1), 16, 3.8, 3.4);
+      this._put(g, this.box, this.mats.trainRoof, L(x, u, roof - 0.1), 16, 0.3, 3.4);
     }
   }
 
@@ -645,7 +731,8 @@ export class BossScenery {
       if (!u.anim) continue;
       const b = u.boss;
       const ba = game.mode === 'air' ? game.bossAir : null;
-      if (ba && ba.boss && ba.boss.id === b.id && !u.fired && game.airT > (ba.T || 2) * 0.22) {
+      const due = u.fireX !== undefined ? game.s >= b.lipS + u.fireX : game.airT > (ba?.T || 2) * 0.22;
+      if (ba && ba.boss && ba.boss.id === b.id && !u.fired && due) {
         u.fired = true;
         u.showT = 0;
       }
@@ -728,25 +815,39 @@ export class BossScenery {
     const hw = BOSS_KICKER.width / 2;
     this._put(g, this.box, this.mats.roofDark, new THREE.Vector3(lip.x, lip.y - 1.2, lip.z - 1.2), hw * 2 + 6, 0.9, 3.5);
     for (const side of [-1, 1]) this._put(g, this.cone, this.mats.gold, new THREE.Vector3(lip.x + side * (hw + 3.4), lip.y - 0.2, lip.z - 1.2), 1.4, 2.6, 1.4);
-    // Three-tier pagoda in the dip past the lip, its top just under the lip line
-    const x = Math.max(24, b.knuckleX * 0.55);
-    const top = L(x, 0, -1.5).y;
+    // The hero: a five-tier pagoda on the centreline past the lip, its gold spire tip just under
+    // the ROOKIE path, so it stands over the lip on the run-in and slides under you in the air
+    const hero = this._hero(b);
+    const x = hero.x;
+    const top = L(x, 0, hero.top).y - 5;
     const gy = t.groundY(b.lipS + x, 0);
     const H = Math.max(10, top - gy);
     const c = t.toWorld(b.lipS + x, 0, 0);
-    for (let k = 0; k < 3; k++) {
-      const y0 = gy + (H * k) / 3;
-      const w = 16 - k * 4;
-      this._put(g, this.box, this.mats.vermilion, new THREE.Vector3(c.x, y0 + H / 6, c.z), w, H / 3 - 1.2, w);
-      const roof = this._put(g, this.cone, this.mats.roofDark, new THREE.Vector3(c.x, y0 + H / 3 - 0.6, c.z), (w + 7) * 1.42, 3.2, (w + 7) * 1.42);
+    const tiers = 5;
+    for (let k = 0; k < tiers; k++) {
+      const y0 = gy + (H * k) / tiers;
+      const w = 26 - k * 4;
+      this._put(g, this.box, this.mats.vermilion, new THREE.Vector3(c.x, y0 + H / (2 * tiers), c.z), w, H / tiers - 1.2, w);
+      const roof = this._put(g, this.cone, this.mats.roofDark, new THREE.Vector3(c.x, y0 + H / tiers - 0.6, c.z), (w + 7) * 1.42, 3.2, (w + 7) * 1.42);
       roof.rotation.y = Math.PI / 4;
     }
-    this._put(g, this.cyl, this.mats.gold, new THREE.Vector3(c.x, top + 1.5, c.z), 0.4, 4, 0.4);
+    this._put(g, this.cyl, this.mats.gold, new THREE.Vector3(c.x, top + 2.5, c.z), 0.6, 5, 0.6);
+    for (let k = 0; k < 4; k++) this._put(g, this.torus, this.mats.gold, new THREE.Vector3(c.x, top + 1 + k * 1.1, c.z), 0.9, 0.9, 0.9, Math.PI / 2);
     // Cherry trees around it
     for (const [dx, du] of [[-10, -22], [6, 24], [18, -28], [-4, 30], [26, 18]]) {
       const p = t.toWorld(b.lipS + x + dx, du, 0);
       this._put(g, this.cyl, this.mats.trunk, new THREE.Vector3(p.x, p.y + 2.5, p.z), 0.7, 5, 0.7);
       this._put(g, this.sphere, this.mats.blossom, new THREE.Vector3(p.x, p.y + 6.5, p.z), 8, 6, 8);
+    }
+    // A giant torii straddles the flight right over the pagoda: you fly through it, spire under
+    // you and its beam over your head (its posts and beam read over the kicker from the run-in)
+    {
+      const beamY = hero.top + HERO_CLEAR + 14;
+      this._pylons(g, b, L, hero, 24, beamY - hero.top + 2, 2.6, this.mats.vermilion);
+      this._put(g, this.box, this.mats.roofDark, L(x, 0, beamY + 2.4), 62, 1.8, 3.4);
+      this._put(g, this.box, this.mats.vermilion, L(x, 0, beamY + 0.8), 58, 1.4, 2.8);
+      this._put(g, this.box, this.mats.vermilion, L(x, 0, beamY - 3.5), 52, 1.0, 1.8);
+      for (const side of [-1, 1]) this._put(g, this.sphere, this.mats.lantern, L(x, side * 14, beamY - 6.5), 2.2, 3, 2.2);
     }
     this._volcanoHorizon(g, b, 1);
   }
@@ -765,8 +866,17 @@ export class BossScenery {
     // Shoreline boulders and pines on the rims
     for (const x of [gap.x0 - 2, gap.x1 + 2]) for (let u = -30; u <= 30; u += 10) this._put(g, this.sphere, this.mats.rockDark, t.toWorld(b.lipS + x, u, 0.8), 4, 2.4, 3.5);
     // The shark: built nose-up, hidden under the ice until the moment
-    const xa = Math.min(gap.floor1 - 4, Math.max(gap.floor0 + 4, this._apexX(b)));
-    const apexY = L(xa, 0, b.zones.LEGEND.apex).y;
+    const hero = this._hero(b);
+    const xa = Math.min(gap.floor1 - 4, Math.max(gap.floor0 + 4, hero.x));
+    const apexY = L(xa, 0, hero.top).y;
+    // Two ice towers either side of the breach point frame it from the run-in
+    for (const side of [-1, 1]) {
+      const p = t.toWorld(b.lipS + xa, side * 26, 0);
+      const fy = t.groundY(b.lipS + xa, side * 26);
+      const h = apexY + 30 - fy;
+      const m = this._put(g, this.cone, this.mats.ice, new THREE.Vector3(p.x, fy + h / 2, p.z), 14, h, 12);
+      m.rotation.y = side * 0.4;
+    }
     const sh = new THREE.Group();
     const S = 1.25;
     const put = (geo, mat, x, y, z, sx, sy, sz, rx = 0) => {
@@ -799,8 +909,9 @@ export class BossScenery {
       const a = (i / 10) * Math.PI * 2;
       slabs.push({ m, vx: Math.cos(a) * (8 + (i % 4) * 3), vz: Math.sin(a) * (8 + (i % 3) * 3), vy: 14 + (i % 5) * 3 });
     }
-    const peakY = apexY - 7 - 17 * S; // nose a few metres under the LEGEND line
+    const peakY = apexY - 17 * S; // jaws at the hero top, right under the rider
     const hideY = floorY - 30;
+    g.userData.fireX = xa - 34; // rises as you close in, jaws open as you pass over
     g.userData.anim = (u, game, dt) => {
       fin.position.z = c.z + Math.sin(u.clock * 0.6) * len * 0.3;
       const T = u.showT;
@@ -826,10 +937,12 @@ export class BossScenery {
   /** THE DROP: you come in behind the main stage, fly over its roof and the crowd, and land through the crowd. */
   _lm_festival_stage(g, b, L) {
     const t = this.terrain;
-    const x0 = 10;
+    // The stage roof is the hero: you fly off the back of the stage and skim its roof
+    const hero = this._hero(b);
     const depth = 26;
-    const xm = x0 + depth / 2;
-    const roofY = L(xm, 0, -3).y;
+    const xm = Math.max(hero.x, depth / 2 + 6);
+    const x0 = xm - depth / 2;
+    const roofY = L(xm, 0, hero.top).y;
     const c = t.toWorld(b.lipS + xm, 0, 0);
     const gy = t.groundY(b.lipS + xm, 0);
     const H = Math.max(10, roofY - gy);
@@ -845,6 +958,8 @@ export class BossScenery {
       }
       for (let k = 0; k < 4; k++) this._put(g, this.box, this.mats.speaker, new THREE.Vector3(c.x + side * (W / 2 + 5), gy + 2 + k * 3.6, c.z - depth / 2 + 3), 4.5, 3.4, 4);
     }
+    // Lighting towers either side of the stage, well above the roof: the stage's silhouette
+    this._pylons(g, b, L, hero, W / 2 + 8, 26, 2.4, this.mats.scaffold, this.mats.screen);
     // Lasers fanning up from the stage front (they sweep), pyro posts along the front
     const lasers = [];
     for (let i = 0; i < 10; i++) {
@@ -913,8 +1028,10 @@ export class BossScenery {
     const gap = b.gap;
     if (!gap) return;
     const t = this.terrain;
-    const xa = Math.min(gap.x1 - 14, Math.max(gap.x0 + 14, this._apexX(b) * 0.7));
-    const deckY = L(xa, 0, -15).y;
+    const hero = this._hero(b);
+    const xa = hero.x;
+    const nest = L(xa, 0, hero.top).y; // the main mast's crow's nest: the hero top
+    const deckY = nest - 30;
     const c = t.toWorld(b.lipS + xa, 0, 0);
     const len = 76;
     // Hull across the line (along u), deck, bow, stern castle
@@ -923,10 +1040,11 @@ export class BossScenery {
     const bow = this._put(g, this.cone, this.mats.hull, new THREE.Vector3(c.x + len / 2 + 6, deckY - 6, c.z), 16, 14, 14);
     bow.rotation.z = -Math.PI / 2;
     this._put(g, this.box, this.mats.hull, new THREE.Vector3(c.x - len / 2 + 6, deckY + 4, c.z), 12, 8, 16);
-    // Masts: the line passes between the two main masts, 12 m apart; tops 6 m above the lip
-    for (const u of [-6, 6, -24, 24]) {
-      const tall = Math.abs(u) < 10;
-      const topY = L(xa, u, tall ? 6 : 0).y;
+    // Masts: the main mast on the centreline, its crow's nest right under you; fore and mizzen
+    // masts either side stand taller, so you thread between them over the nest
+    this._put(g, this.cyl, this.mats.wood, new THREE.Vector3(c.x, nest - 1.4, c.z), 4, 1.6, 4);
+    for (const u of [0, -22, 22]) {
+      const topY = u === 0 ? nest - 2 : nest + 24;
       const p = new THREE.Vector3(c.x + u, (deckY + topY) / 2, c.z);
       this._put(g, this.cyl, this.mats.wood, p, 0.9, topY - deckY, 0.9);
       for (const k of [0.45, 0.75]) {
@@ -1023,6 +1141,15 @@ export class BossScenery {
       }
     }
     // The eruption: a lava fountain beside the line that climbs past you
+    const hero = this._hero(b);
+    const hp = t.toWorld(b.lipS + hero.x, 0, 0);
+    const hFloor = t.groundY(b.lipS + hero.x, 0);
+    // A lava plug on the centreline: a black spire of rock whose glowing tip is the hero top
+    const plugTop = L(hero.x, 0, hero.top).y;
+    this._put(g, this.coneR, this.mats.ash, new THREE.Vector3(hp.x, (hFloor + plugTop) / 2, hp.z), 22, plugTop - hFloor, 22);
+    this._put(g, this.sphere, this.mats.lava, new THREE.Vector3(hp.x, plugTop - 1, hp.z), 4, 3, 4);
+    // Twin fire columns either side of the plug, roaring above the flight from the run-in on
+    this._pylons(g, b, L, hero, 30, 32, 5, this.mats.flame, this.mats.lava);
     const fount = this._put(g, this.coneR, this.mats.lava, new THREE.Vector3(c.x + 26, floorY, c.z - 10), 10, 0.01, 10);
     fount.rotation.x = Math.PI;
     fount.castShadow = false;

@@ -76,13 +76,13 @@ function builtBossDoc(t, design) {
       const L = b.zones.LEGEND;
       const zones = {};
       for (const tier of b.tierNames) zones[tier] = { s0: b.zones[tier].s0, s1: b.zones[tier].s1, dropM: Math.round(b.zones[tier].drop * 10) / 10 };
-      const shift = d.lipS != null ? b.lipS - d.lipS : 0;
       jumps.push({
         ...d, n: b.n, id: d.id || `boss${b.n}`, name: b.name, finale: b.finale,
         border: d.border || b.biomeId, kind: d.kind || 'kicker', over: d.over || '',
         windupStartS: b.windupS, lipS: b.lipS, runoutEndS: b.exitS,
         apexS: b.lipS + L.x * 0.5, apexHeightM: L.apex, zones,
-        landmark: d.landmark && d.landmark.s != null ? { ...d.landmark, s: d.landmark.s + shift } : d.landmark || null,
+        // The built jumps draw their real landmark (BossScenery): no design-doc placeholder
+        landmark: null,
         landS: top.s1,
       });
     }

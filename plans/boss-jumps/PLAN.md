@@ -480,6 +480,39 @@ to build meter and combo. After the landing the next biome's features start stra
     tighter line (7.5).
 12. **ERUPTION** (The Summit, the finale). See 4.3.
 
+### 4.6 The hero rule: what you jump over (measured from Descenders, 2026-11-30)
+
+Measured frame by frame from the Descenders boss jump video (Highlands bridge, Forest lookout
+tower, Canyon ravine, Peaks monolith, Volcano, Desert pyramid, Jungle spire, Favela statue,
+Glacier wall):
+
+1. **One hero landmark, dead centre on the line.** Either the landmark is the kicker itself
+   (pyramid, volcano cone, monolith, rock spire) or it sits right past the lip between the lip and
+   the landing (viaduct, lookout tower, Christ statue, ice wall). Never off to the side.
+2. **Its top is just under your wheels.** You clear the bridge, the tower roof and the statue's
+   head by about 1 to 3 m. The near miss is the feeling.
+3. **It reads from the whole run-in.** 4 to 6 s of straight run-in, and the landmark (or what
+   frames it) stands above and around the ramp the whole time. Their run-in is about 80 to 120 m;
+   ours is 250 to 330 m at our speeds, so ours must be about 3x bigger to read the same.
+4. **In the air the camera is high behind you looking down**, so the landmark slides under you,
+   and the landing deck is right behind it.
+
+How we build it (`BossScenery._hero`, `_pylons`):
+
+- Hero x: 35 % of the way to the ROOKIE zone (22 to 70 m past the lip; inside the gap on gap
+  jumps). Hero top: 3.5 m (`HERO_CLEAR`) under the ROOKIE flight path, the sim's own float solve
+  at the biome's design speed, so every tier clears it and ROOKIE skims it.
+- Hero frame: a pair of themed pieces either side of the flight at the hero, 25 to 30 m above
+  its top (lift towers, rock spires, a giant torii, ice towers, signal gantries, lighting towers,
+  masts, fire columns), so it reads over the kicker from the top of the run-in.
+- The boss chase camera rises 9 m and looks down 12 m in the air.
+- Per jump: LIFT GAP the chairs' rope; CANYON GAP a rock arch; TORII RUN a five-tier pagoda's
+  spire with a giant torii over it; BREACH the shark's jaws between two ice towers; FREIGHT GAP the
+  train roof on a truss viaduct; THE DROP the stage roof; THE GIANT'S BOARD Big Frost's head;
+  BROADSIDE the galleon's crow's nest between taller masts; ERUPTION a lava plug between fire columns.
+- The tower kicker always launches from its lip: a pop on its upper half is held for the lip
+  (an early pop used to fly you out through the rest of the ramp).
+
 ## 5. Anatomy of one boss jump (timeline)
 
 Times are relative to the lip, at the home vehicle's design speed.
