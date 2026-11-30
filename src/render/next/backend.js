@@ -23,6 +23,7 @@
 import * as THREE from 'three';
 import { AutoScaler, pickInitialTier, TIERS } from './core/quality.js';
 import { BudgetCounters, createBudgetOverlay } from './core/budget.js';
+import { createPerfLog } from './core/perflog.js';
 import { updateAtmosphereFrame } from './core/atmosphere.js';
 import { adoptTree, precompile } from './core/materials.js';
 import { settle, wantBiomes, runJobs, jobStats, pendingAssets, queuedJobs, biomeStreamState } from './core/assets.js';
@@ -78,7 +79,22 @@ export function createBackend({ canvas, isMobile }) {
 
   const budget = params.get('debug') === 'budget' || window.__apexBudget ? new BudgetCounters() : null;
   const overlay = params.get('debug') === 'budget' ? createBudgetOverlay() : null;
-  const perf = params.get('perf') === '1' ? createPerfOverlay() : null;
+  const overlayPerf = params.get('perf') === '1' ? createPerfOverlay() : null;
+  const log = params.get('log') === '1' ? createPerfLog(renderer, scaler) : null;
+  // one sink for both: ?perf=1 shows the numbers, ?log=1 records them
+  const perf =
+    overlayPerf || log
+      ? {
+          work(ms) {
+            if (overlayPerf) overlayPerf.work(ms);
+            if (log) log.work(ms);
+          },
+          frame(now, submitMs, info, sc) {
+            if (overlayPerf) overlayPerf.frame(now, submitMs, info, sc);
+            if (log) log.frame(now, submitMs, info);
+          },
+        }
+      : null;
 
   let terrainView = null;
   let course = null;
