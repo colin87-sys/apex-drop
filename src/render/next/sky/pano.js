@@ -20,7 +20,7 @@ import * as THREE from 'three';
 import { loadTexture, onBiomeAssets, sliceJob } from '../core/assets.js';
 
 export const PANO_AZ = [-105, 105];
-export const PANO_EL = [-10, 12];
+export const PANO_EL = [-8, 20];
 const BIOMES = ['alpine', 'canyon', 'chasm', 'sunset'];
 
 let blank = null;

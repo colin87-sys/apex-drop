@@ -159,6 +159,11 @@ export class NextSky {
     U.uCloudShade.value.copy(c.cloudShade);
     U.uCloudDeep.value.copy(c.cloudDeep);
     U.uCloudRim.value.copy(c.cloudRim);
+    const cC = (Math.PI * 2) / Math.max(1, Math.round(n.cirrusCells));
+    U.uCirrus.value.set(n.cirrusEl * DEG, n.cirrusSpread * DEG, cC, n.cirrusCover);
+    U.uCirrus2.value.set(n.cirrusLength, n.cirrusThick * DEG, n.cirrusSlant * DEG, n.cirrusOpacity);
+    U.uCirrusTop.value.copy(c.cirrusTop);
+    U.uCirrusUnder.value.copy(c.cirrusUnder);
     U.uCloudFx.value.set(n.cloudTopBias, n.cloudRimAmount, n.cloudSoft, n.cloudToon);
     U.uCloudFx2.value.set(n.cloudFront, n.cloudHiThreshold, n.cloudHalftone, n.cloudTerminator);
     U.uInk.value.copy(c.inkColor);
@@ -178,6 +183,7 @@ export class NextSky {
     U.uSunDiscCol.value.copy(c.sunDiscColor);
     U.uSunDiscShade.value.copy(c.sunDiscShade);
     U.uSunGlowCol.value.copy(c.sunGlow);
+    U.uBrush.value.set(n.skyBrush, n.skyBrushX, n.skyBrushY, 0);
     U.uPanoFx.value.set(U.uPanoFx.value.x, n.panoGain, n.panoHaze, n.panoHazeHeight);
     U.uPanoMist.value.set(n.panoMistTop, n.panoMistSoft, n.panoMistAmount, n.panoAmount * this._farVis);
     U.uPanoMistCol.value.copy(c.panoMist);
