@@ -278,7 +278,7 @@ export const CRATER = { Ra: null, Rw: 62, side: 75, slope: 0.62, corridor: 17.5 
  * the lip (the kicker climbs its flank) and its far rim at the landing (you land on its far flank).
  * Either side of the flight the rim stands CRATER.side metres over the lip. The riding corridor
  * is cut out down to the ground (the kicker and the course run through notches), so it never
- * covers the track or the flight. One mesh, vertex coloured, plus a lava band under the rim.
+ * covers the track or the flight. One mesh, plus a lava band under the rim.
  */
 export function craterCone(g, b, xm, floorY) {
   const t = this.terrain;
@@ -310,9 +310,7 @@ export function craterCone(g, b, xm, floorY) {
   const NA = 160;
   const RHO = [0.62, 0.72, 0.8, 0.87, 0.92, 0.96, 0.99, 1.0, 1.02, 1.06, 1.12, 1.2, 1.32, 1.48, 1.7, 2.0, 2.4, 2.9, 3.5, 4.3, 5.3, 6.6];
   const pos = [];
-  const col = [];
   const idx = [];
-  const c = new THREE.Color();
   for (let i = 0; i <= NA; i++) {
     const th = -Math.PI + (2 * Math.PI * i) / NA;
     const ry = rimY(th);
@@ -339,11 +337,6 @@ export function craterCone(g, b, xm, floorY) {
       }
       const p = t.toWorld(s, w, 0);
       pos.push(p.x, y, p.z);
-      // black basalt, warmer and lit from below near the rim inside
-      const glow = rho <= 1 ? sm(0.8, 0.98, rho) * 0.5 : 0;
-      const n = 0.5 + 0.5 * Math.sin(th * 23.1 + rho * 9.7);
-      c.setRGB(0.07 + 0.03 * n + glow * 0.55, 0.06 + 0.02 * n + glow * 0.16, 0.065 + 0.02 * n);
-      col.push(c.r, c.g, c.b);
     }
   }
   const NR = RHO.length;
@@ -355,12 +348,12 @@ export function craterCone(g, b, xm, floorY) {
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
   const cone = new THREE.Mesh(geo, CONE_MAT);
   cone.name = 'volcano-cone';
+  cone.userData.dynamic = true; // its own draw (the bake drops vertex colours)
   cone.receiveShadow = true;
   g.add(cone);
   // a glowing lava band just under the rim, inside, either side of the flight
@@ -382,5 +375,6 @@ export function craterCone(g, b, xm, floorY) {
   g.userData.crater = { cs, Ra, Rw, lipTop, sideTop: lipTop + CRATER.side };
 }
 
-const CONE_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
+// no fog: it stands as a black silhouette against the sunset sky, like the Descenders volcano
+const CONE_MAT = new THREE.MeshStandardMaterial({ color: 0x18151a, roughness: 0.95, side: THREE.DoubleSide, fog: false });
 CONE_MAT.userData.shared = true;
