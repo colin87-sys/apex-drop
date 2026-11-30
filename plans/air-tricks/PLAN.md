@@ -542,16 +542,18 @@ A first playable version is on this branch so the rules can be felt on a phone b
   `DOUBLE BACKFLIP`).
 - Stomp only once the trick is spotted or in a straight air, and it no longer rewrites the rotation. Air taps don't
   queue an ollie for the landing. Sideways air control is 35% while rotating.
-- Touch: at takeoff (`controls.reanchorStick()`) a sideways flick made in the last 180 ms before the lip is kept as
+- Touch: at takeoff (`controls.reanchorStick()`) a sideways flick (22 px+) made in the last 250 ms before the lip is kept as
   the trick (`prewind`); a resting or slowly carving thumb is re-centred once; only an upward jump swipe is followed
   for 90 ms so its tail can't commit a backflip. Found by a headless playtest with synthetic touch swipes on real
-  kickers: the earlier 80 ms follow swallowed swipes that started at or just before the lip.
+  kickers: the earlier 80 ms follow swallowed swipes that started at or just before the lip. The controller also
+  tells the sim it re-centred (`recentred`), which counts as the pass through centre, so a swipe still moving
+  through the lip is no longer refused as `no-neutral`.
 - Small airs are forgiving: flips need 1.15 s of predicted air (medium kickers and up), so a stray up or down push
   on an ollie, bump or roller does nothing and the rider lands level.
 - Renderer: one quaternion about the rider's middle; compact pose while rotating and open-up pose once spotted (visible
   on the toy riders; the modular riders are rigid meshes). A live count under the rider (`360`, `540 MAX`) and the
   grade after landing; audio tick per unit, a spot chime, and a perfect sting.
-- Tests: `tests/airTrick.test.mjs` (14). The bots legacy hash test confirms `?air=1` is unchanged.
+- Tests: `tests/airTrick.test.mjs` (15). The bots legacy hash test confirms `?air=1` is unchanged.
 
 **Not in the trial yet:** tuck / open-up shaping, Pro mode, bike set-trick clips, wingsuit barrel rolls, lip carry,
 PR #7's position grade, bots doing tricks and the net descriptor (remote riders and bots still show the old air

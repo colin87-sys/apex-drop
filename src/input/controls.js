@@ -203,7 +203,7 @@ export class InputController {
       this.lastY = e.clientY;
       const tNow = performance.now();
       this.moveHist.push([tNow, e.clientX, e.clientY]);
-      while (this.moveHist.length > 2 && tNow - this.moveHist[1][0] > 260) this.moveHist.shift();
+      while (this.moveHist.length > 2 && tNow - this.moveHist[1][0] > 320) this.moveHist.shift();
       // Air tricks v2: for a moment after takeoff the anchor follows the thumb, so the tail of the jump swipe
       // (or of a carve into the lip) can't commit a flip or spin by accident
       if (performance.now() < this.reanchorUntil) {
@@ -296,7 +296,7 @@ export class InputController {
 
   /**
    * Air tricks v2, called at takeoff (and on a mid-air vehicle swap with takeoff=false). Three cases:
-   * - A sideways flick in the last moment before the lip (22 px+ inside 180 ms): that is the trick, so the stick
+   * - A sideways flick in the last moment before the lip (22 px+ inside 250 ms): that is the trick, so the stick
    *   keeps reading it and the sim is told it was a fresh push (prewind). Thumbs start the swipe as they hit the lip.
    * - An upward flick (the jump swipe): re-centre, and keep following the thumb while that swipe finishes, so its
    *   tail can't commit a backflip by accident.
@@ -312,10 +312,10 @@ export class InputController {
       this.dbg.lastTakeoff = 'no thumb down';
       return;
     }
-    // Net thumb travel over the last 180 ms (from where the thumb was 180 ms ago)
+    // Net thumb travel over the last 250 ms (from where the thumb was 250 ms ago)
     let from = this.moveHist[0] || null;
     for (const p of this.moveHist) {
-      if (now - p[0] >= 180) from = p;
+      if (now - p[0] >= 250) from = p;
       else break;
     }
     const dx = from ? this.lastX - from[1] : 0;
