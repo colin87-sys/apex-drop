@@ -9,6 +9,7 @@ import { Part } from '../src/render/next/course/part.js';
 import { MergedLayer } from '../src/render/next/course/layer.js';
 import * as F from '../src/render/next/course/features.js';
 import { makeItemGeometries } from '../src/render/next/course/dynamic.js';
+import { FLANK_PIECES } from '../src/render/next/course/flank.js';
 
 const newParts = () => ({ lit: new Part(), decal: new Part(), glow: new Part(), label: new Part(true) });
 
@@ -186,9 +187,9 @@ test('NextCourse streams a whole lap: spawns, flashes and prunes with bounded la
     maxTris = Math.max(maxTris, tris);
     // every entity the sim lists is alive in the layers, nothing else (plus the record arch)
     const flanks = new Set();
-    for (const fk of course.forks) for (let p = 0; p < 4; p++) flanks.add(-(fk.id * 8 + p + 10));
+    for (const fk of course.forks) for (let p = 0; p < FLANK_PIECES; p++) flanks.add(-(fk.id * 8 + p + 10));
     const ids = new Set([...course.features, ...course.chasmLaunchers, ...course.zoneGates, ...course.miniKickers, ...course.pads, ...course.slalomGates].map((x) => x.id));
-    for (const se of course.skyEvents) if (se.kind === 'needle') ids.add(se.id);
+    for (const se of course.skyEvents) if (se.kind === 'needle' || se.kind === 'target') ids.add(se.id);
     let nFlank = 0;
     for (const id of nc.entities.keys()) {
       if (flanks.has(id)) nFlank++;
@@ -196,7 +197,7 @@ test('NextCourse streams a whole lap: spawns, flashes and prunes with bounded la
     }
     assert.equal(nc.entities.size - (nc.entities.has(-1) ? 1 : 0) - nFlank, ids.size);
   }
-  assert.ok(maxTris < 40000, `course triangles peak ${maxTris}`);
+  assert.ok(maxTris < 60000, `course triangles peak ${maxTris}`); // budget: 120k (budgets.json)
   assert.ok(nc.entities.has(-1), 'record arch at 640 m');
 });
 
