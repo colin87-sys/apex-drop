@@ -1,30 +1,32 @@
 // APEX DROP next — the sky-dome shader (owned by WS1). Street-graffiti cel style.
 //
 // One draw per frame: a camera-centred sphere at the far plane. Paints, in linear HDR:
-//   - a deep saturated per-biome gradient (shared apexSkyBase, also the fog colour),
-//   - god-ray WEDGES fanning from the sun (hard-edged alternating light wedges of random width
-//     and length, drawn in the dome: no extra pass), behind the clouds and faintly over them,
-//   - big SCULPTED CUMULUS in two bands (A far/low, B near/huge): each cloud is a stack of 10 round
-//     puffs (a front base row, a middle row, a crown) plus an optional wind-streaked base sheet.
-//     Hard cel bands (cream highlight / gold lit / violet shade), a halftone dot screen across the
-//     terminator and in the shade, heavy ink on the silhouette (heavier on the shaded underside),
-//     thinner ink where a front puff overlaps the puff behind it, a hard rim on the sun side,
-//   - the baked far ranges (sky/pano.js: cel-shaded jagged layers with ink and halftone),
+//   - a deep saturated per-biome gradient (shared apexSkyBase, also the fog colour) with a faint
+//     brushed-paint streak texture (one noise tap, uBrush),
+//   - god-ray SHAFTS from the sun: solid hot gold near the disc, farther out they only lighten
+//     the sky in its own hue (no gold-over-blue greying); drawn behind the clouds and ranges,
+//   - swept CIRRUS brushstrokes (pointed both ends, lit leading edge, companion stroke),
+//   - billowing CUMULUS in two bands (A far/low or a horizon bank, B near/huge): lobes of many
+//     sizes (skirt billows, shoulders, crown) on a flattish wavy base; per-lobe cel terminators on
+//     the upper body, one shaded mass underneath; warm-to-cool shade; two-scale graded halftone;
+//     broken, tapered ink (heavy under, none on lit tops); hard rim on the sun side,
+//   - the baked far ranges (sky/pano.js: cel-shaded jagged layers with ink, halftone, gold crests),
 //   - below the horizon, a cloud sea in 3 receding rows of inked puffs,
-//   - the sun: a hard disc (hot core for the post's sun tap, display-referred rim colour, a
-//     halftone lower half) with a flat halo and a ring of halftone dots,
+//   - the sun: a solid blown-out disc (hot core in the disc colour for the post's sun tap, an
+//     optional halftone lower half), an exponential gold halo and optional halftone corona,
 //   - across a biome border, the WS11 weather-front veil (uFront) toward the horizon haze.
 // Halftone dots are anchored to the dome (azimuth / elevation), not the screen, so they do not
 // swim when the camera turns; the cell size is set from the camera FOV and the viewport height
 // (sky/index.js, quantised) so dots stay a few pixels wide. Everything is an analytic signed
 // distance: no texture taps except the far-range strip.
 // Defines: SKY_ENV (environment-map capture: no disc, no clouds, no rays), SKY_LQ (medium/low
-// tier: the far cloud band and the farthest sea row are skipped, 6 puffs per cloud instead of 10).
+// tier: the far cloud band and the farthest sea row are skipped, 9 lobes per cloud instead of 15).
 
 import * as THREE from 'three';
 import { atmosphere } from '../core/atmosphere.js';
 import { AERIAL_SKY_PARS } from './aerial.js';
 import { PANO_GLSL, makePanoUniforms } from './pano.js';
+import { getSkyNoise } from './noise.js';
 
 /** Sky-specific uniforms (not shared with other materials). One object shared by all domes. */
 export function makeSkyUniforms() {
@@ -77,6 +79,9 @@ export function makeSkyUniforms() {
     uSunDiscShade: col(),
     uSunGlowCol: { value: new THREE.Color(1, 0.8, 0.5) },
     ...makePanoUniforms(),
+    // brushed-paint texture over the gradient: x amount, y horizontal scale, z vertical scale
+    uBrush: v4(0, 3, 14, 0),
+    uNoise: { value: getSkyNoise() },
     uEnvBelow: col(), // env capture: lower hemisphere (ground bounce)
     // WS11 weather front veil (core/transition.js): x amount at the horizon, y amount overhead,
     // z sin(elevation) where it reaches the overhead amount. Toward the dome's own horizon haze.
@@ -145,16 +150,13 @@ uniform vec3 uSunDiscShade;
 uniform vec3 uSunGlowCol;
 uniform vec3 uEnvBelow;
 uniform vec4 uFront;
+uniform vec4 uBrush;
+uniform sampler2D uNoise;
 varying vec3 vDir;
 ${PANO_GLSL}
 
 const float PI = 3.14159265;
 const float TAU = 6.2831853;
-#ifdef SKY_LQ
-const int NPUFF = 6;
-#else
-const int NPUFF = 10;
-#endif
 
 float hsh(float n) { return fract(sin(n * 91.3458 + 17.137) * 47453.5453); }
 float smin(float a, float b, float k) {
@@ -180,39 +182,49 @@ float paintLight(vec3 n3, vec3 L) {
 }
 
 // Cel colour of a cloud surface: t = light term, g = halftone coords, aa = pixel in cells,
-// low = 0 top .. 1 bottom of the cloud. A painted lit gradient (gold at the terminator to cream
-// with a hard highlight step), lilac shade deepening to blue-violet toward the underside, and a
-// GRADED halftone: dots grow continuously from nothing on the lit side of the terminator to
-// merged dots in the core of the shade (dense in shadow, fading toward the light).
-vec3 celCloud(float t, vec2 g, float aa, float low, out float litOut) {
+// low = 0 top .. 1 bottom of the cloud, sunNear = closeness to the sun. A painted lit gradient
+// (hot gold at the terminator to cream with a hard highlight step), a WARM-TO-COOL shade (peach-
+// lilac bounce just under the terminator, lilac, then blue-violet toward the underside), and a
+// TWO-SCALE GRADED halftone: fine dots grow from nothing just on the lit side of the terminator,
+// and a coarser screen takes over in the core shadow and the underside where the dots merge.
+vec3 celCloud(float t, vec2 g, float aa, float low, float sunNear, out float litOut) {
   float tw = uCloudFx.w;
   float th = uCloudFx2.w;
   float lit = smoothstep(th - tw, th + tw, t);
   float hiS = smoothstep(uCloudFx2.y - tw, uCloudFx2.y + tw, t);
   float grad = smoothstep(th, uCloudFx2.y + 0.25, t);
-  vec3 litC = mix(uCloudLit, uCloudHi, max(hiS, grad * 0.5));
-  vec3 shC = mix(uCloudShade, mix(uCloudShade, uCloudDeep, 0.55), low);
+  vec3 litC = mix(uCloudLit, uCloudHi, max(hiS, grad * 0.55));
+  litC = mix(litC, uCloudHi, sunNear * 0.5);
+  float deep = clamp(smoothstep(th - 0.05, th - 0.75, t) * 0.6 + low * 0.7, 0.0, 1.0);
+  vec3 warmSh = mix(uCloudShade, uCloudLit, 0.32);
+  vec3 shC = mix(warmSh, uCloudShade, smoothstep(th - 0.02, th - 0.3, t));
+  shC = mix(shC, mix(uCloudShade, uCloudDeep, 0.6), deep * deep);
   vec3 c = mix(shC, litC, lit);
-  float dens = smoothstep(th + 0.3, th - 0.7, t);
-  dens = dens * dens * (0.6 + 0.4 * low) * uCloudFx2.z;
-  vec3 dotC = mix(uCloudShade, uCloudDeep, 1.0 - lit * 0.7);
-  c = mix(c, dotC, apexDots(g, dens, aa));
+  float densF = smoothstep(th + 0.22, th - 0.45, t) * (1.0 - deep) * uCloudFx2.z * 0.75;
+  float densC = smoothstep(0.25, 1.0, deep) * uCloudFx2.z;
+  float dF = apexDots(g, densF, aa);
+  float dC = apexDots(g * 0.62 + 0.31, densC, aa * 0.62);
+  vec3 dotC = mix(uCloudShade, uCloudDeep, 0.55 + 0.45 * (1.0 - lit));
+  c = mix(c, dotC, max(dF * (1.0 - lit * 0.4), dC));
   litOut = lit;
   return c;
 }
 
 // One band of towering cumulus. az/el in radians, px = pixel angle, sunNear = closeness of the
-// pixel to the sun (0..1, backlit silver lining). Each cloud is a cauliflower: a core body, a
-// row of big lobes along its upper arc, a crown of smaller lobes on top and squashed lobes along
-// the base, all smooth-unioned. Shading normals blend the lobes softly (painted volumes, no
-// seams); ink only on the outer silhouette, heavy on the shaded underside, thin on the lit tops.
-// Returns premultiplied colour + alpha.
+// pixel to the sun (0..1, backlit silver lining). Each cloud is a BILLOWING cauliflower built
+// from lobes of many sizes: big skirt billows low on the flanks, shoulder lobes along the upper
+// arc and small crown lobes riding on top, all irregularly placed per cloud and smooth-unioned,
+// then cut by a gently wavy, flattish base. The first lobe (front to back) that holds a pixel
+// owns its shading normal, so the cel terminator follows every billow; toward the underside the
+// normals fade into one cloud-wide normal, so the base is one shaded mass (no row of lens
+// shapes). Ink only on the outer silhouette, heavy and broken on the shaded underside, thinning
+// to nothing on the lit tops. Returns premultiplied colour + alpha.
 vec4 cloudBand(float az, float el, float px, vec4 B, vec4 B2, float seed, vec3 hz, vec2 g, float aa, float inkScale, float sunNear) {
   float cw = B.z;
   float hwMax = cw * B2.y;
   float tower = uCloudShape.x;
   float Hmax = 0.75 + 0.6 * tower * 1.4 + 0.5;
-  if (el < B.x - B.y * 0.5 - hwMax * 0.4 * B2.x || el > B.x + B.y * 0.5 + hwMax * Hmax * B2.x) return vec4(0.0);
+  if (el < B.x - B.y * 0.5 - hwMax * 0.3 * B2.x || el > B.x + B.y * 0.5 + hwMax * Hmax * B2.x) return vec4(0.0);
   float f = az / cw;
   float k0 = floor(f);
   float k1 = k0 + (fract(f) < 0.5 ? -1.0 : 1.0);
@@ -220,6 +232,8 @@ vec4 cloudBand(float az, float el, float px, vec4 B, vec4 B2, float seed, vec3 h
   vec3 bn = vec3(0.0, 0.0, 1.0);
   float bAz = 0.0;
   float bLow = 0.0;
+  float bAng = 0.0;
+  float bS = 0.0;
   for (int j = 0; j < 2; j++) {
     float k = j == 0 ? k0 : k1;
     float s = mod(k, floor(TAU / cw + 0.5)) * 1.618 + seed;
@@ -230,10 +244,11 @@ vec4 cloudBand(float az, float el, float px, vec4 B, vec4 B2, float seed, vec3 h
     float tw = tower * (0.6 + 0.8 * hsh(s + 4.4));
     float H = 0.75 + 0.6 * tw; // cloud height in half widths
     vec2 q = vec2(wrapA(az - cAz) * cos(el), (el - baseEl) / B2.x) / hw;
-    if (abs(q.x) > 1.3 || q.y > H + 0.5 || q.y < -0.4) continue;
+    if (abs(q.x) > 1.35 || q.y > H + 0.5 || q.y < -0.25) continue;
+    float lean = (hsh(s + 6.1) - 0.5) * 0.3; // the crown leans to one side
     // core body (fills the inside; it owns only what no lobe covers)
-    vec2 cc = vec2(0.0, H * 0.4);
-    vec2 ab = vec2(0.62, H * 0.36);
+    vec2 cc = vec2(lean * 0.3, H * 0.4);
+    vec2 ab = vec2(0.6, H * 0.38);
     vec2 dq = (q - cc) / ab;
     float d0 = (length(dq) - 1.0) * min(ab.x, ab.y);
     float sd = d0;
@@ -242,68 +257,64 @@ vec4 cloudBand(float az, float el, float px, vec4 B, vec4 B2, float seed, vec3 h
     float nearD = 1e5;
     vec2 nearN = dq;
     #ifdef SKY_LQ
-    const int NL = 8;
+    const int NL = 9;
+    const float N0 = 3.0;
+    const float N1 = 6.0;
     #else
-    const int NL = 13;
+    const int NL = 15;
+    const float N0 = 4.0;
+    const float N1 = 9.0;
     #endif
-    // lobes, front to back: base row, side / upper arc, crown. The first lobe that contains the
-    // pixel owns its shading (its own sphere normal), so the cel terminator follows every lobe:
-    // cauliflower forms without any ink seams.
     for (int i = 0; i < NL; i++) {
       float fi = float(i);
       float h1 = hsh(s + fi * 3.1);
       float h2 = hsh(s + fi * 7.3);
+      float h3 = hsh(s + fi * 5.7 + 0.4);
       vec2 c;
       float r;
-      vec2 sq = vec2(1.0);
-      #ifdef SKY_LQ
-      if (i < 2) {
-        c = vec2(-0.28 + fi * 0.56 + (h1 - 0.5) * 0.12, 0.22);
-        r = 0.26 + 0.05 * h2;
-        sq = vec2(1.0, 1.25);
-      } else if (i < 7) {
-        float a = mix(0.1, 0.9, (fi - 2.0 + 0.5 + (h1 - 0.5) * 0.5) / 5.0) * PI;
-        c = cc + vec2(cos(a) * 0.62, sin(a) * H * 0.42);
-        r = (0.3 + 0.1 * h2) * (0.8 + 0.35 * sin(a));
-      #else
-      if (i < 3) {
-        c = vec2(-0.4 + fi * 0.4 + (h1 - 0.5) * 0.12, 0.22);
-        r = 0.24 + 0.05 * h2;
-        sq = vec2(1.0, 1.25);
-      } else if (i < 10) {
-        float a = mix(0.06, 0.94, (fi - 3.0 + 0.5 + (h1 - 0.5) * 0.6) / 7.0) * PI;
-        c = cc + vec2(cos(a) * 0.64, sin(a) * H * 0.44);
-        r = (0.24 + 0.1 * h2) * (0.8 + 0.4 * sin(a));
-      #endif
+      if (fi < N0) {
+        // skirt billows: big, low on the flanks and the front, sizes varied
+        float u = (fi + 0.5 + (h1 - 0.5) * 0.7) / N0 * 2.0 - 1.0;
+        r = 0.2 + 0.18 * h2;
+        c = vec2(u * 0.78, r * 0.7 + 0.04 + h3 * 0.08);
+      } else if (fi < N1) {
+        // shoulders along the upper arc: medium, irregular spacing
+        float a = mix(0.08, 0.92, (fi - N0 + 0.5 + (h1 - 0.5) * 0.8) / (N1 - N0)) * PI;
+        r = (0.17 + 0.17 * h2) * (0.75 + 0.45 * sin(a));
+        c = cc + vec2(cos(a) * (0.55 + 0.12 * h3) + lean * sin(a) * 0.4, sin(a) * H * (0.4 + 0.08 * h3));
       } else {
-        // crown: smaller lobes riding the top
-        #ifdef SKY_LQ
-        float a = 0.5 * PI + (h1 - 0.5) * 0.6;
-        #else
-        float a = mix(0.3, 0.7, (fi - 10.0 + 0.5 + (h1 - 0.5) * 0.7) / 3.0) * PI;
-        #endif
-        c = cc + vec2(cos(a) * 0.45, sin(a) * H * 0.66);
-        r = 0.17 + 0.08 * h2;
+        // crown: small lobes riding the top, some tiny
+        float a = mix(0.22, 0.78, (fi - N1 + 0.5 + (h1 - 0.5) * 0.9) / (float(NL) - N1)) * PI;
+        r = 0.08 + 0.13 * h2 * h2 + 0.03;
+        c = cc + vec2(cos(a) * (0.38 + 0.1 * h3) + lean * 0.8, sin(a) * H * (0.62 + 0.1 * h3));
       }
-      r *= 1.0 - abs(c.x) * 0.12;
-      vec2 e = (q - c) * sq;
+      r *= 1.0 - abs(c.x) * 0.1;
+      vec2 e = q - c;
       float d = length(e) - r;
-      sd = smin(sd, d, 0.03);
+      sd = smin(sd, d, 0.025 + 0.02 * h3);
       if (!owned && d < 0.0) { owned = true; ownN = e / r; }
       if (d < nearD) { nearD = d; nearN = e / r; }
     }
+    // flattish, gently wavy base; the ends curl up into the skirt billows
+    float yb = 0.015 * sin(q.x * 9.0 + s * 5.0) + 0.02 * sin(q.x * 4.3 + s) + 0.3 * pow(abs(q.x), 3.0);
+    float cut = yb - q.y;
+    float hcut = clamp(0.5 + 0.5 * (cut - sd) / 0.05, 0.0, 1.0);
+    sd = mix(sd, cut, hcut) + 0.05 * hcut * (1.0 - hcut);
     if (!owned) ownN = d0 < 0.0 ? dq * 0.85 : nearN;
     if (sd < best) {
       best = sd;
       vec2 pn = ownN;
       if (dot(pn, pn) > 1.0) pn = normalize(pn);
-      // whole-cloud dome normal, bumped by the lobes: sculpted cauliflower bulges
+      // whole-cloud dome normal; lobes bulge it on the upper body, the underside stays one mass
       vec2 gn = vec2(q.x * 0.8, (q.y - H * 0.45) / (H * 0.6));
-      vec2 n2 = mix(gn, pn, uCloudShape.z);
+      float lowW = 1.0 - smoothstep(0.12, H * 0.42, q.y);
+      vec2 n2 = mix(gn, pn, uCloudShape.z * (1.0 - 0.85 * lowW));
       float l2 = min(dot(n2, n2), 1.0);
       bn = vec3(n2, sqrt(1.0 - l2));
       bAz = cAz;
-      bLow = 1.0 - smoothstep(0.0, H * 0.75, q.y);
+      bLow = 1.0 - smoothstep(0.0, H * 0.6, q.y);
+      bAng = atan(q.y - H * 0.4, q.x);
+      bS = s;
       best = sd * hw;
     }
   }
@@ -311,28 +322,32 @@ vec4 cloudBand(float az, float el, float px, vec4 B, vec4 B2, float seed, vec3 h
   float a = 1.0 - smoothstep(-soft, soft, best);
   if (a < 0.002) return vec4(0.0);
   vec3 L = localLight(bAz);
-  float t = paintLight(bn, L) - bLow * 0.25;
+  float t = paintLight(bn, L) - bLow * 0.3;
   float lit;
-  vec3 c = celCloud(t, g, aa, bLow, lit);
+  vec3 c = celCloud(t, g, aa, bLow, sunNear, lit);
   // hard rim on the sun-facing silhouette, just inside the ink; wider and hotter near the sun
   vec2 lxy = normalize(L.xy + vec2(0.0, 0.2));
   float facing = smoothstep(0.1, 0.5, dot(normalize(bn.xy + 1e-4), lxy));
   float rimW = px * inkScale * (5.0 + 9.0 * sunNear);
   float rim = (1.0 - smoothstep(rimW * 0.75, rimW, -best)) * max(facing, sunNear) * min(uCloudFx.y + sunNear, 1.0);
   c = mix(c, uCloudRim, rim);
-  // ink on the outer silhouette only: heavy on the shaded underside, tapering thin on lit tops
-  float sl = smoothstep(-0.3, 0.6, dot(normalize(bn.xy + 1e-4), lxy));
-  float wOut = px * inkScale * uInkFx.x * mix(1.4, 0.35, sl) * (1.0 - 0.5 * sunNear);
-  float inkO = 1.0 - smoothstep(wOut - px * 0.6, wOut + px * 0.6, -best);
+  // ink on the outer silhouette only: heavy on the shaded underside, varying along the edge like
+  // a brush (thick / thin pulses), thinning to nothing on the lit tops (a broken line)
+  float sl = smoothstep(-0.4, 0.55, dot(normalize(bn.xy + 1e-4), lxy));
+  float pulse = 0.55 + 0.45 * sin(bAng * 9.0 + bS * 4.0) * sin(bAng * 4.0 + bS * 2.3 + 1.0);
+  float wOut = px * inkScale * uInkFx.x * mix(1.5, 0.0, sl) * mix(1.0, pulse, 0.5 + 0.5 * sl) * (1.0 - 0.5 * sunNear);
+  float inkO = (1.0 - smoothstep(wOut - px * 0.6, wOut + px * 0.6, -best)) * smoothstep(px * 0.3, px * 0.9, wOut);
   c = mix(c, uInk, inkO);
   c = mix(c, hz, B2.z);
   float al = a * B2.w;
   return vec4(c * uSkyGlow.w * al, al);
 }
 
-// Swept cirrus streaks: long tapered brush strokes, each split into 3 strands that end at their
-// own length (feathered tails), lit on one side and lilac / hot underneath with a few dots.
-// Never a card edge: every strand tapers to nothing. Returns premultiplied colour + alpha.
+// Swept cirrus: long tapered BRUSHSTROKE clouds, pointed at both ends (a fat belly just behind
+// the head, a long tapering tail), gently bowed, each with a thinner companion stroke laid under
+// it. Painted in 3 cel tones: a hard lit leading (upper) edge, the top colour, and the underside
+// colour with a few halftone dots, plus a thin ink lick under the belly. Never a card edge and no
+// ruled bristle lines. Returns premultiplied colour + alpha.
 vec4 cirrusBand(float az, float el, float px, vec2 g, float aa, float inkScale) {
   float cw = uCirrus.z;
   float reach = cw * uCirrus2.x * 1.3;
@@ -342,54 +357,49 @@ vec4 cirrusBand(float az, float el, float px, vec2 g, float aa, float inkScale) 
   vec4 acc = vec4(0.0);
   for (int j = -1; j <= 1; j++) {
     float k = k0 + float(j);
-    float s = mod(k, floor(TAU / cw + 0.5)) * 2.371 + 41.0;
-    if (hsh(s) > uCirrus.w) continue;
-    float cAz = (k + 0.5 + (hsh(s + 1.1) - 0.5) * 0.6) * cw;
-    float cEl = uCirrus.x + (hsh(s + 2.3) - 0.5) * 2.0 * uCirrus.y;
-    float len = cw * uCirrus2.x * (0.55 + 0.6 * hsh(s + 3.7));
-    float T = uCirrus2.y * (0.6 + 0.7 * hsh(s + 6.6));
-    vec2 p = vec2(wrapA(az - cAz) * cos(el), el - cEl);
-    float ang = uCirrus2.z * (0.5 + hsh(s + 4.1));
+    float s0 = mod(k, floor(TAU / cw + 0.5)) * 2.371 + 41.0;
+    if (hsh(s0) > uCirrus.w) continue;
+    float cAz0 = (k + 0.5 + (hsh(s0 + 1.1) - 0.5) * 0.6) * cw;
+    float cEl0 = uCirrus.x + (hsh(s0 + 2.3) - 0.5) * 2.0 * uCirrus.y;
+    float len0 = cw * uCirrus2.x * (0.55 + 0.6 * hsh(s0 + 3.7));
+    float T0 = uCirrus2.y * (0.6 + 0.7 * hsh(s0 + 6.6));
+    float ang = uCirrus2.z * (0.5 + hsh(s0 + 4.1));
     float ca = cos(ang);
     float sa = sin(ang);
-    vec2 r = vec2(p.x * ca + p.y * sa, -p.x * sa + p.y * ca);
-    float u = r.x / len;
-    if (abs(u) > 1.0) continue;
-    float bend = len * 0.09 * (u * u - 0.33) * (0.4 + 0.6 * hsh(s + 5.5));
-    float v = (r.y - bend) / T;
-    // thick head, long feathered tail
-    float prof = pow(max(1.0 - u * u, 0.0), 0.7) * (1.0 - 0.45 * u);
-    if (abs(v) > prof + 0.2) continue;
-    float vn = v / max(prof, 1e-3); // -1..1 across the stroke
-    // dry-brush bristles: each ends at its own length (feathered, comb-like tails), thin gaps
-    // open between them toward the tail, and the outer edge wobbles along the stroke
-    const float NB = 7.0;
-    float bp = clamp((vn + 1.0) * 0.5, 0.0, 0.999) * NB;
-    float bI = floor(bp);
-    float bF = fract(bp);
-    float hb = hsh(s + bI * 1.37 + 9.0);
-    float edgeB = abs(bI - (NB - 1.0) * 0.5) / ((NB - 1.0) * 0.5); // 0 middle .. 1 outer bristle
-    float uEnd = 0.2 + 0.8 * hb * (1.0 - 0.5 * edgeB) + 0.15 * (1.0 - edgeB);
-    float uBeg = -0.75 - 0.25 * hsh(s + bI * 2.9 + 3.0);
-    float pxu = px / len;
-    float pxv = px / T;
-    float alongA = smoothstep(uBeg - pxu, uBeg + pxu * 3.0, u) * (1.0 - smoothstep(uEnd - pxu * 6.0, uEnd + pxu, u));
-    float gw = (0.08 + pxv * NB * 0.35) * smoothstep(-0.2, 0.6, u);
-    float gap = smoothstep(0.0, gw + 1e-4, bF) * smoothstep(1.0, 1.0 - gw - 1e-4, bF);
-    gap = mix(1.0, gap, smoothstep(-0.2, 0.3, u));
-    float wob = prof * (0.88 + 0.12 * sin(u * 23.0 + hsh(s + 8.1) * 6.0));
-    float edge = 1.0 - smoothstep(wob - pxv, wob + pxv, abs(v));
-    float al = edge * alongA * gap;
-    if (al < 0.002) continue;
-    float side = smoothstep(-0.3, 0.2, vn);
-    vec3 c = mix(uCirrusUnder, uCirrusTop, side);
-    c = mix(c, mix(uCirrusUnder, uCloudDeep, 0.5), apexDots(g * 1.3, smoothstep(0.1, -0.9, vn) * 0.45 * uCloudFx2.z, aa * 1.3));
-    // a thin ink lick under the thick head only
-    float wI = pxv * inkScale * 1.1;
-    float ink = (1.0 - smoothstep(wI * 0.5, wI * 1.2, wob - abs(v))) * step(v, 0.0) * smoothstep(0.35, 0.6, prof) * smoothstep(-0.2, -0.6, u);
-    c = mix(c, uInk, ink * 0.8);
-    al *= uCirrus2.w;
-    acc = acc * (1.0 - al) + vec4(c * uSkyGlow.w * al, al);
+    for (int m = 0; m < 2; m++) {
+      // m = 0: the main stroke; m = 1: a thinner, shorter companion under it, shifted back
+      float fm = float(m);
+      float s = s0 + fm * 13.7;
+      float len = len0 * (1.0 - 0.35 * fm);
+      float T = T0 * (1.0 - 0.45 * fm);
+      vec2 p = vec2(wrapA(az - cAz0) * cos(el), el - cEl0);
+      vec2 r = vec2(p.x * ca + p.y * sa, -p.x * sa + p.y * ca);
+      r += fm * vec2(len0 * (0.25 + 0.2 * hsh(s + 1.0)), T0 * 2.1);
+      float u = r.x / len;
+      if (abs(u) > 1.0) continue;
+      float bend = len * 0.07 * (u * u - 0.33) * (0.4 + 0.6 * hsh(s + 5.5));
+      float v = (r.y - bend) / T;
+      // pointed both ends: belly just behind the head (u = -0.45), long tail to u = 1
+      float uu = (u + 0.45) / (u < -0.45 ? 0.55 : 1.45);
+      float prof = pow(max(1.0 - uu * uu, 0.0), 0.85);
+      float wob = prof * (0.92 + 0.08 * sin(u * 17.0 + hsh(s + 8.1) * 6.0));
+      if (abs(v) > wob + 0.3) continue;
+      float pxv = px / T;
+      float al = 1.0 - smoothstep(wob - pxv, wob + pxv, abs(v));
+      if (al < 0.002) continue;
+      float vn = v / max(wob, 1e-3); // -1 underside .. 1 top edge
+      vec3 c = mix(uCirrusUnder, uCirrusTop, smoothstep(-0.25, -0.05, vn));
+      // hard lit leading edge along the top
+      float rimW = min(0.35, pxv * 3.0 * inkScale);
+      c = mix(c, uCloudRim, step(1.0 - rimW / max(wob, 1e-3), vn) * smoothstep(-0.9, -0.4, u) * smoothstep(0.9, 0.5, u));
+      c = mix(c, mix(uCirrusUnder, uCloudDeep, 0.45), apexDots(g * 1.3, smoothstep(-0.1, -0.95, vn) * 0.5 * uCloudFx2.z, aa * 1.3));
+      // a thin ink lick under the belly only
+      float wI = pxv * inkScale * 1.2;
+      float ink = (1.0 - smoothstep(wI * 0.5, wI * 1.2, wob - abs(v))) * step(v, 0.0) * smoothstep(0.45, 0.75, prof) * (1.0 - fm);
+      c = mix(c, uInk, ink * 0.85);
+      al *= uCirrus2.w;
+      acc = acc * (1.0 - al) + vec4(c * uSkyGlow.w * al, al);
+    }
   }
   return acc;
 }
@@ -461,6 +471,16 @@ void main() {
   vec2 g = vec2(az * cos(el), el) / uHalf.x;
   float aa = px / uHalf.x;
 
+  // ---- brushed paint: long horizontal dry-brush streaks in the gradient (one noise tap),
+  // strongest mid-sky, fading toward the horizon and the zenith
+  if (uBrush.x > 0.001) {
+    vec2 bu = vec2(az * uBrush.y / TAU + el * 0.35, el * uBrush.z / TAU);
+    vec4 nz = texture2D(uNoise, bu);
+    float br = dot(nz, vec4(0.25, 0.45, 0.3, 0.0)) - 0.5;
+    float bw = smoothstep(0.02, 0.15, d.y) * (1.0 - smoothstep(0.55, 0.9, d.y));
+    col *= 1.0 + uBrush.x * bw * clamp(br * 4.0, -1.0, 1.0);
+  }
+
   // ---- sun position on the image plane (round at any FOV) ----
   vec3 vd = mat3(viewMatrix) * d;
   vec3 vs = mat3(viewMatrix) * uSunDir;
@@ -488,8 +508,12 @@ void main() {
     float wedge = 1.0 - smoothstep(wdt * 0.55 - waa, wdt + waa, abs(fr));
     float len = uRays.z * (0.45 + 0.55 * hsh(kk + 5.1));
     float fall = exp(-3.0 * sang / len) * (1.0 - smoothstep(len * 0.6, len, sang));
-    rays = wedge * fall * smoothstep(R * 0.9, R * 1.6, sang) * step(0.22, hsh(kk + 9.3));
-    col += uRaysCol * uSkyGlow.w * rays * uRays.y * (1.0 + 1.5 * exp(-sang / (R * 4.0)));
+    rays = wedge * fall * smoothstep(R * 0.9, R * 1.6, sang) * step(0.22, hsh(kk + 9.3)) * uRays.y;
+    // near the sun the shafts are solid hot gold; farther out they only LIGHTEN the sky in its
+    // own hue (no translucent gold-over-blue greying)
+    float nearS = exp(-sang / (R * 7.0));
+    col = mix(col, uRaysCol * uSkyGlow.w * (1.0 + 1.5 * nearS), min(rays * (0.25 + 0.75 * nearS), 1.0));
+    col *= 1.0 + rays * 0.9 * (1.0 - nearS);
   }
 
   // ---- fine halftone glow around the sun: dot density fades smoothly outward (no ring edge)
@@ -519,8 +543,8 @@ void main() {
     col = col * (1.0 - cB.a) + cB.rgb;
     occl = max(occl, cB.a);
   }
-  // rays cross in front of the clouds, fainter
-  col += uRaysCol * uSkyGlow.w * rays * uRays.y * uRays.w * occl;
+  // rays cross in front of the clouds only faintly (they come from behind them)
+  col *= 1.0 + rays * uRays.w * occl;
 #endif
 
   // ---- far ranges (baked cel layers), aerial haze ----
@@ -530,7 +554,6 @@ void main() {
   occl = max(occl, pano.a);
 
 #ifndef SKY_ENV
-  col += uRaysCol * uSkyGlow.w * rays * uRays.y * uRays.w * pano.a * 0.5;
   // ---- cloud sea / valley haze: 3 receding rows, each in front of the ranges behind it ----
   if (uSea.x > 0.001 && d.y < 0.03) {
     #ifndef SKY_LQ
@@ -554,8 +577,11 @@ void main() {
     vec2 u = front ? ip * -vs.z / R : vec2(0.0);
     float lowSide = clamp(0.5 - 0.5 * (u.y * 0.8 - u.x * 0.6), 0.0, 1.0); // lower right half
     vec3 dc = mix(uSunDiscCol, uSunDiscShade, apexDots(g, smoothstep(0.35, 1.0, lowSide) * uSun2.y, aa));
-    float core = (1.0 - smoothstep(uSun2.x * R - saa, uSun2.x * R + saa * 3.0, sang)) * step(0.001, uSun2.x);
-    vec3 sc = mix(dc * uSkyGlow.w, uSunColor * uSun.x, core);
+    // solid, blown-out disc: the hot core is the disc colour pushed to high radiance (white-yellow
+    // after the tone curve), never a darker or tinted centre
+    float core = (1.0 - smoothstep(uSun2.x * R - saa, uSun2.x * R + saa * 4.0, sang)) * step(0.001, uSun2.x);
+    float mx = max(max(uSunDiscCol.r, uSunDiscCol.g), max(uSunDiscCol.b, 1e-3));
+    vec3 sc = mix(dc * uSkyGlow.w, uSunDiscCol / mx * uSun.x, core);
     col = mix(col, sc, disc * vis);
   }
   // flat halo: an even glow out to uSun.w disc radii with a soft edge

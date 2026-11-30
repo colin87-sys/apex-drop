@@ -46,6 +46,35 @@
   #b48ac0 (pink, the milky wash) -> #7c78e0 blue-violet, fogDensity 0.0005 -> 0.00025, inscatter
   0.05. panoHaze 0.07 alpine/canyon. Gold ray colours (#ffc94a).
 
+## Round 2 score 4.5. Round 3 changes
+- CLOUDS (dome.js cloudBand/celCloud, r2-3): 15 lobes (LQ 9) in 3 size classes: 4 big skirt
+  billows low, 5 shoulders on the upper arc, 6 small crown lobes; irregular spacing, per-cloud
+  lean. Base = smooth cut by a gently wavy flattish line curling up at the ends. Per-lobe normals
+  fade into the cloud-wide normal toward the underside (lowW): ONE shaded underside mass, no more
+  row of lit lens shapes. Shade is warm-to-cool (peach-lilac bounce under the terminator ->
+  lilac -> deep violet). Halftone two-scale: fine dots across the terminator, a coarser
+  (0.62x freq) merged screen in the core/underside. Ink: width pulses along the silhouette
+  (sin of angle) and fades to zero on lit tops (broken line), 1.5x under.
+- CIRRUS (cirrusBand, r2-6/r2-14): pointed both ends (belly at u=-0.45, long tail), bowed, a
+  thinner companion stroke under each, 3 cel tones (hard cloudRim leading edge, top, underside
+  with dots), ink lick under the belly. No bristles (they made the ruled lines). Alpine on now.
+- SKY BRUSH (uBrush, params skyBrush/X/Y): one tap of the sky noise texture, horizontal streaks
+  +-8% luminance mid-sky. skyBrushX must stay an integer (az seam).
+- SUN (r2-5): disc solid, hot core = disc colour normalised * sunDisc (was peach sunColor ->
+  read as a hollow pinkish centre); default sunDiscDots 0; alpine/chasm ring dots off; gold glow.
+- RAYS (r2-9): near the sun solid gold (mix), farther out col *= 1+rays (lightens the sky's own
+  hue, no grey). Not drawn over the pano; over clouds only as a faint brighten (raysOverCloud 0.1).
+- SUNSET (r2-13): sun moved -42/6 -> -24/9.5 and size 5.5 deg so it shows in H4 and G-sunset
+  (it was behind WS3's left range), half set behind the deck. Rays hot yellow #ffd24a, 0.8, 16.
+  skypano.py Sunset sun_az -24, low gap around -24. Flatter sunset cumulus (squash .5, tower .6).
+- PANO (r2-7): gold crest rim band (2.0w..4.6w px under the silhouette top, lit faces only).
+- FOG (r2-2/r2-8): canyon 0.00025 -> 0.0001, fogMax 0.5; alpine 0.0005 -> 0.0003 (fogMax .7);
+  chasm/sunset -> 0.0003. Mist sheets alpine .25 -> .1, sunset .3 -> .1.
+- CHASM SEA (r2-4/r2-12): cards now 120 m below the deck (were 22 -> threaded through the vista
+  peaks at mid height); bigger (560 m), 7 varied puffs, lit gradient to cloudHi, half aerial.
+  Band A = a horizon bank (cover 1, el 3) behind the peaks. cloudFront .6 so backlit clouds keep
+  pink-gold tops. Canyon clouds: terminator -0.05, topBias 1.1 (were mostly shade).
+
 ## Not mine but visible (tell the lead / owners)
 - The smooth lavender/blue cones and humps in H1 right, G-alpine-b, the chasm pyramid and the
   milky pink canyon mid-distance are WS3's terrain/vista.js (its own layer haze uVLayer + palette),
@@ -58,12 +87,15 @@
 - Squashed wide base lobes (1.7 squash) read as puddles/pancakes under the cloud.
 - Cirrus with 3 strands + straight gaps: read as stacked blades / flat cards.
 - Pano: tree spikes varying with depth -> vertical streak aliasing; trees must depend on x only.
+- R3: chasm cards off + only a dome bank: G-chasm-b lost all pink cloud mass (the vista covers
+  the horizon), so cards came back lower. Bristle cirrus = ruled lines; additive gold rays on
+  blue = grey-lavender wash.
 
 ## Next
-- Look at the pano in G shots at 100%: staircase on steep chasm spire edges (depth sampling);
-  maybe NZ up or slab narrower for the near range. Canyon pano walls: more plum shadow walls.
-- Clouds: lobes in the sunset (under-lit) read a bit like eggs; try cloudSculpt 0.3 there.
-- Chasm cloud sea (r1-8): cards are still pastel and cut through vista peaks (r1-13); consider
-  pink-gold backlit rows in the dome sea instead, or fade cards by distance to terrain.
-- Rays from cloud gaps (r1-5): would need a cloud-occlusion term along the ray; maybe sample
-  cloudBand coverage at 1-2 points toward the sun on high only.
+- The hero crops are dominated by WS3's vista humps (H1 right half, G-alpine-b walls, chasm
+  pyramid, sunset right cone) and the canyon mid-distance wash (vista soft shading + olive veg
+  band): the critic keeps scoring them against WS1. Lead should route r2-1/r2-2 to WS3.
+- Chasm cards are mostly hidden by near terrain in G-chasm-b; the sea shows best in H3. Card
+  ink is barely visible (fwidth in card space); could draw a fixed px ink.
+- Rays from cloud gaps: sample cloudBand coverage toward the sun (high only).
+- Pano: staircase on steep chasm spire edges (depth sampling); NZ up for the near range.
