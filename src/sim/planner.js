@@ -578,7 +578,7 @@ class BiomeCtx {
       const W = 14;
       const r = 3;
       const xe = R.x0 - 2;
-      const xs = Math.max(6, xe - 80);
+      const xs = 8; // the gap opens right past the lip: nothing under you but the drop
       const F = xe - xs - 4 * r - 2 * W;
       const D = gapSpec.depth / (W + r);
       // The far rim sits below the lip line by part of the ROOKIE drop, so a steep ROOKIE arc
@@ -593,7 +593,7 @@ class BiomeCtx {
       this.ramp(r, G(gA), G(gA + D2));
       this.holdFixed(W, gA + D2);
       this.ramp(r, G(gA + D2), G(gA));
-      gap = { x0: xs, x1: xe, floor0: xs + W + 2 * r, floor1: xe - W - 2 * r, depth: gapSpec.depth, rimDrop: lipH + extra };
+      gap = { x0: xs, x1: xe, floor0: xs + W + 2 * r, floor1: xe - W - 2 * r, depth: gapSpec.depth, rimDrop: lipH + extra, fail: gapSpec.fail || 'INTO THE CANYON' };
       x = xe;
       xk = xe + kT / 2;
     } else {

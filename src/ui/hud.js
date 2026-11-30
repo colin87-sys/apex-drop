@@ -1312,7 +1312,7 @@ export class ApexHud {
   showBossResult(ev) {
     const el = this.el;
     if (!el.bossResult) return;
-    const label = ev.fell ? 'INTO THE CANYON' : ev.tier ? { ROOKIE: 'ROOKIE', PRO: 'PRO!', LEGEND: 'LEGEND!!', APEX: 'APEX!!!' }[ev.tier] : 'TOO SHORT';
+    const label = ev.fell ? ev.failText || 'INTO THE CANYON' : ev.tier ? { ROOKIE: 'ROOKIE', PRO: 'PRO!', LEGEND: 'LEGEND!!', APEX: 'APEX!!!' }[ev.tier] : 'TOO SHORT';
     const sub = ev.points ? `+${ev.points.toLocaleString()}${ev.boost ? ' · SPEED BOOST' : ''}` : ev.tier === 'ROOKIE' ? 'MADE IT' : '';
     el.bossResult.innerHTML = `<b>${label}</b>${sub ? `<span>${sub}</span>` : ''}`;
     el.bossResult.dataset.tier = ev.fell || !ev.tier ? 'fail' : ev.tier.toLowerCase();

@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { createBannerTexture } from './textures.js';
 import { BOSS_KICKER } from '../sim/boss.js';
 
-const TIER_COLORS = { ROOKIE: 0x5cc8ff, PRO: 0x40e68c, LEGEND: 0xffd000, APEX: 0xff3b8d };
+const TIER_COLORS = { ROOKIE: 0x2f8cff, PRO: 0x3fd65a, LEGEND: 0xffc81a, APEX: 0xff3b8d };
 
 /** Boardwalk planks running across the deck (repeats along it). */
 function plankTexture() {
@@ -73,11 +73,41 @@ export class BossScenery {
       tapeWhite: shared(new THREE.MeshBasicMaterial({ color: 0xffffff })),
       deck: shared(new THREE.MeshStandardMaterial({ map: plankTexture(), roughness: 0.8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })),
       deckSide: std(0x4a3524),
+      vermilion: std(0xe2401c, { roughness: 0.6 }),
+      roofDark: std(0x2b2d36, { roughness: 0.8 }),
+      lantern: std(0xffb347, { emissive: 0xff7a1a, emissiveIntensity: 1.2 }),
+      blossom: std(0xffb7d5),
+      trunk: std(0x5a3b2a),
+      ice: std(0xcfeeff, { roughness: 0.25, metalness: 0.1 }),
+      water: std(0x0d3550, { roughness: 0.15 }),
+      shark: std(0x6f8496),
+      belly: std(0xf2f5f7),
+      mouth: std(0x5a1020),
+      tooth: std(0xffffff),
+      stage: std(0x15161c),
+      screen: std(0xff3b8d, { emissive: 0xff3b8d, emissiveIntensity: 0.9 }),
+      speaker: std(0x0b0b0e),
+      hull: std(0x5a3a22),
+      sail: std(0x1a1a1f, { side: THREE.DoubleSide }),
+      cannon: std(0x1b1b1b, { metalness: 0.6 }),
+      lava: std(0xff5a12, { emissive: 0xff4a00, emissiveIntensity: 1.4, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      ash: std(0x2c2a2a, { roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+      snowCap: std(0xffffff),
+      farCone: shared(new THREE.MeshBasicMaterial({ color: 0x4a3a48, fog: false })),
+      farCap: shared(new THREE.MeshBasicMaterial({ color: 0xffe6d8, fog: false })),
+      farSmoke: shared(new THREE.MeshBasicMaterial({ color: 0x5a5058, transparent: true, opacity: 0.8, fog: false, depthWrite: false })),
+      flame: shared(new THREE.MeshBasicMaterial({ color: 0xffa21a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false })),
+      laserG: shared(new THREE.MeshBasicMaterial({ color: 0x3dff7a, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })),
+      laserP: shared(new THREE.MeshBasicMaterial({ color: 0xff3bd0, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })),
+      smoke: shared(new THREE.MeshStandardMaterial({ color: 0x6b6b70, transparent: true, opacity: 0.75, roughness: 1, depthWrite: false })),
+      smokeDark: shared(new THREE.MeshStandardMaterial({ color: 0x302e30, transparent: true, opacity: 0.85, roughness: 1, depthWrite: false })),
     };
+    this.cone = shared(new THREE.ConeGeometry(0.5, 1, 4, 1));
+    this.coneR = shared(new THREE.ConeGeometry(0.5, 1, 16, 1));
     this.zoneMats = {};
     for (const [t, c] of Object.entries(TIER_COLORS)) {
       this.zoneMats[t] = shared(
-        new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
+        new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.82, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
       );
     }
   }
@@ -151,6 +181,7 @@ export class BossScenery {
     this._arch(g, b);
     this._funnel(g, b);
     this._scaffold(g, b);
+    g.userData.boss = b;
     const fn = this[`_lm_${b.landmark.replace(/-/g, '_')}`];
     if (fn) fn.call(this, g, b, L, slope);
     return g;
@@ -265,11 +296,25 @@ export class BossScenery {
     const lip = t.toWorld(b.lipS, 0, 0);
     this._put(g, this.box, this.mats.skirt, new THREE.Vector3(lip.x, lip.y + b.lipH / 2 - 0.2, lip.z - 0.3), hw * 2, b.lipH + 0.4, 0.5);
     this._put(g, this.box, this.mats.coping, new THREE.Vector3(lip.x, lip.y + b.lipH - 0.3, lip.z - 0.6), hw * 2 + 0.4, 0.6, 0.3);
-    // Tall masts with big flags on the lip corners: the tower's silhouette from the run-in
+    // Lattice towers on the lip corners, from the snow to above the lip, with floodlights and big
+    // flags on top: the tower's silhouette from the run-in (as in the reference art)
     for (const side of [-1, 1]) {
-      const p = t.toWorld(b.lipS, side * (hw + 0.6), b.lipH);
-      this._put(g, this.cyl, this.mats.steel, new THREE.Vector3(p.x, p.y + 6, p.z), 0.3, 12, 0.3);
-      this._put(g, this.box, b.finale ? this.mats.gold : this.mats.flag, new THREE.Vector3(p.x + side * 1.8, p.y + 10.4, p.z), 3.6, 2.4, 0.06);
+      const p = t.toWorld(b.lipS, side * (hw + 1.4), b.lipH);
+      const gy = t.groundY(b.lipS, side * (hw + 1.4));
+      const top = p.y + 7;
+      const w = 1.1;
+      for (const [dx, dz] of [[-w, -w], [w, -w], [-w, w], [w, w]]) {
+        this._put(g, this.box, this.mats.gate, new THREE.Vector3(p.x + dx, (gy + top) / 2, p.z + dz), 0.22, top - gy, 0.22);
+      }
+      for (let y = gy + 2.5; y < top; y += 3) {
+        this._beam(g, new THREE.Vector3(p.x - w, y, p.z - w), new THREE.Vector3(p.x + w, y + 3, p.z - w), 0.1, 0.1, this.mats.gate);
+        this._beam(g, new THREE.Vector3(p.x - w, y + 3, p.z + w), new THREE.Vector3(p.x + w, y, p.z + w), 0.1, 0.1, this.mats.gate);
+      }
+      this._put(g, this.box, this.mats.gate, new THREE.Vector3(p.x, top, p.z), 2.8, 0.4, 2.8);
+      this._put(g, this.box, this.mats.helmet, new THREE.Vector3(p.x - 0.6, top + 0.7, p.z + 0.9), 0.9, 0.7, 0.3);
+      this._put(g, this.box, this.mats.helmet, new THREE.Vector3(p.x + 0.6, top + 0.7, p.z + 0.9), 0.9, 0.7, 0.3);
+      this._put(g, this.cyl, this.mats.steel, new THREE.Vector3(p.x, top + 3.5, p.z), 0.2, 7, 0.2);
+      this._put(g, this.box, b.finale ? this.mats.gold : this.mats.flag, new THREE.Vector3(p.x + side * 1.8, top + 5.8, p.z), 3.6, 2.4, 0.06);
     }
   }
 
@@ -328,6 +373,38 @@ export class BossScenery {
     this._strip(g, L, R, this.mats.deck, (x1 - x0) / 8);
     this._strip(g, L, Lb, this.mats.deckSide);
     this._strip(g, R, Rb, this.mats.deckSide);
+    // Over a gap the deck stands on a timber trestle: a fascia under its front edge and braced legs
+    // down into the gap, so from the lip it reads as a built platform on the far side
+    if (b.gap) {
+      const s0 = b.lipS + x0;
+      const F = [];
+      const Fb = [];
+      for (let i = 0; i <= 10; i++) {
+        const u = -half + (2 * half * i) / 10;
+        F.push(t.toWorld(s0, u, 0.1));
+        Fb.push(t.toWorld(s0, u, -2.2));
+      }
+      this._strip(g, F, Fb, this.mats.deckSide);
+      // Legs stand just out in the gap, in front of the rim wall
+      const sl = b.lipS + b.gap.x1 - 1.2;
+      const at = (u, y) => {
+        const p = t.toWorld(sl, u, 0);
+        p.y = t.toWorld(s0, u, 0).y + y;
+        return p;
+      };
+      const legH = Math.min(30, b.gap.depth * 0.6);
+      for (let i = 0; i <= 5; i++) {
+        const u = -half + (2 * half * i) / 5;
+        this._beam(g, at(u, -legH), at(u, 0), 0.5, 0.5, this.mats.deckSide);
+        if (i < 5) {
+          const u2 = -half + (2 * half * (i + 1)) / 5;
+          for (let y = 4; y < legH; y += 8) {
+            this._beam(g, at(u, -y), at(u2, -y - 6), 0.25, 0.25, this.mats.deckSide);
+            this._beam(g, at(u2, -y), at(u, -y - 6), 0.25, 0.25, this.mats.deckSide);
+          }
+        }
+      }
+    }
     // Rail posts with pink rope along both edges
     for (const side of [-1, 1]) {
       let prev = null;
@@ -550,5 +627,400 @@ export class BossScenery {
     const p = this.terrain.toWorld((A.s0 + A.s1) / 2, 0, 14);
     this._put(g, this.torus, this.mats.pink, p, 10, 10, 10);
     for (const u of [-14, 14]) this._post(g, L, -4, u, 22, 1.4, this.mats.pink);
+  }
+
+  // ---------- show moments (cosmetic; each fires when this player's own rider reaches it) ----------
+  /** Lip-frame x and height above the lip line of the LEGEND arc's apex (where show moments aim). */
+  _apexX(b) {
+    const L = b.zones.LEGEND;
+    const A = Math.max(1, L.apex);
+    return L.x * (Math.sqrt(A) / (Math.sqrt(A) + Math.sqrt(A + L.drop)));
+  }
+
+  /** Per-frame: animate ambient set pieces and fire show moments for the player's rider. */
+  update(game, dt) {
+    for (const g of this.meshes.values()) {
+      const u = g.userData;
+      if (!u.anim) continue;
+      const b = u.boss;
+      const ba = game.mode === 'air' ? game.bossAir : null;
+      if (ba && ba.boss && ba.boss.id === b.id && !u.fired && game.airT > (ba.T || 2) * 0.22) {
+        u.fired = true;
+        u.showT = 0;
+      }
+      if (!ba && game.s < b.windupS) u.fired = false; // a new lap or a reset re-arms it
+      if (u.showT !== undefined && u.showT >= 0) u.showT += dt;
+      u.clock = (u.clock || 0) + dt;
+      u.anim(u, game, dt);
+    }
+  }
+
+  /** The volcano on the Summit's horizon (TORII RUN, THE DROP): a snow-capped cone far down the line. */
+  _volcanoHorizon(g, b, dist, smoke) {
+    const t = this.terrain;
+    const s = b.lipS + dist;
+    const base = t.toWorld(s, 0, 0);
+    const H = 760;
+    const R = 520;
+    this._put(g, this.coneR, this.mats.farCone, new THREE.Vector3(base.x, base.y - 80 + H / 2, base.z), R * 2, H, R * 2).castShadow = false;
+    this._put(g, this.coneR, this.mats.farCap, new THREE.Vector3(base.x, base.y - 80 + H * 0.83, base.z), R * 0.68, H * 0.34 + 1, R * 0.68).castShadow = false;
+    if (smoke) {
+      for (let i = 0; i < 6; i++) {
+        const r = 30 + i * 12;
+        this._put(g, this.sphere, this.mats.farSmoke, new THREE.Vector3(base.x + i * 14, base.y - 80 + H + 30 + i * 55, base.z - i * 4), r * 1.8, r * 1.4, r * 1.8).castShadow = false;
+      }
+    }
+  }
+
+  /** TORII RUN: a tunnel of vermilion gates down the run-in, a pagoda-roof lip, a pagoda in the dip, the volcano behind. */
+  _lm_torii(g, b, L) {
+    const t = this.terrain;
+    const s0 = b.rampS - 150;
+    for (let s = s0, i = 0; s < b.rampS - 4; s += 5, i++) {
+      const half = 13;
+      for (const side of [-1, 1]) {
+        const p = t.toWorld(s, side * half, 0);
+        this._put(g, this.cyl, this.mats.vermilion, new THREE.Vector3(p.x, p.y + 7, p.z), 1.0, 14, 1.0);
+      }
+      const c = t.toWorld(s, 0, 0);
+      const gy = Math.max(t.groundY(s, -half), t.groundY(s, half));
+      this._put(g, this.box, this.mats.roofDark, new THREE.Vector3(c.x, gy + 14.4, c.z), half * 2 + 6, 1.0, 1.6);
+      this._put(g, this.box, this.mats.vermilion, new THREE.Vector3(c.x, gy + 13.6, c.z), half * 2 + 4, 0.8, 1.3);
+      this._put(g, this.box, this.mats.vermilion, new THREE.Vector3(c.x, gy + 11.2, c.z), half * 2 + 1, 0.6, 0.8);
+      if (i % 2 === 0) for (const side of [-1, 1]) this._put(g, this.sphere, this.mats.lantern, new THREE.Vector3(c.x + side * (half - 3), gy + 10, c.z), 1.2, 1.6, 1.2);
+    }
+    // Pagoda roof dressing over the lip: dark eaves with upturned gold ends
+    const lip = t.toWorld(b.lipS, 0, b.lipH);
+    const hw = BOSS_KICKER.width / 2;
+    this._put(g, this.box, this.mats.roofDark, new THREE.Vector3(lip.x, lip.y - 1.2, lip.z - 1.2), hw * 2 + 6, 0.9, 3.5);
+    for (const side of [-1, 1]) this._put(g, this.cone, this.mats.gold, new THREE.Vector3(lip.x + side * (hw + 3.4), lip.y - 0.2, lip.z - 1.2), 1.4, 2.6, 1.4);
+    // Three-tier pagoda in the dip past the lip, its top just under the lip line
+    const x = Math.max(24, b.knuckleX * 0.55);
+    const top = L(x, 0, -1.5).y;
+    const gy = t.groundY(b.lipS + x, 0);
+    const H = Math.max(10, top - gy);
+    const c = t.toWorld(b.lipS + x, 0, 0);
+    for (let k = 0; k < 3; k++) {
+      const y0 = gy + (H * k) / 3;
+      const w = 16 - k * 4;
+      this._put(g, this.box, this.mats.vermilion, new THREE.Vector3(c.x, y0 + H / 6, c.z), w, H / 3 - 1.2, w);
+      const roof = this._put(g, this.cone, this.mats.roofDark, new THREE.Vector3(c.x, y0 + H / 3 - 0.6, c.z), (w + 7) * 1.42, 3.2, (w + 7) * 1.42);
+      roof.rotation.y = Math.PI / 4;
+    }
+    this._put(g, this.cyl, this.mats.gold, new THREE.Vector3(c.x, top + 1.5, c.z), 0.4, 4, 0.4);
+    // Cherry trees around it
+    for (const [dx, du] of [[-10, -22], [6, 24], [18, -28], [-4, 30], [26, 18]]) {
+      const p = t.toWorld(b.lipS + x + dx, du, 0);
+      this._put(g, this.cyl, this.mats.trunk, new THREE.Vector3(p.x, p.y + 2.5, p.z), 0.7, 5, 0.7);
+      this._put(g, this.sphere, this.mats.blossom, new THREE.Vector3(p.x, p.y + 6.5, p.z), 8, 6, 8);
+    }
+    this._volcanoHorizon(g, b, 1150, false);
+  }
+
+  /** BREACH: a frozen lake in the gap past the lip; a giant shark bursts up through the ice at your apex. */
+  _lm_breach(g, b, L) {
+    const gap = b.gap;
+    if (!gap) return;
+    const t = this.terrain;
+    const xm = (gap.floor0 + gap.floor1) / 2;
+    const floorY = t.groundY(b.lipS + xm, 0);
+    const len = gap.floor1 - gap.floor0 + 8;
+    const c = t.toWorld(b.lipS + xm, 0, 0);
+    this._put(g, this.box, this.mats.ice, new THREE.Vector3(c.x, floorY + 0.25, c.z), 90, 0.5, len);
+    this._put(g, this.box, this.mats.water, new THREE.Vector3(c.x, floorY + 0.32, c.z), 9, 0.5, len * 0.8);
+    // Shoreline boulders and pines on the rims
+    for (const x of [gap.x0 - 2, gap.x1 + 2]) for (let u = -30; u <= 30; u += 10) this._put(g, this.sphere, this.mats.rockDark, t.toWorld(b.lipS + x, u, 0.8), 4, 2.4, 3.5);
+    // The shark: built nose-up, hidden under the ice until the moment
+    const xa = Math.min(gap.floor1 - 4, Math.max(gap.floor0 + 4, this._apexX(b)));
+    const apexY = L(xa, 0, b.zones.LEGEND.apex).y;
+    const sh = new THREE.Group();
+    const S = 1.25;
+    const put = (geo, mat, x, y, z, sx, sy, sz, rx = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x * S, y * S, z * S);
+      m.scale.set(sx * S, sy * S, sz * S);
+      m.rotation.x = rx;
+      sh.add(m);
+      return m;
+    };
+    put(this.sphere, this.mats.shark, 0, 0, 0, 9, 30, 10);
+    put(this.sphere, this.mats.belly, 0, 1, -2.6, 7, 24, 5.5);
+    put(this.cone, this.mats.shark, 0, -1, 5.5, 1.2, 7, 6, -0.5);
+    put(this.cone, this.mats.shark, 0, -15, 0, 2, 6, 9, Math.PI);
+    put(this.box, this.mats.mouth, 0, 11, -3.4, 5.5, 3.2, 2.2);
+    for (let i = 0; i < 6; i++) put(this.cone, this.mats.tooth, -2.2 + i * 0.9, 12.4, -4.2, 0.5, 1.1, 0.5, Math.PI);
+    for (const side of [-1, 1]) put(this.sphere, this.mats.stage, side * 3.8, 9, -1.5, 1.1, 1.1, 1.1);
+    for (const side of [-1, 1]) {
+      const fin = put(this.cone, this.mats.shark, side * 5, 2, -1, 1, 7, 4);
+      fin.rotation.z = side * 1.1;
+    }
+    const sp = t.toWorld(b.lipS + xa, 0, 0);
+    sh.position.set(sp.x, floorY - 30, sp.z);
+    g.add(sh);
+    // An ambient fin patrolling the open-water channel
+    const fin = this._put(g, this.cone, this.mats.shark, new THREE.Vector3(c.x, floorY + 1.8, c.z), 0.8, 3.4, 3.2);
+    const slabs = [];
+    for (let i = 0; i < 10; i++) {
+      const m = this._put(g, this.box, this.mats.ice, new THREE.Vector3(sp.x, floorY - 5, sp.z), 3 + (i % 3), 0.6, 2 + (i % 2) * 2);
+      const a = (i / 10) * Math.PI * 2;
+      slabs.push({ m, vx: Math.cos(a) * (8 + (i % 4) * 3), vz: Math.sin(a) * (8 + (i % 3) * 3), vy: 14 + (i % 5) * 3 });
+    }
+    const peakY = apexY - 7 - 17 * S; // nose a few metres under the LEGEND line
+    const hideY = floorY - 30;
+    g.userData.anim = (u, game, dt) => {
+      fin.position.z = c.z + Math.sin(u.clock * 0.6) * len * 0.3;
+      const T = u.showT;
+      if (T === undefined || T < 0) return;
+      const up = 0.6;
+      let y;
+      if (T < up) y = hideY + (peakY - hideY) * (1 - (1 - T / up) ** 3);
+      else if (T < up + 0.5) y = peakY + Math.sin(((T - up) / 0.5) * Math.PI) * 1.5;
+      else y = peakY - 9.8 * (T - up - 0.5) ** 2 * 6;
+      sh.position.y = Math.max(hideY, y);
+      sh.rotation.z = T > up + 0.5 ? Math.min(1.4, (T - up - 0.5) * 1.2) : 0;
+      for (const sl of slabs) {
+        if (T < 0.15) { sl.m.position.set(sp.x, floorY + 0.5, sp.z); continue; }
+        const k = T - 0.15;
+        sl.m.position.set(sp.x + sl.vx * k, floorY + 0.5 + sl.vy * k - 15 * k * k, sp.z + sl.vz * k);
+        sl.m.rotation.x += dt * 3;
+        if (sl.m.position.y < floorY) sl.m.position.y = floorY;
+      }
+      if (T > 6) u.showT = -1;
+    };
+  }
+
+  /** THE DROP: you come in behind the main stage, fly over its roof and the crowd, and land through the crowd. */
+  _lm_festival_stage(g, b, L) {
+    const t = this.terrain;
+    const x0 = 10;
+    const depth = 26;
+    const xm = x0 + depth / 2;
+    const roofY = L(xm, 0, -3).y;
+    const c = t.toWorld(b.lipS + xm, 0, 0);
+    const gy = t.groundY(b.lipS + xm, 0);
+    const H = Math.max(10, roofY - gy);
+    const W = 48;
+    // Roof, back wall, side towers, speaker stacks, LED wall facing the crowd
+    this._put(g, this.box, this.mats.stage, new THREE.Vector3(c.x, roofY - 0.6, c.z), W + 6, 1.4, depth + 4);
+    this._put(g, this.box, this.mats.stage, new THREE.Vector3(c.x, gy + H / 2, c.z + depth / 2), W, H, 1);
+    this._put(g, this.box, this.mats.screen, new THREE.Vector3(c.x, gy + H * 0.55, c.z + depth / 2 - 0.7), W * 0.7, H * 0.5, 0.2);
+    this._put(g, this.box, this.mats.stage, new THREE.Vector3(c.x, gy + 2, c.z), W, 4, depth);
+    for (const side of [-1, 1]) {
+      for (const dz of [-depth / 2, depth / 2]) {
+        this._put(g, this.box, this.mats.scaffold, new THREE.Vector3(c.x + side * (W / 2 + 1), gy + H / 2, c.z + dz), 1.2, H, 1.2);
+      }
+      for (let k = 0; k < 4; k++) this._put(g, this.box, this.mats.speaker, new THREE.Vector3(c.x + side * (W / 2 + 5), gy + 2 + k * 3.6, c.z - depth / 2 + 3), 4.5, 3.4, 4);
+    }
+    // Lasers fanning up from the stage front (they sweep), pyro posts along the front
+    const lasers = [];
+    for (let i = 0; i < 10; i++) {
+      const m = new THREE.Mesh(this.box, i % 2 ? this.mats.laserG : this.mats.laserP);
+      m.scale.set(0.25, 0.25, 160);
+      const pivot = new THREE.Group();
+      pivot.position.set(c.x - W / 2 + 4 + i * ((W - 8) / 9), roofY + 0.5, c.z - depth / 2);
+      m.position.set(0, 0, -80);
+      pivot.add(m);
+      g.add(pivot);
+      lasers.push(pivot);
+    }
+    const pyro = [];
+    for (let i = 0; i < 6; i++) {
+      const px = c.x - W / 2 + 4 + i * ((W - 8) / 5);
+      this._put(g, this.box, this.mats.speaker, new THREE.Vector3(px, gy + 4.6, c.z - depth / 2 - 1), 1.2, 1.2, 1.2);
+      const f = this._put(g, this.coneR, this.mats.flame, new THREE.Vector3(px, gy + 5.2, c.z - depth / 2 - 1), 2.2, 0.01, 2.2);
+      f.castShadow = false;
+      pyro.push(f);
+    }
+    // The crowd: thousands of fans on both sides of the landing deck, each with a phone light
+    const z = b.zones;
+    const xs0 = x0 + depth + 6;
+    const xs1 = (z.LEGEND || z.PRO).x1 + 10;
+    const rows = [];
+    for (let x = xs0; x < xs1; x += 2.2) for (let u = 14; u < 56; u += 2.2) for (const side of [-1, 1]) rows.push([x + ((u * 7) % 1.3), side * u]);
+    const n = rows.length;
+    const body = new THREE.InstancedMesh(this.box, this.mats.crowd, n);
+    const phone = new THREE.InstancedMesh(this.box, this.mats.helmet, n);
+    const m4 = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const sc = new THREE.Vector3(0.7, 1.7, 0.5);
+    const sp = new THREE.Vector3(0.18, 0.28, 0.05);
+    const pos = new THREE.Vector3();
+    const col = new THREE.Color();
+    const palette = [0xff3b8d, 0x3dd6ff, 0xffd000, 0x8fe04a, 0xffffff, 0xff7a1a];
+    rows.forEach(([x, u], i) => {
+      const p = t.toWorld(b.lipS + x, u, 0.85);
+      pos.set(p.x, p.y, p.z);
+      body.setMatrixAt(i, m4.compose(pos, q, sc));
+      body.setColorAt(i, col.setHex(palette[i % palette.length]));
+      pos.y += 1.6 + (i % 3) * 0.15;
+      phone.setMatrixAt(i, m4.compose(pos, q, sp));
+    });
+    g.add(body, phone);
+    g.userData.anim = (u, game) => {
+      const k = u.clock;
+      lasers.forEach((l, i) => {
+        l.rotation.x = 0.55 + 0.35 * Math.sin(k * 1.3 + i);
+        l.rotation.y = Math.sin(k * 0.9 + i * 0.7) * 0.8;
+      });
+      const T = u.showT;
+      const on = T !== undefined && T >= 0 && T < 3;
+      pyro.forEach((f, i) => {
+        const h = on ? 18 * Math.max(0, Math.sin(Math.min(Math.PI, (T - i * 0.06) * 3))) : 0.01;
+        f.scale.set(2.2, Math.max(0.01, h), 2.2);
+        f.position.y = gy + 5.2 + h / 2;
+      });
+      if (T !== undefined && T > 3) u.showT = -1;
+    };
+    this._volcanoHorizon(g, b, 1250, true);
+  }
+
+  /** BROADSIDE: a galleon wedged across the canyon gap; you fly between its masts as it fires a broadside. */
+  _lm_galleon(g, b, L) {
+    const gap = b.gap;
+    if (!gap) return;
+    const t = this.terrain;
+    const xa = Math.min(gap.x1 - 14, Math.max(gap.x0 + 14, this._apexX(b) * 0.7));
+    const deckY = L(xa, 0, -15).y;
+    const c = t.toWorld(b.lipS + xa, 0, 0);
+    const len = 76;
+    // Hull across the line (along u), deck, bow, stern castle
+    this._put(g, this.box, this.mats.hull, new THREE.Vector3(c.x, deckY - 7, c.z), len, 14, 16);
+    this._put(g, this.box, this.mats.wood, new THREE.Vector3(c.x, deckY + 0.2, c.z), len - 2, 0.5, 15);
+    const bow = this._put(g, this.cone, this.mats.hull, new THREE.Vector3(c.x + len / 2 + 6, deckY - 6, c.z), 16, 14, 14);
+    bow.rotation.z = -Math.PI / 2;
+    this._put(g, this.box, this.mats.hull, new THREE.Vector3(c.x - len / 2 + 6, deckY + 4, c.z), 12, 8, 16);
+    // Masts: the line passes between the two main masts, 12 m apart; tops 6 m above the lip
+    for (const u of [-6, 6, -24, 24]) {
+      const tall = Math.abs(u) < 10;
+      const topY = L(xa, u, tall ? 6 : 0).y;
+      const p = new THREE.Vector3(c.x + u, (deckY + topY) / 2, c.z);
+      this._put(g, this.cyl, this.mats.wood, p, 0.9, topY - deckY, 0.9);
+      for (const k of [0.45, 0.75]) {
+        const y = deckY + (topY - deckY) * k;
+        const sail = this._put(g, this.box, this.mats.sail, new THREE.Vector3(c.x + u, y, c.z + 0.8), 0.15, (topY - deckY) * 0.24, 12);
+        sail.rotation.y = 0.12;
+      }
+      this._put(g, this.box, this.mats.stage, new THREE.Vector3(c.x + u, topY + 1.2, c.z), 0.05, 2, 3);
+    }
+    // Cannons along both sides and smoke puffs for the broadside
+    const puffs = [];
+    for (const dz of [-8.5, 8.5]) {
+      for (let i = 0; i < 9; i++) {
+        const u = -len / 2 + 8 + i * ((len - 16) / 8);
+        const m = this._put(g, this.cyl, this.mats.cannon, new THREE.Vector3(c.x + u, deckY - 3, c.z + dz), 1, 3, 1);
+        m.rotation.x = Math.PI / 2;
+        const puff = this._put(g, this.sphere, this.mats.smoke, new THREE.Vector3(c.x + u, deckY - 3, c.z + dz * 1.4), 0.01, 0.01, 0.01);
+        puff.castShadow = false;
+        puffs.push({ m: puff, i, dz });
+      }
+    }
+    g.userData.anim = (u) => {
+      const T = u.showT;
+      if (T === undefined || T < 0) return;
+      for (const p of puffs) {
+        const k = T - p.i * 0.08;
+        const r = k > 0 ? Math.min(9, k * 14) : 0.01;
+        p.m.scale.set(r, r, r);
+        p.m.position.z = c.z + p.dz * 1.4 + Math.sign(p.dz) * Math.max(0, k) * 6;
+        p.m.position.y = deckY - 3 + Math.max(0, k) * 3;
+      }
+      if (T > 5) {
+        for (const p of puffs) p.m.scale.set(0.01, 0.01, 0.01);
+        u.showT = -1;
+      }
+    };
+  }
+
+  /** ERUPTION: fire jets down the run-in, lava in the crater, smoke columns, and the volcano erupts as you fly. */
+  _lm_volcano(g, b, L) {
+    const t = this.terrain;
+    const gap = b.gap;
+    // Fire jets in pairs down the run-in (they fire as you pass), lava rivers either side
+    const jets = [];
+    for (let s = b.windupS + 30; s < b.rampS - 10; s += 26) {
+      for (const side of [-1, 1]) {
+        const p = t.toWorld(s, side * 15.5, 0);
+        this._put(g, this.cyl, this.mats.steel, new THREE.Vector3(p.x, p.y + 1.5, p.z), 0.6, 3, 0.6);
+        const f = this._put(g, this.coneR, this.mats.flame, new THREE.Vector3(p.x, p.y + 3, p.z), 1.6, 0.01, 1.6);
+        f.castShadow = false;
+        jets.push({ f, s, y: p.y + 3 });
+      }
+    }
+    {
+      // Black cracked rock down the chute, lava rivers either side of it
+      const l = [];
+      const r = [];
+      for (let s = b.windupS - 40; s <= b.rampS; s += 8) {
+        l.push(t.toWorld(s, -14, 0.06));
+        r.push(t.toWorld(s, 14, 0.06));
+      }
+      this._strip(g, l, r, this.mats.ash);
+      for (const side of [-1, 1]) {
+        const top = [];
+        const bot = [];
+        for (let s = b.windupS - 40; s <= b.rampS; s += 8) {
+          top.push(t.toWorld(s, side * 14, 0.1));
+          bot.push(t.toWorld(s, side * 17.5, 0.1));
+        }
+        this._strip(g, top, bot, this.mats.lava);
+      }
+    }
+    if (!gap) return;
+    // Crater walls rising either side of the gap, and the lava lake on its floor
+    const xm = (gap.floor0 + gap.floor1) / 2;
+    const floorY = t.groundY(b.lipS + xm, 0);
+    const c = t.toWorld(b.lipS + xm, 0, 0);
+    const lenG = gap.x1 - gap.x0;
+    this._put(g, this.box, this.mats.lava, new THREE.Vector3(c.x, floorY + 0.4, c.z), 120, 0.6, gap.floor1 - gap.floor0 + 6);
+    const lipY = L(xm, 0, 0).y;
+    for (const side of [-1, 1]) {
+      const m = this._put(g, this.coneR, this.mats.ash, new THREE.Vector3(c.x + side * 75, (floorY + lipY + 30) / 2, c.z), 70, lipY + 30 - floorY, lenG * 0.9);
+      m.castShadow = false;
+    }
+    // Smoke columns either side of the flight line
+    const cols = [];
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 7; i++) {
+        const r = 10 + i * 3;
+        const m = this._put(g, this.sphere, i % 2 ? this.mats.smoke : this.mats.smokeDark, new THREE.Vector3(c.x + side * 34, floorY + 20 + i * 22, c.z + side * 6), r, r * 0.9, r);
+        m.castShadow = false;
+        cols.push({ m, y0: floorY + 20 + i * 22, i });
+      }
+    }
+    // The eruption: a lava fountain beside the line that climbs past you
+    const fount = this._put(g, this.coneR, this.mats.lava, new THREE.Vector3(c.x + 26, floorY, c.z - 10), 10, 0.01, 10);
+    fount.rotation.x = Math.PI;
+    fount.castShadow = false;
+    const bombs = [];
+    for (let i = 0; i < 14; i++) {
+      const m = this._put(g, this.sphere, this.mats.lava, new THREE.Vector3(c.x + 26, floorY - 5, c.z - 10), 2.4, 2.4, 2.4);
+      m.castShadow = false;
+      bombs.push({ m, vx: Math.cos(i * 2.4) * 10, vz: Math.sin(i * 2.4) * 10, vy: 50 + (i % 5) * 9 });
+    }
+    const fountH = lipY + 40 - floorY;
+    g.userData.anim = (u, game, dt) => {
+      for (const jt of jets) {
+        const d = jt.s - game.s;
+        const h = d < 18 && d > -6 ? 9 : 0.01;
+        jt.f.scale.y += (h - jt.f.scale.y) * Math.min(1, dt * 14);
+        jt.f.position.y = jt.y + jt.f.scale.y / 2;
+      }
+      for (const cl of cols) {
+        cl.m.position.y = cl.y0 + ((u.clock * 6 + cl.i * 22) % 22);
+      }
+      const T = u.showT;
+      if (T === undefined || T < 0) return;
+      const h = T < 0.8 ? fountH * (T / 0.8) : T < 3 ? fountH : Math.max(0.01, fountH * (1 - (T - 3) / 1.5));
+      fount.scale.y = Math.max(0.01, h);
+      fount.position.y = floorY + h / 2;
+      for (const bm of bombs) {
+        const k = Math.max(0, T - 0.3);
+        bm.m.position.set(c.x + 26 + bm.vx * k, floorY + bm.vy * k - 15 * k * k, c.z - 10 + bm.vz * k);
+      }
+      if (T > 4.6) {
+        fount.scale.y = 0.01;
+        u.showT = -1;
+      }
+    };
   }
 }

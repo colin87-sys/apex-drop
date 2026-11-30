@@ -19,16 +19,16 @@ export const BOSS_SIZES = [
 
 /** Names in race order (n = 1..12). Jumps 3, 7 and 11 are the wingsuit jumps (Rift Out, later). */
 export const BOSS_NAMES = [
-  'LIFT GAP', 'CANYON GAP', 'THE CRACK', 'STADIUM BOOTER',
-  'SHOULDER HIGH', 'FREIGHT GAP', 'KEYHOLE', 'SKYHOOK',
-  "THE GIANT'S BOARD", 'THE MOUTH', 'SUNGATE', 'THE APEX DROP',
+  'LIFT GAP', 'CANYON GAP', 'THE EDGE', 'TORII RUN',
+  'BREACH', 'FREIGHT GAP', 'KEYHOLE', 'THE DROP',
+  "THE GIANT'S BOARD", 'BROADSIDE', 'SUNGATE', 'ERUPTION',
 ];
 
 /** The landmark set piece each jump shows (placeholder shapes until the art pass). */
 export const BOSS_LANDMARKS = [
-  'chairlift', 'canyon-gap', 'ice-crack', 'grandstand',
-  'big-frost-beside', 'freight-bridge', 'ice-keyhole', 'container-lift',
-  'big-frost-board', 'mouth-arch', 'sungate', 'apex-tower',
+  'chairlift', 'canyon-gap', 'cliff-edge', 'torii',
+  'breach', 'freight-bridge', 'ice-keyhole', 'festival-stage',
+  'big-frost-board', 'galleon', 'sungate', 'volcano',
 ];
 
 /** Tier zone fractions of the LEGEND zone: [X, apex, drop]. */
@@ -77,7 +77,13 @@ export function bossLipHeight(n) {
  * Gap jumps: a canyon cut right across the course between the lip and the ROOKIE zone. Short of
  * ROOKIE you go in (a wipeout that costs about 3 s), so the jump is a real commitment.
  */
-export const BOSS_GAPS = { 2: { depth: 110 }, 6: { depth: 140 } };
+export const BOSS_GAPS = {
+  2: { depth: 110, fail: 'INTO THE CANYON' },
+  5: { depth: 14, fail: 'THROUGH THE ICE' },
+  6: { depth: 140, fail: 'INTO THE CANYON' },
+  10: { depth: 120, fail: 'INTO THE CANYON' },
+  12: { depth: 150, fail: 'INTO THE CRATER' },
+};
 
 /**
  * Race-order number (1..12) of the boss jump that closes biome `b` on lap `lap`, or 0 when that

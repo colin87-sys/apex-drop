@@ -62,6 +62,13 @@ test('boss: three per lap (alpine, canyon, sunset), in race order, and every bio
   }
 });
 
+test('boss: gap jumps can be failed, and short means you go in', () => {
+  for (const n of [2, 5, 6, 10, 12]) {
+    const r = rideBoss('board', n, 0.8, false);
+    assert.ok(r.last && r.last.fell, `#${n} too slow falls in`);
+  }
+});
+
 /** Ride straight into boss n at a fixed speed ratio; returns the landing result. */
 function rideBoss(vehicle, n, ratio, pop) {
   const g = new ApexGame({ seed: 1337, vehicle, boss: true, massDrop: false, packSize: 5 });
@@ -82,7 +89,7 @@ function rideBoss(vehicle, n, ratio, pop) {
 
 test('boss: each tier lands in its own zone, on every ground vehicle', () => {
   for (const vehicle of ['board', 'ski', 'bike']) {
-    for (const n of [1, 6, 12]) {
+    for (const n of [1, 2, 4, 5, 6, 8, 9, 10, 12]) {
       assert.equal(rideBoss(vehicle, n, 0.97, false).last.tier, 'ROOKIE', `${vehicle} #${n} rookie`);
       assert.equal(rideBoss(vehicle, n, 1.04, false).last.tier, 'PRO', `${vehicle} #${n} pro`);
       assert.equal(rideBoss(vehicle, n, 1.12, true).last.tier, 'LEGEND', `${vehicle} #${n} legend`);

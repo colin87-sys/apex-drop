@@ -763,6 +763,7 @@ export class MountainWorld {
     this._syncPads(game.course.pads || []);
     this._syncSkyEvents(game.course.skyEvents || [], game.time);
     this._syncBossJumps(game.course.bossJumps || []);
+    if (this.bossScenery) this.bossScenery.update(game, dt);
     if (typeof game.bestDist === 'number') {
       this.syncRecordArch(game.bestDist);
     }

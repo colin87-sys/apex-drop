@@ -1866,12 +1866,12 @@ export class ApexGame {
     const b = air.boss;
     this.airJump = null;
     this.lastBoss = { n: b.n, tier: null, aimed: air.tier, x: this.s - b.lipS, points: 0, clean: false, fell: true };
-    this.emit('bossLanding', { n: b.n, name: b.name, tier: null, aimed: air.tier, points: 0, boost: false, clean: false, fell: true });
+    this.emit('bossLanding', { n: b.n, name: b.name, tier: null, aimed: air.tier, points: 0, boost: false, clean: false, fell: true, failText: b.gap.fail });
     this.s = b.lipS + b.gap.x1 + 4;
     this.h = 0;
     this.vy = 0;
     this.speed = Math.min(this.speed, 30);
-    this._triggerWipeout('INTO THE CANYON!');
+    this._triggerWipeout(`${b.gap.fail || 'INTO THE CANYON'}!`);
   }
 
   /** Boss touchdown: the zone you land in is the tier you earn (PLAN 10.1). */
