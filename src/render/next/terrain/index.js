@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { HeightModel } from './heights.js';
 import { ChunkBuilder, TRACK_COLS, NEAR_SHELL_COLS, FAR_COLS, MARCH_TRACK } from './build.js';
 import { ChunkRing } from './ring.js';
-import { createTerrainMaterial } from './material.js';
+import { createTerrainMaterial, TERRAIN_UNIFORMS, NEON_INDEX } from './material.js';
 import { NextVista } from './vista.js';
 import { NextWater } from './water.js';
 import { AbyssClouds } from './abyss.js';
@@ -42,6 +42,28 @@ const SLICE_MS = 1.5;
 // still under the 8 ms hitch limit. Steady riding stays on SLICE_MS.
 const CATCHUP_MS = 5;
 const READY_BACK = 32;
+// paint splats (track decal layer in the terrain shader, no extra draw): the nearest MAX_SPLATS
+// from SPLAT_BACK behind to SPLAT_AHEAD ahead of the rider
+const MAX_SPLATS = 16;
+const SPLAT_BACK = 60;
+const SPLAT_AHEAD = 420;
+const _splatTmp = [];
+for (let i = 0; i < 40; i++) _splatTmp.push({ s: 0, u: 0, r: 0, w: 0, d: 0 });
+const _drawSize = new THREE.Vector2();
+let _splatN = 0;
+let _splatS0 = 0;
+function pushSplat(s, u, r, kind, id) {
+  if (_splatN >= _splatTmp.length) return;
+  const d = s - _splatS0;
+  if (d < -SPLAT_BACK || d > SPLAT_AHEAD) return;
+  const o = _splatTmp[_splatN++];
+  o.s = s;
+  o.u = u;
+  o.r = r;
+  // integer part = neon index, fraction = per-splat seed
+  o.w = kind + (((id * 0.6180339887) % 1) * 0.98 + 0.01);
+  o.d = d < 0 ? -d * 3 : d; // prefer what lies ahead
+}
 const READY_AHEAD = 160;
 
 export class NextTerrain {
@@ -237,6 +259,52 @@ export class NextTerrain {
     this._updateSink(game.s);
     this.water.update(game.s);
     this.abyss.update(this.terrain, game.s);
+    this._splats(game);
+  }
+
+  /**
+   * Neon paint splats at the lane splits (in front of each fork lane, in that lane's colour) and
+   * at kicker landings / rail exits, from the sim's course arrays. Uniform writes only.
+   */
+  _splats(game) {
+    const U = TERRAIN_UNIFORMS;
+    const forks = game.course && game.course.forks;
+    _splatN = 0;
+    const s0 = (_splatS0 = game.s);
+    if (forks) {
+      for (let i = 0; i < forks.length; i++) {
+        const f = forks[i];
+        if (f.sEnd < s0 - SPLAT_BACK || f.s > s0 + SPLAT_AHEAD) continue;
+        const lanes = f.lanes || [];
+        for (let k = 0; k < lanes.length; k++) {
+          const ft = lanes[k];
+          if (!ft) continue;
+          const kind = NEON_INDEX[ft.type];
+          if (kind === undefined) continue;
+          pushSplat(ft.s - 13, ft.u, 5.2, kind, ft.id * 3 + 1);
+          if (ft.type === 'kicker') pushSplat(ft.sEnd + 26, ft.u * 0.8, 3.8, kind, ft.id * 3 + 2);
+          else if (ft.type === 'rail') pushSplat(ft.sEnd + 5, ft.u, 2.4, kind, ft.id * 3 + 2);
+        }
+      }
+    }
+    const n = _splatN;
+    // nearest first (insertion sort, n <= 40)
+    for (let i = 1; i < n; i++) {
+      const t = _splatTmp[i];
+      let j = i - 1;
+      while (j >= 0 && _splatTmp[j].d > t.d) {
+        _splatTmp[j + 1] = _splatTmp[j];
+        j--;
+      }
+      _splatTmp[j + 1] = t;
+    }
+    const m = Math.min(n, MAX_SPLATS);
+    const arr = U.uTSplat.value;
+    for (let i = 0; i < m; i++) {
+      const o = _splatTmp[i];
+      arr[i].set(((o.s % 2048) + 2048) % 2048, o.u, o.r, o.w);
+    }
+    U.uTSplatN.value = m;
   }
 
   /** Track and near shell built from READY_BACK behind s to READY_AHEAD ahead of it. */
@@ -256,9 +324,22 @@ export class NextTerrain {
     this._updateSink(game.s);
     this.water.update(game.s);
     this.abyss.update(this.terrain, game.s);
+    this._splats(game);
   }
 
   frame(frame) {
     this.vista.frame(frame);
+    // halftone cell size follows the render height (same dot screen at any resolution scale);
+    // low tier: a coarser screen and no in-shader ink
+    const r = this.ctx.renderer;
+    if (r && r.getDrawingBufferSize) r.getDrawingBufferSize(_drawSize);
+    const h = _drawSize.y > 0 ? _drawSize.y : 1080;
+    const tier = this.ctx.tier;
+    const low = tier && tier.id === 'low';
+    const dot = TERRAIN_UNIFORMS.uTDot.value;
+    dot.x = Math.max(3, (low ? 7 : 5.5) * (h / 1080));
+    dot.y = 1;
+    dot.z = 1;
+    dot.w = low ? 0 : 1; // low: no in-shader ink (skips the Voronoi border pass)
   }
 }

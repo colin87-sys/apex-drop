@@ -1,4 +1,4 @@
-// APEX DROP next — far vista: camera-relative toy panoramas, one per biome (WS3).
+// APEX DROP next — far vista: camera-relative graffiti panoramas, one per biome (WS3).
 //
 // tools/envgen/terrain-vista.mjs bakes public/assets/env/<biome>/vista.bin: a polar mesh (dense
 // toward the forward view) sampled from a few big forms (faceted peaks with bevelled aretes,
@@ -18,7 +18,7 @@
 import * as THREE from 'three';
 import { chainHook } from '../core/materials.js';
 import { track, assetUrl, onBiomeAssets, sliceJob } from '../core/assets.js';
-import { TOON_LIGHT, CANYON_BANDS, makeToonStandard } from './material.js';
+import { TOON_LIGHT, TOON_PARS, TOON_UNIFORMS, CANYON_BANDS, makeToonStandard } from './material.js';
 
 const BIOMES = ['alpine', 'canyon', 'chasm', 'sunset'];
 /** How far a vista sinks below the horizon when it is swapped out (m, above its tallest peak). */
@@ -86,7 +86,8 @@ const FRAG_SURFACE = /* glsl */ `
   float tVis = vVB.w;
   float tAO = vVA.w;
   float tLevel = 1.0;
-  vec2 tBandE = vec2(0.0, 0.32); // softer than the near ground: far facets are a few px wide
+  float tHT = 1.0;
+  vec2 tBandE = vec2(0.14, 0.26);
   diffuseColor.rgb = tLit;
 `;
 
@@ -111,23 +112,23 @@ const FRAG_LAYERS = /* glsl */ `
   }
 `;
 
-/** Toy palette per biome: [lit, shadow] per slot (sRGB hex), haze per depth layer. */
+/** Graffiti palette per biome: [lit, shadow] per slot (sRGB hex), haze per depth layer. */
 const PALETTE = {
   alpine: {
-    kind: 0, haze: 0.35, layer: [0.06, 0.2, 0.36], lowAmt: 0.4,
-    ground: ['#5a9a80', '#2f548e'], rock: ['#8a7ea6', '#4f4378'], snow: ['#f3ece4', '#b7a6dc'], water: ['#d0e6f2', '#8e9ee0'], veg: ['#4a8a78', '#2c4c8a'],
+    kind: 0, haze: 0.3, layer: [0.03, 0.12, 0.24], lowAmt: 0.35,
+    ground: ['#3a56c0', '#22207a'], rock: ['#5560cc', '#2a2490'], snow: ['#fff3d6', '#6a6ade'], water: ['#7ad8ff', '#4a52c8'], veg: ['#3550b8', '#201c70'],
   },
   canyon: {
-    kind: 1, haze: 0.35, layer: [0.05, 0.16, 0.32], lowAmt: 0.1,
-    ground: ['#e0905a', '#93506e'], rock: ['#d74f19', '#7a2f55'], snow: ['#f1e9dc', '#c3b1dd'], water: ['#3fb8c4', '#2f6fb0'], veg: ['#9aa860', '#56608a'],
+    kind: 1, haze: 0.12, layer: [0.0, 0.06, 0.15], lowAmt: 0.05,
+    ground: ['#f09048', '#8a3070'], rock: ['#d74f19', '#6e2258'], snow: ['#f6e4c8', '#a05a9c'], water: ['#2ad0e0', '#2a60c0'], veg: ['#b0a848', '#5a3a7a'],
   },
   chasm: {
-    kind: 2, haze: 0.4, layer: [0.06, 0.22, 0.4], lowAmt: 0.85,
-    ground: ['#c9ecf4', '#8fa6e6'], rock: ['#8ccbe6', '#4a68d0'], snow: ['#e2f3f7', '#a1aee8'], water: ['#c9ecf4', '#8fa6e6'], veg: ['#8ccbe6', '#4a68d0'],
+    kind: 2, haze: 0.35, layer: [0.04, 0.16, 0.3], lowAmt: 0.75,
+    ground: ['#d8f0ff', '#5a4ad8'], rock: ['#3d8bff', '#4a2ac0'], snow: ['#f2f6ff', '#6a5ae6'], water: ['#d8f0ff', '#5a4ad8'], veg: ['#3d8bff', '#4a2ac0'],
   },
   sunset: {
-    kind: 3, haze: 0.3, layer: [0.05, 0.14, 0.28], lowAmt: 0.45,
-    ground: ['#4f746c', '#3b3478'], rock: ['#a3606a', '#4c2e66'], snow: ['#fbe4d6', '#a98ad8'], water: ['#d6e6f6', '#8c90de'], veg: ['#4a6f6a', '#3a3478'],
+    kind: 3, haze: 0.28, layer: [0.03, 0.1, 0.22], lowAmt: 0.4,
+    ground: ['#5a3aa0', '#2c1a6a'], rock: ['#c0607a', '#4a2276'], snow: ['#ffd49a', '#8a48d8'], water: ['#f0c0e0', '#8a5ae0'], veg: ['#4a3590', '#2a1866'],
   },
 };
 const SLOTS = ['ground', 'rock', 'snow', 'water', 'veg'];
@@ -223,7 +224,7 @@ function createVistaMaterial(biome) {
   };
   mat.userData.vistaUniforms = uniforms;
   chainHook(mat, 'vista', (shader) => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, TOON_UNIFORMS);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + VERT_PARS)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + VERT_MAIN)
@@ -231,7 +232,7 @@ function createVistaMaterial(biome) {
       // the depth layers get their own flat haze steps instead (FRAG_LAYERS)
       .replace('#include <fog_vertex>', '#include <fog_vertex>\nvApWorldPos = cameraPosition + (vApWorldPos - cameraPosition) * uVHaze;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\n' + FRAG_PARS)
+      .replace('#include <common>', '#include <common>\n' + TOON_PARS + FRAG_PARS)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAG_SURFACE)
       .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n' + TOON_LIGHT)
       .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n' + FRAG_LAYERS);

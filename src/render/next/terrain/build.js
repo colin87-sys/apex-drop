@@ -103,7 +103,8 @@ function classify(hm, k, s, u, d, rel, ny, out) {
   let ice = 0;
   if (k === B_ALPINE || k === B_SUNSET) {
     const sunset = k === B_SUNSET;
-    rock = 1 - smoothstep(0.55, 0.68 + 0.05 * n2, ny);
+    // (graffiti restyle: snow holds on steeper faces; rock only on the cliffs of the crests)
+    rock = 1 - smoothstep(0.36, 0.5 + 0.06 * n2, ny);
     if (d > 30) {
       // painted forest blocks on the valley walls below a wavy tree line
       const lim = (sunset ? 200 : 250) + 70 * n1;
