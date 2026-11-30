@@ -17,7 +17,7 @@ const cache = new Map();
 export function rideBoss(vehicle, n, ratio, pop, seed = 1337, opts = {}) {
   const dt = opts.dt || 1 / 60;
   const useCache = opts.cache !== false;
-  const key = `${vehicle}|${n}|${ratio}|${pop}|${seed}|${dt}`;
+  const key = `${vehicle}|${n}|${ratio}|${pop}|${seed}|${dt}|${!!opts.track}`;
   if (useCache && cache.has(key)) return cache.get(key);
   const g = new ApexGame({ seed, vehicle, boss: true, massDrop: false, packSize: 5 });
   let b = null;
@@ -32,6 +32,7 @@ export function rideBoss(vehicle, n, ratio, pop, seed = 1337, opts = {}) {
   let Tf = 0;
   let launched = false;
   const events = [];
+  const track = []; // [lip-relative x, world y of the rider] each air tick (opts.track)
   for (let i = 0; i < 15 / dt && !g.lastBoss; i++) {
     if (g.mode === 'ground' && g.bossGauge) g.speed = g.bossGauge.cruise * ratio;
     if (pop && g.bossGauge && g.bossGauge.toLip < 9) g.popBufferT = 0.3;
@@ -43,6 +44,7 @@ export function rideBoss(vehicle, n, ratio, pop, seed = 1337, opts = {}) {
     }
     if (launched && g.mode === 'air') {
       T += dt;
+      if (opts.track) track.push([g.s - b.lipS, g.terrain.groundY(g.s, g.u) + g.h]);
       // vy is relative to the take-off line, so its integral is the height above that line
       // (only until a perch takes over the vertical)
       // (the launch tick counts half: the fixed step brackets the true arc by +-vy dt / 2)
@@ -53,7 +55,7 @@ export function rideBoss(vehicle, n, ratio, pop, seed = 1337, opts = {}) {
       }
     }
   }
-  const r = { last: g.lastBoss, speed: g.speed, cruise: g.bossAir?.cruise, boss: b, apex, T, Tf, events };
+  const r = { last: g.lastBoss, speed: g.speed, cruise: g.bossAir?.cruise, boss: b, apex, T, Tf, events, track };
   if (useCache) cache.set(key, r);
   return r;
 }

@@ -10,7 +10,7 @@
 import { vista } from './vista.js';
 import * as THREE from 'three';
 import { createBannerTexture } from './textures.js';
-import { BOSS_KICKER, bossKick, solveBossLaunch } from '../sim/boss.js';
+import { BOSS_KICKER, bossKick, bossPerchDeck, bossPerchTop, solveBossLaunch } from '../sim/boss.js';
 import { BIOME_DESIGN } from '../sim/grammar.js';
 import { frostPlaceholder } from './boss/frost.js';
 import { cloudBank, volcanoHorizon } from './boss/summit.js';
@@ -170,7 +170,23 @@ export class BossScenery {
     this.terrain = terrain;
   }
 
-  sync(bossJumps, dispose) {
+  /**
+   * A group for a horizon promise (the far Big Frost, the Mouth, the volcano): it rises over the
+   * ridge as the run-in opens the valley and sinks back as the valley closes after the landing
+   * (update), so it never pops in or vanishes. `sink` is how far below its spot it hides.
+   */
+  _horizonGroup(g, sink) {
+    const hz = new THREE.Group();
+    hz.name = 'horizon';
+    hz.userData.dynamic = true;
+    hz.userData.horizon = sink;
+    hz.visible = false;
+    hz.position.y = -sink;
+    g.add(hz);
+    return hz;
+  }
+
+  sync(bossJumps, dispose, s = null) {
     const active = new Set();
     for (const b of bossJumps) {
       active.add(b.id);
@@ -181,6 +197,9 @@ export class BossScenery {
       }
     }
     for (const [id, g] of this.meshes) {
+      // A jump with a horizon promise stays until its valley has closed (the promise has sunk)
+      const v = g.userData.valley;
+      if (!active.has(id) && v && s !== null && s < v[3] && s > v[0] - 600) continue;
       if (!active.has(id)) {
         this.root.remove(g);
         dispose(g);
@@ -206,6 +225,49 @@ export class BossScenery {
       const s = b.lipS + x;
       return new THREE.Vector3(t.centerX(s) + u, y0 + g0 * x + y, -s);
     };
+  }
+
+  /**
+   * Mark the static meshes that roof the riding line under a low perch deck (a rooftop, a torii's
+   * beams): seen from under them they fill the top of the screen, so update() ghosts them while
+   * the rider is beneath. High decks (Big Frost's board) are far enough up to stay solid.
+   */
+  _markCanopy(g, b) {
+    const t = this.terrain;
+    const d = bossPerchDeck(b, t);
+    if (!d) return;
+    // a high deck (Big Frost's board) never walls you in
+    if (Math.min(d.y0 - t.groundY(b.lipS + d.x0, 0), d.y1 - t.groundY(b.lipS + d.x1, 0)) > 30) return;
+    g.updateMatrixWorld(true);
+    const s0 = b.lipS + d.x0 - 2;
+    const s1 = b.lipS + d.x1 + 2;
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    let any = false;
+    const walk = (o) => {
+      if (o.userData.dynamic) return;
+      if (o.isMesh && !o.isInstancedMesh) {
+        box.setFromObject(o);
+        const sa = -box.max.z;
+        const sb = -box.min.z;
+        if (sb > s0 && sa < s1 && box.max.x > t.centerX(sa) - 17 && box.min.x < t.centerX(sa) + 17) {
+          // every vertex clear of the ground under it, and the lowest one low enough to wall you in
+          const pos = o.geometry.attributes.position;
+          let lo = Infinity;
+          for (let i = 0; i < pos.count; i += Math.max(1, Math.floor(pos.count / 400))) {
+            v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+            lo = Math.min(lo, v.y - t.groundY(-v.z, 0));
+          }
+          if (lo > 1.2 && lo < 25) {
+            o.userData.canopy = true;
+            any = true;
+          }
+        }
+      }
+      for (const c of o.children) walk(c);
+    };
+    for (const c of g.children) walk(c);
+    if (any) g.userData.deck = d;
   }
 
   /**
@@ -317,6 +379,7 @@ export class BossScenery {
     g.userData.boss = b;
     g.userData.hero = this._hero(b);
     if (mod) mod.build.call(this, g, b, L, slope);
+    this._markCanopy(g, b);
     this._bake(g);
     g.userData.stats = BossScenery.count(g);
     if (LOG) console.log(`[boss] #${b.n} ${b.name}`, g.userData.stats);
@@ -337,12 +400,19 @@ export class BossScenery {
     const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
     const groups = new Map();
     const take = [];
+    const canopy = [];
     const walk = (o, shadow) => {
       if (o.userData.dynamic) return;
       shadow = shadow || !!o.userData.shadow;
       if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !Array.isArray(o.material) && o.geometry && o.geometry.attributes.position && !o.morphTargetInfluences && !(o.material.transparent && o.renderOrder !== 0) && o.visible) {
         const geo = o.geometry;
         const attrs = Object.keys(geo.attributes).filter((k) => k === 'position' || k === 'normal' || k === 'uv').sort();
+        if (o.userData.canopy && !o.material.map && o.material.color && !o.material.transparent) {
+          canopy.push(o);
+          take.push(o);
+          for (const c of o.children) walk(c, shadow);
+          return;
+        }
         const key = `${o.material.uuid}|${attrs.join(',')}|${shadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${o.renderOrder}`;
         let e = groups.get(key);
         if (!e) groups.set(key, (e = { mat: o.material, attrs, shadow, receive: o.receiveShadow, order: o.renderOrder, list: [] }));
@@ -374,6 +444,47 @@ export class BossScenery {
       merged.computeBoundingSphere();
       g.add(m);
       for (const o of e.list) {
+        o.parent.remove(o);
+        if (!o.geometry.userData?.shared) o.geometry.dispose();
+      }
+    }
+    // A canopy (the roof of a low deck you ride under) becomes one vertex-coloured mesh with its
+    // own material, so update() can ghost it while you are beneath it
+    if (canopy.length) {
+      const col = new THREE.Color();
+      const geos = canopy.map((o) => {
+        let src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+        const gg = new THREE.BufferGeometry();
+        gg.setAttribute('position', src.attributes.position.clone());
+        if (src.attributes.normal) gg.setAttribute('normal', src.attributes.normal.clone());
+        else gg.computeVertexNormals();
+        src.dispose();
+        const mt = o.material;
+        col.copy(mt.color);
+        if (mt.emissive) col.add(mt.emissive.clone().multiplyScalar(mt.emissiveIntensity ?? 1));
+        const n = gg.attributes.position.count;
+        const c = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) {
+          c[i * 3] = Math.min(1, col.r);
+          c[i * 3 + 1] = Math.min(1, col.g);
+          c[i * 3 + 2] = Math.min(1, col.b);
+        }
+        gg.setAttribute('color', new THREE.BufferAttribute(c, 3));
+        gg.applyMatrix4(m4.multiplyMatrices(inv, o.matrixWorld));
+        return gg;
+      });
+      const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+      if (geos.length > 1) for (const x of geos) x.dispose();
+      if (merged) {
+        merged.computeBoundingSphere();
+        const m = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 }));
+        m.receiveShadow = true;
+        m.userData.baked = canopy.length;
+        m.userData.canopy = true;
+        g.add(m);
+        g.userData.canopy = [m];
+      }
+      for (const o of canopy) {
         o.parent.remove(o);
         if (!o.geometry.userData?.shared) o.geometry.dispose();
       }
@@ -730,8 +841,40 @@ export class BossScenery {
       const s = game.s;
       const k = Math.min(smooth01((s - v[0]) / (v[1] - v[0])), 1 - smooth01((s - v[2]) / (v[3] - v[2])));
       if (k > open) open = k;
+      // the jump's horizon promise rises and sinks with its own valley
+      for (const hz of g.children) {
+        if (hz.userData.horizon === undefined) continue;
+        hz.position.y = -(1 - k) * hz.userData.horizon;
+        hz.visible = k > 0.002;
+      }
     }
     vista.open = open;
+    // Ghost a low deck's roof while the rider rides beneath it, so it never walls off the view
+    for (const g of this.meshes.values()) {
+      const u = g.userData;
+      if (!u.canopy || !u.deck) continue;
+      const d = u.deck;
+      const b = u.boss;
+      const xr = game.s - b.lipS;
+      const ba = game.bossAir;
+      const onDeck = ba && ba.perched;
+      let under = false;
+      if (!onDeck && xr > d.x0 - 14 && xr < d.x1 + 4) {
+        const y = this.terrain.groundY(game.s, game.u || 0) + (game.h || 0);
+        under = y < bossPerchTop(b, this.terrain, Math.max(d.x0, Math.min(d.x1, xr))) - 1;
+      }
+      u.canopyK = Math.max(0, Math.min(1, (u.canopyK || 0) + (under ? 1 : -1) * dt * 4));
+      const op = 1 - 0.78 * smooth01(u.canopyK);
+      for (const m of u.canopy) {
+        const ghost = op < 0.99;
+        if (m.material.transparent !== ghost) {
+          m.material.transparent = ghost;
+          m.material.depthWrite = !ghost;
+          m.material.needsUpdate = true;
+        }
+        m.material.opacity = op;
+      }
+    }
     for (const g of this.meshes.values()) {
       const u = g.userData;
       if (!u.anim) continue;

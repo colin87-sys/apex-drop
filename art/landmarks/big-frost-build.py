@@ -2,6 +2,7 @@
 # (pip install bpy):
 #   POSE=stand OUT=public/assets/landmarks/big-frost.glb      python3 art/landmarks/big-frost-build.py
 #   POSE=hold  OUT=public/assets/landmarks/big-frost-hold.glb python3 art/landmarks/big-frost-build.py
+#   POSE=lift  OUT=public/assets/landmarks/big-frost-lift.glb python3 art/landmarks/big-frost-build.py
 #
 # Fully procedural, like fuji-build.py. Chunky toy proportions: a round helmet head with a dark
 # visor and a screen face, a beanie with goggles pushed up on it, a puffy jacket, baggy pants and
@@ -11,8 +12,12 @@
 # Units: the statue is 10 units tall (feet at 0, top of the pompom at 10); the game scales it per
 # jump. Blender -Y is the front (three.js +Z after export).
 #   stand: standing, his snowboard planted on its tail at his right hand (laps 1 and 2).
-#   hold:  leaning in, both arms forward and down, hands open, no board (lap 3: the game builds
-#          the board where the sim's perch is).
+#   hold:  leaning in, both arms forward and down, hands open, no board.
+#   lift:  standing tall, both arms raised in a wide goalpost (upper arms out level with the
+#          shoulders, forearms straight up), open palms up at LIFT_Y, no board (THE GIANT'S BOARD:
+#          the game lays the board across his palms, over his head). The space between the
+#          forearms is open from the shoulders to the palms, so riders fly over his head and
+#          under the board without ever crossing an arm.
 # Level fractions of the height (measured on this model, used by the height gauge in breach.js):
 #   belt 0.53, shoulder 0.72, goggles 0.893 (stand). Hold: palms 0.48 up, 0.42 in front of his feet.
 # The face quad is a separate material named `face` (UV 0..1), so the game can swap its texture.
@@ -20,8 +25,11 @@ import bpy, bmesh, math, os
 from mathutils import Vector, Matrix
 
 POSE = os.environ.get('POSE', 'stand')
-OUT = os.environ.get('OUT', f'big-frost{"-hold" if POSE == "hold" else ""}.glb')
+OUT = os.environ.get('OUT', f'big-frost{"" if POSE == "stand" else "-" + POSE}.glb')
 HOLD = POSE == 'hold'
+LIFT = POSE == 'lift'
+LIFT_X = 3.75   # forearm centre, either side of the centre line (units; the statue is 10 to the pompom)
+LIFT_Y = 15.0   # top of the palms
 
 def lin(h):
     h = h.lstrip('#'); c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
@@ -134,6 +142,19 @@ if HOLD:
         # Open hand, palm up: a flat mitten and a thumb
         box(wr + Vector((0, -0.55, -0.15)), (0.55, 0.7, 0.2), 'shade', bevel=0.15)
         sphere(wr + Vector((sx * 0.6, -0.35, 0.05)), (0.22, 0.38, 0.2), 'shade', 10, 6)
+elif LIFT:
+    # Goalpost: upper arms out level with the shoulders to the elbows, forearms straight up to
+    # the palms, palms up and open (the board rests on them)
+    for sx in (-1, 1):
+        sh = Vector((sx * 2.0, 0, SH - 0.2))
+        el = Vector((sx * LIFT_X, 0, SH + 0.35))
+        wr = Vector((sx * LIFT_X, 0, LIFT_Y - 0.75))
+        limb(sh, el, 0.78, 0.72, 'snow', 14)
+        limb(el, wr, 0.7, 0.62, 'snow', 14)
+        # puffy cuff and an open mitten, palm up, thumb pointing in
+        limb(wr + Vector((0, 0, -0.9)), wr + Vector((0, 0, -0.45)), 0.74, 0.74, 'accent', 14, caps=False)
+        box(wr + Vector((0, 0, 0.45)), (0.7, 0.85, 0.3), 'shade', bevel=0.2)
+        sphere(wr + Vector((-sx * 0.75, -0.2, 0.55)), (0.25, 0.3, 0.42), 'shade', 10, 6)
 else:
     # Right arm (+x) bent down to the board's top edge, left arm hanging, mitten on the hip
     limb((2.0, 0, SH - 0.2), (2.45, 0.05, 6.0), 0.75, 0.68, 'snow', 14)
@@ -179,6 +200,9 @@ tris = sum(len(p.vertices) - 2 for p in body.data.polygons)
 bb = [body.matrix_world @ Vector(c) for c in body.bound_box]
 zs = [c.z for c in bb]
 print(f'big-frost {POSE}: {tris} triangles, z {min(zs):.3f} to {max(zs):.3f}')
+if LIFT:
+    top = max(zs)
+    print('lift: head top', round(10.37 / top, 4), 'shoulder', round(SH / top, 4), 'palms', round(LIFT_Y / top, 4), 'forearm x', round(LIFT_X / top, 4), 'forearm r', round(0.7 / top, 4))
 if HOLD:
     # where the hands end up after the lean (the game hangs the board here): fractions of the height
     for sx in (-1, 1):

@@ -53,7 +53,35 @@ try {
     await page.waitForTimeout(250);
     const file = path.join(out, `${String(n).padStart(2, '0')}_x${String(Math.round(x)).padStart(5, '+')}.png`);
     await page.screenshot({ path: file });
-    const st = await page.evaluate(() => { const g = window.__apexDrop.game; return { s: g.s, mode: g.mode, h: +g.h.toFixed(1), speed: +g.speed.toFixed(1) }; });
+    const st = await page.evaluate((probe) => {
+      const A = window.__apexDrop;
+      const g = A.game;
+      const out = { s: g.s, mode: g.mode, h: +g.h.toFixed(1), speed: +g.speed.toFixed(1) };
+      if (probe) {
+        // meshes the camera is inside of or right against (what a "wall" in front of the lens is)
+        const cam = A.camera;
+        cam.updateMatrixWorld();
+        const cp = cam.getWorldPosition(cam.position.clone());
+        const near = [];
+        A.gfx.scene.traverse((o) => {
+          if (!o.isMesh || !o.visible || !o.geometry) return;
+          let vis = true;
+          for (let p = o; p; p = p.parent) if (!p.visible) vis = false;
+          if (!vis) return;
+          if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+          const bs = o.geometry.boundingSphere.clone().applyMatrix4(o.matrixWorld);
+          const d = bs.center.distanceTo(cp) - bs.radius;
+          if (d < 2) {
+            const chain = [];
+            for (let p = o; p; p = p.parent) chain.push(p.name || p.type);
+            near.push({ d: +d.toFixed(1), r: +bs.radius.toFixed(1), mat: o.material && (o.material.name || o.material.type), color: o.material && o.material.color && o.material.color.getHexString(), chain: chain.slice(0, 5).join('<') });
+          }
+        });
+        out.cam = [cp.x, cp.y, cp.z].map((v) => +v.toFixed(1));
+        out.near = near.sort((a, b) => a.r - b.r).slice(0, 12);
+      }
+      return out;
+    }, !!arg('probe', false));
     log.push({ x, file, ...st });
     await page.evaluate(() => window.__apexDrop.setFixedDt(1 / 60));
   }

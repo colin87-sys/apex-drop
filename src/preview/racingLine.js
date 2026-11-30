@@ -10,7 +10,7 @@ import { BIOMES, GRAVITY, TICK, TRACK } from '../sim/constants.js';
 import { BIOME_DESIGN, gradeLanding } from '../sim/grammar.js';
 import { LAP_LENGTH, RIFT_PHASE1 } from '../sim/planner.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy } from '../sim/air.js';
-import { bossKick, bossPerch, bossPerchDeck, solveBossLaunch } from '../sim/boss.js';
+import { bossKick, bossPerch, bossPerchDeck, bossPerchFloat, solveBossLaunch } from '../sim/boss.js';
 import { VEHICLES } from '../sim/constants.js';
 
 export const LINE_STEP = 1; // metres between line samples
@@ -270,17 +270,27 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
     if (d) {
       const slope = (d.y1 - d.y0) / (d.x1 - d.x0);
       for (let x = Math.ceil(d.x0); x <= d.x1; x += 1) setAir(x, d.y0 + slope * (x - d.x0));
-      // off the far edge: world vertical speed along the deck plus the pop, then GRAVITY
-      let vy = slope * sol.v + bossPerch(b.n).pop;
-      let yy = d.y1;
       x1 = d.x1;
-      const dt = 1 / sol.v;
-      for (let k = 0; k < 2000; k++) {
-        x1 += 1;
-        vy -= GRAVITY * dt;
-        yy += vy * dt;
-        if (yy <= terrain.groundY(b.lipS + x1, 0)) break;
-        setAir(x1, yy);
+      if (bossPerch(b.n).float) {
+        // a float perch floats on to the LEGEND zone (the sim's bossPerchFloat)
+        const fl = bossPerchFloat(b, terrain, d.x1, d.y1, sol.v, g0);
+        for (let x = 1; x <= X - d.x1; x += 1) {
+          const t = x / fl.v;
+          setAir(d.x1 + x, d.y1 + g0 * x + fl.vy * t - 0.5 * fl.g * t * t);
+        }
+        x1 = X;
+      } else {
+        // off the far edge: world vertical speed along the deck plus the pop, then GRAVITY
+        let vy = slope * sol.v + bossPerch(b.n).pop;
+        let yy = d.y1;
+        const dt = 1 / sol.v;
+        for (let k = 0; k < 2000; k++) {
+          x1 += 1;
+          vy -= GRAVITY * dt;
+          yy += vy * dt;
+          if (yy <= terrain.groundY(b.lipS + x1, 0)) break;
+          setAir(x1, yy);
+        }
       }
     }
     bossFlights.push({ boss: b, tier, T: sol.T, g: sol.g, apex: sol.apex, s0: b.lipS, s1: b.lipS + x1, speed: sol.v, perch: d || null });

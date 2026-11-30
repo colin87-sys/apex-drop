@@ -8,6 +8,18 @@ export function perchCamFloor(d, x, clear = 2.5) {
   return d.y0 + (d.y1 - d.y0) * k + clear;
 }
 
+/**
+ * Highest camera y under a perch deck d at lip-relative x, for a rider riding or flying beneath it
+ * (PRO and ROOKIE under TORII's deck or Big Frost's board), or +Infinity off it. The deck is `thick`
+ * metres deep under its top line; the camera stays `clear` below that, so it never sits inside the
+ * deck or above it looking down at its roof (the "wall" that blocked the view under the torii).
+ */
+export function perchCamCeil(d, x, thick = 2.4, clear = 0.7) {
+  if (!d || x < d.x0 - 3 || x > d.x1 + 3) return Infinity;
+  const k = Math.max(0, Math.min(1, (x - d.x0) / (d.x1 - d.x0)));
+  return d.y0 + (d.y1 - d.y0) * k - thick - clear;
+}
+
 export class ChaseCamera {
   constructor(camera) {
     this.camera = camera;
@@ -247,8 +259,26 @@ export class ChaseCamera {
       }
       camY = Math.max(camY, perchCamFloor(this._perchDeck, Math.max(0, -camZ) - ba2.boss.lipS));
     }
-    // Under the Rift's ice arch the camera stays below its underside (never inside the bridge)
     const camS = Math.max(0, -camZ);
+    // Riding or flying under a perch deck (not on it): the camera stays under the deck too
+    {
+      const b = game.course && game.course.bossAt ? game.course.bossAt(camS) || game.course.bossAt(game.s) : null;
+      const onDeck = ba2 && ba2.perched;
+      if (b && !onDeck) {
+        if (this._ceilFor !== b) {
+          this._ceilFor = b;
+          this._ceilDeck = bossPerchDeck(b, game.terrain);
+        }
+        const d = this._ceilDeck;
+        const xr = game.s - b.lipS;
+        // only while the rider is beneath it (a LEGEND flight on its way onto it stays above)
+        if (d && xr > d.x0 - 8 && xr < d.x1 + 3 && riderPos.y < perchCamCeil(d, Math.max(d.x0, Math.min(d.x1, xr)), 0, 0) - 1) {
+          const ceil = perchCamCeil(d, camS - b.lipS);
+          if (ceil < camY) camY = Math.max(ceil, riderPos.y + 0.6);
+        }
+      }
+    }
+    // Under the Rift's ice arch the camera stays below its underside (never inside the bridge)
     const archRift = game.mode === 'air' && game.terrain.riftAt ? game.terrain.riftAt(camS) : null;
     const arch = archRift && archRift.arch;
     if (arch && camS >= arch.s0 - 3 && camS <= arch.s1 + 3 && game.h < arch.bottom) {

@@ -31,7 +31,7 @@ import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, sco
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
-import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, pickTier, solveBossLaunch, tierAtX } from './boss.js';
+import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
 import {
   AIR_V2,
   airGravity,
@@ -1952,6 +1952,15 @@ export class ApexGame {
     }
     // off the far edge at full gravity (a float would carry you far past the landing)
     air.perchDone = true;
+    if (p.float) {
+      // float on down to the LEGEND zone (bossPerchFloat)
+      const sol = bossPerchFloat(b, t, x, topAt(d.x1), this.speed, this.refGrade);
+      this.vy = sol.vy;
+      this.speed = sol.v;
+      air.g = sol.g;
+      this.emit('bossPerchOff', { n: b.n });
+      return;
+    }
     if (p.endH === undefined) {
       this.vy = p.pop;
     } else {

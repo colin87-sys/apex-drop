@@ -66,6 +66,8 @@ export function frostPlaceholder(g, base, scale) {
 export const FROST_MODEL = {
   stand: { file: 'big-frost', levels: [0.53, 0.72, 0.893], halfWidth: 0.33 },
   hold: { file: 'big-frost-hold', hands: { y: 0.48, fwd: 0.42 }, halfWidth: 0.28 },
+  // arms up in a goalpost, palms on top (1.0 of the height), forearm centres at +-armX, radius armR
+  lift: { file: 'big-frost-lift', headTop: 0.6813, shoulder: 0.4862, armX: 0.2464, armR: 0.046, halfWidth: 0.29 },
 };
 
 // ---------- the face screen: one canvas atlas, four reactions ----------
@@ -192,7 +194,8 @@ export function frostHorizon(g, b, { dist = 900, H = 300, u = -40 } = {}) {
   const base = t.toWorld(s, u, 0);
   // Face him back up the course, turned a little toward the line
   const yaw = -Math.atan2(t.centerXSlope(s), 1) - Math.sign(u) * 0.35;
-  return bigFrost.call(this, g, { pose: 'stand', H, pos: new THREE.Vector3(base.x, base.y, base.z), yaw, backdrop: true });
+  const hz = this._horizonGroup(g, H + 60);
+  return bigFrost.call(this, hz, { pose: 'stand', H, pos: new THREE.Vector3(base.x, base.y, base.z), yaw, backdrop: true });
 }
 
 /** A gauge ring round BIG FROST at world height y: swells and fades in a tier colour. */

@@ -785,7 +785,7 @@ export class MountainWorld {
     this._syncZoneGates(game.course.zoneGates || []);
     this._syncPads(game.course.pads || []);
     this._syncSkyEvents(game.course.skyEvents || [], game.time);
-    this._syncBossJumps(game.course.bossJumps || []);
+    this._syncBossJumps(game.course.bossJumps || [], game.s);
     if (this.bossScenery) this.bossScenery.update(game, dt);
     if (typeof game.bestDist === 'number') {
       this.syncRecordArch(game.bestDist);
@@ -1300,7 +1300,7 @@ export class MountainWorld {
     }
   }
 
-  _syncBossJumps(bossJumps) {
+  _syncBossJumps(bossJumps, s = null) {
     if (!this.bossScenery && bossJumps.length === 0) return;
     if (!this.bossScenery) this.bossScenery = new BossScenery(this.root, this.terrain);
     const dispose = (o) => this._disposeObject(o);
@@ -1309,7 +1309,7 @@ export class MountainWorld {
       this.bossScenery.clear(dispose);
       this.bossScenery.setTerrain(this.terrain);
     }
-    this.bossScenery.sync(bossJumps, dispose);
+    this.bossScenery.sync(bossJumps, dispose, s);
   }
 
   _syncPads(pads) {
