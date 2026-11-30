@@ -113,7 +113,7 @@ const APEX_PERK_TOAST = {
   bike: 'APEX RAMPAGE! SMASHES & PUMPS 3×',
   wing: 'APEX HEAT! RINGS, SKIMS & FLARES 3×',
 };
-// ?inputdebug=1 shows the thumb stick, the trick window and why each air did or didn't take (remembered)
+// ?inputdebug=1 shows the thumb stick, the trick window and why each air did or didn't take (this page load only)
 const inputDebug = inputDebugEnabled() ? new InputDebugOverlay() : null;
 let lastInput = {};
 
@@ -634,11 +634,7 @@ function handleEvents(events) {
         if (hud.pushTrickFeed) {
           hud.pushTrickFeed(ev.title, ev.points, ev.freshness === 'FRESH', ev.uber);
         }
-        if (ev.uber) {
-          hud.showToast(`${ev.title}! +${ev.points.toLocaleString()}`, '#ffd000', true);
-        } else if (ev.freshness === 'FRESH' && ev.points >= 900) {
-          hud.showToast(`FRESH! ${ev.title}`, '#10e88a');
-        }
+        // The feed pill above already carries the ÜBER / FRESH badge, so no extra callout.
         break;
       case 'railStart':
         audio.playPop(false);

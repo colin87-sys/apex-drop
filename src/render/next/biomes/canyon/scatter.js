@@ -22,16 +22,25 @@ import * as THREE from 'three';
 import { BIOME_IDS, BIOME_LEN, LIP_U } from '../../terrain/heights.js';
 import { CELL } from '../../course/atlas.js';
 import { MeshBuilder } from './mesh.js';
-import { boulder, block, spire, mesa, shrub, cactus, flowers, fence, tower, rockArch, ROCK, PAINT, faceDir } from './props.js';
+import { boulder, block, spire, mesa, shrub, cactus, flowers, fence, tower, rockArch, heroStack, agave, ROCK, PAINT, faceDir } from './props.js';
 
 export const CHUNK = 40;
 const CANYON = BIOME_IDS.indexOf('canyon');
 const CYCLE = BIOME_LEN * BIOME_IDS.length;
-export const ARCH_LOCAL = 372; // canyon local s of the arch (s = 1212 in the first cycle)
+export const ARCH_LOCAL = 410; // canyon local s of the arch (s = 1250 in the first cycle)
+// hero rock stacks on the left shoulder (the key art's tagged monolith + agave): canyon local s,
+// u of the centre, size; the first fills the top-left of H2 (s 1168 chase camera)
+const HERO = [
+  { local: 358, u: -29, size: 4.6, tags: {} },
+  { local: 300, u: -28, size: 4.0, tags: { top: CELL.STAR, topCol: PAINT.yellow, low: CELL.BOLT, lowCol: PAINT.pink } },
+  { local: 560, u: -28.5, size: 4.3, tags: { top: CELL.CROWN, topCol: PAINT.cyan } },
+];
 const TOWERS = [
   { local: 192, side: -1, d: 7.5 },
   { local: 702, side: 1, d: 7.2 },
 ];
+// hero stacks: normals bent toward the cel key + the chase camera so their camera faces are lit
+const HERO_BEND = new THREE.Vector3(-0.32, 0.44, 1.07).normalize();
 const MIN_U = 20.6; // inner edge of anything taller than a flower
 
 /** Density per tier: [scale of small scatter, of big props, far props on?]. */
@@ -72,7 +81,7 @@ export function archS(s) {
 }
 
 /** Lateral geometry of the arch (shared with tests): leg centres and lintel underside height. */
-export const ARCH = { uL: -28.2, uR: 25.8, dsL: 10, dsR: -6, clear: 22 };
+export const ARCH = { uL: -34, uR: 32.5, dsL: 2, dsR: -2, clear: 33, thick: 11, depth: 12 };
 
 export function makeEnv(T, hm, tierId = 'high', seed = 1) {
   const env = { T, hm, tier: TIER[tierId] || TIER.high, tierId, seed };
@@ -120,6 +129,8 @@ export function* chunkJob(env, ci, stats = null) {
   };
   const arch = archS(s0);
   const nearArch = (s, pad) => Math.abs(s - arch) < pad;
+  const cyc = Math.floor(s0 / CYCLE) * CYCLE + CANYON * BIOME_LEN;
+  const nearHero = (s, pad) => HERO.some((h) => Math.abs(s - (cyc + h.local)) < pad);
   const count = (n, d) => {
     const x = n * d;
     return Math.floor(x) + (R() < x - Math.floor(x) ? 1 : 0);
@@ -159,7 +170,7 @@ export function* chunkJob(env, ci, stats = null) {
     const t = BTAGS[Math.floor(R() * BTAGS.length)];
     return { cell: t[0], col: t[1], face: faceDir(-1) };
   };
-  const n = { rocks: 0, boulders: 0, blocks: 0, spires: 0, shrubs: 0, cacti: 0, flowers: 0, fences: 0, mesas: 0 };
+  const n = { agaves: 0, rocks: 0, boulders: 0, blocks: 0, spires: 0, shrubs: 0, cacti: 0, flowers: 0, fences: 0, mesas: 0 };
 
   for (const side of [-1, 1]) {
     const right = side > 0;
@@ -174,6 +185,13 @@ export function* chunkJob(env, ci, stats = null) {
       P.y = env.minGround(s, u, size);
       boulder(main, null, R, P, size, pal3(), R() < 0.35 ? tagFor(side, null) : null, R() < 0.5 ? 1 : 0, 0.3); yield;
       n.rocks++;
+      if (R() < 0.55) {
+        // an agave tucked against the rock's outer side
+        const au = u + side * (size * 1.2 + 0.4);
+        env.wp(s + (R() - 0.5) * size, au, P);
+        agave(main, R, P, 1.1 + R() * 0.7); yield;
+        n.agaves++;
+      }
     }
     // ---- flower clumps ----
     if (tier.flowers)
@@ -185,6 +203,18 @@ export function* chunkJob(env, ci, stats = null) {
         flowers(main, R, P, 0.45 + R() * 0.4); yield;
         n.flowers++;
       }
+    // ---- agave / yucca clumps on the shoulders ----
+    for (let k = count(right ? 2.5 : 3.5, tier.small); k > 0; k--) {
+      const s = sAt();
+      if (R() > dens(s)) continue;
+      const r = 1.3 + R() * 0.9;
+      const dMax = right ? Math.max(2.5, hm.canyonRimD(s) - 1) : 9;
+      const u = uOf(side, MIN_U - LIP_U + r * 1.1 + 0.3 + R() * Math.max(0.5, dMax - (MIN_U - LIP_U + r)));
+      env.wp(s, u, P);
+      P.y = env.minGround(s, u, 0.5);
+      agave(main, R, P, r, !right && R() < 0.2 ? 1.2 + R() * 0.8 : 0); yield;
+      n.agaves++;
+    }
     // ---- shrubs ----
     for (let k = count(right ? 4.5 : 4, tier.small); k > 0; k--) {
       const s = sAt();
@@ -212,10 +242,10 @@ export function* chunkJob(env, ci, stats = null) {
     // ---- boulders (tagged), right side kept low ----
     for (let k = count(right ? 1.6 : 2.6, tier.big); k > 0; k--) {
       const s = sAt();
-      if (R() > dens(s) || nearArch(s, 10)) continue;
+      if (R() > dens(s) || nearArch(s, 10) || (side < 0 && nearHero(s, 8))) continue;
       const size = right ? 0.9 + R() * 0.8 : 1.6 + R() * 2.6;
       const dMax = right ? Math.max(2.5, hm.canyonRimD(s) - 1) : 14;
-      const dMin = MIN_U - LIP_U + size * 1.2;
+      const dMin = MIN_U - LIP_U + size * 1.45;
       const u = uOf(side, dMin + R() * Math.max(0.5, dMax - dMin));
       env.wp(s, u, P);
       P.y = env.minGround(s, u, size * 0.8);
@@ -227,9 +257,9 @@ export function* chunkJob(env, ci, stats = null) {
       // ---- cliff modules embedded in the red-rock wall ----
       for (let k = count(3.4, tier.big); k > 0; k--) {
         const s = sAt();
-        if (R() > dens(s) || nearArch(s, 16)) continue;
+        if (R() > dens(s) || nearArch(s, 16) || nearHero(s, 10)) continue;
         const size = 4 + R() * 5;
-        const u = uOf(side, 7 + size * 0.6 + R() * 18);
+        const u = uOf(side, 7 + size * 0.95 + R() * 18);
         env.wp(s, u, P);
         P.y = env.minGround(s, u, size * 0.7);
         block(main, null, R, P, size, side, { tag: blockTag(), tag2: R() < 0.4 ? blockTag() : null, drips: R() < 0.4 ? (R() < 0.5 ? PAINT.yellow : PAINT.pink) : null, plum: R() < 0.4 }); yield;
@@ -280,7 +310,7 @@ export function* chunkJob(env, ci, stats = null) {
           const h = top - P.y;
           if (h < 18) continue;
           const w = Math.min(14, 5 + h * 0.09);
-          spire(main, null, R, P, h, w, 1, R() < 0.5); yield;
+          spire(main, null, R, P, h, w, 1, R() < 0.5, 0.12); yield;
           n.spires++;
         }
       // ---- banded mesas across the river ----
@@ -289,11 +319,13 @@ export function* chunkJob(env, ci, stats = null) {
           const s = sAt();
           if (R() > dens(s)) continue;
           const river = hm.riverD(s);
-          const d = river + 70 + R() * 200;
+          const far = R();
+          const d = river + 70 + far * 230;
           const u = uOf(1, d);
           env.wp(s, u, P);
           P.y = env.minGround(s, u, 25);
-          mesa(main, null, R, P, 30 + R() * 40, 45 + R() * 40, 1, true); yield;
+          // buttes cool toward lilac with distance (layered silhouettes)
+          mesa(main, null, R, P, 30 + R() * 40, 45 + R() * 40, 1, far < 0.5, 0.18 + far * 0.42); yield;
           n.mesas++;
         }
     }
@@ -301,41 +333,49 @@ export function* chunkJob(env, ci, stats = null) {
 
   // ---- set pieces ----
   if (arch >= s0 && arch < s1) {
-    // set diagonally across the trail (right leg nearer the riders, left leg further down), so
-    // its front faces turn to the cel key (from behind-left) and read lit from the chase camera
+    // the rock arch spans the trail ~95 m ahead of the H2 camera so its whole silhouette frames
+    // the trail and the vanishing point (upper middle of the shot)
     const sL = arch + ARCH.dsL;
     const sR = arch + ARCH.dsR;
     const L = env.wp(sL, ARCH.uL);
     const Rt = env.wp(sR, ARCH.uR);
-    L.y = env.minGround(sL, ARCH.uL, 7);
-    Rt.y = env.minGround(sR, ARCH.uR, 5);
+    L.y = env.minGround(sL, ARCH.uL, 4);
+    Rt.y = env.minGround(sR, ARCH.uR, 3);
     const top = env.T.groundY(arch, 0) + ARCH.clear;
-    yield* rockArch(main, null, R, L, Rt, top, faceDir(-1).set(-0.3, 0.12, 1).normalize());
-    // rubble and shrubs at the feet of both legs (kept outside the trail edge)
-    for (let k = 0; k < 7; k++) {
-      const left = k < 4;
-      const size = 0.9 + R() * 1.2;
-      const s = (left ? sL : sR) - 9 + R() * 6;
-      const u = left ? -(MIN_U + size * 1.5 + R() * 3) : MIN_U + size * 1.5 + R() * 1.5;
+    yield* rockArch(main, R, L, Rt, top, ARCH.thick, ARCH.depth, faceDir(-1).set(0, 0.22, 1).normalize());
+    // boulders and agave at the feet of both legs, up the trail (kept outside the trail edge)
+    for (let k = 0; k < 8; k++) {
+      const left = k < 5;
+      const s = (left ? sL : sR) + ARCH.depth * 0.5 + 1 + R() * 10;
+      const u = left ? -(MIN_U + 1.2 + R() * 4) : MIN_U + 0.8 + R() * 1.2;
       env.wp(s, u, P);
-      P.y = env.minGround(s, u, 1);
-      if (k % 4 < 2) boulder(main, shadow, R, P, size, pal3(), k === 0 ? { cell: CELL.XMARK, col: PAINT.white, face: faceDir(-1), scale: 0.8 } : null, 1);
-      else shrub(main, R, P, 0.8 + R() * 0.5);
+      P.y = env.minGround(s, u, 0.8);
+      if (k % 2 === 0) boulder(main, null, R, P, 0.8 + R() * 0.9, pal3(), k === 0 ? { cell: CELL.XMARK, col: PAINT.white, face: faceDir(-1), scale: 0.8 } : null, 1, 0.3);
+      else agave(main, R, P, 1.1 + R() * 0.5);
       yield;
     }
   }
-  // hero rocks on the left of the approach to the arch (the key art's tagged boulders)
-  for (const [ds, u, size, tag, tag2] of [
-    [-34, -27.5, 5.2, { cell: CELL.CROWN, col: PAINT.cream }, { cell: CELL.XMARK, col: PAINT.white }],
-    [-62, -29, 4.4, { cell: CELL.STAR, col: PAINT.yellow }, null],
-  ]) {
-    const hs = arch + ds;
-    if (hs < s0 || hs >= s1) continue;
-    env.wp(hs, u, P);
-    P.y = env.minGround(hs, u, size * 0.8);
-    const f = faceDir(-1);
-    block(main, null, R, P, size, -1, { tag: { ...tag, face: f }, tag2: tag2 ? { ...tag2, face: f } : null, drips: PAINT.yellow, tagTier: 0 });
+  for (const h of HERO) {
+    const hs = cyc + h.local;
+    if (hs < s0 || hs >= s1 || (env.tierId === 'low' && h !== HERO[0])) continue;
+    env.wp(hs, h.u, P);
+    P.y = env.minGround(hs, h.u, h.size * 0.6);
+    // tags face the chase camera coming up the trail
+    const f = new THREE.Vector3(0.55, -0.05, 0.84).normalize();
+    const hb = new MeshBuilder();
+    heroStack(hb, null, R, P, h.size, f, h.tags);
+    main.append(hb.bend(HERO_BEND, 1.2));
     yield;
+    // agave + rocks at its foot, between the stack and the trail edge
+    for (let k = 0; k < 4; k++) {
+      const s = hs + (k - 1.5) * h.size * 0.9 + (R() - 0.5) * 2;
+      const u = -(MIN_U + 0.9 + R() * 1.8);
+      env.wp(s, u, P);
+      P.y = env.minGround(s, u, 0.6);
+      if (k % 2) boulder(main, null, R, P, 0.7 + R() * 0.6, pal3(), null, 1, 0.3);
+      else agave(main, R, P, 1.7 + R() * 0.6);
+      yield;
+    }
   }
   for (const t of TOWERS) {
     const ts = Math.floor(s0 / CYCLE) * CYCLE + CANYON * BIOME_LEN + t.local;
