@@ -1,6 +1,6 @@
 """Reactions (polish pass): short upper-body moves played ADDITIVELY over whatever the rider is doing, on any vehicle.
 
-Every clip starts and ends on the same neutral standing pose N. The runtime takes each frame's difference from
+The taunts are emotes (T key / emote dock), not automatic. Every clip starts and ends on the same neutral standing pose N. The runtime takes each frame's difference from
 frame 0 and adds it on top of the live pose (the riding stance, the tuck, the bike grips stay; the reaction rides
 on them). Clips are authored for an obstacle / rival on the rider's LEFT; the runtime mirrors them for the right.
 
@@ -37,10 +37,9 @@ def clips():
                      'armL': (0.6, 0.3, -0.5), 'elbowL': (1.7, 0, 0), 'armR': (0.2, -0.1, 0.7), 'elbowR': (0.6, 0, 0)})
     out.append(R('react_flinch', [L(0, N), L(0.09, DUCK, 'snap'), L(0.3, merge(DUCK, head=(-0.05, 0.2, 0.05))), L(0.65, N)], free='L'))
 
-    # look back over the left shoulder at a rider just passed
-    BACK = merge(N, {'torso': (0.0, 0.35, 0.0), 'chest': (0.05, 0.4, 0.05), 'head': (0.1, 0.85, 0.0),
-                     'armL': (0.0, 0.1, -0.45), 'armR': (0.25, -0.1, 0.35)})
-    out.append(R('react_lookback', [L(0, N), L(0.22, BACK, 'out'), L(0.75, merge(BACK, head=(0.15, 0.9, 0.05))), L(1.05, N, 'in')]))
+    # taunts turn to the side (a human head turn, shared over torso, chest and head), not back over the shoulder
+    BACK = merge(N, {'torso': (0.0, 0.12, 0.0), 'chest': (0.03, 0.15, 0.03), 'head': (0.08, 0.4, 0.0),
+                     'armL': (0.0, 0.1, -0.4), 'armR': (0.15, -0.1, 0.32)})
 
     # bumped / shoved from the left: torso jolts right, arms fly out, head whips
     J1 = merge(N, {'torso': (0.1, -0.2, -0.35), 'chest': (0.1, -0.15, -0.2), 'head': (0.2, 0.3, 0.35),
@@ -84,7 +83,7 @@ def clips():
     out.append(R('react_nod', [L(0, N), L(0.12, merge(N, head=(-0.25, 0, 0), chest=(-0.05, 0, 0))), L(0.26, merge(N, head=(0.15, 0, 0))),
                                L(0.4, merge(N, head=(-0.15, 0, 0))), L(0.6, N)]))
 
-    # ---- overtake taunts (one per character, played after the look back; the rival is on the left) ----
+    # ---- taunts: one emote per character (T key / emote dock), turned a little to the left ----
     WAVE0 = merge(BACK, {'armL': (0.2, 0.2, -2.5), 'elbowL': (0.7, 0, 0), 'handL': (0, 0, 0)})
     WAVE1 = merge(WAVE0, {'elbowL': (0.3, 0, 0), 'handL': (0, 0, -0.5), 'armL': (0.2, 0.3, -2.7)})
     out.append(R('react_wave', [L(0, N), L(0.2, WAVE0, 'out'), L(0.35, WAVE1), L(0.5, WAVE0), L(0.65, WAVE1), L(0.8, WAVE0), L(1.1, N)], free='L'))
@@ -96,10 +95,10 @@ def clips():
     POINT = merge(BACK, {'armL': (-0.6, 0.6, -1.1), 'elbowL': (0.05, 0, 0), 'handL': (0, 0, 0)})
     out.append(R('react_point', [L(0, N), L(0.22, POINT, 'out'), L(0.45, merge(POINT, armL=(-0.7, 0.6, -1.15))), L(0.6, POINT), L(0.9, POINT), L(1.15, N)], free='L'))
 
-    BOWB = merge(BACK, {'torso': (-0.35, 0.3, 0), 'chest': (-0.15, 0.3, 0), 'head': (-0.2, 0.6, 0)})
+    BOWB = merge(BACK, {'torso': (-0.35, 0.1, 0), 'chest': (-0.15, 0.1, 0), 'head': (-0.2, 0.3, 0)})
     out.append(R('react_bow', [L(0, N), L(0.25, BACK, 'out'), L(0.5, BOWB), L(0.75, BOWB), L(1.05, N)]))
 
-    CLAW0 = merge(BACK, {'chest': (0.15, 0.35, 0), 'head': (0.3, 0.8, 0), 'armL': (1.2, 0.3, -1.4), 'elbowL': (1.4, 0, 0), 'handL': (-0.7, 0, 0)})
+    CLAW0 = merge(BACK, {'chest': (0.15, 0.15, 0), 'head': (0.3, 0.4, 0), 'armL': (1.2, 0.3, -1.4), 'elbowL': (1.4, 0, 0), 'handL': (-0.7, 0, 0)})
     CLAW1 = merge(CLAW0, {'armL': (0.6, 0.0, -0.8), 'elbowL': (0.6, 0, 0), 'torso': (0.0, 0.2, -0.1)})
     out.append(R('react_claw', [L(0, N), L(0.2, CLAW0, 'out'), L(0.36, CLAW1, 'snap'), L(0.5, CLAW0), L(0.64, CLAW1, 'snap'), L(1.0, N)], free='L'))
 
@@ -107,14 +106,14 @@ def clips():
     JC = merge(JO, {'armL': (1.5, 0.3, -0.2), 'armR': (1.4, -0.1, 0.2), 'elbowR': (0.2, 0, 0)})
     out.append(R('react_chomp', [L(0, N), L(0.18, JO, 'out'), L(0.3, JC, 'snap'), L(0.45, JO), L(0.57, JC, 'snap'), L(0.9, N)], free='LR'))
 
-    ROOF_UP = merge(BACK, {'armL': (0.1, 0.2, -2.75), 'elbowL': (0.4, 0, 0), 'armR': (0.1, -0.2, 2.75), 'elbowR': (0.4, 0, 0), 'head': (0.3, 0.6, 0)})
-    ROOF_DN = merge(ROOF_UP, {'elbowL': (1.6, 0, 0), 'elbowR': (1.6, 0, 0), 'head': (-0.05, 0.6, 0)})
+    ROOF_UP = merge(BACK, {'armL': (0.1, 0.2, -2.75), 'elbowL': (0.4, 0, 0), 'armR': (0.1, -0.2, 2.75), 'elbowR': (0.4, 0, 0), 'head': (0.3, 0.4, 0)})
+    ROOF_DN = merge(ROOF_UP, {'elbowL': (1.6, 0, 0), 'elbowR': (1.6, 0, 0), 'head': (-0.05, 0.4, 0)})
     out.append(R('react_raise_roof', [L(0, N), L(0.18, ROOF_DN, 'out'), L(0.3, ROOF_UP, 'snap'), L(0.45, ROOF_DN, 'snap'), L(0.6, ROOF_UP, 'snap'), L(0.95, N)], free='LR'))
 
-    BEAT_L = merge(BACK, {'chest': (0.25, 0.3, 0), 'head': (0.35, 0.7, 0), 'armL': (1.0, -0.5, -0.1), 'elbowL': (2.0, 0, 0), 'armR': (0.6, 0.3, 0.4), 'elbowR': (1.8, 0, 0)})
+    BEAT_L = merge(BACK, {'chest': (0.25, 0.15, 0), 'head': (0.35, 0.4, 0), 'armL': (1.0, -0.5, -0.1), 'elbowL': (2.0, 0, 0), 'armR': (0.6, 0.3, 0.4), 'elbowR': (1.8, 0, 0)})
     BEAT_R = merge(BEAT_L, {'armL': (0.6, -0.3, -0.4), 'elbowL': (1.8, 0, 0), 'armR': (1.0, 0.5, 0.1), 'elbowR': (2.0, 0, 0)})
     out.append(R('react_beat_chest', [L(0, N), L(0.18, BEAT_L, 'out'), L(0.3, BEAT_R, 'snap'), L(0.42, BEAT_L, 'snap'), L(0.54, BEAT_R, 'snap'), L(0.9, N)], free='LR'))
 
-    PEACE = merge(BACK, {'armL': (0.6, 0.4, -2.1), 'elbowL': (0.9, 0, 0), 'handL': (0, -0.3, 0), 'head': (0.15, 0.75, -0.2)})
-    out.append(R('react_peace', [L(0, N), L(0.2, PEACE, 'out'), L(0.4, merge(PEACE, head=(0.15, 0.75, 0.2))), L(0.6, PEACE), L(0.85, PEACE), L(1.1, N)], free='L'))
+    PEACE = merge(BACK, {'armL': (0.6, 0.4, -2.1), 'elbowL': (0.9, 0, 0), 'handL': (0, -0.3, 0), 'head': (0.15, 0.4, -0.2)})
+    out.append(R('react_peace', [L(0, N), L(0.2, PEACE, 'out'), L(0.4, merge(PEACE, head=(0.15, 0.4, 0.2))), L(0.6, PEACE), L(0.85, PEACE), L(1.1, N)], free='L'))
     return out

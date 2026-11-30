@@ -13,6 +13,7 @@ export class InputController {
       apexPressed: false,
       smartSwap: false,
       cycleVehicle: false,
+      emote: false,
       swapVehicle: null,
     };
 
@@ -126,6 +127,7 @@ export class InputController {
         if (code === 'KeyE' || code === 'Tab') {
           this.latched.cycleVehicle = true;
         }
+        if (code === 'KeyT') this.latched.emote = true; // character taunt (?anim=2)
         if (code === 'Digit1') this.latched.swapVehicle = 'board';
         if (code === 'Digit2') this.latched.swapVehicle = 'ski';
         if (code === 'Digit3') this.latched.swapVehicle = 'bike';
@@ -322,12 +324,9 @@ export class InputController {
     }
 
     const jumpHeld = this.keys.has('Space') || this.touchJumpHeld;
-    const grab =
-      this.keys.has('KeyJ') ||
-      this.keys.has('KeyX') ||
-      this.keys.has('KeyK') ||
-      this.touchGrab ||
-      this.secondTouchBoost;
+    // a deliberate grab (keys / grab button), as opposed to the second-finger boost that also grabs in the air
+    const grabExplicit = this.keys.has('KeyJ') || this.keys.has('KeyX') || this.keys.has('KeyK') || this.touchGrab;
+    const grab = grabExplicit || this.secondTouchBoost;
     const boost =
       this.keys.has('ShiftLeft') ||
       this.keys.has('ShiftRight') ||
@@ -339,6 +338,7 @@ export class InputController {
       pitch,
       jumpHeld,
       grab,
+      grabExplicit,
       boost,
       jumpPressed: this.latched.jumpPressed,
       grabPressed: this.latched.grabPressed,
@@ -346,6 +346,7 @@ export class InputController {
       apexPressed: this.latched.apexPressed,
       smartSwap: this.latched.smartSwap,
       cycleVehicle: this.latched.cycleVehicle,
+      emote: this.latched.emote,
       swapVehicle: this.latched.swapVehicle,
     };
 
@@ -356,6 +357,7 @@ export class InputController {
     this.latched.apexPressed = false;
     this.latched.smartSwap = false;
     this.latched.cycleVehicle = false;
+    this.latched.emote = false;
     this.latched.swapVehicle = null;
 
     return snapshot;

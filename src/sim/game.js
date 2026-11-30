@@ -997,8 +997,9 @@ export class ApexGame {
         this.diveEnergy = Math.max(0, this.diveEnergy - dt * 0.2);
       }
 
-      // Wing barrel roll on Grab!
-      if (holdingGrab) {
+      // Wing barrel roll on Grab! Only a deliberate grab: boosting (second finger) or holding jump while
+      // steering the suit must not throw the flyer into a roll
+      if (holdingGrab && (input.grabExplicit ?? true)) {
         if (!this.grabbing) {
           this.grabbing = true;
           this.grabObj = pickGrab('wing', steer, this.grabCount++);

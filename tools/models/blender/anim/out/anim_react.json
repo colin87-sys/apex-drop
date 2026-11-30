@@ -16,18 +16,6 @@
    "duration": 0.6666666666666666
   },
   {
-   "name": "react_lookback",
-   "loop": false,
-   "mask": "upper",
-   "events": {},
-   "hold": null,
-   "ik": {},
-   "tags": [
-    "react"
-   ],
-   "duration": 1.0833333333333333
-  },
-  {
    "name": "react_stumble",
    "loop": false,
    "mask": "upper",

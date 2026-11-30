@@ -150,9 +150,10 @@ test('wingsuit membrane is skinned to the gloves, ankles and body only, weights 
   for (const b of used) assert.ok(!['head', 'acc0', 'acc1', 'root'].includes(b), `membrane must not follow ${b}`);
 });
 
-test('reactions: start and end on their reference pose (additive, no pop), a taunt per character, hands tagged', () => {
+test('reactions: start and end on their reference pose (additive, no pop), a taunt emote per character, hands tagged', () => {
   const pk = packs.react;
-  assert.ok(pk.clips.size >= 18, `${pk.clips.size} reaction clips`);
+  assert.ok(pk.clips.size >= 17, `${pk.clips.size} reaction clips`);
+  assert.ok(!pk.clips.has('react_lookback'), 'no over-the-shoulder look back');
   const A = new Pose(pk.layout), B = new Pose(pk.layout);
   for (const [name, c] of pk.clips) {
     sampleClip(c, 0, A);
@@ -167,4 +168,18 @@ test('reactions: start and end on their reference pose (additive, no pop), a tau
     for (const t of c.tags || []) if (t.startsWith('free:')) assert.match(t, /^free:(L|R|LR)$/);
   }
   for (const theme of Object.keys(TOY_THEMES)) assert.ok(pk.clips.has(TAUNTS[theme]), `${theme} taunt ${TAUNTS[theme]}`);
+});
+
+test('reaction head turns stay in a human range (head + chest + torso yaw under 60 degrees)', () => {
+  const pk = packs.react;
+  const P = new Pose(pk.layout);
+  for (const [name, c] of pk.clips) {
+    for (let t = 0; t <= c.duration; t += 1 / 24) {
+      sampleClip(c, t, P);
+      // summed twist about the spine: y component of each local quaternion as an angle
+      let yaw = 0;
+      for (const b of ['torso', 'chest', 'head']) { const q = P.getQ(b); yaw += 2 * Math.asin(Math.max(-1, Math.min(1, q[1]))); }
+      assert.ok(Math.abs(yaw) < 60 / 57.3, `${name} @${t.toFixed(2)}: spine + head yaw ${(yaw * 57.3).toFixed(0)} deg`);
+    }
+  }
 });

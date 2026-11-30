@@ -4,8 +4,9 @@
 //    (each frame's difference from the clip's first frame), so a flinch or a wave rides on the riding pose of any
 //    vehicle. Authored for a source on the rider's left; mirrored for the right. 'free:L|R|LR' tags say which
 //    hands may leave the bike grips (the other stays locked).
-//  * look-at: the head (and a little of the chest) turns toward what matters: the rider just passed, the rail or
-//    kicker coming up, a rival alongside, or a lazy look around when stopped.
+//  * look-at: the head (and a little of the chest) turns toward what matters: the rail or kicker coming up, a rival
+//    alongside, or a lazy look around when stopped. Only things ahead or beside, at most ~50 degrees off the clip.
+//  * emote (T key / emote dock): the character's taunt, on demand.
 //  * life: breathing (faster after a boost), knees soaking up terrain bumps, wind buffet at speed, weight shifts
 //    when idle.
 // Plain arrays, no allocation per frame. Runs between the action layers and the IK, in the authored (regular
@@ -31,7 +32,10 @@ export const TAUNTS = {
 const COLLECT = new Set(['starCollect', 'shardCollect', 'slalomGate', 'needleThread', 'skyTargetPop', 'liveCallComplete']);
 
 const _v3 = new THREE.Vector3();
-const _q = [0, 0, 0, 1], _q2 = [0, 0, 0, 1], _q3 = [0, 0, 0, 1], _p = [0, 0, 0], _a = [0, 0, 0], _b = [0, 0, 0];
+const _q = [0, 0, 0, 1], _q2 = [0, 0, 0, 1], _q3 = [0, 0, 0, 1], _p = [0, 0, 0], _a = [0, 0, 0], _b = [0, 0, 0], _c = [0, 0, 0];
+const MAX_TURN = 0.9; // rad (~50 deg) the gaze may move off the clip's own head direction
+const NECK_MAX = 80 / 57.3; // head vs chest, all layers summed (authored clips peak at 65)
+const CHEST_MAX = 45 / 57.3; // chest vs torso
 
 function slerpId(q, w, o) {
   // identity -> q by w (q in the positive hemisphere)
@@ -85,7 +89,6 @@ export class RiderPolish {
     this.queue = [];          // [{name, at, mirror, gain}] delayed reactions (taunt after the look back)
     this.cool = {};           // per-kind cooldowns (s)
     this.look = { dir: [0, 0, -1], w: 0, target: null, kind: '', t: 0, attn: 0, idleT: 0, idle: [0, 0, -1] };
-    this.lookBack = { rival: null, t: 0 };
     this.exert = 0;
     this.breath = Math.random() * 6;
     this.bump = { x: 0, v: 0, lastY: null, lastVy: 0, calm: 0 };
@@ -97,7 +100,7 @@ export class RiderPolish {
 
   reset() {
     this.reacts.length = 0; this.queue.length = 0;
-    this.look.w = 0; this.look.target = null; this.lookBack.rival = null;
+    this.look.w = 0; this.look.target = null;
     this.bump.lastY = null;
   }
 
@@ -113,9 +116,9 @@ export class RiderPolish {
     const pack = packIfReady('react');
     const clip = pack?.clips.get(name);
     if (!clip) return;
-    // a new reaction of the same kind restarts; keep at most 3 layered
+    // a new reaction of the same kind restarts; keep at most 2 layered
     this.reacts = this.reacts.filter((r) => r.clip !== clip);
-    if (this.reacts.length >= 3) this.reacts.shift();
+    if (this.reacts.length >= 2) this.reacts.shift();
     this.reacts.push(new React(clip, mirror, gain));
   }
 
@@ -150,6 +153,14 @@ export class RiderPolish {
     return game.terrain.toDeckWorld(r.s, r.u, r.h || 0);
   }
 
+  /** Player emote (T key / emote dock): the character's taunt. Returns true if it played. */
+  emote(inp) {
+    if (!inp || inp.mode === 'wipeout' || !this._ready('emote', 1.2)) return false;
+    const taunt = TAUNTS[this.an.personality.theme] || 'react_wave';
+    this.play(taunt, { gain: inp.mode === 'air' ? 0.75 : 1 });
+    return this.reacts.length > 0;
+  }
+
   /** Sim events (the player): reactions and look targets. */
   events(ev, evData, inp, game) {
     if (inp.mode === 'wipeout' || inp.mode === 'lobby') return;
@@ -159,17 +170,6 @@ export class RiderPolish {
       const o = evData('nearMiss')?.obstacle;
       const w = o && game.terrain ? game.terrain.toDeckWorld(o.s, o.u, 0) : null;
       this.play('react_flinch', { mirror: this._isRight(w), gain: g });
-    }
-    const ov = evData('rivalOvertake');
-    if (ov) {
-      const w = this._rivalWorld(game, ov.rival);
-      const right = this._isRight(w);
-      this.lookBack.rival = ov.rival; this.lookBack.t = 1.6;
-      if (this._ready('lookback', ov.massDrop ? 6 : 2.5)) {
-        this.play('react_lookback', { mirror: right, gain: g });
-        const taunt = TAUNTS[this.an.personality.theme];
-        if (taunt && !air && this._ready('taunt', ov.massDrop ? 12 : 5)) this.play(taunt, { mirror: right, delay: 0.3 });
-      }
     }
     for (const k of ['rivalBump', 'networkShoved']) {
       const e = evData(k);
@@ -186,7 +186,6 @@ export class RiderPolish {
     if (ev.has('apexIgnite') && this._ready('flex', 3)) { this.play('react_flex', { gain: g }); this.exert = 1; }
     if (ev.has('comboBank') && this._ready('nod', 3)) this.play('react_nod');
     for (const k of COLLECT) if (ev.has(k) && this._ready('pump', 2.5)) { this.play('react_fistpump', { gain: g }); break; }
-    if (ev.has('finalStretch') && this._ready('lookback', 2)) this.play('react_lookback', { gain: 0.9 });
   }
 
   /** The layer itself: reactions (additive), look-at and life, on the animator's output pose. */
@@ -252,6 +251,20 @@ export class RiderPolish {
 
     // ---- look-at ----
     this._lookAt(inp, game, dt);
+
+    // ---- human limits: whatever stacked up (clip + reactions + look), no owl necks ----
+    if (inp.mode !== 'wipeout') { this._limit('head', NECK_MAX); this._limit('chest', CHEST_MAX); }
+  }
+
+  /** Scale a bone's local rotation back to at most maxA radians. */
+  _limit(bone, maxA) {
+    const P = this.an.out;
+    if (P.L.index[bone] === undefined) return;
+    P.getQ(bone, _q);
+    const a = 2 * Math.acos(clamp(Math.abs(_q[3]), 0, 1));
+    if (a <= maxA) return;
+    slerpId(_q, maxA / a, _q);
+    P.setQ(bone, _q[0], _q[1], _q[2], _q[3]);
   }
 
   _ref(clip, mirror) {
@@ -337,12 +350,6 @@ export class RiderPolish {
     };
     // explicit (bots: the player when close), glanced at like a rival
     if (game.lookAt) return glance() ? { kind: 'rival', p: game.lookAt } : null;
-    // the rider just passed (over the shoulder)
-    if (this.lookBack.t > 0 && this.lookBack.rival) {
-      this.lookBack.t -= dt;
-      const w = this._rivalWorld(game, this.lookBack.rival);
-      if (w) return { kind: 'back', p: w };
-    }
     if (inp.mode === 'wipeout' || inp.mode === 'air' || inp.mode === 'lobby') return null;
     const terr = game.terrain;
     if (!terr) return null;
@@ -391,7 +398,8 @@ export class RiderPolish {
       this._toAuthored(tgt.p, _a);
       _a[0] -= _p[0]; _a[1] -= _p[1]; _a[2] -= _p[2];
       const l = Math.hypot(_a[0], _a[1], _a[2]);
-      if (l > 0.5) { _a[0] /= l; _a[1] /= l; _a[2] /= l; want = tgt.kind === 'feature' ? 0.7 : 1; }
+      // only things ahead or beside: nobody looks back over their shoulder at speed
+      if (l > 0.5 && _a[2] / l < 0.1) { _a[0] /= l; _a[1] /= l; _a[2] /= l; want = tgt.kind === 'feature' ? 0.7 : 1; }
     } else if (inp.mode === 'ground' || inp.mode === 'lobby') {
       // idle: look around now and then
       if (this._idleW > 0.5) {
@@ -416,14 +424,16 @@ export class RiderPolish {
       look.dir[0] /= l; look.dir[1] /= l; look.dir[2] /= l;
     }
     if (look.w < 0.01) return;
-    // chest takes a third of the turn, the head the rest (both clamped)
+    // a human range: at most MAX_TURN away from where the clip already points the head (the clip's own pose is
+    // natural, so the sum stays natural); the chest takes a third of it, the head the rest
     qrot(_q, [0, 0, -1], _b);
-    fromTo(_b, look.dir, 1.0, _q2);
+    fromTo(_b, look.dir, MAX_TURN, _q2);
+    qrot(_q2, _b, _c); // the clamped gaze
     slerpId(_q2, look.w * 0.35, _q2);
     rotateWorld(P, 'chest', 'torso', _q2);
     riderWorld(P, 'head', _p, _q);
     qrot(_q, [0, 0, -1], _b);
-    fromTo(_b, look.dir, 1.1, _q2);
+    fromTo(_b, _c, MAX_TURN, _q2);
     slerpId(_q2, look.w, _q2);
     rotateWorld(P, 'head', 'chest', _q2);
   }

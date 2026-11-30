@@ -472,8 +472,9 @@ export class RivalPackView {
     if (!rig.toy?.ready) { rig.root.visible = false; rig.shadow.visible = false; return false; }
     const h = r.h || 0;
     const inAir = h > 0.35 || r.mode === 'air';
-    g.terrain = game.terrain; g.s = r.s; g.u = r.u; g.h = h; g.time = game.time || 0;
+    g.terrain = game.terrain; g.course = game.course; g.s = r.s; g.u = r.u; g.h = h; g.time = game.time || 0;
     g.vehicle = veh;
+    g.airT = inAir && g.mode === 'air' ? (g.airT || 0) + dt : 0;
     g.mode = downed ? 'wipeout' : r.mode === 'rail' ? 'rail' : inAir ? 'air' : 'ground';
     g.wipeoutT = downed ? Math.min(0.85, r.downedT) : 0;
     g.speed = r.speed || 35; g.vy = r.vy || 0;
@@ -503,7 +504,7 @@ export class RivalPackView {
 
   _newBotGame() {
     return {
-      terrain: null, s: 0, u: 0, h: 0, mode: 'ground', vehicle: 'board', speed: 35, time: 0, vy: 0,
+      terrain: null, course: null, airT: 0, s: 0, u: 0, h: 0, mode: 'ground', vehicle: 'board', speed: 35, time: 0, vy: 0,
       crouchCharge: 0, carveIntensity: 0, steerSmooth: 0, boosting: false, apexActiveT: 0, wingPitch: 0, wingFlareBurstT: 0,
       uberInAir: false, grabbing: false, grabObj: null, railSwitchCount: 0, fakieYaw: 0, manualing: false, spinDeg: 0, flipDeg: 0,
       swapFlashT: 0, wipeoutT: 0, railGrindName: '', lookAt: null, getVehicleSpec: () => ({ color: '#ffffff' }),

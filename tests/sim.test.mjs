@@ -846,3 +846,16 @@ test('Live Slipstream Drafting builds slingshot burst and incoming PvP Shove / A
 
 
 
+
+test('Wingsuit: boosting and steering (second-finger boost also sets grab) never starts a barrel roll; a real grab does', () => {
+  const game = new ApexGame({ seed: 961, vehicle: 'wing' });
+  stepFrames(game, 2, { pitch: 1 });
+  assert.equal(game.mode, 'air');
+  game.h = 25; game.vy = 0; game.speed = 55;
+  // touch boost: grab is set by the second finger, grabExplicit is not
+  stepFrames(game, 40, { steer: 1, boost: true, grab: true, grabExplicit: false });
+  assert.ok(Math.abs(game.spinDeg) < 1, `boost + steer spun the flyer ${game.spinDeg.toFixed(0)} deg`);
+  assert.equal(game.mode, 'air');
+  stepFrames(game, 20, { grab: true, grabExplicit: true });
+  assert.ok(game.spinDeg > 90, 'a deliberate grab still rolls');
+});
