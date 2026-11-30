@@ -102,6 +102,7 @@ export function createAirTrick() {
     latePushT: -1, // first push after the window closed
     neutralAtT: -1, // airT when the stick was first seen at centre
     prewind: false, // the trick came from a flick just before the lip
+    predict: null, // optional touchdown predictor (see startAirTrick)
   };
 }
 
@@ -116,12 +117,17 @@ function capFor(st, vehRates, axis, usable) {
   return Math.min(units, FLIP_MAX);
 }
 
-/** Start a ground-vehicle air. `straight` = no trick allowed (e.g. swapping out of the wingsuit mid-air). */
-export function startAirTrick(st, { vehicle, h, vy, floated, straight = false }) {
+/**
+ * Start a ground-vehicle air. `straight` = no trick allowed (e.g. swapping out of the wingsuit mid-air).
+ * `predict(h, vy, airT, floated)` optionally replaces the flat-ground touchdown prediction (a course whose ground
+ * falls away or rises under the rider passes one that steps over its terrain).
+ */
+export function startAirTrick(st, { vehicle, h, vy, floated, straight = false, predict = null }) {
   Object.assign(st, createAirTrick());
   st.vehicle = vehicle;
   st.floated = !!floated;
-  st.predictedAir = predictAirRemaining(h, vy, 0, st.floated);
+  st.predict = predict;
+  st.predictedAir = (predict || predictAirRemaining)(h, vy, 0, st.floated);
   st.remaining = st.predictedAir;
   st.windowEnd = Math.max(AIR_V2.commitWindow, st.predictedAir * AIR_V2.commitWindowFrac);
   st.phase = straight ? 'straight' : 'window';
@@ -151,7 +157,7 @@ export function stepAirTrick(st, input, ctx) {
 
   // Refresh the touchdown prediction a few times a second (cheap, deterministic)
   if (ctx.tick % 15 === 0 || st.remaining <= 0) {
-    st.remaining = predictAirRemaining(ctx.h, ctx.vy, ctx.airT, st.floated);
+    st.remaining = (st.predict || predictAirRemaining)(ctx.h, ctx.vy, ctx.airT, st.floated);
   } else {
     st.remaining = Math.max(0, st.remaining - dt);
   }
