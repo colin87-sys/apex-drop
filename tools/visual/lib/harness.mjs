@@ -107,7 +107,10 @@ export async function openGame(browser, { url, gfx = 'next', tier = 'high', extr
     if (/KHR_parallel_shader_compile/.test(t)) return;
     if (m.type() === 'error' || /THREE\.WebGLProgram|shader|Shader Error/i.test(t)) errors.push(`${m.type()}: ${t.slice(0, 400)}`);
   });
-  const q = `?gfx=${gfx}&tier=${tier}&shot=1&hud=0${extra ? '&' + extra : ''}`;
+  // The graffiti key art is judged with the toy robot riders (PR #2, opt-in with ?toy=1). Shots of the
+  // next renderer use them unless the caller passes toy=0 in extra. Legacy shots stay as they were.
+  const toy = gfx === 'next' && !/(^|&)toy=/.test(extra) ? '&toy=1' : '';
+  const q = `?gfx=${gfx}&tier=${tier}&shot=1&hud=0${toy}${extra ? '&' + extra : ''}`;
   await page.goto(url + q, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__apexDrop && window.__apexDrop.shot, null, { timeout: 120000 });
   await page.waitForTimeout(1500);
