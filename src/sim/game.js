@@ -758,9 +758,10 @@ export class ApexGame {
           // Gentle centering pull so grazing the edge of a ramp still rides cleanly up the deck
           this.u += (feat.u - this.u) * Math.min(1, dt * 4.5);
 
-          // Launch at the lip — OR immediately with PERFECT POP if player taps Jump on the upper half of the ramp!
+          // Launch AT the lip (the rider rides the whole ramp face and leaves from its edge) — OR earlier with a
+          // PERFECT POP if the player taps Jump on the upper half of the ramp. The check window runs 2.5 m past the
+          // lip, so even at top speed (under 1.2 m a tick) the launch is never skipped.
           const earlyPerfectPop = t >= 0.45 && this.popBufferT > 0;
-          // Launch at the lip (the rider rides the whole ramp face), or earlier with a perfect pop
           if ((t >= 1 || earlyPerfectPop) && !feat.triggered) {
             feat.triggered = true;
             const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
@@ -804,6 +805,7 @@ export class ApexGame {
         this.h = Math.max(this.h, t * t * lipH);
         this.onKicker = mk;
         const earlyPop = t >= 0.45 && this.popBufferT > 0;
+        // launch at the lip (or earlier with a pop), from the ramp height the rider is at
         if ((t >= 1 || earlyPop) && !mk.triggered) {
           mk.triggered = true;
           const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
