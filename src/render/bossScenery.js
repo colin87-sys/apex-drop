@@ -854,10 +854,14 @@ export class BossScenery {
     // just under the ROOKIE path, so it slides right under you in the air
     const hero = this._hero(b, 'apex');
     const x = hero.x;
-    const tipY = L(x, 0, hero.top).y;
-    const gy = t.groundY(b.lipS + x, 0);
+    // It stands just off the flight line and rises above it: you fly past its upper storeys with
+    // the spire beside you (the reference shot), and from the run-in it towers over the ramp lip
+    // instead of hiding behind it.
+    const PU = -27;
+    const tipY = L(x, 0, hero.top + HERO_CLEAR).y + 16;
+    const gy = t.groundY(b.lipS + x, PU);
     const pag = makePagoda({ H: Math.max(16, tipY - gy), tiers: 5 });
-    place(pag, b.lipS + x, 0);
+    place(pag, b.lipS + x, PU, gy - t.groundY(b.lipS + x, PU));
     pag.name = 'hero';
     // The hero model: the pagoda GLB (art/landmarks/pagoda-edit.py builds it from the source
     // model), scaled to the same height. The procedural pagoda stands in until it loads, and
@@ -893,6 +897,7 @@ export class BossScenery {
       for (const side of [-1, 1]) {
         k++;
         const u = side * (22 + ((k * 7) % 11));
+        if (side * PU > 0 && Math.abs(xx - x) < 24) continue;
         place(makeCherry(1.4 + ((k * 3) % 5) * 0.18, k), b.lipS + xx + ((k * 5) % 7), u);
       }
     }
