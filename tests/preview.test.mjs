@@ -114,3 +114,16 @@ test('preview boss flight: LEGEND rides the perch deck and lands on the built la
   }
   assert.ok(perched >= 1, 'TORII RUN has a perch');
 });
+
+test('perch camera floor: the camera stays over a steep slide deck, and is free off it', async () => {
+  const { perchCamFloor } = await import('../src/render/camera.js');
+  // THE GIANT'S BOARD-like slide: nose 51 m up, tail 8 m up over 75 m
+  const d = { x0: 100, x1: 175, y0: 51, y1: 8 };
+  assert.equal(perchCamFloor(d, 80), -Infinity);
+  assert.equal(perchCamFloor(d, 200), -Infinity);
+  assert.equal(perchCamFloor(null, 120), -Infinity);
+  for (let x = 96; x <= 176; x += 4) {
+    const k = Math.max(0, Math.min(1, (x - d.x0) / (d.x1 - d.x0)));
+    assert.ok(perchCamFloor(d, x) >= d.y0 + (d.y1 - d.y0) * k + 2, `over the deck at x ${x}`);
+  }
+});
