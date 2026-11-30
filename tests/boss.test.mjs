@@ -237,3 +237,26 @@ test('boss: perch deck is per jump, and the landing grows by bossPerchExtra', as
     else delete B.BOSS_KICK[9];
   }
 });
+
+test('boss: the perch catch is swept, so a fast late-arc rider never falls through the deck between ticks', async () => {
+  const B = await import('../src/sim/boss.js');
+  const saved = B.BOSS_KICK[10];
+  try {
+    // BROADSIDE with a test deck: the bike is the fastest rider in the game here
+    for (const kick of [{ fwd: 1, apex: 1 }, { fwd: 0.62, apex: 2.2 }]) {
+      for (const dx of [-4, -10]) {
+        B.BOSS_KICK[10] = { ...kick, perch: { dx, deck: 20, endH: 5 } };
+        const runs = [['board', 1 / 60], ['ski', 1 / 60], ['bike', 1 / 60], ['board', 1 / 30], ['ski', 1 / 30]];
+        for (const [vehicle, dt] of runs) {
+          const r = rideBoss(vehicle, 10, 1.12, true, 1337, { dt, cache: false });
+          assert.ok(r.last, `${vehicle} @${Math.round(1 / dt)} Hz kick ${JSON.stringify(kick)} dx ${dx}: landed`);
+          assert.equal(r.last.perched, true, `${vehicle} @${Math.round(1 / dt)} Hz kick ${JSON.stringify(kick)} dx ${dx}: perched`);
+          assert.ok(r.last.x < r.boss.landEndX, `${vehicle} @${Math.round(1 / dt)} Hz: on the landing`);
+        }
+      }
+    }
+  } finally {
+    if (saved) B.BOSS_KICK[10] = saved;
+    else delete B.BOSS_KICK[10];
+  }
+});
