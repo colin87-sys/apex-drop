@@ -90,6 +90,19 @@ function wpos(T, s, u, y, out) {
   return out.set(T.centerX(s) + u, y, -s);
 }
 
+/** A crystal cluster standing on a wall top (front of the module at |u| = uFront, top y). */
+function skyline(out, env, ss, side, uFront, y, R, big) {
+  const sc = big ? 1.7 + R() * 0.9 : 1.3 + R() * 0.7;
+  // the module's snow cornice sits at the front ~2.5 m; the cluster stands just behind it, never
+  // closer to the corridor than its own radius (3.2 m x scale)
+  const uu = Math.max(uFront + 2.5 + R() * 2, CLEAR_U + 3.2 * sc);
+  wpos(env.T, ss, side * uu, y + 0.5, _p);
+  _q.setFromEuler(_e.set((R() - 0.5) * 0.2, R() * 6.28, -side * (0.08 + R() * 0.18)));
+  _s.set(sc * (0.9 + R() * 0.25), sc * (1.0 + R() * 0.25), sc * (0.9 + R() * 0.25));
+  push(out, 'cluster', ss, _m.compose(_p, _q, _s));
+  out[out.length - 1].extra = true; // dropped on the low tier (triangle budget)
+}
+
 const TAGS = [SEL.PLAIN, SEL.CROWN, SEL.XMARK, -1, SEL.WILD, SEL.CROWN, SEL.XMARK, SEL.PLAIN, -1];
 
 /**
@@ -136,7 +149,7 @@ export function placeChunk(env, c, out = []) {
       // stepped upper ledge: a second module set back and higher, so the walls tower over the
       // flight line in the gaps (and break the skyline into ledges elsewhere)
       if (gap || Rk() < 0.35) {
-        const raise = gap ? 9 + Rk() * 9 : 5 + Rk() * 7;
+        const raise = gap ? 6 + Rk() * 8 : 5 + Rk() * 7;
         const uu = side * (LIP_U + cl.dFront + 3.5 + Rk() * 2.5);
         wpos(T, s + PANEL_STEP * 0.5, uu, top + raise, _p);
         _q.setFromRotationMatrix(B).multiply(new THREE.Quaternion().setFromEuler(_e.set(0, (Rk() - 0.5) * 0.16, 0)));
@@ -144,6 +157,11 @@ export function placeChunk(env, c, out = []) {
         _m.compose(_p, _q, _s);
         push(out, 'panel', s + PANEL_STEP * 0.5, _m, raise > 13 && Rk() < 0.5 ? SEL.CROWN : SEL.PLAIN, 1, 0);
         if (gap) push(out, 'shade', s + PANEL_STEP * 0.5, _m);
+        // r4: a crystal cluster crowning the upper ledge, set just behind its snow cornice, so the
+        // wall tops break the skyline into cyan crystals like the key art (not flat snow tops)
+        if (R() < (gap ? 0.85 : 0.5)) skyline(out, env, s + PANEL_STEP * 0.5 + (R() - 0.5) * 6, side, Math.abs(uu), top + raise, R, gap);
+      } else if (gap || R() < 0.4) {
+        skyline(out, env, s + (R() - 0.5) * 6, side, Math.abs(u), top, R, gap);
       }
 
       // ---- ice arch over each sky-chasm gap, 30-45 m before its far end, high (deck + 46) so it frames the far end through the ring (left side places it,

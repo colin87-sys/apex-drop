@@ -34,7 +34,7 @@ const BEHIND = 120;
 const TIER = {
   high: { panel: [230, 1100], cluster: [170, 950], shard: 1150, rock: 800, abyss: 1000, arch: 1150, cloud: [260, 1150], shadow: [160, 1] },
   medium: { panel: [150, 900], cluster: [110, 750], shard: 950, rock: 0, abyss: 800, arch: 950, cloud: [0, 850], shadow: [110, 0] },
-  low: { panel: [0, 460], cluster: [0, 320], shard: 560, rock: 0, abyss: 0, arch: 750, cloud: [0, 320], shadow: [0, 0] },
+  low: { panel: [0, 440], cluster: [0, 320], shard: 560, rock: 0, abyss: 0, arch: 750, cloud: [0, 270], shadow: [0, 0] },
 };
 
 export function createKit(ctx) {
@@ -137,6 +137,7 @@ export function createKit(ctx) {
   function buildChunk(c) {
     const items = placeChunk(env, c);
     for (const it of items) {
+      if (it.extra && tierId === 'low') continue; // r4 skyline crystals: not on low (tris)
       mtx.fromArray(it.e);
       color.setRGB(it.p[0], it.p[1], it.p[2]);
       pools[it.kind].add(it.s, mtx, color);
@@ -188,6 +189,12 @@ export function createKit(ctx) {
     const t = ctx.tier || { id: 'high' };
     const id = TIER[t.id] ? t.id : 'high';
     if (id === tierId) return;
+    // the low tier drops the 'extra' items at build time: crossing it rebuilds what is built
+    if (tierId && (tierId === 'low') !== (id === 'low')) {
+      built.clear();
+      queue.length = 0;
+      for (const p of Object.values(pools)) p.clear();
+    }
     tierId = id;
     const k = TIER[id];
     // LOD0 off: its band must be empty, including the 'behind' part (LOD1 then starts there)
@@ -230,6 +237,7 @@ export function createKit(ctx) {
         env = makeEnv(terrain);
       }
       const s = game.s;
+      applyTier();
       prune(s);
       if (!dt) {
         // shot staging / teleports: build what is in range now

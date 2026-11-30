@@ -35,40 +35,14 @@
 - Debug trick (removed before commit): a `?chasmdbg=cloud.panel` URL hook that hid all other
   pools, used with `npm run shots -- --extra "chasmdbg=..."`. Re-add when something vanishes.
 
-## Round 1 (4.80)
-- Built the whole kit from nothing: ice wall panels (17 m modules on the cliff face, flat centre
-  facet + angled wings = V grooves, painted value ramp ice -> deep blue -> violet -> indigo,
-  wavy snow cornice with drooping lip, 12-icicle fringe, pale glowing fracture strips, tag
-  variants: lime crown + pink splat + cream chevrons / sprayed pink X (geometry strokes over an
-  ink outline, drips) + lime splat / cream chevrons (L/R mirrored to point downhill) + pink crown
-  / wildstyle + star sticker + pink splat / plain), stepped upper ledges, crystal clusters
-  (hero + 5 satellites + snow mound; far LOD 3 crystals), leaning shards, cloud-sea spires,
-  floating rocks, violet abyss crystals, ice arch.
-- Budget (gated, worst of the 4 chasm shots): high 78/200 calls 510k tris; medium 67/140 439k;
-  low 46/100 286k/350k. Kit cost ~ +11 calls/+100k (high), +10/+70k (medium), +5/+30k (low).
-
-## Round 2
-Critic r1 fixFirst: r1-2 walls flat royal blue + streaks, r1-1 crystals untextured prisms (the
-big ones through the ring in H3 are WS4 course crystals, features.js crystal(): not ours),
-r1-3 no abyss depth / clouds. Changes:
-- Wall panel rebuilt as stacked masonry: 13 bevelled slabs/pillars (chamfered pale hot edges,
-  fronts at z 0.2..1.7, 0.45 m grooves over a deep indigo backing so depth ink outlines every
-  block), painted ramp royal blue at the lip -> blue-violet -> violet -> magenta bounce low down
-  (WALL_STOPS), designed ink cracks with a pale lip instead of the long glowing streaks.
-- Thick pillowy snow cornice (8-point rounded profile extruded, wavy, sagging, closed ends) and
-  5 big varied kinked icicles per panel instead of a 12-tooth comb.
-- Hero decals at target scale on the hero slab: lime crown 10 m + pink splat + lime spatter;
-  giant pink X 10.5 m with drips; raised navy chevron sign plate + pink crown; wildstyle. Gap
-  walls always carry a hero tag (left crown / chevron sign, right X / chevron sign).
-- Crystals re-cut: 5-6 big flat facets each its own hard tone (pale/light/ice/deep), white hot
-  bevels on two edges, antiprism shoulder (tilted face tops + diamond corner facets), apex.
-  Clusters chunkier (hero + 4, LOD1 hero + 2).
-- Arch rebuilt: 9 bevelled voussoirs (12 m thick, 10 m deep, ink seams), stacked piers down
-  into the walls, thick snow cap per block, big icicles, ink cracks on fronts.
-- Cloud banks (new pool, palette 2): 7 smooth-shaded flattened puffs (cream tops, hot pink,
-  magenta, violet underside), two layers in the gap trench (upper top <= deck - 15, lower just
-  above the deck - 42 floor, hiding it), sparse banks in the far cloud sea. receiveShadow off.
-- Removed the floating rocks beside the corridor in the gaps (critic: unattached fragments).
+## Round 1 (4.80) / Round 2 (never judged: gate)
+- r1 built the kit: ice wall panels (17 m modules, tag variants lime crown / pink X / chevron
+  sign / wildstyle / plain), stepped upper ledges, crystal clusters, leaning shards, cloud-sea
+  spires, floating rocks, violet abyss crystals, ice arch. Critic: flat blue prisms, no depth.
+- r2: masonry slab walls (13 bevelled blocks, painted ramp royal blue -> violet -> magenta,
+  ink cracks), pillowy snow cornice + 5 big icicles, hero decals at target scale (gap walls
+  always tagged), re-cut crystals (big flat facets, hot bevels), voussoir arch, pink/magenta
+  cloud banks in the gap trench (two layers) and the far cloud sea, fewer floating rocks.
 
 ## Round 3
 r2 never reached the critic: gate failed on `npm test` "1 failing". Not reproducible on an idle
@@ -89,6 +63,21 @@ Merged best of ws5/ws6/ws8 (sunset kit added; no conflicts).
   pale ghosts in G-chasm-c.
 - Chunkier spires/shards: cloud-sea spire scale (1.45, 0.95, 1.45) x sc (was 1, 1.25, 1); blade
   r0 2.9 / r1 2.5 / z 0.85 (was 2.3 / 1.9 / 0.7): the critic brief says no thin needles.
+
+## Round 4
+r3 also failed the gate ("1 failing"). Reproduced: 4-6 parallel `npm test` runs on the 4-core box
+fail WS6's `canyon kit: sliced build steps are small` (16-19 ms > 12) even with best-of-3. Now
+each step is timed as min(wall, process CPU time) and a step's cost is its cheapest of 5 warm
+passes (cold pass skipped), so preemption does not count and a hiccup must hit the same step
+every pass. 6 parallel full runs: all pass. (B9 bots median did not flake.)
+Merged best ws5/ws6/ws8 (canyon r3 arrived; clean merge).
+- Skyline crystals: a cluster crowns each upper ledge (85 % in gaps, 50 % elsewhere; on the
+  module top just behind the cornice, |u| >= CLEAR_U + radius), or the main panel top when there
+  is no upper ledge (gaps always, 40 % elsewhere). Uses the side rng `R` so every other Rk draw
+  (and placement) is unchanged. Items flagged `extra` and skipped on the low tier at build time
+  (applyTier now runs before the first build; crossing low rebuilds).
+- Gap upper ledges lower (raise 6-14, was 9-18) so the crystals break the skyline.
+- Low tier ranges: panel L1 440 (was 460), cloud L1 270 (was 320): low probe ~38.6k tris.
 
 ## Tried / learned
 - vColor is a vec4 in three 0.187 (color_vertex): the replacement must write vec4.
