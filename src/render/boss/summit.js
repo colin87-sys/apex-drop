@@ -30,6 +30,7 @@ export const SUMMIT = {
   // the run-in totems pulse faster as you near the ramp (animated by festival-stage.js)
   totem: shared(new THREE.MeshStandardMaterial({ color: 0xff3bd0, emissive: 0xff3bd0, emissiveIntensity: 1.2 })),
   runway: shared(new THREE.MeshStandardMaterial({ color: 0x24212c, roughness: 0.55, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })),
+  stageTop: shared(new THREE.MeshStandardMaterial({ color: 0x1a1820, roughness: 1, metalness: 0 })),
   runwaySide: shared(new THREE.MeshStandardMaterial({ color: 0x121117, roughness: 0.8, side: THREE.DoubleSide })),
   barrier: shared(new THREE.MeshStandardMaterial({ color: 0x9aa0a8, metalness: 0.5, roughness: 0.5 })),
   case: shared(new THREE.MeshStandardMaterial({ color: 0x1c1c22, roughness: 0.6 })),

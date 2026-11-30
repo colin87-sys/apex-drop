@@ -35,7 +35,11 @@ export default function festival_stage(g, b, L) {
   const depth = 26;
   const xm = Math.max(hero.x, depth / 2 + 6);
   const x0 = xm - depth / 2;
-  const roofY = L(xm, 0, hero.top).y;
+  // The roof is level along the stage's depth while the ROOKIE arc still climbs over it, so the
+  // crown sits 3.5 m under the arc at the stage's back edge (where the arc is lowest), not its middle
+  let topRel = hero.top;
+  for (let x = xm - depth / 2 - 1; x <= xm + depth / 2 + 3; x += 1) topRel = Math.min(topRel, hero.arc(x) - 3.5);
+  const roofY = L(xm, 0, topRel).y;
   const c = t.toWorld(b.lipS + xm, 0, 0);
   const gy = t.groundY(b.lipS + xm, 0);
   const H = Math.max(10, roofY - gy);
@@ -85,7 +89,7 @@ export default function festival_stage(g, b, L) {
   const tiers = ['ROOKIE', 'PRO', 'LEGEND'];
   const arcAt = tiers.map((tn) => this._tierArc(b, tn)(xt));
   // The towers top out a few metres over the LEGEND ring (about 10 to 14 m over the roof)
-  const towerTop = Math.max(hero.top + 10, arcAt[2] + 4);
+  const towerTop = Math.max(topRel + 10, arcAt[2] + 4);
   const ringMats = {};
   const rings = [];
   for (const [i, tn] of tiers.entries()) {
@@ -260,8 +264,8 @@ export default function festival_stage(g, b, L) {
     const Ls = Math.hypot(len, d.y0 - d.y1);
     const slab = (mat, x, y, z, sx, sy, sz) => this._put(deck, this.box, mat, new THREE.Vector3(x, y, z), sx, sy, sz);
     // dark top, bright side edges, the near edge glowing (the line to land on)
-    slab(SUMMIT.runwaySide, 0, -0.8, 0, 30, 1.5, Ls + 1);
-    slab(SUMMIT.runway, 0, -0.04, 0, 28.5, 0.1, Ls - 0.6);
+    slab(SUMMIT.runwaySide, 0, -0.45, 0, 30, 0.8, Ls + 1);
+    slab(SUMMIT.stageTop, 0, -0.03, 0, 28.5, 0.1, Ls - 0.6);
     slab(SUMMIT.ledC, 0, 0.02, Ls / 2 - 0.3, 30, 0.35, 1.2);
     slab(SUMMIT.ledM, 0, 0.02, -Ls / 2 + 0.3, 30, 0.3, 0.8);
     for (const sx of [-1, 1]) slab(SUMMIT.ledC, sx * 14.7, 0.1, 0, 0.7, 0.4, Ls + 1);
