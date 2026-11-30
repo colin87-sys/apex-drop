@@ -89,6 +89,7 @@ function builtBossDoc(t, design) {
   }
   return { ...(design || {}), jumps, built: true };
 }
+const BOSS_TIERS = ['ROOKIE', 'PRO', 'LEGEND', 'APEX'];
 function readParams() {
   const q = new URLSearchParams(location.search);
   const seed = Number(q.get('seed'));
@@ -96,7 +97,8 @@ function readParams() {
   const lap = lapQ === 'race' ? 'race' : Math.min(RACE_LAPS, Math.max(1, Number(lapQ) || 1));
   const s = Number(q.get('s'));
   const cam = CAMS.includes(q.get('cam')) ? q.get('cam') : 'rider';
-  return { seed: Number.isFinite(seed) && seed > 0 ? seed >>> 0 : 1337, lap, s: Number.isFinite(s) && q.has('s') ? s : null, cam };
+  const tier = BOSS_TIERS.includes(q.get('tier')) ? q.get('tier') : 'LEGEND';
+  return { seed: Number.isFinite(seed) && seed > 0 ? seed >>> 0 : 1337, lap, s: Number.isFinite(s) && q.has('s') ? s : null, cam, tier };
 }
 
 const $ = (sel) => document.querySelector(sel);
@@ -181,6 +183,7 @@ function applyViewOffset() {
 const params = readParams();
 const state = {
   seed: params.seed,
+  tier: params.tier,
   lap: params.lap,
   s: 0,
   playing: false,
@@ -263,7 +266,7 @@ async function buildCourse(seed) {
   course = new PreviewCourse(terrain);
   view.course = course;
   worldView.course = course;
-  line = buildRacingLine(terrain, 0, raceLen());
+  line = buildRacingLine(terrain, 0, raceLen(), { bossTier: state.tier });
   pacing = pacingPerMetre(seed);
   if (!world) world = new MountainWorld(scene, terrain);
   else {
@@ -310,6 +313,20 @@ function poseRider(dt) {
   const slope = (_p2.y - _p.y) / 6 - terrain.baseYSlope(s);
   view.wingPitch = _p.mode === MODE_GLIDE ? clamp(slope * 3, -1, 1) : 0;
   view.vy = air ? clamp(((_p2.y - _p.y) / 6) * _p.speed - terrain.baseYSlope(s) * _p.speed, -30, 30) : 0;
+  // Boss jumps: the windup gauge (camera reveal) and the boss flight (chase camera, show moments)
+  view.bossAir = null;
+  view.bossGauge = null;
+  view.airT = 0;
+  for (const f of line.bossFlights || []) {
+    const b = f.boss;
+    if (s >= b.windupS && s < b.lipS) view.bossGauge = { toLip: b.lipS - s, cruise: f.speed };
+    if (s >= f.s0 && s <= f.s1) {
+      view.bossAir = { boss: b, tier: f.tier, g: f.g, T: f.T, apex: f.apex };
+      view.airT = (s - f.s0) / Math.max(1, f.speed);
+      view.mode = 'air';
+      view.vehicle = homeVehicleAt(terrain, s) === 'wing' ? 'board' : homeVehicleAt(terrain, s);
+    }
+  }
 }
 
 // ---------- cameras ----------
@@ -509,6 +526,7 @@ function scheduleUrl() {
     q.set('lap', String(state.lap));
     q.set('s', String(Math.round(state.s)));
     q.set('cam', state.cam);
+    q.set('tier', state.tier);
     history.replaceState(null, '', `${location.pathname}?${q}`);
   }, 400);
 }
@@ -641,6 +659,20 @@ function bindUI() {
   });
   $('#pv-zoom-in').addEventListener('click', () => timeline.zoomBy(2));
   $('#pv-zoom-out').addEventListener('click', () => timeline.zoomBy(0.5));
+  const tierSel = $('#pv-tier');
+  if (tierSel) {
+    tierSel.hidden = !BOSS_BUILD;
+    tierSel.value = state.tier;
+    tierSel.addEventListener('change', (e) => {
+      state.tier = e.target.value;
+      line = buildRacingLine(terrain, 0, raceLen(), { bossTier: state.tier });
+      rebuildMarkers();
+      applyLineColors();
+      setS(state.s);
+      scheduleUrl();
+      e.target.blur();
+    });
+  }
   $('#pv-goto').addEventListener('change', (e) => {
     const m = markers.find((x) => x.id === e.target.value);
     if (m) jumpToMarker(m);

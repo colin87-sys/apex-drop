@@ -10,6 +10,8 @@ import { BIOMES, TICK, TRACK } from '../sim/constants.js';
 import { BIOME_DESIGN, gradeLanding } from '../sim/grammar.js';
 import { LAP_LENGTH, RIFT_PHASE1 } from '../sim/planner.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy } from '../sim/air.js';
+import { solveBossLaunch } from '../sim/boss.js';
+import { VEHICLES } from '../sim/constants.js';
 
 export const LINE_STEP = 1; // metres between line samples
 export const MODE_GROUND = 0;
@@ -75,7 +77,8 @@ export function flyJump(terrain, j, speed) {
  * u (lateral), y (world height of the rider's feet), mode (ground / air / glide), speed and
  * t (seconds since s0 at design speed), plus the designed jumps and their flights.
  */
-export function buildRacingLine(terrain, s0, s1) {
+export function buildRacingLine(terrain, s0, s1, opts = {}) {
+  const bossTier = opts.bossTier || 'LEGEND';
   const n = Math.max(2, Math.floor((s1 - s0) / LINE_STEP) + 1);
   const u = new Float32Array(n);
   const y = new Float32Array(n);
@@ -85,9 +88,43 @@ export function buildRacingLine(terrain, s0, s1) {
   const plans = plansIn(terrain, s0, s1);
   const jumps = [];
   const rifts = [];
+  const bosses = [];
+  const feats = [];
   for (const p of plans) {
     for (const j of p.jumps) if (j.exitS >= s0 && j.rampS <= s1) jumps.push(j);
     if (p.rift && p.rift.s1 >= s0 && p.rift.s0 <= s1) rifts.push(p.rift);
+    for (const b of p.bossJumps || []) if (b.exitS >= s0 && b.windupS <= s1) bosses.push(b);
+    // Kickers, mini kickers and rails the design rider takes (one per fork, never into a designed jump)
+    for (const f of p.features || []) {
+      if (f.boss || f.jump || !(f.type === 'kicker' || f.type === 'rail')) continue;
+      feats.push({ kind: f.type, s: f.s, sEnd: f.sEnd ?? f.s + f.length, u: f.u, lipH: f.lipHeight, vy: f.launchVy, h: f.height });
+    }
+    for (const m of p.miniKickers || []) feats.push({ kind: 'kicker', s: m.s, sEnd: m.s + m.length, u: m.u, lipH: m.lipHeight, vy: m.launchVy, mini: true });
+  }
+  // Busy spans: designed jumps, boss jumps and the Rift; a feature is taken only clear of them
+  // and of the feature taken before it (forks offer several at once: take the kicker)
+  const busy = [];
+  for (const j of jumps) busy.push([j.rampS - 70, j.landEnd + 30]);
+  for (const b of bosses) busy.push([b.windupS - 30, b.exitS + 10]);
+  for (const r of rifts) busy.push([r.s0 - 90, r.s1 + 70]);
+  feats.sort((a, b) => a.s - b.s || a.u - b.u);
+  // Forks offer several at once: take a different one each time so the preview shows them all
+  const groups = [];
+  for (const f of feats) {
+    const last = groups[groups.length - 1];
+    if (last && Math.abs(last[0].s - f.s) < 2) last.push(f);
+    else groups.push([f]);
+  }
+  const taken = [];
+  let freeFrom = -Infinity;
+  let pick = 0;
+  for (const grp of groups) {
+    const f = grp[pick % grp.length];
+    if (f.s < s0 || f.sEnd > s1 || f.s < freeFrom) continue;
+    if (busy.some(([a, b]) => f.sEnd + 25 > a && f.s - 20 < b)) continue;
+    taken.push(f);
+    if (grp.length > 1) pick++;
+    freeFrom = f.sEnd + (f.kind === "kicker" ? 45 : 20);
   }
 
   // Lateral line: centre of the run, easing onto each designed kicker's lane and back
@@ -101,6 +138,15 @@ export function buildRacingLine(terrain, s0, s1) {
     for (const r of rifts) {
       const w = smooth((s - (r.s0 - 80)) / 60) * (1 - smooth((s - r.s1) / 60));
       if (w > 0) uu = uu * (1 - w) + r.uc * w;
+    }
+    for (const f of taken) {
+      const w = smooth((s - (f.s - 45)) / 35) * (1 - smooth((s - (f.sEnd + (f.kind === 'kicker' ? 40 : 10))) / 35));
+      if (w > 0) uu = uu * (1 - w) + f.u * w;
+    }
+    // Boss jumps: dead centre from the windup to the end of the landing
+    for (const b of bosses) {
+      const w = smooth((s - (b.windupS - 40)) / 35) * (1 - smooth((s - b.exitS) / 30));
+      if (w > 0) uu *= 1 - w;
     }
     u[i] = uu;
     y[i] = terrain.groundY(s, uu);
@@ -133,6 +179,89 @@ export function buildRacingLine(terrain, s0, s1) {
     }
   }
 
+  // Rails: ride the rail top. Kickers: up the ramp and fly the sim's own air model off the lip
+  const featFlights = [];
+  for (const f of taken) {
+    const v = designSpeedAt(terrain, f.s);
+    if (f.kind === 'rail') {
+      for (let s = Math.ceil(f.s); s <= f.sEnd; s++) {
+        const i = Math.round((s - s0) / LINE_STEP);
+        if (i >= 0 && i < n) {
+          y[i] = terrain.groundY(s, f.u) + (f.h || 1.5);
+          u[i] = f.u;
+        }
+      }
+      continue;
+    }
+    const len = Math.max(1, f.sEnd - f.s);
+    for (let s = Math.ceil(f.s); s <= f.sEnd; s++) {
+      const i = Math.round((s - s0) / LINE_STEP);
+      const k = (s - f.s) / len;
+      if (i >= 0 && i < n) {
+        y[i] = terrain.groundY(s, f.u) + f.lipH * k * k;
+        u[i] = f.u;
+      }
+    }
+    const veh = VEHICLES[homeVehicleAt(terrain, f.s)] || VEHICLES.board;
+    const ground = (s) => terrain.groundY(s, f.u);
+    const ref = terrain.baseYSlope(f.sEnd);
+    let ys = ground(f.sEnd) + f.lipH;
+    let vv = f.vy * (veh.kickerMul || 1);
+    let ss = f.sEnd;
+    let tt = 0;
+    const pts = [[ss, ys]];
+    while (tt < 8) {
+      ss += v * TICK;
+      tt += TICK;
+      vv -= gravityAccel(vv, tt) * TICK;
+      ys += (vv + v * ref) * TICK;
+      if (ys <= ground(ss) && tt > 0.05) break;
+      pts.push([ss, ys]);
+    }
+    featFlights.push({ feature: f, pts, airTime: tt });
+    for (let k = 1; k < pts.length; k++) {
+      const [sa, ya] = pts[k - 1];
+      const [sb, yb] = pts[k];
+      for (let s = Math.ceil(sa); s < sb; s++) {
+        const i = Math.round((s - s0) / LINE_STEP);
+        if (i < 0 || i >= n) continue;
+        y[i] = Math.max(terrain.groundY(s, f.u), ya + ((yb - ya) * (s - sa)) / (sb - sa));
+        u[i] = f.u;
+        mode[i] = MODE_AIR;
+      }
+    }
+  }
+
+  // Boss jumps: up the tower kicker and the float arc the sim solves for the chosen tier
+  // (LEGEND by default; APEX only exists on the finale, ROOKIE/PRO land short of it)
+  const bossFlights = [];
+  for (const b of bosses) {
+    const tier = b.zones[bossTier] ? bossTier : b.zones.LEGEND ? 'LEGEND' : b.tierNames[b.tierNames.length - 1];
+    const z = b.zones[tier];
+    const v = designSpeedAt(terrain, b.lipS);
+    const len = b.lipS - b.rampS;
+    for (let s = Math.ceil(b.rampS); s <= b.lipS; s++) {
+      const i = Math.round((s - s0) / LINE_STEP);
+      const k = (s - b.rampS) / len;
+      if (i >= 0 && i < n) y[i] = terrain.groundY(s, 0) + b.lipH * k * k;
+    }
+    const y0 = terrain.groundY(b.lipS, 0) + b.lipH;
+    const g0 = terrain.baseYSlope(b.lipS);
+    const X = z.x;
+    const H = y0 + g0 * X - terrain.groundY(b.lipS + X, 0);
+    const sol = solveBossLaunch(v, X, z.apex, H);
+    for (let x = 0; x <= X; x += 1) {
+      const s = b.lipS + x;
+      const i = Math.round((s - s0) / LINE_STEP);
+      if (i < 0 || i >= n) continue;
+      const t = x / v;
+      y[i] = Math.max(terrain.groundY(s, 0), y0 + g0 * x + sol.vy * t - 0.5 * sol.g * t * t);
+      u[i] = 0;
+      mode[i] = MODE_AIR;
+    }
+    bossFlights.push({ boss: b, tier, T: sol.T, g: sol.g, apex: sol.apex, s0: b.lipS, s1: b.lipS + X, speed: v });
+  }
+
   // The Rift: the wingsuit glide line RIFT_PHASE1.glide metres above the corridor floor,
   // eased in off the cliff edge and back down to the deck after the Out
   for (const r of rifts) {
@@ -159,7 +288,7 @@ export function buildRacingLine(terrain, s0, s1) {
   // Time at design speed
   for (let i = 1; i < n; i++) t[i] = t[i - 1] + LINE_STEP / Math.max(5, speed[i - 1]);
 
-  return { s0, s1, n, step: LINE_STEP, u, y, mode, speed, t, jumps, flights, rifts, duration: t[n - 1] };
+  return { s0, s1, n, step: LINE_STEP, u, y, mode, speed, t, jumps, flights, rifts, bossFlights, featFlights, taken, bossTier, duration: t[n - 1] };
 }
 
 /** Sample the line at s (linear interpolation). Writes into `out` and returns it. */
