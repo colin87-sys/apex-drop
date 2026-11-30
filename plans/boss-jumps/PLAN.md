@@ -230,6 +230,33 @@ amazing to fly through, and what creates that sense of awe?
 
 ---
 
+### 2.7 Round three: what real photos and clips show
+
+Image search (Bing, about 70 photos) and YouTube preview frames of Descenders clips, checked
+against the layouts in section 4:
+
+- **Lift gaps (Mammoth, 2025).** The takeoff is built right beside the lift line, and the cable
+  crosses just past the lip at about lip height. Riders pass roughly 5 to 10 m over the chairs,
+  close enough that the people on the chairs are looking straight up at them. That matches
+  LIFT GAP (cable level with the lip, 30 m out, ROOKIE about 4 m over it).
+- **Train jumps (motocross).** The ramp sits right beside the tracks, with the train's roof at
+  about lip height, and the rider is several metres above the roof at its closest. Where the
+  train runs down in a cutting, it's shot from above or the side so you can still see it. That
+  matches FREIGHT GAP putting the train on a bridge with its roof level with the lip.
+- **Big air stadiums (Beijing's Shougang, Chur, X Games).** The crowd isn't under the jump. It
+  fills the bowl at the foot of the landing, facing the jump, so you fly toward a wall of
+  people and land into them, silhouetted against the sky and the lights. The tower is bare
+  scaffolding with a sign on top, and Shougang's cooling towers show how much an industrial
+  backdrop adds. So STADIUM BOOTER keeps the fans in the dip under you and adds the main
+  grandstand across the foot of the landing, facing you. THE APEX TOWER should read as a
+  scaffold big-air tower.
+- **Descenders.** Every boss jump has a long straight run-in with the landmark centred at the
+  end of it (a viaduct, a lookout tower, a pyramid you ride up). Its statue jumps use quite small
+  statues, about 3 to 5 rider heights, right beside the line, and one quest has you land on the
+  statue's shoulders. So proximity is what sells scale, and landing on the landmark is already
+  a beloved move, which backs THE GIANT'S BOARD. Descenders' Peaks boss jump launches off a ramp
+  hung under a helicopter, which is very close to SKYHOOK (decision D12).
+
 ## 3. Core concept: the border is in the air
 
 Today a biome border is a 55 m blend, and the visual thread's WS11 hides the swap behind a
@@ -1024,6 +1051,7 @@ Recommended answers in brackets.
 | D6 | Final boss is the finish | (a) The finish arch hangs under THE APEX DROP's arc and you finish in the air, then bullet time. (b) The finish is after the landing | **(a)** |
 | D7 | Arenas and names | The line-up in section 4.2: BIG FROST, THE MOUTH, SUNGATE and THE APEX TOWER as the four hero landmarks, with 12 named jumps | **Keep these** as working titles. Rename them freely |
 | D10 | How the laps vary | (a) One hero landmark per arena that goes from the horizon (lap 1) to beside you (lap 2) to over or through it (lap 3), with a different jump each lap. (b) 12 unrelated jumps, each crazier | **(a)**. It's a promise and a payoff, it keeps the awe fresh by changing the view each lap, and it needs 4 hero pieces instead of 12 (section 4.1)
+| D12 | SKYHOOK is close to Descenders' Peaks boss jump (a ramp hung under a helicopter) | (a) Change it: a normal kicker, and a cargo helicopter carries a shipping container across your line at lip height on a four-cable sling, so you jump the container and LEGEND threads the gap between the container and the helicopter. (b) Keep the hung ramp | **(a)**. It follows the visibility rules, adds a moving obstacle, and is our own |
 | D9 | Moving set pieces | (a) Chairlift chairs, a freight train, helicopters and jets (no collision, deterministic). (b) Static landmarks only | **(a)**. Moving set pieces are what players remember most (section 2.5) |
 | D11 | LEGEND boost size | (a) +25% of cruise, fading over 3 s (about 0.3 s gained). (b) +15% (about 0.2 s). (c) +40% (about 0.5 s) | **(a)**. It feels like "heaps" without deciding races on its own. One kicker per jump and the tier rewards in 10.1 are **decided by the person on 2026-11-30** |
 | D8 | Room-wide LEGEND tag | (a) The first LEGEND in a room is sprayed on the landmark for everyone (a small server message, BJ6). (b) Only on your own screen | **(a)**, later |
