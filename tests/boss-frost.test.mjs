@@ -92,7 +92,7 @@ test('boss-frost: scenery builds headless, BIG FROST on every lap, no tape, insi
   assert.ok(Math.abs(gz.u) - 0.33 * gz.H >= 12, 'at least 12 m of clear air to the line');
   // THE GIANT'S BOARD: he stands beside the landing, the board in his hands
   const fz = built[9].g.userData.frost;
-  assert.ok(Math.abs(fz.u) >= 25 && Math.abs(fz.u) <= 50, `beside the landing (u ${fz.u.toFixed(0)})`);
+  assert.ok(Math.abs(fz.u) >= 25 && Math.abs(fz.u) <= 60, `beside the landing (u ${fz.u.toFixed(0)})`);
   assert.ok(Math.sign(fz.u) === Math.sign(gz.u), 'same side as on lap 2');
   assert.ok(fz.H > gz.H, `taller each lap: lap 2 ${gz.H.toFixed(0)} m, lap 3 ${fz.H.toFixed(0)} m`);
 });

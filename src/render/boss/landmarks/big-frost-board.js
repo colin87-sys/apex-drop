@@ -57,20 +57,20 @@ export default function big_frost_board(g, b) {
     // the nose, standing beside the landing.
     const hands = FROST_MODEL.hold.hands;
     const xh = deck.x0 + 4;
-    const SINK = 0.12; // his boots stand in a snow drift, this fraction of his height deep
+    const SINK = 0.18; // his boots stand in a snow drift, this fraction of his height deep
     let H = 100;
-    let U = FROST_SIDE * hands.fwd * H;
+    let U = FROST_SIDE * (hands.fwd * H + BW / 2 - 1); // palms under the board's near edge: his arms stay off the lane
     for (let i = 0; i < 5; i++) {
       const gy = t.groundY(b.lipS + xh, U);
       H = (yAt(xh) - TH - 0.2 - gy) / (hands.y - SINK);
-      U = FROST_SIDE * hands.fwd * H;
+      U = FROST_SIDE * (hands.fwd * H + BW / 2 - 1); // palms under the board's near edge: his arms stay off the lane
     }
     const gy = t.groundY(b.lipS + xh, U);
     frost = bigFrost.call(this, g, { pose: 'hold', H, pos: at(xh, U, gy - SINK * H), yaw: yawAt(xh) - FROST_SIDE * (Math.PI / 2) });
     // The drift round his boots
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
-      this._put(g, this.sphere, FROST.snow, at(xh + Math.cos(a) * H * 0.12, U + Math.sin(a) * H * 0.1, gy), H * 0.3, H * 0.12, H * 0.26);
+      this._put(g, this.sphere, FROST.snow, at(xh + Math.cos(a) * H * 0.12, U + Math.sin(a) * H * 0.1, gy), H * 0.3, H * 0.2, H * 0.26);
     }
     g.userData.frost = { x: xh, u: U, H };
   }
