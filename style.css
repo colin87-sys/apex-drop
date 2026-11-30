@@ -4096,3 +4096,10 @@ body,
     font-size: 0;
   }
 }
+
+/* Taps on the swap pill and the dock always land on the button itself: the pill's icon is re-rendered when its
+   target ride changes, and on iOS a finger whose node leaves the page never sends its pointerup to the button. */
+.apx-quick-swap *,
+.apx-veh-btn * {
+  pointer-events: none;
+}

@@ -1,0 +1,382 @@
+{
+ "vehicle": "bike",
+ "fps": 24,
+ "clips": [
+  {
+   "name": "bike_ride",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 0.8
+  },
+  {
+   "name": "bike_idle",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {
+    "feet": false
+   },
+   "tags": [
+    "base"
+   ],
+   "duration": 6.0
+  },
+  {
+   "name": "bike_pedal",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.5
+  },
+  {
+   "name": "bike_corner_l",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "bike_corner_r",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "bike_tuck",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "bike_preload",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "bike_air",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.6
+  },
+  {
+   "name": "bike_manual",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.8
+  },
+  {
+   "name": "bike_nose_manual",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "base"
+   ],
+   "duration": 1.6
+  },
+  {
+   "name": "bike_punch",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "release": 0.1
+   },
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.5
+  },
+  {
+   "name": "bike_pump",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.45
+  },
+  {
+   "name": "bike_land",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "contact": 0.0
+   },
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.6
+  },
+  {
+   "name": "bike_land_pump",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "contact": 0.0
+   },
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.7
+  },
+  {
+   "name": "bike_land_sketchy",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "contact": 0.0
+   },
+   "hold": null,
+   "ik": {
+    "feet": false
+   },
+   "tags": [],
+   "duration": 0.7
+  },
+  {
+   "name": "bike_trick_whip",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.18
+   },
+   "hold": [
+    0.3,
+    0.9
+   ],
+   "ik": {},
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.25
+  },
+  {
+   "name": "bike_trick_superman",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.216
+   },
+   "hold": [
+    0.36,
+    1.06
+   ],
+   "ik": {
+    "feet": false
+   },
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.45
+  },
+  {
+   "name": "bike_trick_tailwhip",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": [
+    0.25,
+    1.0833333333333335
+   ],
+   "ik": {
+    "feet": false
+   },
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.4433333333333334
+  },
+  {
+   "name": "bike_trick_nohander",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.192
+   },
+   "hold": [
+    0.32,
+    1.0
+   ],
+   "ik": {
+    "hands": false
+   },
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.36
+  },
+  {
+   "name": "bike_trick_tabletop",
+   "loop": false,
+   "mask": "full",
+   "events": {
+    "grab": 0.192
+   },
+   "hold": [
+    0.32,
+    1.0
+   ],
+   "ik": {
+    "hands": false
+   },
+   "tags": [
+    "grab"
+   ],
+   "duration": 1.36
+  },
+  {
+   "name": "bike_uber_backflip",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": [
+    0.3,
+    1.0
+   ],
+   "ik": {
+    "feet": false
+   },
+   "tags": [
+    "uber"
+   ],
+   "duration": 1.35
+  },
+  {
+   "name": "bike_rail_peg",
+   "loop": true,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "rail"
+   ],
+   "duration": 1.8
+  },
+  {
+   "name": "bike_rail_enter",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.3
+  },
+  {
+   "name": "bike_rail_exit",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [],
+   "duration": 0.55
+  },
+  {
+   "name": "bike_bail_otb",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {
+    "feet": false,
+    "hands": false
+   },
+   "tags": [
+    "bail"
+   ],
+   "duration": 0.7
+  },
+  {
+   "name": "bike_remount",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {
+    "feet": false,
+    "hands": false
+   },
+   "tags": [],
+   "duration": 0.4
+  },
+  {
+   "name": "bike_finish_wheelie",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {
+    "hands": false
+   },
+   "tags": [],
+   "duration": 1.8
+  },
+  {
+   "name": "bike_celebrate",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {
+    "hands": false
+   },
+   "tags": [
+    "celebrate"
+   ],
+   "duration": 0.9
+  }
+ ]
+}

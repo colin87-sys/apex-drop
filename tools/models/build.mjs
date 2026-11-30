@@ -18,6 +18,10 @@ const jobs = [
   ['vehicles/bike.glb', buildBike],
   ['vehicles/wingsuit.glb', buildWingsuit],
   ['vehicles/wingsuit_pack.glb', buildWingsuitPack],
+  // ?anim=2 vehicle rigs (same models, each part skinned to a bone of src/render/anim/vehicleRigs.js)
+  ['vehicles/board_rig.glb', () => buildBoard({ rig: true })],
+  ['vehicles/ski_rig.glb', () => buildSkis({ rig: true })],
+  ['vehicles/bike_rig.glb', () => buildBike({ rig: true })],
   ...Object.entries(WEARABLE_BUILDERS).map(([id, fn]) => [`wearables/${id}.glb`, fn]),
 ];
 
