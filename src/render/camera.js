@@ -184,7 +184,7 @@ export class ChaseCamera {
     if (ba) this.bossSteep = bossKick(ba.boss.n).fwd < 1;
     const steep = !!this.bossSteep;
     targetBack += w * (steep ? 9 : 7);
-    targetUp += w * (steep ? 5 : 9);
+    targetUp += w * (steep ? 1.5 : 9);
     targetLookUp -= w * (steep ? 1.5 : 6);
 
     // Track tangent smoothly swings camera around sweeping mountain bends!
@@ -247,7 +247,7 @@ export class ChaseCamera {
     // Boss air: look down the jump's own line toward the landing (a gap's floor or far rim must
     // not tilt the view up into the sky)
     if (w > 0.001 && ba && ba.boss) {
-      const lineY = ba.boss.approachGrade * lookAhead * 0.5 - (this.bossSteep ? 7 : 12);
+      const lineY = ba.boss.approachGrade * lookAhead * 0.5 - (this.bossSteep ? 3.5 : 12);
       targetLookY += (lineY - targetLookY) * w;
     }
     this.lookOffX += (targetLookX - this.lookOffX) * Math.min(1, dt * 10);
