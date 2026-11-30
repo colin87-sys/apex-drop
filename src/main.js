@@ -102,6 +102,28 @@ function readAirFlag() {
   }
 }
 const AIR_VERSION = readAirFlag();
+
+// Balance toggle: ?balance=2 turns on vehicle balance v2 (terrain speed, slower APEX meter, vehicle APEX perks),
+// remembered; ?balance=1 turns it off. Preview builds can default it on with VITE_BALANCE_DEFAULT=2
+// (plans/vehicle-balance/PLAN.md).
+function readBalanceFlag() {
+  const def = import.meta.env?.VITE_BALANCE_DEFAULT === '2' ? 2 : 1;
+  try {
+    const q = new URLSearchParams(window.location.search).get('balance');
+    if (q === '1' || q === '2') localStorage.setItem('apexdrop_balance', q);
+    const saved = q || localStorage.getItem('apexdrop_balance');
+    return saved === '2' ? 2 : saved === '1' ? 1 : def;
+  } catch {
+    return def;
+  }
+}
+const BALANCE = readBalanceFlag();
+const APEX_PERK_TOAST = {
+  board: 'APEX FLOW STATE! RAILS, TRICKS & BUTTERS 3×',
+  ski: 'APEX RHYTHM! GATES & CARVES 3×',
+  bike: 'APEX RAMPAGE! SMASHES & PUMPS 3×',
+  wing: 'APEX HEAT! RINGS, SKIMS & FLARES 3×',
+};
 // ?inputdebug=1 shows the thumb stick, the trick window and why each air did or didn't take (remembered)
 const inputDebug = inputDebugEnabled() ? new InputDebugOverlay() : null;
 let lastInput = {};
@@ -234,7 +256,7 @@ let selectedMode = 'live'; // 'live' (default: 32-player cloud lobby + bot backf
 let runSeed = 1337;
 
 function getModeOpts(mode = selectedMode) {
-  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill, air: AIR_VERSION };
+  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill, air: AIR_VERSION, balance: BALANCE };
   if (mode === 'mass64') return { massDrop: true, packSize: 64, handling: HANDLING, ...botOpts };
   if (mode === 'solo') return { massDrop: false, packSize: 5, handling: HANDLING, ...botOpts };
   return { massDrop: true, packSize: 32, handling: HANDLING, ...botOpts };
@@ -749,6 +771,7 @@ function handleEvents(events) {
         const v = VEHICLES[ev.to];
         if (HANDLING === 2 && AIR_VERSION !== 2 && game.mode === 'air' && ev.to !== 'wing') controls.reanchorStick();
         showCoach(ev.to);
+        if (BALANCE === 2 && game.apexActiveT > 0) hud.showToast(APEX_PERK_TOAST[ev.to], '#ffb800', false);
         audio.playSwap(false);
         particles.burst(rp.x, rp.y + 0.8, rp.z, 14, { color: v.color, speed: 9, up: 4, gravity: 4 });
         break;
@@ -757,6 +780,7 @@ function handleEvents(events) {
         const v = VEHICLES[ev.to];
         if (HANDLING === 2 && AIR_VERSION !== 2 && game.mode === 'air' && ev.to !== 'wing') controls.reanchorStick();
         showCoach(ev.to);
+        if (BALANCE === 2 && game.apexActiveT > 0) hud.showToast(APEX_PERK_TOAST[ev.to], '#ffb800', false);
         audio.playSwap(true);
         chaseCam.addShake(0.32);
         particles.burst(rp.x, rp.y + 0.8, rp.z, 26, { color: v.color, speed: 14, up: 7, gravity: 4 });
@@ -775,7 +799,7 @@ function handleEvents(events) {
         if (selectedMode === 'live') {
           mp.sendApexWave(game.s, game.u);
         }
-        hud.showToast('APEX OVERDRIVE! 2× SCORE', '#ffb800', true);
+        hud.showToast(BALANCE === 2 ? APEX_PERK_TOAST[ev.vehicle] || 'APEX OVERDRIVE! 2× SCORE' : 'APEX OVERDRIVE! 2× SCORE', '#ffb800', true);
         break;
       case 'uberTrigger':
         audio.playUber();

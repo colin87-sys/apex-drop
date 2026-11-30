@@ -1,6 +1,7 @@
 // APEX DROP — Deterministic 60Hz Arcade Physics & Multi-Vehicle Simulation
 
 import {
+  BALANCE_V2,
   BIOMES,
   FEATURE_TYPES,
   GRAVITY,
@@ -21,7 +22,8 @@ import {
   WING_V2,
 } from './constants.js';
 import { MountainTerrain } from './terrain.js';
-import { paceTarget, stepSpeed } from './pace.js';
+import { paceTarget, stepSpeed, vehicleSpeedSpec } from './pace.js';
+import { apexFillScale, apexPerk, apexPerkMul, SIGNATURE_HUD } from './balance.js';
 import { recommendVehicle } from './recommend.js';
 import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
@@ -66,6 +68,8 @@ export class ApexGame {
     this.bots = opts.bots === 2 ? 2 : 1;
     // 1 = original free air rotation, 2 = air tricks v2 (plans/air-tricks/PLAN.md)
     this.air = opts.air === 2 ? 2 : 1;
+    // 1 = original balance, 2 = vehicle balance v2 (plans/vehicle-balance/PLAN.md)
+    this.balance = opts.balance === 2 ? 2 : 1;
     this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
     this.botSkill = Number.isFinite(opts.botSkill) ? opts.botSkill : 1;
     this.raceOpt = opts.race || null; // 'finish' | 'endless' | null (default per bots version)
@@ -90,6 +94,7 @@ export class ApexGame {
     }
     if (opts && opts.bots !== undefined) this.bots = opts.bots === 2 ? 2 : 1;
     if (opts && opts.air !== undefined) this.air = opts.air === 2 ? 2 : 1;
+    if (opts && opts.balance !== undefined) this.balance = opts.balance === 2 ? 2 : 1;
     this.airTrick = createAirTrick();
     this.airFloat = false;
     this.perfectChain = 0;
@@ -289,7 +294,7 @@ export class ApexGame {
   }
 
   getVehicleSpec() {
-    return VEHICLES[this.vehicle];
+    return this.balance === 2 ? vehicleSpeedSpec(this.vehicle, 2) : VEHICLES[this.vehicle];
   }
 
   getBiomeInfo() {
@@ -447,6 +452,7 @@ export class ApexGame {
     if (this.apex >= 0.99 && this.apexActiveT <= 0) {
       this.apex = 1.0;
       this.apexActiveT = PHYSICS.apexDuration;
+      this.apexPerkExtT = 0;
       this.uberRepairedThisApex = false;
       this.boost = 1.0;
       this.speed = Math.min(PHYSICS.maxSpeed, this.speed + PHYSICS.apexSpeedBoost);
@@ -513,7 +519,7 @@ export class ApexGame {
     // Update APEX Overdrive active timer
     if (this.apexActiveT > 0) {
       this.apexActiveT -= dt;
-      this.apex = Math.max(0, this.apexActiveT / PHYSICS.apexDuration);
+      this.apex = Math.min(1, Math.max(0, this.apexActiveT / PHYSICS.apexDuration));
       if (this.apexActiveT <= 0) {
         this.apexActiveT = 0;
         this.apex = 0;
@@ -616,6 +622,8 @@ export class ApexGame {
     const pace = paceTarget({
       vehicle: this.vehicle,
       surface: biome.surface,
+      biomeId: biome.id,
+      balance: this.balance,
       tier: biomeInfo.tier,
       lull: this.inLull,
       boosting: this.boosting,
@@ -790,7 +798,7 @@ export class ApexGame {
       const extra = TUNING_V2.pumpPerfectSpeed - TUNING_V2.pumpPlainSpeed;
       this.speed = Math.min(PHYSICS.maxSpeed, this.speed + extra);
       const pts = Math.round(SCORING.bikePump * 0.5);
-      this._addComboPoints(pts, 'PERFECT PUMP!', 1);
+      this._addComboPoints(pts, 'PERFECT PUMP!', 1, 'pump');
       this._addBoost(0.04);
       this.emit('perfectPump', { speed: this.speed, bonus: pts, late: true });
     }
@@ -807,13 +815,14 @@ export class ApexGame {
         this._manualPtAccum = 0;
         const hadCombo = this.comboPts > 0;
         if (hadCombo) {
-          this._addComboPoints(SCORING.manualStart, label, 0);
+          this._addComboPoints(SCORING.manualStart, label, 0, this.vehicle === 'bike' ? 'wheelie' : 'butter');
         }
         this.emit('manualStart', { label, vehicle: this.vehicle, linked: hadCombo });
       }
       this.manualT += dt;
       this.manualLabel = label;
-      const apexMul = this.apexActiveT > 0 ? PHYSICS.apexScoreMul : 1.0;
+      let apexMul = this.apexActiveT > 0 ? PHYSICS.apexScoreMul : 1.0;
+      if (this.balance === 2) apexMul *= apexPerkMul(this, this.vehicle === 'bike' ? 'wheelie' : 'butter');
       this._manualPtAccum += SCORING.manualPerSec * apexMul * dt;
       const wholePts = Math.floor(this._manualPtAccum);
       if (wholePts > 0) {
@@ -844,7 +853,7 @@ export class ApexGame {
           if (halves > this._butterHalves) {
             this._butterHalves = halves;
             const deg = halves * 180;
-            this._addComboPoints(TUNING_V2.butterHalfPts, `BUTTER ${deg}`, 0);
+            this._addComboPoints(TUNING_V2.butterHalfPts, `BUTTER ${deg}`, 0, 'butter');
             this.emit('butterSpin', { deg });
           }
         }
@@ -890,7 +899,7 @@ export class ApexGame {
             }
             if (this.carveFlow >= 3) {
               this.carveFlow = 0;
-              this._addComboPoints(SCORING.carveSlingshot, 'CARVE SLINGSHOT!', 1);
+              this._addComboPoints(SCORING.carveSlingshot, 'CARVE SLINGSHOT!', 1, 'carve');
               this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 6);
               this._addBoost(0.15);
               this._addApex(0.08);
@@ -939,7 +948,7 @@ export class ApexGame {
             this.swapVehicle('wing');
           }
           if (isPerfect && this.vehicle !== 'wing' && this.air === 2) {
-            this._addComboPoints(SCORING.perfectPop, 'PERFECT POP!', 1);
+            this._addComboPoints(SCORING.perfectPop, 'PERFECT POP!', 1, 'pop');
             this.emit('perfectPop', { feature: 'chasm' });
           }
           if (this.vehicle === 'wing') {
@@ -977,7 +986,7 @@ export class ApexGame {
             this._launchAir(vy, isPerfect, feat.type === 'rings' ? 'THERMAL LAUNCH' : 'MEGA KICKER');
             this.launchRampSlope = (2 * t * feat.lipHeight) / feat.length;
             if (isPerfect) {
-              this._addComboPoints(SCORING.perfectPop, 'PERFECT POP!', 1);
+              this._addComboPoints(SCORING.perfectPop, 'PERFECT POP!', 1, 'pop');
               this._addBoost(0.14);
               this.emit('perfectPop', { feature: feat.type });
             } else {
@@ -1020,7 +1029,7 @@ export class ApexGame {
           this._launchAir(vy, isPerfect, 'BONUS ROLLER');
           this.launchRampSlope = (2 * t * lipH) / len;
           if (isPerfect) {
-            this._addComboPoints(Math.round(SCORING.perfectPop * 0.6), 'BONUS POP!', 1);
+            this._addComboPoints(Math.round(SCORING.perfectPop * 0.6), 'BONUS POP!', 1, 'pop');
             this._addBoost(0.1);
           }
           this.emit('miniKickerLaunch', { kicker: mk, perfect: isPerfect });
@@ -1054,7 +1063,7 @@ export class ApexGame {
       this.crouchCharge = 0;
       this._launchAir(vy, false, wasManualing ? 'BUTTER POP' : 'OLLIE');
       if (wasManualing) {
-        this._addComboPoints(SCORING.butterPop, 'BUTTER POP!', 1);
+        this._addComboPoints(SCORING.butterPop, 'BUTTER POP!', 1, 'butter');
         this.emit('butterPop', { vy, vehicle: this.vehicle });
       }
       this.emit('pop', { vy });
@@ -1084,7 +1093,7 @@ export class ApexGame {
     this.grabbing = false;
     this.comboClock = PHYSICS.comboWindow;
     this.speed = Math.max(this.speed, 38);
-    this._addComboPoints(250, this.railGrindName, 1);
+    this._addComboPoints(250, this.railGrindName, 1, 'rail');
     this.emit('railStart', { name: this.railGrindName, feature: feat });
   }
 
@@ -1105,7 +1114,7 @@ export class ApexGame {
     // Grinding feeds Boost, APEX & continuous style points!
     this._addBoost(0.24 * dt);
     this._addApex(0.085 * dt);
-    this.comboPts += Math.round(ds * SCORING.railPerMeter * veh.railBonus);
+    this.comboPts += Math.round(ds * SCORING.railPerMeter * veh.railBonus * (this.balance === 2 ? apexPerkMul(this, 'rail') : 1));
     this.comboClock = PHYSICS.comboWindow;
     this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 8 * dt);
 
@@ -1114,7 +1123,7 @@ export class ApexGame {
       this.railSwitchCount++;
       const names = GRIND_NAMES[this.vehicle] || GRIND_NAMES.board;
       this.railGrindName = names[this.railSwitchCount % names.length];
-      this._addComboPoints(SCORING.switchUp * veh.railBonus, `SWITCH ${this.railGrindName}`, 1);
+      this._addComboPoints(SCORING.switchUp * veh.railBonus, `SWITCH ${this.railGrindName}`, 1, 'rail');
       this._addBoost(0.08);
       this.emit('railSwitch', { name: this.railGrindName, count: this.railSwitchCount });
     }
@@ -1147,7 +1156,7 @@ export class ApexGame {
     this.spinDeg = 0;
     this.flipDeg = 0;
     this.comboClock = PHYSICS.comboWindow;
-    this._addComboPoints(350, 'STAR WALLRIDE', 1);
+    this._addComboPoints(350, 'STAR WALLRIDE', 1, 'star');
     this.emit('pipeStart', { feature: feat });
   }
 
@@ -1274,7 +1283,7 @@ export class ApexGame {
           this.vy = clamp(Math.max(this.vy, 13.5 + power * 5.5), -18, 17.5);
           this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 18);
         }
-        this._addComboPoints(SCORING.wingFlare, 'SKY FLARE SLINGSHOT!', 1);
+        this._addComboPoints(SCORING.wingFlare, 'SKY FLARE SLINGSHOT!', 1, 'flare');
         this._addBoost(0.25);
         this._addApex(0.14);
         this.emit('wingFlare', { power, speed: this.speed, vy: this.vy });
@@ -1304,7 +1313,7 @@ export class ApexGame {
         this.proximityActive = true;
         this.proximityT += dt;
         this.proximityHeat = Math.min(4, 1 + Math.floor(this.proximityT / 1.2));
-        this.comboPts += Math.round(SCORING.proximityPerSec * this.proximityHeat * dt);
+        this.comboPts += Math.round(SCORING.proximityPerSec * this.proximityHeat * dt * (this.balance === 2 ? apexPerkMul(this, 'prox') : 1));
         this.comboClock = PHYSICS.comboWindow;
         this._addBoost(0.18 * dt);
         this._addApex(0.11 * dt);
@@ -1677,7 +1686,7 @@ export class ApexGame {
       Math.abs(wrappedSpin) < TUNING_V2.whipLandMax
     ) {
       const pts = Math.round(TUNING_V2.whipPts * (VEHICLES.bike.grabBonus || 1));
-      this._addComboPoints(pts, 'MOTO WHIP!', 1);
+      this._addComboPoints(pts, 'MOTO WHIP!', 1, 'pump');
       this.emit('bikeWhip', { peak: this.whipPeak, points: pts });
     }
     this.whipPeak = 0;
@@ -1723,11 +1732,11 @@ export class ApexGame {
         }
         if (bikePerfectPump) {
           const pts = Math.round(SCORING.bikePump * 1.5);
-          this._addComboPoints(pts, 'PERFECT PUMP!', 1);
+          this._addComboPoints(pts, 'PERFECT PUMP!', 1, 'pump');
           this._addBoost(0.14);
           this.emit('perfectPump', { speed: this.speed, bonus: pts });
         } else {
-          this._addComboPoints(SCORING.bikePump, 'PUMP BOOST!', 0);
+          this._addComboPoints(SCORING.bikePump, 'PUMP BOOST!', 0, 'pump');
           this._addBoost(0.10);
         }
         this.emit('bikePump', { speed: this.speed, bonus: SCORING.bikePump, perfect: bikePerfectPump });
@@ -1881,7 +1890,7 @@ export class ApexGame {
       }
       if (this.vehicle === 'bike') {
         if (this.stomping) this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 7);
-        this._addComboPoints(SCORING.bikePump, 'PUMP BOOST!', 0);
+        this._addComboPoints(SCORING.bikePump, 'PUMP BOOST!', 0, 'pump');
         this._addBoost(0.1);
         this.emit('bikePump', { speed: this.speed, bonus: SCORING.bikePump });
       }
@@ -1950,7 +1959,7 @@ export class ApexGame {
       (v2?.perfect ? 1 : 0) +
       (this.uberInAir ? 3 : 0);
 
-    this._addComboPoints(res.points, res.title, Math.max(1, multAdd));
+    this._addComboPoints(res.points, res.title, Math.max(1, multAdd), 'trick');
 
     // Check Live Call progress for 540°+ Spin
     const landedSpinDeg = Math.round(Math.abs(this.accumSpinDeg) / 180) * 180;
@@ -2008,7 +2017,7 @@ export class ApexGame {
             if (Math.hypot(du, dh) <= ring.radius + 1.8) {
               ring.collected = true;
               this.ringsPassed++;
-              this._addComboPoints(SCORING.ringPass, 'SKY RING!', 1);
+              this._addComboPoints(SCORING.ringPass, 'SKY RING!', 1, 'ring');
               this._addBoost(0.22);
               this._addApex(0.16);
               this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 6);
@@ -2039,7 +2048,7 @@ export class ApexGame {
                   label = `SMASH RAMPAGE ${this.smashChain}×!`;
                 }
               }
-              this._addComboPoints(pts, label, 1);
+              this._addComboPoints(pts, label, 1, 'smash');
               this._addBoost(0.22);
               this._addApex(0.11);
               this.speed = Math.min(PHYSICS.maxSpeed, this.speed + speedGain);
@@ -2062,7 +2071,7 @@ export class ApexGame {
           if (star.collected) continue;
           if (Math.abs(this.s - star.s) < 3.4 && Math.abs(this.u - star.u) < 3.5 && Math.abs(this.h - star.h) < 3.4) {
             star.collected = true;
-            this._addComboPoints(SCORING.starCollect, 'MULTIPLIER STAR ★', 1);
+            this._addComboPoints(SCORING.starCollect, 'MULTIPLIER STAR ★', 1, 'star');
             this._addBoost(0.14);
             this._addApex(0.12);
             this.emit('starCollect', { star });
@@ -2081,7 +2090,7 @@ export class ApexGame {
           if (Math.hypot(du, dh) <= ring.radius + 2.2) {
             ring.collected = true;
             this.ringsPassed++;
-            this._addComboPoints(SCORING.ringPass * 1.25, 'CHASM SKY RING!', 2);
+            this._addComboPoints(SCORING.ringPass * 1.25, 'CHASM SKY RING!', 2, 'ring');
             this._addBoost(0.28);
             this._addApex(0.18);
             this.vy = Math.max(this.vy, 5.0);
@@ -2130,7 +2139,7 @@ export class ApexGame {
             : this.slalomStreak >= 3
               ? `SLALOM ${this.slalomStreak}×!`
               : 'SLALOM GATE!';
-          this._addComboPoints(slalomPts, label, 1);
+          this._addComboPoints(slalomPts, label, 1, 'gate');
           this._addBoost(isSki ? 0.22 : 0.15);
           this._addApex(isSki ? 0.08 : 0.06);
           this.emit('slalomGate', { gate, streak: this.slalomStreak, ski: isSki });
@@ -2158,7 +2167,7 @@ export class ApexGame {
           pad.triggered = true;
           const isBoard = this.vehicle === 'board';
           const pts = isBoard ? 900 : 650;
-          this._addComboPoints(pts, isBoard ? 'BUTTER PAD ×2!' : 'MANUAL PAD!', 2);
+          this._addComboPoints(pts, isBoard ? 'BUTTER PAD ×2!' : 'MANUAL PAD!', 2, isBoard ? 'butter' : 'wheelie');
           this._addBoost(0.24);
           this._addApex(0.1);
           this.emit('butterPad', { pad, manual: true });
@@ -2183,7 +2192,7 @@ export class ApexGame {
           this.vy = Math.max(this.vy, 14.0);
           this.wingLaunchAssistT = Math.max(this.wingLaunchAssistT, 0.55);
           this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 8);
-          this._addComboPoints(650, 'THERMAL LIFT!', 1);
+          this._addComboPoints(650, 'THERMAL LIFT!', 1, 'sky');
           this._addBoost(0.28);
           this._addApex(0.1);
           this.emit('thermalLift', { event: se });
@@ -2191,14 +2200,14 @@ export class ApexGame {
           se.triggered = true;
           this.proximityHeat = Math.min(4, Math.max(2, this.proximityHeat + 1));
           this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 10);
-          this._addComboPoints(1100, 'THREAD THE NEEDLE!', 2);
+          this._addComboPoints(1100, 'THREAD THE NEEDLE!', 2, 'sky');
           this._addBoost(0.25);
           this._addApex(0.14);
           this.emit('needleThread', { event: se });
         } else if (se.kind === 'target' && du <= se.radius && dh <= se.radius) {
           se.triggered = true;
           this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 8);
-          this._addComboPoints(750, 'SKY TARGET POP!', 1);
+          this._addComboPoints(750, 'SKY TARGET POP!', 1, 'sky');
           this._addBoost(0.2);
           this._addApex(0.1);
           this.emit('skyTargetPop', { event: se });
@@ -2227,7 +2236,7 @@ export class ApexGame {
             this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 4.0);
             if (this.smashChain >= 2) label = `SMASH RAMPAGE ${this.smashChain}×!`;
           }
-          this._addComboPoints(pts, label, 1);
+          this._addComboPoints(pts, label, 1, 'smash');
           this._addBoost(0.16);
           this._progressLiveCall('SMASH_3', 1);
           this.emit('crateSmash', { obstacle: o, smashChain: this.smashChain });
@@ -2663,8 +2672,9 @@ export class ApexGame {
     }
   }
 
-  _addComboPoints(pts, label, multDelta = 0) {
-    const apexMul = this.apexActiveT > 0 ? PHYSICS.apexScoreMul : 1.0;
+  _addComboPoints(pts, label, multDelta = 0, sig = null) {
+    let apexMul = this.apexActiveT > 0 ? PHYSICS.apexScoreMul : 1.0;
+    if (sig && this.balance === 2) apexMul *= apexPerk(this, sig);
     const gained = Math.round(pts * apexMul);
     this.comboPts += gained;
     this.currentZoneScore = (this.currentZoneScore || 0) + gained;
@@ -2714,6 +2724,7 @@ export class ApexGame {
 
   _addApex(amount) {
     if (this.apexActiveT > 0) return;
+    if (this.balance === 2) amount *= apexFillScale(this);
     const prevFull = this.apex >= 0.99;
     this.apex = Math.min(1, this.apex + amount);
     if (!prevFull && this.apex >= 0.99) {
@@ -2912,6 +2923,19 @@ export class ApexGame {
 
   /** Clean passive signature telemetry for the HUD */
   getVehiclePassiveHud() {
+    const base = this._vehiclePassiveHudV1();
+    if (this.balance !== 2 || base.active) return base;
+    // v2: when idle, the card says which moves are this vehicle's and whether they fill APEX at full rate here
+    const full = apexFillScale(this) >= BALANCE_V2.apexFillMul;
+    return {
+      ...base,
+      label: SIGNATURE_HUD[this.vehicle] || base.label,
+      value: this.apexActiveT > 0 ? 'APEX 3×' : full ? 'APEX FILL' : 'APEX ½',
+      progress: full ? 1 : 0.5,
+    };
+  }
+
+  _vehiclePassiveHudV1() {
     if (this.vehicle === 'board') {
       return {
         label: this.manualing ? 'NOSE BUTTER' : 'RAIL & GRAB +35%',

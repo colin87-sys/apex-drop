@@ -5,7 +5,8 @@
 // decides how well a bot uses those rules (line efficiency <= 1, swap reaction, Nitro timing,
 // mistake rate). All randomness is hash32(seed, botId, ...): no Math.random, no clocks.
 
-import { PHYSICS, SYNERGY, TICK, TRACK, VEHICLES } from '../constants.js';
+import { BALANCE_V2, PHYSICS, SYNERGY, TICK, TRACK, VEHICLES } from '../constants.js';
+import { suitsTerrain } from '../balance.js';
 import { paceTarget, stepSpeed } from '../pace.js';
 import { recommendVehicle } from '../recommend.js';
 import { hash32, rand01, randRange } from '../rng.js';
@@ -127,9 +128,12 @@ export function createBotField(game, opts = {}) {
 
     const home = spec ? spec.home : ['board', 'ski', 'bike', 'board', 'ski'][hash32(seed, idx, 3) % 5];
     const startVeh = pickVehicle(game.terrain, Math.max(0, startS), startU, home === 'any' ? 'board' : home, home, spec?.style);
+    const startBiome = game.terrain.getBiomeInfo(Math.max(0, startS)).biome;
     const pace0 = paceTarget({
       vehicle: startVeh,
-      surface: game.terrain.getBiomeInfo(Math.max(0, startS)).biome.surface,
+      surface: startBiome.surface,
+      biomeId: startBiome.id,
+      balance: game.balance,
       tier: 1,
     });
     const nameIdx = idx - rivalIds.length;
@@ -235,12 +239,20 @@ function addSpeed(r, amount, floor = 0) {
   r.kickTotal += gained;
 }
 
+/** Balance v2: bots fill APEX at the player's v2 rate (slower, and halved off their terrain). */
+function botApexMul(game, r) {
+  if (!game || game.balance !== 2) return 1;
+  const biome = game.terrain.getBiomeInfo(Math.max(0, r.s)).biome;
+  const suits = r.vehicle === 'wing' ? biome.id === 'chasm' : suitsTerrain(r.vehicle, biome, 2);
+  return BALANCE_V2.apexFillMul * (suits ? 1 : BALANCE_V2.apexOffTerrainMul);
+}
+
 /** Record a speed / gauge gain from the player-mirrored table. */
 function kick(r, key, mul = 1, game = null) {
   const k = KICKS[key];
   if (k.speed > 0) addSpeed(r, k.speed * mul);
   if (k.boost > 0) r.boost = Math.min(1, r.boost + k.boost * mul);
-  if (k.apex > 0 && r.apexT <= 0) r.apex = Math.min(1, r.apex + k.apex * mul);
+  if (k.apex > 0 && r.apexT <= 0) r.apex = Math.min(1, r.apex + k.apex * mul * botApexMul(game, r));
   if (game && game.botStats) game.botStats.kicks[key] = (game.botStats.kicks[key] || 0) + 1;
 }
 
@@ -446,7 +458,7 @@ function think(game, r, others) {
       const kk = KICKS[type];
       if (aLine && kk.speed > 0) addSpeed(r, kk.speed);
       r.boost = Math.min(1, r.boost + kk.boost * exec * (aLine ? 1 : 0.5));
-      if (r.apexT <= 0) r.apex = Math.min(1, r.apex + kk.apex * exec * (aLine ? 1 : 0.5));
+      if (r.apexT <= 0) r.apex = Math.min(1, r.apex + kk.apex * exec * (aLine ? 1 : 0.5) * botApexMul(game, r));
       if (game.botStats) game.botStats.kicks[type] = (game.botStats.kicks[type] || 0) + 1;
     }
   }
@@ -498,6 +510,8 @@ function integrate(game, r, dt) {
   const pace = paceTarget({
     vehicle: r.vehicle,
     surface: biomeInfo.biome.surface,
+    biomeId: biomeInfo.biome.id,
+    balance: game.balance,
     tier: biomeInfo.tier,
     lull: r.inLull,
     boosting: r.boosting,
@@ -618,6 +632,8 @@ export function botPaceTop(game, r) {
   return paceTarget({
     vehicle: r.vehicle,
     surface: biomeInfo.biome.surface,
+    biomeId: biomeInfo.biome.id,
+    balance: game.balance,
     tier: biomeInfo.tier,
     lull: r.inLull,
     boosting: r.boosting,
