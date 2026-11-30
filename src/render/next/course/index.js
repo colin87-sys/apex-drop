@@ -1,18 +1,22 @@
-// APEX DROP next — gameplay course features (owned by WS4). Toy-world build.
+// APEX DROP next — gameplay course features (owned by WS4). Street-graffiti build.
 //
-// Replaces the WS0 adapter (legacy MountainWorld feature meshes) with toy course features built
-// at the sim's exact positions and dimensions, in a fixed small number of draws:
+// Course features built at the sim's exact positions and dimensions, in a fixed small number of
+// draws:
 //   merged layers (layer.js; per-feature geometry, one draw each however many features live):
-//     lit    toon-lit vertex colour: rails, posts, kickers, walls, arches, pad rails, gates ...
-//     decal  lane paint on the track (stripes, chevrons, pads, thresholds), lit, no shadow cast
-//     glow   unlit flat bright bands (arch strips, icons, beacons, needle bridge, gate lamps)
+//     lit    toon-lit vertex colour + graffiti decals: rails, posts, kickers, walls, gantries ...
+//     decal  paint on the track (splats, stencil chevrons, pads, thresholds), lit, no shadow cast
+//     glow   unlit bright bands (ring edges, beacons, needle bridge, gate lamps)
 //     label  zone / chasm / record cards from one canvas atlas (labels.js)
 //   instanced pools (dynamic.js; animated or collectable, refilled each frame from the sim):
-//     stars, gems, crates, repair crate, ring hoops + glow bands, sky targets, thermal rings,
+//     stars, gems, crates, repair crate, ring bands + glow edges, sky targets, thermal rings,
 //     obstacles (pine, rock, hoodoo, ice pillar)
-// All lit materials share one MeshStandardMaterial created through core/materials.js (toon ramp,
-// rim, CSM and aerial fog hooks apply); the glow and label materials are MeshBasic. Merged layers
-// are rewritten only when the sim spawns, prunes or flashes something.
+// Decoration is free: every lit / decal / glow vertex carries a uv into ONE graffiti atlas
+// (atlas.js: tags, stencils, stickers, drips, splats, hazard stripes) sampled by the shared
+// materials with an alpha test, so tags and stickers add vertices, never draws or programs.
+// All lit materials are MeshStandard made through core/materials.js (toon ramp, rim, CSM and
+// aerial fog hooks apply) plus the course shade hook below (hue keep + halftone dot screen in
+// shade). Merged layers are rewritten only when the sim spawns, prunes or flashes something;
+// their repack is time-sliced (layer.js step()).
 // Interface (unchanged): new NextCourse(ctx); setTerrain(terrain); update(game, dt);
 // reset(game, bestDist); syncRecordArch(bestDist).
 
@@ -22,6 +26,7 @@ import { MergedLayer } from './layer.js';
 import { Part } from './part.js';
 import { DynPool, makeItemGeometries } from './dynamic.js';
 import { GLOW_GAIN } from './palette.js';
+import { courseAtlas } from './atlas.js';
 import { LabelAtlas, SLOT_CHASM, SLOT_RECORD } from './labels.js';
 import {
   buildFeature,
@@ -39,26 +44,67 @@ import {
 const LAYERS = ['lit', 'decal', 'glow', 'label'];
 const NONE = [];
 
-// Lane colours must read in shade too. The global toon hook (lighting/toon.js) hue-shifts shaded
-// ambient toward the biome shade colour (cream -> lavender), which turns a cyan rail or a coral
-// arch facing away from the sun into the same lavender as the snow. This hook gives saturated
-// albedos most of their own hue back in shade (same luminance, so the coloured-shadow value
-// structure stays); low-saturation colours (cream, ice) keep the lavender shade.
-const HUE_KEEP = /* glsl */ `
+// Course paint in shade (course materials only, chained after the global toon hook):
+//  - hue keep: the global toon shade hue-shifts ambient toward the biome shade colour, which turns
+//    a cyan rail or a pink wall facing away from the sun into the same lavender as the snow.
+//    Saturated albedos get most of their own hue back in shade (same luminance), and a floor
+//    keeps neon paint bright in shade (the key art's shadows are deep saturated colour, not mud).
+//  - halftone: a screen-space dot screen (45 degrees) in the shaded band only. Inside the dots
+//    the paint goes deeper and toward the biome shade hue (plum / indigo / violet), so shadows on
+//    features read as printed colour, never grey. Dot cell size and strength per tier
+//    (uCourseHT: cell px, amount, depth); 0 amount turns it off (e.g. if the post adds one).
+const COURSE_SHADE = {
+  uCourseShade: { value: new THREE.Vector4(0.85, 0.8, 0, 0) }, // x: shade floor of saturated paint, y: of white paint (share of albedo)
+  uCourseHT: { value: new THREE.Vector4(6.5, 1.0, 0.6, 0) },
+};
+const SHADE_PARS = /* glsl */ `
+uniform vec4 uCourseShade;
+uniform vec4 uCourseHT;
+`;
+const shadeChunk = (toon) => /* glsl */ `
 {
   vec3 hkA = diffuseColor.rgb;
   float hkMax = max( hkA.r, max( hkA.g, hkA.b ) );
   float hkSat = ( hkMax - min( hkA.r, min( hkA.g, hkA.b ) ) ) / max( hkMax, 1e-3 );
   vec3 hkL = vec3( 0.2126, 0.7152, 0.0722 );
   vec3 hkI = reflectedLight.indirectDiffuse;
+  float hkW = smoothstep( 0.18, 0.6, hkSat );
   vec3 hkKeep = dot( hkI, hkL ) * hkA / max( dot( hkA, hkL ), 1e-3 );
-  reflectedLight.indirectDiffuse = mix( hkI, hkKeep, 0.8 * smoothstep( 0.18, 0.6, hkSat ) );
+  vec3 hkOut = mix( hkI, hkKeep, 0.8 * hkW );
+  hkOut = max( hkOut, hkA * uCourseShade.x * hkW );
+  ${
+    toon
+      ? `
+  float htShade = 1.0 - apexToonLit;
+  vec3 htHue = uApexToonShade.rgb / max( max( uApexToonShade.r, max( uApexToonShade.g, uApexToonShade.b ) ), 1e-3 );
+  // white paint and concrete in shade: a light tint of the biome shade hue, never mud
+  hkOut = max( hkOut, hkA * uCourseShade.y * mix( vec3( 1.0 ), htHue, 0.55 ) * ( 1.0 - hkW ) );
+  // saturated paint deepens toward its own hue in shade (yellow -> orange, pink -> magenta)
+  vec3 htSelf = hkA / max( hkMax, 1e-3 );
+  hkOut = mix( hkOut, hkOut * htSelf, 0.4 * hkW * htShade );
+  vec2 htP = gl_FragCoord.xy / max( uCourseHT.x, 1.0 );
+  htP = vec2( htP.x + htP.y, htP.x - htP.y ) * 0.70710678;
+  float htD = length( fract( htP ) - 0.5 );
+  float htR = 0.46 * sqrt( clamp( htShade * uCourseHT.y, 0.0, 1.0 ) );
+  float htM = ( 1.0 - smoothstep( htR - 0.06, htR + 0.06, htD ) ) * htShade * step( 0.001, uCourseHT.y );
+  // inside a dot: the same paint, deeper, multiplied toward the biome shade hue (keeps saturation)
+  vec3 htDeep = hkOut * uCourseHT.z * mix( mix( vec3( 1.0 ), htHue, 0.5 ), htSelf * htSelf, hkW );
+  hkOut = mix( hkOut, htDeep, htM );`
+      : ''
+  }
+  reflectedLight.indirectDiffuse = hkOut;
 }
 `;
-function injectHueKeep(shader) {
+function injectCourseShade(shader) {
   if (!shader.fragmentShader.includes('#include <aomap_fragment>')) return;
-  shader.fragmentShader = shader.fragmentShader.replace('#include <aomap_fragment>', HUE_KEEP + '\n#include <aomap_fragment>');
+  const toon = shader.fragmentShader.includes('apexToonLit') && shader.fragmentShader.includes('uApexToonShade');
+  Object.assign(shader.uniforms, COURSE_SHADE);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\n' + SHADE_PARS)
+    .replace('#include <aomap_fragment>', shadeChunk(toon) + '\n#include <aomap_fragment>');
 }
+// per tier: dot cell (px at the render size), amount, depth inside the dots
+const HT_TIER = { high: [6.5, 1.0, 0.6], medium: [7.5, 1.0, 0.62], low: [9.5, 0.85, 0.66] };
 const RECORD_KEY = -1;
 const _p = new THREE.Vector3();
 
@@ -75,21 +121,28 @@ export class NextCourse {
     this.root.userData.budget = 'course';
     ctx.scene.add(this.root);
 
-    const lit = makeMaterial('standard', { vertexColors: true, roughness: 0.82, metalness: 0 });
+    // one graffiti atlas for every course surface: plain geometry samples its SOLID cell, decals
+    // cut their shape out with the alpha test (shadow casters too: three's depth variant copies
+    // map + alphaTest)
+    const atlas = courseAtlas();
+    this.atlasTex = atlas;
+    const lit = makeMaterial('standard', { vertexColors: true, roughness: 0.82, metalness: 0, map: atlas, alphaTest: 0.5 });
     lit.name = 'course:lit';
-    chainHook(lit, 'courseHue', injectHueKeep);
+    chainHook(lit, 'courseShade', injectCourseShade);
     // paint on the track: same program as lit (the rim hook already skips up-facing surfaces)
     const decal = makeMaterial('standard', {
       vertexColors: true,
       roughness: 0.9,
       metalness: 0,
+      map: atlas,
+      alphaTest: 0.5,
       polygonOffset: true,
       polygonOffsetFactor: -2,
       polygonOffsetUnits: -4,
     });
     decal.name = 'course:decal';
-    chainHook(decal, 'courseHue', injectHueKeep);
-    const glow = makeMaterial('basic', { vertexColors: true });
+    chainHook(decal, 'courseShade', injectCourseShade);
+    const glow = makeMaterial('basic', { vertexColors: true, map: atlas, alphaTest: 0.5 });
     glow.color.setScalar(GLOW_GAIN);
     glow.name = 'course:glow';
     this.atlas = new LabelAtlas();
@@ -98,10 +151,10 @@ export class NextCourse {
     this.mats = { lit, decal, glow, label };
 
     this.layers = {
-      lit: new MergedLayer({ name: 'lit', maxVerts: 90000, maxIdx: 300000, material: lit, castShadow: true }),
+      lit: new MergedLayer({ name: 'lit', maxVerts: 110000, maxIdx: 330000, material: lit, castShadow: true }),
       decal: new MergedLayer({ name: 'decal', maxVerts: 24000, maxIdx: 72000, material: decal }),
       glow: new MergedLayer({ name: 'glow', maxVerts: 30000, maxIdx: 90000, material: glow }),
-      label: new MergedLayer({ name: 'label', maxVerts: 400, maxIdx: 600, material: label, uv: true }),
+      label: new MergedLayer({ name: 'label', maxVerts: 400, maxIdx: 600, material: label }),
     };
     for (const k of LAYERS) this.root.add(this.layers[k].mesh);
 
@@ -157,7 +210,7 @@ export class NextCourse {
   // ------------------------------------------------------------------------------------------
 
   _build(kind, obj, flashed) {
-    const parts = { lit: new Part(), decal: new Part(), glow: new Part(), label: new Part(true) };
+    const parts = { lit: new Part(), decal: new Part(), glow: new Part(), label: new Part() };
     const T = this.terrain;
     switch (kind) {
       case 'feature':
@@ -331,6 +384,8 @@ export class NextCourse {
     const tier = this.ctx.tier ? this.ctx.tier.id : 'high';
     if (tier === this._castTier) return;
     this._castTier = tier;
+    const ht = HT_TIER[tier] || HT_TIER.medium;
+    COURSE_SHADE.uCourseHT.value.set(ht[0], ht[1], ht[2], 0);
     // low tier: triangles are the tight budget; the merged course does not cast there
     this.layers.lit.mesh.castShadow = tier !== 'low';
     for (const k of ['crate', 'repair', 'pine', 'rock', 'hoodoo', 'icePillar']) this.pools[k].mesh.castShadow = tier !== 'low';
@@ -347,6 +402,13 @@ export class NextCourse {
     this._tierShadows();
     const c = game.course;
     this._syncMerged(c);
+    // time-sliced repack of the merged layers: one layer, ~6k vertices per frame at most
+    for (const k of LAYERS) {
+      if (this.layers[k].packing) {
+        this.layers[k].step(6000);
+        break;
+      }
+    }
     this._syncDynamic(c, game.time || 0);
     if (typeof game.bestDist === 'number') this.syncRecordArch(game.bestDist);
   }

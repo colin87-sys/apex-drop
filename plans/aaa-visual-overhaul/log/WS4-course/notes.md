@@ -1,119 +1,93 @@
-# WS4-course notes (gameplay course features), toy build 1
+# WS4-course notes (course features + graffiti decals), graffiti round 1
 
-## Direction
-This is a stylised toy diorama to match the toy-robot riders. Each object is 3 to 5 big bevelled forms in 2 to 3 flat palette
-colours. Graphics are geometry: chevrons, stars and icons. The lane colour code is the same in every biome: rail cyan,
-kicker gold with a cream lip, rings emerald, smash coral with cream chevrons, star wall hot pink with gold stars.
-Lights are flat bright bands, drawn with an unlit material and only a small amount of bloom.
+## Direction (graffiti overhaul)
+Street-graffiti cel shading x chunky stylised hero shapes. Lane code everywhere: rail cyan #22e6ff,
+kicker signal yellow #ffd21f, rings lime #c6ff2e, smash burnt orange #d74f19, star wall hot pink
+#ff2e88. Built things that are not lane coloured are violet-grey concrete with yellow/ink hazard
+stripes. Graffiti (stencil chevrons, crown tags, bolts, stars, drips, splats, stickers, an
+abstract wildstyle scribble) comes from ONE atlas; no readable words in decals (zone label cards
+keep their text: gameplay meaning).
 
-## Approach
-- The legacy adapter is gone. `NextCourse` no longer wraps `MountainWorld`, so nothing is tagged `legacyCourse`
-  and every object the sim spawns is drawn by `next/course/`. Legacy files are untouched, and `?gfx=legacy`
-  renders as before (checked on H1 and G-canyon-b).
-- **Merged layers** (`layer.js`) draw all per-feature geometry in a fixed number of draws, however many features are alive.
-  - Each layer is one fixed-capacity BufferGeometry used as a ring of entries, because the sim spawns ahead and
-    prunes behind in roughly FIFO order:
-    - `add` uploads only the new range;
-    - a dead entry at the head moves the draw-range start;
-    - an entry that dies out of order is collapsed to degenerate triangles (index rewrite only);
-    - `compact()` repacks the layer when it is full, or when holes exceed 25% of the draw range. The record arch
-      and zone gates pin the head; about 13 compactions in a 3.4 km lap, each one 15k verts.
-  - Nothing is rewritten per frame. Gates, pads and needles "flash" by rewriting one entry's colour range.
-  - There are 4 layers, all vertex colour:
-    - `lit`: toon-lit, casts shadows;
-    - `decal`: lane paint on the track, polygon offset, no cast;
-    - `glow`: unlit MeshBasic x1.6;
-    - `label`: one canvas atlas.
-- **Instanced pools** (`dynamic.js`) are one InstancedMesh per item type, refilled each frame from the sim arrays with no
-  allocation. Types: stars, gems, crate, repair crate, ring hoop and ring glow band, target core and gyro, thermal rings,
-  pine, rock, hoodoo and ice pillar. An empty pool costs no draw. Crates and obstacles cast shadows into the near cascade
-  only (`lighting.nearCascadeOnly`, with a huge bounding sphere so the main pass never culls them).
-- **One material per family**, all made through `core/materials.js`, so the toon, rim, glow, CSM and aerial hooks apply:
-  - lit and decal share one MeshStandard program;
-  - glow and label are MeshBasic.
-- **Shade hue keep** (`courseHue` hook, chained via `chainHook`, on course materials only). The global toon shade
-  hue-shifts ambient light to lavender, which turned cyan, coral and gold objects facing away from the sun into
-  lavender snow. The hook gives saturated albedos 80% of their own hue back in shade, at the same luminance.
-  Cream and ice keep the lavender shade.
-- **Builders** (`features.js`) take the sim's exact positions and dimensions (`toWorld` and `toDeckWorld` maths,
-  allocation-free) and use the same lift functions as the sim:
-  - **rail**: tube on the analytic kink path, with its top at `height`; 3 cyan posts, cream feet, cream end caps;
-    cyan lead-in paint.
-  - **mega and mini kickers, ring ramp, chasm deck**: one `ramp()`, a closed rounded wedge whose deck height is exactly
-    `t^2 * lip` at every (s, u) (tested). It has a cream lip stripe, deep side panels and cream deck chevrons.
-    Mini kickers keep the gold deck; their side panels take a biome tone (rust in canyon, lavender in chasm).
-  - **star wall**: a quarter pipe with a 3.4 m transition to vertical on `wallSide`. Its riding surface passes the
-    sim's wall-ride path (u offset 1.4, h 3.7, tested). Cream coping tube, deep pink top and back, end caps, and a
-    gold star on the approach end. The floating stars are instanced.
-  - **sky rings**: emerald hoop with 4 cream clamps, a flat bright inner band, and radius scaled per ring. They spin
-    and are hidden once collected. Chasm rings use the same emerald, per the lane code.
-  - **smash lane**: coral runway paint with cream chevrons. The crates are coral, with deep plank lines and cream
-    chevrons on all faces. The repair crate is cream with emerald plus signs and spins.
-  - **pads**: cyan (butter) or gold (turbo) paint with 3 cream chevrons and low rounded side rails. They turn emerald
-    when triggered.
-  - **slalom gates**: chunky gold poles with a cream band, flags and a glow lamp, on cream bases, with a gold threshold.
-    They turn emerald when passed.
-  - **lane arches**: lane-colour pillars on cream feet with flat bright inner strips, a cream beam and a coloured
-    board with a bold icon (rail, wedge, ring, crate or star). There is no text.
-  - **zone, chasm and record gantries**: big versions with a label card from one atlas:
-    - cream card, ink type, zone colour end blocks;
-    - the record row is redrawn only when the best distance changes;
-    - the record arch adds gold gem finials and a cream/gold finish line.
-  - **thermals**: 4 rising emerald glow rings. **Needles**: lavender spires with cream tips, glow beacon rings and a
-    glow bridge, which flash emerald. **Targets**: a flat bright pink gem with a gold gyro, which bobs.
-  - **obstacles**: toy pine (stacked cones, cream tip), slate rock, banded hoodoo, ice pillar. Crates share the crate
-    pool.
-  - **chasm spires**: 6 chunky ice cones in each gap, matching the legacy layout.
-- The feature-detect for PR #7 is defensive only: every sim array is read with `|| []`, so a course without
-  `chasmLaunchers` and similar arrays still runs. New PR #7 entities (`course.arches`, `course.jumps`) are not drawn yet.
+## Plumbing (kept from the toy build, see git history for the long version)
+- `layer.js` merged layers (lit / decal / glow / label): fixed-capacity ring buffers, one draw
+  each. `dynamic.js` instanced pools refilled per frame. `features.js` builders at the sim's
+  exact positions; `ramp()` deck = t^2 * lip exactly (tested); wall face passes the wall-ride
+  path (tested).
+- **New: graffiti atlas** (`atlas.js`): 1024^2 canvas, 4x4 cells of 256 px, drawn once in code
+  (seeded). Cells: SOLID, CHEVRON, CHEVRON2, CROWN, XMARK, BOLT, STAR, DRIPS, SPLAT, SMILEY,
+  ZIGZAG, HAZARD, ARROW, WILD, STARSTICKER, BURST. White cells are tinted by vertex colour;
+  stickers / hazard are pre-coloured (white vertex colour). Node: 1x1 white DataTexture.
+- **Every course vertex has a uv** (Part always writes uv; plain geometry -> centre of SOLID).
+  lit, decal and glow materials take `map: atlas, alphaTest: 0.5`; decals are small conforming
+  grids 2-5 cm off a surface (`decals.js`: decal / planeDecal / boxFaceDecal / groundDecal).
+  Zero extra draws and zero extra programs; shadow depth variant cuts the decals out too.
+  Overlapping decals on one surface must use different lifts (z-fight otherwise).
+- **New: course shade hook** (`index.js` COURSE_SHADE, replaces the old hue keep), course
+  materials only, after the global toon hook:
+  - hue keep (as before) + shade floors: saturated paint >= 0.85 x albedo, white/concrete
+    >= 0.8 x albedo tinted 55% toward the biome shade hue;
+  - saturated paint deepens toward its own hue in shade (yellow -> orange, pink -> magenta);
+  - halftone: screen-space 45-degree dot screen in the shaded band (1 - apexToonLit); inside a
+    dot the paint goes deeper (x0.6) and multiplies toward its own hue squared (keeps
+    saturation); whites toward the shade hue. Per tier cell px / amount / depth: high 6.5/1/0.6,
+    medium 7.5/1/0.62, low 9.5/0.85/0.66. `uCourseHT.y = 0` turns it off (if WS2 adds a
+    global halftone, set it to 0 or share the uniform to avoid double dots).
+- **New: time-sliced repack** (`layer.js` step()): once a layer is >70% full and >=25% wasted
+  (or holes >10%), live entries move down ~6k verts per frame (one layer per frame).
+  Invariant: [packing.i, packing.deg) holds only degenerate triangles; each move fills the gap
+  up to the next unmoved live entry, so dead head space never re-enters the draw range.
+  Synchronous compact() is only the fallback when an add cannot fit. Test: every
+  intermediate state is checked triangle by triangle.
 
-## Budget (budgets.json gate, the 8 shots x 3 tiers): PASSED
-| tier | gated calls | gated tris |
-|---|---|---|
-| high | 34-43 /200 | 293k-320k |
-| medium | 31-40 /140 | 293k-320k |
-| low | 27-36 /100 | 293k-320k /350k (worst: H2 and G-canyon-b at 320k) |
+## What changed this round (features)
+- Lane arches with icon boards REMOVED: features carry the read. Lane splits get two big
+  spray splats in the lane colour + two white stencil chevrons on the snow (decal layer).
+- Kicker / mini kicker / ring ramp / chasm deck: painted gradient deck (deep at toe -> light at
+  lip), snow (dirt in canyon) dusting at the toe + drift lumps along the base, big ink stencil
+  chevrons (CHEVRON cell, 5 m wide on the mega kicker), side tags fitted under the curved edge
+  by aspect (WILD/ZIGZAG/BURST/BOLT + splat/sticker), pink drips from the top edge near the lip.
+- Rail: 0.3 m painted cyan tube (light top, deep joint bands), wrapped stickers (star sticker,
+  smiley, X) both sides, cyan drips hanging under the tube, square deep-cyan posts with sticker,
+  concrete footings with hazard stripes on 4 faces.
+- Star wall: pink face gradient, plateau top (reads as a wall, not a hump), concrete coping and
+  end blocks, 3 yellow STAR cells with drips, white ZIGZAG band, crown + cyan splat, white drips
+  under the coping, WILD + crown on the back, hazard + star sticker on the approach end.
+- Rings: wide flat chamfered lime band (ri 0.94r, ro 1.3r, unit radius scaled), 8 white stencil
+  chevron panels per face + pink crown, glowing inner wall + thin glow line on both faces.
+- Crates: burnt orange in a deep plank frame, white CHEVRON2 + hazard foot on 4 faces, cyan
+  splat, yellow bolt, crown on top. Repair crate lime with white plus.
+- Pickups: gem = tall faceted crystal (yellow / light yellow top, one white highlight facet,
+  orange / pink below). Star = yellow faces, pink sides. Sky target core = glow pink star.
+- Pads: lane paint + 3 stencil chevrons, concrete kerbs with hazard strips (one cell / 1.4 m).
+- Slalom gates: neon poles (cyan / pink by id, lime when passed) on hazard footings carrying a
+  two-sided sagging banner with chevrons + starburst.
+- Gantries (zone / chasm / record): concrete pillars + hazard footings + crown/X/bolt tags,
+  zone-colour beam with BURST + WILD + drips, plum card. Label atlas restyled to a street poster
+  (plum card, white type with ink edge and colour drop, hazard ends).
+- Obstacles: indigo spruce with snow tiers, plum rock with snow cap, crystal ice pillar.
+  Chasm spires are faceted hex crystals.
 
-- **Legacy calls removed:** all `legacyCourse` draws, which were 49-231 main-pass draws per shot.
-  - Total calls on H1 high went from 229 to 44, on G-alpine-b from 392 to 169, and on G-canyon-b from 378 to 166.
-  - The remaining "legacy 8" are legacyRiders and legacyFx.
-- **Shader programs** went down by 1-2 per shot.
-- **Course category** (main pass): 8-11 draws and 6k-15k triangles. Of these, 4 are merged layers and the rest are
-  pools that have instances.
-- Whole-lap streaming test (node): the peak for every course triangle alive is about 21k.
-- **Shadows (measured separately).** The harness frame calls `render()` without `updateLighting()`, so no shadow map
-  is re-rendered in the measured frame and the gate does not see shadow passes. I measured H2 with a real
-  lighting update:
-  - **high:** the course adds about 14 calls (8 main, 3 for the lit layer's cascades, 3 near-only pools) and about 31k tris;
-  - **low:** the course adds 8 calls and 12k tris. On low the lit layer and pools do not cast shadows (triangles are the tight budget there).
-  - **WS0/WS2 issue:** with shadows on, the full low frame is about 397k tris (385k without the course). See open issues.
+## Budget
+- Gate PASSED (high, medium; 8 shots): gated calls high 61-83/200, medium 57-66/140; tris high
+  357k-568k, medium 354k-487k. Course category: main 7-11, shadow 2-6, ~7k-12k tris (budget 18
+  / 8 / 120k). Medium shadow is 5 on some shots vs the planned medium split of 4 (gate is on
+  totals; the low tier turns course casting off). Programs 72-85 (not gated; mostly others).
+- Course remains 4 merged layers + pools with instances (no new draws). Lit layer capacity
+  raised to 110k verts (decals add verts).
+- Builders: rail ~0.6 ms, kicker ~0.4-1.1 ms, wall ~1.5 ms in node (spawn time only).
 
-## H4 camera
-The kicker is a closed solid with outward faces and FrontSide culling, so a camera inside it sees out. That is now
-tested: no face of the kicker faces a point inside the body. In H4 the camera is 0.15 m above the real deck
-(t = 0.6, lift about 1.5 to 1.7 m), so it no longer sits inside the deck. The frame is dominated by the near deck and a cream
-chevron in shade. shots.json is unchanged.
+## Tried / did not work
+- Halftone radius 0.6 of the cell merged the dots into a full screen and, with a 35% push to
+  the (blue) shade hue, turned the lime ring grey-blue. Fixed: radius 0.46, multiply toward
+  the paint's own hue instead of mixing to the shade colour.
+- Debugging lighting: a temporary `#define` output switch (albedo / hkOut / spec / direct)
+  found it in 5 renders; keep that approach (removed from the code).
 
-## Readability (renders in /tmp/WS4-course-toy/{high,medium,low} and the scratch distance views)
-- **130 m:** the three arches read by colour and icon, and the lead-in paint shows. The rail tube itself is thin at
-  this range; the arch carries the read.
-- **60 m:** kicker gold, star wall pink with gold stars, smash crates coral, rings and target read.
-- **15 m:** bevels, lip stripe, chevrons, coping and icons are crisp; ink outlines are clean.
-
-## Files
-- `next/course/`: `index.js` (orchestrator, hue-keep hook), `layer.js`, `part.js`, `shapes.js`, `features.js`, `dynamic.js`, `labels.js`, `palette.js`.
-- `tests/ws4-course.test.mjs` (7 tests).
-- **Minimal core edit:** `core/budget.js`. The per-category triangle counter now respects `geometry.drawRange`.
-  Merged layers were reported at full capacity, 158k tris instead of about 14k.
-
-## Open issues
-- **Gate misses shadow passes.** The harness measured frame skips shadow passes. A real low frame is about 397k tris
-  with shadows, over the 350k budget even without the course. Fixing it is for WS0 or WS2.
-- **Shade luminance.** Lane colours in deep shade at sunset read brown-gold. Hue keep fixed the hue but not the
-  luminance. A small lift may be wanted after critic review.
-- **Rings and needle spires.** They do not cast; the ring shadows would be nice but would break the 8 shadow draws budget.
-- **Labels.** Text cards stay on zone, chasm and record gantries for their gameplay meaning (bonus sport), and are
-  restyled toy cards. Lane arches use icons only.
-- **Thermals.** Rings only. The legacy translucent column is dropped (no bloom haze).
-- **PR #7.** New course entities (`course.arches`, `course.jumps`, Rift) are not drawn yet.
-- **Compactions.** The lit layer re-uploads about 0.5 MB on each compaction, about every 6 s at speed.
+## Next
+- Look at the critic's list first. Likely: features still small in H1 (camera fixed; consider
+  taller wall / chunkier kicker sides within "visual may extend slightly"), ring white chevrons
+  read lavender in shade, H4 camera sits on the kicker deck (only the deck shows).
+- Low tier: fewer decals (skip side tags / stickers) if triangles get tight.
+- PR #7 entities (`course.arches`, `course.jumps`) still not drawn.
+- Consider a rim colour per lane (WS2 owns the rim hook; could add lane-coloured rim in the
+  course shade hook cheaply).

@@ -9,7 +9,8 @@
 // deckY, the sim's own (allocation-free) groundY is used inside the lip, flanks sit on the deck
 // edge (deckY) and the Rift's void is cut through the flanks too (its rim can lie beyond the lip),
 // with the flank relief fading out over the corridor floor. The old chasm gaps are then gone.
-// Toy restyle: flanks are a few big, smooth forms (no fine noise octaves).
+// Toy restyle: flanks are a few big, smooth forms (no fine noise octaves); the graffiti restyle adds
+// sharp ridged crests to the alpine / sunset valley walls (chunky lit / shadow faces).
 
 import { BIOMES, TRACK } from '../../../sim/constants.js';
 import { fbm, ridged, smoothstep, terrace, clamp, lerp } from './noise.js';
@@ -183,6 +184,9 @@ export class HeightModel {
     // Valley walls: forested slopes rising to ridges.
     h += smoothstep(26, 430, d) * (150 + 95 * fbm(sx / 420, d / 380 + 7, 2));
     h += (0.5 + 0.5 * fbm(sx / 260, d / 240 + 1.7, 2)) * 70 * smoothstep(90, 380, d);
+    // graffiti restyle: jagged crests on the valley walls (sharp ridged aretes, big lit / shadow faces)
+    const cr = ridged(sx / 230, d / 190 + 11.3, 2);
+    h += cr * cr * 210 * smoothstep(110, 420, d);
     if (fine) h += fbm(sx / 44, d / 36 + oy, 1) * 1.2 * r;
     if (side < 0) {
       // Stream gully along the left flank (water.js follows streamU()).
@@ -283,6 +287,8 @@ export class HeightModel {
       h = Math.min(d, 40) * 0.3;
       h += smoothstep(30, 400, d) * (120 + 60 * fbm(sx / 300, 1.3, 2));
       h += ridged(sx / 220, d / 200 + 6.6, 2) * 90 * smoothstep(90, 400, d);
+      const cr = ridged(sx / 200, d / 170 + 2.9, 2);
+      h += cr * cr * 170 * smoothstep(140, 440, d);
     } else {
       // Right: the valley falls away toward the glacier; a low moraine ridge closes it so the far
       // alpenglow range (vista) stands clear behind it instead of being hidden by a near wall.

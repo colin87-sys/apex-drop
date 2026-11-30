@@ -10,8 +10,11 @@
 // Winding is fixed from an inside point, so every face points outward and FrontSide culling
 // works (a camera inside a kicker sees out instead of being trapped behind the deck).
 // build() returns typed arrays; the arrays are allocated once per feature at spawn time.
+// Every vertex carries a uv into the course graffiti atlas (atlas.js): plain geometry points at
+// the SOLID cell, decals (grid with a uv function) span one cell.
 
 import * as THREE from 'three';
+import { SOLID_UV, cellUv } from './atlas.js';
 
 const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
@@ -19,13 +22,14 @@ const _c = new THREE.Vector3();
 const _n = new THREE.Vector3();
 const _m3 = new THREE.Matrix3();
 const _p = new THREE.Vector3();
+const _uv = [0, 0];
 
 export class Part {
-  constructor(withUv = false) {
+  constructor() {
     this.p = [];
     this.n = [];
     this.c = [];
-    this.uv = withUv ? [] : null;
+    this.uv = [];
     this.i = [];
     this.auto = []; // [start, end) vertex ranges whose normals are accumulated from faces
     this.autoTris = []; // index ranges [start, end) into this.i
@@ -35,11 +39,11 @@ export class Part {
     return this.p.length / 3;
   }
 
-  _v(x, y, z, col, u = 0, v = 0) {
+  _v(x, y, z, col, u = SOLID_UV[0], v = SOLID_UV[1]) {
     this.p.push(x, y, z);
     this.n.push(0, 0, 0);
     this.c.push(col.r, col.g, col.b);
-    if (this.uv) this.uv.push(u, v);
+    this.uv.push(u, v);
     return this.p.length / 3 - 1;
   }
 
@@ -142,14 +146,16 @@ export class Part {
 
   /**
    * Append a cached primitive. If col is a THREE.Color it paints every vertex; if null, the
-   * geometry's own 'color' attribute is used (multi-colour primitives).
+   * geometry's own 'color' attribute is used (multi-colour primitives). cell (atlas cell index)
+   * maps the geometry's own uvs into that cell; otherwise it uses the SOLID cell.
    */
-  geo(geometry, matrix, col = null) {
+  geo(geometry, matrix, col = null, cell = -1) {
     const v0 = this.vcount;
     const pos = geometry.attributes.position;
     const nrm = geometry.attributes.normal;
     const gcol = geometry.attributes.color;
     const guv = geometry.attributes.uv;
+    const gUvAtlas = !!geometry.userData.atlasUv; // uvs already point into the atlas (Part-made)
     _m3.getNormalMatrix(matrix);
     for (let k = 0; k < pos.count; k++) {
       _p.fromBufferAttribute(pos, k).applyMatrix4(matrix);
@@ -159,7 +165,11 @@ export class Part {
       if (col) this.c.push(col.r, col.g, col.b);
       else if (gcol) this.c.push(gcol.getX(k), gcol.getY(k), gcol.getZ(k));
       else this.c.push(1, 1, 1);
-      if (this.uv) this.uv.push(guv ? guv.getX(k) : 0, guv ? guv.getY(k) : 0);
+      if (cell >= 0 && guv) {
+        cellUv(cell, guv.getX(k), guv.getY(k), _uv);
+        this.uv.push(_uv[0], _uv[1]);
+      } else if (gUvAtlas && guv) this.uv.push(guv.getX(k), guv.getY(k));
+      else this.uv.push(SOLID_UV[0], SOLID_UV[1]);
     }
     const flip = matrix.determinant() < 0;
     if (geometry.index) {
@@ -217,7 +227,7 @@ export class Part {
       pos: new Float32Array(P),
       nrm: new Float32Array(N),
       col: new Float32Array(this.c),
-      uv: this.uv ? new Float32Array(this.uv) : null,
+      uv: new Float32Array(this.uv),
       idx: new Uint32Array(I),
       nv: this.vcount,
       ni: I.length,
