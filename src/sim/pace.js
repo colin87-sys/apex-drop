@@ -4,7 +4,20 @@
 // a speed the player could not have in the same situation (plans/bots-and-progression 5.2).
 // Handling v2 (PR #6) plugs its grade term and ski tuck in through cruiseMul / accelMul.
 
-import { PHYSICS, SYNERGY, VEHICLES } from './constants.js';
+import { BALANCE_V2, PHYSICS, SYNERGY, VEHICLES } from './constants.js';
+
+/** Terrain synergy for a vehicle. Balance v2 keys it by biome, v1 by surface. */
+export function synergyOf(st) {
+  if (st.balance === 2 && st.biomeId && BALANCE_V2.synergy[st.biomeId]) return BALANCE_V2.synergy[st.biomeId][st.vehicle] ?? 1.0;
+  return SYNERGY[st.surface]?.[st.vehicle] ?? 1.0;
+}
+
+/** Vehicle speed spec under the active balance. */
+export function vehicleSpeedSpec(vehicle, balance = 1) {
+  const veh = VEHICLES[vehicle] || VEHICLES.board;
+  const o = balance === 2 ? BALANCE_V2.vehicles[vehicle] : null;
+  return o ? { ...veh, ...o } : veh;
+}
 
 /**
  * @param {object} st
@@ -17,18 +30,22 @@ import { PHYSICS, SYNERGY, VEHICLES } from './constants.js';
  *   flareAdd   wingsuit flare burst (m/s added to the top speed)
  *   cruiseMul  extra cruise multiplier (handling v2 grade/tuck), default 1
  *   accelMul   extra cruise accel multiplier (handling v2), default 1
+ *   balance    2 = balance v2 (plans/vehicle-balance/PLAN.md), with biomeId
  * @returns {{cruise:number, top:number, accel:number, synergy:number}}
  */
 export function paceTarget(st) {
-  const veh = VEHICLES[st.vehicle] || VEHICLES.board;
-  const synergy = SYNERGY[st.surface]?.[st.vehicle] ?? 1.0;
+  const veh = vehicleSpeedSpec(st.vehicle, st.balance);
+  const synergy = synergyOf(st);
   const tierSpeed = (st.tier - 1) * PHYSICS.tierSpeedBonus;
   const lullMul = st.lull ? PHYSICS.lullCruiseMul : 1.0;
   const cruise = (veh.baseTopSpeed + tierSpeed) * synergy * lullMul * (st.cruiseMul ?? 1);
   const flareAdd = st.flareAdd || 0;
   const powered = st.boosting || st.apex;
-  const top =
-    (powered ? veh.boostTopSpeed + tierSpeed + (st.apex ? PHYSICS.apexSpeedBoost : 0) : cruise) + flareAdd;
+  const apexAdd = st.apex ? PHYSICS.apexSpeedBoost : 0;
+  let poweredTop = veh.boostTopSpeed + tierSpeed + apexAdd;
+  // v2: Nitro adds its delta on top of the terrain cruise, so terrain still matters on Nitro
+  if (st.balance === 2 && BALANCE_V2.boostOverTerrain) poweredTop = cruise + (veh.boostTopSpeed - veh.baseTopSpeed) + apexAdd;
+  const top = (powered ? poweredTop : cruise) + flareAdd;
   const accel = (powered || flareAdd > 0 ? PHYSICS.boostAccel : veh.accel * (st.accelMul ?? 1)) * synergy;
   return { cruise, top, accel, synergy };
 }

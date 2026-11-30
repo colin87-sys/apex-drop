@@ -25,8 +25,13 @@ function skiBinding(m, x, zToe, zHeel) {
   }
 }
 
-export function buildSkis() {
-  const m = new Model('skis');
+export function buildSkis({ rig = false } = {}) {
+  const m = new Model(rig ? 'ski_rig' : 'skis');
+  // ?anim=2 rig: each ski follows its own boot (edging, daffies, tail crosses) and the toy riders get poles back
+  if (rig) {
+    m.bones = ['skiL', 'skiR', 'poleL', 'poleR'];
+    m.bone = (p) => [[p.x < 0 ? 'skiL' : 'skiR', 1]];
+  }
   const L = 0.86;
   for (const x of [-0.135, 0.135]) {
     const hw = (z) => {
@@ -69,9 +74,23 @@ export function buildSkis() {
     });
     skiBinding(m, x, -0.19, 0.12);
   }
+  if (rig) addPoles(m);
   return m;
 }
 
 // ---------------------------------------------------------------------------
 // DOWNHILL MTB — front toward -Z, wheels on the ground, pedals under the feet.
 // ---------------------------------------------------------------------------
+
+/** Toy ski poles, hanging straight down from the grip at their rest point (VEHICLE_RIGS.ski). */
+function addPoles(m) {
+  for (const [bone, x] of [['poleL', -0.42], ['poleR', 0.42]]) {
+    const g = [x, 0.95, -0.1];
+    const at = (dy, r) => ({ at: { p: [g[0], g[1] + dy, g[2]], ...(r ? { r } : {}) }, bone });
+    m.add(cyl(0.03, 0.026, 0.15, 12), 'dark', C.black, at(-0.04));
+    m.add(cyl(0.034, 0.034, 0.02, 12), 'accent', C.orange, at(0.035));
+    m.add(cyl(0.016, 0.011, 0.98, 8), 'primary', C.red, at(-0.56));
+    m.add(cyl(0.07, 0.06, 0.016, 14), 'accent', C.orange, at(-0.98));
+    m.add(cyl(0.011, 0.003, 0.08, 6), 'metal', C.steel, at(-1.07));
+  }
+}

@@ -75,6 +75,14 @@ export function writeGLB(file, prims, { name = 'model' } = {}) {
     accessors.push({ bufferView: iView, componentType: big ? 5125 : 5123, count: idx.length, type: 'SCALAR' });
     const iAcc = accessors.length - 1;
 
+    // vehicle rigs: per-vertex rigid/two-bone skin (bone index pair + weights), read by src/render/anim/vehicleRig.js
+    let skinAcc = -1;
+    if (p.skin) {
+      const sv = push(new Uint8Array(p.skin), 34962, 4);
+      accessors.push({ bufferView: sv, componentType: 5121, count: vcount, type: 'VEC4' });
+      skinAcc = accessors.length - 1;
+    }
+
     const mp = MATERIAL_PARAMS[p.slot] || MATERIAL_PARAMS.mat_primary;
     materials.push({
       name: p.slot,
@@ -83,9 +91,9 @@ export function writeGLB(file, prims, { name = 'model' } = {}) {
     });
     meshes.push({
       name: `${name}_${p.slot}`,
-      primitives: [{ attributes: { POSITION: posAcc, NORMAL: nAcc, COLOR_0: cAcc }, indices: iAcc, material: materials.length - 1 }],
+      primitives: [{ attributes: { POSITION: posAcc, NORMAL: nAcc, COLOR_0: cAcc, ...(skinAcc >= 0 ? { _SKIN: skinAcc } : {}) }, indices: iAcc, material: materials.length - 1 }],
     });
-    nodes.push({ name: `${name}_${p.slot}`, mesh: meshes.length - 1 });
+    nodes.push({ name: `${name}_${p.slot}`, mesh: meshes.length - 1, ...(p.bones ? { extras: { vehicleBones: p.bones } } : {}) });
   }
 
   const json = {

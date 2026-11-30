@@ -6,6 +6,9 @@ import { HEADGEAR_MOUNT_Y, ModularRiderAssets, VEHICLE_FILE_MAP } from './wearab
 import { ToyRiderController, toyRidersEnabled } from './toy/toyController.js';
 import { animV2Enabled } from './anim/flags.js';
 import { RiderAnimator } from './anim/riderAnimator.js';
+import { floorAt, pushOutU } from './anim/clearance.js';
+
+const _floor = { h: 0, slope: 0 };
 import { offAxisTilt } from '../sim/airTrick.js';
 
 // Air tricks v2 scratch (no per-frame allocation)
@@ -19,6 +22,8 @@ const _AX_Z = new THREE.Vector3(0, 0, 1);
 const _AIR_PIVOT = new THREE.Vector3(0, 0.95, 0);
 const _pivotV = new THREE.Vector3();
 import { DEFAULT_OUTFIT, normalizeOutfit } from '../meta/customization.js';
+
+const damp1 = (cur, target, k, dt) => cur + (target - cur) * (1 - Math.exp(-k * Math.min(dt, 0.1)));
 
 function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -1342,17 +1347,46 @@ export class RiderRig {
     this.squashVy += this.animator ? impulse * 0.25 : impulse;
   }
 
+  /** ?anim=2: the character's taunt emote (T key / emote dock). */
+  emote(game) {
+    const an = this.animator;
+    if (!an || !an.active) return false;
+    return an.polish.emote({ mode: game.mode, vehicle: game.vehicle });
+  }
+
   /** Sim events (game.consumeEvents) for the ?anim=2 animator. */
   onSimEvents(events) {
     if (this.animator && events.length) this.animator.pushEvents(events);
   }
 
   update(game, dt) {
-    const wp = game.terrain.toDeckWorld(game.s, game.u, game.h);
+    // ?anim=2 clearance: a crash slides past rocks, crates and rails (not through them) and never sinks into a
+    // ramp; on a ramp the body pitches with its face (see clearance.js). Render only, the sim is unchanged.
+    const clear = Boolean(this.animator && this.animator.active);
+    let u = game.u, floorH = 0;
+    _floor.h = 0; _floor.slope = 0;
+    if (clear && game.mode !== 'air') {
+      floorAt(game.course, game.s, game.u, _floor);
+      if (game.mode === 'wipeout') this._pushU = (this._pushU || 0) + (pushOutU(game.course, game.s, game.u, game.h) - (this._pushU || 0)) * Math.min(1, dt * 14);
+      else this._pushU = (this._pushU || 0) * Math.exp(-dt * 6);
+      floorH = _floor.h;
+    } else if (this._pushU) this._pushU *= Math.exp(-dt * 6);
+    if (clear && this._pushU) u += this._pushU;
+    const h = clear && floorH > 0 ? Math.max(game.h, floorH) : game.h; // only lift onto a ramp: never raise a rider below the rim (Rift, drops)
+    const wp = game.terrain.toDeckWorld(game.s, u, h);
     const chasm = game.terrain.getChasmInfo(game.s);
-    const groundWp = game.terrain.toWorld(game.s, game.u, 0);
+    const groundWp = game.terrain.toWorld(game.s, u, 0);
 
-    this.root.position.set(wp.x, chasm.inChasm ? wp.y : groundWp.y + game.h, wp.z);
+    this.root.position.set(wp.x, chasm.inChasm ? wp.y : groundWp.y + h, wp.z);
+    // ?anim=2: the sim lifts the rider to the lip height at takeoff; ease that step out instead of popping
+    if (clear) {
+      const launched = game.mode === 'air' && this._prevMode !== 'air' && this._prevRootY !== undefined;
+      if (launched) this._yOff = Math.max(-0.9, Math.min(0, this._prevRootY - this.root.position.y + (game.vy || 0) * dt));
+      this._yOff = (this._yOff || 0) * Math.exp(-dt / 0.09);
+      this.root.position.y += this._yOff;
+      this._prevRootY = this.root.position.y;
+      this._prevMode = game.mode;
+    }
 
     // Sync modular Blender vehicle .glb whenever the active vehicle changes
     if (game.vehicle !== this._requestedModularVehicle) {
@@ -1416,6 +1450,15 @@ export class RiderRig {
       const lip = k.lipHeight || 1.9;
       const t = Math.min(1, Math.max(0, (game.s - k.s) / len));
       slopePitch = Math.atan2(game.terrain.baseYSlope(game.s) + (2 * t * lip) / len, 1);
+    }
+    // ?anim=2: ride the ramp face (nose up toward the lip), and carry that pitch off the lip into the air
+    if (clear) {
+      if (game.mode === 'ground' || game.mode === 'wipeout') {
+        slopePitch = Math.atan2(game.terrain.baseYSlope(game.s) + (_floor.h > 0.02 ? _floor.slope : 0), 1);
+      }
+      if (game.mode !== 'air') this._lipPitch = slopePitch;
+      this._rampPitch = damp1(this._rampPitch ?? slopePitch, slopePitch, 18, dt);
+      if (game.mode === 'ground' || game.mode === 'wipeout') slopePitch = this._rampPitch;
     }
     this.root.rotation.set(0, headingYaw, 0);
 
@@ -1731,6 +1774,8 @@ export class RiderRig {
     }
 
     // Apply overall Trick Spin / Flip / Carve Lean / Switch-Fakie Revert / Manual / Wheelie / Wipeout Tumble!
+    // (?anim=2 clips carry the edge lean, manuals, grind stance and the bail tumble themselves)
+    const anim2 = Boolean(this.animator && this.animator.active);
     this.rotPivot.position.set(0, 0, 0);
     if (game.mode === 'air' && !isWingAir && game.air === 2 && game.airTrick) {
       // Air tricks v2: one rotation about one axis, built as a quaternion around the rider's middle, so it can
@@ -1767,26 +1812,44 @@ export class RiderRig {
       // rotate about the rider's middle, not the feet
       _pivotV.copy(_AIR_PIVOT).applyQuaternion(q);
       this.rotPivot.position.copy(_AIR_PIVOT).sub(_pivotV);
+    } else if (game.mode === 'wipeout' && anim2) {
+      this.rotPivot.rotation.set(slopePitch, 0, 0);
     } else if (game.mode === 'wipeout') {
       this.rotPivot.rotation.set(game.time * 12, game.time * 9, game.time * 14);
     } else if (game.mode === 'air') {
-      const spinRad = THREE.MathUtils.degToRad(game.spinDeg);
+      // ?anim=2 wingsuit: the trick clips roll the flyer about the flight line; the sim's spin is score only
+      // (as a yaw on the prone body it read as spinning around like a propeller)
+      const spinRad = isWingAir && anim2 ? 0 : THREE.MathUtils.degToRad(game.spinDeg);
       const flipRad = THREE.MathUtils.degToRad(game.flipDeg);
       const bankRad = isWingAir ? -steer * 0.78 : -steer * 0.22;
+      // ?anim=2: leave the lip at the ramp's angle and settle out over a quarter second
+      const lipCarry = anim2 && !isWingAir ? (this._lipPitch || 0) * Math.exp(-(game.airT || 0) / 0.22) : 0;
       const wingPitchTarget = isWingAir
         ? Math.max(-0.58, Math.min(0.58, (game.wingPitch || 0) * 0.48 + game.vy * 0.022))
-        : flipRad;
+        : flipRad + lipCarry;
       this.rotPivot.rotation.set(wingPitchTarget, spinRad, bankRad);
     } else if (game.mode === 'rail') {
-      const grindYaw = game.vehicle === 'board' ? (game.railSwitchCount % 2 === 0 ? 0.55 : -0.55) : 0;
+      const grindYaw = game.vehicle === 'board' && !anim2 ? (game.railSwitchCount % 2 === 0 ? 0.55 : -0.55) : 0;
       this.rotPivot.rotation.set(slopePitch, grindYaw, Math.sin(game.time * 14) * 0.08);
     } else {
-      const carveRoll = -steer * (isSki ? 0.46 : v2 && isBike ? 0.55 : v2 && isBoard ? 0.5 : 0.36);
-      const carveYaw = -steer * 0.22 + (game.fakieYaw || 0);
+      const carveRoll = -steer * (isSki ? 0.46 : v2 && isBike ? 0.55 : v2 && isBoard ? 0.5 : 0.36) * (anim2 ? 0.45 : 1);
+      // ?anim=2 board: the auto-revert turns the body through facing DOWN the hill (regular riders one way, goofy
+      // the other), so with the switch gaze (riderAnimator._switchGaze) the head stays on the fall line
+      let fakieYaw = game.fakieYaw || 0;
+      if (anim2 && game.vehicle === 'board' && fakieYaw) fakieYaw = Math.abs(fakieYaw) * (this.animator.goofyMirror ? -1 : 1);
+      const carveYaw = -steer * 0.22 + fakieYaw;
       let manualPitch = 0;
       let manualRoll = 0;
       let manualYaw = 0;
-      if (game.manualing) {
+      // v2 MTB wheelie: pops up over ~0.15 s to a clear ~45 degrees and pivots on the rear tyre
+      const wheelieOn = v2 && isBike && game.manualing && !anim2; // ?anim=2: the bike_manual clip lifts the bike itself
+      this._wheelieK = Math.max(0, Math.min(1, (this._wheelieK || 0) + (wheelieOn ? 7 : -5) * (dt || 0.016)));
+      if (v2 && isBike && this._wheelieK > 0) {
+        const sway = Math.sin(game.time * 7);
+        const k = this._wheelieK * (2 - this._wheelieK); // ease out
+        manualPitch = (0.78 + sway * 0.05) * k;
+        manualRoll = sway * 0.05 * k;
+      } else if (game.manualing && !anim2) {
         const sway = Math.sin(game.time * 10);
         if (isBike) {
           manualPitch = 0.44 + sway * 0.04;
@@ -1804,6 +1867,17 @@ export class RiderRig {
         }
       }
       this.rotPivot.rotation.set(slopePitch + manualPitch, carveYaw + manualYaw, carveRoll + manualRoll);
+      if (v2 && isBike && manualPitch !== 0) {
+        // keep the rear tyre on the snow: rotate about the rear contact patch instead of the bike's middle
+        const c = (this._wheelieC ||= new THREE.Vector3());
+        const e0 = (this._wheelieE ||= new THREE.Euler());
+        e0.set(slopePitch, carveYaw + manualYaw, carveRoll + manualRoll);
+        const a = c.set(0, 0, 0.6).applyEuler(e0).clone();
+        const b = c.set(0, 0, 0.6).applyEuler(this.rotPivot.rotation);
+        this.rotPivot.position.copy(a.sub(b));
+      } else {
+        this.rotPivot.position.set(0, 0, 0);
+      }
     }
 
     // Drive modular Blender .glb rig with smooth athletic posture, vehicle seating & lobby breathing

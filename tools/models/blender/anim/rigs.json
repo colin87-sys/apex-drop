@@ -1,0 +1,587 @@
+{
+ "rider": {
+  "bones": [
+   "hips",
+   "torso",
+   "head",
+   "hipL",
+   "kneeL",
+   "hipR",
+   "kneeR",
+   "armL",
+   "elbowL",
+   "armR",
+   "elbowR",
+   "chest",
+   "handL",
+   "handR",
+   "footL",
+   "footR",
+   "acc0",
+   "acc1",
+   "root"
+  ],
+  "fk": [
+   "root",
+   "hips",
+   "torso",
+   "chest",
+   "head",
+   "hipL",
+   "kneeL",
+   "footL",
+   "hipR",
+   "kneeR",
+   "footR",
+   "armL",
+   "elbowL",
+   "handL",
+   "armR",
+   "elbowR",
+   "handR",
+   "acc0",
+   "acc1"
+  ],
+  "parent": {
+   "root": null,
+   "hips": "root",
+   "torso": "hips",
+   "chest": "torso",
+   "head": "chest",
+   "hipL": "hips",
+   "kneeL": "hipL",
+   "hipR": "hips",
+   "kneeR": "hipR",
+   "armL": "chest",
+   "elbowL": "armL",
+   "armR": "chest",
+   "elbowR": "armR",
+   "handL": "elbowL",
+   "handR": "elbowR",
+   "footL": "kneeL",
+   "footR": "kneeR",
+   "acc0": "chest",
+   "acc1": "hips"
+  },
+  "rest": {
+   "root": [
+    0,
+    0,
+    0
+   ],
+   "hips": [
+    0,
+    0.84,
+    0
+   ],
+   "torso": [
+    0,
+    0.08,
+    0
+   ],
+   "chest": [
+    0,
+    0.2,
+    0
+   ],
+   "head": [
+    0,
+    0.25,
+    0
+   ],
+   "handL": [
+    0,
+    -0.2,
+    0
+   ],
+   "handR": [
+    0,
+    -0.2,
+    0
+   ],
+   "footL": [
+    0,
+    -0.3,
+    0
+   ],
+   "footR": [
+    0,
+    -0.3,
+    0
+   ],
+   "acc0": [
+    0,
+    0.07,
+    0.13
+   ],
+   "acc1": [
+    0,
+    -0.04,
+    0.15
+   ],
+   "hipL": [
+    -0.13,
+    -0.03,
+    0
+   ],
+   "kneeL": [
+    0,
+    -0.35,
+    0
+   ],
+   "hipR": [
+    0.13,
+    -0.03,
+    0
+   ],
+   "kneeR": [
+    0,
+    -0.35,
+    0
+   ],
+   "armL": [
+    -0.24,
+    0.08,
+    0
+   ],
+   "elbowL": [
+    0,
+    -0.235,
+    0
+   ],
+   "armR": [
+    0.24,
+    0.08,
+    0
+   ],
+   "elbowR": [
+    0,
+    -0.235,
+    0
+   ]
+  },
+  "bind": {
+   "armL": [
+    0,
+    0,
+    -0.62
+   ],
+   "armR": [
+    0,
+    0,
+    0.62
+   ],
+   "elbowL": [
+    0,
+    0,
+    -0.08
+   ],
+   "elbowR": [
+    0,
+    0,
+    0.08
+   ],
+   "hipL": [
+    0,
+    0,
+    -0.045
+   ],
+   "hipR": [
+    0,
+    0,
+    0.045
+   ]
+  }
+ },
+ "vehicles": {
+  "board": {
+   "bones": [
+    {
+     "name": "board",
+     "parent": null,
+     "rest": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "nose",
+     "parent": "board",
+     "rest": [
+      0,
+      0.03,
+      -0.34
+     ]
+    },
+    {
+     "name": "tail",
+     "parent": "board",
+     "rest": [
+      0,
+      0.03,
+      0.34
+     ]
+    }
+   ],
+   "roots": [
+    "board"
+   ],
+   "mounts": {
+    "bindFront": {
+     "bone": "board",
+     "p": [
+      0,
+      0.044,
+      -0.15
+     ],
+     "yaw": 0.14
+    },
+    "bindBack": {
+     "bone": "board",
+     "p": [
+      0,
+      0.044,
+      0.15
+     ],
+     "yaw": -0.14
+    },
+    "toeMid": {
+     "bone": "board",
+     "p": [
+      0.13,
+      0.03,
+      0
+     ]
+    },
+    "heelMid": {
+     "bone": "board",
+     "p": [
+      -0.13,
+      0.03,
+      0
+     ]
+    },
+    "toeFront": {
+     "bone": "board",
+     "p": [
+      0.13,
+      0.03,
+      -0.12
+     ]
+    },
+    "heelFront": {
+     "bone": "board",
+     "p": [
+      -0.13,
+      0.03,
+      -0.12
+     ]
+    },
+    "toeBack": {
+     "bone": "board",
+     "p": [
+      0.13,
+      0.03,
+      0.12
+     ]
+    },
+    "heelBack": {
+     "bone": "board",
+     "p": [
+      -0.13,
+      0.03,
+      0.12
+     ]
+    },
+    "noseTip": {
+     "bone": "nose",
+     "p": [
+      0,
+      0,
+      -0.3
+     ]
+    },
+    "tailTip": {
+     "bone": "tail",
+     "p": [
+      0,
+      0,
+      0.3
+     ]
+    }
+   }
+  },
+  "ski": {
+   "bones": [
+    {
+     "name": "skiL",
+     "parent": null,
+     "rest": [
+      -0.135,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "skiR",
+     "parent": null,
+     "rest": [
+      0.135,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "poleL",
+     "parent": null,
+     "rest": [
+      -0.42,
+      0.95,
+      -0.1
+     ],
+     "attach": {
+      "bone": "handL",
+      "offset": [
+       0,
+       -0.07,
+       0
+      ]
+     }
+    },
+    {
+     "name": "poleR",
+     "parent": null,
+     "rest": [
+      0.42,
+      0.95,
+      -0.1
+     ],
+     "attach": {
+      "bone": "handR",
+      "offset": [
+       0,
+       -0.07,
+       0
+      ]
+     }
+    }
+   ],
+   "roots": [
+    "skiL",
+    "skiR"
+   ],
+   "mounts": {
+    "bindL": {
+     "bone": "skiL",
+     "p": [
+      0,
+      0.036,
+      -0.035
+     ],
+     "yaw": 0
+    },
+    "bindR": {
+     "bone": "skiR",
+     "p": [
+      0,
+      0.036,
+      -0.035
+     ],
+     "yaw": 0
+    },
+    "skiLTip": {
+     "bone": "skiL",
+     "p": [
+      0,
+      0.03,
+      -0.72
+     ]
+    },
+    "skiLTail": {
+     "bone": "skiL",
+     "p": [
+      0,
+      0.03,
+      0.72
+     ]
+    },
+    "skiROuter": {
+     "bone": "skiR",
+     "p": [
+      0.05,
+      0.03,
+      -0.05
+     ]
+    },
+    "skiLOuter": {
+     "bone": "skiL",
+     "p": [
+      -0.05,
+      0.03,
+      -0.05
+     ]
+    },
+    "skiRTail": {
+     "bone": "skiR",
+     "p": [
+      0,
+      0.03,
+      0.62
+     ]
+    },
+    "skiLTailG": {
+     "bone": "skiL",
+     "p": [
+      0,
+      0.03,
+      0.62
+     ]
+    }
+   },
+   "poleLength": 1.08
+  },
+  "bike": {
+   "bones": [
+    {
+     "name": "bike",
+     "parent": null,
+     "rest": [
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "name": "fork",
+     "parent": "bike",
+     "rest": [
+      0,
+      0.8500535883036023,
+      -0.3903052251432492
+     ]
+    },
+    {
+     "name": "wheelF",
+     "parent": "fork",
+     "rest": [
+      0,
+      -0.49005358830360235,
+      -0.2496947748567508
+     ]
+    },
+    {
+     "name": "wheelR",
+     "parent": "bike",
+     "rest": [
+      0,
+      0.36,
+      0.6
+     ]
+    },
+    {
+     "name": "crank",
+     "parent": "bike",
+     "rest": [
+      0,
+      0.34,
+      0.05
+     ]
+    },
+    {
+     "name": "pedalL",
+     "parent": "crank",
+     "rest": [
+      -0.135,
+      -0.05,
+      -0.08
+     ]
+    },
+    {
+     "name": "pedalR",
+     "parent": "crank",
+     "rest": [
+      0.135,
+      -0.05,
+      0.08
+     ]
+    }
+   ],
+   "roots": [
+    "bike"
+   ],
+   "steerAxis": [
+    0,
+    0.8910065241883678,
+    0.45399049973954686
+   ],
+   "wheelRadius": 0.36,
+   "mounts": {
+    "gripL": {
+     "bone": "fork",
+     "p": [
+      -0.38,
+      0.1819464116963977,
+      0.1213052251432492
+     ]
+    },
+    "gripR": {
+     "bone": "fork",
+     "p": [
+      0.38,
+      0.1819464116963977,
+      0.1213052251432492
+     ]
+    },
+    "pedalL": {
+     "bone": "pedalL",
+     "p": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0
+    },
+    "pedalR": {
+     "bone": "pedalR",
+     "p": [
+      0,
+      0,
+      0
+     ],
+     "yaw": 0
+    },
+    "saddle": {
+     "bone": "bike",
+     "p": [
+      0,
+      0.94,
+      0.26
+     ]
+    },
+    "frontAxle": {
+     "bone": "wheelF",
+     "p": [
+      0,
+      0,
+      0
+     ]
+    },
+    "rearAxle": {
+     "bone": "wheelR",
+     "p": [
+      0,
+      0,
+      0
+     ]
+    }
+   }
+  },
+  "wing": {
+   "bones": [],
+   "roots": [],
+   "mounts": {}
+  }
+ },
+ "ankleHeight": 0.161
+}
