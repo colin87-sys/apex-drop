@@ -1227,6 +1227,7 @@ export class MountainWorld {
   _syncChasms(launchers, time) {
     const activeIds = new Set();
     for (const cl of launchers) {
+      if (cl.flight) continue; // flight: the kicker and the Edge are drawn by flightScenery
       activeIds.add(cl.id);
       let g = this.chasmMeshes.get(cl.id);
       if (!g) {

@@ -106,6 +106,15 @@ function tableAt(tab, f) {
   return p1 + 0.5 * k * (p2 - p0 + k * (2 * p0 - 5 * p1 + 4 * p2 - p3 + k * (3 * (p1 - p2) + p3 - p0)));
 }
 
+/** Derivative of tableAt with respect to f. */
+function tableSlope(tab, f) {
+  const n = tab.length - 1;
+  const i = Math.min(n - 1, Math.max(0, Math.floor(f)));
+  const k = Math.min(1, Math.max(0, f - i));
+  const p0 = tab[Math.max(0, i - 1)], p1 = tab[i], p2 = tab[i + 1], p3 = tab[Math.min(n, i + 2)];
+  return 0.5 * (p2 - p0 + 2 * k * (2 * p0 - 5 * p1 + 4 * p2 - p3) + 3 * k * k * (3 * (p1 - p2) + p3 - p0));
+}
+
 /** Everything about one lap's flight biome. Pure. */
 export function buildFlight(lap, D = FLIGHT_DESIGN) {
   const L = lapIx(lap);
@@ -261,7 +270,43 @@ export function flightFor(lap) {
       gy[i] = g.y + (x > F.len ? (x - F.len) * FLIGHT_DESIGN.boundaryGrade : 0);
       gg[i] = x > F.len ? FLIGHT_DESIGN.boundaryGrade : g.g;
     }
-    F.tab = { STEP, n, h, p, gy, gg };
+    // The line is stored as the world path (ground + height) and read through a Catmull-Rom, so
+    // its vertical speed never steps (the height alone bends sharply over the cliff edge). Past
+    // the join the path is smoothed (two box passes of +-4 m, eased in) so its slope never steps
+    // where the ground's curvature does (the face into the pull-out). Offsets map to height with
+    // a grade smoothed over +-16 m, so square-to-the-surface stays well defined over the edge.
+    const box = (src, r) => {
+      const k = Math.round(r / STEP);
+      const out = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        for (let j = i - k; j <= i + k; j++) sum += src[Math.max(0, Math.min(n - 1, j))];
+        out[i] = sum / (2 * k + 1);
+      }
+      return out;
+    };
+    const py = new Float64Array(n);
+    for (let i = 0; i < n; i++) py[i] = gy[i] + h[i];
+    // over the Edge, straight from the design path's own samples (0.1 m apart), not ground + height
+    {
+      const S = F.edge.samples;
+      let j = 0;
+      for (let i = 0; i < n; i++) {
+        const d = i * STEP - F.lip;
+        if (d < 0 || d > S[S.length - 1].d) continue;
+        while (j < S.length - 2 && S[j + 1].d < d) j++;
+        const a = S[j], b = S[j + 1];
+        const k = b.d > a.d ? Math.min(1, Math.max(0, (d - a.d) / (b.d - a.d))) : 0;
+        py[i] = F.lipY + a.y + (b.y - a.y) * k;
+      }
+    }
+    const sm = box(box(py, 4), 4);
+    for (let i = 0; i < n; i++) {
+      const w = smooth((i * STEP - (F.sJoin - 30)) / 20);
+      if (w > 0) py[i] += (sm[i] - py[i]) * w;
+    }
+    const gs = box(box(gg, 16), 16);
+    F.tab = { STEP, n, h, py, p, gy, gg, gs };
     BUILT[L] = F;
   }
   return BUILT[L];
@@ -281,15 +326,30 @@ function lerpTab(arr, tab, local) {
 export function flightLine(local, lap, out) {
   const F = flightFor(lap);
   const T = F.tab;
+  if (local <= F.lip && local >= F.lip - FLIGHT_DESIGN.ramp) {
+    // the run-in kicker: the line rides its top, so it is continuous through the lip
+    const r = (local - (F.lip - FLIGHT_DESIGN.ramp)) / FLIGHT_DESIGN.ramp;
+    out.h = r * r * FLIGHT_DESIGN.lipH;
+    out.slope = (2 * r * FLIGHT_DESIGN.lipH) / FLIGHT_DESIGN.ramp;
+    return out;
+  }
   if (local <= F.lip || local >= F.sTouch) {
     out.h = 0;
     out.slope = 0;
     return out;
   }
-  out.h = lerpTab(T.h, T, local);
-  const e = 0.5;
-  out.slope = (lerpTab(T.h, T, local + e) - lerpTab(T.h, T, local - e)) / (2 * e);
+  const f = local / T.STEP;
+  const g = F.ground(local);
+  out.h = tableAt(T.py, f) - g.y;
+  out.slope = tableSlope(T.py, f) / T.STEP - g.g;
   return out;
+}
+
+/** Vertical metres per metre square to the surface, from the smoothed grade (offset mapping). */
+export function flightSec(local, lap) {
+  const F = flightFor(lap);
+  const g = lerpTab(F.tab.gs, F.tab, local);
+  return Math.sqrt(1 + g * g);
 }
 
 /** Authored pace (ds/dt, m/s of forward travel) at local s: the same for the player and every bot. */
@@ -308,7 +368,7 @@ export function flightGround(local, lap, out) {
 
 /** Flight constants used by the sim (PLAN 4). */
 export const FLIGHT_SIM = {
-  springRate: 5.5, // critically damped offset spring, per second
+  springRate: 6, // critically damped offset spring, per second (PLAN says 5.5: that cannot pass T4, 12 m in 0.9 s leaves 0.55 m)
   offsetVMax: 22, // m/s, square to the surface
   pushStart: 26, // lane: soft push back from here
   hardStop: 28.8,
@@ -324,11 +384,11 @@ export const FLIGHT_SIM = {
  * chases a target set by pitch (-1 full dive .. +1 full climb) as a critically damped spring.
  * lineN is the line's clearance square to the surface. state = { off, offV }.
  */
-export function stepOffset(state, pitch, dt, lineN) {
+export function stepOffset(state, pitch, dt, lineN, upMax = FLIGHT_DESIGN.upBand, vMax = FLIGHT_SIM.offsetVMax) {
   const D = FLIGHT_DESIGN;
   const S = FLIGHT_SIM;
   const down = Math.min(S.diveFar, Math.max(0, lineN - D.lowN));
-  const target = pitch < 0 ? pitch * down : pitch * D.upBand;
+  const target = pitch < 0 ? pitch * down : pitch * upMax;
   const w = S.springRate;
   // exact critically damped step (stable at any dt)
   const x0 = state.off - target;
@@ -336,14 +396,14 @@ export function stepOffset(state, pitch, dt, lineN) {
   const e = Math.exp(-w * dt);
   let x = (x0 + (v0 + w * x0) * dt) * e;
   let v = (v0 - (v0 + w * x0) * w * dt) * e;
-  if (v > S.offsetVMax) v = S.offsetVMax;
-  else if (v < -S.offsetVMax) v = -S.offsetVMax;
+  if (v > vMax) v = vMax;
+  else if (v < -vMax) v = -vMax;
   state.off = target + x;
   state.offV = v;
   // never below the low line, never above the band
   const lo = -down;
   if (state.off < lo) { state.off = lo; if (state.offV < 0) state.offV = 0; }
-  if (state.off > D.upBand) { state.off = D.upBand; if (state.offV > 0) state.offV = 0; }
+  if (state.off > upMax) { state.off = upMax; if (state.offV > 0) state.offV = 0; }
   return state;
 }
 

@@ -1,0 +1,111 @@
+// Flight test pilots (plans/flight-paths PLAN 12): seeded, no Math.random.
+import { ApexGame } from '../../src/sim/game.js';
+import { TICK } from '../../src/sim/constants.js';
+import { flightLine, flightSec, FLIGHT_DESIGN } from '../../src/sim/flight.js';
+
+/** mulberry32: a small seeded generator. */
+export function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const VEH = ['board', 'ski', 'bike', 'wing'];
+
+export const PILOTS = {
+  HANDS_OFF: () => () => ({}),
+  /** Random stick, random taps, swap presses, boost held at random. */
+  SLOPPY: (seed) => {
+    const r = rng(seed);
+    let steer = 0, pitch = 0, boost = false, hold = 0;
+    return () => {
+      if (--hold <= 0) {
+        steer = r() < 0.3 ? 0 : r() * 2 - 1;
+        pitch = r() < 0.3 ? 0 : r() * 2 - 1;
+        boost = r() < 0.4;
+        hold = 6 + Math.floor(r() * 40);
+      }
+      const inp = { steer, pitch, boost };
+      const x = r();
+      if (x < 0.02) inp.deployPressed = inp.tapPressed = true;
+      else if (x < 0.04) inp.jumpPressed = true;
+      else if (x < 0.05) inp.stompPressed = true;
+      else if (x < 0.06) inp.swapVehicle = VEH[Math.floor(r() * 4)];
+      else if (x < 0.065) inp.smartSwap = true;
+      else if (x < 0.07) inp.apexPressed = true;
+      if (r() < 0.05) inp.grab = true;
+      return inp;
+    };
+  },
+  BOOST_HELD: () => () => ({ boost: true }),
+};
+
+export const DEFAULT_FLAGS = { boss: true, bots: 2, handling: 1, air: 1, balance: 1 };
+
+/** Flag matrix: handling, air, bots and balance each at 1 and 2. */
+export function flagMatrix() {
+  const out = [];
+  for (const handling of [1, 2]) for (const air of [1, 2]) for (const bots of [1, 2]) for (const balance of [1, 2]) {
+    out.push({ boss: true, handling, air, bots, balance });
+  }
+  return out;
+}
+
+/**
+ * Fly one lap-0 flight. The rider is placed `before` m ahead of the lip at `speed` on `vehicle`
+ * (ground, or the wingsuit at `wingH` m) and flown by `pilot` to touchdown + `after` m.
+ * Returns per-tick records from the lip to touchdown, the events, and the flight record.
+ */
+export function flyFlight({
+  seed = 1337, flags = DEFAULT_FLAGS, vehicle = 'board', speed = 50, before = 40, wingH = null,
+  pilot = PILOTS.HANDS_OFF(), deployAt = null, packSize = 6, after = 30, setup = null, maxT = 90,
+} = {}) {
+  const g = new ApexGame({ seed, flight: true, massDrop: true, packSize, ...flags });
+  const b0 = g.terrain.layout.biomeStart(0, 2);
+  const rift = g.terrain.flightAt(b0 + 10);
+  const lip = rift.s0;
+  g.s = lip - before;
+  g.speed = speed;
+  g.vehicle = vehicle;
+  if (vehicle === 'wing') {
+    g.chuteFrom = 'board';
+    if (wingH !== null) { g.mode = 'air'; g.h = wingH; g.vy = 0; }
+  }
+  // keep the pack away from the player (bumps are not what these tests are about)
+  for (const r of g.rivals) { r.s = g.s - 200 - r.id * 4; }
+  if (setup) setup(g, { lip, rift });
+  const ticks = [];
+  const ev = [];
+  const lineOut = { h: 0, slope: 0 };
+  let deployed = null, lipSpeed = null;
+  const frames = Math.round(maxT / TICK);
+  for (let f = 0; f < frames; f++) {
+    g.shields = 3;
+    const inp = { ...pilot(g, f) };
+    if (deployAt && g.fl && g.fl.phase === 'float' && deployAt(g)) inp.deployPressed = true;
+    const s0 = g.s;
+    g.step(TICK, inp);
+    for (const e of g.consumeEvents()) {
+      ev.push({ ...e, s: g.s });
+      if (e.type === 'wingDeploy' && !deployed) deployed = { s: g.s, auto: e.auto, clean: e.clean };
+    }
+    if (lipSpeed === null && g.s >= lip) lipSpeed = g.speed;
+    if (g.s >= lip && g.s <= rift.s1) {
+      const local = g.s - rift.biomeS0;
+      const line = flightLine(local, rift.flight.lap, lineOut);
+      const sec = flightSec(local, rift.flight.lap);
+      ticks.push({
+        f, s: g.s, ds: g.s - s0, y: g.terrain.baseY(g.s) + g.h, h: g.h, lineH: line.h, sec,
+        off: (g.h - line.h) / sec, lineN: line.h / sec, u: g.u, mode: g.mode, vehicle: g.vehicle,
+        phase: g.fl ? g.fl.phase : null, t: g.fl ? g.fl.t : null, speed: g.speed,
+      });
+    }
+    if (g.s > rift.s1 + after) break;
+  }
+  return { g, lip, rift, ticks, ev, deployed, lipSpeed, touchS: rift.s1, design: FLIGHT_DESIGN };
+}

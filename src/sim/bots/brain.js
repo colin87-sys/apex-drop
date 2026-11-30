@@ -645,6 +645,11 @@ export function stepBots(game, dt) {
       continue;
     }
     if (r.traits === undefined) continue;
+    if (game.flight && game.terrain.inFlightSpan(r.s)) {
+      // flight: the game flies every bot on the line (game._flightBot); no brain, no kicks
+      r._prevS = r.s;
+      continue;
+    }
     if (tick % BRAIN_EVERY === r.id % BRAIN_EVERY) think(game, r, others);
     integrate(game, r, dt);
   }

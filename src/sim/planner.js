@@ -1301,6 +1301,11 @@ class BiomeCtx {
       s0: s0 + FL.lip, s1: s0 + FL.sTouch, biomeS0: s0, uc: 0,
       flight: { lap: this.lap, lapIx: flightLapIx(this.lap), biomeLen: FL.biomeLen, lip: s0 + FL.lip, touch: s0 + FL.sTouch, pull0: FL.sPull, pull1: FL.sSlip },
     };
+    // The Edge: a full-width snow kicker (no halfWidth: it catches the whole track), lip 6 m up
+    this.out.chasmLaunchers.push({
+      id: this.id_(), s: s0 + FL.lip - D.ramp, sLip: s0 + FL.lip, sEnd: s0 + FL.lip + 10, gapStart: s0 + FL.lip, gapEnd: s0 + FL.sTouch,
+      rings: [], launched: false, u: 0, lipH: D.lipH, flight: true,
+    });
     const seg = (kind, a, b, inten) => this.segment(kind, s0 + a, s0 + b, inten, { flight: true });
     const S = FL.sec;
     seg('Ridge', S.ridge[0], S.ridge[1], 0.35);

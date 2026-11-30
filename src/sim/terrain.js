@@ -114,6 +114,12 @@ export class MountainTerrain {
     return r && r.flight ? r : null;
   }
 
+  /** True from the run-in kicker (lip - 30 m) to touchdown: where bots fly the line. */
+  inFlightSpan(s) {
+    const r = this.planAt(s).rift;
+    return !!(r && r.flight && s >= r.s0 - 30 && s <= r.s1);
+  }
+
   /** True between the flight lip and touchdown. */
   inFlight(s) {
     const r = this.planAt(s).rift;
