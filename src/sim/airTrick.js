@@ -95,6 +95,12 @@ export function createAirTrick() {
     maxSent: false,
     capNow: 0,
     offAxisFrom: 0,
+    // Input debug (?inputdebug=1): why a push did or didn't become a trick
+    commitT: -1, // airT when the trick committed
+    pushReject: '', // first reason a push inside the window was refused
+    pushRejectT: -1,
+    latePushT: -1, // first push after the window closed
+    neutralAtT: -1, // airT when the stick was first seen at centre
   };
 }
 
@@ -135,7 +141,12 @@ export function unitsDone(st) {
 export function stepAirTrick(st, input, ctx) {
   const out = [];
   const dt = ctx.dt;
-  if (st.phase === 'none' || st.phase === 'straight') return out;
+  if (st.phase === 'none') return out;
+  if (st.phase === 'straight') {
+    const m = Math.max(Math.abs(input.steer || 0), Math.abs(input.pitch || 0));
+    if (st.latePushT < 0 && m >= AIR_V2.commitThreshold) st.latePushT = ctx.airT;
+    return out;
+  }
 
   // Refresh the touchdown prediction a few times a second (cheap, deterministic)
   if (ctx.tick % 15 === 0 || st.remaining <= 0) {
@@ -149,17 +160,38 @@ export function stepAirTrick(st, input, ctx) {
   const mag = Math.max(Math.abs(steer), Math.abs(pitch));
 
   if (st.phase === 'window') {
-    if (!st.neutralSeen && mag < AIR_V2.neutralThreshold) st.neutralSeen = true;
+    if (!st.neutralSeen && mag < AIR_V2.neutralThreshold) {
+      st.neutralSeen = true;
+      st.neutralAtT = ctx.airT;
+    }
     if (ctx.airT > st.windowEnd) {
       st.phase = 'straight';
+      if (st.latePushT < 0 && mag >= AIR_V2.commitThreshold) st.latePushT = ctx.airT;
       return out;
     }
-    if (!st.neutralSeen || ctx.stomping || mag < AIR_V2.commitThreshold) return out;
+    if (mag < AIR_V2.commitThreshold) return out;
+    const reject = (why) => {
+      if (!st.pushReject) {
+        st.pushReject = why;
+        st.pushRejectT = ctx.airT;
+      }
+      return out;
+    };
+    if (!st.neutralSeen) return reject('no-neutral');
+    if (ctx.stomping) return reject('stomping');
     // Four sectors: the dominant direction wins, so a sloppy diagonal is still a clean spin or flip
-    const axis = Math.abs(steer) >= Math.abs(pitch) ? 'spin' : 'flip';
+    let axis = Math.abs(steer) >= Math.abs(pitch) ? 'spin' : 'flip';
     const usable = st.remaining - AIR_V2.spotGap;
-    const cap = capFor(st, ctx.vehRates, axis, usable);
-    if (cap < 1) return out; // not enough air for this axis: keep waiting (maybe the other axis fits)
+    let cap = capFor(st, ctx.vehRates, axis, usable);
+    // A thumb arcing up while swiping sideways on a jump too small to flip: take it as the spin it was meant to be
+    if (cap < 1 && axis === 'flip' && Math.abs(steer) >= AIR_V2.holdThreshold + 0.05) {
+      const spinCap = capFor(st, ctx.vehRates, 'spin', usable);
+      if (spinCap >= 1) {
+        axis = 'spin';
+        cap = spinCap;
+      }
+    }
+    if (cap < 1) return reject(axis === 'flip' ? 'flip-needs-air' : 'spin-needs-air'); // keep waiting
     st.axis = axis;
     st.dir = axis === 'spin' ? Math.sign(steer) : Math.sign(pitch);
     st.unit = axis === 'spin' ? SPIN_UNIT[st.vehicle] || 180 : 360;
@@ -169,6 +201,7 @@ export function stepAirTrick(st, input, ctx) {
     st.unitsTarget = 1;
     st.phase = 'rotating';
     st.holding = true;
+    st.commitT = ctx.airT;
     out.push({ type: 'commit', axis, dir: st.dir });
   }
 
@@ -313,4 +346,10 @@ export function gradeLanding(st, { grabbing }) {
   // second finger is also Nitro on the ground today, see PLAN.md section 16)
   if (grabbing && grade === 'perfect') grade = 'clean';
   return { grade, err, switchLanding };
+}
+
+/** Input debug: the caps a push would get right now, per axis. */
+export function previewCaps(st, vehRates) {
+  const usable = st.remaining - AIR_V2.spotGap;
+  return { spin: capFor(st, vehRates, 'spin', usable), flip: capFor(st, vehRates, 'flip', usable), spinUnit: SPIN_UNIT[st.vehicle] || 180 };
 }

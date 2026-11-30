@@ -85,6 +85,8 @@ export class ApexGame {
     this.airFloat = false;
     this.perfectChain = 0;
     this.lastLandingGrade = '';
+    this.airSource = '';
+    this.airLog = []; // input debug: the last few airs and why each did or didn't become a trick
     if (opts && opts.rivals !== undefined) this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
     if (opts && opts.botSkill !== undefined && Number.isFinite(opts.botSkill)) this.botSkill = opts.botSkill;
     if (opts && opts.race !== undefined) this.raceOpt = opts.race;
@@ -758,12 +760,15 @@ export class ApexGame {
 
           // Launch at the lip — OR immediately with PERFECT POP if player taps Jump on the upper half of the ramp!
           const earlyPerfectPop = t >= 0.45 && this.popBufferT > 0;
-          if ((t >= 0.85 || earlyPerfectPop) && !feat.triggered) {
+          // v2 rides the ramp all the way to the lip (v1 left at 85% of the ramp and jumped up to lip height)
+          const lipT = this.air === 2 ? 0.96 : 0.85;
+          if ((t >= lipT || earlyPerfectPop) && !feat.triggered) {
             feat.triggered = true;
             const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
             const vy = feat.launchVy * veh.kickerMul * (isPerfect ? 1.2 : 1.0);
             this.h = Math.max(this.h, feat.lipHeight * (earlyPerfectPop ? 0.85 : 1.0));
             this._launchAir(vy, isPerfect, feat.type === 'rings' ? 'THERMAL LAUNCH' : 'MEGA KICKER');
+            this.launchRampSlope = (2 * t * feat.lipHeight) / feat.length;
             if (isPerfect) {
               this._addComboPoints(SCORING.perfectPop, 'PERFECT POP!', 1);
               this._addBoost(0.14);
@@ -805,6 +810,7 @@ export class ApexGame {
           const vy = launchVy * veh.kickerMul * (isPerfect ? 1.18 : 1.0);
           this.h = Math.max(this.h, lipH * 0.85);
           this._launchAir(vy, isPerfect, 'BONUS ROLLER');
+          this.launchRampSlope = (2 * t * lipH) / len;
           if (isPerfect) {
             this._addComboPoints(Math.round(SCORING.perfectPop * 0.6), 'BONUS POP!', 1);
             this._addBoost(0.1);
@@ -978,7 +984,9 @@ export class ApexGame {
     this.airFromRail = fromRail;
     this.stomping = false;
     this.comboClock = Math.max(this.comboClock, PHYSICS.comboWindow);
+    this.launchRampSlope = 0; // set by ramp launches, for the nose-up lip carry in the renderer
     if (this.air === 2) {
+      this.airSource = source;
       this.airFloat = FLOAT_SOURCES.has(source);
       startAirTrick(this.airTrick, {
         vehicle: this.vehicle,
@@ -1205,7 +1213,13 @@ export class ApexGame {
             if (this.air === 2) {
               this.airFloat = true;
               if (at.phase === 'window' || at.phase === 'straight' || at.phase === 'none') {
+                // An ollie into a kicker: keep the "stick was centred" state, so a thumb already pushing
+                // after the ollie still commits off the kicker (otherwise it had to come back to centre first)
+                const keepNeutral = at.neutralSeen;
+                this._logAir('caught by kicker');
                 startAirTrick(at, { vehicle: this.vehicle, h: this.h, vy: this.vy, floated: true });
+                at.neutralSeen = keepNeutral;
+                this.airSource = 'KICKER (mid-air)';
                 this.airT = 0;
               }
             }
@@ -1240,6 +1254,7 @@ export class ApexGame {
             this.h >= feat.height - 1.3
           ) {
             this._awardAirTrick('clean');
+            this._logAir('rail');
             this._enterRail(feat);
             return;
           }
@@ -1350,6 +1365,32 @@ export class ApexGame {
     this.uberInAir = false;
   }
 
+  /** Input debug: remember how this air went (shown by ?inputdebug=1). */
+  _logAir(result) {
+    if (this.air !== 2) return;
+    const at = this.airTrick;
+    this.airLog.unshift({
+      source: this.airSource || 'AIR',
+      vehicle: at.vehicle,
+      air: this.airT,
+      predicted: at.predictedAir,
+      windowEnd: at.windowEnd,
+      axis: at.axis,
+      dir: at.dir,
+      offAxis: at.offAxis,
+      units: at.unit ? Math.floor((at.angle + 0.001) / at.unit) : 0,
+      unit: at.unit,
+      commitT: at.commitT,
+      neutralAtT: at.neutralAtT,
+      pushReject: at.pushReject,
+      pushRejectT: at.pushRejectT,
+      latePushT: at.latePushT,
+      straight: at.phase === 'straight' && at.commitT < 0 && at.pushRejectT < 0 && at.latePushT < 0 && at.neutralAtT < 0,
+      result,
+    });
+    if (this.airLog.length > 8) this.airLog.length = 8;
+  }
+
   /** v2 touchdown: grade the orientation (PLAN.md section 7), then pay or punish. */
   _finishLandingV2() {
     const at = this.airTrick;
@@ -1357,6 +1398,7 @@ export class ApexGame {
     let grade = g.grade;
     if (this.apexActiveT > 0 && (grade === 'bail' || grade === 'sketchy')) grade = 'clean'; // APEX forgives, as today
     if (grade === 'bail' && this.airT > 0.35) {
+      this._logAir('bail');
       this.perfectChain = 0;
       this.lastLandingGrade = 'bail';
       this.emit('landGrade', { grade: 'bail', err: g.err });
@@ -1384,6 +1426,7 @@ export class ApexGame {
       this.perfectChain = 0;
     }
     this.lastLandingGrade = grade;
+    this._logAir(grade);
     const quality = grade === 'sketchy' ? 'sketchy' : 'clean';
     this._awardAirTrick(quality, { extraMul, perfect: grade === 'perfect', switchLanding: g.switchLanding });
 

@@ -23,6 +23,7 @@ import { SynthAudio } from './audio/synthAudio.js';
 import { InputController } from './input/controls.js';
 import { ApexHud } from './ui/hud.js';
 import { CharacterLobbyUI } from './ui/lobby.js';
+import { InputDebugOverlay, inputDebugEnabled } from './ui/inputDebug.js';
 import { ProgressionStore } from './meta/progression.js';
 import { loadOutfit, normalizeOutfit, saveOutfit } from './meta/customization.js';
 import { getUrlRoomCode, MultiplayerClient, sanitizePlayerName } from './net/multiplayer.js';
@@ -64,6 +65,9 @@ function readAirFlag() {
   }
 }
 const AIR_VERSION = readAirFlag();
+// ?inputdebug=1 shows the thumb stick, the trick window and why each air did or didn't take (remembered)
+const inputDebug = inputDebugEnabled() ? new InputDebugOverlay() : null;
+let lastInput = {};
 
 const STORAGE_KEY = 'apexdrop.best.v1';
 const NAME_STORAGE_KEY = 'apexdrop.playerName.v1';
@@ -1039,6 +1043,7 @@ let lastTs = performance.now();
 function frame(now) {
   requestAnimationFrame(frame);
   if (uiState !== 'play' && trickReadout.textContent) setTrickReadout('');
+  if (inputDebug) inputDebug.setVisible(uiState === 'play');
   const rawDt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
   lastTs = now;
 
@@ -1049,6 +1054,7 @@ function frame(now) {
       acc += rawDt;
       while (acc >= TICK) {
         const input = controls.sample();
+        lastInput = input;
         game.step(TICK, input);
         handleEvents(game.consumeEvents());
         acc -= TICK;
@@ -1084,6 +1090,7 @@ function frame(now) {
     post.setApexIntensity(game.apexActiveT > 0 ? 1 : 0);
     hud.update(game, rawDt);
     updateTrickReadout(rawDt);
+    if (inputDebug) inputDebug.update(game, controls, lastInput, rawDt);
     hud.updateLiveBoard(mp, game, selectedMode === 'live');
     audio.update(game, rawDt, true);
   } else if (uiState === 'lobby') {

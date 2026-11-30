@@ -12,6 +12,7 @@ import { offAxisTilt } from '../sim/airTrick.js';
 const _airQ = new THREE.Quaternion();
 const _qSpin = new THREE.Quaternion();
 const _qTilt = new THREE.Quaternion();
+const _qLip = new THREE.Quaternion();
 const _AX_X = new THREE.Vector3(1, 0, 0);
 const _AX_Y = new THREE.Vector3(0, 1, 0);
 const _AX_Z = new THREE.Vector3(0, 0, 1);
@@ -1407,7 +1408,15 @@ export class RiderRig {
 
     // Follow mountain heading + slope pitch
     const headingYaw = -Math.atan2(game.terrain.centerXSlope(game.s), 1);
-    const slopePitch = game.mode === 'ground' ? Math.atan2(game.terrain.baseYSlope(game.s), 1) : 0;
+    let slopePitch = game.mode === 'ground' ? Math.atan2(game.terrain.baseYSlope(game.s), 1) : 0;
+    // Air tricks v2: ride the ramp face (nose up the kicker) instead of floating up it flat
+    if (game.air === 2 && game.mode === 'ground' && game.onKicker) {
+      const k = game.onKicker;
+      const len = k.length || 9;
+      const lip = k.lipHeight || 1.9;
+      const t = Math.min(1, Math.max(0, (game.s - k.s) / len));
+      slopePitch = Math.atan2(game.terrain.baseYSlope(game.s) + (2 * t * lip) / len, 1);
+    }
     this.root.rotation.set(0, headingYaw, 0);
 
     // Smooth pose interpolation factor (eliminates snappy/janky limb teleports across state changes!)
@@ -1715,13 +1724,23 @@ export class RiderRig {
 
     // Apply overall Trick Spin / Flip / Carve Lean / Switch-Fakie Revert / Manual / Wheelie / Wipeout Tumble!
     this.rotPivot.position.set(0, 0, 0);
-    if (game.mode === 'air' && !isWingAir && game.air === 2 && game.airTrick && game.airTrick.axis) {
+    if (game.mode === 'air' && !isWingAir && game.air === 2 && game.airTrick) {
       // Air tricks v2: one rotation about one axis, built as a quaternion around the rider's middle, so it can
       // never tumble. Off-axis tricks dip the spin axis over and back (cork / rodeo / misty).
+      // Around it: the nose-up lip carry off a ramp that settles out, and the match to the landing slope.
       const at = game.airTrick;
       const rad = THREE.MathUtils.degToRad(at.angle);
       const q = _airQ.identity();
-      if (at.axis === 'flip') {
+      const base = game.terrain.baseYSlope(game.s);
+      const carry = Math.exp(-game.airT / 0.22);
+      const lipPitch = Math.atan2(base + (game.launchRampSlope || 0), 1) * carry;
+      const toLand = Math.min(1, Math.max(0, 1 - (at.remaining || 0) / 0.4));
+      const landPitch = Math.atan2(base, 1) * (1 - carry) * (at.phase === 'window' || at.phase === 'straight' || at.phase === 'spotted' || at.phase === 'none' ? Math.max(toLand, 0.35) : toLand);
+      _qLip.setFromAxisAngle(_AX_X, lipPitch + landPitch);
+      if (!at.axis) {
+        _qSpin.setFromAxisAngle(_AX_Z, -steer * 0.18);
+        q.copy(_qSpin);
+      } else if (at.axis === 'flip') {
         q.setFromAxisAngle(_AX_X, at.dir * rad);
       } else {
         _qSpin.setFromAxisAngle(_AX_Y, -at.dir * rad);
@@ -1735,6 +1754,7 @@ export class RiderRig {
           q.copy(_qSpin);
         }
       }
+      q.premultiply(_qLip);
       this.rotPivot.quaternion.copy(q);
       // rotate about the rider's middle, not the feet
       _pivotV.copy(_AIR_PIVOT).applyQuaternion(q);

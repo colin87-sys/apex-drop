@@ -34,6 +34,9 @@ export class InputController {
     this.swipeConsumed = false;
     this.lastX = 0;
     this.lastY = 0;
+    this.reanchorUntil = 0;
+    // Input debug counters (?inputdebug=1)
+    this.dbg = { downs: 0, ignored: 0, lastIgnored: '', lastIgnoredAt: 0, reanchors: 0, lastReanchorAt: 0, lastReanchorHeld: false };
 
     this.secondPointerId = null;
     this.secondTouchBoost = false;
@@ -154,13 +157,15 @@ export class InputController {
     // while ignoring interactive buttons, slide-to-swap dock, and tappable radar lanes!
     window.addEventListener('pointerdown', (e) => {
       if (!this.isGameplayActive()) return;
-      if (
-        e.target &&
-        e.target.closest &&
-        e.target.closest('button, .apx-overlay, .apx-vehicle-dock, .apx-radar-lane')
-      ) {
+      const uiHit =
+        e.target && e.target.closest && e.target.closest('button, .apx-overlay, .apx-vehicle-dock, .apx-radar-lane');
+      if (uiHit) {
+        this.dbg.ignored++;
+        this.dbg.lastIgnored = uiHit.className ? String(uiHit.className).split(' ')[0] : uiHit.tagName.toLowerCase();
+        this.dbg.lastIgnoredAt = performance.now();
         return;
       }
+      this.dbg.downs++;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
 
       // 1st finger anywhere on screen -> floating direction & pitch stick
@@ -191,6 +196,15 @@ export class InputController {
       if (!this.pointerActive || e.pointerId !== this.pointerId) return;
       this.lastX = e.clientX;
       this.lastY = e.clientY;
+      // Air tricks v2: for a moment after takeoff the anchor follows the thumb, so the tail of the jump swipe
+      // (or of a carve into the lip) can't commit a flip or spin by accident
+      if (performance.now() < this.reanchorUntil) {
+        this.anchorX = e.clientX;
+        this.anchorY = e.clientY;
+        this.touchSteer = 0;
+        this.touchPitch = 0;
+        return;
+      }
       const dx = e.clientX - this.anchorX;
       const dy = e.clientY - this.anchorY;
 
@@ -277,7 +291,11 @@ export class InputController {
    * reads as neutral and a trick needs a fresh push. Keys are unaffected (the sim requires a pass through neutral).
    */
   reanchorStick() {
+    this.dbg.reanchors++;
+    this.dbg.lastReanchorAt = performance.now();
+    this.dbg.lastReanchorHeld = this.pointerActive;
     if (!this.pointerActive) return;
+    this.reanchorUntil = performance.now() + 80;
     this.anchorX = this.lastX;
     this.anchorY = this.lastY;
     this.touchSteer = 0;
