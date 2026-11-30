@@ -482,6 +482,10 @@ export class RivalPackView {
     g.carveIntensity = Math.min(1, Math.abs(g.steerSmooth));
     g.boosting = Boolean(r.boosting);
     g.wingPitch = Math.max(-1, Math.min(1, -(r.vy || 0) * 0.05));
+    // bots glance at the player when close (and not looking at the ground ahead in a crash)
+    const dS = (game.s || 0) - r.s, dU = (game.u || 0) - r.u;
+    g.lookAt = !downed && game.terrain && dS > -5 && dS * dS * 0.5 + dU * dU < 90
+      ? game.terrain.toDeckWorld(game.s, game.u, (game.h || 0) + 1.1) : null;
     // bots grab on big airs: a stable pick per bot from its vehicle's trick list
     const list = BOT_GRABS[veh] || BOT_GRABS.board;
     g.grabbing = inAir && h > 1.6 && (r.vy || 0) < 4;
@@ -502,7 +506,7 @@ export class RivalPackView {
       terrain: null, s: 0, u: 0, h: 0, mode: 'ground', vehicle: 'board', speed: 35, time: 0, vy: 0,
       crouchCharge: 0, carveIntensity: 0, steerSmooth: 0, boosting: false, apexActiveT: 0, wingPitch: 0, wingFlareBurstT: 0,
       uberInAir: false, grabbing: false, grabObj: null, railSwitchCount: 0, fakieYaw: 0, manualing: false, spinDeg: 0, flipDeg: 0,
-      swapFlashT: 0, wipeoutT: 0, railGrindName: '', getVehicleSpec: () => ({ color: '#ffffff' }),
+      swapFlashT: 0, wipeoutT: 0, railGrindName: '', lookAt: null, getVehicleSpec: () => ({ color: '#ffffff' }),
     };
   }
 

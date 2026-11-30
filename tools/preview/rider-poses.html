@@ -133,7 +133,9 @@ async function settle(game) {
 const labels = document.getElementById('labels');
 const report = [];
 for (let i = 0; i < shots.length; i++) {
-  const [state, view = 'side'] = shots[i];
+  const [state0, view = 'side'] = shots[i];
+  // <state>+<react clip>@<t>[m] : a reaction (polish layer) over a riding state, e.g. bike_ride+react_wave@0.5
+  const [state, reactSpec] = state0.split('+');
   // clip=<name>@<seconds> : force one clip (anim=2), e.g. clip=board_ollie@0.2
   let st = STATES[state] || {};
   let dbgClip = null;
@@ -147,6 +149,15 @@ for (let i = 0; i < shots.length; i++) {
   if (rig.animator) rig.animator.debug = dbgClip;
   rig.setLobbyMode(Boolean(st.lobby));
   await settle(game);
+  if (reactSpec && rig.animator) {
+    const [rname, rt0] = reactSpec.split('@');
+    const mirror = /m$/.test(rt0 || '');
+    const pol = rig.animator.polish;
+    pol.reacts.length = 0;
+    for (let k = 0; k < 200 && !pol.reacts.length; k++) { pol.play(rname, { mirror }); if (!pol.reacts.length) await frame(); }
+    const r = pol.reacts[pol.reacts.length - 1];
+    if (r) { r.t = parseFloat(rt0) - 1 / 60; rig.update(game, 1 / 60); }
+  }
   if (membraneOn && game.vehicle === 'wing') {
     ensureMembrane();
     rig.modular.vehicleSlot.visible = true;
@@ -168,7 +179,7 @@ for (let i = 0; i < shots.length; i++) {
   grid.visible = game.mode !== 'air' || game.h < 3;
   renderer.render(scene, cam);
   const d = document.createElement('div');
-  d.style.left = `${x}px`; d.style.top = `${H - y - cell}px`; d.textContent = `${state.replace(/^clip=/, '')} · ${view}`;
+  d.style.left = `${x}px`; d.style.top = `${H - y - cell}px`; d.textContent = `${state0.replace(/^clip=/, '')} · ${view}`;
   labels.appendChild(d);
   report.push({ state, view, toy: Boolean(rig.toy?.ready), vehicleGlb: rig.modular.hasLoaded('vehicle') });
 }

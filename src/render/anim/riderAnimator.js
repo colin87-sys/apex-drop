@@ -23,6 +23,7 @@ import { ikFootToMount, ikHandToMount, qaxis, qmul } from './ik.js';
 import { VEHICLE_RIGS } from './vehicleRigs.js';
 import { loadVehicleRigGeometry, VehicleRig } from './vehicleRig.js';
 import { personalityFor } from './personality.js';
+import { RiderPolish } from './polish.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const damp = (cur, target, k, dt) => cur + (target - cur) * (1 - Math.exp(-k * dt));
@@ -138,6 +139,8 @@ export class RiderAnimator {
     this.personality = personalityFor(rig.outfit);
     this._outfitKey = null;
     this.debug = null;           // { clip, t } (pose sheet harness): force one clip
+    this.polish = new RiderPolish(this); // reactions, look-at, breathing, bumps, wind, idle
+    this.goofyMirror = false;
     this.active = false;         // true once a pack drives the joints
     this.joints = Object.fromEntries(TOY_BONES.map((b) => [b, rig[TOY_JOINT_PROPS[b]]]));
   }
@@ -191,6 +194,7 @@ export class RiderAnimator {
     const set = CLIP_SETS[v];
     if (v === 'board' || v === 'ski' || v === 'bike') this._vehicleRig(v);
     packIfReady('char');
+    packIfReady('react');
 
     const flying = v === 'wing' && game.mode === 'air' && !rig.lobbyMode;
     if (!pack || !set || (v === 'wing' && !pack.clips.has('wing_glide'))) {
@@ -209,7 +213,16 @@ export class RiderAnimator {
     const P = this.out, L = this.layout;
     const inp = this._input(game, dt);
 
+    this.goofyMirror = Boolean(set.mirror && this.personality.stance === 'goofy');
     // ---- events (sim events for the player, state changes for everyone) ----
+    if (this.events.length && !this.debug) {
+      const evs = this.events;
+      const names = new Set(evs.map((e) => e.type || e.name || e));
+      this.polish.events(names, (t) => evs.find((e) => (e.type || e.name) === t), inp, game);
+      if (names.has('raceFinish')) { this.celebrate(false); this._finishFull = true; }
+    }
+    // after the finish line, once stopped: the full signature celebration
+    if (this._finishFull && inp.speed < 2 && inp.mode === 'ground') { this._finishFull = false; this.celebrate(v !== 'bike'); }
     this._events(inp, pack, set);
 
     // ---- layer 0: base ----
@@ -254,6 +267,9 @@ export class RiderAnimator {
       else if (c) { sampleClip(c, this.debug.t, this.tmpChar || (this.tmpChar = new Pose(c.layout))); this._copyRider(this.tmpChar, P); }
     }
 
+    // ---- polish: additive reactions, life (breathing, bumps, wind, idle), look-at ----
+    if (!this.debug) this.polish.apply(inp, game, dt);
+
     // ---- layer 2: procedural vehicle motion ----
     this._procedural(inp, dt, set);
 
@@ -264,9 +280,10 @@ export class RiderAnimator {
       ikFootToMount(P, 'R', set.feet.R, lock, v);
     }
     if (set.hands && !this.debug) {
+      // a reaction may free one hand from the grips; the other stays on
       const lock = this._handLock(inp);
-      ikHandToMount(P, 'L', set.hands.L, lock);
-      ikHandToMount(P, 'R', set.hands.R, lock);
+      ikHandToMount(P, 'L', set.hands.L, clamp(lock - this.polish.freeW('L'), 0, 1));
+      ikHandToMount(P, 'R', set.hands.R, clamp(lock - this.polish.freeW('R'), 0, 1));
     }
 
     // ---- layer 4: springs ----
@@ -304,6 +321,7 @@ export class RiderAnimator {
     this.upper = null;
     this.w = {};
     this.prev.mode = null;
+    this.polish?.reset();
   }
 
   _input(game, dt) {

@@ -10,13 +10,14 @@ import { ANKLE_HEIGHT } from '../src/render/anim/vehicleRigs.js';
 import { CLIP_SETS } from '../src/render/anim/riderAnimator.js';
 import { PERSONALITY } from '../src/render/anim/personality.js';
 import { TOY_THEMES } from '../src/render/toy/catalog.js';
+import { TAUNTS } from '../src/render/anim/polish.js';
 
 const load = (name) => {
   const index = JSON.parse(fs.readFileSync(`public/assets/anim/anim_${name}.json`, 'utf8'));
   const bin = fs.readFileSync(`public/assets/anim/anim_${name}.bin`);
   return decodePack(index, new Int16Array(bin.buffer, bin.byteOffset, bin.byteLength / 2));
 };
-const packs = Object.fromEntries(['board', 'ski', 'bike', 'wing', 'char'].map((n) => [n, load(n)]));
+const packs = Object.fromEntries(['board', 'ski', 'bike', 'wing', 'char', 'react'].map((n) => [n, load(n)]));
 
 test('every vehicle has its own clip set at the planned size (no shared clips)', () => {
   const want = { board: 30, ski: 26, bike: 26, wing: 20 };
@@ -147,4 +148,23 @@ test('wingsuit membrane is skinned to the gloves, ankles and body only, weights 
   }
   for (const b of ['handL', 'handR', 'footL', 'footR']) assert.ok(used.has(b), `membrane reaches ${b}`);
   for (const b of used) assert.ok(!['head', 'acc0', 'acc1', 'root'].includes(b), `membrane must not follow ${b}`);
+});
+
+test('reactions: start and end on their reference pose (additive, no pop), a taunt per character, hands tagged', () => {
+  const pk = packs.react;
+  assert.ok(pk.clips.size >= 18, `${pk.clips.size} reaction clips`);
+  const A = new Pose(pk.layout), B = new Pose(pk.layout);
+  for (const [name, c] of pk.clips) {
+    sampleClip(c, 0, A);
+    sampleClip(c, c.duration, B);
+    let worst = 0;
+    for (let i = 0; i < pk.layout.nb; i++) {
+      const d = Math.abs(A.q[i * 4] * B.q[i * 4] + A.q[i * 4 + 1] * B.q[i * 4 + 1] + A.q[i * 4 + 2] * B.q[i * 4 + 2] + A.q[i * 4 + 3] * B.q[i * 4 + 3]);
+      worst = Math.max(worst, 2 * Math.acos(Math.min(1, d)));
+    }
+    assert.ok(worst < 0.01, `${name} ends ${(worst * 57.3).toFixed(2)} deg off its first frame`);
+    assert.ok(c.duration <= 1.2, `${name} is short (${c.duration}s)`);
+    for (const t of c.tags || []) if (t.startsWith('free:')) assert.match(t, /^free:(L|R|LR)$/);
+  }
+  for (const theme of Object.keys(TOY_THEMES)) assert.ok(pk.clips.has(TAUNTS[theme]), `${theme} taunt ${TAUNTS[theme]}`);
 });

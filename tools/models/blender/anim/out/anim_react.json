@@ -1,0 +1,236 @@
+{
+ "vehicle": "wing",
+ "fps": 24,
+ "clips": [
+  {
+   "name": "react_flinch",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react",
+    "free:L"
+   ],
+   "duration": 0.6666666666666666
+  },
+  {
+   "name": "react_lookback",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react"
+   ],
+   "duration": 1.0833333333333333
+  },
+  {
+   "name": "react_stumble",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react",
+    "free:LR"
+   ],
+   "duration": 0.875
+  },
+  {
+   "name": "react_shove",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react",
+    "free:L"
+   ],
+   "duration": 0.7083333333333334
+  },
+  {
+   "name": "react_brace",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react",
+    "free:LR"
+   ],
+   "duration": 0.625
+  },
+  {
+   "name": "react_boost",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react"
+   ],
+   "duration": 0.9583333333333334
+  },
+  {
+   "name": "react_fistpump",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react",
+    "free:R"
+   ],
+   "duration": 0.625
+  },
+  {
+   "name": "react_flex",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react",
+    "free:LR"
+   ],
+   "duration": 0.9583333333333334
+  },
+  {
+   "name": "react_nod",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react"
+   ],
+   "duration": 0.625
+  },
+  {
+   "name": "react_wave",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react",
+    "free:L"
+   ],
+   "duration": 1.125
+  },
+  {
+   "name": "react_salute",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react",
+    "free:R"
+   ],
+   "duration": 1.125
+  },
+  {
+   "name": "react_point",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react",
+    "free:L"
+   ],
+   "duration": 1.1666666666666667
+  },
+  {
+   "name": "react_bow",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react"
+   ],
+   "duration": 1.0833333333333333
+  },
+  {
+   "name": "react_claw",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react",
+    "free:L"
+   ],
+   "duration": 1.0
+  },
+  {
+   "name": "react_chomp",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react",
+    "free:LR"
+   ],
+   "duration": 0.9166666666666666
+  },
+  {
+   "name": "react_raise_roof",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react",
+    "free:LR"
+   ],
+   "duration": 0.9583333333333334
+  },
+  {
+   "name": "react_beat_chest",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react",
+    "free:LR"
+   ],
+   "duration": 0.9166666666666666
+  },
+  {
+   "name": "react_peace",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "react",
+    "free:L"
+   ],
+   "duration": 1.125
+  }
+ ]
+}

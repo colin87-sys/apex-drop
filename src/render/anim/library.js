@@ -44,7 +44,7 @@ export function decodePack(index, int16) {
   return { index, layout: L, clips };
 }
 
-/** Load a pack by name ('board', 'ski', 'bike', 'wing', 'char'). Cached; resolves to the decoded pack. */
+/** Load a pack by name ('board', 'ski', 'bike', 'wing', 'char', 'react'). Cached; resolves to the decoded pack. */
 export function loadPack(name, base = ANIM_BASE_PATH) {
   if (_packs.has(name)) return _packs.get(name);
   const p = Promise.all([

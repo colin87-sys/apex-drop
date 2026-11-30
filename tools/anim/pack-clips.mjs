@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Pack the Blender-baked clip glbs into compact runtime packs (rider animation plan, section 5.4 step 4).
 //
-//   node tools/anim/pack-clips.mjs [board ski bike wing char]
+//   node tools/anim/pack-clips.mjs [board ski bike wing char react]
 //
 // in:  tools/models/blender/anim/out/anim_<pack>.glb (+ .json clip metadata), written by bake.py
 // out: public/assets/anim/anim_<pack>.bin + anim_<pack>.json
@@ -21,7 +21,7 @@ import { VEHICLE_RIGS, vehicleRestWorld } from '../../src/render/anim/vehicleRig
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SRC = path.join(root, 'tools/models/blender/anim/out');
 const DST = path.join(root, 'public/assets/anim');
-const PACKS = process.argv.slice(2).length ? process.argv.slice(2) : ['board', 'ski', 'bike', 'wing', 'char'];
+const PACKS = process.argv.slice(2).length ? process.argv.slice(2) : ['board', 'ski', 'bike', 'wing', 'char', 'react'];
 export const POS_SCALE = 2000; // int16 units per metre (0.5 mm)
 
 function readGLB(file) {

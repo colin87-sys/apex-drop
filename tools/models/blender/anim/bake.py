@@ -1,7 +1,7 @@
 """Bake a vehicle's clips into Blender and export them as one armature-only glb (like BFCM's clips.glb).
 
   PY=/tmp/claude-0/bpyenv/bin/python           # or ~/.apex-bpy/bin/python (tools/models/blender/setup.sh)
-  $PY tools/models/blender/anim/bake.py board   # board | ski | bike | wing | char | all
+  $PY tools/models/blender/anim/bake.py board   # board | ski | bike | wing | char | react | all
   node tools/anim/pack-clips.mjs                # glb -> runtime packs in public/assets/anim/
 
 Writes tools/models/blender/anim/out/anim_<vehicle>.glb and anim_<vehicle>.blend (open it to scrub or tweak:
@@ -201,7 +201,7 @@ if __name__ == '__main__':
     args = [a for a in sys.argv[1:] if not a.startswith('-')]
     which = args or ['board']
     if which == ['all']:
-        which = ['board', 'ski', 'bike', 'wing', 'char']
+        which = ['board', 'ski', 'bike', 'wing', 'char', 'react']
     for v in which:
         bake(v)
     sys.stdout.flush()
