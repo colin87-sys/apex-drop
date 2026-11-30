@@ -39,17 +39,17 @@ export const ACTS_PHASE1 = {
   // a chain so it never merges into the next biome's arrival calm.
   alpine: [
     [['Calm', 4.2], ['Rhythm', 3.5], ['Build', 5], ['Chain', 3.2]],
-    [['Calm', 4.2], ['Line', 8.5], ['Chain', 3.2]],
-    [['Calm', 4.2], ['Fork', 2.4], ['Swing', 2.4], ['Build', 5], ['Chain', 1.9]],
+    [['Calm', 4.2], ['Park', 8.5], ['Chain', 3.2]],
+    [['Calm', 4.2], ['Fork', 2.4], ['Bowl', 2.6], ['Build', 5], ['Chain', 1.7]],
   ],
   canyon: [
-    [['Calm', 3.1], ['Swing', 2.6], ['Build', 4.4], ['Chain', 2.3]],
-    [['Calm', 3.1], ['Rhythm', 2.4], ['Choice', 4.2], ['Chain', 2.7]],
+    [['Calm', 3.1], ['Bowl', 2.6], ['Build', 4.4], ['Chain', 2.3]],
+    [['Calm', 3.1], ['Rhythm', 1.6], ['Park', 5.6], ['Chain', 2.1]],
     [['Calm', 3.1], ['Fork', 2.2], ['Swing', 2], ['Build', 5.1]],
   ],
   chasm: [[['Rift', 12.7]]],
   sunset: [
-    [['Calm', 3.1], ['Swing', 2.4], ['Build', 4.4], ['Chain', 1.8]],
+    [['Calm', 3.1], ['Bowl', 2.4], ['Build', 4.4], ['Chain', 1.8]],
     [['Calm', 3.1], ['Rhythm', 1.6], ['Stadium', 7]],
     [['Calm', 3.1], ['Fork', 2.2], ['Swing', 1.8], ['Build', 4.6]],
   ],

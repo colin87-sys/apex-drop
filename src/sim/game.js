@@ -853,7 +853,16 @@ export class ApexGame {
     // 3b. Terrain launch: over a knuckle or crest the ground falls away faster than gravity can
     // hold the rider down (v² · curvature < -g), so they leave the ground with no pop at all
     if (!this.onKicker && this.speed * this.speed * this.terrain.curvature(this.s) < -GRAVITY * 1.3) {
-      this._launchAir(0, false, 'KNUCKLE', false, this.course.jumpAt?.(this.s) || null);
+      // Only riders on a table's own line get its landing graded; the line beside it rolls over
+      // the same knuckle as a plain step-down drop, and a bowl lip is a free launch
+      const jAt = this.course.jumpAt?.(this.s) || null;
+      const onTable = jAt && Math.abs(this.u - jAt.u) < 5.5 ? jAt : null;
+      const bowl = (this.course.bowls || []).some((b) => this.s >= b.lipS - 2 && this.s <= b.landS + 2);
+      this._launchAir(0, false, bowl ? 'BOWL' : 'KNUCKLE', false, onTable);
+      if (bowl) {
+        this._addComboPoints(300, 'BOWL LAUNCH!', 1);
+        this.emit('bowlLaunch', { s: this.s });
+      }
       this.emit('terrainLaunch', { s: this.s });
       return;
     }
@@ -1338,11 +1347,14 @@ export class ApexGame {
   /** Speed-solved kicker launch (PLAN 6.4): the lip gives the vy that lands on the designed
    *  touchdown at this speed, clamped to the jump's speed band, with each vehicle's flavour. */
   _solveKickerVy(jump, veh, isPerfect) {
-    const v = clamp(this.speed, jump.band[0], jump.band[1]);
+    // Below the band (an off-biome vehicle, say a board in the dirt canyon) the kicker still
+    // carries you to the landing, with a floatier, higher arc, down to half the band floor
+    const v = clamp(this.speed, jump.band[0] * 0.5, jump.band[1]);
     const u = this.u;
     const t = this.terrain;
     const y0 = t.deckY(this.s, u) + this.h;
     let vy = solveLaunchVy((s) => t.groundY(s, u), this.s, y0, t.baseYSlope(this.s), v, jump.targetS);
+    if (jump.vyRange) vy = Math.min(vy, jump.vyRange[1] * 2.0);
     // Board and wing pop a touch deeper, bike and ski a touch flatter: same sweet zone
     vy *= 1 + (veh.kickerMul - 1) * 0.2;
     if (isPerfect) vy *= 1.02;

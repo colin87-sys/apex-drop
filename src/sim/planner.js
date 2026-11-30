@@ -195,7 +195,7 @@ function emptyLists() {
   return {
     features: [], miniKickers: [], pads: [], slalomGates: [], skyEvents: [], obstacles: [], pickups: [],
     chasmLaunchers: [], zoneGates: [], forks: [], lulls: [], arches: [], speedChecks: [], jumps: [],
-    anchors: [], segments: [], minDrops: [],
+    anchors: [], segments: [], minDrops: [], bowls: [],
   };
 }
 
@@ -381,6 +381,15 @@ class BiomeCtx {
 
   // ---------- profile helpers (always advance the cursor) ----------
   hold(len, off, flex = true) {
+    // Steepening onto a flex hold is eased so the join never forms a launch crest
+    const a = this.lastG();
+    if (flex && a.k && off < a.off - 0.004 && len > 1) {
+      const ease = Math.min(len, (a.off - off) / 0.005);
+      this.pb.ramp(ease, a, F(off));
+      if (len - ease > 0.01) this.pb.hold(len - ease, off, true);
+      this.cursor += len;
+      return;
+    }
     this.pb.hold(len, off, flex);
     this.cursor += len;
   }
@@ -443,7 +452,7 @@ class BiomeCtx {
     for (let i = 0; i < template.length; i++) {
       const [phrase, t] = template[i];
       const isLast = i === template.length - 1;
-      const target = isLast ? end : this.cursor + t * v * scale;
+      const target = isLast ? end : Math.min(end, this.cursor + t * v * scale);
       // Never let a phrase overrun the biome: if its minimum footprint no longer fits, it
       // becomes a rest (the profile must end exactly on the biome boundary)
       const need = this.minNeed(phrase);
@@ -467,6 +476,8 @@ class BiomeCtx {
     if (phrase === 'Build') return 1.8 * v + this.jumpLength(JUMP_SIZES.M) + 0.3 * v;
     if (phrase === 'Chain') return 42 + this.jumpLength(JUMP_SIZES.S) + 5;
     if (phrase === 'Choice') return 44 + this.jumpLength(JUMP_SIZES.M) + 5;
+    if (phrase === 'Park') return 44 + this.jumpLength(JUMP_SIZES.M) + 0.5 * v + this.jumpLength(JUMP_SIZES.L) + 5;
+    if (phrase === 'Bowl') return 30 + 80 + Math.max(70, 1.25 * v) + LAND_TRANSITION + 4;
     return 0;
   }
 
@@ -713,6 +724,76 @@ class BiomeCtx {
     if (this.cursor < target) this.hold(target - this.cursor, 0.03);
   }
 
+  /**
+   * Park: two lines side by side for the whole section, so a pack of riders always has a choice
+   * and nothing asks you to cross the run mid-line. The jump line (a table progression on one
+   * side) runs beside a jib line on the other (rails and boxes; crate rows, wallrides and
+   * rollers in the canyon). The lines sit 14+ m apart and never swap sides. Jib-line riders roll
+   * over the same knuckles as a step-down drop between pieces. The jump line ends in its chain.
+   */
+  pPark(target) {
+    const v = this.v();
+    const side = this.lastLineU ? Math.sign(this.lastLineU) : this.rng.sign();
+    const jU = side * 6;
+    const jibU = -side * 8.5;
+    const st = this.cursor;
+    const room = Math.min(target, this.end) - this.cursor;
+    const span = (sz) => this.jumpLength(JUMP_SIZES[sz]) - LAND_TRANSITION;
+    const sizes = room > 44 + span('S') + span('M') + span('L') + 1.4 * v + 60 ? ['S', 'M', 'L'] : ['M', 'L'];
+    const jumps = [];
+    for (let i = 0; i < sizes.length; i++) {
+      const spec = JUMP_SIZES[sizes[i]];
+      const runInLen = i === 0 ? 44 : this.rng.range(0.5, 0.7) * v;
+      if (this.end - this.cursor < runInLen + this.jumpLength(spec) + 10) break;
+      const runIn = this.cursor;
+      if (i === 0) this.approach(this.design.approach, runInLen);
+      else {
+        this.holdFixed(runInLen, this.design.approach);
+        this.segment('runin', runIn, this.cursor, 0.3);
+      }
+      jumps.push(this.jump(spec, sizes[i], jU, this.design.approach, {}));
+    }
+    if (!jumps.length) {
+      if (this.cursor < target) this.hold(target - this.cursor, 0.03);
+      return;
+    }
+    const last = jumps[jumps.length - 1];
+    this.lastLineU = jU;
+    this.afterLanding(last, target, true);
+    this.sideLane(st, jumps, jibU);
+    this.anchor('park', 'park', st, 0, this.cursor - st);
+    if (this.cursor < target) this.hold(target - this.cursor, 0.03);
+  }
+
+  /**
+   * The second line beside a run of tables: one window per stretch of flat ground beside them
+   * (never across a knuckle), each with a jib piece, or crates, a wallride or rollers in the
+   * canyon.
+   */
+  sideLane(st, jumps, jibU) {
+    const windows = [];
+    let ws = st + 10;
+    for (const j of jumps) {
+      windows.push([ws, j.knuckleS - 5]);
+      ws = j.landEnd + 6;
+    }
+    windows.push([ws, Math.min(this.end - 10, Math.max(ws + 30, this.cursor - 6))]);
+    for (const [a, b] of windows) {
+      if (b - a < 14) continue;
+      if (this.id === 'canyon') {
+        const pick = this.rng.pick(['smash', 'pipe', 'rollers']);
+        if (pick === 'smash' && b - a > 28) {
+          const n = Math.max(3, Math.min(5, Math.floor((b - a - 13) / 9) + 1));
+          this.out.features.push(this.feature('smash', a, jibU, { intensity: 0.45, count: n, alt: 'park' }));
+        } else if (pick === 'pipe' && b - a > 47) {
+          this.out.features.push(this.feature('pipe', a, jibU, { intensity: BEAT_INTENSITY.jib, alt: 'park' }));
+        } else this.flowHit('rollers', a, jibU, b - a);
+      } else {
+        this.jibLine(a, jibU, b, { maxPieces: 2, alt: 'park', side: Math.sign(jibU) });
+      }
+    }
+  }
+
   /** Choice: A-line kicker over a step-down vs B-line rollers and crates beside it. */
   pChoice(target) {
     const spec = JUMP_SIZES.M;
@@ -731,6 +812,43 @@ class BiomeCtx {
     }
     this.anchor('choice', 'choice', jump.rampS, 0, jump.landEnd - jump.rampS);
     this.afterLanding(jump, target, false);
+  }
+
+  /**
+   * Bowl: a dip across the whole run. Drop in down a steepening wall, pump through the bottom,
+   * ride up the far wall to a flat lip and the ground falls away under you: a natural launch
+   * (no kicker) onto a long step-down landing, with room to throw a flip. Every vehicle rides
+   * it; the bike pumps it best. The lip-to-landing angle (0.3) keeps air near a second at any
+   * band speed, and the landing is long enough for a boosted rider.
+   */
+  pBowl(target) {
+    const v = this.v();
+    const g0 = this.design.approach;
+    const s0 = this.cursor;
+    this.approach(g0, 30);
+    const dropS = this.cursor;
+    // Drop-in wall: steepens slowly enough that it never launches anyone at top speed
+    this.ramp(Math.max(30, (g0 + 0.58) / -0.0068 * -1), G(g0), G(-0.58));
+    this.ramp(24, G(-0.58), G(0.02)); // bottom and far wall (compression)
+    const lipS = this.cursor + 3;
+    this.holdFixed(3, 0.02); // the lip: flat for a beat
+    this.ramp(2.5, G(0.02), G(-0.3)); // the ground falls away: launch
+    const landLen = Math.max(70, 1.25 * v);
+    const landS = this.cursor;
+    this.holdFixed(landLen, -0.3);
+    this.blend(LAND_TRANSITION);
+    const rec = { id: this.id_(), s: dropS, dropS, lipS, landS, landEnd: landS + landLen, exitS: this.cursor, biomeId: this.id };
+    this.out.bowls.push(rec);
+    // Shards: one down the drop-in, three over the lip's arc, centred
+    this.flowLink(s0 + 6, 0, dropS + 10, 0);
+    for (const [dx, h] of [[10, 3.5], [22, 5.5], [34, 4.5]]) {
+      this.out.pickups.push({ id: this.id_(), kind: 'shard', s: lipS + 3 + dx, u: 0, h, collected: false });
+    }
+    this.segment('bowl', dropS, lipS, 0.4, { rise: [0.3, 0.55] });
+    this.segment('bowl-air', lipS, landS + landLen * 0.6, 0.78);
+    this.anchor('bowl', 'bowl', dropS, 0, this.cursor - dropS);
+    // The landing rolls into a feature like any jump's (centred: the bowl launches everyone)
+    this.afterLanding({ landEnd: rec.landEnd, targetS: landS + landLen * 0.45, u: 0 }, target, true);
   }
 
   /** Fork: the legacy three-lane fork, once per act at most. */
@@ -760,6 +878,7 @@ class BiomeCtx {
     const u = 0;
     const st = this.cursor;
     let last = null;
+    const built = [];
     for (let i = 0; i < sizes.length; i++) {
       const spec = JUMP_SIZES[sizes[i]];
       const xl = sizes[i] === 'XL';
@@ -778,9 +897,12 @@ class BiomeCtx {
         this.flowLink(ws + 10, 5 * this.rng.sign(), jump.rampS - 6, u);
       }
       last = jump;
+      built.push(jump);
     }
     this.anchor('stadium', 'setPiece', st, 0, this.cursor - st);
     if (last) this.afterLanding(last, target, true);
+    // The jib line runs beside the booters, so the stadium is a choice too
+    if (built.length) this.sideLane(st, built, this.rng.sign() * 10);
     if (this.cursor < target) this.hold(target - this.cursor, 0.03);
   }
 
@@ -846,8 +968,12 @@ class BiomeCtx {
   // ---------- modules ----------
   lineU() {
     // Alternate the jump line so consecutive acts don't always use the centre
+    // and never jump straight across the run: from one side the next line is the centre or the
+    // same side, so a rider coming off the last feature can always make it
     const options = [0, -6.5, 6.5];
-    const u = this.rng.pick(options.filter((x) => x !== this.lastLineU)) ?? 0;
+    const last = this.lastLineU || 0;
+    const ok = options.filter((x) => x !== this.lastLineU && Math.abs(x - last) <= 7);
+    const u = this.rng.pick(ok.length ? ok : [0]);
     this.lastLineU = u;
     return u;
   }
@@ -981,8 +1107,11 @@ class BiomeCtx {
     const shapes = this.id === 'alpine'
       ? ['straight', 'straight', 'arc', 'arc', 's', 'dfd', 'rainbow', 'kink']
       : ['straight', 'arc', 'arc', 'dfd', 'rainbow'];
-    const shape = extra.shape || r.pick(shapes);
-    const lens = { straight: [12, 44], kink: [22, 36], arc: [18, 34], s: [26, 40], dfd: [24, 36], rainbow: [14, 22] }[shape];
+    const LENS = { straight: [12, 44], kink: [22, 36], arc: [18, 34], s: [26, 40], dfd: [24, 36], rainbow: [14, 22] };
+    let shape = extra.shape || r.pick(shapes);
+    // A shape whose shortest build doesn't fit the room becomes a short straight bar or box
+    if (extra.maxLen && LENS[shape][0] > extra.maxLen) shape = 'straight';
+    const lens = LENS[shape];
     let length = Math.round(r.range(lens[0], Math.min(lens[1], extra.maxLen || 99)));
     length = Math.max(lens[0], length);
     const box = shape === 'straight' && r.chance(0.45);
@@ -1019,6 +1148,7 @@ class BiomeCtx {
       const first = n === 0 ? opts.first || {} : {};
       const feat = this.railPiece(x, lineU, {
         maxLen: Math.min(first.maxLen || 99, room - 2), line: true, lineStart: n === 0, ...(opts.chained ? { chained: true } : {}),
+        ...(opts.alt ? { alt: opts.alt } : {}),
       });
       n++;
       x = feat.sEnd;
@@ -1027,6 +1157,8 @@ class BiomeCtx {
       const transfer = r.chance(0.55);
       const gap = transfer ? r.range(10, 18) : r.range(0.45, 0.6) * v;
       lineU = Math.max(-11, Math.min(11, endU + (transfer ? r.range(-3, 3) : r.range(-1.5, 1.5))));
+      // A side lane keeps to its side of the run (|u| 7.5-11)
+      if (opts.side) lineU = opts.side * Math.max(7.5, Math.min(11, Math.abs(lineU) * Math.sign(lineU * opts.side || 1)));
       if (x + gap + 14 > until) break;
       x += gap;
     }

@@ -117,7 +117,8 @@ test('Only designed knuckles launch riders: no stray crests anywhere on the fall
     const p = new CoursePlanner(seed).plan(0);
     for (let s = p.s0; s < p.s1; s += 0.5) {
       if (p.profile.curvature(s) * 72 * 72 < -GRAVITY * 1.3) {
-        assert.ok(p.jumps.some((j) => s >= j.rampS && s <= j.exitS), `stray launch crest at s=${s} (seed ${seed})`);
+        const designed = p.jumps.some((j) => s >= j.rampS && s <= j.exitS) || p.bowls.some((b) => s >= b.lipS - 1 && s <= b.landS + 1);
+        assert.ok(designed, `stray launch crest at s=${s} (seed ${seed})`);
       }
     }
   }
@@ -163,13 +164,14 @@ test('Designed jumps land in the sweet spot anywhere in their speed band, and gr
 test('Pacing gates: calms, build-ups and peaks (plans/course-redesign section 5.4)', () => {
   for (const seed of GATE_SEEDS) {
     const r = analyze(seed, 2);
-    assert.ok(r.calmShare >= 0.2 && r.calmShare <= 0.36, `calm share ${r.calmShare} (seed ${seed})`);
+    assert.ok(r.calmShare >= 0.18 && r.calmShare <= 0.36, `calm share ${r.calmShare} (seed ${seed})`);
     assert.ok(r.longestCalm_s >= 3 && r.longestCalm_s <= 9, `longest calm ${r.longestCalm_s}s (seed ${seed})`);
     assert.ok(r.longestIntense_s <= 10, `longest intense ${r.longestIntense_s}s (seed ${seed})`);
     // Playtest round 2 ("calm, but not a lot to do"): calms are flow stretches with optional low
     // hits, so interactions come a little closer together than the original 1.2 s floor
     assert.ok(r.medianGap_s >= 0.9 && r.medianGap_s <= 2.0, `median gap ${r.medianGap_s}s (seed ${seed})`);
-    assert.ok(r.peaksPerMin >= 4 && r.peaksPerMin <= 9, `peaks ${r.peaksPerMin}/min (seed ${seed})`);
+    // Round 3 adds bowls and two-line park sections; a peak every ~6 s at most
+    assert.ok(r.peaksPerMin >= 4 && r.peaksPerMin <= 10, `peaks ${r.peaksPerMin}/min (seed ${seed})`);
   }
 });
 
@@ -300,6 +302,54 @@ test('The Rift: deploy when you choose, and the suit can really dive and climb',
   const vPeak = c.speed;
   for (let i = 0; i < 30; i++) c.step(TICK, { pitch: 1 });
   assert.ok(c.speed < vPeak, `holding the climb spends speed (${vLow.toFixed(0)} → ${vPeak.toFixed(0)} → ${c.speed.toFixed(0)})`);
+});
+
+test('Park sections run two lines side by side, and bowls launch every vehicle', () => {
+  let parks = 0;
+  let bowls = 0;
+  for (const seed of GATE_SEEDS.slice(0, 10)) {
+    for (let lap = 0; lap < 3; lap++) {
+      const p = new CoursePlanner(seed).plan(lap);
+      for (const seg of p.segments.filter((g) => g.kind === 'Park')) {
+        const jumps = p.jumps.filter((j) => j.rampS >= seg.s0 && j.rampS < seg.s1);
+        const side = p.features.filter((f) => f.alt === 'park' && f.s >= seg.s0 && f.s < seg.s1 + 80);
+        if (!jumps.length || !side.length) continue;
+        parks++;
+        for (const f of side) {
+          assert.ok(Math.sign(f.u) !== Math.sign(jumps[0].u), `jib line stays on the other side (seed ${seed})`);
+          assert.ok(Math.abs(f.u - jumps[0].u) >= 12, 'the two lines are well apart');
+          for (const j of jumps) {
+            const overlap = f.s < j.landEnd && (f.sEnd || f.s) > j.knuckleS;
+            assert.ok(!overlap, `no jib piece spans a knuckle (seed ${seed}, s ${f.s.toFixed(0)})`);
+          }
+        }
+      }
+      bowls += p.bowls.length;
+    }
+  }
+  assert.ok(parks >= 5, `two-line park sections appear (${parks})`);
+  assert.ok(bowls >= 5, `bowls appear (${bowls})`);
+  // Every ground vehicle rides a bowl out and lands it
+  const p = new CoursePlanner(1337).plan(0);
+  const b = p.bowls[0];
+  for (const veh of ['board', 'ski', 'bike']) {
+    const g = new ApexGame({ seed: 1337, vehicle: veh });
+    g.s = b.dropS - 20;
+    g.u = 0;
+    g.speed = 55;
+    g.course.update(g.s);
+    let launched = false;
+    let wipe = false;
+    for (let i = 0; i < 60 * 5 && g.s < b.exitS; i++) {
+      g.step(TICK, {});
+      for (const e of g.consumeEvents()) {
+        if (e.type === 'bowlLaunch') launched = true;
+        if (e.type === 'wipeout') wipe = true;
+      }
+    }
+    assert.ok(launched, `${veh} launches out of the bowl`);
+    assert.ok(!wipe && g.mode === 'ground', `${veh} lands the bowl`);
+  }
 });
 
 test('Chains: a landing rolls into its jib, and jib lines link piece to piece', async () => {

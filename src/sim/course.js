@@ -30,6 +30,7 @@ export const STREAMED = {
   arches: (x) => x.s1,
   speedChecks: (x) => x.sEnd,
   jumps: (x) => x.exitS,
+  bowls: (x) => x.exitS,
   segments: (x) => x.s1,
   anchors: (x) => x.s + x.length,
 };
