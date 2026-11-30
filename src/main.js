@@ -1031,7 +1031,7 @@ window.__apexDrop = {
   },
   jumpToBiome: (biomeIdx) => {
     tracks.clear();
-    game.s = biomeIdx * TRACK.biomeLength + 18;
+    game.s = game.terrain.layout.biomeStart(0, biomeIdx) + 18;
     game.u = 0;
     game.h = 0;
     game.mode = 'ground';

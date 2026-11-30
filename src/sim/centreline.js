@@ -31,7 +31,7 @@ const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
  * Build one lap's centreline. `blocked` is a list of [s0, s1] where the run must be straight.
  * Returns { s0, step, x: Float64Array, slope: Float64Array, bends }.
  */
-export function buildCentreline(seed, lap, lapS0, lapLen, blocked) {
+export function buildCentreline(seed, lap, lapS0, lapLen, blocked, layout = null) {
   const rng = rngFor(seed, lap, 4711);
   const BL = TRACK.biomeLength;
   const bends = [];
@@ -47,7 +47,7 @@ export function buildCentreline(seed, lap, lapS0, lapLen, blocked) {
   // Each bend swings the heading out to its peak and back to straight (a turn and its exit),
   // so the run is straight at every bend boundary: jumps and windups are always ridden square
   while (s < end) {
-    const b = Math.min(BIOMES.length - 1, Math.floor((s - lapS0) / BL));
+    const b = layout ? layout.biomeAt(s).b : Math.min(BIOMES.length - 1, Math.floor((s - lapS0) / BL));
     const id = BIOMES[b].id;
     const ch = CHARACTER[id] || CHARACTER.alpine;
     const v = BIOME_DESIGN[id].designSpeed;

@@ -6,7 +6,6 @@
 // player and pruning behind exactly like the old generator, so every legacy consumer keeps
 // working. Mutable flags (triggered, collected, smashed) live on this window's own copies.
 
-import { LAP_LENGTH } from './planner.js';
 import { CoursePlanner } from './planner.js';
 
 export { COURSE_VERSION } from './grammar.js';
@@ -67,8 +66,8 @@ export class CourseGenerator {
   update(playerS) {
     const horizon = playerS + SPAWN_AHEAD;
     const behind = playerS - PRUNE_BEHIND;
-    const lap0 = Math.max(0, Math.floor(behind / LAP_LENGTH));
-    const lap1 = Math.max(0, Math.floor(horizon / LAP_LENGTH));
+    const lap0 = this.terrain.layout.lapOf(Math.max(0, behind));
+    const lap1 = this.terrain.layout.lapOf(Math.max(0, horizon));
     for (let lap = lap0; lap <= lap1; lap++) {
       if (this._doneLaps.has(lap)) continue;
       const w = this._lapWindow(lap);

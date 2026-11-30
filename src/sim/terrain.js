@@ -1,7 +1,7 @@
 // APEX DROP — Deterministic Procedural Endless Mountain Terrain & Biome Spine
 
 import { BIOMES, TRACK, ZONES } from './constants.js';
-import { CoursePlanner, LAP_LENGTH, RIFT_PHASE1, riftAt, riftLineAt, riftWall } from './planner.js';
+import { CoursePlanner, RIFT_PHASE1, riftAt, riftLineAt, riftWall } from './planner.js';
 import { sampleCentre } from './centreline.js';
 
 const _rift = [0, 0, 0];
@@ -18,13 +18,14 @@ export class MountainTerrain {
     this.p3 = ((seed * 53) % 628) / 100;
     // The lap planner owns the fall line (profile), landforms and the Rift corridor
     this.planner = new CoursePlanner(seed, { boss: this.boss });
+    this.layout = this.planner.layout;
     this._lap = -1;
     this._plan = null;
   }
 
   /** Lap plan covering `s` (cached; allocation-free on the hot path). */
   planAt(s) {
-    const lap = s < 0 ? 0 : Math.floor(s / LAP_LENGTH);
+    const lap = s < 0 ? 0 : this.layout.lapOf(s);
     if (lap !== this._lap) {
       this._lap = lap;
       this._plan = this.planner.plan(lap);
@@ -105,7 +106,7 @@ export class MountainTerrain {
   /** Planned anchors for the visual layer (set pieces, hero jumps, the Rift) near s. */
   anchorsNear(s0, s1) {
     const out = [];
-    for (let lap = Math.max(0, Math.floor(s0 / LAP_LENGTH)); lap * LAP_LENGTH <= s1; lap++) {
+    for (let lap = this.layout.lapOf(s0); this.layout.lapStart(lap) <= s1; lap++) {
       for (const a of this.planner.plan(lap).anchors) if (a.s + a.length >= s0 && a.s <= s1) out.push(a);
     }
     return out;
@@ -114,12 +115,11 @@ export class MountainTerrain {
   /** Biome index (0..3) and smooth blend factor into next biome */
   getBiomeInfo(s) {
     const safeS = Math.max(0, s);
-    const len = TRACK.biomeLength;
-    const totalCycle = len * BIOMES.length;
-    const tier = Math.floor(safeS / totalCycle) + 1;
-    const posInCycle = safeS % totalCycle;
-    const idx = Math.floor(posInCycle / len) % BIOMES.length;
-    const localS = posInCycle - idx * len;
+    const at = this.layout.biomeAt(safeS, this._bAt || (this._bAt = {}));
+    const len = at.len;
+    const idx = at.b;
+    const localS = at.localS;
+    const tier = at.lap + 1;
     const nextIdx = (idx + 1) % BIOMES.length;
     const transitionSpan = TRACK.biomeTransition || 55; // smooth visual transition into next biome
     const blend =
@@ -132,6 +132,7 @@ export class MountainTerrain {
       biomeIndex: idx,
       nextIndex: nextIdx,
       localS,
+      length: len,
       remaining: len - localS,
       blend,
       tier,
@@ -139,12 +140,23 @@ export class MountainTerrain {
     };
   }
 
+  /** World s of a position in uniform-biome coordinates (u = biome * biomeLength + offset) on a lap. */
+  _uniformToS(lap, u) {
+    const BLn = TRACK.biomeLength;
+    const b = Math.floor(u / BLn);
+    if (b >= BIOMES.length) return this.layout.lapStart(lap + 1);
+    const off = u - b * BLn;
+    return this.layout.biomeStart(lap, b) + (off >= BLn ? this.layout.biomeLen(lap, b) : off);
+  }
+
   /** Structured Sport Zone info (Exclusive Sport Leg vs Open Freeride) at distance `s` */
   getZoneInfo(s) {
     const safeS = Math.max(0, s);
-    const totalCycle = TRACK.biomeLength * BIOMES.length;
-    const cycle = Math.floor(safeS / totalCycle);
-    const posInCycle = safeS % totalCycle;
+    const BLn = TRACK.biomeLength;
+    const at = this.layout.biomeAt(safeS, this._zAt || (this._zAt = {}));
+    const cycle = at.lap;
+    // Zones are defined in uniform-biome coordinates; a boss biome's extra length belongs to its last zone
+    const posInCycle = at.b * BLn + Math.min(at.localS, BLn - 1e-6);
     let idx = 0;
     for (let i = 0; i < ZONES.length; i++) {
       if (posInCycle >= ZONES[i].startS && posInCycle < ZONES[i].endS) {
@@ -154,16 +166,16 @@ export class MountainTerrain {
     }
     const zone = ZONES[idx];
     const nextZone = ZONES[(idx + 1) % ZONES.length];
-    const remaining = zone.endS - posInCycle;
-    const worldStartS = cycle * totalCycle + zone.startS;
-    const worldEndS = cycle * totalCycle + zone.endS;
+    const worldStartS = this._uniformToS(cycle, zone.startS);
+    const endB = Math.ceil(zone.endS / BLn) - 1;
+    const worldEndS = zone.endS % BLn === 0 ? this.layout.biomeStart(cycle, endB) + this.layout.biomeLen(cycle, endB) : this._uniformToS(cycle, zone.endS);
     return {
       zone,
       nextZone,
       zoneIndex: idx,
       cycle,
-      localS: posInCycle - zone.startS,
-      remaining,
+      localS: safeS - worldStartS,
+      remaining: worldEndS - safeS,
       worldStartS,
       worldEndS,
       isExclusive: Boolean(zone.exclusive),

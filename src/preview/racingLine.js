@@ -34,8 +34,8 @@ export function homeVehicleAt(terrain, s) {
 /** Every lap plan touching [s0, s1]. */
 export function plansIn(terrain, s0, s1) {
   const out = [];
-  const l0 = Math.max(0, Math.floor(s0 / LAP_LENGTH));
-  const l1 = Math.max(0, Math.floor((s1 - 1e-6) / LAP_LENGTH));
+  const l0 = terrain.layout.lapOf(Math.max(0, s0));
+  const l1 = terrain.layout.lapOf(Math.max(0, s1 - 1e-6));
   for (let lap = l0; lap <= l1; lap++) out.push(terrain.planner.plan(lap));
   return out;
 }
@@ -193,7 +193,8 @@ export function sAtTime(line, time) {
 }
 
 /** Lap range helpers (lap numbers start at 1 for people; the planner counts from 0). */
-export function lapRange(lap) {
+export function lapRange(lap, terrain = null) {
+  if (terrain) return [terrain.layout.lapStart(lap - 1), terrain.layout.lapStart(lap)];
   return [(lap - 1) * LAP_LENGTH, lap * LAP_LENGTH];
 }
 

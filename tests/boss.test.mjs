@@ -100,3 +100,51 @@ test('boss: LEGEND pays points and a speed boost, PRO points only, ROOKIE nothin
   assert.equal(l.last.points, 5000);
   assert.ok(l.speed > p.speed + 3, `LEGEND lands faster (${l.speed.toFixed(1)} vs ${p.speed.toFixed(1)})`);
 });
+
+test('boss: each boss biome is longer by its jump, so the full act of features stays in front of it', () => {
+  const kinds = (p, t, b, boss) => {
+    const c = {};
+    for (const k of ['features', 'miniKickers', 'slalomGates', 'pads', 'bowls']) {
+      for (const f of p[k] || []) {
+        if (f.boss || t.layout.biomeAt(f.s ?? f.s0).b !== b) continue;
+        const key = k === 'features' ? f.type : k;
+        c[key] = (c[key] || 0) + 1;
+      }
+    }
+    return c;
+  };
+  for (const seed of [7, 1337]) {
+    const off = new MountainTerrain(seed, { boss: false });
+    const on = new MountainTerrain(seed, { boss: true });
+    for (let lap = 0; lap < 3; lap++) {
+      const po = off.planner.plan(lap);
+      const pb = on.planner.plan(lap);
+      for (const b of [0, 1, 3]) {
+        const a = kinds(po, off, b, false);
+        const c = kinds(pb, on, b, true);
+        // Same acts: every feature kind keeps its count (a chained piece hanging into the run-in may drop)
+        for (const k of Object.keys(a)) assert.ok((c[k] || 0) >= a[k] - 1, `seed ${seed} lap ${lap} biome ${b} ${k}: ${c[k] || 0} vs ${a[k]}`);
+      }
+      assert.ok(on.layout.lapLen(lap) > off.layout.lapLen(lap), 'boss laps are longer');
+    }
+  }
+});
+
+test('boss: nothing stands in a boss jump run-in, flight or landing', () => {
+  for (const seed of [1, 7, 42, 1337, 9001, 31337]) {
+    const t = new MountainTerrain(seed, { boss: true });
+    for (let lap = 0; lap < 3; lap++) {
+      const p = t.planner.plan(lap);
+      for (const bj of p.bossJumps) {
+        for (const k of ['features', 'miniKickers', 'obstacles', 'pads', 'slalomGates']) {
+          for (const f of p[k] || []) {
+            if (f.boss) continue;
+            const s0 = f.s ?? f.s0;
+            const s1 = f.sEnd ?? s0 + (f.length || 0);
+            assert.ok(s1 <= bj.windupS || s0 >= bj.lipS + bj.landEndX, `seed ${seed} #${bj.n}: ${k} ${f.type || ''} at ${s0.toFixed(0)}`);
+          }
+        }
+      }
+    }
+  }
+});

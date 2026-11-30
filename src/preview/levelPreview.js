@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { BIOMES, TRACK, VEHICLES } from '../sim/constants.js';
 import { MountainTerrain } from '../sim/terrain.js';
-import { LAP_LENGTH } from '../sim/planner.js';
+import { courseLayout } from '../sim/layout.js';
 import { SkyDome } from '../render/sky.js';
 import { MountainWorld } from '../render/world.js';
 import { RiderRig } from '../render/rider.js';
@@ -216,14 +216,18 @@ const view = {
 };
 const worldView = { s: 0, time: 0, course: null };
 
+function raceLen() {
+  return terrain.layout.lapStart(RACE_LAPS);
+}
+
 function range() {
-  if (state.lap === 'race') return [0, RACE_LAPS * LAP_LENGTH];
-  return [(state.lap - 1) * LAP_LENGTH, state.lap * LAP_LENGTH];
+  if (state.lap === 'race') return [0, raceLen()];
+  return [terrain.layout.lapStart(state.lap - 1), terrain.layout.lapStart(state.lap)];
 }
 
 function pacingPerMetre(seed) {
-  const r = analyzePacing(seed, RACE_LAPS);
-  const total = RACE_LAPS * LAP_LENGTH;
+  const r = analyzePacing(seed, RACE_LAPS, { boss: BOSS_BUILD });
+  const total = Math.ceil(courseLayout(BOSS_BUILD).lapStart(RACE_LAPS));
   const T = pacingTimeline(new MountainTerrain(seed, { boss: BOSS_BUILD }), total);
   const I = new Float32Array(total + 1);
   for (let s = 0; s <= total; s++) I[s] = r.curve[Math.min(r.curve.length - 1, Math.round(T[s] * r.hz))] || 0;
@@ -239,7 +243,7 @@ function markerTarget(m) {
 }
 
 function rebuildMarkers() {
-  const total = RACE_LAPS * LAP_LENGTH;
+  const total = raceLen();
   const doc = BOSS_BUILD ? builtBossDoc(terrain, bossDoc) : bossDoc;
   markers = collectMarkers({ terrain, s0: 0, s1: total, plans: plansIn(terrain, 0, total), data: { bossJumps: doc } });
   for (const m of markers) m.target = clamp(markerTarget(m), 0, total);
@@ -259,7 +263,7 @@ async function buildCourse(seed) {
   course = new PreviewCourse(terrain);
   view.course = course;
   worldView.course = course;
-  line = buildRacingLine(terrain, 0, RACE_LAPS * LAP_LENGTH);
+  line = buildRacingLine(terrain, 0, raceLen());
   pacing = pacingPerMetre(seed);
   if (!world) world = new MountainWorld(scene, terrain);
   else {
@@ -274,7 +278,7 @@ async function buildCourse(seed) {
   if (!overlays) overlays = new PreviewOverlays(scene, terrain);
   overlays.terrain = terrain;
   const phrases = [];
-  for (const p of plansIn(terrain, 0, RACE_LAPS * LAP_LENGTH)) for (const g of p.segments) if (/^[A-Z]/.test(g.kind)) phrases.push(g);
+  for (const p of plansIn(terrain, 0, raceLen())) for (const g of p.segments) if (/^[A-Z]/.test(g.kind)) phrases.push(g);
   phrases.sort((a, b) => a.s0 - b.s0);
   timeline.setData({ phrases, intensity: pacing.I });
   rebuildMarkers();
@@ -525,7 +529,7 @@ function fillJumpMenu() {
     }
     const o = document.createElement('option');
     o.value = m.id;
-    const lap = Math.floor(m.s / LAP_LENGTH) + 1;
+    const lap = terrain.layout.lapOf(m.s) + 1;
     o.textContent = `${state.lap === 'race' ? `L${lap} · ` : ''}${m.label} · ${fmtM(m.s - (state.lap === 'race' ? 0 : r0))}`;
     groups.get(m.source).appendChild(o);
   }
@@ -546,7 +550,7 @@ function updateInfo(dt) {
   const { phrase, beat } = phraseAt(terrain, s);
   sampleLine(line, s, _p);
   sampleLine(line, r0, _p2);
-  const lapNo = Math.floor(s / LAP_LENGTH) + 1;
+  const lapNo = terrain.layout.lapOf(s) + 1;
   const v = Math.round(view.speed * 3.6);
   const pace = pacing ? paceClass(pacing.I[Math.round(s)] || 0) : 'calm';
   let jumpLine = '';

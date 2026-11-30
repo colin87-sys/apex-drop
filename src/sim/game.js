@@ -103,7 +103,7 @@ export class ApexGame {
 
     // Race format: a finish line after RACE.cycles biome cycles (bots v2 default), or endless
     this.raceMode = (this.raceOpt || (this.bots === 2 ? 'finish' : 'endless')) === 'finish' ? 'finish' : 'endless';
-    this.finishS = this.raceMode === 'finish' ? RACE.cycles * TRACK.biomeLength * BIOMES.length : 0;
+    this.finishS = this.raceMode === 'finish' ? this.terrain.layout.lapStart(RACE.cycles) : 0;
     this.finished = false;
     this.finishT = null;
     this.runoutT = 0;

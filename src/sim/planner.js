@@ -12,6 +12,7 @@ import { buildCentreline } from './centreline.js';
 import { BIOMES, FEATURE_TYPES, TICK, TRACK, ZONES } from './constants.js';
 import { rngFor } from './rng.js';
 import { PieceBuilder, Profile } from './profile.js';
+import { courseLayout } from './layout.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy, descentDeg } from './air.js';
 import { ACTS_PHASE1, BEAT_INTENSITY, BIOME_DESIGN, BOUNDARY_GRADE, JUMP_SIZES } from './grammar.js';
 import {
@@ -26,10 +27,21 @@ const BL = TRACK.biomeLength;
 const EDGE_BLEND = 30; // metres of grade blend at each biome boundary
 const DEG = Math.PI / 180;
 
-function lapStartY(lap) {
-  let lapDrop = 0;
-  for (const b of BIOMES) lapDrop += BIOME_DESIGN[b.id].drop;
-  return lapDrop * lap;
+/**
+ * Elevation a biome drops: its design drop, plus more for a boss biome's extra length. The boss
+ * section is steeper than the biome's average (a -0.18 windup and a landing that falls the tower
+ * and the table), so it gets 1.25x the average grade over its length; that keeps the act's own
+ * grades where its design wants them, so the full act fits on every seed.
+ */
+const BOSS_DROP_K = 1.25;
+function biomeDrop(layout, lap, b) {
+  return BIOME_DESIGN[BIOMES[b].id].drop * (1 + BOSS_DROP_K * (layout.biomeLen(lap, b) / BL - 1));
+}
+
+function lapStartY(lap, layout) {
+  let y = 0;
+  for (let l = 0; l < lap; l++) for (let b = 0; b < BIOMES.length; b++) y += biomeDrop(layout, Math.min(l, 2), b);
+  return y;
 }
 
 /** Fixed grade {k:0} or flex-relative grade {k:1}. */
@@ -170,18 +182,19 @@ export class CoursePlanner {
   constructor(seed = 1337, opts = {}) {
     this.seed = seed >>> 0;
     this.boss = !!opts.boss;
+    this.layout = courseLayout(this.boss);
     this.cache = new Map();
   }
 
   lapOf(s) {
-    return Math.max(0, Math.floor(s / LAP_LENGTH));
+    return this.layout.lapOf(s);
   }
 
   /** Memoised lap plan. */
   plan(lap) {
     let p = this.cache.get(lap);
     if (!p) {
-      p = buildLap(this.seed, lap, this.boss);
+      p = buildLap(this.seed, lap, this.boss, this.layout);
       this.cache.set(lap, p);
       // Keep memory bounded on very long runs (plans are pure, so they can be rebuilt)
       if (this.cache.size > 4) {
@@ -217,9 +230,10 @@ const FALLBACK_ACT = [['Calm', 4.3], ['Rhythm', 3], ['Rest', 2], ['Swing', 3], [
 const BOSS_FALLBACK_ACT = [['Calm', 4.3], ['Rhythm', 2]];
 
 /** Realise one biome into its own entity lists (merged by the caller only if it fits). */
-function realiseBiome(seed, lap, b, biome, design, s0, template, actId, boss = false) {
+function realiseBiome(seed, lap, b, biome, design, s0, template, actId, boss = false, len = BL, drop = design.drop) {
   const own = emptyLists();
   const ctx = new BiomeCtx(seed, lap, b, biome, design, s0, own);
+  ctx.len = len;
   ctx.actId = actId;
   ctx.bossN = boss ? bossNumber(lap, b) : 0;
   try {
@@ -228,13 +242,14 @@ function realiseBiome(seed, lap, b, biome, design, s0, template, actId, boss = f
     if (actId === 'fallback' || (typeof process !== 'undefined' && process.env && process.env.PLANNER_DEBUG)) throw err;
     return { ctx: null, solved: null };
   }
-  const solved = ctx.pb.solve(s0, design.drop);
+  const solved = ctx.pb.solve(s0, drop);
   ctx.gFlex = solved.gFlex;
   return { ctx, solved };
 }
 
-function buildLap(seed, lap, boss = false) {
-  const lapS0 = lap * LAP_LENGTH;
+function buildLap(seed, lap, boss = false, layout = courseLayout(boss)) {
+  const lapS0 = layout.lapStart(lap);
+  const lapLen = layout.lapLen(lap);
   const out = emptyLists();
   const ks = [];
   const kg = [];
@@ -253,17 +268,19 @@ function buildLap(seed, lap, boss = false) {
   for (let b = 0; b < BIOMES.length; b++) {
     const biome = BIOMES[b];
     const design = BIOME_DESIGN[biome.id];
-    const s0 = lapS0 + b * BL;
+    const s0 = layout.biomeStart(lap, b);
+    const bLen = layout.biomeLen(lap, b);
+    const bDrop = biomeDrop(layout, Math.min(lap, 2), b);
     const variants = ACTS_PHASE1[biome.id];
     let vIdx = 0;
     if (variants.length > 1) vIdx = (perm[groundIdx++ % 3] + lap) % variants.length;
     // The very first act of a run opens on a fork, ~2.5 s in, so the run starts with a choice
     const template = lap === 0 && b === 0 ? INTRO_ACT : variants[vIdx];
-    let { ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, template, lap === 0 && b === 0 ? 'intro' : vIdx, boss);
+    let { ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, template, lap === 0 && b === 0 ? 'intro' : vIdx, boss, bLen, bDrop);
     if (!ctx || !solved.reachable) {
       // Safety net for any seed: an act that cannot fit its biome or its drop falls back to a
       // simple calm-and-rhythm act, which always fits (no fixed-grade jumps)
-      ({ ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, boss ? BOSS_FALLBACK_ACT : FALLBACK_ACT, 'fallback', boss));
+      ({ ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, boss ? BOSS_FALLBACK_ACT : FALLBACK_ACT, 'fallback', boss, bLen, bDrop));
     }
     for (const k of Object.keys(ctx.out)) out[k].push(...ctx.out[k]);
     out.minDrops.push({ id: biome.id, min: ctx.pb.minDrop(s0), reachable: solved.reachable, act: ctx.actId });
@@ -279,7 +296,9 @@ function buildLap(seed, lap, boss = false) {
   // Zone gates (same zone layer as before)
   for (let zi = 0; zi < ZONES.length; zi++) {
     const z = ZONES[zi];
-    let gateS = lapS0 + z.startS;
+    // Zones are laid out in uniform-biome coordinates: keep each in its biome, at the same offset
+    const zb = Math.min(BIOMES.length - 1, Math.floor(z.startS / BL));
+    let gateS = layout.biomeStart(lap, zb) + (z.startS - zb * BL);
     if (gateS < 60) continue;
     // Keep the gate clear of a boss jump's windup, kicker and landing (it would stand over them)
     for (const bj of out.bossJumps) if (gateS > bj.windupS - 90 && gateS < bj.exitS + 10) gateS = bj.exitS + 25;
@@ -289,7 +308,7 @@ function buildLap(seed, lap, boss = false) {
     });
   }
 
-  const profile = new Profile(ks, kg, lapStartY(lap));
+  const profile = new Profile(ks, kg, lapStartY(lap, layout));
   // Designed bends: straight through every jump's run-in and take-off (the landing may sweep
   // round, as slopestyle landings do), every windup, and the Rift's Exit
   const blocked = [];
@@ -298,11 +317,11 @@ function buildLap(seed, lap, boss = false) {
   for (const bj of out.bossJumps) blocked.push([bj.windupS - 20, bj.lipS + bj.landEndX]);
   if (rift) blocked.push([rift.s0 - 80, rift.s0 + 40]);
   blocked.sort((a, b) => a[0] - b[0]);
-  const centre = buildCentreline(seed, lap, lapS0, LAP_LENGTH, blocked);
+  const centre = buildCentreline(seed, lap, lapS0, lapLen, blocked, layout);
   for (const key of Object.keys(out)) {
     if (Array.isArray(out[key])) out[key].sort((a, b) => (a.s ?? a.s0) - (b.s ?? b.s0));
   }
-  return { lap, s0: lapS0, s1: lapS0 + LAP_LENGTH, profile, rift, centre, ...out };
+  return { lap, s0: lapS0, s1: lapS0 + lapLen, profile, rift, centre, ...out };
 }
 
 
@@ -468,11 +487,12 @@ class BiomeCtx {
   realiseAct(template, variantIdx) {
     const v = this.v();
     const bossLen = this.bossN ? this.bossFootprint() : 0;
-    const total = BL - 2 * EDGE_BLEND - bossLen;
+    const len = this.len || BL;
+    const total = len - 2 * EDGE_BLEND - bossLen;
     const secs = template.reduce((a, [, t]) => a + t, 0);
     const scale = total / (secs * v);
     this.blend(EDGE_BLEND);
-    const end = this.s0 + BL - EDGE_BLEND - bossLen;
+    const end = this.s0 + len - EDGE_BLEND - bossLen;
     this.end = end;
     for (let i = 0; i < template.length; i++) {
       const [phrase, t] = template[i];
@@ -492,12 +512,23 @@ class BiomeCtx {
     if (this.cursor < end) this.hold(end - this.cursor, 0);
     if (this.cursor > end + 1e-6) throw new Error(`planner: ${this.id} act overran its biome by ${(this.cursor - end).toFixed(1)} m`);
     if (this.bossN) {
-      this.end = this.s0 + BL - EDGE_BLEND;
+      // The boss run-in starts clean: a chained piece that hangs past the act's end is dropped
+      const cut = end - 4;
+      for (const k of ['features', 'miniKickers', 'obstacles', 'pads', 'slalomGates']) {
+        const L = this.out[k];
+        if (!L) continue;
+        for (let i = L.length - 1; i >= 0; i--) {
+          const f = L[i];
+          const e = f.sEnd ?? (f.s ?? f.s0) + (f.length || 0);
+          if (e > cut) L.splice(i, 1);
+        }
+      }
+      this.end = this.s0 + len - EDGE_BLEND;
       this.pBoss(this.end);
       this.segment('Boss', end, this.cursor, null);
     }
     this.blend(EDGE_BLEND);
-    this.anchor(`act${variantIdx}`, 'act', this.s0, 0, BL);
+    this.anchor(`act${variantIdx}`, 'act', this.s0, 0, len);
   }
 
   // ---------- boss jump (plans/boss-jumps) ----------

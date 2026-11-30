@@ -1517,7 +1517,7 @@ export class ApexHud {
     const bInfo = game.getBiomeInfo();
     this.el.biomeName.textContent = bInfo.biome.name;
     this.el.tierTag.textContent = `TIER ${bInfo.tier}`;
-    this.el.biomeBar.style.width = `${Math.min(100, (bInfo.localS / TRACK.biomeLength) * 100)}%`;
+    this.el.biomeBar.style.width = `${Math.min(100, (bInfo.localS / (bInfo.length || TRACK.biomeLength)) * 100)}%`;
 
     // Live 3-Feature Strategic Fork Radar
     if (radarVisible) {
