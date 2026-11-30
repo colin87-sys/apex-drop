@@ -1,53 +1,183 @@
-// Boss landmark: chairlift (called with `this` = the BossScenery, like a method)
+// Boss landmark: chairlift, jump 1 LIFT GAP (called with `this` = the BossScenery, like a method)
+import * as THREE from 'three';
+import { createBannerTexture } from '../../textures.js';
+import { bossPerchDeck } from '../../../sim/boss.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { FROST, featherFlag, frostFunnel, frostHorizon, frostKicker, snowGun } from '../frost.js';
 
-// ---------- landmarks ----------
+/** Frost Park dressing: a snow park kicker and orange netting down the run-in. */
+export const dress = {
+  scaffold(g, b) {
+    frostKicker.call(this, g, b, 'snow');
+  },
+  funnel(g, b) {
+    frostFunnel.call(this, g, b);
+  },
+};
+
+/** A box geometry at an offset with a vertex colour (for merged instanced pieces). */
+function part(w, h, d, x, y, z, color, geo = null) {
+  const g = (geo || new THREE.BoxGeometry(1, 1, 1)).clone();
+  g.scale(w, h, d);
+  g.translate(x, y, z);
+  const c = new THREE.Color(color);
+  const n = g.attributes.position.count;
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) c.toArray(col, i * 3);
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g.index ? g.toNonIndexed() : g;
+}
+
 /**
- * LIFT GAP: a full-size chairlift crossing under the jump. Lattice towers stand 16 m tall on
- * both sides of the run and the haul rope sags between them to 1 m above the lip mid-run, with
- * riders on the chairs. You see the towers over the kicker; on the kicker you see the line.
+ * LIFT GAP (lap 1, the promise). A chairlift crosses your line just past the lip and you go over
+ * it: the haul rope and the chairs are the centre hero, the seats HERO_CLEAR under the ROOKIE arc,
+ * so they read over the lip from the run-in and slide right under you in the air. The chairs creep
+ * along the rope all the time and swing as you pass over, their riders looking up. LEGEND lands on
+ * the lift station's snow-loaded roof in the landing, slides down it and drops off the eave. Far
+ * down the valley BIG FROST stands among the peaks.
  */
 export default function chairlift(g, b, L) {
-  // The haul rope sags to the hero height on the centreline: you skim the chairs' rope
+  const t = this.terrain;
   const hero = this._hero(b);
   const x = hero.x;
-  const tu = 32;
-  const low = hero.top + 3.6; // chairs hang 3.6 m under the rope: their seats are the hero top
-  const top = low + 26;
-  for (const u of [-tu, tu]) {
-    for (const du of [-1.1, 1.1]) this._post(g, L, x, u + du, top, 0.5, this.mats.steel);
-    // lattice rungs
-    for (let y = top - 2; y > -80; y -= 3) {
-      const p = L(x, u, y);
-      if (p.y < this.terrain.groundY(-p.z, u)) break;
-      this._put(g, this.box, this.mats.steel, p, 2.4, 0.18, 0.18);
-    }
-    this._put(g, this.box, this.mats.steel, L(x + 1.2, u, top + 0.3), 1.0, 0.7, 5.2);
-    this._put(g, this.box, this.mats.gold, L(x + 1.2, u, top + 1.0), 0.8, 0.5, 4.6);
-  }
+  const tu = 34; // towers this far either side of the line (brief: at least 30)
+  const low = hero.top + 3.6; // the chairs hang 3.6 m under the rope: their seats are the hero top
+  const top = low + 6;
   const rope = (u) => low + (top - low) * (u / tu) ** 2;
-  for (const dx of [-1.2, 3.6]) {
-    const n = 16;
+  const LINES = [-1.4, 4.2]; // up line, down line (x offsets along the course)
+  // Towers: a steel column, a crossarm carrying both lines, sheave trains, a ladder, the lift
+  // company's sign facing the run-in
+  const sign = new THREE.MeshBasicMaterial({ map: createBannerTexture('FROST PARK LIFTS', 'BIG FROST EXPRESS · 6 SEATER', '#2fd0ff') });
+  for (const side of [-1, 1]) {
+    const u = side * tu;
+    const head = L(x + 1.4, u, top + 1.2);
+    const gy = t.groundY(-head.z, u);
+    const h = head.y - gy;
+    this._put(g, this.cyl, FROST.steel, new THREE.Vector3(head.x, gy + h / 2, head.z), 1.6, h, 1.6);
+    this._put(g, this.cyl, FROST.liftYellow, new THREE.Vector3(head.x, gy + 1.2, head.z), 2.6, 2.4, 2.6);
+    this._put(g, this.box, FROST.steel, new THREE.Vector3(head.x, head.y + 0.2, head.z), 1.2, 0.9, 9.5);
+    for (const dx of LINES) {
+      const p = L(x + dx, u, top + 0.4);
+      this._put(g, this.box, this.mats.cable, p, 3.6, 0.6, 0.7);
+      this._put(g, this.box, FROST.liftYellow, new THREE.Vector3(p.x, p.y + 0.6, p.z), 3.8, 0.25, 0.9);
+    }
+    for (let y = gy + 3; y < head.y - 2; y += 1.2) this._put(g, this.box, FROST.slate, new THREE.Vector3(head.x - side * 0.95, y, head.z), 0.1, 0.1, 0.9);
+    const plate = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.8), sign);
+    plate.position.set(head.x, gy + h * 0.62, head.z + 0.85);
+    g.add(plate);
+  }
+  // Haul ropes
+  for (const dx of LINES) {
+    const n = 18;
     for (let i = 0; i < n; i++) {
       const u0 = -tu + (2 * tu * i) / n;
       const u1 = -tu + (2 * tu * (i + 1)) / n;
-      const a = L(x + dx, u0, rope(u0));
-      const c = L(x + dx, u1, rope(u1));
-      const seg = this._put(g, this.box, this.mats.cable, a.clone().add(c).multiplyScalar(0.5), a.distanceTo(c) + 0.05, 0.22, 0.22);
-      seg.rotation.z = Math.atan2(c.y - a.y, c.x - a.x);
+      this._beam(g, L(x + dx, u0, rope(u0)), L(x + dx, u1, rope(u1)), 0.24, 0.24, this.mats.cable);
     }
   }
-  const chair = (u, dx, rider) => {
-    const y = rope(u);
-    this._put(g, this.box, this.mats.cable, L(x + dx, u, y - 1.5), 0.12, 3, 0.12);
-    this._put(g, this.box, this.mats.chair, L(x + dx, u, y - 3.3), 2.6, 0.5, 1.1);
-    this._put(g, this.box, this.mats.chair, L(x + dx - 0.5, u, y - 2.6), 2.6, 1.3, 0.2);
-    if (rider) {
-      for (const du of [-0.6, 0.6]) {
-        this._put(g, this.box, this.mats.rider, L(x + dx + 0.1, u + du, y - 2.5), 0.55, 1.1, 0.5);
-        this._put(g, this.sphere, this.mats.helmet, L(x + dx + 0.1, u + du, y - 1.7), 0.55, 0.55, 0.55);
+  // Chairs and riders: one InstancedMesh each, moving along the rope (show moment below)
+  const chairGeo = mergeGeometries([
+    part(0.14, 3.2, 0.14, 0, -1.6, 0, 0x22262c),
+    part(1.1, 0.45, 5.4, 0, -3.4, 0, 0xffc21a),
+    part(0.22, 1.4, 5.4, -0.5, -2.7, 0, 0x2f3a4a),
+    part(0.9, 0.1, 5.6, 0.3, -1.9, 0, 0x22262c),
+  ]);
+  const riderGeo = mergeGeometries([-1.8, -0.6, 0.6, 1.8].flatMap((dz, i) => [
+    part(0.6, 1.0, 0.55, -0.1, -2.6, dz, [0x2a6fff, 0xff3b8d, 0x3fd65a, 0xffb02f][i]),
+    part(0.56, 0.56, 0.56, -0.1, -1.85, dz, 0xffffff, new THREE.SphereGeometry(0.5, 10, 8)),
+    part(0.6, 0.5, 0.55, 0.45, -3.2, dz, 0x1b1f24),
+  ]));
+  const vc = (m) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: m });
+  const SPACING = 9;
+  const per = Math.floor((2 * tu - 6) / SPACING);
+  const N = per * LINES.length;
+  const chairs = new THREE.InstancedMesh(chairGeo, vc(0.2), N);
+  const riders = new THREE.InstancedMesh(riderGeo, vc(0), N);
+  chairs.userData.dynamic = riders.userData.dynamic = true;
+  chairs.frustumCulled = riders.frustumCulled = false;
+  g.add(chairs, riders);
+  const o = new THREE.Object3D();
+  const swing = { a: 0 };
+  const place = (clock) => {
+    let k = 0;
+    for (let li = 0; li < LINES.length; li++) {
+      const dir = li === 0 ? 1 : -1;
+      for (let i = 0; i < per; i++, k++) {
+        const span = 2 * tu - 6;
+        const pu = (((i * SPACING + clock * 2.2) % span) + span) % span;
+        const u = dir * (pu - span / 2);
+        const p = L(x + LINES[li], u, rope(u));
+        o.position.copy(p);
+        o.rotation.set(Math.sin(clock * 1.7 + k * 1.3) * (0.03 + swing.a), dir > 0 ? 0 : Math.PI, 0, 'YXZ');
+        o.updateMatrix();
+        chairs.setMatrixAt(k, o.matrix);
+        // the riders lean back to look up at you as you go over
+        o.rotation.z += (dir > 0 ? 1 : -1) * swing.a * 0.8;
+        o.updateMatrix();
+        riders.setMatrixAt(k, k % 3 === 2 ? new THREE.Matrix4().makeScale(0, 0, 0) : o.matrix);
       }
     }
+    chairs.instanceMatrix.needsUpdate = true;
+    riders.instanceMatrix.needsUpdate = true;
   };
-  [-15, -8, -1, 6, 13].forEach((u, i) => chair(u, -1.2, i % 2 === 0));
-  [-12, -4, 4, 12].forEach((u, i) => chair(u, 3.6, i % 2 === 1));
+  place(0);
+  g.userData.fireX = x - 30;
+  g.userData.anim = (u, game, dt) => {
+    if (u.showT !== undefined && u.showT >= 0) {
+      swing.a = 0.45 * Math.min(1, u.showT * 3) * Math.exp(-u.showT * 0.7);
+      if (u.showT > 6) u.showT = -1;
+    } else swing.a *= 0.98;
+    place(u.clock || 0);
+  };
+  // The lift station in the landing: two side houses and a long snow-loaded roof that follows the
+  // slope, its top the perch deck (sim/boss.js bossPerchDeck). ROOKIE and PRO ride under it.
+  const deck = bossPerchDeck(b, t);
+  if (deck) {
+    const W = 34;
+    const at = (xx, u, y) => new THREE.Vector3(t.centerX(b.lipS + xx) + u, y, -(b.lipS + xx));
+    const yAt = (xx) => deck.y0 + ((deck.y1 - deck.y0) * (xx - deck.x0)) / (deck.x1 - deck.x0);
+    const a = at(deck.x0, 0, deck.y0 - 0.7);
+    const c = at(deck.x1, 0, deck.y1 - 0.7);
+    this._beam(g, a, c, W, 1.4, FROST.slate);
+    // Snow loaded along both edges (bright edges), a glowing near edge, icicles on the eave
+    for (const side of [-1, 1]) this._beam(g, at(deck.x0, side * (W / 2 - 0.6), deck.y0 + 0.25), at(deck.x1, side * (W / 2 - 0.6), deck.y1 + 0.25), 1.6, 0.7, FROST.snow);
+    this._beam(g, at(deck.x0 - 0.1, -W / 2, deck.y0 + 0.05), at(deck.x0 - 0.1, W / 2, deck.y0 + 0.05), 1.0, 0.5, FROST.iceGlow);
+    this._beam(g, at(deck.x1, -W / 2, deck.y1 - 0.2), at(deck.x1, W / 2, deck.y1 - 0.2), 1.2, 1.0, FROST.snow);
+    for (let u = -W / 2 + 1.5; u < W / 2; u += 2.6) {
+      const p = at(deck.x1 + 0.2, u, deck.y1 - 1.6 - (Math.abs(u * 7.3) % 1.2));
+      this._put(g, this.cone, FROST.ice, p, 0.5, 1.8, 0.5, Math.PI);
+    }
+    // Side houses (outside the landing), posts at the roof's edges, a bullwheel on one side
+    for (const side of [-1, 1]) {
+      const uw = side * (W / 2 + 4);
+      const xm = (deck.x0 + deck.x1) / 2;
+      const gy = t.groundY(b.lipS + xm, uw);
+      const hh = Math.min(yAt(deck.x0), yAt(deck.x1)) - 1.4 - gy;
+      const p = at(xm, uw, gy + hh / 2);
+      this._put(g, this.box, side > 0 ? FROST.hutRed : FROST.timber, p, 8, Math.max(2, hh), deck.x1 - deck.x0 - 2);
+      for (let xx = deck.x0 + 1; xx <= deck.x1 - 1; xx += (deck.x1 - deck.x0 - 2) / 3) {
+        const u = side * (W / 2 - 0.8);
+        const gyp = t.groundY(b.lipS + xx, u);
+        const yt = yAt(xx) - 1.4;
+        this._put(g, this.box, FROST.timberDark, at(xx, u, (gyp + yt) / 2), 0.8, Math.max(0.5, yt - gyp), 0.8);
+      }
+      if (side > 0) {
+        const wheel = this._put(g, this.torus, FROST.liftYellow, at(xm, uw, yAt(xm) + 3), 5, 5, 5);
+        wheel.rotation.x = Math.PI / 2;
+      }
+    }
+  }
+  // Run-in: snow guns and feather flags down both sides (nothing overhead)
+  let k = 0;
+  for (let s = b.windupS + 24; s < b.rampS - 6; s += 22, k++) {
+    for (const side of [-1, 1]) {
+      const u = side * (21 + (k % 2) * 3);
+      if ((k + (side > 0 ? 1 : 0)) % 2 === 0) snowGun.call(this, g, t.toWorld(s, u, 0), side);
+      else featherFlag.call(this, g, t.toWorld(s, u, 0), 7, k % 3 === 0 ? FROST.flagCyan : FROST.flagWhite);
+    }
+  }
+  // The promise: BIG FROST on the horizon, far down the valley. The ground there is about 310 m
+  // under the lip and the sight line over the lip from the top of the run-in about 97 m under
+  // it, so at 300 m tall his head and shoulders clear the lip (tools/boss sight check).
+  frostHorizon.call(this, g, b, { dist: 900, H: 300, u: -40 });
 }
