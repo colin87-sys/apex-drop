@@ -1033,6 +1033,24 @@ export class ApexGame {
     this.emit('airStart', { vy, perfectPop, source });
   }
 
+  /** Highest the wingsuit flies in the Rift at s (relative to the deck): below the rim, and under the ice arch. */
+  _riftCeiling(s, line) {
+    // never below the line itself (at the Out the line climbs back over the rim)
+    let c = Math.max(Math.min(-8, line.h + 26), line.h + 8);
+    const rift = this.terrain.riftAt(s);
+    const a = rift && rift.arch;
+    if (a) {
+      const under = a.bottom - 4;
+      const smooth = (x) => x * x * (3 - 2 * x);
+      let k = 0;
+      if (s >= a.s0 - 90 && s < a.s0 - 20) k = smooth((s - (a.s0 - 90)) / 70);
+      else if (s >= a.s0 - 20 && s <= a.s1) k = 1;
+      else if (s > a.s1 && s < a.s1 + 40) k = 1 - smooth((s - a.s1) / 40);
+      c = Math.min(c, c + (under - c) * k);
+    }
+    return Math.max(c, line.h + 3);
+  }
+
   _stepAir(dt, ds, steer, pitch, holdingGrab, input, veh) {
     this.airT += dt;
     const chasm = this.terrain.getChasmInfo(this.s);
@@ -1099,6 +1117,13 @@ export class ApexGame {
       const vyLerp = line ? 4.2 : this.wingLaunchAssistT > 0 && pitch >= -0.1 ? 2.6 : 6.5;
       this.vy += (targetVy - this.vy) * Math.min(1, dt * vyLerp);
       this.vy = line ? clamp(this.vy, -42, this.riftLiftT > 0 ? 38 : 32) : clamp(this.vy, -18, 16);
+      if (line) {
+        // Soft ceiling: climbing tops out well below the rim (a high deploy dives in), so the
+        // flight stays between the walls with the rings (not skimming the rim over solid ground).
+        // Ahead of the ice arch the ceiling eases down under it, so you're guided beneath it.
+        const over = this.h - this._riftCeiling(this.s, line);
+        if (over > 0) this.vy = Math.min(this.vy, Math.max(-20, -over * 6));
+      }
 
       if (pitch < -0.22) {
         this.diveEnergy = Math.min(1, this.diveEnergy + dt * 1.75);
