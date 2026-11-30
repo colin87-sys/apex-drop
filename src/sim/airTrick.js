@@ -254,6 +254,9 @@ export function stepAirTrick(st, input, ctx) {
         out.push({ type: 'max' });
       }
     } else {
+      // released: finish the unit the rotation is in now (a release just past a boundary never turns it back)
+      const into = Math.min(st.capNow, Math.ceil((st.angle - 0.001) / st.unit));
+      if (into > st.unitsTarget) st.unitsTarget = into;
       st.phase = 'finishing';
     }
   }

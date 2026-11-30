@@ -1806,6 +1806,16 @@ export class ApexGame {
     this.flipDeg = 0;
     this.grabbing = false;
     at.phase = 'none';
+    // this air is paid: clear it so the wingsuit touchdown can't pay the same trick or grab again
+    at.axis = '';
+    at.angle = 0;
+    this.accumSpinDeg = 0;
+    this.accumFlipDeg = 0;
+    this.flipCount = 0;
+    this.grabObj = null;
+    this.grabT = 0;
+    this.grabCount = 0;
+    this.uberInAir = false;
     // deploy: swapVehicle lifts the flyer clear and hands over to the wingsuit's own flight; the rider gets their
     // own gear back on touchdown
     this.chuteFrom = this.vehicle;
@@ -1833,6 +1843,7 @@ export class ApexGame {
     this.mode = 'ground';
     this.spinDeg = 0;
     this.flipDeg = 0;
+    if (this.handling === 2) this._syncHeadingFromVu(); // ride on from the landing line, not the pre-takeoff turn
     if (g.switchLanding) {
       this.fakieT = 0.55;
       this.fakieYaw = (at.dir >= 0 ? -1 : 1) * Math.PI;
@@ -1890,7 +1901,7 @@ export class ApexGame {
   }
 
   _awardAirTrick(quality, v2 = null) {
-    if (this.air === 2 && this.airTrick.axis) {
+    if (this.air === 2 && this.vehicle !== 'wing' && this.airTrick.axis) {
       // v2: points and names come from completed units, never accumulated degrees
       const sum = trickSummary(this.airTrick);
       this.accumSpinDeg = sum.spinDeg;

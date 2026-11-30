@@ -239,6 +239,7 @@ test('A16 chasm: a clean trick off the chasm launch on a ground vehicle deploys 
     for (let i = 0; i < 300; i++) {
       const inAir = g.mode === 'air' && g.vehicle !== 'wing';
       const inp = inAir && g.airT > 0.1 && g.airT < 0.5 ? { steer: 1, recentred: first } : {};
+      if (inAir && g.airT > 0.6) inp.grab = true; // a grab too: it must be paid once, not again at touchdown
       if (inp.steer) first = false;
       g.step(TICK, inp);
       evs.push(...g.consumeEvents());
@@ -250,12 +251,59 @@ test('A16 chasm: a clean trick off the chasm launch on a ground vehicle deploys 
     assert.equal(g.vehicle, 'wing');
     assert.equal(g.shields, shields);
     // glide to solid ground: the wingsuit hands the rider's own gear back on touchdown
+    const paid = evs.filter((e) => e.type === 'trickLanded').length;
+    let paidLater = 0;
     for (let i = 0; i < 2400 && !(g.mode === 'ground' && g.vehicle !== 'wing'); i++) {
       g.step(TICK, { pitch: -0.6 });
-      g.consumeEvents();
+      paidLater += g.consumeEvents().filter((e) => e.type === 'trickLanded').length;
     }
+    assert.equal(paid, 1, `${vehicle}: chasm trick paid ${paid} times at deploy`);
+    assert.equal(paidLater, 0, `${vehicle}: the chasm trick was paid again at wingsuit touchdown`);
     assert.equal(g.vehicle, vehicle, `${vehicle}: still in ${g.vehicle} after touchdown (mode ${g.mode})`);
     tested++;
   }
   assert.equal(tested, 2, 'no chasm found on the test course');
+});
+
+test('A17 releasing on the tick just past a unit boundary finishes forwards, never turns back', () => {
+  for (const vehicle of ['board', 'ski']) {
+    const st = createAirTrick();
+    startAirTrick(st, { vehicle, h: 0, vy: 26, floated: true });
+    let h = 0;
+    let vy = 26;
+    let airT = 0;
+    let prev = 0;
+    let crossed = false;
+    let k = 0;
+    for (; k < 400 && h >= 0; k++) {
+      const steer = k >= 4 && !crossed ? 1 : 0;
+      stepAirTrick(st, { steer, pitch: 0, recentred: k === 4 }, { dt: TICK, tick: k, airT, h, vy, vehRates: { spinRate: 510, flipRate: 460 } });
+      if (st.angle > st.unit) crossed = true; // let go on the very next tick
+      assert.ok(st.angle >= prev - 1e-9, `${vehicle}: angle went back ${prev} -> ${st.angle}`);
+      prev = st.angle;
+      vy -= 31 * TICK;
+      h += vy * TICK;
+      airT += TICK;
+    }
+    assert.ok(crossed, `${vehicle}: never got past one unit`);
+    assert.equal(st.angle, 2 * st.unit, `${vehicle}: finished at ${st.angle}, not the unit it was in`);
+  }
+});
+
+test('A18 a handling v2 landing rides on from the landing line', () => {
+  const g = new ApexGame({ seed: 4242, vehicle: 'board', massDrop: false, packSize: 5, air: 2, handling: 2 });
+  g.course.features.length = 0;
+  g.course.update = () => {};
+  g.heading = 0.5; // carving hard before takeoff
+  g.edge = 0.8;
+  g.h = 0;
+  g._launchAir(14, false, 'ROLLER');
+  let guard = 0;
+  while (g.mode === 'air' && guard++ < 400) {
+    g.vu = 0; // steered straight in the air
+    g.step(TICK, {});
+  }
+  assert.equal(g.mode, 'ground');
+  assert.ok(Math.abs(g.heading) < 0.05, `kept the pre-takeoff heading ${g.heading}`);
+  assert.equal(g.edge, 0);
 });
