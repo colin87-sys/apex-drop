@@ -54,8 +54,22 @@ export const BOSS_REWARDS = {
 export const BOSS_BOOST_T = 3;
 
 /** Windup seconds per lap (0-based), and the finale's. */
-export const BOSS_WINDUP_S = [4.0, 4.5, 5.0];
-export const BOSS_FINALE_WINDUP_S = 4.0;
+export const BOSS_WINDUP_S = [3.0, 3.25, 3.5];
+export const BOSS_FINALE_WINDUP_S = 3.25;
+
+/**
+ * Steep kick (PLAN 4.6): Descenders' boss kickers throw you up at 35 to 45 degrees, so you rise
+ * high and look down on the landmark. A flat launch at full speed skims just over it, and the
+ * landmark hides behind the lip. A steep jump trades forward speed for height: the forward speed
+ * in the air is `fwd` x the lip speed (given back on landing), and the tier apexes are scaled by
+ * `apex`. Jumps not listed keep the old flat arc until they get the same treatment.
+ */
+export const BOSS_KICK = {
+  4: { fwd: 0.6, apex: 3 },
+};
+export function bossKick(n) {
+  return BOSS_KICK[n] || { fwd: 1, apex: 1 };
+}
 
 /** Boss float gravity limits, as a fraction of GRAVITY. */
 export const FLOAT_MIN = 0.4;
@@ -116,7 +130,7 @@ export function bossTierTargets(n) {
   for (const t of bossTierNames(n)) {
     const [fx, fa, fh] = BOSS_TIER_FRAC[t];
     const x = LX * fx;
-    out[t] = { x, apex: LA * fa, drop: lip + LH * fh, x0: x - LX * BOSS_ZONE_HALF, x1: x + LX * BOSS_ZONE_HALF };
+    out[t] = { x, apex: LA * fa * bossKick(n).apex, drop: lip + LH * fh, x0: x - LX * BOSS_ZONE_HALF, x1: x + LX * BOSS_ZONE_HALF };
   }
   return out;
 }

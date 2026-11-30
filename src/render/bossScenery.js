@@ -9,8 +9,9 @@
 
 import * as THREE from 'three';
 import { createBannerTexture } from './textures.js';
-import { BOSS_KICKER, solveBossLaunch } from '../sim/boss.js';
+import { BOSS_KICKER, bossKick, solveBossLaunch } from '../sim/boss.js';
 import { BIOME_DESIGN } from '../sim/grammar.js';
+import { makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from './boss/japan.js';
 
 /** Metres between the ROOKIE flight path and the top of the hero landmark. */
 const HERO_CLEAR = 3.5;
@@ -168,18 +169,23 @@ export class BossScenery {
    * `top`, its height above the lip line there (HERO_CLEAR under the ROOKIE arc, which is the
    * sim's own float solve at the biome's design speed). `arc(x)` is that ROOKIE path.
    */
-  _hero(b, frac = 0.35) {
+  _hero(b, frac = 0.35, maxX = 70) {
     const R = b.zones.ROOKIE;
     let v = 40;
     try {
       v = BIOME_DESIGN[this.terrain.getBiomeInfo(b.lipS).biome.id].designSpeed * 0.97;
     } catch {}
-    const sol = solveBossLaunch(v, R.x, R.apex, R.drop);
+    v *= bossKick(b.n).fwd;
+    const t0 = this.terrain;
+    const y0 = t0.groundY(b.lipS, 0) + b.lipH;
+    const H = y0 + t0.baseYSlope(b.lipS) * R.x - t0.groundY(b.lipS + R.x, 0);
+    const sol = solveBossLaunch(v, R.x, R.apex, H);
     const arc = (x) => {
       const t = x / v;
       return sol.vy * t - 0.5 * sol.g * t * t;
     };
-    let x = Math.min(70, Math.max(22, R.x0 * frac));
+    // frac 'apex': under the ROOKIE apex, where the landmark can stand tallest
+    let x = frac === 'apex' ? Math.min(R.x0 - 25, (v * sol.vy) / sol.g) : Math.min(maxX, Math.max(22, R.x0 * frac));
     if (b.gap) x = Math.min(b.gap.x1 - 12, Math.max(b.gap.x0 + 12, x));
     return { x, top: arc(x) - HERO_CLEAR, arc };
   }
@@ -796,59 +802,62 @@ export class BossScenery {
   /** TORII RUN: a tunnel of vermilion gates down the run-in, a pagoda-roof lip, a pagoda in the dip, the volcano behind. */
   _lm_torii(g, b, L) {
     const t = this.terrain;
-    const s0 = b.rampS - 150;
-    for (let s = s0, i = 0; s < b.rampS - 4; s += 5, i++) {
-      const half = 13;
-      for (const side of [-1, 1]) {
-        const p = t.toWorld(s, side * half, 0);
-        this._put(g, this.cyl, this.mats.vermilion, new THREE.Vector3(p.x, p.y + 7, p.z), 1.0, 14, 1.0);
-      }
-      const c = t.toWorld(s, 0, 0);
-      const gy = Math.max(t.groundY(s, -half), t.groundY(s, half));
-      this._put(g, this.box, this.mats.roofDark, new THREE.Vector3(c.x, gy + 14.4, c.z), half * 2 + 6, 1.0, 1.6);
-      this._put(g, this.box, this.mats.vermilion, new THREE.Vector3(c.x, gy + 13.6, c.z), half * 2 + 4, 0.8, 1.3);
-      this._put(g, this.box, this.mats.vermilion, new THREE.Vector3(c.x, gy + 11.2, c.z), half * 2 + 1, 0.6, 0.8);
-      if (i % 2 === 0) for (const side of [-1, 1]) this._put(g, this.sphere, this.mats.lantern, new THREE.Vector3(c.x + side * (half - 3), gy + 10, c.z), 1.2, 1.6, 1.2);
+    const yawAt = (s) => -Math.atan2(t.centerXSlope(s), 1);
+    const place = (obj, s, u, dy = 0, yaw = null) => {
+      const p = t.toWorld(s, u, 0);
+      obj.position.set(p.x, p.y + dy, p.z);
+      obj.rotation.y = yaw ?? yawAt(s);
+      obj.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+      g.add(obj);
+      return obj;
+    };
+    // The tunnel: Myojin torii every 6 m down the run-in, lanterns under each other gate
+    // (reference: the gate-tunnel shot). It ends 70 m short of the ramp, so you burst out of
+    // it into the open and see the pagoda standing over the lip.
+    const s0 = b.rampS - 190;
+    for (let s = s0, i = 0; s < b.rampS - 70; s += 6, i++) {
+      const gy = Math.max(t.groundY(s, -14.5), t.groundY(s, 14.5));
+      const gate = makeTorii({ span: 29, H: 16, r: 0.8, lanterns: i % 2 === 0 ? 2 : 0 });
+      place(gate, s, 0, gy - t.groundY(s, 0));
     }
-    // Pagoda roof dressing over the lip: dark eaves with upturned gold ends
-    const lip = t.toWorld(b.lipS, 0, b.lipH);
-    const hw = BOSS_KICKER.width / 2;
-    this._put(g, this.box, this.mats.roofDark, new THREE.Vector3(lip.x, lip.y - 1.2, lip.z - 1.2), hw * 2 + 6, 0.9, 3.5);
-    for (const side of [-1, 1]) this._put(g, this.cone, this.mats.gold, new THREE.Vector3(lip.x + side * (hw + 3.4), lip.y - 0.2, lip.z - 1.2), 1.4, 2.6, 1.4);
-    // The hero: a five-tier pagoda on the centreline past the lip, its gold spire tip just under
-    // the ROOKIE path, so it stands over the lip on the run-in and slides under you in the air
-    const hero = this._hero(b);
-    const x = hero.x;
-    const top = L(x, 0, hero.top).y - 5;
-    const gy = t.groundY(b.lipS + x, 0);
-    const H = Math.max(10, top - gy);
-    const c = t.toWorld(b.lipS + x, 0, 0);
-    const tiers = 5;
-    for (let k = 0; k < tiers; k++) {
-      const y0 = gy + (H * k) / tiers;
-      const w = 26 - k * 4;
-      this._put(g, this.box, this.mats.vermilion, new THREE.Vector3(c.x, y0 + H / (2 * tiers), c.z), w, H / tiers - 1.2, w);
-      const roof = this._put(g, this.cone, this.mats.roofDark, new THREE.Vector3(c.x, y0 + H / tiers - 0.6, c.z), (w + 7) * 1.42, 3.2, (w + 7) * 1.42);
-      roof.rotation.y = Math.PI / 4;
-    }
-    this._put(g, this.cyl, this.mats.gold, new THREE.Vector3(c.x, top + 2.5, c.z), 0.6, 5, 0.6);
-    for (let k = 0; k < 4; k++) this._put(g, this.torus, this.mats.gold, new THREE.Vector3(c.x, top + 1 + k * 1.1, c.z), 0.9, 0.9, 0.9, Math.PI / 2);
-    // Cherry trees around it
-    for (const [dx, du] of [[-10, -22], [6, 24], [18, -28], [-4, 30], [26, 18]]) {
-      const p = t.toWorld(b.lipS + x + dx, du, 0);
-      this._put(g, this.cyl, this.mats.trunk, new THREE.Vector3(p.x, p.y + 2.5, p.z), 0.7, 5, 0.7);
-      this._put(g, this.sphere, this.mats.blossom, new THREE.Vector3(p.x, p.y + 6.5, p.z), 8, 6, 8);
-    }
-    // A giant torii straddles the flight right over the pagoda: you fly through it, spire under
-    // you and its beam over your head (its posts and beam read over the kicker from the run-in)
+    // Stone lanterns lining the tunnel outside the posts
+    for (let s = s0; s < b.rampS; s += 18) for (const side of [-1, 1]) place(makeStoneLantern(1.2), s + 3, side * 18.5);
+    // A tall vermilion torii straddles the foot of the ramp: the last gate before you climb. (A
+    // roof over the lip hid the pagoda from the run-in and caught the camera, so the lip is open.)
     {
-      const beamY = hero.top + HERO_CLEAR + 14;
-      this._pylons(g, b, L, hero, 24, beamY - hero.top + 2, 2.6, this.mats.vermilion);
-      this._put(g, this.box, this.mats.roofDark, L(x, 0, beamY + 2.4), 62, 1.8, 3.4);
-      this._put(g, this.box, this.mats.vermilion, L(x, 0, beamY + 0.8), 58, 1.4, 2.8);
-      this._put(g, this.box, this.mats.vermilion, L(x, 0, beamY - 3.5), 52, 1.0, 1.8);
-      for (const side of [-1, 1]) this._put(g, this.sphere, this.mats.lantern, L(x, side * 14, beamY - 6.5), 2.2, 3, 2.2);
+      const sg = b.rampS - 4;
+      const gy = Math.max(t.groundY(sg, -17), t.groundY(sg, 17));
+      place(makeTorii({ span: 34, H: b.lipH + 12, r: 1.2, lanterns: 2 }), sg, 0, gy - t.groundY(sg, 0));
     }
+    // The hero: a five-tier pagoda on the centreline past the lip, the tip of its gold spire
+    // just under the ROOKIE path, so it slides right under you in the air
+    const hero = this._hero(b, 'apex');
+    const x = hero.x;
+    const tipY = L(x, 0, hero.top).y;
+    const gy = t.groundY(b.lipS + x, 0);
+    const pag = makePagoda({ H: Math.max(16, tipY - gy) });
+    place(pag, b.lipS + x, 0);
+    pag.name = 'hero';
+    // A giant torii stands past the end of the landing: the gate you aim at on the way down,
+    // framing the tier zones (it is beyond every arc, so nothing flies through its beam)
+    {
+      const xg = b.zones.LEGEND.x1 + 18;
+      const sg = b.lipS + xg;
+      const gy2 = Math.max(t.groundY(sg, -27), t.groundY(sg, 27));
+      const big = makeTorii({ span: 54, H: 34, r: 1.8, lanterns: 2 });
+      place(big, sg, 0, gy2 - t.groundY(sg, 0));
+    }
+    // Cherry trees in bloom round the pagoda and down both sides of the landing, stone lanterns
+    // along the deck
+    let k = 0;
+    for (let xx = x - 30; xx < b.landEndX; xx += 13) {
+      for (const side of [-1, 1]) {
+        k++;
+        const u = side * (22 + ((k * 7) % 11));
+        place(makeCherry(1.4 + ((k * 3) % 5) * 0.18, k), b.lipS + xx + ((k * 5) % 7), u);
+      }
+    }
+    for (let xx = (b.gap ? b.gap.x1 : b.knuckleX); xx < b.landEndX; xx += 16) for (const side of [-1, 1]) place(makeStoneLantern(1.1), b.lipS + xx, side * 15);
     this._volcanoHorizon(g, b, 1);
   }
 

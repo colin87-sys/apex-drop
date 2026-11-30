@@ -31,7 +31,7 @@ import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, sco
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
-import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, pickTier, solveBossLaunch, tierAtX } from './boss.js';
+import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, pickTier, solveBossLaunch, tierAtX } from './boss.js';
 import {
   AIR_V2,
   airGravity,
@@ -1869,7 +1869,8 @@ export class ApexGame {
     const ratio = this.speed / cruise;
     const tier = pickTier(ratio, isPerfect, b.n);
     const z = tier ? b.zones[tier] : b.short;
-    const v = Math.max(8, this.speed);
+    const lipSpeed = this.speed;
+    const v = Math.max(8, this.speed * (tier || !b.gap ? bossKick(b.n).fwd : 1));
     const t = this.terrain;
     const u = this.u;
     const y0 = t.deckY(this.s, u) + this.h;
@@ -1883,7 +1884,9 @@ export class ApexGame {
       sol = { vy: Math.sqrt(2 * GRAVITY * z.apex), g: GRAVITY, apex: z.apex, T: 0 };
     }
     this._launchAir(sol.vy, isPerfect, 'BOSS JUMP', false, null);
-    this.bossAir = { boss: b, tier, g: sol.g, ratio, perfect: isPerfect, cruise, T: sol.T || 2, apex: sol.apex };
+    // Steep kick: forward speed traded for height in the air, given back on landing
+    this.speed = v;
+    this.bossAir = { boss: b, tier, g: sol.g, ratio, perfect: isPerfect, cruise, T: sol.T || 2, apex: sol.apex, lipSpeed };
     this.emit('bossLaunch', { n: b.n, name: b.name, tier, ratio, perfect: isPerfect, apex: sol.apex, airT: sol.T });
   }
 
@@ -1907,6 +1910,7 @@ export class ApexGame {
   _landBoss(air, clean) {
     const b = air.boss;
     const x = this.s - b.lipS;
+    if (air.lipSpeed) this.speed = Math.max(this.speed, air.lipSpeed * (clean ? 1 : 0.6));
     const tier = clean ? tierAtX(b, x) : null;
     const fx = tier ? BOSS_REWARDS[tier] : null;
     if (fx && fx.points) this._addComboPoints(fx.points, `${b.name} ${fx.label}`, 1);

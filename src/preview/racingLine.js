@@ -10,7 +10,7 @@ import { BIOMES, TICK, TRACK } from '../sim/constants.js';
 import { BIOME_DESIGN, gradeLanding } from '../sim/grammar.js';
 import { LAP_LENGTH, RIFT_PHASE1 } from '../sim/planner.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy } from '../sim/air.js';
-import { solveBossLaunch } from '../sim/boss.js';
+import { bossKick, solveBossLaunch } from '../sim/boss.js';
 import { VEHICLES } from '../sim/constants.js';
 
 export const LINE_STEP = 1; // metres between line samples
@@ -238,7 +238,7 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
   for (const b of bosses) {
     const tier = b.zones[bossTier] ? bossTier : b.zones.LEGEND ? 'LEGEND' : b.tierNames[b.tierNames.length - 1];
     const z = b.zones[tier];
-    const v = designSpeedAt(terrain, b.lipS);
+    const v = designSpeedAt(terrain, b.lipS) * bossKick(b.n).fwd;
     const len = b.lipS - b.rampS;
     for (let s = Math.ceil(b.rampS); s <= b.lipS; s++) {
       const i = Math.round((s - s0) / LINE_STEP);
