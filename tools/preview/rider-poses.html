@@ -121,7 +121,10 @@ async function settle(game) {
   for (let t = 0; t < 400; t++) {
     rig.update(game, 1 / 60);
     const vehOk = rig.modular.hasLoaded('vehicle') && rig.modular.vehicleKey === game.vehicle;
-    if (vehOk && (!rig.toy || rig.toy.ready)) break;
+    // ?anim=2: also wait for the clip pack and the skinned vehicle rig
+    const an = rig.animator;
+    const animOk = !an || (an.active && (game.vehicle === 'wing' || an.vrigs[game.vehicle]));
+    if (vehOk && (!rig.toy || rig.toy.ready) && (animOk || t > 300)) break;
     await frame();
   }
   for (let i = 0; i < 120; i++) { game.time += 1 / 60; rig.update(game, 1 / 60); }
@@ -130,11 +133,31 @@ async function settle(game) {
 const labels = document.getElementById('labels');
 const report = [];
 for (let i = 0; i < shots.length; i++) {
-  const [state, view = 'side'] = shots[i];
-  const st = STATES[state] || {};
+  const [state0, view = 'side'] = shots[i];
+  // <state>+<react clip>@<t>[m] : a reaction (polish layer) over a riding state, e.g. bike_ride+react_wave@0.5
+  const [state, reactSpec] = state0.split('+');
+  // clip=<name>@<seconds> : force one clip (anim=2), e.g. clip=board_ollie@0.2
+  let st = STATES[state] || {};
+  let dbgClip = null;
+  if (state.startsWith('clip=')) {
+    const [name, tt] = state.slice(5).split('@');
+    const veh = name.split('_')[0];
+    dbgClip = { clip: name, t: +(tt || 0) };
+    st = { vehicle: veh === 'char' ? (q.get('charveh') || 'board') : veh, mode: /_air|_grab|_uber|_trick|_spin|_flip|glide|dive|flare|bank|_exit|_skim|_prox/.test(name) && veh === 'wing' ? 'air' : 'ground', speed: 0, h: veh === 'wing' ? 20 : 0 };
+  }
   const game = { ...base, ...st };
+  if (rig.animator) rig.animator.debug = dbgClip;
   rig.setLobbyMode(Boolean(st.lobby));
   await settle(game);
+  if (reactSpec && rig.animator) {
+    const [rname, rt0] = reactSpec.split('@');
+    const mirror = /m$/.test(rt0 || '');
+    const pol = rig.animator.polish;
+    pol.reacts.length = 0;
+    for (let k = 0; k < 200 && !pol.reacts.length; k++) { pol.play(rname, { mirror }); if (!pol.reacts.length) await frame(); }
+    const r = pol.reacts[pol.reacts.length - 1];
+    if (r) { r.t = parseFloat(rt0) - 1 / 60; rig.update(game, 1 / 60); }
+  }
   if (membraneOn && game.vehicle === 'wing') {
     ensureMembrane();
     rig.modular.vehicleSlot.visible = true;
@@ -144,7 +167,7 @@ for (let i = 0; i < shots.length; i++) {
   if (q.get('hidebody') === '1' && rig.toy?.rider) { rig.toy.rider.mesh.visible = false; if (rig.toy.rider.screen) rig.toy.rider.screen.visible = false; }
   if (wingPose2 && game.vehicle === 'wing' && game.mode === 'air') applyWingPose2(game);
   scene.updateMatrixWorld(true);
-  const target = rig.root.position.clone().add(new THREE.Vector3(0, game.vehicle === 'wing' && game.mode === 'air' ? 1.0 : 1.1, 0));
+  const target = rig.root.position.clone().add(new THREE.Vector3(0, game.vehicle === 'wing' && game.mode === 'air' ? 1.0 : (+q.get('ty') || 1.1), 0));
   const off = new THREE.Vector3(...(VIEWS[view] || VIEWS.side));
   const cam = new THREE.PerspectiveCamera(30, 1, 0.05, 100);
   cam.position.copy(target).add(off);
@@ -156,7 +179,7 @@ for (let i = 0; i < shots.length; i++) {
   grid.visible = game.mode !== 'air' || game.h < 3;
   renderer.render(scene, cam);
   const d = document.createElement('div');
-  d.style.left = `${x}px`; d.style.top = `${H - y - cell}px`; d.textContent = `${state} · ${view}`;
+  d.style.left = `${x}px`; d.style.top = `${H - y - cell}px`; d.textContent = `${state0.replace(/^clip=/, '')} · ${view}`;
   labels.appendChild(d);
   report.push({ state, view, toy: Boolean(rig.toy?.ready), vehicleGlb: rig.modular.hasLoaded('vehicle') });
 }
@@ -181,5 +204,5 @@ if (q.get('bench') === '1') {
   const t2 = performance.now();
   bench = { updateMs: +((t1 - t0) / 2000).toFixed(4), matrixAndSkeletonMs: +((t2 - t1) / 2000).toFixed(4) };
 }
-window.__previewDone = { theme, report, dbg, bench };
+window.__rig = rig; window.__baseGame = base; window.__previewDone = { theme, report, dbg, bench };
 </script></body></html>

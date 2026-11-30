@@ -1,0 +1,256 @@
+{
+ "vehicle": "wing",
+ "fps": 24,
+ "clips": [
+  {
+   "name": "char_super_shred",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate",
+    "full"
+   ],
+   "duration": 1.8
+  },
+  {
+   "name": "char_super_shred_up",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate"
+   ],
+   "duration": 0.8
+  },
+  {
+   "name": "char_samurai",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate",
+    "full"
+   ],
+   "duration": 2.0
+  },
+  {
+   "name": "char_samurai_up",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate"
+   ],
+   "duration": 0.8
+  },
+  {
+   "name": "char_rawr",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate",
+    "full"
+   ],
+   "duration": 1.8
+  },
+  {
+   "name": "char_rawr_up",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate"
+   ],
+   "duration": 0.8
+  },
+  {
+   "name": "char_shark",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate",
+    "full"
+   ],
+   "duration": 1.6
+  },
+  {
+   "name": "char_shark_up",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate"
+   ],
+   "duration": 0.8
+  },
+  {
+   "name": "char_bass_drop",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate",
+    "full"
+   ],
+   "duration": 1.82
+  },
+  {
+   "name": "char_bass_drop_up",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate"
+   ],
+   "duration": 0.8
+  },
+  {
+   "name": "char_unicorn",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate",
+    "full"
+   ],
+   "duration": 1.6
+  },
+  {
+   "name": "char_unicorn_up",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate"
+   ],
+   "duration": 0.8
+  },
+  {
+   "name": "char_pirate_captain",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate",
+    "full"
+   ],
+   "duration": 1.9
+  },
+  {
+   "name": "char_pirate_captain_up",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate"
+   ],
+   "duration": 0.8
+  },
+  {
+   "name": "char_yeti",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate",
+    "full"
+   ],
+   "duration": 1.73
+  },
+  {
+   "name": "char_yeti_up",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate"
+   ],
+   "duration": 0.8
+  },
+  {
+   "name": "char_retro_tv",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate",
+    "full"
+   ],
+   "duration": 1.75
+  },
+  {
+   "name": "char_retro_tv_up",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate"
+   ],
+   "duration": 0.8
+  },
+  {
+   "name": "char_flame_puffer",
+   "loop": false,
+   "mask": "full",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate",
+    "full"
+   ],
+   "duration": 1.8
+  },
+  {
+   "name": "char_flame_puffer_up",
+   "loop": false,
+   "mask": "upper",
+   "events": {},
+   "hold": null,
+   "ik": {},
+   "tags": [
+    "celebrate"
+   ],
+   "duration": 0.8
+  }
+ ]
+}
