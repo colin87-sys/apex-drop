@@ -1741,7 +1741,11 @@ export class RiderRig {
       this.rotPivot.rotation.set(slopePitch, grindYaw, Math.sin(game.time * 14) * 0.08);
     } else {
       const carveRoll = -steer * (isSki ? 0.46 : 0.36) * (anim2 ? 0.45 : 1);
-      const carveYaw = -steer * 0.22 + (game.fakieYaw || 0);
+      // ?anim=2 board: the auto-revert turns the body through facing DOWN the hill (regular riders one way, goofy
+      // the other), so with the switch gaze (riderAnimator._switchGaze) the head stays on the fall line
+      let fakieYaw = game.fakieYaw || 0;
+      if (anim2 && game.vehicle === 'board' && fakieYaw) fakieYaw = Math.abs(fakieYaw) * (this.animator.goofyMirror ? -1 : 1);
+      const carveYaw = -steer * 0.22 + fakieYaw;
       let manualPitch = 0;
       let manualRoll = 0;
       let manualYaw = 0;

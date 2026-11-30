@@ -859,3 +859,23 @@ test('Wingsuit: boosting and steering (second-finger boost also sets grab) never
   stepFrames(game, 20, { grab: true, grabExplicit: true });
   assert.ok(game.spinDeg > 90, 'a deliberate grab still rolls');
 });
+
+test('Kickers and bonus rollers launch at the lip, from lip height (no jump up off the ramp face)', () => {
+  for (const vehicle of ['board', 'ski', 'bike']) {
+    const game = new ApexGame({ seed: 77, vehicle });
+    game.course.update(400);
+    const f = game.course.features.find((x) => x.type === 'kicker' && x.s > 60);
+    assert.ok(f, 'a kicker exists');
+    game.s = f.s - 6; game.u = f.u; game.vu = 0; game.h = 0; game.speed = 40; game.mode = 'ground';
+    let launched = null;
+    for (let i = 0; i < 120 && !launched; i++) {
+      const prevH = game.h;
+      game.step(TICK, {});
+      if (game.mode === 'air') launched = { s: game.s, prevH };
+      game.consumeEvents();
+    }
+    assert.ok(launched, `${vehicle} launched`);
+    assert.ok(launched.s >= f.s + f.length - 0.01, `${vehicle} left at s ${launched.s.toFixed(2)}, lip at ${(f.s + f.length).toFixed(2)}`);
+    assert.ok(launched.prevH > f.lipHeight * 0.85, `${vehicle} rode up the ramp face (h ${launched.prevH.toFixed(2)} of ${f.lipHeight})`);
+  }
+});

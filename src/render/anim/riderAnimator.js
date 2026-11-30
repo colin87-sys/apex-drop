@@ -291,6 +291,10 @@ export class RiderAnimator {
 
     // ---- layer 5: mirror for goofy riders on the board ----
     if (set.mirror && this.personality.stance === 'goofy') P.mirror();
+    // riding switch after a 180 landing (and through the auto-revert): the body turns with the board, but the head
+    // and shoulders look over the other shoulder, down the hill. Mirroring their local yaw does exactly that, and
+    // blending it with how far round the body is keeps the gaze on the fall line through the whole revert.
+    if (set.mirror && Math.abs(inp.fakie) > 0.01) this._switchGaze((1 - Math.cos(inp.fakie)) / 2);
 
     this._apply(game, inp);
     if (v === 'wing') this._wingAttach(game, dt, flying);
@@ -353,6 +357,7 @@ export class RiderAnimator {
       wipeoutT: game.wipeoutT || 0,
       time: game.time || 0,
       prox: game.proximityHeat || 0,
+      fakie: game.fakieYaw || 0,
     };
   }
 
@@ -561,6 +566,18 @@ export class RiderAnimator {
   _phase() {
     if (this._ph === undefined) this._ph = Math.random() * 6;
     return this._ph;
+  }
+
+  _switchGaze(w) {
+    const P = this.out, q = [0, 0, 0, 1];
+    for (const b of ['chest', 'head']) {
+      P.getQ(b, q);
+      const m = [q[0], -q[1], -q[2], q[3]]; // the same rotation reflected left <-> right
+      const d = q[0] * m[0] + q[1] * m[1] + q[2] * m[2] + q[3] * m[3] < 0 ? -1 : 1;
+      for (let i = 0; i < 4; i++) q[i] = q[i] * (1 - w) + m[i] * d * w;
+      const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+      P.setQ(b, q[0] / l, q[1] / l, q[2] / l, q[3] / l);
+    }
   }
 
   _footLock(inp) {

@@ -729,13 +729,16 @@ export class ApexGame {
           // Gentle centering pull so grazing the edge of a ramp still rides cleanly up the deck
           this.u += (feat.u - this.u) * Math.min(1, dt * 4.5);
 
-          // Launch at the lip — OR immediately with PERFECT POP if player taps Jump on the upper half of the ramp!
+          // Launch AT the lip (the rider rides the whole ramp face and leaves from its edge) — OR earlier with a
+          // PERFECT POP if the player taps Jump on the upper half of the ramp. The check window runs 2.5 m past the
+          // lip, so even at top speed (under 1.2 m a tick) the launch is never skipped.
           const earlyPerfectPop = t >= 0.45 && this.popBufferT > 0;
-          if ((t >= 0.85 || earlyPerfectPop) && !feat.triggered) {
+          if ((t >= 1 || earlyPerfectPop) && !feat.triggered) {
             feat.triggered = true;
             const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
             const vy = feat.launchVy * veh.kickerMul * (isPerfect ? 1.2 : 1.0);
-            this.h = Math.max(this.h, feat.lipHeight * (earlyPerfectPop ? 0.85 : 1.0));
+            // leave from where the rider is on the ramp (the lip, or the ramp face for an early pop): no jump up
+            this.h = t * t * feat.lipHeight;
             this._launchAir(vy, isPerfect, feat.type === 'rings' ? 'THERMAL LAUNCH' : 'MEGA KICKER');
             if (isPerfect) {
               this._addComboPoints(SCORING.perfectPop, 'PERFECT POP!', 1);
@@ -772,11 +775,12 @@ export class ApexGame {
         this.h = Math.max(this.h, t * t * lipH);
         this.onKicker = mk;
         const earlyPop = t >= 0.45 && this.popBufferT > 0;
-        if ((t >= 0.82 || earlyPop) && !mk.triggered) {
+        // launch at the lip (or earlier with a pop), from the ramp height the rider is at
+        if ((t >= 1 || earlyPop) && !mk.triggered) {
           mk.triggered = true;
           const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
           const vy = launchVy * veh.kickerMul * (isPerfect ? 1.18 : 1.0);
-          this.h = Math.max(this.h, lipH * 0.85);
+          this.h = Math.max(this.h, t * t * lipH);
           this._launchAir(vy, isPerfect, 'BONUS ROLLER');
           if (isPerfect) {
             this._addComboPoints(Math.round(SCORING.perfectPop * 0.6), 'BONUS POP!', 1);

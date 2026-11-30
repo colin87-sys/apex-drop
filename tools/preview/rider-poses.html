@@ -204,5 +204,5 @@ if (q.get('bench') === '1') {
   const t2 = performance.now();
   bench = { updateMs: +((t1 - t0) / 2000).toFixed(4), matrixAndSkeletonMs: +((t2 - t1) / 2000).toFixed(4) };
 }
-window.__rig = rig; window.__previewDone = { theme, report, dbg, bench };
+window.__rig = rig; window.__baseGame = base; window.__previewDone = { theme, report, dbg, bench };
 </script></body></html>
