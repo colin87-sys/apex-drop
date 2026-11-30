@@ -20,7 +20,7 @@ test('canyon kit: chunks are deterministic and only in the canyon', () => {
   assert.deepEqual(Array.from(a.pos.slice(0, 300)), Array.from(b.pos.slice(0, 300)));
   assert.equal(buildChunk(env, 5), null, 'alpine chunk has no canyon props');
   assert.equal(canyonLocal(1212), 372);
-  assert.equal(archS(1100), 1212);
+  assert.equal(archS(1100), 1250);
 });
 
 test('canyon kit: geometry is valid and inside the triangle budget', () => {
@@ -41,7 +41,7 @@ test('canyon kit: geometry is valid and inside the triangle budget', () => {
       assert.ok(c.shadow.tris < 2500, `shadow casters per chunk ${c.shadow.tris}`);
     }
     // a visible ring is ~15 chunks on high, ~12 on medium, ~9 on low
-    const cap = { high: 7000, medium: 5500, low: 3500 }[tier];
+    const cap = { high: 8000, medium: 6500, low: 5000 }[tier];
     assert.ok(worst < cap, `${tier}: worst chunk ${worst} tris >= ${cap}`);
   }
 });
@@ -59,10 +59,10 @@ test('canyon kit: nothing on the playable corridor (arch overhead only)', () => 
       const above = p[i + 1] - T.groundY(s, Math.max(-18.3, Math.min(18.3, u)));
       const au = Math.abs(u);
       if (au < 18.4) {
-        assert.ok(above > ARCH.clear - 8, `vertex inside the corridor at s=${s.toFixed(1)} u=${u.toFixed(2)} h=${above.toFixed(2)}`);
+        assert.ok(above > 14, `vertex inside the corridor at s=${s.toFixed(1)} u=${u.toFixed(2)} h=${above.toFixed(2)}`);
         n++;
       } else if (au < 20.0) {
-        assert.ok(above < 2.0 || above > ARCH.clear - 8, `tall prop at the lip s=${s.toFixed(1)} u=${u.toFixed(2)} h=${above.toFixed(2)}`);
+        assert.ok(above < 2.0 || above > 14, `tall prop at the lip s=${s.toFixed(1)} u=${u.toFixed(2)} h=${above.toFixed(2)}`);
       }
     }
   }

@@ -70,6 +70,25 @@ export class MeshBuilder {
     for (let k = 0; k < o.i.length; k++) this.i.push(o.i[k] + v0);
   }
 
+  /**
+   * Painterly normal cheat: bend every normal toward dir by k (renormalised). The cel key comes
+   * from the left of the trail, so faces turned to the chase camera would sit in shade; a bend
+   * lets them take the lit band (like the key art's rock) while trail-facing flanks stay plum.
+   */
+  bend(dir, k) {
+    const n = this.n;
+    for (let i = 0; i < n.length; i += 3) {
+      const x = n[i] + dir.x * k;
+      const y = n[i + 1] + dir.y * k;
+      const z = n[i + 2] + dir.z * k;
+      const l = Math.hypot(x, y, z) || 1;
+      n[i] = x / l;
+      n[i + 1] = y / l;
+      n[i + 2] = z / l;
+    }
+    return this;
+  }
+
   build() {
     return {
       pos: new Float32Array(this.p),
