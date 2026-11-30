@@ -1,5 +1,5 @@
 // APEX DROP — Dynamic High-Octane Chase Camera (Heroic Framing, Big-Air Dutch-Tilt, Crest Clearance & Title Vista)
-import { bossKick } from '../sim/boss.js';
+import { bossKick, bossPerchX } from '../sim/boss.js';
 
 export class ChaseCamera {
   constructor(camera) {
@@ -186,6 +186,19 @@ export class ChaseCamera {
     targetBack += w * (steep ? 9 : 7);
     targetUp += w * (steep ? 1.5 : 9);
     targetLookUp -= w * (steep ? 1.5 : 6);
+    // TORII RUN perch: a LEGEND flight comes down onto the giant torii's top beam, so the camera
+    // climbs over the beam on the way in (looking down onto the touch) and settles after the hop
+    let perchT = 0;
+    const px = ba && ba.tier === 'LEGEND' ? bossPerchX(ba.boss) : null;
+    if (px !== null) {
+      const x = game.s - ba.boss.lipS;
+      const sm = (e0, e1, v) => { const q = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return q * q * (3 - 2 * q); };
+      perchT = sm(px - 60, px - 25, x) * (1 - sm(px + 10, px + 40, x));
+    }
+    this.perchLift = (this.perchLift || 0) + (perchT - (this.perchLift || 0)) * Math.min(1, dt * 4);
+    targetUp += this.perchLift * 9;
+    targetBack -= this.perchLift * 2;
+    targetLookUp -= this.perchLift * 14;
 
     // Track tangent smoothly swings camera around sweeping mountain bends!
     const xSlope = game.terrain.centerXSlope(game.s);

@@ -1,5 +1,6 @@
 // APEX DROP — Dynamic Biome-Blended Alpine Sky Dome, Optical Sun Flare, Valley Cloud-Sea & Razor-Sharp Fractal Mountain Panorama
 
+import { vista } from './vista.js';
 import * as THREE from 'three';
 import {
   createCloudSeaTexture,
@@ -418,6 +419,17 @@ export class SkyDome {
   update(cameraPos, biomeInfo, sunLight, hemiLight, fog) {
     // Keep sky centered on camera so horizon feels infinite!
     this.group.position.set(cameraPos.x, cameraPos.y - 25, cameraPos.z);
+    // Boss run-ins open the valley: the ranges sink and flatten so the landmark peak stands clear
+    const vo = vista.open;
+    if (this.mountainRing && this._vistaOpen !== vo) {
+      this._vistaOpen = vo;
+      const [inner, outer] = this.mountainRing.children;
+      inner.position.y = -230 * vo;
+      inner.scale.y = 1 - 0.35 * vo;
+      outer.position.y = -300 * vo;
+      outer.scale.y = 1 - 0.3 * vo;
+      this.mountainRing.visible = vo < 0.999;
+    }
 
     const a = biomeInfo.biome;
     const b = biomeInfo.nextBiome;

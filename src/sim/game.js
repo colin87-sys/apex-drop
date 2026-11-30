@@ -31,7 +31,7 @@ import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, sco
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
-import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, pickTier, solveBossLaunch, tierAtX } from './boss.js';
+import { BOSS_BANDS, BOSS_BOOST_T, BOSS_PERCH, BOSS_REWARDS, bossKick, bossPerchX, pickTier, solveBossLaunch, tierAtX } from './boss.js';
 import {
   AIR_V2,
   airGravity,
@@ -1645,6 +1645,7 @@ export class ApexGame {
     // under them follows the planned profile. On a uniform slope the two cancel exactly.
     const deckNow = this.terrain.deckY(this.s, this.u);
     this.h += this.vy * dt + ds * this.refGrade - (deckNow - deckPrev);
+    if (this.bossAir && this.bossAir.tier === 'LEGEND' && !this.bossAir.perched) this._bossPerch(this.bossAir);
 
     // Mid-air Spins (Left / Right) & Flips (Up / Down)
     const apexRotMul = this.apexActiveT > 0 ? 1.22 : 1.0;
@@ -1906,21 +1907,40 @@ export class ApexGame {
     this._triggerWipeout(`${b.gap.fail || 'INTO THE CANYON'}!`);
   }
 
+  /**
+   * TORII RUN's perch: a LEGEND flight crosses the torii's top beam (built on the LEGEND arc) on
+   * its way down, touches it for a bonus and hops off onto the LEGEND zone.
+   */
+  _bossPerch(air) {
+    const b = air.boss;
+    const px = bossPerchX(b);
+    if (px === null || this.s - b.lipS < px || this.vy > 0 || this.stomping) return;
+    air.perched = true;
+    // Pop up off the beam and drop onto the end of the landing at full gravity (the beam stands
+    // high over a fast flight, so a float would carry you far past it)
+    this.vy = BOSS_PERCH.pop;
+    air.g = GRAVITY;
+    this._addComboPoints(BOSS_PERCH.points, BOSS_PERCH.label, 1);
+    this.emit('bossPerch', { n: b.n, name: b.name, points: BOSS_PERCH.points, x: this.s - b.lipS, h: this.h });
+  }
+
   /** Boss touchdown: the zone you land in is the tier you earn (PLAN 10.1). */
   _landBoss(air, clean) {
     const b = air.boss;
     const x = this.s - b.lipS;
     if (air.lipSpeed) this.speed = Math.max(this.speed, air.lipSpeed * (clean ? 1 : 0.6));
-    const tier = clean ? tierAtX(b, x) : null;
+    // a perched LEGEND flight pays LEGEND wherever the hop comes down
+    const tier = clean ? (air.perched ? 'LEGEND' : tierAtX(b, x)) : null;
     const fx = tier ? BOSS_REWARDS[tier] : null;
     if (fx && fx.points) this._addComboPoints(fx.points, `${b.name} ${fx.label}`, 1);
     if (fx && fx.boost) {
       this.bossBoostCruise = air.cruise;
       this.bossBoostT = BOSS_BOOST_T;
-      this.speed = Math.min(PHYSICS.maxSpeed, Math.max(this.speed, air.cruise * (1 + fx.boost)));
+      const perchBoost = air.perched && clean ? BOSS_PERCH.boost : 0;
+      this.speed = Math.min(PHYSICS.maxSpeed, Math.max(this.speed, air.cruise * (1 + fx.boost + perchBoost)));
     }
-    this.lastBoss = { n: b.n, tier, aimed: air.tier, x, points: fx ? fx.points : 0, clean };
-    this.emit('bossLanding', { n: b.n, name: b.name, tier, aimed: air.tier, points: fx ? fx.points : 0, boost: !!(fx && fx.boost), clean });
+    this.lastBoss = { n: b.n, tier, aimed: air.tier, x, points: fx ? fx.points : 0, clean, perched: !!air.perched };
+    this.emit('bossLanding', { n: b.n, name: b.name, tier, aimed: air.tier, points: fx ? fx.points : 0, boost: !!(fx && fx.boost), clean, perched: !!air.perched });
   }
 
   /** Speed-solved kicker launch (PLAN 6.4): the lip gives the vy that lands on the designed

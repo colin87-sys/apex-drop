@@ -7,9 +7,10 @@
 // metres under the lowest (ROOKIE) flight path. Even a ROOKIE skims it, it stands above the lip
 // for the whole run-in, and in the air it slides right under the rider (see _hero).
 
+import { vista } from './vista.js';
 import * as THREE from 'three';
 import { createBannerTexture } from './textures.js';
-import { BOSS_KICKER, bossKick, solveBossLaunch } from '../sim/boss.js';
+import { BOSS_KICKER, bossKick, bossPerchX, solveBossLaunch } from '../sim/boss.js';
 import { BIOME_DESIGN } from '../sim/grammar.js';
 import { makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from './boss/japan.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -64,6 +65,8 @@ function shared(m) {
   m.userData.shared = true;
   return m;
 }
+
+const smooth01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
 export class BossScenery {
   constructor(root, terrain) {
@@ -774,6 +777,17 @@ export class BossScenery {
 
   /** Per-frame: animate ambient set pieces and fire show moments for the player's rider. */
   update(game, dt) {
+    // Open the valley over the run-in to a jump with the mountain on the horizon, and close it
+    // again after the landing; smooth in s, so it reads as the walls falling away as you ride.
+    let open = 0;
+    for (const g of this.meshes.values()) {
+      const v = g.userData.valley;
+      if (!v) continue;
+      const s = game.s;
+      const k = Math.min(smooth01((s - v[0]) / (v[1] - v[0])), 1 - smooth01((s - v[2]) / (v[3] - v[2])));
+      if (k > open) open = k;
+    }
+    vista.open = open;
     for (const g of this.meshes.values()) {
       const u = g.userData;
       if (!u.anim) continue;
@@ -799,6 +813,7 @@ export class BossScenery {
    * drawn per jump in front of the rider (the course runs downhill, so it can't be one rock).
    */
   _volcanoHorizon(g, b, act) {
+    g.userData.valley = [b.windupS - 450, b.windupS + 60, b.lipS + 450, b.lipS + 1000];
     const t = this.terrain;
     const dist = act === 1 ? 1000 : 1050;
     const k = act === 1 ? 0.8 : 1.0;
@@ -976,14 +991,30 @@ export class BossScenery {
         pag.add(m);
       });
     }
-    // A giant torii stands past the end of the landing: the gate you aim at on the way down,
-    // framing the tier zones (it is beyond every arc, so nothing flies through its beam)
+    // A giant torii stands in the landing with its top beam on the LEGEND arc (sim/boss.js
+    // BOSS_PERCH): a LEGEND flight touches down on the kasagi and hops off onto its zone. PRO and
+    // ROOKIE are on the ground by then and ride under it.
     {
-      const xg = b.zones.LEGEND.x1 + 18;
+      const xg = bossPerchX(b) ?? b.zones.LEGEND.x1 + 18;
       const sg = b.lipS + xg;
       const gy2 = Math.max(t.groundY(sg, -27), t.groundY(sg, 27));
-      const big = makeTorii({ span: 54, H: 34, r: 1.8, lanterns: 2 });
+      let Hb = 34;
+      if (bossPerchX(b) !== null) {
+        const arc = this._tierArc(b, 'LEGEND');
+        const yTop = t.groundY(b.lipS, 0) + b.lipH + t.baseYSlope(b.lipS) * xg + arc(xg);
+        Hb = yTop - gy2;
+      }
+      const big = makeTorii({ span: 54, H: Hb, r: 1.8, lanterns: 2 });
+      if (bossPerchX(b) !== null) {
+        // the perch: a glowing gold strip along the top of the kasagi, across the line's width,
+        // so the beam reads as the thing to land on from the air
+        const plate = new THREE.Mesh(this.box, this.mats.lantern);
+        plate.position.set(0, Hb + 0.12, 0);
+        plate.scale.set(36, 0.4, 3.6);
+        big.add(plate);
+      }
       place(big, sg, 0, gy2 - t.groundY(sg, 0));
+      g.userData.perch = { x: xg, top: gy2 + Hb };
     }
     // Cherry trees in bloom round the pagoda and down both sides of the landing, stone lanterns
     // along the deck

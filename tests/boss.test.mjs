@@ -108,6 +108,16 @@ test('boss: LEGEND pays points and a speed boost, PRO points only, ROOKIE nothin
   assert.ok(l.speed > p.speed + 3, `LEGEND lands faster (${l.speed.toFixed(1)} vs ${p.speed.toFixed(1)})`);
 });
 
+test('boss: TORII RUN LEGEND touches the giant torii beam for a bonus; PRO rides under it', () => {
+  for (const vehicle of ['board', 'ski', 'bike']) {
+    const l = rideBoss(vehicle, 4, 1.12, true);
+    assert.equal(l.last.perched, true, `${vehicle} legend perches`);
+    assert.equal(l.last.tier, 'LEGEND');
+    assert.equal(rideBoss(vehicle, 4, 1.04, false).last.perched, false, `${vehicle} pro rides under`);
+  }
+  assert.equal(rideBoss('board', 1, 1.12, true).last.perched, false, 'only TORII RUN has the perch');
+});
+
 test('boss: each boss biome is longer by its jump, so the full act of features stays in front of it', () => {
   const kinds = (p, t, b, boss) => {
     const c = {};

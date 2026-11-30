@@ -65,8 +65,22 @@ export const BOSS_FINALE_WINDUP_S = 3.25;
  * `apex`. Jumps not listed keep the old flat arc until they get the same treatment.
  */
 export const BOSS_KICK = {
-  4: { fwd: 0.6, apex: 3 },
+  4: { fwd: 0.6, apex: 3, perch: { dx: -14 } },
 };
+
+/**
+ * Perch (TORII RUN): a giant torii stands in the landing with its top beam exactly on the LEGEND
+ * arc, `dx` metres before the LEGEND zone centre. A LEGEND flight touches down on the beam, takes
+ * a bonus, pops up off it (`pop` m/s) and drops at full gravity onto the end of the landing;
+ * that landing pays LEGEND plus an extra `boost`.
+ */
+export const BOSS_PERCH = { points: 2500, label: 'TORII TOP!', pop: 5, boost: 0.1 };
+
+/** Lip-relative x of the perch beam for boss b, or null. */
+export function bossPerchX(b) {
+  const p = bossKick(b.n).perch;
+  return p && b.zones && b.zones.LEGEND ? b.zones.LEGEND.x + p.dx : null;
+}
 export function bossKick(n) {
   return BOSS_KICK[n] || { fwd: 1, apex: 1 };
 }
