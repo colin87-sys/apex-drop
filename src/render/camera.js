@@ -127,17 +127,6 @@ export class ChaseCamera {
     let targetLookUp = 1.05 + this.flareKick * 0.65;
     let lookAhead = 33;
     let lateralLead = -edge * leadK;
-    // v2 MTB wheelie: swing low and out to a three-quarter view so the lifted front wheel reads in profile
-    const wheelieTarget = isBikeV2 && game.manualing ? 1 : 0;
-    this.wheelieCam = (this.wheelieCam || 0) + (wheelieTarget - (this.wheelieCam || 0)) * Math.min(1, dt * 4);
-    if (this.wheelieCam > 0.001) {
-      const w = this.wheelieCam;
-      targetBack += 0.2 * w;
-      targetUp -= 0.7 * w;
-      targetLookUp -= 0.35 * w;
-      lookAhead += (1.5 - lookAhead) * w;
-      lateralLead += 3.6 * w;
-    }
 
     if (isBigAir) {
       // Heroic Shredders / Riders Republic Big-Air close low-angle framing:
@@ -198,9 +187,7 @@ export class ChaseCamera {
     // Look down the curved mountain horizon so sunlit sky, distant peaks AND 3-feature arches shine!
     const aheadS = game.s + lookAhead;
     const aheadCenterX = game.terrain.centerX(aheadS);
-    let targetLookX = aheadCenterX + game.u * 0.6 - riderPos.x;
-    // wheelie three-quarter view: aim at the rider, not the far horizon, so the swing keeps them centred
-    if (this.wheelieCam > 0.001) targetLookX = targetLookX * (1 - this.wheelieCam) - 1.3 * this.wheelieCam;
+    const targetLookX = aheadCenterX + game.u * 0.6 - riderPos.x;
     const slopeDrop = game.terrain.baseY(aheadS) - game.terrain.baseY(game.s);
     const targetLookY = isBigAir
       ? slopeDrop * 0.22 + targetLookUp
