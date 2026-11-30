@@ -6,11 +6,11 @@
 // a rider at each biome's design speed does: rides the centre, lines up on each designed kicker,
 // flies the speed-solved launch exactly like ApexGame._solveKickerVy, and glides the Rift.
 
-import { BIOMES, TICK, TRACK } from '../sim/constants.js';
+import { BIOMES, GRAVITY, TICK, TRACK } from '../sim/constants.js';
 import { BIOME_DESIGN, gradeLanding } from '../sim/grammar.js';
 import { LAP_LENGTH, RIFT_PHASE1 } from '../sim/planner.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy } from '../sim/air.js';
-import { bossKick, solveBossLaunch } from '../sim/boss.js';
+import { bossKick, bossPerch, bossPerchDeck, solveBossLaunch } from '../sim/boss.js';
 import { VEHICLES } from '../sim/constants.js';
 
 export const LINE_STEP = 1; // metres between line samples
@@ -250,16 +250,40 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
     const X = z.x;
     const H = y0 + g0 * X - terrain.groundY(b.lipS + X, 0);
     const sol = solveBossLaunch(v, X, z.apex, H);
-    for (let x = 0; x <= X; x += 1) {
+    const setAir = (x, yy) => {
       const s = b.lipS + x;
       const i = Math.round((s - s0) / LINE_STEP);
-      if (i < 0 || i >= n) continue;
-      const t = x / sol.v;
-      y[i] = Math.max(terrain.groundY(s, 0), y0 + g0 * x + sol.vy * t - 0.5 * sol.g * t * t);
+      if (i < 0 || i >= n) return;
+      y[i] = Math.max(terrain.groundY(s, 0), yy);
       u[i] = 0;
       mode[i] = MODE_AIR;
+    };
+    // A LEGEND flight with a perch (the sim's _bossPerch): the float ends on the deck's near
+    // edge, rides the deck, and leaves its far edge at full gravity down to the landing
+    const d = tier === 'LEGEND' ? bossPerchDeck(b, terrain) : null;
+    const floatEnd = d ? d.x0 : X;
+    for (let x = 0; x <= floatEnd; x += 1) {
+      const t = x / sol.v;
+      setAir(x, y0 + g0 * x + sol.vy * t - 0.5 * sol.g * t * t);
     }
-    bossFlights.push({ boss: b, tier, T: sol.T, g: sol.g, apex: sol.apex, s0: b.lipS, s1: b.lipS + X, speed: sol.v });
+    let x1 = X;
+    if (d) {
+      const slope = (d.y1 - d.y0) / (d.x1 - d.x0);
+      for (let x = Math.ceil(d.x0); x <= d.x1; x += 1) setAir(x, d.y0 + slope * (x - d.x0));
+      // off the far edge: world vertical speed along the deck plus the pop, then GRAVITY
+      let vy = slope * sol.v + bossPerch(b.n).pop;
+      let yy = d.y1;
+      x1 = d.x1;
+      const dt = 1 / sol.v;
+      for (let k = 0; k < 2000; k++) {
+        x1 += 1;
+        vy -= GRAVITY * dt;
+        yy += vy * dt;
+        if (yy <= terrain.groundY(b.lipS + x1, 0)) break;
+        setAir(x1, yy);
+      }
+    }
+    bossFlights.push({ boss: b, tier, T: sol.T, g: sol.g, apex: sol.apex, s0: b.lipS, s1: b.lipS + x1, speed: sol.v, perch: d || null });
   }
 
   // The Rift: the wingsuit glide line RIFT_PHASE1.glide metres above the corridor floor,
