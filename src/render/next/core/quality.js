@@ -77,8 +77,9 @@ export function pickInitialTier(search, isMobile) {
 /**
  * Watches the frame interval in one-second windows and keeps the frame rate at the display's
  * refresh. With vsync the interval sits at the refresh period (16.7 ms at 60 Hz) however much
- * headroom there is, so "slow" means dropped frames: p90 well above the refresh period that this
- * class estimates from the fastest frames. When frames drop it first lowers the resolution scale
+ * headroom there is, so "slow" means dropped frames: p90 well above the refresh period (estimated
+ * from the fastest steady window, 16.7 ms until one is seen), or three or more frames over
+ * 100 ms in a window. When frames drop it first lowers the resolution scale
  * (1.0 down to 0.6), then sheds features in SHED_ORDER, then drops a tier (after three overloaded
  * windows in a row, since a tier change recompiles shaders). Vsync hides headroom, so recovery
  * probes: after a calm stretch it steps back up once; if that drops frames within two windows it
@@ -95,6 +96,7 @@ export class AutoScaler {
     this.refreshMs = 16.7;
     this._acc = 0;
     this._samples = [];
+    this._long = 0;
     this._calm = 0;
     this._hot = 0;
     this._settle = 2; // windows to ignore after a change (shader compiles, target reallocation)
@@ -150,22 +152,32 @@ export class AutoScaler {
   /** frameMs = interval since the previous frame, measured by the caller. */
   sample(frameMs, dt) {
     if (!this.enabled) return;
-    if (frameMs > 100) return; // tab hidden, a GC pause or a breakpoint: not a frame-rate signal
-    this._samples.push(frameMs);
-    this._acc += dt;
+    if (frameMs > 1000) return; // tab hidden or a breakpoint: not a frame-rate signal
+    if (frameMs > 100) {
+      // one long frame is a GC or compile pause; several in a window are a device that's too slow
+      this._long++;
+    } else {
+      this._samples.push(frameMs);
+    }
+    this._acc += Math.min(dt, 0.25);
     if (this._acc < 1.0) return;
     const s = this._samples.sort((a, b) => a - b);
-    const p10 = s[Math.floor(s.length * 0.1)];
-    const p90 = s[Math.min(s.length - 1, Math.floor(s.length * 0.9))];
+    const n = s.length;
+    const p10 = n ? s[Math.floor(n * 0.1)] : 0;
+    const p90 = n ? s[Math.min(n - 1, Math.floor(n * 0.9))] : Infinity;
+    const long = this._long;
     this._samples.length = 0;
+    this._long = 0;
     this._acc = 0;
-    // refresh period: the fastest frames, snapped to a common display rate when close
-    this.refreshMs = Math.max(6.5, Math.min(34, this.refreshMs * 0.7 + p10 * 0.3));
+    // refresh period: the fastest steady window seen so far (p90 within 15% of p10). Only steady
+    // windows count, and the estimate only goes down, so sustained dropped frames (every other
+    // refresh at 33 ms) are never learned as the display rate.
+    if (n >= 20 && !long && p90 <= p10 * 1.15) this.refreshMs = Math.max(6.5, Math.min(this.refreshMs, p10));
     if (this._settle > 0) {
       this._settle--;
       return;
     }
-    const hot = p90 > this.refreshMs * 1.4;
+    const hot = p90 > this.refreshMs * 1.4 || long >= 3;
     let changed = false;
     if (hot) {
       this._calm = 0;
