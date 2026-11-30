@@ -65,7 +65,7 @@ export const BOSS_FINALE_WINDUP_S = 3.25;
  * `apex`. Jumps not listed keep the old flat arc until they get the same treatment.
  */
 export const BOSS_KICK = {
-  4: { fwd: 0.6, apex: 3, perch: { dx: -14, deck: 22, pop: 5, points: 2500, boost: 0.1, label: 'TORII TOP!' } },
+  4: { fwd: 0.6, apex: 3, perch: { dx: -12, deck: 26, endH: 5, points: 2500, boost: 0.1, label: 'TORII TOP!' } },
   8: { fwd: 0.7, apex: 2.3, perch: { dx: -8, deck: 28, endH: 5, pop: 0, label: 'CENTRE STAGE!' } },
   12: { fwd: 0.75, apex: 1.8 },
 };
