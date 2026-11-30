@@ -701,6 +701,15 @@ function handleEvents(events) {
         particles.burst(rp.x, rp.y + 0.4, rp.z, 20, { color: 0xffe12b, speed: 12, up: 6 });
         hud.showToast('CARVE SLINGSHOT! +600', '#ffe12b', true);
         break;
+      case 'riftFreefall':
+        hud.showToast('JUMP TO DEPLOY THE WINGSUIT', '#00e5ff', true);
+        break;
+      case 'wingDeploy':
+        audio.playSwap(true);
+        chaseCam.addShake(ev.apex ? 0.3 : 0.15);
+        particles.burst(rp.x, rp.y + 0.5, rp.z, ev.apex ? 30 : 14, { color: 0x00f0ff, speed: 14, up: 5, gravity: 1 });
+        if (ev.apex) hud.showToast('APEX DEPLOY! +500', '#10e88a', true);
+        break;
       case 'wingFlare':
         audio.playApexIgnite();
         chaseCam.addShake(0.45);

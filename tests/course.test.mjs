@@ -247,6 +247,61 @@ test('The Rift: hands-off flight rides the flight line, and the thermal is a bou
   }
 });
 
+test('The Rift: deploy when you choose, and the suit can really dive and climb', () => {
+  const base = 2 * TRACK.biomeLength;
+  const start = (seed) => {
+    const g = new ApexGame({ seed, vehicle: 'board' });
+    g.s = base + 100;
+    g.speed = 60;
+    g.course.update(g.s);
+    return g;
+  };
+  const ls = (g) => g.s - base;
+  // Off the Exit the rider keeps their board; jump at the top of the arc opens the suit
+  const a = start(1337);
+  let sawFreefall = false;
+  let deploy = null;
+  for (let i = 0; i < 60 * 4 && !deploy; i++) {
+    const press = a.riftFreefall && a.airT > 0.3 && Math.abs(a.vy) < 3;
+    a.step(TICK, { jumpPressed: press });
+    if (a.riftFreefall) sawFreefall = true;
+    deploy = a.consumeEvents().find((e) => e.type === 'wingDeploy') || null;
+  }
+  assert.ok(sawFreefall, 'the Exit launches the rider on their own gear');
+  assert.ok(deploy && deploy.apex && !deploy.auto, 'jump at the apex deploys the suit (APEX DEPLOY)');
+  assert.equal(a.vehicle, 'wing');
+  // Hands off, it opens by itself before the rider falls far below the flight line
+  const b = start(1337);
+  let auto = null;
+  let lowest = Infinity;
+  for (let i = 0; i < 60 * 5 && !auto; i++) {
+    b.step(TICK, {});
+    const line = b.terrain.riftLine(b.s);
+    if (line && b.riftFreefall && b.vy < 0) lowest = Math.min(lowest, b.h - line.h);
+    auto = b.consumeEvents().find((e) => e.type === 'wingDeploy') || null;
+  }
+  assert.ok(auto && auto.auto, 'the suit auto-deploys');
+  assert.ok(lowest > -4, `auto-deploy happens at the line (${lowest.toFixed(1)} m)`);
+  // Dive: 0.7 s of full pitch-down drops well below the line and builds speed
+  const c = start(1337);
+  while (ls(c) < 250) c.step(TICK, {});
+  const v0 = c.speed;
+  const off0 = c.h - c.terrain.riftLine(c.s).h;
+  for (let i = 0; i < 42; i++) c.step(TICK, { pitch: -1 });
+  const dropped = off0 - (c.h - c.terrain.riftLine(c.s).h);
+  assert.ok(dropped > 9, `a dive drops below the line (${dropped.toFixed(1)} m in 0.7 s)`);
+  assert.ok(c.speed - v0 > 6, `diving builds speed (+${(c.speed - v0).toFixed(1)} m/s)`);
+  // Pull up: the dive's speed buys height back
+  const low = c.h - c.terrain.riftLine(c.s).h;
+  const vLow = c.speed;
+  for (let i = 0; i < 48; i++) c.step(TICK, { pitch: 1 });
+  const climbed = c.h - c.terrain.riftLine(c.s).h - low;
+  assert.ok(climbed > 8, `pulling up climbs back (${climbed.toFixed(1)} m in 0.8 s)`);
+  const vPeak = c.speed;
+  for (let i = 0; i < 30; i++) c.step(TICK, { pitch: 1 });
+  assert.ok(c.speed < vPeak, `holding the climb spends speed (${vLow.toFixed(0)} → ${vPeak.toFixed(0)} → ${c.speed.toFixed(0)})`);
+});
+
 test('Chains: a landing rolls into its jib, and jib lines link piece to piece', async () => {
   const { railU, railT } = await import('../src/sim/rails.js');
   const follow = (g, pieces) => {

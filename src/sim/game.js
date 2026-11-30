@@ -153,6 +153,11 @@ export class ApexGame {
     this.wingLaunchAssistT = 0; // thermal lift window after swapping/launching into wingsuit
     this.riftLiftT = 0; // Rift thermal: time left on the raised glide line
     this.riftLiftTo = 0;
+    this.riftHoldT = 0; // 0..1: how far the flight line has let go while the rider holds pitch
+    this.riftSwoopT = 0; // Rift swoop: a dive pulled out into a climb
+    this.riftSwoopPow = 0;
+    this.riftFreefall = false; // off the Rift Exit on board/ski/bike, wingsuit not deployed yet
+    this.riftFreefallT = 0;
 
     // Meters & Economy
     this.boost = 0.65; // 0..1 Nitro Boost gauge
@@ -288,6 +293,18 @@ export class ApexGame {
     if (!VEHICLES[targetId] || targetId === this.vehicle) return false;
 
     const prev = this.vehicle;
+    // Rift freefall: tricks thrown before the suit opens score as landed, and opening it near
+    // the top of the arc is an APEX DEPLOY
+    const freefallDeploy = targetId === 'wing' && this.riftFreefall && this.mode === 'air';
+    if (freefallDeploy) {
+      if (this.accumSpinDeg >= 140 || this.flipCount !== 0 || this.grabObj) this._awardAirTrick('clean');
+      this.accumSpinDeg = 0;
+      this.accumFlipDeg = 0;
+      this.flipCount = 0;
+      this.grabbing = false;
+      this.grabObj = null;
+      this.grabT = 0;
+    }
     this.vehicle = targetId;
     this.swapFlashT = 0.45;
 
@@ -310,7 +327,23 @@ export class ApexGame {
     }
 
     // Switching into Wingsuit mid-air, off a ramp, or approaching a chasm launches smoothly upward!
-    if (targetId === 'wing') {
+    // (Over the Rift the suit opens where you are, with no kick: deploy height is your call)
+    const riftDeploy = targetId === 'wing' && this.mode === 'air' && this.terrain.getChasmInfo(this.s).inChasm;
+    if (riftDeploy) {
+      if (freefallDeploy) {
+        const apex = Math.abs(this.vy) < 5 && !this._autoDeploying;
+        if (apex) {
+          this._addComboPoints(500, 'APEX DEPLOY!', 1);
+          this._addBoost(0.15);
+        }
+        this.emit('wingDeploy', { apex, auto: !!this._autoDeploying });
+      }
+      this.vy = clamp(this.vy, -22, 12);
+      this.wingLaunchAssistT = 0;
+      this.riftFreefall = false;
+      this.spinDeg = 0;
+      this.flipDeg = 0;
+    } else if (targetId === 'wing') {
       const chasm = this.terrain.getChasmInfo(this.s);
       const nearChasm = chasm.inChasm || (chasm.upcomingDist !== null && chasm.upcomingDist < 48);
       if (this.mode === 'air' || nearChasm || this.h > 0.35) {
@@ -548,6 +581,10 @@ export class ApexGame {
       const manualDrag = this.vehicle === 'bike' && biome.surface === 'dirt' ? 1.8 : PHYSICS.manualDrag;
       this.speed = Math.max(PHYSICS.minSpeed, this.speed - manualDrag * dt);
       this.speed = clamp(this.speed, PHYSICS.minSpeed, PHYSICS.maxSpeed);
+    } else if (this.vehicle === 'wing' && this.mode === 'air' && this.terrain.riftLine(this.s)) {
+      // Rift flight runs its own energy model (_stepAir): dive to gain speed, climb to spend it,
+      // drag settling toward this pace
+      this.riftCruise = pace.top;
     } else {
       this.speed = stepSpeed(this.speed, pace, dt, this.mode === 'air');
     }
@@ -717,16 +754,18 @@ export class ApexGame {
           cl.launched = true;
           const isPerfect = this.popBufferT > 0;
           const vy = 19.5 + (isPerfect ? 4.5 : 0);
-          // The Exit: riders on the corridor line always deploy the wingsuit off the cliff
-          // (riders who stay on the rim trail keep their board, ski or bike)
-          if (this.vehicle !== 'wing') {
-            this.swapVehicle('wing');
-          }
+          // The Exit: riders leave the cliff on their own gear and deploy the wingsuit when they
+          // choose (tap jump or swap): at the apex, after a flip, or late to drop straight onto
+          // a low ring. If they never do, it opens itself as they fall through the flight line.
+          this._launchAir(vy, isPerfect, 'CHASM LAUNCH');
           if (this.vehicle === 'wing') {
             this.wingPitch = 0.25;
             this.wingLaunchAssistT = 0.75;
+          } else {
+            this.riftFreefall = true;
+            this.riftFreefallT = 0;
+            this.emit('riftFreefall', {});
           }
-          this._launchAir(vy, isPerfect, 'CHASM LAUNCH');
           return;
         }
       }
@@ -1013,19 +1052,44 @@ export class ApexGame {
         // Smooth sin² bump: the raised line swells and settles, never steps
         const lp = this.riftLiftT > 0 ? Math.sin(Math.PI * (1 - this.riftLiftT / RIFT_LIFT_T)) : 0;
         const lift = this.riftLiftTo * lp * lp;
-        neutralVy = clamp(line.slope * this.speed + (line.h + lift - this.h) * 2.0, -24, lift > 0.5 ? 36 : 26);
+        // Hold pitch and the line lets go (you fly); release and it eases you back onto it
+        const holding = Math.abs(pitch) > 0.12;
+        this.riftHoldT = holding ? Math.min(1, this.riftHoldT + dt * 5) : Math.max(0, this.riftHoldT - dt * 1.1);
+        const pull = 1.8 * (1 - this.riftHoldT) + (lift > 0.5 ? 1.2 : 0);
+        neutralVy = clamp(line.slope * this.speed + (line.h + lift - this.h) * pull, -24, lift > 0.5 ? 36 : 26);
       }
       let targetVy = neutralVy;
-      if (this.wingPitch > 0.02) {
+      if (line) {
+        // Rift flight has real dive and climb. Dive: up to 32 m/s steeper than the line, and the
+        // drop turns into speed. Climb: as much as your speed buys, and it spends that speed.
+        // Pull out of a dive and the stored speed swoops you up (a smooth swell, not a snap).
+        const p = this.wingPitch;
+        const climbAuth = clamp((this.speed - 38) / 32, 0.12, 1.25);
+        if (p < -0.02) targetVy = neutralVy + p * 32;
+        else if (p > 0.02) targetVy = neutralVy + p * 20 * climbAuth;
+        if (this.riftSwoopT > 0) {
+          this.riftSwoopT = Math.max(0, this.riftSwoopT - dt);
+          const k = Math.sin(Math.PI * (1 - this.riftSwoopT / 1.1));
+          targetVy += k * k * (10 + this.riftSwoopPow * 12);
+        }
+        // Energy: vertical speed relative to the line trades with forward speed; drag settles
+        // you back toward the Rift's cruise speed
+        const rel = this.vy - line.slope * this.speed;
+        // (the line descends the whole way, so the glide carries a little more than ground pace,
+        // and a committed dive may run past the usual top speed)
+        const cruise = (this.riftCruise || 76) + 6;
+        this.speed += (-(GRAVITY * 1.2 * rel) / Math.max(30, this.speed) - (this.speed - cruise) * 0.3) * dt;
+        this.speed = clamp(this.speed, PHYSICS.minSpeed + 12, PHYSICS.maxSpeed + 12);
+      } else if (this.wingPitch > 0.02) {
         targetVy = neutralVy + this.wingPitch * (11.5 - neutralVy);
         this.speed = Math.max(PHYSICS.minSpeed + 6, this.speed - 10 * this.wingPitch * dt);
       } else if (this.wingPitch < -0.02) {
         targetVy = neutralVy + Math.abs(this.wingPitch) * (-16.0 - neutralVy);
         this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 28 * Math.abs(this.wingPitch) * dt);
       }
-      const vyLerp = line ? 6 : this.wingLaunchAssistT > 0 && pitch >= -0.1 ? 2.6 : 6.5;
+      const vyLerp = line ? 4.2 : this.wingLaunchAssistT > 0 && pitch >= -0.1 ? 2.6 : 6.5;
       this.vy += (targetVy - this.vy) * Math.min(1, dt * vyLerp);
-      this.vy = line ? clamp(this.vy, -26, this.riftLiftT > 0 ? 38 : 28) : clamp(this.vy, -18, 16);
+      this.vy = line ? clamp(this.vy, -42, this.riftLiftT > 0 ? 38 : 32) : clamp(this.vy, -18, 16);
 
       if (pitch < -0.22) {
         this.diveEnergy = Math.min(1, this.diveEnergy + dt * 1.75);
@@ -1034,8 +1098,15 @@ export class ApexGame {
         const power = this.diveEnergy;
         this.diveEnergy = 0;
         this.wingFlareBurstT = 1.15;
-        this.vy = clamp(Math.max(this.vy, 13.5 + power * 5.5), -18, 17.5);
-        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 18);
+        if (line) {
+          // In the Rift the swoop swells in over ~1 s (no vertical snap); the dive's speed pays for it
+          this.riftSwoopT = 1.1;
+          this.riftSwoopPow = power;
+          this.speed = Math.min(PHYSICS.maxSpeed + 12, this.speed + 6);
+        } else {
+          this.vy = clamp(Math.max(this.vy, 13.5 + power * 5.5), -18, 17.5);
+          this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 18);
+        }
         this._addComboPoints(SCORING.wingFlare, 'SKY FLARE SLINGSHOT!', 1);
         this._addBoost(0.25);
         this._addApex(0.14);
@@ -1100,10 +1171,27 @@ export class ApexGame {
     // 2. GROUND-VEHICLE BIG AIR TRICK PHYSICS (Board / Ski / MTB Bike)
     this.proximityActive = false;
 
+    // Off the Rift Exit: tap jump to open the suit whenever you like. It opens itself as you
+    // fall through the flight line (or after 2.6 s), so nobody rides down into the canyon.
+    if (this.riftFreefall) {
+      this.riftFreefallT += dt;
+      const line = this.terrain.riftLine(this.s);
+      const want = this.popBufferT > 0 && this.airT > 0.12;
+      const auto = this.riftFreefallT > 2.6 || (line && this.vy < 0 && this.h < line.h + 2);
+      if (want || auto) {
+        this.popBufferT = 0;
+        this._autoDeploying = !want;
+        this.swapVehicle('wing');
+        this._autoDeploying = false;
+        return;
+      }
+    }
+
     // Gentle mid-air lateral steering so player can line up landings & rails!
     const airTargetVu = steer * 13.5;
     this.vu += (airTargetVu - this.vu) * Math.min(1, dt * 6.5);
-    this.u = clamp(this.u + this.vu * dt, -TRACK.halfWidth + 1.2, TRACK.halfWidth - 1.2);
+    const airHW = chasm.inChasm ? this.terrain.halfWidthAt(this.s) : TRACK.halfWidth;
+    this.u = clamp(this.u + this.vu * dt, -airHW + 1.2, airHW - 1.2);
 
     // STOMP SLAM: Tap Down/S while descending & relatively upright -> slams down with shockwave & speed burst!
     if (input.stompPressed && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
@@ -1330,6 +1418,7 @@ export class ApexGame {
   }
 
   _finishLanding(isWingsuit) {
+    this.riftFreefall = false;
     if (isWingsuit) {
       this.mode = 'ground';
       if (this.grabT > 0.1 || this.uberInAir) {
@@ -1588,8 +1677,9 @@ export class ApexGame {
             this._addComboPoints(SCORING.ringPass * 1.25, 'CHASM SKY RING!', 2);
             this._addBoost(0.28);
             this._addApex(0.18);
-            // no upward kick: a ring keeps you on your line so the next one is still in reach
-            this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 6);
+            // no upward kick: a ring keeps you on your line so the next one is still in reach.
+            // A small nudge only: in the Rift, speed is what you earn diving
+            this.speed = Math.min(PHYSICS.maxSpeed + 12, this.speed + 2.5);
             this._progressLiveCall('RINGS_2', 1);
             this.emit('ringPass', { ring, chasm: true });
           }
@@ -1699,7 +1789,7 @@ export class ApexGame {
             this.vy = Math.max(this.vy, 11.0);
             this.wingLaunchAssistT = Math.max(this.wingLaunchAssistT, 0.3);
           }
-          this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 8);
+          this.speed = se.rift ? Math.min(PHYSICS.maxSpeed + 12, this.speed + 3) : Math.min(PHYSICS.maxSpeed, this.speed + 8);
           this._addComboPoints(650, 'THERMAL LIFT!', 1);
           this._addBoost(0.28);
           this._addApex(0.1);
@@ -1707,14 +1797,14 @@ export class ApexGame {
         } else if (se.kind === 'needle' && du <= se.gapWidth * 0.5 && dh <= 6.2) {
           se.triggered = true;
           this.proximityHeat = Math.min(4, Math.max(2, this.proximityHeat + 1));
-          this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 10);
+          this.speed = se.rift ? Math.min(PHYSICS.maxSpeed + 12, this.speed + 3) : Math.min(PHYSICS.maxSpeed, this.speed + 10);
           this._addComboPoints(1100, 'THREAD THE NEEDLE!', 2);
           this._addBoost(0.25);
           this._addApex(0.14);
           this.emit('needleThread', { event: se });
         } else if (se.kind === 'target' && du <= se.radius && dh <= se.radius) {
           se.triggered = true;
-          this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 8);
+          this.speed = se.rift ? Math.min(PHYSICS.maxSpeed + 12, this.speed + 3) : Math.min(PHYSICS.maxSpeed, this.speed + 8);
           this._addComboPoints(750, 'SKY TARGET POP!', 1);
           this._addBoost(0.2);
           this._addApex(0.1);
