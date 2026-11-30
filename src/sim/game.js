@@ -1329,7 +1329,10 @@ export class ApexGame {
         this.accumSpinDeg += Math.abs(dSpin);
         rotating = true;
       }
-      if (Math.abs(pitch) > 0.15) {
+      // v2 MTB: a pull-down while dropping onto the landing is the pump gesture (the thumb's flick also
+      // pulls the stick down), so it must not start a front flip that turns the pump into a sketchy landing
+      const pumpPrep = v2 && this.vehicle === 'bike' && this.vy < 0 && this.h <= TUNING_V2.pumpStompMaxH && pitch < 0;
+      if (Math.abs(pitch) > 0.15 && !pumpPrep) {
         const dFlip = pitch * veh.flipRate * apexRotMul * dt;
         this.flipDeg += dFlip;
         this.accumFlipDeg += dFlip;
