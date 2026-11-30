@@ -190,3 +190,14 @@ test('A13 a flick just before the lip (prewind) commits at once, even with the t
   assert.ok(g.airLog[0].commitT >= 0 && g.airLog[0].commitT < 0.05, `commit at ${g.airLog[0].commitT}`);
   assert.ok(r.events.some((e) => e.type === 'trickLanded' && /SPIN|\d{3}/.test(e.title)));
 });
+
+test('A14 small airs are forgiving: a stray up or down push on a roller does nothing and lands clean', () => {
+  for (const vehicle of ['board', 'ski', 'bike']) {
+    for (const pitch of [1, -1, 0.5]) {
+      const g = quietGame(vehicle);
+      const r = flyAir(g, 13.8 * VEHICLES[vehicle].kickerMul * 1.18, 'BONUS ROLLER', (t) => (t > 0.1 && t < 0.5 ? { pitch } : {}));
+      assert.equal(Math.max(...r.trace.map((x) => x.angle)), 0, `${vehicle} pitch ${pitch} rotated`);
+      assert.ok(['perfect', 'clean'].includes(r.grade), `${vehicle} grade ${r.grade}`);
+    }
+  }
+});

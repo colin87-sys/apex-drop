@@ -5,7 +5,7 @@ import { AIR_V2, previewCaps } from '../sim/airTrick.js';
 
 const WHY = {
   'no-neutral': 'thumb was already pushed at takeoff and never came back to centre',
-  'flip-needs-air': 'flip refused: needs 0.9 s+ of air',
+  'flip-needs-air': 'flip refused: small jump (flips need 1.15 s+ of air)',
   'spin-needs-air': 'spin refused: not enough air left',
   stomping: 'stomp was active',
 };

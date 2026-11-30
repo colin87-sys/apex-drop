@@ -21,7 +21,7 @@ export const AIR_V2 = {
   spotGap: 0.12, // s: rotation should be done this long before touchdown
   fitMin: 0.85, // assisted rate fit range
   fitMax: 1.15,
-  flipMinAir: 0.9, // s of predicted air needed to offer a flip
+  flipMinAir: 1.15, // s of predicted air needed to offer a flip: medium kickers and up. Bumps, rollers and ollies stay forgiving
   rampIn: 0.1, // s to reach full rate
   easeOutDeg: 30,
   offAxisRateMul: 0.9,
