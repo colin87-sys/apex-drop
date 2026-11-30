@@ -6,8 +6,8 @@
 // billows; deeper: violet, darker), drifting slowly, faded at the trench walls and gap ends so they
 // never show a hard intersection line. Built once per chasm instance (no per-frame vertex work),
 // unlit (MeshBasicMaterial + 'abyss' hook) so the aerial chunk still applies on top.
-// Toy restyle: painted cloud shapes (two low-frequency lookups, crisp soft edges), each layer a
-// flat palette tone: pale lavender lit tops, violet, deep violet.
+// Graffiti restyle: painted cumulus (three low-frequency lookups) with crisp edges and a dark ink
+// rim, pink lit caps, violet halftone bodies, deep indigo lower layers.
 // PR #7 terrain (riftAt present): the gaps are gone and the Rift is flown down to its floor, so
 // the sheets are hidden there (the Rift's depth haze is in the terrain shader instead).
 
@@ -54,21 +54,33 @@ varying vec3 vAbW;
 `;
 const FRAG_SURFACE = /* glsl */ `
   {
+    // a sea of painted cumulus: crisp billow edges with a dark ink rim, a pink lit cap on each
+    // billow (upper layers), violet bodies with a halftone dot screen, deep indigo further down
     float tone = vAb.z;
     vec2 q = vAbW.xz + vec2(tone * 37.0, tone * 113.0);
     vec2 drift = vec2(uAbTime * 0.25, -uAbTime * 0.4) * (1.0 - 0.5 * tone);
     float b1 = texture2D(uAbNoise, (q + drift) / 140.0).r;                // large heaps
     float b2 = texture2D(uAbNoise, (q - drift * 0.6) / 220.0).a;          // worley: round billows
-    float dens = b1 * 0.75 + (1.0 - b2) * 0.55 - 0.45;
+    float b3 = texture2D(uAbNoise, (q + drift * 0.3) / 70.0).a;           // small lobes on the rims
+    float dens = b1 * 0.75 + (1.0 - b2) * 0.55 + (1.0 - b3) * 0.12 - 0.5;
+    float fw = max(fwidth(dens), 1e-3);
     float c0 = mix(0.36, 0.05, tone);
-    float cov = smoothstep(c0, c0 + 0.06, dens);                         // painted, crisp-soft edge
+    float cov = smoothstep(c0 - fw, c0 + fw, dens);
     // soft against the walls and at the gap ends
     float edge = (1.0 - smoothstep(0.55, 1.0, abs(vAb.x))) * smoothstep(0.0, 0.12, vAb.y) * smoothstep(1.0, 0.88, vAb.y);
     float a = cov * edge * vAb.w;
-    // lit tops of the billows (sun from above), darker hollows; deeper layers sink into violet
-    float lit = smoothstep(c0 + 0.16, c0 + 0.2, dens);                    // flat lit cap on each billow
-    vec3 c = mix(uAbMid, uAbTop, lit * (1.0 - tone));
-    c = mix(c, uAbDeep, tone);
+    float lit = smoothstep(c0 + 0.18 - fw, c0 + 0.18 + fw, dens) * (1.0 - tone);
+    vec3 c = mix(uAbMid, uAbTop, lit);
+    c = mix(c, uAbDeep, tone * 0.8);
+    // halftone dots on the shaded bodies (not on the lit caps)
+    vec2 hp = gl_FragCoord.xy / 6.5;
+    hp = vec2(hp.x + hp.y, hp.y - hp.x) * 0.70710678;
+    float hd = length(fract(hp) - 0.5);
+    float hr = 0.32 * (1.0 - lit) * (0.6 + 0.4 * tone);
+    c = mix(c, c * vec3(0.55, 0.42, 0.8), (1.0 - smoothstep(hr - 0.1, hr + 0.1, hd)) * 0.8);
+    // ink rim just inside each billow edge (thinning with depth)
+    float rim = 1.0 - smoothstep(0.0, fw * (2.2 - tone), dens - c0);
+    c = mix(c, vec3(0.08, 0.02, 0.2), rim * 0.85 * (1.0 - 0.5 * tone));
     diffuseColor = vec4(c * uAbLevel, a);
   }
 `;
@@ -80,9 +92,9 @@ function createAbyssMaterial() {
   const uniforms = {
     uAbNoise: { value: terrainNoiseTexture() },
     uAbTime: atmosphere.uTime,
-    uAbTop: { value: new THREE.Color('#e6d4f2') },
-    uAbMid: { value: new THREE.Color('#ac7bdb') },
-    uAbDeep: { value: new THREE.Color('#5a3f9e') },
+    uAbTop: { value: new THREE.Color('#ffa6dc') },
+    uAbMid: { value: new THREE.Color('#a45ae2') },
+    uAbDeep: { value: new THREE.Color('#4a2aa8') },
     uAbSunCol: atmosphere.uSunColor,
     uAbLevel: { value: 1.1 },
   };

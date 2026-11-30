@@ -1,92 +1,85 @@
-# WS3-terrain notes (track surface, mid-ground shell, vista, water) - toy diorama round
+# WS3-terrain notes (track surface, mid-ground shell, vista, water, abyss): graffiti cel restyle
 
 ## Direction
-Stylised 3D toy diorama: flat matte palette blocks, soft toon lighting, coloured shadows
-(lavender on snow, plum on rock, deep blue in shade), layered haze instead of texture.
-No grain, no detail textures, no specular, no HDR sparkle. Structure from round 1 is kept:
-ring-buffer streaming (track / shellNear / shellFar, one draw per layer), CSM shadows with
-staggered updates, the aerial fog chunk, quality tiers + AutoScaler, budget instrumentation.
+Street-graffiti cel shading x chunky stylised hero shapes. Targets: plans/aaa-visual-overhaul/targets/
+target_*.jpg. Snow = cool white lit, lavender painted mid tone, hard blue-violet shadow with halftone,
+navy brush slashes; canyon dirt orange with cream / red-orange / plum bands, ruts; rock in strata
+bands with broken ink; chasm ice electric blue facets with cyan bevels; abyss = painted cumulus sea.
+Plumbing kept: ring-buffer streaming (track / shellNear / shellFar, one draw each), Rift wall warp,
+shellNearDs low-tier knob, vista weather-front swap, water, abyss, CSM receive.
 
-## Approach
-- **Toon ramp, self-made** (`material.js` TOON_LIGHT, shared by terrain, vista and water).
-  The MeshStandard lighting still runs (so CSM, the aerial chunk and the lights stay as they are),
-  then the output is rebuilt:
-  - sun ratio tK = lum(directDiffuse) / lum(diffuse * sunColor / pi), which covers N.L and the CSM shadow;
-  - band = smoothstep(tBandE.x, tBandE.y, tK) picks between a *lit* palette colour and a
-    *shadow* palette colour (not a darkened lit colour; this gives the coloured shadows);
-  - lit = litAlb * (sun * 0.72 + irradiance) * form, shadow = shdAlb * sky hue (0.2) * lit level;
-  - specular is zeroed, AO is applied softly (mix(1, ao, 0.55)), and tLevel is exported for overlays.
-  - `makeToonStandard()` sets `userData.noRim` / `noToon` **before** registry registration, so
-    the lighting module's rim hook is not chained onto terrain (setting it afterwards is too late).
-- **Palette slots** `uTPal[48]`: 4 biomes x (ground, groomed, berm, rock, veg, ice) x (lit, shadow).
-  Canyon rock uses `uTBands[8]`: 4 world-height bands (rust / ochre / cream / plum) of 7.5 m
-  with a gentle wave. These are flat colours; `tTone` adds only +-3.5% per-vertex block variation.
-- **Track**: per-pixel |u| masks. Groomed piste |u| < 16.5 (cream-lit, lavender shadow),
-  berm 16.5-18.7, then the off-piste ground colour. Mask edges are wide enough that the vertex-
-  interpolated classification never draws grid staircases.
-- **Ice** (chasm): pale cyan Voronoi facets on side UVs, each facet with its own tone and a small
-  normal tilt. AO is relaxed on ice so the walls stay light.
-- **Snow vs rock** on the alpine and sunset flanks: classified from a 12 m smoothed slope normal,
-  so rock appears as broad blocks, not as speckle.
-- **Abyss**: flat violet layers scaled by tLevel. The painted cloud sea (`abyss.js`) uses two lookups
-  with crisp edges.
-- **Water**: flat deep and shallow bands, a crisp foam line, and streaks from the 128 px noise.
+## Score history
+- r1 3.70 (0a61508, = aaa/best/ws3-terrain): flat fills, blank snow, one-value dirt.
 
-## What changed
-- `material.js` rewritten. strataTexture is gone and the noise texture is 128 px (was 256).
-  Snow corduroy, glints, tyre prints, pebbles, parallax ice and biplanar detail were removed.
-- `vista.js` rewritten. There is no detail texture, no Bayer dither and no texture load. In a biome
-  change the outgoing range sinks below the horizon and the incoming one rises (SINK 2200 m,
-  smoothstep), so the cross-fade costs 2 draws only during the blend. The toon band is soft (0-0.32).
-  There are 2-3 haze depth layers toward `apexSkyBase(dir)` (WS1 aerial), plus low-valley haze.
-- `tools/envgen/terrain-vista.mjs` rewritten. Instead of the eroded heightfield, the vista is
-  built from chunky forms: faceted n-gon peaks (log-sum-exp bevel), rounded domes and tiered
-  superellipse mesas. They are smax-unioned and laid out in rings per biome, and each form is
-  tagged with a depth layer (near / mid / far). The polar mesh is 352x64 (about 44.7k tris, was
-  57k). Normals use a wide stencil (30-140 m) so toon band edges do not staircase. Generator
-  output is vista.bin only.
-- `public/assets/env/*/vista-detail.png` deleted: about 8 MB on disk and about 21 MB of GPU texture memory.
-- `heights.js`: smoother flanks (fewer and larger octaves, ridged noise reduced). Far columns now
-  dive to -700 m at 650-1100 m, under the vista silhouette.
-- `water.js` and `abyss.js` restyled as above. abyss.js hides itself when the sim has rifts.
+## Approach (all in-shader, no extra draws or passes)
+- `material.js` TOON_LIGHT (shared by terrain, vista, water). Surfaces must declare
+  tLit, tShd, tHi, tMidK, tBrush, tVis, tAO, tHT, tLevel, tBandE (see the doc comment).
+  - tK = sun term (N.L x CSM shadow) / fully lit, x baked tVis. tKf = how lit FLAT ground is
+    (view-space up . sun dir): mid / highlight bands are relative to it, so a low sun does not
+    turn every slope mid-tone.
+  - Bands: shadow (tK < tE), mid (tK < tKf - 0.15: lavender on snow, red-orange on dirt;
+    colour = mix(lit, shadow, uTLook.z = 0.4)), lit, highlight (tK > max(tKf + 0.22, 0.8),
+    albedo tHi: cream on dirt). NOTE: hi at tKf + 0.09 put the whole downhill piste (it faces the
+    sun) in the hi band and erased every stroke; strokes are now painted into tHi too.
+  - Brushy edges: tBrush (-1..1, uTNoise .r stretched down the fall line) shifts the terminator
+    by 0.2 x tKf and the mid edge by 0.07.
+  - Halftone tDots in shadow (radius grows with turned-away / AO / shadow core) + lit-side ramp.
+  - Terrain / vista / water set userData.noHalftone (WS2's halftone hook would double the dot
+    screen, it put fine dots over all lit snow); uTDot.x is copied from WS2's HALFTONE.uApexDot.x
+    each frame (index.js frame()) so the whole frame shares one dot cell.
+- Palette `TERRAIN_PALETTE`: 9 slots x (lit, shadow) per biome: ground, groomed, sweep, rock, veg,
+  ice, streak, slash, hi. uTPal[72]. Index (biome*9 + slot)*2.
+  Lit gain uTLook.x = 1.4 CLIPS light colours: a stroke colour must be well below white to read
+  (lavender sweep #a3a0e8, not #c9c8f6).
+- Strokes `tStroke()` in track (s,u) space: columns W wide, strokes L long with fat head, thin
+  tail, wobbling edge, slant and gentle arc. Four fields: big mid-tone sweeps (W 8, hw 1.4-3.4,
+  50%), deeper sweeps (mix toward slash), navy slashes (hw 0.22-0.55, fewer on the lane centre),
+  light carve / dry-brush lines (canyon: wider, denser, curved). Fade with fwidth(u).
+- Canyon: 4 tyre ruts (slash colour, 0.3-0.56 m wide) wandering down the trail with a cream lip,
+  on/off along s, |u| < 16; sparse inked pebbles (2.3 x 2.9 m cells, 20%, cream cap) off-centre.
+  Canyon veg is dry ochre now (olive read as mud). Terrain aerial haze distance x per biome
+  uTHazeB (alpine .85, canyon .4, chasm .9, sunset .85) via fog_vertex (like the vista).
+- Rock: strata bands everywhere (canyon: 4 band colours; others: 2 tones), ink only as broken,
+  tapered dashes on band borders (chasm mostly off). Voronoi now only tilts big facet normals
+  (30 x 36 m) - no crack net on rock (critic: read as procedural tile).
+- Ice: 24 x 34 m facets, +-20% tone, cyan bevel highlight on ~45% of facet edges, thin ink on
+  some others, vertical cyan light streaks inside faces.
+- Splats / tags (`NextTerrain._splats`, uTSplat[16], z < 0 = tag): lane-colour splats 13 m before
+  each lane feature + kicker landing / rail exit; crown tags (outline SDF + spike balls + drips,
+  dark ink rim, stretched 2.6x along s) 5 m before each fork between the lanes. X sticker SDF
+  exists (kind + 5) but is not placed: on the ground it read as a road marking.
+- Abyss (abyss.js, non-Rift chasm gaps): crisp billows, pink lit caps, violet bodies with dots,
+  dark ink rim, indigo deep layers. Terrain FRAG_ABYSS (Rift floors) has the same idea.
+- Vista: firmer material edges (min width 0.06; a hard step draws grid teeth on the coarse polar
+  mesh), ink on water and snow lines, crease ink from curvature per metre (rarely fires). Canyon
+  haze 0.035; sunset rock gold-orange.
 
-## PR #7 Rift support (feature-detected, sim untouched)
-- `HeightModel.rift = typeof terrain.riftAt === 'function' && typeof terrain.voidDepth === 'function'`.
-  - In rift mode, groundY comes from the sim, and inside the lip it is exact.
-  - Outside the lip, the flank height is blended toward edgeY - voidDepth by void openness.
-  - The legacy chasmDepth / gap forcing is off.
-  - With the API absent, behaviour is the same as before (tests cover both).
-- **Dense u-samples at the walls without changing topology**: `ChunkBuilder` keeps its fixed
-  index template, and on rows where riftFloor > 0.5 it warps the column positions toward equal
-  arc length of the height profile (0.2 m fine grid, lambda up to 0.72, density cap 30).
-  - This applies per warp segment: track [-20,20], near [-60,-20] and [20,60], far [-60,60].
-    Segments with no void are skipped, so rows outside rifts are bit-identical to before.
-  - Neighbouring rows' heights are interpolated at this row's u for dh/ds and AO.
-  - Result: at least 10 columns on each wall, and the near-shell error fell from 10.4 m to 3.9 m.
-  - Still one draw per layer, no extra triangles.
-- Only voidDepth / riftFloor / deckY are called per sample. riftAt() allocates an object, so it is
-  used only for detection. The code is generic over Rift v1 (uc -5, 3.2 m smoothstep walls) and the
-  current branch tip v2 (uc 0, sloped quadratic walls, softened rim).
-- Verified in a throwaway worktree that merged origin/claude/project-thread-dy7a68 (removed afterwards).
-  H3 and G-chasm-b showed a deep faceted ice canyon with crisp walls and violet depth haze.
+## Budget (gate PASSED r2, high + medium, H1-H4, G-chasm-a/b, G-canyon-b)
+High gated 57-87/200, medium 53-70/140. No draws, passes, textures or triangles added.
+Shader cost up: 4 stroke fields (~7 hashes each), 4 rut evaluations (canyon), pebble cell,
+splat/tag loop <= 16. Low tier: uTDot.z = 0 skips slashes, carve lines, ruts, pebbles;
+uTDot.w = 0 skips ink / Voronoi borders.
 
-## Budget (gated; budgets.json: high 200 calls / 1.5M tris, medium 140, low 100 / 350k)
-BUDGET GATE PASSED (7 shots x 3 tiers). Gated calls: high 33-68/200, medium 28-63/140,
-low 24-59/100. Triangles 284k-309k on every tier (low 309k/350k worst, G-canyon-b and H2).
-Before this round on high: H1 306k, H2 321k, G-canyon-b 321k, so this round saves about 12k on every shot
-(the vista dropped from about 57k to 44.7k, and the shell/track grids are unchanged). No passes were added, and about 21 MB of VRAM was freed.
+## Known issues / not mine
+- Lavender straight band from the rider (critic r1-10) = WS10 carve trench (fx/trench.js).
+- The pink layered mesas on the canyon horizon are WS1's skypano strips, not the vista.
+- Dotted row of small squares over the left snow in G-chasm-c: not terrain (FX / course).
+- H1 left hill shows canyon orange: the sim's 55 m biome blend at s 785-840 on the shell.
+- Kicker / pickups / dust puffs (r1-1, r1-3, r1-11) are course / FX.
 
-## Open issues
-- **Chasm walls go indigo in shadow / below the deck.** This is the WS1 aerial abyss tint
-  (uAbyssColor below deck) plus the WS2 chasm grade (contrast / saturation), not the terrain palette.
-  The ice shadow is already light ('#8aaced'). WS1 and WS2 should lighten the below-deck tint for
-  the toy direction.
-- **Ice arch** (riftAt().arch) is not drawn by terrain. It is a set piece and belongs to the course owner.
-- **Distant photoreal crags** in H3 and G-chasm-b come from the sky-dome backdrop (WS1), not from the vista.
-- The vista still shows faint seam bands at the layer boundaries in some backlit shots. A wider
-  stencil or a per-form flat normal would fully facet them.
-- The H4 camera sits inside the legacy kicker deck (shot staging, known; not terrain).
-- Ink outlines and the global toon post pass depend on WS2. Terrain relies on its own band and does
-  not draw outlines (no extra pass on medium / low).
-- Rift column warp costs about 7-22 ms per shell chunk build, time-sliced at 1.5 ms per frame. On
-  low tier this is worth checking on a real phone during fast flight over long rifts.
+## Tried, did not work
+- Lit-side dot ramp 0.4 wide: dotted all low-sun snow. Now 0.17.
+- Small Voronoi cells with ink on every border: honeycomb tiles (r1 critic).
+- Pale stroke colours (#c9c8f6): clipped to white by the 1.4 lit gain, invisible.
+- Hard step on vista material masks: zigzag grid teeth along mesas.
+- Crown / X tags 24-36 m before the fork: landed under the hero camera (H2) as a huge pink slab.
+
+## Next
+- Snow still lacks the big painted lavender SHADOW bands of the target at the hero camera; try a
+  second, larger sweep field (6-10 m wide) driven by the shell's macro slope, or bigger hw.
+- Canyon dirt: berm arcs on the trail edges, curvier cream strokes, magenta dots in the mid band.
+- Sunset massif: painted alpenglow gold band on upper ridges (height + facing), regardless of
+  the back-lit sun; hi band gold.
+- Vista silhouettes: real ink (post ink stops at ~320 m); maybe a baked edge attribute in
+  terrain-vista.mjs (crest flag per vertex) instead of curvature.
+- Abyss: check the billows read as cumulus (not spots) from the H3 camera.

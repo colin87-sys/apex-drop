@@ -18,12 +18,15 @@
 // the sky's display-referred colours land on screen as authored. Contract: the curve reaches
 // white at `white` (2.5, after exposure), the sky stays below it, the bloom threshold sits just
 // above it, so only the sun and light-source emissives (lifted by `emissive`) bloom.
-// Toy render style: 'toon' (lighting/toon.js: banded sun ramp, coloured shade, matte specular;
-// opt out with material.userData.noToon), ink outlines from depth in the post chain's final
-// pass (high: 8 taps, medium: 4, low: off), flat grade (no clarity, sharpen, shafts or
-// starburst; bloom kept small and only above the white point = emissives and the sun).
-// Shader hooks on every lit adopted material: 'toon', 'rim' (thin banded sun rim + sky edge
-// light) and 'glow' (emissive lift).
+// Graffiti cel style: 'toon' (lighting/toon.js: hard 2-tone sun ramp, deep saturated shade hue,
+// matte specular; opt out with material.userData.noToon), 'halftone' (toon.js: screen-space dot
+// screen + shade multiplier on every lit material incl. WS3's TOON_LIGHT family, chained last;
+// opt out with userData.noHalftone), weight-varied ink outlines and a hard coloured screen-space
+// rim from depth in the post chain's final pass (high: silhouette 8 + crease 4 + rim 2 taps,
+// medium/low: 4 + 1), saturated high-contrast grade, bloom only above the white point
+// (emissives and the sun).
+// Shader hooks on every lit adopted material: 'toon', 'rim' (hard rim band in the biome rim
+// colour + rim-class alpha tag for the post rim), 'glow' (emissive lift), 'halftone'.
 // Debug: ?greykit=1 turns every adopted material neutral grey (judge the light alone);
 //        ?tonemap=agx swaps the parametric Neutral curve for AgX for comparison.
 
@@ -36,15 +39,17 @@ import { SunShadows } from './shadows.js';
 import { PostChain } from './post.js';
 import { makeDisplayCurve, neutralPeak } from './grade.js';
 import { setDisplayCurve } from '../sky/tonemap.js';
-import { TOON, injectToon } from './toon.js';
+import { TOON, HALFTONE, injectToon, injectHalftone } from './toon.js';
 
 const NUM = [
   'contactTint', 'clarity', 'rim', 'rimSky', 'sunIntensity', 'hemiIntensity', 'envIntensity', 'hemiWithEnv', 'exposure', 'shadowSoftness',
   'saturation', 'contrast', 'pivot', 'shadowAmt', 'highAmt', 'balance', 'vignette', 'bloom',
   'bloomThreshold', 'bloomScatter', 'shafts', 'starburst', 'sunHalo', 'white', 'emissive',
-  'toon', 'toonEdge', 'toonEdge2', 'toonMid', 'toonSoft', 'shadeAmt', 'toonSpec', 'ink', 'inkNear', 'inkFar',
+  'toon', 'toonEdge', 'toonEdge2', 'toonMid', 'toonSoft', 'toonForm', 'shadeAmt', 'toonSpec', 'ink', 'inkNear', 'inkFar',
+  'inkFarW', 'inkTaper0', 'inkTaper1', 'inkCrease', 'shadeMulAmt', 'dotCell', 'dotCov', 'dotFringe', 'dotAmt',
+  'rimPost', 'rimTerrain', 'rimTop', 'rimNear', 'rimFar',
 ];
-const COL = ['sunColor', 'hemiSky', 'hemiGround', 'shadowTint', 'highTint', 'vignetteColor', 'shade'];
+const COL = ['sunColor', 'hemiSky', 'hemiGround', 'shadowTint', 'highTint', 'vignetteColor', 'shade', 'shadeMul', 'dotColor', 'rimColor'];
 const VEC = ['lift', 'gamma', 'gain', 'tone'];
 
 function compile(p) {
@@ -67,12 +72,19 @@ const _v = new THREE.Vector3();
 const _f = new THREE.Vector3();
 const _sunUv = new THREE.Vector2();
 const _size = new THREE.Vector2();
-// Sun rim / back light: a fresnel edge term on lit materials, strongest when the camera looks
-// toward the sun (backlit riders, props and ridges get a warm rim). Up-facing surfaces (track
-// and terrain floors) are excluded so the ground never washes out. Shared uniform objects: one
-// update per frame for every material. Opt out with material.userData.noRim = true.
+const _ink = { strength: 1, near: 90, far: 320, farWidth: 0.4, taperStart: 12, taperEnd: 120, crease: 0.7 };
+const _rim = { strength: 1, near: 45, far: 110, terrain: 0, top: 0.5, dir: new THREE.Vector2(-1, 0) };
+// Material rim: a thin HARD band on curved silhouettes (smoothstep on 1 - N.V), in the biome's
+// rim colour, strongest on the side facing away from the sun (the graffiti "kicker" light).
+// Up-facing surfaces (track and terrain floors) are excluded so the ground never washes out.
+// The screen-space rim in the post pass (lighting/post.js) does the bold silhouette rim; this
+// one adds the rim on curved interior forms (helmets, rails, tubes). Rim-class materials also
+// tag the scene target's alpha (OPAQUE only: alpha 0 = rim class, 1 = everything else) so the
+// post rim is full strength on riders / course / props and weak on terrain.
+// Shared uniform objects: one update per frame for every material. Opt out with
+// material.userData.noRim = true.
 const RIM = {
-  uApexRim: { value: new THREE.Vector3() }, // sun colour x strength (linear)
+  uApexRim: { value: new THREE.Vector3() }, // rim colour x strength (linear)
   uApexRimSky: { value: new THREE.Vector3() }, // sky colour x strength: view-facing edge light
   uApexRimSun: atmosphere.uSunDir,
 };
@@ -83,20 +95,24 @@ uniform vec3 uApexRimSun;
 `;
 const RIM_FRAG = /* glsl */ `
 {
-  // toy rim: a thin band on the silhouette (smoothstep on 1 - N.V, not a soft fresnel glow)
   vec3 rimS = normalize( ( viewMatrix * vec4( uApexRimSun, 0.0 ) ).xyz );
   vec3 rimV = geometryViewDir;
   vec3 rimN = normalize( geometryNormal );
-  float rimF = smoothstep( 0.5, 0.8, 1.0 - saturate( dot( rimN, rimV ) ) );
-  float rimBack = saturate( dot( -rimV, rimS ) * 0.6 + 0.4 );
-  float rimWrap = saturate( dot( rimN, rimS ) * 0.66 + 0.34 );
+  float rimX = 1.0 - saturate( dot( rimN, rimV ) );
+  float rimF = smoothstep( 0.66, 0.7, rimX );
+  // away from the sun in screen space (kicker side), never fully off
+  float rimSide = 0.35 + 0.65 * smoothstep( -0.2, 0.3, -dot( normalize( rimN.xy + 1e-4 ), normalize( rimS.xy + 1e-4 ) ) );
   float rimUp = ( vec4( rimN, 0.0 ) * viewMatrix ).y;
-  float rimK = rimF * rimBack * rimWrap * ( 1.0 - smoothstep( 0.5, 0.85, rimUp ) );
-  outgoingLight += uApexRim * rimK * mix( diffuseColor.rgb, vec3( 1.0 ), 0.45 );
-  // sky-coloured edge light in every view direction: silhouettes separate from the ground
+  float rimK = rimF * rimSide * ( 1.0 - smoothstep( 0.45, 0.8, rimUp ) );
+  outgoingLight = mix( outgoingLight, uApexRim, saturate( rimK ) * 0.8 );
   float rimE = rimF * ( 1.0 - smoothstep( 0.3, 0.8, rimUp ) );
   outgoingLight += uApexRimSky * rimE * mix( diffuseColor.rgb, vec3( 1.0 ), 0.6 );
 }
+`;
+const RIM_TAG = /* glsl */ `
+#if defined( OPAQUE ) && !defined( PREMULTIPLIED_ALPHA )
+  gl_FragColor.a = 0.0; // rim class for the post rim
+#endif
 `;
 function injectRim(shader) {
   if (!shader.fragmentShader.includes('#include <opaque_fragment>')) return;
@@ -104,7 +120,7 @@ function injectRim(shader) {
   Object.assign(shader.uniforms, RIM);
   shader.fragmentShader = shader.fragmentShader
     .replace('#include <common>', '#include <common>\n' + RIM_PARS)
-    .replace('#include <opaque_fragment>', RIM_FRAG + '\n#include <opaque_fragment>');
+    .replace('#include <opaque_fragment>', RIM_FRAG + '\n#include <opaque_fragment>\n' + RIM_TAG);
 }
 // Emissive glow: light-source emissives (emissive x intensity >= ~1: rider lights, gate lamps,
 // jets) are lifted above the display white point so they, and only they (plus the sun), reach
@@ -181,13 +197,20 @@ export class NextLighting {
     if (this.greykit) registry.onCreate.push((m) => this._grey(m));
     for (const m of registry.materials) if (this.greykit) this._grey(m);
     this.shadows = new SunShadows(ctx);
-    const rim = (m) => {
+    // halftone goes LAST in the chain (after the creator's own hooks, e.g. WS3's TOON_LIGHT):
+    // onCreate runs inside makeMaterial, before the creator chains its hooks, so defer it
+    const halftone = (m) => {
+      if (LIT(m) && !m.userData.noHalftone && !this.greykit) chainHook(m, 'halftone', injectHalftone);
+    };
+    const rim = (m, late) => {
       if (LIT(m) && !m.userData.noToon) chainHook(m, 'toon', injectToon);
       if (LIT(m) && !m.userData.noRim) chainHook(m, 'rim', injectRim);
       if (LIT(m) && !this.greykit) chainHook(m, 'glow', injectGlow);
+      if (late) halftone(m);
+      else queueMicrotask(() => halftone(m));
     };
-    registry.onCreate.push(rim);
-    for (const m of registry.materials) rim(m);
+    registry.onCreate.push((m) => rim(m, false));
+    for (const m of registry.materials) rim(m, true);
     this.post = new PostChain(renderer, scene, camera);
     const tone = q.get('tonemap');
     if (tone === 'agx') this.post.toneOverride = 'agx';
@@ -203,6 +226,7 @@ export class NextLighting {
     this.apexTarget = 0;
     this._tierKey = '';
     this._sunVisible = 0;
+    this._dotScale = 1;
     this._configure();
     this.resize();
   }
@@ -253,6 +277,7 @@ export class NextLighting {
     const key = `${id}|${shafts}|${slowFar}`;
     if (key === this._tierKey) return;
     this._tierKey = key;
+    this._dotScale = lt.dotScale || 1;
     this.shadows.configure(lt);
     this.shadows.setSlowFar(slowFar);
     this.post.configure({
@@ -373,22 +398,49 @@ export class NextLighting {
     this.hemi.intensity = p.hemiIntensity * (env ? p.hemiWithEnv : 1);
     if (env) scene.environmentIntensity = p.envIntensity;
 
-    // rim / back light from the sun
-    RIM.uApexRim.value.set(p.sunColor.r, p.sunColor.g, p.sunColor.b).multiplyScalar(p.rim);
+    // material rim in the biome's rim colour
+    RIM.uApexRim.value.set(p.rimColor.r, p.rimColor.g, p.rimColor.b).multiplyScalar(p.rim);
     RIM.uApexRimSky.value.set(p.hemiSky.r, p.hemiSky.g, p.hemiSky.b).multiplyScalar(p.rimSky);
 
-    // toon ramp and coloured shade (lighting/toon.js)
+    // cel ramp and coloured shade (lighting/toon.js)
     TOON.uApexToonKey.value = Math.max(p.sunColor.r, p.sunColor.g, p.sunColor.b) * sunI;
     TOON.uApexToonBand.value.set(p.toonEdge, p.toonEdge2, p.toonMid, p.toonSoft);
     TOON.uApexToonAmt.value = p.toon;
+    TOON.uApexToonForm.value = p.toonForm;
     {
-      const l = Math.max(1e-4, LUMA(p.shade));
-      TOON.uApexToonShade.value.set(p.shade.r / l, p.shade.g / l, p.shade.b / l, this.greykit ? 0 : p.shadeAmt);
+      const m = Math.max(1e-4, p.shade.r, p.shade.g, p.shade.b);
+      TOON.uApexToonShade.value.set(p.shade.r / m, p.shade.g / m, p.shade.b / m, this.greykit ? 0 : p.shadeAmt);
     }
     TOON.uApexToonSpec.value = p.toonSpec;
 
-    // ink outlines (post.js final pass)
-    this.post.setInk(p.ink, p.inkNear, p.inkFar, this.ctx.camera);
+    // halftone dot screen + shade multiplier (toon.js 'halftone' hook, all lit materials)
+    {
+      const H = HALFTONE;
+      const k = this._dotScale * Math.max(0.5, this.post.size.y / 1080);
+      H.uApexDot.value.set(Math.max(3, p.dotCell * k), p.dotCov, p.dotFringe, p.dotAmt);
+      H.uApexDotCol.value.set(p.dotColor.r, p.dotColor.g, p.dotColor.b);
+      H.uApexShadeMul.value.set(p.shadeMul.r, p.shadeMul.g, p.shadeMul.b, p.shadeMulAmt);
+      H.uApexDotEdge.value.set(p.toonEdge, p.toonSoft);
+    }
+
+    // ink outlines + screen-space rim (post.js final pass). Rim direction: on screen, away from
+    // the sun (the side of a silhouette the key light does not reach)
+    {
+      _v.copy(sunDir).transformDirection(camera.matrixWorldInverse);
+      let dx = -_v.x;
+      let dy = -_v.y;
+      const l = Math.hypot(dx, dy);
+      if (l < 1e-3) { dx = 0; dy = -1; } else { dx /= l; dy /= l; }
+      _ink.strength = p.ink; _ink.near = p.inkNear; _ink.far = p.inkFar;
+      _ink.farWidth = p.inkFarW; _ink.taperStart = p.inkTaper0; _ink.taperEnd = p.inkTaper1; _ink.crease = p.inkCrease;
+      _rim.strength = this.greykit ? 0 : p.rimPost; _rim.near = p.rimNear; _rim.far = p.rimFar;
+      _rim.terrain = p.rimTerrain; _rim.top = p.rimTop; _rim.dir.set(dx, dy);
+      this.post.setInk(_ink, _rim, camera);
+      // display-space rim colour (the final pass applies it after the grade)
+      const rc = this.post.u.uRimCol.value;
+      rc.set(p.rimColor.r, p.rimColor.g, p.rimColor.b);
+      rc.set(Math.pow(rc.x, 1 / 2.2), Math.pow(rc.y, 1 / 2.2), Math.pow(rc.z, 1 / 2.2));
+    }
 
     // contact shadow: tinted by the shadowed-sky colour, never neutral grey/black
     if (this.contact && !this.greykit) {
