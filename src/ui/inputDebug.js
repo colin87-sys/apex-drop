@@ -1,4 +1,4 @@
-// APEX DROP — input debug overlay for air tricks v2 (?inputdebug=1, ?inputdebug=0 to hide; remembered).
+// APEX DROP — input debug overlay for air tricks v2 (on only for a page load with ?inputdebug=1; never remembered).
 // Shows the floating thumb stick (anchor, thresholds, finger), what the sim reads, the commit window, and a log of
 // recent airs with the reason a push did or didn't become a trick. Pointer events never reach it.
 import { AIR_V2, previewCaps } from '../sim/airTrick.js';
@@ -12,9 +12,14 @@ const WHY = {
 
 export function inputDebugEnabled() {
   try {
-    const q = new URLSearchParams(window.location.search).get('inputdebug');
-    if (q === '1' || q === '0') localStorage.setItem('apexdrop_inputdebug', q);
-    return (q || localStorage.getItem('apexdrop_inputdebug')) === '1';
+    // Older builds remembered the flag, which left the debug strip on for players who had tried it once.
+    // Clear that so it is off by default everywhere and only on with ?inputdebug=1 in the URL.
+    try {
+      localStorage.removeItem('apexdrop_inputdebug');
+    } catch {
+      /* storage blocked */
+    }
+    return new URLSearchParams(window.location.search).get('inputdebug') === '1';
   } catch {
     return false;
   }
@@ -89,7 +94,7 @@ export class InputDebugOverlay {
     if (!visible) return;
     this._setMode(uiState === 'play' ? 'play' : 'full');
     if (this.mode === 'full') {
-      const text = this._fullLines(game, controls).join('\n') + '\n\n(thin line at the top while riding · ?inputdebug=0 to hide)';
+      const text = this._fullLines(game, controls).join('\n') + '\n\n(thin line at the top while riding · drop ?inputdebug=1 from the URL to hide)';
       if (text !== this.lastText) {
         this.panel.textContent = text;
         this.lastText = text;
