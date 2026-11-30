@@ -201,7 +201,7 @@ const scene = new THREE.Scene();
 const fog = new THREE.FogExp2('#8ec6f5', 0.00072);
 scene.fog = fog;
 
-const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.3, 1800);
+const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.3, 2200); // far enough for the horizon landmarks (Fuji sits 1 km out and 3 km wide)
 scene.add(camera);
 
 // Crisp sunlit key light with tight texel-snapped hero shadows + sky/snow hemisphere fill light

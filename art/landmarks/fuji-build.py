@@ -6,8 +6,8 @@ from mathutils import Vector
 
 MODE = os.environ.get('MODE', 'backdrop')
 OUT = os.environ.get('OUT', f'fuji-{MODE}.glb')
-R0, H = 1800.0, 760.0          # base radius and summit height (m), about Fuji's 5:1 spread
-RT = 105.0                     # summit (crater rim) radius
+R0, H = 2100.0, 720.0          # base radius and summit height (m): Fuji's wide, low spread
+RT = 175.0                     # summit radius: Fuji's top is broad and flat
 NS = 88 if MODE == 'eruption' else 80   # segments round
 NR = 34 if MODE == 'eruption' else 32   # rings up the slope
 
@@ -25,11 +25,11 @@ def mat(name, hexc, em=None, ems=0.0, rough=0.9):
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 MATS = [
-    mat('Snow lit', '#f6e9ee'),          # 0
-    mat('Snow shade', '#c9b8d8'),        # 1
-    mat('Slope violet', '#9384b2'),      # 2
-    mat('Slope dusk', '#6a5d8c'),        # 3
-    mat('Foot shadow', '#584c74'),       # 4
+    mat('Snow lit', '#f7f2f6'),          # 0
+    mat('Snow shade', '#c2c3dc'),        # 1
+    mat('Slope violet', '#6c6c98'),      # 2
+    mat('Slope dusk', '#4f4f78'),        # 3
+    mat('Foot shadow', '#44445f'),       # 4
     mat('Warm rock', '#8a5a66'),         # 5
     mat('Ash basalt', '#2c2230'),        # 6
     mat('Lava', '#ffb040', em='#ff7a1a', ems=6.0, rough=0.5),        # 7
@@ -46,9 +46,10 @@ def gully(th):
 def surface(s, th):
     """s: 0 at the rim, 1 at the foot. Returns (r, z) of the slope (concave Fuji profile)."""
     r = RT + (R0 - RT) * s
-    z = H * (1 - s) ** 2.6
+    # straight upper cone that curves out into a long, flat skirt (from the photo)
+    z = H * (1 - s) ** 1.85
     # ridges cut deeper higher up (gullies), the foot stays smooth
-    amp = (1 - s) ** 0.8 * 0.05 * r + 4
+    amp = (1 - s) ** 0.8 * 0.03 * r + 3
     r += gully(th) * amp
     z += gully(th * 1.3 + 1) * 6 * (1 - s)
     return r, z
@@ -72,12 +73,21 @@ KIND = bm.faces.layers.int.new('kind')     # 1 = slope face, coloured after tria
 def quad(a, b, c, d, m):
     f = bm.faces.new((a, b, c, d)); f.material_index = m; faces.append(f); return f
 
+random.seed(21)
+STREAKS = [(random.uniform(0, 2 * math.pi), random.uniform(0.12, 0.3)) for _ in range(14)]
+
 def classify(zc, th):
     """Material for a slope triangle at height zc and angle th."""
     h = zc / H
     # pointed streaks: sharp peaks of a few sines, so the snow runs down in tongues
-    streak = 0.26 * abs(math.sin(5.5 * th + 0.4)) ** 6 + 0.14 * abs(math.sin(13 * th + 2.0)) ** 4 + 0.06 * abs(math.sin(29 * th + 1.0)) ** 2
-    snowline = 0.66 - streak
+    # A solid cap with an irregular lower edge, and a handful of long thin streaks down the
+    # gullies (from the photo), not a regular comb
+    wobble = 0.06 * math.sin(5.3 * th + 1.1) + 0.045 * math.sin(11.7 * th + 0.3) + 0.03 * math.sin(23.9 * th + 2.0)
+    streak = 0.0
+    for a0, ln in STREAKS:
+        dd = abs((th - a0 + math.pi) % (2 * math.pi) - math.pi)
+        streak = max(streak, ln * math.exp(-(dd / 0.03) ** 2))
+    snowline = 0.55 - wobble - streak
     lit = math.cos(th - math.radians(200)) > -0.1   # sun from the camera's side
     dn = abs((th - NOTCH + math.pi) % (2 * math.pi) - math.pi)
     if erupt and h > 0.8 and dn < 0.3:
@@ -140,11 +150,11 @@ else:
     for j in range(NS):
         th = 2 * math.pi * j / NS
         rr = RT * 0.7
-        ring.append(bm.verts.new((rr * math.cos(th), rr * math.sin(th), H - 35 + 10 * gully(th * 2))))
+        ring.append(bm.verts.new((rr * math.cos(th), rr * math.sin(th), H - 12 + 4 * gully(th * 2))))
     for j in range(NS):
         j2 = (j + 1) % NS
         quad(ring[j], ring[j2], rings[0][j2], rings[0][j], 1)
-    c = bm.verts.new((0, 0, H - 60))
+    c = bm.verts.new((0, 0, H - 22))
     for j in range(NS):
         f = bm.faces.new((ring[j], ring[(j + 1) % NS], c)); f.material_index = 0
 pb = bmesh.new()

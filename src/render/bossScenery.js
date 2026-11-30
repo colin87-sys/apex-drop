@@ -212,6 +212,27 @@ export class BossScenery {
   }
 
   /**
+   * Lip-frame height (above the lip line) of tier `tier`'s flight at x, from the sim's own float
+   * solve at that tier's typical lip speed for the biome.
+   */
+  _tierArc(b, tier) {
+    const z = b.zones[tier];
+    let v = 40;
+    try {
+      v = BIOME_DESIGN[this.terrain.getBiomeInfo(b.lipS).biome.id].designSpeed;
+    } catch {}
+    v *= { ROOKIE: 0.97, PRO: 1.05, LEGEND: 1.13, APEX: 1.2 }[tier] * bossKick(b.n).fwd;
+    const t0 = this.terrain;
+    const y0 = t0.groundY(b.lipS, 0) + b.lipH;
+    const H = y0 + t0.baseYSlope(b.lipS) * z.x - t0.groundY(b.lipS + z.x, 0);
+    const sol = solveBossLaunch(v, z.x, z.apex, H);
+    return (x) => {
+      const t = x / v;
+      return sol.vy * t - 0.5 * sol.g * t * t;
+    };
+  }
+
+  /**
    * The hero's frame: a pair of tall pieces either side of the flight at the hero, rising
    * `above` metres over the hero top, so the landmark reads over and around the kicker from the
    * start of the run-in (our run-ins are ~3x longer than Descenders', so things must be bigger).
@@ -793,18 +814,35 @@ export class BossScenery {
     const capF = act === 1 ? 0.42 : 0.26;
     const cap = this._put(g, this.coneR, this.mats.farCap, new THREE.Vector3(base.x, y0 + H * (1 - capF / 2), base.z), R * 2 * capF, H * capF + 1, R * 2 * capF);
     cap.castShadow = false;
-    // The Fuji model (art/landmarks/fuji-build.py) replaces the placeholder cone once loaded. Its
-    // real 5:1 spread would swallow the horizon at 1 km, so it is drawn about 2.6:1 wide.
+    // The Fuji model (art/landmarks/fuji-build.py) replaces the placeholder cone once loaded, at
+    // its true proportions (a wide, low spread, like the real mountain), lower than the cone so
+    // its skirt stays inside the far plane.
     loadLandmark('fuji-backdrop').then((src) => {
       if (!src || !cone.parent) return;
       const m = src.clone();
       const bb = new THREE.Box3().setFromObject(m);
-      const ky = H / (bb.max.y - bb.min.y);
-      const kx = (H * 2.6) / (bb.max.x - bb.min.x);
-      m.scale.set(kx, ky, kx);
-      m.position.set(base.x, y0 - bb.min.y * ky, base.z);
+      // A little further back than the cone, so it sits on the horizon instead of filling the
+      // sky; its foot stays at the cone's height (the terrain in front hides it, like the town in
+      // the photo)
+      const fb = t.toWorld(b.lipS + dist * 1.3, 0, 0);
+      const ky = (H * 0.8) / (bb.max.y - bb.min.y);
+      m.scale.setScalar(ky);
+      m.position.set(fb.x, y0 - 60 - bb.min.y * ky, fb.z);
       // Notch side (+x in the model) faces away; nothing casts or receives shadow out here
-      m.traverse((o) => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+      // It is backlit by the sunset; like a painted backdrop it carries its own light (the build
+      // script bakes lit and shaded sides into its colours), so it reads like the photo
+      m.traverse((o) => {
+        if (!o.isMesh) return;
+        o.castShadow = false;
+        o.receiveShadow = false;
+        if (!o.material.userData.backdrop) {
+          o.material.userData.backdrop = true;
+          if (o.material.emissiveIntensity === 0 || o.material.emissive.getHex() === 0) {
+            o.material.emissive.copy(o.material.color).multiplyScalar(0.75);
+            o.material.emissiveIntensity = 1;
+          }
+        }
+      });
       g.add(m);
       g.remove(cone);
       g.remove(cap);
@@ -870,22 +908,61 @@ export class BossScenery {
     }
     // The hero: a five-tier pagoda on the centreline past the lip, the tip of its gold spire
     // just under the ROOKIE path, so it slides right under you in the air
+    // The pagoda is a height gauge: it stands beside the flight line, sized and placed so each
+    // tier flies past its own storey (Rookie level with the third roof, Pro with the top roof,
+    // Legend with the spire), so in the air you can see how high you went.
+    const arcs = ['ROOKIE', 'PRO', 'LEGEND'].map((tn) => this._tierArc(b, tn));
+    const LEVELS = [0.49, 0.7, 0.88]; // the model's third roof, top roof, spire (fractions of H)
+    let best = null;
+    for (let xx = 24; xx <= b.zones.ROOKIE.x0 - 15; xx += 2) {
+      const gyx = t.groundY(b.lipS + xx, 20);
+      const d = arcs.map((a) => L(xx, 0, a(xx)).y - gyx);
+      const Hf = (LEVELS[0] * d[0] + LEVELS[1] * d[1] + LEVELS[2] * d[2]) / (LEVELS[0] ** 2 + LEVELS[1] ** 2 + LEVELS[2] ** 2);
+      const err = d.reduce((e, di, i) => e + (di - LEVELS[i] * Hf) ** 2, 0);
+      if (Hf > 20 && (!best || err < best.err)) best = { x: xx, H: Hf, err };
+    }
     const hero = this._hero(b, 'apex');
-    const x = hero.x;
-    // It stands just off the flight line and rises above it: you fly past its upper storeys with
-    // the spire beside you (the reference shot), and from the run-in it towers over the ramp lip
-    // instead of hiding behind it.
-    const PU = -27;
-    const tipY = L(x, 0, hero.top + HERO_CLEAR).y + 16;
+    const x = best ? best.x : hero.x;
+    const Hp = best ? best.H : Math.max(16, L(x, 0, hero.top + HERO_CLEAR).y + 16 - t.groundY(b.lipS + x, 20));
+    // Right of the line, as in the photo from Chureito, with the eaves clear of the flight
+    const PU = Hp * 0.25 + 7;
     const gy = t.groundY(b.lipS + x, PU);
-    const pag = makePagoda({ H: Math.max(16, tipY - gy), tiers: 5 });
+    const pag = makePagoda({ H: Hp, tiers: 5 });
     place(pag, b.lipS + x, PU, gy - t.groundY(b.lipS + x, PU));
+    // Storey levels for the flash as you pass: each roof and the spire, in world y
+    const ROOFS = [0.25, 0.379, 0.492, 0.594, 0.703, 0.88];
+    const gp = t.toWorld(b.lipS + x, PU, 0);
+    const levels = ROOFS.map((f) => ({ y: gy + f * Hp, r: Hp * (0.24 - 0.02 * ROOFS.indexOf(f)) }));
+    g.userData.fireX = x - 4;
+    g.userData.anim = (u, game) => {
+      if (u.showT === undefined || u.showT < 0) return;
+      if (!u.ring) {
+        // The storey you are level with lights up: a gold ring round it, swelling and fading
+        const ry = game.terrain.toWorld(game.s, game.u, 0).y + game.h;
+        let lv = levels[0];
+        for (const l of levels) if (Math.abs(l.y - ry) < Math.abs(lv.y - ry)) lv = l;
+        u.ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+        u.ring.rotation.x = Math.PI / 2;
+        u.ring.position.set(gp.x, lv.y + 0.5, gp.z);
+        u.ringR = lv.r;
+        g.add(u.ring);
+      }
+      const k = Math.min(1, u.showT / 1.4);
+      u.ring.scale.setScalar(u.ringR * (1 + k * 0.5));
+      u.ring.material.opacity = 1 - k;
+      if (k >= 1) {
+        g.remove(u.ring);
+        u.ring.geometry.dispose();
+        u.ring.material.dispose();
+        u.ring = null;
+        u.showT = -1;
+      }
+    };
     pag.name = 'hero';
     // The hero model: the pagoda GLB (art/landmarks/pagoda-edit.py builds it from the source
     // model), scaled to the same height. The procedural pagoda stands in until it loads, and
     // stays with ?pagoda=proc.
     if (!(typeof location !== 'undefined' && new URLSearchParams(location.search).get('pagoda') === 'proc')) {
-      const Hp = Math.max(16, tipY - gy);
       loadLandmark('pagoda').then((src) => {
         if (!src) return;
         const m = src.clone();
@@ -915,7 +992,7 @@ export class BossScenery {
       for (const side of [-1, 1]) {
         k++;
         const u = side * (22 + ((k * 7) % 11));
-        if (side * PU > 0 && Math.abs(xx - x) < 24) continue;
+        if (side * PU > 0 && Math.abs(xx - x) < Hp * 0.5) continue;
         place(makeCherry(1.4 + ((k * 3) % 5) * 0.18, k), b.lipS + xx + ((k * 5) % 7), u);
       }
     }
