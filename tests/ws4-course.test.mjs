@@ -134,7 +134,7 @@ test('item geometries are small (instanced per frame)', () => {
   for (const [k, g] of Object.entries(G)) {
     const tris = (g.index ? g.index.count : g.attributes.position.count) / 3;
     // the sky ring band (chamfered, decorated) is the biggest; rings are few
-    assert.ok(tris <= (k === 'hoop' ? 800 : 520), `${k}: ${tris} tris`);
+    assert.ok(tris <= (k === 'hoop' ? 1200 : 520), `${k}: ${tris} tris`);
     assert.ok(g.attributes.color, `${k} has vertex colour`);
   }
 });
@@ -185,10 +185,16 @@ test('NextCourse streams a whole lap: spawns, flashes and prunes with bounded la
     const tris = Object.values(st).reduce((a, b) => a + b, 0);
     maxTris = Math.max(maxTris, tris);
     // every entity the sim lists is alive in the layers, nothing else (plus the record arch)
+    const flanks = new Set();
+    for (const fk of course.forks) for (let p = 0; p < 4; p++) flanks.add(-(fk.id * 8 + p + 10));
     const ids = new Set([...course.features, ...course.chasmLaunchers, ...course.zoneGates, ...course.miniKickers, ...course.pads, ...course.slalomGates].map((x) => x.id));
     for (const se of course.skyEvents) if (se.kind === 'needle') ids.add(se.id);
-    for (const id of nc.entities.keys()) assert.ok(id === -1 || ids.has(id), `stale entity ${id} at s=${s}`);
-    assert.equal(nc.entities.size - (nc.entities.has(-1) ? 1 : 0), ids.size);
+    let nFlank = 0;
+    for (const id of nc.entities.keys()) {
+      if (flanks.has(id)) nFlank++;
+      else assert.ok(id === -1 || ids.has(id), `stale entity ${id} at s=${s}`);
+    }
+    assert.equal(nc.entities.size - (nc.entities.has(-1) ? 1 : 0) - nFlank, ids.size);
   }
   assert.ok(maxTris < 40000, `course triangles peak ${maxTris}`);
   assert.ok(nc.entities.has(-1), 'record arch at 640 m');

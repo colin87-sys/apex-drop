@@ -22,6 +22,7 @@
 
 import * as THREE from 'three';
 import { makeMaterial, chainHook } from '../core/materials.js';
+import { HALFTONE } from '../lighting/toon.js';
 import { MergedLayer } from './layer.js';
 import { Part } from './part.js';
 import { DynPool, makeItemGeometries } from './dynamic.js';
@@ -37,6 +38,8 @@ import {
   buildPad,
   buildSlalom,
   buildNeedle,
+  buildFlank,
+  FLANK_PIECES,
   ground,
   deck,
 } from './features.js';
@@ -55,11 +58,29 @@ const NONE = [];
 //    (uCourseHT: cell px, amount, depth); 0 amount turns it off (e.g. if the post adds one).
 const COURSE_SHADE = {
   uCourseShade: { value: new THREE.Vector4(0.85, 0.8, 0, 0) }, // x: shade floor of saturated paint, y: of white paint (share of albedo)
-  uCourseHT: { value: new THREE.Vector4(6.5, 1.0, 0.6, 0) },
+  uCourseHT: { value: new THREE.Vector4(1.0, 1.0, 0.6, 0) }, // x: dot cell as a share of WS2's global cell
+  uApexDot: HALFTONE.uApexDot, // WS2's global dot screen (cell px scaled with the buffer): same grid
 };
 const SHADE_PARS = /* glsl */ `
 uniform vec4 uCourseShade;
 uniform vec4 uCourseHT;
+uniform vec4 uApexDot;
+vec3 csRgb2Hsv( vec3 c ) {
+  vec4 K = vec4( 0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0 );
+  vec4 p = mix( vec4( c.bg, K.wz ), vec4( c.gb, K.xy ), step( c.b, c.g ) );
+  vec4 q = mix( vec4( p.xyw, c.r ), vec4( c.r, p.yzx ), step( p.x, c.r ) );
+  float d = q.x - min( q.w, q.y );
+  return vec3( abs( q.z + ( q.w - q.y ) / ( 6.0 * d + 1e-6 ) ), d / ( q.x + 1e-6 ), q.x );
+}
+vec3 csHsv2Rgb( vec3 c ) {
+  vec3 p = abs( fract( c.xxx + vec3( 1.0, 2.0 / 3.0, 1.0 / 3.0 ) ) * 6.0 - 3.0 );
+  return c.z * mix( vec3( 1.0 ), clamp( p - 1.0, 0.0, 1.0 ), c.y );
+}
+// comic shade of a paint hue: yellow -> orange, orange -> red, pink -> magenta, lime -> green,
+// cyan -> blue (never toward brown / grey)
+float csShift( float h ) {
+  return h < 0.09 ? -0.012 : ( h < 0.2 ? -0.05 : ( h > 0.8 ? -0.06 : 0.07 ) );
+}
 `;
 const shadeChunk = (toon) => /* glsl */ `
 {
@@ -70,7 +91,7 @@ const shadeChunk = (toon) => /* glsl */ `
   vec3 hkI = reflectedLight.indirectDiffuse;
   float hkW = smoothstep( 0.18, 0.6, hkSat );
   vec3 hkKeep = dot( hkI, hkL ) * hkA / max( dot( hkA, hkL ), 1e-3 );
-  vec3 hkOut = mix( hkI, hkKeep, 0.8 * hkW );
+  vec3 hkOut = mix( hkI, hkKeep, 0.92 * hkW );
   hkOut = max( hkOut, hkA * uCourseShade.x * hkW );
   ${
     toon
@@ -79,16 +100,20 @@ const shadeChunk = (toon) => /* glsl */ `
   vec3 htHue = uApexToonShade.rgb / max( max( uApexToonShade.r, max( uApexToonShade.g, uApexToonShade.b ) ), 1e-3 );
   // white paint and concrete in shade: a light tint of the biome shade hue, never mud
   hkOut = max( hkOut, hkA * uCourseShade.y * mix( vec3( 1.0 ), htHue, 0.55 ) * ( 1.0 - hkW ) );
-  // saturated paint deepens toward its own hue in shade (yellow -> orange, pink -> magenta)
-  vec3 htSelf = hkA / max( hkMax, 1e-3 );
-  hkOut = mix( hkOut, hkOut * htSelf, 0.4 * hkW * htShade );
-  vec2 htP = gl_FragCoord.xy / max( uCourseHT.x, 1.0 );
+  // saturated paint shifts to its comic shade hue in shade (same value, more saturation)
+  vec3 htHsv = csRgb2Hsv( max( hkOut, vec3( 1e-4 ) ) );
+  float htSh = csShift( htHsv.x );
+  vec3 htHalf = csHsv2Rgb( vec3( fract( htHsv.x + htSh * 0.5 ), min( 1.0, htHsv.y * 1.05 ), htHsv.z ) );
+  hkOut = mix( hkOut, htHalf, hkW * htShade );
+  vec2 htP = gl_FragCoord.xy / max( uCourseHT.x * uApexDot.x, 2.0 );
   htP = vec2( htP.x + htP.y, htP.x - htP.y ) * 0.70710678;
   float htD = length( fract( htP ) - 0.5 );
   float htR = 0.46 * sqrt( clamp( htShade * uCourseHT.y, 0.0, 1.0 ) );
   float htM = ( 1.0 - smoothstep( htR - 0.06, htR + 0.06, htD ) ) * htShade * step( 0.001, uCourseHT.y );
-  // inside a dot: the same paint, deeper, multiplied toward the biome shade hue (keeps saturation)
-  vec3 htDeep = hkOut * uCourseHT.z * mix( mix( vec3( 1.0 ), htHue, 0.5 ), htSelf * htSelf, hkW );
+  // inside a dot: saturated paint takes its full comic shade hue (a little deeper, more
+  // saturated); whites and concrete go deeper toward the biome shade hue
+  vec3 htPaint = csHsv2Rgb( vec3( fract( htHsv.x + htSh ), min( 1.0, htHsv.y * 1.12 + 0.08 ), htHsv.z * min( 1.0, uCourseHT.z * 1.35 ) ) );
+  vec3 htDeep = mix( hkOut * uCourseHT.z * mix( vec3( 1.0 ), htHue, 0.5 ), htPaint, hkW );
   hkOut = mix( hkOut, htDeep, htM );`
       : ''
   }
@@ -103,9 +128,25 @@ function injectCourseShade(shader) {
     .replace('#include <common>', '#include <common>\n' + SHADE_PARS)
     .replace('#include <aomap_fragment>', shadeChunk(toon) + '\n#include <aomap_fragment>');
 }
-// per tier: dot cell (px at the render size), amount, depth inside the dots
-const HT_TIER = { high: [6.5, 1.0, 0.6], medium: [7.5, 1.0, 0.62], low: [9.5, 0.85, 0.66] };
+// per tier: dot cell (share of the global cell), amount, depth inside the dots
+const HT_TIER = { high: [1.0, 1.0, 0.6], medium: [1.0, 1.0, 0.62], low: [1.15, 0.85, 0.66] };
+
+// Course paint keeps its lane colour at range: the shared aerial perspective (core/materials.js
+// 'aerial' hook) is applied at a capped strength on course features (lit + glow), so a far kicker
+// or ring still reads yellow / lime through the haze. Ground paint (decal layer) keeps the full
+// fog so it matches the terrain under it.
+const COURSE_FOG = { uCourseFog: { value: 0.45 } };
+const AERIAL_LINE = 'gl_FragColor.rgb = apexAerial(gl_FragColor.rgb, vApWorldPos);';
+function injectCourseFog(shader) {
+  if (!shader.fragmentShader.includes(AERIAL_LINE)) return;
+  Object.assign(shader.uniforms, COURSE_FOG);
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nuniform float uCourseFog;')
+    .replace(AERIAL_LINE, '{ vec3 cfC = gl_FragColor.rgb; gl_FragColor.rgb = mix( cfC, apexAerial( cfC, vApWorldPos ), uCourseFog ); }');
+}
 const RECORD_KEY = -1;
+/** Entity key of a fork flank piece (negative, never collides with sim ids or RECORD_KEY). */
+export const flankKey = (forkId, piece) => -(forkId * 8 + piece + 10);
 const _p = new THREE.Vector3();
 
 export class NextCourse {
@@ -128,7 +169,10 @@ export class NextCourse {
     this.atlasTex = atlas;
     const lit = makeMaterial('standard', { vertexColors: true, roughness: 0.82, metalness: 0, map: atlas, alphaTest: 0.5 });
     lit.name = 'course:lit';
+    // the course runs its own dot screen (on WS2's grid) that keeps paint in its own hue
+    lit.userData.noHalftone = true;
     chainHook(lit, 'courseShade', injectCourseShade);
+    chainHook(lit, 'courseFog', injectCourseFog);
     // paint on the track: same program as lit (the rim hook already skips up-facing surfaces)
     const decal = makeMaterial('standard', {
       vertexColors: true,
@@ -141,14 +185,21 @@ export class NextCourse {
       polygonOffsetUnits: -4,
     });
     decal.name = 'course:decal';
+    decal.userData.noHalftone = true;
     chainHook(decal, 'courseShade', injectCourseShade);
     const glow = makeMaterial('basic', { vertexColors: true, map: atlas, alphaTest: 0.5 });
     glow.color.setScalar(GLOW_GAIN);
     glow.name = 'course:glow';
+    chainHook(glow, 'courseFog', injectCourseFog);
+    // flat neon paint (unlit, gain 1): ring bands and thermals keep their lime at every distance
+    // and on the face turned away from the sun; same program family as glow (no new draws)
+    const paint = makeMaterial('basic', { vertexColors: true, map: atlas, alphaTest: 0.5 });
+    paint.name = 'course:paint';
+    chainHook(paint, 'courseFog', injectCourseFog);
     this.atlas = new LabelAtlas();
     const label = makeMaterial('basic', { map: this.atlas.texture });
     label.name = 'course:label';
-    this.mats = { lit, decal, glow, label };
+    this.mats = { lit, decal, glow, label, paint };
 
     this.layers = {
       lit: new MergedLayer({ name: 'lit', maxVerts: 110000, maxIdx: 330000, material: lit, castShadow: true }),
@@ -169,11 +220,11 @@ export class NextCourse {
       gem: pool('gem', G.gem, lit, 256),
       crate: pool('crate', G.crate, lit, 64, true),
       repair: pool('repair', G.repair, lit, 16, true),
-      hoop: pool('hoop', G.hoop, lit, 32),
+      hoop: pool('hoop', G.hoop, paint, 32),
       ringGlow: pool('ringGlow', G.ringGlow, glow, 32),
       targetCore: pool('targetCore', G.targetCore, glow, 16),
       targetGyro: pool('targetGyro', G.targetGyro, lit, 16),
-      thermal: pool('thermal', G.thermal, glow, 48),
+      thermal: pool('thermal', G.thermal, paint, 48),
       pine: pool('pine', G.pine, lit, 48, true),
       rock: pool('rock', G.rock, lit, 48, true),
       hoodoo: pool('hoodoo', G.hoodoo, lit, 48, true),
@@ -237,6 +288,9 @@ export class NextCourse {
       case 'record':
         buildRecordArch(parts, T, obj, SLOT_RECORD);
         break;
+      case 'flank':
+        buildFlank(parts, T, obj.fork, obj.piece);
+        break;
     }
     const out = {};
     for (const k of LAYERS) out[k] = parts[k].empty ? null : parts[k].build();
@@ -288,6 +342,20 @@ export class NextCourse {
 
   _syncMerged(c) {
     for (const f of c.features || NONE) this._touch(f.id, 'feature', f);
+    // fork flank walls: 4 pieces per fork under negative keys, at most one piece built per frame
+    // (a piece is a few thousand vertices: building a whole fork at once cost ~13 ms)
+    let flankBuilt = this._flankAll === true ? null : false;
+    for (const fk of c.forks || NONE) {
+      for (let p = 0; p < FLANK_PIECES; p++) {
+        const key = flankKey(fk.id, p);
+        const e = this.entities.get(key);
+        if (e) e.seen = this._frame;
+        else if (!flankBuilt) {
+          this._touch(key, 'flank', { fork: fk, piece: p });
+          if (flankBuilt === false) flankBuilt = true;
+        }
+      }
+    }
     for (const cl of c.chasmLaunchers || NONE) this._touch(cl.id, 'chasm', cl);
     for (const zg of c.zoneGates || NONE) this._touch(zg.id, 'zone', zg);
     for (const mk of c.miniKickers || NONE) this._touch(mk.id, 'mini', mk);
@@ -329,9 +397,10 @@ export class NextCourse {
       } else if (f.type === 'smash' && f.crates) {
         for (const cr of f.crates) {
           if (cr.smashed) continue;
-          ground(T, cr.s, cr.u, 1.15, _p);
-          if (cr.isRepairShard) P.repair.push(_p.x, _p.y, _p.z, 0, time * 1.4, 0);
-          else P.crate.push(_p.x, _p.y, _p.z, 0, yaw + (cr.id % 3) * 0.12 - 0.12, 0);
+          // smash crates drawn 15% over the sim's size (chunky hero read; collision unchanged)
+          ground(T, cr.s, cr.u, 1.3, _p);
+          if (cr.isRepairShard) P.repair.push(_p.x, _p.y, _p.z, 0, time * 1.4, 0, 1.15);
+          else P.crate.push(_p.x, _p.y, _p.z, 0, yaw + (cr.id % 3) * 0.12 - 0.12, 0, 1.15);
         }
       }
     }
@@ -411,6 +480,15 @@ export class NextCourse {
     }
     this._syncDynamic(c, game.time || 0);
     if (typeof game.bestDist === 'number') this.syncRecordArch(game.bestDist);
+  }
+
+  /** Staged shots / loading: build every pending flank piece now (no per-frame cap). */
+  buildAllNow(game) {
+    if (!this.terrain || game.terrain !== this.terrain) return;
+    this._flankAll = true;
+    this._syncMerged(game.course);
+    this._flankAll = false;
+    for (const k of LAYERS) while (this.layers[k].packing) this.layers[k].step(1e9);
   }
 
   /** Debug / harness: live triangles per layer and pool. */
