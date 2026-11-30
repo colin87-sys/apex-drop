@@ -149,7 +149,7 @@ export function analyze(seed, laps = 2) {
   };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (typeof process !== 'undefined' && import.meta.url === `file://${process.argv[1]}`) {
   const args = process.argv.slice(2);
   const json = args.includes('--json');
   const li = args.indexOf('--laps');

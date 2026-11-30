@@ -15,7 +15,7 @@ const SPAWN_AHEAD = 460;
 const PRUNE_BEHIND = 90;
 
 /** Lists streamed from the plan, with each item's end coordinate for pruning. */
-const STREAMED = {
+export const STREAMED = {
   forks: (x) => x.sEnd,
   features: (x) => x.sEnd,
   chasmLaunchers: (x) => x.sEnd,
