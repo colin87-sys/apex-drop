@@ -186,19 +186,19 @@ export class ChaseCamera {
     targetBack += w * (steep ? 9 : 7);
     targetUp += w * (steep ? 1.5 : 9);
     targetLookUp -= w * (steep ? 1.5 : 6);
-    // TORII RUN perch: a LEGEND flight comes down onto the giant torii's top beam, so the camera
-    // climbs over the beam on the way in (looking down onto the touch) and settles after the hop
+    // TORII RUN perch: a LEGEND flight comes down onto the deck on the giant torii, so the camera
+    // climbs over it on the way in (looking down onto the touch) and settles as you ride down it
     let perchT = 0;
     const px = ba && ba.tier === 'LEGEND' ? bossPerchX(ba.boss) : null;
     if (px !== null) {
       const x = game.s - ba.boss.lipS;
       const sm = (e0, e1, v) => { const q = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return q * q * (3 - 2 * q); };
-      perchT = sm(px - 60, px - 25, x) * (1 - sm(px + 22, px + 50, x));
+      perchT = sm(px - 60, px - 25, x) * (1 - sm(px + 20, px + 40, x));
     }
     this.perchLift = (this.perchLift || 0) + (perchT - (this.perchLift || 0)) * Math.min(1, dt * 4);
-    targetUp += this.perchLift * 9;
+    targetUp += this.perchLift * 5;
     targetBack -= this.perchLift * 2;
-    targetLookUp -= this.perchLift * 14;
+    targetLookUp -= this.perchLift * 8;
 
     // Track tangent smoothly swings camera around sweeping mountain bends!
     const xSlope = game.terrain.centerXSlope(game.s);
@@ -229,6 +229,16 @@ export class ChaseCamera {
     const camZ = riderPos.z + this.offsetZ;
     const minCamY = this._minClearanceY(game, camX, camZ, riderPos, 2.35);
     let camY = Math.max(riderPos.y + this.offsetY, minCamY);
+    // Riding TORII RUN's perch deck: the camera stays above the deck's sloped top (it trails you
+    // down a steep deck, so a plain offset over the rider would sit inside it)
+    const pd = game.mode === 'air' && game.bossAir && game.bossAir.perched ? game.bossAir.deck : null;
+    if (pd) {
+      const cx = Math.max(0, -camZ) - game.bossAir.boss.lipS;
+      if (cx > pd.x0 - 6 && cx < pd.x1 + 2) {
+        const k = Math.max(0, Math.min(1, (cx - pd.x0) / (pd.x1 - pd.x0)));
+        camY = Math.max(camY, pd.y0 + (pd.y1 - pd.y0) * k + 2.5);
+      }
+    }
     // Under the Rift's ice arch the camera stays below its underside (never inside the bridge)
     const camS = Math.max(0, -camZ);
     const archRift = game.mode === 'air' && game.terrain.riftAt ? game.terrain.riftAt(camS) : null;

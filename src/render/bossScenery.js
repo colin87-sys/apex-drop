@@ -10,7 +10,7 @@
 import { vista } from './vista.js';
 import * as THREE from 'three';
 import { createBannerTexture } from './textures.js';
-import { BOSS_KICKER, BOSS_PERCH, bossKick, bossPerchTop, bossPerchX, solveBossLaunch } from '../sim/boss.js';
+import { BOSS_KICKER, bossKick, solveBossLaunch } from '../sim/boss.js';
 import { BIOME_DESIGN } from '../sim/grammar.js';
 import { JP, makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from './boss/japan.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';

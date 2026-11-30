@@ -31,7 +31,7 @@ import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, sco
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
-import { BOSS_BANDS, BOSS_BOOST_T, BOSS_PERCH, BOSS_REWARDS, bossKick, bossPerchTop, bossPerchX, pickTier, solveBossLaunch, tierAtX } from './boss.js';
+import { BOSS_BANDS, BOSS_BOOST_T, BOSS_PERCH, BOSS_REWARDS, bossKick, bossPerchDeck, pickTier, solveBossLaunch, tierAtX } from './boss.js';
 import {
   AIR_V2,
   airGravity,
@@ -1908,34 +1908,46 @@ export class ApexGame {
   }
 
   /**
-   * TORII RUN's perch: a LEGEND flight comes down onto the deck on top of the giant torii (built
-   * on the LEGEND arc), rides across it, and pops off the far edge onto the end of the landing.
+   * TORII RUN's perch: a LEGEND flight comes down onto the deck that runs down from the giant
+   * torii (its near edge on the LEGEND arc), rides down it and leaves it low, along its slope.
    */
   _bossPerch(air) {
     const b = air.boss;
-    const px = bossPerchX(b);
-    if (px === null) return;
-    const x = this.s - b.lipS;
     const t = this.terrain;
+    if (!air.deck) {
+      if (air.perched === false) return;
+      air.deck = bossPerchDeck(b, t);
+      if (!air.deck) return;
+    }
+    const d = air.deck;
+    const x = this.s - b.lipS;
+    const y = t.deckY(this.s, this.u) + this.h;
+    const deckY = (xx) => d.y0 + ((d.y1 - d.y0) * (xx - d.x0)) / (d.x1 - d.x0);
     if (!air.perched) {
-      if (x < px || x > px + BOSS_PERCH.deck || this.vy > 0 || this.stomping) return;
+      if (x < d.x0 || this.vy > 0 || this.stomping) return;
+      const dy = y - deckY(x);
+      // caught only near the near edge, and only by a flight that really comes down on it
+      if (x > d.x0 + 6 || dy < -BOSS_PERCH.catch[0] || dy > BOSS_PERCH.catch[1]) {
+        air.perched = false;
+        return;
+      }
       air.perched = true;
-      air.perchTop = bossPerchTop(b, t);
-      this.vy = 0;
+      air.onDeck = true;
       this._addComboPoints(BOSS_PERCH.points, BOSS_PERCH.label, 1);
       this.emit('bossPerch', { n: b.n, name: b.name, points: BOSS_PERCH.points });
     }
-    if (air.perchTop === undefined) return;
-    if (x < px + BOSS_PERCH.deck) {
-      // riding the deck: held on its flat top
-      this.h = air.perchTop - t.deckY(this.s, this.u);
+    if (!air.onDeck) return;
+    const slope = (d.y1 - d.y0) / (d.x1 - d.x0);
+    if (x < d.x1) {
+      // riding the deck: held on its top
+      this.h = deckY(x) - t.deckY(this.s, this.u);
       this.vy = 0;
       return;
     }
-    // off the far edge: a pop, then down at full gravity (the deck stands high over a fast
-    // flight, so a float would carry you far past the landing)
-    air.perchTop = undefined;
-    this.vy = BOSS_PERCH.pop;
+    // off the low far edge, moving along the deck (vy is relative to the take-off grade line),
+    // then down at full gravity onto the landing just below
+    air.onDeck = false;
+    this.vy = (slope - this.refGrade) * this.speed;
     air.g = GRAVITY;
     this.emit('bossPerchOff', { n: b.n });
   }

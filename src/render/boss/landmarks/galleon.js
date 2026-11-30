@@ -1,7 +1,7 @@
 // Boss landmark: galleon (called with `this` = the BossScenery, like a method)
 import * as THREE from 'three';
 import { createBannerTexture } from '../../textures.js';
-import { BOSS_KICKER, BOSS_PERCH, bossKick, bossPerchTop, bossPerchX, solveBossLaunch } from '../../../sim/boss.js';
+import { BOSS_KICKER, bossKick, solveBossLaunch } from '../../../sim/boss.js';
 import { BIOME_DESIGN } from '../../../sim/grammar.js';
 import { JP, makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from '../japan.js';
 import { HERO_CLEAR, TIER_COLORS, loadLandmark, plankTexture, shared, smooth01 } from '../../bossScenery.js';

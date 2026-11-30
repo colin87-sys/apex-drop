@@ -1,7 +1,7 @@
 // Boss landmark: torii (called with `this` = the BossScenery, like a method)
 import * as THREE from 'three';
 import { createBannerTexture } from '../../textures.js';
-import { BOSS_KICKER, BOSS_PERCH, bossKick, bossPerchTop, bossPerchX, solveBossLaunch } from '../../../sim/boss.js';
+import { BOSS_KICKER, bossKick, bossPerchDeck, solveBossLaunch } from '../../../sim/boss.js';
 import { BIOME_DESIGN } from '../../../sim/grammar.js';
 import { JP, makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from '../japan.js';
 import { HERO_CLEAR, TIER_COLORS, loadLandmark, plankTexture, shared, smooth01 } from '../../bossScenery.js';
@@ -106,23 +106,31 @@ export default function torii(g, b, L) {
       pag.add(m);
     });
   }
-  // The perch (sim/boss.js BOSS_PERCH): two giant torii in the landing carry a flat deck on
-  // their kasagi, its near edge on the LEGEND arc. A LEGEND flight lands on it, rides across and
-  // pops off the far edge; PRO and ROOKIE are on the ground by then and ride under it.
-  const px = bossPerchX(b);
-  if (px !== null) {
-    const top = bossPerchTop(b, t);
-    const D = BOSS_PERCH.deck;
-    for (const xg of [px + 1.5, px + D - 1.5]) {
+  // The perch (sim/boss.js bossPerchDeck): a giant torii in the landing whose kasagi carries a
+  // deck running down to a low gate near the end of the landing. The near edge is on the LEGEND
+  // arc: a LEGEND flight lands on it, rides down and leaves it low onto the landing. PRO and
+  // ROOKIE are on the ground by then and ride under it.
+  const d = bossPerchDeck(b, t);
+  if (d) {
+    const ends = [[d.x0, d.y0, 54, 1.8], [d.x1, d.y1, 46, 1.2]];
+    for (const [xg, top, span, r] of ends) {
       const sg = b.lipS + xg;
-      const gy2 = Math.max(t.groundY(sg, -27), t.groundY(sg, 27));
-      place(makeTorii({ span: 54, H: top - 0.6 - gy2, r: 1.8, lanterns: 2 }), sg, 0, gy2 - t.groundY(sg, 0));
+      const gy2 = Math.max(t.groundY(sg, -span / 2), t.groundY(sg, span / 2));
+      const gate = makeTorii({ span, H: top - 0.6 - gy2, r, lanterns: 2 });
+      gate.userData.shadow = true;
+      place(gate, sg, 0, gy2 - t.groundY(sg, 0));
     }
-    const sm = b.lipS + px + D / 2;
+    const D = d.x1 - d.x0;
+    const drop = d.y0 - d.y1;
+    const len = Math.hypot(D, drop);
+    const sm = b.lipS + (d.x0 + d.x1) / 2;
     const c = t.toWorld(sm, 0, 0);
     const deck = new THREE.Group();
-    deck.position.set(c.x, top, c.z);
+    deck.position.set(c.x, (d.y0 + d.y1) / 2, c.z);
+    deck.rotation.order = 'YXZ';
     deck.rotation.y = yawAt(sm);
+    deck.rotation.x = -Math.atan2(drop, D);
+    deck.userData.shadow = true;
     const slab = (mat, x, y, z, sx, sy, sz) => {
       const m = new THREE.Mesh(this.box, mat);
       m.position.set(x, y, z);
@@ -131,13 +139,13 @@ export default function torii(g, b, L) {
       deck.add(m);
     };
     // vermilion deck, dark tiled top, gold edges (the near edge glows: the line to land on)
-    slab(JP.vermilion, 0, -0.9, 0, 40, 1.6, D + 1);
-    slab(JP.tile, 0, -0.05, 0, 37, 0.1, D - 1);
-    slab(this.mats.lantern, 0, 0, D / 2 - 0.2, 40, 0.3, 1.2);
-    for (const sx of [-1, 1]) slab(JP.gold, sx * 19.5, 0.15, 0, 1, 0.5, D + 1);
-    slab(JP.gold, 0, 0, -D / 2 + 0.4, 40, 0.3, 0.8);
+    slab(JP.vermilion, 0, -0.9, 0, 40, 1.6, len + 1);
+    slab(JP.tile, 0, -0.05, 0, 37, 0.1, len - 1);
+    slab(this.mats.lantern, 0, 0, len / 2 - 0.2, 40, 0.3, 1.2);
+    for (const sx of [-1, 1]) slab(JP.gold, sx * 19.5, 0.15, 0, 1, 0.5, len + 1);
+    slab(JP.gold, 0, 0, -len / 2 + 0.4, 40, 0.3, 0.8);
     g.add(deck);
-    g.userData.perch = { x: px, top };
+    g.userData.perch = d;
   } else {
     // others: a giant torii past the end of the landing, beyond every arc
     const sg = b.lipS + b.zones.LEGEND.x1 + 18;

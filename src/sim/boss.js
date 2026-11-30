@@ -65,16 +65,19 @@ export const BOSS_FINALE_WINDUP_S = 3.25;
  * `apex`. Jumps not listed keep the old flat arc until they get the same treatment.
  */
 export const BOSS_KICK = {
-  4: { fwd: 0.6, apex: 3, perch: { dx: -14 } },
+  4: { fwd: 0.6, apex: 3, perch: { dx: -12, deck: 26, endH: 5 } },
 };
 
 /**
- * Perch (TORII RUN): a giant gate stands in the landing with a flat deck on top, `deck` metres long,
- * whose near edge sits on the LEGEND arc `dx` metres before the LEGEND zone centre. A LEGEND
- * flight lands on the deck (a bonus), rides across it, and pops off its far edge (`pop` m/s) to
- * drop at full gravity onto the end of the landing; that landing pays LEGEND plus `boost`.
+ * Perch (TORII RUN): LEGEND lands on the landmark. A deck runs down from the top of a giant gate
+ * to a low far edge: its near edge sits on the LEGEND arc `dx` metres before the LEGEND zone
+ * centre, it is `deck` metres long, and its far edge is `endH` metres above the landing. A LEGEND
+ * flight lands on it (a bonus), rides down it and leaves it moving along it, low, so the
+ * touchdown stays on the built landing (a level exit from a high deck carried 50 to 80 m past it).
+ * That landing pays LEGEND plus `boost`. `catch` is how far below / above the near edge a flight
+ * may cross and still be caught.
  */
-export const BOSS_PERCH = { points: 2500, label: 'TORII TOP!', deck: 22, pop: 5, boost: 0.1 };
+export const BOSS_PERCH = { points: 2500, label: 'TORII TOP!', boost: 0.1, catch: [6, 4] };
 
 /** Lip-relative x of the perch deck's near edge for boss b, or null. */
 export function bossPerchX(b) {
@@ -83,20 +86,23 @@ export function bossPerchX(b) {
 }
 
 /**
- * World height of the perch deck: the LEGEND arc at the deck's near edge, launched from the lip
- * on the centre line. The float's arc in x does not depend on the speed (the solve fixes the apex
- * and the touchdown), so this is where every LEGEND flight crosses it.
+ * The perch deck in world terms: { x0, x1, y0, y1 } (lip-relative x, world y). y0 is the LEGEND
+ * arc at the near edge, launched from the lip on the centre line; the float's arc in x does not
+ * depend on the speed (the solve fixes the apex and the touchdown), so every LEGEND flight crosses
+ * it there. y1 is `endH` over the landing at the far edge.
  */
-export function bossPerchTop(b, t) {
-  const px = bossPerchX(b);
-  if (px === null) return null;
+export function bossPerchDeck(b, t) {
+  const x0 = bossPerchX(b);
+  if (x0 === null) return null;
+  const p = bossKick(b.n).perch;
   const z = b.zones.LEGEND;
-  const y0 = t.groundY(b.lipS, 0) + b.lipH;
+  const ly = t.groundY(b.lipS, 0) + b.lipH;
   const sl = t.baseYSlope(b.lipS);
   const v = 40;
-  const sol = solveBossLaunch(v, z.x, z.apex, y0 + sl * z.x - t.groundY(b.lipS + z.x, 0));
-  const tt = px / v;
-  return y0 + sl * px + sol.vy * tt - 0.5 * sol.g * tt * tt;
+  const sol = solveBossLaunch(v, z.x, z.apex, ly + sl * z.x - t.groundY(b.lipS + z.x, 0));
+  const tt = x0 / v;
+  const x1 = x0 + p.deck;
+  return { x0, x1, y0: ly + sl * x0 + sol.vy * tt - 0.5 * sol.g * tt * tt, y1: t.groundY(b.lipS + x1, 0) + p.endH };
 }
 
 export function bossKick(n) {

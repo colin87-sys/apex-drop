@@ -84,7 +84,7 @@ function rideBoss(vehicle, n, ratio, pop) {
     g.step(1 / 60, {});
     g.consumeEvents();
   }
-  return { last: g.lastBoss, speed: g.speed, cruise: g.bossAir?.cruise };
+  return { last: g.lastBoss, speed: g.speed, cruise: g.bossAir?.cruise, landEndX: b.landEndX };
 }
 
 test('boss: each tier lands in its own zone, on every ground vehicle', () => {
@@ -113,6 +113,7 @@ test('boss: TORII RUN LEGEND touches the giant torii beam for a bonus; PRO rides
     const l = rideBoss(vehicle, 4, 1.12, true);
     assert.equal(l.last.perched, true, `${vehicle} legend perches`);
     assert.equal(l.last.tier, 'LEGEND');
+    assert.ok(l.last.x <= l.landEndX, `${vehicle} perch touchdown x ${l.last.x.toFixed(0)} is on the built landing (ends ${l.landEndX})`);
     assert.equal(rideBoss(vehicle, 4, 1.04, false).last.perched, false, `${vehicle} pro rides under`);
   }
   assert.equal(rideBoss('board', 1, 1.12, true).last.perched, false, 'only TORII RUN has the perch');
