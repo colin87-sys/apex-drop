@@ -4,6 +4,8 @@ import {
   BIOMES,
   FEATURE_TYPES,
   GRAVITY,
+  HANDLING_SURFACE,
+  HANDLING_V2,
   LIVE_CALLS,
   MANUAL_LABELS,
   PHYSICS,
@@ -13,8 +15,10 @@ import {
   SYNERGY,
   TICK,
   TRACK,
+  TUNING_V2,
   VEHICLE_ORDER,
   VEHICLES,
+  WING_V2,
 } from './constants.js';
 import { MountainTerrain } from './terrain.js';
 import { paceTarget, stepSpeed } from './pace.js';
@@ -45,6 +49,8 @@ export class ApexGame {
     this.startVehicle = opts.vehicle && VEHICLES[opts.vehicle] ? opts.vehicle : 'board';
     this.massDrop = Boolean(opts.massDrop);
     this.packSize = Math.max(5, Math.min(64, Math.floor(opts.packSize || 32)));
+    // 1 = original handling, 2 = per-vehicle handling v2 (plans/vehicle-handling/PLAN.md)
+    this.handling = opts.handling === 2 ? 2 : 1;
     // 1 = original bots, 2 = bot brain v2 + finish line (plans/bots-and-progression/PLAN.md)
     this.bots = opts.bots === 2 ? 2 : 1;
     this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
@@ -65,6 +71,9 @@ export class ApexGame {
     }
     if (opts && opts.packSize !== undefined) {
       this.packSize = Math.max(5, Math.min(64, Math.floor(opts.packSize)));
+    }
+    if (opts && opts.handling !== undefined) {
+      this.handling = opts.handling === 2 ? 2 : 1;
     }
     if (opts && opts.bots !== undefined) this.bots = opts.bots === 2 ? 2 : 1;
     if (opts && opts.rivals !== undefined) this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
@@ -140,6 +149,25 @@ export class ApexGame {
     this.fakieT = 0; // smooth switch/fakie landing auto-revert timer
     this.fakieYaw = 0; // radians of residual switch yaw decaying smoothly to 0
     this.wingLaunchAssistT = 0; // thermal lift window after swapping/launching into wingsuit
+
+    // v2 handling state (only advanced when this.handling === 2)
+    this.edge = 0; // -1..1 edge / lean angle
+    this.heading = 0; // rad, travel angle off the fall line
+    this.vuImpulse = 0; // m/s lateral push from bumps/shoves, decays
+    this.tucking = false;
+    this.tuckT = 0;
+    this.butterYaw = 0; // deg, board butter pivot
+    this._butterHalves = 0;
+    this._windUpEdge = 0;
+    this.windUpActive = false;
+    this._airSpinStarted = false;
+    this.whipPeak = 0;
+    this._downFlickT = -10;
+    this._pumpWindowT = 0;
+    this.wingBank = 0;
+    this.wingGamma = 0;
+    this.wingStalling = false;
+    this._wingVyOut = 0;
 
     // Meters & Economy
     this.boost = 0.65; // 0..1 Nitro Boost gauge
@@ -279,10 +307,19 @@ export class ApexGame {
     this.swapFlashT = 0.45;
 
     // Update vehicle-specific states cleanly on swap
-    if (targetId === 'wing') {
+    if (targetId === 'wing' || (this.handling === 2 && targetId === 'ski')) {
       this._clearManual();
     } else if (this.manualing) {
       this.manualLabel = getManualLabel(targetId);
+    }
+    if (prev === 'ski' && this.tucking) {
+      this.tucking = false;
+      this.tuckT = 0;
+      this.emit('tuckEnd', { speed: this.speed });
+    }
+    if (targetId === 'wing') {
+      this.wingBank = 0;
+      this.wingGamma = Math.asin(clamp(this.vy / Math.max(20, this.speed), -0.9, 0.9));
     }
     if (prev === 'ski') {
       this.carveFlow = 0;
@@ -426,7 +463,14 @@ export class ApexGame {
     }
 
     // Handle discrete actions from input
-    if (input.jumpPressed) this.popBufferT = PHYSICS.popBuffer;
+    const v2 = this.handling === 2;
+    // A screen tap is its own intent. v1: a tap is a jump (legacy behaviour).
+    // v2: a tap pops on the ground / wall, is a switch-up on a rail, and does nothing in the air.
+    let jumpPressed = !!input.jumpPressed;
+    if (input.tapPressed && (!v2 || this.mode === 'ground' || this.mode === 'pipe')) jumpPressed = true;
+    if (jumpPressed) this.popBufferT = PHYSICS.popBuffer;
+    if (v2 && input.downFlick) this._downFlickT = this.time;
+    if (this._pumpWindowT > 0) this._pumpWindowT = Math.max(0, this._pumpWindowT - dt);
     if (input.swapVehicle) this.swapVehicle(input.swapVehicle);
     else if (input.smartSwap) this.smartSwap();
     else if (input.cycleVehicle) {
@@ -458,6 +502,9 @@ export class ApexGame {
       if (this.wipeoutT <= 0) {
         this.mode = 'ground';
         this.speed = 32;
+        this.heading = 0;
+        this.edge = 0;
+        this.vuImpulse = 0;
         this.spinDeg = 0;
         this.flipDeg = 0;
         this.invulnT = PHYSICS.invulnAfterWipeout;
@@ -474,7 +521,9 @@ export class ApexGame {
 
     const steer = clamp(input.steer || 0, -1, 1);
     const pitch = clamp(input.pitch || 0, -1, 1); // +1 = Backflip / Flare Up, -1 = Frontflip / Stomp / Dive
-    const wantBoost = !!(input.boost && (this.boost > 0.03 || this.apexActiveT > 0));
+    // v2: no Nitro in the air except on the wingsuit (2nd finger held in the air = grab only)
+    const boostAllowedHere = !v2 || this.mode !== 'air' || this.vehicle === 'wing';
+    const wantBoost = !!(input.boost && boostAllowedHere && (this.boost > 0.03 || this.apexActiveT > 0));
     const holdingGrab = !!(input.grab || (this.mode === 'air' && input.jumpHeld && this.airT > 0.14));
 
     this.steerSmooth += (steer - this.steerSmooth) * Math.min(1, dt * 14);
@@ -518,6 +567,20 @@ export class ApexGame {
 
     const veh = this.getVehicleSpec();
     this.inLull = (this.mode === 'ground' || this.vehicle === 'wing') && !!this.course.isInLull?.(this.s);
+    // v2: slope nudges cruise & accel (±10%); ski TUCK raises cruise & accel
+    let v2CruiseMul = 1.0;
+    let v2AccelMul = 1.0;
+    if (v2) {
+      const grade = this.terrain.grade ? this.terrain.grade(this.s) : this.terrain.baseYSlope(this.s);
+      const gradeMean = this.terrain.grade && Number.isFinite(this.terrain.gradeMean) ? this.terrain.gradeMean : TUNING_V2.gradeMean;
+      const gradeMul = 1 + clamp(-(grade - gradeMean) * TUNING_V2.gradeK, -TUNING_V2.gradeMax, TUNING_V2.gradeMax);
+      v2CruiseMul *= gradeMul;
+      v2AccelMul *= gradeMul;
+      if (this.tucking && this.mode === 'ground') {
+        v2CruiseMul *= TUNING_V2.tuckCruiseMul;
+        v2AccelMul *= TUNING_V2.tuckAccelMul;
+      }
+    }
     // One speed formula for the player and the bots (src/sim/pace.js)
     const pace = paceTarget({
       vehicle: this.vehicle,
@@ -527,11 +590,18 @@ export class ApexGame {
       boosting: this.boosting,
       apex: this.apexActiveT > 0,
       flareAdd: this.vehicle === 'wing' && this.wingFlareBurstT > 0 ? 16 : 0,
+      cruiseMul: v2CruiseMul,
+      accelMul: v2AccelMul,
     });
     this.paceTop = pace.top;
+    const targetTop = pace.top;
 
     // Update forward speed (with gentle drag risk/reward when holding a Manual/Butter/Wheelie!)
-    if (this.manualing && this.mode === 'ground' && !this.boosting && this.apexActiveT <= 0) {
+    // v2 wingsuit flight manages its own speed (energy trade) inside _stepAir.
+    this.wingTargetTop = targetTop;
+    if (v2 && this.vehicle === 'wing' && this.mode === 'air') {
+      // handled in _stepWingV2
+    } else if (this.manualing && this.mode === 'ground' && !this.boosting && this.apexActiveT <= 0) {
       const manualDrag = this.vehicle === 'bike' && biome.surface === 'dirt' ? 1.8 : PHYSICS.manualDrag;
       this.speed = Math.max(PHYSICS.minSpeed, this.speed - manualDrag * dt);
       this.speed = clamp(this.speed, PHYSICS.minSpeed, PHYSICS.maxSpeed);
@@ -539,9 +609,9 @@ export class ApexGame {
       this.speed = stepSpeed(this.speed, pace, dt, this.mode === 'air');
     }
 
-    // Advance forward along mountain
+    // Advance forward along mountain (v2 ground: turning across the slope costs forward pace)
     const prevS = this.s;
-    const ds = this.speed * dt;
+    const ds = v2 && this.mode === 'ground' ? this.speed * Math.cos(this.heading) * dt : this.speed * dt;
     this.s += ds;
 
     // Dispatch by movement state
@@ -589,14 +659,114 @@ export class ApexGame {
     this.manualT = 0;
     this.manualLabel = '';
     this._manualPtAccum = 0;
+    // v2 board butter pivot: settle to the nearest 180 (backwards = smooth switch revert)
+    if (this.butterYaw !== 0) {
+      const halves = Math.round(this.butterYaw / 180);
+      if (Math.abs(halves) % 2 === 1) {
+        this.fakieT = 0.55;
+        this.fakieYaw = (halves > 0 ? 1 : -1) * Math.PI;
+      }
+      this.butterYaw = 0;
+    }
+    this._butterHalves = 0;
+  }
+
+  /** v2 edge -> heading carve model (pure, deterministic). steerIn in [-1, 1]. */
+  _stepCarveV2(dt, steerIn, biome) {
+    const vehKey = HANDLING_V2[this.vehicle] ? this.vehicle : 'board';
+    const H = HANDLING_V2[vehKey];
+    const surf = (HANDLING_SURFACE[biome?.surface] || HANDLING_SURFACE.snow)[vehKey] || { kMul: 1, engageMul: 1, gripMul: 1 };
+
+    let psiMax = H.psiMax;
+    if (H.psiMaxSlow) {
+      const t = clamp((H.fastSpeed - this.speed) / (H.fastSpeed - H.slowSpeed), 0, 1);
+      psiMax = H.psiMax + (H.psiMaxSlow - H.psiMax) * t; // MTB bars: tighter turns when slow
+    }
+    let k = H.k * surf.kMul;
+    let grip = H.grip * surf.gripMul;
+    const engage = H.engage * surf.engageMul;
+    if (this.tucking) {
+      psiMax *= TUNING_V2.tuckPsiMul;
+      k *= TUNING_V2.tuckKMul;
+      grip *= TUNING_V2.tuckGripMul;
+    }
+
+    const x = clamp(steerIn, -1, 1);
+    const releasing = Math.abs(x) < Math.abs(this.edge) && Math.sign(x) !== -Math.sign(this.edge);
+    const rate = releasing ? H.release : engage;
+    this.edge += clamp(x - this.edge, -rate * dt, rate * dt);
+
+    const target = this.edge * psiMax;
+    const yawMax = grip / Math.max(this.speed, 20);
+    const want = (target - this.heading) * (1 - Math.exp(-k * dt));
+    this.heading += clamp(want, -yawMax * dt, yawMax * dt);
+
+    this.vuImpulse *= Math.exp(-TUNING_V2.impulseDecay * dt);
+    this.vu = this.speed * Math.sin(this.heading) + this.vuImpulse;
+    this.u += this.vu * dt;
+
+    // Natural alpine bowl wall: berm redirects the heading back toward the fall line
+    const lim = TRACK.halfWidth - 1.2;
+    if (Math.abs(this.u) > lim) {
+      this.u = Math.sign(this.u) * lim;
+      if (Math.sign(this.heading) === Math.sign(this.u)) this.heading *= 0.5;
+      this.vuImpulse = 0;
+      this.vu = this.speed * Math.sin(this.heading);
+    }
+    this.carveIntensity = Math.min(1, Math.abs(this.edge));
+  }
+
+  /** v2: start ground riding from the current lateral velocity (after landing, rails, wipeouts). */
+  _syncHeadingFromVu() {
+    const sp = Math.max(1, this.speed);
+    this.heading = clamp(Math.atan2(this.vu, sp), -0.8, 0.8);
+    this.edge = 0;
+    this.vuImpulse = 0;
+  }
+
+  /** Apply a sideways push (bumps, shoves). v2 ground riding stores it as a decaying impulse. */
+  _pushLateral(dv) {
+    if (this.handling === 2 && this.mode === 'ground') this.vuImpulse += dv;
+    else this.vu += dv;
   }
 
   _stepGround(dt, ds, steer, pitch, input, veh, biome) {
     this.coyoteT = PHYSICS.coyoteTime;
     this.proximityActive = false;
 
+    const v2 = this.handling === 2;
+
+    // v2 Skis: thumb DOWN = TUCK (speed up, wider turns) instead of a tail-press manual
+    const wantTuck = v2 && this.vehicle === 'ski' && pitch < PHYSICS.manualPitchThreshold;
+    if (wantTuck) {
+      this.tuckT += dt;
+      if (!this.tucking && this.tuckT >= TUNING_V2.tuckHold) {
+        this.tucking = true;
+        this.emit('tuckStart', { speed: this.speed });
+      }
+      if (this.tucking) this._progressLiveCall('MANUAL_2S', dt);
+    } else {
+      this.tuckT = 0;
+      if (this.tucking) {
+        this.tucking = false;
+        this.emit('tuckEnd', { speed: this.speed });
+      }
+    }
+
+    // v2 MTB: a down-flick right after touchdown still upgrades the landing to a PERFECT PUMP
+    if (v2 && this.vehicle === 'bike' && this._pumpWindowT > 0 && this._downFlickT === this.time) {
+      this._pumpWindowT = 0;
+      const extra = TUNING_V2.pumpPerfectSpeed - TUNING_V2.pumpPlainSpeed;
+      this.speed = Math.min(PHYSICS.maxSpeed, this.speed + extra);
+      const pts = Math.round(SCORING.bikePump * 0.5);
+      this._addComboPoints(pts, 'PERFECT PUMP!', 1);
+      this._addBoost(0.04);
+      this.emit('perfectPump', { speed: this.speed, bonus: pts, late: true });
+    }
+
     // Combo-bridging Manual / Butter / Wheelie when holding Down/S on ground!
-    const wantManual = pitch < PHYSICS.manualPitchThreshold && this.vehicle !== 'wing';
+    const wantManual =
+      pitch < PHYSICS.manualPitchThreshold && this.vehicle !== 'wing' && !(v2 && this.vehicle === 'ski');
     if (wantManual) {
       const label = getManualLabel(this.vehicle);
       if (!this.manualing) {
@@ -632,16 +802,35 @@ export class ApexGame {
       else if (this.vehicle === 'bike' && biome?.surface === 'dirt') manualCarveMul = PHYSICS.bikeDirtManualCarveMul;
       else manualCarveMul = PHYSICS.manualCarveMul;
     }
-    const targetVu = steer * veh.carveSpeed * manualCarveMul;
-    this.vu += (targetVu - this.vu) * Math.min(1, dt * veh.carveResponse * manualCarveMul);
-    this.u += this.vu * dt;
+    if (v2) {
+      // Board butter pivot: while buttering, sideways stick spins the board on the snow
+      let carveInput = steer * manualCarveMul;
+      if (this.manualing && this.vehicle === 'board') {
+        carveInput = steer * TUNING_V2.butterPivotCarveMul;
+        if (Math.abs(steer) > 0.2) {
+          this.butterYaw += steer * TUNING_V2.butterPivotRate * dt;
+          const halves = Math.floor(Math.abs(this.butterYaw) / 180 + 1e-6);
+          if (halves > this._butterHalves) {
+            this._butterHalves = halves;
+            const deg = halves * 180;
+            this._addComboPoints(TUNING_V2.butterHalfPts, `BUTTER ${deg}`, 0);
+            this.emit('butterSpin', { deg });
+          }
+        }
+      }
+      this._stepCarveV2(dt, carveInput, biome);
+    } else {
+      const targetVu = steer * veh.carveSpeed * manualCarveMul;
+      this.vu += (targetVu - this.vu) * Math.min(1, dt * veh.carveResponse * manualCarveMul);
+      this.u += this.vu * dt;
 
-    // Natural alpine bowl wall push-back
-    if (Math.abs(this.u) > TRACK.halfWidth - 1.2) {
-      this.u = Math.sign(this.u) * (TRACK.halfWidth - 1.2);
-      this.vu *= -0.2;
+      // Natural alpine bowl wall push-back
+      if (Math.abs(this.u) > TRACK.halfWidth - 1.2) {
+        this.u = Math.sign(this.u) * (TRACK.halfWidth - 1.2);
+        this.vu *= -0.2;
+      }
+      this.carveIntensity = Math.min(1, Math.abs(this.vu) / veh.carveSpeed);
     }
-    this.carveIntensity = Math.min(1, Math.abs(this.vu) / veh.carveSpeed);
 
     // Hard carving gently charges Boost & APEX!
     if (this.carveIntensity > 0.65) {
@@ -650,7 +839,7 @@ export class ApexGame {
     }
 
     // Twin-Tip Skis signature: Slalom Carve Slingshot!
-    if (this.vehicle === 'ski') {
+    if (this.vehicle === 'ski' && !this.tucking) {
       if (Math.abs(steer) > PHYSICS.carveFlowSteerThreshold) {
         const dir = Math.sign(steer);
         if (this._lastCarveDir === 0) {
@@ -661,6 +850,13 @@ export class ApexGame {
             this.carveFlow++;
             this._lastCarveDir = dir;
             this._lastCarveT = this.time;
+            // v2: carve rhythm keeps the ski combo alive (skis have no manual in v2)
+            if (v2) {
+              if (this.comboPts > 0) {
+                this.comboClock = Math.min(PHYSICS.comboWindow, this.comboClock + TUNING_V2.carveFlowComboAdd);
+              }
+              this.emit('carveFlowTick', { flow: this.carveFlow });
+            }
             if (this.carveFlow >= 3) {
               this.carveFlow = 0;
               this._addComboPoints(SCORING.carveSlingshot, 'CARVE SLINGSHOT!', 1);
@@ -831,6 +1027,9 @@ export class ApexGame {
     this._clearManual();
     this.mode = 'rail';
     this.activeRail = feat;
+    this.heading = 0;
+    this.edge = 0;
+    this.vuImpulse = 0;
     this.railGrindDist = 0;
     this.railSwitchCount = 0;
     const names = GRIND_NAMES[this.vehicle] || GRIND_NAMES.board;
@@ -867,8 +1066,8 @@ export class ApexGame {
     this.comboClock = PHYSICS.comboWindow;
     this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 8 * dt);
 
-    // Tap Grab/Trick while grinding -> GRIND SWITCH-UP!
-    if (input.grabPressed) {
+    // Tap Grab/Trick while grinding -> GRIND SWITCH-UP! (v2: a pop this tick takes priority)
+    if (input.grabPressed && !(this.handling === 2 && this.popBufferT > 0)) {
       this.railSwitchCount++;
       const names = GRIND_NAMES[this.vehicle] || GRIND_NAMES.board;
       this.railGrindName = names[this.railSwitchCount % names.length];
@@ -898,6 +1097,9 @@ export class ApexGame {
     this._clearManual();
     this.mode = 'pipe';
     this.activePipe = feat;
+    this.heading = 0;
+    this.edge = 0;
+    this.vuImpulse = 0;
     this.vy = 0;
     this.spinDeg = 0;
     this.flipDeg = 0;
@@ -954,6 +1156,18 @@ export class ApexGame {
     this.perfectPopAir = perfectPop;
     this.airFromRail = fromRail;
     this.stomping = false;
+    // v2: board pre-wind — a hard carve at takeoff can wind up a faster spin the same way
+    this._windUpEdge =
+      this.handling === 2 && this.vehicle === 'board' && Math.abs(this.edge) >= TUNING_V2.windUpEdge
+        ? Math.sign(this.edge)
+        : 0;
+    this.windUpActive = false;
+    this._airSpinStarted = false;
+    this.whipPeak = 0;
+    if (this.vehicle === 'wing') {
+      this.wingGamma = Math.asin(clamp(vy / Math.max(20, this.speed), -0.9, 0.9));
+      this._wingVyOut = vy;
+    }
     this.comboClock = Math.max(this.comboClock, PHYSICS.comboWindow);
     this.emit('airStart', { vy, perfectPop, source });
   }
@@ -963,7 +1177,9 @@ export class ApexGame {
     const chasm = this.terrain.getChasmInfo(this.s);
 
     // 1. WINGSUIT FLIGHT PHYSICS — joyful soaring glide + Dive-to-Flare Slingshot + Proximity Heat!
-    if (this.vehicle === 'wing') {
+    if (this.vehicle === 'wing' && this.handling === 2) {
+      this._stepWingFlightV2(dt, steer, pitch, chasm);
+    } else if (this.vehicle === 'wing') {
       const targetVu = steer * veh.carveSpeed;
       this.vu += (targetVu - this.vu) * Math.min(1, dt * veh.carveResponse);
       this.u = clamp(this.u + this.vu * dt, -TRACK.halfWidth + 1.2, TRACK.halfWidth - 1.2);
@@ -983,7 +1199,9 @@ export class ApexGame {
       const vyLerp = this.wingLaunchAssistT > 0 && pitch >= -0.1 ? 2.6 : 6.5;
       this.vy += (targetVy - this.vy) * Math.min(1, dt * vyLerp);
       this.vy = clamp(this.vy, -18, 16);
+    }
 
+    if (this.vehicle === 'wing') {
       if (pitch < -0.22) {
         this.diveEnergy = Math.min(1, this.diveEnergy + dt * 1.75);
       } else if (pitch > 0.2 && this.diveEnergy >= 0.28) {
@@ -991,8 +1209,16 @@ export class ApexGame {
         const power = this.diveEnergy;
         this.diveEnergy = 0;
         this.wingFlareBurstT = 1.15;
-        this.vy = clamp(Math.max(this.vy, 13.5 + power * 5.5), -18, 17.5);
-        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 18);
+        if (this.handling === 2) {
+          // v2: the dive already banked the speed; the flare converts it into a big pull-up
+          this.vy = clamp(Math.max(this.vy, 11 + power * 6), WING_V2.vyMin, WING_V2.vyMax);
+          this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 8);
+          this.wingGamma = Math.asin(clamp(this.vy / Math.max(20, this.speed), -0.9, 0.9));
+          this._wingVyOut = this.vy;
+        } else {
+          this.vy = clamp(Math.max(this.vy, 13.5 + power * 5.5), -18, 17.5);
+          this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 18);
+        }
         this._addComboPoints(SCORING.wingFlare, 'SKY FLARE SLINGSHOT!', 1);
         this._addBoost(0.25);
         this._addApex(0.14);
@@ -1054,12 +1280,22 @@ export class ApexGame {
     this.proximityActive = false;
 
     // Gentle mid-air lateral steering so player can line up landings & rails!
-    const airTargetVu = steer * 13.5;
+    // v2: sideways air speed scales with forward speed, so the line still bends at Nitro speed
+    const v2 = this.handling === 2;
+    const airLateral = v2 ? 13.5 * clamp(this.speed / 48, 1, 1.6) : 13.5;
+    const airTargetVu = steer * airLateral;
     this.vu += (airTargetVu - this.vu) * Math.min(1, dt * 6.5);
     this.u = clamp(this.u + this.vu * dt, -TRACK.halfWidth + 1.2, TRACK.halfWidth - 1.2);
 
+    // v2 MTB: a down-swipe close to the ground is a PUMP into the landing, not a slam
+    let stompPressed = !!input.stompPressed;
+    if (v2 && stompPressed && this.vehicle === 'bike' && this.h <= TUNING_V2.pumpStompMaxH && this.vy < 0) {
+      stompPressed = false;
+      this._downFlickT = this.time;
+    }
+
     // STOMP SLAM: Tap Down/S while descending & relatively upright -> slams down with shockwave & speed burst!
-    if (input.stompPressed && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
+    if (stompPressed && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
       const flipErr = Math.abs(wrapAngleDeg(this.flipDeg));
       if (flipErr < 65) {
         this.stomping = true;
@@ -1080,9 +1316,20 @@ export class ApexGame {
     const apexRotMul = this.apexActiveT > 0 ? 1.22 : 1.0;
     const railSpinMul = this.vehicle === 'board' && this.airFromRail ? 1.18 : 1.0;
     let rotating = false;
-    if (!this.stomping) {
+    // v2: ignore rotation for the first ticks of an air so a held carve/press can't leak into a spin/flip
+    const rotLocked = v2 && this.airT < TICK * 2.5;
+    if (!this.stomping && !rotLocked) {
       if (Math.abs(steer) > 0.15) {
-        const dSpin = -steer * veh.spinRate * apexRotMul * railSpinMul * dt;
+        let windUpMul = 1.0;
+        if (v2 && !this._airSpinStarted) {
+          this._airSpinStarted = true;
+          if (this._windUpEdge !== 0 && Math.sign(steer) === this._windUpEdge && this.airT <= TUNING_V2.windUpWindow) {
+            this.windUpActive = true;
+            this.emit('windUp', { dir: this._windUpEdge });
+          }
+        }
+        if (this.windUpActive) windUpMul = TUNING_V2.windUpSpinMul;
+        const dSpin = -steer * veh.spinRate * apexRotMul * railSpinMul * windUpMul * dt;
         this.spinDeg += dSpin;
         this.accumSpinDeg += Math.abs(dSpin);
         rotating = true;
@@ -1094,6 +1341,10 @@ export class ApexGame {
         this.flipCount = Math.trunc(this.accumFlipDeg / 315);
         rotating = true;
       }
+    }
+
+    if (v2 && this.vehicle === 'bike') {
+      this.whipPeak = Math.max(this.whipPeak, Math.abs(wrapAngleDeg(this.spinDeg)));
     }
 
     // Style Grab holding
@@ -1193,6 +1444,67 @@ export class ApexGame {
     }
   }
 
+  /**
+   * v2 wingsuit flight: the stick sets body attitude (with inertia), the flight path follows it,
+   * and speed trades against climb (dive = speed, pull-up = height, too slow = stall).
+   */
+  _stepWingFlightV2(dt, steer, pitch, chasm) {
+    const W = WING_V2;
+    const V = Math.max(20, this.speed);
+
+    // Reconcile external vertical kicks (thermals, rings, launches, rescues) into the flight path
+    if (Math.abs(this.vy - this._wingVyOut) > 0.5) {
+      this.wingGamma = Math.asin(clamp(this.vy / V, -0.9, 0.9));
+    }
+
+    // Bank first, then turn: sideways speed follows the bank, not the raw stick
+    this.wingBank += clamp(steer - this.wingBank, -W.bankRate * dt, W.bankRate * dt);
+    const latScale = clamp(V / W.lateralRef, 0.75, 1.25);
+    const targetVu = this.wingBank * W.lateralSpeed * latScale;
+    this.vu += (targetVu - this.vu) * Math.min(1, dt * W.lateralResponse);
+    this.u = clamp(this.u + this.vu * dt, -TRACK.halfWidth + 1.2, TRACK.halfWidth - 1.2);
+
+    // Stall: pull too long and the suit runs out of speed. Below stallSpeed the nose drops hard
+    // and the stick's up-authority is gone until speed recovers (hysteresis = a clear, readable stall).
+    if (!this.wingStalling && V < W.stallSpeed) {
+      this.wingStalling = true;
+      this.emit('wingStall', { speed: V });
+    } else if (this.wingStalling && V > W.stallSpeed + W.stallRecover) {
+      this.wingStalling = false;
+    }
+    // Pre-stall buffet: up-authority fades as speed approaches the stall
+    const buffet = this.wingStalling ? 1 : clamp((W.stallSpeed + W.stallSoft - V) / W.stallSoft, 0, 1);
+
+    // Body attitude chases the stick at a limited rate (the suit has mass)
+    const stickPitch = pitch > 0 ? pitch * (1 - buffet * 0.5) : pitch;
+    this.wingPitch += clamp(stickPitch - this.wingPitch, -W.attitudeRate * dt, W.attitudeRate * dt);
+
+    let gammaTarget =
+      W.gammaTrim +
+      (this.wingPitch >= 0 ? this.wingPitch * W.gammaUp : this.wingPitch * W.gammaDown) -
+      Math.abs(this.wingBank) * W.turnSink -
+      clamp((this.wingTargetTop - V) / Math.max(1, this.wingTargetTop), 0, 1) * W.speedStab;
+    if (this.boosting && this.wingPitch >= -0.1) gammaTarget += W.boostLift;
+    if (this.wingStalling) gammaTarget = Math.min(gammaTarget, -W.stallDrop);
+    if (this.wingLaunchAssistT > 0) gammaTarget = Math.max(gammaTarget, W.launchLiftGamma);
+    this.wingGamma += (gammaTarget - this.wingGamma) * (1 - Math.exp(-W.gammaResponse * dt));
+
+    // Energy trade around the trim glide: climbing costs speed, diving banks it. Above the
+    // cruise/boost ceiling drag bites hard; below it only a weak glide restore (or the rocket)
+    // brings speed back, so a sustained unpowered climb ends in a stall.
+    const topSpeed = this.wingTargetTop || V;
+    // (launch / thermal assist lift is free: it comes from the kick, not from the suit's speed)
+    const energyGamma = this.wingLaunchAssistT > 0 ? Math.min(this.wingGamma, W.gammaTrim) : this.wingGamma;
+    let accel = -W.energyG * (Math.sin(energyGamma) - Math.sin(W.gammaTrim));
+    if (V > topSpeed) accel -= W.drag * (V - topSpeed);
+    else if (this.boosting || this.apexActiveT > 0) accel += W.thrust;
+    else accel += W.dragLo * (topSpeed - V) * clamp(1 - Math.max(0, this.wingPitch) / 0.35, 0, 1);
+    this.speed = clamp(this.speed + accel * dt, PHYSICS.minSpeed, PHYSICS.maxSpeed);
+
+    this.vy = clamp(this.speed * Math.sin(this.wingGamma), W.vyMin, W.vyMax);
+    this._wingVyOut = this.vy;
+  }
+
   _finishLanding(isWingsuit) {
     if (isWingsuit) {
       this.mode = 'ground';
@@ -1202,9 +1514,12 @@ export class ApexGame {
       this.spinDeg = 0;
       this.flipDeg = 0;
       this.wingPitch = 0;
+      this.wingBank = 0;
+      if (this.handling === 2) this._syncHeadingFromVu();
       this.emit('landClean', { stomped: false, wing: true });
       return;
     }
+    const v2 = this.handling === 2;
 
     const flipErr = Math.abs(wrapAngleDeg(this.flipDeg));
     // ALL ground vehicles (Board, Ski, AND MTB Bike) can land forward (0°) OR switch/fakie (180°)!
@@ -1224,6 +1539,22 @@ export class ApexGame {
     this.mode = 'ground';
     this.spinDeg = 0;
     this.flipDeg = 0;
+    if (v2) this._syncHeadingFromVu();
+
+    // v2 MTB WHIP: swing the bike sideways in the air and bring it back straight before touchdown
+    if (
+      v2 &&
+      isClean &&
+      this.vehicle === 'bike' &&
+      this.whipPeak >= TUNING_V2.whipMin &&
+      this.whipPeak <= TUNING_V2.whipMax &&
+      Math.abs(wrappedSpin) < TUNING_V2.whipLandMax
+    ) {
+      const pts = Math.round(TUNING_V2.whipPts * (VEHICLES.bike.grabBonus || 1));
+      this._addComboPoints(pts, 'MOTO WHIP!', 1);
+      this.emit('bikeWhip', { peak: this.whipPeak, points: pts });
+    }
+    this.whipPeak = 0;
 
     // Smooth visual auto-revert when landing backwards (switch / fakie) so momentum never breaks!
     if (landedSwitch) {
@@ -1233,6 +1564,7 @@ export class ApexGame {
 
     this._awardAirTrick(quality);
 
+    let bikePerfectPump = false;
     if (quality === 'clean') {
       if (this.stomping) {
         this.stompChain = Math.min(4, this.stompChain + 1);
@@ -1241,7 +1573,18 @@ export class ApexGame {
         this.emit('stomp', { chain: this.stompChain });
       } else if (this.vehicle === 'bike') {
         this.stompChain = 0;
-        this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 7);
+        if (v2) {
+          // Timed PUMP: flick down just before (or right as) the wheels touch
+          if (this.time - this._downFlickT <= TUNING_V2.pumpEarly + 1e-9) {
+            bikePerfectPump = true;
+            this.speed = Math.min(PHYSICS.maxSpeed, this.speed + TUNING_V2.pumpPerfectSpeed);
+          } else {
+            this.speed = Math.min(PHYSICS.maxSpeed, this.speed + TUNING_V2.pumpPlainSpeed);
+            this._pumpWindowT = TUNING_V2.pumpLate;
+          }
+        } else {
+          this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 7);
+        }
       } else {
         this.stompChain = 0;
         this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 3.5);
@@ -1252,9 +1595,16 @@ export class ApexGame {
         if (this.stomping) {
           this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 7);
         }
-        this._addComboPoints(SCORING.bikePump, 'PUMP BOOST!', 0);
-        this._addBoost(0.10);
-        this.emit('bikePump', { speed: this.speed, bonus: SCORING.bikePump });
+        if (bikePerfectPump) {
+          const pts = Math.round(SCORING.bikePump * 1.5);
+          this._addComboPoints(pts, 'PERFECT PUMP!', 1);
+          this._addBoost(0.14);
+          this.emit('perfectPump', { speed: this.speed, bonus: pts });
+        } else {
+          this._addComboPoints(SCORING.bikePump, 'PUMP BOOST!', 0);
+          this._addBoost(0.10);
+        }
+        this.emit('bikePump', { speed: this.speed, bonus: SCORING.bikePump, perfect: bikePerfectPump });
       }
       this.emit('landClean', { stomped: this.stomping });
     } else {
@@ -1860,7 +2210,7 @@ export class ApexGame {
           });
         } else if (!isMass || this.bumpCooldownT <= 0) {
           // Gentle competitive shoulder-bump — never a cheap wipeout or midfield yeet!
-          this.vu += pushDir * (isMass ? 4.5 : 10);
+          this._pushLateral(pushDir * (isMass ? 4.5 : 10));
           r.u = clamp(r.u - pushDir * 1.4, -maxU, maxU);
           if (isMass) this.bumpCooldownT = 0.45;
           this.emit('rivalBump', { rival: r, name: r.name, dir: pushDir, massDrop: isMass });
@@ -2055,7 +2405,7 @@ export class ApexGame {
     if (this.over || this.mode === 'wipeout') return;
     const push = dir >= 0 ? 1 : -1;
     const isWave = kind === 'apexWave';
-    this.vu += push * (isWave ? 14 : 11);
+    this._pushLateral(push * (isWave ? 14 : 11));
     this.speed = Math.max(PHYSICS.minSpeed + 6, this.speed - (isWave ? 9 : 12));
     this.emit('networkShoved', { fromName, dir: push, kind });
   }
@@ -2274,6 +2624,9 @@ export class ApexGame {
       };
     }
     if (this.vehicle === 'ski') {
+      if (this.tucking) {
+        return { label: 'TUCK', value: 'SPEED!', progress: 1, color: '#ffe12b', active: true };
+      }
       return {
         label: 'CARVE FLOW',
         value: `${this.carveFlow}/3`,

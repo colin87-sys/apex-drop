@@ -6,8 +6,13 @@ export class InputController {
     this.keys = new Set();
 
     // One-shot frame latches (cleared after each simulation step)
+    // 1 = original handling, 2 = per-vehicle handling v2 (set by main.js from ?handling=)
+    this.handling = 1;
+
     this.latched = {
       jumpPressed: false,
+      tapPressed: false,
+      downFlick: false,
       grabPressed: false,
       stompPressed: false,
       apexPressed: false,
@@ -33,6 +38,10 @@ export class InputController {
     this.startX = 0;
     this.startY = 0;
     this.swipeConsumed = false;
+    this.lastX = 0;
+    this.lastY = 0;
+    this._yHist = []; // recent {y, t} samples for down-flick detection
+    this._lastDownFlickT = -1e9;
 
     this.secondPointerId = null;
     this.secondTouchBoost = false;
@@ -171,6 +180,10 @@ export class InputController {
         this.anchorY = e.clientY;
         this.startX = e.clientX;
         this.startY = e.clientY;
+        this.lastX = e.clientX;
+        this.lastY = e.clientY;
+        this._yHist.length = 0;
+        this._yHist.push({ y: e.clientY, t: performance.now() });
         this.swipeConsumed = false;
         return;
       }
@@ -187,8 +200,22 @@ export class InputController {
 
     window.addEventListener('pointermove', (e) => {
       if (!this.pointerActive || e.pointerId !== this.pointerId) return;
+      this.lastX = e.clientX;
+      this.lastY = e.clientY;
       const dx = e.clientX - this.anchorX;
       const dy = e.clientY - this.anchorY;
+
+      // v2: quick downward flick (>= 30px within 120ms) -> MTB timed pump intent
+      if (this.handling === 2) {
+        const now = performance.now();
+        this._yHist.push({ y: e.clientY, t: now });
+        while (this._yHist.length > 0 && now - this._yHist[0].t > 120) this._yHist.shift();
+        if (this._yHist.length > 0 && e.clientY - this._yHist[0].y >= 30 && now - this._lastDownFlickT > 250) {
+          this.latched.downFlick = true;
+          this._lastDownFlickT = now;
+          this._yHist.length = 0;
+        }
+      }
 
       // Floating-anchor responsive steering (deadzone 5px, full carve at 54px, anchor follows far drags!)
       // Always stays 100% independent of vertical drag so players can carve freely while in Manual/Butter!
@@ -242,7 +269,8 @@ export class InputController {
         const dur = performance.now() - this.secondStartTime;
         const dist = Math.hypot(e.clientX - this.secondStartX, e.clientY - this.secondStartY);
         if (dur < 220 && dist < 24) {
-          this.latched.jumpPressed = true;
+          // A quick 2nd-finger tap: pop on the ground / switch-up on a rail (the sim decides)
+          this.latched.tapPressed = true;
           this.latched.grabPressed = true;
         }
         this.secondPointerId = null;
@@ -253,9 +281,9 @@ export class InputController {
       if (!this.pointerActive || e.pointerId !== this.pointerId) return;
       const totalDx = Math.abs(e.clientX - this.startX);
       const totalDy = Math.abs(e.clientY - this.startY);
-      // Crisp tap anywhere on slope/air -> Ollie / Grab / Grind Switch-Up!
+      // Crisp tap anywhere on slope/air -> Ollie / Grab / Grind Switch-Up! (the sim decides by mode)
       if (totalDx < 16 && totalDy < 16) {
-        this.latched.jumpPressed = true;
+        this.latched.tapPressed = true;
         this.latched.grabPressed = true;
       }
       this.pointerActive = false;
@@ -266,6 +294,27 @@ export class InputController {
     };
     window.addEventListener('pointerup', endPtr);
     window.addEventListener('pointercancel', endPtr);
+  }
+
+  /**
+   * v2: re-centre the stick's vertical axis on the finger's current position (called on takeoff),
+   * so a press held through the lip doesn't turn into an unwanted flip. Steering is left alone.
+   */
+  reanchorStick() {
+    if (!this.pointerActive) return;
+    // Only the vertical axis re-centres: a held press must not become a flip, but a held
+    // sideways steer stays live so you can keep steering (and wind up a spin) through the lip.
+    this.anchorY = this.lastY;
+    this.touchPitch = 0;
+    this.swipeConsumed = false;
+    this._yHist.length = 0;
+  }
+
+  /** 2nd finger counts as held (Nitro on ground / grab in air). v2 waits 160ms so quick taps never flash Nitro. */
+  _secondHeld() {
+    if (this.secondPointerId === null || !this.secondTouchBoost) return false;
+    if (this.handling !== 2) return true;
+    return performance.now() - this.secondStartTime >= 160;
   }
 
   triggerSwap(vehicleId) {
@@ -326,12 +375,12 @@ export class InputController {
     const jumpHeld = this.keys.has('Space') || this.touchJumpHeld;
     // a deliberate grab (keys / grab button), as opposed to the second-finger boost that also grabs in the air
     const grabExplicit = this.keys.has('KeyJ') || this.keys.has('KeyX') || this.keys.has('KeyK') || this.touchGrab;
-    const grab = grabExplicit || this.secondTouchBoost;
+    const grab = grabExplicit || this._secondHeld();
     const boost =
       this.keys.has('ShiftLeft') ||
       this.keys.has('ShiftRight') ||
       this.touchBoost ||
-      this.secondTouchBoost;
+      this._secondHeld();
 
     const snapshot = {
       steer,
@@ -341,6 +390,8 @@ export class InputController {
       grabExplicit,
       boost,
       jumpPressed: this.latched.jumpPressed,
+      tapPressed: this.latched.tapPressed,
+      downFlick: this.latched.downFlick,
       grabPressed: this.latched.grabPressed,
       stompPressed: this.latched.stompPressed,
       apexPressed: this.latched.apexPressed,
@@ -352,6 +403,8 @@ export class InputController {
 
     // Reset one-shot latches
     this.latched.jumpPressed = false;
+    this.latched.tapPressed = false;
+    this.latched.downFlick = false;
     this.latched.grabPressed = false;
     this.latched.stompPressed = false;
     this.latched.apexPressed = false;
