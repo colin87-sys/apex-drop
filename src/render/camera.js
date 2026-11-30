@@ -17,6 +17,7 @@ export class ChaseCamera {
     this._wasBoosting = false;
     this.boostKick = 0;
     this.flareKick = 0;
+    this.chatterPhase = 0;
   }
 
   addShake(amount) {
@@ -104,13 +105,28 @@ export class ChaseCamera {
       this.airDutchSign = game.steerSmooth >= 0 ? -1 : 1;
     }
 
+    // v2 per-vehicle framing: the camera reads the edge (lean) instead of the raw stick
+    const v2 = game.handling === 2;
+    const v2Ground = v2 && game.mode === 'ground';
+    const edge = v2Ground ? game.edge || 0 : game.steerSmooth || 0;
+    const isBikeV2 = v2Ground && game.vehicle === 'bike';
+    const isSkiTuck = v2Ground && game.vehicle === 'ski' && game.tucking;
+    const leadK = v2Ground ? (game.vehicle === 'ski' ? 0.9 : game.vehicle === 'bike' ? 1.15 : 1.3) : 1.15;
+
     // Punchy tight Riders Republic / Steep athletic chase framing on snow & terracotta dirt
     const kickPullback = this.boostKick * 1.25 + this.flareKick * 1.45;
     let targetBack = 6.4 + speedRatio * 1.1 + (game.boosting ? 0.45 : 0) + kickPullback;
     let targetUp = 2.45 - carve * 0.22 - (game.boosting ? 0.16 : 0) - this.boostKick * 0.22;
+    if (isBikeV2) {
+      targetBack -= 0.4; // lower & closer: the ground rushes by
+      targetUp -= 0.3;
+    } else if (isSkiTuck) {
+      targetBack -= 0.4;
+      targetUp -= 0.35;
+    }
     let targetLookUp = 1.05 + this.flareKick * 0.65;
     let lookAhead = 33;
-    let lateralLead = -game.steerSmooth * 1.15;
+    let lateralLead = -edge * leadK;
 
     if (isBigAir) {
       // Heroic Shredders / Riders Republic Big-Air close low-angle framing:
@@ -127,7 +143,7 @@ export class ChaseCamera {
       targetUp = 2.0 - (game.proximityActive ? 0.22 : 0) - this.flareKick * 0.35;
       targetLookUp = -0.35 + this.flareKick * 0.85;
       lookAhead = 48;
-      lateralLead = -game.steerSmooth * 1.5;
+      lateralLead = -(v2 ? game.wingBank || 0 : game.steerSmooth) * 1.5;
     } else if (game.mode === 'rail') {
       // Punchy close-up rail grind framing to showcase cyan sparks & stylish balance
       targetBack = 6.0 + this.boostKick * 0.7;
@@ -149,8 +165,16 @@ export class ChaseCamera {
     this.shake = Math.max(0, this.shake - dt * 4.2);
     this.shakePhase += dt * 46;
     const shakeMag = this.shake * this.shake * 0.52;
-    const sx = (Math.sin(this.shakePhase) * 0.6 + (Math.random() - 0.5) * 0.8) * shakeMag;
-    const sy = (Math.cos(this.shakePhase * 1.27) * 0.6 + (Math.random() - 0.5) * 0.8) * shakeMag;
+    let sx = (Math.sin(this.shakePhase) * 0.6 + (Math.random() - 0.5) * 0.8) * shakeMag;
+    let sy = (Math.cos(this.shakePhase * 1.27) * 0.6 + (Math.random() - 0.5) * 0.8) * shakeMag;
+
+    // v2 MTB dirt chatter: small high-frequency jitter that grows with speed
+    if (isBikeV2 && game.getBiomeInfo().biome.surface === 'dirt') {
+      this.chatterPhase += dt * 95;
+      const amp = 0.012 + speedRatio * 0.018;
+      sx += Math.sin(this.chatterPhase) * amp * 0.5;
+      sy += (Math.sin(this.chatterPhase * 1.37) + (Math.random() - 0.5) * 0.6) * amp;
+    }
 
     // Position locked directly to rider + damped offsets, with rock-solid terrain-crest clearance
     const camX = riderPos.x + this.offsetX;
@@ -179,9 +203,10 @@ export class ChaseCamera {
     );
 
     // Dynamic carve banking + responsive Big-Air Dutch-angle tilt + sweeping Wingsuit roll!
-    let targetRoll = -game.steerSmooth * 0.065;
+    const rollK = v2Ground ? (game.vehicle === 'ski' ? 0.05 : game.vehicle === 'bike' ? 0.11 : 0.085) : 0.065;
+    let targetRoll = -edge * rollK;
     if (isWingAir) {
-      targetRoll = -game.steerSmooth * 0.16;
+      targetRoll = -(v2 ? game.wingBank || 0 : game.steerSmooth) * 0.16;
     } else if (isBigAir) {
       const airLift = Math.min(1, Math.max(0, (game.h || 0) - 1.0) / 8.5);
       const dutch = this.airDutchSign * (0.05 + airLift * 0.08);
@@ -193,9 +218,11 @@ export class ChaseCamera {
     this.camera.rotation.z += this.roll;
 
     // Speed + Boost Kick + Dive-to-Flare Slingshot + APEX Overdrive + Proximity Skim FOV Warp!
+    const fovSpeedGain = v2Ground ? (game.vehicle === 'ski' ? 15 : game.vehicle === 'bike' ? 11 : 12.5) : 12.5;
     const targetFov =
       62 +
-      speedRatio * 12.5 +
+      speedRatio * fovSpeedGain +
+      (isSkiTuck ? 4 : 0) +
       (isBigAir ? -3.0 : 0) +
       (game.boosting ? 6.5 : 0) +
       this.boostKick * 7.5 +

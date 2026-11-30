@@ -16,7 +16,8 @@ const fire = (type, x, y, id) => (listeners[type] || []).forEach((f) => f({ type
 function trial({ vehicle, held, offset, dx, dy, dur, seed = 1, boost = null }, lipAt = null) {
   const controls = new InputController(null);
   controls.airV2 = true;
-  const g = new ApexGame({ seed, vehicle, massDrop: false, packSize: 5, air: 2 });
+  const g = new ApexGame({ seed, vehicle, massDrop: false, packSize: 5, air: 2, handling: process.env.HANDLING === '2' ? 2 : 1 });
+  controls.handling = g.handling;
   // ride a little so the course builds, then find a kicker ahead
   for (let i = 0; i < 60; i++) g.step(TICK, {});
   let feat = null;
