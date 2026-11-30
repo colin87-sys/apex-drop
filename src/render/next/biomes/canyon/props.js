@@ -49,6 +49,8 @@ export const PAINT = {
   plum: hex(0x5b2a70),
 };
 const GREEN = {
+  agave: [hex(0xe8e45c), hex(0xa6bf3a), hex(0x4c6e2c)],
+  yucca: [hex(0xd6ea6a), hex(0x8fb543), hex(0x3f6634)],
   shrub: [hex(0xd8d65a), hex(0x9aa635), hex(0x5a6a24)],
   sage: [hex(0xc2d07a), hex(0x8da255), hex(0x50663a)],
   cactus: [hex(0x9fe05a), hex(0x52a83c), hex(0x2a6a30)],
@@ -94,10 +96,63 @@ export function gradCol(pal, y0, y1, seed = 0, jit = 0.07, out = new THREE.Color
 
 const flat = (col) => () => col;
 
+// cel key of the canyon (lighting/params KEY_DEFAULTS az 105 / elev 26 on the sun's side, the
+// canyon sun is on the left): faces turned away from it get a plum cast in the vertex paint
+const KEY = new THREE.Vector3(-0.868, 0.438, 0.232).normalize();
+const TOP_CREAM = hex(0xffe2b0);
+const UNDER = hex(0x6a1f5e);
+const AWAY = hex(0x8a2a6e);
+
+/**
+ * Rock paint: the painted gradient of gradCol plus the key art's stone treatment, a bright cream
+ * highlight on top planes and bevels (n.y up), deep magenta-plum on undersides and a plum cast
+ * on faces turned away from the cel key (the shared toon hook adds the halftone in shade).
+ * haze (0..1) cools and lifts the colour toward lilac for far buttes.
+ */
+export function rockCol(pal, y0, y1, seed = 0, jit = 0.07, haze = 0, out = new THREE.Color()) {
+  const g = gradCol(pal, y0, y1, seed, jit, out);
+  return (q, n, fi) => {
+    g(q, n, fi);
+    if (n.y > 0.42) out.lerp(TOP_CREAM, Math.min(0.78, (n.y - 0.42) * 2.4));
+    else if (n.y < -0.25) out.lerp(UNDER, Math.min(0.7, (-0.25 - n.y) * 2.2));
+    const kd = n.x * KEY.x + n.y * KEY.y + n.z * KEY.z;
+    if (kd < -0.15 && n.y < 0.42) out.lerp(AWAY, Math.min(0.32, (-0.15 - kd) * 0.6));
+    if (haze > 0) out.lerp(HAZE, haze);
+    return out;
+  };
+}
+const HAZE = hex(0xb79ad6);
+const CRACK = hex(0x3a0f3c);
+const GRUNGE = hex(0x7a2266);
+
+/**
+ * Ink crack: the atlas zig-zag stroke tinted near-black plum, sprayed across a face at a random
+ * slant (the stroke's own ink edge doubles the line weight). w: length (m).
+ */
+export function crack(mb, solids, R, c, face, w) {
+  // mostly running down the face (a long thin zig-zag), sometimes across
+  const a = (R() < 0.6 ? Math.PI / 2 : 0) + (R() - 0.5) * 0.9;
+  const up = new THREE.Vector3(Math.sin(a), Math.cos(a), 0);
+  sprayDecal(mb, solids, c, face, up, w * 1.3, w * 0.2, CELL.ZIGZAG, CRACK, 5, 0.04);
+}
+
+/** Plum halftone-ish grunge patch (atlas splat) on a face. */
+export function grunge(mb, solids, R, c, face, w) {
+  sprayDecal(mb, solids, c, face, Y, w, w, CELL.SPLAT, GRUNGE, 4, 0.03);
+}
+
 /** World matrix: position, yaw, uniform scale. */
 function place(x, y, z, yaw, s = 1, out = _m) {
   _q.setFromAxisAngle(Y, yaw);
   _s.set(s, s, s);
+  _p.set(x, y, z);
+  return out.compose(_p, _q, _s);
+}
+
+/** World matrix with yaw plus a small pitch / roll (slabs that break the grid). */
+function tilted(x, y, z, yaw, pitch, roll, out = _m) {
+  _q.setFromEuler(new THREE.Euler(pitch, yaw, roll, 'YXZ'));
+  _s.set(1, 1, 1);
   _p.set(x, y, z);
   return out.compose(_p, _q, _s);
 }
@@ -128,7 +183,7 @@ export function boulder(mb, sh, R, p, size, pal, tag = null, chunks = 2, sink = 
   const main = solidAt(pts, m);
   if (!main) return null;
   const seed = R() * 100;
-  emitSolid(mb, main, gradCol(pal, main.y0, main.y1, seed));
+  emitSolid(mb, main, rockCol(pal, main.y0, main.y1, seed));
   if (sh) emitSolid(sh, main, flat(pal[1]));
   // loose chunks leaning on it
   const solids = [main];
@@ -140,8 +195,14 @@ export function boulder(mb, sh, R, p, size, pal, tag = null, chunks = 2, sink = 
     const cm = place(p.x + Math.cos(a) * d, p.y + cs * 0.12, p.z + Math.sin(a) * d, R() * 6.28);
     const ch = solidAt(cp, cm);
     if (!ch) continue;
-    emitSolid(mb, ch, gradCol(pal, main.y0, main.y1, seed + k + 1));
+    emitSolid(mb, ch, rockCol(pal, main.y0, main.y1, seed + k + 1));
     solids.push(ch);
+  }
+  if (size > 1.4 && R() < 0.7) {
+    const c = main.center.clone();
+    c.x += (R() - 0.5) * rx * 0.5;
+    c.y += ry * 0.25;
+    crack(mb, main, R, c, tag ? tag.face : faceDir(R() < 0.5 ? -1 : 1), size * 0.9);
   }
   if (tag) {
     const c = main.center.clone();
@@ -187,12 +248,12 @@ export function block(mb, sh, R, p, size, side, opts = {}) {
   for (let t = 0; t < tiers; t++) {
     const hh = size * (0.32 + R() * 0.22);
     const pts = slabPts(hx, hh, hz, R, size);
-    const m = place(p.x + ox, y + hh, p.z + oz, yaw + (R() - 0.5) * 0.35);
+    const m = tilted(p.x + ox, y + hh, p.z + oz, yaw + (R() - 0.5) * 0.8, (R() - 0.5) * 0.22, (R() - 0.5) * 0.22);
     const s = solidAt(pts, m);
     if (s) {
       const band = t === tiers - 2 && R() < 0.55;
       const pal = band ? ROCK.cream : pals[Math.floor(R() * (opts.plum ? 4 : 3))];
-      emitSolid(mb, s, gradCol(pal, s.y0 - hh * 0.4, s.y1, seed + t, 0.08));
+      emitSolid(mb, s, rockCol(pal, s.y0 - hh * 0.4, s.y1, seed + t, 0.08));
       if (sh) emitSolid(sh, s, flat(pal[1]));
       solids.push(s);
     }
@@ -212,6 +273,14 @@ export function block(mb, sh, R, p, size, side, opts = {}) {
     const w = Math.min(size * 0.9, 5);
     sprayDecal(mb, s, s.center, opts.tag2.face, Y, w, w, opts.tag2.cell, opts.tag2.col, 6);
   }
+  for (let k = 0; k < solids.length; k++) {
+    if (R() < 0.45) continue;
+    const sd = solids[k];
+    const c = sd.center.clone();
+    c.x += (R() - 0.5) * size * 0.6;
+    c.y += (R() - 0.3) * size * 0.3;
+    crack(mb, sd, R, c, faceDir(side), size * (0.7 + R() * 0.5));
+  }
   if (opts.drips && solids.length) {
     const s = solids[solids.length - 1];
     const c = s.center.clone();
@@ -222,7 +291,7 @@ export function block(mb, sh, R, p, size, side, opts = {}) {
 }
 
 /** Hoodoo / rock spire: tapering tiers and a wider cap. height in metres. */
-export function spire(mb, sh, R, p, height, width, side, tag = true) {
+export function spire(mb, sh, R, p, height, width, side, tag = true, haze = 0) {
   const tiers = 4 + Math.floor(R() * 2);
   const seed = R() * 100;
   let y = p.y - width * 0.6;
@@ -246,7 +315,7 @@ export function spire(mb, sh, R, p, height, width, side, tag = true) {
     if (s) {
       const band = t === tiers - 2 && R() < 0.5;
       const pal = last ? ROCK.ochre : band ? ROCK.cream : pals[t % pals.length];
-      emitSolid(mb, s, gradCol(pal, s.y0 - h * 0.5, s.y1, seed + t, 0.08));
+      emitSolid(mb, s, rockCol(pal, s.y0 - h * 0.5, s.y1, seed + t, 0.08, haze));
       if (sh) emitSolid(sh, s, flat(pal[1]));
       solids.push(s);
     }
@@ -265,7 +334,7 @@ export function spire(mb, sh, R, p, height, width, side, tag = true) {
 }
 
 /** Banded mesa. p: ground point (base), w: half width, h: height above p. */
-export function mesa(mb, sh, R, p, w, h, side, decals = true) {
+export function mesa(mb, sh, R, p, w, h, side, decals = true, haze = 0) {
   const yaw = R() * 6.28;
   const seed = R() * 100;
   const k = 9;
@@ -285,7 +354,7 @@ export function mesa(mb, sh, R, p, w, h, side, decals = true) {
     const pts = prismPts(pl, y0 + H * b.f, y0 + H * b.t, last ? h * 0.05 : 0, last ? w * 0.02 : 0, w * b.flare);
     const s = convexSolid(pts);
     if (!s) return;
-    emitSolid(mb, s, gradCol(b.pal, y0, y0 + H, seed + i, 0.06));
+    emitSolid(mb, s, rockCol(b.pal, y0, y0 + H, seed + i, 0.06, haze));
     if (sh) emitSolid(sh, s, flat(b.pal[1]));
     solids.push(s);
   });
@@ -362,7 +431,7 @@ export function cactus(mb, R, p, h, face, decal = true) {
   }
   // rock pad at the foot
   const pad = solidAt(boulderPts(r * 2.2, r * 0.8, r * 2.0, R, 9, 0.4), place(p.x, p.y, p.z, R() * 6.28));
-  if (pad) emitSolid(mb, pad, gradCol(ROCK.ochre, p.y - r, p.y + r, seed + 9));
+  if (pad) emitSolid(mb, pad, rockCol(ROCK.ochre, p.y - r, p.y + r, seed + 9));
   if (decal && trunk) {
     const c = trunk.center.clone();
     c.y = p.y + h * 0.5;
@@ -569,90 +638,267 @@ export function tower(mb, sh, R, p, groundFn, face) {
   }
 }
 
+
 /**
- * The natural rock arch set piece spanning the trail. L, Rt: ground points of the left and right
- * leg centres (world), top: world y of the lintel underside at the crown. f: decal facing.
+ * Agave / yucca clump: chunky pointed blades (thin convex wedges) radiating from a rosette, the
+ * outer blades splayed, the inner upright; yellow-green with darker cel bands toward the base.
+ * Thin blades make strong ink silhouettes. stem > 0 lifts the rosette (a yucca) on a short
+ * trunk. r: blade length (m).
  */
-export function* rockArch(mb, sh, R, L, Rt, top, f) {
-  const seed = 7.7;
-  const legs = [];
-  const legW = [6.6, 4.9];
-  const legTop = [top - 5.5, top - 7.5];
-  for (let li = 0; li < 2; li++) {
-    const p = li ? Rt : L;
-    let y = p.y - 26;
-    let r = legW[li];
-    const tiers = [];
-    let k = 0;
-    const tierH = (legTop[li] - y) / 5;
-    while (y < legTop[li] - 0.1) {
-      const h = Math.min(tierH * (0.85 + R() * 0.3), legTop[li] - y);
-      const poly = blobPoly(7, r * 0.95, r * 0.8, R, 0.12, R() * 6.28).map(([x, z]) => [p.x + x, p.z + z]);
-      const s = convexSolid(prismPts(poly, y, y + h, Math.min(1.2, h * 0.15), 0, 0));
-      if (s) {
-        const band = li === 0 && k === 3;
-        const pal = band ? ROCK.cream : k % 2 ? ROCK.rust : ROCK.red;
-        emitSolid(mb, s, gradCol(pal, p.y - 4, top + 6, seed + li * 10 + k, 0.07));
-        if (sh) emitSolid(sh, s, flat(pal[1]));
-        tiers.push(s);
-      }
-      y += h * 0.97;
-      r *= 0.97 + R() * 0.08;
-      k++;
-      yield;
-    }
-    legs.push(tiers);
+export function agave(mb, R, p, r, stem = 0) {
+  const pal = stem > 0 ? GREEN.yucca : GREEN.agave;
+  const seed = R() * 100;
+  const n = stem > 0 ? 13 + Math.floor(R() * 4) : 9 + Math.floor(R() * 5);
+  const base = new THREE.Vector3(p.x, p.y + stem, p.z);
+  if (stem > 0) {
+    const tr = solidAt(capsulePts(r * 0.13, stem + r * 0.1, 6), place(p.x, p.y - 0.2, p.z, R() * 6.28));
+    if (tr) emitSolid(mb, tr, gradCol(WOOD, p.y, p.y + stem, seed, 0.06));
   }
-  // lintel: voussoir blocks along a flat arc from leg top to leg top
-  const n = 5;
-  const blocks = [];
-  const A = new THREE.Vector3(L.x, legTop[0] - 1, L.z);
-  const B = new THREE.Vector3(Rt.x, legTop[1] - 1, Rt.z);
-  const span = A.distanceTo(B);
-  const dir = new THREE.Vector3().subVectors(B, A).setY(0).normalize();
-  const yaw = Math.atan2(-dir.z, dir.x);
+  const dir = new THREE.Vector3();
+  const side = new THREE.Vector3();
+  const nrm = new THREE.Vector3();
   for (let k = 0; k < n; k++) {
-    const t = (k + 0.5) / n;
-    const c = new THREE.Vector3().lerpVectors(A, B, t);
-    const amp = top + 3.0 - ((legTop[0] + legTop[1]) / 2 - 1 + 2.4);
-    c.y += 2.4 + Math.sin(t * Math.PI) * amp;
-    const slope = (B.y - A.y) / span + ((amp * Math.PI) / span) * Math.cos(t * Math.PI);
-    const hx = (span / n) * 0.62;
-    const hy = 2.8 + R() * 0.5;
-    const hz = 3.0 + R() * 0.4;
-    const pts = chamferBoxPts(hx, hy, hz, 0.9, R, 0.3);
-    _q.setFromAxisAngle(Y, yaw);
-    const qz = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.atan(slope) + (R() - 0.5) * 0.12);
-    _q.multiply(qz);
-    const m = new THREE.Matrix4().compose(c, _q, new THREE.Vector3(1, 1, 1));
-    const s = convexSolid(transformPts(pts, m));
+    const az = k * 2.39996 + R() * 0.5;
+    const inner = k / n;
+    let el = stem > 0 ? 1.2 - (1 - inner) * 1.6 + (R() - 0.5) * 0.3 : 0.35 + inner * 0.95 + (R() - 0.5) * 0.25;
+    el = Math.max(-0.6, Math.min(1.45, el));
+    const L = r * (stem > 0 ? 0.85 + R() * 0.3 : 0.75 + (1 - inner) * 0.35 + R() * 0.2);
+    dir.set(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+    side.set(-Math.sin(az), 0, Math.cos(az));
+    nrm.crossVectors(side, dir).normalize();
+    const wb = L * 0.16;
+    const tb = L * 0.055;
+    const b0 = base.clone().addScaledVector(dir, L * 0.04);
+    const mid = b0.clone().addScaledVector(dir, L * 0.4);
+    const tip = b0.clone().addScaledVector(dir, L);
+    tip.y -= L * 0.08 * Math.cos(el);
+    const pts = [
+      b0.clone().addScaledVector(side, wb * 0.6),
+      b0.clone().addScaledVector(side, -wb * 0.6),
+      mid.clone().addScaledVector(side, wb),
+      mid.clone().addScaledVector(side, -wb),
+      mid.clone().addScaledVector(nrm, tb),
+      b0.clone().addScaledVector(nrm, -tb),
+      tip,
+    ];
+    const s = convexSolid(pts);
+    if (s) emitSolid(mb, s, gradCol(pal, p.y, p.y + stem + r * 1.1, seed + k, 0.12), false);
+  }
+}
+
+/**
+ * Hero rock stack (the key art's tagged arch-leg monolith beside the trail): a big chipped base
+ * slab, a cream band slab, an upper red slab and a cap, each tilted a little off the grid, with a
+ * cream crown, an orange X and yellow drips sprayed toward face. p: ground point, size: ~half
+ * width (m).
+ */
+export function heroStack(mb, sh, R, p, size, face, tags = {}) {
+  const seed = R() * 100;
+  const yaw = Math.atan2(face.x, face.z) + (R() - 0.5) * 0.3;
+  const tiers = [
+    { hx: 1.0, hh: 0.62, hz: 0.8, pal: ROCK.rust },
+    { hx: 0.94, hh: 0.2, hz: 0.76, pal: ROCK.cream },
+    { hx: 0.88, hh: 0.66, hz: 0.72, pal: ROCK.red },
+    { hx: 0.66, hh: 0.3, hz: 0.58, pal: ROCK.ochre },
+  ];
+  let y = p.y - size * 0.35;
+  const solids = [];
+  let ox = 0;
+  let oz = 0;
+  const top = p.y + size * 3.3;
+  for (const t of tiers) {
+    const hh = size * t.hh;
+    const pts = slabPts(size * t.hx, hh, size * t.hz, R, size * 0.6);
+    const m = tilted(p.x + ox, y + hh, p.z + oz, yaw + (R() - 0.5) * 0.25, (R() - 0.5) * 0.12, (R() - 0.5) * 0.12);
+    const s = solidAt(pts, m);
+    if (s) {
+      emitSolid(mb, s, rockCol(t.pal, p.y - size * 0.4, top, seed + solids.length, 0.07));
+      if (sh) emitSolid(sh, s, flat(t.pal[1]));
+      solids.push(s);
+    }
+    y += hh * 2 * 0.96;
+    ox += (R() - 0.5) * size * 0.16;
+    oz += (R() - 0.5) * size * 0.16;
+  }
+  if (solids.length === 4) {
+    const up = solids[2];
+    sprayDecal(mb, up, up.center, face, Y, size * 1.25, size * 1.0, tags.top ?? CELL.CROWN, tags.topCol ?? PAINT.cream, 8, 0.06);
+    const lo = solids[0];
+    const c = lo.center.clone();
+    c.y += size * 0.05;
+    sprayDecal(mb, lo, c, face, Y, size * 0.95, size * 0.95, tags.low ?? CELL.XMARK, tags.lowCol ?? PAINT.orange, 7, 0.06);
+    const d = up.center.clone();
+    d.y = up.y1 - size * 0.3;
+    sprayDecal(mb, up, d, face, Y, size * 1.4, size * 0.55, CELL.DRIPS, PAINT.yellow, 6, 0.06);
+    const cc = lo.center.clone();
+    cc.y -= size * 0.25;
+    crack(mb, lo, R, cc.addScaledVector(new THREE.Vector3(face.z, 0, -face.x), size * 0.45), face, size * 0.9);
+    crack(mb, up, R, up.center.clone().addScaledVector(new THREE.Vector3(face.z, 0, -face.x), -size * 0.5), face, size * 0.8);
+    grunge(mb, lo, R, lo.center.clone().addScaledVector(new THREE.Vector3(face.z, 0, -face.x), -size * 0.55), face, size * 0.9);
+  }
+  return solids;
+}
+
+/**
+ * The natural rock arch set piece over the trail: chunky chamfered WEDGE voussoirs along a
+ * squared semi-arch centre line from the left foot, over the crown, down to the right foot, so
+ * the silhouette is one continuous inked band (stones overlap a little; the joints read as
+ * ink lines). Cream top planes and plum undersides come from rockCol; graffiti faces f.
+ * L, Rt: ground points of the leg centres (world); crownY: world y of the underside at the
+ * crown; thick: radial thickness; depth: along the trail.
+ */
+export function* rockArch(mb, R, L, Rt, crownY, thick, depth, f) {
+  const seed = 7.7;
+  const lat = new THREE.Vector3(Rt.x - L.x, 0, Rt.z - L.z);
+  const spanXZ = lat.length();
+  lat.normalize();
+  const dep = new THREE.Vector3(-lat.z, 0, lat.x); // horizontal, across the arch plane
+  const yL = L.y - 7;
+  const yR = Rt.y - 7;
+  const yc = crownY + thick / 2;
+  const P = 0.42; // squareness of the shoulders
+  const at = (th, out = new THREE.Vector3()) => {
+    const h = (1 - Math.cos(th)) / 2;
+    const yb = yL + (yR - yL) * h;
+    const y = yb + (yc - yb) * Math.pow(Math.max(0, Math.sin(th)), P);
+    return out.set(L.x + (Rt.x - L.x) * h, y, L.z + (Rt.z - L.z) * h);
+  };
+  // arc length table
+  const K = 240;
+  const pts = [];
+  const cum = [0];
+  for (let i = 0; i <= K; i++) pts.push(at((i / K) * Math.PI));
+  for (let i = 1; i <= K; i++) cum.push(cum[i - 1] + pts[i].distanceTo(pts[i - 1]));
+  const total = cum[K];
+  const pAt = (len) => {
+    len = Math.max(0, Math.min(total, len));
+    let i = 1;
+    while (i < K && cum[i] < len) i++;
+    const t = (len - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]);
+    const p = pts[i - 1].clone().lerp(pts[i], t);
+    const tan = pts[i].clone().sub(pts[i - 1]).normalize();
+    const nrm = new THREE.Vector3().crossVectors(dep, tan).normalize(); // in-plane, outward-ish
+    return { p, tan, nrm };
+  };
+  const N = Math.max(9, Math.round(total / 10.5));
+  const Lb = total / N;
+  const blocks = [];
+  const vH = Math.max(L.y, Rt.y) + 2;
+  const pals = [ROCK.red, ROCK.rust, ROCK.red, ROCK.ochre, ROCK.rust];
+  for (let k = 0; k < N; k++) {
+    const a = k * Lb - (k ? Lb * 0.06 : 0);
+    const b = (k + 1) * Lb + (k < N - 1 ? Lb * 0.06 : 0);
+    const A = pAt(a);
+    const B = pAt(b);
+    const tk = (thick / 2) * (0.9 + R() * 0.2);
+    const dk = (depth / 2) * (0.88 + R() * 0.2);
+    const shift = (R() - 0.5) * 0.9; // stones step in and out of the band a little
+    const dshift = (R() - 0.5) * 1.2;
+    const bev = Math.min(1.4, tk * 0.28);
+    const out = [];
+    for (const [E, end] of [
+      [A, -1],
+      [B, 1],
+    ]) {
+      for (const sn of [-1, 1])
+        for (const sd of [-1, 1]) {
+          const c = E.p.clone()
+            .addScaledVector(E.nrm, sn * tk + shift)
+            .addScaledVector(dep, sd * dk + dshift);
+          // chamfer: three points pulled in along the three edges meeting at this corner
+          out.push(c.clone().addScaledVector(E.tan, -end * bev));
+          out.push(c.clone().addScaledVector(E.nrm, -sn * bev));
+          out.push(c.clone().addScaledVector(dep, -sd * bev));
+        }
+    }
+    for (const q of out) {
+      q.x += (R() - 0.5) * 0.35;
+      q.y += (R() - 0.5) * 0.35;
+      q.z += (R() - 0.5) * 0.35;
+    }
+    const s = convexSolid(out);
     if (!s) continue;
-    const pal = k === 2 ? ROCK.red : k % 2 ? ROCK.rust : ROCK.red;
-    emitSolid(mb, s, gradCol(pal, top - 6, top + 14, seed + 40 + k, 0.08));
+    const leftLeg = k <= 2;
+    const pal = k === 1 || k === N - 2 ? ROCK.cream : leftLeg ? pals[k % 2] : pals[(k + 2) % pals.length];
+    // painted radial gradient: deep plum toward the opening (intrados), lighter toward the sky
+    // side; the front-outer chamfer takes the key art's cyan rim
+    const o = A.nrm.clone().add(B.nrm).normalize();
+    const mid = A.p.clone().add(B.p).multiplyScalar(0.5).addScaledVector(o, shift);
+    const base = rockCol(pal, vH - 4, yc + thick, seed + k, 0.08);
+    const light = pal[0];
+    emitSolid(mb, s, (q, n, fi) => {
+      const c = base(q, n, fi);
+      const t = Math.max(-1, Math.min(1, (_p.copy(q).sub(mid).dot(o)) / tk));
+      if (t < 0) c.lerp(UNDER, -t * 0.42);
+      else c.lerp(light, t * 0.25);
+      if (n.dot(o) > 0.3 && n.dot(dep) > 0.3 && n.dot(o) + n.dot(dep) > 1.05) c.copy(PAINT.cyan);
+      return c;
+    });
+    // cyan rim inlay along the outer edge of the front face (reads as the sky-side rim light)
+    if (pal !== ROCK.cream) {
+      const w = Math.min(1.3, tk * 0.22);
+      const lift = 0.2;
+      const fr = dk + dshift + lift;
+      const q = [];
+      for (const [E, r] of [
+        [A, tk + shift],
+        [A, tk - w + shift],
+        [B, tk - w + shift],
+        [B, tk + shift],
+      ])
+        q.push(E.p.clone().addScaledVector(E.nrm, r).addScaledVector(dep, fr));
+      const nn = new THREE.Vector3().subVectors(q[1], q[0]).cross(new THREE.Vector3().subVectors(q[2], q[0]));
+      if (nn.dot(dep) < 0) q.reverse();
+      mb.poly(q, dep, () => PAINT.cyan);
+    }
     blocks.push(s);
     yield;
   }
-  // graffiti: hot pink bolt across the left voussoirs, cream stencil chevrons on the right ones,
-  // crown + X on the left leg, crown on the right leg, a stencil arrow low on the right leg
-  if (blocks.length === n) {
-    const c1 = blocks[1].center.clone().lerp(blocks[2].center, 0.3);
-    sprayDecal(mb, blocks.slice(0, 4), c1, f, Y, 10, 6.2, CELL.BOLT, PAINT.pink, 9, 0.08);
-    yield;
-    sprayDecal(mb, blocks.slice(2), blocks[3].center.clone().lerp(blocks[4].center, 0.25), f, Y, 8, 5.4, CELL.CHEVRON2, PAINT.cream, 8, 0.08);
-    sprayDecal(mb, blocks, blocks[0].center, f, Y, 6, 4.4, CELL.DRIPS, PAINT.yellow, 6, 0.08);
+  // rubble foot stones hugging each leg base
+  for (const [F, sgn] of [
+    [L, -1],
+    [Rt, 1],
+  ]) {
+    for (let k = 0; k < 2; k++) {
+      const sz = 2.6 + R() * 1.6;
+      const c = F.clone().addScaledVector(dep, (k ? 1 : -1) * (depth * 0.45 + sz * 0.3)).addScaledVector(lat, sgn * sz * 0.4);
+      const pts2 = boulderPts(sz * 1.1, sz * 0.75, sz, R, 12, 0.3);
+      const m = place(c.x, c.y + sz * 0.1, c.z, R() * 6.28);
+      const s = solidAt(pts2, m);
+      if (s) emitSolid(mb, s, rockCol(k ? ROCK.plum : ROCK.rust, s.y0, s.y1, seed + 30 + k));
+    }
   }
   yield;
-  const lt = legs[0];
-  if (lt.length > 4) {
-    sprayDecal(mb, lt[4], lt[4].center, f, Y, 7, 6, CELL.CROWN, PAINT.cream, 7, 0.08);
-    const c = lt[2].center.clone();
-    sprayDecal(mb, lt.slice(1, 4), c, f, Y, 6, 6, CELL.STAR, PAINT.yellow, 6, 0.08);
-  }
+  if (blocks.length !== N) return { blocks };
+  // graffiti, sprayed toward the riders: pink bolt over the crown-left stones, cream stencil
+  // chevrons on the right shoulder, yellow drips along the top, crown + X on the left leg,
+  // yellow crown + stencil arrow on the right leg
+  // the crown stone (highest centre): the legs differ in length, so it is not always N / 2
+  let mid = 0;
+  for (let k = 1; k < N; k++) if (blocks[k].center.y > blocks[mid].center.y) mid = k;
+  mid = Math.max(2, Math.min(N - 4, mid));
+  const sl = (i, j) => blocks.slice(Math.max(0, i), Math.min(N, j));
+  const ctr = (i) => blocks[Math.max(0, Math.min(N - 1, i))].center.clone();
+  sprayDecal(mb, sl(mid - 2, mid + 2), ctr(mid).lerp(ctr(mid - 1), 0.5), f, Y, thick * 2.1, thick * 1.25, CELL.BOLT, PAINT.pink, 10, 0.12);
   yield;
-  const rt = legs[1];
-  if (rt.length > 4) {
-    sprayDecal(mb, rt[3], rt[3].center, f, Y, 5.5, 4.6, CELL.CROWN, PAINT.yellow, 7, 0.08);
-    sprayDecal(mb, rt[1], rt[1].center, f, Y, 6.5, 4.4, CELL.ARROW, PAINT.cream, 6, 0.08);
+  sprayDecal(mb, sl(mid, mid + 3), ctr(mid + 1).lerp(ctr(mid + 2), 0.2), f, Y, thick * 1.45, thick * 0.8, CELL.CHEVRON2, PAINT.cream, 9, 0.12);
+  yield;
+  const dc = ctr(mid + 1).lerp(ctr(mid + 2), 0.2);
+  dc.y -= thick * 0.42;
+  sprayDecal(mb, sl(mid, mid + 3), dc, f, Y, thick * 1.5, thick * 0.5, CELL.DRIPS, PAINT.yellow, 7, 0.14);
+  yield;
+  sprayDecal(mb, sl(1, 4), ctr(2), f, Y, thick * 1.05, thick * 0.9, CELL.CROWN, PAINT.cream, 8, 0.12);
+  sprayDecal(mb, sl(0, 2), ctr(0).lerp(ctr(1), 0.55), f, Y, thick * 0.8, thick * 0.8, CELL.XMARK, PAINT.orange, 7, 0.12);
+  yield;
+  sprayDecal(mb, sl(N - 4, N - 1), ctr(N - 3), f, Y, thick * 1.0, thick * 0.85, CELL.CROWN, PAINT.yellow, 8, 0.12);
+  sprayDecal(mb, sl(N - 2, N), ctr(N - 2), f, Y, thick * 1.1, thick * 0.7, CELL.ARROW, PAINT.pink, 7, 0.12);
+  yield;
+  // cracks and plum grunge on the plain stones
+  for (let k = 0; k < N; k++) {
+    if (k === 1 || k === N - 2 || (k >= mid - 1 && k <= mid + 2)) continue;
+    const c = ctr(k);
+    crack(mb, blocks[k], R, c.clone().add(new THREE.Vector3((R() - 0.5) * thick * 0.5, (R() - 0.5) * thick * 0.5, 0)), f, thick * (0.55 + R() * 0.3));
+    if (k % 3 === 1) grunge(mb, blocks[k], R, c.clone().add(new THREE.Vector3((R() - 0.5) * thick * 0.6, -thick * 0.2, 0)), f, thick * 0.9);
   }
-  return { legs, blocks };
+  return { blocks };
 }
