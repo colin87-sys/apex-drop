@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MountainTerrain } from '../src/sim/terrain.js';
-import { BOSS_SIZES, FLOAT_MAX, FLOAT_MIN, bossTierTargets, pickTier, solveBossLaunch } from '../src/sim/boss.js';
+import { BOSS_KICK, BOSS_SIZES, FLOAT_MAX, FLOAT_MIN, bossTierTargets, pickTier, solveBossLaunch } from '../src/sim/boss.js';
 import { rideBoss } from './lib/boss-ride.mjs';
 import { GRAVITY } from '../src/sim/constants.js';
 
@@ -126,14 +126,31 @@ test('boss: LEGEND pays points and a speed boost, PRO points only, ROOKIE nothin
   assert.ok(l.speed > p.speed + 3, `LEGEND lands faster (${l.speed.toFixed(1)} vs ${p.speed.toFixed(1)})`);
 });
 
-test('boss: TORII RUN LEGEND touches the giant torii beam for a bonus; PRO rides under it', () => {
+/** Run fn with BOSS_KICK[n] replaced by `kick` (undefined deletes it), restoring it after. */
+async function withKick(n, kick, fn) {
+  const had = Object.prototype.hasOwnProperty.call(BOSS_KICK, n);
+  const saved = BOSS_KICK[n];
+  if (kick === undefined) delete BOSS_KICK[n];
+  else BOSS_KICK[n] = kick;
+  try {
+    return await fn();
+  } finally {
+    if (had) BOSS_KICK[n] = saved;
+    else delete BOSS_KICK[n];
+  }
+}
+
+test('boss: TORII RUN LEGEND touches the giant torii beam for a bonus; PRO rides under it', async () => {
   for (const vehicle of ['board', 'ski', 'bike']) {
     const l = rideBoss(vehicle, 4, 1.12, true);
     assert.equal(l.last.perched, true, `${vehicle} legend perches`);
     assert.equal(l.last.tier, 'LEGEND');
     assert.equal(rideBoss(vehicle, 4, 1.04, false).last.perched, false, `${vehicle} pro rides under`);
   }
-  assert.equal(rideBoss('board', 1, 1.12, true).last.perched, false, 'only TORII RUN has the perch');
+  // A jump with no perch never perches (patched perch-less, so arena perches don't matter here)
+  await withKick(1, { ...(BOSS_KICK[1] || { fwd: 1, apex: 1 }), perch: undefined }, () => {
+    assert.equal(rideBoss('board', 1, 1.12, true, 1337, { cache: false }).last.perched, false, 'no perch, no perched landing');
+  });
 });
 
 test('boss: each boss biome is longer by its jump, so the full act of features stays in front of it', () => {
@@ -215,15 +232,18 @@ test('boss: a perched LEGEND flight comes down on the built landing, on every ve
 
 test('boss: perch deck is per jump, and the landing grows by bossPerchExtra', async () => {
   const B = await import('../src/sim/boss.js');
-  const { MountainTerrain } = await import('../src/sim/terrain.js');
-  assert.equal(B.bossPerch(1), null);
-  assert.equal(B.bossPerchExtra(1), 0);
   assert.equal(B.bossPerch(4).label, 'TORII TOP!');
-  // A sloped deck on a test jump: the landing runs on by exactly the extra
-  const saved = B.BOSS_KICK[9];
-  try {
-    const before = new MountainTerrain(1337, { boss: true }).planner.plan(2).bossJumps.find((b) => b.n === 9);
-    B.BOSS_KICK[9] = { fwd: 1, apex: 1, perch: { dx: -4, deck: 20, endH: 5, label: 'BOARD!' } };
+  // Scratch jump #9, patched perch-less and then with a sloped test deck: the landing runs on by
+  // exactly the extra (independent of whatever perch the arena gives #9)
+  const base = { ...(BOSS_KICK[9] || { fwd: 1, apex: 1 }), perch: undefined };
+  const before = await withKick(9, base, () => {
+    assert.equal(B.bossPerch(9), null);
+    assert.equal(B.bossPerchExtra(9), 0);
+    return new MountainTerrain(1337, { boss: true }).planner.plan(2).bossJumps.find((b) => b.n === 9);
+  });
+  await withKick(9, { ...base, perch: { dx: -4, deck: 20, endH: 5, label: 'BOARD!' } }, () => {
+    assert.equal(B.bossPerch(9).label, 'BOARD!');
+    assert.equal(B.bossPerch(9).pop, B.BOSS_PERCH.pop, 'defaults fill the rest');
     const ex = B.bossPerchExtra(9);
     assert.ok(ex > 20 && ex < 120, `extra ${ex}`);
     const t = new MountainTerrain(1337, { boss: true });
@@ -232,10 +252,7 @@ test('boss: perch deck is per jump, and the landing grows by bossPerchExtra', as
     const d = B.bossPerchDeck(b, t);
     assert.ok(Math.abs(d.y1 - (t.groundY(b.lipS + d.x1, 0) + 5)) < 1e-6, 'far edge endH above the ground');
     assert.ok(Math.abs(B.bossPerchTop(b, t, (d.x0 + d.x1) / 2) - (d.y0 + d.y1) / 2) < 1e-6, 'straight deck top');
-  } finally {
-    if (saved) B.BOSS_KICK[9] = saved;
-    else delete B.BOSS_KICK[9];
-  }
+  });
 });
 
 test('boss: the perch catch is swept, so a fast late-arc rider never falls through the deck between ticks', async () => {
