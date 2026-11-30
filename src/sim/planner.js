@@ -384,7 +384,14 @@ class BiomeCtx {
     // Steepening onto a flex hold is eased so the join never forms a launch crest
     const a = this.lastG();
     if (flex && a.k && off < a.off - 0.004 && len > 1) {
-      const ease = Math.min(len, (a.off - off) / 0.005);
+      const need = (a.off - off) / 0.005;
+      if (need > len) {
+        // Too short to get there: steepen only as far as the gentle rate allows
+        this.pb.ramp(len, a, F(a.off - len * 0.005));
+        this.cursor += len;
+        return;
+      }
+      const ease = need;
       this.pb.ramp(ease, a, F(off));
       if (len - ease > 0.01) this.pb.hold(len - ease, off, true);
       this.cursor += len;
@@ -477,7 +484,7 @@ class BiomeCtx {
     if (phrase === 'Chain') return 42 + this.jumpLength(JUMP_SIZES.S) + 5;
     if (phrase === 'Choice') return 44 + this.jumpLength(JUMP_SIZES.M) + 5;
     if (phrase === 'Park') return 44 + this.jumpLength(JUMP_SIZES.M) + 0.5 * v + this.jumpLength(JUMP_SIZES.L) + 5;
-    if (phrase === 'Bowl') return 30 + 80 + Math.max(70, 1.25 * v) + LAND_TRANSITION + 4;
+    if (phrase === 'Bowl') return 30 + 90 + Math.max(100, 1.6 * v) + LAND_TRANSITION + 4;
     return 0;
   }
 
@@ -818,8 +825,8 @@ class BiomeCtx {
    * Bowl: a dip across the whole run. Drop in down a steepening wall, pump through the bottom,
    * ride up the far wall to a flat lip and the ground falls away under you: a natural launch
    * (no kicker) onto a long step-down landing, with room to throw a flip. Every vehicle rides
-   * it; the bike pumps it best. The lip-to-landing angle (0.3) keeps air near a second at any
-   * band speed, and the landing is long enough for a boosted rider.
+   * it; the bike pumps it best. The lip-to-landing angle (0.4) gives about 1.2 s of air at band
+   * speed, and the landing is long enough for a boosted rider.
    */
   pBowl(target) {
     const v = this.v();
@@ -828,12 +835,12 @@ class BiomeCtx {
     this.approach(g0, 30);
     const dropS = this.cursor;
     // Drop-in wall: steepens slowly enough that it never launches anyone at top speed
-    this.ramp(Math.max(30, (g0 + 0.58) / -0.0068 * -1), G(g0), G(-0.58));
-    this.ramp(24, G(-0.58), G(0.02)); // bottom and far wall (compression)
+    this.ramp(Math.max(30, (g0 + 0.66) / 0.005), G(g0), G(-0.66));
+    this.ramp(26, G(-0.66), G(0.08)); // bottom and far wall (compression)
     const lipS = this.cursor + 3;
-    this.holdFixed(3, 0.02); // the lip: flat for a beat
-    this.ramp(2.5, G(0.02), G(-0.3)); // the ground falls away: launch
-    const landLen = Math.max(70, 1.25 * v);
+    this.holdFixed(3, 0.08); // the lip: rising for a beat
+    this.ramp(2.5, G(0.08), G(-0.32)); // the ground falls away: launch
+    const landLen = Math.max(100, 1.6 * v);
     const landS = this.cursor;
     this.holdFixed(landLen, -0.3);
     this.blend(LAND_TRANSITION);

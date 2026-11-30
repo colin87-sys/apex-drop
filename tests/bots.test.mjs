@@ -17,7 +17,7 @@ test('B11 legacy: bots=1 replays bit-identically to the pre-v2 code', () => {
   // Hashes first recorded on main before pace/recommend were extracted, then re-recorded when the
   // course redesign (PR #7) changed the course itself: the legacy bot code path is unchanged, but
   // it now races a different course (on main: 01aa7ce4, 8b28c8a8, c1875191, 3ba9b60b)
-  const expected = { '2026-64-racer': '46d0f9bb', '4242-32-swapper': 'a2898673', '777-5-racer': '9db7d8d6', '1337-64-cruiser': 'a42344b7' };
+  const expected = { '2026-64-racer': '0669e96d', '4242-32-swapper': '2934dbeb', '777-5-racer': 'f8d3855c', '1337-64-cruiser': 'e215e4d3' };
   for (const [seed, mass, pack, prof] of [[2026, true, 64, 'racer'], [4242, true, 32, 'swapper'], [777, false, 5, 'racer'], [1337, true, 64, 'cruiser']]) {
     const g = new ApexGame({ seed, vehicle: 'board', massDrop: mass, packSize: pack });
     runFrames(g, PROFILES[prof], 120);

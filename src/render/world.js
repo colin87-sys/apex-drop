@@ -44,6 +44,7 @@ export class MountainWorld {
     this.pickupMeshes = new Map();
     this.slalomMeshes = new Map();
     this.miniKickerMeshes = new Map();
+    this.bowlMeshes = new Map();
     this.zoneGateMeshes = new Map();
     this.zoneBannerCache = new Map();
     this.padMeshes = new Map();
@@ -755,6 +756,7 @@ export class MountainWorld {
     this._syncPickups(game.course.pickups, game.time);
     this._syncSlalomGates(game.course.slalomGates || [], game.time);
     this._syncMiniKickers(game.course.miniKickers || []);
+    this._syncBowls(game.course.bowls || []);
     this._syncZoneGates(game.course.zoneGates || []);
     this._syncPads(game.course.pads || []);
     this._syncSkyEvents(game.course.skyEvents || [], game.time);
@@ -1782,6 +1784,52 @@ export class MountainWorld {
     g.add(lipBar);
 
     return g;
+  }
+
+  /** Bowl: a gold lip line across the run where the ground falls away, and a flag each side */
+  _buildBowl(bowl) {
+    const g = new THREE.Group();
+    const hw = this.terrain.halfWidthAt ? this.terrain.halfWidthAt(bowl.lipS) : 16.5;
+    const n = 12;
+    for (let i = 0; i < n; i++) {
+      const u0 = -hw + ((i + 0.5) / n) * hw * 2;
+      const p = this.terrain.toWorld(bowl.lipS + 1.5, u0, 0.08);
+      const bar = new THREE.Mesh(this.geos.unitBox, this.miniKickerLipMat);
+      bar.scale.set((hw * 2) / n - 0.5, 0.12, 0.5);
+      bar.position.set(p.x, p.y, p.z);
+      g.add(bar);
+    }
+    for (const side of [-1, 1]) {
+      const base = this.terrain.toWorld(bowl.lipS, side * (hw + 0.8), 0);
+      const pole = new THREE.Mesh(this.geos.unitBox, this.miniKickerLipMat);
+      pole.scale.set(0.25, 5, 0.25);
+      pole.position.set(base.x, base.y + 2.5, base.z);
+      g.add(pole);
+      const flag = new THREE.Mesh(this.geos.unitBox, this.miniKickerChevronMat);
+      flag.scale.set(0.08, 1.4, 2.2);
+      flag.position.set(base.x, base.y + 4.2, base.z - 1.1);
+      g.add(flag);
+    }
+    return g;
+  }
+
+  _syncBowls(bowls) {
+    const ids = new Set();
+    for (const b of bowls) {
+      ids.add(b.id);
+      if (!this.bowlMeshes.has(b.id)) {
+        const m = this._buildBowl(b);
+        this.bowlMeshes.set(b.id, m);
+        this.root.add(m);
+      }
+    }
+    for (const [id, m] of this.bowlMeshes) {
+      if (!ids.has(id)) {
+        this.root.remove(m);
+        this._disposeObject(m);
+        this.bowlMeshes.delete(id);
+      }
+    }
   }
 
   _syncMiniKickers(kickers) {
