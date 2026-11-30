@@ -1260,15 +1260,31 @@ export class ApexHud {
   }
 
   showToast(text, accent = '#ffb800', big = false) {
-    // Declutter: only headline moments (big) get a center callout. Minor events (gates, shards,
-    // overtakes, pumps...) are already conveyed by the trick feed, combo pill, audio & particles.
-    if (!big) return;
-    this.el.toast.textContent = text;
-    this.el.toast.style.setProperty('--toast-col', accent);
-    this.el.toast.classList.remove('hidden', 'pop', 'big');
-    void this.el.toast.offsetWidth;
-    this.el.toast.classList.add('pop', 'big');
-    this.toastTimer = 1.5;
+    // Minimal HUD: no centre callout bar. Minor events (gates, shards, overtakes, pumps...) are already
+    // conveyed by the combo pill, audio & particles; headline moments (big) become a small note in the
+    // trick feed at the bottom right instead of a bar across the screen.
+    if (!big || !text) return;
+    this.pushFeedNote(text, accent);
+  }
+
+  /** A small event note in the trick feed (bottom right), styled apart from trick pills. */
+  pushFeedNote(text, accent = '#ffb800') {
+    if (!this.el.trickFeed) return;
+    const upper = String(text).toUpperCase();
+    if (this.trickFeedItems.some((it) => it.text === upper)) return;
+    const pill = document.createElement('div');
+    pill.className = 'apx-trick-pill note';
+    pill.style.setProperty('--note-col', accent);
+    const span = document.createElement('span');
+    span.className = 'apx-tp-name';
+    span.textContent = upper;
+    pill.appendChild(span);
+    this.el.trickFeed.appendChild(pill);
+    this.trickFeedItems.push({ el: pill, ttl: 2.0, fading: false, text: upper });
+    while (this.trickFeedItems.length > 2) {
+      const oldest = this.trickFeedItems.shift();
+      if (oldest && oldest.el && oldest.el.parentNode) oldest.el.parentNode.removeChild(oldest.el);
+    }
   }
 
   showBiomeBanner(name, optimalId, customSub = null) {
