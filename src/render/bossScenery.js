@@ -12,6 +12,27 @@ import { createBannerTexture } from './textures.js';
 import { BOSS_KICKER, bossKick, solveBossLaunch } from '../sim/boss.js';
 import { BIOME_DESIGN } from '../sim/grammar.js';
 import { makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from './boss/japan.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+/** Landmark GLBs (public/assets/landmarks), loaded once and shared; resolves null on failure. */
+const landmarkCache = new Map();
+function loadLandmark(name) {
+  if (!landmarkCache.has(name)) {
+    const url = `${import.meta.env.BASE_URL}assets/landmarks/${name}.glb`;
+    landmarkCache.set(name, new GLTFLoader().loadAsync(url).then((gl) => {
+      // Exported without normals (flat-shaded low poly): faceted shading like the rest of the world
+      gl.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+        o.material.flatShading = true;
+        o.material.userData.shared = true;
+        o.geometry.userData.shared = true;
+      });
+      return gl.scene;
+    }).catch(() => null));
+  }
+  return landmarkCache.get(name);
+}
 
 /** Metres between the ROOKIE flight path and the top of the hero landmark. */
 const HERO_CLEAR = 3.5;
@@ -838,11 +859,14 @@ export class BossScenery {
     const pag = makePagoda({ H: Math.max(16, tipY - gy), tiers: 5 });
     place(pag, b.lipS + x, 0);
     pag.name = 'hero';
-    // Comparison hook (?pagoda=glb): swap in the GLB model at the same spot and height
-    if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('pagoda') === 'glb') {
+    // The hero model: the pagoda GLB (art/landmarks/pagoda-edit.py builds it from the source
+    // model), scaled to the same height. The procedural pagoda stands in until it loads, and
+    // stays with ?pagoda=proc.
+    if (!(typeof location !== 'undefined' && new URLSearchParams(location.search).get('pagoda') === 'proc')) {
       const Hp = Math.max(16, tipY - gy);
-      import('three/examples/jsm/loaders/GLTFLoader.js').then(({ GLTFLoader }) => new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}assets/landmarks/gpt-pagoda.glb`)).then((gl) => {
-        const m = gl.scene;
+      loadLandmark('pagoda').then((src) => {
+        if (!src) return;
+        const m = src.clone();
         const bb = new THREE.Box3().setFromObject(m);
         const k = Hp / (bb.max.y - bb.min.y);
         const c = bb.getCenter(new THREE.Vector3());

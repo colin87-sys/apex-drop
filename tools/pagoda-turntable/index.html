@@ -20,8 +20,8 @@ scene.add(sun);
 const H = 40;
 let p;
 if (q.get('model') === 'glb') {
-  const gl = await new GLTFLoader().loadAsync('/public/assets/landmarks/gpt-pagoda.glb'.replace('/public', ''));
-  p = gl.scene; const bb = new THREE.Box3().setFromObject(p); const sz = bb.getSize(new THREE.Vector3());
+  const gl = await new GLTFLoader().loadAsync('/assets/landmarks/' + (q.get('file') || 'gpt-pagoda') + '.glb');
+  p = gl.scene; p.traverse((m) => { if (m.isMesh) { m.material.flatShading = true; m.material.needsUpdate = true; if (!m.geometry.attributes.normal) m.geometry.computeVertexNormals(); } }); const bb = new THREE.Box3().setFromObject(p); const sz = bb.getSize(new THREE.Vector3());
   const k = H / sz.y; p.scale.setScalar(k); p.position.y = -bb.min.y * k;
   const c = bb.getCenter(new THREE.Vector3()); p.position.x = -c.x * k; p.position.z = -c.z * k;
   const w = new THREE.Group(); w.add(p); p = w;
