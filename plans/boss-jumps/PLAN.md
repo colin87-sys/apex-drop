@@ -460,7 +460,9 @@ far away, framed at the end of each line.
    it and the sun inside. Rim-trail riders drop off the cliff onto the runway below.
 4. **STADIUM BOOTER** (sunset to alpine). Golden hour. Packed grandstands on both sides, flags
    and an air horn. A big booter launches you over a grandstand that fills the dip under the
-   jump; its top row starts just under the lip, so you skim about 4 m over the fans' heads. High on the summit above the
+   jump; its top row starts just under the lip, so you skim about 4 m over the fans' heads.
+   The main grandstand fills the bowl at the foot of the landing, facing you, so you come down
+   toward a wall of fans, as at a real big air event. High on the summit above the
    stadium you can see THE APEX TOWER, a mega-ramp with helicopters parked beside it. You land
    in the snowpark's blue morning.
 
