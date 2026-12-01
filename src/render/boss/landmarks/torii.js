@@ -89,6 +89,7 @@ export default function torii(g, b, L) {
     }
   };
   pag.name = 'hero';
+  pag.userData.heroMesh = true;
   // The GLB replaces its children when it loads: keep it out of the jump's bake, bake it on its own
   pag.userData.dynamic = true;
   this._bake(pag);

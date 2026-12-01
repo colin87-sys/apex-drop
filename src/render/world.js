@@ -946,6 +946,8 @@ export class MountainWorld {
         container.receiveShadow = true;
         g.add(container);
       }
+    } else if (feat.type === 'kicker' && feat.natural) {
+      // A natural boss kicker (ERUPTION's cinder cone): the landmark draws the riding surface
     } else if (feat.type === 'kicker') {
       // Sculpted Mega Kicker ramp mesh following curved quadratic lip profile!
       const steps = 10;

@@ -9,6 +9,7 @@
 // one before (PLAN 4.1).
 
 import { GRAVITY } from './constants.js';
+import { BIOME_DESIGN } from './grammar.js';
 
 /** LEGEND zone X (m past the lip), LEGEND apex A (m above the lip), drop H at LEGEND (m below the lip), in race order. */
 export const BOSS_SIZES = [
@@ -201,6 +202,19 @@ export const FLOAT_MAX = 1.0;
  */
 export const BOSS_KICKER = { rampLen: 42, width: 20, maxGrade: -0.18 };
 
+/**
+ * Boss n's kicker: BOSS_KICKER with a jump's own overrides. ERUPTION (plans/boss-jumps/overhaul,
+ * "The new volcano") has no built ramp: the cinder cone's flank is the ramp, 70 m long (34 degrees
+ * at the rim with its 23.4 m lip, like a real cinder cone) and 34 m wide, so it covers the whole
+ * track and has no edge to ride past. `natural`: the renderers draw no kicker deck for it (the
+ * landmark draws the flank on the sim's own curve).
+ */
+export const BOSS_KICKER_N = { 12: { rampLen: 70, width: 34, natural: true } };
+
+export function bossKicker(n) {
+  return BOSS_KICKER_N[n] ? { ...BOSS_KICKER, ...BOSS_KICKER_N[n] } : BOSS_KICKER;
+}
+
 /** Lip height of boss n's kicker (m above the run-in). */
 export function bossLipHeight(n) {
   return 15 + 0.22 * BOSS_SIZES[n - 1][1];
@@ -299,4 +313,94 @@ export function solveBossLaunch(v, X, apex, drop) {
     T = q / Math.sqrt(g); // keep the arc, change the air time
   }
   return { vy: Math.sqrt(2 * g * A), g, apex: A, T, v: X / T };
+}
+
+/** Metres between the ROOKIE flight path and the top of the hero landmark. */
+export const HERO_CLEAR = 3.5;
+
+/**
+ * Where each jump's hero landmark stands (plans/boss-jumps/overhaul/PLAN.md, staging rule 4).
+ * `at`: seconds after take-off of a ROOKIE flight at the biome's design speed, so the rider is
+ * near the top of the ROOKIE arc as they pass over it (42 to 52 % of the ROOKIE distance). Jumps
+ * not listed keep the old spot: 35 % of the way to the ROOKIE zone, 22 to 70 m past the lip.
+ */
+export const BOSS_HERO = {
+  5: { at: 1.8 },
+  12: { at: 1.8 },
+};
+
+/**
+ * Boss b's hero landmark on terrain t: { x, top, arc, topY }. x is metres past the lip, top its
+ * height above the lip line there (HERO_CLEAR under the ROOKIE arc, the sim's own float solve at
+ * the biome's design speed), arc(x) that ROOKIE path above the lip line, topY the world height
+ * of the top. The scenery builds the landmark here and the camera aims at it.
+ * `frac` 'apex' puts it under the ROOKIE apex; a number overrides the default 35 %.
+ */
+export function bossHero(b, t, frac = null, maxX = 70) {
+  const R = b.zones.ROOKIE;
+  let v = 40;
+  const bd = BIOME_DESIGN[b.biomeId];
+  if (bd) v = bd.designSpeed * 0.97;
+  v *= bossKick(b.n).fwd;
+  const y0 = t.groundY(b.lipS, 0) + b.lipH;
+  const H = y0 + t.baseYSlope(b.lipS) * R.x - t.groundY(b.lipS + R.x, 0);
+  const sol = solveBossLaunch(v, R.x, R.apex, H);
+  const arc = (x) => {
+    const tt = x / sol.v;
+    return sol.vy * tt - 0.5 * sol.g * tt * tt;
+  };
+  const spec = frac === null ? BOSS_HERO[b.n] : null;
+  let x;
+  if (frac === 'apex') x = Math.min(R.x0 - 25, (sol.v * sol.vy) / sol.g);
+  else if (spec && spec.at) x = Math.min(R.x0 - 20, sol.v * spec.at);
+  else x = Math.min(maxX, Math.max(22, R.x0 * (frac === null ? 0.35 : frac)));
+  if (b.gap) x = Math.min(b.gap.x1 - 12, Math.max(b.gap.x0 + 12, x));
+  const top = arc(x) - HERO_CLEAR;
+  return { x, top, arc, topY: y0 + b.approachGrade * x + top, sol };
+}
+
+/**
+ * Bullet time over the landmark (PLAN "Bullet time"): our riders cross the landmark at 33 to 58
+ * m/s, four to six times faster than Descenders, so the clock slows to `scale` from `before`
+ * seconds (game time) before the rider reaches the landmark to `after` seconds past it, easing
+ * in and out over `ease` seconds inside that window. It changes the clock, not the course: the
+ * flight is the same arc (tests/boss-overhaul.test.mjs). Off with ?bullet=0.
+ */
+export const BOSS_BULLET = { scale: 0.35, before: 0.35, after: 0.45, ease: 0.15 };
+
+/** The game-time scale for `game` this step: 1 outside a boss flight's bullet window. */
+export function bossTimeScale(game) {
+  const ba = game.bossAir;
+  if (!game.bulletTime || game.mode !== 'air' || !ba || !ba.boss || !game.terrain) return 1;
+  if (!ba.hero) ba.hero = bossHero(ba.boss, game.terrain);
+  const B = BOSS_BULLET;
+  const tau = (game.s - ba.boss.lipS - ba.hero.x) / Math.max(5, game.speed);
+  if (tau <= -B.before || tau >= B.after) return 1;
+  const kin = Math.min(1, (tau + B.before) / B.ease);
+  const kout = Math.min(1, (B.after - tau) / B.ease);
+  const k = Math.min(kin, kout);
+  const e = k * k * (3 - 2 * k);
+  return 1 + (B.scale - 1) * e;
+}
+
+/**
+ * The scale for the next sim step (call it once per step). Same as bossTimeScale, but when the
+ * window closes it adds one short step so the slowed steps sum to whole steps: the rest of the
+ * flight then runs on the same step grid as without bullet time, and the touchdown lands on the
+ * same step (tests/boss-overhaul.test.mjs).
+ */
+export function bossStepScale(game) {
+  const ts = bossTimeScale(game);
+  const ba = game.bossAir;
+  if (!ba) return ts;
+  if (ts < 1) {
+    ba.bulletSum = (ba.bulletSum || 0) + ts;
+    return ts;
+  }
+  if (ba.bulletSum) {
+    const frac = ba.bulletSum - Math.floor(ba.bulletSum);
+    ba.bulletSum = 0;
+    if (frac > 1e-6) return 1 - frac;
+  }
+  return 1;
 }
