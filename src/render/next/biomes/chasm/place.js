@@ -90,6 +90,41 @@ function wpos(T, s, u, y, out) {
   return out.set(T.centerX(s) + u, y, -s);
 }
 
+const _qp = new THREE.Quaternion();
+const _xAxis = new THREE.Vector3(1, 0, 0);
+
+/** The Rift ice arch (sim: terrain.riftAt(s).arch, underside a.bottom below the rim), stacked to the rim. */
+function placeRiftArch(env, s0, s1, out) {
+  const { T } = env;
+  let r = null;
+  for (const s of [s0 + 1, (s0 + s1) / 2, s1 - 1]) if (!r) r = env.riftAt(s);
+  const a = r && r.arch;
+  if (!a) return;
+  const mid = (a.s0 + a.s1) / 2;
+  if (mid < s0 || mid >= s1) return;
+  const rm = env.riftAt(mid) || r;
+  const half = rm.rimHalfWidth || 20;
+  const uc = rm.uc || 0;
+  const rim = typeof T.deckY === 'function' ? T.deckY(mid, uc) : env.deck(mid);
+  const a2 = T.centerXSlope(mid);
+  const n = Math.hypot(1, a2);
+  _X.set(1 / n, 0, a2 / n);
+  _Z.set(-a2 / n, 0, 1 / n);
+  const B = new THREE.Matrix4().makeBasis(_X, _Y, _Z);
+  _q.setFromRotationMatrix(B).multiply(_qp.setFromAxisAngle(_xAxis, Math.atan(T.baseYSlope ? T.baseYSlope(mid) : 0)));
+  // crown underside a metre over the sim's collision underside: the shallow sag over the corridor
+  // edges then sits right on it. Courses of blocks stack up to the rim
+  const len = a.s1 - a.s0;
+  const thick = -a.bottom;
+  const layers = Math.max(2, Math.ceil(thick / 4)); // blocks are 4.2-5.8 m thick: courses overlap
+  for (let i = 0; i < layers; i++) {
+    const y = rim + a.bottom + 1 + (i * (thick - 5.5)) / (layers - 1);
+    wpos(T, mid, uc, y, _p);
+    _s.set((half + 8) / ARCH.HALF, 1, (len / 7) * (1 - i * 0.03));
+    push(out, 'arch', mid, _m.compose(_p, _q, _s));
+  }
+}
+
 /** A crystal cluster standing on a wall top (front of the module at |u| = uFront, top y). */
 function skyline(out, env, ss, side, uFront, y, R, big) {
   const sc = big ? 1.7 + R() * 0.9 : 1.3 + R() * 0.7;
@@ -115,6 +150,10 @@ export function placeChunk(env, c, out = []) {
   const s0 = c * CHUNK;
   const s1 = s0 + CHUNK;
   const B = new THREE.Matrix4();
+  // Course redesign (PR #7): the Rift's ice arch is a sim object (riders collide with it and thread
+  // under it), so draw it exactly there, from its underside up to the rim, instead of the high
+  // decorative arch the gap path below places
+  if (env.riftAt) placeRiftArch(env, s0, s1, out);
   for (const side of [-1, 1]) {
     const R = rng(env.seed * 131 + c * 7 + (side > 0 ? 3 : 0));
     // ---- wall panels on the cliff face
@@ -166,7 +205,7 @@ export function placeChunk(env, c, out = []) {
 
       // ---- ice arch over each sky-chasm gap, 30-45 m before its far end, high (deck + 46) so it frames the far end through the ring (left side places it,
       // once): the gateway the wingsuit line aims through, framed by the first ring
-      if (side < 0 && gap && !env.gap(s + 3 * PANEL_STEP) && env.gap(s + 2 * PANEL_STEP) && env.gap(s - PANEL_STEP)) {
+      if (!env.riftAt && side < 0 && gap && !env.gap(s + 3 * PANEL_STEP) && env.gap(s + 2 * PANEL_STEP) && env.gap(s - PANEL_STEP)) {
         const cr = findCliff(env, s, 1);
         const uL = LIP_U + cl.dFront + 4;
         const uR = LIP_U + (cr ? cr.dFront : cl.dFront) + 4;
@@ -248,6 +287,7 @@ export function placeChunk(env, c, out = []) {
         _q.setFromEuler(_e.set(0, Rk() * 6.28, 0));
         _s.set(sc, sc * (0.8 + Rk() * 0.3), sc);
         push(out, 'cloud', ss, _m.compose(_p, _q, _s), 0, 1, 2);
+        out[out.length - 1].extra = true; // far cloud sea: dropped on the low tier (triangle budget)
       }
       // ---- floating rocks high over the cloud sea
       if (Rk() < 0.14) {
@@ -289,6 +329,7 @@ export function placeChunk(env, c, out = []) {
           _q.setFromEuler(_e.set(0, Rk() * 6.28, 0));
           _s.set(sc, sc * ys, sc);
           push(out, 'cloud', ss, _m.compose(_p, _q, _s), 0, 1, 2);
+          if (k % 2) out[out.length - 1].extra = true; // the low tier keeps every other upper bank
         }
         if (k % 2 === (side < 0 ? 0 : 1)) {
           // the lower bank sits just above the trench floor (deck - 42) and hides it

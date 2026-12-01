@@ -1,0 +1,302 @@
+// APEX DROP — boss jumps (plans/boss-jumps/PLAN.md). Behind ?boss=1.
+//
+// A boss jump closes each ground biome: a long straight windup, one big kicker and one long
+// landing painted with three tier zones (ROOKIE, PRO, LEGEND; the finale adds APEX). Your speed
+// at the lip, relative to your own vehicle's cruise, picks the tier, and LEGEND also needs a
+// perfect pop. The launch then solves a "boss float" arc (lighter gravity, no fall multiplier)
+// that peaks at the tier's apex height and comes down on the tier's zone, so the hang time is
+// long without slowing time (multiplayer-safe). Every jump in race order is bigger than the
+// one before (PLAN 4.1).
+
+import { GRAVITY } from './constants.js';
+
+/** LEGEND zone X (m past the lip), LEGEND apex A (m above the lip), drop H at LEGEND (m below the lip), in race order. */
+export const BOSS_SIZES = [
+  [160, 14, 24], [170, 15, 27], [180, 16, 30], [190, 17, 33],
+  [205, 19, 38], [215, 20, 42], [230, 22, 46], [240, 24, 50],
+  [260, 26, 56], [275, 28, 62], [290, 30, 68], [340, 38, 75],
+];
+
+/** Names in race order (n = 1..12). Jumps 3, 7 and 11 are the wingsuit jumps (Rift Out, later). */
+export const BOSS_NAMES = [
+  'LIFT GAP', 'CANYON GAP', 'THE EDGE', 'TORII RUN',
+  'BREACH', 'FREIGHT GAP', 'KEYHOLE', 'THE DROP',
+  "THE GIANT'S BOARD", 'BROADSIDE', 'SUNGATE', 'ERUPTION',
+];
+
+/** The landmark set piece each jump shows (placeholder shapes until the art pass). */
+export const BOSS_LANDMARKS = [
+  'chairlift', 'canyon-gap', 'cliff-edge', 'torii',
+  'breach', 'freight-bridge', 'ice-keyhole', 'festival-stage',
+  'big-frost-board', 'galleon', 'sungate', 'volcano',
+];
+
+/** Tier zone fractions of the LEGEND zone: [X, apex, drop]. */
+export const BOSS_TIER_FRAC = {
+  ROOKIE: [0.68, 0.55, 0.42],
+  PRO: [0.84, 0.73, 0.69],
+  LEGEND: [1, 1, 1],
+  APEX: [1.15, 1.15, 1.15],
+};
+/** Half-width of each tier zone, as a fraction of the LEGEND X. */
+export const BOSS_ZONE_HALF = 0.07;
+
+/** Entry speed bands as a fraction of the rider's own cruise. LEGEND and APEX need a perfect pop. */
+export const BOSS_BANDS = { ROOKIE: 0.93, PRO: 1.01, LEGEND: 1.09, APEX: 1.17 };
+
+/** What each tier earns on landing (PLAN 10.1). boost = fraction of cruise, fading over boostT seconds. */
+export const BOSS_REWARDS = {
+  ROOKIE: { points: 0, boost: 0, label: 'ROOKIE' },
+  PRO: { points: 2500, boost: 0, label: 'PRO!' },
+  LEGEND: { points: 5000, boost: 0.25, label: 'LEGEND!!' },
+  APEX: { points: 10000, boost: 0, label: 'APEX!!!' },
+};
+export const BOSS_BOOST_T = 3;
+
+/**
+ * Meter run (the person, 2026-11-30: "drop in, ride through features to build the meter for the
+ * ramp"): seconds of dense features, at the biome's design speed, laid right before every boss
+ * windup. The biome grows by it on top of the jump's own footprint, so the act keeps its length.
+ */
+export const BOSS_RUN_S = 6;
+
+/** Windup seconds per lap (0-based), and the finale's. */
+export const BOSS_WINDUP_S = [3.0, 3.25, 3.5];
+export const BOSS_FINALE_WINDUP_S = 3.25;
+
+/**
+ * Steep kick (PLAN 4.6): Descenders' boss kickers throw you up at 35 to 45 degrees, so you rise
+ * high and look down on the landmark. A flat launch at full speed skims just over it, and the
+ * landmark hides behind the lip. A steep jump trades forward speed for height: the forward speed
+ * in the air is `fwd` x the lip speed (given back on landing), and the tier apexes are scaled by
+ * `apex`. Jumps not listed keep the old flat arc until they get the same treatment.
+ */
+/** THE GIANT'S BOARD: height of the board's far end over the landing (a 0.3 tilt over 30 m). */
+const BOARD_END_H = 85;
+
+export const BOSS_KICK = {
+  1: { fwd: 0.65, apex: 2.6, perch: { dx: -9, deck: 20, endH: 8, pop: 0, label: 'ROOFTOP!' } },
+  2: { fwd: 0.65, apex: 2.8, perch: { dx: -8, deck: 20, endH: 7, pop: 0, label: 'TABLE ROCK!' } },
+  4: { fwd: 0.6, apex: 3, perch: { dx: -12, deck: 26, endH: 5, points: 2500, boost: 0.1, label: 'TORII TOP!' } },
+  5: { fwd: 0.65, apex: 2.7, perch: { dx: -9, deck: 22, endH: 8, pop: 0, label: 'ICEBERG!' } },
+  6: { fwd: 0.65, apex: 2.6, perch: { dx: -14, deck: 24, endH: 11, pop: 0, label: 'ROOF RUN!' } },
+  8: { fwd: 0.7, apex: 2.3, perch: { dx: -8, deck: 28, endH: 9, pop: 0, label: 'CENTRE STAGE!' } },
+  // THE GIANT'S BOARD (the person, 2026-11-30): Big Frost stands centred on the line, arms up,
+  // the board over his head. The tiers are bunched round him: ROOKIE clears his head, PRO flies
+  // between his arms under the board, LEGEND lands on the board (x 106 to 136, he stands at 121)
+  // and floats off its far end down to the LEGEND zone (`float`).
+  9: {
+    fwd: 0.7, apex: 2.2,
+    tiers: { ROOKIE: [0.7, 0.9, 0.42], PRO: [0.855, 0.9, 0.69], LEGEND: [1, 1, 1] },
+    perch: { dx: -154, deck: 30, endH: BOARD_END_H, pop: 2, float: true, boost: 0.15, label: "THE GIANT'S BOARD!" },
+  },
+  10: { fwd: 0.7, apex: 2.1, perch: { dx: -10, deck: 24, endH: 8, pop: 0, boost: 0.15, label: 'QUARTERDECK!' } },
+  12: { fwd: 0.75, apex: 1.8 },
+};
+
+/**
+ * Perch (PLAN 4.6, AUDIT 3.4): the landmark LEGEND lands on. A deck `deck` metres long stands in
+ * the landing, its near edge on the LEGEND arc `dx` metres before the LEGEND zone centre. A LEGEND
+ * flight lands on it (`points`, toast `label`), rides across it and leaves its far edge with a
+ * `pop` (m/s) at full gravity; the landing then pays LEGEND plus `boost`.
+ *
+ * Each jump's perch lives in its own BOSS_KICK line; BOSS_PERCH holds the defaults for fields a
+ * jump leaves out. `endH` (m) is the deck top's height above the landing at its far edge: left
+ * out, the deck is flat at the near edge's height (TORII's first deck) and the rider leaves it
+ * level; set, the top runs straight from the near edge down to `endH` over the ground and the
+ * rider leaves moving along it, so the hop is short. `catch` is how far above the deck top
+ * (m) a falling rider is still caught.
+ */
+export const BOSS_PERCH = { points: 2500, label: 'TOP!', deck: 22, pop: 5, boost: 0.1, catch: 3 };
+
+/** Boss n's perch record (BOSS_PERCH defaults filled in), or null when it has none. */
+export function bossPerch(n) {
+  const p = bossKick(n).perch;
+  return p ? { ...BOSS_PERCH, ...p } : null;
+}
+
+/** Lip-relative x of the perch deck's near edge for boss b, or null. */
+export function bossPerchX(b) {
+  const p = bossKick(b.n).perch;
+  return p && b.zones && b.zones.LEGEND ? b.zones.LEGEND.x + p.dx : null;
+}
+
+/**
+ * The perch deck of boss b on terrain t: lip-relative x of its near and far edges and the world
+ * height of its top there, { x0, x1, y0, y1 }, or null. y0 is the LEGEND arc at the near edge,
+ * launched from the lip on the centre line: with the arc-first solve every LEGEND flight, on any
+ * vehicle, crosses it there.
+ */
+export function bossPerchDeck(b, t) {
+  const p = bossPerch(b.n);
+  const x0 = bossPerchX(b);
+  if (!p || x0 === null) return null;
+  const z = b.zones.LEGEND;
+  const yl = t.groundY(b.lipS, 0) + b.lipH;
+  const sl = t.baseYSlope(b.lipS);
+  const sol = solveBossLaunch(40, z.x, z.apex, yl + sl * z.x - t.groundY(b.lipS + z.x, 0));
+  const tt = x0 / sol.v;
+  const y0 = yl + sl * x0 + sol.vy * tt - 0.5 * sol.g * tt * tt;
+  const x1 = x0 + p.deck;
+  const y1 = p.endH === undefined ? y0 : t.groundY(b.lipS + x1, 0) + p.endH;
+  return { x0, x1, y0, y1 };
+}
+
+/** World height of boss b's perch deck top at lip-relative x (the near edge when x is left out), or null. */
+export function bossPerchTop(b, t, x) {
+  const d = bossPerchDeck(b, t);
+  if (!d) return null;
+  if (x === undefined) return d.y0;
+  const k = Math.max(0, Math.min(1, (x - d.x0) / (d.x1 - d.x0)));
+  return d.y0 + (d.y1 - d.y0) * k;
+}
+
+/**
+ * Extra landing (m) boss n needs past its last zone for a perched LEGEND flight: the deck, the hop
+ * off its far edge and 12 m to spare. Closed form: the rider leaves `endH` above the landing with
+ * vertical speed `pop` relative to it (a deck parallel to the landing; a steeper slide comes down
+ * sooner), at full gravity, at the fastest LEGEND air speed any vehicle flies (the float at
+ * FLOAT_MAX gravity, arc-first). A jump with no perch, or a flat deck with no `endH` (TORII RUN's
+ * first deck, whose landing is its own thread's call), adds 0.
+ */
+export function bossPerchExtra(n) {
+  const p = bossPerch(n);
+  if (!p || p.endH === undefined || p.float) return 0;
+  const L = bossTierTargets(n).LEGEND;
+  const q = Math.sqrt(2 * L.apex) + Math.sqrt(2 * (L.apex + L.drop));
+  const vMax = L.x / (q / Math.sqrt(FLOAT_MAX * GRAVITY));
+  const tHop = (p.pop + Math.sqrt(p.pop * p.pop + 2 * GRAVITY * p.endH)) / GRAVITY;
+  // the deck's far edge sits deck + dx past the LEGEND zone centre; the zones end 0.07 LX past it
+  const pastZone = Math.max(0, p.dx + p.deck - (L.x1 - L.x));
+  return Math.ceil(pastZone + vMax * tHop + 12);
+}
+
+/**
+ * A `float` perch: off the deck's far edge the rider floats on down to the LEGEND zone centre (a
+ * fresh boss float with a `pop` m apex), instead of dropping at full gravity, so a deck held high
+ * (Big Frost's board over his head) still lands on the built landing. In the take-off frame (the
+ * line of grade `g0` through the launch point): from world height y at lip-relative x, at forward
+ * speed v. Returns solveBossLaunch's { vy, g, apex, T, v }.
+ */
+export function bossPerchFloat(b, t, x, y, v, g0) {
+  const p = bossPerch(b.n);
+  const zx = b.zones.LEGEND.x;
+  const X = Math.max(4, zx - x);
+  const H = y + g0 * X - t.groundY(b.lipS + zx, 0);
+  return solveBossLaunch(v, X, Math.max(0.5, p.pop), H);
+}
+
+export function bossKick(n) {
+  return BOSS_KICK[n] || { fwd: 1, apex: 1 };
+}
+
+/** Boss float gravity limits, as a fraction of GRAVITY. */
+export const FLOAT_MIN = 0.4;
+export const FLOAT_MAX = 1.0;
+
+/**
+ * Kicker prop for boss jumps: a scaffold-built tower ten-plus times the rider's height (lip 18 to
+ * 24 m), steep (about 45 degrees at the lip) and narrow, so it reads as a tower on the skyline from
+ * the top of the run-in. maxGrade caps the windup grade so every biome keeps its drop.
+ */
+export const BOSS_KICKER = { rampLen: 42, width: 20, maxGrade: -0.18 };
+
+/** Lip height of boss n's kicker (m above the run-in). */
+export function bossLipHeight(n) {
+  return 15 + 0.22 * BOSS_SIZES[n - 1][1];
+}
+
+/**
+ * Gap jumps: a canyon cut right across the course between the lip and the ROOKIE zone. Short of
+ * ROOKIE you go in (a wipeout that costs about 3 s), so the jump is a real commitment.
+ */
+export const BOSS_GAPS = {
+  2: { depth: 110, fail: 'INTO THE CANYON' },
+  5: { depth: 14, fail: 'THROUGH THE ICE' },
+  6: { depth: 140, fail: 'INTO THE CANYON' },
+  10: { depth: 120, fail: 'INTO THE CANYON' },
+  12: { depth: 40, fail: 'INTO THE CRATER' },
+};
+
+/**
+ * Race-order number (1..12) of the boss jump that closes biome `b` on lap `lap`, or 0 when that
+ * biome has none in this build (the Rift's wingsuit jumps come later). Laps past the third reuse
+ * the third lap's sizes.
+ */
+export function bossNumber(lap, b) {
+  if (b === 2) return 0;
+  const l = Math.min(lap, 2);
+  return l * 4 + b + 1;
+}
+
+export function isFinale(n) {
+  return n === 12;
+}
+
+/** Tier names a jump uses, lowest first. */
+export function bossTierNames(n) {
+  return isFinale(n) ? ['ROOKIE', 'PRO', 'LEGEND', 'APEX'] : ['ROOKIE', 'PRO', 'LEGEND'];
+}
+
+/**
+ * Lip-relative tier targets for jump n: { tier: { x, apex, drop, x0, x1 } }. Drops are below the
+ * lip, so they include the kicker's own height: you fall the tower and then the table's drop.
+ */
+export function bossTierTargets(n) {
+  const [LX, LA, LH] = BOSS_SIZES[n - 1];
+  const lip = bossLipHeight(n);
+  const out = {};
+  for (const t of bossTierNames(n)) {
+    // a jump may set its own tier fractions (THE GIANT'S BOARD bunches the tiers round Big Frost)
+    const [fx, fa, fh] = (bossKick(n).tiers && bossKick(n).tiers[t]) || BOSS_TIER_FRAC[t];
+    const x = LX * fx;
+    out[t] = { x, apex: LA * fa * bossKick(n).apex, drop: lip + LH * fh, x0: x - LX * BOSS_ZONE_HALF, x1: x + LX * BOSS_ZONE_HALF };
+  }
+  return out;
+}
+
+/**
+ * Pick the tier from the entry speed ratio (speed / own cruise) and the pop. Returns null below
+ * the ROOKIE band (the rider is solved short, onto the knuckle).
+ */
+export function pickTier(ratio, perfect, n) {
+  if (isFinale(n) && ratio >= BOSS_BANDS.APEX && perfect) return 'APEX';
+  if (ratio >= BOSS_BANDS.LEGEND && perfect) return 'LEGEND';
+  if (ratio >= BOSS_BANDS.PRO) return 'PRO';
+  if (ratio >= BOSS_BANDS.ROOKIE) return 'ROOKIE';
+  return null;
+}
+
+/** Tier a touchdown at lip-relative x falls in (the highest zone whose start it has passed). */
+export function tierAtX(boss, x) {
+  let tier = null;
+  for (const t of boss.tierNames) if (x >= boss.zones[t].x0) tier = t;
+  return tier;
+}
+
+/**
+ * Solve the boss float launch, in the take-off frame (the frame air.js uses): heights are relative
+ * to the approach line through the rider's launch point, and vy is relative to that line too. The
+ * rider leaves at forward speed v and must peak `apex` metres above the line and come down at
+ * x = X past the lip, where the ground is `drop` metres below the line. Closed form for constant
+ * gravity g' (no fall multiplier, no extra downforce, speed held through the flight):
+ *   w^2 = 2 g' A,  w T - g' T^2 / 2 = -H,  T = X / v   =>   sqrt(g') = (sqrt(2A) + sqrt(2(A + H))) / T
+ * g' is clamped to [FLOAT_MIN, FLOAT_MAX] x GRAVITY. When the clamp bites the arc is kept
+ * ("arc-first", AUDIT 3.3): the apex and the touchdown stay as designed and the air time T, and
+ * so the forward air speed v = X / T, change instead. Every vehicle then flies the same arc in x,
+ * which is what the hero landmark, the perch and the gauge are built on.
+ * Returns { vy, g, apex, T, v } (v is the forward speed to fly at).
+ */
+export function solveBossLaunch(v, X, apex, drop) {
+  const A = Math.max(0.5, apex);
+  const q = Math.sqrt(2 * A) + Math.sqrt(2 * Math.max(0, A + drop));
+  let T = X / Math.max(1, v);
+  let g = (q / T) ** 2;
+  const gMin = FLOAT_MIN * GRAVITY;
+  const gMax = FLOAT_MAX * GRAVITY;
+  if (g < gMin || g > gMax) {
+    g = Math.min(gMax, Math.max(gMin, g));
+    T = q / Math.sqrt(g); // keep the arc, change the air time
+  }
+  return { vy: Math.sqrt(2 * g * A), g, apex: A, T, v: X / T };
+}

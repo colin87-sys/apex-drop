@@ -15,6 +15,11 @@ import {
 
 function quietGame(vehicle = 'board', air = 2) {
   const g = new ApexGame({ seed: 4242, vehicle, massDrop: false, packSize: 5, air });
+  // The airtime numbers below are for a uniform slope; the course's own grade changes (knuckles, step-downs)
+  // would stretch or cut the air under world-space air, so these airs fly over an even grade
+  const grade = g.terrain.baseYSlope(0);
+  g.terrain.deckY = (s) => grade * s;
+  g.terrain.baseYSlope = () => grade;
   return g;
 }
 

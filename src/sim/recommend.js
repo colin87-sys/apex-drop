@@ -21,6 +21,14 @@ export function recommendVehicle(terrain, course, s, u, current, opts = {}) {
   const zone = zoneInfo.zone;
   const chasm = terrain.getChasmInfo(s);
   const mode = opts.mode || 'ground';
+  // flight (plans/flight-paths): the wingsuit is not offered before the lip, and nothing nags in
+  // the air (the flight hands out the suit itself and gives your gear back at touchdown)
+  if (terrain.flight) {
+    const fr = terrain.flightAt(s);
+    if (fr && s >= fr.biomeS0 && s <= fr.s1 + 2) {
+      return { vehicle: current === 'wing' && s < fr.s0 ? 'board' : current, reason: 'THE EDGE', optimal: true };
+    }
+  }
 
   // Exclusive zones recommend their signature sport; Open Freeride never nags optimal ground gear!
   let rec = zone.exclusive

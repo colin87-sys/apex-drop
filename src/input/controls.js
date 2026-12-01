@@ -17,6 +17,7 @@ export class InputController {
     this.latched = {
       jumpPressed: false,
       tapPressed: false,
+      deployPressed: false, // flight: open the wingsuit (taps, the jump button, Space; never a drag)
       downFlick: false,
       grabPressed: false,
       stompPressed: false,
@@ -137,6 +138,7 @@ export class InputController {
 
         if (code === 'Space') {
           this.latched.jumpPressed = true;
+          this.latched.deployPressed = true;
           this.latched.grabPressed = true;
         }
         if (code === 'KeyJ' || code === 'KeyX' || code === 'KeyK') {
@@ -351,6 +353,7 @@ export class InputController {
         if (dur < 220 && dist < 24) {
           // A quick 2nd-finger tap: pop on the ground / switch-up on a rail (the sim decides)
           this.latched.tapPressed = true;
+          this.latched.deployPressed = true;
           this.latched.grabPressed = true;
         }
         this.secondPointerId = null;
@@ -365,6 +368,7 @@ export class InputController {
       // Crisp tap anywhere on slope/air -> Ollie / Grab / Grind Switch-Up! (the sim decides by mode)
       if (totalDx < 16 && totalDy < 16) {
         this.latched.tapPressed = true;
+        this.latched.deployPressed = true;
         this.latched.grabPressed = true;
       }
       this.pointerActive = false;
@@ -589,6 +593,7 @@ export class InputController {
   setTouchJump(down) {
     if (down && !this.touchJumpHeld) {
       this.latched.jumpPressed = true;
+      this.latched.deployPressed = true;
       this.latched.grabPressed = true;
     }
     this.touchJumpHeld = !!down;
@@ -644,6 +649,7 @@ export class InputController {
       boost,
       jumpPressed: this.latched.jumpPressed,
       tapPressed: this.latched.tapPressed,
+      deployPressed: this.latched.deployPressed,
       downFlick: this.latched.downFlick,
       grabPressed: this.latched.grabPressed,
       stompPressed: this.latched.stompPressed,
@@ -660,6 +666,7 @@ export class InputController {
     // Reset one-shot latches
     this.latched.jumpPressed = false;
     this.latched.tapPressed = false;
+    this.latched.deployPressed = false;
     this.latched.downFlick = false;
     this.latched.grabPressed = false;
     this.latched.stompPressed = false;

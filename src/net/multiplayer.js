@@ -3,6 +3,7 @@
 // with 15Hz state sync, 60fps smooth interpolation, and automatic bot backfill to 32 riders!
 
 import { DEFAULT_OUTFIT, decodeOutfit, encodeOutfit, normalizeOutfit } from '../meta/customization.js';
+import { COURSE_VERSION } from '../sim/grammar.js';
 
 const SEND_INTERVAL = 1 / 15; // 15Hz upstream telemetry (~24 bytes/frame)
 export const DEFAULT_MP_URL = 'https://apex-drop-mp.onrender.com';
@@ -188,6 +189,8 @@ export class MultiplayerClient {
       const queryParams = [];
       if (this.playerName) queryParams.push(`name=${encodeURIComponent(this.playerName)}`);
       if (this.encodedOutfit) queryParams.push(`outfit=${encodeURIComponent(this.encodedOutfit)}`);
+      // Course version: servers only put clients that build the same course from a seed together
+      queryParams.push(`cv=${COURSE_VERSION}`);
       const queryStr = queryParams.length > 0 ? `?${queryParams.join('&')}` : '';
       const wsUrl = `${wsBase}/ws/room/${encodeURIComponent(targetRoom)}${queryStr}`;
       const ws = new WebSocket(wsUrl);
@@ -218,6 +221,9 @@ export class MultiplayerClient {
               this.playerId = msg.id;
               this.roomId = msg.roomId || targetRoom;
               this.seed = Number(msg.seed) || 1337;
+              if (msg.cv !== undefined && Number(msg.cv) !== COURSE_VERSION) {
+                console.warn(`[apex] room course version ${msg.cv} differs from this client (${COURSE_VERSION})`);
+              }
               this.humanCount = Number(msg.humans) || 1;
               this.maxHumans = Number(msg.maxHumans) || 32;
               if (msg.zoneKings) this.zoneKings = msg.zoneKings;

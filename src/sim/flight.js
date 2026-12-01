@@ -1,0 +1,634 @@
+// APEX DROP — the flight biome (plans/flight-paths/PLAN.md, behind ?flight=1).
+//
+// One authored path off the Edge: ride a ridge, launch off a full-width kicker, float, dive at
+// 77 degrees, skim a 60 degree face, pull out, fly the slipstream and land. The cliff is solved
+// from the path so the path always arrives 7 m off the face with matching slope. FLIGHT_DESIGN and
+// buildFlight() came from tools/flight/design-table.mjs unchanged (that script now imports them),
+// so the game and the plan cannot drift apart. Pure and seedless (no random numbers), no allocation per call on
+// the hot path (flightLine, flightPace, stepOffset).
+
+export const FLIGHT_DESIGN = {
+  // ---- lane (constant from the lip to touchdown; never a function of speed or flow)
+  laneHalf: 30,
+  upBand: 12, // full climb holds this far above the flight line (metres, square to the surface)
+
+  // ---- ground approach (local s from the biome start)
+  edgeBlend: 30, // realiseAct's blend from and to BOUNDARY_GRADE (-0.26)
+  boundaryGrade: -0.26,
+  ridge: 200, ridgeGrade: -0.14, // flex pieces: the solver lands close to this
+  runIn: 150, runInGrade: -0.18, // same grade as the boss run-ins
+  ramp: 30, lipH: 6, // full-width snow kicker
+  groundPace: 50, // design ground speed on the approach (real riders do 42 to 68)
+
+  // ---- the Edge: one arc for every rider and vehicle
+  floatPace: 24, // forward speed (ds/dt) from the lip until the dive eases out
+  floatG: 14, floatRise: 1.2, // 1.2 s up to the apex: vy0 = 16.8, apex 10.1 m over the lip top
+  deployWindow: [0.8, 1.3], // seconds after the apex: a tap in here is a CLEAN DEPLOY
+  autoDeploy: 1.5, // seconds after the apex
+
+  // ---- the dive (plunge): a base-jump fall, then an ease onto the face
+  diveAccel: 30, diveSpeed: 105, // m/s2 and m/s, world vertical
+  diveHold: 0.8, diveEase: 1.2, // s at dive speed, then s to ease onto the face
+
+  // ---- the cliff
+  rollOver: 20, wallGrade: -2.6, wallEase: 40, // lip rolls over into a short 69 degree wall
+  faceGrade: -1.73, // 60 degrees
+  facePace: 50, // ds/dt on the face (world speed 100 m/s)
+  lineN: 7, lowN: 2.5, // flight line and low line, metres off the surface, square to it
+  skimT: [7, 7.5, 8], // seconds of face skim per lap
+
+  // ---- pull-out, slipstream, thread, Out
+  pullOut: [[100, -0.95], [140, -0.3]], runGrade: -0.3, runPace: 84, // two ramps: more length at the shallow end keeps the turn rate even
+  peakPaceMul: [1.15, 1.2, 1.25], // authored pace ramp along the slipstream, per lap
+  slip: [630, 690, 750], slipN: [7, 5], // line eases from 7 m to 5 m off the deck
+  thread: 40,
+  out: 240, outRamp: 80, touchdown: 120, landPace: 84,
+
+  // ---- limits this script enforces
+  maxWorldSpeed: 125, maxAccel: 35, maxTurn: 25, maxPlunge: 5.0, // m/s, m/s2 (lip to skim), degrees/s (after the join), s
+};
+
+const lapIx = (lap) => Math.min(Math.max(lap | 0, 0), 2);
+const smooth = (x) => { const k = Math.min(1, Math.max(0, x)); return k * k * (3 - 2 * k); };
+
+/** Piecewise-linear grade knots -> { at(s) -> {y, g} } with y(0) = 0. */
+function profileOf(knots) {
+  const y = [0];
+  for (let i = 1; i < knots.length; i++) y.push(y[i - 1] + ((knots[i][1] + knots[i - 1][1]) / 2) * (knots[i][0] - knots[i - 1][0]));
+  return (x) => {
+    let i = 0;
+    while (i < knots.length - 2 && knots[i + 1][0] <= x) i++;
+    const L = knots[i + 1][0] - knots[i][0];
+    const d = Math.min(Math.max(x - knots[i][0], 0), L);
+    const c = L > 0 ? (knots[i + 1][1] - knots[i][1]) / L : 0;
+    return { y: y[i] + knots[i][1] * d + 0.5 * c * d * d, g: knots[i][1] + c * d };
+  };
+}
+
+/** The design path off the Edge in time: samples {t, d, y, vs, vy} with d, y relative to the lip deck. */
+function edgePath(D, dt = 1 / 240) {
+  const vy0 = D.floatG * D.floatRise;
+  const tA = D.floatRise + D.autoDeploy; // auto deploy
+  const vyJ = D.faceGrade * D.facePace;
+  const out = [];
+  let t = 0, d = 0, y = D.lipH, vy = vy0, phase = 'float', tHold = -1, vs = D.floatPace;
+  const paceT = D.diveHold + D.diveEase; // forward pace eases up over the hold and the ease
+  for (;;) {
+    let ay;
+    if (t < tA) {
+      ay = -D.floatG;
+    } else if (tHold < 0) {
+      phase = 'dive';
+      // the suit opens: the fall eases from float gravity into the dive over 0.4 s
+      ay = -(D.floatG + (D.diveAccel - D.floatG) * smooth((t - tA) / 0.4));
+      if (vy + ay * dt <= -D.diveSpeed) { ay = (-D.diveSpeed - vy) / dt; tHold = 0; }
+    } else {
+      phase = tHold < D.diveHold ? 'hold' : 'ease';
+      const e0 = smooth((tHold - D.diveHold) / D.diveEase), e1 = smooth((tHold + dt - D.diveHold) / D.diveEase);
+      ay = ((vyJ + D.diveSpeed) * (e1 - e0)) / dt;
+      const p0 = smooth(tHold / paceT), p1 = smooth((tHold + dt) / paceT);
+      vs += (D.facePace - D.floatPace) * (p1 - p0);
+      tHold += dt;
+    }
+    out.push({ t, d, y, vs, vy, ay, phase });
+    if (tHold >= paceT) break;
+    vy += ay * dt; y += vy * dt; d += vs * dt; t += dt;
+  }
+  return { samples: out, tA, vy0 };
+}
+
+/** Uniform Catmull-Rom through a table of values: C1, so the line's slope never steps. */
+function tableAt(tab, f) {
+  const n = tab.length - 1;
+  const i = Math.min(n - 1, Math.max(0, Math.floor(f)));
+  const k = Math.min(1, Math.max(0, f - i));
+  const p0 = tab[Math.max(0, i - 1)], p1 = tab[i], p2 = tab[i + 1], p3 = tab[Math.min(n, i + 2)];
+  return p1 + 0.5 * k * (p2 - p0 + k * (2 * p0 - 5 * p1 + 4 * p2 - p3 + k * (3 * (p1 - p2) + p3 - p0)));
+}
+
+/** Derivative of tableAt with respect to f. */
+function tableSlope(tab, f) {
+  const n = tab.length - 1;
+  const i = Math.min(n - 1, Math.max(0, Math.floor(f)));
+  const k = Math.min(1, Math.max(0, f - i));
+  const p0 = tab[Math.max(0, i - 1)], p1 = tab[i], p2 = tab[i + 1], p3 = tab[Math.min(n, i + 2)];
+  return 0.5 * (p2 - p0 + 2 * k * (2 * p0 - 5 * p1 + 4 * p2 - p3) + 3 * k * k * (3 * (p1 - p2) + p3 - p0));
+}
+
+/** Everything about one lap's flight biome. Pure. */
+export function buildFlight(lap, D = FLIGHT_DESIGN) {
+  const L = lapIx(lap);
+  const lip = D.edgeBlend + D.ridge + D.runIn + D.ramp;
+  const E = edgePath(D);
+  const last = E.samples[E.samples.length - 1];
+  const dJ = last.d; // join, metres past the lip
+  const hJ = D.lineN * Math.hypot(1, D.faceGrade); // vertical clearance of the line on the face
+  const targetY = last.y - hJ; // ground at the join, relative to the lip deck
+
+  // Solve the wall length so the cliff passes under the join at exactly the line clearance.
+  const cliff = (W) => {
+    const k = [[0, D.runInGrade]];
+    let s = 0;
+    const add = (len, g) => { if (len > 0) { s += len; k.push([s, g]); } };
+    add(D.rollOver, D.wallGrade);
+    add(W, D.wallGrade);
+    add(D.wallEase, D.faceGrade);
+    add(Math.max(1, dJ - s), D.faceGrade);
+    return { k, y: profileOf(k)(dJ).y };
+  };
+  let lo = 0, hi = 120;
+  if (cliff(lo).y < targetY) throw new Error(`flight: the dive cannot reach a ${D.faceGrade} face (short by ${(targetY - cliff(lo).y).toFixed(1)} m): lengthen the dive or slow floatPace`);
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (cliff(m).y > targetY) lo = m; else hi = m; }
+  const wall = (lo + hi) / 2;
+
+  const skim = D.skimT[L] * D.facePace;
+  const knots = [];
+  let s = 0;
+  const add = (len, g) => { s += len; knots.push([s, g]); };
+  knots.push([0, D.boundaryGrade]);
+  add(D.edgeBlend, D.ridgeGrade);
+  add(D.ridge - 20, D.ridgeGrade);
+  add(20, D.runInGrade);
+  add(D.runIn + D.ramp, D.runInGrade); // s = lip
+  for (const [x, g] of cliff(wall).k.slice(1)) knots.push([lip + x, g]);
+  s = lip + dJ;
+  knots[knots.length - 1][0] = s;
+  const sJoin = s;
+  add(skim, D.faceGrade);
+  const sPull = s;
+  for (const [pl, pg] of D.pullOut) add(pl, pg);
+  const sSlip = s;
+  const pullLen = sSlip - sPull;
+  add(D.slip[L], D.runGrade);
+  const sThread = s;
+  add(D.thread, D.runGrade);
+  const sOut = s;
+  add(D.outRamp, D.boundaryGrade);
+  add(D.out - D.outRamp, D.boundaryGrade);
+  add(D.edgeBlend, D.boundaryGrade);
+  const len = s;
+  const ground = profileOf(knots);
+  const lipY = ground(lip).y;
+
+  // Flight line: vertical height above the deck. Edge: the design path. After: authored clearances.
+  const STEP = 2; // metres between table entries
+  const edgeH = [], edgePace = [];
+  { let j = 0; for (let d = 0; d <= dJ + STEP; d += STEP) { const dd = Math.min(d, dJ); while (j < E.samples.length - 1 && E.samples[j + 1].d < dd) j++; const a = E.samples[j], b = E.samples[Math.min(j + 1, E.samples.length - 1)]; const k = b.d > a.d ? Math.min(1, (dd - a.d) / (b.d - a.d)) : 0; edgeH.push(a.y + (b.y - a.y) * k + lipY - ground(lip + dd).y + (d - dd) * 0); edgePace.push(a.vs + (b.vs - a.vs) * k); } }
+  const sTouch = sOut + D.touchdown;
+  const lineH = (x) => {
+    if (x < lip) return 0;
+    if (x < sJoin) return tableAt(edgeH, (x - lip) / STEP);
+    const sec = Math.hypot(1, ground(x).g);
+    if (x < sSlip) return D.lineN * sec;
+    if (x < sThread) return (D.slipN[0] + (D.slipN[1] - D.slipN[0]) * smooth((x - sSlip - D.slip[L] * 0.45) / (D.slip[L] * 0.4))) * sec;
+    if (x < sOut) return D.slipN[1] * sec;
+    return D.slipN[1] * sec * (1 - smooth((x - sOut) / D.touchdown));
+  };
+  const line = (x) => { const e = 0.5; return { h: lineH(x), slope: (lineH(x + e) - lineH(x - e)) / (2 * e) }; };
+
+  // Pace (ds/dt), the same for the player and every bot.
+  const peak = D.runPace * D.peakPaceMul[L];
+  const pace = (x) => {
+    if (x < lip) return D.groundPace;
+    if (x < sJoin) return tableAt(edgePace, (x - lip) / STEP);
+    if (x < sPull) return D.facePace;
+    if (x < sSlip) return D.facePace + (D.runPace - D.facePace) * smooth((x - sPull) / pullLen);
+    if (x < sThread) return D.runPace + (peak - D.runPace) * ((x - sSlip) / D.slip[L]);
+    if (x < sOut) return peak;
+    return peak + (D.landPace - peak) * smooth((x - sOut) / D.touchdown);
+  };
+
+  const autoD = E.samples.find((q) => q.t >= E.tA).d;
+  const sec = {
+    ridge: [0, D.edgeBlend + D.ridge], runIn: [D.edgeBlend + D.ridge, lip - D.ramp], ramp: [lip - D.ramp, lip],
+    float: [lip, lip + autoD], plunge: [lip + autoD, sJoin], skim: [sJoin, sPull], pullOut: [sPull, sSlip],
+    slipstream: [sSlip, sThread], thread: [sThread, sOut], out: [sOut, len],
+  };
+  return { lap: L, knots, ground, lip, lipY, sJoin, sPull, sSlip, sThread, sOut, sTouch, len, wall, sec, line, pace, edge: E, autoD, drop: -ground(len).y };
+}
+
+/** Fly the design line hands-off: samples every dt with world velocity and acceleration. */
+export function flyDesign(lap, D = FLIGHT_DESIGN, dt = 1 / 120) {
+  const F = buildFlight(lap, D);
+  const out = [];
+  let t = 0, s = 0;
+  while (s < F.len) {
+    const g = F.ground(s);
+    let h = F.line(s).h;
+    if (s < F.lip && s >= F.lip - D.ramp) { const r = (s - (F.lip - D.ramp)) / D.ramp; h = r * r * D.lipH; }
+    const vs = F.pace(s);
+    out.push({ t, s, y: g.y + h, h, n: h / Math.hypot(1, g.g), vs, g: g.g });
+    s += vs * dt; t += dt;
+  }
+  for (let i = 0; i < out.length; i++) {
+    const a = out[Math.max(0, i - 1)], b = out[Math.min(out.length - 1, i + 1)];
+    out[i].vy = (b.y - a.y) / (b.t - a.t || dt);
+    out[i].v = Math.hypot(out[i].vs, out[i].vy);
+  }
+  for (let i = 0; i < out.length; i++) {
+    const a = out[Math.max(0, i - 9)], b = out[Math.min(out.length - 1, i + 9)];
+    out[i].acc = Math.hypot((b.vy - a.vy) / (b.t - a.t), (b.vs - a.vs) / (b.t - a.t));
+    out[i].turn = (Math.abs(Math.atan2(b.vy, b.vs) - Math.atan2(a.vy, a.vs)) / (b.t - a.t)) * (180 / Math.PI);
+  }
+  return { F, samples: out };
+}
+
+
+// =====================================================================================
+// Game-side helpers (PLAN 8.2)
+// =====================================================================================
+
+/**
+ * Which design lap a course lap flies. Slice 1 flies lap 1 content on every lap (PLAN 3.3);
+ * slice 3 returns min(lap, 2).
+ */
+export function flightLapIx(lap) {
+  return 0 * lap;
+}
+
+const BUILT = [];
+/** Cached buildFlight for a course lap (lap index clamped). */
+export function flightFor(lap) {
+  const L = flightLapIx(lap);
+  if (!BUILT[L]) {
+    const F = buildFlight(L);
+    // The biome is a whole number of metres; the extra fraction is flat boundary grade after the Out
+    F.biomeLen = Math.ceil(F.len - 1e-9);
+    F.biomeDrop = F.drop + (F.biomeLen - F.len) * -FLIGHT_DESIGN.boundaryGrade;
+    // The flight line in lookup form: vertical height above the ground every 0.5 m
+    const STEP = 0.5;
+    const n = Math.ceil((F.biomeLen + 2) / STEP) + 1;
+    const h = new Float64Array(n);
+    const p = new Float64Array(n);
+    const gy = new Float64Array(n);
+    const gg = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = i * STEP;
+      h[i] = x >= F.sTouch ? 0 : F.line(x).h;
+      p[i] = F.pace(x);
+      const g = F.ground(Math.min(x, F.len));
+      gy[i] = g.y + (x > F.len ? (x - F.len) * FLIGHT_DESIGN.boundaryGrade : 0);
+      gg[i] = x > F.len ? FLIGHT_DESIGN.boundaryGrade : g.g;
+    }
+    // The line is stored as the world path (ground + height) and read through a Catmull-Rom, so
+    // its vertical speed never steps (the height alone bends sharply over the cliff edge). Past
+    // the join the path is smoothed (two box passes of +-4 m, eased in) so its slope never steps
+    // where the ground's curvature does (the face into the pull-out). Offsets map to height with
+    // a grade smoothed over +-16 m, so square-to-the-surface stays well defined over the edge.
+    const box = (src, r) => {
+      const k = Math.round(r / STEP);
+      const out = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        let sum = 0;
+        for (let j = i - k; j <= i + k; j++) sum += src[Math.max(0, Math.min(n - 1, j))];
+        out[i] = sum / (2 * k + 1);
+      }
+      return out;
+    };
+    const py = new Float64Array(n);
+    for (let i = 0; i < n; i++) py[i] = gy[i] + h[i];
+    // over the Edge, straight from the design path's own samples (0.1 m apart), not ground + height
+    {
+      const S = F.edge.samples;
+      let j = 0;
+      for (let i = 0; i < n; i++) {
+        const d = i * STEP - F.lip;
+        if (d < 0 || d > S[S.length - 1].d) continue;
+        while (j < S.length - 2 && S[j + 1].d < d) j++;
+        const a = S[j], b = S[j + 1];
+        const k = b.d > a.d ? Math.min(1, Math.max(0, (d - a.d) / (b.d - a.d))) : 0;
+        py[i] = F.lipY + a.y + (b.y - a.y) * k;
+      }
+    }
+    const sm = box(box(py, 4), 4);
+    for (let i = 0; i < n; i++) {
+      const w = smooth((i * STEP - (F.sJoin - 30)) / 20);
+      if (w > 0) py[i] += (sm[i] - py[i]) * w;
+    }
+    const gs = box(box(gg, 16), 16);
+    // The canyon (corridor centre and half-width), smoothed so its walls never kink
+    const cu = new Float64Array(n), cw = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const c = corridorRaw(F, i * STEP); cu[i] = c[0]; cw[i] = c[1]; }
+    const cus = box(box(cu, 10), 10), cws = box(box(cw, 8), 8);
+    F.tab = { STEP, n, h, py, p, gy, gg, gs, cu: cus, cw: cws };
+    BUILT[L] = F;
+  }
+  return BUILT[L];
+}
+
+function lerpTab(arr, tab, local) {
+  const f = Math.min(Math.max(local / tab.STEP, 0), tab.n - 1.000001);
+  const i = Math.floor(f);
+  const t = f - i;
+  return arr[i] + (arr[i + 1] - arr[i]) * t;
+}
+
+/**
+ * The flight line at local s (metres from the biome start): out.h is the vertical height above
+ * the ground the suit flies hands off, out.slope is dh/ds. 0 before the lip and after touchdown.
+ */
+export function flightLine(local, lap, out) {
+  const F = flightFor(lap);
+  const T = F.tab;
+  if (local <= F.lip && local >= F.lip - FLIGHT_DESIGN.ramp) {
+    // the run-in kicker: the line rides its top, so it is continuous through the lip
+    const r = (local - (F.lip - FLIGHT_DESIGN.ramp)) / FLIGHT_DESIGN.ramp;
+    out.h = r * r * FLIGHT_DESIGN.lipH;
+    out.slope = (2 * r * FLIGHT_DESIGN.lipH) / FLIGHT_DESIGN.ramp;
+    return out;
+  }
+  if (local <= F.lip || local >= F.sTouch) {
+    out.h = 0;
+    out.slope = 0;
+    return out;
+  }
+  const f = local / T.STEP;
+  const g = F.ground(local);
+  out.h = tableAt(T.py, f) - g.y;
+  out.slope = tableSlope(T.py, f) / T.STEP - g.g;
+  return out;
+}
+
+// =====================================================================================
+// The canyon (proximity): walls either side of the line that bend and pinch, so you steer
+// =====================================================================================
+
+/**
+ * The canyon's shape along the flight. Open (half-width 30) through the float and the dive; a
+ * couloir on the face that snakes ±9 m and narrows to 14; open again for the pull-out; then a
+ * slot canyon in the slipstream: S-bends ±12 m, 18 m half-width, pinching to 8.5 m twice (the
+ * slots), and open for the thread. Pure; read through flightCorridor (smoothed table).
+ */
+export const CANYON = {
+  open: 30,
+  couloirW: 14, couloirA: 9, couloirL: 170, // half-width, sway amplitude, sway wavelength (m)
+  canyonW: 18, canyonA: 11, canyonL: 420, // peak sideways demand ~17 m/s at pace (the suit steers at 29)
+  slotW: 8.5, slotAt: [0.5, 0.833], slotLen: 70, // pinches at the bend apexes, as fractions of the slipstream
+  wallClear: 1.2, // the suit's half-span: centre this far inside the wall at most
+  skim: 3.5, // within this of the wall (suit edge) is a wall skim
+};
+
+function corridorRaw(F, x) {
+  const C = CANYON;
+  const ease = (a, b) => smooth((x - a) / (b - a));
+  if (x < F.sJoin - 40 || x > F.sOut + 40) return [0, C.open];
+  if (x < F.sPull + 40) {
+    // couloir on the face: narrows over the first 80 m, sways, opens into the pull-out
+    const k = ease(F.sJoin - 40, F.sJoin + 60) * (1 - ease(F.sPull - 30, F.sPull + 40));
+    const ph = (x - F.sJoin) / C.couloirL;
+    return [C.couloirA * Math.sin(ph * 2 * Math.PI) * k, C.open + (C.couloirW - C.open) * k];
+  }
+  if (x < F.sSlip - 60) return [0, C.open];
+  // slot canyon through the slipstream
+  const L = F.sThread - F.sSlip;
+  const k = ease(F.sSlip - 60, F.sSlip + 40) * (1 - ease(F.sThread - 150, F.sThread + 10));
+  const ph = (x - F.sSlip) / C.canyonL;
+  let w = C.canyonW;
+  for (const f of C.slotAt) {
+    const d = Math.abs(x - (F.sSlip + f * L));
+    if (d < C.slotLen) w += (C.slotW - C.canyonW) * (1 - smooth((d - C.slotLen * 0.35) / (C.slotLen * 0.65)));
+  }
+  return [C.canyonA * Math.sin(ph * 2 * Math.PI) * k, C.open + (w - C.open) * k];
+}
+
+/** The canyon at local s: out.uc centre (track u), out.w half-width (wall to centre). */
+export function flightCorridor(local, lap, out) {
+  const F = flightFor(lap);
+  out.uc = lerpTab(F.tab.cu, F.tab, local);
+  out.w = lerpTab(F.tab.cw, F.tab, local);
+  return out;
+}
+
+/** Vertical metres per metre square to the surface, from the smoothed grade (offset mapping). */
+export function flightSec(local, lap) {
+  const F = flightFor(lap);
+  const g = lerpTab(F.tab.gs, F.tab, local);
+  return Math.sqrt(1 + g * g);
+}
+
+/** Authored pace (ds/dt, m/s of forward travel) at local s: the same for the player and every bot. */
+export function flightPace(local, lap) {
+  const F = flightFor(lap);
+  return lerpTab(F.tab.p, F.tab, local);
+}
+
+/** Design ground height (relative to the biome start) and grade at local s. */
+export function flightGround(local, lap, out) {
+  const F = flightFor(lap);
+  out.y = lerpTab(F.tab.gy, F.tab, local);
+  out.g = lerpTab(F.tab.gg, F.tab, local);
+  return out;
+}
+
+/**
+ * Momentum: speed over the authored pace, 0..max (a multiplier on the pace). Per second: dive
+ * gains per m/s of drop toward the surface, climb spends per m/s of rise (less than a dive
+ * gives), skimming adds, and it always decays. Rings and arches add; a wall scrape takes.
+ */
+export const FLIGHT_MOM = { dive: 0.0045, climb: 0.003, skim: 0.03, decay: 0.012, max: 0.25, ring: 0.008, arch: 0.02, scrape: 0.05 };
+
+/**
+ * The landing: gates over the runout pick the vehicle you land on, then a flare (a tap in the
+ * last second before touchdown) sets how the landing goes. PERFECT keeps all your speed and adds
+ * a burst; GOOD keeps it; no flare is a HARD landing that loses some.
+ */
+export const FLIGHT_LAND = {
+  gateAt: 25, gateR: 5, // metres past the Out, radius
+  promptT: 1.1, // seconds before touchdown the TAP TO FLARE prompt shows
+  perfect: [0.12, 0.55], // seconds before touchdown for a PERFECT flare
+  perfectSpeed: 1.06, perfectBoost: 0.08, hardSpeed: 0.9,
+  gate: { pts: 300, boost: 0.02, apex: 0.02 }, best: { pts: 700, boost: 0.06, apex: 0.05 },
+};
+
+/** Flight constants used by the sim (PLAN 4). */
+export const FLIGHT_SIM = {
+  springRate: 6, // critically damped offset spring, per second (PLAN says 5.5: that cannot pass T4, 12 m in 0.9 s leaves 0.55 m)
+  offsetVMax: 22, // m/s, square to the surface
+  pushStart: 26, // lane: soft push back from here
+  hardStop: 28.8,
+  skimN: 4, // within this far of the surface (square to it) counts as skimming
+  diveFar: 12, // full dive target below the line where the surface is far away
+  floatRate: 10, // speed eases to pace at this rate per second in the float
+  wingRate: 3, // and at this rate after deploy
+  maxReal: 125,
+};
+
+/**
+ * The height spring (PLAN 4): the rider's offset from the flight line, square to the surface,
+ * chases a target set by pitch (-1 full dive .. +1 full climb) as a critically damped spring.
+ * lineN is the line's clearance square to the surface. state = { off, offV }.
+ */
+export function stepOffset(state, pitch, dt, lineN, upMax = FLIGHT_DESIGN.upBand, vMax = FLIGHT_SIM.offsetVMax, entryLo = Infinity) {
+  const D = FLIGHT_DESIGN;
+  const S = FLIGHT_SIM;
+  const down = Math.min(S.diveFar, Math.max(0, lineN - D.lowN));
+  const target = pitch < 0 ? pitch * down : pitch * upMax;
+  const w = S.springRate;
+  // exact critically damped step (stable at any dt)
+  const x0 = state.off - target;
+  const v0 = state.offV;
+  const e = Math.exp(-w * dt);
+  let x = (x0 + (v0 + w * x0) * dt) * e;
+  let v = (v0 - (v0 + w * x0) * w * dt) * e;
+  if (v > vMax) v = vMax;
+  else if (v < -vMax) v = -vMax;
+  state.off = target + x;
+  state.offV = v;
+  // never below the low line, never above the band
+  // (a rider who crossed the lip under the low line is let up by the spring, not snapped up)
+  const lo = Math.min(-down, entryLo);
+  if (state.off < lo) { state.off = lo; if (state.offV < 0) state.offV = 0; }
+  if (state.off > upMax) { state.off = upMax; if (state.offV > 0) state.offV = 0; }
+  return state;
+}
+
+/** Distance square to the surface -> vertical height, for a surface grade g. */
+export function secOf(g) {
+  return Math.sqrt(1 + g * g);
+}
+
+// =====================================================================================
+// Pickups (PLAN 3.2, 8.4): where every ring, shard, gate and the bullseye go
+// =====================================================================================
+
+const SCHED = [];
+
+/**
+ * The flight's pickups for a lap, from the hands-off design timing. Each entry:
+ * { i, kind: 'ring' | 'shard' | 'gate' | 'bull', x (local s), u, off (m off the line, square to the
+ * surface; negative is toward it), r (ring radius), beat }. Sorted by x.
+ * Lap 1 (slice 1, every lap): 3 dive rings, a porpoise skim trail (5 shards on the low line, then a
+ * ring on the line), the flare gate with a shard trail, chain A (S curve), a 1.2 s breath, chain B
+ * (the last three straight at the gate), the bullseye in the ICE GATE.
+ */
+export function flightSchedule(lap) {
+  const L = flightLapIx(lap);
+  if (SCHED[L]) return SCHED[L];
+  const { F, samples } = flyDesign(L);
+  const at = (s) => samples.find((z) => z.s >= s) || samples[samples.length - 1];
+  const sAtT = (t) => (samples.find((z) => z.t >= t) || samples[samples.length - 1]).s;
+  const nAt = (s) => at(s).n; // the line's height off the surface, square to it
+  const lowOff = (s) => -Math.min(FLIGHT_SIM.diveFar, Math.max(0, nAt(s) - FLIGHT_DESIGN.lowN));
+  const out = [];
+  const add = (kind, x, u, off, r, beat) => out.push({ kind, x, u, off, r, beat });
+  const tDep = at(F.lip + F.autoD).t;
+  const tPull = at(F.sPull).t;
+  const tSlip = at(F.sSlip).t;
+  // Dive: three big rings, centred
+  for (const d of [1.6, 2.6, 3.6]) add('ring', sAtT(tDep + d), 0, 0, 10, 'dive');
+  // Face skim: porpoise cycles of 1.5 s (5 shards on the low line, then a ring on the line)
+  let t = tDep + 3.6 + 0.45;
+  let cycles = 0;
+  while (t + 1.25 < tPull - 0.1) {
+    for (let k = 0; k < 5; k++) {
+      const x = sAtT(t + 0.25 + k * 0.17);
+      add('shard', x, 0, Math.max(-4.5, lowOff(x)), 0, 'skim'); // (reach: at most 4.5 m from the ring line)
+    }
+    // every other cycle ends in an ARCH standing on the face (stay low through it) instead of
+    // the ring up on the line: a half ring 5.5 m high, so the dive line is the only way through
+    const xe = sAtT(t + 1.25);
+    if (cycles % 2 === 1) add('arch', xe, 0, -nAt(xe), 5.5, 'skim');
+    else add('ring', xe, 0, 0, 6.5, 'skim');
+    t += 1.5;
+    cycles++;
+  }
+  // Pull-out: the flare gate at 55% of the curve, a shard trail on the line through it
+  const xGate = F.sPull + (F.sSlip - F.sPull) * 0.55;
+  const tGate = at(xGate).t;
+  // (the trail runs the whole pull-out, so the only pause is the breath in the slipstream)
+  for (let d = -0.3; tGate + d > t - 1.5 + 0.9; d -= 0.3) add('shard', sAtT(tGate + d), 0, 0, 0, 'pullout');
+  add('gate', xGate, 0, 0, 9, 'pullout');
+  for (let d = 0.3; tGate + d < tSlip + 0.7 - 0.25; d += 0.3) add('shard', sAtT(tGate + d), 0, 0, 0, 'pullout');
+  // Slipstream: chain A in a gentle S, a breath, chain B straight at the gate
+  // (PLAN offsets 0, 5, 10, 5, 0 break the reach rule at 1.15 x pace, and a hands-off rider would
+  // take every ring: 4 m steps, swinging out to 12 m so the chains ask you to steer)
+  const tA = tSlip + 0.7;
+  [0, 4, 8, 12, 8].forEach((u, i) => add('ring', sAtT(tA + i * 0.65), u, 0, 6.5, 'chainA'));
+  const tB = tA + 4 * 0.65 + 1.2;
+  [8, 4.5, 1, 1, 1].forEach((u, i) => add('ring', sAtT(tB + i * 0.6), u, 0, 6.5, 'chainB'));
+  // The thread: a bullseye 13 m across in the ICE GATE
+  add('bull', F.sThread + 20, 0, 0, 6.5, 'thread');
+  // The landing gates: three lanes over the runout, one per ground vehicle. Fly through one to
+  // land on it (the next biome's own vehicle is the BEST LINE); none keeps your own gear.
+  for (const [u, veh] of [[-13, 'ski'], [0, 'board'], [13, 'bike']]) {
+    out.push({ kind: 'land', x: F.sOut + FLIGHT_LAND.gateAt, u, off: 0, r: FLIGHT_LAND.gateR, beat: 'land', veh });
+  }
+  // The slots: an arch on the canyon floor in each pinch (the narrowest, lowest point of the run).
+  // Rings within 45 m of a slot arch make way for it.
+  for (const f of CANYON.slotAt) {
+    const xs = F.sSlip + f * (F.sThread - F.sSlip);
+    for (let i = out.length - 1; i >= 0; i--) if (out[i].kind === 'ring' && Math.abs(out[i].x - xs) < 45 + (out[i].x > xs ? 25 : 0)) out.splice(i, 1);
+    add('arch', xs, 0, -nAt(xs), 5.5, 'slot');
+  }
+  // a slot arch keeps the line of the pickup before it (one axis changes at a time: down, not across)
+  out.sort((a, b) => a.x - b.x);
+  for (let i = 1; i < out.length; i++) {
+    if (out[i].beat !== 'slot') continue;
+    // take the neighbouring ring nearer the centre, and give the other neighbour the same line
+    const a = out[i - 1], b = out[i + 1];
+    const u = b && Math.abs(b.u) < Math.abs(a.u) ? b.u : a.u;
+    out[i].u = a.u = u;
+    if (b) b.u = u;
+  }
+  // Everything rides the canyon: placed on its centre (the authored offsets shrink to 40% and
+  // stay 4 m clear of the walls), so following the rings is following the bends and the slots
+  const cor = { uc: 0, w: 0 };
+  for (const p of out) {
+    if (p.kind === 'land') continue; // (the lanes keep their spacing: the canyon is open there)
+    flightCorridor(p.x, L, cor);
+    const lim = Math.max(0, cor.w - (p.kind === 'arch' ? 3 : 4)); // (a slot arch may lean on its wall)
+    p.u = cor.uc + Math.max(-lim, Math.min(lim, p.u * 0.4));
+  }
+  out.sort((a, b) => a.x - b.x);
+  out.forEach((p, i) => { p.i = i; });
+  out.cycles = cycles;
+  SCHED[L] = out;
+  return out;
+}
+
+/** Flow (PLAN 5): one number 0..1 from deploy to touchdown. */
+export const FLOW = {
+  ring: 0.024, ringChain: 0.003, ringMax: 0.04, // (PLAN starting values 0.03 / 0.004 / 0.05: rings alone reached 1.0)
+  shard: 0.003,
+  skimPerSec: 0.04,
+  missedRing: -0.03, scrape: -0.05,
+  idleAfter: 1.5, idlePerSec: -0.03,
+  touchdownBoost: 0.25, // x flow
+};
+
+/** Flight pickup rewards (their own constants: flag-off must not change). */
+export const FLIGHT_PAY = {
+  arch: { pts: 400, boost: 0.03, apex: 0.04 },
+  ring: { pts: 250, boost: 0.015, apex: 0.03 },
+  gate: { pts: 600, boost: 0.04, apex: 0.05 },
+  bull: { pts: 1500, boost: 0.1, apex: 0.1 }, // PLAN: THREADED +0.2 (with the touchdown share it overfilled lazy flights)
+  shard: { pts: 40, boost: 0.003, apex: 0.004 },
+  skimBoostPerSec: 0.007, scrapeBoost: 0.04, // working the face pays (the ACE line arrives full)
+};
+
+/** Step flow by an event or by time. Returns the new flow. */
+export function stepFlow(st, ev, dt = 0) {
+  const f = st.flow;
+  if (ev === 'ring') {
+    st.chain++;
+    st.flow = f + Math.min(FLOW.ringMax, FLOW.ring + FLOW.ringChain * (st.chain - 1));
+    st.idle = 0;
+  } else if (ev === 'shard') {
+    st.flow = f + FLOW.shard;
+    st.idle = 0;
+  } else if (ev === 'miss') {
+    st.chain = 0;
+    st.flow = f + FLOW.missedRing;
+  } else if (ev === 'skim') {
+    st.flow = f + FLOW.skimPerSec * dt;
+    st.idle = 0;
+  } else if (ev === 'scrape') {
+    st.chain = 0;
+    st.flow = f + FLOW.scrape;
+  } else if (ev === 'tick') {
+    st.idle += dt;
+    if (st.idle > FLOW.idleAfter) st.flow = f + FLOW.idlePerSec * dt;
+  }
+  st.flow = Math.max(0, Math.min(1, st.flow));
+  return st.flow;
+}

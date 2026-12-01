@@ -1,0 +1,763 @@
+{
+ "_doc": "Rhythm tier for plans/course-redesign/PLAN.md section 5. Durations in seconds; the realiser converts to metres with the segment's design speed (centre of the biome's home band). 'pick' lists catalogue feature ids the realiser may use for a beat in that biome, in preference order. Phase 1 acts fit the 840 m biomes; phase 2 acts need the longer biomes of section 7.8.",
+ "designSpeed_mps": {
+  "alpine": 49,
+  "canyon": 63,
+  "chasm": 66,
+  "sunset": 67
+ },
+ "homeBand_mps": {
+  "alpine": [
+   42,
+   56
+  ],
+  "canyon": [
+   56,
+   70
+  ],
+  "chasm": [
+   55,
+   85
+  ],
+  "sunset": [
+   60,
+   74
+  ]
+ },
+ "beats": {
+  "cruise": {
+   "dur": [
+    2,
+    6
+   ],
+   "intensity": [
+    0,
+    0.15
+   ]
+  },
+  "carve": {
+   "dur": [
+    1.5,
+    4
+   ],
+   "intensity": [
+    0.2,
+    0.35
+   ]
+  },
+  "pop": {
+   "dur": [
+    0.5,
+    1
+   ],
+   "intensity": [
+    0.3,
+    0.45
+   ]
+  },
+  "jib": {
+   "dur": [
+    0.6,
+    1.5
+   ],
+   "intensity": [
+    0.45,
+    0.65
+   ]
+  },
+  "hit-M": {
+   "air": [
+    0.9,
+    1.3
+   ],
+   "intensity": [
+    0.55,
+    0.7
+   ]
+  },
+  "hit-L": {
+   "air": [
+    1.2,
+    1.6
+   ],
+   "intensity": [
+    0.75,
+    0.85
+   ]
+  },
+  "hit-XL": {
+   "air": [
+    1.6,
+    2.3
+   ],
+   "intensity": [
+    0.9,
+    1.0
+   ]
+  },
+  "land": {
+   "dur": [
+    0.4,
+    0.8
+   ],
+   "intensity": [
+    0.3,
+    0.3
+   ]
+  },
+  "windup": {
+   "dur": [
+    2,
+    5
+   ],
+   "intensity": [
+    0.1,
+    0.35
+   ],
+   "gradeDelta": [
+    -0.04,
+    -0.1
+   ]
+  },
+  "rest": {
+   "dur": [
+    2,
+    5
+   ],
+   "intensity": [
+    0,
+    0.2
+   ]
+  }
+ },
+ "phrases": {
+  "Calm": {
+   "beats": [
+    "cruise",
+    "carve?"
+   ],
+   "total": [
+    3,
+    8
+   ]
+  },
+  "Rhythm": {
+   "beats": [
+    "pop|jib x3-5"
+   ],
+   "spacing": [
+    0.6,
+    1.0
+   ],
+   "sameKind": true
+  },
+  "Swing": {
+   "beats": [
+    "carve",
+    "pop",
+    "carve",
+    "pop?"
+   ],
+   "spacing": [
+    0.8,
+    1.2
+   ]
+  },
+  "Build": {
+   "beats": [
+    "windup",
+    "hit-L|hit-XL",
+    "land"
+   ]
+  },
+  "Chain": {
+   "beats": [
+    "hit-M|hit-L|hit-XL",
+    "land",
+    "jib|pop x1-3"
+   ],
+   "afterTouchdown": [
+    0.8,
+    1.5
+   ],
+   "alignToLandingExit": true
+  },
+  "Line": {
+   "beats": [
+    "hit x2-4, rising size"
+   ],
+   "spacing": [
+    1.2,
+    2.0
+   ]
+  },
+  "Choice": {
+   "lines": 2,
+   "duration": [
+    4,
+    10
+   ],
+   "rule": "A-line bigger, B-line flowier, similar mean score"
+  },
+  "Fork": {
+   "beats": [
+    "legacy three-lane fork"
+   ],
+   "maxPerAct": 1
+  },
+  "SetPiece": {
+   "authored": true,
+   "maxPerAct": 1
+  },
+  "Rest": {
+   "beats": [
+    "rest",
+    "swap-gate?"
+   ],
+   "total": [
+    2,
+    5
+   ]
+  }
+ },
+ "biomes": {
+  "alpine": {
+   "pick": {
+    "pop": [
+     "roller",
+     "box",
+     "butter-deck",
+     "wind-lip"
+    ],
+    "jib": [
+     "box",
+     "rail",
+     "down-rail",
+     "flat-down",
+     "kinked-rail",
+     "rainbow-rail",
+     "log-ride"
+    ],
+    "hit-M": [
+     "table",
+     "hip",
+     "spine",
+     "quarter"
+    ],
+    "hit-L": [
+     "gap",
+     "step-down",
+     "roof-gap"
+    ],
+    "hit-XL": [
+     "hero-booter"
+    ],
+    "carve": [
+     "carve-line",
+     "gates"
+    ],
+    "cruise": [
+     "bench",
+     "carve-line"
+    ]
+   },
+   "setPiece": "Park Ladder: table S -> table M -> gap L -> bench with kinked-rail garden (Chain) -> windup -> hero-booter XL -> down-rail",
+   "acts": {
+    "phase1": [
+     [
+      "Calm",
+      3
+     ],
+     [
+      "Rhythm",
+      4
+     ],
+     [
+      "Build",
+      5
+     ],
+     [
+      "Chain",
+      3
+     ],
+     [
+      "Calm",
+      2
+     ]
+    ],
+    "phase1Alt": [
+     [
+      "Calm",
+      3
+     ],
+     [
+      "Line",
+      6
+     ],
+     [
+      "Rest",
+      2
+     ],
+     [
+      "Chain",
+      3
+     ],
+     [
+      "Calm",
+      2
+     ]
+    ],
+    "phase2": [
+     [
+      "Calm",
+      3
+     ],
+     [
+      "Rhythm",
+      3
+     ],
+     [
+      "Rest",
+      2
+     ],
+     [
+      "Line",
+      5
+     ],
+     [
+      "Chain",
+      2
+     ],
+     [
+      "Calm",
+      3
+     ],
+     [
+      "SetPiece",
+      7
+     ],
+     [
+      "Chain",
+      2
+     ],
+     [
+      "Calm",
+      2
+     ]
+    ]
+   },
+   "bLines": {
+    "ski": "side gates along the bench edge",
+    "bike": "pump-line beside the jump line",
+    "wing": "cable-skim above the lift line"
+   }
+  },
+  "canyon": {
+   "pick": {
+    "pop": [
+     "roller",
+     "whoops",
+     "ledge-drop",
+     "breakable-fence"
+    ],
+    "jib": [
+     "wallride",
+     "log-ride",
+     "crate-lane"
+    ],
+    "hit-M": [
+     "table",
+     "gap",
+     "step-up",
+     "ledge-drop"
+    ],
+    "hit-L": [
+     "step-down",
+     "gap",
+     "rim-launch"
+    ],
+    "hit-XL": [
+     "road-gap"
+    ],
+    "carve": [
+     "berm-pair",
+     "berm",
+     "rock-garden",
+     "pump-line",
+     "compression"
+    ],
+    "cruise": [
+     "rim-trail"
+    ]
+   },
+   "setPiece": "The Slot: walls close in, berm -> berm -> wallride -> step-down -> windup -> road-gap XL -> out under the rock arch",
+   "acts": {
+    "phase1": [
+     [
+      "Calm",
+      2
+     ],
+     [
+      "Swing",
+      3
+     ],
+     [
+      "Build",
+      4
+     ],
+     [
+      "Chain",
+      2
+     ],
+     [
+      "Calm",
+      2
+     ]
+    ],
+    "phase1Alt": [
+     [
+      "Calm",
+      2
+     ],
+     [
+      "Rhythm",
+      3
+     ],
+     [
+      "Choice",
+      4
+     ],
+     [
+      "Chain",
+      2
+     ],
+     [
+      "Calm",
+      2
+     ]
+    ],
+    "phase2": [
+     [
+      "Calm",
+      2
+     ],
+     [
+      "Swing",
+      3
+     ],
+     [
+      "Rest",
+      2
+     ],
+     [
+      "Choice",
+      5
+     ],
+     [
+      "Chain",
+      2
+     ],
+     [
+      "Calm",
+      3
+     ],
+     [
+      "SetPiece",
+      6
+     ],
+     [
+      "Chain",
+      1.5
+     ],
+     [
+      "Calm",
+      1.5
+     ]
+    ]
+   },
+   "bLines": {
+    "board": "fire road around the slot (groomed dirt, slower)",
+    "ski": "fire road",
+    "wing": "rim-launch glide along the canyon drop"
+   }
+  },
+  "chasm": {
+   "pick": {
+    "pop": [
+     "ring",
+     "target"
+    ],
+    "jib": [
+     "wall-strip",
+     "needle"
+    ],
+    "hit-L": [
+     "ice-arch",
+     "ridge-rollover",
+     "couloir",
+     "ice-cave"
+    ],
+    "carve": [
+     "thermal-column"
+    ],
+    "cruise": [
+     "basin"
+    ]
+   },
+   "setPiece": "The Rift (PLAN section 8)",
+   "acts": {
+    "phase1": [
+     [
+      "Rest",
+      2
+     ],
+     [
+      "SetPiece:Exit",
+      2
+     ],
+     [
+      "SetPiece:WallDive",
+      3
+     ],
+     [
+      "SetPiece:IceArch",
+      1
+     ],
+     [
+      "SetPiece:RidgeRollover",
+      3
+     ],
+     [
+      "SetPiece:Out",
+      2
+     ]
+    ],
+    "phase2": [
+     [
+      "Rest",
+      2
+     ],
+     [
+      "SetPiece:Exit",
+      2
+     ],
+     [
+      "SetPiece:WallDive",
+      3
+     ],
+     [
+      "SetPiece:Narrows",
+      4.5
+     ],
+     [
+      "SetPiece:IceArch",
+      1
+     ],
+     [
+      "SetPiece:Basin",
+      4.5
+     ],
+     [
+      "SetPiece:RidgeRollover",
+      3
+     ],
+     [
+      "SetPiece:CouloirOrCave",
+      5
+     ],
+     [
+      "SetPiece:BridgeAndFalls",
+      3
+     ],
+     [
+      "SetPiece:Out",
+      2.5
+     ]
+    ]
+   },
+   "bLines": {
+    "board": "rim trail",
+    "ski": "rim trail",
+    "bike": "rim trail (home-quality singletrack with two ledge drops)"
+   }
+  },
+  "sunset": {
+   "pick": {
+    "pop": [
+     "wind-lip",
+     "roller",
+     "gates"
+    ],
+    "jib": [
+     "rail",
+     "kinked-rail",
+     "quarter"
+    ],
+    "hit-M": [
+     "spine",
+     "hip",
+     "table"
+    ],
+    "hit-L": [
+     "step-down",
+     "cliff-drop",
+     "gap"
+    ],
+    "hit-XL": [
+     "hero-booter",
+     "cornice-drop"
+    ],
+    "carve": [
+     "gates",
+     "compression",
+     "carve-line"
+    ],
+    "cruise": [
+     "carve-line"
+    ]
+   },
+   "setPiece": "Stadium Line: windup -> booter L -> spine -> booter L -> windup -> stadium XL -> down-rail into the grandstand run-out",
+   "acts": {
+    "phase1": [
+     [
+      "Calm",
+      2
+     ],
+     [
+      "Swing",
+      3
+     ],
+     [
+      "Build",
+      4
+     ],
+     [
+      "Chain",
+      2
+     ],
+     [
+      "Calm",
+      1.5
+     ]
+    ],
+    "phase1Alt": [
+     [
+      "Calm",
+      2
+     ],
+     [
+      "Rhythm",
+      2.5
+     ],
+     [
+      "SetPiece:StadiumLineShort",
+      6
+     ],
+     [
+      "Calm",
+      2
+     ]
+    ],
+    "phase2": [
+     [
+      "Calm",
+      3
+     ],
+     [
+      "Swing",
+      3
+     ],
+     [
+      "Rest",
+      2
+     ],
+     [
+      "Line",
+      4
+     ],
+     [
+      "Calm",
+      3
+     ],
+     [
+      "SetPiece",
+      7
+     ],
+     [
+      "Chain",
+      2
+     ],
+     [
+      "Calm",
+      2
+     ]
+    ]
+   },
+   "bLines": {
+    "board": "side rollers beside the booters",
+    "bike": "service road with rollers",
+    "wing": "cornice line above the stadium"
+   }
+  }
+ },
+ "gates": {
+  "calmShare": [
+   0.2,
+   0.35
+  ],
+  "longestCalm_s": {
+   "minOncePerBiome": 4,
+   "max": 9
+  },
+  "longestIntense_s": 10,
+  "peaksPerMinute": [
+   4,
+   7
+  ],
+  "buildBeforePeak": {
+   "window_s": 2.5,
+   "maxIntensity": 0.5,
+   "minGradeSteepening": 0.04
+  },
+  "releaseAfterXL": {
+   "chainWithin_s": [
+    0.8,
+    2.0
+   ],
+   "calmBelow0.3Within_s": 6
+  },
+  "medianGap_s": [
+   1.2,
+   2.0
+  ],
+  "variety": {
+   "noBackToBackPhrase": true,
+   "noJumpIdRepeatWithinHits": 3,
+   "minBeatKindsPerAct": 4
+  },
+  "smoothingSigma_s": 0.6,
+  "baselineMain052b5ff": {
+   "medianGap_s": [
+    0.64,
+    0.71
+   ],
+   "calmShare": [
+    0.04,
+    0.06
+   ],
+   "longestCalm_s": [
+    1.5,
+    2.3
+   ],
+   "longestIntense_s": [
+    10.3,
+    17.2
+   ],
+   "peaksPerMinute": [
+    16.2,
+    18.3
+   ]
+  }
+ },
+ "_actCheck": "Act durations sum to the biome length divided by design speed: phase 1 840 m -> alpine 17.1 s, canyon 13.3 s, chasm 12.7 s, sunset 12.5 s; phase 2 lengths in PLAN section 7.8. SetPiece durations include their own windup and climax."
+}

@@ -11,6 +11,17 @@ import * as F from '../src/render/next/course/features.js';
 import { makeItemGeometries } from '../src/render/next/course/dynamic.js';
 import { FLANK_PIECES } from '../src/render/next/course/flank.js';
 
+/** First streamed feature of a type, walking the lap (the planner places features per act, not at fixed s). */
+function findFeature(T, seed, pred) {
+  for (let s = 100; s < 3400; s += 60) {
+    const c = new CourseGenerator(T, seed);
+    c.update(s);
+    const f = c.features.find(pred);
+    if (f) return f;
+  }
+  return null;
+}
+
 const newParts = () => ({ lit: new Part(), decal: new Part(), glow: new Part(), label: new Part(true) });
 
 function buildAll(T, c) {
@@ -54,10 +65,8 @@ test('course features build finite, outward geometry inside the triangle budget'
 
 test('kicker deck follows the sim lift t^2 * lipHeight exactly along the centre line', () => {
   const T = new MountainTerrain(229);
-  const c = new CourseGenerator(T, 229);
-  c.update(698);
-  const k = c.features.find((f) => f.type === 'kicker');
-  assert.ok(k, 'a kicker in the alpine fork');
+  const k = findFeature(T, 229, (f) => f.type === 'kicker');
+  assert.ok(k, 'a kicker on the lap');
   const p = new Part();
   F.ramp(p, T, {
     s: k.s,
@@ -113,11 +122,10 @@ test('kicker is a closed outward solid: a camera inside sees only back faces ahe
 });
 
 test('star wall riding surface passes the sim wall-ride path', () => {
-  const T = new MountainTerrain(229);
-  const c = new CourseGenerator(T, 229);
-  c.update(698);
-  const w = c.features.find((f) => f.type === 'pipe');
-  assert.ok(w);
+  // (seed 1337: the canyon's park line builds wall rides there)
+  const T = new MountainTerrain(1337);
+  const w = findFeature(T, 1337, (f) => f.type === 'pipe');
+  assert.ok(w, 'a wall ride on the lap');
   const p = newParts();
   F.buildWall(p, T, w);
   const d = p.lit.build();

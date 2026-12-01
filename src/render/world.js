@@ -15,11 +15,15 @@ import {
   createWoodTexture,
 } from './textures.js';
 
+import { railU, railH } from '../sim/rails.js';
+import { BossScenery } from './bossScenery.js';
+import { FlightScenery } from './flightScenery.js';
+
 const SLICE_COUNT = 96;
 const SLICE_STEP = 4.5; // covers ~432m lengthwise smoothly!
 const CROSS_U = [
-  -44, -34, -26, -20, -16.5, -14, -11.5, -9, -6.5, -4, -1.8, 0,
-  1.8, 4, 6.5, 9, 11.5, 14, 16.5, 20, 26, 34, 44,
+  -60, -48, -40, -36, -32, -28, -24, -20, -16.5, -14, -11.5, -9, -6.5, -4, -1.8, 0,
+  1.8, 4, 6.5, 9, 11.5, 14, 16.5, 20, 24, 28, 32, 36, 40, 48, 60,
 ];
 const CROSS_COUNT = CROSS_U.length;
 
@@ -60,6 +64,7 @@ export class MountainWorld {
     this.pickupMeshes = new Map();
     this.slalomMeshes = new Map();
     this.miniKickerMeshes = new Map();
+    this.bowlMeshes = new Map();
     this.zoneGateMeshes = new Map();
     this.zoneBannerCache = new Map();
     this.padMeshes = new Map();
@@ -69,6 +74,8 @@ export class MountainWorld {
     this.recordArchTex = null;
     this.recordArchDist = 0;
 
+    this.bossScenery = null; // built on the first boss jump (plans/boss-jumps, ?boss=1)
+    this.flightScenery = null; // built when the course has a flight biome (plans/flight-paths, ?flight=1)
     this._initSharedMaterials();
     this._initSharedGeometries();
     this._initTerrainRibbon();
@@ -721,14 +728,16 @@ export class MountainWorld {
         const absU = Math.abs(u);
 
         let y = this.terrain.groundY(s, u);
+        // Inside the Rift the canyon walls are the terrain: no flank hills on them
+        const riftOpen = chasm.inChasm && chasm.depth > 0 ? this.terrain.voidDepth(s, u) / chasm.depth : 0;
         // Open panoramic sunlit alpine/canyon flanks — gentle rolling hills on outer edges, never blocking the sky!
-        if (absU > TRACK.halfWidth) {
+        if (absU > TRACK.halfWidth && riftOpen < 0.98) {
           const out = absU - TRACK.halfWidth;
           const hillWave =
             Math.sin(s * 0.02 + u * 0.09) * 3.8 +
             Math.cos(s * 0.011 - u * 0.06) * 2.8;
           // Slight terraced rise near track edge, then sloping gracefully out into wide alpine valleys!
-          y += Math.min(5.5, out * 0.22) + hillWave * Math.min(1, out / 14) - Math.max(0, out - 24) * 0.16;
+          y += (Math.min(5.5, out * 0.22) + hillWave * Math.min(1, out / 14) - Math.max(0, out - 24) * 0.16) * (1 - riftOpen);
         }
 
         pos.setXYZ(idx, cx + u, y, -s);
@@ -738,7 +747,12 @@ export class MountainWorld {
         let mixW = 0;
         if (absU > 14.5) mixW = Math.min(1, (absU - 14.5) / 18);
         let shade = 1.0;
-        if (chasm.inChasm) shade = 0.68;
+        if (chasm.inChasm) {
+          // The Rift: the canyon darkens with depth; the walls band slightly so their slope reads
+          const vd = this.terrain.voidDepth(s, u);
+          if (vd > 0.5) shade = Math.max(0.42, 0.8 - vd * 0.0034) * (0.94 + 0.06 * Math.sin(vd * 0.35));
+          if (vd > 0.5) mixW = Math.max(mixW, Math.min(1, vd / Math.max(1, chasm.depth)) * 0.65);
+        }
         const r = (baseR * (1 - mixW) + wallR * mixW) * shade;
         const g = (baseG * (1 - mixW) + wallG * mixW) * shade;
         const b = (baseB * (1 - mixW) + wallB * mixW) * shade;
@@ -757,11 +771,80 @@ export class MountainWorld {
     col.needsUpdate = true;
     uv.needsUpdate = true;
     this.terrainGeo.computeVertexNormals();
+    if (this.flightScenery) this._hideRibbonSlices(baseSlice);
+  }
+
+  /**
+   * flight: drop the ribbon's quads inside the flight span (the flight terrain draws there).
+   * The span is longer than the ribbon, so the hidden quads are always one block at the front or
+   * the back of it (or all of it): a draw range shows the rest and the index buffer never changes.
+   * (It used to be rewritten every slice step from 340 m before touchdown to 100 m after, and
+   * over the run-in the same way: the stretch where a phone dropped the whole 3D view.) Only a
+   * block in the middle, which no flight span makes, falls back to the rewrite.
+   */
+  _hideRibbonSlices(baseSlice) {
+    const hr = this.flightScenery.hideRange;
+    let a = SLICE_COUNT;
+    let b = -1;
+    if (hr) {
+      for (let i = 0; i < SLICE_COUNT; i++) {
+        const s = (baseSlice + i) * SLICE_STEP;
+        if (s > hr[0] && s < hr[1]) {
+          if (i < a) a = i;
+          b = i;
+        }
+      }
+    }
+    const key = b < 0 ? 'none' : `${a}:${b}`;
+    if (key === this._ribbonHideKey) return;
+    this._ribbonHideKey = key;
+    const geo = this.terrainGeo;
+    const QUADS = SLICE_COUNT - 1;
+    const per = (CROSS_COUNT - 1) * 6; // indices per row of quads
+    // a quad row i is hidden when either of its slices is inside the span: rows a-1 .. b
+    const h0 = Math.max(0, a - 1), h1 = Math.min(QUADS - 1, b);
+    let start = 0, end = QUADS; // visible rows [start, end)
+    if (b < 0) { /* nothing hidden */ } else if (h0 <= 0) start = h1 + 1;
+    else if (h1 >= QUADS - 1) end = h0;
+    else {
+      this._rewriteRibbonIndex(h0, h1);
+      geo.setDrawRange(0, Infinity);
+      return;
+    }
+    if (this._ribbonIndexDirty) this._rewriteRibbonIndex(1, 0);
+    start = Math.min(start, QUADS);
+    geo.setDrawRange(start * per, Math.max(0, end - start) * per);
+  }
+
+  /** Rewrite the ribbon's index with rows h0..h1 degenerate (h1 < h0: the full ribbon). */
+  _rewriteRibbonIndex(h0, h1) {
+    const index = this.terrainGeo.index;
+    const arr = index.array;
+    let k = 0;
+    for (let i = 0; i < SLICE_COUNT - 1; i++) {
+      const hidden = i >= h0 && i <= h1;
+      for (let j = 0; j < CROSS_COUNT - 1; j++) {
+        const p = i * CROSS_COUNT + j;
+        if (hidden) {
+          arr[k++] = 0; arr[k++] = 0; arr[k++] = 0; arr[k++] = 0; arr[k++] = 0; arr[k++] = 0;
+        } else {
+          const q = p + 1;
+          const c = p + CROSS_COUNT;
+          const d = c + 1;
+          arr[k++] = p; arr[k++] = q; arr[k++] = d; arr[k++] = p; arr[k++] = d; arr[k++] = c;
+        }
+      }
+    }
+    index.needsUpdate = true;
+    this._ribbonIndexDirty = h1 >= h0;
   }
 
   /** Sync all streaming 3D course features, chasm rings, obstacles, pickups, slalom gates, mini-kickers, and scenery */
   update(game, dt) {
     this.beamNearFade.value = game.handling === 2 ? 1 : 0;
+    // flight: its own static terrain replaces the ribbon over the flight span (built ahead, in chunks)
+    if (this.terrain.flight && !this.flightScenery) this.flightScenery = new FlightScenery(this.root, this);
+    if (this.flightScenery) this.flightScenery.update(game, dt);
     this._updateTerrainRibbon(game.s);
     this._syncFeatures(game.course.features, game.time);
     this._syncChasms(game.course.chasmLaunchers, game.time);
@@ -769,9 +852,12 @@ export class MountainWorld {
     this._syncPickups(game.course.pickups, game.time);
     this._syncSlalomGates(game.course.slalomGates || [], game.time);
     this._syncMiniKickers(game.course.miniKickers || []);
+    this._syncBowls(game.course.bowls || []);
     this._syncZoneGates(game.course.zoneGates || []);
     this._syncPads(game.course.pads || []);
     this._syncSkyEvents(game.course.skyEvents || [], game.time);
+    this._syncBossJumps(game.course.bossJumps || [], game.s);
+    if (this.bossScenery) this.bossScenery.update(game, dt);
     if (typeof game.bestDist === 'number') {
       this.syncRecordArch(game.bestDist);
     }
@@ -852,10 +938,14 @@ export class MountainWorld {
     const startPos = this.terrain.toWorld(feat.s, feat.u, 0);
     const slopePitch = Math.atan2(this.terrain.baseYSlope(feat.s), 1);
 
-    // Overhead high-contrast Festival Truss Gantry at entry of EVERY lane so 3 choices read from 130m away!
-    const arch = this._buildArch(this.banners[feat.type], feat.color, 6.2, 6.4);
-    arch.position.set(startPos.x, startPos.y, startPos.z + 2.5);
-    g.add(arch);
+    // Overhead high-contrast Festival Truss Gantry at entry of every fork lane and every line's
+    // first feature, so choices read from 130 m away (later pieces of a jib line stay clean)
+    // (a boss kicker gets its own arch and dressing from BossScenery)
+    if ((!feat.line || feat.lineStart) && !feat.boss) {
+      const arch = this._buildArch(this.banners[feat.type], feat.color, 6.2, 6.4);
+      arch.position.set(startPos.x, startPos.y, startPos.z + 2.5);
+      g.add(arch);
+    }
 
     if (feat.type === 'rail') {
       // Glowing cyan chevron lead-in strip
@@ -864,45 +954,66 @@ export class MountainWorld {
       strip.position.set(startPos.x, startPos.y + 0.14, startPos.z + 4.5);
       g.add(strip);
 
-      // Curved double-kink steel park rail built cleanly along the mountain slope!
+      // Park rail or box along its shape (straight, kink, C-arc, S, down-flat-down, rainbow)
       const pts = [];
-      const segs = 14;
+      const segs = Math.max(8, Math.round(feat.length / 2.2));
+      const postEvery = Math.max(2, Math.round(segs / Math.max(2, Math.round(feat.length / 7))));
       for (let i = 0; i <= segs; i++) {
         const t = i / segs;
         const rs = feat.s + t * feat.length;
-        const ru = feat.u + Math.sin(t * Math.PI) * feat.kinkU;
-        const wp = this.terrain.toWorld(rs, ru, feat.height);
+        const rh = railH(feat, t);
+        const wp = this.terrain.toWorld(rs, railU(feat, t), rh);
         pts.push(new THREE.Vector3(wp.x, wp.y, wp.z));
 
         // Support stanchions with steel base plates along the rail
-        if (i % 3 === 0) {
+        if (!feat.box && (i % postEvery === 0 || i === segs)) {
           const post = new THREE.Mesh(this.geos.unitBox, this.postMat);
-          post.scale.set(0.28, feat.height + 0.8, 0.28);
-          post.position.set(wp.x, wp.y - feat.height * 0.5, wp.z);
+          post.scale.set(0.28, rh + 0.8, 0.28);
+          post.position.set(wp.x, wp.y - rh * 0.5, wp.z);
           post.castShadow = true;
           g.add(post);
 
           const foot = new THREE.Mesh(this.geos.unitBox, this.steelBraceMat);
           foot.scale.set(0.68, 0.14, 0.68);
-          foot.position.set(wp.x, wp.y - feat.height - 0.02, wp.z);
+          foot.position.set(wp.x, wp.y - rh - 0.02, wp.z);
           g.add(foot);
         }
       }
       const curve = new THREE.CatmullRomCurve3(pts);
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.24, 8, false), this.railCyanMat);
-      tube.castShadow = true;
-      g.add(tube);
+      if (feat.box) {
+        // Jib box: a wide flat-topped slab following the line, skirted to the snow
+        for (let i = 0; i < segs; i++) {
+          const a = pts[i];
+          const b2 = pts[i + 1];
+          const slab = new THREE.Mesh(this.geos.unitBox, this.containerMats[Math.abs(feat.id || 0) % this.containerMats.length]);
+          const len = a.distanceTo(b2);
+          const hgt = railH(feat, (i + 0.5) / segs);
+          slab.scale.set(1.5, hgt, len + 0.05);
+          slab.position.set((a.x + b2.x) / 2, (a.y + b2.y) / 2 - hgt / 2, (a.z + b2.z) / 2);
+          slab.lookAt(b2.x, b2.y - hgt / 2, b2.z);
+          slab.castShadow = true;
+          g.add(slab);
+        }
+        const top = new THREE.Mesh(new THREE.TubeGeometry(curve, segs * 2, 0.12, 6, false), this.railCyanMat);
+        g.add(top);
+      } else {
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, segs * 2, 0.24, 8, false), this.railCyanMat);
+        tube.castShadow = true;
+        g.add(tube);
+      }
 
-      // Shredders-style corrugated graffiti shipping container bonk base under middle of rail!
-      const midS = feat.s + feat.length * 0.45;
-      const midWp = this.terrain.toWorld(midS, feat.u + feat.kinkU * 0.9, 0.72);
-      const cMat = this.containerMats[Math.abs(feat.id || Math.round(feat.s)) % this.containerMats.length];
-      const container = new THREE.Mesh(this.geos.containerBox, cMat);
-      container.position.set(midWp.x, midWp.y, midWp.z);
-      container.rotation.x = slopePitch;
-      container.castShadow = true;
-      container.receiveShadow = true;
-      g.add(container);
+      // Shredders-style corrugated graffiti shipping container bonk base under long straight rails
+      if (!feat.box && feat.length >= 24 && (!feat.shape || feat.shape === 'kink' || feat.shape === 'straight')) {
+        const midS = feat.s + feat.length * 0.45;
+        const midWp = this.terrain.toWorld(midS, railU(feat, 0.45) + (feat.shape === 'straight' ? 0 : 0), 0.72);
+        const cMat = this.containerMats[Math.abs(feat.id || Math.round(feat.s)) % this.containerMats.length];
+        const container = new THREE.Mesh(this.geos.containerBox, cMat);
+        container.position.set(midWp.x, midWp.y, midWp.z);
+        container.rotation.x = slopePitch;
+        container.castShadow = true;
+        container.receiveShadow = true;
+        g.add(container);
+      }
     } else if (feat.type === 'kicker') {
       // Sculpted Mega Kicker ramp mesh following curved quadratic lip profile!
       const steps = 10;
@@ -1143,20 +1254,22 @@ export class MountainWorld {
   _syncChasms(launchers, time) {
     const activeIds = new Set();
     for (const cl of launchers) {
+      if (cl.flight) continue; // flight: the kicker and the Edge are drawn by flightScenery
       activeIds.add(cl.id);
       let g = this.chasmMeshes.get(cl.id);
       if (!g) {
         g = new THREE.Group();
         // Giant full-width WINGSUIT DROP festival truss gateway right before the chasm!
-        const startWp = this.terrain.toDeckWorld(cl.s, 0, 0);
-        const arch = this._buildArch(this.banners.chasm, '#10e88a', 20, 9.5);
+        const startWp = this.terrain.toDeckWorld(cl.s, cl.u ?? 0, 0);
+        const arch = this._buildArch(this.banners.chasm, '#10e88a', 34, 9.5);
         arch.position.set(startWp.x, startWp.y, startWp.z);
         g.add(arch);
 
-        // Wide glowing launch deck into the abyss
-        const deckWp = this.terrain.toDeckWorld((cl.s + cl.sLip) * 0.5, 0, 1.5);
+        // Launch deck at the Exit, across the run
+        const cu = cl.u ?? 0;
+        const deckWp = this.terrain.toDeckWorld((cl.s + cl.sLip) * 0.5, cu, 1.5);
         const deck = new THREE.Mesh(this.geos.unitBox, this.chevronMats.rings);
-        deck.scale.set(19, 0.6, cl.sLip - cl.s);
+        deck.scale.set(30, 0.6, cl.sLip - cl.s);
         deck.position.set(deckWp.x, deckWp.y, deckWp.z);
         deck.rotation.x = 0.22;
         g.add(deck);
@@ -1177,15 +1290,36 @@ export class MountainWorld {
           g.userData.rings.push(ringGroup);
         }
 
-        // Dramatic glacier spires jutting up from chasm abyss below for thrilling sense of height!
-        for (let i = 0; i < 6; i++) {
-          const spS = cl.gapStart + 14 + i * 16;
-          const spU = (i % 2 === 0 ? -1 : 1) * (10 + (i % 3) * 4);
-          const spW = this.terrain.toDeckWorld(spS, spU, -16);
+        // Glacier spires standing on the corridor floor along both walls, for scale and speed
+        const rift = this.terrain.riftAt((cl.gapStart + cl.gapEnd) * 0.5);
+        const uc = rift ? rift.uc : 0;
+        for (let i = 0; i < 14; i++) {
+          const spS = cl.gapStart + 30 + i * ((cl.gapEnd - cl.gapStart - 60) / 13);
+          const r = this.terrain.riftAt(spS);
+          if (!r) continue;
+          const side = i % 2 === 0 ? -1 : 1;
+          const spU = uc + side * (r.halfWidth + 1.5 + (i % 3) * 2);
+          const spW = this.terrain.toDeckWorld(spS, spU, -this.terrain.voidDepth(spS, spU) + 6);
           const spire = new THREE.Mesh(this.geos.chasmSpireCone, this.iceMat);
+          spire.scale.set(0.5, 0.6 + (i % 3) * 0.25, 0.5);
           spire.position.set(spW.x, spW.y, spW.z);
           spire.rotation.y = i * 0.9;
           g.add(spire);
+        }
+
+        // The ice arch: a natural bridge across the corridor, from its underside up to the rim
+        const archInfo = rift && rift.arch;
+        if (archInfo) {
+          const midS = (archInfo.s0 + archInfo.s1) * 0.5;
+          const ar = this.terrain.riftAt(midS);
+          const thick = -archInfo.bottom;
+          const aw = this.terrain.toDeckWorld(midS, uc, -thick * 0.5);
+          const slab = new THREE.Mesh(this.geos.unitBox, this.iceMat);
+          slab.scale.set((ar ? ar.rimHalfWidth : 20) * 2 + 6, thick, archInfo.s1 - archInfo.s0);
+          slab.position.set(aw.x, aw.y, aw.z);
+          slab.rotation.x = Math.atan(this.terrain.baseYSlope(midS));
+          slab.castShadow = true;
+          g.add(slab);
         }
 
         this.chasmMeshes.set(cl.id, g);
@@ -1236,6 +1370,18 @@ export class MountainWorld {
         this.zoneGateMeshes.delete(id);
       }
     }
+  }
+
+  _syncBossJumps(bossJumps, s = null) {
+    if (!this.bossScenery && bossJumps.length === 0) return;
+    if (!this.bossScenery) this.bossScenery = new BossScenery(this.root, this.terrain);
+    const dispose = (o) => this._disposeObject(o);
+    // A new run has a new terrain (and planner ids restart): rebuild from scratch
+    if (this.bossScenery.terrain !== this.terrain) {
+      this.bossScenery.clear(dispose);
+      this.bossScenery.setTerrain(this.terrain);
+    }
+    this.bossScenery.sync(bossJumps, dispose, s);
   }
 
   _syncPads(pads) {
@@ -1632,7 +1778,7 @@ export class MountainWorld {
 
   _buildMiniKicker(kicker) {
     const g = new THREE.Group();
-    const steps = 6;
+    const steps = kicker.roller ? 10 : 6;
     const hw = kicker.width * 0.5;
     const biomeId = this.terrain.getBiomeInfo(kicker.s).biome.id;
     const bodyMat =
@@ -1650,10 +1796,19 @@ export class MountainWorld {
     const botL = [];
     const botR = [];
 
+    // Rollers are rounded pump humps with a back side (no lip edge); kickers are wedges
+    const roller = !!kicker.roller;
+    const span = roller ? 1.6 : 1;
+    const profile = (t) =>
+      !roller
+        ? t * t * kicker.lipHeight
+        : t <= 1
+          ? kicker.lipHeight * 0.5 * (1 - Math.cos(Math.PI * t))
+          : kicker.lipHeight * 0.5 * (1 + Math.cos((Math.PI * (t - 1)) / (span - 1)));
     for (let i = 0; i <= steps; i++) {
-      const t = i / steps;
+      const t = (i / steps) * span;
       const ks = kicker.s + t * kicker.length;
-      const lift = t * t * kicker.lipHeight;
+      const lift = profile(t);
       topL.push(this.terrain.toWorld(ks, kicker.u - hw, lift));
       topR.push(this.terrain.toWorld(ks, kicker.u + hw, lift));
       botL.push(this.terrain.toWorld(ks, kicker.u - hw * 1.12, -0.06));
@@ -1705,6 +1860,7 @@ export class MountainWorld {
     mound.castShadow = true;
     mound.receiveShadow = true;
     g.add(mound);
+    if (roller) return g;
 
     // Subtle chevron guide strip hugging the ramp surface
     const cPos = [];
@@ -1740,6 +1896,52 @@ export class MountainWorld {
     g.add(lipBar);
 
     return g;
+  }
+
+  /** Bowl: a gold lip line across the run where the ground falls away, and a flag each side */
+  _buildBowl(bowl) {
+    const g = new THREE.Group();
+    const hw = this.terrain.halfWidthAt ? this.terrain.halfWidthAt(bowl.lipS) : 16.5;
+    const n = 12;
+    for (let i = 0; i < n; i++) {
+      const u0 = -hw + ((i + 0.5) / n) * hw * 2;
+      const p = this.terrain.toWorld(bowl.lipS + 1.5, u0, 0.08);
+      const bar = new THREE.Mesh(this.geos.unitBox, this.miniKickerLipMat);
+      bar.scale.set((hw * 2) / n - 0.5, 0.12, 0.5);
+      bar.position.set(p.x, p.y, p.z);
+      g.add(bar);
+    }
+    for (const side of [-1, 1]) {
+      const base = this.terrain.toWorld(bowl.lipS, side * (hw + 0.8), 0);
+      const pole = new THREE.Mesh(this.geos.unitBox, this.miniKickerLipMat);
+      pole.scale.set(0.25, 5, 0.25);
+      pole.position.set(base.x, base.y + 2.5, base.z);
+      g.add(pole);
+      const flag = new THREE.Mesh(this.geos.unitBox, this.miniKickerChevronMat);
+      flag.scale.set(0.08, 1.4, 2.2);
+      flag.position.set(base.x, base.y + 4.2, base.z - 1.1);
+      g.add(flag);
+    }
+    return g;
+  }
+
+  _syncBowls(bowls) {
+    const ids = new Set();
+    for (const b of bowls) {
+      ids.add(b.id);
+      if (!this.bowlMeshes.has(b.id)) {
+        const m = this._buildBowl(b);
+        this.bowlMeshes.set(b.id, m);
+        this.root.add(m);
+      }
+    }
+    for (const [id, m] of this.bowlMeshes) {
+      if (!ids.has(id)) {
+        this.root.remove(m);
+        this._disposeObject(m);
+        this.bowlMeshes.delete(id);
+      }
+    }
   }
 
   _syncMiniKickers(kickers) {
@@ -1950,6 +2152,11 @@ export class MountainWorld {
 
   _buildSceneryBucket(idx, s) {
     const g = new THREE.Group();
+    // flight: the flight scenery owns the span from the run-in to past touchdown (nothing in the lane)
+    if (this.terrain.flight) {
+      const fr = this.terrain.flightAt(s);
+      if (fr && s >= fr.s0 - 60 && s <= fr.s1 + 60) return g;
+    }
     const biomeId = this.terrain.getBiomeInfo(s).biome.id;
     const chasm = this.terrain.getChasmInfo(s);
 

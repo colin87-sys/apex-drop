@@ -449,6 +449,8 @@ export function createKit(ctx) {
     pieces.set(key, e);
   }
 
+  const stadiumSets = new Map(); // planner stadium anchor id -> fork-shaped stadium site
+
   function wanted(game) {
     const out = [];
     const s = game.s || 0;
@@ -460,7 +462,23 @@ export function createKit(ctx) {
       forkZones.push({ s0: f.s - 64, s1: f.s + 54, kind: 'flank' });
       if (inSunset(f.s)) forkZones.push({ s0: f.s - 40, s1: f.s + 140, kind: 'stadium' });
     }
-    for (const f of forks) {
+    // Course redesign (PR #7): the sunset's Stadium set piece is a planner anchor, not a fork. It gets
+    // the same stands and hero set as a sunset fork, framed on its own start
+    const sets = forks.filter((f) => inSunset(f.s));
+    for (const a of (c && c.anchors) || []) {
+      if (a.kind !== 'setPiece' || !/stadium$/.test(String(a.id)) || !inSunset(a.s)) continue;
+      let st = stadiumSets.get(a.id);
+      if (!st) {
+        let h = 0;
+        for (const ch of String(a.id)) h = (h * 31 + ch.charCodeAt(0)) % 100003;
+        st = { id: 200000 + h, s: a.s, sEnd: a.s + (a.length || 120) };
+        stadiumSets.set(a.id, st);
+        if (stadiumSets.size > 16) stadiumSets.delete(stadiumSets.keys().next().value);
+      }
+      forkZones.push({ s0: st.s - 40, s1: st.s + 140, kind: 'stadium' });
+      sets.push(st);
+    }
+    for (const f of sets) {
       if (!inSunset(f.s)) continue;
       if (f.s + 150 < s - BEHIND || f.s - 30 > s + cfg.horizon) continue;
       for (const part of ['L', 'R', 'S']) {

@@ -22,7 +22,9 @@ function envFor(t) {
       h: (s, u) => hm.heightAt(s, u),
       deck: (s) => t.baseY(s) + t.crossOffset(s, 0),
       w: (s) => hm.weights(s)[2],
-      gap: (s) => hm.chasmDepth(s) > 0,
+      // as the kit's runtime env (chasm.js makeEnv): the Rift's void is the gap, its arch is the sim's
+      riftAt: typeof t.riftAt === 'function' ? (s) => t.riftAt(s) : null,
+      gap: (s) => (typeof t.voidDepth === 'function' ? t.voidDepth(s, 0) > 0 : hm.chasmDepth(s) > 0),
     },
   };
 }
@@ -41,6 +43,15 @@ test('chasm kit placement keeps every prop off the corridor (and abyss crystals 
         assert.ok(Math.abs(-p.z - it.s) < 1e-3, 'instance key s matches its position');
         const u = p.x - t.centerX(it.s);
         if (it.kind === 'arch') {
+          const r = env.riftAt && env.riftAt(it.s);
+          if (r && r.arch) {
+            // the Rift arch is the sim's: drawn over its collision span, crown just over its underside
+            const a = r.arch;
+            assert.ok(it.s >= a.s0 && it.s <= a.s1, `rift arch at s ${it.s} off the sim arch ${a.s0}..${a.s1}`);
+            const under = t.deckY(it.s, r.uc) + a.bottom;
+            assert.ok(p.y >= under && p.y < under + 16, `rift arch crown ${(p.y - under).toFixed(1)} m over the sim underside`);
+            continue;
+          }
           // overhead: the arch underside over the corridor (|u| <= 16.5) stays far above the rings
           const sx = Math.hypot(it.e[0], it.e[1], it.e[2]);
           assert.ok(p.y + ARCH.under(16.5 / sx) > env.deck(it.s) + 28, `arch too low at s ${it.s}`);

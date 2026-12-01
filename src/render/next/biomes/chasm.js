@@ -125,6 +125,7 @@ export function createKit(ctx) {
       h: (s, u) => (ground && ground.heightAt ? ground.heightAt(s, u) : T.groundY(s, u)),
       deck: (s) => (typeof T.deckY === 'function' ? T.deckY(s, 0) : T.baseY(s) + T.crossOffset(s, 0)),
       w: (s) => (hm ? hm.weights(s)[2] : T.getBiomeInfo(s).biome.id === 'chasm' ? 1 : 0),
+      riftAt: typeof T.riftAt === 'function' ? (s) => T.riftAt(s) : null,
       gap: (s) => {
         if (typeof T.voidDepth === 'function') return T.voidDepth(s, 0) > 0;
         if (hm) return hm.chasmDepth(s) > 0;

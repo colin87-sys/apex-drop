@@ -14,8 +14,9 @@ function setup(tierId = 'high') {
   const scene = new THREE.Scene();
   const ctx = { scene, tier: { id: tierId } };
   const kit = createKit(ctx);
-  const terrain = new MountainTerrain(229);
-  const course = new CourseGenerator(terrain, 229);
+  // (seed 7: this lap's sunset act runs the Stadium set piece)
+  const terrain = new MountainTerrain(7);
+  const course = new CourseGenerator(terrain, 7);
   kit.setTerrain(terrain);
   return { scene, kit, terrain, course };
 }
