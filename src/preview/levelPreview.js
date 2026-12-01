@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { BIOMES, TRACK, VEHICLES } from '../sim/constants.js';
 import { MountainTerrain } from '../sim/terrain.js';
+import { FLIGHT_DESIGN, flightFor } from '../sim/flight.js';
 import { courseLayout } from '../sim/layout.js';
 import { SkyDome } from '../render/sky.js';
 import { MountainWorld } from '../render/world.js';
@@ -171,7 +172,10 @@ function resize() {
 
 // Centre the picture in the space above the dock (the dock covers the bottom of the canvas):
 // render a window of a taller virtual image so the principal point sits mid-way above the dock.
+// The rider camera keeps the game's own projection instead (the taller image is a 1.3x zoom on a
+// phone: the rider filled the frame), with the dock over the bottom like the game's HUD.
 let dockCover = 0;
+let gameFraming = readParams().cam === 'rider';
 function applyViewOffset() {
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -179,8 +183,11 @@ function applyViewOffset() {
   const r = dock ? dock.getBoundingClientRect() : null;
   // only when the dock spans the bottom edge (phone layout); the floating desktop dock is shorter
   dockCover = r ? Math.max(0, Math.min(h * 0.45, h - r.top)) : 0;
-  if (dockCover > 1) camera.setViewOffset(w, h + dockCover, 0, dockCover, w, h);
-  else camera.clearViewOffset();
+  if (dockCover > 1 && !gameFraming) camera.setViewOffset(w, h + dockCover, 0, dockCover, w, h);
+  else {
+    camera.clearViewOffset();
+    camera.aspect = w / h;
+  }
   camera.updateProjectionMatrix();
 }
 
@@ -296,6 +303,34 @@ async function buildCourse(seed) {
 }
 
 // ---------- the design rider at the playhead ----------
+let _flCache = null;
+/** The sim's flight record (the fields the flight camera reads) while s is between lip and touchdown. */
+function flightStateAt(s) {
+  if (!FLIGHT_BUILD || !terrain.flightAt) return null;
+  const r = terrain.flightAt(s);
+  if (!r || s < r.s0 || s > r.s1) return null;
+  if (!_flCache || _flCache.r !== r) {
+    const F = flightFor(r.flight.lap);
+    const b0 = r.biomeS0;
+    _flCache = {
+      r, F, b0, lap: r.flight.lap, lipS: r.s0, touchS: r.s1,
+      apexS: r.s0 + FLIGHT_DESIGN.floatPace * FLIGHT_DESIGN.floatRise,
+      slipS: b0 + F.sSlip, pullS: b0 + F.sPull, joinS: b0 + F.sJoin, outS: b0 + F.sOut,
+      phase: 'float',
+    };
+  }
+  _flCache.phase = view.vehicle === 'wing' ? 'wing' : 'float';
+  return _flCache;
+}
+
+/** Cut the rider camera to the playhead; mid-flight, settle the flight camera as if flown in. */
+function snapRiderCam(pos) {
+  chase.snap(view, pos);
+  const fc = chase.flightCam;
+  if (!view.fl || !fc.active) return;
+  fc.t = Math.max(0, (view.s - view.fl.lipS) / FLIGHT_DESIGN.floatPace);
+  for (let i = 0; i < 120; i++) chase.update(view, pos, 1 / 60, 'play');
+}
 const _p = {};
 const _p2 = {};
 function poseRider(dt) {
@@ -318,6 +353,10 @@ function poseRider(dt) {
   const slope = (_p2.y - _p.y) / 6 - terrain.baseYSlope(s);
   view.wingPitch = _p.mode === MODE_GLIDE ? clamp(slope * 3, -1, 1) : 0;
   view.vy = air ? clamp(((_p2.y - _p.y) / 6) * _p.speed - terrain.baseYSlope(s) * _p.speed, -30, 30) : 0;
+  // Flight: the game's flight state, so the rider camera is the game's flight camera (look-down
+  // off the lip, the dive, the canyon yaw) and the suit lies along the path, as in a real run
+  view.fl = flightStateAt(s);
+  view.wingBank = view.fl ? view.steerSmooth : 0;
   // Boss jumps: the windup gauge (camera reveal) and the boss flight (chase camera, show moments)
   view.bossAir = null;
   view.bossGauge = null;
@@ -364,7 +403,11 @@ function setCam(mode) {
     free.pitch = Math.asin(clamp(d.y, -0.99, 0.99));
   }
   if (ORBIT_PRESETS[mode]) Object.assign(orbit, ORBIT_PRESETS[mode]);
-  if (mode === 'rider') chase.snap(view, rider ? rider.root.position : focusPoint(new THREE.Vector3()));
+  if (gameFraming !== (mode === 'rider')) {
+    gameFraming = mode === 'rider';
+    applyViewOffset();
+  }
+  if (mode === 'rider') snapRiderCam(rider ? rider.root.position : focusPoint(new THREE.Vector3()));
   state.cam = mode;
   camInit = false;
   document.body.dataset.cam = mode;
@@ -941,7 +984,7 @@ function frame(now) {
   if (cutCamera) {
     cutCamera = false;
     camInit = false;
-    if (state.cam === 'rider') chase.snap(view, rider ? rider.root.position : focusPoint(_f));
+    if (state.cam === 'rider') snapRiderCam(rider ? rider.root.position : focusPoint(_f));
   }
   updateCamera(dt);
 
@@ -1009,7 +1052,7 @@ async function main() {
   }
   fillJumpMenu();
   requestAnimationFrame(frame);
-  window.__preview = { state, setS, setCam, setLap, camera, line: () => line, markers: () => markers, terrain: () => terrain, overlays: () => overlays, world: () => world };
+  window.__preview = { state, setS, setCam, setLap, camera, line: () => line, markers: () => markers, terrain: () => terrain, overlays: () => overlays, world: () => world, chase, view, rider: () => rider };
   // boss jump markers arrive from PR #11 (bundled once it merges)
   const boss = await loadBossJumps();
   bossDoc = boss.doc;
