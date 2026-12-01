@@ -380,8 +380,8 @@ Added beside the existing flight tests (`tests/flight-*.test.mjs`).
 | V10 | Balance: the existing `bots` and `balance` tests pass with drafting on |
 | V11 | Fever: three perfect swoops in a row start it, a missed one ends the count, and momentum never passes its cap |
 | V12 | Models: every file in `art/flight/` builds, loads in the game, is under its triangle budget and has its base below ground level |
-| V14 | Penalties: against the same pilot flying clean, one scrape costs 0.2 to 0.5 s and one hit costs 1 to 2 s by touchdown. A pilot who takes every risk and makes them all beats a pilot who takes none, and a pilot who takes every risk and hits two obstacles loses to both |
-| V13 | Look sheets: the four views and two game frames exist for every piece. The person's yes is recorded beside each. This one is not automatic |
+| V13 | Penalties: against the same pilot flying clean, one scrape costs 0.2 to 0.5 s and one hit costs 1 to 2 s by touchdown. A pilot who takes every risk and makes them all beats a pilot who takes none, and a pilot who takes every risk and hits two obstacles loses to both |
+| V14 | Look sheets: the four views and two game frames exist for every piece. The person's yes is recorded beside each. This one is not automatic |
 
 ## 9. Audit
 
@@ -459,7 +459,7 @@ Three links in the draft also pointed at the wrong address. Fixed.
 21. **Mistakes now cost speed.** The plan said the worst that happens is a scrape. Checking the
     code showed how light that is today: a fifth of your momentum, a little boost, and never
     below normal speed. The person asked for high risk, high reward. Scrapes and hits now have
-    prices (section 4), and test V14 checks that taking risks and failing is worse than playing
+    prices (section 4), and test V13 checks that taking risks and failing is worse than playing
     safe.
 
 ### What could not be confirmed
