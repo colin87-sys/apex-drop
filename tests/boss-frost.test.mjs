@@ -82,7 +82,7 @@ test('boss-frost: scenery builds headless, BIG FROST at BREACH and THE GIANT\'S 
         if (o.name === 'big-frost') frosts++;
         if (o.isMesh && (o.material === sc.mats.tape || o.material === sc.mats.tapeWhite)) tape++;
       });
-      if (b.n === 1) assert.equal(frosts, 0, '#1 no preview of BIG FROST');
+      if (b.n === 1 || b.n === 5) assert.equal(frosts, 0, `#${b.n} no BIG FROST (the shark is BREACH's only landmark)`);
       else assert.ok(frosts >= 1, `#${b.n} BIG FROST is there`);
       assert.equal(tape, 0, `#${b.n} no red and white tape`);
       const s = BossScenery.count(g);
@@ -90,12 +90,6 @@ test('boss-frost: scenery builds headless, BIG FROST at BREACH and THE GIANT\'S 
       assert.ok(s.triangles <= 60000, `#${b.n} triangles ${s.triangles}`);
     }
   }
-  // BREACH: BIG FROST is the height gauge in the lake, beside the line with clear air
-  const gz = built[5].g.userData.gauge;
-  const gap = built[5].b.gap;
-  assert.ok(gz.x > gap.floor0 && gz.x < gap.floor1, `gauge stands in the lake (x ${gz.x})`);
-  assert.ok(gz.H > 60 && gz.H < 110, `gauge height ${gz.H.toFixed(0)}`);
-  assert.ok(Math.abs(gz.u) - 0.33 * gz.H >= 12, 'at least 12 m of clear air to the line');
   // THE GIANT'S BOARD: he stands centred on the line, arms up, the board over his head. His forearms stand outside the riding width, so you can always steer clear.
   const fz = built[9].g.userData.frost;
   assert.ok(Math.abs(fz.u) < 0.5, `centred on the line (u ${fz.u})`);

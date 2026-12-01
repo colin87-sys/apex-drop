@@ -21,7 +21,7 @@ import { PUFF, SUMMIT, lavaSpire, summitTier } from '../summit.js';
 export const ERUPTION_PEAK = { ahead: 700, side: 140, rimOverApex: 70, squash: 0.35 };
 
 /** The cinder cone (m): half-width of the crater across the course, how far the side rim rises over the line between the near and far rims, and the flank slope at the rim (rise over run). */
-export const CONE = { Rw: 92, sideRise: 6, flankSlope: 0.67, corridor: 17.5, blend: 8 };
+export const CONE = { Rw: 92, sideRise: 26, flankSlope: 0.67, corridor: 17.5, blend: 8 };
 
 /** The fountain's loop (s): rise, hold, fall, period; it peaks at rise + hold / 2. */
 const FOUNT = { rise: 0.5, hold: 0.7, fall: 0.9, period: 4.2 };
@@ -270,9 +270,9 @@ export default function volcano(g, b, L) {
 
 /**
  * The cinder cone: a round crater whose near rim is the lip and whose far rim is the start of the
- * landing (the gap's far edge). The rim runs level round both sides, never more than CONE.sideRise
- * (plus a little jag) over the straight line between the near and far rims, so the sky is open on
- * both sides of the flight. The outer flanks fall at about 34 degrees at the rim and flatten into
+ * landing (the gap's far edge). The rim rises CONE.sideRise (plus a little jag) over the straight
+ * line between the near and far rims on both sides, so from the run-in it reads as a crater with
+ * a notch you ride up into, and in the air you fly out between its walls. Its edge glows. The outer flanks fall at about 34 degrees at the rim and flatten into
  * the ground, the same concave profile as the riding flank, which they meet at the track's edge.
  * One mesh, its own draw (the glow attribute).
  */
@@ -331,14 +331,14 @@ function cinderCone(g, b, K) {
         const bottom = gy + 0.3;
         y = bottom + (ry - bottom) * k ** 1.5;
         c.copy(hot).lerp(basalt, sm(0, 0.7, k));
-        gl = 0.55 * (1 - sm(0, 0.55, k)) + 0.12 * sm(0.92, 1, k);
+        gl = 0.55 * (1 - sm(0, 0.55, k)) + 0.4 * sm(0.9, 1, k); // lava below, a hot glowing rim
       } else {
         // outer flank: concave, like the riding flank, flattening into the ground
         const d = (rho - 1) * R;
         const q = Math.min(1, d / Lf);
         y = d >= Lf ? gy - 1.5 : gy + (ry - gy) * (1 - q) ** 2;
         c.copy(ashDark).lerp(ash, sm(0, 0.5, q));
-        gl = 0.1 * (1 - sm(0, 0.12, q));
+        gl = 0.3 * (1 - sm(0, 0.06, q)) + 0.06 * (1 - sm(0, 0.4, q));
       }
       // the track: under the riding flank on the near side, under the landing on the far side
       const aw = Math.abs(w);
