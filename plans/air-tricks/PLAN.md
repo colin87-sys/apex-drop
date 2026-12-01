@@ -555,12 +555,38 @@ A first playable version is on this branch so the rules can be felt on a phone b
   When a wingsuit the game deployed (chasm deploy or auto-chute) touches down, the rider's own gear comes back.
 - Boost: on touch, whichever finger moves is the stick; a boost finger held through takeoff keeps boosting but
   isn't a grab (a new finger in the air grabs).
+- Hold on touch means the thumb is on the glass. Thumbs relax back toward the anchor mid-spin; that drift used to
+  read as letting go (about 45 px back from the furthest point stopped the count). Now a touch trick keeps counting
+  while the steering thumb is down and isn't pushed clearly the other way (past the commit ring); lifting finishes
+  it. Keys and sticks still hold by pushing. A resting boost finger that shifts a little can't take the stick while
+  the thumb is pushed (that swap also dropped the hold). `touch-playtest.mjs . hold` covers both.
+- Letting go keeps the player's count (`releaseCarry` is off, by request: "if they let go early, so be it"). The
+  last unit after letting go stretches instead (`stretchFinish`): it eases down from full speed over `finishDecel`
+  and may turn as slowly as `finishMin` (0.45) of the full rate, aiming to be spotted `finishLead` before touchdown.
+  An early release on a big kicker still hangs a while, by design. `releaseCarry` on adds units instead.
+- Touching down mid-spin finishes it forwards (switch landing) when 2/3 of the unit or less was left
+  (`landCarryFrac`); just past a boundary it settles back. Never turned back against the spin.
+- Long airs (boss jumps): the hard limits are 2520 board and ski, 1440 bike, 4 flips (ordinary kickers are capped by
+  airtime first). Held into the limit, every unit left is paced across the air (`maxBound`), so it doesn't race to
+  the limit and hang. The cap now follows the refreshed prediction, not the count allowed at commit. On the boss
+  branch, touchdown was predicted with normal gravity (about 2.5 s for a 4.6 to 7 s air), which also capped the
+  count early: `_predictAirTerrain` must use `bossAir.g` and re-predict after `_launchBoss` (handed to that branch).
+- Jump is a deliberate up flick (air v2): at least 34 px up inside 150 ms and steeper than 1.2 : 1, besides the old
+  36 px from the anchor. A thumb drifting up while it steers, and sideways or diagonal drags, no longer jump; in the
+  air a sideways flick-and-drag spins and a diagonal one is an off-axis spin (down: cork, up: rodeo / misty).
+  `tests/touchGestures.test.mjs`; `touch-playtest.mjs . gest`.
+- Bike corks (MTB slopestyle names): a diagonal flick-and-drag on the bike upgrades the spin too. Down: CORK 360
+  (leans about 80 degrees, not upside down), CORK 720 (past 110, one inversion). Up: FLAT 360, the bike laid flat
+  (tilted the other way, 65 degrees, no inversion). Off-axis spins with no inversion score x1.3
+  (`offAxisStyleMul`). Test A23.
+- Touchdown blend (renderer): whatever rotation is left at touchdown (a landing a little short, the switch revert,
+  the slope) turns into the ground pose over 0.24 s instead of snapping.
 - Small airs are forgiving: flips need 1.15 s of predicted air (medium kickers and up), so a stray up or down push
   on an ollie, bump or roller does nothing and the rider lands level.
 - Renderer: one quaternion about the rider's middle; compact pose while rotating and open-up pose once spotted (visible
   on the toy riders; the modular riders are rigid meshes). A live count under the rider (`360`, `540 MAX`) and the
   grade after landing; audio tick per unit, a spot chime, and a perfect sting.
-- Tests: `tests/airTrick.test.mjs` (16). `plans/air-tricks/proto/touch-playtest.mjs` drives the real touch
+- Tests: `tests/airTrick.test.mjs` (23). `plans/air-tricks/proto/touch-playtest.mjs` drives the real touch
   controller and sim on real kickers with a fake clock. The bots legacy hash test confirms `?air=1` is unchanged.
 
 **Not in the trial yet:** tuck / open-up shaping, Pro mode, bike set-trick clips, wingsuit barrel rolls, lip carry,
@@ -569,3 +595,10 @@ pose), pre-commit on the run-in.
 
 **Deviation:** a grab still held at touchdown blocks PERFECT instead of forcing SKETCHY, because on `main` the second
 finger is also Nitro on the ground (PR #6 changes that).
+
+**Bike grabs during a spin or flip.** The whip, tailwhip and tabletop clips swing the bike frame away from the rider
+(the tailwhip hold loops the frame between about 36° and 162° with the fork counter-rotating). Layered on a v2
+rotation that turned the frame edge-on to the camera while the front wheel stayed face-on, so a wheel vanished
+behind the rider. A bike that is rotating now only takes the rider-only grabs (superman for a left push, no-hander
+otherwise), and a frame grab held from takeoff is swapped to one when the rotation starts (`pickGrab` `rotating`,
+`isFrameGrab`; the animator restarts the clip when the grab id changes). Straight airs keep all five grabs. Test A24.
