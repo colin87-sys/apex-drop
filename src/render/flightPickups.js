@@ -11,7 +11,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // The flight's built obstacles (art/flight/*-build.py, VARIETY.md section 5). Each model has a
 // 'Body' and a 'Trim' mesh; the trim is the lit edge, tinted per state here.
 const modelCache = new Map();
-export const FLIGHT_MODEL_R = { arch: 5.5 }; // the radius each model was built at
+export const FLIGHT_MODEL_R = { arch: 7 }; // the radius each model was built at
 const BRIDGE_SPAN = 40; // the bridge model's span between its posts (art/flight/bridge-build.py)
 export function loadFlightModel(name) {
   if (!modelCache.has(name)) {
@@ -90,7 +90,7 @@ export class FlightPickups {
       this.bridgeModel = m;
       if (m && this.sched) this._buildArchObjs();
     });
-    loadFlightModel('arch-stone').then((m) => {
+    loadFlightModel('arch-ring').then((m) => {
       this.archModel = m;
       if (m && this.sched) this._buildArchObjs();
     });
@@ -172,9 +172,12 @@ export class FlightPickups {
         trims.push(m.material);
       });
       const w = this.pos[i];
-      const k = this.sched[i].r / FLIGHT_MODEL_R.arch;
+      const p = this.sched[i];
+      const k = p.r / FLIGHT_MODEL_R.arch;
       o.position.set(w.x, w.y, w.z);
-      o.rotation.set(w.pitch, 0, 0);
+      // a wall arch lies on its side, standing out of that wall (+u is +x: its feet on the wall,
+      // the opening toward the canyon)
+      o.rotation.set(w.pitch, 0, p.side ? (p.side * Math.PI) / 2 : 0);
       o.scale.setScalar(k);
       o.name = 'flightArchModel';
       o.userData.trims = trims;
@@ -285,7 +288,7 @@ export class FlightPickups {
       let sc = p.r;
       const f = this.flash[i];
       if (this.state[i] === 1) sc = f < 0.25 ? p.r * (1 + 1.6 * f) : 0;
-      _e.set(w.pitch, 0, 0);
+      _e.set(w.pitch, 0, p.side ? (p.side * Math.PI) / 2 : 0);
       _q.setFromEuler(_e);
       _p.set(w.x, w.y, w.z);
       if (sc <= 0) _m.compose(_p, _q, ZERO);

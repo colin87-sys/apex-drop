@@ -60,7 +60,7 @@ const _cor = { uc: 0, w: 0 };
 function ringPilot(skim) {
   const DELAY = 9; // ticks (150 ms)
   const queue = [];
-  let steer = 0, pitch = 0;
+  let steer = 0, pitch = 0, prevU = null, hug = false;
   const rate = 6 / 60;
   return (g) => {
     const fl = g.fl;
@@ -77,14 +77,30 @@ function ringPilot(skim) {
       // (a person looks down the canyon, not at a ring around the next bend)
       const x = g.s - fl.b0;
       let tu = null;
-      if (p && p.x - x < g.speed * 1.0) tu = p.u;
+      // (a wall arch's centre is in the rock: aim just inside its rim, well off the wall)
+      // (a wall arch: hold its line off that wall, following the canyon round to it, as a person
+      // hugs a wall)
+      hug = false;
+      if (p && p.side && p.x - x < g.speed * 1.6) {
+        hug = true;
+        const rel = p.u - flightCorridor(p.x, fl.lap, _cor).uc - p.side * (p.r - 2.5);
+        // (easing out to it over the run-up, not lunging for the wall)
+        const ease = Math.min(1, 1.3 - (p.x - x) / (g.speed * 1.6));
+        tu = flightCorridor(Math.min(p.x, x + g.speed * 0.35), fl.lap, _cor).uc + rel * ease;
+      } else if (p && p.x - x < g.speed * 1.0) tu = p.u;
       else tu = flightCorridor(x + g.speed * 0.35, fl.lap, _cor).uc;
+      // (and never into the wall beside you on the way: a person steers round the bend)
+      flightCorridor(x + g.speed * 0.15, fl.lap, _cor);
+      tu = Math.max(_cor.uc - _cor.w + 2.5, Math.min(_cor.uc + _cor.w - 2.5, tu));
       if (p || tu !== null) {
+        // (hugging a wall a person eases off as the gap closes: damped by the sideways speed)
+        const vu = prevU === null ? 0 : (g.u - prevU) * 60;
         want.steer = Math.max(-1, Math.min(1, (tu - g.u) * 0.35));
         // (a bridge is flown under: dive for it, as for an arch)
         if (p) want.pitch = skim && p.kind === 'shard' ? -1 : Math.max(-1, Math.min(1, ((p.kind === 'bridge' ? p.off - 6 : p.off) - fl.off) * 0.35));
       }
     }
+    prevU = g.u;
     queue.push(want);
     const d = queue.length > DELAY ? queue.shift() : { steer: 0, pitch: 0 };
     steer += Math.max(-rate, Math.min(rate, d.steer - steer));

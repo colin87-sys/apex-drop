@@ -22,7 +22,8 @@ test('T5b canyon: the walls never ask more than 60% of the suit\'s sideways spee
     }
     for (const p of flightSchedule(lap)) {
       flightCorridor(p.x, lap, c0);
-      assert.ok(Math.abs(p.u - c0.uc) + (p.r || 0) * 0 <= c0.w - 3, `lap ${lap} ${p.kind} at ${p.x.toFixed(0)}: ${Math.abs(p.u - c0.uc).toFixed(1)} m off centre in ${c0.w.toFixed(1)}`);
+      // (a wall arch stands in the wall: its opening reaches r back into the canyon)
+      assert.ok(Math.abs(p.u - c0.uc) - (p.side ? p.r : 0) <= c0.w - 3, `lap ${lap} ${p.kind} at ${p.x.toFixed(0)}: ${Math.abs(p.u - c0.uc).toFixed(1)} m off centre in ${c0.w.toFixed(1)}`);
     }
   }
 });
@@ -38,11 +39,16 @@ test('T5 reach: every consecutive pair is reachable at 1.15 x the authored pace'
       const a = Q[i - 1], b = Q[i];
       const dt = (tOf(b.x) - tOf(a.x)) / 1.15;
       // sideways is measured from the canyon's centre: following the canyon itself is checked below
-      const rel = (p) => p.u - flightCorridor(p.x, lap, {}).uc;
+      // (a wall arch is reached just inside its rim: r - 1 m off the wall)
+      const rel = (p) => p.u - flightCorridor(p.x, lap, {}).uc - (p.side ? p.side * (p.r - 1) : 0);
       // an arch stands on the surface: the height to reach is just under its top, not its foot
       // a bridge is flown under: the height to reach is under its pennants
-      const reach = (p) => (p.kind === 'arch' ? p.off + p.r - 1 : p.kind === 'bridge' ? p.off - 1.5 : p.off);
-      const du = Math.abs(rel(b) - rel(a)), dh = Math.abs(reach(b) - reach(a));
+      const reach = (p) => (p.kind === 'arch' && !p.side ? p.off + p.r - 1 : p.kind === 'bridge' ? p.off - 1.5 : p.off);
+      // a wall arch's opening is upright in the wall: any height within it, 1.5 m inside the rim
+      const span = (p) => (p.side ? [p.off - p.r + 1.5, p.off + p.r - 1.5] : [reach(p), reach(p)]);
+      const [a0, a1] = span(a), [b0, b1] = span(b);
+      // (a bridge spans the canyon: flown under anywhere across it)
+      const du = a.kind === 'bridge' || b.kind === 'bridge' ? 0 : Math.abs(rel(b) - rel(a)), dh = Math.max(0, b0 - a1, a0 - b1);
       const tag = `lap ${lap} #${i} ${a.kind}->${b.kind} at ${b.x.toFixed(0)}`;
       assert.ok(!(du > 0.01 && dh > 0.01), `${tag}: two axes change`);
       const allowed = dt <= 0.55 ? (4 * dt) / 0.55 : 4 + ((dt - 0.55) * 2) / 0.2;

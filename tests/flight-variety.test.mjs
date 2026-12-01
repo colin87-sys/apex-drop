@@ -11,7 +11,8 @@ const P0 = flightSchedule(0);
 const BRIDGE = P0.find((p) => p.kind === 'bridge');
 const touchT = (r) => r.ev.find((e) => e.type === 'flightTouchdown').f * TICK;
 
-/** RING_LINE, but at each arch and the bridge hold `act` (pitch) from 1 s out until past it. */
+/** RING_LINE, but at each floor arch and the bridge hold `act` (pitch) from 1 s out until past it
+ * (a wall arch is taken by steering out to its wall: RING_LINE does that). */
 function obstaclePilot(act) {
   const base = PILOTS.RING_LINE();
   return (g, f) => {
@@ -19,7 +20,7 @@ function obstaclePilot(act) {
     const fl = g.fl;
     if (!fl || fl.phase !== 'wing') return i;
     const x = g.s - fl.b0;
-    const p = P0.find((q) => (q.kind === 'arch' || q.kind === 'bridge') && q.x - x < g.speed * 1.0 && q.x - x > -2);
+    const p = P0.find((q) => ((q.kind === 'arch' && !q.side) || q.kind === 'bridge') && q.x - x < g.speed * 1.0 && q.x - x > -2);
     if (p) i.pitch = act;
     return i;
   };
@@ -56,7 +57,7 @@ test('V8 bridge: under pays, over pays nothing, no input takes one hit and comes
   assert.ok(after.length && after.every((k) => k.speed > 0.4 * 80), 'never stopped');
 });
 
-test('V7 one held input clears each gate: full dive under every arch and the bridge, full climb over the bridge', () => {
+test('V7 one held input clears each gate: full dive under every floor arch and the bridge, full climb over the bridge', () => {
   const dive = flyFlight({ pilot: obstaclePilot(-1) });
   const arches = P0.filter((p) => p.kind === 'arch').map((p) => p.i);
   const got = new Set(dive.ev.filter((e) => e.type === 'ringPass').map((e) => e.i));
@@ -87,8 +88,8 @@ test('V13 penalties: a scrape costs 0.2-0.5 s, a hit 1-2 s; risks made beat none
   assert.ok(failed > safe, `risks failed ${failed.toFixed(2)} s vs none taken ${safe.toFixed(2)} s`);
 });
 
-test('V12 models: the arch and the bridge are built, under budget, with a lit trim mesh', () => {
-  for (const [name, budget] of [['arch-stone', 3000], ['bridge-rope', 6000]]) {
+test('V12 models: the half ring and the bridge are built, under budget, with a lit trim mesh', () => {
+  for (const [name, budget] of [['arch-ring', 3000], ['bridge-rope', 6000]]) {
     const f = `public/assets/flight/${name}.glb`;
     assert.ok(existsSync(f), `${f} exists`);
     const b = readFileSync(f);

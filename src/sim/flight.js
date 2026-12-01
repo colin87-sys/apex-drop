@@ -515,9 +515,29 @@ const SCHED = [];
  * (7 m up) instead of a full one. */
 export const FLIGHT_ARCH_R = 7;
 
+/** A wall arch (round 3, the person: "placed on the mountain slopes on the side"): a half ring of
+ * radius r standing out of the canyon wall, its centre `wall` m from the wall (negative: just in
+ * front of it) and `off` m off the flight line, so you take it by flying out to that wall. */
+export const FLIGHT_WALL_ARCH = { wall: -0.5, off: 0, r: 9 };
+
 /** The bridge (VARIETY.md section 4): where it stands (fraction of the slipstream) and its deck's
  * height band over the canyon floor: underside (with its pennants) to the top of the hand ropes. */
 export const FLIGHT_BRIDGE = { at: 0.22, under: 5.8, hang: 0.9, top: 7.6 };
+
+/**
+ * What each lap's flight holds (VARIETY.md section 3: laps 2 and 3 are not lap 1 with more of it).
+ * diveU: the three dive rings' sideways offsets; faceArch(cycle): which face cycles end in an arch
+ * instead of a ring ('F': standing on the floor, get low); walls: half rings leaning out of a
+ * canyon wall (side -1 left, 1 right) at a fraction of the slipstream, on the side the canyon
+ * swings toward (get over to that wall); bridges: where (fraction of the slipstream) and how low (underside over the
+ * floor, m). Lap 1 learns them; lap 2 swings the dive, leads the face with arches and has two
+ * bridges, the second lower; lap 3 arches every face cycle and drops a bridge into the last chain.
+ */
+export const FLIGHT_LAPS = [
+  { diveU: [0, 0, 0], faceArch: (c) => [null, 'F', null, 'F', null][c] || null, walls: [{ at: 0.5, side: 1 }], bridges: [{ at: FLIGHT_BRIDGE.at, under: FLIGHT_BRIDGE.under }] },
+  { diveU: [-8, 8, 0], faceArch: (c) => ['F', null, 'F', null, 'F'][c] || null, walls: [{ at: 0.5, side: -1 }], bridges: [{ at: FLIGHT_BRIDGE.at, under: FLIGHT_BRIDGE.under }, { at: 0.66, under: 5.0 }] },
+  { diveU: [8, -8, 0], faceArch: (c) => 'F', walls: [{ at: 0.3, side: 1 }, { at: 0.5, side: -1 }], bridges: [{ at: 0.66, under: FLIGHT_BRIDGE.under }] },
+];
 
 /**
  * The flight's pickups for a lap, from the hands-off design timing. Each entry:
@@ -529,8 +549,12 @@ export const FLIGHT_BRIDGE = { at: 0.22, under: 5.8, hang: 0.9, top: 7.6 };
  */
 export function flightSchedule(lap) {
   const L = flightLapIx(lap);
-  if (SCHED[L]) return SCHED[L];
+  // the flight's shape is the same every lap; what is in it is not (round 3: K is the lap's own
+  // schedule, VARIETY.md section 3)
+  const K = Math.max(0, Math.min(2, lap | 0));
+  if (SCHED[K]) return SCHED[K];
   const { F, samples } = flyDesign(L);
+  const V = FLIGHT_LAPS[K];
   const at = (s) => samples.find((z) => z.s >= s) || samples[samples.length - 1];
   const sAtT = (t) => (samples.find((z) => z.t >= t) || samples[samples.length - 1]).s;
   const nAt = (s) => at(s).n; // the line's height off the surface, square to it
@@ -540,20 +564,27 @@ export function flightSchedule(lap) {
   const tDep = at(F.lip + F.autoD).t;
   const tPull = at(F.sPull).t;
   const tSlip = at(F.sSlip).t;
-  // Dive: three big rings, centred
-  for (const d of [1.6, 2.6, 3.6]) add('ring', sAtT(tDep + d), 0, 0, 10, 'dive');
+  // Dive: three big rings (centred on lap 1, then swinging side to side)
+  [1.6, 2.6, 3.6].forEach((d, k) => add('ring', sAtT(tDep + d), V.diveU[k], 0, 10, 'dive'));
   // Face skim: porpoise cycles of 1.5 s (5 shards on the low line, then a ring on the line)
   let t = tDep + 3.6 + 0.45;
   let cycles = 0;
   while (t + 1.25 < tPull - 0.1) {
+    const arch = V.faceArch(cycles);
+    const side = 0; // (face arches stand on the floor: the couloir swings too fast for its walls)
     for (let k = 0; k < 5; k++) {
       const x = sAtT(t + 0.25 + k * 0.17);
-      add('shard', x, 0, Math.max(-4.5, lowOff(x)), 0, 'skim'); // (reach: at most 4.5 m from the ring line)
+      // (reach: at most 4.5 m from the ring line; no trail before a wall arch: the arch leaning
+      // out of the wall is the whole cue, and a trail out to it asks too much sideways too soon)
+      if (!side) add('shard', x, 0, Math.max(-4.5, lowOff(x)), 0, 'skim');
     }
     // every other cycle ends in an ARCH standing on the face (stay low through it) instead of
     // the ring up on the line: a half ring 5.5 m high, so the dive line is the only way through
     const xe = sAtT(t + 1.25);
-    if (cycles % 2 === 1) add('arch', xe, 0, -nAt(xe), FLIGHT_ARCH_R, 'skim');
+    if (arch) {
+      add('arch', xe, 0, side ? FLIGHT_WALL_ARCH.off : -nAt(xe), FLIGHT_ARCH_R, 'skim');
+      out[out.length - 1].side = side;
+    }
     else add('ring', xe, 0, 0, 6.5, 'skim');
     t += 1.5;
     cycles++;
@@ -572,19 +603,40 @@ export function flightSchedule(lap) {
   [0, 4, 8, 12, 8].forEach((u, i) => add('ring', sAtT(tA + i * 0.65), u, 0, 6.5, 'chainA'));
   const tB = tA + 4 * 0.65 + 1.2;
   [8, 4.5, 1, 1, 1].forEach((u, i) => add('ring', sAtT(tB + i * 0.6), u, 0, 6.5, 'chainB'));
+  // WALL ARCHES (round 3, the person: "placed on the mountain slopes on the side"): the rings,
+  // shards and floor arches around them make way: clear before each (up to 1.6 s, by how far out
+  // its line is) to get across to that wall, and 50 m after
+  const wallClear = [];
+  for (const W of V.walls) {
+    const xw = F.sSlip + W.at * (F.sThread - F.sSlip);
+    const cw = flightCorridor(xw, L, {}).w;
+    const reachOut = cw + FLIGHT_WALL_ARCH.wall - (FLIGHT_WALL_ARCH.r - 1); // (its line off the centre)
+    const x0 = sAtT(at(xw).t - Math.max(0.6, 1.6 * Math.min(1, reachOut / 12)));
+    wallClear.push([x0, xw + 50]);
+    for (let i = out.length - 1; i >= 0; i--) {
+      const q = out[i];
+      if ((q.kind === 'ring' || q.kind === 'shard' || (q.kind === 'arch' && !q.side)) && q.x > x0 && q.x < xw + 50) out.splice(i, 1);
+    }
+    const A = { kind: 'arch', x: xw, u: 0, off: FLIGHT_WALL_ARCH.off, r: FLIGHT_WALL_ARCH.r, beat: 'wall', side: W.side };
+    out.push(A);
+  }
   // BRIDGE (round 3): a rope bridge across the canyon, wall to wall. Dive under it (FLY UNDER),
   // climb over it (nothing), or fly into its deck. Rings within 60 m make way; a shard trail on the
   // low line leads under it (the first one of the flight).
-  {
-    const xb = F.sSlip + FLIGHT_BRIDGE.at * (F.sThread - F.sSlip);
+  V.bridges.forEach((B, k) => {
+    const xb = F.sSlip + B.at * (F.sThread - F.sSlip);
     for (let i = out.length - 1; i >= 0; i--) if (out[i].kind === 'ring' && Math.abs(out[i].x - xb) < 60) out.splice(i, 1);
-    const tb = at(xb).t;
-    for (const d of [-0.6, -0.45, -0.3, -0.15]) {
-      const x = sAtT(tb + d);
-      add('shard', x, 0, Math.max(-4.5, lowOff(x)), 0, 'bridge');
+    // (no trail under it straight after a wall arch: you come to it from that wall)
+    if (k === 0 && !out.some((q) => q.beat === 'wall' && q.kind === 'arch' && q.x < xb && q.x > xb - 120)) {
+      const tb = at(xb).t;
+      for (const d of [-0.6, -0.45, -0.3, -0.15]) {
+        const x = sAtT(tb + d);
+        add('shard', x, 0, Math.max(-4.5, lowOff(x)), 0, 'bridge');
+      }
     }
-    add('bridge', xb, 0, FLIGHT_BRIDGE.under - nAt(xb), 0, 'bridge');
-  }
+    const p = { kind: 'bridge', x: xb, u: 0, off: B.under - nAt(xb), r: 0, beat: 'bridge', under: B.under };
+    out.push(p);
+  });
   // The thread: a bullseye 13 m across in the ICE GATE
   add('bull', F.sThread + 20, 0, 0, 6.5, 'thread');
   // The landing gates: three lanes over the runout, one per ground vehicle. Fly through one to
@@ -596,17 +648,24 @@ export function flightSchedule(lap) {
   // Rings within 45 m of a slot arch make way for it.
   for (const f of CANYON.slotAt) {
     const xs = F.sSlip + f * (F.sThread - F.sSlip);
+    if (wallClear.some(([a, b]) => xs > a && xs < b)) continue; // (a wall arch's run-up takes this pinch)
     for (let i = out.length - 1; i >= 0; i--) if (out[i].kind === 'ring' && Math.abs(out[i].x - xs) < 45 + (out[i].x > xs ? 25 : 0)) out.splice(i, 1);
     add('arch', xs, 0, -nAt(xs), FLIGHT_ARCH_R, 'slot');
   }
   // a slot arch keeps the line of the pickup before it (one axis changes at a time: down, not across)
   out.sort((a, b) => a.x - b.x);
   // the ring after a bridge is on the canyon's centre, like the bridge (one axis at a time: up)
-  {
-    const ib = out.findIndex((p) => p.kind === 'bridge');
-    const r = ib < 0 ? null : out.slice(ib + 1).find((p) => p.kind !== 'shard');
+  out.forEach((b, ib) => {
+    if (b.kind !== 'bridge') return;
+    const r = out.slice(ib + 1).find((p) => p.kind !== 'shard');
     if (r && r.kind === 'ring') r.u = 0;
-  }
+  });
+  // the ring after a wall arch keeps its line along that wall (one axis at a time)
+  out.forEach((b, ib) => {
+    if (!b.side || b.beat !== 'wall') return;
+    const r = out.slice(ib + 1).find((p) => p.kind !== 'shard');
+    if (r && r.kind === 'ring') r.wallLine = b;
+  });
   for (let i = 1; i < out.length; i++) {
     if (out[i].beat !== 'slot') continue;
     // take the neighbouring ring nearer the centre, and give the other neighbour the same line
@@ -624,12 +683,23 @@ export function flightSchedule(lap) {
     // (an arch's opening stays inside the canyon: its piers may sink into the walls)
     const lim = p.kind === 'bridge' ? 0 : Math.max(0, cor.w - (p.kind === 'arch' ? p.r + 0.5 : 4));
     if (p.kind === 'bridge') p.w = cor.w; // (its half span: the walls)
+    if (p.wallLine) {
+      // (as far off the canyon's centre as the arch's opening was, 1 m inside its rim)
+      const A = p.wallLine, cA = flightCorridor(A.x, L, {});
+      p.u = cor.uc + (A.u - cA.uc - A.side * (A.r - 1));
+      delete p.wallLine;
+      continue;
+    }
+    if (p.side) {
+      p.u = cor.uc + p.side * (cor.w + FLIGHT_WALL_ARCH.wall); // (its centre in the wall's face)
+      continue;
+    }
     p.u = cor.uc + Math.max(-lim, Math.min(lim, p.u * 0.4));
   }
   out.sort((a, b) => a.x - b.x);
   out.forEach((p, i) => { p.i = i; });
   out.cycles = cycles;
-  SCHED[L] = out;
+  SCHED[K] = out;
   return out;
 }
 
