@@ -29,7 +29,7 @@ import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
-import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
+import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, FLIGHT_SPIRE, FLIGHT_STREAM, FLIGHT_RACE, FLIGHT_CLOSE, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
 import { BIOME_DESIGN, LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
@@ -1416,6 +1416,10 @@ export class ApexGame {
   /** A scrape (wall or ground): momentum down, can go under the pace; boost and flow lost. */
   _flightScrape(fl) {
     fl.scrapes = (fl.scrapes || 0) + 1;
+    if (fl.cc && fl.cc.n > 0) {
+      this.emit('closeCallLost', { n: fl.cc.n });
+      fl.cc.n = 0;
+    }
     this.boost = Math.max(0, this.boost - FLIGHT_PAY.scrapeBoost);
     stepFlow(fl.flow, 'scrape');
     fl.mom = Math.max(FLIGHT_MOM.min, (fl.mom || 0) - FLIGHT_MOM.scrape);
@@ -1429,11 +1433,85 @@ export class ApexGame {
       return;
     }
     fl.hits = (fl.hits || 0) + 1;
+    if (fl.cc && fl.cc.n > 0) {
+      this.emit('closeCallLost', { n: fl.cc.n });
+      fl.cc.n = 0;
+    }
     fl.hitT = 0;
     fl.mom = Math.min(0, fl.mom || 0);
     this.boost = Math.max(0, this.boost - FLIGHT_HIT.boost);
     stepFlow(fl.flow, 'scrape');
     this.emit('flightHit', { kind });
+  }
+
+  /** The close-call chain: one more (a kiss, a fly-under, an arch, a second of skim). */
+  _closeCall(fl, what) {
+    const c = (fl.cc ||= { n: 0, t: 0 });
+    c.n++;
+    c.t = 0;
+    this.emit('closeCall', { n: c.n, what });
+  }
+
+  /** Bank the close-call chain after FLIGHT_CLOSE.bank s with nothing new. */
+  _stepCloseCalls(fl, dt) {
+    const c = fl.cc;
+    if (!c || c.n <= 0) return;
+    c.t += dt;
+    if (c.t >= FLIGHT_CLOSE.bank) {
+      const pts = FLIGHT_CLOSE.pts * c.n * c.n;
+      this._addComboPoints(pts, `CLOSE CALLS x${c.n}`, 1, 'sky');
+      this.emit('closeCallBank', { n: c.n, pts });
+      fl.ccBanked = (fl.ccBanked || 0) + c.n;
+      c.n = 0;
+    }
+  }
+
+  /** RACE: the nearest bot in the flight drops in ahead of you on the low line. */
+  _flightRaceStart(fl) {
+    let best = null;
+    for (const r of this.rivals || []) {
+      if (r.isHuman || !r.fl) continue;
+      if (!best || Math.abs(r.s - this.s) < Math.abs(best.s - this.s)) best = r;
+    }
+    fl.race = { r: best, draftT: 0, passed: false };
+    if (!best) return;
+    best.s = this.s + FLIGHT_RACE.lead;
+    best.fl.lastS = best.s;
+    best.fl.race = true;
+    best.fl.slot = FLIGHT_RACE.slot;
+    best.fl.u = 0;
+    best.u = this.u + 2;
+    best.speed = this.speed * FLIGHT_RACE.pace;
+    this.emit('raceStart', { id: best.id, name: best.name });
+  }
+
+  /** RACE: draft behind the rival (momentum), pass it (OVERTAKE). */
+  _stepFlightRace(fl, dt) {
+    const R = fl.race;
+    if (!R || !R.r || R.passed) return;
+    const r = R.r;
+    if (!r.fl) return;
+    const ds = r.s - this.s;
+    const du = Math.abs(r.u - this.u);
+    const dh = Math.abs(r.h - this.h);
+    if (ds >= FLIGHT_RACE.draft[0] && ds <= FLIGHT_RACE.draft[1] && du <= FLIGHT_RACE.du && dh <= FLIGHT_RACE.dh) {
+      if (R.draftT === 0) this.emit('draft', { id: r.id });
+      R.draftT += dt;
+      fl.drafting = true;
+      fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + FLIGHT_RACE.draftMom * dt);
+    } else {
+      fl.drafting = false;
+    }
+    if (ds < 0) {
+      R.passed = true;
+      fl.drafting = false;
+      r.fl.race = false;
+      const pay = FLIGHT_RACE.overtake;
+      fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + pay.mom);
+      this._addComboPoints(pay.pts, `OVERTAKE ${r.name || ''}`.trim(), 1, 'sky');
+      this._addBoost(pay.boost);
+      this.emit('overtake', { id: r.id, flight: true });
+    }
   }
 
   /** Forward speed in the flight: eases to the authored pace (x5% boost in the slipstream). */
@@ -1549,7 +1627,12 @@ export class ApexGame {
     }
 
     // Pickups and flow (from the deploy)
-    if (fl.phase === 'wing') this._flightPickups(fl, local, ds, line, lineN, dt);
+    if (fl.phase === 'wing') {
+      fl.inStream = false;
+      this._flightPickups(fl, local, ds, line, lineN, dt);
+      this._stepFlightRace(fl, dt);
+      this._stepCloseCalls(fl, dt);
+    }
     // The flare: the last second before touchdown, a tap (or pulling up hard) flares the suit
     if (fl.phase === 'wing') {
       const tTouch = (fl.touchS - this.s) / Math.max(1, this.speed);
@@ -1574,8 +1657,13 @@ export class ApexGame {
       this.proximityHeat = Math.min(4, 1 + Math.floor(this.proximityT / 1.2));
       this.comboPts += Math.round(SCORING.proximityPerSec * this.proximityHeat * dt);
       this.comboClock = PHYSICS.comboWindow;
+      // (each whole second of skim is one more close call)
+      fl.skimRun = (fl.skimRun || 0) + dt;
+      if (Math.floor(fl.skimRun) !== Math.floor(fl.skimRun - dt)) this._closeCall(fl, wallSkim ? 'WALL SKIM' : 'SKIM');
+      else if (fl.cc) fl.cc.t = 0; // (skimming is not clean air: the chain does not bank yet)
       if (Math.floor(this.proximityT * 2) !== Math.floor((this.proximityT - dt) * 2)) this.emit('proximity', { h: wallSkim ? fl.wallD : dn, heat: this.proximityHeat, wall: wallSkim, flight: true });
     } else {
+      fl.skimRun = 0;
       this.proximityActive = false;
       this.proximityT = Math.max(0, this.proximityT - dt * 2);
       this.proximityHeat = Math.max(1, 1 + Math.floor(this.proximityT / 1.2));
@@ -1710,6 +1798,57 @@ export class ApexGame {
         }
         continue;
       }
+      if (p.kind === 'race') {
+        if (local >= p.x) { got[i] = 1; this._flightRaceStart(fl); }
+        continue;
+      }
+      if (p.kind === 'stream') {
+        // STREAM: momentum every half second inside (it follows the canyon's centre)
+        if (local > p.x + p.len) { got[i] = fl.streamT > 0 ? 1 : 2; fl.streamT = 0; fl.streamPaid = 0; continue; }
+        if (local < p.x) continue;
+        const uc = flightCorridor(local, fl.lap, this._flCor2 || (this._flCor2 = { uc: 0, w: 0 })).uc;
+        if (Math.hypot(this.u - uc, fl.off - p.off) <= p.r) {
+          fl.streamT = (fl.streamT || 0) + dt;
+          fl.inStream = true;
+          const n = Math.floor(fl.streamT / FLIGHT_STREAM.every);
+          if (n > (fl.streamPaid || 0)) {
+            fl.streamPaid = n;
+            fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + FLIGHT_STREAM.mom);
+            this._addComboPoints(FLIGHT_STREAM.pts, n > 1 ? `IN THE STREAM x${n}` : 'IN THE STREAM', 0, 'sky');
+            this._addBoost(FLIGHT_STREAM.boost);
+            this.emit('streamPulse', { i, n });
+          }
+        }
+        continue;
+      }
+      if (p.kind === 'spire') {
+        // KISS: past the spire with the suit within FLIGHT_SPIRE.kiss m of it, not touching
+        if (prevLocal - p.x < 0 && local - p.x >= 0) {
+          const gap = Math.abs(this.u - p.u) - p.r - CANYON.wallClear; // (suit edge to rock)
+          if (gap < 0) {
+            got[i] = 2;
+            fl.kissRun = 0;
+            this._flightHit(fl, 'spire');
+            this.emit('flightMiss', { i, kind: 'spire' });
+          } else if (gap <= FLIGHT_SPIRE.kiss) {
+            got[i] = 1;
+            any = true;
+            fl.kissRun = (fl.kissRun || 0) + 1;
+            const k = 1 + FLIGHT_SPIRE.step * (fl.kissRun - 1);
+            stepFlow(fl.flow, 'ring');
+            fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + FLIGHT_SPIRE.mom * k);
+            this._addComboPoints(Math.round(FLIGHT_SPIRE.pts * k), fl.kissRun > 1 ? `KISS x${fl.kissRun}` : 'KISS!', 1, 'sky');
+            this._addBoost(FLIGHT_SPIRE.boost * k);
+            this._addApex(FLIGHT_SPIRE.apex);
+            this._closeCall(fl, 'KISS');
+            this.emit('ringPass', { flight: true, i, kind: 'spire', gap, run: fl.kissRun, chain: fl.flow.chain, flow: fl.flow.flow });
+          } else {
+            got[i] = 2;
+            fl.kissRun = 0;
+          }
+        }
+        continue;
+      }
       if (p.kind === 'shard') {
         const dx = (local - p.x) * Math.sqrt(1 + gw * gw);
         const d = Math.hypot(dx, this.u - p.u, fl.off - p.off);
@@ -1742,6 +1881,7 @@ export class ApexGame {
             this._addComboPoints(pay.pts, 'FLY UNDER!', 1, 'sky');
             this._addBoost(pay.boost);
             this._addApex(pay.apex);
+            this._closeCall(fl, 'FLY UNDER');
             this.emit('ringPass', { flight: true, i, kind: 'bridge', chain: fl.flow.chain, flow: fl.flow.flow });
           } else if (over) {
             got[i] = 2;
@@ -1769,6 +1909,13 @@ export class ApexGame {
             this._addComboPoints(pay.pts, label, p.kind === 'ring' ? 0 : 1, 'sky');
             this._addBoost(pay.boost);
             this._addApex(pay.apex);
+            if (p.kind === 'arch') this._closeCall(fl, 'ARCH');
+            if (p.kind === 'bull' && fl.race && fl.race.r && fl.race.r.s < this.s) {
+              const pay = FLIGHT_RACE.first;
+              this._addComboPoints(pay.pts, 'FIRST THROUGH!', 1, 'sky');
+              this._addBoost(pay.boost);
+              this.emit('raceFirst', {});
+            }
             this.emit('ringPass', { flight: true, i, kind: p.kind, chain: fl.flow.chain, flow: fl.flow.flow });
           } else {
             got[i] = 2;
@@ -3676,7 +3823,8 @@ export class ApexGame {
     const local0 = prevS - b0;
     const pace = flightPace(local0, lap);
     const rate = prevS < rift.s0 + F.autoD ? FLIGHT_SIM.floatRate : FLIGHT_SIM.wingRate;
-    if (prevS >= rift.s0) r.speed += (pace - r.speed) * Math.min(1, dt * rate);
+    // (the RACE rival flies just under the pace until you pass it)
+    if (prevS >= rift.s0) r.speed += (pace * (r.fl.race ? FLIGHT_RACE.pace : 1) - r.speed) * Math.min(1, dt * rate);
     r.boosting = false;
     r.s = prevS + r.speed * dt;
     const local = r.s - b0;

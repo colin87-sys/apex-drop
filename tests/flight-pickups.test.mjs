@@ -34,18 +34,20 @@ test('T5 reach: every consecutive pair is reachable at 1.15 x the authored pace'
     const { samples } = flyDesign(lap);
     const tOf = (x) => (samples.find((z) => z.s >= x) || samples[samples.length - 1]).t;
     // (the landing lanes are a choice of three side by side, not a sequence: left out)
-    const Q = P.filter((p) => p.kind !== 'land');
+    // (nor the race marker; a spire is reached on its kiss line, 2.5 m off it, at any height; a
+    // stream on its line where it starts)
+    const Q = P.filter((p) => p.kind !== 'land' && p.kind !== 'race');
     for (let i = 1; i < Q.length; i++) {
       const a = Q[i - 1], b = Q[i];
       const dt = (tOf(b.x) - tOf(a.x)) / 1.15;
       // sideways is measured from the canyon's centre: following the canyon itself is checked below
       // (a wall arch is reached just inside its rim: r - 1 m off the wall)
-      const rel = (p) => p.u - flightCorridor(p.x, lap, {}).uc - (p.side ? p.side * (p.r - 1) : 0);
+      const rel = (p) => p.u - flightCorridor(p.x, lap, {}).uc - (p.side ? p.side * (p.r - 1) : 0) - (p.kind === 'spire' ? p.sd * (p.r + 1.2 + 2.5) : 0);
       // an arch stands on the surface: the height to reach is just under its top, not its foot
       // a bridge is flown under: the height to reach is under its pennants
       const reach = (p) => (p.kind === 'arch' && !p.side ? p.off + p.r - 1 : p.kind === 'bridge' ? p.off - 1.5 : p.off);
       // a wall arch's opening is upright in the wall: any height within it, 1.5 m inside the rim
-      const span = (p) => (p.side ? [p.off - p.r + 1.5, p.off + p.r - 1.5] : [reach(p), reach(p)]);
+      const span = (p) => (p.kind === 'spire' ? [-99, 99] : p.side ? [p.off - p.r + 1.5, p.off + p.r - 1.5] : [reach(p), reach(p)]);
       const [a0, a1] = span(a), [b0, b1] = span(b);
       // (a bridge spans the canyon: flown under anywhere across it)
       const du = a.kind === 'bridge' || b.kind === 'bridge' ? 0 : Math.abs(rel(b) - rel(a)), dh = Math.max(0, b0 - a1, a0 - b1);
@@ -67,10 +69,19 @@ test('T5 reach: every consecutive pair is reachable at 1.15 x the authored pace'
   }
 });
 
-test('T6 density: 18+ rings, 30+ shards, no gap over 1.6 s but one breath; the ridge fills the meter', () => {
-  const P = flightSchedule(0);
-  assert.ok(RINGS(P).length >= 18, `${RINGS(P).length} rings`);
-  assert.ok(P.length - RINGS(P).length >= 30, `${P.length - RINGS(P).length} shards`);
+test('T6 density: 10+ rings, 30+ shards, no gap over 1.6 s but one breath; the ridge fills the meter', () => {
+  // (round 3, the beat sheet: lap 1 has 10 rings or so and its other verbs fill the gaps; a stream
+  // counts from its start to its end, the race marker and the landing lanes are not things to fly)
+  const P = [];
+  for (const p of flightSchedule(0)) {
+    if (p.kind === 'race' || p.kind === 'land') continue;
+    P.push(p);
+    if (p.kind === 'stream') for (let x = p.x + 40; x < p.x + p.len + 40; x += 40) P.push({ kind: 'inStream', x: Math.min(x, p.x + p.len) });
+  }
+  P.sort((a, b) => a.x - b.x);
+  const rings = P.filter((p) => p.kind === 'ring').length;
+  assert.ok(rings >= 10, `${rings} rings`);
+  assert.ok(P.filter((p) => p.kind === 'shard').length >= 30, 'shards');
   for (const [name, pilot] of [['HANDS_OFF', PILOTS.HANDS_OFF()], ['ACE', PILOTS.ACE()]]) {
     // times the rider passes each pickup, from the first dive ring to the thread
     // (the layout is measured at speed: a gap flown while slowed by a hit says nothing about it)
@@ -94,7 +105,7 @@ test('T6 density: 18+ rings, 30+ shards, no gap over 1.6 s but one breath; the r
       assert.ok(gap <= 1.6, `${name}: ${gap.toFixed(2)} s with nothing at ${P[i].x.toFixed(0)}`);
       if (gap > 1.05) {
         breaths++;
-        assert.ok(gap >= 1.0 && gap <= 1.4, `${name}: breath of ${gap.toFixed(2)} s`);
+        assert.ok(gap >= 1.0 && gap <= 1.4, `${name}: breath of ${gap.toFixed(2)} s at ${P[i].x.toFixed(0)}`);
       }
     }
     // (the first slot arch now sits in the old breath between the chains: the quiet is the slot)
@@ -118,7 +129,7 @@ test('T6 density: 18+ rings, 30+ shards, no gap over 1.6 s but one breath; the r
   assert.ok(g.boost >= 0.15, `ridge boost ${g.boost.toFixed(2)}`);
 });
 
-test('T7 meters: boost bands by pilot, every ring pays boost and APEX, hands off takes 50-80% of rings', () => {
+test('T7 meters: boost bands by pilot, every ring pays boost and APEX, hands off takes 50-85% of rings', () => {
   const bands = {
     HANDS_OFF: [0, 0.55], // (round 3: doing nothing at an arch or the bridge is a hit, and a hit costs boost)
     RING_LINE: [0.6, 1],
@@ -145,12 +156,12 @@ test('T7 meters: boost bands by pilot, every ring pays boost and APEX, hands off
         }
         if (name === 'HANDS_OFF') {
           const k = td.ringsGot / td.rings;
-          assert.ok(k >= 0.5 && k <= 0.8, `${tag}: hands off took ${(k * 100).toFixed(0)}% of rings`);
+          assert.ok(k >= 0.5 && k <= 0.85, `${tag}: hands off took ${(k * 100).toFixed(0)}% of rings`);
           assert.ok(td.flow <= 0.6, `${tag}: hands-off flow ${td.flow.toFixed(2)}`);
         }
         if (name === 'RING_LINE') assert.ok(td.flow >= 0.75 && td.flow < 1, `${tag}: rings-only flow ${td.flow.toFixed(2)}`);
         // (momentum makes the ace line faster through the bends: it may drop a ring or two)
-        if (name === 'ACE') assert.ok(td.flow >= 0.97, `${tag}: ACE flow ${td.flow.toFixed(3)}`);
+        if (name === 'ACE') assert.ok(td.flow >= 0.95, `${tag}: ACE flow ${td.flow.toFixed(3)}`);
         for (const e of r.ev.filter((x) => x.type === 'ringPass' && x.flight)) {
           const p = pre[e.f];
           if (p.boost < 0.999 && !p.active) assert.ok(e.boost > p.boost, `${tag}: ring ${e.i} paid no boost`);

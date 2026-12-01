@@ -47,6 +47,8 @@ export const PILOTS = {
   RING_LINE: () => ringPilot(false),
   /** Rings plus the skim: dives onto the shard trails, rises through the rings. */
   ACE: () => ringPilot(true),
+  // the ace line, and every spire kissed (VARIETY.md V5: a pilot that does the verb well)
+  KISS: () => ringPilot(true, true),
   /** Holds dive through the face skim, hands off elsewhere. */
   LOW_LINE: () => (g) => {
     const fl = g.fl;
@@ -57,8 +59,8 @@ export const PILOTS = {
 };
 
 const _cor = { uc: 0, w: 0 };
-function ringPilot(skim) {
-  const DELAY = 9; // ticks (150 ms)
+function ringPilot(skim, kiss = false) {
+  const DELAY = kiss ? 3 : 9; // ticks (150 ms; the kiss pilot is a sharp one, 50 ms)
   const queue = [];
   let steer = 0, pitch = 0, prevU = null, hug = false;
   const rate = 6 / 60;
@@ -69,7 +71,11 @@ function ringPilot(skim) {
       let p = null;
       for (let i = fl.pkNext; i < fl.pk.length; i++) {
         if (fl.got[i]) continue;
-        if (!skim && fl.pk[i].kind === 'shard') continue;
+        const k = fl.pk[i].kind;
+        if (k === 'race' || k === 'land') continue;
+        if (!skim && k === 'shard') continue;
+        if (!kiss && k === 'spire') continue; // (spires are optional: only the kiss pilot goes for them)
+        if (k === 'stream' && g.s - fl.b0 > fl.pk[i].x + fl.pk[i].len) continue;
         p = fl.pk[i];
         break;
       }
@@ -87,6 +93,12 @@ function ringPilot(skim) {
         // (easing out to it over the run-up, not lunging for the wall)
         const ease = Math.min(1, 1.3 - (p.x - x) / (g.speed * 1.6));
         tu = flightCorridor(Math.min(p.x, x + g.speed * 0.35), fl.lap, _cor).uc + rel * ease;
+      } else if (p && p.kind === 'spire' && p.x - x < g.speed * 1.0) {
+        // (the kiss line, the suit's edge 2.5 m off the rock, held off the canyon's centre as it bends)
+        const rel = p.u - flightCorridor(p.x, fl.lap, _cor).uc - p.sd * (p.r + 1.2 + 2.5);
+        tu = flightCorridor(Math.min(p.x, x + g.speed * 0.35), fl.lap, _cor).uc + rel;
+      } else if (p && p.kind === 'stream' && p.x - x < g.speed * 1.0) {
+        tu = flightCorridor(x + g.speed * 0.35, fl.lap, _cor).uc; // (its line: the canyon's centre)
       } else if (p && p.x - x < g.speed * 1.0) tu = p.u;
       else tu = flightCorridor(x + g.speed * 0.35, fl.lap, _cor).uc;
       // (and never into the wall beside you on the way: a person steers round the bend)
@@ -97,7 +109,7 @@ function ringPilot(skim) {
         const vu = prevU === null ? 0 : (g.u - prevU) * 60;
         want.steer = Math.max(-1, Math.min(1, (tu - g.u) * 0.35));
         // (a bridge is flown under: dive for it, as for an arch)
-        if (p) want.pitch = skim && p.kind === 'shard' ? -1 : Math.max(-1, Math.min(1, ((p.kind === 'bridge' ? p.off - 6 : p.off) - fl.off) * 0.35));
+        if (p) want.pitch = skim && p.kind === 'shard' ? -1 : Math.max(-1, Math.min(1, ((p.kind === 'bridge' ? p.off - 6 : p.kind === 'spire' ? 0 : p.off) - fl.off) * 0.35));
       }
     }
     prevU = g.u;
