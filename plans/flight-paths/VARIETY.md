@@ -108,9 +108,9 @@ wrote.
 | Gates with a shape, so the question changes | A14, A18, A19 | Low half-circles are built. Add half-circles on the walls. Keep them forgiving because of B5, B6, B7 |
 | Things in the world you can choose to go under | A19 | Bridges, and later a rock overhang |
 | Other riders make it a race | A15 | Drafting and overtakes |
-| Going faster should be the risk you choose | A12, A7, B3 | Reward sits beside danger and is paid in speed |
+| Going faster should be the risk you choose | A12, A7, B3 | Reward sits beside danger and is paid in speed. Getting it wrong is paid in speed too |
 | End on a scored landing, and make the change of vehicle a moment | A3, A16, A17 | Built in round 2: landing lanes and a flare |
-| Never send the player back to the start | B5 | Scrapes, never crashes. This is already true and stays true |
+| Mistakes must cost something, but never the whole run | A7, A12, B3, B5 | A scrape costs speed and a hit costs a lot of it (section 4). Nothing restarts you |
 | Small goals give a reason to fly it differently next time | A6 | Optional: three goals per flight (section 7) |
 
 ## 3. The plan: a flight made of beats
@@ -127,9 +127,10 @@ Rules, each one a test in section 8:
 - Every new verb is flown with steer and pitch. Nothing new to learn with your thumbs.
 - Every verb pays in speed as well as boost, because going faster is the point.
 - The first time a verb appears it is in its easiest form, alone in its beat.
-- Nothing ends the run. The worst that happens is a scrape, as with the canyon walls today.
+- **Mistakes cost speed.** A scrape along a wall costs some. Flying into an obstacle costs a lot.
+  Nothing sends you back to the start, but risk is real, so the reward for it means something.
 - Spires, balloons and streams are optional: a rider following the middle of the canyon passes
-  clear of them, with no reward and no scrape. Arches, bridges and the overhang ask something
+  clear of them, with no reward and no penalty. Arches, bridges and the overhang ask something
   of you, and each is solved by holding one input.
 - Every obstacle is a real object in the world that passes the art bar in section 5.
 
@@ -188,6 +189,26 @@ and safe, and let only the schedule depend on the lap.
 spends it, rings and arches add to it, a scrape takes it, and it tops out at 25% over the
 authored pace. Every payment below adds to momentum. Nothing makes its own speed bonus.
 
+**Scrapes and hits: the price of getting it wrong.** The person's rule: "high risk, high
+reward", so a mistake has to cost. Today it barely does. A wall scrape takes a fifth of your
+momentum and a little boost, and it can never take you below normal speed, so a rider with no
+momentum loses nothing. Change it so momentum can go below zero:
+
+| | What causes it | What it costs | Target |
+|---|---|---|---|
+| **Scrape** | Grazing a canyon wall or the ground | Momentum drops by 0.10 and can go to 10% under normal speed. It repeats every 0.4 s while you keep grinding. The close-call chain not yet banked is lost | About 0.2 to 0.5 s lost against flying it clean |
+| **Hit** | Flying into an obstacle: a spire, a bridge deck, an arch, the overhang's lip, the edge of the rock window or cave | All momentum gone. Speed drops to about 55% for a second and comes back over the next 2.5 s. The chain and some boost are lost. A short tumble: the camera kicks and steering goes soft for 0.4 s | About 1 to 2 s lost against flying it clean |
+
+- You are always carried past the obstacle. You never stop, bounce back or restart.
+- After a hit there are 1.5 s of grace in which another hit only counts as a scrape, so one
+  mistake cannot snowball into three.
+- Rivals pay the same prices.
+- The person offered two forms: lose speed, or be set back about 2 seconds. This plan uses lost
+  speed, sized to cost about the same time, because a set-back is a jump on screen and a slow
+  tumble is something you watch happen while rivals pull away. Switching to a set-back later is
+  a small change if lost speed does not bite enough.
+- The numbers are starting points. The targets in the last column are what the test holds.
+
 **BRIDGE.** From the person's screenshot.
 - A bridge spans the canyon from wall to wall. Its deck, with its rails or ropes, fills the
   height where the normal flight line runs: from about 5.5 m to 8.5 m above the canyon floor.
@@ -195,7 +216,7 @@ authored pace. Every payment below adds to momentum. Nothing makes its own speed
 - Dive under it: FLY UNDER. It pays momentum and boost. Passing within 2 m of the underside or
   of a pier pays a kiss on top.
 - Climb over it: safe, pays nothing.
-- Do nothing: you scrape the deck and are carried under it. Never a crash.
+- Do nothing: you hit the deck, pay for a hit, and are carried under it.
 - It is in view for at least 1.5 s, and the first one has a shard trail leading under it.
 - It stands at least 1.2 s from any arch or pinch.
 - Lap 2 has two, and the second leaves less room underneath. Lap 3 puts one straight into a
@@ -216,7 +237,7 @@ It is open on one side the whole way, so it is never a tube.
   over it.
 - Pass with the suit within 2.5 m of it and not touching: KISS. It pays boost, flow and
   momentum. Each kiss in a row pays a little more.
-- Touch it: a scrape, exactly as a canyon wall does today.
+- Touch it: a hit.
 - Spires stand 5 to 7 m to the side of the canyon centre, alternating sides, at least 0.7 s
   apart, and only where the canyon is at least 12 m wide each side, so never in the two pinches.
 - Lap 1's four spires are 1.0 s apart.
@@ -256,8 +277,9 @@ the part not yet banked is lost. It grows out of the toast the game already show
 (`WALL SKIM x3`), not a new panel.
 
 **Keeping gates fair.** Tight checkpoints with twitchy handling are what reviewers disliked
-(B5, B6, B7). Every arch, wall arch, bridge and overhang is cleared by holding one input, is in
-view for 1.2 s or more, and a touch is a scrape that carries you through.
+(B5, B6, B7), and a real penalty makes fairness matter more. Every arch, wall arch, bridge and
+overhang is cleared by holding one input and is in view for 1.2 s or more. The first time each
+one appears it has a shard trail through it. A hit carries you through, slower.
 
 **LAND.** Round 2 built it: three lanes over the runout choose the vehicle you land on, a tap in
 the last second is the flare, and a PERFECT flare keeps your speed and adds a burst. If it still
@@ -348,16 +370,17 @@ Added beside the existing flight tests (`tests/flight-*.test.mjs`).
 |---|---|
 | V1 | Beat rules on every lap's schedule: no verb twice in a row, no beat over 5 s, rings lead at most 3 of 8 beats, at least 6 verbs, each lap differs from the one before in order and by at least one verb |
 | V2 | Optional things are optional: a pilot that follows the canyon centre and never pitches touches no spire or balloon, on every lap |
-| V3 | Nothing ends the run: extend T9 (200 sloppy runs, no fail states) to every new kind |
+| V3 | Nothing ends the run: extend T9 (200 sloppy runs, no fail states) to every new kind. A hit slows you and never stops, reverses or restarts you |
 | V4 | Reach: extend T5 (every consecutive pair reachable at 1.15 x pace) to every new kind |
 | V5 | Each verb pays skill: a pilot scripted to do the verb well ends its beat with clearly more boost and momentum than the centre pilot |
 | V6 | Streams never lift: inside a stream the rider's height and sideways position change only by the rider's own input |
 | V7 | One held input clears each gate: full dive under every arch and bridge, full climb over every bridge, full left or right through every wall arch |
-| V8 | Bridge: under pays, over pays nothing, no input scrapes once and comes out the far side still flying |
+| V8 | Bridge: under pays, over pays nothing, no input takes one hit and comes out the far side still flying |
 | V9 | Readable: every spire, arch, bridge, overhang and balloon is on screen for at least 1.2 s before it arrives, with the real camera, in both phone orientations |
 | V10 | Balance: the existing `bots` and `balance` tests pass with drafting on |
 | V11 | Fever: three perfect swoops in a row start it, a missed one ends the count, and momentum never passes its cap |
 | V12 | Models: every file in `art/flight/` builds, loads in the game, is under its triangle budget and has its base below ground level |
+| V14 | Penalties: against the same pilot flying clean, one scrape costs 0.2 to 0.5 s and one hit costs 1 to 2 s by touchdown. A pilot who takes every risk and makes them all beats a pilot who takes none, and a pilot who takes every risk and hits two obstacles loses to both |
 | V13 | Look sheets: the four views and two game frames exist for every piece. The person's yes is recorded beside each. This one is not automatic |
 
 ## 9. Audit
@@ -430,6 +453,14 @@ Three links in the draft also pointed at the wrong address. Fixed.
 20. **The split became the bridge.** The draft had a rock fin dividing the lane into high and
     low. A bridge asks the same choice, is what the person asked for, and is something you can
     recognise. The longer version is the lap 3 overhang.
+
+### What changed after the person's note on penalties
+
+21. **Mistakes now cost speed.** The plan said the worst that happens is a scrape. Checking the
+    code showed how light that is today: a fifth of your momentum, a little boost, and never
+    below normal speed. The person asked for high risk, high reward. Scrapes and hits now have
+    prices (section 4), and test V14 checks that taking risks and failing is worse than playing
+    safe.
 
 ### What could not be confirmed
 
