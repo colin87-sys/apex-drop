@@ -945,6 +945,18 @@ function frame(now) {
   const lookS = state.cam === 'rider' ? state.s : state.cam === 'free' ? camS : state.s;
   const back = state.cam === 'side' ? 150 : state.cam === 'drone' ? 110 : state.cam === 'free' ? 60 : 0;
   worldView.s = Math.max(0, lookS - back);
+  // Boss landmarks time their show to the rider's flight (the shark's breach, the fountain):
+  // hand them the rider's state, so they play in the preview as they do in the game
+  // (only when the world streams at the rider: the orbit cameras look from behind it)
+  const atRider = back === 0;
+  worldView.terrain = terrain;
+  worldView.mode = atRider ? view.mode : 'ground';
+  worldView.bossAir = atRider ? view.bossAir : null;
+  worldView.bossGauge = atRider ? view.bossGauge : null;
+  worldView.airT = atRider ? view.airT : 0;
+  worldView.speed = view.speed;
+  worldView.u = view.u;
+  worldView.h = view.h;
   course.update(worldView.s);
   world.update(worldView, dt);
   sceneryCutaway();
