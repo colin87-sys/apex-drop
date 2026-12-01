@@ -6,6 +6,7 @@
 // a rider at each biome's design speed does: rides the centre, lines up on each designed kicker,
 // flies the speed-solved launch exactly like ApexGame._solveKickerVy, and glides the Rift.
 
+import { flightCorridor, flightPace } from '../sim/flight.js';
 import { BIOMES, GRAVITY, TICK, TRACK } from '../sim/constants.js';
 import { BIOME_DESIGN, gradeLanding } from '../sim/grammar.js';
 import { LAP_LENGTH, RIFT_PHASE1 } from '../sim/planner.js';
@@ -77,6 +78,7 @@ export function flyJump(terrain, j, speed) {
  * u (lateral), y (world height of the rider's feet), mode (ground / air / glide), speed and
  * t (seconds since s0 at design speed), plus the designed jumps and their flights.
  */
+const _cor = { uc: 0, w: 0 };
 export function buildRacingLine(terrain, s0, s1, opts = {}) {
   const bossTier = opts.bossTier || 'LEGEND';
   const n = Math.max(2, Math.floor((s1 - s0) / LINE_STEP) + 1);
@@ -137,7 +139,9 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
     }
     for (const r of rifts) {
       const w = smooth((s - (r.s0 - 80)) / 60) * (1 - smooth((s - r.s1) / 60));
-      if (w > 0) uu = uu * (1 - w) + r.uc * w;
+      // the flight: down the canyon's centre (it bends and pinches)
+      const cu = r.flight ? flightCorridor(s - r.biomeS0, r.flight.lap, _cor).uc : 0;
+      if (w > 0) uu = uu * (1 - w) + (r.uc + cu) * w;
     }
     for (const f of taken) {
       const w = smooth((s - (f.s - 45)) / 35) * (1 - smooth((s - (f.sEnd + (f.kind === 'kicker' ? 40 : 10))) / 35));
@@ -299,6 +303,18 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
   // The Rift: the wingsuit glide line RIFT_PHASE1.glide metres above the corridor floor,
   // eased in off the cliff edge and back down to the deck after the Out
   for (const r of rifts) {
+    if (r.flight) {
+      // the flight: the authored flight line, from the lip to touchdown
+      for (let i = 0; i < n; i++) {
+        const s = s0 + i * LINE_STEP;
+        if (s < r.s0 || s > r.s1) continue;
+        const line = terrain.riftLine(s);
+        y[i] = terrain.toDeckWorld(s, u[i], line ? line.h : 0).y;
+        mode[i] = MODE_GLIDE;
+        speed[i] = flightPace(s - r.biomeS0, r.flight.lap);
+      }
+      continue;
+    }
     const G = RIFT_PHASE1.glide;
     for (let i = 0; i < n; i++) {
       const s = s0 + i * LINE_STEP;

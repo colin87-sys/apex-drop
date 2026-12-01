@@ -988,11 +988,19 @@ async function main() {
   timeline.setRange(r0, r1);
   for (const b of document.querySelectorAll('[data-lap]')) b.setAttribute('aria-pressed', String(String(b.dataset.lap) === String(state.lap)));
   state.s = r0;
-  setS(params.s != null ? params.s : r0 + 1);
+  // a flight build with no ?s= opens on the flight, playing (a watch-only theatre of the Edge)
+  let startS = params.s != null ? params.s : r0 + 1;
+  let autoPlay = false;
+  if (params.s == null && FLIGHT_BUILD && state.lap === 1) {
+    const fr = terrain.flightAt(terrain.layout.biomeStart(0, 2) + 10);
+    if (fr) { startS = fr.s0 - 220; autoPlay = true; }
+  }
+  setS(startS);
   poseRider(0.016);
   rider.update(view, 0.016);
   setRate(1, 1);
   setCam(state.cam);
+  if (autoPlay) setPlaying(true);
   if (state.cam === 'free') {
     sampleLine(line, state.s, _p);
     free.pos.set(terrain.centerX(state.s) + _p.u + 18, _p.y + 14, -state.s + 30);
