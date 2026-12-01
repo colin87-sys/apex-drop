@@ -420,6 +420,26 @@ export function flightGround(local, lap, out) {
   return out;
 }
 
+/**
+ * Momentum: speed over the authored pace, 0..max (a multiplier on the pace). Per second: dive
+ * gains per m/s of drop toward the surface, climb spends per m/s of rise (less than a dive
+ * gives), skimming adds, and it always decays. Rings and arches add; a wall scrape takes.
+ */
+export const FLIGHT_MOM = { dive: 0.0045, climb: 0.003, skim: 0.03, decay: 0.012, max: 0.25, ring: 0.008, arch: 0.02, scrape: 0.05 };
+
+/**
+ * The landing: gates over the runout pick the vehicle you land on, then a flare (a tap in the
+ * last second before touchdown) sets how the landing goes. PERFECT keeps all your speed and adds
+ * a burst; GOOD keeps it; no flare is a HARD landing that loses some.
+ */
+export const FLIGHT_LAND = {
+  gateAt: 25, gateR: 5, // metres past the Out, radius
+  promptT: 1.1, // seconds before touchdown the TAP TO FLARE prompt shows
+  perfect: [0.12, 0.55], // seconds before touchdown for a PERFECT flare
+  perfectSpeed: 1.06, perfectBoost: 0.08, hardSpeed: 0.9,
+  gate: { pts: 300, boost: 0.02, apex: 0.02 }, best: { pts: 700, boost: 0.06, apex: 0.05 },
+};
+
 /** Flight constants used by the sim (PLAN 4). */
 export const FLIGHT_SIM = {
   springRate: 6, // critically damped offset spring, per second (PLAN says 5.5: that cannot pass T4, 12 m in 0.9 s leaves 0.55 m)
@@ -504,7 +524,11 @@ export function flightSchedule(lap) {
       const x = sAtT(t + 0.25 + k * 0.17);
       add('shard', x, 0, Math.max(-4.5, lowOff(x)), 0, 'skim'); // (reach: at most 4.5 m from the ring line)
     }
-    add('ring', sAtT(t + 1.25), 0, 0, 6.5, 'skim');
+    // every other cycle ends in an ARCH standing on the face (stay low through it) instead of
+    // the ring up on the line: a half ring 5.5 m high, so the dive line is the only way through
+    const xe = sAtT(t + 1.25);
+    if (cycles % 2 === 1) add('arch', xe, 0, -nAt(xe), 5.5, 'skim');
+    else add('ring', xe, 0, 0, 6.5, 'skim');
     t += 1.5;
     cycles++;
   }
@@ -524,12 +548,35 @@ export function flightSchedule(lap) {
   [8, 4.5, 1, 1, 1].forEach((u, i) => add('ring', sAtT(tB + i * 0.6), u, 0, 6.5, 'chainB'));
   // The thread: a bullseye 13 m across in the ICE GATE
   add('bull', F.sThread + 20, 0, 0, 6.5, 'thread');
+  // The landing gates: three lanes over the runout, one per ground vehicle. Fly through one to
+  // land on it (the next biome's own vehicle is the BEST LINE); none keeps your own gear.
+  for (const [u, veh] of [[-13, 'ski'], [0, 'board'], [13, 'bike']]) {
+    out.push({ kind: 'land', x: F.sOut + FLIGHT_LAND.gateAt, u, off: 0, r: FLIGHT_LAND.gateR, beat: 'land', veh });
+  }
+  // The slots: an arch on the canyon floor in each pinch (the narrowest, lowest point of the run).
+  // Rings within 45 m of a slot arch make way for it.
+  for (const f of CANYON.slotAt) {
+    const xs = F.sSlip + f * (F.sThread - F.sSlip);
+    for (let i = out.length - 1; i >= 0; i--) if (out[i].kind === 'ring' && Math.abs(out[i].x - xs) < 45 + (out[i].x > xs ? 25 : 0)) out.splice(i, 1);
+    add('arch', xs, 0, -nAt(xs), 5.5, 'slot');
+  }
+  // a slot arch keeps the line of the pickup before it (one axis changes at a time: down, not across)
+  out.sort((a, b) => a.x - b.x);
+  for (let i = 1; i < out.length; i++) {
+    if (out[i].beat !== 'slot') continue;
+    // take the neighbouring ring nearer the centre, and give the other neighbour the same line
+    const a = out[i - 1], b = out[i + 1];
+    const u = b && Math.abs(b.u) < Math.abs(a.u) ? b.u : a.u;
+    out[i].u = a.u = u;
+    if (b) b.u = u;
+  }
   // Everything rides the canyon: placed on its centre (the authored offsets shrink to 40% and
   // stay 4 m clear of the walls), so following the rings is following the bends and the slots
   const cor = { uc: 0, w: 0 };
   for (const p of out) {
+    if (p.kind === 'land') continue; // (the lanes keep their spacing: the canyon is open there)
     flightCorridor(p.x, L, cor);
-    const lim = Math.max(0, cor.w - 4);
+    const lim = Math.max(0, cor.w - (p.kind === 'arch' ? 3 : 4)); // (a slot arch may lean on its wall)
     p.u = cor.uc + Math.max(-lim, Math.min(lim, p.u * 0.4));
   }
   out.sort((a, b) => a.x - b.x);
@@ -551,6 +598,7 @@ export const FLOW = {
 
 /** Flight pickup rewards (their own constants: flag-off must not change). */
 export const FLIGHT_PAY = {
+  arch: { pts: 400, boost: 0.03, apex: 0.04 },
   ring: { pts: 250, boost: 0.015, apex: 0.03 },
   gate: { pts: 600, boost: 0.04, apex: 0.05 },
   bull: { pts: 1500, boost: 0.1, apex: 0.1 }, // PLAN: THREADED +0.2 (with the touchdown share it overfilled lazy flights)

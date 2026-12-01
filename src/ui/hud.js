@@ -1386,7 +1386,8 @@ export class ApexHud {
 
   update(game, dt) {
     // flight: the DEPLOY prompt (from 0.8 s after the apex until the suit opens)
-    const showDeploy = !!(game.fl && game.fl.phase === 'float' && game.fl.prompt);
+    const showFlare = !!(game.fl && game.fl.phase === 'wing' && game.fl.flarePrompt && game.fl.flared == null);
+    const showDeploy = !!(game.fl && game.fl.phase === 'float' && game.fl.prompt) || showFlare;
     if (showDeploy || this._deployEl) {
       if (!this._deployEl) {
         const d = document.createElement('div');
@@ -1396,6 +1397,7 @@ export class ApexHud {
         this.layer.appendChild(d);
         this._deployEl = d;
       }
+      if (showDeploy) this._deployEl.textContent = showFlare ? 'TAP TO FLARE' : 'TAP TO DEPLOY';
       this._deployEl.style.opacity = showDeploy ? '1' : '0';
     }
     if (this.el.bossBars) {

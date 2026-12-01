@@ -44,8 +44,15 @@ try {
           const i = sample();
           const fl = g.fl;
           if (fl && fl.phase === 'wing') {
-            const uc = A.flightCorridor(g.s - fl.b0 + g.speed * 0.35, fl.lap, cor).uc;
-            i.steer = Math.max(-1, Math.min(1, (uc - g.u) * 0.35));
+            const x = g.s - fl.b0;
+            let tu = A.flightCorridor(x + g.speed * 0.35, fl.lap, cor).uc;
+            // the next arch within a second: dive under it; the landing lanes: the BEST LINE (ski)
+            let p = null;
+            for (let k = fl.pkNext; k < fl.pk.length; k++) if (!fl.got[k] && fl.pk[k].kind !== 'shard') { p = fl.pk[k]; break; }
+            if (p && p.kind === 'arch' && p.x - x < g.speed * 1.0) i.pitch = -1;
+            if (p && p.kind === 'land') tu = -13;
+            i.steer = Math.max(-1, Math.min(1, (tu - g.u) * 0.35));
+            if (fl.flarePrompt && fl.flared == null && (fl.touchS - g.s) / g.speed < 0.35) i.deployPressed = true;
           }
           return i;
         };

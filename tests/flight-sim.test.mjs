@@ -178,7 +178,8 @@ function noFail(r, t, handsT) {
   const own = r.ownVehicle;
   const back = r.ev.find((e) => e.type === 'vehicleSwap' && e.flight && e.from === 'wing' && Math.abs(e.s - down.s) < 1e-6);
   assert.ok(back, `${t}: a swap back at touchdown`);
-  assert.equal(back.to, own, `${t}: touched down on ${back.to}, rode in on ${own}`);
+  // (or on the vehicle of the landing lane the rider flew through)
+  assert.equal(back.to, down.landVeh || own, `${t}: touched down on ${back.to}, rode in on ${own}, lane ${down.landVeh}`);
   const ft = (T[T.length - 1].f - T[0].f) * TICK;
   if (handsT) assert.ok(ft <= handsT * 1.1, `${t}: flight took ${ft.toFixed(2)} s (hands off ${handsT.toFixed(2)})`);
 }

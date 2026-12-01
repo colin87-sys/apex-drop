@@ -116,11 +116,20 @@ export function createBackend({ canvas, isMobile }) {
       gfx.world.terrain = game.terrain;
     },
 
-    updateLighting(cameraPos, biomeInfo, riderPos) {
+    updateLighting(cameraPos, biomeInfo, riderPos, heightAbove = 0) {
       gfx.sky.update(cameraPos, biomeInfo, sunLight, hemiLight, fog);
       if (!riderPos) return;
       const sunDir = gfx.sky.uniforms.uSunDir.value;
-      snapShadowTargetToTexels(_snapped, riderPos, sunDir, shadowCfg.frustumHalf, shadowCfg.mapSize);
+      // High off the ground (the flight skims, big airs) the rider's shadow falls metres away
+      // down-sun: centre the shadow box between the rider and its shadow, or the shadow sits on
+      // the box's edge and blinks in and out frame to frame as the box snaps along
+      let focus = riderPos;
+      if (heightAbove > 0.5 && sunDir.y > 0.05) {
+        const k = Math.min(heightAbove / sunDir.y, (shadowCfg.frustumHalf - 4) * 2) * 0.5;
+        _focus.copy(riderPos).addScaledVector(sunDir, -k);
+        focus = _focus;
+      }
+      snapShadowTargetToTexels(_snapped, focus, sunDir, shadowCfg.frustumHalf, shadowCfg.mapSize);
       sunLight.target.position.copy(_snapped);
       sunLight.position.set(
         _snapped.x + sunDir.x * 110,
@@ -138,6 +147,7 @@ export function createBackend({ canvas, isMobile }) {
       post.render();
     },
   };
-  const _snapped = new THREE.Vector3();
+const _focus = new THREE.Vector3();
+const _snapped = new THREE.Vector3();
   return gfx;
 }

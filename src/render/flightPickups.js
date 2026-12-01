@@ -3,7 +3,9 @@
 // crystals. Every pickup of the flight exists from the moment the span is built (no pop-in in the
 // look-down). Taken rings flash outward for 0.25 s; taken shards shrink away. Instanced: 4 draws.
 import * as THREE from 'three';
-import { flightLine, flightSchedule, flightSec } from '../sim/flight.js';
+import { flightFor, flightLine, flightSchedule, flightSec } from '../sim/flight.js';
+import { BIOME_DESIGN } from '../sim/grammar.js';
+import { VEHICLES } from '../sim/constants.js';
 
 const MAX = 128;
 const _m = new THREE.Matrix4();
@@ -20,6 +22,7 @@ const COL = {
   gate: new THREE.Color('#ff9a2e'),
   bull: new THREE.Color('#ff3fa4'),
   shard: new THREE.Color('#9ff7ff'),
+  arch: new THREE.Color('#ffb02e'),
   missed: new THREE.Color('#4a6a80'),
 };
 
@@ -42,7 +45,15 @@ export class FlightPickups {
     this.shards = new THREE.InstancedMesh(shardGeo, shardMat, MAX);
     this.shards.frustumCulled = false;
     this.shards.name = 'flightShards';
-    for (const m of [this.rings, this.halos, this.shards]) {
+    // arches: half rings standing on the surface (fly under them), thicker, with a glow band
+    const archGeo = new THREE.TorusGeometry(1, 0.11, 8, 32, Math.PI);
+    this.arches = new THREE.InstancedMesh(archGeo, ringMat, 32);
+    this.arches.frustumCulled = false;
+    this.arches.name = 'flightArches';
+    const archHaloGeo = new THREE.RingGeometry(0.86, 1.0, 32, 1, 0, Math.PI);
+    this.archHalos = new THREE.InstancedMesh(archHaloGeo, discMat, 32);
+    this.archHalos.frustumCulled = false;
+    for (const m of [this.rings, this.halos, this.shards, this.arches, this.archHalos]) {
       m.count = 0;
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       group.add(m);
@@ -63,16 +74,49 @@ export class FlightPickups {
     this.pos = this.sched.map((p) => this._place(p));
     this._ringIx = [];
     this._shardIx = [];
-    for (let i = 0; i < this.sched.length; i++) (this.sched[i].kind === 'shard' ? this._shardIx : this._ringIx).push(i);
+    this._archIx = [];
+    for (let i = 0; i < this.sched.length; i++) {
+      const k = this.sched[i].kind;
+      (k === 'shard' ? this._shardIx : k === 'arch' ? this._archIx : this._ringIx).push(i);
+    }
+    this.arches.count = this.archHalos.count = Math.min(32, this._archIx.length);
     this.rings.count = this.halos.count = Math.min(MAX, this._ringIx.length);
+    // landing lane labels (the next biome's own vehicle is the BEST LINE)
+    this._clearLabels();
+    const home = BIOME_DESIGN[terrain.getBiomeInfo(r.biomeS0 + flightFor(r.flight.lap).biomeLen + 20).biome.id]?.home;
+    for (let i = 0; i < this.sched.length; i++) {
+      const p = this.sched[i];
+      if (p.kind !== 'land') continue;
+      const spr = laneLabel(p.veh.toUpperCase(), p.veh === home, VEHICLES[p.veh]?.color || '#ffffff');
+      if (!spr) continue;
+      const w = this.pos[i];
+      spr.position.set(w.x, w.y + p.r + 2.6, w.z);
+      this.group.add(spr);
+      this._labels.push(spr);
+    }
     this.shards.count = Math.min(MAX, this._shardIx.length);
     this._write(0, null);
   }
 
+  _landCol(veh) {
+    return (this._lc ||= {})[veh] ||= new THREE.Color(VEHICLES[veh]?.color || '#ffffff');
+  }
+
+  _clearLabels() {
+    for (const l of this._labels || []) {
+      this.group.remove(l);
+      l.material.map.dispose();
+      l.material.dispose();
+    }
+    this._labels = [];
+  }
+
   clear() {
+    this._clearLabels();
     this.sched = null;
     this.key = null;
     this.rings.count = this.halos.count = this.shards.count = 0;
+    this.arches.count = this.archHalos.count = 0;
   }
 
   /** World position and path pitch of a pickup. */
@@ -107,7 +151,7 @@ export class FlightPickups {
 
   _write(time, fl) {
     let next = -1;
-    if (fl) for (let i = fl.pkNext; i < this.sched.length; i++) if (!fl.got[i] && this.sched[i].kind !== 'shard') { next = i; break; }
+    if (fl) for (let i = fl.pkNext; i < this.sched.length; i++) if (!fl.got[i] && this.sched[i].kind !== 'shard' && this.sched[i].kind !== 'land') { next = i; break; }
     this._ringIx.forEach((i, k) => {
       if (k >= MAX) return;
       const p = this.sched[i], w = this.pos[i];
@@ -121,9 +165,26 @@ export class FlightPickups {
       else _m.compose(_p, _q, _sc.set(s, s, p.kind === 'ring' ? 1 : 1.6));
       this.rings.setMatrixAt(k, _m);
       this.halos.setMatrixAt(k, _m);
-      const c = this.state[i] === 2 ? COL.missed : i === next ? COL.next : COL[p.kind] || COL.ring;
+      const c = p.kind === 'land' ? (this.state[i] === 2 ? COL.missed : this._landCol(p.veh)) : this.state[i] === 2 ? COL.missed : i === next ? COL.next : COL[p.kind] || COL.ring;
       this.rings.setColorAt(k, c);
       this.halos.setColorAt(k, c);
+    });
+    this._archIx.forEach((i, k) => {
+      if (k >= 32) return;
+      const p = this.sched[i], w = this.pos[i];
+      let sc = p.r;
+      const f = this.flash[i];
+      if (this.state[i] === 1) sc = f < 0.25 ? p.r * (1 + 1.6 * f) : 0;
+      _e.set(w.pitch, 0, 0);
+      _q.setFromEuler(_e);
+      _p.set(w.x, w.y, w.z);
+      if (sc <= 0) _m.compose(_p, _q, ZERO);
+      else _m.compose(_p, _q, _sc.set(sc, sc, 1.6));
+      this.arches.setMatrixAt(k, _m);
+      this.archHalos.setMatrixAt(k, _m);
+      const c = this.state[i] === 2 ? COL.missed : i === next ? COL.next : COL.arch;
+      this.arches.setColorAt(k, c);
+      this.archHalos.setColorAt(k, c);
     });
     this._shardIx.forEach((i, k) => {
       if (k >= MAX) return;
@@ -138,9 +199,39 @@ export class FlightPickups {
       this.shards.setMatrixAt(k, _m);
       this.shards.setColorAt(k, COL.shard);
     });
-    for (const m of [this.rings, this.halos, this.shards]) {
+    for (const m of [this.rings, this.halos, this.shards, this.arches, this.archHalos]) {
       m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
   }
+}
+
+/** A lane label sprite: the vehicle's name in its colour, with BEST LINE over the best one. */
+function laneLabel(text, best, color) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 128;
+  const g = c.getContext && c.getContext('2d');
+  if (!g) return null;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineWidth = 8;
+  g.strokeStyle = 'rgba(0,0,0,0.85)';
+  if (best) {
+    g.font = '900 30px system-ui, sans-serif';
+    g.fillStyle = '#fff36b';
+    g.strokeText('\u2605 BEST LINE', 128, 30);
+    g.fillText('\u2605 BEST LINE', 128, 30);
+  }
+  g.font = '900 52px system-ui, sans-serif';
+  g.fillStyle = color;
+  g.strokeText(text, 128, 84);
+  g.fillText(text, 128, 84);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, toneMapped: false, fog: false }));
+  spr.scale.set(8, 4, 1);
+  spr.name = 'flightLaneLabel';
+  return spr;
 }

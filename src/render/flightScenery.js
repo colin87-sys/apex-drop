@@ -250,8 +250,10 @@ export class FlightScenery {
     let y = terrain.groundY(s, u);
     if (k < 1 && au > TRACK.halfWidth) y += this._ribbonHill(s, u) * (1 - k);
     // under the ribbon in the overlaps (the ribbon wins there), and further under past the span
-    if (s < sp.lip - BLEND) y -= 0.15;
-    else if (s > sp.touch + BLEND) y -= 0.15 + 2.35 * smooth((s - (sp.touch + BLEND + OVERLAP)) / 30);
+    // (sinking 2.5 m within 12 m: two surfaces 0.15 m apart cross wherever the moving ribbon's
+    // slices resample the slope, and the crossings shimmer)
+    if (s < sp.lip - BLEND) y -= 0.15 + 2.35 * smooth(((sp.lip - BLEND) - s) / 12);
+    else if (s > sp.touch + BLEND) y -= 0.15 + 2.35 * smooth((s - (sp.touch + BLEND)) / 12);
     return y;
   }
 

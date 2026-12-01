@@ -716,6 +716,8 @@ function handleEvents(events) {
           audio.playRing();
           particles.burst(rp.x, rp.y, rp.z, ev.kind === 'ring' ? 14 : 30, { color: ev.kind === 'bull' ? 0xff3fa4 : ev.kind === 'gate' ? 0xff9a2e : 0x38f2ff, speed: 12, up: 3, gravity: 0 });
           if (ev.kind === 'bull') hud.showToast('THREADED!', '#ff3fa4', true);
+          if (ev.kind === 'arch') hud.showToast('UNDER THE ARCH!', '#ffb02e');
+          if (ev.kind === 'land') hud.showToast(ev.best ? `BEST LINE: ${ev.veh.toUpperCase()}` : `${ev.veh.toUpperCase()} LANE`, VEHICLES[ev.veh]?.color || '#ffffff', ev.best);
           break;
         }
         audio.playRing();
@@ -755,6 +757,20 @@ function handleEvents(events) {
           lastFlightHeat = ev.heat;
           lastFlightWall = ev.wall;
         } else hud.showToast('PROXIMITY SKIM!', '#ffd000');
+        break;
+      case 'flightFlare':
+        audio.playPop();
+        break;
+      case 'flightTouchdown':
+        if (ev.landing === 'perfect') {
+          hud.showToast('PERFECT LANDING!', '#fff36b', true);
+          chaseCam.addShake(0.35);
+          particles.burst(rp.x, rp.y + 0.4, rp.z, 40, { color: 0xffffff, speed: 14, up: 6, gravity: 9 });
+        } else if (ev.landing === 'good') hud.showToast('CLEAN LANDING', '#5ff4ff');
+        else if (ev.landing === 'hard') {
+          hud.showToast('HARD LANDING  (tap to flare)', '#ff8a5b');
+          chaseCam.addShake(0.8);
+        }
         break;
       case 'flightScrape':
         lastFlightHeat = 0;
@@ -1279,7 +1295,7 @@ function frame(now) {
     particles.emitContinuous(game, rider.root.position, rawDt);
     particles.update(rawDt, camera, game);
     chaseCam.update(game, rider.root.position, rawDt, 'play');
-    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position);
+    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position, game.h);
     gfx.setApexIntensity(game.apexActiveT > 0 ? 1 : 0);
     hud.update(game, rawDt);
     updateTrickReadout(rawDt);
@@ -1299,7 +1315,7 @@ function frame(now) {
     world.update(game, rawDt);
     rider.update(game, rawDt);
     lobbyStage.update(rawDt, rider, camera, selectedVehicle);
-    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position);
+    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position, game.h);
     gfx.setApexIntensity(0);
     audio.update(game, rawDt, false);
   } else if (uiState === 'title') {
@@ -1316,7 +1332,7 @@ function frame(now) {
     rider.update(game, rawDt);
     particles.update(rawDt, camera, game);
     chaseCam.update(game, rider.root.position, rawDt, 'title');
-    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position);
+    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position, game.h);
     gfx.setApexIntensity(0);
     audio.update(game, rawDt, false);
   } else {
@@ -1332,6 +1348,6 @@ function frame(now) {
 world.update(game, 0.016);
 rider.update(game, 0.016);
 chaseCam.update(game, rider.root.position, 0.016, 'title');
-gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position);
+gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position, game.h);
 
 requestAnimationFrame(frame);
