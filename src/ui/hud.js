@@ -1385,6 +1385,19 @@ export class ApexHud {
   }
 
   update(game, dt) {
+    // flight: the DEPLOY prompt (from 0.8 s after the apex until the suit opens)
+    const showDeploy = !!(game.fl && game.fl.phase === 'float' && game.fl.prompt);
+    if (showDeploy || this._deployEl) {
+      if (!this._deployEl) {
+        const d = document.createElement('div');
+        d.className = 'apx-flight-deploy';
+        d.textContent = 'TAP TO DEPLOY';
+        d.style.cssText = 'position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:900 clamp(22px,5vw,40px)/1 system-ui,sans-serif;letter-spacing:.08em;color:#fff36b;text-shadow:0 2px 0 #000,0 0 18px rgba(255,243,107,.8);pointer-events:none;transition:opacity .15s;opacity:0;z-index:30';
+        this.layer.appendChild(d);
+        this._deployEl = d;
+      }
+      this._deployEl.style.opacity = showDeploy ? '1' : '0';
+    }
     if (this.el.bossBars) {
       this.el.bossBars.classList.toggle('on', !!(game.bossGauge || (game.bossAir && game.mode === 'air')));
       if (this.bossCardTimer > 0) {

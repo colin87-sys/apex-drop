@@ -43,7 +43,47 @@ export const PILOTS = {
     };
   },
   BOOST_HELD: () => () => ({ boost: true }),
+  /** Steers at the next ring with a 150 ms input delay; the stick moves at most 6 per second. */
+  RING_LINE: () => ringPilot(false),
+  /** Rings plus the skim: dives onto the shard trails, rises through the rings. */
+  ACE: () => ringPilot(true),
+  /** Holds dive through the face skim, hands off elsewhere. */
+  LOW_LINE: () => (g) => {
+    const fl = g.fl;
+    if (!fl || fl.phase !== 'wing') return {};
+    const x = g.s - fl.b0;
+    return x > fl.F.sJoin - 40 && x < fl.F.sPull ? { pitch: -1 } : {};
+  },
 };
+
+function ringPilot(skim) {
+  const DELAY = 9; // ticks (150 ms)
+  const queue = [];
+  let steer = 0, pitch = 0;
+  const rate = 6 / 60;
+  return (g) => {
+    const fl = g.fl;
+    let want = { steer: 0, pitch: 0 };
+    if (fl && fl.phase === 'wing') {
+      let p = null;
+      for (let i = fl.pkNext; i < fl.pk.length; i++) {
+        if (fl.got[i]) continue;
+        if (!skim && fl.pk[i].kind === 'shard') continue;
+        p = fl.pk[i];
+        break;
+      }
+      if (p) {
+        want.steer = Math.max(-1, Math.min(1, (p.u - g.u) * 0.35));
+        want.pitch = skim && p.kind === 'shard' ? -1 : Math.max(-1, Math.min(1, (p.off - fl.off) * 0.35));
+      }
+    }
+    queue.push(want);
+    const d = queue.length > DELAY ? queue.shift() : { steer: 0, pitch: 0 };
+    steer += Math.max(-rate, Math.min(rate, d.steer - steer));
+    pitch += Math.max(-rate, Math.min(rate, d.pitch - pitch));
+    return { steer, pitch };
+  };
+}
 
 export const DEFAULT_FLAGS = { boss: true, bots: 2, handling: 1, air: 1, balance: 1 };
 
@@ -91,7 +131,7 @@ export function flyFlight({
     const s0 = g.s;
     g.step(TICK, inp);
     for (const e of g.consumeEvents()) {
-      ev.push({ ...e, s: g.s });
+      ev.push({ ...e, s: g.s, f, boost: g.boost, apex: g.apex });
       if (e.type === 'wingDeploy' && !deployed) deployed = { s: g.s, auto: e.auto, clean: e.clean };
     }
     if (lipSpeed === null && g.s >= lip) lipSpeed = g.speed;

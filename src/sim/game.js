@@ -29,7 +29,7 @@ import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
-import { FLIGHT_DESIGN, FLIGHT_SIM, flightFor, flightLine, flightPace, flightSec, stepOffset } from './flight.js';
+import { FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLOW, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
@@ -672,7 +672,8 @@ export class ApexGame {
       this.boost = 1.0;
     } else if (this.boosting) {
       this.boost = Math.max(0, this.boost - PHYSICS.boostDrain * dt);
-    } else {
+    } else if (!this.fl) {
+      // (flight: no passive refill; the flight's pickups and touchdown pay instead, PLAN 5)
       this.boost = Math.min(1, this.boost + PHYSICS.boostPassiveRegen * dt);
     }
 
@@ -1390,6 +1391,12 @@ export class ApexGame {
       prompt: false,
       t: 0,
       skimT: 0,
+      // pickups (PLAN 8.4) and flow (PLAN 5)
+      pk: flightSchedule(r.flight.lap),
+      pkNext: 0,
+      got: new Uint8Array(flightSchedule(r.flight.lap).length), // 1 collected, 2 missed / passed
+      flow: { flow: 0, chain: 0, idle: 0, level: 0 },
+      rings: 0, ringsGot: 0, shards: 0, prevOff: 0,
     };
     if (!wasAir) {
       this._launchAir(line.slope * this.speed, perfectPop, 'CHASM LAUNCH');
@@ -1486,10 +1493,16 @@ export class ApexGame {
     this.h = line.h + fl.off * sec;
     this.vy = line.slope * this.speed + fl.offV * sec;
 
+    // Pickups and flow (from the deploy)
+    if (fl.phase === 'wing') this._flightPickups(fl, local, ds, line, lineN, dt);
+    fl.prevOff = fl.off;
+
     // Skimming: within 4 m of the surface, square to it
     const dn = lineN + fl.off;
     if (fl.phase === 'wing' && dn <= FLIGHT_SIM.skimN && local > fl.joinS - fl.b0 - 40) {
       fl.skimT += dt;
+      stepFlow(fl.flow, 'skim', dt);
+      this._addBoost(FLIGHT_PAY.skimBoostPerSec * dt);
       this.proximityActive = true;
       this.proximityT += dt;
       this.proximityHeat = Math.min(4, 1 + Math.floor(this.proximityT / 1.2));
@@ -1554,6 +1567,9 @@ export class ApexGame {
     const fl = this.fl;
     this.fl = null;
     const back = fl.from || 'board';
+    // touchdown: boost by flow (a lazy flight leaves you about half full, a good one fills it)
+    if (fl.flow.flow > 0) this._addBoost(FLOW.touchdownBoost * fl.flow.flow);
+    this.lastFlight = { flow: fl.flow.flow, rings: fl.rings, ringsGot: fl.ringsGot, shards: fl.shards, skimT: fl.skimT };
     this.vehicle = back;
     this.chuteFrom = '';
     this.mode = 'ground';
@@ -1571,7 +1587,83 @@ export class ApexGame {
     this.swapFlashT = 0.45;
     this.emit('vehicleSwap', { from: 'wing', to: back, flight: true });
     this.emit('landClean', { stomped: false, wing: true, flight: true });
-    this.emit('flightTouchdown', { s: this.s });
+    this.emit('flightTouchdown', { s: this.s, ...this.lastFlight });
+  }
+
+  /**
+   * Flight pickups: rings (and the flare gate and bullseye) are drawn square to the path and taken
+   * when you cross the ring's plane within radius + 0.5 m of its centre in that plane; shards within
+   * 3 m. No magnet. A ring flown past is a miss (flow -0.03, chain reset).
+   */
+  _flightPickups(fl, local, ds, line, lineN, dt) {
+    const P = fl.pk;
+    const got = fl.got;
+    const prevLocal = local - ds;
+    let any = false;
+    // world slope of the path here: the ring planes tilt with it
+    const gw = this.terrain.baseYSlope(this.s) + line.slope;
+    const sinT = -gw / Math.sqrt(1 + gw * gw);
+    for (let i = fl.pkNext; i < P.length; i++) {
+      const p = P[i];
+      if (p.x > local + 6) break;
+      if (got[i]) {
+        if (i === fl.pkNext) fl.pkNext++;
+        continue;
+      }
+      if (p.kind === 'shard') {
+        const dx = (local - p.x) * Math.sqrt(1 + gw * gw);
+        const d = Math.hypot(dx, this.u - p.u, fl.off - p.off);
+        if (d <= 3) {
+          got[i] = 1;
+          any = true;
+          fl.shards++;
+          stepFlow(fl.flow, 'shard');
+          const pay = FLIGHT_PAY.shard;
+          this._addComboPoints(pay.pts, 'SHARD', 0, 'sky');
+          this._addBoost(pay.boost);
+          this._addApex(pay.apex);
+          this.emit('shardCollect', { flight: true, i, kind: 'shard' });
+        } else if (local - p.x > 3) {
+          got[i] = 2;
+        }
+      } else {
+        // signed distance past the ring's plane (the plane is square to the path)
+        const c1 = local - p.x - (fl.off - p.off) * sinT;
+        const c0 = prevLocal - p.x - (fl.prevOff - p.off) * sinT;
+        if (c0 < 0 && c1 >= 0) {
+          const d = Math.hypot(this.u - p.u, fl.off - p.off);
+          fl.rings++;
+          if (d <= p.r + 0.5) {
+            got[i] = 1;
+            any = true;
+            fl.ringsGot++;
+            stepFlow(fl.flow, 'ring');
+            const pay = FLIGHT_PAY[p.kind] || FLIGHT_PAY.ring;
+            const label = p.kind === 'bull' ? 'THREADED!' : p.kind === 'gate' ? 'FLARE GATE!' : fl.flow.chain > 1 ? `RING x${fl.flow.chain}` : 'RING';
+            this._addComboPoints(pay.pts, label, p.kind === 'ring' ? 0 : 1, 'sky');
+            this._addBoost(pay.boost);
+            this._addApex(pay.apex);
+            this.emit('ringPass', { flight: true, i, kind: p.kind, chain: fl.flow.chain, flow: fl.flow.flow });
+          } else {
+            got[i] = 2;
+            stepFlow(fl.flow, 'miss');
+            this.emit('flightMiss', { i, kind: p.kind });
+          }
+        } else if (c1 > 8) {
+          got[i] = 2; // (flew past without crossing cleanly: no penalty)
+        }
+      }
+    }
+    if (!any) stepFlow(fl.flow, 'tick', dt);
+    // flow levels: a short sting through the combo text
+    const lvl = Math.min(4, Math.floor(fl.flow.flow * 4 + 1e-9));
+    if (lvl > fl.flow.level) {
+      fl.flow.level = lvl;
+      this._addComboPoints(100 * lvl, lvl === 4 ? 'FLOW MAX!' : `FLOW ${lvl}`, 0, 'sky');
+      this.emit('flowLevel', { level: lvl });
+    } else if (lvl < fl.flow.level) {
+      fl.flow.level = lvl;
+    }
   }
 
   _predictAirTerrain(h, vy, airT, floated) {

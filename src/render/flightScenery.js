@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { TRACK } from '../sim/constants.js';
 import { flightSky } from './vista.js';
+import { FlightPickups } from './flightPickups.js';
 
 const OVERLAP = 30; // the flight terrain runs this far under the ribbon at each end
 const BLEND = 60; // the ribbon hides from here before the lip to here after touchdown
@@ -129,6 +130,7 @@ export class FlightScenery {
     this.group = new THREE.Group();
     this.group.name = 'flight';
     this.root.add(this.group);
+    this.pickups = new FlightPickups(this.group);
     this.span = null; // { key, lip, touch, a0, a1, chunks: [], next }
     this.hideRange = null; // [s0, s1] where the ribbon must not draw
     this._skyTarget = 0;
@@ -160,7 +162,11 @@ export class FlightScenery {
     const r = this._spanFor(terrain, s);
     const key = r ? `${terrain.seed}:${r.s0}` : null;
     if (this.span && (!r || this.span.key !== key || this.span.terrain !== terrain)) this.clear();
-    if (r && !this.span) this._start(terrain, r, key);
+    if (r && !this.span) {
+      this._start(terrain, r, key);
+      this.pickups.start(terrain, r, key);
+    }
+    if (this.span) this.pickups.update(game, dt);
     if (this.span) {
       // Build one chunk per frame until the span is done
       // (a staged shot updates with dt 0: build everything at once)
@@ -175,6 +181,7 @@ export class FlightScenery {
   }
 
   clear() {
+    this.pickups.clear();
     if (!this.span) return;
     for (const m of [...this.span.chunks, ...(this.span.rangeMeshes || [])]) {
       this.group.remove(m);

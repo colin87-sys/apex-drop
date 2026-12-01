@@ -710,6 +710,13 @@ function handleEvents(events) {
         particles.burst(rp.x, rp.y, rp.z, 12, { color: 0x00f5ff, speed: 9, up: 6 });
         break;
       case 'ringPass':
+        if (ev.flight) {
+          // flight: the ring flashes in the world and the combo text counts the chain
+          audio.playRing();
+          particles.burst(rp.x, rp.y, rp.z, ev.kind === 'ring' ? 14 : 30, { color: ev.kind === 'bull' ? 0xff3fa4 : ev.kind === 'gate' ? 0xff9a2e : 0x38f2ff, speed: 12, up: 3, gravity: 0 });
+          if (ev.kind === 'bull') hud.showToast('THREADED!', '#ff3fa4', true);
+          break;
+        }
         audio.playRing();
         chaseCam.addShake(0.25);
         hud.showToast(ev.chasm ? 'CHASM RING! +2×' : 'SKY RING! +1×', '#10e88a', !!ev.chasm);

@@ -1319,6 +1319,14 @@ class BiomeCtx {
     seg('Out', S.out[0], FL.biomeLen - D.edgeBlend, 0.3);
     this.anchor('edge', 'flightEdge', s0 + FL.lip, 0, 20);
     this.anchor('gate', 'flightGate', s0 + FL.sThread, 0, D.thread);
+    // The ridge (PLAN 3.2): a shard line and four features to fill the meter before the kicker.
+    // Small ones only (no designed jumps): the run-in stays clear and dead straight.
+    const R0 = s0 + S.ridge[0] + D.edgeBlend;
+    this.carveLine(R0 + 10, 1, 0, 5);
+    this.out.features.push(this.feature('smash', R0 + 62, -6.5, { intensity: 0.4, count: 3 }));
+    this.jibLine(R0 + 70, 6.5, R0 + 110, { maxPieces: 1 });
+    this.out.pads.push({ id: this.id_(), kind: 'butter', s: R0 + 125, u: 0, length: 22, width: 7.2, triggered: false, butterAwarded: false, intensity: 0.15 });
+    this.miniKicker(R0 + 165, -5, { noHazard: true, intensity: 0.3, lipHeight: 1.6, launchVy: 10.5, length: 8, width: 5.6, sideHit: true });
   }
 
   // ---------- modules ----------

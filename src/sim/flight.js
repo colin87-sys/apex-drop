@@ -412,3 +412,110 @@ export function stepOffset(state, pitch, dt, lineN, upMax = FLIGHT_DESIGN.upBand
 export function secOf(g) {
   return Math.sqrt(1 + g * g);
 }
+
+// =====================================================================================
+// Pickups (PLAN 3.2, 8.4): where every ring, shard, gate and the bullseye go
+// =====================================================================================
+
+const SCHED = [];
+
+/**
+ * The flight's pickups for a lap, from the hands-off design timing. Each entry:
+ * { i, kind: 'ring' | 'shard' | 'gate' | 'bull', x (local s), u, off (m off the line, square to the
+ * surface; negative is toward it), r (ring radius), beat }. Sorted by x.
+ * Lap 1 (slice 1, every lap): 3 dive rings, a porpoise skim trail (5 shards on the low line, then a
+ * ring on the line), the flare gate with a shard trail, chain A (S curve), a 1.2 s breath, chain B
+ * (the last three straight at the gate), the bullseye in the ICE GATE.
+ */
+export function flightSchedule(lap) {
+  const L = flightLapIx(lap);
+  if (SCHED[L]) return SCHED[L];
+  const { F, samples } = flyDesign(L);
+  const at = (s) => samples.find((z) => z.s >= s) || samples[samples.length - 1];
+  const sAtT = (t) => (samples.find((z) => z.t >= t) || samples[samples.length - 1]).s;
+  const nAt = (s) => at(s).n; // the line's height off the surface, square to it
+  const lowOff = (s) => -Math.min(FLIGHT_SIM.diveFar, Math.max(0, nAt(s) - FLIGHT_DESIGN.lowN));
+  const out = [];
+  const add = (kind, x, u, off, r, beat) => out.push({ kind, x, u, off, r, beat });
+  const tDep = at(F.lip + F.autoD).t;
+  const tPull = at(F.sPull).t;
+  const tSlip = at(F.sSlip).t;
+  // Dive: three big rings, centred
+  for (const d of [1.6, 2.6, 3.6]) add('ring', sAtT(tDep + d), 0, 0, 10, 'dive');
+  // Face skim: porpoise cycles of 1.5 s (5 shards on the low line, then a ring on the line)
+  let t = tDep + 3.6 + 0.45;
+  let cycles = 0;
+  while (t + 1.25 < tPull - 0.1) {
+    for (let k = 0; k < 5; k++) {
+      const x = sAtT(t + 0.25 + k * 0.17);
+      add('shard', x, 0, Math.max(-4.5, lowOff(x)), 0, 'skim'); // (reach: at most 4.5 m from the ring line)
+    }
+    add('ring', sAtT(t + 1.25), 0, 0, 6.5, 'skim');
+    t += 1.5;
+    cycles++;
+  }
+  // Pull-out: the flare gate at 55% of the curve, a shard trail on the line through it
+  const xGate = F.sPull + (F.sSlip - F.sPull) * 0.55;
+  const tGate = at(xGate).t;
+  // (the trail runs the whole pull-out, so the only pause is the breath in the slipstream)
+  for (let d = -0.3; tGate + d > t - 1.5 + 0.9; d -= 0.3) add('shard', sAtT(tGate + d), 0, 0, 0, 'pullout');
+  add('gate', xGate, 0, 0, 9, 'pullout');
+  for (let d = 0.3; tGate + d < tSlip + 0.7 - 0.25; d += 0.3) add('shard', sAtT(tGate + d), 0, 0, 0, 'pullout');
+  // Slipstream: chain A in a gentle S, a breath, chain B straight at the gate
+  // (PLAN offsets 0, 5, 10, 5, 0 break the reach rule at 1.15 x pace, and a hands-off rider would
+  // take every ring: 4 m steps, swinging out to 12 m so the chains ask you to steer)
+  const tA = tSlip + 0.7;
+  [0, 4, 8, 12, 8].forEach((u, i) => add('ring', sAtT(tA + i * 0.65), u, 0, 6.5, 'chainA'));
+  const tB = tA + 4 * 0.65 + 1.2;
+  [8, 4.5, 1, 1, 1].forEach((u, i) => add('ring', sAtT(tB + i * 0.6), u, 0, 6.5, 'chainB'));
+  // The thread: a bullseye 13 m across in the ICE GATE
+  add('bull', F.sThread + 20, 0, 0, 6.5, 'thread');
+  out.sort((a, b) => a.x - b.x);
+  out.forEach((p, i) => { p.i = i; });
+  out.cycles = cycles;
+  SCHED[L] = out;
+  return out;
+}
+
+/** Flow (PLAN 5): one number 0..1 from deploy to touchdown. */
+export const FLOW = {
+  ring: 0.024, ringChain: 0.003, ringMax: 0.04, // (PLAN starting values 0.03 / 0.004 / 0.05: rings alone reached 1.0)
+  shard: 0.003,
+  skimPerSec: 0.04,
+  missedRing: -0.03,
+  idleAfter: 1.5, idlePerSec: -0.03,
+  touchdownBoost: 0.25, // x flow
+};
+
+/** Flight pickup rewards (their own constants: flag-off must not change). */
+export const FLIGHT_PAY = {
+  ring: { pts: 250, boost: 0.015, apex: 0.03 },
+  gate: { pts: 600, boost: 0.04, apex: 0.05 },
+  bull: { pts: 1500, boost: 0.1, apex: 0.1 }, // PLAN: THREADED +0.2 (with the touchdown share it overfilled lazy flights)
+  shard: { pts: 40, boost: 0.003, apex: 0.004 },
+  skimBoostPerSec: 0.007, // working the face pays (the ACE line arrives full)
+};
+
+/** Step flow by an event or by time. Returns the new flow. */
+export function stepFlow(st, ev, dt = 0) {
+  const f = st.flow;
+  if (ev === 'ring') {
+    st.chain++;
+    st.flow = f + Math.min(FLOW.ringMax, FLOW.ring + FLOW.ringChain * (st.chain - 1));
+    st.idle = 0;
+  } else if (ev === 'shard') {
+    st.flow = f + FLOW.shard;
+    st.idle = 0;
+  } else if (ev === 'miss') {
+    st.chain = 0;
+    st.flow = f + FLOW.missedRing;
+  } else if (ev === 'skim') {
+    st.flow = f + FLOW.skimPerSec * dt;
+    st.idle = 0;
+  } else if (ev === 'tick') {
+    st.idle += dt;
+    if (st.idle > FLOW.idleAfter) st.flow = f + FLOW.idlePerSec * dt;
+  }
+  st.flow = Math.max(0, Math.min(1, st.flow));
+  return st.flow;
+}
