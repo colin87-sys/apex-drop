@@ -123,8 +123,7 @@ for sx in (-1, 1):
     k.beam((xe + sx * 0.4, -(DW / 2 + 0.25), ze + RAIL + 1.0), (xe + sx * 0.4, DW / 2 + 0.25, ze + RAIL + 1.0), 0.22, POST)
 
 
-# --- the lit edge: lanterns hanging under both edges of the deck, and a lit band along each
-# edge's underside, so the gap under the bridge is outlined
+# --- the lit edge: lanterns hanging under both edges of the deck, outlining the gap under it
 t = Kit(seed=5)
 lan = []
 for j in range(2, N - 1, 2):
@@ -133,9 +132,7 @@ for j in range(2, N - 1, 2):
         z = zdeck(xx)
         t.box((xx, y, z - 0.55), (0.2, 0.2, 0.3), 0, rz=0.785)
         lan.append((xx, y, z))
-for y in (-DW / 2 + 0.12, DW / 2 - 0.12):
-    for a, b in zip(xs[2:-2], xs[3:-1]):
-        t.beam((a, y, zdeck(a) - 0.3), (b, y, zdeck(b) - 0.3), 0.1, 0, h=0.05)
+# (no lit band along the underside: right under the deck its glow washed out the whole screen)
 for (xx, y, z) in lan:
     k.box((xx, y, z - 0.37), (0.3, 0.3, 0.07), IRON, rz=0.785)   # cap
     k.box((xx, y, z - 0.73), (0.24, 0.24, 0.06), IRON, rz=0.785)  # base
