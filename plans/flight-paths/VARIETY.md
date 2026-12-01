@@ -7,10 +7,17 @@ get quite repetitive", and "the whole idea is to go faster".
 This document is the research into what players and critics found exciting in other flying
 games, and a plan that turns it into more things to do in our flight.
 
-Written 2026-12-01. Sections 1 and 2 are research. Sections 3 to 7 are the plan. **Section 8 is
-the audit**: every claim was checked a second time against its source, and the plan against the
-code. Sixteen things changed because of it, and the things that could not be confirmed are
-listed there, not hidden.
+Written 2026-12-01. **Updated the same evening** after the person sent two Riders Republic
+screenshots (a half-circle gate and a bridge to fly under), asked that everything "actually look
+artistically nice" and be made in Blender, and after the build's round 2 landed.
+
+- Sections 1 and 2 are research.
+- Sections 3 and 4 are the plan: beats, and each new thing to do.
+- **Section 5 is how it must look**, and how it gets made.
+- Sections 6 to 8 are build order, one optional idea, and tests.
+- **Section 9 is the audit**: every claim was checked a second time against its source, and the
+  plan against the code. What changed and what could not be confirmed is listed there, not
+  hidden.
 
 ![One flight, beat by beat](variety-beats.png)
 
@@ -32,12 +39,13 @@ Across 19 games and two real Red Bull events, the same five things come up:
    are scored on.
 
 So the plan is not "more rings in new patterns". It is: **make the flight a string of short
-beats, each with a different thing to do, all flown with the same two inputs** (steer and
-pitch), **and make every one of them pay in speed.**
+beats, each with a different thing to do, all flown with the steer and pitch you already have,
+and make every one of them pay in speed.** And every one of them has to be a real, good-looking
+object in the world, not a glowing line.
 
 One fact from the code matters as much as the research: **today all three laps fly the
-identical flight**, with the same 61 pickups in the same order, and a ring is the target in
-every section of it (18 rings, a flare ring and a bullseye).
+identical flight.** After round 2 that flight has 13 rings, 4 low arches, a flare ring, a
+bullseye and a landing with lanes and a flare.
 
 ## 2. What the research found
 
@@ -73,6 +81,7 @@ wrote.
 | A16 | Sonic and All-Stars Racing Transformed (2012) | Car, boat and plane in one race: "Players alternate between these modes by driving through blue transformation gates." Certain tracks change shape between laps | Re-read | [Wikipedia](https://en.wikipedia.org/wiki/Sonic_%26_All-Stars_Racing_Transformed) |
 | A17 | Pilotwings (1990), Pilotwings 64 (1996) | Skydive through rings, then "land in a target area made up of concentric circles". "Landing on moving platforms rewards players with a perfect score." The sequel adds "popping large balloons" and scores "softness of landing" | Re-read | [Wikipedia](https://en.wikipedia.org/wiki/Pilotwings_(video_game)), [Wikipedia 64](https://en.wikipedia.org/wiki/Pilotwings_64) |
 | A18 | Steep, community challenges | A player describes wingsuit courses with "several gates placed close together and below each other or make a rock hole and then be low enough for the next one" | Re-read (one player's forum post) | [Steam forum](https://steamcommunity.com/app/460920/discussions/0/135509472116694910) |
+| A19 | Riders Republic, the person's two screenshots | (1) A half-circle gate standing on a hillside with both ends on the ground, and a distance readout to it. It forces you close to the slope. (2) A bridge across a canyon, with the video's caption reading "Can I fly under these?". In both, score callouts stack beside the rider ("PROXIMITY FLYING / 800 PTS", "NEAR MISS LEFT / 300 PTS") and add into one running total | Seen in the screenshots | Project files, `flight-paths/refs/` |
 
 ### 2.2 What people did not like
 
@@ -91,36 +100,38 @@ wrote.
 
 | Lesson | From | What we do |
 |---|---|---|
-| Pay for closeness in more than one way | A1 to A7 | We already pay for staying close (skim). Add paying for **passing** close (kiss) and keep a **small opening** as each flight's climax |
+| Pay for closeness in more than one way | A1 to A7, A19 | We already pay for staying close (skim). Add paying for **passing** close (kiss), for going **under** things (bridge), and keep a **small opening** as each flight's climax |
 | Rings are one thing to do among several | B1, B2, B3, B4 | The beat rules in section 3 |
-| Pay the dive and pull-up in speed, and pay more for doing it in rhythm | A8, A9 | Round 2 already adds speed for porpoising. Add a timing grade and a fever for three in a row |
-| New things to do, no new controls | A10 | Every beat uses steer and pitch only |
+| Pay the dive and pull-up in speed, and pay more for doing it in rhythm | A8, A9 | Round 2 built speed for diving. Add a fever for three perfect swoops in a row |
+| New things to do, no new controls | A10 | Every new beat uses steer and pitch only |
 | A stream you ride, not a point you hit | A6, A11 | Wind streams. They push forward only and never lift you (B8) |
-| Gates with a shape, so the question changes | A14, A18 | Half-arches (round 2). Section 4 keeps them forgiving because of B5, B6, B7 |
+| Gates with a shape, so the question changes | A14, A18, A19 | Low half-circles are built. Add half-circles on the walls. Keep them forgiving because of B5, B6, B7 |
+| Things in the world you can choose to go under | A19 | Bridges, and later a rock overhang |
 | Other riders make it a race | A15 | Drafting and overtakes |
 | Going faster should be the risk you choose | A12, A7, B3 | Reward sits beside danger and is paid in speed |
-| End on a scored landing, and make the change of vehicle a moment | A3, A16, A17 | The landing in section 4 |
+| End on a scored landing, and make the change of vehicle a moment | A3, A16, A17 | Built in round 2: landing lanes and a flare |
 | Never send the player back to the start | B5 | Scrapes, never crashes. This is already true and stays true |
-| Small goals give a reason to fly it differently next time | A6 | Optional: three goals per flight (section 6) |
+| Small goals give a reason to fly it differently next time | A6 | Optional: three goals per flight (section 7) |
 
 ## 3. The plan: a flight made of beats
 
 **A beat is 3 to 5 seconds with one main thing to do.** The picture at the top shows today's
 flight and the three planned laps.
 
-Rules, each one a test in section 7:
+Rules, each one a test in section 8:
 
 - The same main verb never comes twice in a row.
 - No beat is longer than 5 s, and rings lead at most 3 of a lap's 8 beats.
 - Each lap has at least 6 different verbs. Laps 2 and 3 are not lap 1 with more of it: each has
   a different order and at least one thing the lap before did not have.
-- Every verb is flown with steer and pitch. Nothing new to learn with your thumbs.
+- Every new verb is flown with steer and pitch. Nothing new to learn with your thumbs.
 - Every verb pays in speed as well as boost, because going faster is the point.
 - The first time a verb appears it is in its easiest form, alone in its beat.
 - Nothing ends the run. The worst that happens is a scrape, as with the canyon walls today.
 - Spires, balloons and streams are optional: a rider following the middle of the canyon passes
-  clear of them, with no reward and no scrape. Only arches and the split ask something of
-  you, and each is solved by holding one input.
+  clear of them, with no reward and no scrape. Arches, bridges and the overhang ask something
+  of you, and each is solved by holding one input.
+- Every obstacle is a real object in the world that passes the art bar in section 5.
 
 ### The verbs
 
@@ -128,15 +139,17 @@ Rules, each one a test in section 7:
 |---|---|---|
 | RINGS | Steer through a chain | Built |
 | SKIM | Hold low over the ground, or close to a canyon wall | Built |
-| SWOOP | Dive into a dip and release at the crest. Builds speed | Round 2 adds the speed. This plan adds the grade and fever |
-| ARCH | A half-arch off the cliff or ground: get low or get to one side | Round 2 |
+| SWOOP | Dive into a dip and release at the crest. Builds speed | Built in round 2. This plan adds fever |
+| ARCH | A half-circle standing on the ground: get low to pass under it | Built in round 2 as a glowing line. Needs its real look (section 5) |
+| WALL ARCH | A half-circle growing out of the cliff or canyon wall: move over to that wall to pass inside it | New. The person's screenshot |
+| BRIDGE | A bridge across the canyon: dive under it for the reward, or climb over it | New. The person's screenshot |
+| OVERHANG | A rock shelf out of one wall for a few seconds: fly under it, or stay out in the open | New, lap 3 |
 | KISS | Pass a rock spire close without touching it | New |
 | STREAM | Get into a wind stream and stay in it. The longer you hold it, the faster you go | New |
-| SPLIT | Two routes for a few seconds: high and safe, or low and rich | New |
 | RACE | Draft a rival, pass them, beat them to the gate | New |
 | POP | Balloons that drift. Fly through them | New, lap 2 on |
-| THREAD | The one tight gap of the flight: ice gate, rock arch or cave | Ice gate built. Rock arch and cave are on the build list |
-| LAND | A scored touchdown that carries your speed into the ground run | Round 2 starts it. Section 4 gives the references |
+| THREAD | The one tight gap of the flight: ice gate, rock window or cave | Ice gate built. Rock arch and cave are on the build list |
+| LAND | Pick a landing lane, flare, keep your speed | Built in round 2 |
 
 ### Beat sheets
 
@@ -147,66 +160,83 @@ wingsuit opens).
 |---|---|---|---|
 | Dive (4.9 s) | RINGS: 3 big rings | POP: 3 drifting balloons | RINGS: 3, off centre |
 | Cliff face, first half (3.5 s) | SWOOP x2 | SKIM along the left wall | SWOOP x3 for fever |
-| Cliff face, second half (3.5 s) | ARCH: one low arch, then a swoop | ARCH x2, left side then right | KISS: 3 spires, close together |
-| Pull-out (3.7 s) | STREAM, straight, starting on the line | STREAM with one bend | SPLIT: high rings or the low slot |
-| Canyon, first half (3.5 s) | KISS: 4 spires, wide apart | SPLIT: high rings or the low slot | STREAM through the S-bends |
-| Canyon, second half (3.5 s) | RINGS: 5, with RACE | KISS: 5 spires, with RACE | RINGS: 6, closing fast, with RACE |
-| Finale | THREAD: ice gate | THREAD: rock arch | THREAD: cave |
-| Touchdown | LAND | LAND | LAND, smallest bullseye |
+| Cliff face, second half (3.5 s) | ARCH: one low arch, then a swoop | WALL ARCH x2, left then right | KISS: 3 spires, close together |
+| Pull-out (3.7 s) | STREAM, straight, starting on the line | STREAM with one bend | OVERHANG: under the shelf, or over |
+| Canyon, first half (3.5 s) | KISS: 4 spires, wide apart | BRIDGE x2, the second one lower | STREAM through the S-bends |
+| Canyon, second half (3.5 s) | BRIDGE, then 4 rings, with RACE | KISS: 5 spires, with RACE | BRIDGE, then 5 rings, with RACE |
+| Finale | THREAD: ice gate | THREAD: rock window | THREAD: cave |
+| Touchdown | LAND | LAND | LAND, smallest lanes |
 
-Lap 1 goes from 18 rings to 11, and from rings in every section to 8 different things to do.
-Shards stay as the trail that shows the line through each beat.
+Lap 1 has 10 rings (13 today, 18 before round 2) and 9 different things to do. Shards stay as
+the trail that shows the line through each beat.
 
-Where round 2 puts an arch in a canyon pinch, treat it as punctuation between two beats, not as
-a beat of its own.
+The low arch round 2 put in each canyon pinch stays. Treat it as punctuation between two beats,
+not as a beat of its own.
 
 ## 4. Each new verb, concretely
 
 All numbers are starting points for tuning. Everything goes into the existing
-`flightSchedule(lap)` list in `src/sim/flight.js` as a new `kind` beside `ring`, `shard`, `gate`
-and `bull`, placed from the canyon centre that `flightCorridor()` returns, so the existing reach
-test (T5) and wall test (T5b) can be extended to cover it.
+`flightSchedule(lap)` list in `src/sim/flight.js` as a new `kind` beside `ring`, `shard`,
+`arch`, `gate`, `bull` and `land`, placed from the canyon centre that `flightCorridor()`
+returns, so the existing reach test (T5) and wall test (T5b) can be extended to cover it.
 
 **One change underneath all of it:** `flightLapIx(lap)` returns 0 today, so every lap gets lap
 1's flight and lap 1's schedule. Keep the flight's shape the same on every lap, which is cheap
 and safe, and let only the schedule depend on the lap.
 
-**One speed number.** Round 2 adds a speed bonus for porpoising. Every payment below should add
-to that same bonus, not make its own, so there is one thing to tune and one cap
-(`FLIGHT_SIM.maxReal`, 125 m/s).
+**One speed number.** Round 2 built it: momentum (`FLIGHT_MOM`). Diving gains it, climbing
+spends it, rings and arches add to it, a scrape takes it, and it tops out at 25% over the
+authored pace. Every payment below adds to momentum. Nothing makes its own speed bonus.
+
+**BRIDGE.** From the person's screenshot.
+- A bridge spans the canyon from wall to wall. Its deck, with its rails or ropes, fills the
+  height where the normal flight line runs: from about 5.5 m to 8.5 m above the canyon floor.
+  Full dive (the low line, 2.5 m up) passes under with 3 m to spare. Full climb passes over.
+- Dive under it: FLY UNDER. It pays momentum and boost. Passing within 2 m of the underside or
+  of a pier pays a kiss on top.
+- Climb over it: safe, pays nothing.
+- Do nothing: you scrape the deck and are carried under it. Never a crash.
+- It is in view for at least 1.5 s, and the first one has a shard trail leading under it.
+- It stands at least 1.2 s from any arch or pinch.
+- Lap 2 has two, and the second leaves less room underneath. Lap 3 puts one straight into a
+  ring chain.
+
+**WALL ARCH.** From the person's screenshot.
+- A half-circle whose flat side is the cliff or the canyon wall, about 6 m out from it.
+- Move over to that wall and pass inside it. Holding full left or full right clears it.
+- Inside it you are also wall skimming, so it pays both.
+- Two in a row alternate sides, with enough time between them to cross (the reach test).
+
+**OVERHANG (lap 3).** A rock shelf sticks out from one wall for about 3.5 s and covers half the
+lane. Fly under it on the low line for momentum every second, or stay out on the open half.
+It is open on one side the whole way, so it is never a tube.
 
 **KISS (rock or ice spires).**
-- A spire is a thin column, 2.5 m radius, standing through the whole height band, so you go
-  round it, not over it.
-- Pass with the suit within 2.5 m of it and not touching: KISS. It pays boost, flow and a short
-  speed bump. Each kiss in a row pays a little more.
+- A spire is a thin column standing through the whole height band, so you go round it, not
+  over it.
+- Pass with the suit within 2.5 m of it and not touching: KISS. It pays boost, flow and
+  momentum. Each kiss in a row pays a little more.
 - Touch it: a scrape, exactly as a canyon wall does today.
 - Spires stand 5 to 7 m to the side of the canyon centre, alternating sides, at least 0.7 s
   apart, and only where the canyon is at least 12 m wide each side, so never in the two pinches.
 - Lap 1's four spires are 1.0 s apart.
 
-**SWOOP grade and fever.** The cliff face already has five dive-then-ring cycles, and round 2
-makes them build speed. Add a grade: reach the low line within 0.25 s of the bottom marker, then
-take the ring at the crest, and it is a PERFECT SWOOP. Three in a row start FEVER for 4 s: more
-speed, a gold trail, rings count double for flow. This is Tiny Wings' three perfect slides (A8),
-and it gives "down and up should make you faster" a reward you can see and chase.
+**SWOOP fever.** The cliff face has five dive-then-ring-or-arch cycles, and round 2 made diving
+build momentum. Add a grade: reach the low line within 0.25 s of the bottom marker, then take
+the ring or arch at the end, and it is a PERFECT SWOOP. Three in a row start FEVER for 4 s: a
+momentum burst, a gold trail, rings count double for flow. This is Tiny Wings' three perfect
+slides (A8).
 
 **STREAM (wind streams).**
 - A visible ribbon of moving air, 5 m radius, 120 to 200 m long (about 1.5 to 2.5 s).
-- Inside it the speed bonus climbs every half second you stay in. Leave it and the bonus fades
-  over 2 s.
+- Inside it momentum climbs every half second you stay in.
 - It pushes forward only. It never moves you up, down or sideways. That is the thermal lesson.
 - It may bend gently, so staying in it is smooth steering, the opposite feel to hitting rings.
 - Lap 1's stream is straight and starts on the line just after the flare ring.
 
-**SPLIT.** For about 3.5 s a rock fin divides the lane into high and low. You choose with
-pitch. High: the normal line with rings. Low: a slot on the low line with speed pads and two
-spires to kiss. They rejoin. The fin is in view for at least 1.5 s first, and touching it is a
-scrape.
-
 **RACE.**
 - Draft: sit close behind a rival for a moment and a short stream trails off them that you can
-  ride for speed.
+  ride for momentum.
 - Pass a rival in flight: OVERTAKE, a small boost.
 - First rider through the thread: a bonus.
 - Bots get the same rules, and the existing `bots` and `balance` tests must still pass.
@@ -215,49 +245,104 @@ scrape.
 about 2 m/s. Fly through it to pop it. It pays as a ring. They come in threes drifting apart or
 together, so the right moment matters as well as the right place.
 
-**ARCH (round 2), one request.** Tight checkpoints with twitchy handling are what reviewers
-disliked (B5, B6, B7). So keep every arch solvable by holding one input: a low arch is cleared
-by holding full dive, a side arch by holding full left or right. Keep it in view for 1.2 s or
-more, and make a touch a scrape that carries you through.
+**THREAD.** The ice gate is built. Lap 2 gets a rock window: a hole through a rock fin with sky
+behind it. Lap 3 gets the cave: about 2 s inside, with daylight at the far end visible from the
+moment you enter.
 
-**LAND (round 2), references to pick from.**
-- **Score the touchdown.** Pilotwings and AaAaAA both score where you land (A17, A3). Mark the
-  runway with bands. Touching down on the centre band while flaring is a PERFECT LANDING.
-- **Make the change of vehicle a gate you pass through.** Sonic Transformed does it with a
-  glowing gate (A16). Touch down through an arch and the suit folds into your vehicle as you
-  pass under it.
-- **Carry the speed.** A PERFECT LANDING keeps your flight speed for a few seconds on the ground
-  and pays boost. A plain landing settles to ground speed as now. The flight already pays boost
-  at touchdown by how well you flew (`FLOW.touchdownBoost`), so this adds to that.
-- **Give the ground something to do at once.** A small kicker soon after touchdown, so a good
-  landing flows straight into a jump.
-- **Never fail it.** With no input the landing still happens by itself, as today (B5).
+**Close-call chain.** Seen in both screenshots: each close call adds a line beside the rider and
+they add into one running total. Ours: skim seconds, kisses, fly-unders and arches each add to
+one running number. Keep them coming and it grows. Fly clean for 2 s and it banks. Scrape and
+the part not yet banked is lost. It grows out of the toast the game already shows for skimming
+(`WALL SKIM x3`), not a new panel.
 
-## 5. Build order
+**Keeping gates fair.** Tight checkpoints with twitchy handling are what reviewers disliked
+(B5, B6, B7). Every arch, wall arch, bridge and overhang is cleared by holding one input, is in
+view for 1.2 s or more, and a touch is a scrape that carries you through.
 
-Rounds follow on from the build thread's round 2 (flicker fix, dive speed, half-arches, landing).
+**LAND.** Round 2 built it: three lanes over the runout choose the vehicle you land on, a tap in
+the last second is the flare, and a PERFECT flare keeps your speed and adds a burst. If it still
+feels abrupt after playing, the next thing to try is a small kicker soon after touchdown, so a
+good landing flows straight into a jump.
+
+## 5. How it must look
+
+The bar, in the person's words: "It can't just be like a blob of pixels. It has to actually look
+artistically nice."
+
+**Where it stands.** The arches round 2 added are a thin glowing half-ring with a flat halo
+(`src/render/flightPickups.js`). That is a marker, not a thing in the world. It does not pass.
+
+**The rule.** Every obstacle is an object first and a marker second. A half-circle is a built
+arch with feet in the ground and a lit inner edge. A bridge is a bridge you would recognise
+from 150 m away. The glow is trim on the object that shows where to fly.
+
+**How it gets made: Blender.** The repo already makes its landmarks this way: a Python script
+per model drives Blender and exports a model file (`art/landmarks/*-build.py` into
+`public/assets/landmarks`, viewed with `tools/landmark-view`). Checked for this plan: Blender's
+Python module installs in the build environment (`pip install bpy`, version 5.3.0, about 430 MB)
+and exported a test model. New scripts go in `art/flight/`.
+
+| Piece | Variants | Must read as |
+|---|---|---|
+| Half-circle arch, on the ground | 2 | A built arch: ribs or blocks, feet set into the ground with rubble or snow at the base, a lit inner edge |
+| Half-circle arch, on the wall | 2, mirrored | The same arch growing out of the rock face, braced against it |
+| Bridge | 3: rope and plank, stone, ice span | A bridge at first glance. Hanging details (ropes, flags, icicles) that whip past as you go under |
+| Spire | 4 | A rock or ice column with a wide base and a broken top. Never a plain cylinder |
+| Rock window | 1 | A hole through a rock fin with bright sky showing through it |
+| Cave | 1 | A mouth you can read from far off, and daylight at the far end |
+| Overhang | 1 | A shelf of rock with a dark underside and a bright open side |
+| Balloon | 1, in several colours | A balloon, with a basket or tail so its drift is easy to see |
+
+The wind stream is an effect made in the game, not a model.
+
+**Art rules, each one checked on every piece.**
+1. **Silhouette first.** Filled in black against the sky, at the distance you first see it, you
+   can still tell what it is.
+2. **It sits in the world.** The base is buried. Nothing floats and nothing ends in a straight
+   cut.
+3. **It matches the game.** Flat-shaded, in the biome's colours, the same style as the existing
+   landmarks.
+4. **Glow is trim.** A lit edge marks the opening, in the colours the pickups already use.
+5. **It is cheap to draw.** Each piece is instanced and small enough that phones hold their
+   frame rate. Start at 3,000 triangles a piece.
+6. **It is ours.** Riders Republic is the reference for what an obstacle asks of you, not for
+   how it looks.
+
+**The person approves the look before it goes in.** For each piece the build shows one sheet:
+four views of the model, and two frames from the real game camera at flight speed, one phone
+upright and one sideways. A piece is done when the person says it looks good, not when the
+tests pass.
+
+**If Blender does not get there.** The person has offered to have ChatGPT make images. If a
+piece still does not look good after two tries, the build says so plainly and asks for them:
+one image per piece, seen from the rider's view. An image is not a 3D model, so it is used as
+the reference to model from, or painted onto the model, not dropped in as it is.
+
+## 6. Build order
+
+For a new build thread, starting from the flight build's branch (PR #33) with round 2 in it.
 
 | Round | Work | Why this order |
 |---|---|---|
-| 3 | Schedule per lap. The beat rules as tests. KISS spires. SWOOP grade and fever. Lap 1 beat sheet | Cheapest, biggest change: two new verbs and 7 fewer rings, mostly schedule work and one new mesh |
-| 4 | STREAM. RACE | One new effect, and the rivals already fly with you |
-| 5 | SPLIT. POP. Lap 2 and 3 beat sheets. Rock arch and cave | Needs new rock shapes and the lap differences |
-| 6 | Optional: goals (section 6) | Only if the person wants it |
+| 3 | **Look first:** the half-circle arch and one bridge made in Blender, shown for approval, replacing the line arches. Then: schedule per lap, the beat rules as tests, BRIDGE, KISS spires, the close-call chain, the lap 1 beat sheet | Proves the art route on the two things the person asked for before anything else depends on it |
+| 4 | WALL ARCH. STREAM. RACE. SWOOP fever. POP. The lap 2 beat sheet | New effects, and the rivals already fly with you |
+| 5 | OVERHANG. Rock window. Cave. The lap 3 beat sheet | The biggest rock shapes come last |
+| 6 | Optional: goals (section 7) | Only if the person wants it |
 
-Show the person after each round, on the same two links.
+Show the person after each round, on the same two links, with the look sheets.
 
-## 6. One optional idea: three goals per flight
+## 7. One optional idea: three goals per flight
 
 Laya's Horizon gives you flight goals in threes (A6). We could show three at the top of the
-Edge, during the look-down where there is nothing to do: for example "Kiss 4 spires", "2 perfect
-swoops", "Thread the cave". Each one done pays APEX. They change every lap.
+Edge, during the look-down where there is nothing to do: for example "Kiss 4 spires", "Fly
+under the bridge", "Thread the cave". Each one done pays APEX. They change every lap.
 
 It costs a small card on screen for a couple of seconds, in a game the person wants kept clean.
 So this is a question for the person, not a default.
 
-## 7. Tests
+## 8. Tests
 
-Added beside the existing flight tests (T3 to T9 in `tests/flight-*.test.mjs`).
+Added beside the existing flight tests (`tests/flight-*.test.mjs`).
 
 | # | Test |
 |---|---|
@@ -265,29 +350,31 @@ Added beside the existing flight tests (T3 to T9 in `tests/flight-*.test.mjs`).
 | V2 | Optional things are optional: a pilot that follows the canyon centre and never pitches touches no spire or balloon, on every lap |
 | V3 | Nothing ends the run: extend T9 (200 sloppy runs, no fail states) to every new kind |
 | V4 | Reach: extend T5 (every consecutive pair reachable at 1.15 x pace) to every new kind |
-| V5 | Each verb pays skill: a pilot scripted to do the verb well ends its beat with clearly more boost and speed than the centre pilot |
+| V5 | Each verb pays skill: a pilot scripted to do the verb well ends its beat with clearly more boost and momentum than the centre pilot |
 | V6 | Streams never lift: inside a stream the rider's height and sideways position change only by the rider's own input |
-| V7 | Arches and the split are solved by one held input: full dive, full climb, full left or full right clears each one |
-| V8 | Readable: every spire, fin, arch and balloon is on screen for at least 1.2 s before it arrives, with the real camera, in both phone orientations |
-| V9 | Balance: the existing `bots` and `balance` tests pass with drafting on |
-| V10 | Landing: no input lands safely. A flare on the centre band gives PERFECT LANDING and carries speed |
-| V11 | Fever: three graded swoops in a row start it, a missed one ends the count, and real speed never passes the flight cap |
+| V7 | One held input clears each gate: full dive under every arch and bridge, full climb over every bridge, full left or right through every wall arch |
+| V8 | Bridge: under pays, over pays nothing, no input scrapes once and comes out the far side still flying |
+| V9 | Readable: every spire, arch, bridge, overhang and balloon is on screen for at least 1.2 s before it arrives, with the real camera, in both phone orientations |
+| V10 | Balance: the existing `bots` and `balance` tests pass with drafting on |
+| V11 | Fever: three perfect swoops in a row start it, a missed one ends the count, and momentum never passes its cap |
+| V12 | Models: every file in `art/flight/` builds, loads in the game, is under its triangle budget and has its base below ground level |
+| V13 | Look sheets: the four views and two game frames exist for every piece. The person's yes is recorded beside each. This one is not automatic |
 
-## 8. Audit
+## 9. Audit
 
 ### How it was checked
 
 - **Sources.** After the plan was drafted, every claim in section 2 was sent back to its page a
   second time by separate checkers that were told to trust only the page text and to quote it.
   60 pages were requested. 42 could be read. 18 could not (blocked, missing or cut off).
-- **Code.** Every statement about what is built was checked against the build branch at commit
-  `61eabdd` by running the flight code, not by reading the plan.
-- **Round 2.** What round 2 contains was checked against the build thread's own checklist. Its
-  code is not pushed yet, so nothing here depends on how it is written.
+- **Code.** Every statement about what is built was checked by running the flight code on the
+  build branch: first at commit `61eabdd`, then again at `03bdcf0` after round 2 landed.
+- **Blender.** The art route was tested, not assumed: the module was installed and a model was
+  exported.
 
 The checkers are AI readers, not people. Quotes are as they reported them from the pages.
 
-### What changed because of the audit
+### What changed in the first audit
 
 1. **Alto's Odyssey.** The draft quoted the team as saying new inputs "made the game feel too
    hectic". The real words are "too hectic and frenzied". The draft also said they "kept only
@@ -319,24 +406,33 @@ The checkers are AI readers, not people. Quotes are as they reported them from t
     not confirm, were confirmed.
 14. **Steep.** Two of three links in the draft were dead or blocked. The claims were re-verified
     on two pages that open.
-15. **Our own flight.** The draft said lap 1 has 20 rings. It has 18, plus a flare ring and a
+15. **Our own flight.** The draft said lap 1 had 20 rings. It had 18, plus a flare ring and a
     bullseye. The draft's rule "rings under 40% of the time" would have changed nothing, because
-    ring chains alone are already under that. It was replaced by the beat rules. And the code
-    showed that all three laps are the same flight today, which the draft did not know.
+    ring chains alone were already under that. It was replaced by the beat rules. And the code
+    showed that all three laps are the same flight, which the draft did not know.
 16. **"Doing nothing is always safe"** was wrong for the built canyon, where the walls bend and
     you have to follow them, and wrong for arches by design. The rule now says what is true:
     nothing ends the run, and only spires, balloons and streams are optional.
 
 Three links in the draft also pointed at the wrong address. Fixed.
 
+### What changed in the second pass, the same evening
+
+17. **Half-circle gates are confirmed.** The first audit could not find a page describing them
+    in Riders Republic or Steep. The person's screenshot shows one, standing on a hillside. The
+    person was right, and the wall arch is now in the plan.
+18. **Round 2 landed while this was being written.** The code was run again. Lap 1 now has 13
+    rings and 4 low arches. Arches, speed from diving and the landing are marked as built, the
+    landing references were cut down to what is left to try, and "one speed number" now names
+    the momentum that round 2 built.
+19. **"Steer and pitch only" needed one exception.** The landing flare round 2 added is a tap.
+    The rule now says every new beat uses steer and pitch.
+20. **The split became the bridge.** The draft had a rock fin dividing the lane into high and
+    low. A bridge asks the same choice, is what the person asked for, and is something you can
+    recognise. The longer version is the lap 3 overhang.
+
 ### What could not be confirmed
 
-- **Half-arch or semicircle gates in Riders Republic and Steep.** The person remembers these.
-  Eight pages about the two games were checked for them and none describes them. One review
-  describes Riders Republic's rocket wingsuit checkpoints as "floating". That does not mean the
-  memory is wrong, only that no page read confirms it. The idea stands on its own: real air
-  racing uses gates that force an attitude (A14), and Steep players build courses through rock
-  holes (A18).
 - **A Red Bull wingsuit video game.** None was found. Red Bull's wingsuit events are real ones.
 - **The "unwieldy" quote about Riders Republic wingsuits (B7).** Seen word for word in two
   search summaries. The page itself would not open for the second check.
@@ -347,5 +443,7 @@ Three links in the draft also pointed at the wrong address. Fixed.
   tips on Steep, Prima Games on Riders Republic, Giant Bomb on Superman 64, Destructoid and
   GamesRadar on AaAaAA, TV Tropes on Ace Combat, and Red Bull's aerial obstacle course page.
 - **Release years** are given only where a page confirmed them.
+- **Whether Blender will reach the art bar.** The route works. Whether the result looks good
+  enough is for the person to judge on the look sheets, with the fallback in section 5.
 - **Whether any of this is fun in our game.** Research says what worked elsewhere. Only playing
   each round will say whether it works here.
