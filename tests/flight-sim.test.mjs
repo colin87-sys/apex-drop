@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TICK } from '../src/sim/constants.js';
-import { FLIGHT_DESIGN, FLIGHT_SIM, flightFor, flightLine, flightSec } from '../src/sim/flight.js';
+import { CANYON, FLIGHT_DESIGN, FLIGHT_SIM, flightCorridor, flightFor, flightLine, flightSec } from '../src/sim/flight.js';
 import { flyFlight, PILOTS, flagMatrix, DEFAULT_FLAGS } from './lib/flight-pilots.mjs';
 
 const F0 = flightFor(0);
@@ -147,7 +147,10 @@ test('T4 control: dive to the low line, release, climb, 24 m sideways, no scrape
       const side = atStation(flags, seed, st, { hold: { steer: 1 }, secs: 1.2 });
       const a = side.log[0];
       const b = side.log.find((k) => k.dt >= 1.0);
-      assert.ok(a && b && b.u - a.u >= 24, `${t}: ${a && b && (b.u - a.u).toFixed(1)} m sideways in 1.0 s`);
+      // (or to the canyon wall, where the canyon is narrower than that)
+      const room = (k) => { const c = flightCorridor(k.s - side.r.rift.biomeS0, 0, {}); return c.uc + c.w - CANYON.wallClear - k.u; };
+      const reached = b && (b.u - a.u >= 24 || side.log.some((k) => k.dt <= 1.0 && room(k) <= 0.05));
+      assert.ok(a && b && reached, `${t}: ${a && b && (b.u - a.u).toFixed(1)} m sideways in 1.0 s`);
     }
     // holding dive for 5 s on the face: zero scrapes, never under 2.3 m
     const t = tag({ flags, seed, st: 'face5s' });
@@ -240,7 +243,13 @@ test('T9 scripted cases', () => {
     for (const [name, c] of Object.entries(cases)) {
       const r = fly({ flags, seed: 1337, speed: 50, ...c });
       noFail(r, `${name} ${tag(flags)}`, isDefaultFlags(flags) ? handsT : null);
-      if (name === 'pinned to a lane edge') for (const k of r.ticks) assert.ok(Math.abs(k.u) <= FLIGHT_SIM.hardStop + 1e-6, `${name}: u ${k.u}`);
+      if (name === 'pinned to a lane edge') {
+        for (const k of r.ticks) {
+          const c = flightCorridor(k.s - r.rift.biomeS0, 0, {});
+          const lim = k.phase === 'wing' ? c.w - CANYON.wallClear : FLIGHT_SIM.hardStop;
+          assert.ok(Math.abs(k.u - (k.phase === 'wing' ? c.uc : 0)) <= lim + 1e-6, `${name}: u ${k.u} (canyon ${c.uc.toFixed(1)} ± ${c.w.toFixed(1)})`);
+        }
+      }
     }
   }
 });

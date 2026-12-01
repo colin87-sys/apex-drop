@@ -3,7 +3,9 @@
 // boolean (the deploy is ramped in over 0.8 s). The ground camera's pose is blended in over the
 // first 1.2 s and back out over 0.6 s after touchdown; turn rate and view width are rate-limited.
 import * as THREE from 'three';
-import { FLIGHT_DESIGN } from '../sim/flight.js';
+import { FLIGHT_DESIGN, flightCorridor } from '../sim/flight.js';
+
+const _cor = { uc: 0, w: 0 };
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -58,6 +60,7 @@ export class FlightCam {
     this.fov = 68;
     this.roll = 0;
     this.offX = 0;
+    this.yaw = 0; // smoothed canyon heading (du/ds): the view looks down the canyon
     this.quat = new THREE.Quaternion();
     this.pos = new THREE.Vector3();
     this._fl = null;
@@ -160,9 +163,18 @@ export class FlightCam {
     const ny = Math.cos(th), nz = -Math.sin(th); // up, square to the path
     const lead = -(game.wingBank || 0) * 1.5;
     this.offX += (lead - this.offX) * Math.min(1, dt * 4);
-    _eye.set(riderPos.x + this.offX, riderPos.y - fy * this.back + ny * this.up, riderPos.z - fz * this.back + nz * this.up);
+    // the canyon's heading 0.4 s ahead: the camera swings behind the rider round each bend
+    let yawT = 0;
+    if (F && F.F && game.s > F.joinS - 40) {
+      const x = game.s - F.b0, ahead = Math.max(20, game.speed * 0.4);
+      const u0 = flightCorridor(x, F.lap, _cor).uc;
+      yawT = Math.max(-0.35, Math.min(0.35, (flightCorridor(x + ahead, F.lap, _cor).uc - u0) / ahead));
+    }
+    this.yaw += (yawT - this.yaw) * Math.min(1, dt * 2.5);
+    const yawX = this.yaw * this.back;
+    _eye.set(riderPos.x + this.offX - yawX, riderPos.y - fy * this.back + ny * this.up, riderPos.z - fz * this.back + nz * this.up);
     const dF = _eye.distanceTo(riderPos);
-    _tgtF.set(_eye.x - this.offX * 0.5, _eye.y - Math.sin(this.pitch) * dF, _eye.z - Math.cos(this.pitch) * dF);
+    _tgtF.set(_eye.x - this.offX * 0.5 + this.yaw * dF, _eye.y - Math.sin(this.pitch) * dF, _eye.z - Math.cos(this.pitch) * dF);
 
     // Blend with the ground camera: in from lip + 0.3 s to the apex, out over 0.6 s after touchdown.
     // Eye and look point blend together, so the rider stays in view through the hand-off.

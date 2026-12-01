@@ -306,7 +306,11 @@ export function flightFor(lap) {
       if (w > 0) py[i] += (sm[i] - py[i]) * w;
     }
     const gs = box(box(gg, 16), 16);
-    F.tab = { STEP, n, h, py, p, gy, gg, gs };
+    // The canyon (corridor centre and half-width), smoothed so its walls never kink
+    const cu = new Float64Array(n), cw = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const c = corridorRaw(F, i * STEP); cu[i] = c[0]; cw[i] = c[1]; }
+    const cus = box(box(cu, 10), 10), cws = box(box(cw, 8), 8);
+    F.tab = { STEP, n, h, py, p, gy, gg, gs, cu: cus, cw: cws };
     BUILT[L] = F;
   }
   return BUILT[L];
@@ -342,6 +346,56 @@ export function flightLine(local, lap, out) {
   const g = F.ground(local);
   out.h = tableAt(T.py, f) - g.y;
   out.slope = tableSlope(T.py, f) / T.STEP - g.g;
+  return out;
+}
+
+// =====================================================================================
+// The canyon (proximity): walls either side of the line that bend and pinch, so you steer
+// =====================================================================================
+
+/**
+ * The canyon's shape along the flight. Open (half-width 30) through the float and the dive; a
+ * couloir on the face that snakes ±9 m and narrows to 14; open again for the pull-out; then a
+ * slot canyon in the slipstream: S-bends ±12 m, 18 m half-width, pinching to 8.5 m twice (the
+ * slots), and open for the thread. Pure; read through flightCorridor (smoothed table).
+ */
+export const CANYON = {
+  open: 30,
+  couloirW: 14, couloirA: 9, couloirL: 170, // half-width, sway amplitude, sway wavelength (m)
+  canyonW: 18, canyonA: 11, canyonL: 420, // peak sideways demand ~17 m/s at pace (the suit steers at 29)
+  slotW: 8.5, slotAt: [0.5, 0.833], slotLen: 70, // pinches at the bend apexes, as fractions of the slipstream
+  wallClear: 1.2, // the suit's half-span: centre this far inside the wall at most
+  skim: 3.5, // within this of the wall (suit edge) is a wall skim
+};
+
+function corridorRaw(F, x) {
+  const C = CANYON;
+  const ease = (a, b) => smooth((x - a) / (b - a));
+  if (x < F.sJoin - 40 || x > F.sOut + 40) return [0, C.open];
+  if (x < F.sPull + 40) {
+    // couloir on the face: narrows over the first 80 m, sways, opens into the pull-out
+    const k = ease(F.sJoin - 40, F.sJoin + 60) * (1 - ease(F.sPull - 30, F.sPull + 40));
+    const ph = (x - F.sJoin) / C.couloirL;
+    return [C.couloirA * Math.sin(ph * 2 * Math.PI) * k, C.open + (C.couloirW - C.open) * k];
+  }
+  if (x < F.sSlip - 60) return [0, C.open];
+  // slot canyon through the slipstream
+  const L = F.sThread - F.sSlip;
+  const k = ease(F.sSlip - 60, F.sSlip + 40) * (1 - ease(F.sThread - 150, F.sThread + 10));
+  const ph = (x - F.sSlip) / C.canyonL;
+  let w = C.canyonW;
+  for (const f of C.slotAt) {
+    const d = Math.abs(x - (F.sSlip + f * L));
+    if (d < C.slotLen) w += (C.slotW - C.canyonW) * (1 - smooth((d - C.slotLen * 0.35) / (C.slotLen * 0.65)));
+  }
+  return [C.canyonA * Math.sin(ph * 2 * Math.PI) * k, C.open + (w - C.open) * k];
+}
+
+/** The canyon at local s: out.uc centre (track u), out.w half-width (wall to centre). */
+export function flightCorridor(local, lap, out) {
+  const F = flightFor(lap);
+  out.uc = lerpTab(F.tab.cu, F.tab, local);
+  out.w = lerpTab(F.tab.cw, F.tab, local);
   return out;
 }
 
@@ -470,6 +524,14 @@ export function flightSchedule(lap) {
   [8, 4.5, 1, 1, 1].forEach((u, i) => add('ring', sAtT(tB + i * 0.6), u, 0, 6.5, 'chainB'));
   // The thread: a bullseye 13 m across in the ICE GATE
   add('bull', F.sThread + 20, 0, 0, 6.5, 'thread');
+  // Everything rides the canyon: placed on its centre (the authored offsets shrink to 40% and
+  // stay 4 m clear of the walls), so following the rings is following the bends and the slots
+  const cor = { uc: 0, w: 0 };
+  for (const p of out) {
+    flightCorridor(p.x, L, cor);
+    const lim = Math.max(0, cor.w - 4);
+    p.u = cor.uc + Math.max(-lim, Math.min(lim, p.u * 0.4));
+  }
   out.sort((a, b) => a.x - b.x);
   out.forEach((p, i) => { p.i = i; });
   out.cycles = cycles;
@@ -482,7 +544,7 @@ export const FLOW = {
   ring: 0.024, ringChain: 0.003, ringMax: 0.04, // (PLAN starting values 0.03 / 0.004 / 0.05: rings alone reached 1.0)
   shard: 0.003,
   skimPerSec: 0.04,
-  missedRing: -0.03,
+  missedRing: -0.03, scrape: -0.05,
   idleAfter: 1.5, idlePerSec: -0.03,
   touchdownBoost: 0.25, // x flow
 };
@@ -493,7 +555,7 @@ export const FLIGHT_PAY = {
   gate: { pts: 600, boost: 0.04, apex: 0.05 },
   bull: { pts: 1500, boost: 0.1, apex: 0.1 }, // PLAN: THREADED +0.2 (with the touchdown share it overfilled lazy flights)
   shard: { pts: 40, boost: 0.003, apex: 0.004 },
-  skimBoostPerSec: 0.007, // working the face pays (the ACE line arrives full)
+  skimBoostPerSec: 0.007, scrapeBoost: 0.04, // working the face pays (the ACE line arrives full)
 };
 
 /** Step flow by an event or by time. Returns the new flow. */
@@ -512,6 +574,9 @@ export function stepFlow(st, ev, dt = 0) {
   } else if (ev === 'skim') {
     st.flow = f + FLOW.skimPerSec * dt;
     st.idle = 0;
+  } else if (ev === 'scrape') {
+    st.chain = 0;
+    st.flow = f + FLOW.scrape;
   } else if (ev === 'tick') {
     st.idle += dt;
     if (st.idle > FLOW.idleAfter) st.flow = f + FLOW.idlePerSec * dt;

@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { TRACK } from '../sim/constants.js';
 import { flightSky } from './vista.js';
 import { FlightPickups } from './flightPickups.js';
-import { flightSchedule } from '../sim/flight.js';
+import { CANYON, flightCorridor, flightSchedule } from '../sim/flight.js';
 
 const OVERLAP = 30; // the flight terrain runs this far under the ribbon at each end
 const BLEND = 60; // the ribbon hides from here before the lip to here after touchdown
@@ -545,7 +545,75 @@ export class FlightScenery {
       g.traverse((o) => { o.matrixAutoUpdate = true; });
       out.push(g);
     }
+    out.push(...this._buildCanyon());
     for (const m of out) this.group.add(m);
     return out;
+  }
+
+  /**
+   * The canyon walls (the sim's flightCorridor): two jagged rock faces either side of the line,
+   * leaning out as they climb (a V, never a roof: the sky stays open), snow on their tops. They
+   * rise out of the slope where the canyon opens, so it closes in around you and lets go again.
+   */
+  _buildCanyon() {
+    const sp = this.span;
+    const terrain = sp.terrain;
+    const r = sp.r;
+    const lap = r.flight.lap;
+    const b0 = r.biomeS0;
+    // across the wall: [outward from the wall line (m), height over the line (m)]
+    const PROF = [[0.6, -9], [0, -1], [0.4, 6], [1.6, 14], [3.6, 22], [7, 31], [12, 39], [19, 45], [27, 48]];
+    const nP = PROF.length;
+    const cor = { uc: 0, w: 0 };
+    const rows = [];
+    for (let s = r.s0; s <= r.s1; s += 3) {
+      flightCorridor(s - b0, lap, cor);
+      if (cor.w >= CANYON.open - 0.5) continue;
+      rows.push([s, cor.uc, cor.w]);
+    }
+    if (!rows.length) return [];
+    if (!this.wallMat) this.wallMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, flatShading: true, side: THREE.DoubleSide });
+    const rock = new THREE.Color('#5d6878'), rock2 = new THREE.Color('#3b4452'), snow = new THREE.Color('#eef5ff'), c = new THREE.Color();
+    const meshes = [];
+    for (const side of [-1, 1]) {
+      const pos = [], col = [], idx = [];
+      let row = 0;
+      let prevS = -1e9;
+      for (const [s, uc, w] of rows) {
+        if (s - prevS > 4) row = 0; // a gap (open stretch): start a new strip
+        prevS = s;
+        const k = Math.min(1, Math.max(0, (CANYON.open - w) / 12)); // rises out of the slope
+        const line = terrain.riftLine(s);
+        const lh = line ? line.h : 0;
+        for (let j = 0; j < nP; j++) {
+          const [o, hh] = PROF[j];
+          const n1 = vnoise(s * 0.045 + side * 7, j * 0.9), n2 = vnoise(s * 0.13 - j * 2.1, side * 3.3);
+          const jag = j >= 2 ? (n1 - 0.5) * 5 + (n2 - 0.5) * 2.2 : 0;
+          const u = uc + side * (w + 0.2 + (o + Math.max(0, jag)) * (0.6 + 0.4 * k));
+          const h = lh + (hh + (j >= 2 ? (n2 - 0.5) * 4 : 0)) * k - (1 - k) * 4;
+          const wp = terrain.toDeckWorld(s, u, h);
+          pos.push(wp.x, wp.y, wp.z);
+          const top = j >= nP - 3 ? Math.min(1, (j - (nP - 4)) * 0.4 + n1 * 0.3) : j >= 3 && n2 > 0.72 ? 0.6 : 0; // snow on top, on a few ledges
+          c.copy(rock).lerp(rock2, n1 * 0.8).lerp(snow, top);
+          col.push(c.r, c.g, c.b);
+        }
+        if (row > 0) {
+          const b = pos.length / 3 - nP, a = b - nP;
+          for (let j = 0; j < nP - 1; j++) idx.push(a + j, b + j, a + j + 1, a + j + 1, b + j, b + j + 1);
+        }
+        row++;
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, this.wallMat);
+      m.name = side < 0 ? 'flightCanyonL' : 'flightCanyonR';
+      m.matrixAutoUpdate = false;
+      meshes.push(m);
+    }
+    return meshes;
   }
 }

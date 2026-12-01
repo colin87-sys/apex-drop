@@ -36,6 +36,20 @@ try {
       g.rivals.forEach((r, i) => { r.s = g.s + 15 + (i % 8) * 9; r.u = ((i % 5) - 2) * 7; r.h = 0; });
       A.setFixedDt(dt);
       // optional pilot: hold dive on the face
+      if (pilot === 'canyon') {
+        // fly the canyon's centre 0.35 s ahead (a person looking down the canyon)
+        const sample = A.controls.sample.bind(A.controls);
+        const cor = { uc: 0, w: 0 };
+        A.controls.sample = () => {
+          const i = sample();
+          const fl = g.fl;
+          if (fl && fl.phase === 'wing') {
+            const uc = A.flightCorridor(g.s - fl.b0 + g.speed * 0.35, fl.lap, cor).uc;
+            i.steer = Math.max(-1, Math.min(1, (uc - g.u) * 0.35));
+          }
+          return i;
+        };
+      }
       if (pilot === 'dive') {
         const sample = A.controls.sample.bind(A.controls);
         A.controls.sample = () => { const i = sample(); if (g.fl && g.fl.phase === 'wing') i.pitch = -1; return i; };

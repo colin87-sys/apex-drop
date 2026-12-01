@@ -1,5 +1,6 @@
 // APEX DROP — Main 3D WebGL Game Orchestrator (60Hz Fixed-Step Arcade Loop)
 
+import { flightCorridor } from './sim/flight.js';
 import * as THREE from 'three';
 import { ApexGame } from './sim/game.js';
 import { TICK, TRACK, VEHICLES } from './sim/constants.js';
@@ -748,7 +749,19 @@ function handleEvents(events) {
         hud.showToast('CLOSE CALL! +400', '#00e5ff');
         break;
       case 'proximity':
-        hud.showToast('PROXIMITY SKIM!', '#ffd000');
+        if (ev.flight) {
+          // in the flight: once per heat step, not every half second
+          if (ev.heat !== lastFlightHeat || ev.wall !== lastFlightWall) hud.showToast(ev.wall ? `WALL SKIM x${ev.heat}` : `SKIM x${ev.heat}`, ev.wall ? '#5ff4ff' : '#ffd000');
+          lastFlightHeat = ev.heat;
+          lastFlightWall = ev.wall;
+        } else hud.showToast('PROXIMITY SKIM!', '#ffd000');
+        break;
+      case 'flightScrape':
+        lastFlightHeat = 0;
+        chaseCam.addShake(0.6);
+        audio.playLand(false, false);
+        hud.showToast('SCRAPED!', '#ff5a5a');
+        particles.burst(rp.x + ev.side * 0.9, rp.y + 0.6, rp.z, 16, { color: 0xbfc6cf, speed: 7, up: 3, gravity: 8 });
         break;
       case 'vehicleSwap': {
         const v = VEHICLES[ev.to];
@@ -1019,6 +1032,7 @@ const shotCtx = {
 // Expose read-only inspection / testing helper for automated visual & gameplay checks
 window.__apexDrop = {
   game,
+  flightCorridor, // debug: the flight canyon (tools/flight/ride.mjs --pilot canyon)
   controls,
   chaseCam,
   camera,
@@ -1211,6 +1225,7 @@ function tickEdgeFeedback() {
 // ---------- Main Fixed-Step Animation Loop ----------
 let acc = 0;
 let lastTs = performance.now();
+let lastFlightHeat = 0, lastFlightWall = false; // flight skim toasts
 let debugFixedDt = null; // __apexDrop.setFixedDt(1 / 60): one fixed step per frame (slow-motion captures in tests)
 
 function frame(now) {

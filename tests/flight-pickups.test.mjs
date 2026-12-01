@@ -2,11 +2,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApexGame } from '../src/sim/game.js';
-import { TICK } from '../src/sim/constants.js';
-import { flightSchedule, flyDesign, FLIGHT_PAY } from '../src/sim/flight.js';
+import { TICK, VEHICLES } from '../src/sim/constants.js';
+import { flightCorridor, flightSchedule, flyDesign, FLIGHT_PAY } from '../src/sim/flight.js';
 import { flyFlight, PILOTS, DEFAULT_FLAGS } from './lib/flight-pilots.mjs';
 
 const RINGS = (P) => P.filter((p) => p.kind !== 'shard');
+
+test('T5b canyon: the walls never ask more than 60% of the suit\'s sideways speed, and every pickup is 3 m inside them', () => {
+  for (const lap of [0, 1, 2]) {
+    const { F, samples } = flyDesign(lap);
+    const c0 = {}, c1 = {};
+    for (const z of samples) {
+      if (z.s < F.lip || z.s > F.sOut) continue;
+      flightCorridor(z.s, lap, c0);
+      flightCorridor(z.s + 1, lap, c1);
+      const demand = Math.abs(c1.uc - c0.uc) * z.vs; // m/s sideways to stay centred
+      assert.ok(demand <= 0.6 * VEHICLES.wing.carveSpeed, `lap ${lap} at ${z.s.toFixed(0)}: ${demand.toFixed(1)} m/s sideways`);
+      assert.ok(c0.w >= 8, `lap ${lap} at ${z.s.toFixed(0)}: half-width ${c0.w.toFixed(1)}`);
+    }
+    for (const p of flightSchedule(lap)) {
+      flightCorridor(p.x, lap, c0);
+      assert.ok(Math.abs(p.u - c0.uc) + (p.r || 0) * 0 <= c0.w - 3, `lap ${lap} ${p.kind} at ${p.x.toFixed(0)}: ${Math.abs(p.u - c0.uc).toFixed(1)} m off centre in ${c0.w.toFixed(1)}`);
+    }
+  }
+});
 
 test('T5 reach: every consecutive pair is reachable at 1.15 x the authored pace', () => {
   for (const lap of [0, 1, 2]) {
@@ -16,7 +35,9 @@ test('T5 reach: every consecutive pair is reachable at 1.15 x the authored pace'
     for (let i = 1; i < P.length; i++) {
       const a = P[i - 1], b = P[i];
       const dt = (tOf(b.x) - tOf(a.x)) / 1.15;
-      const du = Math.abs(b.u - a.u), dh = Math.abs(b.off - a.off);
+      // sideways is measured from the canyon's centre: following the canyon itself is checked below
+      const rel = (p) => p.u - flightCorridor(p.x, lap, {}).uc;
+      const du = Math.abs(rel(b) - rel(a)), dh = Math.abs(b.off - a.off);
       const tag = `lap ${lap} #${i} ${a.kind}->${b.kind} at ${b.x.toFixed(0)}`;
       assert.ok(!(du > 0.01 && dh > 0.01), `${tag}: two axes change`);
       const allowed = dt <= 0.55 ? (4 * dt) / 0.55 : 4 + ((dt - 0.55) * 2) / 0.2;

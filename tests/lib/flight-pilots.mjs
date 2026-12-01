@@ -1,7 +1,7 @@
 // Flight test pilots (plans/flight-paths PLAN 12): seeded, no Math.random.
 import { ApexGame } from '../../src/sim/game.js';
 import { TICK } from '../../src/sim/constants.js';
-import { flightLine, flightSec, FLIGHT_DESIGN } from '../../src/sim/flight.js';
+import { flightCorridor, flightLine, flightSec, FLIGHT_DESIGN } from '../../src/sim/flight.js';
 
 /** mulberry32: a small seeded generator. */
 export function rng(seed) {
@@ -56,6 +56,7 @@ export const PILOTS = {
   },
 };
 
+const _cor = { uc: 0, w: 0 };
 function ringPilot(skim) {
   const DELAY = 9; // ticks (150 ms)
   const queue = [];
@@ -72,9 +73,15 @@ function ringPilot(skim) {
         p = fl.pk[i];
         break;
       }
-      if (p) {
-        want.steer = Math.max(-1, Math.min(1, (p.u - g.u) * 0.35));
-        want.pitch = skim && p.kind === 'shard' ? -1 : Math.max(-1, Math.min(1, (p.off - fl.off) * 0.35));
+      // a ring within a second is the target; further off, the canyon's centre 0.35 s ahead
+      // (a person looks down the canyon, not at a ring around the next bend)
+      const x = g.s - fl.b0;
+      let tu = null;
+      if (p && p.x - x < g.speed * 1.0) tu = p.u;
+      else tu = flightCorridor(x + g.speed * 0.35, fl.lap, _cor).uc;
+      if (p || tu !== null) {
+        want.steer = Math.max(-1, Math.min(1, (tu - g.u) * 0.35));
+        if (p) want.pitch = skim && p.kind === 'shard' ? -1 : Math.max(-1, Math.min(1, (p.off - fl.off) * 0.35));
       }
     }
     queue.push(want);

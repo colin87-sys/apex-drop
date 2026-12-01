@@ -373,7 +373,13 @@ export class ChaseCamera {
       gp.position.copy(this.camera.position);
       gp.quaternion.copy(this.camera.quaternion);
       gp.fov = this.camera.fov;
-      this.flightCam.step(dt, game, riderPos, gp, this.camera.aspect || 16 / 9, this.camera);
+      const own = this.flightCam.step(dt, game, riderPos, gp, this.camera.aspect || 16 / 9, this.camera);
+      // impact shake on top of the flight camera (a canyon wall scrape)
+      if (own && this.shake > 0) {
+        const m = this.shake * this.shake * 0.45;
+        this.camera.position.x += Math.sin(this.shakePhase) * m;
+        this.camera.position.y += Math.cos(this.shakePhase * 1.27) * m;
+      }
     }
   }
 }

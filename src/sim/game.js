@@ -29,7 +29,7 @@ import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
-import { FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLOW, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
+import { CANYON, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
@@ -1461,12 +1461,28 @@ export class ApexGame {
         if (!finishing || this.s >= fl.autoS + 0.4 * this.speed) this._flightDeploy(true);
       }
     } else {
-      // Wing: sideways steering, unchanged response; a soft push back from 26 m, hard stop 28.8 m
+      // Wing: sideways steering, unchanged response, inside the canyon's walls (they bend and
+      // pinch: you steer to follow them). Touching a wall scrapes: a bounce, boost and the chain lost.
       const wing = VEHICLES.wing;
       this.vu += (steer * wing.carveSpeed - this.vu) * Math.min(1, dt * wing.carveResponse);
-      const au = Math.abs(this.u);
-      if (au > FLIGHT_SIM.pushStart && Math.sign(this.vu) === Math.sign(this.u)) this.vu *= Math.max(0, 1 - (au - FLIGHT_SIM.pushStart) / (FLIGHT_SIM.hardStop - FLIGHT_SIM.pushStart));
-      this.u = clamp(this.u + this.vu * dt, -FLIGHT_SIM.hardStop, FLIGHT_SIM.hardStop);
+      const cor = flightCorridor(local, fl.lap, this._flCor || (this._flCor = { uc: 0, w: 0 }));
+      const lim = cor.w - CANYON.wallClear;
+      this.u += this.vu * dt;
+      const du = this.u - cor.uc;
+      fl.scrapeCd = Math.max(0, (fl.scrapeCd || 0) - dt);
+      fl.wallD = lim - Math.abs(du); // metres between the suit's edge and the nearer wall
+      if (Math.abs(du) > lim) {
+        this.u = cor.uc + Math.sign(du) * lim;
+        if (Math.sign(this.vu) === Math.sign(du)) this.vu *= -0.25;
+        if (fl.phase === 'wing' && fl.scrapeCd <= 0) {
+          fl.scrapeCd = 0.4;
+          fl.scrapes = (fl.scrapes || 0) + 1;
+          this.boost = Math.max(0, this.boost - FLIGHT_PAY.scrapeBoost);
+          stepFlow(fl.flow, 'scrape');
+          this.emit('flightScrape', { side: Math.sign(du), w: cor.w });
+        }
+        fl.wallD = 0;
+      }
       this.wingPitch += (pitch - this.wingPitch) * Math.min(1, dt * PHYSICS.wingPitchSpeed);
       this.wingBank = this.vu / Math.max(1, wing.carveSpeed);
       // the barrel roll grab still works (cosmetic)
@@ -1497,9 +1513,11 @@ export class ApexGame {
     if (fl.phase === 'wing') this._flightPickups(fl, local, ds, line, lineN, dt);
     fl.prevOff = fl.off;
 
-    // Skimming: within 4 m of the surface, square to it
+    // Skimming: within 4 m of the surface, square to it, or a canyon wall within 3.5 m of the suit
     const dn = lineN + fl.off;
-    if (fl.phase === 'wing' && dn <= FLIGHT_SIM.skimN && local > fl.joinS - fl.b0 - 40) {
+    const wallSkim = fl.phase === 'wing' && fl.wallD !== undefined && fl.wallD > 0 && fl.wallD <= CANYON.skim && this._flCor && this._flCor.w < CANYON.open - 4;
+    if (wallSkim) fl.wallT = (fl.wallT || 0) + dt;
+    if ((fl.phase === 'wing' && dn <= FLIGHT_SIM.skimN && local > fl.joinS - fl.b0 - 40) || wallSkim) {
       fl.skimT += dt;
       stepFlow(fl.flow, 'skim', dt);
       this._addBoost(FLIGHT_PAY.skimBoostPerSec * dt);
@@ -1508,7 +1526,7 @@ export class ApexGame {
       this.proximityHeat = Math.min(4, 1 + Math.floor(this.proximityT / 1.2));
       this.comboPts += Math.round(SCORING.proximityPerSec * this.proximityHeat * dt);
       this.comboClock = PHYSICS.comboWindow;
-      if (Math.floor(this.proximityT * 2) !== Math.floor((this.proximityT - dt) * 2)) this.emit('proximity', { h: dn, heat: this.proximityHeat, wall: false, flight: true });
+      if (Math.floor(this.proximityT * 2) !== Math.floor((this.proximityT - dt) * 2)) this.emit('proximity', { h: wallSkim ? fl.wallD : dn, heat: this.proximityHeat, wall: wallSkim, flight: true });
     } else {
       this.proximityActive = false;
       this.proximityT = Math.max(0, this.proximityT - dt * 2);
@@ -3545,8 +3563,12 @@ export class ApexGame {
     const local = r.s - b0;
     // sideways: ease to the slot with a slow weave
     const prevU = r.u;
-    const tu = clamp(f.u + Math.sin(this.time * 0.45 + r.id * 1.7) * 3, -22, 22);
-    r.u += (tu - r.u) * Math.min(1, dt * 1.6);
+    // (in the canyon: the slot shrinks with the walls, around its centre, so bots fly the bends)
+    const bc = flightCorridor(local, lap, this._botCor || (this._botCor = { uc: 0, w: 0 }));
+    const lim = Math.max(0, bc.w - CANYON.wallClear - 1);
+    const tu = bc.uc + clamp((f.u + Math.sin(this.time * 0.45 + r.id * 1.7) * 3) * (bc.w / CANYON.open), -lim, lim);
+    r.u += (tu - r.u) * Math.min(1, dt * 4);
+    r.u = clamp(r.u, bc.uc - lim - 1, bc.uc + lim + 1);
     r.vu = dt > 0 ? (r.u - prevU) / dt : 0;
     if (r.s < rift.s0) {
       // the run-in kicker on ground gear
