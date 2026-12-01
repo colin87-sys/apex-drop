@@ -207,7 +207,9 @@ function contract(rows, tier) {
   const yawMax = Math.max(...all.map((r) => Math.abs(r.yaw)));
   const rollMax = Math.max(...all.map((r) => Math.abs(r.roll)));
   const ry = air.map((r) => r.riderY);
-  const hud = [...new Set(all.flatMap((r) => r.hud))];
+  // HUD: from the run-in to the touchdown (after it the HUD may speak again)
+  const landed = rows.findIndex((r, i) => i > 0 && r.mode !== 'air' && rows.slice(0, i).some((q) => q.mode === 'air'));
+  const hud = [...new Set(all.filter((r) => landed < 0 || r.s < rows[landed].s).flatMap((r) => r.hud))];
   res.R5 = { yawMax: +yawMax.toFixed(2), rollMax: +rollMax.toFixed(2), riderY: ry.length ? [Math.min(...ry), Math.max(...ry)] : null, hud, bars: all.some((r) => r.bars),
     pass: yawMax < 0.5 && rollMax < 0.5 && (!ry.length || (Math.min(...ry) >= 45 && Math.max(...ry) <= 70)) && !hud.length };
   return res;

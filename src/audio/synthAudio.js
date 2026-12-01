@@ -1,4 +1,5 @@
 // APEX DROP — Zero-Asset Procedural Web Audio Synth & Adaptive High-Octane Music Engine
+import { bossTimeScale } from '../sim/boss.js';
 
 export class SynthAudio {
   constructor() {
@@ -129,6 +130,16 @@ export class SynthAudio {
   update(game, dt, activeRun) {
     if (!this.ctx || !this.started) return;
     const now = this.ctx.currentTime;
+    // Bullet time over a boss landmark (sim/boss.js bossTimeScale): the world drops into slow
+    // motion with a falling whoosh and a heartbeat thump, and the music dips to a third; on the
+    // way out a rising whoosh and the music comes back
+    const slow = activeRun && bossTimeScale(game) < 0.9;
+    if (slow !== !!this._slow) {
+      this._slow = slow;
+      if (slow) this.playSlowIn();
+      else this.playSlowOut();
+      if (this.musicGain) this.musicGain.gain.setTargetAtTime(slow ? 0.09 : 0.26, now, slow ? 0.05 : 0.2);
+    }
     this.isPlaying = activeRun && !game.over;
     this.apexMode = game.apexActiveT > 0;
     this.comboLevel = game.comboMult || 1;
@@ -653,6 +664,21 @@ export class SynthAudio {
     swell('sine', 220, 880, 0.08);
     this._noise(dur, 300, 5200, 'bandpass', 0.9, 0.12);
     [0, 0.9, 1.8].forEach((d) => this._brassNote(110, 0.5, 0.12, d));
+  }
+
+  /** Into bullet time: a falling whoosh, a low heartbeat thump and a long airy hiss. */
+  playSlowIn() {
+    if (!this.ctx || this.muted) return;
+    this._noise(0.45, 3200, 220, 'bandpass', 1.1, 0.22);
+    this._tone(70, 38, 0.35, 'sine', 0.5);
+    this._tone(64, 34, 0.3, 'sine', 0.35, 0.42);
+    this._noise(1.6, 900, 600, 'bandpass', 3, 0.05, 0.2);
+  }
+
+  /** Out of bullet time: a rising whoosh. */
+  playSlowOut() {
+    if (!this.ctx || this.muted) return;
+    this._noise(0.35, 260, 3600, 'bandpass', 1.1, 0.18);
   }
 
   /** Take-off: a sub boom and a brass chord. */

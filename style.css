@@ -1360,6 +1360,13 @@ body,
 .apx-live-call.boss-quiet {
   display: none !important;
 }
+.apx-boss-quiet #apx-combo,
+.apx-boss-quiet .apx-live-board,
+.apx-boss-quiet .apx-trick-feed {
+  opacity: 0 !important;
+  transition: opacity 0.3s ease;
+  pointer-events: none;
+}
 .apx-boss-result {
   position: fixed;
   left: 50%;

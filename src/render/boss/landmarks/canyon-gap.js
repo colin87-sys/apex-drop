@@ -115,7 +115,7 @@ export default function canyon_gap(g, b, L) {
   const n0 = g.children.length;
   for (const side of [-1, 1]) {
     const foot = t.toWorld(hs, side * TU, 0);
-    rockTower(g, foot, crown + 9 + side * 2, 15, side + 3, 44);
+    rockTower(g, foot, crown + 9 + side * 2, 19, side + 3, 44);
   }
   // The span: a slab of rock along u, its top the crown, its underside arched (thin over the
   // line, thick where it meets the towers), with a few boulders on its shoulders
@@ -127,12 +127,12 @@ export default function canyon_gap(g, b, L) {
     const ub = ua + (2 * TU) / NS;
     const under = (u) => crown - 4 - 12 * (Math.abs(u) / TU) ** 2;
     const topAt = (u) => crown - 0.6 + 0.6 * Math.cos(u * 0.4);
-    const half = (u) => 3 + 2.5 * (Math.abs(u) / TU) ** 2;
+    const half = (u) => 6 + 3 * (Math.abs(u) / TU) ** 2; // a broad span, so it fills the screen as it slides under you
     const xa = hero.x;
     hexa(g, [
       P(xa - half(ua), ua, under(ua)), P(xa - half(ub), ub, under(ub)), P(xa + half(ub), ub, under(ub)), P(xa + half(ua), ua, under(ua)),
       P(xa - half(ua) + 0.8, ua, topAt(ua)), P(xa - half(ub) + 0.8, ub, topAt(ub)), P(xa + half(ub) - 0.8, ub, topAt(ub)), P(xa + half(ua) - 0.8, ua, topAt(ua)),
-    ], i % 3 === 1 ? RIM.rockPale : RIM.rock);
+    ], i % 3 === 1 ? RIM.rock : RIM.rockPale); // pale sunlit rock against the dark slot
     bridge.push({ p: P(xa, (ua + ub) / 2, under((ua + ub) / 2)), top: under((ua + ub) / 2) });
   }
   for (const u of [-22, -15, 14, 21]) rock(g, P(hero.x + (u % 2 ? 2 : -2), u, crown - 0.5), 4.5, 3, 5, RIM.rockDark, u);

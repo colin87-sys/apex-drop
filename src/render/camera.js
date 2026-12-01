@@ -3,7 +3,7 @@ import { bossHero, bossKick, bossPerch, bossPerchDeck, bossPerchX } from '../sim
 
 const DEG = Math.PI / 180;
 /** Boss crane camera (plans/boss-jumps/overhaul/PLAN.md, "The new camera"): distance behind the rider, top pitch, pitch rate. */
-export const BOSS_CRANE = { back: 8.5, maxPitch: 38 * DEG, rate: 35 * DEG, riderDrop: 12 * DEG, minPitch: 6 * DEG, heroAbove: 5 * DEG, landAbove: 11 * DEG };
+export const BOSS_CRANE = { back: 8.5, maxPitch: 38 * DEG, rate: 35 * DEG, riderDrop: 12 * DEG, minPitch: 6 * DEG, heroAbove: 5 * DEG, landAbove: 11 * DEG, settle: 0.35 };
 
 /** Lowest camera y over a perch deck d at lip-relative x (its top plus `clear`), or -Infinity off it. */
 export function perchCamFloor(d, x, clear = 2.5) {
@@ -211,8 +211,9 @@ export class ChaseCamera {
     targetBack += this.bossReveal * 0.8;
     targetUp += this.bossReveal * 0.5 + onRamp * 3;
     targetLookUp += this.bossReveal * 0.6;
-    // Boss air (it settles back in over the last 0.8 s, for the landing)
-    const bossTarget = ba && game.airT < (ba.T || 2) - 0.8 ? 1 : 0;
+    // Boss air (it settles back in over the last 0.35 s, so the landing zone stays on screen to
+    // the touch: readability contract R4)
+    const bossTarget = ba && game.airT < (ba.T || 2) - BOSS_CRANE.settle ? 1 : 0;
     this.bossBlend += (bossTarget - this.bossBlend) * Math.min(1, dt * (bossTarget ? 3 : 2.6));
     const w = this.bossBlend * this.bossBlend * (3 - 2 * this.bossBlend);
     if (ba) this.bossSteep = bossKick(ba.boss.n).fwd < 1;

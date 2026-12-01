@@ -24,6 +24,8 @@ export const dress = {
  * only landmark here (no BIG FROST: he belongs to his own jumps). LEGEND lands on a tabular
  * iceberg frozen into the far shore, rides its tilted top and drops off onto the landing.
  */
+/** A low-poly drop for the spray column, the same size as the scenery's unit sphere (moving and white, so facets never show). */
+const SPRAY_GEO = new THREE.IcosahedronGeometry(0.5, 1);
 const BREACH_LOOP = { air: 2.6, period: 4.2 }; // seconds out of the water per leap, and per loop
 // It leans back at the rider as it comes up, so from the run-in and from the air you see its
 // length and open jaws, not a cone end-on
@@ -102,19 +104,21 @@ export default function breach(g, b, L) {
   const fin = this._put(g, this.cone, this.mats.shark, new THREE.Vector3(sp.x, floorY + 1.8, sp.z), 1.2, 5, 4.5);
   fin.userData.dynamic = true;
   // The spray column: thrown up as it breaks the surface and as it falls back in (about 45 m)
-  const spray = new THREE.Group();
+  // (one instanced mesh, so the 18 drops cost one draw)
+  const NSPRAY = 18;
+  const spray = new THREE.InstancedMesh(SPRAY_GEO, FROST.splash, NSPRAY);
   spray.userData.dynamic = true;
   spray.userData.heroMesh = true;
+  spray.frustumCulled = false;
+  const sprayM = new THREE.Matrix4();
+  const sprayHide = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < NSPRAY; i++) spray.setMatrixAt(i, sprayHide);
   g.add(spray);
   const drops2 = [];
-  for (let i = 0; i < 18; i++) {
-    const m = new THREE.Mesh(this.sphere, FROST.splash);
+  for (let i = 0; i < NSPRAY; i++) {
     const r0 = 1.6 + (i % 4) * 0.8;
-    m.scale.setScalar(r0);
-    m.visible = false;
-    spray.add(m);
-    const a = (i / 18) * Math.PI * 2;
-    drops2.push({ m, r0, vx: Math.cos(a) * (2 + (i % 3) * 1.5), vz: Math.sin(a) * (2 + (i % 3) * 1.5), vy: 22 + (i % 5) * 2.4 });
+    const a = (i / NSPRAY) * Math.PI * 2;
+    drops2.push({ r0, vx: Math.cos(a) * (2 + (i % 3) * 1.5), vz: Math.sin(a) * (2 + (i % 3) * 1.5), vy: 22 + (i % 5) * 2.4 });
   }
   const splashAt = (u) => {
     u.sprayT = 0;
@@ -194,12 +198,13 @@ export default function breach(g, b, L) {
     if (u.sprayT !== undefined && u.sprayT >= 0) {
       u.sprayT += dt;
       const tt = u.sprayT;
-      for (const d of drops2) {
+      drops2.forEach((d, i) => {
         const y = floorY + d.vy * tt - 9.8 * tt * tt * 0.5;
-        d.m.visible = y > floorY;
-        d.m.position.set(sp.x + d.vx * tt, y, sp.z + d.vz * tt);
-        d.m.scale.setScalar(d.r0 * (1 + tt * 0.25));
-      }
+        const k = d.r0 * (1 + tt * 0.25);
+        if (y > floorY && tt <= 6) spray.setMatrixAt(i, sprayM.makeScale(k, k, k).setPosition(sp.x + d.vx * tt, y, sp.z + d.vz * tt));
+        else spray.setMatrixAt(i, sprayHide);
+      });
+      spray.instanceMatrix.needsUpdate = true;
       if (tt > 6) u.sprayT = -1;
     }
     // His face answers the landing: a heart for the iceberg, x_x for a bail or a swim

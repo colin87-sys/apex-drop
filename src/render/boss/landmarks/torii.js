@@ -4,9 +4,12 @@ import { createBannerTexture } from '../../textures.js';
 import { BOSS_KICKER, bossKick, bossPerchDeck, solveBossLaunch } from '../../../sim/boss.js';
 import { BIOME_DESIGN } from '../../../sim/grammar.js';
 import { JP, makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from '../japan.js';
-import { HERO_CLEAR, TIER_COLORS, loadLandmark, plankTexture, shared, smooth01 } from '../../bossScenery.js';
+import { TIER_COLORS, loadLandmark, plankTexture, shared, smooth01 } from '../../bossScenery.js';
 
 /** TORII RUN: a tunnel of vermilion gates down the run-in, a pagoda-roof lip, a pagoda in the dip, the volcano behind. */
+/** The pagoda's width over its natural proportion (it stands in the dip, so only its upper roofs show over the ramp). */
+const PAGODA_WIDE = 1.35;
+
 export default function torii(g, b, L) {
   const t = this.terrain;
   const yawAt = (s) => -Math.atan2(t.centerXSlope(s), 1);
@@ -38,27 +41,18 @@ export default function torii(g, b, L) {
   }
   // The hero: a five-tier pagoda on the centreline past the lip, the tip of its gold spire
   // just under the ROOKIE path, so it slides right under you in the air
-  // The pagoda is a height gauge: it stands beside the flight line, sized and placed so each
-  // tier flies past its own storey (Rookie level with the third roof, Pro with the top roof,
-  // Legend with the spire), so in the air you can see how high you went.
-  const arcs = ['ROOKIE', 'PRO', 'LEGEND'].map((tn) => this._tierArc(b, tn));
-  const LEVELS = [0.49, 0.7, 0.88]; // the model's third roof, top roof, spire (fractions of H)
-  let best = null;
-  for (let xx = 24; xx <= b.zones.ROOKIE.x0 - 15; xx += 2) {
-    const gyx = t.groundY(b.lipS + xx, 20);
-    const d = arcs.map((a) => L(xx, 0, a(xx)).y - gyx);
-    const Hf = (LEVELS[0] * d[0] + LEVELS[1] * d[1] + LEVELS[2] * d[2]) / (LEVELS[0] ** 2 + LEVELS[1] ** 2 + LEVELS[2] ** 2);
-    const err = d.reduce((e, di, i) => e + (di - LEVELS[i] * Hf) ** 2, 0);
-    if (Hf > 20 && (!best || err < best.err)) best = { x: xx, H: Hf, err };
-  }
-  const hero = this._hero(b, 'apex');
-  const x = best ? best.x : hero.x;
-  const Hp = best ? best.H : Math.max(16, L(x, 0, hero.top + HERO_CLEAR).y + 16 - t.groundY(b.lipS + x, 20));
-  // Right of the line, as in the photo from Chureito, with the eaves clear of the flight
-  const PU = Hp * 0.25 + 7;
-  const gy = t.groundY(b.lipS + x, PU);
+  // (plans/boss-jumps/overhaul, staging rule 4: on your line, under the top of the ROOKIE arc, so
+  // you fly over its spire; it used to stand right of the line and slid off a portrait screen)
+  const hero = this._hero(b);
+  const x = hero.x;
+  const gy0 = t.groundY(b.lipS + x, 0);
+  const Hp = Math.max(20, L(x, 0, hero.top).y - gy0);
+  const PU = 0;
+  const gy = gy0;
   const pag = makePagoda({ H: Hp, tiers: 5 });
   place(pag, b.lipS + x, PU, gy - t.groundY(b.lipS + x, PU));
+  // drawn broad, so its upper roofs read over the ramp from the run-in on a phone
+  pag.scale.set(PAGODA_WIDE, 1, PAGODA_WIDE);
   // Storey levels for the flash as you pass: each roof and the spire, in world y
   const ROOFS = [0.25, 0.379, 0.492, 0.594, 0.703, 0.88];
   const gp = t.toWorld(b.lipS + x, PU, 0);
@@ -104,7 +98,7 @@ export default function torii(g, b, L) {
       const k = Hp / (bb.max.y - bb.min.y);
       const c = bb.getCenter(new THREE.Vector3());
       m.scale.setScalar(k);
-      m.position.set(-c.x * k, -bb.min.y * k, -c.z * k);
+      m.position.set(-c.x * k, -bb.min.y * k, -c.z * k); // pag's own scale widens it
       m.traverse((o) => { if (o.isMesh) o.castShadow = true; });
       pag.clear();
       pag.add(m);
