@@ -18,7 +18,7 @@ import { PUFF, SUMMIT, lavaSpire, summitTier } from '../summit.js';
  * far its crater rim stands over the APEX arc, and how much narrower than Fuji it is drawn. It
  * stands inside a phone's view (a portrait screen sees about 22 degrees either side).
  */
-export const ERUPTION_PEAK = { ahead: 700, side: 140, rimOverApex: 70, squash: 0.35 };
+export const ERUPTION_PEAK = { ahead: 950, side: 30, rimOverApex: 110, squash: 0.35 };
 
 /** The cinder cone (m): half-width of the crater across the course, how far the side rim rises over the line between the near and far rims, and the flank slope at the rim (rise over run). */
 export const CONE = { Rw: 92, sideRise: 26, flankSlope: 0.67, corridor: 17.5, blend: 8 };

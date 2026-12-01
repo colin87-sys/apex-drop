@@ -326,6 +326,7 @@ export const HERO_CLEAR = 3.5;
  */
 export const BOSS_HERO = {
   5: { at: 1.8 },
+  6: { at: 1.8 }, // FREIGHT GAP: the train in the middle of the gap, open air between it and the lip
   12: { at: 1.8 },
 };
 

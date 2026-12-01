@@ -246,6 +246,21 @@ export class ChaseCamera {
       craneUp = C.back * Math.tan(this.cranePitch + C.riderDrop);
       targetBack += (C.back - targetBack) * w;
       targetUp += (craneUp - targetUp) * w;
+    } else if (bRamp && onRamp > 0) {
+      // On the ramp the crane already aims over the landmark's top, so the take-off frame looks
+      // at it (not down into the gap) and the air crane starts from the same pitch
+      const C = BOSS_CRANE;
+      if (this._heroFor !== bRamp) {
+        this._heroFor = bRamp;
+        this._hero = bossHero(bRamp, game.terrain);
+      }
+      const hero = this._hero;
+      const camS = game.s - this.offsetZ;
+      const camY = riderPos.y + this.offsetY;
+      const aim = Math.atan2(camY - hero.topY, Math.max(2, bRamp.lipS + hero.x - camS)) + C.heroAbove;
+      const target = Math.max(0, Math.min(C.maxPitch, aim));
+      const step = C.rate * dt;
+      this.cranePitch += Math.max(-step, Math.min(step, target - this.cranePitch));
     } else {
       this.cranePitch = Math.max(0, this.cranePitch - BOSS_CRANE.rate * dt);
     }
@@ -351,9 +366,13 @@ export class ChaseCamera {
       : slopeDrop * 0.42 + targetLookUp;
 
     // Boss air: the crane's pitch, as a look point lookAhead past the rider
-    if (w > 0.001 && ba && ba.boss) {
+    // (the ramp's weight carries over the lip and hands over to the air crane, never a gap)
+    const rampNow = !ba && bRamp ? onRamp * onRamp * (3 - 2 * onRamp) : 0;
+    this.rampW = Math.max(rampNow, (this.rampW || 0) - dt * (ba ? 1.5 : 4));
+    const rampW = this.rampW;
+    if ((w > 0.001 && ba && ba.boss) || rampW > 0.001) {
       const craneLook = this.offsetY - Math.tan(this.cranePitch) * (this.offsetZ + lookAhead);
-      targetLookY += (craneLook - targetLookY) * w;
+      targetLookY += (craneLook - targetLookY) * Math.max(w, rampW);
     }
     this.lookOffX += (targetLookX - this.lookOffX) * Math.min(1, dt * 10);
     this.lookOffY += (targetLookY - this.lookOffY) * Math.min(1, dt * (isWingAir ? 3 : 8.5));
