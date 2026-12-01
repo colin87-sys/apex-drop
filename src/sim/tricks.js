@@ -87,6 +87,8 @@ export function formatTrickV2(sum, vehicleId) {
     const dir = sum.flips > 0 ? 'BACKFLIP' : 'FRONTFLIP';
     if (f === 1) return dir;
     if (f === 2) return `DOUBLE ${dir}`;
+    if (f === 3) return `TRIPLE ${dir}`;
+    if (f === 4) return `QUAD ${dir}`;
     return `${f}× ${dir}`;
   }
   return '';

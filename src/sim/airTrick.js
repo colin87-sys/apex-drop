@@ -21,14 +21,18 @@ export const AIR_V2 = {
   spotGap: 0.12, // s: rotation should be done this long before touchdown
   fitMin: 0.85, // assisted rate fit range
   fitMax: 1.15,
-  // Release carry: letting go keeps the rider turning at a natural pace and finishes on the unit nearest touchdown,
-  // so a big air never shows a quick spin that stops dead and hangs facing forward. carryPace picks that unit;
-  // finishMin is the slowest the finishing rotation may turn (share of the full rate).
-  releaseCarry: true,
-  carryPace: 0.7,
+  // Stretch: the last unit (after letting go, or once the count is at its cap) turns as slowly as finishMin of the
+  // full rate so it fills more of the air, instead of finishing at full speed and hanging still until touchdown.
+  // finishLead leaves room for the ease-out so it is still spotted (PERFECT) before touchdown.
+  stretchFinish: true,
   finishMin: 0.45,
   finishDecel: 0.35, // s to slow from full rate after letting go (a fast spin eases down instead of braking)
-  finishLead: 0.12, // s: extra lead for the ease-out, so a carried rotation is spotted (PERFECT) before touchdown
+  finishLead: 0.12,
+  // Release carry (off: the player's count stands): letting go keeps turning at carryPace and finishes on the unit
+  // nearest touchdown, adding units on an early release.
+  releaseCarry: false,
+  carryPace: 0.7,
+  landCarryFrac: 2 / 3, // touched down mid-spin with this share of the unit or less to go: finish it forwards
   flipMinAir: 1.15, // s of predicted air needed to offer a flip: medium kickers and up. Bumps, rollers and ollies stay forgiving
   rampIn: 0.1, // s to reach full rate
   easeOutDeg: 30,
@@ -51,8 +55,9 @@ export const AIR_V2 = {
 export const FLOAT_SOURCES = new Set(['MEGA KICKER', 'THERMAL LAUNCH', 'KICKER CATCH', 'BOSS']);
 
 const SPIN_UNIT = { board: 180, ski: 180, bike: 360 };
-const SPIN_MAX = { board: 1440, ski: 1620, bike: 720 };
-const FLIP_MAX = 2;
+// Hard limits only bite on very long airs (boss jumps): ordinary kickers are capped by their airtime first
+const SPIN_MAX = { board: 2520, ski: 2520, bike: 1440 };
+const FLIP_MAX = 4;
 
 /** Gravity for one tick of ground-vehicle air, the same formula the sim uses. */
 export function airGravity(vy, airT, floated) {
@@ -256,7 +261,10 @@ export function stepAirTrick(st, input, ctx) {
 
     // What is still reachable from here at the fastest fitted rate (the count stops climbing past it)
     const reachable = st.angle + Math.max(0, st.remaining - AIR_V2.spotGap) * st.rate * AIR_V2.fitMax;
-    st.capNow = Math.max(Math.ceil((st.angle - 0.001) / st.unit), Math.min(st.capUnits, Math.floor(reachable / st.unit)));
+    // (the hard limit, not the count allowed at commit: a long air whose prediction grows can keep climbing)
+    const hardMax = st.axis === 'spin' ? Math.round((SPIN_MAX[st.vehicle] || 1440) / st.unit) : FLIP_MAX;
+    st.capNow = Math.max(Math.ceil((st.angle - 0.001) / st.unit), Math.min(hardMax, Math.floor(reachable / st.unit)));
+    st.maxBound = st.capNow >= hardMax; // the limit, not the airtime, caps this one (a boss jump's long air)
     if (st.holding) {
       const want = Math.min(st.capNow, unitsDone(st) + 1);
       if (want > st.unitsTarget) st.unitsTarget = want;
@@ -282,12 +290,18 @@ export function stepAirTrick(st, input, ctx) {
     const targetDeg = st.unitsTarget * st.unit;
     const remainingDeg = Math.max(0, targetDeg - st.angle);
     let wantOmega = st.rate;
-    if (st.phase === 'finishing' || st.unitsTarget >= st.capNow) {
+    // Held into the hard limit on a very long air: pace every unit left to the limit across the air, so the count
+    // doesn't race to the limit and hang there
+    const paceToMax = AIR_V2.stretchFinish && st.phase === 'rotating' && st.maxBound;
+    if (st.phase === 'finishing' || st.unitsTarget >= st.capNow || paceToMax) {
       // Assisted fit: finish one spot gap before touchdown, within the fit range
-      const lead = st.phase === 'finishing' && AIR_V2.releaseCarry ? AIR_V2.finishLead : 0;
+      // stretch after letting go and on a long air held into the limit; a count held to its airtime cap keeps the
+      // brisk fit (it already ends close to touchdown)
+      const stretch = AIR_V2.stretchFinish && (st.phase === 'finishing' || paceToMax);
+      const lead = stretch ? AIR_V2.finishLead : 0;
       const avail = Math.max(0.05, st.remaining - AIR_V2.spotGap - lead);
-      const fit = remainingDeg / avail;
-      const floor = st.phase === 'finishing' && AIR_V2.releaseCarry ? AIR_V2.finishMin : AIR_V2.fitMin;
+      const fit = (paceToMax ? st.capNow * st.unit - st.angle : remainingDeg) / avail;
+      const floor = stretch ? AIR_V2.finishMin : AIR_V2.fitMin;
       wantOmega = Math.min(st.rate * AIR_V2.fitMax, Math.max(st.rate * floor, fit));
     }
     // Ease out over the last few degrees so the rotation "sticks" instead of stopping dead
@@ -299,7 +313,7 @@ export function stepAirTrick(st, input, ctx) {
     if (st.omega < wantOmega) st.omega = Math.min(wantOmega, st.omega + accel * dt);
     else {
       // after letting go, ease down to the finishing pace (the last few degrees still brake quickly to stick it)
-      const gentle = st.phase === 'finishing' && AIR_V2.releaseCarry && remainingDeg >= AIR_V2.easeOutDeg;
+      const gentle = AIR_V2.stretchFinish && (st.phase === 'finishing' || paceToMax) && remainingDeg >= AIR_V2.easeOutDeg;
       st.omega = Math.max(wantOmega, st.omega - (gentle ? st.rate / AIR_V2.finishDecel : accel * 2) * dt);
     }
 
@@ -371,15 +385,23 @@ export function gradeLanding(st, { grabbing }) {
   const unit = st.axis === 'spin' ? (st.vehicle === 'bike' ? 360 : 180) : 360;
   const mod = ((st.angle % unit) + unit) % unit;
   let err = Math.min(mod, unit - mod);
+  const nearErr = err;
+  let landedUnits = Math.round(st.angle / unit);
+  if (st.axis === 'spin' && (st.phase === 'rotating' || st.phase === 'finishing') && mod > 0.001) {
+    // Touched down mid-spin: momentum finishes it forwards (the rider swings round on the snow) unless it had only
+    // just passed a boundary. Never turned back against the spin.
+    const ahead = Math.ceil(st.angle / unit);
+    landedUnits = ahead * unit - st.angle <= unit * AIR_V2.landCarryFrac ? ahead : ahead - 1;
+    err = Math.abs(landedUnits * unit - st.angle);
+  }
   if (st.offAxis) err = Math.max(err, offAxisTilt(st));
-  const landedUnits = Math.round(st.angle / unit);
   const switchLanding = st.axis === 'spin' && st.vehicle !== 'bike' && landedUnits % 2 === 1;
   const isFlip = st.axis === 'flip';
   const front = isFlip && st.dir < 0;
   const tolMul = (front ? 0.8 : 1) * (st.vehicle === 'bike' ? 1.2 : 1);
 
   if (isFlip && err > PHYSICS.sketchyLandingDeg) return { grade: 'bail', err, switchLanding };
-  if (st.offAxis && err > 84) return { grade: 'bail', err, switchLanding };
+  if (st.offAxis && Math.max(nearErr, offAxisTilt(st)) > 84) return { grade: 'bail', err, switchLanding };
 
   let grade;
   if (err <= AIR_V2.perfectDeg * tolMul && st.phase === 'spotted' && st.spotT >= AIR_V2.perfectSpot) grade = 'perfect';

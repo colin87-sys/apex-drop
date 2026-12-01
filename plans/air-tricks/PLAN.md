@@ -560,12 +560,17 @@ A first playable version is on this branch so the rules can be felt on a phone b
   while the steering thumb is down and isn't pushed clearly the other way (past the commit ring); lifting finishes
   it. Keys and sticks still hold by pushing. A resting boost finger that shifts a little can't take the stick while
   the thumb is pushed (that swap also dropped the hold). `touch-playtest.mjs . hold` covers both.
-- Release carry: letting go used to finish the current unit at full speed, so an early release on a big kicker spun
-  for half a second and then hung frozen, facing forward, for up to 1.5 s. Now the rotation carries on at a natural
-  pace and finishes on the unit nearest touchdown (`releaseCarry`, `carryPace` 0.7 of the full rate, never slower
-  than `finishMin` 0.45), easing down from full speed over `finishDecel` and spotted about 0.25 s before touchdown, so
-  it is still PERFECT. Holding still counts higher (up to the cap); small airs are unchanged. Turning `releaseCarry`
-  off restores "let go = finish this unit".
+- Letting go keeps the player's count (`releaseCarry` is off, by request: "if they let go early, so be it"). The
+  last unit after letting go stretches instead (`stretchFinish`): it eases down from full speed over `finishDecel`
+  and may turn as slowly as `finishMin` (0.45) of the full rate, aiming to be spotted `finishLead` before touchdown.
+  An early release on a big kicker still hangs a while, by design. `releaseCarry` on adds units instead.
+- Touching down mid-spin finishes it forwards (switch landing) when 2/3 of the unit or less was left
+  (`landCarryFrac`); just past a boundary it settles back. Never turned back against the spin.
+- Long airs (boss jumps): the hard limits are 2520 board and ski, 1440 bike, 4 flips (ordinary kickers are capped by
+  airtime first). Held into the limit, every unit left is paced across the air (`maxBound`), so it doesn't race to
+  the limit and hang. The cap now follows the refreshed prediction, not the count allowed at commit. On the boss
+  branch, touchdown was predicted with normal gravity (about 2.5 s for a 4.6 to 7 s air), which also capped the
+  count early: `_predictAirTerrain` must use `bossAir.g` and re-predict after `_launchBoss` (handed to that branch).
 - Touchdown blend (renderer): whatever rotation is left at touchdown (a landing a little short, the switch revert,
   the slope) turns into the ground pose over 0.24 s instead of snapping.
 - Small airs are forgiving: flips need 1.15 s of predicted air (medium kickers and up), so a stray up or down push
@@ -573,7 +578,7 @@ A first playable version is on this branch so the rules can be felt on a phone b
 - Renderer: one quaternion about the rider's middle; compact pose while rotating and open-up pose once spotted (visible
   on the toy riders; the modular riders are rigid meshes). A live count under the rider (`360`, `540 MAX`) and the
   grade after landing; audio tick per unit, a spot chime, and a perfect sting.
-- Tests: `tests/airTrick.test.mjs` (20). `plans/air-tricks/proto/touch-playtest.mjs` drives the real touch
+- Tests: `tests/airTrick.test.mjs` (22). `plans/air-tricks/proto/touch-playtest.mjs` drives the real touch
   controller and sim on real kickers with a fake clock. The bots legacy hash test confirms `?air=1` is unchanged.
 
 **Not in the trial yet:** tuck / open-up shaping, Pro mode, bike set-trick clips, wingsuit barrel rolls, lip carry,

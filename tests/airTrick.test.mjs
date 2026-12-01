@@ -359,3 +359,44 @@ test('A20 letting go early on a big air keeps the rotation turning to touchdown,
   const r = flyAir(g, 14, 'ROLLER', (t) => (t >= 0.1 && t < 0.2 ? { steer: 1, stickHeld: true, recentred: t < 0.12 } : {}));
   assert.equal(r.trace[r.trace.length - 1].angle, 180);
 });
+
+test('A21 touching down mid-spin finishes it forwards; just past a boundary settles back to it', () => {
+  const mk = (angle, phase = 'finishing') => ({ ...createAirTrick(), axis: 'spin', vehicle: 'board', unit: 180, dir: 1, angle, phase, unitsTarget: 1 });
+  const a = gradeLanding(mk(70), { grabbing: false });
+  assert.equal(a.switchLanding, true, '70 deg into a 180 lands switch (finished forwards)');
+  assert.equal(Math.round(a.err), 110);
+  assert.equal(a.grade, 'sketchy');
+  const b = gradeLanding(mk(165), { grabbing: false });
+  assert.equal(b.switchLanding, true);
+  assert.equal(b.grade, 'clean');
+  const c = gradeLanding(mk(190, 'rotating'), { grabbing: false });
+  assert.equal(c.switchLanding, true, 'just past 180: back to 180, not on to 360');
+  assert.equal(Math.round(c.err), 10);
+  const d = gradeLanding(mk(180, 'spotted'), { grabbing: false });
+  assert.equal(d.err, 0);
+});
+
+test('A22 long airs (boss jumps): holding keeps counting past the old limits and the spin fills the air', () => {
+  for (const [vehicle, axis] of [['board', 'spin'], ['bike', 'spin'], ['board', 'flip']]) {
+    const st = createAirTrick();
+    // a 5 s air: an apex 30 m up under light gravity
+    const g = 9.5;
+    let h = 0;
+    let vy = 23.8;
+    const predict = (hh, v) => (v + Math.sqrt(Math.max(0, v * v + 2 * g * hh))) / g;
+    startAirTrick(st, { vehicle, h, vy, floated: false, predict });
+    let airT = 0;
+    let spotT = -1;
+    for (let k = 0; k < 900 && h >= 0; k++) {
+      const push = airT > 0.1 ? (axis === 'spin' ? { steer: 1 } : { pitch: 1 }) : {};
+      stepAirTrick(st, { ...push, stickHeld: airT > 0.1, recentred: k === 7 }, { dt: TICK, tick: k, airT, h, vy, vehRates: VEHICLES[vehicle] });
+      if (st.phase === 'spotted' && spotT < 0) spotT = airT;
+      vy -= g * TICK;
+      h += vy * TICK;
+      airT += TICK;
+    }
+    const units = Math.round(st.angle / st.unit);
+    assert.ok(axis === 'flip' ? units >= 3 : units * st.unit > (vehicle === 'bike' ? 720 : 1440), `${vehicle} ${axis}: only ${units} units`);
+    assert.ok(airT - spotT <= 0.6, `${vehicle} ${axis}: hung ${(airT - spotT).toFixed(2)}s after the last unit`);
+  }
+});
