@@ -609,6 +609,15 @@ export class ParticleSystem {
     this.targetBoostGlow = game.boosting ? 0.75 : 0.0;
     this.targetApexGlow = game.apexActiveT > 0 ? 0.42 : 0.0;
 
+    // FEVER (flight, lap 3): a gold trail of sparks off the suit
+    if (game.fl && game.fl.fever > 0) {
+      this._feverAcc = (this._feverAcc || 0) + dt * 60;
+      while (this._feverAcc >= 1) {
+        this._feverAcc -= 1;
+        this.burst(riderPos.x, riderPos.y + 0.4, riderPos.z, 2, { color: Math.random() < 0.5 ? 0xffd23f : 0xffb02e, speed: 2.5, up: 0.5, size: 0.7, life: 0.7, gravity: 0 });
+      }
+    }
+
     // 1. Massive Billowing Terracotta Canyon Dust Clouds & Alpine Snow Powder Roost!
     if (game.mode === 'ground' && game.speed > 14) {
       const isDirt = surface === 'dirt';

@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { TRACK } from '../sim/constants.js';
 import { flightSky } from './vista.js';
 import { FlightPickups } from './flightPickups.js';
-import { CANYON, flightCorridor, flightSchedule } from '../sim/flight.js';
+import { CANYON, FLIGHT_CAVE, FLIGHT_OVERHANG, flightCave, flightCorridor, flightLine, flightSchedule, flightSec } from '../sim/flight.js';
 
 const OVERLAP = 30; // the flight terrain runs this far under the ribbon at each end
 const BLEND = 60; // the ribbon hides from here before the lip to here after touchdown
@@ -549,6 +549,7 @@ export class FlightScenery {
       out.push(g);
     }
     out.push(...this._buildCanyon());
+    out.push(...this._buildRock());
     for (const m of out) this.group.add(m);
     return out;
   }
@@ -618,5 +619,127 @@ export class FlightScenery {
       meshes.push(m);
     }
     return meshes;
+  }
+
+  /**
+   * Lap 3's rock (VARIETY.md sections 4 and 5): the OVERHANG, a shelf of rock out of a cliff over
+   * half the lane, dark underneath and snow on top, growing out of the cliff at each end; and the
+   * CAVE, the canyon roofed over for its last stretch, dark inside, with a rock face round its
+   * mouth and daylight at the far end. Swept profiles along the flight, like the canyon walls.
+   */
+  _buildRock() {
+    const sp = this.span;
+    const terrain = sp.terrain;
+    const r = sp.r;
+    const lap = r.flight.lap;
+    const b0 = r.biomeS0;
+    const out = [];
+    if (!this.wallMat) this.wallMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, flatShading: true, side: THREE.DoubleSide });
+    const rock = new THREE.Color('#5d6878'), rock2 = new THREE.Color('#3b4452'), dark = new THREE.Color('#1c222c'), snow = new THREE.Color('#eef5ff');
+    const c = new THREE.Color();
+    const cor = { uc: 0, w: 0 };
+    const _ln = { h: 0, slope: 0 };
+    // one strip: rows of profile points (u, h over the deck, colour), quads between rows
+    const strip = (rows, closed, name) => {
+      const pos = [], col = [], idx = [];
+      const n = rows[0].length;
+      rows.forEach((row, i) => {
+        for (const [s, u, h, cc] of row) {
+          const wp = terrain.toDeckWorld(s, u, h);
+          pos.push(wp.x, wp.y, wp.z);
+          col.push(cc.r, cc.g, cc.b);
+        }
+        if (i > 0) {
+          const b = i * n, a = b - n;
+          for (let j = 0; j < n - (closed ? 0 : 1); j++) {
+            const j1 = (j + 1) % n;
+            idx.push(a + j, b + j, a + j1, a + j1, b + j, b + j1);
+          }
+        }
+      });
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, this.wallMat);
+      m.name = name;
+      m.matrixAutoUpdate = false;
+      out.push(m);
+    };
+    const sched = flightSchedule(lap);
+    // --- the overhang
+    const oh = sched.find((p) => p.kind === 'overhang');
+    if (oh) {
+      const O = FLIGHT_OVERHANG;
+      const W = O.wall, U = oh.under + 0.25, E = O.edge + 0.35;
+      const rows = [];
+      for (let x = oh.x - 16; x <= oh.x + oh.len + 6; x += 3) {
+        flightCorridor(x, lap, cor);
+        const sec = flightSec(x, lap);
+        // grows out of the cliff over the 16 m before its lip and folds back into it after
+        const g = Math.min(1, Math.max(0, (x - (oh.x - 16)) / 16), Math.max(0, (oh.x + oh.len + 6 - x) / 6));
+        const gs = g * g * (3 - 2 * g);
+        const n1 = vnoise(x * 0.05, 1.3), n2 = vnoise(x * 0.17, 4.1);
+        const lip = E + (n1 - 0.3) * 1.2 + n2 * 0.5;
+        const P = [
+          [W + 4, -5, rock2], [W + 0.5, 0.5, rock2], [W - 0.6, U - 0.6, dark],
+          [W - 5, U + 0.1, dark], [lip + 3, U + (n2 - 0.5) * 0.3, dark], [lip + 0.5, U + 0.3, dark],
+          [lip, U + 1.3 + n2 * 0.4, rock2], [lip + 0.3, U + 2.7, rock],
+          [lip + 2.8, U + 3.6 + n1 * 0.6, snow], [lip + 8, U + 5 + n2, snow], [W - 3, U + 7 + n1 * 1.5, snow],
+          [W + 1.5, U + 12 + n2 * 2, rock], [W + 8, U + 15 + n1 * 2, snow],
+        ];
+        const row = P.map(([o, h, cc], j) => {
+          // (the shelf's points slide back into the cliff where it is still growing)
+          const oo = j >= 2 && j <= 10 ? W + (o - W) * gs : o;
+          return [b0 + x, cor.uc + oh.side * oo, h * sec, c.clone().copy(cc).lerp(rock2, j >= 3 && j <= 5 ? 0 : n1 * 0.25)];
+        });
+        rows.push(row);
+      }
+      strip(rows, false, 'flightOverhang');
+    }
+    // --- the cave
+    const cave = flightCave(lap);
+    if (cave) {
+      const rows = [];
+      let mouth0 = null, mouth1 = null;
+      for (let x = cave.x0; x <= cave.x1 + 0.01; x += 3) {
+        flightCorridor(x, lap, cor);
+        const sec = flightSec(x, lap);
+        const lh = flightLine(x, lap, _ln).h;
+        const cw = Math.min(cor.w, FLIGHT_CAVE.w) + 0.25;
+        const R = FLIGHT_CAVE.roof * sec + 0.3;
+        const n1 = vnoise(x * 0.06, 2.2), n2 = vnoise(x * 0.19, 7.7);
+        // deeper in, darker (the far mouth is daylight)
+        const f = (x - cave.x0) / (cave.x1 - cave.x0);
+        const inner = c.clone().copy(rock2).lerp(dark, Math.min(1, 0.4 + 1.6 * Math.min(f, 1 - f) * 2));
+        const P = [
+          [-cw - 0.3, -lh - 2, inner], [-cw, -lh * 0.4, inner], [-cw + 0.3, R * 0.5, inner], [-cw * 0.78, R + 0.2 + n2 * 0.3, inner],
+          [-cw * 0.38, R + 1.1 + n1 * 0.4, inner], [0, R + 1.4, inner], [cw * 0.38, R + 1.1 + n2 * 0.4, inner],
+          [cw * 0.78, R + 0.2 + n1 * 0.3, inner], [cw - 0.3, R * 0.5, inner], [cw, -lh * 0.4, inner], [cw + 0.3, -lh - 2, inner],
+          [cw + 7, -lh - 2, rock2], [cw + 6 + n1 * 2, R + 5, rock], [cw * 0.4, R + 8 + n2 * 1.5, snow],
+          [-cw * 0.4, R + 8.5 + n1 * 1.5, snow], [-cw - 6 - n2 * 2, R + 5, rock], [-cw - 7, -lh - 2, rock2],
+        ];
+        const row = P.map(([du, h, cc]) => [b0 + x, cor.uc + du, lh + h, cc]);
+        rows.push(row);
+        if (!mouth0) mouth0 = { x, row };
+        mouth1 = { x, row };
+      }
+      strip(rows, true, 'flightCave');
+      // the rock faces round each mouth: from the opening out to a ragged rim
+      for (const [m, big] of [[mouth0, 1], [mouth1, 0.55]]) {
+        const inn = m.row.slice(0, 11);
+        const rim = inn.map(([s, u, h], j) => {
+          const a = (j / 10) * Math.PI;
+          const nx = vnoise(j * 0.7 + big * 5, 3.3);
+          flightCorridor(m.x, lap, cor);
+          const du = u - cor.uc;
+          return [s - big * 1.5, cor.uc + du * (1.9 + big * 0.6) + Math.sign(du) * (6 + nx * 6) * big, h + (Math.sin(a) * (14 + nx * 8) + 2) * big, j % 3 ? rock : rock2];
+        });
+        strip([inn.map(([s, u, h]) => [s, u, h, rock2]), rim], false, big > 0.9 ? 'flightCaveMouth' : 'flightCaveExit');
+      }
+    }
+    return out; // (_buildLandmarks adds them to the group)
   }
 }

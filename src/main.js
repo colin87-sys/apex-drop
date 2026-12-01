@@ -791,8 +791,8 @@ function handleEvents(events) {
         lastFlightHeat = 0;
         chaseCam.addShake(1.2);
         audio.playLand(false, false);
-        hud.showToast(ev.kind === 'bridge' ? 'HIT THE BRIDGE!' : ev.kind === 'spire' ? 'HIT THE SPIRE!' : ev.kind === 'window' ? 'HIT THE ROCK!' : 'HIT THE ARCH!', '#ff3b3b', true);
-        particles.burst(rp.x, rp.y + 0.8, rp.z, 30, { color: ev.kind === 'bridge' ? 0x8a6446 : ev.kind === 'spire' ? 0xa9dcf5 : ev.kind === 'window' ? 0x5b6680 : 0x7d8ca3, speed: 10, up: 5, gravity: 9 });
+        hud.showToast(ev.kind === 'bridge' ? 'HIT THE BRIDGE!' : ev.kind === 'spire' ? 'HIT THE SPIRE!' : ev.kind === 'window' || ev.kind === 'overhang' || ev.kind === 'cave' ? 'HIT THE ROCK!' : 'HIT THE ARCH!', '#ff3b3b', true);
+        particles.burst(rp.x, rp.y + 0.8, rp.z, 30, { color: ev.kind === 'bridge' ? 0x8a6446 : ev.kind === 'spire' ? 0xa9dcf5 : ev.kind === 'window' || ev.kind === 'overhang' || ev.kind === 'cave' ? 0x5b6680 : 0x7d8ca3, speed: 10, up: 5, gravity: 9 });
         break;
       // round 3: the close-call chain grows out of the skim toast (skims show as WALL SKIM xN)
       case 'closeCall':
@@ -804,6 +804,20 @@ function handleEvents(events) {
         break;
       case 'closeCallLost':
         if (ev.n >= 2) hud.showToast(`CHAIN LOST (x${ev.n})`, '#ff6b6b');
+        break;
+      case 'perfectSwoop':
+        audio.playShard();
+        hud.showToast(ev.run > 1 ? `PERFECT SWOOP x${ev.run}` : 'PERFECT SWOOP', '#ffd23f', ev.run > 1);
+        break;
+      case 'feverStart':
+        chaseCam.addShake(0.3);
+        audio.playRing();
+        particles.burst(rp.x, rp.y, rp.z, 40, { color: 0xffd23f, speed: 14, up: 3, gravity: 0 });
+        hud.showToast('FEVER! RINGS COUNT DOUBLE', '#ffd23f', true);
+        break;
+      case 'overhangPulse':
+        chaseCam.addShake(0.12);
+        hud.showToast(ev.n === 1 ? 'UNDER THE SHELF: SPEED UP' : `UNDER THE SHELF x${ev.n}`, '#7fe9ff', ev.n === 1);
         break;
       case 'streamPulse':
         // each half second in the stream: a speed kick you feel
@@ -1146,6 +1160,46 @@ window.__apexDrop = {
     chaseCam.snap(game, rider.root.position);
   },
 };
+
+// ---------- Flight test builds only (VITE_FLIGHT_DEFAULT=1): jump to a lap's flight ----------
+// Laps 2 and 3 have their own flights (plans/flight-paths/VARIETY.md); this puts the rider 420 m
+// before the chosen lap's lip, so a tester does not have to ride two laps to see the third.
+if (import.meta.env?.VITE_FLIGHT_DEFAULT === '1' && FLIGHT_FLAG) {
+  const bar = document.createElement('div');
+  bar.className = 'apx-flight-jump';
+  Object.assign(bar.style, {
+    position: 'fixed', left: '50%', top: 'max(54px, calc(env(safe-area-inset-top) + 48px))', transform: 'translateX(-50%)',
+    display: 'none', gap: '6px', zIndex: '30', font: "700 12px 'Chakra Petch', system-ui, sans-serif", letterSpacing: '0.06em',
+  });
+  const go = (lap) => {
+    if (uiState !== 'play') return;
+    const rift = game.terrain.flightAt(game.terrain.layout.biomeStart(lap, 2) + 10);
+    if (!rift) return;
+    tracks.clear();
+    game.fl = null;
+    game.s = rift.s0 - 420;
+    game.u = 0; game.h = 0; game.vy = 0; game.speed = 46; game.mode = 'ground'; game.vehicle = 'board';
+    game.rivals.forEach((r, i) => { r.s = game.s + 15 + (i % 8) * 9; r.u = ((i % 5) - 2) * 7; r.h = 0; r.fl = null; });
+    game.course.update(game.s);
+    world.update(game, 0.016);
+    rider.update(game, 0.016);
+    rivalsView.update(game, 0.016);
+    chaseCam.snap(game, rider.root.position);
+  };
+  for (const lap of [0, 1, 2]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = `FLY LAP ${lap + 1}`;
+    Object.assign(b.style, { padding: '6px 10px', borderRadius: '999px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(10,20,40,0.6)', color: '#fff', font: 'inherit', cursor: 'pointer' });
+    b.addEventListener('click', (e) => { e.stopPropagation(); go(lap); b.blur(); });
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    b.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    bar.appendChild(b);
+  }
+  document.body.appendChild(bar);
+  // shown while playing, hidden in the air
+  setInterval(() => { bar.style.display = uiState === 'play' && !(game.fl && game.fl.phase) ? 'flex' : 'none'; }, 250);
+}
 
 // ---------- Air tricks v2: re-anchor at takeoff, rotation count readout, grade callout ----------
 const trickReadout = document.createElement('div');
