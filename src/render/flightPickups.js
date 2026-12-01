@@ -153,8 +153,8 @@ export class FlightPickups {
         const w = this.pos[i];
         o.position.set(w.x, w.y, w.z);
         o.rotation.set(w.pitch, 0, 0);
-        // posts at the walls; the ledges behind them sink into the rock
-        o.scale.set((2 * p.w) / BRIDGE_SPAN, 1, 1);
+        // posts 3 m into the walls (they lean out above the floor); the ledges sink into the rock
+        o.scale.set((2 * (p.w + 3)) / BRIDGE_SPAN, 1, 1);
         o.name = 'flightBridgeModel';
         o.userData.trims = trims;
         o.userData.i = i;
