@@ -184,6 +184,7 @@ export default function breach(g, b, L) {
   g.userData.fireX = Infinity;
   const yaw = -Math.atan2(t.centerXSlope(b.lipS + xa), 1);
   g.userData.anim = (u, game, dt) => {
+    const ba = game.bossAir;
     // the fin circles the hole while the shark is down
     const down = sh.position.y + SL < floorY - 1;
     fin.visible = down;
