@@ -14,8 +14,9 @@
 // It saves a frame at each --xs lip-relative distance, samples the flight every --dt seconds of
 // real time, prints the contract (R1 to R5) per ride and writes report.json in --out.
 //
+// Rescore captured rides: node tools/boss/portrait.mjs --rescore dir
 // Run: node tools/boss/portrait.mjs --out dir [--n 1,2,4,5,6,8,9,10,12] [--tiers ROOKIE,LEGEND]
-//      [--xs -300,-220,...] [--dt 0.1] [--extra bullet=0] [--vehicle ski] [--w 440 --h 724]
+//      [--xs -300,-220,...] [--dt 0.1] [--point 25,40] [--extra bullet=0] [--vehicle ski] [--w 440 --h 724]
 // Arguments are `--name value` (`--name=value` is ignored). Capture with at most two of these
 // running at once: SwiftShader slows down badly with more.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -30,6 +31,7 @@ const DT = Number(arg('dt', 0.1));
 const W = Number(arg('w', 440));
 const H = Number(arg('h', 724));
 const FROM = Number(arg('from', -345));
+const POINT = arg('point', null) ? String(arg('point')).split(',').map(Number) : null;
 const VEH = { 1: 'board', 2: 'bike', 4: 'ski', 5: 'board', 6: 'bike', 8: 'ski', 9: 'board', 10: 'bike', 12: 'ski' };
 const RIDE = { ROOKIE: [0.97, false], PRO: [1.04, false], LEGEND: [1.12, true], APEX: [1.2, true] };
 mkdirSync(out, { recursive: true });
@@ -148,6 +150,16 @@ const MEASURE = (opts) => {
   rp.y += 0.9;
   rp.project(cam);
   const ba = g.bossAir;
+  // --point x,y: where a centred point x m past the lip and y m over the lip top lands on screen
+  let point = null;
+  if (opts.point) {
+    let b = null;
+    for (let lap = 0; lap < 4 && !b; lap++) b = g.terrain.planner.plan(lap).bossJumps.find((q) => q.n === r.n);
+    const w = g.terrain.toWorld(r.lipS + opts.point[0], 0, 0);
+    w.y = g.terrain.groundY(r.lipS, 0) + b.lipH + opts.point[1];
+    const pp = cam.position.clone().set(w.x, w.y, w.z).project(cam);
+    point = { yPct: +(((1 - pp.y) / 2) * 100).toFixed(1), xPct: +(((pp.x + 1) / 2) * 100).toFixed(1), behind: pp.z > 1 };
+  }
   return {
     s: +(g.s - r.lipS).toFixed(1), mode: g.mode, airT: +(g.airT || 0).toFixed(2), real: +r.real.toFixed(2),
     h: +(g.h || 0).toFixed(1), speed: +g.speed.toFixed(1), tier: ba ? ba.tier : null,
@@ -161,6 +173,7 @@ const MEASURE = (opts) => {
     fov: +cam.fov.toFixed(1),
     hud: [...intr], bars: !!document.querySelector('#apx-boss-bars'), nHero: heroes.length, nZone: zones.length,
     ts: g.bossTimeScale !== undefined ? g.bossTimeScale : 1,
+    point,
   };
 };
 
@@ -204,15 +217,36 @@ function contract(rows, tier) {
     res.R4 = { from: +(from - air[0].real).toFixed(2), frames: span.length, fails, minZone: span.length ? Math.min(...span.map((r) => r.zone)) : 0, pass: fails === 0 };
   }
   const all = rows.filter((r) => r.s > -300);
-  const yawMax = Math.max(...all.map((r) => Math.abs(r.yaw)));
-  const rollMax = Math.max(...all.map((r) => Math.abs(r.roll)));
+  // yaw, roll and the HUD: from the run-in to the touchdown (after it the camera follows the
+  // course's bends again and the HUD may speak)
+  const landed = rows.findIndex((r, i) => r.s > 0 && !(r.mode === 'air' && r.tier) && rows.slice(0, i).some((q) => q.mode === 'air' && q.tier));
+  const jump = all.filter((r) => r.s > -260 && (landed < 0 || r.s < rows[landed].s));
+  const yawMax = Math.max(...jump.map((r) => Math.abs(r.yaw)));
+  const rollMax = Math.max(...jump.map((r) => Math.abs(r.roll)));
   const ry = air.map((r) => r.riderY);
-  // HUD: from the run-in to the touchdown (after it the HUD may speak again)
-  const landed = rows.findIndex((r, i) => i > 0 && r.mode !== 'air' && rows.slice(0, i).some((q) => q.mode === 'air'));
-  const hud = [...new Set(all.filter((r) => landed < 0 || r.s < rows[landed].s).flatMap((r) => r.hud))];
+  const hud = [...new Set(jump.flatMap((r) => r.hud))];
   res.R5 = { yawMax: +yawMax.toFixed(2), rollMax: +rollMax.toFixed(2), riderY: ry.length ? [Math.min(...ry), Math.max(...ry)] : null, hud, bars: all.some((r) => r.bars),
     pass: yawMax < 0.5 && rollMax < 0.5 && (!ry.length || (Math.min(...ry) >= 45 && Math.max(...ry) <= 70)) && !hud.length };
   return res;
+}
+
+/** One ride's contract as a line of text. */
+function line(n, tier, vehicle, c) {
+  const f = (b) => (b ? 'pass' : 'FAIL');
+  return `#${n} ${tier} ${vehicle}: R1 ${c.R1.map((q) => `${q.x}:${q.hero}${q.mid ? '' : '(off)'}`).join(' ')} ${f(c.R1.every((q) => q.pass))} | R2 ${c.R2.map((q) => q.hero).join('/')} ${f(c.R2.every((q) => q.pass))} | R3 ${c.R3.seconds}s>=${c.R3.need}% peak ${c.R3.peak} ${f(c.R3.pass)} | R4 ${c.R4 ? `min ${c.R4.minZone} fails ${c.R4.fails}/${c.R4.frames}` : '-'} ${f(c.R4 && c.R4.pass)} | R5 yaw ${c.R5.yawMax} roll ${c.R5.rollMax} riderY ${c.R5.riderY} hud ${c.R5.hud.join(',') || '-'}${c.R5.bars ? ' BARS' : ''} ${f(c.R5.pass)}`;
+}
+
+// --rescore dir: score the rides already captured in dir (its NN-tier/rows.json) without riding
+if (arg('rescore', null)) {
+  const { readdirSync, readFileSync, existsSync } = await import('node:fs');
+  const root = path.resolve(arg('rescore'));
+  for (const d of readdirSync(root).sort()) {
+    const f = path.join(root, d, 'rows.json');
+    if (!existsSync(f)) continue;
+    const [nn, tier] = d.split('-');
+    console.log(line(Number(nn), tier.toUpperCase(), VEH[Number(nn)] || 'board', contract(JSON.parse(readFileSync(f, 'utf8')), tier.toUpperCase())));
+  }
+  process.exit(0);
 }
 
 const { server, url } = await startServer();
@@ -258,7 +292,7 @@ try {
       const freeze = async (kind, label, shot) => {
         await page.evaluate(() => { window.__ride.frozen = true; window.__apexDrop.setFixedDt(1e-6); });
         await page.waitForTimeout(60);
-        const m = await page.evaluate(MEASURE, { zoneTier: tier });
+        const m = await page.evaluate(MEASURE, { zoneTier: tier, point: POINT });
         m.kind = kind;
         m.label = label;
         if (shot) {
@@ -296,8 +330,7 @@ try {
       const c = contract(rows, tier);
       report.push({ n, tier, vehicle, contract: c, rows });
       writeFileSync(path.join(dir, 'rows.json'), JSON.stringify(rows, null, 1));
-      const f = (b) => (b ? 'pass' : 'FAIL');
-      console.log(`#${n} ${tier} ${vehicle}: R1 ${c.R1.map((q) => `${q.x}:${q.hero}${q.mid ? '' : '(off)'}`).join(' ')} ${f(c.R1.every((q) => q.pass))} | R2 ${c.R2.map((q) => q.hero).join('/')} ${f(c.R2.every((q) => q.pass))} | R3 ${c.R3.seconds}s>=${c.R3.need}% peak ${c.R3.peak} ${f(c.R3.pass)} | R4 ${c.R4 ? `min ${c.R4.minZone} fails ${c.R4.fails}/${c.R4.frames}` : '-'} ${f(c.R4 && c.R4.pass)} | R5 yaw ${c.R5.yawMax} roll ${c.R5.rollMax} riderY ${c.R5.riderY} hud ${c.R5.hud.join(',') || '-'}${c.R5.bars ? ' BARS' : ''} ${f(c.R5.pass)}`);
+      console.log(line(n, tier, vehicle, c));
     }
   }
   if (errors.length) console.error(errors.slice(0, 5).join('\n'));
