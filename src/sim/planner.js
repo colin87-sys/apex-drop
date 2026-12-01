@@ -16,7 +16,7 @@ import { courseLayout } from './layout.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy, descentDeg } from './air.js';
 import { ACTS_PHASE1, BEAT_INTENSITY, BIOME_DESIGN, BOUNDARY_GRADE, JUMP_SIZES } from './grammar.js';
 import {
-  BOSS_FINALE_WINDUP_S, BOSS_GAPS, BOSS_KICKER, BOSS_LANDMARKS, bossLipHeight, BOSS_NAMES, BOSS_SIZES, BOSS_WINDUP_S,
+  BOSS_FINALE_WINDUP_S, BOSS_GAPS, BOSS_KICKER, BOSS_LANDMARKS, bossKicker, bossLipHeight, BOSS_NAMES, BOSS_SIZES, BOSS_WINDUP_S,
   bossNumber, bossPerchExtra, bossTierNames, bossTierTargets, BOSS_RUN_S, isFinale,
 } from './boss.js';
 
@@ -315,7 +315,9 @@ function buildLap(seed, lap, boss = false, layout = courseLayout(boss)) {
   const blocked = [];
   for (const j of out.jumps) blocked.push([j.rampS - 45, j.knuckleS]);
   for (const c of out.speedChecks) blocked.push([c.s - 10, c.sEnd]);
-  for (const bj of out.bossJumps) blocked.push([bj.windupS - 20, bj.lipS + bj.landEndX]);
+  // a boss jump's last 300 m before the lip are straight, so its landmark stands dead ahead at the
+  // end of the run-in from 300 m out (plans/boss-jumps/overhaul, "A straight run-in")
+  for (const bj of out.bossJumps) blocked.push([Math.min(bj.windupS - 20, bj.lipS - 300), bj.lipS + bj.landEndX]);
   if (rift) blocked.push([rift.s0 - 80, rift.s0 + 40]);
   blocked.sort((a, b) => a[0] - b[0]);
   const centre = buildCentreline(seed, lap, lapS0, lapLen, blocked, layout);
@@ -668,7 +670,7 @@ class BiomeCtx {
   bossFootprint() {
     const tg = bossTierTargets(this.bossN);
     const top = tg.APEX || tg.LEGEND;
-    return BOSS_RUN_S * this.v() + this.bossWindup() + BOSS_KICKER.rampLen + top.x1 + 16 + bossPerchExtra(this.bossN) + LAND_TRANSITION;
+    return BOSS_RUN_S * this.v() + this.bossWindup() + bossKicker(this.bossN).rampLen + top.x1 + 16 + bossPerchExtra(this.bossN) + LAND_TRANSITION;
   }
 
   /**
@@ -688,8 +690,9 @@ class BiomeCtx {
     const ws = this.cursor;
     this.approach(gA, windup, windup * 0.4);
     const rampS = this.cursor;
-    const lipS = rampS + BOSS_KICKER.rampLen;
-    this.holdFixed(BOSS_KICKER.rampLen, gA);
+    const K = bossKicker(n);
+    const lipS = rampS + K.rampLen;
+    this.holdFixed(K.rampLen, gA);
     // Deck on the approach line to the knuckle, then landing grades through the tier points
     const R = tg.ROOKIE;
     const kT = 10;
@@ -761,7 +764,7 @@ class BiomeCtx {
     };
     this.out.bossJumps.push(rec);
     const feat = this.feature('kicker', rampS, 0, {
-      length: BOSS_KICKER.rampLen, sEnd: lipS, width: BOSS_KICKER.width, lipHeight: lipH,
+      length: K.rampLen, sEnd: lipS, width: K.width, lipHeight: lipH, natural: !!K.natural,
       launchVy: 18, hero: true, boss: rec, intensity: 1, beat: 'hit-XL', size: 'BOSS',
     });
     this.out.features.push(feat);
@@ -770,7 +773,7 @@ class BiomeCtx {
     this.segment('windup', ws, rampS, BEAT_INTENSITY.windup, { rise: [0.2, 0.45], boss: true });
     this.segment('hit-XL', rampS, lipS + landEndX, 1, { bossId: id });
     this.segment('land', lipS + landEndX, lipS + exitX, BEAT_INTENSITY.land, { bossId: id });
-    this.anchor(`boss${n}`, 'bossJump', lipS, 0, landEndX + BOSS_KICKER.rampLen, 0);
+    this.anchor(`boss${n}`, 'bossJump', lipS, 0, landEndX + K.rampLen, 0);
     return rec;
   }
 

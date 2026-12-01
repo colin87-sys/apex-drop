@@ -921,7 +921,7 @@ export function buildWall(parts, T, feat) {
 
 export function buildFeature(parts, T, feat) {
   if (feat.type === 'rail') buildRail(parts, T, feat);
-  else if (feat.type === 'kicker') buildKicker(parts, T, feat);
+  else if (feat.type === 'kicker' && !feat.natural) buildKicker(parts, T, feat);
   else if (feat.type === 'rings') buildRingsFeature(parts, T, feat);
   else if (feat.type === 'smash') buildSmash(parts, T, feat);
   else if (feat.type === 'pipe') buildWall(parts, T, feat);

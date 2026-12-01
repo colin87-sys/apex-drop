@@ -108,6 +108,7 @@ export default function galleon(g, b, L) {
   // The ship group: model frame (keel along x = across the course, deck at y = 0), scaled by k
   const ship = new THREE.Group();
   ship.name = 'hero';
+  ship.userData.heroMesh = true;
   ship.position.copy(P(gx, 0, deckY));
   ship.rotation.y = yaw;
   ship.scale.setScalar(k);
