@@ -421,3 +421,26 @@ test('A23 bike corks: diagonal down is a cork 360 / 720, diagonal up a flat 360,
   assert.equal(g.airTrick.offAxis, '');
   assert.ok(r.events.some((e) => e.type === 'trickLanded' && /360/.test(e.title)));
 });
+
+test('A24 a spinning bike never holds a frame grab (whip/tailwhip/tabletop hide a wheel edge-on)', () => {
+  const frame = new Set(['whip', 'tailwhip', 'tabletop']);
+  // grab held from takeoff with a right push (would be TAILWHIP), then the spin commits
+  for (const grabFrom of [0.0, 0.25]) {
+    const g = quietGame('bike');
+    const held = [];
+    flyAir(g, 24, 'MEGA KICKER', (t, gg) => {
+      if (gg.grabbing && (gg.airTrick.phase === 'rotating' || gg.airTrick.phase === 'finishing')) held.push(gg.grabObj.id);
+      return t >= 0.1 && t < 0.6 ? { steer: 1, stickHeld: true, recentred: t < 0.12, grab: t >= grabFrom } : {};
+    });
+    assert.ok(held.length > 0, `grab ${grabFrom}: never grabbed while spinning`);
+    assert.ok(!held.some((id) => frame.has(id)), `grab ${grabFrom}: held ${[...new Set(held)].join(', ')}`);
+  }
+  // a straight air still gets the tailwhip on a right push
+  const g = quietGame('bike');
+  let id = null;
+  flyAir(g, 24, 'MEGA KICKER', (t, gg) => {
+    if (gg.grabbing) id = gg.grabObj.id;
+    return t >= 0.3 && t < 0.6 ? { grab: true, steer: 0.3 } : {};
+  });
+  assert.equal(id, 'tailwhip');
+});
