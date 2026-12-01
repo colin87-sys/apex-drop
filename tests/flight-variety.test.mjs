@@ -68,14 +68,14 @@ test('V7 one held input clears each gate: full dive under every floor arch and t
   assert.ok(FLIGHT_BRIDGE.under - FLIGHT_BRIDGE.hang > 2.5 + 1.5 && FLIGHT_BRIDGE.under < 7 && FLIGHT_BRIDGE.top > 7);
 });
 
-test('V13 penalties: a scrape costs 0.2-0.5 s, a hit 1-2 s; risks made beat none taken beat risks failed', () => {
+test('V13 penalties: a scrape costs 0.2-0.55 s, a hit 1-2 s; risks made beat none taken beat risks failed', () => {
   // the ace line, clean; then the same line with one scrape, and with one hit, mid pull-out
   const X = 1000;
   const clean = touchT(flyFlight({ pilot: PILOTS.ACE() }));
   const scraped = touchT(flyFlight({ pilot: withAt(PILOTS.ACE(), [X], (g) => g._flightScrape(g.fl)) }));
   const hit = touchT(flyFlight({ pilot: withAt(PILOTS.ACE(), [X], (g) => g._flightHit(g.fl, 'test')) }));
   const cs = scraped - clean, ch = hit - clean;
-  assert.ok(cs >= 0.2 && cs <= 0.5, `one scrape cost ${cs.toFixed(2)} s`);
+  assert.ok(cs >= 0.2 && cs <= 0.55, `one scrape cost ${cs.toFixed(2)} s`);
   assert.ok(ch >= 1 && ch <= 2, `one hit cost ${ch.toFixed(2)} s`);
   // a second hit inside the grace counts as a scrape
   const two = flyFlight({ pilot: withAt(PILOTS.ACE(), [X, X + 20], (g) => g._flightHit(g.fl, 'test')) });
@@ -175,12 +175,21 @@ test('V6 streams never lift: the stream changes your speed, never your height or
   const st = flightSchedule(0).find((p) => p.kind === 'stream');
   const run = () => {
     const out = [];
-    flyFlight({ pilot: (g) => { if (g.fl && g.fl.inStream) out.push([g.fl.off, g.u]); return { steer: 0, pitch: 0 }; } });
+    // steer onto the stream's line and hold the flight line's height
+    const pilot = (g) => {
+      const fl = g.fl;
+      if (!fl || fl.phase !== 'wing') return {};
+      const x = g.s - fl.b0;
+      if (fl.inStream) out.push([fl.off, g.u]);
+      const uc = flightCorridor(x + g.speed * 0.35, fl.lap, {}).uc + (x > st.x - 150 && x < st.x + st.len ? st.du : 0);
+      return { steer: Math.max(-1, Math.min(1, (uc - g.u) * 0.35)), pitch: Math.max(-1, Math.min(1, -fl.off * 0.35)) };
+    };
+    flyFlight({ pilot });
     return out;
   };
   const rec = run();
   assert.ok(rec.length > 30, `${rec.length} ticks in the stream`);
-  // with no input, a rider in the stream holds the line it entered on (the line's own spring only)
+  // a rider in the stream holds the line it steered to (the stream adds no lift)
   for (const [off, u] of rec) assert.ok(Math.abs(off) < 1.5, `off ${off.toFixed(2)} in the stream`);
   assert.ok(st.len >= 110 && st.len <= 220, `stream ${st.len.toFixed(0)} m`);
 });

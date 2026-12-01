@@ -531,7 +531,7 @@ export const FLIGHT_SPIRE = { off: 7, r: 1.3, kiss: 3, h: 24, step: 0.25, pts: 3
 
 /** STREAM (VARIETY.md section 4): a ribbon of moving air `r` m round its line; momentum climbs by
  * `mom` every `every` s you stay in. It pushes forward only (no lift, no drift). */
-export const FLIGHT_STREAM = { r: 5, every: 0.5, mom: 0.02, pts: 80, boost: 0.01 };
+export const FLIGHT_STREAM = { r: 4, every: 0.5, mom: 0.035, pts: 120, boost: 0.015 };
 
 /** RACE (VARIETY.md section 4): at the marker a rival drops in `lead` m ahead on the low line,
  * flying at `pace` x the authored pace until passed. Sitting `draft` m behind it (within `du` m
@@ -559,7 +559,7 @@ export const FLIGHT_LAPS = [
   // you into one.
   {
     diveU: [0, 0, 0], faceArch: (c) => (c === 2 ? 'F' : null), walls: [], bridges: [{ at: 0.68, under: FLIGHT_BRIDGE.under }],
-    beats: { stream: [0.1, 1.5], spires: { t: 2.15, n: 4, gap: 0.75, sides: [-1, 1, 1, 1] }, race: 0.6, rings: [[0.5, 0], [0.95, 3], [1.4, 1.5], [-0.4, 0]], slots: [0.5] },
+    beats: { stream: [0.45, 1.35, -5.5], spires: { t: 2.4, n: 4, gap: 0.7, sides: [-1, 1, 1, 1] }, race: 0.6, rings: [[0.5, 0], [0.95, 3], [1.4, 1.5], [-0.4, 0]], slots: [0.5] },
   },
   { diveU: [-8, 8, 0], faceArch: (c) => ['F', null, 'F', null, 'F'][c] || null, walls: [{ at: 0.5, side: -1 }], bridges: [{ at: FLIGHT_BRIDGE.at, under: FLIGHT_BRIDGE.under }, { at: 0.66, under: 5.0 }] },
   { diveU: [8, -8, 0], faceArch: (c) => 'F', walls: [{ at: 0.3, side: 1 }, { at: 0.5, side: -1 }], bridges: [{ at: 0.66, under: FLIGHT_BRIDGE.under }] },
@@ -625,8 +625,11 @@ export function flightSchedule(lap) {
   const B = V.beats;
   if (B) {
     // STREAM: straight down the canyon's centre on the line, from just after the flare gate
+    // (off to one side, du m off the canyon's centre: you choose to steer into it; the shard
+    // trail carries on down the middle for whoever does not)
     const x0 = sAtT(tGate + B.stream[0]);
-    out.push({ kind: 'stream', x: x0, len: sAtT(tGate + B.stream[0] + B.stream[1]) - x0, u: 0, off: 0, r: FLIGHT_STREAM.r, beat: 'stream' });
+    out.push({ kind: 'stream', x: x0, len: sAtT(tGate + B.stream[0] + B.stream[1]) - x0, u: 0, du: B.stream[2] || 0, off: 0, r: FLIGHT_STREAM.r, beat: 'stream' });
+    for (let d = 0.3; d < B.stream[0] + B.stream[1]; d += 0.3) add('shard', sAtT(tGate + d), 0, 0, 0, 'pullout');
     // KISS: spires alternating sides (optional: the centre passes 6 m clear of each)
     for (let k = 0; k < B.spires.n; k++) {
       const x = sAtT(tGate + B.spires.t + k * B.spires.gap);
@@ -728,7 +731,7 @@ export function flightSchedule(lap) {
     if (p.kind === 'land' || p.kind === 'race') continue; // (the lanes keep their spacing: the canyon is open there)
     flightCorridor(p.x, L, cor);
     if (p.kind === 'spire') { p.u = cor.uc + p.sd * FLIGHT_SPIRE.off; continue; }
-    if (p.kind === 'stream') { p.u = cor.uc; continue; } // (it follows the centre: the sim asks the corridor)
+    if (p.kind === 'stream') { p.u = cor.uc + p.du; continue; } // (it follows the canyon, du off its centre: the sim asks the corridor)
     // (an arch's opening stays inside the canyon: its piers may sink into the walls)
     const lim = p.kind === 'bridge' ? 0 : Math.max(0, cor.w - (p.kind === 'arch' ? p.r + 0.5 : 4));
     if (p.kind === 'bridge') p.w = cor.w; // (its half span: the walls)

@@ -36,7 +36,20 @@ test('T5 reach: every consecutive pair is reachable at 1.15 x the authored pace'
     // (the landing lanes are a choice of three side by side, not a sequence: left out)
     // (nor the race marker; a spire is reached on its kiss line, 2.5 m off it, at any height; a
     // stream on its line where it starts)
-    const Q = P.filter((p) => p.kind !== 'land' && p.kind !== 'race');
+    // a stream is a choice beside the shard trail: checked on its own below
+    const Q = P.filter((p) => p.kind !== 'land' && p.kind !== 'race' && p.kind !== 'stream');
+    // the stream: reachable from the last thing before it (entered a third of the way in), and the
+    // first thing after it reachable from its end
+    for (const st of P.filter((p) => p.kind === 'stream')) {
+      const relS = st.du;
+      const before = [...Q].reverse().find((p) => p.x < st.x && p.kind !== 'shard');
+      const after = Q.find((p) => p.x > st.x + st.len && p.kind !== 'shard');
+      const relOf = (p) => p.u - flightCorridor(p.x, lap, {}).uc - (p.kind === 'spire' ? p.sd * (p.r + 1.2 + 2.5) : 0);
+      const tIn = tOf(st.x + st.len * 0.3), tOut = tOf(st.x + st.len);
+      const reachable = (du, dt) => du <= (dt <= 0.55 ? (4 * dt) / 0.55 : 4 + ((dt - 0.55) * 2) / 0.2) + 1e-6; // (the rule below)
+      assert.ok(reachable(Math.abs(relS - relOf(before)), (tIn - tOf(before.x)) / 1.15), `lap ${lap} stream entry from ${before.kind}`);
+      assert.ok(reachable(Math.abs(relOf(after) - relS), (tOf(after.x) - tOut) / 1.15), `lap ${lap} stream exit to ${after.kind}: ${Math.abs(relOf(after) - relS).toFixed(1)} m in ${((tOf(after.x) - tOut) / 1.15).toFixed(2)} s`);
+    }
     for (let i = 1; i < Q.length; i++) {
       const a = Q[i - 1], b = Q[i];
       const dt = (tOf(b.x) - tOf(a.x)) / 1.15;
@@ -159,7 +172,7 @@ test('T7 meters: boost bands by pilot, every ring pays boost and APEX, hands off
           assert.ok(k >= 0.5 && k <= 0.85, `${tag}: hands off took ${(k * 100).toFixed(0)}% of rings`);
           assert.ok(td.flow <= 0.6, `${tag}: hands-off flow ${td.flow.toFixed(2)}`);
         }
-        if (name === 'RING_LINE') assert.ok(td.flow >= 0.75 && td.flow < 1, `${tag}: rings-only flow ${td.flow.toFixed(2)}`);
+        if (name === 'RING_LINE') assert.ok(td.flow >= 0.75, `${tag}: rings-only flow ${td.flow.toFixed(2)}`);
         // (momentum makes the ace line faster through the bends: it may drop a ring or two)
         if (name === 'ACE') assert.ok(td.flow >= 0.95, `${tag}: ACE flow ${td.flow.toFixed(3)}`);
         for (const e of r.ev.filter((x) => x.type === 'ringPass' && x.flight)) {

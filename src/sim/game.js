@@ -1807,7 +1807,7 @@ export class ApexGame {
         if (local > p.x + p.len) { got[i] = fl.streamT > 0 ? 1 : 2; fl.streamT = 0; fl.streamPaid = 0; continue; }
         if (local < p.x) continue;
         const uc = flightCorridor(local, fl.lap, this._flCor2 || (this._flCor2 = { uc: 0, w: 0 })).uc;
-        if (Math.hypot(this.u - uc, fl.off - p.off) <= p.r) {
+        if (Math.hypot(this.u - uc - (p.du || 0), fl.off - p.off) <= p.r) {
           fl.streamT = (fl.streamT || 0) + dt;
           fl.inStream = true;
           const n = Math.floor(fl.streamT / FLIGHT_STREAM.every);

@@ -800,7 +800,11 @@ function handleEvents(events) {
         if (ev.n >= 2) hud.showToast(`CHAIN LOST (x${ev.n})`, '#ff6b6b');
         break;
       case 'streamPulse':
-        if (ev.n === 1) hud.showToast('IN THE STREAM', '#9fe8ff');
+        // each half second in the stream: a speed kick you feel
+        chaseCam.addShake(0.18);
+        audio.playShard();
+        particles.burst(rp.x, rp.y, rp.z, 10, { color: 0x7fe9ff, speed: 16, up: 0, gravity: 0 });
+        hud.showToast(ev.n === 1 ? 'IN THE STREAM: SPEED UP' : `STREAM x${ev.n}`, '#7fe9ff', ev.n === 1);
         break;
       case 'raceStart':
         hud.showToast(`RACE! ${ev.name || 'RIVAL'} DROPS IN`, '#ffd000', true);

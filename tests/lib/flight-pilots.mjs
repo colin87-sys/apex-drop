@@ -75,6 +75,7 @@ function ringPilot(skim, kiss = false) {
         if (k === 'race' || k === 'land') continue;
         if (!skim && k === 'shard') continue;
         if (!kiss && k === 'spire') continue; // (spires are optional: only the kiss pilot goes for them)
+        if (!skim && k === 'stream') continue; // (the stream too: the rings-only line stays on the trail)
         if (k === 'stream' && g.s - fl.b0 > fl.pk[i].x + fl.pk[i].len) continue;
         p = fl.pk[i];
         break;
@@ -94,20 +95,20 @@ function ringPilot(skim, kiss = false) {
         const ease = Math.min(1, 1.3 - (p.x - x) / (g.speed * 1.6));
         tu = flightCorridor(Math.min(p.x, x + g.speed * 0.35), fl.lap, _cor).uc + rel * ease;
       } else if (p && p.kind === 'spire' && p.x - x < g.speed * 1.0) {
-        // (the kiss line, the suit's edge 2.5 m off the rock, held off the canyon's centre as it bends)
-        const rel = p.u - flightCorridor(p.x, fl.lap, _cor).uc - p.sd * (p.r + 1.2 + 2.5);
+        // (the kiss line, the suit's edge 2 m off the rock, held off the canyon's centre as it bends)
+        const rel = p.u - flightCorridor(p.x, fl.lap, _cor).uc - p.sd * (p.r + 1.2 + 2.0);
         tu = flightCorridor(Math.min(p.x, x + g.speed * 0.35), fl.lap, _cor).uc + rel;
       } else if (p && p.kind === 'stream' && p.x - x < g.speed * 1.0) {
-        tu = flightCorridor(x + g.speed * 0.35, fl.lap, _cor).uc; // (its line: the canyon's centre)
+        tu = flightCorridor(x + g.speed * 0.35, fl.lap, _cor).uc + (p.du || 0); // (its line, off the canyon's centre)
       } else if (p && p.x - x < g.speed * 1.0) tu = p.u;
       else tu = flightCorridor(x + g.speed * 0.35, fl.lap, _cor).uc;
       // (and never into the wall beside you on the way: a person steers round the bend)
       flightCorridor(x + g.speed * 0.15, fl.lap, _cor);
       tu = Math.max(_cor.uc - _cor.w + 2.5, Math.min(_cor.uc + _cor.w - 2.5, tu));
       if (p || tu !== null) {
-        // (hugging a wall a person eases off as the gap closes: damped by the sideways speed)
+        // (the kiss pilot is sharp and damped: it eases off as it closes on its line)
         const vu = prevU === null ? 0 : (g.u - prevU) * 60;
-        want.steer = Math.max(-1, Math.min(1, (tu - g.u) * 0.35));
+        want.steer = Math.max(-1, Math.min(1, kiss ? (tu - g.u) * 0.5 - vu * 0.06 : (tu - g.u) * 0.35));
         // (a bridge is flown under: dive for it, as for an arch)
         if (p) want.pitch = skim && p.kind === 'shard' ? -1 : Math.max(-1, Math.min(1, ((p.kind === 'bridge' ? p.off - 6 : p.kind === 'spire' ? 0 : p.off) - fl.off) * 0.35));
       }

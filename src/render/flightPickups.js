@@ -254,7 +254,7 @@ export class FlightPickups {
           const line = flightLine(x, lap, _line);
           const sec = flightSec(x, lap);
           for (const e of [-0.32, 0.32]) {
-            const w = T.toDeckWorld(b0 + x, cor.uc + Math.cos(a) * rr + e * Math.sin(a), line.h + (p.off + Math.sin(a) * rr) * sec - e * Math.cos(a));
+            const w = T.toDeckWorld(b0 + x, cor.uc + (p.du || 0) + Math.cos(a) * rr + e * Math.sin(a), line.h + (p.off + Math.sin(a) * rr) * sec - e * Math.cos(a));
             pos.push(w.x, w.y, w.z);
             uv.push((j / steps) * (p.len / 14) + k * 0.37, e > 0 ? 1 : 0);
           }
@@ -274,6 +274,42 @@ export class FlightPickups {
       m.name = 'flightStream';
       this.group.add(m);
       this._streams.push(m);
+      // its mouth: a soft glowing ring where it starts, square to the path, seen from far off
+      flightCorridor(p.x, lap, cor);
+      const l0 = flightLine(p.x, lap, _line);
+      const w0 = T.toDeckWorld(b0 + p.x, cor.uc + (p.du || 0), l0.h + p.off * flightSec(p.x, lap));
+      const mouth = new THREE.Mesh(new THREE.TorusGeometry(p.r, 0.22, 8, 40), new THREE.MeshBasicMaterial({ color: 0x7fe9ff, transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false }));
+      mouth.position.set(w0.x, w0.y, w0.z);
+      mouth.rotation.set(Math.atan(T.baseYSlope(b0 + p.x) + l0.slope), 0, 0);
+      mouth.name = 'flightStreamMouth';
+      this.group.add(mouth);
+      this._streams.push(mouth);
+      // and a faint tube of air along it, so the whole stream reads before you are in it
+      const tp = [], ti = [];
+      const SEG = 16;
+      for (let j = 0; j <= steps; j++) {
+        const x = p.x + (p.len * j) / steps;
+        flightCorridor(x, lap, cor);
+        const line = flightLine(x, lap, _line);
+        const sec = flightSec(x, lap);
+        for (let k = 0; k < SEG; k++) {
+          const a = (k / SEG) * Math.PI * 2;
+          const w = T.toDeckWorld(b0 + x, cor.uc + (p.du || 0) + Math.cos(a) * p.r, line.h + (p.off + Math.sin(a) * p.r) * sec);
+          tp.push(w.x, w.y, w.z);
+        }
+        if (j > 0) for (let k = 0; k < SEG; k++) {
+          const a0 = (j - 1) * SEG + k, a1 = (j - 1) * SEG + ((k + 1) % SEG);
+          ti.push(a0, a0 + SEG, a1, a1, a0 + SEG, a1 + SEG);
+        }
+      }
+      const tg = new THREE.BufferGeometry();
+      tg.setAttribute('position', new THREE.Float32BufferAttribute(tp, 3));
+      tg.setIndex(ti);
+      const tube = new THREE.Mesh(tg, new THREE.MeshBasicMaterial({ color: 0x8fe6ff, transparent: true, opacity: 0.1, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+      tube.frustumCulled = false;
+      tube.name = 'flightStreamTube';
+      this.group.add(tube);
+      this._streams.push(tube);
     }
   }
 
