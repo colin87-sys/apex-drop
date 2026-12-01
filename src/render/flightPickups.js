@@ -3,7 +3,7 @@
 // crystals. Every pickup of the flight exists from the moment the span is built (no pop-in in the
 // look-down). Taken rings flash outward for 0.25 s; taken shards shrink away. Instanced: 4 draws.
 import * as THREE from 'three';
-import { flightCorridor, flightFor, flightLine, flightSchedule, flightSec } from '../sim/flight.js';
+import { balloonU, flightCorridor, flightFor, flightLine, flightSchedule, flightSec, streamDu } from '../sim/flight.js';
 import { BIOME_DESIGN } from '../sim/grammar.js';
 import { VEHICLES } from '../sim/constants.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -14,6 +14,8 @@ const modelCache = new Map();
 export const FLIGHT_MODEL_R = { arch: 7 }; // the radius each model was built at
 const SPIRE_LINE = 7; // the spire model's kiss line over its foot (art/flight/spire-build.py)
 const BRIDGE_SPAN = 40; // the bridge model's span between its posts (art/flight/bridge-build.py)
+// balloon envelopes, one colour each in turn (art/flight/balloon-build.py tints 'Envelope')
+const BALLOON_COLS = ['#e8434f', '#ffb21f', '#7b4fe0', '#21b573', '#ff6fb0'].map((c) => new THREE.Color(c));
 export function loadFlightModel(name) {
   if (!modelCache.has(name)) {
     const url = `${import.meta.env?.BASE_URL ?? '/'}assets/flight/${name}.glb`;
@@ -115,6 +117,14 @@ export class FlightPickups {
       this.spireModel = m;
       if (m && this.sched) this._buildArchObjs();
     });
+    loadFlightModel('balloon').then((m) => {
+      this.balloonModel = m;
+      if (m && this.sched) this._buildArchObjs();
+    });
+    loadFlightModel('rock-window').then((m) => {
+      this.windowModel = m;
+      if (m && this.sched) this._buildArchObjs();
+    });
     loadFlightModel('arch-ring').then((m) => {
       this.archModel = m;
       if (m && this.sched) this._buildArchObjs();
@@ -211,6 +221,60 @@ export class FlightPickups {
         this._bridgeObjs.push(o);
       }
     }
+    this._balloonObjs = [];
+    if (this.balloonModel) {
+      let n = 0;
+      for (let i = 0; i < this.sched.length; i++) {
+        const p = this.sched[i];
+        if (p.kind !== 'balloon') continue;
+        const o = this.balloonModel.clone();
+        const trims = [], mats = [];
+        const col = BALLOON_COLS[n++ % BALLOON_COLS.length];
+        o.traverse((m) => {
+          if (!m.isMesh) return;
+          if (m.userData.trim) {
+            m.material = new THREE.MeshBasicMaterial({ color: COL.ring, toneMapped: false });
+            trims.push(m.material);
+            mats.push(m.material);
+          } else if (m.material && m.material.name === 'Envelope') {
+            m.material = m.material.clone(); // (each balloon its own colour)
+            m.material.color.copy(col);
+            mats.push(m.material);
+          }
+        });
+        o.name = 'flightBalloonModel';
+        o.userData.trims = trims;
+        o.userData.mats = mats;
+        o.userData.i = i;
+        // (its streamers trail behind its drift)
+        o.userData.flip = p.drift < 0 ? -1 : 1;
+        this.group.add(o);
+        this._balloonObjs.push(o);
+      }
+    }
+    if (this.windowModel) {
+      for (let i = 0; i < this.sched.length; i++) {
+        const p = this.sched[i];
+        if (p.kind !== 'bull' || !p.hole) continue;
+        const o = this.windowModel.clone();
+        const trims = [];
+        o.traverse((m) => {
+          if (!m.isMesh || !m.userData.trim) return;
+          m.material = new THREE.MeshBasicMaterial({ color: COL.bull, toneMapped: false });
+          trims.push(m.material);
+        });
+        const w = this.pos[i];
+        o.position.set(w.x, w.y, w.z);
+        // (square to the path, as the hole is in the sim: the fin stands square to the slope)
+        o.rotation.set(w.pitch, 0, 0);
+        o.name = 'flightRockWindow';
+        o.userData.trims = trims;
+        o.userData.i = i;
+        o.userData.hole = true;
+        this.group.add(o);
+        this._bridgeObjs.push(o);
+      }
+    }
     if (!this.archModel) return;
     for (const i of this._archIx) {
       const o = this.archModel.clone();
@@ -254,7 +318,7 @@ export class FlightPickups {
           const line = flightLine(x, lap, _line);
           const sec = flightSec(x, lap);
           for (const e of [-0.32, 0.32]) {
-            const w = T.toDeckWorld(b0 + x, cor.uc + (p.du || 0) + Math.cos(a) * rr + e * Math.sin(a), line.h + (p.off + Math.sin(a) * rr) * sec - e * Math.cos(a));
+            const w = T.toDeckWorld(b0 + x, cor.uc + streamDu(p, x) + Math.cos(a) * rr + e * Math.sin(a), line.h + (p.off + Math.sin(a) * rr) * sec - e * Math.cos(a));
             pos.push(w.x, w.y, w.z);
             uv.push((j / steps) * (p.len / 14) + k * 0.37, e > 0 ? 1 : 0);
           }
@@ -277,7 +341,7 @@ export class FlightPickups {
       // its mouth: a soft glowing ring where it starts, square to the path, seen from far off
       flightCorridor(p.x, lap, cor);
       const l0 = flightLine(p.x, lap, _line);
-      const w0 = T.toDeckWorld(b0 + p.x, cor.uc + (p.du || 0), l0.h + p.off * flightSec(p.x, lap));
+      const w0 = T.toDeckWorld(b0 + p.x, cor.uc + streamDu(p, p.x), l0.h + p.off * flightSec(p.x, lap));
       const mouth = new THREE.Mesh(new THREE.TorusGeometry(p.r, 0.22, 8, 40), new THREE.MeshBasicMaterial({ color: 0x7fe9ff, transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false }));
       mouth.position.set(w0.x, w0.y, w0.z);
       mouth.rotation.set(Math.atan(T.baseYSlope(b0 + p.x) + l0.slope), 0, 0);
@@ -294,7 +358,7 @@ export class FlightPickups {
         const sec = flightSec(x, lap);
         for (let k = 0; k < SEG; k++) {
           const a = (k / SEG) * Math.PI * 2;
-          const w = T.toDeckWorld(b0 + x, cor.uc + (p.du || 0) + Math.cos(a) * p.r, line.h + (p.off + Math.sin(a) * p.r) * sec);
+          const w = T.toDeckWorld(b0 + x, cor.uc + streamDu(p, x) + Math.cos(a) * p.r, line.h + (p.off + Math.sin(a) * p.r) * sec);
           tp.push(w.x, w.y, w.z);
         }
         if (j > 0) for (let k = 0; k < SEG; k++) {
@@ -323,12 +387,13 @@ export class FlightPickups {
   }
 
   _clearArchObjs() {
-    for (const o of [...this._archObjs, ...(this._bridgeObjs || [])]) {
+    for (const o of [...this._archObjs, ...(this._bridgeObjs || []), ...(this._balloonObjs || [])]) {
       this.group.remove(o);
-      for (const m of o.userData.trims) m.dispose();
+      for (const m of o.userData.mats || o.userData.trims) m.dispose();
     }
     this._archObjs = [];
     this._bridgeObjs = [];
+    this._balloonObjs = [];
   }
 
   _landCol(veh) {
@@ -367,6 +432,15 @@ export class FlightPickups {
     return { x: wp.x, y: wp.y, z: wp.z, pitch: Math.atan(gw) };
   }
 
+  /** A balloon's world position at flight clock t (null: where it is when the line arrives). */
+  _balloonPos(p, t) {
+    const T = this.terrain, lap = this.r.flight.lap;
+    const line = flightLine(p.x, lap, _line);
+    const u = t === null ? p.u : balloonU(p, t);
+    const wp = T.toDeckWorld(this.r.biomeS0 + p.x, u, line.h + p.off * flightSec(p.x, lap));
+    return { x: wp.x, y: wp.y, z: wp.z, pitch: 0 };
+  }
+
   update(game, dt) {
     if (!this.sched) return;
     const fl = game.fl && game.fl.r === this.r ? game.fl : null;
@@ -387,12 +461,29 @@ export class FlightPickups {
   _write(time, fl) {
     let next = -1;
     if (fl) for (let i = fl.pkNext; i < this.sched.length; i++) if (!fl.got[i] && this.sched[i].kind !== 'shard' && this.sched[i].kind !== 'land') { next = i; break; }
+    // balloons drift: where each is now (the rider's flight clock; still before the flight)
+    const bt = fl ? fl.t : null;
+    const builtB = this._balloonObjs && this._balloonObjs.length > 0;
+    for (const o of this._balloonObjs || []) {
+      const i = o.userData.i, p = this.sched[i];
+      const w = this._balloonPos(p, bt);
+      const f = this.flash[i];
+      // (popped: a quick swell, then gone)
+      const sc = this.state[i] === 1 ? (f < 0.12 ? 1 + f * 3 : 0) : 1;
+      o.visible = sc > 0;
+      o.position.set(w.x, w.y + Math.sin(time * 1.3 + i) * 0.25, w.z);
+      o.scale.set(sc * o.userData.flip, sc, sc);
+      o.rotation.set(0, 0, Math.sin(time * 0.9 + i) * 0.05);
+      const c = this.state[i] === 2 ? COL.missed : i === next ? COL.next : COL.ring;
+      for (const m of o.userData.trims) m.color.copy(c);
+    }
     this._ringIx.forEach((i, k) => {
       if (k >= MAX) return;
-      const p = this.sched[i], w = this.pos[i];
-      let s = p.r;
+      const p = this.sched[i];
+      const w = p.kind === 'balloon' ? { ...this._balloonPos(p, bt), pitch: this.pos[i].pitch } : this.pos[i];
+      let s = p.kind === 'balloon' && builtB ? 0 : p.r;
       const f = this.flash[i];
-      if (this.state[i] === 1) s = f < 0.25 ? p.r * (1 + 2.2 * f) : 0; // flash outward, then gone
+      if (this.state[i] === 1) s = f < 0.25 && s > 0 ? p.r * (1 + 2.2 * f) : 0; // flash outward, then gone
       _e.set(w.pitch, 0, 0);
       _q.setFromEuler(_e);
       _p.set(w.x, w.y, w.z);

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApexGame } from '../src/sim/game.js';
 import { TICK, VEHICLES } from '../src/sim/constants.js';
-import { flightCorridor, flightSchedule, flyDesign, FLIGHT_PAY } from '../src/sim/flight.js';
+import { flightCorridor, flightSchedule, flyDesign, streamDu, FLIGHT_PAY } from '../src/sim/flight.js';
 import { flyFlight, PILOTS, DEFAULT_FLAGS } from './lib/flight-pilots.mjs';
 
 const RINGS = (P) => P.filter((p) => p.kind !== 'shard');
@@ -21,6 +21,7 @@ test('T5b canyon: the walls never ask more than 60% of the suit\'s sideways spee
       assert.ok(c0.w >= 8, `lap ${lap} at ${z.s.toFixed(0)}: half-width ${c0.w.toFixed(1)}`);
     }
     for (const p of flightSchedule(lap)) {
+      if (p.kind === 'race') continue; // (a marker, not a thing in the canyon)
       flightCorridor(p.x, lap, c0);
       // (a wall arch stands in the wall: its opening reaches r back into the canyon)
       assert.ok(Math.abs(p.u - c0.uc) - (p.side ? p.r : 0) <= c0.w - 3, `lap ${lap} ${p.kind} at ${p.x.toFixed(0)}: ${Math.abs(p.u - c0.uc).toFixed(1)} m off centre in ${c0.w.toFixed(1)}`);
@@ -37,18 +38,18 @@ test('T5 reach: every consecutive pair is reachable at 1.15 x the authored pace'
     // (nor the race marker; a spire is reached on its kiss line, 2.5 m off it, at any height; a
     // stream on its line where it starts)
     // a stream is a choice beside the shard trail: checked on its own below
-    const Q = P.filter((p) => p.kind !== 'land' && p.kind !== 'race' && p.kind !== 'stream');
+    const Q = P.filter((p) => p.kind !== 'land' && p.kind !== 'race' && p.kind !== 'stream' && p.kind !== 'overhang'); // (the overhang is a stretch: its trail is checked)
     // the stream: reachable from the last thing before it (entered a third of the way in), and the
     // first thing after it reachable from its end
     for (const st of P.filter((p) => p.kind === 'stream')) {
-      const relS = st.du;
+      const relIn = streamDu(st, st.x + st.len * 0.3), relS = streamDu(st, st.x + st.len); // (it may bend: entered a third of the way in, left at its end)
       const before = [...Q].reverse().find((p) => p.x < st.x && p.kind !== 'shard');
       const after = Q.find((p) => p.x > st.x + st.len && p.kind !== 'shard');
       const relOf = (p) => p.u - flightCorridor(p.x, lap, {}).uc - (p.kind === 'spire' ? p.sd * (p.r + 1.2 + 2.5) : 0);
       const tIn = tOf(st.x + st.len * 0.3), tOut = tOf(st.x + st.len);
       const reachable = (du, dt) => du <= (dt <= 0.55 ? (4 * dt) / 0.55 : 4 + ((dt - 0.55) * 2) / 0.2) + 1e-6; // (the rule below)
-      assert.ok(reachable(Math.abs(relS - relOf(before)), (tIn - tOf(before.x)) / 1.15), `lap ${lap} stream entry from ${before.kind}`);
-      assert.ok(reachable(Math.abs(relOf(after) - relS), (tOf(after.x) - tOut) / 1.15), `lap ${lap} stream exit to ${after.kind}: ${Math.abs(relOf(after) - relS).toFixed(1)} m in ${((tOf(after.x) - tOut) / 1.15).toFixed(2)} s`);
+      assert.ok(reachable(Math.abs(relIn - relOf(before)), (tIn - tOf(before.x)) / 1.15), `lap ${lap} stream entry from ${before.kind}`);
+      assert.ok(reachable(after.kind === 'bridge' ? 0 : Math.abs(relOf(after) - relS), (tOf(after.x) - tOut) / 1.15), `lap ${lap} stream exit to ${after.kind}: ${Math.abs(relOf(after) - relS).toFixed(1)} m in ${((tOf(after.x) - tOut) / 1.15).toFixed(2)} s`);
     }
     for (let i = 1; i < Q.length; i++) {
       const a = Q[i - 1], b = Q[i];
@@ -63,7 +64,16 @@ test('T5 reach: every consecutive pair is reachable at 1.15 x the authored pace'
       const span = (p) => (p.kind === 'spire' ? [-99, 99] : p.side ? [p.off - p.r + 1.5, p.off + p.r - 1.5] : [reach(p), reach(p)]);
       const [a0, a1] = span(a), [b0, b1] = span(b);
       // (a bridge spans the canyon: flown under anywhere across it)
-      const du = a.kind === 'bridge' || b.kind === 'bridge' ? 0 : Math.abs(rel(b) - rel(a)), dh = Math.max(0, b0 - a1, a0 - b1);
+      // (a wall arch's opening runs from 1.5 m inside its rim out to the suit touching the wall:
+      // anywhere across that is in it)
+      const relSpan = (p) => {
+        if (!p.side) return [rel(p), rel(p)];
+        const c = flightCorridor(p.x, lap, {});
+        const lo = p.u - c.uc - p.side * (p.r - 1.5), hi = p.side * (c.w - 1.2);
+        return [Math.min(lo, hi), Math.max(lo, hi)];
+      };
+      const [ra0, ra1] = relSpan(a), [rb0, rb1] = relSpan(b);
+      const du = a.kind === 'bridge' || b.kind === 'bridge' ? 0 : Math.max(0, rb0 - ra1, ra0 - rb1), dh = Math.max(0, b0 - a1, a0 - b1);
       const tag = `lap ${lap} #${i} ${a.kind}->${b.kind} at ${b.x.toFixed(0)}`;
       assert.ok(!(du > 0.01 && dh > 0.01), `${tag}: two axes change`);
       const allowed = dt <= 0.55 ? (4 * dt) / 0.55 : 4 + ((dt - 0.55) * 2) / 0.2;

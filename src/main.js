@@ -719,6 +719,12 @@ function handleEvents(events) {
           if (ev.kind === 'arch') hud.showToast('UNDER THE ARCH!', '#ffb02e');
           if (ev.kind === 'spire') hud.showToast(ev.run > 1 ? `KISS x${ev.run}!` : 'KISS!', '#ff6fd8', ev.run > 2);
           if (ev.kind === 'bridge') hud.showToast('FLY UNDER!', '#5ff4ff', true);
+          if (ev.kind === 'balloon') {
+            // POP: a burst of envelope colours and a puff
+            hud.showToast('POP!', '#ffd23f');
+            chaseCam.addShake(0.15);
+            particles.burst(rp.x, rp.y + 1, rp.z, 26, { color: 0xffd23f, speed: 9, up: 4, gravity: 3 });
+          }
           if (ev.kind === 'land') hud.showToast(ev.best ? `BEST LINE: ${ev.veh.toUpperCase()}` : `${ev.veh.toUpperCase()} LANE`, VEHICLES[ev.veh]?.color || '#ffffff', ev.best);
           break;
         }
@@ -785,8 +791,8 @@ function handleEvents(events) {
         lastFlightHeat = 0;
         chaseCam.addShake(1.2);
         audio.playLand(false, false);
-        hud.showToast(ev.kind === 'bridge' ? 'HIT THE BRIDGE!' : ev.kind === 'spire' ? 'HIT THE SPIRE!' : 'HIT THE ARCH!', '#ff3b3b', true);
-        particles.burst(rp.x, rp.y + 0.8, rp.z, 30, { color: ev.kind === 'bridge' ? 0x8a6446 : ev.kind === 'spire' ? 0xa9dcf5 : 0x7d8ca3, speed: 10, up: 5, gravity: 9 });
+        hud.showToast(ev.kind === 'bridge' ? 'HIT THE BRIDGE!' : ev.kind === 'spire' ? 'HIT THE SPIRE!' : ev.kind === 'window' ? 'HIT THE ROCK!' : 'HIT THE ARCH!', '#ff3b3b', true);
+        particles.burst(rp.x, rp.y + 0.8, rp.z, 30, { color: ev.kind === 'bridge' ? 0x8a6446 : ev.kind === 'spire' ? 0xa9dcf5 : ev.kind === 'window' ? 0x5b6680 : 0x7d8ca3, speed: 10, up: 5, gravity: 9 });
         break;
       // round 3: the close-call chain grows out of the skim toast (skims show as WALL SKIM xN)
       case 'closeCall':

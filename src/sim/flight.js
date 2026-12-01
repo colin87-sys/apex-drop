@@ -396,6 +396,11 @@ export function flightCorridor(local, lap, out) {
   const F = flightFor(lap);
   out.uc = lerpTab(F.tab.cu, F.tab, local);
   out.w = lerpTab(F.tab.cw, F.tab, local);
+  // (lap 3: inside the cave its walls close in)
+  if ((lap | 0) >= 2 && local > F.sThread - 200) {
+    const c = flightCave(lap);
+    if (c && local >= c.x0 && local <= c.x1) out.w = Math.min(out.w, FLIGHT_CAVE.w);
+  }
   return out;
 }
 
@@ -538,6 +543,65 @@ export const FLIGHT_STREAM = { r: 4, every: 0.5, mom: 0.035, pts: 120, boost: 0.
  * sideways, `dh` m up or down) is a draft: momentum per second. Passing it: OVERTAKE. */
 export const FLIGHT_RACE = { lead: 22, pace: 0.99, slot: -2, draft: [2, 14], du: 3, dh: 3.5, draftMom: 0.05, overtake: { pts: 400, boost: 0.04, mom: 0.02 }, first: { pts: 500, boost: 0.04 } };
 
+/** POP (VARIETY.md section 4, lap 2 on): a soft ring `r` m round, drifting sideways; fly
+ * through it to pop it (it pays as a ring). Each balloon's drift is set so it sits at its place
+ * when the authored line arrives. */
+export const FLIGHT_BALLOON = { r: 4 };
+
+/** THREAD on lap 2: the bullseye hangs in a hole through a rock fin, 14 m wide and 8 m high (the
+ * plan's 12 by 8, widened: a rider coming out of the last bend swings up to 5 m off the line).
+ * The rock round the hole is a hit: the suit (1.2 m half span, 0.5 m half height) must clear the
+ * ellipse. Everyone passes it, so the hole is centred on the line: no input goes through clean. */
+export const FLIGHT_WINDOW = { hw: 7, hh: 4, bull: 3, funnel: 220 }; // (half width, half height, the bullseye's radius inside it; rivals funnel in over the last `funnel` m)
+
+/** How far into the funnel to a lap's rock window local x is (0 outside, 1 at the window). */
+const WIN = [];
+export function windowFunnel(lap, x) {
+  const K = Math.max(0, Math.min(2, lap | 0));
+  if (WIN[K] === undefined) WIN[K] = flightSchedule(lap).find((p) => p.kind === 'bull' && p.hole) || null;
+  const b = WIN[K];
+  if (!b) return 0;
+  if (x > b.x + 8) return 0;
+  const f = (x - (b.x - FLIGHT_WINDOW.funnel)) / (FLIGHT_WINDOW.funnel * 0.6);
+  return f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f);
+}
+
+/** OVERHANG (lap 3): a rock shelf out of one wall over half the lane. Its lip stands `edge` m off
+ * the canyon's centre, its underside `under` m over the surface (a full dive clears it by 1.5 m);
+ * under it pays momentum each second; flying into its lip is a hit. */
+export const FLIGHT_OVERHANG = { edge: 3, under: 5, every: 1, mom: 0.03, pts: 150, boost: 0.02, wall: 22 };
+
+/** THREAD on lap 3: the cave. The canyon closes over the last `len` m before the bullseye: walls
+ * `w` m off its centre at most, a roof `roof` m over the line (off); the mouth's rock is a hit. */
+export const FLIGHT_CAVE = { len: 115, w: 11, roof: 4.5, bull: 4 };
+
+/** SWOOP fever (lap 3, VARIETY.md section 4): low within `window` s of a swoop's bottom marker and
+ * then its ring is a PERFECT SWOOP; `run` in a row is FEVER for `t` s: a momentum burst, rings
+ * count double for flow. */
+export const FLIGHT_FEVER = { window: 0.25, lowN: 3.1, run: 3, t: 4, mom: 0.06, pts: 400, boost: 0.05 };
+
+/** Where a lap's cave is (null: none). */
+const CAVES = [];
+export function flightCave(lap) {
+  const K = Math.max(0, Math.min(2, lap | 0));
+  if (CAVES[K] !== undefined) return CAVES[K];
+  if (!FLIGHT_LAPS[K].beats || FLIGHT_LAPS[K].beats.thread !== 'cave') return (CAVES[K] = null);
+  const F = flightFor(lap);
+  const x1 = F.sThread + 20 + 2;
+  return (CAVES[K] = { x0: x1 - 2 - FLIGHT_CAVE.len, x1 });
+}
+
+/** A stream's line at local x: `du` m off the canyon's centre, swinging `bend` m once along it. */
+export function streamDu(p, x) {
+  const f = Math.max(0, Math.min(1, (x - p.x) / p.len));
+  return (p.du || 0) + (p.bend || 0) * Math.sin(Math.PI * f);
+}
+
+/** A balloon's sideways place at flight time t (s since the lip). */
+export function balloonU(p, t) {
+  return p.u + p.drift * (t - p.tA);
+}
+
 /** The close-call chain (VARIETY.md section 4): kisses, fly-unders, arches and each second of skim
  * add to one running count; `bank` s with nothing new banks it (`pts` each, x the count); a scrape
  * loses what is not banked. */
@@ -553,16 +617,41 @@ export const FLIGHT_CLOSE = { bank: 2, pts: 120 };
  * bridges, the second lower; lap 3 arches every face cycle and drops a bridge into the last chain.
  */
 export const FLIGHT_LAPS = [
-  // lap 1, by its beat sheet: RINGS, SWOOP x2, ARCH then a swoop, STREAM, KISS x4, BRIDGE then 4
+  // lap 1, by its beat sheet: RINGS, SWOOP x2, ARCH then a swoop, STREAM, KISS x3, BRIDGE then 4
   // rings with RACE, THREAD, LAND (the low arch in the first pinch is punctuation; the rings run
   // through the second). Spires stand on the outside of the bends, so cutting a corner never runs
-  // you into one.
+  // you into one, 1.0 s apart (the plan's 4 do not fit before the first pinch at that spacing).
+  // The first ring after the bridge sits low, so the climb out from under it is gentle.
   {
     diveU: [0, 0, 0], faceArch: (c) => (c === 2 ? 'F' : null), walls: [], bridges: [{ at: 0.68, under: FLIGHT_BRIDGE.under }],
-    beats: { stream: [0.45, 1.35, -5.5], spires: { t: 2.4, n: 4, gap: 0.7, sides: [-1, 1, 1, 1] }, race: 0.6, rings: [[0.5, 0], [0.95, 3], [1.4, 1.5], [-0.4, 0]], slots: [0.5] },
+    beats: { stream: [0.3, 1.5, -4.6], spires: { ts: [2.75, 3.6, 4.5], sides: [1, 1, 1] }, race: 0.6, rings: [[0.5, 0, -2.5], [0.95, 0], [1.4, 1.5], [-0.4, 0]], slots: [0.5] },
   },
-  { diveU: [-8, 8, 0], faceArch: (c) => ['F', null, 'F', null, 'F'][c] || null, walls: [{ at: 0.5, side: -1 }], bridges: [{ at: FLIGHT_BRIDGE.at, under: FLIGHT_BRIDGE.under }, { at: 0.66, under: 5.0 }] },
-  { diveU: [8, -8, 0], faceArch: (c) => 'F', walls: [{ at: 0.3, side: 1 }, { at: 0.5, side: -1 }], bridges: [{ at: 0.66, under: FLIGHT_BRIDGE.under }] },
+  // lap 2, by its beat sheet: POP x3, SKIM the left wall, WALL ARCH left then right, STREAM with
+  // a bend, BRIDGE x2 (the second lower), KISS with RACE, THREAD the rock window, LAND. Three
+  // spires, not five: one before the pinch arch and two after it is all the canyon holds 12 m
+  // wide with the gaps the plan asks for, and each on the side no line through the bends cuts.
+  {
+    diveU: [0, 0, 0], faceArch: () => null, walls: [], bridges: [{ at: 0.175, under: FLIGHT_BRIDGE.under }, { at: 0.3, under: 5.0 }],
+    beats: {
+      balloons: [[-6, -2], [-9.5, 2], [-6.5, -2]], // (sideways place on arrival, drift m/s: the first two drift together, the third away; all off the centre line, so they stay optional, and on one side so each is in reach of the last)
+      wallFace: { side: -1, skim: 3.6, arches: [-1, 1] },
+      stream: [0.3, 1.5, 6.6, -2], spires: { ts: [4.31, 5.61, 6.31], sides: [-1, -1, -1], offs: [9.2, 8.8, 9.5] }, race: 0.56,
+      rings: [], slots: [0.5], thread: 'window',
+    },
+  },
+  // lap 3, by its beat sheet: RINGS off centre, SWOOP x3 for FEVER, KISS three spires close
+  // together on the face, OVERHANG over the pull-out, STREAM through the S-bends, BRIDGE then 5
+  // rings with RACE, THREAD the cave, LAND in the smallest lanes
+  {
+    diveU: [11, -6, 0], faceArch: () => null, walls: [], bridges: [{ at: 0.68, under: FLIGHT_BRIDGE.under }],
+    beats: {
+      faceCycles: 3, faceSpires: { ts: [0.6, 1.3, 2.0], sides: [1, 1, 1], offs: [8.5, 8.5, 8.5] },
+      overhang: { side: -1, t0: 0.6, len: 2.9 }, noGate: true,
+      stream: [1.6, 1.6, -5], spires: { ts: [], sides: [] }, race: 0.6,
+      rings: [[0.5, 0, -2.5], [0.9, 0], [1.3, 1.5], [1.7, 1.5], [-0.4, 0]], slots: [0.5],
+      thread: 'cave', landR: 3.8,
+    },
+  },
 ];
 
 /**
@@ -591,11 +680,43 @@ export function flightSchedule(lap) {
   const tPull = at(F.sPull).t;
   const tSlip = at(F.sSlip).t;
   // Dive: three big rings (centred on lap 1, then swinging side to side)
-  [1.6, 2.6, 3.6].forEach((d, k) => add('ring', sAtT(tDep + d), V.diveU[k], 0, 10, 'dive'));
+  const B = V.beats;
+  const tLip = at(F.lip).t;
+  if (B && B.balloons) {
+    // POP: three balloons drifting across the dive (sideways place on arrival and drift)
+    [1.6, 2.6, 3.6].forEach((d, k) => {
+      const x = sAtT(tDep + d);
+      const [u, drift] = B.balloons[k];
+      out.push({ kind: 'balloon', x, u, rel: u, off: 0, r: FLIGHT_BALLOON.r, beat: 'dive', drift, tA: at(x).t - tLip });
+    });
+  } else [1.6, 2.6, 3.6].forEach((d, k) => add('ring', sAtT(tDep + d), V.diveU[k], 0, 10, 'dive'));
   // Face skim: porpoise cycles of 1.5 s (5 shards on the low line, then a ring on the line)
   let t = tDep + 3.6 + 0.45;
   let cycles = 0;
-  while (t + 1.25 < tPull - 0.1) {
+  if (B && B.wallFace) {
+    // SKIM along one wall: a shard trail easing out to 2 m off it (1.8 m a step: a step every
+    // 0.3 s is all the reach rule allows), held along it, then a half ring out of that wall, a
+    // trail across, and a half ring out of the other
+    const W = B.wallFace;
+    const tE = tPull - 0.1;
+    const tA1 = t + W.skim + 0.5, tA2 = tE - 0.15;
+    const steps = 6;
+    for (let k = 1; t + k * 0.3 < tA1 - 0.2; k++) {
+      const x = sAtT(t + k * 0.3);
+      out.push({ kind: 'shard', x, u: 0, off: 0, r: 0, beat: 'wallskim', wallK: W.side * Math.min(1, k / steps) });
+    }
+    for (const [tt, side] of [[tA1, W.arches[0]], [tA2, W.arches[1]]]) {
+      out.push({ kind: 'arch', x: sAtT(tt), u: 0, off: FLIGHT_WALL_ARCH.off, r: FLIGHT_WALL_ARCH.r, beat: 'wallarch', side });
+    }
+    // the trail across, from one arch's line to the other's
+    const nX = Math.floor((tA2 - tA1) / 0.3) - 1;
+    for (let k = 1; k <= nX; k++) {
+      const tt = tA1 + ((tA2 - tA1) * k) / (nX + 1);
+      out.push({ kind: 'shard', x: sAtT(tt), u: 0, off: 0, r: 0, beat: 'wallarch', across: [W.arches[0], W.arches[1], k / (nX + 1), sAtT(tA1), sAtT(tA2)] });
+    }
+    t = tE + 1.7; // (the pull-out trail starts a second after the last arch: time to come off the wall)
+  }
+  while (!(B && B.wallFace) && t + 1.25 < tPull - 0.1 && !(B && B.faceCycles && cycles >= B.faceCycles)) {
     const arch = V.faceArch(cycles);
     const side = 0; // (face arches stand on the floor: the couloir swings too fast for its walls)
     for (let k = 0; k < 5; k++) {
@@ -603,6 +724,7 @@ export function flightSchedule(lap) {
       // (reach: at most 4.5 m from the ring line; no trail before a wall arch: the arch leaning
       // out of the wall is the whole cue, and a trail out to it asks too much sideways too soon)
       if (!side) add('shard', x, 0, Math.max(-4.5, lowOff(x)), 0, 'skim');
+      if (k === 2 && B && B.faceCycles) out[out.length - 1].bottom = true; // (the swoop's bottom marker: FEVER grades on it)
     }
     // every other cycle ends in an ARCH standing on the face (stay low through it) instead of
     // the ring up on the line: a half ring 5.5 m high, so the dive line is the only way through
@@ -616,24 +738,48 @@ export function flightSchedule(lap) {
     t += 1.5;
     cycles++;
   }
+  if (B && B.faceSpires) {
+    // KISS on the face: spires close together after the swoops (the couloir's outside bends)
+    const tS = t - 1.5 + 1.25;
+    B.faceSpires.ts.forEach((d, k) => {
+      const x = sAtT(tS + d);
+      out.push({ kind: 'spire', x, u: 0, off: -nAt(x), r: FLIGHT_SPIRE.r, beat: 'kiss', sd: B.faceSpires.sides[k], so: (B.faceSpires.offs || [])[k] || FLIGHT_SPIRE.off });
+    });
+    t = tS + B.faceSpires.ts[B.faceSpires.ts.length - 1] + 0.25 + 1.5; // (the pull-out trail starts after them)
+  }
   // Pull-out: the flare gate at 55% of the curve, a shard trail on the line through it
   const xGate = F.sPull + (F.sSlip - F.sPull) * 0.55;
   const tGate = at(xGate).t;
   // (the trail runs the whole pull-out, so the only pause is the breath in the slipstream)
-  for (let d = -0.3; tGate + d > t - 1.5 + 0.9; d -= 0.3) add('shard', sAtT(tGate + d), 0, 0, 0, 'pullout');
-  add('gate', xGate, 0, 0, 9, 'pullout');
-  const B = V.beats;
+  if (B && B.overhang) {
+    // OVERHANG: a shelf out of one wall over half the lane, for `len` s from `t0` s into the
+    // pull-out; a shard trail on the low line under it (its first time), the centre left open
+    const O = B.overhang;
+    const xo = sAtT(tPull + O.t0), xo1 = sAtT(tPull + O.t0 + O.len);
+    out.push({ kind: 'overhang', x: xo, len: xo1 - xo, u: 0, off: 0, r: 0, beat: 'overhang', side: O.side, under: FLIGHT_OVERHANG.under });
+    for (let d = -0.6; d < O.len - 0.6; d += 0.3) { // (it leads in low, so you are under before the lip)
+      const x = sAtT(tPull + O.t0 + d);
+      out.push({ kind: 'shard', x, u: 0, off: Math.max(-4.5, lowOff(x)), r: 0, beat: 'overhang', ohSide: O.side });
+    }
+    // (out from under it, still low, back to the centre: one axis at a time)
+    const xb = sAtT(tPull + O.t0 + O.len + 0.25);
+    out.push({ kind: 'shard', x: xb, u: 0, off: Math.max(-4.5, lowOff(xb)), r: 0, beat: 'overhang' });
+  } else {
+    for (let d = -0.3; tGate + d > t - 1.5 + 0.9; d -= 0.3) add('shard', sAtT(tGate + d), 0, 0, 0, 'pullout');
+  }
+  if (!(B && B.noGate)) add('gate', xGate, 0, 0, 9, 'pullout');
   if (B) {
     // STREAM: straight down the canyon's centre on the line, from just after the flare gate
     // (off to one side, du m off the canyon's centre: you choose to steer into it; the shard
     // trail carries on down the middle for whoever does not)
     const x0 = sAtT(tGate + B.stream[0]);
-    out.push({ kind: 'stream', x: x0, len: sAtT(tGate + B.stream[0] + B.stream[1]) - x0, u: 0, du: B.stream[2] || 0, off: 0, r: FLIGHT_STREAM.r, beat: 'stream' });
-    for (let d = 0.3; d < B.stream[0] + B.stream[1]; d += 0.3) add('shard', sAtT(tGate + d), 0, 0, 0, 'pullout');
-    // KISS: spires alternating sides (optional: the centre passes 6 m clear of each)
-    for (let k = 0; k < B.spires.n; k++) {
-      const x = sAtT(tGate + B.spires.t + k * B.spires.gap);
-      out.push({ kind: 'spire', x, u: 0, off: -nAt(x), r: FLIGHT_SPIRE.r, beat: 'kiss', sd: B.spires.sides[k] });
+    out.push({ kind: 'stream', x: x0, len: sAtT(tGate + B.stream[0] + B.stream[1]) - x0, u: 0, du: B.stream[2] || 0, bend: B.stream[3] || 0, off: 0, r: FLIGHT_STREAM.r, beat: 'stream' });
+    for (let d = B.overhang ? B.stream[0] : 0.3; d < B.stream[0] + B.stream[1]; d += 0.3) add('shard', sAtT(tGate + d), 0, 0, 0, 'pullout');
+    // KISS: spires on the outsides of the bends (optional: the centre passes clear of each), at
+    // least 0.7 s apart on one side and 1.0 s where the side changes, never in a pinch
+    for (let k = 0; k < B.spires.ts.length; k++) {
+      const x = sAtT(tGate + B.spires.ts[k]);
+      out.push({ kind: 'spire', x, u: 0, off: -nAt(x), r: FLIGHT_SPIRE.r, beat: 'kiss', sd: B.spires.sides[k], so: (B.spires.offs || [])[k] || FLIGHT_SPIRE.off });
     }
     // RACE: the rival drops in here
     out.push({ kind: 'race', x: F.sSlip + B.race * (F.sThread - F.sSlip), u: 0, off: 0, r: 0, beat: 'race' });
@@ -683,10 +829,19 @@ export function flightSchedule(lap) {
   });
   // The thread: a bullseye 13 m across in the ICE GATE
   add('bull', F.sThread + 20, 0, 0, 6.5, 'thread');
+  if (B && B.thread === 'cave') Object.assign(out[out.length - 1], { cave: true, r: FLIGHT_CAVE.bull }); // (lap 3: the bullseye in the cave's far mouth)
+  if (B && B.thread === 'window') {
+    // (lap 2: the rock window, its bullseye inside the hole; its first time, so a shard trail
+    // leads through it)
+    const bw = out[out.length - 1];
+    Object.assign(bw, { hole: true, r: FLIGHT_WINDOW.bull });
+    const tb = at(bw.x).t;
+    for (const d of [-1.2, -0.9, -0.6, -0.3]) add('shard', sAtT(tb + d), 0, 0, 0, 'thread');
+  }
   // The landing gates: three lanes over the runout, one per ground vehicle. Fly through one to
   // land on it (the next biome's own vehicle is the BEST LINE); none keeps your own gear.
   for (const [u, veh] of [[-13, 'ski'], [0, 'board'], [13, 'bike']]) {
-    out.push({ kind: 'land', x: F.sOut + FLIGHT_LAND.gateAt, u, off: 0, r: FLIGHT_LAND.gateR, beat: 'land', veh });
+    out.push({ kind: 'land', x: F.sOut + FLIGHT_LAND.gateAt, u, off: 0, r: (B && B.landR) || FLIGHT_LAND.gateR, beat: 'land', veh });
   }
   // The slots: an arch on the canyon floor in each pinch (the narrowest, lowest point of the run).
   // Rings within 45 m of a slot arch make way for it.
@@ -697,10 +852,10 @@ export function flightSchedule(lap) {
     add('arch', xs, 0, -nAt(xs), FLIGHT_ARCH_R, 'slot');
   }
   // the beat sheet's rings round the bridge: [s after the bridge, u] or [s before the bullseye, u]
-  if (B) {
+  if (B && B.rings.length) {
     const tBr = at(F.sSlip + V.bridges[0].at * (F.sThread - F.sSlip)).t;
     const tBull = at(F.sThread + 20).t;
-    for (const [d, u] of B.rings) add('ring', sAtT(d > 0 ? tBr + d : tBull + d), u, 0, 6.5, 'race');
+    for (const [d, u, off = 0] of B.rings) add('ring', sAtT(d > 0 ? tBr + d : tBull + d), u, off, 6.5, 'race');
   }
   // a slot arch keeps the line of the pickup before it (one axis changes at a time: down, not across)
   out.sort((a, b) => a.x - b.x);
@@ -727,11 +882,31 @@ export function flightSchedule(lap) {
   // Everything rides the canyon: placed on its centre (the authored offsets shrink to 40% and
   // stay 4 m clear of the walls), so following the rings is following the bends and the slots
   const cor = { uc: 0, w: 0 };
+  let wallRel = null;
   for (const p of out) {
     if (p.kind === 'land' || p.kind === 'race') continue; // (the lanes keep their spacing: the canyon is open there)
     flightCorridor(p.x, L, cor);
-    if (p.kind === 'spire') { p.u = cor.uc + p.sd * FLIGHT_SPIRE.off; continue; }
-    if (p.kind === 'stream') { p.u = cor.uc + p.du; continue; } // (it follows the canyon, du off its centre: the sim asks the corridor)
+    if (p.kind === 'spire') { p.u = cor.uc + p.sd * Math.min(p.so, cor.w - 4.5); continue; } // (closer in where the canyon is narrow)
+    if (p.kind === 'balloon') { p.u = cor.uc + p.rel; continue; }
+    if (p.kind === 'overhang') { p.u = cor.uc; continue; }
+    // (the trail under the shelf: halfway between its lip and its wall)
+    if (p.ohSide) { p.u = cor.uc + p.ohSide * (FLIGHT_OVERHANG.edge + 2.5); continue; }
+    // the wall skim's trail: easing out to 2.3 m off the wall (the suit's edge; skim pays within 3.5)
+    if (p.wallK !== undefined) {
+      const want = Math.sign(p.wallK) * (cor.w - CANYON.wallClear - 2.3);
+      wallRel = wallRel === null ? Math.sign(want) * 4 : wallRel + Math.max(-1.7, Math.min(1.7, want - wallRel)); // (from 4 m off centre, 1.7 m a step at most)
+      p.u = cor.uc + wallRel;
+      continue;
+    }
+    // the trail between two wall arches: from one's line to the other's
+    if (p.across) {
+      // (each arch's line 2 m inside its rim, where it stands)
+      const [s0, s1, f, x0, x1] = p.across;
+      const line = (sd, xa) => sd * (flightCorridor(xa, lap, {}).w + FLIGHT_WALL_ARCH.wall - (FLIGHT_WALL_ARCH.r - 2));
+      p.u = cor.uc + line(s0, x0) + (line(s1, x1) - line(s0, x0)) * f;
+      continue;
+    }
+    if (p.kind === 'stream') { p.u = cor.uc + streamDu(p, p.x); continue; } // (it follows the canyon, du off its centre: the sim asks the corridor)
     // (an arch's opening stays inside the canyon: its piers may sink into the walls)
     const lim = p.kind === 'bridge' ? 0 : Math.max(0, cor.w - (p.kind === 'arch' ? p.r + 0.5 : 4));
     if (p.kind === 'bridge') p.w = cor.w; // (its half span: the walls)
@@ -754,11 +929,11 @@ export function flightSchedule(lap) {
   // the beats (VARIETY.md section 3): each pickup's main verb, in order (the low arch in a pinch is
   // punctuation, not a beat)
   if (B) {
-    const VERB = { dive: 'RINGS', stream: 'STREAM', pullout: 'STREAM', kiss: 'KISS', bridge: 'BRIDGE', race: 'BRIDGE', thread: 'THREAD', land: 'LAND' };
+    const VERB = { dive: B.balloons ? 'POP' : 'RINGS', wallskim: 'SKIM', wallarch: 'WALL ARCH', stream: 'STREAM', pullout: 'STREAM', overhang: 'OVERHANG', kiss: 'KISS', bridge: 'BRIDGE', race: B.rings.length ? 'BRIDGE' : 'KISS', thread: 'THREAD', land: 'LAND' };
     out.beats = [];
     for (const p of out) {
       // (the shard trail down the pull-out leads the flare gate: the stream beat starts at the gate)
-      const v = p.beat === 'skim' ? (p.cyc >= 2 ? 'ARCH' : 'SWOOP') : p.beat === 'pullout' && p.kind === 'shard' ? null : VERB[p.beat];
+      const v = p.beat === 'skim' ? (p.cyc >= 2 && !B.faceCycles ? 'ARCH' : 'SWOOP') : p.beat === 'pullout' && p.kind === 'shard' ? null : VERB[p.beat];
       if (!v) continue;
       p.verb = v;
       const b = out.beats[out.beats.length - 1];

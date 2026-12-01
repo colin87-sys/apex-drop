@@ -29,7 +29,7 @@ import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
-import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, FLIGHT_SPIRE, FLIGHT_STREAM, FLIGHT_RACE, FLIGHT_CLOSE, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
+import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, FLIGHT_SPIRE, FLIGHT_STREAM, FLIGHT_RACE, FLIGHT_CLOSE, FLIGHT_BALLOON, FLIGHT_WINDOW, FLIGHT_OVERHANG, FLIGHT_CAVE, FLIGHT_FEVER, flightCave, balloonU, streamDu, windowFunnel, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
 import { BIOME_DESIGN, LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
@@ -1444,6 +1444,100 @@ export class ApexGame {
     this.emit('flightHit', { kind });
   }
 
+  /**
+   * Lap 3's rock (VARIETY.md section 4): the OVERHANG, a shelf over half the lane (under it on the
+   * low line pays momentum each second; its lip is a hit, its underside and edge scrape), and the
+   * cave's roof (its mouth is a hit, its roof scrapes).
+   */
+  _flightRock(fl, local, ds, lineN, dt) {
+    const prev = local - ds;
+    const cor = flightCorridor(local, fl.lap, this._flCor3 || (this._flCor3 = { uc: 0, w: 0 }));
+    // the cave's roof
+    const cave = flightCave(fl.lap);
+    if (cave && local >= cave.x0 && local <= cave.x1) {
+      const roof = FLIGHT_CAVE.roof - 0.5;
+      if (fl.off > roof) {
+        if (prev < cave.x0) {
+          this._flightHit(fl, 'cave');
+          this.emit('flightMiss', { kind: 'cave' });
+        } else if (fl.scrapeCd <= 0) {
+          fl.scrapeCd = 0.4;
+          this._flightScrape(fl);
+          this.emit('flightScrape', { side: 0, roof: true });
+        }
+        fl.off = roof;
+        fl.offV = Math.min(0, fl.offV);
+      }
+    }
+    // the overhang
+    const p = fl.oh === undefined ? (fl.oh = fl.pk.find((q) => q.kind === 'overhang') || null) : fl.oh;
+    if (!p || local < p.x || local > p.x + p.len) { fl.ohState = null; return; }
+    const O = FLIGHT_OVERHANG;
+    const edge = O.edge - CANYON.wallClear; // (the suit's edge at the lip)
+    const inSide = p.side * (this.u - cor.uc) > edge;
+    const low = lineN + fl.off <= p.under - 0.5;
+    if (prev < p.x) {
+      // its front: the lip is rock
+      if (inSide && !low) {
+        this._flightHit(fl, 'overhang');
+        this.emit('flightMiss', { kind: 'overhang' });
+        this.u = cor.uc + p.side * edge;
+        fl.ohState = 'open';
+      } else fl.ohState = inSide ? 'under' : 'open';
+      fl.ohT = 0;
+      fl.ohPaid = 0;
+      return;
+    }
+    if (inSide && !low) {
+      if (fl.ohState === 'under') {
+        // climbing into its underside
+        fl.off = p.under - 0.5 - lineN;
+        fl.offV = Math.min(0, fl.offV);
+      } else {
+        // steering into its edge from the open half
+        this.u = cor.uc + p.side * edge;
+        if (Math.sign(this.vu) === p.side) this.vu *= -0.25;
+      }
+      if (fl.scrapeCd <= 0) {
+        fl.scrapeCd = 0.4;
+        this._flightScrape(fl);
+        this.emit('flightScrape', { side: p.side, shelf: true });
+      }
+    } else if (inSide && low) fl.ohState = 'under';
+    else if (!inSide) fl.ohState = 'open';
+    if (fl.ohState === 'under') {
+      fl.ohT += dt;
+      const n = Math.floor(fl.ohT / O.every);
+      if (n > fl.ohPaid) {
+        fl.ohPaid = n;
+        fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + O.mom);
+        this._addComboPoints(O.pts, n > 1 ? `UNDER THE SHELF x${n}` : 'UNDER THE SHELF', 0, 'sky');
+        this._addBoost(O.boost);
+        this._closeCall(fl, 'UNDER THE SHELF');
+        this.emit('overhangPulse', { n });
+      }
+    }
+  }
+
+  /** SWOOP fever (lap 3): a perfect swoop is low at its bottom marker and through its ring. */
+  _flightSwoop(fl, p, took) {
+    const sw = (fl.sw ||= { cyc: -1, low: false, run: 0 });
+    if (p.cyc !== sw.cyc) return;
+    sw.cyc = -1;
+    if (took && sw.low) {
+      sw.run++;
+      this.emit('perfectSwoop', { run: sw.run });
+      this._addComboPoints(150 * sw.run, sw.run > 1 ? `PERFECT SWOOP x${sw.run}` : 'PERFECT SWOOP', 0, 'sky');
+      if (sw.run >= FLIGHT_FEVER.run && !(fl.fever > 0)) {
+        fl.fever = FLIGHT_FEVER.t;
+        fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + FLIGHT_FEVER.mom);
+        this._addComboPoints(FLIGHT_FEVER.pts, 'FEVER!', 1, 'sky');
+        this._addBoost(FLIGHT_FEVER.boost);
+        this.emit('feverStart', { t: fl.fever });
+      }
+    } else sw.run = 0;
+  }
+
   /** The close-call chain: one more (a kiss, a fly-under, an arch, a second of skim). */
   _closeCall(fl, what) {
     const c = (fl.cc ||= { n: 0, t: 0 });
@@ -1574,10 +1668,16 @@ export class ApexGame {
       const du = this.u - cor.uc;
       fl.scrapeCd = Math.max(0, (fl.scrapeCd || 0) - dt);
       fl.wallD = lim - Math.abs(du); // metres between the suit's edge and the nearer wall
+      // (lap 3: crossing the cave's mouth outside its walls is flying into its rock: a hit)
+      const cave = fl.lap >= 2 ? flightCave(fl.lap) : null;
+      const mouth = cave && local - ds < cave.x0 && local >= cave.x0;
       if (Math.abs(du) > lim) {
         this.u = cor.uc + Math.sign(du) * lim;
         if (Math.sign(this.vu) === Math.sign(du)) this.vu *= -0.25;
-        if (fl.phase === 'wing' && fl.scrapeCd <= 0) {
+        if (mouth && fl.phase === 'wing') {
+          this._flightHit(fl, 'cave');
+          this.emit('flightMiss', { kind: 'cave' });
+        } else if (fl.phase === 'wing' && fl.scrapeCd <= 0) {
           fl.scrapeCd = 0.4;
           fl.scrapes = (fl.scrapes || 0) + 1;
           this._flightScrape(fl);
@@ -1608,6 +1708,7 @@ export class ApexGame {
     // (the first half second catches whatever vertical speed the rider crossed the lip with)
     stepOffset(fl, fl.phase === 'wing' ? pitch : 0, dt, lineN, upMax, fl.t < 0.5 ? 80 : FLIGHT_SIM.offsetVMax, fl.lo);
     fl.lo = Math.max(fl.lo, fl.off); // the entry floor only ever rises
+    if (fl.phase === 'wing' && fl.lap >= 2) this._flightRock(fl, local, ds, lineN, dt);
     this.h = line.h + fl.off * sec;
     this.vy = line.slope * this.speed + fl.offV * sec;
     // Momentum (speed over the authored pace): dropping toward the surface gains it, climbing
@@ -1769,6 +1870,18 @@ export class ApexGame {
     // world slope of the path here: the ring planes tilt with it
     const gw = this.terrain.baseYSlope(this.s) + line.slope;
     const sinT = -gw / Math.sqrt(1 + gw * gw);
+    // SWOOP fever (lap 3): low within the window round each swoop's bottom marker
+    if (fl.bottoms === undefined) fl.bottoms = P.filter((p) => p.bottom);
+    if (fl.bottoms.length) {
+      const sw = (fl.sw ||= { cyc: -1, low: false, run: 0 });
+      const span = FLIGHT_FEVER.window * this.speed;
+      for (const b of fl.bottoms) {
+        if (Math.abs(local - b.x) > span) continue;
+        if (sw.cyc !== b.cyc) { sw.cyc = b.cyc; sw.low = false; }
+        if (lineN + fl.off <= FLIGHT_FEVER.lowN) sw.low = true;
+      }
+    }
+    if (fl.fever > 0) fl.fever = Math.max(0, fl.fever - dt);
     for (let i = fl.pkNext; i < P.length; i++) {
       const p = P[i];
       if (p.x > local + 6) break;
@@ -1776,6 +1889,7 @@ export class ApexGame {
         if (i === fl.pkNext) fl.pkNext++;
         continue;
       }
+      if (p.kind === 'overhang') { got[i] = local > p.x + p.len ? 1 : 0; continue; } // (_flightRock flies it)
       if (p.kind === 'land') {
         // landing lanes: crossing the gates' plane through one picks your landing vehicle
         const c1 = local - p.x - (fl.off - p.off) * sinT;
@@ -1807,7 +1921,7 @@ export class ApexGame {
         if (local > p.x + p.len) { got[i] = fl.streamT > 0 ? 1 : 2; fl.streamT = 0; fl.streamPaid = 0; continue; }
         if (local < p.x) continue;
         const uc = flightCorridor(local, fl.lap, this._flCor2 || (this._flCor2 = { uc: 0, w: 0 })).uc;
-        if (Math.hypot(this.u - uc - (p.du || 0), fl.off - p.off) <= p.r) {
+        if (Math.hypot(this.u - uc - streamDu(p, local), fl.off - p.off) <= p.r) {
           fl.streamT = (fl.streamT || 0) + dt;
           fl.inStream = true;
           const n = Math.floor(fl.streamT / FLIGHT_STREAM.every);
@@ -1865,6 +1979,24 @@ export class ApexGame {
         } else if (local - p.x > 3) {
           got[i] = 2;
         }
+      } else if (p.kind === 'balloon') {
+        // POP: a balloon drifting sideways; fly through it (optional: passing it costs nothing)
+        const c1 = local - p.x, c0 = prevLocal - p.x;
+        if (c0 < 0 && c1 >= 0) {
+          const d = Math.hypot(this.u - balloonU(p, fl.t), fl.off - p.off);
+          if (d <= p.r + 0.5) {
+            got[i] = 1;
+            any = true;
+            fl.ringsGot++;
+            stepFlow(fl.flow, 'ring');
+            fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + FLIGHT_MOM.ring);
+            const pay = FLIGHT_PAY.ring;
+            this._addComboPoints(pay.pts, 'POP!', 0, 'sky');
+            this._addBoost(pay.boost);
+            this._addApex(pay.apex);
+            this.emit('ringPass', { flight: true, i, kind: 'balloon', chain: fl.flow.chain, flow: fl.flow.flow });
+          } else got[i] = 2;
+        }
       } else if (p.kind === 'bridge') {
         // FLY UNDER: below its pennants; over its hand ropes: nothing; between: into the deck
         const c1 = local - p.x, c0 = prevLocal - p.x;
@@ -1897,13 +2029,20 @@ export class ApexGame {
         const c0 = prevLocal - p.x - (fl.prevOff - p.off) * sinT;
         if (c0 < 0 && c1 >= 0) {
           const d = Math.hypot(this.u - p.u, fl.off - p.off);
+          // the rock window: the suit must clear the rock round the hole
+          if (p.hole) {
+            const W = FLIGHT_WINDOW;
+            if (((this.u - p.u) / (W.hw - CANYON.wallClear)) ** 2 + ((fl.off - p.off) / (W.hh - 0.5)) ** 2 > 1) this._flightHit(fl, 'window');
+          }
           fl.rings++;
           if (d <= p.r + 0.5) {
             got[i] = 1;
             any = true;
             fl.ringsGot++;
             stepFlow(fl.flow, 'ring');
+            if (fl.fever > 0) stepFlow(fl.flow, 'ring'); // (FEVER: rings count double for flow)
             fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + (p.kind === 'arch' ? FLIGHT_MOM.arch : FLIGHT_MOM.ring));
+            if (p.cyc !== undefined && fl.bottoms.length) this._flightSwoop(fl, p, true);
             const pay = FLIGHT_PAY[p.kind] || FLIGHT_PAY.ring;
             const label = p.kind === 'bull' ? 'THREADED!' : p.kind === 'gate' ? 'FLARE GATE!' : p.kind === 'arch' ? 'UNDER THE ARCH!' : fl.flow.chain > 1 ? `RING x${fl.flow.chain}` : 'RING';
             this._addComboPoints(pay.pts, label, p.kind === 'ring' ? 0 : 1, 'sky');
@@ -1920,6 +2059,7 @@ export class ApexGame {
           } else {
             got[i] = 2;
             stepFlow(fl.flow, 'miss');
+            if (p.cyc !== undefined && fl.bottoms.length) this._flightSwoop(fl, p, false);
             // an arch is stone: the ring of blocks (about a quarter of its radius thick) is a hit
             if (p.kind === 'arch' && d <= p.r * 1.32) this._flightHit(fl, 'arch');
             this.emit('flightMiss', { i, kind: p.kind });
@@ -3832,8 +3972,17 @@ export class ApexGame {
     const prevU = r.u;
     // (in the canyon: the slot shrinks with the walls, around its centre, so bots fly the bends)
     const bc = flightCorridor(local, lap, this._botCor || (this._botCor = { uc: 0, w: 0 }));
-    const lim = Math.max(0, bc.w - CANYON.wallClear - 1);
-    const tu = bc.uc + clamp((f.u + Math.sin(this.time * 0.45 + r.id * 1.7) * 3) * (bc.w / CANYON.open), -lim, lim);
+    // (and through the rock window, every rival funnels into the hole)
+    const fw = windowFunnel(lap, local);
+    const lim = Math.max(0, bc.w - CANYON.wallClear - 1) * (1 - fw) + (FLIGHT_WINDOW.hw - CANYON.wallClear - 1.2) * fw;
+    let tu = bc.uc + clamp((f.u + Math.sin(this.time * 0.45 + r.id * 1.7) * 3) * (bc.w / CANYON.open), -lim, lim);
+    // (lap 3: rivals keep to the open half beside the overhang, easing over before it)
+    const oh = lap >= 2 ? (this._botOh === undefined ? (this._botOh = flightSchedule(lap).find((q) => q.kind === 'overhang') || null) : this._botOh) : null;
+    if (oh && local > oh.x - 120 && local < oh.x + oh.len + 5) {
+      const k = clamp((local - (oh.x - 120)) / 80, 0, 1);
+      const most = FLIGHT_OVERHANG.edge - CANYON.wallClear - 1;
+      if (oh.side * (tu - bc.uc) > most) tu = bc.uc + oh.side * (most + (oh.side * (tu - bc.uc) - most) * (1 - k));
+    }
     r.u += (tu - r.u) * Math.min(1, dt * 4);
     r.u = clamp(r.u, bc.uc - lim - 1, bc.uc + lim + 1);
     r.vu = dt > 0 ? (r.u - prevU) / dt : 0;
@@ -3857,7 +4006,10 @@ export class ApexGame {
     r.vehicle = r.s >= rift.s0 + F.autoD ? 'wing' : gear;
     const outS = b0 + F.sOut;
     const k = r.s < outS ? 1 : clamp((rift.s1 - r.s) / Math.max(1, rift.s1 - outS), 0, 1);
-    const target = f.slot * k;
+    let target = f.slot * k * (1 - fw) + Math.max(-1.5, Math.min(1.5, f.slot)) * fw;
+    // (and under the cave's roof)
+    const cv = lap >= 2 ? flightCave(lap) : null;
+    if (cv && local > cv.x0 - 100 && local < cv.x1) target = Math.min(target, FLIGHT_CAVE.roof - 1.5);
     // critically damped, like the rider's offset spring
     const w = FLIGHT_SIM.springRate;
     const e = Math.exp(-w * dt);

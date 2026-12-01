@@ -513,8 +513,9 @@ export class FlightScenery {
       m.matrixAutoUpdate = false;
       out.push(m);
     }
-    // ICE GATE at the thread (the bullseye ring hangs in its middle)
-    {
+    // ICE GATE at the thread (the bullseye ring hangs in its middle); a lap whose thread is the
+    // rock window has that instead (flightPickups builds it)
+    if (!flightSchedule(r.flight.lap).some((p) => p.kind === 'bull' && p.hole)) {
       const x = r.biomeS0 + (sp.threadX ?? 0);
       const g = new THREE.Group();
       g.name = 'flightIceGate';
