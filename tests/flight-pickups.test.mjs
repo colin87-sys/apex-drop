@@ -215,34 +215,4 @@ test('T7 print: boost gained, flight vs the old Rift (hands off, entry 0.3)', ()
   console.log(`# boost gained hands off: flight ${(td.boost - st.boost).toFixed(2)} vs today's Rift biome ${(g.boost - 0.3).toFixed(2)}`);
 });
 
-test('T19 landing: lanes pick the landing vehicle, the flare grades the landing, never a fail', () => {
-  const lane = (u, flareAt) => {
-    let tapped = false;
-    return flyFlight({
-      pilot: (g) => {
-        const fl = g.fl;
-        if (!fl || fl.phase !== 'wing') return {};
-        const inp = { steer: Math.max(-1, Math.min(1, (u - g.u) * 0.35)) };
-        if (g.s - fl.b0 < fl.F.sOut - 60) inp.steer = 0; // fly the canyon hands off, then pick a lane
-        const t = (fl.touchS - g.s) / g.speed;
-        if (flareAt != null && !tapped && t <= flareAt) { tapped = true; inp.deployPressed = true; }
-        return inp;
-      },
-    });
-  };
-  const td = (r) => r.ev.find((e) => e.type === 'flightTouchdown');
-  const ski = lane(-13, 0.3);
-  assert.equal(td(ski).landVeh, 'ski');
-  assert.equal(td(ski).landing, 'perfect');
-  assert.equal(ski.g.vehicle, 'ski');
-  const bike = lane(13, 0.9);
-  assert.equal(td(bike).landVeh, 'bike');
-  assert.equal(td(bike).landing, 'good');
-  const none = lane(0, null);
-  assert.equal(td(none).landing, 'hard');
-  assert.ok(!none.ev.some((e) => e.type === 'wipeout' || e.type === 'crash'), 'a hard landing is never a crash');
-  // on the same lane, a perfect landing carries more speed onto the ground than a hard one
-  const boardPerfect = lane(0, 0.3);
-  assert.equal(td(boardPerfect).landing, 'perfect');
-  assert.ok(td(boardPerfect).landSpeed > td(none).landSpeed, `perfect ${td(boardPerfect).landSpeed.toFixed(1)} vs hard ${td(none).landSpeed.toFixed(1)}`);
-});
+// (T19's landing lanes are gone: the landing is three zones, tests/flight-landing.test.mjs)

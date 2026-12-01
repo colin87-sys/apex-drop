@@ -140,6 +140,11 @@ export class FlightCam {
       pitchT = pathDown;
     }
     fovBase = 68 + (RUSH_FX.fov[0] - 68) * this.deployK;
+    // down in the landing zone (and the last metres to it): ride height, like the ground camera
+    if (s > F.outS) {
+      const low = fl && fl.phase === 'landed' ? 1 : clamp(1 - (game.h || 0) / 3, 0, 1);
+      up += (Math.max(up, 2.9) - up) * low;
+    }
     const bk = Math.min(1, dt * 3);
     this.back += (back - this.back) * bk;
     this.up += (up - this.up) * bk;
@@ -155,6 +160,13 @@ export class FlightCam {
     // own, no side offset, no roll: the canyon slides and bends round a still frame, and bank shows
     // on the rider's body only.
     _eye.set(riderPos.x, riderPos.y - fy * this.back + ny * this.up, riderPos.z - fz * this.back + nz * this.up);
+    // down in the landing zone the camera rides at ground-camera height over the snow behind you
+    this.landK = clamp((this.landK || 0) + (fl && fl.phase === 'landed' ? dt / 0.6 : -dt / 0.6), 0, 1);
+    if (this.landK > 0) {
+      const T = game.terrain, cs = Math.max(0, -_eye.z);
+      const gy = T.groundY(cs, _eye.x - T.centerX(cs)) + 2.6;
+      if (_eye.y < gy) _eye.y += (gy - _eye.y) * smooth(0, 1, this.landK);
+    }
     const dF = _eye.distanceTo(riderPos);
     _tgtF.set(_eye.x, _eye.y - Math.sin(this.pitch) * dF, _eye.z - Math.cos(this.pitch) * dF);
 

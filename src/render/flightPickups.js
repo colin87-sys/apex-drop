@@ -3,8 +3,7 @@
 // crystals. Every pickup of the flight exists from the moment the span is built (no pop-in in the
 // look-down). Taken rings flash outward for 0.25 s; taken shards shrink away. Instanced: 4 draws.
 import * as THREE from 'three';
-import { balloonU, flightCorridor, flightFor, flightLine, flightSchedule, flightSec, streamDu } from '../sim/flight.js';
-import { BIOME_DESIGN } from '../sim/grammar.js';
+import { balloonU, flightCorridor, flightLine, flightSchedule, flightSec, streamDu } from '../sim/flight.js';
 import { VEHICLES } from '../sim/constants.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -153,19 +152,7 @@ export class FlightPickups {
     }
     this.arches.count = this.archHalos.count = Math.min(32, this._archIx.length);
     this.rings.count = this.halos.count = Math.min(MAX, this._ringIx.length);
-    // landing lane labels (the next biome's own vehicle is the BEST LINE)
-    this._clearLabels();
-    const home = BIOME_DESIGN[terrain.getBiomeInfo(r.biomeS0 + flightFor(r.flight.lap).biomeLen + 20).biome.id]?.home;
-    for (let i = 0; i < this.sched.length; i++) {
-      const p = this.sched[i];
-      if (p.kind !== 'land') continue;
-      const spr = laneLabel(p.veh.toUpperCase(), p.veh === home, VEHICLES[p.veh]?.color || '#ffffff');
-      if (!spr) continue;
-      const w = this.pos[i];
-      spr.position.set(w.x, w.y + p.r + 2.6, w.z);
-      this.group.add(spr);
-      this._labels.push(spr);
-    }
+    this._clearLabels(); // (the landing lanes' labels are gone: the zones are flightScenery's, FEEL 6.2)
     this.shards.count = Math.min(MAX, this._shardIx.length);
     this._buildStreams();
     this._buildArchObjs();
@@ -550,31 +537,3 @@ export class FlightPickups {
 }
 
 /** A lane label sprite: the vehicle's name in its colour, with BEST LINE over the best one. */
-function laneLabel(text, best, color) {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
-  const g = c.getContext && c.getContext('2d');
-  if (!g) return null;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.lineWidth = 8;
-  g.strokeStyle = 'rgba(0,0,0,0.85)';
-  if (best) {
-    g.font = '900 30px system-ui, sans-serif';
-    g.fillStyle = '#fff36b';
-    g.strokeText('\u2605 BEST LINE', 128, 30);
-    g.fillText('\u2605 BEST LINE', 128, 30);
-  }
-  g.font = '900 52px system-ui, sans-serif';
-  g.fillStyle = color;
-  g.strokeText(text, 128, 84);
-  g.fillText(text, 128, 84);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, toneMapped: false, fog: false }));
-  spr.scale.set(8, 4, 1);
-  spr.name = 'flightLaneLabel';
-  return spr;
-}

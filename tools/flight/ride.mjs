@@ -56,7 +56,7 @@ try {
             if (p && (p.kind === 'arch' || p.kind === 'bridge') && p.x - x < g.speed * 1.0) i.pitch = -1;
             if (p && p.kind === 'land') tu = -13;
             i.steer = Math.max(-1, Math.min(1, (tu - g.u) * 0.35));
-            if (fl.flarePrompt && fl.flared == null && (fl.touchS - g.s) / g.speed < 0.35) i.deployPressed = true;
+            if (fl.flarePrompt && fl.flared == null && ((fl.landS ?? fl.touchS) - g.s) / g.speed < 0.35) i.deployPressed = true;
           }
           return i;
         };

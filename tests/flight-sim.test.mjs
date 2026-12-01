@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TICK } from '../src/sim/constants.js';
-import { CANYON, FLIGHT_DESIGN, FLIGHT_SIM, flightCorridor, flightFor, flightLine, flightSec } from '../src/sim/flight.js';
+import { CANYON, FLIGHT_DESIGN, FLIGHT_SIM, flightCorridor, flightFor, flightLine, flightSec, tierTouch } from '../src/sim/flight.js';
 import { flyFlight, PILOTS, flagMatrix, DEFAULT_FLAGS } from './lib/flight-pilots.mjs';
 
 const F0 = flightFor(0);
@@ -176,10 +176,10 @@ function noFail(r, t, handsT) {
   if (start.vehicle !== 'wing') assert.ok(deploy && deploy.s <= r.lip + 80, `${t}: deployed by lip + 80 (${deploy && (deploy.s - r.lip).toFixed(1)})`);
   // touchdown on the rider's own vehicle
   const own = r.ownVehicle;
-  const back = r.ev.find((e) => e.type === 'vehicleSwap' && e.flight && e.from === 'wing' && Math.abs(e.s - down.s) < 1e-6);
+  // (in the landing zone, FEEL 6.2: at or before the end of the flight span)
+  const back = r.ev.find((e) => e.type === 'vehicleSwap' && e.flight && e.from === 'wing' && e.s <= down.s + 1e-6 && e.s >= down.s - 260);
   assert.ok(back, `${t}: a swap back at touchdown`);
-  // (or on the vehicle of the landing lane the rider flew through)
-  assert.equal(back.to, down.landVeh || own, `${t}: touched down on ${back.to}, rode in on ${own}, lane ${down.landVeh}`);
+  assert.equal(back.to, own, `${t}: touched down on ${back.to}, rode in on ${own}`);
   const ft = (T[T.length - 1].f - T[0].f) * TICK;
   if (handsT) assert.ok(ft <= handsT * 1.1, `${t}: flight took ${ft.toFixed(2)} s (hands off ${handsT.toFixed(2)})`);
 }
@@ -277,7 +277,8 @@ test('T9 bots fly the line: ground gear to the deploy point, the wingsuit after,
         for (const b of g.rivals) {
           if (b.isHuman) continue;
           if (b.s > rift.s0 - 30 && b.s < rift.s0 + F0.autoD - 1 && b.vehicle === 'wing') early++;
-          if (b.s > rift.s0 + F0.autoD + 2 && b.s < rift.s1 - 5 && b.vehicle !== 'wing') late++;
+          // (until it lands in its zone, FEEL 6.2)
+          if (b.s > rift.s0 + F0.autoD + 2 && b.s < rift.biomeS0 + tierTouch(0, b.fl?.tier) - 1 && b.vehicle !== 'wing') late++;
           // the slot: -2 to +4 m off the line, square to the surface
           const loc = b.s - rift.biomeS0;
           const line = flightLine(loc, 0, { h: 0, slope: 0 });

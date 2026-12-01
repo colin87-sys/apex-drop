@@ -151,6 +151,7 @@ test('T12 wobble: the rider height wobbling 0.4 m at 2 Hz barely moves the view'
     let dMax = 0, angMax = 0;
     for (let i = 0; i < Math.min(a.length, b.length); i++) {
       if (!a[i].active || a[i].w < 1) continue;
+      if (a[i].fl && a[i].phase === 'landed') continue; // (down in the landing zone: on the snow, it cannot wobble)
       const da = a[i].pos.distanceTo(a[i].rider), db = b[i].pos.distanceTo(b[i].rider);
       dMax = Math.max(dMax, Math.abs(da - db));
       angMax = Math.max(angMax, a[i].fwd.angleTo(b[i].fwd) / DEG);

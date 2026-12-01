@@ -769,14 +769,22 @@ function handleEvents(events) {
       case 'flightFlare':
         audio.playPop();
         break;
-      case 'flightTouchdown':
-        if (ev.landing === 'perfect') {
-          hud.showToast('PERFECT LANDING!', '#fff36b', true);
+      case 'flightTier': {
+        // the zone is latched at the bullseye (FEEL 6.2): the call
+        const col = { ROOKIE: '#2f8cff', PRO: '#3fd65a', LEGEND: '#ffc81a' }[ev.tier] || '#ffffff';
+        hud.showToast(`${ev.tier} LINE!`, col, ev.tier === 'LEGEND');
+        if (ev.tier === 'LEGEND') audio.playRing();
+        break;
+      }
+      case 'flightLand':
+        // touchdown in the zone (the span's own end, flightTouchdown, is quiet now)
+        if (ev.grade === 'perfect') {
+          if (!ev.points) hud.showToast('PERFECT LANDING!', '#fff36b', true); // (a paid zone's points show their own line)
           chaseCam.addShake(0.35);
           particles.burst(rp.x, rp.y + 0.4, rp.z, 40, { color: 0xffffff, speed: 14, up: 6, gravity: 9 });
-        } else if (ev.landing === 'good') hud.showToast('CLEAN LANDING', '#5ff4ff');
-        else if (ev.landing === 'hard') {
-          hud.showToast('HARD LANDING  (tap to flare)', '#ff8a5b');
+        } else if (ev.grade === 'good' && !ev.points) hud.showToast('CLEAN LANDING', '#5ff4ff');
+        else if (ev.grade === 'hard') {
+          hud.showToast(ev.aimed === 'LEGEND' ? 'HARD LANDING  (flare for LEGEND)' : 'HARD LANDING  (tap to flare)', '#ff8a5b');
           chaseCam.addShake(0.8);
         }
         break;

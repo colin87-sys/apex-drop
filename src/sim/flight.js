@@ -42,7 +42,7 @@ export const FLIGHT_DESIGN = {
   peakPaceMul: [1.15, 1.2, 1.25], // authored pace ramp along the slipstream, per lap
   slip: [630, 690, 750], slipN: [7, 5], // line eases from 7 m to 5 m off the deck
   thread: 40,
-  out: 240, outRamp: 80, touchdown: 120, landPace: 84,
+  out: 240, outRamp: 80, touchdown: 220, landPace: 84, // (touchdown: the LEGEND zone; ROOKIE and PRO come down sooner, FEEL 6.2)
 
   // ---- limits this script enforces
   maxWorldSpeed: 125, maxAccel: 35, maxTurn: 25, maxPlunge: 5.0, // m/s, m/s2 (lip to skim), degrees/s (after the join), s
@@ -513,6 +513,62 @@ export function groundBandPhase(lap, local) {
   return T[i] + (T[i + 1] - T[i]) * (f - i);
 }
 
+/**
+ * The landing (FEEL 6.2): three zones over the runout, ROOKIE, PRO, LEGEND, like a boss jump.
+ * The landing meter (fl.landM: momentum's pays, the dive and the climb, scrapes and hits, but
+ * uncapped and with no decay) picks the zone as the rider crosses the bullseye's plane. The line
+ * over the Out reaches the ground `touch` metres in (the same height and slope at the Out's start).
+ */
+export const FLIGHT_LANDING = {
+  full: 0.84, // the landing meter at 100% of the gauge (tuned: tools/flight/feel/tiers.mjs)
+  bands: { PRO: 0.4, LEGEND: 0.8 }, // fractions of full
+  touch: { ROOKIE: 130, PRO: 175, LEGEND: 220 }, // m into the Out (ROOKIE: 1.2 s from the bullseye at the 125 m/s cap)
+  zone: 40, // m long, each zone centred on its touchdown
+  scrape: 0.05, hit: 0.1, shard: 0.012,
+  pay: { ROOKIE: 0, PRO: 2500, LEGEND: 5000 },
+  legendBoost: 0.25, legendBoostT: 3, // of cruise, fading over 3 s (the boss LEGEND boost)
+  landPace: 84,
+};
+export const FLIGHT_TIERS = ['ROOKIE', 'PRO', 'LEGEND'];
+/** The zone a landing meter value earns. */
+export function landingTier(landM) {
+  const f = (landM || 0) / FLIGHT_LANDING.full;
+  return f >= FLIGHT_LANDING.bands.LEGEND ? 'LEGEND' : f >= FLIGHT_LANDING.bands.PRO ? 'PRO' : 'ROOKIE';
+}
+
+const _tl = { h: 0, slope: 0 };
+function tierH(local, lap, T) {
+  const F = flightFor(lap);
+  flightLine(local, lap, _tl);
+  const x = local - F.sOut;
+  if (x <= 0) return _tl.h;
+  if (x >= T) return 0;
+  const D = FLIGHT_DESIGN.touchdown;
+  // the authored (LEGEND) descent, steepened to reach the ground T metres in: same height and
+  // slope at the Out's start, smooth all the way down
+  const kT = 1 - smooth(x / T), kD = 1 - smooth(x / D);
+  return kD > 1e-6 ? (_tl.h * kT) / kD : 0;
+}
+/**
+ * The flight line for a landing tier (null before the tier is latched: the authored line). Over
+ * the Out a ROOKIE or PRO line comes down sooner (FLIGHT_LANDING.touch); LEGEND is the authored line.
+ */
+export function tierLine(local, lap, tier, out) {
+  const F = flightFor(lap);
+  if (!tier || tier === 'LEGEND' || local <= F.sOut) return flightLine(local, lap, out);
+  const T = FLIGHT_LANDING.touch[tier];
+  const h = tierH(local, lap, T);
+  const e = 0.25;
+  out.slope = (tierH(local + e, lap, T) - tierH(local - e, lap, T)) / (2 * e);
+  out.h = h;
+  return out;
+}
+/** Local s where a tier's line meets the ground. */
+export function tierTouch(lap, tier) {
+  const F = flightFor(lap);
+  return F.sOut + FLIGHT_LANDING.touch[tier || 'LEGEND'];
+}
+
 export const FLIGHT_HIT = { low: 0.55, bite: 0.5, hold: 1.0, back: 2.5, tumble: 0.4, soft: 0.3, grace: 1.5, boost: 0.08 };
 
 /** Speed factor after a hit, `t` s ago (1 when none). */
@@ -913,11 +969,7 @@ export function flightSchedule(lap) {
     const tb = at(bw.x).t;
     for (const d of [-1.2, -0.9, -0.6, -0.3]) add('shard', sAtT(tb + d), 0, 0, 0, 'thread');
   }
-  // The landing gates: three lanes over the runout, one per ground vehicle. Fly through one to
-  // land on it (the next biome's own vehicle is the BEST LINE); none keeps your own gear.
-  for (const [u, veh] of [[-13, 'ski'], [0, 'board'], [13, 'bike']]) {
-    out.push({ kind: 'land', x: F.sOut + FLIGHT_LAND.gateAt, u, off: 0, r: (B && B.landR) || FLIGHT_LAND.gateR, beat: 'land', veh });
-  }
+  // (no landing lanes: the landing is three speed-graded zones over the whole runout, FEEL 6.2)
   // The slots: an arch on the canyon floor in each pinch (the narrowest, lowest point of the run).
   // Rings within 45 m of a slot arch make way for it.
   for (const f of (B && B.slots) || CANYON.slotAt) {
@@ -1015,6 +1067,8 @@ export function flightSchedule(lap) {
       if (b && b.verb === v) b.x1 = Math.max(b.x1, p.x + (p.len || 0));
       else out.beats.push({ verb: v, x0: p.x, x1: p.x + (p.len || 0), t0: 0, t1: 0 });
     }
+    // the landing: the three zones over the runout (no pickups there now, FEEL 6.2)
+    out.beats.push({ verb: 'LAND', x0: F.sOut + FLIGHT_LANDING.touch.ROOKIE - FLIGHT_LANDING.zone / 2, x1: F.sOut + FLIGHT_LANDING.touch.ROOKIE, t0: 0, t1: 0 });
     for (const b of out.beats) { b.t0 = at(b.x0).t; b.t1 = at(b.x1).t; }
   }
   SCHED[K] = out;

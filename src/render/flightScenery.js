@@ -10,7 +10,8 @@ import * as THREE from 'three';
 import { TRACK } from '../sim/constants.js';
 import { flightSky } from './vista.js';
 import { FlightPickups } from './flightPickups.js';
-import { CANYON, FLIGHT_DESIGN, FLIGHT_CAVE, FLIGHT_OVERHANG, flightCave, flightCorridor, flightLine, groundBandPhase, flightSchedule, flightSec } from '../sim/flight.js';
+import { TIER_COLORS } from './bossScenery.js';
+import { CANYON, FLIGHT_DESIGN, FLIGHT_LANDING, FLIGHT_TIERS, tierTouch, FLIGHT_CAVE, FLIGHT_OVERHANG, flightCave, flightCorridor, flightLine, groundBandPhase, flightSchedule, flightSec } from '../sim/flight.js';
 
 const OVERLAP = 30; // the flight terrain runs this far under the ribbon at each end
 const BLEND = 60; // the ribbon hides from here before the lip to here after touchdown
@@ -26,6 +27,8 @@ export const SKY_RISE = [0.3, 1.2]; // s after the lip: the rings sink while the
 // The run-in kicker (FEEL 2.2): built 36 m wide, the lip painted, masts every 8 m along it
 // Peaks behind the lip on the run-in: metres beyond it, and foot and crest over the lip top
 export const BACKDROP = { dist: 360, foot: -220, crest: 26, jag: 46, sink: 320 };
+/** The landing zones (FEEL 6.2): paint across the lane, flag lines down each side. */
+export const ZONES = { half: 58, poleU: [36, 52], poleH: 9, flagEvery: 10, flagW: 1.7, flagH: 5, signU: 46, signW: 16, signH: 5.5, signY: 3, dim: 0.3, lit: 0.95, idle: 0.8 };
 export const KICKER = { half: 18, step: 0.5, band: 1.2, chevron: 5, chevronL: 3.2, chevronW: 5.5, masts: [8, 16, 24], mastH: 7 };
 
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
@@ -159,6 +162,59 @@ export function stepFlightSky(hide, s, r, dt) {
   return h;
 }
 
+/** A zone's paint: the tier colour, white edge lines, its name across the middle. */
+function zoneTexture(tier, sign = false) {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = 512;
+  c.height = 384;
+  const g = c.getContext && c.getContext('2d');
+  if (!g) return null;
+  const col = '#' + TIER_COLORS[tier].toString(16).padStart(6, '0');
+  if (sign) {
+    // the sign board: the tier colour, a white frame, the name
+    c.height = 176;
+    g.fillStyle = col;
+    g.fillRect(0, 0, 512, 176);
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 14;
+    g.strokeRect(7, 7, 498, 162);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = '900 104px system-ui, sans-serif';
+    g.lineWidth = 12;
+    g.strokeStyle = 'rgba(10,20,40,0.9)';
+    g.strokeText(tier, 256, 92);
+    g.fillStyle = '#ffffff';
+    g.fillText(tier, 256, 92);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }
+  g.fillStyle = col;
+  g.globalAlpha = 0.7;
+  g.fillRect(0, 0, 512, 384);
+  g.globalAlpha = 1;
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 512, 18);
+  g.fillRect(0, 366, 512, 18);
+  g.fillStyle = col;
+  g.fillRect(0, 18, 512, 14);
+  g.fillRect(0, 352, 512, 14);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.font = '900 120px system-ui, sans-serif';
+  g.lineWidth = 14;
+  g.strokeStyle = 'rgba(10,20,40,0.85)';
+  g.strokeText(tier, 256, 192);
+  g.fillStyle = '#ffffff';
+  g.fillText(tier, 256, 192);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
 export class FlightScenery {
   constructor(root, world) {
     this.root = root;
@@ -214,6 +270,7 @@ export class FlightScenery {
       this.hideRange = null;
     }
     flightSky.hide = stepFlightSky(flightSky.hide, s, r, dt);
+    if (this.span) this._litZones(game.fl ? game.fl.tier || null : this._zoneLit || null);
     const bd = this.span && this.span.backdrop;
     if (bd) {
       // sinks with the rings during the rise, and stays down for the rest of the flight
@@ -230,6 +287,15 @@ export class FlightScenery {
       this.group.remove(m);
       m.traverse((o) => o.geometry && o.geometry.dispose());
     }
+    for (const m of Object.values(this._zoneMat || {})) {
+      if (m.band.map) m.band.map.dispose();
+      m.band.dispose();
+      m.flag.dispose();
+      if (m.sign.map) m.sign.map.dispose();
+      m.sign.dispose();
+    }
+    this._zoneMat = null;
+    this._zoneLit = undefined;
     this.span = null;
     this.hideRange = null;
   }
@@ -530,6 +596,7 @@ export class FlightScenery {
       g.traverse((o) => { o.matrixAutoUpdate = true; });
       out.push(g);
     }
+    out.push(this._buildZones());
     out.push(...this._buildCanyon());
     out.push(...this._buildRock());
     for (const m of out) this.group.add(m);
@@ -768,6 +835,109 @@ export class FlightScenery {
     m.renderOrder = -1;
     sp.backdrop = m;
     return m;
+  }
+
+  /**
+   * The three landing zones over the runout, in the boss jumps' tier colours (FEEL 6.2): a paint
+   * band across the whole lane, ZONE 40 m long, centred where that tier's line meets the snow, the
+   * tier's name painted in it, and a line of tier-coloured flags down each side. Once the rider's
+   * zone is latched it is lit and the other two dim (update()).
+   */
+  _buildZones() {
+    const sp = this.span;
+    const terrain = sp.terrain;
+    const r = sp.r;
+    const Z = ZONES;
+    const g = new THREE.Group();
+    g.name = 'flightZones';
+    this._zoneMat = {};
+    const steel = this._kickerMats().steel;
+    const pole = new THREE.CylinderGeometry(0.14, 0.2, Z.poleH, 6);
+    // a feather flag: a tall banner down the pole's trailing side, bowed a little
+    const flagGeo = new THREE.PlaneGeometry(Z.flagW, Z.flagH, 1, 4);
+    { const a = flagGeo.attributes.position; for (let i = 0; i < a.count; i++) { const y = a.getY(i); a.setX(i, a.getX(i) + Z.flagW / 2 + 0.12 * (1 - (2 * y) / Z.flagH) ** 2); } }
+    flagGeo.rotateY(Math.PI / 2);
+    const signGeo = new THREE.PlaneGeometry(Z.signW, Z.signH);
+    for (const tier of FLIGHT_TIERS) {
+      const c = r.biomeS0 + tierTouch(r.flight.lap, tier);
+      const s0 = c - FLIGHT_LANDING.zone / 2;
+      const s1 = c + FLIGHT_LANDING.zone / 2;
+      const mat = new THREE.MeshBasicMaterial({ map: zoneTexture(tier), color: 0xffffff, transparent: true, opacity: Z.idle, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, toneMapped: false });
+      const flagMat = new THREE.MeshStandardMaterial({ color: TIER_COLORS[tier], emissive: TIER_COLORS[tier], emissiveIntensity: 0.35, side: THREE.DoubleSide });
+      const signMat = new THREE.MeshBasicMaterial({ map: zoneTexture(tier, true), color: 0xffffff, side: THREE.DoubleSide, toneMapped: false });
+      this._zoneMat[tier] = { band: mat, flag: flagMat, sign: signMat };
+      const rows = 14, cols = 12;
+      const pos = [], uv = [], idx = [];
+      for (let i = 0; i <= rows; i++) {
+        const s = s0 + ((s1 - s0) * i) / rows;
+        for (let k = 0; k <= cols; k++) {
+          const u = -Z.half + (2 * Z.half * k) / cols;
+          const p = terrain.toDeckWorld(s, u, 0);
+          pos.push(p.x, this.heightAt(s, u) + 0.08, p.z);
+          uv.push(k / cols, i / rows);
+          if (i < rows && k < cols) {
+            const a = i * (cols + 1) + k, d = a + cols + 1;
+            idx.push(a, a + 1, d, a + 1, d + 1, d); // (counter-clockwise from above)
+          }
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const band = new THREE.Mesh(geo, mat);
+      band.name = 'flightZone';
+      band.userData.tier = tier;
+      band.userData.s = [s0, s1];
+      band.renderOrder = 2;
+      g.add(band);
+      // flag lines: feather flags every flagEvery m down each side, two rows
+      for (const side of [-1, 1]) {
+        for (const pu of Z.poleU) {
+          for (let s = s0; s <= s1 + 0.01; s += Z.flagEvery) {
+            const u = side * pu;
+            const b = terrain.toDeckWorld(s, u, 0);
+            const y = this.heightAt(s, u);
+            const m = new THREE.Mesh(pole, steel);
+            m.position.set(b.x, y + Z.poleH / 2, b.z);
+            m.name = 'flightZonePole';
+            g.add(m);
+            const f = new THREE.Mesh(flagGeo, flagMat);
+            f.position.set(b.x, y + Z.poleH - Z.flagH / 2 - 0.2, b.z);
+            f.name = 'flightZoneFlag';
+            f.userData.tier = tier;
+            g.add(f);
+          }
+        }
+        // the sign at the zone's start, facing up the hill: its name, both sides
+        const b = terrain.toDeckWorld(s0, side * Z.signU, 0);
+        const sg = new THREE.Mesh(signGeo, signMat);
+        sg.position.set(b.x, this.heightAt(s0, side * Z.signU) + Z.signY + Z.signH / 2, b.z);
+        sg.rotation.y = -side * 0.35;
+        sg.name = 'flightZoneSign';
+        g.add(sg);
+        for (const dx of [-Z.signW / 2 + 0.6, Z.signW / 2 - 0.6]) {
+          const leg = new THREE.Mesh(pole, steel);
+          leg.scale.y = (Z.signY + Z.signH) / Z.poleH;
+          leg.position.set(b.x + dx * Math.cos(side * 0.35), this.heightAt(s0, side * Z.signU) + (Z.signY + Z.signH) / 2, b.z + dx * Math.sin(side * 0.35));
+          g.add(leg);
+        }
+      }
+    }
+    return g;
+  }
+
+  /** Light the rider's zone once it is latched; the others dim (FEEL 6.2). */
+  _litZones(tier) {
+    if (!this._zoneMat || this._zoneLit === tier) return;
+    this._zoneLit = tier;
+    for (const t of FLIGHT_TIERS) {
+      const m = this._zoneMat[t];
+      if (!m) continue;
+      m.band.opacity = !tier ? ZONES.idle : t === tier ? ZONES.lit : ZONES.dim;
+      m.flag.emissiveIntensity = !tier ? 0.35 : t === tier ? 0.9 : 0.1;
+    }
   }
 
   _kickerMats() {

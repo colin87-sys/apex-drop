@@ -342,7 +342,7 @@ test('V1 beat rules, lap 3: its own order, a verb lap 2 does not have, no beat o
   assert.equal(n('stream'), 1);
   assert.equal(P2.filter((p) => p.beat === 'race' && p.kind === 'ring').length, 5, 'five rings after the bridge');
   assert.ok(P2.find((p) => p.kind === 'bull').cave && flightCave(2), 'the thread is the cave');
-  assert.ok(P2.filter((p) => p.kind === 'land').every((p) => p.r < flightSchedule(0).find((q) => q.kind === 'land').r), 'the smallest lanes');
+  assert.equal(P2.filter((p) => p.kind === 'land').length, 0, 'no landing lanes (FEEL 6.2: three zones)');
   assert.ok(P2.filter((p) => p.beat === 'dive').filter((p) => Math.abs(p.u) > 2).length >= 2, 'dive rings off centre');
 });
 

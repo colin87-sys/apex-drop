@@ -1355,8 +1355,9 @@ export class ApexHud {
       }
       return;
     }
-    const min = 0.85;
-    const max = 1.27;
+    // (the flight's landing gauge, FEEL 6.2, brings its own scale: the landing meter, 0 to 1)
+    const min = boss.min ?? 0.85;
+    const max = boss.max ?? 1.27;
     const pct = (r) => Math.max(0, Math.min(100, ((r - min) / (max - min)) * 100));
     if (this._bossBandN !== boss.n) {
       this._bossBandN = boss.n;
@@ -1372,7 +1373,7 @@ export class ApexHud {
     }
     el.bandMark.style.left = `${pct(boss.ratio)}%`;
     el.band.dataset.state = boss.tier ? boss.tier.toLowerCase() : 'slow';
-    el.bandState.textContent = !boss.tier ? 'PUSH' : boss.needsPop ? `${boss.tier} · POP!` : boss.tier;
+    el.bandState.textContent = boss.latched ? `${boss.tier} LINE` : !boss.tier ? 'PUSH' : boss.needsPop ? `${boss.tier} · POP!` : boss.tier;
   }
 
   showBiomeBanner(name, optimalId, customSub = null) {
@@ -1764,7 +1765,7 @@ export class ApexHud {
     // Speed-check gauge on the windup before a big jump: where the speed sits against the band
     // the kicker is designed for (in the band = the speed-solved lip lands you on the sweet spot)
     const check = game.mode === 'ground' && game.course.speedCheckAt ? game.course.speedCheckAt(game.s) : null;
-    const boss = game.bossGauge;
+    const boss = game.bossGauge || game.flightGauge;
     if (this.el.band) this._updateBossBand(boss);
     if (this.el.band && !boss) {
       this.el.band.classList.toggle('hidden', !check);

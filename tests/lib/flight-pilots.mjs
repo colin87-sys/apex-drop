@@ -1,7 +1,7 @@
 // Flight test pilots (plans/flight-paths PLAN 12): seeded, no Math.random.
 import { ApexGame } from '../../src/sim/game.js';
 import { TICK } from '../../src/sim/constants.js';
-import { flightCorridor, flightLine, flightSec, streamDu, balloonU, FLIGHT_DESIGN } from '../../src/sim/flight.js';
+import { flightCorridor, flightLine, flightSec, streamDu, balloonU, FLIGHT_DESIGN, tierLine } from '../../src/sim/flight.js';
 
 /** mulberry32: a small seeded generator. */
 export function rng(seed) {
@@ -203,7 +203,8 @@ export function flyFlight({
     if (lipSpeed === null && g.s >= lip) lipSpeed = g.speed;
     if (g.s >= lip && g.s <= rift.s1) {
       const local = g.s - rift.biomeS0;
-      const line = flightLine(local, rift.flight.lap, lineOut);
+      // (the line the rider flies: over the Out, their landing zone's, FEEL 6.2)
+      const line = tierLine(local, rift.flight.lap, g.fl ? g.fl.tier : null, lineOut);
       const sec = flightSec(local, rift.flight.lap);
       ticks.push({
         f, s: g.s, ds: g.s - s0, y: g.terrain.baseY(g.s) + g.h, h: g.h, lineH: line.h, sec,
