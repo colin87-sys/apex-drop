@@ -1321,7 +1321,8 @@ export class ApexGame {
     let at = airT;
     let d0 = this.terrain.deckY(s, this.u);
     for (let i = 1; i <= 600; i++) {
-      v -= airGravity(v, at, floated) * TICK;
+      // a boss jump flies its own solved gravity (see the air step)
+      v -= (this.bossAir && !this.stomping ? this.bossAir.g : airGravity(v, at, floated)) * TICK;
       s += ds;
       const d1 = this.terrain.deckY(s, this.u);
       y += v * TICK + ds * this.refGrade - (d1 - d0);
@@ -1890,6 +1891,13 @@ export class ApexGame {
     // the solve may change the air speed so every vehicle flies the designed arc (AUDIT 3.3)
     this.speed = sol.v;
     this.bossAir = { boss: b, tier, g: sol.g, ratio, perfect: isPerfect, cruise, T: sol.T || 2, apex: sol.apex, lipSpeed };
+    // air tricks v2: _launchAir predicted the touchdown with normal gravity; predict it again on the boss arc
+    if (this.air === 2 && this.airTrick.phase !== 'none') {
+      const at = this.airTrick;
+      at.remaining = this._predictAirTerrain(this.h, this.vy, this.airT, this.airFloat);
+      at.predictedAir = this.airT + at.remaining;
+      at.windowEnd = Math.max(AIR_V2.commitWindow, at.predictedAir * AIR_V2.commitWindowFrac);
+    }
     this.emit('bossLaunch', { n: b.n, name: b.name, tier, ratio, perfect: isPerfect, apex: sol.apex, airT: sol.T });
   }
 
