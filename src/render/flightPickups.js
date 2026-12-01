@@ -3,7 +3,7 @@
 // crystals. Every pickup of the flight exists from the moment the span is built (no pop-in in the
 // look-down). Taken rings flash outward for 0.25 s; taken shards shrink away. Instanced: 4 draws.
 import * as THREE from 'three';
-import { flightFor, flightLine, flightSchedule, flightSec } from '../sim/flight.js';
+import { flightCorridor, flightFor, flightLine, flightSchedule, flightSec } from '../sim/flight.js';
 import { BIOME_DESIGN } from '../sim/grammar.js';
 import { VEHICLES } from '../sim/constants.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -12,6 +12,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 // 'Body' and a 'Trim' mesh; the trim is the lit edge, tinted per state here.
 const modelCache = new Map();
 export const FLIGHT_MODEL_R = { arch: 7 }; // the radius each model was built at
+const SPIRE_LINE = 7; // the spire model's kiss line over its foot (art/flight/spire-build.py)
 const BRIDGE_SPAN = 40; // the bridge model's span between its posts (art/flight/bridge-build.py)
 export function loadFlightModel(name) {
   if (!modelCache.has(name)) {
@@ -49,6 +50,26 @@ const COL = {
   flash: new THREE.Color('#ffffff'),
   taken: new THREE.Color('#7a5a2a'),
 };
+
+let _streamTex = null;
+/** Dashes of light fading in and out along a streak: the stream's moving air. */
+function streamTexture() {
+  if (_streamTex || typeof document === 'undefined') return _streamTex;
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 8;
+  const g = c.getContext('2d');
+  const grad = g.createLinearGradient(0, 0, 128, 0);
+  grad.addColorStop(0, 'rgba(255,255,255,0)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.15)');
+  grad.addColorStop(0.8, 'rgba(255,255,255,1)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 8);
+  _streamTex = new THREE.CanvasTexture(c);
+  _streamTex.wrapS = THREE.RepeatWrapping;
+  return _streamTex;
+}
 
 export class FlightPickups {
   constructor(group) {
@@ -90,6 +111,10 @@ export class FlightPickups {
       this.bridgeModel = m;
       if (m && this.sched) this._buildArchObjs();
     });
+    loadFlightModel('spire-ice').then((m) => {
+      this.spireModel = m;
+      if (m && this.sched) this._buildArchObjs();
+    });
     loadFlightModel('arch-ring').then((m) => {
       this.archModel = m;
       if (m && this.sched) this._buildArchObjs();
@@ -113,7 +138,7 @@ export class FlightPickups {
     this._archIx = [];
     for (let i = 0; i < this.sched.length; i++) {
       const k = this.sched[i].kind;
-      if (k === 'bridge') continue;
+      if (k === 'bridge' || k === 'spire' || k === 'stream' || k === 'race') continue;
       (k === 'shard' ? this._shardIx : k === 'arch' ? this._archIx : this._ringIx).push(i);
     }
     this.arches.count = this.archHalos.count = Math.min(32, this._archIx.length);
@@ -132,6 +157,7 @@ export class FlightPickups {
       this._labels.push(spr);
     }
     this.shards.count = Math.min(MAX, this._shardIx.length);
+    this._buildStreams();
     this._buildArchObjs();
     this._write(0, null);
   }
@@ -162,6 +188,29 @@ export class FlightPickups {
         this._bridgeObjs.push(o);
       }
     }
+    if (this.spireModel) {
+      for (let i = 0; i < this.sched.length; i++) {
+        const p = this.sched[i];
+        if (p.kind !== 'spire') continue;
+        const o = this.spireModel.clone();
+        const trims = [];
+        o.traverse((m) => {
+          if (!m.isMesh || !m.userData.trim) return;
+          m.material = new THREE.MeshBasicMaterial({ color: COL.arch, toneMapped: false });
+          trims.push(m.material);
+        });
+        const w = this.pos[i];
+        o.position.set(w.x, w.y, w.z);
+        // (stands upright; stretched so its lit band sits on the flight line, -off m over the floor)
+        o.scale.set(1, Math.max(0.7, Math.min(1.8, -p.off * flightSec(p.x, this.r.flight.lap) / SPIRE_LINE)), 1);
+        o.rotation.set(0, (i * 1.7) % (Math.PI * 2), 0);
+        o.name = 'flightSpireModel';
+        o.userData.trims = trims;
+        o.userData.i = i;
+        this.group.add(o);
+        this._bridgeObjs.push(o);
+      }
+    }
     if (!this.archModel) return;
     for (const i of this._archIx) {
       const o = this.archModel.clone();
@@ -184,6 +233,57 @@ export class FlightPickups {
       this.group.add(o);
       this._archObjs.push(o);
     }
+  }
+
+  /** STREAM: streaks of moving air round the stream's line, following the canyon's centre. */
+  _buildStreams() {
+    this._clearStreams();
+    const T = this.terrain, lap = this.r.flight.lap, b0 = this.r.biomeS0;
+    const cor = { uc: 0, w: 0 };
+    for (const p of this.sched) {
+      if (p.kind !== 'stream') continue;
+      const N = 10, steps = Math.max(2, Math.ceil(p.len / 4));
+      const pos = [], uv = [], idx = [];
+      for (let k = 0; k < N; k++) {
+        const a = (k / N) * Math.PI * 2 + 0.3;
+        const rr = p.r * (0.75 + 0.25 * ((k * 7) % 3) / 2);
+        const base = pos.length / 3;
+        for (let j = 0; j <= steps; j++) {
+          const x = p.x + (p.len * j) / steps;
+          flightCorridor(x, lap, cor);
+          const line = flightLine(x, lap, _line);
+          const sec = flightSec(x, lap);
+          for (const e of [-0.32, 0.32]) {
+            const w = T.toDeckWorld(b0 + x, cor.uc + Math.cos(a) * rr + e * Math.sin(a), line.h + (p.off + Math.sin(a) * rr) * sec - e * Math.cos(a));
+            pos.push(w.x, w.y, w.z);
+            uv.push((j / steps) * (p.len / 14) + k * 0.37, e > 0 ? 1 : 0);
+          }
+          if (j > 0) {
+            const q = base + (j - 1) * 2;
+            idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2);
+          }
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setIndex(idx);
+      const mat = new THREE.MeshBasicMaterial({ map: streamTexture(), color: 0x3fd8ff, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+      const m = new THREE.Mesh(geo, mat);
+      m.frustumCulled = false;
+      m.name = 'flightStream';
+      this.group.add(m);
+      this._streams.push(m);
+    }
+  }
+
+  _clearStreams() {
+    for (const m of this._streams || []) {
+      this.group.remove(m);
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+    this._streams = [];
   }
 
   _clearArchObjs() {
@@ -209,6 +309,7 @@ export class FlightPickups {
   }
 
   clear() {
+    this._clearStreams();
     this._clearLabels();
     this._clearArchObjs();
     this.sched = null;
@@ -267,6 +368,8 @@ export class FlightPickups {
       this.rings.setColorAt(k, c);
       this.halos.setColorAt(k, c);
     });
+    // the stream's air runs forward, faster than you
+    if (this._streams) for (const m of this._streams) if (m.material.map) m.material.map.offset.x = -time * 2.2;
     for (const o of this._bridgeObjs) {
       const i = o.userData.i, f = this.flash[i];
       const c = this.state[i] === 2 ? COL.missed : this.state[i] === 1 ? (f < 0.3 ? COL.flash : COL.taken) : i === next ? COL.next : COL.arch;
