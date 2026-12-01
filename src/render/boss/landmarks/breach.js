@@ -20,14 +20,18 @@ export const FROST_SIDE = 1;
 /**
  * BREACH (lap 2, the pass). A frozen lake fills the gap, with a broken hole in the ice dead ahead
  * on your line, under the top of the ROOKIE arc (plans/boss-jumps/overhaul: the shark is always on
- * show). Every BREACH_LOOP seconds a 55 m shark breaches straight up out of it, jaws first, to just
- * under the ROOKIE arc, hangs and falls back in a column of spray, so you watch it from the run-in
- * and the spray shows over the lip from the ramp. Your own breach is timed to you: it starts as
- * you leave the lip and peaks BITE_GAP under your feet as you pass over the hole. BIG FROST stands
+ * show). Every BREACH_LOOP.period seconds a 55 m shark leaps out of it, jaws first, on a ballistic
+ * arc whose top is just under the ROOKIE line, and falls back in a column of spray, so you watch
+ * it from the run-in. Your own breach is timed to you: as you leave the lip it waits under the ice,
+ * then leaps so the top of its arc comes as you pass over the hole. BIG FROST stands
  * beside the line as the background (a height gauge for your tier). LEGEND lands on a tabular
  * iceberg frozen into the far shore, rides its tilted top and drops off onto the landing.
  */
-const BREACH_LOOP = { rise: 0.9, hang: 0.55, fall: 1.0, period: 4.5 };
+const BREACH_LOOP = { air: 2.6, period: 4.2 }; // seconds out of the water per leap, and per loop
+// It leans back at the rider as it comes up, so from the run-in and from the air you see its
+// length and open jaws, not a cone end-on
+const LEAN = 0.32;
+const LOOP_LIFT = 34; // m higher between your flights, to clear the ramp from the run-in
 export default function breach(g, b, L) {
   const gap = b.gap;
   if (!gap) return;
@@ -73,7 +77,6 @@ export default function breach(g, b, L) {
   const xa = Math.min(gap.floor1 - 4, Math.max(gap.floor0 + 4, hero.x));
   const apexY = L(xa, 0, hero.top).y; // jaws peak here: HERO_CLEAR under the ROOKIE arc
   const SL = 55; // its length
-  const BITE_GAP = 2.2; // its jaws peak this far under your feet on your own breach
   const sp = t.toWorld(b.lipS + xa, 0, 0);
   const n0 = g.children.length;
   // The hole: open black water ringed by heaved, glowing ice slabs standing up round its edge
@@ -107,6 +110,10 @@ export default function breach(g, b, L) {
   }
   const hideY = floorY - SL - 4;
   const peakY = apexY - SL; // the shark's tail at y, its jaws at y + SL
+  // the lean tips the jaws back toward you: lift it so they still peak at apexY, and set the
+  // tail ahead in the hole so the jaws stay over its middle
+  const leanDrop = SL * (1 - Math.cos(LEAN));
+  const leanZ = SL * Math.sin(LEAN) * 0.5;
   sh.position.set(sp.x, hideY, sp.z);
   sh.userData.dynamic = true; // animated: the bake leaves it alone
   sh.userData.heroMesh = true;
@@ -132,7 +139,7 @@ export default function breach(g, b, L) {
   const drops2 = [];
   for (let i = 0; i < 18; i++) {
     const m = new THREE.Mesh(this.sphere, FROST.splash);
-    const r0 = 3 + (i % 4) * 1.5;
+    const r0 = 1.6 + (i % 4) * 0.8;
     m.scale.setScalar(r0);
     m.visible = false;
     spray.add(m);
@@ -245,7 +252,7 @@ export default function breach(g, b, L) {
         const y = floorY + d.vy * tt - 9.8 * tt * tt * 0.5;
         d.m.visible = y > floorY;
         d.m.position.set(sp.x + d.vx * tt, y, sp.z + d.vz * tt);
-        d.m.scale.setScalar(d.r0 * (1 + tt * 0.5));
+        d.m.scale.setScalar(d.r0 * (1 + tt * 0.25));
       }
       if (tt > 6) u.sprayT = -1;
     }
@@ -277,63 +284,55 @@ export default function breach(g, b, L) {
       hole.visible = false;
       frost.userData.face('idle');
     }
-    // The breach. Between your flights it loops (rise, hang, fall back in) so you watch it from
-    // the run-in; on your own flight it starts as you leave the lip and times its rise to meet
-    // you: its jaws peak BITE_GAP under your feet as you pass over the hole, on your side of the
-    // line, inside the bullet time.
+    // The breach is a leap, never a hover: the shark bursts out of the hole, flies a ballistic arc
+    // (rising, slowing, falling) and drops back in. Between your flights it leaps every
+    // BREACH_LOOP.period seconds so you watch it from the run-in. On your own flight it is timed
+    // as you leave the lip: it waits under the ice, then leaps so the top of its arc (jaws just
+    // under the ROOKIE line) comes as you pass over the hole, inside the bullet time.
     const mine = ba && ba.boss && ba.boss.id === b.id && game.mode === 'air';
+    const HL = peakY - hideY;
     if (mine && u.lungeT === undefined) {
+      const tHole = Math.max(0, (b.lipS + xa - game.s) / Math.max(10, game.speed));
       u.lungeT = 0;
-      u.UP = Math.max(0.8, Math.min(2.2, (b.lipS + xa - game.s) / Math.max(10, game.speed)));
-      u.y0 = sh.position.y;
-      u.rot0 = sh.rotation.x;
+      u.TU = Math.max(0.6, Math.min(BREACH_LOOP.air / 2, tHole)); // launch to the top of the arc
+      u.wait = Math.max(0, tHole - u.TU);
+      u.y0 = sh.position.y - leanDrop;
       u.showT = 0; // the ice slabs burst with it
       sh.position.x = sp.x + Math.max(-10, Math.min(10, game.u || 0)) * Math.cos(yaw);
-      sh.position.z = sp.z - Math.max(-10, Math.min(10, game.u || 0)) * Math.sin(yaw);
-      if (u.y0 + SL < floorY) splashAt(u);
+      sh.position.z = sp.z - Math.max(-10, Math.min(10, game.u || 0)) * Math.sin(yaw) - leanZ;
     }
     if (!ba && game.s < b.windupS) u.lungeT = undefined;
-    const L2 = BREACH_LOOP;
+    // one leap: k runs 0..1 over the arc, nose back toward you on the way up, over and down after
+    // (between your flights it leaps LOOP_LIFT higher, so it shows over the ramp from the run-in:
+    // the top of your own leap sits under the ROOKIE line, below the lip's sight line)
+    const leap = (k, lift = 0) => ({ y: hideY + (HL + lift) * 4 * k * (1 - k), rot: LEAN - (LEAN + 1.1) * k });
+    let y;
+    let rot = LEAN;
     if (u.lungeT === undefined || u.lungeT < 0) {
-      // the loop
-      const T = u.clock % L2.period;
-      const wasUp = u.loopUp;
-      let y;
-      let rot = 0;
-      if (T < L2.rise) y = hideY + (peakY - hideY) * (1 - (1 - T / L2.rise) ** 3);
-      else if (T < L2.rise + L2.hang) y = peakY + Math.sin(((T - L2.rise) / L2.hang) * Math.PI) * 1.2;
-      else if (T < L2.rise + L2.hang + L2.fall) {
-        const k = (T - L2.rise - L2.hang) / L2.fall;
-        y = peakY - (peakY - hideY) * k * k;
-        rot = -k * 0.9;
-      } else y = hideY;
-      sh.position.set(sp.x, y, sp.z);
-      sh.rotation.x = rot;
-      u.loopUp = y + SL > floorY;
-      if (u.loopUp !== wasUp && wasUp !== undefined) splashAt(u);
+      const T = u.clock % BREACH_LOOP.period;
+      const A = BREACH_LOOP.air;
+      if (T < A) ({ y, rot } = leap(T / A, LOOP_LIFT));
+      else y = hideY;
+      sh.position.set(sp.x, y + leanDrop, sp.z - leanZ);
     } else {
       u.lungeT += dt;
       const T = u.lungeT;
-      const UP = u.UP;
-      const riderY = mine ? game.terrain.toWorld(game.s, game.u, 0).y + game.h : (u.lastRiderY ?? peakY + SL);
-      u.lastRiderY = riderY;
-      if (T < UP + 0.55) u.jawsY = Math.min(riderY - BITE_GAP, apexY + 30);
-      const top = u.jawsY - SL;
-      let y;
-      if (T < UP) y = u.y0 + (top - u.y0) * (1 - (1 - T / UP) ** 3);
-      else if (T < UP + 0.55) y = top + Math.sin(((T - UP) / 0.55) * Math.PI) * 0.8;
-      else y = top - 9.8 * (T - UP - 0.55) ** 2 * 4;
-      sh.position.y = Math.max(hideY, y);
-      sh.rotation.x = T < UP ? (u.rot0 || 0) * (1 - T / UP) : T > UP + 0.55 ? -Math.min(1.2, (T - UP - 0.55) * 1.0) : 0;
-      const upNow = sh.position.y + SL > floorY;
-      if (u.mineUp && !upNow) splashAt(u);
-      u.mineUp = upNow;
-      if (y <= hideY && T > UP) {
-        u.lungeT = -1;
-        sh.position.x = sp.x;
-        sh.position.z = sp.z;
+      if (T < u.wait) y = Math.max(hideY, u.y0 - 30 * T * T); // a leap already up drops back in
+      else {
+        const k = (T - u.wait) / (2 * u.TU);
+        if (k >= 1) {
+          y = hideY;
+          u.lungeT = -1;
+          sh.position.x = sp.x;
+          sh.position.z = sp.z - leanZ;
+        } else ({ y, rot } = leap(k));
       }
+      sh.position.y = y + leanDrop;
     }
+    sh.rotation.x = rot;
+    const upNow = y + SL > floorY;
+    if (u.wasUp !== undefined && upNow !== u.wasUp) splashAt(u);
+    u.wasUp = upNow;
     if (u.showT === undefined || u.showT < 0) return;
     const TS = u.showT;
     for (const sl of slabs) {
