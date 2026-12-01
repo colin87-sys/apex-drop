@@ -571,6 +571,10 @@ A first playable version is on this branch so the rules can be felt on a phone b
   the limit and hang. The cap now follows the refreshed prediction, not the count allowed at commit. On the boss
   branch, touchdown was predicted with normal gravity (about 2.5 s for a 4.6 to 7 s air), which also capped the
   count early: `_predictAirTerrain` must use `bossAir.g` and re-predict after `_launchBoss` (handed to that branch).
+- Jump is a deliberate up flick (air v2): at least 34 px up inside 150 ms and steeper than 1.2 : 1, besides the old
+  36 px from the anchor. A thumb drifting up while it steers, and sideways or diagonal drags, no longer jump; in the
+  air a sideways flick-and-drag spins and a diagonal one is an off-axis spin (down: cork, up: rodeo / misty).
+  `tests/touchGestures.test.mjs`; `touch-playtest.mjs . gest`.
 - Touchdown blend (renderer): whatever rotation is left at touchdown (a landing a little short, the switch revert,
   the slope) turns into the ground pose over 0.24 s instead of snapping.
 - Small airs are forgiving: flips need 1.15 s of predicted air (medium kickers and up), so a stray up or down push

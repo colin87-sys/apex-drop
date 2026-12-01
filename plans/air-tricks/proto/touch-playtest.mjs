@@ -1,4 +1,4 @@
-// Touch playtest (run: node plans/air-tricks/proto/touch-playtest.mjs . [all|swipe|acc|boost|hold]).
+// Touch playtest (run: node plans/air-tricks/proto/touch-playtest.mjs . [all|swipe|acc|boost|hold|gest]).
 // Node playtest: the real touch controller + the real sim on real course kickers, driven like main.js's loop,
 // with a fake clock so timing is exact. Usage: node nodeplay.mjs <repo dir>
 const REPO = process.argv[2] && process.argv[2] !== '.' ? process.argv[2] : new URL('../../..', import.meta.url).pathname.replace(/\/$/, '');
@@ -86,7 +86,7 @@ function trial({ vehicle, held, offset, dx, dy, dur, seed = 1, boost = null, rel
     real: swipeAt === null || takeoff < 0 ? null : +((swipeAt - takeoff) / 1000).toFixed(3),
     tk: controls.dbg.lastTakeoff,
     air: log && +log.air.toFixed(2),
-    trick: log ? (log.commitT >= 0 ? `${log.axis} x${log.units}${log.prewind ? ' (flick at lip)' : ''} @${log.commitT.toFixed(2)}` : `NONE ${log.pushReject || ''}${log.latePushT >= 0 ? ' late' : ''}`) : 'no kicker air logged',
+    trick: log ? (log.commitT >= 0 ? `${log.offAxis ? log.offAxis + ' ' : ''}${log.axis} x${log.units}${log.prewind ? ' (flick at lip)' : ''} @${log.commitT.toFixed(2)}` : `NONE ${log.pushReject || ''}${log.latePushT >= 0 ? ' late' : ''}`) : 'no kicker air logged',
     result: log && log.result,
   };
 }
@@ -123,6 +123,18 @@ if (which === 'hold') {
       const r = trial(s, dry.takeoffRel);
       console.log(`hold ${vehicle.padEnd(5)} thumb back ${String(relax).padStart(2)}px | boost finger shift ${String(wiggle).padStart(3)}px | air ${r.air} | ${r.trick} -> ${r.result}`);
     }
+  process.exit(0);
+}
+if (which === 'gest') {
+  // flick-and-drag gestures in the air: sideways = spin, diagonal = corkscrew (down: cork, up: rodeo / misty)
+  for (const vehicle of ['board', 'ski'])
+    for (const [kind, dx, dy] of [['side', 60, 0], ['diag down', 50, 45], ['diag up', 50, -45], ['up flick', 0, -60]])
+      for (const offset of [0.1, 0.25]) {
+        const s = { vehicle, held: false, offset, dx, dy, dur: 90 };
+        const dry = trial({ ...s, offset: 99 });
+        const r = trial(s, dry.takeoffRel);
+        console.log(`${kind.padEnd(9)} ${vehicle.padEnd(5)} start +${offset}s | ${r.trick} -> ${r.result}`);
+      }
   process.exit(0);
 }
 if (which === 'two') { for (const o of [0.6, 0.1]) { globalThis.DBG = o === 0.1; console.log(JSON.stringify(trial({ vehicle: 'board', held: false, offset: o, dx: 60, dy: 0, dur: 100 }))); } process.exit(0); }

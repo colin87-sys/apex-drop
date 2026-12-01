@@ -1,5 +1,10 @@
 // APEX DROP — Unified Keyboard + Floating-Thumb Mobile Touch + Mouse Controls
 
+// Air tricks v2 jump flick: at least this far up inside this window, and this many times steeper than sideways
+const FLICK_UP = 34;
+const FLICK_MS = 150;
+const FLICK_STEEP = 1.2;
+
 export class InputController {
   constructor(canvas) {
     this.canvas = canvas;
@@ -309,7 +314,7 @@ export class InputController {
       // Vertical drag (completely independent of horizontal steering so carving never locks out!):
       // - Dragging UP (dy < -10) smoothly ramps touchPitch toward +1 (Wingsuit flare / frontflip)
       // - Dragging DOWN (dy > 10) smoothly ramps touchPitch toward -1 (Wingsuit dive / Manual/Butter/Wheelie)
-      // - Quick swipe UP (dy < -44) fires Ollie/Jump; quick swipe DOWN (dy > 50) fires Stomp!
+      // - Swipe UP (dy < -36) fires Ollie/Jump (air v2: only a quick up flick, see _upFlick); swipe DOWN (dy > 50) fires Stomp!
       // - anchorY is NEVER hard-reset on swipe so holding thumb up or down sustains full +1 / -1 pitch!
       const pitchDeadzone = 10;
       const pitchFullSpan = 46;
@@ -329,7 +334,7 @@ export class InputController {
         this.swipeConsumed = false;
       }
 
-      if (!this.swipeConsumed && dy < -36) {
+      if (!this.swipeConsumed && dy < -36 && (!this.airV2 || this._upFlick(tNow))) {
         this.latched.jumpPressed = true;
         this.swipeConsumed = true;
       } else if (!this.swipeConsumed && dy > 50) {
@@ -423,6 +428,24 @@ export class InputController {
     };
     window.addEventListener('touchend', onTouchEnd, { capture: true, passive: true });
     window.addEventListener('touchcancel', onTouchEnd, { capture: true, passive: true });
+  }
+
+  /**
+   * Air tricks v2: a jump needs a deliberate upward flick, not a thumb drifting up while it steers. The thumb must
+   * have travelled up at least FLICK_UP px within the last FLICK_MS, mostly straight up (a diagonal or sideways drag
+   * stays a steer, and in the air a spin or corkscrew).
+   */
+  _upFlick(now) {
+    // from where the thumb was FLICK_MS ago (or where it touched down, if that was more recent)
+    let from = this.moveHist[0] || null;
+    for (const p of this.moveHist) {
+      if (now - p[0] >= FLICK_MS) from = p;
+      else break;
+    }
+    if (!from) return false;
+    const dx = this.lastX - from[1];
+    const dy = this.lastY - from[2];
+    return -dy >= FLICK_UP && -dy >= Math.abs(dx) * FLICK_STEEP;
   }
 
   /** Keep a gameplay finger's up/cancel coming to window even if the node it landed on leaves the page. */
