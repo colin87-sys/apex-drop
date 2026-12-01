@@ -1,5 +1,9 @@
 // APEX DROP — Dynamic High-Octane Chase Camera (Heroic Framing, Big-Air Dutch-Tilt, Crest Clearance & Title Vista)
-import { bossKick, bossPerch, bossPerchDeck, bossPerchX } from '../sim/boss.js';
+import { bossHero, bossKick, bossPerch, bossPerchDeck, bossPerchX } from '../sim/boss.js';
+
+const DEG = Math.PI / 180;
+/** Boss crane camera (plans/boss-jumps/overhaul/PLAN.md, "The new camera"): distance behind the rider, top pitch, pitch rate. */
+export const BOSS_CRANE = { back: 8.5, maxPitch: 38 * DEG, rate: 35 * DEG, riderDrop: 12 * DEG, minPitch: 6 * DEG, heroAbove: 5 * DEG, landAbove: 11 * DEG };
 
 /** Lowest camera y over a perch deck d at lip-relative x (its top plus `clear`), or -Infinity off it. */
 export function perchCamFloor(d, x, clear = 2.5) {
@@ -41,6 +45,9 @@ export class ChaseCamera {
     // Boss jumps (plans/boss-jumps): windup reveal and the wide side shot in the air
     this.bossBlend = 0;
     this.bossReveal = 0;
+    this.bossLock = 0;
+    this.bossLockHold = 0;
+    this.cranePitch = 0;
   }
 
   addShake(amount) {
@@ -60,6 +67,9 @@ export class ChaseCamera {
     this.flareKick = 0;
     this.bossBlend = 0;
     this.bossReveal = 0;
+    this.bossLock = 0;
+    this.bossLockHold = 0;
+    this.cranePitch = 0;
     this.update(game, riderPos, 1 / 60, 'play');
   }
 
@@ -180,27 +190,65 @@ export class ChaseCamera {
       lookAhead = 30;
     }
 
-    // Boss jumps, Descenders framing: the camera stays low and close behind you the whole way,
-    // so the ramp climbs up in front of you and the landmark rises over its lip; in the air it
-    // sits just behind and above you, looking ahead and down at what you are flying over. (It
-    // used to rise and drop far back, which made the rider and the landmark small.)
+    // Boss jumps (plans/boss-jumps/overhaul/PLAN.md): from the start of the windup to 1 s after
+    // touchdown the camera is locked straight ahead (no yaw, no roll), so you always face the
+    // landing. The run-in keeps the chase framing; on the ramp the camera rises a little and keeps
+    // looking at the landmark over the lip (never up at the sky); in the air it cranes up and tilts
+    // down (BOSS_CRANE) so the landmark and then the landing are both on screen.
     const gauge = game.bossGauge;
+    const ba = game.mode === 'air' ? game.bossAir : null;
+    if (gauge || ba) this.bossLockHold = 1;
+    else this.bossLockHold = Math.max(0, this.bossLockHold - dt);
+    const lockT = this.bossLockHold > 0 ? 1 : 0;
+    this.bossLock = lockT ? Math.min(1, this.bossLock + dt / 0.5) : Math.max(0, this.bossLock - dt);
+    const lock = this.bossLock * this.bossLock * (3 - 2 * this.bossLock);
+    lateralLead *= 1 - lock;
     const revealT = gauge && gauge.toLip > 0 ? Math.max(0, Math.min(1, (150 - gauge.toLip) / 90)) : 0;
     this.bossReveal += (revealT - this.bossReveal) * Math.min(1, dt * 2.5);
-    const onRamp = gauge && gauge.toLip > 0 && gauge.toLip < 46 ? 1 - gauge.toLip / 46 : 0;
-    targetBack += this.bossReveal * 0.8 - onRamp * 0.6;
-    targetUp += this.bossReveal * 0.5 - onRamp * 0.6;
-    // on the ramp, look up it at the lip and the sky over it
-    targetLookUp += this.bossReveal * 0.6 + onRamp * 3.5;
+    const bRamp = gauge && game.course && game.course.bossAt ? game.course.bossAt(game.s) : null;
+    const rampLen = bRamp ? bRamp.lipS - bRamp.rampS : 42;
+    const onRamp = gauge && gauge.toLip > 0 && gauge.toLip < rampLen ? 1 - gauge.toLip / rampLen : 0;
+    targetBack += this.bossReveal * 0.8;
+    targetUp += this.bossReveal * 0.5 + onRamp * 3;
+    targetLookUp += this.bossReveal * 0.6;
     // Boss air (it settles back in over the last 0.8 s, for the landing)
-    const ba = game.mode === 'air' ? game.bossAir : null;
     const bossTarget = ba && game.airT < (ba.T || 2) - 0.8 ? 1 : 0;
-    this.bossBlend += (bossTarget - this.bossBlend) * Math.min(1, dt * (bossTarget ? 1.6 : 2.6));
+    this.bossBlend += (bossTarget - this.bossBlend) * Math.min(1, dt * (bossTarget ? 3 : 2.6));
     const w = this.bossBlend * this.bossBlend * (3 - 2 * this.bossBlend);
     if (ba) this.bossSteep = bossKick(ba.boss.n).fwd < 1;
-    targetBack += w * 2.2;
-    targetUp += w * 2.4;
-    targetLookUp -= w * 2;
+    // The crane: one pitch p drives it. Before the landmark it aims just over the landmark's top
+    // (which then slides down under you); from 0.3 s before you reach it, it eases over 0.9 s to
+    // the landing zone of the tier you are flying, held at about 35 % of the screen height.
+    // Height follows pitch, so the rider stays at about 60 % of the screen height.
+    let craneUp = 0;
+    if (ba && ba.boss) {
+      const C = BOSS_CRANE;
+      const b = ba.boss;
+      if (this._heroFor !== b) {
+        this._heroFor = b;
+        this._hero = bossHero(b, game.terrain);
+      }
+      const hero = this._hero;
+      const camS = game.s - this.offsetZ;
+      const camY = riderPos.y + this.offsetY;
+      const down = (s, y) => Math.atan2(camY - y, Math.max(2, s - camS));
+      const z = b.zones[ba.tier] || b.zones.ROOKIE;
+      const landS = b.lipS + z.x;
+      const pHero = down(b.lipS + hero.x, hero.topY) + C.heroAbove;
+      const pLand = down(landS, game.terrain.groundY(landS, 0)) + C.landAbove;
+      const v = Math.max(10, game.speed);
+      const xr = game.s - b.lipS;
+      const kk = Math.max(0, Math.min(1, (xr - (hero.x - 0.3 * v)) / (0.9 * v)));
+      const aim = pHero + (pLand - pHero) * kk * kk * (3 - 2 * kk);
+      const target = Math.max(C.minPitch, Math.min(C.maxPitch, aim));
+      const step = C.rate * dt;
+      this.cranePitch += Math.max(-step, Math.min(step, target - this.cranePitch));
+      craneUp = C.back * Math.tan(this.cranePitch + C.riderDrop);
+      targetBack += (C.back - targetBack) * w;
+      targetUp += (craneUp - targetUp) * w;
+    } else {
+      this.cranePitch = Math.max(0, this.cranePitch - BOSS_CRANE.rate * dt);
+    }
     // TORII RUN perch: a LEGEND flight comes down onto the deck on the giant torii, so the camera
     // climbs over it on the way in (looking down onto the touch) and settles as you ride down it
     let perchT = 0;
@@ -290,7 +338,8 @@ export class ChaseCamera {
     // Look down the curved mountain horizon so sunlit sky, distant peaks AND 3-feature arches shine!
     const aheadS = game.s + lookAhead;
     const aheadCenterX = game.terrain.centerX(aheadS);
-    const targetLookX = aheadCenterX + game.u * 0.6 - riderPos.x;
+    // locked on a boss jump: look straight along the course heading from the rider's own lane
+    const targetLookX = aheadCenterX + (game.u || 0) * (0.6 + 0.4 * lock) - riderPos.x;
     // Look down the slope; in flight, look along the flight path (deck drop plus the suit's own
     // climb or dive relative to it), so diving into the canyon tilts the view smoothly with you
     const deckDrop = game.terrain.baseY(aheadS) - game.terrain.baseY(game.s);
@@ -301,11 +350,10 @@ export class ChaseCamera {
       ? slopeDrop * 0.22 + targetLookUp
       : slopeDrop * 0.42 + targetLookUp;
 
-    // Boss air: look down the jump's own line toward the landing (a gap's floor or far rim must
-    // not tilt the view up into the sky)
+    // Boss air: the crane's pitch, as a look point lookAhead past the rider
     if (w > 0.001 && ba && ba.boss) {
-      const lineY = ba.boss.approachGrade * lookAhead * 0.5 - (this.bossSteep ? 3.5 : 12);
-      targetLookY += (lineY - targetLookY) * w * 0.6;
+      const craneLook = this.offsetY - Math.tan(this.cranePitch) * (this.offsetZ + lookAhead);
+      targetLookY += (craneLook - targetLookY) * w;
     }
     this.lookOffX += (targetLookX - this.lookOffX) * Math.min(1, dt * 10);
     this.lookOffY += (targetLookY - this.lookOffY) * Math.min(1, dt * (isWingAir ? 3 : 8.5));
@@ -327,8 +375,9 @@ export class ChaseCamera {
     } else if (game.mode === 'rail') {
       targetRoll = -game.steerSmooth * 0.085;
     }
+    targetRoll *= 1 - lock;
     this.roll += (targetRoll - this.roll) * Math.min(1, dt * 7.2);
-    this.camera.rotation.z += this.roll * (1 - 0.6 * w);
+    this.camera.rotation.z += this.roll * (1 - lock);
 
     // Speed + Boost Kick + Dive-to-Flare Slingshot + APEX Overdrive + Proximity Skim FOV Warp!
     const fovSpeedGain = v2Ground ? (game.vehicle === 'ski' ? 15 : game.vehicle === 'bike' ? 11 : 12.5) : 12.5;

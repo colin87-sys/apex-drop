@@ -30,6 +30,7 @@ export default function big_frost_board(g, b) {
   const yawAt = (xx) => -Math.atan2(t.centerXSlope(b.lipS + xx), 1);
   let frost = null;
   if (deck) {
+    const n0 = g.children.length;
     const yAt = (xx) => deck.y0 + ((deck.y1 - deck.y0) * (xx - deck.x0)) / (deck.x1 - deck.x0);
     const TH = 1.4;
     const spec = FROST_MODEL.lift;
@@ -66,6 +67,7 @@ export default function big_frost_board(g, b) {
       const a = (i / 6) * Math.PI * 2;
       this._put(g, this.sphere, FROST.snow, at(xh + Math.cos(a) * H * 0.12, Math.sin(a) * H * 0.13, gy), H * 0.3, H * 0.16, H * 0.26);
     }
+    this._heroFrom(g, n0);
     g.userData.frost = { x: xh, u: 0, H, headTop: gy + (spec.headTop - SINK) * H, palms: gy + (1 - SINK) * H, armU, armR: spec.armR * H, boardW: BW };
   }
   // Two small frosts (25 m) flank the lip outside the kicker, so the ramp keeps a frame

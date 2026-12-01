@@ -98,6 +98,7 @@ export default function freight_bridge(g, b, L) {
 
   // ---------- the viaduct: a steel trestle, detailed in its top 40 m, plain legs below ----------
   const SPAN = 170;
+  const n0 = g.children.length;
   const girder = (u0, u1) => slab(g, t, b, x - 3.4, x + 3.4, u0, u1, () => railY - 0.3, 3.2, RIM.steel);
   girder(-SPAN, SPAN);
   // rails and sleepers along the girder top
@@ -164,6 +165,7 @@ export default function freight_bridge(g, b, L) {
     stack.u = uLoco + 8.6;
   };
   placeTrain(TRAIN_U0);
+  this._heroFrom(g, n0);
 
   // Horn: steam bursts from the loco's stack as you pass over (audio is not this module's)
   const steam = [];

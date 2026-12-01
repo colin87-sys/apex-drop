@@ -10,10 +10,11 @@
 import { vista } from './vista.js';
 import * as THREE from 'three';
 import { createBannerTexture } from './textures.js';
-import { BOSS_KICKER, bossKick, bossPerchDeck, bossPerchTop, solveBossLaunch } from '../sim/boss.js';
+import { BOSS_KICKER, HERO_CLEAR, bossHero, bossKick, bossPerchDeck, bossPerchTop, solveBossLaunch } from '../sim/boss.js';
 import { BIOME_DESIGN } from '../sim/grammar.js';
 import { frostPlaceholder } from './boss/frost.js';
 import { cloudBank, volcanoHorizon } from './boss/summit.js';
+import { nameBoard } from './boss/rim.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as chairlift from './boss/landmarks/chairlift.js';
@@ -59,8 +60,7 @@ export function loadLandmark(name) {
   return landmarkCache.get(name);
 }
 
-/** Metres between the ROOKIE flight path and the top of the hero landmark. */
-export const HERO_CLEAR = 3.5;
+export { HERO_CLEAR };
 
 export const TIER_COLORS = { ROOKIE: 0x2f8cff, PRO: 0x3fd65a, LEGEND: 0xffc81a, APEX: 0xff3b8d };
 
@@ -275,25 +275,8 @@ export class BossScenery {
    * `top`, its height above the lip line there (HERO_CLEAR under the ROOKIE arc, which is the
    * sim's own float solve at the biome's design speed). `arc(x)` is that ROOKIE path.
    */
-  _hero(b, frac = 0.35, maxX = 70) {
-    const R = b.zones.ROOKIE;
-    let v = 40;
-    try {
-      v = BIOME_DESIGN[this.terrain.getBiomeInfo(b.lipS).biome.id].designSpeed * 0.97;
-    } catch {}
-    v *= bossKick(b.n).fwd;
-    const t0 = this.terrain;
-    const y0 = t0.groundY(b.lipS, 0) + b.lipH;
-    const H = y0 + t0.baseYSlope(b.lipS) * R.x - t0.groundY(b.lipS + R.x, 0);
-    const sol = solveBossLaunch(v, R.x, R.apex, H);
-    const arc = (x) => {
-      const t = x / sol.v;
-      return sol.vy * t - 0.5 * sol.g * t * t;
-    };
-    // frac 'apex': under the ROOKIE apex, where the landmark can stand tallest
-    let x = frac === 'apex' ? Math.min(R.x0 - 25, (sol.v * sol.vy) / sol.g) : Math.min(maxX, Math.max(22, R.x0 * frac));
-    if (b.gap) x = Math.min(b.gap.x1 - 12, Math.max(b.gap.x0 + 12, x));
-    return { x, top: arc(x) - HERO_CLEAR, arc };
+  _hero(b, frac = null, maxX = 70) {
+    return bossHero(b, this.terrain, frac, maxX);
   }
 
   /**
@@ -344,6 +327,16 @@ export class BossScenery {
     if (rotX) m.rotation.x = rotX;
     g.add(m);
     return m;
+  }
+
+  /**
+   * Tag the hero landmark: every child of g from index n0 on (what a module added since it read
+   * g.children.length) is marked `userData.heroMesh`. The bake keeps hero meshes apart from the rest,
+   * so the portrait harness (tools/boss/portrait.mjs) can hide the landmark and measure how much
+   * of the screen it covers.
+   */
+  _heroFrom(g, n0) {
+    for (let i = n0; i < g.children.length; i++) g.children[i].userData.heroMesh = true;
   }
 
   /** A post from the ground up to a point in the lip frame. */
@@ -401,27 +394,28 @@ export class BossScenery {
     const groups = new Map();
     const take = [];
     const canopy = [];
-    const walk = (o, shadow) => {
+    const walk = (o, shadow, hero) => {
       if (o.userData.dynamic) return;
       shadow = shadow || !!o.userData.shadow;
+      hero = hero || !!o.userData.heroMesh;
       if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !Array.isArray(o.material) && o.geometry && o.geometry.attributes.position && !o.morphTargetInfluences && !(o.material.transparent && o.renderOrder !== 0) && o.visible) {
         const geo = o.geometry;
         const attrs = Object.keys(geo.attributes).filter((k) => k === 'position' || k === 'normal' || k === 'uv').sort();
         if (o.userData.canopy && !o.material.map && o.material.color && !o.material.transparent) {
           canopy.push(o);
           take.push(o);
-          for (const c of o.children) walk(c, shadow);
+          for (const c of o.children) walk(c, shadow, hero);
           return;
         }
-        const key = `${o.material.uuid}|${attrs.join(',')}|${shadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${o.renderOrder}`;
+        const key = `${o.material.uuid}|${attrs.join(',')}|${shadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${o.renderOrder}|${hero ? 1 : 0}`;
         let e = groups.get(key);
-        if (!e) groups.set(key, (e = { mat: o.material, attrs, shadow, receive: o.receiveShadow, order: o.renderOrder, list: [] }));
+        if (!e) groups.set(key, (e = { mat: o.material, attrs, shadow, hero, receive: o.receiveShadow, order: o.renderOrder, list: [] }));
         e.list.push(o);
         take.push(o);
       }
-      for (const c of o.children) walk(c, shadow);
+      for (const c of o.children) walk(c, shadow, hero);
     };
-    for (const c of g.children) walk(c, !!g.userData.shadow);
+    for (const c of g.children) walk(c, !!g.userData.shadow, !!g.userData.heroMesh);
     const m4 = new THREE.Matrix4();
     for (const e of groups.values()) {
       const geos = e.list.map((o) => {
@@ -441,6 +435,7 @@ export class BossScenery {
       m.receiveShadow = e.receive;
       m.renderOrder = e.order;
       m.userData.baked = e.list.length;
+      if (e.hero) m.userData.heroMesh = true;
       merged.computeBoundingSphere();
       g.add(m);
       for (const o of e.list) {
@@ -534,30 +529,11 @@ export class BossScenery {
   }
 
   /**
-   * A big banner arch at the top of the run-in with the jump's name. It's tall and sits where the
-   * windup starts, so the kicker tower shows under it and then stands alone at the end of the chute.
+   * The jump's name on a board beside the top of the run-in (plans/boss-jumps/overhaul: nothing
+   * overhead on the run-in, so the banner arch that crossed the view is gone).
    */
   _arch(g, b) {
-    const t = this.terrain;
-    const s = b.windupS + 4;
-    const half = 17;
-    const H = 24;
-    const accent = b.finale ? '#ffd000' : '#ff3b8d';
-    for (const side of [-1, 1]) {
-      const p = t.toWorld(s, side * half, 0);
-      this._put(g, this.box, this.mats.gate, new THREE.Vector3(p.x, p.y + H / 2, p.z), 1.2, H, 1.2);
-      this._put(g, this.box, b.finale ? this.mats.gold : this.mats.pink, new THREE.Vector3(p.x, p.y + H - 0.6, p.z), 1.5, 1.2, 1.5);
-    }
-    const c = t.toWorld(s, 0, 0);
-    const y = Math.max(t.groundY(s, -half), t.groundY(s, half)) + H - 2.6;
-    const tex = createBannerTexture(b.name, b.finale ? 'FINALE · THE LAST BOSS' : `BOSS JUMP ${b.n}`, accent);
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, (half * 2 * 160) / 512), new THREE.MeshBasicMaterial({ map: tex }));
-    plate.position.set(c.x, y, c.z);
-    g.add(plate);
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, (half * 2 * 160) / 512), this.mats.gate);
-    back.position.set(c.x, y, c.z - 0.05);
-    back.rotation.y = Math.PI;
-    g.add(back);
+    nameBoard.call(this, g, b, b.finale ? '#ffd000' : '#ff3b8d', this.mats.gate);
   }
 
   /** A thin box from world point a to world point c. */
@@ -797,6 +773,7 @@ export class BossScenery {
       geo.setIndex(idx);
       const mesh = new THREE.Mesh(geo, this.zoneMats[tier]);
       mesh.renderOrder = 2;
+      mesh.userData.zone = tier; // the portrait harness measures the landing zone by this
       g.add(mesh);
       // A marker pole each side at the zone start, topped in the tier colour
       for (const u of [-half - 1.5, half + 1.5]) {

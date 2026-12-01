@@ -47,6 +47,7 @@ export default function festival_stage(g, b, L) {
   const W = 64; // clear span; the GLB is 74 m across its towers
   const stage = new THREE.Group();
   stage.name = 'hero';
+  stage.userData.heroMesh = true;
   stage.position.set(c.x, gy, c.z);
   // its front (the model's -z: LED wall, lasers, pyro) faces up the run-in, at you
   stage.rotation.y = yawAt(b.lipS + xm) + Math.PI;
@@ -99,6 +100,7 @@ export default function festival_stage(g, b, L) {
     rings.push({ tier: tn, y: arcAt[i], mat: ringMats[tn] });
   }
   const ringGeo = new THREE.TorusGeometry(1, 0.1, 4, 20);
+  const n0 = g.children.length;
   for (const side of [-1, 1]) {
     const u = side * ut;
     const sT = b.lipS + xt;
@@ -128,6 +130,7 @@ export default function festival_stage(g, b, L) {
       g.add(m);
     }
   }
+  this._heroFrom(g, n0);
   g.userData.fireX = xt - 4;
 
   // ---------- lasers and pyro on the roof front (they sweep the sky, not the flight line) ----------

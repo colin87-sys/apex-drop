@@ -112,6 +112,7 @@ export default function canyon_gap(g, b, L) {
   const crown = L(hero.x, 0, hero.top - 5).y;
   const yaw = yawAt(t, hs);
   const TU = 30;
+  const n0 = g.children.length;
   for (const side of [-1, 1]) {
     const foot = t.toWorld(hs, side * TU, 0);
     rockTower(g, foot, crown + 9 + side * 2, 15, side + 3, 44);
@@ -135,6 +136,7 @@ export default function canyon_gap(g, b, L) {
     bridge.push({ p: P(xa, (ua + ub) / 2, under((ua + ub) / 2)), top: under((ua + ub) / 2) });
   }
   for (const u of [-22, -15, 14, 21]) rock(g, P(hero.x + (u % 2 ? 2 : -2), u, crown - 0.5), 4.5, 3, 5, RIM.rockDark, u);
+  this._heroFrom(g, n0);
   // MAKE IT line just past the far rim
   const far = t.toWorld(b.lipS + gap.x1 + 3, 0, 0.25);
   this._put(g, this.box, this.mats.chair, far, 26, 0.4, 1.4);

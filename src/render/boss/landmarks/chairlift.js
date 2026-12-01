@@ -45,6 +45,7 @@ export default function chairlift(g, b, L) {
   const top = low + 6;
   const rope = (u) => low + (top - low) * (u / tu) ** 2;
   const LINES = [-1.4, 4.2]; // up line, down line (x offsets along the course)
+  const n0 = g.children.length;
   // Towers: a steel column, a crossarm carrying both lines, sheave trains, a ladder, the lift
   // company's sign facing the run-in
   const sign = new THREE.MeshBasicMaterial({ map: createBannerTexture('FROST PARK LIFTS', 'BIG FROST EXPRESS · 6 SEATER', '#2fd0ff') });
@@ -96,6 +97,7 @@ export default function chairlift(g, b, L) {
   chairs.userData.dynamic = riders.userData.dynamic = true;
   chairs.frustumCulled = riders.frustumCulled = false;
   g.add(chairs, riders);
+  this._heroFrom(g, n0);
   const o = new THREE.Object3D();
   const swing = { a: 0 };
   const place = (clock) => {

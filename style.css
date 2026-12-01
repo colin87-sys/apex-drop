@@ -1311,42 +1311,23 @@ body,
   color: #ffb02e;
 }
 
-/* Boss jump: letterbox bars, title card and tier call (plans/boss-jumps) */
-.apx-boss-bars {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 3;
-}
-.apx-boss-bars i {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 9vh;
-  background: #05070c;
-  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.apx-boss-bars i:first-child {
-  top: 0;
-  transform: translateY(-100%);
-}
-.apx-boss-bars i:last-child {
-  bottom: 0;
-  transform: translateY(100%);
-}
-.apx-boss-bars.on i {
-  transform: translateY(0);
-}
+/* Boss jump: a small name chip under the score row, and the tier call (plans/boss-jumps).
+   No letterbox: on a phone the bars covered the score row and the dock. */
 .apx-boss-card {
   position: fixed;
   left: 50%;
-  top: 19vh;
+  top: calc(env(safe-area-inset-top, 0px) + 13vh);
   transform: translateX(-50%);
-  text-align: center;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(8, 10, 16, 0.55);
+  white-space: nowrap;
   pointer-events: none;
   z-index: 4;
   color: #ffffff;
-  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.6);
 }
 .apx-boss-card.hidden,
 .apx-boss-result.hidden {
@@ -1354,40 +1335,30 @@ body,
 }
 .apx-boss-kicker {
   font-family: var(--font-display);
-  font-size: clamp(12px, 2.2vw, 18px);
-  letter-spacing: 0.32em;
+  font-size: 11px;
+  letter-spacing: 0.18em;
   color: #ff3b8d;
 }
 .apx-boss-name {
   font-family: var(--font-display);
   font-style: italic;
-  font-size: clamp(40px, 9vw, 104px);
-  line-height: 0.95;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
+  font-size: clamp(15px, 2.4vw, 22px);
+  line-height: 1;
 }
 .apx-boss-card.finale .apx-boss-name {
   color: #ffd000;
 }
-.apx-boss-tiers {
-  display: flex;
-  justify-content: center;
-  gap: 14px;
-  margin-top: 8px;
-  font-size: clamp(10px, 1.6vw, 14px);
-  font-weight: 700;
-  letter-spacing: 0.12em;
-}
-.apx-boss-tiers .t-pro { color: #40e68c; }
-.apx-boss-tiers .t-legend { color: #ffd000; }
 .apx-boss-card.show {
   animation: bossCardIn 2.6s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes bossCardIn {
-  0% { opacity: 0; transform: translateX(-50%) scale(1.35); letter-spacing: 0.3em; }
-  12% { opacity: 1; transform: translateX(-50%) scale(1); }
-  80% { opacity: 1; transform: translateX(-50%) scale(1.03); }
-  100% { opacity: 0; transform: translateX(-50%) scale(1.06); }
+  0% { opacity: 0; transform: translateX(-50%) translateY(-6px); }
+  10% { opacity: 1; transform: translateX(-50%) translateY(0); }
+  85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.apx-live-call.boss-quiet {
+  display: none !important;
 }
 .apx-boss-result {
   position: fixed;
