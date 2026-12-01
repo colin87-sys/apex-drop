@@ -88,3 +88,42 @@ test('the scrubbable window loads what the game would have streamed at that poin
   win.update(600);
   assert.ok(win.jumps.some((j) => j.lipS > 600 && j.lipS < 700));
 });
+
+test('preview boss flight: LEGEND rides the perch deck and lands on the built landing', async () => {
+  const { bossPerchDeck, bossPerch } = await import('../src/sim/boss.js');
+  const terrain = new MountainTerrain(1337, { boss: true });
+  const line = buildRacingLine(terrain, 0, LAP_LENGTH * 3, { bossTier: 'LEGEND' }); // (boss laps run longer than LAP_LENGTH)
+  let perched = 0;
+  for (const f of line.bossFlights) {
+    const d = bossPerchDeck(f.boss, terrain);
+    if (!d) {
+      assert.equal(f.perch, null);
+      continue;
+    }
+    perched++;
+    assert.ok(bossPerch(f.boss.n));
+    // on the deck the line sits on its sloped top, in the air
+    for (let x = Math.ceil(d.x0) + 1; x < d.x1; x += 3) {
+      const yy = sampleLine(line, f.boss.lipS + x);
+      const top = d.y0 + ((d.y1 - d.y0) * (x - d.x0)) / (d.x1 - d.x0);
+      assert.ok(Math.abs(yy.y - top) < 0.6, `#${f.boss.n} on the deck at x ${x}: ${yy.y.toFixed(1)} vs ${top.toFixed(1)}`);
+      assert.equal(yy.mode, MODE_AIR);
+    }
+    const x1 = f.s1 - f.boss.lipS;
+    assert.ok(x1 > d.x1 && x1 <= f.boss.landEndX, `#${f.boss.n} touchdown x ${x1.toFixed(0)} past the deck, on the landing (ends ${f.boss.landEndX})`);
+  }
+  assert.ok(perched >= 1, 'TORII RUN has a perch');
+});
+
+test('perch camera floor: the camera stays over a steep slide deck, and is free off it', async () => {
+  const { perchCamFloor } = await import('../src/render/camera.js');
+  // THE GIANT'S BOARD-like slide: nose 51 m up, tail 8 m up over 75 m
+  const d = { x0: 100, x1: 175, y0: 51, y1: 8 };
+  assert.equal(perchCamFloor(d, 80), -Infinity);
+  assert.equal(perchCamFloor(d, 200), -Infinity);
+  assert.equal(perchCamFloor(null, 120), -Infinity);
+  for (let x = 96; x <= 176; x += 4) {
+    const k = Math.max(0, Math.min(1, (x - d.x0) / (d.x1 - d.x0)));
+    assert.ok(perchCamFloor(d, x) >= d.y0 + (d.y1 - d.y0) * k + 2, `over the deck at x ${x}`);
+  }
+});

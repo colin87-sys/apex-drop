@@ -6,7 +6,6 @@
 // so the renderers see exactly the entities the game would have loaded at that point.
 
 import { STREAMED } from '../sim/course.js';
-import { LAP_LENGTH } from '../sim/planner.js';
 
 export const SPAWN_AHEAD = 460;
 export const PRUNE_BEHIND = 90;
@@ -26,8 +25,8 @@ export class PreviewCourse {
     const key = `${Math.round(lo)}:${Math.round(hi)}`;
     if (key === this._key) return;
     this._key = key;
-    const l0 = Math.max(0, Math.floor(lo / LAP_LENGTH));
-    const l1 = Math.max(0, Math.floor(hi / LAP_LENGTH));
+    const l0 = this.terrain.layout.lapOf(Math.max(0, lo));
+    const l1 = this.terrain.layout.lapOf(Math.max(0, hi));
     for (const k of KEYS) this[k] = [];
     for (let lap = l0; lap <= l1; lap++) {
       const plan = this.terrain.planner.plan(lap);
@@ -72,7 +71,7 @@ export class PreviewCourse {
 
 /** Phrase (capitalised segment kind: Calm, Build, Chain, ...) and beat at s, from the lap plan. */
 export function phraseAt(terrain, s) {
-  const plan = terrain.planner.plan(Math.max(0, Math.floor(s / LAP_LENGTH)));
+  const plan = terrain.planner.plan(terrain.layout.lapOf(Math.max(0, s)));
   let phrase = null;
   let beat = null;
   for (const g of plan.segments) {

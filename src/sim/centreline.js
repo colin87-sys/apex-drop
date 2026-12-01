@@ -31,7 +31,7 @@ const smoother = (t) => t * t * t * (t * (t * 6 - 15) + 10);
  * Build one lap's centreline. `blocked` is a list of [s0, s1] where the run must be straight.
  * Returns { s0, step, x: Float64Array, slope: Float64Array, bends }.
  */
-export function buildCentreline(seed, lap, lapS0, lapLen, blocked) {
+export function buildCentreline(seed, lap, lapS0, lapLen, blocked, layout = null, straight = null) {
   const rng = rngFor(seed, lap, 4711);
   const BL = TRACK.biomeLength;
   const bends = [];
@@ -47,7 +47,7 @@ export function buildCentreline(seed, lap, lapS0, lapLen, blocked) {
   // Each bend swings the heading out to its peak and back to straight (a turn and its exit),
   // so the run is straight at every bend boundary: jumps and windups are always ridden square
   while (s < end) {
-    const b = Math.min(BIOMES.length - 1, Math.floor((s - lapS0) / BL));
+    const b = layout ? layout.biomeAt(s).b : Math.min(BIOMES.length - 1, Math.floor((s - lapS0) / BL));
     const id = BIOMES[b].id;
     const ch = CHARACTER[id] || CHARACTER.alpine;
     const v = BIOME_DESIGN[id].designSpeed;
@@ -101,6 +101,26 @@ export function buildCentreline(seed, lap, lapS0, lapLen, blocked) {
   // Remove the lap's net drift with a smootherstep (zero slope change at both ends), so every
   // lap starts and ends straight on x = 0
   const E = x[n - 1];
+  if (straight && straight.length) {
+    // flight (plans/flight-paths): the drift is taken out only outside the straight spans, so the
+    // run-in and the whole flight stay dead straight (centerXSlope exactly 0)
+    const w = new Float64Array(n);
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const ss = lapS0 + i * CENTRE_STEP;
+      const t = i / (n - 1);
+      const inside = straight.some(([a, c]) => ss >= a && ss <= c);
+      w[i] = inside ? 0 : t * t * (1 - t) * (1 - t);
+      if (i > 0) sum += 0.5 * (w[i] + w[i - 1]) * CENTRE_STEP;
+    }
+    let acc2 = 0;
+    for (let i = 0; i < n; i++) {
+      if (i > 0) acc2 += 0.5 * (w[i] + w[i - 1]) * CENTRE_STEP;
+      x[i] -= E * (sum > 0 ? acc2 / sum : 0);
+      slope[i] -= sum > 0 ? (E * w[i]) / sum : 0;
+    }
+    return { s0: lapS0, step: CENTRE_STEP, x, slope, bends, drift: E };
+  }
   for (let i = 0; i < n; i++) {
     const t = i / (n - 1);
     x[i] -= E * smoother(t);

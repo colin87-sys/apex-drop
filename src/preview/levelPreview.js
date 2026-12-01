@@ -10,7 +10,8 @@
 import * as THREE from 'three';
 import { BIOMES, TRACK, VEHICLES } from '../sim/constants.js';
 import { MountainTerrain } from '../sim/terrain.js';
-import { LAP_LENGTH } from '../sim/planner.js';
+import { FLIGHT_DESIGN, flightFor } from '../sim/flight.js';
+import { courseLayout } from '../sim/layout.js';
 import { SkyDome } from '../render/sky.js';
 import { MountainWorld } from '../render/world.js';
 import { RiderRig } from '../render/rider.js';
@@ -55,6 +56,46 @@ async function loadBossJumps() {
 }
 
 // ---------- URL state ----------
+// ?boss=1 previews the built boss jumps (plans/boss-jumps) on the real course
+// (test builds can default it on with VITE_BOSS_DEFAULT=1)
+// ?flight=1 previews the flight biome (plans/flight-paths); flight implies boss
+const FLIGHT_BUILD = (() => {
+  const q = new URLSearchParams(location.search).get('flight');
+  return q ? q === '1' : import.meta.env?.VITE_FLIGHT_DEFAULT === '1';
+})();
+const BOSS_BUILD = (() => {
+  const q = new URLSearchParams(location.search).get('boss');
+  return FLIGHT_BUILD || (q ? q === '1' : import.meta.env?.VITE_BOSS_DEFAULT === '1');
+})();
+
+/**
+ * With the built boss jumps on, the markers follow the real course: the design doc's names and
+ * landmarks, at the windup, lip, zones and run-out the planner actually built.
+ */
+function builtBossDoc(t, design) {
+  const byN = new Map((design?.jumps || []).map((j) => [j.n, j]));
+  const jumps = [];
+  for (let lap = 0; lap < RACE_LAPS; lap++) {
+    for (const b of t.planner.plan(lap).bossJumps) {
+      const d = byN.get(b.n) || {};
+      const top = b.zones[b.tierNames[b.tierNames.length - 1]];
+      const L = b.zones.LEGEND;
+      const zones = {};
+      for (const tier of b.tierNames) zones[tier] = { s0: b.zones[tier].s0, s1: b.zones[tier].s1, dropM: Math.round(b.zones[tier].drop * 10) / 10 };
+      jumps.push({
+        ...d, n: b.n, id: d.id || `boss${b.n}`, name: b.name, finale: b.finale,
+        border: d.border || b.biomeId, kind: d.kind || 'kicker', over: d.over || '',
+        windupStartS: b.windupS, lipS: b.lipS, runoutEndS: b.exitS,
+        apexS: b.lipS + L.x * 0.5, apexHeightM: L.apex, zones,
+        // The built jumps draw their real landmark (BossScenery): no design-doc placeholder
+        landmark: null,
+        landS: top.s1,
+      });
+    }
+  }
+  return { ...(design || {}), jumps, built: true };
+}
+const BOSS_TIERS = ['ROOKIE', 'PRO', 'LEGEND', 'APEX'];
 function readParams() {
   const q = new URLSearchParams(location.search);
   const seed = Number(q.get('seed'));
@@ -62,7 +103,8 @@ function readParams() {
   const lap = lapQ === 'race' ? 'race' : Math.min(RACE_LAPS, Math.max(1, Number(lapQ) || 1));
   const s = Number(q.get('s'));
   const cam = CAMS.includes(q.get('cam')) ? q.get('cam') : 'rider';
-  return { seed: Number.isFinite(seed) && seed > 0 ? seed >>> 0 : 1337, lap, s: Number.isFinite(s) && q.has('s') ? s : null, cam };
+  const tier = BOSS_TIERS.includes(q.get('tier')) ? q.get('tier') : 'LEGEND';
+  return { seed: Number.isFinite(seed) && seed > 0 ? seed >>> 0 : 1337, lap, s: Number.isFinite(s) && q.has('s') ? s : null, cam, tier };
 }
 
 const $ = (sel) => document.querySelector(sel);
@@ -130,7 +172,10 @@ function resize() {
 
 // Centre the picture in the space above the dock (the dock covers the bottom of the canvas):
 // render a window of a taller virtual image so the principal point sits mid-way above the dock.
+// The rider camera keeps the game's own projection instead (the taller image is a 1.3x zoom on a
+// phone: the rider filled the frame), with the dock over the bottom like the game's HUD.
 let dockCover = 0;
+let gameFraming = readParams().cam === 'rider';
 function applyViewOffset() {
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -138,8 +183,11 @@ function applyViewOffset() {
   const r = dock ? dock.getBoundingClientRect() : null;
   // only when the dock spans the bottom edge (phone layout); the floating desktop dock is shorter
   dockCover = r ? Math.max(0, Math.min(h * 0.45, h - r.top)) : 0;
-  if (dockCover > 1) camera.setViewOffset(w, h + dockCover, 0, dockCover, w, h);
-  else camera.clearViewOffset();
+  if (dockCover > 1 && !gameFraming) camera.setViewOffset(w, h + dockCover, 0, dockCover, w, h);
+  else {
+    camera.clearViewOffset();
+    camera.aspect = w / h;
+  }
   camera.updateProjectionMatrix();
 }
 
@@ -147,6 +195,7 @@ function applyViewOffset() {
 const params = readParams();
 const state = {
   seed: params.seed,
+  tier: params.tier,
   lap: params.lap,
   s: 0,
   playing: false,
@@ -182,15 +231,19 @@ const view = {
 };
 const worldView = { s: 0, time: 0, course: null };
 
+function raceLen() {
+  return terrain.layout.lapStart(RACE_LAPS);
+}
+
 function range() {
-  if (state.lap === 'race') return [0, RACE_LAPS * LAP_LENGTH];
-  return [(state.lap - 1) * LAP_LENGTH, state.lap * LAP_LENGTH];
+  if (state.lap === 'race') return [0, raceLen()];
+  return [terrain.layout.lapStart(state.lap - 1), terrain.layout.lapStart(state.lap)];
 }
 
 function pacingPerMetre(seed) {
-  const r = analyzePacing(seed, RACE_LAPS);
-  const total = RACE_LAPS * LAP_LENGTH;
-  const T = pacingTimeline(new MountainTerrain(seed), total);
+  const r = analyzePacing(seed, RACE_LAPS, { boss: BOSS_BUILD, flight: FLIGHT_BUILD });
+  const total = Math.ceil(courseLayout(BOSS_BUILD).lapStart(RACE_LAPS));
+  const T = pacingTimeline(new MountainTerrain(seed, { boss: BOSS_BUILD, flight: FLIGHT_BUILD }), total);
   const I = new Float32Array(total + 1);
   for (let s = 0; s <= total; s++) I[s] = r.curve[Math.min(r.curve.length - 1, Math.round(T[s] * r.hz))] || 0;
   return { I, stats: r };
@@ -205,8 +258,9 @@ function markerTarget(m) {
 }
 
 function rebuildMarkers() {
-  const total = RACE_LAPS * LAP_LENGTH;
-  markers = collectMarkers({ terrain, s0: 0, s1: total, plans: plansIn(terrain, 0, total), data: { bossJumps: bossDoc } });
+  const total = raceLen();
+  const doc = BOSS_BUILD ? builtBossDoc(terrain, bossDoc) : bossDoc;
+  markers = collectMarkers({ terrain, s0: 0, s1: total, plans: plansIn(terrain, 0, total), data: { bossJumps: doc } });
   for (const m of markers) m.target = clamp(markerTarget(m), 0, total);
   navMarkers = markers.filter((m) => !state.hidden.has(m.source));
   overlays.build(line, markers);
@@ -219,12 +273,12 @@ async function buildCourse(seed) {
   $('#pv-loading').hidden = false;
   await new Promise((r) => setTimeout(r, 30));
   state.seed = seed;
-  terrain = new MountainTerrain(seed);
+  terrain = new MountainTerrain(seed, { boss: BOSS_BUILD, flight: FLIGHT_BUILD });
   view.terrain = terrain;
   course = new PreviewCourse(terrain);
   view.course = course;
   worldView.course = course;
-  line = buildRacingLine(terrain, 0, RACE_LAPS * LAP_LENGTH);
+  line = buildRacingLine(terrain, 0, raceLen(), { bossTier: state.tier });
   pacing = pacingPerMetre(seed);
   if (!world) world = new MountainWorld(scene, terrain);
   else {
@@ -239,7 +293,7 @@ async function buildCourse(seed) {
   if (!overlays) overlays = new PreviewOverlays(scene, terrain);
   overlays.terrain = terrain;
   const phrases = [];
-  for (const p of plansIn(terrain, 0, RACE_LAPS * LAP_LENGTH)) for (const g of p.segments) if (/^[A-Z]/.test(g.kind)) phrases.push(g);
+  for (const p of plansIn(terrain, 0, raceLen())) for (const g of p.segments) if (/^[A-Z]/.test(g.kind)) phrases.push(g);
   phrases.sort((a, b) => a.s0 - b.s0);
   timeline.setData({ phrases, intensity: pacing.I });
   rebuildMarkers();
@@ -249,6 +303,34 @@ async function buildCourse(seed) {
 }
 
 // ---------- the design rider at the playhead ----------
+let _flCache = null;
+/** The sim's flight record (the fields the flight camera reads) while s is between lip and touchdown. */
+function flightStateAt(s) {
+  if (!FLIGHT_BUILD || !terrain.flightAt) return null;
+  const r = terrain.flightAt(s);
+  if (!r || s < r.s0 || s > r.s1) return null;
+  if (!_flCache || _flCache.r !== r) {
+    const F = flightFor(r.flight.lap);
+    const b0 = r.biomeS0;
+    _flCache = {
+      r, F, b0, lap: r.flight.lap, lipS: r.s0, touchS: r.s1,
+      apexS: r.s0 + FLIGHT_DESIGN.floatPace * FLIGHT_DESIGN.floatRise,
+      slipS: b0 + F.sSlip, pullS: b0 + F.sPull, joinS: b0 + F.sJoin, outS: b0 + F.sOut,
+      phase: 'float',
+    };
+  }
+  _flCache.phase = view.vehicle === 'wing' ? 'wing' : 'float';
+  return _flCache;
+}
+
+/** Cut the rider camera to the playhead; mid-flight, settle the flight camera as if flown in. */
+function snapRiderCam(pos) {
+  chase.snap(view, pos);
+  const fc = chase.flightCam;
+  if (!view.fl || !fc.active) return;
+  fc.t = Math.max(0, (view.s - view.fl.lipS) / FLIGHT_DESIGN.floatPace);
+  for (let i = 0; i < 120; i++) chase.update(view, pos, 1 / 60, 'play');
+}
 const _p = {};
 const _p2 = {};
 function poseRider(dt) {
@@ -271,6 +353,24 @@ function poseRider(dt) {
   const slope = (_p2.y - _p.y) / 6 - terrain.baseYSlope(s);
   view.wingPitch = _p.mode === MODE_GLIDE ? clamp(slope * 3, -1, 1) : 0;
   view.vy = air ? clamp(((_p2.y - _p.y) / 6) * _p.speed - terrain.baseYSlope(s) * _p.speed, -30, 30) : 0;
+  // Flight: the game's flight state, so the rider camera is the game's flight camera (look-down
+  // off the lip, the dive, the canyon yaw) and the suit lies along the path, as in a real run
+  view.fl = flightStateAt(s);
+  view.wingBank = view.fl ? view.steerSmooth : 0;
+  // Boss jumps: the windup gauge (camera reveal) and the boss flight (chase camera, show moments)
+  view.bossAir = null;
+  view.bossGauge = null;
+  view.airT = 0;
+  for (const f of line.bossFlights || []) {
+    const b = f.boss;
+    if (s >= b.windupS && s < b.lipS) view.bossGauge = { toLip: b.lipS - s, cruise: f.speed };
+    if (s >= f.s0 && s <= f.s1) {
+      view.bossAir = { boss: b, tier: f.tier, g: f.g, T: f.T, apex: f.apex };
+      view.airT = (s - f.s0) / Math.max(1, f.speed);
+      view.mode = 'air';
+      view.vehicle = homeVehicleAt(terrain, s) === 'wing' ? 'board' : homeVehicleAt(terrain, s);
+    }
+  }
 }
 
 // ---------- cameras ----------
@@ -303,7 +403,11 @@ function setCam(mode) {
     free.pitch = Math.asin(clamp(d.y, -0.99, 0.99));
   }
   if (ORBIT_PRESETS[mode]) Object.assign(orbit, ORBIT_PRESETS[mode]);
-  if (mode === 'rider') chase.snap(view, rider ? rider.root.position : focusPoint(new THREE.Vector3()));
+  if (gameFraming !== (mode === 'rider')) {
+    gameFraming = mode === 'rider';
+    applyViewOffset();
+  }
+  if (mode === 'rider') snapRiderCam(rider ? rider.root.position : focusPoint(new THREE.Vector3()));
   state.cam = mode;
   camInit = false;
   document.body.dataset.cam = mode;
@@ -470,6 +574,7 @@ function scheduleUrl() {
     q.set('lap', String(state.lap));
     q.set('s', String(Math.round(state.s)));
     q.set('cam', state.cam);
+    q.set('tier', state.tier);
     history.replaceState(null, '', `${location.pathname}?${q}`);
   }, 400);
 }
@@ -490,7 +595,7 @@ function fillJumpMenu() {
     }
     const o = document.createElement('option');
     o.value = m.id;
-    const lap = Math.floor(m.s / LAP_LENGTH) + 1;
+    const lap = terrain.layout.lapOf(m.s) + 1;
     o.textContent = `${state.lap === 'race' ? `L${lap} · ` : ''}${m.label} · ${fmtM(m.s - (state.lap === 'race' ? 0 : r0))}`;
     groups.get(m.source).appendChild(o);
   }
@@ -511,7 +616,7 @@ function updateInfo(dt) {
   const { phrase, beat } = phraseAt(terrain, s);
   sampleLine(line, s, _p);
   sampleLine(line, r0, _p2);
-  const lapNo = Math.floor(s / LAP_LENGTH) + 1;
+  const lapNo = terrain.layout.lapOf(s) + 1;
   const v = Math.round(view.speed * 3.6);
   const pace = pacing ? paceClass(pacing.I[Math.round(s)] || 0) : 'calm';
   let jumpLine = '';
@@ -602,6 +707,20 @@ function bindUI() {
   });
   $('#pv-zoom-in').addEventListener('click', () => timeline.zoomBy(2));
   $('#pv-zoom-out').addEventListener('click', () => timeline.zoomBy(0.5));
+  const tierSel = $('#pv-tier');
+  if (tierSel) {
+    tierSel.hidden = !BOSS_BUILD;
+    tierSel.value = state.tier;
+    tierSel.addEventListener('change', (e) => {
+      state.tier = e.target.value;
+      line = buildRacingLine(terrain, 0, raceLen(), { bossTier: state.tier });
+      rebuildMarkers();
+      applyLineColors();
+      setS(state.s);
+      scheduleUrl();
+      e.target.blur();
+    });
+  }
   $('#pv-goto').addEventListener('change', (e) => {
     const m = markers.find((x) => x.id === e.target.value);
     if (m) jumpToMarker(m);
@@ -865,7 +984,7 @@ function frame(now) {
   if (cutCamera) {
     cutCamera = false;
     camInit = false;
-    if (state.cam === 'rider') chase.snap(view, rider ? rider.root.position : focusPoint(_f));
+    if (state.cam === 'rider') snapRiderCam(rider ? rider.root.position : focusPoint(_f));
   }
   updateCamera(dt);
 
@@ -912,11 +1031,19 @@ async function main() {
   timeline.setRange(r0, r1);
   for (const b of document.querySelectorAll('[data-lap]')) b.setAttribute('aria-pressed', String(String(b.dataset.lap) === String(state.lap)));
   state.s = r0;
-  setS(params.s != null ? params.s : r0 + 1);
+  // a flight build with no ?s= opens on the flight, playing (a watch-only theatre of the Edge)
+  let startS = params.s != null ? params.s : r0 + 1;
+  let autoPlay = false;
+  if (params.s == null && FLIGHT_BUILD && state.lap === 1) {
+    const fr = terrain.flightAt(terrain.layout.biomeStart(0, 2) + 10);
+    if (fr) { startS = fr.s0 - 220; autoPlay = true; }
+  }
+  setS(startS);
   poseRider(0.016);
   rider.update(view, 0.016);
   setRate(1, 1);
   setCam(state.cam);
+  if (autoPlay) setPlaying(true);
   if (state.cam === 'free') {
     sampleLine(line, state.s, _p);
     free.pos.set(terrain.centerX(state.s) + _p.u + 18, _p.y + 14, -state.s + 30);
@@ -925,13 +1052,15 @@ async function main() {
   }
   fillJumpMenu();
   requestAnimationFrame(frame);
-  window.__preview = { state, setS, setCam, setLap, camera, line: () => line, markers: () => markers, terrain: () => terrain, overlays: () => overlays, world: () => world };
+  window.__preview = { state, setS, setCam, setLap, camera, line: () => line, markers: () => markers, terrain: () => terrain, overlays: () => overlays, world: () => world, chase, view, rider: () => rider };
   // boss jump markers arrive from PR #11 (bundled once it merges)
   const boss = await loadBossJumps();
   bossDoc = boss.doc;
   bossFrom = boss.from;
-  $('#pv-boss-src').textContent = bossDoc ? `${bossDoc.jumps.length} boss jumps (${bossFrom})` : 'Boss jump data not found';
-  if (bossDoc) rebuildMarkers();
+  $('#pv-boss-src').textContent = BOSS_BUILD
+    ? `9 built boss jumps (the game's ?boss=1 course)`
+    : bossDoc ? `${bossDoc.jumps.length} boss jumps (${bossFrom})` : 'Boss jump data not found';
+  if (bossDoc || BOSS_BUILD) rebuildMarkers();
   const st = pacing.stats;
   $('#pv-stats').textContent = `Lap ≈ ${st.lapSeconds} s · calm ${Math.round(st.calmShare * 100)}% · ${st.peaksPerMin} peaks/min · longest calm ${st.longestCalm_s} s`;
 }

@@ -225,6 +225,14 @@ export class ApexHud {
 
         <!-- CENTER-BOTTOM ANNOUNCER CALLOUT TOAST & NON-OVERLAPPING BIOME TRANSITION -->
         <div id="apx-toast" class="apx-toast hidden"></div>
+        <!-- BOSS JUMP: cinematic letterbox and title card (plans/boss-jumps) -->
+        <div id="apx-boss-bars" class="apx-boss-bars" aria-hidden="true"><i></i><i></i></div>
+        <div id="apx-boss-card" class="apx-boss-card hidden" aria-live="polite">
+          <div id="apx-boss-kicker" class="apx-boss-kicker">BOSS JUMP 1 / 9</div>
+          <div id="apx-boss-name" class="apx-boss-name">LIFT GAP</div>
+          <div class="apx-boss-tiers"><span class="t-pro">PRO +2,500</span><span class="t-legend">LEGEND +5,000 · BOOST</span></div>
+        </div>
+        <div id="apx-boss-result" class="apx-boss-result hidden"></div>
         <div id="apx-biome-banner" class="apx-biome-banner hidden">
           <div id="apx-bb-title" class="apx-bb-title">RED ROCK CANYON</div>
           <div id="apx-bb-sub" class="apx-bb-sub">OPTIMAL: DOWNHILL MTB [Q]</div>
@@ -276,7 +284,7 @@ export class ApexHud {
           </div>
           <div id="apx-band" class="apx-band hidden" title="Jump speed: hit the green band for the sweet spot">
             <span class="apx-band-tag">JUMP SPEED</span>
-            <div class="apx-band-track"><div id="apx-band-zone" class="apx-band-zone"></div><div id="apx-band-mark" class="apx-band-mark"></div></div>
+            <div class="apx-band-track"><div id="apx-band-zone" class="apx-band-zone"></div><div id="apx-band-tiers" class="apx-band-tiers"></div><div id="apx-band-mark" class="apx-band-mark"></div></div>
             <span id="apx-band-state" class="apx-band-state">OK</span>
           </div>
           <div class="apx-action-row">
@@ -519,6 +527,11 @@ export class ApexHud {
       apexRungs: Array.from(this.layer.querySelectorAll('.apx-rung')),
       trickFeed: this.layer.querySelector('#apx-trick-feed'),
       toast: this.layer.querySelector('#apx-toast'),
+      bossBars: this.layer.querySelector('#apx-boss-bars'),
+      bossCard: this.layer.querySelector('#apx-boss-card'),
+      bossKicker: this.layer.querySelector('#apx-boss-kicker'),
+      bossName: this.layer.querySelector('#apx-boss-name'),
+      bossResult: this.layer.querySelector('#apx-boss-result'),
       biomeBanner: this.layer.querySelector('#apx-biome-banner'),
       bbTitle: this.layer.querySelector('#apx-bb-title'),
       bbSub: this.layer.querySelector('#apx-bb-sub'),
@@ -535,6 +548,8 @@ export class ApexHud {
       bandZone: this.layer.querySelector('#apx-band-zone'),
       bandMark: this.layer.querySelector('#apx-band-mark'),
       bandState: this.layer.querySelector('#apx-band-state'),
+      bandTag: this.layer.querySelector('#apx-band .apx-band-tag'),
+      bandTiers: this.layer.querySelector('#apx-band-tiers'),
       boostBar: this.layer.querySelector('#apx-boost-bar'),
       boostWrap: this.layer.querySelector('#apx-boost-wrap'),
       jumpBtn: this.layer.querySelector('#apx-jump-btn'),
@@ -1296,6 +1311,69 @@ export class ApexHud {
     }
   }
 
+  /** Boss jump title card on the windup: number, name, what PRO and LEGEND pay. */
+  showBossCard(ev) {
+    const el = this.el;
+    if (!el.bossCard) return;
+    el.bossKicker.textContent = ev.finale ? 'FINALE · BOSS JUMP' : `BOSS JUMP ${ev.order} / ${ev.total}`;
+    el.bossName.textContent = ev.name;
+    el.bossCard.classList.toggle('finale', !!ev.finale);
+    el.bossCard.classList.remove('hidden', 'show');
+    void el.bossCard.offsetWidth;
+    el.bossCard.classList.add('show');
+    this.bossCardTimer = 2.6;
+  }
+
+  /** Big tier call on landing: ROOKIE / PRO! / LEGEND!! / APEX!!! or INTO THE CANYON. */
+  showBossResult(ev) {
+    const el = this.el;
+    if (!el.bossResult) return;
+    const label = ev.fell ? ev.failText || 'INTO THE CANYON' : ev.tier ? { ROOKIE: 'ROOKIE', PRO: 'PRO!', LEGEND: 'LEGEND!!', APEX: 'APEX!!!' }[ev.tier] : 'TOO SHORT';
+    const sub = ev.points ? `+${ev.points.toLocaleString()}${ev.boost ? ' · SPEED BOOST' : ''}` : ev.tier === 'ROOKIE' ? 'MADE IT' : '';
+    el.bossResult.innerHTML = `<b>${label}</b>${sub ? `<span>${sub}</span>` : ''}`;
+    el.bossResult.dataset.tier = ev.fell || !ev.tier ? 'fail' : ev.tier.toLowerCase();
+    el.bossResult.classList.remove('hidden', 'show');
+    void el.bossResult.offsetWidth;
+    el.bossResult.classList.add('show');
+    this.bossResultTimer = 2.2;
+  }
+
+  /**
+   * Boss windup gauge (plans/boss-jumps): your speed against your own cruise, with the ROOKIE,
+   * PRO and LEGEND bands (and APEX on the finale). LEGEND and APEX also need a perfect pop.
+   */
+  _updateBossBand(boss) {
+    const el = this.el;
+    el.band.classList.toggle('boss', !!boss);
+    if (!boss) {
+      if (this._bossBandN) {
+        el.bandTiers.innerHTML = '';
+        el.bandTag.textContent = 'JUMP SPEED';
+        el.bandZone.style.display = '';
+        this._bossBandN = 0;
+      }
+      return;
+    }
+    const min = 0.85;
+    const max = 1.27;
+    const pct = (r) => Math.max(0, Math.min(100, ((r - min) / (max - min)) * 100));
+    if (this._bossBandN !== boss.n) {
+      this._bossBandN = boss.n;
+      el.band.classList.remove('hidden');
+      el.bandZone.style.display = 'none';
+      el.bandTag.textContent = boss.name;
+      el.bandTiers.innerHTML = boss.bands
+        .map((b, i) => {
+          const end = i + 1 < boss.bands.length ? boss.bands[i + 1].at : max;
+          return `<div class="apx-band-tier t-${b.tier.toLowerCase()}" style="left:${pct(b.at)}%;width:${pct(end) - pct(b.at)}%"></div>`;
+        })
+        .join('');
+    }
+    el.bandMark.style.left = `${pct(boss.ratio)}%`;
+    el.band.dataset.state = boss.tier ? boss.tier.toLowerCase() : 'slow';
+    el.bandState.textContent = !boss.tier ? 'PUSH' : boss.needsPop ? `${boss.tier} · POP!` : boss.tier;
+  }
+
   showBiomeBanner(name, optimalId, customSub = null) {
     const veh = VEHICLES[optimalId];
     this.el.bbTitle.textContent = name;
@@ -1307,6 +1385,32 @@ export class ApexHud {
   }
 
   update(game, dt) {
+    // flight: the DEPLOY prompt (from 0.8 s after the apex until the suit opens)
+    const showFlare = !!(game.fl && game.fl.phase === 'wing' && game.fl.flarePrompt && game.fl.flared == null);
+    const showDeploy = !!(game.fl && game.fl.phase === 'float' && game.fl.prompt) || showFlare;
+    if (showDeploy || this._deployEl) {
+      if (!this._deployEl) {
+        const d = document.createElement('div');
+        d.className = 'apx-flight-deploy';
+        d.textContent = 'TAP TO DEPLOY';
+        d.style.cssText = 'position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);font:900 clamp(22px,5vw,40px)/1 system-ui,sans-serif;letter-spacing:.08em;color:#fff36b;text-shadow:0 2px 0 #000,0 0 18px rgba(255,243,107,.8);pointer-events:none;transition:opacity .15s;opacity:0;z-index:30';
+        this.layer.appendChild(d);
+        this._deployEl = d;
+      }
+      if (showDeploy) this._deployEl.textContent = showFlare ? 'TAP TO FLARE' : 'TAP TO DEPLOY';
+      this._deployEl.style.opacity = showDeploy ? '1' : '0';
+    }
+    if (this.el.bossBars) {
+      this.el.bossBars.classList.toggle('on', !!(game.bossGauge || (game.bossAir && game.mode === 'air')));
+      if (this.bossCardTimer > 0) {
+        this.bossCardTimer -= dt;
+        if (this.bossCardTimer <= 0) this.el.bossCard.classList.add('hidden');
+      }
+      if (this.bossResultTimer > 0) {
+        this.bossResultTimer -= dt;
+        if (this.bossResultTimer <= 0) this.el.bossResult.classList.add('hidden');
+      }
+    }
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.el.toast.classList.add('hidden');
@@ -1444,7 +1548,7 @@ export class ApexHud {
     const bInfo = game.getBiomeInfo();
     this.el.biomeName.textContent = bInfo.biome.name;
     this.el.tierTag.textContent = `TIER ${bInfo.tier}`;
-    this.el.biomeBar.style.width = `${Math.min(100, (bInfo.localS / TRACK.biomeLength) * 100)}%`;
+    this.el.biomeBar.style.width = `${Math.min(100, (bInfo.localS / (bInfo.length || TRACK.biomeLength)) * 100)}%`;
 
     // Live 3-Feature Strategic Fork Radar
     if (radarVisible) {
@@ -1650,7 +1754,7 @@ export class ApexHud {
     }
 
     // Riders Republic Speedometer + Nitro Boost Bar
-    const kmh = Math.round(game.speed * 2.75);
+    const kmh = Math.round((game.fl && game.fl.real ? game.fl.real : game.speed) * 2.75); // flight: real speed along the path
     this.el.speed.textContent = String(kmh);
     this.el.speed.classList.toggle('overdrive', game.boosting || isApexOn || kmh >= 160);
     this.el.boostBar.style.width = `${Math.round(game.boost * 100)}%`;
@@ -1659,7 +1763,9 @@ export class ApexHud {
     // Speed-check gauge on the windup before a big jump: where the speed sits against the band
     // the kicker is designed for (in the band = the speed-solved lip lands you on the sweet spot)
     const check = game.mode === 'ground' && game.course.speedCheckAt ? game.course.speedCheckAt(game.s) : null;
-    if (this.el.band) {
+    const boss = game.bossGauge;
+    if (this.el.band) this._updateBossBand(boss);
+    if (this.el.band && !boss) {
       this.el.band.classList.toggle('hidden', !check);
       if (check) {
         const [lo, hi] = check.band;

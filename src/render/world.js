@@ -16,6 +16,8 @@ import {
 } from './textures.js';
 
 import { railU, railH } from '../sim/rails.js';
+import { BossScenery } from './bossScenery.js';
+import { FlightScenery } from './flightScenery.js';
 
 const SLICE_COUNT = 96;
 const SLICE_STEP = 4.5; // covers ~432m lengthwise smoothly!
@@ -72,6 +74,8 @@ export class MountainWorld {
     this.recordArchTex = null;
     this.recordArchDist = 0;
 
+    this.bossScenery = null; // built on the first boss jump (plans/boss-jumps, ?boss=1)
+    this.flightScenery = null; // built when the course has a flight biome (plans/flight-paths, ?flight=1)
     this._initSharedMaterials();
     this._initSharedGeometries();
     this._initTerrainRibbon();
@@ -767,11 +771,80 @@ export class MountainWorld {
     col.needsUpdate = true;
     uv.needsUpdate = true;
     this.terrainGeo.computeVertexNormals();
+    if (this.flightScenery) this._hideRibbonSlices(baseSlice);
+  }
+
+  /**
+   * flight: drop the ribbon's quads inside the flight span (the flight terrain draws there).
+   * The span is longer than the ribbon, so the hidden quads are always one block at the front or
+   * the back of it (or all of it): a draw range shows the rest and the index buffer never changes.
+   * (It used to be rewritten every slice step from 340 m before touchdown to 100 m after, and
+   * over the run-in the same way: the stretch where a phone dropped the whole 3D view.) Only a
+   * block in the middle, which no flight span makes, falls back to the rewrite.
+   */
+  _hideRibbonSlices(baseSlice) {
+    const hr = this.flightScenery.hideRange;
+    let a = SLICE_COUNT;
+    let b = -1;
+    if (hr) {
+      for (let i = 0; i < SLICE_COUNT; i++) {
+        const s = (baseSlice + i) * SLICE_STEP;
+        if (s > hr[0] && s < hr[1]) {
+          if (i < a) a = i;
+          b = i;
+        }
+      }
+    }
+    const key = b < 0 ? 'none' : `${a}:${b}`;
+    if (key === this._ribbonHideKey) return;
+    this._ribbonHideKey = key;
+    const geo = this.terrainGeo;
+    const QUADS = SLICE_COUNT - 1;
+    const per = (CROSS_COUNT - 1) * 6; // indices per row of quads
+    // a quad row i is hidden when either of its slices is inside the span: rows a-1 .. b
+    const h0 = Math.max(0, a - 1), h1 = Math.min(QUADS - 1, b);
+    let start = 0, end = QUADS; // visible rows [start, end)
+    if (b < 0) { /* nothing hidden */ } else if (h0 <= 0) start = h1 + 1;
+    else if (h1 >= QUADS - 1) end = h0;
+    else {
+      this._rewriteRibbonIndex(h0, h1);
+      geo.setDrawRange(0, Infinity);
+      return;
+    }
+    if (this._ribbonIndexDirty) this._rewriteRibbonIndex(1, 0);
+    start = Math.min(start, QUADS);
+    geo.setDrawRange(start * per, Math.max(0, end - start) * per);
+  }
+
+  /** Rewrite the ribbon's index with rows h0..h1 degenerate (h1 < h0: the full ribbon). */
+  _rewriteRibbonIndex(h0, h1) {
+    const index = this.terrainGeo.index;
+    const arr = index.array;
+    let k = 0;
+    for (let i = 0; i < SLICE_COUNT - 1; i++) {
+      const hidden = i >= h0 && i <= h1;
+      for (let j = 0; j < CROSS_COUNT - 1; j++) {
+        const p = i * CROSS_COUNT + j;
+        if (hidden) {
+          arr[k++] = 0; arr[k++] = 0; arr[k++] = 0; arr[k++] = 0; arr[k++] = 0; arr[k++] = 0;
+        } else {
+          const q = p + 1;
+          const c = p + CROSS_COUNT;
+          const d = c + 1;
+          arr[k++] = p; arr[k++] = q; arr[k++] = d; arr[k++] = p; arr[k++] = d; arr[k++] = c;
+        }
+      }
+    }
+    index.needsUpdate = true;
+    this._ribbonIndexDirty = h1 >= h0;
   }
 
   /** Sync all streaming 3D course features, chasm rings, obstacles, pickups, slalom gates, mini-kickers, and scenery */
   update(game, dt) {
     this.beamNearFade.value = game.handling === 2 ? 1 : 0;
+    // flight: its own static terrain replaces the ribbon over the flight span (built ahead, in chunks)
+    if (this.terrain.flight && !this.flightScenery) this.flightScenery = new FlightScenery(this.root, this);
+    if (this.flightScenery) this.flightScenery.update(game, dt);
     this._updateTerrainRibbon(game.s);
     this._syncFeatures(game.course.features, game.time);
     this._syncChasms(game.course.chasmLaunchers, game.time);
@@ -783,6 +856,8 @@ export class MountainWorld {
     this._syncZoneGates(game.course.zoneGates || []);
     this._syncPads(game.course.pads || []);
     this._syncSkyEvents(game.course.skyEvents || [], game.time);
+    this._syncBossJumps(game.course.bossJumps || [], game.s);
+    if (this.bossScenery) this.bossScenery.update(game, dt);
     if (typeof game.bestDist === 'number') {
       this.syncRecordArch(game.bestDist);
     }
@@ -865,7 +940,8 @@ export class MountainWorld {
 
     // Overhead high-contrast Festival Truss Gantry at entry of every fork lane and every line's
     // first feature, so choices read from 130 m away (later pieces of a jib line stay clean)
-    if (!feat.line || feat.lineStart) {
+    // (a boss kicker gets its own arch and dressing from BossScenery)
+    if ((!feat.line || feat.lineStart) && !feat.boss) {
       const arch = this._buildArch(this.banners[feat.type], feat.color, 6.2, 6.4);
       arch.position.set(startPos.x, startPos.y, startPos.z + 2.5);
       g.add(arch);
@@ -1178,6 +1254,7 @@ export class MountainWorld {
   _syncChasms(launchers, time) {
     const activeIds = new Set();
     for (const cl of launchers) {
+      if (cl.flight) continue; // flight: the kicker and the Edge are drawn by flightScenery
       activeIds.add(cl.id);
       let g = this.chasmMeshes.get(cl.id);
       if (!g) {
@@ -1293,6 +1370,18 @@ export class MountainWorld {
         this.zoneGateMeshes.delete(id);
       }
     }
+  }
+
+  _syncBossJumps(bossJumps, s = null) {
+    if (!this.bossScenery && bossJumps.length === 0) return;
+    if (!this.bossScenery) this.bossScenery = new BossScenery(this.root, this.terrain);
+    const dispose = (o) => this._disposeObject(o);
+    // A new run has a new terrain (and planner ids restart): rebuild from scratch
+    if (this.bossScenery.terrain !== this.terrain) {
+      this.bossScenery.clear(dispose);
+      this.bossScenery.setTerrain(this.terrain);
+    }
+    this.bossScenery.sync(bossJumps, dispose, s);
   }
 
   _syncPads(pads) {
@@ -2063,6 +2152,11 @@ export class MountainWorld {
 
   _buildSceneryBucket(idx, s) {
     const g = new THREE.Group();
+    // flight: the flight scenery owns the span from the run-in to past touchdown (nothing in the lane)
+    if (this.terrain.flight) {
+      const fr = this.terrain.flightAt(s);
+      if (fr && s >= fr.s0 - 60 && s <= fr.s1 + 60) return g;
+    }
     const biomeId = this.terrain.getBiomeInfo(s).biome.id;
     const chasm = this.terrain.getChasmInfo(s);
 

@@ -6,7 +6,6 @@
 // player and pruning behind exactly like the old generator, so every legacy consumer keeps
 // working. Mutable flags (triggered, collected, smashed) live on this window's own copies.
 
-import { LAP_LENGTH } from './planner.js';
 import { CoursePlanner } from './planner.js';
 
 export { COURSE_VERSION } from './grammar.js';
@@ -30,6 +29,7 @@ export const STREAMED = {
   arches: (x) => x.s1,
   speedChecks: (x) => x.sEnd,
   jumps: (x) => x.exitS,
+  bossJumps: (x) => x.exitS,
   bowls: (x) => x.exitS,
   segments: (x) => x.s1,
   anchors: (x) => x.s + x.length,
@@ -40,7 +40,7 @@ export class CourseGenerator {
   constructor(terrain, seed = 1337) {
     this.terrain = terrain;
     this.seed = seed;
-    this.planner = terrain && terrain.planner && terrain.planner.seed === seed >>> 0 ? terrain.planner : new CoursePlanner(seed);
+    this.planner = terrain && terrain.planner && terrain.planner.seed === seed >>> 0 ? terrain.planner : new CoursePlanner(seed, { boss: !!(terrain && terrain.boss), flight: !!(terrain && terrain.flight) });
     for (const k of KEYS) this[k] = [];
     this._loaded = new Map(); // lap -> { lists (cloned), cursor per key }
     this._doneLaps = new Set();
@@ -66,8 +66,8 @@ export class CourseGenerator {
   update(playerS) {
     const horizon = playerS + SPAWN_AHEAD;
     const behind = playerS - PRUNE_BEHIND;
-    const lap0 = Math.max(0, Math.floor(behind / LAP_LENGTH));
-    const lap1 = Math.max(0, Math.floor(horizon / LAP_LENGTH));
+    const lap0 = this.terrain.layout.lapOf(Math.max(0, behind));
+    const lap1 = this.terrain.layout.lapOf(Math.max(0, horizon));
     for (let lap = lap0; lap <= lap1; lap++) {
       if (this._doneLaps.has(lap)) continue;
       const w = this._lapWindow(lap);
@@ -120,6 +120,12 @@ export class CourseGenerator {
   }
 
   /** Active speed-check zone at s (windups before L/XL jumps). */
+  /** The boss jump whose windup, flight or landing covers s (behind ?boss=1). */
+  bossAt(s) {
+    for (const b of this.bossJumps) if (s >= b.windupS && s <= b.exitS) return b;
+    return null;
+  }
+
   speedCheckAt(s) {
     for (const c of this.speedChecks) if (s >= c.s && s <= c.sEnd) return c;
     return null;

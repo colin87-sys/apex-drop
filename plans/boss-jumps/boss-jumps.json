@@ -1,0 +1,619 @@
+{
+ "_doc": "Boss jump markers for previewers, read from the built course (MountainTerrain seed 1337, boss on, laps 1 to 3). s is metres along the run (game.s); heights in metres. apexHeightM is the LEGEND apex above the lip line; each zone carries its tier apex, its drop below the lip and its reward (boost is a fraction of cruise speed, fading over 3 s). kick is the steep kick (air speed = fwd x lip speed, apexes x apex); perch is the landmark LEGEND lands on, if any. legendAirS is the LEGEND float at the biome's design speed. Regenerate with node tools/boss/markers.mjs.",
+ "course": {
+  "seed": 1337,
+  "laps": 3,
+  "lapLengths": [
+   4707,
+   4901,
+   5200
+  ]
+ },
+ "jumps": [
+  {
+   "n": 1,
+   "id": "frost-park-lap1",
+   "name": "LIFT GAP",
+   "lap": 1,
+   "arena": "frost-park",
+   "border": "alpine>canyon",
+   "homeVehicle": "board",
+   "kind": "kicker",
+   "over": "over the chairlift line; BIG FROST far ahead",
+   "finale": false,
+   "designSpeed": 49,
+   "windupStartS": 810.8,
+   "rampS": 957.8,
+   "lipS": 999.8,
+   "lipHeightM": 18.1,
+   "apexS": 1053.2,
+   "apexHeightM": 14,
+   "zones": {
+    "ROOKIE": {
+     "s0": 1097.4,
+     "s1": 1119.8,
+     "dropM": 28.2,
+     "apexM": 7.7,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
+    },
+    "PRO": {
+     "s0": 1123,
+     "s1": 1145.4,
+     "dropM": 34.6,
+     "apexM": 10.2,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
+    },
+    "LEGEND": {
+     "s0": 1148.6,
+     "s1": 1171,
+     "dropM": 42.1,
+     "apexM": 14,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
+    }
+   },
+   "landEndS": 1187,
+   "runoutEndS": 1213,
+   "legendAirS": 2.9,
+   "landmark": {
+    "kind": "chairlift"
+   },
+   "kick": {
+    "fwd": 1,
+    "apex": 1
+   },
+   "perch": null
+  },
+  {
+   "n": 2,
+   "id": "the-rim-lap1",
+   "name": "CANYON GAP",
+   "lap": 1,
+   "arena": "the-rim",
+   "border": "canyon>chasm",
+   "homeVehicle": "bike",
+   "kind": "gap",
+   "over": "across the canyon gap between rock fins",
+   "finale": false,
+   "designSpeed": 63,
+   "windupStartS": 2053.1,
+   "rampS": 2242.1,
+   "lipS": 2284.1,
+   "lipHeightM": 18.3,
+   "apexS": 2340.3,
+   "apexHeightM": 15,
+   "zones": {
+    "ROOKIE": {
+     "s0": 2387.8,
+     "s1": 2411.6,
+     "dropM": 29.6,
+     "apexM": 8.3,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
+    },
+    "PRO": {
+     "s0": 2415,
+     "s1": 2438.8,
+     "dropM": 36.9,
+     "apexM": 11,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
+    },
+    "LEGEND": {
+     "s0": 2442.2,
+     "s1": 2466,
+     "dropM": 45.3,
+     "apexM": 15,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
+    }
+   },
+   "landEndS": 2482,
+   "runoutEndS": 2508,
+   "legendAirS": 3,
+   "gap": {
+    "s0": 2292.1,
+    "s1": 2385.8,
+    "depthM": 110,
+    "fail": "INTO THE CANYON"
+   },
+   "landmark": {
+    "kind": "canyon-gap"
+   },
+   "kick": {
+    "fwd": 1,
+    "apex": 1
+   },
+   "perch": null
+  },
+  {
+   "n": 4,
+   "id": "summit-stadium-lap1",
+   "name": "TORII RUN",
+   "lap": 1,
+   "arena": "summit-stadium",
+   "border": "sunset>alpine",
+   "homeVehicle": "ski",
+   "kind": "kicker",
+   "over": "out of the torii tunnel, past the pagoda; LEGEND lands on the giant torii",
+   "finale": false,
+   "designSpeed": 67,
+   "windupStartS": 4188.7,
+   "rampS": 4389.7,
+   "lipS": 4431.7,
+   "lipHeightM": 18.7,
+   "apexS": 4510.3,
+   "apexHeightM": 51,
+   "zones": {
+    "ROOKIE": {
+     "s0": 4547.6,
+     "s1": 4574.2,
+     "dropM": 32.6,
+     "apexM": 28.1,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
+    },
+    "PRO": {
+     "s0": 4578,
+     "s1": 4604.6,
+     "dropM": 41.5,
+     "apexM": 37.2,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
+    },
+    "LEGEND": {
+     "s0": 4608.4,
+     "s1": 4635,
+     "dropM": 51.7,
+     "apexM": 51,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
+    }
+   },
+   "landEndS": 4651,
+   "runoutEndS": 4677,
+   "legendAirS": 4.4,
+   "landmark": {
+    "kind": "torii"
+   },
+   "kick": {
+    "fwd": 0.6,
+    "apex": 3
+   },
+   "perch": {
+    "dx": -14,
+    "deck": 22,
+    "pop": 5,
+    "points": 2500,
+    "boost": 0.1,
+    "label": "TORII TOP!"
+   }
+  },
+  {
+   "n": 5,
+   "id": "frost-park-lap2",
+   "name": "BREACH",
+   "lap": 2,
+   "arena": "frost-park",
+   "border": "alpine>canyon",
+   "homeVehicle": "board",
+   "kind": "gap",
+   "over": "over the frozen lake as the shark breaches",
+   "finale": false,
+   "designSpeed": 49,
+   "windupStartS": 5517.4,
+   "rampS": 5676.7,
+   "lipS": 5718.7,
+   "lipHeightM": 19.2,
+   "apexS": 5786.7,
+   "apexHeightM": 19,
+   "zones": {
+    "ROOKIE": {
+     "s0": 5843.7,
+     "s1": 5872.4,
+     "dropM": 35.1,
+     "apexM": 10.5,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
+    },
+    "PRO": {
+     "s0": 5876.5,
+     "s1": 5905.2,
+     "dropM": 45.4,
+     "apexM": 13.9,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
+    },
+    "LEGEND": {
+     "s0": 5909.3,
+     "s1": 5938,
+     "dropM": 57.2,
+     "apexM": 19,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
+    }
+   },
+   "landEndS": 5954,
+   "runoutEndS": 5980,
+   "legendAirS": 3.7,
+   "gap": {
+    "s0": 5726.7,
+    "s1": 5841.7,
+    "depthM": 14,
+    "fail": "THROUGH THE ICE"
+   },
+   "landmark": {
+    "kind": "breach"
+   },
+   "kick": {
+    "fwd": 1,
+    "apex": 1
+   },
+   "perch": null
+  },
+  {
+   "n": 6,
+   "id": "the-rim-lap2",
+   "name": "FREIGHT GAP",
+   "lap": 2,
+   "arena": "the-rim",
+   "border": "canyon>chasm",
+   "homeVehicle": "bike",
+   "kind": "gap",
+   "over": "across the canyon over a freight train on a trestle",
+   "finale": false,
+   "designSpeed": 63,
+   "windupStartS": 6820.2,
+   "rampS": 7025,
+   "lipS": 7067,
+   "lipHeightM": 19.4,
+   "apexS": 7137.9,
+   "apexHeightM": 20,
+   "zones": {
+    "ROOKIE": {
+     "s0": 7198.1,
+     "s1": 7228.2,
+     "dropM": 37,
+     "apexM": 11,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
+    },
+    "PRO": {
+     "s0": 7232.5,
+     "s1": 7262.6,
+     "dropM": 48.4,
+     "apexM": 14.6,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
+    },
+    "LEGEND": {
+     "s0": 7266.9,
+     "s1": 7297,
+     "dropM": 61.4,
+     "apexM": 20,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
+    }
+   },
+   "landEndS": 7313,
+   "runoutEndS": 7339,
+   "legendAirS": 3.4,
+   "gap": {
+    "s0": 7075,
+    "s1": 7196.1,
+    "depthM": 140,
+    "fail": "INTO THE CANYON"
+   },
+   "landmark": {
+    "kind": "freight-bridge"
+   },
+   "kick": {
+    "fwd": 1,
+    "apex": 1
+   },
+   "perch": null
+  },
+  {
+   "n": 8,
+   "id": "summit-stadium-lap2",
+   "name": "THE DROP",
+   "lap": 2,
+   "arena": "summit-stadium",
+   "border": "sunset>alpine",
+   "homeVehicle": "ski",
+   "kind": "kicker",
+   "over": "off the back of the main stage, over the crowd",
+   "finale": false,
+   "designSpeed": 67,
+   "windupStartS": 9019.5,
+   "rampS": 9237.2,
+   "lipS": 9279.2,
+   "lipHeightM": 20.3,
+   "apexS": 9359.7,
+   "apexHeightM": 24,
+   "zones": {
+    "ROOKIE": {
+     "s0": 9425.6,
+     "s1": 9459.2,
+     "dropM": 41.3,
+     "apexM": 13.2,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
+    },
+    "PRO": {
+     "s0": 9464,
+     "s1": 9497.6,
+     "dropM": 54.8,
+     "apexM": 17.5,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
+    },
+    "LEGEND": {
+     "s0": 9502.4,
+     "s1": 9536,
+     "dropM": 70.3,
+     "apexM": 24,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
+    }
+   },
+   "landEndS": 9552,
+   "runoutEndS": 9578,
+   "legendAirS": 3.7,
+   "landmark": {
+    "kind": "festival-stage"
+   },
+   "kick": {
+    "fwd": 1,
+    "apex": 1
+   },
+   "perch": null
+  },
+  {
+   "n": 9,
+   "id": "frost-park-lap3",
+   "name": "THE GIANT'S BOARD",
+   "lap": 3,
+   "arena": "frost-park",
+   "border": "alpine>canyon",
+   "homeVehicle": "board",
+   "kind": "kicker",
+   "over": "over BIG FROST, who holds his board out over the landing",
+   "finale": false,
+   "designSpeed": 49,
+   "windupStartS": 10418.3,
+   "rampS": 10589.8,
+   "lipS": 10631.8,
+   "lipHeightM": 20.7,
+   "apexS": 10719,
+   "apexHeightM": 26,
+   "zones": {
+    "ROOKIE": {
+     "s0": 10790.4,
+     "s1": 10826.8,
+     "dropM": 44.2,
+     "apexM": 14.3,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
+    },
+    "PRO": {
+     "s0": 10832,
+     "s1": 10868.4,
+     "dropM": 59.4,
+     "apexM": 19,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
+    },
+    "LEGEND": {
+     "s0": 10873.6,
+     "s1": 10910,
+     "dropM": 76.7,
+     "apexM": 26,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
+    }
+   },
+   "landEndS": 10926,
+   "runoutEndS": 10952,
+   "legendAirS": 4.7,
+   "landmark": {
+    "kind": "big-frost-board"
+   },
+   "kick": {
+    "fwd": 1,
+    "apex": 1
+   },
+   "perch": null
+  },
+  {
+   "n": 10,
+   "id": "the-rim-lap3",
+   "name": "BROADSIDE",
+   "lap": 3,
+   "arena": "the-rim",
+   "border": "canyon>chasm",
+   "homeVehicle": "bike",
+   "kind": "gap",
+   "over": "across the canyon between the masts of a galleon firing a broadside",
+   "finale": false,
+   "designSpeed": 63,
+   "windupStartS": 11792.3,
+   "rampS": 12012.8,
+   "lipS": 12054.8,
+   "lipHeightM": 21.2,
+   "apexS": 12146.5,
+   "apexHeightM": 28,
+   "zones": {
+    "ROOKIE": {
+     "s0": 12222.5,
+     "s1": 12261,
+     "dropM": 47.2,
+     "apexM": 15.4,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
+    },
+    "PRO": {
+     "s0": 12266.5,
+     "s1": 12305,
+     "dropM": 63.9,
+     "apexM": 20.4,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
+    },
+    "LEGEND": {
+     "s0": 12310.5,
+     "s1": 12349,
+     "dropM": 83.2,
+     "apexM": 28,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
+    }
+   },
+   "landEndS": 12365,
+   "runoutEndS": 12391,
+   "legendAirS": 4,
+   "gap": {
+    "s0": 12062.8,
+    "s1": 12220.5,
+    "depthM": 120,
+    "fail": "INTO THE CANYON"
+   },
+   "landmark": {
+    "kind": "galleon"
+   },
+   "kick": {
+    "fwd": 1,
+    "apex": 1
+   },
+   "perch": null
+  },
+  {
+   "n": 12,
+   "id": "summit-stadium-lap3",
+   "name": "ERUPTION",
+   "lap": 3,
+   "arena": "summit-stadium",
+   "border": "sunset>alpine",
+   "homeVehicle": "ski",
+   "kind": "gap",
+   "over": "over the crater as the volcano erupts",
+   "finale": true,
+   "designSpeed": 67,
+   "windupStartS": 14071.7,
+   "rampS": 14289.4,
+   "lipS": 14331.4,
+   "lipHeightM": 23.4,
+   "apexS": 14448.7,
+   "apexHeightM": 38,
+   "zones": {
+    "ROOKIE": {
+     "s0": 14538.8,
+     "s1": 14586.4,
+     "dropM": 54.9,
+     "apexM": 20.9,
+     "reward": {
+      "points": 0,
+      "boost": 0
+     }
+    },
+    "PRO": {
+     "s0": 14593.2,
+     "s1": 14640.8,
+     "dropM": 75.1,
+     "apexM": 27.7,
+     "reward": {
+      "points": 2500,
+      "boost": 0
+     }
+    },
+    "LEGEND": {
+     "s0": 14647.6,
+     "s1": 14695.2,
+     "dropM": 98.4,
+     "apexM": 38,
+     "reward": {
+      "points": 5000,
+      "boost": 0.25
+     }
+    },
+    "APEX": {
+     "s0": 14688.4,
+     "s1": 14736,
+     "dropM": 109.6,
+     "apexM": 43.7,
+     "reward": {
+      "points": 10000,
+      "boost": 0
+     }
+    }
+   },
+   "landEndS": 14752,
+   "runoutEndS": 14778,
+   "legendAirS": 4.5,
+   "gap": {
+    "s0": 14339.4,
+    "s1": 14536.8,
+    "depthM": 150,
+    "fail": "INTO THE CRATER"
+   },
+   "landmark": {
+    "kind": "volcano"
+   },
+   "kick": {
+    "fwd": 1,
+    "apex": 1
+   },
+   "perch": null
+  }
+ ]
+}

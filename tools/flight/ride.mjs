@@ -1,0 +1,93 @@
+// Ride the flight in the real game (legacy renderer, real chase camera) and capture frames.
+//   node tools/flight/ride.mjs [--out dir] [--at lip+30,lip+120,...] [--extra "a=1"] [--pilot dive]
+// Steps the game at a fixed 1/60 per frame so captures land on the same spots every run.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { arg, launch, startServer } from '../visual/lib/harness.mjs';
+
+const out = path.resolve(arg('out', '/tmp/flight-ride'));
+const extra = arg('extra', '');
+const pilot = arg('pilot', 'none');
+const lap = Number(arg('lap', 0)); // --lap 1: the second lap's flight (world coordinates twice as far out)
+const tier = arg('tier', 'high');
+const sizes = String(arg('sizes', '844x390,390x844')).split(',').map((x) => x.split('x').map(Number));
+// capture points: local distance from the lip (negative: on the ridge), or 'touch+N'
+const stepDt = Number(arg('dt', 1 / 60)); // --dt 0.05: three sim ticks per rendered frame (faster captures)
+const at = String(arg('at', '-150,-20,12,30,60,110,250,450,620,800,1000,1300,1580,touch+40')).split(',');
+mkdirSync(out, { recursive: true });
+const { server, url } = await startServer();
+const browser = await launch();
+const errors = [];
+const meta = [];
+try {
+  for (const [w, h] of sizes) {
+    // --mobile 1: an iPhone user agent with touch (the game's mobile path: its shadow box, quality)
+    const mob = arg('mobile', '') ? { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1', hasTouch: true, isMobile: true } : {};
+    const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, ...mob });
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`); });
+    await page.goto(`${url}?gfx=legacy${tier === 'none' ? '' : `&tier=${tier}`}&hud=1&flight=1&bots=2${extra ? `&${extra}` : ''}`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__apexDrop && window.__apexDrop.startRun, null, { timeout: 120000 });
+    await page.evaluate(() => window.__apexDrop.startRun('board'));
+    await page.evaluate(([pilot, dt, lap]) => {
+      const A = window.__apexDrop;
+      const g = A.game;
+      const rift = g.terrain.flightAt(g.terrain.layout.biomeStart(lap, 2) + 10);
+      window.__ride = { lip: rift.s0, touch: rift.s1 };
+      g.s = rift.s0 - 420;
+      g.u = 0; g.h = 0; g.speed = 46; g.mode = 'ground'; g.vehicle = 'board';
+      // keep the pack around you
+      g.rivals.forEach((r, i) => { r.s = g.s + 15 + (i % 8) * 9; r.u = ((i % 5) - 2) * 7; r.h = 0; });
+      A.setFixedDt(dt);
+      // optional pilot: hold dive on the face
+      if (pilot === 'canyon') {
+        // fly the canyon's centre 0.35 s ahead (a person looking down the canyon)
+        const sample = A.controls.sample.bind(A.controls);
+        const cor = { uc: 0, w: 0 };
+        A.controls.sample = () => {
+          const i = sample();
+          const fl = g.fl;
+          if (fl && fl.phase === 'wing') {
+            const x = g.s - fl.b0;
+            let tu = A.flightCorridor(x + g.speed * 0.35, fl.lap, cor).uc;
+            // the next arch within a second: dive under it; the landing lanes: the BEST LINE (ski)
+            let p = null;
+            for (let k = fl.pkNext; k < fl.pk.length; k++) if (!fl.got[k] && fl.pk[k].kind !== 'shard') { p = fl.pk[k]; break; }
+            if (p && p.kind === 'arch' && p.x - x < g.speed * 1.0) i.pitch = -1;
+            if (p && p.kind === 'land') tu = -13;
+            i.steer = Math.max(-1, Math.min(1, (tu - g.u) * 0.35));
+            if (fl.flarePrompt && fl.flared == null && (fl.touchS - g.s) / g.speed < 0.35) i.deployPressed = true;
+          }
+          return i;
+        };
+      }
+      if (pilot === 'dive') {
+        const sample = A.controls.sample.bind(A.controls);
+        A.controls.sample = () => { const i = sample(); if (g.fl && g.fl.phase === 'wing') i.pitch = -1; return i; };
+      }
+      A.snapCamera();
+    }, [pilot, stepDt, lap]);
+    const ride = await page.evaluate(() => window.__ride);
+    for (const a of at) {
+      const target = a.startsWith('touch') ? ride.touch + Number(a.slice(5)) : ride.lip + Number(a);
+      await page.waitForFunction((t) => window.__apexDrop.game.s >= t, target, { timeout: 1500000, polling: 'raf' });
+      await page.evaluate(() => window.__apexDrop.setFixedDt(1e-6)); // hold (near) still for the shot
+      const st = await page.evaluate(() => {
+        const g = window.__apexDrop.game;
+        const c = window.__apexDrop.camera;
+        return { s: g.s, phase: g.fl ? g.fl.phase : null, vehicle: g.vehicle, mode: g.mode, speed: g.speed, real: g.fl ? g.fl.real : null, fov: c.fov, pitch: Math.asin(-c.getWorldDirection(c.position.clone()).y) * 57.3 };
+      });
+      const file = path.join(out, `${a.replace('+', 'p')}-${w > h ? 'land' : 'port'}.png`);
+      await page.screenshot({ path: file });
+      meta.push({ at: a, size: `${w}x${h}`, ...st, local: st.s - ride.lip });
+      console.log(file, JSON.stringify({ phase: st.phase, real: st.real && st.real.toFixed(0), pitch: st.pitch.toFixed(0), fov: st.fov.toFixed(0) }));
+      await page.evaluate((d) => window.__apexDrop.setFixedDt(d), stepDt);
+    }
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  await server.close();
+}
+writeFileSync(path.join(out, 'meta.json'), JSON.stringify({ meta, errors }, null, 2));
+if (errors.length) console.log(errors.slice(0, 10).join('\n'));

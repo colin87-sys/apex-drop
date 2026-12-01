@@ -1,0 +1,813 @@
+<title>Apex Drop Boss Jumps</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a survey sheet. One column of jump cards, each a to-scale side elevation with a plan strip under it. */
+:root {
+  --paper: #f3f5f2;
+  --sheet: #ffffff;
+  --ink: #1d2430;
+  --ink-soft: #5b6573;
+  --rule: #d6dbe0;
+  --ground: #c9b79a;
+  --ground-line: #6d5a3e;
+  --snow: #e6eef5;
+  --ice: #9fd3ea;
+  --landmark: #b8c6d6;
+  --void: #e9e3d8;
+  --sky: #eef4fb;
+  --rookie: #5d7aa0;
+  --pro: #c99700;
+  --legend: #e0216f;
+  --apex: #ff8a00;
+  --send: #8a2be2;
+  --front: rgba(120,140,170,0.16);
+  --display: "Bricolage Grotesque", "Arial Black", system-ui, sans-serif;
+  --body: "Atkinson Hyperlegible", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #12161c; --sheet: #1a2029; --ink: #e8edf3; --ink-soft: #9aa6b4; --rule: #2c3542;
+  --ground: #4a3f30; --ground-line: #b59a6e; --snow: #2a3644; --ice: #3b7f9c; --landmark: #4d5d70;
+  --void: #221f1b; --sky: #17202b; --rookie: #8fb0dc; --pro: #ffd21f; --legend: #ff4f9a; --apex: #ffa53d; --send: #b77dff;
+  --front: rgba(160,180,210,0.14); color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --paper: #12161c; --sheet: #1a2029; --ink: #e8edf3; --ink-soft: #9aa6b4; --rule: #2c3542;
+  --ground: #4a3f30; --ground-line: #b59a6e; --snow: #2a3644; --ice: #3b7f9c; --landmark: #4d5d70;
+  --void: #221f1b; --sky: #17202b; --rookie: #8fb0dc; --pro: #ffd21f; --legend: #ff4f9a; --apex: #ffa53d; --send: #b77dff;
+  --front: rgba(160,180,210,0.14); color-scheme: dark; }
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 16px; line-height: 1.5; }
+.wrap { max-width: 1040px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 60px; display: grid; gap: 28px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: clamp(30px, 5vw, 46px); font-weight: 800; line-height: 1.05; }
+h2 { font-size: 24px; font-weight: 800; }
+h3 { font-size: 20px; font-weight: 800; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--ink-soft); font-size: 17px; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
+.panel { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; padding: 20px; display: grid; gap: 14px; min-width: 0; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.cols > * { min-width: 0; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 14px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); font-weight: 600; }
+.tscroll { overflow-x: auto; }
+.chip { display: inline-block; font-family: var(--mono); font-size: 11px; font-weight: 600; letter-spacing: 0.05em; padding: 1px 7px; border-radius: 99px; border: 1.5px solid currentColor; }
+.c-rookie { color: var(--rookie); } .c-pro { color: var(--pro); } .c-legend { color: var(--legend); } .c-apex { color: var(--apex); } .c-send { color: var(--send); }
+.lapband { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; border-top: 3px solid var(--ink); padding-top: 10px; }
+.lapband h2 { font-size: 28px; }
+.lapband p { color: var(--ink-soft); }
+.card { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; overflow: hidden; display: grid; min-width: 0; }
+.card-head { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; padding: 16px 18px 6px; align-items: baseline; }
+.num { font-family: var(--display); font-weight: 800; font-size: 34px; line-height: 1; color: var(--ink-soft); grid-row: span 2; }
+.card-head .meta { font-family: var(--mono); font-size: 12px; color: var(--ink-soft); }
+.card-body { padding: 0 18px 16px; display: grid; gap: 10px; }
+.diag { overflow-x: auto; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); background: var(--sky); }
+.diag svg { display: block; width: 100%; min-width: 680px; height: auto; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 22px; font-size: 15px; }
+.notes > div { min-width: 0; }
+.notes b { font-family: var(--mono); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); display: block; font-weight: 600; }
+.legend-row { display: flex; flex-wrap: wrap; gap: 8px 16px; font-size: 14px; align-items: center; }
+.swatch { display: inline-flex; align-items: center; gap: 6px; }
+.swatch i { width: 22px; height: 0; border-top: 3px solid currentColor; display: inline-block; }
+.swatch i.dash { border-top-style: dashed; }
+.callout { border-left: 4px solid var(--legend); padding: 4px 0 4px 14px; display: grid; gap: 6px; }
+svg text { font-family: var(--mono); }
+@media (prefers-reduced-motion: no-preference) { .card { transition: border-color .2s; } .card:hover { border-color: var(--ink-soft); } }
+</style>
+
+<div class="wrap">
+  <p style="margin:0 0 12px;padding:10px 16px;background:#ffd000;color:#111;font-weight:700">First plan, superseded. See PLAN.md section 6.</p>
+  <header style="display:grid;gap:10px">
+    <div class="eyebrow">Apex Drop · boss jump plan · PR #11</div>
+    <h1>Apex Drop Boss Jumps</h1>
+    <p class="lede">Side views of all 12 boss jumps, drawn to scale from the game's physics. Each one shows the run-in, the lip, the three flight paths (one per tier), the landing and the landmark. The thin strip under each drawing is the view from above, so you can see the line stays straight.</p>
+    <div class="legend-row">
+      <span class="swatch c-rookie"><i></i>ROOKIE path</span>
+      <span class="swatch c-pro"><i></i>PRO path</span>
+      <span class="swatch c-legend"><i></i>LEGEND path</span>
+      <span class="swatch c-legend"><b style="font-family:var(--mono)">&gt;&gt;&gt;</b>LEGEND boost pads</span>
+      <span class="swatch" style="color:var(--ink)"><i class="dash" style="border-top-width:1.5px"></i>How far the lowest path clears it</span>
+      <span class="swatch c-apex"><i></i>APEX (finale only)</span>
+      <span class="swatch" style="color:var(--ink-soft)"><i class="dash"></i>Wingsuit flight</span>
+    </div>
+  </header>
+
+  <section class="panel" aria-labelledby="speed-h">
+    <h2 id="speed-h">How much does speed change your line?</h2>
+    <p>Less than the earlier wording made it sound. The three tiers are about 8% of your speed apart. That moves where you land a lot (80 m between ROOKIE and LEGEND on jump 10, THE MOUTH) but changes your height much less: about 10 m at the top of the jump, and up to about 25 m near the landing, because the slower lines are already coming down.</p>
+    <div class="tscroll"><table>
+      <thead><tr><th>Tier</th><th>Speed into the lip</th><th>Ski / bike</th><th>Board</th><th>Jump 10: height at top</th><th>Jump 10: lands</th></tr></thead>
+      <tbody>
+        <tr><td><span class="chip c-rookie">ROOKIE</span></td><td>about your normal speed</td><td>222 to 225 km/h</td><td>166 km/h</td><td>12 m above the lip</td><td>170 m out</td></tr>
+        <tr><td><span class="chip c-pro">PRO</span></td><td>about 5% over</td><td>241 to 244 km/h</td><td>180 km/h</td><td>16 m</td><td>210 m out</td></tr>
+        <tr><td><span class="chip c-legend">LEGEND</span></td><td>about 13% over, plus a perfect pop</td><td>259 to 262 km/h</td><td>193 km/h</td><td>22 m</td><td>250 m out</td></tr>
+      </tbody>
+    </table></div>
+    <div class="diag" id="d-spread" aria-label="Lap 3 flight paths to scale with a 45 m statue and an 8 m house for size"></div>
+    <div class="cols">
+      <div class="callout">
+        <h3>One kicker. Skill decides.</h3>
+        <p>Every boss jump has one kicker. Your tier comes from your speed at the lip (your line, tuck, pump and saved Nitro) and, for LEGEND, a perfect pop. Nobody picks a ramp. The tiers are only 10 to 25 m apart in height, so BIG FROST can stay 45 m tall: on lap 3 the thing that separates LEGEND from PRO is its board, held out over the landing (jump 9).</p>
+      </div>
+      <div class="callout" style="border-color:var(--pro)">
+        <h3>What each tier earns</h3>
+        <p><span class="chip c-rookie">ROOKIE</span> a normal landing, no bonus. <span class="chip c-pro">PRO</span> 2,500 points, no boost. <span class="chip c-legend">LEGEND</span> 5,000 points and pink boost pads in the landing: +25% speed that fades over 3 s, about a third of a second gained each time. Going for LEGEND costs Nitro and needs the pop, and its landing zone is the smallest.</p>
+      </div>
+    </div>
+  </section>
+
+
+  <section class="panel" aria-labelledby="see-h">
+    <h2 id="see-h">Can you actually see what you're jumping?</h2>
+    <p>On the run-in the camera sits just behind you and looks along the kicker. Anything well below the lip hides behind the kicker until you're already in the air, and by then you're looking ahead. Lift gaps, bus jumps and Descenders' boss jumps all get around this the same way, so every jump here follows four rules:</p>
+    <div class="notes">
+      <div><b>1 · At lip height</b>The thing you clear sits at about lip height (from 3 m below to 1 m above), so you see it in front of you over the top of the kicker.</div>
+      <div><b>2 · Early in the flight</b>It sits 10 to 40 m past the lip, so it passes right under you on the way up, while you're still looking at it.</div>
+      <div><b>3 · Across your line</b>It crosses the line (a cable, a train, a row of fans), so it reads as something you jump <i>over</i>, not something you fly past.</div>
+      <div><b>4 · 3 to 5 m of room</b>Even the lowest path (ROOKIE) clears it by 3 to 5 m, which is close enough to feel and far enough to stay fair. The dotted line on each drawing shows that gap.</div>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="grow-h">
+    <h2 id="grow-h">Does every jump get bigger?</h2>
+    <p>Yes, every jump is now a step up from the one before, not just every lap. Height and air time are for a LEGEND launch on skis (boards hang about a third longer). The wingsuit jumps grow by how tight the gap is and how big the thing around it is.</p>
+    <div class="tscroll"><table id="grow"></table></div>
+  </section>
+
+  <div id="laps" style="display:grid;gap:28px"></div>
+
+  <footer class="panel">
+    <h3>How these are drawn</h3>
+    <p>Everything is to scale in metres, horizontal and vertical alike. Flight paths use the plan's sizes for each lap (section 4.1) and the same "float" arc the plan uses: they peak at the tier's apex height and come down on the tier's landing zone. The arc's shape is the same for every vehicle; a board takes longer to fly it than skis or a bike. Landmarks are simple placeholder shapes at their planned sizes, not art. Distances are measured from the lip.</p>
+  </footer>
+</div>
+
+<script>
+(function () {
+  const NS = 'http://www.w3.org/2000/svg';
+  // LEGEND zone X, apex A, drop H for each jump in race order (tools/boss/markers.mjs SIZES)
+  const SIZES = [null, [120, 8, 13], [130, 9, 15], [140, 10, 17], [150, 11, 19], [170, 13, 24], [180, 14, 28], [195, 15.5, 31], [205, 17, 35], [230, 19, 44], [250, 22, 52], [270, 25, 58], [340, 35, 80]];
+  const TF = { ROOKIE: [0.68, 0.55, 0.42], PRO: [0.84, 0.73, 0.69], LEGEND: [1, 1, 1], APEX: [1.12, 1.15, 1.15] };
+  const TCOL = { ROOKIE: 'var(--rookie)', PRO: 'var(--pro)', LEGEND: 'var(--legend)', APEX: 'var(--apex)' };
+
+  function tiers(n, withApex) {
+    const [LX, LA, LH] = SIZES[n];
+    const names = withApex ? ['ROOKIE', 'PRO', 'LEGEND', 'APEX'] : ['ROOKIE', 'PRO', 'LEGEND'];
+    return names.map((t) => { const f = TF[t]; return arcOf(t, LX * f[0], LA * f[1], LH * f[2], 0, 0); });
+  }
+  // How far the lowest (ROOKIE) path passes above something at x whose top is at y
+  const clear = (ts, x, top) => Math.round((ts[0].y(x) - top) * 10) / 10;
+  function clearNote(S, x, top, ts, label) {
+    const c = clear(ts, x, top);
+    S.poly([[x, top], [x, ts[0].y(x)]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 0.9), 'stroke-dasharray': '1.5 1.5' });
+    S.text(x + 2, (top + ts[0].y(x)) / 2 - S.fs * 0.3, label || `${c} m`, { 'font-size': S.fs * 0.72, fill: 'var(--ink)' });
+    return c;
+  }
+  // Parabolic float arc from (x0,y0) peaking A above y0, touching down X past x0 at H below y0.
+  function arcOf(name, X, A, H, x0, y0) {
+    const xa = X / (1 + Math.sqrt(1 + H / A));
+    return { name, X, A, H, x0, y0, xa, y: (x) => y0 + A - A * Math.pow((x - x0 - xa) / xa, 2), end: x0 + X };
+  }
+
+  function el(tag, attrs, parent) {
+    const n = document.createElementNS(NS, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+
+  // Scene: draw in metres, y up. Converts to SVG coords (y down).
+  function Scene(container, x0, x1, y0, y1, topView) {
+    const w = x1 - x0, h = y1 - y0;
+    const fs = Math.max(4.2, w / 95);
+    const planH = topView ? 54 : 0;
+    const svg = el('svg', { viewBox: `${x0} ${-y1} ${w} ${h + planH}`, role: 'img' });
+    container.appendChild(svg);
+    const g = el('g', {}, svg);
+    const S = {
+      svg, g, fs, x0, x1, y0, y1,
+      P: (x, y) => `${x.toFixed(2)},${(-y).toFixed(2)}`,
+      poly(pts, attrs) { return el('polyline', Object.assign({ points: pts.map((p) => S.P(p[0], p[1])).join(' '), fill: 'none' }, attrs), g); },
+      polygon(pts, attrs) { return el('polygon', Object.assign({ points: pts.map((p) => S.P(p[0], p[1])).join(' ') }, attrs), g); },
+      rect(x, y, rw, rh, attrs) { return el('rect', Object.assign({ x, y: -(y + rh), width: rw, height: rh }, attrs), g); },
+      circle(x, y, r, attrs) { return el('circle', Object.assign({ cx: x, cy: -y, r }, attrs), g); },
+      text(x, y, str, attrs = {}) {
+        const t = el('text', Object.assign({ x, y: -y, 'font-size': fs, fill: 'var(--ink)' }, attrs), g);
+        t.textContent = str; return t;
+      },
+      curve(fn, a, b, attrs, step) {
+        const pts = []; const st = step || Math.max(0.5, (b - a) / 160);
+        for (let x = a; x <= b + 1e-6; x += st) pts.push([x, fn(x)]);
+        pts.push([b, fn(b)]);
+        return S.poly(pts, attrs);
+      },
+    };
+    // sky is the container background; ground baseline grid
+    S.planY0 = -y0; // svg y where plan strip starts
+    if (topView) {
+      const py = -y0 + 6, ph = planH - 10;
+      S.plan = { y: py, h: ph, mid: py + ph / 2, k: ph / 80 }; // 80 m of width across the strip
+      el('rect', { x: x0, y: py, width: w, height: ph, fill: 'var(--sheet)', stroke: 'var(--rule)', 'stroke-width': w / 900 }, svg);
+      const t = el('text', { x: x0 + fs * 0.5, y: py + fs * 1.1, 'font-size': fs * 0.85, fill: 'var(--ink-soft)' }, svg);
+      t.textContent = 'FROM ABOVE';
+      S.planRect = (xa, xb, u0, u1, attrs) => el('rect', Object.assign({ x: xa, y: S.plan.mid - u1 * S.plan.k, width: Math.max(0.5, xb - xa), height: Math.max(0.5, (u1 - u0) * S.plan.k) }, attrs), svg);
+      S.planText = (x, u, str, attrs = {}) => { const tt = el('text', Object.assign({ x, y: S.plan.mid - u * S.plan.k, 'font-size': fs * 0.8, fill: 'var(--ink-soft)' }, attrs), svg); tt.textContent = str; return tt; };
+      S.planLine = (xa, xb, u, attrs) => el('line', Object.assign({ x1: xa, x2: xb, y1: S.plan.mid - u * S.plan.k, y2: S.plan.mid - u * S.plan.k }, attrs), svg);
+    }
+    return S;
+  }
+
+  const SW = (S, m) => (S.x1 - S.x0) / 900 * (m || 1); // stroke width helper
+
+  function drawGroundPoly(S, pts) {
+    // ground polygon down to the bottom of the frame
+    const bottom = S.y0 - 5;
+    const poly = pts.concat([[pts[pts.length - 1][0], bottom], [pts[0][0], bottom]]);
+    S.polygon(poly, { fill: 'var(--ground)', opacity: 0.55 });
+    S.poly(pts, { stroke: 'var(--ground-line)', 'stroke-width': SW(S, 2.2), 'stroke-linejoin': 'round' });
+  }
+
+  function landingPts(ts, knuckle, tail) {
+    const pts = [knuckle];
+    ts.forEach((t) => pts.push([t.end, t.y0 - t.H]));
+    const last = ts[ts.length - 1];
+    pts.push([last.end + 35, last.y0 - last.H - 7]);
+    pts.push([last.end + (tail || 90), last.y0 - last.H - 11]);
+    return pts;
+  }
+
+  function runIn(S, len, grade) {
+    // run-in down to a kicker that ends at the lip (0,0)
+    const k0 = [-24, -5];
+    const pts = [[-len, -5 + grade * (len - 24)], k0];
+    for (let i = 1; i <= 8; i++) { const f = i / 8; pts.push([-24 + 24 * f, -5 + 5 * Math.pow(f, 1.6)]); }
+    return pts;
+  }
+
+  function drawArcs(S, ts, opts = {}) {
+    ts.forEach((t) => {
+      S.curve(t.y, t.x0, t.end, { stroke: TCOL[t.name], 'stroke-width': SW(S, 2.6), 'stroke-linecap': 'round', 'stroke-dasharray': opts.dash || '' });
+      // touchdown tick and label
+      S.circle(t.end, t.y0 - t.H, SW(S, 3.2), { fill: TCOL[t.name] });
+      if (t.name === 'LEGEND' && !opts.noPads) boostPads(S, t.end + 4, t.y0 - t.H - 1.2, -0.25);
+    });
+  }
+
+  // three pink chevrons along the ground: LEGEND boost pads
+  function boostPads(S, x, y, slope) {
+    for (let i = 0; i < 3; i++) {
+      const cx = x + i * 6, cy = y + slope * i * 6, a = 2.4;
+      S.poly([[cx - a, cy + a * 0.9], [cx + a * 0.6, cy], [cx - a, cy - a * 0.9]], { stroke: 'var(--legend)', 'stroke-width': SW(S, 2.2), 'stroke-linejoin': 'round' });
+    }
+  }
+
+  function zoneLabels(S, ts) {
+    ts.forEach((t, i) => {
+      S.text(t.end - S.fs * 1.2, t.y0 - t.H - S.fs * 1.5 - i * 0, t.name, { fill: TCOL[t.name], 'font-weight': 600, 'font-size': S.fs * 0.85 });
+    });
+  }
+
+  function lipMark(S, x, y, label) {
+    S.poly([[x, y], [x, y + S.fs * 1.3]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 1.2) });
+    S.text(x - S.fs * 0.8, y + S.fs * 1.8, label || 'LIP', { 'font-size': S.fs * 0.8, fill: 'var(--ink-soft)' });
+  }
+
+  function front(S, x, label) {
+    S.rect(x - 9, S.y0, 18, S.y1 - S.y0, { fill: 'var(--front)' });
+    S.text(x + 11, S.y1 - S.fs * 1.4, label || 'biome border · cloud front', { 'font-size': S.fs * 0.78, fill: 'var(--ink-soft)' });
+  }
+
+  function scaleBar(S) {
+    const x = S.x0 + S.fs, y = S.y0 + S.fs * 1.2;
+    S.poly([[x, y], [x + 50, y]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 1.6) });
+    S.poly([[x, y - 1.5], [x, y + 1.5]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 1.6) });
+    S.poly([[x + 50, y - 1.5], [x + 50, y + 1.5]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 1.6) });
+    S.text(x, y + S.fs * 0.6, '50 m', { 'font-size': S.fs * 0.8 });
+    // 1.8 m rider and 8 m house for scale
+    const hx = x + 62;
+    S.polygon([[hx, y - 1.5], [hx + 8, y - 1.5], [hx + 8, y + 4], [hx + 4, y + 8], [hx, y + 4]], { fill: 'var(--landmark)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.8) });
+    S.text(hx + 10, y + S.fs * 0.1, '8 m house', { 'font-size': S.fs * 0.75, fill: 'var(--ink-soft)' });
+  }
+
+  function ahead(S, label) {
+    const x = S.x1 - S.fs * 0.6, y = S.y1 - S.fs * 3.2;
+    S.text(x, y, label + ' →', { 'text-anchor': 'end', 'font-size': S.fs * 0.85, 'font-weight': 600 });
+  }
+
+  // ---------- landmark shapes (front-on silhouettes, placeholders) ----------
+  function statue(S, bx, by, h, opts = {}) {
+    const op = opts.faded ? 0.45 : 1;
+    const a = { fill: opts.fill || 'var(--landmark)', stroke: 'var(--ink)', 'stroke-width': SW(S, 1), opacity: op };
+    const legW = h * 0.12, gap = opts.wideLegs ? h * 0.22 : h * 0.08;
+    const legH = h * 0.42;
+    S.rect(bx - gap / 2 - legW, by, legW, legH, a);
+    S.rect(bx + gap / 2, by, legW, legH, a);
+    const tw = gap + legW * 2.2;
+    S.rect(bx - tw / 2, by + legH, tw, h * 0.34, a);
+    const headR = h * 0.09;
+    S.circle(bx, by + legH + h * 0.34 + headR * 0.95, headR, a);
+    // screen face
+    S.rect(bx - headR * 0.6, by + legH + h * 0.34 + headR * 0.55, headR * 1.2, headR * 0.7, { fill: 'var(--ice)', opacity: op });
+    if (opts.armOut) {
+      S.rect(bx + tw / 2, by + legH + h * 0.28, h * 0.42, h * 0.06, a);
+    } else {
+      // arms up holding a board overhead
+      S.rect(bx - tw / 2 - h * 0.04, by + legH + h * 0.3, h * 0.05, h * 0.3, a);
+      S.rect(bx + tw / 2 - h * 0.01, by + legH + h * 0.3, h * 0.05, h * 0.3, a);
+      if (!opts.noBoard) S.rect(bx - tw / 2 - h * 0.1, by + h * 0.98, tw + h * 0.2, h * 0.035, Object.assign({}, a, { fill: 'var(--pro)' }));
+    }
+    return { head: by + h * 0.97, shoulder: by + legH + h * 0.32, chest: by + legH + h * 0.2, crotch: by + legH };
+  }
+  function heli(S, x, y, len, label) {
+    const a = { fill: 'var(--landmark)', stroke: 'var(--ink)', 'stroke-width': SW(S, 1) };
+    S.rect(x - len * 0.35, y, len * 0.55, len * 0.22, a);
+    S.rect(x + len * 0.2, y + len * 0.08, len * 0.45, len * 0.06, a);
+    S.poly([[x - len * 0.6, y + len * 0.3], [x + len * 0.5, y + len * 0.3]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 1.6) });
+    S.poly([[x - len * 0.05, y + len * 0.22], [x - len * 0.05, y + len * 0.3]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 1.2) });
+    if (label) S.text(x - len * 0.6, y + len * 0.3 + S.fs * 0.8, label, { 'font-size': S.fs * 0.78 });
+  }
+
+  // ---------- jumps ----------
+  const JUMPS = [];
+  const add = (j) => JUMPS.push(j);
+
+  // 1 LIFT GAP
+  add({ n: 1, lap: 1, name: 'LIFT GAP', arena: 'Frost Park · snow to canyon', home: 'board', range: [-110, 260, -50, 34],
+    what: 'A kicker over the chairlift line. The cable crosses 30 m out, level with the lip, so on the run-in you see it cutting across the sky right at the top of the kicker, with chairs (and toy riders on them) swinging just below lip height and a 22 m dip under them. Lift towers stand either side, out of the line, like goalposts.',
+    landmark: 'BIG FROST stands 900 m straight ahead on a snowy rise, framed dead centre at the end of the line. You only see it this lap.',
+    tiers: 'ROOKIE: normal landing. PRO: points. LEGEND: big points and boost pads. Even ROOKIE clears the cable by about 4 m.',
+    draw(S) {
+      const ts = tiers(1); const kx = 0.5 * ts[0].X;
+      const cx = 30, cable = 0;
+      // lift tower (out of the line, drawn behind)
+      S.rect(cx - 1.2, -22, 2.4, 22 + cable + 3, { fill: 'var(--ink-soft)', opacity: 0.45 });
+      S.rect(cx - 6, cable + 2, 12, 1.2, { fill: 'var(--ink-soft)', opacity: 0.45 });
+      S.text(cx + 3, -16.5, 'lift towers either side, out of the line', { 'font-size': S.fs * 0.72, fill: 'var(--ink-soft)' });
+      drawGroundPoly(S, runIn(S, 110, 0.18).concat([[2, -6], [8, -22], [kx - 6, -22], [kx, -5]]));
+      drawGroundPoly(S, landingPts(ts, [kx, -5], 120));
+      // cable (seen end-on) and a chair hanging below it
+      S.circle(cx, cable, 0.6, { fill: 'var(--ink)' });
+      S.poly([[cx, cable], [cx, cable - 3]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 1) });
+      S.rect(cx - 2, cable - 4.6, 4, 1.6, { fill: 'var(--pro)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.5) });
+      S.circle(cx, cable - 2.2, 0.8, { fill: 'var(--legend)' });
+      S.text(cx + 4, cable - 10, '← chairlift cable, level with the lip', { 'font-size': S.fs * 0.78, 'font-weight': 600 });
+      clearNote(S, cx, cable + 0.6, ts, '');
+      front(S, ts[1].xa);
+      drawArcs(S, ts); zoneLabels(S, ts); lipMark(S, 0, 0);
+      ahead(S, 'BIG FROST, 900 m ahead');
+      S.planRect(-110, 260, -16, 16, { fill: 'var(--snow)' });
+      S.planRect(cx - 0.4, cx + 0.4, -40, 40, { fill: 'var(--ink)' });
+      [-30, 30].forEach((u) => S.planRect(cx - 1.5, cx + 1.5, u - 1.5, u + 1.5, { fill: 'var(--ink-soft)' }));
+      [-18, -6, 10, 22].forEach((u) => S.planRect(cx - 1.2, cx + 1.2, u - 1, u + 1, { fill: 'var(--pro)' }));
+      S.planText(cx + 3, 33, 'cable, chairs and towers cross the line');
+      S.planLine(-110, 260, 0, { stroke: 'var(--legend)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
+      S.planText(180, 10, 'one straight line → BIG FROST');
+      scaleBar(S);
+    } });
+
+  // 2 CANYON GAP
+  add({ n: 2, lap: 1, name: 'CANYON GAP', arena: 'The Rim · canyon to Rift', home: 'bike', range: [-110, 280, -130, 40],
+    what: 'The first jump you can fail. You ride a narrow slot canyon whose walls hide the gap until the last 2 s, then they open: a 60 m gap between two rock fins over a 120 m deep canyon, with a river at the bottom and spectators on the rim. Mid-air the camera tilts down for a moment to show the drop.',
+    landmark: 'THE MOUTH glows on the far rim, about 900 m ahead, straight down the line.',
+    tiers: 'Too slow (under the red MAKE IT line on the gauge): you fall in and lose about 3 s. ROOKIE: normal landing. PRO: points. LEGEND: big points and boost pads. Backflip bonus.',
+    draw(S) {
+      const ts = tiers(2); const kx = 0.7 * ts[0].X;
+      // slot canyon walls beside the run-in (out of the line, drawn faded)
+      S.rect(-110, -2, 96, 34, { fill: 'var(--ground)', opacity: 0.35 });
+      S.text(-106, 26, 'slot canyon walls hide the gap until the last 2 s', { 'font-size': S.fs * 0.75, fill: 'var(--ink-soft)' });
+      drawGroundPoly(S, runIn(S, 110, 0.22).concat([[1, 0], [1, -120]]));
+      S.rect(1, -125, kx - 1, 125, { fill: 'var(--void)' });
+      S.rect(1, -120, kx - 1, 3, { fill: 'var(--ice)', opacity: 0.9 });
+      S.text(6, -112, 'river, 120 m below the lip', { 'font-size': S.fs * 0.78 });
+      S.text(kx / 2 - S.fs * 3, -60, `gap ≈ ${Math.round(kx)} m`, { 'font-size': S.fs * 0.9, 'font-weight': 600 });
+      drawGroundPoly(S, [[kx, -120], [kx, -4]].concat(landingPts(ts, [kx + 2, -5], 120).slice(1)));
+      // spectators on the far fin and a flag
+      for (let k = 0; k < 6; k++) S.rect(kx + 3 + k * 2.2, -4.5 + 0.0, 0.8, 1.8, { fill: 'var(--legend)' });
+      S.poly([[kx + 1.5, -4], [kx + 1.5, 6]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 1) });
+      S.polygon([[kx + 1.5, 6], [kx + 7, 4.5], [kx + 1.5, 3]], { fill: 'var(--pro)' });
+      S.text(kx + 9, 7, 'fans and a flag on the far fin', { 'font-size': S.fs * 0.72, fill: 'var(--ink-soft)' });
+      // too slow: falls in
+      const fail = arcOf('fail', 70, 2.5, 120, 0, 0);
+      S.curve(fail.y, 0, kx - 1, { stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 1.8), 'stroke-dasharray': '3 3' });
+      S.text(kx * 0.45, -28, 'too slow: into the canyon', { 'font-size': S.fs * 0.75, fill: 'var(--ink-soft)' });
+      front(S, ts[1].xa);
+      drawArcs(S, ts); zoneLabels(S, ts); lipMark(S, 0, 0);
+      ahead(S, 'THE MOUTH, 900 m ahead');
+      S.planRect(-110, -14, 6, 22, { fill: 'var(--ground)' });
+      S.planRect(-110, -14, -22, -6, { fill: 'var(--ground)' });
+      S.planText(-40, 26, 'slot canyon');
+      S.planRect(-110, 0, -6, 6, { fill: 'var(--ground)', opacity: 0.5 });
+      S.planRect(kx, 280, -14, 14, { fill: 'var(--ground)', opacity: 0.6 });
+      S.planRect(1, kx, -3, 3, { fill: 'var(--ice)', opacity: 0.8 });
+      S.planText(kx / 2 - 12, 8, 'gap, river far below');
+      S.planLine(-110, 280, 0, { stroke: 'var(--legend)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
+      scaleBar(S);
+    } });
+
+  // 3 THE CRACK (wingsuit)
+  add({ n: 3, lap: 1, name: 'THE CRACK', arena: 'Rift Out · Rift to sunset', home: 'wingsuit', range: [-150, 330, -80, 70],
+    what: 'In the wingsuit at the end of the Rift. A 70 m ice wall closes the canyon except for one narrow vertical crack (14 m wide). You dive down into it and burst out over the sunset plateau.',
+    landmark: 'SUNGATE, an ice mountain with a hole right through it and the sun inside, sits about 1.1 km ahead, framed at the end of the crack.',
+    tiers: 'ROOKIE: land anywhere on the runway. PRO: the yellow box. LEGEND: the pink box with a soft flare. Rim-trail riders drop off the cliff onto the same runway.',
+    draw(S) {
+      // rift floor and plateau
+      drawGroundPoly(S, [[-150, -70], [120, -70], [120, -40], [330, -46]]);
+      // ice wall with crack (side view: wall body above and below; crack seen from above)
+      S.rect(10, -70, 40, 60 + 10, { fill: 'var(--ice)', opacity: 0.55, stroke: 'var(--ink)', 'stroke-width': SW(S, 1) });
+      S.text(14, 3, 'ice wall, 70 m tall', { 'font-size': S.fs * 0.8 });
+      S.text(14, -64, 'crack runs top to bottom (see above)', { 'font-size': S.fs * 0.72, fill: 'var(--ink-soft)' });
+      // flight path
+      const path = [[-150, 45], [-60, 30], [0, 8], [60, -12], [130, -24], [200, -36], [232, -45.2]];
+      S.poly(path, { stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 2.4), 'stroke-dasharray': '6 4' });
+      // runway zones
+      const z = [['ROOKIE', 185, 300], ['PRO', 225, 255], ['LEGEND', 238, 248]];
+      z.forEach(([t, a, b], i) => S.rect(a, -46 - 0.2 * (a - 120) / 10 + 0.5, b - a, 2 + i, { fill: TCOL[t], opacity: 0.85 }));
+      boostPads(S, 252, -44, 0);
+      S.text(190, -56, 'runway: ROOKIE / PRO / LEGEND', { 'font-size': S.fs * 0.8 });
+      // rim huck for ground riders
+      S.poly([[-150, -2], [100, -2]], { stroke: 'var(--ground-line)', 'stroke-width': SW(S, 2), 'stroke-dasharray': '3 3' });
+      S.text(-145, 2, 'rim trail (riders who didn’t swap)', { 'font-size': S.fs * 0.75, fill: 'var(--ink-soft)' });
+      S.curve((x) => -2 + 6 - 6 * Math.pow((x - 100 - 30) / 30, 2), 100, 205, { stroke: 'var(--rookie)', 'stroke-width': SW(S, 2) });
+      S.text(150, 8, 'Rim Huck', { 'font-size': S.fs * 0.75, fill: 'var(--rookie)' });
+      front(S, 150);
+      ahead(S, 'SUNGATE, 1.1 km ahead');
+      S.planRect(10, 50, 7, 40, { fill: 'var(--ice)', opacity: 0.8 });
+      S.planRect(10, 50, -40, -7, { fill: 'var(--ice)', opacity: 0.8 });
+      S.planText(55, 4, 'crack 14 m wide');
+      S.planLine(-150, 330, 0, { stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
+      scaleBar(S);
+    } });
+
+  // 4 STADIUM BOOTER
+  add({ n: 4, lap: 1, name: 'STADIUM BOOTER', arena: 'Summit Stadium · sunset to snow', home: 'skis', range: [-110, 280, -50, 40],
+    what: 'Golden hour. A big booter launches you over a packed grandstand that fills the dip under the jump. The top rows start right at the lip, about 3 m below it, so on the run-in you see a wall of fans ahead and you skim over their heads. The main grandstand fills the bowl at the foot of the landing, facing you, as at a real big air event.',
+    landmark: 'THE APEX TOWER, the mega-ramp for the finale, stands high on the summit above the stadium. You see it as you launch.',
+    tiers: 'ROOKIE: normal landing. PRO: points. LEGEND: big points and boost pads.',
+    draw(S) {
+      const ts = tiers(4); const kx = 0.55 * ts[0].X;
+      drawGroundPoly(S, runIn(S, 110, 0.2).concat([[2, -6], [4, -26], [kx - 4, -26], [kx, -5]]));
+      // grandstand steps: top rows near the lip, stepping down away from it
+      const n = 7, w = (kx - 12) / n;
+      for (let i = 0; i < n; i++) S.rect(5 + i * w, -26, w, 23 - i * 3, { fill: 'var(--landmark)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.6) });
+      for (let i = 0; i < n; i++) S.rect(5 + i * w + w * 0.3, -3 - i * 3, 0.9, 1.8, { fill: 'var(--legend)' });
+      S.text(12, -30, 'grandstands, packed. Top row 3 m below the lip', { 'font-size': S.fs * 0.8 });
+      drawGroundPoly(S, landingPts(ts, [kx, -5], 120));
+      clearNote(S, 10, -1.2, ts, '');
+      front(S, ts[1].xa);
+      drawArcs(S, ts); zoneLabels(S, ts); lipMark(S, 0, 0);
+      S.text(-105, 33, '↖ THE APEX TOWER on the summit', { 'font-size': S.fs * 0.85, 'font-weight': 600 });
+      S.planRect(-110, 280, -18, 18, { fill: 'var(--snow)' });
+      S.planRect(5, kx - 6, -40, 40, { fill: 'var(--landmark)', opacity: 0.7 });
+      S.planText(kx + 2, 24, 'stands fill the dip, side to side');
+      S.planLine(-110, 280, 0, { stroke: 'var(--legend)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
+      scaleBar(S);
+    } });
+
+  // 5 SHOULDER HIGH
+  add({ n: 5, lap: 2, name: 'SHOULDER HIGH', arena: 'Frost Park · snow to canyon', home: 'board', range: [-110, 320, -60, 50],
+    what: 'Your clip. A big kicker runs right past BIG FROST, which stands 22 m to the left of the line on a lower terrace. Its feet are about 30 m below the lip, so at the top of your jump you are level with its head and shoulders.',
+    landmark: 'BIG FROST, 45 m tall, beside the line. Its screen face turns to follow you.',
+    tiers: 'At the statue: ROOKIE passes at chest height, PRO at its shoulders, LEGEND level with its head.',
+    draw(S) {
+      const ts = tiers(5); const kx = 0.55 * ts[0].X;
+      const L = ts[2]; const sx = L.xa;
+      const headTop = L.A + 1; const by = headTop - 45;
+      // lower terrace beside the line (dashed: not on the line)
+      S.poly([[sx - 40, by], [sx + 40, by]], { stroke: 'var(--ground-line)', 'stroke-width': SW(S, 1.6), 'stroke-dasharray': '4 3' });
+      S.text(sx - 40, by - S.fs * 1.2, 'terrace beside the line', { 'font-size': S.fs * 0.75, fill: 'var(--ink-soft)' });
+      const st = statue(S, sx, by, 45, { faded: false });
+      drawGroundPoly(S, runIn(S, 110, 0.2).concat([[2, -6], [kx - 4, -8], [kx, -6]]));
+      drawGroundPoly(S, landingPts(ts, [kx, -6], 120));
+      front(S, ts[1].xa);
+      drawArcs(S, ts); zoneLabels(S, ts); lipMark(S, 0, 0);
+      S.text(sx - 12, by + 10, 'BIG FROST · 45 m', { 'font-size': S.fs * 0.85, 'font-weight': 600, 'text-anchor': 'end' });
+      S.text(sx - 12, by + 10 - S.fs * 1.2, '22 m left of the line', { 'font-size': S.fs * 0.75, fill: 'var(--ink-soft)', 'text-anchor': 'end' });
+      S.planRect(-110, 320, -16, 16, { fill: 'var(--snow)' });
+      S.planRect(sx - 6, sx + 6, 16, 28, { fill: 'var(--landmark)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.6) });
+      S.planText(sx + 8, 30, 'BIG FROST');
+      S.planLine(-110, 320, 0, { stroke: 'var(--legend)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
+      scaleBar(S);
+    } });
+
+  // 6 FREIGHT GAP
+  add({ n: 6, lap: 2, name: 'FREIGHT GAP', arena: 'The Rim · canyon to Rift', home: 'bike', range: [-110, 330, -80, 40],
+    what: 'A 95 m canyon gap with an old trestle rail bridge crossing it 40 m out. A graffiti freight train rolls across the bridge as you fly over it. Its roof is level with the lip, so on the run-in you see the train sliding across your line at the top of the kicker, with the canyon floor 70 m below it.',
+    landmark: 'THE MOUTH fills the view ahead as you come down. You land right at its feet, 320 m away.',
+    tiers: 'ROOKIE: normal landing. PRO: points. LEGEND: big points and boost pads. Even ROOKIE clears the train roof by 5 m.',
+    draw(S) {
+      const ts = tiers(6); const kx = 0.78 * ts[0].X;
+      const bx = 40, deck = -2.5;
+      drawGroundPoly(S, runIn(S, 110, 0.22).concat([[1, 0], [1, -70]]));
+      S.rect(1, -75, kx - 1, 75, { fill: 'var(--void)' });
+      // trestle legs
+      for (let i = 0; i < 6; i++) { const y = -70 + i * 11.3; S.poly([[bx - 7, y], [bx + 7, y + 11.3]], { stroke: 'var(--ground-line)', 'stroke-width': SW(S, 0.8) }); S.poly([[bx + 7, y], [bx - 7, y + 11.3]], { stroke: 'var(--ground-line)', 'stroke-width': SW(S, 0.8) }); }
+      S.poly([[bx - 7, -70], [bx - 7, deck]], { stroke: 'var(--ground-line)', 'stroke-width': SW(S, 1.4) });
+      S.poly([[bx + 7, -70], [bx + 7, deck]], { stroke: 'var(--ground-line)', 'stroke-width': SW(S, 1.4) });
+      // train (seen end-on, crossing the line)
+      S.rect(bx - 7, deck, 14, 1, { fill: 'var(--ground-line)' });
+      S.rect(bx - 2, deck + 1, 4, 4, { fill: 'var(--legend)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.6) });
+      S.text(bx + 9, deck + 2, 'freight train on a trestle bridge, roof level with the lip', { 'font-size': S.fs * 0.8, 'font-weight': 600 });
+      clearNote(S, bx, deck + 5, ts, '');
+      S.text(kx / 2 + 8, -40, `gap ≈ ${Math.round(kx)} m`, { 'font-size': S.fs * 0.9, 'font-weight': 600 });
+      drawGroundPoly(S, [[kx, -70], [kx, -6]].concat(landingPts(ts, [kx + 2, -7], 130).slice(1)));
+      front(S, ts[1].xa);
+      drawArcs(S, ts); zoneLabels(S, ts); lipMark(S, 0, 0);
+      ahead(S, 'THE MOUTH, 320 m ahead');
+      S.planRect(-110, 0, -14, 14, { fill: 'var(--ground)', opacity: 0.6 });
+      S.planRect(kx, 330, -14, 14, { fill: 'var(--ground)', opacity: 0.6 });
+      S.planRect(bx - 4, bx + 4, -40, 40, { fill: 'var(--ground-line)', opacity: 0.5 });
+      S.planRect(bx - 2, bx + 2, -36, 10, { fill: 'var(--legend)', opacity: 0.8 });
+      S.planText(bx + 6, 30, 'bridge and train cross the line');
+      S.planLine(-110, 330, 0, { stroke: 'var(--legend)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
+      scaleBar(S);
+    } });
+
+  // 7 KEYHOLE
+  add({ n: 7, lap: 2, name: 'KEYHOLE', arena: 'Rift Out · Rift to sunset', home: 'wingsuit', range: [-150, 330, -80, 70],
+    what: 'An ice fin stands across the mouth of the Rift with an 8 m hole through it, just right for a wingsuit. LEGEND riders take a second, smaller hole (6 m) in a fin just behind it.',
+    landmark: 'SUNGATE looms 350 m ahead, filling half the sky.',
+    tiers: 'ROOKIE: through the main hole and anywhere on the runway. PRO: the yellow box. LEGEND: both holes and the pink box.',
+    draw(S) {
+      drawGroundPoly(S, [[-150, -70], [140, -70], [140, -40], [330, -46]]);
+      const fin = (x, w, holeY, holeH, top) => {
+        S.rect(x, -70, w, holeY - (-70), { fill: 'var(--ice)', opacity: 0.6, stroke: 'var(--ink)', 'stroke-width': SW(S, 1) });
+        S.rect(x, holeY + holeH, w, top - holeY - holeH, { fill: 'var(--ice)', opacity: 0.6, stroke: 'var(--ink)', 'stroke-width': SW(S, 1) });
+      };
+      fin(40, 12, -4, 8, 10); fin(90, 10, -14, 6, 4);
+      S.text(30, 14, 'main hole 8 m, in an 80 m fin', { 'font-size': S.fs * 0.8 });
+      S.text(86, 8, 'LEGEND hole 6 m', { 'font-size': S.fs * 0.8, fill: 'var(--legend)' });
+      const main = [[-150, 40], [-60, 20], [0, 6], [46, 0], [100, -8], [170, -26], [222, -45]];
+      S.poly(main, { stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 2.4), 'stroke-dasharray': '6 4' });
+      const leg = [[46, 0], [95, -11], [160, -30], [240, -45.8]];
+      S.poly(leg, { stroke: 'var(--legend)', 'stroke-width': SW(S, 2.2), 'stroke-dasharray': '6 4' });
+      const z = [['ROOKIE', 190, 305], ['PRO', 222, 250], ['LEGEND', 236, 246]];
+      z.forEach(([t, a, b], i) => S.rect(a, -46.5 - 0.0 + 0.5, b - a, 2 + i, { fill: TCOL[t], opacity: 0.85 }));
+      boostPads(S, 250, -43.5, 0);
+      S.text(195, -56, 'runway', { 'font-size': S.fs * 0.8 });
+      front(S, 150);
+      ahead(S, 'SUNGATE, 350 m ahead');
+      S.planRect(40, 52, -40, -4, { fill: 'var(--ice)' }); S.planRect(40, 52, 4, 40, { fill: 'var(--ice)' });
+      S.planRect(90, 100, -40, -3, { fill: 'var(--ice)' }); S.planRect(90, 100, 3, 40, { fill: 'var(--ice)' });
+      S.planLine(-150, 330, 0, { stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
+      scaleBar(S);
+    } });
+
+  // 8 SKYHOOK
+  add({ n: 8, lap: 2, name: 'SKYHOOK', arena: 'Summit Stadium · sunset to snow', home: 'skis', range: [-110, 320, -60, 45],
+    what: 'Two cargo helicopters hover either side of your line, 32 m apart, carrying a graffiti shipping container slung between them. It hangs across the line 70 m out, roof 3 m above the lip, swaying in the downwash. On the run-in it fills the gap between the helicopters like a gate. You skim over it and fly out between the helicopters.',
+    landmark: 'THE APEX TOWER stands right beside the stadium now. On the final lap the same two helicopters carry the finish banner.',
+    tiers: 'ROOKIE: normal landing, about 5 m over the container. PRO: points. LEGEND: big points and boost pads, passing level with the helicopters in their rotor wash.',
+    draw(S) {
+      const ts = tiers(8); const kx = 0.55 * ts[0].X;
+      const cx = 70, top = 3, hy = 14;
+      // helicopters (out of the line, either side): drawn faded behind
+      heli(S, cx, hy - 4, 26, '');
+      S.text(cx + 16, hy + 7, 'two helicopters, 16 m either side of the line', { 'font-size': S.fs * 0.75, fill: 'var(--ink-soft)' });
+      S.poly([[cx - 1, hy - 4], [cx - 1, top]], { stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 0.8) });
+      drawGroundPoly(S, runIn(S, 110, 0.2).concat([[2, -6], [6, -30], [kx - 4, -30], [kx, -6]]));
+      drawGroundPoly(S, landingPts(ts, [kx, -6], 120));
+      // container end-on, hanging across the line
+      S.rect(cx - 1.2, top - 2.6, 2.4, 2.6, { fill: 'var(--legend)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.6) });
+      S.text(cx + 3, top - 7, '← shipping container across the line, roof 3 m above the lip', { 'font-size': S.fs * 0.78, 'font-weight': 600 });
+      clearNote(S, cx, top, ts, '');
+      front(S, ts[1].xa);
+      drawArcs(S, ts); zoneLabels(S, ts); lipMark(S, 0, 0);
+      S.planRect(-110, 320, -18, 18, { fill: 'var(--snow)' });
+      S.planRect(cx - 1.2, cx + 1.2, -6, 6, { fill: 'var(--legend)' });
+      [-16, 16].forEach((u) => S.planRect(cx - 7, cx + 7, u - 2.5, u + 2.5, { fill: 'var(--landmark)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.5) }));
+      S.planLine(cx, cx, -16, {});
+      S.planRect(cx - 0.25, cx + 0.25, -16, -6, { fill: 'var(--ink-soft)' });
+      S.planRect(cx - 0.25, cx + 0.25, 6, 16, { fill: 'var(--ink-soft)' });
+      S.planText(cx + 10, 22, 'helicopters either side, container slung between');
+      S.planLine(-110, 320, 0, { stroke: 'var(--legend)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
+      scaleBar(S);
+    } });
+
+  // 9 THE GIANT'S BOARD
+  add({ n: 9, lap: 3, name: 'THE GIANT\u2019S BOARD', arena: 'Frost Park · snow to canyon', home: 'board', range: [-60, 320, -80, 30],
+    what: 'One big kicker aimed down the landing. BIG FROST (45 m) stands in a hollow beside the landing and leans in, holding its snowboard out flat over the line, 13 m above the snow. ROOKIE lands in front of it. PRO flies under the board and lands in its shadow. Only a LEGEND launch (top speed band plus a perfect pop) carries high enough to land on the board itself.',
+    landmark: 'BIG FROST, close enough to touch. Its screen shows a heart when you land on its board.',
+    tiers: 'ROOKIE: normal landing in front. PRO: points, under the board. LEGEND: land on the board, big points, its boost pads fire you off the upturned tail and you land 70 m further down, ahead of everyone.',
+    draw(S) {
+      const ts = tiers(9); const kx = 0.55 * ts[0].X; const L = ts[2];
+      // board deck: nose at x 180, tail at 214, sloping like a landing
+      const nose = [180, -10], tail = [214, -28.7]; const m = (tail[1] - nose[1]) / (tail[0] - nose[0]);
+      const deck = (x) => nose[1] + m * (x - nose[0]);
+      let tx = nose[0]; for (let x = nose[0]; x <= tail[0]; x += 0.25) { if (L.y(x) <= deck(x)) { tx = x; break; } }
+      // ground through ROOKIE and PRO, then on down the run-out
+      const land = [[kx, -6], [ts[0].end, -ts[0].H], [ts[1].end, -ts[1].H], [230, -44], [300, -62], [340, -70]];
+      // statue in a hollow beside the line (drawn faded, it is 16 m to the side)
+      const sx = 197, by = deck(sx) - 45 * 1.0;
+      S.poly([[sx - 30, by], [sx + 30, by]], { stroke: 'var(--ground-line)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
+      S.text(sx - 30, by - S.fs * 1.2, 'hollow beside the line', { 'font-size': S.fs * 0.72, fill: 'var(--ink-soft)' });
+      statue(S, sx, by, 45, { noBoard: true, faded: true });
+      drawGroundPoly(S, runIn(S, 60, 0.35).concat([[2, -6], [kx - 4, -8]]).concat(land));
+      // the board
+      S.polygon([[nose[0] - 3, nose[1] + 2.5], [nose[0], nose[1]], [tail[0], tail[1]], [tail[0] + 4, tail[1] + 3], [tail[0] + 4, tail[1] + 1.8], [tail[0], tail[1] - 1.2], [nose[0], nose[1] - 1.2], [nose[0] - 3, nose[1] + 1.3]], { fill: 'var(--pro)', stroke: 'var(--ink)', 'stroke-width': SW(S, 1) });
+      boostPads(S, tx + 4, deck(tx + 4) + 1.4, m);
+      S.text(tail[0] + 8, nose[1] + 1, '← BIG FROST\u2019s board, held out over the line', { 'font-size': S.fs * 0.82, 'font-weight': 600 });
+      S.text(sx + 10, by + 8, 'BIG FROST · 45 m, 16 m to the side', { 'font-size': S.fs * 0.78, fill: 'var(--ink-soft)' });
+      // ROOKIE and PRO arcs, then LEGEND only as far as the board
+      drawArcs(S, ts.slice(0, 2)); zoneLabels(S, ts.slice(0, 2));
+      S.curve(L.y, 0, tx, { stroke: 'var(--legend)', 'stroke-width': SW(S, 2.6), 'stroke-linecap': 'round' });
+      S.circle(tx, L.y(tx), SW(S, 3.2), { fill: 'var(--legend)' });
+      S.text(tail[0] + 8, nose[1] - 5, 'LEGEND lands on it and hits the boost pads', { fill: 'var(--legend)', 'font-weight': 600, 'font-size': S.fs * 0.8 });
+      // boosted launch off the tail
+      const off = arcOf('LEGEND', 290 - (tail[0] + 4), 3, (tail[1] + 2) - (-62 + 15.4), tail[0] + 4, tail[1] + 2);
+      S.curve(off.y, off.x0, off.end, { stroke: 'var(--legend)', 'stroke-width': SW(S, 2.2), 'stroke-dasharray': '6 4' });
+      S.circle(off.end, off.y(off.end), SW(S, 3.2), { fill: 'var(--legend)' });
+      S.text(off.x0 + 30, off.y0 + 2, 'boosted off the tail', { fill: 'var(--legend)', 'font-size': S.fs * 0.75 });
+      // clearances
+      const under = Math.round(deck(ts[1].end) - (-ts[1].H));
+      S.poly([[ts[1].end, -ts[1].H], [ts[1].end, deck(ts[1].end)]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 0.9), 'stroke-dasharray': '1.5 1.5' });
+      S.text(ts[1].end - 3, -ts[1].H - 7, `PRO lands ${under} m under the board`, { 'font-size': S.fs * 0.72, 'text-anchor': 'end' });
+      front(S, ts[1].xa);
+      lipMark(S, 0, 0);
+      S.planRect(-60, 320, -16, 16, { fill: 'var(--snow)' });
+      S.planRect(sx - 6, sx + 6, -26, -10, { fill: 'var(--landmark)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.5) });
+      S.planText(sx - 8, -30, 'BIG FROST, 16 m to the side', { 'text-anchor': 'end' });
+      S.planRect(nose[0], tail[0] + 4, -4.5, 4.5, { fill: 'var(--pro)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.5) });
+      S.planText(tail[0] + 8, 8, 'board over the line, 9 m wide');
+      S.planLine(-60, 320, 0, { stroke: 'var(--legend)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
+      scaleBar(S);
+    } });
+
+  // 10 THE MOUTH
+  add({ n: 10, lap: 3, name: 'THE MOUTH', arena: 'The Rim · canyon to Rift', home: 'bike → wingsuit', range: [-120, 380, -125, 60],
+    what: 'The canyon ends at a 40 m sandstone arch on the rim, painted as a roaring mouth. The kicker sits inside it. You launch through the mouth and out over the Rift, a 112 m drop into ice. At the top your wingsuit snaps open and you dive into the Rift.',
+    landmark: 'THE MOUTH itself: you fly through it.',
+    tiers: 'ROOKIE: clean exit and the wingsuit opens. PRO: also thread the Tongue Gate, a ring 60 m out. LEGEND: PRO plus skim the Rift wall closely within 2 s.',
+    draw(S) {
+      drawGroundPoly(S, runIn(S, 120, 0.2).concat([[1, 0], [1, -112], [380, -112]]));
+      S.rect(1, -112, 379, 112, { fill: 'var(--void)', opacity: 0.5 });
+      S.text(150, -104, 'Rift floor, 112 m below the lip', { 'font-size': S.fs * 0.8 });
+      // arch around the lip
+      S.rect(-26, -4, 34, 32, { fill: 'var(--ground)', opacity: 0.3, stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 0.6), 'stroke-dasharray': '3 2' });
+      S.rect(-26, 28, 34, 12, { fill: 'var(--ground)', stroke: 'var(--ink)', 'stroke-width': SW(S, 1) });
+      S.text(-30, 44, 'THE MOUTH · 40 m arch', { 'font-size': S.fs * 0.85, 'font-weight': 600 });
+      S.text(-24, 18, 'legs either side', { 'font-size': S.fs * 0.7, fill: 'var(--ink-soft)' });
+      const a = arcOf('PRO', 140, 16, 30, 0, 0);
+      S.curve(a.y, 0, 80, { stroke: 'var(--pro)', 'stroke-width': SW(S, 2.6) });
+      const glide = [[80, a.y(80)], [130, -20], [220, -55], [300, -82], [380, -95]];
+      S.poly(glide, { stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 2.4), 'stroke-dasharray': '6 4' });
+      S.text(84, a.y(80) + 4, 'wingsuit opens', { 'font-size': S.fs * 0.8 });
+      S.circle(60, a.y(60), 5, { fill: 'none', stroke: 'var(--pro)', 'stroke-width': SW(S, 2) });
+      S.text(50, a.y(60) - 9, 'Tongue Gate, 60 m out', { 'font-size': S.fs * 0.75, fill: 'var(--pro)' });
+      S.poly([[0, 0], [380, 0]], { stroke: 'var(--ground-line)', 'stroke-width': SW(S, 1.2), 'stroke-dasharray': '3 3' });
+      S.text(260, 3, 'rim trail (chicken line)', { 'font-size': S.fs * 0.75, fill: 'var(--ink-soft)' });
+      front(S, a.xa);
+      lipMark(S, 0, 0);
+      S.planRect(-120, 0, -14, 14, { fill: 'var(--ground)', opacity: 0.6 });
+      S.planRect(-30, 18, -22, -14, { fill: 'var(--ground)' }); S.planRect(-30, 18, 14, 22, { fill: 'var(--ground)' });
+      S.planText(-28, 28, 'arch legs');
+      S.planRect(0, 380, 18, 40, { fill: 'var(--ice)', opacity: 0.6 }); S.planRect(0, 380, -40, -18, { fill: 'var(--ice)', opacity: 0.6 });
+      S.planText(120, 30, 'Rift walls');
+      S.planLine(-120, 380, 0, { stroke: 'var(--pro)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
+      scaleBar(S);
+    } });
+
+  // 11 SUNGATE
+  add({ n: 11, lap: 3, name: 'SUNGATE', arena: 'Rift Out · Rift to sunset', home: 'wingsuit → skis', range: [-150, 380, -80, 140],
+    what: 'An ice mountain about 130 m tall stands across the mouth of the Rift, with a 35 m arch right through it. The sun sets exactly inside the arch. You fly straight through the mountain and out into gold light, with the stadium blazing ahead.',
+    landmark: 'SUNGATE itself: you fly through it.',
+    tiers: 'Same runway as the other Rift Out jumps: ROOKIE anywhere, PRO the yellow box, LEGEND the pink box with a soft flare. The finale is announced as you land.',
+    draw(S) {
+      drawGroundPoly(S, [[-150, -70], [160, -70], [160, -40], [380, -46]]);
+      S.polygon([[30, -70], [70, 130], [110, 120], [150, -70]], { fill: 'var(--ice)', opacity: 0.55, stroke: 'var(--ink)', 'stroke-width': SW(S, 1) });
+      S.rect(30, -12, 120, 35, { fill: 'var(--sky)' });
+      S.poly([[30, -12], [150, -12]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 1) });
+      S.poly([[30, 23], [150, 23]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 1) });
+      S.circle(335, 20, 22, { fill: 'var(--apex)', opacity: 0.35 });
+      S.text(300, 48, 'sun, in line with the arch', { 'font-size': S.fs * 0.75, fill: 'var(--ink-soft)' });
+      S.text(76, 134, 'SUNGATE · 130 m', { 'font-size': S.fs * 0.85, 'font-weight': 600 });
+      S.text(55, 28, 'arch 35 m tall', { 'font-size': S.fs * 0.8 });
+      const path = [[-150, 50], [-60, 25], [30, 6], [150, 2], [220, -22], [262, -45.6]];
+      S.poly(path, { stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 2.4), 'stroke-dasharray': '6 4' });
+      const z = [['ROOKIE', 225, 345], ['PRO', 255, 285], ['LEGEND', 268, 278]];
+      z.forEach(([t, a, b], i) => S.rect(a, -46.5 + 0.5, b - a, 2 + i, { fill: TCOL[t], opacity: 0.85 }));
+      boostPads(S, 282, -43.5, 0);
+      S.text(228, -56, 'runway', { 'font-size': S.fs * 0.8 });
+      front(S, 160);
+      S.planRect(30, 150, 16, 50, { fill: 'var(--ice)' }); S.planRect(30, 150, -50, -16, { fill: 'var(--ice)' });
+      S.planText(60, 0, 'arch 32 m wide');
+      S.planLine(-150, 380, 0, { stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
+      scaleBar(S);
+    } });
+
+  // 12 THE APEX DROP
+  add({ n: 12, lap: 'F', name: 'THE APEX DROP', arena: 'Summit Stadium · the finish', home: 'skis', range: [-200, 520, -130, 120],
+    what: 'You drop into THE APEX TOWER, a 60 m roll-in on the summit, straight at the setting sun. You launch over the whole stadium and through a smoke arch laid by two jets. The finish line hangs between two helicopters under your path, so you finish in mid-air. Then bullet time until you land.',
+    landmark: 'All of them. At the top the camera pulls wide and BIG FROST, THE MOUTH, SUNGATE and the stadium are all below you.',
+    tiers: 'A fourth tier, APEX, above LEGEND: hit the top speed band with a perfect pop, hold your pose through the finish and land clean.',
+    draw(S) {
+      const ts = tiers(12, true); const kx = 0.5 * ts[0].X;
+      // tower and roll-in
+      S.rect(-190, -30, 22, 120, { fill: 'var(--landmark)', stroke: 'var(--ink)', 'stroke-width': SW(S, 1) });
+      S.text(-196, 96, 'THE APEX TOWER · 60 m roll-in', { 'font-size': S.fs * 0.85, 'font-weight': 600 });
+      drawGroundPoly(S, [[-200, -30], [-168, -30]]);
+      S.poly([[-168, 88], [-120, 50], [-60, 14], [-24, -5]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 3) });
+      for (let x = -160; x < -30; x += 20) S.poly([[x, -30], [x, 88 - (x + 168) * (93 / 144)]], { stroke: 'var(--ink-soft)', 'stroke-width': SW(S, 0.8) });
+      drawGroundPoly(S, [[-24, -5]].concat(runIn(S, 24, 0).slice(1)).concat([[2, -8], [6, -40], [kx - 6, -40], [kx, -14]]));
+      // stadium bowl: top rows start just under the lip and step down, then rise again to the far side
+      const nb = 10, wb = (kx - 14) / nb;
+      for (let i = 0; i < nb; i++) { const hgt = i < 5 ? 36 - i * 7 : 8 + (i - 5) * 4; S.rect(7 + i * wb, -40, wb, hgt, { fill: 'var(--landmark)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.5) }); }
+      S.text(16, -46, 'the whole stadium underneath', { 'font-size': S.fs * 0.8 });
+      const land = landingPts(ts, [kx, -14], 120);
+      drawGroundPoly(S, land);
+      // smoke arch around x=60
+      const smokeTop = Math.max(...ts.map((t) => t.y(55))) + 14;
+      S.rect(52, -40, 6, smokeTop + 40, { fill: 'var(--legend)', opacity: 0.22 });
+      S.text(-60, smokeTop + 2, 'jet smoke arch (fly through)', { 'font-size': S.fs * 0.8, fill: 'var(--legend)' });
+      // finish between helicopters at x=90
+      const fx = 90; const ys = ts.map((t) => t.y(fx));
+      const yTop = Math.max(...ys) + 10, yBot = Math.min(...ys) - 8;
+      heli(S, fx, yTop + 2, 28, '');
+      S.text(fx + 14, yTop + 6, 'helicopters either side, banner between', { 'font-size': S.fs * 0.78 });
+      S.poly([[fx, yTop], [fx, yBot]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '2 2' });
+      S.text(fx + 4, yBot + 2, 'FINISH LINE (in the air)', { 'font-size': S.fs * 0.85, 'font-weight': 600 });
+      front(S, ts[1].xa, 'finish · bullet time from here');
+      drawArcs(S, ts); zoneLabels(S, ts); lipMark(S, 0, 0);
+      S.planRect(-200, 520, -22, 22, { fill: 'var(--snow)' });
+      S.planRect(-190, -168, -12, 12, { fill: 'var(--landmark)' });
+      S.planRect(14, kx - 10, -40, 40, { fill: 'var(--landmark)', opacity: 0.6 });
+      S.planRect(fx - 6, fx + 6, 24, 36, { fill: 'var(--landmark)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.5) });
+      S.planRect(fx - 6, fx + 6, -36, -24, { fill: 'var(--landmark)', stroke: 'var(--ink)', 'stroke-width': SW(S, 0.5) });
+      S.planRect(fx - 0.6, fx + 0.6, -24, 24, { fill: 'var(--ink)' });
+      S.planText(fx + 8, 30, 'helicopters + finish banner');
+      S.planRect(53, 57, -40, 40, { fill: 'var(--legend)', opacity: 0.3 });
+      S.planText(20, -34, 'smoke arch');
+      S.planLine(-200, 520, 0, { stroke: 'var(--apex)', 'stroke-width': SW(S, 1.4), 'stroke-dasharray': '4 3' });
+      scaleBar(S);
+    } });
+
+  // ---------- lap bands and cards ----------
+  const LAPINFO = {
+    1: ['Lap 1 · promise', '8 to 11 m high. Each landmark is far away, framed at the end of the line. What you jump sits right at lip height so you see it coming.'],
+    2: ['Lap 2 · pass', '13 to 17 m high. You fly right past the landmarks, or over something huge crossing your line.'],
+    3: ['Lap 3 · conquer', '19 to 25 m high, then 35 m for the finale. You land on, fly through or drop off each landmark.'],
+  };
+  const host = document.getElementById('laps');
+  [1, 2, 3].forEach((lap) => {
+    const band = document.createElement('div'); band.className = 'lapband';
+    band.innerHTML = `<h2>${LAPINFO[lap][0]}</h2><p>${LAPINFO[lap][1]}</p>`;
+    host.appendChild(band);
+    JUMPS.filter((j) => (lap === 3 ? (j.lap === 3 || j.lap === 'F') : j.lap === lap)).forEach((j) => {
+      const card = document.createElement('article'); card.className = 'card'; card.id = 'jump-' + j.n;
+      card.innerHTML = `<div class="card-head"><div class="num">${String(j.n).padStart(2, '0')}</div><h3>${j.name}</h3><div class="meta">${j.arena} · home vehicle: ${j.home}</div></div><div class="diag" role="img" aria-label="Side view of ${j.name}, to scale"></div><div class="card-body notes"><div><b>What you jump</b>${j.what}</div><div><b>The landmark</b>${j.landmark}</div><div><b>Tiers</b>${j.tiers}</div></div>`;
+      host.appendChild(card);
+      const [x0, x1, y0, y1] = j.range;
+      j.draw(Scene(card.querySelector('.diag'), x0, x1, y0, y1, true));
+    });
+  });
+
+
+  // ---------- growth table ----------
+  (function grow() {
+    const rows = [
+      [1, 'LIFT GAP', 'A chairlift crossing at lip height', 'kicker'],
+      [2, 'CANYON GAP', 'The first jump you can fail: 60 m over a 120 m deep canyon', 'kicker'],
+      [3, 'THE CRACK', 'A 14 m crack in a 70 m ice wall', 'wing'],
+      [4, 'STADIUM BOOTER', 'A packed grandstand, top row 3 m under you', 'kicker'],
+      [5, 'SHOULDER HIGH', 'Level with BIG FROST\u2019s head (45 m)', 'kicker'],
+      [6, 'FREIGHT GAP', 'A 95 m gap and a train on a bridge', 'kicker'],
+      [7, 'KEYHOLE', 'An 8 m hole, then a 6 m hole, in an 80 m fin', 'wing'],
+      [8, 'SKYHOOK', 'A container slung between two helicopters, across your line', 'kicker'],
+      [9, 'THE GIANT\u2019S BOARD', 'Land on BIG FROST\u2019s board, 13 m up', 'kicker'],
+      [10, 'THE MOUTH', 'Through a 40 m arch and off a 112 m drop', 'kicker'],
+      [11, 'SUNGATE', 'Through a 35 m arch in a 130 m ice mountain', 'wing'],
+      [12, 'THE APEX DROP', '60 m tower, the whole stadium, finish in the air', 'kicker'],
+    ];
+    const lapOf = (n) => Math.ceil(n / 4);
+    let html = '<thead><tr><th>#</th><th>Jump</th><th>LEGEND height</th><th>Air (skis)</th><th>What makes it big</th></tr></thead><tbody>';
+    const maxA = 35;
+    rows.forEach(([n, name, what, kind]) => {
+      const [X, A] = SIZES[n];
+      const v = (63.7 + 4.5 * (lapOf(n) - 1)) * 1.13;
+      const air = kind === 'wing' ? 'wingsuit' : (X / v).toFixed(1) + ' s';
+      const bar = `<span style="display:inline-block;height:8px;width:${Math.round(A / maxA * 90)}px;background:var(--legend);border-radius:2px;margin-right:6px;vertical-align:middle"></span>`;
+      const hcell = kind === 'wing' ? '<span style="color:var(--ink-soft)">flying, no kicker</span>' : `${bar}${A} m`;
+      html += `<tr><td>${n}</td><td><b>${name}</b></td><td style="white-space:nowrap">${hcell}</td><td>${air}</td><td>${what}</td></tr>`;
+    });
+    document.getElementById('grow').innerHTML = html + '</tbody>';
+  })();
+  // ---------- spread diagram (top panel) ----------
+  (function spread() {
+    const S = Scene(document.getElementById('d-spread'), -40, 300, -70, 60, false);
+    const ts = tiers(10);
+    const kx = 0.55 * ts[0].X;
+    drawGroundPoly(S, [[-40, 7], [-24, -5], [-12, -4.2], [0, 0], [2, -6], [kx - 4, -8]].concat(landingPts(ts, [kx, -6], 90)));
+    drawArcs(S, ts); zoneLabels(S, ts); lipMark(S, 0, 0);
+    ts.forEach((t) => S.text(t.x0 + t.xa - S.fs * 1.5, t.A + S.fs * 0.6, `${Math.round(t.A)} m`, { fill: TCOL[t.name], 'font-weight': 600, 'font-size': S.fs * 0.9 }));
+    // statue for scale beside the line at x=130 standing on a terrace 30 m below lip
+    statue(S, 125, -23, 45, { faded: true });
+    S.text(140, 18, '45 m statue for size', { 'font-size': S.fs * 0.85 });
+    // vertical spread marker at x = 175
+    const xs = 175; const ys = ts.map((t) => t.y(xs));
+    S.poly([[xs, Math.min(...ys)], [xs, Math.max(...ys)]], { stroke: 'var(--ink)', 'stroke-width': SW(S, 1.2) });
+    S.text(xs + 3, (Math.min(...ys) + Math.max(...ys)) / 2, `${Math.round(Math.max(...ys) - Math.min(...ys))} m apart here`, { 'font-size': S.fs * 0.85, 'font-weight': 600 });
+    scaleBar(S);
+  })();
+})();
+</script>

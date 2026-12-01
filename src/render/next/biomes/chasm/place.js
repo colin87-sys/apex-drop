@@ -328,6 +328,7 @@ export function placeChunk(env, c, out = []) {
         _q.setFromEuler(_e.set(0, Rk() * 6.28, 0));
         _s.set(sc, sc * (0.8 + Rk() * 0.3), sc);
         push(out, 'cloud', ss, _m.compose(_p, _q, _s), 0, 1, 2);
+        out[out.length - 1].extra = true; // far cloud sea: dropped on the low tier (triangle budget)
       }
       // ---- floating rocks high over the cloud sea
       if (Rk() < 0.14) {
@@ -374,6 +375,7 @@ export function placeChunk(env, c, out = []) {
           _q.setFromEuler(_e.set(0, Rk() * 6.28, 0));
           _s.set(sc, sc * ys, sc);
           push(out, 'cloud', ss, _m.compose(_p, _q, _s), 0, 1, 2);
+          if (k % 2) out[out.length - 1].extra = true; // the low tier keeps every other upper bank
         }
         if (k % 2 === (side < 0 ? 0 : 1)) {
           // the lower bank sits just above the trench floor (deck - 42) and hides it

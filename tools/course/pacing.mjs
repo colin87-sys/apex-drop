@@ -22,10 +22,11 @@ export const INTENSITY = {
 export const DESIGN_SPEED = { alpine: 49, canyon: 63, chasm: 66, sunset: 67 };
 
 /** Collect every interactive element of laps [0, laps) as {s, w, kind}. */
-export function collectEvents(seed, laps = 2, step = 5) {
-  const terrain = new MountainTerrain(seed);
+export function collectEvents(seed, laps = 2, step = 5, opts = {}) {
+  const terrain = new MountainTerrain(seed, { boss: !!opts.boss, flight: !!opts.flight });
   const course = new CourseGenerator(terrain, seed);
-  const lapLen = TRACK.biomeLength * BIOMES.length;
+  // Average lap length (laps differ in length when boss jumps are on)
+  const lapLen = terrain.layout.lapStart(laps) / laps;
   const ev = new Map();
   const put = (key, s, w, kind) => {
     if (!ev.has(key)) ev.set(key, { s, w, kind });
@@ -72,8 +73,8 @@ export function timeline(terrain, totalS) {
   return t;
 }
 
-export function analyze(seed, laps = 2) {
-  const { terrain, events, segments, lapLen } = collectEvents(seed, laps);
+export function analyze(seed, laps = 2, opts = {}) {
+  const { terrain, events, segments, lapLen } = collectEvents(seed, laps, 5, opts);
   const totalS = lapLen * laps;
   const T = timeline(terrain, totalS);
   const total = T[Math.min(T.length - 1, Math.round(totalS))];
@@ -123,7 +124,8 @@ export function analyze(seed, laps = 2) {
       // find s for time tt (binary search over T)
       let lo = 0, hi = T.length - 1;
       while (lo < hi) { const m = (lo + hi) >> 1; if (T[m] < tt) lo = m + 1; else hi = m; }
-      const key = Math.floor(lo / TRACK.biomeLength);
+      const at = terrain.layout.biomeAt(lo);
+      const key = at.lap * BIOMES.length + at.b;
       if (key >= laps * BIOMES.length) break;
       if (key !== cur) { if (cur !== null) biomeCalm.push(best / hz); cur = key; run = 0; best = 0; }
       if (Math.min(1, I[i]) < 0.25) { run++; best = Math.max(best, run); } else run = 0;

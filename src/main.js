@@ -1,5 +1,6 @@
 // APEX DROP — Main 3D WebGL Game Orchestrator (60Hz Fixed-Step Arcade Loop)
 
+import { flightCorridor } from './sim/flight.js';
 import * as THREE from 'three';
 import { ApexGame } from './sim/game.js';
 import { TICK, TRACK, VEHICLES } from './sim/constants.js';
@@ -77,6 +78,20 @@ function readBotsFlags() {
 }
 const BOTS_FLAGS = readBotsFlags();
 
+// Boss jumps toggle (plans/boss-jumps): ?boss=1 turns them on (remembered), ?boss=0 turns them off.
+// Test builds can default them on (VITE_BOSS_DEFAULT=1).
+function readBossFlag() {
+  const def = import.meta.env?.VITE_BOSS_DEFAULT === '1';
+  try {
+    const q = new URLSearchParams(window.location.search).get('boss');
+    if (q === '1' || q === '0') localStorage.setItem('apexdrop_boss', q);
+    const saved = q || localStorage.getItem('apexdrop_boss');
+    return saved ? saved === '1' : def;
+  } catch {
+    return def;
+  }
+}
+
 // Air tricks toggle: ?air=2 turns on air tricks v2 (commit at takeoff, hold to count, graded landings), remembered;
 // ?air=1 turns it off. Preview builds can default it on with VITE_AIR_DEFAULT=2 (plans/air-tricks/PLAN.md).
 function readAirFlag() {
@@ -90,6 +105,20 @@ function readAirFlag() {
     return def;
   }
 }
+// Flight biome (plans/flight-paths): ?flight=1 or a test build with VITE_FLIGHT_DEFAULT=1. Not
+// remembered. Flight turns boss jumps on and forces a bots race (no live rooms until it has its
+// own course version).
+function readFlightFlag() {
+  const def = import.meta.env?.VITE_FLIGHT_DEFAULT === '1';
+  try {
+    const q = new URLSearchParams(window.location.search).get('flight');
+    return q ? q === '1' : def;
+  } catch {
+    return def;
+  }
+}
+const FLIGHT_FLAG = readFlightFlag();
+const BOSS_FLAG = FLIGHT_FLAG || readBossFlag();
 const AIR_VERSION = readAirFlag();
 
 // Balance toggle: ?balance=2 turns on vehicle balance v2 (terrain speed, slower APEX meter, vehicle APEX perks),
@@ -180,11 +209,11 @@ const urlRoomCode = getUrlRoomCode();
 let playerName = loadPlayerName();
 let playerOutfit = loadOutfit();
 let selectedVehicle = 'board';
-let selectedMode = 'live'; // 'live' (default: 32-player cloud lobby + bot backfill) | 'mass32' | 'mass64' | 'solo'
+let selectedMode = FLIGHT_FLAG ? 'mass32' : 'live'; // 'live' (default: 32-player cloud lobby + bot backfill) | 'mass32' | 'mass64' | 'solo'
 let runSeed = 1337;
 
 function getModeOpts(mode = selectedMode) {
-  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill, air: AIR_VERSION, balance: BALANCE };
+  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill, air: AIR_VERSION, balance: BALANCE, boss: BOSS_FLAG, ...(FLIGHT_FLAG ? { flight: true } : {}) };
   if (mode === 'mass64') return { massDrop: true, packSize: 64, handling: HANDLING, ...botOpts };
   if (mode === 'solo') return { massDrop: false, packSize: 5, handling: HANDLING, ...botOpts };
   return { massDrop: true, packSize: 32, handling: HANDLING, ...botOpts };
@@ -295,6 +324,7 @@ const hud = new ApexHud(app, {
   onOpenLobby: () => openLobby(),
   onSelectMode: (mode) => {
     selectedMode = mode || 'mass32';
+    if (FLIGHT_FLAG && selectedMode === 'live') selectedMode = 'mass32'; // flight: no live rooms yet
     if (selectedMode === 'live') {
       hud.setMultiplayerStatus({ status: 'connecting' });
       mp.connect(urlRoomCode).then((res) => {
@@ -603,6 +633,41 @@ function handleEvents(events) {
         hud.showToast('PERFECT POP! +550', '#ffb800');
         particles.burst(rp.x, rp.y, rp.z, 18, { color: 0xffd000, speed: 10, up: 8 });
         break;
+      case 'bossWindup':
+        hud.showBossCard(ev);
+        audio.playBossRiser(Math.max(1.2, Math.min(3.2, ev.toLip / Math.max(20, ev.speed))));
+        break;
+      case 'bossLaunch':
+        rider.triggerSquash(6);
+        audio.playBossLaunch();
+        chaseCam.addShake(0.7);
+        particles.burst(rp.x, rp.y, rp.z, 40, { color: 0xff3b8d, speed: 14, up: 10 });
+        break;
+      case 'bossLanding': {
+        hud.showBossResult(ev);
+        audio.playBossLand(ev.fell ? null : ev.tier);
+        const col = { ROOKIE: 0x5cc8ff, PRO: 0x40e68c, LEGEND: 0xffd000, APEX: 0xff3b8d }[ev.tier] || 0xff6a3d;
+        chaseCam.addShake(ev.tier === 'LEGEND' || ev.tier === 'APEX' ? 1.1 : 0.7);
+        if (ev.tier) {
+          hitstopT = ev.tier === 'ROOKIE' ? 0.04 : 0.09;
+          particles.burst(rp.x, rp.y, rp.z, ev.tier === 'ROOKIE' ? 24 : 60, { color: col, speed: 18, up: 10 });
+        }
+        break;
+      }
+      case 'bossPerch':
+        // TORII RUN: touchdown on the giant torii's deck
+        rider.triggerSquash(-6);
+        audio.playLand(true, true);
+        chaseCam.addShake(0.9);
+        hitstopT = 0.07;
+        particles.burst(rp.x, rp.y, rp.z, 50, { color: 0xffd000, speed: 16, up: 8 });
+        hud.showToast(`${ev.label || 'TOP!'} +${ev.points.toLocaleString()}`, '#ffd000', true);
+        break;
+      case 'bossPerchOff':
+        rider.triggerSquash(4.5);
+        audio.playPop(true);
+        particles.burst(rp.x, rp.y, rp.z, 20, { color: 0xffb347, speed: 10, up: 7 });
+        break;
       case 'kickerLaunch':
         rider.triggerSquash(4.5);
         audio.playPop(true);
@@ -646,6 +711,15 @@ function handleEvents(events) {
         particles.burst(rp.x, rp.y, rp.z, 12, { color: 0x00f5ff, speed: 9, up: 6 });
         break;
       case 'ringPass':
+        if (ev.flight) {
+          // flight: the ring flashes in the world and the combo text counts the chain
+          audio.playRing();
+          particles.burst(rp.x, rp.y, rp.z, ev.kind === 'ring' ? 14 : 30, { color: ev.kind === 'bull' ? 0xff3fa4 : ev.kind === 'gate' ? 0xff9a2e : 0x38f2ff, speed: 12, up: 3, gravity: 0 });
+          if (ev.kind === 'bull') hud.showToast('THREADED!', '#ff3fa4', true);
+          if (ev.kind === 'arch') hud.showToast('UNDER THE ARCH!', '#ffb02e');
+          if (ev.kind === 'land') hud.showToast(ev.best ? `BEST LINE: ${ev.veh.toUpperCase()}` : `${ev.veh.toUpperCase()} LANE`, VEHICLES[ev.veh]?.color || '#ffffff', ev.best);
+          break;
+        }
         audio.playRing();
         chaseCam.addShake(0.25);
         hud.showToast(ev.chasm ? 'CHASM RING! +2×' : 'SKY RING! +1×', '#10e88a', !!ev.chasm);
@@ -677,7 +751,33 @@ function handleEvents(events) {
         hud.showToast('CLOSE CALL! +400', '#00e5ff');
         break;
       case 'proximity':
-        hud.showToast('PROXIMITY SKIM!', '#ffd000');
+        if (ev.flight) {
+          // in the flight: once per heat step, not every half second
+          if (ev.heat !== lastFlightHeat || ev.wall !== lastFlightWall) hud.showToast(ev.wall ? `WALL SKIM x${ev.heat}` : `SKIM x${ev.heat}`, ev.wall ? '#5ff4ff' : '#ffd000');
+          lastFlightHeat = ev.heat;
+          lastFlightWall = ev.wall;
+        } else hud.showToast('PROXIMITY SKIM!', '#ffd000');
+        break;
+      case 'flightFlare':
+        audio.playPop();
+        break;
+      case 'flightTouchdown':
+        if (ev.landing === 'perfect') {
+          hud.showToast('PERFECT LANDING!', '#fff36b', true);
+          chaseCam.addShake(0.35);
+          particles.burst(rp.x, rp.y + 0.4, rp.z, 40, { color: 0xffffff, speed: 14, up: 6, gravity: 9 });
+        } else if (ev.landing === 'good') hud.showToast('CLEAN LANDING', '#5ff4ff');
+        else if (ev.landing === 'hard') {
+          hud.showToast('HARD LANDING  (tap to flare)', '#ff8a5b');
+          chaseCam.addShake(0.8);
+        }
+        break;
+      case 'flightScrape':
+        lastFlightHeat = 0;
+        chaseCam.addShake(0.6);
+        audio.playLand(false, false);
+        hud.showToast('SCRAPED!', '#ff5a5a');
+        particles.burst(rp.x + ev.side * 0.9, rp.y + 0.6, rp.z, 16, { color: 0xbfc6cf, speed: 7, up: 3, gravity: 8 });
         break;
       case 'vehicleSwap': {
         const v = VEHICLES[ev.to];
@@ -948,6 +1048,7 @@ const shotCtx = {
 // Expose read-only inspection / testing helper for automated visual & gameplay checks
 window.__apexDrop = {
   game,
+  flightCorridor, // debug: the flight canyon (tools/flight/ride.mjs --pilot canyon)
   controls,
   chaseCam,
   camera,
@@ -986,7 +1087,7 @@ window.__apexDrop = {
   },
   jumpToBiome: (biomeIdx) => {
     tracks.clear();
-    game.s = biomeIdx * TRACK.biomeLength + 18;
+    game.s = game.terrain.layout.biomeStart(0, biomeIdx) + 18;
     game.u = 0;
     game.h = 0;
     game.mode = 'ground';
@@ -1141,6 +1242,7 @@ function tickEdgeFeedback() {
 // ---------- Main Fixed-Step Animation Loop ----------
 let acc = 0;
 let lastTs = performance.now();
+let lastFlightHeat = 0, lastFlightWall = false; // flight skim toasts
 let debugFixedDt = null; // __apexDrop.setFixedDt(1 / 60): one fixed step per frame (slow-motion captures in tests)
 
 function frame(now) {
@@ -1194,7 +1296,7 @@ function frame(now) {
     particles.emitContinuous(game, rider.root.position, rawDt);
     particles.update(rawDt, camera, game);
     chaseCam.update(game, rider.root.position, rawDt, 'play');
-    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position);
+    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position, game.h);
     gfx.setApexIntensity(game.apexActiveT > 0 ? 1 : 0);
     hud.update(game, rawDt);
     updateTrickReadout(rawDt);
@@ -1214,7 +1316,7 @@ function frame(now) {
     world.update(game, rawDt);
     rider.update(game, rawDt);
     lobbyStage.update(rawDt, rider, camera, selectedVehicle);
-    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position);
+    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position, game.h);
     gfx.setApexIntensity(0);
     audio.update(game, rawDt, false);
   } else if (uiState === 'title') {
@@ -1231,7 +1333,7 @@ function frame(now) {
     rider.update(game, rawDt);
     particles.update(rawDt, camera, game);
     chaseCam.update(game, rider.root.position, rawDt, 'title');
-    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position);
+    gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position, game.h);
     gfx.setApexIntensity(0);
     audio.update(game, rawDt, false);
   } else {
@@ -1247,6 +1349,6 @@ function frame(now) {
 world.update(game, 0.016);
 rider.update(game, 0.016);
 chaseCam.update(game, rider.root.position, 0.016, 'title');
-gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position);
+gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position, game.h);
 
 requestAnimationFrame(frame);

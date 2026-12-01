@@ -59,14 +59,20 @@ registerMarkerSource({
   id: 'biomes',
   label: 'Biomes',
   color: '#ffffff',
-  collect({ s0, s1 }) {
+  collect({ s0, s1, terrain }) {
     const out = [];
-    const L = TRACK.biomeLength;
-    for (let k = Math.max(0, Math.floor(s0 / L)); k * L < s1; k++) {
-      const b = BIOMES[k % BIOMES.length];
-      const lap = Math.floor(k / BIOMES.length) + 1;
+    const lay = terrain.layout;
+    for (let k = 0; ; k++) {
+      const lapI = Math.floor(k / BIOMES.length);
+      const bi = k % BIOMES.length;
+      const a = lay.biomeStart(lapI, bi);
+      if (a >= s1) break;
+      const e = a + lay.biomeLen(lapI, bi);
+      if (e <= s0) continue;
+      const b = BIOMES[bi];
+      const lap = lapI + 1;
       out.push({
-        s: k * L, s1: (k + 1) * L, kind: 'biome', lane: 'biome', label: b.name, short: b.id.toUpperCase(),
+        s: a, s1: e, kind: 'biome', lane: 'biome', label: b.name, short: b.id.toUpperCase(),
         color: BIOME_COLORS[b.id], detail: `Lap ${lap} · ${b.subtitle}`, biomeId: b.id,
       });
     }
@@ -124,6 +130,10 @@ registerMarkerSource({
     for (const p of plans) {
       const r = p.rift;
       if (!r) continue;
+      if (r.flight) {
+        out.push({ id: `flight:${p.lap}`, s: r.s0, s1: r.s1, kind: 'rift', label: 'THE EDGE', short: 'EDGE', detail: 'Wingsuit flight: lip to touchdown' });
+        continue;
+      }
       out.push({ id: `rift:${p.lap}`, s: r.s0, s1: r.s1, kind: 'rift', label: 'THE RIFT', short: 'RIFT', detail: 'Wingsuit canyon: Exit to Out' });
       if (r.arch) out.push({ id: `arch:${p.lap}`, s: r.arch.s0, kind: 'arch', label: 'ICE ARCH', short: 'ARCH', detail: 'Natural ice bridge over the Narrows' });
     }
