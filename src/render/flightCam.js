@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { FLIGHT_DESIGN } from '../sim/flight.js';
 
 const DEG = Math.PI / 180;
+const HEAD_H = 2.2; // m: the top of the rider (helmet, hair) over their feet
+const HEAD_NDC = 0.76; // the head at least 12% below the top edge
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth = (e0, e1, v) => {
   const t = clamp((v - e0) / (e1 - e0), 0, 1);
@@ -17,7 +19,7 @@ export const FLIGHT_CAM = {
   lookBack: 6,
   lookUp: 7,
   maxPitchDeg: 77,
-  blendIn0: 0.3, // s after the lip the reveal starts
+  blendIn0: 0.1, // s after the lip the reveal starts (FEEL 2.2: no blank beat over the lip)
   outT: 0.6, // s after touchdown back on the ground camera
   turnRate: 45 * DEG, // rad/s
   revealTurnRate: 110 * DEG, // lip + 0.3 s to the apex
@@ -171,7 +173,11 @@ export class FlightCam {
     _tgt.copy(ground.position).addScaledVector(_fwd, dG).lerp(_tgtF, w);
     _pos.copy(ground.position).lerp(_eye, w);
     this._clearSurface(game, _pos);
-    if (w <= 1e-4) {
+    // Portrait reveal framing (FEEL 2.2 step 8): from the lip to the deploy the rider's head stays
+    // at least 12% below the top of the screen (the look never tips down past it)
+    let held = false;
+    if (fl && fl.phase !== 'wing' && this.outT < 0) held = this._holdHead(_pos, _tgt, riderPos, w <= 1e-4 ? ground.quaternion : null);
+    if (w <= 1e-4 && !held) {
       _qG.copy(ground.quaternion);
     } else {
       _m.lookAt(_pos, _tgt, _up);
@@ -199,6 +205,28 @@ export class FlightCam {
     // the look-down sees the valley 1.5 km below and the ranges beyond it
     if (this._baseFar) out.far = Math.max(this._baseFar, FLIGHT_CAM.far);
     out.updateProjectionMatrix();
+    return true;
+  }
+
+  /**
+   * Raise the look point `tgt` (seen from `pos`) so a point HEAD_H over the rider sits no higher
+   * than HEAD_NDC on screen. With `q` (a pose to keep) the look point is first taken from it.
+   * Returns true when it moved the look.
+   */
+  _holdHead(pos, tgt, rider, q) {
+    if (q) {
+      _fwd.set(0, 0, -1).applyQuaternion(q);
+      tgt.copy(pos).addScaledVector(_fwd, Math.max(1, pos.distanceTo(rider)));
+    }
+    const hx = rider.x - pos.x, hz = rider.z - pos.z;
+    const dh = Math.hypot(hx, hz);
+    const pHead = Math.atan2(pos.y - (rider.y + HEAD_H), Math.max(0.5, dh)); // down positive
+    const tx = tgt.x - pos.x, tz = tgt.z - pos.z;
+    const dt2 = Math.max(0.5, Math.hypot(tx, tz));
+    const pLook = Math.atan2(pos.y - tgt.y, dt2);
+    const lim = Math.atan(HEAD_NDC * Math.tan((this.fov * DEG) / 2)) * 0.97;
+    if (pLook - pHead <= lim) return false;
+    tgt.y = pos.y - Math.tan(pHead + lim) * dt2;
     return true;
   }
 

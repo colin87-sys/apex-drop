@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { TRACK } from '../sim/constants.js';
 import { flightSky } from './vista.js';
 import { FlightPickups } from './flightPickups.js';
-import { CANYON, FLIGHT_CAVE, FLIGHT_OVERHANG, flightCave, flightCorridor, flightLine, flightSchedule, flightSec } from '../sim/flight.js';
+import { CANYON, FLIGHT_DESIGN, FLIGHT_CAVE, FLIGHT_OVERHANG, flightCave, flightCorridor, flightLine, flightSchedule, flightSec } from '../sim/flight.js';
 
 const OVERLAP = 30; // the flight terrain runs this far under the ribbon at each end
 const BLEND = 60; // the ribbon hides from here before the lip to here after touchdown
@@ -22,6 +22,11 @@ const WING_U = [56, 64, 74, 86, 100, 118, 140, 166, 196, 232, 274, 322, 400, 520
 const VALLEY = 1500; // the valley floor runs on past touchdown (under the next biome's ribbon)
 const RANGE_U = 2300; // far ranges stand this far either side of the lane
 const SKY_FADE = 0.5; // per second (2 s fades)
+export const SKY_RISE = [0.3, 1.2]; // s after the lip: the rings sink while the rider rises
+// The run-in kicker (FEEL 2.2): built 36 m wide, the lip painted, masts every 8 m along it
+// Peaks behind the lip on the run-in: metres beyond it, and foot and crest over the lip top
+export const BACKDROP = { dist: 360, foot: -220, crest: 26, jag: 46, sink: 320 };
+export const KICKER = { half: 18, step: 0.5, band: 1.2, chevron: 5, chevronL: 3.2, chevronW: 5.5, masts: [8, 16, 24], mastH: 7 };
 
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (x) => { const k = clamp01(x); return k * k * (3 - 2 * k); };
@@ -108,21 +113,34 @@ if (fForest > 0.001) {
   float trees = smoothstep(0.35, 0.75, fn2(vFW.xz * 0.6));
   vec3 forest = mix(vec3(0.012, 0.03, 0.034), vec3(0.32, 0.4, 0.46), trees * 0.35);
   diffuseColor.rgb = mix(diffuseColor.rgb, forest, fForest * 0.9);
-}`);
+}
+// groomed snow (FEEL 2.2): corduroy along the direction of travel and soft drifts, so no stretch
+// of snow reads as one flat colour
+float snowK = (1.0 - fRock) * (1.0 - fForest);
+float cord = 0.5 + 0.5 * sin(vFW.x * 5.2 + fn2(vFW.xz * vec2(0.3, 0.02)) * 3.0);
+float blot = fn2(vFW.xz * vec2(0.09, 0.05)) * 0.5 + fn2(vFW.xz * vec2(0.025, 0.012) + 5.0) * 0.5;
+// grooming lanes a piste-basher wide (4 m), each a slightly different shade
+float lane = fn2(vec2(floor(vFW.x / 4.0), 3.0));
+diffuseColor.rgb *= 1.0 - snowK * (0.08 * cord + 0.16 * blot + 0.07 * lane);`);
   };
-  mat.customProgramCacheKey = () => 'flightRock2';
+  mat.customProgramCacheKey = () => 'flightRock3';
   return mat;
 }
 
 /**
- * Sky fade (T16): the camera-attached cloud sea and mountain rings fade out over the ridge (2 s,
- * done well before the lip) and back in after touchdown. Returns the new hide value (0..1).
+ * Sky fade (T16): the camera-attached cloud sea and mountain rings stand behind the lip on the
+ * run-in (FEEL 2.2 step 5: something blue above the lip, not white on white) and sink during the
+ * rise, from 0.3 s to 1.2 s after the lip at the float pace, before the look-down. They come back
+ * in over 2 s after touchdown. Returns the new hide value (0..1); it never falls mid-flight.
  */
 export function stepFlightSky(hide, s, r, dt) {
-  const inFlight = r && s >= r.biomeS0 + 40 && s <= r.s1;
-  const target = inFlight ? 1 : 0;
+  if (r && s >= r.s0 && s <= r.s1) {
+    const p = FLIGHT_DESIGN.floatPace;
+    const t = smooth((s - r.s0 - SKY_RISE[0] * p) / ((SKY_RISE[1] - SKY_RISE[0]) * p));
+    return dt > 0 ? Math.max(hide, t) : t;
+  }
   const k = Math.min(1, SKY_FADE * Math.max(0, dt));
-  let h = dt > 0 ? hide + Math.max(-k, Math.min(k, target - hide)) : target;
+  let h = dt > 0 ? hide + Math.max(-k, Math.min(k, -hide)) : 0;
   if (h < 1e-4) h = 0;
   return h;
 }
@@ -182,6 +200,13 @@ export class FlightScenery {
       this.hideRange = null;
     }
     flightSky.hide = stepFlightSky(flightSky.hide, s, r, dt);
+    const bd = this.span && this.span.backdrop;
+    if (bd) {
+      // sinks with the rings during the rise, and stays down for the rest of the flight
+      const h = s >= this.span.lip ? flightSky.hide : 0;
+      bd.position.y = -BACKDROP.sink * h;
+      bd.visible = h < 0.999 && s < this.span.touch;
+    }
   }
 
   clear() {
@@ -442,8 +467,7 @@ export class FlightScenery {
   }
 
   /**
-   * The kicker (full width, 30 m, lip 6 m up, its face dropping back to the snow beyond the lip)
-   * and the ICE GATE at the thread (two ice pillars outside the lane and a lintel high over it:
+   * The kicker (FEEL 2.2) and the ICE GATE at the thread (two ice pillars outside the lane and a lintel high over it:
    * a 66 m by 30 m opening, nothing solid inside the lane).
    */
   _buildLandmarks() {
@@ -453,66 +477,7 @@ export class FlightScenery {
     const out = [];
     const lipH = 6;
     const ramp = 30;
-    // kicker: rows along the ramp, columns across; top follows t^2 * lipH over the ground
-    {
-      const xs = [];
-      for (let i = 0; i <= 24; i++) xs.push(r.s0 - ramp + (ramp * i) / 24);
-      const us = [];
-      for (let j = 0; j <= 16; j++) us.push(-34 + (68 * j) / 16);
-      const pos = [], col = [], idx = [];
-      const snow = new THREE.Color('#f4f9ff');
-      const edge = new THREE.Color('#9fc7ea');
-      const put = (x, u, h, c) => {
-        const wp = terrain.toDeckWorld(x, u, h);
-        pos.push(wp.x, wp.y, wp.z);
-        col.push(c.r, c.g, c.b);
-      };
-      for (const x of xs) {
-        const t = (x - (r.s0 - ramp)) / ramp;
-        for (const u of us) put(x, u, t * t * lipH, Math.abs(u) > 31 ? edge : snow);
-      }
-      const W = us.length;
-      for (let i = 0; i < xs.length - 1; i++) {
-        for (let j = 0; j < W - 1; j++) {
-          const p = i * W + j;
-          idx.push(p, p + W, p + 1, p + 1, p + W, p + W + 1);
-        }
-      }
-      // the lip's front face: from the top edge down to well below the cliff top
-      const base = pos.length / 3;
-      for (const u of us) {
-        put(r.s0, u, lipH, edge);
-        put(r.s0 + 0.5, u, -14, edge);
-      }
-      for (let j = 0; j < W - 1; j++) {
-        const p = base + j * 2;
-        idx.push(p, p + 1, p + 2, p + 2, p + 1, p + 3);
-      }
-      // the side walls
-      for (const side of [0, W - 1]) {
-        const b2 = pos.length / 3;
-        for (const x of xs) {
-          const t = (x - (r.s0 - ramp)) / ramp;
-          put(x, us[side], t * t * lipH, edge);
-          put(x, us[side], -0.5, edge);
-        }
-        for (let i = 0; i < xs.length - 1; i++) {
-          const p = b2 + i * 2;
-          idx.push(p, p + 2, p + 1, p + 1, p + 2, p + 3);
-        }
-      }
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-      geo.setIndex(idx);
-      geo.computeVertexNormals();
-      geo.computeBoundingSphere();
-      if (!this.snowMat) this.snowMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, side: THREE.DoubleSide });
-      const m = new THREE.Mesh(geo, this.snowMat);
-      m.name = 'flightKicker';
-      m.matrixAutoUpdate = false;
-      out.push(m);
-    }
+    out.push(...this._buildKicker());
     // ICE GATE at the thread (the bullseye ring hangs in its middle); a lap whose thread is the
     // rock window has that instead (flightPickups builds it)
     if (!flightSchedule(r.flight.lap).some((p) => p.kind === 'bull' && p.hole)) {
@@ -552,6 +517,255 @@ export class FlightScenery {
     out.push(...this._buildRock());
     for (const m of out) this.group.add(m);
     return out;
+  }
+
+  /**
+   * The run-in kicker in the boss kickers' language (FEEL 2.2): a groomed ramp 36 m wide in the
+   * terrain's own snow (it takes the rider's shadow), dark timber walls with a glowing coping
+   * stripe, a painted lip band and chevrons every 5 m, masts with flags every 8 m along the lip and
+   * pennants down the run-in. Outside the walls the snow rises as shoulders to just under the lip
+   * line, so every rider still launches across the full lane (the sim is unchanged).
+   */
+  _buildKicker() {
+    const sp = this.span;
+    const terrain = sp.terrain;
+    const r = sp.r;
+    const D = KICKER;
+    const lipH = FLIGHT_DESIGN.lipH;
+    const ramp = FLIGHT_DESIGN.ramp;
+    const x0 = r.s0 - ramp;
+    const lift = (x) => { const t = clamp01((x - x0) / ramp); return t * t * lipH; };
+    const out = [];
+    const mats = this._kickerMats();
+    // one surface mesh: rows along the ramp, columns across (deck, step, shoulder, fall-off)
+    const surface = (us, hAt, colAt) => {
+      const xs = [];
+      for (let i = 0; i <= 30; i++) xs.push(x0 + (ramp * i) / 30);
+      const W = us.length;
+      const pos = [], col = [], uv = [], idx = [], st = [], lat = [];
+      const c = new THREE.Color();
+      for (const x of xs) {
+        for (const u of us) {
+          const wp = terrain.toDeckWorld(x, u, hAt(x, u));
+          pos.push(wp.x, wp.y, wp.z);
+          colAt(x, u, c);
+          col.push(c.r, c.g, c.b);
+          // the ribbon's texture scale, laid along the ramp
+          uv.push((u + 44) / 28, (x - x0 + lift(x)) / 42);
+          st.push(0);
+          lat.push(0);
+        }
+      }
+      for (let i = 0; i < xs.length - 1; i++) {
+        for (let j = 0; j < W - 1; j++) {
+          const p = i * W + j;
+          idx.push(p, p + 1, p + W + 1, p, p + W + 1, p + W);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geo.setAttribute('steep', new THREE.Float32BufferAttribute(st, 1));
+      geo.setAttribute('lat', new THREE.Float32BufferAttribute(lat, 1));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, this.mat);
+      m.receiveShadow = true;
+      m.matrixAutoUpdate = false;
+      return m;
+    };
+    const snow = new THREE.Color('#eef6ff');
+    const groom = new THREE.Color('#d9e8f7');
+    const shoulderC = new THREE.Color('#c9dbee');
+    const shoulderDark = new THREE.Color('#a9c0da');
+    // the deck: groomed snow, faint corduroy lines along the ramp (vertex colour every column)
+    const deckU = [];
+    for (let j = 0; j <= 24; j++) deckU.push(-D.half + (2 * D.half * j) / 24);
+    const deck = surface(deckU, (x) => lift(x), (x, u, c) => c.copy((Math.round((u + D.half) / (D.half / 12)) % 2) ? snow : groom));
+    deck.name = 'flightKicker';
+    out.push(deck);
+    // shoulders: rough snow from the wall out past the lane, just under the lip line, then
+    // falling away to the slope (bluer and darker, so the ramp stands out between them)
+    for (const side of [-1, 1]) {
+      const us = [];
+      for (const v of [D.half, D.half + 0.3, D.half + 4, D.half + 9, D.half + 14, FLIGHT_DESIGN.laneHalf + 4, FLIGHT_DESIGN.laneHalf + 10, FLIGHT_DESIGN.laneHalf + 18]) us.push(side * v);
+      if (side < 0) us.reverse();
+      const sh = surface(us, (x, u) => {
+        const au = Math.abs(u);
+        const top = lift(x) - D.step * clamp01((x - x0) / ramp) ** 2;
+        if (au <= D.half + 0.3) return top; // the foot of the wall's visible step
+        const fall = clamp01((au - (FLIGHT_DESIGN.laneHalf + 4)) / 14);
+        const wob = 0.35 * Math.sin(x * 0.37 + au * 0.8) * clamp01((au - D.half - 1) / 4);
+        return top * (1 - smooth(fall)) + wob - 0.6 * fall;
+      }, (x, u, c) => {
+        const n = vnoise(x * 0.25, u * 0.3);
+        return c.copy(shoulderC).lerp(shoulderDark, 0.25 + 0.6 * n);
+      });
+      sh.name = 'flightKickerShoulder';
+      out.push(sh);
+    }
+    const g = new THREE.Group();
+    g.name = 'flightKickerDress';
+    const strip = (pts0, pts1, mat) => {
+      const pos = [], idx = [];
+      for (let i = 0; i < pts0.length; i++) { pos.push(pts0[i].x, pts0[i].y, pts0[i].z, pts1[i].x, pts1[i].y, pts1[i].z); }
+      for (let i = 0; i < pts0.length - 1; i++) { const p = i * 2; idx.push(p, p + 2, p + 1, p + 1, p + 2, p + 3); }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, mat);
+      m.receiveShadow = true;
+      g.add(m);
+      return m;
+    };
+    const N = 30;
+    const along = (fn) => { const a = []; for (let i = 0; i <= N; i++) a.push(fn(x0 + (ramp * i) / N)); return a; };
+    const W = (x, u, h) => terrain.toDeckWorld(x, u, h);
+    // timber walls from the deck edge down under the shoulder, a glowing coping along the top
+    for (const side of [-1, 1]) {
+      const u = side * D.half;
+      strip(along((x) => W(x, u, lift(x))), along((x) => W(x, u, lift(x) - D.step - 1.2)), mats.timber);
+      strip(along((x) => W(x, u, lift(x) + 0.02)), along((x) => W(x, u + side * 0.35, lift(x) + 0.02)), mats.coping);
+      strip(along((x) => W(x, u + side * 0.01, lift(x) + 0.01)), along((x) => W(x, u + side * 0.01, lift(x) - 0.28)), mats.coping);
+    }
+    // the painted lip: a 1.2 m band across the top edge, laid on the snow
+    const lipBand = (xa, xb, ua, ub, mat, hOff = 0.03) => {
+      const xs = [xa, (xa + xb) / 2, xb];
+      const p0 = xs.map((x) => W(x, ua, lift(x) + hOff));
+      const p1 = xs.map((x) => W(x, ub, lift(x) + hOff));
+      return strip(p0, p1, mat);
+    };
+    // (gold: bright against the dark peaks behind it, the boss finale's colour)
+    lipBand(r.s0 - D.band, r.s0, D.half, -D.half, mats.lipPaint);
+    // the lip's front face, dark timber, from the edge down past the cliff top
+    strip(deckU.map((u) => W(r.s0, u, lipH)), deckU.map((u) => W(r.s0 + 0.6, u, -14)), mats.timber);
+    // chevrons every 5 m up the ramp, pointing at the lip
+    for (let x = r.s0 - D.chevron; x > x0 + 2; x -= D.chevron) {
+      for (const side of [-1, 1]) {
+        // one arm: from the centre line back and out
+        const p0 = [], p1 = [];
+        for (let k = 0; k <= 4; k++) {
+          const f = k / 4;
+          const u = side * (0.6 + f * D.chevronW);
+          const xa = x - f * D.chevronL;
+          p0.push(W(xa, u, lift(xa) + 0.04));
+          p1.push(W(xa - 0.9, u, lift(xa - 0.9) + 0.04));
+        }
+        strip(side > 0 ? p0 : p1, side > 0 ? p1 : p0, mats.chevron);
+      }
+    }
+    // masts every 8 m along the lip, standing on its front edge, flags on top
+    for (const mu of D.masts) {
+      for (const side of [-1, 1]) {
+        const u = side * mu;
+        const base = W(r.s0 + 0.35, u, lipH - 1.5);
+        const top = W(r.s0 + 0.35, u, lipH + D.mastH);
+        const pole = new THREE.Mesh(this._mastGeo || (this._mastGeo = new THREE.CylinderGeometry(0.09, 0.12, 1, 8)), mats.steel);
+        pole.position.set(base.x, (base.y + top.y) / 2, base.z);
+        pole.scale.y = top.y - base.y;
+        pole.castShadow = true;
+        pole.name = 'flightLipMast';
+        pole.userData.u = u;
+        g.add(pole);
+        const flag = new THREE.Mesh(this._flagGeo || (this._flagGeo = new THREE.PlaneGeometry(2.4, 1.5)), mu === 8 ? mats.flagGold : mats.flag);
+        flag.position.set(top.x + side * 1.25, top.y - 0.85, top.z);
+        g.add(flag);
+        // a coping-coloured foot where the mast meets the lip
+        const foot = new THREE.Mesh(this._footGeo || (this._footGeo = new THREE.BoxGeometry(0.5, 0.5, 0.5)), mats.coping);
+        foot.position.set(base.x, W(r.s0, u, lipH).y + 0.1, base.z - 0.1);
+        g.add(foot);
+      }
+    }
+    // pennants down both sides of the run-in, outside the shoulders
+    for (let x = r.s0 - 10; x >= r.s0 - 70; x -= 10) {
+      for (const side of [-1, 1]) {
+        const u = side * (FLIGHT_DESIGN.laneHalf + 2);
+        const h0 = x > x0 ? lift(x) - D.step : 0;
+        const b0 = W(x, u, h0 - 0.5);
+        const pole = new THREE.Mesh(this._mastGeo, mats.steel);
+        pole.position.set(b0.x, b0.y + 2.1, b0.z);
+        pole.scale.y = 4.2;
+        g.add(pole);
+        const flag = new THREE.Mesh(this._penGeo || (this._penGeo = new THREE.PlaneGeometry(1.6, 1.0)), (Math.round(x / 10) % 2) ? mats.flag : mats.flagGold);
+        flag.position.set(b0.x + side * 0.85, b0.y + 3.6, b0.z);
+        g.add(flag);
+      }
+    }
+    g.traverse((o) => { o.matrixAutoUpdate = true; });
+    out.push(g);
+    out.push(this._buildLipBackdrop());
+    return out;
+  }
+
+  /**
+   * Dark blue peaks standing 3 to 8 degrees over the lip line from the run-in (FEEL 2.2 step 5):
+   * a strip 520 m beyond the lip, so the lip has something to stand against. They sink away with
+   * the sky's rings during the rise (update()), long before the look-down could see under them.
+   */
+  _buildLipBackdrop() {
+    const sp = this.span;
+    const terrain = sp.terrain;
+    const r = sp.r;
+    const lip = terrain.toDeckWorld(r.s0, 0, FLIGHT_DESIGN.lipH);
+    const pos = [], col = [], idx = [];
+    const rock = new THREE.Color('#34568f');
+    const rock2 = new THREE.Color('#4769a3');
+    const snowC = new THREE.Color('#dbe8f7');
+    const c = new THREE.Color();
+    const rows = 5;
+    const cols = [];
+    for (let u = -1000; u <= 1000; u += 18) cols.push(u);
+    for (const u of cols) {
+      // a saw of peaks over a floor that never dips under the lip line from the run-in
+      const ph = u / 150 + 0.6 * vnoise(u * 0.01, 2.0);
+      const peak = Math.pow(1 - Math.abs(2 * fract(ph) - 1), 1.6);
+      const crest = BACKDROP.crest + BACKDROP.jag * peak * (0.6 + 0.8 * vnoise(Math.floor(ph) * 3.1, 1.3)) + 4 * vnoise(u * 0.08, 4.1);
+      const x = r.s0 + BACKDROP.dist + 0.08 * Math.abs(u);
+      for (let k = 0; k < rows; k++) {
+        const t = k / (rows - 1); // 0 foot, 1 crest
+        const y = lip.y + BACKDROP.foot + (crest - BACKDROP.foot) * t;
+        pos.push(lip.x + u, y, -x);
+        c.copy(rock).lerp(rock2, vnoise(u * 0.03, k * 1.9));
+        if (k === rows - 1) c.lerp(snowC, 0.25 + 0.5 * peak);
+        col.push(c.r, c.g, c.b);
+      }
+    }
+    for (let a = 0; a < cols.length - 1; a++) {
+      for (let k = 0; k < rows - 1; k++) {
+        const p = a * rows + k;
+        idx.push(p, p + rows, p + 1, p + 1, p + rows, p + rows + 1);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeBoundingSphere();
+    if (!this.backdropMat) this.backdropMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide });
+    const m = new THREE.Mesh(geo, this.backdropMat);
+    m.name = 'flightLipBackdrop';
+    m.renderOrder = -1;
+    sp.backdrop = m;
+    return m;
+  }
+
+  _kickerMats() {
+    if (this._kMats) return this._kMats;
+    const std = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, ...extra });
+    // (the boss kickers' palette: bossScenery.js mats.skirt, coping, flag, gold, steel)
+    this._kMats = {
+      timber: std(0x2a2622, { side: THREE.DoubleSide, roughness: 0.85 }),
+      coping: std(0xff3b8d, { emissive: 0xa0154f, emissiveIntensity: 0.7, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      chevron: std(0xff3b8d, { emissive: 0x7a1040, emissiveIntensity: 0.45, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      flag: std(0xff3b8d, { side: THREE.DoubleSide }),
+      lipPaint: std(0xffd000, { emissive: 0x8a6a00, emissiveIntensity: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      flagGold: std(0xffd000, { emissive: 0x7a5a00, emissiveIntensity: 0.4, side: THREE.DoubleSide }),
+      steel: std(0x5c6670, { metalness: 0.6 }),
+    };
+    return this._kMats;
   }
 
   /**

@@ -624,9 +624,13 @@ export class ParticleSystem {
       const isIce = surface === 'ice';
       const carve = game.carveIntensity || 0;
       const speedMul = Math.min(1.4, Math.max(0.7, game.speed / 42));
-      const count = isDirt
+      // On the flight kicker the powder stays behind and below the board, thinning as the ramp
+      // climbs, so the rider's legs stay crisp against the snow (FEEL 2.2 step 7)
+      const kr = game.terrain.flight && game.terrain.inFlightSpan && game.terrain.inFlightSpan(game.s) ? game.terrain.flightAt(game.s) : null;
+      const kick = kr && game.s < kr.s0 ? Math.min(1, Math.max(0, (game.s - (kr.s0 - 30)) / 30)) : 0;
+      const count = Math.round((isDirt
         ? (carve > 0.25 ? 8 : 5)
-        : (carve > 0.25 ? 7 : 4);
+        : (carve > 0.25 ? 7 : 4)) * (1 - 0.6 * kick));
 
       for (let i = 0; i < count; i++) {
         // Rich sunlit golden-terracotta clouds in Red Rock Canyon, billowing snow roost on alpine slopes
@@ -650,13 +654,13 @@ export class ParticleSystem {
         this.spawn({
           kind: 'puff',
           x: riderPos.x + spreadX,
-          y: riderPos.y + 0.22 + Math.random() * (isDirt ? 0.55 : 0.35),
-          z: riderPos.z + 0.55 + Math.random() * 1.1,
+          y: riderPos.y + (0.22 + Math.random() * (isDirt ? 0.55 : 0.35)) * (1 - 0.8 * kick),
+          z: riderPos.z + 0.55 + Math.random() * 1.1 + kick * 1.2,
           vx: -game.steerSmooth * (isDirt ? 6.8 : 7.5) + (Math.random() - 0.5) * (isDirt ? 4.8 : 3.8),
-          vy: (isDirt ? 2.4 : 2.6) + Math.random() * (isDirt ? 3.2 : 2.8) + carve * 3.0,
-          vz: (1.6 + Math.random() * 2.4) * speedMul,
+          vy: ((isDirt ? 2.4 : 2.6) + Math.random() * (isDirt ? 3.2 : 2.8) + carve * 3.0) * (1 - 0.85 * kick),
+          vz: (1.6 + Math.random() * 2.4) * speedMul * (1 + kick),
           color: sprayColor,
-          size: puffSize,
+          size: puffSize * (1 - 0.55 * kick),
           life: isDirt ? 0.85 + Math.random() * 0.3 : 0.65 + Math.random() * 0.25,
           gravity: isDirt ? 2.2 : 5.2,
           spin: (Math.random() - 0.5) * 3.0,

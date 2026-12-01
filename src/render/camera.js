@@ -1,6 +1,26 @@
 // APEX DROP — Dynamic High-Octane Chase Camera (Heroic Framing, Big-Air Dutch-Tilt, Crest Clearance & Title Vista)
 import { bossKick, bossPerch, bossPerchDeck, bossPerchX } from '../sim/boss.js';
 import { FlightCam } from './flightCam.js';
+import { FLIGHT_DESIGN } from '../sim/flight.js';
+
+/** Flight run-in framing (FEEL 2.2 step 6): the lip line this far down the screen (0 top, 1 bottom). */
+export const FLIGHT_RUNIN = { from: 60, ease: 15, lipAt: 0.4 };
+const _lipP = { x: 0, y: 0, z: 0 };
+const _runLip = { k: 0, p: _lipP };
+
+/** On the ground within 60 m of a flight lip: { k (0..1 ease in), p (the lip's top edge in front of the rider) }. */
+export function flightRunInLip(game) {
+  if (!game.terrain.flight || game.mode !== 'ground' || game.fl) return null;
+  const r = game.terrain.flightAt(game.s);
+  if (!r) return null;
+  const d = r.s0 - game.s;
+  if (d <= 0 || d > FLIGHT_RUNIN.from) return null;
+  const q = Math.min(1, (FLIGHT_RUNIN.from - d) / FLIGHT_RUNIN.ease);
+  _runLip.k = q * q * (3 - 2 * q);
+  const wp = game.terrain.toDeckWorld(r.s0, game.u, FLIGHT_DESIGN.lipH);
+  _lipP.x = wp.x; _lipP.y = wp.y; _lipP.z = wp.z;
+  return _runLip;
+}
 
 /** Lowest camera y over a perch deck d at lip-relative x (its top plus `clear`), or -Infinity off it. */
 export function perchCamFloor(d, x, clear = 2.5) {
@@ -42,6 +62,7 @@ export class ChaseCamera {
     // Boss jumps (plans/boss-jumps): windup reveal and the wide side shot in the air
     this.bossBlend = 0;
     this.bossReveal = 0;
+    this.flightRunIn = 0;
     // flight (plans/flight-paths): its own camera from the lip to 0.6 s after touchdown
     this.flightCam = new FlightCam();
     this._groundPose = { position: null, quaternion: null, fov: 64 };
@@ -64,6 +85,7 @@ export class ChaseCamera {
     this.flareKick = 0;
     this.bossBlend = 0;
     this.bossReveal = 0;
+    this.flightRunIn = 0;
     this.flightCam.reset();
     this.update(game, riderPos, 1 / 60, 'play');
   }
@@ -231,6 +253,12 @@ export class ChaseCamera {
     targetBack -= this.perchLift * 2;
     targetLookUp -= this.perchLift * 8;
 
+    // Flight run-in (FEEL 2.2 step 6): from 60 m out the camera rises 1.2 m and frames the lip
+    // 40 to 45% down the screen with sky above it. It never looks over the lip (no early reveal).
+    const runLip = flightRunInLip(game);
+    this.flightRunIn += ((runLip ? runLip.k : 0) - this.flightRunIn) * Math.min(1, dt * 4);
+    targetUp += this.flightRunIn * 1.2;
+
     // Track tangent smoothly swings camera around sweeping mountain bends!
     const xSlope = game.terrain.centerXSlope(game.s);
     const targetOffX = -xSlope * targetBack * 0.62 + lateralLead;
@@ -322,6 +350,14 @@ export class ChaseCamera {
       const lineY = ba.boss.approachGrade * lookAhead * 0.5 - (this.bossSteep ? 3.5 : 12);
       targetLookY += (lineY - targetLookY) * w;
     }
+    if (runLip && this.flightRunIn > 1e-3) {
+      // the look point that puts the lip line FLIGHT_RUNIN.lipAt down the screen
+      const L = runLip.p;
+      const toLip = Math.atan2(L.y - fy, Math.max(1, fz - L.z));
+      const above = Math.atan((1 - 2 * FLIGHT_RUNIN.lipAt) * Math.tan((this.camera.fov * Math.PI) / 360));
+      const want = fy + Math.tan(toLip - above) * (fz - (riderPos.z - lookAhead)) - riderPos.y;
+      targetLookY += (want - targetLookY) * this.flightRunIn;
+    }
     this.lookOffX += (targetLookX - this.lookOffX) * Math.min(1, dt * 10);
     this.lookOffY += (targetLookY - this.lookOffY) * Math.min(1, dt * (isWingAir ? 3 : 8.5));
 
@@ -376,7 +412,8 @@ export class ChaseCamera {
       const own = this.flightCam.step(dt, game, riderPos, gp, this.camera.aspect || 16 / 9, this.camera);
       // impact shake on top of the flight camera (a canyon wall scrape)
       if (own && this.shake > 0) {
-        const m = this.shake * this.shake * 0.45;
+        // (a few centimetres of position only: it must never turn the view, FEEL 3.2)
+        const m = this.shake * this.shake * 0.06;
         this.camera.position.x += Math.sin(this.shakePhase) * m;
         this.camera.position.y += Math.cos(this.shakePhase * 1.27) * m;
       }

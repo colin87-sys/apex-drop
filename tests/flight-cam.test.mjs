@@ -8,7 +8,7 @@ import { FLIGHT_CAM } from '../src/render/flightCam.js';
 import { ApexGame } from '../src/sim/game.js';
 import { TICK } from '../src/sim/constants.js';
 import { PILOTS, DEFAULT_FLAGS } from './lib/flight-pilots.mjs';
-import { flightCorridor } from '../src/sim/flight.js';
+import { FLIGHT_DESIGN, flightCorridor } from '../src/sim/flight.js';
 
 const DEG = Math.PI / 180;
 const ASPECTS = [844 / 390, 390 / 844];
@@ -65,6 +65,9 @@ function flyCam({ aspect, pilot, flags = DEFAULT_FLAGS, wobble = 0, seed = 1337 
     if (deployT === null && g.fl && g.fl.phase === 'wing') deployT = g.time;
     // the rider and the canyon's centre 1.0 s ahead, on screen (-1 left edge, 1 right edge)
     const riderSx = pv.copy(rider).project(cam).x;
+    const headNdc = pv.set(rider.x, rider.y + 1.8, rider.z).project(cam).y;
+    const lipW = g.terrain.toDeckWorld(rift.s0, g.u, FLIGHT_DESIGN.lipH);
+    const lipNdc = pv.set(lipW.x, lipW.y, lipW.z).project(cam).y;
     let aheadSx = 0;
     if (g.fl) {
       const sA = g.s + g.speed * 1.0, lineA = g.terrain.riftLine(sA);
@@ -74,7 +77,7 @@ function flyCam({ aspect, pilot, flags = DEFAULT_FLAGS, wobble = 0, seed = 1337 
     }
     out.push({
       heading: Math.atan2(-fwd.x, -fwd.z) / DEG, camRoll: Math.asin(Math.max(-1, Math.min(1, right.y))) / DEG,
-      riderSx, aheadSx, deployT,
+      riderSx, aheadSx, deployT, headNdc, lipNdc, mode: g.mode,
       t: g.time, s: g.s, lip: rift.s0, fl: g.fl, phase: g.fl ? g.fl.phase : null, apexS: g.fl ? g.fl.apexS : null,
       active: cc.flightCam.active, w: cc.flightCam.lastW, flT: cc.flightCam.t,
       pos: cam.position.clone(), q: cam.quaternion.clone(), fwd: fwd.clone(), fov: cam.fov, aspect,
@@ -154,5 +157,32 @@ test('T12 wobble: the rider height wobbling 0.4 m at 2 Hz barely moves the view'
     }
     assert.ok(dMax < 0.1, `distance ripple ${dMax.toFixed(3)} m`);
     assert.ok(angMax < 0.5, `view ripple ${angMax.toFixed(3)} deg`);
+  }
+});
+
+test('T12 run-in and reveal (FEEL 2.3): the lip framed with sky above, never looked over; head on screen in the look-down', () => {
+  for (const aspect of ASPECTS) {
+    for (const name of ['HANDS_OFF', 'SLOPPY']) {
+      const tag = `${name} aspect ${aspect.toFixed(2)}`;
+      const { out } = flyCam({ aspect, pilot: PILOT_SET[name]() });
+      let framed = 0;
+      for (const b of out) {
+        const d = b.lip - b.s;
+        if (!b.fl && b.mode === 'ground' && d > 0 && d <= 60) {
+          // the centre of the view lands on the kicker (the lip line is at or above the centre)
+          assert.ok(b.lipNdc >= -0.03, `${tag}: looked over the lip at ${d.toFixed(1)} m (lip at ndc ${b.lipNdc.toFixed(2)})`);
+          if (d >= 8 && d <= 40) {
+            // 40 to 45% down the screen, give or take the ease (ndc 0.1 to 0.2)
+            assert.ok(b.lipNdc >= 0.06 && b.lipNdc <= 0.24, `${tag}: lip at ndc ${b.lipNdc.toFixed(2)} at ${d.toFixed(1)} m`);
+            framed++;
+          }
+        }
+        // the look-down, portrait: the rider's head stays 12% or more below the top edge
+        if (aspect < 1 && b.fl && b.phase !== 'wing') {
+          assert.ok(b.headNdc <= 0.76 + 1e-3, `${tag}: head at ndc ${b.headNdc.toFixed(2)} at lip + ${(-d).toFixed(1)}`);
+        }
+      }
+      if (name === 'HANDS_OFF') assert.ok(framed > 20, `${tag}: run-in frames checked (${framed})`);
+    }
   }
 });
