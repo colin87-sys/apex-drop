@@ -4,6 +4,7 @@
 // first 1.2 s and back out over 0.6 s after touchdown; turn rate and view width are rate-limited.
 import * as THREE from 'three';
 import { FLIGHT_DESIGN } from '../sim/flight.js';
+import { RUSH_FX, rushBack, rushFov, rushUp } from './rush.js';
 
 const DEG = Math.PI / 180;
 const HEAD_H = 2.2; // m: the top of the rider (helmet, hair) over their feet
@@ -24,6 +25,7 @@ export const FLIGHT_CAM = {
   turnRate: 45 * DEG, // rad/s
   revealTurnRate: 110 * DEG, // lip + 0.3 s to the apex
   fovRate: 6, // degrees per second
+  rushFovRate: 16, // the rush term's own rate (FEEL 4.2 A)
   fovCap: 86,
   hfovCap: 128,
   clear: 1.5, // m off the surface, square to it
@@ -54,6 +56,9 @@ export class FlightCam {
     this.up = 2.2;
     this.pitch = 0; // rad, down positive
     this.fov = 68;
+    this.fovR = 0; // the rush part of the view width
+    this.fovOut = 68;
+    this.rush = 0;
     this.roll = 0; // always 0: the flight camera never rolls (FEEL 3.2)
     this.quat = new THREE.Quaternion();
     this.pos = new THREE.Vector3();
@@ -77,6 +82,7 @@ export class FlightCam {
       this.active = true;
       this.pitch = pitchOf(ground.quaternion);
       this.fov = ground.prevFov ?? ground.fov;
+      this.fovOut = this.fov;
       this.quat.copy(ground.prevQ || ground.quaternion);
       this.pos.copy(ground.position);
       this.slope = this._worldSlope(game, fl);
@@ -114,6 +120,10 @@ export class FlightCam {
     let back, up, fovBase;
     const look = FLIGHT_CAM.lookDownDeg * DEG;
     let pitchT;
+    // after the deploy the camera's distance and the view width read RUSH (FEEL 4.2 A), not the section
+    if (fl && typeof fl.rush === 'number') this.rush = fl.rush;
+    const rush = this.rush || 0;
+    const rb = rushBack(rush), ru = rushUp(rush);
     if (s < F.joinS) {
       // lip to apex: ease to the look-down framing; hold it to the deploy; then the dive
       // (PLAN 7 says 3.2 back, 4.5 up: in the real game a standing rider that close fills the
@@ -121,29 +131,15 @@ export class FlightCam {
       const port = aspect < 1 ? 1.35 : 1;
       const lb = 6.5 + (FLIGHT_CAM.lookBack * port - 6.5) * apexK;
       const lu = 2.2 + (FLIGHT_CAM.lookUp * port - 2.2) * apexK;
-      back = lb + (6.5 - lb) * this.deployK;
-      up = lu + (2.2 - lu) * this.deployK;
-      fovBase = 68 + 4 * this.deployK;
+      back = lb + (rb - lb) * this.deployK;
+      up = lu + (ru - lu) * this.deployK;
       pitchT = look + (Math.max(look, pathDown) - look) * this.deployK;
-    } else if (s < F.pullS) {
-      const j = smooth(F.joinS, F.joinS + 60, s);
-      back = 6.5 + 0.3 * j;
-      up = 2.2 + 0.2 * j;
-      fovBase = 72;
-      pitchT = pathDown;
-    } else if (s < F.slipS) {
-      const p = smooth(F.pullS, F.slipS, s);
-      back = 6.8;
-      up = 2.4 - 0.2 * smooth(F.pullS, F.pullS + 60, s);
-      fovBase = 72 - 2 * p;
-      pitchT = pathDown;
     } else {
-      const p = smooth(F.slipS, F.slipS + 80, s);
-      back = 6.8 + 0.4 * p;
-      up = 2.2 - 0.2 * p;
-      fovBase = 70;
+      back = rb;
+      up = ru;
       pitchT = pathDown;
     }
+    fovBase = 68 + (RUSH_FX.fov[0] - 68) * this.deployK;
     const bk = Math.min(1, dt * 3);
     this.back += (back - this.back) * bk;
     this.up += (up - this.up) * bk;
@@ -191,17 +187,23 @@ export class FlightCam {
     else this.quat.copy(_qG);
     this.pos.copy(_pos);
 
-    // View width: section base + boost/APEX, capped (86 vertical, 128 horizontal), max 6 deg/s
+    // View width: a base (68 in the float, RUSH_FX.fov[0] after the deploy) + boost/APEX at most
+    // 6 deg/s, plus the rush term (up to 22 more) at most 16 deg/s; capped 86 vertical, 128 horizontal
     let fovT = fovBase + (game.boosting ? 2 : 0) + (game.apexActiveT > 0 ? 1 : 0);
     const hCap = (2 * Math.atan(Math.tan((FLIGHT_CAM.hfovCap * DEG) / 2) / Math.max(0.1, aspect))) / DEG;
-    fovT = Math.min(fovT, FLIGHT_CAM.fovCap, hCap);
+    const cap = Math.min(FLIGHT_CAM.fovCap, hCap);
+    fovT = Math.min(fovT, cap);
     fovT = ground.fov + (fovT - ground.fov) * w;
     const df = FLIGHT_CAM.fovRate * dt;
     this.fov += clamp(fovT - this.fov, -df, df);
+    const frT = (rushFov(rush) - RUSH_FX.fov[0]) * this.deployK * w;
+    const dr = FLIGHT_CAM.rushFovRate * dt;
+    this.fovR += clamp(frT - this.fovR, -dr, dr);
+    this.fovOut = Math.min(cap, this.fov + this.fovR);
 
     out.position.copy(this.pos);
     out.quaternion.copy(this.quat);
-    out.fov = this.fov;
+    out.fov = this.fovOut;
     // the look-down sees the valley 1.5 km below and the ranges beyond it
     if (this._baseFar) out.far = Math.max(this._baseFar, FLIGHT_CAM.far);
     out.updateProjectionMatrix();
@@ -224,7 +226,7 @@ export class FlightCam {
     const tx = tgt.x - pos.x, tz = tgt.z - pos.z;
     const dt2 = Math.max(0.5, Math.hypot(tx, tz));
     const pLook = Math.atan2(pos.y - tgt.y, dt2);
-    const lim = Math.atan(HEAD_NDC * Math.tan((this.fov * DEG) / 2)) * 0.97;
+    const lim = Math.atan(HEAD_NDC * Math.tan((this.fovOut * DEG) / 2)) * 0.97;
     if (pLook - pHead <= lim) return false;
     tgt.y = pos.y - Math.tan(pHead + lim) * dt2;
     return true;

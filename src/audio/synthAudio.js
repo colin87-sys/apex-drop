@@ -1,5 +1,7 @@
 // APEX DROP — Zero-Asset Procedural Web Audio Synth & Adaptive High-Octane Music Engine
 
+import { rushOf, rushWind } from '../render/rush.js';
+
 export class SynthAudio {
   constructor() {
     this.ctx = null;
@@ -177,6 +179,13 @@ export class SynthAudio {
             flareAmt * 680 +
             (proxActive ? 220 + proxHeat * 65 : 0);
           targetQ = 1.05 - diveAmt * 0.25 + flareAmt * 0.55 + (proxActive ? 0.35 : 0);
+          // flight: loudness and pitch read RUSH, not the forward pace (FEEL 4.2 A)
+          const rush = rushOf(game);
+          if (rush !== null) {
+            const w = rushWind(rush);
+            targetGain = Math.min(0.36, w.gain + diveAmt * 0.04 + (proxActive ? 0.04 : 0));
+            surfaceFreq = w.hz - diveAmt * 300 + flareAmt * 400;
+          }
         } else {
           const isDirt = game.getBiomeInfo().biome.surface === 'dirt';
           const v2 = game.handling === 2;
@@ -206,6 +215,12 @@ export class SynthAudio {
             else if (game.vehicle === 'board') surfaceFreq -= 260;
           }
           targetQ = manualing ? (isBike ? 1.85 : 2.65) : v2 && game.vehicle === 'ski' && game.mode === 'ground' ? 1.9 : 1.2;
+          // flight float (your own gear in the air): the wind reads RUSH too
+          if (game.fl && rushOf(game) !== null) {
+            const w = rushWind(rushOf(game));
+            targetGain = w.gain;
+            surfaceFreq = w.hz;
+          }
 
           // v2 MTB freewheel ratchet: soft ticks that speed up with speed while rolling
           if (v2 && isBike && game.mode === 'ground' && !game.boosting) {

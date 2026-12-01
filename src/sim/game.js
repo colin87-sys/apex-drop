@@ -29,7 +29,7 @@ import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
-import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, FLIGHT_SPIRE, FLIGHT_STREAM, FLIGHT_RACE, FLIGHT_CLOSE, FLIGHT_BALLOON, FLIGHT_WINDOW, FLIGHT_OVERHANG, FLIGHT_CAVE, FLIGHT_FEVER, flightCave, balloonU, streamDu, windowFunnel, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
+import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, FLIGHT_SPIRE, FLIGHT_STREAM, FLIGHT_RACE, FLIGHT_CLOSE, FLIGHT_BALLOON, FLIGHT_WINDOW, FLIGHT_OVERHANG, FLIGHT_CAVE, FLIGHT_FEVER, flightCave, balloonU, streamDu, windowFunnel, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset, stepRush } from './flight.js';
 import { BIOME_DESIGN, LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
@@ -1726,6 +1726,7 @@ export class ApexGame {
       fl.mom = Math.max(M.min, Math.min(M.max, m));
       if (fl.hitT != null) fl.hitT += dt;
     }
+    stepRush(fl, this.s, dt); // FEEL 4.2 A: the one number the speed effects read
 
     // Pickups and flow (from the deploy)
     if (fl.phase === 'wing') {

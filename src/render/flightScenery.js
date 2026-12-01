@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { TRACK } from '../sim/constants.js';
 import { flightSky } from './vista.js';
 import { FlightPickups } from './flightPickups.js';
-import { CANYON, FLIGHT_DESIGN, FLIGHT_CAVE, FLIGHT_OVERHANG, flightCave, flightCorridor, flightLine, flightSchedule, flightSec } from '../sim/flight.js';
+import { CANYON, FLIGHT_DESIGN, FLIGHT_CAVE, FLIGHT_OVERHANG, flightCave, flightCorridor, flightLine, groundBandPhase, flightSchedule, flightSec } from '../sim/flight.js';
 
 const OVERLAP = 30; // the flight terrain runs this far under the ribbon at each end
 const BLEND = 60; // the ribbon hides from here before the lip to here after touchdown
@@ -66,12 +66,13 @@ function flightRockMaterial(world) {
   });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float steep;\nattribute float lat;\nvarying float vSteep;\nvarying float vLat;\nvarying vec3 vFW;')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSteep = steep;\nvLat = lat;\nvFW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nattribute float steep;\nattribute float lat;\nattribute float band;\nvarying float vSteep;\nvarying float vLat;\nvarying float vBand;\nvarying vec3 vFW;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvSteep = steep;\nvLat = lat;\nvBand = band;\nvFW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 varying float vSteep;
 varying float vLat;
+varying float vBand;
 varying vec3 vFW;
 float fh21(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float fn2(vec2 p) {
@@ -121,9 +122,22 @@ float cord = 0.5 + 0.5 * sin(vFW.x * 5.2 + fn2(vFW.xz * vec2(0.3, 0.02)) * 3.0);
 float blot = fn2(vFW.xz * vec2(0.09, 0.05)) * 0.5 + fn2(vFW.xz * vec2(0.025, 0.012) + 5.0) * 0.5;
 // grooming lanes a piste-basher wide (4 m), each a slightly different shade
 float lane = fn2(vec2(floor(vFW.x / 4.0), 3.0));
-diffuseColor.rgb *= 1.0 - snowK * (0.08 * cord + 0.16 * blot + 0.07 * lane);`);
+diffuseColor.rgb *= 1.0 - snowK * (0.08 * cord + 0.16 * blot + 0.07 * lane);
+// speed (FEEL 4.2 B), from the top of the face on and inside the lane: streaks along the
+// direction of travel (a 25% swing) and bands across it, closing from 40 m to 16 m apart
+float inLane = smoothstep(0.02, 0.3, vBand) * (1.0 - smoothstep(34.0, 46.0, vLat));
+if (inLane > 0.001) {
+  float streak = fn2(vec2(vFW.x * 0.55, vFW.z * 0.006)) * 0.6 + fn2(vec2(vFW.x * 2.1, vFW.z * 0.02)) * 0.4;
+  diffuseColor.rgb *= 1.0 - inLane * 0.3 * smoothstep(0.25, 0.8, streak);
+  float bp = fract(vBand);
+  float kind = mod(floor(vBand), 3.0);
+  float wob = 0.03 * sin(vFW.x * 0.15 + floor(vBand) * 1.7);
+  float line = smoothstep(0.0, 0.025, bp + wob) * (1.0 - smoothstep(0.075, 0.11, bp + wob));
+  vec3 bandC = kind < 0.5 ? vec3(0.30, 0.55, 0.80) : kind < 1.5 ? diffuseColor.rgb * 0.45 : mix(vec3(0.80, 0.86, 0.94), vec3(0.06, 0.08, 0.11), 1.0 - fRock);
+  diffuseColor.rgb = mix(diffuseColor.rgb, bandC, inLane * line * 0.75);
+}`);
   };
-  mat.customProgramCacheKey = () => 'flightRock3';
+  mat.customProgramCacheKey = () => 'flightRock4';
   return mat;
 }
 
@@ -327,6 +341,7 @@ export class FlightScenery {
     const uv = new Float32Array(nR * nC * 2);
     const st = new Float32Array(nR * nC);
     const lat = new Float32Array(nR * nC);
+    const band = new Float32Array(nR * nC);
     const c = new THREE.Color();
     const e = 0.75;
     for (let a = 0; a < nR; a++) {
@@ -348,6 +363,7 @@ export class FlightScenery {
         const steep = Math.hypot(hs, hu);
         st[k] = steep;
         lat[k] = Math.abs(u);
+        band[k] = s <= sp.touch ? groundBandPhase(sp.r.flight.lap, s - sp.r.biomeS0) : 0;
         this._colour(s, u, terrain, c);
         col[k * 3] = c.r;
         col[k * 3 + 1] = c.g;
@@ -373,6 +389,7 @@ export class FlightScenery {
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setAttribute('steep', new THREE.BufferAttribute(st, 1));
     geo.setAttribute('lat', new THREE.BufferAttribute(lat, 1));
+    geo.setAttribute('band', new THREE.BufferAttribute(band, 1));
     geo.setIndex(idx);
     geo.computeBoundingSphere();
     geo.computeBoundingBox();
@@ -568,6 +585,7 @@ export class FlightScenery {
       geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
       geo.setAttribute('steep', new THREE.Float32BufferAttribute(st, 1));
       geo.setAttribute('lat', new THREE.Float32BufferAttribute(lat, 1));
+      geo.setAttribute('band', new THREE.Float32BufferAttribute(new Float32Array(lat.length), 1));
       geo.setIndex(idx);
       geo.computeVertexNormals();
       geo.computeBoundingSphere();

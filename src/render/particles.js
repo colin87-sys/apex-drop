@@ -1,5 +1,6 @@
 // APEX DROP — Volumetric Powder/Dust Plumes, Velocity-Stretched Sparks, Ambient Flurries & 3D Speed Streaks
 
+import { rushOf, rushStreak, rushStreakN, rushTrail } from './rush.js';
 import * as THREE from 'three';
 
 const MAX_PUFFS = 640;
@@ -606,6 +607,10 @@ export class ParticleSystem {
     const boostAdd = game.boosting ? 0.30 : 0;
     const apexAdd = game.apexActiveT > 0 ? 0.22 : 0;
     this.targetSpeedIntensity = Math.min(0.85, baseSpeedFactor + (kmh > 110 ? boostAdd + apexAdd : apexAdd * 0.6));
+    // flight: streaks read RUSH, never the forward pace (FEEL 4.2 A)
+    const rush = rushOf(game);
+    this.flightRush = rush;
+    if (rush !== null) this.targetSpeedIntensity = rushStreak(rush);
     this.targetBoostGlow = game.boosting ? 0.75 : 0.0;
     this.targetApexGlow = game.apexActiveT > 0 ? 0.42 : 0.0;
 
@@ -765,6 +770,8 @@ export class ParticleSystem {
     // 4. Twin Glowing Wingtip Vortex Trails in Wingsuit Air Flight!
     if (game.vehicle === 'wing' && game.mode === 'air') {
       const col = game.proximityActive ? 0xffd000 : 0x10ff96;
+      // flight: the trails grow long and bright with rush
+      const tr = rush !== null ? rushTrail(rush) : 1;
       for (const sx of [-1.55, 1.55]) {
         this.spawn({
           kind: 'spark',
@@ -775,11 +782,11 @@ export class ParticleSystem {
           vy: 0,
           vz: 5.5,
           color: col,
-          size: 0.48,
-          life: 0.3,
+          size: 0.48 * (0.7 + 0.3 * tr),
+          life: 0.3 * (rush !== null ? 0.6 + 1.4 * tr : 1),
           gravity: 0,
-          stretch: 3.2,
-          boost: 1.85,
+          stretch: 3.2 * (rush !== null ? 0.5 + 1.2 * tr : 1),
+          boost: 1.85 * (rush !== null ? 0.5 + 0.7 * tr : 1),
         });
         this.spawn({
           kind: 'puff',
@@ -1007,6 +1014,8 @@ export class ParticleSystem {
 
     const speedMul = 1.0 + this.speedIntensity * 1.4 + this.boostGlow * 0.6 + this.apexGlow * 0.9;
 
+    // flight: the count reads rush too (FEEL 4.2 A)
+    this.streakMesh.count = this.flightRush !== null && this.flightRush !== undefined ? rushStreakN(this.flightRush) : STREAK_COUNT;
     for (let i = 0; i < STREAK_COUNT; i++) {
       const st = this.streaks[i];
       st.z += st.speed * speedMul * dt;

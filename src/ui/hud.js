@@ -1,5 +1,6 @@
 // APEX DROP — AAA Broadcast Sports HUD (Riders Republic + SSX Tricky Hybrid), 3-Feature Radar, Vehicle Dock & Overlays
 
+import { rushOf, rushVignette } from '../render/rush.js';
 import { PHYSICS, TRACK, VEHICLE_ORDER, VEHICLES } from '../sim/constants.js';
 
 const VEHICLE_ICONS = {
@@ -1783,7 +1784,9 @@ export class ApexHud {
 
     // High-speed kinetic radial vignette
     const fastK = Math.max(0, Math.min(1, (game.speed - 45) / 38)) + (isApexOn ? 0.35 : 0);
-    this.el.speedVignette.style.opacity = String(Math.min(0.85, fastK * 0.65));
+    // (flight: the vignette reads RUSH, never the forward pace, FEEL 4.2 A)
+    const rush = rushOf(game);
+    this.el.speedVignette.style.opacity = String(rush !== null ? rushVignette(rush) + (isApexOn ? 0.1 : 0) : Math.min(0.85, fastK * 0.65));
     this.el.speedVignette.classList.toggle('apex', isApexOn);
   }
 }

@@ -430,7 +430,7 @@ export function flightGround(local, lap, out) {
  * gains per m/s of drop toward the surface, climb spends per m/s of rise (less than a dive
  * gives), skimming adds, and it always decays. Rings and arches add; a wall scrape takes.
  */
-export const FLIGHT_MOM = { dive: 0.0045, climb: 0.003, skim: 0.03, decay: 0.012, max: 0.25, ring: 0.008, arch: 0.02, bridge: 0.04, scrape: 0.1, min: -0.1, recover: 0.025 };
+export const FLIGHT_MOM = { dive: 0.006, climb: 0.0045, skim: 0.03, decay: 0.012, max: 0.25, ring: 0.008, arch: 0.02, bridge: 0.04, scrape: 0.1, min: -0.1, recover: 0.025 };
 
 /**
  * Hits (VARIETY.md section 4, round 3: "high risk, high reward"): flying into an obstacle (the
@@ -438,6 +438,81 @@ export const FLIGHT_MOM = { dive: 0.0045, climb: 0.003, skim: 0.03, decay: 0.012
  * back over `back` s; the steering goes soft (x`soft`) for `tumble` s; a second hit within `grace` s
  * counts as a scrape. You are always carried through.
  */
+/**
+ * RUSH (FEEL 4.2 A): one number, 0 to 1, that every speed effect in a flight reads (view width,
+ * camera distance, streaks, vignette, wind). stage is authored and the same for everyone, earned
+ * is momentum, surge is the moment of dropping toward the surface, kick a pop's punch.
+ */
+export const FLIGHT_RUSH = {
+  stage: { dive: 0.35, face: 0.4, pull: 0.45, thread: 0.65 },
+  earned: 0.36, debt: -0.12, surge: 0.1, surgeIn: 0.15, surgeOut: 0.4, up: 0.25, down: 0.6,
+};
+
+/** The authored part of rush at world s for a flight state fl (0 in the float, never falls). */
+export function rushStage(fl, s) {
+  const S = FLIGHT_RUSH.stage;
+  if (fl.threadS === undefined) {
+    const bull = flightSchedule(fl.lap).find((p) => p.kind === 'bull');
+    fl.threadS = fl.b0 + (bull ? bull.x : fl.F.sOut);
+  }
+  const lin = (a, b, v) => Math.min(1, Math.max(0, (v - a) / Math.max(1e-6, b - a)));
+  if (s < fl.apexS) return 0;
+  if (s < fl.joinS) return S.dive * smooth(lin(fl.apexS, fl.joinS - 0.3 * (fl.joinS - fl.apexS), s));
+  if (s < fl.pullS) return S.dive + (S.face - S.dive) * smooth(lin(fl.joinS, fl.joinS + 40, s));
+  if (s < fl.slipS) return S.face + (S.pull - S.face) * lin(fl.pullS, fl.slipS, s);
+  return S.pull + (S.thread - S.pull) * lin(fl.slipS, fl.threadS, s);
+}
+
+/** One tick of rush for a flight state (reads fl.mom, fl.offV, fl.rushKick; writes fl.rush). */
+export function stepRush(fl, s, dt) {
+  const R = FLIGHT_RUSH;
+  const stage = rushStage(fl, s);
+  const m = fl.mom || 0;
+  const earned = Math.max(R.debt, (R.earned * m) / FLIGHT_MOM.max);
+  // the surge: dropping toward the surface (in fast, out slow)
+  const st = fl.phase === 'wing' ? R.surge * Math.min(1, Math.max(0, -(fl.offV || 0) / (0.5 * FLIGHT_SIM.offsetVMax))) : 0;
+  const sg = fl.surge || 0;
+  fl.surge = sg + (st - sg) * Math.min(1, dt / (st > sg ? R.surgeIn : R.surgeOut));
+  if (fl.rushKickT > 0) fl.rushKickT = Math.max(0, fl.rushKickT - dt);
+  const kick = fl.rushKickT > 0 ? fl.rushKick || 0 : 0;
+  // (stage, earned and kick are low-passed; the surge has its own in and out, so a dive is felt at once)
+  const raw = stage + earned + kick;
+  const r0 = fl.rushBase === undefined ? raw : fl.rushBase;
+  fl.rushBase = r0 + (raw - r0) * Math.min(1, dt / (raw > r0 ? R.up : R.down));
+  fl.rush = Math.min(1, Math.max(0, fl.rushBase + fl.surge));
+  fl.rushStage = stage;
+  return fl.rush;
+}
+
+/**
+ * Ground bands (FEEL 4.2 B): lines across the lane (ice, drift shadows, ledges) 40 m apart at the
+ * top of the face, closing to 16 m by the thread, so the ground streams past faster and faster.
+ * groundBandPhase(lap, local) counts bands from the top of the face (0 before it, increasing).
+ */
+export const GROUND_BANDS = { far: 40, near: 16 };
+export function groundBandSpacing(lap, local) {
+  const F = flightFor(lap);
+  const bull = flightSchedule(lap).find((p) => p.kind === 'bull');
+  const x1 = bull ? bull.x : F.sOut;
+  const k = Math.min(1, Math.max(0, (local - F.sJoin) / Math.max(1, x1 - F.sJoin)));
+  return GROUND_BANDS.far + (GROUND_BANDS.near - GROUND_BANDS.far) * k;
+}
+const BAND_TAB = [];
+export function groundBandPhase(lap, local) {
+  const L = flightLapIx(lap) * 10 + Math.min(Math.max(lap | 0, 0), 2);
+  let T = BAND_TAB[L];
+  if (!T) {
+    const F = flightFor(lap);
+    const n = Math.ceil(F.biomeLen + 2);
+    T = new Float64Array(n + 1);
+    for (let i = 1; i <= n; i++) T[i] = T[i - 1] + (i - 1 >= F.sJoin ? 1 / groundBandSpacing(lap, i - 0.5) : 0);
+    BAND_TAB[L] = T;
+  }
+  const f = Math.min(Math.max(local, 0), T.length - 1.000001);
+  const i = Math.floor(f);
+  return T[i] + (T[i + 1] - T[i]) * (f - i);
+}
+
 export const FLIGHT_HIT = { low: 0.55, bite: 0.5, hold: 1.0, back: 2.5, tumble: 0.4, soft: 0.3, grace: 1.5, boost: 0.08 };
 
 /** Speed factor after a hit, `t` s ago (1 when none). */

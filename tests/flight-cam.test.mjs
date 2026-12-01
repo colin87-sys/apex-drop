@@ -102,8 +102,8 @@ test('T12 flight camera: rates, caps, look-down, clearance, hand-offs', () => {
         const ang = a.q.angleTo(b.q) / TICK;
         const reveal = b.fl && b.flT >= FLIGHT_CAM.blendIn0 - 1e-9 && b.s <= b.apexS + 2;
         assert.ok(ang <= (reveal ? 110 : 45) * DEG + 1e-3, `${tag}: turned ${(ang / DEG).toFixed(1)} deg/s at ${(b.s - b.lip).toFixed(0)}`);
-        // view width: at most 6 deg/s, 86 vertical, 128 horizontal
-        assert.ok(Math.abs(b.fov - a.fov) / TICK <= 6 + 1e-6, `${tag}: fov rate ${((b.fov - a.fov) / TICK).toFixed(2)}`);
+        // view width: at most 6 deg/s for the base and 16 for the rush term (FEEL 4.2 A), 86 vertical, 128 horizontal
+        assert.ok(Math.abs(b.fov - a.fov) / TICK <= 6 + 16 + 1e-6, `${tag}: fov rate ${((b.fov - a.fov) / TICK).toFixed(2)}`);
         assert.ok(b.fov <= 86 + 1e-6, `${tag}: fov ${b.fov}`);
         const hfov = 2 * Math.atan(Math.tan((b.fov * DEG) / 2) * aspect) / DEG;
         assert.ok(hfov <= 128 + 1e-6, `${tag}: horizontal fov ${hfov.toFixed(1)}`);
