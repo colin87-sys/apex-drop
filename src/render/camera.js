@@ -1,5 +1,6 @@
 // APEX DROP — Dynamic High-Octane Chase Camera (Heroic Framing, Big-Air Dutch-Tilt, Crest Clearance & Title Vista)
 import { bossKick, bossPerch, bossPerchDeck, bossPerchX } from '../sim/boss.js';
+import { FlightCam } from './flightCam.js';
 
 /** Lowest camera y over a perch deck d at lip-relative x (its top plus `clear`), or -Infinity off it. */
 export function perchCamFloor(d, x, clear = 2.5) {
@@ -41,6 +42,9 @@ export class ChaseCamera {
     // Boss jumps (plans/boss-jumps): windup reveal and the wide side shot in the air
     this.bossBlend = 0;
     this.bossReveal = 0;
+    // flight (plans/flight-paths): its own camera from the lip to 0.6 s after touchdown
+    this.flightCam = new FlightCam();
+    this._groundPose = { position: null, quaternion: null, fov: 64 };
   }
 
   addShake(amount) {
@@ -60,6 +64,7 @@ export class ChaseCamera {
     this.flareKick = 0;
     this.bossBlend = 0;
     this.bossReveal = 0;
+    this.flightCam.reset();
     this.update(game, riderPos, 1 / 60, 'play');
   }
 
@@ -85,6 +90,12 @@ export class ChaseCamera {
   }
 
   update(game, riderPos, dt, state = 'play') {
+    // flight: the flight camera starts from last frame's view (rate limits apply from the first frame)
+    if (game.fl && !this.flightCam.active) {
+      if (!this._groundPose.prevQ) this._groundPose.prevQ = this.camera.quaternion.clone();
+      this._groundPose.prevQ.copy(this.camera.quaternion);
+      this._groundPose.prevFov = this.camera.fov;
+    }
     if (state === 'title') {
       // Heroic Title Showcase: full sculpted rider + board/skis/bike stands cleanly in the
       // upper-center 55% of the viewport, 100% ABOVE the bottom vehicle dock (zero waist-slicing!),
@@ -351,6 +362,18 @@ export class ChaseCamera {
     this.fov += (targetFov - this.fov) * Math.min(1, dt * (this.boostKick > 0.2 || this.flareKick > 0.2 ? 12.0 : 6.2));
     this.camera.fov = this.fov;
     this.camera.updateProjectionMatrix();
+
+    // flight: the flight camera takes over (blending from and back to this ground pose)
+    if (game.fl || this.flightCam.active) {
+      const gp = this._groundPose;
+      if (!gp.position) {
+        gp.position = this.camera.position.clone();
+        gp.quaternion = this.camera.quaternion.clone();
+      }
+      gp.position.copy(this.camera.position);
+      gp.quaternion.copy(this.camera.quaternion);
+      gp.fov = this.camera.fov;
+      this.flightCam.step(dt, game, riderPos, gp, this.camera.aspect || 16 / 9, this.camera);
+    }
   }
 }
-

@@ -1739,7 +1739,7 @@ export class ApexHud {
     }
 
     // Riders Republic Speedometer + Nitro Boost Bar
-    const kmh = Math.round(game.speed * 2.75);
+    const kmh = Math.round((game.fl && game.fl.real ? game.fl.real : game.speed) * 2.75); // flight: real speed along the path
     this.el.speed.textContent = String(kmh);
     this.el.speed.classList.toggle('overdrive', game.boosting || isApexOn || kmh >= 160);
     this.el.boostBar.style.width = `${Math.round(game.boost * 100)}%`;

@@ -693,7 +693,12 @@ export class RivalPackView {
 
         if (isWing && inAir) {
           unit.bodyPivot.rotation.set(-1.12, 0, 0);
-          const pitch = Math.max(-0.32, Math.min(0.32, (r.vy || 0) * 0.03));
+          let pitch = Math.max(-0.32, Math.min(0.32, (r.vy || 0) * 0.03));
+          if (r.fl && chasm.flight) {
+            // flight: the body lies along the authored path
+            const line = game.terrain.riftLine(r.s);
+            pitch = Math.atan(game.terrain.baseYSlope(r.s) + (line ? line.slope : 0));
+          }
           unit.rotPivot.rotation.set(pitch, 0, -unit.leanSmooth * 0.65);
         } else if (inAir) {
           unit.bodyPivot.rotation.set(-0.36, veh === 'board' ? 0.45 : 0, unit.leanSmooth * 0.16);

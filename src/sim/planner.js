@@ -1629,6 +1629,8 @@ class BiomeCtx {
   }
 
   skyEvent(kind, s, u, h, extra = {}) {
+    // flight: no sky events over the flight biome (its pickups are its own, PLAN 8.4)
+    if (this.flight && this.rift && this.rift.flight && s >= this.rift.biomeS0 && s <= this.rift.s1 + 60) return;
     this.out.skyEvents.push({
       id: this.id_(), kind, s, u, h,
       radius: extra.radius || (kind === 'thermal' ? 5.8 : kind === 'target' ? 4.6 : 5.2),

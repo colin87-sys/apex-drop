@@ -1385,6 +1385,7 @@ export class ApexGame {
       slipS: b0 + F.sSlip, pullS: b0 + F.sPull, joinS: b0 + F.sJoin, outS: b0 + F.sOut,
       phase: this.vehicle === 'wing' ? 'wing' : 'float',
       off: (this.h - line.h) / sec,
+      lo: (this.h - line.h) / sec,
       offV: 0,
       prompt: false,
       t: 0,
@@ -1419,6 +1420,7 @@ export class ApexGame {
     const maxDs = FLIGHT_SIM.maxReal / Math.sqrt(1 + g * g);
     if (this.speed > maxDs) this.speed = maxDs;
     fl.speed = this.speed;
+    fl.real = this.speed * Math.sqrt(1 + g * g); // real speed along the path (the HUD shows this)
   }
 
   _stepFlight(dt, ds, steer, pitch, holdingGrab, input, veh) {
@@ -1479,7 +1481,8 @@ export class ApexGame {
     // settles to 0 (the stick is for tricks); after the deploy pitch sets its target.
     const upMax = local >= fl.outS - fl.b0 ? FLIGHT_DESIGN.upBand * clamp(lineN / FLIGHT_DESIGN.slipN[1], 0, 1) : FLIGHT_DESIGN.upBand;
     // (the first half second catches whatever vertical speed the rider crossed the lip with)
-    stepOffset(fl, fl.phase === 'wing' ? pitch : 0, dt, lineN, upMax, fl.t < 0.5 ? 80 : FLIGHT_SIM.offsetVMax);
+    stepOffset(fl, fl.phase === 'wing' ? pitch : 0, dt, lineN, upMax, fl.t < 0.5 ? 80 : FLIGHT_SIM.offsetVMax, fl.lo);
+    fl.lo = Math.max(fl.lo, fl.off); // the entry floor only ever rises
     this.h = line.h + fl.off * sec;
     this.vy = line.slope * this.speed + fl.offV * sec;
 

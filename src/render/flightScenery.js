@@ -109,6 +109,19 @@ if (fForest > 0.001) {
   return mat;
 }
 
+/**
+ * Sky fade (T16): the camera-attached cloud sea and mountain rings fade out over the ridge (2 s,
+ * done well before the lip) and back in after touchdown. Returns the new hide value (0..1).
+ */
+export function stepFlightSky(hide, s, r, dt) {
+  const inFlight = r && s >= r.biomeS0 + 40 && s <= r.s1;
+  const target = inFlight ? 1 : 0;
+  const k = Math.min(1, SKY_FADE * Math.max(0, dt));
+  let h = dt > 0 ? hide + Math.max(-k, Math.min(k, target - hide)) : target;
+  if (h < 1e-4) h = 0;
+  return h;
+}
+
 export class FlightScenery {
   constructor(root, world) {
     this.root = root;
@@ -158,12 +171,7 @@ export class FlightScenery {
     } else {
       this.hideRange = null;
     }
-    // Sky: fade the camera-attached cloud sea and ranges out over the ridge, back in after touchdown
-    const inFlight = r && s >= r.biomeS0 + 40 && s <= r.s1;
-    this._skyTarget = inFlight ? 1 : 0;
-    const k = Math.min(1, SKY_FADE * Math.max(0, dt));
-    flightSky.hide = dt > 0 ? flightSky.hide + Math.max(-k, Math.min(k, this._skyTarget - flightSky.hide)) : this._skyTarget;
-    if (flightSky.hide < 1e-4) flightSky.hide = 0;
+    flightSky.hide = stepFlightSky(flightSky.hide, s, r, dt);
   }
 
   clear() {

@@ -1824,9 +1824,18 @@ export class RiderRig {
       const bankRad = isWingAir ? -steer * 0.78 : -steer * 0.22;
       // ?anim=2: leave the lip at the ramp's angle and settle out over a quarter second
       const lipCarry = anim2 && !isWingAir ? (this._lipPitch || 0) * Math.exp(-(game.airT || 0) / 0.22) : 0;
-      const wingPitchTarget = isWingAir
+      let wingPitchTarget = isWingAir
         ? Math.max(-0.58, Math.min(0.58, (game.wingPitch || 0) * 0.48 + game.vy * 0.022))
         : flipRad + lipCarry;
+      if (isWingAir && game.fl) {
+        // flight: the body lies along the path (down a 60 degree face it points down it)
+        const line = game.terrain.riftLine(game.s);
+        const pathPitch = Math.atan(game.terrain.baseYSlope(game.s) + (line ? line.slope : 0));
+        this._flPitch = this._flPitch === undefined ? pathPitch : damp1(this._flPitch, pathPitch, 6, dt);
+        wingPitchTarget = this._flPitch + (game.wingPitch || 0) * 0.2;
+      } else {
+        this._flPitch = undefined;
+      }
       this.rotPivot.rotation.set(wingPitchTarget, spinRad, bankRad);
     } else if (game.mode === 'rail') {
       const grindYaw = game.vehicle === 'board' && !anim2 ? (game.railSwitchCount % 2 === 0 ? 0.55 : -0.55) : 0;

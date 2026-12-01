@@ -1,0 +1,67 @@
+// Ride the flight in the real game (legacy renderer, real chase camera) and capture frames.
+//   node tools/flight/ride.mjs [--out dir] [--at lip+30,lip+120,...] [--extra "a=1"] [--pilot dive]
+// Steps the game at a fixed 1/60 per frame so captures land on the same spots every run.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { arg, launch, startServer } from '../visual/lib/harness.mjs';
+
+const out = path.resolve(arg('out', '/tmp/flight-ride'));
+const extra = arg('extra', '');
+const pilot = arg('pilot', 'none');
+const sizes = String(arg('sizes', '844x390,390x844')).split(',').map((x) => x.split('x').map(Number));
+// capture points: local distance from the lip (negative: on the ridge), or 'touch+N'
+const at = String(arg('at', '-150,-20,12,30,60,110,250,450,620,800,1000,1300,1580,touch+40')).split(',');
+mkdirSync(out, { recursive: true });
+const { server, url } = await startServer();
+const browser = await launch();
+const errors = [];
+const meta = [];
+try {
+  for (const [w, h] of sizes) {
+    const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`); });
+    await page.goto(`${url}?gfx=legacy&tier=high&hud=1&flight=1&bots=2${extra ? `&${extra}` : ''}`, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.__apexDrop && window.__apexDrop.startRun, null, { timeout: 120000 });
+    await page.evaluate(() => window.__apexDrop.startRun('board'));
+    await page.evaluate(([pilot]) => {
+      const A = window.__apexDrop;
+      const g = A.game;
+      const rift = g.terrain.flightAt(g.terrain.layout.biomeStart(0, 2) + 10);
+      window.__ride = { lip: rift.s0, touch: rift.s1 };
+      g.s = rift.s0 - 420;
+      g.u = 0; g.h = 0; g.speed = 46; g.mode = 'ground'; g.vehicle = 'board';
+      // keep the pack around you
+      g.rivals.forEach((r, i) => { r.s = g.s + 15 + (i % 8) * 9; r.u = ((i % 5) - 2) * 7; r.h = 0; });
+      A.setFixedDt(1 / 60);
+      // optional pilot: hold dive on the face
+      if (pilot === 'dive') {
+        const sample = A.controls.sample.bind(A.controls);
+        A.controls.sample = () => { const i = sample(); if (g.fl && g.fl.phase === 'wing') i.pitch = -1; return i; };
+      }
+      A.snapCamera();
+    }, [pilot]);
+    const ride = await page.evaluate(() => window.__ride);
+    for (const a of at) {
+      const target = a.startsWith('touch') ? ride.touch + Number(a.slice(5)) : ride.lip + Number(a);
+      await page.waitForFunction((t) => window.__apexDrop.game.s >= t, target, { timeout: 600000, polling: 'raf' });
+      await page.evaluate(() => window.__apexDrop.setFixedDt(1e-6)); // hold (near) still for the shot
+      const st = await page.evaluate(() => {
+        const g = window.__apexDrop.game;
+        const c = window.__apexDrop.camera;
+        return { s: g.s, phase: g.fl ? g.fl.phase : null, vehicle: g.vehicle, mode: g.mode, speed: g.speed, real: g.fl ? g.fl.real : null, fov: c.fov, pitch: Math.asin(-c.getWorldDirection(c.position.clone()).y) * 57.3 };
+      });
+      const file = path.join(out, `${a.replace('+', 'p')}-${w > h ? 'land' : 'port'}.png`);
+      await page.screenshot({ path: file });
+      meta.push({ at: a, size: `${w}x${h}`, ...st, local: st.s - ride.lip });
+      console.log(file, JSON.stringify({ phase: st.phase, real: st.real && st.real.toFixed(0), pitch: st.pitch.toFixed(0), fov: st.fov.toFixed(0) }));
+      await page.evaluate(() => window.__apexDrop.setFixedDt(1 / 60));
+    }
+    await page.close();
+  }
+} finally {
+  await browser.close();
+  await server.close();
+}
+writeFileSync(path.join(out, 'meta.json'), JSON.stringify({ meta, errors }, null, 2));
+if (errors.length) console.log(errors.slice(0, 10).join('\n'));

@@ -384,7 +384,7 @@ export const FLIGHT_SIM = {
  * chases a target set by pitch (-1 full dive .. +1 full climb) as a critically damped spring.
  * lineN is the line's clearance square to the surface. state = { off, offV }.
  */
-export function stepOffset(state, pitch, dt, lineN, upMax = FLIGHT_DESIGN.upBand, vMax = FLIGHT_SIM.offsetVMax) {
+export function stepOffset(state, pitch, dt, lineN, upMax = FLIGHT_DESIGN.upBand, vMax = FLIGHT_SIM.offsetVMax, entryLo = Infinity) {
   const D = FLIGHT_DESIGN;
   const S = FLIGHT_SIM;
   const down = Math.min(S.diveFar, Math.max(0, lineN - D.lowN));
@@ -401,7 +401,8 @@ export function stepOffset(state, pitch, dt, lineN, upMax = FLIGHT_DESIGN.upBand
   state.off = target + x;
   state.offV = v;
   // never below the low line, never above the band
-  const lo = -down;
+  // (a rider who crossed the lip under the low line is let up by the spring, not snapped up)
+  const lo = Math.min(-down, entryLo);
   if (state.off < lo) { state.off = lo; if (state.offV < 0) state.offV = 0; }
   if (state.off > upMax) { state.off = upMax; if (state.offV > 0) state.offV = 0; }
   return state;
