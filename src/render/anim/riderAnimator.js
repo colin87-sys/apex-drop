@@ -428,7 +428,8 @@ export class RiderAnimator {
       this.play(set.getup, { fadeIn: 0.1, fadeOut: 0.2 });
     }
     if (mode === 'air') {
-      if (inp.grabbing && !p.grabbing) {
+      // a new grab, or the sim swapped the held grab (a bike frame grab replaced once a spin starts)
+      if (inp.grabbing && (!p.grabbing || inp.grabId !== p.grabId)) {
         const name = set.grab[inp.grabId] || Object.values(set.grab)[0];
         this.play(name, { fadeIn: 0.06, fadeOut: 0.2, hold: () => this._in.grabbing });
       }
@@ -458,6 +459,7 @@ export class RiderAnimator {
     p.mode = mode;
     p.vy = inp.vy;
     p.grabbing = inp.grabbing;
+    p.grabId = inp.grabbing ? inp.grabId : null;
     p.uber = inp.uber;
     p.wipeoutT = inp.wipeoutT;
     this._in = inp;
