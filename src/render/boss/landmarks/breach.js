@@ -27,7 +27,10 @@ export const FROST_SIDE = 1;
  * beside the line as the background (a height gauge for your tier). LEGEND lands on a tabular
  * iceberg frozen into the far shore, rides its tilted top and drops off onto the landing.
  */
-const BREACH_LOOP = { rise: 0.9, hang: 0.55, fall: 1.0, period: 4.5 };
+const BREACH_LOOP = { rise: 0.9, hang: 1.4, fall: 1.0, period: 4.5 };
+// It leans back at the rider as it comes up, so from the run-in and from the air you see its
+// length and open jaws, not a cone end-on
+const LEAN = 0.32;
 export default function breach(g, b, L) {
   const gap = b.gap;
   if (!gap) return;
@@ -107,6 +110,10 @@ export default function breach(g, b, L) {
   }
   const hideY = floorY - SL - 4;
   const peakY = apexY - SL; // the shark's tail at y, its jaws at y + SL
+  // the lean tips the jaws back toward you: lift it so they still peak at apexY, and set the
+  // tail ahead in the hole so the jaws stay over its middle
+  const leanDrop = SL * (1 - Math.cos(LEAN));
+  const leanZ = SL * Math.sin(LEAN) * 0.5;
   sh.position.set(sp.x, hideY, sp.z);
   sh.userData.dynamic = true; // animated: the bake leaves it alone
   sh.userData.heroMesh = true;
@@ -132,7 +139,7 @@ export default function breach(g, b, L) {
   const drops2 = [];
   for (let i = 0; i < 18; i++) {
     const m = new THREE.Mesh(this.sphere, FROST.splash);
-    const r0 = 3 + (i % 4) * 1.5;
+    const r0 = 1.6 + (i % 4) * 0.8;
     m.scale.setScalar(r0);
     m.visible = false;
     spray.add(m);
@@ -245,7 +252,7 @@ export default function breach(g, b, L) {
         const y = floorY + d.vy * tt - 9.8 * tt * tt * 0.5;
         d.m.visible = y > floorY;
         d.m.position.set(sp.x + d.vx * tt, y, sp.z + d.vz * tt);
-        d.m.scale.setScalar(d.r0 * (1 + tt * 0.5));
+        d.m.scale.setScalar(d.r0 * (1 + tt * 0.25));
       }
       if (tt > 6) u.sprayT = -1;
     }
@@ -289,7 +296,7 @@ export default function breach(g, b, L) {
       u.rot0 = sh.rotation.x;
       u.showT = 0; // the ice slabs burst with it
       sh.position.x = sp.x + Math.max(-10, Math.min(10, game.u || 0)) * Math.cos(yaw);
-      sh.position.z = sp.z - Math.max(-10, Math.min(10, game.u || 0)) * Math.sin(yaw);
+      sh.position.z = sp.z - Math.max(-10, Math.min(10, game.u || 0)) * Math.sin(yaw) - leanZ;
       if (u.y0 + SL < floorY) splashAt(u);
     }
     if (!ba && game.s < b.windupS) u.lungeT = undefined;
@@ -301,14 +308,14 @@ export default function breach(g, b, L) {
       let y;
       let rot = 0;
       if (T < L2.rise) y = hideY + (peakY - hideY) * (1 - (1 - T / L2.rise) ** 3);
-      else if (T < L2.rise + L2.hang) y = peakY + Math.sin(((T - L2.rise) / L2.hang) * Math.PI) * 1.2;
+      else if (T < L2.rise + L2.hang) y = peakY + Math.sin(((T - L2.rise) / L2.hang) * Math.PI) * 2.5;
       else if (T < L2.rise + L2.hang + L2.fall) {
         const k = (T - L2.rise - L2.hang) / L2.fall;
         y = peakY - (peakY - hideY) * k * k;
         rot = -k * 0.9;
       } else y = hideY;
-      sh.position.set(sp.x, y, sp.z);
-      sh.rotation.x = rot;
+      sh.position.set(sp.x, y + leanDrop, sp.z - leanZ);
+      sh.rotation.x = LEAN + rot;
       u.loopUp = y + SL > floorY;
       if (u.loopUp !== wasUp && wasUp !== undefined) splashAt(u);
     } else {
@@ -323,15 +330,15 @@ export default function breach(g, b, L) {
       if (T < UP) y = u.y0 + (top - u.y0) * (1 - (1 - T / UP) ** 3);
       else if (T < UP + 0.55) y = top + Math.sin(((T - UP) / 0.55) * Math.PI) * 0.8;
       else y = top - 9.8 * (T - UP - 0.55) ** 2 * 4;
-      sh.position.y = Math.max(hideY, y);
-      sh.rotation.x = T < UP ? (u.rot0 || 0) * (1 - T / UP) : T > UP + 0.55 ? -Math.min(1.2, (T - UP - 0.55) * 1.0) : 0;
+      sh.position.y = Math.max(hideY, y) + leanDrop;
+      sh.rotation.x = LEAN + (T < UP ? ((u.rot0 || LEAN) - LEAN) * (1 - T / UP) : T > UP + 0.55 ? -Math.min(1.2, (T - UP - 0.55) * 1.0) : 0);
       const upNow = sh.position.y + SL > floorY;
       if (u.mineUp && !upNow) splashAt(u);
       u.mineUp = upNow;
       if (y <= hideY && T > UP) {
         u.lungeT = -1;
         sh.position.x = sp.x;
-        sh.position.z = sp.z;
+        sh.position.z = sp.z - leanZ;
       }
     }
     if (u.showT === undefined || u.showT < 0) return;
