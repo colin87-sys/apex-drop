@@ -8,6 +8,8 @@ import { arg, launch, startServer } from '../visual/lib/harness.mjs';
 const out = path.resolve(arg('out', '/tmp/flight-ride'));
 const extra = arg('extra', '');
 const pilot = arg('pilot', 'none');
+const lap = Number(arg('lap', 0)); // --lap 1: the second lap's flight (world coordinates twice as far out)
+const tier = arg('tier', 'high');
 const sizes = String(arg('sizes', '844x390,390x844')).split(',').map((x) => x.split('x').map(Number));
 // capture points: local distance from the lip (negative: on the ridge), or 'touch+N'
 const stepDt = Number(arg('dt', 1 / 60)); // --dt 0.05: three sim ticks per rendered frame (faster captures)
@@ -19,16 +21,18 @@ const errors = [];
 const meta = [];
 try {
   for (const [w, h] of sizes) {
-    const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1 });
+    // --mobile 1: an iPhone user agent with touch (the game's mobile path: its shadow box, quality)
+    const mob = arg('mobile', '') ? { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1', hasTouch: true, isMobile: true } : {};
+    const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, ...mob });
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`); });
-    await page.goto(`${url}?gfx=legacy&tier=high&hud=1&flight=1&bots=2${extra ? `&${extra}` : ''}`, { waitUntil: 'load' });
+    await page.goto(`${url}?gfx=legacy${tier === 'none' ? '' : `&tier=${tier}`}&hud=1&flight=1&bots=2${extra ? `&${extra}` : ''}`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__apexDrop && window.__apexDrop.startRun, null, { timeout: 120000 });
     await page.evaluate(() => window.__apexDrop.startRun('board'));
-    await page.evaluate(([pilot, dt]) => {
+    await page.evaluate(([pilot, dt, lap]) => {
       const A = window.__apexDrop;
       const g = A.game;
-      const rift = g.terrain.flightAt(g.terrain.layout.biomeStart(0, 2) + 10);
+      const rift = g.terrain.flightAt(g.terrain.layout.biomeStart(lap, 2) + 10);
       window.__ride = { lip: rift.s0, touch: rift.s1 };
       g.s = rift.s0 - 420;
       g.u = 0; g.h = 0; g.speed = 46; g.mode = 'ground'; g.vehicle = 'board';
@@ -62,7 +66,7 @@ try {
         A.controls.sample = () => { const i = sample(); if (g.fl && g.fl.phase === 'wing') i.pitch = -1; return i; };
       }
       A.snapCamera();
-    }, [pilot, stepDt]);
+    }, [pilot, stepDt, lap]);
     const ride = await page.evaluate(() => window.__ride);
     for (const a of at) {
       const target = a.startsWith('touch') ? ride.touch + Number(a.slice(5)) : ride.lip + Number(a);
