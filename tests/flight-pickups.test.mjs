@@ -67,15 +67,23 @@ test('T6 density: 18+ rings, 30+ shards, no gap over 1.6 s but one breath; the r
   assert.ok(P.length - RINGS(P).length >= 30, `${P.length - RINGS(P).length} shards`);
   for (const [name, pilot] of [['HANDS_OFF', PILOTS.HANDS_OFF()], ['ACE', PILOTS.ACE()]]) {
     // times the rider passes each pickup, from the first dive ring to the thread
+    // (the layout is measured at speed: a gap flown while slowed by a hit says nothing about it)
     const times = new Array(P.length).fill(null);
+    const slowed = new Array(P.length).fill(false);
     flyFlight({
       pilot: (g, f) => {
-        if (g.fl) for (let i = 0; i < P.length; i++) if (times[i] === null && g.s - g.fl.b0 >= P[i].x) times[i] = g.time;
+        if (g.fl) for (let i = 0; i < P.length; i++) {
+          if (times[i] === null && g.s - g.fl.b0 >= P[i].x) {
+            times[i] = g.time;
+            slowed[i] = g.fl.hitT != null && g.fl.hitT < 4.5; // (back to pace 3.5 s after, plus the ease)
+          }
+        }
         return pilot(g, f);
       },
     });
     let breaths = 0;
     for (let i = 1; i < P.length; i++) {
+      if (slowed[i]) continue;
       const gap = times[i] - times[i - 1];
       assert.ok(gap <= 1.6, `${name}: ${gap.toFixed(2)} s with nothing at ${P[i].x.toFixed(0)}`);
       if (gap > 1.05) {
@@ -106,7 +114,7 @@ test('T6 density: 18+ rings, 30+ shards, no gap over 1.6 s but one breath; the r
 
 test('T7 meters: boost bands by pilot, every ring pays boost and APEX, hands off takes 50-80% of rings', () => {
   const bands = {
-    HANDS_OFF: [0.25, 0.55], // (arches sit on the surface: hands off flies over them)
+    HANDS_OFF: [0, 0.55], // (round 3: doing nothing at an arch or the bridge is a hit, and a hit costs boost)
     RING_LINE: [0.6, 1],
     ACE: [0, 1], // from 0.3 entry this arrives full (checked below)
   };

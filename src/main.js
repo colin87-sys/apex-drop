@@ -779,6 +779,13 @@ function handleEvents(events) {
         hud.showToast('SCRAPED!', '#ff5a5a');
         particles.burst(rp.x + ev.side * 0.9, rp.y + 0.6, rp.z, 16, { color: 0xbfc6cf, speed: 7, up: 3, gravity: 8 });
         break;
+      case 'flightHit':
+        lastFlightHeat = 0;
+        chaseCam.addShake(1.2);
+        audio.playLand(false, false);
+        hud.showToast(ev.kind === 'bridge' ? 'HIT THE BRIDGE!' : 'HIT THE ARCH!', '#ff3b3b', true);
+        particles.burst(rp.x, rp.y + 0.8, rp.z, 30, { color: ev.kind === 'bridge' ? 0x8a6446 : 0x7d8ca3, speed: 10, up: 5, gravity: 9 });
+        break;
       case 'vehicleSwap': {
         const v = VEHICLES[ev.to];
         if (HANDLING === 2 && AIR_VERSION !== 2 && game.mode === 'air' && ev.to !== 'wing') controls.reanchorStick();

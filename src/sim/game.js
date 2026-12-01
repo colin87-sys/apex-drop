@@ -29,7 +29,7 @@ import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
-import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
+import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
 import { BIOME_DESIGN, LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
@@ -1413,13 +1413,36 @@ export class ApexGame {
     this.emit('flightStart', { vehicle: this.vehicle, perfect: !!perfectPop });
   }
 
+  /** A scrape (wall or ground): momentum down, can go under the pace; boost and flow lost. */
+  _flightScrape(fl) {
+    fl.scrapes = (fl.scrapes || 0) + 1;
+    this.boost = Math.max(0, this.boost - FLIGHT_PAY.scrapeBoost);
+    stepFlow(fl.flow, 'scrape');
+    fl.mom = Math.max(FLIGHT_MOM.min, (fl.mom || 0) - FLIGHT_MOM.scrape);
+  }
+
+  /** A hit (into an obstacle): momentum gone, the suit stalls and tumbles; carried through. */
+  _flightHit(fl, kind) {
+    if (fl.hitT != null && fl.hitT < FLIGHT_HIT.grace) {
+      this._flightScrape(fl); // (one mistake must not snowball)
+      this.emit('flightScrape', { side: 0, kind });
+      return;
+    }
+    fl.hits = (fl.hits || 0) + 1;
+    fl.hitT = 0;
+    fl.mom = Math.min(0, fl.mom || 0);
+    this.boost = Math.max(0, this.boost - FLIGHT_HIT.boost);
+    stepFlow(fl.flow, 'scrape');
+    this.emit('flightHit', { kind });
+  }
+
   /** Forward speed in the flight: eases to the authored pace (x5% boost in the slipstream). */
   _flightSpeed(dt) {
     const fl = this.fl;
     // the shared speed clamps (PHYSICS.maxSpeed) must never pull a flight rider below the pace:
     // undo any pull-down since last tick before easing on
     if (fl.speed !== undefined && this.speed < fl.speed) this.speed = fl.speed;
-    let target = flightPace(this.s - fl.b0, fl.lap) * (1 + (fl.mom || 0));
+    let target = flightPace(this.s - fl.b0, fl.lap) * (1 + (fl.mom || 0)) * hitFactor(fl.hitT);
     if (this.boosting && this.s >= fl.slipS) target *= 1.05;
     const rate = this.s < fl.autoS ? FLIGHT_SIM.floatRate : FLIGHT_SIM.wingRate;
     this.speed += (target - this.speed) * Math.min(1, dt * rate);
@@ -1465,7 +1488,8 @@ export class ApexGame {
       // Wing: sideways steering, unchanged response, inside the canyon's walls (they bend and
       // pinch: you steer to follow them). Touching a wall scrapes: a bounce, boost and the chain lost.
       const wing = VEHICLES.wing;
-      this.vu += (steer * wing.carveSpeed - this.vu) * Math.min(1, dt * wing.carveResponse);
+      const soft = fl.hitT != null && fl.hitT < FLIGHT_HIT.tumble ? FLIGHT_HIT.soft : 1; // the tumble after a hit
+      this.vu += (steer * soft * wing.carveSpeed - this.vu) * Math.min(1, dt * wing.carveResponse);
       const cor = flightCorridor(local, fl.lap, this._flCor || (this._flCor = { uc: 0, w: 0 }));
       const lim = cor.w - CANYON.wallClear;
       this.u += this.vu * dt;
@@ -1478,9 +1502,7 @@ export class ApexGame {
         if (fl.phase === 'wing' && fl.scrapeCd <= 0) {
           fl.scrapeCd = 0.4;
           fl.scrapes = (fl.scrapes || 0) + 1;
-          this.boost = Math.max(0, this.boost - FLIGHT_PAY.scrapeBoost);
-          stepFlow(fl.flow, 'scrape');
-          fl.mom = Math.max(0, (fl.mom || 0) - FLIGHT_MOM.scrape);
+          this._flightScrape(fl);
           this.emit('flightScrape', { side: Math.sign(du), w: cor.w });
         }
         fl.wallD = 0;
@@ -1516,11 +1538,14 @@ export class ApexGame {
     if (fl.phase === 'wing') {
       const M = FLIGHT_MOM;
       let m = fl.mom || 0;
+      // (only scrapes and hits take it under zero: climbing and decay stop at the pace, and a
+      // debt under the pace climbs back on its own)
       if (fl.offV < 0) m += M.dive * -fl.offV * dt;
-      else m -= M.climb * fl.offV * dt;
+      else if (m > 0) m = Math.max(0, m - M.climb * fl.offV * dt);
       if (lineN + fl.off <= FLIGHT_SIM.skimN) m += M.skim * dt;
-      m -= M.decay * dt;
-      fl.mom = Math.max(0, Math.min(M.max, m));
+      m = m > 0 ? Math.max(0, m - M.decay * dt) : Math.min(0, m + M.recover * dt);
+      fl.mom = Math.max(M.min, Math.min(M.max, m));
+      if (fl.hitT != null) fl.hitT += dt;
     }
 
     // Pickups and flow (from the deploy)
@@ -1722,10 +1747,7 @@ export class ApexGame {
             got[i] = 2;
           } else {
             got[i] = 2;
-            fl.scrapes = (fl.scrapes || 0) + 1;
-            this.boost = Math.max(0, this.boost - FLIGHT_PAY.scrapeBoost);
-            stepFlow(fl.flow, 'scrape');
-            fl.mom = Math.max(0, (fl.mom || 0) - FLIGHT_MOM.scrape);
+            this._flightHit(fl, 'bridge');
             this.emit('flightMiss', { i, kind: 'bridge' });
           }
         }
@@ -1751,6 +1773,8 @@ export class ApexGame {
           } else {
             got[i] = 2;
             stepFlow(fl.flow, 'miss');
+            // an arch is stone: the ring of blocks (about a quarter of its radius thick) is a hit
+            if (p.kind === 'arch' && d <= p.r * 1.32) this._flightHit(fl, 'arch');
             this.emit('flightMiss', { i, kind: p.kind });
           }
         } else if (c1 > 8) {

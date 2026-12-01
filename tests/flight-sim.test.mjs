@@ -95,7 +95,7 @@ const STATIONS = [
   { id: 'dive', s: F0.lip + F0.autoD + 55 },
   { id: 'skim', s: (F0.sJoin + F0.sPull) / 2 },
   { id: 'pullout', s: (F0.sPull + F0.sSlip) / 2 },
-  { id: 'slip1', s: F0.sSlip + 120 },
+  { id: 'slip1', s: F0.sSlip + 200 }, // (past the bridge: a hit's tumble would soften the steering)
   { id: 'slip2', s: F0.sThread - 120 },
 ];
 

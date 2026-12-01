@@ -425,7 +425,24 @@ export function flightGround(local, lap, out) {
  * gains per m/s of drop toward the surface, climb spends per m/s of rise (less than a dive
  * gives), skimming adds, and it always decays. Rings and arches add; a wall scrape takes.
  */
-export const FLIGHT_MOM = { dive: 0.0045, climb: 0.003, skim: 0.03, decay: 0.012, max: 0.25, ring: 0.008, arch: 0.02, bridge: 0.04, scrape: 0.05 };
+export const FLIGHT_MOM = { dive: 0.0045, climb: 0.003, skim: 0.03, decay: 0.012, max: 0.25, ring: 0.008, arch: 0.02, bridge: 0.04, scrape: 0.1, min: -0.1, recover: 0.025 };
+
+/**
+ * Hits (VARIETY.md section 4, round 3: "high risk, high reward"): flying into an obstacle (the
+ * bridge's deck, an arch's stones) clears momentum, drops speed to `low` of the pace for `hold` s,
+ * back over `back` s; the steering goes soft (x`soft`) for `tumble` s; a second hit within `grace` s
+ * counts as a scrape. You are always carried through.
+ */
+export const FLIGHT_HIT = { low: 0.55, bite: 0.5, hold: 1.0, back: 2.5, tumble: 0.4, soft: 0.3, grace: 1.5, boost: 0.08 };
+
+/** Speed factor after a hit, `t` s ago (1 when none). */
+export function hitFactor(t) {
+  const H = FLIGHT_HIT;
+  if (t == null || t >= H.hold + H.back) return 1;
+  if (t < H.bite) return 1 - (1 - H.low) * (t / H.bite); // (the suit stalls over half a second: no jolt in the line)
+  if (t < H.hold) return H.low;
+  return H.low + (1 - H.low) * ((t - H.hold) / H.back);
+}
 
 /**
  * The landing: gates over the runout pick the vehicle you land on, then a flare (a tap in the
