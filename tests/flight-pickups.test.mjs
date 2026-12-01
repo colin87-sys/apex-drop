@@ -40,7 +40,8 @@ test('T5 reach: every consecutive pair is reachable at 1.15 x the authored pace'
       // sideways is measured from the canyon's centre: following the canyon itself is checked below
       const rel = (p) => p.u - flightCorridor(p.x, lap, {}).uc;
       // an arch stands on the surface: the height to reach is just under its top, not its foot
-      const reach = (p) => (p.kind === 'arch' ? p.off + p.r - 1 : p.off);
+      // a bridge is flown under: the height to reach is under its pennants
+      const reach = (p) => (p.kind === 'arch' ? p.off + p.r - 1 : p.kind === 'bridge' ? p.off - 1.5 : p.off);
       const du = Math.abs(rel(b) - rel(a)), dh = Math.abs(reach(b) - reach(a));
       const tag = `lap ${lap} #${i} ${a.kind}->${b.kind} at ${b.x.toFixed(0)}`;
       assert.ok(!(du > 0.01 && dh > 0.01), `${tag}: two axes change`);

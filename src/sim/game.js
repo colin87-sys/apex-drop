@@ -29,7 +29,7 @@ import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
-import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
+import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
 import { BIOME_DESIGN, LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
@@ -1700,6 +1700,34 @@ export class ApexGame {
           this.emit('shardCollect', { flight: true, i, kind: 'shard' });
         } else if (local - p.x > 3) {
           got[i] = 2;
+        }
+      } else if (p.kind === 'bridge') {
+        // FLY UNDER: below its pennants; over its hand ropes: nothing; between: into the deck
+        const c1 = local - p.x, c0 = prevLocal - p.x;
+        if (c0 < 0 && c1 >= 0) {
+          const B = FLIGHT_BRIDGE;
+          const under = fl.off < p.off - B.hang - 0.5; // (the suit's half height under the pennants)
+          const over = fl.off > p.off + (B.top - B.under) + 0.5;
+          if (under) {
+            got[i] = 1;
+            any = true;
+            stepFlow(fl.flow, 'ring');
+            fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + FLIGHT_MOM.bridge);
+            const pay = FLIGHT_PAY.bridge;
+            this._addComboPoints(pay.pts, 'FLY UNDER!', 1, 'sky');
+            this._addBoost(pay.boost);
+            this._addApex(pay.apex);
+            this.emit('ringPass', { flight: true, i, kind: 'bridge', chain: fl.flow.chain, flow: fl.flow.flow });
+          } else if (over) {
+            got[i] = 2;
+          } else {
+            got[i] = 2;
+            fl.scrapes = (fl.scrapes || 0) + 1;
+            this.boost = Math.max(0, this.boost - FLIGHT_PAY.scrapeBoost);
+            stepFlow(fl.flow, 'scrape');
+            fl.mom = Math.max(0, (fl.mom || 0) - FLIGHT_MOM.scrape);
+            this.emit('flightMiss', { i, kind: 'bridge' });
+          }
         }
       } else {
         // signed distance past the ring's plane (the plane is square to the path)

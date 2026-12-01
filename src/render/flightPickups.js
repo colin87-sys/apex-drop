@@ -6,6 +6,28 @@ import * as THREE from 'three';
 import { flightFor, flightLine, flightSchedule, flightSec } from '../sim/flight.js';
 import { BIOME_DESIGN } from '../sim/grammar.js';
 import { VEHICLES } from '../sim/constants.js';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+// The flight's built obstacles (art/flight/*-build.py, VARIETY.md section 5). Each model has a
+// 'Body' and a 'Trim' mesh; the trim is the lit edge, tinted per state here.
+const modelCache = new Map();
+export const FLIGHT_MODEL_R = { arch: 5.5 }; // the radius each model was built at
+const BRIDGE_SPAN = 40; // the bridge model's span between its posts (art/flight/bridge-build.py)
+export function loadFlightModel(name) {
+  if (!modelCache.has(name)) {
+    const url = `${import.meta.env?.BASE_URL ?? '/'}assets/flight/${name}.glb`;
+    modelCache.set(name, typeof document === 'undefined' ? Promise.resolve(null) : new GLTFLoader().loadAsync(url).then((gl) => {
+      gl.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals();
+        if (/^Trim/.test(o.name) || /^Trim/.test(o.parent?.name || '')) o.userData.trim = true;
+        else o.material.flatShading = true;
+      });
+      return gl.scene;
+    }).catch(() => null));
+  }
+  return modelCache.get(name);
+}
 
 const MAX = 128;
 const _m = new THREE.Matrix4();
@@ -24,6 +46,8 @@ const COL = {
   shard: new THREE.Color('#9ff7ff'),
   arch: new THREE.Color('#ffb02e'),
   missed: new THREE.Color('#4a6a80'),
+  flash: new THREE.Color('#ffffff'),
+  taken: new THREE.Color('#7a5a2a'),
 };
 
 export class FlightPickups {
@@ -58,6 +82,18 @@ export class FlightPickups {
       m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       group.add(m);
     }
+    this.archModel = null;
+    this._archObjs = [];
+    this.bridgeModel = null;
+    this._bridgeObjs = [];
+    loadFlightModel('bridge-rope').then((m) => {
+      this.bridgeModel = m;
+      if (m && this.sched) this._buildArchObjs();
+    });
+    loadFlightModel('arch-stone').then((m) => {
+      this.archModel = m;
+      if (m && this.sched) this._buildArchObjs();
+    });
     this.sched = null;
     this.flash = null; // per pickup: time since taken (seconds), or -1
     this.key = null;
@@ -77,6 +113,7 @@ export class FlightPickups {
     this._archIx = [];
     for (let i = 0; i < this.sched.length; i++) {
       const k = this.sched[i].kind;
+      if (k === 'bridge') continue;
       (k === 'shard' ? this._shardIx : k === 'arch' ? this._archIx : this._ringIx).push(i);
     }
     this.arches.count = this.archHalos.count = Math.min(32, this._archIx.length);
@@ -95,7 +132,64 @@ export class FlightPickups {
       this._labels.push(spr);
     }
     this.shards.count = Math.min(MAX, this._shardIx.length);
+    this._buildArchObjs();
     this._write(0, null);
+  }
+
+  /** One built arch per arch pickup, once the model has loaded (the line arch stands in until then). */
+  _buildArchObjs() {
+    this._clearArchObjs();
+    if (this.bridgeModel) {
+      for (let i = 0; i < this.sched.length; i++) {
+        const p = this.sched[i];
+        if (p.kind !== 'bridge') continue;
+        const o = this.bridgeModel.clone();
+        const trims = [];
+        o.traverse((m) => {
+          if (!m.isMesh || !m.userData.trim) return;
+          m.material = new THREE.MeshBasicMaterial({ color: COL.arch, toneMapped: false });
+          trims.push(m.material);
+        });
+        const w = this.pos[i];
+        o.position.set(w.x, w.y, w.z);
+        o.rotation.set(w.pitch, 0, 0);
+        // posts at the walls; the ledges behind them sink into the rock
+        o.scale.set((2 * p.w) / BRIDGE_SPAN, 1, 1);
+        o.name = 'flightBridgeModel';
+        o.userData.trims = trims;
+        o.userData.i = i;
+        this.group.add(o);
+        this._bridgeObjs.push(o);
+      }
+    }
+    if (!this.archModel) return;
+    for (const i of this._archIx) {
+      const o = this.archModel.clone();
+      const trims = [];
+      o.traverse((m) => {
+        if (!m.isMesh || !m.userData.trim) return;
+        m.material = new THREE.MeshBasicMaterial({ color: COL.arch, toneMapped: false });
+        trims.push(m.material);
+      });
+      const w = this.pos[i];
+      const k = this.sched[i].r / FLIGHT_MODEL_R.arch;
+      o.position.set(w.x, w.y, w.z);
+      o.rotation.set(w.pitch, 0, 0);
+      o.scale.setScalar(k);
+      o.name = 'flightArchModel';
+      o.userData.trims = trims;
+      this.group.add(o);
+      this._archObjs.push(o);
+    }
+  }
+
+  _clearArchObjs() {
+    for (const o of [...this._archObjs, ...(this._bridgeObjs || [])]) {
+      this.group.remove(o);
+      for (const m of o.userData.trims) m.dispose();
+    }
+    this._archObjs = [];
+    this._bridgeObjs = [];
   }
 
   _landCol(veh) {
@@ -113,6 +207,7 @@ export class FlightPickups {
 
   clear() {
     this._clearLabels();
+    this._clearArchObjs();
     this.sched = null;
     this.key = null;
     this.rings.count = this.halos.count = this.shards.count = 0;
@@ -169,8 +264,23 @@ export class FlightPickups {
       this.rings.setColorAt(k, c);
       this.halos.setColorAt(k, c);
     });
+    for (const o of this._bridgeObjs) {
+      const i = o.userData.i, f = this.flash[i];
+      const c = this.state[i] === 2 ? COL.missed : this.state[i] === 1 ? (f < 0.3 ? COL.flash : COL.taken) : i === next ? COL.next : COL.arch;
+      for (const m of o.userData.trims) m.color.copy(c);
+    }
+    const built = this._archObjs.length > 0;
     this._archIx.forEach((i, k) => {
       if (k >= 32) return;
+      if (built) {
+        // the arch stays standing: its lit edge flashes white when you pass, then dims
+        const f = this.flash[i];
+        const c = this.state[i] === 2 ? COL.missed : this.state[i] === 1 ? (f < 0.3 ? COL.flash : COL.taken) : i === next ? COL.next : COL.arch;
+        for (const m of this._archObjs[k].userData.trims) m.color.copy(c);
+        this.arches.setMatrixAt(k, _m.compose(_p.set(0, 0, 0), _q.identity(), ZERO));
+        this.archHalos.setMatrixAt(k, _m);
+        return;
+      }
       const p = this.sched[i], w = this.pos[i];
       let sc = p.r;
       const f = this.flash[i];

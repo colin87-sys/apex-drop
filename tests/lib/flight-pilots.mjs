@@ -81,7 +81,8 @@ function ringPilot(skim) {
       else tu = flightCorridor(x + g.speed * 0.35, fl.lap, _cor).uc;
       if (p || tu !== null) {
         want.steer = Math.max(-1, Math.min(1, (tu - g.u) * 0.35));
-        if (p) want.pitch = skim && p.kind === 'shard' ? -1 : Math.max(-1, Math.min(1, (p.off - fl.off) * 0.35));
+        // (a bridge is flown under: dive for it, as for an arch)
+        if (p) want.pitch = skim && p.kind === 'shard' ? -1 : Math.max(-1, Math.min(1, ((p.kind === 'bridge' ? p.off - 6 : p.off) - fl.off) * 0.35));
       }
     }
     queue.push(want);
