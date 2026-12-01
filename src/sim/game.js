@@ -27,7 +27,7 @@ import { apexFillScale, apexPerk, apexPerkMul, SIGNATURE_HUD } from './balance.j
 import { recommendVehicle } from './recommend.js';
 import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
-import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
+import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
@@ -1708,11 +1708,17 @@ export class ApexGame {
     }
 
     // Style Grab holding
+    // a bike mid spin/flip only takes rider-only grabs: whip/tailwhip/tabletop swing the frame edge-on and hide a wheel
+    const rotatingNow = this.air === 2 ? at.phase === 'rotating' || at.phase === 'finishing' : rotating;
     if (holdingGrab && !this.stomping) {
       if (!this.grabbing) {
         this.grabbing = true;
-        this.grabObj = pickGrab(this.vehicle, steer, this.grabCount++);
+        this.grabObj = pickGrab(this.vehicle, steer, this.grabCount++, { rotating: rotatingNow });
         this.grabT = 0;
+        this.emit('grabStart', { name: this.grabObj.name });
+      } else if (rotatingNow && isFrameGrab(this.vehicle, this.grabObj?.id)) {
+        // the rotation started while a frame grab was held: swap to a rider-only grab
+        this.grabObj = pickGrab(this.vehicle, steer, this.grabCount++, { rotating: true });
         this.emit('grabStart', { name: this.grabObj.name });
       }
       this.grabT += dt;

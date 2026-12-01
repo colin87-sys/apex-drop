@@ -43,8 +43,24 @@ export function getManualLabel(vehicleId) {
   return MANUAL_LABELS[vehicleId] || 'MANUAL';
 }
 
-export function pickGrab(vehicleId, steerDir, indexSeed) {
-  const list = VEHICLE_GRABS[vehicleId] || VEHICLE_GRABS.board;
+// Bike grabs whose clip swings the frame away from the rider (whip/tailwhip/tabletop). Layered on a spin or flip
+// they turn the frame edge-on to the camera and hide a wheel behind the rider, so a rotating bike gets the
+// rider-only grabs instead.
+export const BIKE_FRAME_GRABS = new Set(['whip', 'tailwhip', 'tabletop']);
+export function isFrameGrab(vehicleId, grabId) {
+  return vehicleId === 'bike' && BIKE_FRAME_GRABS.has(grabId);
+}
+
+/** opts.rotating: the rider is mid spin/flip, so skip grabs that move the bike frame. */
+export function pickGrab(vehicleId, steerDir, indexSeed, opts) {
+  let list = VEHICLE_GRABS[vehicleId] || VEHICLE_GRABS.board;
+  if (opts?.rotating && vehicleId === 'bike') {
+    list = list.filter((g) => !BIKE_FRAME_GRABS.has(g.id));
+    // superman for a left push, no-hander otherwise, so the choice still follows the stick
+    if (steerDir < -0.25) return list[0];
+    if (steerDir > 0.25) return list[1 % list.length];
+    return list[Math.abs(indexSeed) % list.length];
+  }
   if (steerDir < -0.25) return list[1 % list.length];
   if (steerDir > 0.25) return list[2 % list.length];
   return list[Math.abs(indexSeed) % list.length];
