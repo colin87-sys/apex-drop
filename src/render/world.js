@@ -774,7 +774,14 @@ export class MountainWorld {
     if (this.flightScenery) this._hideRibbonSlices(baseSlice);
   }
 
-  /** flight: drop the ribbon's quads inside the flight span (the flight terrain draws there). */
+  /**
+   * flight: drop the ribbon's quads inside the flight span (the flight terrain draws there).
+   * The span is longer than the ribbon, so the hidden quads are always one block at the front or
+   * the back of it (or all of it): a draw range shows the rest and the index buffer never changes.
+   * (It used to be rewritten every slice step from 340 m before touchdown to 100 m after, and
+   * over the run-in the same way: the stretch where a phone dropped the whole 3D view.) Only a
+   * block in the middle, which no flight span makes, falls back to the rewrite.
+   */
   _hideRibbonSlices(baseSlice) {
     const hr = this.flightScenery.hideRange;
     let a = SLICE_COUNT;
@@ -791,12 +798,31 @@ export class MountainWorld {
     const key = b < 0 ? 'none' : `${a}:${b}`;
     if (key === this._ribbonHideKey) return;
     this._ribbonHideKey = key;
+    const geo = this.terrainGeo;
+    const QUADS = SLICE_COUNT - 1;
+    const per = (CROSS_COUNT - 1) * 6; // indices per row of quads
+    // a quad row i is hidden when either of its slices is inside the span: rows a-1 .. b
+    const h0 = Math.max(0, a - 1), h1 = Math.min(QUADS - 1, b);
+    let start = 0, end = QUADS; // visible rows [start, end)
+    if (b < 0) { /* nothing hidden */ } else if (h0 <= 0) start = h1 + 1;
+    else if (h1 >= QUADS - 1) end = h0;
+    else {
+      this._rewriteRibbonIndex(h0, h1);
+      geo.setDrawRange(0, Infinity);
+      return;
+    }
+    if (this._ribbonIndexDirty) this._rewriteRibbonIndex(1, 0);
+    start = Math.min(start, QUADS);
+    geo.setDrawRange(start * per, Math.max(0, end - start) * per);
+  }
+
+  /** Rewrite the ribbon's index with rows h0..h1 degenerate (h1 < h0: the full ribbon). */
+  _rewriteRibbonIndex(h0, h1) {
     const index = this.terrainGeo.index;
     const arr = index.array;
     let k = 0;
     for (let i = 0; i < SLICE_COUNT - 1; i++) {
-      // a quad is hidden when either of its slices is inside the span
-      const hidden = b >= 0 && i + 1 >= a && i <= b;
+      const hidden = i >= h0 && i <= h1;
       for (let j = 0; j < CROSS_COUNT - 1; j++) {
         const p = i * CROSS_COUNT + j;
         if (hidden) {
@@ -810,6 +836,7 @@ export class MountainWorld {
       }
     }
     index.needsUpdate = true;
+    this._ribbonIndexDirty = h1 >= h0;
   }
 
   /** Sync all streaming 3D course features, chasm rings, obstacles, pickups, slalom gates, mini-kickers, and scenery */
