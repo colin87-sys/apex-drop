@@ -2,6 +2,7 @@
 
 import * as THREE from 'three';
 import { ApexGame } from './sim/game.js';
+import { bossStepScale, bossTimeScale } from './sim/boss.js';
 import { TICK, TRACK, VEHICLES } from './sim/constants.js';
 import { RiderRig } from './render/rider.js';
 import { ChaseCamera } from './render/camera.js';
@@ -105,6 +106,17 @@ function readAirFlag() {
   }
 }
 const BOSS_FLAG = readBossFlag();
+// Bullet time over a boss landmark (plans/boss-jumps/overhaul): on unless ?bullet=0 (remembered)
+function readBulletFlag() {
+  try {
+    const q = new URLSearchParams(window.location.search).get('bullet');
+    if (q === '1' || q === '0') localStorage.setItem('apexdrop_bullet', q);
+    return (q || localStorage.getItem('apexdrop_bullet')) !== '0';
+  } catch {
+    return true;
+  }
+}
+const BULLET_FLAG = readBulletFlag();
 const AIR_VERSION = readAirFlag();
 
 // Balance toggle: ?balance=2 turns on vehicle balance v2 (terrain speed, slower APEX meter, vehicle APEX perks),
@@ -206,6 +218,7 @@ function getModeOpts(mode = selectedMode) {
 }
 
 const game = new ApexGame({ seed: runSeed, vehicle: selectedVehicle, ...getModeOpts(selectedMode) });
+game.bulletTime = BULLET_FLAG;
 gfx.initWorld(game);
 const world = gfx.world;
 const rider = new RiderRig(scene, { outfit: playerOutfit, vehicle: selectedVehicle });
@@ -1086,7 +1099,8 @@ function trickCountLabel() {
   const target = Math.max(done, at.unitsTarget);
   if (at.axis === 'flip') {
     const n = Math.max(1, target);
-    return n >= 2 ? 'DOUBLE FLIP' : at.dir > 0 ? 'BACKFLIP' : 'FRONTFLIP';
+    if (n >= 2) return n === 2 ? 'DOUBLE FLIP' : n === 3 ? 'TRIPLE FLIP' : n === 4 ? 'QUAD FLIP' : `${n}x FLIP`;
+    return at.dir > 0 ? 'BACKFLIP' : 'FRONTFLIP';
   }
   const deg = Math.max(1, target) * at.unit;
   const off = at.offAxis ? `${at.offAxis.toUpperCase()} ` : '';
@@ -1212,7 +1226,8 @@ function frame(now) {
         const input = controls.sample();
         if (input.emote) rider.emote(game);
         lastInput = input;
-        game.step(TICK, input);
+        // Bullet time over a boss landmark: one step per tick, each covering less game time
+        game.step(TICK * bossStepScale(game), input);
         handleEvents(game.consumeEvents());
         if (HANDLING === 2) tickEdgeFeedback();
         acc -= TICK;
@@ -1236,12 +1251,14 @@ function frame(now) {
     if (selectedMode === 'live') {
       mp.syncIntoGame(game, rawDt);
     }
-    world.update(game, rawDt);
-    rider.update(game, rawDt);
-    rivalsView.update(game, rawDt);
-    tracks.update(game, rider.root.position, rawDt);
-    particles.emitContinuous(game, rider.root.position, rawDt);
-    particles.update(rawDt, camera, game);
+    // the world runs on game time (slowed in bullet time); camera, HUD, audio and sync on real time
+    const gameDt = rawDt * bossTimeScale(game);
+    world.update(game, gameDt);
+    rider.update(game, gameDt);
+    rivalsView.update(game, gameDt);
+    tracks.update(game, rider.root.position, gameDt);
+    particles.emitContinuous(game, rider.root.position, gameDt);
+    particles.update(gameDt, camera, game);
     chaseCam.update(game, rider.root.position, rawDt, 'play');
     gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position);
     gfx.setApexIntensity(game.apexActiveT > 0 ? 1 : 0);

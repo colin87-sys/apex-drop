@@ -569,3 +569,10 @@ pose), pre-commit on the run-in.
 
 **Deviation:** a grab still held at touchdown blocks PERFECT instead of forcing SKETCHY, because on `main` the second
 finger is also Nitro on the ground (PR #6 changes that).
+
+**Bike grabs during a spin or flip.** The whip, tailwhip and tabletop clips swing the bike frame away from the rider
+(the tailwhip hold loops the frame between about 36° and 162° with the fork counter-rotating). Layered on a v2
+rotation that turned the frame edge-on to the camera while the front wheel stayed face-on, so a wheel vanished
+behind the rider. A bike that is rotating now only takes the rider-only grabs (superman for a left push, no-hander
+otherwise), and a frame grab held from takeoff is swapped to one when the rotation starts (`pickGrab` `rotating`,
+`isFrameGrab`; the animator restarts the clip when the grab id changes). Straight airs keep all five grabs. Test A24.

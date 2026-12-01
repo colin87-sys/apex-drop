@@ -68,8 +68,9 @@ export function summitTier() {
  * thinner, with a thin column of smoke; lap 3 (ERUPTION) is the finale on its crater. It is
  * drawn per jump in front of the rider (the course runs downhill, so it can't be one rock).
  */
-export function volcanoHorizon(g, b, act) {
-  g.userData.valley = [b.windupS - 450, b.windupS + 60, b.lipS + 450, b.lipS + 1000];
+export function volcanoHorizon(outer, b, act) {
+  outer.userData.valley = [b.windupS - 450, b.windupS + 60, b.lipS + 450, b.lipS + 1000];
+  const g = this._horizonGroup(outer, 760 * (act === 1 ? 0.8 : 1.0) + 120);
   const t = this.terrain;
   const dist = act === 1 ? 1000 : 1050;
   const k = act === 1 ? 0.8 : 1.0;

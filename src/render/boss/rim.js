@@ -249,7 +249,7 @@ export function mouthHorizon(g, b, dist = 900, height = 200) {
   // The course runs downhill toward it: stand its floor near the lip's own level so the whole
   // arch clears the mesas between
   const y = t.groundY(b.lipS, 0) - 20;
-  placeMouth(g, t, b, M, dist, y + (MOUTH.floor * M.k));
+  placeMouth(this._horizonGroup(g, height + 80), t, b, M, dist, y + (MOUTH.floor * M.k));
   M.group.traverse((o) => { o.castShadow = false; o.receiveShadow = false; });
   return M;
 }

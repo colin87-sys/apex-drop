@@ -18,12 +18,16 @@ export const dress = {
 export const FROST_SIDE = 1;
 
 /**
- * BREACH (lap 2, the pass). A frozen lake fills the gap. BIG FROST stands in it beside your line,
- * so tall that you fly past his belt, his shoulder or his goggles depending on your tier (a height
- * gauge: the level you pass flashes in your tier's colour and his face shows `!!`). Under you a
- * 55 m shark bursts clean out of the ice, jaws peaking just under the ROOKIE arc. LEGEND lands on a
- * tabular iceberg frozen into the far shore, rides its tilted top and drops off onto the landing.
+ * BREACH (lap 2, the pass). A frozen lake fills the gap, with a broken hole in the ice dead ahead
+ * on your line, under the top of the ROOKIE arc (plans/boss-jumps/overhaul: the shark is always on
+ * show). Every BREACH_LOOP seconds a 55 m shark breaches straight up out of it, jaws first, to just
+ * under the ROOKIE arc, hangs and falls back in a column of spray, so you watch it from the run-in
+ * and the spray shows over the lip from the ramp. Your own breach is timed to you: it starts as
+ * you leave the lip and peaks BITE_GAP under your feet as you pass over the hole. BIG FROST stands
+ * beside the line as the background (a height gauge for your tier). LEGEND lands on a tabular
+ * iceberg frozen into the far shore, rides its tilted top and drops off onto the landing.
  */
+const BREACH_LOOP = { rise: 0.9, hang: 0.55, fall: 1.0, period: 4.5 };
 export default function breach(g, b, L) {
   const gap = b.gap;
   if (!gap) return;
@@ -34,7 +38,6 @@ export default function breach(g, b, L) {
   const c = t.toWorld(b.lipS + xm, 0, 0);
   // The lake: one ice sheet, an open-water channel down the middle
   this._put(g, this.box, this.mats.ice, new THREE.Vector3(c.x, floorY + 0.25, c.z), 150, 0.5, len);
-  this._put(g, this.box, this.mats.water, new THREE.Vector3(c.x, floorY + 0.32, c.z), 10, 0.5, len * 0.8);
   // Shoreline boulders on the rims
   for (const x of [gap.x0 - 2, gap.x1 + 2]) for (let u = -30; u <= 30; u += 10) this._put(g, this.sphere, this.mats.rockDark, t.toWorld(b.lipS + x, u, 0.8), 4, 2.4, 3.5);
 
@@ -65,11 +68,26 @@ export default function breach(g, b, L) {
     m.rotation.z = Math.cos(a) * 0.4;
   }
 
-  // ---------- the shark: nose-up, hidden under the ice until the moment ----------
+  // ---------- the shark and its hole in the ice, on your line under the ROOKIE apex ----------
   const hero = this._hero(b);
   const xa = Math.min(gap.floor1 - 4, Math.max(gap.floor0 + 4, hero.x));
   const apexY = L(xa, 0, hero.top).y; // jaws peak here: HERO_CLEAR under the ROOKIE arc
   const SL = 55; // its length
+  const BITE_GAP = 2.2; // its jaws peak this far under your feet on your own breach
+  const sp = t.toWorld(b.lipS + xa, 0, 0);
+  const n0 = g.children.length;
+  // The hole: open black water ringed by heaved, glowing ice slabs standing up round its edge
+  const HOLE_R = 13;
+  const water = this._put(g, this.cyl, this.mats.water, new THREE.Vector3(sp.x, floorY + 0.56, sp.z), HOLE_R * 2, 0.1, HOLE_R * 2);
+  water.userData.shadow = false;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + Math.sin(i * 3.1) * 0.12;
+    const rr = HOLE_R + 1.5 + (i % 3);
+    const m = this._put(g, this.box, i % 4 === 0 ? FROST.iceGlow : i % 2 ? FROST.ice : FROST.iceDeep,
+      new THREE.Vector3(sp.x + Math.cos(a) * rr, floorY + 1.5 + (i % 3), sp.z + Math.sin(a) * rr), 6 + (i % 3) * 2, 3 + (i % 4) * 1.5, 1.4);
+    m.rotation.set(0.5 + (i % 3) * 0.15, -a + Math.PI / 2, 0, 'YXZ');
+  }
+  this._heroFrom(g, n0);
   const sh = new THREE.Group();
   {
     // Stand-in until the GLB loads: the old primitive shark, scaled to 55 m (30 units at S = 1)
@@ -87,11 +105,11 @@ export default function breach(g, b, L) {
     put(this.cone, this.mats.shark, 0, -1, -5.5, 1.2, 7, 6, 0.5);
     put(this.cone, this.mats.shark, 0, -15, 0, 2, 6, 9, Math.PI);
   }
-  const sp = t.toWorld(b.lipS + xa, 0, 0);
   const hideY = floorY - SL - 4;
   const peakY = apexY - SL; // the shark's tail at y, its jaws at y + SL
   sh.position.set(sp.x, hideY, sp.z);
   sh.userData.dynamic = true; // animated: the bake leaves it alone
+  sh.userData.heroMesh = true;
   g.add(sh);
   loadLandmark('shark').then((src) => {
     if (!src || !sh.parent) return;
@@ -103,9 +121,27 @@ export default function breach(g, b, L) {
     sh.clear();
     sh.add(m);
   });
-  // An ambient fin patrolling the open-water channel
-  const fin = this._put(g, this.cone, this.mats.shark, new THREE.Vector3(c.x, floorY + 1.8, c.z), 0.8, 3.4, 3.2);
+  // A fin circling the hole between breaches
+  const fin = this._put(g, this.cone, this.mats.shark, new THREE.Vector3(sp.x, floorY + 1.8, sp.z), 1.2, 5, 4.5);
   fin.userData.dynamic = true;
+  // The spray column: thrown up as it breaks the surface and as it falls back in (about 45 m)
+  const spray = new THREE.Group();
+  spray.userData.dynamic = true;
+  spray.userData.heroMesh = true;
+  g.add(spray);
+  const drops2 = [];
+  for (let i = 0; i < 18; i++) {
+    const m = new THREE.Mesh(this.sphere, FROST.splash);
+    const r0 = 3 + (i % 4) * 1.5;
+    m.scale.setScalar(r0);
+    m.visible = false;
+    spray.add(m);
+    const a = (i / 18) * Math.PI * 2;
+    drops2.push({ m, r0, vx: Math.cos(a) * (2 + (i % 3) * 1.5), vz: Math.sin(a) * (2 + (i % 3) * 1.5), vy: 22 + (i % 5) * 2.4 });
+  }
+  const splashAt = (u) => {
+    u.sprayT = 0;
+  };
   const slabs = [];
   for (let i = 0; i < 10; i++) {
     const m = this._put(g, this.box, this.mats.ice, new THREE.Vector3(sp.x, floorY - 5, sp.z), 4 + (i % 3) * 1.5, 0.8, 3 + (i % 2) * 2.5);
@@ -167,10 +203,16 @@ export default function breach(g, b, L) {
   }
 
   // ---------- show moments ----------
-  g.userData.fireX = xa - 34; // the shark rises as you close in, jaws open as you pass over
+  // the slabs and the shark go off with the lunge (anim), never on the generic show timer
+  g.userData.fireX = Infinity;
+  const yaw = -Math.atan2(t.centerXSlope(b.lipS + xa), 1);
   let ring = null;
   g.userData.anim = (u, game, dt) => {
-    fin.position.z = c.z + Math.sin(u.clock * 0.6) * len * 0.3;
+    // the fin circles the hole while the shark is down
+    const down = sh.position.y + SL < floorY - 1;
+    fin.visible = down;
+    fin.position.set(sp.x + Math.cos(u.clock * 0.9) * (HOLE_R - 4), floorY + 1.8, sp.z + Math.sin(u.clock * 0.9) * (HOLE_R - 4));
+    fin.rotation.y = -u.clock * 0.9;
     // The gauge: the level you pass flashes in your tier's colour, and his face says !!
     const ba = game.bossAir;
     if (ba && ba.boss && ba.boss.id === b.id && !u.gaugeFired && game.s >= b.lipS + gx - 6) {
@@ -194,6 +236,18 @@ export default function breach(g, b, L) {
         ring.material.dispose();
         ring = null;
       }
+    }
+    // the spray column
+    if (u.sprayT !== undefined && u.sprayT >= 0) {
+      u.sprayT += dt;
+      const tt = u.sprayT;
+      for (const d of drops2) {
+        const y = floorY + d.vy * tt - 9.8 * tt * tt * 0.5;
+        d.m.visible = y > floorY;
+        d.m.position.set(sp.x + d.vx * tt, y, sp.z + d.vz * tt);
+        d.m.scale.setScalar(d.r0 * (1 + tt * 0.5));
+      }
+      if (tt > 6) u.sprayT = -1;
     }
     // His face answers the landing: a heart for the iceberg, x_x for a bail or a swim
     const lb = game.lastBoss;
@@ -223,25 +277,75 @@ export default function breach(g, b, L) {
       hole.visible = false;
       frost.userData.face('idle');
     }
-    const T = u.showT;
-    if (T === undefined || T < 0) return;
-    const up = 0.7;
-    let y;
-    if (T < up) y = hideY + (peakY - hideY) * (1 - (1 - T / up) ** 3);
-    else if (T < up + 0.6) y = peakY + Math.sin(((T - up) / 0.6) * Math.PI) * 2;
-    else y = peakY - 9.8 * (T - up - 0.6) ** 2 * 5;
-    sh.position.y = Math.max(hideY, y);
-    sh.rotation.x = T > up + 0.6 ? -Math.min(1.2, (T - up - 0.6) * 1.0) : 0;
+    // The breach. Between your flights it loops (rise, hang, fall back in) so you watch it from
+    // the run-in; on your own flight it starts as you leave the lip and times its rise to meet
+    // you: its jaws peak BITE_GAP under your feet as you pass over the hole, on your side of the
+    // line, inside the bullet time.
+    const mine = ba && ba.boss && ba.boss.id === b.id && game.mode === 'air';
+    if (mine && u.lungeT === undefined) {
+      u.lungeT = 0;
+      u.UP = Math.max(0.8, Math.min(2.2, (b.lipS + xa - game.s) / Math.max(10, game.speed)));
+      u.y0 = sh.position.y;
+      u.rot0 = sh.rotation.x;
+      u.showT = 0; // the ice slabs burst with it
+      sh.position.x = sp.x + Math.max(-10, Math.min(10, game.u || 0)) * Math.cos(yaw);
+      sh.position.z = sp.z - Math.max(-10, Math.min(10, game.u || 0)) * Math.sin(yaw);
+      if (u.y0 + SL < floorY) splashAt(u);
+    }
+    if (!ba && game.s < b.windupS) u.lungeT = undefined;
+    const L2 = BREACH_LOOP;
+    if (u.lungeT === undefined || u.lungeT < 0) {
+      // the loop
+      const T = u.clock % L2.period;
+      const wasUp = u.loopUp;
+      let y;
+      let rot = 0;
+      if (T < L2.rise) y = hideY + (peakY - hideY) * (1 - (1 - T / L2.rise) ** 3);
+      else if (T < L2.rise + L2.hang) y = peakY + Math.sin(((T - L2.rise) / L2.hang) * Math.PI) * 1.2;
+      else if (T < L2.rise + L2.hang + L2.fall) {
+        const k = (T - L2.rise - L2.hang) / L2.fall;
+        y = peakY - (peakY - hideY) * k * k;
+        rot = -k * 0.9;
+      } else y = hideY;
+      sh.position.set(sp.x, y, sp.z);
+      sh.rotation.x = rot;
+      u.loopUp = y + SL > floorY;
+      if (u.loopUp !== wasUp && wasUp !== undefined) splashAt(u);
+    } else {
+      u.lungeT += dt;
+      const T = u.lungeT;
+      const UP = u.UP;
+      const riderY = mine ? game.terrain.toWorld(game.s, game.u, 0).y + game.h : (u.lastRiderY ?? peakY + SL);
+      u.lastRiderY = riderY;
+      if (T < UP + 0.55) u.jawsY = Math.min(riderY - BITE_GAP, apexY + 30);
+      const top = u.jawsY - SL;
+      let y;
+      if (T < UP) y = u.y0 + (top - u.y0) * (1 - (1 - T / UP) ** 3);
+      else if (T < UP + 0.55) y = top + Math.sin(((T - UP) / 0.55) * Math.PI) * 0.8;
+      else y = top - 9.8 * (T - UP - 0.55) ** 2 * 4;
+      sh.position.y = Math.max(hideY, y);
+      sh.rotation.x = T < UP ? (u.rot0 || 0) * (1 - T / UP) : T > UP + 0.55 ? -Math.min(1.2, (T - UP - 0.55) * 1.0) : 0;
+      const upNow = sh.position.y + SL > floorY;
+      if (u.mineUp && !upNow) splashAt(u);
+      u.mineUp = upNow;
+      if (y <= hideY && T > UP) {
+        u.lungeT = -1;
+        sh.position.x = sp.x;
+        sh.position.z = sp.z;
+      }
+    }
+    if (u.showT === undefined || u.showT < 0) return;
+    const TS = u.showT;
     for (const sl of slabs) {
-      if (T < 0.15) {
+      if (TS < 0.15) {
         sl.m.position.set(sp.x, floorY + 0.5, sp.z);
         continue;
       }
-      const kk = T - 0.15;
+      const kk = TS - 0.15;
       sl.m.position.set(sp.x + sl.vx * kk, floorY + 0.5 + sl.vy * kk - 15 * kk * kk, sp.z + sl.vz * kk);
       sl.m.rotation.x += dt * 3;
       if (sl.m.position.y < floorY) sl.m.position.y = floorY;
     }
-    if (T > 6) u.showT = -1;
+    if (u.showT > 6) u.showT = -1;
   };
 }

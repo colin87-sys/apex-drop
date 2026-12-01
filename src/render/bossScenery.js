@@ -10,10 +10,11 @@
 import { vista } from './vista.js';
 import * as THREE from 'three';
 import { createBannerTexture } from './textures.js';
-import { BOSS_KICKER, bossKick, solveBossLaunch } from '../sim/boss.js';
+import { BOSS_KICKER, HERO_CLEAR, bossHero, bossKick, bossPerchDeck, bossPerchTop, solveBossLaunch } from '../sim/boss.js';
 import { BIOME_DESIGN } from '../sim/grammar.js';
 import { frostPlaceholder } from './boss/frost.js';
 import { cloudBank, volcanoHorizon } from './boss/summit.js';
+import { nameBoard } from './boss/rim.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as chairlift from './boss/landmarks/chairlift.js';
@@ -59,8 +60,7 @@ export function loadLandmark(name) {
   return landmarkCache.get(name);
 }
 
-/** Metres between the ROOKIE flight path and the top of the hero landmark. */
-export const HERO_CLEAR = 3.5;
+export { HERO_CLEAR };
 
 export const TIER_COLORS = { ROOKIE: 0x2f8cff, PRO: 0x3fd65a, LEGEND: 0xffc81a, APEX: 0xff3b8d };
 
@@ -170,7 +170,23 @@ export class BossScenery {
     this.terrain = terrain;
   }
 
-  sync(bossJumps, dispose) {
+  /**
+   * A group for a horizon promise (the far Big Frost, the Mouth, the volcano): it rises over the
+   * ridge as the run-in opens the valley and sinks back as the valley closes after the landing
+   * (update), so it never pops in or vanishes. `sink` is how far below its spot it hides.
+   */
+  _horizonGroup(g, sink) {
+    const hz = new THREE.Group();
+    hz.name = 'horizon';
+    hz.userData.dynamic = true;
+    hz.userData.horizon = sink;
+    hz.visible = false;
+    hz.position.y = -sink;
+    g.add(hz);
+    return hz;
+  }
+
+  sync(bossJumps, dispose, s = null) {
     const active = new Set();
     for (const b of bossJumps) {
       active.add(b.id);
@@ -181,6 +197,9 @@ export class BossScenery {
       }
     }
     for (const [id, g] of this.meshes) {
+      // A jump with a horizon promise stays until its valley has closed (the promise has sunk)
+      const v = g.userData.valley;
+      if (!active.has(id) && v && s !== null && s < v[3] && s > v[0] - 600) continue;
       if (!active.has(id)) {
         this.root.remove(g);
         dispose(g);
@@ -209,29 +228,55 @@ export class BossScenery {
   }
 
   /**
+   * Mark the static meshes that roof the riding line under a low perch deck (a rooftop, a torii's
+   * beams): seen from under them they fill the top of the screen, so update() ghosts them while
+   * the rider is beneath. High decks (Big Frost's board) are far enough up to stay solid.
+   */
+  _markCanopy(g, b) {
+    const t = this.terrain;
+    const d = bossPerchDeck(b, t);
+    if (!d) return;
+    // a high deck (Big Frost's board) never walls you in
+    if (Math.min(d.y0 - t.groundY(b.lipS + d.x0, 0), d.y1 - t.groundY(b.lipS + d.x1, 0)) > 30) return;
+    g.updateMatrixWorld(true);
+    const s0 = b.lipS + d.x0 - 2;
+    const s1 = b.lipS + d.x1 + 2;
+    const box = new THREE.Box3();
+    const v = new THREE.Vector3();
+    let any = false;
+    const walk = (o) => {
+      if (o.userData.dynamic) return;
+      if (o.isMesh && !o.isInstancedMesh) {
+        box.setFromObject(o);
+        const sa = -box.max.z;
+        const sb = -box.min.z;
+        if (sb > s0 && sa < s1 && box.max.x > t.centerX(sa) - 17 && box.min.x < t.centerX(sa) + 17) {
+          // every vertex clear of the ground under it, and the lowest one low enough to wall you in
+          const pos = o.geometry.attributes.position;
+          let lo = Infinity;
+          for (let i = 0; i < pos.count; i += Math.max(1, Math.floor(pos.count / 400))) {
+            v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+            lo = Math.min(lo, v.y - t.groundY(-v.z, 0));
+          }
+          if (lo > 1.2 && lo < 25) {
+            o.userData.canopy = true;
+            any = true;
+          }
+        }
+      }
+      for (const c of o.children) walk(c);
+    };
+    for (const c of g.children) walk(c);
+    if (any) g.userData.deck = d;
+  }
+
+  /**
    * The hero landmark's spot: x past the lip (35 % of the way to the ROOKIE zone, 22-70 m) and
    * `top`, its height above the lip line there (HERO_CLEAR under the ROOKIE arc, which is the
    * sim's own float solve at the biome's design speed). `arc(x)` is that ROOKIE path.
    */
-  _hero(b, frac = 0.35, maxX = 70) {
-    const R = b.zones.ROOKIE;
-    let v = 40;
-    try {
-      v = BIOME_DESIGN[this.terrain.getBiomeInfo(b.lipS).biome.id].designSpeed * 0.97;
-    } catch {}
-    v *= bossKick(b.n).fwd;
-    const t0 = this.terrain;
-    const y0 = t0.groundY(b.lipS, 0) + b.lipH;
-    const H = y0 + t0.baseYSlope(b.lipS) * R.x - t0.groundY(b.lipS + R.x, 0);
-    const sol = solveBossLaunch(v, R.x, R.apex, H);
-    const arc = (x) => {
-      const t = x / sol.v;
-      return sol.vy * t - 0.5 * sol.g * t * t;
-    };
-    // frac 'apex': under the ROOKIE apex, where the landmark can stand tallest
-    let x = frac === 'apex' ? Math.min(R.x0 - 25, (sol.v * sol.vy) / sol.g) : Math.min(maxX, Math.max(22, R.x0 * frac));
-    if (b.gap) x = Math.min(b.gap.x1 - 12, Math.max(b.gap.x0 + 12, x));
-    return { x, top: arc(x) - HERO_CLEAR, arc };
+  _hero(b, frac = null, maxX = 70) {
+    return bossHero(b, this.terrain, frac, maxX);
   }
 
   /**
@@ -284,6 +329,16 @@ export class BossScenery {
     return m;
   }
 
+  /**
+   * Tag the hero landmark: every child of g from index n0 on (what a module added since it read
+   * g.children.length) is marked `userData.heroMesh`. The bake keeps hero meshes apart from the rest,
+   * so the portrait harness (tools/boss/portrait.mjs) can hide the landmark and measure how much
+   * of the screen it covers.
+   */
+  _heroFrom(g, n0) {
+    for (let i = n0; i < g.children.length; i++) g.children[i].userData.heroMesh = true;
+  }
+
   /** A post from the ground up to a point in the lip frame. */
   _post(g, L, x, u, yTop, w, mat) {
     const top = L(x, u, yTop);
@@ -317,6 +372,7 @@ export class BossScenery {
     g.userData.boss = b;
     g.userData.hero = this._hero(b);
     if (mod) mod.build.call(this, g, b, L, slope);
+    this._markCanopy(g, b);
     this._bake(g);
     g.userData.stats = BossScenery.count(g);
     if (LOG) console.log(`[boss] #${b.n} ${b.name}`, g.userData.stats);
@@ -337,21 +393,29 @@ export class BossScenery {
     const inv = new THREE.Matrix4().copy(g.matrixWorld).invert();
     const groups = new Map();
     const take = [];
-    const walk = (o, shadow) => {
+    const canopy = [];
+    const walk = (o, shadow, hero) => {
       if (o.userData.dynamic) return;
       shadow = shadow || !!o.userData.shadow;
+      hero = hero || !!o.userData.heroMesh;
       if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !Array.isArray(o.material) && o.geometry && o.geometry.attributes.position && !o.morphTargetInfluences && !(o.material.transparent && o.renderOrder !== 0) && o.visible) {
         const geo = o.geometry;
         const attrs = Object.keys(geo.attributes).filter((k) => k === 'position' || k === 'normal' || k === 'uv').sort();
-        const key = `${o.material.uuid}|${attrs.join(',')}|${shadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${o.renderOrder}`;
+        if (o.userData.canopy && !o.material.map && o.material.color && !o.material.transparent) {
+          canopy.push(o);
+          take.push(o);
+          for (const c of o.children) walk(c, shadow, hero);
+          return;
+        }
+        const key = `${o.material.uuid}|${attrs.join(',')}|${shadow ? 1 : 0}|${o.receiveShadow ? 1 : 0}|${o.renderOrder}|${hero ? 1 : 0}`;
         let e = groups.get(key);
-        if (!e) groups.set(key, (e = { mat: o.material, attrs, shadow, receive: o.receiveShadow, order: o.renderOrder, list: [] }));
+        if (!e) groups.set(key, (e = { mat: o.material, attrs, shadow, hero, receive: o.receiveShadow, order: o.renderOrder, list: [] }));
         e.list.push(o);
         take.push(o);
       }
-      for (const c of o.children) walk(c, shadow);
+      for (const c of o.children) walk(c, shadow, hero);
     };
-    for (const c of g.children) walk(c, !!g.userData.shadow);
+    for (const c of g.children) walk(c, !!g.userData.shadow, !!g.userData.heroMesh);
     const m4 = new THREE.Matrix4();
     for (const e of groups.values()) {
       const geos = e.list.map((o) => {
@@ -371,9 +435,51 @@ export class BossScenery {
       m.receiveShadow = e.receive;
       m.renderOrder = e.order;
       m.userData.baked = e.list.length;
+      if (e.hero) m.userData.heroMesh = true;
       merged.computeBoundingSphere();
       g.add(m);
       for (const o of e.list) {
+        o.parent.remove(o);
+        if (!o.geometry.userData?.shared) o.geometry.dispose();
+      }
+    }
+    // A canopy (the roof of a low deck you ride under) becomes one vertex-coloured mesh with its
+    // own material, so update() can ghost it while you are beneath it
+    if (canopy.length) {
+      const col = new THREE.Color();
+      const geos = canopy.map((o) => {
+        let src = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+        const gg = new THREE.BufferGeometry();
+        gg.setAttribute('position', src.attributes.position.clone());
+        if (src.attributes.normal) gg.setAttribute('normal', src.attributes.normal.clone());
+        else gg.computeVertexNormals();
+        src.dispose();
+        const mt = o.material;
+        col.copy(mt.color);
+        if (mt.emissive) col.add(mt.emissive.clone().multiplyScalar(mt.emissiveIntensity ?? 1));
+        const n = gg.attributes.position.count;
+        const c = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) {
+          c[i * 3] = Math.min(1, col.r);
+          c[i * 3 + 1] = Math.min(1, col.g);
+          c[i * 3 + 2] = Math.min(1, col.b);
+        }
+        gg.setAttribute('color', new THREE.BufferAttribute(c, 3));
+        gg.applyMatrix4(m4.multiplyMatrices(inv, o.matrixWorld));
+        return gg;
+      });
+      const merged = geos.length === 1 ? geos[0] : mergeGeometries(geos, false);
+      if (geos.length > 1) for (const x of geos) x.dispose();
+      if (merged) {
+        merged.computeBoundingSphere();
+        const m = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65 }));
+        m.receiveShadow = true;
+        m.userData.baked = canopy.length;
+        m.userData.canopy = true;
+        g.add(m);
+        g.userData.canopy = [m];
+      }
+      for (const o of canopy) {
         o.parent.remove(o);
         if (!o.geometry.userData?.shared) o.geometry.dispose();
       }
@@ -423,30 +529,11 @@ export class BossScenery {
   }
 
   /**
-   * A big banner arch at the top of the run-in with the jump's name. It's tall and sits where the
-   * windup starts, so the kicker tower shows under it and then stands alone at the end of the chute.
+   * The jump's name on a board beside the top of the run-in (plans/boss-jumps/overhaul: nothing
+   * overhead on the run-in, so the banner arch that crossed the view is gone).
    */
   _arch(g, b) {
-    const t = this.terrain;
-    const s = b.windupS + 4;
-    const half = 17;
-    const H = 24;
-    const accent = b.finale ? '#ffd000' : '#ff3b8d';
-    for (const side of [-1, 1]) {
-      const p = t.toWorld(s, side * half, 0);
-      this._put(g, this.box, this.mats.gate, new THREE.Vector3(p.x, p.y + H / 2, p.z), 1.2, H, 1.2);
-      this._put(g, this.box, b.finale ? this.mats.gold : this.mats.pink, new THREE.Vector3(p.x, p.y + H - 0.6, p.z), 1.5, 1.2, 1.5);
-    }
-    const c = t.toWorld(s, 0, 0);
-    const y = Math.max(t.groundY(s, -half), t.groundY(s, half)) + H - 2.6;
-    const tex = createBannerTexture(b.name, b.finale ? 'FINALE · THE LAST BOSS' : `BOSS JUMP ${b.n}`, accent);
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, (half * 2 * 160) / 512), new THREE.MeshBasicMaterial({ map: tex }));
-    plate.position.set(c.x, y, c.z);
-    g.add(plate);
-    const back = new THREE.Mesh(new THREE.PlaneGeometry(half * 2, (half * 2 * 160) / 512), this.mats.gate);
-    back.position.set(c.x, y, c.z - 0.05);
-    back.rotation.y = Math.PI;
-    g.add(back);
+    nameBoard.call(this, g, b, b.finale ? '#ffd000' : '#ff3b8d', this.mats.gate);
   }
 
   /** A thin box from world point a to world point c. */
@@ -686,6 +773,7 @@ export class BossScenery {
       geo.setIndex(idx);
       const mesh = new THREE.Mesh(geo, this.zoneMats[tier]);
       mesh.renderOrder = 2;
+      mesh.userData.zone = tier; // the portrait harness measures the landing zone by this
       g.add(mesh);
       // A marker pole each side at the zone start, topped in the tier colour
       for (const u of [-half - 1.5, half + 1.5]) {
@@ -730,8 +818,40 @@ export class BossScenery {
       const s = game.s;
       const k = Math.min(smooth01((s - v[0]) / (v[1] - v[0])), 1 - smooth01((s - v[2]) / (v[3] - v[2])));
       if (k > open) open = k;
+      // the jump's horizon promise rises and sinks with its own valley
+      for (const hz of g.children) {
+        if (hz.userData.horizon === undefined) continue;
+        hz.position.y = -(1 - k) * hz.userData.horizon;
+        hz.visible = k > 0.002;
+      }
     }
     vista.open = open;
+    // Ghost a low deck's roof while the rider rides beneath it, so it never walls off the view
+    for (const g of this.meshes.values()) {
+      const u = g.userData;
+      if (!u.canopy || !u.deck) continue;
+      const d = u.deck;
+      const b = u.boss;
+      const xr = game.s - b.lipS;
+      const ba = game.bossAir;
+      const onDeck = ba && ba.perched;
+      let under = false;
+      if (!onDeck && xr > d.x0 - 14 && xr < d.x1 + 4) {
+        const y = this.terrain.groundY(game.s, game.u || 0) + (game.h || 0);
+        under = y < bossPerchTop(b, this.terrain, Math.max(d.x0, Math.min(d.x1, xr))) - 1;
+      }
+      u.canopyK = Math.max(0, Math.min(1, (u.canopyK || 0) + (under ? 1 : -1) * dt * 4));
+      const op = 1 - 0.78 * smooth01(u.canopyK);
+      for (const m of u.canopy) {
+        const ghost = op < 0.99;
+        if (m.material.transparent !== ghost) {
+          m.material.transparent = ghost;
+          m.material.depthWrite = !ghost;
+          m.material.needsUpdate = true;
+        }
+        m.material.opacity = op;
+      }
+    }
     for (const g of this.meshes.values()) {
       const u = g.userData;
       if (!u.anim) continue;

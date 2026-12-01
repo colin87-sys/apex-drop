@@ -9,6 +9,7 @@
 // one before (PLAN 4.1).
 
 import { GRAVITY } from './constants.js';
+import { BIOME_DESIGN } from './grammar.js';
 
 /** LEGEND zone X (m past the lip), LEGEND apex A (m above the lip), drop H at LEGEND (m below the lip), in race order. */
 export const BOSS_SIZES = [
@@ -53,6 +54,13 @@ export const BOSS_REWARDS = {
 };
 export const BOSS_BOOST_T = 3;
 
+/**
+ * Meter run (the person, 2026-11-30: "drop in, ride through features to build the meter for the
+ * ramp"): seconds of dense features, at the biome's design speed, laid right before every boss
+ * windup. The biome grows by it on top of the jump's own footprint, so the act keeps its length.
+ */
+export const BOSS_RUN_S = 6;
+
 /** Windup seconds per lap (0-based), and the finale's. */
 export const BOSS_WINDUP_S = [3.0, 3.25, 3.5];
 export const BOSS_FINALE_WINDUP_S = 3.25;
@@ -64,6 +72,9 @@ export const BOSS_FINALE_WINDUP_S = 3.25;
  * in the air is `fwd` x the lip speed (given back on landing), and the tier apexes are scaled by
  * `apex`. Jumps not listed keep the old flat arc until they get the same treatment.
  */
+/** THE GIANT'S BOARD: height of the board's far end over the landing (a 0.3 tilt over 30 m). */
+const BOARD_END_H = 85;
+
 export const BOSS_KICK = {
   1: { fwd: 0.65, apex: 2.6, perch: { dx: -9, deck: 20, endH: 8, pop: 0, label: 'ROOFTOP!' } },
   2: { fwd: 0.65, apex: 2.8, perch: { dx: -8, deck: 20, endH: 7, pop: 0, label: 'TABLE ROCK!' } },
@@ -71,7 +82,15 @@ export const BOSS_KICK = {
   5: { fwd: 0.65, apex: 2.7, perch: { dx: -9, deck: 22, endH: 8, pop: 0, label: 'ICEBERG!' } },
   6: { fwd: 0.65, apex: 2.6, perch: { dx: -14, deck: 24, endH: 11, pop: 0, label: 'ROOF RUN!' } },
   8: { fwd: 0.7, apex: 2.3, perch: { dx: -8, deck: 28, endH: 9, pop: 0, label: 'CENTRE STAGE!' } },
-  9: { fwd: 0.7, apex: 2.2, perch: { dx: -50, deck: 75, endH: 8, pop: 4, boost: 0.15, label: "THE GIANT'S BOARD!" } },
+  // THE GIANT'S BOARD (the person, 2026-11-30): Big Frost stands centred on the line, arms up,
+  // the board over his head. The tiers are bunched round him: ROOKIE clears his head, PRO flies
+  // between his arms under the board, LEGEND lands on the board (x 106 to 136, he stands at 121)
+  // and floats off its far end down to the LEGEND zone (`float`).
+  9: {
+    fwd: 0.7, apex: 2.2,
+    tiers: { ROOKIE: [0.7, 0.9, 0.42], PRO: [0.855, 0.9, 0.69], LEGEND: [1, 1, 1] },
+    perch: { dx: -154, deck: 30, endH: BOARD_END_H, pop: 2, float: true, boost: 0.15, label: "THE GIANT'S BOARD!" },
+  },
   10: { fwd: 0.7, apex: 2.1, perch: { dx: -10, deck: 24, endH: 8, pop: 0, boost: 0.15, label: 'QUARTERDECK!' } },
   12: { fwd: 0.75, apex: 1.8 },
 };
@@ -143,7 +162,7 @@ export function bossPerchTop(b, t, x) {
  */
 export function bossPerchExtra(n) {
   const p = bossPerch(n);
-  if (!p || p.endH === undefined) return 0;
+  if (!p || p.endH === undefined || p.float) return 0;
   const L = bossTierTargets(n).LEGEND;
   const q = Math.sqrt(2 * L.apex) + Math.sqrt(2 * (L.apex + L.drop));
   const vMax = L.x / (q / Math.sqrt(FLOAT_MAX * GRAVITY));
@@ -151,6 +170,21 @@ export function bossPerchExtra(n) {
   // the deck's far edge sits deck + dx past the LEGEND zone centre; the zones end 0.07 LX past it
   const pastZone = Math.max(0, p.dx + p.deck - (L.x1 - L.x));
   return Math.ceil(pastZone + vMax * tHop + 12);
+}
+
+/**
+ * A `float` perch: off the deck's far edge the rider floats on down to the LEGEND zone centre (a
+ * fresh boss float with a `pop` m apex), instead of dropping at full gravity, so a deck held high
+ * (Big Frost's board over his head) still lands on the built landing. In the take-off frame (the
+ * line of grade `g0` through the launch point): from world height y at lip-relative x, at forward
+ * speed v. Returns solveBossLaunch's { vy, g, apex, T, v }.
+ */
+export function bossPerchFloat(b, t, x, y, v, g0) {
+  const p = bossPerch(b.n);
+  const zx = b.zones.LEGEND.x;
+  const X = Math.max(4, zx - x);
+  const H = y + g0 * X - t.groundY(b.lipS + zx, 0);
+  return solveBossLaunch(v, X, Math.max(0.5, p.pop), H);
 }
 
 export function bossKick(n) {
@@ -167,6 +201,19 @@ export const FLOAT_MAX = 1.0;
  * the top of the run-in. maxGrade caps the windup grade so every biome keeps its drop.
  */
 export const BOSS_KICKER = { rampLen: 42, width: 20, maxGrade: -0.18 };
+
+/**
+ * Boss n's kicker: BOSS_KICKER with a jump's own overrides. ERUPTION (plans/boss-jumps/overhaul,
+ * "The new volcano") has no built ramp: the cinder cone's flank is the ramp, 70 m long (34 degrees
+ * at the rim with its 23.4 m lip, like a real cinder cone) and 34 m wide, so it covers the whole
+ * track and has no edge to ride past. `natural`: the renderers draw no kicker deck for it (the
+ * landmark draws the flank on the sim's own curve).
+ */
+export const BOSS_KICKER_N = { 12: { rampLen: 70, width: 34, natural: true } };
+
+export function bossKicker(n) {
+  return BOSS_KICKER_N[n] ? { ...BOSS_KICKER, ...BOSS_KICKER_N[n] } : BOSS_KICKER;
+}
 
 /** Lip height of boss n's kicker (m above the run-in). */
 export function bossLipHeight(n) {
@@ -214,7 +261,8 @@ export function bossTierTargets(n) {
   const lip = bossLipHeight(n);
   const out = {};
   for (const t of bossTierNames(n)) {
-    const [fx, fa, fh] = BOSS_TIER_FRAC[t];
+    // a jump may set its own tier fractions (THE GIANT'S BOARD bunches the tiers round Big Frost)
+    const [fx, fa, fh] = (bossKick(n).tiers && bossKick(n).tiers[t]) || BOSS_TIER_FRAC[t];
     const x = LX * fx;
     out[t] = { x, apex: LA * fa * bossKick(n).apex, drop: lip + LH * fh, x0: x - LX * BOSS_ZONE_HALF, x1: x + LX * BOSS_ZONE_HALF };
   }
@@ -265,4 +313,94 @@ export function solveBossLaunch(v, X, apex, drop) {
     T = q / Math.sqrt(g); // keep the arc, change the air time
   }
   return { vy: Math.sqrt(2 * g * A), g, apex: A, T, v: X / T };
+}
+
+/** Metres between the ROOKIE flight path and the top of the hero landmark. */
+export const HERO_CLEAR = 3.5;
+
+/**
+ * Where each jump's hero landmark stands (plans/boss-jumps/overhaul/PLAN.md, staging rule 4).
+ * `at`: seconds after take-off of a ROOKIE flight at the biome's design speed, so the rider is
+ * near the top of the ROOKIE arc as they pass over it (42 to 52 % of the ROOKIE distance). Jumps
+ * not listed keep the old spot: 35 % of the way to the ROOKIE zone, 22 to 70 m past the lip.
+ */
+export const BOSS_HERO = {
+  5: { at: 1.8 },
+  12: { at: 1.8 },
+};
+
+/**
+ * Boss b's hero landmark on terrain t: { x, top, arc, topY }. x is metres past the lip, top its
+ * height above the lip line there (HERO_CLEAR under the ROOKIE arc, the sim's own float solve at
+ * the biome's design speed), arc(x) that ROOKIE path above the lip line, topY the world height
+ * of the top. The scenery builds the landmark here and the camera aims at it.
+ * `frac` 'apex' puts it under the ROOKIE apex; a number overrides the default 35 %.
+ */
+export function bossHero(b, t, frac = null, maxX = 70) {
+  const R = b.zones.ROOKIE;
+  let v = 40;
+  const bd = BIOME_DESIGN[b.biomeId];
+  if (bd) v = bd.designSpeed * 0.97;
+  v *= bossKick(b.n).fwd;
+  const y0 = t.groundY(b.lipS, 0) + b.lipH;
+  const H = y0 + t.baseYSlope(b.lipS) * R.x - t.groundY(b.lipS + R.x, 0);
+  const sol = solveBossLaunch(v, R.x, R.apex, H);
+  const arc = (x) => {
+    const tt = x / sol.v;
+    return sol.vy * tt - 0.5 * sol.g * tt * tt;
+  };
+  const spec = frac === null ? BOSS_HERO[b.n] : null;
+  let x;
+  if (frac === 'apex') x = Math.min(R.x0 - 25, (sol.v * sol.vy) / sol.g);
+  else if (spec && spec.at) x = Math.min(R.x0 - 20, sol.v * spec.at);
+  else x = Math.min(maxX, Math.max(22, R.x0 * (frac === null ? 0.35 : frac)));
+  if (b.gap) x = Math.min(b.gap.x1 - 12, Math.max(b.gap.x0 + 12, x));
+  const top = arc(x) - HERO_CLEAR;
+  return { x, top, arc, topY: y0 + b.approachGrade * x + top, sol };
+}
+
+/**
+ * Bullet time over the landmark (PLAN "Bullet time"): our riders cross the landmark at 33 to 58
+ * m/s, four to six times faster than Descenders, so the clock slows to `scale` from `before`
+ * seconds (game time) before the rider reaches the landmark to `after` seconds past it, easing
+ * in and out over `ease` seconds inside that window. It changes the clock, not the course: the
+ * flight is the same arc (tests/boss-overhaul.test.mjs). Off with ?bullet=0.
+ */
+export const BOSS_BULLET = { scale: 0.35, before: 0.35, after: 0.45, ease: 0.15 };
+
+/** The game-time scale for `game` this step: 1 outside a boss flight's bullet window. */
+export function bossTimeScale(game) {
+  const ba = game.bossAir;
+  if (!game.bulletTime || game.mode !== 'air' || !ba || !ba.boss || !game.terrain) return 1;
+  if (!ba.hero) ba.hero = bossHero(ba.boss, game.terrain);
+  const B = BOSS_BULLET;
+  const tau = (game.s - ba.boss.lipS - ba.hero.x) / Math.max(5, game.speed);
+  if (tau <= -B.before || tau >= B.after) return 1;
+  const kin = Math.min(1, (tau + B.before) / B.ease);
+  const kout = Math.min(1, (B.after - tau) / B.ease);
+  const k = Math.min(kin, kout);
+  const e = k * k * (3 - 2 * k);
+  return 1 + (B.scale - 1) * e;
+}
+
+/**
+ * The scale for the next sim step (call it once per step). Same as bossTimeScale, but when the
+ * window closes it adds one short step so the slowed steps sum to whole steps: the rest of the
+ * flight then runs on the same step grid as without bullet time, and the touchdown lands on the
+ * same step (tests/boss-overhaul.test.mjs).
+ */
+export function bossStepScale(game) {
+  const ts = bossTimeScale(game);
+  const ba = game.bossAir;
+  if (!ba) return ts;
+  if (ts < 1) {
+    ba.bulletSum = (ba.bulletSum || 0) + ts;
+    return ts;
+  }
+  if (ba.bulletSum) {
+    const frac = ba.bulletSum - Math.floor(ba.bulletSum);
+    ba.bulletSum = 0;
+    if (frac > 1e-6) return 1 - frac;
+  }
+  return 1;
 }

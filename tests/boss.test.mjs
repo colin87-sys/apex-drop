@@ -277,3 +277,56 @@ test('boss: the perch catch is swept, so a fast late-arc rider never falls throu
     else delete B.BOSS_KICK[10];
   }
 });
+
+test('boss: no biome has fewer features than the course without boss jumps, and every boss gets a meter run', () => {
+  // The features build the APEX meter the boss jump needs (the person, 2026-11-30). This fails if
+  // a boss biome, on any lap and seed here, ends up with fewer features than the same biome of the
+  // no-boss course, in total or of any one kind, or if a boss windup has no meter run in front.
+  const KEYS = ['features', 'miniKickers', 'pads', 'slalomGates'];
+  const count = (t, p, lap, b) => {
+    const s0 = t.layout.biomeStart(lap, b);
+    const s1 = s0 + t.layout.biomeLen(lap, b);
+    const c = { total: 0 };
+    for (const k of KEYS) {
+      for (const f of p[k] || []) {
+        const s = f.s ?? f.s0;
+        if (f.boss || s < s0 || s >= s1) continue;
+        const key = k === 'features' ? f.type : k === 'pads' ? `pad:${f.kind}` : k;
+        c[key] = (c[key] || 0) + 1;
+        c.total++;
+      }
+    }
+    return c;
+  };
+  for (const seed of [1, 7, 22, 35, 53, 1337, 9001]) {
+    const off = new MountainTerrain(seed, { boss: false });
+    const on = new MountainTerrain(seed, { boss: true });
+    for (let lap = 0; lap < 4; lap++) {
+      const po = off.planner.plan(lap);
+      const pb = on.planner.plan(lap);
+      for (const b of [0, 1, 3]) {
+        const a = count(off, po, lap, b);
+        const c = count(on, pb, lap, b);
+        assert.ok(c.total >= a.total, `seed ${seed} lap ${lap} biome ${b}: ${c.total} features with boss jumps vs ${a.total} without`);
+        for (const k of Object.keys(a)) if (k !== 'total') assert.ok((c[k] || 0) >= a[k] - 1, `seed ${seed} lap ${lap} biome ${b} ${k}: ${c[k] || 0} vs ${a[k]}`);
+        assert.ok(c.total >= 10, `seed ${seed} lap ${lap} biome ${b}: only ${c.total} features`);
+      }
+      for (const bj of pb.bossJumps) {
+        let run = 0;
+        for (const k of KEYS) for (const f of pb[k]) if (f.dressed && (f.s ?? f.s0) > bj.windupS - 450 && (f.s ?? f.s0) < bj.windupS) run++;
+        assert.ok(run >= 5, `seed ${seed} #${bj.n}: ${run} features in the meter run`);
+      }
+      // Dressing never lands in a designed jump's flight or landing
+      for (const j of pb.jumps) {
+        for (const k of KEYS) {
+          for (const f of pb[k]) {
+            if (!f.dressed) continue;
+            const s = f.s ?? f.s0;
+            const e = f.sEnd ?? s + (f.length || 0);
+            assert.ok(e < j.rampS || s > j.exitS, `seed ${seed}: dressed ${k} at ${s.toFixed(0)} inside jump ${j.rampS.toFixed(0)}-${j.exitS.toFixed(0)}`);
+          }
+        }
+      }
+    }
+  }
+});

@@ -21,6 +21,10 @@ const _AX_Y = new THREE.Vector3(0, 1, 0);
 const _AX_Z = new THREE.Vector3(0, 0, 1);
 const _AIR_PIVOT = new THREE.Vector3(0, 0.95, 0);
 const _pivotV = new THREE.Vector3();
+const _landFromQ = new THREE.Quaternion();
+const _landFromP = new THREE.Vector3();
+const _landToQ = new THREE.Quaternion();
+const LAND_BLEND = 0.24; // s: air v2 touchdown turns any leftover rotation into the ground pose instead of snapping
 import { DEFAULT_OUTFIT, normalizeOutfit } from '../meta/customization.js';
 
 const damp1 = (cur, target, k, dt) => cur + (target - cur) * (1 - Math.exp(-k * Math.min(dt, 0.1)));
@@ -1777,7 +1781,8 @@ export class RiderRig {
     // (?anim=2 clips carry the edge lean, manuals, grind stance and the bail tumble themselves)
     const anim2 = Boolean(this.animator && this.animator.active);
     this.rotPivot.position.set(0, 0, 0);
-    if (game.mode === 'air' && !isWingAir && game.air === 2 && game.airTrick) {
+    const airV2Rot = game.mode === 'air' && !isWingAir && game.air === 2 && game.airTrick;
+    if (airV2Rot) {
       // Air tricks v2: one rotation about one axis, built as a quaternion around the rider's middle, so it can
       // never tumble. Off-axis tricks dip the spin axis over and back (cork / rodeo / misty).
       // Around it: the nose-up lip carry off a ramp that settles out, and the match to the landing slope.
@@ -1800,6 +1805,7 @@ export class RiderRig {
         if (at.offAxis) {
           const tilt = THREE.MathUtils.degToRad(offAxisTilt(at));
           if (at.offAxis === 'cork') _qTilt.setFromAxisAngle(_AX_Z, at.dir * tilt);
+          else if (at.offAxis === 'flat') _qTilt.setFromAxisAngle(_AX_Z, -at.dir * tilt); // bike laid flat, the other way
           else if (at.offAxis === 'rodeo') _qTilt.setFromAxisAngle(_AX_X, tilt);
           else _qTilt.setFromAxisAngle(_AX_X, -tilt);
           q.multiplyQuaternions(_qTilt, _qSpin);
@@ -1877,6 +1883,30 @@ export class RiderRig {
         this.rotPivot.position.copy(a.sub(b));
       } else {
         this.rotPivot.position.set(0, 0, 0);
+      }
+    }
+
+    // Air tricks v2 touchdown: whatever rotation is left (a landing a little short, a switch landing, the landing
+    // slope) turns smoothly into the ground pose over a moment, like the rider finishing it on the snow
+    if (airV2Rot) {
+      _landFromQ.copy(this.rotPivot.quaternion);
+      _landFromP.copy(this.rotPivot.position);
+      this._wasAirV2 = true;
+      this._landBlend = 0;
+    } else if (this._wasAirV2) {
+      this._wasAirV2 = false;
+      this._landBlend = game.mode === 'ground' && !this.lobbyMode ? LAND_BLEND : 0;
+    }
+    if (this._landBlend > 0) {
+      if (game.mode !== 'ground') {
+        this._landBlend = 0;
+      } else {
+        this._landBlend = Math.max(0, this._landBlend - (dt || 0.016));
+        const k = this._landBlend / LAND_BLEND;
+        const t = 1 - k * k * k; // ease out: quick at first, settling into the ground pose
+        _landToQ.copy(this.rotPivot.quaternion);
+        this.rotPivot.quaternion.slerpQuaternions(_landFromQ, _landToQ, t);
+        this.rotPivot.position.lerpVectors(_landFromP, this.rotPivot.position, t);
       }
     }
 

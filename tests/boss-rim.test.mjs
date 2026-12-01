@@ -55,11 +55,12 @@ function built() {
   return out;
 }
 
-test('boss-rim: THE MOUTH is far on lap 1, ridden through on lap 2, flown through on lap 3', () => {
+test('boss-rim: no preview of THE MOUTH on lap 1, ridden through on lap 2, flown through on lap 3', () => {
   const J = built();
-  // lap 1: on the horizon, with the valley opening over the run-in
+  // lap 1: the valley opens over the run-in, and no preview of a later jump's landmark (what you
+  // see ahead is what you jump)
   assert.ok(Array.isArray(J[2].g.userData.valley), 'CANYON GAP opens the valley');
-  assert.ok(J[2].g.getObjectByName('mouth'), 'CANYON GAP shows THE MOUTH');
+  assert.ok(!J[2].g.getObjectByName('mouth'), 'CANYON GAP shows no preview of THE MOUTH');
   // lap 2: across the run-out, past the farthest LEGEND touchdown + 20 m, still in the canyon
   {
     const { b, g, t } = J[6];

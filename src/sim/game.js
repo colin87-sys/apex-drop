@@ -27,11 +27,11 @@ import { apexFillScale, apexPerk, apexPerkMul, SIGNATURE_HUD } from './balance.j
 import { recommendVehicle } from './recommend.js';
 import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
-import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
+import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
-import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, pickTier, solveBossLaunch, tierAtX } from './boss.js';
+import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
 import {
   AIR_V2,
   airGravity,
@@ -1321,7 +1321,8 @@ export class ApexGame {
     let at = airT;
     let d0 = this.terrain.deckY(s, this.u);
     for (let i = 1; i <= 600; i++) {
-      v -= airGravity(v, at, floated) * TICK;
+      // a boss jump flies its own solved gravity (see the air step)
+      v -= (this.bossAir && !this.stomping ? this.bossAir.g : airGravity(v, at, floated)) * TICK;
       s += ds;
       const d1 = this.terrain.deckY(s, this.u);
       y += v * TICK + ds * this.refGrade - (d1 - d0);
@@ -1654,7 +1655,7 @@ export class ApexGame {
     // handling v2: ignore rotation for the first ticks of an air so a held carve/press can't leak into a spin/flip
     const rotLocked = v2 && this.airT < TICK * 2.5;
     if (this.air === 2) {
-      const evs = stepAirTrick(at, { steer, pitch, prewind: !!input.prewind, recentred: !!input.recentred }, {
+      const evs = stepAirTrick(at, { steer, pitch, prewind: !!input.prewind, recentred: !!input.recentred, stickHeld: !!input.stickHeld }, {
         dt,
         tick: this.tickCount,
         airT: this.airT,
@@ -1707,11 +1708,17 @@ export class ApexGame {
     }
 
     // Style Grab holding
+    // a bike mid spin/flip only takes rider-only grabs: whip/tailwhip/tabletop swing the frame edge-on and hide a wheel
+    const rotatingNow = this.air === 2 ? at.phase === 'rotating' || at.phase === 'finishing' : rotating;
     if (holdingGrab && !this.stomping) {
       if (!this.grabbing) {
         this.grabbing = true;
-        this.grabObj = pickGrab(this.vehicle, steer, this.grabCount++);
+        this.grabObj = pickGrab(this.vehicle, steer, this.grabCount++, { rotating: rotatingNow });
         this.grabT = 0;
+        this.emit('grabStart', { name: this.grabObj.name });
+      } else if (rotatingNow && isFrameGrab(this.vehicle, this.grabObj?.id)) {
+        // the rotation started while a frame grab was held: swap to a rider-only grab
+        this.grabObj = pickGrab(this.vehicle, steer, this.grabCount++, { rotating: true });
         this.emit('grabStart', { name: this.grabObj.name });
       }
       this.grabT += dt;
@@ -1890,6 +1897,13 @@ export class ApexGame {
     // the solve may change the air speed so every vehicle flies the designed arc (AUDIT 3.3)
     this.speed = sol.v;
     this.bossAir = { boss: b, tier, g: sol.g, ratio, perfect: isPerfect, cruise, T: sol.T || 2, apex: sol.apex, lipSpeed };
+    // air tricks v2: _launchAir predicted the touchdown with normal gravity; predict it again on the boss arc
+    if (this.air === 2 && this.airTrick.phase !== 'none') {
+      const at = this.airTrick;
+      at.remaining = this._predictAirTerrain(this.h, this.vy, this.airT, this.airFloat);
+      at.predictedAir = this.airT + at.remaining;
+      at.windowEnd = Math.max(AIR_V2.commitWindow, at.predictedAir * AIR_V2.commitWindowFrac);
+    }
     this.emit('bossLaunch', { n: b.n, name: b.name, tier, ratio, perfect: isPerfect, apex: sol.apex, airT: sol.T });
   }
 
@@ -1952,6 +1966,15 @@ export class ApexGame {
     }
     // off the far edge at full gravity (a float would carry you far past the landing)
     air.perchDone = true;
+    if (p.float) {
+      // float on down to the LEGEND zone (bossPerchFloat)
+      const sol = bossPerchFloat(b, t, x, topAt(d.x1), this.speed, this.refGrade);
+      this.vy = sol.vy;
+      this.speed = sol.v;
+      air.g = sol.g;
+      this.emit('bossPerchOff', { n: b.n });
+      return;
+    }
     if (p.endH === undefined) {
       this.vy = p.pop;
     } else {
@@ -2418,8 +2441,10 @@ export class ApexGame {
       this.accumSpinDeg = sum.spinDeg;
       this.flipCount = sum.flips;
       this.v2TrickName = formatTrickV2(sum, this.airTrick.vehicle);
+      this.v2StyleMul = sum.offAxis && !sum.flips && sum.spinDeg >= 360 ? AIR_V2.offAxisStyleMul : 1;
     } else {
       this.v2TrickName = '';
+      this.v2StyleMul = 1;
     }
     const tweaked = this.grabT >= 0.45;
     const sig = `${this.vehicle}_${Math.round(this.accumSpinDeg / 180)}_${this.flipCount}_${this.grabObj?.id || ''}`;
@@ -2442,7 +2467,7 @@ export class ApexGame {
       landingQuality: quality,
       freshMul,
       nameOverride: this.v2TrickName || '',
-      extraMul: v2?.extraMul || 1,
+      extraMul: (v2?.extraMul || 1) * (this.v2StyleMul || 1),
       perfect: !!v2?.perfect,
     });
 

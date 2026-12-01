@@ -1,16 +1,30 @@
 // Boss landmark: volcano, ERUPTION, the finale (called with `this` = the BossScenery, like a method).
-// plans/boss-jumps/briefs/the-summit.md section 3.
+// plans/boss-jumps/overhaul/PLAN.md, "Volcano (ERUPTION)".
+//
+// A real cinder cone you ride up, as in Descenders: no built ramp, no walls beside the flight.
+// The sim's kicker is the cone's own near flank (bossKicker(12): 70 m long, 34 m wide, 34 degrees
+// at the rim), drawn here on exactly the sim's curve. You leave from the near rim, fly over a round
+// crater with a crusted lava lake and a lava spire, and land on the far flank. A lava fountain
+// bursts from the spire every few seconds (one bursts as you pass over it), an ash plume drifts
+// away to the side, and glowing fissures run down the flank you ride up.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bossKicker } from '../../../sim/boss.js';
 import { loadLandmark } from '../../bossScenery.js';
 import { PUFF, SUMMIT, lavaSpire, summitTier } from '../summit.js';
 
 /**
  * Where the erupting mountain stands: metres past the lip, the smallest distance to the side, how
- * far its crater rim stands over the APEX arc, and how much narrower than Fuji it is drawn (a
- * steeper cone, so it can stand close beside the line without its skirt burying the course).
+ * far its crater rim stands over the APEX arc, and how much narrower than Fuji it is drawn. It
+ * stands inside a phone's view (a portrait screen sees about 22 degrees either side).
  */
-export const ERUPTION_PEAK = { ahead: 700, side: 300, rimOverApex: 70, squash: 0.35 };
+export const ERUPTION_PEAK = { ahead: 700, side: 140, rimOverApex: 70, squash: 0.35 };
+
+/** The cinder cone (m): half-width of the crater across the course, how far the side rim rises over the line between the near and far rims, and the flank slope at the rim (rise over run). */
+export const CONE = { Rw: 92, sideRise: 6, flankSlope: 0.67, corridor: 17.5, blend: 8 };
+
+/** The fountain's loop (s): rise, hold, fall, period; it peaks at rise + hold / 2. */
+const FOUNT = { rise: 0.5, hold: 0.7, fall: 0.9, period: 4.2 };
 
 /**
  * The eruption model's flank (art/landmarks/fuji-build.py, model units): height above its foot at
@@ -29,41 +43,97 @@ function mergeAt(geo, mats) {
   return out;
 }
 
-/** ERUPTION: fire jets down the run-in, a crater with a lava lake, and the summit erupts beside you as you fly. */
+const sm = (a, c, x) => {
+  const k = Math.max(0, Math.min(1, (x - a) / (c - a)));
+  return k * k * (3 - 2 * k);
+};
+const hash = (i, j = 0) => {
+  const a = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453;
+  return a - Math.floor(a);
+};
+
+/**
+ * The cone's material: vertex colours (ash on the flanks, dark basalt inside) plus a per-vertex
+ * `glow` added to the emissive light (the crater's warm light on its inner wall and rim), so no
+ * part of it reads as flat black.
+ */
+/** The plume's base, lit by the crater. */
+const PLUME_LIT = new THREE.MeshStandardMaterial({ color: 0x6a3a2a, emissive: 0xff5a1a, emissiveIntensity: 0.55, transparent: true, opacity: 0.9, roughness: 1, depthWrite: false });
+PLUME_LIT.userData.shared = true;
+/** Fissures lie on the cone's faceted flank: pulled toward the camera so the facets never cover them. */
+const FISSURE = SUMMIT.crack.clone();
+FISSURE.polygonOffset = true;
+FISSURE.polygonOffsetFactor = -6;
+FISSURE.polygonOffsetUnits = -6;
+FISSURE.userData.shared = true;
+
+const CONE_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: THREE.DoubleSide });
+CONE_MAT.userData.shared = true;
+CONE_MAT.onBeforeCompile = (sh) => {
+  sh.vertexShader = sh.vertexShader
+    .replace('#include <common>', '#include <common>\nattribute vec3 glow;\nvarying vec3 vGlow;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvGlow = glow;');
+  sh.fragmentShader = sh.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vGlow;')
+    .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vGlow;');
+};
+CONE_MAT.customProgramCacheKey = () => 'apex-cinder-cone';
+
+/** A crusted lava lake texture: dark crust plates and bright cracks between them (emissive). */
+let LAKE_TEX = null;
+function lakeTextures() {
+  if (LAKE_TEX || typeof document === 'undefined') return LAKE_TEX;
+  const N = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const x = c.getContext('2d');
+  x.fillStyle = '#ff6a12';
+  x.fillRect(0, 0, N, N);
+  // crust plates: a jittered grid of rounded polygons, tiling across the edges
+  const cells = 7;
+  for (let i = -1; i <= cells; i++) {
+    for (let j = -1; j <= cells; j++) {
+      const cx = ((i + 0.5 + (hash(i, j) - 0.5) * 0.5) * N) / cells;
+      const cy = ((j + 0.5 + (hash(j, i + 3) - 0.5) * 0.5) * N) / cells;
+      const r = (N / cells) * (0.42 + hash(i + 7, j) * 0.12);
+      for (const [ox, oy] of [[0, 0], [N, 0], [0, N], [N, N], [-N, 0], [0, -N]]) {
+        x.beginPath();
+        for (let k = 0; k < 7; k++) {
+          const a = (k / 7) * Math.PI * 2 + hash(i, j + k) * 0.5;
+          const rr = r * (0.8 + hash(i + k, j) * 0.35);
+          const px = cx + ox + Math.cos(a) * rr;
+          const py = cy + oy + Math.sin(a) * rr;
+          if (k) x.lineTo(px, py);
+          else x.moveTo(px, py);
+        }
+        x.closePath();
+        const shade = 28 + Math.floor(hash(i, j + 11) * 22);
+        x.fillStyle = `rgb(${shade + 14},${shade - 6},${shade - 12})`;
+        x.fill();
+      }
+    }
+  }
+  const map = new THREE.CanvasTexture(c);
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.colorSpace = THREE.SRGBColorSpace;
+  LAKE_TEX = map;
+  return map;
+}
+
+/** ERUPTION: a cinder cone you ride up, a lava crater under you, a fountain and an ash plume. */
 export default function volcano(g, b, L) {
   const t = this.terrain;
   const gap = b.gap;
   const quality = summitTier();
+  const K = bossKicker(b.n);
   this._cloudBank(g, b, b.windupS - 45);
-  // Fire jets in pairs down the run-in (they fire as you pass), lava rivers either side. Each pair
-  // is one mesh, so the run-in costs seven transparent draws, not fourteen.
-  const jets = [];
-  const m4 = new THREE.Matrix4();
-  for (let s = b.windupS + 30; s < b.rampS - 10; s += 26) {
-    const ms = [];
-    let y = 0;
-    for (const side of [-1, 1]) {
-      const p = t.toWorld(s, side * 15.5, 0);
-      this._put(g, this.cyl, this.mats.steel, new THREE.Vector3(p.x, p.y + 1.5, p.z), 0.6, 3, 0.6);
-      y += (p.y + 3) / 2;
-      ms.push(p);
-    }
-    // the flame cone stands on its base: scaling the mesh in y grows both flames up from y
-    const base = this.coneR.clone().translate(0, 0.5, 0);
-    const geo = mergeAt(base, ms.map((p) => m4.clone().makeTranslation(p.x, p.y + 3 - y, p.z).multiply(new THREE.Matrix4().makeScale(1.6, 1, 1.6))));
-    base.dispose();
-    const f = new THREE.Mesh(geo, this.mats.flame);
-    f.position.y = y;
-    f.scale.y = 0.01;
-    f.userData.dynamic = true;
-    g.add(f);
-    jets.push({ f, s });
-  }
+  // The run-in: black cracked rock down the chute, lava rivers either side of it, up to the
+  // foot of the cone (the cone's flank takes over from there)
   {
-    // Black cracked rock down the chute, lava rivers either side of it
     const l = [];
     const r = [];
-    for (let s = b.windupS - 40; s <= b.rampS; s += 8) {
+    const end = b.rampS - 30;
+    for (let s = b.windupS - 40; s <= end; s += 8) {
       l.push(t.toWorld(s, -14, 0.06));
       r.push(t.toWorld(s, 14, 0.06));
     }
@@ -71,7 +141,7 @@ export default function volcano(g, b, L) {
     for (const side of [-1, 1]) {
       const top = [];
       const bot = [];
-      for (let s = b.windupS - 40; s <= b.rampS; s += 8) {
+      for (let s = b.windupS - 40; s <= end; s += 8) {
         top.push(t.toWorld(s, side * 14, 0.1));
         bot.push(t.toWorld(s, side * 17.5, 0.1));
       }
@@ -80,77 +150,415 @@ export default function volcano(g, b, L) {
   }
   if (!gap) return;
 
-  // ---------- the crater: walls either side of the gap and a lava lake on its floor ----------
-  const xm = (gap.floor0 + gap.floor1) / 2;
-  const floorY = t.groundY(b.lipS + xm, 0);
-  const c = t.toWorld(b.lipS + xm, 0, 0);
-  const lenG = gap.x1 - gap.x0;
-  const yawAt = (s) => -Math.atan2(t.centerXSlope(s), 1);
-  const lake = this._put(g, this.box, this.mats.lava, new THREE.Vector3(c.x, floorY + 0.4, c.z), 170, 0.6, gap.floor1 - gap.floor0 + 10);
-  lake.rotation.y = yawAt(b.lipS + xm);
-  // crust islands on the lake, so it reads as a surface from 100 m up
-  for (let i = 0; i < 9; i++) {
-    const a = Math.sin(i * 7.31) * 43758.5;
-    const r1 = a - Math.floor(a);
-    const p = t.toWorld(b.lipS + gap.floor0 + 8 + r1 * (gap.floor1 - gap.floor0 - 16), (((i * 0.618) % 1) - 0.5) * 120, 0);
-    this._put(g, this.box, SUMMIT.basalt, new THREE.Vector3(p.x, floorY + 0.9, p.z), 8 + r1 * 14, 0.8, 6 + ((i * 3) % 5) * 3);
-  }
-  const lipY = L(xm, 0, 0).y;
-  // the walls rise from the lake to 30 m over the lip line, well out to the sides
-  for (const side of [-1, 1]) {
-    const hW = lipY + 30 - floorY;
-    const m = this._put(g, this.coneR, this.mats.ash, new THREE.Vector3(c.x + side * 90, floorY + hW / 2, c.z), 80, hW, lenG * 0.9);
-    m.castShadow = false;
-  }
-  // Smoke columns either side, 40 m off the line and low (under the flight, never between the
-  // camera and the rider). Each column is one mesh that scrolls up (two transparent draws).
-  const cols = [];
-  const sph = PUFF.clone();
-  for (const side of [-1, 1]) {
-    const ms = [];
-    for (let i = 0; i < 7; i++) {
-      const r = 12 + i * 2;
-      ms.push(new THREE.Matrix4().compose(new THREE.Vector3(c.x + side * 40, floorY + 10 + i * 14, c.z + side * 6), new THREE.Quaternion(), new THREE.Vector3(r, r * 0.9, r)));
-    }
-    const m = new THREE.Mesh(mergeAt(sph, ms), side < 0 ? this.mats.smokeDark : this.mats.smoke);
-    m.userData.dynamic = true;
-    g.add(m);
-    cols.push(m);
-  }
-  sph.dispose();
-
-  // ---------- the hero: a broad lava spire in the crater, its tip 3.5 m under ROOKIE ----------
   const hero = this._hero(b);
+  // ---------- the riding flank: the sim's own kicker curve, across the whole track ----------
+  riderFlank.call(this, g, b, K);
+  const n0 = g.children.length;
+  const cone = cinderCone.call(this, g, b, K);
+  // ---------- the lava lake on the crater floor ----------
+  const lake = lavaLake.call(this, g, b, cone);
+  // ---------- the spire in the crater, 10 m over the rim line (the fountain climbs from it) ----------
   const hp = t.toWorld(b.lipS + hero.x, 0, 0);
   const hFloor = t.groundY(b.lipS + hero.x, 0);
-  const plugTop = L(hero.x, 0, hero.top).y;
-  const spire = lavaSpire(plugTop - hFloor, 26);
+  const spireTop = Math.min(cone.lineY(hero.x) + 10, hero.topY - 6);
+  const yawAt = (s) => -Math.atan2(t.centerXSlope(s), 1);
+  const spire = lavaSpire(spireTop - hFloor, 24);
   spire.position.set(hp.x, hFloor, hp.z);
   spire.rotation.y = yawAt(b.lipS + hero.x);
   spire.userData.shadow = true;
   g.add(spire);
-  // Twin fire columns either side of the spire, 10 m over its tip, 30 m off the line
-  this._pylons(g, b, L, hero, 30, 10, 5, this.mats.flame, this.mats.lava);
+  // ---------- glowing fissures down the outer flank either side of the ride ----------
+  fissures.call(this, g, b, cone);
+  this._heroFrom(g, n0);
 
-  // ---------- the summit erupts beside you: the eruption model, past the far rim, off to the side ----------
-  // Scaled so its crater rim stands well over the APEX arc. Pushed out to the side until its flank
-  // stays under the course from the run-in to past the landing, so it never swallows the track.
+  // ---------- the lava fountain: a column from the spire's vent to just under the ROOKIE arc ----------
+  const fountH = Math.max(8, hero.topY - spireTop);
+  const fount = new THREE.Group();
+  fount.position.set(hp.x, spireTop - 1, hp.z);
+  fount.userData.dynamic = true;
+  fount.userData.heroMesh = true;
+  const col = new THREE.Mesh(this.coneR, this.mats.lava);
+  col.rotation.x = Math.PI; // wide at the top, like a fountain's crown
+  col.scale.set(9, 0.01, 9);
+  const core = new THREE.Mesh(this.cyl, SUMMIT.crack);
+  core.scale.set(3.2, 0.01, 3.2);
+  fount.add(col, core);
+  const blobs = [];
+  for (let i = 0; i < 12; i++) {
+    const m = new THREE.Mesh(this.sphere, this.mats.lava);
+    m.scale.setScalar(2.4 + (i % 3));
+    m.visible = false;
+    fount.add(m);
+    const a = (i / 12) * Math.PI * 2;
+    // thrown out sideways (across the course), never along the flight
+    blobs.push({ m, vx: Math.cos(a) * (3 + (i % 4) * 2.5) + Math.sign(Math.cos(a) || 1) * 6, vz: Math.sin(a) * 3, vy: 0.5 + (i % 5) * 0.12 });
+  }
+  g.add(fount);
+
+  // ---------- the ash plume: from the crater's right side, leaning away from the flight ----------
+  // Lit orange from below where it leaves the crater, dark ash above; it marks the volcano from
+  // the top of the run-in. Two meshes (the lit base and the ash), scrolled upward.
+  const plume = [];
+  {
+    const lit = [];
+    const dark = [];
+    for (let i = 0; i < 12; i++) {
+      const r = 13 + i * 3.4;
+      const u = cone.Rw * 0.45 + i * i * 1.3;
+      const p = L(cone.xc - 25 + i * 3, u, 0);
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(p.x, cone.lineY(cone.xc) - 6 + i * 15, p.z), new THREE.Quaternion(), new THREE.Vector3(r, r * 0.85, r));
+      (i < 3 ? lit : dark).push(m);
+    }
+    const sph = PUFF.clone();
+    for (const [ms, mat] of [[lit, PLUME_LIT], [dark, this.mats.smokeDark]]) {
+      const m = new THREE.Mesh(mergeAt(sph, ms), mat);
+      m.userData.dynamic = true;
+      m.userData.heroMesh = true;
+      g.add(m);
+      plume.push(m);
+    }
+    sph.dispose();
+  }
+
+  // ---------- the summit erupts far ahead, inside a phone's view ----------
+  backgroundPeak.call(this, g, b, L, quality, yawAt);
+  // The finale is on the mountain's flank: sink the horizon ranges over the run-in
+  g.userData.valley = [b.windupS - 450, b.windupS + 60, b.lipS + 500, b.lipS + 1100];
+  g.userData.cone = { xc: cone.xc, Ra: cone.Ra, Rw: cone.Rw, spireTop, fountTop: spireTop + fountH, lake: lake.name };
+
+  // ---------- animation: the fountain's loop (timed to burst as you pass), the plume, the lake ----------
+  const ft = { phase: 0 };
+  g.userData.fireX = Infinity; // the fountain keeps its own clock
+  const lakeMat = lake.material;
+  g.userData.anim = (u, game, dt) => {
+    // the plume rolls upward; the lake's crust drifts
+    for (const pm of plume) pm.position.y = (u.clock * 4) % 15;
+    if (lakeMat.map) {
+      lakeMat.map.offset.y = (u.clock * 0.004) % 1;
+      lakeMat.map.offset.x = Math.sin(u.clock * 0.05) * 0.02;
+    }
+    // your own flight: shift the loop once so a burst peaks as you pass over the spire
+    const ba = game.mode === 'air' ? game.bossAir : null;
+    if (ba && ba.boss && ba.boss.id === b.id && !u.timed) {
+      u.timed = true;
+      const tPass = (b.lipS + hero.x - game.s) / Math.max(10, game.speed);
+      const peakAt = FOUNT.rise + FOUNT.hold / 2;
+      ft.phase = (((peakAt - tPass - u.clock) % FOUNT.period) + FOUNT.period) % FOUNT.period;
+    }
+    if (!ba && game.s < b.windupS) u.timed = false;
+    const T = (((u.clock + ft.phase) % FOUNT.period) + FOUNT.period) % FOUNT.period;
+    let h;
+    if (T < FOUNT.rise) h = sm(0, 1, T / FOUNT.rise);
+    else if (T < FOUNT.rise + FOUNT.hold) h = 0.96 + 0.04 * Math.sin(T * 17);
+    else if (T < FOUNT.rise + FOUNT.hold + FOUNT.fall) h = 1 - sm(0, 1, (T - FOUNT.rise - FOUNT.hold) / FOUNT.fall);
+    else h = 0;
+    const hh = Math.max(0.01, h * fountH);
+    col.scale.set(9 * (0.6 + 0.4 * h), hh, 9 * (0.6 + 0.4 * h));
+    col.position.y = hh / 2;
+    core.scale.set(3.2, hh * 0.98, 3.2);
+    core.position.y = hh / 2;
+    // the crown throws blobs out sideways while it is up
+    const up = T < FOUNT.rise + FOUNT.hold + FOUNT.fall;
+    for (const [i, bl] of blobs.entries()) {
+      const k = ((T * 0.9 + i * 0.17) % 1.6) / 1.6;
+      bl.m.visible = up && h > 0.3;
+      if (!bl.m.visible) continue;
+      bl.m.position.set(bl.vx * k * 3, hh * (0.75 + bl.vy * k) - k * k * 30, bl.vz * k * 3);
+    }
+  };
+}
+
+/**
+ * The cinder cone: a round crater whose near rim is the lip and whose far rim is the start of the
+ * landing (the gap's far edge). The rim runs level round both sides, never more than CONE.sideRise
+ * (plus a little jag) over the straight line between the near and far rims, so the sky is open on
+ * both sides of the flight. The outer flanks fall at about 34 degrees at the rim and flatten into
+ * the ground, the same concave profile as the riding flank, which they meet at the track's edge.
+ * One mesh, its own draw (the glow attribute).
+ */
+function cinderCone(g, b, K) {
+  const t = this.terrain;
+  const gap = b.gap;
+  const lipTop = t.groundY(b.lipS, 0) + b.lipH;
+  const xFar = gap.x1;
+  const farTop = t.groundY(b.lipS + xFar, 0) + 0.6;
+  const xc = xFar / 2;
+  const Ra = xFar / 2;
+  const Rw = CONE.Rw;
+  const lineY = (x) => lipTop + ((farTop - lipTop) * Math.max(0, Math.min(xFar, x))) / xFar;
+  const kickLen = K.rampLen;
+  const kickY = (s, w) => {
+    const x = s - b.rampS;
+    return t.groundY(s, w) + (x <= 0 ? 0 : x >= kickLen ? b.lipH : (x / kickLen) ** 2 * b.lipH);
+  };
+  const rimAt = (th) => {
+    const lat = Math.sin(th) ** 2;
+    const xr = xc + Ra * Math.cos(th);
+    const jag = (Math.sin(th * 7.3) * 0.6 + Math.sin(th * 17.1 + 1.3) * 0.4) * 1.4 * lat;
+    return lineY(xr) + CONE.sideRise * lat + jag;
+  };
+  const NA = 144;
+  const IN = [0.5, 0.58, 0.66, 0.74, 0.81, 0.87, 0.92, 0.96, 0.985, 1.0];
+  const OUT = [1.015, 1.04, 1.08, 1.13, 1.2, 1.28, 1.38, 1.5, 1.64, 1.8, 2.0, 2.25, 2.6];
+  const RHO = [...IN, ...OUT];
+  const pos = [];
+  const colr = [];
+  const glow = [];
+  const idx = [];
+  const ash = new THREE.Color(0x7a6a62);
+  const ashDark = new THREE.Color(0x4a3d3b);
+  const basalt = new THREE.Color(0x3a2e2e);
+  const hot = new THREE.Color(0x5a2a1c);
+  const c = new THREE.Color();
+  for (let i = 0; i <= NA; i++) {
+    const th = -Math.PI + (2 * Math.PI * i) / NA;
+    const ry = rimAt(th);
+    const R = Math.hypot(Ra * Math.cos(th), Rw * Math.sin(th));
+    const xr = xc + Ra * Math.cos(th);
+    const wr = Rw * Math.sin(th);
+    const Hr = Math.max(4, ry - t.groundY(b.lipS + xr, wr));
+    const Lf = Hr * (2 / CONE.flankSlope);
+    for (const rho of RHO) {
+      const x = xc + rho * Ra * Math.cos(th);
+      const w = rho * Rw * Math.sin(th);
+      const s = b.lipS + x;
+      const gy = t.groundY(s, w);
+      let y;
+      let gl = 0;
+      if (rho <= 1) {
+        // inner wall: from the lava (on the crater floor) up to the rim, steepening toward the top
+        const k = (rho - IN[0]) / (1 - IN[0]);
+        const bottom = gy + 0.3;
+        y = bottom + (ry - bottom) * k ** 1.5;
+        c.copy(hot).lerp(basalt, sm(0, 0.7, k));
+        gl = 0.55 * (1 - sm(0, 0.55, k)) + 0.12 * sm(0.92, 1, k);
+      } else {
+        // outer flank: concave, like the riding flank, flattening into the ground
+        const d = (rho - 1) * R;
+        const q = Math.min(1, d / Lf);
+        y = d >= Lf ? gy - 1.5 : gy + (ry - gy) * (1 - q) ** 2;
+        c.copy(ashDark).lerp(ash, sm(0, 0.5, q));
+        gl = 0.1 * (1 - sm(0, 0.12, q));
+      }
+      // the track: under the riding flank on the near side, under the landing on the far side
+      const aw = Math.abs(w);
+      if (aw < CONE.corridor + CONE.blend) {
+        if (x < 0 || (rho > 1 && x < xc)) {
+          const k = sm(CONE.corridor, CONE.corridor + CONE.blend, aw);
+          const flank = kickY(s, Math.sign(w) * Math.min(aw, CONE.corridor)) - (aw < CONE.corridor ? 0.35 : 0.05);
+          y = aw < CONE.corridor ? Math.min(y, flank) : y * k + flank * (1 - k);
+        } else if (x > xc) {
+          // the far rim and the landing: hug the course's own ground, a little under it
+          const k = sm(CONE.corridor, CONE.corridor + CONE.blend, aw);
+          const cap = gy - (rho > 1 ? 0.6 : 0.3);
+          if (y > cap) y = aw < CONE.corridor ? cap : y * k + cap * (1 - k);
+        }
+      }
+      const p = t.toWorld(s, w, 0);
+      pos.push(p.x, y, p.z);
+      colr.push(c.r, c.g, c.b);
+      glow.push(gl, gl * 0.36, gl * 0.08);
+    }
+  }
+  const NR = RHO.length;
+  for (let i = 0; i < NA; i++) {
+    for (let j = 0; j < NR - 1; j++) {
+      const k = i * NR + j;
+      idx.push(k, k + NR, k + 1, k + 1, k + NR, k + NR + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  geo.setAttribute('glow', new THREE.Float32BufferAttribute(glow, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, CONE_MAT);
+  mesh.name = 'volcano-cone';
+  mesh.userData.dynamic = true; // its own draw (the bake drops the glow attribute)
+  mesh.receiveShadow = true;
+  g.add(mesh);
+  // a glowing band just under the rim, inside, all the way round except over the track
+  for (const sd of [-1, 1]) {
+    const top = [];
+    const bot = [];
+    for (let i = 0; i <= 60; i++) {
+      const th = sd * (0.22 + (Math.PI - 0.5) * (i / 60));
+      const ry = rimAt(th);
+      const at = (rho, dy) => {
+        const p = t.toWorld(b.lipS + xc + rho * Ra * Math.cos(th), rho * Rw * Math.sin(th), 0);
+        return new THREE.Vector3(p.x, ry + dy, p.z);
+      };
+      top.push(at(0.99, -1.6));
+      bot.push(at(0.975, -4.5));
+    }
+    this._strip(g, top, bot, SUMMIT.crack);
+  }
+  return { xc, Ra, Rw, lineY, rimAt, lipTop, farTop, kickY };
+}
+
+/**
+ * The flank you ride up: the sim's kicker curve (height t^2 x lipH over the ground, t from the
+ * foot to the lip) across the whole track, 48 rows along it, in ash with darker bands. The rider's
+ * feet sit on it exactly.
+ */
+function riderFlank(g, b, K) {
+  const t = this.terrain;
+  const len = K.rampLen;
+  const hw = K.width / 2;
+  const ROWS = 48;
+  const COLS = 10;
+  const pos = [];
+  const colr = [];
+  const glow = [];
+  const idx = [];
+  const a = new THREE.Color(0x6e5e57);
+  const d = new THREE.Color(0x4f4240);
+  const c = new THREE.Color();
+  for (let i = 0; i <= ROWS; i++) {
+    const x = (len * i) / ROWS;
+    const lift = (x / len) ** 2 * b.lipH;
+    for (let j = 0; j <= COLS; j++) {
+      const u = -hw + (2 * hw * j) / COLS;
+      const p = t.toWorld(b.rampS + x, u, lift);
+      pos.push(p.x, p.y, p.z);
+      // streaks of darker cinder down the slope, a warm glow at the rim
+      c.copy(a).lerp(d, 0.5 + 0.5 * Math.sin(u * 0.55 + Math.sin(x * 0.08) * 1.5));
+      colr.push(c.r, c.g, c.b);
+      const gl = 0.16 * sm(0.9, 1, x / len);
+      glow.push(gl, gl * 0.36, gl * 0.08);
+    }
+  }
+  for (let i = 0; i < ROWS; i++) {
+    for (let j = 0; j < COLS; j++) {
+      const k = i * (COLS + 1) + j;
+      idx.push(k, k + 1, k + COLS + 2, k, k + COLS + 2, k + COLS + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+  geo.setAttribute('glow', new THREE.Float32BufferAttribute(glow, 3));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  geo.computeBoundingSphere();
+  const m = new THREE.Mesh(geo, CONE_MAT);
+  m.name = 'volcano-flank';
+  m.userData.dynamic = true;
+  m.receiveShadow = true;
+  g.add(m);
+}
+
+/** The lava lake: a crusted surface on the crater floor, inside the inner wall's foot. */
+function lavaLake(g, b, cone) {
+  const t = this.terrain;
+  const NA = 48;
+  const RH = [0, 0.15, 0.3, 0.42, 0.52, 0.56];
+  const pos = [];
+  const uv = [];
+  const idx = [];
+  for (let i = 0; i <= NA; i++) {
+    const th = (2 * Math.PI * i) / NA;
+    for (const rho of RH) {
+      const x = cone.xc + rho * cone.Ra * Math.cos(th);
+      const w = rho * cone.Rw * Math.sin(th);
+      const p = t.toWorld(b.lipS + x, w, 0.6);
+      pos.push(p.x, p.y, p.z);
+      uv.push(p.x / 46, p.z / 46);
+    }
+  }
+  const NR = RH.length;
+  for (let i = 0; i < NA; i++) {
+    for (let j = 0; j < NR - 1; j++) {
+      const k = i * NR + j;
+      idx.push(k, k + 1, k + NR, k + 1, k + NR + 1, k + NR);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  const tex = lakeTextures();
+  const mat = new THREE.MeshStandardMaterial({
+    color: 0xffffff, map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.85, roughness: 0.8,
+    side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  if (!tex) {
+    mat.color.setHex(0x3a1a10);
+    mat.emissive.setHex(0xff4a00);
+    mat.emissiveIntensity = 0.6;
+  }
+  const m = new THREE.Mesh(geo, mat);
+  m.name = 'volcano-lake';
+  m.userData.dynamic = true; // its texture scrolls
+  g.add(m);
+  return m;
+}
+
+/** Glowing fissures down the outer flank, either side of the track, from the rim to the foot. */
+function fissures(g, b, cone) {
+  const t = this.terrain;
+  for (const side of [-1, 1]) {
+    for (const [k, u0] of [[0, 21], [1, 30], [2, 42], [3, 56]].map(([k, u]) => [k, u])) {
+      const top = [];
+      const bot = [];
+      const xs = -8 - k * 6;
+      for (let i = 0; i <= 14; i++) {
+        const x = 2 - (i / 14) * (55 + k * 8);
+        const u = side * (u0 + Math.sin(i * 1.7 + k) * 2.2 + i * 0.4 * k);
+        const s = b.lipS + x;
+        const y = coneSurface(cone, b, t, x, u) + 0.7;
+        top.push(new THREE.Vector3(t.centerX(s) + u + 0.7, y, -s));
+        bot.push(new THREE.Vector3(t.centerX(s) + u - 0.7, y, -s));
+      }
+      void xs;
+      this._strip(g, top, bot, FISSURE);
+    }
+  }
+}
+
+/** Height of the cone's outer flank at lip-relative x, across u (for dressing laid on it). */
+function coneSurface(cone, b, t, x, u) {
+  const th = Math.atan2(u / cone.Rw, (x - cone.xc) / cone.Ra);
+  const rho = Math.hypot((x - cone.xc) / cone.Ra, u / cone.Rw);
+  const ry = cone.rimAt(th);
+  const s = b.lipS + x;
+  const gy = t.groundY(s, u);
+  if (rho <= 1) return ry;
+  const R = Math.hypot(cone.Ra * Math.cos(th), cone.Rw * Math.sin(th));
+  const xr = cone.xc + cone.Ra * Math.cos(th);
+  const Hr = Math.max(4, ry - t.groundY(b.lipS + xr, cone.Rw * Math.sin(th)));
+  const Lf = Hr * (2 / CONE.flankSlope);
+  const q = Math.min(1, ((rho - 1) * R) / Lf);
+  let y = gy + (ry - gy) * (1 - q) ** 2;
+  const aw = Math.abs(u);
+  if (aw < CONE.corridor + CONE.blend && x < 0) {
+    const k = sm(CONE.corridor, CONE.corridor + CONE.blend, aw);
+    y = y * k + cone.kickY(s, Math.sign(u) * Math.min(aw, CONE.corridor)) * (1 - k);
+  }
+  return y;
+}
+
+/** The erupting mountain far ahead (the eruption model), right of the line inside a phone's view. */
+function backgroundPeak(g, b, L, quality, yawAt) {
+  const t = this.terrain;
   const apexTop = L(this._apexX(b), 0, b.zones.APEX ? b.zones.APEX.apex : b.zones.LEGEND.apex).y;
   const P = ERUPTION_PEAK;
   const sC = b.lipS + P.ahead;
   const groundC = t.groundY(sC, 0);
   const rimY = apexTop + P.rimOverApex;
-  // the foot sits 140 m under the ground ahead (the terrain hides the skirt), the rim on rimY
   const footY = groundC - 140;
   const k = (rimY - footY) / 700;
   let side = P.side;
-  const sd = 1; // right of the line: the plume leans out to the right, away from the flight
+  const sd = 1;
   for (let tries = 0; tries < 40; tries++) {
     const cc = t.toWorld(sC, sd * side, 0);
     let ok = true;
     for (let x = -260; x <= b.landEndX + 200 && ok; x += 20) {
       const s = b.lipS + x;
-      for (const u of [-20, 0, 20, 40]) {
+      for (const u of [-20, 0, 20]) {
         const q = t.toWorld(s, sd * u, 0);
         const r = Math.hypot(q.x - cc.x, q.z - cc.z) / (k * P.squash);
         if (footY + fujiFlank(r) * k > q.y - 12) {
@@ -160,11 +568,10 @@ export default function volcano(g, b, L) {
       }
     }
     if (ok) break;
-    side += 20;
+    side += 10;
   }
   const cc = t.toWorld(sC, sd * side, 0);
   g.userData.peak = { k, side, rimY, footY, apexTop };
-  // stand-in cone until the model loads (and on low quality, where no GLB loads)
   const peak = new THREE.Group();
   peak.userData.dynamic = true;
   const kx = k * P.squash;
@@ -178,13 +585,11 @@ export default function volcano(g, b, L) {
       const m = src.clone();
       m.scale.set(kx, k, kx);
       m.position.set(cc.x, footY, cc.z);
-      // the model's plume leans to its +x; turn it so +x points away from the line (right)
       m.rotation.y = yawAt(sC);
       m.traverse((o) => {
         if (!o.isMesh) return;
         o.castShadow = false;
         o.receiveShadow = false;
-        // self-lit like the backdrop (emissive = colour x 0.75), so the sunset doesn't flatten it
         if (!o.material.userData.backdrop) {
           o.material.userData.backdrop = true;
           if (o.material.emissiveIntensity === 0 || o.material.emissive.getHex() === 0) {
@@ -197,77 +602,10 @@ export default function volcano(g, b, L) {
       peak.add(m);
     });
   }
-  // The finale is on the mountain's flank: sink the horizon ranges over the run-in
-  g.userData.valley = [b.windupS - 450, b.windupS + 60, b.lipS + 500, b.lipS + 1100];
-
-  // ---------- the eruption: a lava fountain beside the line and bombs arcing over the flight ----------
-  const fx = c.x + 34;
-  const fz = c.z - 10;
-  const fount = this._put(g, this.coneR, this.mats.lava, new THREE.Vector3(fx, floorY, fz), 12, 0.01, 12);
-  fount.rotation.x = Math.PI;
-  fount.userData.dynamic = true;
-  const bombs = [];
-  for (let i = 0; i < 14; i++) {
-    const m = this._put(g, this.sphere, this.mats.lava, new THREE.Vector3(fx, floorY - 5, fz), 2.6, 2.6, 2.6);
-    m.userData.dynamic = true;
-    // thrown out and away from the line (+x), never across it
-    bombs.push({ m, vx: 4 + Math.abs(Math.cos(i * 2.4)) * 10, vz: Math.sin(i * 2.4) * 12, vy: 38 + (i % 5) * 7 });
-  }
-  const fountH = lipY + 50 - floorY;
-  // The flight is 5 to 8.5 s on this jump: the fountain climbs for 1 s, holds 4 s, falls 1.5 s
-  const RISE = 1;
-  const HOLD = 5;
-  const END = 6.5;
-  g.userData.anim = (u, game, dt) => {
-    for (const jt of jets) {
-      const d = jt.s - game.s;
-      const h = d < 18 && d > -6 ? 9 : 0.01;
-      jt.f.scale.y += (h - jt.f.scale.y) * Math.min(1, dt * 14);
-    }
-    for (const [i, cl] of cols.entries()) cl.position.y = (u.clock * 5 + i * 7) % 14;
-    const T = u.showT;
-    if (T === undefined || T < 0) return;
-    const h = T < RISE ? fountH * (T / RISE) : T < HOLD ? fountH * (0.92 + 0.08 * Math.sin(T * 9)) : Math.max(0.01, fountH * (1 - (T - HOLD) / (END - HOLD)));
-    fount.scale.y = Math.max(0.01, h);
-    fount.position.y = floorY + h / 2;
-    for (const bm of bombs) {
-      const kk = Math.max(0, T - 0.3);
-      bm.m.position.set(fx + bm.vx * kk, floorY + bm.vy * kk - 6 * kk * kk, fz + bm.vz * kk);
-    }
-    if (T > END) {
-      fount.scale.y = 0.01;
-      u.showT = -1;
-    }
-  };
 }
 
-/**
- * ERUPTION's kicker: black basalt walls with glowing cracks and an obsidian lip; the finale's gold
- * flags stay.
- */
+/** ERUPTION has no built ramp, no taped funnel: the cone is the ramp. */
 export const dress = {
-  scaffold(g, b) {
-    const self = Object.create(this, { mats: { value: { ...this.mats, skirt: SUMMIT.basalt, coping: SUMMIT.crack, scaffold: SUMMIT.basalt, gate: SUMMIT.obsidian, helmet: SUMMIT.crack } } });
-    this._scaffold.call(self, g, b);
-    // glowing cracks zig-zagging down the side walls
-    const t = this.terrain;
-    const len = b.lipS - b.rampS;
-    for (const sd of [-1, 1]) {
-      for (let k = 0; k < 4; k++) {
-        const top = [];
-        const bot = [];
-        for (let i = 0; i <= 10; i++) {
-          const x = len * (0.25 + 0.75 * (i / 10));
-          const h = (x / len) ** 2 * b.lipH;
-          const y = h * (0.2 + 0.18 * k) + Math.sin(i * 2.7 + k * 1.3) * 0.8;
-          top.push(t.toWorld(b.rampS + x, sd * 10.1, y + 0.12));
-          bot.push(t.toWorld(b.rampS + x, sd * 10.1, y - 0.12));
-        }
-        this._strip(g, top, bot, SUMMIT.crack);
-      }
-    }
-    // the obsidian lip: a glassy black slab across the top of the kicker
-    const lip = t.toWorld(b.lipS, 0, 0);
-    this._put(g, this.box, SUMMIT.obsidian, new THREE.Vector3(lip.x, lip.y + b.lipH - 0.5, lip.z - 0.4), 21.2, 1.2, 1.4);
-  },
+  scaffold: false,
+  funnel: false,
 };

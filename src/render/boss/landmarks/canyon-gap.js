@@ -3,7 +3,7 @@
 // down inside it that you clear, TABLE ROCK on the far side for LEGEND, and THE MOUTH glowing on
 // the far skyline (plans/boss-jumps/briefs/the-rim.md section 3).
 import * as THREE from 'three';
-import { RIM, abyss, hexa, kickerLift, mouthHorizon, nameBoard, perchDeck, perchSkin, puff, reskinDeck, reskinKicker, rock, rockTower, runInSlots, yawAt, BOX } from '../rim.js';
+import { RIM, abyss, hexa, kickerLift, nameBoard, perchDeck, perchSkin, puff, reskinDeck, reskinKicker, rock, rockTower, runInSlots, yawAt, BOX } from '../rim.js';
 
 const DIRT_DECK = new THREE.MeshStandardMaterial({ color: 0xa06c44, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 DIRT_DECK.userData.shared = true;
@@ -112,6 +112,7 @@ export default function canyon_gap(g, b, L) {
   const crown = L(hero.x, 0, hero.top - 5).y;
   const yaw = yawAt(t, hs);
   const TU = 30;
+  const n0 = g.children.length;
   for (const side of [-1, 1]) {
     const foot = t.toWorld(hs, side * TU, 0);
     rockTower(g, foot, crown + 9 + side * 2, 15, side + 3, 44);
@@ -135,6 +136,7 @@ export default function canyon_gap(g, b, L) {
     bridge.push({ p: P(xa, (ua + ub) / 2, under((ua + ub) / 2)), top: under((ua + ub) / 2) });
   }
   for (const u of [-22, -15, 14, 21]) rock(g, P(hero.x + (u % 2 ? 2 : -2), u, crown - 0.5), 4.5, 3, 5, RIM.rockDark, u);
+  this._heroFrom(g, n0);
   // MAKE IT line just past the far rim
   const far = t.toWorld(b.lipS + gap.x1 + 3, 0, 0.25);
   this._put(g, this.box, this.mats.chair, far, 26, 0.4, 1.4);
@@ -149,8 +151,9 @@ export default function canyon_gap(g, b, L) {
     perchSkin(g, b, t, d, W, RIM.rockDark);
   }
 
-  // The promise: THE MOUTH glowing on the far skyline
-  mouthHorizon.call(this, g, b);
+  // Open the valley over the run-in so this jump's own landmark shows from far out (no preview
+  // of a later jump's landmark: what you see ahead is what you jump)
+  g.userData.valley = [b.windupS - 450, b.windupS + 60, b.lipS + 300, b.lipS + 700];
 
   // Show moment: dust blows off the near rim at launch; rocks fall from the bridge as you pass
   const dust = [];

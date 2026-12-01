@@ -26,6 +26,9 @@ const CROSS_U = [
 ];
 const CROSS_COUNT = CROSS_U.length;
 
+/** How far ahead (m) a boss jump's scenery is built, from its windup. */
+const BOSS_SEE_AHEAD = 1400;
+
 function markShared(resource) {
   resource.userData = resource.userData || {};
   resource.userData.shared = true;
@@ -785,7 +788,7 @@ export class MountainWorld {
     this._syncZoneGates(game.course.zoneGates || []);
     this._syncPads(game.course.pads || []);
     this._syncSkyEvents(game.course.skyEvents || [], game.time);
-    this._syncBossJumps(game.course.bossJumps || []);
+    this._syncBossJumps(this._bossJumpsAhead(game), game.s);
     if (this.bossScenery) this.bossScenery.update(game, dt);
     if (typeof game.bestDist === 'number') {
       this.syncRecordArch(game.bestDist);
@@ -943,6 +946,8 @@ export class MountainWorld {
         container.receiveShadow = true;
         g.add(container);
       }
+    } else if (feat.type === 'kicker' && feat.natural) {
+      // A natural boss kicker (ERUPTION's cinder cone): the landmark draws the riding surface
     } else if (feat.type === 'kicker') {
       // Sculpted Mega Kicker ramp mesh following curved quadratic lip profile!
       const steps = 10;
@@ -1300,7 +1305,31 @@ export class MountainWorld {
     }
   }
 
-  _syncBossJumps(bossJumps) {
+  /**
+   * The boss jumps to draw: the course window's, plus the next ones from the plan up to
+   * BOSS_SEE_AHEAD m away, so a jump's landmark is on screen from far out (the window only
+   * streams 460 m ahead, which made it appear late).
+   */
+  _bossJumpsAhead(game) {
+    const list = game.course.bossJumps || [];
+    const t = this.terrain;
+    if (!t || !t.planner || !t.layout) return list;
+    const out = [...list];
+    const have = new Set(list.map((b) => b.id));
+    const s = game.s;
+    const l0 = t.layout.lapOf(Math.max(0, s));
+    const l1 = t.layout.lapOf(s + BOSS_SEE_AHEAD);
+    for (let lap = l0; lap <= l1; lap++) {
+      for (const b of t.planner.plan(lap).bossJumps || []) {
+        if (have.has(b.id) || b.exitS < s - 90 || b.windupS > s + BOSS_SEE_AHEAD) continue;
+        have.add(b.id);
+        out.push(b);
+      }
+    }
+    return out;
+  }
+
+  _syncBossJumps(bossJumps, s = null) {
     if (!this.bossScenery && bossJumps.length === 0) return;
     if (!this.bossScenery) this.bossScenery = new BossScenery(this.root, this.terrain);
     const dispose = (o) => this._disposeObject(o);
@@ -1309,7 +1338,7 @@ export class MountainWorld {
       this.bossScenery.clear(dispose);
       this.bossScenery.setTerrain(this.terrain);
     }
-    this.bossScenery.sync(bossJumps, dispose);
+    this.bossScenery.sync(bossJumps, dispose, s);
   }
 
   _syncPads(pads) {

@@ -225,12 +225,10 @@ export class ApexHud {
 
         <!-- CENTER-BOTTOM ANNOUNCER CALLOUT TOAST & NON-OVERLAPPING BIOME TRANSITION -->
         <div id="apx-toast" class="apx-toast hidden"></div>
-        <!-- BOSS JUMP: cinematic letterbox and title card (plans/boss-jumps) -->
-        <div id="apx-boss-bars" class="apx-boss-bars" aria-hidden="true"><i></i><i></i></div>
+        <!-- BOSS JUMP: a small name chip under the score row (no letterbox, nothing over the view) -->
         <div id="apx-boss-card" class="apx-boss-card hidden" aria-live="polite">
-          <div id="apx-boss-kicker" class="apx-boss-kicker">BOSS JUMP 1 / 9</div>
-          <div id="apx-boss-name" class="apx-boss-name">LIFT GAP</div>
-          <div class="apx-boss-tiers"><span class="t-pro">PRO +2,500</span><span class="t-legend">LEGEND +5,000 · BOOST</span></div>
+          <span id="apx-boss-kicker" class="apx-boss-kicker">BOSS JUMP 1 / 9</span>
+          <span id="apx-boss-name" class="apx-boss-name">LIFT GAP</span>
         </div>
         <div id="apx-boss-result" class="apx-boss-result hidden"></div>
         <div id="apx-biome-banner" class="apx-biome-banner hidden">
@@ -527,7 +525,6 @@ export class ApexHud {
       apexRungs: Array.from(this.layer.querySelectorAll('.apx-rung')),
       trickFeed: this.layer.querySelector('#apx-trick-feed'),
       toast: this.layer.querySelector('#apx-toast'),
-      bossBars: this.layer.querySelector('#apx-boss-bars'),
       bossCard: this.layer.querySelector('#apx-boss-card'),
       bossKicker: this.layer.querySelector('#apx-boss-kicker'),
       bossName: this.layer.querySelector('#apx-boss-name'),
@@ -1288,6 +1285,12 @@ export class ApexHud {
     // conveyed by the combo pill, audio & particles; headline moments (big) become a small note in the
     // trick feed at the bottom right instead of a bar across the screen.
     if (!big || !text) return;
+    // A boss jump holds event notes (rival claims and the like) back from the windup to the
+    // landing, so nothing new lands on screen while the landmark should be read
+    if (this._bossQuiet) {
+      this._heldNotes = [...(this._heldNotes || []), [text, accent]].slice(-2);
+      return;
+    }
     this.pushFeedNote(text, accent);
   }
 
@@ -1311,11 +1314,11 @@ export class ApexHud {
     }
   }
 
-  /** Boss jump title card on the windup: number, name, what PRO and LEGEND pay. */
+  /** Boss jump name chip on the windup: number and name, one line (the landing paints the tiers). */
   showBossCard(ev) {
     const el = this.el;
     if (!el.bossCard) return;
-    el.bossKicker.textContent = ev.finale ? 'FINALE · BOSS JUMP' : `BOSS JUMP ${ev.order} / ${ev.total}`;
+    el.bossKicker.textContent = ev.finale ? 'FINALE' : `BOSS JUMP ${ev.order} / ${ev.total}`;
     el.bossName.textContent = ev.name;
     el.bossCard.classList.toggle('finale', !!ev.finale);
     el.bossCard.classList.remove('hidden', 'show');
@@ -1385,17 +1388,27 @@ export class ApexHud {
   }
 
   update(game, dt) {
-    if (this.el.bossBars) {
-      this.el.bossBars.classList.toggle('on', !!(game.bossGauge || (game.bossAir && game.mode === 'air')));
-      if (this.bossCardTimer > 0) {
-        this.bossCardTimer -= dt;
-        if (this.bossCardTimer <= 0) this.el.bossCard.classList.add('hidden');
-      }
-      if (this.bossResultTimer > 0) {
-        this.bossResultTimer -= dt;
-        if (this.bossResultTimer <= 0) this.el.bossResult.classList.add('hidden');
-      }
+    if (this.bossCardTimer > 0) {
+      this.bossCardTimer -= dt;
+      if (this.bossCardTimer <= 0) this.el.bossCard.classList.add('hidden');
     }
+    if (this.bossResultTimer > 0) {
+      this.bossResultTimer -= dt;
+      if (this.bossResultTimer <= 0) this.el.bossResult.classList.add('hidden');
+    }
+    // A boss jump keeps the view clear from the windup to the landing: no live call chip
+    // (from 320 m before a boss lip, so the run-in is clear from the top)
+    let near = false;
+    const bj = game.course && game.course.bossJumps;
+    if (bj) for (const bb of bj) if (bb.lipS - game.s < 320 && bb.lipS - game.s > 0) near = true;
+    const quiet = !!(near || game.bossGauge || (game.bossAir && game.mode === 'air'));
+    if (this._bossQuiet && !quiet && this._heldNotes) {
+      this._bossQuiet = false;
+      for (const [t, a] of this._heldNotes) this.pushFeedNote(t, a);
+      this._heldNotes = null;
+    }
+    this._bossQuiet = quiet;
+    if (this.el.liveCall) this.el.liveCall.classList.toggle('boss-quiet', this._bossQuiet);
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.el.toast.classList.add('hidden');
