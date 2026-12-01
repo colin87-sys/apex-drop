@@ -1805,6 +1805,7 @@ export class RiderRig {
         if (at.offAxis) {
           const tilt = THREE.MathUtils.degToRad(offAxisTilt(at));
           if (at.offAxis === 'cork') _qTilt.setFromAxisAngle(_AX_Z, at.dir * tilt);
+          else if (at.offAxis === 'flat') _qTilt.setFromAxisAngle(_AX_Z, -at.dir * tilt); // bike laid flat, the other way
           else if (at.offAxis === 'rodeo') _qTilt.setFromAxisAngle(_AX_X, tilt);
           else _qTilt.setFromAxisAngle(_AX_X, -tilt);
           q.multiplyQuaternions(_qTilt, _qSpin);
