@@ -13,7 +13,7 @@ const smooth = (e0, e1, v) => {
 };
 
 export const FLIGHT_CAM = {
-  lookDownDeg: 62, // pitch from the apex to the deploy (PLAN 57; 62 puts the rider in the upper third)
+  lookDownDeg: 57, // pitch from the apex to the deploy
   lookBack: 6,
   lookUp: 7,
   maxPitchDeg: 77,

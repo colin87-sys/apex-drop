@@ -2125,6 +2125,11 @@ export class MountainWorld {
 
   _buildSceneryBucket(idx, s) {
     const g = new THREE.Group();
+    // flight: the flight scenery owns the span from the run-in to past touchdown (nothing in the lane)
+    if (this.terrain.flight) {
+      const fr = this.terrain.flightAt(s);
+      if (fr && s >= fr.s0 - 60 && s <= fr.s1 + 60) return g;
+    }
     const biomeId = this.terrain.getBiomeInfo(s).biome.id;
     const chasm = this.terrain.getChasmInfo(s);
 

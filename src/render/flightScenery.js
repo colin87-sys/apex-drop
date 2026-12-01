@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { TRACK } from '../sim/constants.js';
 import { flightSky } from './vista.js';
 import { FlightPickups } from './flightPickups.js';
+import { flightSchedule } from '../sim/flight.js';
 
 const OVERLAP = 30; // the flight terrain runs this far under the ribbon at each end
 const BLEND = 60; // the ribbon hides from here before the lip to here after touchdown
@@ -87,26 +88,29 @@ if (fRock > 0.001) {
   rock *= 1.0 - 0.35 * smoothstep(0.93, 0.99, sin(yb * 1.7 + 0.4));
   // close-up grain: fine bedding lines and grit, so the face streams past at speed
   float fine = sin(vFW.y * 1.9 + fn2(vFW.xz * vec2(0.08, 0.03)) * 6.0);
-  rock *= 0.82 + 0.18 * smoothstep(-0.2, 0.9, fine) + 0.12 * (fn2(vFW.xz * 0.45 + vFW.y * 0.3) - 0.5);
+  rock *= 0.9 + 0.1 * smoothstep(-0.2, 0.9, fine) + 0.12 * (fn2(vFW.xz * 0.45 + vFW.y * 0.3) - 0.5);
+  // gullies down the fall line: the face reads as rock, not as rippling water
+  float gully = fn2(vec2(vFW.x * 0.045, vFW.y * 0.004)) * 0.7 + fn2(vec2(vFW.x * 0.16, vFW.y * 0.012)) * 0.3;
+  rock *= 0.62 + 0.62 * gully;
   // ice streaks down the fall line
   float ice = smoothstep(0.72, 0.9, fn2(vec2(vFW.x * 0.16, vFW.y * 0.025))) * smoothstep(0.3, 0.6, fn2(vFW.xz * 0.01 + 3.0));
   rock = mix(rock, vec3(0.20, 0.36, 0.52), ice * 0.8);
   // snow on the ledges: thin bands along the strata, broken along their length
-  float ledge = smoothstep(0.9, 0.97, sin(yb * 1.7 + 2.2)) * smoothstep(0.45, 0.65, fn2(vFW.xz * vec2(0.04, 0.008) + 9.0));
+  float ledge = smoothstep(0.95, 0.99, sin(yb * 1.7 + 2.2)) * smoothstep(0.6, 0.75, fn2(vFW.xz * vec2(0.04, 0.008) + 9.0)) * smoothstep(0.35, 0.6, gully);
   rock = mix(rock, vec3(0.78, 0.84, 0.92), ledge * 0.9);
   diffuseColor.rgb = mix(diffuseColor.rgb, rock, fRock);
 }
 // the valley below the face: pine forest in drifts away from the lane, for scale from far above
 vec2 fw = vFW.xz * 0.009 + vec2(fn2(vFW.xz * 0.004), fn2(vFW.xz * 0.004 + 7.0)) * 2.2;
 float fN = fn2(fw) * 0.65 + fn2(fw * 3.1 + 2.0) * 0.35;
-float fForest = smoothstep(0.52, 0.6, fN) * smoothstep(45.0 + 50.0 * fn2(vFW.xz * 0.01), 110.0, vLat) * (1.0 - fRock);
+float fForest = smoothstep(0.5, 0.58, fN) * smoothstep(36.0 + 60.0 * fn2(vFW.xz * 0.01), 100.0, vLat) * (1.0 - fRock);
 if (fForest > 0.001) {
   float trees = smoothstep(0.35, 0.75, fn2(vFW.xz * 0.6));
   vec3 forest = mix(vec3(0.012, 0.03, 0.034), vec3(0.32, 0.4, 0.46), trees * 0.35);
   diffuseColor.rgb = mix(diffuseColor.rgb, forest, fForest * 0.9);
 }`);
   };
-  mat.customProgramCacheKey = () => 'flightRock1';
+  mat.customProgramCacheKey = () => 'flightRock2';
   return mat;
 }
 
@@ -185,7 +189,7 @@ export class FlightScenery {
     if (!this.span) return;
     for (const m of [...this.span.chunks, ...(this.span.rangeMeshes || [])]) {
       this.group.remove(m);
-      m.geometry.dispose();
+      m.traverse((o) => o.geometry && o.geometry.dispose());
     }
     this.span = null;
     this.hideRange = null;
@@ -193,6 +197,7 @@ export class FlightScenery {
 
   _start(terrain, r, key) {
     const lip = r.s0;
+    const threadX = flightSchedule(r.flight.lap).find((p) => p.kind === 'bull')?.x ?? 0;
     const touch = r.s1;
     const a0 = lip - BLEND - OVERLAP;
     const a1 = touch + BLEND + OVERLAP;
@@ -216,7 +221,7 @@ export class FlightScenery {
       const dy = terrain.groundY(rows[i], 0) - terrain.groundY(rows[i - 1], 0);
       arc[i] = arc[i - 1] + Math.hypot(rows[i] - rows[i - 1], dy);
     }
-    this.span = { key, terrain, lip, touch, a0, a1, rows, arc, chunks: [], next: 0, done: false, ranges: false };
+    this.span = { key, terrain, lip, touch, a0, a1, rows, arc, chunks: [], next: 0, done: false, ranges: false, r, threadX };
   }
 
   /** Height of the flight terrain at (s, u): the lane is the sim's ground, the wings fall away. */
@@ -270,7 +275,8 @@ export class FlightScenery {
     const kIn = smooth((s - (sp.lip - BLEND - OVERLAP)) / (BLEND + OVERLAP));
     const kOut = smooth(((sp.touch + BLEND + OVERLAP) - s) / (BLEND + OVERLAP));
     const k = Math.min(kIn, kOut);
-    const edge = TRACK.halfWidth - 2 + (70 - TRACK.halfWidth) * k;
+    // (in the span the snow runs right across: a lane-wide band of different colour read as a road)
+    const edge = TRACK.halfWidth - 2 + (4000 - TRACK.halfWidth) * k;
     const mixW = au > edge ? Math.min(1, (au - edge) / 18) : 0;
     out.lerp(wall, mixW);
     if (k < 1 && au > 14.2 && au < 17.2) out.setRGB(out.r * 0.9, out.g * 0.94, Math.min(1, out.b * 1.05));
@@ -429,7 +435,117 @@ export class FlightScenery {
     m.name = 'flightRanges';
     m.matrixAutoUpdate = false;
     this.group.add(m);
-    sp.rangeMeshes = [m];
+    sp.rangeMeshes = [m, ...this._buildLandmarks()];
     sp.ranges = true;
+  }
+
+  /**
+   * The kicker (full width, 30 m, lip 6 m up, its face dropping back to the snow beyond the lip)
+   * and the ICE GATE at the thread (two ice pillars outside the lane and a lintel high over it:
+   * a 66 m by 30 m opening, nothing solid inside the lane).
+   */
+  _buildLandmarks() {
+    const sp = this.span;
+    const terrain = sp.terrain;
+    const r = sp.r;
+    const out = [];
+    const lipH = 6;
+    const ramp = 30;
+    // kicker: rows along the ramp, columns across; top follows t^2 * lipH over the ground
+    {
+      const xs = [];
+      for (let i = 0; i <= 24; i++) xs.push(r.s0 - ramp + (ramp * i) / 24);
+      const us = [];
+      for (let j = 0; j <= 16; j++) us.push(-34 + (68 * j) / 16);
+      const pos = [], col = [], idx = [];
+      const snow = new THREE.Color('#f4f9ff');
+      const edge = new THREE.Color('#9fc7ea');
+      const put = (x, u, h, c) => {
+        const wp = terrain.toDeckWorld(x, u, h);
+        pos.push(wp.x, wp.y, wp.z);
+        col.push(c.r, c.g, c.b);
+      };
+      for (const x of xs) {
+        const t = (x - (r.s0 - ramp)) / ramp;
+        for (const u of us) put(x, u, t * t * lipH, Math.abs(u) > 31 ? edge : snow);
+      }
+      const W = us.length;
+      for (let i = 0; i < xs.length - 1; i++) {
+        for (let j = 0; j < W - 1; j++) {
+          const p = i * W + j;
+          idx.push(p, p + W, p + 1, p + 1, p + W, p + W + 1);
+        }
+      }
+      // the lip's front face: from the top edge down to well below the cliff top
+      const base = pos.length / 3;
+      for (const u of us) {
+        put(r.s0, u, lipH, edge);
+        put(r.s0 + 0.5, u, -14, edge);
+      }
+      for (let j = 0; j < W - 1; j++) {
+        const p = base + j * 2;
+        idx.push(p, p + 1, p + 2, p + 2, p + 1, p + 3);
+      }
+      // the side walls
+      for (const side of [0, W - 1]) {
+        const b2 = pos.length / 3;
+        for (const x of xs) {
+          const t = (x - (r.s0 - ramp)) / ramp;
+          put(x, us[side], t * t * lipH, edge);
+          put(x, us[side], -0.5, edge);
+        }
+        for (let i = 0; i < xs.length - 1; i++) {
+          const p = b2 + i * 2;
+          idx.push(p, p + 2, p + 1, p + 1, p + 2, p + 3);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      geo.computeBoundingSphere();
+      if (!this.snowMat) this.snowMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0, side: THREE.DoubleSide });
+      const m = new THREE.Mesh(geo, this.snowMat);
+      m.name = 'flightKicker';
+      m.matrixAutoUpdate = false;
+      out.push(m);
+    }
+    // ICE GATE at the thread (the bullseye ring hangs in its middle)
+    {
+      const x = r.biomeS0 + (sp.threadX ?? 0);
+      const g = new THREE.Group();
+      g.name = 'flightIceGate';
+      if (!this.iceMat) {
+        this.iceMat = new THREE.MeshStandardMaterial({ color: '#9fd8ff', emissive: '#2a6fa8', emissiveIntensity: 0.35, roughness: 0.25, metalness: 0.05, transparent: true, opacity: 0.92 });
+      }
+      const ln = terrain.riftLine(x);
+      const lineH = ln ? ln.h : 5;
+      const mid = terrain.toDeckWorld(x, 0, lineH + 34); // lintel centre: underside 30 m over the line
+      for (const side of [-1, 1]) {
+        const u = side * 39;
+        const base = terrain.toDeckWorld(x, u, 0);
+        base.y = this.heightAt(x, u) - 6;
+        const h = mid.y + 6 - base.y;
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 7.5, h, 7, 1), this.iceMat);
+        pillar.position.set(base.x, base.y + h / 2, base.z);
+        pillar.rotation.y = side * 0.4;
+        g.add(pillar);
+        // a few crystal shards around the foot, leaning out of the lane
+        for (let k = 0; k < 3; k++) {
+          const c = new THREE.Mesh(new THREE.ConeGeometry(2.2, 12 + k * 5, 5), this.iceMat);
+          c.position.set(base.x + side * (5 + k * 3), base.y + 8 + k * 2.5, base.z + (k - 1) * 6);
+          c.rotation.z = side * -(0.3 + k * 0.12);
+          g.add(c);
+        }
+      }
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(92, 8, 9), this.iceMat);
+      lintel.position.set(mid.x, mid.y, mid.z);
+      g.add(lintel);
+      g.traverse((o) => { o.matrixAutoUpdate = true; });
+      out.push(g);
+    }
+    for (const m of out) this.group.add(m);
+    return out;
   }
 }

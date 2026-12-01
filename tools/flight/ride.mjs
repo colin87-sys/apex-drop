@@ -10,6 +10,7 @@ const extra = arg('extra', '');
 const pilot = arg('pilot', 'none');
 const sizes = String(arg('sizes', '844x390,390x844')).split(',').map((x) => x.split('x').map(Number));
 // capture points: local distance from the lip (negative: on the ridge), or 'touch+N'
+const stepDt = Number(arg('dt', 1 / 60)); // --dt 0.05: three sim ticks per rendered frame (faster captures)
 const at = String(arg('at', '-150,-20,12,30,60,110,250,450,620,800,1000,1300,1580,touch+40')).split(',');
 mkdirSync(out, { recursive: true });
 const { server, url } = await startServer();
@@ -24,7 +25,7 @@ try {
     await page.goto(`${url}?gfx=legacy&tier=high&hud=1&flight=1&bots=2${extra ? `&${extra}` : ''}`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__apexDrop && window.__apexDrop.startRun, null, { timeout: 120000 });
     await page.evaluate(() => window.__apexDrop.startRun('board'));
-    await page.evaluate(([pilot]) => {
+    await page.evaluate(([pilot, dt]) => {
       const A = window.__apexDrop;
       const g = A.game;
       const rift = g.terrain.flightAt(g.terrain.layout.biomeStart(0, 2) + 10);
@@ -33,18 +34,18 @@ try {
       g.u = 0; g.h = 0; g.speed = 46; g.mode = 'ground'; g.vehicle = 'board';
       // keep the pack around you
       g.rivals.forEach((r, i) => { r.s = g.s + 15 + (i % 8) * 9; r.u = ((i % 5) - 2) * 7; r.h = 0; });
-      A.setFixedDt(1 / 60);
+      A.setFixedDt(dt);
       // optional pilot: hold dive on the face
       if (pilot === 'dive') {
         const sample = A.controls.sample.bind(A.controls);
         A.controls.sample = () => { const i = sample(); if (g.fl && g.fl.phase === 'wing') i.pitch = -1; return i; };
       }
       A.snapCamera();
-    }, [pilot]);
+    }, [pilot, stepDt]);
     const ride = await page.evaluate(() => window.__ride);
     for (const a of at) {
       const target = a.startsWith('touch') ? ride.touch + Number(a.slice(5)) : ride.lip + Number(a);
-      await page.waitForFunction((t) => window.__apexDrop.game.s >= t, target, { timeout: 600000, polling: 'raf' });
+      await page.waitForFunction((t) => window.__apexDrop.game.s >= t, target, { timeout: 1500000, polling: 'raf' });
       await page.evaluate(() => window.__apexDrop.setFixedDt(1e-6)); // hold (near) still for the shot
       const st = await page.evaluate(() => {
         const g = window.__apexDrop.game;
@@ -55,7 +56,7 @@ try {
       await page.screenshot({ path: file });
       meta.push({ at: a, size: `${w}x${h}`, ...st, local: st.s - ride.lip });
       console.log(file, JSON.stringify({ phase: st.phase, real: st.real && st.real.toFixed(0), pitch: st.pitch.toFixed(0), fov: st.fov.toFixed(0) }));
-      await page.evaluate(() => window.__apexDrop.setFixedDt(1 / 60));
+      await page.evaluate((d) => window.__apexDrop.setFixedDt(d), stepDt);
     }
     await page.close();
   }
