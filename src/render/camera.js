@@ -362,7 +362,9 @@ export class ChaseCamera {
     this.camera.position.set(fx, fy, fz);
 
     // Look down the curved mountain horizon so sunlit sky, distant peaks AND 3-feature arches shine!
-    const aheadS = game.s + lookAhead;
+    // On a boss run-in and ramp the slope look stops at the lip: past it a gap jump's profile drops
+    // away (120 m on a canyon), and looking into it tipped the camera down just before take-off
+    const aheadS = gauge && bRamp && game.mode !== 'air' ? Math.min(game.s + lookAhead, bRamp.lipS) : game.s + lookAhead;
     const aheadCenterX = game.terrain.centerX(aheadS);
     // locked on a boss jump: look straight along the course heading from the rider's own lane
     const targetLookX = aheadCenterX + (game.u || 0) * (0.6 + 0.4 * lock) - riderPos.x;
