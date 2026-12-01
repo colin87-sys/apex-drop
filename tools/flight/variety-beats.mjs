@@ -21,7 +21,7 @@ const rows = [
     [6, 1, 'THREAD', 'ice gate', 'built'], [7, 1, 'LAND', 'pick a lane, flare', 'built']]],
   ['Lap 2', [
     [0, 1, 'POP', '3 drifting balloons', 'neu'], [1, 1, 'SKIM', 'along the left wall', 'built'], [2, 1, 'WALL ARCH', 'half-circles, left then right', 'neu'],
-    [3, 1, 'STREAM', 'one bend', 'neu'], [4, 1, 'BRIDGE x2', 'the second one lower', 'neu'], [5, 1, 'KISS + RACE', '5 spires, beat a rival', 'neu'],
+    [3, 1, 'STREAM', 'one bend', 'neu'], [4, 1, 'BRIDGE x2', 'the second one lower', 'neu'], [5, 1, 'KISS + RACE', '4 spires, beat a rival', 'neu'],
     [6, 1, 'THREAD', 'rock window', 'list'], [7, 1, 'LAND', 'pick a lane, flare', 'built']]],
   ['Lap 3', [
     [0, 1, 'RINGS', '3 rings, off centre', 'built'], [1, 1, 'SWOOP + FEVER', '3 perfect in a row', 'neu'], [2, 1, 'KISS', '3 spires, close together', 'neu'],

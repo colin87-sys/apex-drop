@@ -164,15 +164,15 @@ wingsuit opens).
 | Cliff face, second half (3.5 s) | ARCH: one low arch, then a swoop | WALL ARCH x2, left then right | KISS: 3 spires, close together |
 | Pull-out (3.7 s) | STREAM, straight, starting on the line | STREAM with one bend | OVERHANG: under the shelf, or over |
 | Canyon, first half (3.5 s) | KISS: 4 spires, wide apart | BRIDGE x2, the second one lower | STREAM through the S-bends |
-| Canyon, second half (3.5 s) | BRIDGE, then 4 rings, with RACE | KISS: 5 spires, with RACE | BRIDGE, then 5 rings, with RACE |
+| Canyon, second half (3.5 s) | BRIDGE, then 4 rings, with RACE | KISS: 4 spires, with RACE | BRIDGE, then 5 rings, with RACE |
 | Finale | THREAD: ice gate | THREAD: rock window | THREAD: cave |
 | Touchdown | LAND | LAND | LAND, smallest lanes |
 
 Lap 1 has 10 rings (13 today, 18 before round 2) and 9 different things to do. Shards stay as
 the trail that shows the line through each beat.
 
-The low arch round 2 put in each canyon pinch stays. Treat it as punctuation between two beats,
-not as a beat of its own.
+The low arch round 2 put in each canyon pinch is punctuation between two beats, not a beat of
+its own. On lap 1 only the first pinch keeps its arch: the race rings run through the second.
 
 ## 4. Each new verb, concretely
 
@@ -218,7 +218,7 @@ momentum loses nothing. Change it so momentum can go below zero:
 - Climb over it: safe, pays nothing.
 - Do nothing: you hit the deck, pay for a hit, and are carried under it.
 - It is in view for at least 1.5 s, and the first one has a shard trail leading under it.
-- It stands at least 1.2 s from any arch or pinch.
+- It stands at least 1.2 s from any arch, and at least 1.0 s from a pinch that has no arch.
 - Lap 2 has two, and the second leaves less room underneath. Lap 3 puts one straight into a
   ring chain.
 
@@ -238,9 +238,11 @@ It is open on one side the whole way, so it is never a tube.
 - Pass with the suit within 2.5 m of it and not touching: KISS. It pays boost, flow and
   momentum. Each kiss in a row pays a little more.
 - Touch it: a hit.
-- Spires stand 5 to 7 m to the side of the canyon centre, alternating sides, at least 0.7 s
-  apart, and only where the canyon is at least 12 m wide each side, so never in the two pinches.
-- Lap 1's four spires are 1.0 s apart.
+- Spires stand 5 to 7 m to the side of the canyon centre, each on the outside of its bend, so a
+  rider who cuts the bend is clear of it and a kiss means choosing the wide line.
+- They are at least 0.7 s apart, and at least 1.0 s apart where the side changes. They stand
+  only where the canyon is at least 12 m wide each side, so never in the two pinches.
+- Lap 1 has four, or three if four cannot keep that spacing.
 
 **SWOOP fever.** The cliff face has five dive-then-ring-or-arch cycles, and round 2 made diving
 build momentum. Add a grade: reach the low line within 0.25 s of the bottom marker, then take
@@ -267,7 +269,9 @@ about 2 m/s. Fly through it to pop it. It pays as a ring. They come in threes dr
 together, so the right moment matters as well as the right place.
 
 **THREAD.** The ice gate is built. Lap 2 gets a rock window: a hole through a rock fin with sky
-behind it. Lap 3 gets the cave: about 2 s inside, with daylight at the far end visible from the
+behind it. Everyone has to pass it, so the hole is centred on the line, a rider with no input
+goes through clean, it starts generous (12 m wide by 8 m high), the bullseye sits inside it for
+the bonus, and its edge is a hit. Lap 3 gets the cave: about 2 s inside, with daylight at the far end visible from the
 moment you enter.
 
 **Close-call chain.** Seen in both screenshots: each close call adds a line beside the rider and
@@ -461,6 +465,13 @@ Three links in the draft also pointed at the wrong address. Fixed.
     below normal speed. The person asked for high risk, high reward. Scrapes and hits now have
     prices (section 4), and test V13 checks that taking risks and failing is worse than playing
     safe.
+
+### What changed once building started
+
+22. **Fitted to the real canyon.** The builder found that lap 1's spires cannot strictly
+    alternate sides (a rider cutting a bend would hit one), that the bridge cannot be 1.2 s
+    from both pinches, and that only 4 spires fit on lap 2. The plan now says: spires on the
+    outside of each bend, 1.0 s from an arch-less pinch is enough, and 4 spires on lap 2.
 
 ### What could not be confirmed
 
