@@ -16,7 +16,7 @@
 //
 // Rescore captured rides: node tools/boss/portrait.mjs --rescore dir
 // Run: node tools/boss/portrait.mjs --out dir [--n 1,2,4,5,6,8,9,10,12] [--tiers ROOKIE,LEGEND]
-//      [--xs -300,-220,...] [--dt 0.1] [--point 25,40] [--extra bullet=0] [--vehicle ski] [--w 440 --h 724]
+//      [--xs -300,-220,...] [--dt 0.1] [--point 25,40;60,20] [--extra bullet=0] [--vehicle ski] [--w 440 --h 724]
 // Arguments are `--name value` (`--name=value` is ignored). Capture with at most two of these
 // running at once: SwiftShader slows down badly with more.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -31,7 +31,7 @@ const DT = Number(arg('dt', 0.1));
 const W = Number(arg('w', 440));
 const H = Number(arg('h', 724));
 const FROM = Number(arg('from', -345));
-const POINT = arg('point', null) ? String(arg('point')).split(',').map(Number) : null;
+const POINT = arg('point', null) ? String(arg('point')).split(';').map((q) => q.split(',').map(Number)) : null; // x,y[;x,y...]
 const VEH = { 1: 'board', 2: 'bike', 4: 'ski', 5: 'board', 6: 'bike', 8: 'ski', 9: 'board', 10: 'bike', 12: 'ski' };
 const RIDE = { ROOKIE: [0.97, false], PRO: [1.04, false], LEGEND: [1.12, true], APEX: [1.2, true] };
 mkdirSync(out, { recursive: true });
@@ -155,10 +155,11 @@ const MEASURE = (opts) => {
   if (opts.point) {
     let b = null;
     for (let lap = 0; lap < 4 && !b; lap++) b = g.terrain.planner.plan(lap).bossJumps.find((q) => q.n === r.n);
-    const w = g.terrain.toWorld(r.lipS + opts.point[0], 0, 0);
-    w.y = g.terrain.groundY(r.lipS, 0) + b.lipH + opts.point[1];
-    const pp = cam.position.clone().set(w.x, w.y, w.z).project(cam);
-    point = { yPct: +(((1 - pp.y) / 2) * 100).toFixed(1), xPct: +(((pp.x + 1) / 2) * 100).toFixed(1), behind: pp.z > 1 };
+    point = opts.point.map(([px, py]) => {
+      const w = g.terrain.toWorld(r.lipS + px, 0, 0);
+      const pp = cam.position.clone().set(w.x, g.terrain.groundY(r.lipS, 0) + b.lipH + py, w.z).project(cam);
+      return { x: px, y: py, yPct: +(((1 - pp.y) / 2) * 100).toFixed(1), xPct: +(((pp.x + 1) / 2) * 100).toFixed(1), behind: pp.z > 1 };
+    });
   }
   return {
     s: +(g.s - r.lipS).toFixed(1), mode: g.mode, airT: +(g.airT || 0).toFixed(2), real: +r.real.toFixed(2),
