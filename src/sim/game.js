@@ -1931,8 +1931,11 @@ export class ApexGame {
       this.accumSpinDeg = sum.spinDeg;
       this.flipCount = sum.flips;
       this.v2TrickName = formatTrickV2(sum, this.airTrick.vehicle);
+      // an off-axis spin that never goes upside down (bike cork 360, flat 360) has no flip to score: style bonus
+      this.v2StyleMul = sum.offAxis && !sum.flips && sum.spinDeg >= 360 ? AIR_V2.offAxisStyleMul : 1;
     } else {
       this.v2TrickName = '';
+      this.v2StyleMul = 1;
     }
     const tweaked = this.grabT >= 0.45;
     const sig = `${this.vehicle}_${Math.round(this.accumSpinDeg / 180)}_${this.flipCount}_${this.grabObj?.id || ''}`;
@@ -1955,7 +1958,7 @@ export class ApexGame {
       landingQuality: quality,
       freshMul,
       nameOverride: this.v2TrickName || '',
-      extraMul: v2?.extraMul || 1,
+      extraMul: (v2?.extraMul || 1) * (this.v2StyleMul || 1),
       perfect: !!v2?.perfect,
     });
 

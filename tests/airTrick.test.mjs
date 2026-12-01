@@ -400,3 +400,24 @@ test('A22 long airs (boss jumps): holding keeps counting past the old limits and
     assert.ok(airT - spotT <= 0.6, `${vehicle} ${axis}: hung ${(airT - spotT).toFixed(2)}s after the last unit`);
   }
 });
+
+test('A23 bike corks: diagonal down is a cork 360 / 720, diagonal up a flat 360, and they land', () => {
+  const seen = {};
+  for (const [pitch, want] of [[-0.8, 'cork'], [0.8, 'flat']]) {
+    for (const [vy, release] of [[21.8, 0.3], [26, 3]]) {
+      const g = quietGame('bike');
+      const r = flyAir(g, vy, 'MEGA KICKER', (t) => (t >= 0.1 && t < release ? { steer: 1, pitch, stickHeld: true, recentred: t < 0.12 } : {}));
+      assert.equal(g.airTrick.offAxis, want);
+      assert.ok(['perfect', 'clean'].includes(r.grade), `bike ${want} vy ${vy}: ${r.grade}`);
+      const landed = r.events.find((e) => e.type === 'trickLanded');
+      assert.ok(landed, `bike ${want}: not paid`);
+      seen[landed.title] = true;
+    }
+  }
+  assert.ok(seen['CORK 360'] && seen['CORK 720'] && seen['FLAT 360'], `names: ${Object.keys(seen).join(', ')}`);
+  // a plain bike 360 still lands as a 360 spin
+  const g = quietGame('bike');
+  const r = flyAir(g, 21.8, 'MEGA KICKER', (t) => (t >= 0.1 && t < 0.3 ? { steer: 1, stickHeld: true, recentred: t < 0.12 } : {}));
+  assert.equal(g.airTrick.offAxis, '');
+  assert.ok(r.events.some((e) => e.type === 'trickLanded' && /360/.test(e.title)));
+});

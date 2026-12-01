@@ -126,8 +126,8 @@ if (which === 'hold') {
   process.exit(0);
 }
 if (which === 'gest') {
-  // flick-and-drag gestures in the air: sideways = spin, diagonal = corkscrew (down: cork, up: rodeo / misty)
-  for (const vehicle of ['board', 'ski'])
+  // flick-and-drag gestures in the air: sideways = spin, diagonal = corkscrew (down: cork, up: rodeo / misty; bike flat)
+  for (const vehicle of ['board', 'ski', 'bike'])
     for (const [kind, dx, dy] of [['side', 60, 0], ['diag down', 50, 45], ['diag up', 50, -45], ['up flick', 0, -60]])
       for (const offset of [0.1, 0.25]) {
         const s = { vehicle, held: false, offset, dx, dy, dur: 90 };

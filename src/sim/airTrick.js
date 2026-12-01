@@ -37,6 +37,7 @@ export const AIR_V2 = {
   rampIn: 0.1, // s to reach full rate
   easeOutDeg: 30,
   offAxisRateMul: 0.9,
+  offAxisStyleMul: 1.3, // points for an off-axis spin with no inversion (bike cork 360 / flat 360)
   settleDeg: 25, // assisted: leftover error corrected at touchdown (CLEAN, not PERFECT)
   perfectDeg: 8,
   perfectSpot: 0.1,
@@ -90,7 +91,7 @@ export function createAirTrick() {
     vehicle: 'board',
     axis: '', // 'spin' | 'flip'
     dir: 0, // spin: +1 = stick right; flip: +1 = backflip
-    offAxis: '', // '' | 'cork' | 'rodeo' | 'misty'
+    offAxis: '', // '' | 'cork' | 'rodeo' | 'misty' | 'flat' (bike flat spin)
     angle: 0, // deg along the committed axis, never decreases
     omega: 0, // deg/s
     rate: 0, // nominal deg/s for this trick
@@ -243,19 +244,20 @@ export function stepAirTrick(st, input, ctx) {
     // finishes the trick.
     st.holding = along >= AIR_V2.holdThreshold || (!!input.stickHeld && along > -AIR_V2.commitThreshold);
 
-    // Upgrade a young spin into one off-axis trick (board and skis only)
+    // Upgrade a young spin into one off-axis trick. Board and skis: down = cork, up = rodeo / misty, from 360.
+    // Bike (MTB slopestyle): down = cork 360 / 720, up = flat 360 (laid flat like a frisbee).
+    const bike = st.vehicle === 'bike';
     if (
       st.axis === 'spin' &&
       !st.offAxis &&
-      st.vehicle !== 'bike' &&
       st.angle < Math.max(st.unit * AIR_V2.upgradeFrac, st.rate * AIR_V2.upgradeTime) &&
       Math.abs(pitch) >= AIR_V2.upgradeThreshold &&
-      st.capUnits >= 2
+      st.capUnits >= (bike ? 1 : 2)
     ) {
-      st.offAxis = pitch > 0 ? (st.vehicle === 'ski' ? 'misty' : 'rodeo') : 'cork';
+      st.offAxis = bike ? (pitch > 0 ? 'flat' : 'cork') : pitch > 0 ? (st.vehicle === 'ski' ? 'misty' : 'rodeo') : 'cork';
       st.offAxisFrom = st.angle; // the tilt eases in from here, so a late upgrade never jumps
       st.rate *= AIR_V2.offAxisRateMul;
-      st.unitsTarget = Math.max(st.unitsTarget, 2); // off-axis tricks start at 360
+      st.unitsTarget = Math.max(st.unitsTarget, bike ? 1 : 2); // off-axis tricks start at 360
       out.push({ type: 'upgrade', offAxis: st.offAxis });
     }
 
@@ -346,14 +348,18 @@ export function offAxisTilt(st) {
   const total = st.unitsTarget * st.unit;
   const from = st.offAxisFrom || 0;
   const p = Math.min(1, Math.max(0, (st.angle - from) / Math.max(1, total - from)));
-  const inversions = offAxisInversions(st);
-  const peak = st.offAxis === 'rodeo' ? 125 : 105;
-  return peak * Math.abs(Math.sin(Math.PI * p * inversions));
+  const humps = Math.max(1, offAxisInversions(st));
+  // bike: a cork 360 leans well over without going upside down; a cork 720 goes past it; a flat spin lies flat
+  const peak = st.vehicle === 'bike' ? (st.offAxis === 'flat' ? 65 : total >= 720 ? 110 : 80) : st.offAxis === 'rodeo' ? 125 : 105;
+  return peak * Math.abs(Math.sin(Math.PI * p * humps));
 }
 
+/** Times the rider goes upside down (counted as flips for points and names). */
 export function offAxisInversions(st) {
   if (!st.offAxis) return 0;
-  return st.unitsTarget * st.unit >= 900 ? 2 : 1;
+  const total = st.unitsTarget * st.unit;
+  if (st.vehicle === 'bike') return st.offAxis === 'flat' ? 0 : total >= 1080 ? 2 : total >= 720 ? 1 : 0;
+  return total >= 900 ? 2 : 1;
 }
 
 /** Legacy-compatible angles for the HUD, landing checks and old code. */

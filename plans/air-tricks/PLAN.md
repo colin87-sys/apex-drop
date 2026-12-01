@@ -575,6 +575,10 @@ A first playable version is on this branch so the rules can be felt on a phone b
   36 px from the anchor. A thumb drifting up while it steers, and sideways or diagonal drags, no longer jump; in the
   air a sideways flick-and-drag spins and a diagonal one is an off-axis spin (down: cork, up: rodeo / misty).
   `tests/touchGestures.test.mjs`; `touch-playtest.mjs . gest`.
+- Bike corks (MTB slopestyle names): a diagonal flick-and-drag on the bike upgrades the spin too. Down: CORK 360
+  (leans about 80 degrees, not upside down), CORK 720 (past 110, one inversion). Up: FLAT 360, the bike laid flat
+  (tilted the other way, 65 degrees, no inversion). Off-axis spins with no inversion score x1.3
+  (`offAxisStyleMul`). Test A23.
 - Touchdown blend (renderer): whatever rotation is left at touchdown (a landing a little short, the switch revert,
   the slope) turns into the ground pose over 0.24 s instead of snapping.
 - Small airs are forgiving: flips need 1.15 s of predicted air (medium kickers and up), so a stray up or down push
@@ -582,7 +586,7 @@ A first playable version is on this branch so the rules can be felt on a phone b
 - Renderer: one quaternion about the rider's middle; compact pose while rotating and open-up pose once spotted (visible
   on the toy riders; the modular riders are rigid meshes). A live count under the rider (`360`, `540 MAX`) and the
   grade after landing; audio tick per unit, a spot chime, and a perfect sting.
-- Tests: `tests/airTrick.test.mjs` (22). `plans/air-tricks/proto/touch-playtest.mjs` drives the real touch
+- Tests: `tests/airTrick.test.mjs` (23). `plans/air-tricks/proto/touch-playtest.mjs` drives the real touch
   controller and sim on real kickers with a fake clock. The bots legacy hash test confirms `?air=1` is unchanged.
 
 **Not in the trial yet:** tuck / open-up shaping, Pro mode, bike set-trick clips, wingsuit barrel rolls, lip carry,
