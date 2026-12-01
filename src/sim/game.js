@@ -1655,7 +1655,7 @@ export class ApexGame {
     // handling v2: ignore rotation for the first ticks of an air so a held carve/press can't leak into a spin/flip
     const rotLocked = v2 && this.airT < TICK * 2.5;
     if (this.air === 2) {
-      const evs = stepAirTrick(at, { steer, pitch, prewind: !!input.prewind, recentred: !!input.recentred }, {
+      const evs = stepAirTrick(at, { steer, pitch, prewind: !!input.prewind, recentred: !!input.recentred, stickHeld: !!input.stickHeld }, {
         dt,
         tick: this.tickCount,
         airT: this.airT,
