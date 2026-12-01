@@ -712,6 +712,24 @@ function handleEvents(events) {
         break;
       case 'ringPass':
         if (ev.flight) {
+          if (ev.kind === 'balloon') {
+            // POP (FEEL 5.2): its own crack a note higher each time, 2 frames of hitstop, the bunch
+            // bursts (rubber shreds in its colours, confetti, the white ring flashes in the world),
+            // ribbons off the wingtips, one haptic tick
+            const info = world.flightScenery?.pickups?.bunchInfo(ev.i, game.time);
+            const cols = info ? info.cols : [0xff3b4e, 0xffc21f, 0x2f8cff, 0x21c46b];
+            const bx = info ? info.x : rp.x, by = info ? info.y : rp.y + 1, bz = info ? info.z : rp.z;
+            audio.playBalloonPop(ev.run || 1);
+            hitstopT = Math.max(hitstopT, 2 / 60);
+            haptics.play('balloonPop');
+            hud.showToast(ev.run > 1 ? `POP x${ev.run}` : 'POP!', '#ffd23f', ev.run > 2);
+            chaseCam.addShake(0.2);
+            for (const c of cols) particles.burst(bx, by, bz, 7, { color: c, speed: 13, up: 3, gravity: 9, size: 1.1 });
+            particles.burst(bx, by, bz, 22, { color: 0xffffff, speed: 16, up: 5, gravity: 5, size: 0.6 });
+            for (const c of [0xfff36b, 0xff5fb7, 0x5ff4ff]) particles.burst(bx, by + 0.5, bz, 8, { color: c, speed: 8, up: 6, gravity: 4, size: 0.5 });
+            particles.popRibbons(cols, 1);
+            break;
+          }
           // flight: the ring flashes in the world and the combo text counts the chain
           audio.playRing();
           particles.burst(rp.x, rp.y, rp.z, ev.kind === 'ring' ? 14 : 30, { color: ev.kind === 'bull' ? 0xff3fa4 : ev.kind === 'gate' ? 0xff9a2e : 0x38f2ff, speed: 12, up: 3, gravity: 0 });
@@ -719,12 +737,6 @@ function handleEvents(events) {
           if (ev.kind === 'arch') hud.showToast('UNDER THE ARCH!', '#ffb02e');
           if (ev.kind === 'spire') hud.showToast(ev.run > 1 ? `KISS x${ev.run}!` : 'KISS!', '#ff6fd8', ev.run > 2);
           if (ev.kind === 'bridge') hud.showToast('FLY UNDER!', '#5ff4ff', true);
-          if (ev.kind === 'balloon') {
-            // POP: a burst of envelope colours and a puff
-            hud.showToast('POP!', '#ffd23f');
-            chaseCam.addShake(0.15);
-            particles.burst(rp.x, rp.y + 1, rp.z, 26, { color: 0xffd23f, speed: 9, up: 4, gravity: 3 });
-          }
           if (ev.kind === 'land') hud.showToast(ev.best ? `BEST LINE: ${ev.veh.toUpperCase()}` : `${ev.veh.toUpperCase()} LANE`, VEHICLES[ev.veh]?.color || '#ffffff', ev.best);
           break;
         }
@@ -1400,6 +1412,17 @@ function frame(now) {
       mp.syncIntoGame(game, rawDt);
     }
     world.update(game, rawDt);
+    // rivals ahead bursting a balloon or two off a bunch: a quieter pop and their colours (cosmetic, FEEL 5.2)
+    const fpEv = world.flightScenery?.pickups?.events;
+    if (fpEv && fpEv.length) {
+      for (const e of fpEv) {
+        if (e.type !== 'rivalPop') continue;
+        audio.playBalloonPop(1, true);
+        for (const c of e.cols) particles.burst(e.x, e.y + 1, e.z, 6, { color: c, speed: 9, up: 3, gravity: 9, size: 0.9 });
+        if (e.rival != null && typeof e.rival !== 'object') particles.burst(e.x, e.y + 1, e.z, 6, { color: new THREE.Color(e.rival).getHex(), speed: 6, up: 2, gravity: 4, size: 0.6 });
+      }
+      fpEv.length = 0;
+    }
     rider.update(game, rawDt);
     rivalsView.update(game, rawDt);
     tracks.update(game, rider.root.position, rawDt);

@@ -592,6 +592,11 @@ export class ParticleSystem {
     }
   }
 
+  /** Ribbons in these colours trail off the wingtips for `t` s (a balloon pop). */
+  popRibbons(cols, t = 1) {
+    this._ribbon = { cols: cols.length ? cols : [0xffffff], t, k: 0 };
+  }
+
   emitContinuous(game, riderPos, dt) {
     this._emittedThisFrame = true;
     this.lastRiderPos.copy(riderPos);
@@ -768,7 +773,20 @@ export class ParticleSystem {
     }
 
     // 4. Twin Glowing Wingtip Vortex Trails in Wingsuit Air Flight!
+    if (this._ribbon && this._ribbon.t > 0) this._ribbon.t -= dt;
     if (game.vehicle === 'wing' && game.mode === 'air') {
+      // ribbons in the popped balloons' colours off each wingtip for a second (FEEL 5.2)
+      if (this._ribbon && this._ribbon.t > 0) {
+        const R = this._ribbon;
+        for (const sx of [-1.6, 1.6]) {
+          R.k = (R.k + 1) % R.cols.length;
+          this.spawn({
+            kind: 'spark', x: riderPos.x + sx, y: riderPos.y + 0.7, z: riderPos.z + 0.5,
+            vx: sx * 0.4, vy: Math.sin(R.t * 18 + sx) * 1.2, vz: 7,
+            color: R.cols[R.k], size: 0.55, life: 0.5 * Math.min(1, R.t + 0.3), gravity: 0, stretch: 4, boost: 1.6,
+          });
+        }
+      }
       const col = game.proximityActive ? 0xffd000 : 0x10ff96;
       // flight: the trails grow long and bright with rush
       const tr = rush !== null ? rushTrail(rush) : 1;

@@ -88,8 +88,8 @@ test('V13 penalties: a scrape costs 0.2-0.55 s, a hit 1-2 s; risks made beat non
   assert.ok(failed > safe, `risks failed ${failed.toFixed(2)} s vs none taken ${safe.toFixed(2)} s`);
 });
 
-test('V12 models: the half ring, the bridge, the spire, the balloon and the rock window are built, under budget, with a lit trim mesh', () => {
-  for (const [name, budget] of [['arch-ring', 3000], ['bridge-rope', 6000], ['spire-ice', 2000], ['balloon', 1500], ['rock-window', 3000]]) {
+test('V12 models: the half ring, the bridge, the spire, the balloon, the balloon bunch and the rock window are built, under budget, with a lit trim mesh', () => {
+  for (const [name, budget] of [['arch-ring', 3000], ['bridge-rope', 6000], ['spire-ice', 2000], ['balloon', 1500], ['balloons', 2400], ['rock-window', 3000]]) {
     const f = `public/assets/flight/${name}.glb`;
     assert.ok(existsSync(f), `${f} exists`);
     const b = readFileSync(f);

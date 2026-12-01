@@ -109,7 +109,7 @@ function ringPilot(skim, kiss = false) {
       } else if (p && p.kind === 'stream' && p.x - x < g.speed * 1.0) {
         tu = flightCorridor(x + g.speed * 0.35, fl.lap, _cor).uc + streamDu(p, x + g.speed * 0.35); // (its line, off the canyon's centre)
       } else if (p && p.kind === 'balloon' && p.x - x < g.speed * 1.6) {
-        tu = balloonU(p, fl.t + (p.x - x) / g.speed); // (where it will be when you get there)
+        tu = balloonU(p, g.time + (p.x - x) / g.speed); // (where it will be when you get there, on the race clock)
       } else if (p && p.wallK !== undefined && p.x - x < g.speed * 1.0) {
         tu = p.u - flightCorridor(p.x, fl.lap, _cor).uc + flightCorridor(x + g.speed * 0.15, fl.lap, _cor).uc; // (the trail's line off the wall, round the bend)
       } else if (p && p.hole && p.x - x < g.speed * 1.6) {

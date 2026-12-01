@@ -574,6 +574,17 @@ export class SynthAudio {
     if (perfect) this._tone(520, 980, 0.2, 'sine', 0.25, 0.04);
   }
 
+  /** A balloon pop (FEEL 5.2): a sharp crack and a rubber snap, each pop in a row a note higher;
+   * `quiet` for a rival's, further off. */
+  playBalloonPop(run = 1, quiet = false) {
+    const v = quiet ? 0.35 : 1;
+    const step = Math.pow(2, (Math.min(6, Math.max(1, run)) - 1) * 2 / 12); // a whole tone up each time
+    this._noise(0.05, 5200, 2400, 'highpass', 0.7, 0.5 * v);
+    this._noise(0.09, 1800 * step, 700 * step, 'bandpass', 2.5, 0.3 * v, 0.005);
+    this._tone(620 * step, 180 * step, 0.11, 'square', 0.12 * v, 0.008);
+    if (!quiet) this._tone(980 * step, 1320 * step, 0.12, 'sine', 0.14, 0.03);
+  }
+
   playLand(clean = true, stomped = false) {
     if (stomped) {
       this._tone(130, 38, 0.26, 'sawtooth', 0.45);

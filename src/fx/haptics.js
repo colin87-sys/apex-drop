@@ -13,6 +13,7 @@ const PATTERNS = {
   butter: 12,
   windUp: 14,
   pop: 12,
+  balloonPop: 8, // (one tick, FEEL 5.2)
   landClean: 18,
   landSketchy: [30, 40, 30],
   wingStall: [25, 50, 25],

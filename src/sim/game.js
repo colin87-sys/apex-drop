@@ -2068,10 +2068,10 @@ export class ApexGame {
           got[i] = 2;
         }
       } else if (p.kind === 'balloon') {
-        // POP: a balloon drifting sideways; fly through it (optional: passing it costs nothing)
+        // POP: a balloon bunch swaying on the race clock; fly through it (optional: passing it costs nothing)
         const c1 = local - p.x, c0 = prevLocal - p.x;
         if (c0 < 0 && c1 >= 0) {
-          const d = Math.hypot(this.u - balloonU(p, fl.t), fl.off - p.off);
+          const d = Math.hypot(this.u - balloonU(p, this.time), fl.off - p.off);
           if (d <= p.r + 0.5) {
             got[i] = 1;
             any = true;
@@ -2079,11 +2079,18 @@ export class ApexGame {
             stepFlow(fl.flow, 'ring');
             this._flMomPay(fl, FLIGHT_MOM.ring);
             const pay = FLIGHT_PAY.ring;
-            this._addComboPoints(pay.pts, 'POP!', 0, 'sky');
+            fl.popRun = (fl.popRun || 0) + 1;
+            this._addComboPoints(pay.pts, fl.popRun > 1 ? `POP x${fl.popRun}` : 'POP!', 0, 'sky');
             this._addBoost(pay.boost);
             this._addApex(pay.apex);
-            this.emit('ringPass', { flight: true, i, kind: 'balloon', chain: fl.flow.chain, flow: fl.flow.flow });
-          } else got[i] = 2;
+            // the kick (FEEL 5.2): rush punches wide for a moment on top of the momentum
+            fl.rushKick = FLIGHT_BALLOON.kick;
+            fl.rushKickT = FLIGHT_BALLOON.kickT;
+            this.emit('ringPass', { flight: true, i, kind: 'balloon', run: fl.popRun, chain: fl.flow.chain, flow: fl.flow.flow });
+          } else {
+            got[i] = 2;
+            fl.popRun = 0;
+          }
         }
       } else if (p.kind === 'bridge') {
         // FLY UNDER: below its pennants; over its hand ropes: nothing; between: into the deck

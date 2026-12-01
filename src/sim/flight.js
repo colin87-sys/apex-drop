@@ -674,10 +674,12 @@ export const FLIGHT_STREAM = { r: 4, every: 0.5, mom: 0.035, pts: 120, boost: 0.
  * sideways, `dh` m up or down) is a draft: momentum per second. Passing it: OVERTAKE. */
 export const FLIGHT_RACE = { lead: 22, pace: 0.99, slot: -2, draft: [2, 14], du: 3, dh: 3.5, draftMom: 0.05, overtake: { pts: 400, boost: 0.04, mom: 0.02 }, first: { pts: 500, boost: 0.04 } };
 
-/** POP (VARIETY.md section 4, lap 2 on): a soft ring `r` m round, drifting sideways; fly
- * through it to pop it (it pays as a ring). Each balloon's drift is set so it sits at its place
- * when the authored line arrives. */
-export const FLIGHT_BALLOON = { r: 4 };
+/** POP (VARIETY.md section 4, lap 2 on; FEEL 5.2): a bunch of party balloons `r` m round,
+ * swaying `sway` m each way on the race clock (a `period` s sway, its own phase per bunch), so a
+ * bunch is in the same place for every rider and on every device; fly through it to pop it (it
+ * pays as a ring, plus a rush kick). Rivals ahead burst one or two balloons off it on your screen
+ * (cosmetic: rivalBalloonPasses). */
+export const FLIGHT_BALLOON = { r: 4, sway: 4, period: 4, kick: 0.15, kickT: 0.4, rivalAhead: 120, rivalMax: 3 };
 
 /** THREAD on lap 2: the bullseye hangs in a hole through a rock fin, 14 m wide and 8 m high (the
  * plan's 12 by 8, widened: a rider coming out of the last bend swings up to 5 m off the line).
@@ -728,9 +730,38 @@ export function streamDu(p, x) {
   return (p.du || 0) + (p.bend || 0) * Math.sin(Math.PI * f);
 }
 
-/** A balloon's sideways place at flight time t (s since the lip). */
+/** A balloon bunch's sideways place at race-clock time t (s): a sway round its place, the same
+ * for everyone. */
 export function balloonU(p, t) {
-  return p.u + p.drift * (t - p.tA);
+  return p.u + FLIGHT_BALLOON.sway * Math.sin((2 * Math.PI * t) / FLIGHT_BALLOON.period + (p.ph || 0));
+}
+
+/**
+ * Rival passes through balloon bunches (FEEL 5.2 rule 2 and 3), worked out on each device from
+ * rival positions it already has: a rival within `rivalAhead` m ahead of the player that crossed a
+ * bunch's plane this frame inside its pop radius. Cosmetic only (one or two balloons burst on this
+ * screen); nothing in the sim reads it. `prev` maps rival id to last frame's s. At most `rivalMax`.
+ */
+export function rivalBalloonPasses(sched, b0, lap, rivals, prev, time, playerS, out = []) {
+  out.length = 0;
+  const B = FLIGHT_BALLOON;
+  const ln = { h: 0, slope: 0 };
+  for (const r of rivals) {
+    const s0 = prev.get(r.id);
+    prev.set(r.id, r.s);
+    if (s0 === undefined || out.length >= B.rivalMax) continue;
+    if (r.s <= playerS || r.s - playerS > B.rivalAhead || r.s - s0 > 40 || r.s <= s0) continue;
+    for (let i = 0; i < sched.length; i++) {
+      const p = sched[i];
+      if (p.kind !== 'balloon') continue;
+      const x = b0 + p.x;
+      if (!(s0 < x && r.s >= x)) continue;
+      const lh = flightLine(p.x, lap, ln).h + p.off * flightSec(p.x, lap);
+      if (Math.hypot((r.u || 0) - balloonU(p, time), (r.h || 0) - lh) <= B.r + 1) out.push({ i, id: r.id, r });
+      break;
+    }
+  }
+  return out;
 }
 
 /** The close-call chain (VARIETY.md section 4): kisses, fly-unders, arches and each second of skim
@@ -764,7 +795,7 @@ export const FLIGHT_LAPS = [
   {
     diveU: [0, 0, 0], faceArch: () => null, walls: [], bridges: [{ at: 0.175, under: FLIGHT_BRIDGE.under }, { at: 0.3, under: 5.0 }],
     beats: {
-      balloons: [[-6, -2], [-9.5, 2], [-6.5, -2]], // (sideways place on arrival, drift m/s: the first two drift together, the third away; all off the centre line, so they stay optional, and on one side so each is in reach of the last)
+      balloons: [[-9, 5], [-10, 2], [-9, 0.5]], // (sideways place off the canyon's centre, sway phase: all clear of the centre line at any sway, so they stay optional, and on one side so each is in reach of the last)
       wallFace: { side: -1, skim: 3.6, arches: [-1, 1] },
       stream: [0.3, 1.5, 6.6, -2], spires: { ts: [4.31, 5.61, 6.31], sides: [-1, -1, -1], offs: [9.2, 8.8, 9.5] }, race: 0.56,
       rings: [], slots: [0.5], thread: 'window',
@@ -814,11 +845,11 @@ export function flightSchedule(lap) {
   const B = V.beats;
   const tLip = at(F.lip).t;
   if (B && B.balloons) {
-    // POP: three balloons drifting across the dive (sideways place on arrival and drift)
+    // POP: three balloon bunches swaying across the dive (sideways place and sway phase)
     [1.6, 2.6, 3.6].forEach((d, k) => {
       const x = sAtT(tDep + d);
-      const [u, drift] = B.balloons[k];
-      out.push({ kind: 'balloon', x, u, rel: u, off: 0, r: FLIGHT_BALLOON.r, beat: 'dive', drift, tA: at(x).t - tLip });
+      const [u, ph] = B.balloons[k];
+      out.push({ kind: 'balloon', x, u, rel: u, off: 0, r: FLIGHT_BALLOON.r, beat: 'dive', ph, tA: at(x).t - tLip });
     });
   } else [1.6, 2.6, 3.6].forEach((d, k) => add('ring', sAtT(tDep + d), V.diveU[k], 0, 10, 'dive'));
   // Face skim: porpoise cycles of 1.5 s (5 shards on the low line, then a ring on the line)
