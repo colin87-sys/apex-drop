@@ -8,6 +8,7 @@ import { FLIGHT_CAM } from '../src/render/flightCam.js';
 import { ApexGame } from '../src/sim/game.js';
 import { TICK } from '../src/sim/constants.js';
 import { PILOTS, DEFAULT_FLAGS } from './lib/flight-pilots.mjs';
+import { flightCorridor } from '../src/sim/flight.js';
 
 const DEG = Math.PI / 180;
 const ASPECTS = [844 / 390, 390 / 844];
@@ -17,7 +18,19 @@ const PILOT_SET = {
   BOOST_HELD: () => PILOTS.BOOST_HELD(),
   DIVE: () => (g) => (g.fl && g.fl.phase === 'wing' ? { pitch: -1 } : {}),
   CLIMB_WEAVE: () => (g, f) => (g.fl && g.fl.phase === 'wing' ? { pitch: 1, steer: Math.sin(f / 25) } : {}),
+  CANYON: () => canyonPilot(),
 };
+
+/** Follows the canyon's centre 0.35 s ahead (FEEL 3.1's "follows the canyon" pilot). */
+function canyonPilot() {
+  const cor = { uc: 0, w: 0 };
+  return (g) => {
+    const fl = g.fl;
+    if (!fl || fl.phase !== 'wing') return {};
+    const tu = flightCorridor(g.s - fl.b0 + g.speed * 0.35, fl.lap, cor).uc;
+    return { steer: Math.max(-1, Math.min(1, (tu - g.u) * 0.35)) };
+  };
+}
 
 /** Fly the flight with the real chase camera; returns per-frame camera records. */
 function flyCam({ aspect, pilot, flags = DEFAULT_FLAGS, wobble = 0, seed = 1337 }) {
@@ -37,7 +50,9 @@ function flyCam({ aspect, pilot, flags = DEFAULT_FLAGS, wobble = 0, seed = 1337 
   cc.snap(g, riderAt());
   const out = [];
   let touchT = null;
-  const fwd = new THREE.Vector3();
+  const fwd = new THREE.Vector3(), right = new THREE.Vector3(), pv = new THREE.Vector3();
+  const cor = { uc: 0, w: 0 };
+  let deployT = null;
   for (let f = 0; f < 90 / TICK; f++) {
     g.shields = 3;
     g.step(TICK, pilot(g, f));
@@ -45,7 +60,21 @@ function flyCam({ aspect, pilot, flags = DEFAULT_FLAGS, wobble = 0, seed = 1337 
     cc.update(g, riderAt(), TICK, 'play');
     cam.updateMatrixWorld();
     fwd.set(0, 0, -1).applyQuaternion(cam.quaternion);
+    right.set(1, 0, 0).applyQuaternion(cam.quaternion);
+    cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
+    if (deployT === null && g.fl && g.fl.phase === 'wing') deployT = g.time;
+    // the rider and the canyon's centre 1.0 s ahead, on screen (-1 left edge, 1 right edge)
+    const riderSx = pv.copy(rider).project(cam).x;
+    let aheadSx = 0;
+    if (g.fl) {
+      const sA = g.s + g.speed * 1.0, lineA = g.terrain.riftLine(sA);
+      const uc = flightCorridor(sA - g.fl.b0, g.fl.lap, cor).uc;
+      const wa = g.terrain.toDeckWorld(sA, uc, lineA ? lineA.h : 0);
+      aheadSx = pv.set(wa.x, wa.y, wa.z).project(cam).x;
+    }
     out.push({
+      heading: Math.atan2(-fwd.x, -fwd.z) / DEG, camRoll: Math.asin(Math.max(-1, Math.min(1, right.y))) / DEG,
+      riderSx, aheadSx, deployT,
       t: g.time, s: g.s, lip: rift.s0, fl: g.fl, phase: g.fl ? g.fl.phase : null, apexS: g.fl ? g.fl.apexS : null,
       active: cc.flightCam.active, w: cc.flightCam.lastW, flT: cc.flightCam.t,
       pos: cam.position.clone(), q: cam.quaternion.clone(), fwd: fwd.clone(), fov: cam.fov, aspect,
@@ -81,8 +110,18 @@ test('T12 flight camera: rates, caps, look-down, clearance, hand-offs', () => {
         const gr = g.terrain.baseYSlope(cs);
         const n = (b.pos.y - gy) / Math.sqrt(1 + gr * gr);
         assert.ok(n >= 1.5 - 1e-6, `${tag}: camera ${n.toFixed(2)} m off the surface at ${(b.s - b.lip).toFixed(0)}`);
-        // roll: at most today's 0.16 x full bank
-        assert.ok(Math.abs(b.roll) <= 0.16 + 1e-6, `${tag}: roll ${b.roll}`);
+        // one heading (FEEL 3.3): from 0.8 s after the deploy to touchdown the view looks down the
+        // fall line (-Z) and never rolls, whatever the pilot does
+        if (b.fl && b.deployT !== null && b.t >= b.deployT + 0.8) {
+          assert.ok(Math.abs(b.heading) <= 0.5, `${tag}: heading ${b.heading.toFixed(2)} deg at ${(b.s - b.lip).toFixed(0)}`);
+          assert.ok(Math.abs(b.camRoll) <= 0.5, `${tag}: roll ${b.camRoll.toFixed(2)} deg at ${(b.s - b.lip).toFixed(0)}`);
+          if (name === 'CANYON' || name === 'SLOPPY' || name === 'HANDS_OFF') {
+            assert.ok(Math.abs(b.riderSx) <= 0.06, `${tag}: rider at screen x ${b.riderSx.toFixed(3)}`);
+          }
+          if (name === 'CANYON') {
+            assert.ok(Math.abs(b.aheadSx) <= 0.8, `${tag}: canyon centre 1 s ahead at screen x ${b.aheadSx.toFixed(2)}`);
+          }
+        }
         // look-down: pitched 50 degrees or more
         const pitch = Math.asin(-b.fwd.y) / DEG;
         if (b.fl && pitch >= 50) { look += TICK; lookBest = Math.max(lookBest, look); } else look = 0;

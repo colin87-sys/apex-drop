@@ -3,9 +3,7 @@
 // boolean (the deploy is ramped in over 0.8 s). The ground camera's pose is blended in over the
 // first 1.2 s and back out over 0.6 s after touchdown; turn rate and view width are rate-limited.
 import * as THREE from 'three';
-import { FLIGHT_DESIGN, flightCorridor } from '../sim/flight.js';
-
-const _cor = { uc: 0, w: 0 };
+import { FLIGHT_DESIGN } from '../sim/flight.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -26,8 +24,6 @@ export const FLIGHT_CAM = {
   fovRate: 6, // degrees per second
   fovCap: 86,
   hfovCap: 128,
-  rollLook: 0.05,
-  roll: 0.16,
   clear: 1.5, // m off the surface, square to it
   far: 5000,
 };
@@ -40,8 +36,6 @@ const _tgtF = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
 const _up = new THREE.Vector3(0, 1, 0);
 const _pos = new THREE.Vector3();
-const _qRoll = new THREE.Quaternion();
-const _Z = new THREE.Vector3(0, 0, 1);
 
 export class FlightCam {
   constructor() {
@@ -58,9 +52,7 @@ export class FlightCam {
     this.up = 2.2;
     this.pitch = 0; // rad, down positive
     this.fov = 68;
-    this.roll = 0;
-    this.offX = 0;
-    this.yaw = 0; // smoothed canyon heading (du/ds): the view looks down the canyon
+    this.roll = 0; // always 0: the flight camera never rolls (FEEL 3.2)
     this.quat = new THREE.Quaternion();
     this.pos = new THREE.Vector3();
     this._fl = null;
@@ -86,7 +78,6 @@ export class FlightCam {
       this.quat.copy(ground.prevQ || ground.quaternion);
       this.pos.copy(ground.position);
       this.slope = this._worldSlope(game, fl);
-      this.offX = 0;
       if (this._baseFar === undefined) this._baseFar = out.far;
     }
     if (!this.active) return false;
@@ -161,20 +152,13 @@ export class FlightCam {
     const th = this.pitch * this.deployK; // frame angle, down positive (the view's own pitch once deployed)
     const fy = -Math.sin(th), fz = -Math.cos(th); // forward
     const ny = Math.cos(th), nz = -Math.sin(th); // up, square to the path
-    const lead = -(game.wingBank || 0) * 1.5;
-    this.offX += (lead - this.offX) * Math.min(1, dt * 4);
-    // the canyon's heading 0.4 s ahead: the camera swings behind the rider round each bend
-    let yawT = 0;
-    if (F && F.F && game.s > F.joinS - 40) {
-      const x = game.s - F.b0, ahead = Math.max(20, game.speed * 0.4);
-      const u0 = flightCorridor(x, F.lap, _cor).uc;
-      yawT = Math.max(-0.35, Math.min(0.35, (flightCorridor(x + ahead, F.lap, _cor).uc - u0) / ahead));
-    }
-    this.yaw += (yawT - this.yaw) * Math.min(1, dt * 2.5);
-    const yawX = this.yaw * this.back;
-    _eye.set(riderPos.x + this.offX - yawX, riderPos.y - fy * this.back + ny * this.up, riderPos.z - fz * this.back + nz * this.up);
+    // One heading (FEEL 3.2): the view looks straight down the fall line (-Z; the run's centre does
+    // not bend inside a flight) and sits square behind the rider, one to one sideways. No yaw of its
+    // own, no side offset, no roll: the canyon slides and bends round a still frame, and bank shows
+    // on the rider's body only.
+    _eye.set(riderPos.x, riderPos.y - fy * this.back + ny * this.up, riderPos.z - fz * this.back + nz * this.up);
     const dF = _eye.distanceTo(riderPos);
-    _tgtF.set(_eye.x - this.offX * 0.5 + this.yaw * dF, _eye.y - Math.sin(this.pitch) * dF, _eye.z - Math.cos(this.pitch) * dF);
+    _tgtF.set(_eye.x, _eye.y - Math.sin(this.pitch) * dF, _eye.z - Math.cos(this.pitch) * dF);
 
     // Blend with the ground camera: in from lip + 0.3 s to the apex, out over 0.6 s after touchdown.
     // Eye and look point blend together, so the rider stays in view through the hand-off.
@@ -187,17 +171,11 @@ export class FlightCam {
     _tgt.copy(ground.position).addScaledVector(_fwd, dG).lerp(_tgtF, w);
     _pos.copy(ground.position).lerp(_eye, w);
     this._clearSurface(game, _pos);
-    // roll follows bank: gentle in the look-down, today's value after
-    const rollK = FLIGHT_CAM.rollLook + (FLIGHT_CAM.roll - FLIGHT_CAM.rollLook) * this.deployK;
-    const rollT = -(game.wingBank || game.steerSmooth || 0) * rollK;
-    this.roll += (rollT - this.roll) * Math.min(1, dt * 7.2);
     if (w <= 1e-4) {
       _qG.copy(ground.quaternion);
     } else {
       _m.lookAt(_pos, _tgt, _up);
       _qG.setFromRotationMatrix(_m);
-      _qRoll.setFromAxisAngle(_Z, this.roll * w);
-      _qG.multiply(_qRoll);
     }
 
     // Turn rate limit (110 deg/s in the reveal, 45 elsewhere)
