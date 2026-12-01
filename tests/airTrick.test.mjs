@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { ApexGame } from '../src/sim/game.js';
 import { TICK, VEHICLES } from '../src/sim/constants.js';
 import {
+  AIR_V2,
   createAirTrick,
   gradeLanding,
   predictAirRemaining,
@@ -286,7 +287,8 @@ test('A17 releasing on the tick just past a unit boundary finishes forwards, nev
       airT += TICK;
     }
     assert.ok(crossed, `${vehicle}: never got past one unit`);
-    assert.equal(st.angle, 2 * st.unit, `${vehicle}: finished at ${st.angle}, not the unit it was in`);
+    assert.ok(st.angle >= 2 * st.unit, `${vehicle}: finished at ${st.angle}, short of the unit it was in`);
+    assert.equal(st.angle % st.unit, 0);
   }
 });
 
@@ -306,4 +308,139 @@ test('A18 a handling v2 landing rides on from the landing line', () => {
   assert.equal(g.mode, 'ground');
   assert.ok(Math.abs(g.heading) < 0.05, `kept the pre-takeoff heading ${g.heading}`);
   assert.equal(g.edge, 0);
+});
+
+test('A19 a touch thumb still on the glass keeps the trick counting; lifting it or pushing back finishes it', () => {
+  const fly = (inputAt) => {
+    const st = createAirTrick();
+    startAirTrick(st, { vehicle: 'board', h: 0, vy: 26, floated: true });
+    let h = 0;
+    let vy = 26;
+    let airT = 0;
+    for (let k = 0; k < 400 && h >= 0; k++) {
+      stepAirTrick(st, { ...inputAt(airT), recentred: k === 4 }, { dt: TICK, tick: k, airT, h, vy, vehRates: { spinRate: 510, flipRate: 460 } });
+      vy -= 31 * TICK;
+      h += vy * TICK;
+      airT += TICK;
+    }
+    return st;
+  };
+  const swipeThen = (after) => (t) => (t < 0.08 ? {} : t < 0.25 ? { steer: 1, stickHeld: true } : after);
+  const held = fly(swipeThen({ steer: 0.05, stickHeld: true })); // thumb relaxed back to the anchor, still down
+  // without the release carry (A20), letting go finishes the unit the rotation is in
+  AIR_V2.releaseCarry = false;
+  const lifted = fly(swipeThen({}));
+  const pushedBack = fly(swipeThen({ steer: -0.6, stickHeld: true }));
+  AIR_V2.releaseCarry = true;
+  assert.ok(held.angle >= 3 * held.unit, `relaxed thumb stopped at ${held.angle}`);
+  assert.equal(held.angle, held.capNow * held.unit);
+  assert.equal(lifted.angle, lifted.unit, `lift finished at ${lifted.angle}`);
+  assert.equal(pushedBack.angle, pushedBack.unit, `push back finished at ${pushedBack.angle}`);
+});
+
+test('A20 letting go early on a big air keeps the rotation turning to touchdown, no dead stop and hang', () => {
+  for (const vehicle of ['board', 'ski', 'bike']) {
+    for (const [vy, source] of [[21.8, 'MEGA KICKER'], [26, 'MEGA KICKER']]) {
+      for (const release of [0.2, 0.4, 0.7]) {
+        const g = quietGame(vehicle);
+        const r = flyAir(g, vy, source, (t) => (t >= 0.1 && t < release ? { steer: 1, stickHeld: true, recentred: t < 0.12 } : {}));
+        const air = r.trace[r.trace.length - 1].t;
+        const spot = r.trace.find((x) => x.phase === 'spotted');
+        assert.ok(spot, `${vehicle} ${vy} release ${release}: never finished`);
+        const hang = air - spot.t;
+        assert.ok(hang <= 0.6, `${vehicle} ${vy} release ${release}: stopped and hung ${hang.toFixed(2)}s`);
+        assert.equal(r.grade, 'perfect', `${vehicle} ${vy} release ${release}: ${r.grade}`);
+        for (let i = 1; i < r.trace.length; i++) assert.ok(r.trace[i].angle >= r.trace[i - 1].angle - 1e-9);
+      }
+    }
+  }
+  // small airs are unchanged: a quick swipe on a roller is still a 180
+  const g = quietGame('board');
+  const r = flyAir(g, 14, 'ROLLER', (t) => (t >= 0.1 && t < 0.2 ? { steer: 1, stickHeld: true, recentred: t < 0.12 } : {}));
+  assert.equal(r.trace[r.trace.length - 1].angle, 180);
+});
+
+test('A21 touching down mid-spin finishes it forwards; just past a boundary settles back to it', () => {
+  const mk = (angle, phase = 'finishing') => ({ ...createAirTrick(), axis: 'spin', vehicle: 'board', unit: 180, dir: 1, angle, phase, unitsTarget: 1 });
+  const a = gradeLanding(mk(70), { grabbing: false });
+  assert.equal(a.switchLanding, true, '70 deg into a 180 lands switch (finished forwards)');
+  assert.equal(Math.round(a.err), 110);
+  assert.equal(a.grade, 'sketchy');
+  const b = gradeLanding(mk(165), { grabbing: false });
+  assert.equal(b.switchLanding, true);
+  assert.equal(b.grade, 'clean');
+  const c = gradeLanding(mk(190, 'rotating'), { grabbing: false });
+  assert.equal(c.switchLanding, true, 'just past 180: back to 180, not on to 360');
+  assert.equal(Math.round(c.err), 10);
+  const d = gradeLanding(mk(180, 'spotted'), { grabbing: false });
+  assert.equal(d.err, 0);
+});
+
+test('A22 long airs (boss jumps): holding keeps counting past the old limits and the spin fills the air', () => {
+  for (const [vehicle, axis] of [['board', 'spin'], ['bike', 'spin'], ['board', 'flip']]) {
+    const st = createAirTrick();
+    // a 5 s air: an apex 30 m up under light gravity
+    const g = 9.5;
+    let h = 0;
+    let vy = 23.8;
+    const predict = (hh, v) => (v + Math.sqrt(Math.max(0, v * v + 2 * g * hh))) / g;
+    startAirTrick(st, { vehicle, h, vy, floated: false, predict });
+    let airT = 0;
+    let spotT = -1;
+    for (let k = 0; k < 900 && h >= 0; k++) {
+      const push = airT > 0.1 ? (axis === 'spin' ? { steer: 1 } : { pitch: 1 }) : {};
+      stepAirTrick(st, { ...push, stickHeld: airT > 0.1, recentred: k === 7 }, { dt: TICK, tick: k, airT, h, vy, vehRates: VEHICLES[vehicle] });
+      if (st.phase === 'spotted' && spotT < 0) spotT = airT;
+      vy -= g * TICK;
+      h += vy * TICK;
+      airT += TICK;
+    }
+    const units = Math.round(st.angle / st.unit);
+    assert.ok(axis === 'flip' ? units >= 3 : units * st.unit > (vehicle === 'bike' ? 720 : 1440), `${vehicle} ${axis}: only ${units} units`);
+    assert.ok(airT - spotT <= 0.6, `${vehicle} ${axis}: hung ${(airT - spotT).toFixed(2)}s after the last unit`);
+  }
+});
+
+test('A23 bike corks: diagonal down is a cork 360 / 720, diagonal up a flat 360, and they land', () => {
+  const seen = {};
+  for (const [pitch, want] of [[-0.8, 'cork'], [0.8, 'flat']]) {
+    for (const [vy, release] of [[21.8, 0.3], [26, 3]]) {
+      const g = quietGame('bike');
+      const r = flyAir(g, vy, 'MEGA KICKER', (t) => (t >= 0.1 && t < release ? { steer: 1, pitch, stickHeld: true, recentred: t < 0.12 } : {}));
+      assert.equal(g.airTrick.offAxis, want);
+      assert.ok(['perfect', 'clean'].includes(r.grade), `bike ${want} vy ${vy}: ${r.grade}`);
+      const landed = r.events.find((e) => e.type === 'trickLanded');
+      assert.ok(landed, `bike ${want}: not paid`);
+      seen[landed.title] = true;
+    }
+  }
+  assert.ok(seen['CORK 360'] && seen['CORK 720'] && seen['FLAT 360'], `names: ${Object.keys(seen).join(', ')}`);
+  // a plain bike 360 still lands as a 360 spin
+  const g = quietGame('bike');
+  const r = flyAir(g, 21.8, 'MEGA KICKER', (t) => (t >= 0.1 && t < 0.3 ? { steer: 1, stickHeld: true, recentred: t < 0.12 } : {}));
+  assert.equal(g.airTrick.offAxis, '');
+  assert.ok(r.events.some((e) => e.type === 'trickLanded' && /360/.test(e.title)));
+});
+
+test('A24 a spinning bike never holds a frame grab (whip/tailwhip/tabletop hide a wheel edge-on)', () => {
+  const frame = new Set(['whip', 'tailwhip', 'tabletop']);
+  // grab held from takeoff with a right push (would be TAILWHIP), then the spin commits
+  for (const grabFrom of [0.0, 0.25]) {
+    const g = quietGame('bike');
+    const held = [];
+    flyAir(g, 24, 'MEGA KICKER', (t, gg) => {
+      if (gg.grabbing && (gg.airTrick.phase === 'rotating' || gg.airTrick.phase === 'finishing')) held.push(gg.grabObj.id);
+      return t >= 0.1 && t < 0.6 ? { steer: 1, stickHeld: true, recentred: t < 0.12, grab: t >= grabFrom } : {};
+    });
+    assert.ok(held.length > 0, `grab ${grabFrom}: never grabbed while spinning`);
+    assert.ok(!held.some((id) => frame.has(id)), `grab ${grabFrom}: held ${[...new Set(held)].join(', ')}`);
+  }
+  // a straight air still gets the tailwhip on a right push
+  const g = quietGame('bike');
+  let id = null;
+  flyAir(g, 24, 'MEGA KICKER', (t, gg) => {
+    if (gg.grabbing) id = gg.grabObj.id;
+    return t >= 0.3 && t < 0.6 ? { grab: true, steer: 0.3 } : {};
+  });
+  assert.equal(id, 'tailwhip');
 });

@@ -27,7 +27,7 @@ import { apexFillScale, apexPerk, apexPerkMul, SIGNATURE_HUD } from './balance.j
 import { recommendVehicle } from './recommend.js';
 import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
-import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, pickGrab, scoreAirTrick } from './tricks.js';
+import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, pickGrab, scoreAirTrick } from './tricks.js';
 import {
   AIR_V2,
   airGravity,
@@ -1411,7 +1411,7 @@ export class ApexGame {
     // handling v2: ignore rotation for the first ticks of an air so a held carve/press can't leak into a spin/flip
     const rotLocked = v2 && this.airT < TICK * 2.5;
     if (this.air === 2) {
-      const evs = stepAirTrick(at, { steer, pitch, prewind: !!input.prewind, recentred: !!input.recentred }, {
+      const evs = stepAirTrick(at, { steer, pitch, prewind: !!input.prewind, recentred: !!input.recentred, stickHeld: !!input.stickHeld }, {
         dt,
         tick: this.tickCount,
         airT: this.airT,
@@ -1464,11 +1464,17 @@ export class ApexGame {
     }
 
     // Style Grab holding
+    // a bike mid spin/flip only takes rider-only grabs: whip/tailwhip/tabletop swing the frame edge-on and hide a wheel
+    const rotatingNow = this.air === 2 ? at.phase === 'rotating' || at.phase === 'finishing' : rotating;
     if (holdingGrab && !this.stomping) {
       if (!this.grabbing) {
         this.grabbing = true;
-        this.grabObj = pickGrab(this.vehicle, steer, this.grabCount++);
+        this.grabObj = pickGrab(this.vehicle, steer, this.grabCount++, { rotating: rotatingNow });
         this.grabT = 0;
+        this.emit('grabStart', { name: this.grabObj.name });
+      } else if (rotatingNow && isFrameGrab(this.vehicle, this.grabObj?.id)) {
+        // the rotation started while a frame grab was held: swap to a rider-only grab
+        this.grabObj = pickGrab(this.vehicle, steer, this.grabCount++, { rotating: true });
         this.emit('grabStart', { name: this.grabObj.name });
       }
       this.grabT += dt;
@@ -1931,8 +1937,11 @@ export class ApexGame {
       this.accumSpinDeg = sum.spinDeg;
       this.flipCount = sum.flips;
       this.v2TrickName = formatTrickV2(sum, this.airTrick.vehicle);
+      // an off-axis spin that never goes upside down (bike cork 360, flat 360) has no flip to score: style bonus
+      this.v2StyleMul = sum.offAxis && !sum.flips && sum.spinDeg >= 360 ? AIR_V2.offAxisStyleMul : 1;
     } else {
       this.v2TrickName = '';
+      this.v2StyleMul = 1;
     }
     const tweaked = this.grabT >= 0.45;
     const sig = `${this.vehicle}_${Math.round(this.accumSpinDeg / 180)}_${this.flipCount}_${this.grabObj?.id || ''}`;
@@ -1955,7 +1964,7 @@ export class ApexGame {
       landingQuality: quality,
       freshMul,
       nameOverride: this.v2TrickName || '',
-      extraMul: v2?.extraMul || 1,
+      extraMul: (v2?.extraMul || 1) * (this.v2StyleMul || 1),
       perfect: !!v2?.perfect,
     });
 

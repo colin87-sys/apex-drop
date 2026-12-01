@@ -1027,7 +1027,8 @@ function trickCountLabel() {
   const target = Math.max(done, at.unitsTarget);
   if (at.axis === 'flip') {
     const n = Math.max(1, target);
-    return n >= 2 ? 'DOUBLE FLIP' : at.dir > 0 ? 'BACKFLIP' : 'FRONTFLIP';
+    if (n >= 2) return n === 2 ? 'DOUBLE FLIP' : n === 3 ? 'TRIPLE FLIP' : n === 4 ? 'QUAD FLIP' : `${n}x FLIP`;
+    return at.dir > 0 ? 'BACKFLIP' : 'FRONTFLIP';
   }
   const deg = Math.max(1, target) * at.unit;
   const off = at.offAxis ? `${at.offAxis.toUpperCase()} ` : '';
