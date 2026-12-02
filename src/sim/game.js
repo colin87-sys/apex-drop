@@ -2437,7 +2437,8 @@ export class ApexGame {
     const u = this.u;
     const t = this.terrain;
     const y0 = t.deckY(this.s, u) + this.h;
-    let vy = solveLaunchVy((s) => t.groundY(s, u), this.s, y0, t.baseYSlope(this.s), v, jump.targetS);
+    // air v2 floats every kicker launch: solve with the same gravity the air will use
+    let vy = solveLaunchVy((s) => t.groundY(s, u), this.s, y0, t.baseYSlope(this.s), v, jump.targetS, -6, 48, this.air === 2);
     if (jump.vyRange) vy = Math.min(vy, jump.vyRange[1] * 2.0);
     // Board and wing pop a touch deeper, bike and ski a touch flatter: same sweet zone
     vy *= 1 + (veh.kickerMul - 1) * 0.2;

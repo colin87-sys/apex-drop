@@ -7,7 +7,8 @@
 // young, pushing up or down turns it into one off-axis trick (cork / rodeo / misty). Then the rider "spots" the
 // landing and the touchdown is graded.
 
-import { GRAVITY, PHYSICS, TICK } from './constants.js';
+import { PHYSICS, TICK } from './constants.js';
+import { FLOAT_BAND, FLOAT_MUL, gravityAccel } from './air.js';
 
 export const AIR_V2 = {
   commitWindow: 0.4, // s after takeoff (touch latency + thumb still steering at the lip)
@@ -45,8 +46,8 @@ export const AIR_V2 = {
   sketchyFlipDeg: 45,
   airLateralWhileRotating: 0.35,
   // Apex float for trick launches: gravity x0.5 while |vy| < 8 (PLAN.md section 6.1)
-  floatBand: 8,
-  floatMul: 0.5,
+  floatBand: FLOAT_BAND,
+  floatMul: FLOAT_MUL,
   perfectMul: 1.25,
   perfectChainStep: 0.1,
   perfectChainMax: 0.5,
@@ -62,11 +63,7 @@ const FLIP_MAX = 4;
 
 /** Gravity for one tick of ground-vehicle air, the same formula the sim uses. */
 export function airGravity(vy, airT, floated) {
-  const fallMul = vy < 0 ? PHYSICS.fallGravityMul : 1.0;
-  let g = GRAVITY * fallMul;
-  if (floated && Math.abs(vy) < AIR_V2.floatBand) g *= AIR_V2.floatMul;
-  const extraDown = !floated && airT > 1.15 ? (airT - 1.15) * 16 : 0;
-  return g + extraDown;
+  return gravityAccel(vy, airT, !!floated);
 }
 
 /** Seconds until h reaches 0 from (h, vy) with the sim's gravity (flat ground at h = 0). */

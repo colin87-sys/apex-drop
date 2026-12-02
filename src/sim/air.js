@@ -8,11 +8,21 @@
 
 import { GRAVITY, PHYSICS, TICK } from './constants.js';
 
-/** Vertical acceleration (m/s², positive = down) for the sim's arcade gravity. */
-export function gravityAccel(vy, airT) {
+/** Apex float on trick launches under air tricks v2 (?air=2): gravity x FLOAT_MUL while |vy| < FLOAT_BAND. */
+export const FLOAT_BAND = 8;
+export const FLOAT_MUL = 0.5;
+
+/**
+ * Vertical acceleration (m/s², positive = down) for the sim's arcade gravity. The one gravity
+ * formula: the game (air v1 and v2), the air-trick predictor and the jump solver all call it.
+ * `floated`: the air v2 apex float (no long-air extra downforce when floated).
+ */
+export function gravityAccel(vy, airT, floated = false) {
   const fm = vy < 0 ? PHYSICS.fallGravityMul : 1.0;
-  const extraDown = airT > 1.15 ? (airT - 1.15) * 16 : 0;
-  return GRAVITY * fm + extraDown;
+  let g = GRAVITY * fm;
+  if (floated && Math.abs(vy) < FLOAT_BAND) g *= FLOAT_MUL;
+  const extraDown = !floated && airT > 1.15 ? (airT - 1.15) * 16 : 0;
+  return g + extraDown;
 }
 
 /**
@@ -20,7 +30,7 @@ export function gravityAccel(vy, airT) {
  * rider) from the lip and return where it touches down. Mirrors ApexGame.step + _stepAir order:
  * s advances first, then gravity, then height, then the touchdown check.
  */
-export function flyToTouchdown(groundAt, s0, y0, vyRel, refGrade, speed, maxT = 5) {
+export function flyToTouchdown(groundAt, s0, y0, vyRel, refGrade, speed, maxT = 5, floated = false) {
   let s = s0;
   let y = y0;
   let vy = vyRel;
@@ -30,7 +40,7 @@ export function flyToTouchdown(groundAt, s0, y0, vyRel, refGrade, speed, maxT = 
   while (t < maxT) {
     s += speed * dt;
     t += dt;
-    vy -= gravityAccel(vy, t) * dt;
+    vy -= gravityAccel(vy, t, floated) * dt;
     y += (vy + speed * refGrade) * dt;
     if (y > apex) apex = y;
     const g = groundAt(s);
@@ -42,12 +52,12 @@ export function flyToTouchdown(groundAt, s0, y0, vyRel, refGrade, speed, maxT = 
 }
 
 /** Bisection: relative launch vy that touches down at `targetS` (fixed iteration count = deterministic). */
-export function solveLaunchVy(groundAt, s0, y0, refGrade, speed, targetS, vyLo = -6, vyHi = 48) {
+export function solveLaunchVy(groundAt, s0, y0, refGrade, speed, targetS, vyLo = -6, vyHi = 48, floated = false) {
   let lo = vyLo;
   let hi = vyHi;
   for (let i = 0; i < 28; i++) {
     const m = (lo + hi) * 0.5;
-    const r = flyToTouchdown(groundAt, s0, y0, m, refGrade, speed);
+    const r = flyToTouchdown(groundAt, s0, y0, m, refGrade, speed, 5, floated);
     if (r.timedOut || r.s > targetS) hi = m;
     else lo = m;
   }
