@@ -213,8 +213,11 @@ export default function pterosaur(g, b, L) {
         const slope = (d.y1 - d.y0) / len;
         const by = deckY(d, rx) + slope * (bx - rx);
         const pop = sm(d.x1 - 4, d.x1 + 6, xr);
-        xc = xc * (1 - k) + bx * k + pop * 0.5 * Math.max(0, xr - d.x1);
-        yc = yc * (1 - k) + by * k + pop * (2 + 0.9 * Math.max(0, xr - d.x1));
+        // the pop: a hard flap up under you, then it drops away below and ahead (clear of the
+        // camera coming over its back after you)
+        const away = Math.max(0, xr - d.x1 - 3);
+        xc = xc * (1 - k) + bx * k + pop * 0.8 * Math.max(0, xr - d.x1);
+        yc = yc * (1 - k) + by * k + pop * (2 - 1.8 * away);
         if (r.perched) {
           // exactly under the rider's feet
           xc = backX(xr);

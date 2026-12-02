@@ -113,7 +113,7 @@ export const BOSS_KICK = {
     fwd: 0.7, apex: 2.1,
     perches: {
       PRO: { x0: 95, deck: 70, fall: 5.5, pop: 2, kind: 'carry', points: 1500, label: 'AIR LIFT!' },
-      LEGEND: { x0: 128, deck: 44, fall: 6, pop: 6, points: 3000, boost: 0.15, label: 'DINO RIDER!' },
+      LEGEND: { x0: 128, deck: 44, fall: 6, pop: 6, points: 3000, boost: 0.15, label: 'DINO RIDER!', camUp: 7 },
     },
   },
   12: { fwd: 0.75, apex: 1.8 },

@@ -319,6 +319,12 @@ export class ChaseCamera {
     // its top. It trails you down a steep deck, so a plain offset over the rider would sit inside it
     const ba2 = game.mode === 'air' ? game.bossAir : null;
     const carried = !!(ba2 && ba2.perched && !ba2.perchDone && ba2.perch && ba2.perch.kind === 'carry');
+    // riding a creature's back (WINGSPAN's DINO RIDER): its body runs back under the camera, so
+    // the camera rides higher over you (perch.camUp m)
+    const upOn = !!(ba2 && ba2.perched && !ba2.perchDone && ba2.perch && ba2.perch.camUp);
+    if (upOn) this._camUpH = ba2.perch.camUp;
+    this._camUpK = (this._camUpK || 0) + ((upOn ? 1 : 0) - (this._camUpK || 0)) * Math.min(1, dt * 2.5);
+    if (this._camUpK > 0.01 && this._camUpH) camY = Math.max(camY, riderPos.y + this._camUpH * this._camUpK);
     if (carried) {
       // carried in a creature's claws (WINGSPAN's AIR LIFT): the camera stays under its belly (its
       // body hangs about 15 m over you), so its body never sits between the camera and you
