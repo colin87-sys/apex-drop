@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import { ApexGame } from '../src/sim/game.js';
 import { BOSS_OPTS, PERCH_TRICKS } from '../src/sim/boss.js';
 
-// every jump with a LEGEND perch deck: the lift station roof, Table Rock, the torii deck, the
-// iceberg, the ore cars, centre stage, Big Frost's board and the quarterdeck (ERUPTION has none)
+// every jump with a LEGEND perch deck: the lift station roof, the cow, the torii deck, the
+// iceberg, the ore cars, the vinyl, Big Frost's board and the pterosaur's back (ERUPTION has none)
 const PERCHES = [1, 2, 4, 5, 6, 8, 9, 10];
 
 function ride(vehicle, n, mode) {
@@ -82,10 +82,10 @@ test('boss-perch-tricks: jump off a perch deck into a spin or a corkscrew, still
 
 test('boss-perch-tricks: every perch deck is in the list', async () => {
   const { MountainTerrain } = await import('../src/sim/terrain.js');
-  const { bossPerchDeck } = await import('../src/sim/boss.js');
+  const { bossTierPerchDeck } = await import('../src/sim/boss.js');
   const t = new MountainTerrain(1337, { boss: true });
   const decks = [];
-  for (let lap = 0; lap < 3; lap++) for (const b of t.planner.plan(lap).bossJumps) if (bossPerchDeck(b, t)) decks.push(b.n);
+  for (let lap = 0; lap < 3; lap++) for (const b of t.planner.plan(lap).bossJumps) if (bossTierPerchDeck(b, t, 'LEGEND')) decks.push(b.n);
   assert.deepEqual(decks.sort((a, b) => a - b), PERCHES);
 });
 

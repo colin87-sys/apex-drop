@@ -28,6 +28,9 @@ import * as breach from './boss/landmarks/breach.js';
 import * as festival_stage from './boss/landmarks/festival-stage.js';
 import * as galleon from './boss/landmarks/galleon.js';
 import * as volcano from './boss/landmarks/volcano.js';
+import * as twister from './boss/landmarks/twister.js';
+import * as boombox from './boss/landmarks/boombox.js';
+import * as pterosaur from './boss/landmarks/pterosaur.js';
 
 /** `?log=1`: print each jump's draw-call stats once, when it is built. */
 const LOG = typeof location !== 'undefined' && new URLSearchParams(location.search).get('log') === '1';
@@ -36,9 +39,14 @@ const LOG = typeof location !== 'undefined' && new URLSearchParams(location.sear
  * One module per landmark (src/render/boss/landmarks/): `build` is its default export, called with
  * `this` = the BossScenery; `dress` its optional named export (see _build).
  */
-const LANDMARKS = Object.fromEntries(
-  Object.entries({ chairlift, canyon_gap, big_frost_beside, big_frost_board, freight_bridge, mouth_arch, torii, breach, festival_stage, galleon, volcano }).map(([k, m]) => [k, { build: m.default, dress: m.dress || null }]),
-);
+// (built on first use: a landmark module imported on its own first imports this file back, and
+// its exports are not ready while this file's top level runs)
+let LANDMARKS = null;
+const landmarks = () =>
+  LANDMARKS ||
+  (LANDMARKS = Object.fromEntries(
+    Object.entries({ chairlift, canyon_gap, big_frost_beside, big_frost_board, freight_bridge, mouth_arch, torii, breach, festival_stage, galleon, volcano, twister, boombox, pterosaur }).map(([k, m]) => [k, { build: m.default, dress: m.dress || null }]),
+  ));
 
 /** Landmark GLBs (public/assets/landmarks), loaded once and shared; resolves null on failure. */
 const landmarkCache = new Map();
@@ -351,7 +359,7 @@ export class BossScenery {
     const g = new THREE.Group();
     const L = this._frame(b);
     const slope = Math.atan2(b.approachGrade, 1);
-    const mod = LANDMARKS[b.landmark.replace(/-/g, '_')];
+    const mod = landmarks()[b.landmark.replace(/-/g, '_')];
     // A landmark module may dress the jump (`export const dress`): a key replaces that default
     // piece, `false` drops it. The tier paint (_zones) is the same on every jump.
     const dress = (mod && mod.dress) || {};
