@@ -1139,8 +1139,11 @@ const _sbPrev = new THREE.Vector3();
 const _sbV = new THREE.Vector3();
 const _sbP = new THREE.Vector3();
 let _sbHave = false;
+// (off unless ?blur=1 while it is reworked: in motion it smeared everything, the way ahead too)
+const SPEED_BLUR_ON = typeof location !== 'undefined' && new URLSearchParams(location.search).get('blur') === '1';
 function updateSpeedBlur(dt) {
   if (!gfx.setSpeedBlur) return;
+  if (!SPEED_BLUR_ON) { gfx.setSpeedBlur(null); return; }
   const fc = chaseCam.flightCam;
   const fl = game.fl;
   const rp = rider.root.position;
