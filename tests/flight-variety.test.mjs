@@ -4,7 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { TICK } from '../src/sim/constants.js';
-import { FLIGHT_ARCH_R, FLIGHT_BRIDGE, FLIGHT_WINDOW, FLIGHT_CAVE, FLIGHT_MOM, FLIGHT_OVERHANG, flightCave, flightCorridor, flightSchedule } from '../src/sim/flight.js';
+import * as THREE from 'three';
+import { ChaseCamera } from '../src/render/camera.js';
+import { FLIGHT_ARCH_R, FLIGHT_BRIDGE, FLIGHT_WINDOW, FLIGHT_CAVE, FLIGHT_MOM, FLIGHT_OVERHANG, flightCave, flightCorridor, flightLine, flightSchedule, flightSec } from '../src/sim/flight.js';
 import { PILOTS, flyFlight } from './lib/flight-pilots.mjs';
 
 const P0 = flightSchedule(0);
@@ -378,30 +380,70 @@ test('V11 fever: three perfect swoops start it, a missed one ends the count, mom
   assert.ok(miss.ev.filter((e) => e.type === 'perfectSwoop').every((e) => e.run === 1), 'the run starts again');
 });
 
-test('V7 lap 3 overhang: under it pays each second, the open half costs nothing, its lip is a hit', () => {
+test('V7 lap 3 overhang: diving under it pays each second, the line and the open half pass clean, climbing into its lip is a hit', () => {
   const oh = P2.find((p) => p.kind === 'overhang');
+  const shelfHit = (e) => (e.type === 'flightHit' || e.type === 'flightScrape') && (e.kind === 'overhang' || e.shelf);
   // under: the ace line takes the trail under it
   const under = flyFlight({ pilot: PILOTS.ACE(), lap: 2 });
   assert.ok(under.ev.filter((e) => e.type === 'overhangPulse').length >= 2, 'momentum under the shelf');
-  assert.ok(!under.ev.some((e) => e.type === 'flightHit' && e.kind === 'overhang'));
+  assert.ok(!under.ev.some(shelfHit));
   // open: hands off down the centre
   const open = flyFlight({ pilot: PILOTS.HANDS_OFF(), lap: 2 });
-  assert.ok(!open.ev.some((e) => (e.type === 'flightHit' || e.type === 'flightScrape') && (e.kind === 'overhang' || e.shelf)), 'the open half is clear');
-  // the lip: on the line, on the shelf's side
-  const lip = flyFlight({
-    lap: 2,
-    pilot: (g) => {
-      const fl = g.fl;
-      if (!fl || fl.phase !== 'wing') return {};
-      const x = g.s - fl.b0;
-      const tu = flightCorridor(x, fl.lap, {}).uc + (x > oh.x - 150 && x < oh.x + 20 ? oh.side * 8 : 0);
-      return { steer: Math.max(-1, Math.min(1, (tu - g.u) * 0.35)), pitch: Math.max(-1, Math.min(1, -fl.off * 0.5)) };
-    },
-  });
+  assert.ok(!open.ev.some(shelfHit), 'the open half is clear');
+  // on the line, on the shelf's side: its underside is over the line, so nothing (and no pay)
+  const sidePilot = (pitch) => (g) => {
+    const fl = g.fl;
+    if (!fl || fl.phase !== 'wing') return {};
+    const x = g.s - fl.b0;
+    const near = x > oh.x - 150 && x < oh.x + oh.len;
+    const tu = flightCorridor(x, fl.lap, {}).uc + (near ? oh.side * 8 : 0);
+    return { steer: Math.max(-1, Math.min(1, (tu - g.u) * 0.35)), pitch: near && pitch ? pitch : Math.max(-1, Math.min(1, -fl.off * 0.5)) };
+  };
+  const line = flyFlight({ lap: 2, pilot: sidePilot(0) });
+  assert.ok(!line.ev.some(shelfHit), 'the line under its side is clear');
+  assert.ok(!line.ev.some((e) => e.type === 'overhangPulse'), 'and pays nothing (the pay is for the dive)');
+  // climbing into it on its side: the lip is a hit
+  const lip = flyFlight({ lap: 2, pilot: sidePilot(1) });
   assert.ok(lip.ev.some((e) => e.type === 'flightHit' && e.kind === 'overhang'), 'into its lip: a hit');
   assert.ok(lip.ev.some((e) => e.type === 'flightTouchdown'), 'and still flying');
-  // a full dive clears its underside by 1.5 m
-  assert.ok(FLIGHT_OVERHANG.under - 2.5 >= 1.5);
+  // its underside rides above the chase camera on the line (about 4 m over the rider)
+  assert.ok(FLIGHT_OVERHANG.over - FLIGHT_OVERHANG.camClear >= 5);
+});
+
+test('V7b the chase camera never sits inside the overhang (dive, line, climb, open half)', () => {
+  const oh = P2.find((p) => p.kind === 'overhang');
+  for (const [mode, sideU, pitch] of [['dive', 8, -1], ['line', 8, 0], ['climb', 8, 1], ['open', -6, 0]]) {
+    const bad = [];
+    let n = 0;
+    const cam = new THREE.PerspectiveCamera(64, 390 / 844, 0.3, 2200);
+    const cc = new ChaseCamera(cam);
+    const rider = new THREE.Vector3();
+    const riderAt = (g) => { const wp = g.terrain.toDeckWorld(g.s, g.u, g.h); return rider.set(wp.x, wp.y, wp.z); };
+    flyFlight({
+      lap: 2,
+      setup: (g) => cc.snap(g, riderAt(g)),
+      pilot: (g) => {
+        cc.update(g, riderAt(g), TICK, 'play');
+        const fl = g.fl;
+        if (!fl || fl.phase !== 'wing') return {};
+        const x = g.s - fl.b0;
+        const near = x > oh.x - 150 && x < oh.x + oh.len;
+        // the camera, against the rock: inside the lip's run and over its underside on its side
+        const cs = -cam.position.z, cu = cam.position.x - g.terrain.centerX(cs), cx = cs - fl.b0;
+        if (cx > oh.x && cx < oh.x + oh.len) {
+          n++;
+          const rel = oh.side * (cu - flightCorridor(cx, 2, {}).uc);
+          const camH = cam.position.y - g.terrain.deckY(cs, cu);
+          const und = flightLine(cx, 2, { h: 0, slope: 0 }).h + FLIGHT_OVERHANG.over * flightSec(cx, 2);
+          if (rel > FLIGHT_OVERHANG.edge + 0.4 && camH > und - 0.3 && camH < und + FLIGHT_OVERHANG.thick) bad.push(`${(cx - oh.x).toFixed(0)}: ${camH.toFixed(1)} vs ${und.toFixed(1)}`);
+        }
+        const tu = flightCorridor(x, fl.lap, {}).uc + (near ? oh.side * sideU : 0);
+        return { steer: Math.max(-1, Math.min(1, (tu - g.u) * 0.35)), pitch: near ? pitch : Math.max(-1, Math.min(1, -fl.off * 0.5)) };
+      },
+    });
+    assert.ok(n > 20, `${mode}: the camera passed it (${n})`);
+    assert.deepEqual(bad, [], `${mode}: camera in the rock`);
+  }
 });
 
 test('THREAD, lap 3: no input goes through the cave clean, climbing into its mouth is a hit, every rival fits', () => {

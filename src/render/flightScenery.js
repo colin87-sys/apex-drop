@@ -1075,11 +1075,14 @@ export class FlightScenery {
     const oh = sched.find((p) => p.kind === 'overhang');
     if (oh) {
       const O = FLIGHT_OVERHANG;
-      const W = O.wall, U = oh.under + 0.25, E = O.edge + 0.35;
+      const W = O.wall, E = O.edge + 0.35;
+      const ln = { h: 0, slope: 0 };
       const rows = [];
       for (let x = oh.x - 16; x <= oh.x + oh.len + 6; x += 3) {
         flightCorridor(x, lap, cor);
         const sec = flightSec(x, lap);
+        // its underside rides O.over over the line (normal metres), above the chase camera
+        const U = flightLine(x, lap, ln).h / sec + O.over + 0.25;
         // grows out of the cliff over the 16 m before its lip and folds back into it after
         const g = Math.min(1, Math.max(0, (x - (oh.x - 16)) / 16), Math.max(0, (oh.x + oh.len + 6 - x) / 6));
         const gs = g * g * (3 - 2 * g);

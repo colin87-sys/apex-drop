@@ -699,10 +699,33 @@ export function windowFunnel(lap, x) {
   return f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f);
 }
 
-/** OVERHANG (lap 3): a rock shelf out of one wall over half the lane. Its lip stands `edge` m off
- * the canyon's centre, its underside `under` m over the surface (a full dive clears it by 1.5 m);
- * under it pays momentum each second; flying into its lip is a hit. */
-export const FLIGHT_OVERHANG = { edge: 3, under: 5, every: 1, mom: 0.03, pts: 150, boost: 0.02, wall: 22 };
+/** OVERHANG (lap 3): a rock shelf out of one wall over half the lane, its lip `edge` m off the
+ * canyon's centre. Its underside rides `over` m above the flight line (square to the surface),
+ * high enough that the chase camera, about 4 m over the rider, always passes beneath it: you see
+ * the canyon ahead under it, never the inside of the rock. Diving `low` m or more below the line
+ * under it pays momentum each second; climbing into its lip is a hit, into its underside a scrape.
+ * (It used to hang 5 m over the surface, right across the line and the camera: it blacked out the
+ * view and pinned riders on the line against its edge.) */
+export const FLIGHT_OVERHANG = { edge: 3, over: 7, thick: 9, low: -2.5, camClear: 1.2, every: 1, mom: 0.03, pts: 150, boost: 0.02, wall: 22 };
+
+/**
+ * The vertical height over the deck the camera must stay under at local x and `uRel` m off the
+ * canyon's centre: the overhang's underside less `camClear`, or Infinity away from it. It eases in
+ * (higher the further off the rock: 0.5 m per m before the lip's run, 4 m per m beside its edge),
+ * so a camera that drifts under the shelf is drawn down smoothly, never snapped.
+ */
+const OHS = [];
+export function overhangCeil(local, lap, uRel) {
+  const K = Math.max(0, Math.min(2, lap | 0));
+  if (OHS[K] === undefined) OHS[K] = flightSchedule(lap).find((p) => p.kind === 'overhang') || null;
+  const p = OHS[K];
+  if (!p || local < p.x - 40 || local > p.x + p.len + 4) return Infinity;
+  const O = FLIGHT_OVERHANG;
+  const side = p.side * uRel;
+  if (side < O.edge - 4) return Infinity;
+  const ease = Math.max(0, p.x - 16 - local) * 0.5 + Math.max(0, O.edge - 0.5 - side) * 4;
+  return flightLine(local, lap, { h: 0, slope: 0 }).h + (O.over - O.camClear) * flightSec(local, lap) + ease;
+}
 
 /** THREAD on lap 3: the cave. The canyon closes over the last `len` m before the bullseye: walls
  * `w` m off its centre at most, a roof `roof` m over the line (off); the mouth's rock is a hit. */
@@ -918,7 +941,7 @@ export function flightSchedule(lap) {
     // pull-out; a shard trail on the low line under it (its first time), the centre left open
     const O = B.overhang;
     const xo = sAtT(tPull + O.t0), xo1 = sAtT(tPull + O.t0 + O.len);
-    out.push({ kind: 'overhang', x: xo, len: xo1 - xo, u: 0, off: 0, r: 0, beat: 'overhang', side: O.side, under: FLIGHT_OVERHANG.under });
+    out.push({ kind: 'overhang', x: xo, len: xo1 - xo, u: 0, off: 0, r: 0, beat: 'overhang', side: O.side, over: FLIGHT_OVERHANG.over });
     for (let d = -0.6; d < O.len - 0.6; d += 0.3) { // (it leads in low, so you are under before the lip)
       const x = sAtT(tPull + O.t0 + d);
       out.push({ kind: 'shard', x, u: 0, off: Math.max(-4.5, lowOff(x)), r: 0, beat: 'overhang', ohSide: O.side });

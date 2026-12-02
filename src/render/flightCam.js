@@ -3,7 +3,7 @@
 // boolean (the deploy is ramped in over 0.8 s). The ground camera's pose is blended in over the
 // first 1.2 s and back out over 0.6 s after touchdown; turn rate and view width are rate-limited.
 import * as THREE from 'three';
-import { FLIGHT_DESIGN } from '../sim/flight.js';
+import { FLIGHT_DESIGN, flightCorridor, overhangCeil } from '../sim/flight.js';
 import { RUSH_FX, rushBack, rushFov, rushUp } from './rush.js';
 
 const DEG = Math.PI / 180;
@@ -181,6 +181,7 @@ export class FlightCam {
     _tgt.copy(ground.position).addScaledVector(_fwd, dG).lerp(_tgtF, w);
     _pos.copy(ground.position).lerp(_eye, w);
     this._clearSurface(game, _pos);
+    if (fl && fl.lap >= 2) this._underShelf(game, fl, _pos, riderPos);
     // Portrait reveal framing (FEEL 2.2 step 8): from the lip to the deploy the rider's head stays
     // at least 12% below the top of the screen (the look never tips down past it)
     let held = false;
@@ -251,6 +252,21 @@ export class FlightCam {
   }
 
   /** Keep the camera 1.5 m off the surface, measured square to it. */
+  /**
+   * Lap 3's overhang: on its side the camera stays camClear under its underside (never inside the
+   * rock, and never over it looking down at its roof), and never below the rider's head.
+   */
+  _underShelf(game, fl, p, riderPos) {
+    const T = game.terrain;
+    const cs = Math.max(0, -p.z);
+    const cor = flightCorridor(cs - fl.b0, fl.lap, this._shCor || (this._shCor = { uc: 0, w: 0 }));
+    const u = p.x - T.centerX(cs);
+    const c = overhangCeil(cs - fl.b0, fl.lap, u - cor.uc);
+    if (c === Infinity) return;
+    const top = Math.max(T.deckY(cs, u) + c, riderPos.y + 0.6);
+    if (p.y > top) p.y = top;
+  }
+
   _clearSurface(game, p) {
     const T = game.terrain;
     const cs = Math.max(0, -p.z);

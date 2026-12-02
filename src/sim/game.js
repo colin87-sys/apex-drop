@@ -1456,8 +1456,9 @@ export class ApexGame {
   }
 
   /**
-   * Lap 3's rock (VARIETY.md section 4): the OVERHANG, a shelf over half the lane (under it on the
-   * low line pays momentum each second; its lip is a hit, its underside and edge scrape), and the
+   * Lap 3's rock (VARIETY.md section 4): the OVERHANG, a shelf over half the lane high over the line
+   * (diving under it pays momentum each second; climbing into its lip is a hit, into its underside a
+   * scrape; the line and the open half pass clean), and the
    * cave's roof (its mouth is a hit, its roof scrapes).
    */
   _flightRock(fl, local, ds, lineN, dt) {
@@ -1486,36 +1487,33 @@ export class ApexGame {
     const O = FLIGHT_OVERHANG;
     const edge = O.edge - CANYON.wallClear; // (the suit's edge at the lip)
     const inSide = p.side * (this.u - cor.uc) > edge;
-    const low = lineN + fl.off <= p.under - 0.5;
+    // (its underside rides O.over above the line: only a climb reaches it; over its top is clear)
+    const into = fl.off > O.over - 0.5 && fl.off < O.over + O.thick;
+    const low = fl.off <= O.low;
     if (prev < p.x) {
       // its front: the lip is rock
-      if (inSide && !low) {
+      if (inSide && into) {
         this._flightHit(fl, 'overhang');
         this.emit('flightMiss', { kind: 'overhang' });
-        this.u = cor.uc + p.side * edge;
-        fl.ohState = 'open';
-      } else fl.ohState = inSide ? 'under' : 'open';
+        fl.off = O.over - 0.5;
+        fl.offV = Math.min(0, fl.offV);
+      }
+      fl.ohState = inSide && low ? 'under' : 'open';
       fl.ohT = 0;
       fl.ohPaid = 0;
       return;
     }
-    if (inSide && !low) {
-      if (fl.ohState === 'under') {
-        // climbing into its underside
-        fl.off = p.under - 0.5 - lineN;
-        fl.offV = Math.min(0, fl.offV);
-      } else {
-        // steering into its edge from the open half
-        this.u = cor.uc + p.side * edge;
-        if (Math.sign(this.vu) === p.side) this.vu *= -0.25;
-      }
+    if (inSide && into) {
+      // climbing into its underside
+      fl.off = O.over - 0.5;
+      fl.offV = Math.min(0, fl.offV);
       if (fl.scrapeCd <= 0) {
         fl.scrapeCd = 0.4;
         this._flightScrape(fl);
         this.emit('flightScrape', { side: p.side, shelf: true });
       }
-    } else if (inSide && low) fl.ohState = 'under';
-    else if (!inSide) fl.ohState = 'open';
+    }
+    fl.ohState = inSide && low ? 'under' : 'open';
     if (fl.ohState === 'under') {
       fl.ohT += dt;
       const n = Math.floor(fl.ohT / O.every);

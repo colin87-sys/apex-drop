@@ -8,6 +8,7 @@ import { arg, launch, startServer } from '../visual/lib/harness.mjs';
 const out = path.resolve(arg('out', '/tmp/flight-ride'));
 const extra = arg('extra', '');
 const pilot = arg('pilot', 'none');
+const shelf = arg('shelf', ''); // --shelf line|dive|climb: on lap 3, fly the overhang's side that way
 const lap = Number(arg('lap', 0)); // --lap 1: the second lap's flight (world coordinates twice as far out)
 const tier = arg('tier', 'high');
 const sizes = String(arg('sizes', '844x390,390x844')).split(',').map((x) => x.split('x').map(Number));
@@ -29,7 +30,7 @@ try {
     await page.goto(`${url}?gfx=legacy${tier === 'none' ? '' : `&tier=${tier}`}&hud=1&flight=1&bots=2${extra ? `&${extra}` : ''}`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__apexDrop && window.__apexDrop.startRun, null, { timeout: 120000 });
     await page.evaluate(() => window.__apexDrop.startRun('board'));
-    await page.evaluate(([pilot, dt, lap]) => {
+    await page.evaluate(([pilot, dt, lap, shelf]) => {
       const A = window.__apexDrop;
       const g = A.game;
       const rift = g.terrain.flightAt(g.terrain.layout.biomeStart(lap, 2) + 10);
@@ -57,6 +58,11 @@ try {
             if (x > fl.F.sJoin - 40 && x < fl.F.sPull) i.pitch = -1; // (the face: hold a skim)
             // a balloon bunch within 1.6 s: where it will be on the race clock (sim/flight.js balloonU)
             if (p && p.kind === 'balloon' && p.x - x < g.speed * 1.6) tu = p.u + 4 * Math.sin((2 * Math.PI * (g.time + (p.x - x) / g.speed)) / 4 + (p.ph || 0));
+            const oh = shelf && fl.pk.find((q) => q.kind === 'overhang');
+            if (oh && x > oh.x - 150 && x < oh.x + oh.len) {
+              tu = A.flightCorridor(x + g.speed * 0.35, fl.lap, cor).uc + oh.side * 8;
+              i.pitch = shelf === 'dive' ? -1 : shelf === 'climb' ? 1 : Math.max(-1, Math.min(1, -fl.off * 0.5));
+            }
             i.steer = Math.max(-1, Math.min(1, (tu - g.u) * 0.35));
             if (fl.flarePrompt && fl.flared == null && ((fl.landS ?? fl.touchS) - g.s) / g.speed < 0.35) i.deployPressed = true;
           }
@@ -68,7 +74,7 @@ try {
         A.controls.sample = () => { const i = sample(); if (g.fl && g.fl.phase === 'wing') i.pitch = -1; return i; };
       }
       A.snapCamera();
-    }, [pilot, stepDt, lap]);
+    }, [pilot, stepDt, lap, shelf]);
     const ride = await page.evaluate(() => window.__ride);
     for (const a of at) {
       const target = a.startsWith('touch') ? ride.touch + Number(a.slice(5)) : ride.lip + Number(a);
