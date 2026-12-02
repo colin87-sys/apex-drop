@@ -1132,6 +1132,44 @@ const shotCtx = {
   },
 };
 
+// SPEED BLUR in a flight (speed-feel analysis C, D): the world smeared out of the point 1 s
+// ahead on your path, 3% of the screen at cruise to 6% at full rush, peaking near 10% in the
+// boost rush's first 0.35 s; the rider and the sky stay sharp.
+const _sbPrev = new THREE.Vector3();
+const _sbV = new THREE.Vector3();
+const _sbP = new THREE.Vector3();
+let _sbHave = false;
+function updateSpeedBlur(dt) {
+  if (!gfx.setSpeedBlur) return;
+  const fc = chaseCam.flightCam;
+  const fl = game.fl;
+  const rp = rider.root.position;
+  if (dt > 1e-4 && _sbHave) {
+    _sbP.copy(rp).sub(_sbPrev).multiplyScalar(1 / dt);
+    if (_sbP.lengthSq() < 300 * 300) _sbV.lerp(_sbP, Math.min(1, dt * 8));
+  }
+  _sbPrev.copy(rp);
+  _sbHave = true;
+  if (!fc || !fc.active || !fl || fl.phase !== 'wing' || typeof fl.rush !== 'number') {
+    gfx.setSpeedBlur(null);
+    return;
+  }
+  const w = fc.lastW ?? 1;
+  const len = (0.03 + 0.03 * Math.max(0, Math.min(1, fl.rush)) + 0.04 * (fc.burst || 0)) * w;
+  _sbP.copy(rp).addScaledVector(_sbV, 1.0).project(camera);
+  const cx = Math.max(0.1, Math.min(0.9, (_sbP.x + 1) / 2)), cy = Math.max(0.1, Math.min(0.9, (_sbP.y + 1) / 2));
+  _sbP.copy(rp).project(camera);
+  const rx = (_sbP.x + 1) / 2, ry = (_sbP.y + 1) / 2;
+  // the horizon: a point far ahead at the camera's own height
+  _sbP.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  _sbP.y = 0;
+  if (_sbP.lengthSq() < 1e-6) _sbP.set(0, 0, -1);
+  _sbP.normalize().multiplyScalar(2000).add(camera.position).project(camera);
+  const sky = _sbP.z < 1 ? Math.max(0.35, Math.min(1.2, (_sbP.y + 1) / 2 - 0.03)) : 1.2;
+  const asp = camera.aspect || 1;
+  gfx.setSpeedBlur({ len, cx, cy, rx, ry, rw: asp < 1 ? 0.26 : 0.14, rh: asp < 1 ? 0.11 : 0.2, sky });
+}
+
 // Expose read-only inspection / testing helper for automated visual & gameplay checks
 window.__apexDrop = {
   game,
@@ -1436,6 +1474,7 @@ function frame(now) {
     particles.emitContinuous(game, rider.root.position, rawDt);
     particles.update(rawDt, camera, game);
     chaseCam.update(game, rider.root.position, rawDt, 'play');
+    updateSpeedBlur(rawDt);
     gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position, game.h);
     gfx.setApexIntensity(game.apexActiveT > 0 ? 1 : 0);
     hud.update(game, rawDt);
@@ -1458,6 +1497,7 @@ function frame(now) {
     lobbyStage.update(rawDt, rider, camera, selectedVehicle);
     gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position, game.h);
     gfx.setApexIntensity(0);
+    if (gfx.setSpeedBlur) gfx.setSpeedBlur(null);
     audio.update(game, rawDt, false);
   } else if (uiState === 'title') {
     // Rider poised at the sunlit summit start gate, ready to drop in!
@@ -1475,6 +1515,7 @@ function frame(now) {
     chaseCam.update(game, rider.root.position, rawDt, 'title');
     gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position, game.h);
     gfx.setApexIntensity(0);
+    if (gfx.setSpeedBlur) gfx.setSpeedBlur(null);
     audio.update(game, rawDt, false);
   } else {
     // Pause or Results keeps crisp frozen 3D backdrop

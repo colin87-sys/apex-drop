@@ -143,6 +143,10 @@ export function createBackend({ canvas, isMobile }) {
       post.setApexIntensity(k);
     },
 
+    setSpeedBlur(b) {
+      post.setSpeedBlur(b);
+    },
+
     render() {
       post.render();
     },

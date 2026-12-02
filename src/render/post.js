@@ -5,11 +5,49 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { computeOptimalDpr, isMobileDevice } from './perfConfig.js';
 
 const BASE_THRESHOLD = 0.94;
 const BASE_STRENGTH = 0.22;
 const BASE_RADIUS = 0.38;
+
+/**
+ * SPEED BLUR (speed-feel analysis C): the world smeared along the lines out of the point you are
+ * heading for, strongest at the bottom and the edges of the screen, nothing in an ellipse round
+ * the rider, the sky kept sharp. `uLen` is the smear at the screen's corner as a fraction of the
+ * screen (8 taps toward the heading point). Off (and skipped) at uLen 0.
+ */
+const SpeedBlurShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    uCenter: { value: new THREE.Vector2(0.5, 0.5) },
+    uLen: { value: 0 },
+    uRider: { value: new THREE.Vector2(0.5, 0.45) },
+    uRiderR: { value: new THREE.Vector2(0.22, 0.12) },
+    uSky: { value: 0.62 },
+  },
+  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform vec2 uCenter; uniform float uLen; uniform vec2 uRider; uniform vec2 uRiderR; uniform float uSky;
+    varying vec2 vUv;
+    void main() {
+      vec2 d = vUv - uCenter;
+      float r = length(d);
+      // out of the rider's ellipse, toward the edges, and down from the sky
+      float mR = smoothstep(1.0, 1.7, length((vUv - uRider) / uRiderR));
+      float mE = smoothstep(0.08, 0.55, r);
+      float mS = 1.0 - smoothstep(uSky - 0.12, uSky + 0.08, vUv.y);
+      float w = mR * mE * mS;
+      vec2 stepv = (r > 1e-4 ? d / r : vec2(0.0)) * uLen * w * min(1.0, r / 0.5) / 7.0;
+      vec4 c = texture2D(tDiffuse, vUv);
+      if (w * uLen > 0.0005) {
+        for (int i = 1; i < 8; i++) c += texture2D(tDiffuse, vUv - stepv * float(i));
+        c /= 8.0;
+      }
+      gl_FragColor = c;
+    }`,
+};
 
 export class PostPipeline {
   constructor(renderer, scene, camera) {
@@ -61,6 +99,10 @@ export class PostPipeline {
 
       this.renderPass = new RenderPass(scene, camera);
       this.composer.addPass(this.renderPass);
+
+      this.blurPass = new ShaderPass(SpeedBlurShader);
+      this.blurPass.enabled = false;
+      this.composer.addPass(this.blurPass);
 
       // Run bloom at half resolution for 4x fewer fragment invocations with identical soft glow
       const bloomW = Math.max(1, Math.floor(w * 0.5));
@@ -116,6 +158,20 @@ export class PostPipeline {
     this.bloomPass.strength = BASE_STRENGTH + clamped * 0.08;
     this.bloomPass.radius = BASE_RADIUS + clamped * 0.05;
     this.bloomPass.threshold = BASE_THRESHOLD - clamped * 0.025;
+  }
+
+  /** The speed blur: heading point, smear length and rider ellipse in screen UV (0..1, y up). */
+  setSpeedBlur(b) {
+    if (!this.blurPass) return;
+    const u = this.blurPass.uniforms;
+    const len = b ? Math.max(0, b.len || 0) : 0;
+    this.blurPass.enabled = len > 0.002;
+    if (!this.blurPass.enabled) return;
+    u.uLen.value = len;
+    u.uCenter.value.set(b.cx, b.cy);
+    u.uRider.value.set(b.rx, b.ry);
+    u.uRiderR.value.set(b.rw, b.rh);
+    u.uSky.value = b.sky ?? 0.62;
   }
 
   render() {

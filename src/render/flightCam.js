@@ -30,7 +30,28 @@ export const FLIGHT_CAM = {
   hfovCap: 128,
   clear: 1.5, // m off the surface, square to it
   far: 5000,
+  // BOOST RUSH (speed-feel analysis A, D, E): on a boost's start the view kicks wide fast, the
+  // camera trails back and the speed blur peaks, together, for about 0.35 s; then the view settles
+  // to a held width while the boost lasts and lets go over 0.6 s after. Never rate-limited.
+  kick: { peak: 9, peakT: 0.13, hold: 4.5, settleT: 0.35, release: 0.6, capOver: 12 },
+  trail: { k: 0.14, outT: 0.5, backT: 0.25 }, // the camera's back and up stretch 14%, then spring in
 };
+
+/** The boost kick's view width (deg) `t` s into a boost. */
+export function boostKick(t) {
+  const K = FLIGHT_CAM.kick;
+  if (t < K.peakT) { const u = t / K.peakT; return K.peak * (1 - (1 - u) * (1 - u)); }
+  if (t < K.settleT) { const u = (t - K.peakT) / (K.settleT - K.peakT); return K.peak + (K.hold - K.peak) * u * u * (3 - 2 * u); }
+  return K.hold;
+}
+
+/** The camera's stretch (0..1) `t` s into a boost: out over outT, back in over backT. */
+export function boostTrail(t) {
+  const T = FLIGHT_CAM.trail;
+  if (t < T.outT) { const u = t / T.outT; return u * u * (3 - 2 * u); }
+  if (t < T.outT + T.backT) { const u = (t - T.outT) / T.backT; return 1 - u * u * (3 - 2 * u); }
+  return 0;
+}
 
 const _qG = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
@@ -59,6 +80,9 @@ export class FlightCam {
     this.fovR = 0; // the rush part of the view width
     this.fovOut = 68;
     this.rush = 0;
+    this.boostT = -1; // s into the current boost (-1: none)
+    this.fovB = 0; // the boost kick's view width
+    this.burst = 0; // 0..1, the boost rush's peak (the speed blur reads it)
     this.roll = 0; // always 0: the flight camera never rolls (FEEL 3.2)
     this.quat = new THREE.Quaternion();
     this.pos = new THREE.Vector3();
@@ -148,6 +172,12 @@ export class FlightCam {
     const bk = Math.min(1, dt * 3);
     this.back += (back - this.back) * bk;
     this.up += (up - this.up) * bk;
+    // the boost rush: its clock, and the camera's stretch (back and up together, so the rider holds
+    // its place on screen and only shrinks a little)
+    const boosting = !!(game.boosting && fl && fl.phase === 'wing');
+    if (boosting) this.boostT = this.boostT < 0 ? 0 : this.boostT + dt;
+    else this.boostT = -1;
+    const stretch = 1 + FLIGHT_CAM.trail.k * (this.boostT >= 0 ? boostTrail(this.boostT) : 0);
     this.pitch += (pitchT - this.pitch) * Math.min(1, dt * 6);
 
     // Flight pose: behind and above the rider, square to the smoothed path. Until the deploy the
@@ -159,7 +189,7 @@ export class FlightCam {
     // not bend inside a flight) and sits square behind the rider, one to one sideways. No yaw of its
     // own, no side offset, no roll: the canyon slides and bends round a still frame, and bank shows
     // on the rider's body only.
-    _eye.set(riderPos.x, riderPos.y - fy * this.back + ny * this.up, riderPos.z - fz * this.back + nz * this.up);
+    _eye.set(riderPos.x, riderPos.y + (-fy * this.back + ny * this.up) * stretch, riderPos.z + (-fz * this.back + nz * this.up) * stretch);
     // down in the landing zone the camera rides at ground-camera height over the snow behind you
     this.landK = clamp((this.landK || 0) + (fl && fl.phase === 'landed' ? dt / 0.6 : -dt / 0.6), 0, 1);
     if (this.landK > 0) {
@@ -202,7 +232,7 @@ export class FlightCam {
 
     // View width: a base (68 in the float, RUSH_FX.fov[0] after the deploy) + boost/APEX at most
     // 6 deg/s, plus the rush term (up to 22 more) at most 16 deg/s; capped 86 vertical, 128 horizontal
-    let fovT = fovBase + (game.boosting ? 2 : 0) + (game.apexActiveT > 0 ? 1 : 0);
+    let fovT = fovBase + (game.apexActiveT > 0 ? 1 : 0);
     const hCap = (2 * Math.atan(Math.tan((FLIGHT_CAM.hfovCap * DEG) / 2) / Math.max(0.1, aspect))) / DEG;
     const cap = Math.min(FLIGHT_CAM.fovCap, hCap);
     fovT = Math.min(fovT, cap);
@@ -212,7 +242,12 @@ export class FlightCam {
     const frT = (rushFov(rush) - RUSH_FX.fov[0]) * this.deployK * w;
     const dr = FLIGHT_CAM.rushFovRate * dt;
     this.fovR += clamp(frT - this.fovR, -dr, dr);
-    this.fovOut = Math.min(cap, this.fov + this.fovR);
+    // the boost kick: straight onto its curve while boosting, let go over `release` s after
+    const K = FLIGHT_CAM.kick;
+    if (this.boostT >= 0) this.fovB = boostKick(this.boostT) * w;
+    else this.fovB = Math.max(0, this.fovB - (K.hold / K.release) * dt);
+    this.burst = this.boostT >= 0 && this.boostT < K.settleT ? Math.sin((Math.PI * this.boostT) / K.settleT) : 0;
+    this.fovOut = Math.min(cap, this.fov + this.fovR) + Math.min(this.fovB, Math.max(0, Math.min(cap + K.capOver, (2 * Math.atan(Math.tan((FLIGHT_CAM.hfovCap * DEG) / 2) / Math.max(0.1, aspect))) / DEG) - Math.min(cap, this.fov + this.fovR)));
 
     out.position.copy(this.pos);
     out.quaternion.copy(this.quat);

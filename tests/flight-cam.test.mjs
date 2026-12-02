@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { ChaseCamera } from '../src/render/camera.js';
-import { FLIGHT_CAM } from '../src/render/flightCam.js';
+import { FLIGHT_CAM, boostKick, boostTrail } from '../src/render/flightCam.js';
 import { ApexGame } from '../src/sim/game.js';
 import { TICK } from '../src/sim/constants.js';
 import { PILOTS, DEFAULT_FLAGS } from './lib/flight-pilots.mjs';
@@ -80,7 +80,7 @@ function flyCam({ aspect, pilot, flags = DEFAULT_FLAGS, wobble = 0, seed = 1337 
       riderSx, aheadSx, deployT, headNdc, lipNdc, mode: g.mode,
       t: g.time, s: g.s, lip: rift.s0, fl: g.fl, phase: g.fl ? g.fl.phase : null, apexS: g.fl ? g.fl.apexS : null,
       active: cc.flightCam.active, w: cc.flightCam.lastW, flT: cc.flightCam.t,
-      pos: cam.position.clone(), q: cam.quaternion.clone(), fwd: fwd.clone(), fov: cam.fov, aspect,
+      pos: cam.position.clone(), q: cam.quaternion.clone(), fwd: fwd.clone(), fov: cam.fov, kick: cc.flightCam.fovB, aspect,
       rider: rider.clone(), roll: cc.flightCam.roll,
     });
     if (touchT !== null && g.time > touchT + 3) break;
@@ -102,9 +102,13 @@ test('T12 flight camera: rates, caps, look-down, clearance, hand-offs', () => {
         const ang = a.q.angleTo(b.q) / TICK;
         const reveal = b.fl && b.flT >= FLIGHT_CAM.blendIn0 - 1e-9 && b.s <= b.apexS + 2;
         assert.ok(ang <= (reveal ? 110 : 45) * DEG + 1e-3, `${tag}: turned ${(ang / DEG).toFixed(1)} deg/s at ${(b.s - b.lip).toFixed(0)}`);
-        // view width: at most 6 deg/s for the base and 16 for the rush term (FEEL 4.2 A), 86 vertical, 128 horizontal
-        assert.ok(Math.abs(b.fov - a.fov) / TICK <= 6 + 16 + 1e-6, `${tag}: fov rate ${((b.fov - a.fov) / TICK).toFixed(2)}`);
-        assert.ok(b.fov <= 86 + 1e-6, `${tag}: fov ${b.fov}`);
+        // view width: at most 6 deg/s for the base and 16 for the rush term (FEEL 4.2 A), 86 vertical,
+        // 128 horizontal; the boost kick on top is fast on purpose (speed-feel analysis A), at most
+        // capOver past 86
+        const fa = a.fov - a.kick, fb = b.fov - b.kick;
+        assert.ok(Math.abs(fb - fa) / TICK <= 6 + 16 + 1e-6, `${tag}: fov rate ${((fb - fa) / TICK).toFixed(2)}`);
+        assert.ok(fb <= 86 + 1e-6, `${tag}: fov ${fb}`);
+        assert.ok(b.fov <= 86 + FLIGHT_CAM.kick.capOver + 1e-6 && b.kick <= FLIGHT_CAM.kick.peak + 1e-6, `${tag}: fov ${b.fov} kick ${b.kick}`);
         const hfov = 2 * Math.atan(Math.tan((b.fov * DEG) / 2) * aspect) / DEG;
         assert.ok(hfov <= 128 + 1e-6, `${tag}: horizontal fov ${hfov.toFixed(1)}`);
         // clearance: 1.5 m square to the surface
@@ -186,4 +190,16 @@ test('T12 run-in and reveal (FEEL 2.3): the lip framed with sky above, never loo
       if (name === 'HANDS_OFF') assert.ok(framed > 20, `${tag}: run-in frames checked (${framed})`);
     }
   }
+});
+
+test('T12 boost rush: the view kicks 8 to 10 deg wider within 0.15 s, settles to 4 to 5, the camera trails 12 to 15% and is back in 0.8 s', () => {
+  assert.ok(boostKick(0.15) >= 8 && boostKick(0.15) <= 10, `kick ${boostKick(0.15).toFixed(1)} at 0.15 s`);
+  assert.ok(boostKick(0.5) >= 4 && boostKick(0.5) <= 5, `held ${boostKick(0.5)}`);
+  assert.ok(FLIGHT_CAM.kick.release >= 0.5 && FLIGHT_CAM.kick.release <= 0.7);
+  const peak = Math.max(...Array.from({ length: 100 }, (_, i) => boostTrail(i / 100)));
+  assert.ok(FLIGHT_CAM.trail.k >= 0.12 && FLIGHT_CAM.trail.k <= 0.15 && peak > 0.99);
+  assert.equal(boostTrail(0.8), 0);
+  // in a flight: boosting from the deploy, the camera's view kicks
+  const { out } = flyCam({ aspect: 390 / 844, pilot: (g) => ({ boost: !!(g.fl && g.fl.phase === 'wing') }) });
+  assert.ok(out.some((k) => k.kick >= 8), `kick reached ${Math.max(...out.map((k) => k.kick)).toFixed(1)}`);
 });
