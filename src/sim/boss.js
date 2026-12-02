@@ -376,7 +376,7 @@ export function solveBossLaunch(v, X, apex, drop) {
 // The replanned hero pieces (plans/boss-jumps/overhaul/replan), placed against the tier arcs
 // (bossTierY); the render builds them, tests/boss-replan.test.mjs flies each tier past them.
 /** The gondola line (replan): `x` m past the lip, cabin floors `over` m over the PRO arc, `count` cabins across ±`half`, yellow towers at |u| `tower`. */
-export const GONDOLA = { x: 65, over: 4, cabin: 3, hang: 1.2, count: 4, half: 15, tower: 20.5 };
+export const GONDOLA = { x: 65, over: 4, cabin: 3, hang: 1.2, count: 6, half: 15, tower: 20.5 };
 
 /** WINDOW ROCK (replan): the fin `x` m out; the lower bar `overRookie` m over the ROOKIE arc, the cap's
  * underside `underLegend` m under LEGEND, bars `bar` m thick, windows ±`open` wide, sides out to

@@ -19,14 +19,22 @@ export default function torii(g, b, L) {
     return obj;
   };
   // The tunnel: Myojin torii every 6 m down the run-in, lanterns under each other gate
-  // (reference: the gate-tunnel shot). It ends 70 m short of the ramp, so you burst out of
-  // it into the open and see the pagoda standing over the lip.
-  const s0 = b.rampS - 190;
-  for (let s = s0, i = 0; s < b.rampS - 70; s += 6, i++) {
+  // (reference: the gate-tunnel shot).
+  // The dense tunnel ends 180 m short of the ramp, so you burst out of it about 220 m from the lip;
+  // from there a row of ever taller, wider gates 24 m apart frames the pagoda (a close-set tunnel
+  // hid the sky over the lip until 110 m out: plans/boss-jumps/overhaul/replan, TORII).
+  const s0 = b.rampS - 270; // from 70 m before the windup (the valley is opened 450 m before it)
+  for (let s = s0, i = 0; s < b.rampS - 180; s += 6, i++) {
     const gy = Math.max(t.groundY(s, -14.5), t.groundY(s, 14.5));
     const gate = makeTorii({ span: 29, H: 16, r: 0.8, lanterns: i % 2 === 0 ? 2 : 0 });
     place(gate, s, 0, gy - t.groundY(s, 0));
   }
+  const GROW = [[22, 30], [26, 31], [30, 32], [34, 34]];
+  GROW.forEach(([H, span], i) => {
+    const s = b.rampS - 166 + i * 24;
+    const gy = Math.max(t.groundY(s, -span / 2), t.groundY(s, span / 2));
+    place(makeTorii({ span, H, r: 0.8 + i * 0.1, lanterns: 2, plaque: false }), s, 0, gy - t.groundY(s, 0));
+  });
   // Stone lanterns lining the tunnel outside the posts
   for (let s = s0; s < b.rampS; s += 18) for (const side of [-1, 1]) place(makeStoneLantern(1.2), s + 3, side * 18.5);
   // A tall vermilion torii straddles the foot of the ramp: the last gate before you climb. (A
@@ -34,7 +42,7 @@ export default function torii(g, b, L) {
   {
     const sg = b.rampS - 4;
     const gy = Math.max(t.groundY(sg, -17), t.groundY(sg, 17));
-    place(makeTorii({ span: 34, H: b.lipH + 12, r: 1.2, lanterns: 2 }), sg, 0, gy - t.groundY(sg, 0));
+    place(makeTorii({ span: 34, H: b.lipH + 12, r: 1.2, lanterns: 2, plaque: false }), sg, 0, gy - t.groundY(sg, 0));
   }
   // The hero: the tall gate pagoda on your line (sim/boss.js bossPagoda, coin's idea, sized from
   // the tier arcs in plans/boss-jumps/overhaul/replan): ROOKIE flies through the open storey, PRO

@@ -90,7 +90,7 @@ function hangingLantern(g, x, y, z, s = 1, drop = 1.2) {
  * them, a central strut with a plaque, and the curved two-layer top beam (shimaki + black
  * kasagi) sweeping up at the ends. span = pillar centres, H = top of the kasagi at its middle.
  */
-export function makeTorii({ span = 26, H = 15, r = 0.75, lanterns = 0 } = {}) {
+export function makeTorii({ span = 26, H = 15, r = 0.75, lanterns = 0, plaque = true } = {}) {
   const g = new THREE.Group();
   const half = span / 2;
   const lean = 0.012; // pillars lean in a touch, like the real thing
@@ -103,9 +103,9 @@ export function makeTorii({ span = 26, H = 15, r = 0.75, lanterns = 0 } = {}) {
   const nukiY = H * 0.72;
   put(g, G.box, JP.vermilion, 0, nukiY, 0, span + r * 5, r * 1.1, r * 1.2);
   // Central strut and plaque
-  put(g, G.box, JP.vermilion, 0, (nukiY + H * 0.88) / 2, 0, r * 1.1, H * 0.16, r * 0.9);
-  put(g, G.box, JP.black, 0, (nukiY + H * 0.88) / 2, r * 0.5, span * 0.12, H * 0.1, 0.12);
-  put(g, G.box, JP.gold, 0, (nukiY + H * 0.88) / 2, r * 0.56, span * 0.1, H * 0.075, 0.06);
+  if (plaque) put(g, G.box, JP.vermilion, 0, (nukiY + H * 0.88) / 2, 0, r * 1.1, H * 0.16, r * 0.9);
+  if (plaque) put(g, G.box, JP.black, 0, (nukiY + H * 0.88) / 2, r * 0.5, span * 0.12, H * 0.1, 0.12);
+  if (plaque) put(g, G.box, JP.gold, 0, (nukiY + H * 0.88) / 2, r * 0.56, span * 0.1, H * 0.075, 0.06);
   // Top beam: shimaki (vermilion) under the black kasagi, both sweeping up at the ends
   const topLen = span + r * 9;
   curvedBeam(g, JP.vermilion, topLen - 1, H * 0.9, H * 0.05, r * 1.0, r * 1.4);
