@@ -20,7 +20,7 @@ try {
   const mob = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1', hasTouch: true, isMobile: true };
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: Number(arg('dsf', 1)), ...mob });
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  await page.goto(`${url}?gfx=legacy&tier=high&hud=1&flight=1&bots=2`, { waitUntil: 'load' });
+  await page.goto(`${url}?gfx=legacy&tier=high&hud=1&flight=1&bots=2${arg('extra', '') ? '&' + arg('extra', '') : ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__apexDrop && window.__apexDrop.startRun, null, { timeout: 120000 });
   await page.evaluate(() => window.__apexDrop.startRun('board'));
   await page.evaluate(([lap, from]) => {
