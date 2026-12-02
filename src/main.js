@@ -661,6 +661,15 @@ function handleEvents(events) {
         particles.burst(rp.x, rp.y, rp.z, 50, { color: 0xffd000, speed: 16, up: 8 });
         hud.showToast(`${ev.label || 'TOP!'} +${ev.points.toLocaleString()}`, '#ffd000', true);
         break;
+      case 'bossGlance':
+        // TORII RUN: flew into the pagoda, glanced off it (one tier lower)
+        rider.triggerSquash(-4);
+        audio.playLand(true, false);
+        chaseCam.addShake(1.1);
+        hitstopT = 0.05;
+        particles.burst(rp.x, rp.y, rp.z, 30, { color: 0xc8402a, speed: 12, up: 6 });
+        hud.showToast('GLANCED OFF!', '#ff6a3d', true);
+        break;
       case 'bossPerchOff':
         rider.triggerSquash(4.5);
         audio.playPop(true);

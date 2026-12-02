@@ -31,7 +31,7 @@ import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, 
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
-import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, PAGODA, bossKick, bossPagoda, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
+import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, PAGODA, bossKick, bossPagoda, bossPerch, bossPerchDeck, bossPerchFloat, lowerTier, pagodaSolids, pickTier, solidHit, solidTop, solveBossLaunch, tierAtX, tierBelow } from './boss.js';
 import {
   AIR_V2,
   airGravity,
@@ -1646,8 +1646,9 @@ export class ApexGame {
     // under them follows the planned profile. On a uniform slope the two cancel exactly.
     const deckNow = this.terrain.deckY(this.s, this.u);
     this.h += this.vy * dt + ds * this.refGrade - (deckNow - deckPrev);
-    if (this.bossAir && this.bossAir.tier === 'LEGEND') this._bossPerch(this.bossAir, dt);
-    if (this.bossAir && this.bossAir.tier === 'PRO') this._bossRoof(this.bossAir, dt);
+    if (this.bossAir && this.bossAir.tier === 'LEGEND' && !this.bossAir.glanced) this._bossPerch(this.bossAir, dt);
+    if (this.bossAir && (this.bossAir.tier === 'PRO' || this.bossAir.glanced)) this._bossRoof(this.bossAir, dt);
+    if (this.bossAir && this.bossAir.boss && this.bossAir.boss.n === PAGODA.n) this._bossGlance(this.bossAir, dt);
 
     // Mid-air Spins (Left / Right) & Flips (Up / Down)
     const apexRotMul = this.apexActiveT > 0 ? 1.22 : 1.0;
@@ -2044,13 +2045,67 @@ export class ApexGame {
     this.emit('bossPerchOff', { n: b.n, roof: true });
   }
 
+  /**
+   * TORII RUN: flying into the pagoda (boss.js pagodaSolids) glances you off it and costs a tier
+   * (coin's answer to "what happens when you fly into the pagoda?"). Come down on a roof from above
+   * and you skid along its top; hit a roof or the bar from the front and you are knocked down
+   * under it; hit a post, pillar or mast and you are knocked out to its side. The first hit
+   * shakes, bleeds a little speed and kicks you sideways.
+   */
+  _bossGlance(air, dt = TICK) {
+    const b = air.boss;
+    const t = this.terrain;
+    if (air.solids === undefined) {
+      if (air.roof === undefined) air.roof = bossPagoda(b, t);
+      air.solids = pagodaSolids(air.roof);
+    }
+    if (!air.solids.length || (air.roofed && !air.roofDone) || air.perched) return;
+    const x = this.s - b.lipS;
+    const y = t.deckY(this.s, this.u) + this.h;
+    const prev = air.glancePrev;
+    air.glancePrev = { x, u: this.u, y };
+    const inside = solidHit;
+    for (const o of air.solids) {
+      if (!inside(o, x, this.u, y)) continue;
+      if (!o.hit) {
+        const wasInside = prev && inside(o, prev.x, prev.u, prev.y);
+        if (wasInside) continue;
+        o.mode = prev && prev.y >= solidTop(o, prev.x, prev.u) - 0.3 ? 'over' : o.kind === 'post' ? 'side' : 'under';
+        o.hit = true;
+        if (!air.glanced) {
+          air.glanced = o.part;
+          this.speed *= 0.85;
+          this.vu += (this.u >= 0 ? 1 : -1) * 6;
+          this.emit('bossGlance', { n: b.n, part: o.part, x, u: this.u, y, mode: o.mode });
+        }
+      }
+      if (o.mode === 'over') {
+        this.h = solidTop(o, x, this.u) - t.deckY(this.s, this.u);
+        this.vy = Math.max(0, this.vy);
+      } else if (o.mode === 'side') {
+        const mid = (o.u0 + o.u1) / 2;
+        const sg = this.u >= mid ? 1 : -1;
+        const edge = sg > 0 ? o.u1 + 0.6 : o.u0 - 0.6;
+        this.u = sg > 0 ? Math.min(edge, this.u + 40 * dt) : Math.max(edge, this.u - 40 * dt);
+        this.vu = sg * Math.max(Math.abs(this.vu), 6);
+        this.h = y - t.deckY(this.s, this.u);
+      } else {
+        const ny = Math.max(o.y0 - 1.7, y - 40 * dt);
+        this.vy = Math.min(this.vy, -5);
+        this.h = ny - t.deckY(this.s, this.u);
+      }
+    }
+  }
+
   /** Boss touchdown: the zone you land in is the tier you earn (PLAN 10.1). */
   _landBoss(air, clean) {
     const b = air.boss;
     const x = this.s - b.lipS;
     if (air.lipSpeed) this.speed = Math.max(this.speed, air.lipSpeed * (clean ? 1 : 0.6));
     // a perched LEGEND flight pays LEGEND wherever the hop comes down
-    const tier = clean ? (air.perched ? 'LEGEND' : tierAtX(b, x)) : null;
+    let tier = clean ? (air.perched ? 'LEGEND' : tierAtX(b, x)) : null;
+    // glanced off the pagoda (coin's answer): one tier under the one you went for, at best
+    if (clean && air.glanced) tier = lowerTier(tier || tierBelow(air.tier), tierBelow(air.tier));
     const fx = tier ? BOSS_REWARDS[tier] : null;
     if (fx && fx.points) this._addComboPoints(fx.points, `${b.name} ${fx.label}`, 1);
     if (fx && fx.boost) {
@@ -2059,7 +2114,7 @@ export class ApexGame {
       const perchBoost = air.perched && clean ? air.perch.boost : 0;
       this.speed = Math.min(PHYSICS.maxSpeed, Math.max(this.speed, air.cruise * (1 + fx.boost + perchBoost)));
     }
-    this.lastBoss = { n: b.n, tier, aimed: air.tier, x, points: fx ? fx.points : 0, clean, perched: !!air.perched };
+    this.lastBoss = { n: b.n, tier, aimed: air.tier, x, points: fx ? fx.points : 0, clean, perched: !!air.perched, glanced: !!air.glanced };
     this.emit('bossLanding', { n: b.n, name: b.name, tier, aimed: air.tier, points: fx ? fx.points : 0, boost: !!(fx && fx.boost), clean, perched: !!air.perched });
   }
 
