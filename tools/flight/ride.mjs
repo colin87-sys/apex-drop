@@ -8,7 +8,8 @@ import { arg, launch, startServer } from '../visual/lib/harness.mjs';
 const out = path.resolve(arg('out', '/tmp/flight-ride'));
 const extra = arg('extra', '');
 const pilot = arg('pilot', 'none');
-const shelf = arg('shelf', ''); // --shelf line|dive|climb: on lap 3, fly the overhang's side that way
+const shelf = arg('shelf', '');
+const deep = arg('deep', ''); // --deep 1: hold the deep skim on the floor, lifting over the snow drifts // --shelf line|dive|climb: on lap 3, fly the overhang's side that way
 const lap = Number(arg('lap', 0)); // --lap 1: the second lap's flight (world coordinates twice as far out)
 const tier = arg('tier', 'high');
 const sizes = String(arg('sizes', '844x390,390x844')).split(',').map((x) => x.split('x').map(Number));
@@ -30,7 +31,7 @@ try {
     await page.goto(`${url}?gfx=legacy${tier === 'none' ? '' : `&tier=${tier}`}&hud=1&flight=1&bots=2${extra ? `&${extra}` : ''}`, { waitUntil: 'load' });
     await page.waitForFunction(() => window.__apexDrop && window.__apexDrop.startRun, null, { timeout: 120000 });
     await page.evaluate(() => window.__apexDrop.startRun('board'));
-    await page.evaluate(([pilot, dt, lap, shelf]) => {
+    await page.evaluate(([pilot, dt, lap, shelf, deep]) => {
       const A = window.__apexDrop;
       const g = A.game;
       const rift = g.terrain.flightAt(g.terrain.layout.biomeStart(lap, 2) + 10);
@@ -66,6 +67,13 @@ try {
               tu = A.flightCorridor(x + g.speed * 0.35, fl.lap, cor).uc + oh.side * 8;
               i.pitch = shelf === 'dive' ? -1 : shelf === 'climb' ? 1 : Math.max(-1, Math.min(1, -fl.off * 0.5));
             }
+            if (deep && x > fl.F.sPull && !(p && (p.kind === 'arch' || p.kind === 'bridge') && p.x - x < g.speed * 1.0)) {
+              // hold the floor; over a drift ahead, ease up to clear its crest (as a person reads the snow)
+              const lineN = A.flightLine(x, fl.lap, { h: 0, slope: 0 }).h / A.flightSec(x, fl.lap);
+              let dr = 0;
+              for (const a of [0.15, 0.3, 0.45, 0.6]) dr = Math.max(dr, A.flightDrift(x + g.speed * a, fl.lap, g.u + g.vu * a - A.flightCorridor(x + g.speed * a, fl.lap, cor).uc));
+              i.pitch = dr > 0 ? Math.max(-1, Math.min(1, (dr + 1.3 - lineN - fl.off) * 0.6)) : -1;
+            }
             i.steer = Math.max(-1, Math.min(1, (tu - g.u) * 0.35));
             if (fl.flarePrompt && fl.flared == null && ((fl.landS ?? fl.touchS) - g.s) / g.speed < 0.35) i.deployPressed = true;
           }
@@ -77,7 +85,7 @@ try {
         A.controls.sample = () => { const i = sample(); if (g.fl && g.fl.phase === 'wing') i.pitch = -1; return i; };
       }
       A.snapCamera();
-    }, [pilot, stepDt, lap, shelf]);
+    }, [pilot, stepDt, lap, shelf, deep]);
     const ride = await page.evaluate(() => window.__ride);
     for (const a of at) {
       const target = a.startsWith('touch') ? ride.touch + Number(a.slice(5)) : ride.lip + Number(a);

@@ -1,6 +1,6 @@
 // APEX DROP — Main 3D WebGL Game Orchestrator (60Hz Fixed-Step Arcade Loop)
 
-import { flightCorridor } from './sim/flight.js';
+import { flightCorridor, flightDrift, flightLine, flightSec } from './sim/flight.js';
 import * as THREE from 'three';
 import { ApexGame } from './sim/game.js';
 import { TICK, TRACK, VEHICLES } from './sim/constants.js';
@@ -1131,6 +1131,7 @@ const shotCtx = {
 window.__apexDrop = {
   game,
   flightCorridor, // debug: the flight canyon (tools/flight/ride.mjs --pilot canyon)
+  flightDrift, flightLine, flightSec, // (and its floor: ride.mjs --deep)
   controls,
   chaseCam,
   camera,

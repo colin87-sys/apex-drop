@@ -11,7 +11,7 @@ import { TRACK } from '../sim/constants.js';
 import { flightSky } from './vista.js';
 import { FlightPickups } from './flightPickups.js';
 import { TIER_COLORS } from './bossScenery.js';
-import { CANYON, FLIGHT_DESIGN, FLIGHT_LANDING, FLIGHT_TIERS, tierTouch, FLIGHT_CAVE, FLIGHT_OVERHANG, flightCave, flightCorridor, flightLine, groundBandPhase, flightSchedule, flightSec } from '../sim/flight.js';
+import { CANYON, FLIGHT_DESIGN, FLIGHT_LANDING, FLIGHT_TIERS, tierTouch, FLIGHT_CAVE, FLIGHT_OVERHANG, FLIGHT_DRIFT, flightCave, flightCorridor, flightDrift, flightDrifts, flightLine, groundBandPhase, flightSchedule, flightSec } from '../sim/flight.js';
 
 const OVERLAP = 30; // the flight terrain runs this far under the ribbon at each end
 const BLEND = 60; // the ribbon hides from here before the lip to here after touchdown
@@ -599,6 +599,7 @@ export class FlightScenery {
     out.push(this._buildZones());
     out.push(...this._buildCanyon());
     out.push(...this._buildRock());
+    out.push(...this._buildDrifts());
     for (const m of out) this.group.add(m);
     return out;
   }
@@ -1029,6 +1030,63 @@ export class FlightScenery {
    * CAVE, the canyon roofed over for its last stretch, dark inside, with a rock face round its
    * mouth and daylight at the far end. Swept profiles along the flight, like the canyon walls.
    */
+  /**
+   * The snow drifts on the floor (FLIGHT_DRIFT): a rounded mound of wind-packed snow across half
+   * the lane, the sim's own height (flightDrift) laid on the lane surface, white on its crest
+   * and its windward face, blue in its lee, so it reads from 2 s out against the grey floor.
+   */
+  _buildDrifts() {
+    const sp = this.span;
+    const terrain = sp.terrain;
+    const lap = sp.r.flight.lap;
+    const b0 = sp.r.biomeS0;
+    const out = [];
+    if (!this.driftMat) this.driftMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const crest = new THREE.Color('#ffffff'), face = new THREE.Color('#bcd3f0'), foot = new THREE.Color('#5f7fae'), lee = new THREE.Color('#8fa9d2'), c = new THREE.Color();
+    const cor = { uc: 0, w: 0 };
+    for (const d of flightDrifts(lap)) {
+      const pos = [], col = [], idx = [];
+      const NX = 13, NU = 14;
+      for (let i = 0; i < NX; i++) {
+        const x = d.x - 1 + ((d.len + 2) * i) / (NX - 1);
+        const s = b0 + x;
+        flightCorridor(x, lap, cor);
+        const sec = flightSec(x, lap);
+        const cx = terrain.centerX(s);
+        // across: from just short of the centre (its ramp) out to the wall
+        const uA = cor.uc - d.side * 1.6, uB = cor.uc + d.side * (cor.w + 1);
+        for (let j = 0; j < NU; j++) {
+          const f = j / (NU - 1);
+          const u = uA + (uB - uA) * Math.pow(f, 1.8); // (denser near its ramp)
+          const h = flightDrift(x, lap, u - cor.uc) * sec;
+          pos.push(cx + u, this.heightAt(s, u) + h + 0.03, -s);
+          const t = (x - d.x) / d.len; // 0 its upwind foot .. 1 its lee foot
+          // (a blue foot where it rises out of the floor, a white crest, the lee in blue shade)
+          const hk = Math.min(1, h / (d.h * sec));
+          c.copy(foot).lerp(face, Math.min(1, hk * 3)).lerp(crest, Math.max(0, hk - 0.6) / 0.4 * (t < 0.6 ? 1 : 0.5)).lerp(lee, t > 0.55 ? Math.min(1, (t - 0.55) * 2.2) * 0.8 : 0);
+          col.push(c.r, c.g, c.b);
+        }
+        if (i > 0) {
+          const b = i * NU, a = b - NU;
+          for (let j = 0; j < NU - 1; j++) idx.push(a + j, b + j, a + j + 1, a + j + 1, b + j, b + j + 1);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      geo.computeBoundingSphere();
+      const m = new THREE.Mesh(geo, this.driftMat);
+      m.material.side = THREE.DoubleSide;
+      m.name = 'flightDrift';
+      m.receiveShadow = true;
+      m.matrixAutoUpdate = false;
+      out.push(m);
+    }
+    return out;
+  }
+
   _buildRock() {
     const sp = this.span;
     const terrain = sp.terrain;

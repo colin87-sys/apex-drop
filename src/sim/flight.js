@@ -35,6 +35,7 @@ export const FLIGHT_DESIGN = {
   faceGrade: -1.73, // 60 degrees
   facePace: 50, // ds/dt on the face (world speed 100 m/s)
   lineN: 7, lowN: 2.5, // flight line and low line, metres off the surface, square to it
+  floorN: 1.1, // a full dive's floor: the deep skim under the low line, where the drifts can clip you
   skimT: [7, 7.5, 8], // seconds of face skim per lap
 
   // ---- pull-out, slipstream, thread, Out
@@ -614,7 +615,7 @@ export const FLIGHT_SIM = {
 export function stepOffset(state, pitch, dt, lineN, upMax = FLIGHT_DESIGN.upBand, vMax = FLIGHT_SIM.offsetVMax, entryLo = Infinity) {
   const D = FLIGHT_DESIGN;
   const S = FLIGHT_SIM;
-  const down = Math.min(S.diveFar, Math.max(0, lineN - D.lowN));
+  const down = Math.min(S.diveFar, Math.max(0, lineN - D.floorN));
   const target = pitch < 0 ? pitch * down : pitch * upMax;
   const w = S.springRate;
   // exact critically damped step (stable at any dt)
@@ -838,6 +839,57 @@ export const FLIGHT_LAPS = [
     },
   },
 ];
+
+
+/**
+ * DRIFTS (ground skim): wind-packed snow ridges across half the lane on the face and the
+ * slipstream floor, `h` m tall (square to the surface) and `len` m long, on alternating sides.
+ * The deep skim (a full dive, FLIGHT_DESIGN.floorN off the surface) runs under their crests:
+ * flying into one is a ground SCRAPE (FLIGHT_MOM.scrape, about 0.3 s), so a low line reads the
+ * snow ahead and lifts over them. Kept clear of every gate, arch, bridge, spire and balloon, so
+ * the low line under those never meets one. Within `deep` m of the surface the skim fills the
+ * boost `deepMul` times as fast.
+ */
+export const FLIGHT_DRIFT = { h: [1.2, 1.6], len: 16, gap: [55, 85], clear: 0.5, keep: 30, ramp: 2.5, deep: 2.0, deepMul: 1.6 };
+const DRIFT_TAB = [];
+export function flightDrifts(lap) {
+  const K = flightLapIx(lap) * 10 + Math.min(Math.max(lap | 0, 0), 2);
+  if (DRIFT_TAB[K]) return DRIFT_TAB[K];
+  const F = flightFor(lap);
+  const D = FLIGHT_DRIFT;
+  const P = flightSchedule(lap).filter((p) => p.kind !== 'shard' && p.kind !== 'race' && p.kind !== 'land' && p.kind !== 'stream');
+  const busy = (x0, x1) => P.some((p) => (p.len ? p.x - D.keep < x1 && p.x + p.len + D.keep > x0 : Math.abs(p.x - (x0 + x1) / 2) < D.keep + D.len / 2));
+  const out = [];
+  let a = ((lap | 0) * 7919 + 17) >>> 0;
+  const rnd = () => ((a = (Math.imul(a, 1103515245) + 12345) >>> 0) / 4294967296);
+  let side = (lap | 0) % 2 ? -1 : 1;
+  const bull = flightSchedule(lap).find((p) => p.kind === 'bull');
+  const end = (bull ? bull.x : F.sOut) - 80;
+  for (let x = F.sJoin + 60; x + D.len < end; ) {
+    if (busy(x, x + D.len)) { x += 10; continue; }
+    out.push({ x, len: D.len, side, h: D.h[0] + (D.h[1] - D.h[0]) * rnd() });
+    side = -side;
+    x += D.len + D.gap[0] + (D.gap[1] - D.gap[0]) * rnd();
+  }
+  DRIFT_TAB[K] = out;
+  return out;
+}
+
+/** The drifts' height (square to the surface) at local x, `uRel` m off the canyon's centre. */
+export function flightDrift(local, lap, uRel) {
+  const T = flightDrifts(lap);
+  const D = FLIGHT_DRIFT;
+  let h = 0;
+  for (let i = 0; i < T.length; i++) {
+    const d = T[i];
+    if (local < d.x || local > d.x + d.len) continue;
+    const t = (local - d.x) / d.len;
+    const along = Math.sin(Math.PI * t) ** 1.5; // a rounded crest
+    const k = Math.min(1, Math.max(0, (d.side * uRel + 1) / D.ramp)); // (from 1 m past the centre out to the wall)
+    h = Math.max(h, d.h * along * k * k * (3 - 2 * k));
+  }
+  return h;
+}
 
 /**
  * The flight's pickups for a lap, from the hands-off design timing. Each entry:

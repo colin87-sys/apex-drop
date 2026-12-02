@@ -6,7 +6,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { TICK } from '../src/sim/constants.js';
 import * as THREE from 'three';
 import { ChaseCamera } from '../src/render/camera.js';
-import { FLIGHT_ARCH_R, FLIGHT_BRIDGE, FLIGHT_WINDOW, FLIGHT_CAVE, FLIGHT_MOM, FLIGHT_OVERHANG, flightCave, flightCorridor, flightLine, flightSchedule, flightSec } from '../src/sim/flight.js';
+import { FLIGHT_ARCH_R, FLIGHT_BRIDGE, FLIGHT_WINDOW, FLIGHT_CAVE, FLIGHT_MOM, FLIGHT_OVERHANG, flightCave, flightCorridor, flightDrifts, flightLine, flightSchedule, flightSec } from '../src/sim/flight.js';
 import { PILOTS, flyFlight } from './lib/flight-pilots.mjs';
 
 const P0 = flightSchedule(0);
@@ -517,4 +517,33 @@ test('THREAD, lap 3: no input goes through the cave clean, climbing into its mou
   });
   assert.ok(n > 50, `${n} rival ticks in the cave`);
   assert.deepEqual(bad.slice(0, 5), []);
+});
+
+test('G1 ground: a held full dive skims the floor and clips the snow drifts (a scrape each); a low line reading them, and the line, never touch', () => {
+  for (const lap of [0, 1, 2]) {
+    const D = flightDrifts(lap);
+    assert.ok(D.length >= 4, `lap ${lap}: ${D.length} drifts`);
+    // clear of every gate, arch, bridge, spire, balloon and the overhang
+    for (const p of flightSchedule(lap).filter((q) => !['shard', 'race', 'land', 'stream'].includes(q.kind))) {
+      for (const d of D) assert.ok(p.len ? d.x + d.len < p.x - 20 || d.x > p.x + p.len + 20 : Math.abs(p.x - (d.x + d.len / 2)) >= 30, `lap ${lap}: drift at ${d.x.toFixed(0)} near the ${p.kind} at ${p.x.toFixed(0)}`);
+    }
+    // a full dive held along the floor, on each drift's side: clips them
+    const ground = (r) => r.ev.filter((e) => e.type === 'flightScrape' && e.ground).length;
+    const held = flyFlight({
+      lap,
+      pilot: (g) => {
+        const fl = g.fl;
+        if (!fl || fl.phase !== 'wing') return {};
+        const x = g.s - fl.b0;
+        const d = D.find((q) => q.x + q.len > x - 5) || D[D.length - 1];
+        const tu = flightCorridor(x + g.speed * 0.35, fl.lap, {}).uc + d.side * 4;
+        return { steer: Math.max(-1, Math.min(1, (tu - g.u) * 0.35)), pitch: x > D[0].x - 150 && x < D[D.length - 1].x + 20 ? -1 : 0 };
+      },
+    });
+    assert.ok(ground(held) >= Math.min(3, D.length - 1), `lap ${lap}: ${ground(held)} ground scrapes holding a full dive`);
+    for (const [name, pilot] of [['HANDS_OFF', PILOTS.HANDS_OFF()], ['ACE', PILOTS.ACE()]]) {
+      const n = ground(flyFlight({ lap, pilot }));
+      assert.equal(n, 0, `lap ${lap} ${name}: ${n} ground scrapes`);
+    }
+  }
 });

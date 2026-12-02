@@ -29,7 +29,7 @@ import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
-import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, FLIGHT_SPIRE, FLIGHT_STREAM, FLIGHT_RACE, FLIGHT_CLOSE, FLIGHT_BALLOON, FLIGHT_WINDOW, FLIGHT_OVERHANG, FLIGHT_CAVE, FLIGHT_FEVER, flightCave, balloonU, streamDu, windowFunnel, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset, stepRush, FLIGHT_LANDING, landingTier, tierLine, tierTouch } from './flight.js';
+import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, FLIGHT_SPIRE, FLIGHT_STREAM, FLIGHT_RACE, FLIGHT_CLOSE, FLIGHT_BALLOON, FLIGHT_WINDOW, FLIGHT_OVERHANG, FLIGHT_CAVE, FLIGHT_FEVER, flightCave, balloonU, streamDu, windowFunnel, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset, stepRush, FLIGHT_LANDING, landingTier, tierLine, tierTouch, FLIGHT_DRIFT, flightDrift } from './flight.js';
 import { BIOME_DESIGN, LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
@@ -1528,6 +1528,28 @@ export class ApexGame {
     }
   }
 
+  /**
+   * The drifts (FLIGHT_DRIFT): snow ridges on the floor under the deep skim. The suit (its half
+   * height `clear`) flying into one is a ground scrape, every 0.4 s while it grinds, and it rides
+   * up over the crest.
+   */
+  _flightDrift(fl, local, lineN) {
+    const cor = flightCorridor(local, fl.lap, this._flCorD || (this._flCorD = { uc: 0, w: 0 }));
+    const dr = flightDrift(local, fl.lap, this.u - cor.uc);
+    fl.driftH = dr;
+    if (dr <= 0) return;
+    const floor = dr + FLIGHT_DRIFT.clear - lineN;
+    if (fl.off >= floor) return;
+    fl.off = floor;
+    if (fl.offV < 0) fl.offV = 0;
+    if (fl.scrapeCd <= 0) {
+      fl.scrapeCd = 0.4;
+      fl.scrapes = (fl.scrapes || 0) + 1;
+      this._flightScrape(fl);
+      this.emit('flightScrape', { side: 0, ground: true, s: this.s });
+    }
+  }
+
   /** SWOOP fever (lap 3): a perfect swoop is low at its bottom marker and through its ring. */
   _flightSwoop(fl, p, took) {
     const sw = (fl.sw ||= { cyc: -1, low: false, run: 0 });
@@ -1745,6 +1767,7 @@ export class ApexGame {
     stepOffset(fl, fl.phase === 'wing' ? pitch : 0, dt, lineN, upMax, fl.t < 0.5 ? 80 : FLIGHT_SIM.offsetVMax, fl.lo);
     fl.lo = Math.max(fl.lo, fl.off); // the entry floor only ever rises
     if (fl.phase === 'wing' && fl.lap >= 2) this._flightRock(fl, local, ds, lineN, dt);
+    if (fl.phase === 'wing') this._flightDrift(fl, local, lineN);
     this.h = line.h + fl.off * sec;
     this.vy = line.slope * this.speed + fl.offV * sec;
     // Momentum (speed over the authored pace): dropping toward the surface gains it, climbing
@@ -1792,7 +1815,7 @@ export class ApexGame {
     if ((fl.phase === 'wing' && dn <= FLIGHT_SIM.skimN && local > fl.joinS - fl.b0 - 40) || wallSkim) {
       fl.skimT += dt;
       stepFlow(fl.flow, 'skim', dt);
-      this._addBoost(FLIGHT_PAY.skimBoostPerSec * dt);
+      this._addBoost(FLIGHT_PAY.skimBoostPerSec * dt * (dn <= FLIGHT_DRIFT.deep ? FLIGHT_DRIFT.deepMul : 1)); // (the deep skim fills the boost faster)
       this.proximityActive = true;
       this.proximityT += dt;
       this.proximityHeat = Math.min(4, 1 + Math.floor(this.proximityT / 1.2));
