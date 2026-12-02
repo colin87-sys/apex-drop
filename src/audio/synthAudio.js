@@ -710,6 +710,14 @@ export class SynthAudio {
     this._tone(784, 1046, 0.2, 'sine', 0.24, 0.07);
   }
 
+  /** A fly-by: air tearing past something close (a spire, an arch, a drift's crest), a doppler
+   * whoosh falling in pitch; `k` 0..1 is how close (louder, brighter). */
+  playFlyby(k = 0.5) {
+    const c = Math.max(0, Math.min(1, k));
+    this._noise(0.32, 3200 + 1800 * c, 420, 'bandpass', 1.6, 0.16 + 0.22 * c, 0);
+    this._noise(0.18, 900, 260, 'lowpass', 1.0, 0.1 + 0.12 * c, 0.03);
+  }
+
   // Doppler air-whoosh + crisp bright uplifting synth ping!
   playOvertake() {
     this._noise(0.24, 2400, 320, 'bandpass', 2.2, 0.34, 0);

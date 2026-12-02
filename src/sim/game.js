@@ -1536,6 +1536,13 @@ export class ApexGame {
   _flightDrift(fl, local, lineN) {
     const cor = flightCorridor(local, fl.lap, this._flCorD || (this._flCorD = { uc: 0, w: 0 }));
     const dr = flightDrift(local, fl.lap, this.u - cor.uc);
+    // (skimming over a crest within 2 m: a fly-by, once per drift)
+    if ((fl.driftH || 0) > 0.8 && dr < fl.driftH && !fl.driftFly) { // (just past its crest)
+      const over = lineN + fl.off - fl.driftH - FLIGHT_DRIFT.clear;
+      if (over >= 0 && over < 2) this.emit('flyby', { kind: 'drift', k: 1 - over / 2 });
+      fl.driftFly = true;
+    }
+    if (dr <= 0) fl.driftFly = false;
     fl.driftH = dr;
     if (dr <= 0) return;
     const floor = dr + FLIGHT_DRIFT.clear - lineN;
@@ -2051,6 +2058,7 @@ export class ApexGame {
         // KISS: past the spire with the suit within FLIGHT_SPIRE.kiss m of it, not touching
         if (prevLocal - p.x < 0 && local - p.x >= 0) {
           const gap = Math.abs(this.u - p.u) - p.r - CANYON.wallClear; // (suit edge to rock)
+          if (gap >= 0 && gap < 7) this.emit('flyby', { kind: 'spire', k: 1 - gap / 7 });
           if (gap < 0) {
             got[i] = 2;
             fl.kissRun = 0;

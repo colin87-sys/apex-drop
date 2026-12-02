@@ -9,7 +9,8 @@ const out = path.resolve(arg('out', '/tmp/flight-ride'));
 const extra = arg('extra', '');
 const pilot = arg('pilot', 'none');
 const shelf = arg('shelf', '');
-const deep = arg('deep', ''); // --deep 1: hold the deep skim on the floor, lifting over the snow drifts // --shelf line|dive|climb: on lap 3, fly the overhang's side that way
+const deep = arg('deep', '');
+const fxdiag = arg('fxdiag', ''); // --fxdiag 1: also shoot each frame with the streaks, then the sparks, hidden // --deep 1: hold the deep skim on the floor, lifting over the snow drifts // --shelf line|dive|climb: on lap 3, fly the overhang's side that way
 const lap = Number(arg('lap', 0)); // --lap 1: the second lap's flight (world coordinates twice as far out)
 const tier = arg('tier', 'high');
 const sizes = String(arg('sizes', '844x390,390x844')).split(',').map((x) => x.split('x').map(Number));
@@ -98,6 +99,14 @@ try {
       });
       const file = path.join(out, `${a.replace('+', 'p')}-${w > h ? 'land' : 'port'}.png`);
       await page.screenshot({ path: file });
+      if (fxdiag) {
+        for (const k of ['streakGroup', 'sparkMesh', 'airLines']) {
+          await page.evaluate((k) => window.__apexDrop.particles[k].traverse((o) => o.layers.set(31)), k);
+          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+          await page.screenshot({ path: file.replace('.png', `-no-${k}.png`) });
+          await page.evaluate((k) => window.__apexDrop.particles[k].traverse((o) => o.layers.set(0)), k);
+        }
+      }
       meta.push({ at: a, size: `${w}x${h}`, ...st, local: st.s - ride.lip });
       console.log(file, JSON.stringify({ phase: st.phase, real: st.real && st.real.toFixed(0), pitch: st.pitch.toFixed(0), fov: st.fov.toFixed(0) }));
       await page.evaluate((d) => window.__apexDrop.setFixedDt(d), stepDt);

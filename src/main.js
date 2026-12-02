@@ -800,6 +800,11 @@ function handleEvents(events) {
           chaseCam.addShake(0.8);
         }
         break;
+      case 'flyby':
+        // air tearing past something close: the sound of speed (FEEL 4.2)
+        if (audio.playFlyby) audio.playFlyby(ev.k);
+        chaseCam.addShake(0.12 + 0.2 * (ev.k || 0));
+        break;
       case 'flightScrape':
         lastFlightHeat = 0;
         chaseCam.addShake(0.6);
@@ -1132,6 +1137,7 @@ window.__apexDrop = {
   game,
   flightCorridor, // debug: the flight canyon (tools/flight/ride.mjs --pilot canyon)
   flightDrift, flightLine, flightSec, // (and its floor: ride.mjs --deep)
+  particles, // (ride.mjs --fxdiag: which effect is which)
   controls,
   chaseCam,
   camera,
