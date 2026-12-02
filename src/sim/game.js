@@ -30,7 +30,7 @@ import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
 import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
-import { BIOME_DESIGN, LANDING_GRADES, gradeLanding } from './grammar.js';
+import { BIOME_DESIGN, LANDING_GRADES, PACING, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
 import {
@@ -1049,6 +1049,8 @@ export class ApexGame {
     }
 
     // Check if riding up a Kicker, Thermal Ramp, Rail, Pipe, or Chasm Launcher!
+    // (a pop held for a lip is dropped once the rider is off the ramp without launching)
+    if (!this.onKicker) this.bossPopHeld = false;
     this.onKicker = null;
     this.h = 0;
 
@@ -1113,11 +1115,15 @@ export class ApexGame {
           // lip, so even at top speed (under 1.2 m a tick) the launch is never skipped.
           // A boss tower kicker always launches from its lip (an early pop would fly you out
           // through the rest of the ramp): a pop on its upper half is held for the lip instead
-          if (feat.boss && t >= 0.45 && this.popBufferT > 0) this.bossPopHeld = true;
-          const earlyPerfectPop = !feat.boss && t >= 0.45 && this.popBufferT > 0;
-          if ((t >= 1 || earlyPerfectPop) && !feat.triggered) {
+          // Every kicker now does the same (plans/course-pacing 6.3): the ramps are long, so a pop in
+          // the last perfectLipWindow seconds of the ramp is held and paid as a PERFECT POP at the
+          // lip; an earlier press does nothing (the rider never leaves from the middle of a ramp)
+          if (feat.boss ? t >= 0.45 : this.s >= feat.s + feat.length - Math.max(PHYSICS.perfectLipWindow * this.speed, 8)) {
+            if (this.popBufferT > 0) this.bossPopHeld = true;
+          }
+          if (t >= 1 && !feat.triggered) {
             feat.triggered = true;
-            const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35 || (feat.boss && this.bossPopHeld);
+            const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35 || this.bossPopHeld;
             this.bossPopHeld = false;
             // leave from where the rider is on the ramp (the lip, or the ramp face for an early pop): no jump up
             this.h = t * t * feat.lipHeight;
@@ -1164,11 +1170,13 @@ export class ApexGame {
         const t = clamp((this.s - mk.s) / len, 0, 1);
         this.h = Math.max(this.h, t * t * lipH);
         this.onKicker = mk;
-        const earlyPop = t >= 0.45 && this.popBufferT > 0;
-        // launch at the lip (or earlier with a pop), from the ramp height the rider is at
-        if ((t >= 1 || earlyPop) && !mk.triggered) {
+        // a pop in the last perfectLipWindow seconds of the ramp is held for the lip (as on kickers)
+        if (this.popBufferT > 0 && this.s >= mk.s + len - Math.max(PHYSICS.perfectLipWindow * this.speed, 8)) this.bossPopHeld = true;
+        // launch at the lip, from the ramp height the rider is at
+        if (t >= 1 && !mk.triggered) {
           mk.triggered = true;
-          const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35;
+          const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35 || this.bossPopHeld;
+          this.bossPopHeld = false;
           const vy = launchVy * veh.kickerMul * (isPerfect ? 1.18 : 1.0);
           this.h = Math.max(this.h, t * t * lipH);
           this._launchAir(vy, isPerfect, 'BONUS ROLLER');
@@ -1275,26 +1283,28 @@ export class ApexGame {
     this.h = this._railHAt(feat, this.s);
     this.railGrindDist += ds;
 
-    // Grinding feeds Boost, APEX & continuous style points!
-    this._addBoost(0.24 * dt);
-    this._addApex(0.085 * dt);
+    // Grinding feeds Boost, APEX & continuous style points! (per second: the rails are long now)
+    this._addBoost(0.09 * dt);
+    this._addApex(0.032 * dt);
     this.comboPts += Math.round(ds * SCORING.railPerMeter * veh.railBonus * (this.balance === 2 ? apexPerkMul(this, 'rail') : 1));
     this.comboClock = PHYSICS.comboWindow;
-    this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 8 * dt);
+    this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 2.5 * dt);
 
     // Tap Grab/Trick while grinding -> GRIND SWITCH-UP! (v2: a pop this tick takes priority)
     if (input.grabPressed && !(this.handling === 2 && this.popBufferT > 0)) {
       this.railSwitchCount++;
       const names = GRIND_NAMES[this.vehicle] || GRIND_NAMES.board;
       this.railGrindName = names[this.railSwitchCount % names.length];
-      this._addComboPoints(SCORING.switchUp * veh.railBonus, `SWITCH ${this.railGrindName}`, 1, 'rail');
-      this._addBoost(0.08);
+      if (this.railSwitchCount <= SCORING.switchUpMax) {
+        this._addComboPoints(SCORING.switchUp * veh.railBonus, `SWITCH ${this.railGrindName}`, 1, 'rail');
+        this._addBoost(0.08);
+      }
       this.emit('railSwitch', { name: this.railGrindName, count: this.railSwitchCount });
     }
 
     // Pop off rail early with Jump -> crisp bonus air!
     if (this.popBufferT > 0) {
-      const nearEnd = this.s > feat.sEnd - 5;
+      const nearEnd = this.s > feat.sEnd - 0.15 * this.speed;
       this.activeRail = null;
       this._launchAir(veh.ollieVy * (nearEnd ? 1.35 : 1.15), nearEnd, 'RAIL POP', true);
       this.emit('railEnd', { popped: true });
@@ -1304,7 +1314,7 @@ export class ApexGame {
     // Exit smoothly at end of rail with a stylish little lift
     if (this.s >= feat.sEnd) {
       this.activeRail = null;
-      this._launchAir(7.8, false, 'RAIL EXIT', true);
+      this._launchAir(PACING.railExitVy, false, 'RAIL EXIT', true);
       this.emit('railEnd', { popped: false });
     }
   }

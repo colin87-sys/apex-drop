@@ -331,7 +331,7 @@ export const PHYSICS = {
   apexScoreMul: 2.0,
   popBuffer: 0.22, // forgiving jump input buffer
   coyoteTime: 0.14,
-  perfectLipWindow: 0.14, // jump near kicker/rail lip for PERFECT POP!
+  perfectLipWindow: 0.35, // s: a jump press this close to a kicker lip is held and paid as a PERFECT POP at the lip
   comboWindow: 4.2, // seconds to link next feature/trick
   maxMultiplier: 30,
   maxShields: 3,
@@ -393,8 +393,9 @@ export const SCORING = {
   grabPerSec: 600,
   grabBase: 280,
   tweakMul: 1.5,
-  railPerMeter: 55,
+  railPerMeter: 18, // plans/course-pacing 6.5: rails are about 4x longer, a median grind pays ~1.3x what it did
   switchUp: 400,
+  switchUpMax: 3, // paid switch-ups per rail (the longer rails have 4x the window)
   perfectPop: 550,
   perfectSwap: 1500,
   ringPass: 850,

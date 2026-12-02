@@ -15,7 +15,7 @@ import { PieceBuilder, Profile } from './profile.js';
 import { courseLayout } from './layout.js';
 import { FLIGHT_DESIGN, flightFor, flightLapIx } from './flight.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy, descentDeg } from './air.js';
-import { ACTS_PHASE1, BEAT_INTENSITY, BIOME_DESIGN, BOUNDARY_GRADE, JUMP_SIZES } from './grammar.js';
+import { ACTS_PHASE1, BEAT_INTENSITY, BIOME_DESIGN, BOUNDARY_GRADE, JUMP_SIZES, PACING } from './grammar.js';
 import {
   BOSS_FINALE_WINDUP_S, BOSS_GAPS, BOSS_KICKER, BOSS_LANDMARKS, bossLipHeight, BOSS_NAMES, BOSS_SIZES, BOSS_WINDUP_S,
   bossNumber, bossPerchExtra, bossTierNames, bossTierTargets, BOSS_RUN_S, isFinale,
@@ -23,7 +23,7 @@ import {
 
 export const LAP_LENGTH = TRACK.biomeLength * BIOMES.length;
 /** Opening act of a run (lap 0, first biome): a short calm, then straight into a fork. */
-const INTRO_ACT = [['Calm', 1.2], ['Fork', 2.4], ['Rhythm', 2.6], ['Calm', 4.2], ['Build', 4.5], ['Chain', 1.3]];
+const INTRO_ACT = [['Calm', 1.2], ['Fork', 3.0], ['Build', 9.7]];
 const BL = TRACK.biomeLength;
 const EDGE_BLEND = 30; // metres of grade blend at each biome boundary
 const DEG = Math.PI / 180;
@@ -342,41 +342,66 @@ function buildLap(seed, lap, boss = false, layout = courseLayout(boss), flight =
 // =====================================================================================
 export const LAND_TRANSITION = 26;
 
+/** Free arc from the lip at speed v: [x, h above the deck line, vy, t] per tick (lip-local). */
+function freeArc(lipH, vy0, v, floated, maxT = 6) {
+  const pts = [];
+  let x = 0;
+  let h = lipH;
+  let vy = vy0;
+  let t = 0;
+  while (t < maxT && h > -60) {
+    x += v * TICK;
+    t += TICK;
+    vy -= gravityAccel(vy, t, floated) * TICK;
+    h += vy * TICK;
+    pts.push([x, h, vy, t]);
+  }
+  return pts;
+}
+
+/** Launch vy (relative) whose free arc at speed v passes through (X, -drop). Fixed iterations. */
+function vyThrough(lipH, X, drop, v, floated) {
+  let lo = -6;
+  let hi = 48;
+  for (let i = 0; i < 40; i++) {
+    const m = (lo + hi) / 2;
+    const p = freeArc(lipH, m, v, floated).find((q) => q[0] >= X);
+    if (!p || p[1] > -drop) hi = m;
+    else lo = m;
+  }
+  return (lo + hi) / 2;
+}
+
 /**
  * Design one table jump in lip-local coordinates (x metres past the lip, y metres relative to the
- * approach line extended through the lip). Pure and deterministic.
+ * approach line extended through the lip) for a whole speed band (plans/course-pacing 6.3). Pure
+ * and deterministic. The design arc (band centre) touches down `airT` seconds past the lip,
+ * `drop` below the deck line; the knuckle sits where the flattest arc (band top) comes down to
+ * `clear` above the deck, so every in-band rider clears it; the landing runs `overrun` seconds
+ * at band top past the touchdown, so a rider well over the band still lands deep, not flat.
+ * `floated`: design with the air v2 apex float (the lower arc: a knuckle the floated arc clears
+ * is cleared under air v1 gravity too).
  */
-export function designJump(spec, gApproach, vc) {
+export function designJump(spec, gApproach, band, floated = true) {
   const gDeck = gApproach;
-  let x = 0;
-  let y = spec.lipH;
-  let vy = spec.pop;
-  let t = 0;
-  let Q = null;
-  let P = null;
-  const arc = [];
-  while (t < 4) {
-    x += vc * TICK;
-    t += TICK;
-    vy -= gravityAccel(vy, t) * TICK;
-    y += (vy + vc * gApproach) * TICK;
-    const h = y - gDeck * x;
-    if (!Q && vy < 0 && h <= spec.clear) Q = { x, y };
-    if (!P && vy < 0 && h <= -spec.drop) {
-      P = { x, y, t, vyW: vy + vc * gApproach };
-      break;
-    }
-    arc.push([x, h]);
-  }
-  const gLand = (P.y - Q.y) / (P.x - Q.x);
-  const eps = 0.25; // landing sits just under the arc
-  const b = Q.y - eps - gLand * Q.x;
-  const xk = b / (gDeck - gLand);
+  const vc = (band[0] + band[1]) / 2;
+  const vHi = band[1];
+  const X = spec.airT * vc;
+  const popC = vyThrough(spec.lipH, X, spec.drop, vc, floated);
+  const popHi = vyThrough(spec.lipH, X, spec.drop, vHi, floated);
+  const aHi = freeArc(spec.lipH, popHi, vHi, floated);
+  const aC = freeArc(spec.lipH, popC, vc, floated);
+  const Q = aHi.find((q) => q[2] < 0 && q[1] <= spec.clear);
+  const P = aC.find((q) => q[0] >= X);
+  // Landing line (relative to the deck line): 0.25 m under the knuckle point Q, to (X, -drop)
+  const relLand = (-spec.drop - (Q[1] - 0.25)) / (X - Q[0]);
+  const gLand = gDeck + relLand;
+  const xk = Q[0] - (Q[1] - 0.25) / relLand;
   const kT = Math.max(3, Math.min(8, xk * 0.15));
-  const zone = P.x - xk;
-  const sweet0 = P.x - 0.45 * zone;
-  const sweet1 = P.x + 0.35 * zone;
-  const landEnd = P.x + 0.6 * zone + 4;
+  const zone = X - xk;
+  const sweet0 = X - 0.45 * zone;
+  const sweet1 = X + 0.35 * zone;
+  const landEnd = X + Math.max(0.6 * zone + 4, spec.overrun * vHi);
   const ground = (s) => {
     if (s <= 0) return gApproach * s;
     const a = xk - kT / 2;
@@ -387,9 +412,10 @@ export function designJump(spec, gApproach, vc) {
     }
     return gDeck * a + ((gDeck + gLand) / 2) * kT + gLand * (s - xk - kT / 2);
   };
+  const arc = aC.filter((q) => q[0] <= X).map((q) => [q[0], q[1]]);
   return {
-    gDeck, gLand, xk, kT, deckEnd: xk - kT / 2, targetX: P.x, sweet0, sweet1, landEnd, ground, arc,
-    descent: descentDeg(P.vyW, vc), airTime: P.t,
+    gDeck, gLand, xk, kT, deckEnd: xk - kT / 2, targetX: X, sweet0, sweet1, landEnd, ground, arc,
+    descent: descentDeg(P[2] + vc * gApproach, vc), airTime: P[3], popC, popHi, vc,
   };
 }
 
@@ -420,6 +446,11 @@ class BiomeCtx {
 
   v() {
     return this.design.designSpeed;
+  }
+
+  /** Pace speed (plans/course-pacing 6.4): every feature length and gap is seconds x this. */
+  vp() {
+    return this.design.paceSpeed;
   }
 
   // ---------- profile helpers (always advance the cursor) ----------
@@ -498,6 +529,7 @@ class BiomeCtx {
   // ---------- act ----------
   realiseAct(template, variantIdx) {
     const v = this.v();
+    this.template = template;
     const bossLen = this.bossN ? this.bossFootprint() : 0;
     const len = this.len || BL;
     const total = len - 2 * EDGE_BLEND - bossLen;
@@ -542,7 +574,7 @@ class BiomeCtx {
       const run = BOSS_RUN_S * this.v();
       const r0 = this.cursor;
       this.hold(run, this.design.calmGradeOff * 0.3);
-      this.dressGaps(r0 + 4, this.cursor - 0.7 * this.v(), [0.22, 0.4]);
+      this.dressGaps(r0 + 4, this.cursor - 0.7 * this.v(), PACING.meterGap);
       this.segment('MeterRun', r0, this.cursor, null);
       const bs = this.cursor;
       this.pBoss(this.end);
@@ -562,16 +594,16 @@ class BiomeCtx {
    * rows, wallrides, rollers and side hits, never the same kind twice in a row. Nothing goes where a
    * jump or a kicker lands. It uses its own random stream, so the act itself is unchanged.
    */
-  dressGaps(s0, s1, gapK = [0.35, 0.6]) {
-    const v = this.v();
+  dressGaps(s0, s1, gapK = PACING.dressGap) {
+    const v = this.vp();
     const busy = [];
     const add = (a, b) => busy.push([a, b]);
     const o = this.out;
     for (const f of o.features) {
-      const after = f.type === 'kicker' ? 70 : f.type === 'rings' ? 24 : 14;
+      const after = f.type === 'kicker' ? 1.4 * v : f.type === 'rings' ? 24 : 14;
       add(f.s - 8, f.sEnd + after);
     }
-    for (const k of o.miniKickers) add(k.s - 6, k.s + (k.length || 9) + (k.roller ? 14 : k.hero ? 34 : 26));
+    for (const k of o.miniKickers) add(k.s - 6, k.s + (k.length || 9) + (k.roller ? 0.3 * v : 0.6 * v));
     for (const p of o.pads) add(p.s - 5, p.s + p.length + 5);
     for (const g of o.slalomGates) add(g.s - 10, g.s + 12);
     for (const j of o.jumps) add(j.rampS - 30, j.exitS + 8);
@@ -599,7 +631,7 @@ class BiomeCtx {
     let prevU = 0;
     try {
       for (const [a, b] of free) {
-        if (b - a < Math.max(40, 0.8 * v)) continue;
+        if (b - a < Math.max(2.4 * v, 120)) continue;
         let x = a + 6;
         let side = this.rng.sign();
         while (b - x > 20) {
@@ -625,13 +657,14 @@ class BiomeCtx {
   /** Metres a dressing item needs, including the ground its exit lands on. */
   dressLen(item, room) {
     const v = this.v();
+    const vp = this.vp();
     if (item === 'gates') return 1.1 * v + 8;
-    if (item === 'rail') return 26;
-    if (item === 'butter' || item === 'turbo') return 26;
-    if (item === 'side') return 40;
-    if (item === 'rollers') return room > 1.4 * v ? 0.9 * v + 22 : 0.46 * v + 22;
-    if (item === 'crate') return 40;
-    if (item === 'pipe') return 52;
+    if (item === 'rail') return this.stubMin() + 12;
+    if (item === 'butter' || item === 'turbo') return PACING.pad * vp + 4;
+    if (item === 'side') return (PACING.sideHit + 0.2) * vp + 22;
+    if (item === 'rollers') return (room > 1.9 * vp ? 3 * PACING.roller + 1.4 : 2 * PACING.roller + 0.7) * vp + 14;
+    if (item === 'crate') return 13 + 2 * PACING.crateGap[1] * vp + 6;
+    if (item === 'pipe') return PACING.pipe[1] * vp + 6;
     return 30;
   }
 
@@ -646,12 +679,13 @@ class BiomeCtx {
       return v + 8;
     }
     if (item === 'rail') {
-      const f = this.railPiece(x, u, { maxLen: Math.min(room - 12, 30), ...tag });
-      return f.length + 12;
+      const f = this.railPiece(x, u, { maxLen: room - 12, noLong: true, ...tag });
+      return f ? f.length + 12 : 12;
     }
     if (item === 'butter' || item === 'turbo') {
-      this.out.pads.push({ id: this.id_(), kind: item, s: x, u, length: 22, width: item === 'turbo' ? 7.5 : 7.2, triggered: false, butterAwarded: false, intensity: item === 'turbo' ? 0.2 : 0.15, ...tag });
-      return 26;
+      const len = Math.round(PACING.pad * this.vp());
+      this.out.pads.push({ id: this.id_(), kind: item, s: x, u, length: len, width: item === 'turbo' ? 7.5 : 7.2, triggered: false, butterAwarded: false, intensity: item === 'turbo' ? 0.2 : 0.15, ...tag });
+      return len + 4;
     }
     if (item === 'pipe') {
       const f = this.feature('pipe', x, u <= 0 ? -8 : 8, { intensity: BEAT_INTENSITY.jib, ...tag });
@@ -664,7 +698,7 @@ class BiomeCtx {
       return f.length + 6;
     }
     const n0 = this.out.miniKickers.length;
-    const used = this.flowHit(item, x, u, room) + (item === 'side' ? 22 : 14);
+    const used = this.flowHit(item, x, u, room) + 14;
     for (let i = n0; i < this.out.miniKickers.length; i++) Object.assign(this.out.miniKickers[i], tag);
     return used;
   }
@@ -788,10 +822,11 @@ class BiomeCtx {
   /** Minimum length a phrase needs from its start (0 = it always fits its target). */
   minNeed(phrase) {
     const v = this.v();
-    if (phrase === 'Build') return 1.8 * v + this.jumpLength(JUMP_SIZES.M) + 0.3 * v;
+    const vp = this.vp();
+    if (phrase === 'Build') return 1.8 * vp + this.jumpLength(JUMP_SIZES.M) + 0.3 * vp;
     if (phrase === 'Chain') return 42 + this.jumpLength(JUMP_SIZES.S) + 5;
     if (phrase === 'Choice') return 44 + this.jumpLength(JUMP_SIZES.M) + 5;
-    if (phrase === 'Park') return 44 + this.jumpLength(JUMP_SIZES.M) + 0.5 * v + this.jumpLength(JUMP_SIZES.L) + 5;
+    if (phrase === 'Park') return 44 + this.jumpLength(JUMP_SIZES.M) + PACING.jumpRunIn[0] * vp + this.jumpLength(JUMP_SIZES.L) + 5;
     if (phrase === 'Bowl') return 30 + 90 + Math.max(100, 1.6 * v) + LAND_TRANSITION + 4;
     return 0;
   }
@@ -811,28 +846,32 @@ class BiomeCtx {
   pCalm(target) {
     const s = this.cursor;
     const len = target - s;
-    const v = this.v();
+    const vp = this.vp();
     this.hold(len, this.design.calmGradeOff);
     this.out.lulls.push({ id: this.id_(), s: s + 6, sEnd: target - 4 });
     const kit = FLOW_KIT[this.id] || FLOW_KIT.alpine;
-    let x = s + 0.8 * v;
+    // The arrival calm is the breather between sets (plans/course-pacing 5.3): at most two
+    // optional low hits, the first a second in, then PACING.flowGap apart
+    let x = s + 1.0 * vp;
     let side = this.rng.sign();
     let prevU = 0;
     let prevEnd = s + 10;
     let last = null;
-    while (x < target - 0.45 * v) {
+    let hits = 0;
+    while (hits < 2 && x < target - 0.6 * vp) {
       // Swing to the other side, but never further than an easy carve covers in the gap
-      const reach = 9 * Math.max(0.3, (x - prevEnd) / v);
+      const reach = 9 * Math.max(0.3, (x - prevEnd) / vp);
       const u = Math.max(prevU - reach, Math.min(prevU + reach, side * this.rng.range(4, 7.5)));
       // Carve shards lead from the last hit's exit to this apex, so the line reads ahead
       this.flowLink(prevEnd, prevU, x - 4, u);
       const choices = kit.filter((k) => k !== last);
       const item = this.rng.pick(choices);
       last = item;
-      const used = this.flowHit(item, x, u, target - x - 0.3 * v);
+      const used = this.flowHit(item, x, u, target - x - 0.3 * vp);
+      hits++;
       prevEnd = x + used + 4;
       prevU = u;
-      x += used + this.rng.range(0.6, 1.0) * v;
+      x += used + this.rng.range(PACING.flowGap[0], PACING.flowGap[1]) * vp;
       side = -side;
     }
     if (len > 90) {
@@ -856,31 +895,35 @@ class BiomeCtx {
   /** One optional low hit on a flow line. Returns the metres it occupies. */
   flowHit(item, x, u, room) {
     const v = this.v();
+    const vp = this.vp();
     const low = { noHazard: true, intensity: BEAT_INTENSITY.flow };
     if (item === 'rollers') {
       // 2-3 pump rollers on uneven spacing (never a resonant even beat)
-      const n = room > 1.4 * v ? 3 : 2;
+      const len = Math.round(PACING.roller * vp);
+      const n = room > 1.9 * vp ? 3 : 2;
       let at = x;
       for (let i = 0; i < n; i++) {
-        const lip = this.rng.range(0.8, 1.2);
-        this.miniKicker(at, u, { ...low, intensity: BEAT_INTENSITY.flow * 0.5, lipHeight: lip, launchVy: 6.5 + lip * 1.5, length: 7, width: 7, roller: true, rollerLead: i === 0 });
-        if (i < n - 1) at += this.rng.range(0.3, 0.46) * v;
+        const lip = this.rng.range(0.7, 1.0);
+        this.miniKicker(at, u, { ...low, intensity: BEAT_INTENSITY.flow * 0.5, lipHeight: lip, launchVy: 4 + lip, length: len, width: 7, roller: true, rollerLead: i === 0 });
+        if (i < n - 1) at += len + this.rng.range(0.5, 0.7) * vp;
       }
-      return at - x + 8;
+      return at - x + len;
     }
     if (item === 'side') {
       // Side hit: a small lip off the edge of the line, angled back toward it
       const su = Math.max(-9, Math.min(9, u + Math.sign(u || 1) * 2.5));
-      this.miniKicker(x, su, { ...low, lipHeight: 1.6, launchVy: 10.5, length: 8, width: 5.6, sideHit: true });
-      return 18;
+      const len = Math.round(PACING.sideHit * vp);
+      this.miniKicker(x, su, { ...low, lipHeight: 1.6, launchVy: 9, length: len, width: 5.6, sideHit: true });
+      return len + 0.2 * vp;
     }
-    if (item === 'box' && room > 30) {
-      const end = this.jibLine(x, u, x + Math.min(room, 34), { maxPieces: 1 });
+    if (item === 'box' && room > this.stubMin() + 4) {
+      const end = this.jibLine(x, u, x + room, { maxPieces: 1, noLong: true, first: { maxLen: PACING.rail.box[1] * vp } });
       return end - x;
     }
     if (item === 'butter' || item === 'box') {
-      this.out.pads.push({ id: this.id_(), kind: 'butter', s: x, u, length: 22, width: 7.2, triggered: false, butterAwarded: false, intensity: 0.15 });
-      return 22;
+      const len = Math.round(PACING.pad * vp);
+      this.out.pads.push({ id: this.id_(), kind: 'butter', s: x, u, length: len, width: 7.2, triggered: false, butterAwarded: false, intensity: 0.15 });
+      return len;
     }
     if (item === 'crate') {
       // A short crate row to smash through
@@ -898,12 +941,12 @@ class BiomeCtx {
   /** Rest: short flat regroup (Joyride's berms "to regroup"). */
   pRest(target) {
     const s = this.cursor;
-    const v = this.v();
+    const v = this.vp();
     this.hold(target - s, this.design.calmGradeOff * 1.2);
     // Even a short regroup gets one easy thing on the line: a roller pair or a side hit
-    if (target - s > 0.9 * v) {
+    if (target - s > 1.4 * v) {
       const u = this.rng.sign() * this.rng.range(3, 6);
-      const x = s + Math.min(0.4 * v, (target - s) * 0.3);
+      const x = s + Math.min(0.5 * v, (target - s) * 0.3);
       this.flowLink(s + 4, 0, x - 4, u);
       this.flowHit(this.rng.pick(['rollers', 'side']), x, u, target - x - 6);
     } else if (target - s > 50) this.carveLine(s + 10, this.rng.sign());
@@ -914,23 +957,25 @@ class BiomeCtx {
     const s = this.cursor;
     const len = target - s;
     const v = this.v();
+    const vp = this.vp();
     const spacing = this.rng.range(0.7, 0.95) * v;
     const lead = 10;
     const n = Math.max(3, Math.min(5, Math.floor((len - lead - 20) / spacing)));
     this.hold(len, 0);
     const side = this.rng.sign();
     if (this.id === 'alpine') {
-      // Jib line on a bench: rails and boxes of mixed length and shape on one line, linked by
-      // air transfers (0.2-0.35 s gaps) and short ride-ons, stepping a little side to side
-      this.jibLine(s + lead, side * this.rng.pick([0, 3.5, 6.5]), target - 24, { maxPieces: 5 });
+      // Jib line on a bench: 2-3 rails and boxes of mixed length and shape on one line, linked
+      // by a ride-on gap or one air transfer, stepping a little side to side
+      this.jibLine(s + lead, side * this.rng.pick([0, 3.5, 6.5]), target - 0.4 * vp, { maxPieces: PACING.jibMax.rhythm });
     } else if (this.id === 'canyon') {
-      // Whoops: tight dirt roller train (bike pump terrain). Spacing varies roller to roller:
-      // evenly spaced rollers set up a resonance that bucks riders (FIS ski cross guidelines)
+      // Whoops: 3 dirt rollers (bike pump terrain). Spacing varies roller to roller: evenly
+      // spaced rollers set up a resonance that bucks riders (FIS ski cross guidelines)
       let x = s + lead;
-      for (let i = 0; i < n + 1; i++) {
+      const wl = Math.round(PACING.whoop * vp);
+      for (let i = 0; i < 3 && x + wl < target - 10; i++) {
         const lip = this.rng.range(1.2, 1.8);
-        this.miniKicker(x, 0, { lipHeight: lip, launchVy: 8 + lip * 1.2, length: 8, width: 7.5, intensity: 0.3, noHazard: true });
-        x += spacing * this.rng.range(0.62, 0.98);
+        this.miniKicker(x, 0, { lipHeight: lip, launchVy: 7 + lip, length: wl, width: 7.5, intensity: 0.3, noHazard: true });
+        x += this.rng.range(0.9, 1.2) * vp;
       }
     } else {
       // Sunset: tower slalom gates
@@ -962,7 +1007,7 @@ class BiomeCtx {
           x += smash.length + this.rng.range(0.4, 0.6) * v;
         } else {
           this.miniKicker(x, pu, { intensity: BEAT_INTENSITY.pop, noHazard: true });
-          x += this.rng.range(0.7, 0.9) * v;
+          x += this.rng.range(1.3, 1.7) * this.vp();
         }
       }
       i++;
@@ -971,23 +1016,27 @@ class BiomeCtx {
 
   /** Build: windup (grade steepens, speed check) into an L or XL jump with a designed landing. */
   pBuild(target) {
-    const v = this.v();
+    const vp = this.vp();
+    const chainRoom = PACING.setGap[1] * vp + this.stubMin();
     let size = this.id === 'canyon' ? (this.rng.chance(0.6) ? 'XL' : 'L') : this.rng.chance(0.7) ? 'XL' : 'L';
     // Step the size down until the windup and the jump fit what is left of the biome
-    while (size !== 'M' && !this.fits(1.8 * v + this.jumpLength(JUMP_SIZES[size]) + 0.3 * v)) size = size === 'XL' ? 'L' : 'M';
+    while (size !== 'M' && !this.fits(1.8 * vp + this.jumpLength(JUMP_SIZES[size]) + 0.3 * vp)) size = size === 'XL' ? 'L' : 'M';
     const spec = JUMP_SIZES[size];
-    // Leave the landing room for its chain (about 1.6 s), and keep the windup short and purposeful
-    const needAfter = this.jumpLength(spec) + 1.6 * v;
-    const room = this.end - this.cursor - this.jumpLength(spec) - 1.6 * v;
-    const windup = Math.max(1.8 * v, Math.min(2.6 * v, room, target - this.cursor - needAfter));
+    // Leave the landing room for its chain, and keep the windup short and purposeful (1.8-2.2 s)
+    const needAfter = this.jumpLength(spec) + chainRoom;
+    const room = this.end - this.cursor - needAfter;
+    const windup = Math.max(1.8 * vp, Math.min(2.2 * vp, room, target - this.cursor - needAfter));
     const ws = this.cursor;
     // The windup steepens past the biome's jump grade (gate: >= 0.04 over the windup)
     const gApproach = this.design.approach - 0.05;
-    const u = this.lineU();
+    // Tables on one side (the pro line), the safe line on the other (plans/course-pacing 5.2)
+    const side = this.lastLineU ? Math.sign(this.lastLineU) : this.rng.sign();
+    const u = side * 6;
+    this.lastLineU = u;
     this.approach(gApproach, windup, windup * 0.4);
     if (this.id !== 'alpine') {
       // Turbo pad at the top of the windup: commit to the speed the big jump wants
-      this.out.pads.push({ id: this.id_(), kind: 'turbo', s: ws + 8, u, length: 22, width: 7.5, triggered: false, butterAwarded: false, intensity: 0.2 });
+      this.out.pads.push({ id: this.id_(), kind: 'turbo', s: ws + 8, u, length: Math.round(PACING.pad * vp), width: 7.5, triggered: false, butterAwarded: false, intensity: 0.2 });
     }
     const jump = this.jump(spec, size, u, gApproach, { hero: size === 'XL' });
     // Aim line: shards converge on the kicker over the last part of the windup
@@ -996,31 +1045,40 @@ class BiomeCtx {
     this.segment('windup', ws, ws + windup, BEAT_INTENSITY.windup, { rise: [0.15, 0.38] });
     this.anchor(`build${size}`, 'heroJump', jump.lipS, u, jump.landEnd - jump.rampS, 0);
     this.afterLanding(jump, target, true);
+    this.sideLane(ws, [jump], -side * 8.5);
   }
 
-  /** Chain: a hit, then a jib or pop placed on the landing's exit line 0.8-1.5 s after touchdown. */
+  /** Chain: a hit, then a jib or pop placed on the landing's exit line 1.2-1.7 s after touchdown. */
   pChain(target) {
-    let size = this.rng.chance(0.55) ? 'M' : 'L';
+    // With a Build in the act the Chain is the small table of the set (S or M); alone it is an L
+    const withBuild = (this.template || []).some(([p]) => p === 'Build');
+    let size = withBuild ? (this.rng.chance(0.5) ? 'M' : 'S') : 'L';
     while (size !== 'S' && !this.fits(42 + this.jumpLength(JUMP_SIZES[size]) + 5)) size = size === 'L' ? 'M' : 'S';
     const spec = JUMP_SIZES[size];
     const lead = Math.max(42, Math.min(50, this.end - this.cursor - this.jumpLength(spec) - 5, (target - this.cursor) - this.jumpLength(spec) - 60));
+    const st = this.cursor;
     this.approach(this.design.approach, lead);
-    const u = this.lineU();
+    const side = this.lastLineU ? Math.sign(this.lastLineU) : this.rng.sign();
+    const u = side * 6;
+    this.lastLineU = u;
     const jump = this.jump(spec, size, u, this.design.approach, {});
     this.afterLanding(jump, target, true);
+    this.sideLane(st, [jump], -side * 8.5);
   }
 
   /** Line: rising S -> M -> L progression (Trek: tables before gaps). */
   pLine(target) {
     // The run-in between hits stays on the jump grade, so the landing transition blends straight
     // into the next approach: 1.2-2.0 s from touchdown to the next lip.
-    const sizes = ['S', 'M', 'L'];
+    const span = (sz) => this.jumpLength(JUMP_SIZES[sz]) - LAND_TRANSITION;
+    const room = Math.min(target, this.end) - this.cursor;
+    const sizes = room > 44 + span('S') + span('M') + span('L') + 2 * PACING.jumpRunIn[1] * this.vp() + 60 ? ['S', 'M', 'L'] : ['M', 'L'];
     const u = this.lineU();
     let first = true;
     let last = null;
     for (let i = 0; i < sizes.length; i++) {
       const spec = JUMP_SIZES[sizes[i]];
-      const runInLen = first ? 44 : this.rng.range(0.45, 0.7) * this.v();
+      const runInLen = first ? 44 : this.rng.range(PACING.jumpRunIn[0], PACING.jumpRunIn[1]) * this.vp();
       if (target - this.cursor < runInLen + this.jumpLength(spec) - LAND_TRANSITION + 10) break;
       const runIn = this.cursor;
       if (first) this.approach(this.design.approach, runInLen);
@@ -1054,11 +1112,12 @@ class BiomeCtx {
     const st = this.cursor;
     const room = Math.min(target, this.end) - this.cursor;
     const span = (sz) => this.jumpLength(JUMP_SIZES[sz]) - LAND_TRANSITION;
-    const sizes = room > 44 + span('S') + span('M') + span('L') + 1.4 * v + 60 ? ['S', 'M', 'L'] : ['M', 'L'];
+    const vp = this.vp();
+    const sizes = room > 44 + span('S') + span('M') + span('L') + 2 * PACING.jumpRunIn[1] * vp + PACING.setGap[1] * vp + this.stubMin() ? ['S', 'M', 'L'] : ['M', 'L'];
     const jumps = [];
     for (let i = 0; i < sizes.length; i++) {
       const spec = JUMP_SIZES[sizes[i]];
-      const runInLen = i === 0 ? 44 : this.rng.range(0.5, 0.7) * v;
+      const runInLen = i === 0 ? 44 : this.rng.range(PACING.jumpRunIn[0], PACING.jumpRunIn[1]) * vp;
       if (this.end - this.cursor < runInLen + this.jumpLength(spec) + 10) break;
       const runIn = this.cursor;
       if (i === 0) this.approach(this.design.approach, runInLen);
@@ -1086,6 +1145,7 @@ class BiomeCtx {
    * canyon.
    */
   sideLane(st, jumps, jibU) {
+    const vp = this.vp();
     const windows = [];
     let ws = st + 10;
     for (const j of jumps) {
@@ -1094,17 +1154,22 @@ class BiomeCtx {
     }
     windows.push([ws, Math.min(this.end - 10, Math.max(ws + 30, this.cursor - 6))]);
     for (const [a, b] of windows) {
-      if (b - a < 14) continue;
+      if (b - a < this.stubMin() + 8) continue;
       if (this.id === 'canyon') {
         const pick = this.rng.pick(['smash', 'pipe', 'rollers']);
-        if (pick === 'smash' && b - a > 28) {
-          const n = Math.max(3, Math.min(5, Math.floor((b - a - 13) / 9) + 1));
-          this.out.features.push(this.feature('smash', a, jibU, { intensity: 0.45, count: n, alt: 'park' }));
-        } else if (pick === 'pipe' && b - a > 47) {
-          this.out.features.push(this.feature('pipe', a, jibU, { intensity: BEAT_INTENSITY.jib, alt: 'park' }));
-        } else this.flowHit('rollers', a, jibU, b - a);
+        const pipe = pick === 'pipe' && b - a > 1.5 * vp ? this.feature('pipe', a, jibU, { intensity: BEAT_INTENSITY.jib, alt: 'park' }) : null;
+        if (pick === 'smash' && b - a > 1.3 * vp) {
+          const count = Math.max(3, Math.min(5, Math.floor((b - a - 13) / (PACING.crateGap[1] * vp)) + 1));
+          this.out.features.push(this.feature('smash', a, jibU, { intensity: 0.45, count, alt: 'park' }));
+        } else if (pipe && pipe.sEnd <= b) {
+          this.out.features.push(pipe);
+        } else {
+          const n0 = this.out.miniKickers.length;
+          this.flowHit('rollers', a, jibU, b - a);
+          for (let i = n0; i < this.out.miniKickers.length; i++) this.out.miniKickers[i].alt = 'park';
+        }
       } else {
-        this.jibLine(a, jibU, b, { maxPieces: 2, alt: 'park', side: Math.sign(jibU) });
+        this.jibLine(a, jibU, b, { maxPieces: PACING.jibMax.sideWindow, alt: 'park', side: Math.sign(jibU) });
       }
     }
   }
@@ -1171,10 +1236,11 @@ class BiomeCtx {
     const s = this.cursor;
     this.hold(target - s, 0.02);
     const fs = s + 20;
-    if (target - fs > 60) {
-      this.tripleFork(fs, this.rng.chance(0.4));
+    const vp = this.vp();
+    if (target - fs > 2.2 * vp) {
+      const fork = this.tripleFork(fs, this.rng.chance(0.4));
       // Release out of the fork: a short carve through two gates if there is room
-      const after = fs + 68 + 0.6 * this.v();
+      const after = fork.sEnd + 1.2 * vp;
       if (target - after > 70) this.slalom(after, this.rng.sign(), 2, 0.6 * this.v());
     }
   }
@@ -1188,7 +1254,8 @@ class BiomeCtx {
     const v = this.v();
     const span = (sz) => this.jumpLength(JUMP_SIZES[sz]) - LAND_TRANSITION;
     const room = Math.min(target, this.end) - this.cursor;
-    const need3 = 44 + span('L') + 0.55 * v + span('L') + 70 + span('XL') + 1.2 * v;
+    const vp = this.vp();
+    const need3 = 44 + span('L') + PACING.jumpRunIn[1] * vp + span('L') + 1.0 * vp + span('XL') + LAND_TRANSITION + PACING.setGap[1] * vp + this.stubMin();
     const sizes = room >= need3 ? ['L', 'L', 'XL'] : ['L', 'XL'];
     const u = 0;
     const st = this.cursor;
@@ -1197,7 +1264,7 @@ class BiomeCtx {
     for (let i = 0; i < sizes.length; i++) {
       const spec = JUMP_SIZES[sizes[i]];
       const xl = sizes[i] === 'XL';
-      const lead = i === 0 ? 44 : xl ? 70 : this.rng.range(0.45, 0.65) * v;
+      const lead = i === 0 ? 44 : xl ? 1.0 * vp : this.rng.range(PACING.jumpRunIn[0], PACING.jumpRunIn[1]) * vp;
       if (this.end - this.cursor < lead + this.jumpLength(spec) + 10) break;
       const ws = this.cursor;
       if (i === 0) this.approach(this.design.approach, lead);
@@ -1324,9 +1391,10 @@ class BiomeCtx {
     const R0 = s0 + S.ridge[0] + D.edgeBlend;
     this.carveLine(R0 + 10, 1, 0, 5);
     this.out.features.push(this.feature('smash', R0 + 62, -6.5, { intensity: 0.4, count: 3 }));
-    this.jibLine(R0 + 70, 6.5, R0 + 110, { maxPieces: 1 });
-    this.out.pads.push({ id: this.id_(), kind: 'butter', s: R0 + 125, u: 0, length: 22, width: 7.2, triggered: false, butterAwarded: false, intensity: 0.15 });
-    this.miniKicker(R0 + 165, -5, { noHazard: true, intensity: 0.3, lipHeight: 1.6, launchVy: 10.5, length: 8, width: 5.6, sideHit: true });
+    // (plans/course-pacing 6.7: the longer rail needs a wider window; the 200 m ridge has no room
+    // left for the butter pad, so it goes and the side hit follows the rail)
+    this.jibLine(R0 + 70, 6.5, R0 + 140, { maxPieces: 1, noLong: true });
+    this.miniKicker(R0 + 160, -5, { noHazard: true, intensity: 0.3, lipHeight: 1.6, launchVy: 9, length: Math.min(30, Math.round(PACING.sideHit * this.vp())), width: 5.6, sideHit: true });
   }
 
   // ---------- modules ----------
@@ -1342,51 +1410,65 @@ class BiomeCtx {
     return u;
   }
 
-  /** Rough planning length of a jump (ramp + table + landing + transition) at the design speed. */
+  /** Ramp length of a table kicker (plans/course-pacing 6.1): rampT seconds at the band centre. */
+  rampLen(spec) {
+    const band = this.design.band;
+    return spec.rampT * ((band[0] + band[1]) / 2) * PACING.rampScale;
+  }
+
+  /** Planning length of a jump (ramp + table + landing + transition). */
   jumpLength(spec) {
-    const d = designJump(spec, this.design.approach, this.v());
-    return spec.rampLen + d.landEnd + LAND_TRANSITION;
+    const d = designJump(spec, this.design.approach, this.design.band);
+    return this.rampLen(spec) + d.landEnd + LAND_TRANSITION;
   }
 
   /**
-   * Designed table jump (PLAN 6.3): the kicker prop sits on a fixed-grade approach; the deck runs
-   * at the approach grade to the knuckle, where the design arc (pop vy at the band's centre speed)
-   * comes back down to `clear` metres above it; the landing slope is the chord of the arc from the
-   * knuckle to the touchdown point `drop` metres below the deck, so a rider anywhere in the speed
-   * band, given the speed-solved launch, touches down on the landing nearly parallel to it.
+   * Designed table jump (plans/course-pacing 6.3): the kicker prop sits on a fixed-grade approach;
+   * the deck runs at the approach grade to the knuckle; the landing is designed for the biome's
+   * whole speed band (designJump), so a rider anywhere in it, given the speed-solved launch,
+   * touches down in the sweet zone under either air gravity, and a faster one lands deep.
    */
   jump(spec, size, u, gApproach, opts = {}) {
     const band = this.design.band;
     const vc = (band[0] + band[1]) / 2;
+    const rampLen = this.rampLen(spec);
     const rampS = this.cursor;
-    const lipS = rampS + spec.rampLen;
-    const d = designJump(spec, gApproach, vc);
+    const lipS = rampS + rampLen;
+    const d = designJump(spec, gApproach, band);
     const gfn = d.ground;
     // The jump's own speed band: the speeds (within the biome band) at which the speed-solved
-    // launch, which has to clear the knuckle, actually touches down in the sweet zone
+    // launch touches down in the sweet zone, under air v1 gravity and the air v2 float both
+    const sweetAt = (v) => {
+      let vys = [];
+      for (const fl of [false, true]) {
+        const vy = solveLaunchVy(gfn, 0, spec.lipH, gApproach, v, d.targetX, -6, 48, fl);
+        const x = flyToTouchdown(gfn, 0, spec.lipH, vy, gApproach, v, 5, fl).s;
+        if (x < d.sweet0 || x > d.sweet1) return null;
+        vys.push(vy);
+      }
+      return vys;
+    };
     let okLo = null;
     let okHi = null;
-    let vyLo = spec.pop;
-    let vyHi = spec.pop;
+    let vyLo = d.popC;
+    let vyHi = d.popC;
     for (let v = Math.round(vc); v >= band[0]; v--) {
-      const vy = solveLaunchVy(gfn, 0, spec.lipH, gApproach, v, d.targetX);
-      const x = flyToTouchdown(gfn, 0, spec.lipH, vy, gApproach, v).s;
-      if (x < d.sweet0 || x > d.sweet1) break;
+      const vys = sweetAt(v);
+      if (!vys) break;
       okLo = v;
-      vyLo = vy;
+      vyLo = Math.max(...vys);
     }
     for (let v = Math.round(vc); v <= band[1]; v++) {
-      const vy = solveLaunchVy(gfn, 0, spec.lipH, gApproach, v, d.targetX);
-      const x = flyToTouchdown(gfn, 0, spec.lipH, vy, gApproach, v).s;
-      if (x < d.sweet0 || x > d.sweet1) break;
+      const vys = sweetAt(v);
+      if (!vys) break;
       okHi = v;
-      vyHi = vy;
+      vyHi = Math.min(...vys);
     }
     // (one m/s of margin at the top leaves room for the board's slightly deeper pop)
     const jBand = okLo !== null && okHi !== null ? [okLo, Math.max(okLo, okHi - 1)] : [Math.round(vc) - 2, Math.round(vc) + 2];
 
     // Pieces: kicker on the approach grade, deck, rounded knuckle, landing, transition
-    this.holdFixed(spec.rampLen, gApproach);
+    this.holdFixed(rampLen, gApproach);
     this.holdFixed(d.deckEnd, d.gDeck);
     this.ramp(d.kT, G(d.gDeck), G(d.gLand));
     this.holdFixed(d.landEnd - d.deckEnd - d.kT, d.gLand);
@@ -1397,15 +1479,15 @@ class BiomeCtx {
       id, size, u, rampS, lipS, knuckleS: lipS + d.xk, landS: lipS + d.xk + d.kT * 0.5,
       sweet0: lipS + d.sweet0, sweet1: lipS + d.sweet1, targetS: lipS + d.targetX,
       landEnd: lipS + d.landEnd, exitS: lipS + d.landEnd + LAND_TRANSITION,
-      band: jBand, biomeBand: band.slice(), vyRange: [Math.min(vyLo, vyHi), Math.max(vyLo, vyHi)], vyDesign: spec.pop,
-      landingDeg: Math.atan(-d.gLand) / DEG, descentDeg: d.descent, airTime: d.airTime,
+      band: jBand, biomeBand: band.slice(), vyRange: [Math.min(vyLo, vyHi), Math.max(vyLo, vyHi)], vyDesign: d.popC,
+      landingDeg: Math.atan(-d.gLand) / DEG, descentDeg: d.descent, airTime: spec.airT, rampLen,
       approachGrade: gApproach, lipH: spec.lipH, biomeId: this.id,
     };
     this.out.jumps.push(rec);
     // The kicker prop the renderers draw and the sim launches from
     const feat = this.feature('kicker', rampS, u, {
-      length: spec.rampLen, sEnd: lipS, width: spec.width, lipHeight: spec.lipH,
-      launchVy: spec.pop, hero: !!opts.hero, jump: rec, intensity: spec.intensity, beat: spec.beat, size,
+      length: rampLen, sEnd: lipS, width: spec.width, lipHeight: spec.lipH,
+      launchVy: d.popC, hero: !!opts.hero, jump: rec, intensity: spec.intensity, beat: spec.beat, size,
     });
     this.out.features.push(feat);
     // Shards along the design arc reward a clean line
@@ -1421,109 +1503,139 @@ class BiomeCtx {
 
   /** After a landing: the chained feature on the landing's exit line, then fill to target. */
   afterLanding(jump, target, chain) {
-    const v = this.v();
-    // The chained piece sits on the landing's exit line 0.45-0.65 s after a sweet-spot touchdown,
-    // close enough to ride straight onto without re-setting (Burton/park lines: land, then the
-    // next feature as soon as you're settled), and never on the landing slope itself
-    const chainS = Math.max(jump.landEnd + 8, jump.targetS + this.rng.range(0.45, 0.65) * v);
+    const vp = this.vp();
+    // The chained piece sits on the landing's exit line PACING.setGap after a sweet-spot
+    // touchdown (time to land, settle and look at it), never on the landing slope itself
+    const chainS = Math.max(jump.landEnd + 8, jump.targetS + this.rng.range(PACING.setGap[0], PACING.setGap[1]) * PACING.gapScale * vp);
     // A chain may run past the phrase's time budget (the next phrase starts where it ends),
     // but never past the biome: the landing always gets its follow-up when there is room
-    const until = Math.min(this.end - 14, Math.max(target - 20, chainS + 1.5 * v));
-    if (chain && chainS + 26 < until) {
+    const until = Math.min(this.end - 14, Math.max(target - 20, chainS + PACING.rail.straight[1] * vp));
+    if (chain && chainS + this.stubMin() < until) {
       // flat bench under the chained features (laid once the chain's end is known)
       let end = chainS;
       if (this.id === 'alpine' || (this.id === 'sunset' && this.rng.chance(0.5))) {
-        end = this.jibLine(chainS, jump.u, until, { maxPieces: this.id === 'alpine' ? 3 : 2, chained: true, first: { maxLen: 30 } });
+        end = this.jibLine(chainS, jump.u, until, { maxPieces: PACING.jibMax.chain, chained: true });
       } else if (this.id === 'canyon') {
-        if (this.rng.chance(0.5)) {
+        if (this.rng.chance(0.5) && chainS + PACING.pipe[1] * vp < until) {
           const pipe = this.feature('pipe', chainS, jump.u <= 0 ? -9 : 9, { intensity: BEAT_INTENSITY.jib, chained: true });
           this.out.features.push(pipe);
           end = pipe.sEnd;
         } else {
-          const smash = this.feature('smash', chainS, jump.u, { intensity: 0.5, chained: true });
+          const smash = this.feature('smash', chainS, jump.u, { intensity: 0.5, chained: true, count: chainS + 1.4 * vp < until ? undefined : 3 });
           this.out.features.push(smash);
           end = smash.sEnd;
           // a dirt hip right off the crate line keeps the combo going
-          const hipS = end + this.rng.range(0.35, 0.5) * v;
-          if (hipS + 9 < until) {
-            this.miniKicker(hipS, jump.u, { lipHeight: 1.8, launchVy: 12.5, length: 9, width: 6.5, intensity: BEAT_INTENSITY.pop, noHazard: true, chained: true });
-            end = hipS + 9;
+          const hipS = end + this.rng.range(0.9, 1.2) * vp;
+          const hl = Math.round(PACING.pop * vp);
+          if (hipS + hl < until) {
+            this.miniKicker(hipS, jump.u, { lipHeight: 1.8, launchVy: 10.5, length: hl, width: 6.5, intensity: BEAT_INTENSITY.pop, noHazard: true, chained: true });
+            end = hipS + hl;
           }
         }
-      } else {
+      } else if (chainS + PACING.pipe[1] * vp < until) {
         const pipe = this.feature('pipe', chainS, jump.u <= 0 ? -8 : 8, { intensity: BEAT_INTENSITY.jib, chained: true });
         this.out.features.push(pipe);
         end = pipe.sEnd;
+      } else {
+        end = this.jibLine(chainS, jump.u, until, { maxPieces: PACING.jibMax.chain, chained: true });
       }
       this.hold(Math.max(0, Math.min(this.end, Math.max(target, end + 12)) - this.cursor), 0.06);
-      this.segment('chain', chainS - 4, end + 4, BEAT_INTENSITY.jib);
+      if (end > chainS) this.segment('chain', chainS - 4, end + 4, BEAT_INTENSITY.jib);
     } else if (this.cursor < target) {
       this.hold(target - this.cursor, 0.04);
     }
   }
 
+  /** Shortest rail piece the course builds (the stub), in metres. */
+  stubMin() {
+    return PACING.rail.stub[0] * this.vp() * PACING.railScale;
+  }
+
   /**
-   * Rail or box with a shape and length picked for the biome (park variety: short boxes,
-   * long flat bars, C-arcs, S-rails, down-flat-downs, rainbows).
+   * Rail or box with a shape and length picked for the biome (park variety: boxes, long flat
+   * bars, C-arcs, S-rails, down-flat-downs, rainbows). Lengths are grind seconds at the biome's
+   * pace speed (PACING.rail); about one piece in four is a long rail (straight, kink or arc) when
+   * the room allows, and a piece whose shape does not fit the room becomes a stub. Returns null
+   * when even a stub does not fit (callers skip the piece).
    */
   railPiece(s, u, extra = {}) {
     const r = this.rng;
+    const k = this.vp() * PACING.railScale;
+    const R = PACING.rail;
+    const room = extra.maxLen || Infinity;
     const shapes = this.id === 'alpine'
       ? ['straight', 'straight', 'arc', 'arc', 's', 'dfd', 'rainbow', 'kink']
       : ['straight', 'arc', 'arc', 'dfd', 'rainbow'];
-    const LENS = { straight: [12, 44], kink: [22, 36], arc: [18, 34], s: [26, 40], dfd: [24, 36], rainbow: [14, 22] };
     let shape = extra.shape || r.pick(shapes);
-    // A shape whose shortest build doesn't fit the room becomes a short straight bar or box
-    if (extra.maxLen && LENS[shape][0] > extra.maxLen) shape = 'straight';
-    const lens = LENS[shape];
-    let length = Math.round(r.range(lens[0], Math.min(lens[1], extra.maxLen || 99)));
-    length = Math.max(lens[0], length);
-    const box = shape === 'straight' && r.chance(0.45);
+    let box = shape === 'straight' && r.chance(0.45);
+    let kind = box ? 'box' : shape;
+    // About one piece in four is a long rail, when the line allows one and it fits
+    if (!extra.shape && !extra.noLong && r.chance(PACING.longRailChance) && R.long[0] * k <= room) {
+      kind = 'long';
+      box = false;
+      shape = this.id === 'alpine' ? r.pick(['straight', 'kink', 'arc']) : r.pick(['straight', 'arc']);
+    }
+    // A shape whose shortest build doesn't fit the room becomes a stub (a short straight bar)
+    if (R[kind][0] * k > room) {
+      if (R.stub[0] * k > room) return null;
+      kind = 'stub';
+      shape = 'straight';
+    }
+    const lens = R[kind];
+    const length = Math.round(Math.min(room, r.range(lens[0], lens[1]) * k));
     const piece = {
-      shape, length, sEnd: s + length, box,
+      shape, length, sEnd: s + length, box, railKind: kind,
       height: box ? r.range(0.7, 0.9) : shape === 'rainbow' ? 0.9 : r.range(1.0, 1.3),
       width: box ? 4.4 : 3.8,
-      curve: shape === 'arc' ? r.sign() * r.range(2.5, 4.5) : shape === 's' ? r.sign() * r.range(1.8, 2.8) : 0,
-      rise: shape === 'rainbow' ? r.range(0.9, 1.4) : 0,
-      kinkU: shape === 'kink' ? r.range(-1.3, 1.3) : 0,
+      // shape amplitudes grow with the longer pieces (plans/course-pacing 4.3), S stays inside its catch width
+      curve: shape === 'arc' ? r.sign() * r.range(3.5, 5.5) : shape === 's' ? r.sign() * r.range(1.8, 2.8) : 0,
+      rise: shape === 'rainbow' ? r.range(1.6, 2.4) : 0,
+      kinkU: shape === 'kink' ? r.range(-2, 2) : 0,
       intensity: BEAT_INTENSITY.jib,
     };
-    const { maxLen, ...rest } = extra;
+    const { maxLen, noLong, ...rest } = extra;
     const feat = this.feature('rail', s, u, { ...piece, ...rest });
     this.out.features.push(feat);
     return feat;
   }
 
   /**
-   * Jib line: pieces on one line, each linked to the next by an air transfer (10-18 m gap, the
-   * rail-exit hop lands on it) or a short ride-on (0.45-0.6 s), with small side steps the
-   * transfer magnet covers. Returns the s where the line ends.
+   * Jib line: pieces on one line (PACING.jibMax), linked by a ride-on gap (PACING.setGap) or at
+   * most one air transfer per line (PACING.railTransfer: the rail-exit hop lands on the next
+   * piece), with small side steps the transfer magnet covers. At most one long rail per line.
+   * Returns the s where the line ends.
    */
   jibLine(s, u, until, opts = {}) {
-    const v = this.v();
+    const vp = this.vp();
     const r = this.rng;
     let x = s;
     let lineU = u;
     let n = 0;
-    const max = opts.maxPieces || 4;
+    let hops = 0;
+    let longs = 0;
+    const max = opts.maxPieces || 2;
     while (n < max) {
       const room = until - x;
-      if (room < 14) break;
+      if (room < this.stubMin()) break;
       const first = n === 0 ? opts.first || {} : {};
       const feat = this.railPiece(x, lineU, {
-        maxLen: Math.min(first.maxLen || 99, room - 2), line: true, lineStart: n === 0, ...(opts.chained ? { chained: true } : {}),
-        ...(opts.alt ? { alt: opts.alt } : {}),
+        maxLen: Math.min(first.maxLen || Infinity, room - 2), line: true, lineStart: n === 0, ...(opts.chained ? { chained: true } : {}),
+        ...(opts.alt ? { alt: opts.alt } : {}), ...(longs || opts.noLong ? { noLong: true } : {}),
       });
+      if (!feat) break;
       n++;
+      if (feat.railKind === 'long') longs++;
       x = feat.sEnd;
+      if (n >= max) break;
       const endU = railU(feat, 1);
-      // next piece: transfer (hop across) or ride-on, stepping up to 3 m sideways
-      const transfer = r.chance(0.55);
-      const gap = transfer ? r.range(10, 18) : r.range(0.45, 0.6) * v;
+      // next piece: one transfer (hop across) per line, otherwise a ride-on gap
+      const transfer = hops === 0 && r.chance(0.5);
+      if (transfer) hops++;
+      const gap = (transfer ? r.range(PACING.railTransfer[0], PACING.railTransfer[1]) : r.range(PACING.setGap[0], PACING.setGap[1]) * PACING.gapScale) * vp;
       lineU = Math.max(-11, Math.min(11, endU + (transfer ? r.range(-3, 3) : r.range(-1.5, 1.5))));
       // A side lane keeps to its side of the run (|u| 7.5-11)
       if (opts.side) lineU = opts.side * Math.max(7.5, Math.min(11, Math.abs(lineU) * Math.sign(lineU * opts.side || 1)));
-      if (x + gap + 14 > until) break;
+      if (x + gap + this.stubMin() > until) break;
       x += gap;
     }
     return x;
@@ -1536,24 +1648,28 @@ class BiomeCtx {
       id: this.id_(), type, label: meta.label, short: meta.short, tag: meta.tag, color: meta.color,
       optimal: meta.optimal, laneIdx, s, u, biomeId: this.id, triggered: false,
     };
+    const vp = this.vp();
     if (type === 'rail') {
-      const length = extra.length || 36;
+      const length = extra.length || Math.round(PACING.forkRail * vp * PACING.railScale);
       return { ...base, length, sEnd: s + length, width: 3.6, height: 1.55, kinkU: this.rng.range(-1.3, 1.3), ...extra };
     }
     if (type === 'kicker') {
-      return { ...base, length: 17, sEnd: s + 17, width: 5.8, lipHeight: 4.0, launchVy: 19.5, hero: false, ...extra };
+      const length = Math.round(PACING.forkRamp * vp * PACING.rampScale);
+      return { ...base, length, sEnd: s + length, width: 5.8, lipHeight: 3.6, launchVy: 15, hero: false, ...extra };
     }
     if (type === 'rings') {
+      // Thermal ramp: rings over the arc 0.45 / 0.8 / 1.15 s past the lip
+      const length = Math.round(0.7 * vp * PACING.rampScale);
       const rings = [];
       for (let i = 0; i < 3; i++) {
-        rings.push({ id: this.id_(), s: s + 24 + i * 20, u: u + (i === 1 ? (laneIdx === 0 ? 1.5 : laneIdx === 2 ? -1.5 : 0) : 0), h: 9.2 + (i === 1 ? 1.8 : 0), radius: 4.3, collected: false });
+        rings.push({ id: this.id_(), s: s + length + [0.45, 0.8, 1.15][i] * vp, u: u + (i === 1 ? (laneIdx === 0 ? 1.5 : laneIdx === 2 ? -1.5 : 0) : 0), h: 7.2 + (i === 1 ? 1.4 : 0), radius: 4.3, collected: false });
       }
-      return { ...base, length: 13, sEnd: s + 68, width: 5.4, lipHeight: 2.8, launchVy: 18.8, rings, ...extra };
+      return { ...base, length, sEnd: s + length + Math.round(1.3 * vp), width: 5.4, lipHeight: 2.8, launchVy: 15, rings, ...extra };
     }
     if (type === 'smash') {
       const crates = [];
-      const n = extra.fork ? 4 : extra.count || this.rng.int(3, 6);
-      const gap = this.rng.range(7, 9);
+      const n = extra.fork ? 4 : extra.count || this.rng.int(4, 5);
+      const gap = this.rng.range(PACING.crateGap[0], PACING.crateGap[1]) * vp;
       for (let i = 0; i < n; i++) {
         crates.push({ id: this.id_(), s: s + 7 + i * gap, u: u + (i % 2 === 0 ? -0.4 : 0.4), smashed: false, isRepairShard: i === n - 1 });
       }
@@ -1561,7 +1677,7 @@ class BiomeCtx {
       return { ...base, length, sEnd: s + length, width: 5.2, crates, ...extra };
     }
     // pipe (star quarter wall / wallride)
-    const pipeLen = extra.fork ? 34 : Math.round(this.rng.range(24, 46));
+    const pipeLen = Math.round((extra.fork ? PACING.forkPipe : this.rng.range(PACING.pipe[0], PACING.pipe[1])) * vp);
     const stars = [];
     for (let i = 0; i < 3; i++) {
       stars.push({ id: this.id_(), s: s + pipeLen * (0.24 + i * 0.29), u: u + (laneIdx === 0 ? -1.2 : laneIdx === 2 ? 1.2 : 0), h: 3.1 + (i === 1 ? 0.7 : 0), collected: false });
@@ -1581,34 +1697,39 @@ class BiomeCtx {
       [order[i], order[j]] = [order[j], order[i]];
     }
     const lanes = [null, null, null];
-    let maxEnd = s + 36;
+    let maxEnd = s + PACING.forkRail * this.vp();
     for (let idx = 0; idx < 3; idx++) {
       const laneIdx = order[idx];
       const type = types[idx];
       const u = TRACK.laneX[laneIdx];
-      const extra = type === 'kicker' ? { length: 17, sEnd: s + 17, width: hero ? 6.4 : 5.8, lipHeight: hero ? 4.6 : 4.0, launchVy: hero ? 21.5 : 19.5, hero } : {};
+      const kLen = Math.round((hero ? PACING.forkHeroRamp : PACING.forkRamp) * this.vp() * PACING.rampScale);
+      const extra = type === 'kicker' ? { length: kLen, sEnd: s + kLen, width: hero ? 6.4 : 5.8, lipHeight: hero ? 4.8 : 3.6, launchVy: hero ? 17 : 15, hero } : {};
       const feat = this.feature(type, s, u, { ...extra, laneIdx, fork: true, intensity: 0.8 });
       if (type === 'rail') feat.kinkU = laneIdx === 0 ? 1.2 : laneIdx === 2 ? -1.2 : feat.kinkU;
       lanes[laneIdx] = feat;
       this.out.features.push(feat);
       if (feat.sEnd > maxEnd) maxEnd = feat.sEnd;
     }
-    this.out.forks.push({ id: this.id_(), index: forkIndex, s, sEnd: maxEnd, biomeId: this.id, hero: !!hero, lanes, entered: false });
+    const fork = { id: this.id_(), index: forkIndex, s, sEnd: maxEnd, biomeId: this.id, hero: !!hero, lanes, entered: false };
+    this.out.forks.push(fork);
     this.segment('fork', s, maxEnd, 0.6);
     this.anchor('fork', 'fork', s, 0, maxEnd - s);
+    return fork;
   }
 
   miniKicker(s, u, extra = {}) {
     const hero = !!extra.hero;
+    const vp = this.vp();
     const mk = {
-      id: this.id_(), s, u, width: hero ? 7.0 : 5.4, length: hero ? 11.0 : 9.5, lipHeight: hero ? 2.8 : 2.1,
-      launchVy: hero ? 17.0 : 14.8, hero, triggered: false, ...extra,
+      id: this.id_(), s, u, width: hero ? 7.0 : 5.4, length: Math.round(PACING.pop * vp * PACING.rampScale), lipHeight: hero ? 2.8 : 1.8,
+      launchVy: hero ? 12.5 : 10.5, hero, triggered: false, ...extra,
     };
     delete mk.noHazard;
     this.out.miniKickers.push(mk);
-    const arc = hero ? [3.2, 4.4, 3.0] : [2.5, 3.4, 2.3];
+    // shards over the hop, 0.2 / 0.3 / 0.4 s past the lip
+    const arc = hero ? [3.2, 4.4, 3.0] : [2.5, 3.0, 2.3];
     for (let i = 0; i < 3; i++) {
-      this.out.pickups.push({ id: this.id_(), kind: 'shard', s: s + (hero ? 13 : 11) + i * 5.2, u, h: arc[i] * Math.min(1, mk.launchVy / 14.8), collected: false });
+      this.out.pickups.push({ id: this.id_(), kind: 'shard', s: s + mk.length + (0.2 + i * 0.1) * vp, u, h: arc[i] * Math.min(1, mk.launchVy / 10.5), collected: false });
     }
     if (!extra.noHazard) {
       let hu = this.rng.range(-11.5, 11.5);

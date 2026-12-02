@@ -29,8 +29,8 @@ export function railH(feat, t) {
   const shape = feat.shape || 'kink';
   if (shape === 'rainbow') return h + Math.sin(t * Math.PI) * (feat.rise || 1.2);
   if (shape === 'dfd') {
-    // two 0.45 m steps down: entry deck, flat, exit (each step a short smooth ramp)
-    const step = 0.45;
+    // two 0.8 m steps down: entry deck, flat, exit (each step a short smooth ramp; plans/course-pacing 4.3)
+    const step = 0.8;
     return h + step * (1 - smooth(clamp01((t - 0.22) / 0.1))) + step * (1 - smooth(clamp01((t - 0.7) / 0.1)));
   }
   return h;

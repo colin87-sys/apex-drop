@@ -1,32 +1,61 @@
 // APEX DROP — course grammar data (plans/course-redesign, sections 4 to 6; mirrors grammar.json).
 
-export const COURSE_VERSION = 2;
+export const COURSE_VERSION = 3;
 
-/** Biome design data, indexed like BIOMES. Drops sum to 0.26 x lap length so laps stay seamless. */
+/**
+ * Biome design data, indexed like BIOMES. Drops sum to 0.26 x lap length so laps stay seamless.
+ * designSpeed: the act scale, boss and flight layouts (do not move). paceSpeed: the speed riders
+ * really ride the biome at (plans/course-pacing 6.1); every feature length and gap is seconds x
+ * paceSpeed. band: lip speeds every designed jump lands in the sweet zone for (p10 to p90 of the
+ * real lip speeds on the live and the balance v2 flags).
+ */
 export const BIOME_DESIGN = {
-  alpine: { designSpeed: 49, band: [42, 56], drop: -205.0, home: 'board', calmGradeOff: 0.07, approach: -0.24 },
-  canyon: { designSpeed: 63, band: [56, 70], drop: -252.0, home: 'bike', calmGradeOff: 0.03, approach: -0.3 },
-  chasm: { designSpeed: 66, band: [55, 85], drop: -184.8, home: 'wing', calmGradeOff: 0.05, approach: -0.3 },
-  sunset: { designSpeed: 67, band: [60, 74], drop: -268.8, home: 'ski', calmGradeOff: 0.02, approach: -0.3 },
+  alpine: { designSpeed: 49, paceSpeed: 56, band: [46, 66], drop: -205.0, home: 'board', calmGradeOff: 0.07, approach: -0.24 },
+  canyon: { designSpeed: 63, paceSpeed: 70, band: [60, 80], drop: -252.0, home: 'bike', calmGradeOff: 0.03, approach: -0.3 },
+  chasm: { designSpeed: 66, paceSpeed: 66, band: [55, 85], drop: -184.8, home: 'wing', calmGradeOff: 0.05, approach: -0.3 },
+  sunset: { designSpeed: 67, paceSpeed: 73, band: [62, 84], drop: -268.8, home: 'ski', calmGradeOff: 0.02, approach: -0.3 },
+};
+
+/**
+ * Course pacing (plans/course-pacing/PLAN.md section 6.1): the one place to tune how long a rider
+ * spends on and between features. All values are seconds at the biome's paceSpeed.
+ */
+export const PACING = {
+  railScale: 1, rampScale: 1, gapScale: 1,
+  rail: { // [min s, max s] of grind per piece
+    box: [1.3, 1.7], straight: [1.6, 2.0], arc: [1.6, 2.1], kink: [1.6, 2.0],
+    s: [1.8, 2.2], dfd: [1.8, 2.2], rainbow: [1.2, 1.5], long: [2.6, 3.2], stub: [0.8, 1.2],
+  },
+  longRailChance: 0.25, stubMaxShare: 0.125,
+  forkRail: 1.6, pipe: [1.2, 1.7], forkPipe: 1.3, pad: 0.9, crateGap: [0.28, 0.35],
+  setGap: [1.2, 1.7], // touchdown or rail end -> next lip / rail in a set
+  railTransfer: [0.35, 0.5], // hop from rail to rail (at most one per jib line)
+  jumpRunIn: [0.6, 0.9], // after the landing transition, to the next ramp
+  breather: [3.0, 3.5], // arrival calm
+  flowGap: [1.4, 1.9], // calm hits
+  dressGap: [1.2, 1.7], meterGap: [0.9, 1.3], // boss build dressing
+  roller: 0.25, sideHit: 0.45, whoop: 0.35, pop: 0.45,
+  forkRamp: 0.8, forkHeroRamp: 0.95,
+  railExitVy: 6.0,
+  jibMax: { rhythm: 3, chain: 1, sideWindow: 1 },
 };
 
 /** Fixed grade at every biome boundary (the old mean mountain grade). */
 export const BOUNDARY_GRADE = -0.26;
 
 /**
- * Jump sizes. rampLen and lipH describe the kicker prop; K is the deck/plateau from lip to
- * knuckle; landLen is the landing slope length; landDeg is a first guess that the planner
- * refines so the landing matches the design trajectory (PLAN 6.3). plateauGrade is absolute.
+ * Table jump sizes (plans/course-pacing 6.1): rampT is the time on the kicker at the biome's
+ * band centre (ramp length = rampT x band centre x PACING.rampScale), airT the design air at
+ * the band centre, lipH the kicker lip, clear the knuckle clearance of the flattest (band top)
+ * arc, drop how far below the deck line the design arc touches down, overrun the landing past
+ * the touchdown in seconds at band top (so a rider 8 m/s over the band still lands deep).
+ * The deck, landing angle and sweet spot follow from these (planner designJump).
  */
-// Table-style jumps designed from the sim's own flight model (planner.jump):
-// pop = relative launch vy at the biome design speed, clear = knuckle clearance (m above the
-// deck where the design arc crosses the knuckle), drop = how far below the deck the design arc
-// touches down. The deck length, landing angle and sweet spot all follow from these.
 export const JUMP_SIZES = {
-  S: { rampLen: 9.5, lipH: 1.9, width: 6.0, pop: 7, clear: 0.8, drop: 1.5, intensity: 0.5, beat: 'pop' },
-  M: { rampLen: 12, lipH: 2.6, width: 6.4, pop: 10, clear: 0.8, drop: 3.0, intensity: 0.65, beat: 'hit-M' },
-  L: { rampLen: 14, lipH: 3.4, width: 6.8, pop: 13, clear: 0.8, drop: 5.5, intensity: 0.82, beat: 'hit-L' },
-  XL: { rampLen: 17, lipH: 4.4, width: 7.4, pop: 16, clear: 0.8, drop: 9.0, intensity: 0.98, beat: 'hit-XL' },
+  S: { rampT: 0.6, airT: 0.9, lipH: 3.0, clear: 0.6, drop: 1.5, overrun: 0.4, width: 6.0, intensity: 0.5, beat: 'pop' },
+  M: { rampT: 0.8, airT: 1.3, lipH: 4.5, clear: 0.7, drop: 3.5, overrun: 0.55, width: 6.4, intensity: 0.65, beat: 'hit-M' },
+  L: { rampT: 0.95, airT: 1.6, lipH: 6.0, clear: 0.8, drop: 6.0, overrun: 0.7, width: 6.8, intensity: 0.82, beat: 'hit-L' },
+  XL: { rampT: 1.1, airT: 2.0, lipH: 8.0, clear: 0.8, drop: 10.0, overrun: 0.9, width: 7.4, intensity: 0.98, beat: 'hit-XL' },
 };
 
 /**
@@ -34,27 +63,26 @@ export const JUMP_SIZES = {
  * Variants rotate between laps so the same biome never repeats its template back to back.
  */
 export const ACTS_PHASE1 = {
-  // Every act opens on an arrival calm (the breath after the zone gate: about 4 s in the long
-  // alpine biome, 3 s in the faster 12 s canyon and sunset biomes), builds, and ends on a hit or
-  // a chain so it never merges into the next biome's arrival calm.
+  // Every act opens on an arrival calm (the breather between sets), then one set of the longer,
+  // slower features (plans/course-pacing 6.4, Phase A: lap length unchanged, so a fast biome
+  // holds 2 big features). Seconds are at the biome's pace speed.
   alpine: [
-    [['Calm', 4.2], ['Rhythm', 3.5], ['Build', 5], ['Chain', 3.2]],
-    [['Calm', 4.2], ['Park', 8.5], ['Chain', 3.2]],
-    [['Calm', 4.2], ['Fork', 2.4], ['Bowl', 2.6], ['Build', 5], ['Chain', 1.7]],
+    [['Calm', 2.4], ['Rhythm', 5.2], ['Build', 6.3]],
+    [['Calm', 2.4], ['Park', 11.5]],
+    [['Calm', 2.0], ['Fork', 3.0], ['Build', 8.9]],
   ],
   canyon: [
-    [['Calm', 3.1], ['Bowl', 2.6], ['Build', 4.4], ['Chain', 2.3]],
-    [['Calm', 3.1], ['Rhythm', 1.6], ['Park', 5.6], ['Chain', 2.1]],
-    [['Calm', 3.1], ['Fork', 2.2], ['Swing', 2], ['Build', 5.1]],
+    [['Calm', 1.8], ['Build', 9.3]],
+    [['Calm', 1.8], ['Chain', 9.3]],
+    [['Calm', 1.6], ['Fork', 3.0], ['Bowl', 6.5]],
   ],
   chasm: [[['Rift', 12.7]]],
   sunset: [
-    [['Calm', 3.1], ['Bowl', 2.4], ['Build', 4.4], ['Chain', 1.8]],
-    [['Calm', 3.1], ['Rhythm', 1.6], ['Stadium', 7]],
-    [['Calm', 3.1], ['Fork', 2.2], ['Swing', 1.8], ['Build', 4.6]],
+    [['Calm', 1.6], ['Build', 9.1]],
+    [['Calm', 1.6], ['Stadium', 9.1]],
+    [['Calm', 1.6], ['Fork', 2.9], ['Bowl', 6.2]],
   ],
 };
-
 
 /** Intensity weights for the pacing analyzer and the course timeline. */
 export const BEAT_INTENSITY = {

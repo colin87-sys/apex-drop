@@ -54,7 +54,8 @@ export const KICKS = {
 // happens per A-line jump, scaled by consistency. Fitted to the scripted racer on the
 // redesigned course: about 15% flat, a few short, almost no sweet spots.
 const LANDING = { flat: LANDING_GRADES.flat.speedMul, short: LANDING_GRADES.short.speedMul };
-const LANDING_ODDS = { flat: 0.3, short: 0.1, sweet: 0.08 };
+// plans/course-pacing 6.6: the band-wide landings work, so far fewer flat landings than before
+const LANDING_ODDS = { flat: 0.15, short: 0.1, sweet: 0.08 };
 
 // What a bot meets along each zone, with the mistake profile of each feature.
 // sketchy: speed x0.84 (player's sketchy landing); wipe: 0.85 s wipeout; miss: no gain.
@@ -81,7 +82,7 @@ const OBSTACLE_WIPE = 0.04;
 
 /** Tuning that the race harness calibrates (tools/bots/race-sim.mjs). */
 export const BOT_TUNING = {
-  featureSpacing: [80, 140], // metres between feature encounters
+  featureSpacing: [170, 290], // metres between feature encounters (plans/course-pacing 6.6: about half the features per metre)
   incomeScale: 0.93, // multiplies feature gauge income (fitted so nitroIQ 1 ~ the racer profile's uptime)
   // Start grid: [min, max] metres ahead of the start gate per tier
   grid: {
