@@ -31,7 +31,7 @@ import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, 
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
-import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, PAGODA, bossKick, bossPagoda, bossPerch, bossPerchDeck, bossPerchFloat, lowerTier, pagodaSolids, pickTier, solidHit, solidTop, solveBossLaunch, tierAtX, tierBelow } from './boss.js';
+import { BOSS_BANDS, BOSS_BOOST_T, BOSS_OPTS, BOSS_REWARDS, PAGODA, bossKick, bossPagoda, bossPerch, bossPerchDeck, bossPerchFloat, lowerTier, pagodaSolids, pickTier, solidHit, solidTop, solveBossLaunch, tierAtX, tierBelow } from './boss.js';
 import {
   AIR_V2,
   airGravity,
@@ -2023,12 +2023,12 @@ export class ApexGame {
       // is eased into the lane between them, one who came down wide stays outside them
       const lane = PAGODA.tipU - 2;
       const out = PAGODA.tipU + 2.5;
-      if (air.roofIn === undefined) air.roofIn = Math.abs(this.u) < PAGODA.tipU;
+      if (air.roofIn === undefined) air.roofIn = !BOSS_OPTS.pagodaAim && Math.abs(this.u) < PAGODA.tipU;
       const au = Math.abs(this.u);
       const sg = this.u < 0 ? -1 : 1;
       this.vu = 0; // riding the roof, not steering through the air
       if (air.roofIn && au > lane) this.u = sg * Math.max(lane, au - 60 * dt);
-      else if (!air.roofIn && au < out) this.u = sg * Math.min(out, au + 60 * dt);
+      else if (!air.roofIn && !BOSS_OPTS.pagodaAim && au < out) this.u = sg * Math.min(out, au + 60 * dt);
       this.h = topAt(Math.max(d.x0, x)) - t.deckY(this.s, this.u);
       this.vy = 0;
       return;
@@ -2059,13 +2059,17 @@ export class ApexGame {
       if (air.roof === undefined) air.roof = bossPagoda(b, t);
       air.solids = pagodaSolids(air.roof);
     }
-    if (!air.solids.length || (air.roofed && !air.roofDone) || air.perched) return;
+    if (!air.solids.length || air.perched) return;
+    // riding the roof: only the aiming game's centre mast stands in the way
+    const riding = air.roofed && !air.roofDone;
+    if (riding && !BOSS_OPTS.pagodaAim) return;
     const x = this.s - b.lipS;
     const y = t.deckY(this.s, this.u) + this.h;
     const prev = air.glancePrev;
     air.glancePrev = { x, u: this.u, y };
     const inside = solidHit;
     for (const o of air.solids) {
+      if (riding && o.part !== 'mast') continue;
       if (!inside(o, x, this.u, y)) continue;
       if (!o.hit) {
         const wasInside = prev && inside(o, prev.x, prev.u, prev.y);

@@ -143,10 +143,19 @@ export function bossTierY(b, t, tier) {
  * by a gold bar, so PRO rides the roof between them. The ground floor is an open gate `open` m either side of the line, so a short flight
  * rides through underneath. Widths and depths are in metres.
  */
+/**
+ * Boss switches. pagodaAim (?aim=1, off by default): TORII RUN's aiming game as coin described it
+ * ("legend goes for the centre, pro moves left or right, rookie flies to the sides"): a solid heart
+ * pillar stands on the line in the open storey and the spire is one solid mast on the line, so only
+ * LEGEND passes the centre; ROOKIE and PRO must steer round them or glance off (PAGODA.aim).
+ */
+export const BOSS_OPTS = { pagodaAim: false };
+
 export const PAGODA = {
   n: 4, x: 62, clear: 3.5, head: 4.5, roofUnder: 1.5, tipX: 66, tipAt: 68, tipUnder: 1, tipU: 5, open: 17,
   lowRoof: { half: 30, depth: 16, thick: 3 }, topRoof: { half: 25, depth: 18 }, pillar: { u0: 17, u1: 25, depth: 16 }, post: 2.5,
   roofDeck: { points: 1500, label: 'PAGODA ROOF!', catch: 3, pop: 1.5 },
+  aim: { heart: 2.5, mast: 1.8 }, // radii of the heart pillar and the single spire mast (BOSS_OPTS.pagodaAim)
 };
 
 /**
@@ -183,6 +192,7 @@ export function bossPagoda(b, t) {
 export function pagodaSolids(pg) {
   if (!pg) return [];
   const P = PAGODA;
+  const aim = BOSS_OPTS.pagodaAim;
   const out = [];
   const box = (part, kind, xc, hx, u0, u1, y0, y1, taper = 1) => out.push({ part, kind, x0: xc - hx, x1: xc + hx, u0, u1, y0, y1, taper });
   // the roofs slope in to the top (render/boss/japan.js makeGatePagoda: frustums of 0.78 and 0.18)
@@ -196,9 +206,15 @@ export function pagodaSolids(pg) {
       const pw = (P.pillar.u1 - P.pillar.u0) * 0.28;
       box('pillar', 'post', pg.x + sz * P.pillar.depth * 0.32, pw, pc - pw, pc + pw, pg.ground - 5, pg.lowUnder);
     }
-    box('mast', 'post', pg.tipX, 0.9, sx * P.tipU - 1.3, sx * P.tipU + 1.3, pg.ridge, pg.tip - 1); // the finial over the bar is not solid: LEGEND taps it
+    if (!aim) box('mast', 'post', pg.tipX, 0.9, sx * P.tipU - 1.3, sx * P.tipU + 1.3, pg.ridge, pg.tip - 1); // the finial over the bar is not solid: LEGEND taps it
   }
-  box('bar', 'roof', pg.tipX, 0.45, -P.tipU, P.tipU, pg.tip - 0.95, pg.tip - 0.05);
+  if (aim) {
+    // the heart pillar in the open storey and the single spire mast, both on the line
+    box('heart', 'post', pg.x, P.aim.heart, -P.aim.heart, P.aim.heart, pg.lowTop, pg.ceil);
+    box('mast', 'post', pg.tipX, P.aim.mast, -P.aim.mast, P.aim.mast, pg.ridge - 1, pg.tip);
+  } else {
+    box('bar', 'roof', pg.tipX, 0.45, -P.tipU, P.tipU, pg.tip - 0.95, pg.tip - 0.05);
+  }
   return out;
 }
 
@@ -223,9 +239,9 @@ export function solidTop(o, x, u) {
   return o.y0 + f * (o.y1 - o.y0);
 }
 
-/** The tier one below `tier`: LEGEND to PRO, PRO to ROOKIE, ROOKIE to none. */
+/** The tier one below `tier`: LEGEND to PRO, PRO to ROOKIE; ROOKIE stays ROOKIE (under it is a bail, and a glance never ends the run). */
 export function tierBelow(tier) {
-  return tier === 'LEGEND' ? 'PRO' : tier === 'PRO' ? 'ROOKIE' : null;
+  return tier === 'LEGEND' ? 'PRO' : 'ROOKIE';
 }
 
 /** The lower of two tiers (null is lowest). */

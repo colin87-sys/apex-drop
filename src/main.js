@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { ApexGame } from './sim/game.js';
-import { bossStepScale, bossTimeScale } from './sim/boss.js';
+import { BOSS_OPTS, bossStepScale, bossTimeScale } from './sim/boss.js';
 import { TICK, TRACK, VEHICLES } from './sim/constants.js';
 import { RiderRig } from './render/rider.js';
 import { ChaseCamera } from './render/camera.js';
@@ -117,6 +117,20 @@ function readBulletFlag() {
   }
 }
 const BULLET_FLAG = readBulletFlag();
+// TORII RUN's aiming game (sim/boss.js BOSS_OPTS.pagodaAim): off unless ?aim=1 (remembered); preview
+// builds can default it on with VITE_PAGODA_AIM=1
+function readAimFlag() {
+  const def = import.meta.env?.VITE_PAGODA_AIM === '1';
+  try {
+    const q = new URLSearchParams(window.location.search).get('aim');
+    if (q === '1' || q === '0') localStorage.setItem('apexdrop_aim', q);
+    const v = q || localStorage.getItem('apexdrop_aim');
+    return v ? v === '1' : def;
+  } catch {
+    return def;
+  }
+}
+BOSS_OPTS.pagodaAim = readAimFlag();
 const AIR_VERSION = readAirFlag();
 
 // Balance toggle: ?balance=2 turns on vehicle balance v2 (terrain speed, slower APEX meter, vehicle APEX perks),
