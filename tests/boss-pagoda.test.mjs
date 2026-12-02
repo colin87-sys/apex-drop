@@ -94,3 +94,48 @@ test('boss-pagoda: a PRO steered on the roof never rides through the spire masts
   }
   assert.ok(roofs >= 2, `only ${roofs} steered rides reached the roof`);
 });
+
+test('boss-pagoda: flying into the pagoda glances you off it, one tier lower, and the run goes on', async () => {
+  const { ApexGame } = await import('../src/sim/game.js');
+  const { lowerTier, tierBelow } = await import('../src/sim/boss.js');
+  let glances = 0;
+  for (const [ratio, pop] of [[0.97, false], [1.05, false], [1.12, true]]) {
+    for (const steer of [0.3, 0.6, 1]) {
+      for (const from of [0, 30]) {
+        const g = new ApexGame({ seed: 1337, vehicle: 'ski', boss: true, massDrop: false, packSize: 5 });
+        let b = null;
+        for (let lap = 0; lap < 3 && !b; lap++) b = g.terrain.planner.plan(lap).bossJumps.find((x) => x.n === 4);
+        g.s = b.lipS - 70;
+        g.u = 0;
+        g.h = 0;
+        g.mode = 'ground';
+        let hit = null;
+        for (let i = 0; i < 60 * 15 && !g.lastBoss; i++) {
+          if (g.mode === 'ground' && g.bossGauge) g.speed = g.bossGauge.cruise * ratio;
+          if (pop && g.bossGauge && g.bossGauge.toLip < 9) g.popBufferT = 0.3;
+          g.step(1 / 60, { steer: g.mode === 'air' && g.s - b.lipS > from ? steer : 0 });
+          for (const e of g.consumeEvents()) if (e.type === 'bossGlance') hit = hit || e;
+        }
+        const L = g.lastBoss;
+        assert.ok(L && L.clean && !L.fell, `${ratio} ${steer}: the run goes on`);
+        if (hit) {
+          glances++;
+          assert.ok(L.glanced, 'recorded');
+          assert.equal(L.tier, lowerTier(L.tier, tierBelow(L.aimed)), `${ratio} ${steer} ${from}: ${L.aimed} glanced off the ${hit.part} and still got ${L.tier}`);
+        } else {
+          assert.equal(L.tier, L.aimed, `${ratio} ${steer} ${from}: a clean line keeps its tier`);
+        }
+      }
+    }
+  }
+  assert.ok(glances > 0, 'some steered line hits the spire masts');
+});
+
+test('boss-pagoda: the solids leave every tier its own line on every vehicle', async () => {
+  for (const v of VEHICLES) {
+    for (const [ratio, pop] of [[0.97, false], [1.03, false], [1.05, false], [1.08, false], [1.12, true]]) {
+      const r = rideBoss(v, 4, ratio, pop);
+      assert.ok(!r.events.some((e) => e.type === 'bossGlance'), `${v} ${ratio}: glanced on a straight line`);
+    }
+  }
+});

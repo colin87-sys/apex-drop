@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { ApexGame } from './sim/game.js';
-import { bossStepScale, bossTimeScale } from './sim/boss.js';
+import { BOSS_OPTS, bossStepScale, bossTimeScale } from './sim/boss.js';
 import { TICK, TRACK, VEHICLES } from './sim/constants.js';
 import { RiderRig } from './render/rider.js';
 import { ChaseCamera } from './render/camera.js';
@@ -117,6 +117,20 @@ function readBulletFlag() {
   }
 }
 const BULLET_FLAG = readBulletFlag();
+// TORII RUN's aiming game (sim/boss.js BOSS_OPTS.pagodaAim): off unless ?aim=1 (remembered); preview
+// builds can default it on with VITE_PAGODA_AIM=1
+function readAimFlag() {
+  const def = import.meta.env?.VITE_PAGODA_AIM === '1';
+  try {
+    const q = new URLSearchParams(window.location.search).get('aim');
+    if (q === '1' || q === '0') localStorage.setItem('apexdrop_aim', q);
+    const v = q || localStorage.getItem('apexdrop_aim');
+    return v ? v === '1' : def;
+  } catch {
+    return def;
+  }
+}
+BOSS_OPTS.pagodaAim = readAimFlag();
 const AIR_VERSION = readAirFlag();
 
 // Balance toggle: ?balance=2 turns on vehicle balance v2 (terrain speed, slower APEX meter, vehicle APEX perks),
@@ -660,6 +674,15 @@ function handleEvents(events) {
         hitstopT = 0.07;
         particles.burst(rp.x, rp.y, rp.z, 50, { color: 0xffd000, speed: 16, up: 8 });
         hud.showToast(`${ev.label || 'TOP!'} +${ev.points.toLocaleString()}`, '#ffd000', true);
+        break;
+      case 'bossGlance':
+        // TORII RUN: flew into the pagoda, glanced off it (one tier lower)
+        rider.triggerSquash(-4);
+        audio.playLand(true, false);
+        chaseCam.addShake(1.1);
+        hitstopT = 0.05;
+        particles.burst(rp.x, rp.y, rp.z, 30, { color: 0xc8402a, speed: 12, up: 6 });
+        hud.showToast('GLANCED OFF!', '#ff6a3d', true);
         break;
       case 'bossPerchOff':
         rider.triggerSquash(4.5);

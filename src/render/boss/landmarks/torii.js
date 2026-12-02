@@ -1,7 +1,7 @@
 // Boss landmark: torii (called with `this` = the BossScenery, like a method)
 import * as THREE from 'three';
 import { createBannerTexture } from '../../textures.js';
-import { BOSS_KICKER, PAGODA, bossKick, bossPagoda, bossPerchDeck, solveBossLaunch } from '../../../sim/boss.js';
+import { BOSS_KICKER, BOSS_OPTS, PAGODA, bossKick, bossPagoda, bossPerchDeck, solveBossLaunch } from '../../../sim/boss.js';
 import { BIOME_DESIGN } from '../../../sim/grammar.js';
 import { JP, makeCherry, makeGatePagoda, makeGatehouse, makeStoneLantern, makeTorii } from '../japan.js';
 import { TIER_COLORS, plankTexture, shared, smooth01 } from '../../bossScenery.js';
@@ -53,7 +53,7 @@ export default function torii(g, b, L) {
   const loc = (y) => y - pg.ground;
   const built = makeGatePagoda({
     lowUnder: loc(pg.lowUnder), lowTop: loc(pg.lowTop), ceil: loc(pg.ceil), eave: loc(pg.eave), ridge: loc(pg.ridge), tip: loc(pg.tip),
-    tipZ: pg.tipX - x, tipU: PAGODA.tipU, open: PAGODA.open, post: PAGODA.post, pillar: PAGODA.pillar, lowRoof: PAGODA.lowRoof, topRoof: PAGODA.topRoof,
+    tipZ: pg.tipX - x, tipU: PAGODA.tipU, aim: BOSS_OPTS.pagodaAim ? PAGODA.aim : null, open: PAGODA.open, post: PAGODA.post, pillar: PAGODA.pillar, lowRoof: PAGODA.lowRoof, topRoof: PAGODA.topRoof,
   });
   const pag = built.g;
   place(pag, b.lipS + x, 0);

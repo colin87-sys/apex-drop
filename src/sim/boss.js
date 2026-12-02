@@ -143,10 +143,19 @@ export function bossTierY(b, t, tier) {
  * by a gold bar, so PRO rides the roof between them. The ground floor is an open gate `open` m either side of the line, so a short flight
  * rides through underneath. Widths and depths are in metres.
  */
+/**
+ * Boss switches. pagodaAim (?aim=1, off by default): TORII RUN's aiming game as coin described it
+ * ("legend goes for the centre, pro moves left or right, rookie flies to the sides"): a solid heart
+ * pillar stands on the line in the open storey and the spire is one solid mast on the line, so only
+ * LEGEND passes the centre; ROOKIE and PRO must steer round them or glance off (PAGODA.aim).
+ */
+export const BOSS_OPTS = { pagodaAim: false };
+
 export const PAGODA = {
   n: 4, x: 62, clear: 3.5, head: 4.5, roofUnder: 1.5, tipX: 66, tipAt: 68, tipUnder: 1, tipU: 5, open: 17,
-  lowRoof: { half: 30, depth: 22, thick: 3 }, topRoof: { half: 25, depth: 18 }, pillar: { u0: 17, u1: 25, depth: 16 }, post: 2.5,
+  lowRoof: { half: 30, depth: 16, thick: 3 }, topRoof: { half: 25, depth: 18 }, pillar: { u0: 17, u1: 25, depth: 16 }, post: 2.5,
   roofDeck: { points: 1500, label: 'PAGODA ROOF!', catch: 3, pop: 1.5 },
+  aim: { heart: 2.5, mast: 1.8 }, // radii of the heart pillar and the single spire mast (BOSS_OPTS.pagodaAim)
 };
 
 /**
@@ -172,6 +181,73 @@ export function bossPagoda(b, t) {
     tipX: P.tipX, tip: Lg(P.tipAt) - P.tipUnder,
     deck: { x0: x, x1: x + half, y0: ridge, y1: eave },
   };
+}
+
+/**
+ * The solid parts of the pagoda `pg` (bossPagoda) as boxes in the lip frame: lip-relative x, u
+ * across, world y. kind 'roof' (wide: a rider glances off over or under it) or 'post' (narrow:
+ * a rider glances off to the side). A roof's `taper` is its top's size over its base's. coin's answer: flying into it glances you off and costs a
+ * tier (sim/game.js _bossGlance).
+ */
+export function pagodaSolids(pg) {
+  if (!pg) return [];
+  const P = PAGODA;
+  const aim = BOSS_OPTS.pagodaAim;
+  const out = [];
+  const box = (part, kind, xc, hx, u0, u1, y0, y1, taper = 1) => out.push({ part, kind, x0: xc - hx, x1: xc + hx, u0, u1, y0, y1, taper });
+  // the roofs slope in to the top (render/boss/japan.js makeGatePagoda: frustums of 0.78 and 0.18)
+  box('lowRoof', 'roof', pg.x, P.lowRoof.depth / 2, -P.lowRoof.half, P.lowRoof.half, pg.lowUnder, pg.lowTop, 0.78);
+  box('topRoof', 'roof', pg.x, P.topRoof.depth / 2, -P.topRoof.half, P.topRoof.half, pg.ceil, pg.ridge, 0.18);
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const uc = sx * (P.open + P.post / 2);
+      box('post', 'post', pg.x + sz * P.topRoof.depth * 0.36, P.post / 2, uc - P.post / 2, uc + P.post / 2, pg.lowTop, pg.ceil);
+      const pc = (sx * (P.pillar.u0 + P.pillar.u1)) / 2;
+      const pw = (P.pillar.u1 - P.pillar.u0) * 0.28;
+      box('pillar', 'post', pg.x + sz * P.pillar.depth * 0.32, pw, pc - pw, pc + pw, pg.ground - 5, pg.lowUnder);
+    }
+    if (!aim) box('mast', 'post', pg.tipX, 0.9, sx * P.tipU - 1.3, sx * P.tipU + 1.3, pg.ridge, pg.tip - 1); // the finial over the bar is not solid: LEGEND taps it
+  }
+  if (aim) {
+    // the heart pillar in the open storey and the single spire mast, both on the line
+    box('heart', 'post', pg.x, P.aim.heart, -P.aim.heart, P.aim.heart, pg.lowTop, pg.ceil);
+    box('mast', 'post', pg.tipX, P.aim.mast, -P.aim.mast, P.aim.mast, pg.ridge - 1, pg.tip);
+  } else {
+    box('bar', 'roof', pg.tipX, 0.45, -P.tipU, P.tipU, pg.tip - 0.95, pg.tip - 0.05);
+  }
+  return out;
+}
+
+/** Does a rider (feet at y, 1.6 m tall) at lip-relative x, u overlap solid o (pagodaSolids)? */
+export function solidHit(o, x, u, y) {
+  if (!(y + 1.6 > o.y0 && y < o.y1)) return false;
+  const f = (Math.min(o.y1, Math.max(o.y0, y)) - o.y0) / Math.max(1e-6, o.y1 - o.y0);
+  const k = 1 - f + f * o.taper;
+  const xc = (o.x0 + o.x1) / 2;
+  const uc = (o.u0 + o.u1) / 2;
+  return Math.abs(x - xc) < ((o.x1 - o.x0) / 2) * k + 0.4 && Math.abs(u - uc) < ((o.u1 - o.u0) / 2) * k + 0.5;
+}
+
+/** The height of solid o's top at lip-relative x, u (its sloped roof surface), world y. */
+export function solidTop(o, x, u) {
+  if (o.taper >= 1) return o.y1;
+  const xc = (o.x0 + o.x1) / 2;
+  const uc = (o.u0 + o.u1) / 2;
+  const fx = (1 - Math.abs(x - xc) / ((o.x1 - o.x0) / 2)) / (1 - o.taper);
+  const fu = (1 - Math.abs(u - uc) / ((o.u1 - o.u0) / 2)) / (1 - o.taper);
+  const f = Math.max(0, Math.min(1, fx, fu));
+  return o.y0 + f * (o.y1 - o.y0);
+}
+
+/** The tier one below `tier`: LEGEND to PRO, PRO to ROOKIE; ROOKIE stays ROOKIE (under it is a bail, and a glance never ends the run). */
+export function tierBelow(tier) {
+  return tier === 'LEGEND' ? 'PRO' : 'ROOKIE';
+}
+
+/** The lower of two tiers (null is lowest). */
+export function lowerTier(a, b) {
+  const r = (t) => ['ROOKIE', 'PRO', 'LEGEND'].indexOf(t);
+  return r(a) <= r(b) ? a : b;
 }
 
 /** Lip-relative x of the perch deck's near edge for boss b, or null. */

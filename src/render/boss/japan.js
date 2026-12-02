@@ -260,6 +260,9 @@ export function makePagoda({ H = 40, tiers = 3 } = {}) {
  * whose far slope is PRO's landing; a gold spire `tipZ` down the course from the ridge. Returns
  * { g, top } where top holds the top roof's meshes (ghosted while you fly through under it).
  */
+const AIM_RED = new THREE.MeshStandardMaterial({ color: 0xff2a1a, emissive: 0xff2a1a, emissiveIntensity: 1.2, roughness: 0.5 });
+AIM_RED.userData.shared = true;
+
 export function makeGatePagoda(d) {
   const g = new THREE.Group();
   const P = d.pillar;
@@ -305,7 +308,22 @@ export function makeGatePagoda(d) {
   // under the bar; LEGEND passes just over the bar.
   const sp = d.tip - d.ridge;
   const z = -d.tipZ;
-  const tu = d.tipU || 0;
+  const tu = d.aim ? 0 : d.tipU || 0;
+  if (d.aim) {
+    // the aiming game (sim/boss.js BOSS_OPTS.pagodaAim): a heart pillar on the line in the open
+    // storey, banded in glowing red (fly round it), and one thick gold mast on the line over the
+    // roof, red at its foot (PRO rides round it), its gold tip LEGEND's
+    const hr = d.aim.heart;
+    const hh = d.ceil - d.lowTop;
+    put(g, G.cyl, JP.vermilion, 0, d.lowTop + hh / 2, 0, hr * 2, hh, hr * 2);
+    for (const f of [0.2, 0.5, 0.8]) put(g, G.cyl, AIM_RED, 0, d.lowTop + hh * f, 0, hr * 2 + 0.3, 0.7, hr * 2 + 0.3);
+    const mr = d.aim.mast;
+    put(g, G.cyl, AIM_RED, 0, d.ridge + 2, z, mr * 2 + 0.4, 4, mr * 2 + 0.4);
+    put(g, G.cyl, JP.gold, 0, d.ridge + sp / 2, z, mr * 2, sp, mr * 2);
+    for (let i = 0; i < 5; i++) put(g, G.torus, JP.gold, 0, d.ridge + sp * (0.35 + i * 0.1), z, mr * 2 + 1.6 - i * 0.2, mr * 2 + 1.6 - i * 0.2, 1.8, Math.PI / 2);
+    const point = put(g, G.cone4, JP.gold, 0, d.tip + 0.6, z, mr * 1.2, 1.6, mr * 1.2);
+    return { g, top, point };
+  }
   for (const sx of tu ? [-1, 1] : [0]) {
     const cx = sx * tu;
     put(g, G.box, JP.gold, cx, d.ridge - 0.4, z, 2.2, 1.6, 2.2);
