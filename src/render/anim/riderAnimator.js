@@ -339,7 +339,8 @@ export class RiderAnimator {
     const steer = clamp(game.steerSmooth || 0, -1, 1);
     return {
       vehicle: game.vehicle,
-      mode: this.rig.lobbyMode ? 'lobby' : game.mode,
+      // riding a boss perch deck or the pagoda roof reads as riding, not flying (sim _deckRide)
+      mode: this.rig.lobbyMode ? 'lobby' : game.deckRiding ? 'ground' : game.mode,
       speed: this.rig.lobbyMode ? 0 : game.speed || 0,
       // in the authored (regular) space: a goofy rider's toe edge is on the other side
       steer: goofy ? -steer : steer,

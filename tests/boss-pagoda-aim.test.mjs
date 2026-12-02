@@ -1,4 +1,4 @@
-// TORII RUN's aiming game (sim/boss.js BOSS_OPTS.pagodaAim, ?aim=1): the heart pillar and the
+// TORII RUN's aiming game (sim/boss.js BOSS_OPTS.pagodaAim, on by default, ?aim=0 turns it off): the heart pillar and the
 // single spire mast stand on the line, so only LEGEND passes the centre; ROOKIE and PRO steer
 // round them or glance off one tier lower (ROOKIE stays ROOKIE), and the run goes on.
 import test from 'node:test';
@@ -27,6 +27,7 @@ function ride(vehicle, ratio, pop, steer, from) {
 }
 
 test('boss-pagoda-aim: on the line, only LEGEND passes; ROOKIE and PRO glance off and the run goes on', () => {
+  const was = BOSS_OPTS.pagodaAim;
   BOSS_OPTS.pagodaAim = true;
   try {
     for (const v of ['board', 'ski', 'bike']) {
@@ -38,11 +39,12 @@ test('boss-pagoda-aim: on the line, only LEGEND passes; ROOKIE and PRO glance of
       assert.deepEqual([l.last.tier, l.hits.length], ['LEGEND', 0], `${v} LEGEND`);
     }
   } finally {
-    BOSS_OPTS.pagodaAim = false;
+    BOSS_OPTS.pagodaAim = was;
   }
 });
 
 test('boss-pagoda-aim: steering off the line, even late, keeps every tier', () => {
+  const was = BOSS_OPTS.pagodaAim;
   BOSS_OPTS.pagodaAim = true;
   try {
     for (const [tier, [ratio, pop]] of Object.entries(RIDES)) {
@@ -52,6 +54,6 @@ test('boss-pagoda-aim: steering off the line, even late, keeps every tier', () =
       }
     }
   } finally {
-    BOSS_OPTS.pagodaAim = false;
+    BOSS_OPTS.pagodaAim = was;
   }
 });

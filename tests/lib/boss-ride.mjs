@@ -1,5 +1,6 @@
 // Shared boss-jump ride helper for tests/boss*.test.mjs (plans/boss-jumps/briefs/00-shared-prep.md P5).
 import { ApexGame } from '../../src/sim/game.js';
+import { BOSS_OPTS } from '../../src/sim/boss.js';
 
 const cache = new Map();
 
@@ -12,13 +13,24 @@ const cache = new Map();
  *   Tf     seconds of the float itself (launch to touchdown, or to the perch)
  *   events every event emitted from the launch on
  * opts: { dt } the fixed step (default 1/60), { cache: false } to ride fresh (e.g. after patching
- * BOSS_KICK). Results are cached per (vehicle, n, ratio, pop, seed, dt): the sim is deterministic.
+ * BOSS_KICK), { aim: true } to ride with TORII's aiming game on (off here by default: these rides
+ * fly the centre line). Results are cached per (vehicle, n, ratio, pop, seed, dt): the sim is deterministic.
  */
 export function rideBoss(vehicle, n, ratio, pop, seed = 1337, opts = {}) {
   const dt = opts.dt || 1 / 60;
   const useCache = opts.cache !== false;
-  const key = `${vehicle}|${n}|${ratio}|${pop}|${seed}|${dt}|${!!opts.track}`;
+  const key = `${vehicle}|${n}|${ratio}|${pop}|${seed}|${dt}|${!!opts.track}|${!!opts.aim}`;
   if (useCache && cache.has(key)) return cache.get(key);
+  const aimWas = BOSS_OPTS.pagodaAim;
+  BOSS_OPTS.pagodaAim = !!opts.aim;
+  try {
+    return ride(vehicle, n, ratio, pop, seed, opts, dt, key, useCache);
+  } finally {
+    BOSS_OPTS.pagodaAim = aimWas;
+  }
+}
+
+function ride(vehicle, n, ratio, pop, seed, opts, dt, key, useCache) {
   const g = new ApexGame({ seed, vehicle, boss: true, massDrop: false, packSize: 5 });
   let b = null;
   for (let lap = 0; lap < 3 && !b; lap++) b = g.terrain.planner.plan(lap).bossJumps.find((x) => x.n === n);

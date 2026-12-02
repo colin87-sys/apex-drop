@@ -117,10 +117,10 @@ function readBulletFlag() {
   }
 }
 const BULLET_FLAG = readBulletFlag();
-// TORII RUN's aiming game (sim/boss.js BOSS_OPTS.pagodaAim): off unless ?aim=1 (remembered); preview
-// builds can default it on with VITE_PAGODA_AIM=1
+// TORII RUN's aiming game (sim/boss.js BOSS_OPTS.pagodaAim): on unless ?aim=0 (remembered); a
+// build can default it off with VITE_PAGODA_AIM=0
 function readAimFlag() {
-  const def = import.meta.env?.VITE_PAGODA_AIM === '1';
+  const def = import.meta.env?.VITE_PAGODA_AIM !== '0';
   try {
     const q = new URLSearchParams(window.location.search).get('aim');
     if (q === '1' || q === '0') localStorage.setItem('apexdrop_aim', q);
@@ -687,6 +687,7 @@ function handleEvents(events) {
       case 'bossPerchOff':
         rider.triggerSquash(4.5);
         audio.playPop(true);
+        if (ev.pop) hud.showToast(`${ev.label} +${ev.points.toLocaleString()}`, '#ffd000', true);
         particles.burst(rp.x, rp.y, rp.z, 20, { color: 0xffb347, speed: 10, up: 7 });
         break;
       case 'kickerLaunch':
