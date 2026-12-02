@@ -10,7 +10,7 @@ export const TRACK = {
   wallSteepness: 0.14,
   forkSpacing: 132, // meters between 3-feature tactical forks
   firstForkS: 105, // first 3-feature fork hits ~3s into the run for instant excitement!
-  biomeLength: 840, // meters per biome — long enough to link 2-3 rich combos per section!
+  biomeLength: 1120, // meters per biome: one set of 3-4 of the long, slow features (plans/course-pacing Phase B)
 };
 
 export const VEHICLES = {
@@ -190,14 +190,14 @@ export const BIOMES = [
 ];
 
 // Structured Riders Republic-style Sport Zones alternating Exclusive Sport Legs with Open Freeride!
-// Positions are local to each 3360m (4 * 840m) mountain loop (~10-15s per exclusive section!).
+// Positions are local to each 4480m (4 * 1120m) mountain loop (~10-15s per exclusive section!).
 export const ZONES = [
   {
     id: 'freeride_drop',
     name: 'OPEN FREERIDE DROP',
     subtitle: 'ANY RIDE — FIND YOUR FLOW',
     startS: 0,
-    endS: 220,
+    endS: 293,
     exclusive: null,
     color: '#00d4ff',
   },
@@ -205,8 +205,8 @@ export const ZONES = [
     id: 'board_park',
     name: 'SNOWBOARD FREESTYLE PARK',
     subtitle: 'RAILS • BUTTER PADS • BIG AIR — BOARD +50%',
-    startS: 220,
-    endS: 840,
+    startS: 293,
+    endS: 1120,
     exclusive: 'board',
     color: '#00d4ff',
   },
@@ -214,8 +214,8 @@ export const ZONES = [
     id: 'bike_downhill',
     name: 'MTB RED ROCK DOWNHILL',
     subtitle: 'SMASH LANES • PUMP WHOOPS • TURBO PADS — BIKE +25%',
-    startS: 840,
-    endS: 1420,
+    startS: 1120,
+    endS: 1893,
     exclusive: 'bike',
     color: '#ff6d24',
   },
@@ -223,8 +223,8 @@ export const ZONES = [
     id: 'freeride_canyon',
     name: 'CANYON OPEN FREERIDE',
     subtitle: 'OPEN RIDGE — CHOOSE YOUR LINE',
-    startS: 1420,
-    endS: 1680,
+    startS: 1893,
+    endS: 2240,
     exclusive: null,
     color: '#ffd43b',
   },
@@ -232,8 +232,8 @@ export const ZONES = [
     id: 'wing_corridor',
     name: 'WINGSUIT SKY CORRIDOR',
     subtitle: 'THERMALS • SKY NEEDLES • TARGETS • RINGS',
-    startS: 1680,
-    endS: 2520,
+    startS: 2240,
+    endS: 3360,
     exclusive: 'wing',
     color: '#10e88a',
   },
@@ -241,8 +241,8 @@ export const ZONES = [
     id: 'freeride_sunset',
     name: 'SUNSET OPEN FREERIDE',
     subtitle: 'GOLDEN HOUR — ANY RIDE FLOWS',
-    startS: 2520,
-    endS: 2780,
+    startS: 3360,
+    endS: 3707,
     exclusive: null,
     color: '#ff8a5b',
   },
@@ -250,8 +250,8 @@ export const ZONES = [
     id: 'ski_slalom',
     name: 'SKI SUPER-G SLALOM',
     subtitle: 'GIANT SLALOM • TURBO PADS — SKI +45%',
-    startS: 2780,
-    endS: 3360,
+    startS: 3707,
+    endS: 4480,
     exclusive: 'ski',
     color: '#ffe12b',
   },
@@ -308,9 +308,10 @@ export const FEATURE_TYPES = {
 };
 
 // Race format for Mass Drop with bots v2 (plans/bots-and-progression/PLAN.md section 8).
-// A cycle is one pass through all four biomes (4 x 840 m); the race ends after `cycles` of them.
+// A cycle is one pass through all four biomes (4 x 1120 m); the race ends after `cycles` of them.
+// The one place to change the race's lap count.
 export const RACE = {
-  cycles: 3, // 3 x 3,360 m = 10,080 m, about 2 minutes at racing pace
+  cycles: 3, // 3 x 4,480 m = 13,440 m, about 3:20 at racing pace
   finalStretchFrac: 0.2, // "FINAL STRETCH" from 80% of the distance
   runoutT: 6, // seconds of run-out after you cross the line while the field finishes
   zeroShieldWipeoutT: 2.6, // a wipeout with no shields left costs about 2 s more instead of ending the race

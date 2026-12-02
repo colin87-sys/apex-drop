@@ -46,7 +46,8 @@ const LANDMARK_BEHIND = 140;
 /** How far the range sinks while the alpine far layer is hidden at a biome border (m). */
 const RANGE_SINK = 1400;
 /** The range rises from RANGE_RISE[2] m below as the camera goes from local s [0] to [1]. */
-const RANGE_RISE = [150, 380, 700];
+// (scaled with the biome: plans/course-pacing Phase B)
+const RANGE_RISE = [Math.round((150 * ALPINE_LEN) / 840), Math.round((380 * ALPINE_LEN) / 840), 700];
 const CHAIR_SPACING = 15;
 const CHAIR_SPEED = 2.4; // m/s
 
@@ -280,7 +281,7 @@ export class AlpineKit {
       }
     }
     const far = TIER[tier.id].far * tier.dist;
-    // alpine instances in range: cycle k covers [k * CYCLE, k * CYCLE + 840]
+    // alpine instances in range: cycle k covers [k * CYCLE, k * CYCLE + ALPINE_LEN]
     const k0 = Math.max(0, Math.floor((camS - ALPINE_LEN - 200) / CYCLE_LEN));
     const k1 = Math.max(0, Math.floor((camS + far + 50) / CYCLE_LEN));
     for (let k = k0; k <= k1; k++) {

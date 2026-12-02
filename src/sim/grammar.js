@@ -10,10 +10,10 @@ export const COURSE_VERSION = 3;
  * real lip speeds on the live and the balance v2 flags).
  */
 export const BIOME_DESIGN = {
-  alpine: { designSpeed: 49, paceSpeed: 56, band: [46, 66], drop: -205.0, home: 'board', calmGradeOff: 0.07, approach: -0.24 },
-  canyon: { designSpeed: 63, paceSpeed: 70, band: [60, 80], drop: -252.0, home: 'bike', calmGradeOff: 0.03, approach: -0.3 },
-  chasm: { designSpeed: 66, paceSpeed: 66, band: [55, 85], drop: -184.8, home: 'wing', calmGradeOff: 0.05, approach: -0.3 },
-  sunset: { designSpeed: 67, paceSpeed: 73, band: [62, 84], drop: -268.8, home: 'ski', calmGradeOff: 0.02, approach: -0.3 },
+  alpine: { designSpeed: 49, paceSpeed: 56, band: [46, 66], drop: -273.33, home: 'board', calmGradeOff: 0.07, approach: -0.24 },
+  canyon: { designSpeed: 63, paceSpeed: 70, band: [60, 80], drop: -336.0, home: 'bike', calmGradeOff: 0.03, approach: -0.3 },
+  chasm: { designSpeed: 66, paceSpeed: 66, band: [55, 85], drop: -246.4, home: 'wing', calmGradeOff: 0.05, approach: -0.3 },
+  sunset: { designSpeed: 67, paceSpeed: 73, band: [62, 84], drop: -358.4, home: 'ski', calmGradeOff: 0.02, approach: -0.3 },
 };
 
 /**
@@ -33,7 +33,7 @@ export const PACING = {
   jumpRunIn: [0.6, 0.9], // after the landing transition, to the next ramp
   breather: [3.0, 3.5], // arrival calm
   flowGap: [1.4, 1.9], // calm hits
-  dressGap: [1.2, 1.7], meterGap: [0.9, 1.3], // boss build dressing
+  dressGap: [1.2, 1.7], meterGap: [0.2, 0.35], // boss build dressing (the meter run stays dense: it fills the APEX meter)
   roller: 0.25, sideHit: 0.45, whoop: 0.35, pop: 0.45,
   forkRamp: 0.8, forkHeroRamp: 0.95,
   railExitVy: 6.0,
@@ -63,26 +63,39 @@ export const JUMP_SIZES = {
  * Variants rotate between laps so the same biome never repeats its template back to back.
  */
 export const ACTS_PHASE1 = {
-  // Every act opens on an arrival calm (the breather between sets), then one set of the longer,
-  // slower features (plans/course-pacing 6.4, Phase A: lap length unchanged, so a fast biome
-  // holds 2 big features). Seconds are at the biome's pace speed.
+  // Every act opens on an arrival calm (the breather between sets, 3.0-3.5 s with at most two
+  // optional low hits), then one set of 3-4 of the long, slow features on two lines; the last
+  // landing rolls into one chained piece (plans/course-pacing Phase B). Seconds are at the
+  // biome's pace speed; a Build's seconds include its chained piece.
   alpine: [
-    [['Calm', 2.4], ['Rhythm', 5.2], ['Build', 6.3]],
-    [['Calm', 2.4], ['Park', 11.5]],
-    [['Calm', 2.0], ['Fork', 3.0], ['Build', 8.9]],
+    [['Calm', 2.6], ['Rhythm', 5.4], ['Build', 10.1]],
+    [['Calm', 1.9], ['Park', 17.0]],
+    [['Calm', 2.3], ['Fork', 3.0], ['Bowl', 4.0], ['Build', 9.6]],
   ],
   canyon: [
-    [['Calm', 1.8], ['Build', 9.3]],
-    [['Calm', 1.8], ['Chain', 9.3]],
-    [['Calm', 1.6], ['Fork', 3.0], ['Bowl', 6.5]],
+    [['Calm', 2.5], ['Bowl', 3.8], ['Build', 8.8]],
+    [['Calm', 3.0], ['Rhythm', 3.6], ['Chain', 8.5]],
+    [['Calm', 2.6], ['Fork', 3.0], ['Build', 9.5]],
   ],
   chasm: [[['Rift', 12.7]]],
   sunset: [
-    [['Calm', 1.6], ['Build', 9.1]],
-    [['Calm', 1.6], ['Stadium', 9.1]],
-    [['Calm', 1.6], ['Fork', 2.9], ['Bowl', 6.2]],
+    [['Calm', 2.6], ['Bowl', 3.6], ['Build', 8.3]],
+    [['Calm', 2.4], ['Stadium', 12.1]],
+    [['Calm', 2.6], ['Fork', 2.9], ['Build', 9.0]],
   ],
 };
+
+/**
+ * Feature timing at the biome's pace speed (plans/course-pacing 8.1): the one helper behind the
+ * pacing tool (tools/course/feature-times.mjs) and the level previewer's readout. Takes a
+ * designed jump record, a kicker or a rail; returns seconds on the ramp, in the air, on the rail.
+ */
+export function featureTiming(x) {
+  const v = (BIOME_DESIGN[x.biomeId] || BIOME_DESIGN.alpine).paceSpeed;
+  if (x.lipS !== undefined && x.rampS !== undefined) return { rampT: (x.lipS - x.rampS) / v, airT: x.airTime, paceSpeed: v };
+  if (x.type === 'rail') return { grindT: x.length / v, paceSpeed: v };
+  return { rampT: (x.length || 0) / v, paceSpeed: v };
+}
 
 /** Intensity weights for the pacing analyzer and the course timeline. */
 export const BEAT_INTENSITY = {

@@ -99,7 +99,8 @@ test('T6 density: 18+ rings, 30+ shards, no gap over 1.6 s but one breath; the r
     for (const x of [...g.course.features, ...g.course.pads, ...g.course.miniKickers]) if (x.s > rift.biomeS0 && x.s < rift.s0 - 30) seen.set(x.id, x);
   }
   const ridge = [...seen.values()];
-  assert.ok(ridge.length >= 4, `${ridge.length} ridge features`);
+  // plans/course-pacing 6.7: the ridge rail is 1.3 s+ now, so the butter pad made room for it (was >= 4)
+  assert.ok(ridge.length >= 3, `${ridge.length} ridge features`);
   assert.ok(g.boost >= 0.15, `ridge boost ${g.boost.toFixed(2)}`);
 });
 

@@ -2261,8 +2261,9 @@ export class ApexGame {
       return;
     }
 
-    // Touchdown on solid ground!
-    if (this.h <= -vdAir) {
+    // Touchdown on solid ground! (never in the flight's float: the flight holds the height and
+    // ends at its own touchdown; a rider crossing the lip a hand's width up and falling is flying)
+    if (this.h <= -vdAir && !this.fl) {
       this.h = -vdAir;
       this.vy = 0;
       const bossAir = this.bossAir;
