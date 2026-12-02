@@ -156,6 +156,8 @@ export default function pterosaur(g, b, L) {
     let xc;
     let yc;
     let flap = 0.25; // 0 glide .. 1 hard flapping
+    let side = 0; // across the course (m), ROOKIE only
+    let bank = 0; // roll toward the rider (rad), ROOKIE only
     if (!r.tier && !r.air) {
       const k = sm(-280, -70, xr);
       xc = (1 - k) * (xr - 95) + k * H.x;
@@ -173,10 +175,14 @@ export default function pterosaur(g, b, L) {
       yc = Y(H.y - 26 * sm(0, 90, xr) - 0.05 * Math.max(0, xr));
       flap = 0.3 * (1 - sm(0, 25, xr)) + 0.12;
       if (r.tier === 'ROOKIE') {
-        // it holds 4 m under your arc between x 80 and 120, then peels away down into the dark
-        const xk = H.x + 0.65 * Math.max(0, xr);
+        // it holds 4 m under your arc between x 80 and 120, then peels away down into the dark.
+        // It keeps pace about 28 m ahead of you, off to one side and banked with its near wing
+        // down, so it stays in view and never reads as a back to land on (that is LEGEND's)
         const k = sm(0, 30, xr);
+        const xk = Math.max(H.x + 0.65 * Math.max(0, xr), xr + 28 * k);
         xc = xk;
+        side = 14 * k;
+        bank = 0.35 * k;
         yc = (1 - k) * Y(H.y) + k * (RK(xk) - PTERO.under) - 60 * sm(PTERO.rookieX[1] + 5, PTERO.rookieX[1] + 60, xr);
         flap = 0.15;
       } else if (r.tier === 'PRO' && decks.PRO) {
@@ -226,13 +232,15 @@ export default function pterosaur(g, b, L) {
         flap = 0.15 + 0.85 * pop;
       }
     }
-    body.position.copy(P(xc, 0, yc));
+    u.side = (u.side || 0) + (side - (u.side || 0)) * Math.min(1, dt * 2);
+    u.bank = (u.bank || 0) + (bank - (u.bank || 0)) * Math.min(1, dt * 2);
+    body.position.copy(P(xc, u.side, yc));
     // heading down the course, pitched with its glide
     const pitch = u.prevY !== undefined && u.prevX !== undefined && Math.abs(xc - u.prevX) > 1e-3 ? Math.atan2(yc - u.prevY, xc - u.prevX) : 0;
     u.pitch = (u.pitch || 0) + (Math.max(-0.5, Math.min(0.5, pitch)) - (u.pitch || 0)) * Math.min(1, dt * 3);
     u.prevX = xc;
     u.prevY = yc;
-    const lean = r.tier === 'ROOKIE' ? 0.15 * Math.sin(clock * 0.8) : 0;
+    const lean = r.tier === 'ROOKIE' ? u.bank + 0.08 * Math.sin(clock * 0.8) : u.bank;
     e.set(r.perched ? 0 : u.pitch * 0.6, yawAt(t, b.lipS + xc), lean, 'YXZ');
     body.quaternion.setFromEuler(e);
     // wings and head
