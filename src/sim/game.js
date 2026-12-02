@@ -577,6 +577,7 @@ export class ApexGame {
     if (input.tapPressed && (!v2 || this.mode === 'ground' || this.mode === 'pipe')) jumpPressed = true;
     if (jumpPressed && !(this.air === 2 && this.mode === 'air')) this.popBufferT = PHYSICS.popBuffer;
     this._jumpNow = jumpPressed; // read by _deckRide (a pop off a boss perch deck)
+    if (jumpPressed) this._lastJump = { t: this.time, s: this.s, mode: this.mode }; // boss jump readout
     if (v2 && input.downFlick) this._downFlickT = this.time;
     if (this._pumpWindowT > 0) this._pumpWindowT = Math.max(0, this._pumpWindowT - dt);
     if (input.swapVehicle) this.swapVehicle(input.swapVehicle);
@@ -640,6 +641,8 @@ export class ApexGame {
     const holdingGrab = !!(input.grab || (this.mode === 'air' && input.jumpHeld && this.airT > 0.14));
 
     this.steerSmooth += (steer - this.steerSmooth) * Math.min(1, dt * 14);
+    if (this.boosting && !wantBoost) this._boostOffT = this.time; // boss jump readout
+    this._boostHeld = !!input.boost;
     this.boosting = wantBoost;
 
     // Boost fuel update
@@ -1922,7 +1925,19 @@ export class ApexGame {
       at.predictedAir = this.airT + at.remaining;
       at.windowEnd = Math.max(AIR_V2.commitWindow, at.predictedAir * AIR_V2.commitWindowFrac);
     }
-    this.emit('bossLaunch', { n: b.n, name: b.name, tier, ratio, perfect: isPerfect, apex: sol.apex, airT: sol.T });
+    // the readout of what picked the tier (main.js, the jump readout): speed against the bands, the
+    // pop and the nitro at the lip
+    const rampLen = b.lipS - b.rampS;
+    const jp = this._lastJump;
+    const pop = jp && this.time - jp.t < 4 ? { before: b.lipS - jp.s, secs: this.time - jp.t } : null;
+    const readout = {
+      ratio, need: BOSS_BANDS, perfect: isPerfect, tier,
+      pop, popWindow: rampLen * 0.55, rampLen,
+      boosting: this.boosting, boostHeld: !!this._boostHeld, boostLeft: this.boost,
+      boostOffSecs: this._boostOffT !== undefined ? this.time - this._boostOffT : null,
+    };
+    this.lastBossReadout = readout;
+    this.emit('bossLaunch', { n: b.n, name: b.name, tier, ratio, perfect: isPerfect, apex: sol.apex, airT: sol.T, readout });
   }
 
   /**

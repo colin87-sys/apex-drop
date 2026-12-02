@@ -14,6 +14,7 @@ import { InputController } from './input/controls.js';
 import { ApexHud } from './ui/hud.js';
 import { CharacterLobbyUI } from './ui/lobby.js';
 import { InputDebugOverlay, inputDebugEnabled } from './ui/inputDebug.js';
+import { JumpReadout, jumpReadoutEnabled } from './ui/jumpReadout.js';
 import { ProgressionStore } from './meta/progression.js';
 import { loadOutfit, normalizeOutfit, saveOutfit } from './meta/customization.js';
 import { getUrlRoomCode, MultiplayerClient, sanitizePlayerName } from './net/multiplayer.js';
@@ -156,6 +157,7 @@ const APEX_PERK_TOAST = {
 };
 // ?inputdebug=1 shows the thumb stick, the trick window and why each air did or didn't take (this page load only)
 const inputDebug = inputDebugEnabled() ? new InputDebugOverlay() : null;
+const jumpReadout = jumpReadoutEnabled() ? new JumpReadout() : null;
 let lastInput = {};
 
 const STORAGE_KEY = 'apexdrop.best.v1';
@@ -591,6 +593,7 @@ function handleEvents(events) {
   rider.onSimEvents(events);
   const rp = rider.root.position;
   for (const ev of events) {
+    if (jumpReadout) jumpReadout.onEvent(ev);
     if (AIR_VERSION === 2) handleAirTrickEvent(ev);
     switch (ev.type) {
       case 'airStart':
