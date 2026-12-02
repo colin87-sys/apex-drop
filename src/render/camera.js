@@ -213,8 +213,7 @@ export class ChaseCamera {
     targetLookUp += this.bossReveal * 0.6;
     // Boss air (it settles back in over the last 0.35 s, so the landing zone stays on screen to
     // the touch: readability contract R4)
-    // (and it lets go at once under a perch deck: the ceiling there leaves no room for a crane)
-    const bossTarget = ba && !this._underDeck && game.airT < (ba.T || 2) - BOSS_CRANE.settle ? 1 : 0;
+    const bossTarget = ba && game.airT < (ba.T || 2) - BOSS_CRANE.settle ? 1 : 0;
     this.bossBlend += (bossTarget - this.bossBlend) * Math.min(1, dt * (bossTarget ? 3 : 2.6));
     const w = this.bossBlend * this.bossBlend * (3 - 2 * this.bossBlend);
     if (ba) this.bossSteep = bossKick(ba.boss.n).fwd < 1;
@@ -329,7 +328,6 @@ export class ChaseCamera {
     }
     const camS = Math.max(0, -camZ);
     // Riding or flying under a perch deck (not on it): the camera stays under the deck too
-    this._underDeck = false;
     {
       const b = game.course && game.course.bossAt ? game.course.bossAt(camS) || game.course.bossAt(game.s) : null;
       const onDeck = ba2 && ba2.perched;
@@ -342,7 +340,6 @@ export class ChaseCamera {
         const xr = game.s - b.lipS;
         // only while the rider is beneath it (a LEGEND flight on its way onto it stays above)
         if (d && xr > d.x0 - 8 && xr < d.x1 + 3 && riderPos.y < perchCamCeil(d, Math.max(d.x0, Math.min(d.x1, xr)), 0, 0) - 1) {
-          this._underDeck = true;
           const ceil = perchCamCeil(d, camS - b.lipS);
           if (ceil < camY) camY = Math.max(ceil, riderPos.y + 0.6);
         }

@@ -23,6 +23,9 @@ export const dress = {
  * crosses an arm: you can always steer clear. The sim's arcs fix his size: the palms are right
  * under the board, and the board is where LEGEND comes down.
  */
+/** How far (m) he pushes the board up while you climb the ramp (plans/boss-jumps/overhaul/replan). */
+export const BOARD_LIFT = 10;
+
 export default function big_frost_board(g, b) {
   const t = this.terrain;
   const deck = bossPerchDeck(b, t);
@@ -41,7 +44,13 @@ export default function big_frost_board(g, b) {
     const H = (yAt(xh) - TH - gy) / (1 - SINK);
     const armU = spec.armX * H;
     const BW = 2 * (armU + spec.armR * H) + 4; // the board rests across both palms
-    // The board: a dark top, a blue base, bright edges, a glowing nose, three pink boost pads
+    // The board: a dark top, a blue base, bright edges, a glowing nose, three pink boost pads.
+    // Its own group, so he can push it up as you climb the ramp (BOARD_LIFT)
+    const outer = g;
+    g = new THREE.Group();
+    g.userData.dynamic = true;
+    outer.add(g);
+    const boardG = g;
     this._beam(g, at(deck.x0, 0, deck.y0 - TH / 2 - 0.1), at(deck.x1, 0, deck.y1 - TH / 2 - 0.1), BW, TH, FROST.boardBase);
     this._beam(g, at(deck.x0, 0, deck.y0 - 0.08), at(deck.x1, 0, deck.y1 - 0.08), BW - 1.6, 0.2, FROST.boardTop);
     for (const side of [-1, 1]) this._beam(g, at(deck.x0, side * (BW / 2 - 0.4), deck.y0 - 0.2), at(deck.x1, side * (BW / 2 - 0.4), deck.y1 - 0.2), 0.9, 0.7, FROST.boardEdge);
@@ -60,8 +69,11 @@ export default function big_frost_board(g, b) {
       const xa = deck.x0 + (deck.x1 - deck.x0) * f;
       for (const side of [-1, 1]) this._beam(g, at(xa, 0, yAt(xa) + 0.04), at(xa - 3, side * 7, yAt(xa - 3) + 0.04), 1.0, 0.08, FROST.snow);
     }
-    // BIG FROST, centred, facing up the course at you
-    frost = bigFrost.call(this, g, { pose: 'lift', H, pos: at(xh, 0, gy - SINK * H), yaw: yawAt(xh) });
+    this._bake(boardG);
+    g = outer;
+    // BIG FROST, centred, facing up the course at you (his forearms stretch with the board)
+    frost = bigFrost.call(this, g, { pose: 'lift', H, pos: at(xh, 0, gy - SINK * H), yaw: yawAt(xh), stretch: BOARD_LIFT });
+    frost.userData.boardG = boardG;
     // The drift round his boots
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
@@ -87,8 +99,18 @@ export default function big_frost_board(g, b) {
   // Show moment: his face watches the flight (!!), shows a heart when you land on his board and
   // x_x if you bail
   if (frost) {
-    g.userData.anim = (u, game) => {
+    g.userData.anim = (u, game, dt) => {
       const ba = game.bossAir;
+      // As you reach the ramp he pushes the board up to full stretch and holds it there while you
+      // climb, so his forearms and the board stand in the sky over the lip; as you take off he
+      // brings it back down to where LEGEND lands, about three seconds later
+      const climbing = game.mode !== 'air' && game.s >= b.rampS && game.s < b.lipS;
+      const target = climbing ? 1 : 0;
+      const rate = climbing ? 1 / 0.6 : 1 / 0.9;
+      u.liftK = Math.max(0, Math.min(1, (u.liftK || 0) + Math.sign(target - (u.liftK || 0)) * rate * (dt || 0)));
+      const e = u.liftK * u.liftK * (3 - 2 * u.liftK);
+      frost.userData.boardG.position.y = e * BOARD_LIFT;
+      frost.userData.stretchTo(e);
       if (ba && ba.boss && ba.boss.id === b.id && !u.alerted) {
         u.alerted = true;
         frost.userData.face('alert');

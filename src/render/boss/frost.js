@@ -131,7 +131,7 @@ function faceTexture() {
  * `userData.face(name)` shows a reaction ('idle', 'alert', 'heart', 'bail') once the model is in.
  * `backdrop`: self-lit and fog-free materials of its own (the horizon statue, lap 1).
  */
-export function bigFrost(g, { pose = 'stand', H, pos, yaw = 0, backdrop = false }) {
+export function bigFrost(g, { pose = 'stand', H, pos, yaw = 0, backdrop = false, stretch = 0 }) {
   const spec = FROST_MODEL[pose];
   const fg = new THREE.Group();
   fg.name = 'big-frost';
@@ -148,6 +148,11 @@ export function bigFrost(g, { pose = 'stand', H, pos, yaw = 0, backdrop = false 
     faceTex.offset.x = Math.max(0, FACES.indexOf(name)) / FACES.length;
   };
   fg.userData.face = show;
+  // stretch (lift pose): his forearms can reach `stretch` m higher, set by stretchTo(0..1) (a morph target)
+  const morphs = [];
+  fg.userData.stretchTo = (k) => {
+    for (const o of morphs) o.morphTargetInfluences[0] = k;
+  };
   loadLandmark(spec.file).then((src) => {
     if (!src || !fg.parent) return;
     const m = src.clone();
@@ -155,6 +160,44 @@ export function bigFrost(g, { pose = 'stand', H, pos, yaw = 0, backdrop = false 
     const k = H / (bb.max.y - bb.min.y);
     m.scale.setScalar(k);
     m.position.set(0, -bb.min.y * k, 0);
+    if (stretch && pose === 'lift') {
+      // Forearms only: vertices out past the head (|x| over the forearm's inner edge) and above the
+      // elbows move up, fully from 30 % of the way from the shoulders to the palms
+      m.updateMatrixWorld(true); // (m has no parent yet: its world matrix is its own)
+      const H0 = H; // m is scaled and stands on y 0 here
+      const xIn = (spec.armX - spec.armR * 1.6) * H0;
+      const y0 = spec.shoulder * H0 + 0.04 * H0;
+      const y1 = (spec.shoulder + 0.3 * (1 - spec.shoulder)) * H0;
+      const dy = stretch;
+      const cx = ((bb.min.x + bb.max.x) / 2) * k;
+      const v = new THREE.Vector3();
+      m.traverse((o) => {
+        if (!o.isMesh || !o.geometry.attributes.position) return;
+        o.geometry = o.geometry.clone();
+        const pos = o.geometry.attributes.position;
+        const inv = new THREE.Matrix4().copy(o.matrixWorld).invert();
+        const out = new Float32Array(pos.count * 3);
+        let moved = 0;
+        for (let i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+          const q = Math.max(0, Math.min(1, (v.y - y0) / Math.max(1e-6, y1 - y0)));
+          const w = Math.abs(v.x - cx) > xIn ? q * q * (3 - 2 * q) : 0;
+          const o0 = new THREE.Vector3(v.x, v.y, v.z).applyMatrix4(inv);
+          v.y += w * dy;
+          v.applyMatrix4(inv);
+          out[i * 3] = v.x - o0.x;
+          out[i * 3 + 1] = v.y - o0.y;
+          out[i * 3 + 2] = v.z - o0.z;
+          if (w > 0) moved++;
+        }
+        if (!moved) return;
+        o.geometry.morphAttributes.position = [new THREE.BufferAttribute(out, 3)];
+        o.geometry.morphTargetsRelative = true;
+        o.updateMorphTargets();
+        o.morphTargetInfluences[0] = 0;
+        morphs.push(o);
+      });
+    }
     m.traverse((o) => {
       if (!o.isMesh) return;
       if (o.material.name === 'face') {

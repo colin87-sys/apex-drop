@@ -26,6 +26,12 @@ export const dress = {
  */
 /** A low-poly drop for the spray column, the same size as the scenery's unit sphere (moving and white, so facets never show). */
 const SPRAY_GEO = new THREE.IcosahedronGeometry(0.5, 1);
+/** The ramp burst's spray top, m over the lip top. */
+export const BREACH_BURST = 40;
+/** Seconds a spray column lasts (the burst's tall column falls back in about 7 s). */
+const SPRAY_T = 8;
+/** Seconds before the foot of the ramp the burst is thrown. */
+const BURST_LEAD = 2.8;
 const BREACH_LOOP = { air: 2.6, period: 4.2 }; // seconds out of the water per leap, and per loop
 // It leans back at the rider as it comes up, so from the run-in and from the air you see its
 // length and open jaws, not a cone end-on
@@ -120,8 +126,15 @@ export default function breach(g, b, L) {
     const a = (i / NSPRAY) * Math.PI * 2;
     drops2.push({ r0, vx: Math.cos(a) * (2 + (i % 3) * 1.5), vz: Math.sin(a) * (2 + (i % 3) * 1.5), vy: 22 + (i % 5) * 2.4 });
   }
-  const splashAt = (u) => {
+  // The ramp burst (plans/boss-jumps/overhaul/replan): as you reach the foot of the ramp the ice
+  // bursts and throws the column BREACH_BURST m over the lip top, so it stands in the strip of sky
+  // over the lip for the whole climb; the shark then comes up through it under you
+  const lipTop = t.groundY(b.lipS, 0) + b.lipH;
+  const burstV = Math.sqrt(2 * 9.8 * Math.max(20, lipTop + BREACH_BURST - floorY));
+  const splashAt = (u, v = 0) => {
+    if (!v && u.sprayV && u.sprayT >= 0) return; // a crossing splash never cuts the burst short
     u.sprayT = 0;
+    u.sprayV = v;
   };
   const slabs = [];
   for (let i = 0; i < 10; i++) {
@@ -199,13 +212,17 @@ export default function breach(g, b, L) {
       u.sprayT += dt;
       const tt = u.sprayT;
       drops2.forEach((d, i) => {
-        const y = floorY + d.vy * tt - 9.8 * tt * tt * 0.5;
-        const k = d.r0 * (1 + tt * 0.25);
-        if (y > floorY && tt <= 6) spray.setMatrixAt(i, sprayM.makeScale(k, k, k).setPosition(sp.x + d.vx * tt, y, sp.z + d.vz * tt));
+        const vy = u.sprayV ? u.sprayV * (0.8 + 0.05 * (i % 5)) : d.vy;
+        const y = floorY + vy * tt - 9.8 * tt * tt * 0.5;
+        const k = d.r0 * (1 + tt * 0.25) * (u.sprayV ? 1.8 : 1);
+        if (y > floorY && tt <= SPRAY_T) spray.setMatrixAt(i, sprayM.makeScale(k, k, k).setPosition(sp.x + d.vx * tt, y, sp.z + d.vz * tt));
         else spray.setMatrixAt(i, sprayHide);
       });
       spray.instanceMatrix.needsUpdate = true;
-      if (tt > 6) u.sprayT = -1;
+      if (tt > SPRAY_T) {
+        u.sprayT = -1;
+        u.sprayV = 0;
+      }
     }
     // His face answers the landing: a heart for the iceberg, x_x for a bail or a swim
     const lb = game.lastBoss;
@@ -249,7 +266,17 @@ export default function breach(g, b, L) {
       sh.position.x = sp.x + Math.max(-10, Math.min(10, game.u || 0)) * Math.cos(yaw);
       sh.position.z = sp.z - Math.max(-10, Math.min(10, game.u || 0)) * Math.sin(yaw) - leanZ;
     }
-    if (!ba && game.s < b.windupS) u.lungeT = undefined;
+    if (!ba && game.s < b.windupS) {
+      u.lungeT = undefined;
+      u.burstFired = false;
+    }
+    // (thrown 2.8 s before you reach the foot of the ramp: the column takes about 3.5 s to climb,
+    // so it is near its top as you ride up the ramp)
+    if (!u.burstFired && game.mode !== 'air' && game.s < b.lipS && (b.rampS - game.s) / Math.max(10, game.speed || 0) < BURST_LEAD) {
+      u.burstFired = true;
+      splashAt(u, burstV);
+      u.showT = 0; // the ice slabs burst with it
+    }
     // one leap: k runs 0..1 over the arc, nose back toward you on the way up, over and down after
     // (between your flights it leaps LOOP_LIFT higher, so it shows over the ramp from the run-in:
     // the top of your own leap sits under the ROOKIE line, below the lip's sight line)

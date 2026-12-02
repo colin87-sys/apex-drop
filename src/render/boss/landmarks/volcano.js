@@ -18,6 +18,9 @@ import { PUFF, SUMMIT, lavaSpire, summitTier } from '../summit.js';
  * far its crater rim stands over the APEX arc, and how much narrower than Fuji it is drawn. It
  * stands inside a phone's view (a portrait screen sees about 22 degrees either side).
  */
+/** The climb burst's top, m over the rim (LEGEND's height). */
+export const ERUPTION_BURST = 46;
+
 export const ERUPTION_PEAK = { ahead: 950, side: 30, rimOverApex: 110, squash: 0.35 };
 
 /** The cinder cone (m): half-width of the crater across the course, how far the side rim rises over the line between the near and far rims, and the flank slope at the rim (rise over run). */
@@ -173,6 +176,7 @@ export default function volcano(g, b, L) {
 
   // ---------- the lava fountain: a column from the spire's vent to just under the ROOKIE arc ----------
   const fountH = Math.max(8, hero.topY - spireTop);
+  const tallH = Math.max(fountH, cone.lineY(0) + ERUPTION_BURST - (spireTop - 1));
   const fount = new THREE.Group();
   fount.position.set(hp.x, spireTop - 1, hp.z);
   fount.userData.dynamic = true;
@@ -252,13 +256,32 @@ export default function volcano(g, b, L) {
     else if (T < FOUNT.rise + FOUNT.hold) h = 0.96 + 0.04 * Math.sin(T * 17);
     else if (T < FOUNT.rise + FOUNT.hold + FOUNT.fall) h = 1 - sm(0, 1, (T - FOUNT.rise - FOUNT.hold) / FOUNT.fall);
     else h = 0;
+    // The climb burst (plans/boss-jumps/overhaul/replan): as you reach the foot of the cone a tall
+    // burst climbs to ERUPTION_BURST m over the rim and stands in the sky over the rim while you
+    // ride the flank; it falls back as you leave the rim, and the burst you fly over comes later
+    if (!u.tallFired && game.mode !== 'air' && game.s >= b.rampS && game.s < b.lipS) {
+      u.tallFired = true;
+      u.tallT = 0;
+      u.tallOff = null;
+    }
+    if (!ba && game.s < b.windupS) u.tallFired = false;
+    let tall = 0;
+    if (u.tallT !== undefined && u.tallT >= 0) {
+      u.tallT += dt;
+      if (u.tallOff === null && game.s >= b.lipS) u.tallOff = u.tallT;
+      tall = sm(0, 1, u.tallT / 0.45);
+      if (u.tallOff !== null) tall *= 1 - sm(0, 1, (u.tallT - u.tallOff) / 0.7);
+      if (u.tallOff !== null && u.tallT - u.tallOff > 0.7) u.tallT = -1;
+    }
+    if (tall > 0) h = Math.max(h, (tall * tallH) / fountH);
     const hh = Math.max(0.01, h * fountH);
-    col.scale.set(9 * (0.6 + 0.4 * h), hh, 9 * (0.6 + 0.4 * h));
+    const wk = 0.6 + 0.4 * Math.min(1, h);
+    col.scale.set(9 * wk, hh, 9 * wk);
     col.position.y = hh / 2;
     core.scale.set(3.2, hh * 0.98, 3.2);
     core.position.y = hh / 2;
     // the crown throws blobs out sideways while it is up
-    const up = T < FOUNT.rise + FOUNT.hold + FOUNT.fall;
+    const up = T < FOUNT.rise + FOUNT.hold + FOUNT.fall || tall > 0;
     for (const [i, bl] of blobs.entries()) {
       const k = ((T * 0.9 + i * 0.17) % 1.6) / 1.6;
       bl.m.visible = up && h > 0.3;
