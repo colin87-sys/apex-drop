@@ -96,3 +96,46 @@ test('boss-perch-tricks: riding the deck with no input is unchanged', () => {
     assert.ok(!r.events.some((e) => e.type === 'bossPerchOff' && e.pop), `#${n}: no pop`);
   }
 });
+
+// coin: "make sure once you jump off it's calculated properly, not thinking it can only do 1
+// rotation". The pop's air is predicted from the real pop arc, so a held spin gets several
+// rotations, and the longer air off Big Frost's board (#9) allows more than a short deck does.
+function popSpin(vehicle, n) {
+  const g = new ApexGame({ seed: 1337, vehicle, boss: true, massDrop: false, packSize: 5 });
+  g.air = 2;
+  let b = null;
+  for (let lap = 0; lap < 3 && !b; lap++) b = g.terrain.planner.plan(lap).bossJumps.find((x) => x.n === n);
+  g.s = b.lipS - 70;
+  g.u = 0;
+  g.h = 0;
+  g.mode = 'ground';
+  let popped = false;
+  let units = 0;
+  for (let i = 0; i < 60 * 20 && !g.lastBoss; i++) {
+    if (g.mode === 'ground' && g.bossGauge) g.speed = g.bossGauge.cruise * 1.12;
+    if (g.bossGauge && g.bossGauge.toLip < 9) g.popBufferT = 0.3;
+    const ba = g.bossAir;
+    let inp = {};
+    if (g.deckRiding && ba.deckT > 0.3 && !popped) {
+      inp = { jumpPressed: true };
+      popped = true;
+    } else if (ba && ba.popped && g.mode === 'air') inp = { steer: 1 };
+    g.step(1 / 60, inp);
+    for (const e of g.consumeEvents()) if (e.type === 'trickUnit') units++;
+  }
+  return { units, last: g.lastBoss };
+}
+
+test('boss-perch-tricks: a held spin after a pop gets several rotations, more off a longer pop', () => {
+  for (const v of ['board', 'ski', 'bike']) {
+    const per = {};
+    for (const n of PERCHES) {
+      const r = popSpin(v, n);
+      per[n] = r.units;
+      assert.equal(r.last.tier, 'LEGEND', `#${n} ${v}`);
+      assert.ok(r.last.clean, `#${n} ${v}: clean landing`);
+      assert.ok(r.units >= 2, `#${n} ${v}: only ${r.units} rotation units after a pop`);
+    }
+    assert.ok(per[9] > per[1], `${v}: Big Frost's long pop ${per[9]} units vs lift roof ${per[1]}`);
+  }
+});
