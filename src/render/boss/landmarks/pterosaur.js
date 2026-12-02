@@ -191,9 +191,11 @@ export default function pterosaur(g, b, L) {
         const rx = Math.max(d.x0, Math.min(d.x1, xr));
         const cx = rx + PTERO.clawBack;
         const cy = deckY(d, rx) + PTERO.hang + PTERO.clawDrop;
-        const off = sm(d.x1 + 2, d.x1 + 40, xr);
-        xc = xc * (1 - k) + cx * k + off * 0.9 * Math.max(0, xr - d.x1);
-        yc = yc * (1 - k) + cy * k + off * 0.5 * Math.max(0, xr - d.x1);
+        // after it lets go it climbs away hard, up and ahead, clear of the camera rising behind you
+        const off = sm(d.x1, d.x1 + 12, xr);
+        const k2 = sm(d.x0 - 50, d.x0 - 3, xr);
+        xc = xc * (1 - k2) + cx * k2 + off * 1.4 * Math.max(0, xr - d.x1);
+        yc = yc * (1 - k2) + cy * k2 + off * (3 + 1.6 * Math.max(0, xr - d.x1));
         if (r.perched) {
           xc = xr + PTERO.clawBack;
           yc = t.groundY(game.s, game.u || 0) + (game.h || 0) + PTERO.hang + PTERO.clawDrop;

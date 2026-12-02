@@ -140,7 +140,7 @@ export default function boombox(g, b, L) {
   ball.position.copy(P(B.ball.x, 0, ballY));
   ball.userData.dynamic = true;
   g.add(ball);
-  const ballStand = new THREE.Mesh(this.sphere, new THREE.MeshStandardMaterial({ color: 0xe8eef8, metalness: 1, roughness: 0.1 }));
+  const ballStand = new THREE.Mesh(this.sphere, new THREE.MeshStandardMaterial({ color: 0xe8eef8, metalness: 0.35, roughness: 0.2, emissive: 0x9098b0, emissiveIntensity: 0.55 }));
   ballStand.scale.setScalar(B.ball.r * 2);
   ball.add(ballStand);
   g.userData.mirrorBall = { x: B.ball.x, y: ballY, r: B.ball.r };
@@ -148,6 +148,10 @@ export default function boombox(g, b, L) {
     if (!src || !g.parent) return;
     if (src.mirrorball) {
       ball.remove(ballStand);
+      // a full mirror reads black with no sky to reflect: half metal, lit from inside
+      src.mirrorball.traverse((o) => {
+        if (o.isMesh && o.material && o.material.name === 'Mirror') o.material = ballStand.material;
+      });
       ball.add(src.mirrorball);
     }
     if (src.arch) {

@@ -320,9 +320,9 @@ export class ChaseCamera {
     const ba2 = game.mode === 'air' ? game.bossAir : null;
     const carried = !!(ba2 && ba2.perched && !ba2.perchDone && ba2.perch && ba2.perch.kind === 'carry');
     if (carried) {
-      // carried in a creature's claws (WINGSPAN's AIR LIFT): the camera rides under its belly, level
-      // with you, so its body never sits between the camera and you
-      camY = Math.min(camY, riderPos.y + 1.4);
+      // carried in a creature's claws (WINGSPAN's AIR LIFT): the camera stays under its belly (its
+      // body hangs about 15 m over you), so its body never sits between the camera and you
+      camY = Math.min(camY, riderPos.y + 6);
     } else if (ba2 && (ba2.tier === 'LEGEND' || ba2.perchDeck)) {
       if (this._perchFor !== ba2 || this._perchDeck !== ba2.perchDeck) {
         this._perchFor = ba2;
