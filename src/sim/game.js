@@ -30,7 +30,7 @@ import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
 import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
-import { BIOME_DESIGN, LANDING_GRADES, PACING, gradeLanding } from './grammar.js';
+import { BIOME_DESIGN, LANDING_GRADES, PACING, gradeLanding, v1TargetX } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
 import {
@@ -2448,8 +2448,12 @@ export class ApexGame {
     const u = this.u;
     const t = this.terrain;
     const y0 = t.deckY(this.s, u) + this.h;
-    // air v2 floats every kicker launch: solve with the same gravity the air will use
-    let vy = solveLaunchVy((s) => t.groundY(s, u), this.s, y0, t.baseYSlope(this.s), v, jump.targetS, -6, 48, this.air === 2);
+    // air v2 floats every kicker launch: solve with the same gravity the air will use. Air v1
+    // (no float) is aimed at a constant air time on the landing (plans/course-pacing: the same
+    // distance without the float would fly 20+ m high)
+    const fl = this.air === 2;
+    const target = fl || !jump.airT1 ? jump.targetS : jump.lipS + v1TargetX(jump.airT1, jump.sweet0 - jump.lipS, jump.sweet1 - jump.lipS, v);
+    let vy = solveLaunchVy((s) => t.groundY(s, u), this.s, y0, t.baseYSlope(this.s), v, target, -6, 48, fl);
     if (jump.vyRange) vy = Math.min(vy, jump.vyRange[1] * 2.0);
     // Board and wing pop a touch deeper, bike and ski a touch flatter: same sweet zone
     vy *= 1 + (veh.kickerMul - 1) * 0.2;

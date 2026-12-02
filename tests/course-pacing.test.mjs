@@ -19,6 +19,7 @@ const inR = (x, [lo, hi]) => x >= lo - EPS && x <= hi + EPS;
 const fmt = (x) => (Number.isFinite(x) ? x.toFixed(2) : String(x));
 
 test('tables: ramp and design air per size, ramp >= half the air, the band covers the biome band', () => {
+  // ramp seconds at the biome's rampSpeed (the speed riders carry up a ramp; plans/course-pacing build notes)
   const RAMP = { S: [0.55, 0.66], M: [0.74, 0.87], L: [0.88, 1.03], XL: [1.02, 1.19] };
   const AIR = { S: [0.8, 1.0], M: [1.2, 1.4], L: [1.5, 1.7], XL: [1.85, 2.15] };
   assert.ok(all.tables.length > 200, `tables: ${all.tables.length}`);
@@ -87,6 +88,14 @@ test('real ride: landings sweet or deep, ground time shares', async () => {
   for (const flags of [{}, { air: 2 }]) {
     for (const seed of [1337, 229]) {
       const r = await rideTimes(seed, 1, flags);
+      if (!flags.air) {
+        // air v1 (no float) is aimed at a constant air time: XL stays under 14.5 m over the ground
+        const AIR1 = { S: [0.75, 0.95], M: [1.05, 1.3], L: [1.35, 1.6], XL: [1.45, 1.7] };
+        for (const a of r.airs.filter((x) => x.size && x.source === 'MEGA KICKER')) {
+          assert.ok(inR(a.t, AIR1[a.size]), `air v1 seed ${seed} ${a.size}: air ${fmt(a.t)} s`);
+          if (a.size === 'XL') assert.ok(a.h <= 14.5, `air v1 seed ${seed} XL peak ${fmt(a.h)} m`);
+        }
+      }
       for (const g of r.grades) {
         graded++;
         if (g.grade === 'sweet' || g.grade === 'deep') good++;

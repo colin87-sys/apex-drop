@@ -15,7 +15,7 @@ import { PieceBuilder, Profile } from './profile.js';
 import { courseLayout } from './layout.js';
 import { FLIGHT_DESIGN, flightFor, flightLapIx } from './flight.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy, descentDeg } from './air.js';
-import { ACTS_PHASE1, BEAT_INTENSITY, BIOME_DESIGN, BOUNDARY_GRADE, JUMP_SIZES, PACING } from './grammar.js';
+import { ACTS_PHASE1, BEAT_INTENSITY, BIOME_DESIGN, BOUNDARY_GRADE, JUMP_SIZES, PACING, v1TargetX } from './grammar.js';
 import {
   BOSS_FINALE_WINDUP_S, BOSS_GAPS, BOSS_KICKER, BOSS_LANDMARKS, bossLipHeight, BOSS_NAMES, BOSS_SIZES, BOSS_WINDUP_S,
   bossNumber, bossPerchExtra, bossTierNames, bossTierTargets, BOSS_RUN_S, isFinale,
@@ -394,12 +394,19 @@ export function designJump(spec, gApproach, band, floated = true) {
   const Q = aHi.find((q) => q[2] < 0 && q[1] <= spec.clear);
   const P = aC.find((q) => q[0] >= X);
   // Landing line (relative to the deck line): 0.25 m under the knuckle point Q, to (X, -drop)
-  const relLand = (-spec.drop - (Q[1] - 0.25)) / (X - Q[0]);
-  const gLand = gDeck + relLand;
-  const xk = Q[0] - (Q[1] - 0.25) / relLand;
+  const relLand0 = (-spec.drop - (Q[1] - 0.25)) / (X - Q[0]);
+  const xk0 = Q[0] - (Q[1] - 0.25) / relLand0;
+  const zone = X - xk0;
+  // Air v1 riders are aimed at a constant air time (airT1), so the slowest in-band one touches
+  // down at airT1 x band low: the sweet zone starts before that, and the knuckle moves up the
+  // deck to leave it room (the landing line still runs through the v2 design touchdown).
+  const X1lo = (spec.airT1 || spec.airT) * band[0];
+  const sweet0 = Math.min(X - 0.45 * zone, X1lo - 3);
+  let xk = xk0;
+  for (let i = 0; i < 3; i++) xk = Math.min(xk0, sweet0 - 2 - Math.max(3, Math.min(8, xk * 0.15)) / 2);
   const kT = Math.max(3, Math.min(8, xk * 0.15));
-  const zone = X - xk;
-  const sweet0 = X - 0.45 * zone;
+  const relLand = -spec.drop / (X - xk);
+  const gLand = gDeck + relLand;
   const sweet1 = X + 0.35 * zone;
   const landEnd = X + Math.max(0.6 * zone + 4, spec.overrun * vHi);
   const ground = (s) => {
@@ -556,7 +563,19 @@ class BiomeCtx {
     if (this.cursor < end) this.hold(end - this.cursor, 0);
     if (this.cursor > end + 1e-6) throw new Error(`planner: ${this.id} act overran its biome by ${(this.cursor - end).toFixed(1)} m`);
     // Boss build: fill the empty stretches of the act with the biome's features (meter builders)
-    if (this.bossMode && this.id !== 'chasm') this.dressGaps(this.s0 + EDGE_BLEND + 12, end - 26);
+    if (this.bossMode && this.id !== 'chasm') {
+      this.dressGaps(this.s0 + EDGE_BLEND + 12, end - 26);
+      // the APEX meter (plans/course-pacing): every table's run-in carries a shard line to its
+      // ramp, on the line its rider takes (the features are longer and fewer than before)
+      for (const j of this.out.jumps) {
+        if (j.rampS < this.s0 || j.rampS > end) continue;
+        this.flowLink(j.rampS - 0.9 * this.vp(), j.u, j.rampS + 4, j.u);
+      }
+      for (const f of this.out.features) {
+        if (f.type !== 'rail' || f.alt || f.dressed || f.s < this.s0 + EDGE_BLEND || f.s > end) continue;
+        this.flowLink(f.s - 0.7 * this.vp(), f.u, f.s - 2, f.u);
+      }
+    }
     if (this.bossN) {
       // The boss run-in starts clean: a chained piece that hangs past the act's end is dropped
       const cut = end - 4;
@@ -884,7 +903,7 @@ class BiomeCtx {
 
   /** Shards on a smoothstep from (s0, u0) to (s1, u1): the line between two flow hits. */
   flowLink(s0, u0, s1, u1) {
-    const n = Math.max(0, Math.min(5, Math.floor((s1 - s0) / 9)));
+    const n = Math.max(0, Math.min(8, Math.floor((s1 - s0) / 9)));
     for (let i = 0; i < n; i++) {
       const t = (i + 1) / (n + 1);
       const k = t * t * (3 - 2 * t);
@@ -1439,8 +1458,7 @@ class BiomeCtx {
 
   /** Ramp length of a table kicker (plans/course-pacing 6.1): rampT seconds at the band centre. */
   rampLen(spec) {
-    const band = this.design.band;
-    return spec.rampT * ((band[0] + band[1]) / 2) * PACING.rampScale;
+    return spec.rampT * this.design.rampSpeed * PACING.rampScale;
   }
 
   /** Planning length of a jump (ramp + table + landing + transition). */
@@ -1468,7 +1486,8 @@ class BiomeCtx {
     const sweetAt = (v) => {
       let vys = [];
       for (const fl of [false, true]) {
-        const vy = solveLaunchVy(gfn, 0, spec.lipH, gApproach, v, d.targetX, -6, 48, fl);
+        const tx = fl ? d.targetX : v1TargetX(spec.airT1, d.sweet0, d.sweet1, v);
+        const vy = solveLaunchVy(gfn, 0, spec.lipH, gApproach, v, tx, -6, 48, fl);
         const x = flyToTouchdown(gfn, 0, spec.lipH, vy, gApproach, v, 5, fl).s;
         if (x < d.sweet0 || x > d.sweet1) return null;
         vys.push(vy);
@@ -1507,7 +1526,7 @@ class BiomeCtx {
       sweet0: lipS + d.sweet0, sweet1: lipS + d.sweet1, targetS: lipS + d.targetX,
       landEnd: lipS + d.landEnd, exitS: lipS + d.landEnd + LAND_TRANSITION,
       band: jBand, biomeBand: band.slice(), vyRange: [Math.min(vyLo, vyHi), Math.max(vyLo, vyHi)], vyDesign: d.popC,
-      landingDeg: Math.atan(-d.gLand) / DEG, descentDeg: d.descent, airTime: spec.airT, rampLen,
+      landingDeg: Math.atan(-d.gLand) / DEG, descentDeg: d.descent, airTime: spec.airT, airT1: spec.airT1, rampLen,
       approachGrade: gApproach, lipH: spec.lipH, biomeId: this.id,
     };
     this.out.jumps.push(rec);
@@ -1536,7 +1555,8 @@ class BiomeCtx {
     const chainS = Math.max(jump.landEnd + 8, jump.targetS + this.rng.range(PACING.setGap[0], PACING.setGap[1]) * PACING.gapScale * vp);
     // A chain may run past the phrase's time budget (the next phrase starts where it ends),
     // but never past the biome: the landing always gets its follow-up when there is room
-    const until = Math.min(this.end - 14, Math.max(target - 20, chainS + PACING.rail.straight[1] * vp));
+    // (room for a long rail: the chained jib is the main line's rail, plans/course-pacing 4.3)
+    const until = Math.min(this.end - 14, Math.max(target - 20, chainS + PACING.rail.long[1] * vp));
     if (chain && chainS + this.stubMin() < until) {
       // flat bench under the chained features (laid once the chain's end is known); a shard
       // line on the run-out leads the eye from the touchdown to the chained piece

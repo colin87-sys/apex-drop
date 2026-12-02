@@ -159,8 +159,10 @@ test('Designed jumps land in the sweet spot anywhere in their speed band, and gr
         const over = fly(seed, j, j.band[1] + 8, veh, air);
         assert.ok(['sweet', 'deep', 'rail'].includes(over), `${j.biomeId} ${j.size} at band top + 8 (air ${air}) landed ${over} (seed ${seed})`);
       }
-      // Far too fast overshoots the landing; that is graded, not hidden
-      const fast = fly(seed, j, Math.min(110, j.band[1] + 30), veh);
+      // Far too fast overshoots the landing; that is graded, not hidden (air v2: the float-designed
+      // distance; an air v1 rider is aimed at a constant air time and lands inside the longer
+      // landing even 30 m/s over the band: plans/course-pacing build notes)
+      const fast = fly(seed, j, Math.min(110, j.band[1] + 30), veh, 2);
       assert.ok(['deep', 'flat', 'rail'].includes(fast), `overspeed on ${j.size} should land deep or flat, got ${fast}`);
     }
   }

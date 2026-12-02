@@ -8,7 +8,7 @@
 
 import { flightCorridor, flightPace } from '../sim/flight.js';
 import { BIOMES, GRAVITY, TICK, TRACK } from '../sim/constants.js';
-import { BIOME_DESIGN, gradeLanding } from '../sim/grammar.js';
+import { BIOME_DESIGN, gradeLanding, v1TargetX } from '../sim/grammar.js';
 import { LAP_LENGTH, RIFT_PHASE1 } from '../sim/planner.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy } from '../sim/air.js';
 import { bossKick, bossPerch, bossPerchDeck, bossPerchFloat, solveBossLaunch } from '../sim/boss.js';
@@ -65,7 +65,8 @@ export function flyJump(terrain, j, speed, floated = false) {
   const y0 = terrain.deckY(j.lipS, u) + j.lipH;
   const ref = terrain.baseYSlope(j.lipS);
   const vBand = Math.min(j.band[1], Math.max(j.band[0], speed));
-  const vy = solveLaunchVy(ground, j.lipS, y0, ref, vBand, j.targetS, -6, 48, floated);
+  const target = floated || !j.airT1 ? j.targetS : j.lipS + v1TargetX(j.airT1, j.sweet0 - j.lipS, j.sweet1 - j.lipS, vBand);
+  const vy = solveLaunchVy(ground, j.lipS, y0, ref, vBand, target, -6, 48, floated);
   // Same integration order as air.js flyToTouchdown, keeping every tick for drawing
   const res = flyToTouchdown(ground, j.lipS, y0, vy, ref, speed, 5, floated);
   const pts = [[j.lipS, y0]];
