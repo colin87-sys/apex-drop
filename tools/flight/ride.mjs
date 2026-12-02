@@ -23,7 +23,7 @@ try {
   for (const [w, h] of sizes) {
     // --mobile 1: an iPhone user agent with touch (the game's mobile path: its shadow box, quality)
     const mob = arg('mobile', '') ? { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1', hasTouch: true, isMobile: true } : {};
-    const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 1, ...mob });
+    const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: Number(arg('dsf', 1)), ...mob });
     page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
     page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text().slice(0, 300)}`); });
     await page.goto(`${url}?gfx=legacy${tier === 'none' ? '' : `&tier=${tier}`}&hud=1&flight=1&bots=2${extra ? `&${extra}` : ''}`, { waitUntil: 'load' });
@@ -54,6 +54,7 @@ try {
             let p = null;
             for (let k = fl.pkNext; k < fl.pk.length; k++) if (!fl.got[k] && fl.pk[k].kind !== 'shard') { p = fl.pk[k]; break; }
             if (p && (p.kind === 'arch' || p.kind === 'bridge') && p.x - x < g.speed * 1.0) i.pitch = -1;
+            if (x > fl.F.sJoin - 40 && x < fl.F.sPull) i.pitch = -1; // (the face: hold a skim)
             // a balloon bunch within 1.6 s: where it will be on the race clock (sim/flight.js balloonU)
             if (p && p.kind === 'balloon' && p.x - x < g.speed * 1.6) tu = p.u + 4 * Math.sin((2 * Math.PI * (g.time + (p.x - x) / g.speed)) / 4 + (p.ph || 0));
             i.steer = Math.max(-1, Math.min(1, (tu - g.u) * 0.35));
