@@ -1,19 +1,19 @@
 {
-  "note": "Recorded on the untouched base (PLAN F0.0). Do not regenerate on a branch with flight code.",
+  "note": "Recorded on the untouched base (PLAN F0.0); re-recorded for plans/course-pacing (the course changes on purpose: 1120 m biomes, time-based features), in a fresh process without the flight flag. Otherwise do not regenerate on a branch with flight code.",
   "course": {
-    "1337-boss0": "835950fb",
-    "1337-boss1": "23785d5e",
-    "229-boss0": "b6a2bf45",
-    "229-boss1": "f8424a03",
-    "4242-boss0": "c8df60cf",
-    "4242-boss1": "9d8a994f",
-    "90210-boss0": "27e680ce",
-    "90210-boss1": "ba2baf81"
+    "1337-boss0": "e72dacab",
+    "1337-boss1": "2b987416",
+    "229-boss0": "c4f19c8c",
+    "229-boss1": "b6c001af",
+    "4242-boss0": "6e1509fc",
+    "4242-boss1": "9d2398fa",
+    "90210-boss0": "8f0ec5c5",
+    "90210-boss1": "bb8351bb"
   },
   "sim": {
-    "1337-bots1-boss0": "a6fb0e78:f4d89d5f:b5be236a:760f6119:16dfddac:9eba3d7b:682c4768:e9460360:203e5e1f:1c832345:04a779c4:e8499440:7f0fd71f",
-    "1337-bots1-boss1": "a6fb0e78:52df748a:13418a38:12442acc:78a92a72:10d2ac06:8c080612:f74a3a3a:cd758b57:6176abad:1bb791b6:964d976a:9fd85ed4",
-    "1337-bots2-boss0": "450dc068:f0aac518:3962fb73:8ab947b1:dfe25136:16b9d959:a5bc100c:e3fd27e9:d7e7565e:277813d4:43eef2dd:2fefcf34:f79f8d4a",
-    "1337-bots2-boss1": "450dc068:458a56fd:60f7b44c:a707919d:163e11a7:e37b3dd5:c365cfd3:f4cc9c63:fa1da9d0:dd299d58:9c1f2787:cd740ef2:03af0d2e"
+    "1337-bots1-boss0": "18954a22:799144aa:06d92958:c93af68a:bf8981ce:abfb4b9d:98b71fa1:d81328cd:50d52c4a:71459f14:f768128e:a9815b13:d0b17216",
+    "1337-bots1-boss1": "0b75139c:7d67b309:f27c6f76:b829320f:03f0f738:da477108:f7616935:1c6a1dee:557b1328:90692870:f0671b2a:e1a54b6f:6be4a764",
+    "1337-bots2-boss0": "450dc068:e2e61888:b1c8da5a:aa6d5dc1:910c68c4:928f548e:1c33a4c8:34119686:5257ba69:23f8aa25:e46467a9:558ddf9e:eca14b57",
+    "1337-bots2-boss1": "450dc068:5f248179:415a2334:cf455926:19190fb3:07a0b1bb:09d7f447:0317bf2b:b315ac42:3f0d1f72:6e6f9c02:7cf26d28:44219a0c"
   }
 }
