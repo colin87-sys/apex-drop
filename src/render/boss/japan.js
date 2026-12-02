@@ -300,14 +300,22 @@ export function makeGatePagoda(d) {
     const hook = put(top, G.cone4, JP.gold, sx * tr.half * 1.01, d.ceil + 0.9, sz * tr.depth * 0.505, 1.2, 3, 1.2);
     hook.rotation.set(sz * 0.35, 0, -sx * 0.5);
   }
-  // the spire (sorin): a gold mast with rings, a ball and a point, its tip under the LEGEND arc
+  // the spire (sorin), split in two: a gold mast with rings either side of the riding line, `tipU`
+  // out, joined at the top by a gold bar with a bell. PRO rides the roof between the masts and
+  // under the bar; LEGEND passes just over the bar.
   const sp = d.tip - d.ridge;
   const z = -d.tipZ;
-  put(g, G.box, JP.gold, 0, d.ridge - 0.4, z, 2.6, 1.6, 2.6);
-  put(g, G.cyl, JP.gold, 0, d.ridge + sp / 2, z, 0.9, sp, 0.9);
-  for (let i = 0; i < 7; i++) put(g, G.torus, JP.gold, 0, d.ridge + sp * (0.12 + i * 0.09), z, 3.2 - i * 0.2, 3.2 - i * 0.2, 2.2, Math.PI / 2);
-  put(g, G.sphere, JP.gold, 0, d.tip - 2.2, z, 2.2, 2.2, 2.2);
-  const point = put(g, G.cone4, JP.gold, 0, d.tip - 0.6, z, 0.8, 1.4, 0.8);
+  const tu = d.tipU || 0;
+  for (const sx of tu ? [-1, 1] : [0]) {
+    const cx = sx * tu;
+    put(g, G.box, JP.gold, cx, d.ridge - 0.4, z, 2.2, 1.6, 2.2);
+    put(g, G.cyl, JP.gold, cx, d.ridge + sp / 2, z, 0.8, sp, 0.8);
+    for (let i = 0; i < 7; i++) put(g, G.torus, JP.gold, cx, d.ridge + sp * (0.12 + i * 0.09), z, 2.4 - i * 0.15, 2.4 - i * 0.15, 1.8, Math.PI / 2);
+    put(g, G.sphere, JP.gold, cx, d.tip - 2.2, z, 1.8, 1.8, 1.8);
+    put(g, G.cone4, JP.gold, cx, d.tip + 0.2, z, 0.7, 1.6, 0.7);
+  }
+  const point = tu ? put(g, G.box, JP.gold, 0, d.tip - 0.5, z, tu * 2 + 0.8, 0.9, 0.9) : put(g, G.cone4, JP.gold, 0, d.tip - 0.6, z, 0.8, 1.4, 0.8);
+  if (tu) put(g, G.sphere, JP.gold, 0, d.tip - 2, z, 1.3, 1.6, 1.3); // the bell
   return { g, top, point };
 }
 

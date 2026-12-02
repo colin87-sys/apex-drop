@@ -2018,6 +2018,16 @@ export class ApexGame {
       this.emit('bossPerch', { n: b.n, name: b.name, points: R.points, label: R.label, roof: true });
     }
     if (x < d.x1) {
+      // Keep clear of the spire's two masts (PAGODA.tipU): a rider who came down near the line
+      // is eased into the lane between them, one who came down wide stays outside them
+      const lane = PAGODA.tipU - 2;
+      const out = PAGODA.tipU + 2.5;
+      if (air.roofIn === undefined) air.roofIn = Math.abs(this.u) < PAGODA.tipU;
+      const au = Math.abs(this.u);
+      const sg = this.u < 0 ? -1 : 1;
+      this.vu = 0; // riding the roof, not steering through the air
+      if (air.roofIn && au > lane) this.u = sg * Math.max(lane, au - 60 * dt);
+      else if (!air.roofIn && au < out) this.u = sg * Math.min(out, au + 60 * dt);
       this.h = topAt(Math.max(d.x0, x)) - t.deckY(this.s, this.u);
       this.vy = 0;
       return;

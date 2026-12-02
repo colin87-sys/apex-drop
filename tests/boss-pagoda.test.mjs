@@ -63,3 +63,34 @@ test('boss-pagoda: LEGEND clears the spire and still lands on the torii deck', (
     assert.ok(!r.events.some((e) => e.type === 'bossPerch' && e.roof), `${v} never on the PRO roof`);
   }
 });
+
+test('boss-pagoda: a PRO steered on the roof never rides through the spire masts', async () => {
+  const { ApexGame } = await import('../src/sim/game.js');
+  let roofs = 0;
+  for (const steer of [-1, -0.3, 0.3, 1]) {
+    const g = new ApexGame({ seed: 1337, vehicle: 'ski', boss: true, massDrop: false, packSize: 5 });
+    let b = null;
+    for (let lap = 0; lap < 3 && !b; lap++) b = g.terrain.planner.plan(lap).bossJumps.find((x) => x.n === 4);
+    g.s = b.lipS - 70;
+    g.u = 0;
+    g.h = 0;
+    g.mode = 'ground';
+    let roofed = false;
+    for (let i = 0; i < 60 * 15 && !g.lastBoss; i++) {
+      if (g.mode === 'ground' && g.bossGauge) g.speed = g.bossGauge.cruise * 1.05;
+      const x = g.s - b.lipS;
+      g.step(1 / 60, { steer: x > 40 && g.mode === 'air' ? steer : 0 });
+      g.consumeEvents();
+      const ba = g.bossAir;
+      if (ba && ba.roofed && !ba.roofDone) {
+        roofed = true;
+        if (Math.abs(g.s - b.lipS - PAGODA.tipX) < 2) {
+          const au = Math.abs(g.u);
+          assert.ok(au < PAGODA.tipU - 1.4 || au > PAGODA.tipU + 1.4, `steer ${steer}: |u| ${au.toFixed(2)} at the masts`);
+        }
+      }
+    }
+    if (roofed) roofs++;
+  }
+  assert.ok(roofs >= 2, `only ${roofs} steered rides reached the roof`);
+});

@@ -45,7 +45,7 @@ export default function torii(g, b, L) {
   const loc = (y) => y - pg.ground;
   const built = makeGatePagoda({
     lowUnder: loc(pg.lowUnder), lowTop: loc(pg.lowTop), ceil: loc(pg.ceil), eave: loc(pg.eave), ridge: loc(pg.ridge), tip: loc(pg.tip),
-    tipZ: pg.tipX - x, open: PAGODA.open, post: PAGODA.post, pillar: PAGODA.pillar, lowRoof: PAGODA.lowRoof, topRoof: PAGODA.topRoof,
+    tipZ: pg.tipX - x, tipU: PAGODA.tipU, open: PAGODA.open, post: PAGODA.post, pillar: PAGODA.pillar, lowRoof: PAGODA.lowRoof, topRoof: PAGODA.topRoof,
   });
   const pag = built.g;
   place(pag, b.lipS + x, 0);

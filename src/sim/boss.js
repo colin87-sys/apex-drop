@@ -139,11 +139,12 @@ export function bossTierY(b, t, tier) {
  * through the open storey (`clear` over the lower roof, `head` under the top roof), PRO comes down
  * on the top roof (its ridge `roofUnder` under the PRO arc), rides off the far eave and floats on
  * to the PRO zone, LEGEND passes over the spire (its tip `tipUnder` under the LEGEND arc at
- * `tipAt`). The ground floor is an open gate `open` m either side of the line, so a short flight
+ * `tipAt`). The spire is split into two masts `tipU` either side of the line, joined at the tip
+ * by a gold bar, so PRO rides the roof between them. The ground floor is an open gate `open` m either side of the line, so a short flight
  * rides through underneath. Widths and depths are in metres.
  */
 export const PAGODA = {
-  n: 4, x: 62, clear: 3.5, head: 4.5, roofUnder: 1.5, tipX: 66, tipAt: 68, tipUnder: 1, open: 17,
+  n: 4, x: 62, clear: 3.5, head: 4.5, roofUnder: 1.5, tipX: 66, tipAt: 68, tipUnder: 1, tipU: 5, open: 17,
   lowRoof: { half: 30, depth: 22, thick: 3 }, topRoof: { half: 25, depth: 18 }, pillar: { u0: 17, u1: 25, depth: 16 }, post: 2.5,
   roofDeck: { points: 1500, label: 'PAGODA ROOF!', catch: 3, pop: 1.5 },
 };
