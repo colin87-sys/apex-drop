@@ -3,7 +3,9 @@
 // down inside it that you clear, TABLE ROCK on the far side for LEGEND, and THE MOUTH glowing on
 // the far skyline (plans/boss-jumps/briefs/the-rim.md section 3).
 import * as THREE from 'three';
+import { bossTierY, WINDOW_ROCK } from '../../../sim/boss.js';
 import { RIM, abyss, hexa, kickerLift, nameBoard, perchDeck, perchSkin, puff, reskinDeck, reskinKicker, rock, rockTower, runInSlots, yawAt, BOX } from '../rim.js';
+
 
 const DIRT_DECK = new THREE.MeshStandardMaterial({ color: 0xa06c44, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 DIRT_DECK.userData.shared = true;
@@ -103,40 +105,62 @@ export default function canyon_gap(g, b, L) {
       rock(g, p, 4.5, 2.6, 3.5, (u / 6.5) % 2 ? RIM.rock : RIM.rockDark, u);
     }
   }
-  // The hero: a natural rock bridge across the gap 3.5 m under the ROOKIE arc, carried on two
-  // rock towers 30 m either side of the line that rise out of the dark
-  const hero = g.userData.hero;
-  const hs = b.lipS + hero.x;
-  // The crown sits a little lower than the 3.5 m hero rule: the camera trails 9 m behind and
-  // above the rider, and a crown 3.5 m under ROOKIE filled its whole view with rock
-  const crown = L(hero.x, 0, hero.top - 5).y;
-  const yaw = yawAt(t, hs);
-  const TU = 30;
+  // The hero: WINDOW ROCK (plans/boss-jumps/overhaul/replan, CANYON GAP). A fin of red rock
+  // stands across the canyon WINDOW_ROCK.x m out with two windows worn through it, one above the
+  // other, each as wide as the riding line. ROOKIE flies through the lower window, PRO through
+  // the upper one, LEGEND over the cap. The bars sit on the sim's own tier arcs, so from the ramp
+  // the upper window, the bar under it and the cap all stand in the sky over the lip.
+  const hx = WINDOW_ROCK.x;
+  const hs = b.lipS + hx;
+  const RK = bossTierY(b, t, 'ROOKIE');
+  const LG = bossTierY(b, t, 'LEGEND');
+  const W = WINDOW_ROCK;
+  const lt = RK(hx) + W.overRookie;
+  const bt = lt + W.bar;
+  const ct0 = LG(hx) - W.underLegend;
+  const ct1 = ct0 + W.bar;
+  g.userData.windowRock = { x: hx, lt, bt, ct0, ct1 };
   const n0 = g.children.length;
-  for (const side of [-1, 1]) {
-    const foot = t.toWorld(hs, side * TU, 0);
-    rockTower(g, foot, crown + 9 + side * 2, 19, side + 3, 44);
-  }
-  // The span: a slab of rock along u, its top the crown, its underside arched (thin over the
-  // line, thick where it meets the towers), with a few boulders on its shoulders
-  const bridge = [];
   const P = (x, u, y) => new THREE.Vector3(t.centerX(b.lipS + x) + u, y, -(b.lipS + x));
-  const NS = 8;
-  for (let i = 0; i < NS; i++) {
-    const ua = -TU + (2 * TU * i) / NS;
-    const ub = ua + (2 * TU) / NS;
-    const under = (u) => crown - 4 - 12 * (Math.abs(u) / TU) ** 2;
-    const topAt = (u) => crown - 0.6 + 0.6 * Math.cos(u * 0.4);
-    const half = (u) => 6 + 3 * (Math.abs(u) / TU) ** 2; // a broad span, so it fills the screen as it slides under you
-    const xa = hero.x;
-    hexa(g, [
-      P(xa - half(ua), ua, under(ua)), P(xa - half(ub), ub, under(ub)), P(xa + half(ub), ub, under(ub)), P(xa + half(ua), ua, under(ua)),
-      P(xa - half(ua) + 0.8, ua, topAt(ua)), P(xa - half(ub) + 0.8, ub, topAt(ub)), P(xa + half(ub) - 0.8, ub, topAt(ub)), P(xa + half(ua) - 0.8, ua, topAt(ua)),
-    ], i % 3 === 1 ? RIM.rock : RIM.rockPale); // pale sunlit rock against the dark slot
-    bridge.push({ p: P(xa, (ua + ub) / 2, under((ua + ub) / 2)), top: under((ua + ub) / 2) });
+  const box = (u0, u1, y0, y1, d0, d1, mat) => hexa(g, [
+    P(hx - d0, u0, y0), P(hx - d0, u1, y0), P(hx + d0, u1, y0), P(hx + d0, u0, y0),
+    P(hx - d1, u0, y1), P(hx - d1, u1, y1), P(hx + d1, u1, y1), P(hx + d1, u0, y1),
+  ], mat);
+  const D = W.depth / 2;
+  // the two sides of the fin, from the canyon floor to over the cap, banded in layers of rock
+  for (const side of [-1, 1]) {
+    const ui = side * W.open;
+    const uo = side * W.outer;
+    let floor = Infinity;
+    for (const uu of [ui, uo]) for (const dx of [-D, D]) floor = Math.min(floor, t.groundY(hs + dx, uu));
+    const top = ct1 + W.sideOver;
+    const cut = [floor - 2, Math.max(floor, lt - 24), lt - 6, bt + 4, top - 3, top];
+    for (let i = 0; i < cut.length - 1; i++) {
+      if (cut[i + 1] <= cut[i]) continue;
+      const taper = i === cut.length - 2 ? 1.5 : 0;
+      const uIn = (y) => ui + side * (y > lt - 8 && y < ct1 + 1 ? 0 : 0.8);
+      box(Math.min(uIn(cut[i]), uo), Math.max(uIn(cut[i]), uo), cut[i], cut[i + 1], D + 0.6 - i * 0.15, D + 0.45 - i * 0.15 - taper, i % 2 ? RIM.rock : RIM.rockPale);
+    }
+    // a few boulders on the shoulders
+    for (const k of [0.25, 0.6, 0.85]) rock(g, P(hx + (k - 0.5) * 4, side * (W.open + (W.outer - W.open) * k), top - 0.4), 5, 3.2, 5.5, RIM.rockDark, k * 9);
   }
-  for (const u of [-22, -15, 14, 21]) rock(g, P(hero.x + (u % 2 ? 2 : -2), u, crown - 0.5), 4.5, 3, 5, RIM.rockDark, u);
+  // the bar between the windows and the cap over the upper one, a little sag worn into each
+  // underside so the windows read as holes worn through the rock
+  const bars = [[lt, bt], [ct0, ct1]];
+  for (const [y0, y1] of bars) {
+    const NS = 6;
+    for (let i = 0; i < NS; i++) {
+      const ua = -W.open - 1 + ((2 * W.open + 2) * i) / NS;
+      const ub = ua + (2 * W.open + 2) / NS;
+      const sag = (u) => 1.4 * (Math.abs(u) / W.open) ** 3; // thicker where it meets the sides
+      hexa(g, [
+        P(hx - D, ua, y0 - sag(ua)), P(hx - D, ub, y0 - sag(ub)), P(hx + D, ub, y0 - sag(ub)), P(hx + D, ua, y0 - sag(ua)),
+        P(hx - D + 0.4, ua, y1), P(hx - D + 0.4, ub, y1), P(hx + D - 0.4, ub, y1), P(hx + D - 0.4, ua, y1),
+      ], i % 2 ? RIM.rock : RIM.rockPale);
+    }
+  }
   this._heroFrom(g, n0);
+  const bridge = [-10, -3, 4, 11].map((u) => ({ p: P(hx, u, lt - 1), top: lt - 1 }));
   // MAKE IT line just past the far rim
   const far = t.toWorld(b.lipS + gap.x1 + 3, 0, 0.25);
   this._put(g, this.box, this.mats.chair, far, 26, 0.4, 1.4);

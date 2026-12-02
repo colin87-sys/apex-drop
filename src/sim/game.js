@@ -31,7 +31,7 @@ import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, 
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
-import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
+import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, PAGODA, bossKick, bossPagoda, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
 import {
   AIR_V2,
   airGravity,
@@ -1647,6 +1647,7 @@ export class ApexGame {
     const deckNow = this.terrain.deckY(this.s, this.u);
     this.h += this.vy * dt + ds * this.refGrade - (deckNow - deckPrev);
     if (this.bossAir && this.bossAir.tier === 'LEGEND') this._bossPerch(this.bossAir, dt);
+    if (this.bossAir && this.bossAir.tier === 'PRO') this._bossRoof(this.bossAir, dt);
 
     // Mid-air Spins (Left / Right) & Flips (Up / Down)
     const apexRotMul = this.apexActiveT > 0 ? 1.22 : 1.0;
@@ -1984,6 +1985,53 @@ export class ApexGame {
     }
     air.g = GRAVITY;
     this.emit('bossPerchOff', { n: b.n });
+  }
+
+  /**
+   * The pagoda roof (boss.js bossPagoda): a PRO flight on TORII RUN comes down on the top roof's
+   * ridge, rides down its far slope and floats off the eave on to the PRO zone. Caught like a
+   * perch (falling, within `catch` m over the roof, swept by this tick's fall), but the landing
+   * still pays the zone it comes down in.
+   */
+  _bossRoof(air, dt = TICK) {
+    const b = air.boss;
+    const t = this.terrain;
+    if (air.roof === undefined) air.roof = bossPagoda(b, t);
+    const pg = air.roof;
+    if (!pg || air.roofDone) return;
+    const d = pg.deck;
+    const R = PAGODA.roofDeck;
+    const x = this.s - b.lipS;
+    const topAt = (xx) => d.y0 + (d.y1 - d.y0) * Math.max(0, Math.min(1, (xx - d.x0) / (d.x1 - d.x0)));
+    if (!air.roofed) {
+      const dy = t.deckY(this.s, this.u) + this.h - topAt(x);
+      const prevDy = air.roofDy;
+      air.roofDy = dy;
+      if (x < d.x0 - 2 || x > d.x1 || this.vy > 0 || this.stomping) return;
+      if (Math.abs(this.u) > PAGODA.topRoof.half - 1) return; // steered wide of the roof
+      const fall = Math.abs(this.vy + this.refGrade * this.speed) * dt;
+      const crossed = prevDy !== undefined && prevDy >= 0;
+      if (dy > R.catch || (dy < -2 - fall && !crossed)) return;
+      air.roofed = true;
+      this.vy = 0;
+      this._addComboPoints(R.points, R.label, 1);
+      this.emit('bossPerch', { n: b.n, name: b.name, points: R.points, label: R.label, roof: true });
+    }
+    if (x < d.x1) {
+      this.h = topAt(Math.max(d.x0, x)) - t.deckY(this.s, this.u);
+      this.vy = 0;
+      return;
+    }
+    // off the eave: float on down to the PRO zone centre
+    air.roofDone = true;
+    const zx = b.zones.PRO.x;
+    const X = Math.max(4, zx - x);
+    const H = topAt(d.x1) + this.refGrade * X - t.groundY(b.lipS + zx, 0);
+    const sol = solveBossLaunch(this.speed, X, R.pop, H);
+    this.vy = sol.vy;
+    this.speed = sol.v;
+    air.g = sol.g;
+    this.emit('bossPerchOff', { n: b.n, roof: true });
   }
 
   /** Boss touchdown: the zone you land in is the tier you earn (PLAN 10.1). */

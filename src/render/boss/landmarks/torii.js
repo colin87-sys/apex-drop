@@ -1,15 +1,12 @@
 // Boss landmark: torii (called with `this` = the BossScenery, like a method)
 import * as THREE from 'three';
 import { createBannerTexture } from '../../textures.js';
-import { BOSS_KICKER, bossKick, bossPerchDeck, solveBossLaunch } from '../../../sim/boss.js';
+import { BOSS_KICKER, PAGODA, bossKick, bossPagoda, bossPerchDeck, solveBossLaunch } from '../../../sim/boss.js';
 import { BIOME_DESIGN } from '../../../sim/grammar.js';
-import { JP, makeCherry, makeGatehouse, makePagoda, makeStoneLantern, makeTorii } from '../japan.js';
-import { TIER_COLORS, loadLandmark, plankTexture, shared, smooth01 } from '../../bossScenery.js';
+import { JP, makeCherry, makeGatePagoda, makeGatehouse, makeStoneLantern, makeTorii } from '../japan.js';
+import { TIER_COLORS, plankTexture, shared, smooth01 } from '../../bossScenery.js';
 
 /** TORII RUN: a tunnel of vermilion gates down the run-in, a pagoda-roof lip, a pagoda in the dip, the volcano behind. */
-/** The pagoda's width over its natural proportion (it stands in the dip, so only its upper roofs show over the ramp). */
-const PAGODA_WIDE = 1.35;
-
 export default function torii(g, b, L) {
   const t = this.terrain;
   const yawAt = (s) => -Math.atan2(t.centerXSlope(s), 1);
@@ -39,30 +36,54 @@ export default function torii(g, b, L) {
     const gy = Math.max(t.groundY(sg, -17), t.groundY(sg, 17));
     place(makeTorii({ span: 34, H: b.lipH + 12, r: 1.2, lanterns: 2 }), sg, 0, gy - t.groundY(sg, 0));
   }
-  // The hero: a five-tier pagoda on the centreline past the lip, the tip of its gold spire
-  // just under the ROOKIE path, so it slides right under you in the air
-  // (plans/boss-jumps/overhaul, staging rule 4: on your line, under the top of the ROOKIE arc, so
-  // you fly over its spire; it used to stand right of the line and slid off a portrait screen)
-  const hero = this._hero(b);
-  const x = hero.x;
-  const gy0 = t.groundY(b.lipS + x, 0);
-  const Hp = Math.max(20, L(x, 0, hero.top).y - gy0);
-  const PU = 0;
-  const gy = gy0;
-  const pag = makePagoda({ H: Hp, tiers: 5 });
-  place(pag, b.lipS + x, PU, gy - t.groundY(b.lipS + x, PU));
-  // drawn broad, so its upper roofs read over the ramp from the run-in on a phone
-  pag.scale.set(PAGODA_WIDE, 1, PAGODA_WIDE);
-  // Storey levels for the flash as you pass: each roof and the spire, in world y
-  const ROOFS = [0.25, 0.379, 0.492, 0.594, 0.703, 0.88];
-  const gp = t.toWorld(b.lipS + x, PU, 0);
-  const levels = ROOFS.map((f) => ({ y: gy + f * Hp, r: Hp * (0.24 - 0.02 * ROOFS.indexOf(f)) }));
+  // The hero: the tall gate pagoda on your line (sim/boss.js bossPagoda, coin's idea, sized from
+  // the tier arcs in plans/boss-jumps/overhaul/replan): ROOKIE flies through the open storey, PRO
+  // comes down on the top roof and rides off its eave, LEGEND passes over the gold spire. Its
+  // upper roofs and spire stand in the sky over the lip the whole way up the ramp.
+  const pg = bossPagoda(b, t);
+  const x = pg.x;
+  const loc = (y) => y - pg.ground;
+  const built = makeGatePagoda({
+    lowUnder: loc(pg.lowUnder), lowTop: loc(pg.lowTop), ceil: loc(pg.ceil), eave: loc(pg.eave), ridge: loc(pg.ridge), tip: loc(pg.tip),
+    tipZ: pg.tipX - x, open: PAGODA.open, post: PAGODA.post, pillar: PAGODA.pillar, lowRoof: PAGODA.lowRoof, topRoof: PAGODA.topRoof,
+  });
+  const pag = built.g;
+  place(pag, b.lipS + x, 0);
+  pag.name = 'hero';
+  pag.userData.heroMesh = true;
+  pag.userData.dynamic = true;
+  // the top roof: baked on its own with its own materials, ghosted while you fly under it
+  built.top.userData.dynamic = true;
+  this._bake(built.top);
+  const ghost = [];
+  built.top.traverse((o) => {
+    if (!o.isMesh) return;
+    o.material = o.material.clone();
+    ghost.push(o);
+  });
+  this._bake(pag);
+  // The level you pass lights up: a gold ring round the storey, the roof or the spire
+  const gp = t.toWorld(b.lipS + x, 0, 0);
+  const levels = [{ y: (pg.lowTop + pg.ceil) / 2, r: 26 }, { y: pg.ridge, r: 20 }, { y: pg.tip, r: 6 }];
   g.userData.fireX = x - 4;
-  g.userData.anim = (u, game) => {
+  g.userData.anim = (u, game, dt) => {
+    // ghost the top roof while you are under it in the open storey
+    const xr = game.s - b.lipS;
+    const ry = game.terrain.toWorld(game.s, game.u, 0).y + game.h;
+    const under = game.mode === 'air' && xr > x - PAGODA.topRoof.depth / 2 - 14 && xr < x + PAGODA.topRoof.depth / 2 + 3 && ry < pg.ceil;
+    u.ghostK = Math.max(0, Math.min(1, (u.ghostK || 0) + (under ? 1 : -1) * (dt || 0) * 5));
+    const op = 1 - 0.75 * smooth01(u.ghostK);
+    for (const m of ghost) {
+      const on = op < 0.99;
+      if (m.material.transparent !== on) {
+        m.material.transparent = on;
+        m.material.depthWrite = !on;
+        m.material.needsUpdate = true;
+      }
+      m.material.opacity = op;
+    }
     if (u.showT === undefined || u.showT < 0) return;
     if (!u.ring) {
-      // The storey you are level with lights up: a gold ring round it, swelling and fading
-      const ry = game.terrain.toWorld(game.s, game.u, 0).y + game.h;
       let lv = levels[0];
       for (const l of levels) if (Math.abs(l.y - ry) < Math.abs(lv.y - ry)) lv = l;
       u.ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
@@ -82,28 +103,6 @@ export default function torii(g, b, L) {
       u.showT = -1;
     }
   };
-  pag.name = 'hero';
-  pag.userData.heroMesh = true;
-  // The GLB replaces its children when it loads: keep it out of the jump's bake, bake it on its own
-  pag.userData.dynamic = true;
-  this._bake(pag);
-  // The hero model: the pagoda GLB (art/landmarks/pagoda-edit.py builds it from the source
-  // model), scaled to the same height. The procedural pagoda stands in until it loads, and
-  // stays with ?pagoda=proc.
-  if (!(typeof location !== 'undefined' && new URLSearchParams(location.search).get('pagoda') === 'proc')) {
-    loadLandmark('pagoda').then((src) => {
-      if (!src) return;
-      const m = src.clone();
-      const bb = new THREE.Box3().setFromObject(m);
-      const k = Hp / (bb.max.y - bb.min.y);
-      const c = bb.getCenter(new THREE.Vector3());
-      m.scale.setScalar(k);
-      m.position.set(-c.x * k, -bb.min.y * k, -c.z * k); // pag's own scale widens it
-      m.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-      pag.clear();
-      pag.add(m);
-    });
-  }
   // The perch (sim/boss.js bossPerchDeck): a giant torii in the landing whose kasagi carries a
   // deck running down to a low gate near the end of the landing. The near edge is on the LEGEND
   // arc: a LEGEND flight lands on it, rides down and leaves it low onto the landing. PRO and
@@ -157,7 +156,7 @@ export default function torii(g, b, L) {
     for (const side of [-1, 1]) {
       k++;
       const u = side * (22 + ((k * 7) % 11));
-      if (side * PU > 0 && Math.abs(xx - x) < Hp * 0.5) continue;
+      if (Math.abs(xx - x) < PAGODA.lowRoof.depth / 2 + 6 && Math.abs(u) < PAGODA.lowRoof.half + 4) continue; // clear of the pagoda
       place(makeCherry(1.4 + ((k * 3) % 5) * 0.18, k), b.lipS + xx + ((k * 5) % 7), u);
     }
   }
