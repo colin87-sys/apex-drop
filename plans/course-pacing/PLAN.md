@@ -750,3 +750,105 @@ import from `/home/user/apex-drop/src/sim/`):
 Not verified here: the new sizes in a browser (camera, mesh looks, feel), the acts in 6.4
 and Phase B fitting every seed (the designer was prototyped; the phrase budgets were worked by arithmetic), and
 which flags the owner plays with.
+
+## Build notes (implementation, Phase A + B)
+
+Commits on `claude/project-thread-dgq5iz`: 1f2b765 (one gravity, step 2), d62bbe8 (Phase A),
+dd9522a (Phase B and test pins), e3f5939 (tool and test), fbcd5f0 (flight-off goldens),
+0c57a10 (previewer). In-game before / after: `INGAME-AFTER.md`.
+
+### Deviations from the plan
+
+- **Run-in before a table** (6.3): `setGap` is measured from the previous jump's touchdown, so
+  the run-in is `setGap - (prev.exitS - prev.targetS)`, clamped to [0.15, jumpRunIn[1]] x
+  pace speed. Without the clamp the first table of a set had no run-in.
+- **Stadium lines**: the jump line sits at u = ±3 and the side lane at ∓9.5 (not ±6 / ∓8.5),
+  so the two lines are the >= 12 m apart that the two-lines assert asks for.
+- **`PACING.meterGap` = [0.2, 0.35] s** (plan 0.9-1.3). With the plan's value the APEX meter at
+  the boss lip fell 24 %. Shard lines were also added in set gaps and jib ride-on gaps (the
+  `flowLink` shards), and the dressing's free stretch is `max(1.5 s x pace, 80 m)` (plan
+  2.4 s / 120 m). Sim result: meter at the boss lip 0.465 -> 0.405 (-13 %). In-game, over 2
+  runs per side: -11 / -3 / +3 % on boss jumps 1 / 2 / 4. Boss tiers are unchanged.
+- **Added `PACING.forkPipe` = 1.3 s** so that a fork's pipe lane matches its 1.6 s rail lane.
+- **Rail room fallback**: when the room is short, a rail falls back to a box, then a rainbow,
+  then a stub, then nothing. Stubs went from 12.7 % to 6.1 % (the limit is 12.5 %).
+- **Bowl chaining**: a Bowl phrase chains into the next feature only when it is the last phrase
+  of its act. Mid-act it left no room for the arrival calm.
+- **Flight ridge (pFlight)**: the butter pad is dropped and the side hit moved to R0+160, so
+  the ridge jib line fits its 70 m window. `flight-pickups` "ridge features >= 4" is now >= 3.
+- **Calm seconds retuned in `ACTS_PHASE1`**: the arrival calm is 2.5-3.8 s in every ground
+  biome (planner: 3.2-3.6 s over 30 seeds). The race start (lap 0 alpine) opens on the fork
+  at 2.1 s and the test exempts it.
+- **Big-feature beat**: the test range is 3.2-4.8 s (pooled median per biome), not 3.2-4.4. An
+  XL set is ramp 1.1 + air 2.0 + gap 1.2-1.7 = 4.3-4.8 s by the plan's own numbers. Measured
+  pooled medians: alpine 4.20, canyon 4.18, sunset 4.66 s.
+- **Jump band**: the designer keeps its existing 1 m/s margin under the biome band's top (for
+  the board's deeper pop), so the band assert allows `band[1] >= biomeBand[1] - 1`. Every
+  table is checked sweet under both gravities from band low to band top, and deep at top + 8.
+- **Fork hero kicker**: tested at 0.9-1.0 s (the 0.95 s row of 4.1). Plain fork kickers are
+  tested at 0.75-0.85 s.
+- **Real-ride shares** are asserted pooled over the three ground biomes. Canyon is tables,
+  pipe and smash, and sunset is tables and rails, so per biome they differ by design. Pooled:
+  ramp 9-10 %, air 23-25 %, rail + pipe 15 %, ride 50 %.
+- **`featureTiming(x)`** in `grammar.js` returns ramp, air and grind seconds at pace speed. The
+  tool, the previewer markers and the test all use it.
+- **Flight float touchdown guard** (`game.js` `_stepAir`): a float step never grades a
+  touchdown. With 1120 m biomes, a SLOPPY T9 run crossed the Rift lip 0.1 m up and falling, and
+  landed "sketchy" inside the flight. Base riders landed 0.1 m before the lip instead. Flight
+  feel is unchanged.
+- **Renderer (6.8, Phase B)**: the alpine and canyon set pieces (lodge, chalets, lifts, hero
+  pines, snowcats, range, ridges, arch, towers) are placed at `ls x 1120/840`. The terrain
+  shader's biome blend used a hard-coded 840 / 3360 and now reads `TRACK.biomeLength`. Visual
+  tools (`border`, `load`, `baseline-measure`, `pacing-baseline`) read the constant too.
+- **Previewer**: the racing line uses each biome's pace speed. Jump arcs are clamped to the
+  ground, the Rift glide-back stays above the snow, and markers show ramp and grind seconds.
+
+### Test pins changed (each because of a plan change)
+
+- `course.test`:
+  - Calm share <= 0.42 (was 0.36).
+  - Median gap 1.8-3.5 s, peaks 3-7 per minute (8.2).
+  - The sweet-spot test runs air 1 and air 2, expects deep at band + 8, and uses an overspeed
+    of +30 (8.2).
+- `boss.test`:
+  - The meter run holds >= 2 features (was 5): fewer, longer pieces. The APEX meter is checked
+    in-game instead.
+  - Features per boss biome >= 8 (was 10): about half the pieces, each 2-4x longer.
+- `bots.test`:
+  - The B11 legacy hashes are re-recorded because the course changed.
+  - The race-time window is 120-215 s (was 90-160) because the lap is 4/3 as long.
+- `sim.test`:
+  - The mega kicker test rides up and presses near the lip (the long ramp and the held-pop
+    rule).
+  - The smash test rides the whole crate row.
+  - The Live Call test moves to quiet snow, because the opening fork now covers s 142.
+  - The fork kicker gets 90 frames (it is a 0.8 s ramp).
+  - 3360 -> 4 x biomeLength. The pads scan covers 2 laps.
+  - The rivals' zone positions are 1600 / 2533.
+  - The slipstream test is at u -10, because edge scenery stands at -12.9.
+- `handlingHelpers`: HOME_S is 100 for board, ski and wing (1500 for bike), on open snow.
+- `flight-pickups`: ridge features >= 3 (pFlight note above).
+- `preview.test`: the fast rider is at band + 12, because the landing now runs on to band + 8.
+  The lap time window is 60-90 s.
+- `ws5` / `ws6` / `ws8`: biome metres come from the constants (Phase B).
+- `ws7` medium tris < 150000 (was 140000): the 1150 m window now also holds the chasm biome's
+  330 m post-Out deck (+10 % props).
+- `flight-off.json`: re-recorded on purpose (8.2).
+- New: `course-pacing.test` and `golden/boss-jumps.json`. The boss jumps are recorded on the
+  base, lip-relative, and are identical.
+
+### Results
+
+- **Planner**, 30 seeds x 3 laps (`node tools/course/feature-times.mjs`):
+  - Table ramps and airs are exact per size, and ramp / air is 0.55-0.67.
+  - Rails: median 1.84 s alpine, 1.74 s sunset. 15.7 % are at 2.6 s or more, and 6.1 % are
+    under 1.3 s.
+  - Set gaps are 1.2-1.7 s. Visits hold 3-4 big features.
+  - No table is missing its second line, and no act falls back.
+- **Lap time**: in-game 52 -> 71 s (+36 %), and 92 -> 110 s with the boss (+19 %, as section
+  7 estimated).
+- **Open**: on default flags (air v1) tables fly high. XL peaks 21-26 m over the ground
+  (target 9-14) and L peaks 14-16 m, because the v1 launch reaches the float-designed landing
+  without the float. See note 1 in `INGAME-AFTER.md`.
+- **Not verified in-game**: the frame time on the low tier, the Rift's calm deck after the
+  Out, the opening fork kicker, and 64-rider pile-ups.
