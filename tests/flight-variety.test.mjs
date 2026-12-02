@@ -125,17 +125,45 @@ test('V1 beat rules, lap 1: no verb twice in a row, no beat over 5 s, rings lead
   assert.ok(n('ring') >= 9 && n('ring') <= 12, `${n('ring')} rings`);
 });
 
-test('V2 optional: following the canyon centre without pitching touches no spire', () => {
+test('V2 spires stand in the way: the canyon centre hits them, a line that steers round them touches none', () => {
+  // (they stagger 2 m either side of the centre, so you weave between them, FEEL follow-up)
   const centre = (g) => {
     const fl = g.fl;
     if (!fl || fl.phase !== 'wing') return {};
     const uc = flightCorridor(g.s - fl.b0 + g.speed * 0.35, fl.lap, {}).uc;
     return { steer: Math.max(-1, Math.min(1, (uc - g.u) * 0.35)), pitch: 0 };
   };
-  for (const [name, pilot] of [['CENTRE', centre], ['RING_LINE', PILOTS.RING_LINE()], ['ACE', PILOTS.ACE()]]) {
-    const r = flyFlight({ pilot });
-    const hits = r.ev.filter((e) => e.type === 'flightHit' && e.kind === 'spire');
-    assert.equal(hits.length, 0, `${name}: ${hits.length} spire hits`);
+  const hitsOf = (r) => r.ev.filter((e) => e.type === 'flightHit' && e.kind === 'spire').length;
+  assert.ok(hitsOf(flyFlight({ pilot: centre })) >= 1, 'the centre runs into one');
+  for (const [name, pilot] of [['RING_LINE', PILOTS.RING_LINE()], ['ACE', PILOTS.ACE()], ['KISS', PILOTS.KISS()]]) {
+    const n = hitsOf(flyFlight({ pilot }));
+    assert.equal(n, 0, `${name}: ${n} spire hits`);
+  }
+});
+
+test('V2b rivals weave round the spires too: none flies through one, on any lap', () => {
+  for (const lap of [0, 1, 2]) {
+    const SP = flightSchedule(lap).filter((p) => p.kind === 'spire');
+    const bad = [];
+    let n = 0;
+    const last = new Map();
+    flyFlight({
+      lap, after: 400, maxT: 120,
+      setup: (g) => { for (const r of g.rivals) r.s = g.s - 60 - r.id * 3; },
+      pilot: (g) => {
+        for (const r of g.rivals) {
+          const rift = g.terrain.flightAt(r.s);
+          if (!rift || !r.fl) continue;
+          const x = r.s - rift.biomeS0, x0 = last.get(r.id);
+          last.set(r.id, x);
+          if (x0 === undefined) continue;
+          for (const q of SP) if (x0 < q.x && x >= q.x) { n++; if (Math.abs(r.u - q.u) < q.r + 1.2) bad.push(`${r.id} at ${q.x.toFixed(0)}: ${(r.u - q.u).toFixed(1)}`); }
+        }
+        return {};
+      },
+    });
+    assert.ok(n >= 6, `lap ${lap}: ${n} rival passes`);
+    assert.deepEqual(bad, [], `lap ${lap}`);
   }
 });
 
@@ -243,14 +271,17 @@ test('V1 beat rules, lap 2: its own order, a verb lap 1 does not have, no verb t
   assert.ok(P1.find((p) => p.kind === 'bull').hole, 'the thread is the rock window');
 });
 
-test('V2 optional, lap 2: the canyon centre (and a line cutting the bends) touches no spire or balloon', () => {
+test('V2 lap 2: the canyon centre (and a line cutting the bends) touches no balloon or window rock; the spires are in its way, a line steering round them touches none', () => {
   for (const [name, pilot] of [['CENTRE', centrePilot(0.35)], ['CUTTER', centrePilot(0.9)], ['RING_LINE', PILOTS.RING_LINE()], ['ACE', PILOTS.ACE()]]) {
     const r = flyFlight({ pilot, lap: 1 });
-    const hits = r.ev.filter((e) => e.type === 'flightHit' && (e.kind === 'spire' || e.kind === 'window'));
+    const spires = r.ev.filter((e) => e.type === 'flightHit' && e.kind === 'spire').length;
+    if (name === 'CENTRE') assert.ok(spires >= 1, 'the centre runs into a spire');
+    else if (name !== 'CUTTER') assert.equal(spires, 0, `${name}: ${spires} spire hits`);
+    const hits = r.ev.filter((e) => e.type === 'flightHit' && e.kind === 'window');
     assert.equal(hits.length, 0, `${name}: ${hits.map((e) => e.kind)}`);
     if (name === 'CENTRE') {
-      const got = r.ev.filter((e) => e.type === 'ringPass' && (e.kind === 'balloon' || e.kind === 'spire'));
-      assert.equal(got.length, 0, `the centre pops and kisses nothing (${got.map((e) => e.kind)})`);
+      const got = r.ev.filter((e) => e.type === 'ringPass' && e.kind === 'balloon');
+      assert.equal(got.length, 0, `the centre pops nothing (${got.map((e) => e.kind)})`);
     }
   }
 });
@@ -348,12 +379,14 @@ test('V1 beat rules, lap 3: its own order, a verb lap 2 does not have, no beat o
   assert.ok(P2.filter((p) => p.beat === 'dive').filter((p) => Math.abs(p.u) > 2).length >= 2, 'dive rings off centre');
 });
 
-test('V2 optional, lap 3: the centre (and a line cutting the bends) touches no spire, overhang or cave rock', () => {
+test('V2 lap 3: the centre (and a line cutting the bends) touches no overhang or cave rock; the spires are in its way, a line steering round them touches none', () => {
   for (const [name, pilot] of [['CENTRE', centrePilot(0.35)], ['CUTTER', centrePilot(0.9)], ['RING_LINE', PILOTS.RING_LINE()], ['ACE', PILOTS.ACE()]]) {
     const r = flyFlight({ pilot, lap: 2 });
-    const hits = r.ev.filter((e) => e.type === 'flightHit' && ['spire', 'overhang', 'cave'].includes(e.kind));
+    const hits = r.ev.filter((e) => e.type === 'flightHit' && ['overhang', 'cave'].includes(e.kind));
     assert.equal(hits.length, 0, `${name}: ${hits.map((e) => e.kind)}`);
-    if (name === 'CENTRE') assert.ok(!r.ev.some((e) => e.type === 'ringPass' && e.kind === 'spire'), 'the centre kisses nothing');
+    const spires = r.ev.filter((e) => e.type === 'flightHit' && e.kind === 'spire').length;
+    if (name === 'CENTRE') assert.ok(spires >= 1, 'the centre runs into a spire');
+    else if (name !== 'CUTTER') assert.equal(spires, 0, `${name}: ${spires} spire hits`);
   }
 });
 

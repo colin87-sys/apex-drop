@@ -58,6 +58,9 @@ try {
             if (x > fl.F.sJoin - 40 && x < fl.F.sPull) i.pitch = -1; // (the face: hold a skim)
             // a balloon bunch within 1.6 s: where it will be on the race clock (sim/flight.js balloonU)
             if (p && p.kind === 'balloon' && p.x - x < g.speed * 1.6) tu = p.u + 4 * Math.sin((2 * Math.PI * (g.time + (p.x - x) / g.speed)) / 4 + (p.ph || 0));
+            // a spire within 1.6 s: weave past it on the centre's side, close enough to kiss
+            const sq = fl.pk.find((q) => q.kind === 'spire' && q.x - x > -2 && q.x - x < g.speed * 1.6);
+            if (sq) tu = sq.u - sq.sd * (sq.r + 1.2 + 2);
             const oh = shelf && fl.pk.find((q) => q.kind === 'overhang');
             if (oh && x > oh.x - 150 && x < oh.x + oh.len) {
               tu = A.flightCorridor(x + g.speed * 0.35, fl.lap, cor).uc + oh.side * 8;

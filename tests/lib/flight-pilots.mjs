@@ -1,7 +1,7 @@
 // Flight test pilots (plans/flight-paths PLAN 12): seeded, no Math.random.
 import { ApexGame } from '../../src/sim/game.js';
 import { TICK } from '../../src/sim/constants.js';
-import { flightCorridor, flightLine, flightSec, streamDu, balloonU, FLIGHT_DESIGN, tierLine } from '../../src/sim/flight.js';
+import { flightCorridor, flightLine, flightSec, streamDu, balloonU, FLIGHT_DESIGN, FLIGHT_SPIRE, tierLine } from '../../src/sim/flight.js';
 
 /** mulberry32: a small seeded generator. */
 export function rng(seed) {
@@ -117,11 +117,17 @@ function ringPilot(skim, kiss = false) {
       } else if (p && p.x - x < g.speed * 1.0) tu = p.u;
       else tu = flightCorridor(x + g.speed * 0.35, fl.lap, _cor).uc;
       // (a pilot not out to kiss them steers round a spire on its line, as a person does)
+      let weave = false;
       if (!kiss && tu !== null) {
-        for (const q of fl.pk) {
-          if (q.kind !== 'spire' || q.x - x < 0 || q.x - x > g.speed * 1.0) continue;
-          const clear = q.r + CLEAR_SPIRE;
-          if (Math.abs(tu - q.u) < clear) tu = q.u + (Math.sign(tu - q.u) || -q.sd) * clear;
+        // (the nearest one ahead within 1.6 s; they stagger either side of the centre, so a
+        // person weaves: passes each on the centre's side, away from it, with room to spare)
+        const q = fl.pk.find((q) => q.kind === 'spire' && q.x - x > -2 && q.x - x < g.speed * 1.6);
+        if (q) {
+          // (aimed at where it stands: beside it when you get there)
+          // (its place off the canyon's centre, carried round the bend from 0.6 s ahead)
+          const uq = q.u - flightCorridor(q.x, fl.lap, _cor).uc + flightCorridor(Math.min(q.x, x + g.speed * 0.6), fl.lap, _cor).uc;
+          tu = uq - q.sd * (q.r + 1.2 + FLIGHT_SPIRE.kiss + 0.6); // (wide of it: no kiss, nothing risked)
+          weave = true;
         }
       }
       // (a pilot not going under the overhang keeps to its open half)
@@ -137,7 +143,8 @@ function ringPilot(skim, kiss = false) {
       if (p || tu !== null) {
         // (the kiss pilot is sharp and damped: it eases off as it closes on its line)
         const vu = prevU === null ? 0 : (g.u - prevU) * 60;
-        want.steer = Math.max(-1, Math.min(1, kiss ? (tu - g.u) * 0.5 - vu * 0.06 : (tu - g.u) * 0.35 - vu * 0.025));
+        // (weaving, a person leads the swing: aims from where they will be once the input bites)
+        want.steer = Math.max(-1, Math.min(1, kiss ? (tu - g.u) * 0.5 - vu * 0.06 : weave ? (tu - g.u - vu * 0.15) / (0.3 * 29) : (tu - g.u) * 0.35 - vu * 0.025));
         // (a bridge is flown under: dive for it, as for an arch)
         if (p) want.pitch = skim && p.kind === 'shard' && !p.wallK && !p.across && p.beat !== 'thread' ? -1 : Math.max(-1, Math.min(1, ((p.kind === 'bridge' ? p.off - 6 : p.kind === 'spire' ? 0 : p.off) - fl.off) * 0.35));
       }

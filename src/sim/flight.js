@@ -809,7 +809,7 @@ export const FLIGHT_LAPS = [
   // The first ring after the bridge sits low, so the climb out from under it is gentle.
   {
     diveU: [0, 0, 0], faceArch: (c) => (c === 2 ? 'F' : null), walls: [], bridges: [{ at: 0.68, under: FLIGHT_BRIDGE.under }],
-    beats: { stream: [0.3, 1.5, -4.6], spires: { ts: [2.75, 3.6, 4.5], sides: [1, 1, 1] }, race: 0.6, rings: [[0.5, 0, -2.5], [0.95, 0], [1.4, 1.5], [-0.4, 0]], slots: [0.5] },
+    beats: { stream: [0.3, 1.5, -4.6], spires: { ts: [2.2, 3.35, 4.5], sides: [1, -1, -1], offs: [2, 2, 2] }, race: 0.6, rings: [[0.5, 0, -2.5], [0.95, 0], [1.4, 1.5], [-0.4, 0]], slots: [0.5] },
   },
   // lap 2, by its beat sheet: POP x3, SKIM the left wall, WALL ARCH left then right, STREAM with
   // a bend, BRIDGE x2 (the second lower), KISS with RACE, THREAD the rock window, LAND. Three
@@ -820,7 +820,7 @@ export const FLIGHT_LAPS = [
     beats: {
       balloons: [[-9, 5], [-10, 2], [-9, 0.5]], // (sideways place off the canyon's centre, sway phase: all clear of the centre line at any sway, so they stay optional, and on one side so each is in reach of the last)
       wallFace: { side: -1, skim: 3.6, arches: [-1, 1] },
-      stream: [0.3, 1.5, 6.6, -2], spires: { ts: [4.31, 5.61, 6.31], sides: [-1, -1, -1], offs: [9.2, 8.8, 9.5] }, race: 0.56,
+      stream: [0.3, 1.5, 6.6, -2], spires: { ts: [4.31, 5.75, 6.8], sides: [-1, 1, 1], offs: [2, 2, 2] }, race: 0.56,
       rings: [], slots: [0.5], thread: 'window',
     },
   },
@@ -830,7 +830,7 @@ export const FLIGHT_LAPS = [
   {
     diveU: [11, -6, 0], faceArch: () => null, walls: [], bridges: [{ at: 0.68, under: FLIGHT_BRIDGE.under }],
     beats: {
-      faceCycles: 3, faceSpires: { ts: [0.6, 1.3, 2.0], sides: [1, 1, 1], offs: [8.5, 8.5, 8.5] },
+      faceCycles: 3, faceSpires: { ts: [0.5, 1.7, 2.9], sides: [1, -1, 1], offs: [2, 2, 2] },
       overhang: { side: -1, t0: 0.6, len: 2.9 }, noGate: true,
       stream: [1.6, 1.6, -5], spires: { ts: [], sides: [] }, race: 0.6,
       rings: [[0.5, 0, -2.5], [0.9, 0], [1.3, 1.5], [1.7, 1.5], [-0.4, 0]], slots: [0.5],

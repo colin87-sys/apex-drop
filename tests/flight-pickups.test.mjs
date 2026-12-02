@@ -105,7 +105,8 @@ test('T6 density: 10+ rings, 30+ shards, no gap over 1.6 s but one breath; the r
   const rings = P.filter((p) => p.kind === 'ring').length;
   assert.ok(rings >= 10, `${rings} rings`);
   assert.ok(P.filter((p) => p.kind === 'shard').length >= 30, 'shards');
-  for (const [name, pilot] of [['HANDS_OFF', PILOTS.HANDS_OFF()], ['ACE', PILOTS.ACE()]]) {
+  // (RING_LINE, not hands off: the spires stand either side of the centre, so a rider steers round them)
+  for (const [name, pilot] of [['RING_LINE', PILOTS.RING_LINE()], ['ACE', PILOTS.ACE()]]) {
     // times the rider passes each pickup, from the first dive ring to the thread
     // (the layout is measured at speed: a gap flown while slowed by a hit says nothing about it)
     const times = new Array(P.length).fill(null);

@@ -1584,6 +1584,10 @@ export class ApexGame {
     best.fl.slot = FLIGHT_RACE.slot;
     best.fl.u = 0;
     best.u = this.u + 2;
+    // (never dropped in on a spire's line: beside it, on the centre's side)
+    const local = best.s - fl.b0;
+    const sq = fl.pk.find((q) => q.kind === 'spire' && q.x - local > -2 && q.x - local < this.speed * 1.6);
+    if (sq && Math.abs(best.u - sq.u) < sq.r + CANYON.wallClear + 2.5) best.u = sq.u - sq.sd * (sq.r + CANYON.wallClear + 2.5);
     best.speed = this.speed * FLIGHT_RACE.pace;
     this.emit('raceStart', { id: best.id, name: best.name });
   }
@@ -4095,6 +4099,14 @@ export class ApexGame {
       const k = clamp((local - (oh.x - 120)) / 80, 0, 1);
       const most = FLIGHT_OVERHANG.edge - CANYON.wallClear - 1;
       if (oh.side * (tu - bc.uc) > most) tu = bc.uc + oh.side * (most + (oh.side * (tu - bc.uc) - most) * (1 - k));
+    }
+    // (and round the spires, staggered either side of the centre: on the centre's side, wide of
+    // each, easing over from 1.6 s out)
+    const spires = (this._botSp ||= [])[lap] || (this._botSp[lap] = flightSchedule(lap).filter((q) => q.kind === 'spire'));
+    const sq = spires.find((q) => q.x - local > -2 && q.x - local < Math.max(30, r.speed || 60) * 2.0);
+    if (sq) {
+      const pass = sq.u - sq.sd * (sq.r + CANYON.wallClear + 2.5);
+      if (sq.sd * (tu - pass) > 0) tu = pass + (tu - pass) * clamp((sq.x - local) / Math.max(30, r.speed || 60) - 1.1, 0, 1);
     }
     r.u += (tu - r.u) * Math.min(1, dt * 4);
     r.u = clamp(r.u, bc.uc - lim - 1, bc.uc + lim + 1);
