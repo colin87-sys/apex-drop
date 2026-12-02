@@ -1,5 +1,5 @@
 // APEX DROP: the boss jump readout (coin: "why don't I hit LEGEND when my timing feels good?").
-// After each boss launch it shows what picked the tier: your speed at the lip against the bands,
+// After each boss jump lands it shows what picked the tier at the lip: your speed at the lip against the bands,
 // whether your pop counted and where you made it, and whether nitro was still burning at the lip.
 // On in builds made with VITE_JUMP_READOUT=1, or with ?jumpreadout=1 (remembered; =0 turns it off).
 
@@ -68,13 +68,14 @@ export class JumpReadout {
     setInterval(() => this.update(performance.now() / 1000), 250);
   }
 
-  /** Feed every sim event: shows on a boss launch, holds through the flight, fades after landing. */
+  /** Feed every sim event: reads the launch, shows on landing (never over the flight), fades after 6 s. */
   onEvent(ev, now = performance.now() / 1000) {
     if (ev.type === 'bossLaunch' && ev.readout) {
-      this.el.textContent = readoutLines(ev.readout).join('\n');
+      this.pending = readoutLines(ev.readout).join('\n');
+    } else if (ev.type === 'bossLanding' && this.pending) {
+      this.el.textContent = this.pending;
+      this.pending = null;
       this.el.style.opacity = '1';
-      this.hideAt = Infinity;
-    } else if (ev.type === 'bossLanding') {
       this.hideAt = now + 6;
     }
   }
