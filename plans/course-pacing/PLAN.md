@@ -852,3 +852,47 @@ dd9522a (Phase B and test pins), e3f5939 (tool and test), fbcd5f0 (flight-off go
   without the float. See note 1 in `INGAME-AFTER.md`.
 - **Not verified in-game**: the frame time on the low tier, the Rift's calm deck after the
   Out, the opening fork kicker, and 64-rider pile-ups.
+
+### Round 2 (after the first in-game pass)
+
+- **Air v1 is aimed at a constant air time.** `JUMP_SIZES.airT1` is S 0.85, M 1.15, L 1.45
+  and XL 1.55 s, and `grammar.v1TargetX` gives the target. The game, the previewer and the
+  planner's band check all use it.
+  - **The problem.** Air v1 riders were launched by the solver to the float-designed
+    distance, so XL flew 2.2-2.4 s and peaked 21-26 m over the ground at the speeds live
+    riders really have, which is the bottom of the band.
+  - **The geometry.** `designJump` moves the knuckle up the deck so `sweet0` sits before the
+    slowest in-band v1 touchdown. The landing line still runs through the v2 design touchdown,
+    so v2 air, arcs and peaks are unchanged. The planner's band check covers both gravities.
+  - **Why 1.55 s.** XL 1.7 s cannot also peak under 14 m with an 8 m lip: band-low peaks are
+    15.6-15.9 m. XL `airT1` is 1.55, so in-game v1 XL now flies 1.53-1.57 s and peaks
+    13.2-13.9 m. That is a deliberate 0.15 s under the 1.7 s air floor.
+- **Ramps are sized at `BIOME_DESIGN.rampSpeed`** (alpine 49, canyon 64, sunset 64 m/s), not
+  at band centre.
+  - **Why.** Speeds measured up the ramps were alpine 46 / 56.5, canyon 63 / 66.5 and sunset
+    63 / 66 m/s (live / test flags). The round 1 miss was systematic.
+  - **Result.** In-game, L is 0.77-0.95 s and XL is 0.87-1.18 s.
+  - **Effect on tools.** `featureTiming` reports a table's ramp seconds at `rampSpeed`. The
+    pacing test's ramp windows are now at that speed.
+- **More long rails.**
+  - `longRailChance` is 0.5, up from 0.25.
+  - The chained jib after a landing gets room for a long rail (`rail.long[1]`, was
+    `straight[1]`). Before this, a main-line rail could almost never be long: 12 % long on the
+    main line against 32 % on the alt line.
+  - Planner: 30.5 % of rails are at 2.6 s or more, and 25.5 % of main-line non-fork rails.
+    In-game: 9 of 42 grinds are over 2.5 s.
+- **APEX meter in boss builds.**
+  - `flowLink` holds up to 8 shards, up from 5, because set gaps are longer.
+  - In boss builds, every table run-in and every main-line rail gets a shard lead-in.
+  - Deterministic sim ride (4 seeds, test flags): the meter at boss lips 1 / 2 / 4 is -1 / +4 /
+    +3 % against base. It was -28 / -12 / -10 % before this change.
+- **Pins.**
+  - `course.test`'s "far too fast" overshoot case flies air 2. An air v1 rider 30 m/s over the
+    band now lands inside the longer landing, which is by design.
+  - `bots.test` B11 hashes and `golden/flight-off.json` are re-recorded, because the course
+    changed again.
+  - `course-pacing.test` adds air v1 checks: air per size, and an XL peak of at most 14.5 m.
+- **Remaining edges** (`INGAME-AFTER.md`):
+  - On live flags, set gaps run 1.4-2.5 s, because v1 lands about 0.4 s earlier on the same
+    course.
+  - Two slow alpine grinds took 3.3 and 3.7 s on 165-175 m rails.
