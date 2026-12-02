@@ -14,6 +14,7 @@
 // in id, source and color. `lane` picks the timeline row: 'biome', 'feature' (default) or 'boss'.
 
 import { BIOMES, TRACK } from '../sim/constants.js';
+import { featureTiming } from '../sim/grammar.js';
 
 const SOURCES = new Map();
 
@@ -94,8 +95,30 @@ registerMarkerSource({
         out.push({
           id: `jump:${j.id}`, s: j.lipS, s1: j.landEnd, u: j.u, kind: 'jump', label: `${j.size} JUMP`, short: j.size,
           color: JUMP_COLORS[j.size] || '#ffb800',
-          detail: `${Math.round(j.landS - j.lipS)} m to the knuckle · speed ${j.band[0]}–${j.band[1]} m/s · ${j.airTime.toFixed(1)} s air`,
+          detail: `${featureTiming(j).rampT.toFixed(2)} s ramp · ${j.airTime.toFixed(1)} s air · ${Math.round(j.landS - j.lipS)} m to the knuckle · speed ${j.band[0]}–${j.band[1]} m/s`,
           jump: j,
+        });
+      }
+    }
+    return out;
+  },
+});
+
+// Rails and boxes with their grind time at pace speed (plans/course-pacing 6.8)
+registerMarkerSource({
+  id: 'rails',
+  label: 'Rails',
+  color: '#7cf0ff',
+  collect({ plans }) {
+    const out = [];
+    for (const p of plans) {
+      for (const f of p.features) {
+        if (f.type !== 'rail') continue;
+        const t = featureTiming(f).grindT;
+        const kind = f.fork ? 'fork rail' : f.box ? 'box' : f.railKind === 'long' ? `long ${f.shape} rail` : `${f.shape} rail`;
+        out.push({
+          id: `rail:${f.id}`, s: f.s, s1: f.sEnd, u: f.u, kind: 'rail', label: kind.toUpperCase(), short: t >= 2.6 ? 'R+' : 'R',
+          color: '#7cf0ff', detail: `${t.toFixed(2)} s grind · ${Math.round(f.length)} m${f.alt ? ' · safe line' : ''}`,
         });
       }
     }
