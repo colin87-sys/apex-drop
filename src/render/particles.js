@@ -141,6 +141,11 @@ function wrapCoord(v, center, span) {
   return center + d;
 }
 
+function smooth01(a, b, x) {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
 export class ParticleSystem {
   constructor(scene) {
     this.scene = scene;
@@ -604,7 +609,15 @@ export class ParticleSystem {
     if (!this._riderVel) this._riderVel = new THREE.Vector3();
     if (dt > 1e-4 && this._hadRider) {
       const vx = (riderPos.x - this.lastRiderPos.x) / dt, vy = (riderPos.y - this.lastRiderPos.y) / dt, vz = (riderPos.z - this.lastRiderPos.z) / dt;
-      if (vx * vx + vy * vy + vz * vz < 300 * 300) this._riderVel.set(vx, vy, vz);
+      // (smoothed, and kept as it was on a frame where the sim did not step and the rider did not
+      // move: a zero there would leave that frame's sparks standing in the air)
+      const moved = riderPos.distanceToSquared(this.lastRiderPos) > 1e-8;
+      if (moved && vx * vx + vy * vy + vz * vz < 300 * 300) {
+        const k = Math.min(1, dt * 8);
+        this._riderVel.x += (vx - this._riderVel.x) * k;
+        this._riderVel.y += (vy - this._riderVel.y) * k;
+        this._riderVel.z += (vz - this._riderVel.z) * k;
+      }
     }
     this._hadRider = true;
     this.lastRiderPos.copy(riderPos);
@@ -1110,11 +1123,14 @@ export class ParticleSystem {
       const dist = Math.max(1, Z.length());
       Y.crossVectors(X, Z).normalize();
       Z.crossVectors(X, Y);
-      const w = 0.035 + 0.004 * dist; // (a hair wider far off, so it stays a line on screen)
+      // (a hair wider far off, so it stays a line on screen, but never a blob at the lens: about
+      // 2 px wide at any distance)
+      const w = Math.min(0.035 + 0.004 * dist, 0.0045 * dist);
       M.set(X.x * len, Y.x * w, Z.x, x, X.y * len, Y.y * w, Z.y, y, X.z * len, Y.z * w, Z.z, z, 0, 0, 0, 1);
       this.airLines.setMatrixAt(i, M);
       // nearer reads brighter; far ones fade into the air
-      const b = bright * sd * Math.min(1, 30 / Math.max(1, ahead));
+      // (and none on the line ahead, or right at the lens)
+      const b = bright * sd * Math.min(1, 30 / Math.max(1, ahead)) * smooth01(1.5, 4, Math.sqrt(Math.max(0, side2))) * smooth01(2, 6, ahead);
       C.setRGB(b * 0.92, b * 0.97, b);
       this.airLines.setColorAt(i, C);
     }
@@ -1172,6 +1188,10 @@ export class ParticleSystem {
       this.tmpVecB.set(cx * 0.12, cy * 0.12, 1.0).normalize();
       this.tmpQuat.setFromUnitVectors(this.xAxis, this.tmpVecB);
       this.tmpScale.set(len, 0.55 + this.speedIntensity * 0.65, 1);
+      // keep the way ahead clear: no streak whose head is in the middle 60% of the screen
+      const tv = Math.tan(((cam.fov || 60) * Math.PI) / 360), th = tv * asp;
+      const nx = cx / (th * -st.z), ny = cy / (tv * -st.z);
+      if (nx * nx + ny * ny < 0.36) this.tmpScale.set(0, 0, 0);
       this.tmpMat.compose(this.tmpVecA, this.tmpQuat, this.tmpScale);
       this.streakMesh.setMatrixAt(i, this.tmpMat);
     }

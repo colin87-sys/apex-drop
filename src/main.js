@@ -1132,45 +1132,50 @@ const shotCtx = {
   },
 };
 
-// SPEED BLUR in a flight (speed-feel analysis C, D): the world smeared out of the point 1 s
-// ahead on your path, 3% of the screen at cruise to 6% at full rush, peaking near 10% in the
-// boost rush's first 0.35 s; the rider and the sky stay sharp.
+// SPEED BLUR in a flight (blur-fix PLAN.md section 5): a depth-based smear out of the point the
+// camera is travelling toward. Exposure is how far the camera moves during the "shutter": near
+// floor smears, anything past 60 m never does. The rider's body stays sharp.
 const _sbPrev = new THREE.Vector3();
 const _sbV = new THREE.Vector3();
 const _sbP = new THREE.Vector3();
 let _sbHave = false;
-// (off unless ?blur=1 while it is reworked: in motion it smeared everything, the way ahead too)
+// (off unless ?blur=1 until the player has seen the rebuilt one in motion)
 const SPEED_BLUR_ON = typeof location !== 'undefined' && new URLSearchParams(location.search).get('blur') === '1';
 function updateSpeedBlur(dt) {
   if (!gfx.setSpeedBlur) return;
   if (!SPEED_BLUR_ON) { gfx.setSpeedBlur(null); return; }
   const fc = chaseCam.flightCam;
   const fl = game.fl;
-  const rp = rider.root.position;
-  if (dt > 1e-4 && _sbHave) {
-    _sbP.copy(rp).sub(_sbPrev).multiplyScalar(1 / dt);
+  // (the camera's own motion, smoothed: its direction of travel is the heading point)
+  const cp = camera.position;
+  if (dt > 1e-4 && _sbHave && cp.distanceToSquared(_sbPrev) > 1e-8) {
+    _sbP.copy(cp).sub(_sbPrev).multiplyScalar(1 / dt);
     if (_sbP.lengthSq() < 300 * 300) _sbV.lerp(_sbP, Math.min(1, dt * 8));
   }
-  _sbPrev.copy(rp);
+  _sbPrev.copy(cp);
   _sbHave = true;
-  if (!fc || !fc.active || !fl || fl.phase !== 'wing' || typeof fl.rush !== 'number') {
+  if (!fc || !fc.active || !fl || fl.phase !== 'wing' || typeof fl.rush !== 'number' || _sbV.lengthSq() < 1) {
     gfx.setSpeedBlur(null);
     return;
   }
+  // (project through the flight camera's pose for this frame, not the ground camera's last lookAt)
+  camera.updateMatrixWorld();
   const w = fc.lastW ?? 1;
-  const len = (0.03 + 0.03 * Math.max(0, Math.min(1, fl.rush)) + 0.04 * (fc.burst || 0)) * w;
-  _sbP.copy(rp).addScaledVector(_sbV, 1.0).project(camera);
-  const cx = Math.max(0.1, Math.min(0.9, (_sbP.x + 1) / 2)), cy = Math.max(0.1, Math.min(0.9, (_sbP.y + 1) / 2));
-  _sbP.copy(rp).project(camera);
+  const rush = Math.max(0, Math.min(1, fl.rush));
+  const burst = fc.burst || 0;
+  const expo = (0.5 + 0.5 * rush + 0.8 * burst) * w;
+  const maxLen = 0.022 + 0.012 * rush + 0.02 * burst;
+  _sbP.copy(_sbV).normalize().multiplyScalar(1000).add(cp).project(camera);
+  const fx = Math.max(0.05, Math.min(0.95, (_sbP.x + 1) / 2)), fy = Math.max(0.05, Math.min(0.95, (_sbP.y + 1) / 2));
+  // the rider's body centre (the root is at the feet) and 1.5 m round it
+  _sbP.copy(rider.root.position);
+  _sbP.y += 1.1;
+  const rd = Math.max(0.5, cp.distanceTo(_sbP));
+  const rr = (1.5 * (0.5 / Math.tan((camera.fov * Math.PI) / 360))) / rd;
+  _sbP.project(camera);
   const rx = (_sbP.x + 1) / 2, ry = (_sbP.y + 1) / 2;
-  // the horizon: a point far ahead at the camera's own height
-  _sbP.set(0, 0, -1).applyQuaternion(camera.quaternion);
-  _sbP.y = 0;
-  if (_sbP.lengthSq() < 1e-6) _sbP.set(0, 0, -1);
-  _sbP.normalize().multiplyScalar(2000).add(camera.position).project(camera);
-  const sky = _sbP.z < 1 ? Math.max(0.35, Math.min(1.2, (_sbP.y + 1) / 2 - 0.03)) : 1.2;
-  const asp = camera.aspect || 1;
-  gfx.setSpeedBlur({ len, cx, cy, rx, ry, rw: asp < 1 ? 0.26 : 0.14, rh: asp < 1 ? 0.11 : 0.2, sky });
+  gfx.setSpeedBlur({ expo, maxLen, fx, fy, rx, ry, rr, aspect: camera.aspect || 1, near: camera.near, far: camera.far });
+  if (window.__sbLog) window.__sbLog.push({ expo, maxLen, fx, fy, rx, ry, rr });
 }
 
 // Expose read-only inspection / testing helper for automated visual & gameplay checks

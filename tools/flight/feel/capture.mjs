@@ -1,7 +1,9 @@
 // The checkpoint capture (FEEL section 7): fly lap 2's flight in the real game in portrait, with
 // the canyon pilot (it pops the balloon bunches and flares), and save one frame per 1/30 s of game
 // time from the run-in to past touchdown. ffmpeg turns them into the 30 s clip.
-//   node tools/flight/feel/capture.mjs --out dir [--lap 1] [--secs 30] [--from -150]
+//   node tools/flight/feel/capture.mjs --out dir [--lap 1] [--secs 30] [--from -150] [--boost f0,f1]
+// Note: --from N starts a new flight there, so the flight camera replays its lip reveal (about
+// 3.5 s looking down). Start 4 s early and skip those frames when judging cruise.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { arg, launch, startServer } from '../../visual/lib/harness.mjs';
@@ -11,6 +13,8 @@ const lap = Number(arg('lap', 1));
 const secs = Number(arg('secs', 30));
 const from = Number(arg('from', -150));
 const fps = Number(arg('fps', 30));
+// --boost 110,150: hold boost on frames 110 to 149 (the tank is topped up first)
+const boostF = String(arg('boost', '')).split(',').filter(Boolean).map(Number);
 mkdirSync(out, { recursive: true });
 const { server, url } = await startServer();
 const browser = await launch();
@@ -23,7 +27,7 @@ try {
   await page.goto(`${url}?gfx=legacy&tier=high&hud=1&flight=1&bots=2${arg('extra', '') ? '&' + arg('extra', '') : ''}`, { waitUntil: 'load' });
   await page.waitForFunction(() => window.__apexDrop && window.__apexDrop.startRun, null, { timeout: 120000 });
   await page.evaluate(() => window.__apexDrop.startRun('board'));
-  await page.evaluate(([lap, from]) => {
+  await page.evaluate(([lap, from, boostF]) => {
     const A = window.__apexDrop;
     const g = A.game;
     const rift = g.terrain.flightAt(g.terrain.layout.biomeStart(lap, 2) + 10);
@@ -38,6 +42,11 @@ try {
     A.controls.sample = () => {
       const i = sample();
       const fl = g.fl;
+      const bf = window.__capBoost, f = window.__capF || 0;
+      if (bf) {
+        if (f < bf[0]) g.boost = 1;
+        if (f >= bf[0] && f < bf[1]) i.boost = true;
+      }
       if (fl && fl.phase === 'float' && fl.prompt) i.deployPressed = true;
       if (fl && fl.phase === 'wing') {
         const x = g.s - fl.b0;
@@ -55,14 +64,19 @@ try {
     };
     A.snapCamera();
     A.setFixedDt(1e-6);
-  }, [lap, from]);
+    window.__capBoost = boostF.length === 2 ? boostF : null;
+  }, [lap, from, boostF]);
   const ride = await page.evaluate(() => window.__ride);
   for (let f = 0; f < secs * fps; f++) {
+    await page.evaluate((f) => { window.__capF = f; }, f);
     await page.evaluate((dt) => new Promise((res) => { const A = window.__apexDrop; A.setFixedDt(dt); requestAnimationFrame(() => { A.setFixedDt(1e-6); requestAnimationFrame(() => res()); }); }), 1 / fps);
     const file = path.join(out, `f${String(f).padStart(4, '0')}.png`);
     await page.screenshot({ path: file });
-    const st = await page.evaluate(() => { const g = window.__apexDrop.game; return { s: g.s, phase: g.fl ? g.fl.phase : null, tier: g.fl ? g.fl.tier : null }; });
-    meta.push({ f, local: st.s - ride.lip, toTouch: st.s - ride.touch, phase: st.phase, tier: st.tier });
+    const st = await page.evaluate(() => {
+      const A = window.__apexDrop, g = A.game, cam = A.camera;
+      return { s: g.s, phase: g.fl ? g.fl.phase : null, tier: g.fl ? g.fl.tier : null, boosting: !!g.boosting, rush: g.fl ? +(g.fl.rush || 0).toFixed(3) : null, fov: +cam.fov.toFixed(2), h: +(g.h || 0).toFixed(2) };
+    });
+    meta.push({ f, local: st.s - ride.lip, toTouch: st.s - ride.touch, phase: st.phase, tier: st.tier, boosting: st.boosting, rush: st.rush, fov: st.fov, h: st.h });
   }
 } finally {
   await browser.close();

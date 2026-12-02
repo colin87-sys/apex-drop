@@ -13,41 +13,68 @@ const BASE_STRENGTH = 0.22;
 const BASE_RADIUS = 0.38;
 
 /**
- * SPEED BLUR (speed-feel analysis C): the world smeared along the lines out of the point you are
- * heading for, strongest at the bottom and the edges of the screen, nothing in an ellipse round
- * the rider, the sky kept sharp. `uLen` is the smear at the screen's corner as a fraction of the
- * screen (8 taps toward the heading point). Off (and skipped) at uLen 0.
+ * SPEED BLUR (speed-feel analysis C, rebuilt on depth: blur-fix PLAN.md section 5): each pixel is
+ * smeared along the line out of the heading point by how far it really moves on screen while the
+ * camera travels `uExpo` metres, which is distance-from-the-heading-point x expo / depth. Near
+ * floor and a wall you hug smear; anything past 30 m fades out and nothing past 60 m is touched,
+ * so the way ahead stays sharp at any camera pitch. Lengths are in screen-height units (no
+ * portrait stretch); under `uDead` (about 4 px) nothing moves; the rider never smears or bleeds.
  */
 const SpeedBlurShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uCenter: { value: new THREE.Vector2(0.5, 0.5) },
-    uLen: { value: 0 },
+    tDepth: { value: null },
+    uFoe: { value: new THREE.Vector2(0.5, 0.5) },
+    uAspect: { value: 1 },
+    uExpo: { value: 0 },
+    uMax: { value: 0.03 },
+    uDead: { value: 0.005 },
+    uFarGate: { value: new THREE.Vector2(30, 60) },
     uRider: { value: new THREE.Vector2(0.5, 0.45) },
-    uRiderR: { value: new THREE.Vector2(0.22, 0.12) },
-    uSky: { value: 0.62 },
+    uRiderR: { value: 0.1 },
+    uNear: { value: 0.1 },
+    uFar: { value: 5000 },
   },
   vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform vec2 uCenter; uniform float uLen; uniform vec2 uRider; uniform vec2 uRiderR; uniform float uSky;
+    #define TAPS 12
+    uniform sampler2D tDiffuse; uniform sampler2D tDepth;
+    uniform vec2 uFoe; uniform float uAspect; uniform float uExpo; uniform float uMax; uniform float uDead;
+    uniform vec2 uFarGate; uniform vec2 uRider; uniform float uRiderR; uniform float uNear; uniform float uFar;
     varying vec2 vUv;
+    float viewZ(float d) { float n = d * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - n * (uFar - uNear)); }
+    float riderMask(vec2 uv) { vec2 q = (uv - uRider) * vec2(uAspect, 1.0); return smoothstep(1.0, 1.4, length(q) / uRiderR); }
     void main() {
-      vec2 d = vUv - uCenter;
-      float r = length(d);
-      // out of the rider's ellipse, toward the edges, and down from the sky
-      float mR = smoothstep(1.0, 1.7, length((vUv - uRider) / uRiderR));
-      float mE = smoothstep(0.08, 0.55, r);
-      float mS = 1.0 - smoothstep(uSky - 0.12, uSky + 0.08, vUv.y);
-      float w = mR * mE * mS;
-      vec2 stepv = (r > 1e-4 ? d / r : vec2(0.0)) * uLen * w * min(1.0, r / 0.5) / 7.0;
       vec4 c = texture2D(tDiffuse, vUv);
-      if (w * uLen > 0.0005) {
-        for (int i = 1; i < 8; i++) c += texture2D(tDiffuse, vUv - stepv * float(i));
-        c /= 8.0;
+      float z = viewZ(texture2D(tDepth, vUv).x);
+      vec2 d = (vUv - uFoe) * vec2(uAspect, 1.0);
+      float rho = length(d);
+      float len = clamp(rho * uExpo / max(z, 0.5) - uDead, 0.0, uMax);
+      len *= 1.0 - smoothstep(uFarGate.x, uFarGate.y, z);
+      len *= riderMask(vUv);
+      if (len > 0.001) {
+        vec2 dir = d / max(rho, 1e-4) / vec2(uAspect, 1.0);
+        float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
+        float wsum = 1.0;
+        for (int i = 0; i < TAPS; i++) {
+          float t = (float(i) + 0.5 + j) / float(TAPS) - 0.5;
+          vec2 uv = vUv + dir * len * t;
+          float wt = riderMask(uv);
+          c += texture2D(tDiffuse, uv) * wt; wsum += wt;
+        }
+        c /= wsum;
       }
       gl_FragColor = c;
     }`,
 };
+
+/** (the pass reads the depth of whichever buffer the scene was just rendered into) */
+class SpeedBlurPass extends ShaderPass {
+  render(renderer, writeBuffer, readBuffer, dt, mask) {
+    this.uniforms.tDepth.value = readBuffer.depthTexture || null;
+    super.render(renderer, writeBuffer, readBuffer, dt, mask);
+  }
+}
 
 export class PostPipeline {
   constructor(renderer, scene, camera) {
@@ -88,6 +115,8 @@ export class PostPipeline {
             samples,
           }
         );
+        // (a depth texture for the speed blur; the composer's clone gets one too)
+        this.renderTarget.depthTexture = new THREE.DepthTexture(Math.max(1, Math.floor(w * pr)), Math.max(1, Math.floor(h * pr)));
         this.composer = new EffectComposer(renderer, this.renderTarget);
       } catch (_) {
         this.renderTarget = null;
@@ -100,7 +129,9 @@ export class PostPipeline {
       this.renderPass = new RenderPass(scene, camera);
       this.composer.addPass(this.renderPass);
 
-      this.blurPass = new ShaderPass(SpeedBlurShader);
+      // (no depth, no blur: the fallback composer has no target of ours)
+      this.haveDepth = Boolean(this.renderTarget && this.renderTarget.depthTexture);
+      this.blurPass = new SpeedBlurPass(SpeedBlurShader);
       this.blurPass.enabled = false;
       this.composer.addPass(this.blurPass);
 
@@ -164,14 +195,16 @@ export class PostPipeline {
   setSpeedBlur(b) {
     if (!this.blurPass) return;
     const u = this.blurPass.uniforms;
-    const len = b ? Math.max(0, b.len || 0) : 0;
-    this.blurPass.enabled = len > 0.002;
+    this.blurPass.enabled = Boolean(b && b.expo > 0.01 && this.haveDepth);
     if (!this.blurPass.enabled) return;
-    u.uLen.value = len;
-    u.uCenter.value.set(b.cx, b.cy);
+    u.uExpo.value = b.expo;
+    u.uMax.value = b.maxLen;
+    u.uFoe.value.set(b.fx, b.fy);
     u.uRider.value.set(b.rx, b.ry);
-    u.uRiderR.value.set(b.rw, b.rh);
-    u.uSky.value = b.sky ?? 0.62;
+    u.uRiderR.value = b.rr;
+    u.uAspect.value = b.aspect || 1;
+    u.uNear.value = b.near || 0.1;
+    u.uFar.value = b.far || 5000;
   }
 
   render() {
