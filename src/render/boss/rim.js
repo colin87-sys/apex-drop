@@ -38,6 +38,8 @@ export const RIM = {
   flagTeal: std(0x2fbfb0, { side: THREE.DoubleSide }),
   steel: std(0x4a4f57, { metalness: 0.6, roughness: 0.45 }),
   rust: std(0x8a4a2a, { metalness: 0.3 }),
+  archRed: std(0xd8452a, { metalness: 0.35, roughness: 0.55 }),
+  pier: std(0xb39a82, { roughness: 1 }),
   sleeper: std(0x3a2a1e),
   rail: std(0x9aa0a8, { metalness: 0.8, roughness: 0.3 }),
   hazardY: std(0xffc81a),

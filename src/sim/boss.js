@@ -116,6 +116,64 @@ export function bossPerch(n) {
   return p ? { ...BOSS_PERCH, ...p } : null;
 }
 
+/**
+ * Tier `tier`'s flight on boss b, as a world height at lip-relative x on the centre line (the
+ * sim's own float solve: every tier lands on its zone centre at its apex, so the arc's shape is
+ * the same on every vehicle and at any speed inside the tier's band), or null with no such zone.
+ */
+export function bossTierY(b, t, tier) {
+  const z = b.zones[tier];
+  if (!z) return null;
+  const yl = t.groundY(b.lipS, 0) + b.lipH;
+  const sl = t.baseYSlope(b.lipS);
+  const sol = solveBossLaunch(40, z.x, z.apex, yl + sl * z.x - t.groundY(b.lipS + z.x, 0));
+  return (x) => {
+    const tt = x / sol.v;
+    return yl + sl * x + sol.vy * tt - 0.5 * sol.g * tt * tt;
+  };
+}
+
+/**
+ * TORII RUN's tall pagoda (plans/boss-jumps/overhaul/replan, from coin's idea): on the line at
+ * `x` past the lip, sized from the tier arcs so each tier has its own way past it. ROOKIE flies
+ * through the open storey (`clear` over the lower roof, `head` under the top roof), PRO comes down
+ * on the top roof (its ridge `roofUnder` under the PRO arc), rides off the far eave and floats on
+ * to the PRO zone, LEGEND passes over the spire (its tip `tipUnder` under the LEGEND arc at
+ * `tipAt`). The spire is split into two masts `tipU` either side of the line, joined at the tip
+ * by a gold bar, so PRO rides the roof between them. The ground floor is an open gate `open` m either side of the line, so a short flight
+ * rides through underneath. Widths and depths are in metres.
+ */
+export const PAGODA = {
+  n: 4, x: 62, clear: 3.5, head: 4.5, roofUnder: 1.5, tipX: 66, tipAt: 68, tipUnder: 1, tipU: 5, open: 17,
+  lowRoof: { half: 30, depth: 22, thick: 3 }, topRoof: { half: 25, depth: 18 }, pillar: { u0: 17, u1: 25, depth: 16 }, post: 2.5,
+  roofDeck: { points: 1500, label: 'PAGODA ROOF!', catch: 3, pop: 1.5 },
+};
+
+/**
+ * Boss b's tall pagoda on terrain t, or null (only TORII RUN has one): world heights of the lower
+ * roof's underside and top, the open storey's ceiling, the top roof's ridge and eaves, the spire
+ * tip, and the PRO deck down the top roof's far slope { x0, x1, y0, y1 } (the same shape as a
+ * perch deck).
+ */
+export function bossPagoda(b, t) {
+  if (b.n !== PAGODA.n || !b.zones || !b.zones.PRO || !b.zones.ROOKIE || !b.zones.LEGEND) return null;
+  const P = PAGODA;
+  const R = bossTierY(b, t, 'ROOKIE');
+  const Pr = bossTierY(b, t, 'PRO');
+  const Lg = bossTierY(b, t, 'LEGEND');
+  const x = P.x;
+  const lowTop = R(x) - P.clear;
+  const ceil = R(x) + P.head;
+  const ridge = Pr(x) - P.roofUnder;
+  const eave = ceil + 0.5;
+  const half = P.topRoof.depth / 2;
+  return {
+    x, ground: t.groundY(b.lipS + x, 0), lowTop, lowUnder: lowTop - P.lowRoof.thick, ceil, ridge, eave,
+    tipX: P.tipX, tip: Lg(P.tipAt) - P.tipUnder,
+    deck: { x0: x, x1: x + half, y0: ridge, y1: eave },
+  };
+}
+
 /** Lip-relative x of the perch deck's near edge for boss b, or null. */
 export function bossPerchX(b) {
   const p = bossKick(b.n).perch;
@@ -315,17 +373,33 @@ export function solveBossLaunch(v, X, apex, drop) {
   return { vy: Math.sqrt(2 * g * A), g, apex: A, T, v: X / T };
 }
 
+// The replanned hero pieces (plans/boss-jumps/overhaul/replan), placed against the tier arcs
+// (bossTierY); the render builds them, tests/boss-replan.test.mjs flies each tier past them.
+/** The gondola line (replan): `x` m past the lip, cabin floors `over` m over the PRO arc, `count` cabins across ±`half`, yellow towers at |u| `tower`. */
+export const GONDOLA = { x: 65, over: 4, cabin: 3, hang: 1.2, count: 6, half: 15, tower: 20.5 };
+
+/** WINDOW ROCK (replan): the fin `x` m out; the lower bar `overRookie` m over the ROOKIE arc, the cap's
+ * underside `underLegend` m under LEGEND, bars `bar` m thick, windows ±`open` wide, sides out to
+ * `outer`, `sideOver` m over the cap, `depth` m along the course. */
+export const WINDOW_ROCK = { x: 60, overRookie: 4.3, underLegend: 5.2, bar: 2, open: 17, outer: 48, sideOver: 3, depth: 10 };
+
+/** The arch (replan): underside of the crown `under` m over the PRO arc, ribs `thick` m deep, feet at |u| `half`, deck to |u| `deck`, no hangers inside |u| `lane`. */
+export const FREIGHT_ARCH = { under: 4.3, thick: 3, half: 58, deck: 66, lane: 16 };
+
 /** Metres between the ROOKIE flight path and the top of the hero landmark. */
 export const HERO_CLEAR = 3.5;
 
 /**
  * Where each jump's hero landmark stands (plans/boss-jumps/overhaul/PLAN.md, staging rule 4).
- * `at`: seconds after take-off of a ROOKIE flight at the biome's design speed, so the rider is
+ * `x`: metres past the lip. `at`: seconds after take-off of a ROOKIE flight at the biome's design speed, so the rider is
  * near the top of the ROOKIE arc as they pass over it (42 to 52 % of the ROOKIE distance). Jumps
  * not listed keep the old spot: 35 % of the way to the ROOKIE zone, 22 to 70 m past the lip.
  */
 export const BOSS_HERO = {
+  2: { x: 60 }, // CANYON GAP: WINDOW ROCK (render/boss/landmarks/canyon-gap.js)
   5: { at: 1.8 },
+  6: { x: 65 }, // FREIGHT GAP: the train on the arch bridge (FREIGHT_ARCH), ROOKIE over its roof and under the arch
+  4: { x: 62 }, // TORII RUN: the tall pagoda (PAGODA.x); its top here is the lower roof, ROOKIE flies over it
   12: { at: 1.8 },
 };
 
@@ -352,6 +426,7 @@ export function bossHero(b, t, frac = null, maxX = 70) {
   const spec = frac === null ? BOSS_HERO[b.n] : null;
   let x;
   if (frac === 'apex') x = Math.min(R.x0 - 25, (sol.v * sol.vy) / sol.g);
+  else if (spec && spec.x) x = spec.x;
   else if (spec && spec.at) x = Math.min(R.x0 - 20, sol.v * spec.at);
   else x = Math.min(maxX, Math.max(22, R.x0 * (frac === null ? 0.35 : frac)));
   if (b.gap) x = Math.min(b.gap.x1 - 12, Math.max(b.gap.x0 + 12, x));

@@ -90,7 +90,7 @@ function hangingLantern(g, x, y, z, s = 1, drop = 1.2) {
  * them, a central strut with a plaque, and the curved two-layer top beam (shimaki + black
  * kasagi) sweeping up at the ends. span = pillar centres, H = top of the kasagi at its middle.
  */
-export function makeTorii({ span = 26, H = 15, r = 0.75, lanterns = 0 } = {}) {
+export function makeTorii({ span = 26, H = 15, r = 0.75, lanterns = 0, plaque = true } = {}) {
   const g = new THREE.Group();
   const half = span / 2;
   const lean = 0.012; // pillars lean in a touch, like the real thing
@@ -103,9 +103,9 @@ export function makeTorii({ span = 26, H = 15, r = 0.75, lanterns = 0 } = {}) {
   const nukiY = H * 0.72;
   put(g, G.box, JP.vermilion, 0, nukiY, 0, span + r * 5, r * 1.1, r * 1.2);
   // Central strut and plaque
-  put(g, G.box, JP.vermilion, 0, (nukiY + H * 0.88) / 2, 0, r * 1.1, H * 0.16, r * 0.9);
-  put(g, G.box, JP.black, 0, (nukiY + H * 0.88) / 2, r * 0.5, span * 0.12, H * 0.1, 0.12);
-  put(g, G.box, JP.gold, 0, (nukiY + H * 0.88) / 2, r * 0.56, span * 0.1, H * 0.075, 0.06);
+  if (plaque) put(g, G.box, JP.vermilion, 0, (nukiY + H * 0.88) / 2, 0, r * 1.1, H * 0.16, r * 0.9);
+  if (plaque) put(g, G.box, JP.black, 0, (nukiY + H * 0.88) / 2, r * 0.5, span * 0.12, H * 0.1, 0.12);
+  if (plaque) put(g, G.box, JP.gold, 0, (nukiY + H * 0.88) / 2, r * 0.56, span * 0.1, H * 0.075, 0.06);
   // Top beam: shimaki (vermilion) under the black kasagi, both sweeping up at the ends
   const topLen = span + r * 9;
   curvedBeam(g, JP.vermilion, topLen - 1, H * 0.9, H * 0.05, r * 1.0, r * 1.4);
@@ -251,6 +251,72 @@ export function makePagoda({ H = 40, tiers = 3 } = {}) {
   put(g, G.sphere, JP.gold, 0, y + spire * 0.86, 0, W0 * 0.08, W0 * 0.08, W0 * 0.08);
   put(g, G.cone4, JP.gold, 0, y + spire * 0.96, 0, W0 * 0.03, spire * 0.1, W0 * 0.03);
   return g;
+}
+
+/**
+ * TORII RUN's tall gate pagoda (sim/boss.js bossPagoda, local metres over its ground, x across the
+ * course, -z down it): two great vermilion pillars outside the riding line carry a wide lower
+ * roof over an open gate; on it an open storey (posts only outside the line) under the top roof,
+ * whose far slope is PRO's landing; a gold spire `tipZ` down the course from the ridge. Returns
+ * { g, top } where top holds the top roof's meshes (ghosted while you fly through under it).
+ */
+export function makeGatePagoda(d) {
+  const g = new THREE.Group();
+  const P = d.pillar;
+  // the open gate: two pillars each side (front and back), a tie beam, lanterns
+  for (const sx of [-1, 1]) {
+    const cx = sx * (P.u0 + P.u1) / 2;
+    const w = P.u1 - P.u0;
+    for (const sz of [-1, 1]) put(g, G.cylTaper, JP.vermilion, cx, d.lowUnder / 2, sz * P.depth * 0.32, w * 0.55, d.lowUnder, w * 0.55);
+    put(g, G.box, JP.stone, cx, 1.2, 0, w * 1.15, 2.4, P.depth * 0.95);
+    put(g, G.box, JP.vermilionDark, cx, d.lowUnder * 0.55, 0, w * 0.4, 1.4, P.depth * 0.7);
+    for (const sz of [-1, 1]) put(g, G.cyl, JP.lantern, cx - sx * w * 0.55, d.lowUnder - 4, sz * P.depth * 0.32, 1.8, 3, 1.8);
+  }
+  // lower roof: wide flared eaves over the gate
+  const lr = d.lowRoof;
+  put(g, G.box, JP.vermilionDark, 0, d.lowUnder + 0.3, 0, lr.half * 1.7, 0.6, lr.depth * 0.75);
+  put(g, G.box, JP.gold, 0, d.lowUnder + 0.7, 0, lr.half * 2.02, 0.35, lr.depth * 1.01);
+  const hl = d.lowTop - d.lowUnder - 0.85;
+  put(g, frustum(0.78), JP.tile, 0, d.lowUnder + 0.85 + hl / 2, 0, lr.half * 2, hl, lr.depth);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const hook = put(g, G.cone4, JP.gold, sx * lr.half * 1.01, d.lowUnder + 1.1, sz * lr.depth * 0.505, 1.4, 3.6, 1.4);
+    hook.rotation.set(sz * 0.35, 0, -sx * 0.5);
+  }
+  // the open storey: posts outside the riding line, a balcony rail outside them, glowing lanterns
+  const tr = d.topRoof;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) put(g, G.box, JP.vermilion, sx * (d.open + d.post / 2), (d.lowTop + d.ceil) / 2, sz * tr.depth * 0.36, d.post, d.ceil - d.lowTop, d.post);
+    put(g, G.box, JP.vermilion, sx * (d.open + d.post / 2), d.lowTop + 1.2, 0, d.post * 0.6, 0.3, tr.depth * 0.75);
+    put(g, G.box, JP.window, sx * (d.open + d.post * 1.2), (d.lowTop + d.ceil) / 2, 0, 0.3, (d.ceil - d.lowTop) * 0.5, tr.depth * 0.55);
+  }
+  // top roof: its own group (ghosted from under it); the ridge is PRO's touchdown
+  const top = new THREE.Group();
+  g.add(top);
+  put(top, G.box, JP.vermilionDark, 0, d.ceil + 0.2, 0, tr.half * 1.6, 0.5, tr.depth * 0.8);
+  put(top, G.box, JP.gold, 0, d.ceil + 0.45, 0, tr.half * 2.02, 0.32, tr.depth * 1.01);
+  const ht = d.ridge - d.ceil - 0.6;
+  put(top, frustum(0.18), JP.tile, 0, d.ceil + 0.6 + ht / 2, 0, tr.half * 2, ht, tr.depth);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    const hook = put(top, G.cone4, JP.gold, sx * tr.half * 1.01, d.ceil + 0.9, sz * tr.depth * 0.505, 1.2, 3, 1.2);
+    hook.rotation.set(sz * 0.35, 0, -sx * 0.5);
+  }
+  // the spire (sorin), split in two: a gold mast with rings either side of the riding line, `tipU`
+  // out, joined at the top by a gold bar with a bell. PRO rides the roof between the masts and
+  // under the bar; LEGEND passes just over the bar.
+  const sp = d.tip - d.ridge;
+  const z = -d.tipZ;
+  const tu = d.tipU || 0;
+  for (const sx of tu ? [-1, 1] : [0]) {
+    const cx = sx * tu;
+    put(g, G.box, JP.gold, cx, d.ridge - 0.4, z, 2.2, 1.6, 2.2);
+    put(g, G.cyl, JP.gold, cx, d.ridge + sp / 2, z, 0.8, sp, 0.8);
+    for (let i = 0; i < 7; i++) put(g, G.torus, JP.gold, cx, d.ridge + sp * (0.12 + i * 0.09), z, 2.4 - i * 0.15, 2.4 - i * 0.15, 1.8, Math.PI / 2);
+    put(g, G.sphere, JP.gold, cx, d.tip - 2.2, z, 1.8, 1.8, 1.8);
+    put(g, G.cone4, JP.gold, cx, d.tip + 0.2, z, 0.7, 1.6, 0.7);
+  }
+  const point = tu ? put(g, G.box, JP.gold, 0, d.tip - 0.5, z, tu * 2 + 0.8, 0.9, 0.9) : put(g, G.cone4, JP.gold, 0, d.tip - 0.6, z, 0.8, 1.4, 0.8);
+  if (tu) put(g, G.sphere, JP.gold, 0, d.tip - 2, z, 1.3, 1.6, 1.3); // the bell
+  return { g, top, point };
 }
 
 /**

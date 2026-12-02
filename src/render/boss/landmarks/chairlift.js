@@ -1,7 +1,7 @@
 // Boss landmark: chairlift, jump 1 LIFT GAP (called with `this` = the BossScenery, like a method)
 import * as THREE from 'three';
 import { createBannerTexture } from '../../textures.js';
-import { bossPerchDeck } from '../../../sim/boss.js';
+import { bossPerchDeck, bossTierY, GONDOLA } from '../../../sim/boss.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FROST, featherFlag, frostFunnel, frostKicker, snowGun } from '../frost.js';
 
@@ -36,6 +36,9 @@ function part(w, h, d, x, y, z, color, geo = null) {
  * the lift station's snow-loaded roof in the landing, slides down it and drops off the eave. Far
  * down the valley BIG FROST stands among the peaks.
  */
+/** Chairs and riders drawn this much bigger than life, so they read from the run-in on a phone. */
+const CHAIR_K = 1.6;
+
 export default function chairlift(g, b, L) {
   const t = this.terrain;
   const hero = this._hero(b);
@@ -54,9 +57,9 @@ export default function chairlift(g, b, L) {
     const head = L(x + 1.4, u, top + 1.2);
     const gy = t.groundY(-head.z, u);
     const h = head.y - gy;
-    this._put(g, this.cyl, FROST.steel, new THREE.Vector3(head.x, gy + h / 2, head.z), 1.6, h, 1.6);
-    this._put(g, this.cyl, FROST.liftYellow, new THREE.Vector3(head.x, gy + 1.2, head.z), 2.6, 2.4, 2.6);
-    this._put(g, this.box, FROST.steel, new THREE.Vector3(head.x, head.y + 0.2, head.z), 1.2, 0.9, 9.5);
+    this._put(g, this.cyl, FROST.liftYellow, new THREE.Vector3(head.x, gy + h / 2, head.z), 2.8, h, 2.8); // bold yellow towers (plans/boss-jumps/overhaul: LIFT GAP)
+    this._put(g, this.cyl, FROST.steel, new THREE.Vector3(head.x, gy + 1.2, head.z), 4.2, 2.4, 4.2);
+    this._put(g, this.box, FROST.steel, new THREE.Vector3(head.x, head.y + 0.2, head.z), 2.0, 1.4, 10.5);
     for (const dx of LINES) {
       const p = L(x + dx, u, top + 0.4);
       this._put(g, this.box, this.mats.cable, p, 3.6, 0.6, 0.7);
@@ -73,7 +76,7 @@ export default function chairlift(g, b, L) {
     for (let i = 0; i < n; i++) {
       const u0 = -tu + (2 * tu * i) / n;
       const u1 = -tu + (2 * tu * (i + 1)) / n;
-      this._beam(g, L(x + dx, u0, rope(u0)), L(x + dx, u1, rope(u1)), 0.24, 0.24, this.mats.cable);
+      this._beam(g, L(x + dx, u0, rope(u0)), L(x + dx, u1, rope(u1)), 0.45, 0.45, this.mats.cable);
     }
   }
   // Chairs and riders: one InstancedMesh each, moving along the rope (show moment below)
@@ -110,6 +113,7 @@ export default function chairlift(g, b, L) {
         const u = dir * (pu - span / 2);
         const p = L(x + LINES[li], u, rope(u));
         o.position.copy(p);
+        o.scale.setScalar(CHAIR_K);
         o.rotation.set(Math.sin(clock * 1.7 + k * 1.3) * (0.03 + swing.a), dir > 0 ? 0 : Math.PI, 0, 'YXZ');
         o.updateMatrix();
         chairs.setMatrixAt(k, o.matrix);
@@ -131,6 +135,43 @@ export default function chairlift(g, b, L) {
     } else swing.a *= 0.98;
     place(u.clock || 0);
   };
+  // The gondola line (plans/boss-jumps/overhaul/replan, LIFT GAP): a second cable GONDOLA.x m out
+  // between two tall yellow towers, its cabins GONDOLA.over m over the sim's PRO arc, so the
+  // line hangs in the sky over the lip the whole way up the ramp. ROOKIE and PRO fly under the
+  // cabins, LEGEND over the cable.
+  const PRO = bossTierY(b, t, 'PRO');
+  if (PRO) {
+    const n1 = g.children.length;
+    const gx = GONDOLA.x;
+    const W = (u, y, dx = 0) => new THREE.Vector3(t.centerX(b.lipS + gx + dx) + u, y, -(b.lipS + gx + dx));
+    const cb = PRO(gx) + GONDOLA.over;
+    const ct = cb + GONDOLA.cabin;
+    const ropeY = ct + GONDOLA.hang;
+    g.userData.gondola = { x: gx, cb, ct, rope: ropeY };
+    for (const side of [-1, 1]) {
+      const u = side * GONDOLA.tower;
+      const gy = Math.min(t.groundY(b.lipS + gx - 2, u), t.groundY(b.lipS + gx + 2, u));
+      const h = ropeY + 3 - gy;
+      this._put(g, this.box, FROST.liftYellow, W(u, gy + h / 2), 3, h, 4);
+      this._put(g, this.box, FROST.steel, W(u, ropeY + 3.4, 0), 9, 1.2, 5);
+      this._put(g, this.box, FROST.liftYellow, W(u - side * 2.5, ropeY + 0.6), 1.2, 1.2, 1.2);
+    }
+    // the haul rope, on out past the towers up both slopes
+    const ry = (u) => ropeY + Math.max(0, Math.abs(u) - GONDOLA.tower) * 0.35;
+    for (let u = -90; u < 90; u += 10) this._beam(g, W(u, ry(u)), W(u + 10, ry(u + 10)), 0.5, 0.5, this.mats.cable);
+    // the cabins: red boxes with a window band and a yellow roof, each on its hanger
+    const cabin = FROST.hutRed;
+    for (let i = 0; i < GONDOLA.count; i++) {
+      const u = -GONDOLA.half + (2 * GONDOLA.half * i) / (GONDOLA.count - 1);
+      const cy = (cb + ct) / 2;
+      this._put(g, this.box, cabin, W(u, cy), 4.4, ct - cb, 3.6);
+      this._put(g, this.box, FROST.ice, W(u, cy + 0.3, -0.05), 4.6, 1.1, 3.8);
+      this._put(g, this.box, FROST.liftYellow, W(u, ct + 0.15), 4.8, 0.3, 4.0);
+      this._put(g, this.box, FROST.steel, W(u, (ct + ropeY) / 2), 0.3, ropeY - ct, 0.3);
+      this._put(g, this.box, FROST.steel, W(u, ropeY + 0.2), 1.6, 0.6, 0.6);
+    }
+    this._heroFrom(g, n1);
+  }
   // The lift station in the landing: two side houses and a long snow-loaded roof that follows the
   // slope, its top the perch deck (sim/boss.js bossPerchDeck). ROOKIE and PRO ride under it.
   const deck = bossPerchDeck(b, t);

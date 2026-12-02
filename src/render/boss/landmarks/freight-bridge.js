@@ -4,7 +4,7 @@
 // of a yard of ore cars parked on the landing, and THE MOUTH stands across the run-out: you ride
 // out through it (plans/boss-jumps/briefs/the-rim.md section 4).
 import * as THREE from 'three';
-import { BOSS_KICKER } from '../../../sim/boss.js';
+import { BOSS_KICKER, bossTierY, FREIGHT_ARCH } from '../../../sim/boss.js';
 import { BOX, Fleet, RIM, abyss, carParts, kickerLift, makeMouth, nameBoard, perchDeck, placeMouth, puff, reskinDeck, reskinKicker, runInSlots, slab, yawAt } from '../rim.js';
 
 const DIRT_DECK = new THREE.MeshStandardMaterial({ color: 0x9a6a48, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -96,48 +96,70 @@ export default function freight_bridge(g, b, L) {
   const railY = roofY - 4.6;
   const P = (dx, u, y) => new THREE.Vector3(t.centerX(hs + dx) + u, y, -(hs + dx));
 
-  // ---------- the viaduct: a steel trestle, detailed in its top 40 m, plain legs below ----------
+  // ---------- the bridge: a steel through-arch over the line, plain trestle approaches ----------
+  // (plans/boss-jumps/overhaul/replan, FREIGHT GAP): the arch rises from the deck at |u| 58 to its
+  // crown over your line, so its ribs stand in the sky over the lip the whole way up the ramp.
+  // ROOKIE flies over the train and through the arch, PRO through it under the crown, LEGEND
+  // over the crown. The crown height is the sim's PRO arc plus FREIGHT_ARCH.under.
   const SPAN = 170;
   const n0 = g.children.length;
-  const girder = (u0, u1) => slab(g, t, b, x - 3.4, x + 3.4, u0, u1, () => railY - 0.3, 3.2, RIM.steel);
-  girder(-SPAN, SPAN);
-  // rails and sleepers along the girder top
+  const R = bossTierY(b, t, 'PRO');
+  const archFoot = railY - 0.3;
+  const under = R ? R(x) + FREIGHT_ARCH.under : roofY + 12;
+  const crown = under + FREIGHT_ARCH.thick;
+  const AU = FREIGHT_ARCH.half;
+  const archY = (u) => archFoot + (under + FREIGHT_ARCH.thick / 2 - archFoot) * (1 - (u / AU) ** 2);
+  g.userData.freightArch = { under, crown, half: AU };
+  // the main deck between the abutments, the plain girder out to the canyon walls
+  slab(g, t, b, x - 3.6, x + 3.6, -FREIGHT_ARCH.deck, FREIGHT_ARCH.deck, () => archFoot, 2.2, RIM.archRed);
+  for (const s0 of [-1, 1]) slab(g, t, b, x - 3.4, x + 3.4, s0 > 0 ? FREIGHT_ARCH.deck : -SPAN, s0 > 0 ? SPAN : -FREIGHT_ARCH.deck, () => railY - 0.3, 3.2, RIM.steel);
+  // rails along the deck, parapet rails along both edges
   for (const dz of [-0.75, 0.75]) this._beam(g, P(dz, -SPAN, railY), P(dz, SPAN, railY), 0.2, 0.25, RIM.rail);
-  // parapet rails along both edges, so it reads as a bridge from the lip
   for (const dz of [-3.3, 3.3]) this._beam(g, P(dz, -SPAN, railY + 1.0), P(dz, SPAN, railY + 1.0), 0.15, 0.15, RIM.hazardY);
-  // trestle bents every 20 m across: two legs (one each side of the girder), braced
+  // the abutments: stone piers from the canyon floor up under the arch feet
+  for (const s0 of [-1, 1]) {
+    const u0 = s0 * AU;
+    const u1 = s0 * FREIGHT_ARCH.deck;
+    let gy = Infinity;
+    for (const uu of [u0, u1]) for (const dx of [-3.5, 3.5]) gy = Math.min(gy, t.groundY(hs + dx, uu));
+    const top = archFoot - 2.2;
+    if (top > gy + 1) slab(g, t, b, x - 3.5, x + 3.5, Math.min(u0, u1), Math.max(u0, u1), () => top, top - gy + 2, RIM.pier);
+  }
+  // the two arch ribs, braced across each other, with hangers down to the deck outside your lane
+  const ribs = [-4.2, 4.2];
+  for (const dz of ribs) {
+    for (let u = -AU; u < AU - 0.01; u += 4) this._beam(g, P(dz, u, archY(u)), P(dz, u + 4, archY(u + 4)), 1.4, FREIGHT_ARCH.thick, RIM.archRed);
+    for (let u = -AU + 6; u <= AU - 6; u += 6) {
+      if (Math.abs(u) < FREIGHT_ARCH.lane) continue;
+      const yb = archY(u) - FREIGHT_ARCH.thick / 2;
+      if (yb > archFoot + 1) this._beam(g, P(dz, u, archFoot), P(dz, u, yb), 0.45, 0.45, RIM.steel);
+    }
+  }
+  for (let u = -AU + 8; u <= AU - 8; u += 8) this._beam(g, P(ribs[0], u, archY(u)), P(ribs[1], u, archY(u)), 0.8, 0.8, RIM.steel);
+  // approach trestle bents every 20 m outside the abutments
   for (let u = -SPAN + 10; u <= SPAN - 10; u += 20) {
+    if (Math.abs(u) < FREIGHT_ARCH.deck + 4) continue;
     const gy = Math.min(t.groundY(hs - 3, u), t.groundY(hs + 3, u));
     if (gy > railY - 6) continue; // a canyon wall reaches the girder: no bent needed here
     const plain = Math.max(gy, railY - 44);
     for (const dz of [-3, 3]) {
-      // the plain lower leg
       if (plain > gy + 1) {
         const m = new THREE.Mesh(BOX, RIM.rust);
-        const p = P(dz, u, (gy + plain) / 2);
-        m.position.copy(p);
+        m.position.copy(P(dz, u, (gy + plain) / 2));
         m.scale.set(1.6, plain - gy, 1.6);
         g.add(m);
       }
       this._beam(g, P(dz, u, plain), P(dz, u, railY - 3.4), 1.0, 1.0, RIM.steel);
     }
-    // X-bracing in the detailed top, across the bent and between bents
     for (let y = railY - 3.6; y > plain + 4; y -= 10) {
       this._beam(g, P(-3, u, y), P(3, u, y - 10), 0.35, 0.35, RIM.steel);
       this._beam(g, P(3, u, y), P(-3, u, y - 10), 0.35, 0.35, RIM.steel);
-      if (u + 20 <= SPAN - 10) {
-        for (const dz of [-3, 3]) {
-          this._beam(g, P(dz, u, y), P(dz, u + 20, y - 10), 0.3, 0.3, RIM.steel);
-          this._beam(g, P(dz, u + 20, y), P(dz, u, y - 10), 0.3, 0.3, RIM.steel);
-        }
-      }
     }
   }
-  // Signal gantries on the viaduct either side of the line, 8 m above the roof (they were 26)
-  for (const u of [-14, 14]) {
-    this._beam(g, P(-3.2, u, railY), P(-3.2, u, roofY + 8), 0.5, 0.5, RIM.steel);
+  // Signal lamps on the arch feet
+  for (const u of [-AU + 3, AU - 3]) {
     const lamp = new THREE.Mesh(BOX, RIM.lampA);
-    lamp.position.copy(P(-3.2, u, roofY + 8.6));
+    lamp.position.copy(P(-4.2, u, archFoot + 4));
     lamp.scale.set(1.2, 1.2, 0.8);
     g.add(lamp);
   }
@@ -170,6 +192,11 @@ export default function freight_bridge(g, b, L) {
   // Horn: steam bursts from the loco's stack as you pass over (audio is not this module's)
   const steam = [];
   for (let i = 0; i < 6; i++) steam.push(puff(g, P(0, TRAIN_U0, roofY + 1), RIM.steam));
+  // The engine works hard the whole way in: a column of steam over the loco, ~22 m tall, drifting
+  // back along the train, so the line reads from the run-in before the train is under it
+  const PLUME = 9;
+  const plume = [];
+  for (let i = 0; i < PLUME; i++) plume.push(puff(g, P(0, TRAIN_U0, roofY + 1), RIM.steam));
 
   // ---------- LEGEND's ROOF RUN: a yard of ore cars on a tramway trestle down the landing ----------
   const d = perchDeck(b, t);
@@ -227,6 +254,16 @@ export default function freight_bridge(g, b, L) {
     const s = game.s;
     const near = s > b.windupS - 200 && s < b.exitS + 200;
     if (near) placeTrain(Math.max(-600, Math.min(TRAIN_U0, k * (hs - s))));
+    for (let i = 0; i < PLUME; i++) {
+      const p = plume[i];
+      if (!near) {
+        p.scale.setScalar(0.01);
+        continue;
+      }
+      const ph = ((u.clock || 0) * 0.45 + i / PLUME) % 1;
+      p.scale.setScalar((1.5 + ph * 9) * Math.min(1, (1 - ph) * 5));
+      p.position.copy(P(0, stack.u + ph * 9, roofY + 1 + ph * 22));
+    }
     // crossing lamps alternate while you are on the run-in and in the air
     const on = s > b.windupS && s < b.lipS + 60;
     const ph = Math.floor((u.clock || 0) * 2.6) % 2;

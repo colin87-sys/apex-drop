@@ -46,9 +46,9 @@ export function rideBoss(vehicle, n, ratio, pop, seed = 1337, opts = {}) {
       T += dt;
       if (opts.track) track.push([g.s - b.lipS, g.terrain.groundY(g.s, g.u) + g.h]);
       // vy is relative to the take-off line, so its integral is the height above that line
-      // (only until a perch takes over the vertical)
+      // (only until a perch, or the pagoda roof, takes over the vertical)
       // (the launch tick counts half: the fixed step brackets the true arc by +-vy dt / 2)
-      if (g.bossAir && !g.bossAir.perched) {
+      if (g.bossAir && !g.bossAir.perched && !g.bossAir.roofed) {
         rise += g.vy * dt * (launchFrame ? 0.5 : 1);
         Tf += dt;
         apex = Math.max(apex, rise);

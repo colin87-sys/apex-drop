@@ -1409,6 +1409,9 @@ export class ApexHud {
     }
     this._bossQuiet = quiet;
     if (this.el.liveCall) this.el.liveCall.classList.toggle('boss-quiet', this._bossQuiet);
+    // and the combo card, the rivals board and the trick feed fade out of the clear band (readability
+    // contract R5, plans/boss-jumps/overhaul)
+    this.layer.classList.toggle('apx-boss-quiet', this._bossQuiet);
     if (this.toastTimer > 0) {
       this.toastTimer -= dt;
       if (this.toastTimer <= 0) this.el.toast.classList.add('hidden');

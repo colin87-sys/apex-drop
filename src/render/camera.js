@@ -3,7 +3,7 @@ import { bossHero, bossKick, bossPerch, bossPerchDeck, bossPerchX } from '../sim
 
 const DEG = Math.PI / 180;
 /** Boss crane camera (plans/boss-jumps/overhaul/PLAN.md, "The new camera"): distance behind the rider, top pitch, pitch rate. */
-export const BOSS_CRANE = { back: 8.5, maxPitch: 38 * DEG, rate: 35 * DEG, riderDrop: 12 * DEG, minPitch: 6 * DEG, heroAbove: 5 * DEG, landAbove: 11 * DEG };
+export const BOSS_CRANE = { back: 8.5, maxPitch: 38 * DEG, rate: 35 * DEG, riderDrop: 12 * DEG, minPitch: 6 * DEG, heroAbove: 5 * DEG, landAbove: 11 * DEG, settle: 0.35 };
 
 /** Lowest camera y over a perch deck d at lip-relative x (its top plus `clear`), or -Infinity off it. */
 export function perchCamFloor(d, x, clear = 2.5) {
@@ -211,8 +211,9 @@ export class ChaseCamera {
     targetBack += this.bossReveal * 0.8;
     targetUp += this.bossReveal * 0.5 + onRamp * 3;
     targetLookUp += this.bossReveal * 0.6;
-    // Boss air (it settles back in over the last 0.8 s, for the landing)
-    const bossTarget = ba && game.airT < (ba.T || 2) - 0.8 ? 1 : 0;
+    // Boss air (it settles back in over the last 0.35 s, so the landing zone stays on screen to
+    // the touch: readability contract R4)
+    const bossTarget = ba && game.airT < (ba.T || 2) - BOSS_CRANE.settle ? 1 : 0;
     this.bossBlend += (bossTarget - this.bossBlend) * Math.min(1, dt * (bossTarget ? 3 : 2.6));
     const w = this.bossBlend * this.bossBlend * (3 - 2 * this.bossBlend);
     if (ba) this.bossSteep = bossKick(ba.boss.n).fwd < 1;
@@ -246,6 +247,21 @@ export class ChaseCamera {
       craneUp = C.back * Math.tan(this.cranePitch + C.riderDrop);
       targetBack += (C.back - targetBack) * w;
       targetUp += (craneUp - targetUp) * w;
+    } else if (bRamp && onRamp > 0) {
+      // On the ramp the crane already aims over the landmark's top, so the take-off frame looks
+      // at it (not down into the gap) and the air crane starts from the same pitch
+      const C = BOSS_CRANE;
+      if (this._heroFor !== bRamp) {
+        this._heroFor = bRamp;
+        this._hero = bossHero(bRamp, game.terrain);
+      }
+      const hero = this._hero;
+      const camS = game.s - this.offsetZ;
+      const camY = riderPos.y + this.offsetY;
+      const aim = Math.atan2(camY - hero.topY, Math.max(2, bRamp.lipS + hero.x - camS)) + C.heroAbove;
+      const target = Math.max(0, Math.min(C.maxPitch, aim));
+      const step = C.rate * dt;
+      this.cranePitch += Math.max(-step, Math.min(step, target - this.cranePitch));
     } else {
       this.cranePitch = Math.max(0, this.cranePitch - BOSS_CRANE.rate * dt);
     }
@@ -260,9 +276,12 @@ export class ChaseCamera {
       perchT = sm(px - 60, px - 25, x) * (1 - sm(px + D, px + D + 28, x));
     }
     this.perchLift = (this.perchLift || 0) + (perchT - (this.perchLift || 0)) * Math.min(1, dt * 4);
-    targetUp += this.perchLift * 5;
-    targetBack -= this.perchLift * 2;
-    targetLookUp -= this.perchLift * 8;
+    // (the crane already looks down onto the deck: the lift only acts as the crane hands back,
+    // else the two stack and push the rider to the bottom of the screen)
+    const lift = this.perchLift * (1 - w);
+    targetUp += lift * 5;
+    targetBack -= lift * 2;
+    targetLookUp -= lift * 8;
 
     // Track tangent smoothly swings camera around sweeping mountain bends!
     const xSlope = game.terrain.centerXSlope(game.s);
@@ -301,7 +320,11 @@ export class ChaseCamera {
         this._perchFor = ba2;
         this._perchDeck = ba2.perchDeck !== undefined ? ba2.perchDeck : bossPerchDeck(ba2.boss, game.terrain);
       }
-      camY = Math.max(camY, perchCamFloor(this._perchDeck, Math.max(0, -camZ) - ba2.boss.lipS));
+      // (only while the rider is over the deck: a LEGEND that comes in short and drops past its
+      // edge is followed down, not left behind above the roof)
+      const xr = game.s - ba2.boss.lipS;
+      const top = perchCamFloor(this._perchDeck, Math.max(this._perchDeck ? this._perchDeck.x0 : 0, xr), 0);
+      if (ba2.perched || riderPos.y > top - 1.5) camY = Math.max(camY, perchCamFloor(this._perchDeck, Math.max(0, -camZ) - ba2.boss.lipS));
     }
     const camS = Math.max(0, -camZ);
     // Riding or flying under a perch deck (not on it): the camera stays under the deck too
@@ -336,7 +359,9 @@ export class ChaseCamera {
     this.camera.position.set(fx, fy, fz);
 
     // Look down the curved mountain horizon so sunlit sky, distant peaks AND 3-feature arches shine!
-    const aheadS = game.s + lookAhead;
+    // On a boss run-in and ramp the slope look stops at the lip: past it a gap jump's profile drops
+    // away (120 m on a canyon), and looking into it tipped the camera down just before take-off
+    const aheadS = gauge && bRamp && game.mode !== 'air' ? Math.min(game.s + lookAhead, bRamp.lipS) : game.s + lookAhead;
     const aheadCenterX = game.terrain.centerX(aheadS);
     // locked on a boss jump: look straight along the course heading from the rider's own lane
     const targetLookX = aheadCenterX + (game.u || 0) * (0.6 + 0.4 * lock) - riderPos.x;
@@ -351,9 +376,13 @@ export class ChaseCamera {
       : slopeDrop * 0.42 + targetLookUp;
 
     // Boss air: the crane's pitch, as a look point lookAhead past the rider
-    if (w > 0.001 && ba && ba.boss) {
+    // (the ramp's weight carries over the lip and hands over to the air crane, never a gap)
+    const rampNow = !ba && bRamp ? onRamp * onRamp * (3 - 2 * onRamp) : 0;
+    this.rampW = Math.max(rampNow, (this.rampW || 0) - dt * (ba ? 1.5 : 4));
+    const rampW = this.rampW;
+    if ((w > 0.001 && ba && ba.boss) || rampW > 0.001) {
       const craneLook = this.offsetY - Math.tan(this.cranePitch) * (this.offsetZ + lookAhead);
-      targetLookY += (craneLook - targetLookY) * w;
+      targetLookY += (craneLook - targetLookY) * Math.max(w, rampW);
     }
     this.lookOffX += (targetLookX - this.lookOffX) * Math.min(1, dt * 10);
     this.lookOffY += (targetLookY - this.lookOffY) * Math.min(1, dt * (isWingAir ? 3 : 8.5));

@@ -1,8 +1,8 @@
 // Boss landmark: breach, jump 5 BREACH (called with `this` = the BossScenery, like a method)
 import * as THREE from 'three';
 import { bossPerchDeck } from '../../../sim/boss.js';
-import { TIER_COLORS, loadLandmark } from '../../bossScenery.js';
-import { FROST, FROST_MODEL, bigFrost, featherFlag, fishingHut, frostFunnel, frostKicker, gaugeRing } from '../frost.js';
+import { loadLandmark } from '../../bossScenery.js';
+import { FROST, featherFlag, fishingHut, frostFunnel, frostKicker } from '../frost.js';
 
 /** Frost Park dressing: a kicker of cut ice blocks and orange netting down the run-in. */
 export const dress = {
@@ -14,19 +14,24 @@ export const dress = {
   },
 };
 
-/** The side BIG FROST stands on, laps 2 and 3 (+1: right of the line, looking down the course). */
-export const FROST_SIDE = 1;
-
 /**
  * BREACH (lap 2, the pass). A frozen lake fills the gap, with a broken hole in the ice dead ahead
  * on your line, under the top of the ROOKIE arc (plans/boss-jumps/overhaul: the shark is always on
  * show). Every BREACH_LOOP.period seconds a 55 m shark leaps out of it, jaws first, on a ballistic
  * arc whose top is just under the ROOKIE line, and falls back in a column of spray, so you watch
  * it from the run-in. Your own breach is timed to you: as you leave the lip it waits under the ice,
- * then leaps so the top of its arc comes as you pass over the hole. BIG FROST stands
- * beside the line as the background (a height gauge for your tier). LEGEND lands on a tabular
+ * then leaps so the top of its arc comes as you pass over the hole. The shark is the
+ * only landmark here (no BIG FROST: he belongs to his own jumps). LEGEND lands on a tabular
  * iceberg frozen into the far shore, rides its tilted top and drops off onto the landing.
  */
+/** A low-poly drop for the spray column, the same size as the scenery's unit sphere (moving and white, so facets never show). */
+const SPRAY_GEO = new THREE.IcosahedronGeometry(0.5, 1);
+/** The ramp burst's spray top, m over the lip top. */
+export const BREACH_BURST = 40;
+/** Seconds a spray column lasts (the burst's tall column falls back in about 7 s). */
+const SPRAY_T = 8;
+/** Seconds before the foot of the ramp the burst is thrown. */
+const BURST_LEAD = 2.8;
 const BREACH_LOOP = { air: 2.6, period: 4.2 }; // seconds out of the water per leap, and per loop
 // It leans back at the rider as it comes up, so from the run-in and from the air you see its
 // length and open jaws, not a cone end-on
@@ -44,33 +49,6 @@ export default function breach(g, b, L) {
   this._put(g, this.box, this.mats.ice, new THREE.Vector3(c.x, floorY + 0.25, c.z), 150, 0.5, len);
   // Shoreline boulders on the rims
   for (const x of [gap.x0 - 2, gap.x1 + 2]) for (let u = -30; u <= 30; u += 10) this._put(g, this.sphere, this.mats.rockDark, t.toWorld(b.lipS + x, u, 0.8), 4, 2.4, 3.5);
-
-  // ---------- BIG FROST, the height gauge (copied from torii.js's fit) ----------
-  const arcs = ['ROOKIE', 'PRO', 'LEGEND'].map((tn) => this._tierArc(b, tn));
-  const LV = FROST_MODEL.stand.levels;
-  let best = null;
-  for (let xx = Math.max(30, gap.floor0 + 10); xx <= gap.floor1 - 10; xx += 2) {
-    const gyx = t.groundY(b.lipS + xx, 0);
-    const d = arcs.map((a) => L(xx, 0, a(xx)).y - gyx);
-    const Hf = (LV[0] * d[0] + LV[1] * d[1] + LV[2] * d[2]) / (LV[0] ** 2 + LV[1] ** 2 + LV[2] ** 2);
-    const err = d.reduce((e, di, i) => e + (di - LV[i] * Hf) ** 2, 0);
-    if (Hf > 40 && (!best || err < best.err)) best = { x: xx, H: Hf, err };
-  }
-  const gx = best ? best.x : xm;
-  const H = best ? best.H : 75;
-  const U = FROST_SIDE * (FROST_MODEL.stand.halfWidth * H + 13); // 13 m of clear air to his nearest edge
-  const fp = t.toWorld(b.lipS + gx, U, 0);
-  fp.y = floorY + 0.4; // feet on the ice
-  const yawLine = -Math.atan2(t.centerXSlope(b.lipS + gx), 1);
-  const frost = bigFrost.call(this, g, { pose: 'stand', H, pos: fp, yaw: yawLine - FROST_SIDE * 0.25 });
-  const levels = LV.map((f) => fp.y + f * H);
-  g.userData.gauge = { x: gx, H, u: U, levels };
-  // A rim of ice heaved up round his boots
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2;
-    const m = this._put(g, this.cone, FROST.ice, new THREE.Vector3(fp.x + Math.cos(a) * H * 0.2, floorY + 2, fp.z + Math.sin(a) * H * 0.16), 6, 6 + (i % 3) * 3, 5);
-    m.rotation.z = Math.cos(a) * 0.4;
-  }
 
   // ---------- the shark and its hole in the ice, on your line under the ROOKIE apex ----------
   const hero = this._hero(b);
@@ -132,22 +110,31 @@ export default function breach(g, b, L) {
   const fin = this._put(g, this.cone, this.mats.shark, new THREE.Vector3(sp.x, floorY + 1.8, sp.z), 1.2, 5, 4.5);
   fin.userData.dynamic = true;
   // The spray column: thrown up as it breaks the surface and as it falls back in (about 45 m)
-  const spray = new THREE.Group();
+  // (one instanced mesh, so the 18 drops cost one draw)
+  const NSPRAY = 18;
+  const spray = new THREE.InstancedMesh(SPRAY_GEO, FROST.splash, NSPRAY);
   spray.userData.dynamic = true;
   spray.userData.heroMesh = true;
+  spray.frustumCulled = false;
+  const sprayM = new THREE.Matrix4();
+  const sprayHide = new THREE.Matrix4().makeScale(0, 0, 0);
+  for (let i = 0; i < NSPRAY; i++) spray.setMatrixAt(i, sprayHide);
   g.add(spray);
   const drops2 = [];
-  for (let i = 0; i < 18; i++) {
-    const m = new THREE.Mesh(this.sphere, FROST.splash);
+  for (let i = 0; i < NSPRAY; i++) {
     const r0 = 1.6 + (i % 4) * 0.8;
-    m.scale.setScalar(r0);
-    m.visible = false;
-    spray.add(m);
-    const a = (i / 18) * Math.PI * 2;
-    drops2.push({ m, r0, vx: Math.cos(a) * (2 + (i % 3) * 1.5), vz: Math.sin(a) * (2 + (i % 3) * 1.5), vy: 22 + (i % 5) * 2.4 });
+    const a = (i / NSPRAY) * Math.PI * 2;
+    drops2.push({ r0, vx: Math.cos(a) * (2 + (i % 3) * 1.5), vz: Math.sin(a) * (2 + (i % 3) * 1.5), vy: 22 + (i % 5) * 2.4 });
   }
-  const splashAt = (u) => {
+  // The ramp burst (plans/boss-jumps/overhaul/replan): as you reach the foot of the ramp the ice
+  // bursts and throws the column BREACH_BURST m over the lip top, so it stands in the strip of sky
+  // over the lip for the whole climb; the shark then comes up through it under you
+  const lipTop = t.groundY(b.lipS, 0) + b.lipH;
+  const burstV = Math.sqrt(2 * 9.8 * Math.max(20, lipTop + BREACH_BURST - floorY));
+  const splashAt = (u, v = 0) => {
+    if (!v && u.sprayV && u.sprayT >= 0) return; // a crossing splash never cuts the burst short
     u.sprayT = 0;
+    u.sprayV = v;
   };
   const slabs = [];
   for (let i = 0; i < 10; i++) {
@@ -213,54 +200,34 @@ export default function breach(g, b, L) {
   // the slabs and the shark go off with the lunge (anim), never on the generic show timer
   g.userData.fireX = Infinity;
   const yaw = -Math.atan2(t.centerXSlope(b.lipS + xa), 1);
-  let ring = null;
   g.userData.anim = (u, game, dt) => {
+    const ba = game.bossAir;
     // the fin circles the hole while the shark is down
     const down = sh.position.y + SL < floorY - 1;
     fin.visible = down;
     fin.position.set(sp.x + Math.cos(u.clock * 0.9) * (HOLE_R - 4), floorY + 1.8, sp.z + Math.sin(u.clock * 0.9) * (HOLE_R - 4));
     fin.rotation.y = -u.clock * 0.9;
-    // The gauge: the level you pass flashes in your tier's colour, and his face says !!
-    const ba = game.bossAir;
-    if (ba && ba.boss && ba.boss.id === b.id && !u.gaugeFired && game.s >= b.lipS + gx - 6) {
-      u.gaugeFired = true;
-      const ry = game.terrain.toWorld(game.s, game.u, 0).y + game.h;
-      let lv = levels[0];
-      for (const l of levels) if (Math.abs(l - ry) < Math.abs(lv - ry)) lv = l;
-      if (ring) g.remove(ring);
-      ring = gaugeRing(g, fp.x, lv, fp.z, H * 0.3, TIER_COLORS[ba.tier] || 0xffffff);
-      u.ringT = 0;
-      frost.userData.face('alert');
-    }
-    if (ring) {
-      u.ringT += dt;
-      const kk = Math.min(1, u.ringT / 1.6);
-      ring.scale.setScalar(ring.userData.r * (1 + kk * 0.6));
-      ring.material.opacity = 1 - kk;
-      if (kk >= 1) {
-        g.remove(ring);
-        ring.geometry.dispose();
-        ring.material.dispose();
-        ring = null;
-      }
-    }
     // the spray column
     if (u.sprayT !== undefined && u.sprayT >= 0) {
       u.sprayT += dt;
       const tt = u.sprayT;
-      for (const d of drops2) {
-        const y = floorY + d.vy * tt - 9.8 * tt * tt * 0.5;
-        d.m.visible = y > floorY;
-        d.m.position.set(sp.x + d.vx * tt, y, sp.z + d.vz * tt);
-        d.m.scale.setScalar(d.r0 * (1 + tt * 0.25));
+      drops2.forEach((d, i) => {
+        const vy = u.sprayV ? u.sprayV * (0.8 + 0.05 * (i % 5)) : d.vy;
+        const y = floorY + vy * tt - 9.8 * tt * tt * 0.5;
+        const k = d.r0 * (1 + tt * 0.25) * (u.sprayV ? 1.8 : 1);
+        if (y > floorY && tt <= SPRAY_T) spray.setMatrixAt(i, sprayM.makeScale(k, k, k).setPosition(sp.x + d.vx * tt, y, sp.z + d.vz * tt));
+        else spray.setMatrixAt(i, sprayHide);
+      });
+      spray.instanceMatrix.needsUpdate = true;
+      if (tt > SPRAY_T) {
+        u.sprayT = -1;
+        u.sprayV = 0;
       }
-      if (tt > 6) u.sprayT = -1;
     }
     // His face answers the landing: a heart for the iceberg, x_x for a bail or a swim
     const lb = game.lastBoss;
     if (lb && lb !== u.seen && lb.n === b.n) {
       u.seen = lb;
-      frost.userData.face(lb.fell || !lb.clean ? 'bail' : lb.perched ? 'heart' : 'idle');
       if (lb.fell) {
         // The rider went through the ice: open a hole where they hit and throw a splash
         const p = game.terrain.toWorld(b.lipS + Math.max(gap.floor0 + 4, Math.min(gap.floor1 - 4, lb.x)), 0, 0);
@@ -280,9 +247,7 @@ export default function breach(g, b, L) {
       if (u.splashT > 4) u.splashT = -1;
     }
     if (!ba && game.s < b.windupS) {
-      u.gaugeFired = false;
       hole.visible = false;
-      frost.userData.face('idle');
     }
     // The breach is a leap, never a hover: the shark bursts out of the hole, flies a ballistic arc
     // (rising, slowing, falling) and drops back in. Between your flights it leaps every
@@ -301,7 +266,17 @@ export default function breach(g, b, L) {
       sh.position.x = sp.x + Math.max(-10, Math.min(10, game.u || 0)) * Math.cos(yaw);
       sh.position.z = sp.z - Math.max(-10, Math.min(10, game.u || 0)) * Math.sin(yaw) - leanZ;
     }
-    if (!ba && game.s < b.windupS) u.lungeT = undefined;
+    if (!ba && game.s < b.windupS) {
+      u.lungeT = undefined;
+      u.burstFired = false;
+    }
+    // (thrown 2.8 s before you reach the foot of the ramp: the column takes about 3.5 s to climb,
+    // so it is near its top as you ride up the ramp)
+    if (!u.burstFired && game.mode !== 'air' && game.s < b.lipS && (b.rampS - game.s) / Math.max(10, game.speed || 0) < BURST_LEAD) {
+      u.burstFired = true;
+      splashAt(u, burstV);
+      u.showT = 0; // the ice slabs burst with it
+    }
     // one leap: k runs 0..1 over the arc, nose back toward you on the way up, over and down after
     // (between your flights it leaps LOOP_LIFT higher, so it shows over the ramp from the run-in:
     // the top of your own leap sits under the ROOKIE line, below the lip's sight line)
