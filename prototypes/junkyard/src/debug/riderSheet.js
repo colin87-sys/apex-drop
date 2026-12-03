@@ -43,6 +43,7 @@ const MOVES = [
 ];
 
 export function buildRiderSheet(scene, params) {
+  if (params.get('set') === 'strip') return buildStrip(scene);
   const chase = params.get('cam') === 'chase', face = params.get('cam') === 'face';
   scene.background = new THREE.Color(PALETTE.skyMid);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: PALETTE.snowSun }));
@@ -101,6 +102,52 @@ export function buildRiderSheet(scene, params) {
       });
       renderer.setScissorTest(false);
       renderer.setViewport(0, 0, size.x, size.y);
+    },
+  };
+}
+
+// &set=strip (tools/rider-jank.mjs --strip): frames from the jank harness, pushed with window.__strip({ cols, cell,
+// frames }), each drawn as the game draws it (the view's transform chain, the chase camera's pose and lens) and
+// cropped on the rider: a cell is the camera's picture at 3x a phone's CSS size, cell x cell pixels around the hips.
+function buildStrip(scene) {
+  scene.background = new THREE.Color(PALETTE.skyMid);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshBasicMaterial({ color: PALETTE.snowSun }));
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+  const view = createRiderView(scene, { shadowKind: 'ellipse' });
+  const POSE_LAYOUT = createRiderAnim().pose.L;
+  const cam = new THREE.PerspectiveCamera(60, 1, 0.1, 1000);
+  let job = null;
+  window.__strip = (j) => { job = j; window.__stripDone = false; };
+  const size = new THREE.Vector2();
+  return {
+    render(renderer) {
+      if (!job) return;
+      const { cols, cell, frames } = job;
+      job = null;
+      renderer.getSize(size);
+      const pr = renderer.getPixelRatio();
+      renderer.setScissorTest(true);
+      frames.forEach((f, i) => {
+        const x = (i % cols) * cell, y = size.y - (Math.floor(i / cols) + 1) * cell;
+        renderer.setViewport(x, y, cell, cell);
+        renderer.setScissor(x, y, cell, cell);
+        SHARED.uResolution.value.set(cell * pr, cell * pr);
+        SHARED.uPixelRatio.value = pr;
+        const v = f.view;
+        view.applyPose({ q: f.q, t: v.t, L: POSE_LAYOUT });
+        view.update({ ...v, speed: 14, ground: { y: f.ground } }, 1 / 60);
+        floor.position.set(v.x, f.ground, -v.z);
+        const c = f.cam, k = 3;
+        cam.position.fromArray(c.pos); cam.quaternion.fromArray(c.quat);
+        cam.fov = c.fov; cam.aspect = c.aspect;
+        cam.setViewOffset(c.W * k, c.H * k, c.hips[0] * k - cell / 2, c.hips[1] * k - cell / 2, cell, cell);
+        cam.updateMatrixWorld();
+        renderer.render(scene, cam);
+      });
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, size.x, size.y);
+      window.__stripDone = true;
     },
   };
 }

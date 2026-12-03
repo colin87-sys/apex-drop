@@ -895,3 +895,28 @@ terrain hop first, as before), WRA9 and FKB6 at 10 to 18 m/s, every bank that is
 
 New: `tests/takeoffs.test.mjs` (hips found in their turned frame; hips, spines and banks take off with their id;
 a named take-off links). No existing test changed.
+
+## Smooth trick animation
+
+The build of `/mnt/project-files/junkyard-proto/v2-rider/FABLE-ANIM-ASSESSMENT.md` (the owner: "this animation looks
+janky, quite awkward and glitchy. It should look smooth and flow"). Each stage is judged by the jank report.
+
+### Stage 0. The jank report
+
+- `src/render/riderFrame.js` (new, pure) holds what `game.frame()` did to turn the simulation into the drawn rider:
+  interpolation, the slash twist, the animator, the landing squash and the trick rotation (now a quaternion,
+  `out.q`, which `riderView.update` takes as `trickQ`). `game.js` calls it; so does the report. No visual change.
+- `tests/jank.mjs` is the engine: the real simulation, `riderFrame` and the chase camera, repeating the game's frame
+  (fixed 1/120 step, hang time, the PERFECT POP hit pause, real `dt` for the camera) on eight scripted airs of the
+  `main` line: `cork1440`, `spin540`, `flip`, `plain`, `lateSpin`, `grabSwitch`, `perfectPop`, `rail`.
+- `tools/rider-jank.mjs` (rewritten) prints the J1 to J14 table, per-scenario tables at any fps and jitter, and
+  PNG frame strips (`--strip dir`, `?view=rider&set=strip` draws pushed frames with the real view and camera).
+- `tests/riderJank.test.mjs` asserts the plan's pass marks. A metric whose stage is not built yet runs as a
+  node:test `todo` (`DONE_STAGE` in the test): measured and printed, its failure does not fail the suite.
+- Readings of the plan's metrics: J1's "must-finish and landing frames" are the frames the trick filter marks as
+  forced and the first 0.25 s after touchdown (J1all, <= 6 deg, covers every frame). J2 is the step of the cork
+  axis angle (before: of the sim's tilt). J10 is the rms of each frame's shown turn rate (per sim second) against
+  the mean of the 9 frames around it, cork1440 0.4 to 1.9 s, so hang time and the hold's change of pace are not
+  counted as unevenness (before, same measure: 35%, 44% with jitter, 50% at 120 fps; the assessment's global
+  sd/mean gave 16, 28, 20). J11 compares at the same shown (interpolated) time. J13 is a standing 1.7 m figure at
+  the rider projected on the screen, from 0.15 s after the take-off; before it measures 4.5 to 5.0%.
