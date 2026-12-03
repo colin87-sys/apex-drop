@@ -478,3 +478,13 @@ A plain pop near a lip keeps the plain pop sound, 3 m/s and no speed gain.
   rail tags.
 - `tools/fun-shots.mjs` stages one still of each fun-pass effect (`?drive=1`, steering the autopilot's input).
   `?tagsAuto=1` lets the autopilot spray tags (for stills).
+
+### 1g. Juice
+
+- **Score pop-ups**: every scoring entry pops up at the rider's shoulder (projected 1.9 m above the board, to the
+  upper right so the centred grade stays readable), rises and fades over 1.1 s, at most four (`FEEL.POPUP_*`).
+- **Landing squash**: the figure squashes about the feet on every landing, deeper with the drop (to 16% at 6 m and
+  more), down in a quarter of 0.22 s and back over the rest (`FEEL.SQUASH*`).
+- **Music in layers** (`audio/sfx.js`, `FEEL.MUSIC_*`): synthesised at 124 beats a minute. A low pad while riding;
+  drums once the LINE multiplier is linked (x1.25), bass from x1.5, an arpeggio from x2.25 or whenever Flow is on.
+  Layers drop again as the LINE multiplier decays. Off on the title and in the pause menu.

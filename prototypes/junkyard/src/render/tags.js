@@ -114,7 +114,7 @@ export function createTags(scene, atlas, { done = [] } = {}) {
     },
     update(dt) {
       time += dt;
-      if (glow) glow.material.opacity = 0.45 + 0.35 * Math.sin(time * Math.PI * 2 * TAGS.GLOW_HZ);
+      if (glow) glow.material.opacity = 0.32 + 0.2 * Math.sin(time * Math.PI * 2 * TAGS.GLOW_HZ);
       for (const t of tags) {
         if (t.t < 0 || t.t >= TAG.SPRAY_TIME) continue;
         t.t = Math.min(TAG.SPRAY_TIME, t.t + dt);

@@ -1,7 +1,8 @@
 // Synthesised sound (plan, "Sound"): every effect is built from oscillators and noise at run time, so nothing
 // ships as an audio file. The context starts on the first touch or key (browsers require a gesture).
 // Loops: carve hiss, grind ring, tow motor. One-shots: pop, landing thump (scaled by the drop), a clang per bonk
-// target, the PERFECT chime, a sweep when a line banks, and a spray can (tag spots). Music is off.
+// target, the PERFECT chime, a sweep when a line banks, and a spray can (tag spots). Fun pass: wind roar, pump
+// chimes, boost, chain ticks, and music in layers that build with the LINE multiplier and Flow.
 
 import { FEEL } from '../config.js';
 
@@ -102,8 +103,58 @@ export function createSfx() {
     s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + a + d + 0.05);
   }
 
+  // ---- fun pass 1g: the music. A pad always (while riding), then drums, bass and an arpeggio as the LINE
+  // multiplier climbs (FEEL.MUSIC_LAYERS) or Flow is on. Notes are scheduled a little ahead on the audio clock.
+  const music = { next: 0, step: 0, layers: 0, bus: null, padOn: false };
+  const SCALE = [0, 3, 5, 7, 10, 12, 15]; // minor pentatonic-ish, from A
+  const BASS = [0, 0, 7, 0, 5, 5, 3, 10];
+  const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
+  function note(f, t, { type = 'triangle', d = 0.15, peak = 0.1, dest } = {}) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.008); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    o.connect(g).connect(dest); o.start(t); o.stop(t + d + 0.05);
+  }
+  function hit(t, { freq = 4000, d = 0.04, peak = 0.1, type = 'highpass', dest } = {}) {
+    const s = noiseSrc(), f = ac.createBiquadFilter(), g = ac.createGain();
+    f.type = type; f.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+    s.connect(f).connect(g).connect(dest); s.start(t); s.stop(t + d + 0.05);
+  }
+  function schedule(layers) {
+    if (!music.bus) {
+      music.bus = ac.createGain(); music.bus.gain.value = 0; music.bus.connect(master);
+      // the pad: two detuned saws through a low-pass, always on under the rest
+      const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 700;
+      const pg = ac.createGain(); pg.gain.value = 0.05;
+      for (const [n, det] of [[57, -6], [64, 5], [60, 0]]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = midi(n); o.detune.value = det; o.connect(f); o.start(); }
+      f.connect(pg).connect(music.bus);
+      music.next = now() + 0.1;
+    }
+    const s16 = 60 / FEEL.MUSIC_BPM / 4;
+    while (music.next < now() + 0.2) {
+      const t = music.next, k = music.step % 16, bar = Math.floor(music.step / 16);
+      if (layers >= 1) {
+        if (k % 4 === 0) note(110, t, { type: 'sine', d: 0.18, peak: 0.5, dest: music.bus }); // kick
+        if (k % 8 === 4) hit(t, { freq: 1800, d: 0.12, peak: 0.25, type: 'bandpass', dest: music.bus }); // snare
+        if (k % 2 === 1) hit(t, { freq: 7000, d: 0.03, peak: 0.08, dest: music.bus }); // hat
+      }
+      if (layers >= 2 && k % 2 === 0) note(midi(33 + BASS[(k / 2 + bar * 2) % 8]), t, { type: 'sawtooth', d: s16 * 1.8, peak: 0.12, dest: music.bus });
+      if (layers >= 3) note(midi(69 + SCALE[(k * 3 + bar) % SCALE.length]), t, { type: 'square', d: s16 * 0.9, peak: 0.035, dest: music.bus });
+      music.next += s16; music.step++;
+    }
+  }
+
   const sfx = {
     state,
+    music,
+    /** Fun pass 1g: run the music at `layers` (0 pad only, 1 drums, 2 bass, 3 arpeggio); `on` false fades it out. */
+    musicUpdate(layers, on = true) {
+      if (!state.unlocked) return;
+      schedule(layers);
+      music.layers = layers;
+      music.bus.gain.setTargetAtTime(on && !state.muted ? FEEL.MUSIC_LEVEL : 0, now(), 0.4);
+    },
     unlock,
     play(name, o = {}) {
       if (!state.unlocked || state.muted) return;

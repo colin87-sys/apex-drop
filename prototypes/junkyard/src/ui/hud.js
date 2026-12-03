@@ -36,7 +36,7 @@ const CSS = `
 #hud .boost { position: absolute; left: var(--l); bottom: calc(var(--b) + 28px); width: 120px; }
 #hud .boost .bar { height: 9px; background: rgba(27,31,59,0.6); transform: skewX(-12deg); overflow: hidden; border: 1px solid rgba(255,255,255,0.35); }
 #hud .boost .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #FF7A1A, #FFC21A); }
-#hud .boost .lbl { font: 800 10px/1 system-ui, sans-serif; letter-spacing: 1px; margin-bottom: 3px; text-shadow: 0 1px 0 var(--ink); opacity: 0.85; }
+#hud .boost .lbl { white-space: nowrap; font: 800 10px/1 system-ui, sans-serif; letter-spacing: 1px; margin-bottom: 3px; text-shadow: 0 1px 0 var(--ink); opacity: 0.85; }
 #hud .boost.full .bar { box-shadow: 0 0 10px #FFC21A; animation: jjfull 0.6s ease-in-out infinite alternate; }
 #hud .boost.full .lbl { color: #FFC21A; opacity: 1; }
 #hud .boost.on .bar i { background: linear-gradient(90deg, #19D3F3, #FFFFFF); }
@@ -55,6 +55,9 @@ const CSS = `
 #hud .finish .medal { font-size: 22px; letter-spacing: 2px; margin: 2px 0 4px; }
 #hud .finish .medal.GOLD { color: #FFC21A; } #hud .finish .medal.SILVER { color: #DDE3F0; } #hud .finish .medal.BRONZE { color: #E08A4C; }
 #hud .finish .more { font: 600 12px/1.5 system-ui, sans-serif; color: #C9D2F0; }
+#hud .pop { position: absolute; left: 0; top: 0; transform: translate(-50%, -100%); white-space: nowrap; text-align: center;
+  font-size: 18px; color: #fff; -webkit-text-stroke: 1px var(--ink); text-shadow: 0 2px 0 var(--ink); will-change: transform, opacity; }
+#hud .pop small { display: block; font: 800 12px/1 system-ui, sans-serif; -webkit-text-stroke: 0; color: var(--accent, #fff); text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); }
 #hud .pause { position: absolute; left: var(--l); top: var(--t); width: 38px; height: 38px; pointer-events: auto; border: 0; padding: 0;
   background: var(--ink); transform: skewX(-12deg); cursor: pointer; touch-action: manipulation; }
 #hud .pause::before, #hud .pause::after { content: ''; position: absolute; top: 11px; width: 5px; height: 16px; background: #fff; }
@@ -108,6 +111,8 @@ const CSS = `
 `;
 
 const ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', other: '#FFFFFF' };
+const POPUP = { TIME: 1.1, MAX: 4, RISE: 70 };
+export function configurePopups(o) { Object.assign(POPUP, o); }
 const LANE_NAMES = { yard: 'YARD', main: 'MAIN', courts: 'COURTS' };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
@@ -172,6 +177,7 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
   const linkEl = $('.link'), linkMul = $('.link b'), linkLane = $('.link em'), linkBar = $('.link .bar i');
   const medalEl = $('.finish .medal'), moreEl = $('.finish .more');
   let shownSpeed = -1, shownTotal = -1, shownChain = -1, shownBoost = '';
+  const pops = []; // fun pass 1g: score pop-ups riding with the rider
   const chips = [];
   const hud = {
     root,
@@ -214,6 +220,30 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
       linkMul.textContent = `x${mult % 1 ? mult.toFixed(2).replace(/0$/, '') : mult}`;
       linkLane.textContent = lane ? LANE_NAMES[lane] : '';
       linkBar.style.width = `${(timer * 100).toFixed(1)}%`;
+    },
+    /** Fun pass 1g: a pop-up over the rider (points and a name), kept for FEEL.POPUP_TIME. */
+    popup(text, sub = '', accent = '#FFC21A') {
+      const el = document.createElement('div');
+      el.className = 'pop';
+      el.style.setProperty('--accent', accent);
+      el.textContent = text;
+      if (sub) { const sm = document.createElement('small'); sm.textContent = sub; el.appendChild(sm); }
+      root.appendChild(el);
+      // to the upper right of the rider, clear of the centred grade and notes; a second one staggers
+      pops.push({ el, age: 0, dx: 90 + (pops.length % 2) * 26 });
+      while (pops.length > POPUP.MAX) pops.shift().el.remove();
+    },
+    /** Every frame: move the pop-ups with the rider's screen point (x, y in CSS px; null when off screen). */
+    updatePopups(dt, at) {
+      for (let i = pops.length - 1; i >= 0; i--) {
+        const p = pops[i];
+        p.age += dt;
+        const k = p.age / POPUP.TIME;
+        if (k >= 1 || !at) { if (k >= 1) { p.el.remove(); pops.splice(i, 1); } else p.el.style.opacity = '0'; continue; }
+        const rise = POPUP.RISE * (1 - Math.pow(1 - Math.min(1, k * 1.6), 2)), sc = k < 0.12 ? 0.6 + 4 * k : 1.08 - 0.08 * Math.min(1, k * 2);
+        p.el.style.transform = `translate(${(at[0] + p.dx).toFixed(1)}px, ${(at[1] - rise - i * 4).toFixed(1)}px) translate(-50%, -100%) scale(${sc.toFixed(3)})`;
+        p.el.style.opacity = String(k > 0.75 ? (1 - k) / 0.25 : 1);
+      }
     },
     /** A scoring entry: a chip in the lower-right list (the last four, newest at the bottom). */
     entry({ name, family, pts }) {

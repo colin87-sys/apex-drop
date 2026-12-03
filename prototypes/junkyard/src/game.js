@@ -21,7 +21,7 @@ import { buildPopZones, buildRailZones } from './render/fx.js';
 import { createTowHandle } from './render/towHandle.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
-import { createHud } from './ui/hud.js';
+import { createHud, configurePopups } from './ui/hud.js';
 import { createScore, SPOTS } from './sim/score.js';
 import { createEffects } from './render/effects.js';
 import { createTracks } from './render/tracks.js';
@@ -32,6 +32,7 @@ import { createTags } from './render/tags.js';
 import { POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, zoneNameAt, tagHitAt, tricking, LANE_TAG_COUNT } from './park/zones.js';
 import * as THREE from 'three';
 
+const POP_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', other: '#FFFFFF' };
 const lerp = (a, b, t) => a + (b - a) * t;
 const tmpV = new THREE.Vector3();
 const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPSLIDE', nosepress: 'NOSE PRESS', tailpress: 'TAIL PRESS' };
@@ -68,6 +69,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   const save = loadSave();
   const restoreSpots = (sc) => { for (const id of Object.keys(save.spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
+  configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
   const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), sticky: params.get('freeze') === '1' });
   const shell = createShell(hud, { title: titleMode, save });
   const tags = scene.userData.atlas ? createTags(scene, scene.userData.atlas, { done: save.tags }) : null;
@@ -213,7 +215,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       fx.event(e, rider);
       sfx.event(e);
       if (game.playing || hintsAlways) shell.event(e);
-      if (e.type === 'land') chase.onLand(e.drop || 0);
+      if (e.type === 'land') { chase.onLand(e.drop || 0); game.squashT = 0; game.squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); }
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
       if (e.type === 'slash') doTwist(-0.55, 0.38);
       if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }
@@ -245,7 +247,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       ev.splice(0, cut); game.seen -= cut; game.scoreSeen -= cut;
     }
     for (const o of score.out.splice(0)) {
-      if (o.type === 'entry') hud.entry(o);
+      if (o.type === 'entry') { hud.entry(o); if (o.family !== 'speed') hud.popup(`+${Math.round(o.pts).toLocaleString('en-US')}`, o.name, POP_ACCENT[o.family] || '#fff'); }
       else if (o.type === 'bank') { hud.bank(o); sfx.play('bank'); if (game.playing) shell.best(o.total); }
       else if (o.type === 'grade') hud.grade(o.grade);
       else if (o.type === 'gap') hud.stamp(o.label);
@@ -311,7 +313,11 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     const adt = freeze ? 0 : held ? dt * 0.05 : Math.min(dt, 0.1) * game.timeScale * hang;
     anim.update(adt, animState());
     view.applyPose(anim.pose);
-    view.update({ ...p, yaw: p.yaw + tw, trick: rider.tricks.view(), switch: rider.switch, speed: rider.speedNow }, adt);
+    // fun pass 1g: landing squash, down fast and back over FEEL.SQUASH_TIME
+    game.squashT = (game.squashT ?? 9) + adt;
+    const sqk = game.squashT / FEEL.SQUASH_TIME;
+    const squash = sqk < 1 ? FEEL.SQUASH * (game.squashK || 1) * (sqk < 0.25 ? sqk / 0.25 : 1 - (sqk - 0.25) / 0.75) : 0;
+    view.update({ ...p, yaw: p.yaw + tw, trick: rider.tricks.view(), switch: rider.switch, speed: rider.speedNow, squash }, adt);
     if (game.camHold) {
       // a fixed camera for tools (shell-check screenshots): { pos: [x, y, z], at: [x, y, z] } in world space
       camera.position.set(...game.camHold.pos);
@@ -331,6 +337,12 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     towHandle.update(rider, p);
     fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn || rider.burstT > 0, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
     sfx.update(rider);
+    // fun pass 1g: the music builds a layer with each LINE step (FEEL.MUSIC_LAYERS) and with Flow
+    { const m = score.linkMul(); const L = FEEL.MUSIC_LAYERS; const layers = Math.max(m >= L[2] ? 3 : m >= L[1] ? 2 : m >= L[0] && score.link.steps > 0 ? 1 : 0, score.flowOn ? 3 : 0);
+      sfx.musicUpdate(layers, game.playing && !game.paused); }
+    // and the score pop-ups ride with the rider (projected 1.9 m above the board)
+    tmpV.set(p.x, p.y + 1.9, -p.z).project(camera);
+    hud.updatePopups(Math.min(dt, 0.1), tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1 ? [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight] : null);
     if (tracks) tracks.flush();
     // tag spots: riding past one sprays it in
     if (tags) {

@@ -363,6 +363,15 @@ export const FEEL = {
   HIT_PAUSE: 0.12,
   RING_TIME: 0.5,
   RING_SIZE: [0.8, 6], // m, radius from and to
+  // fun pass 1g: score pop-ups that ride with the rider for POPUP_TIME s (at most POPUP_MAX at once)
+  POPUP_TIME: 1.1,
+  POPUP_MAX: 4,
+  POPUP_RISE: 70, // CSS px over its life
+  // fun pass 1g: the music, a layer for each LINE step or Flow: MUSIC_LAYERS are the LINE multipliers that add
+  // drums, bass, then the arpeggio (Flow adds the arpeggio as well). Tempo in beats a minute; level 0..1
+  MUSIC_BPM: 124,
+  MUSIC_LAYERS: [1, 1.5, 2.25],
+  MUSIC_LEVEL: 0.22,
   // fun pass 1g: landing squash, deeper with the drop
   SQUASH: 0.16,
   SQUASH_DROP_FULL: 6,

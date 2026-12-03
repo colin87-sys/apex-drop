@@ -21,7 +21,7 @@ const arg = (k, d = null) => { const i = process.argv.indexOf(`--${k}`); return 
 
 // script: a function body run in the page with `g` (the game), `tick`, `inp`; it may return a note
 export const FUN_SHOTS = [
-  { name: '1a-streaks-fast', q: '?line=main&t=137.6', script: 'tick(30);' },
+  { name: '1a-streaks-fast', q: '?line=main&t=134', script: "until((r) => r.speedNow > 31); tick(10);" },
   { name: '1a-drop-kick', q: '?line=main&t=16.0', script: "until((r) => r.mode === 'AIR' && r.vy < -12); tick(6);" },
   { name: '1a-carve-spray', q: '?line=main&t=31.5', script: "inp(() => ({ steer: 0.95 })); tick(40);" },
   { name: '1a-landing-shake', q: '?line=main&t=16.5', script: "until((r) => r.mode === 'RIDE' && r.z > 230); tick(6);" },
@@ -47,7 +47,7 @@ export const FUN_SHOTS = [
     inp((r, a) => { n++; const f = r.mode === 'AIR' && n % 30 === 1 && i < 3 ? fl[i++] : null; return { ...a, flick: f }; });
     tick(100);` },
   { name: '1e-line-bar-switch', q: '?line=blockLeft&t=24', script: 'tick(20);' },
-  { name: '1f-tag-yard', q: '?line=yard&t=15.0&tagsAuto=1', script: 'tick(40);' },
+  { name: '1f-tag-yard', q: '?line=yard&t=14.0&tagsAuto=1', script: "until((r) => r.z > 214); tick(6);" },
   { name: '1f-tag-rail', q: '?line=main&t=40.0&tagsAuto=1', script: 'tick(20);' },
   { name: '1e-finish-card', q: '?line=main&t=151.0&tagsAuto=1', script: 'tick(30);' },
   { name: '1g-popup-squash', q: '?line=main&t=16.5', script: "until((r) => r.mode === 'RIDE' && r.z > 230); tick(4);" },
