@@ -71,9 +71,11 @@ const SPOTS = {
 
 // ---- gestures (screen axes: x right, y down; angles in degrees, 0 = right, 90 = down)
 const IDEAL = { right: 0, 'down-right': 45, down: 90, 'down-left': 135, left: 180, 'up-left': -135, up: -90, 'up-right': -45 };
-// realistic imprecision: a thumb on a phone misses the diagonals toward the nearer axis by up to ~25 degrees and
-// the straight ones by up to ~15
-const ERR = { right: -12, 'down-right': -21, down: 13, 'down-left': 24, left: 10, 'up-left': 23, up: -14, 'up-right': -24 };
+// realistic imprecision: a thumb on a phone misses the diagonals toward the nearer axis by up to ~22 degrees and
+// the straight ones by up to ~12; on top of that every stroke bows 4 px off its line (the thumb's arc), always
+// toward the side the error is on (the worst case), so the angle the game reads is a few degrees further off still
+const ERR = { right: -12, 'down-right': -21, down: 12, 'down-left': 22, left: 10, 'up-left': 22, up: -12, 'up-right': -22 };
+const BOW = 4;
 const KIND = { right: 'spin', left: 'spin', up: 'flip', down: 'flip', 'up-left': 'cork', 'up-right': 'cork', 'down-left': 'rodeo', 'down-right': 'rodeo' };
 
 function createHarness(page, cdp) {
@@ -99,7 +101,7 @@ function createHarness(page, cdp) {
       return f;
     },
     /** A thumb flick: `deg` screen angle, `len` px over `ms`, in `steps` moves along a bowed path, then lift. */
-    async flick(deg, { len = 72, ms = 95, steps = 5, bow = 7, at = [610, 215], hold = 0 } = {}) {
+    async flick(deg, { len = 72, ms = 95, steps = 5, bow = 4, at = [610, 215], hold = 0 } = {}) {
       const ux = Math.cos(deg * DEG), uy = Math.sin(deg * DEG);
       const f = await h.down(at[0], at[1]);
       await h.run(14);
@@ -147,8 +149,9 @@ const INSTRUMENT = () => {
     fr(dt, portrait);
     const r = g.rider, st = r.tricks.state, a = st.active;
     const hud = [...document.querySelectorAll('#hud .show, #hud .pop, #hud .trickname.on, #hud .grabhint.on')].map((e) => e.textContent.trim()).filter(Boolean);
+    const cur = document.querySelector('#hud .grabhint.on .cur');
     window.__trace.push({ t: +r.time.toFixed(3), mode: r.mode, air: +(r.airTime || 0).toFixed(2), active: a ? `${a.kind}${a.done ? '(done)' : ''}` : null, prog: a && a.target ? +(a.progress / a.target).toFixed(2) : null,
-      grab: st.grab, blend: +st.grabBlend.toFixed(2), shifty: +st.shifty.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), tilt: +st.tilt.toFixed(2), chain: st.chain, hold: g.gestures.holding(), hud });
+      grab: st.grab, blend: +st.grabBlend.toFixed(2), shifty: +st.shifty.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), tilt: +st.tilt.toFixed(2), chain: st.chain, hold: g.gestures.holding(), hud, grabCur: cur ? cur.textContent : null });
   };
 };
 
@@ -201,7 +204,7 @@ for (const dir of Object.keys(IDEAL)) {
   SCENARIOS.push({
     name: `flick-${dir}`, spot: 'big', gesture: `flick ${dir} (${IDEAL[dir] + ERR[dir]}°, ${ERR[dir] > 0 ? '+' : ''}${ERR[dir]}° off), 72 px in 95 ms, ${SPOTS.big.label}`,
     expected: `${dir} read; a ${KIND[dir]}${dir === 'up' ? ' (backflip)' : dir === 'down' ? ' (frontflip)' : ''}, named on screen in the air; clean landing`,
-    play: (h) => h.flick(IDEAL[dir] + ERR[dir]).then(() => h.run(3200)),
+    play: (h) => h.flick(IDEAL[dir] + ERR[dir], { bow: Math.sign(ERR[dir]) * BOW }).then(() => h.run(3200)),
     check: (r) => {
       const st = starts(r.events)[0];
       const ok = flickDirs(r.gestures)[0] === dir && st && st.kind === KIND[dir] && (dir !== 'up' || /BACKFLIP/.test(st.name)) && (dir !== 'down' || /FRONTFLIP/.test(st.name));
@@ -230,7 +233,7 @@ for (const [grab, deg] of Object.entries(GRAB_DIR)) {
       const gr = r.events.filter((e) => e.type === 'grab').map((e) => e.name);
       const blend = Math.max(0, ...airTrace(r.trace).map((s) => s.blend));
       const hint = airTrace(r.trace).some((s) => s.hud.some((x) => /METHOD/.test(x) && /MUTE/.test(x)));
-      const named = hudSaw(r.trace, new RegExp(grab.toUpperCase()));
+      const named = airTrace(r.trace).some((s) => s.grabCur && new RegExp(grab.toUpperCase()).test(s.grabCur));
       const firstGrab = r.trace.find((s) => s.blend > 0.5);
       const flick = flicksSeen(r.gestures);
       const want = new RegExp(`^(TWEAKED )?${grab.toUpperCase()}$`);
@@ -283,6 +286,15 @@ SCENARIOS.push({
   check: (r) => ({ pass: starts(r.events).length === 1 && gradeOf(r.events) !== 'SKETCHY', actual: `${fmtStarts(r.events)}; landed ${(landOf(r.events) || { tricks: [] }).tricks.join(' + ')} ${gradeOf(r.events)}` }),
 });
 SCENARIOS.push({
+  name: 'short-air-three-flicks', spot: 'short', gesture: `three flicks (left, up, right) 250 ms apart in ${SPOTS.short.label}`,
+  expected: 'one trick, or two if a 180 still fits (the rest a shifty or a flourish), landed clean',
+  play: async (h) => { await h.flick(IDEAL.left + 9); await h.run(250); await h.flick(IDEAL.up - 12); await h.run(250); await h.flick(IDEAL.right + 11); await h.run(1400); },
+  check: (r) => {
+    const l = landOf(r.events); const turned = (l ? l.tricks : []).filter((n) => n !== 'SHIFTY');
+    return { pass: turned.length >= 1 && turned.length <= 2 && gradeOf(r.events) !== 'SKETCHY', actual: `started ${fmtStarts(r.events)}; landed ${l ? l.tricks.join(' + ') : '-'} ${gradeOf(r.events)}` };
+  },
+});
+SCENARIOS.push({
   name: 'short-air-tap', spot: 'short', gesture: `tap in ${SPOTS.short.label}`, expected: 'a shifty, visible and named',
   play: (h) => h.tap().then(() => h.run(1500)),
   check: (r) => { const named = hudSaw(r.trace, /SHIFTY/); const st = starts(r.events)[0]; return { pass: !!(st && st.kind === 'shifty' && named), actual: `${fmtStarts(r.events)}; ${named ? 'named' : 'no name'}; ${gradeOf(r.events)}` }; },
@@ -298,6 +310,12 @@ SCENARIOS.push({
   expected: 'no boost; two taps read as shifties (each visible)',
   play: async (h) => { await h.tap({ ms: 60 }); await h.run(140); await h.tap({ ms: 60 }); await h.run(2600); },
   check: (r) => { const b = r.events.filter((e) => e.type === 'boost').length; return { pass: b === 0 && starts(r.events).length >= 1, actual: `${b} boost; ${fmtStarts(r.events)}; flourish ${r.events.filter((e) => e.type === 'trick-flourish').length}` }; },
+});
+SCENARIOS.push({
+  name: 'double-tap-boost-ground', spot: 'big', opts: { takeover: 'ground', meter: 1 }, gesture: 'double tap on the run-in with a full meter (two 60 ms taps, 140 ms apart)',
+  expected: 'BOOST (one event); the first tap may pop, the second does not',
+  play: async (h) => { await h.tap({ ms: 60 }); await h.run(140); await h.tap({ ms: 60 }); await h.run(400); },
+  check: (r) => { const b = r.events.filter((e) => e.type === 'boost').length; const pops = r.events.filter((e) => e.type === 'pop').length; return { pass: b === 1 && pops <= 1, actual: `${b} boost; ${pops} pop` }; },
 });
 SCENARIOS.push({
   name: 'rail-pop-flick', spot: 'rail', gesture: 'on a round rail: flick right (8° off)', expected: 'pop off with a spin, named; clean landing',

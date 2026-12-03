@@ -8,10 +8,20 @@ import { GESTURE } from '../config.js';
 
 const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
 
-/** One of eight directions, each 45 degrees wide (screen axes: y grows downward). */
+/**
+ * One of eight directions (screen axes: y grows downward). The sectors are centred on the ideal angles; a thumb
+ * aiming at a diagonal drifts toward the nearer axis, so the diagonals are GESTURE.DIAG_SECTOR degrees wide (55)
+ * and the four straight directions share what is left (35 each).
+ */
 export function flickDirection(dx, dy) {
-  const a = Math.atan2(dy, dx); // 0 = right, +90 = down
-  const i = ((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8;
+  const deg = ((Math.atan2(dy, dx) * 180) / Math.PI + 360) % 360; // 0 = right, 90 = down
+  let i = Math.round(deg / 45) % 8;
+  if (i % 2 === 0) {
+    // nearest is a straight direction: past the axis half-width, the neighbouring diagonal on that side
+    let off = deg - i * 45;
+    if (off > 180) off -= 360;
+    if (Math.abs(off) > (90 - GESTURE.DIAG_SECTOR) / 2) i = (i + (off > 0 ? 1 : 7)) % 8;
+  }
   return DIRS[i];
 }
 
@@ -23,14 +33,18 @@ export function flickDirection(dx, dy) {
  *   press                 true while the steering finger is dragged down and kept there
  *   holding               true while a hold is active
  *   grab                  while holding: indy, method (up), tail (down), mute (left) or stalefish (right)
+ *   holdAt                while holding: { x, y } where the hold's drag is measured from (the grab hint sits there)
  *   drain()               returns and clears the events: tap, flick { dir }, hold-start, hold-end, down, up
- * `inAir()` tells it whether the rider is in the air (a touch-down in the air becomes a hold).
+ * `inAir()` tells it whether the rider is in the air: a finger that goes down in the air (or is still down from
+ * the ride when the rider takes off) becomes a hold after GESTURE.AIR_HOLD_MS unless it flicks; in the air a flick
+ * needs only FLICK_PX_AIR in FLICK_MS_AIR; while a hold is on, only a fast stroke (FLICK_PX within HOLD_FLICK_MS)
+ * is a flick (it ends the hold), so a slower drag picks the grab.
  */
 export function createRecognizer({ inAir = () => false } = {}) {
   const fingers = new Map(); // id -> finger
   const events = [];
   const R = {
-    steer: 0, press: false, holding: false, grab: null,
+    steer: 0, press: false, holding: false, grab: null, holdAt: null,
     get fingers() { return fingers.size; },
     drain() { return events.splice(0, events.length); },
   };
@@ -47,9 +61,10 @@ export function createRecognizer({ inAir = () => false } = {}) {
     R.press = f.y - f.ay > GESTURE.PRESS_PX && !f.flicked;
     R.holding = [...fingers.values()].some((g) => g.holding);
     // the grab: where the holding finger sits relative to where the hold began
-    R.grab = null;
+    R.grab = null; R.holdAt = null;
     for (const g of fingers.values()) {
       if (!g.holding) continue;
+      R.holdAt = { x: g.hx, y: g.hy };
       const gx = g.x - g.hx, gy = g.y - g.hy;
       R.grab = Math.hypot(gx, gy) < GESTURE.GRAB_DEAD_PX ? 'indy'
         : Math.abs(gy) >= Math.abs(gx) ? (gy < 0 ? 'method' : 'tail') : (gx < 0 ? 'mute' : 'stalefish');
@@ -57,8 +72,20 @@ export function createRecognizer({ inAir = () => false } = {}) {
     }
   }
 
+  /** Emit the pending flick of finger f (direction from where the stroke started to the finger now). */
+  function fire(f, t) {
+    const dx = f.x - f.pend.x, dy = f.y - f.pend.y;
+    f.pend = null;
+    emit({ type: 'flick', id: f.id, dir: flickDirection(dx, dy), dx, dy, t });
+    // a flick ends a hold that was on (the hold after it then goes bigger, as a flick then hold does)
+    if (f.holding) { f.holding = false; emit({ type: 'hold-end', id: f.id, t }); }
+    f.flicked = true; f.armed = false; f.flickT = t;
+    f.ax = f.x; f.ay = f.y; // the anchor resets to the finger
+    f.samples = [[t, f.x, f.y]];
+  }
+
   R.down = (id, x, y, t) => {
-    const f = { id, x, y, t0: t, ax: x, ay: y, sx: x, sy: y, samples: [[t, x, y]], moved: 0, flicked: false, armed: true, flickT: -1, holding: false, airDown: inAir() };
+    const f = { id, x, y, t0: t, ax: x, ay: y, sx: x, sy: y, samples: [[t, x, y]], moved: 0, flicked: false, armed: true, flickT: -1, holding: false, holdT: -1, airDown: inAir(), airAt: inAir() ? t : -1, pend: null };
     fingers.set(id, f);
     emit({ type: 'down', id, x, y, t });
     update();
@@ -70,22 +97,27 @@ export function createRecognizer({ inAir = () => false } = {}) {
     f.x = x; f.y = y;
     f.moved = Math.max(f.moved, Math.hypot(x - f.sx, y - f.sy));
     f.samples.push([t, x, y]);
-    while (f.samples.length > 2 && t - f.samples[0][0] > GESTURE.FLICK_MS) f.samples.shift();
+    while (f.samples.length > 2 && t - f.samples[0][0] > Math.max(GESTURE.FLICK_MS, GESTURE.FLICK_MS_AIR)) f.samples.shift();
     // speed over the last ~40 ms, for re-arming the flick
     let ref = f.samples[0];
     for (const s of f.samples) if (t - s[0] <= 40) { ref = s; break; }
     const dtv = Math.max(1, t - ref[0]);
     const speed = Math.hypot(x - ref[1], y - ref[2]) / dtv;
     if (!f.armed && speed < GESTURE.FLICK_REARM_SPEED) { f.armed = true; f.samples = [[t, x, y]]; }
-    // flick: FLICK_PX of travel inside FLICK_MS, counted while the finger is still down
-    if (f.armed) {
-      const o = f.samples[0];
-      const dx = x - o[1], dy = y - o[2];
-      if (t - o[0] <= GESTURE.FLICK_MS + 1e-6 && Math.hypot(dx, dy) >= GESTURE.FLICK_PX) {
-        emit({ type: 'flick', id, dir: flickDirection(dx, dy), dx, dy, t });
-        f.flicked = true; f.armed = false; f.flickT = t;
-        f.ax = x; f.ay = y; // the anchor resets to the finger
-        f.samples = [[t, x, y]];
+    // flick: FLICK_PX of travel inside FLICK_MS, counted while the finger is still down. Its direction is read over
+    // a little more of the stroke (to FLICK_DIR_PX, or FLICK_DIR_MS later, or the lift), so the bow of a thumb's
+    // arc at the start does not tip a diagonal into a straight direction
+    if (f.pend) {
+      if (Math.hypot(x - f.pend.x, y - f.pend.y) >= f.pend.px || t - f.pend.t >= f.pend.ms) fire(f, t);
+    } else if (f.armed) {
+      const air = inAir();
+      const win = f.holding ? GESTURE.HOLD_FLICK_MS : air ? GESTURE.FLICK_MS_AIR : GESTURE.FLICK_MS;
+      const px = f.holding ? GESTURE.FLICK_PX : air ? GESTURE.FLICK_PX_AIR : GESTURE.FLICK_PX;
+      let o = null;
+      for (const sm of f.samples) if (t - sm[0] <= win + 1e-6) { o = sm; break; }
+      if (o && Math.hypot(x - o[1], y - o[2]) >= px) {
+        f.pend = { x: o[1], y: o[2], t, px: air ? GESTURE.FLICK_DIR_PX_AIR : GESTURE.FLICK_DIR_PX, ms: air ? GESTURE.FLICK_DIR_MS_AIR : GESTURE.FLICK_DIR_MS };
+        if (Math.hypot(x - o[1], y - o[2]) >= f.pend.px) fire(f, t);
       }
     }
     // the anchor follows a finger that strays more than ANCHOR_FOLLOW_PX
@@ -95,10 +127,22 @@ export function createRecognizer({ inAir = () => false } = {}) {
   };
 
   R.tick = (t) => {
+    const air = inAir();
     for (const f of fingers.values()) {
-      if (f.holding) continue;
-      const since = f.flicked ? t - f.flickT : f.airDown ? t - f.t0 : -1;
-      if (since >= GESTURE.HOLD_MS) { f.holding = true; f.hx = f.x; f.hy = f.y; emit({ type: 'hold-start', id: f.id, x: f.x, y: f.y, t }); }
+      if (f.pend && t - f.pend.t >= f.pend.ms) fire(f, t);
+      if (f.holding || f.pend) continue;
+      // a finger still down from the ride counts from the take-off
+      if (air && f.airAt < 0) { f.airAt = t; f.hx0 = f.x; f.hy0 = f.y; }
+      if (!air) f.airAt = -1;
+      let start = false;
+      if (f.flicked) start = t - f.flickT >= GESTURE.HOLD_MS;
+      else if (air && f.airAt >= 0) start = t - f.airAt >= GESTURE.AIR_HOLD_MS;
+      if (start) {
+        f.holding = true; f.holdT = t;
+        // the drag that picks the grab counts from where the finger went down in the air (or was at the take-off)
+        if (f.flicked) { f.hx = f.x; f.hy = f.y; } else if (f.airDown) { f.hx = f.sx; f.hy = f.sy; } else { f.hx = f.hx0; f.hy = f.hy0; }
+        emit({ type: 'hold-start', id: f.id, x: f.x, y: f.y, t });
+      }
     }
     update();
   };
@@ -107,6 +151,8 @@ export function createRecognizer({ inAir = () => false } = {}) {
     const f = fingers.get(id);
     if (!f) return;
     if (x !== undefined) { f.x = x; f.y = y; f.moved = Math.max(f.moved, Math.hypot(x - f.sx, y - f.sy)); }
+    if (f.pend) fire(f, t);
+    // a quick still touch is a tap, even when the in-air hold had just begun (its grab never shows)
     if (!f.flicked && t - f.t0 <= GESTURE.TAP_MS && f.moved < GESTURE.TAP_MOVE_PX) emit({ type: 'tap', id, x: f.x, y: f.y, t });
     if (f.holding) emit({ type: 'hold-end', id, t });
     fingers.delete(id);
@@ -202,6 +248,8 @@ export function attachGestures(canvas, { inAir, now = () => performance.now(), e
       if (rec.keyEvents.length) ev.push(...rec.keyEvents.splice(0));
       return ev;
     },
+    /** Advance holds on the gesture clock (every frame). */
+    tick() { rec.tick(now()); },
     /** Steer from the finger, or from the keys when no finger is down. */
     steer() { return rec.fingers ? rec.steer : (keys.right ? 1 : 0) - (keys.left ? 1 : 0); },
     holding() { return rec.holding || keys.shift; },

@@ -1,5 +1,8 @@
 // The trick director: you choose the direction, it sizes the trick to the air you have, so every trick finishes
 // before the landing or is absorbed by the landing snap (docs-plan/PLAN.md, "Tricks, lines and scoring").
+// Controls fix: a flick trick takes at most a share of the air (TRICK.CHAIN_SHARE of the air at the take-off, 0.55
+// to 1.2 s), so a second and third flick have room; a flick while a trick turns is buffered and starts the moment
+// that trick ends. Going bigger is the hold's job.
 // Pure: no three.js, no DOM. One director per rider; the rider calls it from AIR and on landing.
 //
 // The rotation it keeps (yaw for spins, pitch for flips, tilt for corks and rodeos, grab blend, shifty) is what
@@ -21,8 +24,12 @@ export function createTricks(r, emit) {
     snap: null, // after landing: { yaw, pitch, tilt, t } residuals blending to zero over AIR.LAND_SNAP
     switchAtTakeoff: false,
     flickHold: false, // the hold that follows a flick goes bigger
+    flickAt: -1e9,
     chain: 0, // fun pass 1d: chain steps (kept across airs), and the flick tricks started this air
     airChain: 0,
+    queue: [], // controls fix: flicks buffered while a trick turns
+    air0: 0, // the predicted air at the take-off (s)
+    shiftyDur: TRICK.SHIFTY_TIME, shiftySign: 1,
   };
   const chainMul = () => 1 + CHAIN.STEP * st.chain;
 
@@ -53,22 +60,55 @@ export function createTricks(r, emit) {
     // quick enough to finish before the landing when it can (never under 0.08 s)
     const dur = clamp(left - 0.02, 0.08, TRICK.SHIFTY_TIME);
     const t = { kind: 'shifty', flick, target: 0, progress: 0, rate: 0, done: false, dur, t: 0, leftAtStart: left };
-    st.shiftyT = 0;
+    twist(dur);
     begin(t);
     return t;
   }
+  /** The shifty twist (also a flourish): the board kicks out fast, holds, and comes back over `dur`. */
+  function twist(dur = TRICK.SHIFTY_TIME) { st.shiftyT = 0; st.shiftyDur = dur; st.shiftySign = -st.shiftySign; }
 
-  /** A spin of n half turns ending SPIN_END_EARLY before the landing, at 360..640 degrees a second. */
-  function spin(sign, T, kind = 'spin', minHalves = 1, flick = null) {
-    const n = clamp(Math.floor(T / TRICK.HALF_TURN_TIME), minHalves, TRICK.SPIN_FLICK_MAX_HALVES);
-    const dur = Math.max(0.05, T + TRICK.SAFETY - TRICK.SPIN_END_EARLY);
-    const rate = clamp((n * PI) / dur, TRICK.SPIN_RATE_MIN, TRICK.SPIN_RATE_MAX);
-    return begin({ kind, sign, flick, target: n * PI, progress: 0, rate, done: false, leftAtStart: T });
+  /** The longest a flick trick may take: a share of the air, so the next flick has room (controls fix). */
+  const share = () => clamp(st.air0 * TRICK.CHAIN_SHARE, TRICK.CHAIN_MIN, TRICK.CHAIN_MAX);
+
+  /**
+   * A spin of n half turns in about `D` seconds (`full`: D is all the air there is, so it ends SPIN_END_EARLY
+   * before the landing), at 360..640 degrees a second (corks and rodeos up to CORK_RATE_MAX).
+   */
+  function spin(sign, D, kind = 'spin', minHalves = 1, flick = null, full = true) {
+    // with all the air: the half turns that fit; with a share of a bigger air: the nearest count (a little over the
+    // share is fine, there is air after it)
+    const n = clamp((full ? Math.floor : Math.round)(D / TRICK.HALF_TURN_TIME), minHalves, TRICK.SPIN_FLICK_MAX_HALVES);
+    const dur = Math.max(0.05, full ? D + TRICK.SAFETY - TRICK.SPIN_END_EARLY : D);
+    const rate = clamp((n * PI) / dur, TRICK.SPIN_RATE_MIN, kind === 'spin' ? TRICK.SPIN_RATE_MAX : TRICK.CORK_RATE_MAX);
+    return begin({ kind, sign, flick, target: n * PI, progress: 0, rate, done: false, leftAtStart: D });
   }
 
-  function flip(sign, T, flick) {
-    const dur = clamp(T + TRICK.SAFETY - TRICK.SPIN_END_EARLY, TRICK.FLIP_MIN, TRICK.FLIP_MAX);
-    return begin({ kind: 'flip', sign, flick, target: 2 * PI, progress: 0, rate: (2 * PI) / dur, done: false, leftAtStart: T });
+  function flip(sign, D, flick, full = true) {
+    const dur = clamp(full ? D + TRICK.SAFETY - TRICK.SPIN_END_EARLY : D, TRICK.FLIP_MIN, TRICK.FLIP_MAX);
+    return begin({ kind: 'flip', sign, flick, target: 2 * PI, progress: 0, rate: (2 * PI) / dur, done: false, leftAtStart: D });
+  }
+
+  /** Start the trick a flick asks for, sized to min(the air left, the chain's share of the air). */
+  function startFlick(dir, left) {
+    const T = left - TRICK.SAFETY;
+    const turned = st.list.some((t) => t.kind !== 'shifty' && t.kind !== 'grab');
+    if (turned && T < TRICK.SECOND_TRICK_MIN - TRICK.SAFETY) { shifty(left, dir); return; }
+    // the chain allows CHAIN.PER_AIR flick tricks an air; another flick is a flourish
+    if (st.airChain >= CHAIN.PER_AIR) { twist(); emit({ type: 'trick-flourish', kind: 'chain' }); return; }
+    if (T < TRICK.SHIFTY_BELOW) { shifty(left, dir); return; }
+    const cap = share();
+    const D = Math.min(T, cap), full = T <= cap;
+    const side = dir.includes('left') ? -1 : dir.includes('right') ? 1 : 0;
+    if (dir === 'left' || dir === 'right') spin(side, D, 'spin', 1, dir, full);
+    else if (dir === 'up' || dir === 'down') {
+      const sign = dir === 'up' ? -1 : 1;
+      if (D < TRICK.FLIP_MIN) spin(sign < 0 ? -1 : 1, D, 'spin', 1, dir, full); // too short for a flip: a 180
+      else flip(sign, D, dir, full);
+    } else {
+      // diagonals: up = back cork, down = rodeo; too short for a cork, a plain spin
+      if (D < TRICK.CORK_MIN_AIR) spin(side, D, 'spin', 1, dir, full);
+      else spin(side, D, dir.startsWith('up') ? 'cork' : 'rodeo', 2, dir, full);
+    }
   }
 
   /** How much rotation the active trick still needs to reach its target. */
@@ -102,57 +142,50 @@ export function createTricks(r, emit) {
     state: st,
     /** Called at takeoff. */
     takeoff() {
-      st.active = null; st.list = []; st.completedAt = null; st.flickHold = false; st.airChain = 0;
-      st.yaw = st.pitch = st.tilt = 0; st.snap = null;
+      st.active = null; st.list = []; st.completedAt = null; st.flickHold = false; st.airChain = 0; st.queue = [];
+      st.yaw = st.pitch = st.tilt = 0; st.snap = null; st.air0 = 0; st.flickAt = -1e9;
       st.switchAtTakeoff = !!r.switch;
     },
-    /** A flick in the air (or popping off a rail with one): start a trick sized to the air left. */
+    /** The predicted air at the take-off (s): the chain sizes each flick trick to a share of it. */
+    setAir(t) { st.air0 = Math.max(0, t || 0); },
+    /**
+     * A flick in the air (or popping off a rail with one). With nothing turning: start a trick sized to the air
+     * left, at most the chain's share of the air. While a trick turns: buffer the flick (it starts the moment the
+     * trick ends; a trick already HURRY_AT through its turn hurries to finish).
+     */
     flick(dir, left) {
-      const T = left - TRICK.SAFETY;
       const a = st.active;
-      st.flickHold = true; // a hold that follows this flick goes bigger
-      if (a && !a.done) {
-        // already turning: go bigger if it fits, otherwise a flourish (still something you can see). Fun pass 1d:
-        // going bigger with a flick links it into the chain too (a step up, the whole trick at the new multiplier)
-        if (!extend(a, left, true)) { st.shiftyT = 0; emit({ type: 'trick-flourish', kind: a.kind }); }
-        else if (st.airChain < CHAIN.PER_AIR) {
-          st.chain = Math.min(CHAIN.MAX_STEPS, st.chain + 1); st.airChain++; a.mult = chainMul();
-          emit({ type: 'chain', steps: st.chain, mult: chainMul() });
-        }
+      st.flickAt = r.time; // a hold that follows this flick (GESTURE.HOLD_MS later) goes bigger
+      if (!st.air0) st.air0 = left + (r.airTime || 0);
+      if (a && !a.done && a.kind !== 'shifty') {
+        if (st.airChain + st.queue.length >= CHAIN.PER_AIR) { twist(); emit({ type: 'trick-flourish', kind: 'chain' }); return; }
+        st.queue.push(dir);
+        if (a.progress / a.target >= TRICK.HURRY_AT) a.hurry = true;
+        emit({ type: 'trick-queued', dir, queued: st.queue.length });
         return;
       }
-      if (a && a.done && T < TRICK.SECOND_TRICK_MIN - TRICK.SAFETY) { shifty(left, dir); return; }
-      // the chain allows CHAIN.PER_AIR flick tricks an air; another flick is a flourish
-      if (st.airChain >= CHAIN.PER_AIR) { st.shiftyT = 0; emit({ type: 'trick-flourish', kind: 'chain' }); return; }
-      if (T < TRICK.SHIFTY_BELOW) { shifty(left, dir); return; }
-      const side = dir.includes('left') ? -1 : dir.includes('right') ? 1 : 0;
-      if (dir === 'left' || dir === 'right') spin(side, T, 'spin', 1, dir);
-      else if (dir === 'up' || dir === 'down') {
-        const sign = dir === 'up' ? -1 : 1;
-        if (T < TRICK.FLIP_MIN) spin(sign < 0 ? -1 : 1, T, 'spin', 1, dir); // too short for a flip: a 180
-        else flip(sign, T, dir);
-      } else {
-        // diagonals: up = back cork, down = rodeo; too short for a cork, a plain spin
-        if (T < TRICK.CORK_MIN_AIR) spin(side, T, 'spin', 1, dir);
-        else spin(side, T, dir.startsWith('up') ? 'cork' : 'rodeo', 2, dir);
-      }
+      if (a && !a.done) { a.done = true; st.completedAt = r.time; } // a shifty gives way at once (its twist plays on)
+      startFlick(dir, left);
     },
-    /** A tap in the air: a shifty, or a flourish while a trick is turning. */
+    /** A tap in the air: a shifty, or a flourish (the same twist) while a trick is turning. */
     tap(left) {
       const a = st.active;
-      if (a && !a.done) { st.shiftyT = 0; emit({ type: 'trick-flourish', kind: a.kind }); return; }
+      if (a && !a.done) { twist(); emit({ type: 'trick-flourish', kind: a.kind }); return; }
       shifty(left);
     },
     /** Advance the air: rotation, holds, grabs and the auto level. */
     step(dt, { hold = false, grab = null, left = Infinity } = {}) {
       const a = st.active;
+      // controls fix: the hold after a flick begins HOLD_MS after it, so it counts as the flick's hold within
+      // FLICK_HOLD_WINDOW (it used to need the hold on the same step as the flick, which a finger never gives)
       if (!hold) st.flickHold = false;
+      else if (!st.flickHold && r.time - st.flickAt <= TRICK.FLICK_HOLD_WINDOW + 1e-9) st.flickHold = true;
       if (a && !a.done) {
         if (a.kind === 'shifty') {
           a.t += dt;
           if (a.t >= a.dur) { a.done = true; st.completedAt = r.time; emit({ type: 'trick-done', name: 'SHIFTY' }); }
         } else {
-          if (hold && st.flickHold) {
+          if (hold && st.flickHold && !st.queue.length) {
             // holding after the flick: turn at the hold pace so more half turns (or flips) fit, adding them as they do
             a.rate = Math.max(a.rate, a.kind === 'flip' ? (2 * PI) / TRICK.HOLD_FLIP_TIME : TRICK.HOLD_SPIN_RATE);
             extend(a, left, false);
@@ -161,6 +194,9 @@ export function createTricks(r, emit) {
           const rem = remaining(a);
           const until = left - 0.02;
           if (until > 0 && rem / until > a.rate) a.rate = Math.min(TRICK.SPIN_RATE_RESCUE, rem / until);
+          // a buffered flick waits: past HURRY_AT of the turn, finish within HURRY_TIME
+          if (st.queue.length && a.progress / a.target >= TRICK.HURRY_AT) a.hurry = true;
+          if (a.hurry) a.rate = Math.max(a.rate, Math.min(TRICK.SPIN_RATE_RESCUE, rem / TRICK.HURRY_TIME));
           const d = Math.min(rem, a.rate * dt);
           a.progress += d;
           if (a.kind === 'flip') st.pitch += a.sign * d;
@@ -174,17 +210,21 @@ export function createTricks(r, emit) {
           }
         }
       }
-      // shifty twist (also the flourish): out and back over SHIFTY_TIME
+      // a buffered flick starts the moment the trick before it is done
+      if (st.queue.length && (!st.active || st.active.done)) startFlick(st.queue.shift(), left);
+      // shifty twist (also the flourish): out fast, held, and back over its time
       if (st.shiftyT >= 0) {
         st.shiftyT += dt;
-        const sd = a && a.kind === 'shifty' ? a.dur : TRICK.SHIFTY_TIME;
-        st.shifty = st.shiftyT < sd ? 0.75 * Math.sin(PI * st.shiftyT / sd) : 0;
-        if (st.shiftyT >= sd) st.shiftyT = -1;
+        const k = st.shiftyT / (st.shiftyDur || TRICK.SHIFTY_TIME);
+        const env = k < 0.25 ? Math.sin((PI / 2) * (k / 0.25)) : k < 0.6 ? 1 : k < 1 ? Math.cos((PI / 2) * ((k - 0.6) / 0.4)) : 0;
+        st.shifty = st.shiftySign * TRICK.SHIFTY_AMP * env;
+        if (k >= 1) { st.shiftyT = -1; st.shifty = 0; }
       }
       // grabs: blend in while held, out when released or AUTO_LEVEL before the landing
       const want = hold && left > TRICK.AUTO_LEVEL;
       if (want) {
-        if (st.grabBlend < 0.5 || !st.grab) st.grab = grab || 'indy';
+        // controls fix: the grab follows the drag while held (drag up for a method after holding an indy)
+        if (st.grabBlend < 0.5 || !st.grab || (grab && grab !== st.grab)) st.grab = grab || st.grab || 'indy';
         st.grabBlend = Math.min(1, st.grabBlend + dt / TRICK.GRAB_BLEND);
         if (st.grabBlend > 0.5) { st.grabT += dt; st.grabHeld = true; }
       } else {
@@ -194,6 +234,7 @@ export function createTricks(r, emit) {
     },
     closeGrab() {
       if (!st.grabHeld) return;
+      if (st.grabT < TRICK.GRAB_MIN) { st.grabHeld = false; st.grabT = 0; return; } // too brief to count (a tap or flick ended it)
       const tweaked = st.grabT >= TRICK.TWEAK_AFTER;
       const g = { kind: 'grab', grab: st.grab, time: st.grabT, tweaked, done: true, mult: chainMul(), name: `${tweaked ? 'TWEAKED ' : ''}${GRAB_NAMES[st.grab] || 'INDY'}` };
       st.list.push(g);
@@ -245,7 +286,7 @@ export function createTricks(r, emit) {
       const absorbed = turned.length - finished;
       st.snap = { yaw: yawRes, pitch: pitchRes, tilt: st.tilt, t: 0 };
       st.active = null; st.list = []; st.yaw = st.pitch = st.tilt = 0; st.grabBlend = 0; st.grab = null;
-      st.shiftyT = -1; st.shifty = 0;
+      st.shiftyT = -1; st.shifty = 0; st.queue = [];
       return { e, endedEarly, switched, tricks, finished, absorbed };
     },
     /** Fun pass 1d: the chain multiplier now, a rough landing's step down, and the reset when a line banks. */
@@ -265,7 +306,7 @@ export function createTricks(r, emit) {
         const k = 1 - clamp(st.snap.t / 0.12, 0, 1);
         yaw = st.snap.yaw * k; pitch = st.snap.pitch * k; tilt = st.snap.tilt * k;
       }
-      return { yaw, pitch, tilt, shifty: st.shifty, grab: st.grab, grabBlend: st.grabBlend, grabT: st.grabT, active: st.active ? st.active.kind : null, sign: st.active ? st.active.sign || 0 : 0 };
+      return { yaw, pitch, tilt, shifty: st.shifty, grab: st.grab, grabBlend: st.grabBlend, grabT: st.grabT, active: st.active && !st.active.done ? st.active.kind : null, sign: st.active ? st.active.sign || 0 : 0, queued: st.queue.length };
     },
   };
   return api;

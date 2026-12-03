@@ -72,18 +72,23 @@ for (const kind of ['tap', 'flick', 'hold']) {
       const { trace, onset, dir, inAir } = traces[kind]();
       const { events } = play(trace, inAir);
       const types = events.map((e) => e.type);
+      // controls fix: in the air a still finger starts a hold after AIR_HOLD_MS (140 ms), so a tap that lasts longer, or
+      // a flick after a pause, comes after a hold-start; the tap or the flick ends that hold before its grab counts
+      // (TRICK.GRAB_MIN), so it is still told apart correctly when it is the only tap or flick in the trace
+      const core = inAir && kind !== 'hold' ? events.filter((e) => e.type !== 'hold-start' && e.type !== 'hold-end') : events;
+      const ct = core.map((e) => e.type);
       let ok;
-      if (kind === 'tap') ok = types.length === 1 && types[0] === 'tap';
-      else if (kind === 'flick') ok = types[0] === 'flick' && events[0].dir === dir && !types.includes('tap');
+      if (kind === 'tap') ok = ct.length === 1 && ct[0] === 'tap';
+      else if (kind === 'flick') ok = ct[0] === 'flick' && core[0].dir === dir && !ct.includes('tap');
       else ok = types[0] === 'hold-start' && !types.includes('tap') && !types.includes('flick');
       if (ok) {
         right++;
         // latency from the moment the gesture is done (tap: lift; flick: the stroke starts; hold: touch down)
-        const lat = events[0].t - onset;
-        worst = Math.max(worst, kind === 'hold' ? lat - GESTURE.HOLD_MS : lat);
-      } else wrong.push(`${i}: ${types.join(',')}${dir ? ` want ${dir} got ${events[0] && events[0].dir}` : ''}`);
+        const lat = core[0].t - onset;
+        worst = Math.max(worst, kind === 'hold' ? lat - (inAir ? GESTURE.AIR_HOLD_MS : GESTURE.HOLD_MS) : lat);
+      } else wrong.push(`${i}: ${types.join(',')}${dir ? ` want ${dir} got ${core[0] && core[0].dir}` : ''}`);
     }
-    tc.diagnostic(`${kind}: ${right}/100 right, slowest ${worst.toFixed(0)} ms after the gesture${kind === 'hold' ? ' beyond its 200 ms definition' : ''}; wrong: ${wrong.slice(0, 3).join(' | ')}`);
+    tc.diagnostic(`${kind}: ${right}/100 right, slowest ${worst.toFixed(0)} ms after the gesture${kind === 'hold' ? ' beyond its 140 ms (in the air) definition' : ''}; wrong: ${wrong.slice(0, 3).join(' | ')}`);
     assert.ok(right >= 98, `${right}/100: ${wrong.join(' | ')}`);
     assert.ok(worst <= 100, `slowest ${worst} ms`);
   });

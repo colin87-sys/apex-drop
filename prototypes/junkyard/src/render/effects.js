@@ -156,6 +156,9 @@ export function createEffects(scene, { quality = 1 } = {}) {
       } else if (e.type === 'pop' && e.perfect) {
         fx.ring(x, y, z);
         if (!e.rail) spray(Math.round(18 * quality), x, y, z, Math.sin(r.heading), -Math.cos(r.heading), 2.5, 2.5, Math.PI, 0.22);
+      } else if ((e.type === 'trick-start' && e.kind === 'shifty') || e.type === 'trick-flourish') {
+        // controls fix: a shifty (or a flourish) kicks a puff of snow off the board, so a tap in the air always shows
+        spray(Math.round(14 * quality), x, y + 0.2, z, Math.cos(r.heading), Math.sin(r.heading), 2.2, 1.0, Math.PI, 0.2);
       } else if (e.type === 'pop' && !e.rail) {
         spray(Math.round(10 * quality), x, y, z, Math.sin(r.heading), -Math.cos(r.heading), 1.5, 1.2, Math.PI, 0.18);
       }

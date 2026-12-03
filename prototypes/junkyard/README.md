@@ -40,10 +40,11 @@ Playwright as a dependency.
 | Snow | tap, or flick up | Pop. A tap on a kicker's gold chevrons is a PERFECT POP |
 | Snow | flick down | Slash |
 | Snow | drag down and keep it there | Tail butter |
-| Air | flick | A trick sized to the air left: left and right spin, up is a backflip, down a frontflip, the upward diagonals are corks and the downward ones rodeos |
-| Air | flick, then hold | Go bigger, with a grab. Where the finger sits from where the hold began picks the grab |
-| Air | touch down and hold | A grab on its own |
-| Air | tap | Shifty |
+| Air | flick | A trick, named on screen as it starts: left and right spin, up is a backflip, down a frontflip, the upward diagonals are corks and the downward ones rodeos. Each takes at most about a third of the air, so there is room for the next |
+| Air | another flick (up to three an air) | The next trick, a chain step up (x1.5, x2, x2.5). Flicked while a trick still turns, it starts the moment that one ends |
+| Air | flick, then keep the finger down | Go bigger (more half turns or flips), with a grab |
+| Air | touch down and hold (about 0.15 s) | A grab on its own: indy, or drag up for a method, down for a tail grab, left for a mute, right for a stalefish. The four drags show around the finger while it holds; held 0.5 s it is tweaked. A finger still down from the ride grabs too |
+| Air | tap | Shifty: the board kicks out and back, named on screen. A tap while a trick turns twists the same way |
 | Rail | lean left / right | Boardslide / lipslide |
 | Rail | drag down | Nose press. Drag down again for a tail press; flick down swaps them |
 | Rail | tap | Pop off. In the last part of the rail, which glows gold, a tap is a PERFECT POP that carries you to the next rail of a gap |
@@ -326,7 +327,8 @@ Why the step 12 changes were needed:
 
 Other trick behaviour that has no constant:
 
-- A flick while a trick is still turning goes bigger if it fits; otherwise it shows a quick flourish.
+- A flick while a trick is still turning is buffered and starts the next trick the moment that one ends (controls
+  fix); a fourth flick in one air shows a flourish. Going bigger is the hold's job.
 - The trick director sizes to a rail landing.
 
 ### Gestures

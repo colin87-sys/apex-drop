@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
@@ -35,6 +35,9 @@ import * as THREE from 'three';
 const POP_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', other: '#FFFFFF' };
 const lerp = (a, b, t) => a + (b - a) * t;
 const tmpV = new THREE.Vector3();
+// controls fix: the trick's name as it starts, coloured by family
+const TRICK_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', cork: '#FF2E88', rodeo: '#FF2E88', shifty: '#FFFFFF' };
+const GRAB_LABEL = { indy: 'INDY', method: 'METHOD', tail: 'TAIL GRAB', mute: 'MUTE', stalefish: 'STALEFISH' };
 const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPSLIDE', nosepress: 'NOSE PRESS', tailpress: 'TAIL PRESS' };
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
@@ -217,6 +220,12 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (game.playing || hintsAlways) shell.event(e);
       if (e.type === 'land') { chase.onLand(e.drop || 0); game.squashT = 0; game.squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); }
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
+      // controls fix: every trick is named the moment it starts (or goes bigger), with the chain it scores at
+      if (e.type === 'trick-start' || e.type === 'trick-extend') {
+        const m = rider.tricks.chainMul();
+        hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', e.kind !== 'shifty' && m > 1 ? `CHAIN x${m % 1 ? m.toFixed(1) : m}  ·  TRICK ${rider.tricks.state.airChain}` : '');
+      }
+      if (e.type === 'trick-flourish') hud.trickName(e.kind === 'chain' ? 'STYLE!' : 'STYLE!', '#fff', e.kind === 'chain' ? 'CHAIN FULL THIS AIR' : '', 600);
       if (e.type === 'slash') doTwist(-0.55, 0.38);
       if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }
       if (e.type === 'boost-ready') hud.note('BOOST READY · DOUBLE TAP', 1200);
@@ -285,6 +294,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   scene.userData.arrive?.(rider.x, rider.z, rider.heading); // the snow and shadow where the ride starts
 
   game.frame = (dt, portrait) => {
+    gestures.tick(); // holds start on the gesture clock (a finger down in the air grabs)
     if (arriveAt && performance.now() >= arriveAt) {
       arriveAt = 0;
       scene.userData.arrive?.(rider.x, rider.z, rider.heading);
@@ -373,7 +383,12 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     }
     hud.setSpeed(rider.speedKmh());
     hud.setBoost(rider.meter, rider.burstT / BOOST.TIME);
-    hud.setChain(rider.tricks.chainMul());
+    hud.setChain(rider.tricks.chainMul(), rider.tricks.state.chain, CHAIN.MAX_STEPS);
+    // controls fix: while a hold is on in the air, the four grab drags around the finger and the grab's name
+    { const st = rider.tricks.state, at = gestures.recognizer.holdAt || (gestures.keys.shift ? { x: innerWidth / 2, y: innerHeight * 0.6 } : null);
+      const on = game.playing && rider.mode === 'AIR' && gestures.holding() && at;
+      const g = on ? (st.grabBlend > 0.3 && st.grab ? st.grab : gestures.grab() || 'indy') : null;
+      hud.grabHint(on ? { at, grab: g, name: `${st.grabT >= TRICK.TWEAK_AFTER ? 'TWEAKED ' : ''}${GRAB_LABEL[g] || 'INDY'}` } : null); }
     hud.setLink(score.linkMul(), score.linkTimer(), game.playing || !titleMode ? score.lane : null);
     hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line });
   };

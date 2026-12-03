@@ -539,9 +539,10 @@ list: the Trough's pink lip lines, scaffold ramp structures, crowds, chalet deta
 6. **Boost (1d).** Land tricks and grabs and hit rails: the orange bar bottom left fills. Full, it glows and says
    DOUBLE TAP. Double tap: BOOST!, the bar turns cyan, the lens widens and you surge for 2 s (blast a King or the
    Last Send with it to fly further).
-7. **Trick chain (1d).** Flick in a big air, flick again as it turns or after it lands in the air: CHAIN x1.5,
-   x2, x2.5 (top right, with a tick each step). Land clean and it stays for the next jump; land sketchy and it
-   drops one step; ride 2 s without a trick and it clears with the line.
+7. **Trick chain (1d, reworked in the controls fix).** Flick up to three times in a big air (a Sister, a King,
+   the Last Send): each flick is its own trick, named large as it starts, CHAIN x1.5, x2, x2.5 (top right, with
+   pips and a tick each step). Flick again while one still turns and the next starts the moment it ends. Land
+   clean and the chain stays for the next jump; land sketchy and it drops one step; it clears with the line.
 8. **Line stakes (1e).** Under the score: YARD / MAIN / COURTS LINE x… with a bar. Hit features back to back and it
    climbs; switch lanes while linked (the Blocktown side lines) for LANE SWITCH and two steps. The Yard pays
    1.5x for tricks, the main line 2x for named gaps, the Courts pay for speed and fill the boost faster. At the
@@ -644,3 +645,71 @@ slopestyle course (Z1 to Z5); the Last Send catalogue F's summit, chute, giant r
 | `mountain.test.mjs`, the Garden's absolute snow | points within 3.5 m of the Garden's new rails are skipped | the small noise layers fade out within 3 m of every feature (`GROUND.NOISE_CLEAR`); everywhere else the Garden's snow is still today's within 2 cm |
 | `tiles.test.mjs` | `[64, 832]`, `[128, 448]`, `[0, 2176]` moved from OPEN to FEATURE; `[64, 704]` is OPEN | fields stand on all three; FEATURE checks the same 9,000 triangles and 5 cm on the 1 m grid. `[64, 704]` (the right spur) is the only level-0 tile inside the edges with nothing within 10 m |
 | `dense.test.mjs`, beat kinds | a ledge, pipe or tank is a kind of its own, not a rail | the Garden's margin beat is rails and a ledge |
+
+## Controls fix
+
+The owner played the live build on an iPhone (landscape): flips and spins worked, diagonals did not, the shifty
+was invisible, a grab on its own did nothing, three flicks did not make three tricks. `tools/touch-check.mjs`
+(new) drives the built game with real touch events (DevTools `Input.dispatchTouchEvent` in an iPhone-landscape
+context with touch: touchStart, touchMoves along a bowed, imprecise path, touchEnd) and checks every air gesture.
+It runs the game on a virtual clock (`?drive=1` now gives the game the driven clock, and the recogniser times every
+touch sample by it), so a 95 ms flick is 95 ms of game time however slow software GL is.
+
+`node tools/touch-check.mjs [--only name,…] [--shots] [--out folder]` after `npm run build`.
+
+### What the check found (before: 4 of 28 pass)
+
+| Failure | Cause | Fix |
+| --- | --- | --- |
+| A grab on its own did nothing; flick then hold never went bigger; a finger kept down off a kicker never grabbed | the recogniser's `tick()` (which starts holds) was never called by the game: no hold ever started from a finger, only from the Shift key | `gestures.tick()` every frame. In the air a still finger holds after `AIR_HOLD_MS` (140 ms); a finger still down from the ride holds 140 ms after the take-off; the hold after a flick counts as that flick's hold for `FLICK_HOLD_WINDOW` (0.3 s), since it begins `HOLD_MS` after the flick (the director used to need both on the same step) |
+| The grab-direction drag read as a flick (a 56 px drag over 220 ms passes 34 px in 150 ms) and the grab stayed indy | flicks counted during a hold; the director locked the grab once blended | while holding only a fast stroke (`FLICK_PX` in `HOLD_FLICK_MS`, 90 ms) is a flick, and it ends the hold; the grab follows the drag while held |
+| Diagonals 20 to 25 degrees off read as straight (up-left at -104 degrees read up) | 45-degree sectors, and the direction was read at 34 px, where a thumb's arc bends it most | the diagonals' sectors are `DIAG_SECTOR` (55 degrees) wide, the straight ones 35; the direction is read over more of the stroke (56 px or 24 ms after it qualifies on the snow, 70 px or 34 ms in the air) |
+| Short airs and sweeps missed flicks | 34 px in 150 ms everywhere | in the air 26 px in 180 ms (`FLICK_PX_AIR`, `FLICK_MS_AIR`); the snow keeps 34 / 150 for the steering |
+| No trick was named until the landing | names came only with the points | the trick's name pops large the moment it starts (and as it goes bigger), with the chain it scores at |
+| The shifty was a 39-degree, 0.3 s blink | `0.75 rad` sine over 0.3 s | out fast, held, back over 0.42 s at 1.15 rad (59 degrees of board), named SHIFTY, with a puff of snow; a tap while a trick turns makes the same twist |
+| Three flicks made one big spin (FS 720 grown to 1080) | the director sized the first trick to the whole air, so later flicks only extended it | each flick trick takes at most `CHAIN_SHARE` (0.3) of the air at the take-off, 0.55 to 1.2 s; a flick while one turns is buffered (`trick-queued`) and starts the next the moment it ends; past `HURRY_AT` (70%) of its turn the current one finishes within `HURRY_TIME` (0.1 s). A diagonal is a cork or rodeo 360 from 0.45 s of air (`CORK_MIN_AIR`, was 0.7), at up to 880 degrees a second, tilted 70 degrees (was 40) so it reads as a cork |
+
+A tap or flick that ends a fresh hold scores no grab: grabs count from `GRAB_MIN` (0.1 s) at full blend.
+
+After: 30 of 30 pass. Sizes now: Sister One (2.27 s) and the Kings (2.65 s) give a 360 or a flip per flick and fit
+three, plus a grab on the way down; the Last Send (4 s) a 720 per flick; K3 (1 s) a 360 and a 180.
+
+### Changed numbers
+
+| Constant | Old | New |
+| --- | --- | --- |
+| `GESTURE.FLICK_PX_AIR`, `FLICK_MS_AIR` | (34, 150) | 26 px, 180 ms |
+| `GESTURE.FLICK_DIR_PX` / `_MS`, `_AIR` | — | 56 px / 24 ms, 70 px / 34 ms |
+| `GESTURE.DIAG_SECTOR` | 45 | 55 degrees (straight: 35) |
+| `GESTURE.AIR_HOLD_MS` | (200, never ran) | 140 ms |
+| `GESTURE.HOLD_FLICK_MS` | — | 90 ms |
+| `TRICK.CHAIN_SHARE`, `CHAIN_MIN`, `CHAIN_MAX` | — (the whole air) | 0.3, 0.55 s, 1.2 s |
+| `TRICK.HURRY_AT`, `HURRY_TIME` | — | 0.7, 0.1 s |
+| `TRICK.CORK_MIN_AIR` | 0.7 | 0.45 s |
+| `TRICK.CORK_RATE_MAX` | (640) | 880 degrees/s |
+| `TRICK.CORK_TILT` | 40 | 70 degrees |
+| `TRICK.SHIFTY_TIME`, `SHIFTY_AMP` | 0.3 s, 0.75 rad | 0.42 s, 1.15 rad |
+| `TRICK.GRAB_MIN` | — | 0.1 s |
+| `TRICK.FLICK_HOLD_WINDOW` | — (same step) | 0.3 s |
+
+### Changed tests
+
+| Test | Change | Why |
+| --- | --- | --- |
+| `controls.test.mjs`, tap and flick told apart | in the air, a hold-start and hold-end around the tap or flick are allowed (the tap or flick must still be the only one, in the right direction, within 100 ms); the hold latency counts from 140 ms in the air | a still finger in the air now holds after 140 ms, so a 150 to 170 ms tap, or a flick after a 150 ms pause, comes after a hold-start; that hold scores no grab (`GRAB_MIN`). Still 100/100 each |
+| `tricks.test.mjs`, 30 minutes of random flicks | `trick-queued` counts as a flick answered | a flick while a trick turns is buffered, not an extension; it starts its trick when that one ends (every buffered flick is still finished or absorbed: the started = finished + absorbed check is unchanged) |
+| `fun.test.mjs`, the chain | the "flick while turning links the bigger trick" check is now "flick while turning is buffered: the second trick starts when the first ends, a step up" | the redesign the owner asked for: a second flick is a second trick |
+
+New: `tests/controlsfix.test.mjs`: the eight sectors with imprecise angles (diagonals 25 degrees off, straight 15),
+bowed thumb strokes 22 degrees off, the short in-air flick, an in-air hold for each grab drag, a finger kept down
+through the take-off, a quick tap past the hold delay, three tricks plus a grab on a 2.65 s air, two on 1.9 s and
+one on 0.9 s, the buffered flick and the hurry, the shifty's size and hold, two flicks off K6 in the rider.
+
+### What the check cannot cover
+
+- Real iOS Safari: it is Chromium's touch emulation, so Safari's own pointer-event quirks, the edge back-swipe and
+  the 60/120 Hz sampling of a real screen are not exercised (the paths are sampled every ~19 ms).
+- How a real thumb moves: the strokes are modelled (eased, bowed 4 px toward the error, 72 px in 95 ms).
+- How readable the names, the hint and the twist are on a 6-inch screen at speed, and feel tied to frame rate.
+- The fast-forward start: each scenario takes over from the autopilot in the air, not after a player's own ride.
+

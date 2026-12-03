@@ -412,6 +412,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.predictIn = 0;
     r.landing = predict();
     r.landingAt = r.time;
+    tricks.setAir(r.landing.time); // controls fix: each flick trick takes a share of this air
     r.stats.takeoffs++;
     emit({ type: 'takeoff', kind, from: r.takeoffFrom, vy, speed: r.speed, x: r.x, z: r.z, air: r.landing.time, lands: r.landing.surface });
   }
