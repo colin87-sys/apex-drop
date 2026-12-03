@@ -8,13 +8,13 @@ import * as L from '../src/park/layout.js';
 import { quarterExtent } from '../src/park/footprints.js';
 
 const DT = 1 / 120;
-// the first take-off of 0.5 s of air or more (a terrain hop on the run-in to a face kicker is not it)
+// the first take-off from a feature, or of 0.5 s of air or more (a terrain hop on the run-in to a face kicker is not it)
 function firstTakeoff(spawn, v, T = 4) {
   const r = createRider({ spawn });
   r.speed = v;
   for (let t = 0; t < T; t += DT) {
     r.step(DT, { steer: 0 });
-    const e = r.events.find((ev) => ev.type === 'takeoff' && ev.air >= 0.5);
+    const e = r.events.find((ev) => ev.type === 'takeoff' && (ev.air >= 0.5 || ev.from));
     if (e) return { e, r };
     r.events.length = 0;
   }
@@ -35,7 +35,8 @@ test('hips take off with their id, at a bench and a face speed', () => {
   for (const k of L.KICKERS.filter((q) => q.rot)) {
     const m = MAGNET_ENTRIES.find((q) => q.id === k.id);
     for (const v of [10, 14]) {
-      const { e } = firstTakeoff({ x: m.x - Math.sin(m.dir) * 12, z: m.z - Math.cos(m.dir) * 12, heading: m.dir }, v);
+      const back = k.id === 'TRK4' ? 6 : 12; // the pipe-exit kicker stands 10 m below the pipe's left wall
+      const { e } = firstTakeoff({ x: m.x - Math.sin(m.dir) * back, z: m.z - Math.cos(m.dir) * back, heading: m.dir }, v);
       if (!e || e.from !== k.id) miss.push(`${k.id} at ${v} m/s: ${e ? e.from : 'no take-off'}`);
     }
   }
@@ -54,9 +55,10 @@ test('spines take off with their id', () => {
 });
 
 test('banks take off with their id, and the take-off links the line', () => {
-  for (const id of ['LUB1', 'BTB1']) {
+  // (contour banks are carved below their lip: these two are ridden fast enough to air off it)
+  for (const [id, v] of [['LUB1', 18], ['BTB2', 14]]) {
     const q = L.QUARTERS.find((b) => b.id === id), x = quarterExtent(q);
-    const { e } = firstTakeoff({ x: x.x0 - x.side * 5, z: (q.pz0 + q.pz1) / 2 - 8, heading: Math.atan2(x.side, 1.2) }, 18, 3);
+    const { e } = firstTakeoff({ x: x.x0 - x.side * 5, z: (q.pz0 + q.pz1) / 2 - 8, heading: Math.atan2(x.side, 1.2) }, v, 3);
     assert.ok(e, id);
     assert.equal(e.from, id);
   }

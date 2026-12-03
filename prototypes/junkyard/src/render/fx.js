@@ -5,6 +5,7 @@ import { POP_ZONES } from '../park/zones.js';
 import { LIGHT } from '../config.js';
 import { groundAt } from '../park/terrain.js';
 import { RAILS_Q, railAt } from '../sim/railQuery.js';
+import { WALL_GEOM, wallSurfacePoint } from '../sim/rider.js';
 
 const GOLD = '#FFC21A';
 
@@ -57,7 +58,32 @@ function buildPopZoneChunk(ZONES_IN) {
   geo.setIndex(idx);
   geo.computeBoundingSphere();
   const glow = new Float32Array(CHUNK);
-  const mat = new THREE.ShaderMaterial({
+  const mat = zoneMaterial(glow);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'popZones';
+  mesh.renderOrder = 3;
+  return {
+    mesh,
+    /** Glow each zone by how close the rider is to it, coming toward it. */
+    update(r, dt) {
+      mat.uniforms.uTime.value += dt;
+      ZONES_IN.forEach((p, k) => {
+        const cx = (p.px0 + p.px1) / 2;
+        const ahead = p.pz0 - r.z; // metres before the zone starts
+        const inside = r.x >= p.px0 - 1 && r.x <= p.px1 + 1 && r.z >= p.pz0 - 0.5 && r.z <= p.pz1;
+        const lateral = Math.abs(r.x - cx) - (p.px1 - p.px0) / 2;
+        let g = 0;
+        if (inside) g = 1;
+        else if (ahead > 0 && ahead < 30 && lateral < 6) g = (1 - ahead / 30) * (1 - Math.max(0, lateral) / 6);
+        glow[k] += (g - glow[k]) * Math.min(1, dt * 8);
+      });
+    },
+  };
+}
+
+/** The gold chevrons' material: `glow` per zone of the chunk (0..1) brightens and pulses it. */
+function zoneMaterial(glow) {
+  return new THREE.ShaderMaterial({
     name: 'PopZones',
     transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
@@ -95,23 +121,51 @@ function buildPopZoneChunk(ZONES_IN) {
         #include <colorspace_fragment>
       }`,
   });
+}
+
+// ---- Wall gold zones (FABLE-REVIEW 2a): on every contour wall, chevrons on the last WALL_BAND m of its face
+// below the lip, pointing at the lip: a tap or flick while the rider rides through them pops it off the lip. They
+// glow while the rider rides that wall and pulse in the zone (rider.wallZone). ----
+const WALL_BAND = 1.6;
+
+function buildWallZoneChunk(WALLS_IN) {
+  const pos = [], uv = [], zone = [], idx = [];
+  WALLS_IN.forEach((g, k) => {
+    const q = g.q, base = pos.length / 3;
+    const NX = Math.max(2, Math.round((q.pz1 - q.pz0) / 1.5)), NZ = 4;
+    for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
+      const v = q.pz0 + 0.5 + (q.pz1 - q.pz0 - 1) * (i / NX);
+      const d = Math.max(0, g.xr - WALL_BAND * (1 - j / NZ) * Math.min(1, g.xr / 3)); // up the face, to the lip
+      const p = wallSurfacePoint(g, d - 0.02, v);
+      pos.push(p[0], groundAt(p[0], p[1]) + 0.05, -p[1]);
+      uv.push((v - q.pz0) / 1.4, (j / NZ) * (WALL_BAND / 1.5));
+      zone.push(k);
+    }
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
+      const a = base + j * (NX + 1) + i, b = a + 1, c = a + NX + 1, d = c + 1;
+      idx.push(a, c, b, b, c, d);
+    }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('zone', new THREE.Float32BufferAttribute(zone, 1));
+  geo.setIndex(idx);
+  geo.computeBoundingSphere();
+  const glow = new Float32Array(CHUNK);
+  const mat = zoneMaterial(glow);
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'popZones';
+  mesh.name = 'wallZones';
   mesh.renderOrder = 3;
   return {
     mesh,
-    /** Glow each zone by how close the rider is to it, coming toward it. */
     update(r, dt) {
       mat.uniforms.uTime.value += dt;
-      ZONES_IN.forEach((p, k) => {
-        const cx = (p.px0 + p.px1) / 2;
-        const ahead = p.pz0 - r.z; // metres before the zone starts
-        const inside = r.x >= p.px0 - 1 && r.x <= p.px1 + 1 && r.z >= p.pz0 - 0.5 && r.z <= p.pz1;
-        const lateral = Math.abs(r.x - cx) - (p.px1 - p.px0) / 2;
-        let g = 0;
-        if (inside) g = 1;
-        else if (ahead > 0 && ahead < 30 && lateral < 6) g = (1 - ahead / 30) * (1 - Math.max(0, lateral) / 6);
-        glow[k] += (g - glow[k]) * Math.min(1, dt * 8);
+      WALLS_IN.forEach((g, k) => {
+        let v = 0;
+        if (r.wallRide && r.wallRide.g === g) v = r.wallZone ? 1 : 0.6;
+        else if (r.z > g.q.pz0 - 30 && r.z < g.q.pz1 && Math.abs(r.x - g.q.lipPx) < 20) v = 0.3;
+        glow[k] += (v - glow[k]) * Math.min(1, dt * 8);
       });
     },
   };
@@ -249,3 +303,4 @@ function chunked(list, keyZ, build, name) {
 }
 export const buildPopZones = () => chunked(POP_ZONES, (p) => p.pz0, buildPopZoneChunk, 'popZones');
 export const buildRailZones = () => chunked(RAILS_Q, (q) => q.z0, buildRailZoneChunk, 'railZones');
+export const buildWallZones = () => chunked(Object.values(WALL_GEOM), (g) => g.q.pz0, buildWallZoneChunk, 'wallZones');

@@ -45,7 +45,7 @@ export function toWorldFrame(fr, u, v, out = [0, 0]) {
 export function quarterExtent(q) {
   const xr = q.bank ? q.run : Math.sqrt(q.R * q.R - (q.R - q.H) * (q.R - q.H));
   const s = q.side || 1;
-  return { x0: q.lipPx - s * xr, xr, deck: 1.5, back: q.H, side: s };
+  return { x0: q.lipPx - s * xr, xr, deck: q.deck ?? 1.5, back: q.H, side: s };
 }
 /** px range of a quarter's footprint (unturned frame). */
 export function quarterRect(q) {

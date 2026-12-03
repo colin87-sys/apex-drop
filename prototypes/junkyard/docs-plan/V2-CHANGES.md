@@ -896,6 +896,92 @@ terrain hop first, as before), WRA9 and FKB6 at 10 to 18 m/s, every bank that is
 New: `tests/takeoffs.test.mjs` (hips found in their turned frame; hips, spines and banks take off with their id;
 a named take-off links). No existing test changed.
 
+### The contour half pipe (FABLE-REVIEW 2a)
+
+Before: The Trough's walls launched the rider at 40% of their height with a fixed 11 m/s up, so the run was 4 hits,
+4.5 s apart, at 41 to 47 km/h, and nothing followed the wall. Now a quarter or bank with `contour` is ridden in
+cross-section with the rider's own energy (`rider.js` `stepWall`, config `PIPE`):
+
+- The rider keeps two speeds on the wall: up its profile (`ws`) and along the pipe (`va`). Gravity on the profile
+  is the air's gravity times the slope's cosine, so what the wall takes the air gives back; the profile loses
+  `FRICTION`; `va` follows the lane's speed rule.
+- The rider rides up until `ws` runs out (a carve: event `wall` kind `carve` with its top) or reaches the lip. At
+  the lip under `AIR_MIN` it rolls over and back (a lip slash, `wall` kind `lip`); above it, it takes off
+  (`takeoff` kind `quarter` with the wall's id). A quarter's air drifts inward so it comes back down `REENTRY` m
+  inside the lip; a re-entry projects the 3D speed onto the wall; a landing from the floor splits the speed into
+  along and up the wall (its size kept).
+- The push-off: a tap or flick in the gold zone (the last `POP_TIME` s before the lip, drawn as gold chevrons
+  under each contour lip, `fx.js` `buildWallZones`) adds `POP_UP` up the wall and scores a perfect pop; earlier
+  on the way up it adds `POP_UP_EARLY`. A flick starts its trick at the take-off, so it leaves the lip already
+  turning. One pump a wall: a steer stroke on the lower half of the transition adds `PUMP_UP`.
+- Steering on a wall carves (turns speed between along the pipe and up the wall, never past straight up or down).
+- On the pipe floor with the finger still, the heading eases toward `ASSIST_ANGLE` to the wall ahead; above the
+  roll-in wall TRB0 the assist aims at TRB0 (`ROLL_IN_LOOK`), so the first hit in the pipe is that wall.
+- A pipe wall's `va` over `VA_MAX` eases back at `VA_RELAX`: the drop along the pipe in each air would otherwise
+  feed the next wall and the airs would grow without end. Only `pipe` walls: banks and roll-ins keep the lane's
+  speed.
+- Where the wall's end taper leaves under `TAPER_EXIT` of its height, the rider leaves the wall; where another
+  shape stands higher (two walls meeting) it rides on over it as snow; going up a wall it can still hop on a rail
+  whose start is on it (YDWR1 off YDQ2).
+
+Constants against the review, measured on the yard autopilot from the roll-in: ASSIST_ANGLE 54 degrees (review 48;
+at 48 every wall is a carve under the lip, with FRICTION 0.45 or 0.8), FRICTION 0.45 (review: start at 0.8; at
+0.8 with 54 degrees the airs are 0.8 to 1.3 s, at 0.45 they are 0.9 to 1.5 s, on the 11.3 degree floor), and
+VA_MAX 13.5 m/s with VA_RELAX 3 (not in the review: it sets the floor speed and the air size). AIR_MIN 3,
+POP_UP 2.5, POP_UP_EARLY 1.2, POP_TIME 0.30, REENTRY 0.3, CARVE 0.8, LINK_TOP 0.6 as the review gives them.
+
+`contour` defaults to every quarter and bank outside the Scrap Garden (`q.contour ?? q.zone !== 'garden'`), so
+the Garden's Q1 and Q2 keep their launch and the layout thread's quarters and banks need no edit here; a layout
+can set `contour: false` to keep a launch.
+
+Layout (only the pipe, as the plan allows):
+- `trough.js`: TRQL and TRQR lips at px -97 and -73 (24 m apart, an 11 m floor), H 6, R 6.5, a 4 m deck
+  (`deck`, read by `footprints.js` `quarterExtent`, default 1.5), `contour: true`; `minUp` and `landTurn` gone.
+  `PIPE` is px -97 to -73. TRK4 (the pipe-exit kicker, D-068) at pz 1169, not the review's 1158, which stood on
+  TRQL's end taper (to 1160). TRB0's lip moved from -99 to -97, in line with TRQL's lip: at -99 TRB0 stood on
+  TRQL's deck and flung the rider off TRQL's upstream end. TRB0 is not in the plan's list of pipe pieces; it is the
+  pipe's roll-in wall and could not stay where it was once TRQL moved out.
+- `mountain.js`: TROUGH_KNOTS 920:-251.20, 962:-270.00 (was 960:-254.59, 972:-258.96): a 24 degree roll-in to the
+  pipe and an 11.3 degree floor (was 15.2), so the walls set the speed, not the slope. The exit rollers (D-069)
+  RO12 (-78, 1158), RO13 (-76, 1170) and a new RO12b (-78, 1182), all 7 by 5 m and 1.0 m high (were two 1.5 and
+  1.8 m rollers at -85 and -82).
+
+Score (`score.js`): a lip slash scores LIP SLASH (`SCORE.LIP_SLASH` 100) and a carve that tops out at LINK_TOP of
+the wall's height or more scores WALL CARVE (`SCORE.WALL_CARVE` 50); both link the LINE as features.
+
+Autopilot: hands off on the pipe's floor, its walls and the air over it (the assist and the walls make the
+weave), except on the floor's last 12 m, where it steers for its line again toward what follows (TRR1 or TRK4).
+On any other contour wall it lets the wall carry it up and steers for its line on the way down. With its showcase
+tricks it pumps each pipe wall low on the way up and flicks a trick in the gold zone, not on the pipe's last 30 m
+(a popped air there flies out of the end over TRR1).
+
+Measured (autopilot, yard line from the roll-in): entry at 64 km/h, TRB0 then 5 alternating walls, a wall every
+3.1 s, airs 0.5 to 1.8 m over the lip, floor 64 to 72 km/h. Idle at 17 m/s and 45 degrees: two lip slashes then
+airs of 0.5, 0.8 and 1.7 m. A shallow 30 degree line only carves. Lines: yard 165.3 s (was about 168), forkLeft
+163.3 s (was about 168); the forkLeft pipe exit is 3 s or less to TRR1 (was up to 5.5 s, a declared PENDING).
+
+Test changes, and why:
+- New `tests/pipe.test.mjs` (10 tests): the idle weave (walls alternate, cadence 2.5 to 3.5 s, take-offs only at
+  the lip, floor 58 to 76 km/h, airs 0.2 to 2 m), energy (no wall tops out over its ideal, exit speed within 12% of
+  entry), carves first at 13 m/s, carve then lip then air as speed rises, a tap in the zone adds 0.25 to 0.5 s of
+  air and a flick's trick starts at the take-off, 200 steered airs all land on the wall or its deck, a shallow line
+  only carves, 30 minutes of random gestures with no respawn, the Garden's quarters not contour, the yard
+  autopilot's entry.
+- `tests/flow.mjs`: a contour wall ride is a hit from the rider's entry onto the wall to its exit, when it is a
+  lip slash, a carve to LINK_TOP or an air off the lip (before, only a take-off was a hit, and the wall ride before
+  it counted as gap). A box wall met (`wall` with no `kind`) is still a crash.
+- `tests/flow.test.mjs`: the PENDING forkLeft TRQR to TRR1 (5.5 s) is gone: the gap it waited on is fixed. No
+  other change.
+- `tests/lines.test.mjs`: a carve or lip slash on a wall is a wall hit; pipe walls raised, yard 4 to 5 and forkLeft
+  3 to 4 (tighter: the contour pipe gives them). A stale comment (hips, spines and banks without an id) fixed.
+- `tests/alts.mjs`: a contour wall's alternative is also hit by a carve or lip slash on it, and its approach rides
+  the wall and back out onto the snow (an approach aimed past the lip steered the air out over the deck; LSA6).
+  The exit is where the rider leaves the wall.
+- `tests/takeoffs.test.mjs`: the bank case rides LUB1 at 18 m/s and BTB2 at 14 (was LUB1 and BTB1 at 18): BTB1 is
+  now carved below its lip at that approach, a contour bank doing what it should. `firstTakeoff` also takes a
+  named take-off under 0.5 s of air (a small hip). TRK4, a new hip, starts 6 m up its run, not 12 (12 m back is
+  on TRQL's wall).
+
 ## Smooth trick animation
 
 The build of `/mnt/project-files/junkyard-proto/v2-rider/FABLE-ANIM-ASSESSMENT.md` (the owner: "this animation looks
@@ -920,3 +1006,96 @@ janky, quite awkward and glitchy. It should look smooth and flow"). Each stage i
   counted as unevenness (before, same measure: 35%, 44% with jitter, 50% at 120 fps; the assessment's global
   sd/mean gave 16, 28, 20). J11 compares at the same shown (interpolated) time. J13 is a standing 1.7 m figure at
   the rider projected on the screen, from 0.15 s after the take-off; before it measures 4.5 to 5.0%.
+
+### Stage 1. Rotation continuity
+
+- `src/render/trickPose.js` (new, pure) filters the sim's rotation into the shown one; `riderFrame` interpolates the
+  sim's yaw and pitch by the step's alpha (not across a take-off or landing) and feeds it. `tricks.view()` gains
+  `target` and `progress` (read-only; scoring untouched). The view ignores the sim's `tilt`.
+- Built as planned except: `TRICK_POSE` lives in `trickPose.js`, not `config.js` (another build edits config.js at
+  the same time; one place for the filter's numbers). `ACC_MAX` is 5000 deg/s2 (plan: about 6000), so a cork whose
+  axis is still tilting in stays under J1's 2 deg. The follow is a critically damped tracker of the sim's angle
+  and rate (time constant `LAG`), not the plan's first-order catch-up, which rings under an acceleration limit.
+- Added numbers: `TAIL_DECEL` 3000 deg/s2 (the turn brakes into the trick's end at most this hard, from the
+  remaining turn including the sim's own, so the last half turn eases out instead of the sim's dead stop; while
+  the hold can still add a half turn it brakes late, at `ACC_MAX`, so a growing cork keeps an even pace),
+  `FORCE_WITHIN` 0.5 s (must-finish looks at the whole turn left, sim's included, only this close to touchdown
+  while the sim still turns), `ACC_LAND` 20000 deg/s2. The landing unwind is a critically damped spring from the
+  shown rate (settles in about `SNAP_TIME`), not a cubic ease from rest, so an unfinished spin does not stop and
+  reverse in one frame.
+- The landing squash fades out while the landing still unwinds more than 5 deg (plan 1.5, the "skip" option).
+- Switch flips: the plan's order puts the switch turn last, so a flip turns the same way in the world whether
+  riding regular or switch (before, switch reversed it).
+- J11's mean stays a todo until stage 2: body-space landmarks are the pose alone, which this stage does not touch.
+
+### Stage 2. Grabs and IK
+
+- The nine grab clips (`board_grab_*`, `board_uber_rocket`) are keyed in the video family (`riderAnimVideoData.js`
+  `grab`, baked in `riderAnimClips.js`, dur 0.6, hold 0.3 to 0.6, two breathing keys) under the same names: still
+  42 clip names. New key fields: `gH`/`gM` (a hand holds a mount), `kp` (the knees' pole).
+- Changed from the plan: our figure's arms are 0.435 m against 0.65 m legs, and with hip-to-ankle kept over 0.34 m
+  a hand cannot reach the board with the plan's shape (knees 95 to 105, board lifted 0.16). A grid search over
+  the key's numbers found shapes that reach: knees 96 to 112 deg, hips bent up to 30 deg, the spine curled 90 deg,
+  the board forward under the chest and turned up to 25 deg toward the hand, hip flexion under 130 deg, thigh twist
+  under 50. The tail grab holds the toe edge behind the back foot (`toeBack`) and the rocket the toe edge in front
+  (`toeFront`), both 45 deg of pitch for the rocket: the tips are out of reach. Mute and nose stop up to 5 cm short.
+- The grab layer: each hand's reach is a critically damped spring (exact for any dt), the hand follows an arc
+  through a point out and above the grip, the body shape weighs in as the reach squared, grabs cross-fade by
+  `GRAB_BODY_MIX`, a same-hand change glides the grip, a change is taken after `GRAB_SWITCH_HOLD` and at most every
+  `GRAB_SWITCH_GAP`, tweaks turn the board per grab (no japan/melon takeovers), the rocket needs a calm air.
+  Springs are defined by the time to 80% (w = 3 / T). Numbers changed to keep a hand's travel under the per-frame
+  limits: `GRAB_IN` 0.35, `GRAB_OUT` 0.35 (plan 0.22, 0.18), `GRAB_MOUNT_GLIDE` 0.2 (0.12). New: `GRAB_BODY_MIX`
+  0.5 s, `GRAB_LET_GO` 0.7 s (the hands let go this long before touchdown so the body is open to spot the landing;
+  the sim's grab still scores to `AUTO_LEVEL`), a soft reach limit at 88% of the arm.
+- Arms on the board solve with a fixed pole (out, down, back in the chest's frame: upper-arm twist under 35 deg).
+  In the air the knees' pole is fixed (over the toes and up, `legTo` in `riderAnimKeys.js`, a copy of the vendored
+  solve with a given pole; `src/vendor/apex/` untouched), blended in over 0.15 s after take-off. The plan's "seed
+  the thigh and knee" read as this pole: a written seed is relative to the hips, which the grab shapes bend 30 deg.
+- `reach()` is `softReach()`: hip joint to ankle eases toward 0.34 m (soft 0.04). A trick-start fades the pop out
+  over 0.10 s. One-shot fades are smoothstepped. The animator reads the turn rate from the shown rotation.
+- Still open after stage 2 (todo in `tests/riderJank.test.mjs`): J3 to J6 (a grab's reach still moves a hand up to
+  12 cm and a bone up to 18 deg a frame, and the take-off pop gives a 7 cm second difference), J11 (a grab starts on
+  the first frame after the sim asks, so 30 fps starts its reach up to a frame off: mean 1.5 cm).
+
+### Stage 3. Layers and phases
+
+- The air's base clips weigh in from the shown turn rate (`tp.omega`, between `SPIN_FROM` 200 and `SPIN_FULL`
+  600 deg/s): the tuck for every kind of rotation, the spin clips' arms at half weight, and over the last
+  `SPOT_BEFORE` the body always opens for the landing.
+- `layerAir()` in `riderAnim.js` spreads the rotation over the body: the chest (12 deg, 28 winding up) and head
+  (25, 40) lead the turn, the chest counter-turns 15 deg as it slows, the board trails a wind-up 14 deg and swings
+  10 deg past a stop (critically damped, settles in `BOARD_SETTLE` 0.2 s). Flips lead with the chin and chest
+  (15 deg about the flip axis).
+- The float: a trick done with more than `FLOAT_AFTER` 0.45 s of air left eases (over 0.25 s) into a slow board
+  poke (12 deg, period 1.6 s) with the arms drifting out of phase, so a long air never freezes.
+- The head spots the travel direction when it is within `SPOT_CONE` 100 deg of the chest (turn limit 80 deg,
+  at most 6 rad/s), and always over the landing window; on the snow it lets go over 0.15 s instead of snapping
+  to the landing clip's head (this was a 53 deg bone jump at touchdown).
+- Landing: the land clip fades in over 0.05 s from a first key that is the spotting pose, the fold key moved from
+  0.11 s to 0.07 + 0.04 x depth s (a softer fold for a big drop), and a 6% knee overshoot comes before the ride key.
+- Result: J7 passes (move 6.9 cm, bone 8.5 to 9.3 deg, from 12.8 and 14), J12 passes (0.05 to 0.08 s from
+  0.47 to 1.73). J3 to J6 and J11 stay open as after stage 2.
+
+### Stage 4. Camera
+
+- `src/config.js` `CAMERA`: `FOV_PORTRAIT` 74 (was 84), `AIR.toLanding` 0.25 (0.35). New `CAMERA.PORTRAIT`: riding
+  4.8 m / 2.0 m, air 6.2 m / 2.2 m, speed lens add 5, drop kick 4 (landscape keeps 5.2/2.3, 6.8/3.1, 8, 9).
+  New `POS_LEAD`, `LEAD_HALF_LIFE`, `TRICK_DIST` 0.88, `TRICK_FOV` -5, `TRICK_EASE` 0.35 s, `AIR_ELEV_MAX` 22 deg,
+  `HIP_Y` 0.8.
+- `camera.js`: the wanted position leads by `POS_LEAD` of the follow's lag (v x POS_HALF_LIFE / ln 2, vertical
+  too, the velocity smoothed over `LEAD_HALF_LIFE`); the box rise is still found from the unled spot and the snow
+  clearance from the led one. While a trick turns or a grab is held (sim's `grabBlend` over 0.5) the camera comes
+  in to x0.88 and the lens narrows 5 deg, smoothstepped over 0.35 s. In the air the line to the hips is kept within
+  22 deg of level (the snow clearance still wins on a steep landing).
+- Changed from the plan: `POS_LEAD` 0.9 (plan 0.75) and `LEAD_HALF_LIFE` 0.05 s: with 0.75 the camera still trailed
+  about 1 m at 20 m/s and the figure was 11.8% of the screen at touchdown; 0.9 gives 13.5%.
+- `tests/camera.test.mjs`: the snow and box checks run in portrait too, and a new test proves the lead (riding over
+  12 m/s, mean distance 5.0 m against 4.8 configured) and that a lap's 900 deg of spins never turn the view (at
+  most 15 deg off the travel, the heading's own follow).
+- Result: J13 portrait 13.5 to 15.1% (was 5.5), landscape 14.4 to 15.9%. Every other metric as after stage 3.
+
+### Links from box tops, terrain rollers and pumps (FABLE-REVIEW 3.5; finished by the project lead after a restart)
+
+- Riding a box's top `LINK.BOX_RIDE` 0.5 s emits `box-ride`, which links like a feature. A take-off off a terrain
+  roller (`TERRAFORM` kind `roller`) now has its id, and counts as a feature only with `LINK.TERRAIN_AIR` 0.5 s of air
+  or more. A pump holds the open line like a trick. The suite passed (171 pass, 6 todo, 0 fail) with these in.

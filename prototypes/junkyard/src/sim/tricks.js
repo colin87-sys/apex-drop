@@ -299,14 +299,17 @@ export function createTricks(r, emit) {
       st.snap.t += dt;
       if (st.snap.t >= snapTime) st.snap = null;
     },
-    /** The rotation the view applies now (radians): { yaw, pitch, tilt, shifty, grab, grabBlend }. */
+    /** The rotation now (radians): { yaw, pitch, tilt, shifty, grab, grabBlend, active, sign, target, progress }. */
     view() {
       let { yaw, pitch, tilt } = st;
       if (st.snap) {
         const k = 1 - clamp(st.snap.t / 0.12, 0, 1);
         yaw = st.snap.yaw * k; pitch = st.snap.pitch * k; tilt = st.snap.tilt * k;
       }
-      return { yaw, pitch, tilt, shifty: st.shifty, grab: st.grab, grabBlend: st.grabBlend, grabT: st.grabT, active: st.active && !st.active.done ? st.active.kind : null, sign: st.active ? st.active.sign || 0 : 0, queued: st.queue.length };
+      // target and progress (radians) of the trick turning now, for the view's rotation filter (read-only)
+      const a = st.active && !st.active.done ? st.active : null;
+      return { yaw, pitch, tilt, shifty: st.shifty, grab: st.grab, grabBlend: st.grabBlend, grabT: st.grabT, active: a ? a.kind : null, sign: st.active ? st.active.sign || 0 : 0, queued: st.queue.length,
+        target: a ? a.target : 0, progress: a ? a.progress : 0 };
     },
   };
   return api;

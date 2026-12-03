@@ -32,6 +32,8 @@ export function createChaseCamera(camera) {
     fovBase: CAMERA.FOV_LANDSCAPE,
     drop: 0, // fun pass: 0..1, how steeply the rider is dropping (smoothed)
     shake: 0, shakeT: 9, shakeSeed: 0,
+    lead: null, // smoothed velocity for the position lead (park axes)
+    trick: 0, // 0..1 trick framing
   };
   const want = new THREE.Vector3(), tmp = new THREE.Vector3();
 
@@ -40,7 +42,7 @@ export function createChaseCamera(camera) {
   return {
     state: st,
     /** Snap to the rider (on spawn or respawn). */
-    reset(r) { st.yaw = null; st.pos = null; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; this.update(r, 1 / 60); },
+    reset(r) { st.yaw = null; st.pos = null; st.lead = null; st.trick = 0; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; this.update(r, 1 / 60); },
     /** A landing: the dip, and a shake that grows with the drop (m). */
     onLand(drop = 0) {
       st.dipT = 0;
@@ -57,8 +59,14 @@ export function createChaseCamera(camera) {
       st.blend += clamp(air - st.blend, -dt / CAMERA.BLEND, dt / CAMERA.BLEND);
       st.rail += clamp(rail - st.rail, -dt / CAMERA.BLEND, dt / CAMERA.BLEND);
       const b = st.blend, rb = st.rail * (1 - b);
-      const dist = (CAMERA.RIDE.dist + (CAMERA.AIR.dist - CAMERA.RIDE.dist) * b) * (1 - rb) + CAMERA.RAIL.dist * rb;
-      const height = (CAMERA.RIDE.height + (CAMERA.AIR.height - CAMERA.RIDE.height) * b) * (1 - rb) + CAMERA.RAIL.height * rb;
+      const RIDE = portrait ? CAMERA.PORTRAIT.RIDE : CAMERA.RIDE, AIR = portrait ? CAMERA.PORTRAIT.AIR : CAMERA.AIR;
+      // trick framing: closer and tighter while a trick turns or a grab is held
+      const ts = r.tricks && r.tricks.state;
+      const tricking = r.mode === 'AIR' && ts && ((ts.active && !ts.active.done) || ts.grabBlend > 0.5) ? 1 : 0;
+      st.trick += clamp(tricking - st.trick, -dt / CAMERA.TRICK_EASE, dt / CAMERA.TRICK_EASE);
+      const tk = st.trick * st.trick * (3 - 2 * st.trick);
+      const dist = ((RIDE.dist + (AIR.dist - RIDE.dist) * b) * (1 - rb) + CAMERA.RAIL.dist * rb) * (1 + (CAMERA.TRICK_DIST - 1) * tk);
+      const height = (RIDE.height + (AIR.height - RIDE.height) * b) * (1 - rb) + CAMERA.RAIL.height * rb;
       // swing toward the open side of the park (the centre line), on rails and the tow
       const open = r.x > 0 ? -1 : 1; // which way the centre lies, as a turn direction (+1 = to the right)
       const swingT = r.mode === 'GRIND' ? CAMERA.RAIL.swing * open * Math.sign(Math.cos(st.yaw) || 1) : 0;
@@ -91,6 +99,19 @@ export function createChaseCamera(camera) {
       }
       st.rise += (clamp(need, 0, CAMERA.RISE_MAX) - st.rise) * follow(0.15, dt);
       cy += st.rise;
+      // in the air the line to the hips stays within AIR_ELEV_MAX of level (no looking down on the figure)
+      if (b > 0) {
+        const hy = fy + CAMERA.HIP_Y, lim = Math.tan(CAMERA.AIR_ELEV_MAX) * Math.hypot(cx - fx, cz - fz);
+        cy += (clamp(cy, hy - lim, hy + lim) - cy) * b * (1 - rb);
+      }
+      // velocity lead: the follow below lags v * POS_HALF_LIFE / ln 2; lead by POS_LEAD of that (vertical too)
+      const vx = r.mode === 'AIR' ? r.vx || 0 : Math.sin(r.heading) * (r.speed || 0);
+      const vz = r.mode === 'AIR' ? r.vz || 0 : Math.cos(r.heading) * (r.speed || 0);
+      const vy = r.vy || 0;
+      if (!st.lead) st.lead = { x: vx, y: vy, z: vz };
+      else { const k = follow(CAMERA.LEAD_HALF_LIFE, dt); st.lead.x += (vx - st.lead.x) * k; st.lead.y += (vy - st.lead.y) * k; st.lead.z += (vz - st.lead.z) * k; }
+      const lead = (CAMERA.POS_HALF_LIFE / Math.LN2) * CAMERA.POS_LEAD;
+      cx += st.lead.x * lead; cz += st.lead.z * lead; cy += st.lead.y * lead;
       cy = Math.max(cy, groundAt(cx, cz) + CAMERA.MIN_CLEARANCE);
       want.set(cx, cy, -cz);
       // quarter-pipe hold: keep the spot the camera had when the rider reached the transition (the centre side)
@@ -122,7 +143,8 @@ export function createChaseCamera(camera) {
       const base = portrait ? CAMERA.FOV_PORTRAIT : CAMERA.FOV_LANDSCAPE;
       const k = clamp((r.speedNow - CAMERA.FOV_SPEED_FROM) / (CAMERA.FOV_SPEED_TO - CAMERA.FOV_SPEED_FROM), 0, 1);
       st.burst = (st.burst || 0) + ((r.burstT > 0 ? 1 : 0) - (st.burst || 0)) * follow(0.15, dt);
-      const fov = base + CAMERA.FOV_SPEED_ADD * k + CAMERA.DROP_FOV_KICK * st.drop + CAMERA.BURST_FOV * st.burst;
+      const P = portrait ? CAMERA.PORTRAIT : CAMERA;
+      const fov = base + P.FOV_SPEED_ADD * k + P.DROP_FOV_KICK * st.drop + CAMERA.BURST_FOV * st.burst + CAMERA.TRICK_FOV * tk;
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov += (fov - camera.fov) * follow(0.3, dt); camera.updateProjectionMatrix(); }
     },
   };
