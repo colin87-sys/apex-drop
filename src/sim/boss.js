@@ -144,12 +144,20 @@ export function bossTierY(b, t, tier) {
  * rides through underneath. Widths and depths are in metres.
  */
 /**
- * Boss switches. pagodaAim (?aim=1, off by default): TORII RUN's aiming game as coin described it
+ * Boss switches. pagodaAim (on by default; ?aim=0 turns it off): TORII RUN's aiming game as coin described it
  * ("legend goes for the centre, pro moves left or right, rookie flies to the sides"): a solid heart
  * pillar stands on the line in the open storey and the spire is one solid mast on the line, so only
  * LEGEND passes the centre; ROOKIE and PRO must steer round them or glance off (PAGODA.aim).
+ * On by default (coin); ?aim=0 turns it off.
  */
-export const BOSS_OPTS = { pagodaAim: false };
+export const BOSS_OPTS = { pagodaAim: true };
+
+/**
+ * Tricks on a LEGEND perch deck (sim/game.js _deckRide): hold Down for a manual at `manualMul` the
+ * points; jump (after `minT` s on the deck) to pop off with `apex` m of air, coming down `past` m
+ * beyond the LEGEND zone centre (at least `minX` m on), for `points`.
+ */
+export const PERCH_TRICKS = { manualMul: 2, minT: 0.15, apex: 6, past: 10, minX: 18, points: 500, label: 'PERCH POP!' };
 
 export const PAGODA = {
   n: 4, x: 62, clear: 3.5, head: 4.5, roofUnder: 1.5, tipX: 66, tipAt: 68, tipUnder: 1, tipU: 5, open: 17,

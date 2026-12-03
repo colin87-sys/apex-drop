@@ -3,7 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rideBoss } from './lib/boss-ride.mjs';
 import { MountainTerrain } from '../src/sim/terrain.js';
-import { PAGODA, bossPagoda } from '../src/sim/boss.js';
+import { BOSS_OPTS, PAGODA, bossPagoda } from '../src/sim/boss.js';
+
+// these fly the centre line with the aiming game off (tests/boss-pagoda-aim.test.mjs has it on)
+BOSS_OPTS.pagodaAim = false;
 
 const VEHICLES = ['board', 'ski', 'bike'];
 

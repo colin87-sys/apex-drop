@@ -14,6 +14,7 @@ import { InputController } from './input/controls.js';
 import { ApexHud } from './ui/hud.js';
 import { CharacterLobbyUI } from './ui/lobby.js';
 import { InputDebugOverlay, inputDebugEnabled } from './ui/inputDebug.js';
+import { JumpReadout, jumpReadoutEnabled } from './ui/jumpReadout.js';
 import { ProgressionStore } from './meta/progression.js';
 import { loadOutfit, normalizeOutfit, saveOutfit } from './meta/customization.js';
 import { getUrlRoomCode, MultiplayerClient, sanitizePlayerName } from './net/multiplayer.js';
@@ -117,10 +118,10 @@ function readBulletFlag() {
   }
 }
 const BULLET_FLAG = readBulletFlag();
-// TORII RUN's aiming game (sim/boss.js BOSS_OPTS.pagodaAim): off unless ?aim=1 (remembered); preview
-// builds can default it on with VITE_PAGODA_AIM=1
+// TORII RUN's aiming game (sim/boss.js BOSS_OPTS.pagodaAim): on unless ?aim=0 (remembered); a
+// build can default it off with VITE_PAGODA_AIM=0
 function readAimFlag() {
-  const def = import.meta.env?.VITE_PAGODA_AIM === '1';
+  const def = import.meta.env?.VITE_PAGODA_AIM !== '0';
   try {
     const q = new URLSearchParams(window.location.search).get('aim');
     if (q === '1' || q === '0') localStorage.setItem('apexdrop_aim', q);
@@ -156,6 +157,7 @@ const APEX_PERK_TOAST = {
 };
 // ?inputdebug=1 shows the thumb stick, the trick window and why each air did or didn't take (this page load only)
 const inputDebug = inputDebugEnabled() ? new InputDebugOverlay() : null;
+const jumpReadout = jumpReadoutEnabled() ? new JumpReadout() : null;
 let lastInput = {};
 
 const STORAGE_KEY = 'apexdrop.best.v1';
@@ -591,6 +593,7 @@ function handleEvents(events) {
   rider.onSimEvents(events);
   const rp = rider.root.position;
   for (const ev of events) {
+    if (jumpReadout) jumpReadout.onEvent(ev);
     if (AIR_VERSION === 2) handleAirTrickEvent(ev);
     switch (ev.type) {
       case 'airStart':
@@ -687,6 +690,7 @@ function handleEvents(events) {
       case 'bossPerchOff':
         rider.triggerSquash(4.5);
         audio.playPop(true);
+        if (ev.pop) hud.showToast(`${ev.label} +${ev.points.toLocaleString()}`, '#ffd000', true);
         particles.burst(rp.x, rp.y, rp.z, 20, { color: 0xffb347, speed: 10, up: 7 });
         break;
       case 'kickerLaunch':

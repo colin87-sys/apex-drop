@@ -31,7 +31,7 @@ import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, 
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
-import { BOSS_BANDS, BOSS_BOOST_T, BOSS_OPTS, BOSS_REWARDS, PAGODA, bossKick, bossPagoda, bossPerch, bossPerchDeck, bossPerchFloat, lowerTier, pagodaSolids, pickTier, solidHit, solidTop, solveBossLaunch, tierAtX, tierBelow } from './boss.js';
+import { BOSS_BANDS, BOSS_BOOST_T, BOSS_OPTS, PERCH_TRICKS, BOSS_REWARDS, PAGODA, bossKick, bossPagoda, bossPerch, bossPerchDeck, bossPerchFloat, lowerTier, pagodaSolids, pickTier, solidHit, solidTop, solveBossLaunch, tierAtX, tierBelow } from './boss.js';
 import {
   AIR_V2,
   airGravity,
@@ -576,6 +576,8 @@ export class ApexGame {
     let jumpPressed = !!input.jumpPressed;
     if (input.tapPressed && (!v2 || this.mode === 'ground' || this.mode === 'pipe')) jumpPressed = true;
     if (jumpPressed && !(this.air === 2 && this.mode === 'air')) this.popBufferT = PHYSICS.popBuffer;
+    this._jumpNow = jumpPressed; // read by _deckRide (a pop off a boss perch deck)
+    if (jumpPressed) this._lastJump = { t: this.time, s: this.s, mode: this.mode }; // boss jump readout
     if (v2 && input.downFlick) this._downFlickT = this.time;
     if (this._pumpWindowT > 0) this._pumpWindowT = Math.max(0, this._pumpWindowT - dt);
     if (input.swapVehicle) this.swapVehicle(input.swapVehicle);
@@ -639,6 +641,8 @@ export class ApexGame {
     const holdingGrab = !!(input.grab || (this.mode === 'air' && input.jumpHeld && this.airT > 0.14));
 
     this.steerSmooth += (steer - this.steerSmooth) * Math.min(1, dt * 14);
+    if (this.boosting && !wantBoost) this._boostOffT = this.time; // boss jump readout
+    this._boostHeld = !!input.boost;
     this.boosting = wantBoost;
 
     // Boost fuel update
@@ -782,6 +786,45 @@ export class ApexGame {
     this._updateRecommendation();
   }
 
+  /**
+   * Manual / butter / wheelie while holding Down: on the ground, and on a boss perch deck or the
+   * pagoda roof (the deck ride, coin: "if you're legend and you land on a spot you should be able
+   * to do a trick on it"). `mul` scales the points (a deck ride pays double); `deck` lets v2 skis
+   * slide there too (on the ground their Down is the tuck).
+   */
+  _stepManual(dt, pitch, v2, mul = 1, deck = false) {
+    const wantManual =
+      pitch < PHYSICS.manualPitchThreshold && this.vehicle !== 'wing' && !(v2 && this.vehicle === 'ski' && !deck);
+    if (wantManual) {
+      const label = getManualLabel(this.vehicle);
+      if (!this.manualing) {
+        this.manualing = true;
+        this.manualT = 0;
+        this.manualLabel = label;
+        this._manualPtAccum = 0;
+        const hadCombo = this.comboPts > 0;
+        if (hadCombo) {
+          this._addComboPoints(SCORING.manualStart, label, 0, this.vehicle === 'bike' ? 'wheelie' : 'butter');
+        }
+        this.emit('manualStart', { label, vehicle: this.vehicle, linked: hadCombo });
+      }
+      this.manualT += dt;
+      this.manualLabel = label;
+      let apexMul = this.apexActiveT > 0 ? PHYSICS.apexScoreMul : 1.0;
+      if (this.balance === 2) apexMul *= apexPerkMul(this, this.vehicle === 'bike' ? 'wheelie' : 'butter');
+      this._manualPtAccum += SCORING.manualPerSec * apexMul * mul * dt;
+      const wholePts = Math.floor(this._manualPtAccum);
+      if (wholePts > 0) {
+        this._manualPtAccum -= wholePts;
+        this.comboPts += wholePts;
+        if (this.comboClock <= 0) this.comboClock = PHYSICS.comboWindow;
+      }
+      this._progressLiveCall('MANUAL_2S', dt);
+    } else if (this.manualing) {
+      this._clearManual();
+    }
+  }
+
   _clearManual() {
     this.manualing = false;
     this.manualT = 0;
@@ -893,36 +936,7 @@ export class ApexGame {
     }
 
     // Combo-bridging Manual / Butter / Wheelie when holding Down/S on ground!
-    const wantManual =
-      pitch < PHYSICS.manualPitchThreshold && this.vehicle !== 'wing' && !(v2 && this.vehicle === 'ski');
-    if (wantManual) {
-      const label = getManualLabel(this.vehicle);
-      if (!this.manualing) {
-        this.manualing = true;
-        this.manualT = 0;
-        this.manualLabel = label;
-        this._manualPtAccum = 0;
-        const hadCombo = this.comboPts > 0;
-        if (hadCombo) {
-          this._addComboPoints(SCORING.manualStart, label, 0, this.vehicle === 'bike' ? 'wheelie' : 'butter');
-        }
-        this.emit('manualStart', { label, vehicle: this.vehicle, linked: hadCombo });
-      }
-      this.manualT += dt;
-      this.manualLabel = label;
-      let apexMul = this.apexActiveT > 0 ? PHYSICS.apexScoreMul : 1.0;
-      if (this.balance === 2) apexMul *= apexPerkMul(this, this.vehicle === 'bike' ? 'wheelie' : 'butter');
-      this._manualPtAccum += SCORING.manualPerSec * apexMul * dt;
-      const wholePts = Math.floor(this._manualPtAccum);
-      if (wholePts > 0) {
-        this._manualPtAccum -= wholePts;
-        this.comboPts += wholePts;
-        if (this.comboClock <= 0) this.comboClock = PHYSICS.comboWindow;
-      }
-      this._progressLiveCall('MANUAL_2S', dt);
-    } else if (this.manualing) {
-      this._clearManual();
-    }
+    this._stepManual(dt, pitch, v2);
 
     // Responsive arcade carving (slightly wider radius while manualing; Snowboard has best butter stability!)
     let manualCarveMul = 1.0;
@@ -1408,6 +1422,10 @@ export class ApexGame {
 
   _stepAir(dt, ds, steer, pitch, holdingGrab, input, veh) {
     this.airT += dt;
+    // riding a boss perch deck or the pagoda roof: no stomp and no new rotation, Down is a
+    // manual and a jump pops you off (_deckRide)
+    const dba = this.bossAir;
+    const deckRide = !!(dba && ((dba.perched && !dba.perchDone) || (dba.roofed && !dba.roofDone)));
     const chasm = this.terrain.getChasmInfo(this.s);
     // Deck height under the rider before this step's lateral move (world-space air)
     const deckPrev = this.terrain.deckY(this.s - ds, this.u);
@@ -1613,12 +1631,12 @@ export class ApexGame {
       // v2: stomp only once the trick is spotted (or in a straight air); it never rewrites the rotation
       // (a down-swipe inside the commit window is a frontflip, not a stomp)
       const canStomp = at.phase === 'spotted' || at.phase === 'straight' || at.phase === 'none';
-      if (stompPressed && canStomp && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
+      if (stompPressed && !deckRide && canStomp && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
         this.stomping = true;
         this.vy = -34;
         this.emit('stompStart');
       }
-    } else if (stompPressed && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
+    } else if (stompPressed && !deckRide && this.airT > 0.25 && this.vy < 4 && !this.stomping) {
       const flipErr = Math.abs(wrapAngleDeg(this.flipDeg));
       if (flipErr < 65) {
         this.stomping = true;
@@ -1649,6 +1667,7 @@ export class ApexGame {
     if (this.bossAir && this.bossAir.tier === 'LEGEND' && !this.bossAir.glanced) this._bossPerch(this.bossAir, dt);
     if (this.bossAir && (this.bossAir.tier === 'PRO' || this.bossAir.glanced)) this._bossRoof(this.bossAir, dt);
     if (this.bossAir && this.bossAir.boss && this.bossAir.boss.n === PAGODA.n) this._bossGlance(this.bossAir, dt);
+    this._deckRide(dt, pitch, v2);
 
     // Mid-air Spins (Left / Right) & Flips (Up / Down)
     const apexRotMul = this.apexActiveT > 0 ? 1.22 : 1.0;
@@ -1657,7 +1676,7 @@ export class ApexGame {
     // handling v2: ignore rotation for the first ticks of an air so a held carve/press can't leak into a spin/flip
     const rotLocked = v2 && this.airT < TICK * 2.5;
     if (this.air === 2) {
-      const evs = stepAirTrick(at, { steer, pitch, prewind: !!input.prewind, recentred: !!input.recentred, stickHeld: !!input.stickHeld }, {
+      const evs = stepAirTrick(at, { steer: deckRide ? 0 : steer, pitch: deckRide ? 0 : pitch, prewind: !!input.prewind, recentred: !!input.recentred, stickHeld: !!input.stickHeld }, {
         dt,
         tick: this.tickCount,
         airT: this.airT,
@@ -1677,7 +1696,7 @@ export class ApexGame {
       const ang = derivedAngles(at);
       this.spinDeg = ang.spinDeg;
       this.flipDeg = ang.flipDeg;
-    } else if (!this.stomping && !rotLocked) {
+    } else if (!this.stomping && !rotLocked && !deckRide) {
       if (Math.abs(steer) > 0.15) {
         let windUpMul = 1.0;
         if (v2 && !this._airSpinStarted) {
@@ -1906,7 +1925,19 @@ export class ApexGame {
       at.predictedAir = this.airT + at.remaining;
       at.windowEnd = Math.max(AIR_V2.commitWindow, at.predictedAir * AIR_V2.commitWindowFrac);
     }
-    this.emit('bossLaunch', { n: b.n, name: b.name, tier, ratio, perfect: isPerfect, apex: sol.apex, airT: sol.T });
+    // the readout of what picked the tier (main.js, the jump readout): speed against the bands, the
+    // pop and the nitro at the lip
+    const rampLen = b.lipS - b.rampS;
+    const jp = this._lastJump;
+    const pop = jp && this.time - jp.t < 4 ? { before: b.lipS - jp.s, secs: this.time - jp.t } : null;
+    const readout = {
+      ratio, need: BOSS_BANDS, perfect: isPerfect, tier,
+      pop, popWindow: rampLen * 0.55, rampLen,
+      boosting: this.boosting, boostHeld: !!this._boostHeld, boostLeft: this.boost,
+      boostOffSecs: this._boostOffT !== undefined ? this.time - this._boostOffT : null,
+    };
+    this.lastBossReadout = readout;
+    this.emit('bossLaunch', { n: b.n, name: b.name, tier, ratio, perfect: isPerfect, apex: sol.apex, airT: sol.T, readout });
   }
 
   /**
@@ -2099,6 +2130,64 @@ export class ApexGame {
         this.h = ny - t.deckY(this.s, this.u);
       }
     }
+  }
+
+  /**
+   * The deck ride (coin: "if you're legend and you land on a spot, like the frost giant's board,
+   * you should be able to do a trick on it, eg holding down, but also jump off it and do a trick
+   * like a spin or corkscrew"). On a LEGEND perch deck or the pagoda roof, hold Down for a manual
+   * (butter, wheelie, ski slide) at PERCH_TRICKS.manualMul the points; on a perch deck, jump to pop
+   * off it into a fresh air with tricks, still paid LEGEND wherever you come down.
+   */
+  _deckRide(dt, pitch, v2) {
+    const ba = this.bossAir;
+    const on = !!(ba && ((ba.perched && !ba.perchDone) || (ba.roofed && !ba.roofDone)));
+    this.deckRiding = on;
+    if (!on) {
+      if (this._deckManual) {
+        this._deckManual = false;
+        this._clearManual();
+      }
+      return;
+    }
+    ba.deckT = (ba.deckT || 0) + dt;
+    this._stepManual(dt, pitch, v2, PERCH_TRICKS.manualMul, true);
+    this._deckManual = this.manualing;
+    if (ba.perched && this._jumpNow && ba.deckT > PERCH_TRICKS.minT) this._perchPop(ba);
+  }
+
+  /** Pop off a perch deck: a fresh air on down the landing, with air tricks (PERCH_TRICKS). */
+  _perchPop(ba) {
+    const b = ba.boss;
+    const t = this.terrain;
+    const P = PERCH_TRICKS;
+    const x = this.s - b.lipS;
+    const y = t.deckY(this.s, this.u) + this.h;
+    // come down past the LEGEND zone centre, never past the end of the landing
+    const room = (b.landEndX ?? b.zones.LEGEND.x1 + 30) - 14 - x;
+    const X = Math.max(P.minX, Math.min(b.zones.LEGEND.x - x + P.past, room));
+    const H = y + this.refGrade * X - t.groundY(b.lipS + x + X, this.u);
+    const sol = solveBossLaunch(this.speed, X, P.apex, H);
+    ba.perchDone = true;
+    ba.popped = true;
+    this.vy = sol.vy;
+    this.speed = sol.v;
+    ba.g = sol.g;
+    if (this._deckManual) {
+      this._deckManual = false;
+      this._clearManual();
+    }
+    this.deckRiding = false;
+    this._addComboPoints(P.points, P.label, 1);
+    if (this.air === 2) {
+      const at = this.airTrick;
+      if (at.phase === 'window' || at.phase === 'straight' || at.phase === 'none' || at.phase === 'spotted') {
+        startAirTrick(at, { vehicle: this.vehicle, h: this.h, vy: this.vy, floated: true, predict: this._predictAirBound });
+        at.remaining = this._predictAirTerrain(this.h, this.vy, 0, true);
+      }
+    }
+    this.airT = 0;
+    this.emit('bossPerchOff', { n: b.n, pop: true, points: P.points, label: P.label });
   }
 
   /** Boss touchdown: the zone you land in is the tier you earn (PLAN 10.1). */
