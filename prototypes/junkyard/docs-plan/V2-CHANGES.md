@@ -728,6 +728,21 @@ the owner's call.
 New in `controlsfix.test.mjs`: the combo window (whole at 3.9 s with its multiplier, chain and Flow, half faded at
 4.4 s, restored by a hit, banked after 4 + 1 s with the chain cleared; the LINE bar's fade).
 
+### How to trick
+
+HOW TO TRICK in the pause menu opens a card of the air gestures (tap to go back to the menu): the eight flick
+arrows with their tricks (BS / FS SPIN, BACKFLIP, FRONTFLIP, CORK up the diagonals, RODEO down them), touch and hold
+with the four grab drags (METHOD up, TAIL down, MUTE left, STALEFISH right, still for an indy), and tap = shifty,
+three flicks = the chain, flick and keep down = bigger, hold 0.5 s = tweaked, double tap = boost, keep hitting within
+4 s. The first time a player rides on a device it shows for 6 s on its own over the ride, not blocking any touch
+(`localStorage` key `junkyard-jam-guide-seen`, read and written in try/catch: blocked storage shows it every
+ride). Tools that drive the page (`?drive=1`) or fast-forward it (`&t=`) do not show it (`&guide=1` forces it).
+`controlsfix.test.mjs` checks every arrow on the card gives the trick it names and every drag the grab it names.
+
+| Tool | Change | Why |
+| --- | --- | --- |
+| `tools/shell-check.mjs` | the pause menu has 3 buttons (was 2) | HOW TO TRICK |
+
 ### What the check cannot cover
 
 - Real iOS Safari: it is Chromium's touch emulation, so Safari's own pointer-event quirks, the edge back-swipe and

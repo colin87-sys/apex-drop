@@ -121,6 +121,7 @@ const CSS = `
 #hud .paused button { font: 20px "JJ Spray", system-ui, sans-serif; color: var(--ink); background: #FFC21A; border: 0; padding: 8px 16px 6px;
   transform: skewX(-12deg); cursor: pointer; touch-action: manipulation; box-shadow: 0 3px 0 rgba(0,0,0,0.35); }
 #hud .paused button.restart { background: #fff; }
+#hud .paused button.howto { background: #B6F01E; }
 #hud .paused .perf { margin-top: 10px; font: 600 11px ui-monospace, Menlo, Consolas, monospace; color: #8E94B8; }
 #hud .touch { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.85);
   box-shadow: 0 0 0 2px rgba(27,31,59,0.35); opacity: 0; pointer-events: none; }
@@ -137,7 +138,7 @@ export function configurePopups(o) { Object.assign(POPUP, o); }
 const LANE_NAMES = { yard: 'YARD', main: 'MAIN', courts: 'COURTS' };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
-export function createHud({ onPause, onRestart, sticky = false } = {}) {
+export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -161,7 +162,7 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
     <div class="finish"><b>FINISH</b><div class="medal"></div><small></small><div class="more"></div></div>
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2>
-      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button></div>
+      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button></div>
       <h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div></div></div>
     <div class="touch"></div><div class="touch"></div>`;
   document.body.appendChild(root);
@@ -194,6 +195,8 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
   // tap anywhere outside the panel, or RESUME, to ride on; RESTART goes back to the start pad
   paused.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); if (e.target === paused || e.target.closest('.resume')) onPause && onPause(false); });
   $('.restart').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onRestart && onRestart(); onPause && onPause(false); });
+  // controls fix: the "How to trick" guide, from the pause menu
+  $('.howto').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onGuide && onGuide(); });
 
   const boostEl = $('.boost'), boostBar = $('.boost .bar i'), boostLbl = $('.boost .lbl');
   const chainEl = $('.chain'), chainText = $('.chain i'), chainPips = $('.chain .pips');

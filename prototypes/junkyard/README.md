@@ -53,7 +53,8 @@ Playwright as a dependency.
 | Tow rope | tap, or flick up | Let go with a pop |
 
 Every touch shows a ring under the finger the moment it lands. The pause button is at the top left. The pause
-menu has RESUME, RESTART (back to the start pad), the spots list, and the frame counter. The counter shows real
+menu has RESUME, RESTART (back to the start pad), HOW TO TRICK (the air gestures drawn with arrows; it also shows
+for 6 s the first time you ride on a device), the spots list, and the frame counter. The counter shows real
 frames per second, the render scale, the quality tier, draw calls and triangles.
 
 Keyboard: A/D steer, Space taps, the arrow keys flick, Shift holds, S presses.

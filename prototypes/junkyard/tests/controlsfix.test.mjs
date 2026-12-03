@@ -9,6 +9,7 @@ import { MODE } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import { GESTURE, TRICK, CHAIN, SCORE, LINK } from '../src/config.js';
 import { createScore } from '../src/sim/score.js';
+import { FLICKS, GRABS, guideFirstRun } from '../src/ui/guide.js';
 import { gardenRider } from './garden.mjs';
 
 const DT = 1 / 120;
@@ -256,4 +257,32 @@ test('the combo window: the line, its multiplier, the chain and Flow survive 4 s
   assert.equal(k.linkTimer(), 1);
   for (let i = 0; i < Math.round(0.6 / DT); i++) k.step(DT, kr);
   assert.ok(k.linkTimer() > 0.3 && k.linkTimer() < 0.6, `${k.linkTimer()}`);
+});
+
+test('the "How to trick" guide says what the gestures do, and shows itself once per device', () => {
+  // every arrow on the guide gives the trick it is labelled with
+  for (const [deg, label] of FLICKS) {
+    const dir = flickDirection(...at(deg));
+    const ev = [];
+    const tr = createTricks({ time: 0, switch: false }, (e) => ev.push(e));
+    tr.takeoff(); tr.setAir(2.6);
+    tr.flick(dir, 2.5);
+    const name = ev.find((e) => e.type === 'trick-start').name;
+    const want = { 'BS SPIN': /^BS \d+$/, 'FS SPIN': /^FS \d+$/, BACKFLIP: /BACKFLIP/, FRONTFLIP: /FRONTFLIP/, CORK: /CORK/, RODEO: /RODEO/ }[label];
+    assert.match(name, want, `${deg} degrees (${dir}): ${name}`);
+  }
+  for (const [deg, label] of GRABS) {
+    const rec = createRecognizer({ inAir: () => true });
+    rec.down(1, 400, 200, 0);
+    for (let t = 8; t <= 200; t += 8) rec.tick(t);
+    const [dx, dy] = at(deg, 50);
+    rec.move(1, 400 + dx, 200 + dy, 260); rec.tick(260);
+    assert.equal(rec.grab, { METHOD: 'method', TAIL: 'tail', MUTE: 'mute', STALEFISH: 'stalefish' }[label]);
+  }
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  assert.equal(guideFirstRun(storage), true);
+  assert.equal(guideFirstRun(storage), false);
+  assert.equal(guideFirstRun({ getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } }), true, 'blocked storage still shows it');
+  assert.equal(guideFirstRun(null), true);
 });

@@ -72,7 +72,7 @@ try {
 }
 r.ok = !r.failure && !errors.length && r.firstVisit?.title && r.firstVisit?.prompt && !r.firstVisit?.playing
   && r.afterOneTap?.playing && !r.afterOneTap?.title && !r.afterOneTap?.prompt
-  && r.pause?.buttons?.length === 2 && r.pause?.spots === 8 && !r.restart?.paused && r.restart.z < 0 && r.pause.zBefore > r.restart.z + 3 && Math.abs(r.restart.x) < 1
+  && r.pause?.buttons?.length === 3 && r.pause?.spots === 8 && !r.restart?.paused && r.restart.z < 0 && r.pause.zBefore > r.restart.z + 3 && Math.abs(r.restart.x) < 1
   && r.tag?.events?.length >= 1 && r.reload?.tags?.length >= 1;
 fs.writeFileSync(path.join(out, 'shell-check.json'), JSON.stringify(r, null, 2));
 console.log(JSON.stringify(r, null, 1));

@@ -22,6 +22,7 @@ import { createTowHandle } from './render/towHandle.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
 import { createHud, configurePopups } from './ui/hud.js';
+import { createGuide } from './ui/guide.js';
 import { createScore, SPOTS } from './sim/score.js';
 import { createEffects } from './render/effects.js';
 import { createTracks } from './render/tracks.js';
@@ -73,7 +74,10 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const restoreSpots = (sc) => { for (const id of Object.keys(save.spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
-  const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), sticky: params.get('freeze') === '1' });
+  const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(), sticky: params.get('freeze') === '1' });
+  // controls fix: "How to trick", from the pause menu (back to the menu on a tap), and a 6 s glance on the first ride
+  const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
+  function openGuide() { hud.showPause(false); guide.show(); }
   const shell = createShell(hud, { title: titleMode, save });
   const tags = scene.userData.atlas ? createTags(scene, scene.userData.atlas, { done: save.tags }) : null;
   const tagsDone = new Set(save.tags);
@@ -101,7 +105,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const control = createControl(source);
 
   const game = { zone: null, zoneShown: {},
-    rider, chase, autopilot, control, hud, gestures, score, view, anim, fx, tracks, sfx, shell, tags, titleMode,
+    rider, chase, autopilot, control, hud, gestures, guide: null, score, view, anim, fx, tracks, sfx, shell, tags, titleMode,
     playing: false,
     paused: false,
     scoreSeen: 0,
@@ -133,6 +137,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       chase.reset(rider);
     }
     sfx.unlock();
+    // the first ride on this device (not the tools' fast-forwards and driven pages): a glance at the gestures
+    if ((titleMode || params.get('guide') === '1') && params.get('drive') !== '1' && guide.firstRun()) guide.show({ auto: true });
     record({ type: 'start', t: rider.time });
   }
   if (params.get('play') === '1') start();
@@ -145,6 +151,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
 
   function setPaused(on) {
     game.paused = on;
+    if (!on) guide.hide();
     hud.showPause(on, SPOTS.map((p) => ({ label: p.label, done: score.spots[p.id] })));
     if (!on) { gestures.drain(); loop.reset && loop.reset(); }
   }
@@ -404,6 +411,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   };
   game.loop = loop;
   game.popZoneAt = popZoneAt;
+  game.guide = guide;
   game.start = start; // tools (touch-check): hand the board to the player at a chosen moment, as the first touch does
   return game;
 }
