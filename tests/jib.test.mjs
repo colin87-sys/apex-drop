@@ -255,3 +255,25 @@ test('hop off (3.2a): a held full side drag leaves toward that side; a 0.5 steer
     assert.ok(!held.events.some((e) => e.type === 'railHopOff' && e.feature.id === segs[0].id), `seed ${seed}: a drag held onto the rail hopped off`);
   }
 });
+
+test('hop off (owner 2026-12-03): a plain drag up (no flick) leaves like a tap; a thumb held up onto the rail does not', () => {
+  for (const { seed, segs } of LINES) {
+    const tag = `seed ${seed} line ${segs[0].chainId}`;
+    let upT = null;
+    const r = ride(seed, segs, {
+      pilot: (g, ctx) => {
+        const mid = ctx ? Math.min(ctx.seg.s + ctx.seg.length * 0.5, popZoneStart(ctx.seg, g.speed) - (JIB.popHoldT + 0.05) * g.speed) : 0;
+        if (upT === null && ctx && ctx.idx === 0 && g.s + g.speed * TICK >= mid) upT = g.time + TICK;
+        return upT !== null ? { steer: 0, pitch: 0.45 } : {};
+      },
+    });
+    const off = r.events.find((e) => e.type === 'railHopOff');
+    assert.ok(off, `${tag}: hopped off`);
+    assert.equal(off.kind, 'tap');
+    assert.ok(off.t - upT < 1e-6, `${tag}: left ${(off.t - upT).toFixed(3)} s after the drag`);
+    assert.ok(!r.wipe, `${tag}: wipeout`);
+    // a thumb already up when the rider lands on the line never hops off until it comes back down
+    const held = ride(seed, segs, { pilot: (g, ctx) => ({ pitch: 1 }) });
+    assert.ok(!held.events.some((e) => e.type === 'railHopOff'), `${tag}: a thumb held up onto the rail hopped off`);
+  }
+});

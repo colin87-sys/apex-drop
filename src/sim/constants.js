@@ -404,8 +404,10 @@ export const JIB = {
   lineSpeed: 4, // m/s for a PERFECT LINE
   lineSpeedCap: 13, // m/s: the most one line can add (pops + line bonus); held as top speed to the line's end
   bailMagnetOffT: 0.6,
-  bailSteer: 0.85,
-  bailHoldT: 0.12,
+  bailSteer: 0.6, // owner: hopping off shouldn't need a hard drag (was 0.85)
+  bailHoldT: 0.1,
+  upPitch: 0.4, // drag up this far (about 22 px of thumb) to pop / hop off, like a tap
+  upRearm: 0.2,
   bailSideV: 7, // m/s sideways on a side hop-off
   bailSideVyMul: 0.6, // x ollieVy on a side hop-off
   bailTapV: 5, // m/s sideways on a tap hop-off (so the rider lands beside the rail, not through it)

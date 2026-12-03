@@ -180,6 +180,7 @@ export class ApexGame {
     this.railBailT = 0;
     this.railBailDir = 0;
     this.railBailArmed = false; // the stick must come under JIB.bailSteer on the rail before a side hop-off counts
+    this.railUpArmed = false; // the stick must come under JIB.upRearm on the rail before a drag up counts
     this.railBail = null; // { t, feat, chainId, untilS }
     this.lastRailPop = null; // { grade, t } for the HUD and probes
     this.bailVu = 0;
@@ -1300,6 +1301,7 @@ export class ApexGame {
       this.railBailT = 0;
       this.railBailDir = 0;
       this.railBailArmed = false;
+      this.railUpArmed = false;
       this.railBail = null;
     }
     this.emit('railStart', { name: this.railGrindName, feature: feat });
@@ -1429,7 +1431,15 @@ export class ApexGame {
   }
 
   /** jib=2 rail input (JIB-PLAN 3.2a, 3.3). Returns true when the rider has left the rail. */
-  _stepRailJib(dt, steer, feat) {
+  _stepRailJib(dt, steer, feat, pitch = 0) {
+    // drag up (no flick needed): the same as a tap, a pop in the zone and a hop off before it. The thumb must be
+    // seen under JIB.upRearm on this rail first, so a thumb still held up from the jump onto it never hops off.
+    let upFresh = false;
+    if (pitch < JIB.upRearm) this.railUpArmed = true;
+    else if (this.railUpArmed && pitch >= JIB.upPitch) {
+      this.railUpArmed = false;
+      upFresh = true;
+    }
     // side hop-off: a full drag held JIB.bailHoldT, once the stick has been under it on this rail
     const a = Math.abs(steer);
     if (a < JIB.bailSteer) {
@@ -1447,7 +1457,7 @@ export class ApexGame {
     }
     const zone = popZoneStart(feat, this.speed);
     const toEnd = (feat.sEnd - this.s) / Math.max(1, this.speed);
-    if (this._jumpFresh && !this.railPopHeld) {
+    if ((this._jumpFresh || upFresh) && !this.railPopHeld) {
       if (this.s >= zone) {
         this._railPop(toEnd <= JIB.perfectT ? 'perfect' : 'good');
         return true;
@@ -1507,7 +1517,7 @@ export class ApexGame {
     }
 
     if (this.jib === 2) {
-      this._stepRailJib(dt, steer, feat);
+      this._stepRailJib(dt, steer, feat, input.pitch || 0);
       return;
     }
 
