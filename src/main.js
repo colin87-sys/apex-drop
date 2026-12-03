@@ -8,7 +8,7 @@ import { RiderRig } from './render/rider.js';
 import { ChaseCamera } from './render/camera.js';
 import { LobbyStage } from './render/lobbyStage.js';
 import { isMobileDevice } from './render/perfConfig.js';
-import { createRenderBackend, getRenderBackendKind } from './render/backend.js';
+import { createRenderBackend, getRenderBackendKind, withQueryDefaults } from './render/backend.js';
 import { SynthAudio } from './audio/synthAudio.js';
 import { InputController } from './input/controls.js';
 import { ApexHud } from './ui/hud.js';
@@ -119,6 +119,7 @@ function readFlightFlag() {
 }
 const FLIGHT_FLAG = readFlightFlag();
 const BOSS_FLAG = FLIGHT_FLAG || readBossFlag();
+// (course 2 turns boss jumps off: see COURSE below)
 const AIR_VERSION = readAirFlag();
 
 // Balance toggle: ?balance=2 turns on vehicle balance v2 (terrain speed, slower APEX meter, vehicle APEX perks),
@@ -136,6 +137,23 @@ function readBalanceFlag() {
   }
 }
 const BALANCE = readBalanceFlag();
+
+// Course toggle (plans/terrain-course): ?course=2 is the terrain-first prototype course (staircase
+// benches and faces, designed arcs, hoops and jump-overs), ?course=1 the classic course. Remembered.
+// COURSE_DEFAULT is the only change needed to ship this build with the classic course on.
+const COURSE_DEFAULT = 2;
+function readCourseFlag() {
+  try {
+    const q = withQueryDefaults(new URLSearchParams(window.location.search)).get('course');
+    if (q === '1' || q === '2') localStorage.setItem('apexdrop_course', q);
+    const saved = q || localStorage.getItem('apexdrop_course');
+    return saved === '2' ? 2 : saved === '1' ? 1 : COURSE_DEFAULT;
+  } catch {
+    return COURSE_DEFAULT;
+  }
+}
+// Flight replaces the chasm with its own fall line: course 2 is not built for it yet
+const COURSE = FLIGHT_FLAG ? 1 : readCourseFlag();
 const APEX_PERK_TOAST = {
   board: 'APEX FLOW STATE! RAILS, TRICKS & BUTTERS 3×',
   ski: 'APEX RHYTHM! GATES & CARVES 3×',
@@ -191,7 +209,8 @@ const canvas = document.createElement('canvas');
 canvas.className = 'apx-canvas';
 app.appendChild(canvas);
 
-const gfx = await createRenderBackend(getRenderBackendKind(window.location.search), { canvas, isMobile });
+// course 2: stunt props are drawn by the legacy renderer only
+const gfx = await createRenderBackend(COURSE === 2 ? 'legacy' : getRenderBackendKind(window.location.search), { canvas, isMobile });
 const { renderer, scene, camera } = gfx;
 
 function handleResize() {
@@ -209,11 +228,11 @@ const urlRoomCode = getUrlRoomCode();
 let playerName = loadPlayerName();
 let playerOutfit = loadOutfit();
 let selectedVehicle = 'board';
-let selectedMode = FLIGHT_FLAG ? 'mass32' : 'live'; // 'live' (default: 32-player cloud lobby + bot backfill) | 'mass32' | 'mass64' | 'solo'
+let selectedMode = FLIGHT_FLAG || COURSE === 2 ? 'mass32' : 'live'; // 'live' (default: 32-player cloud lobby + bot backfill) | 'mass32' | 'mass64' | 'solo'
 let runSeed = 1337;
 
 function getModeOpts(mode = selectedMode) {
-  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill, air: AIR_VERSION, balance: BALANCE, boss: BOSS_FLAG, ...(FLIGHT_FLAG ? { flight: true } : {}) };
+  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill, air: AIR_VERSION, balance: BALANCE, boss: COURSE === 2 ? false : BOSS_FLAG, course: COURSE, ...(FLIGHT_FLAG ? { flight: true } : {}) };
   if (mode === 'mass64') return { massDrop: true, packSize: 64, handling: HANDLING, ...botOpts };
   if (mode === 'solo') return { massDrop: false, packSize: 5, handling: HANDLING, ...botOpts };
   return { massDrop: true, packSize: 32, handling: HANDLING, ...botOpts };
@@ -324,7 +343,7 @@ const hud = new ApexHud(app, {
   onOpenLobby: () => openLobby(),
   onSelectMode: (mode) => {
     selectedMode = mode || 'mass32';
-    if (FLIGHT_FLAG && selectedMode === 'live') selectedMode = 'mass32'; // flight: no live rooms yet
+    if ((FLIGHT_FLAG || COURSE === 2) && selectedMode === 'live') selectedMode = 'mass32'; // flight, course 2: no live rooms yet
     if (selectedMode === 'live') {
       hud.setMultiplayerStatus({ status: 'connecting' });
       mp.connect(urlRoomCode).then((res) => {

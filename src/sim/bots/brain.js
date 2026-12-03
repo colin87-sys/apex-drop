@@ -8,6 +8,7 @@
 import { BALANCE_V2, PHYSICS, SYNERGY, TICK, TRACK, VEHICLES } from '../constants.js';
 import { suitsTerrain } from '../balance.js';
 import { paceTarget, stepSpeed } from '../pace.js';
+import { arcHeightAt } from '../course2/arc.js';
 import { recommendVehicle } from '../recommend.js';
 import { hash32, rand01, randRange } from '../rng.js';
 import { LANDING_GRADES } from '../grammar.js';
@@ -540,6 +541,8 @@ function integrate(game, r, dt) {
     lull: r.inLull,
     boosting: r.boosting,
     apex: r.apexT > 0,
+    // course 2: the same terrain pace and biome ramp as the player
+    ...(game.courseV === 2 ? { cruiseMul: game.terrain.paceMul(r.s), accelMul: game.terrain.paceMul(r.s) } : {}),
   });
   r.paceTop = pace.top;
   const inAir = r.vehicle === 'wing';
@@ -587,6 +590,11 @@ function pose(game, r, dt, chasm, zone) {
   const prevU = r.u;
   r.u += (r.laneTargetU - r.u) * Math.min(1, dt * 1.9);
   r.u = clamp(r.u, -maxU, maxU);
+  // course 2 funnels: bots ride inside the throat
+  if (game.courseV === 2) {
+    const fw = game.terrain.funnelHalfWidth(r.s);
+    if (fw < 99) r.u = clamp(r.u, -(fw - 1.5), fw - 1.5);
+  }
   // Course redesign (PR #7) Rift corridor: keep gliders inside the corridor
   if (chasm.inChasm && chasm.uc !== undefined && chasm.halfWidth !== undefined) {
     const lim = Math.max(0, chasm.halfWidth - 3.8);
@@ -615,6 +623,11 @@ function pose(game, r, dt, chasm, zone) {
           const tt = clamp((r.s - f.s) / f.length, 0, 1);
           targetH = tt * tt * f.lipHeight;
         }
+        break;
+      }
+      // course 2: on an arc kicker's flight, the bot follows the designed arc
+      if (f.arc && r.s > f.sEnd && r.s < f.sEnd + f.arc.X && Math.abs(r.u - f.u) < f.width * 0.5) {
+        targetH = arcHeightAt(f.arc, r.s - f.sEnd);
         break;
       }
     }
@@ -667,5 +680,6 @@ export function botPaceTop(game, r) {
     lull: r.inLull,
     boosting: r.boosting,
     apex: r.apexT > 0,
+    ...(game.courseV === 2 ? { cruiseMul: game.terrain.paceMul(r.s), accelMul: game.terrain.paceMul(r.s) } : {}),
   }).top;
 }
