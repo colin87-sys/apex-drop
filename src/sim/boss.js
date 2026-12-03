@@ -363,6 +363,56 @@ export function bossPerchFloat(b, t, x, y, v, g0, tier = 'LEGEND', pop = null) {
  * centre with a `pop` m apex. `carry` rides the same line, hanging under the creature (no thump).
  * A jump's old LEGEND-only `perch` still answers for LEGEND when `perches` has no LEGEND.
  */
+/**
+ * TWISTER's floating pieces (coin: "it should feel like by chance you happen to be at the level of
+ * that particular object ... floating around at that height, and it'll just slowly approach the
+ * player, and if the player chose to steer towards it, then you could bonk"). Each tier's piece
+ * floats at that tier's height (its perch deck) and drifts slowly across the line and back:
+ * u = A sin(2 pi time / P + ph), from the game clock, so the sim and the render agree. Come down on
+ * it (within `half` + 0.8 m of its middle) and you ride it; fly into its side and you BONK off it;
+ * miss it and you fly on. `body` is how far it hangs under its top.
+ */
+export const TWISTER_DRIFT = {
+  ROOKIE: { piece: 'barnroof', half: 9, body: 5, A: 12, P: 15, ph: 0.4, X: 7, PX: 11, phx: 1.1 },
+  PRO: { piece: 'bus', half: 3.6, body: 5, A: 12, P: 13, ph: 2.3, X: 7, PX: 10, phx: 3.0 },
+  LEGEND: { piece: 'cow', half: 4.2, body: 8, A: 12, P: 14, ph: 4.4, X: 7, PX: 12, phx: 5.2 },
+};
+export const BONK = { points: 250, label: 'BONK!', push: 9, speedMul: 0.93, step: 1 };
+
+/** The drifting piece for tier on boss n (TWISTER only), or null. */
+export function bossDrift(n, tier) {
+  return n === 2 ? TWISTER_DRIFT[tier] || null : null;
+}
+
+/** A run's own phase for the drift (from its seed), so each run finds the pieces somewhere new. */
+export function driftSeedPhase(seed = 0) {
+  const k = Math.sin((seed >>> 0) * 12.9898) * 43758.5453;
+  return (k - Math.floor(k)) * Math.PI * 2;
+}
+
+/**
+ * Where a drifting piece is at game time `time` on a run with `seed`: { u } across the line and
+ * { dx } along it (0 at its deck, up to X m back toward the rider), both slow (about 5 and 2 m/s
+ * at most). The sim and the render both read this.
+ */
+export function bossDriftAt(dr, time, seed = 0) {
+  const sp = driftSeedPhase(seed);
+  return {
+    u: dr.A * Math.sin((2 * Math.PI * time) / dr.P + dr.ph + sp),
+    dx: -dr.X * (0.5 + 0.5 * Math.sin((2 * Math.PI * time) / dr.PX + dr.phx + 1.7 * sp)),
+  };
+}
+
+/** Across-the-line position only (see bossDriftAt). */
+export function bossDriftU(dr, time, seed = 0) {
+  return bossDriftAt(dr, time, seed).u;
+}
+
+/** A perch deck moved dx along the course (the drifting piece's deck at that moment). */
+export function shiftDeck(d, dx) {
+  return { x0: d.x0 + dx, x1: d.x1 + dx, y0: d.y0, y1: d.y1 };
+}
+
 export function bossTierPerch(n, tier) {
   const k = bossKick(n);
   const q = k.perches && k.perches[tier];

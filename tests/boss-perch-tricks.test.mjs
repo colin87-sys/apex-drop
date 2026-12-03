@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApexGame } from '../src/sim/game.js';
-import { BOSS_OPTS, PERCH_TRICKS } from '../src/sim/boss.js';
+import { BOSS_OPTS, PERCH_TRICKS, bossDrift, bossDriftU } from '../src/sim/boss.js';
 
 // every jump with a LEGEND perch deck: the lift station roof, the cow, the torii deck, the
 // iceberg, the ore cars, the vinyl, Big Frost's board and the pterosaur's back (ERUPTION has none)
@@ -35,6 +35,10 @@ function ride(vehicle, n, mode) {
     } else if (ba && ba.popped && g.mode === 'air' && g.airT < 0.5) {
       if (mode === 'spin') inp = { steer: 1 };
       if (mode === 'cork') inp = { steer: 0.8, pitch: -0.8 };
+    } else if (ba && ba.tier && !ba.perched && g.mode === 'air' && bossDrift(n, ba.tier)) {
+      // TWISTER's cow drifts across the line: move onto it (not by steering, which would start
+      // a spin here with air tricks v2 on, and these rides count the tricks after the pop)
+      g.u += Math.max(-0.2, Math.min(0.2, bossDriftU(bossDrift(n, ba.tier), g.time, g.seed) - g.u));
     }
     g.step(1 / 60, inp);
     if (g.manualing && g.deckRiding) out.manualTicks++;
@@ -120,6 +124,9 @@ function popSpin(vehicle, n) {
       inp = { jumpPressed: true };
       popped = true;
     } else if (ba && ba.popped && g.mode === 'air') inp = { steer: 1 };
+    else if (ba && ba.tier && !ba.perched && g.mode === 'air' && bossDrift(n, ba.tier)) {
+      g.u += Math.max(-0.2, Math.min(0.2, bossDriftU(bossDrift(n, ba.tier), g.time, g.seed) - g.u)); // onto TWISTER's cow
+    }
     g.step(1 / 60, inp);
     for (const e of g.consumeEvents()) if (e.type === 'trickUnit') units++;
   }

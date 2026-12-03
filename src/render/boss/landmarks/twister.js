@@ -1,15 +1,17 @@
 // Boss landmark: twister (called with `this` = the BossScenery, like a method)
 // TWISTER (jump 2, lap 1; plans/boss-jumps/overhaul/three-jumps): a twister stands on the line over
 // the canyon, from the canyon floor to above the screen, with a farm's worth of wreckage circling
-// in it. The piece for your tier swings onto the line as you arrive and you land on it: ROOKIE the
-// barn roof, PRO the school bus, LEGEND the cow (who moos, bucks and kicks you out through the
-// top). The other pieces stay out at 18 m or more from the funnel's axis, and wherever they cross
-// the line they are well above or below every tier's flight.
+// in it. Three pieces float at the tiers' heights and drift slowly across the line and back
+// (sim/boss.js TWISTER_DRIFT): the barn roof at ROOKIE's, the school bus at PRO's, the cow at
+// LEGEND's. Nothing swings in to meet you: if yours is under you when you come down, you ride it;
+// steer into its side and you BONK off it; otherwise you fly past. The rest of the wreckage stays
+// out at 18 m or more from the funnel's axis, well above or below every tier's flight where it
+// crosses the line.
 import * as THREE from 'three';
-import { bossTierPerchDeck } from '../../../sim/boss.js';
+import { TWISTER_DRIFT, bossDriftAt, bossTierPerchDeck } from '../../../sim/boss.js';
 import { RIM, abyss, rock, rockTower, yawAt, BOX } from '../rim.js';
 import { dress as canyonDress } from './canyon-gap.js';
-import { deckPose, framer, loadPieces, riderOn, sm, streakTexture, thinAheadMaterial, zoneMasts } from '../kit3.js';
+import { framer, loadPieces, riderOn, sm, streakTexture, thinAheadMaterial, zoneMasts } from '../kit3.js';
 
 /** The funnel: its axis `x` m past the lip on the line, radius `rFlight` at flight height. */
 export const TWISTER = { x: 60, rFlight: 26, rFloor: 10, rTop: 66, top: 135, rings: 16 };
@@ -25,9 +27,6 @@ export const TWISTER_PIECES = { ROOKIE: 'barnroof', PRO: 'bus', LEGEND: 'cow' };
  * -10 m: clear of every tier's flight (11 to 31 m here) and its camera.
  */
 export const TWISTER_ORBITS = [
-  { name: 'cow', R: 30, h: 48, dh: 8, w: 0.42, ph: 0.4, k: 1, tum: [0.15, 0.2, 0.1] },
-  { name: 'bus', R: 31, h: 54, dh: 4, w: 0.5, ph: 2.6, k: 1, tum: [0.1, 0.35, 0.2] },
-  { name: 'barnroof', R: 20, h: -16, dh: -6, w: 0.55, ph: 4.4, k: 1, tum: [0.25, 0.3, 0.15] },
   { name: 'windmill', R: 30, h: -52, dh: -8, w: 0.33, ph: 1.2, k: 1.3, tum: [0.2, 0.1, 0.25] },
   { name: 'tractor', R: 19, h: -30, dh: -6, w: 0.6, ph: 3.3, k: 2, tum: [0.5, 0.4, 0.3] },
   { name: 'outhouse', R: 21, h: 62, dh: 6, w: 0.48, ph: 5.2, k: 2, tum: [0.4, 0.6, 0.2] },
@@ -111,26 +110,38 @@ export default function twister(g, b, L) {
   const decks = {};
   for (const tier of ['ROOKIE', 'PRO', 'LEGEND']) decks[tier] = bossTierPerchDeck(b, t, tier);
   g.userData.twister = { x: T.x, decks, orbits: TWISTER_ORBITS };
-  const pieces = TWISTER_ORBITS.map((o) => {
+  const makeHolder = (name, k = 1) => {
     const holder = new THREE.Group();
     holder.userData.dynamic = true;
     holder.userData.heroMesh = true;
     // stand-in until the GLB loads: a block the piece's size and colour
-    const size = { cow: [10, 9, 16], bus: [4.6, 5, 20], barnroof: [18, 3, 16] }[o.name] || [2, 2, 2];
-    const col = { cow: 0xf4f1ea, bus: 0xffb81c, barnroof: 0xb8302a }[o.name] || 0x8a6a44;
+    const size = { cow: [10, 9, 16], bus: [4.6, 5, 20], barnroof: [18, 3, 16] }[name] || [2, 2, 2];
+    const col = { cow: 0xf4f1ea, bus: 0xffb81c, barnroof: 0xb8302a }[name] || 0x8a6a44;
     const sb = new THREE.Mesh(BOX, new THREE.MeshStandardMaterial({ color: col, roughness: 0.8 }));
     sb.scale.set(size[0], size[1], size[2]);
     sb.position.y = -size[1] / 2;
     holder.add(sb);
-    holder.scale.setScalar(o.k);
+    holder.scale.setScalar(k);
     g.add(holder);
-    return { o, holder, stand: sb, nodes: {}, main: Object.values(TWISTER_PIECES).includes(o.name) };
-  });
-  const names = [...new Set(TWISTER_ORBITS.map((o) => o.name))];
+    return { holder, stand: sb, nodes: {} };
+  };
+  const pieces = TWISTER_ORBITS.map((o) => ({ o, ...makeHolder(o.name, o.k), main: false }));
+  // the three you can ride, one at each tier's height
+  const heroes = Object.entries(TWISTER_DRIFT).map(([tier, dr]) => ({ tier, dr, o: { name: dr.piece }, ...makeHolder(dr.piece), main: true, uo: 0 }));
+  // a glowing ring in the tier's colour under each, so you can pick yours out in the dust
+  for (const pc of heroes) {
+    const mat = new THREE.MeshBasicMaterial({ color: this.zoneMats[pc.tier].color, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(pc.dr.half + 0.8, pc.dr.half + 2.2, 40), mat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = -pc.dr.body - 0.6;
+    pc.holder.add(ring);
+    pc.glow = ring;
+  }
+  const names = [...new Set([...TWISTER_ORBITS.map((o) => o.name), ...heroes.map((h) => h.o.name)])];
   loadPieces('twister', names).then((src) => {
     if (!src || !g.parent) return;
     const used = new Set();
-    for (const pc of pieces) {
+    for (const pc of [...heroes, ...pieces]) {
       const base = src[pc.o.name];
       if (!base) continue;
       const m = used.has(pc.o.name) ? base.clone(true) : base;
@@ -147,6 +158,7 @@ export default function twister(g, b, L) {
 
   // ---------- per frame: spin the funnel, fly the wreckage, swing your piece onto the line ----------
   const e = new THREE.Euler();
+  const eh = new THREE.Euler(0, 0, 0, 'YXZ');
   const q = new THREE.Quaternion();
   const pos = new THREE.Vector3();
   const rp = new THREE.Vector3();
@@ -173,23 +185,42 @@ export default function twister(g, b, L) {
       pos.copy(P(T.x - R * Math.cos(th), R * Math.sin(th), lipTop + o.h + o.dh * Math.cos(2 * th)));
       e.set(clock * o.tum[0] + o.ph, clock * o.tum[1] + th, clock * o.tum[2]);
       q.setFromEuler(e);
-      let k = 0;
-      let d = null;
-      if (pc.main && r.tier && TWISTER_PIECES[r.tier] === o.name && decks[r.tier] && !u.used?.[o.name]) {
-        d = decks[r.tier];
-        // in from take-off to 18 m before the near edge, held through the deck, out after it
-        k = sm(d.x0 - 76, d.x0 - 18, r.x) * (1 - sm(d.x1 + 8, d.x1 + 50, r.x));
-      }
-      if (k > 0) {
-        const pose = deckPose(t, b, d);
-        const ee = k * k * (3 - 2 * k);
-        pos.lerp(pose.p, ee);
-        q.slerp(pose.q, ee);
-        pc.holder.scale.setScalar(1);
-      } else pc.holder.scale.setScalar(o.k);
       pc.holder.position.copy(pos);
       pc.holder.quaternion.copy(q);
-      animatePiece(pc, clock, k, r, d);
+      animatePiece(pc, clock, 0, r, null);
+    }
+    // the riders' pieces: afloat at their tier's height, drifting across the line and toward you
+    // on the game clock (the sim's own bossDriftAt, from this run's seed); the one you land on
+    // stays where you landed on it while you ride, then eases back into its drift
+    const time = game.time || 0;
+    for (const pc of heroes) {
+      const d = decks[pc.tier];
+      if (!d) continue;
+      const mine = r.tier === pc.tier && r.ba;
+      const riding = !!(mine && r.ba.perched && !r.ba.perchDone && r.ba.perchDeck);
+      const at = bossDriftAt(pc.dr, time, game.seed);
+      let x = (d.x0 + d.x1) / 2 + at.dx;
+      let uo = at.u;
+      if (riding) {
+        pc.hold = { x: (r.ba.perchDeck.x0 + r.ba.perchDeck.x1) / 2, u: (game.u || 0) - (r.ba.perchOff || 0) };
+        pc.blend = 1;
+      } else if (pc.blend > 0) pc.blend = Math.max(0, pc.blend - dt);
+      if (pc.blend > 0 && pc.hold) {
+        const k = pc.blend * pc.blend * (3 - 2 * pc.blend);
+        x += (pc.hold.x - x) * k;
+        uo += (pc.hold.u - uo) * k;
+      }
+      pc.k = (pc.k || 0) + ((riding ? 1 : 0) - (pc.k || 0)) * Math.min(1, dt * 8);
+      const ym = (d.y0 + d.y1) / 2;
+      // a slow bob and wobble while it floats, still while you ride it
+      const free = 1 - pc.k;
+      const bob = Math.sin(time * 0.9 + pc.dr.ph) * 0.5 * free;
+      pc.holder.position.copy(P(x, uo, ym + bob));
+      const pitch = Math.atan2(d.y1 - d.y0, d.x1 - d.x0);
+      eh.set(pitch + 0.04 * Math.sin(time * 0.7 + pc.dr.ph) * free, yawAt(t, b.lipS + x) + 0.04 * Math.sin(time * 0.31 + pc.dr.ph) * free, 0.06 * Math.sin(time * 0.53 + pc.dr.ph) * free, 'YXZ');
+      pc.holder.quaternion.setFromEuler(eh);
+      if (pc.glow) pc.glow.material.opacity = (0.35 + 0.2 * Math.sin(time * 3 + pc.dr.ph)) * free;
+      animatePiece(pc, clock, pc.k, r, mine ? r.ba.perchDeck || d : null);
     }
   };
 }
