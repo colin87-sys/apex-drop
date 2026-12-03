@@ -1,5 +1,7 @@
 // APEX DROP — Zero-Asset Procedural Web Audio Synth & Adaptive High-Octane Music Engine
 
+import { rushOf, rushWind } from '../render/rush.js';
+
 export class SynthAudio {
   constructor() {
     this.ctx = null;
@@ -177,6 +179,13 @@ export class SynthAudio {
             flareAmt * 680 +
             (proxActive ? 220 + proxHeat * 65 : 0);
           targetQ = 1.05 - diveAmt * 0.25 + flareAmt * 0.55 + (proxActive ? 0.35 : 0);
+          // flight: loudness and pitch read RUSH, not the forward pace (FEEL 4.2 A)
+          const rush = rushOf(game);
+          if (rush !== null) {
+            const w = rushWind(rush);
+            targetGain = Math.min(0.36, w.gain + diveAmt * 0.04 + (proxActive ? 0.04 : 0));
+            surfaceFreq = w.hz - diveAmt * 300 + flareAmt * 400;
+          }
         } else {
           const isDirt = game.getBiomeInfo().biome.surface === 'dirt';
           const v2 = game.handling === 2;
@@ -206,6 +215,15 @@ export class SynthAudio {
             else if (game.vehicle === 'board') surfaceFreq -= 260;
           }
           targetQ = manualing ? (isBike ? 1.85 : 2.65) : v2 && game.vehicle === 'ski' && game.mode === 'ground' ? 1.9 : 1.2;
+          // flight float (your own gear in the air): the wind reads RUSH too
+          if (game.fl && rushOf(game) !== null) {
+            const w = rushWind(rushOf(game));
+            targetGain = w.gain;
+            surfaceFreq = w.hz;
+            // (inside the stream the wind roars)
+            const sk = game.fl.streamK || 0;
+            if (sk > 0) { targetGain *= 1 + 5 * sk; surfaceFreq *= 1 - 1.5 * sk; }
+          }
 
           // v2 MTB freewheel ratchet: soft ticks that speed up with speed while rolling
           if (v2 && isBike && game.mode === 'ground' && !game.boosting) {
@@ -559,6 +577,17 @@ export class SynthAudio {
     if (perfect) this._tone(520, 980, 0.2, 'sine', 0.25, 0.04);
   }
 
+  /** A balloon pop (FEEL 5.2): a sharp crack and a rubber snap, each pop in a row a note higher;
+   * `quiet` for a rival's, further off. */
+  playBalloonPop(run = 1, quiet = false) {
+    const v = quiet ? 0.35 : 1;
+    const step = Math.pow(2, (Math.min(6, Math.max(1, run)) - 1) * 2 / 12); // a whole tone up each time
+    this._noise(0.05, 5200, 2400, 'highpass', 0.7, 0.5 * v);
+    this._noise(0.09, 1800 * step, 700 * step, 'bandpass', 2.5, 0.3 * v, 0.005);
+    this._tone(620 * step, 180 * step, 0.11, 'square', 0.12 * v, 0.008);
+    if (!quiet) this._tone(980 * step, 1320 * step, 0.12, 'sine', 0.14, 0.03);
+  }
+
   playLand(clean = true, stomped = false) {
     if (stomped) {
       this._tone(130, 38, 0.26, 'sawtooth', 0.45);
@@ -674,6 +703,18 @@ export class SynthAudio {
     chord.forEach((f, i) => this._brassNote(f, 0.9 + rank * 0.25, 0.12, i * 0.05));
   }
 
+  /** A flight hit (impact plan 1): a heavy body thud and a crack of rock or wood. */
+  playFlightHit() {
+    this._tone(95, 32, 0.32, 'sawtooth', 0.5);
+    this._noise(0.16, 2600, 500, 'lowpass', 1.2, 0.45, 0);
+    this._tone(220, 60, 0.2, 'square', 0.22, 0.02);
+  }
+
+  /** Grinding along a wall: a short rasp, played every few hundredths of a second while in contact. */
+  playGrind() {
+    this._noise(0.07, 3400, 1600, 'bandpass', 3, 0.16, 0);
+  }
+
   playWipeout() {
     this._tone(210, 45, 0.38, 'sawtooth', 0.42);
     this._tone(150, 38, 0.42, 'square', 0.26, 0.05);
@@ -682,6 +723,14 @@ export class SynthAudio {
   playBank() {
     this._tone(523, 659, 0.12, 'triangle', 0.22);
     this._tone(784, 1046, 0.2, 'sine', 0.24, 0.07);
+  }
+
+  /** A fly-by: air tearing past something close (a spire, an arch, a drift's crest), a doppler
+   * whoosh falling in pitch; `k` 0..1 is how close (louder, brighter). */
+  playFlyby(k = 0.5) {
+    const c = Math.max(0, Math.min(1, k));
+    this._noise(0.32, 3200 + 1800 * c, 420, 'bandpass', 1.6, 0.16 + 0.22 * c, 0);
+    this._noise(0.18, 900, 260, 'lowpass', 1.0, 0.1 + 0.12 * c, 0.03);
   }
 
   // Doppler air-whoosh + crisp bright uplifting synth ping!

@@ -1,5 +1,6 @@
 // APEX DROP — AAA Broadcast Sports HUD (Riders Republic + SSX Tricky Hybrid), 3-Feature Radar, Vehicle Dock & Overlays
 
+import { rushOf, rushVignette } from '../render/rush.js';
 import { PHYSICS, TRACK, VEHICLE_ORDER, VEHICLES } from '../sim/constants.js';
 
 const VEHICLE_ICONS = {
@@ -1354,8 +1355,9 @@ export class ApexHud {
       }
       return;
     }
-    const min = 0.85;
-    const max = 1.27;
+    // (the flight's landing gauge, FEEL 6.2, brings its own scale: the landing meter, 0 to 1)
+    const min = boss.min ?? 0.85;
+    const max = boss.max ?? 1.27;
     const pct = (r) => Math.max(0, Math.min(100, ((r - min) / (max - min)) * 100));
     if (this._bossBandN !== boss.n) {
       this._bossBandN = boss.n;
@@ -1371,7 +1373,7 @@ export class ApexHud {
     }
     el.bandMark.style.left = `${pct(boss.ratio)}%`;
     el.band.dataset.state = boss.tier ? boss.tier.toLowerCase() : 'slow';
-    el.bandState.textContent = !boss.tier ? 'PUSH' : boss.needsPop ? `${boss.tier} · POP!` : boss.tier;
+    el.bandState.textContent = boss.latched ? `${boss.tier} LINE` : !boss.tier ? 'PUSH' : boss.needsPop ? `${boss.tier} · POP!` : boss.tier;
   }
 
   showBiomeBanner(name, optimalId, customSub = null) {
@@ -1593,6 +1595,17 @@ export class ApexHud {
       this._lastRadarFork = null;
     }
 
+    // (in the flight the race is the headline: the points pill and score sit smaller and quieter,
+    // flight feel plan step 5)
+    const inFlight = Boolean(game.fl && game.fl.phase === 'wing');
+    if (inFlight !== this._ptsSmall) {
+      this._ptsSmall = inFlight;
+      for (const el of [this.el.combo, this.el.score]) {
+        if (!el) continue;
+        el.style.scale = inFlight ? '0.7' : '';
+        el.style.opacity = inFlight ? '0.75' : '';
+      }
+    }
     // Live SSX Combo Pill + Manual / Butter / Wheelie Highlight
     const isManualing = Boolean(game.manualing);
     if (game.comboPts > 0 || isManualing) {
@@ -1763,7 +1776,7 @@ export class ApexHud {
     // Speed-check gauge on the windup before a big jump: where the speed sits against the band
     // the kicker is designed for (in the band = the speed-solved lip lands you on the sweet spot)
     const check = game.mode === 'ground' && game.course.speedCheckAt ? game.course.speedCheckAt(game.s) : null;
-    const boss = game.bossGauge;
+    const boss = game.bossGauge || game.flightGauge;
     if (this.el.band) this._updateBossBand(boss);
     if (this.el.band && !boss) {
       this.el.band.classList.toggle('hidden', !check);
@@ -1783,7 +1796,9 @@ export class ApexHud {
 
     // High-speed kinetic radial vignette
     const fastK = Math.max(0, Math.min(1, (game.speed - 45) / 38)) + (isApexOn ? 0.35 : 0);
-    this.el.speedVignette.style.opacity = String(Math.min(0.85, fastK * 0.65));
+    // (flight: the vignette reads RUSH, never the forward pace, FEEL 4.2 A)
+    const rush = rushOf(game);
+    this.el.speedVignette.style.opacity = String(rush !== null ? rushVignette(rush) + (isApexOn ? 0.1 : 0) : Math.min(0.85, fastK * 0.65));
     this.el.speedVignette.classList.toggle('apex', isApexOn);
   }
 }

@@ -29,7 +29,7 @@ import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
-import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
+import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, FLIGHT_SPIRE, FLIGHT_STREAM, FLIGHT_RACE, FLIGHT_CLOSE, FLIGHT_BANK, FLIGHT_GRIND, FLIGHT_LINE, FLIGHT_BALLOON, FLIGHT_WINDOW, FLIGHT_OVERHANG, FLIGHT_CAVE, FLIGHT_FEVER, flightCave, balloonU, streamDu, windowFunnel, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset, stepRush, FLIGHT_LANDING, landingTier, tierLine, tierTouch, FLIGHT_DRIFT, flightDrift } from './flight.js';
 import { BIOME_DESIGN, LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
@@ -157,6 +157,7 @@ export class ApexGame {
     // LEGEND speed bonus and the last result (for the HUD and tests)
     this.bossAir = null;
     this.bossGauge = null;
+    this.flightGauge = null; // the landing gauge, from the pull-out to the bullseye (FEEL 6.2)
     this.bossBoostT = 0;
     this.bossBoostCruise = 0;
     this.lastBoss = null;
@@ -231,6 +232,9 @@ export class ApexGame {
     this._downFlickT = -10;
     this._pumpWindowT = 0;
     this.wingBank = 0;
+    this.wingRoll = 0;
+    if (this.lineStack === undefined) this.lineStack = 0; // the shard line's speed stack (FLIGHT_LINE): 1 in the game, off in the tuned pilots' tests
+    if (this.wingFeel === undefined) this.wingFeel = 0; // flight steering: 0 the classic slide, 1 banked (FLIGHT_BANK, a prototype; kept across runs)
     this.wingGamma = 0;
     this.wingStalling = false;
     this._wingVyOut = 0;
@@ -1385,6 +1389,8 @@ export class ApexGame {
       winB: r.s0 + FLIGHT_DESIGN.floatPace * (FLIGHT_DESIGN.floatRise + FLIGHT_DESIGN.deployWindow[1]),
       autoS: r.s0 + F.autoD,
       slipS: b0 + F.sSlip, pullS: b0 + F.sPull, joinS: b0 + F.sJoin, outS: b0 + F.sOut,
+      // the landing (FEEL 6.2): the meter, the zone latched at the bullseye's plane, its touchdown
+      landM: 0, tier: null, bullS: b0 + (flightSchedule(r.flight.lap).find((p) => p.kind === 'bull')?.x ?? F.sOut), landS: r.s1,
       phase: this.vehicle === 'wing' ? 'wing' : 'float',
       off: (this.h - line.h) / sec,
       lo: (this.h - line.h) / sec,
@@ -1413,20 +1419,295 @@ export class ApexGame {
     this.emit('flightStart', { vehicle: this.vehicle, perfect: !!perfectPop });
   }
 
+  /** A scrape (wall or ground): momentum down, can go under the pace; boost and flow lost. */
+  /** A speed kick through the surge (FLIGHT_STREAM): `k` on top, in over a beat, fading out. */
+  _flKick(fl, k) {
+    if (!(k > 0)) return;
+    if (fl.kickT > 0 && (fl.kickK || 0) >= k) return;
+    fl.kickT = 0.4;
+    fl.kickK = k;
+  }
+
+  _flightScrape(fl) {
+    fl.scrapes = (fl.scrapes || 0) + 1;
+    fl.lineRun = 0; // (knocked off the line: its stack is gone)
+    if (fl.cc && fl.cc.n > 0) {
+      this.emit('closeCallLost', { n: fl.cc.n });
+      fl.cc.n = 0;
+    }
+    this.boost = Math.max(0, this.boost - FLIGHT_PAY.scrapeBoost);
+    stepFlow(fl.flow, 'scrape');
+    fl.mom = Math.max(FLIGHT_MOM.min, (fl.mom || 0) - FLIGHT_MOM.scrape);
+    fl.landM = (fl.landM || 0) - FLIGHT_LANDING.scrape;
+  }
+
+  /** A momentum pay: speed over the pace (capped) and the landing meter (FEEL 6.2: uncapped, no decay). */
+  _flMomPay(fl, x) {
+    fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + x);
+    fl.landM = (fl.landM || 0) + x;
+  }
+
+  /** A hit (into an obstacle): momentum gone, the suit stalls and tumbles; carried through. */
+  _flightHit(fl, kind) {
+    fl.lineRun = 0;
+    if (fl.hitT != null && fl.hitT < FLIGHT_HIT.grace) {
+      this._flightScrape(fl); // (one mistake must not snowball)
+      this.emit('flightScrape', { side: 0, kind });
+      return;
+    }
+    fl.hits = (fl.hits || 0) + 1;
+    if (fl.cc && fl.cc.n > 0) {
+      this.emit('closeCallLost', { n: fl.cc.n });
+      fl.cc.n = 0;
+    }
+    fl.hitT = 0;
+    fl.mom = Math.min(0, fl.mom || 0);
+    fl.landM = (fl.landM || 0) - FLIGHT_LANDING.hit;
+    this.boost = Math.max(0, this.boost - FLIGHT_HIT.boost);
+    stepFlow(fl.flow, 'scrape');
+    this.emit('flightHit', { kind });
+  }
+
+  /**
+   * Lap 3's rock (VARIETY.md section 4): the OVERHANG, a shelf over half the lane high over the line
+   * (diving under it pays momentum each second; climbing into its lip is a hit, into its underside a
+   * scrape; the line and the open half pass clean), and the
+   * cave's roof (its mouth is a hit, its roof scrapes).
+   */
+  _flightRock(fl, local, ds, lineN, dt) {
+    const prev = local - ds;
+    const cor = flightCorridor(local, fl.lap, this._flCor3 || (this._flCor3 = { uc: 0, w: 0 }));
+    // the cave's roof
+    const cave = flightCave(fl.lap);
+    if (cave && local >= cave.x0 && local <= cave.x1) {
+      const roof = FLIGHT_CAVE.roof - 0.5;
+      if (fl.off > roof) {
+        if (prev < cave.x0) {
+          this._flightHit(fl, 'cave');
+          this.emit('flightMiss', { kind: 'cave' });
+        } else if (fl.scrapeCd <= 0) {
+          fl.scrapeCd = 0.4;
+          this._flightScrape(fl);
+          this.emit('flightScrape', { side: 0, roof: true });
+        }
+        fl.off = roof;
+        fl.offV = Math.min(0, fl.offV);
+      }
+    }
+    // the overhang
+    const p = fl.oh === undefined ? (fl.oh = fl.pk.find((q) => q.kind === 'overhang') || null) : fl.oh;
+    if (!p || local < p.x || local > p.x + p.len) { fl.ohState = null; return; }
+    const O = FLIGHT_OVERHANG;
+    const edge = O.edge - CANYON.wallClear; // (the suit's edge at the lip)
+    const inSide = p.side * (this.u - cor.uc) > edge;
+    // (its underside rides O.over above the line: only a climb reaches it; over its top is clear)
+    const into = fl.off > O.over - 0.5 && fl.off < O.over + O.thick;
+    const low = fl.off <= O.low;
+    if (prev < p.x) {
+      // its front: the lip is rock
+      if (inSide && into) {
+        this._flightHit(fl, 'overhang');
+        this.emit('flightMiss', { kind: 'overhang' });
+        fl.off = O.over - 0.5;
+        fl.offV = Math.min(0, fl.offV);
+      }
+      fl.ohState = inSide && low ? 'under' : 'open';
+      if (fl.ohState === 'under') this.emit('streamEnter', { shelf: true });
+      fl.ohT = 0;
+      fl.ohPaid = 0;
+      return;
+    }
+    if (inSide && into) {
+      // climbing into its underside
+      fl.off = O.over - 0.5;
+      fl.offV = Math.min(0, fl.offV);
+      if (fl.scrapeCd <= 0) {
+        fl.scrapeCd = 0.4;
+        this._flightScrape(fl);
+        this.emit('flightScrape', { side: p.side, shelf: true });
+      }
+    }
+    const was = fl.ohState;
+    fl.ohState = inSide && low ? 'under' : 'open';
+    if (fl.ohState === 'under' && was !== 'under') this.emit('streamEnter', { shelf: true });
+    if (fl.ohState === 'under') {
+      fl.ohT += dt;
+      const n = Math.floor(fl.ohT / O.every);
+      if (n > fl.ohPaid) {
+        fl.ohPaid = n;
+        this._flMomPay(fl, O.mom);
+        this._addComboPoints(O.pts, n > 1 ? `UNDER THE SHELF x${n}` : 'UNDER THE SHELF', 0, 'sky');
+        this._addBoost(O.boost);
+        this._closeCall(fl, 'UNDER THE SHELF');
+        this.emit('overhangPulse', { n });
+      }
+    }
+  }
+
+  /**
+   * The drifts (FLIGHT_DRIFT): snow ridges on the floor under the deep skim. The suit (its half
+   * height `clear`) flying into one is a ground scrape, every 0.4 s while it grinds, and it rides
+   * up over the crest.
+   */
+  _flightDrift(fl, local, lineN) {
+    const cor = flightCorridor(local, fl.lap, this._flCorD || (this._flCorD = { uc: 0, w: 0 }));
+    const dr = flightDrift(local, fl.lap, this.u - cor.uc);
+    // (skimming over a crest within 2 m: a fly-by, once per drift)
+    if ((fl.driftH || 0) > 0.8 && dr < fl.driftH && !fl.driftFly) { // (just past its crest)
+      const over = lineN + fl.off - fl.driftH - FLIGHT_DRIFT.clear;
+      if (over >= 0 && over < 2) this.emit('flyby', { kind: 'drift', k: 1 - over / 2 });
+      fl.driftFly = true;
+    }
+    if (dr <= 0) fl.driftFly = false;
+    fl.driftH = dr;
+    if (dr <= 0) return;
+    const floor = dr + FLIGHT_DRIFT.clear - lineN;
+    if (fl.off >= floor) return;
+    fl.off = floor;
+    if (fl.offV < 0) fl.offV = 0;
+    if (fl.scrapeCd <= 0) {
+      fl.scrapeCd = 0.4;
+      fl.scrapes = (fl.scrapes || 0) + 1;
+      this._flightScrape(fl);
+      this.emit('flightScrape', { side: 0, ground: true, s: this.s });
+    }
+  }
+
+  /** SWOOP fever (lap 3): a perfect swoop is low at its bottom marker and through its ring. */
+  _flightSwoop(fl, p, took) {
+    const sw = (fl.sw ||= { cyc: -1, low: false, run: 0 });
+    if (p.cyc !== sw.cyc) return;
+    sw.cyc = -1;
+    if (took && sw.low) {
+      sw.run++;
+      this.emit('perfectSwoop', { run: sw.run });
+      this._addComboPoints(150 * sw.run, sw.run > 1 ? `PERFECT SWOOP x${sw.run}` : 'PERFECT SWOOP', 0, 'sky');
+      if (sw.run >= FLIGHT_FEVER.run && !(fl.fever > 0)) {
+        fl.fever = FLIGHT_FEVER.t;
+        this._flMomPay(fl, FLIGHT_FEVER.mom);
+        this._addComboPoints(FLIGHT_FEVER.pts, 'FEVER!', 1, 'sky');
+        this._addBoost(FLIGHT_FEVER.boost);
+        this.emit('feverStart', { t: fl.fever });
+      }
+    } else sw.run = 0;
+  }
+
+  /** The close-call chain: one more (a kiss, a fly-under, an arch, a second of skim). */
+  _closeCall(fl, what) {
+    const c = (fl.cc ||= { n: 0, t: 0 });
+    c.n++;
+    c.t = 0;
+    this.emit('closeCall', { n: c.n, what });
+  }
+
+  /** Bank the close-call chain after FLIGHT_CLOSE.bank s with nothing new. */
+  _stepCloseCalls(fl, dt) {
+    const c = fl.cc;
+    if (!c || c.n <= 0) return;
+    c.t += dt;
+    if (c.t >= FLIGHT_CLOSE.bank) {
+      const pts = FLIGHT_CLOSE.pts * c.n * c.n;
+      this._addComboPoints(pts, `CLOSE CALLS x${c.n}`, 1, 'sky');
+      this.emit('closeCallBank', { n: c.n, pts });
+      fl.ccBanked = (fl.ccBanked || 0) + c.n;
+      c.n = 0;
+    }
+  }
+
+  /** RACE: the nearest bot in the flight drops in ahead of you on the low line. */
+  _flightRaceStart(fl) {
+    let best = null;
+    for (const r of this.rivals || []) {
+      if (r.isHuman || !r.fl) continue;
+      if (!best || Math.abs(r.s - this.s) < Math.abs(best.s - this.s)) best = r;
+    }
+    fl.race = { r: best, draftT: 0, passed: false };
+    if (!best) return;
+    best.s = this.s + FLIGHT_RACE.lead;
+    best.fl.lastS = best.s;
+    best.fl.race = true;
+    best.fl.slot = FLIGHT_RACE.slot;
+    best.fl.u = 0;
+    best.u = this.u + 2;
+    // (never dropped in on a spire's line: beside it, on the centre's side)
+    const local = best.s - fl.b0;
+    const sq = fl.pk.find((q) => q.kind === 'spire' && q.x - local > -2 && q.x - local < this.speed * 1.6);
+    if (sq && Math.abs(best.u - sq.u) < sq.r + CANYON.wallClear + 2.5) best.u = sq.u - sq.sd * (sq.r + CANYON.wallClear + 2.5);
+    best.speed = this.speed * FLIGHT_RACE.pace;
+    this.emit('raceStart', { id: best.id, name: best.name });
+  }
+
+  /** RACE: draft behind the rival (momentum), pass it (OVERTAKE). */
+  _stepFlightRace(fl, dt) {
+    const R = fl.race;
+    if (!R || !R.r || R.passed) return;
+    const r = R.r;
+    if (!r.fl) return;
+    const ds = r.s - this.s;
+    const du = Math.abs(r.u - this.u);
+    const dh = Math.abs(r.h - this.h);
+    if (ds >= FLIGHT_RACE.draft[0] && ds <= FLIGHT_RACE.draft[1] && du <= FLIGHT_RACE.du && dh <= FLIGHT_RACE.dh) {
+      if (R.draftT === 0) this.emit('draft', { id: r.id });
+      R.draftT += dt;
+      fl.drafting = true;
+      this._flMomPay(fl, FLIGHT_RACE.draftMom * dt);
+    } else {
+      fl.drafting = false;
+    }
+    if (ds < 0) {
+      R.passed = true;
+      fl.drafting = false;
+      r.fl.race = false;
+      const pay = FLIGHT_RACE.overtake;
+      this._flMomPay(fl, pay.mom);
+      this._addComboPoints(pay.pts, `OVERTAKE ${r.name || ''}`.trim(), 1, 'sky');
+      this._addBoost(pay.boost);
+      this.emit('overtake', { id: r.id, flight: true });
+    }
+  }
+
   /** Forward speed in the flight: eases to the authored pace (x5% boost in the slipstream). */
   _flightSpeed(dt) {
     const fl = this.fl;
     // the shared speed clamps (PHYSICS.maxSpeed) must never pull a flight rider below the pace:
     // undo any pull-down since last tick before easing on
     if (fl.speed !== undefined && this.speed < fl.speed) this.speed = fl.speed;
-    let target = flightPace(this.s - fl.b0, fl.lap) * (1 + (fl.mom || 0));
+    if (fl.phase === 'landed') {
+      // down in your zone on your own gear: easing to the landing pace until the flight span ends
+      this.speed += (FLIGHT_LANDING.landPace - this.speed) * Math.min(1, dt * 1.2);
+      fl.speed = this.speed;
+      fl.real = this.speed;
+      return;
+    }
+    // the stream's surge: straight onto your speed going in, fading over seconds once you leave
+    const S = FLIGHT_STREAM;
+    const k0 = fl.streamK || 0;
+    // (a half ring's kick rides the same surge: in over a beat, fading the same way)
+    if (fl.kickT > 0) fl.kickT -= dt;
+    // (and low under lap 3's shelf is a speed tunnel: the same surge, flight feel plan step 4)
+    const up = fl.inStream ? S.surge : fl.ohState === 'under' ? S.shelf : fl.kickT > 0 ? (fl.kickK || S.archKick) : 0;
+    fl.streamK = up > k0 ? k0 + (up - k0) * Math.min(1, dt * S.surgeIn) : Math.max(up, k0 - (S.surge / S.surgeOut) * dt);
+    if (fl.streamK > k0) { this.speed *= (1 + fl.streamK) / (1 + k0); if (fl.realE !== undefined) fl.realE *= (1 + fl.streamK) / (1 + k0); }
+    // (the line's stack is the race down the canyon: it lets go in the slipstream, before the zones)
+    fl.lineK = this.lineStack ? Math.min(FLIGHT_LINE.max, (fl.lineRun || 0) * FLIGHT_LINE.per) : 0;
+    let target = flightPace(this.s - fl.b0, fl.lap) * (1 + (fl.mom || 0)) * (1 + fl.streamK) * (1 + fl.lineK) * hitFactor(fl.hitT);
     if (this.boosting && this.s >= fl.slipS) target *= 1.05;
     const rate = this.s < fl.autoS ? FLIGHT_SIM.floatRate : FLIGHT_SIM.wingRate;
-    this.speed += (target - this.speed) * Math.min(1, dt * rate);
-    // real speed along the path never passes the cap
     const g = this.terrain.baseYSlope(this.s) + (this._flLine ? this._flLine.slope : 0);
-    const maxDs = FLIGHT_SIM.maxReal / Math.sqrt(1 + g * g);
-    if (this.speed > maxDs) this.speed = maxDs;
+    const sec = Math.sqrt(1 + g * g);
+    if (this.s < fl.pullS || this.s >= fl.slipS) this.speed += (target - this.speed) * Math.min(1, dt * rate);
+    else {
+      // (through the pull-out, eased in real speed, not forward pace: as the path flattens the
+      // pace rises to hold the real speed, and easing the pace would sag it)
+      // (the eased real speed is kept from tick to tick: re-reading it from the pace each tick
+      // would drop it whenever the slope flattens under you)
+      const real = fl.realE ?? this.speed * sec;
+      fl.realE = real + (target * sec - real) * Math.min(1, dt * rate);
+      this.speed = fl.realE / sec;
+    }
+    // real speed along the path never passes the cap
+    const maxDs = FLIGHT_SIM.maxReal / sec;
+    if (this.speed > maxDs) { this.speed = maxDs; if (fl.realE !== undefined) fl.realE = FLIGHT_SIM.maxReal; }
     fl.speed = this.speed;
     fl.real = this.speed * Math.sqrt(1 + g * g); // real speed along the path (the HUD shows this)
   }
@@ -1439,7 +1720,23 @@ export class ApexGame {
       return;
     }
     const local = this.s - fl.b0;
-    const line = flightLine(local, fl.lap, this._flLine);
+    this._updateFlightGauge(fl);
+    // the zone: latched once, as the rider crosses the bullseye's plane (FEEL 6.2)
+    if (fl.tier == null && this.s >= fl.bullS) {
+      fl.tier = landingTier(fl.landM);
+      fl.landS = fl.b0 + tierTouch(fl.lap, fl.tier);
+      this.emit('flightTier', { tier: fl.tier, landM: fl.landM });
+    }
+    if (fl.phase === 'landed') {
+      this._stepFlightLanded(fl, dt, steer);
+      return;
+    }
+    if (fl.phase === 'wing' && fl.tier && fl.tier !== 'LEGEND' && this.s >= fl.landS) {
+      this._flightLand(fl);
+      this._stepFlightLanded(fl, dt, steer);
+      return;
+    }
+    const line = tierLine(local, fl.lap, fl.tier, this._flLine);
     const sec = flightSec(local, fl.lap);
     const lineN = line.h / sec;
 
@@ -1465,28 +1762,55 @@ export class ApexGame {
       // Wing: sideways steering, unchanged response, inside the canyon's walls (they bend and
       // pinch: you steer to follow them). Touching a wall scrapes: a bounce, boost and the chain lost.
       const wing = VEHICLES.wing;
-      this.vu += (steer * wing.carveSpeed - this.vu) * Math.min(1, dt * wing.carveResponse);
+      const soft = fl.hitT != null && fl.hitT < FLIGHT_HIT.tumble ? FLIGHT_HIT.soft : 1; // the tumble after a hit
+      if (this.wingFeel === 1) {
+        // BANKED (prototype, FLIGHT_BANK): the stick rolls the suit and the roll makes the turn.
+        // It builds in, carries through, and the faster you fly the wider and heavier it gets.
+        const B = FLIGHT_BANK;
+        const real = Math.max(30, fl.real || this.speed);
+        const k = Math.sqrt(B.refSpeed / real); // (1 at 100 m/s, 0.82 at 150)
+        this.wingRoll = (this.wingRoll || 0) + (steer * soft - (this.wingRoll || 0)) * Math.min(1, dt * B.rollResp);
+        const vMax = wing.carveSpeed * clamp(k, B.kMin, B.kMax);
+        this.vu += (this.wingRoll * vMax - this.vu) * Math.min(1, dt * B.latResp * clamp(k, B.kMin, B.kMax));
+      } else {
+        this.wingRoll = 0;
+        this.vu += (steer * soft * wing.carveSpeed - this.vu) * Math.min(1, dt * wing.carveResponse);
+      }
       const cor = flightCorridor(local, fl.lap, this._flCor || (this._flCor = { uc: 0, w: 0 }));
       const lim = cor.w - CANYON.wallClear;
       this.u += this.vu * dt;
       const du = this.u - cor.uc;
       fl.scrapeCd = Math.max(0, (fl.scrapeCd || 0) - dt);
       fl.wallD = lim - Math.abs(du); // metres between the suit's edge and the nearer wall
+      // (lap 3: crossing the cave's mouth outside its walls is flying into its rock: a hit)
+      const cave = fl.lap >= 2 ? flightCave(fl.lap) : null;
+      const mouth = cave && local - ds < cave.x0 && local >= cave.x0;
       if (Math.abs(du) > lim) {
         this.u = cor.uc + Math.sign(du) * lim;
         if (Math.sign(this.vu) === Math.sign(du)) this.vu *= -0.25;
-        if (fl.phase === 'wing' && fl.scrapeCd <= 0) {
+        if (mouth && fl.phase === 'wing') {
+          this._flightHit(fl, 'cave');
+          this.emit('flightMiss', { kind: 'cave' });
+        } else if (fl.phase === 'wing' && fl.scrapeCd > 0) {
+          // GRIND: still on the wall, it keeps costing you
+          fl.mom = Math.max(FLIGHT_MOM.min, (fl.mom || 0) - FLIGHT_GRIND.mom * dt);
+          this.boost = Math.max(0, this.boost - FLIGHT_GRIND.boost * dt);
+          fl.scrapeCd = 0.4;
+          fl.grindT = (fl.grindT || 0) + dt;
+          if (fl.grindT >= FLIGHT_GRIND.every) { fl.grindT = 0; this.emit('flightGrind', { side: Math.sign(du) }); }
+        } else if (fl.phase === 'wing' && fl.scrapeCd <= 0) {
           fl.scrapeCd = 0.4;
           fl.scrapes = (fl.scrapes || 0) + 1;
-          this.boost = Math.max(0, this.boost - FLIGHT_PAY.scrapeBoost);
-          stepFlow(fl.flow, 'scrape');
-          fl.mom = Math.max(0, (fl.mom || 0) - FLIGHT_MOM.scrape);
+          this._flightScrape(fl);
           this.emit('flightScrape', { side: Math.sign(du), w: cor.w });
         }
         fl.wallD = 0;
       }
       this.wingPitch += (pitch - this.wingPitch) * Math.min(1, dt * PHYSICS.wingPitchSpeed);
-      this.wingBank = this.vu / Math.max(1, wing.carveSpeed);
+      // (banked: the suit shows the roll you put in, ahead of the turn)
+      this.wingBank = this.wingFeel === 1 ? this.wingRoll : this.vu / Math.max(1, wing.carveSpeed);
+      // (a hit throws the suit about: a wobble that dies out)
+      if (fl.hitT != null && fl.hitT < FLIGHT_HIT.wobble) this.wingBank += Math.sin(fl.hitT * 32) * 0.9 * (1 - fl.hitT / FLIGHT_HIT.wobble);
       // the barrel roll grab still works (cosmetic)
       if (holdingGrab && (input.grabExplicit ?? true)) {
         if (!this.grabbing) {
@@ -1506,8 +1830,18 @@ export class ApexGame {
     // settles to 0 (the stick is for tricks); after the deploy pitch sets its target.
     const upMax = local >= fl.outS - fl.b0 ? FLIGHT_DESIGN.upBand * clamp(lineN / FLIGHT_DESIGN.slipN[1], 0, 1) : FLIGHT_DESIGN.upBand;
     // (the first half second catches whatever vertical speed the rider crossed the lip with)
-    stepOffset(fl, fl.phase === 'wing' ? pitch : 0, dt, lineN, upMax, fl.t < 0.5 ? 80 : FLIGHT_SIM.offsetVMax, fl.lo);
+    const heavy = this.wingFeel === 1 && fl.phase === 'wing' ? (this._flHeavy ||= { sink: 0, climbW: 1, climbV: 1 }) : null;
+    if (heavy) {
+      heavy.sink = Math.abs(this.wingRoll || 0) * FLIGHT_BANK.turnSink;
+      heavy.climbW = FLIGHT_BANK.climbW;
+      heavy.climbV = FLIGHT_BANK.climbV;
+      // (a hard bank bleeds a little speed: turning is not free)
+      fl.mom = Math.max(FLIGHT_MOM.min, (fl.mom || 0) - Math.abs(this.wingRoll || 0) * FLIGHT_BANK.turnBleed * dt);
+    }
+    stepOffset(fl, fl.phase === 'wing' ? pitch : 0, dt, lineN, upMax, fl.t < 0.5 ? 80 : FLIGHT_SIM.offsetVMax, fl.lo, heavy);
     fl.lo = Math.max(fl.lo, fl.off); // the entry floor only ever rises
+    if (fl.phase === 'wing' && fl.lap >= 2) this._flightRock(fl, local, ds, lineN, dt);
+    if (fl.phase === 'wing') this._flightDrift(fl, local, lineN);
     this.h = line.h + fl.off * sec;
     this.vy = line.slope * this.speed + fl.offV * sec;
     // Momentum (speed over the authored pace): dropping toward the surface gains it, climbing
@@ -1516,18 +1850,30 @@ export class ApexGame {
     if (fl.phase === 'wing') {
       const M = FLIGHT_MOM;
       let m = fl.mom || 0;
+      // (only scrapes and hits take it under zero: climbing and decay stop at the pace, and a
+      // debt under the pace climbs back on its own)
+      const m0 = m;
       if (fl.offV < 0) m += M.dive * -fl.offV * dt;
-      else m -= M.climb * fl.offV * dt;
+      else if (m > 0) m = Math.max(0, m - M.climb * fl.offV * dt);
       if (lineN + fl.off <= FLIGHT_SIM.skimN) m += M.skim * dt;
-      m -= M.decay * dt;
-      fl.mom = Math.max(0, Math.min(M.max, m));
+      // the landing meter takes the dive, the climb's cost and the skim, but no decay
+      if (fl.tier == null) fl.landM = (fl.landM || 0) + (m - m0);
+      m = m > 0 ? Math.max(0, m - M.decay * dt) : Math.min(0, m + M.recover * dt);
+      fl.mom = Math.max(M.min, Math.min(M.max, m));
+      if (fl.hitT != null) fl.hitT += dt;
     }
+    stepRush(fl, this.s, dt); // FEEL 4.2 A: the one number the speed effects read
 
     // Pickups and flow (from the deploy)
-    if (fl.phase === 'wing') this._flightPickups(fl, local, ds, line, lineN, dt);
+    if (fl.phase === 'wing') {
+      fl.inStream = false;
+      this._flightPickups(fl, local, ds, line, lineN, dt);
+      this._stepFlightRace(fl, dt);
+      this._stepCloseCalls(fl, dt);
+    }
     // The flare: the last second before touchdown, a tap (or pulling up hard) flares the suit
     if (fl.phase === 'wing') {
-      const tTouch = (fl.touchS - this.s) / Math.max(1, this.speed);
+      const tTouch = (fl.landS - this.s) / Math.max(1, this.speed);
       fl.flarePrompt = tTouch <= FLIGHT_LAND.promptT;
       if (fl.flarePrompt && fl.flared == null && (this._deployTap || pitch > 0.6)) {
         fl.flared = tTouch;
@@ -1543,14 +1889,19 @@ export class ApexGame {
     if ((fl.phase === 'wing' && dn <= FLIGHT_SIM.skimN && local > fl.joinS - fl.b0 - 40) || wallSkim) {
       fl.skimT += dt;
       stepFlow(fl.flow, 'skim', dt);
-      this._addBoost(FLIGHT_PAY.skimBoostPerSec * dt);
+      this._addBoost(FLIGHT_PAY.skimBoostPerSec * dt * (dn <= FLIGHT_DRIFT.deep ? FLIGHT_DRIFT.deepMul : 1)); // (the deep skim fills the boost faster)
       this.proximityActive = true;
       this.proximityT += dt;
       this.proximityHeat = Math.min(4, 1 + Math.floor(this.proximityT / 1.2));
       this.comboPts += Math.round(SCORING.proximityPerSec * this.proximityHeat * dt);
       this.comboClock = PHYSICS.comboWindow;
+      // (each whole second of skim is one more close call)
+      fl.skimRun = (fl.skimRun || 0) + dt;
+      if (Math.floor(fl.skimRun) !== Math.floor(fl.skimRun - dt)) this._closeCall(fl, wallSkim ? 'WALL SKIM' : 'SKIM');
+      else if (fl.cc) fl.cc.t = 0; // (skimming is not clean air: the chain does not bank yet)
       if (Math.floor(this.proximityT * 2) !== Math.floor((this.proximityT - dt) * 2)) this.emit('proximity', { h: wallSkim ? fl.wallD : dn, heat: this.proximityHeat, wall: wallSkim, flight: true });
     } else {
+      fl.skimRun = 0;
       this.proximityActive = false;
       this.proximityT = Math.max(0, this.proximityT - dt * 2);
       this.proximityHeat = Math.max(1, 1 + Math.floor(this.proximityT / 1.2));
@@ -1603,26 +1954,78 @@ export class ApexGame {
     this.emit('wingDeploy', { apex: clean, clean, auto: !!auto, flight: true });
   }
 
-  /** Touchdown: automatic and smooth, on your own gear. */
-  _endFlight() {
-    const fl = this.fl;
-    this.fl = null;
-    const back = fl.landVeh || fl.from || 'board';
-    // the landing: graded by the flare
+  /**
+   * Touchdown in the zone (FEEL 6.2): automatic and smooth, on your own gear. The zone pays on the
+   * boss scale; LEGEND also needs a PERFECT flare (without it a LEGEND line pays as PRO); no flare at
+   * all is a hard landing in any zone.
+   */
+  _flightLand(fl) {
+    if (fl.landed) return;
+    fl.landed = true;
+    // (touching down banks whatever close calls are still running)
+    if (fl.cc && fl.cc.n > 0) { fl.cc.t = FLIGHT_CLOSE.bank; this._stepCloseCalls(fl, 0); }
+    const back = fl.from || 'board';
     const P = FLIGHT_LAND.perfect;
     const grade = fl.phase !== 'wing' ? 'none' : fl.flared == null ? 'hard' : fl.flared >= P[0] && fl.flared <= P[1] ? 'perfect' : 'good';
+    const aimed = fl.tier || landingTier(fl.landM);
+    const tier = aimed === 'LEGEND' && grade !== 'perfect' ? 'PRO' : aimed;
     if (grade === 'perfect') {
       this.speed *= FLIGHT_LAND.perfectSpeed;
       this._addBoost(FLIGHT_LAND.perfectBoost);
-      this._addComboPoints(800, 'PERFECT LANDING', 1, 'sky');
-    } else if (grade === 'good') {
-      this._addComboPoints(300, 'CLEAN LANDING', 0, 'sky');
     } else if (grade === 'hard') {
       this.speed *= FLIGHT_LAND.hardSpeed;
     }
+    const pts = FLIGHT_LANDING.pay[tier] || 0;
+    if (pts > 0) this._addComboPoints(pts, `${tier} LANDING${grade === 'perfect' ? ' · PERFECT' : ''}`, 1, 'sky');
+    else if (grade === 'perfect') this._addComboPoints(800, 'PERFECT LANDING', 1, 'sky');
+    else if (grade === 'good') this._addComboPoints(300, 'CLEAN LANDING', 0, 'sky');
+    if (tier === 'LEGEND') {
+      // the boss LEGEND boost: 25% over cruise, fading over 3 s, carried into the next biome
+      this.bossBoostCruise = FLIGHT_LANDING.landPace;
+      this.bossBoostT = BOSS_BOOST_T;
+      this.speed = Math.max(this.speed, FLIGHT_LANDING.landPace * (1 + FLIGHT_LANDING.legendBoost));
+    }
     // touchdown: boost by flow (a lazy flight leaves you about half full, a good one fills it)
     if (fl.flow.flow > 0) this._addBoost(FLOW.touchdownBoost * fl.flow.flow);
-    this.lastFlight = { flow: fl.flow.flow, rings: fl.rings, ringsGot: fl.ringsGot, shards: fl.shards, skimT: fl.skimT, landing: grade, landVeh: fl.landVeh || null, mom: fl.mom || 0, landSpeed: this.speed };
+    fl.landing = { grade, tier, aimed, points: pts, s: this.s };
+    fl.phase = 'landed';
+    fl.flarePrompt = false;
+    this.vehicle = back;
+    this.chuteFrom = '';
+    this.h = 0;
+    this.vy = 0;
+    this.wingPitch = 0;
+    this.wingBank = 0;
+    this.spinDeg = 0;
+    this.flipDeg = 0;
+    this.grabbing = false;
+    this.proximityActive = false;
+    this.swapFlashT = 0.45;
+    this.emit('vehicleSwap', { from: 'wing', to: back, flight: true });
+    this.emit('flightLand', { tier, aimed, grade, points: pts, landM: fl.landM });
+  }
+
+  /** On the ground in the zone until the flight span ends: no pickups, never ground mode (FEEL 6.2). */
+  _stepFlightLanded(fl, dt, steer) {
+    this.mode = 'air';
+    this.h = 0;
+    this.vy = 0;
+    const veh = VEHICLES[this.vehicle] || VEHICLES.board;
+    this.vu += (steer * (veh.carveSpeed || 20) * 0.6 - this.vu) * Math.min(1, dt * 4);
+    this.u = clamp(this.u + this.vu * dt, -FLIGHT_SIM.hardStop, FLIGHT_SIM.hardStop);
+    this.steerSmooth += (steer - this.steerSmooth) * Math.min(1, dt * 8);
+  }
+
+  /** The end of the flight span: back on the ground (the landing itself happened in the zone). */
+  _endFlight() {
+    const fl = this.fl;
+    const wasLanded = !!fl.landed;
+    if (!wasLanded) this._flightLand(fl);
+    this.fl = null;
+    this.flightGauge = null;
+    const back = fl.from || 'board';
+    const grade = fl.landing.grade;
+    this.lastFlight = { flow: fl.flow.flow, rings: fl.rings, ringsGot: fl.ringsGot, shards: fl.shards, skimT: fl.skimT, landing: grade, tier: fl.landing.tier, aimed: fl.landing.aimed, landM: fl.landM, landVeh: null, mom: fl.mom || 0, landSpeed: this.speed };
     this.vehicle = back;
     this.chuteFrom = '';
     this.mode = 'ground';
@@ -1637,8 +2040,7 @@ export class ApexGame {
     this.riftFreefall = false;
     this.airTrick.phase = 'none';
     if (this.handling === 2) this._syncHeadingFromVu();
-    this.swapFlashT = 0.45;
-    this.emit('vehicleSwap', { from: 'wing', to: back, flight: true });
+    if (wasLanded) this.swapFlashT = 0;
     this.emit('landClean', { stomped: false, wing: true, flight: true });
     this.emit('flightTouchdown', { s: this.s, ...this.lastFlight });
   }
@@ -1656,6 +2058,18 @@ export class ApexGame {
     // world slope of the path here: the ring planes tilt with it
     const gw = this.terrain.baseYSlope(this.s) + line.slope;
     const sinT = -gw / Math.sqrt(1 + gw * gw);
+    // SWOOP fever (lap 3): low within the window round each swoop's bottom marker
+    if (fl.bottoms === undefined) fl.bottoms = P.filter((p) => p.bottom);
+    if (fl.bottoms.length) {
+      const sw = (fl.sw ||= { cyc: -1, low: false, run: 0 });
+      const span = FLIGHT_FEVER.window * this.speed;
+      for (const b of fl.bottoms) {
+        if (Math.abs(local - b.x) > span) continue;
+        if (sw.cyc !== b.cyc) { sw.cyc = b.cyc; sw.low = false; }
+        if (lineN + fl.off <= FLIGHT_FEVER.lowN) sw.low = true;
+      }
+    }
+    if (fl.fever > 0) fl.fever = Math.max(0, fl.fever - dt);
     for (let i = fl.pkNext; i < P.length; i++) {
       const p = P[i];
       if (p.x > local + 6) break;
@@ -1663,6 +2077,7 @@ export class ApexGame {
         if (i === fl.pkNext) fl.pkNext++;
         continue;
       }
+      if (p.kind === 'overhang') { got[i] = local > p.x + p.len ? 1 : 0; continue; } // (_flightRock flies it)
       if (p.kind === 'land') {
         // landing lanes: crossing the gates' plane through one picks your landing vehicle
         const c1 = local - p.x - (fl.off - p.off) * sinT;
@@ -1685,6 +2100,69 @@ export class ApexGame {
         }
         continue;
       }
+      if (p.kind === 'race') {
+        if (local >= p.x) { got[i] = 1; this._flightRaceStart(fl); }
+        continue;
+      }
+      if (p.kind === 'stream') {
+        // STREAM: momentum every half second inside (it follows the canyon's centre)
+        if (local > p.x + p.len) { got[i] = fl.streamT > 0 ? 1 : 2; fl.streamT = 0; fl.streamPaid = 0; continue; }
+        if (local < p.x) continue;
+        const uc = flightCorridor(local, fl.lap, this._flCor2 || (this._flCor2 = { uc: 0, w: 0 })).uc;
+        if (Math.hypot(this.u - uc - streamDu(p, local), fl.off - p.off) <= p.r) {
+          if (!(fl.streamT > 0)) this.emit('streamEnter', { i });
+          fl.streamT = (fl.streamT || 0) + dt;
+          fl.inStream = true;
+          // (it carries you: a pull to its line, so staying in is easier than leaving)
+          const lineU = uc + streamDu(p, local);
+          this.vu += (lineU - this.u) * FLIGHT_STREAM.pull * dt;
+          fl.offV = (fl.offV || 0) + (p.off - fl.off) * FLIGHT_STREAM.pull * dt;
+          const n = Math.floor(fl.streamT / FLIGHT_STREAM.every);
+          if (n > (fl.streamPaid || 0)) {
+            fl.streamPaid = n;
+            this._flMomPay(fl, FLIGHT_STREAM.mom);
+            this._addComboPoints(FLIGHT_STREAM.pts, n > 1 ? `IN THE STREAM x${n}` : 'IN THE STREAM', 0, 'sky');
+            this._addBoost(FLIGHT_STREAM.boost);
+            this.emit('streamPulse', { i, n });
+          }
+        }
+        continue;
+      }
+      if (p.kind === 'spire') {
+        // KISS: past the spire with the suit within FLIGHT_SPIRE.kiss m of it, not touching
+        if (prevLocal - p.x < 0 && local - p.x >= 0) {
+          const gap = Math.abs(this.u - p.u) - p.r - CANYON.wallClear; // (suit edge to rock)
+          if (gap >= 0 && gap < 7) this.emit('flyby', { kind: 'spire', k: 1 - gap / 7 });
+          if (gap < 0) {
+            got[i] = 2;
+            fl.kissRun = 0;
+            this._flightHit(fl, 'spire');
+            // (solid: it knocks you off its side, away from the rock, never through it)
+            const side = Math.sign(this.u - p.u) || -(p.sd || 1);
+            this.u = p.u + side * (p.r + CANYON.wallClear + 0.2);
+            this.vu = side * FLIGHT_HIT.shove;
+            this.emit('flightKnock', { side, kind: 'spire' });
+            this.emit('flightMiss', { i, kind: 'spire' });
+          } else if (gap <= FLIGHT_SPIRE.kiss) {
+            got[i] = 1;
+            any = true;
+            fl.kissRun = (fl.kissRun || 0) + 1;
+            const k = 1 + FLIGHT_SPIRE.step * (fl.kissRun - 1);
+            stepFlow(fl.flow, 'ring');
+            this._flMomPay(fl, FLIGHT_SPIRE.mom * k);
+            this._addComboPoints(Math.round(FLIGHT_SPIRE.pts * k), fl.kissRun > 1 ? `KISS x${fl.kissRun}` : 'KISS!', 1, 'sky');
+            this._addBoost(FLIGHT_SPIRE.boost * k);
+            this._addApex(FLIGHT_SPIRE.apex);
+            this._closeCall(fl, 'KISS');
+            if (this.lineStack) this._flKick(fl, FLIGHT_LINE.kick.spire);
+            this.emit('ringPass', { flight: true, i, kind: 'spire', gap, run: fl.kissRun, chain: fl.flow.chain, flow: fl.flow.flow });
+          } else {
+            got[i] = 2;
+            fl.kissRun = 0;
+          }
+        }
+        continue;
+      }
       if (p.kind === 'shard') {
         const dx = (local - p.x) * Math.sqrt(1 + gw * gw);
         const d = Math.hypot(dx, this.u - p.u, fl.off - p.off);
@@ -1692,7 +2170,10 @@ export class ApexGame {
           got[i] = 1;
           any = true;
           fl.shards++;
+          if (fl.tier == null) fl.landM = (fl.landM || 0) + FLIGHT_LANDING.shard; // (the trail an ace follows)
           stepFlow(fl.flow, 'shard');
+          // (flight feel plan 5: the shards are the racing line, each one in a row stacks speed)
+          fl.lineRun = (fl.lineRun || 0) + 1;
           const pay = FLIGHT_PAY.shard;
           this._addComboPoints(pay.pts, 'SHARD', 0, 'sky');
           this._addBoost(pay.boost);
@@ -1700,6 +2181,60 @@ export class ApexGame {
           this.emit('shardCollect', { flight: true, i, kind: 'shard' });
         } else if (local - p.x > 3) {
           got[i] = 2;
+          if (fl.lineRun >= FLIGHT_LINE.min) this.emit('lineLost', { run: fl.lineRun });
+          fl.lineRun = 0; // (off the line: the stack is gone)
+        }
+      } else if (p.kind === 'balloon') {
+        // POP: a balloon bunch swaying on the race clock; fly through it (optional: passing it costs nothing)
+        const c1 = local - p.x, c0 = prevLocal - p.x;
+        if (c0 < 0 && c1 >= 0) {
+          const d = Math.hypot(this.u - balloonU(p, this.time), fl.off - p.off);
+          if (d <= p.r + 0.5) {
+            got[i] = 1;
+            any = true;
+            fl.ringsGot++;
+            stepFlow(fl.flow, 'ring');
+            this._flMomPay(fl, FLIGHT_MOM.ring);
+            const pay = FLIGHT_PAY.ring;
+            fl.popRun = (fl.popRun || 0) + 1;
+            this._addComboPoints(pay.pts, fl.popRun > 1 ? `POP x${fl.popRun}` : 'POP!', 0, 'sky');
+            this._addBoost(pay.boost);
+            this._addApex(pay.apex);
+            // the kick (FEEL 5.2): rush punches wide for a moment on top of the momentum
+            fl.rushKick = FLIGHT_BALLOON.kick;
+            fl.rushKickT = FLIGHT_BALLOON.kickT;
+            this.emit('ringPass', { flight: true, i, kind: 'balloon', run: fl.popRun, chain: fl.flow.chain, flow: fl.flow.flow });
+          } else {
+            got[i] = 2;
+            fl.popRun = 0;
+          }
+        }
+      } else if (p.kind === 'bridge') {
+        // FLY UNDER: below its pennants; over its hand ropes: nothing; between: into the deck
+        const c1 = local - p.x, c0 = prevLocal - p.x;
+        if (c0 < 0 && c1 >= 0) {
+          const B = FLIGHT_BRIDGE;
+          const under = fl.off < p.off - B.hang - 0.5; // (the suit's half height under the pennants)
+          const over = fl.off > p.off + (B.top - B.under) + 0.5;
+          if (under) {
+            got[i] = 1;
+            any = true;
+            stepFlow(fl.flow, 'ring');
+            this._flMomPay(fl, FLIGHT_MOM.bridge);
+            const pay = FLIGHT_PAY.bridge;
+            this._addComboPoints(pay.pts, 'FLY UNDER!', 1, 'sky');
+            this._addBoost(pay.boost);
+            this._addApex(pay.apex);
+            this._closeCall(fl, 'FLY UNDER');
+            if (this.lineStack) this._flKick(fl, FLIGHT_LINE.kick.bridge);
+            this.emit('ringPass', { flight: true, i, kind: 'bridge', chain: fl.flow.chain, flow: fl.flow.flow });
+          } else if (over) {
+            got[i] = 2;
+          } else {
+            got[i] = 2;
+            this._flightHit(fl, 'bridge');
+            this.emit('flightMiss', { i, kind: 'bridge' });
+          }
         }
       } else {
         // signed distance past the ring's plane (the plane is square to the path)
@@ -1707,22 +2242,40 @@ export class ApexGame {
         const c0 = prevLocal - p.x - (fl.prevOff - p.off) * sinT;
         if (c0 < 0 && c1 >= 0) {
           const d = Math.hypot(this.u - p.u, fl.off - p.off);
+          // the rock window: the suit must clear the rock round the hole
+          if (p.hole) {
+            const W = FLIGHT_WINDOW;
+            if (((this.u - p.u) / (W.hw - CANYON.wallClear)) ** 2 + ((fl.off - p.off) / (W.hh - 0.5)) ** 2 > 1) this._flightHit(fl, 'window');
+          }
           fl.rings++;
           if (d <= p.r + 0.5) {
             got[i] = 1;
             any = true;
             fl.ringsGot++;
             stepFlow(fl.flow, 'ring');
-            fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + (p.kind === 'arch' ? FLIGHT_MOM.arch : FLIGHT_MOM.ring));
+            if (fl.fever > 0) stepFlow(fl.flow, 'ring'); // (FEVER: rings count double for flow)
+            this._flMomPay(fl, (p.kind === 'arch' ? FLIGHT_MOM.arch : FLIGHT_MOM.ring));
+            if (p.cyc !== undefined && fl.bottoms.length) this._flightSwoop(fl, p, true);
             const pay = FLIGHT_PAY[p.kind] || FLIGHT_PAY.ring;
-            const label = p.kind === 'bull' ? 'THREADED!' : p.kind === 'gate' ? 'FLARE GATE!' : p.kind === 'arch' ? 'UNDER THE ARCH!' : fl.flow.chain > 1 ? `RING x${fl.flow.chain}` : 'RING';
+            const label = p.kind === 'bull' ? 'THREADED!' : p.kind === 'gate' ? 'FLARE GATE!' : p.kind === 'arch' ? 'SPEED RING!' : fl.flow.chain > 1 ? `RING x${fl.flow.chain}` : 'RING';
             this._addComboPoints(pay.pts, label, p.kind === 'ring' ? 0 : 1, 'sky');
             this._addBoost(pay.boost);
             this._addApex(pay.apex);
+            if (p.kind === 'arch') { this._closeCall(fl, 'ARCH'); this._flKick(fl, FLIGHT_STREAM.archKick); }
+            else if (this.lineStack) this._flKick(fl, FLIGHT_LINE.kick[p.kind] || 0);
+            if (p.kind === 'bull' && fl.race && fl.race.r && fl.race.r.s < this.s) {
+              const pay = FLIGHT_RACE.first;
+              this._addComboPoints(pay.pts, 'FIRST THROUGH!', 1, 'sky');
+              this._addBoost(pay.boost);
+              this.emit('raceFirst', {});
+            }
             this.emit('ringPass', { flight: true, i, kind: p.kind, chain: fl.flow.chain, flow: fl.flow.flow });
           } else {
             got[i] = 2;
             stepFlow(fl.flow, 'miss');
+            if (p.cyc !== undefined && fl.bottoms.length) this._flightSwoop(fl, p, false);
+            // an arch is stone: the ring of blocks (about a quarter of its radius thick) is a hit
+            if (p.kind === 'arch' && d <= p.r * 1.32) this._flightHit(fl, 'arch');
             this.emit('flightMiss', { i, kind: p.kind });
           }
         } else if (c1 > 8) {
@@ -2275,6 +2828,26 @@ export class ApexGame {
   /** Own-vehicle cruise for this biome without Nitro or a lull: what the boss bands are measured against. */
   _bossCruise(surface, tier) {
     return paceTarget({ vehicle: this.vehicle, surface, tier, lull: false, boosting: false, apex: false }).cruise;
+  }
+
+  /**
+   * The landing gauge (FEEL 6.2): from the pull-out to the bullseye, the boss speed bars read the
+   * landing meter against the three zones' bands; it shows the latched zone for a moment after.
+   */
+  _updateFlightGauge(fl) {
+    const on = fl.phase === 'wing' && this.s >= fl.pullS && (fl.tier == null || this.s < fl.bullS + 60);
+    if (!on) {
+      this.flightGauge = null;
+      return;
+    }
+    const L = FLIGHT_LANDING;
+    const ratio = Math.max(0, Math.min(1, (fl.landM || 0) / L.full));
+    const tier = fl.tier || landingTier(fl.landM);
+    this.flightGauge = {
+      n: `flight${fl.lap}:${fl.b0}`, name: 'LANDING ZONE', ratio, min: 0, max: 1, flight: true,
+      bands: [{ tier: 'ROOKIE', at: 0 }, { tier: 'PRO', at: L.bands.PRO }, { tier: 'LEGEND', at: L.bands.LEGEND }],
+      tier, needsPop: false, latched: !!fl.tier,
+    };
   }
 
   /** Windup gauge: where your speed sits against the tier bands (null away from a boss windup). */
@@ -3624,7 +4197,8 @@ export class ApexGame {
     const local0 = prevS - b0;
     const pace = flightPace(local0, lap);
     const rate = prevS < rift.s0 + F.autoD ? FLIGHT_SIM.floatRate : FLIGHT_SIM.wingRate;
-    if (prevS >= rift.s0) r.speed += (pace - r.speed) * Math.min(1, dt * rate);
+    // (the RACE rival flies just under the pace until you pass it)
+    if (prevS >= rift.s0) r.speed += (pace * (r.fl.race ? FLIGHT_RACE.pace : 1) - r.speed) * Math.min(1, dt * rate);
     r.boosting = false;
     r.s = prevS + r.speed * dt;
     const local = r.s - b0;
@@ -3632,8 +4206,25 @@ export class ApexGame {
     const prevU = r.u;
     // (in the canyon: the slot shrinks with the walls, around its centre, so bots fly the bends)
     const bc = flightCorridor(local, lap, this._botCor || (this._botCor = { uc: 0, w: 0 }));
-    const lim = Math.max(0, bc.w - CANYON.wallClear - 1);
-    const tu = bc.uc + clamp((f.u + Math.sin(this.time * 0.45 + r.id * 1.7) * 3) * (bc.w / CANYON.open), -lim, lim);
+    // (and through the rock window, every rival funnels into the hole)
+    const fw = windowFunnel(lap, local);
+    const lim = Math.max(0, bc.w - CANYON.wallClear - 1) * (1 - fw) + (FLIGHT_WINDOW.hw - CANYON.wallClear - 1.2) * fw;
+    let tu = bc.uc + clamp((f.u + Math.sin(this.time * 0.45 + r.id * 1.7) * 3) * (bc.w / CANYON.open), -lim, lim);
+    // (lap 3: rivals keep to the open half beside the overhang, easing over before it)
+    const oh = lap >= 2 ? (this._botOh === undefined ? (this._botOh = flightSchedule(lap).find((q) => q.kind === 'overhang') || null) : this._botOh) : null;
+    if (oh && local > oh.x - 120 && local < oh.x + oh.len + 5) {
+      const k = clamp((local - (oh.x - 120)) / 80, 0, 1);
+      const most = FLIGHT_OVERHANG.edge - CANYON.wallClear - 1;
+      if (oh.side * (tu - bc.uc) > most) tu = bc.uc + oh.side * (most + (oh.side * (tu - bc.uc) - most) * (1 - k));
+    }
+    // (and round the spires, staggered either side of the centre: on the centre's side, wide of
+    // each, easing over from 1.6 s out)
+    const spires = (this._botSp ||= [])[lap] || (this._botSp[lap] = flightSchedule(lap).filter((q) => q.kind === 'spire'));
+    const sq = spires.find((q) => q.x - local > -2 && q.x - local < Math.max(30, r.speed || 60) * 2.0);
+    if (sq) {
+      const pass = sq.u - sq.sd * (sq.r + CANYON.wallClear + 2.5);
+      if (sq.sd * (tu - pass) > 0) tu = pass + (tu - pass) * clamp((sq.x - local) / Math.max(30, r.speed || 60) - 1.1, 0, 1);
+    }
     r.u += (tu - r.u) * Math.min(1, dt * 4);
     r.u = clamp(r.u, bc.uc - lim - 1, bc.uc + lim + 1);
     r.vu = dt > 0 ? (r.u - prevU) / dt : 0;
@@ -3645,8 +4236,17 @@ export class ApexGame {
       r.h = t * t * 6;
       return true;
     }
-    const line = flightLine(local, lap, this._botLine || (this._botLine = { h: 0, slope: 0 }));
+    // (bots take a landing zone from their skill, so the pack spreads over the three, FEEL 6.2)
+    if (!f.tier) f.tier = (r.tier ?? 0.5) >= 0.75 ? 'LEGEND' : (r.tier ?? 0.5) >= 0.4 ? 'PRO' : 'ROOKIE';
+    const line = tierLine(local, lap, local >= F.sThread ? f.tier : null, this._botLine || (this._botLine = { h: 0, slope: 0 }));
     const sec = flightSec(local, lap);
+    if (local >= tierTouch(lap, f.tier)) {
+      // down in its zone on its own gear until the span ends
+      r.vehicle = gear;
+      r.h = 0;
+      f.lastS = r.s;
+      return true;
+    }
     if (f.t === undefined) {
       // carry the kicker height into the spring
       f.t = 0;
@@ -3657,7 +4257,10 @@ export class ApexGame {
     r.vehicle = r.s >= rift.s0 + F.autoD ? 'wing' : gear;
     const outS = b0 + F.sOut;
     const k = r.s < outS ? 1 : clamp((rift.s1 - r.s) / Math.max(1, rift.s1 - outS), 0, 1);
-    const target = f.slot * k;
+    let target = f.slot * k * (1 - fw) + Math.max(-1.5, Math.min(1.5, f.slot)) * fw;
+    // (and under the cave's roof)
+    const cv = lap >= 2 ? flightCave(lap) : null;
+    if (cv && local > cv.x0 - 100 && local < cv.x1) target = Math.min(target, FLIGHT_CAVE.roof - 1.5);
     // critically damped, like the rider's offset spring
     const w = FLIGHT_SIM.springRate;
     const e = Math.exp(-w * dt);

@@ -13,12 +13,15 @@ const PATTERNS = {
   butter: 12,
   windUp: 14,
   pop: 12,
+  balloonPop: 8, // (one tick, FEEL 5.2)
   landClean: 18,
   landSketchy: [30, 40, 30],
   wingStall: [25, 50, 25],
   wingFlare: 30,
   proximity: 12,
   wipeout: [40, 40, 80],
+  flightHit: [60, 30, 40],
+  grind: 15,
 };
 
 export class Haptics {

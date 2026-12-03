@@ -1,6 +1,6 @@
 // APEX DROP — Main 3D WebGL Game Orchestrator (60Hz Fixed-Step Arcade Loop)
 
-import { flightCorridor } from './sim/flight.js';
+import { FLIGHT_LINE, flightCorridor, flightDrift, flightLine, flightSec } from './sim/flight.js';
 import * as THREE from 'three';
 import { ApexGame } from './sim/game.js';
 import { TICK, TRACK, VEHICLES } from './sim/constants.js';
@@ -712,11 +712,37 @@ function handleEvents(events) {
         break;
       case 'ringPass':
         if (ev.flight) {
+          if (ev.kind === 'balloon') {
+            // POP (FEEL 5.2): its own crack a note higher each time, 2 frames of hitstop, the bunch
+            // bursts (rubber shreds in its colours, confetti, the white ring flashes in the world),
+            // ribbons off the wingtips, one haptic tick
+            const info = world.flightScenery?.pickups?.bunchInfo(ev.i, game.time);
+            const cols = info ? info.cols : [0xff3b4e, 0xffc21f, 0x2f8cff, 0x21c46b];
+            const bx = info ? info.x : rp.x, by = info ? info.y : rp.y + 1, bz = info ? info.z : rp.z;
+            audio.playBalloonPop(ev.run || 1);
+            hitstopT = Math.max(hitstopT, 2 / 60);
+            haptics.play('balloonPop');
+            hud.showToast(ev.run > 1 ? `POP x${ev.run}` : 'POP!', '#ffd23f', ev.run > 2);
+            chaseCam.addShake(0.2);
+            for (const c of cols) particles.burst(bx, by, bz, 7, { color: c, speed: 13, up: 3, gravity: 9, size: 1.1 });
+            particles.burst(bx, by, bz, 22, { color: 0xffffff, speed: 16, up: 5, gravity: 5, size: 0.6 });
+            for (const c of [0xfff36b, 0xff5fb7, 0x5ff4ff]) particles.burst(bx, by + 0.5, bz, 8, { color: c, speed: 8, up: 6, gravity: 4, size: 0.5 });
+            particles.popRibbons(cols, 1);
+            break;
+          }
           // flight: the ring flashes in the world and the combo text counts the chain
           audio.playRing();
           particles.burst(rp.x, rp.y, rp.z, ev.kind === 'ring' ? 14 : 30, { color: ev.kind === 'bull' ? 0xff3fa4 : ev.kind === 'gate' ? 0xff9a2e : 0x38f2ff, speed: 12, up: 3, gravity: 0 });
           if (ev.kind === 'bull') hud.showToast('THREADED!', '#ff3fa4', true);
-          if (ev.kind === 'arch') hud.showToast('UNDER THE ARCH!', '#ffb02e');
+          if (ev.kind === 'arch') {
+            // (a half ring kicks your speed: a jolt, a whoosh, flight feel plan step 3)
+            hud.showToast('SPEED RING!', '#38f2ff');
+            chaseCam.addShake(0.35);
+            if (audio.playFlyby) audio.playFlyby(1);
+            haptics.play('pop');
+          }
+          if (ev.kind === 'spire') hud.showToast(ev.run > 1 ? `KISS x${ev.run}!` : 'KISS!', '#ff6fd8', ev.run > 2);
+          if (ev.kind === 'bridge') hud.showToast('FLY UNDER!', '#5ff4ff', true);
           if (ev.kind === 'land') hud.showToast(ev.best ? `BEST LINE: ${ev.veh.toUpperCase()}` : `${ev.veh.toUpperCase()} LANE`, VEHICLES[ev.veh]?.color || '#ffffff', ev.best);
           break;
         }
@@ -745,6 +771,13 @@ function handleEvents(events) {
         break;
       case 'shardCollect':
         audio.playShard();
+        // (the racing line: every fifth shard in a row, the speed it's worth)
+        if (ev.flight && game.lineStack && game.fl && game.fl.lineRun >= 5 && game.fl.lineRun % 5 === 0) {
+          hud.showToast(`ON THE LINE +${Math.round(Math.min(FLIGHT_LINE.max, game.fl.lineRun * FLIGHT_LINE.per) * 100)}%`, '#9ff7ff');
+        }
+        break;
+      case 'lineLost':
+        if (game.lineStack) hud.showToast('OFF THE LINE', '#8aa4bf');
         break;
       case 'nearMiss':
         audio.playTrick(game.comboMult);
@@ -761,23 +794,115 @@ function handleEvents(events) {
       case 'flightFlare':
         audio.playPop();
         break;
-      case 'flightTouchdown':
-        if (ev.landing === 'perfect') {
-          hud.showToast('PERFECT LANDING!', '#fff36b', true);
+      case 'flightTier': {
+        // the zone is latched at the bullseye (FEEL 6.2): the call
+        const col = { ROOKIE: '#2f8cff', PRO: '#3fd65a', LEGEND: '#ffc81a' }[ev.tier] || '#ffffff';
+        hud.showToast(`${ev.tier} LINE!`, col, ev.tier === 'LEGEND');
+        if (ev.tier === 'LEGEND') audio.playRing();
+        break;
+      }
+      case 'flightLand':
+        // touchdown in the zone (the span's own end, flightTouchdown, is quiet now)
+        if (ev.grade === 'perfect') {
+          if (!ev.points) hud.showToast('PERFECT LANDING!', '#fff36b', true); // (a paid zone's points show their own line)
           chaseCam.addShake(0.35);
           particles.burst(rp.x, rp.y + 0.4, rp.z, 40, { color: 0xffffff, speed: 14, up: 6, gravity: 9 });
-        } else if (ev.landing === 'good') hud.showToast('CLEAN LANDING', '#5ff4ff');
-        else if (ev.landing === 'hard') {
-          hud.showToast('HARD LANDING  (tap to flare)', '#ff8a5b');
+        } else if (ev.grade === 'good' && !ev.points) hud.showToast('CLEAN LANDING', '#5ff4ff');
+        else if (ev.grade === 'hard') {
+          hud.showToast(ev.aimed === 'LEGEND' ? 'HARD LANDING  (flare for LEGEND)' : 'HARD LANDING  (tap to flare)', '#ff8a5b');
           chaseCam.addShake(0.8);
         }
         break;
+      case 'flyby':
+        // air tearing past something close: the sound of speed (FEEL 4.2)
+        if (audio.playFlyby) audio.playFlyby(ev.k);
+        chaseCam.addShake(0.12 + 0.2 * (ev.k || 0));
+        break;
+      case 'flightKnock':
+        // (knocked off a spire's side: rock chips fly off that side)
+        particles.burst(rp.x - ev.side * 1.2, rp.y + 0.6, rp.z, 24, { color: 0xa9dcf5, speed: 12, up: 4, gravity: 9 });
+        break;
+      case 'flightGrind':
+        // still on the wall: sparks and ice off that side, a rasp, a buzz
+        particles.burst(rp.x + ev.side * 1.0, rp.y + 0.4, rp.z, 6, { color: 0xffe2a8, speed: 9, up: 2, gravity: 6 });
+        particles.burst(rp.x + ev.side * 1.0, rp.y + 0.4, rp.z, 4, { color: 0xdfefff, speed: 6, up: 3, gravity: 8 });
+        if (audio.playGrind) audio.playGrind();
+        haptics.play('grind');
+        chaseCam.addShake(0.12);
+        flashHit(0.18);
+        break;
       case 'flightScrape':
         lastFlightHeat = 0;
+        haptics.play('landSketchy');
+        flashHit(0.35);
         chaseCam.addShake(0.6);
         audio.playLand(false, false);
         hud.showToast('SCRAPED!', '#ff5a5a');
         particles.burst(rp.x + ev.side * 0.9, rp.y + 0.6, rp.z, 16, { color: 0xbfc6cf, speed: 7, up: 3, gravity: 8 });
+        break;
+      case 'flightHit':
+        lastFlightHeat = 0;
+        chaseCam.addShake(1.8);
+        if (audio.playFlightHit) audio.playFlightHit(); else audio.playLand(false, false);
+        haptics.play('flightHit');
+        flashHit(0.75);
+        hud.showToast(ev.kind === 'bridge' ? 'HIT THE BRIDGE!' : ev.kind === 'spire' ? 'HIT THE SPIRE!' : ev.kind === 'window' || ev.kind === 'overhang' || ev.kind === 'cave' ? 'HIT THE ROCK!' : 'HIT THE ARCH!', '#ff3b3b', true);
+        particles.burst(rp.x, rp.y + 0.8, rp.z, 30, { color: ev.kind === 'bridge' ? 0x8a6446 : ev.kind === 'spire' ? 0xa9dcf5 : ev.kind === 'window' || ev.kind === 'overhang' || ev.kind === 'cave' ? 0x5b6680 : 0x7d8ca3, speed: 10, up: 5, gravity: 9 });
+        break;
+      // round 3: the close-call chain grows out of the skim toast (skims show as WALL SKIM xN)
+      case 'closeCall':
+        if (ev.n >= 2 && ev.what !== 'SKIM' && ev.what !== 'WALL SKIM') hud.showToast(`CLOSE CALLS x${ev.n}`, '#00e5ff');
+        break;
+      case 'closeCallBank':
+        audio.playTrick(game.comboMult);
+        hud.showToast(`CLOSE CALLS x${ev.n} BANKED +${ev.pts.toLocaleString()}`, '#00e5ff', ev.n >= 5);
+        break;
+      case 'closeCallLost':
+        if (ev.n >= 2) hud.showToast(`CHAIN LOST (x${ev.n})`, '#ff6b6b');
+        break;
+      case 'perfectSwoop':
+        audio.playShard();
+        hud.showToast(ev.run > 1 ? `PERFECT SWOOP x${ev.run}` : 'PERFECT SWOOP', '#ffd23f', ev.run > 1);
+        break;
+      case 'feverStart':
+        chaseCam.addShake(0.3);
+        audio.playRing();
+        particles.burst(rp.x, rp.y, rp.z, 40, { color: 0xffd23f, speed: 14, up: 3, gravity: 0 });
+        hud.showToast('FEVER! RINGS COUNT DOUBLE', '#ffd23f', true);
+        break;
+      case 'overhangPulse':
+        chaseCam.addShake(0.12);
+        hud.showToast(ev.n === 1 ? 'UNDER THE SHELF: SPEED UP' : `UNDER THE SHELF x${ev.n}`, '#7fe9ff', ev.n === 1);
+        break;
+      case 'streamEnter':
+        // grabbed by the stream: a jolt forward, a whoosh (low under the shelf: the speed tunnel)
+        if (ev.shelf) hud.showToast('SPEED TUNNEL!', '#7fe9ff', true);
+        chaseCam.addShake(0.45);
+        if (audio.playFlyby) audio.playFlyby(1);
+        haptics.play('pop');
+        particles.burst(rp.x, rp.y, rp.z, 30, { color: 0x7fe9ff, speed: 22, up: 0, gravity: 0 });
+        break;
+      case 'streamPulse':
+        // each half second in the stream: a speed kick you feel
+        chaseCam.addShake(0.18);
+        audio.playShard();
+        particles.burst(rp.x, rp.y, rp.z, 10, { color: 0x7fe9ff, speed: 16, up: 0, gravity: 0 });
+        hud.showToast(ev.n === 1 ? 'IN THE STREAM: SPEED UP' : `STREAM x${ev.n}`, '#7fe9ff', ev.n === 1);
+        break;
+      case 'raceStart':
+        hud.showToast(`RACE! ${ev.name || 'RIVAL'} DROPS IN`, '#ffd000', true);
+        break;
+      case 'draft':
+        hud.showToast('DRAFTING', '#ffd000');
+        break;
+      case 'overtake':
+        if (ev.flight) {
+          audio.playTrick(game.comboMult);
+          hud.showToast('OVERTAKE!', '#ffd000', true);
+        }
+        break;
+      case 'raceFirst':
+        hud.showToast('FIRST THROUGH!', '#ffd000', true);
         break;
       case 'vehicleSwap': {
         const v = VEHICLES[ev.to];
@@ -1045,10 +1170,73 @@ const shotCtx = {
   },
 };
 
+// A red flash round the edges of the screen when you hit or scrape something in a flight
+const _hitFlash = typeof document !== 'undefined' ? document.createElement('div') : null;
+if (_hitFlash) {
+  Object.assign(_hitFlash.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: '25', opacity: '0', transition: 'opacity 0.35s ease-out', boxShadow: 'inset 0 0 90px 30px rgba(255,40,40,0.85)' });
+  document.body.appendChild(_hitFlash);
+}
+function flashHit(k) {
+  if (!_hitFlash) return;
+  _hitFlash.style.transition = 'none';
+  _hitFlash.style.opacity = String(Math.min(1, k));
+  void _hitFlash.offsetWidth;
+  _hitFlash.style.transition = 'opacity 0.45s ease-out';
+  _hitFlash.style.opacity = '0';
+}
+
+// SPEED BLUR in a flight (blur-fix PLAN.md section 5): a depth-based smear out of the point the
+// camera is travelling toward. Exposure is how far the camera moves during the "shutter": near
+// floor smears, anything past 60 m never does. The rider's body stays sharp.
+const _sbPrev = new THREE.Vector3();
+const _sbV = new THREE.Vector3();
+const _sbP = new THREE.Vector3();
+let _sbHave = false;
+// (on; ?blur=0 turns it off)
+const SPEED_BLUR_ON = typeof location !== 'undefined' && new URLSearchParams(location.search).get('blur') !== '0';
+function updateSpeedBlur(dt) {
+  if (!gfx.setSpeedBlur) return;
+  if (!SPEED_BLUR_ON) { gfx.setSpeedBlur(null); return; }
+  const fc = chaseCam.flightCam;
+  const fl = game.fl;
+  // (the camera's own motion, smoothed: its direction of travel is the heading point)
+  const cp = camera.position;
+  if (dt > 1e-4 && _sbHave && cp.distanceToSquared(_sbPrev) > 1e-8) {
+    _sbP.copy(cp).sub(_sbPrev).multiplyScalar(1 / dt);
+    if (_sbP.lengthSq() < 300 * 300) _sbV.lerp(_sbP, Math.min(1, dt * 8));
+  }
+  _sbPrev.copy(cp);
+  _sbHave = true;
+  if (!fc || !fc.active || !fl || fl.phase !== 'wing' || typeof fl.rush !== 'number' || _sbV.lengthSq() < 1) {
+    gfx.setSpeedBlur(null);
+    return;
+  }
+  // (project through the flight camera's pose for this frame, not the ground camera's last lookAt)
+  camera.updateMatrixWorld();
+  const w = fc.lastW ?? 1;
+  const rush = Math.max(0, Math.min(1, fl.rush));
+  const burst = fc.burst || 0;
+  const expo = (3.0 + 2.5 * rush + 3.0 * burst) * w;
+  const maxLen = 0.07 + 0.04 * rush + 0.05 * burst;
+  _sbP.copy(_sbV).normalize().multiplyScalar(1000).add(cp).project(camera);
+  const fx = Math.max(0.05, Math.min(0.95, (_sbP.x + 1) / 2)), fy = Math.max(0.05, Math.min(0.95, (_sbP.y + 1) / 2));
+  // the rider's body centre (the root is at the feet) and 1.5 m round it
+  _sbP.copy(rider.root.position);
+  _sbP.y += 1.1;
+  const rd = Math.max(0.5, cp.distanceTo(_sbP));
+  const rr = (1.5 * (0.5 / Math.tan((camera.fov * Math.PI) / 360))) / rd;
+  _sbP.project(camera);
+  const rx = (_sbP.x + 1) / 2, ry = (_sbP.y + 1) / 2;
+  gfx.setSpeedBlur({ expo, maxLen, fx, fy, rx, ry, rr, aspect: camera.aspect || 1, near: camera.near, far: camera.far });
+  if (window.__sbLog) window.__sbLog.push({ expo, maxLen, fx, fy, rx, ry, rr });
+}
+
 // Expose read-only inspection / testing helper for automated visual & gameplay checks
 window.__apexDrop = {
   game,
   flightCorridor, // debug: the flight canyon (tools/flight/ride.mjs --pilot canyon)
+  flightDrift, flightLine, flightSec, // (and its floor: ride.mjs --deep)
+  particles, // (ride.mjs --fxdiag: which effect is which)
   controls,
   chaseCam,
   camera,
@@ -1098,6 +1286,80 @@ window.__apexDrop = {
     chaseCam.snap(game, rider.root.position);
   },
 };
+
+// ---------- Flight test builds only (VITE_FLIGHT_DEFAULT=1): jump to a lap's flight ----------
+// Laps 2 and 3 have their own flights (plans/flight-paths/VARIETY.md); this puts the rider 420 m
+// before the chosen lap's lip, so a tester does not have to ride two laps to see the third.
+// Wingsuit steering (prototype): ?steer=bank or ?steer=classic, else remembered, else the
+// default, banked (VITE_WING_FEEL=0 builds classic)
+{
+  let f = import.meta.env?.VITE_WING_FEEL === '0' ? 0 : 1; // (banked is the default: the person, flight feel plan)
+  try {
+    const saved = localStorage.getItem('apexWingFeel');
+    if (saved === '0' || saved === '1') f = Number(saved);
+    const q = new URLSearchParams(window.location.search).get('steer');
+    if (q) f = q === 'bank' ? 1 : 0;
+  } catch { /* defaults */ }
+  game.wingFeel = f;
+  // the shard line's speed stack (flight feel plan step 5): on, unless ?line=0
+  game.lineStack = new URLSearchParams(window.location.search).get('line') === '0' ? 0 : 1;
+}
+if (import.meta.env?.VITE_FLIGHT_DEFAULT === '1' && FLIGHT_FLAG) {
+  const bar = document.createElement('div');
+  bar.className = 'apx-flight-jump';
+  Object.assign(bar.style, {
+    position: 'fixed', left: '50%', top: 'max(54px, calc(env(safe-area-inset-top) + 48px))', transform: 'translateX(-50%)',
+    display: 'none', gap: '6px', zIndex: '30', font: "700 12px 'Chakra Petch', system-ui, sans-serif", letterSpacing: '0.06em',
+  });
+  const go = (lap) => {
+    if (uiState !== 'play') return;
+    const rift = game.terrain.flightAt(game.terrain.layout.biomeStart(lap, 2) + 10);
+    if (!rift) return;
+    tracks.clear();
+    game.fl = null;
+    game.s = rift.s0 - 420;
+    game.u = 0; game.h = 0; game.vy = 0; game.speed = 46; game.mode = 'ground'; game.vehicle = 'board';
+    game.rivals.forEach((r, i) => { r.s = game.s + 15 + (i % 8) * 9; r.u = ((i % 5) - 2) * 7; r.h = 0; r.fl = null; });
+    game.course.update(game.s);
+    world.update(game, 0.016);
+    rider.update(game, 0.016);
+    rivalsView.update(game, 0.016);
+    chaseCam.snap(game, rider.root.position);
+  };
+  for (const lap of [0, 1, 2]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = `FLY LAP ${lap + 1}`;
+    Object.assign(b.style, { padding: '6px 10px', borderRadius: '999px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(10,20,40,0.6)', color: '#fff', font: 'inherit', cursor: 'pointer' });
+    b.addEventListener('click', (e) => { e.stopPropagation(); go(lap); b.blur(); });
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    b.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+    bar.appendChild(b);
+  }
+  // the wingsuit's steering: the classic slide or banked (prototype), remembered on this device
+  const feelBtn = document.createElement('button');
+  feelBtn.type = 'button';
+  Object.assign(feelBtn.style, { padding: '6px 10px', borderRadius: '999px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(10,20,40,0.6)', color: '#fff', font: 'inherit', cursor: 'pointer' });
+  const feelLabel = () => { feelBtn.textContent = game.wingFeel === 1 ? 'STEER: BANKED' : 'STEER: CLASSIC'; feelBtn.style.borderColor = game.wingFeel === 1 ? '#10e88a' : 'rgba(255,255,255,0.35)'; };
+  feelLabel();
+  feelBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    game.wingFeel = game.wingFeel === 1 ? 0 : 1;
+    try { localStorage.setItem('apexWingFeel', String(game.wingFeel)); } catch { /* private mode */ }
+    feelLabel();
+    feelBtn.blur();
+  });
+  feelBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  feelBtn.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+  bar.appendChild(feelBtn);
+  bar.style.flexWrap = 'wrap';
+  bar.style.justifyContent = 'center';
+  bar.style.width = 'max-content';
+  bar.style.maxWidth = 'calc(100vw - 24px)';
+  document.body.appendChild(bar);
+  // shown while playing, hidden in the air
+  setInterval(() => { bar.style.display = uiState === 'play' && !(game.fl && game.fl.phase) ? 'flex' : 'none'; }, 250);
+}
 
 // ---------- Air tricks v2: re-anchor at takeoff, rotation count readout, grade callout ----------
 const trickReadout = document.createElement('div');
@@ -1290,12 +1552,24 @@ function frame(now) {
       mp.syncIntoGame(game, rawDt);
     }
     world.update(game, rawDt);
+    // rivals ahead bursting a balloon or two off a bunch: a quieter pop and their colours (cosmetic, FEEL 5.2)
+    const fpEv = world.flightScenery?.pickups?.events;
+    if (fpEv && fpEv.length) {
+      for (const e of fpEv) {
+        if (e.type !== 'rivalPop') continue;
+        audio.playBalloonPop(1, true);
+        for (const c of e.cols) particles.burst(e.x, e.y + 1, e.z, 6, { color: c, speed: 9, up: 3, gravity: 9, size: 0.9 });
+        if (e.rival != null && typeof e.rival !== 'object') particles.burst(e.x, e.y + 1, e.z, 6, { color: new THREE.Color(e.rival).getHex(), speed: 6, up: 2, gravity: 4, size: 0.6 });
+      }
+      fpEv.length = 0;
+    }
     rider.update(game, rawDt);
     rivalsView.update(game, rawDt);
     tracks.update(game, rider.root.position, rawDt);
     particles.emitContinuous(game, rider.root.position, rawDt);
     particles.update(rawDt, camera, game);
     chaseCam.update(game, rider.root.position, rawDt, 'play');
+    updateSpeedBlur(rawDt);
     gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position, game.h);
     gfx.setApexIntensity(game.apexActiveT > 0 ? 1 : 0);
     hud.update(game, rawDt);
@@ -1318,6 +1592,7 @@ function frame(now) {
     lobbyStage.update(rawDt, rider, camera, selectedVehicle);
     gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position, game.h);
     gfx.setApexIntensity(0);
+    if (gfx.setSpeedBlur) gfx.setSpeedBlur(null);
     audio.update(game, rawDt, false);
   } else if (uiState === 'title') {
     // Rider poised at the sunlit summit start gate, ready to drop in!
@@ -1335,6 +1610,7 @@ function frame(now) {
     chaseCam.update(game, rider.root.position, rawDt, 'title');
     gfx.updateLighting(camera.position, game.getBiomeInfo(), rider.root.position, game.h);
     gfx.setApexIntensity(0);
+    if (gfx.setSpeedBlur) gfx.setSpeedBlur(null);
     audio.update(game, rawDt, false);
   } else {
     // Pause or Results keeps crisp frozen 3D backdrop
