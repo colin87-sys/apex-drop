@@ -79,6 +79,22 @@ export const RIDE = {
   LIFT_WIPE: 0.6, // park v2 step 4: the lift is a white wipe back to the summit (the Skip Line is step 9)
 };
 
+// ---- Pump (fun pass 1b): rhythmic left-right drags over rollers, berms and landing transitions ----
+// A stroke is the steer crossing to the other side past STEER. A stroke GAP[0] to GAP[1] s after the last one, on a
+// transition (the slope along the travel changing by CURVE rad within LOOK m either side, or within LAND s of a
+// landing), is "in time": ACCEL m/s^2 for PULSE s (about 0.7 m/s at 20 m/s, minus the carve's scrub). Never above
+// MAX_SPEED. With no steering there are no strokes, so no-input speeds (the speed table) are unchanged.
+export const PUMP = {
+  STEER: 0.45,
+  GAP: [0.22, 0.95],
+  CURVE: 0.05,
+  LOOK: 2.5,
+  LAND: 0.7,
+  ACCEL: 3.2,
+  PULSE: 0.28,
+  MAX_SPEED: 26,
+};
+
 // ---- AIR ----
 export const AIR = {
   GRAVITY: 15,

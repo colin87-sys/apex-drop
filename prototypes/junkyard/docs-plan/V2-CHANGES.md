@@ -399,3 +399,14 @@ same three states (RIDE, AIR, GRIND) and the same gestures, plus a double tap. E
 | Spray on every carve from 8% steer, thrown harder with speed; the figure rolls further onto the edge | `render/effects.js`, `render/riderView.js` | `FEEL.CARVE_SPRAY_*`, `FEEL.EDGE_ROLL` |
 | Camera shake on every landing, growing with the drop (full at 7 m) | `render/camera.js` | `CAMERA.SHAKE_*` |
 | Hang time: in an air of 1.1 s or more, near the apex (vertical speed under 4 m/s) the world runs up to 15% slower | `game.js` | `FEEL.HANG_*`. The fixed 1/120 s step is unchanged; the frame just advances it less, so runs stay deterministic |
+
+### 1b. Carving that matters: the pump
+
+`pump()` in `src/sim/rider.js`, called from the riding step just before `accel()`. A stroke is the steer crossing
+to the other side past `PUMP.STEER` (0.45). A stroke 0.22 to 0.95 s after the last one, on a transition (the slope
+along the travel changes by 0.05 rad within 2.5 m either side: rollers, berms, kicker feet) or within 0.7 s of a
+landing, is in time: `accel()` adds `PUMP.ACCEL` 3.2 m/s^2 for 0.28 s (about 0.9 m/s, less the carve's scrub),
+never above `PUMP.MAX_SPEED` 26 m/s. A `pump` event plays a chime that rises a tone per stroke in a row and throws a
+puff of spray. With no steering there is no stroke, so the no-input speed table is unchanged; the autopilot's own
+steering makes one pump on the main line, and the line tests still pass. Not in the Scrap Garden (today's rule).
+`tests/fun.test.mjs` checks the gain, the rhythm window and the cap.

@@ -139,6 +139,10 @@ export function createEffects(scene, { quality = 1 } = {}) {
         const id = e.type === 'hoop' ? 'H1' : e.id;
         const w = wob.find((o) => o.id === id);
         if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = e.type === 'hoop' ? 0.5 : 1; }
+      } else if (e.type === 'pump') {
+        // fun pass 1b: a puff off the edge on each pump stroke, to the outside of the turn
+        const h = r.heading, side = e.side > 0 ? -1 : 1;
+        spray(Math.round(12 * quality), x, y, z, Math.cos(h) * side, Math.sin(h) * side, 3.5, 2.2, 0.6, 0.24);
       } else if (e.type === 'pop' && !e.rail) {
         spray(Math.round(10 * quality), x, y, z, Math.sin(r.heading), -Math.cos(r.heading), 1.5, 1.2, Math.PI, 0.18);
       }

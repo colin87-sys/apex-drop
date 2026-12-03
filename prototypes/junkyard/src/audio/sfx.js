@@ -121,6 +121,8 @@ export function createSfx() {
           break;
         }
         case 'perfect': tone(1318.5, { d: 0.35, peak: 0.18 }); tone(1760, { d: 0.5, peak: 0.16, at: 0.07 }); break;
+        // fun pass 1b: a pump in time, a short rising two-note chime (higher each stroke in a row)
+        case 'pump': { const f = 880 * Math.pow(2, Math.min(4, o.n || 0) / 12 * 2); tone(f, { d: 0.12, peak: 0.08, type: 'triangle' }); tone(f * 1.5, { d: 0.16, peak: 0.06, at: 0.05 }); break; }
         case 'bank': tone(420, { to: 1260, a: 0.02, d: 0.42, peak: 0.16, type: 'triangle' }); break;
         case 'slash': burst({ type: 'bandpass', freq: 1800, q: 0.8, d: 0.28, peak: 0.45, to: 900 }); break;
         case 'spray': {
@@ -162,6 +164,7 @@ export function createSfx() {
       if (e.type === 'bonk') sfx.play('bonk', { id: e.id });
       if (e.type === 'hoop' && e.through) sfx.play('bonk', { id: 'H1' });
       if (e.type === 'slash') sfx.play('slash');
+      if (e.type === 'pump') { state.pumpRun = e.t - (state.pumpAt ?? -9) < 1.2 ? (state.pumpRun || 0) + 1 : 0; state.pumpAt = e.t; sfx.play('pump', { n: state.pumpRun }); }
     },
   };
   return sfx;

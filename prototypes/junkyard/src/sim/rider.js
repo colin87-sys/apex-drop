@@ -11,7 +11,7 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { RIDE, AIR, GRIND, SCORE, KMH } from '../config.js';
+import { RIDE, AIR, GRIND, SCORE, KMH, PUMP } from '../config.js';
 import { KICKERS, RAMPS, RAILS, PARK, QUARTERS, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES } from '../park/layout.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
@@ -140,7 +140,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     wall: null, // { target, left, id } while turning along a wall
     wallCooldown: 0,
     events: [],
-    stats: { respawns: 0, laps: 0, takeoffs: 0, landings: 0, minSpeed: Infinity, invalid: 0, walls: 0, hops: 0, grinds: 0, gaps: 0, bonks: 0, tows: 0, lifts: 0 },
+    stats: { pumps: 0, respawns: 0, laps: 0, takeoffs: 0, landings: 0, minSpeed: Infinity, invalid: 0, walls: 0, hops: 0, grinds: 0, gaps: 0, bonks: 0, tows: 0, lifts: 0 },
     // this run (park v2): from the drop-in (or the lift) to the finish arch; `chain` is the TRIPLE CROWN's progress
     run: { t0: 0, top: 0, finished: false, chain: [] },
     grind: null, // { kind: 'rail', q, s, dir, style, press, t, zone } or { kind: 'tow', tow, s, off }
@@ -151,6 +151,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     hoop: false, // the hoop magnet is live (after a K6 takeoff, until the hoop plane)
     railZone: false, // inside a rail's gold pop zone
     pressHeld: false,
+    pump: { side: 0, at: -1e9, pulse: 0, landAt: -1e9 }, // fun pass 1b: the last stroke's side and time, the pulse left
   };
 
   // start moving with the ground, so a spawn on a steep face rides on instead of taking off
@@ -384,6 +385,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.speed *= c;
     }
     r.mode = MODE.AIR;
+    r.pump.pulse = 0;
     r.vx = Math.sin(r.heading) * r.speed;
     r.vz = Math.cos(r.heading) * r.speed;
     r.vy = vy;
@@ -427,6 +429,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const sl = slopeAlong(r.x, r.z, r.heading, 0.25);
     r.vy = Math.abs(sl) < slopeCap(r.x, r.z) ? -Math.tan(sl) * r.speed : 0; // a box edge under the board is not a slope
     r.stats.landings++;
+    r.pump.landAt = r.time;
     emit({ type: 'land', grade, airTime: r.airTime, from: r.takeoffFrom, surface, x: r.x, z: r.z, speed: r.speed, e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch });
     if (surface !== 'snow' && BOX_BY_ID[surface] && BOX_BY_ID[surface].roofRide) emit({ type: 'roof', solid: surface });
     // gaps over a box: CONTAINER HOP (K1 over D1) and BUS GAP (K4 over D3), landing past the box's far side;
@@ -693,7 +696,25 @@ export function createRider({ spawn = SPAWN } = {}) {
     const gov = govZoneAt(r.x, r.z);
     if (gov) a += (gov.gain ?? RIDE.GOV) * (gov.oneSided ? Math.max(0, gov.v - s) : gov.v - s);
     if (r.pushing) a += RIDE.SLOW_PUSH;
+    if (r.pump.pulse > 0 && s < PUMP.MAX_SPEED) a += PUMP.ACCEL;
     return a;
+  }
+
+  /** Fun pass 1b: a steer stroke to the other side, in rhythm, on a roller, berm or landing transition: a pump. */
+  function pump(dt) {
+    const P = r.pump;
+    P.pulse = Math.max(0, P.pulse - dt);
+    const side = r.steer > PUMP.STEER ? 1 : r.steer < -PUMP.STEER ? -1 : 0;
+    if (!side || side === P.side) return;
+    const gap = r.time - P.at;
+    P.side = side; P.at = r.time;
+    if (gap < PUMP.GAP[0] || gap > PUMP.GAP[1]) return;
+    const L = PUMP.LOOK, dx = Math.sin(r.heading) * L, dz = Math.cos(r.heading) * L;
+    const curve = Math.abs(slopeAlong(r.x + dx, r.z + dz, r.heading) - slopeAlong(r.x - dx, r.z - dz, r.heading));
+    if (curve < PUMP.CURVE && r.time - P.landAt > PUMP.LAND) return;
+    P.pulse = PUMP.PULSE;
+    r.stats.pumps++;
+    emit({ type: 'pump', side, speed: r.speed, gain: r.speed < PUMP.MAX_SPEED });
   }
 
   function stepRide(dt, input) {
@@ -748,6 +769,7 @@ export function createRider({ spawn = SPAWN } = {}) {
 
     // speed
     const slope = slopeAlong(r.x, r.z, r.heading);
+    if (!garden) pump(dt);
     r.speed += accel(slope, garden) * dt;
     r.speed = clamp(r.speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
 
