@@ -29,7 +29,8 @@ const SpeedBlurShader = {
     uExpo: { value: 0 },
     uMax: { value: 0.03 },
     uDead: { value: 0.005 },
-    uFarGate: { value: new THREE.Vector2(30, 60) },
+    uFarGate: { value: new THREE.Vector2(70, 160) },
+    uClear: { value: new THREE.Vector2(0.1, 0.3) },
     uRider: { value: new THREE.Vector2(0.5, 0.45) },
     uRiderR: { value: 0.1 },
     uNear: { value: 0.1 },
@@ -40,7 +41,7 @@ const SpeedBlurShader = {
     #define TAPS 12
     uniform sampler2D tDiffuse; uniform sampler2D tDepth;
     uniform vec2 uFoe; uniform float uAspect; uniform float uExpo; uniform float uMax; uniform float uDead;
-    uniform vec2 uFarGate; uniform vec2 uRider; uniform float uRiderR; uniform float uNear; uniform float uFar;
+    uniform vec2 uFarGate; uniform vec2 uClear; uniform vec2 uRider; uniform float uRiderR; uniform float uNear; uniform float uFar;
     varying vec2 vUv;
     float viewZ(float d) { float n = d * 2.0 - 1.0; return 2.0 * uNear * uFar / (uFar + uNear - n * (uFar - uNear)); }
     float riderMask(vec2 uv) { vec2 q = (uv - uRider) * vec2(uAspect, 1.0); return smoothstep(1.0, 1.4, length(q) / uRiderR); }
@@ -52,6 +53,7 @@ const SpeedBlurShader = {
       float len = clamp(rho * uExpo / max(z, 0.5) - uDead, 0.0, uMax);
       len *= 1.0 - smoothstep(uFarGate.x, uFarGate.y, z);
       len *= riderMask(vUv);
+      len *= smoothstep(uClear.x, uClear.y, rho); // (a clear zone round the way ahead)
       if (len > 0.001) {
         vec2 dir = d / max(rho, 1e-4) / vec2(uAspect, 1.0);
         float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;

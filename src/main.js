@@ -1163,8 +1163,8 @@ function updateSpeedBlur(dt) {
   const w = fc.lastW ?? 1;
   const rush = Math.max(0, Math.min(1, fl.rush));
   const burst = fc.burst || 0;
-  const expo = (1.0 + 1.0 * rush + 1.6 * burst) * w;
-  const maxLen = 0.035 + 0.02 * rush + 0.03 * burst;
+  const expo = (3.0 + 2.5 * rush + 3.0 * burst) * w;
+  const maxLen = 0.07 + 0.04 * rush + 0.05 * burst;
   _sbP.copy(_sbV).normalize().multiplyScalar(1000).add(cp).project(camera);
   const fx = Math.max(0.05, Math.min(0.95, (_sbP.x + 1) / 2)), fy = Math.max(0.05, Math.min(0.95, (_sbP.y + 1) / 2));
   // the rider's body centre (the root is at the feet) and 1.5 m round it
