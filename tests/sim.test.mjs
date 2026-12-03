@@ -566,34 +566,39 @@ test('Rhythm course breathes: tuck lulls every biome, forks spaced, and big air 
   }
   assert.equal(g2.mode, 'ground', 'Should land cleanly');
   const airDist = g2.s - launchS;
-  assert.ok(airDist >= 35 && airDist <= 85, `Big-air landing distance should be 35-85m, got ${airDist.toFixed(1)}m`);
+  // (the one air system has the apex float: about 1.85 s and 88 m here, where the old air flew 66 m)
+  assert.ok(airDist >= 35 && airDist <= 95, `Big-air landing distance should be 35-95m, got ${airDist.toFixed(1)}m`);
 });
 
-test('Bike switch/fakie & yaw landings never crash, and chasm-lip wingsuit swap launches smoothly upward', () => {
-  // 1. Bike landing backwards (180° switch/fakie) succeeds and triggers smooth auto-revert
-  const g1 = new ApexGame({ seed: 55, vehicle: 'bike' });
-  g1.mode = 'air';
-  g1.h = 0.2;
-  g1.vy = -8;
-  g1.airT = 0.7;
-  g1.spinDeg = 180;
-  g1.accumSpinDeg = 180;
-  g1.flipDeg = 0;
-  stepFrames(g1, 4, {});
-  assert.equal(g1.mode, 'ground', 'Bike must land 180° switch/fakie without crashing');
-  assert.ok(g1.fakieT > 0, 'Switch landing should initiate smooth auto-revert');
+test('Switch & mid-spin landings never crash, and chasm-lip wingsuit swap launches smoothly upward', () => {
+  // 1. A board touching down half a turn round (a 180) rides away switch and reverts smoothly
+  const midSpin = (vehicle, angle, seed) => {
+    const g = new ApexGame({ seed, vehicle });
+    g.mode = 'air';
+    g.h = 0.2;
+    g.vy = -8;
+    g.airT = 0.7;
+    g.speed = 40;
+    Object.assign(g.airTrick, { vehicle, phase: 'rotating', axis: 'spin', dir: 1, unit: vehicle === 'bike' ? 360 : 180, angle, rate: 0, unitsTarget: 1, unitsHeld: 1 });
+    const ev = [];
+    for (let i = 0; i < 4; i++) {
+      g.step(TICK, {});
+      ev.push(...g.consumeEvents());
+    }
+    return { g, ev };
+  };
+  const b1 = midSpin('board', 180, 55);
+  assert.equal(b1.g.mode, 'ground', 'Board must land a 180 switch without crashing');
+  assert.ok(b1.g.fakieT > 0, 'Switch landing should initiate smooth auto-revert');
 
-  // 2. Bike landing mid-steer (90° yaw) must NOT wipeout
-  const g2 = new ApexGame({ seed: 56, vehicle: 'bike' });
-  g2.mode = 'air';
-  g2.h = 0.2;
-  g2.vy = -8;
-  g2.airT = 0.7;
-  g2.spinDeg = 90;
-  g2.accumSpinDeg = 90;
-  g2.flipDeg = 0;
-  stepFrames(g2, 4, {});
-  assert.equal(g2.mode, 'ground', 'Mid-air yaw steering must never wipe out the bike');
+  // 2. A bike touching down sideways or backwards (mid 360) must NOT wipe out: it rides away slower
+  for (const angle of [90, 180]) {
+    const { g, ev } = midSpin('bike', angle, 56);
+    assert.equal(g.mode, 'ground', `Bike landing ${angle} deg into a 360 must ride away`);
+    assert.ok(!ev.some((e) => e.type === 'wipeout'), `Bike landing ${angle} deg into a 360 must not wipe out`);
+    assert.ok(ev.some((e) => e.type === 'landSketchy'), 'a half-finished spin is a sketchy landing');
+    assert.ok(g.speed < 40, 'and it costs speed');
+  }
 
   // 3. Swapping to wingsuit right at the top of a chasm ramp preserves upward climb cleanly
   const g3 = new ApexGame({ seed: 57, vehicle: 'board' });

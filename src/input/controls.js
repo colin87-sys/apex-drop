@@ -64,9 +64,8 @@ export class InputController {
     this.secondY = 0;
     this._moveT = 0;
     this._secondMoveT = 0;
-    // Air tricks v2 (main sets airV2): whichever finger moves is the stick, and a boost finger held through
-    // the takeoff isn't read as a grab in the air
-    this.airV2 = false;
+    // Whichever finger moves is the stick, and a boost finger held through the takeoff isn't read as a grab in
+    // the air
     this.secondCarried = false;
 
     this.onPauseToggle = null;
@@ -237,7 +236,7 @@ export class InputController {
       }
       // v2: the boost finger starts moving (it went down first, or the steering thumb lifted): it becomes the stick
       // and the other finger keeps boosting. Otherwise a swipe with the "wrong" thumb did nothing.
-      if (this.airV2 && e.pointerId === this.secondPointerId && e.pointerId !== this.pointerId) {
+      if (e.pointerId === this.secondPointerId && e.pointerId !== this.pointerId) {
         if (Math.hypot(e.clientX - this.secondStartX, e.clientY - this.secondStartY) < 14) return;
         // ...but never while the steering thumb is pushed: it is holding a trick (or a carve), and a resting boost
         // finger that shifts a little must not take the stick away mid-spin
@@ -336,7 +335,7 @@ export class InputController {
         this.swipeConsumed = false;
       }
 
-      if (!this.swipeConsumed && dy < -36 && (!this.airV2 || this._upFlick(tNow))) {
+      if (!this.swipeConsumed && dy < -36 && this._upFlick(tNow)) {
         this.latched.jumpPressed = true;
         this.swipeConsumed = true;
       } else if (!this.swipeConsumed && dy > 50) {
@@ -508,16 +507,6 @@ export class InputController {
    * - A thumb at rest or carving slowly: re-centre once, so a held carve reads as neutral and the next push counts in full.
    */
   reanchorStick(takeoff = true) {
-    if (!this.airV2) {
-      // handling v2 without air tricks v2: only the vertical axis re-centres, so a held press can't become a
-      // flip while a held sideways steer stays live
-      if (!this.pointerActive) return;
-      this.anchorY = this.lastY;
-      this.touchPitch = 0;
-      this.swipeConsumed = false;
-      this._yHist.length = 0;
-      return;
-    }
     const now = performance.now();
     this._yHist.length = 0;
     this.dbg.reanchors++;
@@ -525,7 +514,7 @@ export class InputController {
     this.dbg.lastReanchorHeld = this.pointerActive;
     this.reanchorUntil = 0;
     // a boost finger already down at takeoff keeps boosting but isn't a grab (press a new finger to grab)
-    if (takeoff && this.airV2 && this.secondPointerId !== null) this.secondCarried = true;
+    if (takeoff && this.secondPointerId !== null) this.secondCarried = true;
     if (!this.pointerActive) {
       this.dbg.lastTakeoff = 'no thumb down';
       return;

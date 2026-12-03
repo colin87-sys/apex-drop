@@ -1,5 +1,5 @@
 {
-  "note": "Recorded on the untouched base (PLAN F0.0); re-recorded for plans/course-pacing (the course changes on purpose: 1120 m biomes, time-based features, ramps at ride speed and longer landings; round 3: rails become jib lines of short segments), in a fresh process without the flight flag. Otherwise do not regenerate on a branch with flight code.",
+  "note": "Recorded on the untouched base (PLAN F0.0); re-recorded for plans/course-pacing (the course changes on purpose: 1120 m biomes, time-based features, ramps at ride speed and longer landings; round 3: rails become jib lines of short segments), in a fresh process without the flight flag. Otherwise do not regenerate on a branch with flight code.; sim hashes re-recorded when air v2 became the only air system (identical to the previous build run with air: 2)",
   "course": {
     "1337-boss0": "824a5f17",
     "1337-boss1": "f97470e5",
@@ -11,9 +11,9 @@
     "90210-boss1": "8a282019"
   },
   "sim": {
-    "1337-bots1-boss0": "18954a22:f7c78aa9:a91e3328:5f3f5b0d:47ab1b67:deb3511b:d717c804:0a36fb56:1c22a050:4a5226d5:4c6ada20:ddf296b7:a3c57df8",
-    "1337-bots1-boss1": "0b75139c:4c592bcf:e90cdfeb:18eddffd:a0a8e273:44e8275c:48e08796:9bd0affc:143d87cc:7b701a9e:b144c9ab:18422d2d:4f326f4d",
-    "1337-bots2-boss0": "0401a259:9ee76189:4c6c66c2:b90f48e8:9f4b616c:6a08db21:557be7ea:4a4e442d:e777f32f:db17875b:721329ab:ff3016d0:452ee50b",
-    "1337-bots2-boss1": "0401a259:886957be:e8a34cb3:09353e5e:905ba641:3565a7ba:ded73599:4c85fc07:6f672269:4d6254dc:c32e84e6:07ba8e9f:c58a9e76"
+    "1337-bots1-boss0": "18954a22:f7c78aa9:a91e3328:e96c1baf:862fdfed:09bba435:6240b432:4103cb80:3303a0df:cdd37a85:e0f10420:93d3614d:f6f2b008",
+    "1337-bots1-boss1": "0b75139c:4c592bcf:e90cdfeb:222e1adc:14349d5f:70f6c644:a7d3940d:daaf064b:d6b4d4f9:2e8c8416:274e45fb:bd032e50:e6695d95",
+    "1337-bots2-boss0": "0401a259:03ff74d3:ea625c98:35d0c33f:fe4b4a3a:0a19bdf4:ddb8fad1:919296d2:ecf24411:44efc62d:00e3b427:465a845c:481495f0",
+    "1337-bots2-boss1": "0401a259:bb012af9:7fd4f75d:fd95559c:b9cac177:8e474a4f:de396500:62210052:9f316545:20918736:f5b60b15:ffcf0ee6:162ee233"
   }
 }
