@@ -85,6 +85,23 @@ async function main() {
     report.checks.promptGoneAfterStart = await game(() => !window.__game.hud.promptVisible);
     // one tap: the title is gone and the rider is riding
     report.checks.oneTapRiding = await game(() => !window.__game.shell.titleVisible && window.__game.playing && !window.__game.paused);
+    // every touch shows at once: the ring under the finger is drawn in the touch's own event handler
+    // (the touches above carry recorded timestamps, so the latency is measured on a touch made here)
+    report.checks.touchRing = await game(() => {
+      const shownByTap = !!document.querySelector('#hud .touch.on');
+      const c = document.getElementById('game');
+      const t0 = performance.now();
+      c.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 77, clientX: 300, clientY: 200, bubbles: true, cancelable: true, pointerType: 'touch' }));
+      const latencyMs = window.__game.hud.lastTouchAt - t0;
+      c.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 77, bubbles: true, pointerType: 'touch' }));
+      return { shown: shownByTap, latencyMs };
+    });
+    // no joystick or buttons during play, apart from pause: every element that takes a touch is listed
+    report.checks.playControls = await game(() => [...document.querySelectorAll('#hud *')].filter((el) => {
+      const cs = getComputedStyle(el), rect = el.getBoundingClientRect();
+      return cs.pointerEvents !== 'none' && cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) > 0.05 && rect.width > 0
+        && !el.closest('.paused') && !(el.parentElement && el.parentElement.closest('.pause'));
+    }).map((el) => el.className));
 
     // 2. tap in a gold zone (straight after the start, while the rider is on the centre line): wait for the rider to be in one, tap, expect a PERFECT POP
     // the world runs at a twelfth of real time for this one check, so the tap is not a frame late (software GL
@@ -153,6 +170,25 @@ async function main() {
     await frame.waitForFunction(() => window.__game.playing, null, { timeout: 10000 });
     report.checks.iframe = { ok: true, ...frameReport };
     await ctx2.close();
+
+    // 7. performance protection: the tier for a phone, adaptive resolution on real frame times (forced on with
+    // ?adapt=1, since it is off under automation), and the pause menu's frame counter
+    const ctx3 = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const p3 = await ctx3.newPage();
+    const adaptReport = { consoleErrors: [], pageErrors: [], failedRequests: [], otherOrigin: [] };
+    watch(p3, origin, adaptReport);
+    await p3.goto(origin + SUB + '?adapt=1', { waitUntil: 'load' });
+    await p3.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 250 });
+    await p3.touchscreen.tap(422, 200);
+    const t0 = Date.now();
+    await p3.waitForFunction(() => window.__jj.renderScale < 1, null, { timeout: 30000, polling: 500 }).catch(() => {});
+    const a = await p3.evaluate(() => ({ tier: window.__jj.tier, reason: window.__jj.tierReason, adaptive: window.__jj.adaptive, renderScale: window.__jj.renderScale, pixelRatio: window.__jj.pixelRatio, avgFrameMs: window.__adaptive && window.__adaptive.avg }));
+    a.secondsToFirstStep = (Date.now() - t0) / 1000;
+    await p3.touchscreen.tap(40, 32);
+    await p3.waitForFunction(() => window.__game.paused && /FPS/.test(document.querySelector('#hud .paused .perf').textContent), null, { timeout: 15000 }).catch(() => {});
+    a.pauseCounter = await p3.evaluate(() => document.querySelector('#hud .paused .perf').textContent);
+    report.checks.performance = { ...a, ...adaptReport };
+    await ctx3.close();
   } finally {
     await browser.close();
     srv.close();
@@ -161,7 +197,10 @@ async function main() {
   console.log(JSON.stringify(report, null, 2));
   const bad = report.consoleErrors.length + report.pageErrors.length + report.failedRequests.length + report.otherOrigin.length
     + report.checks.iframe.consoleErrors.length + report.checks.iframe.pageErrors.length + report.checks.iframe.failedRequests.length + report.checks.iframe.otherOrigin.length;
-  const ok = !bad && report.checks.tapStarts && report.checks.promptGoneAfterStart && report.checks.titleOnLoad && report.checks.oneTapRiding && report.checks.drag.turnedRight && report.checks.perfectPop && report.checks.flickUpPops
+  const ok = !bad && report.checks.tapStarts && report.checks.promptGoneAfterStart && report.checks.titleOnLoad && report.checks.oneTapRiding && report.checks.touchRing.shown && report.checks.touchRing.latencyMs >= 0 && report.checks.touchRing.latencyMs < 100
+    && report.checks.playControls.join() === 'pause' && report.checks.drag.turnedRight && report.checks.perfectPop && report.checks.flickUpPops
+    && report.checks.performance.tier === 'medium' && report.checks.performance.adaptive && /FPS/.test(report.checks.performance.pauseCounter)
+    && !report.checks.performance.pageErrors.length && !report.checks.performance.consoleErrors.length
     && report.checks.page.edgeTouchCancelled && report.checks.page.scrollY === 0 && report.checks.page.scale === 1;
   console.log(ok ? 'DIST CHECK PASSED' : 'DIST CHECK FAILED');
   process.exit(ok ? 0 : 1);

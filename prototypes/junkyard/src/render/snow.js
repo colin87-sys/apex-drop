@@ -47,9 +47,11 @@ function corduroyAt(px, pz) {
 }
 
 // A cell near a feature is split when its midpoints sit this far off the 1 m surface.
-const SPLIT_ERROR = 0.012;
-const LOD_ERROR = 0.02; // m: a 2 m block may differ from the true snow by this much at its edge midpoints and centre
-const LOD_FEATURE = 6; // m: blocks this close to a feature stay at 1 m
+const SPLIT_ERROR = 0.02;
+const LOD_ERROR = 0.04; // m: a 2 m block may differ from the true snow by this much at its edge midpoints and centre
+const LOD_FEATURE = 3; // m: blocks this close to a feature stay at 1 m (4 m blocks: 2 m further)
+const LOD_ERROR4 = 0.04; // m: the same test for a 4 m block, at 25 points
+const LOD4 = true; // the 4 m level (step 12)
 
 // Rideable snow: a 1 m grid over this rectangle (the park plus a margin onto the banks). The skirt outside it
 // uses SKIRT_STEP cells at the seam, growing outward; the inner mesh's outermost ring is placed on the straight
@@ -57,7 +59,7 @@ const LOD_FEATURE = 6; // m: blocks this close to a feature stay at 1 m
 const INNER = { px0: -72, px1: 72, pz0: -22, pz1: 222 };
 const SKIRT_STEP = 4;
 
-function growAxis(lo, hi, from, to, step, maxStep = 16, grow = 1.25) {
+function growAxis(lo, hi, from, to, step, maxStep = 24, grow = 1.45) {
   // regular `step` cells from `from` to `to`, growing outward to lo and hi
   const v = [];
   for (let x = from; x <= to + 1e-9; x += step) v.push(x);
@@ -175,9 +177,39 @@ export function buildSnowGeometries({ fine = true, lod = true, reach = 380, chun
       coarse[bj * nbx + bi] = 1;
     }
   }
+  // A second level: 4 m blocks where four 2 m blocks are coarse and the 4 m quad stays within LOD_ERROR of the
+  // snow at 25 points. Any vertex of a smaller cell lying on a 4 m block's edge is placed on that edge's line.
+  const n4x = Math.floor(nbx / 2), n4z = Math.floor(nbz / 2);
+  const coarse4 = new Uint8Array(n4x * n4z);
+  const isCoarse4 = (ci, cj) => ci >= 0 && cj >= 0 && ci < n4x && cj < n4z && coarse4[cj * n4x + ci] === 1;
+  if (lod && LOD4) {
+    for (let cj = 1; cj < n4z - 1; cj++) for (let ci = 1; ci < n4x - 1; ci++) {
+      const bi = ci * 2, bj = cj * 2;
+      if (!(isCoarse(bi, bj) && isCoarse(bi + 1, bj) && isCoarse(bi, bj + 1) && isCoarse(bi + 1, bj + 1))) continue;
+      const xa = xs[bi * 2], za = zs[bj * 2];
+      if (featureDistance(xa + 2, za + 2) < LOD_FEATURE + 2) continue;
+      const a = height(xa, za), b = height(xa + 4, za), c = height(xa + 4, za + 4), d = height(xa, za + 4);
+      let err = 0;
+      for (let v = 0; v <= 4 && err <= LOD_ERROR4; v++) for (let u = 0; u <= 4; u++) {
+        const fu = u / 4, fv = v / 4;
+        // the quad is split along a-c: the triangle (a, b, c) or (a, c, d)
+        const lin = fu >= fv ? a + (b - a) * fu + (c - b) * fv : a + (c - d) * fu + (d - a) * fv;
+        err = Math.max(err, Math.abs(height(xa + u, za + v) - lin));
+      }
+      if (err > LOD_ERROR4) continue;
+      coarse4[cj * n4x + ci] = 1;
+    }
+  }
   // a fine vertex at the midpoint of a coarse block's edge sits on that edge's line
   const snap = (px, pz) => {
     const ox = px - INNER.px0, oz = pz - INNER.pz0;
+    if (ox % 4 !== 0 && oz % 4 === 0) {
+      const ci = Math.floor(ox / 4), cj = oz / 4, x0 = px - (ox % 4);
+      if (isCoarse4(ci, cj) || isCoarse4(ci, cj - 1)) return [x0, pz, x0 + 4, pz];
+    } else if (ox % 4 === 0 && oz % 4 !== 0) {
+      const ci = ox / 4, cj = Math.floor(oz / 4), z0 = pz - (oz % 4);
+      if (isCoarse4(ci, cj) || isCoarse4(ci - 1, cj)) return [px, z0, px, z0 + 4];
+    }
     if (ox % 2 === 1 && oz % 2 === 0) {
       const bi = (ox - 1) / 2, bj = oz / 2;
       if (isCoarse(bi, bj) || isCoarse(bi, bj - 1)) return [px - 1, pz, px + 1, pz];
@@ -194,6 +226,10 @@ export function buildSnowGeometries({ fine = true, lod = true, reach = 380, chun
     const V = (px, pz, lin = null) => B.vert(px, pz, lin || seam(px, pz) || snap(px, pz));
     for (let j = j0; j < j1; j++) for (let i = 0; i < nx - 1; i++) {
       const xa = xs[i], xb = xs[i + 1], za = zs[j], zb = zs[j + 1];
+      if (isCoarse4(i >> 2, j >> 2) && i < n4x * 4 && j < n4z * 4) {
+        if (i % 4 === 0 && j % 4 === 0) B.quad(V(xa, za), V(xa + 4, za), V(xa + 4, za + 4), V(xa, za + 4));
+        continue;
+      }
       if (isCoarse(i >> 1, j >> 1) && i < nbx * 2 && j < nbz * 2) {
         // one quad for the whole block, emitted by its first cell
         if (i % 2 === 0 && j % 2 === 0) B.quad(V(xa, za), V(xa + 2, za), V(xa + 2, za + 2), V(xa, za + 2));
@@ -239,13 +275,13 @@ import { SHARED, GLSL_COMMON, GLSL_SHADOW, withShared } from './shaderLib.js';
 import { LIGHT } from '../config.js';
 import { TRACK } from './tracks.js';
 
-export function createSnowMaterial({ sparkle = true } = {}) {
+export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {}) {
   return new THREE.ShaderMaterial({
     name: 'Snow',
     fog: true,
     uniforms: withShared(),
     defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: LIGHT.SPARKLE_FADE.toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: LIGHT.GROOM_CONTRAST.toFixed(3),
-      TRACK_PZ0: TRACK.PZ0.toFixed(3), TRACK_PX0: TRACK.PX0.toFixed(3), TRACK_LEN: (TRACK.PZ1 - TRACK.PZ0).toFixed(3), TRACK_WID: (TRACK.PX1 - TRACK.PX0).toFixed(3) },
+      TRACK_PZ0: TRACK.PZ0.toFixed(3), TRACK_PX0: TRACK.PX0.toFixed(3), TRACK_LEN: (TRACK.PZ1 - TRACK.PZ0).toFixed(3), TRACK_WID: (TRACK.PX1 - TRACK.PX0).toFixed(3), ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute float groom;
       attribute float ao;

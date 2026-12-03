@@ -31,7 +31,7 @@ export const SHARED = {
   uTime: { value: 0 },
   uSparkle: { value: 1 },
   // bonk wobble: per target the pivot (xyz, world) and the tilt angle (w, radians, about world z)
-  uWobble: { value: Array.from({ length: 7 }, () => new THREE.Vector4()) },
+  uWobble: { value: Array.from({ length: 7 }, () => new THREE.Vector4(0, 0, 0, 0)) }, // xyz pivot, w angle (Vector4 defaults w to 1)
   // the track map (src/render/tracks.js)
   uTrack: { value: null },
   uTrackOn: { value: 0 },
@@ -106,6 +106,14 @@ float jjShadowRaw(vec3 world, vec3 n, vec3 sunDir) {
   vec2 base = (floor(g) + 0.5) * uShadowTexel;
   float z = c.z - 0.0004;
   float lit = 0.0;
+#ifdef JJ_SHADOW_CHEAP
+  // the phone tier: one bilinearly weighted texel (4 taps); the smoothstep in jjShadow keeps the edge soft
+  float s00 = step(z, texture2D(uShadowMap, base).r);
+  float s10 = step(z, texture2D(uShadowMap, base + vec2(uShadowTexel.x, 0.0)).r);
+  float s01 = step(z, texture2D(uShadowMap, base + vec2(0.0, uShadowTexel.y)).r);
+  float s11 = step(z, texture2D(uShadowMap, base + uShadowTexel).r);
+  lit = mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
+#else
   for (int y = -1; y <= 2; y++) {
     float wy = y == -1 ? 1.0 - f.y : (y == 2 ? f.y : 1.0);
     for (int x = -1; x <= 2; x++) {
@@ -114,13 +122,18 @@ float jjShadowRaw(vec3 world, vec3 n, vec3 sunDir) {
     }
   }
   lit /= 9.0;
+#endif
   // fade to lit over the last 2% of the map, so the far banks have no hard border
   float edge = min(min(c.x, 1.0 - c.x), min(c.y, 1.0 - c.y));
   return mix(1.0, lit, smoothstep(0.0, 0.02, edge));
 }
 float jjShadow(vec3 world, vec3 n, vec3 sunDir) {
   if (uShadowOn < 0.5) return 1.0;
+#ifdef JJ_SHADOW_CHEAP
+  return smoothstep(0.2, 0.8, jjShadowRaw(world, n, sunDir)); // one texel of filtering: keep all of it
+#else
   return smoothstep(0.38, 0.62, jjShadowRaw(world, n, sunDir));
+#endif
 }
 `;
 

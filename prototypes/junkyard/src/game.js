@@ -9,7 +9,7 @@
 // popping the rail gaps and &tricks=0 stops its showcase tricks, &freeze=1 holds the simulation (the camera still settles),
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots).
-import { SIM } from './config.js';
+import { SIM, QUALITY } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
@@ -43,7 +43,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   const showTricks = params.get('tricks') !== '0'; // and throws a trick in each big air
   let autopilot = createAutopilot({ line: params.get('line') || 'centre', railPops, tricks: showTricks });
   const chase = createChaseCamera(camera);
-  const view = createRiderView(scene);
+  const view = createRiderView(scene, { shadowKind: QUALITY[scene.userData.shadowInfo?.tier || 'medium']?.riderShadow });
   const anim = createRiderAnim();
   const zones = buildPopZones();
   scene.add(zones.mesh);
@@ -69,6 +69,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   document.body.appendChild(wipe);
 
   const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR' });
+  canvas.addEventListener('pointerdown', (e) => hud.touch(e.clientX, e.clientY, e.timeStamp), { passive: true });
   let startFinger = null;
   const source = {
     // the finger that started the ride does not also pop when it lifts

@@ -87,15 +87,16 @@ function bareSkeleton(seed) {
   return { trunk, limbs, branches, twigs, tips };
 }
 
-function bareBirchGeometry(seed, caster) {
+function bareBirchGeometry(seed, caster, lo = false) {
   const sk = bareSkeleton(seed);
   const pb = new PropBuilder();
   const bark = { colour: lin(PALETTE.birchTrunk), cap: 1, ink: false };
   // in the caster every part is at least ~a shadow texel thick: frost on the branches makes them read heavier
   const thick = (rr, min) => (caster ? Math.max(min, rr * 1.4) : rr);
-  for (const [a, b, ra, rb] of sk.trunk) tube(pb, a, b, thick(ra, 0.14), thick(rb, 0.12), caster ? 5 : 6, bark);
-  for (const [a, b, ra, rb] of sk.limbs) tube(pb, a, b, thick(ra, 0.1), thick(rb, 0.085), caster ? 4 : 5, bark);
-  for (const [a, b, ra, rb] of sk.branches) tube(pb, a, b, thick(ra, 0.075), thick(rb, 0.065), caster ? 3 : 4, bark);
+  // the far version (lo) has fewer sides on every tube
+  for (const [a, b, ra, rb] of sk.trunk) tube(pb, a, b, thick(ra, 0.14), thick(rb, 0.12), caster ? 5 : lo ? 4 : 6, bark);
+  for (const [a, b, ra, rb] of sk.limbs) tube(pb, a, b, thick(ra, 0.1), thick(rb, 0.085), caster ? 4 : lo ? 3 : 5, bark);
+  for (const [a, b, ra, rb] of sk.branches) tube(pb, a, b, thick(ra, 0.075), thick(rb, 0.065), caster || lo ? 3 : 4, bark);
   if (caster) {
     for (const [a, b] of sk.twigs) tube(pb, a, b, 0.05, 0.045, 3, bark);
     // frost clumps at the branch tips and part way along the limbs
@@ -110,16 +111,17 @@ function bareBirchGeometry(seed, caster) {
   return pb.build().geo;
 }
 
-function birchGeometry() {
+function birchGeometry(lo = false) {
   const pb = new PropBuilder();
   const trunk = lin(PALETTE.birchTrunk);
-  pb.rod(new THREE.Vector3(0, -0.5, 0), new THREE.Vector3(0.1, 7.2, 0.05), 0.13, { colour: trunk, cap: 0 }, 6, 0.04);
-  pb.rod(new THREE.Vector3(0.05, 3.4, 0), new THREE.Vector3(1.3, 5.2, 0.3), 0.05, { colour: trunk, cap: 0 }, 5, 0.02);
-  pb.rod(new THREE.Vector3(0.05, 4.2, 0), new THREE.Vector3(-1.1, 5.8, -0.4), 0.05, { colour: trunk, cap: 0 }, 5, 0.02);
+  pb.rod(new THREE.Vector3(0, -0.5, 0), new THREE.Vector3(0.1, 7.2, 0.05), 0.13, { colour: trunk, cap: 0 }, lo ? 4 : 6, 0.04);
+  pb.rod(new THREE.Vector3(0.05, 3.4, 0), new THREE.Vector3(1.3, 5.2, 0.3), 0.05, { colour: trunk, cap: 0 }, lo ? 3 : 5, 0.02);
+  pb.rod(new THREE.Vector3(0.05, 4.2, 0), new THREE.Vector3(-1.1, 5.8, -0.4), 0.05, { colour: trunk, cap: 0 }, lo ? 3 : 5, 0.02);
   const puffs = [[0.1, 7.3, 0, 1.25], [1.2, 5.6, 0.3, 1.0], [-1.0, 6.1, -0.4, 1.05], [0.5, 4.6, -0.8, 0.85], [-0.4, 4.9, 0.8, 0.85], [0.2, 6.2, 0.9, 0.9], [-0.2, 8.2, -0.1, 0.8]];
   puffs.forEach(([x, y, z, r], i) => {
     // the three small inner puffs are mostly hidden by the big ones: one subdivision less (triangle budget)
-    const g = new THREE.IcosahedronGeometry(r, r < 0.9 ? 0 : 1);
+    // far away (lo) every puff has no subdivision
+    const g = new THREE.IcosahedronGeometry(r, r < 0.9 || lo ? 0 : 1);
     g.scale(1.25, 0.78, 1.25);
     g.translate(x, y, z);
     pb.add(g, { colour: lin(i % 2 ? '#EFEEF8' : '#F8F8FD'), cap: 1, flat: true });
@@ -159,8 +161,21 @@ export function buildTrees() {
     out.push(m);
     return m;
   };
+  // Level of detail: a tree further than TREE_LOD_NEAR from the camera draws from a second instanced mesh with a
+  // simpler geometry (updateTreeLod, every frame). Both start with every tree in the full mesh, which is what the
+  // one-time shadow render sees.
+  const withLod = (hi, loGeo, list) => {
+    const lo = new THREE.InstancedMesh(loGeo, hi.material, list.length);
+    lo.name = `${hi.name}:far`;
+    lo.count = 0;
+    lo.frustumCulled = false; hi.frustumCulled = false; // the counts change every frame; the park is in view anyway
+    const mats = list.map((_, i) => { const m = new THREE.Matrix4(); hi.getMatrixAt(i, m); return m; });
+    hi.userData.lod = { lo, mats, pos: mats.map((m) => new THREE.Vector3().setFromMatrixPosition(m)) };
+    out.push(lo);
+  };
   // birch puffs are all frost: every face takes the snow palette (the trunk has no cap and stays dark)
-  make(birchGeometry(), birches, createJunkMaterial({ capThreshold: -2, name: 'Birch' }), 'birches');
+  const birchMesh = make(birchGeometry(), birches, createJunkMaterial({ capThreshold: -2, name: 'Birch' }), 'birches');
+  withLod(birchMesh, birchGeometry(true), birches);
   const firMesh = make(firGeometry(), firs, createJunkMaterial({ capThreshold: 0.42, name: 'Fir' }), 'firs');
   firMesh.layers.enable(CAST_LAYER);
   // tall bare birches: three skeletons; the branches carry frost on their upper faces
@@ -168,9 +183,28 @@ export function buildTrees() {
   for (let v = 0; v < 3; v++) {
     const list = TALL_TREES.filter((t) => t.kind === 'bare' && t.variant === v);
     if (!list.length) continue;
-    make(bareBirchGeometry(101 + v * 37, false), list, bareMat, `bare:${v}`);
+    const bare = make(bareBirchGeometry(101 + v * 37, false), list, bareMat, `bare:${v}`);
+    withLod(bare, bareBirchGeometry(101 + v * 37, false, true), list);
     const caster = make(bareBirchGeometry(101 + v * 37, true), list, bareMat, `bare:${v}:caster`);
     caster.layers.set(CAST_LAYER);
   }
   return out;
+}
+
+export const TREE_LOD_NEAR = 45; // m from the camera
+
+/** Every frame: trees near the camera go to the full meshes, the rest to the simple ones. */
+export function updateTreeLod(meshes, camera) {
+  const c = camera.position;
+  for (const hi of meshes) {
+    const L = hi.userData.lod;
+    if (!L) continue;
+    let n = 0, f = 0;
+    for (let i = 0; i < L.mats.length; i++) {
+      if (L.pos[i].distanceToSquared(c) < TREE_LOD_NEAR * TREE_LOD_NEAR) hi.setMatrixAt(n++, L.mats[i]);
+      else L.lo.setMatrixAt(f++, L.mats[i]);
+    }
+    hi.count = n; L.lo.count = f;
+    hi.instanceMatrix.needsUpdate = true; L.lo.instanceMatrix.needsUpdate = true;
+  }
 }

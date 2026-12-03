@@ -16,8 +16,26 @@ for (const q of process.argv.slice(2)) {
     const scene = window.__scene;
     const cam = window.__camera;
     const info = { calls: window.__shotStats.calls, tri: window.__shotStats.triangles };
+    // only what the camera draws: on its layers and inside its frustum (as three.js culls)
+    const THREE = { Frustum: null };
+    const m = cam.projectionMatrix.clone().multiply(cam.matrixWorldInverse);
+    const planes = [];
+    const e = m.elements;
+    const rows = [[e[3] + e[0], e[7] + e[4], e[11] + e[8], e[15] + e[12]], [e[3] - e[0], e[7] - e[4], e[11] - e[8], e[15] - e[12]],
+      [e[3] + e[1], e[7] + e[5], e[11] + e[9], e[15] + e[13]], [e[3] - e[1], e[7] - e[5], e[11] - e[9], e[15] - e[13]],
+      [e[3] + e[2], e[7] + e[6], e[11] + e[10], e[15] + e[14]], [e[3] - e[2], e[7] - e[6], e[11] - e[10], e[15] - e[14]]];
+    for (const [a, b, c, d] of rows) { const l = Math.hypot(a, b, c); planes.push([a / l, b / l, c / l, d / l]); }
+    const visible = (o) => {
+      let p = o; while (p) { if (!p.visible) return false; p = p.parent; }
+      if (!o.layers.test(cam.layers)) return false;
+      if (!o.frustumCulled) return true;
+      const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+      const c = g.boundingSphere.center.clone().applyMatrix4(o.matrixWorld);
+      const r = g.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis();
+      return planes.every(([a, b, cc, d]) => a * c.x + b * c.y + cc * c.z + d > -r);
+    };
     scene.traverse((o) => {
-      if (!o.isMesh || !o.visible) return;
+      if (!o.isMesh || !visible(o)) return;
       const g = o.geometry;
       const t = (g.index ? g.index.count : g.getAttribute('position').count) / 3 * (o.isInstancedMesh ? o.count : 1);
       const k = o.name || o.type;

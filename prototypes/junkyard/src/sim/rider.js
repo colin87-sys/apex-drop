@@ -157,6 +157,20 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   /** Look 0.35 s ahead for a box side: hop onto a low one, turn along a tall one. */
+  /** The ground speed that clears a box: above its top by GAP_CARRY_ABOVE at GAP_CARRY_PAST beyond its far side. */
+  function gapCarrySpeed(box, vy) {
+    const cz = Math.cos(r.heading);
+    const zt = box.pz1 + AIR.GAP_CARRY_PAST;
+    const most = Math.min(RIDE.SPEED_MAX, r.speed + AIR.GAP_CARRY_MAX_GAIN);
+    for (let sp = r.speed; sp < most; sp += 0.25) {
+      const vz = sp * cz;
+      if (vz <= 0) break;
+      const t = (zt - r.z) / vz;
+      if (r.y + vy * t - 0.5 * AIR.GRAVITY * t * t >= box.top + AIR.GAP_CARRY_ABOVE) return sp;
+    }
+    return r.speed; // a pop too early to clear it this way flies as before (onto the kicker, then the roof)
+  }
+
   function boxSide() {
     if (r.wall || r.wallCooldown > 0) return;
     const look = r.speed * RIDE.BOX_LOOKAHEAD;
@@ -175,6 +189,8 @@ export function createRider({ spawn = SPAWN } = {}) {
       };
       if (!slab(r.x, dx, s.px0, s.px1) || !slab(r.z, dz, s.pz0, s.pz1)) continue;
       const ex = r.x + dx * t0, ez = r.z + dz * t0;
+      // a snow ramp leads up onto this box here (W1 onto D2, W5 onto the dock): ride it, do not hop (step 12)
+      if (RAMPS.some((rp) => rp.h1 === `box:${s.id}` && Math.abs(ex - rp.px) <= rp.W / 2 && Math.abs(ez - rp.pz1) < 0.6)) continue;
       const dh = s.top - r.y;
       if (dh <= RIDE.BOX_HOP_MIN) continue; // rides straight on (or it is below us)
       if (dh <= RIDE.BOX_HOP_MAX) {
@@ -444,14 +460,24 @@ export function createRider({ spawn = SPAWN } = {}) {
   function autoHopOn() {
     if (kickerAt(r.x, r.z)) return false; // on a kicker's run-up the kicker launches the rider
     const dx = Math.sin(r.heading), dz = Math.cos(r.heading);
+    // the rail starts ahead, in range and lined up; riding the lane between two of them (the stairs between the
+    // handrail and a side ledge) takes neither, unless one is much nearer (step 12)
+    const cands = [];
     for (const q of RAILS_Q) {
       if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
       const a = railAt(q, 0, _ra);
       const ox = a.x - r.x, oz = a.z - r.z;
-      const ahead = ox * dx + oz * dz, side = Math.abs(ox * dz - oz * dx);
-      if (ahead < 0.3 || ahead > GRIND.HOP_ON_RANGE || side > GRIND.HOP_ON_SIDE) continue;
+      const ahead = ox * dx + oz * dz, signed = ox * dz - oz * dx, side = Math.abs(signed);
+      // (rails starting up to 2 m beyond the range count for the lane test only)
+      if (ahead < 0.3 || ahead > GRIND.HOP_ON_RANGE + 2 || side > GRIND.HOP_ON_SIDE + 0.5) continue;
       const th = Math.hypot(a.tx, a.tz) || 1;
       if (Math.abs(wrap(Math.atan2(a.tx / th, a.tz / th) - r.heading)) > GRIND.HOP_ON_ANGLE) continue;
+      cands.push({ q, signed, side, hop: ahead <= GRIND.HOP_ON_RANGE && side <= GRIND.HOP_ON_SIDE });
+    }
+    const L = cands.filter((c) => c.signed < 0), Rr = cands.filter((c) => c.signed > 0);
+    const between = L.length && Rr.length
+      && Math.abs(Math.min(...L.map((c) => c.side)) - Math.min(...Rr.map((c) => c.side))) < GRIND.HOP_ON_BETWEEN;
+    for (const { q } of between ? [] : cands.filter((c) => c.hop)) {
       const b = railAt(q, Math.min(GRIND.HOP_ON_TARGET_S, q.length / 3), _rb);
       const D = Math.hypot(b.x - r.x, b.z - r.z);
       const T = D / Math.max(1, r.speed);
@@ -514,8 +540,13 @@ export function createRider({ spawn = SPAWN } = {}) {
       const zone = popZoneAt(r.x, r.z);
       const perfect = !!zone;
       if (perfect) r.speed = clamp(r.speed * RIDE.PERFECT_POP_SPEED, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+      const vy = r.vy + (perfect ? RIDE.PERFECT_POP_UP : RIDE.POP_UP);
+      // a PERFECT POP off a kicker that starts a named gap over a box (K1 over D1, K4 over the bus) carries the
+      // rider clear of the box, as a PERFECT POP on a rail carries them to the next rail of a gap (step 12)
+      const gp = perfect && GAPS.find((g) => g.over && g.from === zone.id);
+      if (gp) r.speed = gapCarrySpeed(BOX_BY_ID[gp.over], vy);
       emit({ type: 'pop', perfect, zone: zone ? zone.id : null });
-      takeoff(r.vy + (perfect ? RIDE.PERFECT_POP_UP : RIDE.POP_UP), perfect ? 'perfect-pop' : 'pop');
+      takeoff(vy, perfect ? 'perfect-pop' : 'pop');
       return;
     }
 

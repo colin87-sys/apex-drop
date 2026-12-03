@@ -49,6 +49,9 @@ export const RIDE = {
 // ---- AIR ----
 export const AIR = {
   GRAVITY: 15,
+  GAP_CARRY_PAST: 1.5, // step 12: a PERFECT POP off K1 or K4 clears the box by this far past its far side
+  GAP_CARRY_ABOVE: 0.6, // and this high above its top there
+  GAP_CARRY_MAX_GAIN: 4, // m/s: at most this much extra ground speed
   PREDICT_EVERY: 0.25,
   PREDICT_DT: 1 / 60,
   PREDICT_MAX: 4,
@@ -87,6 +90,7 @@ export const GRIND = {
   HOP_ON_RANGE: 5,
   HOP_ON_ANGLE: 25 * DEG,
   HOP_ON_SIDE: 1.5,
+  HOP_ON_BETWEEN: 1.0, // step 12: rails on both sides whose distances differ by less than this: the rider is riding between them
   POP_ZONE_TIME: 0.35,
   PERFECT_POP_UP: 5.0,
   PERFECT_POP_SPEED: 1.08,
@@ -271,9 +275,10 @@ export const LIGHT = {
 
 // ---- Quality tiers and budgets ----
 export const QUALITY = {
-  high: { shadowMap: 4096, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 2 },
-  medium: { shadowMap: 3072, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 1.5 },
-  low: { shadowMap: 1024, sparkle: false, particles: 0.5, riderShadow: 'ellipse', maxPixelRatio: 1.5 },
+  // cheapShadow: the snow samples the shadow map with 4 taps (one bilinear texel) instead of 16
+  high: { shadowMap: 4096, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 2, cheapShadow: false },
+  medium: { shadowMap: 2048, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 1.5, cheapShadow: true },
+  low: { shadowMap: 1024, sparkle: false, particles: 0.5, riderShadow: 'ellipse', maxPixelRatio: 1.25, cheapShadow: true },
   PIXEL_RATIO_STEP: 0.25,
   SLOW_FRAME_MS: 20,
   SLOW_FOR_S: 2,

@@ -202,7 +202,10 @@ function buildSkeleton() {
   return { skeleton: new THREE.Skeleton(bones, inverses), bones, tops };
 }
 
-export function createRiderView(scene, { geometry = null } = {}) {
+export const SHADOW_DETAIL = 0.5;
+const UP = new THREE.Vector3(0, 1, 0);
+
+export function createRiderView(scene, { geometry = null, shadowKind = 'map' } = {}) {
   const geo = geometry || buildRiderGeometry().geometry;
   const { skeleton, bones, tops } = buildSkeleton();
   const holder = new THREE.Group();
@@ -215,8 +218,10 @@ export function createRiderView(scene, { geometry = null } = {}) {
   holder.add(pivot); pivot.add(body); body.add(lean);
   for (const t of tops) lean.add(t);
   const mats = { toon: toonMaterial(), ink: inkMaterial(), shadow: shadowMaterial() };
-  const mk = (mat, name) => {
-    const m = new THREE.SkinnedMesh(geo, mat);
+  // the live shadow only shows the silhouette on the snow: a coarser copy of the rider (about 60% of the triangles)
+  const shadowGeo = buildRiderGeometry({ ao: false, detail: SHADOW_DETAIL }).geometry;
+  const mk = (mat, name, g = geo) => {
+    const m = new THREE.SkinnedMesh(g, mat);
     m.name = name;
     m.frustumCulled = false;
     lean.add(m);
@@ -225,9 +230,19 @@ export function createRiderView(scene, { geometry = null } = {}) {
   };
   const mesh = mk(mats.toon, 'rider:body');
   const ink = mk(mats.ink, 'rider:ink');
-  const shadow = mk(mats.shadow, 'rider:shadow');
+  const shadow = mk(mats.shadow, 'rider:shadow', shadowGeo);
   shadow.renderOrder = -1;
   scene.add(holder);
+  // the low tier (plan, "Budgets"): an ellipse on the snow instead of the projected body
+  let blob = null;
+  if (shadowKind === 'ellipse') {
+    shadow.visible = false;
+    blob = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: PALETTE.snowShadow, transparent: true, opacity: 0.55, depthWrite: false, fog: true }));
+    blob.name = 'rider:shadow-ellipse';
+    blob.renderOrder = -1;
+    scene.add(blob);
+  }
 
   const n = new THREE.Vector3();
   let time = 0;
@@ -258,6 +273,14 @@ export function createRiderView(scene, { geometry = null } = {}) {
       n.set(nx, ny, -nz).normalize();
       mats.shadow.uniforms.uPlaneP.value.set(p.x, gy + 0.02, -p.z);
       mats.shadow.uniforms.uPlaneN.value.copy(n);
+      if (blob) {
+        // under the board, 1.6 m long along it and 0.7 m across, shrinking as the rider rises
+        const h = Math.max(0, (p.y ?? gy) - gy), k = 1 / (1 + h * 0.35);
+        blob.position.set(p.x, gy + 0.03, -p.z);
+        blob.quaternion.setFromUnitVectors(UP, n);
+        blob.rotateY(-(p.yaw || 0));
+        blob.scale.set(0.7 * k, 1, 1.6 * k);
+      }
     },
   };
 }

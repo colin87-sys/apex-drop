@@ -66,6 +66,11 @@ const CSS = `
 #hud .paused button { font: 20px "JJ Spray", system-ui, sans-serif; color: var(--ink); background: #FFC21A; border: 0; padding: 8px 16px 6px;
   transform: skewX(-12deg); cursor: pointer; touch-action: manipulation; box-shadow: 0 3px 0 rgba(0,0,0,0.35); }
 #hud .paused button.restart { background: #fff; }
+#hud .paused .perf { margin-top: 10px; font: 600 11px ui-monospace, Menlo, Consolas, monospace; color: #8E94B8; }
+#hud .touch { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.85);
+  box-shadow: 0 0 0 2px rgba(27,31,59,0.35); opacity: 0; pointer-events: none; }
+#hud .touch.on { animation: jjtouch 0.32s ease-out; }
+@keyframes jjtouch { 0% { opacity: 0.9; transform: scale(0.5); } 100% { opacity: 0; transform: scale(1.3); } }
 @media (max-height: 420px) { #hud .paused ul { columns: 2; column-gap: 18px; } #hud .paused .panel { max-width: 92vw; } }
 @keyframes jjpulse { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.07); } }
 @media (orientation: portrait) { #hud .stamp { top: 24%; font-size: 32px; } #hud .grade { top: 36%; } }
@@ -92,7 +97,8 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2>
       <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button></div>
-      <h3>SPOTS <small></small></h3><ul></ul></div></div>`;
+      <h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div></div></div>
+    <div class="touch"></div><div class="touch"></div>`;
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s);
   const speed = $('.speed span'), total = $('.score .total span'), mult = $('.score .mult'), multText = $('.score .mult span');
@@ -100,6 +106,8 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
   const tricks = $('.tricks'), timer = $('.timer'), timerBar = $('.timer i');
   const grade = $('.grade'), gradeText = $('.grade span'), stamp = $('.stamp'), word = $('.word'), wordText = $('.word span');
   const prompt = $('.prompt'), paused = $('.paused'), spotsList = $('.paused ul');
+  const perf = $('.paused .perf'), touchEls = [...root.querySelectorAll('.touch')];
+  let touchNext = 0;
   const timers = new Map();
   const flash = (el, ms) => {
     el.classList.add('show');
@@ -155,6 +163,20 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
     note(text, ms = 700) { wordText.textContent = text; flash(word, ms); },
     word(text, ms = 1200) { hud.stamp(text, ms); },
     hidePrompt() { prompt.classList.add('gone'); },
+    /** The frame counter line in the pause menu (real frames per second, render scale, tier). */
+    setPerf(text) { if (perf.textContent !== text) perf.textContent = text; },
+    /** A ring where a finger lands, drawn the same frame: every touch shows at once, whatever it turns into. */
+    touch(x, y, at = performance.now()) {
+      const el = touchEls[touchNext++ % touchEls.length];
+      el.classList.remove('on');
+      el.style.left = `${x}px`; el.style.top = `${y}px`;
+      void el.offsetWidth; // restart the animation
+      el.classList.add('on');
+      hud.lastTouchAt = performance.now();
+      hud.touchLatency = hud.lastTouchAt - at; // from the touch event to the ring (checks)
+    },
+    lastTouchAt: -1,
+    touchLatency: -1,
     get promptVisible() { return !prompt.classList.contains('gone'); },
     showPause(on, spots) {
       paused.classList.toggle('show', on);

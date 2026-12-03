@@ -10,11 +10,20 @@
 // right, ground at y = 0. Each vertex carries a colour (part colour x baked AO), skin joints and weights, a
 // flutter amount (how far the cloth may wave) and an outline normal.
 import * as THREE from 'three';
-import { V3, loft, blob, tube, box, cyl, bakeAO, col, smooth, lerp, xf } from '../../tools/kit/kit.mjs';
+import { V3, loft as kitLoft, blob as kitBlob, tube as kitTube, box, cyl as kitCyl, bakeAO, col, smooth, lerp, xf } from '../../tools/kit/kit.mjs';
 import { TOY_BONES, toyBindWorld, toyBonePoint } from '../vendor/apex/rig.js';
 import { buildBoard } from './riderBoard.js';
 import { addOutlineNormals } from './outline.js';
 import { PALETTE } from '../config.js';
+
+// Detail: 1 for the drawn rider; buildRiderGeometry({ detail }) builds a coarser copy (fewer sides and rings on
+// every curved part) for the live shadow, where only the silhouette on the snow shows.
+let DETAIL = 1;
+const q = (n, min) => (DETAIL === 1 ? n : Math.max(min, Math.round(n * DETAIL)));
+const loft = (keys, o = {}) => kitLoft(keys, { ...o, seg: q(o.seg ?? 24, 6), steps: q(o.steps ?? 6, 1) });
+const blob = (rx, ry, rz, o = {}) => kitBlob(rx, ry, rz, { ...o, seg: q(o.seg ?? 28, 6), rings: q(o.rings ?? 18, 4) });
+const tube = (pts, r, o = {}) => kitTube(pts, r, { ...o, seg: q(o.seg ?? 10, 3), samples: o.samples === undefined ? undefined : q(o.samples, 3) });
+const cyl = (rt, rb, h, seg = 16, open = false) => kitCyl(rt, rb, h, q(seg, 5), open);
 
 export const RIDER_BONES = [...TOY_BONES, 'board', 'nose', 'tail'];
 const BI = Object.fromEntries(RIDER_BONES.map((b, i) => [b, i]));
@@ -385,7 +394,8 @@ function buildBoots(b) {
 }
 
 /** Build the rider and board as one skinned geometry. Returns { geometry, bones: RIDER_BONES, tris }. */
-export function buildRiderGeometry({ ao = true } = {}) {
+export function buildRiderGeometry({ ao = true, detail = 1 } = {}) {
+  DETAIL = detail;
   const b = new RiderBuilder();
   buildHead(b);
   buildHoodie(b);
@@ -394,5 +404,6 @@ export function buildRiderGeometry({ ao = true } = {}) {
   buildBoots(b);
   b.addModel(buildBoard());
   const geometry = b.compile({ ao });
+  DETAIL = 1;
   return { geometry, bones: RIDER_BONES, tris: geometry.index.count / 3 };
 }
