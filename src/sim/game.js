@@ -1895,6 +1895,8 @@ export class ApexGame {
   _flightLand(fl) {
     if (fl.landed) return;
     fl.landed = true;
+    // (touching down banks whatever close calls are still running)
+    if (fl.cc && fl.cc.n > 0) { fl.cc.t = FLIGHT_CLOSE.bank; this._stepCloseCalls(fl, 0); }
     const back = fl.from || 'board';
     const P = FLIGHT_LAND.perfect;
     const grade = fl.phase !== 'wing' ? 'none' : fl.flared == null ? 'hard' : fl.flared >= P[0] && fl.flared <= P[1] ? 'perfect' : 'good';

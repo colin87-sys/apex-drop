@@ -39,14 +39,14 @@ export const FLIGHT_DESIGN = {
   skimT: [7, 7.5, 8], // seconds of face skim per lap
 
   // ---- pull-out, slipstream, thread, Out
-  pullOut: [[100, -0.95], [140, -0.3]], runGrade: -0.3, runPace: 84, // two ramps: more length at the shallow end keeps the turn rate even
-  peakPaceMul: [1.15, 1.2, 1.25], // authored pace ramp along the slipstream, per lap
+  pullOut: [[100, -0.95], [150, -0.3]], runGrade: -0.3, runPace: 96, // two ramps: more length at the shallow end keeps the turn rate even
+  peakPaceMul: [1.15, 1.2, 1.25], // authored pace ramp along the slipstream, per lap (real 115, 120, 125 at the thread)
   slip: [630, 690, 750], slipN: [7, 5], // line eases from 7 m to 5 m off the deck
   thread: 40,
   out: 240, outRamp: 80, touchdown: 220, landPace: 84, // (touchdown: the LEGEND zone; ROOKIE and PRO come down sooner, FEEL 6.2)
 
   // ---- limits this script enforces
-  maxWorldSpeed: 125, maxAccel: 35, maxTurn: 25, maxPlunge: 5.0, // m/s, m/s2 (lip to skim), degrees/s (after the join), s
+  maxWorldSpeed: 130, maxAccel: 35, maxTurn: 25, maxPlunge: 5.0, // m/s, m/s2 (lip to skim), degrees/s (after the join), s
 };
 
 const lapIx = (lap) => Math.min(Math.max(lap | 0, 0), 2);
@@ -189,11 +189,14 @@ export function buildFlight(lap, D = FLIGHT_DESIGN) {
 
   // Pace (ds/dt), the same for the player and every bot.
   const peak = D.runPace * D.peakPaceMul[L];
+  const faceReal = D.facePace * Math.hypot(1, D.faceGrade);
   const pace = (x) => {
     if (x < lip) return D.groundPace;
     if (x < sJoin) return tableAt(edgePace, (x - lip) / STEP);
     if (x < sPull) return D.facePace;
-    if (x < sSlip) return D.facePace + (D.runPace - D.facePace) * smooth((x - sPull) / pullLen);
+    // (FEEL 4.2 C: real speed never sags out of the dive: the pull-out holds at least the face's
+    // real speed while the slope flattens, and the run starts there)
+    if (x < sSlip) return Math.max(D.facePace + (D.runPace - D.facePace) * smooth((x - sPull) / pullLen), faceReal / Math.hypot(1, ground(x).g));
     if (x < sThread) return D.runPace + (peak - D.runPace) * ((x - sSlip) / D.slip[L]);
     if (x < sOut) return peak;
     return peak + (D.landPace - peak) * smooth((x - sOut) / D.touchdown);
@@ -363,7 +366,7 @@ export function flightLine(local, lap, out) {
 export const CANYON = {
   open: 30,
   couloirW: 14, couloirA: 9, couloirL: 170, // half-width, sway amplitude, sway wavelength (m)
-  canyonW: 18, canyonA: 11, canyonL: 420, // peak sideways demand ~17 m/s at pace (the suit steers at 29)
+  canyonW: 18, canyonA: 10, canyonL: 420, // peak sideways demand ~16 m/s at the run's pace (the suit steers at 29)
   slotW: 8.5, slotAt: [0.5, 0.833], slotLen: 70, // pinches at the bend apexes, as fractions of the slipstream
   wallClear: 1.2, // the suit's half-span: centre this far inside the wall at most
   skim: 3.5, // within this of the wall (suit edge) is a wall skim
@@ -604,7 +607,7 @@ export const FLIGHT_SIM = {
   diveFar: 12, // full dive target below the line where the surface is far away
   floatRate: 10, // speed eases to pace at this rate per second in the float
   wingRate: 3, // and at this rate after deploy
-  maxReal: 125,
+  maxReal: 150,
 };
 
 /**
@@ -791,7 +794,7 @@ export function rivalBalloonPasses(sched, b0, lap, rivals, prev, time, playerS, 
 /** The close-call chain (VARIETY.md section 4): kisses, fly-unders, arches and each second of skim
  * add to one running count; `bank` s with nothing new banks it (`pts` each, x the count); a scrape
  * loses what is not banked. */
-export const FLIGHT_CLOSE = { bank: 2, pts: 120 };
+export const FLIGHT_CLOSE = { bank: 1.5, pts: 120 }; // (1.5 s clean: at the retuned pace the gaps between features are shorter)
 
 /**
  * What each lap's flight holds (VARIETY.md section 3: laps 2 and 3 are not lap 1 with more of it).
@@ -810,18 +813,18 @@ export const FLIGHT_LAPS = [
   // The first ring after the bridge sits low, so the climb out from under it is gentle.
   {
     diveU: [0, 0, 0], faceArch: (c) => (c === 2 ? 'F' : null), walls: [], bridges: [{ at: 0.68, under: FLIGHT_BRIDGE.under }],
-    beats: { stream: [0.3, 1.5, -4.6], spires: { ts: [2.2, 3.35, 4.5], sides: [1, -1, -1], offs: [2, 2, 2] }, race: 0.6, rings: [[0.5, 0, -2.5], [0.95, 0], [1.4, 1.5], [-0.4, 0]], slots: [0.5] },
+    beats: { stream: [0.3, 1.3, -4.6], spires: { ts: [2.01, 3.01, 3.92], sides: [1, -1, -1], offs: [2, 2, 2] }, race: 0.6, rings: [[0.5, 0, -2.5], [0.95, 0], [1.4, 1.5], [-0.4, 0]], slots: [0.5] },
   },
   // lap 2, by its beat sheet: POP x3, SKIM the left wall, WALL ARCH left then right, STREAM with
   // a bend, BRIDGE x2 (the second lower), KISS with RACE, THREAD the rock window, LAND. Three
   // spires, not five: one before the pinch arch and two after it is all the canyon holds 12 m
   // wide with the gaps the plan asks for, and each on the side no line through the bends cuts.
   {
-    diveU: [0, 0, 0], faceArch: () => null, walls: [], bridges: [{ at: 0.175, under: FLIGHT_BRIDGE.under }, { at: 0.3, under: 5.0 }],
+    diveU: [0, 0, 0], faceArch: () => null, walls: [], bridges: [{ at: 0.216, under: FLIGHT_BRIDGE.under }, { at: 0.335, under: 5.0 }],
     beats: {
       balloons: [[-9, 5], [-10, 2], [-9, 0.5]], // (sideways place off the canyon's centre, sway phase: all clear of the centre line at any sway, so they stay optional, and on one side so each is in reach of the last)
       wallFace: { side: -1, skim: 3.6, arches: [-1, 1] },
-      stream: [0.3, 1.5, 6.6, -2], spires: { ts: [4.31, 5.75, 6.8], sides: [-1, 1, 1], offs: [2, 2, 2] }, race: 0.56,
+      stream: [0.3, 1.5, 6.6, -2], spires: { ts: [3.84, 5.11, 6.03], sides: [-1, 1, 1], offs: [2, 2, 2] }, race: 0.56,
       rings: [], slots: [0.5], thread: 'window',
     },
   },
@@ -834,7 +837,7 @@ export const FLIGHT_LAPS = [
       faceCycles: 3, faceSpires: { ts: [0.5, 1.7, 2.9], sides: [1, -1, 1], offs: [2, 2, 2] },
       overhang: { side: -1, t0: 0.6, len: 2.9 }, noGate: true,
       stream: [1.6, 1.6, -5], spires: { ts: [], sides: [] }, race: 0.6,
-      rings: [[0.5, 0, -2.5], [0.9, 0], [1.3, 1.5], [1.7, 1.5], [-0.4, 0]], slots: [0.5],
+      rings: [[0.5, 0, -2.5], [0.85, 0], [1.17, 1.5], [1.48, 1.5], [-0.4, 0]], slots: [0.5],
       thread: 'cave', landR: 3.8,
     },
   },
@@ -1073,7 +1076,7 @@ export function flightSchedule(lap) {
     const bw = out[out.length - 1];
     Object.assign(bw, { hole: true, r: FLIGHT_WINDOW.bull });
     const tb = at(bw.x).t;
-    for (const d of [-1.2, -0.9, -0.6, -0.3]) add('shard', sAtT(tb + d), 0, 0, 0, 'thread');
+    for (const d of [-1.05, -0.8, -0.55, -0.3]) add('shard', sAtT(tb + d), 0, 0, 0, 'thread'); // (from 1.05 s out: at the run's pace that clears the last spire)
   }
   // (no landing lanes: the landing is three speed-graded zones over the whole runout, FEEL 6.2)
   // The slots: an arch on the canyon floor in each pinch (the narrowest, lowest point of the run).
