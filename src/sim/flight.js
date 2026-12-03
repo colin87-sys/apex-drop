@@ -683,7 +683,9 @@ export const FLIGHT_SPIRE = { off: 7, r: 1.3, kiss: 3, h: 24, step: 0.25, pts: 3
 export const FLIGHT_STREAM = { r: 4, every: 0.5, mom: 0.035, pts: 120, boost: 0.015,
   // (flight feel plan 2: it grabs you) a surge on top of your speed, in at `surgeIn`/s and out over
   // `surgeOut` s after you leave; it pulls you to its line at `pull`/s
-  surge: 0.15, surgeIn: 8, surgeOut: 2, pull: 3.5 };
+  surge: 0.15, surgeIn: 8, surgeOut: 2, pull: 3.5,
+  // (flight feel plan 3) a half ring kicks your speed the same way, `archKick` on top
+  archKick: 0.08 };
 
 /** RACE (VARIETY.md section 4): at the marker a rival drops in `lead` m ahead on the low line,
  * flying at `pace` x the authored pace until passed. Sitting `draft` m behind it (within `du` m

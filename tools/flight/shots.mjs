@@ -27,6 +27,10 @@ const SHOTS = {
   slipend: { x: F.sThread - 60, cam: [0, 2.0, 7.2], pitch: 12, vehicle: 'wing' },
   out: { x: F.sOut + 60, cam: [0, 2.0, 7.0], pitch: 10, vehicle: 'wing' },
   side: { x: F.lip + 150, side: true, vehicle: 'wing' },
+  // (lap 0's half rings: the floor ring on the skim and the slot ring, from 70 and 35 m out)
+  archskim: { x: 789 - 70, cam: [0, 2.2, 6.8], pitch: 14, vehicle: 'wing', off: -3.5 },
+  archskimnear: { x: 789 - 35, cam: [0, 2.2, 6.8], pitch: 14, vehicle: 'wing', off: -3.5 },
+  archslot: { x: 1534 - 60, cam: [0, 2.2, 6.8], pitch: 14, vehicle: 'wing', off: -3.5 },
 };
 
 const ids = String(arg('ids', Object.keys(SHOTS).join(','))).split(',');

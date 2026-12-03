@@ -1668,7 +1668,10 @@ export class ApexGame {
     // the stream's surge: straight onto your speed going in, fading over seconds once you leave
     const S = FLIGHT_STREAM;
     const k0 = fl.streamK || 0;
-    fl.streamK = fl.inStream ? k0 + (S.surge - k0) * Math.min(1, dt * S.surgeIn) : Math.max(0, k0 - (S.surge / S.surgeOut) * dt);
+    // (a half ring's kick rides the same surge: in over a beat, fading the same way)
+    if (fl.kickT > 0) fl.kickT -= dt;
+    const up = fl.inStream ? S.surge : fl.kickT > 0 ? S.archKick : 0;
+    fl.streamK = up > k0 ? k0 + (up - k0) * Math.min(1, dt * S.surgeIn) : Math.max(up, k0 - (S.surge / S.surgeOut) * dt);
     if (fl.streamK > k0) { this.speed *= (1 + fl.streamK) / (1 + k0); if (fl.realE !== undefined) fl.realE *= (1 + fl.streamK) / (1 + k0); }
     let target = flightPace(this.s - fl.b0, fl.lap) * (1 + (fl.mom || 0)) * (1 + fl.streamK) * hitFactor(fl.hitT);
     if (this.boosting && this.s >= fl.slipS) target *= 1.05;
@@ -2231,11 +2234,11 @@ export class ApexGame {
             this._flMomPay(fl, (p.kind === 'arch' ? FLIGHT_MOM.arch : FLIGHT_MOM.ring));
             if (p.cyc !== undefined && fl.bottoms.length) this._flightSwoop(fl, p, true);
             const pay = FLIGHT_PAY[p.kind] || FLIGHT_PAY.ring;
-            const label = p.kind === 'bull' ? 'THREADED!' : p.kind === 'gate' ? 'FLARE GATE!' : p.kind === 'arch' ? 'UNDER THE ARCH!' : fl.flow.chain > 1 ? `RING x${fl.flow.chain}` : 'RING';
+            const label = p.kind === 'bull' ? 'THREADED!' : p.kind === 'gate' ? 'FLARE GATE!' : p.kind === 'arch' ? 'SPEED RING!' : fl.flow.chain > 1 ? `RING x${fl.flow.chain}` : 'RING';
             this._addComboPoints(pay.pts, label, p.kind === 'ring' ? 0 : 1, 'sky');
             this._addBoost(pay.boost);
             this._addApex(pay.apex);
-            if (p.kind === 'arch') this._closeCall(fl, 'ARCH');
+            if (p.kind === 'arch') { this._closeCall(fl, 'ARCH'); fl.kickT = 0.4; }
             if (p.kind === 'bull' && fl.race && fl.race.r && fl.race.r.s < this.s) {
               const pay = FLIGHT_RACE.first;
               this._addComboPoints(pay.pts, 'FIRST THROUGH!', 1, 'sky');

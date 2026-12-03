@@ -734,7 +734,13 @@ function handleEvents(events) {
           audio.playRing();
           particles.burst(rp.x, rp.y, rp.z, ev.kind === 'ring' ? 14 : 30, { color: ev.kind === 'bull' ? 0xff3fa4 : ev.kind === 'gate' ? 0xff9a2e : 0x38f2ff, speed: 12, up: 3, gravity: 0 });
           if (ev.kind === 'bull') hud.showToast('THREADED!', '#ff3fa4', true);
-          if (ev.kind === 'arch') hud.showToast('UNDER THE ARCH!', '#ffb02e');
+          if (ev.kind === 'arch') {
+            // (a half ring kicks your speed: a jolt, a whoosh, flight feel plan step 3)
+            hud.showToast('SPEED RING!', '#38f2ff');
+            chaseCam.addShake(0.35);
+            if (audio.playFlyby) audio.playFlyby(1);
+            haptics.play('pop');
+          }
           if (ev.kind === 'spire') hud.showToast(ev.run > 1 ? `KISS x${ev.run}!` : 'KISS!', '#ff6fd8', ev.run > 2);
           if (ev.kind === 'bridge') hud.showToast('FLY UNDER!', '#5ff4ff', true);
           if (ev.kind === 'land') hud.showToast(ev.best ? `BEST LINE: ${ev.veh.toUpperCase()}` : `${ev.veh.toUpperCase()} LANE`, VEHICLES[ev.veh]?.color || '#ffffff', ev.best);

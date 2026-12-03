@@ -297,7 +297,8 @@ export class FlightPickups {
       const trims = [];
       o.traverse((m) => {
         if (!m.isMesh || !m.userData.trim) return;
-        m.material = new THREE.MeshBasicMaterial({ color: COL.arch, toneMapped: false });
+        // (the ring itself: lit like the rings in the air, flight feel plan step 3)
+        m.material = new THREE.MeshBasicMaterial({ color: COL.ring, toneMapped: false });
         trims.push(m.material);
       });
       const w = this.pos[i];
@@ -590,10 +591,17 @@ export class FlightPickups {
       if (built) {
         // the arch stays standing: its lit edge flashes white when you pass, then dims
         const f = this.flash[i];
-        const c = this.state[i] === 2 ? COL.missed : this.state[i] === 1 ? (f < 0.3 ? COL.flash : COL.taken) : i === next ? COL.next : COL.arch;
+        const c = this.state[i] === 2 ? COL.missed : this.state[i] === 1 ? (f < 0.3 ? COL.flash : COL.taken) : i === next ? COL.next : COL.ring;
         for (const m of this._archObjs[k].userData.trims) m.color.copy(c);
         this.arches.setMatrixAt(k, _m.compose(_p.set(0, 0, 0), _q.identity(), ZERO));
+        // (the soft glow inside it, as the air rings have; gone once taken)
+        const p = this.sched[i], w = this.pos[i];
+        _e.set(w.pitch, 0, p.side ? (p.side * Math.PI) / 2 : 0);
+        _q.setFromEuler(_e);
+        if (this.state[i] === 1) _m.compose(_p.set(w.x, w.y, w.z), _q, ZERO);
+        else _m.compose(_p.set(w.x, w.y, w.z), _q, _sc.set(p.r, p.r, 1));
         this.archHalos.setMatrixAt(k, _m);
+        this.archHalos.setColorAt(k, c);
         return;
       }
       const p = this.sched[i], w = this.pos[i];
