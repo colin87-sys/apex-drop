@@ -16,7 +16,7 @@ const LINE_RAILS = [
   // C36: 22 m of snow after PLR1 (was 11)
   { id: 'PLR2', name: 'Chrome Two', shape: 'round', d: 0.06, colour: 'chrome', street: true, pts: [[8, 966, 0.8], [8, 977, 0.8], [8, 989, 0.5]] },
   // The Smokestack: a fat steel tube with a flared end, 0.45 m across
-  { id: 'PLP0', name: 'The Smokestack', shape: 'pipe', d: 0.45, material: 'steel', street: true, pts: [[14, 1009, 0.9], [14, 1028, 0.5]] },
+  { id: 'PLP0', name: 'The Smokestack', shape: 'pipe', d: 0.45, material: 'steel', street: true, pts: [[14, 1016, 0.9], [14, 1035, 0.5]] },
   // N03: four chrome bars, 10 m each with 10 m of snow between them (right lane, ridden in step 6)
   ...[1004, 1024, 1044, 1064].map((z, i) => ({ id: `PLR${'ABCD'[i]}`, name: 'Bar', shape: 'round', d: 0.06, colour: 'chrome', street: true, pts: [[34, z, 0.9], [34, z + 10, 0.9]] })),
   // N04: 34 m of 5 cm tube from a 1.2 m snow hump; its friction matches its 10 degree slope, so it holds speed
@@ -52,10 +52,16 @@ const LINE_KICKERS = [
   { id: 'PLX2', name: 'King Two', c: [0, 1294], ...KING, land: [1308, 1362] },
   { id: 'PLX3', name: 'King Three', c: [0, 1406], ...KING, land: [1420, 1474] },
   // C09: the profile climbs 7 m to the crest; v 16.5 (59 km/h) with a one-sided governor. Air 1.8 s, 23 m
+  // dense park (FABLE-REVIEW 3.2): the Crown hop between King Three and the Step-Up, the Funnel table after it
+  { id: 'PLK6', name: 'Crown hop', c: [0, 1492], L: 5, W: 5, H: 1.0, lip: 18, land: [1496, 1520] },
+  { id: 'PLT1', name: 'Funnel table', c: [0, 1578], L: 9, W: 8, H: 2.2, lip: 22, deck: 6, v: 13, land: [1586, 1604] },
+  { id: 'PLT2', name: 'Funnel table, right', c: [12, 1578], L: 9, W: 8, H: 2.2, lip: 22, deck: 6, v: 13, land: [1586, 1604] },
   { id: 'PLU1', name: 'The Step-Up', c: [0, 1542], L: 6, W: 12, H: 0.8, lip: 20, v: 16.5, oneSided: true, land: [1546, 1600] },
   // step 6, the flow section's left and middle options (the right is the Anvil and the Smokestack)
-  { id: 'PLK1', name: 'Hip to roller', c: [-14, 1005], L: 6, W: 6, H: 1.4, lip: 20 },
+  { id: 'PLK1', name: 'Hip to roller', c: [-14, 998], L: 6, W: 6, H: 1.4, lip: 20 },
   { id: 'PLK5', name: 'The Sawblade', c: [0, 1012], L: 9, W: 4, H: 2.6, lip: 28 },
+  // dense park: the left and middle options' hop before the Big Fin (PLK1 and PLK5 to PLF1 measured 4.9 and 4.4 s)
+  { id: 'PLK7', name: 'Channel hop', c: [-8, 1044], L: 5, W: 5, H: 1.0, lip: 18, land: [1048, 1064] },
   // C39: the Understudies, a medium table beside each King on the same landing (the Courts line)
   ...[1182, 1294, 1406].map((z, i) => ({ id: `PLK${i + 2}`, name: 'Understudy', c: [24, z], L: 18, W: 8, H: 4.0, lip: 28, deck: 6, v: 20.5, land: [z + 14, z + 68] })),
 ].map((k) => ({ ...k, zone: 'proving' }));
@@ -100,18 +106,21 @@ const FIELD = collect(
     rail('PLA5', 'PLR1', 'Stair rail, left', 'round', 'pink', [[-12, 929, 0.9], [-12, 942, 0.9]]),
     rail('PLA6', 'PLR1', 'Stair rail, right', 'round', 'cyan', [[3, 929, 0.9], [3, 942, 0.9]]),
   ] },
-  funbox('PLA7', 'PLR1', 24, 936, { colour: 'pink' }),
+  // dense park (FABLE-REVIEW 3.2): PLA7, PLA8 and PLA16 on the courts line through the plaza and the fin channel
+  funbox('PLA7', 'PLR1', 38, 940, { len: 12, colour: 'pink' }),
   // the second set (E-011 a rail at its left, E-013 the stepped pair on the right)
   { RAILS: [rail('PLA10', 'PLR2', 'Left rail', 'round', 'chrome', [[1.5, 968, 0.8], [1.5, 982, 0.8]])] },
   funbox('PLA11', 'PLR2', 22, 976, { len: 8, W: 4, H: 1.2, colour: 'orange' }),
-  { KICKERS: [kick('PLA8', 'PLR2', 'Stepped kicker', 22, 960, 'S')] },
+  { KICKERS: [kick('PLA8', 'PLR2', 'Stepped kicker', 36, 968, 'S')] },
   // the flow complex (E-014 the goal boxes, E-020 the dark slab, E-022 the flag kicker)
   { BONKS: [bonk('PLA12', 'PLK5', 'panel', 22.7, 1047.5, 'PLA14')] },
   { RAILS: [rail('PLA13', 'PLK5', 'Dark slab', 'ledge', null, [[24, 1006, 0.8], [24, 1022, 0.8]])] },
   { KICKERS: [kick('PLA14', 'PLK5', 'Flag kicker', 22, 1046, 'M')] },
   // the fin channel (E-025 the left wall, E-028 the lower step, E-029 the slanted tube)
   { QUARTERS: [wall('PLA15', 'PLF1', 'Channel wall', -20, -1, 1068, 1090, { H: 4.0, R: 4.5 })] },
-  { KICKERS: [kick('PLA16', 'PLF1', 'Lower step', 16, 1084, 'S')] },
+  { KICKERS: [kick('PLA16', 'PLF1', 'Lower step', 32, 1096, 'S')] },
+  // the courts line between the Understudies: deck-edge wedges (FABLE-REVIEW 3.2)
+  { KICKERS: [kick('PLC1g', 'PLX1', 'Deck-edge wedge', 24, 1258, 'WEDGE', { lip: 10 }), kick('PLC2g', 'PLX2', 'Deck-edge wedge', 24, 1370, 'WEDGE', { lip: 10 })] },
   { RAILS: [rail('PLA17', 'PLF1', 'Slanted tube', 'tank', null, [[24, 1070, 0.8], [24, 1078, 1.6]])] },
   // the Kings: a small kicker inside the corridor and a far row on the right (E-039), each landing on the King's face
   { KICKERS: [...KICK_ROW(1182, 1), ...KICK_ROW(1294, 2), ...KICK_ROW(1406, 3)] },
@@ -119,11 +128,11 @@ const FIELD = collect(
   { RAILS: [1182, 1294, 1406].map((z, i) => rail(`PLC${i + 1}e`, `PLX${i + 1}`, 'Deck rail', 'flat', ['pink', 'cyan', 'lime'][i], [[50, z - 22, 0.7], [50, z - 10, 0.7]])) },
   { BONKS: [bonk('PLA27', 'PLU1', 'hoop', -15.4, 1541.5, 'PLA21')] },
   // the step-up (E-045 the powder bank, kickers on the climb, rails on the bench before it)
-  { QUARTERS: [wall('PLA20', 'PLU1', 'Powder bank', 20, 1, 1550, 1575, { bank: true, run: 6, H: 3.0 })] },
-  { KICKERS: [kick('PLA21', 'PLU1', 'Climb kicker', -16, 1540, 'S'), kick('PLA22', 'PLU1', 'Climb kicker', 24, 1540, 'S'), kick('PLA26', 'PLU1', 'Bench kicker', -20, 1512, 'S')] },
+  { QUARTERS: [wall('PLA20', 'PLU1', 'Powder bank', 34, 1, 1552, 1576, { bank: true, run: 6, H: 3.0, contour: true }) /* the Funnel's pink bank, F-084 */] },
+  { KICKERS: [kick('PLA21', 'PLU1', 'Climb kicker', -16, 1540, 'S'), kick('PLA22', 'PLU1', 'Climb kicker', 14, 1540, 'S'), kick('PLA26', 'PLU1', 'Bench kicker', -20, 1512, 'S')] },
   { RAILS: [
     rail('PLA23', 'PLU1', 'Bench rail', 'flat', 'pink', [[-14, 1490, 0.7], [-14, 1504, 0.7]]),
-    rail('PLA24', 'PLU1', 'Bench rail', 'round', 'cyan', [[36, 1494, 0.8], [36, 1508, 0.8]]),
+    rail('PLA24', 'PLU1', 'Bench rail', 'round', 'cyan', [[22, 1484, 0.8], [22, 1506, 0.8]]),
     rail('PLA25', 'PLU1', 'Climb ledge', 'ledge', null, [[44, 1514, 0.5], [44, 1526, 0.5]]),
   ] },
 );

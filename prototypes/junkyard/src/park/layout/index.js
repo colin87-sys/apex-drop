@@ -11,6 +11,8 @@ import * as LS from './lastsend.js';
 import * as YD from './craneyard.js';
 import * as CT from './courts.js';
 import * as TR from './trough.js';
+import * as TP from './toppark.js';
+import * as LU from './luge.js';
 
 export { GARDEN, PARK, LANES, MAIN_KNOTS, RIDGE_KNOTS, TROUGH_KNOTS, LANE_WEIGHTS, SHOULDER, REAR, LIMIT_KEYS, GROUND, TERRAFORM, PAD_RIM, SURFACES, ZONES } from './mountain.js';
 export { SLOPE_KNOTS, GARDEN_DECK, GARDEN_LAP_GATE, TOW_RELEASE_AIM, kickerSpan, mulberry32 } from './garden.js';
@@ -19,7 +21,7 @@ export { SLOPE_KNOTS, GARDEN_DECK, GARDEN_LAP_GATE, TOW_RELEASE_AIM, kickerSpan,
 // JJ_BARE_LANE=1 in a test's environment leaves out every zone but the Scrap Garden: the bare main lane that
 // step 2's speed table was measured on (tests/speed.test.mjs).
 const BARE = typeof process !== 'undefined' && process.env?.JJ_BARE_LANE === '1';
-const ZONE_MODULES = BARE ? [G] : [MAST, BF, BT, YD, CT, FK, TR, PL, G, LS];
+const ZONE_MODULES = BARE ? [G] : [MAST, BF, BT, YD, CT, FK, TP, TR, LU, PL, G, LS];
 const all = (key) => ZONE_MODULES.flatMap((m) => m[key] || []);
 
 export const KICKERS = all('KICKERS');
@@ -40,7 +42,7 @@ export const GRAFFITI = all('GRAFFITI');
 // sprays when the rider passes its trigger doing a trick (a trick or grab in the air, or on a rail).
 export const LINE_TAGS = BARE ? [] : [
   ['yard', 'YDK1', -115, 217, 13, 1], ['yard', 'YDK2', -115, 417, 9, 1], ['yard', 'YDR3', -110.5, 686, 1.5, -1],
-  ['yard', 'TRQL', -92.9, 1049, 8, -1], ['yard', 'TRR1', -85.5, 1197, 1.5, 1],
+  ['yard', 'TRQL', -92.9, 1032, 8, -1], ['yard', 'TRR1', -85.5, 1197, 1.5, 1],
   ['main', 'BFS1', 0, 232, 10, -1], ['main', 'BFS3', 0, 423, 12, 1], ['main', 'BTWR1', 10.1, 602, 5, 1],
   ['main', 'PLR2', 8, 978, 1.5, -1], ['main', 'PLX2', 0, 1315, 12, -1],
   ['courts', 'CTK2', 115, 316, 9, -1], ['courts', 'CTK3', 115, 416, 13, 1], ['courts', 'CTR3', 115, 603, 1.5, 1],
@@ -82,30 +84,36 @@ export const CHECKPOINTS = [
 
 // Suggested lines (section 5): guides for the autopilot and the line guide, not walls. `tail` runs from The
 // Edge to the lift gates; the Garden lines are today's lines moved down the mountain.
-const TAIL = [[0, 1845], [0, 2077], [0, 2250], [0, 2294], [30, 2325]];
+const TAIL = [[0, 1845], [0, 1918], [0, 2077], [0, 2194], [0, 2250], [0, 2294], [30, 2325]];
 export const LINES = {
   main: [
-    [0, -22], [0, 76], [0, 126], [0, 212], [0, 298], [0, 396], [0, 505], [0, 559], [0, 573], [7.5, 591.5], [7, 611.5], [4, 650],
-    [6, 676], [6, 696], [0, 722], [0, 730], [0, 755], [0, 777], [-28.5, 780], [-30, 826], [-30, 866], [-22, 892],
-    [-4.5, 927], [-4.5, 944], [8, 966], [8, 989], [14, 998], [14, 1028], [4, 1056], [0, 1082], [0, 1182], [0, 1294],
-    [0, 1406], [0, 1500], [0, 1542], [0, 1620], ...G.LINES.gardenCentre, ...TAIL,
+    [0, -22], [0, 4], [0, 34], [0, 48], [0, 76], [0, 126], [0, 212], [0, 298], [0, 396], [0, 488], [0, 526], [0, 540], [0, 559], [0, 573], [7.5, 591.5], [7, 611.5], [5, 640], [4, 650],
+    [6, 676], [6, 696], [0, 722], [0, 730], [0, 755], [0, 777], [-28.5, 780], [-35, 797], [-33, 811], [-30, 826], [-30, 866], [-20, 880], [-12, 896],
+    [-4.5, 927], [-4.5, 944], [8, 966], [8, 989], [14, 998], [14, 1035], [4, 1056], [0, 1082], [0, 1182], [0, 1294],
+    [0, 1406], [0, 1492], [0, 1542], [0, 1578], [0, 1604], [0, 1616], ...G.LINES.gardenCentre, ...TAIL,
   ],
   // Park v2, step 6: the side lines (section 5 with C29, C34, C39, N03). Off the ridge to the left: the Yard
   // (the construction side: The Scoop, The Flume, the Crane Yard, The Trough, The Luge); to the right: the Courts
   // (the mountain pass and the upper village: the Backcountry Trio, The Courts, The Backstop, the Understudies).
   // Both join the main line at the Scrap Garden.
   yard: [
-    [0, -22], [-6, 30], [-60, 95], [-105, 150], [-115, 180], [-115, 196], [-115, 290], [-113, 350], [-115, 398],
-    [-115, 500], [-115, 548], [-115, 622], [-115, 642], [-115, 652], [-110.5, 670], [-110.5, 678], [-110.5, 694],
-    [-112, 722], [-122, 742], [-128, 754], [-128, 763.5], [-118, 800], [-100, 880], [-85, 950], [-85, 1152],
-    [-86, 1190], [-85, 1205], [-85, 1250], [-85, 1310], [-100, 1335], [-78, 1370], [-98, 1405], [-85, 1440],
-    [-62, 1500], [-58, 1530], [-36, 1605], ...G.LINES.gardenLeft, ...TAIL,
+    [0, -22], [0, 4], [-12, 60], [-26, 82], [-40, 100], [-55, 112], [-65, 121], [-90, 140], [-110, 165], [-115, 180], [-115, 196], [-115, 290], [-113, 350], [-115, 398],
+    [-115, 492], [-115, 548], [-115, 578], [-115, 596], [-118.5, 618], [-118.5, 624], [-118.5, 634], [-115, 642], [-115, 652], [-110.5, 670], [-110.5, 678], [-110.5, 694],
+    [-112, 722], [-122, 742], [-128, 754], [-128, 763.5], [-118, 790], [-118, 796], [-118, 810], [-112, 836], [-106, 874],
+    [-97, 893], [-96, 901], [-94.5, 909], [-92, 922], [-94, 940], [-97, 952], [-85, 968], [-85, 1152],
+    [-86, 1190], [-85, 1205], [-85, 1250], [-85, 1310], [-103, 1333], [-75, 1368], [-101, 1403], [-82, 1437],
+    [-82, 1470], [-70, 1496], [-64, 1511], [-58, 1530], [-50, 1562], [-42, 1582], [-38, 1596], [-32, 1622], [-30, 1636], ...G.LINES.gardenLeft.slice(1, -4),
+    // dense park: through the Garden on its left line to R3b, then straight over K5 (not across it onto the funbox),
+    // up W5 onto D5's roof rails, and into The Edge row's left kicker LSA3
+    [-28, 1765], [-30, 1783], [-30, 1800.5], [-30, 1806.5], [-33, 1846], ...TAIL.slice(1),
   ],
   courts: [
-    [0, -22], [6, 30], [60, 95], [105, 150], [115, 205], [115, 298], [115, 396], [115, 500], [115, 560], [115, 596],
-    [115, 610], [115, 616], [115, 676], [120, 696], [136, 703], [158, 712], [122, 762], [70, 818], [57, 838], [55, 858], [57, 872],
-    [45, 905], [36, 990], [34, 1004], [34, 1024], [34, 1044], [34, 1064], [26, 1140], [24, 1182], [24, 1294], [24, 1406],
-    [20, 1490], [8, 1542], [8, 1615], ...G.LINES.gardenRight, ...TAIL,
+    [0, -22], [0, 4], [12, 60], [26, 80], [40, 93], [40, 106], [62, 118], [92, 146], [110, 165], [115, 180], [115, 205], [115, 298], [115, 396], [115, 492], [115, 548], [119, 566], [119, 574], [119, 588],
+    [117, 595], [117, 605], [115, 616], [115, 640], [115, 652], [115, 676], [120, 696], [136, 703], [158, 712], [135, 731],
+    [132, 750], [121, 766], [100, 790], [88, 802], [76, 814], [66, 830], [55, 858], [57, 872],
+    [45, 905], [38, 925], [38, 940], [36, 968], [36, 990], [34, 1004], [34, 1024], [34, 1044], [34, 1064], [32, 1096], [26, 1140], [24, 1182],
+    [24, 1258], [24, 1294], [24, 1370], [24, 1406], [22, 1484], [22, 1506], [14, 1540], [12, 1578], [13, 1604], [14, 1616], ...G.LINES.gardenRight,
+    [33, 1846], ...TAIL.slice(1), // dense park: into The Edge row's right kicker LSA4
   ],
   ...G.LINES,
 };
@@ -116,11 +124,11 @@ const branch = (from, pts, to) => {
   return [...m.slice(0, i + 1), ...pts, ...(to ? m.slice(j) : [])];
 };
 const yardFrom = (z) => LINES.yard.slice(LINES.yard.findIndex(([, pz]) => pz === z));
-LINES.forkLeft = [...branch([-30, 826], [[-34, 866], [-52, 880], [-85, 950]]), ...yardFrom(1152)];
-LINES.blockLeft = branch([0, 505], [[-16, 566], [-28, 600], [-28, 612], [-24, 650], [-20, 706], [-10, 745], [0, 777]], [-28.5, 780]);
-LINES.blockRight = branch([0, 505], [[20, 600], [28, 640], [28, 655], [30, 705], [30, 740], [0, 777]], [-28.5, 780]);
-LINES.provingLeft = branch([-4.5, 944], [[-12, 962], [-14, 985], [-14, 1005], [-14, 1030]], [0, 1082]);
-LINES.provingMiddle = branch([8, 989], [[0, 1012], [0, 1034]], [0, 1082]);
+LINES.forkLeft = [...branch([-30, 826], [[-36, 866], [-50, 878], [-56, 886], [-62, 894], [-68, 904], [-78, 918], [-90, 934], [-97, 946], [-99, 954], [-85, 970]]), ...yardFrom(1152)];
+LINES.blockLeft = branch([0, 488], [[-6, 512], [-13, 532], [-16, 566], [-28, 600], [-28, 612], [-37.5, 642], [-37.5, 656], [-31, 670], [-27, 684], [-20, 706], [-14, 752], [0, 777]], [-28.5, 780]);
+LINES.blockRight = branch([0, 488], [[10, 540], [20, 588], [24, 602], [26, 616], [28, 640], [28, 655], [30, 705], [30, 735], [20, 746], [11, 760], [0, 777]], [-28.5, 780]);
+LINES.provingLeft = branch([-4.5, 944], [[-12, 962], [-14, 985], [-14, 998], [-14, 1030], [-8, 1044]], [0, 1082]);
+LINES.provingMiddle = branch([8, 989], [[0, 1012], [0, 1034], [-8, 1044]], [0, 1082]);
 
 export const SCENERY = {
   ...G.SCENERY,

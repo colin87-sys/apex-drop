@@ -644,3 +644,101 @@ slopestyle course (Z1 to Z5); the Last Send catalogue F's summit, chute, giant r
 | `mountain.test.mjs`, the Garden's absolute snow | points within 3.5 m of the Garden's new rails are skipped | the small noise layers fade out within 3 m of every feature (`GROUND.NOISE_CLEAR`); everywhere else the Garden's snow is still today's within 2 cm |
 | `tiles.test.mjs` | `[64, 832]`, `[128, 448]`, `[0, 2176]` moved from OPEN to FEATURE; `[64, 704]` is OPEN | fields stand on all three; FEATURE checks the same 9,000 triangles and 5 cm on the 1 m grid. `[64, 704]` (the right spur) is the only level-0 tile inside the edges with nothing within 10 m |
 | `dense.test.mjs`, beat kinds | a ledge, pipe or tank is a kind of its own, not a rail | the Garden's margin beat is rails and a ledge |
+
+## Dense park, stage 2: the spine fills (FABLE-REVIEW)
+
+The design review `junkyard-proto/v2-dense/FABLE-REVIEW.md` (project folder) measured stages a and b against the
+owner's flow rules (`junkyard-proto/park-v2/FLOW-RULES.md`: "dead space is the death of this game", 1.5 to 3 s
+between hits, never over 4 s, one rest a zone of 6 s at most): the fields stood in rows across the hill beside the
+beats, and the lines rode up to 19.6 s with nothing to use. Stage 2 of its plan (section 3.2) fills each line's
+spine: line features in sequence down every lane, built from its tables and then ridden and moved until every line
+passes `tests/flow.test.mjs`. Stages 3 to 5 (field repairs, the new Courts and Crane Yard fields, the Funnel row,
+the Garden props and the out-run field) follow on the same branch; section 2a (the contour half pipe) and the one
+line timer (2d, an owner decision) are the sim side, not built here.
+
+### How it is measured (`tests/flow.mjs`, `tools/flow-report.mjs`, `tools/flow-table.mjs`)
+
+A hit is a take-off from a feature with an id (a kicker, a quarter or bank, a spine; a hip's take-off is named by
+the shape under it, since `rider.js` names only unturned kickers), a rail from the hop onto it, or a tow. A gap runs
+from the end of one hit (the landing, the rail's end, the tow's release) to the start of the next. On the review's
+commit the harness gives the review's own numbers (main 25 hits, median 3.7 s, 20 / 11 / 8 / 5 gaps over 2 / 4 /
+5 / 6 s; yard 15 / 9 / 9 / 8; courts 17 / 12 / 8 / 8). Declared rests (`RESTS`): the Proving Line's 24 degree
+run-in to King One, The Plunge, the Luge's gully below Fence Hopper.
+
+| Line | Before: median, gaps over 4 / 6 s, longest | After: median, gaps over 4 / 6 s, longest |
+| --- | --- | --- |
+| main | 3.3 s, 10 / 5, 8.9 s | 2.3 s, 2 / 0, 4.3 s (the King One run-in, a rest) |
+| yard | 2.5 s, 9 / 8, 18.7 s | 1.8 s, 2 / 0, 4.2 s (the Luge, a rest) |
+| courts | 4.1 s, 12 / 8, 19.6 s | 1.9 s, 2 / 0, 5.5 s (The Plunge, a rest) |
+| forkLeft | 2.6 s, 10 / 7, 13.6 s | 2.2 s, 3 / 0, 4.6 s (the pipe's exit, waits on 2a) |
+| blockLeft, blockRight | 3.7 s, 11 / 5, 9.3 s | 2.3 to 2.4 s, 2 / 0, 4.3 s |
+| provingLeft, provingMiddle | 2.6 to 3.7 s, 11 / 5, 8.9 s | 2.0 to 2.3 s, 1 to 2 / 0, 4.3 s |
+
+### What was built (ids as in the review; where the review's place did not ride, the place that does)
+
+| Where | Line | Features |
+| --- | --- | --- |
+| Summit | all | WRD0 the drop-in lip; the Tee hips WRT1, WRT2 (the split is a choice of take-offs); main: WRR1 a crest bar (the review's rollers RO1a, RO1 left 5.0 s); yard spill: the spine WRA9, WRR2 a spill bar (in place of the roller RO2: 4.5 s), the spill kicker WRB5 turned -45 down the traverse; courts spill: the funbox WRA4 (12 m), the ridge hip WRB4, the spill kicker WRB6. WRA1, WRA2, WRA3, WRA7, WRA8 removed; the outer kickers moved in to px +-74 to 76 |
+| Crossroads, Blocktown, Fork | main | CRK0 (W 8), BTR0 a deck bar onto the Parapet Deck (the review's roller left 4.5 s), BTK0 the Depot step with the lamp BTB-1 as its bonk, FKR0 a down rail after the Big Lean, WAR1 moved onto the line |
+| The Flume, Crane Yard | yard | YDK1b the Flume lip (the roller RO4 with an id), YDK4, YDK5 the Plumb (the roller RO7 as a kicker, H 3.5 so it lands inside 1.2 s; its block as the bonk YDH1b), YDR7 the crate bar, YDR6 the Shell ledge on the line through the door, YDW2 the exit ramp widened |
+| Top Park (`toppark.js`, new) | yard | TPR1, TPK1 the big table, TPH1 the hip, TPR2 the yellow kink, TPB1 the ball (a kicker, so it has an id), and beside them TPW1, TPK2, TPK3, TPK4, the bank TPQ1 and the rollers RO19, RO20, RO22 to RO24; TRB0 the roll-in wall (review 2a, D-065) |
+| The Luge (`luge.js`, new) | yard, forkLeft | LUB1 to LUB4 banks on the bends' outsides (1 m: today a bank's top is a lip the rider airs; 2a's contour walls make them carves), LUK1, LUR1, LUT1, LUR2; GDA0 on the Garden deck |
+| Crossroads, Courts, Fork | courts | CTK0, the ramp row CTK4a to d as a diagonal (the line takes CTK4d), the line on the fence wall CTR2, CTR3 moved (10 m, ends 10 m before CTK5), CTR7 the crossbar, CTK7a and b under the hoops (their `via`), CTK8 the Backstop hip, CTR8 the dark box, FKC3, FKC5, FKC1 (M, not L: an L landed 1.3 s onto 6 degrees) |
+| Proving Line | courts | PLA7 (12 m), PLA8, PLA16 on the line, PLC1g and PLC2g deck-edge wedges, PLA24 moved (the review's PLR6), PLA22, PLT2 |
+| Proving Line, Funnel | main | PLK6 the Crown hop, PLT1 the Funnel table (with PLT2 at 1578: the review's 1588 landed on the deck), GDR0 and GDR2 just above the Garden deck (on it, they stood in the deck's run-in and the right tow's release) |
+| Last Send | main and all | LSK2 the chute wedge, LSB0 the array ramp as a face S on the 22 degree out-run at 2194 (an M at 2206 flew 2 s onto 8 degrees) |
+| Branches | | blockLeft: from CRK0, around the left parapet, the rainbow BTA8 (the old line rode into the Depot's wall), BTR8, BTA19; blockRight: from CRK0, BTA5, BTA18; forkLeft: FKB6, FKR1, the Top Park's roll-in; provingLeft and provingMiddle: PLK7 the channel hop, PLK1 moved to 998 |
+| Garden | yard, courts | the yard rides K5 straight, W5 onto D5's roof rails and The Edge row's LSA3; the courts P3, P4 and LSA4 |
+
+Field features a line now uses carry `alt: false` (the `kick`, `rail`, `wall`, `bonk` helpers take it). Wall rides
+BTWR1, BTWR2, BTA4 carry `friction: 0.6` (review 2b): BTWR1 left the main line at 30 km/h, now 36 and more. New
+quarters and banks carry `contour: true` for the sim side's contour walls.
+
+### Changed numbers
+
+| What | Was | Now | Why |
+| --- | --- | --- | --- |
+| Powder at the Crossroads | px -170 to 170, pz 436 to 530 | px -58 to 58, pz 436 to 480 | review 3.2: the bench drained every lane |
+| Powder after The Step-Up | to pz 1620 (centre and left) | to 1575 and 1552 | review 3.2: the Funnel row stands there |
+| Rollers | RO1 at 56, RO2 at (-70, 110), RO4, RO7, RO9 | RO1 at 20, RO2 at (-52, 132); RO4 and RO7 are kickers; RO9 removed (FKR1 runs there); RO19, RO20, RO22 to RO24 new | |
+| PLA20, the powder bank | lip px 20 | lip px 34, `contour` | the Funnel's pink bank (F-084); PLT2 stands at px 12 |
+
+### Changed tests (scoped)
+
+| Test | Change | Why |
+| --- | --- | --- |
+| `lines.test.mjs`, the main line | JUMPS and RAILS_RIDDEN list the spine fills | they are line features, landed in their zones in 20 of 20 runs |
+| `lines.test.mjs`, the rhythm | N01's median 3.8 to 5.5 s and "a rest of 5 s in every 30 s" replaced by a median of 1.5 to 3.8 s; no gap over 10 s outside the Garden stays | FLOW-RULES (the owner's) supersede N01; the end-to-start gaps are `flow.test.mjs`'s |
+| `lines.test.mjs`, the side lines | yard and courts jump lists with their fills and The Edge row's LSA3, LSA4 (not LSK0); windows yard and forkLeft 135 to 175 s, courts 135 to 180, the lane switches 120 to 165 | measured: yard 167 to 170, courts 173, forkLeft 166 to 168, blockLeft 161 to 162. The main line stays inside 120 to 160 (157 s) |
+| `lines.test.mjs`, reachability | WAR1, YDR6, CTK4b at their new places | moved |
+| `speed.test.mjs` (the bare lane) | leaving the Crossroads 60 to 66 km/h (was 37 to 40), Blocktown at 600 50 to 58 (was 32 to 50), the Funnel at 1595 48 to 56 (was powder, 35 to 47) | the powder trims; on the lines the Crossroads governors set the speed |
+| `park.test.mjs`, rail lengths | the line rails of the fills listed; field rails on a line take their own `len` | new and moved rails |
+| `dense.test.mjs` | the 4 m rule dropped (every alternative still has a beat) | review 3.1 rule 3: it kept the fields out of the gaps |
+
+New: `tests/flow.test.mjs` (every line, four wobble seeds: no gap over 4 s outside a declared rest, rests 6 s at
+most and one a zone, no respawn, never into a building's side; medians 1.5 to 3 s; 8% at most in gaps over 4 s; four
+airs of 1.8 s and more per macro lane) and `tests/conflict.test.mjs` (footprints of different groups 2 m apart
+outside the Garden, with the designed touches named; every air of every line keeps 1.5 m from solids and rails of
+other groups while under 2.5 m, lands 3 m from them and 1.5 m from other kickers' ramps; an air of 1.2 s and more
+lands on 12 degrees or more, with the exceptions named; wall rides and quarters leave at 36 km/h or more).
+
+### Small moves the tests asked for
+
+- FKR0 stands at (-35, 797) to (-33, 811): at (-32, 797) the hop off the rider's turn out of BTWR2 flew past it.
+- The Smokestack PLP0 runs pz 1016 to 1035 (was 1009 to 1028, same 19 m): the Anvil's roll-off now lands at 1014, past
+  the rail's old start, and the late hop-on missed it in 12 of 21 wobble runs; now 0.
+- The yard's spray tag YT4 (on TRQL) is at pz 1032 (was 1049): with the roll-in wall the yard meets the left wall
+  there.
+- The bare lane (`JJ_BARE_LANE=1`) leaves out the Funnel bars GDA0, GDR0, GDR2, which stand on its centre.
+- `lines.test.mjs`: forkLeft's pipe count is 3 walls after the roll-in (was 4: it now drops in off TRB0 and meets the
+  right wall first; 2a rebuilds the entry); the rhythm counts any air of 0.6 s or more as a hit (hips, spines and
+  banks have no id).
+
+### Not done in stage 2
+
+- forkLeft's last pipe wall to the rail field is 4.6 s (`flow.test.mjs` PENDING): the review's 2a rebuilds the pipe
+  and its exit (TRK4, the exit rollers), the sim side.
+- Rotated kickers, spines and banks take off with no `from` id in `rider.js`, so they do not name or score: the flow
+  harness names them from the shape under the rider. The sim side should name them.
+- The alternatives' part of the review's flow test (each field option ridden from its lane and timed to the next
+  hit) waits for stage 3, the field repair.

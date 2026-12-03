@@ -8,8 +8,14 @@
 export const KICKERS = [
   // C20: a quarter-pipe-shaped launch that puts you on top of the face. Air 2.7 s, 43 m, lands near 239
   { id: 'YDK1', name: 'The Scoop', c: [-115, 196], L: 16, W: 14, H: 5.5, lip: 34, v: 20, land: [214, 290] },
+  // dense park (FABLE-REVIEW 3.2): the Flume's roller RO4 as a kicker entry with an id, so its 1.7 s air scores
+  { id: 'YDK1b', name: 'Flume lip', c: [-115, 298], L: 9, W: 16, H: 1.6, lip: 10, land: [304, 380] },
   // C20: over two pitched-roof site huts (pz 404 to 414). Air 2.4 s, 42 m, lands near 440
   { id: 'YDK2', name: 'Yard Gate', c: [-115, 398], L: 12, W: 9, H: 3.2, lip: 22, v: 20.5, land: [416, 480] },
+  // dense park (FABLE-REVIEW 3.2): the Crane Yard spine. A kicker on the bench after Yard Gate's landing, then the
+  // Plumb (the 5 m roller RO7, now a kicker with an id) with the hanging block as its bonk
+  { id: 'YDK4', name: 'Yard kicker', c: [-115, 492], L: 7, W: 6, H: 1.8, lip: 22, v: 14, land: [496, 530] },
+  { id: 'YDK5', name: 'The Plumb', c: [-115, 548], L: 9, W: 14, H: 3.5, lip: 20, v: 11.5, land: [552, 575] },
   // out of the Sump over its rim (C15): SUMP JUMP
   { id: 'YDK3', name: 'Sump kicker', c: [-128, 763.5], L: 5, W: 6, H: 1.4, lip: 26, land: [766, 800] },
 ].map((k) => ({ ...k, zone: 'craneyard' }));
@@ -18,7 +24,9 @@ export const RAMPS = [
   // a copy of the Garden's W1 to D2
   { id: 'YDW1', name: 'Snow ramp', px: -92, pz0: 577, pz1: 583.9, W: 3.4, h0: 0, h1: 'box:YDD2', group: 'YDD2' },
   // C28: the Shell's way out, up to the 3.5 m downhill wall (11 m), then the drop
-  { id: 'YDW2', name: 'Exit ramp', px: -116.5, pz0: 631, pz1: 642, W: 4, h0: 0, h1: 'box:YDD3e', group: 'YDD3e' },
+  // dense park (FABLE-REVIEW 1.3, 3.2): 8 m wide (was 4 at px -116.5), so the ledge, the wall ride and the quarter
+  // all reach it
+  { id: 'YDW2', name: 'Exit ramp', px: -116.25, pz0: 635, pz1: 642, W: 5.5, h0: 0, h1: 'box:YDD3e', group: 'YDD3e' },
 ].map((r) => ({ ...r, zone: 'craneyard' }));
 
 export const QUARTERS = [
@@ -45,7 +53,10 @@ export const STAIR_PROPS = [
 export const RAILS = [
   { id: 'YDR2', name: 'Roof-edge ledge', shape: 'angle', ref: 'roof:YDD2', group: 'YDD2', pts: [[-90.85, 584.5, 0], [-90.85, 595.5, 0]] },
   // C28: an inside ledge along the Shell's left wall (14 m, not 15: it starts 5 m inside the door)
-  { id: 'YDR6', name: 'Shell ledge', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[-122.4, 627, 0.5], [-122.4, 641, 0.5]] },
+  // dense park (C-044, FABLE-REVIEW 3.2): on the line through the door, ending at the exit ramp
+  { id: 'YDR6', name: 'Shell ledge', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[-118.5, 624, 0.5], [-118.5, 634, 0.5]] },
+  // C-040: a flat bar on two crates between the Plumb's landing and the Shell's door
+  { id: 'YDR7', name: 'Crate bar', shape: 'flat', colour: 'orange', ref: 'ground', street: true, pts: [[-115, 578, 0.7], [-115, 596, 0.7]] },
   // C28: 9 m, peak 4.5 m, up the drift and across the right wall
   { id: 'YDWR1', name: 'Shell wall ride', shape: 'wall', d: 0.3, street: true, group: 'YDD3b', pts: [[-110, 629, 2.0], [-108.4, 630.9, 3.9], [-107.6, 632, 4.5], [-108.4, 633.1, 3.9], [-110, 635, 2.6]] },
   { id: 'YDR3', name: 'Showroom rail', shape: 'round', d: 0.06, colour: 'black', ref: 'ground', street: true, pts: [[-110.5, 678, 0.9], [-110.5, 694, 0.9]] },
@@ -59,6 +70,11 @@ export const RAILS = [
 // releases at (-110.5, 670), 8 m above the showroom rail and in line with it, not at 676 beside it: 19 m, not 30.
 export const TOWS = [
   { id: 'YDT1', name: 'The Winch', pts: [[-115, 652], [-110.5, 670]], speed: 16, release: 17, aim: [-110.5, 700], lengthApprox: 19, zone: 'craneyard' },
+];
+
+// the Plumb's hanging block as a bonk target over YDK5's lip (the block itself, YDH1, is scenery)
+export const BONKS = [
+  { via: 'YDK5', group: 'YDK5', id: 'YDH1b', name: 'The Plumb block', kind: 'panel', at: [-115, 556], height: 7.5, r: 1.2, zone: 'craneyard' },
 ];
 
 export const GAPS = [

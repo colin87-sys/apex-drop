@@ -4,8 +4,7 @@
 // - The alt lines: EVERY alternative feature is ridden from its line. The rider starts on the line, where (and as
 //   fast as) the line's own autopilot rides it, steers to the feature with one line of points and at most one
 //   gesture (a pop for a bonk), uses it, comes down without a respawn and rides on for 3 s.
-// - The fields keep off the lines: no alternative within 4 m of any suggested line (so the line's autopilots ride
-//   exactly as before: tests/lines.test.mjs is unchanged).
+// - Every alternative is tied to a beat (the 4 m rule is gone: FABLE-REVIEW 3.1).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRider, MODE } from '../src/sim/rider.js';
@@ -78,21 +77,14 @@ const ALTS = [
   ...L.SPINES.filter((f) => f.alt), ...L.BOXES.filter((f) => f.alt), ...L.BONKS.filter((f) => f.alt), ...L.MOUNDS.filter((f) => f.alt),
 ];
 
-test('dense park: no alternative within 4 m of a suggested line, every one tied to a beat', () => {
+// The 4 m rule (no alternative within 4 m of a suggested line) is dropped with the dense park's spine fills
+// (junkyard-proto/v2-dense/FABLE-REVIEW.md 3.1 rule 3): it let the fields grow only beside the beats, never between
+// them, and the lines now ride through their zones' features. Overlaps between groups are tests/park.test.mjs's
+// and tests/conflict.test.mjs's; the gaps along every line are tests/flow.test.mjs's.
+test('dense park: every alternative is tied to a beat', () => {
   const bad = [];
-  const fps = FOOTPRINTS.filter((f) => ALTS.some((a) => a.id === f.id || a.id === f.group));
-  for (const [name, P] of Object.entries(L.LINES)) {
-    if (/^garden/.test(name)) continue; // the Scrap Garden's own lines: its fields keep to the Garden's own rules
-    for (let i = 0; i + 1 < P.length; i++) {
-      const [ax, az] = P[i], [bx, bz] = P[i + 1], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
-      for (let j = 0; j <= n; j++) {
-        const x = ax + (bx - ax) * j / n, z = az + (bz - az) * j / n;
-        for (const f of fps) if (distanceTo(f, x, z) < 4) bad.push(`${f.id} ${distanceTo(f, x, z).toFixed(1)} m from ${name} at (${x.toFixed(0)}, ${z.toFixed(0)})`);
-      }
-    }
-  }
   for (const a of ALTS) if (!a.beat) bad.push(`${a.id}: no beat`);
-  assert.deepEqual([...new Set(bad)].slice(0, 30), []);
+  assert.deepEqual(bad, []);
 });
 
 // ---- the alt lines ----

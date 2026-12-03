@@ -12,7 +12,10 @@ const LINE_KICKERS = [
 ].map((k) => ({ ...k, zone: 'fork' }));
 
 const LINE_RAILS = [
-  { id: 'WAR1', name: 'Kink rail', shape: 'round', d: 0.06, colour: 'cyan', street: true, pts: [[-8, 872, 0.7], [-6, 886, 0.5]] },
+  // dense park (FABLE-REVIEW 3.2): a down rail after the Big Lean wall ride, and WAR1 moved onto the main line after
+  // the table (it stood 10 m beside it, never taken)
+  { id: 'FKR0', name: 'Fork down rail', shape: 'round', d: 0.06, colour: 'white', ref: 'ground', street: true, pts: [[-35, 797, 0.8], [-33, 811, 0.5]] },
+  { id: 'WAR1', name: 'Kink rail', shape: 'round', d: 0.06, colour: 'cyan', street: true, pts: [[-20, 880, 0.7], [-12, 896, 0.5]] },
   { id: 'WAR2', name: 'Flat rail', shape: 'flat', colour: 'pink', street: true, pts: [[55, 858, 0.7], [57, 872, 0.5]] },
 ].map((r) => ({ ...r, zone: 'fork' }));
 
@@ -44,10 +47,20 @@ const FIELD = collect(
     rail('FKB5', 'RO10', 'Hip rail', 'flat', 'craneYellow', [[-54, 846, 0.7], [-54, 858, 0.7]]),
   ] },
   { KICKERS: [kick('FKB4', 'RO10', 'Rim hip', 36, 872, 'M', { rot: -20 })] },
-  { SPINES: [spine('FKB6', 'RO10', -75, 845)] },
+  // dense park (FABLE-REVIEW 3.2): the spine and a rail on the forkLeft line toward the Top Park and the pipe
+  { SPINES: [spine('FKB6', 'RO10', -56, 886)] },
+  { RAILS: [rail('FKR1', 'RO10', 'Trough rail', 'round', 'craneYellow', [[-68, 904, 0.8], [-78, 918, 0.6]], { alt: false })] },
   // the Courts' way in (WAR2, WAK2): a big kicker, a bar, a small kicker, a quarter on the right
-  { KICKERS: [kick('FKC1', 'WAR2', 'Rim kicker', 80, 850, 'L'), kick('FKC3', 'WAR2', 'Rim kicker', 68, 838, 'S')] },
-  { RAILS: [rail('FKC2', 'WAR2', 'Rim bar', 'flat', 'cyan', [[70, 882, 0.7], [70, 893, 0.7]])] },
+  // dense park (FABLE-REVIEW 3.2): the courts' diagonal from the Backstop to the Fork (12.9 s measured): FKC3, a
+  // rail and FKC1 on the courts line
+  { KICKERS: [kick('FKC1', 'WAR2', 'Rim kicker', 66, 830, 'M', { rot: -15, v: 13.5, alt: false }), kick('FKC3', 'WAR2', 'Rim kicker', 100, 790, 'M', { rot: -40, alt: false })] },
+  { RAILS: [
+    rail('FKC2', 'WAR2', 'Rim bar', 'flat', 'cyan', [[70, 882, 0.7], [70, 893, 0.7]]),
+  ] },
+  { KICKERS: [kick('FKC6', 'WAR2', 'Rim kicker', 76, 862, 'S')] },
+  { RAILS: [
+    rail('FKC5', 'WAR2', 'Diagonal rail', 'round', 'pink', [[88, 802, 0.8], [76, 814, 0.6]], { alt: false }),
+  ] },
   { QUARTERS: [wall('FKC4', 'WAR2', 'Rim quarter', 92, 1, 818, 838, { H: 3.2, R: 3.6 })] },
 );
 for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'fork';

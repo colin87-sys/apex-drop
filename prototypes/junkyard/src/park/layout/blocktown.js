@@ -28,6 +28,9 @@ const LINE_KICKERS = [
   { id: 'BTK3', name: 'Kicker', c: [-20, 706], L: 6, W: 6, H: 1.3, lip: 22 },
   // step 6, the right lane: the Block Hop, a copy of the Garden's K1, D1 and L1
   { id: 'BTK4', name: 'Block Hop kicker', c: [30, 705], L: 6, W: 7, H: 1.6, lip: 24, v: 15 },
+  // dense park (FABLE-REVIEW 3.2): the Depot step on the main line after the Gate wall ride (5.4 s measured), the
+  // hazard lamp its bonk
+  { id: 'BTK0', name: 'Depot step', c: [5, 640], L: 7, W: 6, H: 1.8, lip: 22, v: 12.5, land: [645, 668] },
 ].map((k) => ({ ...k, zone: 'blocktown' }));
 
 export const MOUNDS = [
@@ -55,25 +58,28 @@ export const STAIR_PROPS = [
 ].map((s) => ({ ...s, zone: 'blocktown' }));
 
 const LINE_RAILS = [
+  // dense park (FABLE-REVIEW 3.2 had a roller here: CRK0 to BTR1 measured 4.5 s with it): a bar onto the Parapet Deck
+  { id: 'BTR0', name: 'Deck bar', shape: 'flat', colour: 'orange', ref: 'ground', street: true, pts: [[0, 526, 0.6], [0, 540, 0.6]] },
   { id: 'BTR1', name: 'First Flight', shape: 'round', d: 0.06, colour: 'pink', ref: 'ground', street: true, pts: [[0, 559, 0.8], [0, 573, 0.8]] },
   { id: 'BTR2', name: 'Side ledge', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[-4.3, 559, 0.45], [-4.3, 573, 0.45]] },
   { id: 'BTR3', name: 'Side ledge', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[4.3, 559, 0.45], [4.3, 573, 0.45]] },
   // C27: the crest at 6.0 m (was 4.2) and the path still 24 m, so its ends move 1.5 m in (591.5 to 611.5); up the
   // bank, across the slab face, back down
-  { id: 'BTWR1', name: 'Gate wall ride', shape: 'wall', d: 0.3, street: true, group: 'BTD1', pts: [[7.5, 591.5, 1.6], [9.8, 596.5, 5.1], [10.2, 601, 6.0], [9.6, 606, 4.6], [7, 611.5, 1.2]] },
+  // dense park (FABLE-REVIEW 2b): wall rides keep their speed (friction 0.6, not the street rails' 1.9): exits at 36 km/h and more
+  { id: 'BTWR1', name: 'Gate wall ride', shape: 'wall', d: 0.3, street: true, friction: 0.6, group: 'BTD1', pts: [[7.5, 591.5, 1.6], [9.8, 596.5, 5.1], [10.2, 601, 6.0], [9.6, 606, 4.6], [7, 611.5, 1.2]] },
   // C25: 20 m (was 16)
   { id: 'BTR4', name: 'Long Flight', shape: 'round', d: 0.06, colour: 'lime', ref: 'ground', street: true, pts: [[6, 676, 0.9], [6, 696, 0.9]] },
   // C24: 15 m along the shorter roof
   { id: 'BTR5', name: 'Roof-edge ledge', shape: 'angle', ref: 'roof:BTD5', street: true, group: 'BTD5', pts: [[4.3, 738, 0], [4.3, 753, 0]] },
   // The redirect: in heading downhill, out heading left toward The Fork
-  { id: 'BTWR2', name: 'Big Lean wall ride', shape: 'wall', d: 0.3, street: true, group: 'BTD6', pts: [[0, 777, 0.4], [-1, 781, 1.8], [-6, 783.6, 4.0], [-14, 784.2, 4.6], [-22, 783.4, 3.4], [-28.5, 780, 1.0]] },
+  { id: 'BTWR2', name: 'Big Lean wall ride', shape: 'wall', d: 0.3, street: true, friction: 0.6, group: 'BTD6', pts: [[0, 777, 0.4], [-1, 781, 1.8], [-6, 783.6, 4.0], [-14, 784.2, 4.6], [-22, 783.4, 3.4], [-28.5, 780, 1.0]] },
   // step 6: the left lane's barrier bar on two road barriers, the right lane's scaffold down rail
   { id: 'BTR6', name: 'Barrier bar', shape: 'flat', colour: 'orange', street: true, pts: [[-28, 600, 0.7], [-28, 612, 0.7]] },
   { id: 'BTR7', name: 'Scaffold rail', shape: 'round', d: 0.06, colour: 'craneYellow', street: true, pts: [[28, 640, 1.2], [28, 655, 0.5]] },
 ].map((r) => ({ ...r, zone: 'blocktown' }));
 
 const LINE_BONKS = [
-  { id: 'BTB-1', name: 'Hazard lamp', kind: 'lamp', at: [3, 652], height: 2.2, r: 0.4 },
+  { id: 'BTB-1', name: 'Hazard lamp', kind: 'lamp', at: [5.6, 641.5], height: 3.0, r: 0.4, via: 'BTK0', group: 'BTK0' },
 ].map((b) => ({ ...b, zone: 'blocktown' }));
 
 export const GAPS = [
@@ -100,14 +106,15 @@ const FIELD = collect(
   // own bank and wall ride, the mirror of BTWR1
   { QUARTERS: [wall('BTB3', 'BTWR1', 'Gate bank, left', -10, -1, 590, 612, { bank: true, run: 6, H: 3.0, group: 'BTD2' })] },
   { RAILS: [
-    rail('BTA4', 'BTWR1', 'Gate wall ride, left', 'flat', null, [[-7.5, 591.5, 1.6], [-9.8, 596.5, 5.1], [-10.2, 601, 6.0], [-9.6, 606, 4.6], [-7, 611.5, 1.2]], { shape: 'wall', d: 0.3, ref: undefined, group: 'BTD2', len: 24 }),
-    rail('BTA5', 'BTWR1', 'Portal bar', 'flat', 'orange', [[32, 586, 0.7], [32, 598, 0.7]]),
+    rail('BTA4', 'BTWR1', 'Gate wall ride, left', 'flat', null, [[-7.5, 591.5, 1.6], [-9.8, 596.5, 5.1], [-10.2, 601, 6.0], [-9.6, 606, 4.6], [-7, 611.5, 1.2]], { shape: 'wall', d: 0.3, ref: undefined, group: 'BTD2', len: 24, friction: 0.6 }),
+    // dense park (FABLE-REVIEW 3.2): on the blockRight line after the Gate
+    rail('BTA5', 'BTWR1', 'Portal bar', 'flat', 'orange', [[24, 602, 0.7], [26, 616, 0.7]], { alt: false }),
   ] },
   { KICKERS: [kick('BTA6', 'BTWR1', 'Portal wedge', -36, 588, 'WEDGE')] },
   // the Depot (B-045 the rainbow arcs on the left, a kicker and a bar on the right)
   { RAILS: [
     rail('BTA7', 'BTR7', 'Rainbow', 'round', 'pink', [[-43, 640, 0.5], [-43, 647, 1.5], [-43, 654, 0.5]]),
-    rail('BTA8', 'BTR7', 'Rainbow', 'round', 'craneYellow', [[-37.5, 642, 0.5], [-37.5, 649, 1.3], [-37.5, 656, 0.5]]),
+    rail('BTA8', 'BTR7', 'Rainbow', 'round', 'craneYellow', [[-37.5, 642, 0.5], [-37.5, 649, 1.3], [-37.5, 656, 0.5]], { alt: false }), // on blockLeft
     rail('BTA10', 'BTR7', 'Scaffold bar', 'flat', 'craneYellow', [[40, 636, 0.7], [40, 650, 0.7]]),
   ] },
   { KICKERS: [kick('BTA9', 'BTR7', 'Depot kicker', 16, 648, 'M')] },
@@ -122,9 +129,13 @@ const FIELD = collect(
   { KICKERS: [kick('BTA15', 'BTR4', 'Low table', 17, 714, 'TABLE')] },
   funbox('BTA16', 'BTR4', -36, 714, { len: 10, W: 5, H: 1.4, colour: 'pink' }),
   // the Roof Gap (B-059 the hut's knoll on the left, a rail on the right)
-  { KICKERS: [kick('BTA17', 'BTK2', 'Knoll kicker', -30, 735, 'M'), kick('BTA19', 'BTK2', 'Lean kicker', -38, 760, 'M')] },
-  { RAILS: [rail('BTA18', 'BTK2', 'Roof rail', 'round', 'black', [[14, 728, 0.9], [14, 742, 0.9]])] },
+  // dense park (FABLE-REVIEW 3.2): BTA19 on the blockLeft line, BTA18 on the blockRight line, both before the Big Lean
+  { KICKERS: [kick('BTA17', 'BTK2', 'Knoll kicker', -30, 735, 'M'), kick('BTA19', 'BTK2', 'Lean kicker', -14, 752, 'S', { alt: false })] },
+  { RAILS: [rail('BTA18', 'BTK2', 'Roof rail', 'round', 'black', [[20, 746, 0.9], [11, 760, 0.7]], { alt: false })] },
+  // the blockLeft line between the barrier bar and the kicker below the Mural block
+  { RAILS: [rail('BTR8', 'BTK3', 'Depot bar', 'flat', 'orange', [[-31, 670, 0.6], [-27, 684, 0.6]], { alt: false })] },
   { BONKS: [bonk('BTA20', 'BTK2', 'lamp', -29.4, 736.5, 'BTA17')] },
+  { RAILS: [rail('BTA21', 'BTK2', 'Lean bar', 'flat', 'pink', [[38, 742, 0.7], [38, 754, 0.7]])] },
 );
 for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'blocktown';
 export const KICKERS = [...LINE_KICKERS, ...(FIELD.KICKERS || [])];

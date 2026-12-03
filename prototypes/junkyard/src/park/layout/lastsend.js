@@ -12,6 +12,10 @@ const LINE_KICKERS = [
   // of gain 3 from the ramp foot (C43: govBefore 0, never before 2017). Lip about 87 km/h; air 3.9 to 4 s, 62 m,
   // apex 11.5 m; touchdown near pz 2139 on the 33 degree landing (2101 to 2181)
   { id: 'LSK1', name: 'The Last Send', c: [0, 2077], L: 40, W: 22, H: 20, lip: 50, deck: 18, knuckle: 2.5, v: 27, gov: 3.0, oneSided: true, govBefore: 0, land: [2105, 2181] },
+  // dense park (FABLE-REVIEW 3.2): a roll-over wedge on the chute (The Edge to the giant ramp measured 8.6 s) and the
+  // array ramp on the out-run (the giant ramp's landing to the arch 7.2 s, catalogue F-040)
+  { id: 'LSK2', name: 'Chute wedge', c: [0, 1918], L: 4, W: 12, H: 0.6, lip: 10, land: [1922, 1990] },
+  { id: 'LSB0', name: 'Array ramp', c: [0, 2194], L: 4, W: 8, H: 0.5, lip: 8, land: [2196, 2232] }, // a face S (FABLE-REVIEW 2b)
 ].map((k) => ({ ...k, zone: 'lastsend' }));
 
 export const GAPS = [
