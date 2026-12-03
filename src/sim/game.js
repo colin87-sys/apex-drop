@@ -1796,7 +1796,15 @@ export class ApexGame {
     // settles to 0 (the stick is for tricks); after the deploy pitch sets its target.
     const upMax = local >= fl.outS - fl.b0 ? FLIGHT_DESIGN.upBand * clamp(lineN / FLIGHT_DESIGN.slipN[1], 0, 1) : FLIGHT_DESIGN.upBand;
     // (the first half second catches whatever vertical speed the rider crossed the lip with)
-    stepOffset(fl, fl.phase === 'wing' ? pitch : 0, dt, lineN, upMax, fl.t < 0.5 ? 80 : FLIGHT_SIM.offsetVMax, fl.lo);
+    const heavy = this.wingFeel === 1 && fl.phase === 'wing' ? (this._flHeavy ||= { sink: 0, climbW: 1, climbV: 1 }) : null;
+    if (heavy) {
+      heavy.sink = Math.abs(this.wingRoll || 0) * FLIGHT_BANK.turnSink;
+      heavy.climbW = FLIGHT_BANK.climbW;
+      heavy.climbV = FLIGHT_BANK.climbV;
+      // (a hard bank bleeds a little speed: turning is not free)
+      fl.mom = Math.max(FLIGHT_MOM.min, (fl.mom || 0) - Math.abs(this.wingRoll || 0) * FLIGHT_BANK.turnBleed * dt);
+    }
+    stepOffset(fl, fl.phase === 'wing' ? pitch : 0, dt, lineN, upMax, fl.t < 0.5 ? 80 : FLIGHT_SIM.offsetVMax, fl.lo, heavy);
     fl.lo = Math.max(fl.lo, fl.off); // the entry floor only ever rises
     if (fl.phase === 'wing' && fl.lap >= 2) this._flightRock(fl, local, ds, lineN, dt);
     if (fl.phase === 'wing') this._flightDrift(fl, local, lineN);

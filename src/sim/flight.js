@@ -615,19 +615,26 @@ export const FLIGHT_SIM = {
  * chases a target set by pitch (-1 full dive .. +1 full climb) as a critically damped spring.
  * lineN is the line's clearance square to the surface. state = { off, offV }.
  */
-export function stepOffset(state, pitch, dt, lineN, upMax = FLIGHT_DESIGN.upBand, vMax = FLIGHT_SIM.offsetVMax, entryLo = Infinity) {
+export function stepOffset(state, pitch, dt, lineN, upMax = FLIGHT_DESIGN.upBand, vMax = FLIGHT_SIM.offsetVMax, entryLo = Infinity, heavy = null) {
   const D = FLIGHT_DESIGN;
   const S = FLIGHT_SIM;
   const down = Math.min(S.diveFar, Math.max(0, lineN - D.floorN));
-  const target = pitch < 0 ? pitch * down : pitch * upMax;
-  const w = S.springRate;
+  let target = pitch < 0 ? pitch * down : pitch * upMax;
+  let w = S.springRate;
+  let vUp = vMax;
+  if (heavy) {
+    // (banked, FLIGHT_BANK: weight. A bank tilts the lift off you, so you sink in a turn; a climb
+    // is slower than a dive, fighting gravity)
+    target -= heavy.sink;
+    if (target > state.off) { w *= heavy.climbW; vUp = vMax * heavy.climbV; }
+  }
   // exact critically damped step (stable at any dt)
   const x0 = state.off - target;
   const v0 = state.offV;
   const e = Math.exp(-w * dt);
   let x = (x0 + (v0 + w * x0) * dt) * e;
   let v = (v0 - (v0 + w * x0) * w * dt) * e;
-  if (v > vMax) v = vMax;
+  if (v > vUp) v = vUp;
   else if (v < -vMax) v = -vMax;
   state.off = target + x;
   state.offV = v;
@@ -799,7 +806,12 @@ export function rivalBalloonPasses(sched, b0, lap, rivals, prev, time, playerS, 
  * follows the roll at latResp/s, and both the top sideways speed and how fast it answers scale by
  * sqrt(refSpeed / real speed) (clamped): wider, heavier turns as you go faster.
  */
-export const FLIGHT_BANK = { rollResp: 10, latResp: 8, camRoll: 0, camLead: 0, refSpeed: 100, kMin: 0.75, kMax: 1.15 }; // (camera 0: the view stays still, a leaning, turning frame was disorientating)
+export const FLIGHT_BANK = {
+  rollResp: 7, latResp: 5, camRoll: 0, camLead: 0, refSpeed: 100, kMin: 0.75, kMax: 1.15,
+  // weight: metres you sink at full bank, a climb's spring and top rate as fractions of a dive's,
+  // and momentum a full bank bleeds per second
+  turnSink: 1.6, climbW: 0.55, climbV: 0.6, turnBleed: 0.03,
+}; // (camera 0: the view stays still, a leaning, turning frame was disorientating)
 
 export const FLIGHT_CLOSE = { bank: 1.5, pts: 120 }; // (1.5 s clean: at the retuned pace the gaps between features are shorter)
 
