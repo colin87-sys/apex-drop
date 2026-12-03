@@ -20,24 +20,25 @@ export const PARK = {
 // ---- Profile lanes: knots as [pz, y], joined like today's slopeY (straight between 3 m shoulders) ----
 const k = (s) => s.trim().split(/\s+/).map((p) => p.split(':').map(Number));
 export const MAIN_KNOTS = k(`
-  -60:-10  0:-10  40:-24  110:-37  150:-49.63  215:-81.33  290:-114.72  302:-115.99  378:-158.11
-  398:-160.22  480:-193.35  530:-197.72  560:-199.29  572:-204.14  620:-209.19  640:-209.88
-  680:-213.38  692:-218.23  730:-225.62  760:-226.67  775:-230.41  790:-231.72  835:-242.94
+  -60:-10  0:-10  40:-24  110:-37  156:-55.02  215:-81.33  290:-114.72  302:-115.99  378:-158.11
+  398:-160.22  480:-193.35  530:-197.72  560:-199.29  572:-203.15  620:-209.19  640:-209.88
+  680:-213.38  692:-217.28  730:-225.62  760:-226.67  775:-230.41  790:-231.72  835:-242.94
   870:-247.24  900:-250.39  930:-255.14  942:-259.99  980:-263.98  1030:-272.80  1070:-281.30
-  1082:-282.35  1160:-317.08  1196:-317.08  1256:-345.06  1266:-346.82  1302:-346.82  1362:-374.80
-  1372:-376.56  1408:-376.56  1468:-404.54  1520:-410.01  1542:-404.93  1550:-404.93  1595:-417.83
+  1082:-282.35  1156:-317.08  1196:-317.08  1250:-344.59  1262:-346.71  1308:-346.71  1362:-374.22
+  1374:-376.34  1420:-376.34  1474:-403.85  1486:-405.97  1520:-410.01  1542:-403.00  1550:-403.00  1595:-417.83
   1620:-419.58  1634:-419.58  1646:-423.98  1704:-429.08  1716:-432.48  1769:-437.08  1781:-440.48
-  1829:-442.98  1845:-444.66  1995:-542.07  2035:-549.13  2065:-549.13  2099:-549.13  2229:-615.36
+  1829:-442.98  1845:-444.66  1895:-481.00  1945:-513.50  1995:-542.07  2017:-543.60  2101:-543.60  2181:-595.55
+  2229:-615.36
   2289:-623.80  2339:-623.80  2369:-619.58`);
-export const RIDGE_KNOTS = k('-60:0  -30:0  0:0  40:-14.56  110:-26.90  126:-28.02  150:-49.63');
-export const TROUGH_KNOTS = k(`900:-250.39  960:-254.59  1110:-297.60  1160:-304.62  1210:-312.54  1250:-322.52
+export const RIDGE_KNOTS = k('-60:0  -30:0  0:0  40:-14.56  110:-26.90  126:-28.02  156:-55.02');
+export const TROUGH_KNOTS = k(`900:-250.39  960:-254.59  972:-258.96  1152:-307.80  1210:-312.54  1250:-322.52
   1300:-342.72  1440:-388.21  1500:-398.79  1530:-394.57  1620:-419.58`);
 
 // Each lane is completed with the main lane's knots outside its own range, so the lanes coincide there and the
 // blend weights below only matter where a lane has its own shape.
 export const LANES = {
   main: MAIN_KNOTS,
-  ridge: [...RIDGE_KNOTS, ...MAIN_KNOTS.filter(([z]) => z > 150)],
+  ridge: [...RIDGE_KNOTS, ...MAIN_KNOTS.filter(([z]) => z > 156)],
   trough: [...MAIN_KNOTS.filter(([z]) => z < 900), ...TROUGH_KNOTS, ...MAIN_KNOTS.filter(([z]) => z > 1620)],
 };
 // ridge: weight 1 for |px| <= 12, smoothstep to 0 at |px| 46. trough: weight 1 for px <= -45, 0 at px -25.
@@ -94,10 +95,10 @@ export const TERRAFORM = [
   { id: 'HAUL-ROAD', kind: 'pad', px0: -50, px1: 50, pz0: 402, pz1: 416, h: -1.0 },
   { id: 'COURT-1', kind: 'pad', px0: 100, px1: 130, pz0: 590, pz1: 616, h: 0 },
   { id: 'COURT-2', kind: 'pad', px0: 95, px1: 135, pz0: 630, pz1: 676, h: 0 },
-  { id: 'SUMP', kind: 'bowl', c: [-128, 754], r: 9, depth: 2.6 },
+  { id: 'SUMP', kind: 'bowl', c: [-128, 754], r: 5, depth: 1.8 },
   ...[
     ['RO1', 0, 56, 8, 6, 0.7], ['RO2', -70, 110, 10, 8, 1.2], ['RO3', 70, 110, 10, 8, 1.2], ['RO4', -115, 290, 9, 8, 1.6],
-    ['RO5', -25, 500, 9, 7, 1.0], ['RO6', 30, 508, 9, 7, 1.0], ['RO7', -115, 548, 8, 9, 3.0], ['RO8', -52, 868, 6, 6, 2.0],
+    ['RO5', -25, 500, 9, 7, 1.0], ['RO6', 30, 508, 9, 7, 1.0], ['RO7', -115, 548, 8, 9, 5.0], ['RO8', -52, 868, 6, 6, 2.0],
     ['RO9', -68, 890, 7, 7, 2.4], ['RO10', -30, 866, 7, 18, 3.5], ['RO11', -14, 1030, 6, 7, 1.5], ['RO12', -85, 1122, 8, 7, 1.5],
     ['RO13', -82, 1140, 8, 7, 1.8], ['RO14', 20, 1490, 8, 6, 0.9], ['RO15', -10, 2255, 10, 8, 1.0], ['RO16', 12, 2270, 10, 8, 1.0],
   ].map(([id, x, z, a, b, H]) => ({ id, kind: 'roller', c: [x, z], a, b, H })),
@@ -107,21 +108,22 @@ export const PAD_RIM = 2; // m: pads blend into the slope over this on their sid
 // ---- Surfaces: rectangles [px0, px1, pz0, pz1]; everything else is groomed ----
 // The first powder rectangle is the ridge "outside the crest": it applies where the ridge lane's weight is low.
 export const SURFACES = [
-  { kind: 'powder', rect: [-120, 120, 0, 150], outsideCrest: true },
-  { kind: 'powder', rect: [-170, 170, 440, 530] },
+  { kind: 'powder', rect: [-120, 120, 0, 156], outsideCrest: true },
+  // N02 (powder over Sister One's landing, -14 to 14, 245 to 285) is left out: V2-CHANGES
+  { kind: 'powder', rect: [-170, 170, 436, 530] },
   { kind: 'powder', rect: [-45, 75, 1550, 1620] },
   { kind: 'powder', rect: [-140, -45, 1530, 1620] },
-  { kind: 'fast', rect: [-26, 26, 1845, 2065] },
+  { kind: 'fast', rect: [-26, 26, 1845, 2037] },
   { kind: 'powder', rect: [-50, 50, 2250, 2289] }, // not in the plan: the out-run's last 39 m, so the finish arch is 60 km/h (V2-CHANGES)
 ];
 
 // ---- Zone names (section 5): shown on screen when entered ----
 const ALL = [-1e9, 1e9];
 export const ZONES = [
-  { name: 'WINDLIP RIDGE', px: ALL, pz: [-30, 150] },
-  { name: 'THREE SISTERS', px: [-58, 58], pz: [150, 480] },
-  { name: 'THE FLUME', px: [-1e9, -58], pz: [150, 480] },
-  { name: 'BACKCOUNTRY', px: [58, 1e9], pz: [150, 480] },
+  { name: 'WINDLIP RIDGE', px: ALL, pz: [-30, 156] },
+  { name: 'THREE SISTERS', px: [-58, 58], pz: [156, 480] },
+  { name: 'THE FLUME', px: [-1e9, -58], pz: [156, 480] },
+  { name: 'BACKCOUNTRY', px: [58, 1e9], pz: [156, 480] },
   { name: 'THE CROSSROADS', px: ALL, pz: [480, 530] },
   { name: 'BLOCKTOWN', px: [-58, 58], pz: [530, 790] },
   { name: 'CRANE YARD', px: [-1e9, -58], pz: [530, 790] },

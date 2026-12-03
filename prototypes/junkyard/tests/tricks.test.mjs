@@ -25,7 +25,8 @@ test('30 simulated minutes of random flicks and holds: every flick makes a trick
   let airFlicks = 0, railFlicks = 0, answered = 0, landings = 0, finished = 0, absorbed = 0, started = 0, grabsClosed = 0;
   const modes = new Set();
   const grades = { PERFECT: 0, CLEAN: 0, SKETCHY: 0 };
-  while (t < 1800) {
+  // run 30 minutes, then on to the end of the air in progress, so every trick started has had its landing
+  while (t < 1800 || r.mode === MODE.AIR) {
     if (r.stats.laps !== laps) { laps = r.stats.laps; lap++; ap = createAutopilot({ line: lines[lap % 3], railPops: lap % 2 === 0 }); }
     const inp = ap.input(r);
     // random gestures on top of the autopilot: flicks (more often in the air), taps and holds of random length

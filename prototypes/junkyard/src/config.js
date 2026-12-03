@@ -14,24 +14,27 @@ export const SIM = {
 export const RIDE = {
   // park v2 speed rule (PLAN-v2 section 6), outside the Scrap Garden:
   //   ds/dt = G sin(slope) - F - D s^2 - SCRUB |steer| s + KUP max(0, FLOOR - s) + GOV (v - s) in a run-in
-  FLOOR: 11, // m/s the rider is pushed back up to (was CRUISE 12, which also pulled speed down)
+  SPAWN_SPEED: 11, // m/s at a spawn or respawn outside the Garden (40 km/h, corrections section 2i)
+  FLOOR: 9, // m/s the rider is pushed back up to (corrections C45; plan 11, was CRUISE 12, which also pulled speed down)
   KUP: 0.9, // per s, upward only (was RELAX 0.9 both ways)
   FRICTION: 0.5, // m/s^2
   DRAG: 0.0042, // per m: settles at 18 m/s on 12 degrees, 26 on 24, 31 on 30
   SCRUB: 0.04, // per m: carving at full steer costs SCRUB * s m/s^2
-  GOV: 1.5, // per s: the run-in governor eases toward a kicker's design speed v
+  GOV: 1.5, // per s: the run-in governor eases toward a kicker's design speed v (both ways, ramps under GOV_TALL_H)
+  GOV_TALL: 3.0, // per s on ramps GOV_TALL_H m and taller (corrections C46)
+  GOV_TALL_H: 6, // and on ramps taller than this the governor only pushes (one-sided, never brakes)
   GOV_SIDE: 2, // m either side of the kicker's width
-  GOV_BEFORE: 25, // m before the run-up starts (a kicker may carry its own `govBefore`, LSK1 40)
+  GOV_BEFORE: 25, // m before the ramp foot (a kicker may carry its own `govBefore`: LSK1 0, from the foot)
   FLOW_FLOOR_ADD: 2, // in FLOW the floor rises by this (the rider's `boost`)
   FLOW_DRAG_MUL: 0.85, // and drag falls by 15%
   // F x FRICTION (powder 1.5 m/s^2), D x DRAG. Powder D 3 (plan 2): the plan's "85 km/h down to 40 in 50 m" needs it
-  SURFACES: { groomed: { F: 1, D: 1 }, powder: { F: 3, D: 3 }, fast: { F: 1, D: 0.35 } },
+  SURFACES: { groomed: { F: 1, D: 1 }, powder: { F: 3, D: 2 }, fast: { F: 1, D: 0.35 } },
   // inside the Scrap Garden (px -66 to 66, pz 1620 to 1829) today's rule, exactly:
   //   ds/dt = (CRUISE + boost - s) * RELAX + SLOPE_ACCEL * sin(slope)
   CRUISE: 12,
   RELAX: 0.9,
   SPEED_MIN: 6,
-  SPEED_MAX: 36, // 130 km/h (was 26). The Plunge peaks at 34
+  SPEED_MAX: 38, // 137 km/h (corrections C47; plan 36, was 26)
   SPEED_FLOOR_KMH: 22, // no rule may drop speed below this
   SLOPE_ACCEL: 9,
   SLOW_PUSH_SPEED: 4, // a rider under this for SLOW_PUSH_TIME (not stuck) is pushed along the nearest line

@@ -12,19 +12,21 @@ import { slopeAlong, surfaceAt } from '../src/park/terrain.js';
 const DT = 1 / 120;
 const KMH = 1 / 3.6;
 
-// The speed table of section 6, as [place, pz, km/h low, km/h high]. Rows at a kicker's lip (the Sisters, the
-// roof kicker, the Fork Table, the Kings, the Last Send) and the run-in after the Big Fin are set by those
-// kickers' run-in governors, so they are checked with the features in step 4 (tests/lines.test.mjs).
+// The speed table of section 6, as corrected by docs-plan/V2-CORRECTIONS.md section 2i, as [place, pz, km/h low,
+// km/h high]. Rows at a kicker's lip (the Windlip, the Sisters, the roof kicker, the Fork Table, the Kings, the
+// Last Send) and the run-in after the Big Fin are set by those kickers' run-in governors, so they are checked
+// with the features in step 4 (tests/lines.test.mjs). The foot of The Plunge keeps the plan's 121: the corrected
+// 125 to 130 comes from an integration along the slope, while the rider's speed is its speed across the ground
+// (V2-CHANGES, step 2 corrections).
 const TABLE = [
   ['Summit pad', PARK.SPAWN.pz, 40, 40],
-  ['Windlip lip', 126, 53, 53],
-  ['Between the Sisters', 250, 86, 90],
-  ['Between the Sisters', 340, 86, 90],
-  ['Leaving The Crossroads', 530, 37, 37],
-  ['Blocktown benches', 600, 40, 46],
-  ['Blocktown benches', 650, 40, 46],
-  ['Blocktown benches', 700, 40, 46],
-  ['Proving Line rails', 950, 55, 55],
+  ['Between the Sisters', 300, 85, 98],
+  ['Between the Sisters', 340, 85, 98],
+  ['Leaving The Crossroads', 530, 37, 40],
+  ['Blocktown benches', 600, 32, 50],
+  ['Blocktown benches', 650, 32, 50],
+  ['Blocktown benches', 700, 32, 50],
+  ['Proving Line rails', 950, 45, 53],
   ['After The Step-Up, in powder', 1560, 35, 47],
   ['After The Step-Up, in powder', 1595, 35, 47],
   ['Scrap Garden', 1660, 46, 48],
@@ -74,15 +76,12 @@ test('the speed rule: drag and friction settle the speed on a steady slope, and 
   assert.ok(Math.abs(settle(12) - 18) < 1.5, `12 degrees: ${settle(12).toFixed(2)}`);
   assert.ok(Math.abs(settle(24) - 26) < 1.5, `24 degrees: ${settle(24).toFixed(2)}`);
   assert.ok(Math.abs(settle(30) - 31) < 1.5, `30 degrees: ${settle(30).toFixed(2)}`);
-  // on the flat the floor holds (KUP pushes up only); powder takes 85 km/h down to about 40 in 50 m on 5 degrees
+  // on the flat the floor holds (KUP pushes up only)
   assert.ok(settle(0) > RIDE.FLOOR - 1.5 && settle(0) < RIDE.FLOOR, `flat: ${settle(0).toFixed(2)}`);
-  let s = 85 * KMH, x = 0;
-  const P = RIDE.SURFACES.powder;
-  while (x < 50) {
-    const a = RIDE.SLOPE_ACCEL * Math.sin((5 * Math.PI) / 180) - RIDE.FRICTION * P.F - RIDE.DRAG * P.D * s * s + RIDE.KUP * Math.max(0, RIDE.FLOOR - s);
-    s += a * DT; x += s * DT;
-  }
-  assert.ok(Math.abs(s / KMH - 40) < 3, `powder: ${(s / KMH).toFixed(1)} km/h after 50 m`);
+  // powder: friction 1.5 m/s^2 and twice the drag (corrections N02); what it does to a rider is the Crossroads
+  // row of the speed table (85 km/h at its top, 37 to 40 leaving it)
+  assert.equal(RIDE.FRICTION * RIDE.SURFACES.powder.F, 1.5);
+  assert.equal(RIDE.SURFACES.powder.D, 2);
   assert.equal(surfaceAt(0, 500), 'powder');
   assert.equal(surfaceAt(0, 1900), 'fast');
   assert.equal(surfaceAt(0, 1000), 'groomed');

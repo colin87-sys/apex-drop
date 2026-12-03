@@ -40,10 +40,13 @@ export const MAGNET_ENTRIES = [
 ];
 
 // Run-in governor zones (PLAN-v2 section 6): every kicker with a design speed `v`, its width plus GOV_SIDE each
-// side, from GOV_BEFORE (or its own `govBefore`) before the run-up starts to the lip.
+// side, from GOV_BEFORE (or its own `govBefore`) before the ramp foot to the lip. Corrections C46: gain GOV_TALL
+// on ramps GOV_TALL_H m and taller, and on ramps taller than that it only pushes (a kicker may set `gov`, `oneSided`).
 export const GOV_ZONES = KICKERS.filter((k) => k.v).map((k) => {
   const s = kickerSpan(k);
-  return { id: k.id, v: k.v, px0: k.c[0] - k.W / 2 - RIDE.GOV_SIDE, px1: k.c[0] + k.W / 2 + RIDE.GOV_SIDE, pz0: s.z0 - (k.govBefore ?? RIDE.GOV_BEFORE), pz1: s.lip };
+  const tall = k.H >= RIDE.GOV_TALL_H;
+  return { id: k.id, v: k.v, gain: k.gov ?? (tall ? RIDE.GOV_TALL : RIDE.GOV), oneSided: k.oneSided ?? k.H > RIDE.GOV_TALL_H,
+    px0: k.c[0] - k.W / 2 - RIDE.GOV_SIDE, px1: k.c[0] + k.W / 2 + RIDE.GOV_SIDE, pz0: s.z0 - (k.govBefore ?? RIDE.GOV_BEFORE), pz1: s.lip };
 });
 export function govZoneAt(x, z) {
   for (const g of GOV_ZONES) if (x >= g.px0 && x <= g.px1 && z >= g.pz0 && z <= g.pz1) return g;
@@ -111,7 +114,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     mode: MODE.RIDE,
     x: spawn.x, y: groundAt(spawn.x, spawn.z), z: spawn.z,
     heading: spawn.heading || 0,
-    speed: inGarden(spawn.x, spawn.z) ? RIDE.CRUISE : RIDE.FLOOR,
+    speed: inGarden(spawn.x, spawn.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED,
     vx: 0, vy: 0, vz: 0, // vy always; vx, vz in the air
     steer: 0, // the smoothed steer actually applied (-1..1), before assists
     lean: 0, // visual: radians, LEAN_MAX * steer
@@ -162,7 +165,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.mode = MODE.RIDE;
     r.x = p.x; r.z = p.z; r.y = groundAt(p.x, p.z);
     r.heading = p.heading || 0;
-    r.speed = inGarden(p.x, p.z) ? RIDE.CRUISE : RIDE.FLOOR; r.vx = r.vy = r.vz = 0;
+    r.speed = inGarden(p.x, p.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED; r.vx = r.vy = r.vz = 0;
     r.slowT = 0; r.pushing = false;
     r.vy = groundVy(r);
     r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
@@ -631,7 +634,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     let a = RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * s * s - RIDE.SCRUB * Math.abs(r.steer) * s
       + RIDE.KUP * Math.max(0, RIDE.FLOOR + (r.boost > 0 ? RIDE.FLOW_FLOOR_ADD : 0) - s);
     const gov = govZoneAt(r.x, r.z);
-    if (gov) a += RIDE.GOV * (gov.v - s);
+    if (gov) a += (gov.gain ?? RIDE.GOV) * (gov.oneSided ? Math.max(0, gov.v - s) : gov.v - s);
     if (r.pushing) a += RIDE.SLOW_PUSH;
     return a;
   }

@@ -99,3 +99,53 @@ zone max(3 m, 0.30 s x v), `HOP_ON_RANGE` max(5 m, 0.4 s), rail `friction`, `GRI
 - **Deferred to their steps** (section 6 rows that belong to later steps in section 8): quarter `up` and
   `ret: 'mirror'`, the pipe weave and `shape: 'wall'` (step 6); the camera rows, the trick scale with air time
   and `BIG_AIR_PER_S` (step 8).
+
+## Corrections from the dense video pass (`V2-CORRECTIONS.md`)
+
+`V2-CORRECTIONS.md` (rows C01 to C60, N01 to N08, conflicts O1 to O12) arrived during step 3. Its recommended
+values are the plan's numbers from then on. Steps 1 and 2 were built on the old numbers and are re-tuned here
+(layout data and constants only); the rows that belong to later steps are applied there and listed under them.
+
+### Applied to steps 1 and 2
+
+| Row | What | Old | New |
+| --- | --- | --- | --- |
+| C06 | Cornice knot, lanes `main` and `ridge` | `150:-49.63` | `156:-55.02` (cornice 30 m at 42 degrees, first pitch 59 m at 24). Zone 1 now ends at 156 (zone table, ridge powder rect) |
+| C08 | Blocktown steps | `572:-204.14`, `692:-218.23` | `572:-203.15`, `692:-217.28` (18 degrees) |
+| C09 | Step-Up rise | `1542:-404.93`, `1550:-404.93` | `1542:-403.00`, `1550:-403.00` (7 m) |
+| C10 | Kings cells | knots 1160 to 1468 | `1156 1196 1250 1262 1308 1362 1374 1420 1474 1486` as listed (lips 1182, 1294, 1406) |
+| C11 | The Plunge | one 33 degree face | `1895:-481.00`, `1945:-513.50` (36, 33, 29.8 degrees) |
+| C12 | Compression, flat, landing | `2035 2065 2099` | `2017:-543.60`, `2101:-543.60`, `2181:-595.55` |
+| C13, C33 | Trough lane (pipe) | `1110:-297.60`, `1160:-304.62` | `972:-258.96`, `1152:-307.80` |
+| C14 | RO7 roller | H 3.0 | H 5.0 (the block is step 6) |
+| C15 | SUMP bowl | r 9, depth 2.6 | r 5, depth 1.8 |
+| C44 | `fast` surface | pz 1,845 to 2,065 | 1,845 to 2,037 |
+| C55 | Crossroads powder | starts 440 | starts 436 |
+| C45 | `RIDE.FLOOR` | 11 | 9. Spawns and respawns outside the Garden still start at 11 m/s (`RIDE.SPAWN_SPEED`, "spawn at 40 is fine") |
+| C46 | Run-in governor | gain 1.5, both ways, from 25 m before the run-up | gain 1.5 under H 6, `GOV_TALL` 3.0 at H 6 and over; only pushes on ramps taller than 6 m; from 25 m before the ramp foot (`kickerSpan().z0`, which is the foot); a kicker may set `gov`, `oneSided`, `govBefore` |
+| C47 | `RIDE.SPEED_MAX` | 36 | 38 |
+| C50, C52 | `LINES.main` and respawns | `[6,678] [6,694]`, `[0,759]`, `[8,955] [8,978]`, Kings `1288 1394`, tail `2065`; respawns `(-85,1150) (0,1262) (0,1368) (0,1480)` | `[6,676] [6,696]`, `[0,755]`, `[8,966] [8,989]`, Kings `1294 1406`, tail `2077`; `(-85,1172) (0,1275) (0,1387) (0,1497)` |
+| C04 | Run length test | none | `mountain.test.mjs`: path of the main lane from pz 0 to the arch 2,350 to 2,500 m. Measured 2,447 m (the knot polyline is 2,418; the test samples the ground, with rollers and noise) |
+| 2i | Speed table in `speed.test.mjs` | plan rows | corrected rows (see below) |
+
+### Changed or rejected, with the trace
+
+| Row | Recommended | Built | Why |
+| --- | --- | --- | --- |
+| N02 | Powder over Sister One's landing (-14 to 14, 245 to 285) | Left out | C05's first fallback. With it the bare-lane rider reached pz 2,339 at 152.5 s (over the 150 s limit of the step 2 test); without it 149.8 s. The bare lane is slower than the corrections' 138.6 s centre-line figure: the rider leaves the ground at every convex knot (the cornice, the Sisters' landings, the Kings' decks, The Edge) and lands at its horizontal speed, and the line guide carves through Blocktown and The Fork. Revisit at step 4 when the kickers carry the rider over those knots. |
+| C45 fallback | Then restore `FLOOR` 11 (0.7 s) | Not used yet | With N02 out the bare lane is inside 150 s. Restoring the floor gave 148.5 s; kept as the next lever for step 4. |
+| Powder drag (step 2 change) | Corrections use the plan's D x 2 throughout (N02, 2i "Leaving The Crossroads 37 to 40") | D x 2 again (was D x 3 in step 2) | With the floor at 9 and D x 3 the rider left The Crossroads at 27 km/h; with D x 2, 42 (table 37 to 40, within the 1.5 m/s tolerance). The step 2 test's "85 to 40 in 50 m" check is replaced by the Crossroads row of the speed table, which is what that sentence describes, and an exact check of the powder constants. |
+| 2i, foot of The Plunge | 125 to 130 km/h | Test keeps the plan's 121 | The corrections integrate the speed rule along the slope (path metres). The rider's speed is its speed across the ground (it moves `speed x dt` in px and pz), so on a 33 degree face it gains less per metre of pz; the same entry speed gives 129 km/h by the corrections' method and 118 in the game. The game's 118 is 0.8 m/s from the plan's 121. Changing the rider's speed to a path speed would change every tuned feature, the Garden included. |
+| 2i, Windlip lip | 52 km/h with `v 14.5` | Moved to step 4 | It is a governed lip row, like the other kickers'. |
+| C58 | The Edge at 2 degrees (optional) | Not applied | Optional, "skip if it reads as nothing"; it moves the Garden's last knot that today's Garden tests ride over. Decide at test link A. |
+| C32 | Pipe `up` 2.2, minimum upward 13 m/s | Step 6 | The quarter `up` was already deferred to step 6 with the pipe. |
+| C49 | Rail friction tuned to 0.6 km/h per metre | Step 4 | Needs the main-line rails; Garden rails keep `GRIND.FRICTION`. |
+
+### Readings
+
+- **Bare-lane speeds after the corrections** (`v2-step-02/corrections/bare-lane-trace.txt`): summit 40, between
+  the Sisters 82 and 84, leaving The Crossroads 42, Blocktown 45, 39, 45, Proving Line rails 51, after The Step-Up
+  43 and 44, Garden 43 and 46, foot of The Plunge 118, finish arch 64 km/h; pz 2,339 at 149.8 s, no respawn.
+- **The 30-minute tricks soak** (`tricks.test.mjs`) now runs to the end of the air in progress at 30 minutes. With
+  the new constants the random run ended in the air one frame after a trick started, and the test counted that
+  trick as never ended. Every trick still has to end; the run is longer, not the check looser.
