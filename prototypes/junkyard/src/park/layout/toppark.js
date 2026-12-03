@@ -26,11 +26,11 @@ const FIELD = collect(
   { RAILS: [rail('TPW1', 'TOPPARK', 'Slab ledge', 'ledge', null, [[-128, 794, 1.0], [-128, 808, 1.0]])] },
   // D-059: the left jump line, an L then an M (the yard's third big air)
   { KICKERS: [
-    kick('TPK2', 'TOPPARK', 'Left line kicker', -136, 838, 'L', { v: 15 }),
-    kick('TPK3', 'TOPPARK', 'Left line kicker', -134, 880, 'M'),
+    kick('TPK2', 'TOPPARK', 'Left line kicker', -128, 840, 'L', { v: 15 }),
+    kick('TPK3', 'TOPPARK', 'Left line hip', -121, 884, 'M', { rot: 40 }),
   ] },
   // D-062: the bank on the right of the ball, carved or aired back to the pipe's roll-in
-  { QUARTERS: [wall('TPQ1', 'TOPPARK', 'Top bank', -66, 1, 914, 934, { H: 3.0, bank: true, run: 6, contour: true })] },
+  { QUARTERS: [wall('TPQ1', 'TOPPARK', 'Top bank', -74, 1, 922, 940, { H: 3.0, bank: true, run: 6, contour: true })] },
   // D-056: a wedge beside the hip
   { KICKERS: [kick('TPK4', 'TOPPARK', 'Top wedge', -84, 878, 'WEDGE', { W: 8 })] },
 );

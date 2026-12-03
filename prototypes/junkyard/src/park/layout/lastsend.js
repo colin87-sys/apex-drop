@@ -59,36 +59,45 @@ const FIELD = collect(
     kick('LSA3', 'LSK0', 'Edge kicker', -33, 1846, 'M'), kick('LSA4', 'LSK0', 'Edge kicker', 33, 1846, 'M'),
   ] },
   { BONKS: [bonk('LSA14', 'LSK0', 'lamp', 22.6, 1847.2, 'LSA2')] },
-  // The Plunge: a wall each side of the chute
+  // The Plunge: a wall on the chute's right (stage 3: the left one, LSA5, threw the rider off the chute's side with
+  // nothing after it)
   { QUARTERS: [
-    wall('LSA5', 'PLUNGE', 'Chute wall', -32, -1, 1905, 1930, { H: 3.5, R: 4 }),
-    wall('LSA6', 'PLUNGE', 'Chute wall', 32, 1, 1925, 1950, { H: 3.5, R: 4 }),
+    wall('LSA6', 'PLUNGE', 'Chute wall', 32, 1, 1905, 1930, { H: 3.5, R: 4 }),
   ] },
   { KICKERS: [
-    kick('LSA7', 'PLUNGE', 'Chute kicker', 20, 1880, 'S'), kick('LSA16', 'PLUNGE', 'Chute kicker', -22, 1960, 'S'),
-    kick('LSA17', 'PLUNGE', 'Chute kicker', 24, 1975, 'M'), kick('LSA18', 'PLUNGE', 'Chute kicker', -34, 1990, 'L'),
+    kick('LSA7', 'PLUNGE', 'Chute kicker', 20, 1880, 'S'), kick('LSA19', 'PLUNGE', 'Chute kicker', -27, 1884, 'S'),
+    // stage 3 (FABLE-REVIEW 3.3): the chute's kickers are face wedges that land on the face before the bench (as S, M
+    // and L they flew 1.9 to 2.2 s onto the flat bench at 2017)
+    kick('LSA16', 'PLUNGE', 'Chute wedge', -22, 1930, 'WEDGE', { W: 8 }),
+    kick('LSA17', 'PLUNGE', 'Chute wedge', 24, 1950, 'WEDGE', { W: 8 }), kick('LSA18', 'PLUNGE', 'Chute wedge', -34, 1970, 'WEDGE', { W: 8 }),
   ] },
-  // the bench and the runway before the giant ramp: rails each side, the quad row (an XL and an L each side)
-  { KICKERS: [kick('LSA8', 'LSK1', 'Bench wedge', -18, 2012, 'WEDGE', { W: 8 }), kick('LSA9', 'LSK1', 'Bench wedge', 18, 2012, 'WEDGE', { W: 8 })] },
+  // the runway before the giant ramp: the quad row (an XL and an L each side). Stage 3: the bench wedges, the runway
+  // wall and the landing walls (LSA8, LSA9, LSA15, LSC1, LSC2) took the rider past the giant ramp or off the out-run
+  // with nothing after them: removed
   { KICKERS: [
     kick('LSA10', 'LSK1', 'Quad kicker', -32, 2080, 'XL'), kick('LSA11', 'LSK1', 'Quad kicker', 32, 2080, 'XL'),
     kick('LSA12', 'LSK1', 'Quad table', -47, 2086, 'TABLE'), kick('LSA13', 'LSK1', 'Quad kicker', 47, 2086, 'L'),
   ] },
-  { QUARTERS: [wall('LSA15', 'LSK1', 'Runway wall', -48, -1, 2030, 2058, { H: 3.0, R: 3.4 })] },
-  // beside the giant landing (F-034 the leaning towers' side): a wall each side, a kicker each side lower down
-  { QUARTERS: [
-    wall('LSC1', 'LANDING', 'Landing wall', -44, -1, 2130, 2155, { H: 3.0, R: 3.4 }),
-    wall('LSC2', 'LANDING', 'Landing wall', 44, 1, 2140, 2165, { H: 3.0, R: 3.4 }),
+  // the out-run (FABLE-REVIEW 3.3, E Z11 and F Z1): a staggered field, so every quad or giant-ramp landing has an
+  // entry inside 3 s: the landing kickers beside the array ramp LSB0, the array below them
+  // on the giant landing's flanks, a face wedge each side where the quad row comes down (the quads' riders met the
+  // next take-off 5.5 to 6 s later at the array)
+  // the chute's foot: a wedge each side before the bench, and a bar each side on the bench leading into the quads
+  { KICKERS: [kick('LSA20', 'PLUNGE', 'Chute wedge', 14, 1996, 'WEDGE', { W: 8 }), kick('LSA21', 'PLUNGE', 'Chute wedge', -14, 2004, 'WEDGE', { W: 8 })] },
+  { RAILS: [
+    rail('LSA22', 'LSK1', 'Runway bar', 'flat', 'orange', [[-32, 2030, 0.7], [-32, 2044, 0.7]]),
+    rail('LSA23', 'LSK1', 'Runway bar', 'flat', 'cyan', [[32, 2030, 0.7], [32, 2044, 0.7]]),
   ] },
-  { KICKERS: [kick('LSC3', 'LANDING', 'Landing kicker', -36, 2200, 'M'), kick('LSC4', 'LANDING', 'Landing kicker', 36, 2205, 'S'), kick('LSC5', 'LANDING', 'Landing kicker', -20, 2215, 'S')] },
+  { KICKERS: [kick('LSC6', 'ARRAY', 'Landing wedge', -36, 2142, 'WEDGE', { W: 8 }), kick('LSC7', 'ARRAY', 'Landing wedge', 36, 2142, 'WEDGE', { W: 8 })] },
+  { KICKERS: [kick('LSC3', 'ARRAY', 'Landing kicker', -26, 2196, 'M'), kick('LSC4', 'ARRAY', 'Landing kicker', 34, 2200, 'S'), kick('LSC5', 'ARRAY', 'Landing kicker', -12, 2214, 'S')] },
   // the array on the out-run (F-038 to F-042) and its ground bars (F-048 to F-050)
   { KICKERS: [
     kick('LSB1', 'ARRAY', 'Array ramp', -28, 2234, 'L'), kick('LSB2', 'ARRAY', 'Array ramp', -16, 2236, 'M'),
     kick('LSB3', 'ARRAY', 'Array ramp', 16, 2236, 'S'), kick('LSB4', 'ARRAY', 'Array ramp', 28, 2234, 'M'),
   ] },
   { RAILS: [
-    rail('LSB5', 'ARRAY', 'Pedestal bar', 'flat', 'orange', [[-24, 2256, 0.8], [-24, 2268, 0.8]]),
-    rail('LSB6', 'ARRAY', 'Long bar', 'flat', 'chrome', [[24, 2256, 0.7], [24, 2268, 0.7]]),
+    rail('LSB5', 'ARRAY', 'Pedestal bar', 'flat', 'orange', [[-40, 2246, 0.8], [-40, 2258, 0.8]]),
+    rail('LSB6', 'ARRAY', 'Long bar', 'flat', 'chrome', [[40, 2246, 0.7], [40, 2258, 0.7]]),
   ] },
 );
 for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'lastsend';

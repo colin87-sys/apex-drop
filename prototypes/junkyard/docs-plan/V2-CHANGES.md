@@ -742,3 +742,32 @@ lands on 12 degrees or more, with the exceptions named; wall rides and quarters 
   harness names them from the shape under the rider. The sim side should name them.
 - The alternatives' part of the review's flow test (each field option ridden from its lane and timed to the next
   hit) waits for stage 3, the field repair.
+
+## Dense park, stage 3: the field repair (FABLE-REVIEW 3.3)
+
+Stage 3 measures every field option the way the review did (section 1.2): ridden from its line with dense.test's
+method (now in `tests/alts.mjs`, shared), then from the end of its hit the nearest take-off ahead inside a 19 degree
+cone, timed along the rider's own ride on (it speeds up on a face, slows on a bench). `tools/alt-report.mjs [zone]`
+prints it; `tests/flow.test.mjs` fails any option whose next is over 4 s. Options a line rides (`ON_LINE`: WRA9,
+WRA4, PLA7, PLA8 and so on) are the line's, measured by the line part. The finish line counts as the last row's next.
+
+Measured with that harness on the stage 2 commit: 81 options over 4 s (Windlip 11 of 11, Proving Line 20, Last Send
+19). Now 0, except six listed in `ALT_PENDING` with their reasons: PLA15 and PLA17 run into the declared rest (the
+King One run-in), CRA15, PLA20, PLA21, PLA27 wait for stage 4 (the Crane Yard field, the Funnel row).
+
+| Zone | Change |
+| --- | --- |
+| Windlip | WRB3 in line below the spine WRA9; WRB7, WRB8 moved in (off the yard and courts spills, which they had stood on); face wedges WRM1 to WRM5 half way down the face on each sub-lane (WRM5 a hip toward the Flume) |
+| Three Sisters | BFC1, BFF5, BFF6 and the spur quarter BFF3 removed (litter, 1.4); BFF4 12 m down the face; BFM1 a wedge on the left spur's lane where BFF5 stood; BFM2, BFM3 wedges on the Haul Road between Three and the Crossroads; BFC6's hip turned 10 degrees (was 20, it threw the rider off every lane) |
+| Flume, Backcountry | a take-off half way between the rows and one on the middle row on each sub-lane: FLM1 to FLM6, BCM1 to BCM4 |
+| Crossroads | three benches: the lane features within 26 m of YDK4, CRK0, CTK0 in staggered rows at about 494 and 514; CRA5, CRA6 removed; CRA15 a table on the yard's bench (C-031) |
+| Blocktown | BTA22 after the Knoll kicker, BTA23 after the Lean bar, BTA24 on the right sub-lane before the first wall ride (3.3's list) |
+| The Fork | FKC2, FKC4, FKC6 removed (right of the courts' diagonal, 9 to 11 s to the next); FKA8 a wedge on the table's lane |
+| Top Park | TPK2 in line below TPW1; TPK3 a hip toward the ball TPB1 (the left jump line ran 15 s to the pipe); TPQ1 nearer the pipe (lip -74, pz 922 to 940): it now turns the rider into the left wall |
+| Proving Line | the far row in to px 35 and 46 (3.3: it landed beside the King planes; PLCid removed), the corridor rails 26 m ending 23 m before the corridor kicker, the deck rails half way between the rows (z + 56); PLA3, PLA4, PLA23 moved onto their lanes |
+| Last Send | LSA5, LSA8, LSA9, LSA15, LSC1, LSC2 removed; LSA16 to LSA18 face wedges at 1930 to 1970; LSA19, LSA20, LSA21 in the chute; LSA22, LSA23 runway bars into the quads; LSC6, LSC7 wedges on the giant landing's flanks; the out-run staggered (LSC3 to LSC5, the bars at +-40, 2246) |
+| Scrap Garden | GDA7, the post bar after the margin kink (F-081) |
+
+Beats: BFF1, BFF2 now stand beside Sister Two and BFF4 beside Sister Three (their old beats FACE1 and FACE2 had only
+kickers left); the landing kickers' beat is the array (ARRAY). `conflict.test.mjs`'s exit check names wall rides by
+`/WR\d/` (it caught WRB8). Usable features: 378.

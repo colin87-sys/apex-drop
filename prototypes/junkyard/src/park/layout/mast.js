@@ -47,14 +47,23 @@ const MAST_FIELD = collect(
   { KICKERS: [
     kick('WRB1', 'WRC', 'Cornice kicker', -24, 126, 'L', { rot: -15 }),
     kick('WRB2', 'WRC', 'Cornice step-down', 24, 128, 'WEDGE', { rot: 15 }),
-    kick('WRB3', 'WRC', 'Ridge table', -46, 128, 'TABLE'),
+    kick('WRB3', 'WRC', 'Ridge table', -40, 132, 'TABLE'),
     kick('WRB4', 'WRC', 'Ridge hip', 46, 126, 'M', { rot: 25, alt: false }), // on the courts spill
-    kick('WRB7', 'WRC', 'Outer kicker', -74, 150, 'M'),
-    kick('WRB8', 'WRC', 'Outer kicker', 74, 150, 'L'),
+    kick('WRB7', 'WRC', 'Outer kicker', -70, 142, 'M'),
+    kick('WRB8', 'WRC', 'Outer kicker', 68, 146, 'L'),
+  ] },
+  // stage 3 (FABLE-REVIEW 3.3, sub-lanes): one face wedge on each sub-lane half way down the Windlip's face to the
+  // Sisters' row, so no option off the Windlip row runs 60 m of face to its next take-off
+  { KICKERS: [
+    kick('WRM1', 'WRC', 'Face wedge', -24, 174, 'WEDGE'),
+    kick('WRM2', 'WRC', 'Face wedge', 24, 174, 'WEDGE'),
+    kick('WRM3', 'WRC', 'Face wedge', -42, 172, 'WEDGE'),
+    kick('WRM4', 'WRC', 'Face wedge', 72, 182, 'WEDGE'),
+    kick('WRM5', 'WRC', 'Face hip', -72, 176, 'WEDGE', { rot: -15 }),
   ] },
   // the spills' last hit before the Scoop's and the Wedge's run-in: line features of the yard and courts lines
   { KICKERS: [kick('WRB5', 'WRC', 'Spill kicker', -90, 140, 'M', { rot: -45, v: 13, alt: false }), kick('WRB6', 'WRC', 'Spill kicker', 92, 146, 'M', { rot: 45, v: 13, alt: false })] },
-  { BONKS: [bonk('WRB9', 'WRC', 'lamp', -74.6, 151.5, 'WRB7')] },
+  { BONKS: [bonk('WRB9', 'WRC', 'lamp', -70.6, 143.5, 'WRB7')] },
 );
 for (const k of Object.keys(MAST_FIELD)) for (const f of MAST_FIELD[k]) f.zone = 'mast';
 // the crest bar on the main line between the drop-in and the Knoll (FABLE-REVIEW 3.2: WRD0 to WRK1 measured 5.0 s)

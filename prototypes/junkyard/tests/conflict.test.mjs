@@ -127,7 +127,7 @@ test('conflict: no wall ride or quarter leaves the rider under 36 km/h', () => {
   const bad = new Set();
   for (const { line, o } of RIDES) {
     for (const h of o.hits) {
-      if (h.kind !== 'wall' && !/WR/.test(h.id)) continue;
+      if (h.kind !== 'wall' && !/WR\d/.test(h.id)) continue; // wall rides (BTWR1, YDWR1) and quarters, not WRB8
       const g = o.gaps.find((q) => q.from === h.id);
       if (g && g.kmh < 36) bad.add(`${line}: ${h.id} ${g.kmh.toFixed(0)} km/h after it`);
     }
