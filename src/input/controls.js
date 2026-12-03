@@ -506,7 +506,7 @@ export class InputController {
    *   tail can't commit a backflip by accident.
    * - A thumb at rest or carving slowly: re-centre once, so a held carve reads as neutral and the next push counts in full.
    */
-  reanchorStick(takeoff = true) {
+  reanchorStick(takeoff = true, kicker = false) {
     const now = performance.now();
     this._yHist.length = 0;
     this.dbg.reanchors++;
@@ -538,6 +538,19 @@ export class InputController {
       this.swipeConsumed = true;
       this.latched.prewind = true;
       this.dbg.lastTakeoff = `flick ${Math.round(dx)}px kept as the trick`;
+      return;
+    }
+    // Off a kicker or boss lip (owner 2026-12-03): a drag up through the lip is the pop AND the backflip, so the
+    // stick keeps reading it (held up, it counts more flips). An ollie's swipe up off flat snow stays a plain jump.
+    if (takeoff && kicker && flick && dy < 0 && -dy >= Math.abs(dx) * 1.2) {
+      const sy = this.lastY - this.anchorY;
+      if (sy > -30) this.anchorY = this.lastY + 30;
+      this.touchPitch = Math.min(1, Math.max(0, (this.anchorY - this.lastY - 10) / 36));
+      this.touchSteer = 0;
+      this.anchorX = this.lastX;
+      this.swipeConsumed = true;
+      this.latched.prewind = true;
+      this.dbg.lastTakeoff = `up drag ${Math.round(-dy)}px kept as the backflip`;
       return;
     }
     this.anchorX = this.lastX;

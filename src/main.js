@@ -1159,7 +1159,8 @@ function trickCountLabel() {
 function handleAirTrickEvent(ev) {
   switch (ev.type) {
     case 'airStart':
-      controls.reanchorStick();
+      // off a kicker or boss lip a drag up is kept as the backflip (see reanchorStick)
+      controls.reanchorStick(true, ev.source === 'MEGA KICKER' || ev.source === 'BOSS JUMP' || ev.source === 'BONUS ROLLER');
       setTrickReadout('');
       if (!airCoachShown && ev.vy > 14) {
         airCoachShown = true;

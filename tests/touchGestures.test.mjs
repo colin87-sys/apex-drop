@@ -60,3 +60,28 @@ test('T3 sideways and diagonal flicks are steers (spins and corkscrews in the ai
   assert.ok(diag.maxSteer >= 0.9 && diag.maxPitch >= 0.9, 'diagonal reads both axes (spin + off-axis)');
   assert.equal(gesture(55, 55, 90).jumped, false);
 });
+
+test('T20 a drag up through a kicker lip stays live as the backflip; off flat snow (ollie) it re-centres', () => {
+  for (const kicker of [true, false]) {
+    for (const k of Object.keys(listeners)) delete listeners[k];
+    const c = new InputController(null);
+    fire('pointerdown', 200, 500);
+    for (let i = 1; i <= 15; i++) {
+      NOW += 8;
+      fire('pointermove', 200, 500 - 4 * i); // 60 px up over 120 ms
+    }
+    c.sample();
+    c.reanchorStick(true, kicker);
+    const s = c.sample();
+    if (kicker) {
+      assert.ok(s.prewind, 'prewind not latched');
+      assert.ok(s.pitch >= 0.4, `pitch ${s.pitch}`);
+      assert.equal(s.steer, 0);
+    } else {
+      assert.ok(!s.prewind);
+      assert.equal(s.pitch, 0);
+    }
+    fire('pointerup', 200, 440);
+    NOW += 500;
+  }
+});

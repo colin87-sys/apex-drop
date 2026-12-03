@@ -607,3 +607,26 @@ test('A30 boss jumps use their real airtime: the prediction at the lip matches t
   }
   assert.ok(checked >= 1, 'no boss jump flown');
 });
+
+test('A30 a drag up through a kicker lip (prewind pitch) is a backflip when one fits, a plain pop when it does not', () => {
+  const big = quietGame('board');
+  let first = true;
+  flyAir(big, 21.8, 'MEGA KICKER', (t) => {
+    if (t > 0.6) return {};
+    const inp = { pitch: 0.6, prewind: first };
+    first = false;
+    return inp;
+  });
+  assert.equal(big.airLog[0].axis, 'flip');
+  assert.ok(big.airLog[0].prewind && big.airLog[0].commitT < 0.05, `commit at ${big.airLog[0].commitT}`);
+  // a small hop: no flip fits, and the up drag is not turned into a grab either
+  const small = quietGame('board');
+  first = true;
+  const r = flyAir(small, 7, 'BONUS ROLLER', (t) => {
+    const inp = { pitch: 0.6, prewind: first };
+    first = false;
+    return inp;
+  });
+  assert.ok(!r.trace.some((x) => x.phase === 'style' || x.phase === 'rotating'), 'small air rotated or grabbed');
+  assert.ok(!r.events.some((e) => e.type === 'style'));
+});

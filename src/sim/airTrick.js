@@ -274,6 +274,12 @@ export function stepAirTrick(st, input, ctx) {
         rescued = true;
       }
     }
+    // A drag up through a kicker lip (prewind, see reanchorStick) is a backflip only when one fits: on a jump too
+    // small for it the rider just pops (owner 2026-12-03), no grab
+    if (cap < 1 && st.prewind && axis === 'flip') {
+      st.phase = 'straight';
+      return out;
+    }
     if (cap < 1) {
       // Not even one unit fits: the push is a grab instead (the biggest trick this air has room for). Only a
       // push with almost no air left does nothing.
