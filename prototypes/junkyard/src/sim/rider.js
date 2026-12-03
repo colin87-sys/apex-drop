@@ -12,7 +12,8 @@
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
 import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES } from '../config.js';
-import { KICKERS, RAMPS, RAILS, PARK, QUARTERS, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES } from '../park/layout.js';
+import { KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES } from '../park/layout.js';
+import { rotFrame, toWorldFrame } from '../park/footprints.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, HOOP_ZONE, laneAt } from '../park/zones.js';
@@ -36,10 +37,17 @@ const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI)
 // Line-magnet entries: a kicker's uphill edge, a rail's first point, a ramp's foot. Each also has the
 // direction the feature is ridden (`dir`, a heading) and its run (from the entry to `z1`, within `half` of its
 // centre line): once on the run the magnet straightens the rider onto that direction instead of the entry.
+// Dense park: an alternative feature (`alt`, layout/field.js) only pulls a rider already lined up with it (within
+// RIDE.ALT_MAGNET_SIDE of its width across), so a field of options beside a line never drags the line's rider off it.
+// A turned kicker (a hip) is ridden along its turn.
 export const MAGNET_ENTRIES = [
-  ...KICKERS.map((k) => ({ id: k.id, x: k.c[0], z: kickerSpan(k).z0, dir: 0, z1: kickerSpan(k).lip, half: k.W / 2 })),
-  ...RAILS.map((r) => ({ id: r.id, x: r.pts[0][0], z: r.pts[0][1], dir: Math.atan2(r.pts[1][0] - r.pts[0][0], r.pts[1][1] - r.pts[0][1]), z1: r.pts[0][1] + 1, half: 0.6 })),
-  ...RAMPS.map((r) => ({ id: r.id, x: r.px, z: r.pz0, dir: 0, z1: r.pz1, half: r.W / 2 })),
+  ...KICKERS.map((k) => {
+    const s = kickerSpan(k), h = (k.rot || 0) * Math.PI / 180;
+    const fr = k.rot ? rotFrame(k) : null, e = fr ? toWorldFrame(fr, k.c[0], s.z0) : [k.c[0], s.z0];
+    return { id: k.id, x: e[0], z: e[1], dir: h, z1: e[1] + (s.lip - s.z0) * Math.cos(h), half: k.W / 2, alt: !!k.alt };
+  }),
+  ...RAILS.map((r) => ({ id: r.id, x: r.pts[0][0], z: r.pts[0][1], dir: Math.atan2(r.pts[1][0] - r.pts[0][0], r.pts[1][1] - r.pts[0][1]), z1: r.pts[0][1] + 1, half: 0.6, alt: !!r.alt })),
+  ...RAMPS.map((r) => ({ id: r.id, x: r.px, z: r.pz0, dir: 0, z1: r.pz1, half: r.W / 2, alt: !!(r.part && BOXES.find((b) => b.id === r.part)?.alt) })),
 ];
 
 // Run-in governor zones (PLAN-v2 section 6): every kicker with a design speed `v`, its width plus GOV_SIDE each
@@ -260,6 +268,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       const dx = e.x - r.x, dz = e.z - r.z;
       const d = Math.hypot(dx, dz);
       if (d < 1.5 || d > bd) continue;
+      if (e.alt && Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)) > e.half + RIDE.ALT_MAGNET_SIDE) continue;
       const diff = wrap(Math.atan2(dx, dz) - r.heading);
       if (Math.abs(diff) > RIDE.MAGNET_CONE) continue;
       best = diff; bd = d;

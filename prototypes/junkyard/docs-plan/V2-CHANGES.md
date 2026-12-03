@@ -552,3 +552,64 @@ list: the Trough's pink lip lines, scaffold ramp structures, crowds, chalet deta
 10. **Juice (1g).** Every score pops up beside the rider and floats away; every landing squashes the rider. With
    sound on: the music starts as a pad and adds drums, bass, then an arpeggio as the LINE multiplier climbs
    (or Flow is on), and falls back as it decays.
+
+## Dense park
+
+The owner after the fidelity pass: "What makes Shredders fun is having so many features to jump off ... It's literally
+just one line per path." Every beat of every line (each take-off, rail, wall or landing the line's autopilot uses) now
+stands in a field of alternatives side by side across 40 to 70 m, of different kinds and sizes, as in the video. The
+lines themselves are unchanged: the fields keep 4 m and more off every suggested line, so the three autopilot lines,
+their speed table and their time windows ride exactly as before (`tests/lines.test.mjs` untouched).
+
+### How it is built
+
+- **`src/park/layout/field.js`**: the builders the zone files list their fields with: `kick` (sizes S, M, L, XL, TABLE,
+  WEDGE in `KICKER_SIZE`; `rot` turns one into a hip), `rail` (round, thin, flat, ledge, pipe, tank; two points for a
+  straight, three for a kink or a rainbow; every one a street rail on the ground), `funbox` (box, ramps and bar),
+  `wall` (a quarter or bank), `bonk` (a lamp, panel or hoop just past a kicker's lip, grouped with it), `spine`,
+  `mound`. Every feature they make carries `alt: true` and `beat` (the line feature it stands beside).
+- **Rails stand only on benches and gentle ground.** On a 21 to 29 degree face the hop-on's arc misses a rail that
+  falls away under it, and a spine throws a 2 s air: the faces carry kickers, hips, step-downs and quarters.
+- **The line magnet** (`magnet()` in `src/sim/rider.js`): an alternative pulls only a rider already lined up with it,
+  within its half width plus `RIDE.ALT_MAGNET_SIDE` (1.5 m) across the rider's heading. Without this a field beside a
+  line dragged the line's own rider toward it (the magnet's 22 degree cone reaches 15 m across at 40 m). A turned
+  kicker's magnet entry is its turned foot and it lines the rider up along its turn. The line features keep today's
+  magnet.
+- **Scoring** needs nothing new: every kicker and quarter take-off, rail and named gap already links the LINE
+  multiplier, and the lane (`laneAt`) is the nearest of the three lines, so a hip or a field option nearer the next line
+  counts as a LANE SWITCH while linked.
+
+### Tests (`tests/dense.test.mjs`, new)
+
+- A floor of usable features per zone (kickers, rails and wall rides, quarters and banks, spines, rideable boxes, bonk
+  targets; a funbox and its bar are one).
+- At least 6 usable features in view ahead (12 to 170 m ahead, inside a 74 degree wedge plus 8 m) from every point of
+  the main line.
+- No alternative within 4 m of a suggested line; every alternative tied to a beat.
+- **The alt lines**: every alternative (not one a beat: all of them) is ridden from its line. The rider starts where
+  the line's own autopilot rides (on the snow, at its speed and heading, from a no-wobble ride of each line), before
+  the feature by about 2.2 times the distance across, never on the run-in of a line kicker; it steers with one line
+  of points, uses the feature (takes off from it, grinds it, rides its top, bonks it) and is riding on the snow 3 s
+  later with no respawn. The four best start points are tried (a player chooses where to leave the line).
+- Every beat has at least 3 alternatives of at least 2 kinds.
+
+### Changed tests (scoped, not loosened)
+
+| Test | Change | Why |
+| --- | --- | --- |
+| `park.test.mjs`, rail lengths | the alternatives' plan length is their own `len` (from their points) | every rail still has a length and 0.5 m samples |
+| `park.test.mjs`, overlaps | none: a bonk target over its kicker shares the kicker's group | as the Garden's designed touches |
+| `tiles.test.mjs` | `[0, 192]` moved from OPEN to FEATURE | Sister One's field stands on it |
+
+### Stage a: The Mast, the Big Face, the Crossroads
+
+| Zone | Before | After | Beats and what stands beside them |
+| --- | --- | --- | --- |
+| Windlip Ridge | 2 | 20 | Knoll: two crest hips, a crest bar, a funbox, flank kicker and table, a flank kink and down rail, a spine. Windlip: cornice kicker and step-down, ridge table and hip, ridge kickers, outer kickers past the side lines, a lamp |
+| Three Sisters | 3 | 28 | each Sister: a row of five or six (S, M, L, XL, table, a hip toward the spur, a step-down, a bench ledge or rails before the Haul Road), a panel; between the rows kickers at the spurs' feet and a quarter on each spur's flank |
+| The Flume | 2 | 12 | beside The Scoop and Yard Gate: M, S, L kickers, a table, a hip, a step-down, a bar and a ledge on the bench, a lamp |
+| Backcountry | 3 | 14 | beside the Wedge, the Slab and the Cannon: kickers of three sizes, a table, two hips, a bar and a rail on the benches, a panel |
+| The Crossroads | 0 | 14 | across the whole bench: kickers S to L, a table, a hip, a funbox, a spine, a round rail, a kink, a ledge, a bar, a hoop |
+
+Moved scenery: the chalets beside the Sisters to px +-48 to 50 (they stood in the fields' flight), the cable poles at
+pz 336 to px +-15.5.

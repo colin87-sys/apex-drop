@@ -58,6 +58,7 @@ export const RIDE = {
   MAGNET_RANGE: 28, // m, or MAGNET_TIME seconds of travel when that is further
   MAGNET_TIME: 2.0,
   MAGNET_CONE: 22 * DEG, // plan 14; tuned so an idle rider finds K6 after K4 (see README)
+  ALT_MAGNET_SIDE: 1.5, // m: dense park, an alternative feature pulls only a rider this far across from its edge or closer
   EDGE_ASSIST_RANGE: 6,
   GLUE_TIME: 0.22,
   GLUE_HEIGHT: 0.35,

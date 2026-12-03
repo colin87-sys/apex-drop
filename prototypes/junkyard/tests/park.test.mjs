@@ -132,6 +132,8 @@ test('rail paths: 0.5 m samples and the plan lengths', () => {
     // park v2 step 6 (with C28, C34): the side lines' rails (YDR6 14 m, not 15: V2-CHANGES)
     BTR6: 12, BTR7: 15, YDR2: 11, YDR6: 14, YDWR1: 9, YDR3: 16, YDR4: 12, YDR5: 22, CTR0: 5, CTR1: 14, CTR2: 14, CTR3: 14,
     CTR4: 8, CTR5: 8, WAR1: 14, WAR2: 14, TRR1: 19, TRP1: 12, TRR2: 12 };
+  // dense park: the alternatives carry their own length from their points (layout/field.js `len`)
+  for (const p of RAIL_PATHS) if (p.rail.alt) plan[p.id] = p.rail.len;
   assert.deepEqual(RAIL_PATHS.map((p) => p.id).filter((id) => !(id in plan)), [], 'every rail has a plan length');
   // (the plan gives a stair rail's length across the ground, from its first point to its last: a rail down the
   // Proving Line's 22 degree stairs is 17 m long on the map and 17.9 m along the tube)
