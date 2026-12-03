@@ -14,6 +14,7 @@ import { InputController } from './input/controls.js';
 import { ApexHud } from './ui/hud.js';
 import { CharacterLobbyUI } from './ui/lobby.js';
 import { InputDebugOverlay, inputDebugEnabled } from './ui/inputDebug.js';
+import { ThumbStickOverlay, thumbStickEnabled } from './ui/thumbStick.js';
 import { ProgressionStore } from './meta/progression.js';
 import { loadOutfit, normalizeOutfit, saveOutfit } from './meta/customization.js';
 import { getUrlRoomCode, MultiplayerClient, sanitizePlayerName } from './net/multiplayer.js';
@@ -92,19 +93,6 @@ function readBossFlag() {
   }
 }
 
-// Air tricks toggle: ?air=2 turns on air tricks v2 (commit at takeoff, hold to count, graded landings), remembered;
-// ?air=1 turns it off. Preview builds can default it on with VITE_AIR_DEFAULT=2 (plans/air-tricks/PLAN.md).
-function readAirFlag() {
-  const def = import.meta.env?.VITE_AIR_DEFAULT === '2' ? 2 : 1;
-  try {
-    const q = new URLSearchParams(window.location.search).get('air');
-    if (q === '1' || q === '2') localStorage.setItem('apexdrop_air', q);
-    const saved = q || localStorage.getItem('apexdrop_air');
-    return saved === '2' ? 2 : saved === '1' ? 1 : def;
-  } catch {
-    return def;
-  }
-}
 // Flight biome (plans/flight-paths): ?flight=1 or a test build with VITE_FLIGHT_DEFAULT=1. Not
 // remembered. Flight turns boss jumps on and forces a bots race (no live rooms until it has its
 // own course version).
@@ -119,7 +107,6 @@ function readFlightFlag() {
 }
 const FLIGHT_FLAG = readFlightFlag();
 const BOSS_FLAG = FLIGHT_FLAG || readBossFlag();
-const AIR_VERSION = readAirFlag();
 
 // Balance toggle: ?balance=2 turns on vehicle balance v2 (terrain speed, slower APEX meter, vehicle APEX perks),
 // remembered; ?balance=1 turns it off. Preview builds can default it on with VITE_BALANCE_DEFAULT=2
@@ -136,6 +123,21 @@ function readBalanceFlag() {
   }
 }
 const BALANCE = readBalanceFlag();
+
+// Interactive rails (plans/course-pacing/JIB-PLAN.md): ?jib=2 turns on pop zones and hop off anytime,
+// remembered; ?jib=1 turns it off. Test builds can default it on with VITE_JIB_DEFAULT=2.
+function readJibFlag() {
+  const def = import.meta.env?.VITE_JIB_DEFAULT === '2' ? 2 : 1;
+  try {
+    const q = new URLSearchParams(window.location.search).get('jib');
+    if (q === '1' || q === '2') localStorage.setItem('apexdrop_jib', q);
+    const saved = q || localStorage.getItem('apexdrop_jib');
+    return saved === '2' ? 2 : saved === '1' ? 1 : def;
+  } catch {
+    return def;
+  }
+}
+const JIB_FLAG = readJibFlag();
 const APEX_PERK_TOAST = {
   board: 'APEX FLOW STATE! RAILS, TRICKS & BUTTERS 3×',
   ski: 'APEX RHYTHM! GATES & CARVES 3×',
@@ -144,6 +146,8 @@ const APEX_PERK_TOAST = {
 };
 // ?inputdebug=1 shows the thumb stick, the trick window and why each air did or didn't take (this page load only)
 const inputDebug = inputDebugEnabled() ? new InputDebugOverlay() : null;
+// the on-screen thumb stick (?stick=1, remembered; the debug overlay draws its own)
+const thumbStick = !inputDebug && thumbStickEnabled() ? new ThumbStickOverlay() : null;
 let lastInput = {};
 
 const STORAGE_KEY = 'apexdrop.best.v1';
@@ -213,7 +217,7 @@ let selectedMode = FLIGHT_FLAG ? 'mass32' : 'live'; // 'live' (default: 32-playe
 let runSeed = 1337;
 
 function getModeOpts(mode = selectedMode) {
-  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill, air: AIR_VERSION, balance: BALANCE, boss: BOSS_FLAG, ...(FLIGHT_FLAG ? { flight: true } : {}) };
+  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill, balance: BALANCE, jib: JIB_FLAG, boss: BOSS_FLAG, ...(FLIGHT_FLAG ? { flight: true } : {}) };
   if (mode === 'mass64') return { massDrop: true, packSize: 64, handling: HANDLING, ...botOpts };
   if (mode === 'solo') return { massDrop: false, packSize: 5, handling: HANDLING, ...botOpts };
   return { massDrop: true, packSize: 32, handling: HANDLING, ...botOpts };
@@ -232,7 +236,6 @@ const chaseCam = new ChaseCamera(camera);
 const lobbyStage = new LobbyStage(scene, canvas);
 const audio = new SynthAudio();
 const controls = new InputController(canvas);
-controls.airV2 = AIR_VERSION === 2;
 controls.handling = HANDLING;
 const haptics = new Haptics();
 if (HANDLING !== 2) haptics.enabled = false; // v1 (live default) stays exactly as before: no vibration
@@ -579,12 +582,8 @@ function handleEvents(events) {
   rider.onSimEvents(events);
   const rp = rider.root.position;
   for (const ev of events) {
-    if (AIR_VERSION === 2) handleAirTrickEvent(ev);
+    handleAirTrickEvent(ev);
     switch (ev.type) {
-      case 'airStart':
-        // v2: re-centre the thumb at takeoff so a held carve/press doesn't become a spin/flip
-        if (HANDLING === 2 && AIR_VERSION !== 2 && game.vehicle !== 'wing') controls.reanchorStick();
-        break;
       case 'tuckStart':
         haptics.play('tuck');
         if (audio.playTuck) audio.playTuck(true);
@@ -600,21 +599,12 @@ function handleEvents(events) {
         audio.playTrick(game.comboMult);
         hud.showToast(`BUTTER ${ev.deg}! +200`, '#00d4ff');
         break;
-      case 'windUp':
-        haptics.play('windUp');
-        hud.showToast('WOUND-UP SPIN!', '#00d4ff');
-        break;
       case 'perfectPump':
         haptics.play('perfectPump');
         chaseCam.addShake(0.3);
         if (audio.playBikePump) audio.playBikePump();
         particles.burst(rp.x, rp.y + 0.35, rp.z, 24, { color: 0xffd000, speed: 14, up: 6, gravity: 14 });
         hud.showToast(`PERFECT PUMP! +${ev.bonus}`, '#ffd000', true);
-        break;
-      case 'bikeWhip':
-        haptics.play('whip');
-        audio.playTrick(game.comboMult);
-        hud.showToast(`MOTO WHIP! +${ev.points}`, '#ff6d24');
         break;
       case 'wingStall':
         haptics.play('wingStall');
@@ -705,6 +695,33 @@ function handleEvents(events) {
         audio.playPop(false);
         hud.showToast(ev.name, '#00e5ff');
         break;
+      case 'railPop':
+        if (thumbStick && ev.grade !== 'auto') thumbStick.flash();
+        // jib=2: the pop grade reads above the rider, where the thumb is looking (JIB-PLAN 3.10)
+        if (ev.grade === 'perfect') {
+          audio.playPop(true);
+          haptics.play('railPerfect');
+          chaseCam.addShake(0.12);
+          setTrickReadout('PERFECT POP', '#ffd000', 0.9);
+          particles.burst(rp.x, rp.y, rp.z, 16, { color: 0xffc21a, speed: 10, up: 6 });
+        } else if (ev.grade === 'good') {
+          haptics.play('railPop');
+          setTrickReadout('POP', '#ffffff', 0.7);
+        }
+        break;
+      case 'railLine':
+        if (ev.grade) {
+          const label = ev.grade === 'perfect' ? 'PERFECT LINE' : 'CLEAN LINE';
+          const prev = trickReadoutT > 0 && /POP$/.test(trickReadout.textContent) ? `${trickReadout.textContent}\n` : '';
+          setTrickReadout(`${prev}${label}`, ev.grade === 'perfect' ? '#ffd000' : '#10e88a', 1.2);
+          if (ev.grade === 'perfect') audio.playLandPerfect?.(ev.segs);
+        }
+        break;
+      case 'railHopOff':
+        if (thumbStick) thumbStick.flash();
+        audio.playPop(false);
+        setTrickReadout('HOP OFF', '#f4faff', 0.5);
+        break;
       case 'railSwitch':
         audio.playTrick(game.comboMult);
         hud.showToast(`${ev.name} +1×`, '#00e5ff');
@@ -781,7 +798,6 @@ function handleEvents(events) {
         break;
       case 'vehicleSwap': {
         const v = VEHICLES[ev.to];
-        if (HANDLING === 2 && AIR_VERSION !== 2 && game.mode === 'air' && ev.to !== 'wing') controls.reanchorStick();
         showCoach(ev.to);
         if (BALANCE === 2 && game.apexActiveT > 0) hud.showToast(APEX_PERK_TOAST[ev.to], '#ffb800', false);
         audio.playSwap(false);
@@ -790,7 +806,6 @@ function handleEvents(events) {
       }
       case 'perfectSwap': {
         const v = VEHICLES[ev.to];
-        if (HANDLING === 2 && AIR_VERSION !== 2 && game.mode === 'air' && ev.to !== 'wing') controls.reanchorStick();
         showCoach(ev.to);
         if (BALANCE === 2 && game.apexActiveT > 0) hud.showToast(APEX_PERK_TOAST[ev.to], '#ffb800', false);
         audio.playSwap(true);
@@ -1116,7 +1131,8 @@ Object.assign(trickReadout.style, {
   opacity: '0',
   transition: 'opacity 120ms ease-out',
   zIndex: '40',
-  whiteSpace: 'nowrap',
+  whiteSpace: 'pre', // jib=2: a pop grade and the line bonus stack on two lines
+  textAlign: 'center',
 });
 document.body.appendChild(trickReadout);
 let trickReadoutT = 0;
@@ -1148,7 +1164,8 @@ function trickCountLabel() {
 function handleAirTrickEvent(ev) {
   switch (ev.type) {
     case 'airStart':
-      controls.reanchorStick();
+      // off a kicker or boss lip a drag up is kept as the backflip (see reanchorStick)
+      controls.reanchorStick(true, ev.source === 'MEGA KICKER' || ev.source === 'BOSS JUMP' || ev.source === 'BONUS ROLLER');
       setTrickReadout('');
       if (!airCoachShown && ev.vy > 14) {
         airCoachShown = true;
@@ -1161,6 +1178,7 @@ function handleAirTrickEvent(ev) {
       break;
     case 'trickCommit':
     case 'trickUpgrade':
+      if (thumbStick) thumbStick.flash();
       setTrickReadout(trickCountLabel());
       break;
     case 'trickUnit':
@@ -1169,6 +1187,10 @@ function handleAirTrickEvent(ev) {
       break;
     case 'trickMax':
       setTrickReadout(`${trickCountLabel()} MAX`, '#ffd000');
+      break;
+    case 'trickStyle':
+      // too little air for the spin or flip that was pushed: the rider throws a grab instead
+      setTrickReadout(game.grabObj?.name || 'GRAB', '#ffffff', 0.8);
       break;
     case 'trickSpotted':
       audio.playTrickSpotted?.();
@@ -1184,8 +1206,6 @@ function handleAirTrickEvent(ev) {
         setTrickReadout(ev.chain > 1 ? `PERFECT x${ev.chain}` : 'PERFECT!', '#ffd000', 0.9);
       } else if (ev.grade === 'sketchy') {
         setTrickReadout('SKETCHY', '#ff7b47', 0.7);
-      } else if (ev.grade === 'bail') {
-        setTrickReadout('BAIL', '#ff3355', 0.8);
       } else {
         setTrickReadout(game.airTrick && game.airTrick.axis ? 'CLEAN' : '', '#f4faff', 0.6);
       }
@@ -1196,7 +1216,6 @@ function handleAirTrickEvent(ev) {
 }
 
 function updateTrickReadout(dt) {
-  if (AIR_VERSION !== 2) return;
   if (trickReadoutT > 0) {
     trickReadoutT -= dt;
     if (trickReadoutT <= 0) setTrickReadout('');
@@ -1253,6 +1272,7 @@ function frame(now) {
   }
   if (uiState !== 'play' && trickReadout.textContent) setTrickReadout('');
   if (inputDebug) inputDebug.setUiState(uiState, game, controls);
+  if (thumbStick) thumbStick.setVisible(uiState === 'play');
   const rawDt = debugFixedDt ?? Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
   lastTs = now;
 
@@ -1262,6 +1282,7 @@ function frame(now) {
     } else {
       acc += rawDt;
       while (acc >= TICK) {
+        controls.railTapOnDown = game.jib === 2 && (game.mode === 'rail' || !!game.railLate);
         const input = controls.sample();
         if (input.emote) rider.emote(game);
         lastInput = input;
@@ -1301,6 +1322,7 @@ function frame(now) {
     hud.update(game, rawDt);
     updateTrickReadout(rawDt);
     if (inputDebug) inputDebug.update(game, controls, lastInput, rawDt);
+    if (thumbStick) thumbStick.update(game, controls, lastInput, rawDt);
     hud.updateLiveBoard(mp, game, selectedMode === 'live');
     audio.update(game, rawDt, true);
   } else if (uiState === 'lobby') {

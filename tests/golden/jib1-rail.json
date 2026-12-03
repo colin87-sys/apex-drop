@@ -1,0 +1,63 @@
+[
+ {
+  "score": 800,
+  "combo": 4865,
+  "mult": 5,
+  "speed": 55.656,
+  "events": [
+   "railStart",
+   "railSwitch",
+   "airStart",
+   "railEnd",
+   "railStart",
+   "airStart",
+   "railEnd",
+   "landClean",
+   "landGrade"
+  ]
+ },
+ {
+  "score": 600,
+  "combo": 9028,
+  "mult": 10,
+  "speed": 64.134,
+  "events": [
+   "railStart",
+   "railSwitch",
+   "airStart",
+   "railEnd",
+   "railStart",
+   "airStart",
+   "railEnd",
+   "railStart",
+   "airStart",
+   "railEnd",
+   "railStart",
+   "airStart",
+   "railEnd",
+   "landClean",
+   "landGrade"
+  ]
+ },
+ {
+  "score": 0,
+  "combo": 9326,
+  "mult": 9,
+  "speed": 54.835,
+  "events": [
+   "railStart",
+   "railSwitch",
+   "airStart",
+   "railEnd",
+   "railStart",
+   "airStart",
+   "railEnd",
+   "railSpinOut",
+   "railStart",
+   "airStart",
+   "railEnd",
+   "landClean",
+   "landGrade"
+  ]
+ }
+]

@@ -8,11 +8,12 @@
 
 import { flightCorridor, flightPace } from '../sim/flight.js';
 import { BIOMES, GRAVITY, TICK, TRACK } from '../sim/constants.js';
-import { BIOME_DESIGN, gradeLanding } from '../sim/grammar.js';
+import { BIOME_DESIGN, gradeLanding, v1TargetX } from '../sim/grammar.js';
 import { LAP_LENGTH, RIFT_PHASE1 } from '../sim/planner.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy } from '../sim/air.js';
 import { bossKick, bossPerch, bossPerchDeck, bossPerchFloat, solveBossLaunch } from '../sim/boss.js';
 import { VEHICLES } from '../sim/constants.js';
+import { railH, railT, railU } from '../sim/rails.js';
 
 export const LINE_STEP = 1; // metres between line samples
 export const MODE_GROUND = 0;
@@ -26,6 +27,17 @@ export function designSpeedAt(terrain, s) {
   const b = terrain.getBiomeInfo(s);
   const a = BIOME_DESIGN[b.biome.id].designSpeed;
   const n = BIOME_DESIGN[b.nextBiome.id].designSpeed;
+  return a + (n - a) * b.blend;
+}
+
+/**
+ * Pace speed (m/s) at s (plans/course-pacing 6.1): the speed riders really ride each biome at,
+ * which every feature length is designed for. The racing line and its time axis use it.
+ */
+export function paceSpeedAt(terrain, s) {
+  const b = terrain.getBiomeInfo(s);
+  const a = BIOME_DESIGN[b.biome.id].paceSpeed;
+  const n = BIOME_DESIGN[b.nextBiome.id].paceSpeed;
   return a + (n - a) * b.blend;
 }
 
@@ -48,15 +60,16 @@ export function plansIn(terrain, s0, s1) {
  * clamped into the jump's band, then the rider flies at their real speed (so slow riders case
  * short and fast riders overshoot). Returns the arc as world-y samples and the landing grade.
  */
-export function flyJump(terrain, j, speed) {
+export function flyJump(terrain, j, speed, floated = false) {
   const u = j.u;
   const ground = (s) => terrain.groundY(s, u);
   const y0 = terrain.deckY(j.lipS, u) + j.lipH;
   const ref = terrain.baseYSlope(j.lipS);
   const vBand = Math.min(j.band[1], Math.max(j.band[0], speed));
-  const vy = solveLaunchVy(ground, j.lipS, y0, ref, vBand, j.targetS);
+  const target = floated || !j.airT1 ? j.targetS : j.lipS + v1TargetX(j.airT1, j.sweet0 - j.lipS, j.sweet1 - j.lipS, vBand);
+  const vy = solveLaunchVy(ground, j.lipS, y0, ref, vBand, target, -6, 48, floated);
   // Same integration order as air.js flyToTouchdown, keeping every tick for drawing
-  const res = flyToTouchdown(ground, j.lipS, y0, vy, ref, speed);
+  const res = flyToTouchdown(ground, j.lipS, y0, vy, ref, speed, 5, floated);
   const pts = [[j.lipS, y0]];
   let s = j.lipS;
   let y = y0;
@@ -65,7 +78,7 @@ export function flyJump(terrain, j, speed) {
   while (t < res.t - 1e-9) {
     s += speed * TICK;
     t += TICK;
-    v -= gravityAccel(v, t) * TICK;
+    v -= gravityAccel(v, t, floated) * TICK;
     y += (v + speed * ref) * TICK;
     pts.push([s, Math.max(y, ground(s))]);
   }
@@ -99,7 +112,7 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
     // Kickers, mini kickers and rails the design rider takes (one per fork, never into a designed jump)
     for (const f of p.features || []) {
       if (f.boss || f.jump || !(f.type === 'kicker' || f.type === 'rail')) continue;
-      feats.push({ kind: f.type, s: f.s, sEnd: f.sEnd ?? f.s + f.length, u: f.u, lipH: f.lipHeight, vy: f.launchVy, h: f.height });
+      feats.push({ kind: f.type, s: f.s, sEnd: f.sEnd ?? f.s + f.length, u: f.u, lipH: f.lipHeight, vy: f.launchVy, h: f.height, rail: f.type === 'rail' ? f : null });
     }
     for (const m of p.miniKickers || []) feats.push({ kind: 'kicker', s: m.s, sEnd: m.s + m.length, u: m.u, lipH: m.lipHeight, vy: m.launchVy, mini: true });
   }
@@ -126,7 +139,8 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
     if (busy.some(([a, b]) => f.sEnd + 25 > a && f.s - 20 < b)) continue;
     taken.push(f);
     if (grp.length > 1) pick++;
-    freeFrom = f.sEnd + (f.kind === "kicker" ? 45 : 20);
+    // a jib line's next segment follows its pop gap (round 3), so the line takes it too
+    freeFrom = f.rail && f.rail.hopTo !== undefined ? f.rail.hopTo - 1 : f.sEnd + (f.kind === "kicker" ? 45 : 20);
   }
 
   // Lateral line: centre of the run, easing onto each designed kicker's lane and back
@@ -154,13 +168,13 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
     }
     u[i] = uu;
     y[i] = terrain.groundY(s, uu);
-    speed[i] = designSpeedAt(terrain, s);
+    speed[i] = paceSpeedAt(terrain, s);
   }
 
   // Kicker ramps and flights
   const flights = [];
   for (const j of jumps) {
-    const vc = designSpeedAt(terrain, j.lipS);
+    const vc = paceSpeedAt(terrain, j.lipS);
     const f = flyJump(terrain, j, vc);
     flights.push({ jump: j, design: f });
     // ramp: deck to lip height over the kicker
@@ -176,7 +190,7 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
       for (let s = Math.ceil(sa); s < sb; s++) {
         const i = Math.round((s - s0) / LINE_STEP);
         if (i < 0 || i >= n) continue;
-        y[i] = ya + ((yb - ya) * (s - sa)) / (sb - sa);
+        y[i] = Math.max(terrain.groundY(s, j.u), ya + ((yb - ya) * (s - sa)) / (sb - sa));
         u[i] = j.u;
         mode[i] = MODE_AIR;
       }
@@ -186,13 +200,29 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
   // Rails: ride the rail top. Kickers: up the ramp and fly the sim's own air model off the lip
   const featFlights = [];
   for (const f of taken) {
-    const v = designSpeedAt(terrain, f.s);
+    const v = paceSpeedAt(terrain, f.s);
     if (f.kind === 'rail') {
+      // ride the rail top along its shape, then the jib line's hop over the pop gap
+      const R = f.rail;
       for (let s = Math.ceil(f.s); s <= f.sEnd; s++) {
         const i = Math.round((s - s0) / LINE_STEP);
         if (i >= 0 && i < n) {
-          y[i] = terrain.groundY(s, f.u) + (f.h || 1.5);
-          u[i] = f.u;
+          const t = railT(R, s);
+          u[i] = railU(R, t);
+          y[i] = terrain.groundY(s, u[i]) + railH(R, t);
+        }
+      }
+      if (R.hopTo !== undefined) {
+        const eu = railU(R, 1);
+        const h0 = railH(R, 1);
+        for (let s = Math.ceil(f.sEnd); s < R.hopTo; s++) {
+          const i = Math.round((s - s0) / LINE_STEP);
+          const k = (s - f.sEnd) / (R.hopTo - f.sEnd);
+          if (i >= 0 && i < n) {
+            u[i] = eu;
+            y[i] = terrain.groundY(s, eu) + h0 * (1 - k) + 1.0 * k + 4 * k * (1 - k) * (R.stepDown ? 1.8 : 0.9);
+            mode[i] = MODE_AIR;
+          }
         }
       }
       continue;
@@ -330,12 +360,12 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
       } else {
         target = floor + G * (1 - smooth((s - r.s1) / 70));
       }
-      y[i] = target;
+      y[i] = Math.max(target, terrain.groundY(s, u[i]));
       mode[i] = s <= r.s1 + 50 ? MODE_GLIDE : MODE_GROUND;
     }
   }
 
-  // Time at design speed
+  // Time at pace speed
   for (let i = 1; i < n; i++) t[i] = t[i - 1] + LINE_STEP / Math.max(5, speed[i - 1]);
 
   return { s0, s1, n, step: LINE_STEP, u, y, mode, speed, t, jumps, flights, rifts, bossFlights, featFlights, taken, bossTier, duration: t[n - 1] };

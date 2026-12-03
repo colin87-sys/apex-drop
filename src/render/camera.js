@@ -1,6 +1,34 @@
 // APEX DROP — Dynamic High-Octane Chase Camera (Heroic Framing, Big-Air Dutch-Tilt, Crest Clearance & Title Vista)
 import { bossKick, bossPerch, bossPerchDeck, bossPerchX } from '../sim/boss.js';
 import { FlightCam } from './flightCam.js';
+import { railH, railU } from '../sim/rails.js';
+import { TRACK } from '../sim/constants.js';
+
+/**
+ * jib=2 rail camera (plans/course-pacing/JIB-PLAN.md 3.9): on a jib line the camera rises, pulls back
+ * and steps to one side, and aims at the line 0.9 s ahead, so the rail ahead and the next segment sit
+ * beside the rider instead of behind them.
+ */
+export const LINE_CAM = {
+  inRate: 3.5,
+  outRate: 2.2,
+  hopOffOutRate: 8, // back to the ground camera in about 0.3 s after a hop-off
+  back: 8.2,
+  backSpeed: 1.0, // x speedRatio
+  upBase: 2.4, // plan 1.6: features down the fall line hid behind the helmet on 26% slopes (build notes)
+  upGradeK: 0.07, // up = clamp(upBase + back * (upGradeK - grade), upMin, upMax)
+  upMin: 3.2,
+  upMax: 6.0,
+  side: 2.6, // plan start value 1.8 left 28% of the line 0.3-2 s ahead behind the rider (build notes)
+  aimT: 0.9, // s ahead on the line
+  aimUp: 5, // m over the line: aiming at the line itself put the board at 63% of screen height (build notes)
+  fov: 3,
+  roll: 0.03,
+  approachT: 2.3, // s: a lined-up rail this close starts the blend (plan 1.6 s: the start was clear only 70% of 1-1.5 s out)
+  approachU: 4,
+};
+
+const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
 
 /** Lowest camera y over a perch deck d at lip-relative x (its top plus `clear`), or -Infinity off it. */
 export function perchCamFloor(d, x, clear = 2.5) {
@@ -45,6 +73,46 @@ export class ChaseCamera {
     // flight (plans/flight-paths): its own camera from the lip to 0.6 s after touchdown
     this.flightCam = new FlightCam();
     this._groundPose = { position: null, quaternion: null, fov: 64 };
+    this._resetLine();
+  }
+
+  _resetLine() {
+    this.lineBlend = 0;
+    this.lineSide = 1;
+    this.lineLook = { x: 0, y: 0, z: -30 };
+    this._lineFeat = null;
+    this._lastRail = null;
+  }
+
+  /** jib=2: the rail of the line the camera frames now (on it, hopping its gaps, or lined up for it), or null. */
+  _lineFeature(game) {
+    if (game.jib !== 2 || game.fl || game.vehicle === 'wing' || this.bossBlend > 0.01 || this.bossReveal > 0.2 || game.bossAir) return null;
+    if (game.mode === 'rail' && game.activeRail) {
+      this._lastRail = game.activeRail;
+      return game.activeRail;
+    }
+    const last = this._lastRail;
+    if (game.mode === 'air' && game.airFromRail && last && last.hopTo !== undefined && game.s < last.hopTo + 8) return last;
+    if (game.mode !== 'ground' && game.mode !== 'air') return null;
+    if (game.railBail) return null; // just hopped off: back to the ground camera
+    let best = null;
+    const reach = game.s + game.speed * LINE_CAM.approachT;
+    for (const f of game.course.features) {
+      if (f.type !== 'rail' || f.s <= game.s || f.s > reach) continue;
+      if (Math.abs(railU(f, 0) - game.u) > LINE_CAM.approachU) continue;
+      if (!best || f.s < best.s) best = f;
+    }
+    return best;
+  }
+
+  /** The segments of feat's jib line, in order (a single rail is a line of one). */
+  _lineSegs(game, feat) {
+    if (feat.chainId === undefined) return [feat];
+    if (this._segsFor !== feat.chainId || !this._segs.includes(feat)) {
+      this._segsFor = feat.chainId;
+      this._segs = game.course.features.filter((x) => x.type === 'rail' && x.chainId === feat.chainId).sort((a, b) => a.s - b.s);
+    }
+    return this._segs;
   }
 
   addShake(amount) {
@@ -65,6 +133,7 @@ export class ChaseCamera {
     this.bossBlend = 0;
     this.bossReveal = 0;
     this.flightCam.reset();
+    this._resetLine();
     this.update(game, riderPos, 1 / 60, 'play');
   }
 
@@ -119,8 +188,25 @@ export class ChaseCamera {
       return;
     }
 
+    // jib=2 line blend (JIB-PLAN 3.9): 1 on a jib line, its pop gaps and a lined-up approach
+    const lineFeat = this._lineFeature(game);
+    if (lineFeat && this.lineBlend < 0.05 && this._lineFeat === null) {
+      const u = game.u;
+      this.lineSide = Math.abs(u) < 2 ? 1 : Math.abs(u) > 10 ? -Math.sign(u) : Math.sign(u); // outside, or inside out wide
+    }
+    this._lineFeat = lineFeat;
+    {
+      const want = lineFeat ? 1 : 0;
+      const rate = want ? LINE_CAM.inRate : game.railBail ? LINE_CAM.hopOffOutRate : LINE_CAM.outRate;
+      this.lineBlend += (want - this.lineBlend) * Math.min(1, dt * rate);
+      if (game.jib !== 2 || game.fl || game.vehicle === 'wing' || game.bossAir) this.lineBlend = 0;
+      if (this.lineBlend < 1e-4) this.lineBlend = 0;
+    }
+    const lb = this.lineBlend;
+    const lw = lb * lb * (3 - 2 * lb);
+
     const isWingAir = game.vehicle === 'wing' && game.mode === 'air';
-    const isBigAir = game.mode === 'air' && !isWingAir;
+    const isBigAir = game.mode === 'air' && !isWingAir && lb <= 0.5;
     const speedRatio = Math.max(0, Math.min(1, (game.speed - 28) / 55));
     const carve = game.carveIntensity || 0;
 
@@ -191,6 +277,20 @@ export class ChaseCamera {
       lookAhead = 30;
     }
 
+    // jib=2: up, back and to the side of the line (the side offset clears the fall line ahead)
+    let lineSideOff = 0;
+    if (lw > 0) {
+      const grade = (game.terrain.baseY(game.s + 40) - game.terrain.baseY(game.s)) / 40;
+      const back = LINE_CAM.back + speedRatio * LINE_CAM.backSpeed + this.boostKick * 0.7;
+      const up = Math.max(LINE_CAM.upMin, Math.min(LINE_CAM.upMax, LINE_CAM.upBase + back * (LINE_CAM.upGradeK - grade)));
+      targetBack += (back - targetBack) * lw;
+      targetUp += (up - targetUp) * lw;
+      lateralLead *= 1 - lw;
+      // never off the run: the side step shrinks toward 0 at the edge
+      const over = Math.abs(game.u + this.lineSide * LINE_CAM.side) - (TRACK.halfWidth - 1);
+      lineSideOff = this.lineSide * (over > 0 ? Math.max(0, LINE_CAM.side - over) : LINE_CAM.side) * lw;
+    }
+
     // Boss windup: rise and pull back as the kicker nears, so the landmark and the drop beyond
     // the lip come into view (the reveal); eases out once you are on the kicker
     const gauge = game.bossGauge;
@@ -233,7 +333,7 @@ export class ChaseCamera {
 
     // Track tangent smoothly swings camera around sweeping mountain bends!
     const xSlope = game.terrain.centerXSlope(game.s);
-    const targetOffX = -xSlope * targetBack * 0.62 + lateralLead;
+    const targetOffX = -xSlope * targetBack * 0.62 + lateralLead + lineSideOff;
 
     const smooth = Math.min(1, dt * 9.0);
     this.offsetX += (targetOffX - this.offsetX) * smooth;
@@ -259,7 +359,19 @@ export class ChaseCamera {
     const camX = riderPos.x + this.offsetX;
     const camZ = riderPos.z + this.offsetZ;
     const minCamY = this._minClearanceY(game, camX, camZ, riderPos, 2.35);
-    let camY = Math.max(riderPos.y + this.offsetY, minCamY);
+    // jib=2: across a pop gap the camera follows the line's height, not the hop (no bob per segment)
+    let lineBaseDy = 0;
+    if (lw > 0 && game.mode === 'air' && lineFeat && lineFeat.hopTo !== undefined && game.s > lineFeat.s) {
+      let hLine;
+      if (game.s <= lineFeat.sEnd) hLine = railH(lineFeat, clamp01((game.s - lineFeat.s) / lineFeat.length)); // popped before the end
+      else {
+        const next = this._lineSegs(game, lineFeat).find((x) => x.s >= lineFeat.hopTo - 0.5);
+        const k = clamp01((game.s - lineFeat.sEnd) / Math.max(1, lineFeat.hopTo - lineFeat.sEnd));
+        hLine = railH(lineFeat, 1) + ((next ? railH(next, 0) : railH(lineFeat, 1)) - railH(lineFeat, 1)) * k;
+      }
+      lineBaseDy = (hLine - (game.h || 0)) * lw;
+    }
+    let camY = Math.max(riderPos.y + lineBaseDy + this.offsetY, minCamY);
     // A perch deck (TORII's torii deck, THE GIANT'S BOARD's slide): the camera never goes under
     // its top. It trails you down a steep deck, so a plain offset over the rider would sit inside it
     const ba2 = game.mode === 'air' ? game.bossAir : null;
@@ -325,9 +437,37 @@ export class ChaseCamera {
     this.lookOffX += (targetLookX - this.lookOffX) * Math.min(1, dt * 10);
     this.lookOffY += (targetLookY - this.lookOffY) * Math.min(1, dt * (isWingAir ? 3 : 8.5));
 
-    const lx = riderPos.x + this.lookOffX;
-    const ly = riderPos.y + this.lookOffY;
-    const lz = riderPos.z - lookAhead;
+    let lx = riderPos.x + this.lookOffX;
+    let ly = riderPos.y + this.lookOffY;
+    let lz = riderPos.z - lookAhead;
+    // jib=2: aim at the line 0.9 s ahead (on the next segment once this one ends, past the line onto the snow)
+    if (lineFeat) {
+      const segs = this._lineSegs(game, lineFeat);
+      const sA = game.s + game.speed * LINE_CAM.aimT;
+      const seg = segs.find((x) => sA <= x.sEnd);
+      let au, ah;
+      if (seg) {
+        const t = clamp01((sA - seg.s) / seg.length);
+        au = railU(seg, t);
+        ah = railH(seg, t) + LINE_CAM.aimUp;
+      } else {
+        au = railU(segs[segs.length - 1], 1);
+        ah = LINE_CAM.aimUp;
+      }
+      const P = game.terrain.toWorld(sA, au, ah);
+      const k = Math.min(1, dt * 10);
+      const L = this.lineLook;
+      if (lb < 0.02) { L.x = P.x - riderPos.x; L.y = P.y - riderPos.y; L.z = P.z - riderPos.z; }
+      L.x += (P.x - riderPos.x - L.x) * k;
+      L.y += (P.y - riderPos.y - L.y) * k;
+      L.z += (P.z - riderPos.z - L.z) * k;
+    }
+    if (lw > 0) {
+      const L = this.lineLook;
+      lx += (riderPos.x + L.x - lx) * lw;
+      ly += (riderPos.y + lineBaseDy + L.y - ly) * lw;
+      lz += (riderPos.z + L.z - lz) * lw;
+    }
     this.camera.lookAt(lx, ly, lz);
 
     // Dynamic carve banking + responsive Big-Air Dutch-angle tilt + sweeping Wingsuit roll!
@@ -342,6 +482,7 @@ export class ChaseCamera {
     } else if (game.mode === 'rail') {
       targetRoll = -game.steerSmooth * 0.085;
     }
+    targetRoll += (-(game.steerSmooth || 0) * LINE_CAM.roll - targetRoll) * lw;
     this.roll += (targetRoll - this.roll) * Math.min(1, dt * 7.2);
     this.camera.rotation.z += this.roll * (1 - 0.6 * w);
 
@@ -358,7 +499,8 @@ export class ChaseCamera {
       (game.apexActiveT > 0 ? 5.5 : 0) +
       (game.proximityActive ? 4.5 : 0) +
       this.bossReveal * 6 +
-      w * 4;
+      w * 4 +
+      lw * LINE_CAM.fov;
     this.fov += (targetFov - this.fov) * Math.min(1, dt * (this.boostKick > 0.2 || this.flareKick > 0.2 ? 12.0 : 6.2));
     this.camera.fov = this.fov;
     this.camera.updateProjectionMatrix();

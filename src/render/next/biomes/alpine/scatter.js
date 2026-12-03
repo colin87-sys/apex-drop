@@ -5,7 +5,7 @@
 // distance beyond the sim's banking lip. The playable half width is 16.5 m and WS4's flank walls
 // stand at |u| 17.4 to 20; every prop here stays at d >= 2.6 (|u| >= 20.9), tall props further.
 //
-// Layout per alpine instance (local s 0..840, repeats every cycle of four biomes):
+// Layout per alpine instance (local s 0..ALPINE_LEN, repeats every cycle of four biomes):
 //   set pieces  lodge (left flank, frames hero shot H1 over the fork at s 698), two small chalets,
 //               two chairlift lines (towers + stations; chairs move), two parked snowcats
 //   scatter     pines on both flanks out to d ~380 (sparse singles near the piste, dense groves
@@ -14,17 +14,22 @@
 // Everything is keyed by a seeded hash of (cycle, s, u), so every client sees the same forest.
 
 import { LIP_U } from '../../terrain/heights.js';
+import { TRACK } from '../../../../sim/constants.js';
 
-export const ALPINE_LEN = 840;
-export const CYCLE_LEN = 3360;
+export const ALPINE_LEN = TRACK.biomeLength;
+export const CYCLE_LEN = 4 * ALPINE_LEN;
+// The set pieces below were placed for 840 m biomes; K keeps each at the same share of the
+// biome (plans/course-pacing Phase B: 1120 m biomes)
+const K = ALPINE_LEN / 840;
+const k = (ls) => Math.round(ls * K);
 
 // ---------------------------------------------------------------------------------------------
 // Set pieces (local s, u). Lodge front faces the track.
 
-export const LODGE = { ls: 709, u: -51, len: 18, dep: 12 };
+export const LODGE = { ls: k(709), u: -51, len: 18, dep: 12 };
 export const CHALETS = [
-  { ls: 262, u: -54, len: 11, dep: 8, side: -1 },
-  { ls: 548, u: 52, len: 11, dep: 8, side: 1 },
+  { ls: k(262), u: -54, len: 11, dep: 8, side: -1 },
+  { ls: k(548), u: 52, len: 11, dep: 8, side: 1 },
 ];
 /** Lift lines: tower positions (ls, u); the first and last are stations. */
 export const LIFTS = [
@@ -33,12 +38,12 @@ export const LIFTS = [
     // hero line framing H1: the first station sits behind the chase cameras, the tall tower at
     // ls 712 stands right of the lodge, and the cable runs on down the left flank
     pts: [
-      [598, -34],
-      [655, -31],
-      [712, -30],
-      [762, -32],
-      [810, -35],
-      [839, -38.5],
+      [k(598), -34],
+      [k(655), -31],
+      [k(712), -30],
+      [k(762), -32],
+      [k(810), -35],
+      [k(839), -38.5],
     ],
     height: 24,
     hero: 2,
@@ -46,15 +51,15 @@ export const LIFTS = [
   {
     id: 1,
     pts: [
-      [168, 44],
-      [206, 47],
-      [244, 50.5],
-      [282, 54],
-      [320, 58],
-      [358, 62],
-      [396, 66],
-      [434, 70],
-      [462, 73],
+      [k(168), 44],
+      [k(206), 47],
+      [k(244), 50.5],
+      [k(282), 54],
+      [k(320), 58],
+      [k(358), 62],
+      [k(396), 66],
+      [k(434), 70],
+      [k(462), 73],
     ],
     height: 10.5,
   },
@@ -62,30 +67,30 @@ export const LIFTS = [
 /** Hand-placed slim hero pines (ls, u, scale) framing hero shot H1: between the left flank wall
  *  and the stream, past the lodge, canopy clear of the walls (|u| - 2.5 * scale > 20). */
 export const HERO_PINES = [
-  [726, -24.2, 1.4],
-  [743, -23.8, 1.3],
-  [761, -24.4, 1.5],
-  [779, -24.0, 1.3],
+  [k(726), -24.2, 1.4],
+  [k(743), -23.8, 1.3],
+  [k(761), -24.4, 1.5],
+  [k(779), -24.0, 1.3],
 ];
 /** Round 3: a tall grove (ls, u, scale) behind the lodge and around the lift's lower end, so the
  *  H1 trees_rocks / lodge_lift views get the key art's big snow-loaded pines (24-30 m). */
 export const HERO_GROVE = [
-  [774, -49, 2.6],
-  [788, -60, 3.2],
-  [797, -47, 2.5],
-  [807, -69, 3.5],
-  [819, -54, 3.0],
-  [831, -64, 3.4],
-  [781, -76, 3.1],
-  [823, -80, 3.2],
-  [812, -45, 2.6],
-  [834, -49, 2.7],
-  [764, -73, 2.9],
-  [796, -86, 3.4],
+  [k(774), -49, 2.6],
+  [k(788), -60, 3.2],
+  [k(797), -47, 2.5],
+  [k(807), -69, 3.5],
+  [k(819), -54, 3.0],
+  [k(831), -64, 3.4],
+  [k(781), -76, 3.1],
+  [k(823), -80, 3.2],
+  [k(812), -45, 2.6],
+  [k(834), -49, 2.7],
+  [k(764), -73, 2.9],
+  [k(796), -86, 3.4],
 ];
 export const SNOWCATS = [
-  { ls: 764, u: -55, yaw: 0.5 },
-  { ls: 322, u: 34, yaw: -2.6 },
+  { ls: k(764), u: -55, yaw: 0.5 },
+  { ls: k(322), u: 34, yaw: -2.6 },
 ];
 
 /**
@@ -97,10 +102,10 @@ export const SNOWCATS = [
  */
 export const RANGE = [
   // forested foothills (massifGeo 'hill': [ls, u, H, R, ridges, kind])
-  [1080, 178, 150, 112, 3, 'hill'],
-  [1150, -215, 120, 130, 3, 'hill'],
-  [1040, -180, 100, 110, 3, 'hill'],
-  [950, -265, 120, 150, 3, 'hill'],
+  [k(1080), 178, 150, 112, 3, 'hill'],
+  [k(1150), -215, 120, 130, 3, 'hill'],
+  [k(1040), -180, 100, 110, 3, 'hill'],
+  [k(950), -265, 120, 150, 3, 'hill'],
 ];
 
 /**
@@ -114,11 +119,11 @@ export const RANGE = [
  */
 export const RIDGES = [
   // right, far: the big snow range over the pass
-  { ls: 1320, endL: [95, 160], summits: [[138, 320, 288, 192], [235, 453, 408, 272], [385, 471, 424, 283]] },
+  { ls: k(1320), endL: [95, 160], summits: [[138, 320, 288, 192], [235, 453, 408, 272], [385, 471, 424, 283]] },
   // right, near: lower, more forest, in front of it
-  { ls: 1150, endL: [80, 150], forest: 1.6, snow: 0.6, summits: [[140, 222, 200, 133], [285, 267, 240, 160], [450, 286, 257, 172]] },
+  { ls: k(1150), endL: [80, 150], forest: 1.6, snow: 0.6, summits: [[140, 222, 200, 133], [285, 267, 240, 160], [450, 286, 257, 172]] },
   // left, far
-  { ls: 1380, endL: [160, 120], summits: [[-465, 326, 293, 196], [-305, 337, 303, 202], [-190, 236, 212, 142]] },
+  { ls: k(1380), endL: [160, 120], summits: [[-465, 326, 293, 196], [-305, 337, 303, 202], [-190, 236, 212, 142]] },
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -203,7 +208,7 @@ export const MIN_D = 2.6;
 
 /**
  * Scatter one alpine instance. T: sim terrain (centerX), height(s, u): visual ground height.
- * cycle: index of the four-biome cycle (local s 0 = cycle * 3360). density in (0, 1] thins the
+ * cycle: index of the four-biome cycle (local s 0 = cycle * CYCLE_LEN). density in (0, 1] thins the
  * scatter (tier knob). Returns { trees, rocks, drifts, poles } arrays of plain records with world
  * positions (x, y, z) and track coordinates (s, u, d).
  */
@@ -264,7 +269,7 @@ export function* scatterAlpineGen(T, height, cycle = 0, density = 1, seed = 229)
         else p = 0.1 + 0.88 * sm(0.3, 0.56, g);
         p *= 0.75 + 0.5 * g2;
         p *= 1 - sm(380, 480, dj);
-        p *= 1 - sm(800, 836, lsj);
+        p *= 1 - sm(ALPINE_LEN - 40, ALPINE_LEN - 4, lsj);
         if (r0 > p * density) continue;
         const u = side * (LIP_U + dj);
         if (side < 0 && Math.abs(dj - streamD(S0 + lsj)) < 5.2) continue;

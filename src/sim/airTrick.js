@@ -1,4 +1,4 @@
-// APEX DROP — Air tricks v2 (?air=2): commit at takeoff, hold to count, release to finish, graded landings.
+// APEX DROP — Air tricks (the one air system): commit at takeoff, hold to count, release to finish, graded landings.
 // Plan: plans/air-tricks/PLAN.md (sections 3 to 7). Pure and deterministic: stepped at the fixed 60 Hz tick.
 //
 // One air = one trick on one axis. The first stick/thumb push inside the commit window picks the axis and direction
@@ -6,8 +6,13 @@
 // what the predicted airtime allows. Letting go finishes the current unit forwards, never backwards. While a spin is
 // young, pushing up or down turns it into one off-axis trick (cork / rodeo / misty). Then the rider "spots" the
 // landing and the touchdown is graded.
+//
+// Two promises (the "trick director" rules, 2026-12-03): a push is never refused for want of a little air, and no
+// touchdown is a crash. A first unit that doesn't quite fit turns faster (rescueMax); when even that can't fit, the
+// push is a grab (the `style` phase). A landing short of finished is SKETCHY and costs speed (landingSpeedKeep).
 
-import { GRAVITY, PHYSICS, TICK } from './constants.js';
+import { TICK } from './constants.js';
+import { FLOAT_BAND, FLOAT_MUL, gravityAccel } from './air.js';
 
 export const AIR_V2 = {
   commitWindow: 0.4, // s after takeoff (touch latency + thumb still steering at the lip)
@@ -21,6 +26,17 @@ export const AIR_V2 = {
   spotGap: 0.12, // s: rotation should be done this long before touchdown
   fitMin: 0.85, // assisted rate fit range
   fitMax: 1.15,
+  // Rescue: the first unit, or a unit already under way when the touchdown comes sooner than predicted, may turn
+  // as fast as rescueMax of the full rate to fit (the BFCM skate game speeds its flip clips up to 1.75x the same
+  // way). The count while holding still climbs at fitMax, so held tricks are no bigger than before.
+  rescueMax: 1.75,
+  rescueEase: 0.02, // s kept back for the ease-out when checking a rescued unit fits
+  // Style fallback: when not even one rescued unit fits (a flip off a roller, a bike spin off a small hop), the
+  // push is a grab instead: on for at least styleMinHold, while the push is held, and off styleLead before
+  // touchdown. With less than styleMinAir of air left a push does nothing.
+  styleMinAir: 0.3,
+  styleMinHold: 0.25,
+  styleLead: 0.14,
   // Stretch: the last unit (after letting go, or once the count is at its cap) turns as slowly as finishMin of the
   // full rate so it fills more of the air, instead of finishing at full speed and hanging still until touchdown.
   // finishLead leaves room for the ease-out so it is still spotted (PERFECT) before touchdown.
@@ -41,12 +57,15 @@ export const AIR_V2 = {
   settleDeg: 25, // assisted: leftover error corrected at touchdown (CLEAN, not PERFECT)
   perfectDeg: 8,
   perfectSpot: 0.1,
-  sketchySpinDeg: 70,
-  sketchyFlipDeg: 45,
+  // Sloppy landing: speed kept = 1 - sloppyK x sin^2(error), error capped at 90 degrees. The cost halves between
+  // sloppyAir0 and sloppyAir1 seconds of air.
+  sloppyK: 0.3,
+  sloppyAir0: 1.2,
+  sloppyAir1: 3.2,
   airLateralWhileRotating: 0.35,
   // Apex float for trick launches: gravity x0.5 while |vy| < 8 (PLAN.md section 6.1)
-  floatBand: 8,
-  floatMul: 0.5,
+  floatBand: FLOAT_BAND,
+  floatMul: FLOAT_MUL,
   perfectMul: 1.25,
   perfectChainStep: 0.1,
   perfectChainMax: 0.5,
@@ -62,11 +81,7 @@ const FLIP_MAX = 4;
 
 /** Gravity for one tick of ground-vehicle air, the same formula the sim uses. */
 export function airGravity(vy, airT, floated) {
-  const fallMul = vy < 0 ? PHYSICS.fallGravityMul : 1.0;
-  let g = GRAVITY * fallMul;
-  if (floated && Math.abs(vy) < AIR_V2.floatBand) g *= AIR_V2.floatMul;
-  const extraDown = !floated && airT > 1.15 ? (airT - 1.15) * 16 : 0;
-  return g + extraDown;
+  return gravityAccel(vy, airT, !!floated);
 }
 
 /** Seconds until h reaches 0 from (h, vy) with the sim's gravity (flat ground at h = 0). */
@@ -87,7 +102,7 @@ export function predictAirRemaining(h, vy, airT, floated) {
 
 export function createAirTrick() {
   return {
-    phase: 'none', // none | window | rotating | finishing | spotted | straight
+    phase: 'none', // none | window | rotating | finishing | spotted | straight | style
     vehicle: 'board',
     axis: '', // 'spin' | 'flip'
     dir: 0, // spin: +1 = stick right; flip: +1 = backflip
@@ -116,19 +131,32 @@ export function createAirTrick() {
     latePushT: -1, // first push after the window closed
     neutralAtT: -1, // airT when the stick was first seen at centre
     prewind: false, // the trick came from a flick just before the lip
+    rescued: false, // the first unit only fits above fitMax (it turns faster)
+    styleAxis: '', // style fallback: the push it stood in for ('spin' | 'flip') and its direction
+    styleDir: 0,
+    styleT: 0,
+    styleOn: false, // the fallback grab is held this tick (the sim reads it as a grab)
     predict: null, // optional touchdown predictor (see startAirTrick)
   };
 }
 
-function capFor(st, vehRates, axis, usable) {
+function capFor(st, vehRates, axis, usable, fit = AIR_V2.fitMax) {
   if (axis === 'spin') {
     const unit = SPIN_UNIT[st.vehicle] || 180;
-    const units = Math.floor((Math.max(0, usable) * vehRates.spinRate * AIR_V2.fitMax) / unit);
+    const units = Math.floor((Math.max(0, usable) * vehRates.spinRate * fit) / unit);
     return Math.min(units, Math.round((SPIN_MAX[st.vehicle] || 1440) / unit));
   }
   if (st.predictedAir < AIR_V2.flipMinAir) return 0;
-  const units = Math.floor((Math.max(0, usable) * vehRates.flipRate * AIR_V2.fitMax) / 360);
+  const units = Math.floor((Math.max(0, usable) * vehRates.flipRate * fit) / 360);
   return Math.min(units, FLIP_MAX);
+}
+
+/**
+ * Can one unit on `axis` be turned in `usable` seconds at the rescue rate? A rescued trick reaches that rate in
+ * rampIn (see the ramp in stepAirTrick), which costs half of it, plus a moment for the ease-out at the end.
+ */
+function rescueFits(st, vehRates, axis, usable) {
+  return capFor(st, vehRates, axis, usable - 0.5 * AIR_V2.rampIn - AIR_V2.rescueEase, AIR_V2.rescueMax) >= 1;
 }
 
 /**
@@ -180,6 +208,19 @@ export function stepAirTrick(st, input, ctx) {
   const pitch = input.pitch || 0;
   const mag = Math.max(Math.abs(steer), Math.abs(pitch));
 
+  if (st.phase === 'style') {
+    // The fallback grab: on while the push is held (a touch thumb: while it is on the glass), for at least
+    // styleMinHold so a flick still shows, and let go before touchdown. Then the air is a straight air.
+    st.styleT += dt;
+    const held = mag >= AIR_V2.holdThreshold || !!input.stickHeld;
+    st.styleOn = !ctx.stomping && st.remaining > AIR_V2.styleLead && (held || st.styleT < AIR_V2.styleMinHold);
+    if (!st.styleOn) {
+      st.phase = 'straight';
+      out.push({ type: 'styleEnd' });
+    }
+    return out;
+  }
+
   if (st.phase === 'window') {
     // A flick made in the last moment before the lip counts as a fresh push (the controller decides, see reanchorStick)
     if (input.prewind && !st.neutralSeen) {
@@ -215,15 +256,44 @@ export function stepAirTrick(st, input, ctx) {
     let axis = Math.abs(steer) >= Math.abs(pitch) ? 'spin' : 'flip';
     const usable = st.remaining - AIR_V2.spotGap;
     let cap = capFor(st, ctx.vehRates, axis, usable);
+    let rescued = false;
+    if (cap < 1 && rescueFits(st, ctx.vehRates, axis, usable)) {
+      // a little too little air for one unit at the usual pace: it turns faster instead of being refused
+      cap = 1;
+      rescued = true;
+    }
     // A thumb arcing up while swiping sideways on a jump too small to flip: take it as the spin it was meant to be
     if (cap < 1 && axis === 'flip' && Math.abs(steer) >= AIR_V2.holdThreshold + 0.05) {
       const spinCap = capFor(st, ctx.vehRates, 'spin', usable);
       if (spinCap >= 1) {
         axis = 'spin';
         cap = spinCap;
+      } else if (rescueFits(st, ctx.vehRates, 'spin', usable)) {
+        axis = 'spin';
+        cap = 1;
+        rescued = true;
       }
     }
-    if (cap < 1) return reject(axis === 'flip' ? 'flip-needs-air' : 'spin-needs-air'); // keep waiting
+    // A drag up through a kicker lip (prewind, see reanchorStick) is a backflip only when one fits: on a jump too
+    // small for it the rider just pops (owner 2026-12-03), no grab
+    if (cap < 1 && st.prewind && axis === 'flip') {
+      st.phase = 'straight';
+      return out;
+    }
+    if (cap < 1) {
+      // Not even one unit fits: the push is a grab instead (the biggest trick this air has room for). Only a
+      // push with almost no air left does nothing.
+      if (st.remaining < AIR_V2.styleMinAir) return reject(axis === 'flip' ? 'flip-needs-air' : 'spin-needs-air');
+      st.phase = 'style';
+      st.styleAxis = axis;
+      st.styleDir = axis === 'spin' ? Math.sign(steer) : Math.sign(pitch);
+      st.styleT = 0;
+      st.styleOn = true;
+      st.commitT = ctx.airT;
+      out.push({ type: 'style', axis, dir: st.styleDir });
+      return out;
+    }
+    st.rescued = rescued;
     st.axis = axis;
     st.dir = axis === 'spin' ? Math.sign(steer) : Math.sign(pitch);
     st.unit = axis === 'spin' ? SPIN_UNIT[st.vehicle] || 180 : 360;
@@ -304,14 +374,15 @@ export function stepAirTrick(st, input, ctx) {
       const avail = Math.max(0.05, st.remaining - AIR_V2.spotGap - lead);
       const fit = (paceToMax ? st.capNow * st.unit - st.angle : remainingDeg) / avail;
       const floor = stretch ? AIR_V2.finishMin : AIR_V2.fitMin;
-      wantOmega = Math.min(st.rate * AIR_V2.fitMax, Math.max(st.rate * floor, fit));
+      // (up to rescueMax: only a unit that no longer fits at fitMax asks for more, see capNow and rescueFits)
+      wantOmega = Math.min(st.rate * AIR_V2.rescueMax, Math.max(st.rate * floor, fit));
     }
     // Ease out over the last few degrees so the rotation "sticks" instead of stopping dead
     if (st.phase === 'finishing' && remainingDeg < AIR_V2.easeOutDeg) {
       wantOmega *= Math.max(0.45, remainingDeg / AIR_V2.easeOutDeg);
     }
     // Ramp in (never instant full speed); omega never goes negative
-    const accel = st.rate / AIR_V2.rampIn;
+    const accel = (st.rescued ? st.rate * AIR_V2.rescueMax : st.rate) / AIR_V2.rampIn; // a rescued unit snaps in faster
     if (st.omega < wantOmega) st.omega = Math.min(wantOmega, st.omega + accel * dt);
     else {
       // after letting go, ease down to the finishing pace (the last few degrees still brake quickly to stick it)
@@ -381,17 +452,17 @@ export function trickSummary(st) {
 }
 
 /**
- * Grade the touchdown by orientation. Returns { grade: 'perfect'|'clean'|'sketchy'|'bail', err, switchLanding }.
- * Assisted mode (the only mode in this trial build): spins never bail; flips bail past 84 degrees (today's rule).
+ * Grade the touchdown by orientation. Returns { grade: 'perfect'|'clean'|'sketchy', err, switchLanding }.
+ * No touchdown is a bail: however far off the rotation is, the rider rides away and the error costs speed
+ * (landingSpeedKeep). `err` is in degrees: up to 180 for a flip landed upside down.
  */
 export function gradeLanding(st, { grabbing }) {
-  if (st.phase === 'none' || st.phase === 'window' || st.phase === 'straight') {
+  if (st.phase === 'none' || st.phase === 'window' || st.phase === 'straight' || st.phase === 'style') {
     return { grade: 'clean', err: 0, switchLanding: false, straight: true };
   }
   const unit = st.axis === 'spin' ? (st.vehicle === 'bike' ? 360 : 180) : 360;
   const mod = ((st.angle % unit) + unit) % unit;
   let err = Math.min(mod, unit - mod);
-  const nearErr = err;
   let landedUnits = Math.round(st.angle / unit);
   if (st.axis === 'spin' && (st.phase === 'rotating' || st.phase === 'finishing') && mod > 0.001) {
     // Touched down mid-spin: momentum finishes it forwards (the rider swings round on the snow) unless it had only
@@ -406,18 +477,25 @@ export function gradeLanding(st, { grabbing }) {
   const front = isFlip && st.dir < 0;
   const tolMul = (front ? 0.8 : 1) * (st.vehicle === 'bike' ? 1.2 : 1);
 
-  if (isFlip && err > PHYSICS.sketchyLandingDeg) return { grade: 'bail', err, switchLanding };
-  if (st.offAxis && Math.max(nearErr, offAxisTilt(st)) > 84) return { grade: 'bail', err, switchLanding };
-
   let grade;
   if (err <= AIR_V2.perfectDeg * tolMul && st.phase === 'spotted' && st.spotT >= AIR_V2.perfectSpot) grade = 'perfect';
   else if (err <= AIR_V2.settleDeg * tolMul) grade = 'clean';
-  else if (err <= (isFlip ? AIR_V2.sketchyFlipDeg : AIR_V2.sketchySpinDeg) * tolMul) grade = 'sketchy';
-  else grade = 'sketchy'; // assisted: under-rotation is sketchy, never a surprise bail
+  else grade = 'sketchy'; // under-rotation at any angle: sketchy, never a bail
   // Trial build: a grab still held at touchdown can't be PERFECT (the plan says SKETCHY; softened because the
   // second finger is also Nitro on the ground today, see PLAN.md section 16)
   if (grabbing && grade === 'perfect') grade = 'clean';
   return { grade, err, switchLanding };
+}
+
+/**
+ * Share of speed kept through a SKETCHY touchdown `err` degrees from finished, after `airT` seconds of air.
+ * A smooth curve instead of a crash: 25 degrees off keeps about 95%, 45 keeps 85%, 90 or more (sideways, or a
+ * flip landed on its back) keeps 70%. Half that cost on a long air.
+ */
+export function landingSpeedKeep(err, airT = 0) {
+  const e = (Math.min(90, Math.max(0, err)) * Math.PI) / 180;
+  const long = Math.min(1, Math.max(0, (airT - AIR_V2.sloppyAir0) / (AIR_V2.sloppyAir1 - AIR_V2.sloppyAir0)));
+  return 1 - AIR_V2.sloppyK * (1 - 0.5 * long) * Math.sin(e) ** 2;
 }
 
 /** Input debug: the caps a push would get right now, per axis. */

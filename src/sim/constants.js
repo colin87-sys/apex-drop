@@ -10,7 +10,7 @@ export const TRACK = {
   wallSteepness: 0.14,
   forkSpacing: 132, // meters between 3-feature tactical forks
   firstForkS: 105, // first 3-feature fork hits ~3s into the run for instant excitement!
-  biomeLength: 840, // meters per biome — long enough to link 2-3 rich combos per section!
+  biomeLength: 1120, // meters per biome: one set of 3-4 of the long, slow features (plans/course-pacing Phase B)
 };
 
 export const VEHICLES = {
@@ -190,14 +190,14 @@ export const BIOMES = [
 ];
 
 // Structured Riders Republic-style Sport Zones alternating Exclusive Sport Legs with Open Freeride!
-// Positions are local to each 3360m (4 * 840m) mountain loop (~10-15s per exclusive section!).
+// Positions are local to each 4480m (4 * 1120m) mountain loop (~10-15s per exclusive section!).
 export const ZONES = [
   {
     id: 'freeride_drop',
     name: 'OPEN FREERIDE DROP',
     subtitle: 'ANY RIDE — FIND YOUR FLOW',
     startS: 0,
-    endS: 220,
+    endS: 293,
     exclusive: null,
     color: '#00d4ff',
   },
@@ -205,8 +205,8 @@ export const ZONES = [
     id: 'board_park',
     name: 'SNOWBOARD FREESTYLE PARK',
     subtitle: 'RAILS • BUTTER PADS • BIG AIR — BOARD +50%',
-    startS: 220,
-    endS: 840,
+    startS: 293,
+    endS: 1120,
     exclusive: 'board',
     color: '#00d4ff',
   },
@@ -214,8 +214,8 @@ export const ZONES = [
     id: 'bike_downhill',
     name: 'MTB RED ROCK DOWNHILL',
     subtitle: 'SMASH LANES • PUMP WHOOPS • TURBO PADS — BIKE +25%',
-    startS: 840,
-    endS: 1420,
+    startS: 1120,
+    endS: 1893,
     exclusive: 'bike',
     color: '#ff6d24',
   },
@@ -223,8 +223,8 @@ export const ZONES = [
     id: 'freeride_canyon',
     name: 'CANYON OPEN FREERIDE',
     subtitle: 'OPEN RIDGE — CHOOSE YOUR LINE',
-    startS: 1420,
-    endS: 1680,
+    startS: 1893,
+    endS: 2240,
     exclusive: null,
     color: '#ffd43b',
   },
@@ -232,8 +232,8 @@ export const ZONES = [
     id: 'wing_corridor',
     name: 'WINGSUIT SKY CORRIDOR',
     subtitle: 'THERMALS • SKY NEEDLES • TARGETS • RINGS',
-    startS: 1680,
-    endS: 2520,
+    startS: 2240,
+    endS: 3360,
     exclusive: 'wing',
     color: '#10e88a',
   },
@@ -241,8 +241,8 @@ export const ZONES = [
     id: 'freeride_sunset',
     name: 'SUNSET OPEN FREERIDE',
     subtitle: 'GOLDEN HOUR — ANY RIDE FLOWS',
-    startS: 2520,
-    endS: 2780,
+    startS: 3360,
+    endS: 3707,
     exclusive: null,
     color: '#ff8a5b',
   },
@@ -250,8 +250,8 @@ export const ZONES = [
     id: 'ski_slalom',
     name: 'SKI SUPER-G SLALOM',
     subtitle: 'GIANT SLALOM • TURBO PADS — SKI +45%',
-    startS: 2780,
-    endS: 3360,
+    startS: 3707,
+    endS: 4480,
     exclusive: 'ski',
     color: '#ffe12b',
   },
@@ -308,9 +308,10 @@ export const FEATURE_TYPES = {
 };
 
 // Race format for Mass Drop with bots v2 (plans/bots-and-progression/PLAN.md section 8).
-// A cycle is one pass through all four biomes (4 x 840 m); the race ends after `cycles` of them.
+// A cycle is one pass through all four biomes (4 x 1120 m); the race ends after `cycles` of them.
+// The one place to change the race's lap count.
 export const RACE = {
-  cycles: 3, // 3 x 3,360 m = 10,080 m, about 2 minutes at racing pace
+  cycles: 3, // 3 x 4,480 m = 13,440 m, about 3:20 at racing pace
   finalStretchFrac: 0.2, // "FINAL STRETCH" from 80% of the distance
   runoutT: 6, // seconds of run-out after you cross the line while the field finishes
   zeroShieldWipeoutT: 2.6, // a wipeout with no shields left costs about 2 s more instead of ending the race
@@ -331,7 +332,7 @@ export const PHYSICS = {
   apexScoreMul: 2.0,
   popBuffer: 0.22, // forgiving jump input buffer
   coyoteTime: 0.14,
-  perfectLipWindow: 0.14, // jump near kicker/rail lip for PERFECT POP!
+  perfectLipWindow: 0.35, // s: a jump press this close to a kicker lip is held and paid as a PERFECT POP at the lip
   comboWindow: 4.2, // seconds to link next feature/trick
   maxMultiplier: 30,
   maxShields: 3,
@@ -345,10 +346,6 @@ export const PHYSICS = {
   wingPitchSpeed: 8.5,
   wingLiftFromSpeed: 0.11,
   wingDiveSpeedBonus: 18,
-  // Forgiving casual landing window with clear mastery tiers
-  cleanLandingDeg: 44,
-  sketchyLandingDeg: 84, // >84° upside down flip = wipeout (yaw never crashes!)
-  autoLevelRate: 460, // crisp auto-leveling assist when player nears touchdown
   // Manual / Butter / Wheelie combo-bridging tuning
   manualPitchThreshold: -0.35,
   manualCarveMul: 0.72,
@@ -387,14 +384,50 @@ export const RIVAL_ROSTER = [
   { id: 4, name: 'NOVA', vehicle: 'wing', color: '#10e88a' },
 ];
 
+/**
+ * Interactive rails, phase 1 (plans/course-pacing/JIB-PLAN.md 3.2a, 3.3; behind ?jib=2).
+ * The pop zone is the last popZoneT seconds of a segment at the current speed (never under
+ * popZoneMinM metres, never more than the segment's second half). A pop in its last perfectT
+ * seconds is PERFECT, earlier in it GOOD, and up to lateT after the end (on the auto hop) GOOD.
+ * A tap outside the zone (and not within popHoldT of it) hops off the rail; so does a
+ * full side drag (|steer| >= bailSteer for bailHoldT). After a hop-off no rail catches the rider
+ * for bailMagnetOffT and the line just left never does.
+ */
+export const JIB = {
+  popZoneT: 0.3,
+  popZoneMinM: 12,
+  perfectT: 0.15,
+  lateT: 0.08,
+  popHoldT: 0.1, // s: a tap this close before the zone waits and fires at its start (GOOD); earlier taps hop off
+  speedPerfect: 3, // m/s per PERFECT pop
+  speedGood: 1.5, // m/s per GOOD pop
+  lineSpeed: 4, // m/s for a PERFECT LINE
+  lineSpeedCap: 13, // m/s: the most one line can add (pops + line bonus); held as top speed to the line's end
+  bailMagnetOffT: 0.6,
+  bailSteer: 0.6, // owner: hopping off shouldn't need a hard drag (was 0.85)
+  bailHoldT: 0.1,
+  upPitch: 0.4, // drag up this far (about 22 px of thumb) to pop / hop off, like a tap
+  upRearm: 0.2,
+  bailSideV: 7, // m/s sideways on a side hop-off
+  bailSideVyMul: 0.6, // x ollieVy on a side hop-off
+  bailTapV: 5, // m/s sideways on a tap hop-off (so the rider lands beside the rail, not through it)
+  bailVuT: 0.3, // s the hop-off's sideways speed is held against the air steering
+};
+
 export const SCORING = {
   per180: 250,
   perFlip: 650,
   grabPerSec: 600,
   grabBase: 280,
   tweakMul: 1.5,
-  railPerMeter: 55,
+  railPerMeter: 18, // plans/course-pacing 6.5: rails are about 4x longer, a median grind pays ~1.3x what it did
   switchUp: 400,
+  switchUpMax: 3, // paid switch-ups per rail (the longer rails have 4x the window)
+  // jib=2 (plans/course-pacing/JIB-PLAN.md 3.3): pop grades at a segment end and the line bonus
+  railPopPerfect: 450, // x railBonus
+  railPopGood: 200, // x railBonus
+  lineClean: 400, // x segments: every pop GOOD or better
+  linePerfect: 800, // x segments: every pop PERFECT
   perfectPop: 550,
   perfectSwap: 1500,
   ringPass: 850,
@@ -466,23 +499,16 @@ export const TUNING_V2 = {
   tuckKMul: 0.5,
   tuckGripMul: 0.55,
   carveFlowComboAdd: 0.8,
-  // Board butter pivot & pre-wind
+  // Board butter pivot
   butterPivotRate: 300, // deg/s at full stick
   butterPivotCarveMul: 0.4,
   butterHalfPts: 200,
-  windUpEdge: 0.6,
-  windUpWindow: 0.3,
-  windUpSpinMul: 1.25,
-  // MTB timed pump & whip
+  // MTB timed pump
   pumpPerfectSpeed: 9,
   pumpPlainSpeed: 3,
   pumpEarly: 0.12,
   pumpLate: 0.1,
   pumpStompMaxH: 3.0,
-  whipMin: 45,
-  whipMax: 135,
-  whipLandMax: 25,
-  whipPts: 400,
   // Lateral push impulse decay (1/s)
   impulseDecay: 5,
 };

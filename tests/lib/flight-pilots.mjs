@@ -92,13 +92,13 @@ function ringPilot(skim) {
   };
 }
 
-export const DEFAULT_FLAGS = { boss: true, bots: 2, handling: 1, air: 1, balance: 1 };
+export const DEFAULT_FLAGS = { boss: true, bots: 2, handling: 1, balance: 1 };
 
-/** Flag matrix: handling, air, bots and balance each at 1 and 2. */
+/** Flag matrix: handling, bots and balance each at 1 and 2. */
 export function flagMatrix() {
   const out = [];
-  for (const handling of [1, 2]) for (const air of [1, 2]) for (const bots of [1, 2]) for (const balance of [1, 2]) {
-    out.push({ boss: true, handling, air, bots, balance });
+  for (const handling of [1, 2]) for (const bots of [1, 2]) for (const balance of [1, 2]) {
+    out.push({ boss: true, handling, bots, balance });
   }
   return out;
 }

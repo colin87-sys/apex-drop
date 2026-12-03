@@ -21,6 +21,12 @@
 import * as THREE from 'three';
 import { makeMaterial, chainHook } from '../core/materials.js';
 import { atmosphere } from '../core/atmosphere.js';
+import { TRACK } from '../../../sim/constants.js';
+
+// GLSL float literals for the biome length (plans/course-pacing Phase B: 1120 m biomes)
+const BL = TRACK.biomeLength.toFixed(1);
+const CYC = (4 * TRACK.biomeLength).toFixed(1);
+const BLEND0 = (TRACK.biomeLength - 55).toFixed(1);
 
 // ---------------------------------------------------------------------------- baked textures
 
@@ -244,10 +250,10 @@ varying vec4 vBio;
 varying vec3 vTWorld;
 varying vec3 vTNw;
 vec4 tBiomeW(float s) {
-  float c = mod(max(s, 0.0), 3360.0);
-  float idx = floor(c / 840.0);
-  float ls = c - idx * 840.0;
-  float b = clamp((ls - 785.0) / 55.0, 0.0, 1.0);
+  float c = mod(max(s, 0.0), ${CYC});
+  float idx = floor(c / ${BL});
+  float ls = c - idx * ${BL};
+  float b = clamp((ls - ${BLEND0}) / 55.0, 0.0, 1.0);
   vec4 ids = vec4(0.0, 1.0, 2.0, 3.0);
   vec4 cur = vec4(equal(vec4(idx), ids));
   vec4 nxt = vec4(equal(vec4(mod(idx + 1.0, 4.0)), ids));

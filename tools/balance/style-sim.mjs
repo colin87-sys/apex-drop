@@ -18,7 +18,7 @@ import { suitsTerrain } from '../../src/sim/balance.js';
 
 const ALL_PLANS = ['cue', 'zone', 'mono:board', 'mono:ski', 'mono:ski+tuck', 'mono:bike', 'cue+holdski', 'cue+noapex'];
 export const SEEDS = [2026, 4242, 777, 1337, 9001, 31337, 555, 8080, 1234, 999];
-const BASE_OPTS = { massDrop: true, packSize: 32, bots: 2, handling: 2, air: 2, race: 'finish' };
+const BASE_OPTS = { massDrop: true, packSize: 32, bots: 2, handling: 2, race: 'finish' };
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 

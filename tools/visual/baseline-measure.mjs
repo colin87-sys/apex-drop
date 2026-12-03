@@ -13,6 +13,7 @@
 
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { TRACK } from '../../src/sim/constants.js';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -97,13 +98,13 @@ const BIOMES = [
 for (let i = 0; i < BIOMES.length; i++) {
   const [name, vehicle] = BIOMES[i];
   for (const off of [18, 300]) {
-    const sceneStats = await page.evaluate(([i, off, v]) => {
+    const sceneStats = await page.evaluate(([i, off, v, BL]) => {
       const A = window.__apexDrop;
       const g = A.game;
       A.swapVehicle(v);
       g.vehicle = v;
       A.jumpToBiome(i);
-      g.s = i * 840 + off;
+      g.s = i * BL + off;
       g.course.update(g.s);
       // Pull the whole pack into view so the 63 remote riders are all on screen.
       (g.rivals || []).forEach((r, k) => {
@@ -128,7 +129,7 @@ for (let i = 0; i < BIOMES.length; i++) {
         }
       });
       return { sceneMeshes: meshes, shadowCasters: casters, materials: mats.size, geometries: geos.size, textures: texs.size };
-    }, [i, off, vehicle]);
+    }, [i, off, vehicle, TRACK.biomeLength]);
     await page.waitForTimeout(1200);
     const frame = await page.evaluate(() => ({
       ...window.__gl.frame,

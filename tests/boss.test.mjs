@@ -309,12 +309,15 @@ test('boss: no biome has fewer features than the course without boss jumps, and 
         const c = count(on, pb, lap, b);
         assert.ok(c.total >= a.total, `seed ${seed} lap ${lap} biome ${b}: ${c.total} features with boss jumps vs ${a.total} without`);
         for (const k of Object.keys(a)) if (k !== 'total') assert.ok((c[k] || 0) >= a[k] - 1, `seed ${seed} lap ${lap} biome ${b} ${k}: ${c[k] || 0} vs ${a[k]}`);
-        assert.ok(c.total >= 10, `seed ${seed} lap ${lap} biome ${b}: only ${c.total} features`);
+        // plans/course-pacing: about half the pieces, each 2-4x longer (was >= 10)
+        assert.ok(c.total >= 8, `seed ${seed} lap ${lap} biome ${b}: only ${c.total} features`);
       }
       for (const bj of pb.bossJumps) {
         let run = 0;
         for (const k of KEYS) for (const f of pb[k]) if (f.dressed && (f.s ?? f.s0) > bj.windupS - 450 && (f.s ?? f.s0) < bj.windupS) run++;
-        assert.ok(run >= 5, `seed ${seed} #${bj.n}: ${run} features in the meter run`);
+        // plans/course-pacing 6.7: the meter run holds fewer, longer pieces (0.9 s pads, 1.3 s+
+        // rails); the APEX meter at the boss lip is checked in the browser instead (within 15 %)
+        assert.ok(run >= 2, `seed ${seed} #${bj.n}: ${run} features in the meter run`);
       }
       // Dressing never lands in a designed jump's flight or landing
       for (const j of pb.jumps) {
