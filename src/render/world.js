@@ -15,7 +15,8 @@ import {
   createWoodTexture,
 } from './textures.js';
 
-import { railU, railH } from '../sim/rails.js';
+import { popZoneStart, railT, railU, railH } from '../sim/rails.js';
+import { BIOME_DESIGN } from '../sim/grammar.js';
 import { BossScenery } from './bossScenery.js';
 import { FlightScenery } from './flightScenery.js';
 
@@ -176,6 +177,18 @@ export class MountainWorld {
         roughness: 0.22,
       })
     );
+
+    // jib=2: the pop zone's gold (the rail's last 0.30 s and the hoop over its end); pulses while grinding
+    this.railGoldMat = markShared(
+      new THREE.MeshStandardMaterial({
+        color: 0xffc21a,
+        emissive: 0xffa400,
+        emissiveIntensity: 0.9,
+        metalness: 0.55,
+        roughness: 0.25,
+      })
+    );
+    this.jib = 1;
 
     // Shredders-style corrugated steel shipping containers with street-art graffiti (3 variants)
     const containerBump = createContainerBumpTexture();
@@ -505,6 +518,8 @@ export class MountainWorld {
       balloonStripe: markShared(new THREE.TorusGeometry(6.42, 0.72, 6, 18)),
       balloonBasket: markShared(new THREE.BoxGeometry(2.0, 1.6, 2.0)),
       railLeadStrip: markShared(new THREE.PlaneGeometry(3.4, 9)),
+      // jib=2: the gold pop hoop over every segment end (half torus, 3.2 m tall from the snow)
+      popHoop: markShared(new THREE.TorusGeometry(3.2, 0.13, 6, 28, Math.PI)),
       unitBox: markShared(new THREE.BoxGeometry(1, 1, 1)),
       updraftCyl: markShared(new THREE.CylinderGeometry(2.6, 1.5, 7.5, 14, 1, true)),
       slalomPole: markShared(new THREE.CylinderGeometry(0.075, 0.1, 3.3, 6)),
@@ -842,6 +857,8 @@ export class MountainWorld {
   /** Sync all streaming 3D course features, chasm rings, obstacles, pickups, slalom gates, mini-kickers, and scenery */
   update(game, dt) {
     this.beamNearFade.value = game.handling === 2 ? 1 : 0;
+    this.jib = game.jib === 2 ? 2 : 1;
+    if (this.jib === 2) this.railGoldMat.emissiveIntensity = game.mode === 'rail' ? 1.0 + 0.6 * Math.sin(game.time * 14) : 0.9;
     // flight: its own static terrain replaces the ribbon over the flight span (built ahead, in chunks)
     if (this.terrain.flight && !this.flightScenery) this.flightScenery = new FlightScenery(this.root, this);
     if (this.flightScenery) this.flightScenery.update(game, dt);
@@ -983,6 +1000,28 @@ export class MountainWorld {
         }
       }
       const curve = new THREE.CatmullRomCurve3(pts);
+      // jib=2: the pop zone (at the biome's pace speed) is a gold piece of tube, with a hoop over the end
+      const goldT = this.jib === 2 ? railT(feat, popZoneStart(feat, (BIOME_DESIGN[feat.biomeId] || {}).paceSpeed || 60)) : 1;
+      const tubePieces = (radius, radial, mainMat) => {
+        if (goldT >= 1) return [new THREE.Mesh(new THREE.TubeGeometry(curve, segs * 2, radius, radial, false), mainMat)];
+        const piece = (t0, t1, n) => {
+          const p = [];
+          for (let i = 0; i <= n; i++) p.push(curve.getPoint(t0 + ((t1 - t0) * i) / n));
+          return new THREE.CatmullRomCurve3(p);
+        };
+        const nGold = Math.max(3, Math.round(segs * (1 - goldT)));
+        const nMain = Math.max(3, segs - nGold);
+        return [
+          new THREE.Mesh(new THREE.TubeGeometry(piece(0, goldT, nMain), nMain * 2, radius, radial, false), mainMat),
+          new THREE.Mesh(new THREE.TubeGeometry(piece(goldT, 1, nGold), nGold * 2, radius * 1.08, radial, false), this.railGoldMat),
+        ];
+      };
+      if (goldT < 1) {
+        const endWp = this.terrain.toWorld(feat.sEnd, railU(feat, 1), 0);
+        const hoop = new THREE.Mesh(this.geos.popHoop, this.railGoldMat);
+        hoop.position.set(endWp.x, endWp.y, endWp.z);
+        g.add(hoop);
+      }
       if (feat.box) {
         // Jib box: a wide flat-topped slab following the line, skirted to the snow
         for (let i = 0; i < segs; i++) {
@@ -997,12 +1036,12 @@ export class MountainWorld {
           slab.castShadow = true;
           g.add(slab);
         }
-        const top = new THREE.Mesh(new THREE.TubeGeometry(curve, segs * 2, 0.12, 6, false), this.railCyanMat);
-        g.add(top);
+        for (const top of tubePieces(0.12, 6, this.railCyanMat)) g.add(top);
       } else {
-        const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, segs * 2, 0.24, 8, false), this.railCyanMat);
-        tube.castShadow = true;
-        g.add(tube);
+        for (const tube of tubePieces(0.24, 8, this.railCyanMat)) {
+          tube.castShadow = true;
+          g.add(tube);
+        }
       }
 
       // Shredders-style corrugated graffiti shipping container bonk base under long straight rails

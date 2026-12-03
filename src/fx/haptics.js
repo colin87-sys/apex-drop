@@ -11,6 +11,8 @@ const PATTERNS = {
   pump: 10,
   butter: 12,
   pop: 12,
+  railPop: 10, // jib=2: a GOOD pop (light tick)
+  railPerfect: 22, // jib=2: a PERFECT pop (medium)
   landClean: 18,
   landSketchy: [30, 40, 30],
   wingStall: [25, 50, 25],

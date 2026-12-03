@@ -122,6 +122,21 @@ function readBalanceFlag() {
   }
 }
 const BALANCE = readBalanceFlag();
+
+// Interactive rails (plans/course-pacing/JIB-PLAN.md): ?jib=2 turns on pop zones and hop off anytime,
+// remembered; ?jib=1 turns it off. Test builds can default it on with VITE_JIB_DEFAULT=2.
+function readJibFlag() {
+  const def = import.meta.env?.VITE_JIB_DEFAULT === '2' ? 2 : 1;
+  try {
+    const q = new URLSearchParams(window.location.search).get('jib');
+    if (q === '1' || q === '2') localStorage.setItem('apexdrop_jib', q);
+    const saved = q || localStorage.getItem('apexdrop_jib');
+    return saved === '2' ? 2 : saved === '1' ? 1 : def;
+  } catch {
+    return def;
+  }
+}
+const JIB_FLAG = readJibFlag();
 const APEX_PERK_TOAST = {
   board: 'APEX FLOW STATE! RAILS, TRICKS & BUTTERS 3×',
   ski: 'APEX RHYTHM! GATES & CARVES 3×',
@@ -199,7 +214,7 @@ let selectedMode = FLIGHT_FLAG ? 'mass32' : 'live'; // 'live' (default: 32-playe
 let runSeed = 1337;
 
 function getModeOpts(mode = selectedMode) {
-  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill, balance: BALANCE, boss: BOSS_FLAG, ...(FLIGHT_FLAG ? { flight: true } : {}) };
+  const botOpts = { bots: BOTS_FLAGS.bots, race: BOTS_FLAGS.race, rivals: BOTS_FLAGS.rivals, botSkill: BOTS_FLAGS.botSkill, balance: BALANCE, jib: JIB_FLAG, boss: BOSS_FLAG, ...(FLIGHT_FLAG ? { flight: true } : {}) };
   if (mode === 'mass64') return { massDrop: true, packSize: 64, handling: HANDLING, ...botOpts };
   if (mode === 'solo') return { massDrop: false, packSize: 5, handling: HANDLING, ...botOpts };
   return { massDrop: true, packSize: 32, handling: HANDLING, ...botOpts };
@@ -677,6 +692,31 @@ function handleEvents(events) {
         audio.playPop(false);
         hud.showToast(ev.name, '#00e5ff');
         break;
+      case 'railPop':
+        // jib=2: the pop grade reads above the rider, where the thumb is looking (JIB-PLAN 3.10)
+        if (ev.grade === 'perfect') {
+          audio.playPop(true);
+          haptics.play('railPerfect');
+          chaseCam.addShake(0.12);
+          setTrickReadout('PERFECT POP', '#ffd000', 0.9);
+          particles.burst(rp.x, rp.y, rp.z, 16, { color: 0xffc21a, speed: 10, up: 6 });
+        } else if (ev.grade === 'good') {
+          haptics.play('railPop');
+          setTrickReadout('POP', '#ffffff', 0.7);
+        }
+        break;
+      case 'railLine':
+        if (ev.grade) {
+          const label = ev.grade === 'perfect' ? 'PERFECT LINE' : 'CLEAN LINE';
+          const prev = trickReadoutT > 0 && /POP$/.test(trickReadout.textContent) ? `${trickReadout.textContent}\n` : '';
+          setTrickReadout(`${prev}${label}`, ev.grade === 'perfect' ? '#ffd000' : '#10e88a', 1.2);
+          if (ev.grade === 'perfect') audio.playLandPerfect?.(ev.segs);
+        }
+        break;
+      case 'railHopOff':
+        audio.playPop(false);
+        setTrickReadout('HOP OFF', '#f4faff', 0.5);
+        break;
       case 'railSwitch':
         audio.playTrick(game.comboMult);
         hud.showToast(`${ev.name} +1×`, '#00e5ff');
@@ -1086,7 +1126,8 @@ Object.assign(trickReadout.style, {
   opacity: '0',
   transition: 'opacity 120ms ease-out',
   zIndex: '40',
-  whiteSpace: 'nowrap',
+  whiteSpace: 'pre', // jib=2: a pop grade and the line bonus stack on two lines
+  textAlign: 'center',
 });
 document.body.appendChild(trickReadout);
 let trickReadoutT = 0;
