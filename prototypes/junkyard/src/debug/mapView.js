@@ -37,6 +37,7 @@ export function drawParkMap(ctx, { rider = null, showScenery = true } = {}) {
   // suggested lines
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const [name, pts] of Object.entries(LINES)) {
+    if (!LINE_COLOURS[name]) continue; // the Garden's lines only
     ctx.strokeStyle = LINE_COLOURS[name]; ctx.lineWidth = 16;
     ctx.beginPath();
     pts.forEach(([px, pz], i) => (i ? ctx.lineTo(mapX(px), mapY(pz)) : ctx.moveTo(mapX(px), mapY(pz))));

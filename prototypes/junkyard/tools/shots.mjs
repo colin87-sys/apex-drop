@@ -27,6 +27,13 @@ const VIEW = {
 
 // Shot sets per build step. `q` is the query string; `wait` the window flag that means ready.
 export const SETS = {
+  // park v2, step 2: the Garden's lines ride as today under the new physics
+  v2step02: [
+    { name: 'ride-right-pipe', q: '?line=right&t=4.0&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'ride-right-boom', q: '?line=right&t=10.3&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'ride-left-car-gap', q: '?line=left&t=8.95&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'ride-portrait', q: '?line=right&t=10.3&freeze=1', view: 'portrait', wait: '__shotReady', settle: 600 },
+  ],
   // park v2, step 1: the Scrap Garden at its new place, its gate, and the bare mountain above it
   v2step01: [
     { name: 'garden-start', q: '?view=look&cam=start', view: 'landscape', wait: '__shotReady' },

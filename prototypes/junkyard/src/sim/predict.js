@@ -1,4 +1,4 @@
-// The air predictor and the rail lock: step a ballistic path at 1/60 s for up to 4 s over the snow, box tops
+// The air predictor and the rail lock: step a ballistic path at 1/60 s for up to AIR.PREDICT_MAX (6 s) over the snow, box tops
 // and rails, and return the time left, the landing point and what it lands on. The same lock test decides in
 // the simulation when an airborne rider lands on a rail, so a predicted rail landing is the one the rider makes.
 // Pure: no three.js, no DOM.
@@ -41,7 +41,7 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
 /**
  * predictAir({ x, y, z, vx, vy, vz }, { rails }) -> { time, x, y, z, surface, rail, maxAbove }
  * surface is 'snow', a solid id or a rail id (then `rail` is { q, s, dir }); time is Infinity if nothing is hit
- * within AIR.PREDICT_MAX (it never is in this park). maxAbove is the greatest height of the path above the
+ * within AIR.PREDICT_MAX (6 s; the Last Send is 3.8 s). maxAbove is the greatest height of the path above the
  * ground beneath it. `rails` is the railLock options of this air (false leaves rails out).
  */
 export function predictAir(s, { dt = AIR.PREDICT_DT, maxTime = AIR.PREDICT_MAX, gravity = AIR.GRAVITY, rails = {} } = {}) {

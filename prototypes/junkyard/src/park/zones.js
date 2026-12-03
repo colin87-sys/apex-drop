@@ -5,10 +5,12 @@ import { baseAt, groundAt, boxTop, limitsAt } from './terrain.js';
 import { RAIL_BY_ID } from './rails.js';
 import { RIDE, GRIND } from '../config.js';
 
-// Kicker gold zones: the last POP_ZONE_LEN metres before the lip, the kicker's width.
+// Kicker gold zones: the last POP_ZONE_LEN metres before the lip (or POP_ZONE_TIME s at the kicker's design
+// speed v, when that is longer), the kicker's width.
+export const popZoneLength = (k) => Math.max(RIDE.POP_ZONE_LEN, k.v ? RIDE.POP_ZONE_TIME * k.v : 0);
 export const POP_ZONES = KICKERS.map((k) => {
   const { lip } = kickerSpan(k);
-  return { id: k.id, px0: k.c[0] - k.W / 2, px1: k.c[0] + k.W / 2, pz0: lip - RIDE.POP_ZONE_LEN, pz1: lip, lipY: baseAt(k.c[0], lip) + k.H };
+  return { id: k.id, px0: k.c[0] - k.W / 2, px1: k.c[0] + k.W / 2, pz0: lip - popZoneLength(k), pz1: lip, lipY: baseAt(k.c[0], lip) + k.H };
 });
 
 // Rail gold zones are time based (the last GRIND.POP_ZONE_TIME seconds of the rail): the sim decides at runtime.

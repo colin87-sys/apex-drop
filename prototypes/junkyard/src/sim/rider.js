@@ -12,8 +12,8 @@
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
 import { RIDE, AIR, GRIND, SCORE, KMH } from '../config.js';
-import { KICKERS, RAMPS, RAILS, PARK, QUARTERS, GAPS, kickerSpan, TOW_RELEASE_AIM } from '../park/layout.js';
-import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt } from '../park/terrain.js';
+import { KICKERS, RAMPS, RAILS, PARK, QUARTERS, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM } from '../park/layout.js';
+import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, HOOP_ZONE } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
@@ -39,6 +39,58 @@ export const MAGNET_ENTRIES = [
   ...RAMPS.map((r) => ({ id: r.id, x: r.px, z: r.pz0, dir: 0, z1: r.pz1, half: r.W / 2 })),
 ];
 
+// Run-in governor zones (PLAN-v2 section 6): every kicker with a design speed `v`, its width plus GOV_SIDE each
+// side, from GOV_BEFORE (or its own `govBefore`) before the run-up starts to the lip.
+export const GOV_ZONES = KICKERS.filter((k) => k.v).map((k) => {
+  const s = kickerSpan(k);
+  return { id: k.id, v: k.v, px0: k.c[0] - k.W / 2 - RIDE.GOV_SIDE, px1: k.c[0] + k.W / 2 + RIDE.GOV_SIDE, pz0: s.z0 - (k.govBefore ?? RIDE.GOV_BEFORE), pz1: s.lip };
+});
+export function govZoneAt(x, z) {
+  for (const g of GOV_ZONES) if (x >= g.px0 && x <= g.px1 && z >= g.pz0 && z <= g.pz1) return g;
+  return null;
+}
+
+// The line guide's polylines: every suggested line, with its cumulative length.
+const GUIDE_LINES = Object.entries(LINES).map(([name, pts]) => {
+  const L = [0];
+  for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  let z0 = Infinity, z1 = -Infinity;
+  for (const p of pts) { z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+  return { name, pts, L, z0, z1 };
+});
+
+/** The nearest suggested line within `range`: { line, s (distance along it), d } or null. */
+export function nearestLine(x, z, range = RIDE.GUIDE_RANGE) {
+  let best = null, bd = range;
+  for (const ln of GUIDE_LINES) {
+    if (z < ln.z0 - range || z > ln.z1 + range) continue;
+    const P = ln.pts;
+    for (let i = 0; i + 1 < P.length; i++) {
+      const ax = P[i][0], az = P[i][1], vx = P[i + 1][0] - ax, vz = P[i + 1][1] - az, L2 = vx * vx + vz * vz || 1e-9;
+      const t = clamp(((x - ax) * vx + (z - az) * vz) / L2, 0, 1);
+      const d = Math.hypot(ax + vx * t - x, az + vz * t - z);
+      if (d < bd) { bd = d; best = { line: ln, s: ln.L[i] + t * Math.sqrt(L2), d }; }
+    }
+  }
+  return best;
+}
+/** The point `s` metres along a guide line (past its end: its end). */
+function linePoint(ln, s) {
+  const P = ln.pts, L = ln.L;
+  if (s >= L[L.length - 1]) return P[P.length - 1];
+  let i = 1;
+  while (L[i] < s) i++;
+  const t = (s - L[i - 1]) / ((L[i] - L[i - 1]) || 1);
+  return [P[i - 1][0] + (P[i][0] - P[i - 1][0]) * t, P[i - 1][1] + (P[i][1] - P[i - 1][1]) * t];
+}
+
+/** The vertical speed of a rider riding the ground at (x, z) along its heading at its speed (0 in the Scrap
+ *  Garden, as today: its spawns are on gentle snow and its tested approaches start from rest vertically). */
+function groundVy(r) {
+  if (inGarden(r.x, r.z)) return 0;
+  const sl = slopeAlong(r.x, r.z, r.heading, 0.25);
+  return Math.abs(sl) < 0.7 ? -Math.tan(sl) * r.speed : 0;
+}
 /** The kicker a takeoff at (x, z) left from (within its width, between its run-up start and 1 m past the lip). */
 function kickerAt(x, z) {
   for (const k of KICKERS) {
@@ -59,11 +111,13 @@ export function createRider({ spawn = SPAWN } = {}) {
     mode: MODE.RIDE,
     x: spawn.x, y: groundAt(spawn.x, spawn.z), z: spawn.z,
     heading: spawn.heading || 0,
-    speed: RIDE.CRUISE,
+    speed: inGarden(spawn.x, spawn.z) ? RIDE.CRUISE : RIDE.FLOOR,
     vx: 0, vy: 0, vz: 0, // vy always; vx, vz in the air
     steer: 0, // the smoothed steer actually applied (-1..1), before assists
     lean: 0, // visual: radians, LEAN_MAX * steer
-    boost: 0, // cruise boost (Flow, step 7)
+    boost: 0, // FLOW: the floor (or in the Garden the cruise) rises by this
+    slowT: 0, // time under SLOW_PUSH_SPEED without being stuck
+    pushing: false, // the slow push is on
     switch: false,
     time: 0,
     airTime: 0,
@@ -85,6 +139,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     pressHeld: false,
   };
 
+  // start moving with the ground, so a spawn on a steep face rides on instead of taking off
+  r.vy = groundVy(r);
   const emit = (e) => { r.events.push({ t: r.time, ...e }); };
   const tricks = createTricks(r, emit);
   r.tricks = tricks;
@@ -106,7 +162,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.mode = MODE.RIDE;
     r.x = p.x; r.z = p.z; r.y = groundAt(p.x, p.z);
     r.heading = p.heading || 0;
-    r.speed = RIDE.CRUISE; r.vx = r.vy = r.vz = 0;
+    r.speed = inGarden(p.x, p.z) ? RIDE.CRUISE : RIDE.FLOOR; r.vx = r.vy = r.vz = 0;
+    r.slowT = 0; r.pushing = false;
+    r.vy = groundVy(r);
     r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
     emit({ type: 'respawn', reason, wipe: RIDE.RESPAWN_WIPE });
     r.stats.respawns++;
@@ -146,14 +204,15 @@ export function createRider({ spawn = SPAWN } = {}) {
     return assist;
   }
 
+  /** The line magnet. Returns true when it acted (the line guide then stays off). */
   function magnet(dt) {
-    let best = null, bd = RIDE.MAGNET_RANGE;
+    let best = null, bd = Math.max(RIDE.MAGNET_RANGE, RIDE.MAGNET_TIME * r.speed);
     // on a feature's run: line up with it
     for (const e of MAGNET_ENTRIES) {
       if (r.z >= e.z && r.z <= e.z1 && Math.abs(r.x - e.x) <= e.half && Math.abs(wrap(e.dir - r.heading)) < Math.PI / 2) {
         const diff = wrap(e.dir - r.heading);
         r.heading = wrap(r.heading + clamp(diff, -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt));
-        return;
+        return true;
       }
     }
     for (const e of MAGNET_ENTRIES) {
@@ -164,7 +223,30 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (Math.abs(diff) > RIDE.MAGNET_CONE) continue;
       best = diff; bd = d;
     }
-    if (best !== null) r.heading = wrap(r.heading + clamp(best, -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt));
+    if (best !== null) { r.heading = wrap(r.heading + clamp(best, -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt)); return true; }
+    return false;
+  }
+
+  /** The line guide: ease the heading toward a point GUIDE_AHEAD seconds ahead on the nearest line. */
+  function lineGuide(dt) {
+    const n = nearestLine(r.x, r.z);
+    if (!n) return;
+    const p = linePoint(n.line, n.s + RIDE.GUIDE_AHEAD * r.speed);
+    const dx = p[0] - r.x, dz = p[1] - r.z;
+    if (dx * dx + dz * dz < 1) return;
+    const diff = wrap(Math.atan2(dx, dz) - r.heading);
+    r.heading = wrap(r.heading + clamp(diff, -RIDE.GUIDE_RATE * dt, RIDE.GUIDE_RATE * dt));
+  }
+
+  /** Fall-line turn: the heading drifts toward the fall line on a side slope (banks, gully walls, hips). */
+  function fallTurn(dt) {
+    const e = 0.5, c = Math.cos(r.heading), sn = Math.sin(r.heading);
+    // the drop across the heading, toward the rider's right (+heading turns that way)
+    const rx = c, rz = -sn;
+    const drop = (groundAt(r.x - rx * e, r.z - rz * e) - groundAt(r.x + rx * e, r.z + rz * e)) / (2 * e);
+    if (Math.abs(drop) > 1.0) return; // a box edge or a step, not a slope
+    const sinSide = drop / Math.hypot(1, drop);
+    r.heading = wrap(r.heading + (RIDE.FALL_TURN * RIDE.SLOPE_ACCEL * sinSide / Math.max(1, r.speed)) * dt);
   }
 
   /** Look 0.35 s ahead for a box side: hop onto a low one, turn along a tall one. */
@@ -409,7 +491,7 @@ export function createRider({ spawn = SPAWN } = {}) {
 
     const a = railAt(q, g.s, _ra);
     const down = -a.ty * g.dir; // sin of the rail's downhill slope along the travel
-    r.speed = clamp(r.speed + (GRIND.SLOPE_ACCEL * down - GRIND.FRICTION) * dt, GRIND.SPEED_MIN, GRIND.SPEED_MAX);
+    r.speed = clamp(r.speed + (GRIND.SLOPE_ACCEL * down - (q.friction ?? GRIND.FRICTION)) * dt, GRIND.SPEED_MIN, GRIND.SPEED_MAX);
     const left = g.dir > 0 ? q.length - g.s : g.s;
     g.zone = left / r.speed < GRIND.POP_ZONE_TIME;
     r.railZone = g.zone;
@@ -477,16 +559,17 @@ export function createRider({ spawn = SPAWN } = {}) {
     // the rail starts ahead, in range and lined up; riding the lane between two of them (the stairs between the
     // handrail and a side ledge) takes neither, unless one is much nearer (step 12)
     const cands = [];
+    const range = Math.max(GRIND.HOP_ON_RANGE, GRIND.HOP_ON_TIME * r.speed);
     for (const q of RAILS_Q) {
       if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
       const a = railAt(q, 0, _ra);
       const ox = a.x - r.x, oz = a.z - r.z;
       const ahead = ox * dx + oz * dz, signed = ox * dz - oz * dx, side = Math.abs(signed);
       // (rails starting up to 2 m beyond the range count for the lane test only)
-      if (ahead < 0.3 || ahead > GRIND.HOP_ON_RANGE + 2 || side > GRIND.HOP_ON_SIDE + 0.5) continue;
+      if (ahead < 0.3 || ahead > range + 2 || side > GRIND.HOP_ON_SIDE + 0.5) continue;
       const th = Math.hypot(a.tx, a.tz) || 1;
       if (Math.abs(wrap(Math.atan2(a.tx / th, a.tz / th) - r.heading)) > GRIND.HOP_ON_ANGLE) continue;
-      cands.push({ q, signed, side, hop: ahead <= GRIND.HOP_ON_RANGE && side <= GRIND.HOP_ON_SIDE });
+      cands.push({ q, signed, side, hop: ahead <= range && side <= GRIND.HOP_ON_SIDE });
     }
     const L = cands.filter((c) => c.signed < 0), Rr = cands.filter((c) => c.signed > 0);
     const between = L.length && Rr.length
@@ -540,7 +623,21 @@ export function createRider({ spawn = SPAWN } = {}) {
     return true;
   }
 
+  /** ds/dt on the snow (PLAN-v2 section 6); inside the Scrap Garden today's rule, exactly. */
+  function accel(slope, garden) {
+    if (garden) return (RIDE.CRUISE + r.boost - r.speed) * RIDE.RELAX + RIDE.SLOPE_ACCEL * Math.sin(slope);
+    const s = r.speed, surf = RIDE.SURFACES[surfaceAt(r.x, r.z)] || RIDE.SURFACES.groomed;
+    const D = RIDE.DRAG * surf.D * (r.boost > 0 ? RIDE.FLOW_DRAG_MUL : 1);
+    let a = RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * s * s - RIDE.SCRUB * Math.abs(r.steer) * s
+      + RIDE.KUP * Math.max(0, RIDE.FLOOR + (r.boost > 0 ? RIDE.FLOW_FLOOR_ADD : 0) - s);
+    const gov = govZoneAt(r.x, r.z);
+    if (gov) a += RIDE.GOV * (gov.v - s);
+    if (r.pushing) a += RIDE.SLOW_PUSH;
+    return a;
+  }
+
   function stepRide(dt, input) {
+    const garden = inGarden(r.x, r.z);
     const target = clamp(input.steer || 0, -1, 1);
     r.steer += clamp(target - r.steer, -RIDE.STEER_FOLLOW * dt, RIDE.STEER_FOLLOW * dt);
     r.wallCooldown = Math.max(0, r.wallCooldown - dt);
@@ -580,13 +677,18 @@ export function createRider({ spawn = SPAWN } = {}) {
       const st = clamp(r.steer + edgeAssist(), -1, 1);
       const scale = clamp(RIDE.TURN_SPEED_REF / Math.max(1, r.speed), RIDE.TURN_SCALE_MIN, RIDE.TURN_SCALE_MAX);
       r.heading = wrap(r.heading + st * RIDE.TURN_RATE * scale * dt);
-      if (Math.abs(r.steer) < RIDE.MAGNET_STEER_MAX) magnet(dt);
+      const magnetOn = Math.abs(r.steer) < RIDE.MAGNET_STEER_MAX && magnet(dt);
+      // the Scrap Garden keeps today's steering: no fall-line turn and no line guide there
+      if (!garden) {
+        fallTurn(dt);
+        if (!magnetOn && Math.abs(r.steer) < RIDE.GUIDE_STEER_MAX) lineGuide(dt);
+      }
     }
     r.lean = RIDE.LEAN_MAX * r.steer;
 
     // speed
     const slope = slopeAlong(r.x, r.z, r.heading);
-    r.speed += ((RIDE.CRUISE + r.boost - r.speed) * RIDE.RELAX + RIDE.SLOPE_ACCEL * Math.sin(slope)) * dt;
+    r.speed += accel(slope, garden) * dt;
     r.speed = clamp(r.speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
 
     // move
@@ -773,6 +875,10 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (!valid) { r.stats.invalid++; respawn('invalid'); return; }
     r.stuckT = r.speedNow < RIDE.STUCK_SPEED ? r.stuckT + dt : 0;
     if (r.stuckT >= RIDE.STUCK_TIME) { respawn('stuck'); return; }
+    // slow push: under SLOW_PUSH_SPEED for SLOW_PUSH_TIME (and not stuck): push until back at the floor
+    r.slowT = r.mode === MODE.RIDE && r.speedNow < RIDE.SLOW_PUSH_SPEED ? r.slowT + dt : 0;
+    if (r.slowT >= RIDE.SLOW_PUSH_TIME) r.pushing = true;
+    if (r.pushing && (r.mode !== MODE.RIDE || r.speed >= RIDE.FLOOR)) r.pushing = false;
   };
 
   r.speedKmh = () => r.speedNow / KMH;

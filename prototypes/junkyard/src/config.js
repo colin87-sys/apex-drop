@@ -12,28 +12,54 @@ export const SIM = {
 
 // ---- RIDE ----
 export const RIDE = {
+  // park v2 speed rule (PLAN-v2 section 6), outside the Scrap Garden:
+  //   ds/dt = G sin(slope) - F - D s^2 - SCRUB |steer| s + KUP max(0, FLOOR - s) + GOV (v - s) in a run-in
+  FLOOR: 11, // m/s the rider is pushed back up to (was CRUISE 12, which also pulled speed down)
+  KUP: 0.9, // per s, upward only (was RELAX 0.9 both ways)
+  FRICTION: 0.5, // m/s^2
+  DRAG: 0.0042, // per m: settles at 18 m/s on 12 degrees, 26 on 24, 31 on 30
+  SCRUB: 0.04, // per m: carving at full steer costs SCRUB * s m/s^2
+  GOV: 1.5, // per s: the run-in governor eases toward a kicker's design speed v
+  GOV_SIDE: 2, // m either side of the kicker's width
+  GOV_BEFORE: 25, // m before the run-up starts (a kicker may carry its own `govBefore`, LSK1 40)
+  FLOW_FLOOR_ADD: 2, // in FLOW the floor rises by this (the rider's `boost`)
+  FLOW_DRAG_MUL: 0.85, // and drag falls by 15%
+  // F x FRICTION (powder 1.5 m/s^2), D x DRAG. Powder D 3 (plan 2): the plan's "85 km/h down to 40 in 50 m" needs it
+  SURFACES: { groomed: { F: 1, D: 1 }, powder: { F: 3, D: 3 }, fast: { F: 1, D: 0.35 } },
+  // inside the Scrap Garden (px -66 to 66, pz 1620 to 1829) today's rule, exactly:
+  //   ds/dt = (CRUISE + boost - s) * RELAX + SLOPE_ACCEL * sin(slope)
   CRUISE: 12,
+  RELAX: 0.9,
   SPEED_MIN: 6,
-  SPEED_MAX: 26,
+  SPEED_MAX: 36, // 130 km/h (was 26). The Plunge peaks at 34
   SPEED_FLOOR_KMH: 22, // no rule may drop speed below this
-  RELAX: 0.9, // ds/dt = (CRUISE + boost - s) * RELAX + SLOPE_ACCEL * sin(slope)
   SLOPE_ACCEL: 9,
+  SLOW_PUSH_SPEED: 4, // a rider under this for SLOW_PUSH_TIME (not stuck) is pushed along the nearest line
+  SLOW_PUSH_TIME: 2.5,
+  SLOW_PUSH: 3, // m/s^2, until back at the floor
+  FALL_TURN: 0.6, // the heading drifts to the fall line at FALL_TURN * SLOPE_ACCEL * sin(side slope) / s rad/s (not in the Garden)
+  GUIDE_RATE: 0.35, // rad/s: with the finger still and no magnet, ease toward the nearest line
+  GUIDE_STEER_MAX: 0.15,
+  GUIDE_RANGE: 25, // m: lines further than this do not guide
+  GUIDE_AHEAD: 1.2, // s: the point on the line this far ahead
   TURN_RATE: 2.4, // rad/s at steer 1
   TURN_SPEED_REF: 12, // turn rate * clamp(REF / s, MIN, MAX)
-  TURN_SCALE_MIN: 0.6,
+  TURN_SCALE_MIN: 0.35, // was 0.6: at 30 m/s the old floor gave a turn the camera could not follow
   TURN_SCALE_MAX: 1.3,
   STEER_FOLLOW: 10, // steer follows the finger at this rate per second
   LEAN_MAX: 32 * DEG, // visual only
   MAGNET_RATE: 0.7, // rad/s
   MAGNET_STEER_MAX: 0.15,
-  MAGNET_RANGE: 28,
+  MAGNET_RANGE: 28, // m, or MAGNET_TIME seconds of travel when that is further
+  MAGNET_TIME: 2.0,
   MAGNET_CONE: 22 * DEG, // plan 14; tuned so an idle rider finds K6 after K4 (see README)
   EDGE_ASSIST_RANGE: 6,
   GLUE_TIME: 0.22,
   GLUE_HEIGHT: 0.35,
-  LEAVE_GROUND_GAP: 0.02,
+  LEAVE_GROUND_GAP: 0.001, // was 0.02: the rider now flies off any roll-over that falls away faster than gravity
   POP_UP: 3.0,
-  POP_ZONE_LEN: 3.0, // last metres of every kicker
+  POP_ZONE_LEN: 3.0, // last metres of every kicker, or POP_ZONE_TIME seconds at the kicker's design speed v
+  POP_ZONE_TIME: 0.30,
   PERFECT_POP_UP: 4.2,
   PERFECT_POP_SPEED: 1.05,
   BOX_LOOKAHEAD: 0.35, // s
@@ -54,7 +80,7 @@ export const AIR = {
   GAP_CARRY_MAX_GAIN: 4, // m/s: at most this much extra ground speed
   PREDICT_EVERY: 0.25,
   PREDICT_DT: 1 / 60,
-  PREDICT_MAX: 4,
+  PREDICT_MAX: 6, // s (was 4): the Last Send is 3.8 s
   STEER_ACCEL: 4,
   RAIL_MAGNET: 5,
   RAIL_MAGNET_RANGE: 1.6,
@@ -84,10 +110,11 @@ export const AIR = {
 export const GRIND = {
   SAMPLE: 0.5,
   SPEED_MIN: 8,
-  SPEED_MAX: 20,
+  SPEED_MAX: 26, // was 20: rails below the big jumps are entered faster
   SLOPE_ACCEL: 6,
-  FRICTION: 0.3,
-  HOP_ON_RANGE: 5,
+  FRICTION: 0.3, // or the rail's own `friction` (street rails 1.5)
+  HOP_ON_RANGE: 5, // m, or HOP_ON_TIME seconds of travel when that is further
+  HOP_ON_TIME: 0.4,
   HOP_ON_ANGLE: 25 * DEG,
   HOP_ON_SIDE: 1.5,
   HOP_ON_BETWEEN: 1.0, // step 12: rails on both sides whose distances differ by less than this: the rider is riding between them

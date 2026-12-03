@@ -57,3 +57,45 @@ step removes. Newest step last.
   until the main line exists (step 4). `?line=centre|left|right` still works.
 - **The debug map** (`?view=map`) shows the Garden only. `tools/map.mjs` draws the whole mountain.
 - `PLAN-v2.md` line 3 (a link to the shared plan document) is replaced with a plain sentence in the repo copy.
+
+## Step 2. Physics v2
+
+Built: the speed rule of section 6 with surfaces and FLOW, the run-in governor (zones from every kicker with a
+`v`), take-off gap 0.001 m, the fall-line turn, the line guide, `MAGNET_RANGE` max(28 m, 2 s), the kicker gold
+zone max(3 m, 0.30 s x v), `HOP_ON_RANGE` max(5 m, 0.4 s), rail `friction`, `GRIND.SPEED_MAX` 26,
+`TURN_SCALE_MIN` 0.35, `SPEED_MAX` 36, the predictor at 6 s, the slow push, and today's rule inside the Garden.
+`LINES.main` is in `layout/index.js` (section 5), so the line guide has the main line to follow.
+
+### Changed numbers
+
+| Constant | Plan | Built | Trace |
+| --- | --- | --- | --- |
+| Powder drag | D x 2 | D x 3 (F 1.5 m/s^2 as planned) | The plan says powder "takes 85 km/h down to 40 in 50 m". On 5 degrees D x 2 gives 50 km/h after 50 m; D x 3 gives 39. With D x 2 the bare-lane rider left The Crossroads at 43 km/h (table 37); with D x 3, 33. |
+| `SURFACES` | Powder and fast only as listed | Added powder over px -50 to 50, pz 2,250 to 2,289 (the last 39 m of the out-run) | The table's 60 km/h at the finish arch. On the bare out-run the rider reached the arch at 85 km/h: from 100 km/h at pz 2,229, an 8 degree slope with the plan's drag cannot shed 40 km/h in 60 m. With this strip the arch is 60 km/h and the plaza beyond it stays groomed. |
+
+### Readings and additions
+
+- **The speed table on the bare lane.** The step 2 test checks every row the bare lane decides: the summit,
+  the Windlip lip, between the Sisters, leaving The Crossroads, the Blocktown benches, the Proving Line rails,
+  after The Step-Up, the Garden, the foot of The Plunge, the finish arch. The rows at a kicker's lip (the
+  Sisters, the roof kicker, the Fork Table, the Kings, the Last Send) and the run-in after the Big Fin are set
+  by those kickers' governors, which arrive with the kickers in step 4; `tests/lines.test.mjs` checks them
+  there. On the bare lane those rows read: Sisters 78, 86, 89 km/h (table 79, 82, 81), roof kicker 50 (51),
+  Fork Table 52 (62), after the Big Fin 77 (85), Kings 68, 66, 65 (81), Last Send lip 111 (104).
+- **Settling speeds.** By the plan's own constants a 24 degree slope settles at 27.4 m/s, not 26; 12 and 30
+  degrees match. The test allows 1.5 m/s, as the speed table does.
+- **The Garden keeps today's steering and look-ahead.** No fall-line turn and no line guide inside the Garden
+  rectangle (the plan only says "zero inside the Garden" for the fall-line turn; the guide would steer the
+  Garden's tuned idle lines off their features). The autopilot looks 0.6 s ahead at mountain speeds and keeps
+  today's 10 m inside the Garden.
+- **Starting on a slope.** A rider spawned or respawned outside the Garden starts with the ground's vertical
+  speed, so a respawn on a steep face rides on instead of taking off at once (with the 1 mm take-off gap any
+  slope steeper than a few degrees did). Inside the Garden it starts with none, as today.
+- **The slow push** pushes along the rider's heading (which the line guide is already turning toward the
+  nearest line). Note that the RIDE speed is still clamped at `SPEED_MIN` 6 m/s, so on the snow the push only
+  matters for a rider slowed in the air or on a wall.
+- **Garden gaps, 20 of 20.** The rail gaps already run 20 of 20 in `rails.test.mjs`; `speed.test.mjs` adds the
+  container hop, the bus gap and the threaded hoop, 20 runs each with a spread of line, speed and tap timing.
+- **Deferred to their steps** (section 6 rows that belong to later steps in section 8): quarter `up` and
+  `ret: 'mirror'`, the pipe weave and `shape: 'wall'` (step 6); the camera rows, the trick scale with air time
+  and `BIG_AIR_PER_S` (step 8).

@@ -48,8 +48,18 @@ export const CHECKPOINTS = [
   { id: 'edge', name: 'The Edge', at: [0, 1835] },
 ];
 
-// Suggested lines: guides for the autopilot and the line guide, not walls.
-export const LINES = { ...G.LINES };
+// Suggested lines (section 5): guides for the autopilot and the line guide, not walls. `tail` runs from The
+// Edge to the lift gates; the Garden lines are today's lines moved down the mountain.
+const TAIL = [[0, 1845], [0, 2065], [0, 2250], [26, 2310], [30, 2325]];
+export const LINES = {
+  main: [
+    [0, -22], [0, 76], [0, 126], [0, 212], [0, 298], [0, 396], [0, 505], [0, 559], [0, 573], [7.5, 590], [7, 613], [4, 650],
+    [6, 678], [6, 694], [0, 722], [0, 730], [0, 759], [0, 777], [-28.5, 780], [-30, 826], [-30, 866], [-22, 892],
+    [-4.5, 927], [-4.5, 944], [8, 955], [8, 978], [14, 998], [14, 1028], [4, 1056], [0, 1082], [0, 1182], [0, 1288],
+    [0, 1394], [0, 1500], [0, 1542], [0, 1620], ...G.LINES.gardenCentre, ...TAIL,
+  ],
+  ...G.LINES,
+};
 
 export const SCENERY = {
   ...G.SCENERY,

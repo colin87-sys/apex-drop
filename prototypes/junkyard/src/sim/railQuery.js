@@ -24,6 +24,7 @@ export const RAILS_Q = RAIL_PATHS.map((p) => {
   const r = p.rail;
   return {
     id: p.id, path: p, rail: r, shape: r.shape, gapTo: r.gapTo || null,
+    friction: r.friction ?? null, // m/s^2 on this rail (park v2 street rails 1.5), else GRIND.FRICTION
     feet: feetOffset(r), length: p.length,
     // how far to the side an airborne rider is caught: wide bodies (pipes, booms) catch from their whole top
     lockSide: Math.max(AIR.RAIL_LOCK_SIDE, r.shape === 'pipe' || r.shape === 'boom' ? (r.d || 0) / 2 + 0.1 : 0),

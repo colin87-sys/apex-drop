@@ -7,6 +7,7 @@
 // it. With `railPops` it taps in a rail's gold zone when the rail starts a named gap.
 import { LINES, GARDEN_LAP_GATE } from '../park/layout.js';
 import { RAILS_Q, railAt } from './railQuery.js';
+import { inGarden } from '../park/terrain.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -105,7 +106,10 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
       const { s } = project(r.x, r.z);
       // a shorter look-ahead while lining up on a rail
       const near = RAILS_Q.some((q) => { const a = railAt(q, 0); return Math.hypot(a.x - r.x, a.z - r.z) < 14 && a.z > r.z; });
-      const [tx, tz] = pointAt(s + (near ? lookAhead * 0.6 : lookAhead));
+      // at mountain speeds look further ahead (0.6 s of travel), so a fast rider is not steered on a twitch;
+      // the Scrap Garden keeps today's look-ahead
+      const look = inGarden(r.x, r.z) ? lookAhead : Math.max(lookAhead, 0.6 * (r.speedNow ?? r.speed));
+      const [tx, tz] = pointAt(s + (near ? look * 0.6 : look));
       const err = wrap(Math.atan2(tx - r.x, tz - r.z) - r.heading);
       const steer = r.mode === 'AIR' ? clamp(err * gain * 0.5, -1, 1) : clamp(err * gain, -1, 1);
       return { steer, pop, flick, hold, grab };

@@ -112,6 +112,7 @@ export const SURFACES = [
   { kind: 'powder', rect: [-45, 75, 1550, 1620] },
   { kind: 'powder', rect: [-140, -45, 1530, 1620] },
   { kind: 'fast', rect: [-26, 26, 1845, 2065] },
+  { kind: 'powder', rect: [-50, 50, 2250, 2289] }, // not in the plan: the out-run's last 39 m, so the finish arch is 60 km/h (V2-CHANGES)
 ];
 
 // ---- Zone names (section 5): shown on screen when entered ----
