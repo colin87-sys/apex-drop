@@ -40,7 +40,7 @@ export const C2 = {
 
   // Arcs (R10 to R17)
   G_REF: 28,
-  ARC_V_MIN: 0.8,
+  ARC_V_MIN: 0.82, // a slow off-biome rider is carried at 0.82 x vRef: at most 1.22 x the class air
   ARC_V_MAX: 1.3,
   T_CLASS: { S: 0.85, M: 1.15, L: 1.45, XL: 1.75 },
   RAMP_T: {
@@ -77,7 +77,7 @@ export const C2 = {
   SPLIT_LANES: [-8.6, 0, 8.6],
   SPLIT_WIDTH_MAX: 5.4,
   SPLIT_T: [2.0, 2.6],
-  FUNNEL: { taperT: 0.8, taperMinT: 0.6, throatT: 0.4, hw0: 13.8, hw1: 7, push: 8 },
+  FUNNEL: { taperT: 0.8, taperMinT: 0.6, throatT: 0.4, hw0: 13.8, hw1: 7, push: 8 }, // push m/s (plus a firm 22 m/s once over the line)
 
   // Stunts (section 5)
   HOOP: {

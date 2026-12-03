@@ -3027,9 +3027,14 @@ export class ApexGame {
     // Funnel: a soft push back inside the half-width, never a wipeout
     const hw = this.terrain.funnelHalfWidth(this.s);
     if (hw < 99) {
+      // the walls close at the taper's own rate, so holding them is a slide along a fence, not a stop
       const lim = hw - 0.5;
       const au = Math.abs(this.u);
-      if (au > lim) this.u -= Math.sign(this.u) * Math.min(au - lim, C2.FUNNEL.push * dt);
+      if (au > lim) {
+        const sg = Math.sign(this.u);
+        this.u = sg * Math.max(lim, au - (C2.FUNNEL.push + 22) * dt);
+        if (this.vu * sg > 0) this.vu = 0;
+      }
     }
     const list = this.course.stunts;
     if (!list || !list.length) return;

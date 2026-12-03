@@ -461,6 +461,30 @@ hud.setProgression(progression);
 hud.setSelectedMode(selectedMode);
 hud.setPlayerName(playerName);
 hud.setState('title');
+
+// Course switch on the title screen (plans/terrain-course 6.2): how the course is compared on a phone
+(() => {
+  const title = document.getElementById('apx-title');
+  if (!title || FLIGHT_FLAG) return;
+  const tag = document.createElement('button');
+  tag.type = 'button';
+  tag.id = 'apx-course-tag';
+  tag.textContent = COURSE === 2 ? 'COURSE 2 · PROTOTYPE  ⇄ CLASSIC' : 'COURSE 1 · CLASSIC  ⇄ PROTOTYPE';
+  tag.title = 'Switch between the prototype terrain course and the classic course';
+  Object.assign(tag.style, {
+    position: 'absolute', top: 'max(10px, env(safe-area-inset-top))', left: '50%', transform: 'translateX(-50%)', zIndex: 5,
+    padding: '6px 12px', borderRadius: '999px', border: '1px solid rgba(255,255,255,0.55)', cursor: 'pointer',
+    background: COURSE === 2 ? 'rgba(182,255,59,0.92)' : 'rgba(20,28,40,0.75)', color: COURSE === 2 ? '#10200a' : '#ffffff',
+    font: '800 11px/1.2 system-ui, sans-serif', letterSpacing: '0.08em', pointerEvents: 'auto',
+  });
+  tag.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const url = new URL(window.location.href);
+    url.searchParams.set('course', COURSE === 2 ? '1' : '2');
+    window.location.href = url.toString();
+  });
+  title.appendChild(tag);
+})();
 if (selectedMode === 'live') {
   mp.connect(urlRoomCode).then((res) => {
     if (res && res.ok && res.seed) runSeed = res.seed;
@@ -743,6 +767,26 @@ function handleEvents(events) {
         chaseCam.addShake(0.25);
         hud.showToast(ev.chasm ? 'CHASM RING! +2×' : 'SKY RING! +1×', '#10e88a', !!ev.chasm);
         particles.burst(rp.x, rp.y, rp.z, 24, { color: 0x10ff96, speed: 14, up: 6, gravity: 4 });
+        break;
+      case 'stunt':
+        // course 2: a hoop threaded or a prop cleared (plans/terrain-course 5.7)
+        if (ev.combo) {
+          hud.showToast(`COMBO LINE +${ev.points}`, '#ffd400', true);
+          break;
+        }
+        audio.playRing();
+        chaseCam.addShake(ev.hoop ? 0.3 : 0.2);
+        hud.showToast(`${ev.name}! +${ev.points}`, ev.hoop ? '#b6ff3b' : '#ffb800', !!ev.hoop);
+        particles.burst(rp.x, rp.y + 0.6, rp.z, ev.hoop ? 26 : 14, { color: ev.hoop ? 0xb6ff3b : 0xffb800, speed: 13, up: 6, gravity: 4 });
+        break;
+      case 'stuntRim':
+        audio.playLand(false);
+        chaseCam.addShake(0.2);
+        break;
+      case 'stuntClip':
+        audio.playLand(false, true);
+        chaseCam.addShake(0.5);
+        hud.showToast('CLIPPED IT!', '#ff5533');
         break;
       case 'crateSmash':
         audio.playSmash();

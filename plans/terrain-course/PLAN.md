@@ -792,3 +792,10 @@ The owner wants the first biome to be the slow one and each biome after it to be
 - Resulting reference cruise: alpine 52.3, canyon 69.0, sunset 74.5 (bench and face scale by the grade multiplier as before).
 - If a class no longer fits its slot at the higher speed, the existing step-down rule applies; the tuning report must show sunset still gets its XL.
 - Test: within a lap, the reference cruise on the deck strictly increases alpine < canyon < sunset; the zero-input board's average speed per biome increases in lap order.
+
+## Addendum 2 (owner question, 2026-12-03): laps 2 and 3, when alpine comes round fast
+
+- Every lap's plan is generated for that lap's speed: the reference cruise adds 4.5 m/s per lap (capped at lap 2; past that the arc clamp at 1.3 x vRef still lands every rider).
+- Alpine on lap 2+ is entered at sunset speed. The speed budget now starts each biome at the speed the previous biome hands over (`max(own cruise, previous biome's cruise)` on the boundary grade), so the first bench's jump is sized for the carried speed (lap 1: about 55 to 59 m/s, lap 3: up to 77 m/s, versus 45 on lap 0), and later jumps for the speed after the bench has bled it off.
+- Deck, pitch and carry stretch with the speed scale and roll-overs soften with its square (no crest launches at the faster speeds); class steps down only if a slot cannot fit.
+- Test: alpine on laps 2 and 3, entered at sunset cruise on ski and board, zero input: every air at most 1.85 s and 8.8 m apex, at least two designed arcs, no wipeouts.

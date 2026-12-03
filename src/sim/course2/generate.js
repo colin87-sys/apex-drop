@@ -14,6 +14,7 @@
 // Deterministic: every random draw comes from rngFor(seed, lap, b, 9000 + salt).
 
 import { BEAT_INTENSITY } from '../grammar.js';
+import { BIOMES } from '../constants.js';
 import { Profile } from '../profile.js';
 import { C2 } from './tuning.js';
 import { RECIPES, OVER_SKINS, HOOP_SKINS, BENCH_KIT } from './biomes.js';
@@ -89,7 +90,11 @@ export function makeRealiseBiome2({ BiomeCtx, rngFor, emptyLists }) {
     if (!solved.reachable) return null;
     ctx.gFlex = solved.gFlex;
     const prof = new Profile(solved.ks, solved.kg, 0);
-    const v0 = opening ? C2.START_SPEED : refCruise(id, lap) * paceMulForGrade(BOUNDARY_GRADE);
+    // Entry speed: what the previous biome hands over (alpine on lap 2+ is entered at sunset speed
+    // and bleeds it off on its first bench), so the speed budget sizes every jump for the speed
+    // the rider really has at its lip, not this biome's own cruise
+    const prev = b > 0 ? { id: BIOMES[b - 1].id, lap } : { id: BIOMES[BIOMES.length - 1].id, lap: lap - 1 };
+    const v0 = opening ? C2.START_SPEED : Math.max(refCruise(id, lap), refCruise(prev.id, Math.max(0, prev.lap))) * paceMulForGrade(BOUNDARY_GRADE);
     const speed = refSpeed((s) => prof.grade(s), s0, s0 + len, id, lap, v0);
     const W = (p) => ({ ...p, s0: s0 + p.s0, s1: s0 + p.s1 });
     const pieces = sk.pieces.map(W);
