@@ -241,11 +241,12 @@ export const TALL_TREES = (() => {
 
 // ---- Tag spots: twelve grey panels that riding past sprays with graffiti (step 11). ----
 // The plan places them "on the container walls, D2 and the outside of the tank" without coordinates; these are
-// faces beside the three lines, each [px, pz, facing] with facing the direction the panel looks at.
+// faces beside the three lines, each [px, pz, facing, height] with facing the direction the panel looks at
+// (east +px, west -px, north uphill, south downhill) and an optional centre height above the base snow.
 export const TAG_SPOTS = [
   [-26.78, 49, 'east'], [-29.22, 53, 'west'], [-6.1, 37, 'west'], [6.1, 37, 'east'],
   [-69.9, 30, 'east'], [-69.9, 60, 'east'], [5.5, 102, 'east'], [-5.5, 102, 'west'],
-  [48.5, 103, 'east'], [-37, 160, 'west'], [68.9, 100, 'west'], [68.9, 122, 'west'],
+  [47.8, 114.08, 'south', 1.7], [-37, 160, 'west'], [68.9, 100, 'west'], [68.9, 122, 'west'],
 ];
 
 // ---- Graffiti placement (step 3 does JAM on D1; the rest arrives in step 9) ----

@@ -1,12 +1,14 @@
 // Play mode: the look scene with a live rider. The simulation steps at a fixed 1/120 s; rendering interpolates
-// between the last two steps. On load the autopilot rides the centre line under a TAP TO RIDE prompt; the
-// first touch (or key) hands the board to the player at once, wherever the rider is. With no input after
-// that, the rider cruises and the line magnet and edge assist do the rest.
+// between the last two steps. On load the title card shows over a slow orbit (40 m out, 18 m up) of the rider
+// riding on autopilot; the first touch (or key) hands the board to the player at once, wherever the rider is,
+// and the camera snaps to the chase pose. With no input after that, the rider cruises and the line magnet and
+// edge assist do the rest. The pause menu resumes, lists the spots and restarts from the start pad.
 //
 // Query parameters: &t=<seconds> fast-forwards the simulation before the first frame (screenshots),
 // &line=centre|left|right picks the autopilot's first line (the title ride then takes each in turn), &pops=0 stops it
 // popping the rail gaps and &tricks=0 stops its showcase tricks, &freeze=1 holds the simulation (the camera still settles),
-// &play=1 starts with the player in control.
+// &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
+// &hints=1 runs the hints during the autopilot ride (screenshots).
 import { SIM } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt } from './sim/rider.js';
@@ -24,8 +26,13 @@ import { createEffects } from './render/effects.js';
 import { createTracks } from './render/tracks.js';
 import { createSfx } from './audio/sfx.js';
 import { snowAt } from './park/terrain.js';
+import { createShell, loadSave } from './ui/shell.js';
+import { createTags } from './render/tags.js';
+import { POP_ZONES, SPAWN, tagZoneAt } from './park/zones.js';
+import * as THREE from 'three';
 
 const lerp = (a, b, t) => a + (b - a) * t;
+const tmpV = new THREE.Vector3();
 const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPSLIDE', nosepress: 'NOSE PRESS', tailpress: 'TAIL PRESS' };
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
@@ -46,8 +53,17 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   const fx = createEffects(scene, { quality: scene.userData.shadowInfo?.tier === 'low' ? 0.5 : 1 });
   const tracks = renderer ? createTracks(renderer) : null;
   const sfx = createSfx();
-  const score = createScore();
-  const hud = createHud({ onPause: (on) => setPaused(on), sticky: params.get('freeze') === '1' });
+  let score = createScore();
+  const titleMode = !params.has('t') && params.get('play') !== '1';
+  const hintsAlways = params.get('hints') === '1';
+  const save = loadSave();
+  const restoreSpots = (sc) => { for (const id of Object.keys(save.spots)) if (id in sc.spots) sc.spots[id] = true; };
+  restoreSpots(score);
+  const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), sticky: params.get('freeze') === '1' });
+  const shell = createShell(hud, { title: titleMode, save });
+  const tags = scene.userData.atlas ? createTags(scene, scene.userData.atlas, { done: save.tags }) : null;
+  const tagsDone = new Set(save.tags);
+  const orbit = { a: -0.6, c: null };
   const wipe = document.createElement('div');
   wipe.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity 0.12s linear;';
   document.body.appendChild(wipe);
@@ -69,7 +85,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   const control = createControl(source);
 
   const game = {
-    rider, chase, autopilot, control, hud, gestures, score, view, anim, fx, tracks, sfx,
+    rider, chase, autopilot, control, hud, gestures, score, view, anim, fx, tracks, sfx, shell, tags, titleMode,
     playing: false,
     paused: false,
     scoreSeen: 0,
@@ -88,9 +104,24 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     game.playing = true;
     startFinger = fingerId;
     hud.hidePrompt();
+    shell.hideTitle();
+    if (titleMode) {
+      // the attract ride's points were not the player's: start from zero, keep the saved spots
+      score = game.score = createScore();
+      restoreSpots(score);
+      game.scoreSeen = rider.events.length;
+      chase.reset(rider);
+    }
+    sfx.unlock();
     record({ type: 'start', t: rider.time });
   }
   if (params.get('play') === '1') start();
+  if (hintsAlways) hud.hidePrompt(); // screenshots of the hints on the autopilot ride
+
+  function restart() {
+    rider.respawn('restart', SPAWN);
+    score.line = null;
+  }
 
   function setPaused(on) {
     game.paused = on;
@@ -121,7 +152,11 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     if (ffwd) {
       // the last moments of a fast-forward also run the effects, so a frozen screenshot shows its spray and sparks
       const fxOn = ffEnd - rider.time < 1.2;
-      for (; game.seen < ev.length; game.seen++) { anim.event(ev[game.seen]); if (fxOn) fx.event(ev[game.seen], rider); }
+      for (; game.seen < ev.length; game.seen++) {
+        anim.event(ev[game.seen]);
+        if (fxOn) fx.event(ev[game.seen], rider);
+        if (game.playing || hintsAlways) shell.event(ev[game.seen]);
+      }
       anim.update(dt, animState());
       if (fxOn) fx.update(dt, rider, { flow: score.flowOn });
     }
@@ -140,6 +175,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       anim.event(e);
       fx.event(e, rider);
       sfx.event(e);
+      if (game.playing || hintsAlways) shell.event(e);
       if (e.type === 'land') chase.onLand();
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
       if (e.type === 'slash') doTwist(-0.55, 0.38);
@@ -167,10 +203,10 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     }
     for (const o of score.out.splice(0)) {
       if (o.type === 'entry') hud.entry(o);
-      else if (o.type === 'bank') { hud.bank(o); sfx.play('bank'); }
+      else if (o.type === 'bank') { hud.bank(o); sfx.play('bank'); if (game.playing) shell.best(o.total); }
       else if (o.type === 'grade') hud.grade(o.grade);
       else if (o.type === 'gap') hud.stamp(o.label);
-      else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); }
+      else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
     }
     control.actions.splice(0); // carves need nothing extra on screen
@@ -205,13 +241,48 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     anim.update(adt, animState());
     view.applyPose(anim.pose);
     view.update({ ...p, yaw: p.yaw + tw, trick: rider.tricks.view(), switch: rider.switch, speed: rider.speedNow }, adt);
-    chase.update({ ...rider, ...p, heading: p.yaw, speedNow: rider.speedNow }, dt, { portrait });
+    if (game.camHold) {
+      // a fixed camera for tools (shell-check screenshots): { pos: [x, y, z], at: [x, y, z] } in world space
+      camera.position.set(...game.camHold.pos);
+      camera.lookAt(...game.camHold.at);
+    } else if (titleMode && !game.playing) {
+      // the title orbit: 40 m out, 18 m up, circling the rider slowly
+      orbit.c = orbit.c ? orbit.c.lerp(tmpV.set(p.x, p.y, -p.z), 1 - Math.pow(0.5, dt / 0.6)) : new THREE.Vector3(p.x, p.y, -p.z);
+      orbit.a += dt * 0.11;
+      const cx = orbit.c.x + Math.cos(orbit.a) * 40, cz = orbit.c.z + Math.sin(orbit.a) * 40;
+      camera.position.set(cx, Math.max(orbit.c.y + 18, snowAt(cx, -cz) + 6), cz);
+      camera.lookAt(orbit.c.x, orbit.c.y + 1.5, orbit.c.z);
+      const fov = portrait ? 62 : 50;
+      if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+    } else chase.update({ ...rider, ...p, heading: p.yaw, speedNow: rider.speedNow }, dt, { portrait });
     zones.update(p, dt);
     railZones.update(rider, dt);
     towHandle.update(rider, p);
     fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn, camera, renderer });
     sfx.update(rider);
     if (tracks) tracks.flush();
+    // tag spots: riding past one sprays it in
+    if (tags) {
+      if (game.playing && !freeze) {
+        const t = tagZoneAt(rider.x, rider.z, tagsDone);
+        if (t) {
+          tagsDone.add(t.id);
+          const s = tags.spray(t.id);
+          if (s) { fx.mist(s.centre.x, s.centre.y, s.centre.z, s.colours); sfx.play('spray'); shell.tag(t.id); record({ type: 'tag', id: t.id, t: rider.time }); }
+        }
+      }
+      tags.update(adt || dt);
+    }
+    // hints (only while the player rides, or always with &hints=1)
+    if (game.playing || hintsAlways) {
+      const zoneAhead = rider.mode === 'RIDE' ? POP_ZONES.find((z) => rider.x >= z.px0 - 1 && rider.x <= z.px1 + 1 && rider.z < z.pz1 - 0.3 && z.pz0 - rider.z < 15) : null;
+      let ring = null;
+      if (zoneAhead) {
+        tmpV.set((zoneAhead.px0 + zoneAhead.px1) / 2, zoneAhead.lipY + 0.4, -(zoneAhead.pz0 + zoneAhead.pz1) / 2).project(camera);
+        if (tmpV.z < 1 && Math.abs(tmpV.x) < 1 && Math.abs(tmpV.y) < 1) ring = [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight];
+      }
+      shell.update({ mode: rider.mode, zoneAhead, ring });
+    }
     hud.setSpeed(rider.speedKmh());
     hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line });
   };

@@ -48,7 +48,8 @@ const CSS = `
 #hud .prompt { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 22%); transform: translateX(-50%);
   text-align: center; font-size: 26px; color: #fff; -webkit-text-stroke: 1.2px var(--ink); text-shadow: 0 3px 0 var(--ink);
   animation: jjpulse 1.1s ease-in-out infinite; transition: opacity 0.25s; }
-#hud .prompt small { display: block; font: 700 13px/1.6 system-ui, sans-serif; -webkit-text-stroke: 0; text-shadow: 0 1px 2px var(--ink); opacity: 0.95; }
+#hud .prompt small { display: block; width: max-content; margin: 6px auto 0; padding: 2px 12px; font: 700 13px/1.6 system-ui, sans-serif; -webkit-text-stroke: 0;
+  background: rgba(27,31,59,0.62); border-radius: 12px; text-shadow: none; opacity: 0.95; }
 #hud .prompt.gone { opacity: 0; animation: none; }
 #hud.playing-off .score, #hud.playing-off .tricks { opacity: 0.85; }
 #hud .paused { position: absolute; inset: 0; background: rgba(27,31,59,0.55); display: none; align-items: center; justify-content: center; pointer-events: auto; }
@@ -59,7 +60,13 @@ const CSS = `
 #hud .paused ul { list-style: none; margin: 0; padding: 0; font: 700 13px/1.65 system-ui, sans-serif; }
 #hud .paused li::before { content: '\\25A1'; margin-right: 8px; color: #8E94B8; }
 #hud .paused li.done::before { content: '\\25A0'; color: #B6F01E; }
-#hud .paused p { margin: 10px 0 0; font: 700 12px system-ui, sans-serif; opacity: 0.8; }
+#hud .paused h3 { margin: 12px 0 4px; font-size: 16px; font-weight: normal; color: #fff; }
+#hud .paused h3 small { font: 700 12px system-ui, sans-serif; color: #B6F01E; margin-left: 6px; }
+#hud .paused .buttons { display: flex; gap: 10px; }
+#hud .paused button { font: 20px "JJ Spray", system-ui, sans-serif; color: var(--ink); background: #FFC21A; border: 0; padding: 8px 16px 6px;
+  transform: skewX(-12deg); cursor: pointer; touch-action: manipulation; box-shadow: 0 3px 0 rgba(0,0,0,0.35); }
+#hud .paused button.restart { background: #fff; }
+@media (max-height: 420px) { #hud .paused ul { columns: 2; column-gap: 18px; } #hud .paused .panel { max-width: 92vw; } }
 @keyframes jjpulse { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.07); } }
 @media (orientation: portrait) { #hud .stamp { top: 24%; font-size: 32px; } #hud .grade { top: 36%; } }
 `;
@@ -67,7 +74,7 @@ const CSS = `
 const ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', other: '#FFFFFF' };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
-export function createHud({ onPause, sticky = false } = {}) {
+export function createHud({ onPause, onRestart, sticky = false } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -83,7 +90,9 @@ export function createHud({ onPause, sticky = false } = {}) {
     <div class="stamp"></div>
     <div class="chip word"><span></span></div>
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
-    <div class="paused"><div class="panel"><h2>PAUSED</h2><ul></ul><p>tap to ride on</p></div></div>`;
+    <div class="paused"><div class="panel"><h2>PAUSED</h2>
+      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button></div>
+      <h3>SPOTS <small></small></h3><ul></ul></div></div>`;
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s);
   const speed = $('.speed span'), total = $('.score .total span'), mult = $('.score .mult'), multText = $('.score .mult span');
@@ -98,7 +107,9 @@ export function createHud({ onPause, sticky = false } = {}) {
     if (!sticky) timers.set(el, setTimeout(() => el.classList.remove('show'), ms)); // sticky: frozen screenshots
   };
   $('.pause').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onPause && onPause(true); });
-  paused.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onPause && onPause(false); });
+  // tap anywhere outside the panel, or RESUME, to ride on; RESTART goes back to the start pad
+  paused.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); if (e.target === paused || e.target.closest('.resume')) onPause && onPause(false); });
+  $('.restart').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onRestart && onRestart(); onPause && onPause(false); });
 
   let shownSpeed = -1, shownTotal = -1;
   const chips = [];
@@ -150,6 +161,7 @@ export function createHud({ onPause, sticky = false } = {}) {
       if (on && spots) {
         spotsList.innerHTML = '';
         for (const s of spots) { const li = document.createElement('li'); li.textContent = s.label; if (s.done) li.className = 'done'; spotsList.appendChild(li); }
+        $('.paused h3 small').textContent = `${spots.filter((s) => s.done).length} / ${spots.length}`;
       }
     },
   };

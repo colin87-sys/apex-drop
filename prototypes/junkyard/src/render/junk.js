@@ -59,10 +59,11 @@ const FRAG = /* glsl */ `
     vec3 base = vColor;
     float alpha = 1.0;
     #ifdef USE_DECAL
+    // the vertex colour's green channel fades a decal (tag spots spraying in); other decals carry 1
     vec4 tex = texture2D(map, vUv);
-    if (tex.a < 0.04) discard;
+    alpha = tex.a * vColor.g;
+    if (alpha < 0.04) discard;
     base = tex.rgb;
-    alpha = tex.a;
     #endif
     vec3 w = vWorld;
     // grain

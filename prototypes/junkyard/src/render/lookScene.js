@@ -77,6 +77,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   // JAM on the uphill face of D1 follows its ribs: a copy of the wall's ribbed surface 4 mm proud of it,
   // snapped to whole ribs so they line up
   const { texture: atlas } = await getGraffitiAtlas();
+  scene.userData.atlas = atlas; // the tag spots (step 11) share it
   const wallA0 = -c1.hl + c1.post, wallRib = (2 * c1.hl - 2 * c1.post) / 22;
   const a0 = wallA0 + 6 * wallRib, a1 = wallA0 + 16 * wallRib;
   const jam = corrugatedWall({ axis: 'x', a0, a1, y0: c1.top - c1.H + 0.25, y1: c1.top - 0.22, face: c1.hw, out: 1, ribs: 10, lift: 0.004 });

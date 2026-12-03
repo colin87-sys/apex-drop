@@ -5,9 +5,9 @@ lives in this folder, with its own `package.json`, Vite config and `node_modules
 imported; code taken from the game is copied into `src/vendor/apex/` and `tools/kit/` with a header naming the
 source path and commit.
 
-The approved build plan is in `docs-plan/PLAN.md` (with `docs-plan/park-map.png`). Build progress: steps 1 to 10
+The approved build plan is in `docs-plan/PLAN.md` (with `docs-plan/park-map.png`). Build progress: steps 1 to 11
 (scaffold, park data and terrain, look slice, ride, air and land, gestures and basic display, rails and the
-rest of the park, tricks and scoring, the rider, props and graffiti, effects, tracks, sound and camera). The step 5 build is Test link 1; step 8 is Test link 2.
+rest of the park, tricks and scoring, the rider, props and graffiti, effects, tracks, sound and camera, the shell). The step 5 build is Test link 1; step 8 is Test link 2.
 
 ## Run
 
@@ -35,6 +35,8 @@ From the repo root the same works with `npm --prefix prototypes/junkyard run dev
   `&tier=low|medium|high` forces a quality tier; `&nocast=birches,firs,props` drops shadow casters (debugging).
 - Play mode: `&t=<s>` fast-forwards the simulation, `&freeze=1` holds it, `&line=centre|left|right` picks the
   autopilot's first line (the title ride takes each line in turn), `&pops=0` stops it popping the rail gaps.
+  `&t` or `&play=1` skips the title (screenshots); `&play=1` starts playing at once; `&hints=1` shows the
+  hints on the autopilot ride; `&pause=1` opens the pause menu.
 
 ## Simulation (pure, no three.js)
 
@@ -104,6 +106,22 @@ overview`) plus `wall` (the start wall and billboard, looking back uphill).
 - Checks: `tests/camera.test.mjs` (the camera on the three autopilot lines and the quarter hold) and
   `cd tools && node track-check.mjs --out <folder>` (lap 1's tracks after lap 2, in headless Chromium).
 
+## The shell (step 11)
+
+- Title: on load the camera orbits the autopilot rider at 40 m and 18 m up; JUNKYARD JAM in the park's spray
+  lettering, the best line if there is one, and TAP TO RIDE. One tap anywhere starts riding where the rider is.
+- Pause (top left): RESUME, RESTART (back to the start pad) and the spots list (SPOTS n/8). A tap outside the
+  panel also resumes.
+- Hints (`src/ui/shell.js`): a pulsing TAP ring over the gold zone the rider rides into, FLICK on an air over
+  0.6 s, LEAN on a rail. Each shows only in its moment and stops after two successes (a PERFECT POP off a
+  kicker, a trick started on that air, a lean into a slide).
+- Tag spots (`src/render/tags.js`): twelve grey outline panels; riding within 2.5 m sprays one in over 0.5 s
+  (outline out, piece in) with a paint mist and a spray-can sound. One draw call.
+- Save: `localStorage['junkyard-jam-save-v1']` holds the best line, spots found, tags sprayed and hint counts;
+  every read and write is in try/catch, so a blocked storage only loses the save.
+- Checks: `tests/shell.test.mjs` (hint logic, save, tag reach) and `cd tools && node shell-check.mjs --out
+  <folder>` (first visit, one tap to ride, pause and restart, a tag spray, the save after a reload).
+
 ## Playing (Test link 1)
 
 On load the autopilot rides the centre line under a TAP TO RIDE prompt; the first touch hands over the board
@@ -134,7 +152,8 @@ Chromium as a touch phone (844 x 390, scale 2): it fails on any console error, f
 another origin, and drives the page with real touch events (tap to start, tap in a gold zone for a PERFECT POP,
 drag to steer, flick up to pop), checks the page cannot scroll or zoom and that an edge touch is cancelled, and
 loads it once more inside an iframe. Two concessions to software rendering (~300 ms a frame): each touch
-carries its own timestamp, and the world runs at a fifth of real time for the gold-zone tap.
+carries its own timestamp, and the world runs at a twelfth of real time for the gold-zone tap. It also checks
+that a first-time visitor lands on the title and is riding after one tap.
 
 ## Tuned and added constants (beyond the plan)
 
@@ -201,3 +220,8 @@ carries its own timestamp, and the world runs at a fifth of real time for the go
   - `tools/dist-check.mjs` runs its gold-zone tap at 1/12 of real time (was 1/5): software GL now draws about
     4 frames a second and the tap arrived after the lip.
   - Birch puffs under 0.9 m radius use an icosahedron with no subdivision (triangle budget; 80 to 20 triangles).
+- Step 11 additions:
+  - Tag spot 9 (the tank quarter) moved to (47.8, 114.08) facing south at 1.7 m, onto the tank's end plate.
+  - A tag panel the rider cannot reach (left wall containers beyond the park edge) fires from the nearest point
+    inside the park: the zone centre's px is clamped to 0.5 m inside the side limit.
+  - Title orbit 0.11 rad/s; field of view 50 degrees (62 in portrait).

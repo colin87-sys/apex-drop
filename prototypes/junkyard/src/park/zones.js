@@ -35,6 +35,17 @@ export const TOW_LINES = TOWS.map((t) => {
 export const RESPAWN_POINTS = RESPAWNS.map(([px, pz]) => ({ x: px, z: pz, y: groundAt(px, pz), heading: 0 }));
 export const SPAWN = { x: PARK.SPAWN.px, z: PARK.SPAWN.pz, y: groundAt(PARK.SPAWN.px, PARK.SPAWN.pz), heading: PARK.SPAWN.heading };
 
-export const TAG_ZONES = TAG_SPOTS.map(([px, pz, facing], i) => ({ id: `TAG${i + 1}`, x: px, z: pz, facing, y: groundAt(px, pz) }));
+// Tag spots: the panel and the point that triggers it. Riding within TAG_RADIUS of the panel sprays it; a panel
+// beyond the rider's reach (|px| > PX_LIMIT) triggers from the nearest point the rider can reach.
+export const TAG_RADIUS = 2.5;
+export const TAG_ZONES = TAG_SPOTS.map(([px, pz, facing, h], i) => ({
+  id: `TAG${i + 1}`, x: px, z: pz, facing, height: h || null, y: groundAt(px, pz),
+  tx: Math.max(-PARK.PX_LIMIT + 0.5, Math.min(PARK.PX_LIMIT - 0.5, px)), tz: pz,
+}));
+/** The tag zone a rider at (px, pz) is inside, among those not yet sprayed. */
+export function tagZoneAt(px, pz, done = new Set()) {
+  for (const t of TAG_ZONES) if (!done.has(t.id) && Math.hypot(px - t.tx, pz - t.tz) <= TAG_RADIUS) return t;
+  return null;
+}
 
 export { RAIL_BY_ID };

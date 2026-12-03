@@ -122,6 +122,15 @@ export const SETS = {
     { name: 'tracks-lap2', q: '?t=52&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
     { name: 'portrait', q: '?t=6.2&freeze=1&play=1', view: 'portrait', wait: '__shotReady', settle: 600 },
   ],
+  step11: [
+    { name: 'title', q: '', view: 'landscape', wait: '__shotReady', settle: 2500 },
+    { name: 'title-portrait', q: '', view: 'portrait', wait: '__shotReady', settle: 2500 },
+    { name: 'hint-tap', q: '?t=1.7&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'hint-flick', q: '?t=2.9&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'hint-lean', q: '?line=left&t=3.9&freeze=1&hints=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'pause-menu', q: '?t=16.6&freeze=1&pause=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'pause-portrait', q: '?t=16.6&freeze=1&pause=1', view: 'portrait', wait: '__shotReady', settle: 600 },
+  ],
   step03b: [
     { name: 'start-pad', q: '?view=look&cam=start', view: 'landscape', wait: '__shotReady' },
     { name: 'd1', q: '?view=look&cam=d1', view: 'landscape', wait: '__shotReady' },
