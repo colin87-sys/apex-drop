@@ -1,0 +1,40 @@
+// Gameplay zones: gold pop zones, named gaps, bonk targets, the hoop, tag spots, tow gates and respawns.
+// Pure: no three.js. Positions are park axes [x = px, y up, z = pz].
+import { kickerSpan, KICKERS, BONKS, HOOP, TOWS, GAPS, RESPAWNS, TAG_SPOTS, PARK } from './layout.js';
+import { baseAt, groundAt, boxTop } from './terrain.js';
+import { RAIL_BY_ID } from './rails.js';
+import { RIDE, GRIND } from '../config.js';
+
+// Kicker gold zones: the last POP_ZONE_LEN metres before the lip, the kicker's width.
+export const POP_ZONES = KICKERS.map((k) => {
+  const { lip } = kickerSpan(k);
+  return { id: k.id, px0: k.c[0] - k.W / 2, px1: k.c[0] + k.W / 2, pz0: lip - RIDE.POP_ZONE_LEN, pz1: lip, lipY: baseAt(k.c[0], lip) + k.H };
+});
+
+// Rail gold zones are time based (the last GRIND.POP_ZONE_TIME seconds of the rail): the sim decides at runtime.
+export const RAIL_POP_ZONE_TIME = GRIND.POP_ZONE_TIME;
+
+export const BONK_TARGETS = BONKS.map((b) => {
+  const y0 = b.on ? boxTop(b.on) : groundAt(b.at[0], b.at[1]);
+  return { id: b.id, kind: b.kind, x: b.at[0], z: b.at[1], y0, y1: y0 + b.height, r: b.r };
+});
+
+export const HOOP_ZONE = {
+  id: HOOP.id, x: HOOP.at[0], z: HOOP.at[1], y: baseAt(HOOP.refPx, HOOP.refPz) + HOOP.heightAbove, innerR: HOOP.innerR, from: HOOP.from,
+};
+
+export const GAP_ZONES = GAPS.map((g) => ({ ...g }));
+
+export const TOW_LINES = TOWS.map((t) => {
+  const pts = t.pts.map(([px, pz]) => [px, groundAt(px, pz), pz]);
+  let length = 0;
+  for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]);
+  return { id: t.id, gate: pts[0], release: pts[pts.length - 1], pts, length };
+});
+
+export const RESPAWN_POINTS = RESPAWNS.map(([px, pz]) => ({ x: px, z: pz, y: groundAt(px, pz), heading: 0 }));
+export const SPAWN = { x: PARK.SPAWN.px, z: PARK.SPAWN.pz, y: groundAt(PARK.SPAWN.px, PARK.SPAWN.pz), heading: PARK.SPAWN.heading };
+
+export const TAG_ZONES = TAG_SPOTS.map(([px, pz, facing], i) => ({ id: `TAG${i + 1}`, x: px, z: pz, facing, y: groundAt(px, pz) }));
+
+export { RAIL_BY_ID };

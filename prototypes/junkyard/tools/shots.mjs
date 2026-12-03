@@ -21,7 +21,7 @@ const VIEW = {
   landscape: { width: 844, height: 390 },
   portrait: { width: 390, height: 844 },
   desktop: { width: 1280, height: 720 },
-  map: { width: 900, height: 1200 },
+  map: { width: 1344, height: 1392 },
 };
 
 // Shot sets per build step. `q` is the query string; `wait` the window flag that means ready.
@@ -83,9 +83,10 @@ async function main() {
       const sep = shot.q.includes('?') ? '&' : '?';
       const url = base + shot.q + (extraQ ? (shot.q ? sep : '?') + extraQ : '');
       const t0 = Date.now();
+      console.log(`${shot.name}: loading ${url}`);
       await page.goto(url, { waitUntil: 'load' });
       const flag = shot.wait || '__ready';
-      await page.waitForFunction((f) => !!window[f], flag, { timeout: 240000, polling: 250 });
+      await page.waitForFunction((f) => !!window[f], flag, { timeout: 180000, polling: 250 });
       await page.waitForTimeout(shot.settle ?? 400);
       const file = path.join(out, `${shot.name}.png`);
       await page.screenshot({ path: file });
