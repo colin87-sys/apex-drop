@@ -4,7 +4,8 @@
 // that, the rider cruises and the line magnet and edge assist do the rest.
 //
 // Query parameters: &t=<seconds> fast-forwards the simulation before the first frame (screenshots),
-// &line=centre|left|right picks the autopilot's line, &freeze=1 holds the simulation (the camera still settles),
+// &line=centre|left|right picks the autopilot's first line (the title ride then takes each in turn), &pops=0 stops it
+// popping the rail gaps, &freeze=1 holds the simulation (the camera still settles),
 // &play=1 starts with the player in control.
 import { SIM } from './config.js';
 import { createFixedStep } from './sim/loop.js';
@@ -12,21 +13,29 @@ import { createRider, popZoneAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
 import { createChaseCamera } from './render/camera.js';
 import { createRiderStandIn } from './render/riderStandIn.js';
-import { buildPopZones } from './render/fx.js';
+import { buildPopZones, buildRailZones } from './render/fx.js';
+import { createTowHandle } from './render/towHandle.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
 import { createHud } from './ui/hud.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
+const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPSLIDE', nosepress: 'NOSE PRESS', tailpress: 'TAIL PRESS' };
+const railName = (e) => (e.shape === 'pipe' ? 'PIPE 50-50' : e.shape === 'ledge' || e.shape === 'angle' ? 'LEDGE 50-50' : '50-50');
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
 export function createGame({ scene, camera, canvas, params }) {
-  const rider = createRider({ lapReset: true }); // laps restart at the top until the tows exist (step 6)
-  const autopilot = createAutopilot({ line: params.get('line') || 'centre' });
+  const rider = createRider();
+  const LINE_ORDER = ['centre', 'left', 'right'];
+  const railPops = params.get('pops') !== '0'; // the autopilot pops the rail gaps (as a showcase)
+  let autopilot = createAutopilot({ line: params.get('line') || 'centre', railPops });
   const chase = createChaseCamera(camera);
   const view = createRiderStandIn(scene);
   const zones = buildPopZones();
   scene.add(zones.mesh);
+  const railZones = buildRailZones();
+  scene.add(railZones.mesh);
+  const towHandle = createTowHandle(scene);
   const hud = createHud();
   const wipe = document.createElement('div');
   wipe.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity 0.12s linear;';
@@ -43,6 +52,7 @@ export function createGame({ scene, camera, canvas, params }) {
     }),
     steer: () => gestures.steer(),
     holding: () => gestures.holding(),
+    press: () => gestures.press(),
   };
   const control = createControl(source);
 
@@ -54,6 +64,7 @@ export function createGame({ scene, camera, canvas, params }) {
     seen: 0,
     twist: 0, twistT: 1, twistAmp: 0, twistDur: 0.3,
     log: [], // recent events for tests and tools
+    lineName: params.get('line') || 'centre',
   };
   window.__events = game.log;
   const record = (e) => { game.log.push(e); if (game.log.length > 200) game.log.splice(0, 100); };
@@ -95,11 +106,21 @@ export function createGame({ scene, camera, canvas, params }) {
         chase.onLand();
         if (e.airTime > 0.35) hud.note(e.grade);
       }
+      if (e.type === 'gap') hud.word(e.label, 1200);
+      if (e.type === 'bonk') hud.note('BONK');
+      if (e.type === 'grind') hud.note(railName(e), 900);
+      if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
       if (e.type === 'pop') {
         if (e.perfect) hud.word('PERFECT POP');
         if (navigator.vibrate) { try { navigator.vibrate(e.perfect ? 18 : 8); } catch { /* not allowed */ } }
       }
-      if (e.type === 'respawn' || e.type === 'lap') {
+      if (e.type === 'lap' && !game.playing) {
+        // the title ride shows each line in turn
+        const next = LINE_ORDER[(LINE_ORDER.indexOf(game.lineName) + 1) % LINE_ORDER.length];
+        game.lineName = next;
+        autopilot = game.autopilot = createAutopilot({ line: next, railPops });
+      }
+      if (e.type === 'respawn') {
         wipe.style.opacity = '1';
         setTimeout(() => { wipe.style.opacity = '0'; }, (e.wipe || 0.25) * 1000);
         game.prev = null;
@@ -135,6 +156,8 @@ export function createGame({ scene, camera, canvas, params }) {
     view.update({ ...p, yaw: p.yaw + tw });
     chase.update({ ...rider, ...p, heading: p.yaw, speedNow: rider.speedNow }, dt, { portrait });
     zones.update(p, dt);
+    railZones.update(rider, dt);
+    towHandle.update(rider, p);
     hud.setSpeed(rider.speedKmh());
   };
   game.loop = loop;

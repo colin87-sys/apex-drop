@@ -51,7 +51,7 @@ test('the air predictor finds the landing the rider then makes', () => {
 
 test('ten simulated minutes: no invalid position, no stuck respawn, never under 6 m/s', () => {
   const rnd = mulberry32(42);
-  const r = createRider({ lapReset: true });
+  const r = createRider();
   const lines = ['centre', 'left', 'right'];
   let lap = 0, ap = createAutopilot({ line: lines[0] });
   let noise = 0, noiseLeft = 0, t = 0, laps = 0;
@@ -64,19 +64,19 @@ test('ten simulated minutes: no invalid position, no stuck respawn, never under 
     const inp = ap.input(r);
     r.step(DT, { steer: Math.max(-1, Math.min(1, inp.steer + noise)), pop: rnd() < 0.002 });
     modes.add(r.mode);
-    assert.ok(r.speedNow >= RIDE.SPEED_MIN - 1e-6, `speed ${r.speedNow} at ${t.toFixed(2)}`);
+    if (!(r.mode === MODE.GRIND && r.grind.kind === 'tow')) assert.ok(r.speedNow >= RIDE.SPEED_MIN - 1e-6, `speed ${r.speedNow} at ${t.toFixed(2)}`);
     assert.ok(r.y >= groundAt(r.x, r.z) - 0.05, `under the snow at ${t.toFixed(2)}`);
     t += DT;
   }
   assert.equal(r.stats.invalid, 0, 'invalid positions');
   assert.equal(r.stats.respawns, 0, 'stuck respawns');
-  assert.ok(r.stats.laps >= 15, `laps ${r.stats.laps}`);
-  assert.deepEqual([...modes].sort(), ['AIR', 'RIDE']);
+  assert.ok(r.stats.laps >= 12, `laps ${r.stats.laps}`);
+  assert.deepEqual([...modes].sort(), ['AIR', 'GRIND', 'RIDE']);
 });
 
 test('the park cannot be left: hard left then hard right', () => {
   for (const steer of [-1, 1]) {
-    const r = createRider({ lapReset: true });
+    const r = createRider();
     for (let t = 0; t < 120; t += DT) r.step(DT, { steer });
     assert.equal(r.stats.invalid, 0);
     assert.equal(r.stats.respawns, 0);

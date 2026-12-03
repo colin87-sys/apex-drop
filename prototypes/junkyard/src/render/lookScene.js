@@ -13,6 +13,7 @@ import { renderParkShadow, CAST_LAYER } from './shadows.js';
 import { PropBuilder } from './props/builder.js';
 import { buildContainer, buildDrum, corrugatedWall } from './props/container.js';
 import { buildKinkRail, buildRailPlaceholder } from './props/rails.js';
+import { buildTows } from './props/tows.js';
 import { buildPlaceholders } from './props/placeholders.js';
 import { makePieceTexture } from './graffiti.js';
 import { buildPlaceholderRider, planarShadowGeometry } from './placeholderRider.js';
@@ -69,6 +70,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     else buildRailPlaceholder(pb, p);
   }
   buildPlaceholders(pb, { skip: ['D1', 'B1', 'B2'] });
+  buildTows(pb);
   const { geo, ink } = pb.build();
   const junkMat = createJunkMaterial();
   const props = new THREE.Mesh(geo, junkMat);

@@ -1,17 +1,46 @@
 // The autopilot: a scripted rider that follows one of the park's suggested lines with steer input only, the
 // way a person would with a finger. Used by tests, the screenshots, the title screen and an idle player.
 // Pure: no three.js, no DOM.
+//
+// Where a line passes a rail's first point, the autopilot lines up on the rail a few metres early (a lead-in
+// point) and follows the rail to its end, so the auto hop-on takes it. Past the bottom of the run it heads for
+// the nearer tow gate. With `railPops` it taps in a rail's gold zone when the rail starts a named gap.
 import { LINES } from '../park/layout.js';
+import { GRIND } from '../config.js';
+import { RAILS_Q, railAt, TOWS_Q } from './railQuery.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+const LEAD_IN = 8; // metres of straight run before a rail
+const NEAR_RAIL = 3.2; // a line point this close to a rail's first point means the line takes that rail
+
+/** The line with lead-in points before the rails it takes and the rails' ends after them. */
+function withRails(pts) {
+  const out = [];
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    const q = RAILS_Q.find((rq) => { const a = railAt(rq, 0); return Math.hypot(a.x - p[0], a.z - p[1]) < NEAR_RAIL; });
+    if (!q || i === 0) { out.push(p); continue; }
+    const a = railAt(q, 0), b = railAt(q, q.length);
+    const th = Math.hypot(a.tx, a.tz) || 1, ux = a.tx / th, uz = a.tz / th;
+    const lead = [a.x - ux * LEAD_IN, a.z - uz * LEAD_IN];
+    const prev = out[out.length - 1];
+    // only when the lead-in lies after the previous point (never send the rider back up the hill)
+    if ((lead[0] - prev[0]) * ux + (lead[1] - prev[1]) * uz > 1) out.push(lead);
+    out.push([a.x, a.z], [b.x, b.z]);
+    // drop the line's own end-of-rail point if it is the next one
+    const n = pts[i + 1];
+    if (n && Math.hypot(n[0] - b.x, n[1] - b.z) < NEAR_RAIL) i++;
+  }
+  return out;
+}
 
 /**
- * createAutopilot({ line, lookAhead, gain }) -> { input(rider) -> { steer, pop }, line }
+ * createAutopilot({ line, lookAhead, gain, pops, railPops }) -> { input(rider) -> { steer, pop }, line }
  * Steers toward the point `lookAhead` metres further along the line than the rider's projection onto it.
  */
-export function createAutopilot({ line = 'centre', lookAhead = 10, gain = 2.0, pops = null } = {}) {
-  const pts = typeof line === 'string' ? LINES[line] : line;
+export function createAutopilot({ line = 'centre', lookAhead = 10, gain = 2.0, pops = null, railPops = false } = {}) {
+  const pts = withRails(typeof line === 'string' ? LINES[line] : line);
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   const total = cum[cum.length - 1];
@@ -40,12 +69,22 @@ export function createAutopilot({ line = 'centre', lookAhead = 10, gain = 2.0, p
     total,
     progress(r) { return project(r.x, r.z).s / total; },
     input(r) {
-      const { s } = project(r.x, r.z);
-      const [tx, tz] = pointAt(s + lookAhead);
+      const pop = (pops ? !!pops(r) : false)
+        || (railPops && r.mode === 'GRIND' && r.grind && r.grind.kind === 'rail' && r.grind.q.gapTo && r.railZone);
+      if (r.mode === 'GRIND') return { steer: 0, pop };
+      let tx, tz;
+      if (r.z > GRIND.BERM_GUIDE_Z - 4) {
+        // the bottom of the run: the nearer tow gate
+        const g = TOWS_Q.reduce((a, b) => (Math.hypot(a.gate[0] - r.x, a.gate[1] - r.z) < Math.hypot(b.gate[0] - r.x, b.gate[1] - r.z) ? a : b)).gate;
+        [tx, tz] = g;
+      } else {
+        const { s } = project(r.x, r.z);
+        // a shorter look-ahead while lining up on a rail
+        const near = RAILS_Q.some((q) => { const a = railAt(q, 0); return Math.hypot(a.x - r.x, a.z - r.z) < 14 && a.z > r.z; });
+        [tx, tz] = pointAt(s + (near ? lookAhead * 0.6 : lookAhead));
+      }
       const err = wrap(Math.atan2(tx - r.x, tz - r.z) - r.heading);
       const steer = r.mode === 'AIR' ? clamp(err * gain * 0.5, -1, 1) : clamp(err * gain, -1, 1);
-      // optional scripted pops: a function of the rider (step 5 uses it for gold-zone taps)
-      const pop = pops ? !!pops(r) : false;
       return { steer, pop };
     },
   };

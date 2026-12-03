@@ -3,7 +3,7 @@
 //
 // createRecognizer() is pure (no DOM): feed it pointer samples with down/move/up and read `steer`, `press` and
 // the event queue. attachGestures() binds it to a canvas with pointer events, pointer capture, the iOS edge
-// guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold).
+// guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press).
 import { GESTURE } from '../config.js';
 
 const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
@@ -116,7 +116,7 @@ export function createRecognizer({ inAir = () => false } = {}) {
 
 /**
  * Bind a recognizer to the page. Returns { recognizer, keys, detach }.
- * Keyboard: A/D (or left/right while Shift is up) steer, Space taps, arrow keys flick, Shift holds.
+ * Keyboard: A/D (or left/right while Shift is up) steer, Space taps, arrow keys flick, Shift holds, S presses.
  */
 export function attachGestures(canvas, { inAir, now = () => performance.now() } = {}) {
   const rec = createRecognizer({ inAir });
@@ -165,6 +165,7 @@ export function attachGestures(canvas, { inAir, now = () => performance.now() } 
     if (k === 'a' || k === 'A') keys.left = down;
     else if (k === 'd' || k === 'D') keys.right = down;
     else if (k === 'Shift') keys.shift = down;
+    else if (k === 's' || k === 'S') keys.press = down;
     else if (k === ' ' && down) rec.keyEvents.push({ type: 'tap', key: true, t: now() });
     else if (KEY_FLICK[k] && down) {
       // arrow keys combine: up + left pressed together within 60 ms read as a diagonal
@@ -192,6 +193,8 @@ export function attachGestures(canvas, { inAir, now = () => performance.now() } 
     /** Steer from the finger, or from the keys when no finger is down. */
     steer() { return rec.fingers ? rec.steer : (keys.right ? 1 : 0) - (keys.left ? 1 : 0); },
     holding() { return rec.holding || keys.shift; },
+    /** A press (drag down and keep it there; S on the keyboard). */
+    press() { return rec.press || !!keys.press; },
     detach() {
       canvas.removeEventListener('pointerdown', onDown, opts);
       canvas.removeEventListener('pointermove', onMove, opts);

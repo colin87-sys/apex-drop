@@ -1,8 +1,9 @@
-// Effects. Step 5: the gold pop zones, chevrons painted on the last 3 m of every kicker that glow and pulse as
-// the rider approaches. (Spray, sparks, ribbons and streaks arrive in step 10.)
+// Effects. The gold pop zones: chevrons painted on the last 3 m of every kicker, and gold bands on the ends of
+// the rails, that glow and pulse as the rider approaches. (Spray, sparks, ribbons and streaks arrive in step 10.)
 import * as THREE from 'three';
 import { POP_ZONES } from '../park/zones.js';
 import { groundAt } from '../park/terrain.js';
+import { RAILS_Q, railAt } from '../sim/railQuery.js';
 
 const GOLD = '#FFC21A';
 
@@ -109,6 +110,109 @@ export function buildPopZones() {
         let g = 0;
         if (inside) g = 1;
         else if (ahead > 0 && ahead < 30 && lateral < 6) g = (1 - ahead / 30) * (1 - Math.max(0, lateral) / 6);
+        glow[k] += (g - glow[k]) * Math.min(1, dt * 8);
+      });
+    },
+  };
+}
+
+// ---- Rail gold zones: the last stretch of every rail, ledge and pipe glows gold (the pop zone is the last
+// GRIND.POP_ZONE_TIME seconds, about 3.5 m at grind speed). A band along the riding line, brightening as the
+// rider comes toward the rail and pulsing while it is in the zone. ----
+const RAIL_ZONE_LEN = 3.5;
+
+export function buildRailZones() {
+  const pos = [], uv = [], zone = [], idx = [];
+  const a = {};
+  RAILS_Q.forEach((q, k) => {
+    const wide = q.shape === 'pipe' || q.shape === 'boom' || q.shape === 'ledge';
+    const half = q.shape === 'pipe' ? 0.26 : q.shape === 'boom' ? 0.2 : q.shape === 'ledge' ? 0.16 : Math.max(0.05, (q.rail.d || 0.06) / 2 + 0.012);
+    const s0 = Math.max(0, q.length - RAIL_ZONE_LEN), N = 14, R = wide ? 1 : 8;
+    const base = pos.length / 3;
+    for (let j = 0; j <= N; j++) {
+      const s = s0 + (q.length - s0) * (j / N);
+      railAt(q, s, a);
+      const th = Math.hypot(a.tx, a.tz) || 1, px = a.tz / th, pz = -a.tx / th;
+      for (let i = 0; i <= R; i++) {
+        let x, y, z;
+        if (wide) { const u = (i - 0.5) * 2 * half; x = a.x + px * u; z = a.z + pz * u; y = a.y + 0.012; }
+        else {
+          // a sleeve around a thin rail (its centre sits half a diameter under the riding line)
+          const ang = (i / R) * Math.PI * 2, rc = q.feet;
+          x = a.x + px * Math.cos(ang) * half; z = a.z + pz * Math.cos(ang) * half; y = a.y - rc + Math.sin(ang) * half;
+        }
+        pos.push(x, y, -z);
+        uv.push(i / R, (s - s0) / 1.2);
+        zone.push(k);
+      }
+    }
+    for (let j = 0; j < N; j++) for (let i = 0; i < R; i++) {
+      const p0 = base + j * (R + 1) + i, p1 = p0 + 1, p2 = p0 + R + 1, p3 = p2 + 1;
+      idx.push(p0, p2, p1, p1, p2, p3);
+    }
+  });
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('zone', new THREE.Float32BufferAttribute(zone, 1));
+  geo.setIndex(idx);
+  geo.computeBoundingSphere();
+  const glow = new Float32Array(16);
+  const mat = new THREE.ShaderMaterial({
+    name: 'RailZones',
+    transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uGlow: { value: glow }, uTime: { value: 0 } },
+    vertexShader: /* glsl */ `
+      attribute float zone;
+      varying vec2 vUv;
+      varying float vGlow;
+      uniform float uGlow[16];
+      #include <fog_pars_vertex>
+      void main() {
+        vUv = uv;
+        int z = int(zone + 0.5);
+        float gl = 0.0;
+        for (int i = 0; i < 16; i++) if (i == z) gl = uGlow[i];
+        vGlow = gl;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      varying vec2 vUv;
+      varying float vGlow;
+      #include <fog_pars_fragment>
+      void main() {
+        // gold stripes running toward the rail's end
+        float f = fract(vUv.y - uTime * 1.6);
+        float stripe = smoothstep(0.0, 0.08, f) * (1.0 - smoothstep(0.5, 0.58, f));
+        float pulse = 0.8 + 0.2 * sin(uTime * 10.0);
+        vec3 gold = vec3(1.0, 0.76, 0.1);
+        vec3 col = mix(gold * 0.85, vec3(1.0, 0.93, 0.6), stripe) * (1.0 + 0.4 * vGlow * pulse);
+        float a = mix(0.55, 1.0, vGlow) * mix(0.75, 1.0, stripe);
+        gl_FragColor = vec4(col, a);
+        #include <fog_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'railZones';
+  mesh.renderOrder = 3;
+  return {
+    mesh,
+    /** Brighten a rail's zone as the rider comes toward it and while grinding it; pulse in the zone. */
+    update(r, dt) {
+      mat.uniforms.uTime.value += dt;
+      RAILS_Q.forEach((q, k) => {
+        let g = 0;
+        if (r.mode === 'GRIND' && r.grind && r.grind.q === q) g = r.railZone ? 1 : 0.75;
+        else {
+          railAt(q, 0, a);
+          const d = Math.hypot(a.x - r.x, a.z - r.z);
+          if (d < 20) g = 0.5 * (1 - d / 20);
+        }
         glow[k] += (g - glow[k]) * Math.min(1, dt * 8);
       });
     },

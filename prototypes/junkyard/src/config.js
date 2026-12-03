@@ -57,7 +57,14 @@ export const AIR = {
   RAIL_MAGNET_RANGE: 1.6,
   RAIL_LOCK_SIDE: 0.5,
   RAIL_LOCK_ABOVE: 0.4,
+  RAIL_LOCK_BELOW: 0.25, // a lock also catches a rider up to this far under the riding line (one step's fall)
+  RAIL_LOCK_ANGLE: 50 * DEG, // travel within this of the rail, either way
+  RAIL_TARGET_SIDE: 0.8, // wider lock window for the rail a hop-on or gap pop aims at
+  RAIL_TARGET_BELOW: 0.7,
   HOOP_MAGNET: 2,
+  QP_TRIGGER: 0.4, // fraction of the quarter's height (or a face steeper than QP_STEEP) that launches the rider
+  QP_STEEP: 0.8, // rise over run
+  QP_LAND_TURN: 40 * DEG, // landing back in a quarter turns the travel this far toward the centre to ride out
   AUTO_LEVEL: 0.15,
   LAND_SNAP: 0.12,
   SLOPPY_COST: 0.25, // speed *= 1 - SLOPPY_COST * e
@@ -90,6 +97,17 @@ export const GRIND = {
   TOW_ACCEL: 20,
   TOW_RELEASE_SPEED: 16,
   TOW_SWING: 2.5,
+  TOW_SWING_RATE: 3, // m/s sideways while swinging on the tow
+  TOW_RELEASE_AIM: [0, 21], // the rider leaves the tow heading for K1's run-up (not in the plan)
+  BERM_GUIDE_Z: 190, // past here an idle rider is steered to the nearer tow gate (replaces the step 4 lap reset)
+  BERM_GUIDE_GAIN: 1.6,
+  STYLE_LEAN: 0.35, // steer past this on a rail: boardslide (left) or lipslide (right)
+  EXCLUDE_TIME: 0.3, // the rail just left cannot be locked again for this long
+  GAP_AIM_MAX: 30 * DEG, // a pop toward a gap's next rail turns the launch at most this far toward it
+  END_HOP_AWAY: 14 * DEG, // a no-input hop off a gap's first rail turns this far away from the next rail
+  HOP_ON_TARGET_S: 0.6, // the auto hop-on aims at this far along the rail
+  HOP_ON_MIN_UP: 1.5,
+  RIDE_INTO_SIDE: 0.7, // riding along under a low rail this close to its line hops onto it (not in the plan)
 };
 
 // ---- Gestures (CSS pixels, milliseconds) ----

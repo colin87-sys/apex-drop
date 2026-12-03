@@ -64,6 +64,18 @@ export const SETS = {
     { name: 'title-portrait', q: '', view: 'portrait', wait: '__shotReady', settle: 1500 },
     { name: 'ride-portrait', q: '?t=2.25&freeze=1&play=1', view: 'portrait', wait: '__shotReady', settle: 600 },
   ],
+  step06: [
+    { name: 'right-p1-pipe', q: '?line=right&t=4.0&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'right-pipe-gap', q: '?line=right&t=4.45&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'right-boom-gap', q: '?line=right&t=9.55&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'right-boom-r4b', q: '?line=right&t=10.3&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'left-kink-r1', q: '?line=left&t=3.9&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'left-car-gap', q: '?line=left&t=8.95&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'left-handrail', q: '?line=left&t=14.45&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'tow-gate', q: '?line=right&t=17.3&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'tow-ride', q: '?line=right&t=21.5&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'rail-portrait', q: '?line=right&t=10.3&freeze=1', view: 'portrait', wait: '__shotReady', settle: 600 },
+  ],
   step03b: [
     { name: 'start-pad', q: '?view=look&cam=start', view: 'landscape', wait: '__shotReady' },
     { name: 'd1', q: '?view=look&cam=d1', view: 'landscape', wait: '__shotReady' },
