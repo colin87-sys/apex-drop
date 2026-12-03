@@ -920,3 +920,24 @@ janky, quite awkward and glitchy. It should look smooth and flow"). Each stage i
   counted as unevenness (before, same measure: 35%, 44% with jitter, 50% at 120 fps; the assessment's global
   sd/mean gave 16, 28, 20). J11 compares at the same shown (interpolated) time. J13 is a standing 1.7 m figure at
   the rider projected on the screen, from 0.15 s after the take-off; before it measures 4.5 to 5.0%.
+
+### Stage 1. Rotation continuity
+
+- `src/render/trickPose.js` (new, pure) filters the sim's rotation into the shown one; `riderFrame` interpolates the
+  sim's yaw and pitch by the step's alpha (not across a take-off or landing) and feeds it. `tricks.view()` gains
+  `target` and `progress` (read-only; scoring untouched). The view ignores the sim's `tilt`.
+- Built as planned except: `TRICK_POSE` lives in `trickPose.js`, not `config.js` (another build edits config.js at
+  the same time; one place for the filter's numbers). `ACC_MAX` is 5000 deg/s2 (plan: about 6000), so a cork whose
+  axis is still tilting in stays under J1's 2 deg. The follow is a critically damped tracker of the sim's angle
+  and rate (time constant `LAG`), not the plan's first-order catch-up, which rings under an acceleration limit.
+- Added numbers: `TAIL_DECEL` 3000 deg/s2 (the turn brakes into the trick's end at most this hard, from the
+  remaining turn including the sim's own, so the last half turn eases out instead of the sim's dead stop; while
+  the hold can still add a half turn it brakes late, at `ACC_MAX`, so a growing cork keeps an even pace),
+  `FORCE_WITHIN` 0.5 s (must-finish looks at the whole turn left, sim's included, only this close to touchdown
+  while the sim still turns), `ACC_LAND` 20000 deg/s2. The landing unwind is a critically damped spring from the
+  shown rate (settles in about `SNAP_TIME`), not a cubic ease from rest, so an unfinished spin does not stop and
+  reverse in one frame.
+- The landing squash fades out while the landing still unwinds more than 5 deg (plan 1.5, the "skip" option).
+- Switch flips: the plan's order puts the switch turn last, so a flip turns the same way in the world whether
+  riding regular or switch (before, switch reversed it).
+- J11's mean stays a todo until stage 2: body-space landmarks are the pose alone, which this stage does not touch.
