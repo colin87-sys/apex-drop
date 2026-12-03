@@ -35,6 +35,17 @@ export const TOWS = all('TOWS');
 export const GAPS = all('GAPS');
 export const TAG_SPOTS = all('TAG_SPOTS');
 export const GRAFFITI = all('GRAFFITI');
+// Fun pass 1f: the lines' spray tags, five a lane, where the lane's autopilot is mid-air over a lip, on a rail or on a
+// wall: [lane, feature, trigger px, pz, height of the trigger above the snow, panel side (+1 right, -1 left)]. A tag
+// sprays when the rider passes its trigger doing a trick (a trick or grab in the air, or on a rail).
+export const LINE_TAGS = BARE ? [] : [
+  ['yard', 'YDK1', -115, 217, 13, 1], ['yard', 'YDK2', -115, 417, 9, 1], ['yard', 'YDR3', -110.5, 686, 1.5, -1],
+  ['yard', 'TRQL', -92.9, 1049, 8, -1], ['yard', 'TRR1', -85.5, 1197, 1.5, 1],
+  ['main', 'BFS1', 0, 232, 10, -1], ['main', 'BFS3', 0, 423, 12, 1], ['main', 'BTWR1', 10.1, 602, 5, 1],
+  ['main', 'PLR2', 8, 978, 1.5, -1], ['main', 'PLX2', 0, 1315, 12, -1],
+  ['courts', 'CTK2', 115, 316, 9, -1], ['courts', 'CTK3', 115, 416, 13, 1], ['courts', 'CTR3', 115, 603, 1.5, 1],
+  ['courts', 'PLRB', 34, 1029, 1.5, -1], ['courts', 'PLK3', 24, 1310, 5, 1],
+].map(([lane, on, x, z, h, side]) => ({ lane, on, at: [x, z], h, side }));
 export const HOOP = G.HOOP;
 export const PIPE = TR.PIPE;
 // Park v2: stair props (the snow under them is ridden), scenery boxes and cables (grey boxes in step 4, never

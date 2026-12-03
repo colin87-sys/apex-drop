@@ -29,7 +29,7 @@ import { createSfx } from './audio/sfx.js';
 import { snowAt } from './park/terrain.js';
 import { createShell, loadSave } from './ui/shell.js';
 import { createTags } from './render/tags.js';
-import { POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, zoneNameAt } from './park/zones.js';
+import { POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, zoneNameAt, tagHitAt, tricking, LANE_TAG_COUNT } from './park/zones.js';
 import * as THREE from 'three';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -72,6 +72,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   const shell = createShell(hud, { title: titleMode, save });
   const tags = scene.userData.atlas ? createTags(scene, scene.userData.atlas, { done: save.tags }) : null;
   const tagsDone = new Set(save.tags);
+  const runTags = new Set(), tagQueue = []; // fun pass 1f: the line tags sprayed this run, and those to show
   const orbit = { a: -0.6, c: null };
   const wipe = document.createElement('div');
   wipe.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity 0.12s linear;';
@@ -163,6 +164,16 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     const ev = rider.events;
     for (; game.scoreSeen < ev.length; game.scoreSeen++) score.event(ev[game.scoreSeen], rider);
     score.step(dt, rider);
+    // fun pass 1f: a line tag hit with a trick sprays (in the fixed step, so fast-forwards spray the same)
+    if (game.playing || params.get('tagsAuto') === '1') {
+      const h = tagHitAt(rider, tricking(rider), runTags);
+      if (h) {
+        runTags.add(h.id);
+        const got = [...runTags].filter((id) => id[0] === h.id[0]).length;
+        score.event({ type: 'tag', id: h.id, lane: h.lane, set: got === LANE_TAG_COUNT[h.lane] }, rider);
+        tagQueue.push(h.id);
+      }
+    }
     if (ffwd) {
       // the last moments of a fast-forward also run the effects, so a frozen screenshot shows its spray and sparks
       const fxOn = ffEnd - rider.time < 1.2;
@@ -190,7 +201,6 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     for (const t of tags.tags) if (t.lane) { const o = out[t.lane] || (out[t.lane] = [0, 0]); o[1]++; if (runTags.has(t.id)) o[0]++; }
     return out;
   }
-  const runTags = new Set();
 
   function doTwist(amp, dur) { game.twistAmp = amp; game.twistDur = dur; game.twistT = 0; }
 
@@ -220,6 +230,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
         autopilot = game.autopilot = createAutopilot({ line: next, railPops, tricks: showTricks });
       }
       if (e.type === 'finish') hud.finish({ time: e.time, top: e.top * 3.6, ...finishCard() });
+      if ((e.type === 'respawn' && e.reason === 'restart') || e.type === 'lift') { runTags.clear(); tagQueue.length = 0; if (tags) tags.resetLines(); }
       if (e.type === 'respawn' || e.type === 'lift') {
         wipe.style.opacity = '1';
         arriveAt = performance.now() + 130; // build behind the wipe once it is white (0.12 s), then clear it
@@ -240,6 +251,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       else if (o.type === 'gap') hud.stamp(o.label);
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
+      else if (o.type === 'tagset') { hud.stamp(`ALL ${o.lane.toUpperCase()} TAGS`); sfx.play('perfect'); }
       else if (o.type === 'link' && o.switched) { hud.note(`LANE SWITCH · LINE x${o.mult}`, 1000); sfx.play('chain', { steps: o.steps }); }
     }
     control.actions.splice(0); // carves need nothing extra on screen
@@ -317,11 +329,16 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     zones.update(p, dt);
     railZones.update(rider, dt);
     towHandle.update(rider, p);
-    fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn || rider.burstT > 0, camera, renderer });
+    fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn || rider.burstT > 0, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
     sfx.update(rider);
     if (tracks) tracks.flush();
     // tag spots: riding past one sprays it in
     if (tags) {
+      // fun pass 1f: the line tags the step hit spray now
+      for (const id of tagQueue.splice(0)) {
+        const s = tags.spray(id);
+        if (s) { fx.mist(s.centre.x, s.centre.y, s.centre.z, s.colours, 70); sfx.play('spray'); hud.note(`TAG ${[...runTags].filter((x) => x[0] === id[0]).length}/${LANE_TAG_COUNT[s.lane]}`, 900); record({ type: 'tag', id, t: rider.time }); }
+      }
       if (game.playing && !freeze) {
         const t = tagZoneAt(rider.x, rider.z, tagsDone);
         if (t) {
@@ -345,7 +362,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     hud.setSpeed(rider.speedKmh());
     hud.setBoost(rider.meter, rider.burstT / BOOST.TIME);
     hud.setChain(rider.tricks.chainMul());
-    hud.setLink(score.linkMul(), score.linkTimer(), game.playing || hintsAlways || params.get('freeze') === '1' ? score.lane : null);
+    hud.setLink(score.linkMul(), score.linkTimer(), game.playing || !titleMode ? score.lane : null);
     hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line });
   };
   /** Run the simulation for `seconds` at once (tools): stamps tracks as it goes, calls onStep(rider) each step. */

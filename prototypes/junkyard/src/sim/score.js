@@ -5,7 +5,7 @@
 //   s.event(e, rider)  // every rider event, in order
 //   s.step(dt, rider)  // once per simulation step: the line timer, Flow
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
-import { SCORE, LINK, LANE_STAKES, MEDALS } from '../config.js';
+import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS } from '../config.js';
 import { laneAt } from '../park/zones.js';
 
 const GRADE_MUL = { PERFECT: SCORE.GRADE_PERFECT, CLEAN: 1, SKETCHY: SCORE.GRADE_SKETCHY };
@@ -102,6 +102,13 @@ export function createScore() {
         if (e.from && e.kind !== 'hop' && e.kind !== 'hop-on') feature();
         break;
       case 'lift': s.run = newRun(); break;
+      // fun pass 1f: a line tag sprayed with a trick, and the lane's full set in one run
+      case 'tag':
+        feature();
+        add('TAG', 'other', TAGS.POINTS);
+        if (e.lane) s.run.tags[e.lane] = (s.run.tags[e.lane] || 0) + 1;
+        if (e.set) { add(`ALL ${e.lane.toUpperCase()} TAGS`, 'gap', TAGS.SET); s.out.push({ type: 'tagset', lane: e.lane }); }
+        break;
       case 'respawn': if (e.reason === 'restart') s.run = newRun(); break;
       case 'finish': s.lastFinish = s.finishCard(); break;
       case 'land': {

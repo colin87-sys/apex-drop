@@ -177,7 +177,7 @@ export function createEffects(scene, { quality = 1 } = {}) {
         emit(3, x + rand(-1, 1), y + rand(-0.6, 0.6), z + rand(-0.3, 0.3), rand(-0.5, 0.5), rand(0.1, 0.6), rand(-0.5, 0.5), rand(0.6, 1.1), rand(0.35, 0.6), c);
       }
     },
-    update(dt, r, { flow = false, camera = null, renderer = null } = {}) {
+    update(dt, r, { flow = false, camera = null, renderer = null, realDt = dt } = {}) {
       time += dt;
       SHARED.uTime.value = time;
       const x = r.x, y = r.y, z = -r.z, sp = r.speedNow || 0;
@@ -283,7 +283,7 @@ export function createEffects(scene, { quality = 1 } = {}) {
       }
 
       // the PERFECT POP ring: opens from RING_SIZE[0] to RING_SIZE[1] over RING_TIME, fading
-      ringT += dt;
+      ringT += realDt; // the ring opens in real time, through the hit pause
       const rk = ringT / FEEL.RING_TIME;
       ringMesh.visible = ringMesh2.visible = rk < 1;
       if (rk < 1) {

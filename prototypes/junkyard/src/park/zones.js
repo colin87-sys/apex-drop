@@ -1,9 +1,9 @@
 // Gameplay zones: gold pop zones, named gaps, bonk targets, the hoop, tag spots, tow gates and respawns.
 // Pure: no three.js. Positions are park axes [x = px, y up, z = pz].
-import { kickerSpan, KICKERS, BONKS, HOOP, TOWS, GAPS, RESPAWNS, TAG_SPOTS, PARK, CHECKPOINTS, ZONES, LINES } from './layout.js';
+import { kickerSpan, KICKERS, BONKS, HOOP, TOWS, GAPS, RESPAWNS, TAG_SPOTS, PARK, CHECKPOINTS, ZONES, LINES, LINE_TAGS } from './layout.js';
 import { baseAt, groundAt, boxTop, limitsAt } from './terrain.js';
 import { RAIL_BY_ID } from './rails.js';
-import { RIDE, GRIND } from '../config.js';
+import { RIDE, GRIND, TAGS } from '../config.js';
 
 // Kicker gold zones: the last POP_ZONE_LEN metres before the lip (or POP_ZONE_TIME s at the kicker's design
 // speed v, when that is longer), the kicker's width.
@@ -55,10 +55,39 @@ export const TAG_ZONES = TAG_SPOTS.map(([px, pz, facing, h], i) => {
   const [l, r] = limitsAt(pz);
   return { id: `TAG${i + 1}`, x: px, z: pz, facing, height: h || null, y: groundAt(px, pz), tx: Math.max(l + 0.5, Math.min(r - 0.5, px)), tz: pz };
 });
-/** The tag zone a rider at (px, pz) is inside, among those not yet sprayed. */
+// Fun pass 1f: the lines' tags (layout LINE_TAGS), a list of their own: a panel beside the trigger, facing it, at
+// the trigger's height. They spray only to a trick (tagHitAt), never by riding past (tagZoneAt is the Garden's).
+const FACE = (side) => (side > 0 ? 'west' : 'east');
+const LANE_COUNT = {};
+export const LINE_TAG_ZONES = [];
+for (const t of LINE_TAGS) {
+  const n = (LANE_COUNT[t.lane] = (LANE_COUNT[t.lane] || 0) + 1);
+  const [x, z] = t.at;
+  LINE_TAG_ZONES.push({ id: `${t.lane[0].toUpperCase()}T${n}`, x: x + t.side * TAGS.PANEL_OFF, z, facing: FACE(t.side), height: t.h, y: groundAt(x, z),
+    tx: x, tz: z, ty: baseAt(x, z) + t.h, lane: t.lane, on: t.on, trick: true, scale: TAGS.PANEL_SCALE });
+}
+/** How many tags each lane has: { yard: 5, main: 5, courts: 5 }. */
+export const LANE_TAG_COUNT = LANE_COUNT;
+/** The tag zone a rider at (px, pz) is inside, among those not yet sprayed (the Garden's ride-past tags). */
 export function tagZoneAt(px, pz, done = new Set()) {
   for (const t of TAG_ZONES) if (!done.has(t.id) && Math.hypot(px - t.tx, pz - t.tz) <= TAG_RADIUS) return t;
   return null;
+}
+/** A line tag the rider { x, y, z } hits now, doing a trick (`tricking`), among those not yet sprayed. */
+export function tagHitAt(r, tricking, done = new Set()) {
+  if (!tricking) return null;
+  for (const t of LINE_TAG_ZONES) {
+    if (done.has(t.id)) continue;
+    if (Math.abs(r.x - t.tx) <= TAGS.BOX_X && Math.abs(r.z - t.tz) <= TAGS.BOX_Z && Math.abs(r.y - t.ty) <= TAGS.BOX_Y) return t;
+  }
+  return null;
+}
+/** Is the rider doing a trick a line tag counts: a flick trick or grab in the air, or riding a rail. */
+export function tricking(r) {
+  if (r.mode === 'GRIND') return !!(r.grind && r.grind.kind === 'rail');
+  if (r.mode !== 'AIR' || !r.tricks) return false;
+  const st = r.tricks.state;
+  return st.list.some((t) => t.kind !== 'shifty') || st.grabBlend > 0.5;
 }
 
 // Fun pass 1e: the three lanes from the summit. A point is in the lane whose line (LINES yard, main, courts) is

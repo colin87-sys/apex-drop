@@ -138,6 +138,12 @@ export const LANE_STAKES = {
 // The finish card's medal: the run's points
 export const MEDALS = [['GOLD', 400000], ['SILVER', 200000], ['BRONZE', 80000]]; // autopilot (no gestures) on main: 112k; with its showcase tricks 245k to 467k
 
+// ---- Spray tags on the lines (fun pass 1f) ----
+// A line tag sprays when the rider passes within BOX_X m across and BOX_Z m along of its trigger (and within BOX_Y m
+// of its height) doing a trick: a flick trick or grab in the air, or on a rail. The panel stands PANEL_OFF m to the
+// side, PANEL_SCALE times a Garden tag's size. Each tag scores POINTS; all five of a lane in one run score SET.
+export const TAGS = { BOX_X: 4, BOX_Z: 5, BOX_Y: 5, PANEL_OFF: 4.5, PANEL_SCALE: 1.5, POINTS: 400, SET: 5000, GLOW_HZ: 1.6 };
+
 // ---- AIR ----
 export const AIR = {
   GRAVITY: 15,

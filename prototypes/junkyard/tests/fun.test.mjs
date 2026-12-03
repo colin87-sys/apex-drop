@@ -160,3 +160,31 @@ test('LINE link: features within the window raise it, a lane switch adds steps, 
   assert.equal(c.medal, (MEDALS.find(([, at]) => c.total >= at) || [null])[0]);
   assert.ok(c.lanes.yard > 0 && c.lanes.main > 0);
 });
+
+test('spray tags: each lane has five, a trick at a tag sprays it, the autopilot with its tricks gets all of its lane, the set scores', async () => {
+  const { tagHitAt, tricking, LINE_TAG_ZONES: TAG_ZONES, LANE_TAG_COUNT } = await import('../src/park/zones.js');
+  const { TAGS } = await import('../src/config.js');
+  assert.deepEqual(LANE_TAG_COUNT, { yard: 5, main: 5, courts: 5 });
+  for (const line of ['yard', 'main', 'courts']) {
+    for (const tricks of [true, false]) {
+      const r = createRider();
+      const ap = createAutopilot({ line, tricks });
+      const done = new Set();
+      for (let t = 0; t < 220 && !r.run.finished; t += DT) {
+        r.step(DT, ap.input(r));
+        const h = tagHitAt(r, tricking(r), done);
+        if (h) done.add(h.id);
+      }
+      const mine = TAG_ZONES.filter((z) => z.lane === line).map((z) => z.id);
+      if (tricks) assert.deepEqual([...done].sort(), mine.sort(), `${line}: all five with tricks`);
+      // riding past without tricks sprays only the rail tags (a rail is a trick)
+      else for (const id of done) assert.ok(/^(YDR|TRR|BTWR|PLR|CTR)/.test(TAG_ZONES.find((z) => z.id === id).on), `${line}: ${id} without a trick`);
+    }
+  }
+  const s = createScore();
+  s.event({ type: 'tag', id: 'YT1', lane: 'yard' });
+  assert.equal(s.line.entries[0].pts, TAGS.POINTS);
+  s.event({ type: 'tag', id: 'YT5', lane: 'yard', set: true });
+  assert.ok(s.line.entries.some((e) => e.name === 'ALL YARD TAGS'));
+  assert.equal(s.run.tags.yard, 2);
+});

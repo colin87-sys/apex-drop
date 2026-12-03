@@ -460,3 +460,21 @@ A plain pop near a lip keeps the plain pop sound, 3 m/s and no speed gain.
   the best line and its lane, the lane that scored most, and the tags sprayed per lane (1f).
 - The Flow test feeds the score with no position: with no lane there is no stake (the lane is null until the first
   step with a position), so the existing scoring tests are unchanged.
+
+### 1f. Spray tags on the lines
+
+- Five tags a lane (`LINE_TAGS` in `layout/index.js`, `LINE_TAG_ZONES` in `zones.js`): over the Yard's two
+  Flume kickers, the Shell's showroom rail, a Trough wall and the Trough's exit rail; over Sister One and Three, on
+  the Blocktown wall ride, the Proving rail and the second King on the main line; over the Wedge and the Cannon, on
+  the Courts rail, the Proving rail field and the middle Understudy on the Courts. Each is a panel on a post beside
+  the line at the height the rider passes, 1.5 times a Garden tag, with a frame that pulses in the lane's paint.
+- A tag sprays when the rider passes within 4 m across, 5 m along and 5 m in height of its trigger *doing a trick*:
+  a flick trick or a grab in the air, or riding a rail (`tagHitAt`, `tricking`). Detection runs in the fixed step.
+  400 points and a LINE link each; all five of a lane in one run stamp ALL YARD TAGS (or MAIN, COURTS) for 5,000.
+  The lines' tags reset for every run (the lift, or RESTART); the Garden's twelve ride-past tags are unchanged and
+  stay in the save (they are a list of their own, so `tests/shell.test.mjs`'s twelve are untouched).
+- The finish card lists the tags per lane (`tags YARD 3/5 · MAIN 5/5 · COURTS 0/5`).
+- The autopilot with its showcase tricks gets all five of its lane (`tests/fun.test.mjs`); with no tricks only the
+  rail tags.
+- `tools/fun-shots.mjs` stages one still of each fun-pass effect (`?drive=1`, steering the autopilot's input).
+  `?tagsAuto=1` lets the autopilot spray tags (for stills).
