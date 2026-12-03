@@ -1595,6 +1595,17 @@ export class ApexHud {
       this._lastRadarFork = null;
     }
 
+    // (in the flight the race is the headline: the points pill and score sit smaller and quieter,
+    // flight feel plan step 5)
+    const inFlight = Boolean(game.fl && game.fl.phase === 'wing');
+    if (inFlight !== this._ptsSmall) {
+      this._ptsSmall = inFlight;
+      for (const el of [this.el.combo, this.el.score]) {
+        if (!el) continue;
+        el.style.scale = inFlight ? '0.7' : '';
+        el.style.opacity = inFlight ? '0.75' : '';
+      }
+    }
     // Live SSX Combo Pill + Manual / Butter / Wheelie Highlight
     const isManualing = Boolean(game.manualing);
     if (game.comboPts > 0 || isManualing) {

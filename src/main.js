@@ -1,6 +1,6 @@
 // APEX DROP — Main 3D WebGL Game Orchestrator (60Hz Fixed-Step Arcade Loop)
 
-import { flightCorridor, flightDrift, flightLine, flightSec } from './sim/flight.js';
+import { FLIGHT_LINE, flightCorridor, flightDrift, flightLine, flightSec } from './sim/flight.js';
 import * as THREE from 'three';
 import { ApexGame } from './sim/game.js';
 import { TICK, TRACK, VEHICLES } from './sim/constants.js';
@@ -771,6 +771,13 @@ function handleEvents(events) {
         break;
       case 'shardCollect':
         audio.playShard();
+        // (the racing line: every fifth shard in a row, the speed it's worth)
+        if (ev.flight && game.lineStack && game.fl && game.fl.lineRun >= 5 && game.fl.lineRun % 5 === 0) {
+          hud.showToast(`ON THE LINE +${Math.round(Math.min(FLIGHT_LINE.max, game.fl.lineRun * FLIGHT_LINE.per) * 100)}%`, '#9ff7ff');
+        }
+        break;
+      case 'lineLost':
+        if (game.lineStack) hud.showToast('OFF THE LINE', '#8aa4bf');
         break;
       case 'nearMiss':
         audio.playTrick(game.comboMult);
@@ -1294,6 +1301,8 @@ window.__apexDrop = {
     if (q) f = q === 'bank' ? 1 : 0;
   } catch { /* defaults */ }
   game.wingFeel = f;
+  // the shard line's speed stack (flight feel plan step 5): on, unless ?line=0
+  game.lineStack = new URLSearchParams(window.location.search).get('line') === '0' ? 0 : 1;
 }
 if (import.meta.env?.VITE_FLIGHT_DEFAULT === '1' && FLIGHT_FLAG) {
   const bar = document.createElement('div');

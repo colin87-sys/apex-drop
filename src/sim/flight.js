@@ -577,6 +577,14 @@ export const FLIGHT_HIT = { low: 0.55, bite: 0.5, hold: 1.0, back: 2.5, tumble: 
 /** GRIND (impact plan 1): in contact with a wall you bleed momentum and boost every second you stay on it. */
 export const FLIGHT_GRIND = { mom: 0.25, boost: 0.06, every: 0.06 };
 
+/** THE LINE (flight feel plan step 5): each shard taken in a row adds `per` to your speed, up to
+ * `max`; missing one drops the stack (the speed eases back as it eased in). `min` in a row is a
+ * line worth calling out when you lose it. */
+export const FLIGHT_LINE = { per: 0.01, max: 0.08, min: 5,
+  // (and the pickups pay in speed first: a kick through the surge for each; the half ring's is
+  // FLIGHT_STREAM.archKick, always on)
+  kick: { ring: 0.03, gate: 0.04, bull: 0.05, spire: 0.05, bridge: 0.08 } };
+
 /** Speed factor after a hit, `t` s ago (1 when none). */
 export function hitFactor(t) {
   const H = FLIGHT_HIT;
