@@ -5,7 +5,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from '../src/park/terrain.js';
 import { MAIN_KNOTS, RIDGE_KNOTS, TROUGH_KNOTS, TERRAFORM, GARDEN, PARK } from '../src/park/layout.js';
-import { FOOTPRINTS, footprintBounds } from '../src/park/footprints.js';
+import { FOOTPRINTS, footprintBounds, distanceTo } from '../src/park/footprints.js';
+import * as L from '../src/park/layout.js';
 import * as OLD from './fixtures/park-v1/terrain.js';
 import { FOOTPRINTS as OLD_FOOTPRINTS } from './fixtures/park-v1/footprints.js';
 
@@ -83,7 +84,11 @@ test('every Scrap Garden feature sits at its old place plus the offset, with the
   }
   assert.ok(checked >= 50, `${checked} footprints`);
   // and the absolute height is today's minus 419.58 m over the whole Garden run
+  // (dense park: except within 3.5 m of the rails and bonk targets it adds at the Garden's margins, where the
+  // small noise layers fade out under a feature as everywhere: V2-CHANGES, "Dense park")
+  const dense = FOOTPRINTS.filter((f) => L.RAILS.concat(L.BONKS).some((r) => r.alt && r.zone === 'garden-dense' && r.id === f.id));
   for (let pz = 0; pz <= 185; pz += 5) for (let px = -60; px <= 60; px += 5) {
+    if (dense.some((f) => distanceTo(f, px, pz + GARDEN.DZ) < 3.5)) continue;
     near(T.snowAt(px, pz + GARDEN.DZ), OLD.snowAt(px, pz) + GARDEN.DY, 0.02, `snow (${px}, ${pz})`);
   }
 });

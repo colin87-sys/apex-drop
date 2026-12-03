@@ -54,8 +54,10 @@ export const REAR = { FROM: -60, SLOPE: 30, LENGTH: 150, ROUND: 10 };
 // ---- Hard edges: linear between these keys (rounded over the same 3 m shoulders as the lanes) ----
 export const LIMIT_KEYS = {
   pz: [-30, 0, 40, 150, 760, 900, 1530, 1620, 1829, 1860, 2099, 2120, 2229, 2289, 2362],
-  left: [-14, -30, -120, -170, -170, -140, -140, -66, -66, -26, -22, -30, -30, -50, -50],
-  right: [14, 30, 120, 170, 170, 75, 75, 66, 66, 26, 22, 30, 30, 50, 50],
+  // dense park: the Last Send 46 to 58 m each side (was 22 to 30) for the rows beside the Edge and the giant ramp
+  left: [-14, -30, -120, -170, -170, -140, -140, -66, -66, -46, -58, -58, -50, -50, -50],
+  // dense park: the Proving Line's right edge 95 (was 75) for the far-right row beside the Kings (catalogue E-039)
+  right: [14, 30, 120, 170, 170, 95, 95, 66, 66, 46, 58, 58, 50, 50, 50],
 };
 
 // ---- Cross-section ----

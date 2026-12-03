@@ -7,7 +7,9 @@
 // and leaves heading where the path ends. Stairs are props (`STAIR_PROPS`) on a step of the profile; the snow
 // under them is the ramp that is ridden. Street rails carry `street: true` (their friction is GRIND.STREET_FRICTION).
 
-export const QUARTERS = [
+import { kick, rail, funbox, spine, bonk, wall, mound, collect } from './field.js';
+
+const LINE_QUARTERS = [
   // The Parapet Deck: two curved concrete parapets facing each other across a snow terrace
   { id: 'BTQ1', name: 'Parapet, left', lipPx: -8, side: -1, pz0: 534, pz1: 556, H: 1.8, R: 2.2 },
   { id: 'BTQ2', name: 'Parapet, right', lipPx: 8, side: 1, pz0: 534, pz1: 556, H: 1.8, R: 2.2 },
@@ -18,7 +20,7 @@ export const QUARTERS = [
   { id: 'BTB2', name: 'Wall bank', bank: true, run: 6, c: [-11, 778], lipPx: -5, side: 1, pz0: 762, pz1: 794, H: 3.2, rot: -90, group: 'BTD6' },
 ].map((q) => ({ ...q, zone: 'blocktown' }));
 
-export const KICKERS = [
+const LINE_KICKERS = [
   // C24: BTK2 L9 W5 H3.4 lip 24, v 17.5 (63 km/h): onto the Longhouse roof. Named gap ROOF GAP
   { id: 'BTK2', name: 'Roof kicker', c: [0, 730], L: 9, W: 5, H: 3.4, lip: 24, v: 19, land: [737, 767] },
   // step 6, the left lane: the drift kicker beside the stairs and a kicker below the Mural block
@@ -34,7 +36,7 @@ export const MOUNDS = [
   { id: 'BTM2', name: 'Block Hop landing', px: 30, pz0: 717.5, pz1: 732, W: 11, peak: 1.8, peakPz: 719.5, group: 'BTD7' },
 ].map((m) => ({ ...m, zone: 'blocktown' }));
 
-export const BOXES = [
+const LINE_BOXES = [
   // The Gate: two leaning slabs (step 7 leans them), a lintel between them (scenery)
   { id: 'BTD1', name: 'Gate slab, right', kind: 'slab', c: [11.75, 601], sx: 2.5, sz: 22, H: 6.5 },
   { id: 'BTD2', name: 'Gate slab, left', kind: 'slab', c: [-11.75, 601], sx: 2.5, sz: 22, H: 6.5 },
@@ -52,7 +54,7 @@ export const STAIR_PROPS = [
   { id: 'BTS2', name: 'Stairs', px0: 3.5, px1: 8.5, pz0: 680, pz1: 692, steps: 16 },
 ].map((s) => ({ ...s, zone: 'blocktown' }));
 
-export const RAILS = [
+const LINE_RAILS = [
   { id: 'BTR1', name: 'First Flight', shape: 'round', d: 0.06, colour: 'pink', ref: 'ground', street: true, pts: [[0, 559, 0.8], [0, 573, 0.8]] },
   { id: 'BTR2', name: 'Side ledge', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[-4.3, 559, 0.45], [-4.3, 573, 0.45]] },
   { id: 'BTR3', name: 'Side ledge', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[4.3, 559, 0.45], [4.3, 573, 0.45]] },
@@ -70,7 +72,7 @@ export const RAILS = [
   { id: 'BTR7', name: 'Scaffold rail', shape: 'round', d: 0.06, colour: 'craneYellow', street: true, pts: [[28, 640, 1.2], [28, 655, 0.5]] },
 ].map((r) => ({ ...r, zone: 'blocktown' }));
 
-export const BONKS = [
+const LINE_BONKS = [
   { id: 'BTB-1', name: 'Hazard lamp', kind: 'lamp', at: [3, 652], height: 2.2, r: 0.4 },
 ].map((b) => ({ ...b, zone: 'blocktown' }));
 
@@ -83,3 +85,51 @@ export const SCENERY_BOXES = [
   { id: 'BT-LINTEL', name: 'Gate lintel', c: [0, 601], sx: 26, sz: 1.2, H: 1.0, on: 6.5, colour: '#a9adb5' },
   { id: 'BT-SNOWCAT', name: 'Snowcat', c: [7, 727], sx: 3, sz: 5, H: 2.8, colour: '#B5432F' },
 ];
+
+// ---- Dense park: the fields (layout/field.js) ----
+// The village street of the video's first run (catalogue B, zones Z4 to Z7; Z8 to Z11 are The Fork and the top of
+// the Proving Line): every stair, gate and roof the line takes has more beside it.
+const FIELD = collect(
+  // the Parapet Deck and the First Flight (B-033 the entry kinked rail, B-036 a second stair rail)
+  { RAILS: [
+    rail('BTA1', 'BTR1', 'Entry kink', 'round', 'cyan', [[-16, 532, 0.8], [-16, 540, 0.8], [-16, 547, 0.4]]),
+    rail('BTA2', 'BTR1', 'Second handrail', 'round', 'lime', [[-8.6, 559, 0.9], [-8.6, 573, 0.9]]),
+  ] },
+  { KICKERS: [kick('BTA3', 'BTR1', 'Terrace kicker', -30, 548, 'S')] },
+  // the Gate (B-040/041 the portal wings, B-044 the slab top, B-039 a wedge, B-043 a bar): the left slab gets its
+  // own bank and wall ride, the mirror of BTWR1
+  { QUARTERS: [wall('BTB3', 'BTWR1', 'Gate bank, left', -10, -1, 590, 612, { bank: true, run: 6, H: 3.0, group: 'BTD2' })] },
+  { RAILS: [
+    rail('BTA4', 'BTWR1', 'Gate wall ride, left', 'flat', null, [[-7.5, 591.5, 1.6], [-9.8, 596.5, 5.1], [-10.2, 601, 6.0], [-9.6, 606, 4.6], [-7, 611.5, 1.2]], { shape: 'wall', d: 0.3, ref: undefined, group: 'BTD2', len: 24 }),
+    rail('BTA5', 'BTWR1', 'Portal bar', 'flat', 'orange', [[32, 586, 0.7], [32, 598, 0.7]]),
+  ] },
+  { KICKERS: [kick('BTA6', 'BTWR1', 'Portal wedge', -36, 588, 'WEDGE')] },
+  // the Depot (B-045 the rainbow arcs on the left, a kicker and a bar on the right)
+  { RAILS: [
+    rail('BTA7', 'BTR7', 'Rainbow', 'round', 'pink', [[-43, 640, 0.5], [-43, 647, 1.5], [-43, 654, 0.5]]),
+    rail('BTA8', 'BTR7', 'Rainbow', 'round', 'craneYellow', [[-37.5, 642, 0.5], [-37.5, 649, 1.3], [-37.5, 656, 0.5]]),
+    rail('BTA10', 'BTR7', 'Scaffold bar', 'flat', 'craneYellow', [[40, 636, 0.7], [40, 650, 0.7]]),
+  ] },
+  { KICKERS: [kick('BTA9', 'BTR7', 'Depot kicker', 16, 648, 'M')] },
+  // the Long Flight (B-053 rails both sides of the stair, B-049 a teal rail, B-050 a curved rail, B-051 a thin bar,
+  // B-052 a table below, B-054 the graffiti block with its ramp)
+  { RAILS: [
+    rail('BTA11', 'BTR4', 'Teal rail', 'round', 'cyan', [[16, 678, 0.9], [16, 692, 0.9]]),
+    rail('BTA12', 'BTR4', 'Left handrail', 'round', 'chrome', [[-1, 676, 0.9], [-1, 690, 0.9]]),
+    rail('BTA13', 'BTR4', 'C-rail', 'round', 'pink', [[40, 680, 0.8], [42, 687, 0.8], [41, 694, 0.8]]),
+    rail('BTA14', 'BTR4', 'Thin bar', 'thin', 'white', [[-36, 684, 0.6], [-36, 696, 0.6]]),
+  ] },
+  { KICKERS: [kick('BTA15', 'BTR4', 'Low table', 17, 714, 'TABLE')] },
+  funbox('BTA16', 'BTR4', -36, 714, { len: 10, W: 5, H: 1.4, colour: 'pink' }),
+  // the Roof Gap (B-059 the hut's knoll on the left, a rail on the right)
+  { KICKERS: [kick('BTA17', 'BTK2', 'Knoll kicker', -30, 735, 'M'), kick('BTA19', 'BTK2', 'Lean kicker', -38, 760, 'M')] },
+  { RAILS: [rail('BTA18', 'BTK2', 'Roof rail', 'round', 'black', [[14, 728, 0.9], [14, 742, 0.9]])] },
+  { BONKS: [bonk('BTA20', 'BTK2', 'lamp', -29.4, 736.5, 'BTA17')] },
+);
+for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'blocktown';
+export const KICKERS = [...LINE_KICKERS, ...(FIELD.KICKERS || [])];
+export const RAILS = [...LINE_RAILS, ...(FIELD.RAILS || [])];
+export const BONKS = [...LINE_BONKS, ...(FIELD.BONKS || [])];
+export const QUARTERS = [...LINE_QUARTERS, ...(FIELD.QUARTERS || [])];
+export const BOXES = [...LINE_BOXES, ...(FIELD.BOXES || [])];
+export const RAMPS = FIELD.RAMPS || [];

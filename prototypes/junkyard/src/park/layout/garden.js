@@ -7,6 +7,8 @@
 //
 // Conventions (unchanged): a kicker's `c` is the centre of its lip; a box's H is above the base snow at its
 // uphill edge; rail h is above the base snow unless `ref` says 'ground' or 'roof:<box>'.
+
+import { kick, rail, funbox, spine, bonk, wall, mound, collect } from './field.js';
 import { GARDEN } from './mountain.js';
 
 const DZ = GARDEN.DZ;
@@ -71,7 +73,7 @@ export const STAIRS = [
   { id: 'S1', name: 'Stairs', px0: -33, px1: -27, pz0: 167, pz1: 172, steps: 8, from: 'D5' },
 ].map((s) => ({ ...s, pz0: z(s.pz0), pz1: z(s.pz1), zone: 'garden' }));
 
-export const RAILS = [
+const LINE_RAILS = [
   { id: 'R1', name: 'Kink rail', shape: 'round', d: 0.09, colour: 'pink', pts: [[-28, 19, 0.8], [-28, 24, 0.8], [-28, 29, 0.35], [-28, 33, 0.35]] },
   { id: 'R2', name: 'Roof-edge ledge', shape: 'angle', ref: 'roof:D2', pts: [[-26.85, 45.5, 0], [-26.85, 56.5, 0]] },
   { id: 'R3a', name: 'Car-roof bar', shape: 'square', d: 0.1, colour: 'cyan', pts: [[-26, 87, 1.5], [-26, 96, 1.5]], gapTo: 'R3b' },
@@ -206,3 +208,17 @@ export const GRAFFITI = [
   { word: 'SEND IT', on: 'D3', face: 'uphill' },
   { word: 'NO BAIL', on: 'D5', face: 'downhill' },
 ];
+
+// ---- Dense park: the fields (layout/field.js) ----
+// Dense park: the Scrap Garden's margins between its lines and its tows (catalogue F, the lower park rail garden:
+// thin bars, a kink, pad rails). Rails only: the Garden's snow stays today's snow (tests/mountain.test.mjs).
+const FIELD = collect({ RAILS: [
+  rail('GDA1', 'GARDEN', 'Margin bar', 'flat', 'pink', [[-44, 1650, 0.7], [-44, 1662, 0.7]]),
+  rail('GDA2', 'GARDEN', 'Margin rail', 'round', 'cyan', [[-44, 1690, 0.8], [-44, 1704, 0.8]]),
+  rail('GDA3', 'GARDEN', 'Margin kink', 'round', 'lime', [[-44, 1752, 0.8], [-44, 1760, 0.8], [-44, 1767, 0.4]]),
+  rail('GDA4', 'GARDEN', 'Margin rail', 'round', 'orange', [[44, 1660, 0.8], [44, 1672, 0.8]]),
+  rail('GDA5', 'GARDEN', 'Margin bar', 'flat', 'craneYellow', [[43, 1690, 0.7], [43, 1702, 0.7]]),
+  rail('GDA6', 'GARDEN', 'Margin ledge', 'ledge', null, [[40, 1768, 0.5], [40, 1780, 0.5]]),
+] });
+for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'garden-dense';
+export const RAILS = [...LINE_RAILS, ...(FIELD.RAILS || [])];

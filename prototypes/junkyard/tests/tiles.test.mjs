@@ -10,13 +10,14 @@ import { KICKERS } from '../src/park/layout.js';
 // (step 4 put King One and the Last Send's ramp on two of step 3's tiles, so those moved to FEATURE)
 // (step 6 put The Trough's exit rollers and rail field on [-128, 1152] and Blocktown's left kicker BTK3 on [-64, 640]:
 // both moved to FEATURE, and [64, 832] and [128, 448] are open)
-// (the dense park put Sister One's field on [0, 192]: moved to FEATURE)
-const OPEN = [[64, 832], [128, 448], [0, 2176]];
+// (the dense park put fields on [0, 192], [64, 832], [128, 448] and [0, 2176]: all four moved to FEATURE, which
+// checks the same 9,000 triangles and 5 cm on the 1 m grid; [64, 704], on the right spur, is the open tile left)
+const OPEN = [[64, 704]];
 // tiles among dense features: the Scrap Garden, the Luge and Flume gullies
 const DENSE = [[-64, 1664], [0, 1664], [-128, 1344], [-128, 320]];
 // the biggest shapes (corrections, step 3 check): King One and its landing, the Last Send's 20 m ramp and deck,
 // its 33 degree landing
-const FEATURE = [[0, 192], [-128, 1152], [-64, 640], [-64, 1152], [0, 1152], [-64, 2048], [0, 2048], [0, 2112]];
+const FEATURE = [[0, 192], [64, 832], [128, 448], [0, 2176], [-128, 1152], [-64, 640], [-64, 1152], [0, 1152], [-64, 2048], [0, 2048], [0, 2112]];
 
 function run(gen) {
   let r = gen.next(), yields = 0;

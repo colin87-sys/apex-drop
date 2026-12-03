@@ -5,11 +5,13 @@
 // the Kings (taller, steeper, shorter deck; lips 1182, 1294, 1406 with the C10 knots), C09 the Step-Up's `v`,
 // C40/N03 the four-bar cluster in place of PLR3 and PLP1, N04 the long thin rail. C26: stairs 5 m wide.
 
-export const STAIR_PROPS = [
+import { kick, rail, funbox, spine, bonk, wall, mound, collect } from './field.js';
+
+const LINE_STAIR_PROPS = [
   { id: 'PLS1', name: 'Stairs', px0: -7, px1: -2, pz0: 930, pz1: 942, steps: 16, panels: 'orange' },
 ].map((s) => ({ ...s, zone: 'proving' }));
 
-export const RAILS = [
+const LINE_RAILS = [
   { id: 'PLR1', name: 'Chrome One', shape: 'round', d: 0.06, colour: 'chrome', ref: 'ground', street: true, pts: [[-4.5, 927, 0.9], [-4.5, 944, 0.9]] },
   // C36: 22 m of snow after PLR1 (was 11)
   { id: 'PLR2', name: 'Chrome Two', shape: 'round', d: 0.06, colour: 'chrome', street: true, pts: [[8, 966, 0.8], [8, 977, 0.8], [8, 989, 0.5]] },
@@ -27,23 +29,23 @@ export const MOUNDS = [
   { id: 'PLM1', name: 'Sawblade landing', px: 0, pz0: 1015, pz1: 1034, W: 8, peak: 1.6, peakPz: 1017 },
 ].map((m) => ({ ...m, zone: 'proving' }));
 
-export const RAMPS = [
+const LINE_RAMPS = [
   // The Anvil: a butter pad with a ramp up to it
   { id: 'PLW1', name: 'Snow ramp', px: 14, pz0: 998, pz1: 1001, W: 3, h0: 0, h1: 'box:PLD1', group: 'PLD1' },
 ].map((r) => ({ ...r, zone: 'proving' }));
 
-export const BOXES = [
+const LINE_BOXES = [
   { id: 'PLD1', name: 'The Anvil', kind: 'box', c: [14, 1004], sx: 3, sz: 6, H: 0.6 },
 ].map((b) => ({ ...b, zone: 'proving' }));
 
-export const BONKS = [
+const LINE_BONKS = [
   { id: 'PLB1', name: 'Bonk panel', kind: 'panel', at: [-6, 950], height: 1.0, r: 0.6 },
 ].map((b) => ({ ...b, zone: 'proving' }));
 
 // The Kings (C38): L26 W14 H9 lip 35 with an 8 m deck, v 21 (gain 3 and one-sided, from their height). Air
 // 2.7 s, 43 m; the landing zones are the three 54 m landing planes of the C10 knots.
 const KING = { L: 26, W: 14, H: 9.0, lip: 35, deck: 8, v: 21 };
-export const KICKERS = [
+const LINE_KICKERS = [
   // C37: v 15.5 (56 km/h): air 1.8 s, 26 m over the roll-over onto the 24 degree run-in
   { id: 'PLF1', name: 'The Big Fin', c: [0, 1082], L: 14, W: 12, H: 3.2, lip: 20, v: 15.5, land: [1088, 1150] },
   { id: 'PLX1', name: 'King One', c: [0, 1182], ...KING, land: [1196, 1250] },
@@ -68,3 +70,68 @@ export const SCENERY_BOXES = [
   { id: 'PL-PANEL', name: 'Wall panel', c: [37, 1039], sx: 0.2, sz: 74, H: 1.2, colour: '#E8742A' },
   { id: 'PL-SIGN', name: 'Warning sign', c: [14, 1500], sx: 3, sz: 0.2, H: 2.4, colour: '#F5C518' },
 ];
+
+// ---- Dense park: the fields (layout/field.js) ----
+// The video's slopestyle course (catalogue E, zones Z1 to Z5) and the plaza above it (catalogue B, Z11): every
+// stair set has two rails 4 to 5 m apart and a stepped pair beside it (E-002 to E-013), the flow complex has goal
+// boxes, a slab and a flag kicker (E-014 to E-022), the fin channel a left wall, a lower step and a slanted tube
+// (E-025 to E-029), a far row high on the right of the King corridor (E-039), and a powder bank, kickers and rails
+// at the step-up (E-042 to E-045).
+const KICK_ROW = (z, i) => [
+  kick(`PLC${i}a`, `PLX${i}`, 'Corridor kicker', -14, z, 'S'),
+  kick(`PLC${i}b`, `PLX${i}`, 'Far kicker', 42, z, 'M'),
+  kick(`PLC${i}c`, `PLX${i}`, 'Far hip', 56, z, 'L', { rot: -15 }),
+  kick(`PLC${i}d`, `PLX${i}`, 'Far table', 72, z, i === 2 ? 'XL' : 'TABLE'),
+];
+const DECK_RAIL = (z, i) => rail(`PLC${i}f`, `PLX${i}`, 'Corridor rail', 'round', 'chrome', [[-14, z - 24, 0.8], [-14, z - 13, 0.8]]);
+const FIELD = collect(
+  // the plaza (B-082 the wedges, B-084 a ledge, B-083 the back wall's rail)
+  { KICKERS: [kick('PLA1', 'PLAZA', 'Plaza wedge', 8, 906, 'WEDGE'), kick('PLA2', 'PLAZA', 'Plaza kicker', 24, 904, 'S')] },
+  { RAILS: [
+    rail('PLA3', 'PLAZA', 'Plaza ledge', 'ledge', null, [[16, 890, 0.5], [16, 900, 0.5]]),
+    rail('PLA4', 'PLAZA', 'Back wall rail', 'flat', 'pink', [[30, 914, 0.8], [30, 928, 0.8]]),
+  ] },
+  // the first stair set (E-004 and E-003 the rails beside it, E-007 the flat pad)
+  { STAIR_PROPS: [
+    { id: 'PLS2', name: 'Stairs', px0: -14.5, px1: -9.5, pz0: 930, pz1: 942, steps: 16, panels: 'orange' },
+    { id: 'PLS3', name: 'Stairs', px0: 0.5, px1: 5.5, pz0: 930, pz1: 942, steps: 16, panels: 'orange' },
+  ] },
+  { RAILS: [
+    rail('PLA5', 'PLR1', 'Stair rail, left', 'round', 'pink', [[-12, 929, 0.9], [-12, 942, 0.9]]),
+    rail('PLA6', 'PLR1', 'Stair rail, right', 'round', 'cyan', [[3, 929, 0.9], [3, 942, 0.9]]),
+  ] },
+  funbox('PLA7', 'PLR1', 24, 936, { colour: 'pink' }),
+  // the second set (E-011 a rail at its left, E-013 the stepped pair on the right)
+  { RAILS: [rail('PLA10', 'PLR2', 'Left rail', 'round', 'chrome', [[1.5, 968, 0.8], [1.5, 982, 0.8]])] },
+  funbox('PLA11', 'PLR2', 22, 976, { len: 8, W: 4, H: 1.2, colour: 'orange' }),
+  { KICKERS: [kick('PLA8', 'PLR2', 'Stepped kicker', 22, 960, 'S')] },
+  // the flow complex (E-014 the goal boxes, E-020 the dark slab, E-022 the flag kicker)
+  { BONKS: [bonk('PLA12', 'PLK5', 'panel', 22.7, 1047.5, 'PLA14')] },
+  { RAILS: [rail('PLA13', 'PLK5', 'Dark slab', 'ledge', null, [[24, 1006, 0.8], [24, 1022, 0.8]])] },
+  { KICKERS: [kick('PLA14', 'PLK5', 'Flag kicker', 22, 1046, 'M')] },
+  // the fin channel (E-025 the left wall, E-028 the lower step, E-029 the slanted tube)
+  { QUARTERS: [wall('PLA15', 'PLF1', 'Channel wall', -20, -1, 1068, 1090, { H: 4.0, R: 4.5 })] },
+  { KICKERS: [kick('PLA16', 'PLF1', 'Lower step', 16, 1084, 'S')] },
+  { RAILS: [rail('PLA17', 'PLF1', 'Slanted tube', 'tank', null, [[24, 1070, 0.8], [24, 1078, 1.6]])] },
+  // the Kings: a small kicker inside the corridor and a far row on the right (E-039), each landing on the King's face
+  { KICKERS: [...KICK_ROW(1182, 1), ...KICK_ROW(1294, 2), ...KICK_ROW(1406, 3)] },
+  { RAILS: [DECK_RAIL(1182, 1), DECK_RAIL(1294, 2), DECK_RAIL(1406, 3)] },
+  { RAILS: [1182, 1294, 1406].map((z, i) => rail(`PLC${i + 1}e`, `PLX${i + 1}`, 'Deck rail', 'flat', ['pink', 'cyan', 'lime'][i], [[50, z - 22, 0.7], [50, z - 10, 0.7]])) },
+  { BONKS: [bonk('PLA27', 'PLU1', 'hoop', -15.4, 1541.5, 'PLA21')] },
+  // the step-up (E-045 the powder bank, kickers on the climb, rails on the bench before it)
+  { QUARTERS: [wall('PLA20', 'PLU1', 'Powder bank', 20, 1, 1550, 1575, { bank: true, run: 6, H: 3.0 })] },
+  { KICKERS: [kick('PLA21', 'PLU1', 'Climb kicker', -16, 1540, 'S'), kick('PLA22', 'PLU1', 'Climb kicker', 24, 1540, 'S'), kick('PLA26', 'PLU1', 'Bench kicker', -20, 1512, 'S')] },
+  { RAILS: [
+    rail('PLA23', 'PLU1', 'Bench rail', 'flat', 'pink', [[-14, 1490, 0.7], [-14, 1504, 0.7]]),
+    rail('PLA24', 'PLU1', 'Bench rail', 'round', 'cyan', [[36, 1494, 0.8], [36, 1508, 0.8]]),
+    rail('PLA25', 'PLU1', 'Climb ledge', 'ledge', null, [[44, 1514, 0.5], [44, 1526, 0.5]]),
+  ] },
+);
+for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'proving';
+export const KICKERS = [...LINE_KICKERS, ...(FIELD.KICKERS || [])];
+export const RAILS = [...LINE_RAILS, ...(FIELD.RAILS || [])];
+export const BOXES = [...LINE_BOXES, ...(FIELD.BOXES || [])];
+export const RAMPS = [...LINE_RAMPS, ...(FIELD.RAMPS || [])];
+export const BONKS = [...LINE_BONKS, ...(FIELD.BONKS || [])];
+export const QUARTERS = FIELD.QUARTERS || [];
+export const STAIR_PROPS = [...LINE_STAIR_PROPS, ...(FIELD.STAIR_PROPS || [])];

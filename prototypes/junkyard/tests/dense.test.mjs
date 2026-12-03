@@ -39,8 +39,9 @@ export function usable() {
 // (built in stages: a zone is listed once its fields are in)
 const FLOOR = {
   'WINDLIP RIDGE': 14, 'THREE SISTERS': 16, 'THE CROSSROADS': 14, 'THE FLUME': 10, 'BACKCOUNTRY': 10,
+  'BLOCKTOWN': 40, 'THE FORK': 14, 'PROVING LINE': 55, 'SCRAP GARDEN': 40, 'THE LAST SEND': 12,
 };
-const VIEW_TO = 530; // the main line is checked down to here (the stages built so far)
+const VIEW_TO = 2080; // the main line is checked down to here (the stages built so far)
 
 export function zoneCounts() {
   const c = {};
@@ -213,7 +214,8 @@ test('the alt lines: every beat has at least 3 alternatives of at least 2 kinds'
   const beats = {};
   for (const f of ALTS) {
     if (f.pzPeak === undefined && f.peakPz !== undefined) continue; // landing mounds go with their kickers
-    const kind = f.L ? `kicker${f.rot ? '-hip' : ''}-${f.size}` : f.pts ? `rail-${f.shape}` : f.lipPx !== undefined ? 'wall' : f.at ? 'bonk' : f.pzPeak !== undefined ? 'spine' : 'box';
+    // (a ledge, a pipe or a tank is a box to ride, a different thing from a thin rail)
+    const kind = f.L ? `kicker${f.rot ? '-hip' : ''}-${f.size}` : f.pts ? (['ledge', 'pipe'].includes(f.shape) ? `ledge-${f.shape}` : `rail-${f.shape}`) : f.lipPx !== undefined ? 'wall' : f.at ? 'bonk' : f.pzPeak !== undefined ? 'spine' : 'box';
     (beats[f.beat] ||= []).push(kind);
   }
   const bad = Object.entries(beats).filter(([, k]) => k.length < 3 || new Set(k.map((s) => s.split('-')[0])).size < 2).map(([b, k]) => `${b}: ${k.join(' ')}`);

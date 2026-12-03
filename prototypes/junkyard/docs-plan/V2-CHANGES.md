@@ -613,3 +613,34 @@ their speed table and their time windows ride exactly as before (`tests/lines.te
 
 Moved scenery: the chalets beside the Sisters to px +-48 to 50 (they stood in the fields' flight), the cable poles at
 pz 336 to px +-15.5.
+
+### Stage b: Blocktown, The Fork, the Proving Line, the Scrap Garden, the Last Send
+
+From here the fields follow the frame-by-frame feature catalogue of the video (the project folder
+`video-study/catalogue/catalogue-A.md` to `-F.md`: every feature in view, used or not, with its place beside the
+narrated line). Blocktown is catalogue B's village street (zones Z4 to Z7), The Fork its lower park A and the box,
+kicker and table lanes (Z8, Z9), the top of the Proving Line its plaza (Z11); the Proving Line is catalogue E's
+slopestyle course (Z1 to Z5); the Last Send catalogue F's summit, chute, giant ramp and six-ramp array (Z3 to Z5).
+
+| Zone | Before | After | What stands beside the line (catalogue ids) |
+| --- | --- | --- | --- |
+| Blocktown | 20 | 41 | Parapet Deck: the entry kink (B-033), a second stair handrail (B-036), a terrace kicker. The Gate: a bank and wall ride on the left slab, the mirror of BTWR1 (B-040, B-044), a wedge (B-039), a bar (B-043). The Depot: two rainbow rails (B-045), a kicker, a scaffold bar. The Long Flight: a left handrail and a teal rail (B-053, B-049), a C-rail (B-050), a thin bar (B-051), a low table (B-052), the graffiti block with its ramps (B-054). The Roof Gap: the knoll kicker with a lamp (B-059), a roof rail, a kicker toward the Big Lean's end |
+| The Fork | 3 | 20 | Fork Table: three lanes (B-076 a tiered box, B-075 a kicker, B-074 a table) and more kickers, the long chrome rail (B-072), a hoop (the ball, B-070). The hip: the curved ledge (B-073), the tube (B-065), a hip back to the middle, a rail and a spine toward the Trough. The Courts' way in: two kickers, a bar, a quarter |
+| Proving Line | 21 | 62 | The plaza: wedges, a ledge, the back wall's rail (B-082 to B-084). The stairs: rails on both sides of the first set with their own stairs (E-003, E-004), the flat pad as a funbox (E-007), a rail left of the second (E-011), the stepped pair (E-013). The flow complex: the dark slab (E-020), the flag kicker (E-022) with a panel. The fin channel: the left wall (E-025), the lower step (E-028), the slanted tube (E-029). The Kings: a small kicker and a rail inside the corridor and a far row on the right, a kicker, a hip, a table (an XL at King Two) and a deck rail (E-039). The step-up: the powder bank (E-045), kickers on the climb with a hoop, rails and a ledge on the bench |
+| Scrap Garden | 35 | 41 | six rails and ledges in its margins between the lines and the tows (F, the rail garden). Rails only: its snow stays today's |
+| The Last Send | 2 | 31 | The Edge: a row of four kickers and a lamp. The Plunge: a wall each side of the chute and four kickers (F-030 to F-032). The giant ramp: two wedges on the bench, the quad row (an XL each side and a table and an L outside them, F-033 to F-036), a wall on the runway. The landing: a wall each side, three kickers. The out-run: the six-ramp array as four ramps (F-038 to F-042) and two ground bars (F-048 to F-050) |
+
+**Changed numbers.**
+
+| What | Was | Now | Why |
+| --- | --- | --- | --- |
+| `LIMIT_KEYS.right` at pz 900 and 1530 | 75 | 95 | the Proving Line's far-right row beside the Kings (catalogue E-039 is 40 to 70 m right of the line) |
+| `LIMIT_KEYS` at pz 1860, 2099, 2120, 2229 | +-26, 22, 30, 30 | +-46, 58, 58, 50 | the rows beside The Edge, the quad row beside the giant ramp and its landing (catalogue F: the runway is 30 m wide between fences, the quad park four kickers wide). The main line's speed table and times are unchanged (`lines.test.mjs`) |
+
+**Changed tests (scoped).**
+
+| Test | Change | Why |
+| --- | --- | --- |
+| `mountain.test.mjs`, the Garden's absolute snow | points within 3.5 m of the Garden's new rails are skipped | the small noise layers fade out within 3 m of every feature (`GROUND.NOISE_CLEAR`); everywhere else the Garden's snow is still today's within 2 cm |
+| `tiles.test.mjs` | `[64, 832]`, `[128, 448]`, `[0, 2176]` moved from OPEN to FEATURE; `[64, 704]` is OPEN | fields stand on all three; FEATURE checks the same 9,000 triangles and 5 cm on the 1 m grid. `[64, 704]` (the right spur) is the only level-0 tile inside the edges with nothing within 10 m |
+| `dense.test.mjs`, beat kinds | a ledge, pipe or tank is a kind of its own, not a rail | the Garden's margin beat is rails and a ledge |
