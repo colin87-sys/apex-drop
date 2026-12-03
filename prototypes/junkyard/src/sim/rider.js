@@ -11,11 +11,11 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST } from '../config.js';
+import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES } from '../config.js';
 import { KICKERS, RAMPS, RAILS, PARK, QUARTERS, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES } from '../park/layout.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
-import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, HOOP_ZONE } from '../park/zones.js';
+import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, HOOP_ZONE, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
 import { createTricks } from './tricks.js';
 import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, TOWS_Q, towAt } from './railQuery.js';
@@ -472,7 +472,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   function addMeter(v) {
     if (!(v > 0)) return;
     const was = r.meter;
-    r.meter = Math.min(1, r.meter + v);
+    r.meter = Math.min(1, r.meter + v * ((LANE_STAKES[laneAt(r.x, r.z)] || {}).fill || 1)); // fun pass 1e: the Courts fill faster
     if (was < BOOST.COST && r.meter >= BOOST.COST) emit({ type: 'boost-ready' });
   }
   /** Spend a full meter on a burst: BOOST.TIME s of a higher floor, a kick on the snow, more reach in the air. */

@@ -441,3 +441,22 @@ A plain pop near a lip keeps the plain pop sound, 3 m/s and no speed gain.
   kept across airs: CLEAN and PERFECT landings keep it, a SKETCHY landing drops it one step (no bail), and it clears
   when the line banks. Chip under the score: CHAIN x2, bumping on each step, with a rising tick.
 - Tests: `tests/fun.test.mjs` (meter fill, burst, double tap, chain steps, drop, cap, bank reset).
+
+### 1e. Lines with different stakes
+
+- **Lanes.** `laneAt(px, pz)` in `src/park/zones.js`: the lane whose line (`LINES.yard`, `main`, `courts`) is nearest
+  at that pz; where a side line runs within 8 m of the main one it is the main lane.
+- **Stakes** (`LANE_STAKES`). The Yard (left) is the high-score line: tricks and rails score x1.5 there. The main
+  line is the big-gap line: named gaps score x2. The Courts (right) are the fast line: while a line is open, every
+  second above 65 km/h scores up to 120 points (more the faster, never a repeat, never holding the line open), and
+  the boost meter fills x1.5 there.
+- **LINE multiplier** (`LINK`, in `src/sim/score.js`): every feature (a kicker or quarter takeoff, a rail, a named
+  gap) within 5 s of the last raises it 0.25 (to x3); switching lane while linked adds two steps (LANE SWITCH);
+  5 s with no feature drops a step. Every point scored is x this. Shown under the score as LINE x1.75 with the
+  lane's name and a bar for the time left before it drops.
+- **Finish card** (`finish()` in `hud.js`): the run's time, top speed and points (banked lines plus the open one,
+  counted from the summit or the lift), a medal (`MEDALS`: bronze 80k, silver 200k, gold 400k; the autopilot with no
+  gestures scores 112k on the main line, 52k to 55k on the side lines, and 245k to 467k with its showcase tricks),
+  the best line and its lane, the lane that scored most, and the tags sprayed per lane (1f).
+- The Flow test feeds the score with no position: with no lane there is no stake (the lane is null until the first
+  step with a position), so the existing scoring tests are unchanged.

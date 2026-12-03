@@ -123,3 +123,40 @@ test('chain: flick tricks raise the multiplier a step each, up to three an air; 
   assert.equal(s.line, null);
   assert.equal(tr.chainMul(), 1, 'cleared by the bank');
 });
+
+test('LINE link: features within the window raise it, a lane switch adds steps, a quiet window drops one; stakes; the finish card', async () => {
+  const { LINK, LANE_STAKES, MEDALS } = await import('../src/config.js');
+  const { laneAt } = await import('../src/park/zones.js');
+  assert.equal(laneAt(-115, 300), 'yard');
+  assert.equal(laneAt(0, 300), 'main');
+  assert.equal(laneAt(115, 300), 'courts');
+  assert.equal(laneAt(0, 2000), 'main');
+  const s = createScore();
+  const r = { mode: 'RIDE', boost: 0, x: 0, z: 300, speedNow: 15 };
+  const tick = (secs) => { for (let i = 0; i < secs / DT; i++) s.step(DT, r); };
+  tick(0.1);
+  s.event({ type: 'takeoff', from: 'BFS1', kind: 'lip' });
+  assert.equal(s.linkMul(), 1, 'the first feature starts the link');
+  tick(2); s.event({ type: 'takeoff', from: 'BFS2', kind: 'lip' });
+  tick(2); s.event({ type: 'grind', rail: 'X' });
+  assert.equal(s.linkMul(), 1 + 2 * LINK.STEP);
+  r.x = -115; tick(0.1);
+  assert.equal(s.linkMul(), 1 + (2 + LINK.SWITCH) * LINK.STEP, 'a lane switch while linked');
+  tick(LINK.WINDOW + 0.2);
+  assert.equal(s.linkMul(), 1 + (1 + LINK.SWITCH) * LINK.STEP, 'a quiet window drops one step');
+  // the Yard's stake on tricks, the main line's on gaps (link x the current multiplier)
+  const k = s.linkMul();
+  s.event({ type: 'land', grade: 'CLEAN', tricks: [{ name: 'FS 360', family: 'spin', base: 300 }] });
+  assert.equal(s.line.entries.at(-1).pts, Math.round(300 * LANE_STAKES.yard.trick * k));
+  r.x = 0; tick(0.05);
+  const k2 = s.linkMul();
+  s.event({ type: 'gap', id: 'G', label: 'G', points: 1000 });
+  assert.equal(s.line.entries.at(-1).pts, Math.round(1000 * LANE_STAKES.main.gap * s.linkMul()));
+  assert.ok(s.linkMul() >= k2);
+  // the finish card
+  s.event({ type: 'finish' });
+  const c = s.lastFinish;
+  assert.equal(c.total, s.lineTotal());
+  assert.equal(c.medal, (MEDALS.find(([, at]) => c.total >= at) || [null])[0]);
+  assert.ok(c.lanes.yard > 0 && c.lanes.main > 0);
+});

@@ -179,6 +179,19 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   const animState = () => riderState(rider, { zone: !!popZoneAt(rider.x, rider.z), paused: game.paused });
   const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step });
 
+  /** Fun pass 1e/1f: the finish card's numbers (the score's card, with the tags of each lane). */
+  function finishCard() {
+    const c = score.lastFinish || score.finishCard();
+    const tb = tags ? tagsByLane() : {};
+    return { ...c, tags: Object.keys(tb).length ? tb : null };
+  }
+  function tagsByLane() {
+    const out = {};
+    for (const t of tags.tags) if (t.lane) { const o = out[t.lane] || (out[t.lane] = [0, 0]); o[1]++; if (runTags.has(t.id)) o[0]++; }
+    return out;
+  }
+  const runTags = new Set();
+
   function doTwist(amp, dur) { game.twistAmp = amp; game.twistDur = dur; game.twistT = 0; }
 
   function handleEvents() {
@@ -206,7 +219,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
         game.lineName = next;
         autopilot = game.autopilot = createAutopilot({ line: next, railPops, tricks: showTricks });
       }
-      if (e.type === 'finish') hud.finish({ time: e.time, top: e.top * 3.6, total: score.banked + (score.line ? score.lineTotal() : 0) });
+      if (e.type === 'finish') hud.finish({ time: e.time, top: e.top * 3.6, ...finishCard() });
       if (e.type === 'respawn' || e.type === 'lift') {
         wipe.style.opacity = '1';
         arriveAt = performance.now() + 130; // build behind the wipe once it is white (0.12 s), then clear it
@@ -227,6 +240,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       else if (o.type === 'gap') hud.stamp(o.label);
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
+      else if (o.type === 'link' && o.switched) { hud.note(`LANE SWITCH · LINE x${o.mult}`, 1000); sfx.play('chain', { steps: o.steps }); }
     }
     control.actions.splice(0); // carves need nothing extra on screen
     // park v2: the zone's name as the rider enters it (1.5 s; not again for the same zone within 20 s)
@@ -251,7 +265,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     score.out.push(...keep.filter((o) => out.indexOf(o) > lastBank), ...out.slice(-2).filter((o) => o.type === 'grade' || o.type === 'gap')); }
   // (a fast-forward past the arch in the last 4 s still shows the finish card, for stills)
   { const f = rider.events.filter((e) => e.type === 'finish').pop();
-    if (f && rider.run.finished && rider.time - rider.run.t0 - f.time < 4) hud.finish({ time: f.time, top: f.top * 3.6, total: score.banked + (score.line ? score.lineTotal() : 0) }); }
+    if (f && rider.run.finished && rider.time - rider.run.t0 - f.time < 4) hud.finish({ time: f.time, top: f.top * 3.6, ...finishCard() }); }
   if (params.get('pause') === '1') setPaused(true);
   chase.reset(rider);
   scene.userData.arrive?.(rider.x, rider.z, rider.heading); // the snow and shadow where the ride starts
@@ -331,6 +345,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     hud.setSpeed(rider.speedKmh());
     hud.setBoost(rider.meter, rider.burstT / BOOST.TIME);
     hud.setChain(rider.tricks.chainMul());
+    hud.setLink(score.linkMul(), score.linkTimer(), game.playing || hintsAlways || params.get('freeze') === '1' ? score.lane : null);
     hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line });
   };
   /** Run the simulation for `seconds` at once (tools): stamps tracks as it goes, calls onStep(rider) each step. */

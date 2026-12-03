@@ -122,6 +122,22 @@ export const BOOST = {
 // when the line banks. At most PER_AIR flick tricks in one air (a further flick is a flourish).
 export const CHAIN = { STEP: 0.5, MAX_STEPS: 4, PER_AIR: 3 };
 
+// ---- Lines with stakes (fun pass 1e) ----
+// LINK: every feature (a kicker or quarter takeoff, a rail, a named gap) within WINDOW s of the last one raises the
+// LINE multiplier a STEP (to MAX); switching lane while linked adds SWITCH steps; WINDOW s with no feature drops a step.
+export const LINK = { WINDOW: 5, STEP: 0.25, MAX: 3, SWITCH: 2 };
+// The lanes' stakes: the Yard (left) is the high-score line, the Courts (right) the fast line, the main line the
+// big-gap line. trick: tricks and rails score x this; gap: named gaps x this; speed: points a second above
+// SPEED_FROM m/s (x speed / SPEED_FROM), and the boost meter fills x fill there.
+export const LANE_STAKES = {
+  yard: { trick: 1.5, gap: 1, speed: 0, fill: 1 },
+  main: { trick: 1, gap: 2, speed: 0, fill: 1 },
+  courts: { trick: 1, gap: 1, speed: 120, fill: 1.5 },
+  SPEED_FROM: 18, // m/s (65 km/h)
+};
+// The finish card's medal: the run's points
+export const MEDALS = [['GOLD', 400000], ['SILVER', 200000], ['BRONZE', 80000]]; // autopilot (no gestures) on main: 112k; with its showcase tricks 245k to 467k
+
 // ---- AIR ----
 export const AIR = {
   GRAVITY: 15,

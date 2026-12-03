@@ -1,6 +1,6 @@
 // Gameplay zones: gold pop zones, named gaps, bonk targets, the hoop, tag spots, tow gates and respawns.
 // Pure: no three.js. Positions are park axes [x = px, y up, z = pz].
-import { kickerSpan, KICKERS, BONKS, HOOP, TOWS, GAPS, RESPAWNS, TAG_SPOTS, PARK, CHECKPOINTS, ZONES } from './layout.js';
+import { kickerSpan, KICKERS, BONKS, HOOP, TOWS, GAPS, RESPAWNS, TAG_SPOTS, PARK, CHECKPOINTS, ZONES, LINES } from './layout.js';
 import { baseAt, groundAt, boxTop, limitsAt } from './terrain.js';
 import { RAIL_BY_ID } from './rails.js';
 import { RIDE, GRIND } from '../config.js';
@@ -59,6 +59,26 @@ export const TAG_ZONES = TAG_SPOTS.map(([px, pz, facing, h], i) => {
 export function tagZoneAt(px, pz, done = new Set()) {
   for (const t of TAG_ZONES) if (!done.has(t.id) && Math.hypot(px - t.tx, pz - t.tz) <= TAG_RADIUS) return t;
   return null;
+}
+
+// Fun pass 1e: the three lanes from the summit. A point is in the lane whose line (LINES yard, main, courts) is
+// nearest at its pz; where they run together (the summit, the Garden, the Last Send) it is the main lane.
+export const LANES = ['yard', 'main', 'courts'];
+const LANE_PTS = LANES.map((k) => LINES[k]);
+function lineXAt(pts, pz) {
+  if (pz <= pts[0][1]) return pts[0][0];
+  for (let i = 1; i < pts.length; i++) {
+    if (pts[i][1] >= pz) { const a = pts[i - 1], b = pts[i], t = (pz - a[1]) / ((b[1] - a[1]) || 1); return a[0] + (b[0] - a[0]) * t; }
+  }
+  return pts[pts.length - 1][0];
+}
+/** 'yard', 'main' or 'courts' for a point. */
+export function laneAt(px, pz) {
+  const xs = LANE_PTS.map((p) => lineXAt(p, pz));
+  // lines within 8 m of the main one are the main lane there
+  let best = 1, bd = Math.abs(px - xs[1]);
+  for (const i of [0, 2]) { if (Math.abs(xs[i] - xs[1]) < 8) continue; const d = Math.abs(px - xs[i]); if (d < bd) { bd = d; best = i; } }
+  return LANES[best];
 }
 
 export { RAIL_BY_ID };

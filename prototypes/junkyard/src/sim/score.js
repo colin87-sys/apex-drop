@@ -5,7 +5,8 @@
 //   s.event(e, rider)  // every rider event, in order
 //   s.step(dt, rider)  // once per simulation step: the line timer, Flow
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
-import { SCORE } from '../config.js';
+import { SCORE, LINK, LANE_STAKES, MEDALS } from '../config.js';
+import { laneAt } from '../park/zones.js';
 
 const GRADE_MUL = { PERFECT: SCORE.GRADE_PERFECT, CLEAN: 1, SKETCHY: SCORE.GRADE_SKETCHY };
 const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPSLIDE', nosepress: 'NOSE PRESS', tailpress: 'TAIL PRESS' };
@@ -30,7 +31,19 @@ export function createScore() {
     recent: [], // the last four entries: { name, family, pts }
     out: [],
     rail: null, // the grind being scored: { rail, styles: Set, changes }
+    // fun pass 1e: the clock, the lane, the LINE link multiplier and this run's tally per lane
+    time: 0, lane: null, // null until the first step with a position: no lane stake
+    link: { steps: 0, at: -1e9 },
+    run: newRun(),
   };
+  function newRun() { return { banked: 0, lanes: { yard: 0, main: 0, courts: 0 }, bestLine: 0, bestLane: 'main', tags: {} }; }
+  const linkMul = () => 1 + LINK.STEP * s.link.steps;
+  const maxSteps = Math.round((LINK.MAX - 1) / LINK.STEP);
+  /** A feature hit: within LINK.WINDOW of the last, the LINE multiplier rises a step. */
+  function feature() {
+    if (s.time - s.link.at <= LINK.WINDOW && s.link.steps < maxSteps) { s.link.steps++; s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul() }); }
+    s.link.at = s.time;
+  }
 
   const multiplier = () => (s.line ? Math.min(SCORE.MULT_MAX, 1 + SCORE.MULT_STEP * (s.line.names.size - 1)) : 1);
   const lineTotal = () => (s.line ? Math.round(s.line.raw * multiplier()) : 0);
@@ -47,10 +60,15 @@ export function createScore() {
     const L = s.line;
     const n = (L.names.get(name) || 0) + 1;
     L.names.set(name, n);
-    const rep = n === 1 ? 1 : n === 2 ? SCORE.REPEAT_2 : SCORE.REPEAT_N;
-    const pts = Math.round(base * rep * (s.flowOn ? SCORE.FLOW_MUL : 1));
+    // speed points (the Courts) never count as repeats and do not hold the line open
+    const rep = n === 1 || family === 'speed' ? 1 : n === 2 ? SCORE.REPEAT_2 : SCORE.REPEAT_N;
+    // fun pass 1e: the lane's stake and the LINE link multiplier
+    const st = LANE_STAKES[s.lane];
+    const stake = !st ? 1 : family === 'gap' ? st.gap : family === 'speed' || family === 'other' ? 1 : st.trick;
+    const pts = Math.round(base * rep * (s.flowOn ? SCORE.FLOW_MUL : 1) * stake * linkMul());
     L.raw += pts;
-    L.timer = SCORE.LINE_OPEN;
+    if (family !== 'speed') L.timer = SCORE.LINE_OPEN;
+    s.run.lanes[s.lane || 'main'] += pts;
     const entry = { name, family, pts, repeat: n };
     L.entries.push(entry);
     s.recent.push(entry);
@@ -70,6 +88,8 @@ export function createScore() {
     s.best = Math.max(s.best, total);
     s.lines++;
     s.out.push({ type: 'bank', total, mult: multiplier(), count: s.line.entries.length });
+    s.run.banked += total;
+    if (total > s.run.bestLine) { s.run.bestLine = total; s.run.bestLane = s.lane || 'main'; }
     if (total >= 10000) spot('big');
     s.line = null;
     s.chainReset = true;
@@ -77,6 +97,13 @@ export function createScore() {
 
   s.event = (e) => {
     switch (e.type) {
+      // fun pass 1e: features link, the run's tally starts over at the summit
+      case 'takeoff':
+        if (e.from && e.kind !== 'hop' && e.kind !== 'hop-on') feature();
+        break;
+      case 'lift': s.run = newRun(); break;
+      case 'respawn': if (e.reason === 'restart') s.run = newRun(); break;
+      case 'finish': s.lastFinish = s.finishCard(); break;
       case 'land': {
         const mul = GRADE_MUL[e.grade] || 1;
         for (const t of e.tricks || []) add(t.name, t.family, t.base * mul * (t.mult || 1)); // fun pass 1d: the chain
@@ -91,6 +118,7 @@ export function createScore() {
         }
         break;
       case 'grind':
+        feature();
         s.rail = { rail: e.rail, shape: e.shape, styles: new Set(['5050']), changes: 0, main: '5050' };
         break;
       case 'grind-style':
@@ -126,6 +154,7 @@ export function createScore() {
         if (s.line.rails.has('R2')) spot('roof');
         break;
       case 'gap':
+        feature();
         add(e.label, 'gap', e.points);
         s.out.push({ type: 'gap', label: e.label });
         if (e.id === 'BUS_GAP') spot('bus');
@@ -136,6 +165,24 @@ export function createScore() {
   };
 
   s.step = (dt, r) => {
+    s.time += dt;
+    // fun pass 1e: the lane (a switch while linked adds LINK.SWITCH steps), the link's decay, the Courts' speed points
+    if (Number.isFinite(r.x) && Number.isFinite(r.z)) {
+      const lane = laneAt(r.x, r.z);
+      if (lane !== s.lane) {
+        if (s.lane && s.link.steps > 0 && s.time - s.link.at <= LINK.WINDOW) {
+          s.link.steps = Math.min(maxSteps, s.link.steps + LINK.SWITCH); s.link.at = s.time;
+          s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul(), lane, switched: true });
+        }
+        s.lane = lane;
+      }
+      const sp = r.speedNow || 0, per = (LANE_STAKES[lane] || {}).speed || 0;
+      if (per && s.line && sp > LANE_STAKES.SPEED_FROM) {
+        s.speedAcc = (s.speedAcc || 0) + dt * per * sp / LANE_STAKES.SPEED_FROM;
+        if (s.speedAcc >= per) { add('SPEED', 'speed', s.speedAcc); s.speedAcc = 0; }
+      }
+    }
+    if (s.link.steps > 0 && s.time - s.link.at > LINK.WINDOW) { s.link.steps--; s.link.at = s.time; s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul(), drop: true }); }
     // the line stays open through air and grinds, and for LINE_OPEN seconds of plain riding after its last trick
     if (s.line && r.mode === 'RIDE') {
       s.line.timer -= dt;
@@ -152,6 +199,19 @@ export function createScore() {
   };
 
   s.lineTotal = lineTotal;
+  /** Fun pass 1e: the finish card: this run's points (with the open line), medal, the lane that scored most, the
+   *  best banked line and its lane, and the tags sprayed per lane. `lanes` counts each lane's points before the
+   *  line multiplier (where they were scored). */
+  s.finishCard = () => {
+    const t = s.run.banked + lineTotal();
+    const medal = (MEDALS.find(([, at]) => t >= at) || [null])[0];
+    const lanes = s.run.lanes, top = Object.keys(lanes).reduce((a, b) => (lanes[b] > lanes[a] ? b : a), 'main');
+    const best = Math.max(s.run.bestLine, lineTotal());
+    return { total: t, medal, lane: top, bestLine: best, bestLane: best > s.run.bestLine ? (s.lane || 'main') : s.run.bestLane, lanes: { ...lanes }, tags: { ...s.run.tags } };
+  };
+  s.linkMul = linkMul;
+  /** The LINE bar: the share of LINK.WINDOW left before the multiplier drops a step (0 with no link). */
+  s.linkTimer = () => (s.link.steps > 0 ? Math.max(0, 1 - (s.time - s.link.at) / LINK.WINDOW) : 0);
   s.multiplier = multiplier;
   s.lineTimer = () => (s.line ? Math.max(0, s.line.timer / SCORE.LINE_OPEN) : 0);
   return s;

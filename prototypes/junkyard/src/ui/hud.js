@@ -45,6 +45,16 @@ const CSS = `
 #hud .chain { display: inline-block; margin-top: 5px; font-size: 16px; --accent: #FF2E88; opacity: 0; transition: opacity 0.15s, transform 0.12s cubic-bezier(.2,1.8,.4,1); }
 #hud .chain.show { opacity: 1; }
 #hud .chain.bump { transform: skewX(-12deg) scale(1.3); }
+#hud .link { width: 132px; margin: 5px 0 0 auto; text-align: right; opacity: 0; transition: opacity 0.2s; }
+#hud .link.show { opacity: 1; }
+#hud .link .lbl { font: 800 11px/1 system-ui, sans-serif; letter-spacing: 1px; text-shadow: 0 1px 0 var(--ink); }
+#hud .link .lbl b { color: #B6F01E; font-size: 13px; margin-left: 4px; }
+#hud .link .lbl em { font-style: normal; margin-right: 6px; opacity: 0.85; }
+#hud .link .bar { height: 5px; margin-top: 3px; background: rgba(27,31,59,0.55); transform: skewX(-12deg); overflow: hidden; }
+#hud .link .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #B6F01E, #19D3F3); }
+#hud .finish .medal { font-size: 22px; letter-spacing: 2px; margin: 2px 0 4px; }
+#hud .finish .medal.GOLD { color: #FFC21A; } #hud .finish .medal.SILVER { color: #DDE3F0; } #hud .finish .medal.BRONZE { color: #E08A4C; }
+#hud .finish .more { font: 600 12px/1.5 system-ui, sans-serif; color: #C9D2F0; }
 #hud .pause { position: absolute; left: var(--l); top: var(--t); width: 38px; height: 38px; pointer-events: auto; border: 0; padding: 0;
   background: var(--ink); transform: skewX(-12deg); cursor: pointer; touch-action: manipulation; }
 #hud .pause::before, #hud .pause::after { content: ''; position: absolute; top: 11px; width: 5px; height: 16px; background: #fff; }
@@ -98,6 +108,7 @@ const CSS = `
 `;
 
 const ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', other: '#FFFFFF' };
+const LANE_NAMES = { yard: 'YARD', main: 'MAIN', courts: 'COURTS' };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
 export function createHud({ onPause, onRestart, sticky = false } = {}) {
@@ -110,7 +121,8 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
     <button class="pause" aria-label="Pause"></button>
     <div class="score"><div class="chip total"><span>0</span></div><div><span class="chip mult"><span>x1</span></span></div>
       <div class="flow"><i></i></div><div class="flowword">FLOW</div><div class="banked"></div>
-      <div><span class="chip chain"><span>CHAIN x1</span></span></div></div>
+      <div><span class="chip chain"><span>CHAIN x1</span></span></div>
+      <div class="link"><div class="lbl"><em></em>LINE<b>x1</b></div><div class="bar"><i></i></div></div></div>
     <div class="tricks"><div class="timer"><i></i></div></div>
     <div class="speed"><span>0</span><small>km/h</small></div>
     <div class="boost"><div class="lbl">BOOST</div><div class="bar"><i></i></div></div>
@@ -118,7 +130,7 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
     <div class="stamp"></div>
     <div class="chip word"><span></span></div>
     <div class="chip zone"><span></span></div>
-    <div class="finish"><b>FINISH</b><small></small></div>
+    <div class="finish"><b>FINISH</b><div class="medal"></div><small></small><div class="more"></div></div>
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2>
       <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button></div>
@@ -157,6 +169,8 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
 
   const boostEl = $('.boost'), boostBar = $('.boost .bar i'), boostLbl = $('.boost .lbl');
   const chainEl = $('.chain'), chainText = $('.chain span');
+  const linkEl = $('.link'), linkMul = $('.link b'), linkLane = $('.link em'), linkBar = $('.link .bar i');
+  const medalEl = $('.finish .medal'), moreEl = $('.finish .more');
   let shownSpeed = -1, shownTotal = -1, shownChain = -1, shownBoost = '';
   const chips = [];
   const hud = {
@@ -194,6 +208,13 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
       chainEl.classList.toggle('show', mult > 1);
       if (up && mult > 1) { chainEl.classList.add('bump'); setTimeout(() => chainEl.classList.remove('bump'), 140); }
     },
+    /** Fun pass 1e: the LINE link multiplier, its timer (0..1) and the lane's name. */
+    setLink(mult, timer, lane) {
+      linkEl.classList.toggle('show', mult > 1 || !!lane);
+      linkMul.textContent = `x${mult % 1 ? mult.toFixed(2).replace(/0$/, '') : mult}`;
+      linkLane.textContent = lane ? LANE_NAMES[lane] : '';
+      linkBar.style.width = `${(timer * 100).toFixed(1)}%`;
+    },
     /** A scoring entry: a chip in the lower-right list (the last four, newest at the bottom). */
     entry({ name, family, pts }) {
       const c = document.createElement('div');
@@ -223,9 +244,21 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
     /** Park v2: the zone's name, small at the top, as the rider enters it. */
     zone(name, ms = 1500) { zoneText.textContent = name; flash(zone, ms); },
     /** Park v2: the finish card at the arch: the run's time, top speed and score. */
-    finish({ time, top, total: t }, ms = 4000) {
+    finish({ time, top, total: t, medal = null, bestLine = 0, bestLane = null, lane = null, tags = null }, ms = 5000) {
       const m = Math.floor(time / 60), sec = (time - m * 60).toFixed(1).padStart(4, '0');
       finishText.textContent = `${m}:${sec}  ·  top ${Math.round(top)} km/h  ·  ${fmt(t)}`;
+      // fun pass 1e/1f: the medal, the best line, the lane that scored most and the tags per lane
+      medalEl.textContent = medal ? `${medal} MEDAL` : 'NO MEDAL';
+      medalEl.className = `medal ${medal || ''}`;
+      const parts = [];
+      if (bestLine) parts.push(`best line ${fmt(bestLine)}${bestLane ? ` (${LANE_NAMES[bestLane]})` : ''}`);
+      if (lane) parts.push(`most points: ${LANE_NAMES[lane]}`);
+      moreEl.textContent = parts.join('  ·  ');
+      if (tags) {
+        const d = document.createElement('div');
+        d.textContent = 'tags  ' + Object.entries(tags).map(([k, v]) => `${LANE_NAMES[k] || k} ${v[0]}/${v[1]}`).join('  ·  ');
+        moreEl.appendChild(d);
+      }
       flash(finish, ms);
     },
     hidePrompt() { prompt.classList.add('gone'); },
