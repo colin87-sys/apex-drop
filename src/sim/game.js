@@ -29,7 +29,7 @@ import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
-import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, FLIGHT_SPIRE, FLIGHT_STREAM, FLIGHT_RACE, FLIGHT_CLOSE, FLIGHT_BALLOON, FLIGHT_WINDOW, FLIGHT_OVERHANG, FLIGHT_CAVE, FLIGHT_FEVER, flightCave, balloonU, streamDu, windowFunnel, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
+import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, FLIGHT_SPIRE, FLIGHT_STREAM, FLIGHT_RACE, FLIGHT_CLOSE, FLIGHT_BALLOON, FLIGHT_WINDOW, FLIGHT_OVERHANG, FLIGHT_CAVE, FLIGHT_FEVER, flightCave, balloonU, streamDu, windowFunnel, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset, stepRush, FLIGHT_LANDING, landingTier, tierLine, tierTouch, FLIGHT_DRIFT, flightDrift } from './flight.js';
 import { BIOME_DESIGN, LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
@@ -157,6 +157,7 @@ export class ApexGame {
     // LEGEND speed bonus and the last result (for the HUD and tests)
     this.bossAir = null;
     this.bossGauge = null;
+    this.flightGauge = null; // the landing gauge, from the pull-out to the bullseye (FEEL 6.2)
     this.bossBoostT = 0;
     this.bossBoostCruise = 0;
     this.lastBoss = null;
@@ -1385,6 +1386,8 @@ export class ApexGame {
       winB: r.s0 + FLIGHT_DESIGN.floatPace * (FLIGHT_DESIGN.floatRise + FLIGHT_DESIGN.deployWindow[1]),
       autoS: r.s0 + F.autoD,
       slipS: b0 + F.sSlip, pullS: b0 + F.sPull, joinS: b0 + F.sJoin, outS: b0 + F.sOut,
+      // the landing (FEEL 6.2): the meter, the zone latched at the bullseye's plane, its touchdown
+      landM: 0, tier: null, bullS: b0 + (flightSchedule(r.flight.lap).find((p) => p.kind === 'bull')?.x ?? F.sOut), landS: r.s1,
       phase: this.vehicle === 'wing' ? 'wing' : 'float',
       off: (this.h - line.h) / sec,
       lo: (this.h - line.h) / sec,
@@ -1423,6 +1426,13 @@ export class ApexGame {
     this.boost = Math.max(0, this.boost - FLIGHT_PAY.scrapeBoost);
     stepFlow(fl.flow, 'scrape');
     fl.mom = Math.max(FLIGHT_MOM.min, (fl.mom || 0) - FLIGHT_MOM.scrape);
+    fl.landM = (fl.landM || 0) - FLIGHT_LANDING.scrape;
+  }
+
+  /** A momentum pay: speed over the pace (capped) and the landing meter (FEEL 6.2: uncapped, no decay). */
+  _flMomPay(fl, x) {
+    fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + x);
+    fl.landM = (fl.landM || 0) + x;
   }
 
   /** A hit (into an obstacle): momentum gone, the suit stalls and tumbles; carried through. */
@@ -1439,14 +1449,16 @@ export class ApexGame {
     }
     fl.hitT = 0;
     fl.mom = Math.min(0, fl.mom || 0);
+    fl.landM = (fl.landM || 0) - FLIGHT_LANDING.hit;
     this.boost = Math.max(0, this.boost - FLIGHT_HIT.boost);
     stepFlow(fl.flow, 'scrape');
     this.emit('flightHit', { kind });
   }
 
   /**
-   * Lap 3's rock (VARIETY.md section 4): the OVERHANG, a shelf over half the lane (under it on the
-   * low line pays momentum each second; its lip is a hit, its underside and edge scrape), and the
+   * Lap 3's rock (VARIETY.md section 4): the OVERHANG, a shelf over half the lane high over the line
+   * (diving under it pays momentum each second; climbing into its lip is a hit, into its underside a
+   * scrape; the line and the open half pass clean), and the
    * cave's roof (its mouth is a hit, its roof scrapes).
    */
   _flightRock(fl, local, ds, lineN, dt) {
@@ -1475,47 +1487,73 @@ export class ApexGame {
     const O = FLIGHT_OVERHANG;
     const edge = O.edge - CANYON.wallClear; // (the suit's edge at the lip)
     const inSide = p.side * (this.u - cor.uc) > edge;
-    const low = lineN + fl.off <= p.under - 0.5;
+    // (its underside rides O.over above the line: only a climb reaches it; over its top is clear)
+    const into = fl.off > O.over - 0.5 && fl.off < O.over + O.thick;
+    const low = fl.off <= O.low;
     if (prev < p.x) {
       // its front: the lip is rock
-      if (inSide && !low) {
+      if (inSide && into) {
         this._flightHit(fl, 'overhang');
         this.emit('flightMiss', { kind: 'overhang' });
-        this.u = cor.uc + p.side * edge;
-        fl.ohState = 'open';
-      } else fl.ohState = inSide ? 'under' : 'open';
+        fl.off = O.over - 0.5;
+        fl.offV = Math.min(0, fl.offV);
+      }
+      fl.ohState = inSide && low ? 'under' : 'open';
       fl.ohT = 0;
       fl.ohPaid = 0;
       return;
     }
-    if (inSide && !low) {
-      if (fl.ohState === 'under') {
-        // climbing into its underside
-        fl.off = p.under - 0.5 - lineN;
-        fl.offV = Math.min(0, fl.offV);
-      } else {
-        // steering into its edge from the open half
-        this.u = cor.uc + p.side * edge;
-        if (Math.sign(this.vu) === p.side) this.vu *= -0.25;
-      }
+    if (inSide && into) {
+      // climbing into its underside
+      fl.off = O.over - 0.5;
+      fl.offV = Math.min(0, fl.offV);
       if (fl.scrapeCd <= 0) {
         fl.scrapeCd = 0.4;
         this._flightScrape(fl);
         this.emit('flightScrape', { side: p.side, shelf: true });
       }
-    } else if (inSide && low) fl.ohState = 'under';
-    else if (!inSide) fl.ohState = 'open';
+    }
+    fl.ohState = inSide && low ? 'under' : 'open';
     if (fl.ohState === 'under') {
       fl.ohT += dt;
       const n = Math.floor(fl.ohT / O.every);
       if (n > fl.ohPaid) {
         fl.ohPaid = n;
-        fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + O.mom);
+        this._flMomPay(fl, O.mom);
         this._addComboPoints(O.pts, n > 1 ? `UNDER THE SHELF x${n}` : 'UNDER THE SHELF', 0, 'sky');
         this._addBoost(O.boost);
         this._closeCall(fl, 'UNDER THE SHELF');
         this.emit('overhangPulse', { n });
       }
+    }
+  }
+
+  /**
+   * The drifts (FLIGHT_DRIFT): snow ridges on the floor under the deep skim. The suit (its half
+   * height `clear`) flying into one is a ground scrape, every 0.4 s while it grinds, and it rides
+   * up over the crest.
+   */
+  _flightDrift(fl, local, lineN) {
+    const cor = flightCorridor(local, fl.lap, this._flCorD || (this._flCorD = { uc: 0, w: 0 }));
+    const dr = flightDrift(local, fl.lap, this.u - cor.uc);
+    // (skimming over a crest within 2 m: a fly-by, once per drift)
+    if ((fl.driftH || 0) > 0.8 && dr < fl.driftH && !fl.driftFly) { // (just past its crest)
+      const over = lineN + fl.off - fl.driftH - FLIGHT_DRIFT.clear;
+      if (over >= 0 && over < 2) this.emit('flyby', { kind: 'drift', k: 1 - over / 2 });
+      fl.driftFly = true;
+    }
+    if (dr <= 0) fl.driftFly = false;
+    fl.driftH = dr;
+    if (dr <= 0) return;
+    const floor = dr + FLIGHT_DRIFT.clear - lineN;
+    if (fl.off >= floor) return;
+    fl.off = floor;
+    if (fl.offV < 0) fl.offV = 0;
+    if (fl.scrapeCd <= 0) {
+      fl.scrapeCd = 0.4;
+      fl.scrapes = (fl.scrapes || 0) + 1;
+      this._flightScrape(fl);
+      this.emit('flightScrape', { side: 0, ground: true, s: this.s });
     }
   }
 
@@ -1530,7 +1568,7 @@ export class ApexGame {
       this._addComboPoints(150 * sw.run, sw.run > 1 ? `PERFECT SWOOP x${sw.run}` : 'PERFECT SWOOP', 0, 'sky');
       if (sw.run >= FLIGHT_FEVER.run && !(fl.fever > 0)) {
         fl.fever = FLIGHT_FEVER.t;
-        fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + FLIGHT_FEVER.mom);
+        this._flMomPay(fl, FLIGHT_FEVER.mom);
         this._addComboPoints(FLIGHT_FEVER.pts, 'FEVER!', 1, 'sky');
         this._addBoost(FLIGHT_FEVER.boost);
         this.emit('feverStart', { t: fl.fever });
@@ -1575,6 +1613,10 @@ export class ApexGame {
     best.fl.slot = FLIGHT_RACE.slot;
     best.fl.u = 0;
     best.u = this.u + 2;
+    // (never dropped in on a spire's line: beside it, on the centre's side)
+    const local = best.s - fl.b0;
+    const sq = fl.pk.find((q) => q.kind === 'spire' && q.x - local > -2 && q.x - local < this.speed * 1.6);
+    if (sq && Math.abs(best.u - sq.u) < sq.r + CANYON.wallClear + 2.5) best.u = sq.u - sq.sd * (sq.r + CANYON.wallClear + 2.5);
     best.speed = this.speed * FLIGHT_RACE.pace;
     this.emit('raceStart', { id: best.id, name: best.name });
   }
@@ -1592,7 +1634,7 @@ export class ApexGame {
       if (R.draftT === 0) this.emit('draft', { id: r.id });
       R.draftT += dt;
       fl.drafting = true;
-      fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + FLIGHT_RACE.draftMom * dt);
+      this._flMomPay(fl, FLIGHT_RACE.draftMom * dt);
     } else {
       fl.drafting = false;
     }
@@ -1601,7 +1643,7 @@ export class ApexGame {
       fl.drafting = false;
       r.fl.race = false;
       const pay = FLIGHT_RACE.overtake;
-      fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + pay.mom);
+      this._flMomPay(fl, pay.mom);
       this._addComboPoints(pay.pts, `OVERTAKE ${r.name || ''}`.trim(), 1, 'sky');
       this._addBoost(pay.boost);
       this.emit('overtake', { id: r.id, flight: true });
@@ -1614,6 +1656,13 @@ export class ApexGame {
     // the shared speed clamps (PHYSICS.maxSpeed) must never pull a flight rider below the pace:
     // undo any pull-down since last tick before easing on
     if (fl.speed !== undefined && this.speed < fl.speed) this.speed = fl.speed;
+    if (fl.phase === 'landed') {
+      // down in your zone on your own gear: easing to the landing pace until the flight span ends
+      this.speed += (FLIGHT_LANDING.landPace - this.speed) * Math.min(1, dt * 1.2);
+      fl.speed = this.speed;
+      fl.real = this.speed;
+      return;
+    }
     let target = flightPace(this.s - fl.b0, fl.lap) * (1 + (fl.mom || 0)) * hitFactor(fl.hitT);
     if (this.boosting && this.s >= fl.slipS) target *= 1.05;
     const rate = this.s < fl.autoS ? FLIGHT_SIM.floatRate : FLIGHT_SIM.wingRate;
@@ -1634,7 +1683,23 @@ export class ApexGame {
       return;
     }
     const local = this.s - fl.b0;
-    const line = flightLine(local, fl.lap, this._flLine);
+    this._updateFlightGauge(fl);
+    // the zone: latched once, as the rider crosses the bullseye's plane (FEEL 6.2)
+    if (fl.tier == null && this.s >= fl.bullS) {
+      fl.tier = landingTier(fl.landM);
+      fl.landS = fl.b0 + tierTouch(fl.lap, fl.tier);
+      this.emit('flightTier', { tier: fl.tier, landM: fl.landM });
+    }
+    if (fl.phase === 'landed') {
+      this._stepFlightLanded(fl, dt, steer);
+      return;
+    }
+    if (fl.phase === 'wing' && fl.tier && fl.tier !== 'LEGEND' && this.s >= fl.landS) {
+      this._flightLand(fl);
+      this._stepFlightLanded(fl, dt, steer);
+      return;
+    }
+    const line = tierLine(local, fl.lap, fl.tier, this._flLine);
     const sec = flightSec(local, fl.lap);
     const lineN = line.h / sec;
 
@@ -1709,6 +1774,7 @@ export class ApexGame {
     stepOffset(fl, fl.phase === 'wing' ? pitch : 0, dt, lineN, upMax, fl.t < 0.5 ? 80 : FLIGHT_SIM.offsetVMax, fl.lo);
     fl.lo = Math.max(fl.lo, fl.off); // the entry floor only ever rises
     if (fl.phase === 'wing' && fl.lap >= 2) this._flightRock(fl, local, ds, lineN, dt);
+    if (fl.phase === 'wing') this._flightDrift(fl, local, lineN);
     this.h = line.h + fl.off * sec;
     this.vy = line.slope * this.speed + fl.offV * sec;
     // Momentum (speed over the authored pace): dropping toward the surface gains it, climbing
@@ -1719,13 +1785,17 @@ export class ApexGame {
       let m = fl.mom || 0;
       // (only scrapes and hits take it under zero: climbing and decay stop at the pace, and a
       // debt under the pace climbs back on its own)
+      const m0 = m;
       if (fl.offV < 0) m += M.dive * -fl.offV * dt;
       else if (m > 0) m = Math.max(0, m - M.climb * fl.offV * dt);
       if (lineN + fl.off <= FLIGHT_SIM.skimN) m += M.skim * dt;
+      // the landing meter takes the dive, the climb's cost and the skim, but no decay
+      if (fl.tier == null) fl.landM = (fl.landM || 0) + (m - m0);
       m = m > 0 ? Math.max(0, m - M.decay * dt) : Math.min(0, m + M.recover * dt);
       fl.mom = Math.max(M.min, Math.min(M.max, m));
       if (fl.hitT != null) fl.hitT += dt;
     }
+    stepRush(fl, this.s, dt); // FEEL 4.2 A: the one number the speed effects read
 
     // Pickups and flow (from the deploy)
     if (fl.phase === 'wing') {
@@ -1736,7 +1806,7 @@ export class ApexGame {
     }
     // The flare: the last second before touchdown, a tap (or pulling up hard) flares the suit
     if (fl.phase === 'wing') {
-      const tTouch = (fl.touchS - this.s) / Math.max(1, this.speed);
+      const tTouch = (fl.landS - this.s) / Math.max(1, this.speed);
       fl.flarePrompt = tTouch <= FLIGHT_LAND.promptT;
       if (fl.flarePrompt && fl.flared == null && (this._deployTap || pitch > 0.6)) {
         fl.flared = tTouch;
@@ -1752,7 +1822,7 @@ export class ApexGame {
     if ((fl.phase === 'wing' && dn <= FLIGHT_SIM.skimN && local > fl.joinS - fl.b0 - 40) || wallSkim) {
       fl.skimT += dt;
       stepFlow(fl.flow, 'skim', dt);
-      this._addBoost(FLIGHT_PAY.skimBoostPerSec * dt);
+      this._addBoost(FLIGHT_PAY.skimBoostPerSec * dt * (dn <= FLIGHT_DRIFT.deep ? FLIGHT_DRIFT.deepMul : 1)); // (the deep skim fills the boost faster)
       this.proximityActive = true;
       this.proximityT += dt;
       this.proximityHeat = Math.min(4, 1 + Math.floor(this.proximityT / 1.2));
@@ -1817,26 +1887,76 @@ export class ApexGame {
     this.emit('wingDeploy', { apex: clean, clean, auto: !!auto, flight: true });
   }
 
-  /** Touchdown: automatic and smooth, on your own gear. */
-  _endFlight() {
-    const fl = this.fl;
-    this.fl = null;
-    const back = fl.landVeh || fl.from || 'board';
-    // the landing: graded by the flare
+  /**
+   * Touchdown in the zone (FEEL 6.2): automatic and smooth, on your own gear. The zone pays on the
+   * boss scale; LEGEND also needs a PERFECT flare (without it a LEGEND line pays as PRO); no flare at
+   * all is a hard landing in any zone.
+   */
+  _flightLand(fl) {
+    if (fl.landed) return;
+    fl.landed = true;
+    const back = fl.from || 'board';
     const P = FLIGHT_LAND.perfect;
     const grade = fl.phase !== 'wing' ? 'none' : fl.flared == null ? 'hard' : fl.flared >= P[0] && fl.flared <= P[1] ? 'perfect' : 'good';
+    const aimed = fl.tier || landingTier(fl.landM);
+    const tier = aimed === 'LEGEND' && grade !== 'perfect' ? 'PRO' : aimed;
     if (grade === 'perfect') {
       this.speed *= FLIGHT_LAND.perfectSpeed;
       this._addBoost(FLIGHT_LAND.perfectBoost);
-      this._addComboPoints(800, 'PERFECT LANDING', 1, 'sky');
-    } else if (grade === 'good') {
-      this._addComboPoints(300, 'CLEAN LANDING', 0, 'sky');
     } else if (grade === 'hard') {
       this.speed *= FLIGHT_LAND.hardSpeed;
     }
+    const pts = FLIGHT_LANDING.pay[tier] || 0;
+    if (pts > 0) this._addComboPoints(pts, `${tier} LANDING${grade === 'perfect' ? ' · PERFECT' : ''}`, 1, 'sky');
+    else if (grade === 'perfect') this._addComboPoints(800, 'PERFECT LANDING', 1, 'sky');
+    else if (grade === 'good') this._addComboPoints(300, 'CLEAN LANDING', 0, 'sky');
+    if (tier === 'LEGEND') {
+      // the boss LEGEND boost: 25% over cruise, fading over 3 s, carried into the next biome
+      this.bossBoostCruise = FLIGHT_LANDING.landPace;
+      this.bossBoostT = BOSS_BOOST_T;
+      this.speed = Math.max(this.speed, FLIGHT_LANDING.landPace * (1 + FLIGHT_LANDING.legendBoost));
+    }
     // touchdown: boost by flow (a lazy flight leaves you about half full, a good one fills it)
     if (fl.flow.flow > 0) this._addBoost(FLOW.touchdownBoost * fl.flow.flow);
-    this.lastFlight = { flow: fl.flow.flow, rings: fl.rings, ringsGot: fl.ringsGot, shards: fl.shards, skimT: fl.skimT, landing: grade, landVeh: fl.landVeh || null, mom: fl.mom || 0, landSpeed: this.speed };
+    fl.landing = { grade, tier, aimed, points: pts, s: this.s };
+    fl.phase = 'landed';
+    fl.flarePrompt = false;
+    this.vehicle = back;
+    this.chuteFrom = '';
+    this.h = 0;
+    this.vy = 0;
+    this.wingPitch = 0;
+    this.wingBank = 0;
+    this.spinDeg = 0;
+    this.flipDeg = 0;
+    this.grabbing = false;
+    this.proximityActive = false;
+    this.swapFlashT = 0.45;
+    this.emit('vehicleSwap', { from: 'wing', to: back, flight: true });
+    this.emit('flightLand', { tier, aimed, grade, points: pts, landM: fl.landM });
+  }
+
+  /** On the ground in the zone until the flight span ends: no pickups, never ground mode (FEEL 6.2). */
+  _stepFlightLanded(fl, dt, steer) {
+    this.mode = 'air';
+    this.h = 0;
+    this.vy = 0;
+    const veh = VEHICLES[this.vehicle] || VEHICLES.board;
+    this.vu += (steer * (veh.carveSpeed || 20) * 0.6 - this.vu) * Math.min(1, dt * 4);
+    this.u = clamp(this.u + this.vu * dt, -FLIGHT_SIM.hardStop, FLIGHT_SIM.hardStop);
+    this.steerSmooth += (steer - this.steerSmooth) * Math.min(1, dt * 8);
+  }
+
+  /** The end of the flight span: back on the ground (the landing itself happened in the zone). */
+  _endFlight() {
+    const fl = this.fl;
+    const wasLanded = !!fl.landed;
+    if (!wasLanded) this._flightLand(fl);
+    this.fl = null;
+    this.flightGauge = null;
+    const back = fl.from || 'board';
+    const grade = fl.landing.grade;
+    this.lastFlight = { flow: fl.flow.flow, rings: fl.rings, ringsGot: fl.ringsGot, shards: fl.shards, skimT: fl.skimT, landing: grade, tier: fl.landing.tier, aimed: fl.landing.aimed, landM: fl.landM, landVeh: null, mom: fl.mom || 0, landSpeed: this.speed };
     this.vehicle = back;
     this.chuteFrom = '';
     this.mode = 'ground';
@@ -1851,8 +1971,7 @@ export class ApexGame {
     this.riftFreefall = false;
     this.airTrick.phase = 'none';
     if (this.handling === 2) this._syncHeadingFromVu();
-    this.swapFlashT = 0.45;
-    this.emit('vehicleSwap', { from: 'wing', to: back, flight: true });
+    if (wasLanded) this.swapFlashT = 0;
     this.emit('landClean', { stomped: false, wing: true, flight: true });
     this.emit('flightTouchdown', { s: this.s, ...this.lastFlight });
   }
@@ -1927,7 +2046,7 @@ export class ApexGame {
           const n = Math.floor(fl.streamT / FLIGHT_STREAM.every);
           if (n > (fl.streamPaid || 0)) {
             fl.streamPaid = n;
-            fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + FLIGHT_STREAM.mom);
+            this._flMomPay(fl, FLIGHT_STREAM.mom);
             this._addComboPoints(FLIGHT_STREAM.pts, n > 1 ? `IN THE STREAM x${n}` : 'IN THE STREAM', 0, 'sky');
             this._addBoost(FLIGHT_STREAM.boost);
             this.emit('streamPulse', { i, n });
@@ -1939,6 +2058,7 @@ export class ApexGame {
         // KISS: past the spire with the suit within FLIGHT_SPIRE.kiss m of it, not touching
         if (prevLocal - p.x < 0 && local - p.x >= 0) {
           const gap = Math.abs(this.u - p.u) - p.r - CANYON.wallClear; // (suit edge to rock)
+          if (gap >= 0 && gap < 7) this.emit('flyby', { kind: 'spire', k: 1 - gap / 7 });
           if (gap < 0) {
             got[i] = 2;
             fl.kissRun = 0;
@@ -1950,7 +2070,7 @@ export class ApexGame {
             fl.kissRun = (fl.kissRun || 0) + 1;
             const k = 1 + FLIGHT_SPIRE.step * (fl.kissRun - 1);
             stepFlow(fl.flow, 'ring');
-            fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + FLIGHT_SPIRE.mom * k);
+            this._flMomPay(fl, FLIGHT_SPIRE.mom * k);
             this._addComboPoints(Math.round(FLIGHT_SPIRE.pts * k), fl.kissRun > 1 ? `KISS x${fl.kissRun}` : 'KISS!', 1, 'sky');
             this._addBoost(FLIGHT_SPIRE.boost * k);
             this._addApex(FLIGHT_SPIRE.apex);
@@ -1970,6 +2090,7 @@ export class ApexGame {
           got[i] = 1;
           any = true;
           fl.shards++;
+          if (fl.tier == null) fl.landM = (fl.landM || 0) + FLIGHT_LANDING.shard; // (the trail an ace follows)
           stepFlow(fl.flow, 'shard');
           const pay = FLIGHT_PAY.shard;
           this._addComboPoints(pay.pts, 'SHARD', 0, 'sky');
@@ -1980,22 +2101,29 @@ export class ApexGame {
           got[i] = 2;
         }
       } else if (p.kind === 'balloon') {
-        // POP: a balloon drifting sideways; fly through it (optional: passing it costs nothing)
+        // POP: a balloon bunch swaying on the race clock; fly through it (optional: passing it costs nothing)
         const c1 = local - p.x, c0 = prevLocal - p.x;
         if (c0 < 0 && c1 >= 0) {
-          const d = Math.hypot(this.u - balloonU(p, fl.t), fl.off - p.off);
+          const d = Math.hypot(this.u - balloonU(p, this.time), fl.off - p.off);
           if (d <= p.r + 0.5) {
             got[i] = 1;
             any = true;
             fl.ringsGot++;
             stepFlow(fl.flow, 'ring');
-            fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + FLIGHT_MOM.ring);
+            this._flMomPay(fl, FLIGHT_MOM.ring);
             const pay = FLIGHT_PAY.ring;
-            this._addComboPoints(pay.pts, 'POP!', 0, 'sky');
+            fl.popRun = (fl.popRun || 0) + 1;
+            this._addComboPoints(pay.pts, fl.popRun > 1 ? `POP x${fl.popRun}` : 'POP!', 0, 'sky');
             this._addBoost(pay.boost);
             this._addApex(pay.apex);
-            this.emit('ringPass', { flight: true, i, kind: 'balloon', chain: fl.flow.chain, flow: fl.flow.flow });
-          } else got[i] = 2;
+            // the kick (FEEL 5.2): rush punches wide for a moment on top of the momentum
+            fl.rushKick = FLIGHT_BALLOON.kick;
+            fl.rushKickT = FLIGHT_BALLOON.kickT;
+            this.emit('ringPass', { flight: true, i, kind: 'balloon', run: fl.popRun, chain: fl.flow.chain, flow: fl.flow.flow });
+          } else {
+            got[i] = 2;
+            fl.popRun = 0;
+          }
         }
       } else if (p.kind === 'bridge') {
         // FLY UNDER: below its pennants; over its hand ropes: nothing; between: into the deck
@@ -2008,7 +2136,7 @@ export class ApexGame {
             got[i] = 1;
             any = true;
             stepFlow(fl.flow, 'ring');
-            fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + FLIGHT_MOM.bridge);
+            this._flMomPay(fl, FLIGHT_MOM.bridge);
             const pay = FLIGHT_PAY.bridge;
             this._addComboPoints(pay.pts, 'FLY UNDER!', 1, 'sky');
             this._addBoost(pay.boost);
@@ -2041,7 +2169,7 @@ export class ApexGame {
             fl.ringsGot++;
             stepFlow(fl.flow, 'ring');
             if (fl.fever > 0) stepFlow(fl.flow, 'ring'); // (FEVER: rings count double for flow)
-            fl.mom = Math.min(FLIGHT_MOM.max, (fl.mom || 0) + (p.kind === 'arch' ? FLIGHT_MOM.arch : FLIGHT_MOM.ring));
+            this._flMomPay(fl, (p.kind === 'arch' ? FLIGHT_MOM.arch : FLIGHT_MOM.ring));
             if (p.cyc !== undefined && fl.bottoms.length) this._flightSwoop(fl, p, true);
             const pay = FLIGHT_PAY[p.kind] || FLIGHT_PAY.ring;
             const label = p.kind === 'bull' ? 'THREADED!' : p.kind === 'gate' ? 'FLARE GATE!' : p.kind === 'arch' ? 'UNDER THE ARCH!' : fl.flow.chain > 1 ? `RING x${fl.flow.chain}` : 'RING';
@@ -2614,6 +2742,26 @@ export class ApexGame {
   /** Own-vehicle cruise for this biome without Nitro or a lull: what the boss bands are measured against. */
   _bossCruise(surface, tier) {
     return paceTarget({ vehicle: this.vehicle, surface, tier, lull: false, boosting: false, apex: false }).cruise;
+  }
+
+  /**
+   * The landing gauge (FEEL 6.2): from the pull-out to the bullseye, the boss speed bars read the
+   * landing meter against the three zones' bands; it shows the latched zone for a moment after.
+   */
+  _updateFlightGauge(fl) {
+    const on = fl.phase === 'wing' && this.s >= fl.pullS && (fl.tier == null || this.s < fl.bullS + 60);
+    if (!on) {
+      this.flightGauge = null;
+      return;
+    }
+    const L = FLIGHT_LANDING;
+    const ratio = Math.max(0, Math.min(1, (fl.landM || 0) / L.full));
+    const tier = fl.tier || landingTier(fl.landM);
+    this.flightGauge = {
+      n: `flight${fl.lap}:${fl.b0}`, name: 'LANDING ZONE', ratio, min: 0, max: 1, flight: true,
+      bands: [{ tier: 'ROOKIE', at: 0 }, { tier: 'PRO', at: L.bands.PRO }, { tier: 'LEGEND', at: L.bands.LEGEND }],
+      tier, needsPop: false, latched: !!fl.tier,
+    };
   }
 
   /** Windup gauge: where your speed sits against the tier bands (null away from a boss windup). */
@@ -3983,6 +4131,14 @@ export class ApexGame {
       const most = FLIGHT_OVERHANG.edge - CANYON.wallClear - 1;
       if (oh.side * (tu - bc.uc) > most) tu = bc.uc + oh.side * (most + (oh.side * (tu - bc.uc) - most) * (1 - k));
     }
+    // (and round the spires, staggered either side of the centre: on the centre's side, wide of
+    // each, easing over from 1.6 s out)
+    const spires = (this._botSp ||= [])[lap] || (this._botSp[lap] = flightSchedule(lap).filter((q) => q.kind === 'spire'));
+    const sq = spires.find((q) => q.x - local > -2 && q.x - local < Math.max(30, r.speed || 60) * 2.0);
+    if (sq) {
+      const pass = sq.u - sq.sd * (sq.r + CANYON.wallClear + 2.5);
+      if (sq.sd * (tu - pass) > 0) tu = pass + (tu - pass) * clamp((sq.x - local) / Math.max(30, r.speed || 60) - 1.1, 0, 1);
+    }
     r.u += (tu - r.u) * Math.min(1, dt * 4);
     r.u = clamp(r.u, bc.uc - lim - 1, bc.uc + lim + 1);
     r.vu = dt > 0 ? (r.u - prevU) / dt : 0;
@@ -3994,8 +4150,17 @@ export class ApexGame {
       r.h = t * t * 6;
       return true;
     }
-    const line = flightLine(local, lap, this._botLine || (this._botLine = { h: 0, slope: 0 }));
+    // (bots take a landing zone from their skill, so the pack spreads over the three, FEEL 6.2)
+    if (!f.tier) f.tier = (r.tier ?? 0.5) >= 0.75 ? 'LEGEND' : (r.tier ?? 0.5) >= 0.4 ? 'PRO' : 'ROOKIE';
+    const line = tierLine(local, lap, local >= F.sThread ? f.tier : null, this._botLine || (this._botLine = { h: 0, slope: 0 }));
     const sec = flightSec(local, lap);
+    if (local >= tierTouch(lap, f.tier)) {
+      // down in its zone on its own gear until the span ends
+      r.vehicle = gear;
+      r.h = 0;
+      f.lastS = r.s;
+      return true;
+    }
     if (f.t === undefined) {
       // carry the kicker height into the spring
       f.t = 0;

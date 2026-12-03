@@ -4,7 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { TICK } from '../src/sim/constants.js';
-import { FLIGHT_ARCH_R, FLIGHT_BRIDGE, FLIGHT_WINDOW, FLIGHT_CAVE, FLIGHT_MOM, FLIGHT_OVERHANG, flightCave, flightCorridor, flightSchedule } from '../src/sim/flight.js';
+import * as THREE from 'three';
+import { ChaseCamera } from '../src/render/camera.js';
+import { FLIGHT_ARCH_R, FLIGHT_BRIDGE, FLIGHT_WINDOW, FLIGHT_CAVE, FLIGHT_MOM, FLIGHT_OVERHANG, flightCave, flightCorridor, flightDrifts, flightLine, flightSchedule, flightSec } from '../src/sim/flight.js';
 import { PILOTS, flyFlight } from './lib/flight-pilots.mjs';
 
 const P0 = flightSchedule(0);
@@ -88,8 +90,8 @@ test('V13 penalties: a scrape costs 0.2-0.55 s, a hit 1-2 s; risks made beat non
   assert.ok(failed > safe, `risks failed ${failed.toFixed(2)} s vs none taken ${safe.toFixed(2)} s`);
 });
 
-test('V12 models: the half ring, the bridge, the spire, the balloon and the rock window are built, under budget, with a lit trim mesh', () => {
-  for (const [name, budget] of [['arch-ring', 3000], ['bridge-rope', 6000], ['spire-ice', 2000], ['balloon', 1500], ['rock-window', 3000]]) {
+test('V12 models: the half ring, the bridge, the spire, the balloon, the balloon bunch and the rock window are built, under budget, with a lit trim mesh', () => {
+  for (const [name, budget] of [['arch-ring', 3000], ['bridge-rope', 6000], ['spire-ice', 2000], ['balloon', 1500], ['balloons', 2400], ['rock-window', 3000]]) {
     const f = `public/assets/flight/${name}.glb`;
     assert.ok(existsSync(f), `${f} exists`);
     const b = readFileSync(f);
@@ -123,17 +125,45 @@ test('V1 beat rules, lap 1: no verb twice in a row, no beat over 5 s, rings lead
   assert.ok(n('ring') >= 9 && n('ring') <= 12, `${n('ring')} rings`);
 });
 
-test('V2 optional: following the canyon centre without pitching touches no spire', () => {
+test('V2 spires stand in the way: the canyon centre hits them, a line that steers round them touches none', () => {
+  // (they stagger 2 m either side of the centre, so you weave between them, FEEL follow-up)
   const centre = (g) => {
     const fl = g.fl;
     if (!fl || fl.phase !== 'wing') return {};
     const uc = flightCorridor(g.s - fl.b0 + g.speed * 0.35, fl.lap, {}).uc;
     return { steer: Math.max(-1, Math.min(1, (uc - g.u) * 0.35)), pitch: 0 };
   };
-  for (const [name, pilot] of [['CENTRE', centre], ['RING_LINE', PILOTS.RING_LINE()], ['ACE', PILOTS.ACE()]]) {
-    const r = flyFlight({ pilot });
-    const hits = r.ev.filter((e) => e.type === 'flightHit' && e.kind === 'spire');
-    assert.equal(hits.length, 0, `${name}: ${hits.length} spire hits`);
+  const hitsOf = (r) => r.ev.filter((e) => e.type === 'flightHit' && e.kind === 'spire').length;
+  assert.ok(hitsOf(flyFlight({ pilot: centre })) >= 1, 'the centre runs into one');
+  for (const [name, pilot] of [['RING_LINE', PILOTS.RING_LINE()], ['ACE', PILOTS.ACE()], ['KISS', PILOTS.KISS()]]) {
+    const n = hitsOf(flyFlight({ pilot }));
+    assert.equal(n, 0, `${name}: ${n} spire hits`);
+  }
+});
+
+test('V2b rivals weave round the spires too: none flies through one, on any lap', () => {
+  for (const lap of [0, 1, 2]) {
+    const SP = flightSchedule(lap).filter((p) => p.kind === 'spire');
+    const bad = [];
+    let n = 0;
+    const last = new Map();
+    flyFlight({
+      lap, after: 400, maxT: 120,
+      setup: (g) => { for (const r of g.rivals) r.s = g.s - 60 - r.id * 3; },
+      pilot: (g) => {
+        for (const r of g.rivals) {
+          const rift = g.terrain.flightAt(r.s);
+          if (!rift || !r.fl) continue;
+          const x = r.s - rift.biomeS0, x0 = last.get(r.id);
+          last.set(r.id, x);
+          if (x0 === undefined) continue;
+          for (const q of SP) if (x0 < q.x && x >= q.x) { n++; if (Math.abs(r.u - q.u) < q.r + 1.2) bad.push(`${r.id} at ${q.x.toFixed(0)}: ${(r.u - q.u).toFixed(1)}`); }
+        }
+        return {};
+      },
+    });
+    assert.ok(n >= 6, `lap ${lap}: ${n} rival passes`);
+    assert.deepEqual(bad, [], `lap ${lap}`);
   }
 });
 
@@ -241,14 +271,17 @@ test('V1 beat rules, lap 2: its own order, a verb lap 1 does not have, no verb t
   assert.ok(P1.find((p) => p.kind === 'bull').hole, 'the thread is the rock window');
 });
 
-test('V2 optional, lap 2: the canyon centre (and a line cutting the bends) touches no spire or balloon', () => {
+test('V2 lap 2: the canyon centre (and a line cutting the bends) touches no balloon or window rock; the spires are in its way, a line steering round them touches none', () => {
   for (const [name, pilot] of [['CENTRE', centrePilot(0.35)], ['CUTTER', centrePilot(0.9)], ['RING_LINE', PILOTS.RING_LINE()], ['ACE', PILOTS.ACE()]]) {
     const r = flyFlight({ pilot, lap: 1 });
-    const hits = r.ev.filter((e) => e.type === 'flightHit' && (e.kind === 'spire' || e.kind === 'window'));
+    const spires = r.ev.filter((e) => e.type === 'flightHit' && e.kind === 'spire').length;
+    if (name === 'CENTRE') assert.ok(spires >= 1, 'the centre runs into a spire');
+    else if (name !== 'CUTTER') assert.equal(spires, 0, `${name}: ${spires} spire hits`);
+    const hits = r.ev.filter((e) => e.type === 'flightHit' && e.kind === 'window');
     assert.equal(hits.length, 0, `${name}: ${hits.map((e) => e.kind)}`);
     if (name === 'CENTRE') {
-      const got = r.ev.filter((e) => e.type === 'ringPass' && (e.kind === 'balloon' || e.kind === 'spire'));
-      assert.equal(got.length, 0, `the centre pops and kisses nothing (${got.map((e) => e.kind)})`);
+      const got = r.ev.filter((e) => e.type === 'ringPass' && e.kind === 'balloon');
+      assert.equal(got.length, 0, `the centre pops nothing (${got.map((e) => e.kind)})`);
     }
   }
 });
@@ -342,16 +375,18 @@ test('V1 beat rules, lap 3: its own order, a verb lap 2 does not have, no beat o
   assert.equal(n('stream'), 1);
   assert.equal(P2.filter((p) => p.beat === 'race' && p.kind === 'ring').length, 5, 'five rings after the bridge');
   assert.ok(P2.find((p) => p.kind === 'bull').cave && flightCave(2), 'the thread is the cave');
-  assert.ok(P2.filter((p) => p.kind === 'land').every((p) => p.r < flightSchedule(0).find((q) => q.kind === 'land').r), 'the smallest lanes');
+  assert.equal(P2.filter((p) => p.kind === 'land').length, 0, 'no landing lanes (FEEL 6.2: three zones)');
   assert.ok(P2.filter((p) => p.beat === 'dive').filter((p) => Math.abs(p.u) > 2).length >= 2, 'dive rings off centre');
 });
 
-test('V2 optional, lap 3: the centre (and a line cutting the bends) touches no spire, overhang or cave rock', () => {
+test('V2 lap 3: the centre (and a line cutting the bends) touches no overhang or cave rock; the spires are in its way, a line steering round them touches none', () => {
   for (const [name, pilot] of [['CENTRE', centrePilot(0.35)], ['CUTTER', centrePilot(0.9)], ['RING_LINE', PILOTS.RING_LINE()], ['ACE', PILOTS.ACE()]]) {
     const r = flyFlight({ pilot, lap: 2 });
-    const hits = r.ev.filter((e) => e.type === 'flightHit' && ['spire', 'overhang', 'cave'].includes(e.kind));
+    const hits = r.ev.filter((e) => e.type === 'flightHit' && ['overhang', 'cave'].includes(e.kind));
     assert.equal(hits.length, 0, `${name}: ${hits.map((e) => e.kind)}`);
-    if (name === 'CENTRE') assert.ok(!r.ev.some((e) => e.type === 'ringPass' && e.kind === 'spire'), 'the centre kisses nothing');
+    const spires = r.ev.filter((e) => e.type === 'flightHit' && e.kind === 'spire').length;
+    if (name === 'CENTRE') assert.ok(spires >= 1, 'the centre runs into a spire');
+    else if (name !== 'CUTTER') assert.equal(spires, 0, `${name}: ${spires} spire hits`);
   }
 });
 
@@ -378,30 +413,70 @@ test('V11 fever: three perfect swoops start it, a missed one ends the count, mom
   assert.ok(miss.ev.filter((e) => e.type === 'perfectSwoop').every((e) => e.run === 1), 'the run starts again');
 });
 
-test('V7 lap 3 overhang: under it pays each second, the open half costs nothing, its lip is a hit', () => {
+test('V7 lap 3 overhang: diving under it pays each second, the line and the open half pass clean, climbing into its lip is a hit', () => {
   const oh = P2.find((p) => p.kind === 'overhang');
+  const shelfHit = (e) => (e.type === 'flightHit' || e.type === 'flightScrape') && (e.kind === 'overhang' || e.shelf);
   // under: the ace line takes the trail under it
   const under = flyFlight({ pilot: PILOTS.ACE(), lap: 2 });
   assert.ok(under.ev.filter((e) => e.type === 'overhangPulse').length >= 2, 'momentum under the shelf');
-  assert.ok(!under.ev.some((e) => e.type === 'flightHit' && e.kind === 'overhang'));
+  assert.ok(!under.ev.some(shelfHit));
   // open: hands off down the centre
   const open = flyFlight({ pilot: PILOTS.HANDS_OFF(), lap: 2 });
-  assert.ok(!open.ev.some((e) => (e.type === 'flightHit' || e.type === 'flightScrape') && (e.kind === 'overhang' || e.shelf)), 'the open half is clear');
-  // the lip: on the line, on the shelf's side
-  const lip = flyFlight({
-    lap: 2,
-    pilot: (g) => {
-      const fl = g.fl;
-      if (!fl || fl.phase !== 'wing') return {};
-      const x = g.s - fl.b0;
-      const tu = flightCorridor(x, fl.lap, {}).uc + (x > oh.x - 150 && x < oh.x + 20 ? oh.side * 8 : 0);
-      return { steer: Math.max(-1, Math.min(1, (tu - g.u) * 0.35)), pitch: Math.max(-1, Math.min(1, -fl.off * 0.5)) };
-    },
-  });
+  assert.ok(!open.ev.some(shelfHit), 'the open half is clear');
+  // on the line, on the shelf's side: its underside is over the line, so nothing (and no pay)
+  const sidePilot = (pitch) => (g) => {
+    const fl = g.fl;
+    if (!fl || fl.phase !== 'wing') return {};
+    const x = g.s - fl.b0;
+    const near = x > oh.x - 150 && x < oh.x + oh.len;
+    const tu = flightCorridor(x, fl.lap, {}).uc + (near ? oh.side * 8 : 0);
+    return { steer: Math.max(-1, Math.min(1, (tu - g.u) * 0.35)), pitch: near && pitch ? pitch : Math.max(-1, Math.min(1, -fl.off * 0.5)) };
+  };
+  const line = flyFlight({ lap: 2, pilot: sidePilot(0) });
+  assert.ok(!line.ev.some(shelfHit), 'the line under its side is clear');
+  assert.ok(!line.ev.some((e) => e.type === 'overhangPulse'), 'and pays nothing (the pay is for the dive)');
+  // climbing into it on its side: the lip is a hit
+  const lip = flyFlight({ lap: 2, pilot: sidePilot(1) });
   assert.ok(lip.ev.some((e) => e.type === 'flightHit' && e.kind === 'overhang'), 'into its lip: a hit');
   assert.ok(lip.ev.some((e) => e.type === 'flightTouchdown'), 'and still flying');
-  // a full dive clears its underside by 1.5 m
-  assert.ok(FLIGHT_OVERHANG.under - 2.5 >= 1.5);
+  // its underside rides above the chase camera on the line (about 4 m over the rider)
+  assert.ok(FLIGHT_OVERHANG.over - FLIGHT_OVERHANG.camClear >= 5);
+});
+
+test('V7b the chase camera never sits inside the overhang (dive, line, climb, open half)', () => {
+  const oh = P2.find((p) => p.kind === 'overhang');
+  for (const [mode, sideU, pitch] of [['dive', 8, -1], ['line', 8, 0], ['climb', 8, 1], ['open', -6, 0]]) {
+    const bad = [];
+    let n = 0;
+    const cam = new THREE.PerspectiveCamera(64, 390 / 844, 0.3, 2200);
+    const cc = new ChaseCamera(cam);
+    const rider = new THREE.Vector3();
+    const riderAt = (g) => { const wp = g.terrain.toDeckWorld(g.s, g.u, g.h); return rider.set(wp.x, wp.y, wp.z); };
+    flyFlight({
+      lap: 2,
+      setup: (g) => cc.snap(g, riderAt(g)),
+      pilot: (g) => {
+        cc.update(g, riderAt(g), TICK, 'play');
+        const fl = g.fl;
+        if (!fl || fl.phase !== 'wing') return {};
+        const x = g.s - fl.b0;
+        const near = x > oh.x - 150 && x < oh.x + oh.len;
+        // the camera, against the rock: inside the lip's run and over its underside on its side
+        const cs = -cam.position.z, cu = cam.position.x - g.terrain.centerX(cs), cx = cs - fl.b0;
+        if (cx > oh.x && cx < oh.x + oh.len) {
+          n++;
+          const rel = oh.side * (cu - flightCorridor(cx, 2, {}).uc);
+          const camH = cam.position.y - g.terrain.deckY(cs, cu);
+          const und = flightLine(cx, 2, { h: 0, slope: 0 }).h + FLIGHT_OVERHANG.over * flightSec(cx, 2);
+          if (rel > FLIGHT_OVERHANG.edge + 0.4 && camH > und - 0.3 && camH < und + FLIGHT_OVERHANG.thick) bad.push(`${(cx - oh.x).toFixed(0)}: ${camH.toFixed(1)} vs ${und.toFixed(1)}`);
+        }
+        const tu = flightCorridor(x, fl.lap, {}).uc + (near ? oh.side * sideU : 0);
+        return { steer: Math.max(-1, Math.min(1, (tu - g.u) * 0.35)), pitch: near ? pitch : Math.max(-1, Math.min(1, -fl.off * 0.5)) };
+      },
+    });
+    assert.ok(n > 20, `${mode}: the camera passed it (${n})`);
+    assert.deepEqual(bad, [], `${mode}: camera in the rock`);
+  }
 });
 
 test('THREAD, lap 3: no input goes through the cave clean, climbing into its mouth is a hit, every rival fits', () => {
@@ -442,4 +517,33 @@ test('THREAD, lap 3: no input goes through the cave clean, climbing into its mou
   });
   assert.ok(n > 50, `${n} rival ticks in the cave`);
   assert.deepEqual(bad.slice(0, 5), []);
+});
+
+test('G1 ground: a held full dive skims the floor and clips the snow drifts (a scrape each); a low line reading them, and the line, never touch', () => {
+  for (const lap of [0, 1, 2]) {
+    const D = flightDrifts(lap);
+    assert.ok(D.length >= 4, `lap ${lap}: ${D.length} drifts`);
+    // clear of every gate, arch, bridge, spire, balloon and the overhang
+    for (const p of flightSchedule(lap).filter((q) => !['shard', 'race', 'land', 'stream'].includes(q.kind))) {
+      for (const d of D) assert.ok(p.len ? d.x + d.len < p.x - 20 || d.x > p.x + p.len + 20 : Math.abs(p.x - (d.x + d.len / 2)) >= 30, `lap ${lap}: drift at ${d.x.toFixed(0)} near the ${p.kind} at ${p.x.toFixed(0)}`);
+    }
+    // a full dive held along the floor, on each drift's side: clips them
+    const ground = (r) => r.ev.filter((e) => e.type === 'flightScrape' && e.ground).length;
+    const held = flyFlight({
+      lap,
+      pilot: (g) => {
+        const fl = g.fl;
+        if (!fl || fl.phase !== 'wing') return {};
+        const x = g.s - fl.b0;
+        const d = D.find((q) => q.x + q.len > x - 5) || D[D.length - 1];
+        const tu = flightCorridor(x + g.speed * 0.35, fl.lap, {}).uc + d.side * 4;
+        return { steer: Math.max(-1, Math.min(1, (tu - g.u) * 0.35)), pitch: x > D[0].x - 150 && x < D[D.length - 1].x + 20 ? -1 : 0 };
+      },
+    });
+    assert.ok(ground(held) >= Math.min(3, D.length - 1), `lap ${lap}: ${ground(held)} ground scrapes holding a full dive`);
+    for (const [name, pilot] of [['HANDS_OFF', PILOTS.HANDS_OFF()], ['ACE', PILOTS.ACE()]]) {
+      const n = ground(flyFlight({ lap, pilot }));
+      assert.equal(n, 0, `lap ${lap} ${name}: ${n} ground scrapes`);
+    }
+  }
 });

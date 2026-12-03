@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { TICK } from '../src/sim/constants.js';
-import { CANYON, FLIGHT_DESIGN, FLIGHT_SIM, flightCorridor, flightFor, flightLine, flightSec } from '../src/sim/flight.js';
+import { CANYON, FLIGHT_DESIGN, FLIGHT_SIM, flightCorridor, flightFor, flightLine, flightSec, tierTouch } from '../src/sim/flight.js';
 import { flyFlight, PILOTS, flagMatrix, DEFAULT_FLAGS } from './lib/flight-pilots.mjs';
 
 const F0 = flightFor(0);
@@ -121,19 +121,19 @@ function atStation(flags, seed, station, { pre = null, preSecs = 0, hold, secs }
   return { r, log };
 }
 
-test('T4 control: dive to the low line, release, climb, 24 m sideways, no scrape holding dive', () => {
+test('T4 control: dive to the deep skim floor, release, climb, 24 m sideways, no scrape holding dive on the face', () => {
   const cases = [...flagMatrix().map((flags) => ({ flags, seed: 1337 })), { flags: DEFAULT_FLAGS, seed: 229 }];
   for (const { flags, seed } of cases) {
     for (const st of STATIONS) {
       const t = tag({ flags, seed, st: st.id });
-      // full dive: within 0.5 m of the low line in 0.9 s, never under 2.3 m
+      // full dive: within 0.5 m of the floor (the deep skim) in 0.9 s, never under it
       const dive = atStation(flags, seed, st, { hold: { pitch: -1 }, secs: 1.2 });
       for (const k of dive.log) {
         if (k.dt > 1.2) break;
         const dn = k.lineN + k.off;
-        assert.ok(dn >= 2.3, `${t}: ${dn.toFixed(2)} m off the surface`);
-        const low = Math.min(FLIGHT_SIM.diveFar, Math.max(0, k.lineN - FLIGHT_DESIGN.lowN));
-        if (k.dt >= 0.9) assert.ok(Math.abs(k.off + low) <= 0.5, `${t}: ${(k.off + low).toFixed(2)} m off the low line at ${k.dt.toFixed(2)} s`);
+        assert.ok(dn >= FLIGHT_DESIGN.floorN - 0.2, `${t}: ${dn.toFixed(2)} m off the surface`);
+        const low = Math.min(FLIGHT_SIM.diveFar, Math.max(0, k.lineN - FLIGHT_DESIGN.floorN));
+        if (k.dt >= 0.9) assert.ok(Math.abs(k.off + low) <= 0.5, `${t}: ${(k.off + low).toFixed(2)} m off the floor at ${k.dt.toFixed(2)} s`);
       }
       // release: back within 1 m of the line in 0.8 s
       const rel = atStation(flags, seed, st, { pre: { pitch: -1 }, preSecs: 1.2, hold: {}, secs: 1 });
@@ -152,11 +152,11 @@ test('T4 control: dive to the low line, release, climb, 24 m sideways, no scrape
       const reached = b && (b.u - a.u >= 24 || side.log.some((k) => k.dt <= 1.0 && room(k) <= 0.05));
       assert.ok(a && b && reached, `${t}: ${a && b && (b.u - a.u).toFixed(1)} m sideways in 1.0 s`);
     }
-    // holding dive for 5 s on the face: zero scrapes, never under 2.3 m
+    // holding dive for 5 s on the face (no drifts there): zero scrapes, never under the floor
     const t = tag({ flags, seed, st: 'face5s' });
     const face = atStation(flags, seed, STATIONS[1], { hold: { pitch: -1 }, secs: 5 });
-    assert.ok(!face.r.ev.some((e) => e.type === 'riftScrape' || e.type === 'wipeout'), `${t}: scraped`);
-    for (const k of face.log) if (k.dt <= 5) assert.ok(k.lineN + k.off >= 2.3, `${t}: under the low line`);
+    assert.ok(!face.r.ev.some((e) => e.type === 'riftScrape' || e.type === 'wipeout' || (e.type === 'flightScrape' && e.s - face.r.rift.biomeS0 < flightFor(0).sPull)), `${t}: scraped`);
+    for (const k of face.log) if (k.dt <= 5) assert.ok(k.lineN + k.off >= FLIGHT_DESIGN.floorN - 0.2, `${t}: under the floor`);
   }
 });
 
@@ -176,10 +176,10 @@ function noFail(r, t, handsT) {
   if (start.vehicle !== 'wing') assert.ok(deploy && deploy.s <= r.lip + 80, `${t}: deployed by lip + 80 (${deploy && (deploy.s - r.lip).toFixed(1)})`);
   // touchdown on the rider's own vehicle
   const own = r.ownVehicle;
-  const back = r.ev.find((e) => e.type === 'vehicleSwap' && e.flight && e.from === 'wing' && Math.abs(e.s - down.s) < 1e-6);
+  // (in the landing zone, FEEL 6.2: at or before the end of the flight span)
+  const back = r.ev.find((e) => e.type === 'vehicleSwap' && e.flight && e.from === 'wing' && e.s <= down.s + 1e-6 && e.s >= down.s - 260);
   assert.ok(back, `${t}: a swap back at touchdown`);
-  // (or on the vehicle of the landing lane the rider flew through)
-  assert.equal(back.to, down.landVeh || own, `${t}: touched down on ${back.to}, rode in on ${own}, lane ${down.landVeh}`);
+  assert.equal(back.to, own, `${t}: touched down on ${back.to}, rode in on ${own}`);
   const ft = (T[T.length - 1].f - T[0].f) * TICK;
   if (handsT) assert.ok(ft <= handsT * 1.1, `${t}: flight took ${ft.toFixed(2)} s (hands off ${handsT.toFixed(2)})`);
 }
@@ -277,7 +277,8 @@ test('T9 bots fly the line: ground gear to the deploy point, the wingsuit after,
         for (const b of g.rivals) {
           if (b.isHuman) continue;
           if (b.s > rift.s0 - 30 && b.s < rift.s0 + F0.autoD - 1 && b.vehicle === 'wing') early++;
-          if (b.s > rift.s0 + F0.autoD + 2 && b.s < rift.s1 - 5 && b.vehicle !== 'wing') late++;
+          // (until it lands in its zone, FEEL 6.2)
+          if (b.s > rift.s0 + F0.autoD + 2 && b.s < rift.biomeS0 + tierTouch(0, b.fl?.tier) - 1 && b.vehicle !== 'wing') late++;
           // the slot: -2 to +4 m off the line, square to the surface
           const loc = b.s - rift.biomeS0;
           const line = flightLine(loc, 0, { h: 0, slope: 0 });

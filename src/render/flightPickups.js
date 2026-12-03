@@ -3,8 +3,7 @@
 // crystals. Every pickup of the flight exists from the moment the span is built (no pop-in in the
 // look-down). Taken rings flash outward for 0.25 s; taken shards shrink away. Instanced: 4 draws.
 import * as THREE from 'three';
-import { balloonU, flightCorridor, flightFor, flightLine, flightSchedule, flightSec, streamDu } from '../sim/flight.js';
-import { BIOME_DESIGN } from '../sim/grammar.js';
+import { FLIGHT_BALLOON, balloonU, rivalBalloonPasses, flightCorridor, flightLine, flightSchedule, flightSec, streamDu } from '../sim/flight.js';
 import { VEHICLES } from '../sim/constants.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -14,8 +13,18 @@ const modelCache = new Map();
 export const FLIGHT_MODEL_R = { arch: 7 }; // the radius each model was built at
 const SPIRE_LINE = 7; // the spire model's kiss line over its foot (art/flight/spire-build.py)
 const BRIDGE_SPAN = 40; // the bridge model's span between its posts (art/flight/bridge-build.py)
-// balloon envelopes, one colour each in turn (art/flight/balloon-build.py tints 'Envelope')
-const BALLOON_COLS = ['#e8434f', '#ffb21f', '#7b4fe0', '#21b573', '#ff6fb0'].map((c) => new THREE.Color(c));
+// party balloons, mixed colours (art/flight/balloons-build.py: 'Skin' is tinted per balloon)
+export const PARTY_COLS = ['#ff3b4e', '#ffc21f', '#2f8cff', '#21c46b', '#ff5fb7', '#8a55ff', '#ff8a1f'].map((c) => new THREE.Color(c));
+/** A bunch shows at least this many balloons after a rival's pass; a burst one grows back in `refill` s. */
+export const BUNCH = { min: 4, refill: 1.5, grow: 0.25, bob: 0.6, strings: 1.0 };
+/** The balloons a rival's pass bursts: one or two, keeping at least BUNCH.min (indices of `alive`). */
+export function rivalBurst(alive, seed) {
+  const up = alive.map((a, k) => (a ? k : -1)).filter((k) => k >= 0);
+  const n = Math.max(0, Math.min(1 + (seed % 2), up.length - BUNCH.min));
+  const out = [];
+  for (let j = 0; j < n; j++) out.push(up[(seed * 3 + j * 5) % up.length]);
+  return [...new Set(out)];
+}
 export function loadFlightModel(name) {
   if (!modelCache.has(name)) {
     const url = `${import.meta.env?.BASE_URL ?? '/'}assets/flight/${name}.glb`;
@@ -117,7 +126,7 @@ export class FlightPickups {
       this.spireModel = m;
       if (m && this.sched) this._buildArchObjs();
     });
-    loadFlightModel('balloon').then((m) => {
+    loadFlightModel('balloons').then((m) => {
       this.balloonModel = m;
       if (m && this.sched) this._buildArchObjs();
     });
@@ -132,6 +141,7 @@ export class FlightPickups {
     this.sched = null;
     this.flash = null; // per pickup: time since taken (seconds), or -1
     this.key = null;
+    this.events = []; // cosmetic happenings for main.js (rival balloon pops), drained each frame
   }
 
   /** Build for a flight span (all pickups at once). */
@@ -140,6 +150,8 @@ export class FlightPickups {
     this.terrain = terrain;
     this.r = r;
     this.sched = flightSchedule(r.flight.lap);
+    this._rivPrev = new Map();
+    this.events.length = 0;
     this.flash = new Float32Array(this.sched.length).fill(-1);
     this.state = new Uint8Array(this.sched.length);
     this.pos = this.sched.map((p) => this._place(p));
@@ -153,19 +165,7 @@ export class FlightPickups {
     }
     this.arches.count = this.archHalos.count = Math.min(32, this._archIx.length);
     this.rings.count = this.halos.count = Math.min(MAX, this._ringIx.length);
-    // landing lane labels (the next biome's own vehicle is the BEST LINE)
-    this._clearLabels();
-    const home = BIOME_DESIGN[terrain.getBiomeInfo(r.biomeS0 + flightFor(r.flight.lap).biomeLen + 20).biome.id]?.home;
-    for (let i = 0; i < this.sched.length; i++) {
-      const p = this.sched[i];
-      if (p.kind !== 'land') continue;
-      const spr = laneLabel(p.veh.toUpperCase(), p.veh === home, VEHICLES[p.veh]?.color || '#ffffff');
-      if (!spr) continue;
-      const w = this.pos[i];
-      spr.position.set(w.x, w.y + p.r + 2.6, w.z);
-      this.group.add(spr);
-      this._labels.push(spr);
-    }
+    this._clearLabels(); // (the landing lanes' labels are gone: the zones are flightScenery's, FEEL 6.2)
     this.shards.count = Math.min(MAX, this._shardIx.length);
     this._buildStreams();
     this._buildArchObjs();
@@ -228,26 +228,42 @@ export class FlightPickups {
         const p = this.sched[i];
         if (p.kind !== 'balloon') continue;
         const o = this.balloonModel.clone();
-        const trims = [], mats = [];
-        const col = BALLOON_COLS[n++ % BALLOON_COLS.length];
+        const trims = [], mats = [], balloons = [];
         o.traverse((m) => {
           if (!m.isMesh) return;
           if (m.userData.trim) {
-            m.material = new THREE.MeshBasicMaterial({ color: COL.ring, toneMapped: false });
+            m.material = new THREE.MeshBasicMaterial({ color: COL.ring, toneMapped: false, transparent: true, opacity: 0.55 });
             trims.push(m.material);
             mats.push(m.material);
-          } else if (m.material && m.material.name === 'Envelope') {
-            m.material = m.material.clone(); // (each balloon its own colour)
-            m.material.color.copy(col);
-            mats.push(m.material);
-          }
+          } else if (m.material && (m.material.name === 'Skin' || m.material.name === 'Shine')) m.material.flatShading = false;
         });
+        // each balloon is its own node (art/flight/balloons-build.py: 'Balloon0'..'Balloon6'): own colour, glossy, smooth
+        for (let k = 0; k < 7; k++) {
+          const node = o.getObjectByName(`Balloon${k}`);
+          if (!node) continue;
+          const col = PARTY_COLS[(k + n * 3) % PARTY_COLS.length];
+          let skin = null;
+          node.traverse((m) => {
+            if (m.isMesh && m.material && m.material.name === 'Skin') {
+              m.material = m.material.clone();
+              m.material.flatShading = false;
+              m.material.roughness = 0.22;
+              m.material.color.copy(col);
+              mats.push(m.material);
+              skin = m.material;
+            }
+          });
+          balloons.push({ mesh: node, col: skin ? skin.color : col.clone(), alive: true, back: -1 });
+        }
+        const strings = o.getObjectByName('Strings');
+        n++;
         o.name = 'flightBalloonModel';
         o.userData.trims = trims;
         o.userData.mats = mats;
         o.userData.i = i;
-        // (its streamers trail behind its drift)
-        o.userData.flip = p.drift < 0 ? -1 : 1;
+        o.userData.balloons = balloons.filter(Boolean);
+        o.userData.strings = strings;
+        o.userData.bob = 0;
         this.group.add(o);
         this._balloonObjs.push(o);
       }
@@ -432,7 +448,54 @@ export class FlightPickups {
     return { x: wp.x, y: wp.y, z: wp.z, pitch: Math.atan(gw) };
   }
 
-  /** A balloon's world position at flight clock t (null: where it is when the line arrives). */
+  /**
+   * Rivals ahead flying through a bunch (FEEL 5.2): they burst one or two balloons off it on this
+   * screen, the bunch bobs, the rest stay for you and grow back in 1.5 s. Cosmetic: the sim never
+   * hears of it. Events for main.js (the quieter pop, the burst in the rival's colour) queue in
+   * `this.events`.
+   */
+  _rivalPasses(game) {
+    if (!this._balloonObjs || !this._balloonObjs.length || !game.rivals) return;
+    this._rivPrev ||= new Map();
+    const hits = rivalBalloonPasses(this.sched, this.r.biomeS0, this.r.flight.lap, game.rivals, this._rivPrev, game.time, game.s, this._rivHits || (this._rivHits = []));
+    for (const h of hits) {
+      if (this.state[h.i] === 1) continue; // (yours is already popped)
+      const o = this._balloonObjs.find((b) => b.userData.i === h.i);
+      if (!o) continue;
+      const alive = o.userData.balloons.map((b) => b.alive);
+      const burst = rivalBurst(alive, (h.id * 7 + Math.floor(game.time * 10)) >>> 0);
+      const cols = [];
+      for (const k of burst) {
+        const b = o.userData.balloons[k];
+        b.alive = false;
+        b.back = game.time + BUNCH.refill - BUNCH.grow;
+        cols.push(b.col.getHex());
+        b.mesh.updateWorldMatrix(true, false);
+      }
+      o.userData.bob = BUNCH.bob;
+      if (cols.length) {
+        const w = this._balloonPos(this.sched[h.i], game.time);
+        this.events.push({ type: 'rivalPop', i: h.i, id: h.id, x: w.x, y: w.y, z: w.z, cols, rival: h.r.color ?? null });
+      }
+    }
+  }
+
+  /** How many balloons a bunch draws now (tests, FEEL 5.3). */
+  balloonsShown(i) {
+    const o = (this._balloonObjs || []).find((b) => b.userData.i === i);
+    return o && o.visible ? o.userData.balloons.filter((b) => b.mesh.visible && b.mesh.scale.x > 0.5).length : 0;
+  }
+
+  /** The colours and place of a bunch (main.js's burst when you pop it). */
+  bunchInfo(i, time) {
+    const o = (this._balloonObjs || []).find((b) => b.userData.i === i);
+    const p = this.sched && this.sched[i];
+    if (!p) return null;
+    const w = this._balloonPos(p, time);
+    return { x: w.x, y: w.y, z: w.z, cols: o ? o.userData.balloons.map((b) => b.col.getHex()) : PARTY_COLS.map((c) => c.getHex()) };
+  }
+
+  /** A balloon's world position at race-clock time t (null: its middle place). */
   _balloonPos(p, t) {
     const T = this.terrain, lap = this.r.flight.lap;
     const line = flightLine(p.x, lap, _line);
@@ -455,35 +518,54 @@ export class FlightPickups {
       }
     }
     for (let i = 0; i < this.flash.length; i++) if (this.flash[i] >= 0) this.flash[i] += Math.max(0, dt);
+    for (const o of this._balloonObjs || []) if (o.userData.bob > 0) o.userData.bob = Math.max(0, o.userData.bob - Math.max(0, dt));
+    this._rivalPasses(game);
     this._write(game.time, fl);
   }
 
   _write(time, fl) {
     let next = -1;
     if (fl) for (let i = fl.pkNext; i < this.sched.length; i++) if (!fl.got[i] && this.sched[i].kind !== 'shard' && this.sched[i].kind !== 'land') { next = i; break; }
-    // balloons drift: where each is now (the rider's flight clock; still before the flight)
-    const bt = fl ? fl.t : null;
+    // balloon bunches sway on the race clock (the same place for everyone)
     const builtB = this._balloonObjs && this._balloonObjs.length > 0;
     for (const o of this._balloonObjs || []) {
       const i = o.userData.i, p = this.sched[i];
-      const w = this._balloonPos(p, bt);
+      const w = this._balloonPos(p, time);
       const f = this.flash[i];
-      // (popped: a quick swell, then gone)
-      const sc = this.state[i] === 1 ? (f < 0.12 ? 1 + f * 3 : 0) : 1;
-      o.visible = sc > 0;
-      o.position.set(w.x, w.y + Math.sin(time * 1.3 + i) * 0.25, w.z);
-      o.scale.set(sc * o.userData.flip, sc, sc);
-      o.rotation.set(0, 0, Math.sin(time * 0.9 + i) * 0.05);
-      const c = this.state[i] === 2 ? COL.missed : i === next ? COL.next : COL.ring;
-      for (const m of o.userData.trims) m.color.copy(c);
+      const popped = this.state[i] === 1;
+      const bob = o.userData.bob > 0 ? Math.sin((1 - o.userData.bob / BUNCH.bob) * Math.PI * 3) * 0.6 * (o.userData.bob / BUNCH.bob) : 0;
+      o.position.set(w.x, w.y + Math.sin(time * 1.3 + i) * 0.25 + bob, w.z);
+      o.rotation.set(0, 0, Math.sin(time * 0.9 + i) * 0.06 + bob * 0.08);
+      // the player's pop: every balloon bursts at once; the strings fall away for a second
+      for (const b of o.userData.balloons) {
+        let sc = 1;
+        if (popped) sc = 0;
+        else if (!b.alive) {
+          const g = b.back >= 0 ? (time - b.back) / BUNCH.grow : -1;
+          if (g >= 1) b.alive = true;
+          sc = g < 0 ? 0 : Math.min(1, g);
+        }
+        b.mesh.visible = sc > 0.01;
+        b.mesh.scale.setScalar(Math.max(0.01, sc));
+      }
+      const st = o.userData.strings;
+      if (st) {
+        const fall = popped && f >= 0 ? f : 0;
+        st.visible = !popped || fall < BUNCH.strings;
+        st.position.y = -4.9 * fall * fall;
+        st.rotation.x = fall * 1.4;
+      }
+      const c = this.state[i] === 2 ? COL.missed : popped ? COL.flash : i === next ? COL.next : COL.ring;
+      for (const m of o.userData.trims) { m.color.copy(c); m.opacity = popped ? 0 : 0.55; }
+      o.visible = !popped || f < BUNCH.strings;
     }
     this._ringIx.forEach((i, k) => {
       if (k >= MAX) return;
       const p = this.sched[i];
-      const w = p.kind === 'balloon' ? { ...this._balloonPos(p, bt), pitch: this.pos[i].pitch } : this.pos[i];
+      const w = p.kind === 'balloon' ? { ...this._balloonPos(p, time), pitch: this.pos[i].pitch } : this.pos[i];
       let s = p.kind === 'balloon' && builtB ? 0 : p.r;
       const f = this.flash[i];
-      if (this.state[i] === 1) s = f < 0.25 && s > 0 ? p.r * (1 + 2.2 * f) : 0; // flash outward, then gone
+      if (this.state[i] === 1) s = f < 0.25 ? p.r * (1 + 2.2 * f) : 0; // flash outward (a balloon pop's white ring too), then gone
       _e.set(w.pitch, 0, 0);
       _q.setFromEuler(_e);
       _p.set(w.x, w.y, w.z);
@@ -491,7 +573,7 @@ export class FlightPickups {
       else _m.compose(_p, _q, _sc.set(s, s, p.kind === 'ring' ? 1 : 1.6));
       this.rings.setMatrixAt(k, _m);
       this.halos.setMatrixAt(k, _m);
-      const c = p.kind === 'land' ? (this.state[i] === 2 ? COL.missed : this._landCol(p.veh)) : this.state[i] === 2 ? COL.missed : i === next ? COL.next : COL[p.kind] || COL.ring;
+      const c = p.kind === 'balloon' && this.state[i] === 1 ? COL.flash : this.state[i] === 2 ? COL.missed : i === next ? COL.next : COL[p.kind] || COL.ring;
       this.rings.setColorAt(k, c);
       this.halos.setColorAt(k, c);
     });
@@ -550,31 +632,3 @@ export class FlightPickups {
 }
 
 /** A lane label sprite: the vehicle's name in its colour, with BEST LINE over the best one. */
-function laneLabel(text, best, color) {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 128;
-  const g = c.getContext && c.getContext('2d');
-  if (!g) return null;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.lineWidth = 8;
-  g.strokeStyle = 'rgba(0,0,0,0.85)';
-  if (best) {
-    g.font = '900 30px system-ui, sans-serif';
-    g.fillStyle = '#fff36b';
-    g.strokeText('\u2605 BEST LINE', 128, 30);
-    g.fillText('\u2605 BEST LINE', 128, 30);
-  }
-  g.font = '900 52px system-ui, sans-serif';
-  g.fillStyle = color;
-  g.strokeText(text, 128, 84);
-  g.fillText(text, 128, 84);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, toneMapped: false, fog: false }));
-  spr.scale.set(8, 4, 1);
-  spr.name = 'flightLaneLabel';
-  return spr;
-}

@@ -1,5 +1,6 @@
 // APEX DROP — Volumetric Powder/Dust Plumes, Velocity-Stretched Sparks, Ambient Flurries & 3D Speed Streaks
 
+import { rushOf, rushStreak, rushStreakN, rushTrail } from './rush.js';
 import * as THREE from 'three';
 
 const MAX_PUFFS = 640;
@@ -140,6 +141,11 @@ function wrapCoord(v, center, span) {
   return center + d;
 }
 
+function smooth01(a, b, x) {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
 export class ParticleSystem {
   constructor(scene) {
     this.scene = scene;
@@ -168,6 +174,7 @@ export class ParticleSystem {
     this._initSparks(scene);
     this._initAmbientFlurries(scene);
     this._initSpeedStreaks(scene);
+    this._initAirStreaks(scene);
   }
 
   _getCamera(explicitCamera) {
@@ -591,8 +598,28 @@ export class ParticleSystem {
     }
   }
 
+  /** Ribbons in these colours trail off the wingtips for `t` s (a balloon pop). */
+  popRibbons(cols, t = 1) {
+    this._ribbon = { cols: cols.length ? cols : [0xffffff], t, k: 0 };
+  }
+
   emitContinuous(game, riderPos, dt) {
     this._emittedThisFrame = true;
+    // the rider's own velocity (a flight's wingtip trails ride along with it)
+    if (!this._riderVel) this._riderVel = new THREE.Vector3();
+    if (dt > 1e-4 && this._hadRider) {
+      const vx = (riderPos.x - this.lastRiderPos.x) / dt, vy = (riderPos.y - this.lastRiderPos.y) / dt, vz = (riderPos.z - this.lastRiderPos.z) / dt;
+      // (smoothed, and kept as it was on a frame where the sim did not step and the rider did not
+      // move: a zero there would leave that frame's sparks standing in the air)
+      const moved = riderPos.distanceToSquared(this.lastRiderPos) > 1e-8;
+      if (moved && vx * vx + vy * vy + vz * vz < 300 * 300) {
+        const k = Math.min(1, dt * 8);
+        this._riderVel.x += (vx - this._riderVel.x) * k;
+        this._riderVel.y += (vy - this._riderVel.y) * k;
+        this._riderVel.z += (vz - this._riderVel.z) * k;
+      }
+    }
+    this._hadRider = true;
     this.lastRiderPos.copy(riderPos);
 
     const biome = game.getBiomeInfo().biome;
@@ -606,6 +633,10 @@ export class ParticleSystem {
     const boostAdd = game.boosting ? 0.30 : 0;
     const apexAdd = game.apexActiveT > 0 ? 0.22 : 0;
     this.targetSpeedIntensity = Math.min(0.85, baseSpeedFactor + (kmh > 110 ? boostAdd + apexAdd : apexAdd * 0.6));
+    // flight: streaks read RUSH, never the forward pace (FEEL 4.2 A)
+    const rush = rushOf(game);
+    this.flightRush = rush;
+    if (rush !== null) this.targetSpeedIntensity = rushStreak(rush);
     this.targetBoostGlow = game.boosting ? 0.75 : 0.0;
     this.targetApexGlow = game.apexActiveT > 0 ? 0.42 : 0.0;
 
@@ -624,9 +655,13 @@ export class ParticleSystem {
       const isIce = surface === 'ice';
       const carve = game.carveIntensity || 0;
       const speedMul = Math.min(1.4, Math.max(0.7, game.speed / 42));
-      const count = isDirt
+      // On the flight kicker the powder stays behind and below the board, thinning as the ramp
+      // climbs, so the rider's legs stay crisp against the snow (FEEL 2.2 step 7)
+      const kr = game.terrain.flight && game.terrain.inFlightSpan && game.terrain.inFlightSpan(game.s) ? game.terrain.flightAt(game.s) : null;
+      const kick = kr && game.s < kr.s0 ? Math.min(1, Math.max(0, (game.s - (kr.s0 - 30)) / 30)) : 0;
+      const count = Math.round((isDirt
         ? (carve > 0.25 ? 8 : 5)
-        : (carve > 0.25 ? 7 : 4);
+        : (carve > 0.25 ? 7 : 4)) * (1 - 0.6 * kick));
 
       for (let i = 0; i < count; i++) {
         // Rich sunlit golden-terracotta clouds in Red Rock Canyon, billowing snow roost on alpine slopes
@@ -650,13 +685,13 @@ export class ParticleSystem {
         this.spawn({
           kind: 'puff',
           x: riderPos.x + spreadX,
-          y: riderPos.y + 0.22 + Math.random() * (isDirt ? 0.55 : 0.35),
-          z: riderPos.z + 0.55 + Math.random() * 1.1,
+          y: riderPos.y + (0.22 + Math.random() * (isDirt ? 0.55 : 0.35)) * (1 - 0.8 * kick),
+          z: riderPos.z + 0.55 + Math.random() * 1.1 + kick * 1.2,
           vx: -game.steerSmooth * (isDirt ? 6.8 : 7.5) + (Math.random() - 0.5) * (isDirt ? 4.8 : 3.8),
-          vy: (isDirt ? 2.4 : 2.6) + Math.random() * (isDirt ? 3.2 : 2.8) + carve * 3.0,
-          vz: (1.6 + Math.random() * 2.4) * speedMul,
+          vy: ((isDirt ? 2.4 : 2.6) + Math.random() * (isDirt ? 3.2 : 2.8) + carve * 3.0) * (1 - 0.85 * kick),
+          vz: (1.6 + Math.random() * 2.4) * speedMul * (1 + kick),
           color: sprayColor,
-          size: puffSize,
+          size: puffSize * (1 - 0.55 * kick),
           life: isDirt ? 0.85 + Math.random() * 0.3 : 0.65 + Math.random() * 0.25,
           gravity: isDirt ? 2.2 : 5.2,
           spin: (Math.random() - 0.5) * 3.0,
@@ -759,35 +794,54 @@ export class ParticleSystem {
     }
 
     // 4. Twin Glowing Wingtip Vortex Trails in Wingsuit Air Flight!
+    if (this._ribbon && this._ribbon.t > 0) this._ribbon.t -= dt;
     if (game.vehicle === 'wing' && game.mode === 'air') {
+      // ribbons in the popped balloons' colours off each wingtip for a second (FEEL 5.2)
+      if (this._ribbon && this._ribbon.t > 0) {
+        const R = this._ribbon;
+        for (const sx of [-1.6, 1.6]) {
+          R.k = (R.k + 1) % R.cols.length;
+          this.spawn({
+            kind: 'spark', x: riderPos.x + sx, y: riderPos.y + 0.7, z: riderPos.z + 0.5,
+            vx: sx * 0.4 + (rush !== null ? this._riderVel.x * 0.8 : 0), vy: Math.sin(R.t * 18 + sx) * 1.2 + (rush !== null ? this._riderVel.y * 0.8 : 0), vz: 7 + (rush !== null ? this._riderVel.z * 0.8 : 0),
+            color: R.cols[R.k], size: 0.55, life: rush !== null ? 0.15 : 0.5 * Math.min(1, R.t + 0.3), gravity: 0, stretch: rush !== null ? 0.8 : 4, boost: 1.6,
+          });
+        }
+      }
       const col = game.proximityActive ? 0xffd000 : 0x10ff96;
+      // flight: the trails grow long and bright with rush
+      const tr = rush !== null ? rushTrail(rush) : 1;
+      // (in a flight the trail rides along with you, slipping back at a fifth of your speed: specks
+      // left standing in the air while you fly on at 100 m/s streamed back past the lens as two
+      // big bars down the screen's sides)
+      const fv = rush !== null ? this._riderVel : null;
       for (const sx of [-1.55, 1.55]) {
         this.spawn({
           kind: 'spark',
           x: riderPos.x + sx,
           y: riderPos.y + 0.72,
           z: riderPos.z + 0.45,
-          vx: 0,
-          vy: 0,
-          vz: 5.5,
+          vx: fv ? fv.x * 0.8 : 0,
+          vy: fv ? fv.y * 0.8 : 0,
+          vz: fv ? fv.z * 0.8 + 5.5 : 5.5,
           color: col,
-          size: 0.48,
-          life: 0.3,
+          size: 0.48 * (0.7 + 0.3 * tr),
+          life: fv ? 0.1 + 0.08 * tr : 0.3,
           gravity: 0,
-          stretch: 3.2,
-          boost: 1.85,
+          stretch: fv ? 0.5 + 0.5 * tr : 3.2,
+          boost: 1.85 * (rush !== null ? 0.5 + 0.7 * tr : 1),
         });
         this.spawn({
           kind: 'puff',
           x: riderPos.x + sx,
           y: riderPos.y + 0.72,
           z: riderPos.z + 0.6,
-          vx: sx * 0.25,
-          vy: 0.2,
-          vz: 3.0,
+          vx: fv ? fv.x * 0.85 + sx * 0.25 : sx * 0.25,
+          vy: fv ? fv.y * 0.85 + 0.2 : 0.2,
+          vz: fv ? fv.z * 0.85 + 3.0 : 3.0,
           color: 0xe6fbff,
           size: 0.55,
-          life: 0.36,
+          life: fv ? 0.2 : 0.36,
           gravity: 0,
           alpha: 0.22,
           grow: 2.2,
@@ -813,6 +867,7 @@ export class ParticleSystem {
     this._updateSparks(dt);
     this._updateAmbientFlurries(dt, cam);
     this._updateSpeedStreaks(dt, cam);
+    this._updateAirStreaks(dt, cam);
   }
 
   _updatePuffs(dt) {
@@ -976,6 +1031,114 @@ export class ParticleSystem {
     this.ambientPoints.geometry.attributes.position.needsUpdate = true;
   }
 
+  // ---------- 5. Air streaks: snow and dust hanging in the air, rushed past in a flight ----------
+  // World-space specks the rider flies through: each is drawn as a short line along the camera's
+  // own motion (length = speed x a short exposure), so at 100 m/s they whip past close by. This is
+  // what reads as speed (real things streaming past near you, FEEL 4.2), where screen-space
+  // lines only decorate it. Strength and exposure follow fl.rush.
+  _initAirStreaks(scene) {
+    const N = (this._airN = 220);
+    this._air = new Float32Array(N * 3);
+    this._airSeed = new Float32Array(N);
+    this._airLive = false;
+    // a thin quad per speck, its long side along the motion, turned to face the camera
+    const geo = new THREE.PlaneGeometry(1, 1);
+    geo.translate(0.5, 0, 0); // (its head at the origin, its tail along +x)
+    this.airMat = new THREE.MeshBasicMaterial({ map: createStreakTexture(), color: 0xffffff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    this.airLines = new THREE.InstancedMesh(geo, this.airMat, N);
+    this.airLines.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.airLines.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
+    this.airLines.frustumCulled = false;
+    this.airLines.renderOrder = 9;
+    this.airLines.visible = false;
+    this._airPrev = new THREE.Vector3();
+    this._airVel = new THREE.Vector3();
+    this._airFwd = new THREE.Vector3();
+    this._airTmp = new THREE.Vector3();
+    this._airX = new THREE.Vector3();
+    this._airY = new THREE.Vector3();
+    this._airZ = new THREE.Vector3();
+    this._airM = new THREE.Matrix4();
+    this._airC = new THREE.Color();
+    scene.add(this.airLines);
+  }
+
+  _airSpawn(i, cam, far) {
+    const f = this._airFwd, t = this._airTmp;
+    // somewhere in a box ahead of the camera: across the view, a little more above than below
+    // (the floor is close under a skim), `far` sets how far ahead
+    const d = far ? 60 + Math.random() * 45 : 6 + Math.random() * 95;
+    t.set((Math.random() - 0.5) * 26, (Math.random() - 0.35) * 16, -d).applyQuaternion(cam.quaternion);
+    this._air[i * 3] = cam.position.x + t.x;
+    this._air[i * 3 + 1] = cam.position.y + t.y;
+    this._air[i * 3 + 2] = cam.position.z + t.z;
+    this._airSeed[i] = 0.5 + Math.random() * 0.5;
+    return f;
+  }
+
+  _updateAirStreaks(dt, cam) {
+    const rush = this._emittedThisFrame === false && this.targetSpeedIntensity === 0 ? null : this.flightRush;
+    const on = cam && rush !== null && rush !== undefined && dt > 0;
+    this._airK = Math.max(0, Math.min(1, (this._airK || 0) + (on ? dt * 3 : -dt * 3)));
+    if (!cam || this._airK <= 0) {
+      this.airLines.visible = false;
+      this._airLive = false;
+      return;
+    }
+    const N = this._airN;
+    this._airFwd.set(0, 0, -1).applyQuaternion(cam.quaternion);
+    if (!this._airLive) {
+      for (let i = 0; i < N; i++) this._airSpawn(i, cam, false);
+      this._airPrev.copy(cam.position);
+      this._airVel.set(0, 0, 0);
+      this._airLive = true;
+    }
+    // the camera's own velocity (smoothed): the streaks lie along it
+    if (dt > 0) {
+      this._airTmp.copy(cam.position).sub(this._airPrev).multiplyScalar(1 / dt);
+      if (this._airTmp.lengthSq() < 400 * 400) this._airVel.lerp(this._airTmp, Math.min(1, dt * 10));
+    }
+    this._airPrev.copy(cam.position);
+    const r = rush || 0;
+    const expo = 0.022 + 0.03 * r; // s of motion each line shows
+    const bright = this._airK * (0.35 + 0.65 * r);
+    const v = this._airVel, f = this._airFwd;
+    const cp = cam.position;
+    const vl = v.length();
+    if (vl < 1e-3) { this.airLines.visible = false; return; }
+    const X = this._airX.copy(v).multiplyScalar(-1 / vl); // (tail direction: back along the motion)
+    const Y = this._airY, Z = this._airZ, M = this._airM, C = this._airC;
+    for (let i = 0; i < N; i++) {
+      let x = this._air[i * 3], y = this._air[i * 3 + 1], z = this._air[i * 3 + 2];
+      const ahead = (x - cp.x) * f.x + (y - cp.y) * f.y + (z - cp.z) * f.z;
+      const side2 = (x - cp.x) ** 2 + (y - cp.y) ** 2 + (z - cp.z) ** 2 - ahead * ahead;
+      if (ahead < 0.8 || ahead > 120 || side2 > 30 * 30) {
+        this._airSpawn(i, cam, true);
+        x = this._air[i * 3]; y = this._air[i * 3 + 1]; z = this._air[i * 3 + 2];
+      }
+      const sd = this._airSeed[i];
+      const len = vl * expo * sd;
+      // width square to the motion and to the line of sight
+      Z.set(cp.x - x, cp.y - y, cp.z - z);
+      const dist = Math.max(1, Z.length());
+      Y.crossVectors(X, Z).normalize();
+      Z.crossVectors(X, Y);
+      // (a hair wider far off, so it stays a line on screen, but never a blob at the lens: about
+      // 2 px wide at any distance)
+      const w = Math.min(0.035 + 0.004 * dist, 0.0045 * dist);
+      M.set(X.x * len, Y.x * w, Z.x, x, X.y * len, Y.y * w, Z.y, y, X.z * len, Y.z * w, Z.z, z, 0, 0, 0, 1);
+      this.airLines.setMatrixAt(i, M);
+      // nearer reads brighter; far ones fade into the air
+      // (and none on the line ahead, or right at the lens)
+      const b = bright * sd * Math.min(1, 30 / Math.max(1, ahead)) * smooth01(1.5, 4, Math.sqrt(Math.max(0, side2))) * smooth01(2, 6, ahead);
+      C.setRGB(b * 0.92, b * 0.97, b);
+      this.airLines.setColorAt(i, C);
+    }
+    this.airLines.instanceMatrix.needsUpdate = true;
+    this.airLines.instanceColor.needsUpdate = true;
+    this.airLines.visible = true;
+  }
+
   _updateSpeedStreaks(dt, cam) {
     const smooth = Math.min(1, dt * 7.5);
     this.speedIntensity += (this.targetSpeedIntensity - this.speedIntensity) * smooth;
@@ -1003,6 +1166,8 @@ export class ParticleSystem {
 
     const speedMul = 1.0 + this.speedIntensity * 1.4 + this.boostGlow * 0.6 + this.apexGlow * 0.9;
 
+    // flight: the count reads rush too (FEEL 4.2 A)
+    this.streakMesh.count = this.flightRush !== null && this.flightRush !== undefined ? rushStreakN(this.flightRush) : STREAK_COUNT;
     for (let i = 0; i < STREAK_COUNT; i++) {
       const st = this.streaks[i];
       st.z += st.speed * speedMul * dt;
@@ -1011,8 +1176,11 @@ export class ParticleSystem {
         st.radius = 4.2 + Math.random() * 2.8;
       }
 
-      const cx = Math.cos(st.angle) * st.radius;
-      const cy = Math.sin(st.angle) * st.radius * 0.64; // match 16:9 widescreen aspect
+      // (the ring fits the screen's shape: a 16:9 ellipse in landscape, a tall one on a phone held
+      // upright, so the lines fan out of the middle on every side, not just its top and bottom)
+      const asp = cam.aspect || 16 / 9;
+      const cx = Math.cos(st.angle) * st.radius * Math.min(1, asp / (16 / 9));
+      const cy = Math.sin(st.angle) * st.radius * 0.64 * Math.sqrt(Math.max(1, 16 / 9 / asp));
       const len = st.length * (0.7 + this.speedIntensity * 1.35);
 
       this.tmpVecA.set(cx, cy, st.z);
@@ -1020,6 +1188,10 @@ export class ParticleSystem {
       this.tmpVecB.set(cx * 0.12, cy * 0.12, 1.0).normalize();
       this.tmpQuat.setFromUnitVectors(this.xAxis, this.tmpVecB);
       this.tmpScale.set(len, 0.55 + this.speedIntensity * 0.65, 1);
+      // keep the way ahead clear: no streak whose head is in the middle 60% of the screen
+      const tv = Math.tan(((cam.fov || 60) * Math.PI) / 360), th = tv * asp;
+      const nx = cx / (th * -st.z), ny = cy / (tv * -st.z);
+      if (nx * nx + ny * ny < 0.36) this.tmpScale.set(0, 0, 0);
       this.tmpMat.compose(this.tmpVecA, this.tmpQuat, this.tmpScale);
       this.streakMesh.setMatrixAt(i, this.tmpMat);
     }

@@ -35,6 +35,7 @@ export const FLIGHT_DESIGN = {
   faceGrade: -1.73, // 60 degrees
   facePace: 50, // ds/dt on the face (world speed 100 m/s)
   lineN: 7, lowN: 2.5, // flight line and low line, metres off the surface, square to it
+  floorN: 1.1, // a full dive's floor: the deep skim under the low line, where the drifts can clip you
   skimT: [7, 7.5, 8], // seconds of face skim per lap
 
   // ---- pull-out, slipstream, thread, Out
@@ -42,7 +43,7 @@ export const FLIGHT_DESIGN = {
   peakPaceMul: [1.15, 1.2, 1.25], // authored pace ramp along the slipstream, per lap
   slip: [630, 690, 750], slipN: [7, 5], // line eases from 7 m to 5 m off the deck
   thread: 40,
-  out: 240, outRamp: 80, touchdown: 120, landPace: 84,
+  out: 240, outRamp: 80, touchdown: 220, landPace: 84, // (touchdown: the LEGEND zone; ROOKIE and PRO come down sooner, FEEL 6.2)
 
   // ---- limits this script enforces
   maxWorldSpeed: 125, maxAccel: 35, maxTurn: 25, maxPlunge: 5.0, // m/s, m/s2 (lip to skim), degrees/s (after the join), s
@@ -430,7 +431,7 @@ export function flightGround(local, lap, out) {
  * gains per m/s of drop toward the surface, climb spends per m/s of rise (less than a dive
  * gives), skimming adds, and it always decays. Rings and arches add; a wall scrape takes.
  */
-export const FLIGHT_MOM = { dive: 0.0045, climb: 0.003, skim: 0.03, decay: 0.012, max: 0.25, ring: 0.008, arch: 0.02, bridge: 0.04, scrape: 0.1, min: -0.1, recover: 0.025 };
+export const FLIGHT_MOM = { dive: 0.006, climb: 0.0045, skim: 0.03, decay: 0.012, max: 0.25, ring: 0.008, arch: 0.02, bridge: 0.04, scrape: 0.1, min: -0.1, recover: 0.025 };
 
 /**
  * Hits (VARIETY.md section 4, round 3: "high risk, high reward"): flying into an obstacle (the
@@ -438,6 +439,137 @@ export const FLIGHT_MOM = { dive: 0.0045, climb: 0.003, skim: 0.03, decay: 0.012
  * back over `back` s; the steering goes soft (x`soft`) for `tumble` s; a second hit within `grace` s
  * counts as a scrape. You are always carried through.
  */
+/**
+ * RUSH (FEEL 4.2 A): one number, 0 to 1, that every speed effect in a flight reads (view width,
+ * camera distance, streaks, vignette, wind). stage is authored and the same for everyone, earned
+ * is momentum, surge is the moment of dropping toward the surface, kick a pop's punch.
+ */
+export const FLIGHT_RUSH = {
+  stage: { dive: 0.35, face: 0.4, pull: 0.45, thread: 0.65 },
+  earned: 0.36, debt: -0.12, surge: 0.1, surgeIn: 0.15, surgeOut: 0.4, up: 0.25, down: 0.6,
+};
+
+/** The authored part of rush at world s for a flight state fl (0 in the float, never falls). */
+export function rushStage(fl, s) {
+  const S = FLIGHT_RUSH.stage;
+  if (fl.threadS === undefined) {
+    const bull = flightSchedule(fl.lap).find((p) => p.kind === 'bull');
+    fl.threadS = fl.b0 + (bull ? bull.x : fl.F.sOut);
+  }
+  const lin = (a, b, v) => Math.min(1, Math.max(0, (v - a) / Math.max(1e-6, b - a)));
+  if (s < fl.apexS) return 0;
+  if (s < fl.joinS) return S.dive * smooth(lin(fl.apexS, fl.joinS - 0.3 * (fl.joinS - fl.apexS), s));
+  if (s < fl.pullS) return S.dive + (S.face - S.dive) * smooth(lin(fl.joinS, fl.joinS + 40, s));
+  if (s < fl.slipS) return S.face + (S.pull - S.face) * lin(fl.pullS, fl.slipS, s);
+  return S.pull + (S.thread - S.pull) * lin(fl.slipS, fl.threadS, s);
+}
+
+/** One tick of rush for a flight state (reads fl.mom, fl.offV, fl.rushKick; writes fl.rush). */
+export function stepRush(fl, s, dt) {
+  const R = FLIGHT_RUSH;
+  const stage = rushStage(fl, s);
+  const m = fl.mom || 0;
+  const earned = Math.max(R.debt, (R.earned * m) / FLIGHT_MOM.max);
+  // the surge: dropping toward the surface (in fast, out slow)
+  const st = fl.phase === 'wing' ? R.surge * Math.min(1, Math.max(0, -(fl.offV || 0) / (0.5 * FLIGHT_SIM.offsetVMax))) : 0;
+  const sg = fl.surge || 0;
+  fl.surge = sg + (st - sg) * Math.min(1, dt / (st > sg ? R.surgeIn : R.surgeOut));
+  if (fl.rushKickT > 0) fl.rushKickT = Math.max(0, fl.rushKickT - dt);
+  const kick = fl.rushKickT > 0 ? fl.rushKick || 0 : 0;
+  // (stage, earned and kick are low-passed; the surge has its own in and out, so a dive is felt at once)
+  const raw = stage + earned + kick;
+  const r0 = fl.rushBase === undefined ? raw : fl.rushBase;
+  fl.rushBase = r0 + (raw - r0) * Math.min(1, dt / (raw > r0 ? R.up : R.down));
+  fl.rush = Math.min(1, Math.max(0, fl.rushBase + fl.surge));
+  fl.rushStage = stage;
+  return fl.rush;
+}
+
+/**
+ * Ground bands (FEEL 4.2 B): lines across the lane (ice, drift shadows, ledges) 40 m apart at the
+ * top of the face, closing to 16 m by the thread, so the ground streams past faster and faster.
+ * groundBandPhase(lap, local) counts bands from the top of the face (0 before it, increasing).
+ */
+export const GROUND_BANDS = { far: 40, near: 16 };
+export function groundBandSpacing(lap, local) {
+  const F = flightFor(lap);
+  const bull = flightSchedule(lap).find((p) => p.kind === 'bull');
+  const x1 = bull ? bull.x : F.sOut;
+  const k = Math.min(1, Math.max(0, (local - F.sJoin) / Math.max(1, x1 - F.sJoin)));
+  return GROUND_BANDS.far + (GROUND_BANDS.near - GROUND_BANDS.far) * k;
+}
+const BAND_TAB = [];
+export function groundBandPhase(lap, local) {
+  const L = flightLapIx(lap) * 10 + Math.min(Math.max(lap | 0, 0), 2);
+  let T = BAND_TAB[L];
+  if (!T) {
+    const F = flightFor(lap);
+    const n = Math.ceil(F.biomeLen + 2);
+    T = new Float64Array(n + 1);
+    for (let i = 1; i <= n; i++) T[i] = T[i - 1] + (i - 1 >= F.sJoin ? 1 / groundBandSpacing(lap, i - 0.5) : 0);
+    BAND_TAB[L] = T;
+  }
+  const f = Math.min(Math.max(local, 0), T.length - 1.000001);
+  const i = Math.floor(f);
+  return T[i] + (T[i + 1] - T[i]) * (f - i);
+}
+
+/**
+ * The landing (FEEL 6.2): three zones over the runout, ROOKIE, PRO, LEGEND, like a boss jump.
+ * The landing meter (fl.landM: momentum's pays, the dive and the climb, scrapes and hits, but
+ * uncapped and with no decay) picks the zone as the rider crosses the bullseye's plane. The line
+ * over the Out reaches the ground `touch` metres in (the same height and slope at the Out's start).
+ */
+export const FLIGHT_LANDING = {
+  full: 0.84, // the landing meter at 100% of the gauge (tuned: tools/flight/feel/tiers.mjs)
+  bands: { PRO: 0.4, LEGEND: 0.8 }, // fractions of full
+  touch: { ROOKIE: 130, PRO: 175, LEGEND: 220 }, // m into the Out (ROOKIE: 1.2 s from the bullseye at the 125 m/s cap)
+  zone: 40, // m long, each zone centred on its touchdown
+  scrape: 0.05, hit: 0.1, shard: 0.012,
+  pay: { ROOKIE: 0, PRO: 2500, LEGEND: 5000 },
+  legendBoost: 0.25, legendBoostT: 3, // of cruise, fading over 3 s (the boss LEGEND boost)
+  landPace: 84,
+};
+export const FLIGHT_TIERS = ['ROOKIE', 'PRO', 'LEGEND'];
+/** The zone a landing meter value earns. */
+export function landingTier(landM) {
+  const f = (landM || 0) / FLIGHT_LANDING.full;
+  return f >= FLIGHT_LANDING.bands.LEGEND ? 'LEGEND' : f >= FLIGHT_LANDING.bands.PRO ? 'PRO' : 'ROOKIE';
+}
+
+const _tl = { h: 0, slope: 0 };
+function tierH(local, lap, T) {
+  const F = flightFor(lap);
+  flightLine(local, lap, _tl);
+  const x = local - F.sOut;
+  if (x <= 0) return _tl.h;
+  if (x >= T) return 0;
+  const D = FLIGHT_DESIGN.touchdown;
+  // the authored (LEGEND) descent, steepened to reach the ground T metres in: same height and
+  // slope at the Out's start, smooth all the way down
+  const kT = 1 - smooth(x / T), kD = 1 - smooth(x / D);
+  return kD > 1e-6 ? (_tl.h * kT) / kD : 0;
+}
+/**
+ * The flight line for a landing tier (null before the tier is latched: the authored line). Over
+ * the Out a ROOKIE or PRO line comes down sooner (FLIGHT_LANDING.touch); LEGEND is the authored line.
+ */
+export function tierLine(local, lap, tier, out) {
+  const F = flightFor(lap);
+  if (!tier || tier === 'LEGEND' || local <= F.sOut) return flightLine(local, lap, out);
+  const T = FLIGHT_LANDING.touch[tier];
+  const h = tierH(local, lap, T);
+  const e = 0.25;
+  out.slope = (tierH(local + e, lap, T) - tierH(local - e, lap, T)) / (2 * e);
+  out.h = h;
+  return out;
+}
+/** Local s where a tier's line meets the ground. */
+export function tierTouch(lap, tier) {
+  const F = flightFor(lap);
+  return F.sOut + FLIGHT_LANDING.touch[tier || 'LEGEND'];
+}
+
 export const FLIGHT_HIT = { low: 0.55, bite: 0.5, hold: 1.0, back: 2.5, tumble: 0.4, soft: 0.3, grace: 1.5, boost: 0.08 };
 
 /** Speed factor after a hit, `t` s ago (1 when none). */
@@ -483,7 +615,7 @@ export const FLIGHT_SIM = {
 export function stepOffset(state, pitch, dt, lineN, upMax = FLIGHT_DESIGN.upBand, vMax = FLIGHT_SIM.offsetVMax, entryLo = Infinity) {
   const D = FLIGHT_DESIGN;
   const S = FLIGHT_SIM;
-  const down = Math.min(S.diveFar, Math.max(0, lineN - D.lowN));
+  const down = Math.min(S.diveFar, Math.max(0, lineN - D.floorN));
   const target = pitch < 0 ? pitch * down : pitch * upMax;
   const w = S.springRate;
   // exact critically damped step (stable at any dt)
@@ -543,10 +675,12 @@ export const FLIGHT_STREAM = { r: 4, every: 0.5, mom: 0.035, pts: 120, boost: 0.
  * sideways, `dh` m up or down) is a draft: momentum per second. Passing it: OVERTAKE. */
 export const FLIGHT_RACE = { lead: 22, pace: 0.99, slot: -2, draft: [2, 14], du: 3, dh: 3.5, draftMom: 0.05, overtake: { pts: 400, boost: 0.04, mom: 0.02 }, first: { pts: 500, boost: 0.04 } };
 
-/** POP (VARIETY.md section 4, lap 2 on): a soft ring `r` m round, drifting sideways; fly
- * through it to pop it (it pays as a ring). Each balloon's drift is set so it sits at its place
- * when the authored line arrives. */
-export const FLIGHT_BALLOON = { r: 4 };
+/** POP (VARIETY.md section 4, lap 2 on; FEEL 5.2): a bunch of party balloons `r` m round,
+ * swaying `sway` m each way on the race clock (a `period` s sway, its own phase per bunch), so a
+ * bunch is in the same place for every rider and on every device; fly through it to pop it (it
+ * pays as a ring, plus a rush kick). Rivals ahead burst one or two balloons off it on your screen
+ * (cosmetic: rivalBalloonPasses). */
+export const FLIGHT_BALLOON = { r: 4, sway: 4, period: 4, kick: 0.15, kickT: 0.4, rivalAhead: 120, rivalMax: 3 };
 
 /** THREAD on lap 2: the bullseye hangs in a hole through a rock fin, 14 m wide and 8 m high (the
  * plan's 12 by 8, widened: a rider coming out of the last bend swings up to 5 m off the line).
@@ -566,10 +700,33 @@ export function windowFunnel(lap, x) {
   return f <= 0 ? 0 : f >= 1 ? 1 : f * f * (3 - 2 * f);
 }
 
-/** OVERHANG (lap 3): a rock shelf out of one wall over half the lane. Its lip stands `edge` m off
- * the canyon's centre, its underside `under` m over the surface (a full dive clears it by 1.5 m);
- * under it pays momentum each second; flying into its lip is a hit. */
-export const FLIGHT_OVERHANG = { edge: 3, under: 5, every: 1, mom: 0.03, pts: 150, boost: 0.02, wall: 22 };
+/** OVERHANG (lap 3): a rock shelf out of one wall over half the lane, its lip `edge` m off the
+ * canyon's centre. Its underside rides `over` m above the flight line (square to the surface),
+ * high enough that the chase camera, about 4 m over the rider, always passes beneath it: you see
+ * the canyon ahead under it, never the inside of the rock. Diving `low` m or more below the line
+ * under it pays momentum each second; climbing into its lip is a hit, into its underside a scrape.
+ * (It used to hang 5 m over the surface, right across the line and the camera: it blacked out the
+ * view and pinned riders on the line against its edge.) */
+export const FLIGHT_OVERHANG = { edge: 3, over: 7, thick: 9, low: -2.5, camClear: 1.2, every: 1, mom: 0.03, pts: 150, boost: 0.02, wall: 22 };
+
+/**
+ * The vertical height over the deck the camera must stay under at local x and `uRel` m off the
+ * canyon's centre: the overhang's underside less `camClear`, or Infinity away from it. It eases in
+ * (higher the further off the rock: 0.5 m per m before the lip's run, 4 m per m beside its edge),
+ * so a camera that drifts under the shelf is drawn down smoothly, never snapped.
+ */
+const OHS = [];
+export function overhangCeil(local, lap, uRel) {
+  const K = Math.max(0, Math.min(2, lap | 0));
+  if (OHS[K] === undefined) OHS[K] = flightSchedule(lap).find((p) => p.kind === 'overhang') || null;
+  const p = OHS[K];
+  if (!p || local < p.x - 40 || local > p.x + p.len + 4) return Infinity;
+  const O = FLIGHT_OVERHANG;
+  const side = p.side * uRel;
+  if (side < O.edge - 4) return Infinity;
+  const ease = Math.max(0, p.x - 16 - local) * 0.5 + Math.max(0, O.edge - 0.5 - side) * 4;
+  return flightLine(local, lap, { h: 0, slope: 0 }).h + (O.over - O.camClear) * flightSec(local, lap) + ease;
+}
 
 /** THREAD on lap 3: the cave. The canyon closes over the last `len` m before the bullseye: walls
  * `w` m off its centre at most, a roof `roof` m over the line (off); the mouth's rock is a hit. */
@@ -597,9 +754,38 @@ export function streamDu(p, x) {
   return (p.du || 0) + (p.bend || 0) * Math.sin(Math.PI * f);
 }
 
-/** A balloon's sideways place at flight time t (s since the lip). */
+/** A balloon bunch's sideways place at race-clock time t (s): a sway round its place, the same
+ * for everyone. */
 export function balloonU(p, t) {
-  return p.u + p.drift * (t - p.tA);
+  return p.u + FLIGHT_BALLOON.sway * Math.sin((2 * Math.PI * t) / FLIGHT_BALLOON.period + (p.ph || 0));
+}
+
+/**
+ * Rival passes through balloon bunches (FEEL 5.2 rule 2 and 3), worked out on each device from
+ * rival positions it already has: a rival within `rivalAhead` m ahead of the player that crossed a
+ * bunch's plane this frame inside its pop radius. Cosmetic only (one or two balloons burst on this
+ * screen); nothing in the sim reads it. `prev` maps rival id to last frame's s. At most `rivalMax`.
+ */
+export function rivalBalloonPasses(sched, b0, lap, rivals, prev, time, playerS, out = []) {
+  out.length = 0;
+  const B = FLIGHT_BALLOON;
+  const ln = { h: 0, slope: 0 };
+  for (const r of rivals) {
+    const s0 = prev.get(r.id);
+    prev.set(r.id, r.s);
+    if (s0 === undefined || out.length >= B.rivalMax) continue;
+    if (r.s <= playerS || r.s - playerS > B.rivalAhead || r.s - s0 > 40 || r.s <= s0) continue;
+    for (let i = 0; i < sched.length; i++) {
+      const p = sched[i];
+      if (p.kind !== 'balloon') continue;
+      const x = b0 + p.x;
+      if (!(s0 < x && r.s >= x)) continue;
+      const lh = flightLine(p.x, lap, ln).h + p.off * flightSec(p.x, lap);
+      if (Math.hypot((r.u || 0) - balloonU(p, time), (r.h || 0) - lh) <= B.r + 1) out.push({ i, id: r.id, r });
+      break;
+    }
+  }
+  return out;
 }
 
 /** The close-call chain (VARIETY.md section 4): kisses, fly-unders, arches and each second of skim
@@ -624,7 +810,7 @@ export const FLIGHT_LAPS = [
   // The first ring after the bridge sits low, so the climb out from under it is gentle.
   {
     diveU: [0, 0, 0], faceArch: (c) => (c === 2 ? 'F' : null), walls: [], bridges: [{ at: 0.68, under: FLIGHT_BRIDGE.under }],
-    beats: { stream: [0.3, 1.5, -4.6], spires: { ts: [2.75, 3.6, 4.5], sides: [1, 1, 1] }, race: 0.6, rings: [[0.5, 0, -2.5], [0.95, 0], [1.4, 1.5], [-0.4, 0]], slots: [0.5] },
+    beats: { stream: [0.3, 1.5, -4.6], spires: { ts: [2.2, 3.35, 4.5], sides: [1, -1, -1], offs: [2, 2, 2] }, race: 0.6, rings: [[0.5, 0, -2.5], [0.95, 0], [1.4, 1.5], [-0.4, 0]], slots: [0.5] },
   },
   // lap 2, by its beat sheet: POP x3, SKIM the left wall, WALL ARCH left then right, STREAM with
   // a bend, BRIDGE x2 (the second lower), KISS with RACE, THREAD the rock window, LAND. Three
@@ -633,9 +819,9 @@ export const FLIGHT_LAPS = [
   {
     diveU: [0, 0, 0], faceArch: () => null, walls: [], bridges: [{ at: 0.175, under: FLIGHT_BRIDGE.under }, { at: 0.3, under: 5.0 }],
     beats: {
-      balloons: [[-6, -2], [-9.5, 2], [-6.5, -2]], // (sideways place on arrival, drift m/s: the first two drift together, the third away; all off the centre line, so they stay optional, and on one side so each is in reach of the last)
+      balloons: [[-9, 5], [-10, 2], [-9, 0.5]], // (sideways place off the canyon's centre, sway phase: all clear of the centre line at any sway, so they stay optional, and on one side so each is in reach of the last)
       wallFace: { side: -1, skim: 3.6, arches: [-1, 1] },
-      stream: [0.3, 1.5, 6.6, -2], spires: { ts: [4.31, 5.61, 6.31], sides: [-1, -1, -1], offs: [9.2, 8.8, 9.5] }, race: 0.56,
+      stream: [0.3, 1.5, 6.6, -2], spires: { ts: [4.31, 5.75, 6.8], sides: [-1, 1, 1], offs: [2, 2, 2] }, race: 0.56,
       rings: [], slots: [0.5], thread: 'window',
     },
   },
@@ -645,7 +831,7 @@ export const FLIGHT_LAPS = [
   {
     diveU: [11, -6, 0], faceArch: () => null, walls: [], bridges: [{ at: 0.68, under: FLIGHT_BRIDGE.under }],
     beats: {
-      faceCycles: 3, faceSpires: { ts: [0.6, 1.3, 2.0], sides: [1, 1, 1], offs: [8.5, 8.5, 8.5] },
+      faceCycles: 3, faceSpires: { ts: [0.5, 1.7, 2.9], sides: [1, -1, 1], offs: [2, 2, 2] },
       overhang: { side: -1, t0: 0.6, len: 2.9 }, noGate: true,
       stream: [1.6, 1.6, -5], spires: { ts: [], sides: [] }, race: 0.6,
       rings: [[0.5, 0, -2.5], [0.9, 0], [1.3, 1.5], [1.7, 1.5], [-0.4, 0]], slots: [0.5],
@@ -653,6 +839,57 @@ export const FLIGHT_LAPS = [
     },
   },
 ];
+
+
+/**
+ * DRIFTS (ground skim): wind-packed snow ridges across half the lane on the face and the
+ * slipstream floor, `h` m tall (square to the surface) and `len` m long, on alternating sides.
+ * The deep skim (a full dive, FLIGHT_DESIGN.floorN off the surface) runs under their crests:
+ * flying into one is a ground SCRAPE (FLIGHT_MOM.scrape, about 0.3 s), so a low line reads the
+ * snow ahead and lifts over them. Kept clear of every gate, arch, bridge, spire and balloon, so
+ * the low line under those never meets one. Within `deep` m of the surface the skim fills the
+ * boost `deepMul` times as fast.
+ */
+export const FLIGHT_DRIFT = { h: [1.2, 1.6], len: 16, gap: [55, 85], clear: 0.5, keep: 30, ramp: 2.5, deep: 2.0, deepMul: 1.6 };
+const DRIFT_TAB = [];
+export function flightDrifts(lap) {
+  const K = flightLapIx(lap) * 10 + Math.min(Math.max(lap | 0, 0), 2);
+  if (DRIFT_TAB[K]) return DRIFT_TAB[K];
+  const F = flightFor(lap);
+  const D = FLIGHT_DRIFT;
+  const P = flightSchedule(lap).filter((p) => p.kind !== 'shard' && p.kind !== 'race' && p.kind !== 'land' && p.kind !== 'stream');
+  const busy = (x0, x1) => P.some((p) => (p.len ? p.x - D.keep < x1 && p.x + p.len + D.keep > x0 : Math.abs(p.x - (x0 + x1) / 2) < D.keep + D.len / 2));
+  const out = [];
+  let a = ((lap | 0) * 7919 + 17) >>> 0;
+  const rnd = () => ((a = (Math.imul(a, 1103515245) + 12345) >>> 0) / 4294967296);
+  let side = (lap | 0) % 2 ? -1 : 1;
+  const bull = flightSchedule(lap).find((p) => p.kind === 'bull');
+  const end = (bull ? bull.x : F.sOut) - 80;
+  for (let x = F.sJoin + 60; x + D.len < end; ) {
+    if (busy(x, x + D.len)) { x += 10; continue; }
+    out.push({ x, len: D.len, side, h: D.h[0] + (D.h[1] - D.h[0]) * rnd() });
+    side = -side;
+    x += D.len + D.gap[0] + (D.gap[1] - D.gap[0]) * rnd();
+  }
+  DRIFT_TAB[K] = out;
+  return out;
+}
+
+/** The drifts' height (square to the surface) at local x, `uRel` m off the canyon's centre. */
+export function flightDrift(local, lap, uRel) {
+  const T = flightDrifts(lap);
+  const D = FLIGHT_DRIFT;
+  let h = 0;
+  for (let i = 0; i < T.length; i++) {
+    const d = T[i];
+    if (local < d.x || local > d.x + d.len) continue;
+    const t = (local - d.x) / d.len;
+    const along = Math.sin(Math.PI * t) ** 1.5; // a rounded crest
+    const k = Math.min(1, Math.max(0, (d.side * uRel + 1) / D.ramp)); // (from 1 m past the centre out to the wall)
+    h = Math.max(h, d.h * along * k * k * (3 - 2 * k));
+  }
+  return h;
+}
 
 /**
  * The flight's pickups for a lap, from the hands-off design timing. Each entry:
@@ -683,11 +920,11 @@ export function flightSchedule(lap) {
   const B = V.beats;
   const tLip = at(F.lip).t;
   if (B && B.balloons) {
-    // POP: three balloons drifting across the dive (sideways place on arrival and drift)
+    // POP: three balloon bunches swaying across the dive (sideways place and sway phase)
     [1.6, 2.6, 3.6].forEach((d, k) => {
       const x = sAtT(tDep + d);
-      const [u, drift] = B.balloons[k];
-      out.push({ kind: 'balloon', x, u, rel: u, off: 0, r: FLIGHT_BALLOON.r, beat: 'dive', drift, tA: at(x).t - tLip });
+      const [u, ph] = B.balloons[k];
+      out.push({ kind: 'balloon', x, u, rel: u, off: 0, r: FLIGHT_BALLOON.r, beat: 'dive', ph, tA: at(x).t - tLip });
     });
   } else [1.6, 2.6, 3.6].forEach((d, k) => add('ring', sAtT(tDep + d), V.diveU[k], 0, 10, 'dive'));
   // Face skim: porpoise cycles of 1.5 s (5 shards on the low line, then a ring on the line)
@@ -756,7 +993,7 @@ export function flightSchedule(lap) {
     // pull-out; a shard trail on the low line under it (its first time), the centre left open
     const O = B.overhang;
     const xo = sAtT(tPull + O.t0), xo1 = sAtT(tPull + O.t0 + O.len);
-    out.push({ kind: 'overhang', x: xo, len: xo1 - xo, u: 0, off: 0, r: 0, beat: 'overhang', side: O.side, under: FLIGHT_OVERHANG.under });
+    out.push({ kind: 'overhang', x: xo, len: xo1 - xo, u: 0, off: 0, r: 0, beat: 'overhang', side: O.side, over: FLIGHT_OVERHANG.over });
     for (let d = -0.6; d < O.len - 0.6; d += 0.3) { // (it leads in low, so you are under before the lip)
       const x = sAtT(tPull + O.t0 + d);
       out.push({ kind: 'shard', x, u: 0, off: Math.max(-4.5, lowOff(x)), r: 0, beat: 'overhang', ohSide: O.side });
@@ -838,11 +1075,7 @@ export function flightSchedule(lap) {
     const tb = at(bw.x).t;
     for (const d of [-1.2, -0.9, -0.6, -0.3]) add('shard', sAtT(tb + d), 0, 0, 0, 'thread');
   }
-  // The landing gates: three lanes over the runout, one per ground vehicle. Fly through one to
-  // land on it (the next biome's own vehicle is the BEST LINE); none keeps your own gear.
-  for (const [u, veh] of [[-13, 'ski'], [0, 'board'], [13, 'bike']]) {
-    out.push({ kind: 'land', x: F.sOut + FLIGHT_LAND.gateAt, u, off: 0, r: (B && B.landR) || FLIGHT_LAND.gateR, beat: 'land', veh });
-  }
+  // (no landing lanes: the landing is three speed-graded zones over the whole runout, FEEL 6.2)
   // The slots: an arch on the canyon floor in each pinch (the narrowest, lowest point of the run).
   // Rings within 45 m of a slot arch make way for it.
   for (const f of (B && B.slots) || CANYON.slotAt) {
@@ -940,6 +1173,8 @@ export function flightSchedule(lap) {
       if (b && b.verb === v) b.x1 = Math.max(b.x1, p.x + (p.len || 0));
       else out.beats.push({ verb: v, x0: p.x, x1: p.x + (p.len || 0), t0: 0, t1: 0 });
     }
+    // the landing: the three zones over the runout (no pickups there now, FEEL 6.2)
+    out.beats.push({ verb: 'LAND', x0: F.sOut + FLIGHT_LANDING.touch.ROOKIE - FLIGHT_LANDING.zone / 2, x1: F.sOut + FLIGHT_LANDING.touch.ROOKIE, t0: 0, t1: 0 });
     for (const b of out.beats) { b.t0 = at(b.x0).t; b.t1 = at(b.x1).t; }
   }
   SCHED[K] = out;

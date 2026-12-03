@@ -1838,7 +1838,7 @@ export class RiderRig {
         const line = game.terrain.riftLine(game.s);
         const pathPitch = Math.atan(game.terrain.baseYSlope(game.s) + (line ? line.slope : 0));
         this._flPitch = this._flPitch === undefined ? pathPitch : damp1(this._flPitch, pathPitch, 6, dt);
-        wingPitchTarget = this._flPitch + (game.wingPitch || 0) * 0.2;
+        wingPitchTarget = this._flPitch + (game.wingPitch || 0) * 0.45; // (FEEL 4.2 D: a dive reads as a dive)
       } else {
         this._flPitch = undefined;
       }

@@ -1,7 +1,7 @@
 // Flight test pilots (plans/flight-paths PLAN 12): seeded, no Math.random.
 import { ApexGame } from '../../src/sim/game.js';
 import { TICK } from '../../src/sim/constants.js';
-import { flightCorridor, flightLine, flightSec, streamDu, balloonU, FLIGHT_DESIGN } from '../../src/sim/flight.js';
+import { flightCorridor, flightLine, flightSec, streamDu, balloonU, FLIGHT_DESIGN, FLIGHT_SPIRE, FLIGHT_DRIFT, flightDrift, tierLine } from '../../src/sim/flight.js';
 
 /** mulberry32: a small seeded generator. */
 export function rng(seed) {
@@ -59,6 +59,7 @@ export const PILOTS = {
 };
 
 const _cor = { uc: 0, w: 0 };
+const _ln = { h: 0, slope: 0 };
 const CLEAR_SPIRE = 1.2 + 1.8; // (the suit's half span and a margin)
 function ringPilot(skim, kiss = false) {
   const DELAY = kiss ? 3 : 9; // ticks (150 ms; the kiss pilot is a sharp one, 50 ms)
@@ -109,7 +110,7 @@ function ringPilot(skim, kiss = false) {
       } else if (p && p.kind === 'stream' && p.x - x < g.speed * 1.0) {
         tu = flightCorridor(x + g.speed * 0.35, fl.lap, _cor).uc + streamDu(p, x + g.speed * 0.35); // (its line, off the canyon's centre)
       } else if (p && p.kind === 'balloon' && p.x - x < g.speed * 1.6) {
-        tu = balloonU(p, fl.t + (p.x - x) / g.speed); // (where it will be when you get there)
+        tu = balloonU(p, g.time + (p.x - x) / g.speed); // (where it will be when you get there, on the race clock)
       } else if (p && p.wallK !== undefined && p.x - x < g.speed * 1.0) {
         tu = p.u - flightCorridor(p.x, fl.lap, _cor).uc + flightCorridor(x + g.speed * 0.15, fl.lap, _cor).uc; // (the trail's line off the wall, round the bend)
       } else if (p && p.hole && p.x - x < g.speed * 1.6) {
@@ -117,11 +118,17 @@ function ringPilot(skim, kiss = false) {
       } else if (p && p.x - x < g.speed * 1.0) tu = p.u;
       else tu = flightCorridor(x + g.speed * 0.35, fl.lap, _cor).uc;
       // (a pilot not out to kiss them steers round a spire on its line, as a person does)
+      let weave = false;
       if (!kiss && tu !== null) {
-        for (const q of fl.pk) {
-          if (q.kind !== 'spire' || q.x - x < 0 || q.x - x > g.speed * 1.0) continue;
-          const clear = q.r + CLEAR_SPIRE;
-          if (Math.abs(tu - q.u) < clear) tu = q.u + (Math.sign(tu - q.u) || -q.sd) * clear;
+        // (the nearest one ahead within 1.6 s; they stagger either side of the centre, so a
+        // person weaves: passes each on the centre's side, away from it, with room to spare)
+        const q = fl.pk.find((q) => q.kind === 'spire' && q.x - x > -2 && q.x - x < g.speed * 1.6);
+        if (q) {
+          // (aimed at where it stands: beside it when you get there)
+          // (its place off the canyon's centre, carried round the bend from 0.6 s ahead)
+          const uq = q.u - flightCorridor(q.x, fl.lap, _cor).uc + flightCorridor(Math.min(q.x, x + g.speed * 0.6), fl.lap, _cor).uc;
+          tu = uq - q.sd * (q.r + 1.2 + FLIGHT_SPIRE.kiss + 0.6); // (wide of it: no kiss, nothing risked)
+          weave = true;
         }
       }
       // (a pilot not going under the overhang keeps to its open half)
@@ -137,9 +144,20 @@ function ringPilot(skim, kiss = false) {
       if (p || tu !== null) {
         // (the kiss pilot is sharp and damped: it eases off as it closes on its line)
         const vu = prevU === null ? 0 : (g.u - prevU) * 60;
-        want.steer = Math.max(-1, Math.min(1, kiss ? (tu - g.u) * 0.5 - vu * 0.06 : (tu - g.u) * 0.35 - vu * 0.025));
+        // (weaving, a person leads the swing: aims from where they will be once the input bites)
+        want.steer = Math.max(-1, Math.min(1, kiss ? (tu - g.u) * 0.5 - vu * 0.06 : weave ? (tu - g.u - vu * 0.15) / (0.3 * 29) : (tu - g.u) * 0.35 - vu * 0.025));
         // (a bridge is flown under: dive for it, as for an arch)
         if (p) want.pitch = skim && p.kind === 'shard' && !p.wallK && !p.across && p.beat !== 'thread' ? -1 : Math.max(-1, Math.min(1, ((p.kind === 'bridge' ? p.off - 6 : p.kind === 'spire' ? 0 : p.off) - fl.off) * 0.35));
+        // (a low line reads the snow ahead: over a drift it eases up to clear its crest)
+        if (want.pitch < 0) {
+          const lineN = flightLine(x, fl.lap, _ln).h / flightSec(x, fl.lap);
+          let dr = 0;
+          for (const a of [0.15, 0.3, 0.45, 0.6]) dr = Math.max(dr, flightDrift(x + g.speed * a, fl.lap, g.u + g.vu * a - flightCorridor(x + g.speed * a, fl.lap, _cor).uc));
+          if (dr > 0) {
+            const want0 = dr + FLIGHT_DRIFT.clear + 0.8 - lineN; // (the offset that clears it)
+            if (fl.off + (want.pitch * 0) < want0 + 2) want.pitch = Math.max(want.pitch, Math.max(-1, Math.min(1, (want0 - fl.off) * 0.6)));
+          }
+        }
       }
     }
     prevU = g.u;
@@ -203,7 +221,8 @@ export function flyFlight({
     if (lipSpeed === null && g.s >= lip) lipSpeed = g.speed;
     if (g.s >= lip && g.s <= rift.s1) {
       const local = g.s - rift.biomeS0;
-      const line = flightLine(local, rift.flight.lap, lineOut);
+      // (the line the rider flies: over the Out, their landing zone's, FEEL 6.2)
+      const line = tierLine(local, rift.flight.lap, g.fl ? g.fl.tier : null, lineOut);
       const sec = flightSec(local, rift.flight.lap);
       ticks.push({
         f, s: g.s, ds: g.s - s0, y: g.terrain.baseY(g.s) + g.h, h: g.h, lineH: line.h, sec,
