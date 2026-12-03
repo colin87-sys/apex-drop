@@ -488,3 +488,24 @@ A plain pop near a lip keeps the plain pop sound, 3 m/s and no speed gain.
 - **Music in layers** (`audio/sfx.js`, `FEEL.MUSIC_*`): synthesised at 124 beats a minute. A low pad while riding;
   drums once the LINE multiplier is linked (x1.25), bass from x1.5, an arpeggio from x2.25 or whenever Flow is on.
   Layers drop again as the LINE multiplier decays. Off on the title and in the pause menu.
+
+## Budget pass: the Three Sisters
+
+Before: `perf.mjs --ride` (main line, 4x CPU) gave the Three Sisters 257,000 triangles with 111,000 of snow (after
+the fun pass: 204k drawn but 114k of snow at pz 430). `tools/tri-breakdown.mjs` at the Sisters showed the cause of
+the totals: the Scrap Garden's props (`props:A`, `B`, `C`, `tows`: 57,000 triangles) and the whole mountain's pop
+and rail zones (one mesh each, 15,000) were drawn from the summit, 1.3 km away in the fog.
+
+| What | Was | Now | Why |
+| --- | --- | --- | --- |
+| Garden props, tows and graffiti | always drawn | hidden past `LIGHT.PROPS_FAR` (320 m) like the mountain zones | 57k triangles at the Sisters |
+| Pop zones, rail zones | one mesh each for the whole mountain | chunks of 12 features down the hill, each hidden past 320 m (and culled out of view) | 15k triangles; each chunk has its own glow array, so features past the 8th (pop) and 16th (rail) glow now too (they never did) |
+| Level-1 snow split near features (`SNOW_LOD.L1_SPLIT`) | 6 m | 2 m | 17% fewer level-1 triangles; level 1 is 110 to 400 m away |
+| A levelled pad's inside (`SNOW_LOD.PAD_INSIDE`) | kept at 1 m as "near a feature" | merges to 2 m and 4 m 2.5 m inside its edges (height test unchanged) | the Haul Road pad |
+
+The side-line kickers at px +-115 add no more snow than other tiles (3.3k to 5.3k a 64 m tile, like the rest); the
+worst snow frame is at pz 430 looking over BFS3's landing and the Haul Road. Trimming the chalets, flags and the
+crane was not needed. Props outside the near shadow band are already culled by the shadow camera's frustum.
+
+After (`perf.mjs --ride --until 560`): Windlip 149k (snow 86k), Three Sisters 205k (snow 107k), Crossroads 183k
+(86k), Blocktown 195k (99k). The full-ride numbers are in the final report of this pass.

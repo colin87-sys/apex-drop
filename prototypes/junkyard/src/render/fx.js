@@ -2,6 +2,7 @@
 // the rails, that glow and pulse as the rider approaches. (Spray, sparks, ribbons and streaks arrive in step 10.)
 import * as THREE from 'three';
 import { POP_ZONES } from '../park/zones.js';
+import { LIGHT } from '../config.js';
 import { groundAt } from '../park/terrain.js';
 import { RAILS_Q, railAt } from '../sim/railQuery.js';
 
@@ -30,10 +31,10 @@ function chevronTexture() {
   return t;
 }
 
-export function buildPopZones() {
+function buildPopZoneChunk(ZONES_IN) {
   const pos = [], uv = [], zone = [], idx = [];
   const NX = 8, NZ = 10;
-  POP_ZONES.forEach((p, k) => {
+  ZONES_IN.forEach((p, k) => {
     const base = pos.length / 3;
     const W = p.px1 - p.px0, L = p.pz1 - p.pz0;
     for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
@@ -55,7 +56,7 @@ export function buildPopZones() {
   geo.setAttribute('zone', new THREE.Float32BufferAttribute(zone, 1));
   geo.setIndex(idx);
   geo.computeBoundingSphere();
-  const glow = new Float32Array(8);
+  const glow = new Float32Array(CHUNK);
   const mat = new THREE.ShaderMaterial({
     name: 'PopZones',
     transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
@@ -65,13 +66,13 @@ export function buildPopZones() {
       attribute float zone;
       varying vec2 vUv;
       varying float vGlow;
-      uniform float uGlow[8];
+      uniform float uGlow[${CHUNK}];
       #include <fog_pars_vertex>
       void main() {
         vUv = uv;
         int z = int(zone + 0.5);
         float gl = 0.0;
-        for (int i = 0; i < 8; i++) if (i == z) gl = uGlow[i];
+        for (int i = 0; i < ${CHUNK}; i++) if (i == z) gl = uGlow[i];
         vGlow = gl;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
@@ -102,7 +103,7 @@ export function buildPopZones() {
     /** Glow each zone by how close the rider is to it, coming toward it. */
     update(r, dt) {
       mat.uniforms.uTime.value += dt;
-      POP_ZONES.forEach((p, k) => {
+      ZONES_IN.forEach((p, k) => {
         const cx = (p.px0 + p.px1) / 2;
         const ahead = p.pz0 - r.z; // metres before the zone starts
         const inside = r.x >= p.px0 - 1 && r.x <= p.px1 + 1 && r.z >= p.pz0 - 0.5 && r.z <= p.pz1;
@@ -121,10 +122,10 @@ export function buildPopZones() {
 // rider comes toward the rail and pulsing while it is in the zone. ----
 const RAIL_ZONE_LEN = 3.5;
 
-export function buildRailZones() {
+function buildRailZoneChunk(RAILS_IN) {
   const pos = [], uv = [], zone = [], idx = [];
   const a = {};
-  RAILS_Q.forEach((q, k) => {
+  RAILS_IN.forEach((q, k) => {
     const wide = q.shape === 'pipe' || q.shape === 'boom' || q.shape === 'ledge';
     const half = q.shape === 'pipe' ? 0.26 : q.shape === 'boom' ? 0.2 : q.shape === 'ledge' ? 0.16 : Math.max(0.05, (q.rail.d || 0.06) / 2 + 0.012);
     const s0 = Math.max(0, q.length - RAIL_ZONE_LEN), N = 14, R = wide ? 1 : 8;
@@ -157,7 +158,7 @@ export function buildRailZones() {
   geo.setAttribute('zone', new THREE.Float32BufferAttribute(zone, 1));
   geo.setIndex(idx);
   geo.computeBoundingSphere();
-  const glow = new Float32Array(16);
+  const glow = new Float32Array(CHUNK);
   const mat = new THREE.ShaderMaterial({
     name: 'RailZones',
     transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
@@ -167,13 +168,13 @@ export function buildRailZones() {
       attribute float zone;
       varying vec2 vUv;
       varying float vGlow;
-      uniform float uGlow[16];
+      uniform float uGlow[${CHUNK}];
       #include <fog_pars_vertex>
       void main() {
         vUv = uv;
         int z = int(zone + 0.5);
         float gl = 0.0;
-        for (int i = 0; i < 16; i++) if (i == z) gl = uGlow[i];
+        for (int i = 0; i < ${CHUNK}; i++) if (i == z) gl = uGlow[i];
         vGlow = gl;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
@@ -205,7 +206,7 @@ export function buildRailZones() {
     /** Brighten a rail's zone as the rider comes toward it and while grinding it; pulse in the zone. */
     update(r, dt) {
       mat.uniforms.uTime.value += dt;
-      RAILS_Q.forEach((q, k) => {
+      RAILS_IN.forEach((q, k) => {
         let g = 0;
         if (r.mode === 'GRIND' && r.grind && r.grind.q === q) g = r.railZone ? 1 : 0.75;
         else {
@@ -218,3 +219,33 @@ export function buildRailZones() {
     },
   };
 }
+
+// Park v2 budget pass: the pop and rail zones are cut into chunks of at most CHUNK features, in order down the
+// hill, so a chunk out of view is culled and one further than LIGHT.PROPS_FAR from the camera is not drawn (one
+// mesh for the whole mountain was drawn from the summit to the finish, 15,000 triangles). Each chunk's glow
+// array is its own, so every feature glows (one array of 8 or 16 left the later ones dark).
+const CHUNK = 12;
+function chunked(list, keyZ, build, name) {
+  const sorted = [...list].sort((a, b) => keyZ(a) - keyZ(b));
+  const group = new THREE.Group();
+  group.name = name;
+  const parts = [];
+  for (let i = 0; i < sorted.length; i += CHUNK) {
+    const c = build(sorted.slice(i, i + CHUNK));
+    c.mesh.name = `${name}:${i / CHUNK}`;
+    c.mesh.geometry.computeBoundingBox();
+    group.add(c.mesh);
+    parts.push(c);
+  }
+  return {
+    mesh: group,
+    update(r, dt, camera = null) {
+      for (const c of parts) {
+        if (camera) c.mesh.visible = c.mesh.geometry.boundingBox.distanceToPoint(camera.position) < LIGHT.PROPS_FAR;
+        if (c.mesh.visible) c.update(r, dt);
+      }
+    },
+  };
+}
+export const buildPopZones = () => chunked(POP_ZONES, (p) => p.pz0, buildPopZoneChunk, 'popZones');
+export const buildRailZones = () => chunked(RAILS_Q, (q) => q.z0, buildRailZoneChunk, 'railZones');

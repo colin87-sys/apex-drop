@@ -81,7 +81,9 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     const props = new THREE.Mesh(geo, junkMat);
     props.name = `props:${key}`;
     props.layers.enable(CAST_LAYER);
-    if (key.startsWith('main:')) props.userData.far = true; // the mountain's zones: hidden past LIGHT.PROPS_FAR
+    // every region is hidden past LIGHT.PROPS_FAR (the mountain's zones since step 6; the Scrap Garden's terraces and
+    // tows since the budget pass: from the Three Sisters they were 57,000 triangles drawn 1.3 km away in the fog)
+    props.userData.far = true;
     scene.add(props);
     if (ink) {
       const hull = new THREE.Mesh(ink, inkMat);
@@ -101,6 +103,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   const decalGeo = buildDecalGeometry(decals, fences, [toAtlas(jam, 'JAM')]);
   const decalMesh = new THREE.Mesh(decalGeo, createJunkMaterial({ map: atlas, name: 'Graffiti', side: THREE.DoubleSide }));
   decalMesh.name = 'graffiti';
+  decalMesh.userData.far = true;
   decalMesh.renderOrder = 2;
   scene.add(decalMesh);
 

@@ -14,14 +14,15 @@
 //
 // Attributes: position (world), normal, groom (corduroy and the shape stripes), ao, surface (1 powder).
 import { snowAt, featureDistance, groomAt, limitsAt, surfaceAt } from '../park/terrain.js';
-import { PARK } from '../park/layout.js';
+import { PARK, TERRAFORM } from '../park/layout.js';
+import { SNOW_LOD } from '../config.js';
 import { FOOTPRINTS, distanceTo } from '../park/footprints.js';
 
 export const YIELD_SAMPLES = 400;
 export const SKIRT_DROP = 1.5; // level 0 (level 1: 3 m, level 2: 6 m, from LEVELS)
 export const LEVELS = [
   { size: 64, step: 1 }, // level 0
-  { size: 128, step: 4, split: 6, skirt: 3 }, // level 1: split to 2 m within 6 m of a feature
+  { size: 128, step: 4, split: SNOW_LOD.L1_SPLIT, skirt: 3 }, // level 1: split to 2 m near a feature (budget pass: 2 m, was 6)
   { size: 256, step: 16, skirt: 6 }, // level 2
 ];
 // level-2 blocks off the rideable mountain (the flanks, the valley): a coarser grid and a deeper skirt (step 5
@@ -30,6 +31,11 @@ export const FAR_BLOCK = { step: 32, skirt: 10 };
 const SPLIT_ERROR = 0.05; // a level-0 cell near a feature is split when its half-metre points leave it by this (was 2 cm: V2-CHANGES step 4)
 const SPLIT_REACH = 4.7; // level 0: only cells within this of a feature are tested
 const LOD_ERROR = 0.048; // a 2 m block may differ from the snow by this at its edge midpoints and centre (4 cm drew 110,600 snow triangles on the Three Sisters; the tiles test allows 5)
+// budget pass: the flat inside of a levelled pad (the Haul Road, the courts) is not "near a feature" for the 2 m
+// and 4 m merges (its own height test still applies); its rims and edges keep the 1 m cells
+const PAD_INSIDE = SNOW_LOD.PAD_INSIDE;
+const PADS = TERRAFORM.filter((t) => t.kind === 'pad').map((t) => [t.px0 + PAD_INSIDE, t.px1 - PAD_INSIDE, t.pz0 + PAD_INSIDE, t.pz1 - PAD_INSIDE]);
+const inPad = (x, z, r) => PADS.some(([a, b, c, d]) => x - r >= a && x + r <= b && z - r >= c && z + r <= d);
 const LOD_FEATURE = 3; // 2 m blocks this close to a feature stay at 1 m (4 m blocks: 2 m further)
 const LOD_ERROR4 = 0.048;
 const LOD1_ERROR = 0.12; // m: level 1 (150 to 520 m away) merges 4 m cells to 8 m where the snow stays this close
@@ -346,7 +352,7 @@ export function* buildTile(x0, z0) {
       for (let jj = j - 1; jj <= j + 2 && ok; jj++) for (let ii = i - 1; ii <= i + 2; ii++) if (isSplit(ii, jj)) { ok = false; break; }
       if (!ok) continue;
       const xm = x0 + i + 1, zm = z0 + j + 1;
-      if (featureDistance(xm, zm) < LOD_FEATURE) continue;
+      if (featureDistance(xm, zm) < LOD_FEATURE && !inPad(xm, zm, 1)) continue;
       const a = hAt(i, j), b = hAt(i + 2, j), c = hAt(i + 2, j + 2), d = hAt(i, j + 2);
       const err = Math.max(
         Math.abs(hAt(i + 1, j + 1) - (a + c) / 2), Math.abs(hAt(i + 1, j) - (a + b) / 2), Math.abs(hAt(i + 1, j + 2) - (c + d) / 2),
@@ -365,7 +371,7 @@ export function* buildTile(x0, z0) {
     const bi = ci * 2, bj = cj * 2;
     if (!(isCoarse(bi, bj) && isCoarse(bi + 1, bj) && isCoarse(bi, bj + 1) && isCoarse(bi + 1, bj + 1))) continue;
     const i = bi * 2, j = bj * 2;
-    if (featureDistance(x0 + i + 2, z0 + j + 2) < LOD_FEATURE + 2) continue;
+    if (featureDistance(x0 + i + 2, z0 + j + 2) < LOD_FEATURE + 2 && !inPad(x0 + i + 2, z0 + j + 2, 2)) continue;
     const a = hAt(i, j), b = hAt(i + 4, j), c = hAt(i + 4, j + 4), d = hAt(i, j + 4);
     let err = 0;
     for (let v = 0; v <= 4 && err <= LOD_ERROR4; v++) for (let u = 0; u <= 4; u++) {

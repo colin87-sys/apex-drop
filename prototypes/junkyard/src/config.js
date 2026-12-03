@@ -447,4 +447,9 @@ export const QUALITY = {
   SLOW_FOR_S: 2,
 };
 
+// Snow level of detail (budget pass): a levelled pad's inside, this far in from its edges, may merge to 2 m and
+// 4 m blocks like open snow (it was kept at 1 m as "near a feature": 2,000 triangles per 64 m tile on the Haul Road)
+// L1_SPLIT: level-1 cells (110 to 400 m away) within this of a feature split to 2 m (was 6: 17% more level-1 triangles)
+export const SNOW_LOD = { PAD_INSIDE: 2.5, L1_SPLIT: 2 };
+
 export const BUDGET = { DRAW_CALLS: 120, TRIANGLES: 250000, DOWNLOAD_MB: 8 };
