@@ -146,6 +146,10 @@ export const TRICK = {
   GRAB_BLEND: 0.12,
   TWEAK_AFTER: 0.5,
   SECOND_TRICK_MIN: 0.3,
+  SHIFTY_TIME: 0.3, // a quick twist and back (not in the plan)
+  HOLD_SPIN_RATE: 760 * DEG, // holding after a spin flick turns at this pace so more half turns fit (not in the plan)
+  HOLD_FLIP_TIME: 0.55, // and a held flip takes this long, so a second fits off K6 and the quarters
+  AUTO_LEVEL: 0.15, // release any grab this long before the landing
 };
 
 // ---- Scoring ----

@@ -8,13 +8,16 @@
 //   r.events                      // [{ type: 'takeoff' | 'land' | 'pop' | 'respawn' | 'lap' | 'wall' | 'hop' |
 //                                 //    'grind' | 'grind-style' | 'grind-end' | 'gap' | 'bonk' | 'roof' | 'tow', ... }]
 //
-// Input: { steer (-1..1), pop (one step), press (held drag-down), flipPress (one step: flick down on a rail) }.
+// Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
+// flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
+// tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
 import { RIDE, AIR, GRIND, SCORE, KMH } from '../config.js';
 import { KICKERS, RAMPS, RAILS, PARK, QUARTERS, GAPS, kickerSpan } from '../park/layout.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, HOOP_ZONE } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
+import { createTricks } from './tricks.js';
 import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, TOWS_Q, towAt } from './railQuery.js';
 
 const QUARTER_BY_ID = Object.fromEntries(QUARTERS.map((q) => [q.id, q]));
@@ -83,8 +86,12 @@ export function createRider({ spawn = SPAWN } = {}) {
   };
 
   const emit = (e) => { r.events.push({ t: r.time, ...e }); };
+  const tricks = createTricks(r, emit);
+  r.tricks = tricks;
+  r.pressT = 0;
 
   function respawn(reason, to = null) {
+    if (r.mode === MODE.AIR) tricks.land();
     let p = to;
     if (!p) {
       // the nearest respawn point behind the rider
@@ -228,8 +235,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.air = air || { exclude: null, off: false, target: null };
     r.bonked.clear();
     r.hoop = r.takeoffFrom === HOOP_ZONE.from;
+    tricks.takeoff();
+    r.railEta = -1;
     r.predictIn = 0;
     r.landing = predict();
+    r.landingAt = r.time;
     r.stats.takeoffs++;
     emit({ type: 'takeoff', kind, from: r.takeoffFrom, vy, speed: r.speed, x: r.x, z: r.z, air: r.landing.time, lands: r.landing.surface });
   }
@@ -245,10 +255,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       const want = Math.atan2(toward * Math.sin(AIR.QP_LAND_TURN), Math.cos(r.heading) >= 0 ? Math.cos(AIR.QP_LAND_TURN) : -Math.cos(AIR.QP_LAND_TURN));
       if (Math.sign(Math.sin(r.heading)) !== toward || Math.abs(Math.sin(r.heading)) < Math.sin(AIR.QP_LAND_TURN)) r.heading = want;
     }
-    // how unfinished the rotation was (tricks arrive in step 7; without one it is 0)
-    const e = clamp(r.unfinished || 0, 0, 1);
+    const res = finishAir();
+    const { e, grade } = res;
     let speed = hs * (1 - AIR.SLOPPY_COST * e);
-    const grade = e < AIR.PERFECT_E && r.trickEndedEarly >= AIR.PERFECT_EARLY ? 'PERFECT' : e < AIR.CLEAN_E ? 'CLEAN' : 'SKETCHY';
     if (grade === 'PERFECT') speed *= AIR.PERFECT_SPEED;
     r.speed = clamp(speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     r.mode = MODE.RIDE;
@@ -258,7 +267,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const sl = slopeAlong(r.x, r.z, r.heading, 0.25);
     r.vy = Math.abs(sl) < 0.7 ? -Math.tan(sl) * r.speed : 0; // a box edge under the board is not a slope
     r.stats.landings++;
-    emit({ type: 'land', grade, airTime: r.airTime, from: r.takeoffFrom, surface, x: r.x, z: r.z, speed: r.speed, e, drop: r.takeoffY - g });
+    emit({ type: 'land', grade, airTime: r.airTime, from: r.takeoffFrom, surface, x: r.x, z: r.z, speed: r.speed, e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch });
     if (surface !== 'snow' && BOX_BY_ID[surface] && BOX_BY_ID[surface].roofRide) emit({ type: 'roof', solid: surface });
     // gaps over a box: CONTAINER HOP (K1 over D1) and BUS GAP (K4 over D3), landing past the box's far side
     for (const gp of GAPS) {
@@ -266,6 +275,22 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (r.z > BOX_BY_ID[gp.over].pz1) { r.stats.gaps++; emit({ type: 'gap', id: gp.id, label: gp.label, points: gp.points }); }
     }
     r.airTime = 0; r.landing = null; r.wall = null; r.hoop = false; r.gapFrom = null;
+  }
+
+  /** The end of an air (onto snow, a box or a rail): the landing snap, the grade and this air's tricks. */
+  function finishAir() {
+    const res = tricks.land();
+    if (res.switched) r.switch = !r.switch;
+    const grade = res.e < AIR.PERFECT_E && res.endedEarly >= AIR.PERFECT_EARLY ? 'PERFECT' : res.e < AIR.CLEAN_E ? 'CLEAN' : 'SKETCHY';
+    return { ...res, grade };
+  }
+
+  /** Predicted air time left now. */
+  function airLeft() {
+    if (!r.landing) return 0;
+    let left = r.landing.time - (r.time - r.landingAt);
+    if (r.railEta > r.time) left = Math.min(left, r.railEta - r.time);
+    return Math.max(0, left);
   }
 
   // ---- GRIND: rails, ledges and pipes ----
@@ -281,10 +306,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.heading = Math.atan2(a.tx * dir, a.tz * dir);
     r.vy = 0; r.wall = null;
     r.stats.grinds++;
-    // a landing from real air grades like any other landing (tricks arrive in step 7)
+    // a landing from the air grades like any other landing; a sloppy one costs speed (never under the rail minimum)
     if (fromAir) {
+      const res = finishAir();
+      let sp = r.speed * (1 - AIR.SLOPPY_COST * res.e);
+      if (res.grade === 'PERFECT') sp *= AIR.PERFECT_SPEED;
+      r.speed = clamp(sp, GRIND.SPEED_MIN, GRIND.SPEED_MAX);
       r.stats.landings++;
-      emit({ type: 'land', grade: 'CLEAN', airTime: air, from: r.takeoffFrom, surface: q.id, x: r.x, z: r.z, speed: r.speed, e: 0, rail: true });
+      emit({ type: 'land', grade: res.grade, airTime: air, from: r.takeoffFrom, surface: q.id, x: r.x, z: r.z, speed: r.speed, e: res.e, rail: true, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch });
     }
     emit({ type: 'grind', rail: q.id, shape: q.shape, material: q.material, how, dir, speed: r.speed });
     const gp = r.gapFrom && GAP_BY_RAIL[r.gapFrom];
@@ -298,7 +327,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   /** Leave the rail: 'perfect' and 'pop' (a tap or flick) look for the next rail, 'end' hops off to the snow. */
-  function leaveRail(kind) {
+  function leaveRail(kind, flick = null) {
     const g = r.grind, q = g.q;
     const a = railAt(q, g.s, _ra);
     const tx = a.tx * g.dir, ty = a.ty * g.dir, tz = a.tz * g.dir;
@@ -332,6 +361,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     takeoff(Math.max(up * 0.6, up + railVy), kind === 'end' ? 'rail-end' : kind === 'perfect' ? 'perfect-pop' : 'pop',
       { from: q.id, air: { exclude: q.id, off: kind === 'end', target } });
     r.gapFrom = kind !== 'end' ? q.id : null;
+    // popping off with a sideways or diagonal flick spins (or corks) off the rail
+    if (flick) { r.landing = predict(); r.landingAt = r.time; tricks.flick(flick, airLeft()); }
   }
 
   function stepRail(dt, input) {
@@ -353,7 +384,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const left = g.dir > 0 ? q.length - g.s : g.s;
     g.zone = left / r.speed < GRIND.POP_ZONE_TIME;
     r.railZone = g.zone;
-    if (input.pop) { leaveRail(g.zone ? 'perfect' : 'pop'); return; }
+    if (input.pop || input.flick) { leaveRail(g.zone ? 'perfect' : 'pop', input.flick || null); return; }
     const ds = r.speed * dt;
     if (ds >= left) { g.s = g.dir > 0 ? q.length : 0; leaveRail('end'); return; }
     g.s += g.dir * ds;
@@ -474,6 +505,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.steer += clamp(target - r.steer, -RIDE.STEER_FOLLOW * dt, RIDE.STEER_FOLLOW * dt);
     r.wallCooldown = Math.max(0, r.wallCooldown - dt);
 
+    if (input.slash) emit({ type: 'slash' });
+    // press on snow: a tail butter that scores while held
+    if (input.press) r.pressT += dt;
+    else if (r.pressT > 0) { if (r.pressT > 0.25) emit({ type: 'butter', time: r.pressT }); r.pressT = 0; }
+    tricks.ground(dt, AIR.LAND_SNAP);
     if (input.pop) {
       const zone = popZoneAt(r.x, r.z);
       const perfect = !!zone;
@@ -568,6 +604,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (sideOnly) { const l = ex * uz - ez * ux; ex = l * uz; ez = -l * ux; }
       const d = Math.hypot(ex, ez);
       if (!sideOnly || d <= AIR.RAIL_MAGNET_RANGE) {
+        r.railEta = r.time + T; // the trick director sizes to the rail the magnet is pulling onto
         const T2 = Math.max(0.08, T);
         const a = Math.min(AIR.RAIL_MAGNET, (2 * d) / (T2 * T2));
         if (d > 1e-4) { ax += (ex / d) * a; az += (ez / d) * a; }
@@ -589,6 +626,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       }
     }
     r.vx += ax * dt; r.vz += az * dt;
+    // a pull never slows the rider under the speed floor
+    const h2 = Math.hypot(r.vx, r.vz);
+    if (h2 < RIDE.SPEED_MIN) { const k = RIDE.SPEED_MIN / Math.max(1e-6, h2); r.vx *= k; r.vz *= k; }
     // the hoop: pull toward the centre of H1 where the rider crosses its plane
     if (r.hoop && r.vz > 0.5 && r.z < HOOP_ZONE.z) {
       const T = (HOOP_ZONE.z - r.z) / r.vz;
@@ -624,8 +664,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     const target = clamp(input.steer || 0, -1, 1);
     r.steer += clamp(target - r.steer, -RIDE.STEER_FOLLOW * dt, RIDE.STEER_FOLLOW * dt);
     r.lean = RIDE.LEAN_MAX * r.steer * 0.5;
-    if (input.pop) emit({ type: 'air-tap' }); // tricks arrive in step 7
+    // tricks: re-predict on a gesture so the sizing uses the freshest air time
+    if (input.flick || input.pop || input.tap) { r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY; }
     airMagnet(dt);
+    if (input.flick) tricks.flick(input.flick, airLeft());
+    else if (input.pop || input.tap) tricks.tap(airLeft());
+    tricks.step(dt, { hold: !!input.hold, grab: input.grab || null, left: airLeft() });
     // sideways drift only
     const hs = Math.hypot(r.vx, r.vz) || 1;
     const rx = r.vz / hs, rz = -r.vx / hs;
@@ -665,7 +709,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const lk = railLock(r.x, r.y, r.z, r.vx, r.vy, r.vz, { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null });
     if (lk) { startGrind(lk.q, lk.s, lk.dir, r.air.target === lk.q.id ? 'aimed' : 'air'); return; }
     r.predictIn -= dt;
-    if (r.predictIn <= 0) { r.landing = predict(); r.predictIn = AIR.PREDICT_EVERY; }
+    if (r.predictIn <= 0) { r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY; }
     const g = groundAt(r.x, r.z);
     if (r.y <= g) land(g);
   }

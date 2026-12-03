@@ -5,7 +5,7 @@
 //
 // Query parameters: &t=<seconds> fast-forwards the simulation before the first frame (screenshots),
 // &line=centre|left|right picks the autopilot's first line (the title ride then takes each in turn), &pops=0 stops it
-// popping the rail gaps, &freeze=1 holds the simulation (the camera still settles),
+// popping the rail gaps and &tricks=0 stops its showcase tricks, &freeze=1 holds the simulation (the camera still settles),
 // &play=1 starts with the player in control.
 import { SIM } from './config.js';
 import { createFixedStep } from './sim/loop.js';
@@ -18,17 +18,18 @@ import { createTowHandle } from './render/towHandle.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
 import { createHud } from './ui/hud.js';
+import { createScore, SPOTS } from './sim/score.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPSLIDE', nosepress: 'NOSE PRESS', tailpress: 'TAIL PRESS' };
-const railName = (e) => (e.shape === 'pipe' ? 'PIPE 50-50' : e.shape === 'ledge' || e.shape === 'angle' ? 'LEDGE 50-50' : '50-50');
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
 export function createGame({ scene, camera, canvas, params }) {
   const rider = createRider();
   const LINE_ORDER = ['centre', 'left', 'right'];
   const railPops = params.get('pops') !== '0'; // the autopilot pops the rail gaps (as a showcase)
-  let autopilot = createAutopilot({ line: params.get('line') || 'centre', railPops });
+  const showTricks = params.get('tricks') !== '0'; // and throws a trick in each big air
+  let autopilot = createAutopilot({ line: params.get('line') || 'centre', railPops, tricks: showTricks });
   const chase = createChaseCamera(camera);
   const view = createRiderStandIn(scene);
   const zones = buildPopZones();
@@ -36,7 +37,8 @@ export function createGame({ scene, camera, canvas, params }) {
   const railZones = buildRailZones();
   scene.add(railZones.mesh);
   const towHandle = createTowHandle(scene);
-  const hud = createHud();
+  const score = createScore();
+  const hud = createHud({ onPause: (on) => setPaused(on), sticky: params.get('freeze') === '1' });
   const wipe = document.createElement('div');
   wipe.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity 0.12s linear;';
   document.body.appendChild(wipe);
@@ -53,12 +55,15 @@ export function createGame({ scene, camera, canvas, params }) {
     steer: () => gestures.steer(),
     holding: () => gestures.holding(),
     press: () => gestures.press(),
+    grab: () => gestures.grab(),
   };
   const control = createControl(source);
 
   const game = {
-    rider, chase, autopilot, control, hud, gestures,
+    rider, chase, autopilot, control, hud, gestures, score,
     playing: false,
+    paused: false,
+    scoreSeen: 0,
     timeScale: 1,
     prev: null,
     seen: 0,
@@ -78,6 +83,12 @@ export function createGame({ scene, camera, canvas, params }) {
   }
   if (params.get('play') === '1') start();
 
+  function setPaused(on) {
+    game.paused = on;
+    hud.showPause(on, SPOTS.map((p) => ({ label: p.label, done: score.spots[p.id] })));
+    if (!on) { gestures.drain(); loop.reset && loop.reset(); }
+  }
+
   const snap = () => ({ x: rider.x, y: rider.y, z: rider.z, yaw: rider.mode === 'AIR' ? Math.atan2(rider.vx, rider.vz) : rider.heading, lean: rider.lean });
 
   function step(dt) {
@@ -92,6 +103,10 @@ export function createGame({ scene, camera, canvas, params }) {
     }
     const input = game.playing ? control.input(rider) : autopilot.input(rider);
     rider.step(dt, input);
+    // scoring runs with the simulation (deterministic for fast-forwards)
+    const ev = rider.events;
+    for (; game.scoreSeen < ev.length; game.scoreSeen++) score.event(ev[game.scoreSeen], rider);
+    score.step(dt, rider);
   }
   const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step });
 
@@ -102,23 +117,18 @@ export function createGame({ scene, camera, canvas, params }) {
     for (; game.seen < ev.length; game.seen++) {
       const e = ev[game.seen];
       record(e);
-      if (e.type === 'land') {
-        chase.onLand();
-        if (e.airTime > 0.35) hud.note(e.grade);
-      }
-      if (e.type === 'gap') hud.word(e.label, 1200);
-      if (e.type === 'bonk') hud.note('BONK');
-      if (e.type === 'grind') hud.note(railName(e), 900);
+      if (e.type === 'land') chase.onLand();
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
+      if (e.type === 'slash') doTwist(-0.55, 0.38);
       if (e.type === 'pop') {
-        if (e.perfect) hud.word('PERFECT POP');
+        if (e.perfect) hud.note('PERFECT POP', 900);
         if (navigator.vibrate) { try { navigator.vibrate(e.perfect ? 18 : 8); } catch { /* not allowed */ } }
       }
       if (e.type === 'lap' && !game.playing) {
         // the title ride shows each line in turn
         const next = LINE_ORDER[(LINE_ORDER.indexOf(game.lineName) + 1) % LINE_ORDER.length];
         game.lineName = next;
-        autopilot = game.autopilot = createAutopilot({ line: next, railPops });
+        autopilot = game.autopilot = createAutopilot({ line: next, railPops, tricks: showTricks });
       }
       if (e.type === 'respawn') {
         wipe.style.opacity = '1';
@@ -127,12 +137,20 @@ export function createGame({ scene, camera, canvas, params }) {
         chase.reset(rider);
       }
     }
-    if (ev.length > 2000) { ev.splice(0, ev.length - 200); game.seen = Math.min(game.seen, ev.length); }
-    for (const a of control.actions.splice(0)) {
-      record({ ...a, t: rider.time });
-      if (a.type === 'shifty') { hud.note('SHIFTY'); doTwist(0.7, 0.32); }
-      if (a.type === 'slash') { hud.note('SLASH'); doTwist(-0.55, 0.38); }
+    // keep the event list short; the score and the display hold their own positions in it
+    if (ev.length > 2000) {
+      const cut = Math.min(game.seen, game.scoreSeen, ev.length - 200);
+      ev.splice(0, cut); game.seen -= cut; game.scoreSeen -= cut;
     }
+    for (const o of score.out.splice(0)) {
+      if (o.type === 'entry') hud.entry(o);
+      else if (o.type === 'bank') hud.bank(o);
+      else if (o.type === 'grade') hud.grade(o.grade);
+      else if (o.type === 'gap') hud.stamp(o.label);
+      else if (o.type === 'spot') hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600);
+      else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
+    }
+    control.actions.splice(0); // carves need nothing extra on screen
   }
 
   // optional fast-forward (deterministic screenshots)
@@ -140,11 +158,15 @@ export function createGame({ scene, camera, canvas, params }) {
   const freeze = params.get('freeze') === '1';
   for (let t = 0; t < ff; t += SIM.DT) step(SIM.DT);
   game.seen = rider.events.length;
+  // after a fast-forward the display shows what the last moment left on it (the last chips, a fresh grade)
+  { const out = score.out.splice(0); const keep = out.filter((o) => o.type === 'entry').slice(-4); const lastBank = out.map((o) => o.type).lastIndexOf('bank');
+    score.out.push(...keep.filter((o) => out.indexOf(o) > lastBank), ...out.slice(-2).filter((o) => o.type === 'grade' || o.type === 'gap')); }
+  if (params.get('pause') === '1') setPaused(true);
   chase.reset(rider);
 
   game.frame = (dt, portrait) => {
     // timeScale slows the world for headless checks, where a software-rendered frame takes ~300 ms
-    const alpha = freeze ? 1 : loop.advance(dt * game.timeScale);
+    const alpha = freeze || game.paused ? 1 : loop.advance(dt * game.timeScale);
     handleEvents();
     const now = snap();
     const p = game.prev ? {
@@ -153,12 +175,13 @@ export function createGame({ scene, camera, canvas, params }) {
     } : now;
     game.twistT += dt;
     const tw = game.twistT < game.twistDur ? game.twistAmp * Math.sin(Math.PI * game.twistT / game.twistDur) : 0;
-    view.update({ ...p, yaw: p.yaw + tw });
+    view.update({ ...p, yaw: p.yaw + tw, trick: rider.tricks.view(), switch: rider.switch });
     chase.update({ ...rider, ...p, heading: p.yaw, speedNow: rider.speedNow }, dt, { portrait });
     zones.update(p, dt);
     railZones.update(rider, dt);
     towHandle.update(rider, p);
     hud.setSpeed(rider.speedKmh());
+    hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line });
   };
   game.loop = loop;
   game.popZoneAt = popZoneAt;

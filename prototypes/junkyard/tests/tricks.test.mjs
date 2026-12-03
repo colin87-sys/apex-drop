@@ -1,0 +1,165 @@
+// Step 7: the trick director, landings and scoring.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRider, MODE } from '../src/sim/rider.js';
+import { createAutopilot } from '../src/sim/autopilot.js';
+import { createScore } from '../src/sim/score.js';
+import { RIDE } from '../src/config.js';
+
+const DT = 1 / 120;
+const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
+function mulberry32(a) {
+  return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+test('30 simulated minutes of random flicks and holds: every flick makes a trick, every trick ends, three states only', () => {
+  const rnd = mulberry32(2026);
+  const r = createRider();
+  const score = createScore();
+  const lines = ['centre', 'left', 'right'];
+  let lap = 0, laps = 0, ap = createAutopilot({ line: lines[0] });
+  let holdLeft = 0, t = 0, seen = 0;
+  let airFlicks = 0, railFlicks = 0, answered = 0, landings = 0, finished = 0, absorbed = 0, started = 0, grabsClosed = 0;
+  const modes = new Set();
+  const grades = { PERFECT: 0, CLEAN: 0, SKETCHY: 0 };
+  while (t < 1800) {
+    if (r.stats.laps !== laps) { laps = r.stats.laps; lap++; ap = createAutopilot({ line: lines[lap % 3], railPops: lap % 2 === 0 }); }
+    const inp = ap.input(r);
+    // random gestures on top of the autopilot: flicks (more often in the air), taps and holds of random length
+    let flick = null, tap = false;
+    const p = r.mode === MODE.AIR ? 0.03 : 0.004;
+    if (rnd() < p) flick = DIRS[Math.floor(rnd() * 8)];
+    else if (rnd() < 0.004) tap = true;
+    if (holdLeft <= 0 && rnd() < (r.mode === MODE.AIR ? 0.02 : 0.002)) holdLeft = rnd() * 1.2;
+    holdLeft -= DT;
+    const hold = holdLeft > 0;
+    const grab = ['indy', 'method', 'tail', 'mute', 'stalefish'][Math.floor(rnd() * 5)];
+    const modeBefore = r.mode;
+    const before = r.events.length;
+    const input = { steer: inp.steer, pop: inp.pop || (tap && r.mode !== MODE.AIR), tap: tap && r.mode === MODE.AIR, flick: null, hold, grab };
+    if (flick) {
+      if (modeBefore === MODE.AIR) { input.flick = flick; airFlicks++; } else if (modeBefore === MODE.GRIND && r.grind.kind === 'rail' && flick !== 'down' && flick !== 'up') { input.flick = flick; railFlicks++; }
+    }
+    r.step(DT, input);
+    const fresh = r.events.slice(before);
+    if (input.flick && fresh.some((e) => e.type === 'trick-start' || e.type === 'trick-extend' || e.type === 'trick-flourish')) answered++;
+    else if (input.flick) assert.fail(`flick ${flick} in ${modeBefore} at ${t.toFixed(2)} produced nothing: ${fresh.map((e) => e.type)}`);
+    for (; seen < r.events.length; seen++) {
+      const e = r.events[seen];
+      score.event(e, r);
+      if (e.type === 'trick-start') started++;
+      if (e.type === 'grab') grabsClosed++;
+      if (e.type === 'land') {
+        landings++;
+        finished += e.finished; absorbed += e.absorbed;
+        grades[e.grade]++;
+        assert.ok(e.e >= 0 && e.e <= 1, 'e in 0..1');
+        assert.ok(r.mode === MODE.RIDE || r.mode === MODE.GRIND, `rides away from the landing: ${r.mode}`);
+      }
+    }
+    score.step(DT, r);
+    modes.add(r.mode);
+    assert.ok(r.mode === MODE.RIDE || r.mode === MODE.AIR || r.mode === MODE.GRIND, `state ${r.mode}`);
+    if (!(r.mode === MODE.GRIND && r.grind.kind === 'tow')) assert.ok(r.speedNow >= RIDE.SPEED_MIN - 1e-6, `speed ${r.speedNow.toFixed(2)} at ${t.toFixed(2)}`);
+    t += DT;
+  }
+  // every trick either finished before its landing or was absorbed by the landing snap
+  assert.equal(finished + absorbed, started, `finished ${finished} + absorbed ${absorbed} vs started ${started}`);
+  assert.equal(answered, airFlicks + railFlicks);
+  assert.deepEqual([...modes].sort(), ['AIR', 'GRIND', 'RIDE']);
+  assert.equal(r.stats.respawns, 0, 'no stuck respawn');
+  assert.equal(r.stats.invalid, 0);
+  assert.ok(airFlicks > 1000, `air flicks ${airFlicks}`);
+  assert.ok(landings > 500, `landings ${landings}`);
+  assert.ok(grabsClosed > 50, `grabs ${grabsClosed}`);
+  assert.ok(grades.PERFECT > 0 && grades.CLEAN > 0, JSON.stringify(grades));
+  assert.ok(score.banked > 0 && score.lines > 20, `banked ${score.banked} in ${score.lines} lines`);
+  console.log(`  30 min: ${airFlicks} air flicks, ${railFlicks} rail flicks, ${started} tricks (${finished} finished, ${absorbed} absorbed), ${landings} landings ${JSON.stringify(grades)}, ${score.lines} lines banked ${score.banked}, best ${score.best}, laps ${r.stats.laps}`);
+});
+
+/** Ride the centre line to K6's takeoff and return the rider in the air. */
+function offK6() {
+  const r = createRider();
+  const ap = createAutopilot({ line: 'centre' });
+  while (!(r.mode === MODE.AIR && r.takeoffFrom === 'K6')) r.step(DT, ap.input(r));
+  for (let i = 0; i < 6; i++) r.step(DT, {});
+  return r;
+}
+
+test('a spin flick is sized to the air and finishes before the landing', () => {
+  const r = offK6();
+  r.step(DT, { flick: 'left' });
+  const st = r.events.find((e) => e.type === 'trick-start');
+  assert.equal(st.kind, 'spin');
+  let done = null;
+  while (r.mode === MODE.AIR) { r.step(DT, {}); done = done || r.events.find((e) => e.type === 'trick-done'); }
+  const land = r.events.filter((e) => e.type === 'land').pop();
+  assert.ok(done, 'finished in the air');
+  assert.ok(land.tricks[0].name.match(/^FS (360|540|720)$/), land.tricks[0].name);
+  assert.equal(land.e, 0);
+  assert.equal(land.grade, 'PERFECT');
+});
+
+test('flick and hold goes bigger and adds a grab; a backflip needs room', () => {
+  const r = offK6();
+  r.step(DT, { flick: 'right', hold: true, grab: 'method' });
+  while (r.mode === MODE.AIR) r.step(DT, { hold: true, grab: 'method' });
+  const land = r.events.filter((e) => e.type === 'land').pop();
+  const names = land.tricks.map((t) => t.name);
+  const spin = names.find((n) => n.startsWith('BS'));
+  assert.ok(spin, names.join());
+  assert.ok(parseInt(spin.split(' ')[1], 10) >= 720, `held spin ${spin}`);
+  assert.ok(names.some((n) => n.includes('METHOD')), names.join());
+  // a backflip off a small hop is too short: it becomes a 180 or a shifty, never an unfinished flip
+  const h = createRider();
+  h.step(DT, { pop: true });
+  h.step(DT, { flick: 'up' });
+  const s2 = h.events.find((e) => e.type === 'trick-start');
+  assert.notEqual(s2.kind, 'flip');
+});
+
+test('a late flick is absorbed by the landing snap and costs only speed', () => {
+  const r = offK6();
+  while (r.mode === MODE.AIR && r.landing.time - (r.time - r.landingAt) > 0.45) r.step(DT, {});
+  r.step(DT, { flick: 'down-right' }); // a rodeo needs 0.7 s: becomes a plain spin sized to what is left
+  const speedBefore = Math.hypot(r.vx, r.vz);
+  while (r.mode === MODE.AIR) r.step(DT, {});
+  const land = r.events.filter((e) => e.type === 'land').pop();
+  assert.equal(r.mode, MODE.RIDE);
+  assert.ok(land.e < 0.35, `e ${land.e}`);
+  assert.ok(land.speed >= speedBefore * 0.75 - 1, 'only a little speed lost');
+});
+
+test('lines: repeats score less, the multiplier counts different names, a line banks after 2 s of riding', () => {
+  const s = createScore();
+  const r = { mode: 'RIDE', boost: 0 };
+  const land = (names, grade = 'CLEAN') => s.event({ type: 'land', grade, tricks: names.map((n) => ({ name: n, family: 'spin', base: 300 })) });
+  land(['FS 360']);
+  land(['FS 360']);
+  land(['FS 360']);
+  assert.deepEqual(s.line.entries.map((e) => e.pts), [300, 150, 75]);
+  assert.equal(s.multiplier(), 1);
+  land(['BS 360', 'METHOD'], 'PERFECT');
+  assert.equal(s.multiplier(), 2);
+  assert.equal(s.line.entries[3].pts, 450);
+  const total = s.lineTotal();
+  for (let i = 0; i < 1.9 / DT; i++) s.step(DT, r);
+  assert.ok(s.line, 'still open');
+  for (let i = 0; i < 0.2 / DT; i++) s.step(DT, r);
+  assert.equal(s.line, null);
+  assert.equal(s.banked, total);
+});
+
+test('Flow fills by 1% per 80 points, then lasts 10 s with a cruise boost', () => {
+  const s = createScore();
+  const r = { mode: 'AIR', boost: 0 };
+  s.event({ type: 'gap', id: 'THREADED', label: 'THREADED', points: 1500 });
+  assert.ok(Math.abs(s.flow - 1500 / 80) < 1e-9);
+  for (let i = 0; i < 6; i++) s.event({ type: 'gap', id: `G${i}`, label: `G${i}`, points: 1500 });
+  assert.equal(s.flowOn, true);
+  s.step(DT, r);
+  assert.equal(r.boost, 2);
+  for (let i = 0; i < 10 / DT; i++) s.step(DT, r);
+  assert.equal(s.flowOn, false);
+  assert.equal(r.boost, 0);
+});

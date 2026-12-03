@@ -120,11 +120,11 @@ test('flick up pops on the snow; flick down slashes; a tap in the air does somet
   const c = createControl({ drain: () => q.splice(0), steer: () => 0, holding: () => false });
   q.push({ type: 'flick', dir: 'down' });
   r.step(1 / 120, c.input(r));
-  assert.equal(c.actions.pop().type, 'slash');
+  assert.ok(r.events.some((e) => e.type === 'slash'), 'slash');
   q.push({ type: 'flick', dir: 'up' });
   r.step(1 / 120, c.input(r));
   assert.equal(r.mode, 'AIR');
   q.push({ type: 'tap' });
   r.step(1 / 120, c.input(r));
-  assert.equal(c.actions.pop().type, 'shifty');
+  assert.ok(r.events.some((e) => e.type === 'trick-start' && e.kind === 'shifty'), 'shifty');
 });

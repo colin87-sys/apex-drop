@@ -39,7 +39,11 @@ function withRails(pts) {
  * createAutopilot({ line, lookAhead, gain, pops, railPops }) -> { input(rider) -> { steer, pop }, line }
  * Steers toward the point `lookAhead` metres further along the line than the rider's projection onto it.
  */
-export function createAutopilot({ line = 'centre', lookAhead = 10, gain = 2.0, pops = null, railPops = false } = {}) {
+// The showcase tricks the title ride throws, in turn: a flick direction, and whether to hold after it (a grab).
+const SHOW = [['left', false], ['up', false], ['right', true], ['up-left', false], [null, true], ['down', false], ['right', false], ['down-left', true]];
+
+export function createAutopilot({ line = 'centre', lookAhead = 10, gain = 2.0, pops = null, railPops = false, tricks = false } = {}) {
+  let lastTakeoff = -1, show = 0, cur = null;
   const pts = withRails(typeof line === 'string' ? LINES[line] : line);
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -71,6 +75,16 @@ export function createAutopilot({ line = 'centre', lookAhead = 10, gain = 2.0, p
     input(r) {
       const pop = (pops ? !!pops(r) : false)
         || (railPops && r.mode === 'GRIND' && r.grind && r.grind.kind === 'rail' && r.grind.q.gapTo && r.railZone);
+      // showcase tricks: one per air longer than 0.6 s, a few hundredths after takeoff
+      let flick = null, hold = false, grab = null;
+      if (tricks && r.mode === 'AIR') {
+        if (r.stats.takeoffs !== lastTakeoff) { lastTakeoff = r.stats.takeoffs; cur = null; }
+        if (!cur && r.airTime > 0.06 && r.landing && r.landing.time > 0.6) {
+          cur = SHOW[show++ % SHOW.length];
+          flick = cur[0];
+        }
+        if (cur && cur[1]) { hold = true; grab = ['method', 'indy', 'tail', 'mute', 'stalefish'][show % 5]; }
+      }
       if (r.mode === 'GRIND') return { steer: 0, pop };
       let tx, tz;
       if (r.z > GRIND.BERM_GUIDE_Z - 4) {
@@ -85,7 +99,7 @@ export function createAutopilot({ line = 'centre', lookAhead = 10, gain = 2.0, p
       }
       const err = wrap(Math.atan2(tx - r.x, tz - r.z) - r.heading);
       const steer = r.mode === 'AIR' ? clamp(err * gain * 0.5, -1, 1) : clamp(err * gain, -1, 1);
-      return { steer, pop };
+      return { steer, pop, flick, hold, grab };
     },
   };
 }

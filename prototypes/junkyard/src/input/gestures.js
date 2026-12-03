@@ -22,6 +22,7 @@ export function flickDirection(dx, dy) {
  *   steer                 -1..1 from the steering finger (the oldest one down)
  *   press                 true while the steering finger is dragged down and kept there
  *   holding               true while a hold is active
+ *   grab                  while holding: indy, method (up), tail (down), mute (left) or stalefish (right)
  *   drain()               returns and clears the events: tap, flick { dir }, hold-start, hold-end, down, up
  * `inAir()` tells it whether the rider is in the air (a touch-down in the air becomes a hold).
  */
@@ -29,7 +30,7 @@ export function createRecognizer({ inAir = () => false } = {}) {
   const fingers = new Map(); // id -> finger
   const events = [];
   const R = {
-    steer: 0, press: false, holding: false,
+    steer: 0, press: false, holding: false, grab: null,
     get fingers() { return fingers.size; },
     drain() { return events.splice(0, events.length); },
   };
@@ -45,6 +46,15 @@ export function createRecognizer({ inAir = () => false } = {}) {
     // press: dragged down from the anchor and kept there
     R.press = f.y - f.ay > GESTURE.PRESS_PX && !f.flicked;
     R.holding = [...fingers.values()].some((g) => g.holding);
+    // the grab: where the holding finger sits relative to where the hold began
+    R.grab = null;
+    for (const g of fingers.values()) {
+      if (!g.holding) continue;
+      const gx = g.x - g.hx, gy = g.y - g.hy;
+      R.grab = Math.hypot(gx, gy) < GESTURE.GRAB_DEAD_PX ? 'indy'
+        : Math.abs(gy) >= Math.abs(gx) ? (gy < 0 ? 'method' : 'tail') : (gx < 0 ? 'mute' : 'stalefish');
+      break;
+    }
   }
 
   R.down = (id, x, y, t) => {
@@ -88,7 +98,7 @@ export function createRecognizer({ inAir = () => false } = {}) {
     for (const f of fingers.values()) {
       if (f.holding) continue;
       const since = f.flicked ? t - f.flickT : f.airDown ? t - f.t0 : -1;
-      if (since >= GESTURE.HOLD_MS) { f.holding = true; emit({ type: 'hold-start', id: f.id, x: f.x, y: f.y, t }); }
+      if (since >= GESTURE.HOLD_MS) { f.holding = true; f.hx = f.x; f.hy = f.y; emit({ type: 'hold-start', id: f.id, x: f.x, y: f.y, t }); }
     }
     update();
   };
@@ -193,6 +203,8 @@ export function attachGestures(canvas, { inAir, now = () => performance.now() } 
     /** Steer from the finger, or from the keys when no finger is down. */
     steer() { return rec.fingers ? rec.steer : (keys.right ? 1 : 0) - (keys.left ? 1 : 0); },
     holding() { return rec.holding || keys.shift; },
+    /** The grab the hold picks (the keyboard hold is an indy, or a direction from the A/D keys). */
+    grab() { return rec.grab || (keys.shift ? (keys.left ? 'mute' : keys.right ? 'stalefish' : 'indy') : null); },
     /** A press (drag down and keep it there; S on the keyboard). */
     press() { return rec.press || !!keys.press; },
     detach() {

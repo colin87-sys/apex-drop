@@ -13,8 +13,15 @@ export function createRiderStandIn(scene) {
   const rp = buildPlaceholderRider();
   const holder = new THREE.Group();
   holder.name = 'rider';
+  // tricks turn the whole figure about the hips: holder -> pivot (at the hips) -> body (back down) -> lean
+  const pivot = new THREE.Group();
+  pivot.position.y = 0.9;
+  const body = new THREE.Group();
+  body.position.y = -0.9;
   const lean = new THREE.Group();
-  holder.add(lean);
+  holder.add(pivot);
+  pivot.add(body);
+  body.add(lean);
   lean.add(new THREE.Mesh(rp.geo, createJunkMaterial({ name: 'Rider' })));
   lean.add(new THREE.Mesh(rp.ink, createOutlineMaterial({ widthPx: LIGHT.OUTLINE_RIDER_PX })));
   scene.add(holder);
@@ -44,6 +51,12 @@ export function createRiderStandIn(scene) {
       holder.rotation.set(0, -p.yaw, 0);
       // lean into the carve: roll about the board's long axis (toward the inside of the turn)
       lean.rotation.set(0, 0, -p.lean);
+      // trick rotation: spin (and shifty) about the vertical, flip about the board's cross axis, cork tilt
+      const tr = p.trick;
+      if (tr) {
+        pivot.rotation.set(tr.pitch, -(tr.yaw + tr.shifty * 0.6) + (p.switch ? Math.PI : 0), tr.tilt, 'YXZ');
+        body.scale.y = 1 - 0.18 * tr.grabBlend; // a grab tucks the body
+      } else pivot.rotation.set(0, p.switch ? Math.PI : 0, 0);
       holder.updateMatrixWorld(true);
       // ground plane under the rider
       const gy = groundAt(p.x, p.z);

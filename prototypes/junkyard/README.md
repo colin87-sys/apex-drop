@@ -5,9 +5,9 @@ lives in this folder, with its own `package.json`, Vite config and `node_modules
 imported; code taken from the game is copied into `src/vendor/apex/` and `tools/kit/` with a header naming the
 source path and commit.
 
-The approved build plan is in `docs-plan/PLAN.md` (with `docs-plan/park-map.png`). Build progress: steps 1 to 6
+The approved build plan is in `docs-plan/PLAN.md` (with `docs-plan/park-map.png`). Build progress: steps 1 to 7
 (scaffold, park data and terrain, look slice, ride, air and land, gestures and basic display, rails and the
-rest of the park). The step 5 build is Test link 1.
+rest of the park, tricks and scoring). The step 5 build is Test link 1.
 
 ## Run
 
@@ -44,18 +44,26 @@ From the repo root the same works with `npm --prefix prototypes/junkyard run dev
 - `src/sim/predict.js`: the air predictor (snow, box tops and rails) and the rail lock it shares with the
   rider. `src/sim/railQuery.js`: the riding line of every rail and the tow paths.
 - `src/sim/autopilot.js`: line-following steer input; lines up on the rails its line takes, heads for the
-  nearer tow gate at the bottom, and can pop the rail gaps in their gold zones.
+  nearer tow gate at the bottom, and can pop the rail gaps in their gold zones and throw showcase tricks.
+- `src/sim/tricks.js`: the trick director. A flick in the air starts a spin, flip, cork or rodeo sized to the
+  predicted air left (a shifty when there is too little); a hold after it goes bigger and grabs; the landing
+  snaps any leftover rotation to the nearest flat pose and grades it (PERFECT, CLEAN, SKETCHY), costing only
+  speed. `src/sim/score.js`: lines, the multiplier, repeats, Flow and the eight spots.
 
 ## Playing (Test link 1)
 
 On load the autopilot rides the centre line under a TAP TO RIDE prompt; the first touch hands over the board
 wherever the rider is. Drag left or right to carve (steer follows the finger from where it went down), tap to
 pop (a PERFECT POP on a kicker's gold chevrons), flick up to pop, flick down to slash. In the air a tap or a
-flick does a shifty until the trick director arrives (step 7). On a rail: lean left for a boardslide, right for
+flick starts a trick sized to the air: left and right spin, up is a backflip, down a frontflip, the upward
+diagonals are corks and the downward ones rodeos; hold after the flick to go bigger and grab (the finger's
+position from where the hold began picks the grab), or touch down and hold for a grab alone. A tap in the air
+is a shifty. On a rail: lean left for a boardslide, right for
 a lipslide, drag down for a nose press (again for a tail press, flick down to swap), tap to pop off; the end
 of the rail glows gold, and a tap there is a PERFECT POP that carries you to the next rail of a gap. Ride
 into either tow gate at the bottom to be pulled back up. Keyboard: A/D steer, Space tap, arrow keys flick,
-Shift hold, S press.
+Shift hold, S press. The display: line score and Flow top right, the last four tricks and the line timer lower
+right, speed lower left, pause top left (with the spots list), the grade and named gaps in the centre.
 
 `src/input/gestures.js` recognises drag, tap, flick (8 directions) and hold from pointer events, timed by each
 event's own timestamp; `src/input/control.js` maps them to the simulation; `src/ui/hud.js` is the speed readout,
@@ -101,3 +109,13 @@ carries its own timestamp, and the world runs at a fifth of real time for the go
   - `AIR.QP_TRIGGER` 0.4 of the height (or a face steeper than 0.8): where a quarter pipe launches the rider;
     landing back in it turns the travel 40 degrees toward the centre (`AIR.QP_LAND_TURN`) to ride out.
   - The autopilot lines up 8 m before a rail its line takes and follows the rail to its end.
+- Step 7 additions (none replace a plan number):
+  - `TRICK.SHIFTY_TIME` 0.3 s, shortened to fit the air left (never under 0.08 s).
+  - `TRICK.HOLD_SPIN_RATE` 760 degrees a second and `TRICK.HOLD_FLIP_TIME` 0.55 s: holding after a flick turns at
+    this pace, so the plan's "add a half turn when within 60 degrees of done and it fits at up to 880 degrees a
+    second" can happen at all (a flick-only spin is timed to end 0.05 s before the landing, which leaves no room
+    to add one). Off K6 a held spin reaches 1080; a held flip becomes a double off K6 and the quarters.
+  - A flick while a trick is still turning goes bigger if it fits, otherwise it is a visible flourish (a quick
+    twist); nothing is ignored.
+  - When the rail magnet is pulling the rider onto a rail, the trick director sizes to that rail landing.
+  - The air magnets never slow the rider under 6 m/s.

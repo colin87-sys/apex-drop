@@ -76,6 +76,17 @@ export const SETS = {
     { name: 'tow-ride', q: '?line=right&t=21.5&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
     { name: 'rail-portrait', q: '?line=right&t=10.3&freeze=1', view: 'portrait', wait: '__shotReady', settle: 600 },
   ],
+  step07: [
+    { name: 'k1-spin', q: '?t=3.05&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'k4-spin-grab', q: '?t=8.42&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'k6-cork', q: '?t=11.5&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'k6-landing-grade', q: '?t=12.36&freeze=1', view: 'landscape', wait: '__shotReady', settle: 500 },
+    { name: 'line-timer', q: '?t=16.6&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'gap-stamp', q: '?line=right&t=4.76&freeze=1', view: 'landscape', wait: '__shotReady', settle: 500 },
+    { name: 'pause-spots', q: '?t=16.6&freeze=1&pause=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'hud-portrait', q: '?t=12.36&freeze=1', view: 'portrait', wait: '__shotReady', settle: 500 },
+    { name: 'live-title', q: '', view: 'landscape', wait: '__shotReady', settle: 4000 },
+  ],
   step03b: [
     { name: 'start-pad', q: '?view=look&cam=start', view: 'landscape', wait: '__shotReady' },
     { name: 'd1', q: '?view=look&cam=d1', view: 'landscape', wait: '__shotReady' },

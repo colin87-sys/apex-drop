@@ -1,51 +1,157 @@
-// The basic display (step 5): speed readout, short words for pops and landings, and the start prompt.
-// Plain DOM over the canvas, never in the way of a touch (pointer-events: none). Both orientations lay out with
-// the safe-area insets.
+// The on-screen display (docs-plan/PLAN.md, "On-screen display"). Plain DOM over the canvas, never in the way of
+// a touch (pointer-events: none) except the pause button. Everything sits inside the phone's safe areas, in
+// both orientations.
+//
+//   top right    line score, Flow bar under it
+//   lower right  the last four trick names (newest at the bottom), the line timer bar
+//   lower left   speed in km/h, small
+//   top left     pause
+//   centre       the landing grade for 0.8 s; a named gap stamps in large for 1.2 s
+// Style: slanted ink-black chips with white text, one accent per trick family (cyan spins, pink flips, lime grabs,
+// orange rails; gold for gaps and pops).
 const CSS = `
-#hud { position: fixed; inset: 0; pointer-events: none; font-family: "JJ Spray", system-ui, sans-serif; color: #fff; }
-#hud .speed { position: absolute; right: calc(env(safe-area-inset-right) + 18px); bottom: calc(env(safe-area-inset-bottom) + 12px);
-  font: 800 34px/1 system-ui, -apple-system, sans-serif; letter-spacing: -0.5px; text-shadow: 0 2px 0 #1B1F3B, 0 0 8px rgba(27,31,59,0.35); }
-#hud .speed small { font-size: 14px; font-weight: 700; margin-left: 3px; opacity: 0.9; }
-#hud .word { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) scale(0.6); opacity: 0;
-  font-size: 34px; letter-spacing: 1px; white-space: nowrap; color: #FFC21A;
-  -webkit-text-stroke: 1.5px #1B1F3B; text-shadow: 0 3px 0 #1B1F3B; transition: transform 0.12s ease-out, opacity 0.12s; }
+#hud { position: fixed; inset: 0; pointer-events: none; color: #fff; font-family: "JJ Spray", system-ui, sans-serif;
+  --ink: #1B1F3B; --l: calc(env(safe-area-inset-left) + 14px); --r: calc(env(safe-area-inset-right) + 14px);
+  --t: calc(env(safe-area-inset-top) + 10px); --b: calc(env(safe-area-inset-bottom) + 10px); }
+#hud .chip { display: inline-block; background: var(--ink); color: #fff; transform: skewX(-12deg); padding: 3px 10px 2px;
+  border-left: 4px solid var(--accent, #fff); box-shadow: 0 2px 0 rgba(27,31,59,0.25); white-space: nowrap; }
+#hud .chip > span { display: inline-block; transform: skewX(12deg); }
+#hud .score { position: absolute; right: var(--r); top: var(--t); text-align: right; }
+#hud .score .total { font-size: 26px; line-height: 1; --accent: #FFC21A; letter-spacing: 0.5px; }
+#hud .score .mult { font: 800 13px/1 system-ui, sans-serif; margin-top: 4px; opacity: 0.95; --accent: #FFC21A; }
+#hud .score .banked { font: 800 13px/1 system-ui, sans-serif; margin-top: 5px; opacity: 0; transition: opacity 0.3s; color: #FFC21A; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); }
+#hud .flow { width: 132px; height: 7px; margin: 6px 0 0 auto; background: rgba(27,31,59,0.55); transform: skewX(-12deg); overflow: hidden; }
+#hud .flow i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #FF2E88, #19D3F3); }
+#hud .flow.on { box-shadow: 0 0 10px #19D3F3; }
+#hud .flowword { font-size: 14px; margin-top: 3px; color: #19D3F3; -webkit-text-stroke: 1px var(--ink); opacity: 0; transition: opacity 0.2s; }
+#hud .flowword.on { opacity: 1; }
+#hud .tricks { position: absolute; right: var(--r); bottom: var(--b); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+#hud .tricks .chip { font-size: 15px; transition: opacity 0.3s; }
+#hud .tricks .chip small { font: 800 11px system-ui, sans-serif; margin-left: 6px; opacity: 0.85; }
+#hud .timer { width: 120px; height: 4px; background: rgba(27,31,59,0.45); transform: skewX(-12deg); margin-top: 2px; }
+#hud .timer i { display: block; height: 100%; width: 0%; background: #fff; }
+#hud .speed { position: absolute; left: var(--l); bottom: var(--b); font: 800 20px/1 system-ui, -apple-system, sans-serif;
+  text-shadow: 0 2px 0 var(--ink), 0 0 6px rgba(27,31,59,0.35); }
+#hud .speed small { font-size: 11px; font-weight: 700; margin-left: 2px; opacity: 0.9; }
+#hud .pause { position: absolute; left: var(--l); top: var(--t); width: 38px; height: 38px; pointer-events: auto; border: 0; padding: 0;
+  background: var(--ink); transform: skewX(-12deg); cursor: pointer; touch-action: manipulation; }
+#hud .pause::before, #hud .pause::after { content: ''; position: absolute; top: 11px; width: 5px; height: 16px; background: #fff; }
+#hud .pause::before { left: 12px; } #hud .pause::after { right: 12px; }
+#hud .grade { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%) scale(0.7); opacity: 0; transition: transform 0.1s ease-out, opacity 0.12s; font-size: 22px; }
+#hud .grade.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+#hud .grade.PERFECT { --accent: #FFC21A; } #hud .grade.CLEAN { --accent: #B6F01E; } #hud .grade.SKETCHY { --accent: #FF7A1A; }
+#hud .stamp { position: absolute; left: 50%; top: 27%; transform: translate(-50%, -50%) rotate(-6deg) scale(1.8); opacity: 0;
+  font-size: 40px; color: #FFC21A; -webkit-text-stroke: 2px var(--ink); text-shadow: 0 4px 0 var(--ink); white-space: nowrap; transition: transform 0.14s cubic-bezier(.2,1.6,.4,1), opacity 0.1s; }
+#hud .stamp.show { opacity: 1; transform: translate(-50%, -50%) rotate(-6deg) scale(1); }
+#hud .word { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.7); opacity: 0; transition: transform 0.1s, opacity 0.12s; font-size: 16px; }
 #hud .word.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-#hud .word.small { font-size: 20px; color: #fff; top: 38%; }
 #hud .prompt { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 22%); transform: translateX(-50%);
-  text-align: center; font-size: 26px; color: #fff; -webkit-text-stroke: 1.2px #1B1F3B; text-shadow: 0 3px 0 #1B1F3B;
+  text-align: center; font-size: 26px; color: #fff; -webkit-text-stroke: 1.2px var(--ink); text-shadow: 0 3px 0 var(--ink);
   animation: jjpulse 1.1s ease-in-out infinite; transition: opacity 0.25s; }
-#hud .prompt small { display: block; font: 700 13px/1.6 system-ui, sans-serif; -webkit-text-stroke: 0; text-shadow: 0 1px 2px #1B1F3B; opacity: 0.95; }
+#hud .prompt small { display: block; font: 700 13px/1.6 system-ui, sans-serif; -webkit-text-stroke: 0; text-shadow: 0 1px 2px var(--ink); opacity: 0.95; }
 #hud .prompt.gone { opacity: 0; animation: none; }
+#hud.playing-off .score, #hud.playing-off .tricks { opacity: 0.85; }
+#hud .paused { position: absolute; inset: 0; background: rgba(27,31,59,0.55); display: none; align-items: center; justify-content: center; pointer-events: auto; }
+#hud .paused.show { display: flex; }
+#hud .paused .panel { background: var(--ink); padding: 14px 20px 16px; transform: skewX(-6deg); max-width: 80vw; }
+#hud .paused .panel > * { transform: skewX(6deg); }
+#hud .paused h2 { margin: 0 0 8px; font-size: 26px; color: #FFC21A; font-weight: normal; }
+#hud .paused ul { list-style: none; margin: 0; padding: 0; font: 700 13px/1.65 system-ui, sans-serif; }
+#hud .paused li::before { content: '\\25A1'; margin-right: 8px; color: #8E94B8; }
+#hud .paused li.done::before { content: '\\25A0'; color: #B6F01E; }
+#hud .paused p { margin: 10px 0 0; font: 700 12px system-ui, sans-serif; opacity: 0.8; }
 @keyframes jjpulse { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.07); } }
-@media (orientation: portrait) { #hud .word { top: 26%; font-size: 30px; } #hud .speed { font-size: 30px; } }
+@media (orientation: portrait) { #hud .stamp { top: 24%; font-size: 32px; } #hud .grade { top: 36%; } }
 `;
 
-export function createHud() {
+const ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', other: '#FFFFFF' };
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
+
+export function createHud({ onPause, sticky = false } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
   const root = document.createElement('div');
   root.id = 'hud';
-  root.innerHTML = '<div class="speed"><span>0</span><small>km/h</small></div><div class="word"></div><div class="word small"></div>'
-    + '<div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>';
+  root.innerHTML = `
+    <button class="pause" aria-label="Pause"></button>
+    <div class="score"><div class="chip total"><span>0</span></div><div><span class="chip mult"><span>x1</span></span></div>
+      <div class="flow"><i></i></div><div class="flowword">FLOW</div><div class="banked"></div></div>
+    <div class="tricks"><div class="timer"><i></i></div></div>
+    <div class="speed"><span>0</span><small>km/h</small></div>
+    <div class="chip grade"><span></span></div>
+    <div class="stamp"></div>
+    <div class="chip word"><span></span></div>
+    <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
+    <div class="paused"><div class="panel"><h2>PAUSED</h2><ul></ul><p>tap to ride on</p></div></div>`;
   document.body.appendChild(root);
-  const speed = root.querySelector('.speed span');
-  const [big, small] = root.querySelectorAll('.word');
-  const prompt = root.querySelector('.prompt');
+  const $ = (s) => root.querySelector(s);
+  const speed = $('.speed span'), total = $('.score .total span'), mult = $('.score .mult'), multText = $('.score .mult span');
+  const flowBar = $('.flow i'), flowBox = $('.flow'), flowWord = $('.flowword'), banked = $('.score .banked');
+  const tricks = $('.tricks'), timer = $('.timer'), timerBar = $('.timer i');
+  const grade = $('.grade'), gradeText = $('.grade span'), stamp = $('.stamp'), word = $('.word'), wordText = $('.word span');
+  const prompt = $('.prompt'), paused = $('.paused'), spotsList = $('.paused ul');
   const timers = new Map();
-  const flash = (el, text, ms) => {
-    el.textContent = text;
+  const flash = (el, ms) => {
     el.classList.add('show');
     clearTimeout(timers.get(el));
-    timers.set(el, setTimeout(() => el.classList.remove('show'), ms));
+    if (!sticky) timers.set(el, setTimeout(() => el.classList.remove('show'), ms)); // sticky: frozen screenshots
   };
-  let shown = -1;
-  return {
+  $('.pause').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onPause && onPause(true); });
+  paused.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onPause && onPause(false); });
+
+  let shownSpeed = -1, shownTotal = -1;
+  const chips = [];
+  const hud = {
     root,
-    setSpeed(kmh) { const v = Math.round(kmh); if (v !== shown) { speed.textContent = String(v); shown = v; } },
-    word(text, ms = 1200) { flash(big, text, ms); },
-    note(text, ms = 700) { flash(small, text, ms); },
+    setSpeed(kmh) { const v = Math.round(kmh); if (v !== shownSpeed) { speed.textContent = String(v); shownSpeed = v; } },
+    /** Line score, multiplier, Flow and the line timer, every frame. */
+    setLine({ total: t, mult: m, flow, flowOn, timer: tf, open }) {
+      const v = Math.round(t);
+      if (v !== shownTotal) { total.textContent = fmt(v); shownTotal = v; }
+      multText.textContent = `x${m % 1 ? m.toFixed(1) : m}`;
+      mult.style.visibility = open && m > 1 ? 'visible' : 'hidden';
+      flowBar.style.width = `${flow.toFixed(1)}%`;
+      flowBox.classList.toggle('on', flowOn);
+      flowWord.classList.toggle('on', flowOn);
+      timer.style.visibility = open ? 'visible' : 'hidden';
+      timerBar.style.width = `${(tf * 100).toFixed(1)}%`;
+    },
+    /** A scoring entry: a chip in the lower-right list (the last four, newest at the bottom). */
+    entry({ name, family, pts }) {
+      const c = document.createElement('div');
+      c.className = 'chip';
+      c.style.setProperty('--accent', ACCENT[family] || '#fff');
+      c.innerHTML = `<span></span>`;
+      c.firstChild.textContent = name;
+      const s = document.createElement('small');
+      s.textContent = fmt(pts);
+      c.firstChild.appendChild(s);
+      tricks.insertBefore(c, timer);
+      chips.push(c);
+      while (chips.length > 4) chips.shift().remove();
+    },
+    /** The line banked: clear the list and show the banked total under the score for a moment. */
+    bank({ total: t }) {
+      banked.textContent = `+${fmt(t)}`;
+      banked.style.opacity = '1';
+      if (!sticky) setTimeout(() => { banked.style.opacity = '0'; }, 1500);
+      for (const c of chips.splice(0)) { c.style.opacity = '0'; setTimeout(() => c.remove(), 300); }
+    },
+    grade(g) { gradeText.textContent = g; grade.className = `chip grade ${g}`; flash(grade, 800); },
+    stamp(text) { stamp.textContent = text; flash(stamp, 1200); },
+    /** A small word in the centre for things that are not scored (the rail style changing, a carve). */
+    note(text, ms = 700) { wordText.textContent = text; flash(word, ms); },
+    word(text, ms = 1200) { hud.stamp(text, ms); },
     hidePrompt() { prompt.classList.add('gone'); },
     get promptVisible() { return !prompt.classList.contains('gone'); },
+    showPause(on, spots) {
+      paused.classList.toggle('show', on);
+      if (on && spots) {
+        spotsList.innerHTML = '';
+        for (const s of spots) { const li = document.createElement('li'); li.textContent = s.label; if (s.done) li.className = 'done'; spotsList.appendChild(li); }
+      }
+    },
   };
+  return hud;
 }
