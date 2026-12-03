@@ -878,3 +878,20 @@ King One run-in), CRA15, PLA20, PLA21, PLA27 wait for stage 4 (the Crane Yard fi
 Beats: BFF1, BFF2 now stand beside Sister Two and BFF4 beside Sister Three (their old beats FACE1 and FACE2 had only
 kickers left); the landing kickers' beat is the array (ARRAY). `conflict.test.mjs`'s exit check names wall rides by
 `/WR\d/` (it caught WRB8). Usable features: 378.
+
+## Pipe and take-off ids
+
+The sim side of FABLE-REVIEW (sections 2a, 3.5): take-off identity, the contour half pipe and the scoring the
+layout depends on.
+
+### Take-off ids
+
+`rider.js` named a take-off only by an unturned kicker's box (`kickerAt`), so hips, spines and banks left with no
+`from`: they did not link the LINE or name the air. Now `kickerAt` tests a turned kicker in its own frame (so a
+hip also gets the mountain kicker's launch along the lip, and the rail hop-on stays off on its run-up), and
+`takeoffIdAt` names a take-off from a kicker, then a spine (either side of its ridge), then the quarter or bank
+under the rider. Measured: all 23 hips name at 10 and 14 m/s (at 18 m/s on a face several are reached by a
+terrain hop first, as before), WRA9 and FKB6 at 10 to 18 m/s, every bank that is aired.
+
+New: `tests/takeoffs.test.mjs` (hips found in their turned frame; hips, spines and banks take off with their id;
+a named take-off links). No existing test changed.
