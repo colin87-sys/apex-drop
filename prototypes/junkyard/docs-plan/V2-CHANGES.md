@@ -941,3 +941,32 @@ janky, quite awkward and glitchy. It should look smooth and flow"). Each stage i
 - Switch flips: the plan's order puts the switch turn last, so a flip turns the same way in the world whether
   riding regular or switch (before, switch reversed it).
 - J11's mean stays a todo until stage 2: body-space landmarks are the pose alone, which this stage does not touch.
+
+### Stage 2. Grabs and IK
+
+- The nine grab clips (`board_grab_*`, `board_uber_rocket`) are keyed in the video family (`riderAnimVideoData.js`
+  `grab`, baked in `riderAnimClips.js`, dur 0.6, hold 0.3 to 0.6, two breathing keys) under the same names: still
+  42 clip names. New key fields: `gH`/`gM` (a hand holds a mount), `kp` (the knees' pole).
+- Changed from the plan: our figure's arms are 0.435 m against 0.65 m legs, and with hip-to-ankle kept over 0.34 m
+  a hand cannot reach the board with the plan's shape (knees 95 to 105, board lifted 0.16). A grid search over
+  the key's numbers found shapes that reach: knees 96 to 112 deg, hips bent up to 30 deg, the spine curled 90 deg,
+  the board forward under the chest and turned up to 25 deg toward the hand, hip flexion under 130 deg, thigh twist
+  under 50. The tail grab holds the toe edge behind the back foot (`toeBack`) and the rocket the toe edge in front
+  (`toeFront`), both 45 deg of pitch for the rocket: the tips are out of reach. Mute and nose stop up to 5 cm short.
+- The grab layer: each hand's reach is a critically damped spring (exact for any dt), the hand follows an arc
+  through a point out and above the grip, the body shape weighs in as the reach squared, grabs cross-fade by
+  `GRAB_BODY_MIX`, a same-hand change glides the grip, a change is taken after `GRAB_SWITCH_HOLD` and at most every
+  `GRAB_SWITCH_GAP`, tweaks turn the board per grab (no japan/melon takeovers), the rocket needs a calm air.
+  Springs are defined by the time to 80% (w = 3 / T). Numbers changed to keep a hand's travel under the per-frame
+  limits: `GRAB_IN` 0.35, `GRAB_OUT` 0.35 (plan 0.22, 0.18), `GRAB_MOUNT_GLIDE` 0.2 (0.12). New: `GRAB_BODY_MIX`
+  0.5 s, `GRAB_LET_GO` 0.7 s (the hands let go this long before touchdown so the body is open to spot the landing;
+  the sim's grab still scores to `AUTO_LEVEL`), a soft reach limit at 88% of the arm.
+- Arms on the board solve with a fixed pole (out, down, back in the chest's frame: upper-arm twist under 35 deg).
+  In the air the knees' pole is fixed (over the toes and up, `legTo` in `riderAnimKeys.js`, a copy of the vendored
+  solve with a given pole; `src/vendor/apex/` untouched), blended in over 0.15 s after take-off. The plan's "seed
+  the thigh and knee" read as this pole: a written seed is relative to the hips, which the grab shapes bend 30 deg.
+- `reach()` is `softReach()`: hip joint to ankle eases toward 0.34 m (soft 0.04). A trick-start fades the pop out
+  over 0.10 s. One-shot fades are smoothstepped. The animator reads the turn rate from the shown rotation.
+- Still open after stage 2 (todo in `tests/riderJank.test.mjs`): J3 to J6 (a grab's reach still moves a hand up to
+  12 cm and a bone up to 18 deg a frame, and the take-off pop gives a 7 cm second difference), J11 (a grab starts on
+  the first frame after the sim asks, so 30 fps starts its reach up to a frame off: mean 1.5 cm).

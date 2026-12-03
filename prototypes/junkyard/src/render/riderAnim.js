@@ -8,7 +8,7 @@
 //   anim.update(dt, state)     // state: see riderState() below
 //   anim.pose                  // the Pose to show (22 bones in the pack's layout)
 //
-// The clips are keyed from the video rider's tracked motion (riderAnimClips.js); the pack keeps the grabs and ubers.
+// The clips are keyed from the video rider's tracked motion (riderAnimClips.js), the grabs by hand in the same form.
 //
 // Clip table (docs-plan/PLAN.md, "The rider"):
 //   riding                 board_ride, blended with board_carve_toe / board_carve_heel by steer
@@ -18,9 +18,10 @@
 //   air, no trick          board_air; board_land_spot over the last 0.3 s before touchdown
 //   spin, shifty           board_spin_l / board_spin_r
 //   flip, cork, rodeo      board_flip_tuck
-//   grabs                  board_grab_indy / method / tail / mute / stalefish (held inside each clip's hold window);
-//                          a tweaked mute shows board_grab_japan, a tweaked stalefish board_grab_melon, a grab in a
-//                          flip or rodeo board_grab_nose, a method held past 1 s board_uber_rocket
+//   grabs                  board_grab_indy / method / tail / mute / stalefish (their body shape, weighted by the
+//                          reach squared; each hand reaches on its own spring along an arc); a grab in a flip or
+//                          rodeo board_grab_nose, a method held past 1 s on a calm air board_uber_rocket; a tweak
+//                          turns the board (board_grab_japan and board_grab_melon are baked, no longer taken over to)
 //   wall ride              board_wall_ride
 //   rail                   board_rail_enter, then board_rail_5050 / boardslide (mirrored for a lipslide) / nosepress /
 //                          tailpress, then board_rail_exit
@@ -40,10 +41,21 @@ import { Pose, maskFor } from '../vendor/apex/pose.js';
 import { ikFootToMount, ikHandToMount, riderWorld, mountWorld, qmul, qinv, qaxis, qrot, IK_LENGTHS } from '../vendor/apex/ik.js';
 import { ANKLE_HEIGHT } from '../vendor/apex/vehicleRigs.js';
 import { TOY_REST } from '../vendor/apex/rig.js';
+import { armTo, gripPoint, gripPole, legTo } from './riderAnimKeys.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const approach = (v, t, rate, dt) => v + (t - v) * (1 - Math.exp(-rate * dt));
 const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
+const DEG = Math.PI / 180;
+/** A critically damped spring { x, v } toward `to`, 80% there in about T seconds (w = 3 / T); exact for any dt. */
+const spring = (x = 0) => ({ x, v: 0 });
+function crit(sp, to, T, dt) {
+  if (dt <= 0) return sp.x;
+  const w = 3 / T, e = sp.x - to, k = sp.v + w * e, ex = Math.exp(-w * dt);
+  sp.x = to + (e + k * dt) * ex;
+  sp.v = (sp.v - w * k * dt) * ex;
+  return sp.x;
+}
 
 export const ANIM = {
   BLEND_RATE: 9, // base clip weights ease toward their targets at this rate (1/s)
@@ -55,19 +67,34 @@ export const ANIM = {
   HEAD_LOOK: 0.55, // rad, the most the head turns toward where the rider is going
   ROCKET_AFTER: 1.0, // s of method before it becomes a rocket air
   SPOT_BEFORE: 0.3, // s before touchdown the legs start reaching for the landing
-  TWEAK_AFTER: 0.5, // s of mute or stalefish before the tweaked clip (japan, melon) takes over (TRICK.TWEAK_AFTER)
+  TWEAK_AFTER: 0.5, // s of a grab before it tweaks (TRICK.TWEAK_AFTER)
+  // smooth trick animation, stage 2: grabs and IK (FABLE-ANIM-ASSESSMENT.md 2.5, 2.6)
+  GRAB_IN: 0.35, GRAB_OUT: 0.35, // s, each hand's reach (critically damped, 80% there in this time; plan 0.22, 0.18 as settling times)
+  GRAB_VIA: 0.15, // m, the reach arcs through a point this far out and above the grip
+  GRAB_MOUNT_GLIDE: 0.2, // s, a hand that changes grip glides along the board (plan 0.12: a 20 cm glide then jerks)
+  GRAB_SWITCH_HOLD: 0.12, // s a new grab must be asked for before it is taken
+  GRAB_SWITCH_GAP: 0.35, // s, at most one grab change this often
+  GRAB_BODY_MIX: 0.5, // s, the body cross-fade between two grabs' shapes (their hips and board differ by up to 0.3 m)
+  TWEAK_MAX: 25 * DEG, TWEAK_IN: 0.3, // the tweak: the board turns up to this, settling over TWEAK_IN
+  LEG_MIN: 0.34, LEG_SOFT: 0.04, // m, hip joint to ankle never under LEG_MIN (a soft limit LEG_SOFT wide)
+  ROCKET_OMEGA_MAX: 60, // deg/s: a rocket only with the figure not turning
+  ROCKET_AIR_MIN: 0.6, // s of air left
+  GRAB_LET_GO: 0.7, // s of air left: the hands let go (the sim's grab may run on to AUTO_LEVEL; it scores as held)
+  POP_CUT: 0.1, // s: a trick starting cuts the pop, which fades over this
+  SEED_BLEND: 0.15, // s: the knees' fixed pole blends in after the take-off and out after the landing
 };
 
+// tweak: the axis (body space) the board turns about once the grab is held past TWEAK_AFTER, and which way
 const GRAB = {
-  indy: { clip: 'board_grab_indy', hand: 'R', mount: 'toeMid' },
-  method: { clip: 'board_grab_method', hand: 'L', mount: 'heelMid' },
-  tail: { clip: 'board_grab_tail', hand: 'R', mount: 'tailTip' },
-  mute: { clip: 'board_grab_mute', hand: 'L', mount: 'toeMid' },
-  stalefish: { clip: 'board_grab_stalefish', hand: 'R', mount: 'heelBack' },
-  japan: { clip: 'board_grab_japan', hand: 'L', mount: 'toeFront' },
-  melon: { clip: 'board_grab_melon', hand: 'L', mount: 'heelMid' },
-  nose: { clip: 'board_grab_nose', hand: 'L', mount: 'noseTip' },
-  rocket: { clip: 'board_uber_rocket', hand: 'B', mount: 'noseTip' },
+  indy: { clip: 'board_grab_indy', hand: 'R', mount: 'toeMid', tweak: [0, 1, 0, 1] },
+  method: { clip: 'board_grab_method', hand: 'L', mount: 'heelMid', tweak: [0, 0, 1, -1] },
+  tail: { clip: 'board_grab_tail', hand: 'R', mount: 'toeBack', tweak: [0, 1, 0, -1] },
+  mute: { clip: 'board_grab_mute', hand: 'L', mount: 'toeMid', tweak: [0, 1, 0, -1] },
+  stalefish: { clip: 'board_grab_stalefish', hand: 'R', mount: 'heelBack', tweak: [0, 0, 1, 1] },
+  japan: { clip: 'board_grab_japan', hand: 'L', mount: 'toeFront', tweak: [0, 1, 0, -1] },
+  melon: { clip: 'board_grab_melon', hand: 'L', mount: 'heelMid', tweak: [0, 0, 1, -1] },
+  nose: { clip: 'board_grab_nose', hand: 'L', mount: 'noseTip', tweak: [0, 1, 0, 1] },
+  rocket: { clip: 'board_uber_rocket', hand: 'B', mount: 'toeFront', tweak: null },
 };
 const RAIL_CLIP = { '5050': 'board_rail_5050', boardslide: 'board_rail_boardslide', lipslide: 'board_rail_boardslide', nosepress: 'board_rail_nosepress', tailpress: 'board_rail_tailpress' };
 
@@ -107,8 +134,13 @@ export function createRiderAnim() {
   const baseOf = (n) => { let b = base.get(n); if (!b) { b = { w: 0, t: 0, target: 0, mirror: false }; base.set(n, b); } return b; };
   // one-shots on top: { name, t, end, w, fadeIn, fadeOut, mask, rate }
   const shots = [];
-  // the grab layer: the clip runs up to its hold window, holds while the grab does, then plays out
-  const grab = { name: null, t: 0, w: 0, hold: 0, prevBlend: 0, prev: null };
+  // the grab layer (stage 2): the grab's body shape cross-fades by GRAB_BODY_MIX, weighted by the reach squared
+  // (the board comes to the hand after the hand starts); each hand reaches on its own spring, along an arc, to a
+  // grip that glides along the board when the same hand changes grab
+  const tmp2 = new Pose(L);
+  const grab = { name: null, req: null, reqT: 0, lastSwitch: -9, prevBlend: 0, hold: 0, mix: new Map(), wanted: false,
+    hands: { L: { r: spring(), mount: null, from: null, glide: spring(1) }, R: { r: spring(), mount: null, from: null, glide: spring(1) } } };
+  const seedW = spring();
   let crouch = 0, crouchV = 0, lastYaw = 0, spinning = 0, look = 0, time = 0, pushT = 0;
   let mirrored = false;
 
@@ -121,7 +153,7 @@ export function createRiderAnim() {
 
   const api = {
     pose,
-    clips: () => [...base.entries()].filter(([, b]) => b.w > 0.01).map(([n]) => n).concat(shots.map((s) => s.name), grab.w > 0.01 ? [GRAB[grab.name].clip] : []),
+    clips: () => [...base.entries()].filter(([, b]) => b.w > 0.01).map(([n]) => n).concat(shots.map((s) => s.name), [...grab.mix.entries()].filter(([, m]) => m.w > 0.01).map(([n]) => GRAB[n].clip)),
     event(e) {
       switch (e.type) {
         case 'takeoff':
@@ -143,10 +175,16 @@ export function createRiderAnim() {
         case 'tow': if (e.phase === 'on') play('board_gate_hop', { fadeOut: 0.2 }); break;
         case 'respawn': pushT = 1.0; break;
         case 'celebrate': play('board_celebrate', { mask: upper, fadeIn: 0.1, fadeOut: 0.2 }); break;
+        case 'trick-start':
+          // the pop gives way to the trick: it fades out over POP_CUT from where it is
+          if (e.kind !== 'shifty') for (const o of shots) if (o.name === 'board_ollie' || o.name === 'board_nollie') { if (o.t < o.end) { o.end = o.t; o.fadeOut = ANIM.POP_CUT; } }
+          break;
         default: break;
       }
     },
     switch: false,
+    /** The grab layer's state (tools). */
+    get grabState() { return grab; },
     /** True while a mirrored clip (the lipslide) leads: the right foot is then on the front binding. */
     get mirrored() { return mirrored; },
     update(dt, s) {
@@ -160,7 +198,8 @@ export function createRiderAnim() {
       else if (pushT > 0) set('board_skate_push', 1);
       else if (s.mode === 'AIR') {
         // the body pose of the trick turning now: spins (and shifties) wind up, flips tuck
-        const dy = Math.abs(tr.yaw - lastYaw) / Math.max(dt, 1e-4);
+        // turning: the shown rotation's rate when the frame has it (riderFrame.js), else the sim's
+        const dy = s.tp ? Math.abs(s.tp.omega) * DEG : Math.abs(tr.yaw - lastYaw) / Math.max(dt, 1e-4);
         spinning = approach(spinning, dy > 1 || Math.abs(tr.shifty) > 0.05 ? 1 : 0, 12, dt);
         const flipping = tr.active === 'flip' || tr.active === 'cork' || tr.active === 'rodeo' ? 1 : 0;
         const sp = spinning * (1 - flipping);
@@ -207,45 +246,76 @@ export function createRiderAnim() {
       }
       if (acc === 0) sampleClip(clip('board_ride'), time, pose);
       // ---- grab layer ----
-      const gw = s.mode === 'AIR' ? tr.grabBlend : 0;
-      const holding = gw > 0.5 && gw >= grab.prevBlend;
-      grab.prevBlend = gw;
-      const gname = s.mode === 'AIR' && tr.grab ? grabName(tr) : null;
-      if (gname && gname !== grab.name) {
-        if (grab.name && grab.w > 0.2) {
-          // a tweak or an uber takes over a held grab: cross-fade from where it is to the new clip's hold
-          grab.prev = { name: grab.name, t: grab.t, w: 1 };
-          grab.name = gname; grab.hold = 0; grab.t = (clip(GRAB[gname].clip).hold || [0])[0];
-        } else if (!grab.name || grab.w < 0.2) { grab.name = gname; grab.t = 0; grab.hold = 0; }
-      }
-      if (grab.prev) {
-        grab.prev.w -= dt / 0.2;
-        if (grab.prev.w <= 0 || gw < 0.05) grab.prev = null;
-      }
-      if (grab.name) {
-        const c = clip(GRAB[grab.name].clip);
-        const [h0, h1] = c.hold || [c.duration * 0.3, c.duration * 0.7];
-        if (holding) {
-          // reach quickly, then hold with a slow breath inside the hold window
-          if (grab.t < h0) grab.t = Math.min(h0, grab.t + dt * 1.8);
-          else { grab.hold += dt; grab.t = h0 + (h1 - h0) * 0.5 * (1 - Math.cos(grab.hold * 2.2)); }
-        } else grab.t = Math.max(grab.t, h1) + dt; // let go: the clip plays out as the blend falls
-        grab.w = gw;
-        if (grab.w > 0.002) {
-          if (grab.prev) {
-            sampleClip(clip(GRAB[grab.prev.name].clip), grab.prev.t, tmp);
-            pose.blend(tmp, smooth01(grab.w) * grab.prev.w);
+      const gb = s.mode === 'AIR' ? tr.grabBlend : 0;
+      // the sim's blend only says wanted (rising or full) or not; the reach is the animator's own
+      // (and let go GRAB_LET_GO before touchdown, so the body has opened to spot the landing by SPOT_BEFORE)
+      const wanted = s.mode === 'AIR' && !!tr.grab && gb > 0 && gb >= grab.prevBlend - 1e-6 && !(s.airLeft > 0 && s.airLeft < ANIM.GRAB_LET_GO);
+      grab.prevBlend = gb;
+      grab.wanted = wanted;
+      const req = wanted ? grabName(tr, s) : null;
+      if (req && req !== grab.name) {
+        // a change is taken once asked for GRAB_SWITCH_HOLD, and at most once per GRAB_SWITCH_GAP
+        if (req !== grab.req) { grab.req = req; grab.reqT = 0; }
+        grab.reqT += dt;
+        const anyReach = grab.hands.L.r.x + grab.hands.R.r.x > 0.02;
+        if (!grab.name || !anyReach || (grab.reqT >= ANIM.GRAB_SWITCH_HOLD && time - grab.lastSwitch >= ANIM.GRAB_SWITCH_GAP)) {
+          const was = grab.name;
+          grab.name = req; grab.lastSwitch = time;
+          const g = GRAB[req];
+          for (const side of ['L', 'R']) {
+            const h = grab.hands[side];
+            if (g.hand !== side && g.hand !== 'B') continue;
+            // the same hand changing grip glides along the board; a hand starting fresh goes straight to it
+            if (h.mount && h.mount !== g.mount && h.r.x > 0.05) { h.from = h.mount; h.glide = spring(0); } else { h.glide = spring(1); h.from = null; }
+            h.mount = g.mount;
           }
-          sampleClip(c, Math.min(grab.t, c.duration), tmp);
-          pose.blend(tmp, smooth01(grab.w) * (grab.prev ? 1 - grab.prev.w : 1));
-        } else { grab.name = null; grab.prev = null; }
+          if (!was) grab.hold = 0;
+        }
+      } else grab.req = null;
+      const G = grab.name ? GRAB[grab.name] : null;
+      let rMax = 0;
+      for (const side of ['L', 'R']) {
+        const h = grab.hands[side];
+        const on = wanted && G && (G.hand === side || G.hand === 'B') && h.mount === G.mount;
+        crit(h.r, on ? 1 : 0, on ? ANIM.GRAB_IN : ANIM.GRAB_OUT, dt);
+        h.r.x = clamp(h.r.x, 0, 1);
+        crit(h.glide, 1, ANIM.GRAB_MOUNT_GLIDE, dt);
+        rMax = Math.max(rMax, h.r.x);
+      }
+      if (rMax < 1e-3 && !wanted) { grab.name = null; grab.hands.L.mount = grab.hands.R.mount = null; }
+      // the body shapes: one weight per grab, cross-faded, all times the reach squared
+      let mixSum = 0;
+      for (const n of Object.keys(GRAB)) {
+        let m = grab.mix.get(n);
+        const want = grab.name === n ? 1 : 0;
+        if (!m) { if (!want) continue; m = spring(); m.tweak = spring(); grab.mix.set(n, m); }
+        crit(m, want, ANIM.GRAB_BODY_MIX, dt);
+        // each grab its own tweak, so a change of grab never swaps the board's turn at once
+        crit(m.tweak, want && wanted && tr.grabT >= ANIM.TWEAK_AFTER && GRAB[n].tweak ? 1 : 0, ANIM.TWEAK_IN, dt);
+        m.w = clamp(m.x, 0, 1);
+        if (m.w < 1e-3 && !want) { grab.mix.delete(n); continue; }
+        mixSum += m.w;
+      }
+      const bodyW = rMax * rMax;
+      if (mixSum > 0 && bodyW > 1e-4) {
+        // breathe inside the hold window
+        grab.hold += dt;
+        let acc = 0, first = true;
+        for (const [n, m] of grab.mix) {
+          const c = clip(GRAB[n].clip);
+          const [h0, h1] = c.hold || [c.duration * 0.3, c.duration * 0.7];
+          sampleClip(c, h0 + (h1 - h0) * 0.5 * (1 - Math.cos(grab.hold * 2.2)), tmp);
+          acc += m.w;
+          if (first) { tmp2.copy(tmp); first = false; } else tmp2.blend(tmp, m.w / acc);
+        }
+        pose.blend(tmp2, smooth01(bodyW));
       }
       // ---- one-shots ----
       for (let i = shots.length - 1; i >= 0; i--) {
         const o = shots[i];
         o.t += dt * o.rate;
         if (o.t >= o.end + o.fadeOut) { shots.splice(i, 1); continue; }
-        const w = o.w * Math.min(clamp(o.t / o.fadeIn, 0, 1), clamp((o.end + o.fadeOut - o.t) / o.fadeOut, 0, 1));
+        const w = o.w * smooth01(Math.min(clamp(o.t / o.fadeIn, 0, 1), clamp((o.end + o.fadeOut - o.t) / o.fadeOut, 0, 1)));
         sampleClip(clip(o.name), Math.min(o.t, o.end), tmp);
         pose.blend(tmp, w, o.mask);
       }
@@ -269,27 +339,73 @@ export function createRiderAnim() {
         pose.getQ('board', _c); qmul(_r, _c, _c); pose.setQ('board', _c[0], _c[1], _c[2], _c[3]);
         rotateBody(pose, 'torso', 0, 1, 0, -tr.shifty * 0.35);
       }
-      // 4. feet on the bindings (always: no clip the animator plays lifts them), hands on the board in grabs
+      // the grab's tweak: the board turns about its axis (the feet and the hand follow it below)
+      if (rMax > 1e-3 && mixSum > 0) for (const [n, m] of grab.mix) {
+        const tw = GRAB[n].tweak;
+        if (!tw || m.tweak.x < 1e-4) continue;
+        qaxis(tw[0], tw[1], tw[2], tw[3] * ANIM.TWEAK_MAX * m.tweak.x * (m.w / mixSum) * rMax * rMax, _r);
+        pose.getQ('board', _c); qmul(_r, _c, _c); pose.setQ('board', _c[0], _c[1], _c[2], _c[3]);
+      }
+      // 4. feet on the bindings (always: no clip the animator plays lifts them), hands on the board in grabs. In the
+      // air the knees' pole is fixed (over the toes and up), so the knee's side never comes from a blend of poses;
+      // it blends in after the take-off and out after the landing over SEED_BLEND
+      crit(seedW, s.mode === 'AIR' ? 1 : 0, ANIM.SEED_BLEND, dt);
       const front = mirrored ? 'R' : 'L', back = mirrored ? 'L' : 'R';
-      reach(pose, front, 'bindFront');
-      reach(pose, back, 'bindBack');
-      ikFootToMount(pose, front, 'bindFront', 1, 'board');
-      ikFootToMount(pose, back, 'bindBack', 1, 'board');
-      if (grab.name && grab.w > 0.05) {
-        const g = GRAB[grab.name];
-        const w = smooth01((grab.w - 0.05) / 0.6);
-        if (g.hand === 'B') { ikHandToMount(pose, 'L', g.mount, w); ikHandToMount(pose, 'R', g.mount, w); }
-        else ikHandToMount(pose, g.hand, g.mount, w);
+      softReach(pose, front, 'bindFront');
+      softReach(pose, back, 'bindBack');
+      const sw = clamp(seedW.x, 0, 1);
+      if (sw > 1e-3) { legTo(pose, front, 'bindFront', AIR_KNEE, sw); legTo(pose, back, 'bindBack', AIR_KNEE, sw); }
+      else { ikFootToMount(pose, front, 'bindFront', 1, 'board'); ikFootToMount(pose, back, 'bindBack', 1, 'board'); }
+      for (const side of ['L', 'R']) {
+        const h = grab.hands[side];
+        if (h.r.x < 1e-3 || !h.mount) continue;
+        reachHand(pose, side, h);
       }
     },
   };
 
-  function grabName(tr) {
+  /** One hand's reach: along an arc from where the pose has it, through a point out and above, to the grip. */
+  const _p0 = [0, 0, 0], _m = [0, 0, 0], _m2 = [0, 0, 0], _via = [0, 0, 0], _tg = [0, 0, 0], _hp2 = [0, 0, 0], _hq2 = [0, 0, 0, 1];
+  const _qa = [0, 0, 0, 1], _qe = [0, 0, 0, 1], _pole = [0, 0, 0], _sh = [0, 0, 0];
+  const ARM = IK_LENGTHS.UPPER + IK_LENGTHS.FORE;
+  function reachHand(pose, side, h) {
+    const r = clamp(h.r.x, 0, 1);
+    riderWorld(pose, `hand${side}`, _p0, _hq2);
+    gripPoint(pose, h.mount, _m);
+    if (h.from && h.glide.x < 0.999) {
+      gripPoint(pose, h.from, _m2);
+      const g = smooth01(h.glide.x);
+      for (let i = 0; i < 3; i++) _m[i] = _m2[i] + (_m[i] - _m2[i]) * g;
+    }
+    riderWorld(pose, 'hips', _hp2, _hq2);
+    const ox = _m[0] - _hp2[0], oz = _m[2] - _hp2[2], ol = Math.hypot(ox, oz) || 1;
+    _via[0] = _m[0] + (ox / ol) * ANIM.GRAB_VIA * 0.7; _via[1] = _m[1] + ANIM.GRAB_VIA * 0.7; _via[2] = _m[2] + (oz / ol) * ANIM.GRAB_VIA * 0.7;
+    const u = smooth01(r), a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
+    for (let i = 0; i < 3; i++) _tg[i] = a * _p0[i] + b * _via[i] + c * _m[i];
+    // a soft limit on the reach: near full stretch the elbow's bend changes fastest, so never quite get there
+    riderWorld(pose, 'chest', _hp2, _hq2);
+    qrot(_hq2, TOY_REST[`arm${side}`], _sh);
+    for (let i = 0; i < 3; i++) _sh[i] += _hp2[i];
+    const dx = _tg[0] - _sh[0], dy = _tg[1] - _sh[1], dz = _tg[2] - _sh[2], dl = Math.hypot(dx, dy, dz);
+    const A = ARM * 0.88, W = ARM * 0.1;
+    if (dl > A) { const nl = A + W * (1 - Math.exp(-(dl - A) / W)); for (let i = 0; i < 3; i++) _tg[i] = _sh[i] + [dx, dy, dz][i] * (nl / dl); }
+    // keep the pose's arm, solve, then blend in the solve as the reach starts
+    pose.getQ(`arm${side}`, _qa); pose.getQ(`elbow${side}`, _qe);
+    armTo(pose, side, _tg, gripPole(pose, side, u, _pole));
+    const k = smooth01(r / 0.7);
+    if (k < 1) {
+      const n = [0, 0, 0, 1];
+      pose.getQ(`arm${side}`, n); qnlerpTo(_qa, n, k); pose.setQ(`arm${side}`, _qa[0], _qa[1], _qa[2], _qa[3]);
+      pose.getQ(`elbow${side}`, n); qnlerpTo(_qe, n, k); pose.setQ(`elbow${side}`, _qe[0], _qe[1], _qe[2], _qe[3]);
+    }
+  }
+
+  function grabName(tr, s) {
     const g = tr.grab;
     if (tr.active === 'flip' || tr.active === 'rodeo') return 'nose';
-    if (g === 'method' && tr.grabT > ANIM.ROCKET_AFTER) return 'rocket';
-    if (g === 'mute' && tr.grabT > ANIM.TWEAK_AFTER) return 'japan';
-    if (g === 'stalefish' && tr.grabT > ANIM.TWEAK_AFTER) return 'melon';
+    // a rocket only on a calm air: nothing turning, and time to show it
+    const calm = !tr.active && (!s.tp || Math.abs(s.tp.omega) < ANIM.ROCKET_OMEGA_MAX) && s.airLeft > ANIM.ROCKET_AIR_MIN;
+    if (g === 'method' && tr.grabT > ANIM.ROCKET_AFTER && calm) return 'rocket';
     return GRAB[g] ? g : 'indy';
   }
 
@@ -297,12 +413,13 @@ export function createRiderAnim() {
 }
 
 // If a binding is out of the leg's reach (a grab pulling the board up hard while a landing clip crouches, a deep
-// press), move the body by the difference, so the IK never leaves a foot hanging or folds a knee flat.
+// press), move the body by the difference, so the IK never leaves a foot hanging or folds a knee flat. The near
+// limit is soft: hip joint to ankle eases toward LEG_MIN over its last LEG_SOFT and never reaches it, so the body
+// never jumps when it lets go (stage 2; it was a hard 0.2 m).
 const LEG = IK_LENGTHS.THIGH + IK_LENGTHS.SHIN - 0.003;
-const LEG_MIN = 0.2;
 const TOES = qaxis(0, 1, 0, -Math.PI / 2, [0, 0, 0, 1]);
 const _mp = [0, 0, 0], _mq = [0, 0, 0, 1], _hp = [0, 0, 0], _hq = [0, 0, 0, 1], _d = [0, 0, 0], _h = [0, 0, 0];
-function reach(pose, side, mount) {
+function softReach(pose, side, mount) {
   mountWorld(pose, mount, _mp, _mq);
   qmul(_mq, TOES, _mq);
   qrot(_mq, [0, ANKLE_HEIGHT, 0.035], _d);
@@ -311,9 +428,25 @@ function reach(pose, side, mount) {
   qrot(_hq, TOY_REST[side === 'L' ? 'hipL' : 'hipR'], _h);
   const hx = _hp[0] + _h[0], hy = _hp[1] + _h[1], hz = _hp[2] + _h[2];
   const dx = tx - hx, dy = ty - hy, dz = tz - hz, dist = Math.hypot(dx, dy, dz);
-  if (dist <= LEG && dist >= LEG_MIN) return;
-  const k = (dist - (dist > LEG ? LEG : LEG_MIN)) / Math.max(dist, 1e-4), o = pose.L.tindex.root * 3;
+  const lo = ANIM.LEG_MIN, sw = ANIM.LEG_SOFT;
+  let want = dist;
+  if (dist > LEG) want = LEG;
+  else if (dist < lo + sw) want = lo + sw * Math.exp((dist - lo - sw) / sw);
+  if (want === dist) return;
+  const k = (dist - want) / Math.max(dist, 1e-4), o = pose.L.tindex.root * 3;
   pose.t[o] += dx * k; pose.t[o + 1] += dy * k; pose.t[o + 2] += dz * k;
+}
+
+// the knees' pole in the air (body space): over the toes and up, whatever pose the clips blend to
+const AIR_KNEE = [1, 0.5, 0];
+
+/** nlerp a toward b by w, into a (shortest way). */
+function qnlerpTo(a, b, w) {
+  const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -w : w, k = 1 - w;
+  for (let i = 0; i < 4; i++) a[i] = a[i] * k + b[i] * s;
+  const l = 1 / (Math.hypot(a[0], a[1], a[2], a[3]) || 1);
+  for (let i = 0; i < 4; i++) a[i] *= l;
+  return a;
 }
 
 // rotate a bone about a body-space axis (by angle), keeping its children attached
