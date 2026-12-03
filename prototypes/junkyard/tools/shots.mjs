@@ -1,0 +1,107 @@
+// Playwright screenshots of the prototype. Starts its own Vite dev server, opens headless Chromium (software
+// WebGL), visits each shot's URL, waits for the page to say it is ready, saves a PNG and the render stats.
+//
+//   node tools/shots.mjs --set step03 --out /path/to/folder
+//   node tools/shots.mjs --set step03 --only start-pad
+//
+// Pages signal readiness with window.__shotReady = true (or window.__ready when a shot sets no wait).
+// Stats (draw calls, triangles, console errors) go to <out>/shots.json.
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import fs from 'node:fs';
+import { createServer } from 'vite';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..');
+
+const VIEW = {
+  landscape: { width: 844, height: 390 },
+  portrait: { width: 390, height: 844 },
+  desktop: { width: 1280, height: 720 },
+  map: { width: 900, height: 1200 },
+};
+
+// Shot sets per build step. `q` is the query string; `wait` the window flag that means ready.
+export const SETS = {
+  step01: [
+    { name: 'blue-landscape', q: '?vendor=1', view: 'landscape', wait: '__vendor', settle: 1200 },
+    { name: 'blue-portrait', q: '', view: 'portrait', settle: 1200 },
+  ],
+  step02: [
+    { name: 'debug-map', q: '?view=map', view: 'map', wait: '__shotReady', dpr: 1 },
+    { name: 'grey-start', q: '?view=grey&cam=start', view: 'landscape', wait: '__shotReady' },
+    { name: 'grey-terrace-b', q: '?view=grey&cam=terraceB', view: 'landscape', wait: '__shotReady' },
+    { name: 'grey-pit', q: '?view=grey&cam=pit', view: 'landscape', wait: '__shotReady' },
+    { name: 'grey-overview', q: '?view=grey&cam=overview', view: 'landscape', wait: '__shotReady' },
+    { name: 'grey-portrait', q: '?view=grey&cam=start', view: 'portrait', wait: '__shotReady' },
+  ],
+  step03: [
+    { name: 'start-pad', q: '?view=look&cam=start', view: 'landscape', wait: '__shotReady' },
+    { name: 'd1', q: '?view=look&cam=d1', view: 'landscape', wait: '__shotReady' },
+    { name: 'r1', q: '?view=look&cam=r1', view: 'landscape', wait: '__shotReady' },
+    { name: 'd1-close', q: '?view=look&cam=d1close', view: 'landscape', wait: '__shotReady' },
+    { name: 'toward-sun', q: '?view=look&cam=sun', view: 'landscape', wait: '__shotReady' },
+    { name: 'start-portrait', q: '?view=look&cam=start', view: 'portrait', wait: '__shotReady' },
+  ],
+};
+
+function arg(name, def = null) {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : def;
+}
+
+async function main() {
+  const setName = arg('set', 'step01');
+  const only = arg('only');
+  const out = path.resolve(arg('out', path.join(root, 'shots', setName)));
+  const extraQ = arg('q', '');
+  const set = SETS[setName];
+  if (!set) throw new Error(`unknown set ${setName}`);
+  fs.mkdirSync(out, { recursive: true });
+
+  const server = await createServer({ configFile: path.join(root, 'vite.config.js'), server: { port: 5190, host: '127.0.0.1' }, logLevel: 'error' });
+  await server.listen();
+  const base = `http://127.0.0.1:${server.config.server.port}/`;
+  const browser = await chromium.launch({
+    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'],
+  });
+  const results = [];
+  try {
+    for (const shot of set) {
+      if (only && shot.name !== only) continue;
+      const ctx = await browser.newContext({
+        viewport: VIEW[shot.view], deviceScaleFactor: shot.dpr ?? 2,
+        isMobile: shot.view !== 'desktop' && shot.view !== 'map', hasTouch: shot.view !== 'desktop' && shot.view !== 'map',
+      });
+      const page = await ctx.newPage();
+      const logs = [];
+      page.on('console', (m) => { if (/GL Driver Message/.test(m.text())) return; if (m.type() === 'error' || m.type() === 'warning' || /\[vendor\]|\[shot\]/.test(m.text())) logs.push(`${m.type()}: ${m.text()}`); });
+      page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
+      const sep = shot.q.includes('?') ? '&' : '?';
+      const url = base + shot.q + (extraQ ? (shot.q ? sep : '?') + extraQ : '');
+      const t0 = Date.now();
+      await page.goto(url, { waitUntil: 'load' });
+      const flag = shot.wait || '__ready';
+      await page.waitForFunction((f) => !!window[f], flag, { timeout: 240000, polling: 250 });
+      await page.waitForTimeout(shot.settle ?? 400);
+      const file = path.join(out, `${shot.name}.png`);
+      await page.screenshot({ path: file });
+      const stats = await page.evaluate(() => ({ jj: window.__jj || null, vendor: window.__vendor || null, shot: window.__shotStats || null }));
+      results.push({ name: shot.name, url, view: shot.view, ms: Date.now() - t0, file, ...stats, logs });
+      console.log(`${shot.name}: ${file} ${JSON.stringify(stats.shot || stats.jj)}`);
+      if (logs.length) console.log('  ' + logs.join('\n  '));
+      await ctx.close();
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+  const prev = fs.existsSync(path.join(out, 'shots.json')) ? JSON.parse(fs.readFileSync(path.join(out, 'shots.json'), 'utf8')) : [];
+  const merged = [...prev.filter((p) => !results.some((r) => r.name === p.name)), ...results];
+  fs.writeFileSync(path.join(out, 'shots.json'), JSON.stringify(merged, null, 2));
+}
+
+main().catch((e) => { console.error(e); process.exit(1); });

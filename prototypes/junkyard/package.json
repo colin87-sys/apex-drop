@@ -1,0 +1,20 @@
+{
+  "name": "junkyard-jam-prototype",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Junkyard Jam: a gestures-only arcade snowboard prototype, separate from the game.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --config vite.config.js",
+    "build": "vite build --config vite.config.js",
+    "preview": "vite preview --config vite.config.js",
+    "test": "node --test \"tests/*.test.mjs\"",
+    "shots": "node tools/shots.mjs"
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.0"
+  }
+}
