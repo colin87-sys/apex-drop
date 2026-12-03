@@ -9,6 +9,7 @@ import { createChaseCamera, overQuarter } from '../src/render/camera.js';
 import { snowAt, groundAt } from '../src/park/terrain.js';
 import { SOLIDS } from '../src/park/solids.js';
 import { LAP, gardenRider } from './garden.mjs';
+import { CAMERA } from '../src/config.js';
 
 // Park v2: today's park is the Scrap Garden (pz + G); its lines end in a tow gate as today's did via the berm.
 
@@ -25,8 +26,8 @@ function check(cam, worst) {
   }
 }
 
-for (const line of ['centre', 'left', 'right']) {
-  test(`camera stays above the snow and out of every box on the ${line} line`, (tc) => {
+for (const line of ['centre', 'left', 'right']) for (const portrait of [false, true]) {
+  test(`camera stays above the snow and out of every box on the ${line} line${portrait ? ' (portrait)' : ''}`, (tc) => {
     const r = gardenRider();
     const ap = createAutopilot({ line: LAP[line], railPops: true, tricks: true });
     const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000);
@@ -37,7 +38,7 @@ for (const line of ['centre', 'left', 'right']) {
     while (t < 70 && r.stats.laps < 1) {
       r.step(DT, ap.input(r)); t += DT;
       for (const e of r.events.splice(0)) if (e.type === 'land') chase.onLand();
-      if (Math.round(t / DT) % 2 === 0) { chase.update(view(r), 1 / 60); check(cam, worst); frames++; }
+      if (Math.round(t / DT) % 2 === 0) { chase.update(view(r), 1 / 60, { portrait }); check(cam, worst); frames++; }
     }
     tc.diagnostic(`${line}: ${frames} frames, lowest over snow ${worst.snow.toFixed(2)} m, over snow or box top ${worst.ground.toFixed(2)} m`);
     assert.equal(r.stats.laps, 1, `${line}: lap finished`);
@@ -73,4 +74,35 @@ test('over a quarter pipe the camera holds its position and only turns to follow
   assert.ok(moved < 0.05, `camera moved ${moved.toFixed(3)} m while held`);
   assert.ok(tilted > 0.05, `camera turned ${tilted.toFixed(3)} rad to follow`);
   assert.ok(cam.position.x < 47, 'the camera stays on the centre side of the lip');
+});
+
+// smooth trick animation, stage 4: the velocity lead keeps the real distance near the configured one at speed, and
+// the camera follows the travel, never the board (a spin turns the rider, not the view)
+test('portrait: the lead holds the camera near its distance at speed, and spins never turn the view', (tc) => {
+  const r = gardenRider();
+  const ap = createAutopilot({ line: LAP.centre, railPops: true, tricks: true });
+  const cam = new THREE.PerspectiveCamera(74, 390 / 844, 0.1, 1000);
+  const chase = createChaseCamera(cam);
+  chase.reset(view(r));
+  let t = 0, n = 0, sum = 0, worstTurn = 0, spun = 0, lastYaw = 0;
+  const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  while (t < 70 && r.stats.laps < 1) {
+    r.step(DT, ap.input(r)); t += DT;
+    r.events.splice(0);
+    if (Math.round(t / DT) % 2) continue;
+    chase.update(view(r), 1 / 60, { portrait: true });
+    const dh = Math.hypot(cam.position.x - r.x, -cam.position.z - r.z);
+    if (r.mode === 'RIDE' && r.speed > 12 && chase.state.dipT > 1 && chase.state.blend === 0 && chase.state.rail === 0 && chase.state.rise < 0.01) { sum += dh; n++; }
+    if (r.mode === 'AIR') {
+      worstTurn = Math.max(worstTurn, Math.abs(wrap(chase.state.yaw - Math.atan2(r.vx, r.vz))));
+      spun += Math.abs(r.tricks.state.yaw - lastYaw);
+    }
+    lastYaw = r.tricks.state.yaw;
+  }
+  const mean = sum / Math.max(1, n);
+  tc.diagnostic(`riding over 12 m/s: ${n} frames, mean distance ${mean.toFixed(2)} m (configured ${CAMERA.PORTRAIT.RIDE.dist}); in the air the tricks turned ${(spun * 180 / Math.PI).toFixed(0)} deg, the view at most ${(worstTurn * 180 / Math.PI).toFixed(1)} deg off the travel`);
+  assert.ok(n > 200, `riding frames ${n}`);
+  assert.ok(mean < CAMERA.PORTRAIT.RIDE.dist + 1, `mean riding distance ${mean.toFixed(2)} m`);
+  assert.ok(spun > 2 * Math.PI, 'the lap spins');
+  assert.ok(worstTurn < 0.35, `the view turned ${worstTurn.toFixed(2)} rad off the travel`);
 });

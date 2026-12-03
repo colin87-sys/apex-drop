@@ -989,3 +989,21 @@ janky, quite awkward and glitchy. It should look smooth and flow"). Each stage i
   0.11 s to 0.07 + 0.04 x depth s (a softer fold for a big drop), and a 6% knee overshoot comes before the ride key.
 - Result: J7 passes (move 6.9 cm, bone 8.5 to 9.3 deg, from 12.8 and 14), J12 passes (0.05 to 0.08 s from
   0.47 to 1.73). J3 to J6 and J11 stay open as after stage 2.
+
+### Stage 4. Camera
+
+- `src/config.js` `CAMERA`: `FOV_PORTRAIT` 74 (was 84), `AIR.toLanding` 0.25 (0.35). New `CAMERA.PORTRAIT`: riding
+  4.8 m / 2.0 m, air 6.2 m / 2.2 m, speed lens add 5, drop kick 4 (landscape keeps 5.2/2.3, 6.8/3.1, 8, 9).
+  New `POS_LEAD`, `LEAD_HALF_LIFE`, `TRICK_DIST` 0.88, `TRICK_FOV` -5, `TRICK_EASE` 0.35 s, `AIR_ELEV_MAX` 22 deg,
+  `HIP_Y` 0.8.
+- `camera.js`: the wanted position leads by `POS_LEAD` of the follow's lag (v x POS_HALF_LIFE / ln 2, vertical
+  too, the velocity smoothed over `LEAD_HALF_LIFE`); the box rise is still found from the unled spot and the snow
+  clearance from the led one. While a trick turns or a grab is held (sim's `grabBlend` over 0.5) the camera comes
+  in to x0.88 and the lens narrows 5 deg, smoothstepped over 0.35 s. In the air the line to the hips is kept within
+  22 deg of level (the snow clearance still wins on a steep landing).
+- Changed from the plan: `POS_LEAD` 0.9 (plan 0.75) and `LEAD_HALF_LIFE` 0.05 s: with 0.75 the camera still trailed
+  about 1 m at 20 m/s and the figure was 11.8% of the screen at touchdown; 0.9 gives 13.5%.
+- `tests/camera.test.mjs`: the snow and box checks run in portrait too, and a new test proves the lead (riding over
+  12 m/s, mean distance 5.0 m against 4.8 configured) and that a lap's 900 deg of spins never turn the view (at
+  most 15 deg off the travel, the heading's own follow).
+- Result: J13 portrait 13.5 to 15.1% (was 5.5), landscape 14.4 to 15.9%. Every other metric as after stage 3.

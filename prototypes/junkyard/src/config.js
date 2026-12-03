@@ -349,12 +349,12 @@ export const SCORE = {
 export const CAMERA = {
   BLEND: 0.35,
   RIDE: { dist: 5.2, height: 2.3, swing: 0 },
-  AIR: { dist: 6.8, height: 3.1, swing: 0, toLanding: 0.35 },
+  AIR: { dist: 6.8, height: 3.1, swing: 0, toLanding: 0.25 }, // toLanding was 0.35 (smooth trick animation, stage 4)
   RAIL: { dist: 6.4, height: 3.0, swing: 25 * DEG, ahead: 8 },
   LOOK_UP: 1.1,
   LOOK_AHEAD: 3.5,
   FOV_LANDSCAPE: 58,
-  FOV_PORTRAIT: 84,
+  FOV_PORTRAIT: 74, // was 84 (smooth trick animation, stage 4)
   FOV_SPEED_ADD: 8,
   FOV_SPEED_FROM: 12,
   FOV_SPEED_TO: 22,
@@ -383,6 +383,14 @@ export const CAMERA = {
   SHAKE_FREQ: 23, // Hz
   SHAKE_ROLL: 0.025, // rad of roll at SHAKE_MAX
   BURST_FOV: 7, // fun pass 1d: degrees wider during a boost burst
+  // smooth trick animation, stage 4 (FABLE-ANIM-ASSESSMENT.md 2.7): a closer portrait camera, a velocity lead,
+  // trick framing and a capped elevation. The landscape distances and lens stay.
+  PORTRAIT: { RIDE: { dist: 4.8, height: 2.0 }, AIR: { dist: 6.2, height: 2.2 }, FOV_SPEED_ADD: 5, DROP_FOV_KICK: 4 },
+  POS_LEAD: 0.9, // (plan 0.75: 0.9 holds the figure over 13% of a portrait screen at 20 m/s) share of the position follow's lag (v * POS_HALF_LIFE / ln 2) added ahead of the wanted spot
+  LEAD_HALF_LIFE: 0.05, // s, the lead's velocity is smoothed so a take-off or landing does not step it
+  TRICK_DIST: 0.88, TRICK_FOV: -5, TRICK_EASE: 0.35, // while a trick turns or a grab is held (air only)
+  AIR_ELEV_MAX: 22 * DEG, // in the air the line to the hips stays within this of level
+  HIP_Y: 0.8, // m above the feet
 };
 
 // ---- Feel (fun pass): what you see and hear. Render side only: nothing here changes the simulation ----

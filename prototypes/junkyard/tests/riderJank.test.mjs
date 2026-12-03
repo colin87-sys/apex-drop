@@ -9,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fullReport, verdicts, METRICS } from './jank.mjs';
 
-export const DONE_STAGE = 3;
+export const DONE_STAGE = 4;
 // metrics whose stage is built but which do not pass yet (measured and reported as todo; see
 // docs-plan/V2-CHANGES.md, "Smooth trick animation")
 const OPEN = { J3: 'grab reach and grab changes still move a bone up to 18 deg a frame', J4: 'grab reach moves a hand up to 12 cm a frame', J5: 'the pop and the grab reach', J6: 'the pop and the grab reach', J11: 'the grab layer still depends on the frame rate (max)' };
