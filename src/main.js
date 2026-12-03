@@ -1139,8 +1139,8 @@ const _sbPrev = new THREE.Vector3();
 const _sbV = new THREE.Vector3();
 const _sbP = new THREE.Vector3();
 let _sbHave = false;
-// (off unless ?blur=1 until the player has seen the rebuilt one in motion)
-const SPEED_BLUR_ON = typeof location !== 'undefined' && new URLSearchParams(location.search).get('blur') === '1';
+// (on; ?blur=0 turns it off)
+const SPEED_BLUR_ON = typeof location !== 'undefined' && new URLSearchParams(location.search).get('blur') !== '0';
 function updateSpeedBlur(dt) {
   if (!gfx.setSpeedBlur) return;
   if (!SPEED_BLUR_ON) { gfx.setSpeedBlur(null); return; }
@@ -1163,8 +1163,8 @@ function updateSpeedBlur(dt) {
   const w = fc.lastW ?? 1;
   const rush = Math.max(0, Math.min(1, fl.rush));
   const burst = fc.burst || 0;
-  const expo = (0.5 + 0.5 * rush + 0.8 * burst) * w;
-  const maxLen = 0.022 + 0.012 * rush + 0.02 * burst;
+  const expo = (1.0 + 1.0 * rush + 1.6 * burst) * w;
+  const maxLen = 0.035 + 0.02 * rush + 0.03 * burst;
   _sbP.copy(_sbV).normalize().multiplyScalar(1000).add(cp).project(camera);
   const fx = Math.max(0.05, Math.min(0.95, (_sbP.x + 1) / 2)), fy = Math.max(0.05, Math.min(0.95, (_sbP.y + 1) / 2));
   // the rider's body centre (the root is at the feet) and 1.5 m round it
