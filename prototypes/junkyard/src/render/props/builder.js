@@ -6,14 +6,18 @@ import { addOutlineNormals } from '../outline.js';
 
 const _c = new THREE.Color();
 
+/** Things that wobble when bonked (their slot in the shared uWobble uniform array is index + 1). */
+export const WOBBLE_IDS = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'H1'];
+
 export class PropBuilder {
-  constructor() { this.parts = []; this.inkParts = []; }
+  constructor() { this.parts = []; this.inkParts = []; this.wobble = null; }
 
   /**
    * add(geo, opts): colour (hex or THREE.Color, or fn(p, n) -> THREE.Color per vertex), rust, chip, cap (0..1),
-   * ink (default true: part of the outline hull), matrix (Matrix4 applied first).
+   * ink (default true: part of the outline hull), matrix (Matrix4 applied first), sway (0..1: flags, chains,
+   * ropes move in the wind), wobble (a WOBBLE_IDS id: tilts about its pivot when bonked; defaults to this.wobble).
    */
-  add(geo, { colour = '#888888', rust = 0, chip = 0, cap = 1, ink = true, matrix = null, flat = false } = {}) {
+  add(geo, { colour = '#888888', rust = 0, chip = 0, cap = 1, ink = true, matrix = null, flat = false, sway = 0, wobble = this.wobble } = {}) {
     let g = geo.index ? geo.toNonIndexed() : geo.clone();
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     if (matrix) g.applyMatrix4(matrix);
@@ -31,6 +35,10 @@ export class PropBuilder {
     }
     g.setAttribute('color', new THREE.BufferAttribute(col, 3));
     g.setAttribute('junk', new THREE.BufferAttribute(junk, 3));
+    const slot = wobble ? WOBBLE_IDS.indexOf(wobble) + 1 : 0;
+    const mv = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) { mv[i * 2] = sway; mv[i * 2 + 1] = slot; }
+    g.setAttribute('move', new THREE.BufferAttribute(mv, 2));
     this.parts.push(g);
     if (ink) this.inkParts.push(g);
     return this;

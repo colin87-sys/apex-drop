@@ -5,7 +5,7 @@
 // Per-vertex `junk` attribute (vec3): x = rust amount, y = chipped paint amount, z = snow cap allowed (0..1).
 // Optional decal mode (map): the texture's colour replaces the base where its alpha is set (graffiti).
 import * as THREE from 'three';
-import { GLSL_COMMON, GLSL_SHADOW, withShared } from './shaderLib.js';
+import { GLSL_COMMON, GLSL_SHADOW, GLSL_MOVE, withShared } from './shaderLib.js';
 
 const VERT = /* glsl */ `
   attribute vec3 junk;
@@ -17,6 +17,7 @@ const VERT = /* glsl */ `
   varying vec2 vUv;
   #endif
   #include <fog_pars_vertex>
+  ${GLSL_MOVE}
   void main() {
     vec4 lp = vec4(position, 1.0);
     vec3 ln = normal;
@@ -25,6 +26,7 @@ const VERT = /* glsl */ `
     ln = mat3(instanceMatrix) * ln;
     #endif
     vec4 wp = modelMatrix * lp;
+    wp.xyz = jjMove(wp.xyz);
     vWorld = wp.xyz;
     vNormal = normalize(mat3(modelMatrix) * ln);
     vColor = color;

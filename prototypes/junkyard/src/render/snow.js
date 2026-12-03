@@ -237,13 +237,15 @@ export { baseAt };
 // down the fall line on kickers and mounds. No outline.
 import { SHARED, GLSL_COMMON, GLSL_SHADOW, withShared } from './shaderLib.js';
 import { LIGHT } from '../config.js';
+import { TRACK } from './tracks.js';
 
 export function createSnowMaterial({ sparkle = true } = {}) {
   return new THREE.ShaderMaterial({
     name: 'Snow',
     fog: true,
     uniforms: withShared(),
-    defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: LIGHT.SPARKLE_FADE.toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: LIGHT.GROOM_CONTRAST.toFixed(3) },
+    defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: LIGHT.SPARKLE_FADE.toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: LIGHT.GROOM_CONTRAST.toFixed(3),
+      TRACK_PZ0: TRACK.PZ0.toFixed(3), TRACK_PX0: TRACK.PX0.toFixed(3), TRACK_LEN: (TRACK.PZ1 - TRACK.PZ0).toFixed(3), TRACK_WID: (TRACK.PX1 - TRACK.PX0).toFixed(3) },
     vertexShader: /* glsl */ `
       attribute float groom;
       attribute float ao;
@@ -264,7 +266,9 @@ export function createSnowMaterial({ sparkle = true } = {}) {
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uSunDir, uSnowSun, uSnowAway, uSnowShadow;
-      uniform float uSparkle;
+      uniform float uSparkle, uTrackOn;
+      uniform sampler2D uTrack;
+      uniform vec3 uTrackTint;
       varying vec3 vWorld;
       varying vec3 vNormal;
       varying float vGroom;
@@ -304,6 +308,13 @@ export function createSnowMaterial({ sparkle = true } = {}) {
         // in shadow the corduroy still shows, faintly, as sky light on the ridges
         shadowCol *= 1.0 + 0.05 * cord;
         col = mix(shadowCol, col, sun);
+        // board tracks: the track map darkens toward the track blue, a little more on the shadow side of the groove
+        float trk = 0.0;
+        if (uTrackOn > 0.5) {
+          vec2 tuv = vec2((-vWorld.z - TRACK_PZ0) / TRACK_LEN, (vWorld.x - TRACK_PX0) / TRACK_WID);
+          if (tuv.x > 0.0 && tuv.x < 1.0 && tuv.y > 0.0 && tuv.y < 1.0) trk = texture2D(uTrack, tuv).r;
+          col *= mix(vec3(1.0), uTrackTint * uTrackTint / (uSnowSun * uSnowSun), trk);
+        }
         // contact shadow at the foot of props and in creases: toward the cast-shadow blue, never grey
         col = mix(uSnowShadow * 0.96, col, clamp(vAo, 0.0, 1.0));
         #if SPARKLE

@@ -3,10 +3,17 @@
 // swings 25 degrees toward the open side of the park and looks 8 m ahead along the rail.
 // Position follows with a POS_HALF_LIFE half-life and the facing with DIR_HALF_LIFE. It stays MIN_CLEARANCE
 // above the snow or box top beneath it, rises (up to RISE_MAX) when a box hides the rider, dips on landing,
-// and widens the lens with speed. Reads the rider state only; park axes are converted to world (z = -pz).
+// and widens the lens with speed. Over a quarter pipe it holds its position on the centre side and only tilts
+// up to follow the rider. Reads the rider state only; park axes are converted to world (z = -pz).
 import * as THREE from 'three';
 import { CAMERA } from '../config.js';
 import { groundAt } from '../park/terrain.js';
+import { QUARTERS } from '../park/layout.js';
+import { quarterExtent } from '../park/footprints.js';
+
+const Q_ZONES = QUARTERS.map((q) => { const e = quarterExtent(q); return { x0: e.x0 - 0.3, x1: q.lipPx + e.deck, z0: q.pz0 - 0.5, z1: q.pz1 + 0.5 }; });
+/** The quarter pipe the rider is over (on its transition or above its deck), or null. */
+export const overQuarter = (r) => Q_ZONES.find((q) => r.x >= q.x0 && r.x <= q.x1 && r.z >= q.z0 && r.z <= q.z1) || null;
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -31,7 +38,7 @@ export function createChaseCamera(camera) {
   return {
     state: st,
     /** Snap to the rider (on spawn or respawn). */
-    reset(r) { st.yaw = null; st.pos = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; this.update(r, 1 / 60); },
+    reset(r) { st.yaw = null; st.pos = null; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; this.update(r, 1 / 60); },
     onLand() { st.dipT = 0; },
     update(r, dt, { portrait = false } = {}) {
       const yawT = travelYaw(r);
@@ -71,6 +78,8 @@ export function createChaseCamera(camera) {
       cy += st.rise;
       cy = Math.max(cy, groundAt(cx, cz) + CAMERA.MIN_CLEARANCE);
       want.set(cx, cy, -cz);
+      // quarter-pipe hold: keep the spot the camera had when the rider reached the transition (the centre side)
+      if (overQuarter(r) && r.mode !== 'GRIND') { if (!st.hold) st.hold = (st.pos || want).clone(); want.copy(st.hold); } else st.hold = null;
       if (!st.pos) st.pos = want.clone();
       else st.pos.lerp(want, follow(CAMERA.POS_HALF_LIFE, dt));
       // never under the snow, even mid-smoothing

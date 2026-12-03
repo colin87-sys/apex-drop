@@ -1,7 +1,7 @@
 // Inverted-hull ink outline: back faces pushed out along smoothed normals by a fixed number of screen
 // pixels (2.2 px props, 2.5 px rider), with a hand-drawn wobble in width, fading to nothing by 70 m.
 import * as THREE from 'three';
-import { GLSL_COMMON, withShared } from './shaderLib.js';
+import { GLSL_COMMON, GLSL_MOVE, withShared } from './shaderLib.js';
 import { LIGHT } from '../config.js';
 
 /** Add an `oNormal` attribute: normals averaged over coincident positions, so hard-edged boxes get a closed hull. */
@@ -41,6 +41,7 @@ export function createOutlineMaterial({ widthPx = LIGHT.OUTLINE_PX, fadeEnd = LI
       uniform vec2 uResolution;
       uniform float uPixelRatio, uWidth, uFadeEnd;
       ${GLSL_COMMON}
+      ${GLSL_MOVE}
       #include <fog_pars_vertex>
       void main() {
         vec4 lp = vec4(position, 1.0);
@@ -50,6 +51,7 @@ export function createOutlineMaterial({ widthPx = LIGHT.OUTLINE_PX, fadeEnd = LI
         ln = mat3(instanceMatrix) * ln;
         #endif
         vec4 wp = modelMatrix * lp;
+        wp.xyz = jjMove(wp.xyz);
         vec4 mvPosition = viewMatrix * wp;
         vec4 clip = projectionMatrix * mvPosition;
         vec3 nv = normalize(mat3(viewMatrix) * normalize(mat3(modelMatrix) * ln));

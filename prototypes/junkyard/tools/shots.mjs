@@ -112,6 +112,16 @@ export const SETS = {
     { name: '15-ride-k4', q: '?t=8.42&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
     { name: '16-rail-r4b', q: '?line=right&t=10.3&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
   ],
+  step10: [
+    { name: 'carve-spray', q: '?t=6.2&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'k1-landing-burst', q: '?t=3.62&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'boom-sparks', q: '?line=right&t=10.3&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'pipe-dust', q: '?line=right&t=4.0&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'speed-k4', q: '?t=8.0&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'flow-ribbon', q: '?t=16.0&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'tracks-lap2', q: '?t=52&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'portrait', q: '?t=6.2&freeze=1&play=1', view: 'portrait', wait: '__shotReady', settle: 600 },
+  ],
   step03b: [
     { name: 'start-pad', q: '?view=look&cam=start', view: 'landscape', wait: '__shotReady' },
     { name: 'd1', q: '?view=look&cam=d1', view: 'landscape', wait: '__shotReady' },

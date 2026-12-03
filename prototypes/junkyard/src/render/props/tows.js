@@ -47,7 +47,7 @@ export function buildTows(pb) {
       ropePts.push(W(p.x, p.y + ROPE_HEIGHT + ropeSag(s), p.z));
     }
     const curve = new THREE.CatmullRomCurve3(ropePts);
-    pb.add(new THREE.TubeGeometry(curve, ropePts.length * 2, 0.025, 4, false), { colour: rope, cap: 0, ink: false });
+    pb.add(new THREE.TubeGeometry(curve, ropePts.length * 2, 0.025, 4, false), { colour: rope, cap: 0, ink: false, sway: 0.4 });
     // the gate: two striped posts either side of the path and a TOW board between them
     towAt(t, 0, p);
     const nx = p.dz, nz = -p.dx;

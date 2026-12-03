@@ -1,0 +1,151 @@
+// Synthesised sound (plan, "Sound"): every effect is built from oscillators and noise at run time, so nothing
+// ships as an audio file. The context starts on the first touch or key (browsers require a gesture).
+// Loops: carve hiss, grind ring, tow motor. One-shots: pop, landing thump (scaled by the drop), a clang per bonk
+// target, the PERFECT chime, a sweep when a line banks, and a spray can (tag spots). Music is off.
+
+const BONK_TONE = { B1: 310, B2: 360, B3: 95, B4: 720, B5: 280, B6: 520, H1: 120 };
+
+export function createSfx() {
+  let ac = null, master = null, noise = null;
+  const loops = {};
+  const state = { muted: false, unlocked: false };
+
+  function noiseBuffer() {
+    const len = ac.sampleRate * 2;
+    const b = ac.createBuffer(1, len, ac.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  }
+  function noiseSrc() { const s = ac.createBufferSource(); s.buffer = noise; s.loop = true; return s; }
+
+  function makeLoops() {
+    // carve: band-passed noise
+    {
+      const src = noiseSrc(), f = ac.createBiquadFilter(), g = ac.createGain();
+      f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 0.7; g.gain.value = 0;
+      src.connect(f).connect(g).connect(master); src.start();
+      loops.carve = { g, f };
+    }
+    // grind: a ringing metallic tone over high noise
+    {
+      const src = noiseSrc(), f = ac.createBiquadFilter(), g = ac.createGain();
+      f.type = 'bandpass'; f.frequency.value = 5200; f.Q.value = 3;
+      const o1 = ac.createOscillator(), o2 = ac.createOscillator(), og = ac.createGain();
+      o1.type = 'triangle'; o1.frequency.value = 1180; o2.type = 'sine'; o2.frequency.value = 1777; og.gain.value = 0.25;
+      o1.connect(og); o2.connect(og); og.connect(g);
+      src.connect(f).connect(g); g.gain.value = 0; g.connect(master);
+      src.start(); o1.start(); o2.start();
+      loops.grind = { g, og, f };
+    }
+    // tow motor: a low sawtooth through a low-pass, with a slow throb
+    {
+      const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain(), lfo = ac.createOscillator(), lg = ac.createGain();
+      o.type = 'sawtooth'; o.frequency.value = 52; f.type = 'lowpass'; f.frequency.value = 300; g.gain.value = 0;
+      lfo.frequency.value = 6; lg.gain.value = 6; lfo.connect(lg).connect(o.frequency);
+      o.connect(f).connect(g).connect(master); o.start(); lfo.start();
+      loops.tow = { g };
+    }
+  }
+
+  function unlock() {
+    if (state.unlocked) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ac = new AC();
+      master = ac.createGain();
+      master.gain.value = 0.55;
+      master.connect(ac.destination);
+      noise = noiseBuffer();
+      makeLoops();
+      state.unlocked = true;
+      if (ac.state === 'suspended') ac.resume();
+    } catch (e) {
+      console.warn('audio unavailable', e);
+    }
+  }
+  const once = () => { unlock(); };
+  addEventListener('pointerdown', once, { passive: true });
+  addEventListener('touchstart', once, { passive: true });
+  addEventListener('keydown', once);
+
+  const now = () => ac.currentTime;
+  function env(g, t, a, peak, d) {
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + a);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
+  }
+  function tone(freq, { type = 'sine', a = 0.005, d = 0.3, peak = 0.3, to = null, at = 0 } = {}) {
+    const t = now() + at, o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    if (to) o.frequency.exponentialRampToValueAtTime(to, t + a + d);
+    env(g, t, a, peak, d);
+    o.connect(g).connect(master); o.start(t); o.stop(t + a + d + 0.05);
+  }
+  function burst({ type = 'lowpass', freq = 800, q = 0.7, a = 0.003, d = 0.2, peak = 0.4, to = null, at = 0 } = {}) {
+    const t = now() + at, s = noiseSrc(), f = ac.createBiquadFilter(), g = ac.createGain();
+    f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+    if (to) f.frequency.exponentialRampToValueAtTime(to, t + a + d);
+    env(g, t, a, peak, d);
+    s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + a + d + 0.05);
+  }
+
+  const sfx = {
+    state,
+    unlock,
+    play(name, o = {}) {
+      if (!state.unlocked || state.muted) return;
+      switch (name) {
+        case 'pop': tone(190, { to: 95, d: 0.12, peak: 0.35 }); burst({ type: 'highpass', freq: 3000, d: 0.04, peak: 0.2 }); break;
+        case 'land': {
+          const k = Math.max(0.2, Math.min(1, (o.drop || 1) / 4));
+          tone(80, { to: 45, d: 0.22, peak: 0.5 * k }); burst({ freq: 500, d: 0.18 + 0.12 * k, peak: 0.45 * k }); break;
+        }
+        case 'bonk': {
+          const f = BONK_TONE[o.id] || 300;
+          // inharmonic partials: a struck can or sign
+          for (const [m, p, d] of [[1, 0.35, 0.5], [2.76, 0.18, 0.3], [5.4, 0.1, 0.18]]) tone(f * m, { type: o.id === 'B3' ? 'sine' : 'triangle', d, peak: p });
+          if (o.id === 'B3' || o.id === 'H1') burst({ freq: 300, d: 0.15, peak: 0.4 });
+          break;
+        }
+        case 'perfect': tone(1318.5, { d: 0.35, peak: 0.18 }); tone(1760, { d: 0.5, peak: 0.16, at: 0.07 }); break;
+        case 'bank': tone(420, { to: 1260, a: 0.02, d: 0.42, peak: 0.16, type: 'triangle' }); break;
+        case 'slash': burst({ type: 'bandpass', freq: 1800, q: 0.8, d: 0.28, peak: 0.45, to: 900 }); break;
+        case 'spray': {
+          // a spray can: a rattle, then a hiss
+          for (let i = 0; i < 3; i++) tone(900 + i * 40, { type: 'square', d: 0.03, peak: 0.05, at: i * 0.06 });
+          burst({ type: 'highpass', freq: 4200, a: 0.04, d: 0.5, peak: 0.25, at: 0.2 });
+          break;
+        }
+        default: break;
+      }
+    },
+    /** Every frame: loop levels from the rider. */
+    update(r) {
+      if (!state.unlocked) return;
+      const t = now(), m = state.muted ? 0 : 1;
+      const sp = r.speedNow || 0;
+      const carve = r.mode === 'RIDE' ? Math.min(1, 0.15 + Math.abs(r.lean || 0) * 1.6) * Math.min(1, sp / 18) * 0.22 : 0;
+      loops.carve.g.gain.setTargetAtTime(carve * m, t, 0.05);
+      loops.carve.f.frequency.setTargetAtTime(1600 + sp * 80, t, 0.1);
+      const rail = r.mode === 'GRIND' && r.grind && r.grind.kind === 'rail';
+      const concrete = rail && r.grind.q.material === 'concrete';
+      loops.grind.g.gain.setTargetAtTime(rail ? 0.16 * m : 0, t, 0.03);
+      loops.grind.og.gain.setTargetAtTime(concrete ? 0.02 : 0.25, t, 0.05);
+      loops.grind.f.frequency.setTargetAtTime(concrete ? 1400 : 5200, t, 0.05);
+      const tow = r.mode === 'GRIND' && r.grind && r.grind.kind === 'tow';
+      loops.tow.g.gain.setTargetAtTime(tow ? 0.12 * m : 0, t, 0.2);
+    },
+    /** Rider events to one-shots. */
+    event(e) {
+      if (e.type === 'pop') sfx.play('pop');
+      if (e.type === 'pop' && e.perfect) sfx.play('perfect');
+      if (e.type === 'land') sfx.play('land', { drop: e.drop || 0.5 });
+      if (e.type === 'bonk') sfx.play('bonk', { id: e.id });
+      if (e.type === 'hoop' && e.through) sfx.play('bonk', { id: 'H1' });
+      if (e.type === 'slash') sfx.play('slash');
+    },
+  };
+  return sfx;
+}

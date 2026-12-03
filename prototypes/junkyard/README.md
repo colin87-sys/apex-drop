@@ -5,9 +5,9 @@ lives in this folder, with its own `package.json`, Vite config and `node_modules
 imported; code taken from the game is copied into `src/vendor/apex/` and `tools/kit/` with a header naming the
 source path and commit.
 
-The approved build plan is in `docs-plan/PLAN.md` (with `docs-plan/park-map.png`). Build progress: steps 1 to 9
+The approved build plan is in `docs-plan/PLAN.md` (with `docs-plan/park-map.png`). Build progress: steps 1 to 10
 (scaffold, park data and terrain, look slice, ride, air and land, gestures and basic display, rails and the
-rest of the park, tricks and scoring, the rider, props and graffiti). The step 5 build is Test link 1; step 8 is Test link 2.
+rest of the park, tricks and scoring, the rider, props and graffiti, effects, tracks, sound and camera). The step 5 build is Test link 1; step 8 is Test link 2.
 
 ## Run
 
@@ -90,6 +90,19 @@ tow ropes, so a region out of view is culled whole. Graffiti, the chain-link mes
 sample one 2048 px canvas atlas (`getGraffitiAtlas` in `src/render/graffiti.js`): one decal mesh, one draw call.
 `?view=look&cam=<name>` shows the 12 fixed cameras (`start d1 d1close r1 sun bank leftLine terraceB bus hoop pit
 overview`) plus `wall` (the start wall and billboard, looking back uphill).
+
+## Effects, tracks, sound and camera (step 10)
+
+- `src/render/tracks.js`: the 2048 x 1024 track map (11 cm per pixel), stamped from the simulation each step the
+  board rides on snow, blended with MAX and never cleared; the snow material darkens toward the track blue.
+- `src/render/effects.js`: snow spray, sparks on steel, dust on concrete and paint mist in one Points draw call
+  (300 spray + 160 other), the FLOW ribbon, speed streaks (a 2D overlay above 18 m/s) and the bonk wobble.
+- Props sway (flags, the tow rope, the crane hook cable) and wobble (bonk targets, the hoop) in the junk and ink
+  vertex shaders, from the `move` attribute the prop builder writes (`sway`, `wobble` options).
+- `src/audio/sfx.js`: every sound synthesised with WebAudio, started on the first touch or key.
+- Camera: the quarter-pipe hold (`overQuarter` in `src/render/camera.js`).
+- Checks: `tests/camera.test.mjs` (the camera on the three autopilot lines and the quarter hold) and
+  `cd tools && node track-check.mjs --out <folder>` (lap 1's tracks after lap 2, in headless Chromium).
 
 ## Playing (Test link 1)
 
@@ -181,3 +194,10 @@ carries its own timestamp, and the world runs at a fifth of real time for the go
     lowered from 1.475 to 1.41 m, a skin strip `#E2A98A` with cheeks `#E58F80` between them.
   - Tag spot 6 moved from pz 55 to 60 so it sits on a wall container, not in the gap between two.
   - The billboard stands 8.4 m up on two legs so it reads above the start wall behind it.
+- Step 10 additions:
+  - Track depth 0.75 to 1.0 across the stamp (the carving edge deeper), full track tint at depth 1.
+  - Spray: 90 puffs a second at full lean and 20 m/s; 10 on a pop; sparks 70 a second, dust 40 a second.
+  - Wobble: 0.22 rad, 11 rad/s, decaying at 3.2/s; sway 7 cm.
+  - `tools/dist-check.mjs` runs its gold-zone tap at 1/12 of real time (was 1/5): software GL now draws about
+    4 frames a second and the tap arrived after the lip.
+  - Birch puffs under 0.9 m radius use an icosahedron with no subdivision (triangle budget; 80 to 20 triangles).

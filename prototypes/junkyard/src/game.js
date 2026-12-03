@@ -20,12 +20,16 @@ import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
 import { createHud } from './ui/hud.js';
 import { createScore, SPOTS } from './sim/score.js';
+import { createEffects } from './render/effects.js';
+import { createTracks } from './render/tracks.js';
+import { createSfx } from './audio/sfx.js';
+import { snowAt } from './park/terrain.js';
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPSLIDE', nosepress: 'NOSE PRESS', tailpress: 'TAIL PRESS' };
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
-export function createGame({ scene, camera, canvas, params }) {
+export function createGame({ scene, camera, canvas, params, renderer }) {
   const rider = createRider();
   const LINE_ORDER = ['centre', 'left', 'right'];
   const railPops = params.get('pops') !== '0'; // the autopilot pops the rail gaps (as a showcase)
@@ -39,6 +43,9 @@ export function createGame({ scene, camera, canvas, params }) {
   const railZones = buildRailZones();
   scene.add(railZones.mesh);
   const towHandle = createTowHandle(scene);
+  const fx = createEffects(scene, { quality: scene.userData.shadowInfo?.tier === 'low' ? 0.5 : 1 });
+  const tracks = renderer ? createTracks(renderer) : null;
+  const sfx = createSfx();
   const score = createScore();
   const hud = createHud({ onPause: (on) => setPaused(on), sticky: params.get('freeze') === '1' });
   const wipe = document.createElement('div');
@@ -62,7 +69,7 @@ export function createGame({ scene, camera, canvas, params }) {
   const control = createControl(source);
 
   const game = {
-    rider, chase, autopilot, control, hud, gestures, score, view, anim,
+    rider, chase, autopilot, control, hud, gestures, score, view, anim, fx, tracks, sfx,
     playing: false,
     paused: false,
     scoreSeen: 0,
@@ -105,13 +112,21 @@ export function createGame({ scene, camera, canvas, params }) {
     }
     const input = game.playing ? control.input(rider) : autopilot.input(rider);
     rider.step(dt, input);
+    // the board cuts the track map while it rides on snow (not on box tops, rails or in the air)
+    if (tracks) tracks.feed(rider.x, rider.z, rider.heading, rider.lean, rider.mode === 'RIDE' && rider.y - snowAt(rider.x, rider.z) < 0.15);
     // scoring runs with the simulation (deterministic for fast-forwards)
     const ev = rider.events;
     for (; game.scoreSeen < ev.length; game.scoreSeen++) score.event(ev[game.scoreSeen], rider);
     score.step(dt, rider);
-    if (ffwd) { for (; game.seen < ev.length; game.seen++) anim.event(ev[game.seen]); anim.update(dt, animState()); }
+    if (ffwd) {
+      // the last moments of a fast-forward also run the effects, so a frozen screenshot shows its spray and sparks
+      const fxOn = ffEnd - rider.time < 1.2;
+      for (; game.seen < ev.length; game.seen++) { anim.event(ev[game.seen]); if (fxOn) fx.event(ev[game.seen], rider); }
+      anim.update(dt, animState());
+      if (fxOn) fx.update(dt, rider, { flow: score.flowOn });
+    }
   }
-  let ffwd = false;
+  let ffwd = false, ffEnd = 0;
   const animState = () => riderState(rider, { zone: !!popZoneAt(rider.x, rider.z), paused: game.paused });
   const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step });
 
@@ -123,6 +138,8 @@ export function createGame({ scene, camera, canvas, params }) {
       const e = ev[game.seen];
       record(e);
       anim.event(e);
+      fx.event(e, rider);
+      sfx.event(e);
       if (e.type === 'land') chase.onLand();
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
       if (e.type === 'slash') doTwist(-0.55, 0.38);
@@ -150,7 +167,7 @@ export function createGame({ scene, camera, canvas, params }) {
     }
     for (const o of score.out.splice(0)) {
       if (o.type === 'entry') hud.entry(o);
-      else if (o.type === 'bank') hud.bank(o);
+      else if (o.type === 'bank') { hud.bank(o); sfx.play('bank'); }
       else if (o.type === 'grade') hud.grade(o.grade);
       else if (o.type === 'gap') hud.stamp(o.label);
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); }
@@ -163,6 +180,7 @@ export function createGame({ scene, camera, canvas, params }) {
   const ff = parseFloat(params.get('t') || '0');
   const freeze = params.get('freeze') === '1';
   ffwd = true;
+  ffEnd = rider.time + ff;
   for (let t = 0; t < ff; t += SIM.DT) step(SIM.DT);
   ffwd = false;
   game.seen = rider.events.length;
@@ -191,8 +209,21 @@ export function createGame({ scene, camera, canvas, params }) {
     zones.update(p, dt);
     railZones.update(rider, dt);
     towHandle.update(rider, p);
+    fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn, camera, renderer });
+    sfx.update(rider);
+    if (tracks) tracks.flush();
     hud.setSpeed(rider.speedKmh());
     hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line });
+  };
+  /** Run the simulation for `seconds` at once (tools): stamps tracks as it goes, calls onStep(rider) each step. */
+  game.simulate = (seconds, onStep) => {
+    for (let t = 0; t < seconds; t += SIM.DT) {
+      step(SIM.DT);
+      if (onStep && onStep(rider) === false) break;
+      if (tracks && Math.round(t / SIM.DT) % 120 === 0) tracks.flush();
+    }
+    if (tracks) tracks.flush();
+    game.seen = rider.events.length;
   };
   game.loop = loop;
   game.popZoneAt = popZoneAt;

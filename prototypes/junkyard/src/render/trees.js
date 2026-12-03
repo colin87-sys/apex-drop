@@ -118,7 +118,8 @@ function birchGeometry() {
   pb.rod(new THREE.Vector3(0.05, 4.2, 0), new THREE.Vector3(-1.1, 5.8, -0.4), 0.05, { colour: trunk, cap: 0 }, 5, 0.02);
   const puffs = [[0.1, 7.3, 0, 1.25], [1.2, 5.6, 0.3, 1.0], [-1.0, 6.1, -0.4, 1.05], [0.5, 4.6, -0.8, 0.85], [-0.4, 4.9, 0.8, 0.85], [0.2, 6.2, 0.9, 0.9], [-0.2, 8.2, -0.1, 0.8]];
   puffs.forEach(([x, y, z, r], i) => {
-    const g = new THREE.IcosahedronGeometry(r, 1);
+    // the three small inner puffs are mostly hidden by the big ones: one subdivision less (triangle budget)
+    const g = new THREE.IcosahedronGeometry(r, r < 0.9 ? 0 : 1);
     g.scale(1.25, 0.78, 1.25);
     g.translate(x, y, z);
     pb.add(g, { colour: lin(i % 2 ? '#EFEEF8' : '#F8F8FD'), cap: 1, flat: true });

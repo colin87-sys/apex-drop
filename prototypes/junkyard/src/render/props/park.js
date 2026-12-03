@@ -399,7 +399,7 @@ function bonks(pick, r) {
   for (const t of BONK_TARGETS) {
     const def = BONKS.find((d) => d.id === t.id);
     const pb = pick(t.z), x = t.x, z = -t.z, y = t.y0;
-    if (def.kind === 'drum') buildDrum(pb, x, y + 0.04, z, P[def.colour] || P.fadedBlue);
+    if (def.kind === 'drum') { pb.wobble = t.id; buildDrum(pb, x, y + 0.04, z, P[def.colour] || P.fadedBlue); pb.wobble = null; }
     else if (def.kind === 'tyres') {
       const n = 7;
       for (let i = 0; i < n; i++) tyre(pb, x + (r() - 0.5) * 0.12, y + 0.14 + i * 0.3, z + (r() - 0.5) * 0.12, 0.42, 0.16, (r() - 0.5) * 0.12, { wobble: t.id });
@@ -445,16 +445,16 @@ function hoop(pb) {
       if (n.z > 0.55 && rr > R - 0.12 && rr < R + 0.16) return lime;
       return rr > R + 0.3 && Math.sin(a * 36) > 0 ? black.clone().multiplyScalar(1.5) : black;
     },
-    cap: 1, sway: 1,
+    cap: 1, wobble: 'H1',
   });
   // four chains to the hook
   const hookY = y + R + 2.6;
   for (const a of [0.55, 1.15, 1.99, 2.59]) {
     const top = V(x, hookY, z);
     const bot = V(x + Math.cos(a) * (R + 0.2), y + Math.sin(a) * (R + 0.2), z);
-    beam(pb, bot, top, 0.045, 0.045, { ...steelOpts('#6f747d', 0.8), sway: 1 });
+    beam(pb, bot, top, 0.045, 0.045, { ...steelOpts('#6f747d', 0.8), wobble: 'H1' });
   }
-  pb.add(new THREE.TorusGeometry(0.18, 0.05, 6, 12).translate(x, hookY + 0.15, z), { ...steelOpts('#3f434c', 0.6), sway: 1 });
+  pb.add(new THREE.TorusGeometry(0.18, 0.05, 6, 12).translate(x, hookY + 0.15, z), { ...steelOpts('#3f434c', 0.6), wobble: 'H1' });
   return V(x, hookY + 0.3, z);
 }
 

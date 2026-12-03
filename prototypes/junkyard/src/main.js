@@ -64,7 +64,7 @@ async function buildView() {
     const { buildLookScene } = await import('./render/lookScene.js');
     await buildLookScene(scene, renderer, camera, { ...cam, rider: null });
     const { createGame } = await import('./game.js');
-    game = createGame({ scene, camera, canvas, params });
+    game = createGame({ scene, camera, canvas, params, renderer });
     window.__game = game;
   } else if (view === 'grey') {
     const { buildGreyScene } = await import('./debug/greyScene.js');

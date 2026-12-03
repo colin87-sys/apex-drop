@@ -1,0 +1,264 @@
+// Riding effects (plan, "Effects"): snow spray (a fan when carving, 40 on landing, a wall of 60 on a slash), grind
+// sparks on steel and dust on concrete, paint mist (tag spots), the FLOW ribbon, speed streaks at the screen edge,
+// and the bonk wobble driver. Particles are one Points draw call; the ribbon one mesh; streaks a 2D overlay.
+// Reads the rider state (park axes; world z = -pz) and the rider's events.
+import * as THREE from 'three';
+import { SHARED } from './shaderLib.js';
+import { WOBBLE_IDS } from './props/builder.js';
+import { BONK_TARGETS, HOOP_ZONE } from '../park/zones.js';
+import { PALETTE } from '../config.js';
+
+export const FX = {
+  SPRAY_MAX: 300, OTHER_MAX: 160, // snow spray, then sparks / dust / mist
+  LAND_BURST: 40, SLASH_WALL: 60,
+  CARVE_RATE: 90, // spray per second at full lean and 20 m/s
+  STREAK_FROM: 18, // m/s
+  RIBBON_TIME: 1.2,
+  WOBBLE_ANGLE: 0.22, WOBBLE_FREQ: 11, WOBBLE_DECAY: 3.2,
+};
+
+const rand = (a, b) => a + Math.random() * (b - a);
+
+function makePoints(max) {
+  const pos = new Float32Array(max * 3), col = new Float32Array(max * 4), size = new Float32Array(max);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('aCol', new THREE.BufferAttribute(col, 4).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1).setUsage(THREE.DynamicDrawUsage));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, fog: true,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uScale: { value: 400 }, uSunDir: SHARED.uSunDir, uShade: { value: new THREE.Color(PALETTE.snowShadow) } },
+    vertexShader: /* glsl */ `
+      attribute vec4 aCol;
+      attribute float aSize;
+      uniform float uScale;
+      varying vec4 vCol;
+      #include <fog_pars_vertex>
+      void main() {
+        vCol = aCol;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        gl_PointSize = aSize * uScale / max(0.5, -mvPosition.z);
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uShade;
+      varying vec4 vCol;
+      #include <fog_pars_fragment>
+      void main() {
+        vec2 d = gl_PointCoord - 0.5;
+        float r = length(d) * 2.0;
+        if (r > 1.0) discard;
+        // a toon puff: lit top-left, the shadow blue lower right, a soft rim
+        float lit = step(0.0, -d.x * 0.5 - d.y + 0.12);
+        vec3 c = vCol.a < 0.0 ? vCol.rgb : mix(mix(vCol.rgb * uShade, vCol.rgb, 0.55), vCol.rgb, lit);
+        gl_FragColor = vec4(c, abs(vCol.a) * (1.0 - smoothstep(0.7, 1.0, r)));
+        #include <fog_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  pts.name = 'fx:particles';
+  pts.renderOrder = 3;
+  return { pts, pos, col, size, geo };
+}
+
+export function createEffects(scene, { quality = 1 } = {}) {
+  const sprayMax = Math.round(FX.SPRAY_MAX * quality), otherMax = Math.round(FX.OTHER_MAX * quality);
+  const max = sprayMax + otherMax;
+  const P = makePoints(max);
+  scene.add(P.pts);
+  // particle state: x y z (world), vx vy vz, age, life, size, kind (0 snow, 1 spark, 2 dust, 3 mist), colour
+  const parts = [];
+  const free = { spray: sprayMax, other: otherMax };
+  const dust = new THREE.Color('#E9ECF2'), white = new THREE.Color(PALETTE.snowSun), spark = new THREE.Color('#FFB347'), sparkHot = new THREE.Color('#FFF1B0');
+
+  function emit(kind, x, y, z, vx, vy, vz, life, size, colour = white) {
+    const pool = kind === 0 ? 'spray' : 'other';
+    if (free[pool] <= 0) return;
+    free[pool]--;
+    parts.push({ kind, pool, x, y, z, vx, vy, vz, age: 0, life, size, colour });
+  }
+
+  /** Snow spray around a world point, thrown toward (dx, dz) with spread. */
+  function spray(n, x, y, z, dx, dz, speed, up, spread = 0.6, size = 0.22) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.atan2(dz, dx) + rand(-spread, spread), s = speed * rand(0.4, 1);
+      emit(0, x + rand(-0.15, 0.15), y + rand(0, 0.1), z + rand(-0.15, 0.15), Math.cos(a) * s, up * rand(0.5, 1.2), Math.sin(a) * s, rand(0.45, 0.9), size * rand(0.6, 1.4));
+    }
+  }
+
+  // ---- ribbon (FLOW) ----
+  const RN = 64;
+  const rPos = new Float32Array(RN * 2 * 3), rCol = new Float32Array(RN * 2 * 4);
+  const rGeo = new THREE.BufferGeometry();
+  rGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3).setUsage(THREE.DynamicDrawUsage));
+  rGeo.setAttribute('color', new THREE.BufferAttribute(rCol, 4).setUsage(THREE.DynamicDrawUsage));
+  const idx = [];
+  for (let i = 0; i < RN - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  rGeo.setIndex(idx);
+  const ribbon = new THREE.Mesh(rGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: true }));
+  ribbon.frustumCulled = false;
+  ribbon.name = 'fx:ribbon';
+  ribbon.renderOrder = 3;
+  scene.add(ribbon);
+  const trail = []; // { x, y, z, sx, sz, t }
+  const pink = new THREE.Color(PALETTE.pink), cyan = new THREE.Color(PALETTE.cyan), tmpC = new THREE.Color();
+
+  // ---- speed streaks: a 2D overlay ----
+  const canvas = document.createElement('canvas');
+  canvas.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;';
+  canvas.className = 'jj-streaks';
+  document.body.appendChild(canvas);
+  const ctx = canvas.getContext('2d');
+  const streaks = Array.from({ length: 16 }, () => ({ a: Math.random() * Math.PI * 2, t: Math.random(), len: rand(0.08, 0.2), speed: rand(1.5, 2.6) }));
+  let streakAlpha = 0;
+
+  // ---- bonk wobble ----
+  const wob = WOBBLE_IDS.map((id) => {
+    const b = BONK_TARGETS.find((t) => t.id === id);
+    const pivot = b ? new THREE.Vector3(b.x, b.y0, -b.z) : new THREE.Vector3(HOOP_ZONE.x, HOOP_ZONE.y + HOOP_ZONE.innerR + 0.45 + 2.9, -HOOP_ZONE.z);
+    return { id, pivot, t: 99, dir: 1, amp: 1 };
+  });
+  SHARED.uWobble.value.forEach((v, i) => v.set(wob[i].pivot.x, wob[i].pivot.y, wob[i].pivot.z, 0));
+
+  let time = 0, carveAcc = 0, grindAcc = 0;
+  const fx = {
+    parts, ribbon, canvas, wob,
+    count: () => parts.length,
+    event(e, r) {
+      const x = r.x, y = r.y, z = -r.z;
+      if (e.type === 'land' && !e.rail) {
+        const n = Math.round(FX.LAND_BURST * Math.min(1.3, 0.5 + (e.drop || 1) / 4) * quality);
+        for (let i = 0; i < n; i++) spray(1, x, y, z, Math.cos(i), Math.sin(i), rand(2, 4.5), 2.2, Math.PI, 0.26);
+      } else if (e.type === 'slash') {
+        // a wall thrown out to the outside of the turn: world travel (sin h, -cos h), world right (cos h, sin h)
+        const h = r.heading, side = (r.lean || 0) >= 0 ? -1 : 1;
+        spray(Math.round(FX.SLASH_WALL * quality), x, y, z, Math.cos(h) * side + Math.sin(h) * 0.4, Math.sin(h) * side - Math.cos(h) * 0.4, 5.5, 3.6, 0.5, 0.3);
+      } else if (e.type === 'bonk' || e.type === 'hoop') {
+        const id = e.type === 'hoop' ? 'H1' : e.id;
+        const w = wob.find((o) => o.id === id);
+        if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = e.type === 'hoop' ? 0.5 : 1; }
+      } else if (e.type === 'pop' && !e.rail) {
+        spray(Math.round(10 * quality), x, y, z, Math.sin(r.heading), -Math.cos(r.heading), 1.5, 1.2, Math.PI, 0.18);
+      }
+    },
+    /** Paint mist for a tag spot (step 11): a cloud of coloured puffs at a world point. */
+    mist(x, y, z, colours, n = 40) {
+      for (let i = 0; i < n; i++) {
+        const c = new THREE.Color(colours[i % colours.length]);
+        emit(3, x + rand(-1, 1), y + rand(-0.6, 0.6), z + rand(-0.3, 0.3), rand(-0.5, 0.5), rand(0.1, 0.6), rand(-0.5, 0.5), rand(0.6, 1.1), rand(0.35, 0.6), c);
+      }
+    },
+    update(dt, r, { flow = false, camera = null, renderer = null } = {}) {
+      time += dt;
+      SHARED.uTime.value = time;
+      const x = r.x, y = r.y, z = -r.z, sp = r.speedNow || 0;
+      // carving fan
+      if (r.mode === 'RIDE' && dt > 0) {
+        const k = Math.min(1, Math.abs(r.lean || 0) / 0.5) * Math.min(1, sp / 20);
+        carveAcc += FX.CARVE_RATE * quality * k * k * dt;
+        while (carveAcc >= 1) {
+          carveAcc -= 1;
+          // thrown from the tail, outward of the turn (lean > 0 turns right, so the outside is the left)
+          const h = r.heading, s = Math.sign(r.lean || 1);
+          const tx = Math.sin(h), tz = -Math.cos(h), rx = Math.cos(h), rz = Math.sin(h);
+          spray(1, x - tx * 0.5, y, z - tz * 0.5, -s * rx * 0.8 - tx * 0.3, -s * rz * 0.8 - tz * 0.3, 2.5 + sp * 0.12, 1.6, 0.5, 0.2);
+        }
+      }
+      // grinding: sparks on steel, dust on concrete
+      if (r.mode === 'GRIND' && r.grind && r.grind.kind === 'rail' && dt > 0) {
+        const steel = r.grind.q.material !== 'concrete';
+        grindAcc += (steel ? 70 : 40) * quality * dt;
+        while (grindAcc >= 1) {
+          grindAcc -= 1;
+          // along the board (world travel direction), thrown back off the rail
+          const h = r.heading, tx = Math.sin(h), tz = -Math.cos(h), o = rand(-0.4, 0.4);
+          if (steel) emit(1, x + o * tx, y - 0.02, z + o * tz, -tx * rand(1, 3) + rand(-1.5, 1.5), rand(0.5, 2.5), -tz * rand(1, 3) + rand(-1.5, 1.5), rand(0.2, 0.45), rand(0.05, 0.09), Math.random() < 0.4 ? sparkHot : spark);
+          else emit(2, x + o * tx, y, z + o * tz, rand(-0.8, 0.8), rand(0.2, 0.9), rand(-0.8, 0.8), rand(0.4, 0.8), rand(0.14, 0.24), dust);
+        }
+      }
+      // integrate
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i];
+        p.age += dt;
+        if (p.age >= p.life) { free[p.pool]++; parts.splice(i, 1); continue; }
+        const g = p.kind === 1 ? 9.8 : p.kind === 3 ? 0.3 : 5.5, drag = p.kind === 1 ? 0.2 : p.kind === 3 ? 2.5 : 1.6;
+        p.vy -= g * dt;
+        const f = Math.exp(-drag * dt);
+        p.vx *= f; p.vy *= f; p.vz *= f;
+        p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
+      }
+      for (let i = 0; i < max; i++) {
+        const p = parts[i];
+        if (!p) { P.size[i] = 0; P.col[i * 4 + 3] = 0; continue; }
+        P.pos[i * 3] = p.x; P.pos[i * 3 + 1] = p.y; P.pos[i * 3 + 2] = p.z;
+        const t = p.age / p.life;
+        const grow = p.kind === 0 || p.kind === 2 ? 0.6 + 0.9 * t : p.kind === 3 ? 0.7 + 0.8 * t : 1 - 0.5 * t;
+        P.size[i] = p.size * grow;
+        P.col[i * 4] = p.colour.r; P.col[i * 4 + 1] = p.colour.g; P.col[i * 4 + 2] = p.colour.b;
+        // sparks glow (negative alpha = unlit)
+        const a = (1 - t * t) * (p.kind === 3 ? 0.75 : 0.95);
+        P.col[i * 4 + 3] = p.kind === 1 ? -a : a;
+      }
+      P.geo.attributes.position.needsUpdate = true;
+      P.geo.attributes.aCol.needsUpdate = true;
+      P.geo.attributes.aSize.needsUpdate = true;
+      if (renderer) {
+        const v = new THREE.Vector2();
+        renderer.getDrawingBufferSize(v);
+        P.pts.material.uniforms.uScale.value = v.y / (2 * Math.tan(((camera ? camera.fov : 60) * Math.PI) / 360));
+      }
+
+      // ribbon: board positions over the last RIBBON_TIME while FLOW is on
+      if (flow && dt > 0) trail.push({ x, y: y + 0.08, z, h: r.mode === 'AIR' ? Math.atan2(r.vx, r.vz) : r.heading, t: time });
+      while (trail.length && (time - trail[0].t > FX.RIBBON_TIME || trail.length > RN)) trail.shift();
+      for (let i = 0; i < RN; i++) {
+        const q = trail[Math.max(0, trail.length - RN + i)] || null;
+        const o = i * 2;
+        if (!q || trail.length < 2) { rCol[o * 4 + 3] = 0; rCol[o * 4 + 7] = 0; rPos.fill(0, o * 3, o * 3 + 6); continue; }
+        const age = (time - q.t) / FX.RIBBON_TIME;
+        const w = 0.16 * (1 - age);
+        const sx = Math.cos(q.h) * w, sz = Math.sin(q.h) * w; // world right of travel
+        rPos[o * 3] = q.x - sx; rPos[o * 3 + 1] = q.y; rPos[o * 3 + 2] = q.z - sz;
+        rPos[o * 3 + 3] = q.x + sx; rPos[o * 3 + 4] = q.y; rPos[o * 3 + 5] = q.z + sz;
+        tmpC.copy(pink).lerp(cyan, age);
+        for (const k of [0, 1]) {
+          rCol[(o + k) * 4] = tmpC.r; rCol[(o + k) * 4 + 1] = tmpC.g; rCol[(o + k) * 4 + 2] = tmpC.b; rCol[(o + k) * 4 + 3] = 0.9 * (1 - age);
+        }
+      }
+      rGeo.attributes.position.needsUpdate = true;
+      rGeo.attributes.color.needsUpdate = true;
+      ribbon.visible = trail.length > 1;
+
+      // streaks
+      const want = Math.max(0, Math.min(1, (sp - FX.STREAK_FROM) / 8));
+      streakAlpha += (want - streakAlpha) * Math.min(1, dt * 4);
+      const W = innerWidth, H = innerHeight;
+      if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
+      ctx.clearRect(0, 0, W, H);
+      if (streakAlpha > 0.02) {
+        const cx = W / 2, cy = H * 0.45, R = Math.hypot(W, H) / 2;
+        ctx.lineCap = 'round';
+        for (const s of streaks) {
+          s.t += dt * s.speed;
+          if (s.t > 1) { s.t -= 1; s.a = Math.random() * Math.PI * 2; s.len = rand(0.08, 0.2); }
+          const r0 = R * (0.62 + 0.4 * s.t), r1 = r0 + R * s.len;
+          const ca = Math.cos(s.a), sa = Math.sin(s.a);
+          ctx.strokeStyle = `rgba(255,255,255,${(streakAlpha * 0.55 * Math.sin(Math.PI * s.t)).toFixed(3)})`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.moveTo(cx + ca * r0, cy + sa * r0); ctx.lineTo(cx + ca * r1, cy + sa * r1); ctx.stroke();
+        }
+      }
+
+      // wobble: a damped swing after a hit
+      wob.forEach((w, i) => {
+        w.t += dt;
+        const a = w.t < 3 ? FX.WOBBLE_ANGLE * w.amp * w.dir * Math.exp(-FX.WOBBLE_DECAY * w.t) * Math.sin(FX.WOBBLE_FREQ * w.t) : 0;
+        SHARED.uWobble.value[i].w = a;
+      });
+    },
+  };
+  return fx;
+}

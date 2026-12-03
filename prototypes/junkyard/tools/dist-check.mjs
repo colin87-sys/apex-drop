@@ -83,8 +83,9 @@ async function main() {
     report.checks.promptGoneAfterStart = await game(() => !window.__game.hud.promptVisible);
 
     // 2. tap in a gold zone (straight after the start, while the rider is on the centre line): wait for the rider to be in one, tap, expect a PERFECT POP
-    // the world runs at a fifth of real time for this one check, so the tap is not a frame late (software GL)
-    await game(() => { window.__game.timeScale = 0.2; });
+    // the world runs at a twelfth of real time for this one check, so the tap is not a frame late (software GL
+    // renders about 4 frames a second with the step 10 effects)
+    await game(() => { window.__game.timeScale = 1 / 12; });
     let perfect = null;
     for (let attempt = 0; attempt < 6 && !perfect; attempt++) {
       await page.waitForFunction(() => {
