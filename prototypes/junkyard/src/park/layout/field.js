@@ -88,3 +88,60 @@ export function collect(...parts) {
   }
   return out;
 }
+
+/** Cluster limits (FABLE-FEATURE-PLAN 3.1). */
+export const CLUSTER_LIMITS = { MIN: 2, MAX: 5, MIN_W: 4, MAX_STEP: 4, MAX_ROT: 20 };
+const SLOT_NAMES = { 2: ['left', 'right'], 3: ['left', 'centre', 'right'], 4: ['left', 'centre left', 'centre right', 'right'], 5: ['left', 'centre left', 'centre', 'centre right', 'right'] };
+
+/**
+ * A kicker cluster (FABLE-FEATURE-PLAN 3.1; catalogue A-061 to A-065 the quad row, A-045 the tri-hip, C-082 the plaza
+ * wedges, D-019 the stepped wedges, F-004/F-005 the pair, F-038 to F-042 the array): 2 to 5 kickers side by side that
+ * touch, each with its own height, length and lip angle. `x` is the px of the cluster's centre at the lip row `z`;
+ * `members` run left to right (toward +px):
+ *   { id, W, H, L, lip, dz, rot, deck, v, alt, land, name, size, ... }
+ * `size` (a KICKER_SIZE key) fills any of W, H, L, lip, deck not given. `dz` moves a member's lip down the hill (an
+ * echelon). `rot` is allowed on the two outer members only (a tri-hip or a fan): a turned member pivots about its
+ * inner lip corner, so the seam stays closed at the lip and the feet overlap where both are near zero height.
+ * The left edge is snapped to a whole metre, so with whole-metre widths every seam lies on the snow's 1 m grid.
+ * Each member is a normal KICKERS entry plus `cluster` (the id), `group` (the id: one footprint group, which
+ * overrides a line kicker's own), `slot`, `of`, `seamL`, `seamR` (the sides that join a neighbour) and `e0`, `e1`
+ * (its edges across at the lip row). Members default to `alt: true`; a member on a line passes `alt: false`.
+ * `o` is merged into every member.
+ */
+export function cluster(id, beat, name, x, z, members, o = {}) {
+  const C = CLUSTER_LIMITS, n = members.length, DEG = Math.PI / 180;
+  const fail = (why) => { throw new Error(`cluster ${id}: ${why}`); };
+  if (n < C.MIN || n > C.MAX) fail(`${n} members (${C.MIN} to ${C.MAX})`);
+  const ms = members.map((m) => {
+    const base = m.size ? KICKER_SIZE[m.size] : {};
+    const { size, ...rest } = m;
+    return { ...base, ...(size ? { size } : {}), ...rest };
+  });
+  ms.forEach((m, i) => {
+    if (!m.id) fail(`member ${i} has no id`);
+    for (const k of ['W', 'H', 'L', 'lip']) if (!(m[k] > 0)) fail(`${m.id}: no ${k}`);
+    if (m.W < C.MIN_W) fail(`${m.id}: W ${m.W} under ${C.MIN_W}`);
+    if (m.rot && i !== 0 && i !== n - 1) fail(`${m.id}: only an outer member may be turned`);
+    if (Math.abs(m.rot || 0) > C.MAX_ROT) fail(`${m.id}: rot ${m.rot} over ${C.MAX_ROT}`);
+    if (i > 0) {
+      const a = ms[i - 1], tall = a.H > m.H ? a : m;
+      if (Math.abs(a.H - m.H) > C.MAX_STEP && !tall.deck && !tall.gov) fail(`${a.id} | ${m.id}: height step ${Math.abs(a.H - m.H)} m over ${C.MAX_STEP}`);
+    }
+  });
+  const total = ms.reduce((s, m) => s + m.W, 0);
+  let e = Math.round(x - total / 2);
+  return ms.map((m, i) => {
+    const e0 = e, e1 = e + m.W; e = e1;
+    const zl = z + (m.dz || 0);
+    let c = [(e0 + e1) / 2, zl];
+    if (m.rot) {
+      const r = m.rot * DEG, hw = m.W / 2;
+      c = i === 0 ? [e1 - hw * Math.cos(r), zl + hw * Math.sin(r)] : [e0 + hw * Math.cos(r), zl - hw * Math.sin(r)];
+    }
+    const { dz, ...rest } = m;
+    return {
+      name: `${name}, ${SLOT_NAMES[n][i]}`, alt: true, beat, ...o, ...rest, c,
+      cluster: id, group: id, slot: i, of: n, seamL: i > 0, seamR: i < n - 1, e0, e1,
+    };
+  });
+}

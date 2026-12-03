@@ -15,6 +15,7 @@ import {
   BOXES, BONKS, KICKERS, QUARTERS, STAIR_PROPS, SCENERY_BOXES, SCENERY_CABLES, PAINT_LINES, FINISH, LIFT_GATES, ZONES, TERRAFORM,
 } from '../../park/layout.js';
 import { SOLIDS } from '../../park/solids.js';
+import { seamWalls } from '../../park/seams.js';
 import { RAIL_PATHS } from '../../park/rails.js';
 import { groundAt, snowAt } from '../../park/terrain.js';
 import { quarterExtent } from '../../park/footprints.js';
@@ -88,6 +89,31 @@ function kickerMarks(pb, k) {
     if (k.deck) ribbon(pb, line(cx + s * half, lip, cx + s * half, lip + k.deck - 0.3, 2), w, hex);
   }
   if (k.deck) ribbon(pb, line(cx - half, lip + k.deck - 0.4, cx + half, lip + k.deck - 0.4), w * 0.7, hex);
+}
+
+/** A kicker cluster's seam wall (park/seams.js): a thin snow side wall on the lower member's side of the seam, from
+ *  its snow up to the taller face, with a painted line along its top (the video's pink-edged side walls). It covers
+ *  the half-metre slope the snow grid draws at the step. */
+const SEAM_T = 0.5; // m across: the widest slope the snow grid can draw at a seam (a split cell)
+function seamWall(pb, w) {
+  const pos = [], paint = [];
+  const q = (out, a, b, c, d) => { for (const p of [a, b, c, a, c, d]) out.push(p[0], p[1], -p[2]); };
+  for (let i = 0; i + 1 < w.pts.length; i++) {
+    const [z0, t0, b0, s] = w.pts[i], [z1, t1, b1] = w.pts[i + 1];
+    const xo = w.x + s * SEAM_T;
+    // the outer face (toward the lower member), sunk 5 cm into its snow, and the top
+    const a = [xo, b0 - 0.05, z0], b = [xo, b1 - 0.05, z1], c = [xo, t1, z1], d = [xo, t0, z0];
+    if (s > 0) q(pos, a, b, c, d); else q(pos, b, a, d, c);
+    const e = [w.x, t0, z0], f = [w.x, t1, z1];
+    if (s > 0) q(pos, e, d, c, f); else q(pos, d, e, f, c);
+    // the painted line along the top's outer edge
+    const xi = w.x + s * (SEAM_T - 0.14);
+    const g = [xi, t0 + 0.01, z0], h = [xi, t1 + 0.01, z1], k = [xo, t1 + 0.01, z1], l = [xo, t0 + 0.01, z0];
+    if (s > 0) q(paint, g, l, k, h); else q(paint, l, g, h, k);
+  }
+  const geo = (arr) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3)); g.computeVertexNormals(); return g; };
+  pb.add(geo(pos), { colour: lin(C.snow), rust: 0, chip: 0, cap: 0, ink: false });
+  pb.add(geo(paint), { colour: lin(lineColour(w.x)), rust: 0, chip: 0.15, cap: 0, ink: false });
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -780,10 +806,11 @@ export function buildMainlineProps() {
     const pb = pick(k.c[1], k.c[0]);
     kickerMarks(pb, k);
     // flags at the lips of the bigger jumps, a floodlight tower and catch fences at the Kings and the Last Send
-    if (k.H >= 2.5 && k.W >= 5) for (const s of [-1, 1]) flag(pb, k.c[0] + s * (k.W / 2 + 2.2), k.c[1] - 1.5, lineColour(k.c[0]), s);
+    if (k.H >= 2.5 && k.W >= 5) for (const s of [-1, 1]) if (!(s < 0 ? k.seamL : k.seamR)) flag(pb, k.c[0] + s * (k.W / 2 + 2.2), k.c[1] - 1.5, lineColour(k.c[0]), s);
     if (/^PLX/.test(k.id)) floodTower(pb, k.c[0] - k.W / 2 - 6, k.c[1] + 6, 13);
     if (k.id === 'LSK1') for (const s of [-1, 1]) floodTower(pb, s * (k.W / 2 + 5), k.c[1] + 12, 15);
   }
+  for (const w of seamWalls(KICKERS)) seamWall(pick(w.pts[0][0], w.x), w);
   for (const q of QUARTERS) quarterProps(pick(q.pz0, q.lipPx), q);
   catchFence(pick(1200), [[-17, 1160], [-17, 1480]]);
     for (const s of [-1, 1]) catchFence(pick(2100), [[s * 17, 2085], [s * 19, 2180], [s * 22, 2240]]);

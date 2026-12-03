@@ -15,7 +15,10 @@ const GROUP = {
   K0: 'P1',
   W2: 'R3a',
 };
-const groupOf = (f) => GROUP[f.id] || f.group || f.id;
+// A kicker cluster (layout/field.js cluster) is one group, and that overrides a member's own: a feature grouped with a
+// member (a bonk past its lip, a rail on its deck) joins the cluster's group too.
+const CLUSTER_OF = Object.fromEntries(KICKERS.filter((k) => k.cluster).map((k) => [k.id, k.cluster]));
+const groupOf = (f) => { const g = f.cluster || GROUP[f.id] || f.group || f.id; return CLUSTER_OF[g] || g; };
 
 /** World point of a shape's local point: the shape is written as if rot were 0 and turned by rot about c. */
 export function rotFrame(f) {
