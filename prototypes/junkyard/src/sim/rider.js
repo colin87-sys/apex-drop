@@ -11,8 +11,8 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE } from '../config.js';
-import { KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND } from '../park/layout.js';
+import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK } from '../config.js';
+import { KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM } from '../park/layout.js';
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
@@ -124,14 +124,17 @@ export function kickerAt(x, z) {
   return null;
 }
 const SPINE_BOXES = SPINES.map((s) => ({ id: s.id, px: s.px, half: s.W / 2 + 0.5, z0: s.pz0, z1: s.pz1 + 1 }));
-/** The feature a take-off at (x, z) leaves from: a kicker (turned or not), a spine (either side of its ridge), or
- *  a quarter or bank (its face or deck). Null on plain snow. */
+const ROLLERS = TERRAFORM.filter((t) => t.kind === 'roller'), ROLLER_IDS = new Set(ROLLERS.map((t) => t.id));
+/** The feature a take-off at (x, z) leaves from: a kicker (turned or not), a spine (either side of its ridge), a
+ *  quarter or bank (its face or deck), or a terrain roller. Null on plain snow. */
 export function takeoffIdAt(x, z) {
   const k = kickerAt(x, z);
   if (k) return k;
   for (const s of SPINE_BOXES) if (Math.abs(x - s.px) <= s.half && z >= s.z0 && z <= s.z1) return s.id;
   const sh = shapeInfo(x, z);
   if (sh.kind === 'quarter' && sh.h > 0.05) return sh.id;
+  // a terrain kicker: a roller of the mountain's terraform (FABLE-REVIEW 3.5)
+  for (const t of ROLLERS) if (Math.abs(x - t.c[0]) <= t.a && Math.abs(z - t.c[1]) <= t.b) return t.id;
   return null;
 }
 
@@ -501,6 +504,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.predictIn = 0;
     r.landing = predict();
     r.landingAt = r.time;
+    // a hop over a terrain roller is no feature: it is one with LINK.TERRAIN_AIR s of air or more
+    if (ROLLER_IDS.has(r.takeoffFrom) && r.landing.time < LINK.TERRAIN_AIR) r.takeoffFrom = null;
     tricks.setAir(r.landing.time); // controls fix: each flick trick takes a share of this air
     r.stats.takeoffs++;
     emit({ type: 'takeoff', kind, from: r.takeoffFrom, vy, speed: r.speed, x: r.x, z: r.z, air: r.landing.time, lands: r.landing.surface, ...(pop ? { pop, perfect } : {}) });
@@ -1154,6 +1159,13 @@ export function createRider({ spawn = SPAWN } = {}) {
     const stepRatio = garden || solidAt(nx, nz) || solidAt(ox, oz) ? 1.0 : Math.tan(RIDE.SNOW_SLOPE_MAX);
     r.vy = Math.abs(rise) > run * stepRatio + 1e-4 ? 0 : rise / dt;
     r.x = nx; r.z = nz; r.y = g1;
+    // FABLE-REVIEW 3.5: riding a box's top for LINK.BOX_RIDE s is a feature for the LINE link (event `box-ride`)
+    const sb = solidAt(nx, nz), onBox = sb && g1 > snowAt(nx, nz) + 1e-3 ? sb.id : null;
+    if (onBox && r.boxRide && r.boxRide.id === onBox) {
+      const t0 = r.boxRide.t;
+      r.boxRide.t += dt;
+      if (t0 < LINK.BOX_RIDE && r.boxRide.t >= LINK.BOX_RIDE) emit({ type: 'box-ride', solid: onBox, x: nx, z: nz });
+    } else r.boxRide = onBox ? { id: onBox, t: dt } : null;
     if (!wallEnter(Math.sin(r.heading) * r.speed, r.vy, Math.cos(r.heading) * r.speed)) quarterLaunch(ox, oz);
   }
 

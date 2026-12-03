@@ -127,7 +127,9 @@ export const CHAIN = { STEP: 0.5, MAX_STEPS: 4, PER_AIR: 3 };
 // LINK: every feature (a kicker or quarter takeoff, a rail, a named gap) within WINDOW s of the last one raises the
 // LINE multiplier a STEP (to MAX); switching lane while linked adds SWITCH steps; WINDOW s with no feature drops a step.
 // Controls fix: WINDOW is the line's LINE_OPEN + LINE_FADE (5 s, unchanged), and the LINE bar fades over its last FADE s
-export const LINK = { WINDOW: 5, FADE: 1, STEP: 0.25, MAX: 3, SWITCH: 2 };
+// FABLE-REVIEW 3.5: a box top ridden BOX_RIDE s, and a take-off off a terrain roller with TERRAIN_AIR s of air or
+// more, are features too
+export const LINK = { WINDOW: 5, FADE: 1, STEP: 0.25, MAX: 3, SWITCH: 2, BOX_RIDE: 0.5, TERRAIN_AIR: 0.5 };
 // The lanes' stakes: the Yard (left) is the high-score line, the Courts (right) the fast line, the main line the
 // big-gap line. trick: tricks and rails score x this; gap: named gaps x this; speed: points a second above
 // SPEED_FROM m/s (x speed / SPEED_FROM), and the boost meter fills x fill there.

@@ -1093,3 +1093,9 @@ janky, quite awkward and glitchy. It should look smooth and flow"). Each stage i
   12 m/s, mean distance 5.0 m against 4.8 configured) and that a lap's 900 deg of spins never turn the view (at
   most 15 deg off the travel, the heading's own follow).
 - Result: J13 portrait 13.5 to 15.1% (was 5.5), landscape 14.4 to 15.9%. Every other metric as after stage 3.
+
+### Links from box tops, terrain rollers and pumps (FABLE-REVIEW 3.5; finished by the project lead after a restart)
+
+- Riding a box's top `LINK.BOX_RIDE` 0.5 s emits `box-ride`, which links like a feature. A take-off off a terrain
+  roller (`TERRAFORM` kind `roller`) now has its id, and counts as a feature only with `LINK.TERRAIN_AIR` 0.5 s of air
+  or more. A pump holds the open line like a trick. The suite passed (171 pass, 6 todo, 0 fail) with these in.
