@@ -79,6 +79,8 @@ async function main() {
     await touch('touchStart', 422, 200); await touch('touchEnd', 0, 0, 70);
     await page.waitForFunction(() => window.__game.playing, null, { timeout: 10000 });
     report.checks.tapStarts = true;
+    // the prompt goes with the first touch (screenshots that never touch keep it: they show the attract ride)
+    report.checks.promptGoneAfterStart = await game(() => !window.__game.hud.promptVisible);
 
     // 2. tap in a gold zone (straight after the start, while the rider is on the centre line): wait for the rider to be in one, tap, expect a PERFECT POP
     // the world runs at a fifth of real time for this one check, so the tap is not a frame late (software GL)
@@ -154,7 +156,7 @@ async function main() {
   console.log(JSON.stringify(report, null, 2));
   const bad = report.consoleErrors.length + report.pageErrors.length + report.failedRequests.length + report.otherOrigin.length
     + report.checks.iframe.consoleErrors.length + report.checks.iframe.pageErrors.length + report.checks.iframe.failedRequests.length + report.checks.iframe.otherOrigin.length;
-  const ok = !bad && report.checks.tapStarts && report.checks.drag.turnedRight && report.checks.perfectPop && report.checks.flickUpPops
+  const ok = !bad && report.checks.tapStarts && report.checks.promptGoneAfterStart && report.checks.drag.turnedRight && report.checks.perfectPop && report.checks.flickUpPops
     && report.checks.page.edgeTouchCancelled && report.checks.page.scrollY === 0 && report.checks.page.scale === 1;
   console.log(ok ? 'DIST CHECK PASSED' : 'DIST CHECK FAILED');
   process.exit(ok ? 0 : 1);

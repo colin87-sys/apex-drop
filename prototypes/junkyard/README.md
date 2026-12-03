@@ -5,9 +5,9 @@ lives in this folder, with its own `package.json`, Vite config and `node_modules
 imported; code taken from the game is copied into `src/vendor/apex/` and `tools/kit/` with a header naming the
 source path and commit.
 
-The approved build plan is in `docs-plan/PLAN.md` (with `docs-plan/park-map.png`). Build progress: steps 1 to 8
+The approved build plan is in `docs-plan/PLAN.md` (with `docs-plan/park-map.png`). Build progress: steps 1 to 9
 (scaffold, park data and terrain, look slice, ride, air and land, gestures and basic display, rails and the
-rest of the park, tricks and scoring, the rider). The step 5 build is Test link 1; step 8 is Test link 2.
+rest of the park, tricks and scoring, the rider, props and graffiti). The step 5 build is Test link 1; step 8 is Test link 2.
 
 ## Run
 
@@ -79,6 +79,17 @@ while paused. Never used: the two bails and `board_getup` (no bail state), `boar
 
 The clip pack ships inside a JavaScript module (`src/vendor/apex/animBoardData.js`, base64, written by
 `node tools/embed-anim.mjs` from `tools/assets-src/anim/`), so the built page loads no `.bin` or `.glb`.
+
+## Props and graffiti (step 9)
+
+Every prop is built in code by `src/render/props/park.js` (containers, the two container walls, the bus, crushed
+cars, pipes, booms, rails and ledges, funbox, dock and stairs, both quarter-pipe props, bonk targets, the hoop on
+crane C2's hook, two tower cranes, floodlights, fences, the canopy, flags, the billboard and tyre piles). Props
+merge into one mesh and one ink hull per region (`back` behind the start, Terrace `A`, `B`, `C`) plus one for the
+tow ropes, so a region out of view is culled whole. Graffiti, the chain-link mesh and (step 11) the tag outlines
+sample one 2048 px canvas atlas (`getGraffitiAtlas` in `src/render/graffiti.js`): one decal mesh, one draw call.
+`?view=look&cam=<name>` shows the 12 fixed cameras (`start d1 d1close r1 sun bank leftLine terraceB bus hoop pit
+overview`) plus `wall` (the start wall and billboard, looking back uphill).
 
 ## Playing (Test link 1)
 
@@ -162,3 +173,11 @@ carries its own timestamp, and the world runs at a fifth of real time for the go
     the board up while a landing clip crouches), the body moves by the difference, so the IK always lands the
     ankle exactly.
   - Trick pivot at 0.78 m (riding hip height) instead of the stand-in's 0.9 m.
+- Step 9 additions:
+  - Snow mesh LOD (`src/render/snow.js`): 2 m blocks replace the 0.5 m grid where the block is at least
+    `LOD_FEATURE` 6 m from any feature and the coarse surface stays within `LOD_ERROR` 0.02 m of the fine one
+    (corduroy is a shader effect and is ignored). Inner snow 80k to 57k triangles.
+  - Rider face: gaiter `#2C3140` to `#3E8E9A` (muted teal), goggle band radius 0.046 to 0.038 m, gaiter top
+    lowered from 1.475 to 1.41 m, a skin strip `#E2A98A` with cheeks `#E58F80` between them.
+  - Tag spot 6 moved from pz 55 to 60 so it sits on a wall container, not in the gap between two.
+  - The billboard stands 8.4 m up on two legs so it reads above the start wall behind it.

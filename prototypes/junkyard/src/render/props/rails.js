@@ -1,5 +1,5 @@
-// Rails, ledges, pipes and the crane boom as props. R1 is finished in step 3 (painted round tube, paint worn to
-// bare steel along the top, rust posts); the others use the same builders in simpler form until step 9.
+// Painted rail tubes and their posts (R1, the kink rail, finished in step 3: paint worn to bare steel along the
+// top, rust posts). The other rails, ledges, pipes and booms are built in props/park.js with these helpers.
 import * as THREE from 'three';
 import { lin } from './builder.js';
 import { groundAt } from '../../park/terrain.js';
@@ -55,26 +55,4 @@ export function buildKinkRail(pb, path) {
     c.translate(path.pts[i * 3], path.pts[i * 3 + 1] - r, -path.pts[i * 3 + 2]);
     pb.add(c, { colour: lin(PALETTE.pink), chip: 0.4, cap: 0 });
   }
-}
-
-/** Placeholder rails until step 9: painted tubes, ledges as concrete bars, pipes as plain cylinders. */
-export function buildRailPlaceholder(pb, path) {
-  const r = path.rail;
-  const colours = { pink: PALETTE.pink, cyan: PALETTE.cyan, lime: PALETTE.lime, orange: PALETTE.orange, craneYellow: PALETTE.craneYellow };
-  if (r.shape === 'pipe') {
-    const rad = r.d / 2;
-    const curve = pathCurve(path, rad);
-    const g = new THREE.TubeGeometry(curve, Math.round(path.length / 0.5), rad, 20, true);
-    pb.add(g, { colour: lin(r.material === 'steel' ? PALETTE.rust : '#a7aab2'), rust: r.material === 'steel' ? 0.9 : 0.1, chip: 0.2, cap: 1 });
-    return;
-  }
-  if (r.shape === 'ledge' || r.shape === 'angle') {
-    const curve = pathCurve(path, 0.12);
-    const g = new THREE.TubeGeometry(curve, 12, r.shape === 'ledge' ? 0.2 : 0.05, 4, false);
-    pb.add(g, { colour: lin(r.shape === 'ledge' ? '#a7aab2' : '#6d717a'), rust: 0.3, cap: 1 });
-    return;
-  }
-  const rad = r.shape === 'boom' ? 0.3 : r.shape === 'flat' ? 0.04 : (r.d || 0.06) / 2;
-  addPaintedTube(pb, path, { colour: colours[r.colour] || '#888', radius: rad, square: r.shape !== 'round' });
-  if (r.shape !== 'boom') addPosts(pb, path, { at: [0.3, path.length - 0.3], top: rad * 2 - 0.01 });
 }

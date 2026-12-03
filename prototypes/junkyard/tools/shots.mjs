@@ -103,6 +103,15 @@ export const SETS = {
     { name: 'ride-portrait', q: '?t=3.05&freeze=1', view: 'portrait', wait: '__shotReady', settle: 600 },
     { name: 'live-title', q: '', view: 'landscape', wait: '__shotReady', settle: 4000 },
   ],
+  // The 12 fixed camera spots (plan, tools table), the start pad also in portrait, and two riding frames.
+  step09: [
+    ...['start', 'd1', 'd1close', 'r1', 'sun', 'bank', 'leftLine', 'terraceB', 'bus', 'hoop', 'pit', 'overview']
+      .map((c, i) => ({ name: `${String(i + 1).padStart(2, '0')}-${c}`, q: `?view=look&cam=${c}`, view: 'landscape', wait: '__shotReady' })),
+    { name: '13-wall', q: '?view=look&cam=wall', view: 'landscape', wait: '__shotReady' },
+    { name: '14-start-portrait', q: '?view=look&cam=start', view: 'portrait', wait: '__shotReady' },
+    { name: '15-ride-k4', q: '?t=8.42&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: '16-rail-r4b', q: '?line=right&t=10.3&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+  ],
   step03b: [
     { name: 'start-pad', q: '?view=look&cam=start', view: 'landscape', wait: '__shotReady' },
     { name: 'd1', q: '?view=look&cam=d1', view: 'landscape', wait: '__shotReady' },

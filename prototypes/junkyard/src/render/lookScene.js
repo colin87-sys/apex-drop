@@ -1,6 +1,5 @@
-// Step 3 look slice: the snow, sky, sun, clouds, mountains, haze and trees; the one-time shadow render; the
-// junk material and ink; one finished container (D1, primer red, with JAM on its uphill face and its two
-// drums) and the kink rail R1. Everything else stands in as grey placeholders until step 9.
+// The look scene: the snow, sky, sun, clouds, mountains, haze and trees; every prop in the park with its
+// graffiti (src/render/props/park.js); the junk material and ink; the one-time shadow render.
 import * as THREE from 'three';
 import { PALETTE, LIGHT, QUALITY } from '../config.js';
 import { SHARED } from './shaderLib.js';
@@ -11,15 +10,12 @@ import { buildSkyDome, buildGlare, buildClouds, buildMountains } from './sky.js'
 import { buildTrees } from './trees.js';
 import { renderParkShadow, CAST_LAYER } from './shadows.js';
 import { PropBuilder } from './props/builder.js';
-import { buildContainer, buildDrum, corrugatedWall } from './props/container.js';
-import { buildKinkRail, buildRailPlaceholder } from './props/rails.js';
+import { corrugatedWall } from './props/container.js';
 import { buildTows } from './props/tows.js';
-import { buildPlaceholders } from './props/placeholders.js';
-import { makePieceTexture } from './graffiti.js';
+import { buildParkProps } from './props/park.js';
+import { buildDecalGeometry, toAtlas } from './props/decals.js';
+import { getGraffitiAtlas } from './graffiti.js';
 import { buildPlaceholderRider, planarShadowGeometry } from './placeholderRider.js';
-import { BOXES } from '../park/layout.js';
-import { RAIL_PATHS } from '../park/rails.js';
-import { BONK_TARGETS } from '../park/zones.js';
 import { groundAt } from '../park/terrain.js';
 
 export function pickTier(params) {
@@ -58,43 +54,35 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   // the small bank trees and firs cast; a bare birch casts through its denser twin on the shadow layer only
   for (const t of buildTrees()) { if (!t.name.startsWith('bare')) t.layers.enable(CAST_LAYER); scene.add(t); }
 
-  // props: D1 finished, R1 finished, the rest as placeholders. One merged mesh plus its ink hull.
-  const pb = new PropBuilder();
-  const d1 = BOXES.find((b) => b.id === 'D1');
-  const c1 = buildContainer(pb, d1, { colour: PALETTE.primerRed });
-  for (const b of BONK_TARGETS.filter((t) => t.id === 'B1' || t.id === 'B2')) {
-    buildDrum(pb, b.x, b.y0 + 0.08, -b.z, b.id === 'B1' ? PALETTE.primerRed : PALETTE.fadedBlue);
-  }
-  for (const p of RAIL_PATHS) {
-    if (p.id === 'R1') buildKinkRail(pb, p);
-    else buildRailPlaceholder(pb, p);
-  }
-  buildPlaceholders(pb, { skip: ['D1', 'B1', 'B2'] });
-  buildTows(pb);
-  const { geo, ink } = pb.build();
+  // props: one merged mesh and ink hull per region (behind the start, Terrace A, B, C), so a region out of view
+  // is culled whole; the tow ropes have their own. Graffiti, fences and tag outlines share one decal mesh.
+  const { builders, decals, fences, d1: c1 } = buildParkProps();
+  const tows = new PropBuilder();
+  buildTows(tows);
   const junkMat = createJunkMaterial();
-  const props = new THREE.Mesh(geo, junkMat);
-  props.name = 'props';
-  props.layers.enable(CAST_LAYER);
-  scene.add(props);
   const inkMat = createOutlineMaterial();
-  const hull = new THREE.Mesh(ink, inkMat);
-  hull.name = 'props:ink';
-  scene.add(hull);
+  for (const [key, pb] of [...Object.entries(builders), ['tows', tows]]) {
+    const { geo, ink } = pb.build();
+    const props = new THREE.Mesh(geo, junkMat);
+    props.name = `props:${key}`;
+    props.layers.enable(CAST_LAYER);
+    scene.add(props);
+    if (ink) {
+      const hull = new THREE.Mesh(ink, inkMat);
+      hull.name = `props:${key}:ink`;
+      scene.add(hull);
+    }
+  }
 
-  // JAM on the uphill face of D1, following its ribs
-  const tex = await makePieceTexture('JAM', { font: 'JJ Sedgwick', colours: [PALETTE.pink, PALETTE.orange], halo: PALETTE.cyan, deco: 'stars', seed: 3, tilt: -0.05 });
-  // the decal is a copy of the wall's ribbed surface 4 mm proud of it, snapped to whole ribs so they line up
+  // JAM on the uphill face of D1 follows its ribs: a copy of the wall's ribbed surface 4 mm proud of it,
+  // snapped to whole ribs so they line up
+  const { texture: atlas } = await getGraffitiAtlas();
   const wallA0 = -c1.hl + c1.post, wallRib = (2 * c1.hl - 2 * c1.post) / 22;
-  const a0 = wallA0 + 3 * wallRib, a1 = wallA0 + 18 * wallRib;
-  const decal = corrugatedWall({ axis: 'x', a0, a1, y0: c1.top - c1.H + 0.25, y1: c1.top - 0.22, face: c1.hw, out: 1, ribs: 15, lift: 0.004 });
-  decal.applyMatrix4(c1.toWorld);
-  const n = decal.getAttribute('position').count;
-  decal.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
-  const dj = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { dj[i * 3] = 0.25; dj[i * 3 + 1] = 0.45; dj[i * 3 + 2] = 0; }
-  decal.setAttribute('junk', new THREE.BufferAttribute(dj, 3));
-  const decalMesh = new THREE.Mesh(decal, createJunkMaterial({ map: tex, name: 'Graffiti' }));
+  const a0 = wallA0 + 6 * wallRib, a1 = wallA0 + 16 * wallRib;
+  const jam = corrugatedWall({ axis: 'x', a0, a1, y0: c1.top - c1.H + 0.25, y1: c1.top - 0.22, face: c1.hw, out: 1, ribs: 10, lift: 0.004 });
+  jam.applyMatrix4(c1.toWorld);
+  const decalGeo = buildDecalGeometry(decals, fences, [toAtlas(jam, 'JAM')]);
+  const decalMesh = new THREE.Mesh(decalGeo, createJunkMaterial({ map: atlas, name: 'Graffiti', side: THREE.DoubleSide }));
   decalMesh.name = 'graffiti';
   decalMesh.renderOrder = 2;
   scene.add(decalMesh);

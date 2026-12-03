@@ -149,3 +149,111 @@ export async function makePieceTexture(word, style, { width = 1024, height = 384
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   return tex;
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// The atlas: every word in one 2048 px canvas (512 x 256 slots), the title piece, a chain-link tile and the
+// grey tag-spot outline. One texture, one material, one draw call for all the decals in the park.
+export const ATLAS_SIZE = 2048;
+const SLOT_W = 512, SLOT_H = 256, COLS = 4;
+export const WORD_STYLES = {
+  'JAM': { font: 'JJ Sedgwick', colours: [PALETTE.pink, PALETTE.orange], halo: PALETTE.cyan, deco: 'stars', seed: 3, tilt: -0.05 },
+  'SEND IT': { font: 'JJ Spray', colours: [PALETTE.cyan, '#2F6DB5'], halo: PALETTE.pink, deco: 'stars', seed: 11, tilt: -0.04 },
+  'NO BAIL': { font: 'JJ Marker', colours: [PALETTE.lime, '#1FA6A0'], halo: '#ffffff', deco: 'bubbles', seed: 5, tilt: 0.05 },
+  'YARD DOGS': { font: 'JJ Sedgwick', colours: ['#FFE14A', PALETTE.orange], halo: PALETTE.pink, deco: 'stars', seed: 21, tilt: -0.07 },
+  'POW': { font: 'JJ Spray', colours: ['#ffffff', PALETTE.cyan], halo: PALETTE.orange, deco: 'bubbles', seed: 8, tilt: 0.06 },
+  'FROST': { font: 'JJ Marker', colours: ['#E8F7FF', PALETTE.cyan], halo: '#2F6DB5', deco: 'stars', seed: 13, tilt: -0.03 },
+  'SCRAP': { font: 'JJ Sedgwick', colours: [PALETTE.orange, '#B5432F'], halo: PALETTE.lime, deco: 'stars', seed: 31, tilt: -0.06 },
+  'BONK': { font: 'JJ Spray', colours: [PALETTE.pink, '#8E4F9E'], halo: '#FFE14A', deco: 'bubbles', seed: 17, tilt: 0.05 },
+  'SLUSH': { font: 'JJ Marker', colours: [PALETTE.lime, PALETTE.cyan], halo: PALETTE.pink, deco: 'bubbles', seed: 41, tilt: -0.04 },
+  '404': { font: 'JJ Spray', colours: ['#FFE14A', PALETTE.pink], halo: PALETTE.cyan, deco: 'stars', seed: 4, tilt: 0.04 },
+  'RUST': { font: 'JJ Sedgwick', colours: [PALETTE.orange, '#FFE14A'], halo: PALETTE.cyan, deco: 'stars', seed: 23, tilt: -0.05 },
+  'TWEAK': { font: 'JJ Spray', colours: [PALETTE.lime, '#FFE14A'], halo: PALETTE.pink, deco: 'bubbles', seed: 29, tilt: 0.05 },
+  'MAG': { font: 'JJ Marker', colours: [PALETTE.pink, '#FFE14A'], halo: '#ffffff', deco: 'stars', seed: 37, tilt: -0.06 },
+  'ICE': { font: 'JJ Sedgwick', colours: [PALETTE.cyan, '#ffffff'], halo: PALETTE.pink, deco: 'bubbles', seed: 43, tilt: 0.04 },
+};
+export const ATLAS_WORDS = Object.keys(WORD_STYLES);
+
+/** UV rectangle [u0, v0, u1, v1] of a slot (v up, as three.js samples a flipped canvas). */
+function rect(x, y, w, h) {
+  return [x / ATLAS_SIZE, 1 - (y + h) / ATLAS_SIZE, (x + w) / ATLAS_SIZE, 1 - y / ATLAS_SIZE];
+}
+export function atlasRect(key) {
+  const i = ATLAS_WORDS.indexOf(key);
+  if (i >= 0) return rect((i % COLS) * SLOT_W, Math.floor(i / COLS) * SLOT_H, SLOT_W, SLOT_H);
+  if (key === 'TITLE') return rect(0, 1024, 1024, 512);
+  if (key === 'FENCE') return rect(1024, 1024, 512, 512);
+  if (key === 'TAG') return rect(1536, 1024, 512, 256);
+  throw new Error(`no atlas slot ${key}`);
+}
+
+function drawTitle(ctx, x, y, w, h) {
+  // a sprayed backdrop, then JUNKYARD over JAM
+  const r = rng(77);
+  ctx.save();
+  ctx.fillStyle = '#ebe6da';
+  ctx.fillRect(x, y, w, h);
+  for (let i = 0; i < 140; i++) sprayDot(ctx, x + r() * w, y + r() * h, 30 + r() * 60, [PALETTE.cyan, PALETTE.pink, '#FFE14A'][i % 3], 0.07);
+  ctx.restore();
+  drawPiece(ctx, 'JUNKYARD', x + 20, y + 10, w - 40, h * 0.46, { font: 'JJ Spray', colours: ['#FFE14A', PALETTE.orange], halo: PALETTE.cyan, deco: 'stars', seed: 61, tilt: -0.04 });
+  drawPiece(ctx, 'JAM', x + w * 0.18, y + h * 0.4, w * 0.64, h * 0.58, { font: 'JJ Sedgwick', colours: [PALETTE.pink, PALETTE.orange], halo: PALETTE.lime, deco: 'bubbles', seed: 3, tilt: -0.05 });
+}
+
+function drawFence(ctx, x, y, w, h) {
+  // diamond chain link, 8 cells across, galvanised grey with a darker underside; frost on the top wires
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  const n = 8, cell = w / n;
+  for (let pass = 0; pass < 2; pass++) {
+    ctx.strokeStyle = pass ? '#c9ced6' : '#5d626c';
+    ctx.lineWidth = pass ? 3 : 6;
+    for (let i = -n; i <= 2 * n; i++) {
+      ctx.beginPath(); ctx.moveTo(x + i * cell, y); ctx.lineTo(x + i * cell + h, y + h); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x + i * cell, y); ctx.lineTo(x + i * cell - h, y + h); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawTagOutline(ctx, x, y, w, h) {
+  // a faint grey outline of a piece not yet sprayed (step 11 fills it in)
+  ctx.save();
+  ctx.translate(x + w / 2, y + h / 2);
+  ctx.rotate(-0.05);
+  ctx.setLineDash([14, 10]);
+  ctx.lineWidth = 7;
+  ctx.strokeStyle = 'rgba(70,76,92,0.75)';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, w * 0.44, h * 0.38, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.font = `${h * 0.42}px "JJ Spray", "Impact", sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.lineWidth = 5;
+  ctx.strokeText('TAG', 0, h * 0.03);
+  ctx.restore();
+}
+
+let _atlas = null;
+/** The decal atlas texture (built once). */
+export async function getGraffitiAtlas() {
+  if (_atlas) return _atlas;
+  await loadGraffitiFonts();
+  const c = document.createElement('canvas');
+  c.width = c.height = ATLAS_SIZE;
+  const ctx = c.getContext('2d');
+  ATLAS_WORDS.forEach((wd, i) => {
+    const x = (i % COLS) * SLOT_W, y = Math.floor(i / COLS) * SLOT_H;
+    ctx.save(); ctx.beginPath(); ctx.rect(x, y, SLOT_W, SLOT_H); ctx.clip();
+    drawPiece(ctx, wd, x + 8, y + 8, SLOT_W - 16, SLOT_H - 16, WORD_STYLES[wd]);
+    ctx.restore();
+  });
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 1024, 1024, 512); ctx.clip(); drawTitle(ctx, 0, 1024, 1024, 512); ctx.restore();
+  drawFence(ctx, 1024, 1024, 512, 512);
+  drawTagOutline(ctx, 1536, 1024, 512, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  _atlas = { texture: tex, canvas: c };
+  return _atlas;
+}

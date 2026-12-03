@@ -244,7 +244,7 @@ export const TALL_TREES = (() => {
 // faces beside the three lines, each [px, pz, facing] with facing the direction the panel looks at.
 export const TAG_SPOTS = [
   [-26.78, 49, 'east'], [-29.22, 53, 'west'], [-6.1, 37, 'west'], [6.1, 37, 'east'],
-  [-69.9, 30, 'east'], [-69.9, 55, 'east'], [5.5, 102, 'east'], [-5.5, 102, 'west'],
+  [-69.9, 30, 'east'], [-69.9, 60, 'east'], [5.5, 102, 'east'], [-5.5, 102, 'west'],
   [48.5, 103, 'east'], [-37, 160, 'west'], [68.9, 100, 'west'], [68.9, 122, 'west'],
 ];
 

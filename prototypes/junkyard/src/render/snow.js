@@ -48,6 +48,8 @@ function corduroyAt(px, pz) {
 
 // A cell near a feature is split when its midpoints sit this far off the 1 m surface.
 const SPLIT_ERROR = 0.012;
+const LOD_ERROR = 0.02; // m: a 2 m block may differ from the true snow by this much at its edge midpoints and centre
+const LOD_FEATURE = 6; // m: blocks this close to a feature stay at 1 m
 
 // Rideable snow: a 1 m grid over this rectangle (the park plus a margin onto the banks). The skirt outside it
 // uses SKIRT_STEP cells at the seam, growing outward; the inner mesh's outermost ring is placed on the straight
@@ -114,7 +116,7 @@ function makeBuilder(height) {
 }
 
 /** Build the snow: chunks of the 1 m park grid (culled per chunk) plus one coarse skirt out to `reach`. */
-export function buildSnowGeometries({ fine = true, reach = 380, chunkRows = 40 } = {}) {
+export function buildSnowGeometries({ fine = true, lod = true, reach = 380, chunkRows = 40 } = {}) {
   const height = (px, pz) => snowAt(px, pz);
   const xs = [], zs = [];
   for (let x = INNER.px0; x <= INNER.px1; x++) xs.push(x);
@@ -148,13 +150,55 @@ export function buildSnowGeometries({ fine = true, reach = 380, chunkRows = 40 }
     }
     return null;
   };
+  // LOD: 2 m blocks where four 1 m cells add nothing (smooth snow away from the features: the drop-ins, the
+  // terraces' flat middles, the banks), checked against the true height at the block's edge midpoints and
+  // centre. Fine cells beside a coarse block put the midpoint of the shared edge on the coarse edge's line, so
+  // the two never crack. Blocks touching the outer ring or a half-metre cell stay fine.
+  const nbx = Math.floor((nx - 1) / 2), nbz = Math.floor((nz - 1) / 2);
+  const coarse = new Uint8Array(nbx * nbz);
+  const isCoarse = (bi, bj) => bi >= 0 && bj >= 0 && bi < nbx && bj < nbz && coarse[bj * nbx + bi] === 1;
+  if (lod) {
+    for (let bj = 1; bj < nbz - 1; bj++) for (let bi = 1; bi < nbx - 1; bi++) {
+      const i = bi * 2, j = bj * 2;
+      let ok = true;
+      for (let jj = j - 1; jj <= j + 2 && ok; jj++) for (let ii = i - 1; ii <= i + 2; ii++) if (isSplit(ii, jj)) { ok = false; break; }
+      if (!ok) continue;
+      const xa = xs[i], za = zs[j], xb = xa + 2, zb = za + 2, xm = xa + 1, zm = za + 1;
+      if (featureDistance(xm, zm) < LOD_FEATURE) continue;
+      const a = height(xa, za), b = height(xb, za), c = height(xb, zb), d = height(xa, zb);
+      const err = Math.max(
+        Math.abs(height(xm, zm) - (a + c) / 2), Math.abs(height(xm, za) - (a + b) / 2), Math.abs(height(xm, zb) - (c + d) / 2),
+        Math.abs(height(xa, zm) - (a + d) / 2), Math.abs(height(xb, zm) - (b + c) / 2));
+      if (err > LOD_ERROR) continue;
+      // the grooming stripes on kickers and mounds need the 1 m vertices (the corduroy weight is smooth)
+      if (Math.max(groomAt(xm, zm), groomAt(xa, za), groomAt(xb, zb), groomAt(xa, zb), groomAt(xb, za)) > 0.01) continue;
+      coarse[bj * nbx + bi] = 1;
+    }
+  }
+  // a fine vertex at the midpoint of a coarse block's edge sits on that edge's line
+  const snap = (px, pz) => {
+    const ox = px - INNER.px0, oz = pz - INNER.pz0;
+    if (ox % 2 === 1 && oz % 2 === 0) {
+      const bi = (ox - 1) / 2, bj = oz / 2;
+      if (isCoarse(bi, bj) || isCoarse(bi, bj - 1)) return [px - 1, pz, px + 1, pz];
+    } else if (ox % 2 === 0 && oz % 2 === 1) {
+      const bi = ox / 2, bj = (oz - 1) / 2;
+      if (isCoarse(bi, bj) || isCoarse(bi - 1, bj)) return [px, pz - 1, px, pz + 1];
+    }
+    return null;
+  };
   const chunks = [];
   for (let j0 = 0; j0 < nz - 1; j0 += chunkRows) {
     const j1 = Math.min(nz - 1, j0 + chunkRows);
     const B = makeBuilder(height);
-    const V = (px, pz, lin = null) => B.vert(px, pz, lin || seam(px, pz));
+    const V = (px, pz, lin = null) => B.vert(px, pz, lin || seam(px, pz) || snap(px, pz));
     for (let j = j0; j < j1; j++) for (let i = 0; i < nx - 1; i++) {
       const xa = xs[i], xb = xs[i + 1], za = zs[j], zb = zs[j + 1];
+      if (isCoarse(i >> 1, j >> 1) && i < nbx * 2 && j < nbz * 2) {
+        // one quad for the whole block, emitted by its first cell
+        if (i % 2 === 0 && j % 2 === 0) B.quad(V(xa, za), V(xa + 2, za), V(xa + 2, za + 2), V(xa, za + 2));
+        continue;
+      }
       const A = V(xa, za), Bv = V(xb, za), C = V(xb, zb), D = V(xa, zb);
       if (!isSplit(i, j)) { B.quad(A, Bv, C, D); continue; }
       const xm = (xa + xb) / 2, zm = (za + zb) / 2;

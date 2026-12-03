@@ -29,7 +29,7 @@ export const RIDER_COLOURS = {
   hoodie: PALETTE.hoodie, hoodieRib: '#D4C8AE', hoodieShade: '#DDD1B6', patch: '#D8432F',
   pants: PALETTE.pants, pantsLight: '#2E313C',
   beanie: PALETTE.beanie, beanieCuff: '#C98C1E',
-  gaiter: '#2C3140',
+  gaiter: '#3E8E9A', skin: '#E2A98A', cheek: '#E58F80',
   frame: '#16171C', lensTop: '#FFC14D', lensMid: '#FF6F61', lensLow: '#6A5CFF',
   glove: '#1C1D22', boot: PALETTE.boots, bootPanel: '#CFCAC0', sole: '#3A3C44', lace: '#2F323B',
   string: '#F5F1E6',
@@ -205,10 +205,20 @@ class RiderBuilder {
 const R = RIDER_COLOURS;
 const HEAD = V3(0, 1.505, -0.012); // head centre (radius 0.125)
 
+// the face shows as a strip of skin between the goggles and the gaiter, with flushed cheeks
+function facePaint(c) {
+  const H = HEAD;
+  if (c.p.z > H.z - 0.045 || c.p.y < 1.39 || c.p.y > H.y - 0.015) return null;
+  return Math.abs(c.p.x) > 0.055 ? R.cheek : R.skin;
+}
+
 function buildHead(b) {
   const H = HEAD;
   // the head itself, mostly covered (beanie above, goggles across, gaiter below)
-  b.add(blob(0.112, 0.128, 0.118, { seg: 14, rings: 9 }), R.gaiter, { rig: 'head', at: { p: [H.x, H.y, H.z] } });
+  b.add(blob(0.112, 0.128, 0.118, { seg: 14, rings: 9 }), R.gaiter, {
+    rig: 'head', at: { p: [H.x, H.y, H.z] },
+    paint: (c) => facePaint(c) || null,
+  });
   // beanie: a slouchy dome sitting low on the brow, folded cuff
   b.add(blob(0.13, 0.15, 0.134, {
     seg: 18, rings: 11,
@@ -216,7 +226,7 @@ function buildHead(b) {
   }), R.beanie, {
     rig: 'head', at: { p: [H.x, H.y + 0.018, H.z + 0.004] },
     // only the top cap; the rest is inside the head
-    paint: (c) => (c.p.y < H.y + 0.03 ? R.gaiter : null),
+    paint: (c) => (c.p.y < H.y + 0.03 ? facePaint(c) || R.gaiter : null),
   });
   // the cuff: a fat ring around the brow
   b.add(tube(ring(0.128, 0.134, H.y + 0.035, H.z, 20), 0.024, { closed: true, seg: 6, samples: 28, rz: 0.03, caps: [false, false] }), R.beanieCuff, {
@@ -230,13 +240,13 @@ function buildHead(b) {
     lens.push([Math.sin(a) * 0.142, H.y - 0.004, H.z - Math.cos(a) * 0.148]);
   }
   const LENS = new Set([R.lensTop, R.lensMid, R.lensLow]);
-  b.add(tube(lens, 0.046, { seg: 8, samples: 22, rz: 0.02, n: 3.5, front: [0, 0, -1] }), R.frame, {
+  b.add(tube(lens, 0.038, { seg: 8, samples: 22, rz: 0.02, n: 3.5, front: [0, 0, -1] }), R.frame, {
     rig: 'head', glow: (c) => (LENS.has(c) ? 0.85 : 0),
     paint: (c) => {
       // the lens: everything facing forward inside the frame's rim
       const fwd = -c.n.z * 0.7 + Math.abs(c.n.x) * 0.3;
       const y = c.p.y - (H.y - 0.004);
-      if (fwd > 0.45 && Math.abs(y) < 0.034 && Math.abs(c.p.x) < 0.136) return y > 0.012 ? R.lensTop : y > -0.012 ? R.lensMid : R.lensLow;
+      if (fwd > 0.45 && Math.abs(y) < 0.028 && Math.abs(c.p.x) < 0.136) return y > 0.01 ? R.lensTop : y > -0.01 ? R.lensMid : R.lensLow;
       return null;
     },
   });
@@ -245,8 +255,8 @@ function buildHead(b) {
   b.add(loft([
     { c: [0, 1.34, 0.0], rx: 0.085, rz: 0.085 },
     { c: [0, 1.39, -0.008], rx: 0.098, rz: 0.1 },
-    { c: [0, 1.44, -0.02], rx: 0.112, rz: 0.115 },
-    { c: [0, 1.475, -0.022], rx: 0.122, rz: 0.124 },
+    { c: [0, 1.395, -0.01], rx: 0.1, rz: 0.102 },
+    { c: [0, 1.41, -0.012], rx: 0.104, rz: 0.106 },
   ], { seg: 16, steps: 3, caps: [false, false] }), R.gaiter, { rig: 'neck' });
 }
 

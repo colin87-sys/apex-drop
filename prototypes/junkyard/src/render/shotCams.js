@@ -27,6 +27,9 @@ export const SHOT_CAMS = {
   terraceB: () => chase(0, 84, 0),
   pit: () => ({ pos: [-4, 3.5, 146], look: [-18, 0, 168] }),
   overview: () => ({ pos: [70, 70, -50], look: [0, -15, 95], fov: 50 }),
+  bus: () => ({ pos: [9, 3.2, 86], look: [2, 2.2, 104] }),
+  hoop: () => ({ pos: [-2, 2.4, 124], look: [10, 7.5, 144] }),
+  wall: () => ({ pos: [4, 4.5, 14], look: [8, 4.5, -18] }),
 };
 
 /** Resolve a named shot camera to world-space vectors { pos: [x,y,z], look: [x,y,z], fov, rider }. */
