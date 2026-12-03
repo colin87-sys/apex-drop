@@ -5,11 +5,13 @@
 // - The median gap per line 1.5 to 3.0 s; the time inside gaps over 4 s at most 8% of the run.
 // - Every line finishes with no respawn and never runs into a building or a slab's side.
 // - Air mix per macro lane: at least 4 airs of 1.8 s and more.
-// The alternatives' part (each field option ridden from its lane and timed to the next hit) is printed as a report:
-// FABLE-REVIEW 3.7 accepts it at stage 3, the field repair.
+// - The alternatives (FABLE-REVIEW 1.2 and 3.7, stage 3): every field option is ridden from its line (tests/alts.mjs,
+//   dense.test's method), and from the end of its hit the next take-off ahead is 4 s away or less (the best next:
+//   the nearest feature entry inside a 19 degree cone, timed along the ride on). tools/alt-report.mjs prints it all.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rideFlow, summary, fmtGap, zoneOf } from './flow.mjs';
+import { ALTS, ON_LINE, rideAlt, bestNext } from './alts.mjs';
 
 const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingMiddle'];
 const SEEDS = [0, 3, 7, 11];
@@ -63,6 +65,29 @@ test('flow: every macro lane has at least 4 airs of 1.8 s and more', () => {
   for (const line of ['main', 'yard', 'courts']) {
     const big = run(line, 0).airs.filter((a) => a.air >= 1.8);
     if (big.length < 4) bad.push(`${line}: ${big.length} (${big.map((a) => `${a.id} ${a.air.toFixed(1)}`).join(', ')})`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+// [id, why]: alternatives whose next is over 4 s on purpose or until a later stage builds what follows them
+const ALT_PENDING = [
+  ['PLA15', 'the fin channel\'s wall: below it is the declared rest, the 24 degree run-in to King One'],
+  ['PLA17', 'the fin channel\'s tube: as PLA15'],
+  ['CRA15', 'the Crane Yard field (FABLE-REVIEW 3.3, stage 4) stands below it'],
+  ['PLA20', 'the Funnel row (stage 4) stands below the powder bank'],
+  ['PLA21', 'the Funnel row (stage 4)'],
+  ['PLA27', 'the Funnel row (stage 4)'],
+];
+test('flow, the alternatives: each is used from its line and its next take-off is 4 s or less after it', () => {
+  const bad = [];
+  for (const f of ALTS) {
+    if ((f.peakPz !== undefined && f.pzPeak === undefined) || ON_LINE.has(f.id) || ALT_PENDING.some(([id]) => id === f.id)) continue;
+    const rides = rideAlt(f, { all: true });
+    if (!Array.isArray(rides)) { if (rides) bad.push(rides); continue; }
+    const nexts = rides.filter((o) => !o.why && o.exit).map((o) => bestNext(f, o.exit, o.path));
+    if (!nexts.length) { bad.push((rides.find((o) => o.why) || {}).why || `${f.id}: no exit`); continue; }
+    const [s, id] = nexts.sort((p, q) => p[0] - q[0])[0];
+    if (s > 4) bad.push(`${f.id}: next ${isFinite(s) ? `${s.toFixed(1)} s (${id})` : 'none ahead'}`);
   }
   assert.deepEqual(bad, []);
 });

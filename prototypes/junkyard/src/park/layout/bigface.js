@@ -61,8 +61,7 @@ const FACE = collect(
   { KICKERS: [kick('BFA1', 'BFS1', 'Face step-down', -10, 206, 'WEDGE', { W: 8 })] },
   { BONKS: [bonk('BFA7', 'BFS1', 'panel', 10.8, 211.5, 'BFA2'), bonk('FLA5', 'YDK1', 'lamp', -95.4, 197.5, 'FLA1'), bonk('BCA4', 'CTK1', 'panel', 96.8, 205.5, 'BCA1')] },
   // between One and Two: a spine each side and a quarter on the right spur's flank
-  { KICKERS: [kick('BFF1', 'FACE1', 'Spur kicker', -46, 262, 'S'), kick('BFF2', 'FACE1', 'Spur kicker', -46, 286, 'L')] },
-  { QUARTERS: [wall('BFF3', 'FACE1', 'Spur quarter', 40, 1, 248, 268, { H: 3.2, R: 3.6 })] },
+  { KICKERS: [kick('BFF1', 'BFS2', 'Spur kicker', -46, 262, 'S'), kick('BFF2', 'BFS2', 'Spur kicker', -46, 286, 'L')] },
   // Sister Two (lip 298, on the bench)
   { KICKERS: [
     kick('BFB1', 'BFS2', 'Bench table', -22, 298, 'TABLE'),
@@ -73,15 +72,19 @@ const FACE = collect(
   ] },
   { RAILS: [rail('BFB4', 'BFS2', 'Bench ledge', 'ledge', null, [[-10, 289.5, 0.5], [-10, 297.5, 0.5]])] },
   // between Two and Three
-  { KICKERS: [kick('BFF4', 'FACE2', 'Spur kicker', 46, 352, 'S')] },
-  { QUARTERS: [wall('BFF5', 'FACE2', 'Spur quarter', -40, -1, 342, 362, { H: 3.2, R: 3.6 })] },
-  { KICKERS: [kick('BFF6', 'FACE2', 'Face kicker', -24, 336, 'S')] },
+  { KICKERS: [kick('BFF4', 'BFS3', 'Spur kicker', 46, 364, 'S')] },
+  // stage 3 (FABLE-REVIEW 3.3): a face wedge on the left spur's sub-lane between Two and Three (where BFF5 stood), and
+  // one each side on the Haul Road's powder between Three and the Crossroads
+  { KICKERS: [
+    kick('BFM1', 'BFS2', 'Spur wedge', -42, 346, 'WEDGE'),
+    kick('BFM2', 'BFS3', 'Road wedge', 46, 464, 'WEDGE'),
+    kick('BFM3', 'BFS3', 'Road wedge', -30, 456, 'WEDGE'),
+  ] },
   // Sister Three (lip 396, before the Haul Road)
   { KICKERS: [
-    kick('BFC1', 'BFS3', 'Road kicker', -36, 396, 'XL'),
     kick('BFC2', 'BFS3', 'Road kicker', -24, 396, 'M'),
     kick('BFC5', 'BFS3', 'Road kicker', 26, 396, 'L'),
-    kick('BFC6', 'BFS3', 'Spur hip', 38, 396, 'M', { rot: 20 }),
+    kick('BFC6', 'BFS3', 'Spur hip', 38, 396, 'M', { rot: 10 }),
   ] },
   { RAILS: [
     rail('BFC3', 'BFS3', 'Road rail', 'round', 'lime', [[-17, 381, 0.8], [-17, 394, 0.8]]),
@@ -101,6 +104,20 @@ const FACE = collect(
     rail('FLB5', 'YDK2', 'Flume bar', 'flat', 'craneYellow', [[-76, 384, 0.7], [-76, 394, 0.7]]),
     rail('FLB3', 'YDK2', 'Flume ledge', 'ledge', null, [[-150, 382, 0.5], [-150, 394, 0.5]]),
   ] },
+  // stage 3 (FABLE-REVIEW 3.3): the side faces' sub-lanes (about -95 and -135, 95 and 135) get a take-off half way
+  // between the rows and one on the middle row, so the Flume and the Backcountry have a hit every 50 m of face
+  { KICKERS: [
+    kick('FLM1', 'YDK1', 'Flume face wedge', -90, 244, 'WEDGE'),
+    kick('FLM2', 'YDK1', 'Flume face wedge', -144, 250, 'WEDGE'),
+    kick('FLM3', 'YDK1', 'Flume bench kicker', -96, 300, 'S'),
+    kick('FLM4', 'YDK1', 'Flume bench kicker', -138, 300, 'S'),
+    kick('FLM5', 'YDK2', 'Flume face wedge', -96, 346, 'WEDGE'),
+    kick('FLM6', 'YDK2', 'Flume face wedge', -136, 346, 'WEDGE'),
+    kick('BCM1', 'CTK1', 'Pass face wedge', 86, 244, 'WEDGE'),
+    kick('BCM2', 'CTK1', 'Pass face wedge', 136, 250, 'WEDGE'),
+    kick('BCM3', 'CTK2', 'Pass face wedge', 90, 346, 'WEDGE'),
+    kick('BCM4', 'CTK2', 'Pass face wedge', 136, 346, 'WEDGE'),
+  ] },
   // The Backcountry (right of the spur): rows beside the Wedge, the Slab and the Cannon
   { KICKERS: [
     kick('BCA1', 'CTK1', 'Pass kicker', 96, 204, 'M'),
@@ -116,25 +133,26 @@ const FACE = collect(
     rail('BCB4', 'CTK2', 'Pass bar', 'flat', 'cyan', [[86, 289.5, 0.7], [86, 297.5, 0.7]]),
     rail('BCC3', 'CTK3', 'Pass rail', 'round', 'white', [[150, 381, 0.8], [150, 394, 0.8]]),
   ] },
-  // The Crossroads (pz 480 to 530): the bench where the lines meet, a field across its whole width
+  // The Crossroads (pz 480 to 530): stage 3 (FABLE-REVIEW 3.3) makes it three benches, one for each lane, in two
+  // staggered rows (pz about 494 and 514) within 26 m of the lane's line kicker (YDK4, CRK0, CTK0); the features
+  // between the lanes (CRA5, CRA6) belonged to nobody and are gone
   { KICKERS: [
     kick('CRA1', 'CROSS', 'Crossroads kicker', -12, 514, 'S'),
-    kick('CRA4', 'CROSS', 'Crossroads kicker', 46, 514, 'M'),
-    kick('CRA7', 'CROSS', 'Crossroads hip', -80, 512, 'M', { rot: -20 }),
-    kick('CRA8', 'CROSS', 'Crossroads kicker', 80, 512, 'L'),
-    kick('CRA10', 'CROSS', 'Crossroads kicker', 142, 520, 'S'),
+    kick('CRA4', 'CROSS', 'Crossroads kicker', 24, 516, 'M'),
+    kick('CRA7', 'CROSS', 'Crossroads kicker', -100, 494, 'S'),
+    kick('CRA8', 'CROSS', 'Crossroads kicker', 128, 516, 'M'),
+    kick('CRA10', 'CROSS', 'Crossroads kicker', 138, 496, 'S'),
     kick('CRA11', 'CROSS', 'Crossroads kicker', -102, 516, 'M'),
     kick('CRA13', 'CROSS', 'Crossroads table', -27, 524, 'TABLE'),
+    kick('CRA15', 'CROSS', 'Crossroads table', -132, 514, 'TABLE'), // C-031
   ] },
   { RAILS: [
     rail('CRA2', 'CROSS', 'Crossroads rail', 'round', 'pink', [[12, 496, 0.8], [12, 510, 0.8]]),
-    rail('CRA6', 'CROSS', 'Crossroads ledge', 'ledge', null, [[62, 500, 0.5], [62, 514, 0.5]]),
     rail('CRA12', 'CROSS', 'Crossroads kink', 'round', 'cyan', [[103, 498, 0.8], [103, 506, 0.8], [103, 513, 0.5]]),
-    rail('CRA9', 'CROSS', 'Crossroads bar', 'flat', 'craneYellow', [[-142, 502, 0.7], [-142, 516, 0.7]]),
+    rail('CRA9', 'CROSS', 'Crossroads bar', 'flat', 'craneYellow', [[-128, 488, 0.7], [-128, 500, 0.7]]),
   ] },
-  { BONKS: [bonk('CRA14', 'CROSS', 'hoop', 46.6, 515.5, 'CRA4')] },
-  funbox('CRA3', 'CROSS', -44, 512, { colour: 'pink' }),
-  { SPINES: [spine('CRA5', 'CROSS', -62, 516)] },
+  { BONKS: [bonk('CRA14', 'CROSS', 'hoop', 24.6, 517.5, 'CRA4')] },
+  funbox('CRA3', 'CROSS', -24, 496, { colour: 'pink' }),
 );
 for (const k of Object.keys(FACE)) for (const f of FACE[k]) f.zone = 'bigface';
 export const KICKERS = [...LINE_KICKERS, ...FACE.KICKERS];

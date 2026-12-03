@@ -219,6 +219,9 @@ const FIELD = collect({ RAILS: [
   rail('GDA4', 'GARDEN', 'Margin rail', 'round', 'orange', [[44, 1660, 0.8], [44, 1672, 0.8]]),
   rail('GDA5', 'GARDEN', 'Margin bar', 'flat', 'craneYellow', [[43, 1690, 0.7], [43, 1702, 0.7]]),
   rail('GDA6', 'GARDEN', 'Margin ledge', 'ledge', null, [[40, 1768, 0.5], [40, 1780, 0.5]]),
+  // stage 3 (FABLE-REVIEW 3.3, F-081): the post bar after the margin kink (GDA3 ran 5.6 s to The Edge), turned toward The
+  // Edge row
+  rail('GDA7', 'GARDEN', 'Post bar', 'flat', 'chrome', [[-44, 1782, 0.7], [-40, 1804, 0.7]]),
   // FABLE-REVIEW 3.2: a bar for each lane arriving from the Funnel (rails only: the deck's snow stays). The centre
   // and right ones stand just above the deck, not on it: the deck's own run-in (x 0) and the right tow's release
   // (22, 1626) keep clear (tests/acceptance.test.mjs)

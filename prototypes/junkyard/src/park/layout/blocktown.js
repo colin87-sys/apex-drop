@@ -136,6 +136,13 @@ const FIELD = collect(
   { RAILS: [rail('BTR8', 'BTK3', 'Depot bar', 'flat', 'orange', [[-31, 670, 0.6], [-27, 684, 0.6]], { alt: false })] },
   { BONKS: [bonk('BTA20', 'BTK2', 'lamp', -29.4, 736.5, 'BTA17')] },
   { RAILS: [rail('BTA21', 'BTK2', 'Lean bar', 'flat', 'pink', [[38, 742, 0.7], [38, 754, 0.7]])] },
+  // stage 3 (FABLE-REVIEW 3.3): a feature inside 30 m after the Knoll kicker and the Lean bar, and one on the right
+  // sub-lane between the Crossroads and the first wall ride
+  { RAILS: [
+    rail('BTA22', 'BTK2', 'Knoll rail', 'round', 'white', [[-30, 760, 0.8], [-30, 772, 0.8]]),
+    rail('BTA24', 'BTWR1', 'Sub-lane bar', 'flat', 'cyan', [[26, 556, 0.7], [27, 568, 0.7]]),
+  ] },
+  { KICKERS: [kick('BTA23', 'BTK2', 'Lean wedge', 38, 778, 'WEDGE')] },
 );
 for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'blocktown';
 export const KICKERS = [...LINE_KICKERS, ...(FIELD.KICKERS || [])];

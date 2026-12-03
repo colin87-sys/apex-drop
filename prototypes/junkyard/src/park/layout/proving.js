@@ -83,19 +83,21 @@ export const SCENERY_BOXES = [
 // boxes, a slab and a flag kicker (E-014 to E-022), the fin channel a left wall, a lower step and a slanted tube
 // (E-025 to E-029), a far row high on the right of the King corridor (E-039), and a powder bank, kickers and rails
 // at the step-up (E-042 to E-045).
+// Stage 3 (FABLE-REVIEW 3.3): the far row moves in to px 35 and 46 (at 42 to 72 it landed on the flat beside the
+// Kings' landing planes; the far table PLCid went with it), the corridor rail is 26 m and ends 18 m before the
+// corridor kicker's foot, and the deck rail stands half way to the next row (it ran 4 to 6 s to the next hit)
 const KICK_ROW = (z, i) => [
   kick(`PLC${i}a`, `PLX${i}`, 'Corridor kicker', -14, z, 'S'),
-  kick(`PLC${i}b`, `PLX${i}`, 'Far kicker', 42, z, 'M'),
-  kick(`PLC${i}c`, `PLX${i}`, 'Far hip', 56, z, 'L', { rot: -15 }),
-  kick(`PLC${i}d`, `PLX${i}`, 'Far table', 72, z, i === 2 ? 'XL' : 'TABLE'),
+  kick(`PLC${i}b`, `PLX${i}`, 'Far kicker', 35, z, 'M'),
+  kick(`PLC${i}c`, `PLX${i}`, 'Far hip', 46, z + 2, 'L', { rot: -10 }),
 ];
-const DECK_RAIL = (z, i) => rail(`PLC${i}f`, `PLX${i}`, 'Corridor rail', 'round', 'chrome', [[-14, z - 24, 0.8], [-14, z - 13, 0.8]]);
+const DECK_RAIL = (z, i) => rail(`PLC${i}f`, `PLX${i}`, 'Corridor rail', 'round', 'chrome', [[-14, z - 49, 0.8], [-14, z - 23, 0.8]]);
 const FIELD = collect(
   // the plaza (B-082 the wedges, B-084 a ledge, B-083 the back wall's rail)
   { KICKERS: [kick('PLA1', 'PLAZA', 'Plaza wedge', 8, 906, 'WEDGE'), kick('PLA2', 'PLAZA', 'Plaza kicker', 24, 904, 'S')] },
   { RAILS: [
-    rail('PLA3', 'PLAZA', 'Plaza ledge', 'ledge', null, [[16, 890, 0.5], [16, 900, 0.5]]),
-    rail('PLA4', 'PLAZA', 'Back wall rail', 'flat', 'pink', [[30, 914, 0.8], [30, 928, 0.8]]),
+    rail('PLA3', 'PLAZA', 'Plaza ledge', 'ledge', null, [[10, 886, 0.5], [10, 896, 0.5]]),
+    rail('PLA4', 'PLAZA', 'Back wall rail', 'flat', 'pink', [[26, 926, 0.8], [26, 940, 0.8]]),
   ] },
   // the first stair set (E-004 and E-003 the rails beside it, E-007 the flat pad)
   { STAIR_PROPS: [
@@ -125,13 +127,13 @@ const FIELD = collect(
   // the Kings: a small kicker inside the corridor and a far row on the right (E-039), each landing on the King's face
   { KICKERS: [...KICK_ROW(1182, 1), ...KICK_ROW(1294, 2), ...KICK_ROW(1406, 3)] },
   { RAILS: [DECK_RAIL(1182, 1), DECK_RAIL(1294, 2), DECK_RAIL(1406, 3)] },
-  { RAILS: [1182, 1294, 1406].map((z, i) => rail(`PLC${i + 1}e`, `PLX${i + 1}`, 'Deck rail', 'flat', ['pink', 'cyan', 'lime'][i], [[50, z - 22, 0.7], [50, z - 10, 0.7]])) },
+  { RAILS: [1182, 1294, 1406].map((z, i) => rail(`PLC${i + 1}e`, `PLX${i + 1}`, 'Deck rail', 'flat', ['pink', 'cyan', 'lime'][i], [[40, z + 56, 0.7], [40, z + 70, 0.7]])) },
   { BONKS: [bonk('PLA27', 'PLU1', 'hoop', -15.4, 1541.5, 'PLA21')] },
   // the step-up (E-045 the powder bank, kickers on the climb, rails on the bench before it)
   { QUARTERS: [wall('PLA20', 'PLU1', 'Powder bank', 34, 1, 1552, 1576, { bank: true, run: 6, H: 3.0, contour: true }) /* the Funnel's pink bank, F-084 */] },
   { KICKERS: [kick('PLA21', 'PLU1', 'Climb kicker', -16, 1540, 'S'), kick('PLA22', 'PLU1', 'Climb kicker', 14, 1540, 'S'), kick('PLA26', 'PLU1', 'Bench kicker', -20, 1512, 'S')] },
   { RAILS: [
-    rail('PLA23', 'PLU1', 'Bench rail', 'flat', 'pink', [[-14, 1490, 0.7], [-14, 1504, 0.7]]),
+    rail('PLA23', 'PLU1', 'Bench rail', 'flat', 'pink', [[-14, 1462, 0.7], [-14, 1476, 0.7]]),
     rail('PLA24', 'PLU1', 'Bench rail', 'round', 'cyan', [[22, 1484, 0.8], [22, 1506, 0.8]]),
     rail('PLA25', 'PLU1', 'Climb ledge', 'ledge', null, [[44, 1514, 0.5], [44, 1526, 0.5]]),
   ] },
