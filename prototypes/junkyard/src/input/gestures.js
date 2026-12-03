@@ -128,10 +128,11 @@ export function createRecognizer({ inAir = () => false } = {}) {
  * Bind a recognizer to the page. Returns { recognizer, keys, detach }.
  * Keyboard: A/D (or left/right while Shift is up) steer, Space taps, arrow keys flick, Shift holds, S presses.
  */
-export function attachGestures(canvas, { inAir, now = () => performance.now() } = {}) {
+export function attachGestures(canvas, { inAir, now = () => performance.now(), eventTime = true } = {}) {
   const rec = createRecognizer({ inAir });
-  // time each sample by when the touch happened, not when a busy main thread got round to it
-  const stamp = (e) => (e.timeStamp > 0 && Math.abs(e.timeStamp - now()) < 5000 ? e.timeStamp : now());
+  // time each sample by when the touch happened, not when a busy main thread got round to it (tools that drive the
+  // frames pass their own clock and eventTime: false, so every sample is timed by that clock)
+  const stamp = (e) => (eventTime && e.timeStamp > 0 && Math.abs(e.timeStamp - now()) < 5000 ? e.timeStamp : now());
   const keys = { left: false, right: false, shift: false };
   const opts = { passive: false };
 

@@ -38,7 +38,7 @@ const tmpV = new THREE.Vector3();
 const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPSLIDE', nosepress: 'NOSE PRESS', tailpress: 'TAIL PRESS' };
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
-export function createGame({ scene, camera, canvas, params, renderer }) {
+export function createGame({ scene, camera, canvas, params, renderer, clock = null }) {
   // Park v2 step 4: the game starts on the summit pad and the title ride follows the main line. `?start=garden`
   // or `?line=centre|left|right` starts in the Scrap Garden as before (the title ride then laps its three lines).
   const gardenLine = ['centre', 'left', 'right'].includes(params.get('line')) || /^garden/.test(params.get('line') || '');
@@ -80,7 +80,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   wipe.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity 0.12s linear;';
   document.body.appendChild(wipe);
 
-  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR' });
+  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', ...(clock ? { now: clock, eventTime: false } : {}) });
   canvas.addEventListener('pointerdown', (e) => hud.touch(e.clientX, e.clientY, e.timeStamp), { passive: true });
   let startFinger = null;
   const source = {
@@ -389,5 +389,6 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   };
   game.loop = loop;
   game.popZoneAt = popZoneAt;
+  game.start = start; // tools (touch-check): hand the board to the player at a chosen moment, as the first touch does
   return game;
 }
