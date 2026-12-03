@@ -9,6 +9,7 @@ import {
   HANDLING_V2,
   LIVE_CALLS,
   MANUAL_LABELS,
+  JIB,
   PHYSICS,
   RACE,
   RIVAL_ROSTER,
@@ -31,7 +32,7 @@ import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, 
 import { solveLaunchVy } from './air.js';
 import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
 import { BIOME_DESIGN, LANDING_GRADES, PACING, gradeLanding } from './grammar.js';
-import { railU, railH, railT } from './rails.js';
+import { isLineEnd, popZoneStart, railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
 import {
   AIR_V2,
@@ -79,6 +80,8 @@ export class ApexGame {
     this.air = 2;
     // 1 = original balance, 2 = vehicle balance v2 (plans/vehicle-balance/PLAN.md)
     this.balance = opts.balance === 2 ? 2 : 1;
+    // 1 = original rails, 2 = interactive rails (plans/course-pacing/JIB-PLAN.md: pop zones, hop off anytime)
+    this.jib = opts.jib === 2 ? 2 : 1;
     this.botRivals = Array.isArray(opts.rivals) ? opts.rivals : null;
     this.botSkill = Number.isFinite(opts.botSkill) ? opts.botSkill : 1;
     this.raceOpt = opts.race || null; // 'finish' | 'endless' | null (default per bots version)
@@ -107,6 +110,7 @@ export class ApexGame {
     }
     if (opts && opts.bots !== undefined) this.bots = opts.bots === 2 ? 2 : 1;
     if (opts && opts.balance !== undefined) this.balance = opts.balance === 2 ? 2 : 1;
+    if (opts && opts.jib !== undefined) this.jib = opts.jib === 2 ? 2 : 1;
     this.airTrick = createAirTrick();
     this.airFloat = false;
     this.perfectChain = 0;
@@ -168,6 +172,19 @@ export class ApexGame {
     this.railGrindDist = 0;
     this.railSwitchCount = 0;
     this.railGrindName = '50-50 GRIND';
+    // jib=2 (JIB-PLAN 3.2a, 3.3): the line being ridden, a pop held for the zone, the late-pop window
+    // after an auto hop, the side-drag hop-off timer and the hop-off that keeps the rails away
+    this.railLine = null; // { chainId, pops: [], broken, done, speedGain }
+    this.railPopHeld = false;
+    this.railLate = null; // { t, feat, last }
+    this.railBailT = 0;
+    this.railBailDir = 0;
+    this.railBailArmed = false; // the stick must come under JIB.bailSteer on the rail before a side hop-off counts
+    this.railBail = null; // { t, feat, chainId, untilS }
+    this.lastRailPop = null; // { grade, t } for the HUD and probes
+    this.bailVu = 0;
+    this.bailVuT = 0;
+    this._jumpFresh = false;
     this.activePipe = null;
     this.onKicker = null; // currently riding up a kicker/thermal ramp
 
@@ -570,7 +587,21 @@ export class ApexGame {
     // A screen tap is its own intent. v1: a tap is a jump (legacy behaviour).
     // v2: a tap pops on the ground / wall, is a switch-up on a rail, and does nothing in the air.
     let jumpPressed = !!input.jumpPressed;
-    if (input.tapPressed && (!v2 || this.mode === 'ground' || this.mode === 'pipe')) jumpPressed = true;
+    if (input.tapPressed && (!v2 || this.mode === 'ground' || this.mode === 'pipe' || (this.jib === 2 && this.mode === 'rail'))) jumpPressed = true;
+    // jib=2: a tap just after an auto hop off a segment end is a late pop (JIB.lateT), graded GOOD
+    if (this.jib === 2 && this.railLate) {
+      if (this.mode === 'air' && (jumpPressed || input.tapPressed)) this._railLatePop();
+      else {
+        this.railLate.t -= dt;
+        if (this.railLate.t <= 0 || this.mode !== 'air') this._railLateExpire();
+      }
+    }
+    if (this.railBail) {
+      this.railBail.t = Math.max(0, this.railBail.t - dt);
+      if (this.railBail.t <= 0 && this.s > this.railBail.untilS) this.railBail = null;
+    }
+    if (this.bailVuT > 0) this.bailVuT = Math.max(0, this.bailVuT - dt);
+    this._jumpFresh = jumpPressed;
     // in the air a jump press is not buffered into a pop on landing; off the Rift Exit it opens the suit
     if (jumpPressed && (this.mode !== 'air' || this.riftFreefall)) this.popBufferT = PHYSICS.popBuffer;
     // flight: a dedicated deploy (second-finger tap, screen tap, jump button, Space); never a stick drag
@@ -734,6 +765,10 @@ export class ApexGame {
       top = Math.max(top, this.bossBoostCruise * (1 + k));
     }
 
+    // jib=2: speed a line's pops have earned is held as top speed until the line ends (otherwise the
+    // rail's ground drag takes it back before the next pop)
+    const RL = this.railLine;
+    if (RL && !RL.done && RL.speedGain > 0 && (this.mode === 'rail' || this.mode === 'air')) top = Math.max(top, pace.top + RL.speedGain);
     // Update forward speed (with gentle drag risk/reward when holding a Manual/Butter/Wheelie!)
     // v2 wingsuit flight manages its own speed (energy trade) inside _stepAir.
     this.wingTargetTop = targetTop;
@@ -1136,6 +1171,7 @@ export class ApexGame {
           }
         }
       } else if (feat.type === 'rail') {
+        if (this.railBail && this.railBlocked(feat)) continue;
         const railU = this._railUAt(feat, this.s);
         if (this.s >= feat.s - 1.5 && this.s <= feat.sEnd - 3 && Math.abs(this.u - railU) <= feat.width * 0.65) {
           this._enterRail(feat);
@@ -1255,7 +1291,184 @@ export class ApexGame {
     this.comboClock = PHYSICS.comboWindow;
     this.speed = Math.max(this.speed, 38);
     this._addComboPoints(250, this.railGrindName, 1, 'rail');
+    if (this.jib === 2) {
+      // a jib line runs from its first segment to its last: the same chainId continues it
+      const L = this.railLine;
+      const cont = L && !L.done && feat.chainId !== undefined && L.chainId === feat.chainId;
+      if (!cont) this.railLine = { chainId: feat.chainId !== undefined ? feat.chainId : `single${feat.id}`, pops: [], broken: false, done: false, speedGain: 0 };
+      this.railPopHeld = false;
+      this.railBailT = 0;
+      this.railBailDir = 0;
+      this.railBailArmed = false;
+      this.railBail = null;
+    }
     this.emit('railStart', { name: this.railGrindName, feature: feat });
+  }
+
+  /** jib=2: true while a hop-off keeps this rail from catching the rider (JIB-PLAN 3.2a). */
+  railBlocked(feat) {
+    const b = this.railBail;
+    if (!b) return false;
+    if (b.t > 0) return true;
+    return feat === b.feat || (b.chainId !== undefined && feat.chainId === b.chainId);
+  }
+
+  /**
+   * jib=2: a graded pop (or the auto hop) off the end of the active segment (JIB-PLAN 3.3).
+   * Between segments every grade leaves with the segment's own hop (exitVy), so every designed gap
+   * still lands; only a line's last segment pops higher for a better grade.
+   */
+  _railPop(grade) {
+    const feat = this.activeRail;
+    const veh = this.getVehicleSpec();
+    const last = isLineEnd(feat);
+    const L = this.railLine;
+    this.activeRail = null;
+    this.railPopHeld = false;
+    let vy;
+    if (feat.exitVy) vy = feat.exitVy;
+    else if (grade === 'perfect') vy = veh.ollieVy * 1.35;
+    else if (grade === 'good') vy = veh.ollieVy * 1.15;
+    else vy = PACING.railExitVy;
+    const label = grade === 'auto' ? (feat.stepDown ? 'STEP DOWN' : 'RAIL EXIT') : 'RAIL POP';
+    this._launchAir(vy, grade === 'perfect', label, true);
+    if (L) L.pops.push(grade);
+    if (grade !== 'auto') this._payRailPop(grade);
+    this.emit('railPop', { grade, feature: feat, last });
+    this.emit('railEnd', { popped: grade !== 'auto' });
+    if (grade === 'auto') this.railLate = { t: JIB.lateT, feat, last };
+    else if (last) this._finishRailLine();
+  }
+
+  _payRailPop(grade) {
+    const veh = this.getVehicleSpec();
+    const perfect = grade === 'perfect';
+    this._addComboPoints((perfect ? SCORING.railPopPerfect : SCORING.railPopGood) * veh.railBonus, perfect ? 'PERFECT POP' : 'POP', perfect ? 1 : 0, 'rail');
+    this._addBoost(perfect ? 0.1 : 0.05);
+    this._railSpeed(perfect ? JIB.speedPerfect : JIB.speedGood);
+    this.lastRailPop = { grade, t: this.time };
+  }
+
+  /** Line speed from pops and the line bonus, capped per line (JIB.lineSpeedCap). */
+  _railSpeed(add) {
+    const L = this.railLine;
+    const room = L ? Math.max(0, JIB.lineSpeedCap - L.speedGain) : add;
+    const k = Math.min(add, room);
+    if (L) L.speedGain += k;
+    this.speed = Math.min(PHYSICS.maxSpeed, this.speed + k);
+  }
+
+  /** A pop just after the auto hop (within JIB.lateT) upgrades it to GOOD. */
+  _railLatePop() {
+    const late = this.railLate;
+    this.railLate = null;
+    const L = this.railLine;
+    if (L && L.pops.length) L.pops[L.pops.length - 1] = 'good';
+    this._payRailPop('good');
+    // the last segment's hop rises like a GOOD pop; a link keeps its designed hop
+    if (late.last && !late.feat.exitVy && this.vy > 0) this.vy = Math.max(this.vy, this.getVehicleSpec().ollieVy * 1.15);
+    this.emit('railPop', { grade: 'good', feature: late.feat, last: late.last, late: true });
+    if (late.last) this._finishRailLine();
+  }
+
+  _railLateExpire() {
+    const late = this.railLate;
+    this.railLate = null;
+    if (late && late.last) this._finishRailLine();
+  }
+
+  /** The line bonus when its last segment ends (JIB-PLAN 3.3); a broken line pays none. */
+  _finishRailLine() {
+    const L = this.railLine;
+    if (!L || L.done) return;
+    L.done = true;
+    const n = L.pops.length;
+    let grade = null;
+    if (!L.broken && n > 0) {
+      if (L.pops.every((p) => p === 'perfect')) grade = 'perfect';
+      else if (L.pops.every((p) => p !== 'auto')) grade = 'clean';
+    }
+    if (grade === 'perfect') {
+      this._addComboPoints(SCORING.linePerfect * n, 'PERFECT LINE', 0, 'rail');
+      this._addApex(0.05);
+      this._railSpeed(JIB.lineSpeed);
+    } else if (grade === 'clean') {
+      this._addComboPoints(SCORING.lineClean * n, 'CLEAN LINE', 0, 'rail');
+    }
+    this.emit('railLine', { grade, segs: n, broken: L.broken });
+  }
+
+  /**
+   * jib=2: hop off the rail anywhere (JIB-PLAN 3.2a). 'tap' is an ollie, 'side' a lower hop with
+   * sideways speed toward `dir`. The line is broken (grind points so far are kept), no rail catches
+   * the rider for JIB.bailMagnetOffT and the line just left never does, so they ride snow beside it.
+   */
+  _railHopOff(kind, dir) {
+    const feat = this.activeRail;
+    const veh = this.getVehicleSpec();
+    this.activeRail = null;
+    this.railPopHeld = false;
+    const L = this.railLine;
+    if (L && !L.done) {
+      L.broken = true;
+      L.done = true;
+      this.emit('railLine', { grade: null, segs: L.pops.length, broken: true });
+    }
+    let untilS = feat.sEnd;
+    if (feat.chainId !== undefined) {
+      for (const f of this.course.features) if (f.type === 'rail' && f.chainId === feat.chainId) untilS = Math.max(untilS, f.sEnd);
+    }
+    this.railBail = { t: JIB.bailMagnetOffT, feat, chainId: feat.chainId, untilS };
+    const side = kind === 'side';
+    this._launchAir(veh.ollieVy * (side ? JIB.bailSideVyMul : 1), false, side ? 'SIDE HOP' : 'HOP OFF', false);
+    this.bailVu = dir * (side ? JIB.bailSideV : JIB.bailTapV);
+    this.bailVuT = JIB.bailVuT;
+    this.vu = this.bailVu;
+    this.emit('railHopOff', { kind, dir, feature: feat });
+    this.emit('railEnd', { popped: true, hopOff: kind });
+  }
+
+  /** jib=2 rail input (JIB-PLAN 3.2a, 3.3). Returns true when the rider has left the rail. */
+  _stepRailJib(dt, steer, feat) {
+    // side hop-off: a full drag held JIB.bailHoldT, once the stick has been under it on this rail
+    const a = Math.abs(steer);
+    if (a < JIB.bailSteer) {
+      this.railBailArmed = true;
+      this.railBailT = 0;
+    } else if (this.railBailArmed) {
+      const d = Math.sign(steer);
+      if (d !== this.railBailDir) this.railBailT = 0;
+      this.railBailDir = d;
+      this.railBailT += dt;
+      if (this.railBailT >= JIB.bailHoldT - 1e-9) {
+        this._railHopOff('side', d);
+        return true;
+      }
+    }
+    const zone = popZoneStart(feat, this.speed);
+    const toEnd = (feat.sEnd - this.s) / Math.max(1, this.speed);
+    if (this._jumpFresh && !this.railPopHeld) {
+      if (this.s >= zone) {
+        this._railPop(toEnd <= JIB.perfectT ? 'perfect' : 'good');
+        return true;
+      }
+      if ((zone - this.s) / Math.max(1, this.speed) <= JIB.popHoldT) {
+        this.railPopHeld = true; // an early thumb waits for the zone (fires there as GOOD)
+      } else {
+        const dir = Math.abs(steer) > 0.2 ? Math.sign(steer) : Math.abs(this.u) < 1 ? 1 : -Math.sign(this.u);
+        this._railHopOff('tap', dir);
+        return true;
+      }
+    } else if (this.railPopHeld && this.s >= zone) {
+      this._railPop(toEnd <= JIB.perfectT ? 'perfect' : 'good');
+      return true;
+    }
+    this.popBufferT = 0; // a press carried onto the rail (or held) never pops by the jib=1 rules
+    if (this.s >= feat.sEnd) {
+      this._railPop('auto');
+      return true;
+    }
+    return false;
   }
 
   _stepRail(dt, ds, steer, input) {
@@ -1279,8 +1492,10 @@ export class ApexGame {
     this.comboClock = PHYSICS.comboWindow;
     this.speed = Math.min(PHYSICS.maxSpeed, this.speed + 2.5 * dt);
 
-    // Tap Grab/Trick while grinding -> GRIND SWITCH-UP! (v2: a pop this tick takes priority)
-    if (input.grabPressed && !(this.handling === 2 && this.popBufferT > 0)) {
+    // Tap Grab/Trick while grinding -> GRIND SWITCH-UP! (v2: a pop this tick takes priority;
+    // jib=2: a tap is a pop, so only the keys / grab button still cycle)
+    const popThisTick = this.jib === 2 ? this._jumpFresh || this.railPopHeld : this.handling === 2 && this.popBufferT > 0;
+    if (input.grabPressed && !popThisTick) {
       this.railSwitchCount++;
       const names = GRIND_NAMES[this.vehicle] || GRIND_NAMES.board;
       this.railGrindName = names[this.railSwitchCount % names.length];
@@ -1289,6 +1504,11 @@ export class ApexGame {
         this._addBoost(0.08);
       }
       this.emit('railSwitch', { name: this.railGrindName, count: this.railSwitchCount });
+    }
+
+    if (this.jib === 2) {
+      this._stepRailJib(dt, steer, feat);
+      return;
     }
 
     // Pop off rail early with Jump -> crisp bonus air!
@@ -2008,7 +2228,9 @@ export class ApexGame {
     const v2 = this.handling === 2;
     const airLateral = v2 ? 13.5 * clamp(this.speed / 48, 1, 1.6) : 13.5;
     // air tricks v2: sideways control drops while the trick is turning, full again once it is spotted
-    const airTargetVu = steer * airLateral * (v2Rotating ? AIR_V2.airLateralWhileRotating : 1);
+    let airTargetVu = steer * airLateral * (v2Rotating ? AIR_V2.airLateralWhileRotating : 1);
+    // jib=2 hop-off: the sideways hop is held briefly, so the rider comes down beside the rail
+    if (this.bailVuT > 0 && (Math.sign(airTargetVu) !== Math.sign(this.bailVu) || Math.abs(airTargetVu) < Math.abs(this.bailVu))) airTargetVu = this.bailVu;
     this.vu += (airTargetVu - this.vu) * Math.min(1, dt * 6.5);
     const airHW = chasm.inChasm ? this.terrain.halfWidthAt(this.s) : TRACK.halfWidth;
     this.u = clamp(this.u + this.vu * dt, -airHW + 1.2, airHW - 1.2);
@@ -2142,6 +2364,7 @@ export class ApexGame {
       const pullWidth = isBoard ? 6.6 : 5.0;
       for (const feat of this.course.features) {
         if (feat.type !== 'rail' || feat === this.activeRail) continue;
+        if (this.railBail && this.railBlocked(feat)) continue;
         if (this.s >= feat.s - 10 && this.s <= feat.sEnd - 2) {
           const railU = this._railUAt(feat, Math.max(feat.s, this.s));
           const du = railU - this.u;
@@ -2617,6 +2840,8 @@ export class ApexGame {
     this.mode = 'ground';
     this.spinDeg = 0;
     this.flipDeg = 0;
+    // jib=2: touching snow mid-line breaks it (no line bonus; the segments ahead can still be ridden)
+    if (this.railLine && !this.railLine.done) this.railLine.broken = true;
     if (this.handling === 2) this._syncHeadingFromVu(); // ride on from the landing line, not the pre-takeoff turn
     if (g.switchLanding) {
       this.fakieT = 0.55;

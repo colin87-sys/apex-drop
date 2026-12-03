@@ -16,6 +16,8 @@
 // them. A segment carries exitVy (the hop off its end: a link hop or a step-down) and hopTo (the
 // next segment's start), so the sim, the bots and the previewer fly the same gap.
 
+import { JIB } from './constants.js';
+
 export const RAIL_SHAPES = ['straight', 'kink', 'arc', 's', 'dfd', 'rainbow', 'down', 'fd', 'dogleg'];
 
 const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
@@ -48,4 +50,19 @@ export function railH(feat, t) {
 
 export function railT(feat, s) {
   return clamp01((s - feat.s) / feat.length);
+}
+
+/**
+ * jib=2: where a segment's pop zone starts at `speed` (JIB-PLAN 3.3). The last JIB.popZoneT
+ * seconds, never under JIB.popZoneMinM metres and never before the segment's middle. Shared by the
+ * sim, the renderer (gold tube, at pace speed) and the probes, so they agree.
+ */
+export function popZoneStart(feat, speed) {
+  const len = Math.max(JIB.popZoneMinM, JIB.popZoneT * Math.max(0, speed || 0));
+  return Math.max(feat.s + feat.length * 0.5, feat.sEnd - len);
+}
+
+/** A jib segment is the last of its line when nothing is hopped onto after it (singles too). */
+export function isLineEnd(feat) {
+  return feat.hopTo === undefined;
 }

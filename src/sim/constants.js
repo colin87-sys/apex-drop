@@ -384,6 +384,34 @@ export const RIVAL_ROSTER = [
   { id: 4, name: 'NOVA', vehicle: 'wing', color: '#10e88a' },
 ];
 
+/**
+ * Interactive rails, phase 1 (plans/course-pacing/JIB-PLAN.md 3.2a, 3.3; behind ?jib=2).
+ * The pop zone is the last popZoneT seconds of a segment at the current speed (never under
+ * popZoneMinM metres, never more than the segment's second half). A pop in its last perfectT
+ * seconds is PERFECT, earlier in it GOOD, and up to lateT after the end (on the auto hop) GOOD.
+ * A tap outside the zone (and not within popHoldT of it) hops off the rail; so does a
+ * full side drag (|steer| >= bailSteer for bailHoldT). After a hop-off no rail catches the rider
+ * for bailMagnetOffT and the line just left never does.
+ */
+export const JIB = {
+  popZoneT: 0.3,
+  popZoneMinM: 12,
+  perfectT: 0.15,
+  lateT: 0.08,
+  popHoldT: 0.1, // s: a tap this close before the zone waits and fires at its start (GOOD); earlier taps hop off
+  speedPerfect: 3, // m/s per PERFECT pop
+  speedGood: 1.5, // m/s per GOOD pop
+  lineSpeed: 4, // m/s for a PERFECT LINE
+  lineSpeedCap: 13, // m/s: the most one line can add (pops + line bonus); held as top speed to the line's end
+  bailMagnetOffT: 0.6,
+  bailSteer: 0.85,
+  bailHoldT: 0.12,
+  bailSideV: 7, // m/s sideways on a side hop-off
+  bailSideVyMul: 0.6, // x ollieVy on a side hop-off
+  bailTapV: 5, // m/s sideways on a tap hop-off (so the rider lands beside the rail, not through it)
+  bailVuT: 0.3, // s the hop-off's sideways speed is held against the air steering
+};
+
 export const SCORING = {
   per180: 250,
   perFlip: 650,
@@ -393,6 +421,11 @@ export const SCORING = {
   railPerMeter: 18, // plans/course-pacing 6.5: rails are about 4x longer, a median grind pays ~1.3x what it did
   switchUp: 400,
   switchUpMax: 3, // paid switch-ups per rail (the longer rails have 4x the window)
+  // jib=2 (plans/course-pacing/JIB-PLAN.md 3.3): pop grades at a segment end and the line bonus
+  railPopPerfect: 450, // x railBonus
+  railPopGood: 200, // x railBonus
+  lineClean: 400, // x segments: every pop GOOD or better
+  linePerfect: 800, // x segments: every pop PERFECT
   perfectPop: 550,
   perfectSwap: 1500,
   ringPass: 850,
