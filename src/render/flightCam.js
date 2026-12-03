@@ -3,7 +3,7 @@
 // boolean (the deploy is ramped in over 0.8 s). The ground camera's pose is blended in over the
 // first 1.2 s and back out over 0.6 s after touchdown; turn rate and view width are rate-limited.
 import * as THREE from 'three';
-import { FLIGHT_DESIGN, flightCorridor, overhangCeil } from '../sim/flight.js';
+import { FLIGHT_BANK, FLIGHT_DESIGN, flightCorridor, overhangCeil } from '../sim/flight.js';
 import { RUSH_FX, rushBack, rushFov, rushUp } from './rush.js';
 
 const DEG = Math.PI / 180;
@@ -53,6 +53,8 @@ export function boostTrail(t) {
   return 0;
 }
 
+const _eul = new THREE.Euler();
+const _qL = new THREE.Quaternion();
 const _qG = new THREE.Quaternion();
 const _m = new THREE.Matrix4();
 const _eye = new THREE.Vector3();
@@ -251,6 +253,18 @@ export class FlightCam {
 
     out.position.copy(this.pos);
     out.quaternion.copy(this.quat);
+    // BANKED steering (prototype): the view leans with the suit's roll and looks a little into
+    // the turn. The classic slide keeps FEEL 3.2's still frame.
+    const bankOn = game.wingFeel === 1 && fl && fl.phase === 'wing';
+    const lean = bankOn ? -(game.wingBank || 0) * FLIGHT_BANK.camRoll * w : 0;
+    const yaw = bankOn ? -Math.atan2(game.vu || 0, Math.max(10, game.speed || 0)) * FLIGHT_BANK.camLead * w : 0;
+    this.lean = (this.lean || 0) + (lean - (this.lean || 0)) * Math.min(1, dt * 8);
+    this.yawL = (this.yawL || 0) + (yaw - (this.yawL || 0)) * Math.min(1, dt * 6);
+    if (Math.abs(this.lean) > 1e-5 || Math.abs(this.yawL) > 1e-5) {
+      _eul.set(0, this.yawL, this.lean, 'YXZ');
+      _qL.setFromEuler(_eul);
+      out.quaternion.multiply(_qL);
+    }
     out.fov = this.fovOut;
     // the look-down sees the valley 1.5 km below and the ranges beyond it
     if (this._baseFar) out.far = Math.max(this._baseFar, FLIGHT_CAM.far);

@@ -29,7 +29,7 @@ import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
-import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, FLIGHT_SPIRE, FLIGHT_STREAM, FLIGHT_RACE, FLIGHT_CLOSE, FLIGHT_BALLOON, FLIGHT_WINDOW, FLIGHT_OVERHANG, FLIGHT_CAVE, FLIGHT_FEVER, flightCave, balloonU, streamDu, windowFunnel, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset, stepRush, FLIGHT_LANDING, landingTier, tierLine, tierTouch, FLIGHT_DRIFT, flightDrift } from './flight.js';
+import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, FLIGHT_SPIRE, FLIGHT_STREAM, FLIGHT_RACE, FLIGHT_CLOSE, FLIGHT_BANK, FLIGHT_BALLOON, FLIGHT_WINDOW, FLIGHT_OVERHANG, FLIGHT_CAVE, FLIGHT_FEVER, flightCave, balloonU, streamDu, windowFunnel, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset, stepRush, FLIGHT_LANDING, landingTier, tierLine, tierTouch, FLIGHT_DRIFT, flightDrift } from './flight.js';
 import { BIOME_DESIGN, LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
@@ -232,6 +232,8 @@ export class ApexGame {
     this._downFlickT = -10;
     this._pumpWindowT = 0;
     this.wingBank = 0;
+    this.wingRoll = 0;
+    if (this.wingFeel === undefined) this.wingFeel = 0; // flight steering: 0 the classic slide, 1 banked (FLIGHT_BANK, a prototype; kept across runs)
     this.wingGamma = 0;
     this.wingStalling = false;
     this._wingVyOut = 0;
@@ -1736,7 +1738,19 @@ export class ApexGame {
       // pinch: you steer to follow them). Touching a wall scrapes: a bounce, boost and the chain lost.
       const wing = VEHICLES.wing;
       const soft = fl.hitT != null && fl.hitT < FLIGHT_HIT.tumble ? FLIGHT_HIT.soft : 1; // the tumble after a hit
-      this.vu += (steer * soft * wing.carveSpeed - this.vu) * Math.min(1, dt * wing.carveResponse);
+      if (this.wingFeel === 1) {
+        // BANKED (prototype, FLIGHT_BANK): the stick rolls the suit and the roll makes the turn.
+        // It builds in, carries through, and the faster you fly the wider and heavier it gets.
+        const B = FLIGHT_BANK;
+        const real = Math.max(30, fl.real || this.speed);
+        const k = Math.sqrt(B.refSpeed / real); // (1 at 100 m/s, 0.82 at 150)
+        this.wingRoll = (this.wingRoll || 0) + (steer * soft - (this.wingRoll || 0)) * Math.min(1, dt * B.rollResp);
+        const vMax = wing.carveSpeed * clamp(k, B.kMin, B.kMax);
+        this.vu += (this.wingRoll * vMax - this.vu) * Math.min(1, dt * B.latResp * clamp(k, B.kMin, B.kMax));
+      } else {
+        this.wingRoll = 0;
+        this.vu += (steer * soft * wing.carveSpeed - this.vu) * Math.min(1, dt * wing.carveResponse);
+      }
       const cor = flightCorridor(local, fl.lap, this._flCor || (this._flCor = { uc: 0, w: 0 }));
       const lim = cor.w - CANYON.wallClear;
       this.u += this.vu * dt;
@@ -1761,7 +1775,8 @@ export class ApexGame {
         fl.wallD = 0;
       }
       this.wingPitch += (pitch - this.wingPitch) * Math.min(1, dt * PHYSICS.wingPitchSpeed);
-      this.wingBank = this.vu / Math.max(1, wing.carveSpeed);
+      // (banked: the suit shows the roll you put in, ahead of the turn)
+      this.wingBank = this.wingFeel === 1 ? this.wingRoll : this.vu / Math.max(1, wing.carveSpeed);
       // the barrel roll grab still works (cosmetic)
       if (holdingGrab && (input.grabExplicit ?? true)) {
         if (!this.grabbing) {

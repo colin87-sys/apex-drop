@@ -794,6 +794,13 @@ export function rivalBalloonPasses(sched, b0, lap, rivals, prev, time, playerS, 
 /** The close-call chain (VARIETY.md section 4): kisses, fly-unders, arches and each second of skim
  * add to one running count; `bank` s with nothing new banks it (`pts` each, x the count); a scrape
  * loses what is not banked. */
+/**
+ * BANKED steering (prototype, game.wingFeel 1): roll builds in at rollResp/s, the sideways speed
+ * follows the roll at latResp/s, and both the top sideways speed and how fast it answers scale by
+ * sqrt(refSpeed / real speed) (clamped): wider, heavier turns as you go faster.
+ */
+export const FLIGHT_BANK = { rollResp: 10, latResp: 8, camRoll: 0.09, camLead: 0.6, refSpeed: 100, kMin: 0.75, kMax: 1.15 };
+
 export const FLIGHT_CLOSE = { bank: 1.5, pts: 120 }; // (1.5 s clean: at the retuned pace the gaps between features are shorter)
 
 /**

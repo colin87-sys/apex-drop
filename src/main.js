@@ -1237,6 +1237,18 @@ window.__apexDrop = {
 // ---------- Flight test builds only (VITE_FLIGHT_DEFAULT=1): jump to a lap's flight ----------
 // Laps 2 and 3 have their own flights (plans/flight-paths/VARIETY.md); this puts the rider 420 m
 // before the chosen lap's lip, so a tester does not have to ride two laps to see the third.
+// Wingsuit steering (prototype): ?steer=bank or ?steer=classic, else remembered, else the
+// test build's default (VITE_WING_FEEL=1 banked)
+{
+  let f = import.meta.env?.VITE_WING_FEEL === '1' ? 1 : 0;
+  try {
+    const saved = localStorage.getItem('apexWingFeel');
+    if (saved === '0' || saved === '1') f = Number(saved);
+    const q = new URLSearchParams(window.location.search).get('steer');
+    if (q) f = q === 'bank' ? 1 : 0;
+  } catch { /* defaults */ }
+  game.wingFeel = f;
+}
 if (import.meta.env?.VITE_FLIGHT_DEFAULT === '1' && FLIGHT_FLAG) {
   const bar = document.createElement('div');
   bar.className = 'apx-flight-jump';
@@ -1269,6 +1281,26 @@ if (import.meta.env?.VITE_FLIGHT_DEFAULT === '1' && FLIGHT_FLAG) {
     b.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
     bar.appendChild(b);
   }
+  // the wingsuit's steering: the classic slide or banked (prototype), remembered on this device
+  const feelBtn = document.createElement('button');
+  feelBtn.type = 'button';
+  Object.assign(feelBtn.style, { padding: '6px 10px', borderRadius: '999px', border: '1px solid rgba(255,255,255,0.35)', background: 'rgba(10,20,40,0.6)', color: '#fff', font: 'inherit', cursor: 'pointer' });
+  const feelLabel = () => { feelBtn.textContent = game.wingFeel === 1 ? 'STEER: BANKED' : 'STEER: CLASSIC'; feelBtn.style.borderColor = game.wingFeel === 1 ? '#10e88a' : 'rgba(255,255,255,0.35)'; };
+  feelLabel();
+  feelBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    game.wingFeel = game.wingFeel === 1 ? 0 : 1;
+    try { localStorage.setItem('apexWingFeel', String(game.wingFeel)); } catch { /* private mode */ }
+    feelLabel();
+    feelBtn.blur();
+  });
+  feelBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  feelBtn.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+  bar.appendChild(feelBtn);
+  bar.style.flexWrap = 'wrap';
+  bar.style.justifyContent = 'center';
+  bar.style.width = 'max-content';
+  bar.style.maxWidth = 'calc(100vw - 24px)';
   document.body.appendChild(bar);
   // shown while playing, hidden in the air
   setInterval(() => { bar.style.display = uiState === 'play' && !(game.fl && game.fl.phase) ? 'flex' : 'none'; }, 250);
