@@ -1300,10 +1300,11 @@ export class ApexGame {
       return;
     }
 
-    // Exit smoothly at end of rail with a stylish little lift
+    // Exit smoothly at end of rail with a stylish little lift. A jib line's segment carries its
+    // own hop (exitVy): the link hop over the pop gap onto the next segment, or a step-down
     if (this.s >= feat.sEnd) {
       this.activeRail = null;
-      this._launchAir(PACING.railExitVy, false, 'RAIL EXIT', true);
+      this._launchAir(feat.exitVy || PACING.railExitVy, false, feat.stepDown ? 'STEP DOWN' : 'RAIL EXIT', true);
       this.emit('railEnd', { popped: false });
     }
   }

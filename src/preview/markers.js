@@ -14,7 +14,7 @@
 // in id, source and color. `lane` picks the timeline row: 'biome', 'feature' (default) or 'boss'.
 
 import { BIOMES, TRACK } from '../sim/constants.js';
-import { featureTiming } from '../sim/grammar.js';
+import { PACING, featureTiming } from '../sim/grammar.js';
 
 const SOURCES = new Map();
 
@@ -115,10 +115,14 @@ registerMarkerSource({
       for (const f of p.features) {
         if (f.type !== 'rail') continue;
         const t = featureTiming(f).grindT;
-        const kind = f.fork ? 'fork rail' : f.box ? 'box' : f.railKind === 'long' ? `long ${f.shape} rail` : `${f.shape} rail`;
+        const SHAPE = { straight: 'flat', arc: 'C', s: 'S', dfd: 'down-flat-down', fd: 'flat-down-flat', down: 'down', dogleg: 'kinked', rainbow: 'rainbow', kink: 'kink' };
+        const kind = `${f.fork ? 'fork ' : ''}${f.box ? 'box' : `${SHAPE[f.shape] || f.shape} rail`}`;
+        // a jib line's segment (round 3): its place in the line, the pop gap or step-down after it
+        const seg = f.chainId !== undefined ? (f.stepTarget ? ' · step-down box' : ` · jib line ${f.chainIdx + 1}/${f.chainN}`) : '';
+        const hop = f.hopTo !== undefined ? ` · ${f.stepDown ? 'step-down' : 'pop gap'} ${((f.hopTo - f.sEnd - (f.stepDown ? 0 : PACING.jib.snapLead)) / featureTiming(f).paceSpeed).toFixed(2)} s` : f.stepDown ? ' · step-down to kicker' : '';
         out.push({
-          id: `rail:${f.id}`, s: f.s, s1: f.sEnd, u: f.u, kind: 'rail', label: kind.toUpperCase(), short: t >= 2.6 ? 'R+' : 'R',
-          color: '#7cf0ff', detail: `${t.toFixed(2)} s grind · ${Math.round(f.length)} m${f.alt ? ' · safe line' : ''}`,
+          id: `rail:${f.id}`, s: f.s, s1: f.sEnd, u: f.u, kind: 'rail', label: kind.toUpperCase(), short: f.chainId !== undefined ? 'J' : 'R',
+          color: '#7cf0ff', detail: `${t.toFixed(2)} s grind · ${Math.round(f.length)} m${seg}${hop}${f.alt ? ' · safe line' : ''}`,
         });
       }
     }

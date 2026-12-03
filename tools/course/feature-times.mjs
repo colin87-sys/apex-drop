@@ -29,7 +29,7 @@ const startOf = (x) => x.rampS ?? x.dropS ?? x.s ?? x.s0;
 export function featureTimes(seed, laps = 3, opts = {}) {
   const P = new CoursePlanner(seed, { boss: !!opts.boss });
   const out = {
-    tables: [], rails: [], forks: [], rollers: [], gaps: [], beats: [], calms: [], visits: [], twoLines: [], acts: [],
+    tables: [], rails: [], lines: [], forks: [], rollers: [], gaps: [], beats: [], calms: [], visits: [], twoLines: [], acts: [],
   };
   for (let lap = 0; lap < laps; lap++) {
     const p = P.plan(lap);
@@ -49,6 +49,7 @@ export function featureTimes(seed, laps = 3, opts = {}) {
       // main-line items [start, end (touchdown / rail end), kind, big]
       const main = [];
       const iv = { lip: [], rail: [], air: [] };
+      const chains = new Map();
       for (const j of p.jumps.filter(inB)) {
         const { rampT } = featureTiming(j);
         out.tables.push({ lap, id, size: j.size, rampT, airT: j.airTime, ratio: rampT / j.airTime, band: j.band, biomeBand: j.biomeBand, rampLen: j.lipS - j.rampS });
@@ -64,11 +65,28 @@ export function featureTimes(seed, laps = 3, opts = {}) {
           continue;
         }
         if (f.type === 'rail') {
-          out.rails.push({ lap, id, t: featureTiming(f).grindT, len: f.length, kind: f.railKind || (f.fork ? 'fork' : f.shape), shape: f.shape, alt: !!f.alt, dressed: !!f.dressed });
+          out.rails.push({ lap, id, t: featureTiming(f).grindT, len: f.length, kind: f.railKind || (f.fork ? 'fork' : f.shape), shape: f.box ? 'box' : f.shape, alt: !!f.alt, dressed: !!f.dressed, chainIdx: f.chainIdx, stepTarget: !!f.stepTarget });
+          if (f.chainId !== undefined) {
+            // a jib line (round 3): its segments, pop gaps and step-down, and it is one feature
+            let ln = chains.get(f.chainId);
+            if (!ln) chains.set(f.chainId, (ln = { lap, id, alt: !!f.alt, segs: [], gaps: [], shapes: [], step: null, stepAir: null }));
+            if (f.stepTarget) ln.stepBox = featureTiming(f).grindT;
+            else {
+              ln.segs.push(featureTiming(f).grindT);
+              ln.shapes.push(f.box ? 'box' : f.shape);
+            }
+            if (f.hopTo !== undefined && !f.stepDown) ln.gaps.push((f.hopTo - f.sEnd - PACING.jib.snapLead) / vp);
+            if (f.stepDown) {
+              ln.step = f.stepDown;
+              ln.stepAir = flatAir(f.exitVy, f.height, vp).t;
+            }
+          }
           if (!f.alt) {
-            main.push({ s: f.s, e: f.sEnd, kind: 'rail', big: !f.flow, f });
+            const m = f.chainIdx > 0 ? main.find((x) => x.f && x.f.chainId === f.chainId) : null;
+            if (m) m.e = Math.max(m.e, f.sEnd);
+            else main.push({ s: f.s, e: f.sEnd, kind: 'rail', big: !f.flow, f });
             iv.rail.push([f.s, f.sEnd]);
-            iv.air.push([f.sEnd, f.sEnd + flatAir(PACING.railExitVy, f.height, vp).dist]);
+            iv.air.push([f.sEnd, f.hopTo !== undefined && !f.stepDown ? f.hopTo - PACING.jib.snapLead : f.sEnd + flatAir(f.exitVy || PACING.railExitVy, f.height, vp).dist]);
           }
         } else if (f.type === 'kicker' && f.fork) {
           const a = flatAir(f.launchVy, f.lipHeight, vp);
@@ -91,6 +109,14 @@ export function featureTimes(seed, laps = 3, opts = {}) {
         const a = flatAir(k.launchVy, k.lipHeight, vp);
         if (k.roller) out.rollers.push({ lap, id, airT: a.t });
         if (k.alt) continue;
+        // a step-down's kicker belongs to its jib line
+        if (k.stepTarget) {
+          const m = main.find((x) => x.f && x.f.chainId === k.chainId);
+          if (m) m.e = Math.max(m.e, k.s + k.length + a.dist);
+          iv.lip.push([k.s, k.s + k.length]);
+          iv.air.push([k.s + k.length, k.s + k.length + a.dist]);
+          continue;
+        }
         iv.lip.push([k.s, k.s + k.length]);
         iv.air.push([k.s + k.length, k.s + k.length + a.dist]);
         // a whoop train (Rhythm) is one big feature; a chained hip is one too
@@ -106,6 +132,7 @@ export function featureTimes(seed, laps = 3, opts = {}) {
       }
       for (const pd of p.pads.filter(inB)) main.push({ s: pd.s, e: pd.s + pd.length, kind: 'pad', big: false });
       main.sort((a, c) => a.s - c.s);
+      for (const ln of chains.values()) out.lines.push({ ...ln, contact: ln.segs.reduce((x, y) => x + y, 0) });
       const big = main.filter((m) => m.big && m.s < bossS);
       // gaps inside a set: touchdown / rail end -> the next big feature (hops and windups excluded)
       for (let i = 0; i < big.length - 1; i++) {
@@ -115,7 +142,6 @@ export function featureTimes(seed, laps = 3, opts = {}) {
         const g = (n.s - a.e) / vp;
         if (g > 3 || g < 0) continue; // not in the same set
         if (n.kind === 'jump' && n.windup) continue; // a Build windup is the run-up, not a gap
-        if (a.kind === 'rail' && n.kind === 'rail' && g < (PACING.railTransfer[1] + 0.05)) continue; // a hop transfer
         out.gaps.push({ lap, id, from: a.kind, to: n.kind, t: g });
       }
       const beats = [];
@@ -247,7 +273,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const seeds = args.filter((a, i) => /^\d+$/.test(a) && args[i - 1] !== '--laps').map(Number);
   if (!seeds.length) seeds.push(1337, 229, 77, 4242, 9001, 31337, 5, 12);
   const boss = args.includes('--boss');
-  const all = { tables: [], rails: [], forks: [], rollers: [], gaps: [], beats: [], calms: [], visits: [], twoLines: [], acts: [] };
+  const all = { tables: [], rails: [], lines: [], forks: [], rollers: [], gaps: [], beats: [], calms: [], visits: [], twoLines: [], acts: [] };
   for (const seed of seeds) {
     const r = featureTimes(seed, laps, { boss });
     for (const k of Object.keys(all)) all[k].push(...r[k]);
@@ -262,6 +288,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const r of all.rails) {
     add(`${r.id} rail grind s`, r.t);
     add(`rail ${r.kind} s`, r.t);
+  }
+  for (const l of all.lines) {
+    add(`${l.id} jib line segments`, l.segs.length);
+    add(`${l.id} jib line contact s`, l.contact);
+    for (const t of l.segs) add('jib segment grind s', t);
+    for (const t of l.gaps) add('jib pop gap s', t);
+    if (l.stepAir) add(`jib step-down air s (${l.step})`, l.stepAir);
   }
   for (const f of all.forks) {
     add('fork kicker ramp s', f.rampT);
@@ -290,6 +323,12 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const longShare = all.rails.filter((r) => r.t >= 2.6).length / all.rails.length;
     const stubShare = all.rails.filter((r) => r.t < 1.3).length / all.rails.length;
     console.log(`rails: ${(longShare * 100).toFixed(1)} % at 2.6 s or more, ${(stubShare * 100).toFixed(1)} % under 1.3 s`);
+    const shapes = {};
+    for (const r of all.rails) shapes[r.shape] = (shapes[r.shape] || 0) + 1;
+    console.log(`rail shapes: ${JSON.stringify(shapes)}`);
+    const nl = all.lines.length;
+    console.log(`jib lines: ${nl}, ${all.lines.filter((l) => l.segs.length === 3).length} of 3 segments, ${all.lines.filter((l) => l.step).length} end in a step-down; singles ${all.rails.filter((r) => r.chainIdx === undefined).length}`);
+    for (const l of all.lines.slice(0, 6)) console.log('  e.g.', l.id, l.shapes.join(' > '), l.segs.map((t) => t.toFixed(2)).join('/'), 'gaps', l.gaps.map((t) => t.toFixed(2)).join('/'), l.step ? `step-down ${l.step}` : '');
     console.log(`two lines: ${all.twoLines.filter((t) => !t.ok).length} of ${all.twoLines.length} tables have nothing on the other side`);
     console.log(`acts: ${all.acts.filter((a) => a.act === 'fallback').length} fallbacks`);
   }

@@ -7,7 +7,7 @@
 // terrain and the course window need. Nothing here depends on the player, frame rate or
 // update order, so all 64 clients in a room build identical courses from the room seed.
 
-import { railU } from './rails.js';
+import { railH, railU } from './rails.js';
 import { buildCentreline } from './centreline.js';
 import { BIOMES, FEATURE_TYPES, TICK, TRACK, ZONES } from './constants.js';
 import { rngFor } from './rng.js';
@@ -572,7 +572,7 @@ class BiomeCtx {
         this.flowLink(j.rampS - 0.9 * this.vp(), j.u, j.rampS + 4, j.u);
       }
       for (const f of this.out.features) {
-        if (f.type !== 'rail' || f.alt || f.dressed || f.s < this.s0 + EDGE_BLEND || f.s > end) continue;
+        if (f.type !== 'rail' || f.alt || f.dressed || f.chainIdx > 0 || f.s < this.s0 + EDGE_BLEND || f.s > end) continue;
         this.flowLink(f.s - 0.7 * this.vp(), f.u, f.s - 2, f.u);
       }
     }
@@ -699,7 +699,7 @@ class BiomeCtx {
     }
     if (item === 'rail') {
       const f = this.railPiece(x, u, { maxLen: room - 12, noLong: true, ...tag });
-      return f ? f.length + 12 : 12;
+      return f ? f.lineEnd - x + 12 : 12;
     }
     if (item === 'butter' || item === 'turbo') {
       const len = Math.round(PACING.pad * this.vp());
@@ -936,7 +936,7 @@ class BiomeCtx {
       return len + 0.2 * vp;
     }
     if (item === 'box' && room > this.stubMin() + 4) {
-      const end = this.jibLine(x, u, x + room, { maxPieces: 1, noLong: true, flow: true, first: { maxLen: PACING.rail.box[1] * vp } });
+      const end = this.jibLine(x, u, x + room, { maxPieces: 1, noLong: true, flow: true, first: { maxLen: PACING.rail.box[1] * vp, single: true } });
       return end - x;
     }
     if (item === 'butter' || item === 'box') {
@@ -1556,7 +1556,7 @@ class BiomeCtx {
     // A chain may run past the phrase's time budget (the next phrase starts where it ends),
     // but never past the biome: the landing always gets its follow-up when there is room
     // (room for a long rail: the chained jib is the main line's rail, plans/course-pacing 4.3)
-    const until = Math.min(this.end - 14, Math.max(target - 20, chainS + PACING.rail.long[1] * vp));
+    const until = Math.min(this.end - 14, Math.max(target - 20, chainS + PACING.jib.room * vp));
     if (chain && chainS + this.stubMin() < until) {
       // flat bench under the chained features (laid once the chain's end is known); a shard
       // line on the run-out leads the eye from the touchdown to the chained piece
@@ -1601,69 +1601,189 @@ class BiomeCtx {
   }
 
   /**
-   * Rail or box with a shape and length picked for the biome (park variety: boxes, long flat
-   * bars, C-arcs, S-rails, down-flat-downs, rainbows). Lengths are grind seconds at the biome's
-   * pace speed (PACING.rail); about one piece in four is a long rail (straight, kink or arc) when
-   * the room allows, and a piece whose shape does not fit the room becomes a stub. Returns null
-   * when even a stub does not fit (callers skip the piece).
+   * One jib: a jib line (plans/course-pacing round 3: 2-3 short segments of mixed shape, a pop
+   * gap between them, sometimes a step-down into a box or a small kicker in line) or a single
+   * shaped medium rail (C-arc, S, kinked, down, flat-down-flat, down-flat-down, rainbow; a box or
+   * a flat bar only up to ~1.2 s). Lengths are grind seconds at the biome's pace speed. Returns
+   * the last rail segment, with lineEnd / lineU (where the whole jib ends and on what line), or
+   * null when even a stub does not fit (callers skip the piece).
    */
   railPiece(s, u, extra = {}) {
+    const room = extra.maxLen || Infinity;
+    const { maxLen, noLong, single, ...rest } = extra;
+    if (!extra.shape && !single && this.rng.chance(PACING.jib.lineChance)) {
+      const line = this.jibChain(s, u, room, noLong ? 2 : 3, rest);
+      if (line) return line;
+    }
     const r = this.rng;
     const k = this.vp() * PACING.railScale;
     const R = PACING.rail;
-    const room = extra.maxLen || Infinity;
     const shapes = this.id === 'alpine'
-      ? ['straight', 'straight', 'arc', 'arc', 's', 'dfd', 'rainbow', 'kink']
-      : ['straight', 'arc', 'arc', 'dfd', 'rainbow'];
-    let shape = extra.shape || r.pick(shapes);
-    let box = shape === 'straight' && r.chance(0.45);
-    let kind = box ? 'box' : shape;
-    // About one piece in four is a long rail, when the line allows one and it fits
-    if (!extra.shape && !extra.noLong && r.chance(PACING.longRailChance) && R.long[0] * k <= room) {
-      kind = 'long';
-      box = false;
-      shape = this.id === 'alpine' ? r.pick(['straight', 'kink', 'arc']) : r.pick(['straight', 'arc']);
+      ? ['arc', 's', 'dfd', 'fd', 'dogleg', 'rainbow', 'down', 'box']
+      : ['arc', 'arc', 'dfd', 'fd', 'rainbow', 'down', 'box'];
+    let kind = extra.shape || r.pick(shapes);
+    // A shape whose shortest build doesn't fit the room becomes a box, and only then a stub
+    if ((R[kind] || R.straight)[0] * k > room) {
+      if (R.box[0] * k <= room) kind = 'box';
+      else if (R.stub[0] * k <= room) kind = 'stub';
+      else return null;
     }
-    // A shape whose shortest build doesn't fit the room becomes a box or a rainbow, and only
-    // then a stub (a short straight bar)
-    if (R[kind][0] * k > room) {
-      if (R.box[0] * k <= room) {
-        kind = 'box';
-        shape = 'straight';
-        box = true;
-      } else if (R.rainbow[0] * k <= room) {
-        kind = 'rainbow';
-        shape = 'rainbow';
-        box = false;
-      } else if (R.stub[0] * k <= room) {
-        kind = 'stub';
-        shape = 'straight';
-        box = false;
-      } else return null;
-    }
-    const lens = R[kind];
+    const lens = R[kind] || R.straight;
     const length = Math.round(Math.min(room, r.range(lens[0], lens[1]) * k));
-    const piece = {
-      shape, length, sEnd: s + length, box, railKind: kind,
-      height: box ? r.range(0.7, 0.9) : shape === 'rainbow' ? 0.9 : r.range(1.0, 1.3),
-      width: box ? 4.4 : 3.8,
-      // shape amplitudes grow with the longer pieces (plans/course-pacing 4.3), S stays inside its catch width
-      curve: shape === 'arc' ? r.sign() * r.range(3.5, 5.5) : shape === 's' ? r.sign() * r.range(1.8, 2.8) : 0,
-      rise: shape === 'rainbow' ? r.range(1.6, 2.4) : 0,
-      kinkU: shape === 'kink' ? r.range(-2, 2) : 0,
-      intensity: BEAT_INTENSITY.jib,
-    };
-    const { maxLen, noLong, ...rest } = extra;
-    const feat = this.feature('rail', s, u, { ...piece, ...rest });
+    const shape = kind === 'box' || kind === 'stub' ? 'straight' : kind;
+    const feat = this.feature('rail', s, u, { ...this.segShape(shape, kind === 'box', u), length, sEnd: s + length, railKind: kind, ...rest });
+    feat.lineEnd = feat.sEnd;
+    feat.lineU = railU(feat, 1);
     this.out.features.push(feat);
     return feat;
   }
 
+  /** Shape fields of one rail / box segment at lateral u (amplitudes scaled for its length). */
+  segShape(shape, box, u) {
+    const r = this.rng;
+    // bends and jogs turn toward the middle of the run when the line is out wide
+    const inward = Math.abs(u) > 5 ? -Math.sign(u) : r.sign();
+    return {
+      shape, box,
+      height: box ? r.range(0.7, 0.9) : shape === 'rainbow' ? 0.9 : r.range(1.0, 1.3),
+      width: box ? 4.4 : 3.8,
+      curve: shape === 'arc' ? inward * r.range(3.0, 4.5) : shape === 's' ? r.sign() * r.range(1.8, 2.6) : 0,
+      rise: shape === 'rainbow' ? r.range(1.4, 2.0) : 0,
+      kinkU: shape === 'dogleg' ? inward * r.range(1.6, 2.6) : 0,
+      drop: shape === 'down' ? r.range(1.0, 1.4) : shape === 'fd' ? r.range(0.8, 1.1) : 0,
+      intensity: BEAT_INTENSITY.jib,
+    };
+  }
+
   /**
-   * Jib line: pieces on one line (PACING.jibMax), linked by a ride-on gap (PACING.setGap) or at
-   * most one air transfer per line (PACING.railTransfer: the rail-exit hop lands on the next
-   * piece), with small side steps the transfer magnet covers. At most one long rail per line.
-   * Returns the s where the line ends.
+   * Jib line (PACING.jib): 2 or 3 segments, each 0.7-1.2 s of grind (1.8-3.0 s in all), with a pop
+   * gap of air between them; each segment starts on the line the one before it exits on, so a
+   * clean line chains without steering. The first segment may start raised (down, flat-down-flat,
+   * down-flat-down); the links start at rail height (kinked, C, S, rainbow, box, flat bar) so the
+   * hop always comes down onto them. Some lines end in a step-down: a bigger hop off the last
+   * segment onto a box or into a small kicker on the landing line. Returns the last rail segment
+   * (lineEnd / lineU set) or null when the line does not fit the room.
+   */
+  jibChain(s, u, room, maxSegs, rest) {
+    const r = this.rng;
+    const J = PACING.jib;
+    const vp = this.vp() * PACING.railScale;
+    const first = this.id === 'alpine' ? ['down', 'fd', 'dfd', 'dogleg', 'arc', 'box', 'rainbow'] : ['down', 'fd', 'dfd', 'arc', 'box', 'rainbow'];
+    const links = this.id === 'alpine' ? ['dogleg', 'box', 'rainbow', 'arc', 's', 'straight'] : ['box', 'rainbow', 'arc', 'straight'];
+    // candidate builds, best first: a step-down line keeps to short segments (its box counts as
+    // contact), then the same line without the step-down, then one segment fewer
+    const three = maxSegs === 3 && r.chance(J.threeChance);
+    const tries = [];
+    if (r.chance(J.stepChance)) {
+      if (three) tries.push([3, true]);
+      tries.push([2, true]);
+    }
+    if (three) tries.push([3, false]);
+    tries.push([2, false]);
+    // tight room (a chained jib near the biome's end): two 0.85-0.95 s segments, 1.7 s or more
+    tries.push([2, false, true]);
+    for (const [n, stepWanted, tight] of tries) {
+      const band = tight ? [0.85, 0.95] : n === 3 || stepWanted ? J.seg3 : J.seg2;
+      const segT = [];
+      for (let i = 0; i < n; i++) segT.push(r.range(band[0], band[1]));
+      // contact time of the whole line inside PACING.jib.total (a step-down's box or kicker
+      // makes up for shorter segments)
+      const sum = segT.reduce((x, y) => x + y, 0);
+      const lo = stepWanted ? J.total[0] - 0.4 : tight ? J.total[0] - 0.1 : J.total[0];
+      const hi = stepWanted ? J.total[1] - J.stepBox[1] : J.total[1];
+      const scale = Math.min(Math.max(1, lo / sum), hi / sum);
+      for (let i = 0; i < n; i++) segT[i] = Math.max(J.seg3[0], segT[i] * scale);
+      const gapT = [];
+      for (let i = 0; i < n - 1; i++) gapT.push(tight ? J.popGap[0] : r.range(J.popGap[0], J.popGap[1]));
+      const foot = segT.reduce((x, y) => x + y, 0) * vp + gapT.reduce((x, y) => x + y * vp + J.snapLead, 0);
+      if (foot > room) continue;
+      // step-down tail: onto a box (rider lands on it) or into a small kicker (rides off it)
+      const boxTail = (J.stepBoxGap + J.stepBox[1]) * vp + J.snapLead;
+      const kickTail = (J.stepKickGap + PACING.pop) * vp;
+      let step = null;
+      if (stepWanted) {
+        const opts = [];
+        if (foot + boxTail <= room) opts.push('box');
+        if (foot + kickTail <= room) opts.push('kicker');
+        if (!opts.length) continue;
+        step = r.pick(opts);
+      }
+      const chainId = this.nextId;
+      const segs = [];
+      let x = s;
+      let lu = u;
+      let prevKind = null;
+      let exitH = 0;
+      for (let i = 0; i < n; i++) {
+        // mix the segment types: never the same kind twice in a row, no flat bar after a box
+        let shape;
+        do shape = r.pick(i === 0 ? first : links);
+        while (prevKind && (shape === prevKind || (shape === 'straight' && prevKind === 'box')));
+        prevKind = shape;
+        const box = shape === 'box';
+        if (box) shape = 'straight';
+        const length = Math.round(segT[i] * vp);
+        const f = this.feature('rail', x, lu, {
+          ...this.segShape(shape, box, lu), ...rest, length, sEnd: x + length, railKind: 'seg',
+          chainId, chainIdx: i, chainN: n, lineStart: !!rest.lineStart && i === 0,
+        });
+        // a link starts no more than 0.4 m over the exit before it, so the hop comes down onto it
+        if (i > 0) f.height = Math.max(0.7, Math.min(f.height, exitH + 0.4 - (railH(f, 0) - f.height)));
+        // keep the bends inside the run
+        if (Math.abs(lu + (f.curve || 0) + (f.kinkU || 0)) > 11.5) {
+          f.curve = -f.curve;
+          f.kinkU = -f.kinkU;
+        }
+        this.out.features.push(f);
+        segs.push(f);
+        x = f.sEnd;
+        lu = Math.max(-11, Math.min(11, railU(f, 1)));
+        exitH = railH(f, 1);
+        if (i < n - 1) {
+          const gap = Math.round(gapT[i] * vp + J.snapLead);
+          f.exitVy = J.hopVy;
+          f.hopTo = x + gap;
+          x += gap;
+        }
+      }
+      const last = segs[n - 1];
+      last.lineEnd = last.sEnd;
+      last.lineU = lu;
+      if (step === 'box') {
+        last.exitVy = J.stepVy;
+        last.stepDown = 'box';
+        const bs = Math.round(last.sEnd + J.stepBoxGap * vp + J.snapLead);
+        last.hopTo = bs;
+        const length = Math.round(r.range(J.stepBox[0], J.stepBox[1]) * vp);
+        const bx = this.feature('rail', bs, lu, {
+          ...this.segShape('straight', true, lu), ...rest, length, sEnd: bs + length, railKind: 'seg',
+          chainId, chainIdx: n, chainN: n, stepTarget: true, lineStart: false,
+        });
+        this.out.features.push(bx);
+        bx.lineEnd = bx.sEnd;
+        bx.lineU = lu;
+        return bx;
+      }
+      if (step === 'kicker') {
+        last.exitVy = J.stepVy;
+        last.stepDown = 'kicker';
+        const ks = Math.round(last.sEnd + J.stepKickGap * vp);
+        const len = Math.round(PACING.pop * vp);
+        this.miniKicker(ks, lu, {
+          noHazard: true, intensity: BEAT_INTENSITY.pop, lipHeight: 1.4, launchVy: 8.5, length: len, width: 6.0, stepTarget: true, chainId,
+          ...(rest.alt ? { alt: rest.alt } : {}), ...(rest.chained ? { chained: true } : {}), ...(rest.dressed ? { dressed: true } : {}),
+        });
+        last.lineEnd = ks + len;
+      }
+      return last;
+    }
+    return null;
+  }
+
+  /**
+   * Jib line(s) on one line (PACING.jibMax pieces: each a jib line of segments or a single rail),
+   * linked by a ride-on gap (PACING.setGap) with small side steps. At most one three-segment line
+   * per call. Returns the s where the last piece ends.
    */
   jibLine(s, u, until, opts = {}) {
     const vp = this.vp();
@@ -1671,7 +1791,6 @@ class BiomeCtx {
     let x = s;
     let lineU = u;
     let n = 0;
-    let hops = 0;
     let longs = 0;
     const max = opts.maxPieces || 2;
     while (n < max) {
@@ -1679,25 +1798,23 @@ class BiomeCtx {
       if (room < this.stubMin()) break;
       const first = n === 0 ? opts.first || {} : {};
       const feat = this.railPiece(x, lineU, {
-        maxLen: Math.min(first.maxLen || Infinity, room - 2), line: true, lineStart: n === 0, ...(opts.chained ? { chained: true } : {}),
+        maxLen: Math.min(first.maxLen || Infinity, room - 2), line: true, lineStart: true, ...(opts.chained ? { chained: true } : {}),
         ...(opts.alt ? { alt: opts.alt } : {}), ...(opts.flow ? { flow: true } : {}), ...(longs || opts.noLong ? { noLong: true } : {}),
+        ...(first.single ? { single: true } : {}),
       });
       if (!feat) break;
       n++;
-      if (feat.railKind === 'long') longs++;
-      x = feat.sEnd;
+      if (feat.chainN >= 3) longs++;
+      x = feat.lineEnd;
       if (n >= max) break;
-      const endU = railU(feat, 1);
-      // next piece: one transfer (hop across) per line, otherwise a ride-on gap
-      const transfer = hops === 0 && r.chance(0.5);
-      if (transfer) hops++;
-      const gap = (transfer ? r.range(PACING.railTransfer[0], PACING.railTransfer[1]) : r.range(PACING.setGap[0], PACING.setGap[1]) * PACING.gapScale) * vp;
-      lineU = Math.max(-11, Math.min(11, endU + (transfer ? r.range(-3, 3) : r.range(-1.5, 1.5))));
+      const endU = feat.lineU;
+      const gap = r.range(PACING.setGap[0], PACING.setGap[1]) * PACING.gapScale * vp;
+      lineU = Math.max(-11, Math.min(11, endU + r.range(-1.5, 1.5)));
       // A side lane keeps to its side of the run (|u| 7.5-11)
       if (opts.side) lineU = opts.side * Math.max(7.5, Math.min(11, Math.abs(lineU) * Math.sign(lineU * opts.side || 1)));
       if (x + gap + this.stubMin() > until) break;
       // a ride-on gap gets a shard line from one piece to the next
-      if (!transfer) this.flowLink(x + 6, endU, x + gap - 4, lineU);
+      this.flowLink(x + 6, endU, x + gap - 4, lineU);
       x += gap;
     }
     return x;
@@ -1767,7 +1884,8 @@ class BiomeCtx {
       const kLen = Math.round((hero ? PACING.forkHeroRamp : PACING.forkRamp) * this.vp() * PACING.rampScale);
       const extra = type === 'kicker' ? { length: kLen, sEnd: s + kLen, width: hero ? 6.4 : 5.8, lipHeight: hero ? 4.8 : 3.6, launchVy: hero ? 17 : 15, hero } : {};
       const feat = this.feature(type, s, u, { ...extra, laneIdx, fork: true, intensity: 0.8 });
-      if (type === 'rail') feat.kinkU = laneIdx === 0 ? 1.2 : laneIdx === 2 ? -1.2 : feat.kinkU;
+      // the fork rail is a flat-down-flat (a plain 1.6 s bar reads as one long straight; round 3)
+      if (type === 'rail') Object.assign(feat, { shape: 'fd', drop: 0.9, height: 1.2, kinkU: 0 });
       lanes[laneIdx] = feat;
       this.out.features.push(feat);
       if (feat.sEnd > maxEnd) maxEnd = feat.sEnd;

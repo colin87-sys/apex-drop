@@ -896,3 +896,53 @@ dd9522a (Phase B and test pins), e3f5939 (tool and test), fbcd5f0 (flight-off go
   - On live flags, set gaps run 1.4-2.5 s, because v1 lands about 0.4 s earlier on the same
     course.
   - Two slow alpine grinds took 3.3 and 3.7 s on 165-175 m rails.
+
+### Round 3: jib lines instead of long straight rails (owner: "one long boring straight rail")
+
+- **Why the rails read as one long straight.** Before this round every rail was a single piece of
+  1.6-3.2 s (half of them "long", 2.6-3.2 s). Riders grind at 50-70 m/s, so that is 90-230 m of
+  bar. The shapes did not scale with it: a 4 m C-bend or a 2 m kink over 160 m looks straight,
+  and the fork rail was a 1.3 m bow over 90 m. Shredders' 2 s rails are only ~20 m because its
+  riders are at ~38 km/h. Planner mix before (5 seeds x 3 laps): alpine long straight / kink / arc
+  2.7-3.2 s, straight 1.7-1.8 s, boxes 1.6 s; sunset long arc / straight 2.6-3.2 s.
+- **Jib lines** (`planner.jibChain`, `PACING.jib`). A jib is now, 85 % of the time when the room
+  allows, a line of 2-3 segments, each 0.7-1.2 s of grind (contact 1.8-3.0 s in all; 1.7 s in a
+  tight room), with a pop gap of 0.35-0.5 s of air between them.
+  - Each segment starts on the line the one before exits on (`hopTo`, `railU(prev, 1)`), so a
+    clean line chains without steering. A link starts at most 0.4 m over the exit before it.
+  - Segment kinds are mixed and never the same twice in a row. The first may start raised
+    (down rail, flat-down-flat, down-flat-down); links are kinked (dogleg), C, S, rainbow, box or
+    a flat bar. New shapes in `rails.js`: `down`, `fd` (flat-down-flat), `dogleg` (kinked).
+  - About 1 line in 8 ends in a step-down: a bigger hop off the last segment (`stepVy` 11, ~0.75 s
+    of air) onto a box, or into a small kicker (lip 1.4 m), on the landing line.
+  - Singles are shaped medium rails of 1.1-1.9 s. A box or flat bar is never over 1.2 s. The fork
+    rail is a flat-down-flat. Long rails (`railKind 'long'`) and the jib line's air transfer are
+    gone; pieces of a Rhythm jib line are linked by a ride-on gap.
+- **Sim.** A segment carries `exitVy`: the link hop (7.5) or the step-down. The existing rail
+  magnet catches the rider on the next segment (`snapLead` 2 m before it). A rider who comes up
+  short lands on snow (a normal landing, no wipeout) and the ground entry puts them on the next
+  segment. The combo clock is frozen in the air and on rails, so a clean line is one combo (the
+  test checks no bank inside a line).
+- **Bots** pose on the rail's real line and height and hop the pop gaps.
+- **Renderer / previewer.** The meshes follow the new shapes; later segments have no lead-in
+  chevron. Previewer markers name the kind, the place in the line and the gap; the racing line
+  rides the rail shape and hops the gaps. Previewer rebuilt.
+- **Planner** (8 seeds x 3 laps, `node tools/course/feature-times.mjs`): 113 jib lines (37 of 3
+  segments, 15 with a step-down) and 82 singles (30 of them fork rails). Segments 0.70-1.20 s
+  (median 0.91), pop gaps 0.36-0.50 s (median 0.41), line contact median 2.16 s alpine / 2.03 s
+  sunset, step-down air 0.73-0.78 s. Rail share of a visit and the lap length are unchanged
+  (lap length is fixed by the biomes; rail share in the 8-seed real ride is 15.7 %, was 17.8 %).
+- **In game** (dev server, `anim=2&air=2&handling=2&balance=2&boss=1`, line-following probe):
+  - Jib segments 0.73-1.12 s. Pop gaps 0.35-0.40 s of air, none touching snow. All 4 lines
+    ridden were fully chained, one ending in a step-down into a kicker. Singles 0.92-1.65 s.
+  - No wipeout on any rail, gap or step-down. The only wipeouts in 6 runs of 200 s (3 on this
+    build, 3 on the round 2 base) are the ski hitting a sunset crate row, which the probe does
+    not steer around. That happens on the base too.
+  - Screenshots: `/mnt/project-files/course-pacing/after-rails/`.
+- **Pins.**
+  - `course-pacing.test`: the rails test now checks segments, gaps, contact, the step-down share,
+    the kinds, and that no plain straight is over 1.2 s. New tests: segments start on the exit
+    line; a clean line chains in the sim on the v2 flags as one combo; a short hop lands on snow
+    and re-attaches. The real-ride ride share allows 56 % (these 2 seeds ride 55 %; 8 seeds 52 %).
+  - `course.test` Chains groups pieces by jib line.
+  - B11 hashes and `golden/flight-off.json` are re-recorded (the course changes on purpose).

@@ -382,11 +382,14 @@ test('Chains: a landing rolls into its jib, and jib lines link piece to piece', 
       shapes.add(r.shape);
       lengths.push(r.length);
     }
-    const groups = [];
+    // one group per jib (round 3: a jib line's segments share a chainId; a single is its own)
+    const byKey = new Map();
     for (const r of rails) {
-      if (r.lineStart) groups.push([r]);
-      else if (groups.length) groups[groups.length - 1].push(r);
+      const k = r.chainId ?? r.id;
+      if (!byKey.has(k)) byKey.set(k, []);
+      byKey.get(k).push(r);
     }
+    const groups = [...byKey.values()].map((g) => g.sort((a, b) => a.s - b.s));
     for (const line of groups) {
       const veh = line[0].biomeId === 'sunset' ? 'ski' : 'board';
       // Chained lines: ride the jump before it at its band centre
