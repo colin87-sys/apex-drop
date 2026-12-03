@@ -948,13 +948,16 @@ export class MountainWorld {
     }
 
     if (feat.type === 'rail') {
-      // Glowing cyan chevron lead-in strip
-      const strip = new THREE.Mesh(this.geos.railLeadStrip, this.chevronMats.rail);
-      strip.rotation.x = -Math.PI / 2 + slopePitch;
-      strip.position.set(startPos.x, startPos.y + 0.14, startPos.z + 4.5);
-      g.add(strip);
+      // Glowing cyan chevron lead-in strip (a jib line's later segments are hopped onto: none)
+      if (!(feat.chainIdx > 0)) {
+        const strip = new THREE.Mesh(this.geos.railLeadStrip, this.chevronMats.rail);
+        strip.rotation.x = -Math.PI / 2 + slopePitch;
+        strip.position.set(startPos.x, startPos.y + 0.14, startPos.z + 4.5);
+        g.add(strip);
+      }
 
-      // Park rail or box along its shape (straight, kink, C-arc, S, down-flat-down, rainbow)
+      // Park rail or box along its shape (straight, kink, C-arc, S, down-flat-down, rainbow, down,
+      // flat-down-flat, kinked dogleg)
       const pts = [];
       const segs = Math.max(8, Math.round(feat.length / 2.2));
       const postEvery = Math.max(2, Math.round(segs / Math.max(2, Math.round(feat.length / 7))));

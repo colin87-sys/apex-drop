@@ -18,8 +18,9 @@ test('B11 legacy: bots=1 replays bit-identically to the pre-v2 code', () => {
   // course redesign (PR #7) changed the course itself: the legacy bot code path is unchanged, but
   // it now races a different course (on main: 01aa7ce4, 8b28c8a8, c1875191, 3ba9b60b). Re-recorded
   // again for the course pacing change (plans/course-pacing; before: 942faebc, 9bf3fa47, 87d28b69, 2c6bde53;
-  // the first pacing build: 41e0a282, 9c66d979, 5277564a, f547bf7b)
-  const expected = { '2026-64-racer': 'f6d83ec4', '4242-32-swapper': '89437d9f', '777-5-racer': '1554e0fe', '1337-64-cruiser': 'defebb22' };
+  // the first pacing build: 41e0a282, 9c66d979, 5277564a, f547bf7b; round 2: f6d83ec4, 89437d9f,
+  // 1554e0fe, defebb22; round 3 jib lines change the course again)
+  const expected = { '2026-64-racer': '5a9f21c8', '4242-32-swapper': '208f9956', '777-5-racer': 'a5a9e0d6', '1337-64-cruiser': '6924135b' };
   for (const [seed, mass, pack, prof] of [[2026, true, 64, 'racer'], [4242, true, 32, 'swapper'], [777, false, 5, 'racer'], [1337, true, 64, 'cruiser']]) {
     const g = new ApexGame({ seed, vehicle: 'board', massDrop: mass, packSize: pack });
     runFrames(g, PROFILES[prof], 120);

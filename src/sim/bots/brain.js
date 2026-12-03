@@ -11,6 +11,7 @@ import { paceTarget, stepSpeed } from '../pace.js';
 import { recommendVehicle } from '../recommend.js';
 import { hash32, rand01, randRange } from '../rng.js';
 import { LANDING_GRADES } from '../grammar.js';
+import { railH, railT, railU } from '../rails.js';
 import {
   DEFAULT_RIVALS,
   LADDER_BY_ID,
@@ -610,8 +611,20 @@ function pose(game, r, dt, chasm, zone) {
     const feats = game.course.features;
     for (let i = 0; i < feats.length; i++) {
       const f = feats[i];
-      if (r.s >= f.s && r.s <= f.sEnd && Math.abs(r.u - f.u) < 3.2) {
-        if (f.type === 'rail') targetH = f.height;
+      if (f.type === 'rail' && f.hopTo !== undefined && r.s > f.sEnd && r.s < f.hopTo && Math.abs(r.u - railU(f, 1)) < 3.2) {
+        // a jib line's pop gap: hop from this segment's end onto the next one
+        const k = (r.s - f.sEnd) / (f.hopTo - f.sEnd);
+        targetH = railH(f, 1) * (1 - k) + f.height * k + 4 * k * (1 - k) * (f.stepDown ? 1.8 : 0.9);
+        r.u = r.laneTargetU = railU(f, 1);
+        break;
+      }
+      if (r.s >= f.s && r.s <= f.sEnd && Math.abs(r.u - (f.type === 'rail' ? railU(f, railT(f, r.s)) : f.u)) < 3.2) {
+        if (f.type === 'rail') {
+          // grind it: on the rail's line (a jib line then carries the bot segment to segment)
+          targetH = railH(f, railT(f, r.s));
+          r.u = railU(f, railT(f, r.s));
+          if (f.hopTo !== undefined) r.laneTargetU = railU(f, 1);
+        }
         else if (f.type === 'kicker') {
           const tt = clamp((r.s - f.s) / f.length, 0, 1);
           targetH = tt * tt * f.lipHeight;

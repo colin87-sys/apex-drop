@@ -1,19 +1,19 @@
 {
-  "note": "Recorded on the untouched base (PLAN F0.0); re-recorded for plans/course-pacing (the course changes on purpose: 1120 m biomes, time-based features, ramps at ride speed and longer landings), in a fresh process without the flight flag. Otherwise do not regenerate on a branch with flight code.",
+  "note": "Recorded on the untouched base (PLAN F0.0); re-recorded for plans/course-pacing (the course changes on purpose: 1120 m biomes, time-based features, ramps at ride speed and longer landings; round 3: rails become jib lines of short segments), in a fresh process without the flight flag. Otherwise do not regenerate on a branch with flight code.",
   "course": {
-    "1337-boss0": "f1a4f873",
-    "1337-boss1": "fd5b3768",
-    "229-boss0": "d05fa745",
-    "229-boss1": "9dd552c8",
-    "4242-boss0": "3a2479f8",
-    "4242-boss1": "0f74c5bf",
-    "90210-boss0": "055960e8",
-    "90210-boss1": "4af40b2a"
+    "1337-boss0": "824a5f17",
+    "1337-boss1": "f97470e5",
+    "229-boss0": "98f64d24",
+    "229-boss1": "d6d64752",
+    "4242-boss0": "94e9b35c",
+    "4242-boss1": "fe4d0935",
+    "90210-boss0": "8f006e0e",
+    "90210-boss1": "8a282019"
   },
   "sim": {
-    "1337-bots1-boss0": "18954a22:799144aa:1382c96b:86da8e44:677659ce:14830cb5:2bb5d264:21309604:dcb781ae:f6c42240:a1cc5a49:cdba8789:69ede460",
-    "1337-bots1-boss1": "0b75139c:7d67b309:4a035152:4a4beaa3:0496af3c:cf43183e:8d08f6e3:b04c6b61:d9163df5:93cd3ccd:14e868ee:2e115c74:befab8c5",
-    "1337-bots2-boss0": "450dc068:9826d2f0:a9501aee:8e721902:3cb61756:eda2c5d4:8df9ef7b:6ca2256f:a092bbbf:9252501d:8c041c77:35781251:699e87fd",
-    "1337-bots2-boss1": "450dc068:97f80dcb:2881e403:e88feb06:71b1cd8d:6787523b:af903e0a:352736e1:d1494426:6f1c35d7:10bec758:3b7d115e:b5fc1226"
+    "1337-bots1-boss0": "18954a22:f7c78aa9:a91e3328:5f3f5b0d:47ab1b67:deb3511b:d717c804:0a36fb56:1c22a050:4a5226d5:4c6ada20:ddf296b7:a3c57df8",
+    "1337-bots1-boss1": "0b75139c:4c592bcf:e90cdfeb:18eddffd:a0a8e273:44e8275c:48e08796:9bd0affc:143d87cc:7b701a9e:b144c9ab:18422d2d:4f326f4d",
+    "1337-bots2-boss0": "0401a259:9ee76189:4c6c66c2:b90f48e8:9f4b616c:6a08db21:557be7ea:4a4e442d:e777f32f:db17875b:721329ab:ff3016d0:452ee50b",
+    "1337-bots2-boss1": "0401a259:886957be:e8a34cb3:09353e5e:905ba641:3565a7ba:ded73599:4c85fc07:6f672269:4d6254dc:c32e84e6:07ba8e9f:c58a9e76"
   }
 }

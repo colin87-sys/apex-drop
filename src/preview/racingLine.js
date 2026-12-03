@@ -13,6 +13,7 @@ import { LAP_LENGTH, RIFT_PHASE1 } from '../sim/planner.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy } from '../sim/air.js';
 import { bossKick, bossPerch, bossPerchDeck, bossPerchFloat, solveBossLaunch } from '../sim/boss.js';
 import { VEHICLES } from '../sim/constants.js';
+import { railH, railT, railU } from '../sim/rails.js';
 
 export const LINE_STEP = 1; // metres between line samples
 export const MODE_GROUND = 0;
@@ -111,7 +112,7 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
     // Kickers, mini kickers and rails the design rider takes (one per fork, never into a designed jump)
     for (const f of p.features || []) {
       if (f.boss || f.jump || !(f.type === 'kicker' || f.type === 'rail')) continue;
-      feats.push({ kind: f.type, s: f.s, sEnd: f.sEnd ?? f.s + f.length, u: f.u, lipH: f.lipHeight, vy: f.launchVy, h: f.height });
+      feats.push({ kind: f.type, s: f.s, sEnd: f.sEnd ?? f.s + f.length, u: f.u, lipH: f.lipHeight, vy: f.launchVy, h: f.height, rail: f.type === 'rail' ? f : null });
     }
     for (const m of p.miniKickers || []) feats.push({ kind: 'kicker', s: m.s, sEnd: m.s + m.length, u: m.u, lipH: m.lipHeight, vy: m.launchVy, mini: true });
   }
@@ -138,7 +139,8 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
     if (busy.some(([a, b]) => f.sEnd + 25 > a && f.s - 20 < b)) continue;
     taken.push(f);
     if (grp.length > 1) pick++;
-    freeFrom = f.sEnd + (f.kind === "kicker" ? 45 : 20);
+    // a jib line's next segment follows its pop gap (round 3), so the line takes it too
+    freeFrom = f.rail && f.rail.hopTo !== undefined ? f.rail.hopTo - 1 : f.sEnd + (f.kind === "kicker" ? 45 : 20);
   }
 
   // Lateral line: centre of the run, easing onto each designed kicker's lane and back
@@ -200,11 +202,27 @@ export function buildRacingLine(terrain, s0, s1, opts = {}) {
   for (const f of taken) {
     const v = paceSpeedAt(terrain, f.s);
     if (f.kind === 'rail') {
+      // ride the rail top along its shape, then the jib line's hop over the pop gap
+      const R = f.rail;
       for (let s = Math.ceil(f.s); s <= f.sEnd; s++) {
         const i = Math.round((s - s0) / LINE_STEP);
         if (i >= 0 && i < n) {
-          y[i] = terrain.groundY(s, f.u) + (f.h || 1.5);
-          u[i] = f.u;
+          const t = railT(R, s);
+          u[i] = railU(R, t);
+          y[i] = terrain.groundY(s, u[i]) + railH(R, t);
+        }
+      }
+      if (R.hopTo !== undefined) {
+        const eu = railU(R, 1);
+        const h0 = railH(R, 1);
+        for (let s = Math.ceil(f.sEnd); s < R.hopTo; s++) {
+          const i = Math.round((s - s0) / LINE_STEP);
+          const k = (s - f.sEnd) / (R.hopTo - f.sEnd);
+          if (i >= 0 && i < n) {
+            u[i] = eu;
+            y[i] = terrain.groundY(s, eu) + h0 * (1 - k) + 1.0 * k + 4 * k * (1 - k) * (R.stepDown ? 1.8 : 0.9);
+            mode[i] = MODE_AIR;
+          }
         }
       }
       continue;

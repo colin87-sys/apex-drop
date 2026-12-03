@@ -24,14 +24,27 @@ export const BIOME_DESIGN = {
  */
 export const PACING = {
   railScale: 1, rampScale: 1, gapScale: 1,
-  rail: { // [min s, max s] of grind per piece
-    box: [1.3, 1.7], straight: [1.6, 2.0], arc: [1.6, 2.1], kink: [1.6, 2.0],
-    s: [1.8, 2.2], dfd: [1.8, 2.2], rainbow: [1.2, 1.5], long: [2.6, 3.2], stub: [0.8, 1.2],
+  // [min s, max s] of grind per single rail (round 3: a single is a shaped medium rail; no plain
+  // straight bar or box over ~1.2 s; the long grinds are jib lines of short segments now)
+  rail: {
+    box: [0.9, 1.2], straight: [0.9, 1.2], arc: [1.4, 1.8], dogleg: [1.3, 1.7], s: [1.5, 1.9],
+    dfd: [1.5, 1.9], fd: [1.3, 1.7], down: [1.1, 1.5], rainbow: [1.2, 1.5], stub: [0.7, 1.0],
   },
-  longRailChance: 0.5, stubMaxShare: 0.125,
+  stubMaxShare: 0.125,
+  // Jib lines (plans/course-pacing, round 3; Shredders' rail gardens): 2-3 short segments, each
+  // 0.7-1.2 s of grind (1.8-3.0 s in all), with a pop gap of 0.35-0.5 s of air at pace speed
+  // between them; the next segment starts on the line the rider exits on. The link hop (hopVy)
+  // carries the rider over the gap; the rail magnet catches them on the next segment (snapLead m
+  // before its start). Some lines end in a step-down (stepVy, ~0.75 s of air) onto a box or into
+  // a small kicker in line with the landing.
+  jib: {
+    lineChance: 0.85, threeChance: 0.7, seg2: [0.95, 1.2], seg3: [0.7, 1.0], total: [1.8, 3.0],
+    popGap: [0.35, 0.5], snapLead: 2, hopVy: 7.5, stepChance: 0.35, stepVy: 11,
+    stepBoxGap: 0.6, stepBox: [0.6, 0.9], stepKickGap: 1.15,
+    room: 3.4, // the chained jib after a landing gets room for a three-segment line
+  },
   forkRail: 1.6, pipe: [1.2, 1.7], forkPipe: 1.3, pad: 0.9, crateGap: [0.28, 0.35],
   setGap: [1.2, 1.7], // touchdown or rail end -> next lip / rail in a set
-  railTransfer: [0.35, 0.5], // hop from rail to rail (at most one per jib line)
   jumpRunIn: [0.6, 0.9], // after the landing transition, to the next ramp
   breather: [3.0, 3.5], // arrival calm
   flowGap: [1.4, 1.9], // calm hits
