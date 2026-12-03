@@ -784,3 +784,15 @@ kickers left); the landing kickers' beat is the array (ARRAY). `conflict.test.mj
 
 `dense.test.mjs` floors: Crane Yard 22 (now 28), The Courts 24 (26), The Luge 8 (9); The Trough's 18 waits for
 2a (11). `ALT_PENDING` now lists only PLA15 and PLA17 (the King One run-in rest).
+
+## Dense park, stage 5: the bottom (FABLE-REVIEW 3.3)
+
+The out-run's staggered field was built in stage 3 (LSC3 to LSC7, the array, the bars at +-40). In the Scrap Garden
+(rails only; its snow and its tests stay): the twin tubes GDA9, GDA10 (F-070) beside the margin rail, and the post bar
+GDA7 (F-081, stage 3). Not built: the hump rail (F-074) and the four-bar row (F-078), which at px 52 to 56 stood on and
+behind the tank quarter Q1 (the Garden's place test caught it), and the exit bars at pz 1824 to 1838, which stood
+across the laps' traverse to the tow gates at (+-50, 1826) (the random-gesture laps missed their gates and rode on
+over The Edge). From pz 1555 to the arch no line has a gap over 4 s except The Plunge, the declared rest.
+
+What remains of the review is not layout: 2a (the contour pipe, its exit and the Trough's deck tables), 2d (the one
+line timer, the owner's decision), and stage 6 (instancing and the triangle budget: no perf run was made here).

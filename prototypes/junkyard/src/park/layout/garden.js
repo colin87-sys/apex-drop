@@ -219,6 +219,11 @@ const FIELD = collect({ RAILS: [
   rail('GDA4', 'GARDEN', 'Margin rail', 'round', 'orange', [[44, 1660, 0.8], [44, 1672, 0.8]]),
   rail('GDA5', 'GARDEN', 'Margin bar', 'flat', 'craneYellow', [[43, 1690, 0.7], [43, 1702, 0.7]]),
   rail('GDA6', 'GARDEN', 'Margin ledge', 'ledge', null, [[40, 1768, 0.5], [40, 1780, 0.5]]),
+  // stage 5 (FABLE-REVIEW 3.3, F Z7's scatter, rails only): the twin tubes (F-070). Not built: the hump rail (F-074)
+  // and the four-bar row (F-078), which at px 52 to 56 stood on and behind the tank quarter Q1, and the exit bars at
+  // pz 1824 to 1838, which stood across the laps' traverse to the tow gates at (+-50, 1826)
+  rail('GDA9', 'GARDEN', 'Twin tube', 'tank', null, [[-50, 1712, 0.9], [-50, 1719, 0.9]]),
+  rail('GDA10', 'GARDEN', 'Twin tube', 'tank', null, [[-45, 1714, 0.9], [-45, 1721, 0.9]]),
   // stage 3 (FABLE-REVIEW 3.3, F-081): the post bar after the margin kink (GDA3 ran 5.6 s to The Edge), turned toward The
   // Edge row
   rail('GDA7', 'GARDEN', 'Post bar', 'flat', 'chrome', [[-44, 1782, 0.7], [-40, 1804, 0.7]]),
