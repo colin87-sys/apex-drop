@@ -202,6 +202,32 @@ export const AIR = {
   STEP_UP: 0.6, // a box edge met in the air this far above the feet is stepped up onto (not in the plan)
 };
 
+// ---- PIPE: contour walls (FABLE-REVIEW 2a) ----
+// A quarter or bank with `contour` (every mountain one; the Scrap Garden's Q1 and Q2 keep the launch) is ridden in
+// cross-section with energy: the rider follows the wall up until its speed up the wall runs out (a carve) or it
+// reaches the lip. At the lip under AIR_MIN m/s it rolls over and back (a lip slash); otherwise it leaves the lip and
+// comes back down REENTRY m inside it. A tap or flick in the last POP_TIME s before the lip adds POP_UP (earlier on
+// the way up: POP_UP_EARLY); a flick also starts its trick at the take-off. On the pipe floor with the finger still
+// the heading eases toward ASSIST_ANGLE to the wall ahead. Speeds in m/s, rates in rad/s.
+export const PIPE = {
+  FRICTION: 0.45, // m/s^2 along the wall's profile (review: start at 0.8; 0.45 with the 11.3 degree floor)
+  CARVE: 0.8, // rad/s per unit of steer: turns the speed between along the pipe and up the wall
+  AIR_MIN: 3,
+  POP_UP: 2.5,
+  POP_UP_EARLY: 1.2,
+  POP_TIME: 0.30,
+  REENTRY: 0.3, // m inside the lip
+  ASSIST_ANGLE: 54 * DEG, // (review: 48; 54 feeds the walls enough on the 11.3 degree floor)
+  ASSIST_STEER: 0.15, // the assist acts with the finger under this
+  VA_MAX: 13.5, // m/s along a half pipe's wall (the lane's speed rule; above it the speed eases back): with
+  // ASSIST_ANGLE it sets the floor speed (64 to 72 km/h) and keeps the airs 0.5 to 2 m over the lip, wall after wall
+  VA_RELAX: 3, // per s: how fast the speed along the wall eases back to VA_MAX
+  LINK_TOP: 0.6, // a carve that tops out above this share of the wall's height scores and links
+  PUMP_UP: 1.0, // one pump a wall: a steer stroke on the lower half of the transition
+  ROLL_IN_LOOK: 14, // m: the assist runs this far above a roll-in wall (toward it, so the pipe's first hit is that wall)
+  TAPER_EXIT: 0.3, // where the wall's end taper leaves less than this share of its height, the rider leaves the wall
+};
+
 // ---- GRIND ----
 export const GRIND = {
   SAMPLE: 0.5,
@@ -319,6 +345,8 @@ export const SCORE = {
   PRESS_PER_S: 200,
   SHIFTY: 50,
   SLASH: 50,
+  LIP_SLASH: 100, // FABLE-REVIEW 2a: rolling over a contour wall's lip and back
+  WALL_CARVE: 50, // a carve that tops out at PIPE.LINK_TOP of the wall's height or more
   BONK: 200,
   BONK_RANGE: 0.9,
   PERFECT_POP_KICKER: 250,

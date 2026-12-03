@@ -896,6 +896,92 @@ terrain hop first, as before), WRA9 and FKB6 at 10 to 18 m/s, every bank that is
 New: `tests/takeoffs.test.mjs` (hips found in their turned frame; hips, spines and banks take off with their id;
 a named take-off links). No existing test changed.
 
+### The contour half pipe (FABLE-REVIEW 2a)
+
+Before: The Trough's walls launched the rider at 40% of their height with a fixed 11 m/s up, so the run was 4 hits,
+4.5 s apart, at 41 to 47 km/h, and nothing followed the wall. Now a quarter or bank with `contour` is ridden in
+cross-section with the rider's own energy (`rider.js` `stepWall`, config `PIPE`):
+
+- The rider keeps two speeds on the wall: up its profile (`ws`) and along the pipe (`va`). Gravity on the profile
+  is the air's gravity times the slope's cosine, so what the wall takes the air gives back; the profile loses
+  `FRICTION`; `va` follows the lane's speed rule.
+- The rider rides up until `ws` runs out (a carve: event `wall` kind `carve` with its top) or reaches the lip. At
+  the lip under `AIR_MIN` it rolls over and back (a lip slash, `wall` kind `lip`); above it, it takes off
+  (`takeoff` kind `quarter` with the wall's id). A quarter's air drifts inward so it comes back down `REENTRY` m
+  inside the lip; a re-entry projects the 3D speed onto the wall; a landing from the floor splits the speed into
+  along and up the wall (its size kept).
+- The push-off: a tap or flick in the gold zone (the last `POP_TIME` s before the lip, drawn as gold chevrons
+  under each contour lip, `fx.js` `buildWallZones`) adds `POP_UP` up the wall and scores a perfect pop; earlier
+  on the way up it adds `POP_UP_EARLY`. A flick starts its trick at the take-off, so it leaves the lip already
+  turning. One pump a wall: a steer stroke on the lower half of the transition adds `PUMP_UP`.
+- Steering on a wall carves (turns speed between along the pipe and up the wall, never past straight up or down).
+- On the pipe floor with the finger still, the heading eases toward `ASSIST_ANGLE` to the wall ahead; above the
+  roll-in wall TRB0 the assist aims at TRB0 (`ROLL_IN_LOOK`), so the first hit in the pipe is that wall.
+- A pipe wall's `va` over `VA_MAX` eases back at `VA_RELAX`: the drop along the pipe in each air would otherwise
+  feed the next wall and the airs would grow without end. Only `pipe` walls: banks and roll-ins keep the lane's
+  speed.
+- Where the wall's end taper leaves under `TAPER_EXIT` of its height, the rider leaves the wall; where another
+  shape stands higher (two walls meeting) it rides on over it as snow; going up a wall it can still hop on a rail
+  whose start is on it (YDWR1 off YDQ2).
+
+Constants against the review, measured on the yard autopilot from the roll-in: ASSIST_ANGLE 54 degrees (review 48;
+at 48 every wall is a carve under the lip, with FRICTION 0.45 or 0.8), FRICTION 0.45 (review: start at 0.8; at
+0.8 with 54 degrees the airs are 0.8 to 1.3 s, at 0.45 they are 0.9 to 1.5 s, on the 11.3 degree floor), and
+VA_MAX 13.5 m/s with VA_RELAX 3 (not in the review: it sets the floor speed and the air size). AIR_MIN 3,
+POP_UP 2.5, POP_UP_EARLY 1.2, POP_TIME 0.30, REENTRY 0.3, CARVE 0.8, LINK_TOP 0.6 as the review gives them.
+
+`contour` defaults to every quarter and bank outside the Scrap Garden (`q.contour ?? q.zone !== 'garden'`), so
+the Garden's Q1 and Q2 keep their launch and the layout thread's quarters and banks need no edit here; a layout
+can set `contour: false` to keep a launch.
+
+Layout (only the pipe, as the plan allows):
+- `trough.js`: TRQL and TRQR lips at px -97 and -73 (24 m apart, an 11 m floor), H 6, R 6.5, a 4 m deck
+  (`deck`, read by `footprints.js` `quarterExtent`, default 1.5), `contour: true`; `minUp` and `landTurn` gone.
+  `PIPE` is px -97 to -73. TRK4 (the pipe-exit kicker, D-068) at pz 1169, not the review's 1158, which stood on
+  TRQL's end taper (to 1160). TRB0's lip moved from -99 to -97, in line with TRQL's lip: at -99 TRB0 stood on
+  TRQL's deck and flung the rider off TRQL's upstream end. TRB0 is not in the plan's list of pipe pieces; it is the
+  pipe's roll-in wall and could not stay where it was once TRQL moved out.
+- `mountain.js`: TROUGH_KNOTS 920:-251.20, 962:-270.00 (was 960:-254.59, 972:-258.96): a 24 degree roll-in to the
+  pipe and an 11.3 degree floor (was 15.2), so the walls set the speed, not the slope. The exit rollers (D-069)
+  RO12 (-78, 1158), RO13 (-76, 1170) and a new RO12b (-78, 1182), all 7 by 5 m and 1.0 m high (were two 1.5 and
+  1.8 m rollers at -85 and -82).
+
+Score (`score.js`): a lip slash scores LIP SLASH (`SCORE.LIP_SLASH` 100) and a carve that tops out at LINK_TOP of
+the wall's height or more scores WALL CARVE (`SCORE.WALL_CARVE` 50); both link the LINE as features.
+
+Autopilot: hands off on the pipe's floor, its walls and the air over it (the assist and the walls make the
+weave), except on the floor's last 12 m, where it steers for its line again toward what follows (TRR1 or TRK4).
+On any other contour wall it lets the wall carry it up and steers for its line on the way down. With its showcase
+tricks it pumps each pipe wall low on the way up and flicks a trick in the gold zone, not on the pipe's last 30 m
+(a popped air there flies out of the end over TRR1).
+
+Measured (autopilot, yard line from the roll-in): entry at 64 km/h, TRB0 then 5 alternating walls, a wall every
+3.1 s, airs 0.5 to 1.8 m over the lip, floor 64 to 72 km/h. Idle at 17 m/s and 45 degrees: two lip slashes then
+airs of 0.5, 0.8 and 1.7 m. A shallow 30 degree line only carves. Lines: yard 165.3 s (was about 168), forkLeft
+163.3 s (was about 168); the forkLeft pipe exit is 3 s or less to TRR1 (was up to 5.5 s, a declared PENDING).
+
+Test changes, and why:
+- New `tests/pipe.test.mjs` (10 tests): the idle weave (walls alternate, cadence 2.5 to 3.5 s, take-offs only at
+  the lip, floor 58 to 76 km/h, airs 0.2 to 2 m), energy (no wall tops out over its ideal, exit speed within 12% of
+  entry), carves first at 13 m/s, carve then lip then air as speed rises, a tap in the zone adds 0.25 to 0.5 s of
+  air and a flick's trick starts at the take-off, 200 steered airs all land on the wall or its deck, a shallow line
+  only carves, 30 minutes of random gestures with no respawn, the Garden's quarters not contour, the yard
+  autopilot's entry.
+- `tests/flow.mjs`: a contour wall ride is a hit from the rider's entry onto the wall to its exit, when it is a
+  lip slash, a carve to LINK_TOP or an air off the lip (before, only a take-off was a hit, and the wall ride before
+  it counted as gap). A box wall met (`wall` with no `kind`) is still a crash.
+- `tests/flow.test.mjs`: the PENDING forkLeft TRQR to TRR1 (5.5 s) is gone: the gap it waited on is fixed. No
+  other change.
+- `tests/lines.test.mjs`: a carve or lip slash on a wall is a wall hit; pipe walls raised, yard 4 to 5 and forkLeft
+  3 to 4 (tighter: the contour pipe gives them). A stale comment (hips, spines and banks without an id) fixed.
+- `tests/alts.mjs`: a contour wall's alternative is also hit by a carve or lip slash on it, and its approach rides
+  the wall and back out onto the snow (an approach aimed past the lip steered the air out over the deck; LSA6).
+  The exit is where the rider leaves the wall.
+- `tests/takeoffs.test.mjs`: the bank case rides LUB1 at 18 m/s and BTB2 at 14 (was LUB1 and BTB1 at 18): BTB1 is
+  now carved below its lip at that approach, a contour bank doing what it should. `firstTakeoff` also takes a
+  named take-off under 0.5 s of air (a small hip). TRK4, a new hip, starts 6 m up its run, not 12 (12 m back is
+  on TRQL's wall).
+
 ## Smooth trick animation
 
 The build of `/mnt/project-files/junkyard-proto/v2-rider/FABLE-ANIM-ASSESSMENT.md` (the owner: "this animation looks

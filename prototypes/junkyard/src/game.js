@@ -18,7 +18,7 @@ import { createChaseCamera } from './render/camera.js';
 import { createRiderView } from './render/riderView.js';
 import { createRiderAnim, riderState } from './render/riderAnim.js';
 import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
-import { buildPopZones, buildRailZones } from './render/fx.js';
+import { buildPopZones, buildRailZones, buildWallZones } from './render/fx.js';
 import { createTowHandle } from './render/towHandle.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
@@ -63,6 +63,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   scene.add(zones.mesh);
   const railZones = buildRailZones();
   scene.add(railZones.mesh);
+  const wallZones = buildWallZones();
+  scene.add(wallZones.mesh);
   const towHandle = createTowHandle(scene);
   const fx = createEffects(scene, { quality: scene.userData.shadowInfo?.tier === 'low' ? 0.5 : 1 });
   const tracks = renderer ? createTracks(renderer) : null;
@@ -336,6 +338,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     } else chase.update({ ...rider, ...p, heading: p.yaw, speedNow: rider.speedNow }, dt, { portrait });
     zones.update(p, dt, camera);
     railZones.update(rider, dt, camera);
+    wallZones.update(rider, dt, camera);
     towHandle.update(rider, p);
     fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn || rider.burstT > 0, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
     sfx.update(rider);
