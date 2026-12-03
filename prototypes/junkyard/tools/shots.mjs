@@ -22,6 +22,7 @@ const VIEW = {
   portrait: { width: 390, height: 844 },
   desktop: { width: 1280, height: 720 },
   map: { width: 1344, height: 1392 },
+  sheet: { width: 1200, height: 900 },
 };
 
 // Shot sets per build step. `q` is the query string; `wait` the window flag that means ready.
@@ -85,6 +86,21 @@ export const SETS = {
     { name: 'gap-stamp', q: '?line=right&t=4.76&freeze=1', view: 'landscape', wait: '__shotReady', settle: 500 },
     { name: 'pause-spots', q: '?t=16.6&freeze=1&pause=1', view: 'landscape', wait: '__shotReady', settle: 600 },
     { name: 'hud-portrait', q: '?t=12.36&freeze=1', view: 'portrait', wait: '__shotReady', settle: 500 },
+    { name: 'live-title', q: '', view: 'landscape', wait: '__shotReady', settle: 4000 },
+  ],
+  step08: [
+    { name: 'contact-sheet', q: '?view=rider', view: 'sheet', wait: '__shotReady', settle: 300 },
+    { name: 'contact-sheet-face', q: '?view=rider&cam=face', view: 'sheet', wait: '__shotReady', settle: 300 },
+    { name: 'contact-sheet-chase', q: '?view=rider&cam=chase', view: 'sheet', wait: '__shotReady', settle: 300 },
+    { name: 'ride-start', q: '?t=1.8&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'k1-spin', q: '?t=3.05&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'k4-spin-grab', q: '?t=8.42&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'k6-cork', q: '?t=11.5&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'carve', q: '?t=6.2&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'rail-r4b', q: '?line=right&t=10.3&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'pipe-p1', q: '?line=right&t=4.0&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'tow-ride', q: '?line=right&t=21.5&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'ride-portrait', q: '?t=3.05&freeze=1', view: 'portrait', wait: '__shotReady', settle: 600 },
     { name: 'live-title', q: '', view: 'landscape', wait: '__shotReady', settle: 4000 },
   ],
   step03b: [

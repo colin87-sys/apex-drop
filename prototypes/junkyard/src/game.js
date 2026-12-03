@@ -12,7 +12,8 @@ import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
 import { createChaseCamera } from './render/camera.js';
-import { createRiderStandIn } from './render/riderStandIn.js';
+import { createRiderView } from './render/riderView.js';
+import { createRiderAnim, riderState } from './render/riderAnim.js';
 import { buildPopZones, buildRailZones } from './render/fx.js';
 import { createTowHandle } from './render/towHandle.js';
 import { attachGestures } from './input/gestures.js';
@@ -31,7 +32,8 @@ export function createGame({ scene, camera, canvas, params }) {
   const showTricks = params.get('tricks') !== '0'; // and throws a trick in each big air
   let autopilot = createAutopilot({ line: params.get('line') || 'centre', railPops, tricks: showTricks });
   const chase = createChaseCamera(camera);
-  const view = createRiderStandIn(scene);
+  const view = createRiderView(scene);
+  const anim = createRiderAnim();
   const zones = buildPopZones();
   scene.add(zones.mesh);
   const railZones = buildRailZones();
@@ -60,7 +62,7 @@ export function createGame({ scene, camera, canvas, params }) {
   const control = createControl(source);
 
   const game = {
-    rider, chase, autopilot, control, hud, gestures, score,
+    rider, chase, autopilot, control, hud, gestures, score, view, anim,
     playing: false,
     paused: false,
     scoreSeen: 0,
@@ -107,7 +109,10 @@ export function createGame({ scene, camera, canvas, params }) {
     const ev = rider.events;
     for (; game.scoreSeen < ev.length; game.scoreSeen++) score.event(ev[game.scoreSeen], rider);
     score.step(dt, rider);
+    if (ffwd) { for (; game.seen < ev.length; game.seen++) anim.event(ev[game.seen]); anim.update(dt, animState()); }
   }
+  let ffwd = false;
+  const animState = () => riderState(rider, { zone: !!popZoneAt(rider.x, rider.z), paused: game.paused });
   const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step });
 
   function doTwist(amp, dur) { game.twistAmp = amp; game.twistDur = dur; game.twistT = 0; }
@@ -117,6 +122,7 @@ export function createGame({ scene, camera, canvas, params }) {
     for (; game.seen < ev.length; game.seen++) {
       const e = ev[game.seen];
       record(e);
+      anim.event(e);
       if (e.type === 'land') chase.onLand();
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
       if (e.type === 'slash') doTwist(-0.55, 0.38);
@@ -147,7 +153,7 @@ export function createGame({ scene, camera, canvas, params }) {
       else if (o.type === 'bank') hud.bank(o);
       else if (o.type === 'grade') hud.grade(o.grade);
       else if (o.type === 'gap') hud.stamp(o.label);
-      else if (o.type === 'spot') hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600);
+      else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
     }
     control.actions.splice(0); // carves need nothing extra on screen
@@ -156,7 +162,9 @@ export function createGame({ scene, camera, canvas, params }) {
   // optional fast-forward (deterministic screenshots)
   const ff = parseFloat(params.get('t') || '0');
   const freeze = params.get('freeze') === '1';
+  ffwd = true;
   for (let t = 0; t < ff; t += SIM.DT) step(SIM.DT);
+  ffwd = false;
   game.seen = rider.events.length;
   // after a fast-forward the display shows what the last moment left on it (the last chips, a fresh grade)
   { const out = score.out.splice(0); const keep = out.filter((o) => o.type === 'entry').slice(-4); const lastBank = out.map((o) => o.type).lastIndexOf('bank');
@@ -175,7 +183,10 @@ export function createGame({ scene, camera, canvas, params }) {
     } : now;
     game.twistT += dt;
     const tw = game.twistT < game.twistDur ? game.twistAmp * Math.sin(Math.PI * game.twistT / game.twistDur) : 0;
-    view.update({ ...p, yaw: p.yaw + tw, trick: rider.tricks.view(), switch: rider.switch });
+    const adt = freeze ? 0 : Math.min(dt, 0.1) * game.timeScale;
+    anim.update(adt, animState());
+    view.applyPose(anim.pose);
+    view.update({ ...p, yaw: p.yaw + tw, trick: rider.tricks.view(), switch: rider.switch, speed: rider.speedNow }, adt);
     chase.update({ ...rider, ...p, heading: p.yaw, speedNow: rider.speedNow }, dt, { portrait });
     zones.update(p, dt);
     railZones.update(rider, dt);

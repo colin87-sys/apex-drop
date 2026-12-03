@@ -2,7 +2,7 @@
 //
 // Views (query string): ?view=look (the default) plays: the look scene with the live rider (src/game.js).
 // Adding &cam=<name> shows a fixed camera instead (src/render/shotCams.js). ?view=grey is the step 2 grey-box
-// park and ?view=map the top-down map. M toggles the map overlay in any view.
+// park, ?view=map the top-down map and ?view=rider the rider contact sheet. M toggles the map overlay in any view.
 import * as THREE from 'three';
 import { SIM, PALETTE, CAMERA } from './config.js';
 import { createFixedStep } from './sim/loop.js';
@@ -43,6 +43,11 @@ function placeCamera(name) {
 }
 
 async function buildView() {
+  if (view === 'rider') {
+    const { buildRiderSheet } = await import('./debug/riderSheet.js');
+    sheet = buildRiderSheet(scene, params);
+    return {};
+  }
   if (view === 'map') {
     canvas.style.display = 'none';
     fpsEl.style.display = 'none';
@@ -71,7 +76,7 @@ async function buildView() {
   return {};
 }
 
-let simTime = 0, game = null;
+let simTime = 0, game = null, sheet = null;
 const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step: (dt) => { simTime += dt; } });
 const mapOverlay = createMapOverlay();
 window.addEventListener('keydown', (e) => { if (e.key === 'm' || e.key === 'M') mapOverlay.toggle(); });
@@ -83,7 +88,7 @@ function frame(now) {
   loop.advance(dt);
   if (game) game.frame(dt, window.innerHeight > window.innerWidth);
   scene.userData.update?.(dt, simTime, camera);
-  renderer.render(scene, camera);
+  if (sheet) sheet.render(renderer); else renderer.render(scene, camera);
   rendered++;
   const info = renderer.info.render;
   frames++; fpsT += dt;
@@ -109,7 +114,7 @@ buildView().then((r) => {
   requestAnimationFrame(frame);
 }).catch((e) => { console.error(e); fpsEl.textContent = String(e); });
 
-// Vendored-code check (?vendor=1): load the board clip pack and the board rig through the copied modules.
+// Vendored-code check (?vendor=1): decode the embedded board clip pack through the copied modules.
 if (params.has('vendor')) {
   import('./debug/vendorCheck.js').then((m) => m.vendorCheck(scene)).then((r) => { window.__vendor = r; });
 }

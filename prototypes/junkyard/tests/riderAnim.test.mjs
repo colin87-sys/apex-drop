@@ -1,0 +1,78 @@
+// Step 8: the rider animator. Feet stay on the bindings in every frame of a 60 s run with tricks, grabs and
+// rails; the clip table covers the whole pack; every frame's pose is finite.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRider, MODE, popZoneAt } from '../src/sim/rider.js';
+import { createAutopilot } from '../src/sim/autopilot.js';
+import { createRiderAnim, riderState, USED_CLIPS, UNUSED_CLIPS } from '../src/render/riderAnim.js';
+import { boardPack } from '../src/render/animPack.js';
+import { ankleWorld, mountWorld, qmul, qaxis, qrot, riderWorld } from '../src/vendor/apex/ik.js';
+import { ANKLE_HEIGHT } from '../src/vendor/apex/vehicleRigs.js';
+
+const DT = 1 / 120;
+const TOES = qaxis(0, 1, 0, -Math.PI / 2, [0, 0, 0, 1]);
+
+/** Where the ankle should be: above the binding, in the boot's frame (the IK's own target, computed here again). */
+function ankleTarget(pose, mount) {
+  const p = [0, 0, 0], q = [0, 0, 0, 1], d = [0, 0, 0];
+  mountWorld(pose, mount, p, q);
+  qmul(q, TOES, q);
+  qrot(q, [0, ANKLE_HEIGHT, 0.035], d);
+  return [p[0] + d[0], p[1] + d[1], p[2] + d[2]];
+}
+
+test('the clip table names every clip in the pack once', () => {
+  const all = [...boardPack().clips.keys()].sort();
+  assert.equal(all.length, 40);
+  assert.deepEqual([...new Set([...USED_CLIPS, ...UNUSED_CLIPS])].sort(), all);
+});
+
+function mulberry32(a) {
+  return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
+const GRABS = ['indy', 'method', 'tail', 'mute', 'stalefish'];
+
+for (const [label, line, random] of [['the showcase on the right line', 'right', false], ['random flicks, holds, presses and slashes on the left line', 'left', true]]) test(`60 s of ${label}: feet on the bindings in every frame`, () => {
+  const r = createRider();
+  const ap = createAutopilot({ line, railPops: true, tricks: !random });
+  const rnd = mulberry32(8);
+  let holdLeft = 0, grabName = 'indy';
+  const anim = createRiderAnim();
+  let seen = 0, worst = 0, worstAt = null, frames = 0, grabFrames = 0, handWorst = 0;
+  const played = new Set();
+  const modes = new Set();
+  for (let t = 0; t < 60; t += DT) {
+    const inp = ap.input(r);
+    if (random) {
+      if (r.mode === MODE.AIR && rnd() < 0.03) inp.flick = DIRS[Math.floor(rnd() * 8)];
+      if (r.mode === MODE.GRIND && r.grind.kind === 'rail' && rnd() < 0.01) inp.flick = ['left', 'right', 'up-left', 'down-right'][Math.floor(rnd() * 4)];
+      if (holdLeft <= 0 && rnd() < 0.02) { holdLeft = rnd() * 1.4; grabName = GRABS[Math.floor(rnd() * 5)]; }
+      holdLeft -= DT;
+      inp.hold = holdLeft > 0; inp.grab = grabName;
+      inp.press = r.mode === MODE.RIDE && inp.hold;
+      if (r.mode === MODE.RIDE && rnd() < 0.002) inp.slash = true;
+    }
+    r.step(DT, inp);
+    for (; seen < r.events.length; seen++) anim.event(r.events[seen]);
+    anim.update(DT, riderState(r, { zone: !!popZoneAt(r.x, r.z) }));
+    const pose = anim.pose;
+    assert.ok(pose.q.every(Number.isFinite) && pose.t.every(Number.isFinite), `finite at ${t.toFixed(2)}`);
+    for (const c of anim.clips()) played.add(c);
+    modes.add(r.mode);
+    const mir = anim.mirrored;
+    for (const [side, mount] of [[mir ? 'R' : 'L', 'bindFront'], [mir ? 'L' : 'R', 'bindBack']]) {
+      const a = ankleWorld(pose, side), b = ankleTarget(pose, mount);
+      const e = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      if (e > worst) { worst = e; worstAt = `${t.toFixed(2)} ${r.mode} ${side} ${anim.clips().join(',')}`; }
+    }
+    if (r.mode === MODE.AIR && r.tricks.view().grabBlend > 0.99) grabFrames++;
+    frames++;
+  }
+  console.log(`  ${label}: ${frames} frames, worst ankle error ${(worst * 1000).toFixed(2)} mm (${worstAt}); grab frames ${grabFrames}; clips: ${[...played].sort().join(' ')}`);
+  assert.ok(worst < 0.01, `ankle off the binding by ${(worst * 100).toFixed(2)} cm at ${worstAt}`);
+  assert.deepEqual([...modes].sort(), ['AIR', 'GRIND', 'RIDE']);
+  assert.ok(grabFrames > 30, 'some grabs held');
+  for (const c of ['board_ride', 'board_ollie', 'board_air', 'board_rail_enter', 'board_land_soft']) assert.ok(played.has(c), c);
+  if (random) for (const c of ['board_flip_tuck', 'board_hockey_stop', 'board_butter']) assert.ok(played.has(c), c);
+});

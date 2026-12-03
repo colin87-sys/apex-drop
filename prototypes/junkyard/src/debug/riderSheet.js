@@ -1,0 +1,88 @@
+// The rider contact sheet (?view=rider): twelve poses from the real animator, fed made-up rider states, on a
+// flat snow floor in a 4 x 3 grid, each cell with its own three-quarter camera. Used to judge proportions,
+// colour and silhouette. &cam=chase shows every cell from behind at the chase camera's distance instead.
+import * as THREE from 'three';
+import { createRiderView } from '../render/riderView.js';
+import { createRiderAnim } from '../render/riderAnim.js';
+import { buildRiderGeometry } from '../render/riderModel.js';
+import { PALETTE } from '../config.js';
+import { SHARED } from '../render/shaderLib.js';
+
+const BASE = { mode: 'RIDE', speed: 12, steer: 0, switch: false, grind: null, zone: false, press: false, airLeft: 0, paused: false };
+const TRICK0 = { yaw: 0, pitch: 0, tilt: 0, shifty: 0, grab: null, grabBlend: 0, grabT: 0, active: null, sign: 0 };
+
+/** The twelve cells: a label, how long to run the animator, the state, and the view's trick rotation. */
+const CELLS = [
+  { label: 'ride', s: {} },
+  { label: 'carve toe', s: { steer: 0.8 } },
+  { label: 'carve heel', s: { steer: -0.8 } },
+  { label: 'pop', s: { mode: 'AIR' }, ev: { type: 'takeoff', kind: 'pop' }, t: 0.14 },
+  { label: 'spin', s: { mode: 'AIR' }, trick: { active: 'spin', sign: -1, spin: -4.0 }, view: { yaw: 1.1 } },
+  { label: 'flip', s: { mode: 'AIR' }, trick: { active: 'flip', sign: -1 }, view: { pitch: -0.9 } },
+  { label: 'indy', s: { mode: 'AIR' }, trick: { grab: 'indy', grabBlend: 1 } },
+  { label: 'method', s: { mode: 'AIR' }, trick: { grab: 'method', grabBlend: 1 } },
+  { label: 'tail', s: { mode: 'AIR' }, trick: { grab: 'tail', grabBlend: 1 } },
+  { label: 'mute', s: { mode: 'AIR' }, trick: { grab: 'mute', grabBlend: 1 } },
+  { label: 'stalefish', s: { mode: 'AIR' }, trick: { grab: 'stalefish', grabBlend: 1 } },
+  { label: 'boardslide', s: { mode: 'GRIND', grind: { kind: 'rail', style: 'boardslide' } } },
+];
+
+export function buildRiderSheet(scene, params) {
+  const chase = params.get('cam') === 'chase', face = params.get('cam') === 'face';
+  scene.background = new THREE.Color(PALETTE.skyMid);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: PALETTE.snowSun }));
+  floor.rotation.x = -Math.PI / 2;
+  scene.add(floor);
+  const { geometry } = buildRiderGeometry();
+  const cells = CELLS.map((c, i) => {
+    const x = (i % 4) * 40, z = Math.floor(i / 4) * 40;
+    const view = createRiderView(scene, { geometry });
+    const anim = createRiderAnim();
+    const dt = 1 / 60;
+    const total = c.t ?? 1.2;
+    let yaw = 0;
+    for (let t = 0; t < total; t += dt) {
+      if (c.ev && t === 0) anim.event(c.ev);
+      const tr = { ...TRICK0, ...(c.trick || {}) };
+      if (tr.spin) { yaw += tr.spin * dt; tr.yaw = yaw; }
+      if (tr.grab) tr.grabT = t;
+      anim.update(dt, { ...BASE, ...c.s, trick: tr });
+    }
+    view.applyPose(anim.pose);
+    view.update({ x, y: 0, z, yaw: 0, lean: (c.s.steer || 0) * 0.5, trick: { ...TRICK0, ...(c.view || {}) }, switch: false, speed: 0, ground: { y: 0 } }, 0);
+    const cam = new THREE.PerspectiveCamera(chase ? 50 : 30, 1, 0.1, 100);
+    // three-quarter front on the toe side (the rider faces +X in the park's axes, the board runs down the hill)
+    if (face) { cam.fov = 18; cam.position.set(x + 2.2, 1.6, -(z + 1.2)); cam.lookAt(x, 1.2, -z); }
+    else if (chase) { cam.position.set(x, 2.3, -(z - 5.2)); cam.lookAt(x, 0.9, -(z + 1)); }
+    else { cam.position.set(x + 3.6, 1.7, -(z - 2.2)); cam.lookAt(x, 0.72, -z); }
+    return { ...c, cam };
+  });
+  // labels
+  const grid = document.createElement('div');
+  grid.style.cssText = 'position:fixed;inset:0;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);pointer-events:none;font:600 12px system-ui;color:#24324a;';
+  for (const c of cells) { const d = document.createElement('div'); d.textContent = c.label; d.style.cssText = 'padding:6px 8px;border:1px solid rgba(36,50,74,0.15);'; grid.appendChild(d); }
+  document.body.appendChild(grid);
+  const size = new THREE.Vector2();
+  let frames = 0;
+  return {
+    // a still picture: draw a few frames (shaders compile on the first), then leave the canvas alone
+    render(renderer) {
+      if (frames++ > 3) return;
+      renderer.getSize(size);
+      const w = size.x / 4, h = size.y / 3;
+      renderer.setScissorTest(true);
+      cells.forEach((c, i) => {
+        const x = (i % 4) * w, y = size.y - (Math.floor(i / 4) + 1) * h;
+        renderer.setViewport(x, y, w, h);
+        renderer.setScissor(x, y, w, h);
+        SHARED.uResolution.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
+        SHARED.uPixelRatio.value = renderer.getPixelRatio();
+        c.cam.aspect = w / h;
+        c.cam.updateProjectionMatrix();
+        renderer.render(scene, c.cam);
+      });
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, size.x, size.y);
+    },
+  };
+}

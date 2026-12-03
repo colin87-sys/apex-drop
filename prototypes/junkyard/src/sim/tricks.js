@@ -247,7 +247,7 @@ export function createTricks(r, emit) {
         const k = 1 - clamp(st.snap.t / 0.12, 0, 1);
         yaw = st.snap.yaw * k; pitch = st.snap.pitch * k; tilt = st.snap.tilt * k;
       }
-      return { yaw, pitch, tilt, shifty: st.shifty, grab: st.grab, grabBlend: st.grabBlend, active: st.active ? st.active.kind : null };
+      return { yaw, pitch, tilt, shifty: st.shifty, grab: st.grab, grabBlend: st.grabBlend, grabT: st.grabT, active: st.active ? st.active.kind : null, sign: st.active ? st.active.sign || 0 : 0 };
     },
   };
   return api;

@@ -5,9 +5,9 @@ lives in this folder, with its own `package.json`, Vite config and `node_modules
 imported; code taken from the game is copied into `src/vendor/apex/` and `tools/kit/` with a header naming the
 source path and commit.
 
-The approved build plan is in `docs-plan/PLAN.md` (with `docs-plan/park-map.png`). Build progress: steps 1 to 7
+The approved build plan is in `docs-plan/PLAN.md` (with `docs-plan/park-map.png`). Build progress: steps 1 to 8
 (scaffold, park data and terrain, look slice, ride, air and land, gestures and basic display, rails and the
-rest of the park, tricks and scoring). The step 5 build is Test link 1.
+rest of the park, tricks and scoring, the rider). The step 5 build is Test link 1; step 8 is Test link 2.
 
 ## Run
 
@@ -26,8 +26,10 @@ From the repo root the same works with `npm --prefix prototypes/junkyard run dev
 
 ## Debug views (query string)
 
-- `?vendor=1` loads the copied clip pack and board rig and logs the result.
+- `?vendor=1` decodes the embedded clip pack through the copied modules and logs the result.
 - `?view=map` top-down park map. In any view, `M` toggles the map overlay.
+- `?view=rider` the rider contact sheet: twelve poses from the real animator (`&cam=chase` from behind at the
+  chase camera's distance, `&cam=face` close on the head).
 - `?view=grey` grey-box park. `?view=look` (the default) plays: the look scene with the live rider and chase camera.
 - `&cam=start|d1|d1close|r1|sun|bank|leftLine|terraceB|pit|overview` shows a fixed shot camera instead of playing;
   `&tier=low|medium|high` forces a quality tier; `&nocast=birches,firs,props` drops shadow casters (debugging).
@@ -50,6 +52,34 @@ From the repo root the same works with `npm --prefix prototypes/junkyard run dev
   snaps any leftover rotation to the nearest flat pose and grades it (PERFECT, CLEAN, SKETCHY), costing only
   speed. `src/sim/score.js`: lines, the multiplier, repeats, Flow and the eight spots.
 
+## The rider (step 8)
+
+Built at runtime, in code, when the page loads (about 0.3 s): `src/render/riderModel.js` uses the copied model
+kit (`tools/kit/kit.mjs`) on the copied 19-bone rider skeleton (`src/vendor/apex/rig.js`) plus the board's three
+bones, and bakes its ambient occlusion. Mustard beanie with a ribbed cuff, mirrored goggles, a dark neck gaiter
+(no face), an oversized cream hoodie with the hood bunched at the neck, kangaroo pocket, drawstrings and a small
+red patch, baggy charcoal pants stacked over off-white boots, black gloves, and the game's board
+(`src/render/riderBoard.js`, copied from `tools/models/vehicles/board.mjs`) recoloured red with a white
+underside and black bindings with mustard straps. About 1.67 m tall, 12,600 triangles, one geometry.
+
+`src/render/riderView.js` draws it in three calls: a skinned toon material (the props' three steps, the park's
+cast shadows, a warm rim on the sun side, cloth flutter up to 2.5 cm with speed on the hem, hood, drawstrings and
+pant legs), the skinned ink hull (2.5 px) and the live shadow (the same skinned mesh flattened along the sun onto
+the snow under the rider). Tricks turn the whole figure about the hips; switch turns it round.
+
+`src/render/riderAnim.js` (pure, tested in Node) plays the 40-clip board pack by the plan's clip table (the
+header lists every clip and when it plays) and adds the four code layers: crouch (a spring the landings kick,
+plus a little through carves), lean into the turn, head look (into the turn; over the leading shoulder in a
+spin), and IK: both feet locked to the bindings every frame, the grabbing hand on its grab point. Shifties
+turn the board under the body. Extra clips beyond the plan's table: a mute held past 0.5 s shows
+`board_grab_japan`, a stalefish `board_grab_melon`, a grab in a flip or rodeo `board_grab_nose`, a method held
+past 1 s `board_uber_rocket`; `board_gate_hop` at a tow gate, `board_skate_push` after a respawn, `board_idle`
+while paused. Never used: the two bails and `board_getup` (no bail state), `board_uber_superman` and
+`board_uber_onefoot` (their feet leave the bindings).
+
+The clip pack ships inside a JavaScript module (`src/vendor/apex/animBoardData.js`, base64, written by
+`node tools/embed-anim.mjs` from `tools/assets-src/anim/`), so the built page loads no `.bin` or `.glb`.
+
 ## Playing (Test link 1)
 
 On load the autopilot rides the centre line under a TAP TO RIDE prompt; the first touch hands over the board
@@ -71,8 +101,8 @@ the short words and the prompt; `src/render/fx.js` draws the gold pop zones.
 
 ## Built output
 
-`vite build` writes `dist/` with `base: './'`: every asset (fonts, the clip pack, the board rig) is loaded by a
-relative URL, so the folder works from any sub-path, top-level or inside an iframe. No other origins, workers,
+`vite build` writes `dist/` with `base: './'`: every asset (the fonts) is loaded by a relative URL, and the
+clip pack is inside a JavaScript chunk (no `.bin` or `.glb` files, which the artifact host does not serve), so the folder works from any sub-path, top-level or inside an iframe. No other origins, workers,
 service worker, `eval`, fullscreen, orientation lock or `window.top`.
 
 `tools/dist-check.mjs` serves `dist/` at `/some/sub/path/` from a plain static server and opens it in headless
@@ -119,3 +149,16 @@ carries its own timestamp, and the world runs at a fifth of real time for the go
     twist); nothing is ignored.
   - When the rail magnet is pulling the rider onto a rail, the trick director sizes to that rail landing.
   - The air magnets never slow the rider under 6 m/s.
+- Step 8 additions (none replace a plan number):
+  - Rider deepest toon step `RIDER_LOOK.SHADE` (0.40, 0.38, 0.52) linear, where the props use (0.27, 0.25, 0.43):
+    with the sun ahead of the chase camera the rider is mostly on its shadow side, and at the props' value the
+    cream hoodie read as lavender grey.
+  - `RIDER_LOOK.RIM_STRENGTH` 0.42 (warm rim `#FFC98A`); `RIDER_LOOK.LEAN_ROLL` 0.75 (the whole figure rolls by
+    this share of the simulation's lean, since the carve clips lean the body too); goggle lenses are unlit
+    (`glow` 0.85) so the mirror reads in shade.
+  - `ANIM.TUCK_FROM` 16 to `TUCK_FULL` 20 m/s: the plan's "above 18 m/s" as a blend, not a switch.
+  - `ANIM.CROUCH_LAND` 0.11 m, `ANIM.CROUCH_CARVE` 0.05 m, `ANIM.LEAN_BODY` 0.22 rad, `ANIM.HEAD_LOOK` 0.55 rad.
+  - Feet reach: if a binding is further than the leg (0.647 m) or nearer than 0.2 m to the hip (a grab pulling
+    the board up while a landing clip crouches), the body moves by the difference, so the IK always lands the
+    ankle exactly.
+  - Trick pivot at 0.78 m (riding hip height) instead of the stand-in's 0.9 m.
