@@ -257,8 +257,8 @@ export const CAMERA = {
 // ---- Art direction: palette and light (plan, "Art direction") ----
 export const PALETTE = {
   snowSun: '#FFFFFF',
-  snowAway: '#C9D8FA',
-  snowShadow: '#9DB4F0',
+  snowAway: '#B4C3EC', // park v2 fidelity (was #C9D8FA): faces turned from the sun read lavender-blue, as in the video
+  snowShadow: '#93A9E6', // park v2 fidelity (was #9DB4F0)
   track: '#C3D2F7',
   skyTop: '#1E4FB8',
   skyMid: '#4F86E0',
@@ -303,6 +303,7 @@ export const LIGHT = {
   OUTLINE_PX: 2.2,
   OUTLINE_RIDER_PX: 2.5,
   OUTLINE_FADE_END: 70,
+  PROPS_FAR: 320, // m: a mountain zone's props further than this are not drawn (park v2 step 6, until the far view)
   SPARKLE_CELL: 0.03,
   SPARKLE_FADE: 30,
   GROOM_SPACING: 0.12,

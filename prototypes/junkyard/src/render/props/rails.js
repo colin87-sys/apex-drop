@@ -14,7 +14,7 @@ function pathCurve(path, drop = 0) {
 }
 
 /** Painted tube along a rail path: colour fades to bare steel on top where boards slide. */
-export function addPaintedTube(pb, path, { colour, radius, radial = 12, square = false, segs: segsOver = 0 }) {
+export function addPaintedTube(pb, path, { colour, radius, radial = 12, square = false, segs: segsOver = 0, ink = true }) {
   const curve = pathCurve(path, radius);
   const segs = segsOver || Math.max(8, Math.round(path.length / 0.25));
   const g = new THREE.TubeGeometry(curve, segs, radius, square ? 4 : radial, false);
@@ -25,18 +25,18 @@ export function addPaintedTube(pb, path, { colour, radius, radial = 12, square =
       const flake = Math.sin(p.x * 31.0 + p.z * 17.0) * 0.5 + 0.5;
       return paint.clone().lerp(bare, worn * (0.75 + 0.25 * flake));
     },
-    rust: 0.15, chip: 0.5, cap: 0,
+    rust: 0.15, chip: 0.5, cap: 0, ink,
   });
 }
 
 /** Square rust posts from under the rail into the snow, with a small base plate. */
-export function addPosts(pb, path, { at, top: topOffset = 0.05, size = 0.06, colour = PALETTE.rust }) {
+export function addPosts(pb, path, { at, top: topOffset = 0.05, size = 0.06, colour = PALETTE.rust, ink = true }) {
   for (const s of at) {
     const i = Math.min(path.pts.length / 3 - 1, Math.round((s / path.length) * (path.pts.length / 3 - 1)));
     const x = path.pts[i * 3], y = path.pts[i * 3 + 1], z = path.pts[i * 3 + 2];
     const g = groundAt(x, z);
     const yTop = y - topOffset;
-    pb.box(x - size / 2, g - 0.3, -z - size / 2, x + size / 2, yTop, -z + size / 2, { colour: lin(colour), rust: 1, chip: 0, cap: 1 });
+    pb.box(x - size / 2, g - 0.3, -z - size / 2, x + size / 2, yTop, -z + size / 2, { colour: lin(colour), rust: 1, chip: 0, cap: 1, ink });
     pb.box(x - 0.14, g - 0.05, -z - 0.14, x + 0.14, g + 0.03, -z + 0.14, { colour: lin(colour).multiplyScalar(0.8), rust: 1, cap: 1, ink: false });
   }
 }

@@ -5,7 +5,7 @@
 // Where a line passes a rail's first point, the autopilot lines up on the rail a few metres early (a lead-in
 // point) and follows the rail to its end, so the auto hop-on takes it. A line that ends at a tow gate rides into
 // it. With `railPops` it taps in a rail's gold zone when the rail starts a named gap.
-import { LINES, GARDEN_LAP_GATE } from '../park/layout.js';
+import { LINES, GARDEN_LAP_GATE, PIPE } from '../park/layout.js';
 import { RAILS_Q, railAt } from './railQuery.js';
 import { inGarden } from '../park/terrain.js';
 
@@ -54,7 +54,7 @@ export function resolveLine(line) {
 // `runOn`: past the end of the line keep going the way its last leg goes (named lines); otherwise (a scripted
 // approach given as points, or a Garden lap ending at a tow gate) keep steering for the last point, as today.
 export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 2.0, pops = null, railPops = false, tricks = false, runOn = typeof line === 'string' && !line.endsWith('Lap') } = {}) {
-  let lastTakeoff = -1, show = 0, cur = null;
+  let lastTakeoff = -1, show = 0, cur = null, pipeSide = 1;
   const pts = withRails(resolveLine(line));
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -103,6 +103,15 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
         if (cur && cur[1]) { hold = true; grab = ['method', 'indy', 'tail', 'mute', 'stalefish'][show % 5]; }
       }
       if (r.mode === 'GRIND') return { steer: 0, pop };
+      // The Trough (section 5, "Pipe"): no steering, the idle weave rides the pipe. Each wall's launch turns the
+      // rider back toward the far wall (rider.js, quarters); on the floor heading straight down, the autopilot
+      // only tips the board toward the wall it did not hit last.
+      if (PIPE && r.z > PIPE.pz0 - 4 && r.z < PIPE.pz1 - 6 && r.x > PIPE.px0 - 2 && r.x < PIPE.px1 + 2) {
+        if (r.mode === 'AIR' && r.takeoffFrom === 'TRQR') pipeSide = -1;
+        if (r.mode === 'AIR' && r.takeoffFrom === 'TRQL') pipeSide = 1;
+        const straight = Math.abs(Math.sin(r.heading)) < 0.35;
+        return { steer: r.mode === 'RIDE' && straight ? pipeSide * 0.8 : 0, pop, flick, hold, grab };
+      }
       const { s } = project(r.x, r.z);
       // a shorter look-ahead while lining up on a rail
       const near = RAILS_Q.some((q) => { const a = railAt(q, 0); return Math.hypot(a.x - r.x, a.z - r.z) < 14 && a.z > r.z; });

@@ -1,0 +1,75 @@
+// Park v2, step 6: the right side line above The Fork (docs-plan/PLAN-v2.md section 3, zones 2 and 3, px 58 to
+// 170, pz 150 to 790; the narrated right run of the video tour: the mountain pass, then the upper village and its
+// sport courts). The Backcountry Trio on the face, The Courts on the benches and The Backstop, the quarter pipe
+// that turns the rider back toward the centre. Corrected numbers (docs-plan/V2-CORRECTIONS.md): C21 to C23 the
+// Trio (their 33 degree built landings are not built: they land on the 24 to 29 degree lane, see V2-CHANGES),
+// C26 stairs.
+
+export const KICKERS = [
+  // C21: a hard-edged block of snow, 63 km/h at the lip
+  { id: 'CTK1', name: 'The Wedge', c: [115, 205], L: 15, W: 5, H: 3.5, lip: 28, v: 18.2, land: [218, 290] },
+  // C22: a flat-fronted table with an 8 m deck
+  { id: 'CTK2', name: 'The Slab', c: [115, 298], L: 21, W: 10, H: 4.0, lip: 28, deck: 8, v: 18, land: [312, 380] },
+  // C23: over the pump shed (404 to 412)
+  { id: 'CTK3', name: 'The Cannon', c: [115, 396], L: 30, W: 10, H: 7.5, lip: 30, v: 19.8, gov: 3.0, oneSided: true, land: [416, 480] },
+  // the skate-park corner: three small kickers side by side
+  { id: 'CTK4a', name: 'Ramp row', c: [89, 545], L: 5, W: 5, H: 0.8, lip: 20 },
+  { id: 'CTK4b', name: 'Ramp row', c: [95, 545], L: 5, W: 5, H: 1.0, lip: 20 },
+  { id: 'CTK4c', name: 'Ramp row', c: [101, 545], L: 5, W: 5, H: 1.2, lip: 20 },
+  // off the tennis court's edge, a step-down stair gap
+  { id: 'CTK5', name: 'Baseline drop', c: [115, 616], L: 3, W: 8, H: 0.5, lip: 12 },
+  // a 3.5 m step-down onto step 2: BUZZER BEATER
+  { id: 'CTK6', name: 'Buzzer Beater', c: [115, 676], L: 4, W: 10, H: 0.7, lip: 14 },
+].map((k) => ({ ...k, zone: 'courts' }));
+
+export const RAMPS = [
+  // the white box: a copy of the Garden's funbox F1
+  { id: 'CTF1a', name: 'Funbox ramp up', px: 135, pz0: 542, pz1: 545, W: 3, h0: 0, h1: 'box:CTF1', part: 'CTF1', group: 'CTF1' },
+  { id: 'CTF1b', name: 'Funbox ramp down', px: 135, pz0: 551, pz1: 554, W: 3, h0: 'box:CTF1', h1: 0, part: 'CTF1', group: 'CTF1' },
+].map((r) => ({ ...r, zone: 'courts' }));
+
+export const BOXES = [
+  { id: 'CTF1', name: 'White box', kind: 'funbox', c: [135, 548], sx: 3, sz: 6, H: 0.9 },
+].map((b) => ({ ...b, zone: 'courts' }));
+
+export const QUARTERS = [
+  // The Backstop: enter heading right at 55 km/h, go over the lip, come down turned toward the centre
+  { id: 'CTQ1', name: 'The Backstop', lipPx: 150, side: 1, pz0: 705, pz1: 745, H: 5.0, R: 5.5 },
+].map((q) => ({ ...q, zone: 'courts' }));
+
+export const STAIR_PROPS = [
+  { id: 'CTS1', name: 'Court stairs', px0: 108, px1: 122, pz0: 616, pz1: 622, steps: 8 },
+].map((s) => ({ ...s, zone: 'courts' }));
+
+export const RAILS = [
+  { id: 'CTR0', name: 'Funbox bar', shape: 'flat', colour: 'orange', group: 'CTF1', pts: [[135, 545.5, 1.3], [135, 550.5, 1.3]] },
+  // low walls carrying chain-link fence, a 6 m corridor between them
+  { id: 'CTR1', name: 'Fence wall', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[111, 574, 0.9], [111, 588, 0.9]] },
+  { id: 'CTR2', name: 'Fence wall', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[119, 574, 0.9], [119, 588, 0.9]] },
+  // the net cable strung lengthwise over the tennis court
+  { id: 'CTR3', name: 'Net rail', shape: 'round', d: 0.06, colour: 'white', ref: 'ground', street: true, pts: [[115, 596, 0.9], [115, 610, 0.9]] },
+  { id: 'CTR4', name: 'Court stair rail', shape: 'round', d: 0.06, colour: 'cyan', ref: 'ground', street: true, pts: [[108.5, 615, 0.9], [108.5, 623, 0.9]] },
+  { id: 'CTR5', name: 'Court stair rail', shape: 'round', d: 0.06, colour: 'cyan', ref: 'ground', street: true, pts: [[121.5, 615, 0.9], [121.5, 623, 0.9]] },
+].map((r) => ({ ...r, zone: 'courts' }));
+
+export const BONKS = [
+  // tyre hoops on scaffold backboards
+  { id: 'CTB1', name: 'Hoop', kind: 'hoop', at: [98, 640], height: 3.0, r: 0.6 },
+  { id: 'CTB2', name: 'Hoop', kind: 'hoop', at: [132, 640], height: 3.0, r: 0.6 },
+].map((b) => ({ ...b, zone: 'courts' }));
+
+export const GAPS = [
+  { id: 'BUZZER_BEATER', label: 'BUZZER BEATER', from: 'CTK6', past: 688, points: 600 },
+  { id: 'PUMP_HOUSE', label: 'PUMP HOUSE', from: 'CTK3', past: 412, points: 1200 },
+].map((g) => ({ ...g, zone: 'courts' }));
+
+// Scenery (never ridden): the right spill's flags, the mountain pass's hut and shelter, the pump shed under The
+// Cannon, the courts' fences and floodlights, the clubhouse, the village chalets beside the courts.
+export const SCENERY_BOXES = [
+  { id: 'CT-FLAGS', name: 'Spill flags, right', kind: 'flags', c: [16, 36], sx: 1, sz: 1, H: 4, colour: '#1FC7D4' },
+  { id: 'CT-PASSHUT', name: 'Pass hut', kind: 'chalet', c: [132, 250], sx: 6, sz: 8, H: 4, colour: '#6b4a32' },
+  { id: 'CT-PUMP', name: 'Pump shed', kind: 'shed', c: [115, 408], sx: 6, sz: 8, H: 3.2, colour: '#3f8f8a' },
+  { id: 'CT-CLUB', name: 'Clubhouse', kind: 'chalet', c: [148, 600], sx: 10, sz: 14, H: 5, colour: '#6b4a32' },
+  { id: 'CT-CHALET1', name: 'Chalet', kind: 'chalet', c: [86, 660], sx: 7, sz: 9, H: 4.5, colour: '#5a3d2a' },
+  { id: 'CT-CHALET2', name: 'Chalet', kind: 'chalet', c: [160, 770], sx: 7, sz: 9, H: 4.5, colour: '#6b4a32' },
+];

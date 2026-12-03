@@ -24,12 +24,12 @@ const RAILS_RIDDEN = ['BTR1', 'BTWR1', 'BTR4', 'BTWR2', 'PLR1', 'PLR2', 'PLP0'];
 const GAPS = ['CABIN_FEVER', 'HAUL_ROAD', 'ROOF_GAP', 'TRIPLE_CROWN', 'THE_LAST_SEND'];
 
 /** One ride from the summit to the arch. `seed` adds a smooth steering wobble of up to 0.04 (0 for none). */
-function ride(seed = 0) {
+function ride(seed = 0, line = 'main', JUMPS_OF = JUMPS) {
   const r = createRider();
-  const ap = createAutopilot({ line: 'main' });
+  const ap = createAutopilot({ line });
   const rnd = mulberry32(seed || 1);
   let wobble = 0, target = 0, t = 0, seen = 0, finish = null;
-  const out = { landings: {}, rails: new Set(), gaps: [], hits: [], lips: {}, respawns: 0 };
+  const out = { landings: {}, rails: new Set(), gaps: [], hits: [], lips: {}, respawns: 0, walls: [], tows: new Set() };
   while (t < 240 && finish === null) {
     if (seed && Math.floor(t * 2) !== Math.floor((t - DT) * 2)) target = (rnd() * 2 - 1) * 0.04;
     wobble += (target - wobble) * 0.05;
@@ -39,12 +39,14 @@ function ride(seed = 0) {
     t += DT;
     for (; seen < r.events.length; seen++) {
       const e = r.events[seen];
-      if (e.type === 'takeoff' && JUMPS.includes(e.from)) { out.lips[e.from] = before; out.hits.push([t, r.z]); }
+      if (e.type === 'takeoff' && JUMPS_OF.includes(e.from)) { out.lips[e.from] = before; out.hits.push([t, r.z]); }
       else if (e.type === 'takeoff' && e.air >= 1.0) out.hits.push([t, r.z]);
-      if (e.type === 'land' && JUMPS.includes(e.from) && !(e.from in out.landings)) out.landings[e.from] = e.z;
+      if (e.type === 'land' && JUMPS_OF.includes(e.from) && !(e.from in out.landings)) out.landings[e.from] = e.z;
       if (e.type === 'grind') { out.rails.add(e.rail); out.hits.push([t, r.z]); }
       if (e.type === 'gap') out.gaps.push(e.id);
       if (e.type === 'respawn') out.respawns++;
+      if (e.type === 'takeoff' && e.kind === 'quarter') out.walls.push([t, e.from, before]);
+      if (e.type === 'tow' && e.phase === 'on') out.tows.add(e.tow);
       if (e.type === 'finish') finish = e.time;
     }
   }
@@ -129,4 +131,87 @@ test('the run-in governors (C46, C43): a King reaches its lip speed from any run
   assert.ok(ls.minBefore > -6 * DT, `braking before the foot: ${(ls.minBefore / DT).toFixed(1)} m/s^2`);
   assert.equal(FINISH.pz, 2289);
   assert.ok(GOV_ZONES.length > 0);
+});
+
+// ---- Park v2, step 6: the side lines and the lane switches (PLAN-v2 sections 5 and 8, step 6) ----
+// Each line: its jumps (landed in their zones where a zone is given), its rails and wall rides, its named gaps
+// and tows, 20 of 20 with the same small wobble, never respawned, inside its time window. Windows: section 1's
+// times with its "expect plus or minus 15 s": the Yard and the Courts 150, so 135 to 165. The lane switches
+// inside Blocktown and the Proving Line ride the main line's length and take its window. The Fork-left line is
+// the main line to The Fork and the Yard's line from the pipe: section 1 gives 142 s, measured from the plan's
+// 135 s main line; with the main line at 153.6 s it measures about 164 s and takes the Yard's window
+// (V2-CHANGES, step 6).
+const SIDE = {
+  yard: { time: [135, 165], jumps: ['YDK1', 'YDK2', 'YDK3', 'TRK1', 'LSK0', 'LSK1'], rails: ['YDR3', 'YDR5', 'TRR1'], gaps: ['YARD_GATE', 'SUMP_JUMP', 'FENCE_HOPPER', 'THE_LAST_SEND'], tows: ['YDT1'], pipe: 4 },
+  courts: { time: [135, 165], jumps: ['CTK1', 'CTK2', 'CTK3', 'CTK5', 'CTK6', 'WAK2', 'PLK2', 'PLK3', 'PLK4', 'LSK0', 'LSK1'], rails: ['CTR3', 'WAR2', 'PLRA', 'PLRB', 'PLRC', 'PLRD'], gaps: ['PUMP_HOUSE', 'BUZZER_BEATER', 'THE_LAST_SEND'], walls: ['CTQ1'] },
+  forkLeft: { time: [135, 165], jumps: ['BFS1', 'BFS2', 'BFS3', 'BTK2', 'WAK1', 'TRK1', 'LSK1'], rails: ['BTR1', 'BTWR1', 'BTWR2', 'TRR1'], gaps: ['CABIN_FEVER', 'HAUL_ROAD', 'ROOF_GAP', 'FENCE_HOPPER', 'THE_LAST_SEND'], pipe: 4 },
+  blockLeft: { time: TIME, jumps: ['BFS3', 'BTK3', 'WAK1', 'PLX1', 'LSK1'], rails: ['BTR6', 'BTWR2', 'PLR1'], gaps: ['HAUL_ROAD', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
+  blockRight: { time: TIME, jumps: ['BFS3', 'BTK4', 'WAK1', 'PLX1', 'LSK1'], rails: ['BTR7', 'BTWR2', 'PLR1'], gaps: ['HAUL_ROAD', 'BLOCK_HOP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
+  provingLeft: { time: TIME, jumps: ['BTK2', 'WAK1', 'PLK1', 'PLF1', 'PLX1', 'PLX2', 'PLX3', 'LSK1'], rails: ['BTR1', 'PLR1'], gaps: ['ROOF_GAP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
+  provingMiddle: { time: TIME, jumps: ['BTK2', 'WAK1', 'PLK5', 'PLF1', 'PLX1', 'PLX2', 'PLX3', 'LSK1'], rails: ['BTR1', 'PLR1', 'PLR2'], gaps: ['ROOF_GAP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
+};
+
+for (const [line, want] of Object.entries(SIDE)) {
+  test(`the ${line} line, 20 runs with a small wobble: its jumps, rails, gaps, no respawn, ${want.time[0]} to ${want.time[1]} s`, () => {
+    const times = [];
+    for (let run = 0; run < 20; run++) {
+      const o = ride(run + 1, line, want.jumps);
+      const tag = `${line} run ${run + 1}`;
+      assert.ok(o.time !== null, `${tag}: no finish (stopped at pz ${o.z.toFixed(0)})`);
+      assert.equal(o.respawns, 0, `${tag}: respawned`);
+      for (const id of want.jumps) {
+        assert.ok(id in o.landings, `${tag}: ${id} not jumped`);
+        const k = KICKERS.find((q) => q.id === id);
+        if (k.land) assert.ok(inLandingZone(id, o.landings[id]), `${tag}: ${id} landed at pz ${o.landings[id].toFixed(1)}, zone ${k.land}`);
+      }
+      for (const id of want.rails) assert.ok(o.rails.has(id), `${tag}: ${id} not ridden (rode ${[...o.rails].join(' ')})`);
+      for (const id of want.gaps) assert.ok(o.gaps.includes(id), `${tag}: no ${id} (scored ${o.gaps.join(' ')})`);
+      for (const id of want.tows || []) assert.ok(o.tows.has(id), `${tag}: no tow ${id}`);
+      for (const id of want.walls || []) assert.ok(o.walls.some((w) => w[1] === id), `${tag}: no air off ${id}`);
+      if (want.pipe) {
+        const hits = o.walls.filter((w) => w[1] === 'TRQL' || w[1] === 'TRQR');
+        assert.ok(hits.length >= want.pipe, `${tag}: ${hits.length} wall hits in The Trough`);
+        for (let i = 1; i < hits.length; i++) assert.notEqual(hits[i][1], hits[i - 1][1], `${tag}: two hits on the same wall`);
+      }
+      times.push(o.time);
+    }
+    const lo = Math.min(...times), hi = Math.max(...times);
+    assert.ok(lo >= want.time[0] && hi <= want.time[1], `${line}: times ${lo.toFixed(1)} to ${hi.toFixed(1)} s`);
+  });
+}
+
+test('reachability (step 6): each new feature from a scripted approach, one line of points and no gesture', () => {
+  // [feature, kind, spawn [px, pz], points]: the rider starts at the spawn at the speed the lane gives there
+  const CASES = [
+    ['BTK1', 'jump', [-12, 540], [[-16, 556], [-16, 566], [-16, 590]]],
+    ['YDWR1', 'rail', [-115, 612], [[-113, 622], [-110.5, 626], [-108, 632]]],
+    ['YDR6', 'rail', [-118.5, 618], [[-122.4, 627], [-122.4, 641]]],
+    ['YDR4', 'rail', [-116, 696], [[-118, 702], [-118, 714]]],
+    ['YDR2', 'rail', [-92, 560], [[-92, 577], [-92, 596]]],
+    ['CTR0', 'rail', [135, 530], [[135, 545.5], [135, 552]]],
+    ['CTR4', 'rail', [108.5, 600], [[108.5, 615], [108.5, 625]]],
+    ['CTK4b', 'jump', [95, 530], [[95, 545], [95, 560]]],
+    ['WAR1', 'rail', [-12, 850], [[-8, 872], [-6, 886]]],
+    ['TRP1', 'rail', [-96, 1170], [[-98, 1188], [-98, 1200]]],
+    ['TRR2', 'rail', [-74, 1172], [[-72, 1190], [-72, 1202]]],
+    ['TRK2', 'jump', [-66, 1225], [[-66, 1250], [-66, 1270]]],
+    ['PLR4', 'rail', [-21, 962], [[-21, 984], [-21, 1018]]],
+  ];
+  const fails = [];
+  for (const [id, kind, [x, z], pts] of CASES) {
+    const r = createRider({ spawn: { x, z, heading: 0 } });
+    const ap = createAutopilot({ line: [[x, z], ...pts], runOn: true });
+    let seen = 0, hit = false;
+    for (let i = 0; i < 120 * 20 && !hit; i++) {
+      r.step(DT, ap.input(r));
+      for (; seen < r.events.length; seen++) {
+        const e = r.events[seen];
+        if (kind === 'jump' && e.type === 'takeoff' && e.from === id) hit = true;
+        if (kind === 'rail' && e.type === 'grind' && e.rail === id) hit = true;
+        if (kind === 'roof' && e.type === 'roof' && e.solid === id) hit = true;
+      }
+    }
+    if (!hit) fails.push(`${id} (rider at ${r.x.toFixed(1)}, ${r.z.toFixed(1)})`);
+  }
+  assert.deepEqual(fails, []);
 });

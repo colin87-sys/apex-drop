@@ -409,9 +409,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     // back down inside a quarter pipe: turn the travel toward the centre so the rider rides out
     const sh = shapeInfo(r.x, r.z);
     if (sh.kind === 'quarter' && sh.h > 0.2) {
-      const toward = -(QUARTER_BY_ID[sh.id].side || 1); // the open side, as a sign of x
-      const want = Math.atan2(toward * Math.sin(AIR.QP_LAND_TURN), Math.cos(r.heading) >= 0 ? Math.cos(AIR.QP_LAND_TURN) : -Math.cos(AIR.QP_LAND_TURN));
-      if (Math.sign(Math.sin(r.heading)) !== toward || Math.abs(Math.sin(r.heading)) < Math.sin(AIR.QP_LAND_TURN)) r.heading = want;
+      const qq = QUARTER_BY_ID[sh.id];
+      const toward = -(qq.side || 1); // the open side, as a sign of x
+      const turn = qq.landTurn ? qq.landTurn * Math.PI / 180 : AIR.QP_LAND_TURN; // a pipe's walls turn the rider further
+      const want = Math.atan2(toward * Math.sin(turn), Math.cos(r.heading) >= 0 ? Math.cos(turn) : -Math.cos(turn));
+      if (Math.sign(Math.sin(r.heading)) !== toward || Math.abs(Math.sin(r.heading)) < Math.sin(turn)) r.heading = want;
     }
     const res = finishAir();
     const { e, grade } = res;
@@ -605,7 +607,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     emit({ type: 'lap', reason: 'tow' });
     if (pop) { takeoff(r.vy + RIDE.POP_UP, 'pop'); return; }
     r.speed = rel;
-    const [ax, az] = TOW_RELEASE_AIM;
+    const [ax, az] = t.aim || TOW_RELEASE_AIM; // a side-line tow names its own aim
     r.heading = Math.atan2(ax - r.x, az - r.z);
     r.vy = 0;
   }
@@ -674,7 +676,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const steep = Math.abs(sh.h - shapeInfo(ox, oz).h) / run;
     if (sh.h < AIR.QP_TRIGGER * q.H && steep < AIR.QP_STEEP) return false;
     const along = Math.cos(r.heading) * r.speed;
-    const up = Math.max(AIR.QP_MIN_UP, across * r.speed * 0.75);
+    const up = Math.max(q.minUp ?? AIR.QP_MIN_UP, across * r.speed * 0.75); // C32: the Trough's walls launch higher
     r.speed = Math.max(RIDE.SPEED_MIN, Math.hypot(along, AIR.QP_RETURN)); // never under the floor, even riding up into it
     r.heading = Math.atan2(-side * AIR.QP_RETURN, along);
     takeoff(up, 'quarter', { from: q.id });

@@ -310,7 +310,12 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
         float ndl = dot(nl, uSunDir);
         // facing the sun -> white, turned away -> pale blue. Flat snow (ndl 0.37) sits near white; the ramp is
         // steep just below that so rolls, kicker sides and mound flanks read as form
-        float tone = smoothstep(-0.02, 0.48, ndl);
+        float tone = smoothstep(0.04, 0.62, ndl);
+        // park v2 fidelity: looking toward the sun the snow is backlit and reads lavender-blue (the video's
+        // look), looking away it stays white; this gives the white run its form against white features
+        vec3 toCam = normalize(vWorld - cameraPosition);
+        float against = smoothstep(0.1, 0.85, dot(normalize(vec3(toCam.x, 0.0, toCam.z)), normalize(vec3(uSunDir.x, 0.0, uSunDir.z))));
+        tone *= 1.0 - 0.45 * against;
         // very fine, cool micro-variation so the white has some tooth and glints can read on it
         float grain = jjNoise3(vWorld * vec3(5.0, 5.0, 5.0)) * 0.6 + jjNoise3(vWorld * 1.3) * 0.4;
         // powder: softer, lumpier tooth (wind ripples at a few metres) on top of the grain

@@ -383,7 +383,7 @@ function quarterAt(o, px, pz) {
   const w = (u - e.x0) * e.side; // distance from the foot toward the wall
   if (w < 0) return 0;
   const along = v < q.pz0 ? q.pz0 - v : v > q.pz1 ? v - q.pz1 : 0;
-  const endFall = 1 - smooth01(along / GROUND.SHAPE_SIDE_FALL);
+  const endFall = 1 - smooth01(along / (q.endFall || GROUND.SHAPE_SIDE_FALL)); // a pipe's walls taper over `endFall` m
   if (endFall <= 0) return 0;
   let h;
   if (w <= e.xr) h = q.bank ? q.H * w / q.run : q.R - Math.sqrt(Math.max(0, q.R * q.R - w * w));
@@ -396,7 +396,7 @@ function shapeBounds(o) {
   const f = o.f;
   if (o.kind === S_KICKER || o.kind === S_QUARTER) {
     const fp = FOOTPRINTS.find((p) => p.id === f.id);
-    return footprintBounds(fp, GROUND.SHAPE_SIDE_FALL + 0.5);
+    return footprintBounds(fp, Math.max(GROUND.SHAPE_SIDE_FALL, f.endFall || 0) + 0.5);
   }
   if (o.kind === S_RAMP) return [f.px - f.W / 2 - 1, f.px + f.W / 2 + 1, f.pz0, f.pz1 + (f.backFace && typeof f.h1 === 'number' ? f.h1 : 0)];
   if (o.kind === S_MOUND) return [f.px - f.W / 2, f.px + f.W / 2, f.pz0, f.pz1];

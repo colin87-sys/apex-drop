@@ -8,6 +8,9 @@ import * as BT from './blocktown.js';
 import * as FK from './fork.js';
 import * as PL from './proving.js';
 import * as LS from './lastsend.js';
+import * as YD from './craneyard.js';
+import * as CT from './courts.js';
+import * as TR from './trough.js';
 
 export { GARDEN, PARK, LANES, MAIN_KNOTS, RIDGE_KNOTS, TROUGH_KNOTS, LANE_WEIGHTS, SHOULDER, REAR, LIMIT_KEYS, GROUND, TERRAFORM, PAD_RIM, SURFACES, ZONES } from './mountain.js';
 export { SLOPE_KNOTS, GARDEN_DECK, GARDEN_LAP_GATE, TOW_RELEASE_AIM, kickerSpan, mulberry32 } from './garden.js';
@@ -16,7 +19,7 @@ export { SLOPE_KNOTS, GARDEN_DECK, GARDEN_LAP_GATE, TOW_RELEASE_AIM, kickerSpan,
 // JJ_BARE_LANE=1 in a test's environment leaves out every zone but the Scrap Garden: the bare main lane that
 // step 2's speed table was measured on (tests/speed.test.mjs).
 const BARE = typeof process !== 'undefined' && process.env?.JJ_BARE_LANE === '1';
-const ZONE_MODULES = BARE ? [G] : [MAST, BF, BT, FK, PL, G, LS];
+const ZONE_MODULES = BARE ? [G] : [MAST, BF, BT, YD, CT, FK, TR, PL, G, LS];
 const all = (key) => ZONE_MODULES.flatMap((m) => m[key] || []);
 
 export const KICKERS = all('KICKERS');
@@ -33,6 +36,7 @@ export const GAPS = all('GAPS');
 export const TAG_SPOTS = all('TAG_SPOTS');
 export const GRAFFITI = all('GRAFFITI');
 export const HOOP = G.HOOP;
+export const PIPE = TR.PIPE;
 // Park v2: stair props (the snow under them is ridden), scenery boxes and cables (grey boxes in step 4, never
 // ridden), painted lines on the snow, the finish arch and the lift gates.
 export const STAIR_PROPS = all('STAIR_PROPS');
@@ -75,8 +79,37 @@ export const LINES = {
     [-4.5, 927], [-4.5, 944], [8, 966], [8, 989], [14, 998], [14, 1028], [4, 1056], [0, 1082], [0, 1182], [0, 1294],
     [0, 1406], [0, 1500], [0, 1542], [0, 1620], ...G.LINES.gardenCentre, ...TAIL,
   ],
+  // Park v2, step 6: the side lines (section 5 with C29, C34, C39, N03). Off the ridge to the left: the Yard
+  // (the construction side: The Scoop, The Flume, the Crane Yard, The Trough, The Luge); to the right: the Courts
+  // (the mountain pass and the upper village: the Backcountry Trio, The Courts, The Backstop, the Understudies).
+  // Both join the main line at the Scrap Garden.
+  yard: [
+    [0, -22], [-6, 30], [-60, 95], [-105, 150], [-115, 180], [-115, 196], [-115, 290], [-113, 350], [-115, 398],
+    [-115, 500], [-115, 548], [-115, 622], [-115, 642], [-115, 652], [-110.5, 670], [-110.5, 678], [-110.5, 694],
+    [-112, 722], [-122, 742], [-128, 754], [-128, 763.5], [-118, 800], [-100, 880], [-85, 950], [-85, 1152],
+    [-86, 1190], [-85, 1205], [-85, 1250], [-85, 1310], [-100, 1335], [-78, 1370], [-98, 1405], [-85, 1440],
+    [-62, 1500], [-58, 1530], [-36, 1605], ...G.LINES.gardenLeft, ...TAIL,
+  ],
+  courts: [
+    [0, -22], [6, 30], [60, 95], [105, 150], [115, 205], [115, 298], [115, 396], [115, 500], [115, 560], [115, 596],
+    [115, 610], [115, 616], [115, 676], [120, 696], [136, 703], [158, 712], [122, 762], [70, 818], [57, 838], [55, 858], [57, 872],
+    [45, 905], [36, 990], [34, 1004], [34, 1024], [34, 1044], [34, 1064], [26, 1140], [24, 1182], [24, 1294], [24, 1406],
+    [20, 1490], [8, 1542], [8, 1615], ...G.LINES.gardenRight, ...TAIL,
+  ],
   ...G.LINES,
 };
+// The lane switches (section 5): a line that leaves `main` after one point and joins it again at another.
+const branch = (from, pts, to) => {
+  const m = LINES.main, i = m.findIndex(([x, z]) => x === from[0] && z === from[1]);
+  const j = to ? m.findIndex(([x, z]) => x === to[0] && z === to[1]) : -1;
+  return [...m.slice(0, i + 1), ...pts, ...(to ? m.slice(j) : [])];
+};
+const yardFrom = (z) => LINES.yard.slice(LINES.yard.findIndex(([, pz]) => pz === z));
+LINES.forkLeft = [...branch([-30, 826], [[-34, 866], [-52, 880], [-85, 950]]), ...yardFrom(1152)];
+LINES.blockLeft = branch([0, 505], [[-16, 566], [-28, 600], [-28, 612], [-24, 650], [-20, 706], [-10, 745], [0, 777]], [-28.5, 780]);
+LINES.blockRight = branch([0, 505], [[20, 600], [28, 640], [28, 655], [30, 705], [30, 740], [0, 777]], [-28.5, 780]);
+LINES.provingLeft = branch([-4.5, 944], [[-12, 962], [-14, 985], [-14, 1005], [-14, 1030]], [0, 1082]);
+LINES.provingMiddle = branch([8, 989], [[0, 1012], [0, 1034]], [0, 1082]);
 
 export const SCENERY = {
   ...G.SCENERY,

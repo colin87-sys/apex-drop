@@ -16,4 +16,7 @@ export const KICKERS = [
 export const SCENERY_BOXES = [
   { id: 'MAST', name: 'Radio mast', c: [-18, -44], sx: 2, sz: 2, H: 30, colour: '#9aa0a8' },
   { id: 'LIFT-TOP', name: 'Lift top station', c: [22, -24], sx: 6, sz: 2.6, H: 6, colour: '#D9A22B' },
+  // step 6: the split sign on the crest, where the three lines part: left the Yard (yellow), straight on the main
+  // line (pink), right the Courts (cyan). The flag rows down each side are in craneyard.js and courts.js.
+  { id: 'WR-SPLIT', name: 'Split sign', kind: 'splitsign', c: [0, 30], sx: 8, sz: 0.3, H: 3.2, colour: '#2b2f38' },
 ];

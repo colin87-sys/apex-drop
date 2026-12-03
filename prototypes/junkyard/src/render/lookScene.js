@@ -81,6 +81,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     const props = new THREE.Mesh(geo, junkMat);
     props.name = `props:${key}`;
     props.layers.enable(CAST_LAYER);
+    if (key.startsWith('main:')) props.userData.far = true; // the mountain's zones: hidden past LIGHT.PROPS_FAR
     scene.add(props);
     if (ink) {
       const hull = new THREE.Mesh(ink, inkMat);
@@ -151,6 +152,14 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     o.geometry.computeBoundingBox();
     inks.push({ mesh: o, box: o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld) });
   });
+  // Park v2 step 6: a mountain zone's props wholly further away than LIGHT.PROPS_FAR are skipped (the far view of
+  // step 5 has not been built; at that range the fog has taken half their contrast)
+  const farProps = [];
+  scene.traverse((o) => {
+    if (!o.isMesh || !o.userData.far) return;
+    o.geometry.computeBoundingBox();
+    farProps.push({ mesh: o, box: o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld) });
+  });
   const res = new THREE.Vector2();
   scene.userData.update = (dt, time, cameraNow = camera) => {
     const f = focusNow(cameraNow);
@@ -158,6 +167,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     near.update(f.x, f.z, f.heading || 0, { blocked: uploaded });
     updateTreeLod(trees, cameraNow);
     for (const k of inks) k.mesh.visible = k.box.distanceToPoint(cameraNow.position) < LIGHT.OUTLINE_FADE_END;
+    for (const k of farProps) k.mesh.visible = k.box.distanceToPoint(cameraNow.position) < LIGHT.PROPS_FAR;
     renderer.getDrawingBufferSize(res);
     SHARED.uResolution.value.copy(res);
     SHARED.uPixelRatio.value = renderer.getPixelRatio();

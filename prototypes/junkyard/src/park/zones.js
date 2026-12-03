@@ -31,7 +31,7 @@ export const TOW_LINES = TOWS.map((t) => {
   const pts = t.pts.map(([px, pz]) => [px, groundAt(px, pz), pz]);
   let length = 0;
   for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]);
-  return { id: t.id, gate: pts[0], release: pts[pts.length - 1], pts, length, speed: t.speed, releaseSpeed: t.release };
+  return { id: t.id, gate: pts[0], release: pts[pts.length - 1], pts, length, speed: t.speed, releaseSpeed: t.release, aim: t.aim || null };
 });
 
 export const RESPAWN_POINTS = RESPAWNS.map(([px, pz]) => ({ x: px, z: pz, y: groundAt(px, pz), heading: 0 }));

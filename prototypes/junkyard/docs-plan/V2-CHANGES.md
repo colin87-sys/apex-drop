@@ -300,3 +300,85 @@ rule together with C54's landing rule; C05 expected 140 to 148 s.
   6 ms (the step 3 reading: the host, not the builders; this run shared the machine with a test run).
 - **Stills** in `v2-step-04/`. The features are grey boxes (step 7 dresses them); the airs over open snow read
   white on white until the far view and props come in (steps 5 and 7).
+
+## Step 6. Side lines (brought forward, before step 5)
+
+Built on the owner's request after test link A ("the mountain has 3 lanes you can choose; it's not like that
+here"): the narrator's three-way split at the ridge top (transcript 1:16 to 1:29) and the left construction run
+(2:39 to 3:47). Steps 5 (far view) and 7 (dressing) are not started; the props below are this step's.
+
+- **Layout.** New `layout/craneyard.js` (The Scoop, The Flume's Yard Gate, the Crane Yard: yard container, graffiti
+  wall, the Shell with its drift quarter, inside ledge and wall ride, the exit ramp, the Winch, the showroom stairs
+  and rail, the low wall rail, The Spiral, the Sump kicker), `layout/courts.js` (the Backcountry Trio, the ramp row,
+  the white box, the fence walls, the net rail, Baseline drop, the court stairs and rails, the hoops, Buzzer Beater,
+  The Backstop), `layout/trough.js` (the half pipe as two facing quarters, the exit rail field, Fence Hopper, the side
+  kicker, the billboard roller). Added to `fork.js` (WAK2, WAR1, WAR2, the fork sign), `blocktown.js` (BTK1, BTK3,
+  BTR6, BTR7, the Block Hop BTK4/BTD7/BTM2), `proving.js` (PLK1, The Sawblade PLK5/PLM1, the Understudies
+  PLK2 to PLK4), `mast.js` (the split sign), `bigface.js` (eight chalets beside the Sisters). New gaps YARD GATE,
+  SUMP JUMP, PUMP HOUSE, BUZZER BEATER, BLOCK HOP, FENCE HOPPER.
+- **Lines.** `yard`, `courts`, `forkLeft`, `blockLeft`, `blockRight`, `provingLeft`, `provingMiddle` in
+  `layout/index.js`. Off the summit the three lines part at the split sign (pz 30): left the Yard (yellow paint,
+  yellow-striped flags, a flag row down the left spill), straight on the main line (pink), right the Courts (cyan).
+  All three meet again at the Scrap Garden and the Last Send.
+- **Rider.** A quarter can carry `minUp` (its minimum launch speed) and `landTurn` (degrees it turns a rider who lands
+  back on it); a tow can carry `aim` (where a released rider heads). The Garden's quarters and tows have neither and
+  ride exactly as before.
+- **Autopilot.** In The Trough it does not steer: off each wall the rider comes down turned toward the other wall;
+  on the floor, heading straight down, it tips the board toward the wall it did not hit last.
+- **Props** (`render/props/mainline.js`, all zones): kicker lip, side, deck and knuckle lines in the line's colour,
+  black feather flags at the bigger lips, truss floodlight towers at the Kings and the Last Send, orange catch fences,
+  timber chalets with snowy roofs, glass station (the Depot and the showroom), concrete with seams and murals,
+  dump trucks, excavator, snowcat, tower cranes with the hanging block, site huts, pump shed, crushed-car stacks,
+  the bus, court floors with lines, hoops, a pink and chequered truss finish arch. One builder per zone and lane
+  (the zone table's px ranges), so a lane out of view is culled and its ink hull hidden.
+
+### Changed numbers
+
+| What | Plan / corrections | Built | Why |
+| --- | --- | --- | --- |
+| Run-in `v`, side kickers | YDK1 19, YDK2 19.5, CTK1 17.5, CTK2 17, CTK3 18.5, PLK2-4 18, TRK1 20 | 20, 20.5, 18.2, 18, 19.8, 20.5, 21.7 | As for BFS3 and BTK2 in step 4: the climb costs more than the governor's target, so the lips came 2 to 8 km/h under the corrections' speeds. With these: 68, 70, 64, 62, 67, 65, 72 km/h |
+| BTK4 (Block Hop) | no `v` | `v` 15 | The Garden's copy clears its container at Garden speeds; at the bench's 47 km/h it landed on the container's roof |
+| The Trough's walls | `up` 2.2 and 13 m/s (C32) | `minUp` 11, `landTurn` 55 degrees | 13 m/s gave 2.3 s airs and 5 s between hits (three hits). With 11 and 55: four hits, 2.0 s airs, 4.4 to 4.5 s apart. C32's 56 to 62 km/h at the bottom is not met: 44 to 47 km/h (the floor holds the pipe near 43) |
+| YDT1 The Winch | gate (-115, 646), release (-115, 676), 30 m (C29) | gate (-115, 652), release (-110.5, 670), 19 m | The 3.5 m drop off the Shell lands near 650, so a gate at 646 is passed in the air. A release beside the showroom rail's start missed it; this one is in line with it, 8 m before |
+| YDR6 Shell ledge | 15 m along the left wall | 14 m, pz 627 to 641 | Starts 5 m inside the door so a rider through the door can line up |
+| YDQ2 / YDW2 | quarter pz 625 to 634, ramp W 7 | quarter 624 to 640, ramp W 4 at px -116.5, pz 631 to 642 | The 7 m ramp overlapped the H 4, radius 4.5 quarter |
+| RO12, RO13 | (-85, 1122), (-82, 1140) | (-85, 1160), (-82, 1176) | C34 (the pipe is 44 m longer) |
+| `courts` points | `[120,696] [140,712] [147,725] [122,762] [80,845] [55,858]` | `[120,696] [136,703] [158,712] [122,762] [70,818] [57,838] [55,858]` | The autopilot turned back before The Backstop's face; the flat rail was met at 80 degrees |
+| `yard` points | `[-115,646] [-115,676]` | `[-115,652] [-110.5,670]` | The Winch above |
+| `blockLeft` | `... [-20,706] [-10,770] [-30,826]` | `... [-24,650] [-20,706] [-10,745] [0,777]` then main's wall ride | `[-10,770]` to `[-30,826]` runs through the Big Lean |
+| `blockRight` | `[28,640] ...` | `[20,600] [28,640] ...` | A lead-in past the gate |
+| `provingLeft` | leaves main at `[8,978]` | leaves at `[-4.5,944]` (after PLR1), `[-12,962] [-14,985]` | From PLR2's end PLK1 is 22 m across in 16 m: never reached |
+| Trio landings | built 33 degree banks (C21 to C23) | the lane (24 to 29 degrees) | Not built in this step: airs 2.2, 2.3, 2.5 s, 34 to 41 m |
+
+### Time windows (lines.test.mjs)
+
+| Line | Section 1 | Measured (no wobble) | Window |
+| --- | --- | --- | --- |
+| yard | 150 | 163 | 135 to 165 |
+| courts | 150 | 163 | 135 to 165 |
+| forkLeft | 142 | 164 | 135 to 165: section 1's 142 assumed the 135 s main line; the main measures 153.6 |
+| blockLeft, blockRight, provingLeft, provingMiddle | (main) | 158, 155, 152, 153 | the main line's 120 to 160 |
+
+The reachability test rides one scripted approach to each feature no line takes: BTK1, YDWR1, YDR6, YDR4, YDR2,
+CTR0, CTR4, the ramp row, WAR1, TRP1, TRR2, TRK2, PLR4.
+
+### Not built
+
+PLUMB BONK (the hanging block is scenery), the Trio's built landings, a minimap. The fun pass (speed feel, pump,
+pop payoff, boost, line stakes, spray tags, juice) is queued after this step.
+
+### Feature fidelity (started with this step)
+
+Reference frames from the video tour, side by side with ours, are in the project folder `v2-fidelity/` (one board
+per feature). What changed for the look:
+
+| What | Was | Now | Why |
+| --- | --- | --- | --- |
+| `PALETTE.snowAway` | `#C9D8FA` | `#B4C3EC` | White on white: faces turned from the sun now read blue-lavender as in the video |
+| `PALETTE.snowShadow` | `#9DB4F0` | `#93A9E6` | The same |
+| Snow shader tone | `ndl` only | plus up to 45 percent darker when the camera looks toward the sun | The video's snow is blue looking into the sun, so lips and landings separate |
+| `LIGHT.PROPS_FAR` | (none) | 320 m | A mountain zone's props (one mesh per zone and lane and 160 m of it) past this are not drawn until the far view (step 5) |
+| Chalets beside the Sisters | 8 planned in this step | 5 | The Sisters' frame was the worst for triangles |
+
+**Budget not met yet.** `perf.mjs` (main line, 4x CPU): Three Sisters 257,000 triangles with 111,000 of snow (budget 250,000 and 110,000); every other zone is inside (Windlip 217k, Crossroads 237k, Blocktown 247k, Fork 229k, Proving 246k, Garden 242k, Last Send 172k; snow 73k to 109k). Trying `l0Range` 100 and `L1_RANGE` 340 changed nothing measurable, so both were put back. Open for the next pass: find which tiles the side lines' features add at the Sisters and cut there.
+| Mountain props | grey boxes | themed (see the list above) | The owner's top priority is the look |

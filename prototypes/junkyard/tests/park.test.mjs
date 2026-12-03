@@ -128,7 +128,10 @@ test('rail paths: 0.5 m samples and the plan lengths', () => {
   const plan = { R1: 14, R2: 11, R3a: 9, R3b: 9, R5: 5, R4a: 12.7, R4b: 13.5, R7: 6.3, R8: 6.8, R9: 6.8, R6: 9.6, P1: 14, P2: 14.6, P3: 13.9, P4: 13.4,
     // park v2 (PLAN-v2 section 3 with the corrections C24, C25, C36, N03, N04): the main line's rails
     BTR1: 14, BTR2: 14, BTR3: 14, BTWR1: 24, BTR4: 20, BTR5: 15, BTWR2: 34, PLR1: 17, PLR2: 23, PLP0: 19,
-    PLRA: 10, PLRB: 10, PLRC: 10, PLRD: 10, PLR4: 34 };
+    PLRA: 10, PLRB: 10, PLRC: 10, PLRD: 10, PLR4: 34,
+    // park v2 step 6 (with C28, C34): the side lines' rails (YDR6 14 m, not 15: V2-CHANGES)
+    BTR6: 12, BTR7: 15, YDR2: 11, YDR6: 14, YDWR1: 9, YDR3: 16, YDR4: 12, YDR5: 22, CTR0: 5, CTR1: 14, CTR2: 14, CTR3: 14,
+    CTR4: 8, CTR5: 8, WAR1: 14, WAR2: 14, TRR1: 19, TRP1: 12, TRR2: 12 };
   assert.deepEqual(RAIL_PATHS.map((p) => p.id).filter((id) => !(id in plan)), [], 'every rail has a plan length');
   // (the plan gives a stair rail's length across the ground, from its first point to its last: a rail down the
   // Proving Line's 22 degree stairs is 17 m long on the map and 17.9 m along the tube)
@@ -146,7 +149,9 @@ test('rail paths: 0.5 m samples and the plan lengths', () => {
 test('hoop, tows and solids', () => {
   near(HOOP_ZONE.y, T.baseAt(6, 135 + G) + 4.7, 1e-9, 'hoop height');
   // park v2: the Garden lap tows are shorter (gate at pz 192, top turn at pz 12, release at the deck's side)
-  for (const t of TOW_LINES) near(t.length, 227, 2, `${t.id} length`);
+  for (const t of TOW_LINES) if (t.id === 'T1' || t.id === 'T2') near(t.length, 227, 2, `${t.id} length`);
+  // park v2 step 6: the Winch (V2-CHANGES: 19 m)
+  near(TOW_LINES.find((t) => t.id === 'YDT1').length, 19, 0.5, 'YDT1 length');
   for (const id of ['D1', 'D2', 'D3', 'F1', 'D5']) assert.ok(SOLIDS.some((s) => s.id === id), id);
   for (const s of SOLIDS) assert.ok(s.top > s.bottom);
 });

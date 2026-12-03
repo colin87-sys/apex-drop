@@ -166,7 +166,9 @@ const APPROACH = {
 const garden = (list) => list.filter((f) => f.zone === 'garden');
 for (const rl of garden(RAILS)) APPROACH[rl.id] = railApproach(rl.id);
 
-const FEATURES = [...garden(KICKERS), ...garden(RAMPS), ...garden(MOUNDS), ...garden(SPINES), ...garden(QUARTERS), START_PAD, ...garden(BOXES), ...garden(STAIRS), ...garden(RAILS), ...garden(BONKS), HOOP, ...TOWS];
+// the Garden's tows (park v2 step 6 adds the Winch, YDT1, on the mountain: tests/lines.test.mjs rides it)
+const GARDEN_TOWS = TOWS.filter((t) => !t.zone || t.zone === 'garden');
+const FEATURES = [...garden(KICKERS), ...garden(RAMPS), ...garden(MOUNDS), ...garden(SPINES), ...garden(QUARTERS), START_PAD, ...garden(BOXES), ...garden(STAIRS), ...garden(RAILS), ...garden(BONKS), HOOP, ...GARDEN_TOWS];
 const GARDEN_GAPS = garden(GAPS);
 
 function tryApproach(id, a) {
@@ -216,7 +218,7 @@ test('the six named gaps trigger', (tc) => {
 });
 
 // ---- both tows ----
-for (const tow of TOWS) {
+for (const tow of GARDEN_TOWS) {
   test(`${tow.id} returns the rider to the start pad (the Garden deck) in about 9 s`, (tc) => {
     const a = APPROACH[tow.id];
     const r = createRider({ spawn: a.spawn });

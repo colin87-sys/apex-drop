@@ -1,0 +1,80 @@
+// Park v2, step 6: the left side line above The Fork, the construction side (docs-plan/PLAN-v2.md section 3,
+// zones 2 and 3, px -170 to -58, pz 150 to 790; the narrated left run of the video tour: a quarter pipe that
+// puts you on top of the big face, then a line through half-built construction buildings). The Scoop and The
+// Flume on the face, then the Crane Yard on the benches. Corrected numbers (docs-plan/V2-CORRECTIONS.md): C14 the
+// Plumb (terrain, mountain.js), C15 the Sump, C20 The Scoop and Yard Gate, C26 stairs, C28 the Shell, C29 the
+// Winch.
+
+export const KICKERS = [
+  // C20: a quarter-pipe-shaped launch that puts you on top of the face. Air 2.7 s, 43 m, lands near 239
+  { id: 'YDK1', name: 'The Scoop', c: [-115, 196], L: 16, W: 14, H: 5.5, lip: 34, v: 20, land: [214, 290] },
+  // C20: over two pitched-roof site huts (pz 404 to 414). Air 2.4 s, 42 m, lands near 440
+  { id: 'YDK2', name: 'Yard Gate', c: [-115, 398], L: 12, W: 9, H: 3.2, lip: 22, v: 20.5, land: [416, 480] },
+  // out of the Sump over its rim (C15): SUMP JUMP
+  { id: 'YDK3', name: 'Sump kicker', c: [-128, 763.5], L: 5, W: 6, H: 1.4, lip: 26, land: [766, 800] },
+].map((k) => ({ ...k, zone: 'craneyard' }));
+
+export const RAMPS = [
+  // a copy of the Garden's W1 to D2
+  { id: 'YDW1', name: 'Snow ramp', px: -92, pz0: 577, pz1: 583.9, W: 3.4, h0: 0, h1: 'box:YDD2', group: 'YDD2' },
+  // C28: the Shell's way out, up to the 3.5 m downhill wall (11 m), then the drop
+  { id: 'YDW2', name: 'Exit ramp', px: -116.5, pz0: 631, pz1: 642, W: 4, h0: 0, h1: 'box:YDD3e', group: 'YDD3e' },
+].map((r) => ({ ...r, zone: 'craneyard' }));
+
+export const QUARTERS = [
+  // C28: snow drifted against the Shell's right wall, H 4, radius 4.5
+  { id: 'YDQ2', name: 'Shell quarter', lipPx: -108.5, side: 1, pz0: 624, pz1: 640, H: 4.0, R: 4.5, group: 'YDD3b' },
+].map((q) => ({ ...q, zone: 'craneyard' }));
+
+export const BOXES = [
+  { id: 'YDD2', name: 'Yard container', kind: 'container', c: [-92, 590], sx: 2.44, sz: 12.2, H: 2.59, colour: 'fadedBlue', roofRide: true },
+  { id: 'YDD1', name: 'Graffiti wall', kind: 'slab', c: [-135, 596], sx: 3, sz: 12, H: 4.5 },
+  // The Shell: a roofless half-built room, its door 8 m wide (px -119 to -111) in the uphill wall
+  { id: 'YDD3a', name: 'Shell wall, left', kind: 'slab', c: [-123.5, 632], sx: 1, sz: 21, H: 5 },
+  { id: 'YDD3b', name: 'Shell wall, right', kind: 'slab', c: [-106.5, 632], sx: 1, sz: 21, H: 5 },
+  { id: 'YDD3c', name: 'Shell wall, uphill left', kind: 'slab', c: [-121, 622], sx: 4, sz: 1, H: 5 },
+  { id: 'YDD3d', name: 'Shell wall, uphill right', kind: 'slab', c: [-109, 622], sx: 4, sz: 1, H: 5 },
+  { id: 'YDD3e', name: 'Shell wall, downhill', kind: 'slab', c: [-115, 642.5], sx: 16, sz: 1, H: 3.5 },
+].map((b) => ({ ...b, zone: 'craneyard' }));
+
+export const STAIR_PROPS = [
+  // C26: 5 m wide, the rail on the centre line
+  { id: 'YDS1', name: 'Showroom stairs', px0: -113, px1: -108, pz0: 680, pz1: 692, steps: 16 },
+].map((s) => ({ ...s, zone: 'craneyard' }));
+
+export const RAILS = [
+  { id: 'YDR2', name: 'Roof-edge ledge', shape: 'angle', ref: 'roof:YDD2', group: 'YDD2', pts: [[-90.85, 584.5, 0], [-90.85, 595.5, 0]] },
+  // C28: an inside ledge along the Shell's left wall (14 m, not 15: it starts 5 m inside the door)
+  { id: 'YDR6', name: 'Shell ledge', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[-122.4, 627, 0.5], [-122.4, 641, 0.5]] },
+  // C28: 9 m, peak 4.5 m, up the drift and across the right wall
+  { id: 'YDWR1', name: 'Shell wall ride', shape: 'wall', d: 0.3, street: true, group: 'YDD3b', pts: [[-110, 629, 2.0], [-108.4, 630.9, 3.9], [-107.6, 632, 4.5], [-108.4, 633.1, 3.9], [-110, 635, 2.6]] },
+  { id: 'YDR3', name: 'Showroom rail', shape: 'round', d: 0.06, colour: 'black', ref: 'ground', street: true, pts: [[-110.5, 678, 0.9], [-110.5, 694, 0.9]] },
+  { id: 'YDR4', name: 'Low wall rail', shape: 'flat', colour: 'orange', ref: 'ground', street: true, pts: [[-118, 702, 0.6], [-118, 714, 0.6]] },
+  // The Spiral: a curved rail into the Sump
+  { id: 'YDR5', name: 'The Spiral', shape: 'round', d: 0.06, colour: 'cyan', ref: 'ground', street: true, pts: [[-112, 722, 0.9], [-113.5, 730, 0.9], [-117, 737, 0.9], [-122, 742, 0.9]] },
+].map((r) => ({ ...r, zone: 'craneyard' }));
+
+// The Winch (C29): a short tow from the Shell's drop to the showroom stairs. The gate is at 652, not C29's 646:
+// the 3.5 m drop off the Shell's wall lands the rider near pz 650, and a rider in the air cannot take a gate. It
+// releases at (-110.5, 670), 8 m above the showroom rail and in line with it, not at 676 beside it: 19 m, not 30.
+export const TOWS = [
+  { id: 'YDT1', name: 'The Winch', pts: [[-115, 652], [-110.5, 670]], speed: 16, release: 17, aim: [-110.5, 700], lengthApprox: 19, zone: 'craneyard' },
+];
+
+export const GAPS = [
+  { id: 'SUMP_JUMP', label: 'SUMP JUMP', from: 'YDK3', past: 772, points: 600 },
+  { id: 'YARD_GATE', label: 'YARD GATE', from: 'YDK2', past: 414, points: 1000 },
+].map((g) => ({ ...g, zone: 'craneyard' }));
+
+// Scenery (never ridden): the site huts under Yard Gate, the tower crane with its hanging block over the Flume and
+// the Plumb's crane C3, the glass-fronted showroom beside the stairs, the Winch hut, the left spill's flags.
+export const SCENERY_BOXES = [
+  { id: 'YD-HUT1', name: 'Site hut', kind: 'hut', c: [-119, 409], sx: 4, sz: 5, H: 3, colour: '#C9542F' },
+  { id: 'YD-HUT2', name: 'Site hut', kind: 'hut', c: [-111, 409], sx: 4, sz: 5, H: 3, colour: '#2F6DB5' },
+  { id: 'YD-CRANE1', name: 'Tower crane', kind: 'crane', c: [-98, 340], sx: 2, sz: 2, H: 34, jib: -1, colour: '#F2B705' },
+  { id: 'YD-CRANE3', name: 'Tower crane C3', kind: 'crane', c: [-140, 545], sx: 2, sz: 2, H: 30, jib: 1, colour: '#F2B705' },
+  { id: 'YDH1', name: 'The Plumb', kind: 'block', c: [-115, 556], sx: 8, sz: 4, H: 2.5, on: 7.5, colour: '#8a8f98' },
+  { id: 'YD-SHOWROOM', name: 'Showroom', kind: 'pavilion', c: [-128, 686], sx: 14, sz: 14, H: 4.5, colour: '#2b2f38' },
+  { id: 'YD-WINCHHUT', name: 'Winch hut', kind: 'hut', c: [-100, 700], sx: 4, sz: 4, H: 2.8, colour: '#B5432F' },
+  { id: 'YD-FLAGS', name: 'Spill flags, left', kind: 'flags', c: [-16, 36], sx: 1, sz: 1, H: 4, colour: '#F5C518' },
+];

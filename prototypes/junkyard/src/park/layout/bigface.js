@@ -31,6 +31,9 @@ export const SCENERY_BOXES = [
   { id: 'BF-TRUCK1', name: 'Dump truck', c: [-11, 409], sx: 3.4, sz: 8, H: 3.6, colour: '#D9A22B' },
   { id: 'BF-TRUCK2', name: 'Dump truck', c: [0, 409], sx: 3.4, sz: 8, H: 3.6, colour: '#B5432F' },
   { id: 'BF-TRUCK3', name: 'Dump truck', c: [11, 409], sx: 3.4, sz: 8, H: 3.6, colour: '#D9A22B' },
+  // the village beside the Sisters (the video's chalets below the kickers), off the lane
+  ...[[-34, 248, 7, 9], [36, 236, 7, 9], [-38, 352, 8, 10], [40, 368, 7, 9], [-36, 440, 6, 8]]
+    .map(([x, z, sx, sz], i) => ({ id: `BF-CHALET${i + 1}`, name: 'Chalet', kind: 'chalet', c: [x, z], sx, sz, H: i % 3 ? 4 : 5.4, colour: ['#5a3b26', '#6b4a32', '#4a3222'][i % 3] })),
 ];
 // the cable between the poles at pz 336 (scenery)
 export const SCENERY_CABLES = [{ id: 'BF-CABLE', from: [-9, 336, 7.6], to: [9, 336, 7.6] }];

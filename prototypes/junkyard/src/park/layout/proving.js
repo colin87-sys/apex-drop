@@ -23,6 +23,8 @@ export const RAILS = [
 
 export const MOUNDS = [
   { id: 'PLM4', name: 'Rail hump', px: -21, pz0: 978, pz1: 992, W: 4, peak: 1.2, peakPz: 984 },
+  // step 6, the middle option: the landing behind The Sawblade
+  { id: 'PLM1', name: 'Sawblade landing', px: 0, pz0: 1015, pz1: 1034, W: 8, peak: 1.6, peakPz: 1017 },
 ].map((m) => ({ ...m, zone: 'proving' }));
 
 export const RAMPS = [
@@ -49,6 +51,11 @@ export const KICKERS = [
   { id: 'PLX3', name: 'King Three', c: [0, 1406], ...KING, land: [1420, 1474] },
   // C09: the profile climbs 7 m to the crest; v 16.5 (59 km/h) with a one-sided governor. Air 1.8 s, 23 m
   { id: 'PLU1', name: 'The Step-Up', c: [0, 1542], L: 6, W: 12, H: 0.8, lip: 20, v: 16.5, oneSided: true, land: [1546, 1600] },
+  // step 6, the flow section's left and middle options (the right is the Anvil and the Smokestack)
+  { id: 'PLK1', name: 'Hip to roller', c: [-14, 1005], L: 6, W: 6, H: 1.4, lip: 20 },
+  { id: 'PLK5', name: 'The Sawblade', c: [0, 1012], L: 9, W: 4, H: 2.6, lip: 28 },
+  // C39: the Understudies, a medium table beside each King on the same landing (the Courts line)
+  ...[1182, 1294, 1406].map((z, i) => ({ id: `PLK${i + 2}`, name: 'Understudy', c: [24, z], L: 18, W: 8, H: 4.0, lip: 28, deck: 6, v: 20.5, land: [z + 14, z + 68] })),
 ].map((k) => ({ ...k, zone: 'proving' }));
 
 export const GAPS = [

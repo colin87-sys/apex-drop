@@ -29,6 +29,7 @@ const CAMS = ['start', 'd1', 'd1close', 'r1', 'sun', 'bank', 'leftLine', 'terrac
 const arg = (n, d) => (process.argv.includes(`--${n}`) ? process.argv[process.argv.indexOf(`--${n}`) + 1] : d);
 const out = arg('out', 'shots/perf');
 const shots = process.argv.includes('--shots');
+const rideLine = arg('line', null);
 const until = Number(arg('until', 2289)); // --until <pz>: stop the ride there (a partial ride never passes)
 fs.mkdirSync(out, { recursive: true });
 
@@ -48,7 +49,8 @@ const report = { budget: BUDGET, fixed: [], laps: {}, worst: null, errors: [] };
 // The main line from the summit, every frame driven, the CPU slowed 4x.
 async function rideMain() {
   const page = await newPage();
-  await page.goto(`${base}?start=summit&t=0.01&drive=1&tier=medium`);
+  // --line <name>: ride a side line (park v2 step 6) instead of the main line
+  await page.goto(`${base}?start=summit&t=0.01&drive=1&tier=medium${rideLine ? `&line=${rideLine}` : ''}`);
   await page.waitForFunction(() => window.__shotReady && window.__game && window.__tick, null, { timeout: 240000 });
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
