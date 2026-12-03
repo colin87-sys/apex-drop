@@ -212,6 +212,33 @@ export const TREES = (() => {
   return out;
 })();
 
+// ---- Tall shadow trees: bare frosted birches and big firs in clusters just outside the left edge ----
+// The sun stands 22 degrees up and 25 degrees left of downhill, so a tree throws its shadow 2.5 times its height
+// back up the hill and a little to the right: (+0.42, -0.91) per metre in (px, pz). Trees beyond px -66 on the
+// sun side therefore lay long diagonal bands of lacy shadow across the left third of the park, with clean
+// sunlit snow between the clusters; trees on the right side would shade only the outer bank, so the right
+// keeps the existing low trees and stays bright. Beside the left container wall (pz 8 to 72) they stand
+// behind it, beyond px -73.
+export const TALL_TREES = (() => {
+  const r = mulberry32(7310);
+  const out = [];
+  // cluster centres along the left edge (pz), every 20 to 30 m from behind the start to the berm
+  const centres = [-10, 14, 40, 64, 90, 112, 136, 160, 186, 208];
+  for (const cz of centres) {
+    const wall = cz > 4 && cz < 76;
+    const n = 2 + Math.floor(r() * 3);
+    for (let k = 0, tries = 0; k < n && tries < 50; tries++) {
+      const px = (wall ? -74 : -67.5) - r() * 9;
+      const pz = cz + (r() - 0.5) * 14;
+      if (out.some((t) => Math.hypot(t.px - px, t.pz - pz) < 3.2)) continue;
+      const kind = r() < 0.7 ? 'bare' : 'tallFir';
+      out.push({ px, pz, kind, scale: kind === 'bare' ? 0.85 + r() * 0.4 : 2.1 + r() * 0.6, rot: r() * Math.PI * 2, variant: Math.floor(r() * 3) });
+      k++;
+    }
+  }
+  return out;
+})();
+
 // ---- Tag spots: twelve grey panels that riding past sprays with graffiti (step 11). ----
 // The plan places them "on the container walls, D2 and the outside of the tank" without coordinates; these are
 // faces beside the three lines, each [px, pz, facing] with facing the direction the panel looks at.

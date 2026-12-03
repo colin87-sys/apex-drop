@@ -1,5 +1,5 @@
-// Sky dome with the three-colour gradient and the sun disc; the glare overlay (two soft glare sprites 12 and
-// 40 degrees wide and a faint six-point star, drawn in one quad); nine painted cumulus billboards; two rings
+// Sky dome with the three-colour gradient and the sun disc; the glare overlay (a hot core about 3 degrees
+// wide, a tight halo, a faint wide bloom and a thin six-point star, drawn in one quad); nine painted cumulus billboards; two rings
 // of low-poly mountains at 400 m and 900 m, hazed 35% and 65% toward the horizon colour.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -39,11 +39,11 @@ export function buildSkyDome() {
         col = mix(col, uMid, smoothstep(0.03, 0.42, e));
         col = mix(col, uTop, smoothstep(0.35, 1.0, e));
         float c = dot(d, uSunDir);
-        // brighter, warmer sky around the sun
-        col = mix(col, uHorizon, pow(max(c, 0.0), 8.0) * 0.45);
-        col += uSun * pow(max(c, 0.0), 80.0) * 0.25;
-        // the disc (about 1.6 degrees across)
-        float disc = smoothstep(0.99955, 0.99975, c);
+        // a little paler right around the sun only (about 10 degrees); the sky keeps its blue beyond that
+        col = mix(col, uHorizon, pow(max(c, 0.0), 60.0) * 0.35);
+        col += uSun * pow(max(c, 0.0), 900.0) * 0.35;
+        // the disc (about 2 degrees across)
+        float disc = smoothstep(0.99930, 0.99960, c);
         col = mix(col, vec3(1.0), disc);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
@@ -80,19 +80,22 @@ export function buildGlare() {
       void main() {
         vec3 d = normalize(vWorld - cameraPosition);
         float r = degrees(acos(clamp(dot(d, uSunDir), -1.0, 1.0)));
-        float g12 = exp(-pow(r / 6.0, 2.0)) * 0.30;
-        float g40 = exp(-pow(r / 20.0, 2.0)) * 0.07;
-        // six-point star, faint
+        // a hot core that falls off fast, a tight halo, and only a breath of wide bloom, so the sky and the
+        // ridge lines keep their colour a few degrees from the sun
+        float core = exp(-pow(r / 1.6, 2.0)) * 0.85;
+        float halo = exp(-r / 2.2) * 0.22;
+        float bloom = exp(-pow(r / 9.0, 2.0)) * 0.035;
+        // six-point star, thin and short
         vec3 up = vec3(0.0, 1.0, 0.0);
         vec3 ax = normalize(cross(up, uSunDir)), ay = cross(uSunDir, ax);
         float a = atan(dot(d, ay), dot(d, ax));
-        float rays = pow(abs(cos(3.0 * a + 0.3)), 60.0) * exp(-r / 7.0) * 0.28;
-        vec3 col = uSun * (g12 + g40 + rays);
+        float rays = pow(abs(cos(3.0 * a + 0.3)), 120.0) * exp(-r / 3.5) * 0.16;
+        vec3 col = uSun * (core + halo + bloom + rays);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
   });
-  const size = 2 * 1000 * Math.tan(THREE.MathUtils.degToRad(48));
+  const size = 2 * 1000 * Math.tan(THREE.MathUtils.degToRad(30));
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
   quad.name = 'glare';
   quad.frustumCulled = false;

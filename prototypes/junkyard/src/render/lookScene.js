@@ -54,7 +54,8 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   }
 
   // trees
-  for (const t of buildTrees()) { t.layers.enable(CAST_LAYER); scene.add(t); }
+  // the small bank trees and firs cast; a bare birch casts through its denser twin on the shadow layer only
+  for (const t of buildTrees()) { if (!t.name.startsWith('bare')) t.layers.enable(CAST_LAYER); scene.add(t); }
 
   // props: D1 finished, R1 finished, the rest as placeholders. One merged mesh plus its ink hull.
   const pb = new PropBuilder();

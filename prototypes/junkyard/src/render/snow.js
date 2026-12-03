@@ -7,9 +7,44 @@
 // keeps the detail on shapes and saves triangles on flat snow beside rails and boxes. The mesh is cut into
 // chunks along pz for frustum culling.
 //
-// Attributes: position (world), normal (from the height function), groom (0..1, stripes on kickers/mounds).
+// Attributes: position (world), normal (from the height function), groom (0..1: corduroy over the whole
+// rideable park, strongest on kickers and mounds), ao (1 = open snow, lower in creases and where props sit).
 import * as THREE from 'three';
 import { snowAt, featureDistance, groomAt, baseAt } from '../park/terrain.js';
+import { FOOTPRINTS, distanceTo } from '../park/footprints.js';
+import { PARK } from '../park/layout.js';
+
+// Props that stand in the snow and darken it at their foot: boxes, stairs, pipes lying on the snow, and the
+// free-standing bonk targets. (Rails stand on posts and kickers are snow, which the crease term handles.)
+const CONTACT = FOOTPRINTS.filter((f) => ['container', 'bus', 'funbox', 'dock', 'stairs', 'quarter'].includes(f.kind)
+  || (f.kind === 'rail' && /^P\d/.test(f.id)) || (f.kind === 'bonk' && ['B3', 'B4', 'B6'].includes(f.id)));
+const AO_REACH = 1.3; // metres of darkening beside a prop
+const AO_CONTACT = 0.42; // strength at the wall
+const AO_CREASE = 1.6; // crease darkening per metre of local concavity
+
+/** Ambient occlusion of the snow at a point: soft contact shadow at the foot of props and in snow creases. */
+export function snowAo(px, pz, height) {
+  if (featureDistance(px, pz) > 6) return 1;
+  let ao = 1;
+  for (const f of CONTACT) {
+    const d = distanceTo(f, px, pz);
+    if (d < AO_REACH) ao = Math.min(ao, 1 - AO_CONTACT * Math.pow(1 - d / AO_REACH, 2));
+  }
+  // crease: how far the ring of neighbours sits above the point (zero on a plane, positive in a hollow)
+  const h0 = height(px, pz);
+  let ring = 0;
+  for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; ring += height(px + Math.cos(a) * 0.9, pz + Math.sin(a) * 0.9); }
+  const cav = ring / 8 - h0;
+  ao = Math.min(ao, 1 - Math.min(0.32, Math.max(0, cav) * AO_CREASE));
+  return ao;
+}
+
+/** Corduroy weight: everywhere on the rideable snow, fading out over the last 6 m before the edges. */
+function corduroyAt(px, pz) {
+  const ex = Math.min(1, Math.max(0, (PARK.PX_LIMIT - Math.abs(px)) / 6));
+  const ez = Math.min(1, Math.max(0, (pz - PARK.PZ_MIN + 2) / 4), Math.max(0, (PARK.PZ_MAX - pz) / 6));
+  return 0.7 * ex * ez;
+}
 
 // A cell near a feature is split when its midpoints sit this far off the 1 m surface.
 const SPLIT_ERROR = 0.012;
@@ -33,7 +68,7 @@ function growAxis(lo, hi, from, to, step, maxStep = 16, grow = 1.25) {
 }
 
 function makeBuilder(height) {
-  const pos = [], nrm = [], groom = [], idx = [];
+  const pos = [], nrm = [], groom = [], ao = [], idx = [];
   const map = new Map();
   const e = 0.3;
   return {
@@ -57,7 +92,9 @@ function makeBuilder(height) {
       const nxw = -hx / (2 * e), nzw = hz / (2 * e); // world normal (x = px, z = -pz)
       const l = Math.hypot(nxw, 1, nzw);
       nrm.push(nxw / l, 1 / l, nzw / l);
-      groom.push(px >= INNER.px0 && px <= INNER.px1 && pz >= INNER.pz0 && pz <= INNER.pz1 ? groomAt(px, pz) : 0);
+      const inner = px >= INNER.px0 && px <= INNER.px1 && pz >= INNER.pz0 && pz <= INNER.pz1;
+      groom.push(inner ? Math.max(groomAt(px, pz), corduroyAt(px, pz)) : 0);
+      ao.push(inner ? snowAo(px, pz, height) : 1);
       return id;
     },
     // corners in park order (xa,za), (xb,za), (xb,zb), (xa,zb): wound so the front face points up
@@ -67,6 +104,7 @@ function makeBuilder(height) {
       g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
       g.setAttribute('groom', new THREE.Float32BufferAttribute(groom, 1));
+      g.setAttribute('ao', new THREE.Float32BufferAttribute(ao, 1));
       g.setIndex(pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
       g.computeBoundingSphere();
       g.computeBoundingBox();
@@ -164,15 +202,18 @@ export function createSnowMaterial({ sparkle = true } = {}) {
     defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: LIGHT.SPARKLE_FADE.toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: LIGHT.GROOM_CONTRAST.toFixed(3) },
     vertexShader: /* glsl */ `
       attribute float groom;
+      attribute float ao;
       varying vec3 vWorld;
       varying vec3 vNormal;
       varying float vGroom;
+      varying float vAo;
       #include <fog_pars_vertex>
       void main() {
         vec4 wp = modelMatrix * vec4(position, 1.0);
         vWorld = wp.xyz;
         vNormal = normalize(mat3(modelMatrix) * normal);
         vGroom = groom;
+        vAo = ao;
         vec4 mvPosition = viewMatrix * wp;
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -183,32 +224,44 @@ export function createSnowMaterial({ sparkle = true } = {}) {
       varying vec3 vWorld;
       varying vec3 vNormal;
       varying float vGroom;
+      varying float vAo;
       #include <fog_pars_fragment>
       ${GLSL_COMMON}
       ${GLSL_SHADOW}
       void main() {
         vec3 n = normalize(vNormal);
-        float ndl = dot(n, uSunDir);
-        // facing the sun -> white, turned away -> pale blue
-        float tone = smoothstep(-0.05, 0.62, ndl);
+        // corduroy: ridges down the fall line (they vary across x), lit as a tilt of the normal so the sun side of
+        // each ridge is white and the far side pale blue; faded out before they alias
+        float cord = 0.0;
+        if (vGroom > 0.001) {
+          float fw = fwidth(vWorld.x);
+          float aa = 1.0 - smoothstep(GROOM_SPACING * 0.18, GROOM_SPACING * 0.55, fw);
+          float ph = fract(vWorld.x / GROOM_SPACING);
+          // rounded ridge with a narrow groove
+          float slope = ph < 0.8 ? cos(3.14159 * ph / 0.8) * 0.9 : -sin(3.14159 * (ph - 0.8) / 0.2) * 0.9;
+          cord = slope * vGroom * aa;
+        }
+        vec3 nl = normalize(n + vec3(cord * GROOM_CONTRAST * 4.0, 0.0, 0.0));
+        float ndl = dot(nl, uSunDir);
+        // facing the sun -> white, turned away -> pale blue. Flat snow (ndl 0.37) sits near white; the ramp is
+        // steep just below that so rolls, kicker sides and mound flanks read as form
+        float tone = smoothstep(-0.02, 0.48, ndl);
         // very fine, cool micro-variation so the white has some tooth and glints can read on it
         float grain = jjNoise3(vWorld * vec3(5.0, 5.0, 5.0)) * 0.6 + jjNoise3(vWorld * 1.3) * 0.4;
         vec3 sunCol = uSnowSun * (0.965 + 0.035 * grain);
         vec3 col = mix(uSnowAway, sunCol, tone);
         // cast shadows (only where the face is lit at all), hard edge
+        float ndlFlat = dot(n, uSunDir);
         float sh = jjShadow(vWorld, n, uSunDir);
         // on faces nearly edge-on to the sun the map is stretched into stair steps: fade the cast shadow out
         // there (those faces already take the pale-blue facing-away tone)
-        float sun = mix(1.0, sh, smoothstep(0.05, 0.24, ndl));
+        float sun = mix(1.0, sh, smoothstep(0.05, 0.24, ndlFlat));
         vec3 shadowCol = uSnowShadow * (0.97 + 0.05 * grain);
+        // in shadow the corduroy still shows, faintly, as sky light on the ridges
+        shadowCol *= 1.0 + 0.05 * cord;
         col = mix(shadowCol, col, sun);
-        // grooming: stripes down the fall line (vary across x), faded before they alias
-        if (vGroom > 0.001) {
-          float fw = fwidth(vWorld.x);
-          float stripe = 0.5 + 0.5 * cos(6.2831853 * vWorld.x / GROOM_SPACING);
-          float aa = 1.0 - smoothstep(GROOM_SPACING * 0.25, GROOM_SPACING * 0.6, fw);
-          col *= 1.0 - GROOM_CONTRAST * vGroom * stripe * aa;
-        }
+        // contact shadow at the foot of props and in creases: toward the cast-shadow blue, never grey
+        col = mix(uSnowShadow * 0.96, col, clamp(vAo, 0.0, 1.0));
         #if SPARKLE
         {
           vec3 toP = vWorld - cameraPosition;

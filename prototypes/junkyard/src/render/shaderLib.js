@@ -69,21 +69,24 @@ float jjShadowRaw(vec3 world, vec3 n, vec3 sunDir) {
   vec4 sc = uShadowMatrix * vec4(p, 1.0);
   vec3 c = sc.xyz / sc.w;
   if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
-  // 3x3 box PCF, bilinearly weighted over a 4x4 tap grid, so the edge moves smoothly between texels
-  // (plain taps leave stair steps where a low sun stretches each texel across a slope)
+  // 3x3 box PCF, bilinearly weighted over a 4x4 tap grid: the edge moves smoothly between texels, so a low
+  // sun stretching each texel across a slope leaves no stair steps. Casters are built at least two texels thick
   vec2 g = c.xy / uShadowTexel - 0.5;
   vec2 f = fract(g);
   vec2 base = (floor(g) + 0.5) * uShadowTexel;
+  float z = c.z - 0.0004;
   float lit = 0.0;
   for (int y = -1; y <= 2; y++) {
     float wy = y == -1 ? 1.0 - f.y : (y == 2 ? f.y : 1.0);
     for (int x = -1; x <= 2; x++) {
       float wx = x == -1 ? 1.0 - f.x : (x == 2 ? f.x : 1.0);
-      float d = texture2D(uShadowMap, base + vec2(float(x), float(y)) * uShadowTexel).r;
-      lit += wx * wy * step(c.z - 0.0004, d);
+      lit += wx * wy * step(z, texture2D(uShadowMap, base + vec2(float(x), float(y)) * uShadowTexel).r);
     }
   }
-  return lit / 9.0;
+  lit /= 9.0;
+  // fade to lit over the last 2% of the map, so the far banks have no hard border
+  float edge = min(min(c.x, 1.0 - c.x), min(c.y, 1.0 - c.y));
+  return mix(1.0, lit, smoothstep(0.0, 0.02, edge));
 }
 float jjShadow(vec3 world, vec3 n, vec3 sunDir) {
   if (uShadowOn < 0.5) return 1.0;

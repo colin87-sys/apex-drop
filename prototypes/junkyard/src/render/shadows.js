@@ -1,12 +1,14 @@
 // The one-time park shadow: nothing in the park moves, so the sun's depth map is rendered once at load
-// (4096 on desktop, 2048 on phones) and every snow and junk material samples it (shaderLib.GLSL_SHADOW).
-// Objects cast when they are on layer CAST_LAYER.
+// and every snow and junk material samples it (shaderLib.GLSL_SHADOW). Objects cast when they are on layer
+// CAST_LAYER. The box covers the rideable park and the near banks only (the far banks take no cast shadow,
+// faded out at the border), and the map is rectangular to match the box as the sun sees it: its long side is
+// the tier's size (4096 desktop, 3072 phones, 1024 low), which gives about 7 and 9 cm texels.
 import * as THREE from 'three';
 import { SHARED } from './shaderLib.js';
 
 export const CAST_LAYER = 1;
 
-export function renderParkShadow(renderer, scene, { size = 2048, min = [-140, -45, -265], max = [140, 45, 60] } = {}) {
+export function renderParkShadow(renderer, scene, { size = 2048, min = [-96, -34, -228], max = [92, 46, 32] } = {}) {
   const sun = SHARED.uSunDir.value.clone();
   const centre = new THREE.Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2000);
@@ -26,8 +28,10 @@ export function renderParkShadow(renderer, scene, { size = 2048, min = [-140, -4
   cam.updateProjectionMatrix();
   cam.layers.set(CAST_LAYER);
 
-  const rt = new THREE.WebGLRenderTarget(size, size, { depthBuffer: true });
-  rt.depthTexture = new THREE.DepthTexture(size, size, THREE.UnsignedIntType);
+  const aspect = (cam.right - cam.left) / (cam.top - cam.bottom);
+  const w = aspect >= 1 ? size : Math.round(size * aspect), h = aspect >= 1 ? Math.round(size / aspect) : size;
+  const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: true });
+  rt.depthTexture = new THREE.DepthTexture(w, h, THREE.UnsignedIntType);
   rt.depthTexture.minFilter = THREE.NearestFilter;
   rt.depthTexture.magFilter = THREE.NearestFilter;
   const prevOverride = scene.overrideMaterial, prevBg = scene.background, prevFog = scene.fog;
@@ -42,7 +46,7 @@ export function renderParkShadow(renderer, scene, { size = 2048, min = [-140, -4
   const bias = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   SHARED.uShadowMatrix.value.copy(bias).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
   SHARED.uShadowMap.value = rt.depthTexture;
-  SHARED.uShadowTexel.value.set(1 / size, 1 / size);
+  SHARED.uShadowTexel.value.set(1 / w, 1 / h);
   SHARED.uShadowOn.value = 1;
-  return { rt, camera: cam, texelMetres: (cam.right - cam.left) / size };
+  return { rt, camera: cam, width: w, height: h, texelMetres: [(cam.right - cam.left) / w, (cam.top - cam.bottom) / h] };
 }

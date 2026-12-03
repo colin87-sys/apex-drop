@@ -96,6 +96,7 @@ test('every feature in the plan tables is in the layout', () => {
   for (const id of want) assert.ok(ids.has(id), `missing ${id}`);
   assert.equal(L.RESPAWNS.length, 9);
   assert.ok(L.TREES.length >= 65 && L.TREES.length <= 75, `trees ${L.TREES.length}`);
+  for (const t of L.TALL_TREES) assert.ok(t.px < -66, `tall tree inside the park at ${t.px},${t.pz}`);
   for (const t of L.TREES) assert.ok(Math.abs(t.px) > 66 || t.pz < -20 || t.pz > 213, `tree inside the park at ${t.px},${t.pz}`);
 });
 

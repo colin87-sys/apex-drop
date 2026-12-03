@@ -248,7 +248,7 @@ export const LIGHT = {
 // ---- Quality tiers and budgets ----
 export const QUALITY = {
   high: { shadowMap: 4096, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 2 },
-  medium: { shadowMap: 2048, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 1.5 },
+  medium: { shadowMap: 3072, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 1.5 },
   low: { shadowMap: 1024, sparkle: false, particles: 0.5, riderShadow: 'ellipse', maxPixelRatio: 1.5 },
   PIXEL_RATIO_STEP: 0.25,
   SLOW_FRAME_MS: 20,

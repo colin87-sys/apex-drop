@@ -47,6 +47,14 @@ export const SETS = {
     { name: 'left-bank', q: '?view=look&cam=bank', view: 'landscape', wait: '__shotReady' },
     { name: 'start-portrait', q: '?view=look&cam=start', view: 'portrait', wait: '__shotReady' },
   ],
+  step03b: [
+    { name: 'start-pad', q: '?view=look&cam=start', view: 'landscape', wait: '__shotReady' },
+    { name: 'd1', q: '?view=look&cam=d1', view: 'landscape', wait: '__shotReady' },
+    { name: 'left-bank', q: '?view=look&cam=bank', view: 'landscape', wait: '__shotReady' },
+    { name: 'toward-sun', q: '?view=look&cam=sun', view: 'landscape', wait: '__shotReady' },
+    { name: 'left-line', q: '?view=look&cam=leftLine', view: 'landscape', wait: '__shotReady' },
+    { name: 'terrace-b', q: '?view=look&cam=terraceB', view: 'landscape', wait: '__shotReady' },
+  ],
 };
 
 function arg(name, def = null) {
