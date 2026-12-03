@@ -509,3 +509,16 @@ crane was not needed. Props outside the near shadow band are already culled by t
 
 After (`perf.mjs --ride --until 560`): Windlip 149k (snow 86k), Three Sisters 205k (snow 107k), Crossroads 183k
 (86k), Blocktown 195k (99k). The full-ride numbers are in the final report of this pass.
+
+## Fidelity pass (after the fun pass)
+
+| What | Was | Now | Where |
+| --- | --- | --- | --- |
+| Mountain kicker sides | fall away over 1.5 m (soft, rounded) | over 0.6 m (`SHAPES.KICKER_SIDE_FALL`): crisp, nearly vertical sides as in the video | `kickerAt` in `park/terrain.js`; the Scrap Garden's kickers keep 1.5 m. Physics and tiles change: `lines`, `tiles`, `mountain`, `park` tests rerun and pass unchanged |
+| The Spiral (YDR5) | a curved rail on snow | a curved concrete stair under it: treads stepping down the curve (light and dark, a white nosing), cheek walls both sides, a blue handrail on posts on the inside edge (`FIDELITY.SPIRAL_*`) | `spiralStairs` in `render/props/mainline.js`; the snow under the stair is still what is ridden |
+| The Sump | a snow bowl | a splash pad: a concrete rim, a blue tiled floor with a yellow ring, chrome spray nozzles | `splashPad` |
+| The Courts | court floors, fences, hoops | plus a tennis net (two halves with a gap where the line crosses), a pool beyond the courts (white coping, icy water, lane ropes, ladders) and a slide tower with two twisting slides (`FIDELITY.POOL_*`, `SLIDE_H`) | `courtNet`, `poolAndSlides`; scenery, nothing to hit |
+| Concrete | one flat colour, seams, slanted colour blocks | cast panels between the seams, each a little lighter or darker, darker toward the foot; tie holes on tall walls; faces 7 m and longer carry a real graffiti piece from the graffiti atlas (a decal per zone, hidden past 320 m), shorter ones two paint blocks | `concrete` (`FIDELITY.PANEL*`, `PIECE_*`) |
+
+Stills: `tools/shots.mjs --set v2fidelity`, copies in the project folder `v2-fun/fidelity/`. Not done from the
+list: the Trough's pink lip lines, scaffold ramp structures, crowds, chalet detail, the far view (step 5).

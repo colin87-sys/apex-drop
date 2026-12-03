@@ -41,6 +41,17 @@ export const SETS = {
   ],
   // park v2, step 4: the main line in grey boxes, stills along the autopilot's ride (times from the summit)
   // park v2, step 6: the three lines from the summit, the side lines' features and the lane switches
+  // fidelity pass (after the fun pass): crisp kickers, The Spiral and the splash pad, the Courts' net, pool and
+  // slides, the concrete panels and graffiti pieces
+  v2fidelity: [
+    { name: 'a-sister-one-kicker', q: '?t=14.6&freeze=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'b-spiral', q: '?line=yard&t=52.6&freeze=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'c-splash-pad', q: '?line=yard&t=55.0&freeze=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'd-courts-net', q: '?line=courts&t=42.5&freeze=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'e-courts-pool', q: '?line=courts&t=47.0&freeze=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'f-shell-concrete', q: '?line=yard&t=46.6&freeze=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'g-blocktown-concrete', q: '?t=39.3&freeze=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+  ],
   v2step06: [
     { name: 'a-split-sign', q: '?t=1.2&freeze=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
     { name: 'b-spill-left', q: '?line=yard&t=5.5&freeze=1', view: 'landscape', wait: '__shotReady', settle: 1500 },

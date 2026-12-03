@@ -15,6 +15,7 @@ import {
   kickerSpan, LANES, LANE_WEIGHTS, SHOULDER, REAR, LIMIT_KEYS, GROUND, TERRAFORM, PAD_RIM, SURFACES, GARDEN,
   KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS,
 } from './layout.js';
+import { SHAPES as SHAPE_CFG } from '../config.js';
 import { FOOTPRINTS, distanceTo, footprintBounds, quarterExtent, rotFrame, toLocal, toWorldFrame } from './footprints.js';
 
 const DEG = Math.PI / 180;
@@ -317,13 +318,14 @@ function makeKicker(k) {
   const kk = (Math.tan(k.lip * DEG) + fall) * k.L / k.H;
   const knuckle = k.knuckle ?? 1.0;
   const end = k.deck ? lip + k.deck + 6 : lip + k.H;
-  return { f: k, kind: S_KICKER, fr, z0, lip, end, kk, knuckle, half: k.W / 2, cx: k.c[0] };
+  const sideW = k.zone === 'garden' ? GROUND.SHAPE_SIDE_FALL : SHAPE_CFG.KICKER_SIDE_FALL; // fidelity: crisp sides
+  return { f: k, kind: S_KICKER, fr, z0, lip, end, kk, knuckle, half: k.W / 2, cx: k.c[0], sideW };
 }
 function kickerAt(o, px, pz) {
   let u = px, v = pz;
   if (o.fr) { toLocal(o.fr, px, pz, _loc); u = _loc[0]; v = _loc[1]; }
   if (v < o.z0 || v > o.end) return 0;
-  const side = sideFall(u, o.cx, o.half);
+  const side = sideFall(u, o.cx, o.half, o.sideW);
   if (side <= 0) return 0;
   const k = o.f;
   if (v <= o.lip) return k.H * kickerCurve((v - o.z0) / k.L, o.kk) * side;

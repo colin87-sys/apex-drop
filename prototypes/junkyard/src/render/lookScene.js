@@ -6,6 +6,7 @@
 // scene.userData.arrive(px, pz, heading) builds the snow within 100 m of a point at once and re-renders the near
 // shadow there: the game calls it behind a white wipe (spawn, respawn, the lift).
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PALETTE, LIGHT, QUALITY } from '../config.js';
 import { SHARED } from './shaderLib.js';
 import { createSnowMaterial } from './snow.js';
@@ -76,6 +77,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   const inkMat = createOutlineMaterial();
   // park v2 step 4: the main line above and below the Garden, one merged mesh per zone (grey boxes)
   const { builders: mainline } = buildMainlineProps();
+  const decalSets = [];
   for (const [key, pb] of [...Object.entries(builders), ['tows', tows], ...Object.entries(mainline).map(([k, b]) => [`main:${k}`, b])]) {
     const { geo, ink } = pb.build();
     const props = new THREE.Mesh(geo, junkMat);
@@ -90,6 +92,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
       hull.name = `props:${key}:ink`;
       scene.add(hull);
     }
+    if (pb.decals) decalSets.push([key, pb.decals]); // fidelity pass: graffiti pieces on the mountain's concrete
   }
 
   // JAM on the uphill face of D1 follows its ribs: a copy of the wall's ribbed surface 4 mm proud of it,
@@ -104,6 +107,13 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   const decalMesh = new THREE.Mesh(decalGeo, createJunkMaterial({ map: atlas, name: 'Graffiti', side: THREE.DoubleSide }));
   decalMesh.name = 'graffiti';
   decalMesh.userData.far = true;
+  for (const [key, parts] of decalSets) {
+    const g = new THREE.Mesh(mergeGeometries(parts), decalMesh.material);
+    g.name = `graffiti:${key}`;
+    g.renderOrder = 2;
+    g.userData.far = true;
+    scene.add(g);
+  }
   decalMesh.renderOrder = 2;
   scene.add(decalMesh);
 

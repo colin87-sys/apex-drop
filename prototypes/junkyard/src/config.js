@@ -144,6 +144,26 @@ export const MEDALS = [['GOLD', 400000], ['SILVER', 200000], ['BRONZE', 80000]];
 // side, PANEL_SCALE times a Garden tag's size. Each tag scores POINTS; all five of a lane in one run score SET.
 export const TAGS = { BOX_X: 4, BOX_Z: 5, BOX_Y: 5, PANEL_OFF: 4.5, PANEL_SCALE: 1.5, POINTS: 400, SET: 5000, GLOW_HZ: 1.6 };
 
+// ---- Snow shapes (fidelity pass) ----
+// Mountain kickers have crisp, nearly vertical sides as in the video: they fall away over KICKER_SIDE_FALL m
+// (the Scrap Garden's keep the layout's GROUND.SHAPE_SIDE_FALL, 1.5 m, which its tests were tuned on)
+export const SHAPES = { KICKER_SIDE_FALL: 0.6 };
+
+// ---- Prop fidelity (render/props/mainline.js) ----
+export const FIDELITY = {
+  PANEL: 3, // m: cast concrete panels between the form-work seams
+  PANEL_TONE: 0.07, // each panel's tone varies by up to this (plus or minus)
+  FOOT_DARK: 0.18, // darker toward the foot of a wall, over its lowest 1.2 m
+  PIECE_MIN_LEN: 7, // m: a concrete face this long carries a graffiti piece (a decal), shorter ones paint blocks
+  PIECE_H: 2.4, // m: a piece's height
+  SPIRAL_W: 3.4, // m: The Spiral's stair width (the rail on its outside edge)
+  SPIRAL_TREAD: 0.9, // m along the rail per step
+  SPLASH_FLOOR: 0.75, // the splash pad's tiled floor, as a share of the Sump's radius
+  POOL_AT: [150, 640], // the Courts' pool centre (scenery beyond the courts)
+  POOL_SIZE: [14, 10],
+  SLIDE_H: 6, // m: the slide tower's deck
+};
+
 // ---- AIR ----
 export const AIR = {
   GRAVITY: 15,

@@ -18,7 +18,10 @@ import { SOLIDS } from '../../park/solids.js';
 import { RAIL_PATHS } from '../../park/rails.js';
 import { groundAt, snowAt } from '../../park/terrain.js';
 import { quarterExtent } from '../../park/footprints.js';
-import { PALETTE } from '../../config.js';
+import { PALETTE, FIDELITY } from '../../config.js';
+import { RAIL_Q_BY_ID, railAt } from '../../sim/railQuery.js';
+import { decalQuad } from './decals.js';
+import { atlasRect, ATLAS_WORDS } from '../graffiti.js';
 
 const P = PALETTE;
 const W = (x, y, z) => new THREE.Vector3(x, y, -z); // park axes -> world
@@ -187,33 +190,67 @@ function chalet(pb, cx, cz, sx, sz, { wall = C.wood, storeys = 2, y0 = null, roo
   return top;
 }
 
-/** Concrete with seams, a coping and a mural band: the Blocktown slabs, the Shell's walls, the graffiti wall. */
+/** Concrete with seams, a coping and graffiti: the Blocktown slabs, the Shell's walls, the graffiti wall.
+ *  Fidelity pass: the cast panels between the seams vary in tone (and darken toward the foot, where the snow
+ *  wets them), with tie holes in rows; the graffiti is real pieces from the graffiti atlas (decals, see
+ *  `graffitiOn`) where the face is long enough, a few slanted paint blocks where it is not. */
 function concrete(pb, s, { hex = C.concreteDark, mural = true, seed = 3, coping = true } = {}) {
   const { px0, px1, pz0, pz1 } = s;
   const y0 = s.bottom, y1 = s.top;
-  pb.box(px0, y0, -pz0, px1, y1, -pz1, mi(hex, { rust: 0.08, chip: 0.25 }));
-  if (coping) pb.box(px0 - 0.06, y1 - 0.18, -(pz0 - 0.06), px1 + 0.06, y1 + 0.04, -(pz1 + 0.06), m(C.concrete, { ink: false }));
   const alongZ = pz1 - pz0 > px1 - px0;
   const len = alongZ ? pz1 - pz0 : px1 - px0;
-  // form-work seams every 3 m
-  for (let t = 6; t < len - 0.5; t += 6) {
+  const base = lin(hex), r0 = rng(seed * 7 + 1);
+  const tones = Array.from({ length: Math.ceil(len / FIDELITY.PANEL) + 2 }, () => 1 + (r0() - 0.5) * 2 * FIDELITY.PANEL_TONE);
+  const tc = new THREE.Color();
+  const panel = (p, n) => {
+    const t = alongZ ? -p.z - pz0 : p.x - px0;
+    const k = tones[Math.max(0, Math.floor(t / FIDELITY.PANEL))] * (1 - FIDELITY.FOOT_DARK * Math.max(0, 1 - (p.y - y0) / 1.2));
+    return tc.copy(base).multiplyScalar(Math.abs(n.y) > 0.5 ? 1.08 : k);
+  };
+  // the long faces in panels (so the tone steps at the seams), the ends and top whole
+  const steps = Math.max(1, Math.round(len / FIDELITY.PANEL));
+  for (let i = 0; i < steps; i++) {
+    const a = (len * i) / steps, b = (len * (i + 1)) / steps;
+    if (alongZ) pb.box(px0, y0, -(pz0 + a), px1, y1, -(pz0 + b), { colour: panel, rust: 0.08, chip: 0.25, cap: 1, ink: i === 0 || i === steps - 1 });
+    else pb.box(px0 + a, y0, -pz0, px0 + b, y1, -pz1, { colour: panel, rust: 0.08, chip: 0.25, cap: 1, ink: i === 0 || i === steps - 1 });
+  }
+  if (coping) pb.box(px0 - 0.06, y1 - 0.18, -(pz0 - 0.06), px1 + 0.06, y1 + 0.04, -(pz1 + 0.06), m(C.concrete, { ink: false }));
+  // form-work seams and tie holes
+  for (let t = FIDELITY.PANEL; t < len - 0.5; t += FIDELITY.PANEL) {
     if (alongZ) for (const x of [px0 - 0.02, px1 + 0.02]) pb.box(x - 0.03, y0, -(pz0 + t - 0.04), x + 0.03, y1 - 0.2, -(pz0 + t + 0.04), m(C.concreteDeep, { ink: false }));
     else for (const z of [pz0 - 0.02, pz1 + 0.02]) pb.box(px0 + t - 0.04, y0, -(z - 0.03), px0 + t + 0.04, y1 - 0.2, -(z + 0.03), m(C.concreteDeep, { ink: false }));
   }
+  if (y1 - y0 > 2.2 && len < 60) {
+    for (let t = FIDELITY.PANEL / 2; t < len; t += FIDELITY.PANEL) for (const y of [y0 + (y1 - y0) * 0.35, y0 + (y1 - y0) * 0.75]) {
+      if (alongZ) for (const x of [px0 - 0.015, px1 + 0.015]) pb.box(x - 0.02, y - 0.05, -(pz0 + t - 0.05), x + 0.02, y + 0.05, -(pz0 + t + 0.05), m(C.concreteDeep, { ink: false, cap: 0 }));
+      else for (const z of [pz0 - 0.015, pz1 + 0.015]) pb.box(px0 + t - 0.05, y - 0.05, -(z - 0.02), px0 + t + 0.05, y + 0.05, -(z + 0.02), m(C.concreteDeep, { ink: false, cap: 0 }));
+    }
+  }
   if (!mural) return;
-  // graffiti: overlapping slanted colour blocks low on both long faces (where a rider passes)
   const r = rng(seed);
   for (const side of [0, 1]) {
+    // a real piece where the face is long enough (a decal), else two slanted paint blocks
+    if (len >= FIDELITY.PIECE_MIN_LEN && y1 - y0 >= 1.6) {
+      const h = Math.min(FIDELITY.PIECE_H, y1 - y0 - 0.6), w = Math.min(len - 1, h * 2.2);
+      const t = 0.5 + w / 2 + r() * Math.max(0, len - w - 1);
+      const foot = Math.max(snowAt(alongZ ? px0 : px0 + t, alongZ ? pz0 + t : pz0), y0);
+      const yc = Math.min(y1 - 0.3 - h / 2, foot + 0.4 + h / 2);
+      const word = ATLAS_WORDS[Math.floor(r() * ATLAS_WORDS.length)];
+      const centre = alongZ ? W(side ? px1 + 0.03 : px0 - 0.03, yc, pz0 + t) : W(px0 + t, yc, side ? pz1 + 0.03 : pz0 - 0.03);
+      const normal = alongZ ? new THREE.Vector3(side ? 1 : -1, 0, 0) : new THREE.Vector3(0, 0, side ? -1 : 1);
+      (pb.decals ||= []).push(decalQuad(centre, normal, w, h, atlasRect(word)));
+      continue;
+    }
     let t = 0.8 + r() * 2;
-    for (let k = 0; k < 3 && t < len - 2; k++) {
-      const w = 1.6 + r() * 3.2, hgt = 1.0 + r() * Math.min(2.2, y1 - y0 - 1.5), base = Math.max(snowAt(alongZ ? px0 : px0 + t, alongZ ? pz0 + t : pz0), y0) + 0.3 + r() * 0.6;
+    for (let k = 0; k < 2 && t < len - 2; k++) {
+      const w = 1.6 + r() * 3.2, hgt = 1.0 + r() * Math.min(2.2, y1 - y0 - 1.5), base2 = Math.max(snowAt(alongZ ? px0 : px0 + t, alongZ ? pz0 + t : pz0), y0) + 0.3 + r() * 0.6;
       const hexm = MURAL[Math.floor(r() * MURAL.length)];
       if (alongZ) {
         const x = side ? px1 + 0.03 : px0 - 0.03;
-        pb.box(x - 0.02, base, -(pz0 + t), x + 0.02, base + hgt, -(pz0 + t + w), { colour: lin(hexm), cap: 0, ink: false });
+        pb.box(x - 0.02, base2, -(pz0 + t), x + 0.02, base2 + hgt, -(pz0 + t + w), { colour: lin(hexm), cap: 0, ink: false });
       } else {
         const z = side ? pz1 + 0.03 : pz0 - 0.03;
-        pb.box(px0 + t, base, -(z - 0.02), px0 + t + w, base + hgt, -(z + 0.02), { colour: lin(hexm), cap: 0, ink: false });
+        pb.box(px0 + t, base2, -(z - 0.02), px0 + t + w, base2 + hgt, -(z + 0.02), { colour: lin(hexm), cap: 0, ink: false });
       }
       t += w * (0.55 + r() * 0.6);
     }
@@ -475,6 +512,99 @@ function courtFloor(pb, t) {
   }
 }
 
+/** Fidelity pass: The Spiral (YDR5) as the video's curved concrete stair: treads stepping down the curve under the
+ *  rail (the snow under them is ridden), a cheek wall on each side, and a blue handrail on the inside edge too. */
+function spiralStairs(pb, railId = 'YDR5') {
+  const q = RAIL_Q_BY_ID[railId];
+  if (!q) return;
+  const a = {}, b = {}, F = FIDELITY;
+  const n = Math.max(2, Math.round(q.length / F.SPIRAL_TREAD));
+  const inner = [];
+  for (let i = 0; i < n; i++) {
+    railAt(q, (q.length * i) / n, a); railAt(q, (q.length * (i + 1)) / n, b);
+    const th = Math.hypot(a.tx, a.tz) || 1, lx = -a.tz / th, lz = a.tx / th; // left of travel (the inside of the curve)
+    const cx = (x, z, o) => [x + lx * o, z + lz * o];
+    const [ax, az] = cx(a.x, a.z, F.SPIRAL_W / 2), [bx, bz] = cx(b.x, b.z, F.SPIRAL_W / 2);
+    const top = snowAt(ax, az) + 0.03;
+    beam(pb, W(ax, top - 0.35, az), W(bx, top - 0.35, bz), F.SPIRAL_W + 0.3, 0.7, { colour: lin(i % 2 ? '#9fa2a8' : '#b4b7bc'), rust: 0.05, chip: 0.3, cap: 1, ink: i === 0 });
+    // nosing stripe
+    beam(pb, W(ax, top + 0.005, az), W(ax + (bx - ax) * 0.12, top + 0.005, az + (bz - az) * 0.12), F.SPIRAL_W + 0.3, 0.02, { colour: lin('#e3e4e6'), cap: 0, ink: false });
+    for (const o of [-0.25, F.SPIRAL_W + 0.25]) {
+      const [wx, wz] = cx(a.x, a.z, o), [vx, vz] = cx(b.x, b.z, o);
+      beam(pb, W(wx, top - 0.5, wz), W(vx, top - 0.5, vz), 0.35, 1.5, { colour: lin(C.concreteDark), rust: 0.06, chip: 0.2, cap: 1, ink: true });
+    }
+    const [ix, iz] = cx(a.x, a.z, F.SPIRAL_W);
+    inner.push(W(ix, snowAt(ix, iz) + 0.95, iz));
+  }
+  // the inside handrail: blue tube on posts
+  for (let i = 0; i + 1 < inner.length; i++) pb.rod(inner[i], inner[i + 1], 0.045, m('#2F6DB5', { rust: 0.1, chip: 0.3, ink: false }), 6);
+  for (let i = 0; i < inner.length; i += 2) pb.rod(inner[i], inner[i].clone().setY(inner[i].y - 1.2), 0.035, m('#2F6DB5', { ink: false }), 5);
+}
+
+/** Fidelity pass: the Sump as a splash pad: a concrete rim round the bowl, a tiled blue floor with a painted ring
+ *  and spray nozzles. */
+function splashPad(pb, bowl) {
+  const [cx, cz] = bowl.c, R = bowl.r, F = FIDELITY;
+  const N = 28;
+  for (let i = 0; i < N; i++) {
+    const a0 = (i / N) * Math.PI * 2, a1 = ((i + 1) / N) * Math.PI * 2;
+    const p0 = [cx + Math.cos(a0) * (R + 0.35), cz + Math.sin(a0) * (R + 0.35)], p1 = [cx + Math.cos(a1) * (R + 0.35), cz + Math.sin(a1) * (R + 0.35)];
+    const y = Math.max(snowAt(...p0), snowAt(...p1));
+    beam(pb, W(p0[0], y - 0.15, p0[1]), W(p1[0], y - 0.15, p1[1]), 0.6, 0.5, { colour: lin(i % 2 ? '#a7aab0' : '#9a9da3'), rust: 0.05, chip: 0.25, cap: 1, ink: true });
+  }
+  const yb = snowAt(cx, cz) + 0.04;
+  const floorR = R * F.SPLASH_FLOOR;
+  const disc = new THREE.CircleGeometry(floorR, 24).rotateX(-Math.PI / 2).translate(cx, yb, -cz);
+  pb.add(disc, { colour: (p) => lin(((Math.floor(p.x * 2) + Math.floor(p.z * 2)) & 1) ? '#3FA9D6' : '#57BEE6'), cap: 0, ink: false });
+  const ring = new THREE.RingGeometry(floorR * 0.55, floorR * 0.62, 24).rotateX(-Math.PI / 2).translate(cx, yb + 0.01, -cz);
+  pb.add(ring, { colour: lin('#F5C518'), cap: 0, ink: false });
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.3, x = cx + Math.cos(a) * floorR * 0.8, z = cz + Math.sin(a) * floorR * 0.8;
+    pb.rod(W(x, snowAt(x, z) - 0.1, z), W(x, snowAt(x, z) + 0.45, z), 0.09, m(C.chrome, { rust: 0, chip: 0, ink: false }), 6);
+  }
+}
+
+/** Fidelity pass: the Courts' sport dressing: a net across the tennis court, and beyond the courts a pool (iced
+ *  blue water, white coping, ladders) with a slide tower and two twisting slides into it. Scenery only. */
+function courtNet(pb, t) {
+  const { px0, px1, pz0, pz1 } = t;
+  const z = (pz0 + pz1) / 2;
+  // two halves, with a gap where the Courts line crosses (px 111 to 119): scenery, nothing to hit
+  for (const [xa, xb] of [[px0 + 1.5, 111], [119, px1 - 1.5]]) {
+    for (const x of [xa, xb]) pb.rod(W(x, snowAt(x, z) - 0.1, z), W(x, snowAt(x, z) + 1.1, z), 0.05, m(C.steel, { ink: false }), 6);
+    const ya = snowAt(xa, z), yb = snowAt(xb, z);
+    beam(pb, W(xa, ya + 0.62, z), W(xb, yb + 0.62, z), 0.03, 0.9, { colour: lin('#22252b'), cap: 0, ink: false });
+    beam(pb, W(xa, ya + 1.06, z), W(xb, yb + 1.06, z), 0.06, 0.08, { colour: lin(C.white), cap: 0, ink: false });
+  }
+}
+function poolAndSlides(pb) {
+  const F = FIDELITY, [cx, cz] = F.POOL_AT, hx = F.POOL_SIZE[0] / 2, hz = F.POOL_SIZE[1] / 2;
+  const y = Math.min(snowAt(cx - hx, cz - hz), snowAt(cx + hx, cz + hz), snowAt(cx - hx, cz + hz), snowAt(cx + hx, cz - hz));
+  // basin walls (white coping), the water a flat icy blue a little below the coping, lane ropes
+  pb.box(cx - hx - 0.5, y - 1.2, -(cz - hz - 0.5), cx + hx + 0.5, y + 0.25, -(cz - hz), m(C.white, { rust: 0, chip: 0.1 }));
+  pb.box(cx - hx - 0.5, y - 1.2, -(cz + hz), cx + hx + 0.5, y + 0.25, -(cz + hz + 0.5), m(C.white, { rust: 0, chip: 0.1 }));
+  pb.box(cx - hx - 0.5, y - 1.2, -(cz - hz), cx - hx, y + 0.25, -(cz + hz), m(C.white, { rust: 0, chip: 0.1 }));
+  pb.box(cx + hx, y - 1.2, -(cz - hz), cx + hx + 0.5, y + 0.25, -(cz + hz), m(C.white, { rust: 0, chip: 0.1 }));
+  pb.box(cx - hx, y - 1.2, -(cz - hz), cx + hx, y + 0.05, -(cz + hz), { colour: (p) => lin(Math.abs(((p.x - cx) * 0.7) % 2) < 1 ? '#5EC8E8' : '#4BB8DC'), rust: 0, chip: 0, cap: 0, ink: false });
+  for (let x = cx - hx + 2.5; x < cx + hx - 1; x += 2.5) beam(pb, W(x, y + 0.08, cz - hz), W(x, y + 0.08, cz + hz), 0.08, 0.06, { colour: lin(x % 5 < 2.5 ? P.orange : C.white), cap: 0, ink: false });
+  for (const x of [cx - hx + 1, cx + hx - 1]) { pb.rod(W(x - 0.25, y, cz - hz - 0.1), W(x - 0.25, y + 1, cz - hz - 0.1), 0.03, m(C.chrome, { ink: false }), 5); pb.rod(W(x + 0.25, y, cz - hz - 0.1), W(x + 0.25, y + 1, cz - hz - 0.1), 0.03, m(C.chrome, { ink: false }), 5); }
+  // the slide tower: a scaffold on the far side, a deck, two slides twisting down into the pool
+  const [tx, tz] = [cx + hx + 4, cz + hz + 2], H = F.SLIDE_H, ty = snowAt(tx, tz);
+  for (const [ox, oz] of [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]]) pb.rod(W(tx + ox, ty - 0.3, tz + oz), W(tx + ox, ty + H, tz + oz), 0.12, m(C.steelMid), 6);
+  pb.box(tx - 2, ty + H, -(tz - 2), tx + 2, ty + H + 0.3, -(tz + 2), m(C.steel));
+  for (const [k, hex] of [[0, P.orange], [1, '#F5C518']]) {
+    const pts = [];
+    for (let i = 0; i <= 18; i++) {
+      const t = i / 18, ang = (k ? -1 : 1) * t * Math.PI * 1.6 + k * 1.2;
+      const rr = 3.5 + t * 2;
+      const x = tx - (hx * 0.9) * t + Math.cos(ang) * rr * (1 - t * 0.6), z = tz - hz * t * 0.8 + Math.sin(ang) * rr * (1 - t * 0.6) - k * 2;
+      pts.push(W(x, ty + H - (H - 0.2) * t + 0.2, z));
+    }
+    for (let i = 0; i + 1 < pts.length; i++) pb.rod(pts[i], pts[i + 1], 0.55, m(hex, { rust: 0, chip: 0.15, ink: i % 3 === 0 }), 7);
+    for (let i = 2; i < pts.length - 2; i += 4) pb.rod(pts[i], pts[i].clone().setY(snowAt(pts[i].x, -pts[i].z) - 0.3), 0.07, m(C.steelMid, { ink: false }), 5);
+  }
+}
+
 /** A bonk target. */
 function bonkProp(pb, b) {
   const [x, z] = b.at, y = snowAt(x, z);
@@ -658,6 +788,11 @@ export function buildMainlineProps() {
   catchFence(pick(1200), [[-17, 1160], [-17, 1480]]);
     for (const s of [-1, 1]) catchFence(pick(2100), [[s * 17, 2085], [s * 19, 2180], [s * 22, 2240]]);
   for (const t of TERRAFORM) if (t.id === 'COURT-1' || t.id === 'COURT-2') courtFloor(pick(t.pz0, t.px0), t);
+  // fidelity pass: the tennis net, the pool and slides, the Spiral's stairs, the Sump's splash pad
+  for (const t of TERRAFORM) if (t.id === 'COURT-1') courtNet(pick(t.pz0, t.px0), t);
+  poolAndSlides(pick(FIDELITY.POOL_AT[1], FIDELITY.POOL_AT[0]));
+  spiralStairs(pick(730, -115));
+  for (const g of TERRAFORM) if (g.id === 'SUMP') splashPad(pick(g.c[1], g.c[0]), g);
   for (const path of RAIL_PATHS) if (path.rail.zone && path.rail.zone !== 'garden') railProp(pick(path.pts[2], path.pts[0]), path);
   for (const s of STAIR_PROPS) stairProp(pick(s.pz0, s.px0), s);
   for (const b of BONKS) if (b.zone && b.zone !== 'garden') bonkProp(pick(b.at[1], b.at[0]), b);
@@ -669,6 +804,6 @@ export function buildMainlineProps() {
   for (const l of PAINT_LINES) paintLine(pick(l.pz, (l.px0 + l.px1) / 2), l);
   finishArch(pick(FINISH.pz), FINISH);
   for (const g of LIFT_GATES) liftGate(pick(g.at[1], g.at[0]), g);
-  for (const k of Object.keys(builders)) if (!builders[k].parts.length) delete builders[k];
+  for (const k of Object.keys(builders)) if (!builders[k].parts.length && !builders[k].decals) delete builders[k];
   return { builders };
 }
