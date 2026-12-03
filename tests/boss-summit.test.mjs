@@ -7,7 +7,6 @@ import * as THREE from 'three';
 import { rideBoss } from './lib/boss-ride.mjs';
 import { MountainTerrain } from '../src/sim/terrain.js';
 import { BossScenery } from '../src/render/bossScenery.js';
-import { DROP_CROWD } from '../src/render/boss/landmarks/festival-stage.js';
 
 const VEHICLES = ['board', 'ski', 'bike'];
 
@@ -31,24 +30,25 @@ test('boss-summit: no two tier zones of any jump overlap', () => {
   }
 });
 
-test('boss-summit: THE DROP and ERUPTION keep LEGEND air on skis inside 3.8 to 5.5 s', () => {
+test('boss-summit: BASS DROP and ERUPTION keep LEGEND air on skis inside 3.8 to 5.5 s', () => {
   for (const n of [8, 12]) {
     const r = rideBoss('ski', n, 1.12, true);
     assert.ok(r.Tf >= 3.8 && r.Tf <= 5.5, `#${n}: ${r.Tf.toFixed(2)} s`);
   }
 });
 
-test('boss-summit: THE DROP B-stage catches LEGEND, not PRO or ROOKIE, on every vehicle', () => {
+test('boss-summit: BASS DROP, LEGEND lands on the vinyl, PRO rides the levels, ROOKIE flies over', () => {
   for (const v of VEHICLES) {
     const L = rideBoss(v, 8, 1.12, true);
     assert.equal(L.last.perched, true, `${v} LEGEND perches`);
     assert.equal(L.last.tier, 'LEGEND', `${v} LEGEND pays LEGEND`);
-    assert.ok(L.events.some((e) => e.type === 'bossPerch' && e.label === 'CENTRE STAGE!'), `${v} perch label`);
-    for (const [ratio, tier] of [[1.04, 'PRO'], [0.97, 'ROOKIE']]) {
-      const r = rideBoss(v, 8, ratio, false);
-      assert.equal(r.last.perched, false, `${v} ${tier} rides under the B-stage`);
-      assert.equal(r.last.tier, tier, `${v} ${tier}`);
-    }
+    assert.ok(L.events.some((e) => e.type === 'bossPerch' && e.label === 'ON THE DECKS!' && e.spin), `${v} vinyl label and its spin`);
+    const P = rideBoss(v, 8, 1.04, false);
+    assert.equal(P.last.tier, 'PRO', `${v} PRO`);
+    assert.ok(P.events.some((e) => e.type === 'bossPerch' && e.label === 'RIDE THE LEVELS!'), `${v} PRO rides the level meters`);
+    const R = rideBoss(v, 8, 0.97, false);
+    assert.equal(R.last.perched, false, `${v} ROOKIE has no landing on the meters`);
+    assert.equal(R.last.tier, 'ROOKIE', `${v} ROOKIE`);
   }
 });
 
@@ -94,6 +94,5 @@ test('boss-summit: THE DROP and ERUPTION scenery inside the budgets (high tier)'
     assert.ok(dyn <= 30, `#${n} dynamic meshes ${dyn}`);
     assert.ok(fx <= 20, `#${n} transparent effect meshes ${fx}`);
     assert.ok(st.triangles <= 60000, `#${n} triangles ${st.triangles}`);
-    if (n === 8) assert.ok(fans <= DROP_CROWD.high && fans > 1000, `crowd ${fans}`);
   }
 });

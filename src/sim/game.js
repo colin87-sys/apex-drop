@@ -31,7 +31,7 @@ import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, 
 import { solveLaunchVy } from './air.js';
 import { LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
-import { BOSS_BANDS, BOSS_BOOST_T, BOSS_OPTS, PERCH_TRICKS, BOSS_REWARDS, PAGODA, bossKick, bossPagoda, bossPerch, bossPerchDeck, bossPerchFloat, lowerTier, pagodaSolids, pickTier, solidHit, solidTop, solveBossLaunch, tierAtX, tierBelow } from './boss.js';
+import { BOSS_BANDS, BOSS_BOOST_T, BOSS_OPTS, PERCH_TRICKS, BOSS_REWARDS, PAGODA, bossKick, bossPagoda, bossPerchFloat, bossTierPerch, bossTierPerchDeck, bossDrift, bossDriftAt, shiftDeck, BONK, lowerTier, pagodaSolids, pickTier, solidHit, solidTop, solveBossLaunch, tierAtX, tierBelow } from './boss.js';
 import {
   AIR_V2,
   airGravity,
@@ -1614,7 +1614,9 @@ export class ApexGame {
     const v2 = this.handling === 2;
     const airLateral = v2 ? 13.5 * clamp(this.speed / 48, 1, 1.6) : 13.5;
     // air tricks v2: sideways control drops while the trick is turning, full again once it is spotted
-    const airTargetVu = steer * airLateral * (v2Rotating ? AIR_V2.airLateralWhileRotating : 1);
+    // (on TWISTER you steer for the floating pieces, so a spin keeps most of the sideways control)
+    const aiming = !!(this.bossAir && this.bossAir.boss && bossDrift(this.bossAir.boss.n, this.bossAir.tier));
+    const airTargetVu = steer * airLateral * (v2Rotating ? (aiming ? Math.max(0.8, AIR_V2.airLateralWhileRotating) : AIR_V2.airLateralWhileRotating) : 1);
     this.vu += (airTargetVu - this.vu) * Math.min(1, dt * 6.5);
     const airHW = chasm.inChasm ? this.terrain.halfWidthAt(this.s) : TRACK.halfWidth;
     this.u = clamp(this.u + this.vu * dt, -airHW + 1.2, airHW - 1.2);
@@ -1664,7 +1666,8 @@ export class ApexGame {
     // under them follows the planned profile. On a uniform slope the two cancel exactly.
     const deckNow = this.terrain.deckY(this.s, this.u);
     this.h += this.vy * dt + ds * this.refGrade - (deckNow - deckPrev);
-    if (this.bossAir && this.bossAir.tier === 'LEGEND' && !this.bossAir.glanced) this._bossPerch(this.bossAir, dt);
+    if (this.bossAir && this.bossAir.tier && !this.bossAir.glanced) this._bossBonk(this.bossAir, dt);
+    if (this.bossAir && this.bossAir.tier && !this.bossAir.glanced) this._bossPerch(this.bossAir, dt);
     if (this.bossAir && (this.bossAir.tier === 'PRO' || this.bossAir.glanced)) this._bossRoof(this.bossAir, dt);
     if (this.bossAir && this.bossAir.boss && this.bossAir.boss.n === PAGODA.n) this._bossGlance(this.bossAir, dt);
     this._deckRide(dt, pitch, v2);
@@ -1964,48 +1967,123 @@ export class ApexGame {
    * this tick's fall, is caught too. A flat deck is left level with a pop; a deck with `endH`
    * is left along its slope (plus the pop), so the hop to the landing is short.
    */
+  /**
+   * TWISTER: fly into the side of your tier's drifting piece (inside its body, under its top) and
+   * you BONK off it: pushed out to its side, a little speed gone, a few points. Once a flight.
+   */
+  _bossBonk(air, dt = TICK) {
+    const b = air.boss;
+    const dr = bossDrift(b.n, air.tier);
+    if (!dr || air.perched) return;
+    if (air.perchDeck === undefined) {
+      air.perch = bossTierPerch(b.n, air.tier);
+      air.perchDeck = air.perch ? bossTierPerchDeck(b, this.terrain, air.tier) : null;
+    }
+    if (!air.perchDeck) return;
+    const at = bossDriftAt(dr, this.time, this.seed);
+    const d = shiftDeck(air.perchDeck, at.dx);
+    const x = this.s - b.lipS;
+    if (x < d.x0 - 2 || x > d.x1 + 1) {
+      air.bonkIn = undefined;
+      return;
+    }
+    const top = d.y0 + ((d.y1 - d.y0) * Math.max(0, Math.min(1, (x - d.x0) / (d.x1 - d.x0))));
+    const y = this.terrain.deckY(this.s, this.u) + this.h;
+    const du = this.u - at.u;
+    const face = dr.half + 1.1;
+    const lane = TRACK.halfWidth - 1.2;
+    if (air.bonked) {
+      // after the bonk: eased out to its face (at most BONK.step m a tick, never across it); where
+      // that face is past the edge of the air lane, you drop out under it instead
+      if (Math.abs(du) < face && y > top - dr.body - 1) {
+        const want = at.u + air.bonkSg * face;
+        if (Math.abs(want) > lane) this.vy = Math.min(this.vy, -8);
+        else this.u += Math.max(-BONK.step, Math.min(BONK.step, want - this.u));
+      }
+      return;
+    }
+    const inLane = Math.abs(du) <= dr.half + 0.9;
+    const wasIn = air.bonkIn;
+    air.bonkIn = inLane;
+    if (!inLane || y < top - dr.body) return;
+    // into its side (from beside it, more than 1 m under its top), or well under its top when it
+    // drifts into you; anything higher is coming down onto it (_bossPerch)
+    const side = wasIn === false && y < top - 1;
+    const under = y < top - 2;
+    if (!side && !under) return;
+    air.bonked = true;
+    air.bonkSg = du >= 0 ? 1 : -1;
+    this.vu = air.bonkSg * BONK.push;
+    this.speed *= BONK.speedMul;
+    this._addComboPoints(BONK.points, BONK.label, 1);
+    this.emit('bossBonk', { n: b.n, piece: dr.piece, tier: air.tier, points: BONK.points, label: BONK.label });
+  }
+
   _bossPerch(air, dt = TICK) {
     const b = air.boss;
     const t = this.terrain;
     if (air.perchDeck === undefined) {
-      air.perchDeck = bossPerchDeck(b, t);
-      air.perch = bossPerch(b.n);
+      // the perch for the tier being flown (boss.js bossTierPerch): LEGEND's deck on most jumps,
+      // and on TWISTER, BASS DROP and WINGSPAN a perch of its own for each tier
+      air.perch = bossTierPerch(b.n, air.tier);
+      air.perchDeck = air.perch ? bossTierPerchDeck(b, t, air.tier) : null;
     }
-    const d = air.perchDeck;
+    let d = air.perchDeck;
     if (!d || air.perchDone) return;
     const p = air.perch;
     const x = this.s - b.lipS;
+    // TWISTER: until you are on it, the piece's deck drifts with it (bossDriftAt); after a bonk
+    // it is no longer yours to land on
+    const dr = !air.perched ? bossDrift(b.n, air.tier) : null;
+    let at = null;
+    if (dr) {
+      if (air.bonked) return;
+      at = bossDriftAt(dr, this.time, this.seed);
+      d = shiftDeck(d, at.dx);
+    }
     const topAt = (xx) => d.y0 + ((d.y1 - d.y0) * Math.max(0, Math.min(1, (xx - d.x0) / (d.x1 - d.x0))));
     if (!air.perched) {
       const dy = t.deckY(this.s, this.u) + this.h - topAt(x);
       const prevDy = air.prevDy;
       air.prevDy = dy;
       if (x < d.x0 || x > d.x1 || this.vy > 0 || this.stomping) return;
-      // a safety check: after the arc-first solve every LEGEND flight crosses the near edge at
-      // the deck height, so this only refuses a rider who is well above it or already below it
+      // a safety check: after the arc-first solve every flight of the tier crosses the near edge
+      // at the deck height, so this only refuses a rider who is well above it or already below it
       const fall = Math.abs(this.vy + this.refGrade * this.speed) * dt;
       const crossed = prevDy !== undefined && prevDy >= 0;
       if (dy > p.catch || (dy < -2 - fall && !crossed)) return;
+      // TWISTER: you land on it only where it is; it stops drifting under you (the render keeps
+      // it where you landed on it: perchOff)
+      if (dr) {
+        if (Math.abs(this.u - at.u) > dr.half + 0.8) return;
+        air.perchDeck = d;
+        air.perchOff = this.u - at.u;
+      }
       air.perched = true;
+      air.perchX = x;
       this.vy = 0;
       this._addComboPoints(p.points, p.label, 1);
-      this.emit('bossPerch', { n: b.n, name: b.name, points: p.points, label: p.label });
+      this.emit('bossPerch', { n: b.n, name: b.name, points: p.points, label: p.label, tier: air.tier, kind: p.kind || 'ride', spin: !!p.spin });
     }
     if (x < d.x1) {
       // riding the deck: held on its top
       this.h = topAt(x) - t.deckY(this.s, this.u);
       this.vy = 0;
+      // the deck ride is not part of the float: keep the crane up until the hop off it
+      air.T = Math.max(air.T || 0, this.airT + 1);
       return;
     }
     // off the far edge at full gravity (a float would carry you far past the landing)
     air.perchDone = true;
     if (p.float) {
-      // float on down to the LEGEND zone (bossPerchFloat)
-      const sol = bossPerchFloat(b, t, x, topAt(d.x1), this.speed, this.refGrade);
+      // float on down to the tier's own zone (bossPerchFloat)
+      const sol = bossPerchFloat(b, t, x, topAt(d.x1), this.speed, this.refGrade, air.tier, p.any ? p.pop : null);
       this.vy = sol.vy;
       this.speed = sol.v;
       air.g = sol.g;
-      this.emit('bossPerchOff', { n: b.n });
+      // the camera's crane and the show clocks run to the new touchdown, not the old one
+      air.T = this.airT + sol.T;
+      this.emit('bossPerchOff', { n: b.n, tier: air.tier, kind: p.kind || 'ride' });
       return;
     }
     if (p.endH === undefined) {
@@ -2016,7 +2094,13 @@ export class ApexGame {
       this.vy = (k - this.refGrade) * this.speed + p.pop;
     }
     air.g = GRAVITY;
-    this.emit('bossPerchOff', { n: b.n });
+    {
+      // air time of the hop: from the deck end down to the landing at full gravity
+      const hgt = Math.max(0.5, topAt(d.x1) - t.groundY(this.s, this.u));
+      const vw = this.vy + this.refGrade * this.speed - t.baseYSlope(this.s) * this.speed;
+      air.T = this.airT + (vw + Math.sqrt(vw * vw + 2 * GRAVITY * hgt)) / GRAVITY;
+    }
+    this.emit('bossPerchOff', { n: b.n, tier: air.tier, kind: p.kind || 'ride' });
   }
 
   /**
@@ -2151,7 +2235,9 @@ export class ApexGame {
       return;
     }
     ba.deckT = (ba.deckT || 0) + dt;
-    this._stepManual(dt, pitch, v2, PERCH_TRICKS.manualMul, true);
+    // hanging from a creature's claws (a `carry` perch) there is no deck under the board to manual on
+    const carried = ba.perched && ba.perch && ba.perch.kind === 'carry';
+    this._stepManual(dt, carried ? 0 : pitch, v2, PERCH_TRICKS.manualMul, true);
     this._deckManual = this.manualing;
     if (ba.perched && this._jumpNow && ba.deckT > PERCH_TRICKS.minT) this._perchPop(ba);
   }
@@ -2164,8 +2250,9 @@ export class ApexGame {
     const x = this.s - b.lipS;
     const y = t.deckY(this.s, this.u) + this.h;
     // come down past the LEGEND zone centre, never past the end of the landing
+    const z = b.zones[ba.tier] || b.zones.LEGEND;
     const room = (b.landEndX ?? b.zones.LEGEND.x1 + 30) - 14 - x;
-    const X = Math.max(P.minX, Math.min(b.zones.LEGEND.x - x + P.past, room));
+    const X = Math.max(P.minX, Math.min(z.x - x + P.past, room));
     const H = y + this.refGrade * X - t.groundY(b.lipS + x + X, this.u);
     const sol = solveBossLaunch(this.speed, X, P.apex, H);
     ba.perchDone = true;
@@ -2173,6 +2260,7 @@ export class ApexGame {
     this.vy = sol.vy;
     this.speed = sol.v;
     ba.g = sol.g;
+    ba.T = sol.T; // (airT restarts below)
     if (this._deckManual) {
       this._deckManual = false;
       this._clearManual();
@@ -2195,8 +2283,8 @@ export class ApexGame {
     const b = air.boss;
     const x = this.s - b.lipS;
     if (air.lipSpeed) this.speed = Math.max(this.speed, air.lipSpeed * (clean ? 1 : 0.6));
-    // a perched LEGEND flight pays LEGEND wherever the hop comes down
-    let tier = clean ? (air.perched ? 'LEGEND' : tierAtX(b, x)) : null;
+    // a perched flight pays its own tier wherever the hop comes down
+    let tier = clean ? (air.perched ? air.tier : tierAtX(b, x)) : null;
     // glanced off the pagoda (coin's answer): one tier under the one you went for, at best
     if (clean && air.glanced) tier = lowerTier(tier || tierBelow(air.tier), tierBelow(air.tier));
     const fx = tier ? BOSS_REWARDS[tier] : null;

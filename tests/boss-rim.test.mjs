@@ -6,7 +6,7 @@ import '../tools/boss/headless.mjs';
 import * as THREE from 'three';
 import { rideBoss } from './lib/boss-ride.mjs';
 import { MountainTerrain } from '../src/sim/terrain.js';
-import { bossPerchDeck } from '../src/sim/boss.js';
+import { bossTierPerchDeck } from '../src/sim/boss.js';
 import { BossScenery } from '../src/render/bossScenery.js';
 
 const RIM = [2, 6, 10];
@@ -20,7 +20,8 @@ test('boss-rim: the arena jumps launch and land', () => {
 });
 
 test('boss-rim: the perch catches LEGEND on every vehicle, never PRO, and the hop lands on the built landing', () => {
-  for (const n of RIM) {
+  // (TWISTER and WINGSPAN give every tier a perch of its own: tests/boss-three.test.mjs)
+  for (const n of [6]) {
     for (const v of VEHICLES) {
       const L = rideBoss(v, n, 1.12, true);
       assert.equal(L.last.tier, 'LEGEND', `#${n} ${v} LEGEND tier`);
@@ -40,7 +41,9 @@ test('boss-rim: the kicks fly within the brief (bike LEGEND air 3.8 to 5.5 s, ap
   let prev = 0;
   for (const n of RIM) {
     const r = rideBoss('bike', n, 1.12, true);
-    assert.ok(r.Tf >= 3.8 && r.Tf <= 5.5, `#${n} bike LEGEND float ${r.Tf.toFixed(2)} s`);
+    // (on TWISTER and WINGSPAN LEGEND's float ends on the cow and the pterosaur's back: the whole air is longer)
+    if (n === 6) assert.ok(r.Tf >= 3.8 && r.Tf <= 5.5, `#${n} bike LEGEND float ${r.Tf.toFixed(2)} s`);
+    else assert.ok(r.T >= 3.8 && r.T <= 9, `#${n} bike LEGEND air ${r.T.toFixed(2)} s`);
     assert.ok(r.apex > prev, `#${n} LEGEND apex ${r.apex.toFixed(1)} after ${prev.toFixed(1)}`);
     prev = r.apex;
   }
@@ -70,31 +73,21 @@ test('boss-rim: no preview of THE MOUTH on lap 1, ridden through on lap 2, flown
     assert.ok(xm >= far + 20, `FREIGHT GAP mouth at ${xm.toFixed(0)}, last touchdown ${far.toFixed(0)}`);
     assert.ok(xm < t.getBiomeInfo(b.lipS).remaining, 'FREIGHT GAP mouth stands in the canyon, not the Rift');
   }
-  // lap 3: every tier's arc passes through the opening, 15 m under its top and 30 m from its sides
+  // lap 3: WINGSPAN's Skull Rock stands over the ride-out, past the landing, the riding width inside its jaws
   {
-    const { b, g, sc } = J[10];
-    const m = g.userData.mouth;
-    const L = sc._frame(b);
-    for (const tier of ['ROOKIE', 'PRO', 'LEGEND']) {
-      const y = L(m.x, 0, sc._tierArc(b, tier)(m.x)).y;
-      assert.ok(y > m.floorY + 8, `BROADSIDE ${tier} clears the lower fangs`);
-      assert.ok(m.topY - y >= 15, `BROADSIDE ${tier} ${(m.topY - y).toFixed(1)} m under the arch`);
-    }
-    assert.ok(m.halfW >= 30, `BROADSIDE opening half-width ${m.halfW.toFixed(1)}`);
+    const { b, g } = J[10];
+    const k = g.userData.skull;
+    assert.ok(k && k.x > b.landEndX, `Skull Rock at ${k && k.x} past the landing's end ${b.landEndX}`);
+    assert.ok(k.openHalf >= 20, `jaws half-width ${k.openHalf}`);
+    assert.ok(k.openH >= 30, `jaws ${k.openH} m tall`);
   }
-});
-
-test('boss-rim: BROADSIDE masts gauge the tiers (yards and masthead within 2 m of the arcs)', () => {
-  const { g } = built()[10];
-  const { M, Yd, arcs } = g.userData.gauge;
-  [0.62, 0.8, 1.0].forEach((f, i) => assert.ok(Math.abs(Yd + f * M - arcs[i]) < 2, `level ${i}: ${(Yd + f * M).toFixed(1)} vs arc ${arcs[i].toFixed(1)}`));
 });
 
 test('boss-rim: perch structures sit on the sim deck and the budgets hold', () => {
   const J = built();
   for (const n of RIM) {
     const { b, g, t } = J[n];
-    assert.ok(bossPerchDeck(b, t), `#${n} has a perch deck`);
+    assert.ok(bossTierPerchDeck(b, t, 'LEGEND'), `#${n} has a LEGEND perch deck`);
     const s = BossScenery.count(g);
     assert.ok(s.static <= 40, `#${n} static meshes ${s.static}`);
     assert.ok(s.triangles <= 60000, `#${n} triangles ${s.triangles}`);

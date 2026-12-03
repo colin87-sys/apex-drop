@@ -20,16 +20,16 @@ export const BOSS_SIZES = [
 
 /** Names in race order (n = 1..12). Jumps 3, 7 and 11 are the wingsuit jumps (Rift Out, later). */
 export const BOSS_NAMES = [
-  'LIFT GAP', 'CANYON GAP', 'THE EDGE', 'TORII RUN',
-  'BREACH', 'FREIGHT GAP', 'KEYHOLE', 'THE DROP',
-  "THE GIANT'S BOARD", 'BROADSIDE', 'SUNGATE', 'ERUPTION',
+  'LIFT GAP', 'TWISTER', 'THE EDGE', 'TORII RUN',
+  'BREACH', 'FREIGHT GAP', 'KEYHOLE', 'BASS DROP',
+  "THE GIANT'S BOARD", 'WINGSPAN', 'SUNGATE', 'ERUPTION',
 ];
 
 /** The landmark set piece each jump shows (placeholder shapes until the art pass). */
 export const BOSS_LANDMARKS = [
-  'chairlift', 'canyon-gap', 'cliff-edge', 'torii',
-  'breach', 'freight-bridge', 'ice-keyhole', 'festival-stage',
-  'big-frost-board', 'galleon', 'sungate', 'volcano',
+  'chairlift', 'twister', 'cliff-edge', 'torii',
+  'breach', 'freight-bridge', 'ice-keyhole', 'boombox',
+  'big-frost-board', 'pterosaur', 'sungate', 'volcano',
 ];
 
 /** Tier zone fractions of the LEGEND zone: [X, apex, drop]. */
@@ -77,11 +77,27 @@ const BOARD_END_H = 85;
 
 export const BOSS_KICK = {
   1: { fwd: 0.65, apex: 2.6, perch: { dx: -9, deck: 20, endH: 8, pop: 0, label: 'ROOFTOP!' } },
-  2: { fwd: 0.65, apex: 2.8, perch: { dx: -8, deck: 20, endH: 7, pop: 0, label: 'TABLE ROCK!' } },
+  // TWISTER (plans/boss-jumps/overhaul/three-jumps): a twister of farm wreckage over the canyon,
+  // and each tier lands on its own piece as it swings onto the line: the barn roof, the school
+  // bus, the cow (who bucks you out through the top)
+  2: {
+    fwd: 0.65, apex: 2.8,
+    perches: {
+      ROOKIE: { x0: 58, deck: 16, fall: 3, pop: 2, points: 1000, label: 'RAISED THE ROOF!' },
+      PRO: { x0: 64, deck: 20, fall: 4, pop: 3, points: 1500, label: 'SCHOOL RUN!' },
+      LEGEND: { x0: 76, deck: 16, fall: 3, pop: 6, points: 3000, boost: 0.15, label: 'HOLY COW!' },
+    },
+  },
   4: { fwd: 0.6, apex: 3, perch: { dx: -12, deck: 26, endH: 5, points: 2500, boost: 0.1, label: 'TORII TOP!' } },
   5: { fwd: 0.65, apex: 2.7, perch: { dx: -9, deck: 22, endH: 8, pop: 0, label: 'ICEBERG!' } },
   6: { fwd: 0.65, apex: 2.6, perch: { dx: -14, deck: 24, endH: 11, pop: 0, label: 'ROOF RUN!' } },
-  8: { fwd: 0.7, apex: 2.3, perch: { dx: -8, deck: 28, endH: 9, pop: 0, label: 'CENTRE STAGE!' } },
+  // BASS DROP: PRO rides the level meters as they rise to a deck; LEGEND lands on the vinyl
+  // (a turntable in the landing: one forced spin as the needle scratches, then the drop)
+  8: {
+    fwd: 0.7, apex: 2.3,
+    perch: { dx: -8, deck: 28, endH: 9, pop: 0, boost: 0.15, spin: true, label: 'ON THE DECKS!' },
+    perches: { PRO: { x0: 66, deck: 18, fall: 2, pop: 3, points: 1500, label: 'RIDE THE LEVELS!' } },
+  },
   // THE GIANT'S BOARD (the person, 2026-11-30): Big Frost stands centred on the line, arms up,
   // the board over his head. The tiers are bunched round him: ROOKIE clears his head, PRO flies
   // between his arms under the board, LEGEND lands on the board (x 106 to 136, he stands at 121)
@@ -91,7 +107,15 @@ export const BOSS_KICK = {
     tiers: { ROOKIE: [0.7, 0.9, 0.42], PRO: [0.855, 0.9, 0.69], LEGEND: [1, 1, 1] },
     perch: { dx: -154, deck: 30, endH: BOARD_END_H, pop: 2, float: true, boost: 0.15, label: "THE GIANT'S BOARD!" },
   },
-  10: { fwd: 0.7, apex: 2.1, perch: { dx: -10, deck: 24, endH: 8, pop: 0, boost: 0.15, label: 'QUARTERDECK!' } },
+  // WINGSPAN: a pterosaur glides down the canyon. ROOKIE flies close over it, PRO is carried in its
+  // claws to the far rim, LEGEND lands on its back and it flaps up under the take-off
+  10: {
+    fwd: 0.7, apex: 2.1,
+    perches: {
+      PRO: { x0: 95, deck: 70, fall: 5.5, pop: 2, kind: 'carry', points: 1500, label: 'AIR LIFT!' },
+      LEGEND: { x0: 128, deck: 44, fall: 6, pop: 6, points: 3000, boost: 0.15, label: 'DINO RIDER!', camUp: 7 },
+    },
+  },
   12: { fwd: 0.75, apex: 1.8 },
 };
 
@@ -321,12 +345,89 @@ export function bossPerchExtra(n) {
  * line of grade `g0` through the launch point): from world height y at lip-relative x, at forward
  * speed v. Returns solveBossLaunch's { vy, g, apex, T, v }.
  */
-export function bossPerchFloat(b, t, x, y, v, g0) {
-  const p = bossPerch(b.n);
-  const zx = b.zones.LEGEND.x;
+export function bossPerchFloat(b, t, x, y, v, g0, tier = 'LEGEND', pop = null) {
+  const p = tier === 'LEGEND' && pop === null ? bossPerch(b.n) : null;
+  const zx = b.zones[tier].x;
   const X = Math.max(4, zx - x);
   const H = y + g0 * X - t.groundY(b.lipS + zx, 0);
-  return solveBossLaunch(v, X, Math.max(0.5, p.pop), H);
+  return solveBossLaunch(v, X, Math.max(0.5, pop !== null ? pop : p.pop), H);
+}
+
+/**
+ * A perch for any tier (plans/boss-jumps/overhaul/three-jumps, "a perch for any tier"): a jump's
+ * BOSS_KICK line may give `perches: { ROOKIE, PRO, LEGEND }`, each
+ *   { x0, deck, fall, pop, kind: 'ride' | 'carry', label, points, boost }
+ * x0 is lip-relative (absolute, not from the zone); the deck's top starts on that tier's own arc at
+ * x0 (arc-first, so every vehicle crosses it there, like bossPerchDeck) and falls `fall` m over
+ * `deck` m. They are all float perches: off the far edge the rider floats on to their own zone
+ * centre with a `pop` m apex. `carry` rides the same line, hanging under the creature (no thump).
+ * A jump's old LEGEND-only `perch` still answers for LEGEND when `perches` has no LEGEND.
+ */
+/**
+ * TWISTER's floating pieces (coin: "it should feel like by chance you happen to be at the level of
+ * that particular object ... floating around at that height, and it'll just slowly approach the
+ * player, and if the player chose to steer towards it, then you could bonk"). Each tier's piece
+ * floats at that tier's height (its perch deck) and drifts slowly across the line and back:
+ * u = A sin(2 pi time / P + ph), from the game clock, so the sim and the render agree. Come down on
+ * it (within `half` + 0.8 m of its middle) and you ride it; fly into its side and you BONK off it;
+ * miss it and you fly on. `body` is how far it hangs under its top.
+ */
+export const TWISTER_DRIFT = {
+  ROOKIE: { piece: 'barnroof', half: 9, body: 5, A: 12, P: 15, ph: 0.4, X: 7, PX: 11, phx: 1.1 },
+  PRO: { piece: 'bus', half: 3.6, body: 5, A: 12, P: 13, ph: 2.3, X: 7, PX: 10, phx: 3.0 },
+  LEGEND: { piece: 'cow', half: 4.2, body: 8, A: 12, P: 14, ph: 4.4, X: 7, PX: 12, phx: 5.2 },
+};
+export const BONK = { points: 250, label: 'BONK!', push: 9, speedMul: 0.93, step: 1 };
+
+/** The drifting piece for tier on boss n (TWISTER only), or null. */
+export function bossDrift(n, tier) {
+  return n === 2 ? TWISTER_DRIFT[tier] || null : null;
+}
+
+/** A run's own phase for the drift (from its seed), so each run finds the pieces somewhere new. */
+export function driftSeedPhase(seed = 0) {
+  const k = Math.sin((seed >>> 0) * 12.9898) * 43758.5453;
+  return (k - Math.floor(k)) * Math.PI * 2;
+}
+
+/**
+ * Where a drifting piece is at game time `time` on a run with `seed`: { u } across the line and
+ * { dx } along it (0 at its deck, up to X m back toward the rider), both slow (about 5 and 2 m/s
+ * at most). The sim and the render both read this.
+ */
+export function bossDriftAt(dr, time, seed = 0) {
+  const sp = driftSeedPhase(seed);
+  return {
+    u: dr.A * Math.sin((2 * Math.PI * time) / dr.P + dr.ph + sp),
+    dx: -dr.X * (0.5 + 0.5 * Math.sin((2 * Math.PI * time) / dr.PX + dr.phx + 1.7 * sp)),
+  };
+}
+
+/** Across-the-line position only (see bossDriftAt). */
+export function bossDriftU(dr, time, seed = 0) {
+  return bossDriftAt(dr, time, seed).u;
+}
+
+/** A perch deck moved dx along the course (the drifting piece's deck at that moment). */
+export function shiftDeck(d, dx) {
+  return { x0: d.x0 + dx, x1: d.x1 + dx, y0: d.y0, y1: d.y1 };
+}
+
+export function bossTierPerch(n, tier) {
+  const k = bossKick(n);
+  const q = k.perches && k.perches[tier];
+  if (q) return { ...BOSS_PERCH, boost: 0, kind: 'ride', ...q, float: true, tier, any: true };
+  if (tier === 'LEGEND') return bossPerch(n);
+  return null;
+}
+
+/** Boss b's perch deck for `tier` on terrain t, { x0, x1, y0, y1 } (lip-relative x, world y), or null. */
+export function bossTierPerchDeck(b, t, tier) {
+  const p = bossTierPerch(b.n, tier);
+  if (!p || !b.zones || !b.zones[tier]) return null;
+  if (!p.any) return bossPerchDeck(b, t);
+  const y0 = bossTierY(b, t, tier)(p.x0);
+  return { x0: p.x0, x1: p.x0 + p.deck, y0, y1: y0 - p.fall };
 }
 
 export function bossKick(n) {
@@ -480,7 +581,8 @@ export const HERO_CLEAR = 3.5;
  * not listed keep the old spot: 35 % of the way to the ROOKIE zone, 22 to 70 m past the lip.
  */
 export const BOSS_HERO = {
-  2: { x: 60 }, // CANYON GAP: WINDOW ROCK (render/boss/landmarks/canyon-gap.js)
+  2: { x: 60 }, // TWISTER: the funnel (render/boss/landmarks/twister.js)
+  8: { x: 54 }, // BASS DROP: the boombox (render/boss/landmarks/boombox.js), 3.5 m under ROOKIE
   5: { at: 1.8 },
   6: { x: 65 }, // FREIGHT GAP: the train on the arch bridge (FREIGHT_ARCH), ROOKIE over its roof and under the arch
   4: { x: 62 }, // TORII RUN: the tall pagoda (PAGODA.x); its top here is the lower roof, ROOKIE flies over it

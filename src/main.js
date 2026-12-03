@@ -687,6 +687,15 @@ function handleEvents(events) {
         particles.burst(rp.x, rp.y, rp.z, 30, { color: 0xc8402a, speed: 12, up: 6 });
         hud.showToast('GLANCED OFF!', '#ff6a3d', true);
         break;
+      case 'bossBonk':
+        // TWISTER: flew into the side of a floating piece and bounced off it
+        rider.triggerSquash(-4);
+        audio.playLand(true, false);
+        chaseCam.addShake(0.9);
+        hitstopT = 0.05;
+        particles.burst(rp.x, rp.y, rp.z, 28, { color: 0xffe9a8, speed: 12, up: 6 });
+        hud.showToast(`${ev.label} +${ev.points.toLocaleString()}`, '#ffd000', true);
+        break;
       case 'bossPerchOff':
         rider.triggerSquash(4.5);
         audio.playPop(true);

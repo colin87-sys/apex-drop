@@ -268,11 +268,14 @@ export class ChaseCamera {
     // TORII RUN perch: a LEGEND flight comes down onto the deck on the giant torii, so the camera
     // climbs over it on the way in (looking down onto the touch) and settles as you ride down it
     let perchT = 0;
-    const px = ba && ba.tier === 'LEGEND' ? bossPerchX(ba.boss) : null;
-    if (px !== null) {
+    // (any tier with a perch of its own: the deck the sim keeps on the flight, else LEGEND's)
+    const tierDeck = ba && ba.perchDeck ? ba.perchDeck : null;
+    const px = tierDeck ? tierDeck.x0 : ba && ba.tier === 'LEGEND' ? bossPerchX(ba.boss) : null;
+    const carry = !!(ba && ba.perch && ba.perch.kind === 'carry');
+    if (px !== null && !carry) {
       const x = game.s - ba.boss.lipS;
       const sm = (e0, e1, v) => { const q = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return q * q * (3 - 2 * q); };
-      const D = bossPerch(ba.boss.n).deck;
+      const D = tierDeck ? tierDeck.x1 - tierDeck.x0 : bossPerch(ba.boss.n).deck;
       perchT = sm(px - 60, px - 25, x) * (1 - sm(px + D, px + D + 28, x));
     }
     this.perchLift = (this.perchLift || 0) + (perchT - (this.perchLift || 0)) * Math.min(1, dt * 4);
@@ -315,8 +318,19 @@ export class ChaseCamera {
     // A perch deck (TORII's torii deck, THE GIANT'S BOARD's slide): the camera never goes under
     // its top. It trails you down a steep deck, so a plain offset over the rider would sit inside it
     const ba2 = game.mode === 'air' ? game.bossAir : null;
-    if (ba2 && ba2.tier === 'LEGEND') {
-      if (this._perchFor !== ba2) {
+    const carried = !!(ba2 && ba2.perched && !ba2.perchDone && ba2.perch && ba2.perch.kind === 'carry');
+    // riding a creature's back (WINGSPAN's DINO RIDER): its body runs back under the camera, so
+    // the camera rides higher over you (perch.camUp m)
+    const upOn = !!(ba2 && ba2.perched && !ba2.perchDone && ba2.perch && ba2.perch.camUp);
+    if (upOn) this._camUpH = ba2.perch.camUp;
+    this._camUpK = (this._camUpK || 0) + ((upOn ? 1 : 0) - (this._camUpK || 0)) * Math.min(1, dt * 2.5);
+    if (this._camUpK > 0.01 && this._camUpH) camY = Math.max(camY, riderPos.y + this._camUpH * this._camUpK);
+    if (carried) {
+      // carried in a creature's claws (WINGSPAN's AIR LIFT): the camera stays under its belly (its
+      // body hangs about 15 m over you), so its body never sits between the camera and you
+      camY = Math.min(camY, riderPos.y + 6);
+    } else if (ba2 && (ba2.tier === 'LEGEND' || ba2.perchDeck)) {
+      if (this._perchFor !== ba2 || this._perchDeck !== ba2.perchDeck) {
         this._perchFor = ba2;
         this._perchDeck = ba2.perchDeck !== undefined ? ba2.perchDeck : bossPerchDeck(ba2.boss, game.terrain);
       }

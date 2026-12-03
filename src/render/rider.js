@@ -1825,7 +1825,10 @@ export class RiderRig {
     } else if (game.mode === 'air') {
       // ?anim=2 wingsuit: the trick clips roll the flyer about the flight line; the sim's spin is score only
       // (as a yaw on the prone body it read as spinning around like a propeller)
-      const spinRad = isWingAir && anim2 ? 0 : THREE.MathUtils.degToRad(game.spinDeg);
+      // BASS DROP's vinyl (a perch with `spin`): one forced spin as the needle scratches
+      const bpa = game.bossAir;
+      const forced = bpa && bpa.perched && bpa.perch && bpa.perch.spin ? Math.PI * 2 * Math.min(1, (bpa.deckT || 0) / 0.9) ** 2 * (3 - 2 * Math.min(1, (bpa.deckT || 0) / 0.9)) : 0;
+      const spinRad = (isWingAir && anim2 ? 0 : THREE.MathUtils.degToRad(game.spinDeg)) + forced;
       const flipRad = THREE.MathUtils.degToRad(game.flipDeg);
       const bankRad = isWingAir ? -steer * 0.78 : -steer * 0.22;
       // ?anim=2: leave the lip at the ramp's angle and settle out over a quarter second
