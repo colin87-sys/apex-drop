@@ -799,7 +799,7 @@ export function rivalBalloonPasses(sched, b0, lap, rivals, prev, time, playerS, 
  * follows the roll at latResp/s, and both the top sideways speed and how fast it answers scale by
  * sqrt(refSpeed / real speed) (clamped): wider, heavier turns as you go faster.
  */
-export const FLIGHT_BANK = { rollResp: 10, latResp: 8, camRoll: 0, camLead: 0, // (the view stays still: a leaning, turning frame was disorientating) refSpeed: 100, kMin: 0.75, kMax: 1.15 };
+export const FLIGHT_BANK = { rollResp: 10, latResp: 8, camRoll: 0, camLead: 0, refSpeed: 100, kMin: 0.75, kMax: 1.15 }; // (camera 0: the view stays still, a leaning, turning frame was disorientating)
 
 export const FLIGHT_CLOSE = { bank: 1.5, pts: 120 }; // (1.5 s clean: at the retuned pace the gaps between features are shorter)
 
