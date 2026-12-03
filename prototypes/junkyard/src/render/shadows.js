@@ -5,10 +5,13 @@
 // the tier's size (4096 desktop, 3072 phones, 1024 low), which gives about 7 and 9 cm texels.
 import * as THREE from 'three';
 import { SHARED } from './shaderLib.js';
+import { GARDEN } from '../park/layout.js';
 
 export const CAST_LAYER = 1;
 
-export function renderParkShadow(renderer, scene, { size = 2048, min = [-96, -34, -228], max = [92, 46, 32] } = {}) {
+// the box over today's park, moved to the Scrap Garden (world y + DY, world z - DZ) until the moving maps of step 3
+const MIN = [-96, -34 + GARDEN.DY, -228 - GARDEN.DZ], MAX = [92, 46 + GARDEN.DY, 32 - GARDEN.DZ];
+export function renderParkShadow(renderer, scene, { size = 2048, min = MIN, max = MAX } = {}) {
   const sun = SHARED.uSunDir.value.clone();
   const centre = new THREE.Vector3((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
   const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 2000);

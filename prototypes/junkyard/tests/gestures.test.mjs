@@ -5,6 +5,7 @@ import { createRecognizer, flickDirection } from '../src/input/gestures.js';
 import { createControl } from '../src/input/control.js';
 import { createRider } from '../src/sim/rider.js';
 import { POP_ZONES } from '../src/park/zones.js';
+import { G, gardenRider } from './garden.mjs';
 
 // A trace is a list of [kind, t, x, y] with kind 'd' (down), 'm' (move), 'u' (up), 'k' (tick only).
 function play(trace, { inAir = false, id = 1 } = {}) {
@@ -102,7 +103,7 @@ test('a second finger can tap while the first steers', () => {
 });
 
 test('a tap in a gold zone gives a PERFECT POP; elsewhere a plain pop', () => {
-  for (const [z, perfect] of [[POP_ZONES.find((p) => p.id === 'K1').pz1 - 1, true], [10, false]]) {
+  for (const [z, perfect] of [[POP_ZONES.find((p) => p.id === 'K1').pz1 - 1, true], [10 + G, false]]) {
     const r = createRider({ spawn: { x: 0, z, heading: 0 } });
     const queue = [{ type: 'tap', id: 1 }];
     const c = createControl({ drain: () => queue.splice(0), steer: () => 0, holding: () => false });
@@ -115,7 +116,7 @@ test('a tap in a gold zone gives a PERFECT POP; elsewhere a plain pop', () => {
 });
 
 test('flick up pops on the snow; flick down slashes; a tap in the air does something visible', () => {
-  const r = createRider();
+  const r = gardenRider();
   const q = [];
   const c = createControl({ drain: () => q.splice(0), steer: () => 0, holding: () => false });
   q.push({ type: 'flick', dir: 'down' });

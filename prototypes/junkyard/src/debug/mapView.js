@@ -1,15 +1,18 @@
 // Top-down debug map, drawn from the layout data only. Same scale and framing as docs-plan/park-map.png
 // (1344 x 1392 px, 5.3 px per metre, park corner at 282.5, 112.5) so the two can be overlaid feature for feature.
-import { kickerSpan, KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, RAILS, BONKS, HOOP, TOWS, LINES, RESPAWNS, START_PAD, PARK, SCENERY, TREES } from '../park/layout.js';
+import { kickerSpan, KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, RAILS, BONKS, HOOP, TOWS, LINES, GARDEN_RESPAWNS as RESPAWNS, GARDEN_DECK as START_PAD, GARDEN, SCENERY, TREES } from '../park/layout.js';
 import { quarterExtent } from '../park/footprints.js';
 import { POP_ZONES } from '../park/zones.js';
 
 export const MAP_W = 1344, MAP_H = 1392;
 const S = 5.3, OX = 282.5 + 66 * S, OY = 112.5 + 14 * S;
 export const mapX = (px) => OX + px * S;
-export const mapY = (pz) => OY + pz * S;
+// park v2: this map shows the Scrap Garden (today's park), so pz is read back into today's frame
+export const mapY = (pz) => OY + (pz - GARDEN.DZ) * S;
+const gz = (pz) => pz + GARDEN.DZ; // a pz written in today's frame
+const PARK = { PX_LIMIT: 66, PZ_MIN: gz(-14), PZ_MAX: gz(195) };
 
-const LINE_COLOURS = { centre: 'rgba(120,160,225,0.55)', left: 'rgba(236,150,128,0.5)', right: 'rgba(110,200,170,0.5)' };
+const LINE_COLOURS = { gardenCentre: 'rgba(120,160,225,0.55)', gardenLeft: 'rgba(236,150,128,0.5)', gardenRight: 'rgba(110,200,170,0.5)' };
 
 export function drawParkMap(ctx, { rider = null, showScenery = true } = {}) {
   ctx.save();
@@ -27,7 +30,7 @@ export function drawParkMap(ctx, { rider = null, showScenery = true } = {}) {
   roundRect(ctx, x0, y0, x1 - x0, y1 - y0, 10);
   ctx.fillStyle = '#ffffff'; ctx.fill();
   ctx.fillStyle = '#ececeb';
-  for (const [a, b] of [[-14, 70], [82, 135], [147, 213]]) ctx.fillRect(x0 + 1, mapY(a), x1 - x0 - 2, mapY(b) - mapY(a));
+  for (const [a, b] of [[-14, 70], [82, 135], [147, 213]]) ctx.fillRect(x0 + 1, mapY(gz(a)), x1 - x0 - 2, mapY(gz(b)) - mapY(gz(a)));
   ctx.strokeStyle = '#c3c2b7'; ctx.lineWidth = 2;
   roundRect(ctx, x0, y0, x1 - x0, y1 - y0, 10); ctx.stroke();
 
@@ -51,23 +54,18 @@ export function drawParkMap(ctx, { rider = null, showScenery = true } = {}) {
   for (const t of TOWS) {
     const a = t.pts[t.pts.length - 2], b = t.pts[t.pts.length - 1];
     arrowHead(ctx, mapX(a[0]), mapY(a[1]), mapX(b[0]), mapY(b[1]), '#b5b5ad');
-    label(ctx, t.id, mapX(t.pts[2][0]) + (t.pts[2][0] < 0 ? -26 : 8), mapY(100));
+    label(ctx, t.id, mapX(t.pts[2][0]) + (t.pts[2][0] < 0 ? -26 : 8), mapY(gz(100)));
   }
 
-  // berm arc
+  // The Edge: the berm is gone, the Garden's run-out rolls over into the Last Send at pz 1829
   ctx.strokeStyle = '#c3c2b7'; ctx.lineWidth = 4;
-  ctx.beginPath();
-  for (let px = -60; px <= 60; px += 2) {
-    const yy = mapY(Math.min(213, 199 + 14 * (1 - (px / 60) ** 2)));
-    if (px === -60) ctx.moveTo(mapX(px), yy); else ctx.lineTo(mapX(px), yy);
-  }
-  ctx.stroke();
-  label(ctx, 'Berm', mapX(0) - 22, mapY(209));
+  ctx.beginPath(); ctx.moveTo(mapX(-60), mapY(GARDEN.pz1)); ctx.lineTo(mapX(60), mapY(GARDEN.pz1)); ctx.stroke();
+  label(ctx, 'The Edge', mapX(0) - 30, mapY(GARDEN.pz1) + 20);
 
   // start pad
   ctx.fillStyle = 'rgba(214,214,208,0.85)'; ctx.strokeStyle = '#9d9d95'; ctx.lineWidth = 2;
   rectPz(ctx, START_PAD.px0, START_PAD.px1, START_PAD.pz0, START_PAD.pz1, true);
-  label(ctx, 'Start pad', mapX(-8.5), mapY(-6.5));
+  label(ctx, 'Garden deck', mapX(-8.5), mapY(gz(-6.5)));
 
   // landing mounds (dashed circles over their footprint)
   ctx.setLineDash([6, 5]); ctx.strokeStyle = '#a8a8a0'; ctx.lineWidth = 2;
@@ -145,12 +143,12 @@ export function drawParkMap(ctx, { rider = null, showScenery = true } = {}) {
   ctx.beginPath(); ctx.arc(mapX(HOOP.at[0]), mapY(HOOP.at[1]), 8, 0, Math.PI * 2); ctx.stroke();
 
   // labels (to the right of each feature, as on the plan's map)
-  const lab = (id, px, pz, dx = 10, dy = 6) => {
+  const lab = (id, px, pz, dx = 10, dy = 6, abs = false) => {
     ctx.textAlign = dx < 0 ? 'right' : 'left';
-    label(ctx, id, mapX(px) + dx, mapY(pz) + dy);
+    label(ctx, id, mapX(px) + dx, mapY(abs ? pz : gz(pz)) + dy);
     ctx.textAlign = 'left';
   };
-  for (const k of KICKERS) lab(k.id, k.c[0] + k.W / 2, k.c[1]);
+  for (const k of KICKERS) lab(k.id, k.c[0] + k.W / 2, k.c[1], 10, 6, true);
   lab('D1', 6.1, 37); lab('D2', -29.4, 49, -10); lab('R2', -26.7, 49); lab('D3', 5.5, 101);
   lab('F1', -13.7, 126, -10); lab('R5', -10.5, 126); lab('D5', -33, 162);
   lab('S1', -33.6, 170, -10); lab('R7 to R9', -26, 170); lab('W1', -29.9, 41, -10); lab('W2', -27.7, 83, -10); lab('W5', -37.2, 151, -10);
@@ -169,7 +167,7 @@ export function drawParkMap(ctx, { rider = null, showScenery = true } = {}) {
   if (showScenery) {
     // scenery outside the park (not on the plan's map): trees, walls, cranes
     ctx.fillStyle = 'rgba(70,110,100,0.5)';
-    for (const t of TREES) { if (Math.abs(t.px) < 120 && t.pz < 250) { ctx.beginPath(); ctx.arc(mapX(t.px), mapY(t.pz), 3, 0, Math.PI * 2); ctx.fill(); } }
+    for (const t of TREES) { if (Math.abs(t.px) < 120 && t.pz > gz(-30) && t.pz < gz(250)) { ctx.beginPath(); ctx.arc(mapX(t.px), mapY(t.pz), 3, 0, Math.PI * 2); ctx.fill(); } }
     ctx.fillStyle = 'rgba(160,80,60,0.35)';
     for (const w of [...SCENERY.containerWalls, ...SCENERY.carWalls]) ctx.fillRect(mapX(w.px0), mapY(w.pz0), (w.px1 - w.px0) * S, (w.pz1 - w.pz0) * S);
     for (const c of SCENERY.towerCranes) {

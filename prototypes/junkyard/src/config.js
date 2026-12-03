@@ -102,9 +102,7 @@ export const GRIND = {
   TOW_RELEASE_SPEED: 16,
   TOW_SWING: 2.5,
   TOW_SWING_RATE: 3, // m/s sideways while swinging on the tow
-  TOW_RELEASE_AIM: [0, 21], // the rider leaves the tow heading for K1's run-up (not in the plan)
-  BERM_GUIDE_Z: 190, // past here an idle rider is steered to the nearer tow gate (replaces the step 4 lap reset)
-  BERM_GUIDE_GAIN: 1.6,
+  // park v2: the release aim is per park (layout TOW_RELEASE_AIM) and the berm guide is gone with the berm
   STYLE_LEAN: 0.35, // steer past this on a rail: boardslide (left) or lipslide (right)
   EXCLUDE_TIME: 0.3, // the rail just left cannot be locked again for this long
   GAP_AIM_MAX: 30 * DEG, // a pop toward a gap's next rail turns the launch at most this far toward it

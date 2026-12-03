@@ -6,10 +6,11 @@
 // (pz, px) with an orthographic camera, blended with MAX so a crossing never erases an older line.
 import * as THREE from 'three';
 import { SHARED } from './shaderLib.js';
+import { GARDEN } from '../park/layout.js';
 
 export const TRACK = {
   W: 2048, H: 1024, CELL: 0.11,
-  PZ0: -13, PX0: -56.32,
+  PZ0: -13 + GARDEN.DZ, PX0: -56.32, // over the Scrap Garden until the scrolling window of step 5
   WIDTH: 0.26, // the stamped line
   STEP: 0.12, // a new segment every 12 cm of travel
   MAX_SEGMENTS: 4096, // stamped per frame at most (a fast-forward queues many)

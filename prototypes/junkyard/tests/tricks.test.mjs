@@ -5,6 +5,9 @@ import { createRider, MODE } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import { createScore } from '../src/sim/score.js';
 import { RIDE } from '../src/config.js';
+import { LAP, gardenRider } from './garden.mjs';
+
+// Park v2: today's park is the Scrap Garden (pz + G); its lines end in a tow gate as today's did via the berm.
 
 const DT = 1 / 120;
 const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
@@ -14,9 +17,9 @@ function mulberry32(a) {
 
 test('30 simulated minutes of random flicks and holds: every flick makes a trick, every trick ends, three states only', () => {
   const rnd = mulberry32(2026);
-  const r = createRider();
+  const r = gardenRider();
   const score = createScore();
-  const lines = ['centre', 'left', 'right'];
+  const lines = [LAP.centre, LAP.left, LAP.right];
   let lap = 0, laps = 0, ap = createAutopilot({ line: lines[0] });
   let holdLeft = 0, t = 0, seen = 0;
   let airFlicks = 0, railFlicks = 0, answered = 0, landings = 0, finished = 0, absorbed = 0, started = 0, grabsClosed = 0;
@@ -79,8 +82,8 @@ test('30 simulated minutes of random flicks and holds: every flick makes a trick
 
 /** Ride the centre line to K6's takeoff and return the rider in the air. */
 function offK6() {
-  const r = createRider();
-  const ap = createAutopilot({ line: 'centre' });
+  const r = gardenRider();
+  const ap = createAutopilot({ line: 'gardenCentre' });
   while (!(r.mode === MODE.AIR && r.takeoffFrom === 'K6')) r.step(DT, ap.input(r));
   for (let i = 0; i < 6; i++) r.step(DT, {});
   return r;
@@ -111,7 +114,7 @@ test('flick and hold goes bigger and adds a grab; a backflip needs room', () => 
   assert.ok(parseInt(spin.split(' ')[1], 10) >= 720, `held spin ${spin}`);
   assert.ok(names.some((n) => n.includes('METHOD')), names.join());
   // a backflip off a small hop is too short: it becomes a 180 or a shifty, never an unfinished flip
-  const h = createRider();
+  const h = gardenRider();
   h.step(DT, { pop: true });
   h.step(DT, { flick: 'up' });
   const s2 = h.events.find((e) => e.type === 'trick-start');

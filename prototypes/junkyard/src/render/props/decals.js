@@ -8,7 +8,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 // which word goes on which wall container ("index:level")
 export const WALL_WORDS = {
-  WALL_START: { '0:0': 'YARD DOGS', '1:1': 'POW', '2:0': 'FROST', '3:0': 'ICE' },
+  // park v2: the start wall is gone; its four pieces are on the two upright gate containers
+  GATE: { '0:0': 'YARD DOGS', '0:1': 'POW', '1:0': 'FROST', '1:1': 'ICE' },
   WALL_LEFT: { '0:0': 'SCRAP', '1:1': 'BONK', '2:0': 'SLUSH', '3:1': '404' },
 };
 

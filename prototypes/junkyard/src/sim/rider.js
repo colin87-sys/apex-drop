@@ -12,8 +12,8 @@
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
 import { RIDE, AIR, GRIND, SCORE, KMH } from '../config.js';
-import { KICKERS, RAMPS, RAILS, PARK, QUARTERS, GAPS, kickerSpan } from '../park/layout.js';
-import { groundAt, snowAt, slopeAlong, shapeInfo } from '../park/terrain.js';
+import { KICKERS, RAMPS, RAILS, PARK, QUARTERS, GAPS, kickerSpan, TOW_RELEASE_AIM } from '../park/layout.js';
+import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, HOOP_ZONE } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
@@ -112,14 +112,25 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.stats.respawns++;
   }
 
+  // the edges move with pz (limitsAt): their slope along pz, for the distance across and the inward normal
+  function edgeLines(z) {
+    const [l0, r0] = limitsAt(z - 0.5), l0v = l0, r0v = r0;
+    const [l1, r1] = limitsAt(z + 0.5);
+    const [l, rr] = limitsAt(z);
+    const sl = l1 - l0v, sr = r1 - r0v;
+    const nl = Math.hypot(1, sl), nr = Math.hypot(1, sr);
+    return { l, r: rr, sl, sr, nl, nr };
+  }
+
   function edgeAssist() {
     // steer away from the hard edges, rising from 0 at EDGE_ASSIST_RANGE to full at the edge
     const R = RIDE.EDGE_ASSIST_RANGE;
     const dx = Math.sin(r.heading), dz = Math.cos(r.heading);
     let assist = 0;
+    const E = edgeLines(r.z);
     const edges = [
-      [PARK.PX_LIMIT - r.x, -1, 0], // right edge, inward normal -x
-      [r.x + PARK.PX_LIMIT, 1, 0], // left edge
+      [(E.r - r.x) / E.nr, -1 / E.nr, E.sr / E.nr], // right edge, inward normal toward -x
+      [(r.x - E.l) / E.nl, 1 / E.nl, -E.sl / E.nl], // left edge
       [r.z - PARK.PZ_MIN, 0, 1], // rear edge
       [PARK.PZ_MAX - r.z, 0, -1], // bottom edge
     ];
@@ -229,13 +240,15 @@ export function createRider({ spawn = SPAWN } = {}) {
     return [ox, oz, true];
   }
 
+  /** Keep a move inside the edges. Returns [x, z, hit, along]: `along` is the heading along the edge that was hit. */
   function clampEdges(nx, nz) {
-    let hit = false;
-    if (nx > PARK.PX_LIMIT) { nx = PARK.PX_LIMIT; hit = 'x'; }
-    if (nx < -PARK.PX_LIMIT) { nx = -PARK.PX_LIMIT; hit = 'x'; }
+    let hit = false, along = 0;
     if (nz < PARK.PZ_MIN) { nz = PARK.PZ_MIN; hit = 'z'; }
     if (nz > PARK.PZ_MAX) { nz = PARK.PZ_MAX; hit = 'z'; }
-    return [nx, nz, hit];
+    const E = edgeLines(nz);
+    if (nx > E.r) { nx = E.r; hit = 'x'; along = Math.atan2(E.sr, 1); }
+    if (nx < E.l) { nx = E.l; hit = 'x'; along = Math.atan2(E.sl, 1); }
+    return [nx, nz, hit, along];
   }
 
   const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null } });
@@ -267,7 +280,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // back down inside a quarter pipe: turn the travel toward the centre so the rider rides out
     const sh = shapeInfo(r.x, r.z);
     if (sh.kind === 'quarter' && sh.h > 0.2) {
-      const toward = -Math.sign(QUARTER_BY_ID[sh.id].lipPx); // the centre side, as a sign of x
+      const toward = -(QUARTER_BY_ID[sh.id].side || 1); // the open side, as a sign of x
       const want = Math.atan2(toward * Math.sin(AIR.QP_LAND_TURN), Math.cos(r.heading) >= 0 ? Math.cos(AIR.QP_LAND_TURN) : -Math.cos(AIR.QP_LAND_TURN));
       if (Math.sign(Math.sin(r.heading)) !== toward || Math.abs(Math.sin(r.heading)) < Math.sin(AIR.QP_LAND_TURN)) r.heading = want;
     }
@@ -425,7 +438,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const target = clamp(input.steer || 0, -1, 1);
     r.steer += clamp(target - r.steer, -RIDE.STEER_FOLLOW * dt, RIDE.STEER_FOLLOW * dt);
     r.lean = RIDE.LEAN_MAX * 0.4 * r.steer;
-    r.speed = Math.min(GRIND.TOW_SPEED, r.speed + GRIND.TOW_ACCEL * dt);
+    r.speed = Math.min(t.speed || GRIND.TOW_SPEED, r.speed + GRIND.TOW_ACCEL * dt);
     const offTarget = r.steer * GRIND.TOW_SWING;
     g.off += clamp(offTarget - g.off, -GRIND.TOW_SWING_RATE * dt, GRIND.TOW_SWING_RATE * dt);
     // the swing fades out over the last 10 m so the release point is exact
@@ -445,13 +458,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     const t = r.grind.tow;
     r.grind = null;
     r.mode = MODE.RIDE;
-    r.speed = Math.min(r.speed, GRIND.TOW_RELEASE_SPEED);
+    const rel = t.releaseSpeed || GRIND.TOW_RELEASE_SPEED;
+    r.speed = Math.min(r.speed, rel);
     r.stats.laps++;
     emit({ type: 'tow', tow: t.id, phase: pop ? 'pop' : 'release' });
     emit({ type: 'lap', reason: 'tow' });
     if (pop) { takeoff(r.vy + RIDE.POP_UP, 'pop'); return; }
-    r.speed = GRIND.TOW_RELEASE_SPEED;
-    const [ax, az] = GRIND.TOW_RELEASE_AIM;
+    r.speed = rel;
+    const [ax, az] = TOW_RELEASE_AIM;
     r.heading = Math.atan2(ax - r.x, az - r.z);
     r.vy = 0;
   }
@@ -512,7 +526,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   function quarterLaunch(ox, oz) {
     const sh = shapeInfo(r.x, r.z);
     if (sh.kind !== 'quarter') return false;
-    const q = QUARTER_BY_ID[sh.id], side = Math.sign(q.lipPx);
+    const q = QUARTER_BY_ID[sh.id], side = q.side || 1;
     const across = Math.sin(r.heading) * side; // > 0 heading up the face
     if (across < 0.2) return false;
     const run = Math.hypot(r.x - ox, r.z - oz) || 1e-6;
@@ -520,7 +534,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (sh.h < AIR.QP_TRIGGER * q.H && steep < AIR.QP_STEEP) return false;
     const along = Math.cos(r.heading) * r.speed;
     const up = Math.max(AIR.QP_MIN_UP, across * r.speed * 0.75);
-    r.speed = Math.hypot(along, AIR.QP_RETURN);
+    r.speed = Math.max(RIDE.SPEED_MIN, Math.hypot(along, AIR.QP_RETURN)); // never under the floor, even riding up into it
     r.heading = Math.atan2(-side * AIR.QP_RETURN, along);
     takeoff(up, 'quarter', { from: q.id });
     return true;
@@ -563,9 +577,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.wall.left -= dt;
       if (r.wall.left <= 0) r.wall = null;
     } else {
-      let st = clamp(r.steer + edgeAssist(), -1, 1);
-      // past the bottom of the run an idle rider is steered to the nearer tow gate
-      if (r.z > GRIND.BERM_GUIDE_Z && Math.abs(r.steer) < RIDE.MAGNET_STEER_MAX) st = clamp(st + bermGuide(), -1, 1);
+      const st = clamp(r.steer + edgeAssist(), -1, 1);
       const scale = clamp(RIDE.TURN_SPEED_REF / Math.max(1, r.speed), RIDE.TURN_SCALE_MIN, RIDE.TURN_SCALE_MAX);
       r.heading = wrap(r.heading + st * RIDE.TURN_RATE * scale * dt);
       if (Math.abs(r.steer) < RIDE.MAGNET_STEER_MAX) magnet(dt);
@@ -580,9 +592,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     // move
     const ox = r.x, oz = r.z;
     let nx = ox + Math.sin(r.heading) * r.speed * dt, nz = oz + Math.cos(r.heading) * r.speed * dt;
-    let hit;
-    [nx, nz, hit] = clampEdges(nx, nz);
-    if (hit === 'x') r.heading = Math.cos(r.heading) >= 0 ? 0 : Math.PI;
+    let hit, along;
+    [nx, nz, hit, along] = clampEdges(nx, nz);
+    if (hit === 'x') r.heading = Math.cos(r.heading) >= 0 ? along : wrap(along + Math.PI);
     if (hit === 'z') r.heading = (Math.sin(r.heading) >= 0 ? 1 : -1) * Math.PI / 2;
     let blocked;
     [nx, nz, blocked] = blockSolids(ox, oz, nx, nz, r.y);
@@ -605,13 +617,6 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vy = Math.abs(rise) > run * 1.0 + 1e-4 ? 0 : rise / dt;
     r.x = nx; r.z = nz; r.y = g1;
     quarterLaunch(ox, oz);
-  }
-
-  function bermGuide() {
-    let best = null, bd = Infinity;
-    for (const t of TOWS_Q) { const d = Math.hypot(t.gate[0] - r.x, t.gate[1] - r.z); if (d < bd) { bd = d; best = t; } }
-    const err = wrap(Math.atan2(best.gate[0] - r.x, best.gate[1] - r.z) - r.heading);
-    return clamp(err * GRIND.BERM_GUIDE_GAIN, -1, 1);
   }
 
   /** Air magnets: toward the rail a pop aims at, toward a rail the landing nearly meets, and toward the hoop. */
@@ -710,9 +715,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     let ny = r.y + (r.vy + nvy) * 0.5 * dt;
     r.vy = nvy;
     const ox = r.x, oz = r.z;
-    let nx = ox + r.vx * dt, nz = oz + r.vz * dt, hit;
-    [nx, nz, hit] = clampEdges(nx, nz);
-    if (hit === 'x') r.vx = 0;
+    let nx = ox + r.vx * dt, nz = oz + r.vz * dt, hit, along;
+    [nx, nz, hit, along] = clampEdges(nx, nz);
+    if (hit === 'x') {
+      // slide along the edge (which may run at an angle now), never slower than the floor
+      const tx = Math.sin(along), tz = Math.cos(along), v = r.vx * tx + r.vz * tz;
+      const sp = Math.max(Math.abs(v), RIDE.SPEED_MIN) * (v < 0 ? -1 : 1);
+      r.vx = tx * sp; r.vz = tz * sp;
+    }
     if (hit === 'z') r.vz = 0;
     // a box side met in the air: step up onto its top if nearly there (AIR_STEP_UP), else turn along the wall
     // keeping 85% of the speed, as on the ground, and fall beside it
@@ -756,8 +766,9 @@ export function createRider({ spawn = SPAWN } = {}) {
 
     // stuck guard: too slow for 1 s, or an invalid position, or under the ground
     const g = groundAt(r.x, r.z);
+    const [lx, rx] = limitsAt(r.z);
     const valid = Number.isFinite(r.x + r.y + r.z + r.heading + r.speed)
-      && Math.abs(r.x) <= PARK.PX_LIMIT + 0.01 && r.z >= PARK.PZ_MIN - 0.01 && r.z <= PARK.PZ_MAX + 0.01
+      && r.x >= lx - 0.01 && r.x <= rx + 0.01 && r.z >= PARK.PZ_MIN - 0.01 && r.z <= PARK.PZ_MAX + 0.01
       && r.y >= g - 0.3;
     if (!valid) { r.stats.invalid++; respawn('invalid'); return; }
     r.stuckT = r.speedNow < RIDE.STUCK_SPEED ? r.stuckT + dt : 0;

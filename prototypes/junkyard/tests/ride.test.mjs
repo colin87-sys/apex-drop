@@ -6,6 +6,9 @@ import { createAutopilot } from '../src/sim/autopilot.js';
 import { predictAir } from '../src/sim/predict.js';
 import { groundAt } from '../src/park/terrain.js';
 import { RIDE } from '../src/config.js';
+import { G, LAP, gardenRider } from './garden.mjs';
+
+// Park v2: today's park is the Scrap Garden (pz + G); its lines end in a tow gate as today's did via the berm.
 
 const DT = 1 / 120;
 
@@ -14,11 +17,11 @@ function mulberry32(a) {
 }
 
 test('autopilot rides the centre line start to berm in under 25 s and lands K1, K3, K4 and K6', () => {
-  const r = createRider();
-  const ap = createAutopilot({ line: 'centre' });
+  const r = gardenRider();
+  const ap = createAutopilot({ line: 'gardenCentre' });
   let t = 0;
-  while (r.z < 195 && t < 40) { r.step(DT, ap.input(r)); t += DT; }
-  assert.ok(r.z >= 195, `reached pz ${r.z.toFixed(1)}`);
+  while (r.z < 195 + G && t < 40) { r.step(DT, ap.input(r)); t += DT; }
+  assert.ok(r.z >= 195 + G, `reached pz ${r.z.toFixed(1)}`);
   assert.ok(t < 25, `took ${t.toFixed(2)} s`);
   const landed = new Set();
   let open = null;
@@ -33,8 +36,8 @@ test('autopilot rides the centre line start to berm in under 25 s and lands K1, 
 });
 
 test('the air predictor finds the landing the rider then makes', () => {
-  const r = createRider();
-  const ap = createAutopilot({ line: 'centre' });
+  const r = gardenRider();
+  const ap = createAutopilot({ line: 'gardenCentre' });
   let pred = null, t = 0;
   while (t < 20) {
     r.step(DT, ap.input(r)); t += DT;
@@ -51,8 +54,8 @@ test('the air predictor finds the landing the rider then makes', () => {
 
 test('ten simulated minutes: no invalid position, no stuck respawn, never under 6 m/s', () => {
   const rnd = mulberry32(42);
-  const r = createRider();
-  const lines = ['centre', 'left', 'right'];
+  const r = gardenRider();
+  const lines = [LAP.centre, LAP.left, LAP.right];
   let lap = 0, ap = createAutopilot({ line: lines[0] });
   let noise = 0, noiseLeft = 0, t = 0, laps = 0;
   const modes = new Set();
@@ -75,8 +78,8 @@ test('ten simulated minutes: no invalid position, no stuck respawn, never under 
 });
 
 test('the park cannot be left: hard left then hard right', () => {
-  for (const steer of [-1, 1]) {
-    const r = createRider();
+  // park v2: from today's start (the Garden deck) and from the summit
+  for (const [steer, r] of [[-1, gardenRider()], [1, gardenRider()], [-1, createRider()], [1, createRider()]]) {
     for (let t = 0; t < 120; t += DT) r.step(DT, { steer });
     assert.equal(r.stats.invalid, 0);
     assert.equal(r.stats.respawns, 0);

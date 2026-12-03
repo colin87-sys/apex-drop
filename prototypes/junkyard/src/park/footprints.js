@@ -1,6 +1,9 @@
-// Ground footprints of every feature, in park coordinates: oriented rectangles, capsules (rails, pipes) and
-// circles (bonk targets). Used for the snow-noise clearance, the overlap test and the debug map. Pure data.
-import { kickerSpan, KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, RAILS, BONKS, START_PAD } from './layout.js';
+// Ground footprints of every feature, in park coordinates: rectangles (turned by a shape's `rot`), capsules
+// (rails, pipes, gullies) and circles (bonk targets, bowls). Used for the snow-noise clearance (the feature
+// distance field), the overlap test, the bins and the debug maps. Pure data.
+import { kickerSpan, KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, RAILS, BONKS, START_PAD, GARDEN_DECK, TERRAFORM } from './layout.js';
+
+const DEG = Math.PI / 180;
 
 // Features in the same group are designed to touch (a box and its ramp, a rail on a box, a lip onto a pipe).
 const GROUP = {
@@ -12,43 +15,89 @@ const GROUP = {
   K0: 'P1',
   W2: 'R3a',
 };
-const groupOf = (id) => GROUP[id] || id;
+const groupOf = (f) => GROUP[f.id] || f.group || f.id;
 
-export function quarterExtent(q) {
-  const xr = Math.sqrt(q.R * q.R - (q.R - q.H) * (q.R - q.H));
-  return { x0: q.lipPx - xr, deck: 1.5, back: q.H };
+/** World point of a shape's local point: the shape is written as if rot were 0 and turned by rot about c. */
+export function rotFrame(f) {
+  const r = (f.rot || 0) * DEG;
+  const c = f.c || [f.px ?? 0, f.pz0 ?? 0];
+  return { cx: c[0], cz: c[1], cos: Math.cos(r), sin: Math.sin(r), rot: r };
+}
+/** World (px, pz) -> the shape's unturned frame. */
+export function toLocal(fr, px, pz, out) {
+  const dx = px - fr.cx, dz = pz - fr.cz;
+  out[0] = fr.cx + dx * fr.cos - dz * fr.sin;
+  out[1] = fr.cz + dx * fr.sin + dz * fr.cos;
+  return out;
+}
+/** The shape's unturned frame -> world. */
+export function toWorldFrame(fr, u, v, out = [0, 0]) {
+  const dx = u - fr.cx, dz = v - fr.cz;
+  out[0] = fr.cx + dx * fr.cos + dz * fr.sin;
+  out[1] = fr.cz - dx * fr.sin + dz * fr.cos;
+  return out;
 }
 
-/** All footprints: { id, group, type: 'rect'|'capsule'|'circle', ... }. rect: cx, cz, hx, hz (axis aligned). */
+/** A quarter pipe's or bank's extent across, in its unturned frame: the foot x0, the deck and the back. */
+export function quarterExtent(q) {
+  const xr = q.bank ? q.run : Math.sqrt(q.R * q.R - (q.R - q.H) * (q.R - q.H));
+  const s = q.side || 1;
+  return { x0: q.lipPx - s * xr, xr, deck: 1.5, back: q.H, side: s };
+}
+/** px range of a quarter's footprint (unturned frame). */
+export function quarterRect(q) {
+  const e = quarterExtent(q);
+  const a = e.x0, b = q.lipPx + e.side * (e.deck + e.back);
+  return [Math.min(a, b), Math.max(a, b)];
+}
+
+/** All footprints: { id, group, type: 'rect'|'capsule'|'circle', ... }. rect: cx, cz, hx, hz and rot (radians). */
 export function buildFootprints() {
   const out = [];
-  const rect = (id, px0, px1, pz0, pz1, extra = {}) => out.push({
-    id, group: groupOf(id), type: 'rect', cx: (px0 + px1) / 2, cz: (pz0 + pz1) / 2, hx: Math.abs(px1 - px0) / 2, hz: Math.abs(pz1 - pz0) / 2, ...extra,
-  });
-  rect(START_PAD.id, START_PAD.px0, START_PAD.px1, START_PAD.pz0, START_PAD.pz1, { kind: 'pad' });
+  const rect = (f, px0, px1, pz0, pz1, extra = {}) => {
+    const cx = (px0 + px1) / 2, cz = (pz0 + pz1) / 2;
+    const fr = f.rot ? rotFrame(f) : null;
+    const w = fr ? toWorldFrame(fr, cx, cz) : [cx, cz];
+    out.push({ id: f.id, group: groupOf(f), type: 'rect', cx: w[0], cz: w[1], hx: Math.abs(px1 - px0) / 2, hz: Math.abs(pz1 - pz0) / 2, rot: fr ? fr.rot : 0, ...extra });
+  };
+  // the two groomed pads measure distance as today's start pad did: the larger of the two axis gaps (`cheb`)
+  rect(START_PAD, START_PAD.px0, START_PAD.px1, START_PAD.pz0, START_PAD.pz1, { kind: 'pad', cheb: true });
+  rect(GARDEN_DECK, GARDEN_DECK.px0, GARDEN_DECK.px1, GARDEN_DECK.pz0, GARDEN_DECK.pz1, { kind: 'pad', cheb: true });
   for (const k of KICKERS) {
     const s = kickerSpan(k);
-    rect(k.id, k.c[0] - k.W / 2, k.c[0] + k.W / 2, s.z0, s.z1, { kind: 'kicker', lip: s.lip });
+    rect(k, k.c[0] - k.W / 2, k.c[0] + k.W / 2, s.z0, s.z1, { kind: 'kicker', lip: s.lip });
   }
   for (const r of RAMPS) {
     const back = r.backFace && typeof r.h1 === 'number' ? r.h1 : 0;
-    rect(r.id, r.px - r.W / 2, r.px + r.W / 2, r.pz0, r.pz1 + back, { kind: 'ramp' });
+    rect(r, r.px - r.W / 2, r.px + r.W / 2, r.pz0, r.pz1 + back, { kind: 'ramp' });
   }
-  for (const m of MOUNDS) rect(m.id, m.px - m.W / 2, m.px + m.W / 2, m.pz0, m.pz1, { kind: 'mound', keepClear: !!m.keepClear });
-  for (const s of SPINES) rect(s.id, s.px - s.W / 2, s.px + s.W / 2, s.pz0, s.pz1, { kind: 'spine' });
+  for (const m of MOUNDS) rect(m, m.px - m.W / 2, m.px + m.W / 2, m.pz0, m.pz1, { kind: 'mound', keepClear: !!m.keepClear });
+  for (const s of SPINES) rect(s, s.px - s.W / 2, s.px + s.W / 2, s.pz0, s.pz1, { kind: 'spine' });
   for (const q of QUARTERS) {
-    const e = quarterExtent(q);
-    rect(q.id, e.x0, q.lipPx + e.deck + e.back, q.pz0, q.pz1, { kind: 'quarter' });
+    const [a, b] = quarterRect(q);
+    rect(q, a, b, q.pz0, q.pz1, { kind: q.bank ? 'bank' : 'quarter' });
   }
-  for (const b of BOXES) rect(b.id, b.c[0] - b.sx / 2, b.c[0] + b.sx / 2, b.c[1] - b.sz / 2, b.c[1] + b.sz / 2, { kind: b.kind });
-  for (const s of STAIRS) rect(s.id, s.px0, s.px1, s.pz0, s.pz1, { kind: 'stairs' });
+  for (const b of BOXES) rect(b, b.c[0] - b.sx / 2, b.c[0] + b.sx / 2, b.c[1] - b.sz / 2, b.c[1] + b.sz / 2, { kind: b.kind });
+  for (const s of STAIRS) rect(s, s.px0, s.px1, s.pz0, s.pz1, { kind: 'stairs' });
   for (const r of RAILS) {
     const rad = Math.max(0.05, (r.d || 0.08) / 2);
     for (let i = 0; i + 1 < r.pts.length; i++) {
-      out.push({ id: r.id, group: groupOf(r.id), type: 'capsule', ax: r.pts[i][0], az: r.pts[i][1], bx: r.pts[i + 1][0], bz: r.pts[i + 1][1], r: rad, kind: 'rail' });
+      out.push({ id: r.id, group: groupOf(r), type: 'capsule', ax: r.pts[i][0], az: r.pts[i][1], bx: r.pts[i + 1][0], bz: r.pts[i + 1][1], r: rad, kind: 'rail' });
     }
   }
-  for (const b of BONKS) out.push({ id: b.id, group: groupOf(b.id), type: 'circle', cx: b.at[0], cz: b.at[1], r: b.r, kind: 'bonk' });
+  for (const b of BONKS) out.push({ id: b.id, group: groupOf(b), type: 'circle', cx: b.at[0], cz: b.at[1], r: b.r, kind: 'bonk' });
+  // terraform shapes that are features of the run (not the tree-covered spurs): ground shapes, never in the
+  // overlap test, but the noise keeps clear of them
+  for (const t of TERRAFORM) {
+    const extra = { terrain: true, group: t.id };
+    if (t.kind === 'roller') out.push({ id: t.id, type: 'rect', cx: t.c[0], cz: t.c[1], hx: t.a, hz: t.b, rot: 0, kind: 'roller', ...extra });
+    else if (t.kind === 'pad') out.push({ id: t.id, type: 'rect', cx: (t.px0 + t.px1) / 2, cz: (t.pz0 + t.pz1) / 2, hx: (t.px1 - t.px0) / 2, hz: (t.pz1 - t.pz0) / 2, rot: 0, kind: 'pad', ...extra });
+    else if (t.kind === 'bowl') out.push({ id: t.id, type: 'circle', cx: t.c[0], cz: t.c[1], r: t.r, kind: 'bowl', ...extra });
+    else if (t.kind === 'ridge' && t.field !== false) {
+      for (let i = 0; i + 1 < t.pts.length; i++) out.push({ id: t.id, type: 'capsule', ax: t.pts[i][0], az: t.pts[i][1], bx: t.pts[i + 1][0], bz: t.pts[i + 1][1], r: t.hw * 0.6, kind: 'gully', ...extra });
+    }
+  }
+  for (const f of out) if (f.type === 'rect') { f.cos = Math.cos(f.rot || 0); f.sin = Math.sin(f.rot || 0); }
   return out;
 }
 
@@ -57,8 +106,10 @@ export const FOOTPRINTS = buildFootprints();
 /** Distance from a point to a footprint (0 inside). */
 export function distanceTo(f, px, pz) {
   if (f.type === 'rect') {
-    const dx = Math.max(0, Math.abs(px - f.cx) - f.hx), dz = Math.max(0, Math.abs(pz - f.cz) - f.hz);
-    return Math.hypot(dx, dz);
+    let ux = px - f.cx, uz = pz - f.cz;
+    if (f.rot) { const a = ux * f.cos - uz * f.sin, b = ux * f.sin + uz * f.cos; ux = a; uz = b; }
+    const dx = Math.max(0, Math.abs(ux) - f.hx), dz = Math.max(0, Math.abs(uz) - f.hz);
+    return f.cheb ? Math.max(dx, dz) : Math.hypot(dx, dz);
   }
   if (f.type === 'circle') return Math.max(0, Math.hypot(px - f.cx, pz - f.cz) - f.r);
   const vx = f.bx - f.ax, vz = f.bz - f.az;
@@ -66,8 +117,27 @@ export function distanceTo(f, px, pz) {
   return Math.max(0, Math.hypot(px - (f.ax + vx * t), pz - (f.az + vz * t)) - f.r);
 }
 
-/** Do two footprints overlap? Uses separating distance on sample points: exact for rect/circle/capsule mixes
- *  at the sizes in this park (segments sampled every 5 cm). */
+/** World bounding box of a footprint plus a margin: [px0, px1, pz0, pz1]. */
+export function footprintBounds(f, m = 0) {
+  if (f.type === 'rect') {
+    const ex = Math.abs(f.hx * f.cos) + Math.abs(f.hz * f.sin), ez = Math.abs(f.hx * f.sin) + Math.abs(f.hz * f.cos);
+    return [f.cx - ex - m, f.cx + ex + m, f.cz - ez - m, f.cz + ez + m];
+  }
+  if (f.type === 'circle') return [f.cx - f.r - m, f.cx + f.r + m, f.cz - f.r - m, f.cz + f.r + m];
+  return [Math.min(f.ax, f.bx) - f.r - m, Math.max(f.ax, f.bx) + f.r + m, Math.min(f.az, f.bz) - f.r - m, Math.max(f.az, f.bz) + f.r + m];
+}
+
+function rectCorners(f) {
+  const out = [];
+  for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const u = sx * f.hx, v = sz * f.hz;
+    out.push([f.cx + u * f.cos + v * f.sin, f.cz - u * f.sin + v * f.cos]);
+  }
+  return out;
+}
+
+/** Do two footprints overlap? Rectangles by separating axes; anything with a capsule or circle by distance on
+ *  sample points (segments sampled every 5 cm). */
 export function footprintsOverlap(a, b) {
   const samples = (f) => {
     if (f.type === 'circle') return [{ x: f.cx, z: f.cz, r: f.r }];
@@ -79,7 +149,15 @@ export function footprintsOverlap(a, b) {
   };
   const sa = samples(a), sb = samples(b);
   if (!sa && !sb) {
-    return Math.abs(a.cx - b.cx) < a.hx + b.hx && Math.abs(a.cz - b.cz) < a.hz + b.hz;
+    if (!a.rot && !b.rot) return Math.abs(a.cx - b.cx) < a.hx + b.hx && Math.abs(a.cz - b.cz) < a.hz + b.hz;
+    const ca = rectCorners(a), cb = rectCorners(b);
+    for (const f of [a, b]) {
+      for (const [ax, az] of [[f.cos, -f.sin], [f.sin, f.cos]]) {
+        const pa = ca.map(([x, z]) => x * ax + z * az), pb = cb.map(([x, z]) => x * ax + z * az);
+        if (Math.max(...pa) <= Math.min(...pb) || Math.max(...pb) <= Math.min(...pa)) return false;
+      }
+    }
+    return true;
   }
   if (!sa) return sb.some((p) => distanceTo(a, p.x, p.z) < p.r);
   if (!sb) return sa.some((p) => distanceTo(b, p.x, p.z) < p.r);

@@ -1,7 +1,7 @@
 // Gameplay zones: gold pop zones, named gaps, bonk targets, the hoop, tag spots, tow gates and respawns.
 // Pure: no three.js. Positions are park axes [x = px, y up, z = pz].
-import { kickerSpan, KICKERS, BONKS, HOOP, TOWS, GAPS, RESPAWNS, TAG_SPOTS, PARK } from './layout.js';
-import { baseAt, groundAt, boxTop } from './terrain.js';
+import { kickerSpan, KICKERS, BONKS, HOOP, TOWS, GAPS, RESPAWNS, TAG_SPOTS, PARK, CHECKPOINTS, ZONES } from './layout.js';
+import { baseAt, groundAt, boxTop, limitsAt } from './terrain.js';
 import { RAIL_BY_ID } from './rails.js';
 import { RIDE, GRIND } from '../config.js';
 
@@ -29,19 +29,30 @@ export const TOW_LINES = TOWS.map((t) => {
   const pts = t.pts.map(([px, pz]) => [px, groundAt(px, pz), pz]);
   let length = 0;
   for (let i = 1; i < pts.length; i++) length += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][2] - pts[i - 1][2]);
-  return { id: t.id, gate: pts[0], release: pts[pts.length - 1], pts, length };
+  return { id: t.id, gate: pts[0], release: pts[pts.length - 1], pts, length, speed: t.speed, releaseSpeed: t.release };
 });
 
 export const RESPAWN_POINTS = RESPAWNS.map(([px, pz]) => ({ x: px, z: pz, y: groundAt(px, pz), heading: 0 }));
-export const SPAWN = { x: PARK.SPAWN.px, z: PARK.SPAWN.pz, y: groundAt(PARK.SPAWN.px, PARK.SPAWN.pz), heading: PARK.SPAWN.heading };
+const spawnOf = (s) => ({ x: s.px, z: s.pz, y: groundAt(s.px, s.pz), heading: s.heading });
+/** The summit pad, where a run starts. */
+export const SPAWN = spawnOf(PARK.SPAWN);
+/** Today's start pad, now the Scrap Garden deck. */
+export const GARDEN_SPAWN = spawnOf(PARK.GARDEN_SPAWN);
+export const CHECKPOINT_POINTS = CHECKPOINTS.map((c) => ({ id: c.id, name: c.name, x: c.at[0], z: c.at[1], y: groundAt(c.at[0], c.at[1]), heading: 0 }));
+
+/** The name of the zone a point is in (section 5), or null. */
+export function zoneNameAt(px, pz) {
+  for (const zn of ZONES) if (px >= zn.px[0] && px <= zn.px[1] && pz >= zn.pz[0] && pz < zn.pz[1]) return zn.name;
+  return null;
+}
 
 // Tag spots: the panel and the point that triggers it. Riding within TAG_RADIUS of the panel sprays it; a panel
-// beyond the rider's reach (|px| > PX_LIMIT) triggers from the nearest point the rider can reach.
+// beyond the rider's reach (outside limitsAt) triggers from the nearest point the rider can reach.
 export const TAG_RADIUS = 2.5;
-export const TAG_ZONES = TAG_SPOTS.map(([px, pz, facing, h], i) => ({
-  id: `TAG${i + 1}`, x: px, z: pz, facing, height: h || null, y: groundAt(px, pz),
-  tx: Math.max(-PARK.PX_LIMIT + 0.5, Math.min(PARK.PX_LIMIT - 0.5, px)), tz: pz,
-}));
+export const TAG_ZONES = TAG_SPOTS.map(([px, pz, facing, h], i) => {
+  const [l, r] = limitsAt(pz);
+  return { id: `TAG${i + 1}`, x: px, z: pz, facing, height: h || null, y: groundAt(px, pz), tx: Math.max(l + 0.5, Math.min(r - 0.5, px)), tz: pz };
+});
 /** The tag zone a rider at (px, pz) is inside, among those not yet sprayed. */
 export function tagZoneAt(px, pz, done = new Set()) {
   for (const t of TAG_ZONES) if (!done.has(t.id) && Math.hypot(px - t.tx, pz - t.tz) <= TAG_RADIUS) return t;

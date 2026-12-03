@@ -8,6 +8,9 @@ import { createAutopilot } from '../src/sim/autopilot.js';
 import { createChaseCamera, overQuarter } from '../src/render/camera.js';
 import { snowAt, groundAt } from '../src/park/terrain.js';
 import { SOLIDS } from '../src/park/solids.js';
+import { LAP, gardenRider } from './garden.mjs';
+
+// Park v2: today's park is the Scrap Garden (pz + G); its lines end in a tow gate as today's did via the berm.
 
 const DT = 1 / 120;
 const view = (r) => ({ ...r, heading: r.mode === 'AIR' ? Math.atan2(r.vx, r.vz) : r.heading });
@@ -24,8 +27,8 @@ function check(cam, worst) {
 
 for (const line of ['centre', 'left', 'right']) {
   test(`camera stays above the snow and out of every box on the ${line} line`, (tc) => {
-    const r = createRider();
-    const ap = createAutopilot({ line, railPops: true, tricks: true });
+    const r = gardenRider();
+    const ap = createAutopilot({ line: LAP[line], railPops: true, tricks: true });
     const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000);
     const chase = createChaseCamera(cam);
     chase.reset(view(r));
@@ -46,7 +49,7 @@ for (const line of ['centre', 'left', 'right']) {
 }
 
 test('over a quarter pipe the camera holds its position and only turns to follow the rider', (tc) => {
-  const r = createRider({ spawn: { x: 36, z: 96, heading: Math.PI / 2 - 0.35 } });
+  const r = gardenRider({ x: 36, z: 96, heading: Math.PI / 2 - 0.35 });
   r.speed = 13;
   const cam = new THREE.PerspectiveCamera(60, 16 / 9, 0.1, 1000);
   const chase = createChaseCamera(cam);

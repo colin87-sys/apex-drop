@@ -4,9 +4,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config.js';
+import { GARDEN } from '../park/layout.js';
 import { SHARED, GLSL_COMMON } from './shaderLib.js';
 
-const PARK_CENTRE = new THREE.Vector3(0, -12, -100);
+// the Scrap Garden's centre (park v2 moves today's park down the mountain; step 3 makes the sky follow the camera)
+const PARK_CENTRE = new THREE.Vector3(0, -12 + GARDEN.DY, -100 - GARDEN.DZ);
 
 export function buildSkyDome() {
   const mat = new THREE.ShaderMaterial({
@@ -191,7 +193,7 @@ export function buildClouds() {
   mesh.name = 'clouds';
   mesh.renderOrder = -5;
   mesh.frustumCulled = false;
-  mesh.position.copy(PARK_CENTRE).setY(0);
+  mesh.position.copy(PARK_CENTRE).setY(GARDEN.DY);
   return mesh;
 }
 
@@ -228,7 +230,7 @@ export function buildMountains() {
         const jitter = Math.sin(t * 97 + row * 13 + ring.seed) * 0.08;
         const rr = ring.R + rowsR[row] * ring.depth * (0.85 + 0.15 * Math.sin(t * 3 + ring.seed));
         const y = row === 0 ? -80 : ring.base * 0.2 + (rowsH[row] + jitter) * (ring.base + ring.peak * h);
-        return new THREE.Vector3(Math.sin(t) * rr + PARK_CENTRE.x, y, -Math.cos(t) * rr + PARK_CENTRE.z);
+        return new THREE.Vector3(Math.sin(t) * rr + PARK_CENTRE.x, y + GARDEN.DY, -Math.cos(t) * rr + PARK_CENTRE.z);
       };
       for (let row = 0; row < rowsR.length - 1; row++) {
         const a = P(t0, row), b = P(t1, row), c = P(t1, row + 1), d = P(t0, row + 1);
@@ -245,7 +247,7 @@ export function buildMountains() {
       // use the side of the face that looks toward the park
       if (nx * (PARK_CENTRE.x - pos[f].x) + nz * (PARK_CENTRE.z - pos[f].z) < 0) { nx = -nx; ny = -ny; nz = -nz; }
       const ndl = nx * sun.x + ny * sun.y + nz * sun.z;
-      const cy = (pos[f].y + pos[f + 1].y + pos[f + 2].y) / 3;
+      const cy = (pos[f].y + pos[f + 1].y + pos[f + 2].y) / 3 - GARDEN.DY;
       const steep = Math.abs(ny) < 0.5;
       const band = Math.sin(cy * 0.09 + pos[f].x * 0.01) > 0.35;
       if (ndl > 0.25) tmp.copy(snowLit); else if (ndl > 0.0) tmp.copy(snowShade); else tmp.copy(snowDeep);

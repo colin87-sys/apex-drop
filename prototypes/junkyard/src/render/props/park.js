@@ -8,7 +8,7 @@ import { PropBuilder, lin } from './builder.js';
 import { buildContainer, buildDrum } from './container.js';
 import { addPaintedTube, addPosts, buildKinkRail } from './rails.js';
 import { V, W, beam, beamGeometry, lattice, gridGeometry, rng } from './parts.js';
-import { BOXES, BONKS, QUARTERS, SCENERY, START_PAD } from '../../park/layout.js';
+import { BOXES, BONKS, QUARTERS, SCENERY, GARDEN, GARDEN_DECK } from '../../park/layout.js';
 import { SOLIDS, STAIR_SOLIDS } from '../../park/solids.js';
 import { RAIL_PATHS, railPointAt } from '../../park/rails.js';
 import { BONK_TARGETS, HOOP_ZONE } from '../../park/zones.js';
@@ -24,8 +24,14 @@ const steelOpts = (hex = '#8f949c', rust = 0.5) => ({ colour: lin(hex), rust, ch
 const concrete = (hex = '#a9adb5') => ({ colour: lin(hex), rust: 0.04, chip: 0.25, cap: 1 });
 const CAR_COLOURS = ['#B5432F', '#2F6DB5', '#1FA6A0', '#E3DCC6', '#6A6E7A', '#8E4F9E', '#D98A2B'];
 
-export const REGIONS = ['back', 'A', 'B', 'C'];
-export const regionOf = (pz) => (pz < -12.5 ? 'back' : pz < 78 ? 'A' : pz < 142 ? 'B' : 'C');
+// Park v2: today's park is the Scrap Garden, moved downhill by GARDEN.DZ. `gz` moves a pz written in today's
+// frame; the regions are today's, in that frame, plus the summit (the billboard).
+const gz = (pz) => pz + GARDEN.DZ;
+export const REGIONS = ['summit', 'back', 'A', 'B', 'C'];
+export const regionOf = (pz) => {
+  const t = pz - GARDEN.DZ;
+  return pz < GARDEN.pz0 - 60 ? 'summit' : t < -12.5 ? 'back' : t < 78 ? 'A' : t < 142 ? 'B' : 'C';
+};
 
 // ---------------------------------------------------------------------------------------------------------
 // Containers and walls of containers
@@ -65,6 +71,35 @@ function containerWalls(pick, decals) {
       }
     }
   }
+}
+
+/** The Garden gate (PLAN-v2 section 5): two containers stood on end where the start wall was. Riders arrive
+ *  between them from the mountain above. They carry the start wall's four graffiti pieces, one on each broad
+ *  face (index = container, level 0 = uphill face, 1 = downhill face). */
+function gateContainers(pick, decals) {
+  const L = 12.2, Wd = 2.44, D = 2.59;
+  SCENERY.gateContainers.forEach(([px, pz], i) => {
+    let g = Infinity;
+    for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1], [0, 0]]) g = Math.min(g, groundAt(px + dx * Wd / 2, pz + dz * D / 2));
+    const pb = pick(pz);
+    const x = px, z = -pz, y0 = g - 0.3, y1 = y0 + L;
+    const colour = lin(i ? P.teal : '#D9A22B');
+    // the body, its corner posts and a few ribs (a container on end: its length is the height)
+    pb.box(x - Wd / 2, y0, z - D / 2, x + Wd / 2, y1, z + D / 2, { colour, rust: 0.55, chip: 0.6, cap: 1 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      pb.box(x + sx * Wd / 2 - 0.09, y0, z + sz * D / 2 - 0.09, x + sx * Wd / 2 + 0.09, y1 + 0.02, z + sz * D / 2 + 0.09, steelOpts('#4a4e57', 0.6));
+    }
+    for (let k = 1; k < 8; k++) {
+      const yy = y0 + (k * L) / 8;
+      pb.box(x - Wd / 2 - 0.03, yy - 0.05, z - D / 2 - 0.03, x + Wd / 2 + 0.03, yy + 0.05, z + D / 2 + 0.03, { colour, rust: 0.7, chip: 0.4, cap: 0.3 });
+    }
+    // a snow cap on the top end
+    pb.box(x - Wd / 2 - 0.02, y1 + 0.02, z - D / 2 - 0.02, x + Wd / 2 + 0.02, y1 + 0.2, z + D / 2 + 0.02, snowOpts);
+    // the graffiti: a stacked piece low on each broad face, readable on the way in and from the Garden
+    for (const [level, s] of [[0, 1], [1, -1]]) {
+      decals.push({ wall: 'GATE', index: i, level, centre: W(x, g + 2.6, pz - s * (D / 2 + 0.045)), normal: V(0, 0, s), width: Wd - 0.3, height: 2.2, maxAspect: 1.2 });
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -587,7 +622,7 @@ function billboard(pb, decals) {
 }
 
 function tyrePiles(pick, r) {
-  const piles = [[-63, 24], [64, 46], [-62, 98], [63, 150], [-64, 184], [-20, 196], [44, 196]];
+  const piles = [[-63, 24], [64, 46], [-62, 98], [63, 150], [-64, 184], [-20, 196], [44, 196]].map(([x, z]) => [x, gz(z)]);
   for (const [px, pz] of piles) {
     const pb = pick(pz);
     const n = 4 + Math.floor(r() * 4);
@@ -616,26 +651,27 @@ export function buildParkProps() {
   decals.push({ word: 'RUST', centre: W(d2.c[0] + d2.sx / 2 + 0.045, boxTop(d2) - 1.3, d2.c[1] + 3), normal: V(1, 0, 0), width: 5.6, height: 2.0 });
   decals.push({ word: 'TWEAK', centre: W(d2.c[0] - d2.sx / 2 - 0.045, boxTop(d2) - 1.3, d2.c[1] - 3.5), normal: V(-1, 0, 0), width: 5.6, height: 2.0 });
   containerWalls(pick, decals);
-  bus(pick(102), BOXES.find((b) => b.id === 'D3'), decals);
+  bus(pick(gz(102)), BOXES.find((b) => b.id === 'D3'), decals);
   carWalls(pick);
   rails(pick, r);
-  funbox(pick(126), SOLIDS.find((s) => s.id === 'F1'));
-  dock(pick(160), SOLIDS.find((s) => s.id === 'D5'), decals);
+  funbox(pick(gz(126)), SOLIDS.find((s) => s.id === 'F1'));
+  dock(pick(gz(160)), SOLIDS.find((s) => s.id === 'D5'), decals);
   for (const s of STAIR_SOLIDS) stairs(pick(s.pz0), s);
-  tankQuarter(pick(100), QUARTERS[0], decals);
-  copingQuarter(pick(160), QUARTERS[1]);
+  tankQuarter(pick(gz(100)), QUARTERS[0], decals);
+  copingQuarter(pick(gz(160)), QUARTERS[1]);
   bonks(pick, r);
-  const hook = hoop(pick(142));
+  const hook = hoop(pick(gz(142)));
   for (const c of SCENERY.towerCranes) towerCrane(pick(c.at[1]), c, c.holds ? hook : null);
   for (const [px, pz] of SCENERY.floodlights) floodlight(pick(pz), px, pz);
   canopy(pick(SCENERY.canopy.at[1]), ...SCENERY.canopy.at);
-  flags(pick(0));
-  billboard(builders.back, decals);
+  flags(pick(gz(0)));
+  billboard(builders.summit, decals);
+  gateContainers(pick, decals);
   tyrePiles(pick, r);
-  // chain-link fence: beside the start pad and along the outer banks by the tows' top turn
-  fence(builders.A, START_PAD.px1 + 2, -12, START_PAD.px1 + 12, -12, fences);
-  fence(builders.A, START_PAD.px0 - 2, -12, START_PAD.px0 - 12, -12, fences);
-  fence(builders.C, -64, 140, -64, 160, fences);
-  fence(builders.B, 64, 76, 64, 84, fences);
+  // chain-link fence: beside the Garden deck and along the outer banks by the tows' top turn
+  fence(builders.A, GARDEN_DECK.px1 + 2, gz(-12), GARDEN_DECK.px1 + 12, gz(-12), fences);
+  fence(builders.A, GARDEN_DECK.px0 - 2, gz(-12), GARDEN_DECK.px0 - 12, gz(-12), fences);
+  fence(builders.C, -64, gz(140), -64, gz(160), fences);
+  fence(builders.B, 64, gz(76), 64, gz(84), fences);
   return { builders, decals, fences, d1: c1 };
 }

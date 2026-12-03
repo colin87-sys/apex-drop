@@ -10,9 +10,9 @@
 // Attributes: position (world), normal (from the height function), groom (0..1: corduroy over the whole
 // rideable park, strongest on kickers and mounds), ao (1 = open snow, lower in creases and where props sit).
 import * as THREE from 'three';
-import { snowAt, featureDistance, groomAt, baseAt } from '../park/terrain.js';
+import { snowAt, featureDistance, groomAt, baseAt, limitsAt } from '../park/terrain.js';
 import { FOOTPRINTS, distanceTo } from '../park/footprints.js';
-import { PARK } from '../park/layout.js';
+import { PARK, GARDEN } from '../park/layout.js';
 
 // Props that stand in the snow and darken it at their foot: boxes, stairs, pipes lying on the snow, and the
 // free-standing bonk targets. (Rails stand on posts and kickers are snow, which the crease term handles.)
@@ -40,8 +40,10 @@ export function snowAo(px, pz, height) {
 }
 
 /** Corduroy weight: everywhere on the rideable snow, fading out over the last 6 m before the edges. */
+const LIM = [0, 0];
 function corduroyAt(px, pz) {
-  const ex = Math.min(1, Math.max(0, (PARK.PX_LIMIT - Math.abs(px)) / 6));
+  const [l, r] = limitsAt(pz, LIM);
+  const ex = Math.min(1, Math.max(0, Math.min(px - l, r - px) / 6));
   const ez = Math.min(1, Math.max(0, (pz - PARK.PZ_MIN + 2) / 4), Math.max(0, (PARK.PZ_MAX - pz) / 6));
   return 0.7 * ex * ez;
 }
@@ -56,7 +58,9 @@ const LOD4 = true; // the 4 m level (step 12)
 // Rideable snow: a 1 m grid over this rectangle (the park plus a margin onto the banks). The skirt outside it
 // uses SKIRT_STEP cells at the seam, growing outward; the inner mesh's outermost ring is placed on the straight
 // skirt edges so the two never crack.
-const INNER = { px0: -72, px1: 72, pz0: -22, pz1: 222 };
+// Park v2, until the streaming tiles of step 3: the fine grid covers the Scrap Garden (today's park moved by
+// GARDEN.DZ), the skirt the rest within `reach`.
+const INNER = { px0: -72, px1: 72, pz0: -22 + GARDEN.DZ, pz1: 222 + GARDEN.DZ };
 const SKIRT_STEP = 4;
 
 function growAxis(lo, hi, from, to, step, maxStep = 24, grow = 1.45) {

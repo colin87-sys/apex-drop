@@ -27,6 +27,18 @@ const VIEW = {
 
 // Shot sets per build step. `q` is the query string; `wait` the window flag that means ready.
 export const SETS = {
+  // park v2, step 1: the Scrap Garden at its new place, its gate, and the bare mountain above it
+  v2step01: [
+    { name: 'garden-start', q: '?view=look&cam=start', view: 'landscape', wait: '__shotReady' },
+    { name: 'garden-d1', q: '?view=look&cam=d1', view: 'landscape', wait: '__shotReady' },
+    { name: 'garden-overview', q: '?view=look&cam=overview', view: 'landscape', wait: '__shotReady' },
+    { name: 'garden-gate', q: '?view=look&cam=gardenGate', view: 'landscape', wait: '__shotReady' },
+    { name: 'garden-wall', q: '?view=look&cam=wall', view: 'landscape', wait: '__shotReady' },
+    { name: 'summit', q: '?view=look&cam=summitView', view: 'landscape', wait: '__shotReady' },
+    { name: 'ride-right-pipe', q: '?line=right&t=4.0&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'ride-left-kink', q: '?line=left&t=3.9&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'garden-start-portrait', q: '?view=look&cam=start', view: 'portrait', wait: '__shotReady' },
+  ],
   step01: [
     { name: 'blue-landscape', q: '?vendor=1', view: 'landscape', wait: '__vendor', settle: 1200 },
     { name: 'blue-portrait', q: '', view: 'portrait', settle: 1200 },

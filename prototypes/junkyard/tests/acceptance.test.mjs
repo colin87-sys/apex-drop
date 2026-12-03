@@ -6,7 +6,14 @@ import assert from 'node:assert/strict';
 import { createRider, MODE, popZoneAt } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import { RAIL_Q_BY_ID, railAt } from '../src/sim/railQuery.js';
-import { KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, START_PAD, BOXES, STAIRS, RAILS, BONKS, HOOP, TOWS, GAPS } from '../src/park/layout.js';
+import { KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, GARDEN_DECK, BOXES, STAIRS, RAILS, BONKS, HOOP, TOWS, GAPS } from '../src/park/layout.js';
+import { G, LAP, gardenRider } from './garden.mjs';
+
+// Park v2: today's park is the Scrap Garden, pz + G. Positions below are written in today's frame and moved
+// with G; today's start pad S0 is the Garden deck (GD); today's lines end in a tow gate, as they did via the berm.
+const START_PAD = GARDEN_DECK;
+const g = (pts) => pts.map(([x, z]) => [x, z + G]);
+const gs = (sp) => ({ ...sp, z: sp.z + G });
 import { shapeInfo, snowAt } from '../src/park/terrain.js';
 import { solidAt } from '../src/park/solids.js';
 import { RIDE } from '../src/config.js';
@@ -47,8 +54,8 @@ function usage(r, used, from) {
 
 test('500 jumps with random flicks and holds released at random times: every landing is ridden away', () => {
   const rnd = mulberry32(512);
-  const r = createRider();
-  const lines = ['centre', 'left', 'right'];
+  const r = gardenRider();
+  const lines = [LAP.centre, LAP.left, LAP.right];
   let laps = 0, ap = createAutopilot({ line: lines[0], railPops: true });
   let jumps = 0, flicked = 0, held = 0, seen = 0, t = 0;
   let flickAt = -1, holdFrom = -1, holdTo = -1, lastTakeoff = -1;
@@ -100,8 +107,8 @@ const NOT_ON_LINE = { left: ['F1'], right: ['Q1', 'Q2'] };
 const LINE_FEATURES = Object.fromEntries(Object.entries(PLAN_LINES).map(([k, v]) => [k, v.filter((f) => !(NOT_ON_LINE[k] || []).includes(f))]));
 for (const [line, want] of Object.entries(LINE_FEATURES)) {
   test(`the ${line} line works top to bottom: ${want.join(', ')}`, () => {
-    const r = createRider();
-    const ap = createAutopilot({ line, railPops: true });
+    const r = gardenRider();
+    const ap = createAutopilot({ line: LAP[line], railPops: true });
     const used = new Set(), from = { i: 0 };
     let t = 0;
     while (t < 90 && r.stats.laps < 1) { r.step(DT, ap.input(r)); usage(r, used, from); t += DT; }
@@ -116,7 +123,7 @@ for (const [line, want] of Object.entries(LINE_FEATURES)) {
 // An approach: a spawn, the path the autopilot steers along (park px, pz), a start speed, and optionally when to
 // pop. The rider must use the feature (ride it, take off from it, grind it, land on it, bonk it, thread it or
 // take it) within 20 simulated seconds.
-const down = (px, pz0, pz1, o = {}) => ({ spawn: { x: px, z: pz0, heading: 0 }, path: [[px, pz0], [px, pz1]], ...o });
+const down = (px, pz0, pz1, o = {}) => ({ spawn: { x: px, z: pz0 + G, heading: 0 }, path: [[px, pz0 + G], [px, pz1 + G]], ...o });
 function railApproach(id) {
   const q = RAIL_Q_BY_ID[id];
   const a = railAt(q, 0);
@@ -124,34 +131,35 @@ function railApproach(id) {
   const b = railAt(q, q.length);
   return { spawn: { x: a.x - ux * 7, z: a.z - uz * 7, heading: Math.atan2(ux, uz) }, path: [[a.x - ux * 7, a.z - uz * 7], [a.x, a.z], [b.x, b.z]], speed: 11 };
 }
-const popNear = (x, z, before = 2.6) => (r) => r.mode === MODE.RIDE && Math.hypot(r.x - x, r.z - z) < before;
+const popNear = (x, z, before = 2.6) => (r) => r.mode === MODE.RIDE && Math.hypot(r.x - x, r.z - G - z) < before;
 const APPROACH = {
-  S0: down(0, -8, 10),
+  GD: down(0, -8, 10),
   K0: down(28, 6, 30), K1: down(0, 10, 45, { speed: 14 }), K2: down(22, 46, 75), K3: down(0, 57, 80), K4: down(0, 78, 110, { speed: 15 }),
   K5: down(-24, 104, 130), K6: down(6, 118, 150, { speed: 16 }),
   W1: down(-28, 34.5, 60), W2: down(-26, 70, 90), W5: down(-30, 138, 165),
   // the funbox: ridden straight, the auto hop-on takes its bar (R5, which counts as the funbox); its up ramp
   // from the side; its down ramp only from on top (riding in, the bar or a hop always carries the rider past it)
-  F1a: { spawn: { x: -6, z: 113, heading: -0.5 }, path: [[-6, 113], [-11.2, 123], [-11.2, 135]] },
+  F1a: { spawn: gs({ x: -6, z: 113, heading: -0.5 }), path: g([[-6, 113], [-11.2, 123], [-11.2, 135]]) },
   F1b: down(-12.8, 127.5, 140),
   L1: down(0, 39, 60), L2: down(0, 104, 125), L3: down(-28, 57.6, 70), L4: down(6, 146, 168),
   SP: down(2.5, 165, 190),
-  Q1: { spawn: { x: 36, z: 96, heading: Math.PI / 2 - 0.35 }, path: [[36, 96], [52, 102]], speed: 13 },
-  Q2: { spawn: { x: 38, z: 160, heading: Math.PI / 2 - 0.35 }, path: [[38, 160], [54, 166]], speed: 13 },
+  Q1: { spawn: gs({ x: 36, z: 96, heading: Math.PI / 2 - 0.35 }), path: g([[36, 96], [52, 102]]), speed: 13 },
+  Q2: { spawn: gs({ x: 38, z: 160, heading: Math.PI / 2 - 0.35 }), path: g([[38, 160], [54, 166]]), speed: 13 },
   D1: down(0, 10, 45, { speed: 10.5 }), D2: down(-28, 34.5, 60), D3: down(0, 72, 115), F1: down(-13, 110, 135), D5: down(-30, 138, 165),
   // the stairs: the lane between the handrail R7 and the side ledge R8
   S1: down(-31.65, 156, 180),
   // the drums on D1: off K1 onto the roof, then a pop beside the drum
-  B1: { spawn: { x: -2.5, z: 12, heading: 0 }, path: [[-2.5, 12], [-2.5, 26], [-4.8, 37], [-4.8, 50]], speed: 13.5, pop: (r) => r.mode === MODE.RIDE && r.z > 35.7 && r.z < 38 },
-  B2: { spawn: { x: 2.5, z: 12, heading: 0 }, path: [[2.5, 12], [2.5, 26], [4.8, 37], [4.8, 50]], speed: 13.5, pop: (r) => r.mode === MODE.RIDE && r.z > 35.7 && r.z < 38 },
+  B1: { spawn: gs({ x: -2.5, z: 12, heading: 0 }), path: g([[-2.5, 12], [-2.5, 26], [-4.8, 37], [-4.8, 50]]), speed: 13.5, pop: (r) => r.mode === MODE.RIDE && r.z - G > 35.7 && r.z - G < 38 },
+  B2: { spawn: gs({ x: 2.5, z: 12, heading: 0 }), path: g([[2.5, 12], [2.5, 26], [4.8, 37], [4.8, 50]]), speed: 13.5, pop: (r) => r.mode === MODE.RIDE && r.z - G > 35.7 && r.z - G < 38 },
   B3: down(-21.5, 86, 105, { pop: popNear(-21.5, 98) }),
   B4: down(15, 110, 130, { pop: popNear(15, 122) }),
   // the barrel on the dock: up W5 (the ramp's camber pulls the rider about a metre right), a pop at the top
-  B5: { spawn: { x: -36, z: 140, heading: 0 }, path: [[-36, 140], [-36, 150], [-35.3, 157], [-35.3, 165]], pop: (r) => r.mode === MODE.RIDE && Math.abs(r.z - 155) < 1.2 },
+  B5: { spawn: gs({ x: -36, z: 140, heading: 0 }), path: g([[-36, 140], [-36, 150], [-35.3, 157], [-35.3, 165]]), pop: (r) => r.mode === MODE.RIDE && Math.abs(r.z - G - 155) < 1.2 },
   B6: down(12, 158, 178, { pop: popNear(12, 170) }),
   H1: down(6, 118, 150, { speed: 16 }),
-  T1: { spawn: { x: -48, z: 190, heading: -0.15 }, path: [[-48, 190], [-50, 201]], speed: 9 },
-  T2: { spawn: { x: 48, z: 190, heading: 0.15 }, path: [[48, 190], [50, 201]], speed: 9 },
+  // park v2: the lap tows' gates are at today's pz 192 (1826)
+  T1: { spawn: gs({ x: -48, z: 181, heading: -0.15 }), path: g([[-48, 181], [-50, 192]]), speed: 9 },
+  T2: { spawn: gs({ x: 48, z: 181, heading: 0.15 }), path: g([[48, 181], [50, 192]]), speed: 9 },
 };
 for (const rl of RAILS) APPROACH[rl.id] = railApproach(rl.id);
 
@@ -205,7 +213,7 @@ test('the six named gaps trigger', (tc) => {
 
 // ---- both tows ----
 for (const tow of TOWS) {
-  test(`${tow.id} returns the rider to the start pad in about 9 s`, (tc) => {
+  test(`${tow.id} returns the rider to the start pad (the Garden deck) in about 9 s`, (tc) => {
     const a = APPROACH[tow.id];
     const r = createRider({ spawn: a.spawn });
     r.speed = a.speed;

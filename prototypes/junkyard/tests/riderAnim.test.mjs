@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRider, MODE, popZoneAt } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
+import { LAP, gardenRider } from './garden.mjs';
 import { createRiderAnim, riderState, USED_CLIPS, UNUSED_CLIPS } from '../src/render/riderAnim.js';
 import { boardPack } from '../src/render/animPack.js';
 import { ankleWorld, mountWorld, qmul, qaxis, qrot, riderWorld } from '../src/vendor/apex/ik.js';
@@ -34,8 +35,8 @@ const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up
 const GRABS = ['indy', 'method', 'tail', 'mute', 'stalefish'];
 
 for (const [label, line, random] of [['the showcase on the right line', 'right', false], ['random flicks, holds, presses and slashes on the left line', 'left', true]]) test(`60 s of ${label}: feet on the bindings in every frame`, () => {
-  const r = createRider();
-  const ap = createAutopilot({ line, railPops: true, tricks: !random });
+  const r = gardenRider(); // park v2: today's park is the Scrap Garden
+  const ap = createAutopilot({ line: LAP[line], railPops: true, tricks: !random });
   const rnd = mulberry32(8);
   let holdLeft = 0, grabName = 'indy';
   const anim = createRiderAnim();

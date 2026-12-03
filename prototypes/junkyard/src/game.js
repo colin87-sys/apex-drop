@@ -28,7 +28,7 @@ import { createSfx } from './audio/sfx.js';
 import { snowAt } from './park/terrain.js';
 import { createShell, loadSave } from './ui/shell.js';
 import { createTags } from './render/tags.js';
-import { POP_ZONES, SPAWN, tagZoneAt } from './park/zones.js';
+import { POP_ZONES, GARDEN_SPAWN, tagZoneAt } from './park/zones.js';
 import * as THREE from 'three';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -37,11 +37,16 @@ const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPS
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
 export function createGame({ scene, camera, canvas, params, renderer }) {
-  const rider = createRider();
-  const LINE_ORDER = ['centre', 'left', 'right'];
+  // Park v2, until the main line exists (step 4): the game starts in the Scrap Garden and the title ride laps
+  // today's three lines there. `?line=centre|left|right` keeps working.
+  const SPAWN = GARDEN_SPAWN;
+  const rider = createRider({ spawn: SPAWN });
+  const LINE_ALIAS = { centre: 'gardenCentreLap', left: 'gardenLeftLap', right: 'gardenRightLap' };
+  const lineOf = (name) => LINE_ALIAS[name] || name;
+  const LINE_ORDER = ['gardenCentreLap', 'gardenLeftLap', 'gardenRightLap'];
   const railPops = params.get('pops') !== '0'; // the autopilot pops the rail gaps (as a showcase)
   const showTricks = params.get('tricks') !== '0'; // and throws a trick in each big air
-  let autopilot = createAutopilot({ line: params.get('line') || 'centre', railPops, tricks: showTricks });
+  let autopilot = createAutopilot({ line: lineOf(params.get('line') || 'centre'), railPops, tricks: showTricks });
   const chase = createChaseCamera(camera);
   const view = createRiderView(scene, { shadowKind: QUALITY[scene.userData.shadowInfo?.tier || 'medium']?.riderShadow });
   const anim = createRiderAnim();
@@ -95,7 +100,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     seen: 0,
     twist: 0, twistT: 1, twistAmp: 0, twistDur: 0.3,
     log: [], // recent events for tests and tools
-    lineName: params.get('line') || 'centre',
+    lineName: lineOf(params.get('line') || 'centre'),
   };
   window.__events = game.log;
   const record = (e) => { game.log.push(e); if (game.log.length > 200) game.log.splice(0, 100); };

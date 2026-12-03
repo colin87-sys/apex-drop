@@ -5,6 +5,10 @@ import { createRider, MODE } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import { RAIL_Q_BY_ID, railAt, nearestOnRail } from '../src/sim/railQuery.js';
 import { predictAir } from '../src/sim/predict.js';
+import { G, LAP, gardenRider } from './garden.mjs';
+import { GARDEN } from '../src/park/layout.js';
+
+// Park v2: today's park is the Scrap Garden (pz + G); its lines end in a tow gate as today's did via the berm.
 
 const DT = 1 / 120;
 function mulberry32(a) {
@@ -12,8 +16,8 @@ function mulberry32(a) {
 }
 
 function rideLine(line, railPops) {
-  const r = createRider();
-  const ap = createAutopilot({ line, railPops });
+  const r = gardenRider();
+  const ap = createAutopilot({ line: LAP[line], railPops });
   let t = 0;
   while (t < 60 && r.stats.laps < 1) { r.step(DT, ap.input(r)); t += DT; }
   return { r, t, grinds: r.events.filter((e) => e.type === 'grind').map((e) => e.rail), gaps: r.events.filter((e) => e.type === 'gap').map((e) => e.id) };
@@ -35,14 +39,17 @@ test('the autopilot completes the right line: both pipe gaps, the boom gap and t
   for (const g of ['PIPE_TO_PIPE', 'BOOM_TO_BOOM']) assert.ok(gaps.includes(g), `gaps ${gaps}`);
 });
 
-test('doing nothing is a good ride: the berm, a tow and a second lap', () => {
-  const r = createRider();
+// Park v2 removed the berm and its guide to the tows (zone 6, BERM_GUIDE_Z): an idle rider now rides on out of
+// the Garden toward the finale. Doing nothing is still a good ride through the whole Garden.
+test('doing nothing is a good ride: through the Garden and out over The Edge', () => {
+  const r = gardenRider();
   let t = 0;
-  while (t < 90 && r.stats.laps < 2) { r.step(DT, {}); t += DT; }
-  assert.equal(r.stats.laps, 2, `laps ${r.stats.laps} at ${r.x.toFixed(1)}, ${r.z.toFixed(1)}`);
+  while (t < 90 && r.z < GARDEN.pz1 + 10) { r.step(DT, {}); t += DT; }
+  assert.ok(r.z >= GARDEN.pz1 + 10, `stopped at ${r.x.toFixed(1)}, ${r.z.toFixed(1)}`);
+  assert.ok(t < 40, `took ${t.toFixed(1)} s`);
   assert.equal(r.stats.respawns, 0);
-  // the tow is a ride up, not a jump cut: no respawn and no wipe
   assert.ok(!r.events.some((e) => e.wipe), 'no wipe');
+  assert.ok(r.stats.takeoffs >= 3, `takeoffs ${r.stats.takeoffs}`);
 });
 
 // Put the rider on the snow lined up with a rail, a few metres before it, with some spread, and let the auto
@@ -123,7 +130,7 @@ test('rails are in the air predictor: a pop toward the next rail predicts landin
 });
 
 test('the quarter pipes launch the rider up and bring them back down to ride out', () => {
-  const r = createRider({ spawn: { x: 36, z: 96, heading: Math.PI / 2 - 0.35 } });
+  const r = gardenRider({ x: 36, z: 96, heading: Math.PI / 2 - 0.35 });
   r.speed = 13;
   let up = false, t = 0;
   while (t < 6) {

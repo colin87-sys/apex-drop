@@ -3,11 +3,10 @@
 // Pure: no three.js, no DOM.
 //
 // Where a line passes a rail's first point, the autopilot lines up on the rail a few metres early (a lead-in
-// point) and follows the rail to its end, so the auto hop-on takes it. Past the bottom of the run it heads for
-// the nearer tow gate. With `railPops` it taps in a rail's gold zone when the rail starts a named gap.
-import { LINES } from '../park/layout.js';
-import { GRIND } from '../config.js';
-import { RAILS_Q, railAt, TOWS_Q } from './railQuery.js';
+// point) and follows the rail to its end, so the auto hop-on takes it. A line that ends at a tow gate rides into
+// it. With `railPops` it taps in a rail's gold zone when the rail starts a named gap.
+import { LINES, GARDEN_LAP_GATE } from '../park/layout.js';
+import { RAILS_Q, railAt } from './railQuery.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -42,9 +41,20 @@ function withRails(pts) {
 // The showcase tricks the title ride throws, in turn: a flick direction, and whether to hold after it (a grab).
 const SHOW = [['left', false], ['up', false], ['right', true], ['up-left', false], [null, true], ['down', false], ['right', false], ['down-left', true]];
 
-export function createAutopilot({ line = 'centre', lookAhead = 10, gain = 2.0, pops = null, railPops = false, tricks = false } = {}) {
+/** A line by name: a LINES entry, or '<garden line>Lap' for that line then into the nearer tow gate. */
+export function resolveLine(line) {
+  if (typeof line !== 'string') return line;
+  if (LINES[line]) return LINES[line];
+  const base = line.replace(/Lap$/, '');
+  if (line.endsWith('Lap') && LINES[base]) return [...LINES[base], GARDEN_LAP_GATE[base]];
+  throw new Error(`no line ${line}`);
+}
+
+// `runOn`: past the end of the line keep going the way its last leg goes (named lines); otherwise (a scripted
+// approach given as points, or a Garden lap ending at a tow gate) keep steering for the last point, as today.
+export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 2.0, pops = null, railPops = false, tricks = false, runOn = typeof line === 'string' && !line.endsWith('Lap') } = {}) {
   let lastTakeoff = -1, show = 0, cur = null;
-  const pts = withRails(typeof line === 'string' ? LINES[line] : line);
+  const pts = withRails(resolveLine(line));
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   const total = cum[cum.length - 1];
@@ -54,13 +64,19 @@ export function createAutopilot({ line = 'centre', lookAhead = 10, gain = 2.0, p
     for (let i = 0; i + 1 < pts.length; i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
       const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1;
-      const t = clamp(((x - ax) * vx + (z - az) * vz) / L2, 0, 1);
+      // the last leg runs on past its end, so a rider beyond the line keeps going the same way
+      const t = clamp(((x - ax) * vx + (z - az) * vz) / L2, 0, runOn && i + 2 === pts.length ? Infinity : 1);
       const d = Math.hypot(ax + vx * t - x, az + vz * t - z);
       if (d < bd) { bd = d; best = cum[i] + t * Math.sqrt(L2); }
     }
     return { s: best, d: bd };
   }
   function pointAt(s) {
+    if (s > total && runOn) {
+      // past the end: keep going the way the last leg goes
+      const n = pts.length, [ax, az] = pts[n - 2], [bx, bz] = pts[n - 1], L = Math.hypot(bx - ax, bz - az) || 1;
+      return [bx + (bx - ax) / L * (s - total), bz + (bz - az) / L * (s - total)];
+    }
     s = clamp(s, 0, total);
     let i = 0;
     while (i + 2 < cum.length && cum[i + 1] < s) i++;
@@ -86,17 +102,10 @@ export function createAutopilot({ line = 'centre', lookAhead = 10, gain = 2.0, p
         if (cur && cur[1]) { hold = true; grab = ['method', 'indy', 'tail', 'mute', 'stalefish'][show % 5]; }
       }
       if (r.mode === 'GRIND') return { steer: 0, pop };
-      let tx, tz;
-      if (r.z > GRIND.BERM_GUIDE_Z - 4) {
-        // the bottom of the run: the nearer tow gate
-        const g = TOWS_Q.reduce((a, b) => (Math.hypot(a.gate[0] - r.x, a.gate[1] - r.z) < Math.hypot(b.gate[0] - r.x, b.gate[1] - r.z) ? a : b)).gate;
-        [tx, tz] = g;
-      } else {
-        const { s } = project(r.x, r.z);
-        // a shorter look-ahead while lining up on a rail
-        const near = RAILS_Q.some((q) => { const a = railAt(q, 0); return Math.hypot(a.x - r.x, a.z - r.z) < 14 && a.z > r.z; });
-        [tx, tz] = pointAt(s + (near ? lookAhead * 0.6 : lookAhead));
-      }
+      const { s } = project(r.x, r.z);
+      // a shorter look-ahead while lining up on a rail
+      const near = RAILS_Q.some((q) => { const a = railAt(q, 0); return Math.hypot(a.x - r.x, a.z - r.z) < 14 && a.z > r.z; });
+      const [tx, tz] = pointAt(s + (near ? lookAhead * 0.6 : lookAhead));
       const err = wrap(Math.atan2(tx - r.x, tz - r.z) - r.heading);
       const steer = r.mode === 'AIR' ? clamp(err * gain * 0.5, -1, 1) : clamp(err * gain, -1, 1);
       return { steer, pop, flick, hold, grab };
