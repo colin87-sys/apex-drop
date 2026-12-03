@@ -13,6 +13,6 @@ export default defineConfig({
   server: { host: true, port: 5180, allowedHosts: true, fs: { strict: true, allow: [here] } },
   preview: { host: true, port: 5181, allowedHosts: true },
   // pre-bundle every three.js entry the code uses, so the first page load never triggers a reload
-  optimizeDeps: { include: ['three', 'three/examples/jsm/utils/BufferGeometryUtils.js', 'three/examples/jsm/loaders/GLTFLoader.js'] },
+  optimizeDeps: { include: ['three', 'three/examples/jsm/utils/BufferGeometryUtils.js', 'three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/geometries/RoundedBoxGeometry.js'] },
   build: { outDir: path.join(here, 'dist'), emptyOutDir: true, chunkSizeWarningLimit: 1200 },
 });

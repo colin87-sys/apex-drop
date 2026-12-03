@@ -22,6 +22,7 @@ export const SHOT_CAMS = {
   d1close: () => ({ pos: [4.5, 1.7, 29.5], look: [-0.5, 1.6, 35.8], rider: { px: 3.2, pz: 31.5, heading: -0.45 } }),
   r1: () => ({ pos: [-21.5, 2.0, 14.5], look: [-28, 0.6, 26] }),
   sun: () => ({ pos: [6, 2.0, 22], look: [6 - 40 * Math.sin(0.436), 15, 22 + 40 * Math.cos(0.436)] }),
+  bank: () => chase(-57, 52, -0.12),
   terraceB: () => chase(0, 84, 0),
   pit: () => ({ pos: [-4, 3.5, 146], look: [-18, 0, 168] }),
   overview: () => ({ pos: [70, 70, -50], look: [0, -15, 95], fov: 50 }),

@@ -148,3 +148,92 @@ export function buildSnowGeometries({ fine = true, reach = 380, chunkRows = 40 }
 /** Helper: park -> world position. */
 export const toWorld = (px, y, pz, out = new THREE.Vector3()) => out.set(px, y, -pz);
 export { baseAt };
+
+// ---- Snow material ----
+// Two soft tones by angle to the sun (white facing it, #C9D8FA turned away), cast shadows in #9DB4F0 with a
+// hard edge, sparkle from a 3 cm hash grid (strongest looking toward the sun, gone by 30 m), grooming stripes
+// down the fall line on kickers and mounds. No outline.
+import { SHARED, GLSL_COMMON, GLSL_SHADOW, withShared } from './shaderLib.js';
+import { LIGHT } from '../config.js';
+
+export function createSnowMaterial({ sparkle = true } = {}) {
+  return new THREE.ShaderMaterial({
+    name: 'Snow',
+    fog: true,
+    uniforms: withShared(),
+    defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: LIGHT.SPARKLE_FADE.toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: LIGHT.GROOM_CONTRAST.toFixed(3) },
+    vertexShader: /* glsl */ `
+      attribute float groom;
+      varying vec3 vWorld;
+      varying vec3 vNormal;
+      varying float vGroom;
+      #include <fog_pars_vertex>
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorld = wp.xyz;
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        vGroom = groom;
+        vec4 mvPosition = viewMatrix * wp;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uSunDir, uSnowSun, uSnowAway, uSnowShadow;
+      uniform float uSparkle;
+      varying vec3 vWorld;
+      varying vec3 vNormal;
+      varying float vGroom;
+      #include <fog_pars_fragment>
+      ${GLSL_COMMON}
+      ${GLSL_SHADOW}
+      void main() {
+        vec3 n = normalize(vNormal);
+        float ndl = dot(n, uSunDir);
+        // facing the sun -> white, turned away -> pale blue
+        float tone = smoothstep(-0.05, 0.62, ndl);
+        // very fine, cool micro-variation so the white has some tooth and glints can read on it
+        float grain = jjNoise3(vWorld * vec3(5.0, 5.0, 5.0)) * 0.6 + jjNoise3(vWorld * 1.3) * 0.4;
+        vec3 sunCol = uSnowSun * (0.965 + 0.035 * grain);
+        vec3 col = mix(uSnowAway, sunCol, tone);
+        // cast shadows (only where the face is lit at all), hard edge
+        float sh = jjShadow(vWorld, n, uSunDir);
+        // on faces nearly edge-on to the sun the map is stretched into stair steps: fade the cast shadow out
+        // there (those faces already take the pale-blue facing-away tone)
+        float sun = mix(1.0, sh, smoothstep(0.05, 0.24, ndl));
+        vec3 shadowCol = uSnowShadow * (0.97 + 0.05 * grain);
+        col = mix(shadowCol, col, sun);
+        // grooming: stripes down the fall line (vary across x), faded before they alias
+        if (vGroom > 0.001) {
+          float fw = fwidth(vWorld.x);
+          float stripe = 0.5 + 0.5 * cos(6.2831853 * vWorld.x / GROOM_SPACING);
+          float aa = 1.0 - smoothstep(GROOM_SPACING * 0.25, GROOM_SPACING * 0.6, fw);
+          col *= 1.0 - GROOM_CONTRAST * vGroom * stripe * aa;
+        }
+        #if SPARKLE
+        {
+          vec3 toP = vWorld - cameraPosition;
+          float dist = length(toP);
+          vec3 vd = toP / dist;
+          vec2 cell = floor(vWorld.xz / SPARKLE_CELL);
+          float h = jjHash12(cell);
+          // a random facet per cell; it glints when it mirrors the sun into the eye
+          float h2 = jjHash12(cell + 17.31);
+          float h3 = jjHash12(cell - 9.7);
+          vec3 facet = normalize(n + vec3(h2 - 0.5, 0.0, h3 - 0.5) * 0.9);
+          float mirror = dot(reflect(vd, facet), uSunDir);
+          float toward = max(0.0, dot(normalize(vd.xz + 1e-4), normalize(uSunDir.xz + 1e-4)));
+          float thresh = mix(0.9985, 0.985, toward);
+          float g = smoothstep(thresh, 1.0, mirror) * step(0.55, h);
+          float px = fwidth(vWorld.x) + fwidth(vWorld.z);
+          float sizeFade = 1.0 - smoothstep(SPARKLE_CELL * 0.8, SPARKLE_CELL * 2.5, px);
+          float fade = (1.0 - smoothstep(SPARKLE_FADE * 0.4, SPARKLE_FADE, dist)) * sizeFade * sun * tone * uSparkle;
+          col += vec3(0.9, 0.95, 1.0) * g * fade * (0.6 + 0.8 * toward);
+        }
+        #endif
+        gl_FragColor = vec4(col, 1.0);
+        #include <fog_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+export { SHARED };

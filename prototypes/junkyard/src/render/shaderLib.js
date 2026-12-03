@@ -1,0 +1,97 @@
+// Shared GLSL and the shared lighting uniforms for every custom material (snow, junk, outline, sky).
+// Colours go into uniforms as THREE.Color (linear); shaders output through three's colour-space conversion,
+// with no tone mapping, so the plan's palette shows as written.
+import * as THREE from 'three';
+import { PALETTE, LIGHT } from '../config.js';
+
+/** Sun direction in world space (unit, toward the sun): 22 degrees up, 25 degrees left of downhill. */
+export function sunDirection(out = new THREE.Vector3()) {
+  const e = LIGHT.SUN_ELEVATION, a = LIGHT.SUN_AZIMUTH;
+  // downhill is world -z; the rider's left (facing downhill) is world -x
+  return out.set(-Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)).normalize();
+}
+
+const C = (hex) => new THREE.Color(hex);
+
+/** One object shared by every material, so the shadow map and sun are set in one place. */
+export const SHARED = {
+  uSunDir: { value: sunDirection() },
+  uSnowSun: { value: C(PALETTE.snowSun) },
+  uSnowAway: { value: C(PALETTE.snowAway) },
+  uSnowShadow: { value: C(PALETTE.snowShadow) },
+  uInk: { value: C(PALETTE.ink) },
+  uRust: { value: C(PALETTE.rust) },
+  uHaze: { value: C(PALETTE.haze) },
+  uShadowMap: { value: null },
+  uShadowMatrix: { value: new THREE.Matrix4() },
+  uShadowTexel: { value: new THREE.Vector2(1 / 2048, 1 / 2048) },
+  uShadowOn: { value: 0 },
+  uResolution: { value: new THREE.Vector2(1, 1) },
+  uPixelRatio: { value: 1 },
+  uTime: { value: 0 },
+  uSparkle: { value: 1 },
+};
+
+export const GLSL_COMMON = /* glsl */ `
+float jjHash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float jjHash13(vec3 p3) {
+  p3 = fract(p3 * 0.1031);
+  p3 += dot(p3, p3.zyx + 31.32);
+  return fract((p3.x + p3.y) * p3.z);
+}
+float jjNoise3(vec3 p) {
+  vec3 i = floor(p), f = fract(p);
+  vec3 u = f * f * (3.0 - 2.0 * f);
+  float a = jjHash13(i), b = jjHash13(i + vec3(1, 0, 0)), c = jjHash13(i + vec3(0, 1, 0)), d = jjHash13(i + vec3(1, 1, 0));
+  float e = jjHash13(i + vec3(0, 0, 1)), f1 = jjHash13(i + vec3(1, 0, 1)), g = jjHash13(i + vec3(0, 1, 1)), h = jjHash13(i + vec3(1, 1, 1));
+  return mix(mix(mix(a, b, u.x), mix(c, d, u.x), u.y), mix(mix(e, f1, u.x), mix(g, h, u.x), u.y), u.z);
+}
+float jjFbm3(vec3 p) {
+  return jjNoise3(p) * 0.55 + jjNoise3(p * 2.03 + 7.1) * 0.3 + jjNoise3(p * 4.11 + 3.7) * 0.15;
+}
+`;
+
+// The one-time park shadow: a depth texture rendered from the sun, sampled with a 3x3 filter and then
+// sharpened to a hard cel edge. Returns 1 in sun, 0 in shadow.
+export const GLSL_SHADOW = /* glsl */ `
+uniform sampler2D uShadowMap;
+uniform mat4 uShadowMatrix;
+uniform vec2 uShadowTexel;
+uniform float uShadowOn;
+float jjShadowRaw(vec3 world, vec3 n, vec3 sunDir) {
+  // normal offset grows at grazing angles; a small constant depth bias on top
+  float ndl = clamp(dot(n, sunDir), 0.0, 1.0);
+  vec3 p = world + n * (0.06 + 0.12 * (1.0 - ndl)) + sunDir * 0.04;
+  vec4 sc = uShadowMatrix * vec4(p, 1.0);
+  vec3 c = sc.xyz / sc.w;
+  if (c.x < 0.0 || c.x > 1.0 || c.y < 0.0 || c.y > 1.0 || c.z > 1.0) return 1.0;
+  // 3x3 box PCF, bilinearly weighted over a 4x4 tap grid, so the edge moves smoothly between texels
+  // (plain taps leave stair steps where a low sun stretches each texel across a slope)
+  vec2 g = c.xy / uShadowTexel - 0.5;
+  vec2 f = fract(g);
+  vec2 base = (floor(g) + 0.5) * uShadowTexel;
+  float lit = 0.0;
+  for (int y = -1; y <= 2; y++) {
+    float wy = y == -1 ? 1.0 - f.y : (y == 2 ? f.y : 1.0);
+    for (int x = -1; x <= 2; x++) {
+      float wx = x == -1 ? 1.0 - f.x : (x == 2 ? f.x : 1.0);
+      float d = texture2D(uShadowMap, base + vec2(float(x), float(y)) * uShadowTexel).r;
+      lit += wx * wy * step(c.z - 0.0004, d);
+    }
+  }
+  return lit / 9.0;
+}
+float jjShadow(vec3 world, vec3 n, vec3 sunDir) {
+  if (uShadowOn < 0.5) return 1.0;
+  return smoothstep(0.38, 0.62, jjShadowRaw(world, n, sunDir));
+}
+`;
+
+/** Merge the shared uniforms with a material's own (the shared ones are referenced, not copied). */
+export function withShared(own = {}) {
+  return { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...SHARED, ...own };
+}

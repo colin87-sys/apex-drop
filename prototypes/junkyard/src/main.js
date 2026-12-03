@@ -11,7 +11,7 @@ import { createMapOverlay, MAP_W, MAP_H, drawParkMap } from './debug/mapView.js'
 const canvas = document.getElementById('game');
 const fpsEl = document.getElementById('fps');
 const params = new URLSearchParams(location.search);
-const view = params.get('view') || 'grey';
+const view = params.get('view') || 'look';
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -100,4 +100,5 @@ buildView().then((r) => {
 if (params.has('vendor')) {
   import('./debug/vendorCheck.js').then((m) => m.vendorCheck(scene)).then((r) => { window.__vendor = r; });
 }
+window.__scene = scene;
 window.__ready = true;

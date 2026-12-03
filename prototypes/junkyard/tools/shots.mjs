@@ -44,6 +44,7 @@ export const SETS = {
     { name: 'r1', q: '?view=look&cam=r1', view: 'landscape', wait: '__shotReady' },
     { name: 'd1-close', q: '?view=look&cam=d1close', view: 'landscape', wait: '__shotReady' },
     { name: 'toward-sun', q: '?view=look&cam=sun', view: 'landscape', wait: '__shotReady' },
+    { name: 'left-bank', q: '?view=look&cam=bank', view: 'landscape', wait: '__shotReady' },
     { name: 'start-portrait', q: '?view=look&cam=start', view: 'portrait', wait: '__shotReady' },
   ],
 };

@@ -26,5 +26,6 @@ From the repo root the same works with `npm --prefix prototypes/junkyard run dev
 
 - `?vendor=1` loads the copied clip pack and board rig and logs the result.
 - `?view=map` top-down park map. In any view, `M` toggles the map overlay.
-- `?view=grey` grey-box park. `?view=look` the look slice (snow, sky, light, D1 and R1).
+- `?view=grey` grey-box park. `?view=look` (the default) the look slice: snow, sky, light, D1 and R1.
+- `&cam=start|d1|d1close|r1|sun|bank|terraceB|pit|overview` picks a shot camera; `&tier=low|medium|high` forces a quality tier; `&nocast=birches,firs,props` drops shadow casters (debugging).
 - `&cam=start|d1|d1close|r1|sun|terraceB|pit|overview` fixed cameras for screenshots.
