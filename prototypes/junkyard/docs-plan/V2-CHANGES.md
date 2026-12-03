@@ -522,3 +522,33 @@ After (`perf.mjs --ride --until 560`): Windlip 149k (snow 86k), Three Sisters 20
 
 Stills: `tools/shots.mjs --set v2fidelity`, copies in the project folder `v2-fun/fidelity/`. Not done from the
 list: the Trough's pink lip lines, scaffold ramp structures, crowds, chalet detail, the far view (step 5).
+
+### How to feel each one on the phone
+
+1. **Speed (1a).** Ride the main line without touching it and watch the screen edges: the white streaks start at
+   about 45 km/h and get thicker, longer and busier toward 115 km/h on the Last Send's run-in. Turn the sound up:
+   the wind rises in pitch and level with the speed and gets louder in every air.
+2. **Drop kick (1a).** Off any Sister: as the board tips down the landing the lens widens and the camera sinks; it
+   comes back as you level out. Each landing gives a shake that is bigger the further you fell.
+3. **Hang time (1a).** In the Sisters' and Kings' airs (over 1.1 s) the world slows a touch at the top of the arc.
+4. **Carving and the pump (1a, 1b).** Drag left and right: the rider leans onto the edge and throws spray every
+   time. Over the summit rollers, a landing, or a berm, drag left-right-left in rhythm (about two strokes a
+   second): each stroke in time chimes (higher each time) and puffs snow; the km/h creeps up.
+5. **PERFECT POP (1c).** Tap on the gold chevrons of a Sister: a gold ring opens, a chord hits, everything holds for
+   a beat, and you go noticeably higher and faster. A tap before the chevrons is the plain pop.
+6. **Boost (1d).** Land tricks and grabs and hit rails: the orange bar bottom left fills. Full, it glows and says
+   DOUBLE TAP. Double tap: BOOST!, the bar turns cyan, the lens widens and you surge for 2 s (blast a King or the
+   Last Send with it to fly further).
+7. **Trick chain (1d).** Flick in a big air, flick again as it turns or after it lands in the air: CHAIN x1.5,
+   x2, x2.5 (top right, with a tick each step). Land clean and it stays for the next jump; land sketchy and it
+   drops one step; ride 2 s without a trick and it clears with the line.
+8. **Line stakes (1e).** Under the score: YARD / MAIN / COURTS LINE x… with a bar. Hit features back to back and it
+   climbs; switch lanes while linked (the Blocktown side lines) for LANE SWITCH and two steps. The Yard pays
+   1.5x for tricks, the main line 2x for named gaps, the Courts pay for speed and fill the boost faster. At the
+   arch the card shows your medal, best line and its lane.
+9. **Spray tags (1f).** Glowing panels (yellow Yard, pink main, cyan Courts) beside five features of each line. Do a
+   trick as you pass one (a flick trick or grab in the air, or grind the rail) and it sprays with a mist and
+   TAG 1/5. All five in one run: ALL YARD TAGS (5,000). The finish card lists each lane's tags.
+10. **Juice (1g).** Every score pops up beside the rider and floats away; every landing squashes the rider. With
+   sound on: the music starts as a pad and adds drums, bass, then an arpeggio as the LINE multiplier climbs
+   (or Flow is on), and falls back as it decays.
