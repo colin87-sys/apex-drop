@@ -67,6 +67,7 @@ export const AIR = {
   CLEAN_E: 0.35,
   QP_MIN_UP: 5,
   QP_RETURN: 1.2,
+  STEP_UP: 0.6, // a box edge met in the air this far above the feet is stepped up onto (not in the plan)
 };
 
 // ---- GRIND ----

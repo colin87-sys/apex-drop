@@ -47,6 +47,16 @@ export const SETS = {
     { name: 'left-bank', q: '?view=look&cam=bank', view: 'landscape', wait: '__shotReady' },
     { name: 'start-portrait', q: '?view=look&cam=start', view: 'portrait', wait: '__shotReady' },
   ],
+  step04: [
+    { name: 'ride-start', q: '?t=0.6&freeze=1', view: 'landscape', wait: '__shotReady' },
+    { name: 'ride-k1-air', q: '?t=3.0&freeze=1', view: 'landscape', wait: '__shotReady' },
+    { name: 'ride-d1-roof', q: '?t=3.55&freeze=1', view: 'landscape', wait: '__shotReady' },
+    { name: 'ride-k4-air', q: '?t=8.2&freeze=1', view: 'landscape', wait: '__shotReady' },
+    { name: 'ride-k6-air', q: '?t=11.6&freeze=1', view: 'landscape', wait: '__shotReady' },
+    { name: 'ride-pit', q: '?t=14.5&freeze=1', view: 'landscape', wait: '__shotReady' },
+    { name: 'ride-portrait', q: '?t=3.0&freeze=1', view: 'portrait', wait: '__shotReady' },
+    { name: 'ride-live', q: '', view: 'landscape', wait: '__shotReady', settle: 3000 },
+  ],
   step03b: [
     { name: 'start-pad', q: '?view=look&cam=start', view: 'landscape', wait: '__shotReady' },
     { name: 'd1', q: '?view=look&cam=d1', view: 'landscape', wait: '__shotReady' },

@@ -112,7 +112,9 @@ function kickerAt(k, px, pz) {
   const side = sideFall(px, k.c[0], k.W / 2);
   if (side <= 0) return 0;
   if (pz <= lip) {
-    const kk = Math.tan(k.lip * DEG) * k.L / k.H;
+    // the lip angle is from the horizontal, so the shape adds the fall of the hill under the lip
+    const fall = slopeY(lip - 0.5) - slopeY(lip + 0.5);
+    const kk = (Math.tan(k.lip * DEG) + fall) * k.L / k.H;
     return k.H * kickerCurve((pz - z0) / k.L, kk) * side;
   }
   return Math.max(0, k.H - (pz - lip)) * side; // 45 degree back face
