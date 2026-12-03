@@ -18,11 +18,13 @@ export const MODE = { RIDE: 'RIDE', AIR: 'AIR', GRIND: 'GRIND' };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 
-// Line-magnet entries: a kicker's uphill edge, a rail's first point, a ramp's foot.
+// Line-magnet entries: a kicker's uphill edge, a rail's first point, a ramp's foot. Each also has the
+// direction the feature is ridden (`dir`, a heading) and its run (from the entry to `z1`, within `half` of its
+// centre line): once on the run the magnet straightens the rider onto that direction instead of the entry.
 export const MAGNET_ENTRIES = [
-  ...KICKERS.map((k) => ({ id: k.id, x: k.c[0], z: kickerSpan(k).z0 })),
-  ...RAILS.map((r) => ({ id: r.id, x: r.pts[0][0], z: r.pts[0][1] })),
-  ...RAMPS.map((r) => ({ id: r.id, x: r.px, z: r.pz0 })),
+  ...KICKERS.map((k) => ({ id: k.id, x: k.c[0], z: kickerSpan(k).z0, dir: 0, z1: kickerSpan(k).lip, half: k.W / 2 })),
+  ...RAILS.map((r) => ({ id: r.id, x: r.pts[0][0], z: r.pts[0][1], dir: Math.atan2(r.pts[1][0] - r.pts[0][0], r.pts[1][1] - r.pts[0][1]), z1: r.pts[0][1] + 1, half: 0.6 })),
+  ...RAMPS.map((r) => ({ id: r.id, x: r.px, z: r.pz0, dir: 0, z1: r.pz1, half: r.W / 2 })),
 ];
 
 /** The kicker a takeoff at (x, z) left from (within its width, between its run-up start and 1 m past the lip). */
@@ -112,6 +114,14 @@ export function createRider({ spawn = SPAWN, lapReset = false } = {}) {
 
   function magnet(dt) {
     let best = null, bd = RIDE.MAGNET_RANGE;
+    // on a feature's run: line up with it
+    for (const e of MAGNET_ENTRIES) {
+      if (r.z >= e.z && r.z <= e.z1 && Math.abs(r.x - e.x) <= e.half && Math.abs(wrap(e.dir - r.heading)) < Math.PI / 2) {
+        const diff = wrap(e.dir - r.heading);
+        r.heading = wrap(r.heading + clamp(diff, -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt));
+        return;
+      }
+    }
     for (const e of MAGNET_ENTRIES) {
       const dx = e.x - r.x, dz = e.z - r.z;
       const d = Math.hypot(dx, dz);

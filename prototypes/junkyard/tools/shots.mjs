@@ -57,6 +57,13 @@ export const SETS = {
     { name: 'ride-portrait', q: '?t=3.0&freeze=1', view: 'portrait', wait: '__shotReady' },
     { name: 'ride-live', q: '', view: 'landscape', wait: '__shotReady', settle: 3000 },
   ],
+  step05: [
+    { name: 'title', q: '', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'gold-zone-k1', q: '?t=2.25&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'gold-zone-k6', q: '?t=10.6&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 600 },
+    { name: 'title-portrait', q: '', view: 'portrait', wait: '__shotReady', settle: 1500 },
+    { name: 'ride-portrait', q: '?t=2.25&freeze=1&play=1', view: 'portrait', wait: '__shotReady', settle: 600 },
+  ],
   step03b: [
     { name: 'start-pad', q: '?view=look&cam=start', view: 'landscape', wait: '__shotReady' },
     { name: 'd1', q: '?view=look&cam=d1', view: 'landscape', wait: '__shotReady' },

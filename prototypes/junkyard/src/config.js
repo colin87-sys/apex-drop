@@ -27,7 +27,7 @@ export const RIDE = {
   MAGNET_RATE: 0.7, // rad/s
   MAGNET_STEER_MAX: 0.15,
   MAGNET_RANGE: 28,
-  MAGNET_CONE: 14 * DEG,
+  MAGNET_CONE: 22 * DEG, // plan 14; tuned so an idle rider finds K6 after K4 (see README)
   EDGE_ASSIST_RANGE: 6,
   GLUE_TIME: 0.22,
   GLUE_HEIGHT: 0.35,
@@ -104,6 +104,7 @@ export const GESTURE = {
   FLICK_REARM_SPEED: 0.2, // px/ms
   HOLD_MS: 200,
   GRAB_DEAD_PX: 16,
+  PRESS_PX: 30, // drag down this far below the anchor and keep it there for a press (not in the plan)
   EDGE_GUARD_PX: 20,
 };
 
