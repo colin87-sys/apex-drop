@@ -128,6 +128,14 @@ const FIELD = collect(
   { KICKERS: [...KICK_ROW(1182, 1), ...KICK_ROW(1294, 2), ...KICK_ROW(1406, 3)] },
   { RAILS: [DECK_RAIL(1182, 1), DECK_RAIL(1294, 2), DECK_RAIL(1406, 3)] },
   { RAILS: [1182, 1294, 1406].map((z, i) => rail(`PLC${i + 1}e`, `PLX${i + 1}`, 'Deck rail', 'flat', ['pink', 'cyan', 'lime'][i], [[40, z + 56, 0.7], [40, z + 70, 0.7]])) },
+  // stage 4 (FABLE-REVIEW 3.3, the Funnel, C-082 the seven-wedge row): a row of take-offs across the Funnel with the
+  // tables PLT1 and PLT2 (the main and courts lines) and the Luge's LUT1 and rail (the yard line) in it, the pink bank
+  // PLA20 on its right edge; every one lands by pz 1604, above the Garden's bars
+  { KICKERS: [
+    kick('FNK1', 'PLU1', 'Funnel kicker', -28, 1580, 'M'),
+    kick('FNK2', 'PLU1', 'Funnel hip', -16, 1582, 'S', { rot: -15 }),
+    kick('FNK3', 'PLU1', 'Funnel kicker', 22, 1584, 'S'),
+  ] },
   { BONKS: [bonk('PLA27', 'PLU1', 'hoop', -15.4, 1541.5, 'PLA21')] },
   // the step-up (E-045 the powder bank, kickers on the climb, rails on the bench before it)
   { QUARTERS: [wall('PLA20', 'PLU1', 'Powder bank', 34, 1, 1552, 1576, { bank: true, run: 6, H: 3.0, contour: true }) /* the Funnel's pink bank, F-084 */] },

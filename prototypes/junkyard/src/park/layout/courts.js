@@ -4,8 +4,9 @@
 // that turns the rider back toward the centre. Corrected numbers (docs-plan/V2-CORRECTIONS.md): C21 to C23 the
 // Trio (their 33 degree built landings are not built: they land on the 24 to 29 degree lane, see V2-CHANGES),
 // C26 stairs.
+import { kick, rail, wall, collect } from './field.js';
 
-export const KICKERS = [
+const LINE_KICKERS = [
   // C21: a hard-edged block of snow, 63 km/h at the lip
   { id: 'CTK1', name: 'The Wedge', c: [115, 205], L: 15, W: 5, H: 3.5, lip: 28, v: 18.2, land: [218, 290] },
   // C22: a flat-fronted table with an 8 m deck
@@ -35,11 +36,11 @@ export const RAMPS = [
   { id: 'CTF1b', name: 'Funbox ramp down', px: 135, pz0: 551, pz1: 554, W: 3, h0: 'box:CTF1', h1: 0, part: 'CTF1', group: 'CTF1' },
 ].map((r) => ({ ...r, zone: 'courts' }));
 
-export const BOXES = [
+const LINE_BOXES = [
   { id: 'CTF1', name: 'White box', kind: 'funbox', c: [135, 548], sx: 3, sz: 6, H: 0.9 },
 ].map((b) => ({ ...b, zone: 'courts' }));
 
-export const QUARTERS = [
+const LINE_QUARTERS = [
   // The Backstop: enter heading right at 55 km/h, go over the lip, come down turned toward the centre
   { id: 'CTQ1', name: 'The Backstop', lipPx: 150, side: 1, pz0: 705, pz1: 745, H: 5.0, R: 5.5 },
 ].map((q) => ({ ...q, zone: 'courts' }));
@@ -48,7 +49,7 @@ export const STAIR_PROPS = [
   { id: 'CTS1', name: 'Court stairs', px0: 108, px1: 122, pz0: 616, pz1: 622, steps: 8 },
 ].map((s) => ({ ...s, zone: 'courts' }));
 
-export const RAILS = [
+const LINE_RAILS = [
   { id: 'CTR0', name: 'Funbox bar', shape: 'flat', colour: 'orange', group: 'CTF1', pts: [[135, 545.5, 1.3], [135, 550.5, 1.3]] },
   // low walls carrying chain-link fence, a 6 m corridor between them
   { id: 'CTR1', name: 'Fence wall', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[111, 574, 0.9], [111, 588, 0.9]] },
@@ -83,3 +84,30 @@ export const SCENERY_BOXES = [
   { id: 'CT-CHALET1', name: 'Chalet', kind: 'chalet', c: [86, 660], sx: 7, sz: 9, H: 4.5, colour: '#5a3d2a' },
   { id: 'CT-CHALET2', name: 'Chalet', kind: 'chalet', c: [160, 770], sx: 7, sz: 9, H: 4.5, colour: '#6b4a32' },
 ];
+
+// ---- Dense park, stage 4 (FABLE-REVIEW 3.3, catalogue D scenes C to F): the Courts field, px 90 to 160 ----
+// Beside the courts line: the wide wedge table (D-021) and a small wedge (D-022) beside the ramp row, the courts' side
+// banks (D-029), the deck's wedge (D-038), and the 40 m wall's two halves as ledges ridden
+// diagonally (D-039). Not built: the snow hip (D-033: on the bench it
+// left the rider at 22 km/h with nothing in reach), the shed roof (D-020, the white box CTF1 stands there), the pool bowl (D-018, a
+// terrain bowl), the kinked rail, the L-ledge and the lower handrail (D-040 to D-042: the line runs there).
+const FIELD = collect(
+  { KICKERS: [
+    kick('CTA1', 'CTK4d', 'Wide wedge table', 147, 524, 'TABLE', { W: 10 }),
+    kick('CTA2', 'CTK4d', 'Small wedge', 148, 554, 'WEDGE', { W: 6 }),
+    kick('CTA7', 'CTK6', 'Deck wedge', 124, 656, 'S'),
+  ] },
+  { QUARTERS: [
+    wall('CTA4a', 'CTK4d', 'Court bank, left', 105, -1, 592, 604, { H: 3.0, bank: true, run: 5, contour: true }),
+    wall('CTA4b', 'CTK4d', 'Court bank, right', 145, 1, 590, 602, { H: 3.0, bank: true, run: 5, contour: true }),
+  ] },
+  { RAILS: [
+    rail('CTA8a', 'CTK6', 'Wall ledge, left', 'ledge', null, [[98, 688, 0.9], [106, 700, 0.9]]),
+    rail('CTA8b', 'CTK6', 'Wall ledge, right', 'ledge', null, [[124, 680, 0.9], [134, 692, 0.9]]),
+  ] },
+);
+for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'courts';
+export const KICKERS = [...LINE_KICKERS, ...(FIELD.KICKERS || [])];
+export const BOXES = [...LINE_BOXES, ...(FIELD.BOXES || [])];
+export const QUARTERS = [...LINE_QUARTERS, ...(FIELD.QUARTERS || [])];
+export const RAILS = [...LINE_RAILS, ...(FIELD.RAILS || [])];

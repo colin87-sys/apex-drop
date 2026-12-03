@@ -771,3 +771,16 @@ King One run-in), CRA15, PLA20, PLA21, PLA27 wait for stage 4 (the Crane Yard fi
 Beats: BFF1, BFF2 now stand beside Sister Two and BFF4 beside Sister Three (their old beats FACE1 and FACE2 had only
 kickers left); the landing kickers' beat is the array (ARRAY). `conflict.test.mjs`'s exit check names wall rides by
 `/WR\d/` (it caught WRB8). Usable features: 378.
+
+## Dense park, stage 4: the new fields (FABLE-REVIEW 3.3)
+
+| Where | Built | Not built, and why |
+| --- | --- | --- |
+| The Funnel (C-082) | FNK1 (M, -28), FNK2 (S hip turned left, -16), FNK3 (S, 22) at pz 1580 to 1584, in a row with the tables PLT1, PLT2, the Luge's LUT1 and rail, and the pink bank PLA20 at its right edge; GDR3, a bar at the deck's right edge 8 m clear of the right tow's release (bare lane leaves it out) | the review's (-44, S): the yard line's rail LUR2 runs there |
+| Crane Yard (C scenes C to F) | YDA1, YDA2 the tower and shed as roof rides with snow ramps; YDA4 the shell wall's bank; YDA5 a table; YDA6 the Plumb's bank; YDA7 the butterfly wall ride on the graffiti wall; YDA8 the crates rail; YDA9 a kicker beside the Shell; YDA10 the pavilion rail; YDA12 the slab wall's ledge; YDA13, YDA14 the Spiral's side rails (its straight first part: curved all the way they threw the rider off toward nothing); YDA15a to c the rail terrace; YDA16a, b the twin rails (one a ledge); YDA17, YDA18 a kicker and a bar from the terrace into the Top Park's table | the Shell's downhill wall ride (C-049: the exit ramp YDW2 stands there), the second stair rail (C-058: the line's YDR4), the roller C-027 (CRA15, the Crossroads table, stands there) |
+| The Courts (D scenes C to F) | CTA1 the wide wedge table, CTA2 a small wedge, CTA4a, b the court side banks, CTA7 the deck's wedge, CTA8a, b the 40 m wall's halves as ledges ridden diagonally | the snow hip (D-033: on the bench it left the rider at 22 km/h with nothing in reach), the shed roof (D-020: the white box CTF1), the pool bowl (D-018, terrain), the kinked rail, the L-ledge, the lower handrail (D-040 to D-042: the line runs there) |
+| Top Park | TPWR1 the wall ride on a 12 m, 3.3 m slab TPD1 past the wedge TPK4 (D-055) | |
+| The Trough | | the deck tables reached by airing out of the pipe and the long down rail (D-072): out of the pipe today nothing reaches them (a down rail at -110 ran 120 s to the next hit); they wait for 2a |
+
+`dense.test.mjs` floors: Crane Yard 22 (now 28), The Courts 24 (26), The Luge 8 (9); The Trough's 18 waits for
+2a (11). `ALT_PENDING` now lists only PLA15 and PLA17 (the King One run-in rest).

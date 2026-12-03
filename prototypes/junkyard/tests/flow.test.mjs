@@ -73,10 +73,6 @@ test('flow: every macro lane has at least 4 airs of 1.8 s and more', () => {
 const ALT_PENDING = [
   ['PLA15', 'the fin channel\'s wall: below it is the declared rest, the 24 degree run-in to King One'],
   ['PLA17', 'the fin channel\'s tube: as PLA15'],
-  ['CRA15', 'the Crane Yard field (FABLE-REVIEW 3.3, stage 4) stands below it'],
-  ['PLA20', 'the Funnel row (stage 4) stands below the powder bank'],
-  ['PLA21', 'the Funnel row (stage 4)'],
-  ['PLA27', 'the Funnel row (stage 4)'],
 ];
 test('flow, the alternatives: each is used from its line and its next take-off is 4 s or less after it', () => {
   const bad = [];
