@@ -14,6 +14,7 @@ import { InputController } from './input/controls.js';
 import { ApexHud } from './ui/hud.js';
 import { CharacterLobbyUI } from './ui/lobby.js';
 import { InputDebugOverlay, inputDebugEnabled } from './ui/inputDebug.js';
+import { ThumbStickOverlay, thumbStickEnabled } from './ui/thumbStick.js';
 import { ProgressionStore } from './meta/progression.js';
 import { loadOutfit, normalizeOutfit, saveOutfit } from './meta/customization.js';
 import { getUrlRoomCode, MultiplayerClient, sanitizePlayerName } from './net/multiplayer.js';
@@ -145,6 +146,8 @@ const APEX_PERK_TOAST = {
 };
 // ?inputdebug=1 shows the thumb stick, the trick window and why each air did or didn't take (this page load only)
 const inputDebug = inputDebugEnabled() ? new InputDebugOverlay() : null;
+// the on-screen thumb stick (?stick=1, remembered; the debug overlay draws its own)
+const thumbStick = !inputDebug && thumbStickEnabled() ? new ThumbStickOverlay() : null;
 let lastInput = {};
 
 const STORAGE_KEY = 'apexdrop.best.v1';
@@ -693,6 +696,7 @@ function handleEvents(events) {
         hud.showToast(ev.name, '#00e5ff');
         break;
       case 'railPop':
+        if (thumbStick && ev.grade !== 'auto') thumbStick.flash();
         // jib=2: the pop grade reads above the rider, where the thumb is looking (JIB-PLAN 3.10)
         if (ev.grade === 'perfect') {
           audio.playPop(true);
@@ -714,6 +718,7 @@ function handleEvents(events) {
         }
         break;
       case 'railHopOff':
+        if (thumbStick) thumbStick.flash();
         audio.playPop(false);
         setTrickReadout('HOP OFF', '#f4faff', 0.5);
         break;
@@ -1173,6 +1178,7 @@ function handleAirTrickEvent(ev) {
       break;
     case 'trickCommit':
     case 'trickUpgrade':
+      if (thumbStick) thumbStick.flash();
       setTrickReadout(trickCountLabel());
       break;
     case 'trickUnit':
@@ -1266,6 +1272,7 @@ function frame(now) {
   }
   if (uiState !== 'play' && trickReadout.textContent) setTrickReadout('');
   if (inputDebug) inputDebug.setUiState(uiState, game, controls);
+  if (thumbStick) thumbStick.setVisible(uiState === 'play');
   const rawDt = debugFixedDt ?? Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
   lastTs = now;
 
@@ -1315,6 +1322,7 @@ function frame(now) {
     hud.update(game, rawDt);
     updateTrickReadout(rawDt);
     if (inputDebug) inputDebug.update(game, controls, lastInput, rawDt);
+    if (thumbStick) thumbStick.update(game, controls, lastInput, rawDt);
     hud.updateLiveBoard(mp, game, selectedMode === 'live');
     audio.update(game, rawDt, true);
   } else if (uiState === 'lobby') {
