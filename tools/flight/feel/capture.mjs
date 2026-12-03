@@ -74,9 +74,9 @@ try {
     await page.screenshot({ path: file });
     const st = await page.evaluate(() => {
       const A = window.__apexDrop, g = A.game, cam = A.camera;
-      return { s: g.s, phase: g.fl ? g.fl.phase : null, tier: g.fl ? g.fl.tier : null, boosting: !!g.boosting, rush: g.fl ? +(g.fl.rush || 0).toFixed(3) : null, fov: +cam.fov.toFixed(2), h: +(g.h || 0).toFixed(2) };
+      return { s: g.s, phase: g.fl ? g.fl.phase : null, tier: g.fl ? g.fl.tier : null, boosting: !!g.boosting, rush: g.fl ? +(g.fl.rush || 0).toFixed(3) : null, fov: +cam.fov.toFixed(2), h: +(g.h || 0).toFixed(2), real: g.fl && A.flightSec ? +(g.speed * A.flightSec(g.s - g.fl.b0, g.fl.lap)).toFixed(1) : +g.speed.toFixed(1) };
     });
-    meta.push({ f, local: st.s - ride.lip, toTouch: st.s - ride.touch, phase: st.phase, tier: st.tier, boosting: st.boosting, rush: st.rush, fov: st.fov, h: st.h });
+    meta.push({ f, local: st.s - ride.lip, toTouch: st.s - ride.touch, phase: st.phase, tier: st.tier, boosting: st.boosting, rush: st.rush, fov: st.fov, h: st.h, real: st.real });
   }
 } finally {
   await browser.close();

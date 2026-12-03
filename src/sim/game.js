@@ -1666,11 +1666,21 @@ export class ApexGame {
     let target = flightPace(this.s - fl.b0, fl.lap) * (1 + (fl.mom || 0)) * hitFactor(fl.hitT);
     if (this.boosting && this.s >= fl.slipS) target *= 1.05;
     const rate = this.s < fl.autoS ? FLIGHT_SIM.floatRate : FLIGHT_SIM.wingRate;
-    this.speed += (target - this.speed) * Math.min(1, dt * rate);
-    // real speed along the path never passes the cap
     const g = this.terrain.baseYSlope(this.s) + (this._flLine ? this._flLine.slope : 0);
-    const maxDs = FLIGHT_SIM.maxReal / Math.sqrt(1 + g * g);
-    if (this.speed > maxDs) this.speed = maxDs;
+    const sec = Math.sqrt(1 + g * g);
+    if (this.s < fl.pullS || this.s >= fl.slipS) this.speed += (target - this.speed) * Math.min(1, dt * rate);
+    else {
+      // (through the pull-out, eased in real speed, not forward pace: as the path flattens the
+      // pace rises to hold the real speed, and easing the pace would sag it)
+      // (the eased real speed is kept from tick to tick: re-reading it from the pace each tick
+      // would drop it whenever the slope flattens under you)
+      const real = fl.realE ?? this.speed * sec;
+      fl.realE = real + (target * sec - real) * Math.min(1, dt * rate);
+      this.speed = fl.realE / sec;
+    }
+    // real speed along the path never passes the cap
+    const maxDs = FLIGHT_SIM.maxReal / sec;
+    if (this.speed > maxDs) { this.speed = maxDs; if (fl.realE !== undefined) fl.realE = FLIGHT_SIM.maxReal; }
     fl.speed = this.speed;
     fl.real = this.speed * Math.sqrt(1 + g * g); // real speed along the path (the HUD shows this)
   }
