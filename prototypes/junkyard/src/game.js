@@ -390,7 +390,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       const g = on ? (st.grabBlend > 0.3 && st.grab ? st.grab : gestures.grab() || 'indy') : null;
       hud.grabHint(on ? { at, grab: g, name: `${st.grabT >= TRICK.TWEAK_AFTER ? 'TWEAKED ' : ''}${GRAB_LABEL[g] || 'INDY'}` } : null); }
     hud.setLink(score.linkMul(), score.linkTimer(), game.playing || !titleMode ? score.lane : null);
-    hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line });
+    hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line, fade: score.lineFade() });
   };
   /** Run the simulation for `seconds` at once (tools): stamps tracks as it goes, calls onStep(rider) each step. */
   game.simulate = (seconds, onStep) => {

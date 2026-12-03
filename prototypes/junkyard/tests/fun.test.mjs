@@ -126,7 +126,7 @@ test('chain: flick tricks raise the multiplier a step each, up to three an air; 
   s.event({ type: 'land', grade: 'CLEAN', tricks: [{ name: 'FS 360', family: 'spin', base: 300, mult: 2 }] });
   assert.equal(s.line.entries[0].pts, 600);
   const rr = { mode: 'RIDE', boost: 0, tricks: tr };
-  for (let i = 0; i < 2.2 / DT; i++) s.step(DT, rr);
+  for (let i = 0; i < 5.2 / DT; i++) s.step(DT, rr); // controls fix: the line banks after 4 s + a 1 s fade (was 2 s)
   assert.equal(s.line, null);
   assert.equal(tr.chainMul(), 1, 'cleared by the bank');
 });

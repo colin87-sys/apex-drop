@@ -8,6 +8,8 @@
 import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS } from '../config.js';
 import { laneAt } from '../park/zones.js';
 
+// controls fix: plain riding a line survives (LINE_OPEN, then a LINE_FADE it can be saved in)
+const LINE_LIFE = SCORE.LINE_OPEN + SCORE.LINE_FADE;
 const GRADE_MUL = { PERFECT: SCORE.GRADE_PERFECT, CLEAN: 1, SKETCHY: SCORE.GRADE_SKETCHY };
 const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPSLIDE', nosepress: 'NOSE PRESS', tailpress: 'TAIL PRESS' };
 
@@ -56,7 +58,7 @@ export function createScore() {
 
   /** Add one scoring entry to the open line (opening one if needed). */
   function add(name, family, base) {
-    if (!s.line) s.line = { entries: [], names: new Map(), raw: 0, timer: SCORE.LINE_OPEN, rails: new Set(), roofs: new Set(), bonks: 0, perfects: 0 };
+    if (!s.line) s.line = { entries: [], names: new Map(), raw: 0, timer: LINE_LIFE, rails: new Set(), roofs: new Set(), bonks: 0, perfects: 0 };
     const L = s.line;
     const n = (L.names.get(name) || 0) + 1;
     L.names.set(name, n);
@@ -67,7 +69,7 @@ export function createScore() {
     const stake = !st ? 1 : family === 'gap' ? st.gap : family === 'speed' || family === 'other' ? 1 : st.trick;
     const pts = Math.round(base * rep * (s.flowOn ? SCORE.FLOW_MUL : 1) * stake * linkMul());
     L.raw += pts;
-    if (family !== 'speed') L.timer = SCORE.LINE_OPEN;
+    if (family !== 'speed') L.timer = LINE_LIFE;
     s.run.lanes[s.lane || 'main'] += pts;
     const entry = { name, family, pts, repeat: n };
     L.entries.push(entry);
@@ -190,7 +192,8 @@ export function createScore() {
       }
     }
     if (s.link.steps > 0 && s.time - s.link.at > LINK.WINDOW) { s.link.steps--; s.link.at = s.time; s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul(), drop: true }); }
-    // the line stays open through air and grinds, and for LINE_OPEN seconds of plain riding after its last trick
+    // the line stays open through air and grinds, and for LINE_OPEN seconds of plain riding after its last trick,
+    // then fades for LINE_FADE seconds (controls fix) before it banks
     if (s.line && r.mode === 'RIDE') {
       s.line.timer -= dt;
       if (s.line.timer <= 0) bank();
@@ -218,8 +221,12 @@ export function createScore() {
   };
   s.linkMul = linkMul;
   /** The LINE bar: the share of LINK.WINDOW left before the multiplier drops a step (0 with no link). */
-  s.linkTimer = () => (s.link.steps > 0 ? Math.max(0, 1 - (s.time - s.link.at) / LINK.WINDOW) : 0);
+  // controls fix: full while the link holds, then down to empty over its last LINK.FADE seconds
+  s.linkTimer = () => (s.link.steps > 0 ? Math.max(0, Math.min(1, (LINK.WINDOW - (s.time - s.link.at)) / LINK.FADE)) : 0);
   s.multiplier = multiplier;
-  s.lineTimer = () => (s.line ? Math.max(0, s.line.timer / SCORE.LINE_OPEN) : 0);
+  /** The line bar: the share of the plain-riding time left (0..1). */
+  s.lineTimer = () => (s.line ? Math.max(0, s.line.timer / LINE_LIFE) : 0);
+  /** Controls fix: 0 while the line holds, rising to 1 over its LINE_FADE (it banks at 1). */
+  s.lineFade = () => (s.line ? Math.max(0, Math.min(1, 1 - s.line.timer / SCORE.LINE_FADE)) : 0);
   return s;
 }

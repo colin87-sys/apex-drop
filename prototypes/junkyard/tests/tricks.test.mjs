@@ -78,7 +78,9 @@ test('30 simulated minutes of random flicks and holds: every flick makes a trick
   assert.ok(landings > 500, `landings ${landings}`);
   assert.ok(grabsClosed > 50, `grabs ${grabsClosed}`);
   assert.ok(grades.PERFECT > 0 && grades.CLEAN > 0, JSON.stringify(grades));
-  assert.ok(score.banked > 0 && score.lines > 20, `banked ${score.banked} in ${score.lines} lines`);
+  // (controls fix: a line now survives 4 s of plain riding and a 1 s fade, so the Garden's back-to-back laps bank a
+  // handful of long lines in 30 minutes instead of 20 or more short ones)
+  assert.ok(score.banked > 0 && score.lines >= 3, `banked ${score.banked} in ${score.lines} lines`);
   console.log(`  30 min: ${airFlicks} air flicks, ${railFlicks} rail flicks, ${started} tricks (${finished} finished, ${absorbed} absorbed), ${landings} landings ${JSON.stringify(grades)}, ${score.lines} lines banked ${score.banked}, best ${score.best}, laps ${r.stats.laps}`);
 });
 
@@ -135,7 +137,7 @@ test('a late flick is absorbed by the landing snap and costs only speed', () => 
   assert.ok(land.speed >= speedBefore * 0.75 - 1, 'only a little speed lost');
 });
 
-test('lines: repeats score less, the multiplier counts different names, a line banks after 2 s of riding', () => {
+test('lines: repeats score less, the multiplier counts different names, a line banks after 4 s of riding and a 1 s fade', () => {
   const s = createScore();
   const r = { mode: 'RIDE', boost: 0 };
   const land = (names, grade = 'CLEAN') => s.event({ type: 'land', grade, tricks: names.map((n) => ({ name: n, family: 'spin', base: 300 })) });
@@ -148,8 +150,13 @@ test('lines: repeats score less, the multiplier counts different names, a line b
   assert.equal(s.multiplier(), 2);
   assert.equal(s.line.entries[3].pts, 450);
   const total = s.lineTotal();
-  for (let i = 0; i < 1.9 / DT; i++) s.step(DT, r);
+  // controls fix (owner decision): 4 s of plain riding keep it whole, the next 1 s fades it, then it banks (was 2 s)
+  for (let i = 0; i < 3.9 / DT; i++) s.step(DT, r);
   assert.ok(s.line, 'still open');
+  assert.equal(s.lineFade(), 0, 'not fading yet');
+  for (let i = 0; i < 1.0 / DT; i++) s.step(DT, r);
+  assert.ok(s.line, 'still open while it fades');
+  assert.ok(s.lineFade() > 0.8, 'fading');
   for (let i = 0; i < 0.2 / DT; i++) s.step(DT, r);
   assert.equal(s.line, null);
   assert.equal(s.banked, total);

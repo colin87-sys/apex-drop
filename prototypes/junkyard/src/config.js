@@ -126,7 +126,8 @@ export const CHAIN = { STEP: 0.5, MAX_STEPS: 4, PER_AIR: 3 };
 // ---- Lines with stakes (fun pass 1e) ----
 // LINK: every feature (a kicker or quarter takeoff, a rail, a named gap) within WINDOW s of the last one raises the
 // LINE multiplier a STEP (to MAX); switching lane while linked adds SWITCH steps; WINDOW s with no feature drops a step.
-export const LINK = { WINDOW: 5, STEP: 0.25, MAX: 3, SWITCH: 2 };
+// Controls fix: WINDOW is the line's LINE_OPEN + LINE_FADE (5 s, unchanged), and the LINE bar fades over its last FADE s
+export const LINK = { WINDOW: 5, FADE: 1, STEP: 0.25, MAX: 3, SWITCH: 2 };
 // The lanes' stakes: the Yard (left) is the high-score line, the Courts (right) the fast line, the main line the
 // big-gap line. trick: tricks and rails score x this; gap: named gaps x this; speed: points a second above
 // SPEED_FROM m/s (x speed / SPEED_FROM), and the boost meter fills x fill there.
@@ -137,7 +138,9 @@ export const LANE_STAKES = {
   SPEED_FROM: 18, // m/s (65 km/h)
 };
 // The finish card's medal: the run's points
-export const MEDALS = [['GOLD', 400000], ['SILVER', 200000], ['BRONZE', 80000]]; // autopilot (no gestures) on main: 112k; with its showcase tricks 245k to 467k
+// (controls fix, the 5 s combo window: the autopilot on main scores 120k with no gestures and 1.31M with its showcase
+// tricks, was 112k and 541k with the 2 s window; the thresholds are unchanged, see V2-CHANGES "Controls fix")
+export const MEDALS = [['GOLD', 400000], ['SILVER', 200000], ['BRONZE', 80000]];
 
 // ---- Spray tags on the lines (fun pass 1f) ----
 // A line tag sprays when the rider passes within BOX_X m across and BOX_Z m along of its trigger (and within BOX_Y m
@@ -327,7 +330,10 @@ export const SCORE = {
   THREADED: 1500,
   GRADE_PERFECT: 1.5,
   GRADE_SKETCHY: 0.5,
-  LINE_OPEN: 2.0,
+  // controls fix (owner decision): the line, its multiplier, the trick chain and Flow survive LINE_OPEN s of plain
+  // riding after the last hit, then fade over LINE_FADE s (a hit while fading restores it), then the line banks
+  LINE_OPEN: 4.0, // was 2.0
+  LINE_FADE: 1.0,
   MULT_STEP: 0.5,
   MULT_MAX: 8,
   REPEAT_2: 0.5,

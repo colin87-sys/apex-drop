@@ -42,6 +42,10 @@ const CSS = `
 #hud .boost.on .bar i { background: linear-gradient(90deg, #19D3F3, #FFFFFF); }
 #hud .boost.on .bar { box-shadow: 0 0 14px #19D3F3; }
 @keyframes jjfull { from { filter: brightness(1); } to { filter: brightness(1.5); } }
+/* controls fix: the line's last second (LINE_FADE): the multiplier, chain and bar fade and blink, a hit restores them */
+#hud .score.fading .mult, #hud .score.fading .chain.show, #hud .score.fading .timer-line { opacity: calc(1 - var(--fade, 0) * 0.7); animation: jjfade 0.25s steps(2) infinite; }
+#hud .tricks.fading .timer i { background: #FF7A1A; }
+@keyframes jjfade { 50% { filter: brightness(0.6); } }
 #hud .chain { display: inline-block; margin-top: 5px; font-size: 16px; --accent: #FF2E88; opacity: 0; transition: opacity 0.15s, transform 0.12s cubic-bezier(.2,1.8,.4,1); }
 #hud .chain.show { opacity: 1; }
 #hud .chain.bump { transform: skewX(-12deg) scale(1.3); }
@@ -164,7 +168,7 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
   const $ = (s) => root.querySelector(s);
   const speed = $('.speed span'), total = $('.score .total span'), mult = $('.score .mult'), multText = $('.score .mult span');
   const flowBar = $('.flow i'), flowBox = $('.flow'), flowWord = $('.flowword'), banked = $('.score .banked');
-  const tricks = $('.tricks'), timer = $('.timer'), timerBar = $('.timer i');
+  const tricks = $('.tricks'), timer = $('.timer'), timerBar = $('.timer i'), scoreEl = $('.score');
   const grade = $('.grade'), gradeText = $('.grade span'), stamp = $('.stamp'), word = $('.word'), wordText = $('.word span');
   const zone = $('.zone'), zoneText = $('.zone span'), finish = $('.finish'), finishText = $('.finish small');
   const prompt = $('.prompt'), paused = $('.paused'), spotsList = $('.paused ul');
@@ -205,7 +209,11 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
     root,
     setSpeed(kmh) { const v = Math.round(kmh); if (v !== shownSpeed) { speed.textContent = String(v); shownSpeed = v; } },
     /** Line score, multiplier, Flow and the line timer, every frame. */
-    setLine({ total: t, mult: m, flow, flowOn, timer: tf, open }) {
+    setLine({ total: t, mult: m, flow, flowOn, timer: tf, open, fade = 0 }) {
+      const fading = open && fade > 0;
+      scoreEl.classList.toggle('fading', fading);
+      tricks.classList.toggle('fading', fading);
+      if (fading) scoreEl.style.setProperty('--fade', fade.toFixed(2));
       const v = Math.round(t);
       if (v !== shownTotal) { total.textContent = fmt(v); shownTotal = v; }
       multText.textContent = `x${m % 1 ? m.toFixed(1) : m}`;

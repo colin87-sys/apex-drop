@@ -542,7 +542,8 @@ list: the Trough's pink lip lines, scaffold ramp structures, crowds, chalet deta
 7. **Trick chain (1d, reworked in the controls fix).** Flick up to three times in a big air (a Sister, a King,
    the Last Send): each flick is its own trick, named large as it starts, CHAIN x1.5, x2, x2.5 (top right, with
    pips and a tick each step). Flick again while one still turns and the next starts the moment it ends. Land
-   clean and the chain stays for the next jump; land sketchy and it drops one step; it clears with the line.
+   clean and the chain stays for the next jump; land sketchy and it drops one step; it clears with the line: after
+   4 s of plain riding the multiplier and chain blink and fade for a second, and a hit then saves them.
 8. **Line stakes (1e).** Under the score: YARD / MAIN / COURTS LINE x… with a bar. Hit features back to back and it
    climbs; switch lanes while linked (the Blocktown side lines) for LANE SWITCH and two steps. The Yard pays
    1.5x for tricks, the main line 2x for named gaps, the Courts pay for speed and fill the boost faster. At the
@@ -704,6 +705,28 @@ New: `tests/controlsfix.test.mjs`: the eight sectors with imprecise angles (diag
 bowed thumb strokes 22 degrees off, the short in-air flick, an in-air hold for each grab drag, a finger kept down
 through the take-off, a quick tap past the hold delay, three tricks plus a grab on a 2.65 s air, two on 1.9 s and
 one on 0.9 s, the buffered flick and the hurry, the shifty's size and hold, two flicks off K6 in the rider.
+
+### The combo window (owner decision)
+
+The line, its multiplier, the trick chain and Flow now survive `SCORE.LINE_OPEN` = 4 s of plain riding after the
+last hit (was 2 s), then fade over `SCORE.LINE_FADE` = 1 s: the multiplier, the CHAIN chip and the line bar dim and
+blink and the bar turns orange; any hit in that second restores everything; at 5 s the line banks and the chain
+clears with it. Flow already drains only once the line is gone. The LINE link keeps `LINK.WINDOW` = 5 s (= 4 + 1)
+before it drops a step, and its bar now stays full for 4 s and empties over its last `LINK.FADE` = 1 s.
+
+Score effect (one main-line run, the autopilot): 112k to 120k with no gestures, 541k to 1.31M with its showcase
+tricks (the trick resizing alone: 541k to 538k). Lines are longer, so the multiplier counts more names. The medal
+thresholds (gold 400k) are unchanged: a player who tricks most jumps now reaches gold more easily. Retuning them is
+the owner's call.
+
+| Test | Change | Why |
+| --- | --- | --- |
+| `tricks.test.mjs`, lines | "banks after 2 s" is now "whole at 3.9 s, open and fading at 4.9 s, banked at 5.1 s" | the new window |
+| `tricks.test.mjs`, 30 minutes | lines banked `> 20` is now `>= 3` (it banks 4) | with a 5 s window the Garden's back-to-back laps make a handful of long lines instead of many short ones; the check still needs lines to bank |
+| `fun.test.mjs`, the chain | the bank that clears the chain comes after 5.2 s of riding (was 2.2) | the new window |
+
+New in `controlsfix.test.mjs`: the combo window (whole at 3.9 s with its multiplier, chain and Flow, half faded at
+4.4 s, restored by a hit, banked after 4 + 1 s with the chain cleared; the LINE bar's fade).
 
 ### What the check cannot cover
 

@@ -7,7 +7,8 @@ import { createRecognizer, flickDirection } from '../src/input/gestures.js';
 import { createTricks } from '../src/sim/tricks.js';
 import { MODE } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
-import { GESTURE, TRICK, CHAIN } from '../src/config.js';
+import { GESTURE, TRICK, CHAIN, SCORE, LINK } from '../src/config.js';
+import { createScore } from '../src/sim/score.js';
 import { gardenRider } from './garden.mjs';
 
 const DT = 1 / 120;
@@ -213,4 +214,46 @@ test('in the rider: two flicks off K6 (1.5 s) land as two tricks, finished, a PE
   assert.equal(names.length, 2, names.join());
   assert.notEqual(land.grade, 'SKETCHY', names.join());
   assert.equal(land.absorbed, 0);
+});
+
+test('the combo window: the line, its multiplier, the chain and Flow survive 4 s of plain riding, fade over 1 s, a hit restores', () => {
+  assert.equal(SCORE.LINE_OPEN, 4);
+  assert.equal(SCORE.LINE_FADE, 1);
+  assert.equal(LINK.WINDOW, SCORE.LINE_OPEN + SCORE.LINE_FADE, 'the LINE link keeps the same window');
+  const r = { time: 0, switch: false };
+  const tr = createTricks(r, () => {});
+  tr.takeoff(); tr.setAir(3);
+  tr.flick('left', 2.9);
+  const s = createScore();
+  const rr = { mode: 'RIDE', boost: 0, tricks: tr, x: 0, z: 300, speedNow: 14 };
+  const ride = (secs) => { for (let i = 0; i < Math.round(secs / DT); i++) s.step(DT, rr); };
+  const land = (name) => s.event({ type: 'land', grade: 'CLEAN', tricks: [{ name, family: 'spin', base: 300, mult: tr.chainMul() }] });
+  land('FS 360');
+  land('BS 360');
+  s.flow = 50;
+  const mult = s.multiplier(), chain = tr.chainMul();
+  assert.ok(mult > 1 && chain > 1);
+  ride(3.9);
+  assert.ok(s.line && s.multiplier() === mult && tr.chainMul() === chain && s.flow === 50, 'whole after 3.9 s');
+  assert.equal(s.lineFade(), 0);
+  ride(0.5);
+  assert.ok(s.line, 'open while it fades');
+  assert.ok(s.lineFade() > 0.3 && s.lineFade() < 0.7, `half faded: ${s.lineFade()}`);
+  // a hit while it fades restores it
+  land('FS 540');
+  assert.equal(s.lineFade(), 0);
+  ride(4.9);
+  assert.ok(s.line, 'a second full window');
+  ride(0.2);
+  assert.equal(s.line, null, 'banked after 4 s + 1 s');
+  assert.equal(tr.chainMul(), 1, 'the chain clears with it');
+  // the LINE bar: full while the link holds, down over its last LINK.FADE seconds
+  const k = createScore();
+  const kr = { mode: 'RIDE', boost: 0, x: 0, z: 300, speedNow: 14 };
+  k.step(DT, kr);
+  k.event({ type: 'takeoff', from: 'A', kind: 'lip' }); k.event({ type: 'takeoff', from: 'B', kind: 'lip' });
+  for (let i = 0; i < Math.round(3.9 / DT); i++) k.step(DT, kr);
+  assert.equal(k.linkTimer(), 1);
+  for (let i = 0; i < Math.round(0.6 / DT); i++) k.step(DT, kr);
+  assert.ok(k.linkTimer() > 0.3 && k.linkTimer() < 0.6, `${k.linkTimer()}`);
 });
