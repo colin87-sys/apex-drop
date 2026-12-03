@@ -685,7 +685,9 @@ export const FLIGHT_STREAM = { r: 4, every: 0.5, mom: 0.035, pts: 120, boost: 0.
   // `surgeOut` s after you leave; it pulls you to its line at `pull`/s
   surge: 0.15, surgeIn: 8, surgeOut: 2, pull: 3.5,
   // (flight feel plan 3) a half ring kicks your speed the same way, `archKick` on top
-  archKick: 0.08 };
+  archKick: 0.08,
+  // (flight feel plan 4) low under lap 3's shelf is a speed tunnel: a bigger surge, the short way
+  shelf: 0.22 };
 
 /** RACE (VARIETY.md section 4): at the marker a rival drops in `lead` m ahead on the low line,
  * flying at `pace` x the authored pace until passed. Sitting `draft` m behind it (within `du` m
@@ -724,7 +726,7 @@ export function windowFunnel(lap, x) {
  * under it pays momentum each second; climbing into its lip is a hit, into its underside a scrape.
  * (It used to hang 5 m over the surface, right across the line and the camera: it blacked out the
  * view and pinned riders on the line against its edge.) */
-export const FLIGHT_OVERHANG = { edge: 3, over: 7, thick: 9, low: -2.5, camClear: 1.2, every: 1, mom: 0.03, pts: 150, boost: 0.02, wall: 22 };
+export const FLIGHT_OVERHANG = { edge: 3, over: 7, thick: 9, low: -2.5, camClear: 1.2, every: 0.75, mom: 0.025, pts: 150, boost: 0.02, wall: 22 };
 
 /**
  * The vertical height over the deck the camera must stay under at local x and `uRel` m off the

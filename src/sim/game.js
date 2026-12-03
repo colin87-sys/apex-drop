@@ -1501,6 +1501,7 @@ export class ApexGame {
         fl.offV = Math.min(0, fl.offV);
       }
       fl.ohState = inSide && low ? 'under' : 'open';
+      if (fl.ohState === 'under') this.emit('streamEnter', { shelf: true });
       fl.ohT = 0;
       fl.ohPaid = 0;
       return;
@@ -1515,7 +1516,9 @@ export class ApexGame {
         this.emit('flightScrape', { side: p.side, shelf: true });
       }
     }
+    const was = fl.ohState;
     fl.ohState = inSide && low ? 'under' : 'open';
+    if (fl.ohState === 'under' && was !== 'under') this.emit('streamEnter', { shelf: true });
     if (fl.ohState === 'under') {
       fl.ohT += dt;
       const n = Math.floor(fl.ohT / O.every);
@@ -1670,7 +1673,8 @@ export class ApexGame {
     const k0 = fl.streamK || 0;
     // (a half ring's kick rides the same surge: in over a beat, fading the same way)
     if (fl.kickT > 0) fl.kickT -= dt;
-    const up = fl.inStream ? S.surge : fl.kickT > 0 ? S.archKick : 0;
+    // (and low under lap 3's shelf is a speed tunnel: the same surge, flight feel plan step 4)
+    const up = fl.inStream ? S.surge : fl.ohState === 'under' ? S.shelf : fl.kickT > 0 ? S.archKick : 0;
     fl.streamK = up > k0 ? k0 + (up - k0) * Math.min(1, dt * S.surgeIn) : Math.max(up, k0 - (S.surge / S.surgeOut) * dt);
     if (fl.streamK > k0) { this.speed *= (1 + fl.streamK) / (1 + k0); if (fl.realE !== undefined) fl.realE *= (1 + fl.streamK) / (1 + k0); }
     let target = flightPace(this.s - fl.b0, fl.lap) * (1 + (fl.mom || 0)) * (1 + fl.streamK) * hitFactor(fl.hitT);
