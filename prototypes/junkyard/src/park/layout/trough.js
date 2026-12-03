@@ -9,6 +9,8 @@ export const QUARTERS = [
   // `landTurn` how far a landing back on a wall turns the rider (degrees), `endFall` the walls' taper at each end (m)
   { id: 'TRQL', name: 'The Trough, left wall', lipPx: -95.5, side: -1, pz0: 962, pz1: 1152, H: 6.0, R: 6.5, minUp: 11, landTurn: 55, endFall: 8, pipe: true },
   { id: 'TRQR', name: 'The Trough, right wall', lipPx: -74.5, side: 1, pz0: 962, pz1: 1152, H: 6.0, R: 6.5, minUp: 11, landTurn: 55, endFall: 8, pipe: true },
+  // dense park (FABLE-REVIEW 2a, catalogue D-065): the roll-in's left wall, so the first hit into the pipe is a wall
+  { id: 'TRB0', name: 'Roll-in wall', lipPx: -99, side: -1, pz0: 944, pz1: 962, H: 3.0, R: 3.4, bank: true, run: 6, contour: true },
 ].map((q) => ({ ...q, zone: 'trough' }));
 
 /** The pipe's floor, for the autopilot's idle weave: between the walls' feet, pz 962 to 1152. */

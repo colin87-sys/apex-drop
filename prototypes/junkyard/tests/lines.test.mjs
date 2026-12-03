@@ -2,7 +2,7 @@
 // The `main` autopilot rides from the summit pad to the finish arch 20 times, each with a small, seeded wobble in
 // its steering; every run takes and lands every jump on the line inside its landing zone, rides its rails, scores
 // its named gaps and never respawns. One clean run also meets the speed table's lip rows (section 2i), the
-// rest-hit-rest rhythm (N01) and the governor checks (C43, C46). The bare lane is tests/speed.test.mjs.
+// rhythm (FLOW-RULES 1, was N01) and the governor checks (C43, C46). The bare lane is tests/speed.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRider, inLandingZone, GOV_ZONES } from '../src/sim/rider.js';
@@ -19,8 +19,10 @@ const KMH = 1 / 3.6;
 const TIME = [120, 160];
 
 // The main line's jumps, top to bottom (the Garden's own kickers are the Garden tests' business)
-const JUMPS = ['WRK1', 'WRC', 'BFS1', 'BFS2', 'BFS3', 'BTK2', 'WAK1', 'PLF1', 'PLX1', 'PLX2', 'PLX3', 'PLU1', 'LSK0', 'LSK1'];
-const RAILS_RIDDEN = ['BTR1', 'BTWR1', 'BTR4', 'BTWR2', 'PLR1', 'PLR2', 'PLP0'];
+// (dense park, FABLE-REVIEW 3.2: the spine fills WRD0, CRK0, BTK0, PLK6, PLT1, LSK2, LSB0 and the rails WRR1, BTR0,
+// FKR0, WAR1 are on the main line too)
+const JUMPS = ['WRD0', 'WRK1', 'WRC', 'BFS1', 'BFS2', 'BFS3', 'CRK0', 'BTK0', 'BTK2', 'WAK1', 'PLF1', 'PLX1', 'PLX2', 'PLX3', 'PLK6', 'PLU1', 'PLT1', 'LSK0', 'LSK2', 'LSK1', 'LSB0'];
+const RAILS_RIDDEN = ['WRR1', 'BTR0', 'BTR1', 'BTWR1', 'BTR4', 'BTWR2', 'FKR0', 'WAR1', 'PLR1', 'PLR2', 'PLP0'];
 const GAPS = ['CABIN_FEVER', 'HAUL_ROAD', 'ROOF_GAP', 'TRIPLE_CROWN', 'THE_LAST_SEND'];
 
 /** One ride from the summit to the arch. `seed` adds a smooth steering wobble of up to 0.04 (0 for none). */
@@ -40,7 +42,8 @@ function ride(seed = 0, line = 'main', JUMPS_OF = JUMPS) {
     for (; seen < r.events.length; seen++) {
       const e = r.events[seen];
       if (e.type === 'takeoff' && JUMPS_OF.includes(e.from)) { out.lips[e.from] = before; out.hits.push([t, r.z]); }
-      else if (e.type === 'takeoff' && e.air >= 1.0) out.hits.push([t, r.z]);
+      // any other air of 0.6 s or more is a hit too (hips, spines and banks take off with no id in rider.js)
+      else if (e.type === 'takeoff' && e.kind !== 'hop-on' && e.kind !== 'rail-end' && e.air >= 0.6) out.hits.push([t, r.z]);
       if (e.type === 'land' && JUMPS_OF.includes(e.from) && !(e.from in out.landings)) out.landings[e.from] = e.z;
       if (e.type === 'grind') { out.rails.add(e.rail); out.hits.push([t, r.z]); }
       if (e.type === 'gap') out.gaps.push(e.id);
@@ -83,26 +86,23 @@ test('the speed table at the lips (section 2i): every governed lip within 1.5 m/
   assert.ok(Math.abs(o.lips.LSK1 / KMH - 87) <= 4, `LSK1 ${(o.lips.LSK1 / KMH).toFixed(1)} km/h`);
 });
 
-test('the rest-hit-rest rhythm (N01): median gap 3.8 to 5.5 s, a rest in every 30 s, no gap over 10 s outside the Garden', () => {
+// The rest-hit-rest rhythm (N01: a median start-to-start gap of 3.8 to 5.5 s and a rest of 5 s in every 30 s) is
+// replaced by the owner's flow rules (junkyard-proto/park-v2/FLOW-RULES.md 1: "dead space is the death of this
+// game", 1.5 to 3 s between hits, 4 s at most, one rest a zone of 6 s at most), measured end to start on all eight
+// lines by tests/flow.test.mjs. What stays here: the main line's start-to-start median is 1.5 to 3.8 s, and no gap
+// is over 10 s outside the Scrap Garden (whose own kickers are not in JUMPS: tests/flow.test.mjs counts them).
+test('the rhythm (FLOW-RULES 1, was N01): median start-to-start gap 1.5 to 3.8 s, no gap over 10 s', () => {
   const o = ride(0);
-  // a hit is a jump, a rail or a wall ride, or any air of a second or more; a hit that starts within 1 s of the
+  // a hit is a jump, a rail or a wall ride, or any other air of 0.6 s or more; a hit that starts within 1 s of the
   // last one is the same hit (a hop onto a rail, a rail's end)
   const hits = [];
   for (const h of o.hits) if (!hits.length || h[0] - hits[hits.length - 1][0] > 1.0) hits.push(h);
   const gaps = hits.slice(1).map((h, i) => ({ dt: h[0] - hits[i][0], t: hits[i][0], z: hits[i][1], z1: h[1] }));
   const sorted = gaps.map((g) => g.dt).sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)];
-  assert.ok(median >= 3.8 && median <= 5.5, `median ${median.toFixed(2)} s over ${gaps.length} gaps`);
-  const end = o.time;
-  for (let w = 0; w + 30 <= end; w += 5) {
-    assert.ok(gaps.some((g) => g.dt > 5 && g.t < w + 30 && g.t + g.dt > w), `no rest over 5 s in ${w} to ${w + 30} s`);
-  }
-  for (const g of gaps) {
-    // (a gap that ends in the Garden, the run-out of The Step-Up into it, is the Garden's: the corrections list
-    // it as a rest, 7.9 s on the centre line)
-    const outside = (z) => z < GARDEN.pz0 || z >= GARDEN.pz1;
-    assert.ok(!(outside(g.z) && outside(g.z1)) || g.dt <= 10, `${g.dt.toFixed(1)} s without a hit from pz ${g.z.toFixed(0)}`);
-  }
+  assert.ok(median >= 1.5 && median <= 3.8, `median ${median.toFixed(2)} s over ${gaps.length} gaps`);
+  const outside = (z) => z < GARDEN.pz0 || z >= GARDEN.pz1;
+  for (const g of gaps) assert.ok(!(outside(g.z) && outside(g.z1)) || g.dt <= 10, `${g.dt.toFixed(1)} s without a hit from pz ${g.z.toFixed(0)}`);
 });
 
 test('the run-in governors (C46, C43): a King reaches its lip speed from any run-up speed, the Last Send never brakes early', () => {
@@ -141,14 +141,22 @@ test('the run-in governors (C46, C43): a King reaches its lip speed from any run
 // the main line to The Fork and the Yard's line from the pipe: section 1 gives 142 s, measured from the plan's
 // 135 s main line; with the main line at 153.6 s it measures about 164 s and takes the Yard's window
 // (V2-CHANGES, step 6).
+// Dense park (FABLE-REVIEW 3.2): the spine fills add 5 to 10 s to the side lines (more hits, and the governed
+// kickers on the benches hold 50 km/h where the powder bench used to be crossed at 64): measured yard 167 to 170,
+// courts 173, forkLeft 168. Windows: yard and forkLeft 135 to 175, courts 135 to 180.
+// The lane switches inside Blocktown and the Proving Line ride 1 to 5 s longer than the main line since the spine
+// fills (blockLeft 161 to 162 s): 120 to 165.
+const BRANCH = [120, 165];
 const SIDE = {
-  yard: { time: [135, 165], jumps: ['YDK1', 'YDK2', 'YDK3', 'TRK1', 'LSK0', 'LSK1'], rails: ['YDR3', 'YDR5', 'TRR1'], gaps: ['YARD_GATE', 'SUMP_JUMP', 'FENCE_HOPPER', 'THE_LAST_SEND'], tows: ['YDT1'], pipe: 4 },
-  courts: { time: [135, 165], jumps: ['CTK1', 'CTK2', 'CTK3', 'CTK5', 'CTK6', 'WAK2', 'PLK2', 'PLK3', 'PLK4', 'LSK0', 'LSK1'], rails: ['CTR3', 'WAR2', 'PLRA', 'PLRB', 'PLRC', 'PLRD'], gaps: ['PUMP_HOUSE', 'BUZZER_BEATER', 'THE_LAST_SEND'], walls: ['CTQ1'] },
-  forkLeft: { time: [135, 165], jumps: ['BFS1', 'BFS2', 'BFS3', 'BTK2', 'WAK1', 'TRK1', 'LSK1'], rails: ['BTR1', 'BTWR1', 'BTWR2', 'TRR1'], gaps: ['CABIN_FEVER', 'HAUL_ROAD', 'ROOF_GAP', 'FENCE_HOPPER', 'THE_LAST_SEND'], pipe: 4 },
-  blockLeft: { time: TIME, jumps: ['BFS3', 'BTK3', 'WAK1', 'PLX1', 'LSK1'], rails: ['BTR6', 'BTWR2', 'PLR1'], gaps: ['HAUL_ROAD', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
-  blockRight: { time: TIME, jumps: ['BFS3', 'BTK4', 'WAK1', 'PLX1', 'LSK1'], rails: ['BTR7', 'BTWR2', 'PLR1'], gaps: ['HAUL_ROAD', 'BLOCK_HOP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
-  provingLeft: { time: TIME, jumps: ['BTK2', 'WAK1', 'PLK1', 'PLF1', 'PLX1', 'PLX2', 'PLX3', 'LSK1'], rails: ['BTR1', 'PLR1'], gaps: ['ROOF_GAP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
-  provingMiddle: { time: TIME, jumps: ['BTK2', 'WAK1', 'PLK5', 'PLF1', 'PLX1', 'PLX2', 'PLX3', 'LSK1'], rails: ['BTR1', 'PLR1', 'PLR2'], gaps: ['ROOF_GAP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
+  yard: { time: [135, 175], jumps: ['YDK1', 'YDK1b', 'YDK2', 'YDK4', 'YDK5', 'YDK3', 'TPK1', 'TPH1', 'TPB1', 'TRK1', 'LUK1', 'LUT1', 'LSA3', 'LSK1'], rails: ['YDR3', 'YDR5', 'TRR1'], gaps: ['YARD_GATE', 'SUMP_JUMP', 'FENCE_HOPPER', 'THE_LAST_SEND'], tows: ['YDT1'], pipe: 4 },
+  courts: { time: [135, 180], jumps: ['CTK1', 'CTK2', 'CTK3', 'CTK0', 'CTK4d', 'CTK5', 'CTK6', 'FKC1', 'WAK2', 'PLA8', 'PLK2', 'PLK3', 'PLK4', 'PLT2', 'LSA4', 'LSK1'], rails: ['CTR3', 'WAR2', 'PLRA', 'PLRB', 'PLRC', 'PLRD'], gaps: ['PUMP_HOUSE', 'BUZZER_BEATER', 'THE_LAST_SEND'], walls: ['CTQ1'] },
+  // forkLeft drops in off the roll-in wall TRB0 (FABLE-REVIEW 2a) and meets the right wall first: three pipe walls
+  // after the roll-in, not four, until the sim side's contour pipe (2a) rebuilds the entry
+  forkLeft: { time: [135, 175], jumps: ['BFS1', 'BFS2', 'BFS3', 'BTK2', 'WAK1', 'TRK1', 'LSK1'], rails: ['BTR1', 'BTWR1', 'BTWR2', 'TRR1'], gaps: ['CABIN_FEVER', 'HAUL_ROAD', 'ROOF_GAP', 'FENCE_HOPPER', 'THE_LAST_SEND'], pipe: 3 },
+  blockLeft: { time: BRANCH, jumps: ['BFS3', 'BTK3', 'WAK1', 'PLX1', 'LSK1'], rails: ['BTR6', 'BTWR2', 'PLR1'], gaps: ['HAUL_ROAD', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
+  blockRight: { time: BRANCH, jumps: ['BFS3', 'BTK4', 'WAK1', 'PLX1', 'LSK1'], rails: ['BTR7', 'BTWR2', 'PLR1'], gaps: ['HAUL_ROAD', 'BLOCK_HOP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
+  provingLeft: { time: BRANCH, jumps: ['BTK2', 'WAK1', 'PLK1', 'PLF1', 'PLX1', 'PLX2', 'PLX3', 'LSK1'], rails: ['BTR1', 'PLR1'], gaps: ['ROOF_GAP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
+  provingMiddle: { time: BRANCH, jumps: ['BTK2', 'WAK1', 'PLK5', 'PLF1', 'PLX1', 'PLX2', 'PLX3', 'LSK1'], rails: ['BTR1', 'PLR1', 'PLR2'], gaps: ['ROOF_GAP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
 };
 
 for (const [line, want] of Object.entries(SIDE)) {
@@ -185,13 +193,13 @@ test('reachability (step 6): each new feature from a scripted approach, one line
   const CASES = [
     ['BTK1', 'jump', [-12, 540], [[-16, 556], [-16, 566], [-16, 590]]],
     ['YDWR1', 'rail', [-115, 612], [[-113, 622], [-110.5, 626], [-108, 632]]],
-    ['YDR6', 'rail', [-118.5, 618], [[-122.4, 627], [-122.4, 641]]],
+    ['YDR6', 'rail', [-118.5, 612], [[-118.5, 624], [-118.5, 634]]],
     ['YDR4', 'rail', [-116, 696], [[-118, 702], [-118, 714]]],
     ['YDR2', 'rail', [-92, 560], [[-92, 577], [-92, 596]]],
     ['CTR0', 'rail', [135, 530], [[135, 545.5], [135, 552]]],
     ['CTR4', 'rail', [108.5, 600], [[108.5, 615], [108.5, 625]]],
-    ['CTK4b', 'jump', [95, 530], [[95, 545], [95, 560]]],
-    ['WAR1', 'rail', [-12, 850], [[-8, 872], [-6, 886]]],
+    ['CTK4b', 'jump', [103, 518], [[103, 536], [103, 552]]],
+    ['WAR1', 'rail', [-26, 858], [[-20, 880], [-12, 896]]],
     ['TRP1', 'rail', [-96, 1170], [[-98, 1188], [-98, 1200]]],
     ['TRR2', 'rail', [-74, 1172], [[-72, 1190], [-72, 1202]]],
     ['TRK2', 'jump', [-66, 1225], [[-66, 1250], [-66, 1270]]],

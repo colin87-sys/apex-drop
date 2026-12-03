@@ -28,13 +28,17 @@ const TABLE = [
   ['Summit pad', PARK.SPAWN.pz, 40, 40],
   ['Between the Sisters', 300, 85, 98],
   ['Between the Sisters', 340, 85, 98],
-  ['Leaving The Crossroads', 530, 37, 40],
-  ['Blocktown benches', 600, 32, 50],
+  // dense park (FABLE-REVIEW 3.2): the Crossroads powder ends at pz 480 (was 530) and no longer drains the bench, so
+  // the bare lane leaves it at 64 km/h (was 37 to 40) and enters Blocktown at 56; on the lines the Crossroads
+  // kickers' governors set the speed there (CRK0 50 km/h, tests/lines.test.mjs and tests/flow.test.mjs)
+  ['Leaving The Crossroads', 530, 60, 66],
+  ['Blocktown benches', 600, 50, 58],
   ['Blocktown benches', 650, 32, 50],
   ['Blocktown benches', 700, 32, 50],
   ['Proving Line rails', 950, 45, 53],
+  // dense park: the powder after The Step-Up ends at pz 1575 (was 1620), so the Funnel row is ridden at 53 km/h
   ['After The Step-Up, in powder', 1560, 35, 47],
-  ['After The Step-Up, in powder', 1595, 35, 47],
+  ['The Funnel', 1595, 48, 56],
   ['Scrap Garden', 1660, 46, 48],
   ['Scrap Garden', 1760, 46, 48],
   ['Foot of The Plunge', 1995, 121, 121],
@@ -92,10 +96,10 @@ test('the speed rule: drag and friction settle the speed on a steady slope, and 
   // on the flat the floor holds (KUP pushes up only)
   assert.ok(settle(0) > RIDE.FLOOR - 1.5 && settle(0) < RIDE.FLOOR, `flat: ${settle(0).toFixed(2)}`);
   // powder: friction 1.5 m/s^2 and twice the drag (corrections N02); what it does to a rider is the Crossroads
-  // row of the speed table (85 km/h at its top, 37 to 40 leaving it)
+  // row of the speed table (85 km/h at its top; since the dense park it ends at pz 480)
   assert.equal(RIDE.FRICTION * RIDE.SURFACES.powder.F, 1.5);
   assert.equal(RIDE.SURFACES.powder.D, 2);
-  assert.equal(surfaceAt(0, 500), 'powder');
+  assert.equal(surfaceAt(0, 460), 'powder');
   assert.equal(surfaceAt(0, 1900), 'fast');
   assert.equal(surfaceAt(0, 1000), 'groomed');
 });

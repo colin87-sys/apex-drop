@@ -15,6 +15,8 @@ const LINE_KICKERS = [
   // C18: L24 W8 H5.5 lip 22, v 23.5 (lip about 85 km/h). Air 2.6 s, 57 m over the haul road and the dump trucks;
   // lands near 453 on 22 degrees, in the Crossroads powder. Named gap HAUL ROAD
   { id: 'BFS3', name: 'Sister Three', c: [0, 396], L: 24, W: 8, H: 5.5, lip: 22, v: 25, land: [416, 480] },
+  // dense park (FABLE-REVIEW 3.2): the Crossroads on the main line (BFS3 to BTR1 measured 7.1 s)
+  { id: 'CRK0', name: 'Crossroads kicker', c: [0, 488], L: 7, W: 8, H: 1.8, lip: 22, v: 14, land: [492, 520] },
 ].map((k) => ({ ...k, zone: 'bigface' }));
 
 export const GAPS = [

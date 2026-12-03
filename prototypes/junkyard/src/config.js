@@ -140,7 +140,7 @@ export const LANE_STAKES = {
 // The finish card's medal: the run's points
 // (controls fix, the 5 s combo window: the autopilot on main scores 120k with no gestures and 1.31M with its showcase
 // tricks, was 112k and 541k with the 2 s window; the thresholds are unchanged, see V2-CHANGES "Controls fix")
-export const MEDALS = [['GOLD', 400000], ['SILVER', 200000], ['BRONZE', 80000]];
+export const MEDALS = [['GOLD', 1000000], ['SILVER', 500000], ['BRONZE', 200000]];
 
 // ---- Spray tags on the lines (fun pass 1f) ----
 // A line tag sprays when the rider passes within BOX_X m across and BOX_Z m along of its trigger (and within BOX_Y m

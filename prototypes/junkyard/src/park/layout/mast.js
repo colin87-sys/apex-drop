@@ -8,6 +8,12 @@ import { kick, rail, funbox, spine, bonk, collect } from './field.js';
 // base snow. `land` is the landing zone [pz from, pz to] the main-line test checks (tests/lines.test.mjs).
 
 const LINE_KICKERS = [
+  // dense park (FABLE-REVIEW 3.2): the pad's edge as a drop-in lip with an id and a gold zone, the first hit at 2 s
+  { id: 'WRD0', name: 'Drop-in', c: [0, 4], L: 4, W: 20, H: 0.4, lip: 6, land: [4, 30] },
+  // the Tee: the split is a choice of take-offs (catalogue B-004, B-005, C-004): left hip for the Yard, right for the
+  // Courts; main keeps the Knoll at 76
+  { id: 'WRT1', name: 'Tee hip, left', c: [-12, 60], L: 7, W: 6, H: 1.8, lip: 22, rot: -25, land: [66, 100] },
+  { id: 'WRT2', name: 'Tee hip, right', c: [12, 60], L: 7, W: 6, H: 1.8, lip: 22, rot: 25, land: [66, 100] },
   // Air 0.8 s, 13 m. A lone bare tree at (8, 70) (step 5)
   { id: 'WRK1', name: 'The Knoll', c: [0, 76], L: 8, W: 10, H: 1.2, lip: 8, land: [78, 110] },
   // The cornice: off the lip onto the 42 degree face. C07: v 14.5 (52 km/h)
@@ -29,30 +35,34 @@ export const SCENERY_BOXES = [
 const MAST_FIELD = collect(
   // the Knoll (pz 76): the crest's own small kicker, then a field of six from the far left to the far right
   { KICKERS: [
-    kick('WRA1', 'WRK1', 'Crest hip', -17, 76, 'S', { rot: -20 }),
-    kick('WRA2', 'WRK1', 'Crest hip', 17, 78, 'M', { rot: 20 }),
-    kick('WRA5', 'WRK1', 'Flank kicker', -64, 74, 'M'),
-    kick('WRA6', 'WRK1', 'Flank table', 64, 74, 'TABLE'),
+    kick('WRA5', 'WRK1', 'Flank kicker', -76, 96, 'M'),
+    kick('WRA6', 'WRK1', 'Flank table', 76, 96, 'TABLE'),
   ] },
   { RAILS: [
-    rail('WRA3', 'WRK1', 'Crest bar', 'flat', 'pink', [[-8.5, 62, 0.6], [-8.5, 74, 0.6]]),
-    rail('WRA7', 'WRK1', 'Flank kink', 'round', 'cyan', [[-84, 62, 0.7], [-84, 70, 0.7], [-84, 78, 0.4]]),
-    rail('WRA8', 'WRK1', 'Flank down rail', 'round', 'craneYellow', [[84, 62, 0.9], [84, 76, 0.5]]),
   ] },
-  funbox('WRA4', 'WRK1', 12, 56, { colour: 'cyan' }),
-  { SPINES: [spine('WRA9', 'WRK1', -36, 98)] },
+  // the spills (FABLE-REVIEW 3.2): a spine on the yard's, a funbox on the courts'
+  funbox('WRA4', 'WRK1', 40, 100, { len: 12, colour: 'cyan' }),
+  { SPINES: [spine('WRA9', 'WRK1', -40, 100)] },
   // the Windlip (pz 126): the cornice runs across the crest; beside it kickers of every size, a table, rails
   { KICKERS: [
     kick('WRB1', 'WRC', 'Cornice kicker', -24, 126, 'L', { rot: -15 }),
     kick('WRB2', 'WRC', 'Cornice step-down', 24, 128, 'WEDGE', { rot: 15 }),
     kick('WRB3', 'WRC', 'Ridge table', -46, 128, 'TABLE'),
-    kick('WRB4', 'WRC', 'Ridge hip', 46, 126, 'M', { rot: 25 }),
-    kick('WRB7', 'WRC', 'Outer kicker', -122, 112, 'M'),
-    kick('WRB8', 'WRC', 'Outer kicker', 122, 112, 'L'),
+    kick('WRB4', 'WRC', 'Ridge hip', 46, 126, 'M', { rot: 25, alt: false }), // on the courts spill
+    kick('WRB7', 'WRC', 'Outer kicker', -74, 150, 'M'),
+    kick('WRB8', 'WRC', 'Outer kicker', 74, 150, 'L'),
   ] },
-  { KICKERS: [kick('WRB5', 'WRC', 'Ridge kicker', -62, 130, 'S'), kick('WRB6', 'WRC', 'Ridge kicker', 62, 128, 'M')] },
-  { BONKS: [bonk('WRB9', 'WRC', 'lamp', -122.6, 113.5, 'WRB7')] },
+  // the spills' last hit before the Scoop's and the Wedge's run-in: line features of the yard and courts lines
+  { KICKERS: [kick('WRB5', 'WRC', 'Spill kicker', -90, 140, 'M', { rot: -45, v: 13, alt: false }), kick('WRB6', 'WRC', 'Spill kicker', 92, 146, 'M', { rot: 45, v: 13, alt: false })] },
+  { BONKS: [bonk('WRB9', 'WRC', 'lamp', -74.6, 151.5, 'WRB7')] },
 );
 for (const k of Object.keys(MAST_FIELD)) for (const f of MAST_FIELD[k]) f.zone = 'mast';
+// the crest bar on the main line between the drop-in and the Knoll (FABLE-REVIEW 3.2: WRD0 to WRK1 measured 5.0 s)
+const LINE_RAILS = [
+  // the yard spill between the spine and the spill kicker (FABLE-REVIEW 3.2 had a roller here: 4.5 s measured)
+  { id: 'WRR2', name: 'Spill bar', shape: 'flat', colour: 'craneYellow', ref: 'ground', street: true, pts: [[-55, 112, 0.6], [-65, 121, 0.6]], zone: 'mast' },
+  { id: 'WRR1', name: 'Crest bar', shape: 'flat', colour: 'pink', ref: 'ground', street: true, pts: [[0, 34, 0.6], [0, 48, 0.6]], zone: 'mast' },
+];
 export const KICKERS = [...LINE_KICKERS, ...MAST_FIELD.KICKERS];
-export const { RAILS, BOXES, RAMPS, SPINES, BONKS } = MAST_FIELD;
+export const RAILS = [...LINE_RAILS, ...MAST_FIELD.RAILS];
+export const { BOXES, RAMPS, SPINES, BONKS } = MAST_FIELD;

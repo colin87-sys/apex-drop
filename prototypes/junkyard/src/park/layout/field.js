@@ -18,9 +18,10 @@ export const KICKER_SIZE = {
   WEDGE: { L: 4, W: 10, H: 0.6, lip: 12 }, // a wide roll-over lip: a step-down or a drop
 };
 
-/** An alternative kicker. `size` is a KICKER_SIZE key; `o` overrides (rot for a hip, a name, a landing zone). */
+/** An alternative kicker. `size` is a KICKER_SIZE key; `o` overrides (rot for a hip, a name, a landing zone, and
+ *  `alt: false` for one the dense park put on a line: FABLE-REVIEW 3.2). */
 export function kick(id, beat, name, x, z, size, o = {}) {
-  return { id, name, c: [x, z], ...KICKER_SIZE[size], size, ...o, alt: true, beat };
+  return { id, name, c: [x, z], ...KICKER_SIZE[size], size, alt: true, beat, ...o };
 }
 
 // Rail colours already in the palette (render/props/mainline.js RAIL_COLOUR)
@@ -42,7 +43,7 @@ const planLength = (pts) => pts.slice(1).reduce((s, p, i) => s + Math.hypot(p[0]
  * Every rail here is a street rail (GRIND.STREET_FRICTION) on the ground, so speed on it stays sensible.
  */
 export function rail(id, beat, name, kind, colour, pts, o = {}) {
-  return { id, name, ...RAIL_KIND[kind], colour, ref: 'ground', street: true, pts, len: planLength(pts), ...o, alt: true, beat };
+  return { id, name, ...RAIL_KIND[kind], colour, ref: 'ground', street: true, pts, len: planLength(pts), alt: true, beat, ...o };
 }
 
 /** A funbox: a flat-topped box with a ramp up and a ramp down, and a flat bar along its top. Returns its parts. */
@@ -60,12 +61,12 @@ export function funbox(id, beat, x, z, { len = 6, W = 3, H = 0.9, colour = 'oran
 
 /** A bank or quarter: `side` 1 rises toward +px. A bank (`run`) redirects; a quarter (R) launches. */
 export function wall(id, beat, name, lipPx, side, pz0, pz1, o = {}) {
-  return { id, name, lipPx, side, pz0, pz1, H: 3.0, R: 3.4, ...o, alt: true, beat };
+  return { id, name, lipPx, side, pz0, pz1, H: 3.0, R: 3.4, alt: true, beat, ...o };
 }
 
 /** A bonk target in the air just past a kicker's lip (`via`, the kicker): a lamp, a panel or a hoop. */
 export function bonk(id, beat, kind, x, z, via, o = {}) {
-  return { via, group: via, id, name: { lamp: 'Hazard lamp', panel: 'Bonk panel', hoop: 'Hoop' }[kind], kind, at: [x, z], height: 3.6, r: kind === 'panel' ? 0.6 : 0.4, ...o, alt: true, beat };
+  return { via, group: via, id, name: { lamp: 'Hazard lamp', panel: 'Bonk panel', hoop: 'Hoop' }[kind], kind, at: [x, z], height: 3.6, r: kind === 'panel' ? 0.6 : 0.4, alt: true, beat, ...o };
 }
 
 /** A spine: a crest across the fall line, ridden over (pz0 to pz1 with its peak at pzPeak). */

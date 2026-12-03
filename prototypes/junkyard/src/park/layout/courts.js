@@ -12,10 +12,17 @@ export const KICKERS = [
   { id: 'CTK2', name: 'The Slab', c: [115, 298], L: 21, W: 10, H: 4.0, lip: 28, deck: 8, v: 18, land: [312, 380] },
   // C23: over the pump shed (404 to 412)
   { id: 'CTK3', name: 'The Cannon', c: [115, 396], L: 30, W: 10, H: 7.5, lip: 30, v: 19.8, gov: 3.0, oneSided: true, land: [416, 480] },
-  // the skate-park corner: three small kickers side by side
-  { id: 'CTK4a', name: 'Ramp row', c: [89, 545], L: 5, W: 5, H: 0.8, lip: 20 },
-  { id: 'CTK4b', name: 'Ramp row', c: [95, 545], L: 5, W: 5, H: 1.0, lip: 20 },
-  { id: 'CTK4c', name: 'Ramp row', c: [101, 545], L: 5, W: 5, H: 1.2, lip: 20 },
+  // dense park (FABLE-REVIEW 3.2): the courts' spine through the Crossroads (CTK3 to CTR3 measured 12.0 s): a
+  // kicker on the bench, then the skate-park corner's ramp row as D-019's diagonal of four, the tallest on the line
+  { id: 'CTK0', name: 'Court kicker', c: [115, 492], L: 7, W: 6, H: 1.8, lip: 22, v: 14, land: [496, 520] },
+  { id: 'CTK4a', name: 'Ramp row', c: [97, 530], L: 5, W: 5, H: 0.8, lip: 20 },
+  { id: 'CTK4b', name: 'Ramp row', c: [103, 536], L: 5, W: 5, H: 0.9, lip: 20 },
+  { id: 'CTK4c', name: 'Ramp row', c: [109, 542], L: 5, W: 5, H: 1.0, lip: 20 },
+  { id: 'CTK4d', name: 'Ramp row', c: [115, 548], L: 5, W: 5, H: 1.2, lip: 20, land: [551, 562] },
+  // D-034 area: S kickers under the hoops (the hoops' take-offs), D-030 the snow hip after the Backstop
+  { id: 'CTK7a', name: 'Hoop kicker', c: [98, 634], L: 5, W: 5, H: 1.0, lip: 18 },
+  { id: 'CTK7b', name: 'Hoop kicker', c: [132, 634], L: 5, W: 5, H: 1.0, lip: 18 },
+  { id: 'CTK8', name: 'Backstop hip', c: [135, 731], L: 5, W: 5, H: 1.0, lip: 18, rot: -30, land: [736, 748] },
   // off the tennis court's edge, a step-down stair gap
   { id: 'CTK5', name: 'Baseline drop', c: [115, 616], L: 3, W: 8, H: 0.5, lip: 12 },
   // a 3.5 m step-down onto step 2: BUZZER BEATER
@@ -47,15 +54,18 @@ export const RAILS = [
   { id: 'CTR1', name: 'Fence wall', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[111, 574, 0.9], [111, 588, 0.9]] },
   { id: 'CTR2', name: 'Fence wall', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[119, 574, 0.9], [119, 588, 0.9]] },
   // the net cable strung lengthwise over the tennis court
-  { id: 'CTR3', name: 'Net rail', shape: 'round', d: 0.06, colour: 'white', ref: 'ground', street: true, pts: [[115, 596, 0.9], [115, 610, 0.9]] },
+  { id: 'CTR3', name: 'Net rail', shape: 'round', d: 0.06, colour: 'white', ref: 'ground', street: true, pts: [[117, 595, 0.9], [117, 605, 0.9]] },
+  // dense park (FABLE-REVIEW 3.2): the crossbar on the lower court (D-034), the long dark box after the Backstop (D-047)
+  { id: 'CTR7', name: 'Crossbar', shape: 'flat', colour: 'white', ref: 'ground', street: true, pts: [[115, 640, 0.4], [115, 652, 0.4]] },
+  { id: 'CTR8', name: 'Dark box', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[132, 750, 0.6], [121, 766, 0.6]] },
   { id: 'CTR4', name: 'Court stair rail', shape: 'round', d: 0.06, colour: 'cyan', ref: 'ground', street: true, pts: [[108.5, 615, 0.9], [108.5, 623, 0.9]] },
   { id: 'CTR5', name: 'Court stair rail', shape: 'round', d: 0.06, colour: 'cyan', ref: 'ground', street: true, pts: [[121.5, 615, 0.9], [121.5, 623, 0.9]] },
 ].map((r) => ({ ...r, zone: 'courts' }));
 
 export const BONKS = [
   // tyre hoops on scaffold backboards
-  { id: 'CTB1', name: 'Hoop', kind: 'hoop', at: [98, 640], height: 3.0, r: 0.6 },
-  { id: 'CTB2', name: 'Hoop', kind: 'hoop', at: [132, 640], height: 3.0, r: 0.6 },
+  { id: 'CTB1', name: 'Hoop', kind: 'hoop', at: [98, 636], height: 3.0, r: 0.6, via: 'CTK7a', group: 'CTK7a' },
+  { id: 'CTB2', name: 'Hoop', kind: 'hoop', at: [132, 636], height: 3.0, r: 0.6, via: 'CTK7b', group: 'CTK7b' },
 ].map((b) => ({ ...b, zone: 'courts' }));
 
 export const GAPS = [

@@ -99,10 +99,13 @@ export const TERRAFORM = [
   { id: 'COURT-2', kind: 'pad', px0: 95, px1: 135, pz0: 630, pz1: 676, h: 0 },
   { id: 'SUMP', kind: 'bowl', c: [-128, 754], r: 5, depth: 1.8 },
   ...[
-    ['RO1', 0, 56, 8, 6, 0.7], ['RO2', -70, 110, 10, 8, 1.2], ['RO3', 70, 110, 10, 8, 1.2], ['RO4', -115, 290, 9, 8, 1.6],
-    ['RO5', -25, 500, 9, 7, 1.0], ['RO6', 30, 508, 9, 7, 1.0], ['RO7', -115, 548, 8, 9, 5.0], ['RO8', -52, 868, 6, 6, 2.0],
-    ['RO9', -68, 890, 7, 7, 2.4], ['RO10', -30, 866, 7, 18, 3.5], ['RO11', -14, 1030, 6, 7, 1.5], ['RO12', -85, 1160, 8, 7, 1.5],
+    ['RO1', 0, 20, 8, 6, 0.9], ['RO2', -52, 132, 10, 8, 1.2], ['RO3', 62, 118, 10, 8, 1.2],
+    ['RO5', -25, 500, 9, 7, 1.0], ['RO6', 30, 508, 9, 7, 1.0], ['RO8', -52, 868, 6, 6, 2.0],
+    ['RO10', -30, 866, 7, 18, 3.5], ['RO11', -14, 1030, 6, 7, 1.5], ['RO12', -85, 1160, 8, 7, 1.5],
     ['RO13', -82, 1176, 8, 7, 1.8], ['RO14', 20, 1490, 8, 6, 0.9], ['RO15', -10, 2255, 10, 8, 1.0], ['RO16', 12, 2270, 10, 8, 1.0],
+    // dense park, the Top Park (FABLE-REVIEW 3.3): three rollers beside the table (D-057), two into the roll-in (D-063)
+    ['RO22', -100, 846, 6, 5, 1.0], ['RO23', -99, 858, 6, 5, 1.0], ['RO24', -98, 870, 6, 5, 1.0],
+    ['RO19', -86, 938, 7, 5, 1.0], ['RO20', -85, 950, 7, 5, 1.0],
   ].map(([id, x, z, a, b, H]) => ({ id, kind: 'roller', c: [x, z], a, b, H })),
 ];
 export const PAD_RIM = 2; // m: pads blend into the slope over this on their sides and uphill edge
@@ -112,9 +115,10 @@ export const PAD_RIM = 2; // m: pads blend into the slope over this on their sid
 export const SURFACES = [
   { kind: 'powder', rect: [-120, 120, 0, 156], outsideCrest: true },
   // N02 (powder over Sister One's landing, -14 to 14, 245 to 285) is left out: V2-CHANGES
-  { kind: 'powder', rect: [-170, 170, 436, 530] },
-  { kind: 'powder', rect: [-45, 75, 1550, 1620] },
-  { kind: 'powder', rect: [-140, -45, 1530, 1620] },
+  // dense park (FABLE-REVIEW 3.2): trimmed from [-170, 170, 436, 530], it drained every lane at the Crossroads
+  { kind: 'powder', rect: [-58, 58, 436, 480] },
+  { kind: 'powder', rect: [-45, 75, 1550, 1575] }, // dense park: was to 1620 (FABLE-REVIEW 3.2)
+  { kind: 'powder', rect: [-140, -45, 1530, 1552] }, // dense park: was to 1620 (FABLE-REVIEW 3.2)
   { kind: 'fast', rect: [-26, 26, 1845, 2037] },
   { kind: 'powder', rect: [-50, 50, 2250, 2289] }, // not in the plan: the out-run's last 39 m, so the finish arch is 60 km/h (V2-CHANGES)
 ];
