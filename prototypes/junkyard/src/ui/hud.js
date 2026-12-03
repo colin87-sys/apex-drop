@@ -45,7 +45,7 @@ const CSS = `
 #hud .stamp.show { opacity: 1; transform: translate(-50%, -50%) rotate(-6deg) scale(1); }
 #hud .word { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.7); opacity: 0; transition: transform 0.1s, opacity 0.12s; font-size: 16px; }
 #hud .word.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-#hud .zone { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 12%); transform: translate(-50%, -8px); opacity: 0;
+#hud .zone { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 17%); transform: translate(-50%, -8px); opacity: 0;
   transition: opacity 0.25s, transform 0.25s; font-size: 22px; letter-spacing: 1px; --accent: #19D3F3; }
 #hud .zone.show { opacity: 1; transform: translate(-50%, 0); }
 #hud .finish { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%) skewX(-8deg) scale(0.8); opacity: 0;

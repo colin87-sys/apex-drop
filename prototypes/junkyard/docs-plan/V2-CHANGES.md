@@ -254,7 +254,7 @@ default (`?start=garden` or `?line=centre|left|right` start in the Garden as bef
 
 ### The time check
 
-PLAN-v2 asks 120 to 150 s from the summit to the arch. The main line measures **153.4 s** (20 runs with a small
+PLAN-v2 asks 120 to 150 s from the summit to the arch. The main line measures **153.6 to 153.8 s** (20 runs with a small
 steering wobble: see `lines.test.mjs`), so the plan's window is not met. `lines.test.mjs` checks 120 to 160 s on
 the coordinator's instruction, while the owner judges the length on a phone at test link A.
 
@@ -263,7 +263,7 @@ the coordinator's instruction, while the owner judges the length on a phone at t
 | Corrections, N02 out, `FLOOR` 11 | 158.2 s | C05's prescribed levers |
 | Main line tail through the arch | -0.2 s | applied |
 | `FLOOR` 12, `KUP` 1.5 | 154.7 s | applied |
-| BFS3 and BTK2 `v` (above) | 153.4 s | applied, for the speed table's lip rows |
+| BFS3 and BTK2 `v` (above) | 153.4 s (153.7 with the wobble) | applied, for the speed table's lip rows |
 | Blocktown benches +2 degrees | -0.4 s | not applied |
 | Big Lean wall ride shortened to 29 m or 26 m | -0.4 s, -0.6 s | not applied: the rider still has to carve from x 0 to x -30 at wall-ride speed |
 | `STREET_FRICTION` 1.5 | -1.5 s | rejected, the walls stop draining |
@@ -285,3 +285,18 @@ rule together with C54's landing rule; C05 expected 140 to 148 s.
 - **Not met: the run-in after the Big Fin** (table 85 km/h): 74 to 77 between 1,140 and 1,160. The Fin lands at
   46 km/h across the ground (C54), and 52 m of 6 to 27 degree run-in does not bring it to 85. Left for the owner.
 - **Finish** at 55 km/h; the lift gate starts a new run at the summit.
+
+### Test link A
+
+- **Build:** `npm run dist-check` passes (page, iframe and the adaptive run: no console or page errors, no failed
+  or other-origin requests). `dist/` is 2,238,569 bytes in 22 files, all .html, .js, .ttf and .txt
+  (`v2-step-04/dist-files.txt`).
+- **The title ride** (the autopilot with its showcase tricks) finishes in 2:32.3, top speed 117 km/h.
+- **`?perf=1` overlay** (headless, medium tier; draw calls, all triangles, snow triangles): the summit 64, 205k,
+  79k; Sister One's air 57, 197k, 72k; the Gate wall ride 59, 207k, 80k; a King's air 59, 216k, 95k; the
+  approach to the arch 37, 100k, 47k.
+- **`perf.mjs` main-line ride** (`v2-step-04/perf-ride.txt`): no frame over 50 ms (worst 42.8), snow at most
+  104,000 triangles, at most 70 draw calls and 234,000 triangles; 9 of 9,117 frames had a build slice over
+  6 ms (the step 3 reading: the host, not the builders; this run shared the machine with a test run).
+- **Stills** in `v2-step-04/`. The features are grey boxes (step 7 dresses them); the airs over open snow read
+  white on white until the far view and props come in (steps 5 and 7).

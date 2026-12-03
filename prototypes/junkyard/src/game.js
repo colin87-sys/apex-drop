@@ -245,6 +245,9 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   // after a fast-forward the display shows what the last moment left on it (the last chips, a fresh grade)
   { const out = score.out.splice(0); const keep = out.filter((o) => o.type === 'entry').slice(-4); const lastBank = out.map((o) => o.type).lastIndexOf('bank');
     score.out.push(...keep.filter((o) => out.indexOf(o) > lastBank), ...out.slice(-2).filter((o) => o.type === 'grade' || o.type === 'gap')); }
+  // (a fast-forward past the arch in the last 4 s still shows the finish card, for stills)
+  { const f = rider.events.filter((e) => e.type === 'finish').pop();
+    if (f && rider.run.finished && rider.time - rider.run.t0 - f.time < 4) hud.finish({ time: f.time, top: f.top * 3.6, total: score.banked + (score.line ? score.lineTotal() : 0) }); }
   if (params.get('pause') === '1') setPaused(true);
   chase.reset(rider);
   scene.userData.arrive?.(rider.x, rider.z, rider.heading); // the snow and shadow where the ride starts
