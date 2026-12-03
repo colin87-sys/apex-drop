@@ -7,6 +7,7 @@ import { createAutopilot } from '../src/sim/autopilot.js';
 import { LAP, gardenRider } from './garden.mjs';
 import { createRiderAnim, riderState, USED_CLIPS, UNUSED_CLIPS } from '../src/render/riderAnim.js';
 import { boardPack } from '../src/render/animPack.js';
+import { CLIP_DEFS } from '../src/render/riderAnimClips.js';
 import { ankleWorld, mountWorld, qmul, qaxis, qrot, riderWorld } from '../src/vendor/apex/ik.js';
 import { ANKLE_HEIGHT } from '../src/vendor/apex/vehicleRigs.js';
 
@@ -23,8 +24,8 @@ function ankleTarget(pose, mount) {
 }
 
 test('the clip table names every clip in the pack once', () => {
-  const all = [...boardPack().clips.keys()].sort();
-  assert.equal(all.length, 40);
+  const all = [...new Set([...boardPack().clips.keys(), ...Object.keys(CLIP_DEFS)])].sort();
+  assert.equal(all.length, 42); // the pack's 40 and the video's wall ride and landing spot
   assert.deepEqual([...new Set([...USED_CLIPS, ...UNUSED_CLIPS])].sort(), all);
 });
 

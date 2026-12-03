@@ -181,6 +181,20 @@ export const SETS = {
     { name: 'hud-portrait', q: '?t=12.36&freeze=1', view: 'portrait', wait: '__shotReady', settle: 500 },
     { name: 'live-title', q: '', view: 'landscape', wait: '__shotReady', settle: 4000 },
   ],
+  // rider retarget pass (v2-rider): the six moves from the video, from the three-quarter, chase and face cameras
+  v2rider: [
+    { name: 'moves', q: '?view=rider&set=moves', view: 'sheet', wait: '__shotReady', settle: 300 },
+    { name: 'moves-chase', q: '?view=rider&set=moves&cam=chase', view: 'sheet', wait: '__shotReady', settle: 300 },
+    { name: 'moves-face', q: '?view=rider&set=moves&cam=face', view: 'sheet', wait: '__shotReady', settle: 300 },
+    // the same moves in the game, on the main line's autopilot (times from the summit)
+    { name: 'g1-riding', q: '?t=4.0&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'g2-pop', q: '?t=7.4&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'g3-spin', q: '?t=16.6&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'g4-flip', q: '?t=11.2&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'g5-landing', q: '?t=8.16&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'g6-rail', q: '?t=35.9&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'g7-wall', q: '?t=39.3&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+  ],
   step08: [
     { name: 'contact-sheet', q: '?view=rider', view: 'sheet', wait: '__shotReady', settle: 300 },
     { name: 'contact-sheet-face', q: '?view=rider&cam=face', view: 'sheet', wait: '__shotReady', settle: 300 },

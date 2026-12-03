@@ -42,9 +42,30 @@ const CSS = `
 #hud .boost.on .bar i { background: linear-gradient(90deg, #19D3F3, #FFFFFF); }
 #hud .boost.on .bar { box-shadow: 0 0 14px #19D3F3; }
 @keyframes jjfull { from { filter: brightness(1); } to { filter: brightness(1.5); } }
+/* controls fix: the line's last second (LINE_FADE): the multiplier, chain and bar fade and blink, a hit restores them */
+#hud .score.fading .mult, #hud .score.fading .chain.show, #hud .score.fading .timer-line { opacity: calc(1 - var(--fade, 0) * 0.7); animation: jjfade 0.25s steps(2) infinite; }
+#hud .tricks.fading .timer i { background: #FF7A1A; }
+@keyframes jjfade { 50% { filter: brightness(0.6); } }
 #hud .chain { display: inline-block; margin-top: 5px; font-size: 16px; --accent: #FF2E88; opacity: 0; transition: opacity 0.15s, transform 0.12s cubic-bezier(.2,1.8,.4,1); }
 #hud .chain.show { opacity: 1; }
 #hud .chain.bump { transform: skewX(-12deg) scale(1.3); }
+#hud .trickname { position: absolute; left: 50%; top: 64%; transform: translate(-50%, -50%) skewX(-12deg) scale(0.6); opacity: 0; text-align: center;
+  font-size: 30px; color: #fff; -webkit-text-stroke: 1.5px var(--ink); text-shadow: 0 3px 0 var(--ink); white-space: nowrap;
+  transition: transform 0.12s cubic-bezier(.2,1.7,.4,1), opacity 0.12s; }
+#hud .trickname.on { opacity: 1; transform: translate(-50%, -50%) skewX(-12deg) scale(1); }
+#hud .trickname b { font-weight: normal; color: var(--accent, #fff); }
+#hud .trickname small { display: block; font: 800 13px/1.2 system-ui, sans-serif; -webkit-text-stroke: 0; color: #FF2E88; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); letter-spacing: 1px; }
+#hud .grabhint { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.1s; }
+#hud .grabhint.on { opacity: 1; }
+#hud .grabhint span { position: absolute; transform: translate(-50%, -50%); font: 800 11px/1 system-ui, sans-serif; letter-spacing: 0.5px; white-space: nowrap;
+  padding: 3px 6px; background: rgba(27,31,59,0.72); color: #C9D2F0; border-radius: 3px; }
+#hud .grabhint span.sel { background: #B6F01E; color: var(--ink); }
+#hud .grabhint .u { left: 0; top: -62px; } #hud .grabhint .d { left: 0; top: 62px; }
+#hud .grabhint .l { left: -78px; top: 0; } #hud .grabhint .r { left: 78px; top: 0; }
+#hud .grabhint .u::after { content: ' \\2191'; } #hud .grabhint .d::after { content: ' \\2193'; }
+#hud .grabhint .l::before { content: '\\2190 '; } #hud .grabhint .r::after { content: ' \\2192'; }
+#hud .grabhint .cur { left: 0; top: -104px; font-size: 18px; font-family: "JJ Spray", system-ui, sans-serif; font-weight: normal; color: #B6F01E; background: var(--ink); padding: 4px 10px 3px; }
+#hud .chain .pips { margin-left: 6px; letter-spacing: 1px; font: 800 12px system-ui, sans-serif; }
 #hud .link { width: 132px; margin: 5px 0 0 auto; text-align: right; opacity: 0; transition: opacity 0.2s; }
 #hud .link.show { opacity: 1; }
 #hud .link .lbl { font: 800 11px/1 system-ui, sans-serif; letter-spacing: 1px; text-shadow: 0 1px 0 var(--ink); }
@@ -100,6 +121,7 @@ const CSS = `
 #hud .paused button { font: 20px "JJ Spray", system-ui, sans-serif; color: var(--ink); background: #FFC21A; border: 0; padding: 8px 16px 6px;
   transform: skewX(-12deg); cursor: pointer; touch-action: manipulation; box-shadow: 0 3px 0 rgba(0,0,0,0.35); }
 #hud .paused button.restart { background: #fff; }
+#hud .paused button.howto { background: #B6F01E; }
 #hud .paused .perf { margin-top: 10px; font: 600 11px ui-monospace, Menlo, Consolas, monospace; color: #8E94B8; }
 #hud .touch { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.85);
   box-shadow: 0 0 0 2px rgba(27,31,59,0.35); opacity: 0; pointer-events: none; }
@@ -116,7 +138,7 @@ export function configurePopups(o) { Object.assign(POPUP, o); }
 const LANE_NAMES = { yard: 'YARD', main: 'MAIN', courts: 'COURTS' };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
-export function createHud({ onPause, onRestart, sticky = false } = {}) {
+export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -126,26 +148,28 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
     <button class="pause" aria-label="Pause"></button>
     <div class="score"><div class="chip total"><span>0</span></div><div><span class="chip mult"><span>x1</span></span></div>
       <div class="flow"><i></i></div><div class="flowword">FLOW</div><div class="banked"></div>
-      <div><span class="chip chain"><span>CHAIN x1</span></span></div>
+      <div><span class="chip chain"><span><i>CHAIN x1</i><em class="pips"></em></span></span></div>
       <div class="link"><div class="lbl"><em></em>LINE<b>x1</b></div><div class="bar"><i></i></div></div></div>
     <div class="tricks"><div class="timer"><i></i></div></div>
     <div class="speed"><span>0</span><small>km/h</small></div>
     <div class="boost"><div class="lbl">BOOST</div><div class="bar"><i></i></div></div>
     <div class="chip grade"><span></span></div>
     <div class="stamp"></div>
+    <div class="trickname"><b></b><small></small></div>
+    <div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
     <div class="chip word"><span></span></div>
     <div class="chip zone"><span></span></div>
     <div class="finish"><b>FINISH</b><div class="medal"></div><small></small><div class="more"></div></div>
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2>
-      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button></div>
+      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button></div>
       <h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div></div></div>
     <div class="touch"></div><div class="touch"></div>`;
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s);
   const speed = $('.speed span'), total = $('.score .total span'), mult = $('.score .mult'), multText = $('.score .mult span');
   const flowBar = $('.flow i'), flowBox = $('.flow'), flowWord = $('.flowword'), banked = $('.score .banked');
-  const tricks = $('.tricks'), timer = $('.timer'), timerBar = $('.timer i');
+  const tricks = $('.tricks'), timer = $('.timer'), timerBar = $('.timer i'), scoreEl = $('.score');
   const grade = $('.grade'), gradeText = $('.grade span'), stamp = $('.stamp'), word = $('.word'), wordText = $('.word span');
   const zone = $('.zone'), zoneText = $('.zone span'), finish = $('.finish'), finishText = $('.finish small');
   const prompt = $('.prompt'), paused = $('.paused'), spotsList = $('.paused ul');
@@ -171,9 +195,14 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
   // tap anywhere outside the panel, or RESUME, to ride on; RESTART goes back to the start pad
   paused.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); if (e.target === paused || e.target.closest('.resume')) onPause && onPause(false); });
   $('.restart').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onRestart && onRestart(); onPause && onPause(false); });
+  // controls fix: the "How to trick" guide, from the pause menu
+  $('.howto').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onGuide && onGuide(); });
 
   const boostEl = $('.boost'), boostBar = $('.boost .bar i'), boostLbl = $('.boost .lbl');
-  const chainEl = $('.chain'), chainText = $('.chain span');
+  const chainEl = $('.chain'), chainText = $('.chain i'), chainPips = $('.chain .pips');
+  const trickEl = $('.trickname'), trickText = $('.trickname b'), trickSub = $('.trickname small');
+  const hintEl = $('.grabhint'), hintCur = $('.grabhint .cur'), hintDirs = { method: $('.grabhint .u'), tail: $('.grabhint .d'), mute: $('.grabhint .l'), stalefish: $('.grabhint .r') };
+  let trickTimer = 0, hintKey = '';
   const linkEl = $('.link'), linkMul = $('.link b'), linkLane = $('.link em'), linkBar = $('.link .bar i');
   const medalEl = $('.finish .medal'), moreEl = $('.finish .more');
   let shownSpeed = -1, shownTotal = -1, shownChain = -1, shownBoost = '';
@@ -183,7 +212,11 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
     root,
     setSpeed(kmh) { const v = Math.round(kmh); if (v !== shownSpeed) { speed.textContent = String(v); shownSpeed = v; } },
     /** Line score, multiplier, Flow and the line timer, every frame. */
-    setLine({ total: t, mult: m, flow, flowOn, timer: tf, open }) {
+    setLine({ total: t, mult: m, flow, flowOn, timer: tf, open, fade = 0 }) {
+      const fading = open && fade > 0;
+      scoreEl.classList.toggle('fading', fading);
+      tricks.classList.toggle('fading', fading);
+      if (fading) scoreEl.style.setProperty('--fade', fade.toFixed(2));
       const v = Math.round(t);
       if (v !== shownTotal) { total.textContent = fmt(v); shownTotal = v; }
       multText.textContent = `x${m % 1 ? m.toFixed(1) : m}`;
@@ -205,14 +238,39 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
       boostEl.classList.toggle('on', on);
       boostLbl.textContent = on ? 'BOOST!' : full ? 'BOOST  ·  DOUBLE TAP' : 'BOOST';
     },
-    /** Fun pass 1d: the trick chain multiplier (hidden at x1); bumps when it rises. */
-    setChain(mult) {
+    /** Fun pass 1d: the trick chain multiplier (hidden at x1); bumps when it rises. Controls fix: with its steps as pips. */
+    setChain(mult, steps = 0, max = 4) {
       if (mult === shownChain) return;
       const up = mult > shownChain;
       shownChain = mult;
       chainText.textContent = `CHAIN x${mult % 1 ? mult.toFixed(1) : mult}`;
+      chainPips.textContent = steps > 0 ? '\u25CF'.repeat(Math.min(steps, max)) + '\u25CB'.repeat(Math.max(0, max - steps)) : '';
       chainEl.classList.toggle('show', mult > 1);
       if (up && mult > 1) { chainEl.classList.add('bump'); setTimeout(() => chainEl.classList.remove('bump'), 140); }
+    },
+    /** Controls fix: a trick's name, large, the moment it starts (and the chain it scores at underneath). */
+    trickName(text, accent = '#fff', sub = '', ms = 1000) {
+      trickText.textContent = text;
+      trickEl.style.setProperty('--accent', accent);
+      trickSub.textContent = sub;
+      trickEl.classList.remove('on'); void trickEl.offsetWidth; trickEl.classList.add('on');
+      clearTimeout(trickTimer);
+      if (!sticky) trickTimer = setTimeout(() => trickEl.classList.remove('on'), ms);
+    },
+    /**
+     * Controls fix: while a hold is on in the air, the four grab drags around where the hold began (`at`, CSS px),
+     * the one picked lit, and the grab's name above. null hides it.
+     */
+    grabHint(h) {
+      const key = h ? `${Math.round(h.at.x)},${Math.round(h.at.y)}|${h.grab}|${h.name}` : '';
+      if (key === hintKey) return;
+      hintKey = key;
+      hintEl.classList.toggle('on', !!h);
+      if (!h) return;
+      const x = Math.min(innerWidth - 110, Math.max(110, h.at.x)), y = Math.min(innerHeight - 80, Math.max(130, h.at.y));
+      hintEl.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
+      hintCur.textContent = h.name;
+      for (const [k, el] of Object.entries(hintDirs)) el.classList.toggle('sel', k === h.grab);
     },
     /** Fun pass 1e: the LINE link multiplier, its timer (0..1) and the lane's name. */
     setLink(mult, timer, lane) {

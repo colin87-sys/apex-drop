@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
@@ -22,6 +22,7 @@ import { createTowHandle } from './render/towHandle.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
 import { createHud, configurePopups } from './ui/hud.js';
+import { createGuide } from './ui/guide.js';
 import { createScore, SPOTS } from './sim/score.js';
 import { createEffects } from './render/effects.js';
 import { createTracks } from './render/tracks.js';
@@ -35,10 +36,13 @@ import * as THREE from 'three';
 const POP_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', other: '#FFFFFF' };
 const lerp = (a, b, t) => a + (b - a) * t;
 const tmpV = new THREE.Vector3();
+// controls fix: the trick's name as it starts, coloured by family
+const TRICK_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', cork: '#FF2E88', rodeo: '#FF2E88', shifty: '#FFFFFF' };
+const GRAB_LABEL = { indy: 'INDY', method: 'METHOD', tail: 'TAIL GRAB', mute: 'MUTE', stalefish: 'STALEFISH' };
 const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPSLIDE', nosepress: 'NOSE PRESS', tailpress: 'TAIL PRESS' };
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
-export function createGame({ scene, camera, canvas, params, renderer }) {
+export function createGame({ scene, camera, canvas, params, renderer, clock = null }) {
   // Park v2 step 4: the game starts on the summit pad and the title ride follows the main line. `?start=garden`
   // or `?line=centre|left|right` starts in the Scrap Garden as before (the title ride then laps its three lines).
   const gardenLine = ['centre', 'left', 'right'].includes(params.get('line')) || /^garden/.test(params.get('line') || '');
@@ -70,7 +74,10 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   const restoreSpots = (sc) => { for (const id of Object.keys(save.spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
-  const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), sticky: params.get('freeze') === '1' });
+  const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(), sticky: params.get('freeze') === '1' });
+  // controls fix: "How to trick", from the pause menu (back to the menu on a tap), and a 6 s glance on the first ride
+  const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
+  function openGuide() { hud.showPause(false); guide.show(); }
   const shell = createShell(hud, { title: titleMode, save });
   const tags = scene.userData.atlas ? createTags(scene, scene.userData.atlas, { done: save.tags }) : null;
   const tagsDone = new Set(save.tags);
@@ -80,7 +87,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   wipe.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity 0.12s linear;';
   document.body.appendChild(wipe);
 
-  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR' });
+  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', ...(clock ? { now: clock, eventTime: false } : {}) });
   canvas.addEventListener('pointerdown', (e) => hud.touch(e.clientX, e.clientY, e.timeStamp), { passive: true });
   let startFinger = null;
   const source = {
@@ -98,7 +105,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   const control = createControl(source);
 
   const game = { zone: null, zoneShown: {},
-    rider, chase, autopilot, control, hud, gestures, score, view, anim, fx, tracks, sfx, shell, tags, titleMode,
+    rider, chase, autopilot, control, hud, gestures, guide: null, score, view, anim, fx, tracks, sfx, shell, tags, titleMode,
     playing: false,
     paused: false,
     scoreSeen: 0,
@@ -130,6 +137,8 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       chase.reset(rider);
     }
     sfx.unlock();
+    // the first ride on this device (not the tools' fast-forwards and driven pages): a glance at the gestures
+    if ((titleMode || params.get('guide') === '1') && params.get('drive') !== '1' && guide.firstRun()) guide.show({ auto: true });
     record({ type: 'start', t: rider.time });
   }
   if (params.get('play') === '1') start();
@@ -142,6 +151,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
 
   function setPaused(on) {
     game.paused = on;
+    if (!on) guide.hide();
     hud.showPause(on, SPOTS.map((p) => ({ label: p.label, done: score.spots[p.id] })));
     if (!on) { gestures.drain(); loop.reset && loop.reset(); }
   }
@@ -217,6 +227,14 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       if (game.playing || hintsAlways) shell.event(e);
       if (e.type === 'land') { chase.onLand(e.drop || 0); game.squashT = 0; game.squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); }
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
+      // controls fix: every trick is named the moment it starts (or goes bigger), with the chain it scores at
+      if (e.type === 'trick-start' || e.type === 'trick-extend') {
+        // under the name: which trick of this air it is and the chain multiplier it scores at
+        const m = e.mult || 1, n = e.n || rider.tricks.state.airChain;
+        const sub = e.type === 'trick-extend' ? 'BIGGER' : e.kind === 'shifty' ? '' : `TRICK ${n}${m > 1 ? `  ·  CHAIN x${m % 1 ? m.toFixed(1) : m}` : ''}`;
+        hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', sub);
+      }
+      if (e.type === 'trick-flourish') hud.trickName(e.kind === 'chain' ? 'STYLE!' : 'STYLE!', '#fff', e.kind === 'chain' ? 'CHAIN FULL THIS AIR' : '', 600);
       if (e.type === 'slash') doTwist(-0.55, 0.38);
       if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }
       if (e.type === 'boost-ready') hud.note('BOOST READY · DOUBLE TAP', 1200);
@@ -285,6 +303,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   scene.userData.arrive?.(rider.x, rider.z, rider.heading); // the snow and shadow where the ride starts
 
   game.frame = (dt, portrait) => {
+    gestures.tick(); // holds start on the gesture clock (a finger down in the air grabs)
     if (arriveAt && performance.now() >= arriveAt) {
       arriveAt = 0;
       scene.userData.arrive?.(rider.x, rider.z, rider.heading);
@@ -373,9 +392,14 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     }
     hud.setSpeed(rider.speedKmh());
     hud.setBoost(rider.meter, rider.burstT / BOOST.TIME);
-    hud.setChain(rider.tricks.chainMul());
+    hud.setChain(rider.tricks.chainMul(), rider.tricks.state.chain, CHAIN.MAX_STEPS);
+    // controls fix: while a hold is on in the air, the four grab drags around the finger and the grab's name
+    { const st = rider.tricks.state, at = gestures.recognizer.holdAt || (gestures.keys.shift ? { x: innerWidth / 2, y: innerHeight * 0.6 } : null);
+      const on = game.playing && rider.mode === 'AIR' && gestures.holding() && at;
+      const g = on ? (st.grabBlend > 0.3 && st.grab ? st.grab : gestures.grab() || 'indy') : null;
+      hud.grabHint(on ? { at, grab: g, name: `${st.grabT >= TRICK.TWEAK_AFTER ? 'TWEAKED ' : ''}${GRAB_LABEL[g] || 'INDY'}` } : null); }
     hud.setLink(score.linkMul(), score.linkTimer(), game.playing || !titleMode ? score.lane : null);
-    hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line });
+    hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line, fade: score.lineFade() });
   };
   /** Run the simulation for `seconds` at once (tools): stamps tracks as it goes, calls onStep(rider) each step. */
   game.simulate = (seconds, onStep) => {
@@ -389,5 +413,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   };
   game.loop = loop;
   game.popZoneAt = popZoneAt;
+  game.guide = guide;
+  game.start = start; // tools (touch-check): hand the board to the player at a chosen moment, as the first touch does
   return game;
 }

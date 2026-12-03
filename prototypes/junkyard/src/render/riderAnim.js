@@ -8,17 +8,20 @@
 //   anim.update(dt, state)     // state: see riderState() below
 //   anim.pose                  // the Pose to show (22 bones in the pack's layout)
 //
+// The clips are keyed from the video rider's tracked motion (riderAnimClips.js); the pack keeps the grabs and ubers.
+//
 // Clip table (docs-plan/PLAN.md, "The rider"):
 //   riding                 board_ride, blended with board_carve_toe / board_carve_heel by steer
 //   over 18 m/s, the tow   board_tuck
 //   in a gold zone         board_preload
 //   pop                    board_ollie, or board_nollie when switch
-//   air, no trick          board_air
+//   air, no trick          board_air; board_land_spot over the last 0.3 s before touchdown
 //   spin, shifty           board_spin_l / board_spin_r
 //   flip, cork, rodeo      board_flip_tuck
 //   grabs                  board_grab_indy / method / tail / mute / stalefish (held inside each clip's hold window);
 //                          a tweaked mute shows board_grab_japan, a tweaked stalefish board_grab_melon, a grab in a
 //                          flip or rodeo board_grab_nose, a method held past 1 s board_uber_rocket
+//   wall ride              board_wall_ride
 //   rail                   board_rail_enter, then board_rail_5050 / boardslide (mirrored for a lipslide) / nosepress /
 //                          tailpress, then board_rail_exit
 //   press on snow          board_butter
@@ -31,6 +34,7 @@
 //   never used             board_bail_faceplant, board_bail_backslam, board_getup (no bail state),
 //                          board_uber_superman, board_uber_onefoot (their feet leave the bindings)
 import { boardPack } from './animPack.js';
+import { videoClips } from './riderAnimClips.js';
 import { sampleClip } from '../vendor/apex/library.js';
 import { Pose, maskFor } from '../vendor/apex/pose.js';
 import { ikFootToMount, ikHandToMount, riderWorld, mountWorld, qmul, qinv, qaxis, qrot, IK_LENGTHS } from '../vendor/apex/ik.js';
@@ -50,6 +54,7 @@ export const ANIM = {
   LEAN_BODY: 0.22, // rad of upper-body lean into a turn (the view rolls the whole figure too)
   HEAD_LOOK: 0.55, // rad, the most the head turns toward where the rider is going
   ROCKET_AFTER: 1.0, // s of method before it becomes a rocket air
+  SPOT_BEFORE: 0.3, // s before touchdown the legs start reaching for the landing
   TWEAK_AFTER: 0.5, // s of mute or stalefish before the tweaked clip (japan, melon) takes over (TRICK.TWEAK_AFTER)
 };
 
@@ -72,7 +77,7 @@ export const USED_CLIPS = [
   'board_spin_l', 'board_spin_r', 'board_flip_tuck', ...new Set(Object.values(GRAB).map((g) => g.clip)),
   'board_rail_enter', 'board_rail_5050', 'board_rail_boardslide', 'board_rail_nosepress', 'board_rail_tailpress', 'board_rail_exit',
   'board_butter', 'board_hockey_stop', 'board_land_soft', 'board_land_sketchy', 'board_land_hard', 'board_celebrate',
-  'board_gate_hop', 'board_skate_push', 'board_idle',
+  'board_gate_hop', 'board_skate_push', 'board_idle', 'board_wall_ride', 'board_land_spot',
 ];
 export const UNUSED_CLIPS = ['board_bail_faceplant', 'board_bail_backslam', 'board_getup', 'board_uber_superman', 'board_uber_onefoot'];
 
@@ -80,7 +85,7 @@ export const UNUSED_CLIPS = ['board_bail_faceplant', 'board_bail_backslam', 'boa
 export function riderState(r, { zone = false, paused = false } = {}) {
   return {
     mode: r.mode, speed: r.speedNow ?? r.speed, steer: r.steer, switch: r.switch,
-    grind: r.grind ? { kind: r.grind.kind, style: r.grind.style } : null,
+    grind: r.grind ? { kind: r.grind.kind, style: r.grind.style, shape: r.grind.q?.shape } : null,
     zone: zone || r.railZone, press: r.pressT > 0, trick: r.tricks.view(),
     airLeft: r.mode === 'AIR' && r.landing ? Math.max(0, r.landing.time - (r.time - (r.landingAt ?? r.time))) : 0,
     paused,
@@ -90,7 +95,9 @@ export function riderState(r, { zone = false, paused = false } = {}) {
 export function createRiderAnim() {
   const pack = boardPack();
   const L = pack.layout;
-  const clip = (n) => { const c = pack.clips.get(n); if (!c) throw new Error(`no clip ${n}`); return c; };
+  const video = videoClips(L);
+  // the clips keyed from the video take the place of the pack's clips of the same name
+  const clip = (n) => { const c = video.get(n) || pack.clips.get(n); if (!c) throw new Error(`no clip ${n}`); return c; };
   const pose = new Pose(L);
   const tmp = new Pose(L);
   const upper = maskFor(L, 'upper');
@@ -157,9 +164,15 @@ export function createRiderAnim() {
         spinning = approach(spinning, dy > 1 || Math.abs(tr.shifty) > 0.05 ? 1 : 0, 12, dt);
         const flipping = tr.active === 'flip' || tr.active === 'cork' || tr.active === 'rodeo' ? 1 : 0;
         const sp = spinning * (1 - flipping);
+        // the last quarter second before touchdown (no trick turning): the legs reach for the snow and the eyes
+        // spot the landing, as the video rider does on every air
+        const spot = s.airLeft > 0 && s.airLeft < ANIM.SPOT_BEFORE && !tr.grab ? (1 - flipping) * (1 - sp) * smooth01(1 - s.airLeft / ANIM.SPOT_BEFORE) : 0;
         set('board_flip_tuck', flipping);
         if (sp > 0) set(tr.sign > 0 ? 'board_spin_r' : 'board_spin_l', sp);
-        set('board_air', Math.max(0, 1 - flipping - sp));
+        if (spot > 0) set('board_land_spot', spot);
+        set('board_air', Math.max(0, 1 - flipping - sp - spot));
+      } else if (s.mode === 'GRIND' && s.grind && s.grind.kind === 'rail' && s.grind.shape === 'wall') {
+        set('board_wall_ride', 1);
       } else if (s.mode === 'GRIND' && s.grind && s.grind.kind === 'rail') {
         set(RAIL_CLIP[s.grind.style] || 'board_rail_5050', 1, s.grind.style === 'lipslide');
       } else if (s.mode === 'GRIND') {

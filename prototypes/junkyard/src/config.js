@@ -126,7 +126,8 @@ export const CHAIN = { STEP: 0.5, MAX_STEPS: 4, PER_AIR: 3 };
 // ---- Lines with stakes (fun pass 1e) ----
 // LINK: every feature (a kicker or quarter takeoff, a rail, a named gap) within WINDOW s of the last one raises the
 // LINE multiplier a STEP (to MAX); switching lane while linked adds SWITCH steps; WINDOW s with no feature drops a step.
-export const LINK = { WINDOW: 5, STEP: 0.25, MAX: 3, SWITCH: 2 };
+// Controls fix: WINDOW is the line's LINE_OPEN + LINE_FADE (5 s, unchanged), and the LINE bar fades over its last FADE s
+export const LINK = { WINDOW: 5, FADE: 1, STEP: 0.25, MAX: 3, SWITCH: 2 };
 // The lanes' stakes: the Yard (left) is the high-score line, the Courts (right) the fast line, the main line the
 // big-gap line. trick: tricks and rails score x this; gap: named gaps x this; speed: points a second above
 // SPEED_FROM m/s (x speed / SPEED_FROM), and the boost meter fills x fill there.
@@ -137,7 +138,9 @@ export const LANE_STAKES = {
   SPEED_FROM: 18, // m/s (65 km/h)
 };
 // The finish card's medal: the run's points
-export const MEDALS = [['GOLD', 400000], ['SILVER', 200000], ['BRONZE', 80000]]; // autopilot (no gestures) on main: 112k; with its showcase tricks 245k to 467k
+// (controls fix, the 5 s combo window: the autopilot on main scores 120k with no gestures and 1.31M with its showcase
+// tricks, was 112k and 541k with the 2 s window; the thresholds are unchanged, see V2-CHANGES "Controls fix")
+export const MEDALS = [['GOLD', 1000000], ['SILVER', 500000], ['BRONZE', 200000]];
 
 // ---- Spray tags on the lines (fun pass 1f) ----
 // A line tag sprays when the rider passes within BOX_X m across and BOX_Z m along of its trigger (and within BOX_Y m
@@ -245,8 +248,19 @@ export const GESTURE = {
   TAP_MOVE_PX: 14,
   FLICK_PX: 34,
   FLICK_MS: 150,
+  // controls fix: in the air a shorter, slower stroke is a flick (nothing to steer there), its direction is read
+  // over FLICK_DIR_PX of the stroke (or FLICK_DIR_MS after it qualified), and the diagonals are wider sectors
+  FLICK_PX_AIR: 26,
+  FLICK_MS_AIR: 180,
+  FLICK_DIR_PX: 56,
+  FLICK_DIR_MS: 24,
+  FLICK_DIR_PX_AIR: 70, // in the air the direction is read over more of the stroke (a trick starting 15 ms later is
+  FLICK_DIR_MS_AIR: 34, // invisible, a cork read as a flip is not)
+  DIAG_SECTOR: 55, // degrees: each diagonal's sector; each straight direction gets 90 - this (35)
   FLICK_REARM_SPEED: 0.2, // px/ms
-  HOLD_MS: 200,
+  HOLD_MS: 200, // a flick then the finger kept down: a hold this long after the flick
+  AIR_HOLD_MS: 140, // controls fix: a finger down in the air (or still down from the ride at the take-off) grabs after this
+  HOLD_FLICK_MS: 90, // while holding, only FLICK_PX inside this is a flick; a slower drag picks the grab
   GRAB_DEAD_PX: 16,
   PRESS_PX: 30, // drag down this far below the anchor and keep it there for a press (not in the plan)
   EDGE_GUARD_PX: 20,
@@ -267,14 +281,27 @@ export const TRICK = {
   SHIFTY_BELOW: 0.2,
   FLIP_MIN: 0.5,
   FLIP_MAX: 1.1,
-  CORK_MIN_AIR: 0.7,
-  CORK_TILT: 40 * DEG,
+  CORK_MIN_AIR: 0.45, // controls fix (was 0.7): a diagonal is a cork or rodeo 360 on any air that gives it 0.45 s
+  CORK_RATE_MAX: 880 * DEG, // a short cork may turn this fast
+  CORK_TILT: 70 * DEG, // controls fix (was 40): off axis enough to read as a cork, not a spin
   GRAB_BLEND: 0.12,
+  GRAB_MIN: 0.1, // s held at full blend before a grab counts (a tap or flick that ends a fresh hold scores none)
   TWEAK_AFTER: 0.5,
   SECOND_TRICK_MIN: 0.3,
-  SHIFTY_TIME: 0.3, // a quick twist and back (not in the plan)
+  SHIFTY_TIME: 0.42, // controls fix (was 0.3): out fast, held, back: a twist you can see
+  SHIFTY_AMP: 1.15, // rad of board twist at the shifty's peak (was 0.75)
+  // controls fix, the chain: each flick trick takes at most a share of the air measured at the take-off, so the next
+  // flick has room: CHAIN_SHARE of it, never under CHAIN_MIN or over CHAIN_MAX seconds (the hold still goes bigger).
+  // A flick while a trick turns is buffered and starts the moment it ends; past HURRY_AT of its turn the current
+  // trick hurries to finish within HURRY_TIME.
+  CHAIN_SHARE: 0.3,
+  CHAIN_MIN: 0.55,
+  CHAIN_MAX: 1.2,
+  HURRY_AT: 0.7,
+  HURRY_TIME: 0.1,
   HOLD_SPIN_RATE: 760 * DEG, // holding after a spin flick turns at this pace so more half turns fit (not in the plan)
   HOLD_FLIP_TIME: 0.55, // and a held flip takes this long, so a second fits off K6 and the quarters
+  FLICK_HOLD_WINDOW: 0.3, // s: a hold that starts this soon after a flick is that flick's hold (GESTURE.HOLD_MS is 0.2)
   AUTO_LEVEL: 0.15, // release any grab this long before the landing
 };
 
@@ -303,7 +330,10 @@ export const SCORE = {
   THREADED: 1500,
   GRADE_PERFECT: 1.5,
   GRADE_SKETCHY: 0.5,
-  LINE_OPEN: 2.0,
+  // controls fix (owner decision): the line, its multiplier, the trick chain and Flow survive LINE_OPEN s of plain
+  // riding after the last hit, then fade over LINE_FADE s (a hit while fading restores it), then the line banks
+  LINE_OPEN: 4.0, // was 2.0
+  LINE_FADE: 1.0,
   MULT_STEP: 0.5,
   MULT_MAX: 8,
   REPEAT_2: 0.5,

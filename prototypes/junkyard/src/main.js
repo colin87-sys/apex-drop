@@ -66,7 +66,8 @@ async function buildView() {
     const { buildLookScene } = await import('./render/lookScene.js');
     await buildLookScene(scene, renderer, camera, { ...cam, rider: null });
     const { createGame } = await import('./game.js');
-    game = createGame({ scene, camera, canvas, params, renderer });
+    // ?drive=1: the touches are timed by the driven clock, so a tool's flick lasts the same simulated time as on a phone
+    game = createGame({ scene, camera, canvas, params, renderer, clock: driven ? () => drivenNow : null });
     window.__game = game;
   } else if (view === 'grey') {
     const { buildGreyScene } = await import('./debug/greyScene.js');

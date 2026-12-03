@@ -12,8 +12,8 @@
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
 import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES } from '../config.js';
-import { KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES } from '../park/layout.js';
-import { rotFrame, toWorldFrame } from '../park/footprints.js';
+import { KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES } from '../park/layout.js';
+import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, HOOP_ZONE, laneAt } from '../park/zones.js';
@@ -111,12 +111,27 @@ function groundVy(r) {
 function slopeCap(x, z) {
   return inGarden(x, z) || solidAt(x, z) ? 0.7 : RIDE.SNOW_SLOPE_MAX;
 }
-/** The kicker a takeoff at (x, z) left from (within its width, between its run-up start and 1 m past the lip). */
-function kickerAt(x, z) {
-  for (const k of KICKERS) {
-    const s = kickerSpan(k);
-    if (Math.abs(x - k.c[0]) <= k.W / 2 + 0.5 && z >= s.z0 && z <= s.lip + 1) return k.id;
+/** The kicker a takeoff at (x, z) left from (within its width, between its run-up start and 1 m past the lip). A
+ *  turned kicker (a hip) is tested in its own unturned frame. */
+const KICKER_BOXES = KICKERS.map((k) => { const s = kickerSpan(k); return { id: k.id, cx: k.c[0], half: k.W / 2 + 0.5, z0: s.z0, z1: s.lip + 1, fr: k.rot ? rotFrame(k) : null }; });
+const _kl = [0, 0];
+export function kickerAt(x, z) {
+  for (const b of KICKER_BOXES) {
+    let u = x, v = z;
+    if (b.fr) { toLocal(b.fr, x, z, _kl); u = _kl[0]; v = _kl[1]; }
+    if (Math.abs(u - b.cx) <= b.half && v >= b.z0 && v <= b.z1) return b.id;
   }
+  return null;
+}
+const SPINE_BOXES = SPINES.map((s) => ({ id: s.id, px: s.px, half: s.W / 2 + 0.5, z0: s.pz0, z1: s.pz1 + 1 }));
+/** The feature a take-off at (x, z) leaves from: a kicker (turned or not), a spine (either side of its ridge), or
+ *  a quarter or bank (its face or deck). Null on plain snow. */
+export function takeoffIdAt(x, z) {
+  const k = kickerAt(x, z);
+  if (k) return k;
+  for (const s of SPINE_BOXES) if (Math.abs(x - s.px) <= s.half && z >= s.z0 && z <= s.z1) return s.id;
+  const sh = shapeInfo(x, z);
+  if (sh.kind === 'quarter' && sh.h > 0.05) return sh.id;
   return null;
 }
 
@@ -402,7 +417,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vz = Math.cos(r.heading) * r.speed;
     r.vy = vy;
     r.airTime = 0;
-    r.takeoffFrom = from || kickerAt(r.x, r.z);
+    r.takeoffFrom = from || takeoffIdAt(r.x, r.z);
     r.takeoffY = r.y;
     r.air = air || { exclude: null, off: false, target: null };
     r.bonked.clear();
@@ -412,6 +427,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.predictIn = 0;
     r.landing = predict();
     r.landingAt = r.time;
+    tricks.setAir(r.landing.time); // controls fix: each flick trick takes a share of this air
     r.stats.takeoffs++;
     emit({ type: 'takeoff', kind, from: r.takeoffFrom, vy, speed: r.speed, x: r.x, z: r.z, air: r.landing.time, lands: r.landing.surface });
   }

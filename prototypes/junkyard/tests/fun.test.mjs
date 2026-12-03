@@ -105,21 +105,28 @@ test('chain: flick tricks raise the multiplier a step each, up to three an air; 
   assert.equal(tr.chainMul(), 1 + CHAIN.MAX_STEPS * CHAIN.STEP, 'capped');
   tr.dropChain();
   assert.equal(tr.chainMul(), 1 + (CHAIN.MAX_STEPS - 1) * CHAIN.STEP, 'a rough landing drops one step only');
-  // a flick while a trick turns (going bigger) links into the chain as well
+  // controls fix: a flick while a trick turns no longer makes that trick bigger (the hold does); it is buffered and
+  // starts the next trick, a chain step up, the moment the first one ends
   tr.resetChain();
   tr.takeoff();
+  tr.setAir(2.6);
   tr.flick('left', 2.5);
   tr.step(DT, { left: 2.5 });
-  tr.flick('left', 2.4);
+  tr.flick('up', 2.4);
+  assert.equal(tr.chainMul(), 1 + CHAIN.STEP, 'buffered: not started yet');
+  let left3 = 2.4;
+  while (tr.state.list.length < 2 && left3 > 0) { r.time += DT; left3 -= DT; tr.step(DT, { left: left3 }); }
   assert.equal(tr.chainMul(), 1 + 2 * CHAIN.STEP, 'flick, flick: two steps');
+  while (tr.state.active && !tr.state.active.done && left3 > 0) { r.time += DT; left3 -= DT; tr.step(DT, { left: left3 }); }
   const res3 = tr.land();
-  assert.equal(res3.tricks[0].mult, 1 + 2 * CHAIN.STEP, 'the bigger trick scores at the new multiplier');
+  assert.deepEqual(res3.tricks.map((t) => t.mult), [1, 1 + CHAIN.STEP], 'two tricks, the second a step up');
+  assert.match(res3.tricks[1].name, /BACKFLIP/);
   // the score multiplies by it, and a bank clears it
   const s = createScore();
   s.event({ type: 'land', grade: 'CLEAN', tricks: [{ name: 'FS 360', family: 'spin', base: 300, mult: 2 }] });
   assert.equal(s.line.entries[0].pts, 600);
   const rr = { mode: 'RIDE', boost: 0, tricks: tr };
-  for (let i = 0; i < 2.2 / DT; i++) s.step(DT, rr);
+  for (let i = 0; i < 5.2 / DT; i++) s.step(DT, rr); // controls fix: the line banks after 4 s + a 1 s fade (was 2 s)
   assert.equal(s.line, null);
   assert.equal(tr.chainMul(), 1, 'cleared by the bank');
 });

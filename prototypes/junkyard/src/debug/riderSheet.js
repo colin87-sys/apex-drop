@@ -26,6 +26,21 @@ const CELLS = [
   { label: 'stalefish', s: { mode: 'AIR' }, trick: { grab: 'stalefish', grabBlend: 1 } },
   { label: 'boardslide', s: { mode: 'GRIND', grind: { kind: 'rail', style: 'boardslide' } } },
 ];
+// &set=moves: the six moves the video retarget pass judges (riding, pop, spin, landing, rail, wall), two frames each
+const MOVES = [
+  { label: 'riding', s: {}, t: 1.0 },
+  { label: 'riding, carve', s: { steer: 0.7, speed: 14 }, t: 1.3 },
+  { label: 'pop: load', s: {}, ev: { type: 'takeoff', kind: 'pop' }, t: 0.06 },
+  { label: 'pop: extend', s: { mode: 'AIR' }, ev: { type: 'takeoff', kind: 'pop' }, t: 0.2 },
+  { label: 'spin: wind', s: { mode: 'AIR' }, trick: { active: 'spin', sign: -1, spin: -6.0 }, view: { yaw: 0.6 }, t: 0.25 },
+  { label: 'spin: mid', s: { mode: 'AIR' }, trick: { active: 'spin', sign: -1, spin: -6.0 }, view: { yaw: 2.4 }, t: 0.6 },
+  { label: 'landing: impact', s: {}, pre: { mode: 'AIR' }, ev: { type: 'land', grade: 'CLEAN', drop: 2 }, t: 0.08 },
+  { label: 'landing: absorb', s: {}, pre: { mode: 'AIR' }, ev: { type: 'land', grade: 'CLEAN', drop: 2 }, t: 0.3 },
+  { label: 'rail 50-50', s: { mode: 'GRIND', grind: { kind: 'rail', style: '5050' } }, t: 1.0 },
+  { label: 'rail boardslide', s: { mode: 'GRIND', grind: { kind: 'rail', style: 'boardslide' } }, t: 1.0 },
+  { label: 'wall ride', s: { mode: 'GRIND', grind: { kind: 'rail', style: '5050', shape: 'wall' } }, t: 1.0 },
+  { label: 'wall ride: exit', s: { mode: 'AIR' }, pre: { mode: 'GRIND', grind: { kind: 'rail', style: '5050', shape: 'wall' } }, ev: { type: 'grind-end', how: 'end' }, t: 0.25 },
+];
 
 export function buildRiderSheet(scene, params) {
   const chase = params.get('cam') === 'chase', face = params.get('cam') === 'face';
@@ -34,13 +49,16 @@ export function buildRiderSheet(scene, params) {
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
   const { geometry } = buildRiderGeometry();
-  const cells = CELLS.map((c, i) => {
+  const list = params.get('set') === 'moves' ? MOVES : CELLS;
+  const cells = list.map((c, i) => {
     const x = (i % 4) * 40, z = Math.floor(i / 4) * 40;
     const view = createRiderView(scene, { geometry });
     const anim = createRiderAnim();
     const dt = 1 / 60;
     const total = c.t ?? 1.2;
     let yaw = 0;
+    // a second of the state before (a landing comes out of the air), so the blend weights are where they would be
+    if (c.pre) for (let t = 0; t < 1; t += dt) anim.update(dt, { ...BASE, ...c.pre, trick: { ...TRICK0 } });
     for (let t = 0; t < total; t += dt) {
       if (c.ev && t === 0) anim.event(c.ev);
       const tr = { ...TRICK0, ...(c.trick || {}) };
