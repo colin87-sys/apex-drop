@@ -417,3 +417,48 @@ Owner, 3 Dec: "the plan sounds okay", so the recommendations below are accepted 
 | D2 | A balance meter / falling off rails | (a) None: nothing lost by doing nothing. (b) Light version later: holding press past about 1.1 s slips you off (no wipeout, line broken) | **(a) now**, try (b) in phase 4. Segments are 0.7-1.2 s at 60 m/s and the thumb is already busy; a wobble meter would be read as punishment in a racer |
 | D3 | How far the camera moves | (a) Up + back + 1.8 m to the side (mock M1-M3). (b) Up + back only, staying centred (needs about 4.8 m up, a steeper look-down) | **(a)**. It clears the line with a lower camera and looks like Shredders' rail framing. Look at `jib-mock/M2` against `jib-before/02` |
 | D4 | Rail speed | Rails run at about 60 m/s (Shredders: about 10). Slower rails would make them readable without markers but change PR #42's pacing | **Leave speed alone**; fix readability with the camera, beacons and the strip. Revisit only if phase 1 still feels too fast to time |
+
+## Build notes (phase 1)
+
+Built: `jib` flag (`?jib=2`, remembered as `apexdrop_jib`; `?jib=1` off; `VITE_JIB_DEFAULT=2` makes a test build default it on), hop off anytime (3.2a), pop zones with grades, speed and line bonus (3.3), tap = pop on a rail, the rail camera `lineBlend` (3.9, no pop-gap dip), the gold pop-zone tube and gold hoop (legacy renderer `world.js`), pop grades and line bonus in the readout above the rider. Tests: `tests/jib.test.mjs` (tests 1-4 and the 3.2a hop-off tests; test 1 compares a scripted jib=1 ride with a golden recorded from the code before this change, `tests/golden/jib1-rail.json`) and `tests/jib-cam.test.mjs` (camera test). Phases 2-4 are not built: rail toasts (`railStart`, `railSwitch`) are unchanged, no line strip, beacons, stances, splits, bots.
+
+Where the plan was changed, and why:
+
+| Plan | Built | Why |
+|---|---|---|
+| A pop within `PHYSICS.popBuffer` (0.22 s) before the zone waits for it | `JIB.popHoldT` 0.10 s | 0.30 s zone + 0.22 s hold covered 0.52 s, so on a 0.7 s segment a tap could hop off only in its first 0.18 s, and the plan's own test 3 ("a pop at 0.5 s to the end is not graded") contradicted it. Test 3's buffered case presses 0.08 s before the zone |
+| Tap hop-off is a straight ollie | ollie plus 5 m/s sideways (`JIB.bailTapV`), toward the stick, or toward the middle of the run with the stick at rest | A straight ollie comes down on the rail line, through the rail. The rider lands about 2.2 m beside the line |
+| Side hop: 7 m/s sideways | 7 m/s, held 0.3 s against the air steering (`JIB.bailVuT`), same for the tap hop | Air steering pulls `vu` to the stick within about 0.15 s, so a one-off kick moved the rider under 1 m |
+| Magnet off for 0.6 s | No rail catches the rider for 0.6 s, and the line just left never does (to its last segment) | With 0.6 s only, the magnet or the ground lock-on put the rider back on the next segment |
+| Side hop: full drag held 0.12 s | Also needs the stick to have been under 0.85 once on that rail | A full drag held while lining up would otherwise bail 0.12 s after lock-on |
+| Pop speed +3 / +1.5 / line +4 | Same, capped at 13 m/s per line, and held as top speed to the line's end | With balance v2 rails pull speed to the pace with ground drag (8.5 m/s²), so each +3 was gone before the next pop |
+| Test 2: passive exit speed at least entry speed | at least entry speed minus 1.5 m/s | The rail settles the run-in speed to the pace (jib=1 does the same) |
+| "Last segment of a line" | a segment with no `hopTo` (singles, the step-down box; a step-down kicker's segment keeps its `exitVy`) | |
+| Late pop (0.08 s after the end) | a tap or jump in that window, in the air | v2 taps do nothing in the air otherwise |
+| Camera: side 1.8, up `1.6 + back x (0.07 - grade)` in 3.2-5.0, aim 0.4 m over the line | side 2.6, up `2.4 + back x (0.07 - grade)` in 3.2-6.0, aim 5 m over the line, approach blend from 2.3 s (plan 1.6) | With the plan values (camera test, 12 lines): 28% of the line 0.3-2 s ahead was behind the rider, the board sat at 63% of screen height, and the line's start was clear only 70% of ticks 1-1.5 s out. A higher camera also keeps the fall line beyond the line above the helmet on 26% slopes. Tunables are in `LINE_CAM` (`src/render/camera.js`) |
+| Camera through a pop gap | follows the line's height (rail exit to next start), also when the pop leaves before the end | |
+| "Rail ahead rises above the helmet" | measured as the share of the rail ahead (rider to segment end) outside the rider's screen box | The side camera puts the rail beside the rider rather than over the helmet |
+
+Not done or not verified:
+
+- The gold tube is drawn for the biome's pace speed; the sim's zone uses the current speed (rails run 56-90 m/s, pace 56-70), so at high speed the real zone starts a little before the gold.
+- The gold material is shared: every visible gold piece pulses while grinding, not only the active segment's.
+- `?gfx=next` (`src/render/next/course/features.js`) has no gold or hoop yet. Frame time on the low tier was not measured (the legacy renderer has no tier; hoops are one shared geometry, the gold is one extra tube per segment).
+- Canyon (bike) had no multi-segment line on the probe route, so hop-offs were checked on board and ski only.
+
+In-game check (`?anim=2&handling=2&balance=2&boss=1&jib=2`, 300 s per run, probe `jib-probe2.cjs` / `jib-probe2-report.cjs` and shots `jib-shots.cjs` in `/mnt/project-files/course-pacing/scripts/`, screenshots in `jib-after/`):
+
+| Check | Pass | Passive run | Perfect-popper run |
+|---|---|---|---|
+| On a rail: next segment behind the rider | 10% or less | 0% | 0% |
+| On a rail: feature after the line (under 3 s) clear | 85% or more | 100% | 76% (24% behind terrain, 0% behind the rider) |
+| Line start clear 0.2-1.5 s out | 90% or more | 73-86% | 85-97% |
+| Rail ahead outside the rider box (median share of points) | (replaces "above the helmet") | 92% | 92% |
+| Rider height on a rail | 15-20% | 15% | 15% |
+| Board on a rail | 68-80% down; 40-46 or 54-60% across | 70%; 44-56% (by side) | 70%; 43% |
+| Camera height change across a pop gap (minus the line's own height change) | under 0.25 m | 0.00 m (8 gaps) | median 0.01 m, one gap 0.49 m (of 5) |
+| Pops / lines | PERFECT LINE on 90% or more | 24 AUTO, no bonus | 19/19 PERFECT pops, 13/14 PERFECT LINE |
+| Exit speed over passive (sim, same lines, `tests/jib.test.mjs` riders) | +9 to +14 | | 3 segments +13 (11 lines); 2 segments median +10 (17 lines, min +7); singles +7 |
+| Wipeouts | 0 | 0 (one in an earlier passive run, cause not logged; 0 in 5 later runs) | 0 |
+
+Hop off (7 tap + 7 side drag, first and second segments, Alpine board and Sunset ski): every one left the rail on the tick, none was caught by a rail within 0.6 s or re-attached to the line, 0 wipeouts. Tap hops landed 2.2 m from the line (one on the last segment landed past its end), side hops 2.7-3.1 m. Canyon had no multi-segment line on the route.
