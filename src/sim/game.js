@@ -1665,7 +1665,12 @@ export class ApexGame {
       fl.real = this.speed;
       return;
     }
-    let target = flightPace(this.s - fl.b0, fl.lap) * (1 + (fl.mom || 0)) * hitFactor(fl.hitT);
+    // the stream's surge: straight onto your speed going in, fading over seconds once you leave
+    const S = FLIGHT_STREAM;
+    const k0 = fl.streamK || 0;
+    fl.streamK = fl.inStream ? k0 + (S.surge - k0) * Math.min(1, dt * S.surgeIn) : Math.max(0, k0 - (S.surge / S.surgeOut) * dt);
+    if (fl.streamK > k0) { this.speed *= (1 + fl.streamK) / (1 + k0); if (fl.realE !== undefined) fl.realE *= (1 + fl.streamK) / (1 + k0); }
+    let target = flightPace(this.s - fl.b0, fl.lap) * (1 + (fl.mom || 0)) * (1 + fl.streamK) * hitFactor(fl.hitT);
     if (this.boosting && this.s >= fl.slipS) target *= 1.05;
     const rate = this.s < fl.autoS ? FLIGHT_SIM.floatRate : FLIGHT_SIM.wingRate;
     const g = this.terrain.baseYSlope(this.s) + (this._flLine ? this._flLine.slope : 0);
@@ -2085,8 +2090,13 @@ export class ApexGame {
         if (local < p.x) continue;
         const uc = flightCorridor(local, fl.lap, this._flCor2 || (this._flCor2 = { uc: 0, w: 0 })).uc;
         if (Math.hypot(this.u - uc - streamDu(p, local), fl.off - p.off) <= p.r) {
+          if (!(fl.streamT > 0)) this.emit('streamEnter', { i });
           fl.streamT = (fl.streamT || 0) + dt;
           fl.inStream = true;
+          // (it carries you: a pull to its line, so staying in is easier than leaving)
+          const lineU = uc + streamDu(p, local);
+          this.vu += (lineU - this.u) * FLIGHT_STREAM.pull * dt;
+          fl.offV = (fl.offV || 0) + (p.off - fl.off) * FLIGHT_STREAM.pull * dt;
           const n = Math.floor(fl.streamT / FLIGHT_STREAM.every);
           if (n > (fl.streamPaid || 0)) {
             fl.streamPaid = n;

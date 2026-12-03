@@ -636,6 +636,7 @@ export class ParticleSystem {
     // flight: streaks read RUSH, never the forward pace (FEEL 4.2 A)
     const rush = rushOf(game);
     this.flightRush = rush;
+    this.streamK = game.fl ? game.fl.streamK || 0 : 0;
     if (rush !== null) this.targetSpeedIntensity = rushStreak(rush);
     this.targetBoostGlow = game.boosting ? 0.75 : 0.0;
     this.targetApexGlow = game.apexActiveT > 0 ? 0.42 : 0.0;
@@ -1100,8 +1101,9 @@ export class ParticleSystem {
     }
     this._airPrev.copy(cam.position);
     const r = rush || 0;
-    const expo = 0.022 + 0.03 * r; // s of motion each line shows
-    const bright = this._airK * (0.35 + 0.65 * r);
+    const sk = this.streamK || 0; // (inside the stream the air visibly races: longer, brighter lines)
+    const expo = 0.022 + 0.03 * r + 0.25 * sk;
+    const bright = this._airK * (0.35 + 0.65 * r) * (1 + 6 * sk);
     const v = this._airVel, f = this._airFwd;
     const cp = cam.position;
     const vl = v.length();

@@ -861,6 +861,13 @@ function handleEvents(events) {
         chaseCam.addShake(0.12);
         hud.showToast(ev.n === 1 ? 'UNDER THE SHELF: SPEED UP' : `UNDER THE SHELF x${ev.n}`, '#7fe9ff', ev.n === 1);
         break;
+      case 'streamEnter':
+        // grabbed by the stream: a jolt forward, a whoosh
+        chaseCam.addShake(0.45);
+        if (audio.playFlyby) audio.playFlyby(1);
+        haptics.play('pop');
+        particles.burst(rp.x, rp.y, rp.z, 30, { color: 0x7fe9ff, speed: 22, up: 0, gravity: 0 });
+        break;
       case 'streamPulse':
         // each half second in the stream: a speed kick you feel
         chaseCam.addShake(0.18);

@@ -220,6 +220,9 @@ export class SynthAudio {
             const w = rushWind(rushOf(game));
             targetGain = w.gain;
             surfaceFreq = w.hz;
+            // (inside the stream the wind roars)
+            const sk = game.fl.streamK || 0;
+            if (sk > 0) { targetGain *= 1 + 5 * sk; surfaceFreq *= 1 - 1.5 * sk; }
           }
 
           // v2 MTB freewheel ratchet: soft ticks that speed up with speed while rolling

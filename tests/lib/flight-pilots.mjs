@@ -139,8 +139,14 @@ function ringPilot(skim, kiss = false) {
         if (oh.side * (tu - uc) > most) tu = uc + oh.side * most;
       }
       // (and never into the wall beside you on the way: a person steers round the bend)
+      // (it reads the walls a beat further on too, so a canyon pinching in at speed is met early)
+      // (only where it pinches in: round an open bend it keeps to the near walls)
+      const { uc: uA, w: wA } = flightCorridor(x + g.speed * 0.3, fl.lap, _cor);
       flightCorridor(x + g.speed * 0.15, fl.lap, _cor);
-      tu = Math.max(_cor.uc - _cor.w + 2.5, Math.min(_cor.uc + _cor.w - 2.5, tu));
+      let lo = _cor.uc - _cor.w + 2.5, hi = _cor.uc + _cor.w - 2.5;
+      if (wA < _cor.w - 0.5) { lo = Math.max(lo, uA - wA + 2.5); hi = Math.min(hi, uA + wA - 2.5); }
+      if (lo > hi) lo = hi = (lo + hi) / 2;
+      tu = Math.max(lo, Math.min(hi, tu));
       if (p || tu !== null) {
         // (the kiss pilot is sharp and damped: it eases off as it closes on its line)
         const vu = prevU === null ? 0 : (g.u - prevU) * 60;
@@ -152,7 +158,11 @@ function ringPilot(skim, kiss = false) {
         if (want.pitch < 0) {
           const lineN = flightLine(x, fl.lap, _ln).h / flightSec(x, fl.lap);
           let dr = 0;
-          for (const a of [0.15, 0.3, 0.45, 0.6]) dr = Math.max(dr, flightDrift(x + g.speed * a, fl.lap, g.u + g.vu * a - flightCorridor(x + g.speed * a, fl.lap, _cor).uc));
+          for (const a of [0.15, 0.3, 0.45, 0.6]) {
+            // (anywhere along the swing it is in: crossing fast, it may be over the drift sooner or later)
+            const uc = flightCorridor(x + g.speed * a, fl.lap, _cor).uc;
+            for (const k of [0, 0.5, 1]) dr = Math.max(dr, flightDrift(x + g.speed * a, fl.lap, g.u + g.vu * a * k - uc));
+          }
           if (dr > 0) {
             const want0 = dr + FLIGHT_DRIFT.clear + 0.8 - lineN; // (the offset that clears it)
             if (fl.off + (want.pitch * 0) < want0 + 2) want.pitch = Math.max(want.pitch, Math.max(-1, Math.min(1, (want0 - fl.off) * 0.6)));

@@ -248,6 +248,8 @@ export class FlightCam {
     const K = FLIGHT_CAM.kick;
     if (this.boostT >= 0) this.fovB = boostKick(this.boostT) * w;
     else this.fovB = Math.max(0, this.fovB - (K.hold / K.release) * dt);
+    // (the stream's surge widens the view on the kick's channel)
+    if (fl && fl.streamK) this.fovB = Math.max(this.fovB, 7 * (fl.streamK / 0.15) * w);
     this.burst = this.boostT >= 0 && this.boostT < K.settleT ? Math.sin((Math.PI * this.boostT) / K.settleT) : 0;
     this.fovOut = Math.min(cap, this.fov + this.fovR) + Math.min(this.fovB, Math.max(0, Math.min(cap + K.capOver, (2 * Math.atan(Math.tan((FLIGHT_CAM.hfovCap * DEG) / 2) / Math.max(0.1, aspect))) / DEG) - Math.min(cap, this.fov + this.fovR)));
 
