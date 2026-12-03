@@ -42,7 +42,7 @@ export function createTricks(r, emit) {
     if (t.kind !== 'shifty') { st.chain = Math.min(CHAIN.MAX_STEPS, st.chain + 1); st.airChain++; emit({ type: 'chain', steps: st.chain, mult: chainMul() }); }
     st.active = t;
     st.list.push(t);
-    emit({ type: 'trick-start', kind: t.kind, dir: t.flick, name: nameOf(t), left: t.leftAtStart });
+    emit({ type: 'trick-start', kind: t.kind, dir: t.flick, name: nameOf(t), left: t.leftAtStart, mult: t.mult, n: st.airChain });
   }
 
   function nameOf(t) {

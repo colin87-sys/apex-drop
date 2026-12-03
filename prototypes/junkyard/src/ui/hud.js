@@ -49,7 +49,7 @@ const CSS = `
 #hud .chain { display: inline-block; margin-top: 5px; font-size: 16px; --accent: #FF2E88; opacity: 0; transition: opacity 0.15s, transform 0.12s cubic-bezier(.2,1.8,.4,1); }
 #hud .chain.show { opacity: 1; }
 #hud .chain.bump { transform: skewX(-12deg) scale(1.3); }
-#hud .trickname { position: absolute; left: 50%; top: 30%; transform: translate(-50%, -50%) skewX(-12deg) scale(0.6); opacity: 0; text-align: center;
+#hud .trickname { position: absolute; left: 50%; top: 64%; transform: translate(-50%, -50%) skewX(-12deg) scale(0.6); opacity: 0; text-align: center;
   font-size: 30px; color: #fff; -webkit-text-stroke: 1.5px var(--ink); text-shadow: 0 3px 0 var(--ink); white-space: nowrap;
   transition: transform 0.12s cubic-bezier(.2,1.7,.4,1), opacity 0.12s; }
 #hud .trickname.on { opacity: 1; transform: translate(-50%, -50%) skewX(-12deg) scale(1); }

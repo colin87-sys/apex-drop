@@ -658,13 +658,13 @@ touch sample by it), so a 95 ms flick is 95 ms of game time however slow softwar
 
 `node tools/touch-check.mjs [--only name,…] [--shots] [--out folder]` after `npm run build`.
 
-### What the check found (before: 4 of 28 pass)
+### What the check found (before: 6 of 30 pass, the same check on the build without the fixes)
 
 | Failure | Cause | Fix |
 | --- | --- | --- |
 | A grab on its own did nothing; flick then hold never went bigger; a finger kept down off a kicker never grabbed | the recogniser's `tick()` (which starts holds) was never called by the game: no hold ever started from a finger, only from the Shift key | `gestures.tick()` every frame. In the air a still finger holds after `AIR_HOLD_MS` (140 ms); a finger still down from the ride holds 140 ms after the take-off; the hold after a flick counts as that flick's hold for `FLICK_HOLD_WINDOW` (0.3 s), since it begins `HOLD_MS` after the flick (the director used to need both on the same step) |
 | The grab-direction drag read as a flick (a 56 px drag over 220 ms passes 34 px in 150 ms) and the grab stayed indy | flicks counted during a hold; the director locked the grab once blended | while holding only a fast stroke (`FLICK_PX` in `HOLD_FLICK_MS`, 90 ms) is a flick, and it ends the hold; the grab follows the drag while held |
-| Diagonals 20 to 25 degrees off read as straight (up-left at -104 degrees read up) | 45-degree sectors, and the direction was read at 34 px, where a thumb's arc bends it most | the diagonals' sectors are `DIAG_SECTOR` (55 degrees) wide, the straight ones 35; the direction is read over more of the stroke (56 px or 24 ms after it qualifies on the snow, 70 px or 34 ms in the air) |
+| Diagonals 20 to 25 degrees off read as straight (up-left at -104 degrees read up) | 45-degree sectors, and the direction was read at 34 px, where a thumb's arc bends it most | the diagonals' sectors are `DIAG_SECTOR` (55 degrees) wide, the straight ones 35 (this is what fixed the check's strokes: it read the same angles before and after); the direction is also read over more of the stroke (56 px or 24 ms after it qualifies on the snow, 70 px or 34 ms in the air), which takes most of a thumb's bow out of finely sampled strokes (`controlsfix.test.mjs`) |
 | Short airs and sweeps missed flicks | 34 px in 150 ms everywhere | in the air 26 px in 180 ms (`FLICK_PX_AIR`, `FLICK_MS_AIR`); the snow keeps 34 / 150 for the steering |
 | No trick was named until the landing | names came only with the points | the trick's name pops large the moment it starts (and as it goes bigger), with the chain it scores at |
 | The shifty was a 39-degree, 0.3 s blink | `0.75 rad` sine over 0.3 s | out fast, held, back over 0.42 s at 1.15 rad (59 degrees of board), named SHIFTY, with a puff of snow; a tap while a trick turns makes the same twist |

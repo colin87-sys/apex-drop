@@ -229,8 +229,10 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
       // controls fix: every trick is named the moment it starts (or goes bigger), with the chain it scores at
       if (e.type === 'trick-start' || e.type === 'trick-extend') {
-        const m = rider.tricks.chainMul();
-        hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', e.kind !== 'shifty' && m > 1 ? `CHAIN x${m % 1 ? m.toFixed(1) : m}  ·  TRICK ${rider.tricks.state.airChain}` : '');
+        // under the name: which trick of this air it is and the chain multiplier it scores at
+        const m = e.mult || 1, n = e.n || rider.tricks.state.airChain;
+        const sub = e.type === 'trick-extend' ? 'BIGGER' : e.kind === 'shifty' ? '' : `TRICK ${n}${m > 1 ? `  ·  CHAIN x${m % 1 ? m.toFixed(1) : m}` : ''}`;
+        hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', sub);
       }
       if (e.type === 'trick-flourish') hud.trickName(e.kind === 'chain' ? 'STYLE!' : 'STYLE!', '#fff', e.kind === 'chain' ? 'CHAIN FULL THIS AIR' : '', 600);
       if (e.type === 'slash') doTwist(-0.55, 0.38);
