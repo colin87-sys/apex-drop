@@ -72,13 +72,14 @@ export function createScore() {
     s.out.push({ type: 'bank', total, mult: multiplier(), count: s.line.entries.length });
     if (total >= 10000) spot('big');
     s.line = null;
+    s.chainReset = true;
   }
 
   s.event = (e) => {
     switch (e.type) {
       case 'land': {
         const mul = GRADE_MUL[e.grade] || 1;
-        for (const t of e.tricks || []) add(t.name, t.family, t.base * mul);
+        for (const t of e.tricks || []) add(t.name, t.family, t.base * mul * (t.mult || 1)); // fun pass 1d: the chain
         if (e.tricks && e.tricks.length) s.out.push({ type: 'grade', grade: e.grade });
         break;
       }
@@ -146,6 +147,8 @@ export function createScore() {
       if (s.flowT <= 0) { s.flowOn = false; s.flow = 0; s.out.push({ type: 'flow', on: false }); }
     } else if (!s.line) s.flow = Math.max(0, s.flow - SCORE.FLOW_DRAIN * dt);
     r.boost = s.flowOn ? SCORE.FLOW_CRUISE_BOOST : 0;
+    // fun pass 1d: a banked line clears the trick chain
+    if (s.chainReset) { s.chainReset = false; if (r.tricks && r.tricks.resetChain) r.tricks.resetChain(); }
   };
 
   s.lineTotal = lineTotal;

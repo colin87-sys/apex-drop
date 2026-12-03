@@ -33,6 +33,18 @@ const CSS = `
 #hud .speed { position: absolute; left: var(--l); bottom: var(--b); font: 800 20px/1 system-ui, -apple-system, sans-serif;
   text-shadow: 0 2px 0 var(--ink), 0 0 6px rgba(27,31,59,0.35); }
 #hud .speed small { font-size: 11px; font-weight: 700; margin-left: 2px; opacity: 0.9; }
+#hud .boost { position: absolute; left: var(--l); bottom: calc(var(--b) + 28px); width: 120px; }
+#hud .boost .bar { height: 9px; background: rgba(27,31,59,0.6); transform: skewX(-12deg); overflow: hidden; border: 1px solid rgba(255,255,255,0.35); }
+#hud .boost .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #FF7A1A, #FFC21A); }
+#hud .boost .lbl { font: 800 10px/1 system-ui, sans-serif; letter-spacing: 1px; margin-bottom: 3px; text-shadow: 0 1px 0 var(--ink); opacity: 0.85; }
+#hud .boost.full .bar { box-shadow: 0 0 10px #FFC21A; animation: jjfull 0.6s ease-in-out infinite alternate; }
+#hud .boost.full .lbl { color: #FFC21A; opacity: 1; }
+#hud .boost.on .bar i { background: linear-gradient(90deg, #19D3F3, #FFFFFF); }
+#hud .boost.on .bar { box-shadow: 0 0 14px #19D3F3; }
+@keyframes jjfull { from { filter: brightness(1); } to { filter: brightness(1.5); } }
+#hud .chain { display: inline-block; margin-top: 5px; font-size: 16px; --accent: #FF2E88; opacity: 0; transition: opacity 0.15s, transform 0.12s cubic-bezier(.2,1.8,.4,1); }
+#hud .chain.show { opacity: 1; }
+#hud .chain.bump { transform: skewX(-12deg) scale(1.3); }
 #hud .pause { position: absolute; left: var(--l); top: var(--t); width: 38px; height: 38px; pointer-events: auto; border: 0; padding: 0;
   background: var(--ink); transform: skewX(-12deg); cursor: pointer; touch-action: manipulation; }
 #hud .pause::before, #hud .pause::after { content: ''; position: absolute; top: 11px; width: 5px; height: 16px; background: #fff; }
@@ -97,9 +109,11 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
   root.innerHTML = `
     <button class="pause" aria-label="Pause"></button>
     <div class="score"><div class="chip total"><span>0</span></div><div><span class="chip mult"><span>x1</span></span></div>
-      <div class="flow"><i></i></div><div class="flowword">FLOW</div><div class="banked"></div></div>
+      <div class="flow"><i></i></div><div class="flowword">FLOW</div><div class="banked"></div>
+      <div><span class="chip chain"><span>CHAIN x1</span></span></div></div>
     <div class="tricks"><div class="timer"><i></i></div></div>
     <div class="speed"><span>0</span><small>km/h</small></div>
+    <div class="boost"><div class="lbl">BOOST</div><div class="bar"><i></i></div></div>
     <div class="chip grade"><span></span></div>
     <div class="stamp"></div>
     <div class="chip word"><span></span></div>
@@ -141,7 +155,9 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
   paused.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); if (e.target === paused || e.target.closest('.resume')) onPause && onPause(false); });
   $('.restart').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onRestart && onRestart(); onPause && onPause(false); });
 
-  let shownSpeed = -1, shownTotal = -1;
+  const boostEl = $('.boost'), boostBar = $('.boost .bar i'), boostLbl = $('.boost .lbl');
+  const chainEl = $('.chain'), chainText = $('.chain span');
+  let shownSpeed = -1, shownTotal = -1, shownChain = -1, shownBoost = '';
   const chips = [];
   const hud = {
     root,
@@ -157,6 +173,26 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
       flowWord.classList.toggle('on', flowOn);
       timer.style.visibility = open ? 'visible' : 'hidden';
       timerBar.style.width = `${(tf * 100).toFixed(1)}%`;
+    },
+    /** Fun pass 1d: the boost meter (0..1), the burst's share left (0..1, 0 when none). */
+    setBoost(meter, burst = 0) {
+      const full = meter >= 1 && burst <= 0, on = burst > 0;
+      const key = `${(on ? burst : meter).toFixed(3)}|${full}|${on}`;
+      if (key === shownBoost) return;
+      shownBoost = key;
+      boostBar.style.width = `${((on ? burst : meter) * 100).toFixed(1)}%`;
+      boostEl.classList.toggle('full', full);
+      boostEl.classList.toggle('on', on);
+      boostLbl.textContent = on ? 'BOOST!' : full ? 'BOOST  ·  DOUBLE TAP' : 'BOOST';
+    },
+    /** Fun pass 1d: the trick chain multiplier (hidden at x1); bumps when it rises. */
+    setChain(mult) {
+      if (mult === shownChain) return;
+      const up = mult > shownChain;
+      shownChain = mult;
+      chainText.textContent = `CHAIN x${mult % 1 ? mult.toFixed(1) : mult}`;
+      chainEl.classList.toggle('show', mult > 1);
+      if (up && mult > 1) { chainEl.classList.add('bump'); setTimeout(() => chainEl.classList.remove('bump'), 140); }
     },
     /** A scoring entry: a chip in the lower-right list (the last four, newest at the bottom). */
     entry({ name, family, pts }) {

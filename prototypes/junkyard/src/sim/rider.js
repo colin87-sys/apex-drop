@@ -11,7 +11,7 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { RIDE, AIR, GRIND, SCORE, KMH, PUMP } from '../config.js';
+import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST } from '../config.js';
 import { KICKERS, RAMPS, RAILS, PARK, QUARTERS, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES } from '../park/layout.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
@@ -140,7 +140,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     wall: null, // { target, left, id } while turning along a wall
     wallCooldown: 0,
     events: [],
-    stats: { pumps: 0, respawns: 0, laps: 0, takeoffs: 0, landings: 0, minSpeed: Infinity, invalid: 0, walls: 0, hops: 0, grinds: 0, gaps: 0, bonks: 0, tows: 0, lifts: 0 },
+    stats: { pumps: 0, bursts: 0, respawns: 0, laps: 0, takeoffs: 0, landings: 0, minSpeed: Infinity, invalid: 0, walls: 0, hops: 0, grinds: 0, gaps: 0, bonks: 0, tows: 0, lifts: 0 },
     // this run (park v2): from the drop-in (or the lift) to the finish arch; `chain` is the TRIPLE CROWN's progress
     run: { t0: 0, top: 0, finished: false, chain: [] },
     grind: null, // { kind: 'rail', q, s, dir, style, press, t, zone } or { kind: 'tow', tow, s, off }
@@ -151,6 +151,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     hoop: false, // the hoop magnet is live (after a K6 takeoff, until the hoop plane)
     railZone: false, // inside a rail's gold pop zone
     pressHeld: false,
+    meter: 0, // fun pass 1d: the boost meter 0..1, filled by tricks, grabs, rails and perfects
+    burstT: 0, // the burst's time left (s)
     pump: { side: 0, at: -1e9, pulse: 0, landAt: -1e9 }, // fun pass 1b: the last stroke's side and time, the pulse left
   };
 
@@ -384,6 +386,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       vy += r.vy * (c - 1);
       r.speed *= c;
     }
+    if (r.burstT > 0 && kind !== 'hop-on' && kind !== 'hop') r.speed = Math.min(RIDE.SPEED_MAX, r.speed * BOOST.REACH); // fun pass 1d: wider reach
     r.mode = MODE.AIR;
     r.pump.pulse = 0;
     r.vx = Math.sin(r.heading) * r.speed;
@@ -456,8 +459,34 @@ export function createRider({ spawn = SPAWN } = {}) {
     const res = tricks.land();
     if (res.switched) r.switch = !r.switch;
     const grade = res.e < AIR.PERFECT_E && res.endedEarly >= AIR.PERFECT_EARLY ? 'PERFECT' : res.e < AIR.CLEAN_E ? 'CLEAN' : 'SKETCHY';
+    // fun pass 1d: a rough landing drops the trick chain one step (never more); the tricks fill the boost meter
+    if (grade === 'SKETCHY') tricks.dropChain();
+    let fill = 0;
+    for (const t of res.tricks) fill += t.family === 'grab' ? BOOST.PER_GRAB + BOOST.PER_GRAB_S * (t.time || 0) : t.family === 'other' ? BOOST.PER_SHIFTY : BOOST.PER_TRICK;
+    if (res.tricks.length && grade === 'PERFECT') fill += BOOST.PERFECT_LAND;
+    addMeter(fill);
     return { ...res, grade };
   }
+
+  /** Fun pass 1d: fill the boost meter (0..1); `boost-ready` once when it becomes full. */
+  function addMeter(v) {
+    if (!(v > 0)) return;
+    const was = r.meter;
+    r.meter = Math.min(1, r.meter + v);
+    if (was < BOOST.COST && r.meter >= BOOST.COST) emit({ type: 'boost-ready' });
+  }
+  /** Spend a full meter on a burst: BOOST.TIME s of a higher floor, a kick on the snow, more reach in the air. */
+  function burst() {
+    if (r.meter < BOOST.COST || r.burstT > 0) return false;
+    r.meter -= BOOST.COST;
+    r.burstT = BOOST.TIME;
+    if (r.mode === MODE.RIDE) r.speed = Math.min(RIDE.SPEED_MAX, r.speed + BOOST.KICK);
+    else if (r.mode === MODE.AIR) { const k = Math.min(RIDE.SPEED_MAX / Math.max(1e-6, Math.hypot(r.vx, r.vz)), BOOST.REACH); r.vx *= k; r.vz *= k; }
+    r.stats.bursts++;
+    emit({ type: 'boost', speed: r.speedNow });
+    return true;
+  }
+  r.addMeter = addMeter;
 
   /** Predicted air time left now. */
   function airLeft() {
@@ -529,6 +558,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.heading = heading;
     r.excludeUntil = r.time + GRIND.EXCLUDE_TIME;
     emit({ type: 'grind-end', rail: q.id, how: kind, time: g.t, style: g.style });
+    addMeter(BOOST.PER_RAIL + (kind === 'perfect' ? BOOST.PER_PERFECT_POP : 0));
     if (kind !== 'end') emit({ type: 'pop', perfect: kind === 'perfect', zone: kind === 'perfect' ? q.id : null, rail: q.id });
     r.grind = null; r.railZone = false;
     r.mode = MODE.RIDE; // takeoff switches to AIR at once
@@ -688,13 +718,16 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   /** ds/dt on the snow (PLAN-v2 section 6); inside the Scrap Garden today's rule, exactly. */
   function accel(slope, garden) {
-    if (garden) return (RIDE.CRUISE + r.boost - r.speed) * RIDE.RELAX + RIDE.SLOPE_ACCEL * Math.sin(slope);
+    // fun pass 1d: during a burst the floor rises by BOOST.FLOOR_ADD, pulled toward at BOOST.KUP, and no run-in
+    // governor brakes (it only pushes), so the burst carries into the lip
+    const burst = r.burstT > 0;
+    if (garden) return (RIDE.CRUISE + r.boost + (burst ? BOOST.FLOOR_ADD : 0) - r.speed) * (burst ? BOOST.KUP : RIDE.RELAX) + RIDE.SLOPE_ACCEL * Math.sin(slope);
     const s = r.speed, surf = RIDE.SURFACES[surfaceAt(r.x, r.z)] || RIDE.SURFACES.groomed;
     const D = RIDE.DRAG * surf.D * (r.boost > 0 ? RIDE.FLOW_DRAG_MUL : 1);
     let a = RIDE.SLOPE_ACCEL * Math.sin(slope) - RIDE.FRICTION * surf.F - D * s * s - RIDE.SCRUB * Math.abs(r.steer) * s
-      + RIDE.KUP * Math.max(0, RIDE.FLOOR + (r.boost > 0 ? RIDE.FLOW_FLOOR_ADD : 0) - s);
+      + (burst ? BOOST.KUP : RIDE.KUP) * Math.max(0, RIDE.FLOOR + (r.boost > 0 ? RIDE.FLOW_FLOOR_ADD : 0) + (burst ? BOOST.FLOOR_ADD : 0) - s);
     const gov = govZoneAt(r.x, r.z);
-    if (gov) a += (gov.gain ?? RIDE.GOV) * (gov.oneSided ? Math.max(0, gov.v - s) : gov.v - s);
+    if (gov) a += (gov.gain ?? RIDE.GOV) * (gov.oneSided || burst ? Math.max(0, gov.v - s) : gov.v - s);
     if (r.pushing) a += RIDE.SLOW_PUSH;
     if (r.pump.pulse > 0 && s < PUMP.MAX_SPEED) a += PUMP.ACCEL;
     return a;
@@ -740,6 +773,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       const gp = perfect && GAPS.find((g) => g.over && g.from === zone.id);
       if (gp) r.speed = gapCarrySpeed(BOX_BY_ID[gp.over], vy);
       emit({ type: 'pop', perfect, zone: zone ? zone.id : null });
+      if (perfect) addMeter(BOOST.PER_PERFECT_POP);
       takeoff(vy, perfect ? 'perfect-pop' : 'pop');
       return;
     }
@@ -955,6 +989,8 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   r.step = (dt, input = {}) => {
     r.time += dt;
+    r.burstT = Math.max(0, r.burstT - dt);
+    if (input.boost) burst();
     if (r.mode === MODE.AIR) stepAir(dt, input);
     else if (r.mode === MODE.GRIND) { if (r.grind.kind === 'tow') stepTow(dt, input); else stepRail(dt, input); }
     else stepRide(dt, input);

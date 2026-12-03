@@ -423,3 +423,21 @@ steering makes one pump on the main line, and the line tests still pass. Not in 
 | Hit pause | none | the world holds for 0.12 s of real time (`FEEL.HIT_PAUSE`; render side: the fixed step is not advanced) |
 
 A plain pop near a lip keeps the plain pop sound, 3 m/s and no speed gain.
+
+### 1d. Tricks with a reason: the boost meter and the trick chain
+
+- **Boost meter** (`r.meter`, 0..1, `BOOST` in config): a landed spin, flip, cork or rodeo adds 0.2, a shifty 0.04,
+  a grab 0.08 plus 0.2 a second held, a rail 0.08, a PERFECT POP 0.1, a PERFECT landing with tricks 0.1. Full:
+  the bar glows and says DOUBLE TAP, a two-note ding.
+- **The burst**: a double tap (two taps within 320 ms) with a full meter spends it: 2 s with the floor 8 m/s higher
+  (20 m/s, 72 km/h) pulled at 4 per s instead of 1.5, a 3 m/s kick on the snow, the run-in governors only push
+  (never brake), and any takeoff in the burst (or the burst itself in the air) leaves with 10% more ground speed:
+  the big gaps get longer, the high lines get riskier. Cyan bar, ribbon, a rush sound, the lens 7 degrees wider.
+  With the meter not full, two quick taps stay a pop and a shifty as before. Keyboard: B.
+  `r.boost` stays Flow's cruise boost; the burst is its own `r.burstT`, so Flow and the burst stack.
+- **Trick chain** (`CHAIN`, in `src/sim/tricks.js`): every flick trick raises the chain a step (x1, x1.5, x2, x2.5,
+  x3 at most); a flick that makes a turning trick bigger links too. At most three flick links an air; a fourth is a
+  flourish. A trick scores at the chain's multiplier (on top of the line multiplier and the grade). The chain is
+  kept across airs: CLEAN and PERFECT landings keep it, a SKETCHY landing drops it one step (no bail), and it clears
+  when the line banks. Chip under the score: CHAIN x2, bumping on each step, with a rising tick.
+- Tests: `tests/fun.test.mjs` (meter fill, burst, double tap, chain steps, drop, cap, bank reset).

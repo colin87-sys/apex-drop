@@ -4,7 +4,7 @@
 //
 // The rotation it keeps (yaw for spins, pitch for flips, tilt for corks and rodeos, grab blend, shifty) is what
 // the rider view turns the whole body by; the clips supply the body pose only.
-import { TRICK, SCORE } from '../config.js';
+import { TRICK, SCORE, CHAIN } from '../config.js';
 
 const PI = Math.PI;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -21,12 +21,18 @@ export function createTricks(r, emit) {
     snap: null, // after landing: { yaw, pitch, tilt, t } residuals blending to zero over AIR.LAND_SNAP
     switchAtTakeoff: false,
     flickHold: false, // the hold that follows a flick goes bigger
+    chain: 0, // fun pass 1d: chain steps (kept across airs), and the flick tricks started this air
+    airChain: 0,
   };
+  const chainMul = () => 1 + CHAIN.STEP * st.chain;
 
   const sw = () => (st.switchAtTakeoff ? 'SW ' : '');
   const sideName = (sign) => (sign < 0 ? 'FS' : 'BS'); // regular: a flick left is frontside
 
   function begin(t) {
+    // fun pass 1d: a trick scores at the chain's multiplier when it starts; a flick trick then raises the chain
+    t.mult = chainMul();
+    if (t.kind !== 'shifty') { st.chain = Math.min(CHAIN.MAX_STEPS, st.chain + 1); st.airChain++; emit({ type: 'chain', steps: st.chain, mult: chainMul() }); }
     st.active = t;
     st.list.push(t);
     emit({ type: 'trick-start', kind: t.kind, dir: t.flick, name: nameOf(t), left: t.leftAtStart });
@@ -96,7 +102,7 @@ export function createTricks(r, emit) {
     state: st,
     /** Called at takeoff. */
     takeoff() {
-      st.active = null; st.list = []; st.completedAt = null; st.flickHold = false;
+      st.active = null; st.list = []; st.completedAt = null; st.flickHold = false; st.airChain = 0;
       st.yaw = st.pitch = st.tilt = 0; st.snap = null;
       st.switchAtTakeoff = !!r.switch;
     },
@@ -106,11 +112,18 @@ export function createTricks(r, emit) {
       const a = st.active;
       st.flickHold = true; // a hold that follows this flick goes bigger
       if (a && !a.done) {
-        // already turning: go bigger if it fits, otherwise a flourish (still something you can see)
+        // already turning: go bigger if it fits, otherwise a flourish (still something you can see). Fun pass 1d:
+        // going bigger with a flick links it into the chain too (a step up, the whole trick at the new multiplier)
         if (!extend(a, left, true)) { st.shiftyT = 0; emit({ type: 'trick-flourish', kind: a.kind }); }
+        else if (st.airChain < CHAIN.PER_AIR) {
+          st.chain = Math.min(CHAIN.MAX_STEPS, st.chain + 1); st.airChain++; a.mult = chainMul();
+          emit({ type: 'chain', steps: st.chain, mult: chainMul() });
+        }
         return;
       }
       if (a && a.done && T < TRICK.SECOND_TRICK_MIN - TRICK.SAFETY) { shifty(left, dir); return; }
+      // the chain allows CHAIN.PER_AIR flick tricks an air; another flick is a flourish
+      if (st.airChain >= CHAIN.PER_AIR) { st.shiftyT = 0; emit({ type: 'trick-flourish', kind: 'chain' }); return; }
       if (T < TRICK.SHIFTY_BELOW) { shifty(left, dir); return; }
       const side = dir.includes('left') ? -1 : dir.includes('right') ? 1 : 0;
       if (dir === 'left' || dir === 'right') spin(side, T, 'spin', 1, dir);
@@ -182,7 +195,7 @@ export function createTricks(r, emit) {
     closeGrab() {
       if (!st.grabHeld) return;
       const tweaked = st.grabT >= TRICK.TWEAK_AFTER;
-      const g = { kind: 'grab', grab: st.grab, time: st.grabT, tweaked, done: true, name: `${tweaked ? 'TWEAKED ' : ''}${GRAB_NAMES[st.grab] || 'INDY'}` };
+      const g = { kind: 'grab', grab: st.grab, time: st.grabT, tweaked, done: true, mult: chainMul(), name: `${tweaked ? 'TWEAKED ' : ''}${GRAB_NAMES[st.grab] || 'INDY'}` };
       st.list.push(g);
       emit({ type: 'grab', name: g.name, time: g.time });
       st.grabHeld = false; st.grabT = 0;
@@ -206,24 +219,25 @@ export function createTricks(r, emit) {
       // this air's tricks, sized by what was turned (a snapped spin counts the half turns it reached)
       const tricks = [];
       for (const t of st.list) {
-        if (t.kind === 'shifty') { tricks.push({ name: 'SHIFTY', family: 'other', base: SCORE.SHIFTY }); continue; }
+        const m = t.mult || 1;
+        if (t.kind === 'shifty') { tricks.push({ name: 'SHIFTY', family: 'other', base: SCORE.SHIFTY, mult: m }); continue; }
         if (t.kind === 'grab') {
-          tricks.push({ name: t.name, family: 'grab', base: (SCORE.GRAB + SCORE.GRAB_PER_S * t.time) * (t.tweaked ? SCORE.TWEAK_MUL : 1) });
+          tricks.push({ name: t.name, family: 'grab', base: (SCORE.GRAB + SCORE.GRAB_PER_S * t.time) * (t.tweaked ? SCORE.TWEAK_MUL : 1), mult: m, time: t.time });
           continue;
         }
         if (t.kind === 'flip') {
           const flips = Math.max(t.progress >= PI ? 1 : 0, Math.round(t.progress / (2 * PI)));
-          if (!flips) { tricks.push({ name: 'SHIFTY', family: 'other', base: SCORE.SHIFTY }); continue; }
+          if (!flips) { tricks.push({ name: 'SHIFTY', family: 'other', base: SCORE.SHIFTY, mult: m }); continue; }
           const tt = { ...t, target: flips * 2 * PI };
-          tricks.push({ name: nameOf(tt), family: 'flip', base: SCORE.FLIP * flips });
+          tricks.push({ name: nameOf(tt), family: 'flip', base: SCORE.FLIP * flips, mult: m });
           continue;
         }
         const halves = Math.round(t.progress / PI);
-        if (!halves) { tricks.push({ name: 'SHIFTY', family: 'other', base: SCORE.SHIFTY }); continue; }
+        if (!halves) { tricks.push({ name: 'SHIFTY', family: 'other', base: SCORE.SHIFTY, mult: m }); continue; }
         const tt = { ...t, target: halves * PI };
         const corked = (t.kind === 'cork' || t.kind === 'rodeo') && halves >= 2;
         if (!corked) tt.kind = 'spin';
-        tricks.push({ name: nameOf(tt), family: corked ? 'flip' : 'spin', base: SCORE.SPIN_HALF * halves + (corked ? SCORE.CORK_BONUS : 0) });
+        tricks.push({ name: nameOf(tt), family: corked ? 'flip' : 'spin', base: SCORE.SPIN_HALF * halves + (corked ? SCORE.CORK_BONUS : 0), mult: m });
       }
       // grabs always fit; finished and absorbed count the rotations and shifties
       const turned = st.list.filter((t) => t.kind !== 'grab');
@@ -234,6 +248,10 @@ export function createTricks(r, emit) {
       st.shiftyT = -1; st.shifty = 0;
       return { e, endedEarly, switched, tricks, finished, absorbed };
     },
+    /** Fun pass 1d: the chain multiplier now, a rough landing's step down, and the reset when a line banks. */
+    chainMul,
+    dropChain() { if (st.chain > 0) { st.chain--; emit({ type: 'chain', steps: st.chain, mult: chainMul(), drop: true }); } },
+    resetChain() { if (st.chain > 0) { st.chain = 0; emit({ type: 'chain', steps: 0, mult: 1, reset: true }); } },
     /** On the ground: the landing snap blends the leftover rotation to zero over LAND_SNAP. */
     ground(dt, snapTime) {
       if (!st.snap) return;

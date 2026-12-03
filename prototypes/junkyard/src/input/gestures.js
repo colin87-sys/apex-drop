@@ -3,7 +3,7 @@
 //
 // createRecognizer() is pure (no DOM): feed it pointer samples with down/move/up and read `steer`, `press` and
 // the event queue. attachGestures() binds it to a canvas with pointer events, pointer capture, the iOS edge
-// guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press).
+// guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press, B boost).
 import { GESTURE } from '../config.js';
 
 const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
@@ -177,6 +177,7 @@ export function attachGestures(canvas, { inAir, now = () => performance.now() } 
     else if (k === 'Shift') keys.shift = down;
     else if (k === 's' || k === 'S') keys.press = down;
     else if (k === ' ' && down) rec.keyEvents.push({ type: 'tap', key: true, t: now() });
+    else if ((k === 'b' || k === 'B') && down) rec.keyEvents.push({ type: 'boost', key: true, t: now() });
     else if (KEY_FLICK[k] && down) {
       // arrow keys combine: up + left pressed together within 60 ms read as a diagonal
       const [dx, dy] = KEY_FLICK[k];

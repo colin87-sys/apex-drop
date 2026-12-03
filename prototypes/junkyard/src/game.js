@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
@@ -193,6 +193,8 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       if (e.type === 'land') chase.onLand(e.drop || 0);
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
       if (e.type === 'slash') doTwist(-0.55, 0.38);
+      if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }
+      if (e.type === 'boost-ready') hud.note('BOOST READY · DOUBLE TAP', 1200);
       if (e.type === 'pop') {
         // fun pass 1c: a PERFECT POP stops the world for a beat (render side), with a ring and a kick of shake
         if (e.perfect) { hud.note('PERFECT POP', 900); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.06); }
@@ -301,7 +303,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     zones.update(p, dt);
     railZones.update(rider, dt);
     towHandle.update(rider, p);
-    fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn, camera, renderer });
+    fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn || rider.burstT > 0, camera, renderer });
     sfx.update(rider);
     if (tracks) tracks.flush();
     // tag spots: riding past one sprays it in
@@ -327,6 +329,8 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       shell.update({ mode: rider.mode, zoneAhead, ring });
     }
     hud.setSpeed(rider.speedKmh());
+    hud.setBoost(rider.meter, rider.burstT / BOOST.TIME);
+    hud.setChain(rider.tricks.chainMul());
     hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line });
   };
   /** Run the simulation for `seconds` at once (tools): stamps tracks as it goes, calls onStep(rider) each step. */

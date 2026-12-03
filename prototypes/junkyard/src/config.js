@@ -99,6 +99,29 @@ export const PUMP = {
   MAX_SPEED: 26,
 };
 
+// ---- Boost (fun pass 1d): tricks and grabs fill the meter; a double tap spends a full one on a burst ----
+export const BOOST = {
+  PER_TRICK: 0.2, // a spin, flip, cork or rodeo landed (any grade)
+  PER_SHIFTY: 0.04,
+  PER_GRAB: 0.08, // a grab, plus PER_GRAB_S a second held
+  PER_GRAB_S: 0.2,
+  PER_RAIL: 0.08, // a rail, ledge or pipe ridden to its end or popped off
+  PER_PERFECT_POP: 0.1,
+  PERFECT_LAND: 0.1, // a PERFECT landing with tricks
+  COST: 1, // a burst needs (and spends) a full meter
+  TIME: 2, // s
+  FLOOR_ADD: 8, // m/s on top of the floor (12 + 8: 72 km/h)
+  KUP: 4, // per s, toward that floor during the burst (RIDE.KUP is 1.5)
+  KICK: 3, // m/s added at once on the snow
+  REACH: 1.1, // a takeoff during the burst (or a burst in the air) leaves with 10% more ground speed
+  DOUBLE_TAP_MS: 320, // two taps within this: the second is the burst, not a pop or a shifty
+};
+
+// ---- Trick chain (fun pass 1d): each flick trick raises the chain a step; every trick scores x the chain ----
+// The chain is kept across airs: CLEAN and PERFECT landings keep it, a SKETCHY one drops it one step, and it clears
+// when the line banks. At most PER_AIR flick tricks in one air (a further flick is a flourish).
+export const CHAIN = { STEP: 0.5, MAX_STEPS: 4, PER_AIR: 3 };
+
 // ---- AIR ----
 export const AIR = {
   GRAVITY: 15,
@@ -286,6 +309,7 @@ export const CAMERA = {
   SHAKE_TIME: 0.35,
   SHAKE_FREQ: 23, // Hz
   SHAKE_ROLL: 0.025, // rad of roll at SHAKE_MAX
+  BURST_FOV: 7, // fun pass 1d: degrees wider during a boost burst
 };
 
 // ---- Feel (fun pass): what you see and hear. Render side only: nothing here changes the simulation ----

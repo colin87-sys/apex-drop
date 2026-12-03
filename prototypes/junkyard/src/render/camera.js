@@ -121,7 +121,8 @@ export function createChaseCamera(camera) {
       // lens: base by orientation, wider with speed
       const base = portrait ? CAMERA.FOV_PORTRAIT : CAMERA.FOV_LANDSCAPE;
       const k = clamp((r.speedNow - CAMERA.FOV_SPEED_FROM) / (CAMERA.FOV_SPEED_TO - CAMERA.FOV_SPEED_FROM), 0, 1);
-      const fov = base + CAMERA.FOV_SPEED_ADD * k + CAMERA.DROP_FOV_KICK * st.drop;
+      st.burst = (st.burst || 0) + ((r.burstT > 0 ? 1 : 0) - (st.burst || 0)) * follow(0.15, dt);
+      const fov = base + CAMERA.FOV_SPEED_ADD * k + CAMERA.DROP_FOV_KICK * st.drop + CAMERA.BURST_FOV * st.burst;
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov += (fov - camera.fov) * follow(0.3, dt); camera.updateProjectionMatrix(); }
     },
   };

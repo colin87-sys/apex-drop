@@ -3,7 +3,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRider } from '../src/sim/rider.js';
-import { PUMP } from '../src/config.js';
+import { createTricks } from '../src/sim/tricks.js';
+import { createScore } from '../src/sim/score.js';
+import { createControl } from '../src/input/control.js';
+import { createAutopilot } from '../src/sim/autopilot.js';
+import { PUMP, BOOST, CHAIN } from '../src/config.js';
 
 const DT = 1 / 120;
 
@@ -41,4 +45,81 @@ test('pump: rhythmic strokes over the ridge rollers gain speed, none without ste
   r2.speed = PUMP.MAX_SPEED + 1;
   r2.step(DT, {});
   assert.ok(Math.abs((r.speed - before) - (r2.speed - before)) < 1e-9, 'no pump gain above the cap');
+});
+
+test('boost: tricks fill the meter, a full meter buys a 2 s burst (double tap), an empty one buys nothing', () => {
+  // the autopilot's showcase tricks on the main line fill it; it never spends it
+  const r = createRider();
+  const ap = createAutopilot({ line: 'main', tricks: true });
+  for (let t = 0; t < 60; t += DT) r.step(DT, ap.input(r));
+  assert.ok(r.meter > 0.3, `meter ${r.meter.toFixed(2)} after a minute of tricks`);
+  assert.equal(r.stats.bursts, 0);
+  // a burst: the floor rises, so a rider on the summit pad goes clearly faster for its 2 s
+  const run = (meter, boostAt) => {
+    const q = createRider();
+    q.meter = meter;
+    let t = 0;
+    while (t < 2) { q.step(DT, { boost: Math.abs(t - boostAt) < DT / 2 }); t += DT; }
+    return q;
+  };
+  const base = run(0, 0), empty = run(0.99, 0), full = run(1, 0);
+  assert.equal(empty.stats.bursts, 0, 'an unfilled meter does nothing');
+  assert.ok(Math.abs(empty.speed - base.speed) < 1e-9);
+  assert.equal(full.stats.bursts, 1);
+  assert.equal(full.meter, 0, 'the burst spends the meter');
+  assert.ok(full.speed > base.speed + 3, `burst ${full.speed.toFixed(1)} against ${base.speed.toFixed(1)} m/s`);
+  assert.ok(full.burstT < 0.02, 'the burst lasts BOOST.TIME');
+  // the double tap: the second tap within BOOST.DOUBLE_TAP_MS spends a full meter, and is no pop
+  const taps = (gap, meter) => {
+    const ev = [{ type: 'tap', t: 1000 }, { type: 'tap', t: 1000 + gap }];
+    const c = createControl({ drain: () => ev.splice(0), steer: () => 0 });
+    return c.input({ mode: 'AIR', time: 1, meter });
+  };
+  assert.equal(taps(200, 1).boost, true);
+  assert.equal(taps(200, 0.5).boost, false, 'not without a full meter');
+  assert.equal(taps(BOOST.DOUBLE_TAP_MS + 50, 1).boost, false, 'too slow');
+});
+
+test('chain: flick tricks raise the multiplier a step each, up to three an air; SKETCHY drops one step; a bank clears it', () => {
+  const ev = [];
+  const r = { time: 0, switch: false };
+  const tr = createTricks(r, (e) => ev.push(e));
+  const air = (flicks, airTime = 8) => {
+    tr.takeoff();
+    let left = airTime;
+    for (const f of flicks) {
+      tr.flick(f, left);
+      // let it finish
+      for (let i = 0; i < 1000 && tr.state.active && !tr.state.active.done; i++) { r.time += DT; left -= DT; tr.step(DT, { left }); }
+    }
+    return tr.land();
+  };
+  const res = air(['left', 'right', 'left', 'right']);
+  const turned = res.tricks.filter((t) => t.family !== 'other');
+  assert.deepEqual(turned.map((t) => t.mult), [1, 1 + CHAIN.STEP, 1 + 2 * CHAIN.STEP], 'three tricks, rising');
+  assert.ok(ev.some((e) => e.type === 'trick-flourish' && e.kind === 'chain'), 'the fourth flick is a flourish');
+  assert.equal(tr.chainMul(), 1 + 3 * CHAIN.STEP, 'kept for the next air');
+  // the next air starts at the kept chain
+  const res2 = air(['up']);
+  assert.equal(res2.tricks[0].mult, 1 + 3 * CHAIN.STEP);
+  assert.equal(tr.chainMul(), 1 + CHAIN.MAX_STEPS * CHAIN.STEP, 'capped');
+  tr.dropChain();
+  assert.equal(tr.chainMul(), 1 + (CHAIN.MAX_STEPS - 1) * CHAIN.STEP, 'a rough landing drops one step only');
+  // a flick while a trick turns (going bigger) links into the chain as well
+  tr.resetChain();
+  tr.takeoff();
+  tr.flick('left', 2.5);
+  tr.step(DT, { left: 2.5 });
+  tr.flick('left', 2.4);
+  assert.equal(tr.chainMul(), 1 + 2 * CHAIN.STEP, 'flick, flick: two steps');
+  const res3 = tr.land();
+  assert.equal(res3.tricks[0].mult, 1 + 2 * CHAIN.STEP, 'the bigger trick scores at the new multiplier');
+  // the score multiplies by it, and a bank clears it
+  const s = createScore();
+  s.event({ type: 'land', grade: 'CLEAN', tricks: [{ name: 'FS 360', family: 'spin', base: 300, mult: 2 }] });
+  assert.equal(s.line.entries[0].pts, 600);
+  const rr = { mode: 'RIDE', boost: 0, tricks: tr };
+  for (let i = 0; i < 2.2 / DT; i++) s.step(DT, rr);
+  assert.equal(s.line, null);
+  assert.equal(tr.chainMul(), 1, 'cleared by the bank');
 });
