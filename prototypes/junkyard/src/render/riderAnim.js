@@ -81,6 +81,15 @@ export const ANIM = {
   ROCKET_AIR_MIN: 0.6, // s of air left
   GRAB_LET_GO: 0.7, // s of air left: the hands let go (the sim's grab may run on to AUTO_LEVEL; it scores as held)
   POP_CUT: 0.1, // s: a trick starting cuts the pop, which fades over this
+  // smooth trick animation, stage 3: the body layered over the rotation, and the phases of an air (2.3, 2.4)
+  SPIN_FROM: 200, SPIN_FULL: 600, // deg/s: the tuck and the leads grow with the shown turn rate between these
+  WIND_SMOOTH: 0.08, // s
+  HEAD_LEAD: 25, HEAD_LEAD_WIND: 40, // deg the head leads the turn, steady and winding up
+  CHEST_LEAD: 12, CHEST_LEAD_WIND: 28, // deg the chest leads it
+  CHEST_OPEN: 15, // deg the chest counter-turns as the turn slows
+  BOARD_TRAIL: 14, BOARD_FOLLOW: 10, BOARD_SETTLE: 0.2, // deg the board trails a wind-up and swings past a stop
+  SPOT_CONE: 100, HEAD_YAW_MAX: 80, // deg: the head turns to the travel when it is within the cone
+  FLOAT_AFTER: 0.45, FLOAT_POKE: 12, FLOAT_PERIOD: 1.6, FLOAT_IN: 0.25, // the float once the trick is done
   SEED_BLEND: 0.15, // s: the knees' fixed pole blends in after the take-off and out after the landing
 };
 
@@ -165,7 +174,7 @@ export function createRiderAnim() {
           if (e.rail) break; // the grind's own enter clip
           const hard = (e.drop || 0) > 3;
           const name = hard ? 'board_land_hard' : e.grade === 'SKETCHY' ? 'board_land_sketchy' : 'board_land_soft';
-          play(name, { fadeIn: 0.03, fadeOut: 0.2 });
+          play(name, { fadeIn: 0.05, fadeOut: 0.2 });
           crouchV -= ANIM.CROUCH_LAND * clamp(0.5 + (e.drop || 0) / 4, 0.5, 1.6) * 6;
           break;
         }
@@ -197,19 +206,17 @@ export function createRiderAnim() {
       if (s.paused) set('board_idle', 1);
       else if (pushT > 0) set('board_skate_push', 1);
       else if (s.mode === 'AIR') {
-        // the body pose of the trick turning now: spins (and shifties) wind up, flips tuck
-        // turning: the shown rotation's rate when the frame has it (riderFrame.js), else the sim's
+        // stage 3: the body follows the shown turn rate. The tuck deepens with it for every kind of rotation, the
+        // spin clips give the arms' shape at half weight, and the last SPOT_BEFORE always reaches for the landing
         const dy = s.tp ? Math.abs(s.tp.omega) * DEG : Math.abs(tr.yaw - lastYaw) / Math.max(dt, 1e-4);
         spinning = approach(spinning, dy > 1 || Math.abs(tr.shifty) > 0.05 ? 1 : 0, 12, dt);
-        const flipping = tr.active === 'flip' || tr.active === 'cork' || tr.active === 'rodeo' ? 1 : 0;
-        const sp = spinning * (1 - flipping);
-        // the last quarter second before touchdown (no trick turning): the legs reach for the snow and the eyes
-        // spot the landing, as the video rider does on every air
-        const spot = s.airLeft > 0 && s.airLeft < ANIM.SPOT_BEFORE && !tr.grab ? (1 - flipping) * (1 - sp) * smooth01(1 - s.airLeft / ANIM.SPOT_BEFORE) : 0;
-        set('board_flip_tuck', flipping);
-        if (sp > 0) set(tr.sign > 0 ? 'board_spin_r' : 'board_spin_l', sp);
+        const spin = s.tp ? smooth01((Math.abs(s.tp.omega) - ANIM.SPIN_FROM) / (ANIM.SPIN_FULL - ANIM.SPIN_FROM)) : spinning;
+        const spot = s.airLeft > 0 ? smooth01(1 - s.airLeft / ANIM.SPOT_BEFORE) : 0;
+        const tuck = spin * (1 - spot), arms = 0.5 * spin * (1 - spot);
+        set('board_flip_tuck', tuck);
+        if (arms > 0) set((s.tp ? s.tp.omega > 0 : tr.sign < 0) ? 'board_spin_l' : 'board_spin_r', arms);
         if (spot > 0) set('board_land_spot', spot);
-        set('board_air', Math.max(0, 1 - flipping - sp - spot));
+        set('board_air', Math.max(0, 1 - tuck - arms - spot));
       } else if (s.mode === 'GRIND' && s.grind && s.grind.kind === 'rail' && s.grind.shape === 'wall') {
         set('board_wall_ride', 1);
       } else if (s.mode === 'GRIND' && s.grind && s.grind.kind === 'rail') {
@@ -329,10 +336,11 @@ export function createRiderAnim() {
       // 2. lean: the upper body leans into the turn (body space roll about the travel axis)
       const lean = s.mode === 'RIDE' ? -s.steer * ANIM.LEAN_BODY * (s.switch ? -1 : 1) : 0;
       if (Math.abs(lean) > 1e-3) rotateBody(pose, 'torso', 0, 0, 1, lean);
-      // 3. head look: toward the turn on snow; over the leading shoulder into the landing in a spin
-      const lookT = s.mode === 'AIR' ? clamp(-tr.sign * spinning * 0.9, -1, 1) : s.mode === 'RIDE' ? clamp(-s.steer, -1, 1) : 0;
+      // 3. head look: toward the turn on snow (in the air the rotation layer below owns the head)
+      const lookT = s.mode === 'RIDE' ? clamp(-s.steer, -1, 1) : 0;
       look = approach(look, lookT * ANIM.HEAD_LOOK, 6, dt);
       if (Math.abs(look) > 1e-3) rotateBody(pose, 'head', 0, 1, 0, look);
+      layerAir(pose, s, tr, dt);
       // shifty: the board turns under the rider (the hips follow a little, the feet stay locked by the IK)
       if (s.mode === 'AIR' && Math.abs(tr.shifty) > 1e-3) {
         qaxis(0, 1, 0, tr.shifty * 0.9, _r);
@@ -400,6 +408,69 @@ export function createRiderAnim() {
     }
   }
 
+  // ---- stage 3: the rotation spread over the body, the float, the head spotting the landing ----
+  const lay = { wind: spring(), chest: spring(), head: spring(), board: spring(), flip: spring(), spotW: spring(), float: spring(), floatT: 0, lastDir: 1 };
+  const _f = [0, 0, 0], _fq = [0, 0, 0, 1], _fp = [0, 0, 0], _dir = [0, 0, 0], _iq = [0, 0, 0, 1];
+  function layerAir(pose, s, tr, dt) {
+    const air = s.mode === 'AIR', tp = s.tp;
+    const om = air && tp ? tp.omega : 0; // deg/s, signed
+    const flipAxis = air && tp && Math.abs(tp.phiPitch) > 1e-6 && tr.active === 'flip';
+    const spin = smooth01((Math.abs(om) - ANIM.SPIN_FROM) / (ANIM.SPIN_FULL - ANIM.SPIN_FROM));
+    crit(lay.wind, air && tp ? clamp(tp.alpha / 5000, -1, 1) : 0, ANIM.WIND_SMOOTH, dt);
+    const wind = clamp(lay.wind.x, -1, 1), up = Math.max(0, wind), down = Math.max(0, -wind);
+    if (Math.abs(om) > 30) lay.lastDir = om > 0 ? 1 : -1;
+    const dir = lay.lastDir; // the figure turns by -phi about Y: the lead is toward -sign(omega)
+    // chest and head lead the turn (counter-turn as it slows); the board trails a wind-up and swings past a stop
+    const chestT = (spin * ANIM.CHEST_LEAD + up * (ANIM.CHEST_LEAD_WIND - ANIM.CHEST_LEAD) * Math.max(spin, up) - down * ANIM.CHEST_OPEN) * DEG;
+    const headT = (spin * ANIM.HEAD_LEAD + up * (ANIM.HEAD_LEAD_WIND - ANIM.HEAD_LEAD) * Math.max(spin, up)) * DEG;
+    const boardT = (-up * ANIM.BOARD_TRAIL + down * ANIM.BOARD_FOLLOW) * DEG;
+    crit(lay.chest, flipAxis ? 0 : chestT, 0.12, dt);
+    crit(lay.head, flipAxis ? 0 : headT, 0.12, dt);
+    crit(lay.board, flipAxis ? 0 : boardT, ANIM.BOARD_SETTLE, dt);
+    crit(lay.flip, flipAxis ? spin * 15 * DEG : 0, 0.12, dt);
+    const sgn = -dir;
+    if (Math.abs(lay.chest.x) > 1e-4) { rotateBody(pose, 'torso', 0, 1, 0, sgn * lay.chest.x * 0.45); rotateBody(pose, 'chest', 0, 1, 0, sgn * lay.chest.x * 0.55); }
+    if (Math.abs(lay.board.x) > 1e-4) { qaxis(0, 1, 0, sgn * lay.board.x, _r); pose.getQ('board', _c); qmul(_r, _c, _c); pose.setQ('board', _c[0], _c[1], _c[2], _c[3]); }
+    // flips: chin and chest lead the pitch (about the body's X, the flip's axis)
+    if (Math.abs(lay.flip.x) > 1e-4) { const fs = tp && tp.omega > 0 ? 1 : -1; rotateBody(pose, 'chest', 1, 0, 0, fs * lay.flip.x); rotateBody(pose, 'head', 1, 0, 0, fs * lay.flip.x * 0.6); }
+    // the float: the trick done with air to spare, the board pokes and the arms drift (out of phase, so something
+    // always moves), easing in over FLOAT_IN
+    const calm = air && !tr.active && Math.abs(om) < 60;
+    crit(lay.float, calm && s.airLeft > ANIM.FLOAT_AFTER ? 1 : 0, ANIM.FLOAT_IN, dt);
+    if (lay.float.x > 1e-3) {
+      lay.floatT += dt;
+      const ph = (2 * Math.PI * lay.floatT) / ANIM.FLOAT_PERIOD, a = clamp(lay.float.x, 0, 1);
+      qaxis(0, 1, 0, a * ANIM.FLOAT_POKE * DEG * Math.sin(ph), _r); pose.getQ('board', _c); qmul(_r, _c, _c); pose.setQ('board', _c[0], _c[1], _c[2], _c[3]);
+      rotateBody(pose, 'armL', 0, 0, 1, a * 0.3 * Math.cos(ph));
+      rotateBody(pose, 'armR', 0, 0, 1, -a * 0.3 * Math.cos(ph + 0.6));
+      rotateBody(pose, 'torso', 0, 1, 0, a * 0.08 * Math.cos(ph));
+    } else lay.floatT = 0;
+    // the head: spots the travel direction when it is within SPOT_CONE of the chest, else leads the turn
+    let headYaw = sgn * lay.head.x;
+    let spotW = 0;
+    if (air && tp) {
+      riderWorld(pose, 'chest', _fp, _fq);
+      qrot(_fq, [0, 0, -1], _f); // the chest faces its -Z
+      // the travel in body space: the pivot's rotation undone from the holder's forward (nose, -Z)
+      qinv(tp.q, _iq); qrot(_iq, [0, 0, -1], _dir);
+      const chestYaw = Math.atan2(-_f[2], _f[0]), travelYaw = Math.atan2(-_dir[2], _dir[0]);
+      let dy = travelYaw - chestYaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+      const horiz = Math.hypot(_dir[0], _dir[2]);
+      const want = Math.abs(dy) < ANIM.SPOT_CONE * DEG && horiz > 0.5 && (spin < 0.5 || s.airLeft < ANIM.SPOT_BEFORE) ? 1 : 0;
+      crit(lay.spotW, want, 0.1, dt);
+      spotW = clamp(lay.spotW.x, 0, 1);
+      const spotYaw = clamp(dy, -ANIM.HEAD_YAW_MAX * DEG, ANIM.HEAD_YAW_MAX * DEG);
+      lay.spotYaw = lay.spotYaw === undefined ? spotYaw : lay.spotYaw + clamp(spotYaw - lay.spotYaw, -6 * dt, 6 * dt);
+      headYaw = headYaw * (1 - spotW) + lay.spotYaw * spotW;
+    } else {
+      // on the ground the spot lets go smoothly (the landing clips own the head)
+      crit(lay.spotW, 0, 0.15, dt);
+      spotW = clamp(lay.spotW.x, 0, 1);
+      if (lay.spotYaw !== undefined) headYaw = headYaw * (1 - spotW) + lay.spotYaw * spotW;
+    }
+    if (Math.abs(headYaw) > 1e-4) rotateBody(pose, 'head', 0, 1, 0, headYaw);
+  }
+
   function grabName(tr, s) {
     const g = tr.grab;
     if (tr.active === 'flip' || tr.active === 'rodeo') return 'nose';
@@ -451,7 +522,7 @@ function qnlerpTo(a, b, w) {
 
 // rotate a bone about a body-space axis (by angle), keeping its children attached
 const _pw = [0, 0, 0], _pq = [0, 0, 0, 1], _r = [0, 0, 0, 1], _a = [0, 0, 0, 1], _b = [0, 0, 0, 1], _c = [0, 0, 0, 1];
-const PARENT = { torso: 'hips', head: 'chest', chest: 'torso', hips: 'root' };
+const PARENT = { torso: 'hips', head: 'chest', chest: 'torso', hips: 'root', armL: 'chest', armR: 'chest' };
 function rotateBody(pose, bone, ax, ay, az, angle) {
   riderWorld(pose, PARENT[bone], _pw, _pq);
   qaxis(ax, ay, az, angle, _r);

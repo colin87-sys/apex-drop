@@ -970,3 +970,22 @@ janky, quite awkward and glitchy. It should look smooth and flow"). Each stage i
 - Still open after stage 2 (todo in `tests/riderJank.test.mjs`): J3 to J6 (a grab's reach still moves a hand up to
   12 cm and a bone up to 18 deg a frame, and the take-off pop gives a 7 cm second difference), J11 (a grab starts on
   the first frame after the sim asks, so 30 fps starts its reach up to a frame off: mean 1.5 cm).
+
+### Stage 3. Layers and phases
+
+- The air's base clips weigh in from the shown turn rate (`tp.omega`, between `SPIN_FROM` 200 and `SPIN_FULL`
+  600 deg/s): the tuck for every kind of rotation, the spin clips' arms at half weight, and over the last
+  `SPOT_BEFORE` the body always opens for the landing.
+- `layerAir()` in `riderAnim.js` spreads the rotation over the body: the chest (12 deg, 28 winding up) and head
+  (25, 40) lead the turn, the chest counter-turns 15 deg as it slows, the board trails a wind-up 14 deg and swings
+  10 deg past a stop (critically damped, settles in `BOARD_SETTLE` 0.2 s). Flips lead with the chin and chest
+  (15 deg about the flip axis).
+- The float: a trick done with more than `FLOAT_AFTER` 0.45 s of air left eases (over 0.25 s) into a slow board
+  poke (12 deg, period 1.6 s) with the arms drifting out of phase, so a long air never freezes.
+- The head spots the travel direction when it is within `SPOT_CONE` 100 deg of the chest (turn limit 80 deg,
+  at most 6 rad/s), and always over the landing window; on the snow it lets go over 0.15 s instead of snapping
+  to the landing clip's head (this was a 53 deg bone jump at touchdown).
+- Landing: the land clip fades in over 0.05 s from a first key that is the spotting pose, the fold key moved from
+  0.11 s to 0.07 + 0.04 x depth s (a softer fold for a big drop), and a 6% knee overshoot comes before the ride key.
+- Result: J7 passes (move 6.9 cm, bone 8.5 to 9.3 deg, from 12.8 and 14), J12 passes (0.05 to 0.08 s from
+  0.47 to 1.73). J3 to J6 and J11 stay open as after stage 2.

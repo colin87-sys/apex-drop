@@ -68,11 +68,13 @@ export const VIDEO_MEASURED = {
   // landings (362.0 to 362.6 s, 373.7 to 374.3 s, 313.6 to 314.6 s): the first half second has knees 71 to 76 deg,
   // spine 41 to 47 deg, elbows 20 to 44, the arms out wide (reach 0.9, 0.2 to 0.55 under the shoulders). depth
   // scales the fold (1 clean, 1.6 a big drop); sketchy throws the arms up and the hips back
+  // (stage 3: the first key is the spot pose the air ends in, and the rise overshoots the riding knees by 6%)
   land: (depth, sketchy = false) => [
-    [0, { ...air, kneeFlex: d(40) }],
-    [0.07, { ...ride, elb: d(30), hip: [sketchy ? -0.06 : 0.02, 0.7, 0], kneeFlex: d(Math.min(110, 50 + 24 * depth)), bend: d(16 + 10 * depth), lean: d(10 + 8 * depth), twist: d(26), head: [0.72, 0.32],
+    [0, { ...air, kneeFlex: d(32), bend: d(10), lean: d(10), head: [0.72, 0.5], aL: [0.5, -0.45, 0.45], aR: [0.55, -0.45, 0.0] }],
+    [0.07 + 0.04 * depth, { ...ride, elb: d(30), hip: [sketchy ? -0.06 : 0.02, 0.7, 0], kneeFlex: d(Math.min(110, 50 + 24 * depth)), bend: d(16 + 10 * depth), lean: d(10 + 8 * depth), twist: d(26), head: [0.72, 0.32],
       aL: sketchy ? [0.7, 0.15, 0.0] : [0.8, -0.35, 0.05], aR: sketchy ? [0.75, 0.2, 0.1] : [0.78, -0.35, 0.2] }],
     [0.22 * depth, { ...ride, elb: d(40), kneeFlex: d(60 + 8 * depth), bend: d(18), lean: d(12), twist: d(24), head: [0.72, 0.2], aL: [0.65, -0.55, 0.05], aR: [0.62, -0.55, 0.18] }],
+    [0.45 * Math.min(1.4, depth), { ...ride, kneeFlex: ride.kneeFlex * 0.94 }],
     [0.6 * Math.min(1.4, depth), ride],
   ],
   // rails (359.9 to 360.9 s, 365.45 to 366.8 s, 372.4 to 373.3 s): knees 40 to 76 deg, elbows 47, spine 10 to 22,
