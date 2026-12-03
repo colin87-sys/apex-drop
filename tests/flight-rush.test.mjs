@@ -81,7 +81,8 @@ test('FEEL 4.3 a dive shows: from level flight a 0.3 s full dive widens the real
     g.step(TICK, dive ? { pitch: -1 } : {});
     g.consumeEvents();
     cc.update(g, at(), TICK, 'play');
-    if (!dive && x >= x0) { fov0 = cam.fov; f = 0; }
+    // (and clear of the stream's surge, whose view kick fades out over its own couple of seconds)
+    if (!dive && x >= x0 && !(g.fl && g.fl.streamK)) { fov0 = cam.fov; f = 0; }
     if (dive && f >= Math.round(0.3 / TICK)) break;
   }
   assert.ok(fov0 !== null);

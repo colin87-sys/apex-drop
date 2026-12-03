@@ -185,7 +185,8 @@ test('T7 meters: boost bands by pilot, every ring pays boost and APEX, hands off
         }
         if (name === 'RING_LINE') assert.ok(td.flow >= 0.75, `${tag}: rings-only flow ${td.flow.toFixed(2)}`);
         // (momentum makes the ace line faster through the bends: it may drop a ring or two)
-        if (name === 'ACE') assert.ok(td.flow >= 0.95, `${tag}: ACE flow ${td.flow.toFixed(3)}`);
+        // (0.93: at the retuned pace the flight is about a second shorter, so a little less skim time)
+        if (name === 'ACE') assert.ok(td.flow >= 0.93, `${tag}: ACE flow ${td.flow.toFixed(3)}`);
         for (const e of r.ev.filter((x) => x.type === 'ringPass' && x.flight)) {
           const p = pre[e.f];
           if (p.boost < 0.999 && !p.active) assert.ok(e.boost > p.boost, `${tag}: ring ${e.i} paid no boost`);

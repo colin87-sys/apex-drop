@@ -220,6 +220,9 @@ export class SynthAudio {
             const w = rushWind(rushOf(game));
             targetGain = w.gain;
             surfaceFreq = w.hz;
+            // (inside the stream the wind roars)
+            const sk = game.fl.streamK || 0;
+            if (sk > 0) { targetGain *= 1 + 5 * sk; surfaceFreq *= 1 - 1.5 * sk; }
           }
 
           // v2 MTB freewheel ratchet: soft ticks that speed up with speed while rolling
@@ -698,6 +701,18 @@ export class SynthAudio {
     this._tone(110, 40, 0.5, 'sine', 0.5);
     const chord = [[262, 330, 392], [294, 370, 440, 587], [330, 415, 494, 659, 988], [349, 440, 523, 698, 1046, 1397]][rank];
     chord.forEach((f, i) => this._brassNote(f, 0.9 + rank * 0.25, 0.12, i * 0.05));
+  }
+
+  /** A flight hit (impact plan 1): a heavy body thud and a crack of rock or wood. */
+  playFlightHit() {
+    this._tone(95, 32, 0.32, 'sawtooth', 0.5);
+    this._noise(0.16, 2600, 500, 'lowpass', 1.2, 0.45, 0);
+    this._tone(220, 60, 0.2, 'square', 0.22, 0.02);
+  }
+
+  /** Grinding along a wall: a short rasp, played every few hundredths of a second while in contact. */
+  playGrind() {
+    this._noise(0.07, 3400, 1600, 'bandpass', 3, 0.16, 0);
   }
 
   playWipeout() {
