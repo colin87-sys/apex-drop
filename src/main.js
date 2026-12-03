@@ -1275,6 +1275,7 @@ function frame(now) {
     } else {
       acc += rawDt;
       while (acc >= TICK) {
+        controls.railTapOnDown = game.jib === 2 && (game.mode === 'rail' || !!game.railLate);
         const input = controls.sample();
         if (input.emote) rider.emote(game);
         lastInput = input;

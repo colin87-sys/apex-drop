@@ -67,6 +67,10 @@ export class InputController {
     // Whichever finger moves is the stick, and a boost finger held through the takeoff isn't read as a grab in
     // the air
     this.secondCarried = false;
+    // jib=2 on a rail (main sets it each frame): a touch pops the moment the finger lands, not when it lifts, so a
+    // pop timed to the gold zone isn't late by the length of the tap. The finger's release then fires nothing.
+    this.railTapOnDown = false;
+    this._downTapId = null;
 
     this.onPauseToggle = null;
     this.onMuteToggle = null;
@@ -211,6 +215,7 @@ export class InputController {
         this._capture(e);
         this.moveHist.length = 0;
         this.moveHist.push([performance.now(), e.clientX, e.clientY]);
+        this._railDownTap(e.pointerId);
         return;
       }
 
@@ -225,6 +230,7 @@ export class InputController {
         this.secondY = e.clientY;
         this._capture(e);
         this.secondCarried = false;
+        this._railDownTap(e.pointerId);
       }
     });
 
@@ -349,7 +355,9 @@ export class InputController {
       if (this.secondPointerId !== null && e.pointerId === this.secondPointerId) {
         const dur = performance.now() - this.secondStartTime;
         const dist = Math.hypot(e.clientX - this.secondStartX, e.clientY - this.secondStartY);
-        if (dur < 220 && dist < 24) {
+        if (this._downTapId === e.pointerId || this.railTapOnDown) {
+          this._downTapId = null; // on a rail the finger landing is the tap: a release never is
+        } else if (dur < 220 && dist < 24) {
           // A quick 2nd-finger tap: pop on the ground / switch-up on a rail (the sim decides)
           this.latched.tapPressed = true;
           this.latched.deployPressed = true;
@@ -365,7 +373,9 @@ export class InputController {
       const totalDx = Math.abs(e.clientX - this.startX);
       const totalDy = Math.abs(e.clientY - this.startY);
       // Crisp tap anywhere on slope/air -> Ollie / Grab / Grind Switch-Up! (the sim decides by mode)
-      if (totalDx < 16 && totalDy < 16) {
+      if (this._downTapId === e.pointerId || this.railTapOnDown) {
+        this._downTapId = null; // on a rail the finger landing is the tap: a release never is
+      } else if (totalDx < 16 && totalDy < 16) {
         this.latched.tapPressed = true;
         this.latched.deployPressed = true;
         this.latched.grabPressed = true;
@@ -449,6 +459,14 @@ export class InputController {
     const dx = this.lastX - from[1];
     const dy = this.lastY - from[2];
     return -dy >= FLICK_UP && -dy >= Math.abs(dx) * FLICK_STEEP;
+  }
+
+  /** On a jib=2 rail a finger landing is the tap (see railTapOnDown). */
+  _railDownTap(id) {
+    if (!this.railTapOnDown) return;
+    this.latched.tapPressed = true;
+    this._downTapId = id;
+    this.dbg.lastRailDownTap = performance.now();
   }
 
   /** Keep a gameplay finger's up/cancel coming to window even if the node it landed on leaves the page. */

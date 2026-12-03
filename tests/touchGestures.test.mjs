@@ -85,3 +85,30 @@ test('T20 a drag up through a kicker lip stays live as the backflip; off flat sn
     NOW += 500;
   }
 });
+
+test('T21 on a jib rail a touch pops when the finger lands (not on release), and the release fires nothing more', () => {
+  for (const second of [false, true]) {
+    for (const k of Object.keys(listeners)) delete listeners[k];
+    const c = new InputController(null);
+    if (second) fire('pointerdown', 200, 500, 1); // steering thumb already down
+    c.sample();
+    c.railTapOnDown = true;
+    fire('pointerdown', 600, 400, 2 - (second ? 0 : 1));
+    assert.ok(c.sample().tapPressed, `${second ? '2nd' : '1st'} finger: no tap on landing`);
+    NOW += 90;
+    fire('pointerup', 600, 400, 2 - (second ? 0 : 1));
+    assert.ok(!c.sample().tapPressed, 'the release tapped again');
+    c.railTapOnDown = false;
+    if (second) fire('pointerup', 200, 500, 1);
+    NOW += 500;
+  }
+  // off the rail a tap still fires on release
+  for (const k of Object.keys(listeners)) delete listeners[k];
+  const c = new InputController(null);
+  fire('pointerdown', 600, 400);
+  assert.ok(!c.sample().tapPressed);
+  NOW += 90;
+  fire('pointerup', 600, 400);
+  assert.ok(c.sample().tapPressed);
+  NOW += 500;
+});
