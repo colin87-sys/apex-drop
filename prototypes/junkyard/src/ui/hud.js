@@ -114,7 +114,17 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
     clearTimeout(timers.get(el));
     if (!sticky) timers.set(el, setTimeout(() => el.classList.remove('show'), ms)); // sticky: frozen screenshots
   };
-  $('.pause').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onPause && onPause(true); });
+  // a press pauses; held for LONG_PRESS_MS it toggles the ?perf=1 overlay instead (a window event, 'jj:perf')
+  // and rides on, so the overlay can be opened on a phone without editing the address
+  const LONG_PRESS_MS = 700;
+  let longTimer = 0;
+  const endPress = () => { clearTimeout(longTimer); longTimer = 0; };
+  $('.pause').addEventListener('pointerdown', (e) => {
+    e.stopPropagation(); e.preventDefault(); onPause && onPause(true);
+    endPress();
+    longTimer = setTimeout(() => { longTimer = 0; window.dispatchEvent(new Event('jj:perf')); onPause && onPause(false); }, LONG_PRESS_MS);
+  });
+  for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, endPress);
   // tap anywhere outside the panel, or RESUME, to ride on; RESTART goes back to the start pad
   paused.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); if (e.target === paused || e.target.closest('.resume')) onPause && onPause(false); });
   $('.restart').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onRestart && onRestart(); onPause && onPause(false); });

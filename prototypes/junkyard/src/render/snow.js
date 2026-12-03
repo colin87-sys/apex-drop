@@ -1,5 +1,7 @@
-// Snow surface mesh from the park height function.
+// The snow material, and today's one-piece snow mesh (kept for the grey-box view, ?view=grey). The look scene
+// draws the streamed tiles of src/render/tiles.js with this material.
 //
+// Today's mesh:
 // A 1 m grid over the park and its banks, and a coarse skirt beyond (4 m at the seam, growing to 16 m).
 // Cells within 4 m of any feature are split into four 0.5 m cells;
 // where a split cell meets an unsplit one, the edge midpoint is placed on the straight edge so there is no
@@ -10,43 +12,13 @@
 // Attributes: position (world), normal (from the height function), groom (0..1: corduroy over the whole
 // rideable park, strongest on kickers and mounds), ao (1 = open snow, lower in creases and where props sit).
 import * as THREE from 'three';
-import { snowAt, featureDistance, groomAt, baseAt, limitsAt } from '../park/terrain.js';
-import { FOOTPRINTS, distanceTo } from '../park/footprints.js';
-import { PARK, GARDEN } from '../park/layout.js';
+import { snowAt, featureDistance, groomAt, baseAt } from '../park/terrain.js';
+import { GARDEN } from '../park/layout.js';
+import { snowAo, corduroyAt } from './tilebuild.js';
 
-// Props that stand in the snow and darken it at their foot: boxes, stairs, pipes lying on the snow, and the
-// free-standing bonk targets. (Rails stand on posts and kickers are snow, which the crease term handles.)
-const CONTACT = FOOTPRINTS.filter((f) => ['container', 'bus', 'funbox', 'dock', 'stairs', 'quarter'].includes(f.kind)
-  || (f.kind === 'rail' && /^P\d/.test(f.id)) || (f.kind === 'bonk' && ['B3', 'B4', 'B6'].includes(f.id)));
-const AO_REACH = 1.3; // metres of darkening beside a prop
-const AO_CONTACT = 0.42; // strength at the wall
-const AO_CREASE = 1.6; // crease darkening per metre of local concavity
+export { snowAo };
 
-/** Ambient occlusion of the snow at a point: soft contact shadow at the foot of props and in snow creases. */
-export function snowAo(px, pz, height) {
-  if (featureDistance(px, pz) > 6) return 1;
-  let ao = 1;
-  for (const f of CONTACT) {
-    const d = distanceTo(f, px, pz);
-    if (d < AO_REACH) ao = Math.min(ao, 1 - AO_CONTACT * Math.pow(1 - d / AO_REACH, 2));
-  }
-  // crease: how far the ring of neighbours sits above the point (zero on a plane, positive in a hollow)
-  const h0 = height(px, pz);
-  let ring = 0;
-  for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; ring += height(px + Math.cos(a) * 0.9, pz + Math.sin(a) * 0.9); }
-  const cav = ring / 8 - h0;
-  ao = Math.min(ao, 1 - Math.min(0.32, Math.max(0, cav) * AO_CREASE));
-  return ao;
-}
-
-/** Corduroy weight: everywhere on the rideable snow, fading out over the last 6 m before the edges. */
-const LIM = [0, 0];
-function corduroyAt(px, pz) {
-  const [l, r] = limitsAt(pz, LIM);
-  const ex = Math.min(1, Math.max(0, Math.min(px - l, r - px) / 6));
-  const ez = Math.min(1, Math.max(0, (pz - PARK.PZ_MIN + 2) / 4), Math.max(0, (PARK.PZ_MAX - pz) / 6));
-  return 0.7 * ex * ez;
-}
+// The contact shadow and the corduroy weight are the tile builder's (src/render/tilebuild.js).
 
 // A cell near a feature is split when its midpoints sit this far off the 1 m surface.
 const SPLIT_ERROR = 0.02;
@@ -274,7 +246,8 @@ export { baseAt };
 // ---- Snow material ----
 // Two soft tones by angle to the sun (white facing it, #C9D8FA turned away), cast shadows in #9DB4F0 with a
 // hard edge, sparkle from a 3 cm hash grid (strongest looking toward the sun, gone by 30 m), grooming stripes
-// down the fall line on kickers and mounds. No outline.
+// down the fall line on kickers and mounds. No outline. The `surface` attribute (1 powder) drops the corduroy
+// and gives the powder a little more tooth; a mesh without it reads as groomed.
 import { SHARED, GLSL_COMMON, GLSL_SHADOW, withShared } from './shaderLib.js';
 import { LIGHT } from '../config.js';
 import { TRACK } from './tracks.js';
@@ -289,6 +262,8 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
     vertexShader: /* glsl */ `
       attribute float groom;
       attribute float ao;
+      attribute float surface;
+      varying float vSurface;
       varying vec3 vWorld;
       varying vec3 vNormal;
       varying float vGroom;
@@ -300,6 +275,7 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
         vNormal = normalize(mat3(modelMatrix) * normal);
         vGroom = groom;
         vAo = ao;
+        vSurface = surface;
         vec4 mvPosition = viewMatrix * wp;
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -313,6 +289,7 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
       varying vec3 vNormal;
       varying float vGroom;
       varying float vAo;
+      varying float vSurface;
       #include <fog_pars_fragment>
       ${GLSL_COMMON}
       ${GLSL_SHADOW}
@@ -321,13 +298,13 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
         // corduroy: ridges down the fall line (they vary across x), lit as a tilt of the normal so the sun side of
         // each ridge is white and the far side pale blue; faded out before they alias
         float cord = 0.0;
-        if (vGroom > 0.001) {
+        if (vGroom > 0.001 && vSurface < 0.999) {
           float fw = fwidth(vWorld.x);
           float aa = 1.0 - smoothstep(GROOM_SPACING * 0.18, GROOM_SPACING * 0.55, fw);
           float ph = fract(vWorld.x / GROOM_SPACING);
           // rounded ridge with a narrow groove
           float slope = ph < 0.8 ? cos(3.14159 * ph / 0.8) * 0.9 : -sin(3.14159 * (ph - 0.8) / 0.2) * 0.9;
-          cord = slope * vGroom * aa;
+          cord = slope * vGroom * aa * (1.0 - vSurface);
         }
         vec3 nl = normalize(n + vec3(cord * GROOM_CONTRAST * 4.0, 0.0, 0.0));
         float ndl = dot(nl, uSunDir);
@@ -336,7 +313,9 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
         float tone = smoothstep(-0.02, 0.48, ndl);
         // very fine, cool micro-variation so the white has some tooth and glints can read on it
         float grain = jjNoise3(vWorld * vec3(5.0, 5.0, 5.0)) * 0.6 + jjNoise3(vWorld * 1.3) * 0.4;
-        vec3 sunCol = uSnowSun * (0.965 + 0.035 * grain);
+        // powder: softer, lumpier tooth (wind ripples at a few metres) on top of the grain
+        float drift = vSurface > 0.001 ? vSurface * (jjNoise3(vWorld * vec3(0.35, 0.6, 0.9)) - 0.5) : 0.0;
+        vec3 sunCol = uSnowSun * (0.965 + 0.035 * grain + 0.03 * drift);
         vec3 col = mix(uSnowAway, sunCol, tone);
         // cast shadows (only where the face is lit at all), hard edge
         float ndlFlat = dot(n, uSunDir);

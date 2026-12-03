@@ -149,3 +149,56 @@ values are the plan's numbers from then on. Steps 1 and 2 were built on the old 
 - **The 30-minute tricks soak** (`tricks.test.mjs`) now runs to the end of the air in progress at 30 minutes. With
   the new constants the random run ended in the air one frame after a trick started, and the test counted that
   trick as never ended. Every trick still has to end; the run is longer, not the check looser.
+
+## Step 3. Streaming snow
+
+Built: `src/render/tilebuild.js` (the three builders as generators, skirts, merging), `src/render/tiles.js` (the
+tree, the switching with hysteresis, the time-sliced queue ordered along the direction of travel, the cache,
+`prebuild` behind a wipe), the snow material's `surface` attribute, the moving near shadow map
+(`createNearShadow` in `shadows.js`), the sky, clouds and mountain rings following the camera, fog 0.0014,
+camera near 0.3 and far 5,000, the `?perf=1` overlay (`src/debug/perfOverlay.js`, also a 0.7 s press on the
+pause button), `?drive=1` frame-by-frame driving for tools, the hole check (`src/debug/holeCheck.js`,
+`tools/shots.mjs --set v2step03ride`) and the main-line ride in `tools/perf.mjs`. `?start=summit` (or
+`?line=main`) starts on the summit pad with the autopilot on `main` until step 4 makes that the default.
+
+### Changed numbers
+
+| What | Plan | Built | Why |
+| --- | --- | --- | --- |
+| Skirt depth | 1.5 m on every piece | 1.5 m on level 0, 3 m on level 1, 6 m on level 2, 10 m on the far blocks | The hole check found cracks 2 to 5 m deep at 400 to 900 m where a 16 m or 32 m block met a finer neighbour over the flanks (the coarse chord sits metres below the snow on a crest). A deeper skirt costs no triangles. |
+| Skirt faces | (not stated) | One side, facing out | A crack shows only where a piece's edge is higher than its neighbour's, and it is seen from the neighbour's side. Halves the skirt triangles. |
+| Level 2 off the mountain | 16 m grid | 32 m grid on the blocks that never refine (more than 40 m outside the limits), merged four rows to a mesh | The 64 level-2 blocks at 16 m drew 44,000 triangles in 20 calls from the summit. These blocks are flanks and valley, dressed in step 5. |
+| Level 1 grid | 4 m, split to 2 m within 6 m of a feature | The same, plus 2 x 2 cells merged into one 8 m cell where the four cells' inner points are within 12 cm of it (no split cell next to it) | Level 1 drew 50,000 to 62,000 triangles along the ride (18 to 22 blocks at about 2,800 each), which put the snow at 140,000. With the merge the blocks average 1,900 and the snow peaks at 107,600. Level 0 does the same at 1 m. |
+| Draw calls | Level 2 per block | Rideable level-2 blocks of one row merged while none of them refines; level 1 and level 0 drawn one piece per call | Merging a refined block's four level-1 children (also tried, `MERGE_L1`) saved 10 calls but drew 40% more triangles, since a 256 m mesh is culled as a whole. The snow is 14 to 43 calls; the frame is at most 66 of 120. |
+| Tile samples | at most 12,000 per tile | 7,500 to 9,200 on open mountain; 13,700 to 20,400 on the Scrap Garden's tiles and the Luge and Flume gullies | The split test reads five half-metre points in every cell within 4.7 m of a feature, and in the Garden and the gullies that is most cells. Normals and the crease shadow off the grid now come from the shared half-metre lattice (today: four and eight new samples per vertex), which halved the worst tiles. Every tile still yields every 400 samples; the slice and frame limits are what `perf.mjs` checks. |
+| Snow normals on split cells | today's: over 0.3 m | over 0.5 m (the half-metre lattice) | The sample change in the row above; the crease shadow's ring is on the same lattice (four points 1 m out, four 0.71 m out, scaled to today's 0.9 m ring). |
+| Near map re-render | "when the rider is more than 50 m from the last centre" | when the rider is 50 m from where they were at the last render; the box is centred 60 m ahead of that point | Read as the rider's distance travelled; the box is ahead, so measuring from its centre would re-render as soon as the rider passed it. |
+| Snow as a near-map caster | level-0 snow casts | the snow does not cast (as today) | At the 22 degree sun the banks throw long stair-stepped shadows across the run (why today's park stopped it). Props and trees cast. |
+| Level-0 radius (`l0Range`, `tiles.L0_RANGE`) | 150 m | 130 m on every tier | `perf.mjs` (4x slowdown, main-line ride): at 150 the snow drew 128,000 triangles on the Three Sisters. At 130 (and at 120, the same tiles at that spot) it drew 110,576 at pz 294 (14 level-0 tiles 62,774, level 1 32,058, level 2 15,744): see the next row. The plan's own fallback for a phone that misses is 110. |
+| Level-0 merge error (`LOD_ERROR`, `LOD_ERROR4`) | (step 3's own: 4 cm) | 5 cm | Merged 2 m and 4 m blocks may now stand 5 cm off the snow at their edge midpoints and centre (the tiles test's limit for open level-0 tiles is 5 cm and still passes). Takes the Sisters peak to 107,900 in the same view (`snowpeak` probe), under the 110,000 limit. |
+| Build garbage | (not stated) | Builders write into pooled typed buffers (returned on `finish`), the half-metre heights and the level-0 vertex ids live in typed lattices (no maps), and the geometry's arrays are dropped after upload to the GPU (`onUpload`) | The long build slices in the first ride (up to 14.3 ms at 4x) were garbage-collector pauses landing inside a slice, not the work between yields. A tile now allocates 1.4 MB instead of 2.5 MB. |
+| Mountain rings | 2,500 m and 4,000 m | as planned, heights scaled with the distance (x 5.95 and x 4.21) and depth 600 and 750 m, so the far ring ends inside the 5,000 m far plane | From the summit the near ring now lies below the eye (the cloud tops are below too), from the finish both rise above it. |
+
+### Readings
+
+- **Fog.** The plan gives `FOG_DENSITY` 0.0014 "so the finish is still faintly visible from the summit (8% at
+  1.8 km)". three.js's exponential-squared fog at 0.0014 leaves 0.2% at 1.8 km; 8% needs 0.00088. Built with the
+  plan's number, 0.0014; the screenshots show both (see the step 3 outputs) for the owner to choose at test
+  link A.
+- **Adaptive resolution with streaming.** The render scale is fed the frame time less the time that frame spent
+  building tiles and re-rendering the shadow (CPU work a lower resolution would not save), so streaming does
+  not push the scale down.
+- **The perf overlay** is a window event (`jj:perf`), so the pause long press and `?perf=1` share one switch.
+  `?fog=<density>` overrides the fog for the comparison stills.
+- **`perf.mjs` at 4x slowdown, the main-line ride** (`v2-step-03/perf-ride-final.txt`, bare snow): no frame over
+  50 ms after the title (worst 23.5 ms, p95 6.9 to 8.4 ms); the snow at most 108,000 triangles (Three Sisters),
+  so under 110,000; at most 68 draw calls and 227,000 triangles in all. **The longest build slice is not under
+  6 ms**: 4 of 8,817 frames went over (15.6 ms in Blocktown, 12.1 on the Proving Line, 20.7 and one more on the
+  Last Send), and the 99th percentile of the slices is 2.0 to 6.2 ms by zone (3.0 to 5.0 in all but the Last
+  Send). The check is kept as it is. This host is noisy: in plain Node with nothing else to do, a fixed 0.42 ms
+  loop measured up to 5 ms (99th percentile 0.9 ms), and the long slices land on different tiles and different
+  steps of a build from run to run. The work between two yields is about 0.5 ms unthrottled (99th percentile of
+  every builder step over the whole mountain), so a long slice is a pause from outside the build (the scheduler
+  or the garbage collector). The phone's own figure is for test link A's overlay. `perf.mjs` now also prints
+  the count of frames over the slice limit and the 99th percentile per zone, and `--until <pz>` for a partial
+  ride (which never passes).

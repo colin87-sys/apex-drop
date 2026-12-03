@@ -240,8 +240,8 @@ export const CAMERA = {
   RISE_MAX: 3,
   LAND_DIP: 0.15,
   LAND_DIP_TIME: 0.12,
-  NEAR: 0.1,
-  FAR: 2600,
+  NEAR: 0.3, // park v2: the summit sees the finish 2.4 km away (was 0.1)
+  FAR: 5000, // was 2600
   TITLE_RADIUS: 40,
   TITLE_HEIGHT: 18,
 };
@@ -289,7 +289,7 @@ export const LIGHT = {
   HEMI_SKY: '#BFD4FF',
   HEMI_GROUND: '#EEF3FF',
   HEMI_INTENSITY: 0.9,
-  FOG_DENSITY: 0.0022,
+  FOG_DENSITY: 0.0014, // park v2 (was 0.0022)
   PROP_SHADOW: 0.55, // props in shadow: base colour at 55% with a violet shift
   TOON_STEPS: [1.0, 0.72, 0.5],
   OUTLINE_PX: 2.2,
@@ -304,9 +304,12 @@ export const LIGHT = {
 // ---- Quality tiers and budgets ----
 export const QUALITY = {
   // cheapShadow: the snow samples the shadow map with 4 taps (one bilinear texel) instead of 16
-  high: { shadowMap: 4096, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 2, cheapShadow: false },
-  medium: { shadowMap: 2048, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 1.5, cheapShadow: true },
-  low: { shadowMap: 1024, sparkle: false, particles: 0.5, riderShadow: 'ellipse', maxPixelRatio: 1.25, cheapShadow: true },
+  // shadowMap: the near shadow map (park v2); l0Range: the level-0 snow tile radius in m (plan 150; 130, with the
+  // 5 cm level-0 merge in tilebuild.js, keeps the snow under 110,000 triangles on the Three Sisters; the plan's first
+  // fallback if the phone misses is 110)
+  high: { shadowMap: 4096, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 2, cheapShadow: false, l0Range: 130 },
+  medium: { shadowMap: 2048, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 1.5, cheapShadow: true, l0Range: 130 },
+  low: { shadowMap: 1024, sparkle: false, particles: 0.5, riderShadow: 'ellipse', maxPixelRatio: 1.25, cheapShadow: true, l0Range: 130 },
   PIXEL_RATIO_STEP: 0.25,
   SLOW_FRAME_MS: 20,
   SLOW_FOR_S: 2,

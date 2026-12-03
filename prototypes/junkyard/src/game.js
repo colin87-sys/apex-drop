@@ -8,7 +8,8 @@
 // &line=centre|left|right picks the autopilot's first line (the title ride then takes each in turn), &pops=0 stops it
 // popping the rail gaps and &tricks=0 stops its showcase tricks, &freeze=1 holds the simulation (the camera still settles),
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
-// &hints=1 runs the hints during the autopilot ride (screenshots).
+// &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
+// starts on the summit pad with the autopilot on the main line (the default from step 4).
 import { SIM, QUALITY } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt } from './sim/rider.js';
@@ -28,7 +29,7 @@ import { createSfx } from './audio/sfx.js';
 import { snowAt } from './park/terrain.js';
 import { createShell, loadSave } from './ui/shell.js';
 import { createTags } from './render/tags.js';
-import { POP_ZONES, GARDEN_SPAWN, tagZoneAt } from './park/zones.js';
+import { POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt } from './park/zones.js';
 import * as THREE from 'three';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -39,14 +40,16 @@ const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Mat
 export function createGame({ scene, camera, canvas, params, renderer }) {
   // Park v2, until the main line exists (step 4): the game starts in the Scrap Garden and the title ride laps
   // today's three lines there. `?line=centre|left|right` keeps working.
-  const SPAWN = GARDEN_SPAWN;
+  const summit = params.get('start') === 'summit' || params.get('line') === 'main';
+  const SPAWN = summit ? SUMMIT_SPAWN : GARDEN_SPAWN;
   const rider = createRider({ spawn: SPAWN });
   const LINE_ALIAS = { centre: 'gardenCentreLap', left: 'gardenLeftLap', right: 'gardenRightLap' };
   const lineOf = (name) => LINE_ALIAS[name] || name;
   const LINE_ORDER = ['gardenCentreLap', 'gardenLeftLap', 'gardenRightLap'];
   const railPops = params.get('pops') !== '0'; // the autopilot pops the rail gaps (as a showcase)
   const showTricks = params.get('tricks') !== '0'; // and throws a trick in each big air
-  let autopilot = createAutopilot({ line: lineOf(params.get('line') || 'centre'), railPops, tricks: showTricks });
+  const firstLine = lineOf(params.get('line') || (summit ? 'main' : 'centre'));
+  let autopilot = createAutopilot({ line: firstLine, railPops, tricks: showTricks });
   const chase = createChaseCamera(camera);
   const view = createRiderView(scene, { shadowKind: QUALITY[scene.userData.shadowInfo?.tier || 'medium']?.riderShadow });
   const anim = createRiderAnim();
@@ -100,8 +103,11 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     seen: 0,
     twist: 0, twistT: 1, twistAmp: 0, twistDur: 0.3,
     log: [], // recent events for tests and tools
-    lineName: lineOf(params.get('line') || 'centre'),
+    lineName: firstLine,
   };
+  // the snow streams and the near shadow follows this point (src/render/lookScene.js)
+  scene.userData.focus = () => ({ x: rider.x, z: rider.z, heading: rider.mode === 'AIR' ? Math.atan2(rider.vx, rider.vz) : rider.heading });
+  let arriveAt = 0; // when the snow around a respawn point is built (behind the white wipe)
   window.__events = game.log;
   const record = (e) => { game.log.push(e); if (game.log.length > 200) game.log.splice(0, 100); };
 
@@ -189,7 +195,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
         if (e.perfect) hud.note('PERFECT POP', 900);
         if (navigator.vibrate) { try { navigator.vibrate(e.perfect ? 18 : 8); } catch { /* not allowed */ } }
       }
-      if (e.type === 'lap' && !game.playing) {
+      if (e.type === 'lap' && !game.playing && LINE_ORDER.includes(game.lineName)) {
         // the title ride shows each line in turn
         const next = LINE_ORDER[(LINE_ORDER.indexOf(game.lineName) + 1) % LINE_ORDER.length];
         game.lineName = next;
@@ -197,7 +203,8 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       }
       if (e.type === 'respawn') {
         wipe.style.opacity = '1';
-        setTimeout(() => { wipe.style.opacity = '0'; }, (e.wipe || 0.25) * 1000);
+        arriveAt = performance.now() + 130; // build behind the wipe once it is white (0.12 s), then clear it
+        game.wipeHold = (e.wipe || 0.25) * 1000;
         game.prev = null;
         chase.reset(rider);
       }
@@ -231,8 +238,14 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     score.out.push(...keep.filter((o) => out.indexOf(o) > lastBank), ...out.slice(-2).filter((o) => o.type === 'grade' || o.type === 'gap')); }
   if (params.get('pause') === '1') setPaused(true);
   chase.reset(rider);
+  scene.userData.arrive?.(rider.x, rider.z, rider.heading); // the snow and shadow where the ride starts
 
   game.frame = (dt, portrait) => {
+    if (arriveAt && performance.now() >= arriveAt) {
+      arriveAt = 0;
+      scene.userData.arrive?.(rider.x, rider.z, rider.heading);
+      setTimeout(() => { wipe.style.opacity = '0'; }, Math.max(0, game.wipeHold - 130));
+    }
     // timeScale slows the world for headless checks, where a software-rendered frame takes ~300 ms
     const alpha = freeze || game.paused ? 1 : loop.advance(dt * game.timeScale);
     handleEvents();

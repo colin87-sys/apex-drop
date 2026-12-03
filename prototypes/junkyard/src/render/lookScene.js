@@ -1,14 +1,20 @@
 // The look scene: the snow, sky, sun, clouds, mountains, haze and trees; every prop in the park with its
-// graffiti (src/render/props/park.js); the junk material and ink; the one-time shadow render.
+// graffiti (src/render/props/park.js); the junk material and ink. Park v2: the snow is the streamed tile tree
+// (src/render/tiles.js) and the sun shadow the moving near map (src/render/shadows.js), both driven from
+// scene.userData.update with the rider as the focus (scene.userData.focus, set by the game).
+//
+// scene.userData.arrive(px, pz, heading) builds the snow within 100 m of a point at once and re-renders the near
+// shadow there: the game calls it behind a white wipe (spawn, respawn, the lift).
 import * as THREE from 'three';
 import { PALETTE, LIGHT, QUALITY } from '../config.js';
 import { SHARED } from './shaderLib.js';
-import { buildSnowGeometries, createSnowMaterial } from './snow.js';
+import { createSnowMaterial } from './snow.js';
+import { createTerrain } from './tiles.js';
 import { createJunkMaterial } from './junk.js';
 import { createOutlineMaterial } from './outline.js';
 import { buildSkyDome, buildGlare, buildClouds, buildMountains } from './sky.js';
 import { buildTrees, updateTreeLod } from './trees.js';
-import { renderParkShadow, CAST_LAYER } from './shadows.js';
+import { createNearShadow, CAST_LAYER } from './shadows.js';
 import { PropBuilder } from './props/builder.js';
 import { corrugatedWall } from './props/container.js';
 import { buildTows } from './props/tows.js';
@@ -37,7 +43,8 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   const basePixelRatio = Math.min(window.devicePixelRatio || 1, tier.maxPixelRatio);
   renderer.setPixelRatio(basePixelRatio);
   scene.background = new THREE.Color(PALETTE.skyHorizon);
-  scene.fog = new THREE.FogExp2(PALETTE.haze, LIGHT.FOG_DENSITY);
+  // ?fog=<density> overrides the fog for comparison stills (park v2 step 3: the plan's 0.0014 against 0.00088)
+  scene.fog = new THREE.FogExp2(PALETTE.haze, Number(params.get('fog')) || LIGHT.FOG_DENSITY);
   SHARED.uSparkle.value = tier.sparkle ? 1 : 0;
 
   // sky
@@ -46,15 +53,13 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   const clouds = buildClouds();
   scene.add(clouds);
 
-  // snow
+  // snow: level 2 everywhere now, level 1 and level 0 streamed (the snow receives but does not cast: see
+  // shadows.js)
   const snowMat = createSnowMaterial({ sparkle: tier.sparkle, cheapShadow: tier.cheapShadow });
-  for (const g of buildSnowGeometries()) {
-    const m = new THREE.Mesh(g, snowMat);
-    m.name = g.userData.skirt ? 'snow:skirt' : 'snow';
-    // the snow receives but does not cast: at a 22 degree sun the banks would throw long stair-stepped shadows
-    // over the park edges; faces turned from the sun already take the pale-blue tone
-    scene.add(m);
-  }
+  const terrain = createTerrain(scene, snowMat, { L0_RANGE: tier.l0Range });
+  scene.userData.terrain = terrain;
+  const c0 = cam.rider || { px: camera.position.x, pz: -camera.position.z, heading: 0 };
+  terrain.prebuild(c0.px, c0.pz, 100);
 
   // trees
   // the small bank trees and firs cast; a bare birch casts through its denser twin on the shadow layer only
@@ -118,10 +123,21 @@ export async function buildLookScene(scene, renderer, camera, cam) {
 
   scene.add(buildGlare());
 
-  // the one-time park shadow (?nocast=birches,firs,props drops casters, for debugging)
+  // the near shadow map (?nocast=birches,firs,props drops casters, for debugging)
   for (const name of (params.get('nocast') || '').split(',').filter(Boolean)) scene.getObjectByName(name)?.layers.disable(CAST_LAYER);
-  const sh = renderParkShadow(renderer, scene, { size: tier.shadowMap });
-  scene.userData.shadowInfo = { size: tier.shadowMap, texelMetres: sh.texelMetres, tier: tierName, reason: picked.reason, cheapShadow: tier.cheapShadow, basePixelRatio };
+  const near = createNearShadow(renderer, scene, { size: tier.shadowMap });
+  scene.userData.nearShadow = near;
+  scene.userData.shadowInfo = { size: tier.shadowMap, texelMetres: near.state.texelMetres, tier: tierName, reason: picked.reason, cheapShadow: tier.cheapShadow, basePixelRatio };
+  // the focus: the rider when there is one, else the camera (heading in park terms: world (sin h, -cos h))
+  const dir = new THREE.Vector3();
+  const focusNow = (c = camera) => scene.userData.focus?.() || (c.getWorldDirection(dir), { x: c.position.x, z: -c.position.z, heading: Math.atan2(dir.x, -dir.z) });
+  scene.userData.arrive = (px, pz, heading = 0) => {
+    terrain.prebuild(px, pz, 100);
+    scene.updateMatrixWorld(true);
+    near.update(px, pz, heading, { force: true });
+  };
+  scene.updateMatrixWorld(true);
+  near.update(c0.px, c0.pz, c0.heading || 0, { force: true });
 
   // Ink hulls fade to nothing by LIGHT.OUTLINE_FADE_END: a region's hull wholly further away than that draws
   // nothing visible, so it is skipped (a far terrace's ink is up to 10k triangles).
@@ -134,6 +150,9 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   });
   const res = new THREE.Vector2();
   scene.userData.update = (dt, time, cameraNow = camera) => {
+    const f = focusNow(cameraNow);
+    const uploaded = terrain.update(cameraNow, f, (dt || 0.016) * 1000);
+    near.update(f.x, f.z, f.heading || 0, { blocked: uploaded });
     updateTreeLod(trees, cameraNow);
     for (const k of inks) k.mesh.visible = k.box.distanceToPoint(cameraNow.position) < LIGHT.OUTLINE_FADE_END;
     renderer.getDrawingBufferSize(res);

@@ -27,6 +27,21 @@ const VIEW = {
 
 // Shot sets per build step. `q` is the query string; `wait` the window flag that means ready.
 export const SETS = {
+  // park v2, step 3: stills of the streamed mountain, and the summit-to-finish ride on bare snow (the autopilot on
+  // `main`): a frame every 2 s, each checked for holes (src/debug/holeCheck.js)
+  v2step03: [
+    { name: 'summit-ride', q: '?start=summit&t=0.05&freeze=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'summit-view', q: '?view=look&cam=summitView', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'garden-start', q: '?view=look&cam=start', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'garden-overview', q: '?view=look&cam=overview', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'summit-portrait', q: '?start=summit&t=0.05&freeze=1', view: 'portrait', wait: '__shotReady', settle: 1500 },
+    // the fog: the plan's 0.0014 (above) against 0.00088, which gives the plan's "8% at 1.8 km"
+    { name: 'summit-view-fog00088', q: '?view=look&cam=summitView&fog=0.00088', view: 'landscape', wait: '__shotReady', settle: 1500 },
+    { name: 'summit-ride-fog00088', q: '?start=summit&t=0.05&freeze=1&fog=0.00088', view: 'landscape', wait: '__shotReady', settle: 1500 },
+  ],
+  v2step03ride: [
+    { name: 'ride', q: '?start=summit&t=0.01&drive=1', view: 'landscape', wait: '__shotReady', ride: { every: 2, until: 2300, maxS: 200 }, dpr: 1 },
+  ],
   // park v2, step 2: the Garden's lines ride as today under the new physics
   v2step02: [
     { name: 'ride-right-pipe', q: '?line=right&t=4.0&freeze=1', view: 'landscape', wait: '__shotReady', settle: 600 },
@@ -182,7 +197,7 @@ async function main() {
   if (!set) throw new Error(`unknown set ${setName}`);
   fs.mkdirSync(out, { recursive: true });
 
-  const server = await createServer({ configFile: path.join(root, 'vite.config.js'), server: { port: 5190, host: '127.0.0.1' }, logLevel: 'error' });
+  const server = await createServer({ configFile: path.join(root, 'vite.config.js'), server: { port: 5190, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' });
   await server.listen();
   const base = `http://127.0.0.1:${server.config.server.port}/`;
   const browser = await chromium.launch({
@@ -208,6 +223,12 @@ async function main() {
       const flag = shot.wait || '__ready';
       await page.waitForFunction((f) => !!window[f], flag, { timeout: 180000, polling: 250 });
       await page.waitForTimeout(shot.settle ?? 400);
+      if (shot.ride) {
+        results.push({ name: shot.name, url, ...(await ride(page, shot, out)), logs });
+        if (logs.length) console.log('  ' + logs.join('\n  '));
+        await ctx.close();
+        continue;
+      }
       const file = path.join(out, `${shot.name}.png`);
       await page.screenshot({ path: file });
       const stats = await page.evaluate(() => ({ jj: window.__jj || null, vendor: window.__vendor || null, shot: window.__shotStats || null }));
@@ -223,6 +244,35 @@ async function main() {
   const prev = fs.existsSync(path.join(out, 'shots.json')) ? JSON.parse(fs.readFileSync(path.join(out, 'shots.json'), 'utf8')) : [];
   const merged = [...prev.filter((p) => !results.some((r) => r.name === p.name)), ...results];
   fs.writeFileSync(path.join(out, 'shots.json'), JSON.stringify(merged, null, 2));
+}
+
+// A ride driven frame by frame (?drive=1): every `every` seconds of game time a JPEG and a hole check.
+async function ride(page, shot, out) {
+  const { every, until, maxS } = shot.ride;
+  const dir = path.join(out, shot.name);
+  fs.mkdirSync(dir, { recursive: true });
+  const frames = [];
+  let worst = { calls: 0, triangles: 0, snowTris: 0 };
+  for (let k = 0; k * every <= maxS; k++) {
+    const s = await page.evaluate(async (n) => {
+      window.__tick(n, { render: false });
+      const jj = window.__tick(1, { render: true });
+      const holes = await window.__holes({ step: 4 });
+      window.__tick(1, { render: true }); // the frame the screenshot shows (the check drew over the canvas)
+      const j = window.__jj;
+      return { t: j.rider.time, x: j.rider.x, z: j.rider.z, speed: j.rider.speed, mode: j.rider.mode, calls: jj.calls, triangles: jj.triangles, snow: j.snow, shadows: j.shadow.renders, holes };
+    }, Math.round(every * 60) - 2);
+    const file = path.join(dir, `t${String(Math.round(s.t)).padStart(3, '0')}.jpg`);
+    await page.screenshot({ path: file, type: 'jpeg', quality: 80 });
+    frames.push({ file: path.basename(file), ...s });
+    for (const key of ['calls', 'triangles']) if (s[key] > worst[key]) worst[key] = s[key];
+    if (s.snow.tris > worst.snowTris) worst.snowTris = s.snow.tris;
+    console.log(`${shot.name} t ${s.t.toFixed(1)} pz ${s.z.toFixed(0)} ${(s.speed * 3.6).toFixed(0)} km/h  ${s.calls} dc ${(s.triangles / 1000).toFixed(0)}k tri  snow ${(s.snow.tris / 1000).toFixed(0)}k/${s.snow.calls}  q ${s.snow.queued}  holes ${s.holes.holes}/${s.holes.tested}${s.holes.holes ? ' ' + JSON.stringify(s.holes.sample[0]) : ''}`);
+    if (s.z >= until) break;
+  }
+  const holes = frames.reduce((a, f) => a + f.holes.holes, 0);
+  fs.writeFileSync(path.join(dir, 'ride.json'), JSON.stringify({ frames, worst, holes }, null, 1));
+  return { frames: frames.length, holes, worst };
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

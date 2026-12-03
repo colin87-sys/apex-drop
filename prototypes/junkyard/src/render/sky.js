@@ -1,14 +1,18 @@
 // Sky dome with the three-colour gradient and the sun disc; the glare overlay (a hot core about 3 degrees
 // wide, a tight halo, a faint wide bloom and a thin six-point star, drawn in one quad); nine painted cumulus billboards; two rings
-// of low-poly mountains at 400 m and 900 m, hazed 35% and 65% toward the horizon colour.
+// of low-poly mountains at 2,500 m and 4,000 m, hazed 35% and 65% toward the horizon colour.
+//
+// Park v2: the dome, the clouds and both rings follow the camera across the ground (x and z); their heights
+// stay put, so from the summit the near ring lies below the eye and from the finish both rise above it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PALETTE } from '../config.js';
 import { GARDEN } from '../park/layout.js';
 import { SHARED, GLSL_COMMON } from './shaderLib.js';
 
-// the Scrap Garden's centre (park v2 moves today's park down the mountain; step 3 makes the sky follow the camera)
-const PARK_CENTRE = new THREE.Vector3(0, -12 + GARDEN.DY, -100 - GARDEN.DZ);
+// the rings' and clouds' ground level: today's (the Scrap Garden's) heights, centred on the camera
+const PARK_CENTRE = new THREE.Vector3(0, -12 + GARDEN.DY, 0);
+const followXZ = (mesh) => { mesh.onBeforeRender = (r, s, cam) => { mesh.position.x = cam.position.x; mesh.position.z = cam.position.z; mesh.updateMatrixWorld(); }; };
 
 export function buildSkyDome() {
   const mat = new THREE.ShaderMaterial({
@@ -193,7 +197,8 @@ export function buildClouds() {
   mesh.name = 'clouds';
   mesh.renderOrder = -5;
   mesh.frustumCulled = false;
-  mesh.position.copy(PARK_CENTRE).setY(GARDEN.DY);
+  mesh.position.set(0, GARDEN.DY, 0);
+  followXZ(mesh);
   return mesh;
 }
 
@@ -213,8 +218,9 @@ export function buildMountains() {
   const sun = SHARED.uSunDir.value;
   const meshes = [];
   const rings = [
-    { R: 420, depth: 240, peak: 58, base: 18, haze: 0.3, cols: 84, seed: 1.3 },
-    { R: 950, depth: 420, peak: 250, base: 70, haze: 0.62, cols: 110, seed: 4.1 },
+    // today's rings (R 420 and 950) moved out and scaled up with their distance, so they stand as tall in view
+    { R: 2500, depth: 600, k: 2500 / 420, peak: 58, base: 18, haze: 0.3, cols: 84, seed: 1.3 },
+    { R: 4000, depth: 750, k: 4000 / 950, peak: 250, base: 70, haze: 0.62, cols: 110, seed: 4.1 },
   ];
   const horizon = new THREE.Color(PALETTE.skyHorizon);
   const snowLit = new THREE.Color('#F8FAFF'), snowShade = new THREE.Color('#B7C2EE'), snowDeep = new THREE.Color('#98A4DC');
@@ -229,7 +235,7 @@ export function buildMountains() {
         const h = ridgeHeight(t, ri, ring.seed);
         const jitter = Math.sin(t * 97 + row * 13 + ring.seed) * 0.08;
         const rr = ring.R + rowsR[row] * ring.depth * (0.85 + 0.15 * Math.sin(t * 3 + ring.seed));
-        const y = row === 0 ? -80 : ring.base * 0.2 + (rowsH[row] + jitter) * (ring.base + ring.peak * h);
+        const y = ring.k * (row === 0 ? -80 : ring.base * 0.2 + (rowsH[row] + jitter) * (ring.base + ring.peak * h));
         return new THREE.Vector3(Math.sin(t) * rr + PARK_CENTRE.x, y + GARDEN.DY, -Math.cos(t) * rr + PARK_CENTRE.z);
       };
       for (let row = 0; row < rowsR.length - 1; row++) {
@@ -247,9 +253,9 @@ export function buildMountains() {
       // use the side of the face that looks toward the park
       if (nx * (PARK_CENTRE.x - pos[f].x) + nz * (PARK_CENTRE.z - pos[f].z) < 0) { nx = -nx; ny = -ny; nz = -nz; }
       const ndl = nx * sun.x + ny * sun.y + nz * sun.z;
-      const cy = (pos[f].y + pos[f + 1].y + pos[f + 2].y) / 3 - GARDEN.DY;
+      const cy = ((pos[f].y + pos[f + 1].y + pos[f + 2].y) / 3 - GARDEN.DY) / ring.k;
       const steep = Math.abs(ny) < 0.5;
-      const band = Math.sin(cy * 0.09 + pos[f].x * 0.01) > 0.35;
+      const band = Math.sin(cy * 0.09 + (pos[f].x / ring.k) * 0.01) > 0.35;
       if (ndl > 0.25) tmp.copy(snowLit); else if (ndl > 0.0) tmp.copy(snowShade); else tmp.copy(snowDeep);
       if (steep && band) tmp.lerp(rock, 0.85);
       // haze thickens toward the foot of the range, so the base dissolves into the horizon
@@ -261,6 +267,8 @@ export function buildMountains() {
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide }));
     m.name = `mountains${ri}`;
     m.renderOrder = -8;
+    m.frustumCulled = false;
+    followXZ(m);
     meshes.push(m);
   }
   return meshes;

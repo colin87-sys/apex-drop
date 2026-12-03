@@ -9,6 +9,7 @@ import { createFixedStep } from './sim/loop.js';
 import { resolveShotCam } from './render/shotCams.js';
 import { createMapOverlay, MAP_W, MAP_H, drawParkMap } from './debug/mapView.js';
 import { createAdaptiveScale } from './render/quality.js';
+import { createPerfOverlay } from './debug/perfOverlay.js';
 
 const canvas = document.getElementById('game');
 const fpsEl = document.getElementById('fps');
@@ -90,20 +91,37 @@ let adaptive = null, basePR = renderer.getPixelRatio(), appliedScale = 1;
 const showCounter = params.has('stats') || navigator.webdriver || view !== 'look' || params.has('cam');
 if (!showCounter) fpsEl.style.display = 'none';
 let last = performance.now(), frames = 0, fpsT = 0, fps = 0, rendered = 0;
-function frame(now) {
-  const realMs = now - last;
+// the ?perf=1 overlay (a long press on the pause button toggles it too); the worst frame after the title is kept
+const perf = view === 'look' ? createPerfOverlay({ show: params.get('perf') === '1' }) : null;
+let streamMs = 0, worstAfterTitle = 0, workMax = 0;
+// ?drive=1 (tools): after the first frames the page stops its own loop and the tool runs frames with
+// window.__tick(n, { dt, render }): n frames of dt seconds each, the last one rendered when `render`. The snow
+// streams and the shadow follows exactly as in play; only the GPU work between samples is skipped.
+const driven = params.get('drive') === '1';
+let drivenNow = 0;
+function frame(now, { fixedDt = 0, render = true } = {}) {
+  const t0 = performance.now();
+  const realMs = fixedDt ? fixedDt * 1000 : now - last;
   const dt = Math.min(0.25, realMs / 1000);
   last = now;
   if (adaptive) {
-    const s = adaptive.frame(realMs, now / 1000);
+    // the render scale answers the fill rate: the time the last frame spent building snow tiles or re-rendering
+    // the near shadow is CPU work that a lower resolution would not save, so it is left out
+    const s = adaptive.frame(Math.max(1, realMs - streamMs), now / 1000);
     if (s !== appliedScale) { appliedScale = s; renderer.setPixelRatio(basePR * s); }
   }
   loop.advance(dt);
   if (game) game.frame(dt, window.innerHeight > window.innerWidth);
   scene.userData.update?.(dt, simTime, camera);
-  if (sheet) sheet.render(renderer); else renderer.render(scene, camera);
+  if (render) { if (sheet) sheet.render(renderer); else renderer.render(scene, camera); }
   rendered++;
   const info = renderer.info.render;
+  const ts = scene.userData.terrain?.stats, ns = scene.userData.nearShadow?.state;
+  streamMs = (ts?.frameBuildMs || 0) + (ns && ns.renders !== frame.shadows ? ns.lastMs : 0);
+  if (ns) frame.shadows = ns.renders;
+  const workMs = performance.now() - t0;
+  if (game && game.playing !== undefined && rendered > 3) { worstAfterTitle = Math.max(worstAfterTitle, realMs); workMax = Math.max(workMax, workMs); }
+  if (perf) perf.frame(realMs, now / 1000, { calls: info.calls, triangles: info.triangles, snowTris: ts?.snowTris || 0, queued: ts?.queued || 0, scale: appliedScale, shadows: ns?.renders || 0, tier: scene.userData.shadowInfo?.tier });
   frames++; fpsT += realMs / 1000;
   if (fpsT >= 0.5) {
     fps = frames / fpsT; frames = 0; fpsT = 0;
@@ -113,7 +131,10 @@ function frame(now) {
       game.hud.setPerf(`${fps.toFixed(0)} FPS  ·  ${Math.round(appliedScale * 100)}% RES  ·  ${(si.tier || '').toUpperCase()}  ·  ${info.calls} DC  ${(info.triangles / 1000).toFixed(0)}K TRI`);
     }
   }
-  window.__jj = { fps, simTime, steps: loop.steps, calls: info.calls, triangles: info.triangles, renderScale: appliedScale, pixelRatio: renderer.getPixelRatio(), tier: scene.userData.shadowInfo?.tier, tierReason: scene.userData.shadowInfo?.reason, adaptive: !!adaptive };
+  window.__jj = { fps, simTime, steps: loop.steps, calls: info.calls, triangles: info.triangles, renderScale: appliedScale, pixelRatio: renderer.getPixelRatio(), tier: scene.userData.shadowInfo?.tier, tierReason: scene.userData.shadowInfo?.reason, adaptive: !!adaptive,
+    frameMs: realMs, workMs, workMax, worstAfterTitle, perf: perf?.stats(), perfVisible: !!perf?.visible,
+    snow: ts ? { tris: ts.snowTris, calls: ts.snowCalls, byLevel: { tris: ts.tris, calls: ts.calls }, queued: ts.queued, built: ts.built, cached: ts.cached, sliceMax: ts.sliceMax, sliceLast: ts.frameSliceMax, buildMsMax: ts.buildMsMax, frameBuildMs: ts.frameBuildMs, l1: `${ts.l1Built}/${ts.l1Total}` } : null,
+    shadow: ns ? { renders: ns.renders, lastMs: ns.lastMs, cx: ns.cx, cz: ns.cz } : null };
   if (game) {
     const r = game.rider;
     window.__jj.rider = { mode: r.mode, x: r.x, y: r.y, z: r.z, speed: r.speedNow, time: r.time, stats: r.stats };
@@ -122,8 +143,13 @@ function frame(now) {
     window.__shotStats = { calls: info.calls, triangles: info.triangles, pixelRatio: renderer.getPixelRatio() };
     window.__shotReady = true;
   }
-  requestAnimationFrame(frame);
+  if (!(driven && rendered >= 3) && !fixedDt) requestAnimationFrame(frame);
 }
+if (driven) window.__holes = async (opts) => (await import('./debug/holeCheck.js')).holeCheck(renderer, scene, camera, opts);
+window.__tick = (n = 1, { dt = 1 / 60, render = true } = {}) => {
+  for (let i = 0; i < n; i++) { drivenNow += dt * 1000; frame(drivenNow, { fixedDt: dt, render: render && i === n - 1 }); }
+  return window.__jj;
+};
 
 resize();
 buildView().then((r) => {
