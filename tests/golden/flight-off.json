@@ -1,5 +1,5 @@
 {
-  "note": "Recorded on the untouched base (PLAN F0.0); re-recorded for plans/course-pacing (the course changes on purpose: 1120 m biomes, time-based features, ramps at ride speed and longer landings), in a fresh process without the flight flag. Otherwise do not regenerate on a branch with flight code.",
+  "note": "Recorded on the untouched base (PLAN F0.0); re-recorded for plans/course-pacing (the course changes on purpose: 1120 m biomes, time-based features, ramps at ride speed and longer landings), in a fresh process without the flight flag. Otherwise do not regenerate on a branch with flight code.; sim hashes re-recorded when air v2 became the only air system (identical to the previous build run with air: 2)",
   "course": {
     "1337-boss0": "f1a4f873",
     "1337-boss1": "fd5b3768",
@@ -11,9 +11,9 @@
     "90210-boss1": "4af40b2a"
   },
   "sim": {
-    "1337-bots1-boss0": "18954a22:799144aa:1382c96b:86da8e44:677659ce:14830cb5:2bb5d264:21309604:dcb781ae:f6c42240:a1cc5a49:cdba8789:69ede460",
-    "1337-bots1-boss1": "0b75139c:7d67b309:4a035152:4a4beaa3:0496af3c:cf43183e:8d08f6e3:b04c6b61:d9163df5:93cd3ccd:14e868ee:2e115c74:befab8c5",
-    "1337-bots2-boss0": "450dc068:9826d2f0:a9501aee:8e721902:3cb61756:eda2c5d4:8df9ef7b:6ca2256f:a092bbbf:9252501d:8c041c77:35781251:699e87fd",
-    "1337-bots2-boss1": "450dc068:97f80dcb:2881e403:e88feb06:71b1cd8d:6787523b:af903e0a:352736e1:d1494426:6f1c35d7:10bec758:3b7d115e:b5fc1226"
+    "1337-bots1-boss0": "18954a22:799144aa:1382c96b:86da8e44:677659ce:f24a45cc:6aed4d3b:25d93177:c75bff71:3e77e1e8:10ef5edf:9fba45f6:4c8ba079",
+    "1337-bots1-boss1": "0b75139c:7d67b309:ba44f30b:1b95a32a:0de4f818:9115eeef:13bfc68c:04c6816e:4f9d40e4:2922f778:b56a4f6e:fd811032:8cb8f82f",
+    "1337-bots2-boss0": "450dc068:06bcbfc7:ebdef541:6339ce62:f63a6f7f:d51e8b76:92cdce73:4246e235:c904104b:de6cd0bf:8deac33e:1b4279ad:a58faf52",
+    "1337-bots2-boss1": "450dc068:3d25f9a1:9e8ec3f7:4470089f:260c372e:ec5982ff:6d04098b:efb589c8:4c95d286:ef5e7858:3126d114:ab27a300:3654b4fc"
   }
 }

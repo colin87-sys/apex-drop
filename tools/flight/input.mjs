@@ -9,7 +9,7 @@ import { launch, startServer } from '../visual/lib/harness.mjs';
 
 const CONFIGS = [
   { name: 'default', extra: '' },
-  { name: 'air2-handling2', extra: '&air=2&handling=2' },
+  { name: 'handling2', extra: '&handling=2' },
 ];
 const VIEWPORTS = [{ width: 844, height: 390 }, { width: 390, height: 844 }];
 

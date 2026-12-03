@@ -346,10 +346,6 @@ export const PHYSICS = {
   wingPitchSpeed: 8.5,
   wingLiftFromSpeed: 0.11,
   wingDiveSpeedBonus: 18,
-  // Forgiving casual landing window with clear mastery tiers
-  cleanLandingDeg: 44,
-  sketchyLandingDeg: 84, // >84° upside down flip = wipeout (yaw never crashes!)
-  autoLevelRate: 460, // crisp auto-leveling assist when player nears touchdown
   // Manual / Butter / Wheelie combo-bridging tuning
   manualPitchThreshold: -0.35,
   manualCarveMul: 0.72,
@@ -468,23 +464,16 @@ export const TUNING_V2 = {
   tuckKMul: 0.5,
   tuckGripMul: 0.55,
   carveFlowComboAdd: 0.8,
-  // Board butter pivot & pre-wind
+  // Board butter pivot
   butterPivotRate: 300, // deg/s at full stick
   butterPivotCarveMul: 0.4,
   butterHalfPts: 200,
-  windUpEdge: 0.6,
-  windUpWindow: 0.3,
-  windUpSpinMul: 1.25,
-  // MTB timed pump & whip
+  // MTB timed pump
   pumpPerfectSpeed: 9,
   pumpPlainSpeed: 3,
   pumpEarly: 0.12,
   pumpLate: 0.1,
   pumpStompMaxH: 3.0,
-  whipMin: 45,
-  whipMax: 135,
-  whipLandMax: 25,
-  whipPts: 400,
   // Lateral push impulse decay (1/s)
   impulseDecay: 5,
 };

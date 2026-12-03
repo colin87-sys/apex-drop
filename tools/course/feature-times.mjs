@@ -294,7 +294,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(`acts: ${all.acts.filter((a) => a.act === 'fallback').length} fallbacks`);
   }
   if (args.includes('--ride')) {
-    for (const [name, flags] of [['live', {}], ['air2', { air: 2 }], ['test', { handling: 2, air: 2, balance: 2, boss: true }]]) {
+    for (const [name, flags] of [['live', {}], ['test', { handling: 2, balance: 2, boss: true }]]) {
       const R = { ramps: {}, airs: {}, rails: [], grades: {}, share: {} };
       for (const seed of seeds.slice(0, 4)) {
         const r = await rideTimes(seed, 1, flags);

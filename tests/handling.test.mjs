@@ -134,21 +134,6 @@ test('v2 MTB: a down-flick just before touchdown is a PERFECT PUMP (+9), otherwi
   assert.ok(perfect.pump?.perfect === true && plain.pump?.perfect === false);
 });
 
-test('v2 MTB: whip (swing sideways, straighten before landing) scores MOTO WHIP', () => {
-  const g = bikeDrop();
-  g._launchAir(12);
-  let phase = 0;
-  const ev = run(g, 3, (t, gg) => {
-    if (gg.mode !== 'air') return {};
-    const spin = gg.spinDeg;
-    if (phase === 0 && Math.abs(spin) < 70) return { steer: 1 };
-    phase = 1;
-    if (Math.abs(spin) > 4) return { steer: spin < 0 ? -1 : 1 };
-    return {};
-  });
-  assert.ok(ev.some((e) => e.type === 'bikeWhip'), `whip scored (events: ${[...new Set(ev.map((e) => e.type))]})`);
-});
-
 test('v2 wingsuit: hands-off glide crosses a chasm without the thermal rescue', () => {
   const { g, c } = wingOverChasm();
   const ev = run(g, 4, {});

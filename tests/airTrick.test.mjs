@@ -1,4 +1,4 @@
-// Air tricks v2 (?air=2): plans/air-tricks/PLAN.md section 13.
+// Air tricks (the one air system): plans/air-tricks/PLAN.md section 13.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApexGame } from '../src/sim/game.js';
@@ -7,14 +7,15 @@ import {
   AIR_V2,
   createAirTrick,
   gradeLanding,
+  landingSpeedKeep,
   predictAirRemaining,
   startAirTrick,
   stepAirTrick,
   unitsDone,
 } from '../src/sim/airTrick.js';
 
-function quietGame(vehicle = 'board', air = 2) {
-  const g = new ApexGame({ seed: 4242, vehicle, massDrop: false, packSize: 5, air });
+function quietGame(vehicle = 'board') {
+  const g = new ApexGame({ seed: 4242, vehicle, massDrop: false, packSize: 5 });
   // The airtime numbers below are for a uniform slope; the course's own grade changes (knuckles, step-downs)
   // would stretch or cut the air under world-space air, so these airs fly over an even grade
   const grade = g.terrain.baseYSlope(0);
@@ -152,8 +153,11 @@ test('A9 grades: boundaries', () => {
   assert.equal(gradeLanding(st, { grabbing: false }).grade, 'clean');
   Object.assign(st, { angle: 480 });
   assert.equal(gradeLanding(st, { grabbing: false }).grade, 'sketchy');
+  // however far off, a landing is never worse than sketchy: there is no bail
   Object.assign(st, { axis: 'flip', unit: 360, angle: 260 });
-  assert.equal(gradeLanding(st, { grabbing: false }).grade, 'bail');
+  assert.equal(gradeLanding(st, { grabbing: false }).grade, 'sketchy');
+  Object.assign(st, { angle: 180 });
+  assert.equal(gradeLanding(st, { grabbing: false }).grade, 'sketchy');
 });
 
 test('A10 apex float: about +0.5 s of air for about +1 m of height on kickers; ollies unchanged', () => {
@@ -197,7 +201,7 @@ test('A13 a flick just before the lip (prewind) commits at once, even with the t
   assert.ok(r.events.some((e) => e.type === 'trickLanded' && /SPIN|\d{3}/.test(e.title)));
 });
 
-test('A14 small airs are forgiving: a stray up or down push on a roller does nothing and lands clean', () => {
+test('A14 small airs are forgiving: a stray up or down push on a roller never rotates and lands clean', () => {
   for (const vehicle of ['board', 'ski', 'bike']) {
     for (const pitch of [1, -1, 0.5]) {
       const g = quietGame(vehicle);
@@ -298,7 +302,7 @@ test('A17 releasing on the tick just past a unit boundary finishes forwards, nev
 });
 
 test('A18 a handling v2 landing rides on from the landing line', () => {
-  const g = new ApexGame({ seed: 4242, vehicle: 'board', massDrop: false, packSize: 5, air: 2, handling: 2 });
+  const g = new ApexGame({ seed: 4242, vehicle: 'board', massDrop: false, packSize: 5, handling: 2 });
   g.course.features.length = 0;
   g.course.update = () => {};
   g.heading = 0.5; // carving hard before takeoff
@@ -448,4 +452,158 @@ test('A24 a spinning bike never holds a frame grab (whip/tailwhip/tabletop hide 
     return t >= 0.3 && t < 0.6 ? { grab: true, steer: 0.3 } : {};
   });
   assert.equal(id, 'tailwhip');
+});
+
+// ---- The two promises (trick director): every landing rides away, every push gets a trick that fits ----
+
+test('A25 no landing ever wipes out: 600 airs of random thumbs, every vehicle and air size', () => {
+  let seed = 99;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const grades = {};
+  for (let i = 0; i < 600; i++) {
+    const vehicle = ['board', 'ski', 'bike'][i % 3];
+    const g = quietGame(vehicle);
+    g.shields = 0; // a wipeout here would end the run
+    const [vy, source] = [[VEHICLES[vehicle].ollieVy, 'OLLIE'], [16, 'BONUS ROLLER'], [21.8, 'MEGA KICKER'], [27, 'MEGA KICKER']][i % 4];
+    let inp = {};
+    let next = 0;
+    const r = flyAir(g, vy, source, (t) => {
+      if (t >= next) {
+        next = t + 0.05 + rnd() * 0.35;
+        inp = { steer: rnd() < 0.3 ? 0 : rnd() * 2 - 1, pitch: rnd() < 0.4 ? 0 : rnd() * 2 - 1, grab: rnd() < 0.2, stompPressed: rnd() < 0.05, stickHeld: rnd() < 0.5 };
+      }
+      return inp;
+    });
+    assert.equal(g.mode, 'ground', `air ${i} (${vehicle} ${source}) ended in ${g.mode}`);
+    assert.ok(!r.events.some((e) => e.type === 'wipeout' || e.type === 'gameOver'), `air ${i} (${vehicle} ${source}) wiped out`);
+    assert.ok(['perfect', 'clean', 'sketchy'].includes(r.grade), `air ${i} grade ${r.grade}`);
+    grades[r.grade] = (grades[r.grade] || 0) + 1;
+  }
+  assert.ok(grades.clean > 0 && grades.perfect > 0, JSON.stringify(grades));
+});
+
+test('A26 a sloppy landing costs speed on a smooth curve: nothing when square, most when sideways, less on a long air', () => {
+  assert.equal(landingSpeedKeep(0, 1), 1);
+  let prev = 1;
+  for (let err = 5; err <= 90; err += 5) {
+    const k = landingSpeedKeep(err, 1);
+    assert.ok(k < prev && k > 0.65, `err ${err}: keep ${k}`);
+    prev = k;
+  }
+  assert.ok(Math.abs(landingSpeedKeep(90, 1) - (1 - AIR_V2.sloppyK)) < 1e-9);
+  assert.equal(landingSpeedKeep(180, 1), landingSpeedKeep(90, 1), 'past sideways it costs no more');
+  assert.ok(landingSpeedKeep(90, 4) > landingSpeedKeep(90, 1), 'a boss-length air forgives more');
+  assert.ok(Math.abs(landingSpeedKeep(90, 4) - (1 - AIR_V2.sloppyK * 0.5)) < 1e-9);
+
+  // in the sim: a flip cut off half way round rides away slower, with no shield lost
+  for (const vehicle of ['board', 'ski', 'bike']) {
+    const g = quietGame(vehicle);
+    g.mode = 'air';
+    g.h = 0.2;
+    g.vy = -8;
+    g.airT = 0.9;
+    g.speed = 40;
+    g.shields = 2;
+    Object.assign(g.airTrick, { vehicle, phase: 'rotating', axis: 'flip', dir: 1, unit: 360, angle: 180, rate: 0, unitsTarget: 1 });
+    const ev = [];
+    for (let i = 0; i < 4; i++) {
+      g.step(TICK, {});
+      ev.push(...g.consumeEvents());
+    }
+    assert.equal(g.mode, 'ground', `${vehicle}: upside down at touchdown must still ride away`);
+    assert.equal(g.shields, 2);
+    assert.ok(ev.some((e) => e.type === 'landGrade' && e.grade === 'sketchy'));
+    assert.ok(g.speed < 40 * 0.75 && g.speed > 40 * 0.6, `${vehicle}: speed ${g.speed.toFixed(1)} after the worst landing`);
+  }
+});
+
+test('A27 no dead pushes: with 0.3 s of air left, a push in the window is always a trick or a grab', () => {
+  for (const vehicle of ['board', 'ski', 'bike']) {
+    for (const [vy, source] of [[VEHICLES[vehicle].ollieVy, 'OLLIE'], [13, 'BONUS ROLLER'], [16, 'BONUS ROLLER'], [21.8, 'MEGA KICKER']]) {
+      for (const dir of ['left', 'right', 'up', 'down']) {
+        for (const from of [0.05, 0.15, 0.25, 0.35]) {
+          const g = quietGame(vehicle);
+          let leftAtPush = -1;
+          let windowOpen = false;
+          const r = flyAir(g, vy, source, (t, gg) => {
+            if (t >= from && leftAtPush < 0) {
+              leftAtPush = gg.airTrick.remaining;
+              windowOpen = gg.airTrick.phase === 'window' && t <= gg.airTrick.windowEnd;
+            }
+            return swipe(dir, from, from + 0.3)(t);
+          });
+          const tag = `${vehicle} ${source} vy ${vy} ${dir} at ${from} (${leftAtPush.toFixed(2)} s left)`;
+          const trick = r.events.some((e) => e.type === 'trickCommit');
+          const grab = r.events.some((e) => e.type === 'trickStyle');
+          // the bike's pull-down close to the ground is its pump, not a trick
+          const pump = vehicle === 'bike' && dir === 'down';
+          if (windowOpen && leftAtPush >= AIR_V2.styleMinAir + 0.05 && !pump) {
+            assert.ok(trick || grab, `${tag}: the push did nothing`);
+            if (grab) assert.ok(r.events.some((e) => e.type === 'grabStart'), `${tag}: no grab shown`);
+          }
+          assert.ok(['perfect', 'clean'].includes(r.grade), `${tag}: landed ${r.grade}`);
+        }
+      }
+    }
+  }
+});
+
+test('A28 the fallback grab: a flip pushed off an ollie is a grab, held while the push is held, let go before landing', () => {
+  const g = quietGame('board');
+  let heldAtEnd = null;
+  const r = flyAir(g, VEHICLES.board.ollieVy, 'OLLIE', (t, gg) => {
+    heldAtEnd = gg.grabbing;
+    return swipe('up', 0.08, 99)(t);
+  });
+  assert.equal(Math.max(...r.trace.map((x) => x.angle)), 0, 'no rotation');
+  assert.ok(r.events.some((e) => e.type === 'trickStyle' && e.axis === 'flip'));
+  assert.ok(r.trace.some((x) => x.phase === 'style'));
+  assert.equal(heldAtEnd, false, 'the grab is let go before touchdown');
+  assert.equal(r.grade, 'clean');
+  assert.ok(r.events.some((e) => e.type === 'trickLanded'), 'the grab pays');
+});
+
+test('A29 a little too little air: the first 180 turns faster instead of being refused, and still lands clean', () => {
+  // find an air where one 180 does not fit at the usual pace but does at the faster one
+  let found = 0;
+  for (let vy = 6; vy <= 14; vy += 0.25) {
+    for (const from of [0.05, 0.1, 0.15, 0.2, 0.25]) {
+      const g = quietGame('ski');
+      const r = flyAir(g, vy, 'BONUS ROLLER', swipe('right', from, from + 0.05));
+      if (!g.airLog[0].rescued) continue;
+      found++;
+      assert.equal(r.trace[r.trace.length - 1].angle, 180, `vy ${vy} from ${from}: angle ${r.trace[r.trace.length - 1].angle}`);
+      assert.ok(['perfect', 'clean'].includes(r.grade), `vy ${vy} from ${from}: ${r.grade}`);
+      const maxStep = Math.max(...r.trace.map((x, i) => (i ? x.angle - r.trace[i - 1].angle : 0)));
+      assert.ok(maxStep <= VEHICLES.ski.spinRate * AIR_V2.rescueMax * TICK + 1e-6, `turned faster than the rescue rate: ${maxStep / TICK} deg/s`);
+    }
+  }
+  assert.ok(found >= 3, `only ${found} airs needed the faster fit`);
+});
+
+test('A30 boss jumps use their real airtime: the prediction at the lip matches the flight', () => {
+  const g = new ApexGame({ seed: 1337, vehicle: 'board', massDrop: false, packSize: 5, boss: true });
+  let checked = 0;
+  let predicted = 0;
+  let launchT = 0;
+  for (let i = 0; i < 60 * 240 && checked < 2; i++) {
+    g.shields = 3;
+    const was = g.mode;
+    g.step(TICK, {});
+    for (const e of g.consumeEvents()) {
+      if (e.type === 'bossLaunch') {
+        predicted = g.airTrick.predictedAir;
+        launchT = g.time;
+      }
+      if (e.type === 'bossLanding' && predicted > 0) {
+        const flown = g.time - launchT;
+        assert.ok(Math.abs(flown - predicted) < 0.25, `boss ${e.name}: predicted ${predicted.toFixed(2)} s, flew ${flown.toFixed(2)} s`);
+        assert.ok(predicted > 2.5, `boss ${e.name}: predicted only ${predicted.toFixed(2)} s`);
+        predicted = 0;
+        checked++;
+      }
+    }
+    if (was !== g.mode && g.mode === 'wipeout') predicted = 0;
+  }
+  assert.ok(checked >= 1, 'no boss jump flown');
 });

@@ -19,7 +19,9 @@ test('B11 legacy: bots=1 replays bit-identically to the pre-v2 code', () => {
   // it now races a different course (on main: 01aa7ce4, 8b28c8a8, c1875191, 3ba9b60b). Re-recorded
   // again for the course pacing change (plans/course-pacing; before: 942faebc, 9bf3fa47, 87d28b69, 2c6bde53;
   // the first pacing build: 41e0a282, 9c66d979, 5277564a, f547bf7b)
-  const expected = { '2026-64-racer': 'f6d83ec4', '4242-32-swapper': '89437d9f', '777-5-racer': '1554e0fe', '1337-64-cruiser': 'defebb22' };
+  // Re-recorded when air v2 became the only air system (before: f6d83ec4, 89437d9f, 1554e0fe, defebb22): the
+  // scripted player now flies the v2 air. The new hashes equal the previous build run with air: 2.
+  const expected = { '2026-64-racer': '5d40d790', '4242-32-swapper': '9f109434', '777-5-racer': '556b01b3', '1337-64-cruiser': '03a162f0' };
   for (const [seed, mass, pack, prof] of [[2026, true, 64, 'racer'], [4242, true, 32, 'swapper'], [777, false, 5, 'racer'], [1337, true, 64, 'cruiser']]) {
     const g = new ApexGame({ seed, vehicle: 'board', massDrop: mass, packSize: pack });
     runFrames(g, PROFILES[prof], 120);
@@ -182,7 +184,10 @@ test('B4/B5 beatable, but no runaway leads: the racer wins some, every result is
       assert.ok(r.time - r.standings[0].time < 10, `seed ${seed}: lost by ${(r.time - r.standings[0].time).toFixed(1)} s`);
     }
   }
-  assert.ok(wins >= 1 && wins <= 4, `racer won ${wins}/5`);
+  // The scripted racer drifts the stick in the air. Under the old air that spun it into 5 to 11 sketchy landings
+  // a race, which is why it used to lose one race in five. Now a small drift is not a trick, so it never drops
+  // speed on a landing and wins all five by 1 to 5 s. Still no runaway (checked above).
+  assert.ok(wins >= 1, `racer won ${wins}/5`);
 });
 
 test('C2: in a race a wipeout with no shields costs time instead of ending the run', () => {

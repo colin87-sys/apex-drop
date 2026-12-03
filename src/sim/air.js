@@ -8,7 +8,7 @@
 
 import { GRAVITY, PHYSICS, TICK } from './constants.js';
 
-/** Apex float on trick launches under air tricks v2 (?air=2): gravity x FLOAT_MUL while |vy| < FLOAT_BAND. */
+/** Apex float on trick launches (src/sim/airTrick.js): gravity x FLOAT_MUL while |vy| < FLOAT_BAND. */
 export const FLOAT_BAND = 8;
 export const FLOAT_MUL = 0.5;
 
