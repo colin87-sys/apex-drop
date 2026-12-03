@@ -32,7 +32,7 @@ export class PreviewCourse {
       const plan = this.terrain.planner.plan(lap);
       for (const k of KEYS) {
         const end = STREAMED[k];
-        for (const x of plan[k]) {
+        for (const x of plan[k] || []) {
           // jump records carry rampS rather than s (the game's window skips them: see the PR notes)
           const start = x.s ?? x.s0 ?? x.rampS;
           if (start <= hi && end(x) > lo) this[k].push(x);

@@ -29,6 +29,9 @@ import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
+import { arcHeightAt, solveArcLaunch } from './course2/arc.js';
+import { C2 } from './course2/tuning.js';
+import { CLEARED, GLANCE, RIM, SMASH, THREADED, hoopAssist, hoopCross, overCross } from './course2/stunts.js';
 import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset } from './flight.js';
 import { BIOME_DESIGN, LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
@@ -89,7 +92,11 @@ export class ApexGame {
     // The flight biome (plans/flight-paths, behind ?flight=1) replaces the Rift; flight implies boss
     this.flight = !!opts.flight;
     this.bossJumps = !!opts.boss || this.flight;
-    this.terrain = new MountainTerrain(this.seed, { boss: this.bossJumps, flight: this.flight });
+    // 1 = classic course, 2 = terrain-first prototype course (plans/terrain-course, behind ?course=2).
+    // Course 2 has no boss jumps or flight biome yet: flight forces course 1, course 2 turns boss off.
+    this.courseV = opts.course === 2 && !this.flight ? 2 : 1;
+    if (this.courseV === 2) this.bossJumps = false;
+    this.terrain = new MountainTerrain(this.seed, { boss: this.bossJumps, flight: this.flight, course: this.courseV });
     this.course = new CourseGenerator(this.terrain, this.seed);
     this.fresh = new FreshTracker(4);
 
@@ -124,7 +131,10 @@ export class ApexGame {
     if (opts && opts.flight !== undefined) this.flight = !!opts.flight;
     if (opts && opts.boss !== undefined) this.bossJumps = !!opts.boss;
     if (this.flight) this.bossJumps = true;
-    this.terrain = new MountainTerrain(this.seed, { boss: this.bossJumps, flight: this.flight });
+    if (opts && opts.course !== undefined) this.courseV = opts.course === 2 ? 2 : 1;
+    if (this.flight) this.courseV = 1;
+    if (this.courseV === 2) this.bossJumps = false;
+    this.terrain = new MountainTerrain(this.seed, { boss: this.bossJumps, flight: this.flight, course: this.courseV });
     this.course = new CourseGenerator(this.terrain, this.seed);
     this.fresh.reset();
 
@@ -156,6 +166,9 @@ export class ApexGame {
     // Boss jumps: the float of the current air ({ boss, tier, g, x0 }), the windup gauge, the
     // LEGEND speed bonus and the last result (for the HUD and tests)
     this.bossAir = null;
+    this.arcAir = null; // course 2: the designed arc of the current air ({ g, vAir, lipSpeed, arc })
+    this.lastArcLanding = null;
+    this.stuntLog = [];
     this.bossGauge = null;
     this.bossBoostT = 0;
     this.bossBoostCruise = 0;
@@ -709,10 +722,17 @@ export class ApexGame {
     // v2: slope nudges cruise & accel (±10%); ski TUCK raises cruise & accel
     let v2CruiseMul = 1.0;
     let v2AccelMul = 1.0;
+    if (this.courseV === 2) {
+      // course 2: the terrain pace (benches slow, faces fast) and the biome speed ramp replace the
+      // handling-2 grade term, for every handling and for the bots alike
+      const pm = this.terrain.paceMul(this.s);
+      v2CruiseMul *= pm;
+      v2AccelMul *= pm;
+    }
     if (v2) {
       const grade = this.terrain.grade ? this.terrain.grade(this.s) : this.terrain.baseYSlope(this.s);
       const gradeMean = this.terrain.grade && Number.isFinite(this.terrain.gradeMean) ? this.terrain.gradeMean : TUNING_V2.gradeMean;
-      const gradeMul = 1 + clamp(-(grade - gradeMean) * TUNING_V2.gradeK, -TUNING_V2.gradeMax, TUNING_V2.gradeMax);
+      const gradeMul = this.courseV === 2 ? 1 : 1 + clamp(-(grade - gradeMean) * TUNING_V2.gradeK, -TUNING_V2.gradeMax, TUNING_V2.gradeMax);
       v2CruiseMul *= gradeMul;
       v2AccelMul *= gradeMul;
       if (this.tucking && this.mode === 'ground') {
@@ -760,14 +780,17 @@ export class ApexGame {
       // Rift flight runs its own energy model (_stepAir): dive to gain speed, climb to spend it,
       // drag settling toward this pace
       this.riftCruise = pace.top;
-    } else if (this.bossAir && this.mode === 'air') {
-      // Boss float: forward speed is held through the flight, so the solved arc lands on its zone
+    } else if ((this.bossAir || this.arcAir) && this.mode === 'air') {
+      // Boss float and course-2 arcs: forward speed is held through the flight, so the designed
+      // arc lands on its mark
     } else {
       this.speed = stepSpeed(this.speed, pace, dt, this.mode === 'air', top);
     }
 
     // Advance forward along mountain (v2 ground: turning across the slope costs forward pace)
     const prevS = this.s;
+    this._prevU = this.u;
+    this._prevH = this.h;
     const ds = v2 && this.mode === 'ground' ? this.speed * Math.cos(this.heading) * dt : this.speed * dt;
     this.s += ds;
 
@@ -1113,11 +1136,12 @@ export class ApexGame {
           // lip, so even at top speed (under 1.2 m a tick) the launch is never skipped.
           // A boss tower kicker always launches from its lip (an early pop would fly you out
           // through the rest of the ramp): a pop on its upper half is held for the lip instead
-          if (feat.boss && t >= 0.45 && this.popBufferT > 0) this.bossPopHeld = true;
-          const earlyPerfectPop = !feat.boss && t >= 0.45 && this.popBufferT > 0;
+          if ((feat.boss || feat.arc) && t >= 0.45 && this.popBufferT > 0) this.bossPopHeld = true;
+          // course 2 arcs (like the boss) always leave from the lip: an early pop would fly a different arc
+          const earlyPerfectPop = !feat.boss && !feat.arc && t >= 0.45 && this.popBufferT > 0;
           if ((t >= 1 || earlyPerfectPop) && !feat.triggered) {
             feat.triggered = true;
-            const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35 || (feat.boss && this.bossPopHeld);
+            const isPerfect = this.popBufferT > 0 || this.crouchCharge > 0.35 || ((feat.boss || feat.arc) && this.bossPopHeld);
             this.bossPopHeld = false;
             // leave from where the rider is on the ramp (the lip, or the ramp face for an early pop): no jump up
             this.h = t * t * feat.lipHeight;
@@ -1125,10 +1149,13 @@ export class ApexGame {
               this._launchBoss(feat.boss, isPerfect);
               return;
             }
-            const vy = feat.jump
-              ? this._solveKickerVy(feat.jump, veh, isPerfect)
-              : feat.launchVy * veh.kickerMul * (isPerfect ? 1.2 : 1.0);
-            this._launchAir(vy, isPerfect, feat.type === 'rings' ? 'THERMAL LAUNCH' : 'MEGA KICKER', false, feat.jump || null);
+            if (feat.arc) this._launchArc(feat, isPerfect);
+            else {
+              const vy = feat.jump
+                ? this._solveKickerVy(feat.jump, veh, isPerfect)
+                : feat.launchVy * veh.kickerMul * (isPerfect ? 1.2 : 1.0);
+              this._launchAir(vy, isPerfect, feat.type === 'rings' ? 'THERMAL LAUNCH' : 'MEGA KICKER', false, feat.jump || null);
+            }
             this.launchRampSlope = (2 * t * feat.lipHeight) / feat.length;
             if (isPerfect) {
               this._addComboPoints(SCORING.perfectPop, 'PERFECT POP!', 1, 'pop');
@@ -1408,6 +1435,7 @@ export class ApexGame {
     this.mode = 'air';
     this.riftFreefall = false;
     this.bossAir = null;
+    this.arcAir = null;
     this.stomping = false;
     if (this.vehicle === 'wing') this.chuteFrom = from;
     this.emit('flightStart', { vehicle: this.vehicle, perfect: !!perfectPop });
@@ -1745,6 +1773,10 @@ export class ApexGame {
   _predictAirTerrain(h, vy, airT, floated) {
     // flight: the air ends when the suit opens itself
     if (this.fl && this.fl.phase === 'float') return Math.max(0.2, (this.fl.autoS - this.s) / Math.max(10, this.speed));
+    // course 2 arc: the air is designed, its length known at the lip
+    const arcG = this.arcAir ? this.arcAir.g : this._pendingArc ? this._pendingArc.g : 0;
+    const arcAt = this.arcAir || this._pendingArc;
+    if (arcG && arcAt) return Math.max(0.1, (arcAt.arc.lipS + arcAt.arc.X - this.s) / arcAt.vAir);
     const ds = this.speed * TICK;
     let s = this.s;
     let y = h;
@@ -1763,6 +1795,27 @@ export class ApexGame {
     return 600 * TICK;
   }
 
+  /**
+   * course 2 (plans/terrain-course 6.6): launch onto a kicker's designed arc. Air speed is clamped
+   * to the arc's band and gravity scaled to it, so every vehicle at every speed traces the same
+   * curve, lands on the mark and threads the same hoop; your own speed comes back on landing.
+   */
+  _launchArc(feat, isPerfect) {
+    const arc = feat.arc;
+    const lipSpeed = this.speed;
+    const sol = solveArcLaunch(arc, this.speed);
+    this.h = feat.lipHeight;
+    this._pendingArc = { g: sol.g, vAir: sol.vAir, arc };
+    this.speed = sol.vAir;
+    this._launchAir(sol.vy, isPerfect, 'ARC KICKER', false, feat.jump || null);
+    this._pendingArc = null;
+    // the take-off frame is the lip's own grade (the arc was designed on it)
+    this.refGrade = arc.gA;
+    this.arcAir = { g: sol.g, vAir: sol.vAir, lipSpeed, arc, lipS: feat.sEnd, peak: 0, landAdd: 0, featId: feat.id };
+    this.launchRampSlope = arc.a;
+    this.emit('arcLaunch', { size: feat.size, perfect: isPerfect, vAir: sol.vAir, lipSpeed, airT: arc.X / sol.vAir });
+  }
+
   _launchAir(vy, perfectPop = false, source = 'AIR', fromRail = false, jump = null) {
     this._clearManual();
     this.mode = 'air';
@@ -1772,6 +1825,8 @@ export class ApexGame {
     this.refGrade = this.terrain.baseYSlope(this.s);
     this.airJump = jump;
     this.bossAir = null;
+    this.arcAir = null;
+    this._airSeq = (this._airSeq || 0) + 1;
     this.popBufferT = 0;
     this.bossPopHeld = false;
     this.coyoteT = 0;
@@ -2060,7 +2115,10 @@ export class ApexGame {
     }
 
     // Snappy arcade gravity: juicy rise, committed fall + gentle progressive downforce on long airs
-    if (this.bossAir && !this.stomping) {
+    if (this.arcAir && !this.stomping) {
+      // course 2 arc: gravity scaled to the air speed, so every rider flies the one designed arc
+      this.vy -= this.arcAir.g * dt;
+    } else if (this.bossAir && !this.stomping) {
       // Boss float: one constant, lighter gravity solved at the lip (no fall multiplier, no
       // extra downforce), so the arc peaks at the tier's apex and comes down on its zone
       this.vy -= this.bossAir.g * dt;
@@ -2181,6 +2239,13 @@ export class ApexGame {
               this._launchBoss(feat.boss, false);
               return;
             }
+            if (feat.arc) {
+              // course 2: a low air caught by an arc kicker flies its arc from the lip
+              this.h = feat.lipHeight;
+              this.s = Math.max(this.s, feat.sEnd);
+              this._launchArc(feat, false);
+              return;
+            }
             const vy = feat.jump ? this._solveKickerVy(feat.jump, veh, false) : feat.launchVy * veh.kickerMul;
             this.vy = Math.max(this.vy, vy);
             this.refGrade = this.terrain.baseYSlope(this.s);
@@ -2255,6 +2320,12 @@ export class ApexGame {
     if (this.h <= -vdAir) {
       this.h = -vdAir;
       this.vy = 0;
+      if (this.arcAir) {
+        // course 2 arc: your own speed back on landing (plus a threaded hoop's kick)
+        this.speed = clamp(this.arcAir.lipSpeed + (this.arcAir.landAdd || 0), PHYSICS.minSpeed, PHYSICS.maxSpeed);
+        this.lastArcLanding = { s: this.s, targetS: this.arcAir.arc.lipS + this.arcAir.arc.X, airT: this.airT, peak: this.arcAir.peak };
+        this.arcAir = null;
+      }
       const bossAir = this.bossAir;
       this.bossAir = null;
       if (bossAir && bossAir.boss.gap) {
@@ -2948,9 +3019,102 @@ export class ApexGame {
     });
   }
 
+  /**
+   * course 2 (plans/terrain-course 5.2 to 5.3): hoops to fly through and props to jump over, and
+   * the funnels' soft walls. Uses the step's previous position; allocation-free.
+   */
+  _checkStunts(prevS, prevU, prevH, dt, canSmash) {
+    // Funnel: a soft push back inside the half-width, never a wipeout
+    const hw = this.terrain.funnelHalfWidth(this.s);
+    if (hw < 99) {
+      // the walls close at the taper's own rate, so holding them is a slide along a fence, not a stop
+      const lim = hw - 0.5;
+      const au = Math.abs(this.u);
+      if (au > lim) {
+        const sg = Math.sign(this.u);
+        this.u = sg * Math.max(lim, au - (C2.FUNNEL.push + 22) * dt);
+        if (this.vu * sg > 0) this.vu = 0;
+      }
+    }
+    const list = this.course.stunts;
+    if (!list || !list.length) return;
+    const inAir = this.mode === 'air';
+    for (let i = 0; i < list.length; i++) {
+      const st = list[i];
+      if (st.done || st.sEnd < prevS - 2 || st.s > this.s + 60) continue;
+      if (st.kind === 'hoop') {
+        if (inAir && this.arcAir) {
+          const a = hoopAssist(st, this.s, this.u, this.speed);
+          if (a) this.u += a * dt;
+        }
+        const r = hoopCross(st, prevS, this.s, prevU, this.u, prevH, this.h, inAir);
+        if (r < 0) continue;
+        st.done = true;
+        if (r === THREADED) this._stuntAward(st, st.points, st.offset ? C2.HOOP_REWARD.multOffset : C2.HOOP_REWARD.mult, true);
+        else if (r === RIM) {
+          st.clipped = true;
+          this.emit('stuntRim', { stunt: st });
+        }
+      } else if (st.kind === 'over') {
+        const r = overCross(st, prevS, this.s, this.u, this.h, inAir, canSmash);
+        if (r < 0) continue;
+        st.done = true;
+        if (r === CLEARED) this._stuntAward(st, st.points, 1, false);
+        else if (r === SMASH) {
+          this._addComboPoints(SCORING.smashCrate * 2, 'DYNAMITE SMASH!', 1, 'smash');
+          this._addBoost(0.22);
+          this.emit('crateSmash', { crate: { s: st.sc, u: st.u }, repair: false, smashChain: 1 });
+        } else if (r === GLANCE) {
+          // A stomp that came down early, or a rider squeezed past the catch: a glance, never a crash
+          st.clipped = true;
+          this.speed = Math.max(PHYSICS.minSpeed, this.speed * C2.GLANCE_SPEED);
+          const side = this.u >= st.u ? 1 : -1;
+          this.u = st.u + side * (st.w / 2 + 1);
+          this.emit('stuntClip', { stunt: st });
+        }
+      }
+    }
+  }
+
+  /** course 2: the Rift's rings as a hoop chain (three in a row +1500, all six +4000). */
+  _riftChain(cl, ring) {
+    const i = cl.rings.indexOf(ring);
+    const prev = i > 0 ? cl.rings[i - 1] : null;
+    cl.chain = !prev || prev.collected ? (cl.chain || 0) + 1 : 1;
+    if (cl.chain === 3) {
+      this._addComboPoints(C2.POINTS.rimChain3, 'HOOP CHAIN ×3!', 1, 'ring');
+      this.emit('stunt', { stunt: ring, name: 'HOOP CHAIN', points: C2.POINTS.rimChain3, hoop: true });
+    }
+    if (cl.rings.every((r) => r.collected)) {
+      this._addComboPoints(C2.POINTS.rimChain6, 'FULL RIFT CHAIN!', 2, 'ring');
+      this.emit('stunt', { stunt: ring, name: 'FULL RIFT CHAIN', points: C2.POINTS.rimChain6, hoop: true });
+    }
+  }
+
+  _stuntAward(st, pts, mult, hoop) {
+    const log = this.stuntLog;
+    const prev = log.length ? log[log.length - 1] : null;
+    log.push({ id: st.id, kind: st.kind, name: st.name, airId: this.mode === 'air' ? this._airSeq : -1, t: this.time });
+    if (log.length > 16) log.shift();
+    this._addComboPoints(pts, `${st.name}!`, mult, hoop ? 'ring' : 'air');
+    if (hoop) {
+      this._addBoost(C2.HOOP_REWARD.boost);
+      this._addApex(C2.HOOP_REWARD.apex);
+      if (this.arcAir) this.arcAir.landAdd = (this.arcAir.landAdd || 0) + C2.HOOP_REWARD.landSpeed;
+    } else this._addBoost(0.1);
+    this.emit('stunt', { stunt: st, name: st.name, points: pts, hoop });
+    // A hoop and a jump-over in the same air: the pair pays half again
+    if (prev && prev.airId === this._airSeq && prev.airId >= 0 && prev.kind !== st.kind) {
+      const bonus = Math.round(0.5 * (pts + (prev.kind === 'hoop' ? C2.POINTS.hoop : C2.POINTS.overLow)));
+      this._addComboPoints(bonus, 'COMBO LINE!', 1, 'air');
+      this.emit('stunt', { stunt: st, name: 'COMBO LINE', points: bonus, combo: true });
+    }
+  }
+
   _checkWorldInteractions(prevS, dt) {
     const canSmash =
       this.getVehicleSpec().smashNatural || this.boosting || this.apexActiveT > 0;
+    if (this.courseV === 2) this._checkStunts(prevS, this._prevU ?? this.u, this._prevH ?? this.h, dt, canSmash);
 
     // 1. Check 3-Feature Rings, Smash Crates, and Pipe Stars!
     for (const feat of this.course.features) {
@@ -3062,6 +3226,7 @@ export class ApexGame {
             this.speed = Math.min(PHYSICS.maxSpeed + 12, this.speed + 2.5);
             this._progressLiveCall('RINGS_2', 1);
             this.emit('ringPass', { ring, chasm: true });
+            if (this.courseV === 2) this._riftChain(cl, ring);
           }
         }
       }
@@ -3087,6 +3252,8 @@ export class ApexGame {
         const halfW = (gate.width || 6.0) * 0.55;
         if (Math.abs(this.u - gate.u) <= halfW && this.h < (gate.height || 6.0)) {
           gate.passed = true;
+          // course 2 dual gate lines: the twin gate on the other line counts as taken (no streak break)
+          if (gate.row) for (const g2 of this.course.slalomGates) if (g2.row === gate.row) g2.passed = true;
           this.slalomStreak++;
           this.slalomGatesPassed++;
           const veh = this.getVehicleSpec();
@@ -3397,6 +3564,11 @@ export class ApexGame {
                 }
                 break;
               }
+              // course 2: a bot that took an arc kicker flies its designed arc to the landing
+              if (feat.arc && r.s > feat.sEnd && r.s < feat.sEnd + feat.arc.X && Math.abs(r.u - feat.u) < feat.width * 0.5) {
+                targetH = arcHeightAt(feat.arc, r.s - feat.sEnd);
+                break;
+              }
             }
           }
           r.h += (targetH - r.h) * Math.min(1, dt * 8);
@@ -3419,6 +3591,8 @@ export class ApexGame {
             targetSpeed += r.tier > 0.72 ? 12.5 : 7.5;
           }
           targetSpeed = Math.min(targetSpeed, vSpec.boostTopSpeed * (0.94 + r.tier * 0.08));
+          // course 2: the same terrain pace and biome ramp as the player
+          if (this.courseV === 2) targetSpeed *= this.terrain.paceMul(r.s);
 
           // Competitive elastic pressure:
           // - Leaders >420m ahead ease slightly (0.94x) so skilled runs can hunt them down
@@ -3455,6 +3629,10 @@ export class ApexGame {
           r.u += (r.laneTargetU - r.u) * Math.min(1, dt * 2.6);
         }
         r.u = clamp(r.u, -maxU, maxU);
+        if (this.courseV === 2) {
+          const fw = this.terrain.funnelHalfWidth(r.s);
+          if (fw < 99) r.u = clamp(r.u, -(fw - 1.5), fw - 1.5);
+        }
         if (chasm.inChasm && chasm.uc !== undefined) {
           const hw = this.terrain.riftWidthAt(r.s, 7) - 3.8; // stay off the walls at glide height
           r.u = clamp(r.u, chasm.uc - hw, chasm.uc + hw);
