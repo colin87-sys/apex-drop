@@ -3,6 +3,8 @@
 // Loops: carve hiss, grind ring, tow motor. One-shots: pop, landing thump (scaled by the drop), a clang per bonk
 // target, the PERFECT chime, a sweep when a line banks, and a spray can (tag spots). Music is off.
 
+import { FEEL } from '../config.js';
+
 const BONK_TONE = { B1: 310, B2: 360, B3: 95, B4: 720, B5: 280, B6: 520, H1: 120 };
 
 export function createSfx() {
@@ -37,6 +39,15 @@ export function createSfx() {
       src.connect(f).connect(g); g.gain.value = 0; g.connect(master);
       src.start(); o1.start(); o2.start();
       loops.grind = { g, og, f };
+    }
+    // wind roar (fun pass 1a): low-passed noise whose level and pitch rise with speed, plus a band for the rush
+    {
+      const src = noiseSrc(), f = ac.createBiquadFilter(), f2 = ac.createBiquadFilter(), g = ac.createGain();
+      f.type = 'lowpass'; f.frequency.value = FEEL.WIND_HZ[0]; f.Q.value = 0.9;
+      f2.type = 'peaking'; f2.frequency.value = 900; f2.Q.value = 1.2; f2.gain.value = 6;
+      g.gain.value = 0;
+      src.connect(f).connect(f2).connect(g).connect(master); src.start();
+      loops.wind = { g, f, f2 };
     }
     // tow motor: a low sawtooth through a low-pass, with a slow throb
     {
@@ -134,6 +145,12 @@ export function createSfx() {
       loops.grind.g.gain.setTargetAtTime(rail ? 0.16 * m : 0, t, 0.03);
       loops.grind.og.gain.setTargetAtTime(concrete ? 0.02 : 0.25, t, 0.05);
       loops.grind.f.frequency.setTargetAtTime(concrete ? 1400 : 5200, t, 0.05);
+      // wind: from WIND_FROM to WIND_FULL m/s, the level and the filter rise together; louder in the air
+      const wk = Math.max(0, Math.min(1, (sp - FEEL.WIND_FROM) / (FEEL.WIND_FULL - FEEL.WIND_FROM)));
+      const wg = FEEL.WIND_GAIN * wk * wk * (r.mode === 'AIR' ? FEEL.WIND_AIR : 1);
+      loops.wind.g.gain.setTargetAtTime(wg * m, t, 0.12);
+      loops.wind.f.frequency.setTargetAtTime(FEEL.WIND_HZ[0] + (FEEL.WIND_HZ[1] - FEEL.WIND_HZ[0]) * wk, t, 0.15);
+      loops.wind.f2.frequency.setTargetAtTime(600 + 1400 * wk, t, 0.15);
       const tow = r.mode === 'GRIND' && r.grind && r.grind.kind === 'tow';
       loops.tow.g.gain.setTargetAtTime(tow ? 0.12 * m : 0, t, 0.2);
     },

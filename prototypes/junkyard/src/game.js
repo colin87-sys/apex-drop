@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY } from './config.js';
+import { SIM, QUALITY, FEEL } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
@@ -189,7 +189,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       fx.event(e, rider);
       sfx.event(e);
       if (game.playing || hintsAlways) shell.event(e);
-      if (e.type === 'land') chase.onLand();
+      if (e.type === 'land') chase.onLand(e.drop || 0);
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
       if (e.type === 'slash') doTwist(-0.55, 0.38);
       if (e.type === 'pop') {
@@ -259,7 +259,14 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       setTimeout(() => { wipe.style.opacity = '0'; }, Math.max(0, game.wipeHold - 130));
     }
     // timeScale slows the world for headless checks, where a software-rendered frame takes ~300 ms
-    const alpha = freeze || game.paused ? 1 : loop.advance(dt * game.timeScale);
+    // fun pass 1a: hang time. Near the top of a big air the world runs up to FEEL.HANG_SLOW slower (the fixed step
+    // only advances less per frame: the simulation itself is untouched)
+    let hang = 1;
+    if (rider.mode === 'AIR' && rider.landing && rider.landing.time + rider.airTime >= FEEL.HANG_AIR) {
+      hang = 1 - FEEL.HANG_SLOW * Math.max(0, 1 - Math.abs(rider.vy) / FEEL.HANG_VY);
+    }
+    game.hang = hang;
+    const alpha = freeze || game.paused ? 1 : loop.advance(dt * game.timeScale * hang);
     handleEvents();
     const now = snap();
     const p = game.prev ? {
@@ -268,7 +275,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     } : now;
     game.twistT += dt;
     const tw = game.twistT < game.twistDur ? game.twistAmp * Math.sin(Math.PI * game.twistT / game.twistDur) : 0;
-    const adt = freeze ? 0 : Math.min(dt, 0.1) * game.timeScale;
+    const adt = freeze ? 0 : Math.min(dt, 0.1) * game.timeScale * hang;
     anim.update(adt, animState());
     view.applyPose(anim.pose);
     view.update({ ...p, yaw: p.yaw + tw, trick: rider.tricks.view(), switch: rider.switch, speed: rider.speedNow }, adt);

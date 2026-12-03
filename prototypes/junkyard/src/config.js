@@ -252,6 +252,47 @@ export const CAMERA = {
   FAR: 5000, // was 2600
   TITLE_RADIUS: 40,
   TITLE_HEIGHT: 18,
+  // fun pass 1a: dropping off a steep face (the travel pointing down more than DROP_FROM, on the snow or in the
+  // air) widens the lens by up to DROP_FOV_KICK degrees and lowers the camera by up to DROP_DIP m
+  DROP_FROM: 22 * DEG,
+  DROP_FULL: 45 * DEG,
+  DROP_FOV_KICK: 9,
+  DROP_DIP: 0.7,
+  DROP_HALF_LIFE: 0.18,
+  // a shake on every landing: SHAKE_LAND m, growing with the drop to SHAKE_MAX at SHAKE_DROP_FULL m
+  SHAKE_LAND: 0.035,
+  SHAKE_MAX: 0.2,
+  SHAKE_DROP_FULL: 7,
+  SHAKE_TIME: 0.35,
+  SHAKE_FREQ: 23, // Hz
+  SHAKE_ROLL: 0.025, // rad of roll at SHAKE_MAX
+};
+
+// ---- Feel (fun pass): what you see and hear. Render side only: nothing here changes the simulation ----
+export const FEEL = {
+  // screen-edge speed streaks: none under STREAK_FROM m/s, then more, longer, wider and brighter to STREAK_FULL
+  STREAK_FROM: 12,
+  STREAK_FULL: 32,
+  STREAK_COUNT: [6, 44],
+  STREAK_LEN: [0.05, 0.3], // share of the half diagonal
+  STREAK_WIDTH: [1, 3.2], // CSS px
+  STREAK_ALPHA: [0.25, 0.75],
+  STREAK_RATE: [1.4, 3.6], // sweeps per second
+  // wind roar: low-passed noise from WIND_FROM m/s, its level and its pitch (filter Hz) rising to WIND_FULL
+  WIND_FROM: 8,
+  WIND_FULL: 34,
+  WIND_GAIN: 0.28,
+  WIND_AIR: 1.35, // louder in the air
+  WIND_HZ: [320, 2600],
+  // carving: spray on every carve (from CARVE_SPRAY_STEER of steer), and the board rolls onto its edge
+  CARVE_SPRAY_STEER: 0.08,
+  CARVE_SPRAY_RATE: 150, // puffs a second at full steer and 20 m/s
+  EDGE_ROLL: 0.45, // extra roll of the whole figure per radian of the simulation's lean
+  // hang time: near the top of an air of HANG_AIR s or more (|vy| under HANG_VY) the world runs up to HANG_SLOW
+  // slower (the fixed-step simulation just advances less per frame, so it stays deterministic)
+  HANG_AIR: 1.1,
+  HANG_VY: 4,
+  HANG_SLOW: 0.15,
 };
 
 // ---- Art direction: palette and light (plan, "Art direction") ----

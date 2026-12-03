@@ -6,13 +6,11 @@ import * as THREE from 'three';
 import { SHARED } from './shaderLib.js';
 import { WOBBLE_IDS } from './props/builder.js';
 import { BONK_TARGETS, HOOP_ZONE } from '../park/zones.js';
-import { PALETTE } from '../config.js';
+import { PALETTE, FEEL } from '../config.js';
 
 export const FX = {
   SPRAY_MAX: 300, OTHER_MAX: 160, // snow spray, then sparks / dust / mist
   LAND_BURST: 40, SLASH_WALL: 60,
-  CARVE_RATE: 90, // spray per second at full lean and 20 m/s
-  STREAK_FROM: 18, // m/s
   RIBBON_TIME: 1.2,
   WOBBLE_ANGLE: 0.22, WOBBLE_FREQ: 11, WOBBLE_DECAY: 3.2,
 };
@@ -112,8 +110,9 @@ export function createEffects(scene, { quality = 1 } = {}) {
   canvas.className = 'jj-streaks';
   document.body.appendChild(canvas);
   const ctx = canvas.getContext('2d');
-  const streaks = Array.from({ length: 16 }, () => ({ a: Math.random() * Math.PI * 2, t: Math.random(), len: rand(0.08, 0.2), speed: rand(1.5, 2.6) }));
-  let streakAlpha = 0;
+  // fun pass 1a: the streaks grow with speed (FEEL.STREAK_*): more of them, longer, wider and brighter
+  const streaks = Array.from({ length: FEEL.STREAK_COUNT[1] }, () => ({ a: Math.random() * Math.PI * 2, t: Math.random(), len: rand(0.6, 1.4), speed: rand(0.8, 1.2) }));
+  let streakK = 0;
 
   // ---- bonk wobble ----
   const wob = WOBBLE_IDS.map((id) => {
@@ -155,16 +154,17 @@ export function createEffects(scene, { quality = 1 } = {}) {
       time += dt;
       SHARED.uTime.value = time;
       const x = r.x, y = r.y, z = -r.z, sp = r.speedNow || 0;
-      // carving fan
+      // carving fan (fun pass 1a: on every carve, from a light steer, thrown harder with speed)
       if (r.mode === 'RIDE' && dt > 0) {
-        const k = Math.min(1, Math.abs(r.lean || 0) / 0.5) * Math.min(1, sp / 20);
-        carveAcc += FX.CARVE_RATE * quality * k * k * dt;
+        const st = Math.abs(r.steer ?? (r.lean || 0) / 0.56);
+        const k = st < FEEL.CARVE_SPRAY_STEER ? 0 : Math.min(1, 0.25 + 0.75 * st) * Math.min(1.3, sp / 20);
+        carveAcc += FEEL.CARVE_SPRAY_RATE * quality * k * dt;
         while (carveAcc >= 1) {
           carveAcc -= 1;
           // thrown from the tail, outward of the turn (lean > 0 turns right, so the outside is the left)
           const h = r.heading, s = Math.sign(r.lean || 1);
           const tx = Math.sin(h), tz = -Math.cos(h), rx = Math.cos(h), rz = Math.sin(h);
-          spray(1, x - tx * 0.5, y, z - tz * 0.5, -s * rx * 0.8 - tx * 0.3, -s * rz * 0.8 - tz * 0.3, 2.5 + sp * 0.12, 1.6, 0.5, 0.2);
+          spray(1, x - tx * 0.5, y, z - tz * 0.5, -s * rx * 0.8 - tx * 0.3, -s * rz * 0.8 - tz * 0.3, 2.5 + sp * 0.14 * (0.5 + st), 1.4 + 1.2 * st, 0.5, 0.18 + 0.1 * st);
         }
       }
       // grinding: sparks on steel, dust on concrete
@@ -232,22 +232,25 @@ export function createEffects(scene, { quality = 1 } = {}) {
       rGeo.attributes.color.needsUpdate = true;
       ribbon.visible = trail.length > 1;
 
-      // streaks
-      const want = Math.max(0, Math.min(1, (sp - FX.STREAK_FROM) / 8));
-      streakAlpha += (want - streakAlpha) * Math.min(1, dt * 4);
+      // streaks (fun pass 1a): count, length, width and alpha all grow from STREAK_FROM to STREAK_FULL
+      const want = Math.max(0, Math.min(1, (sp - FEEL.STREAK_FROM) / (FEEL.STREAK_FULL - FEEL.STREAK_FROM)));
+      streakK += (want - streakK) * Math.min(1, dt * 4);
       const W = innerWidth, H = innerHeight;
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
       ctx.clearRect(0, 0, W, H);
-      if (streakAlpha > 0.02) {
+      if (streakK > 0.02) {
+        const L = (a) => a[0] + (a[1] - a[0]) * streakK;
+        const n = Math.round(L(FEEL.STREAK_COUNT)), len = L(FEEL.STREAK_LEN), wid = L(FEEL.STREAK_WIDTH), al = L(FEEL.STREAK_ALPHA), rate = L(FEEL.STREAK_RATE);
         const cx = W / 2, cy = H * 0.45, R = Math.hypot(W, H) / 2;
         ctx.lineCap = 'round';
-        for (const s of streaks) {
-          s.t += dt * s.speed;
-          if (s.t > 1) { s.t -= 1; s.a = Math.random() * Math.PI * 2; s.len = rand(0.08, 0.2); }
-          const r0 = R * (0.62 + 0.4 * s.t), r1 = r0 + R * s.len;
+        for (let i = 0; i < n; i++) {
+          const s = streaks[i];
+          s.t += dt * rate * s.speed;
+          if (s.t > 1) { s.t -= 1; s.a = Math.random() * Math.PI * 2; s.len = rand(0.6, 1.4); }
+          const r0 = R * (0.55 + 0.45 * s.t), r1 = r0 + R * len * s.len;
           const ca = Math.cos(s.a), sa = Math.sin(s.a);
-          ctx.strokeStyle = `rgba(255,255,255,${(streakAlpha * 0.55 * Math.sin(Math.PI * s.t)).toFixed(3)})`;
-          ctx.lineWidth = 1.5;
+          ctx.strokeStyle = `rgba(255,255,255,${(al * Math.sin(Math.PI * s.t)).toFixed(3)})`;
+          ctx.lineWidth = wid * (0.6 + 0.4 * s.len);
           ctx.beginPath(); ctx.moveTo(cx + ca * r0, cy + sa * r0); ctx.lineTo(cx + ca * r1, cy + sa * r1); ctx.stroke();
         }
       }

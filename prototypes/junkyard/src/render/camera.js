@@ -30,6 +30,8 @@ export function createChaseCamera(camera) {
     rise: 0,
     dip: 0, dipT: 1,
     fovBase: CAMERA.FOV_LANDSCAPE,
+    drop: 0, // fun pass: 0..1, how steeply the rider is dropping (smoothed)
+    shake: 0, shakeT: 9, shakeSeed: 0,
   };
   const want = new THREE.Vector3(), tmp = new THREE.Vector3();
 
@@ -39,7 +41,15 @@ export function createChaseCamera(camera) {
     state: st,
     /** Snap to the rider (on spawn or respawn). */
     reset(r) { st.yaw = null; st.pos = null; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; this.update(r, 1 / 60); },
-    onLand() { st.dipT = 0; },
+    /** A landing: the dip, and a shake that grows with the drop (m). */
+    onLand(drop = 0) {
+      st.dipT = 0;
+      const k = clamp(drop / CAMERA.SHAKE_DROP_FULL, 0, 1);
+      st.shake = Math.max(st.shakeT < CAMERA.SHAKE_TIME ? st.shake : 0, CAMERA.SHAKE_LAND + (CAMERA.SHAKE_MAX - CAMERA.SHAKE_LAND) * k * k);
+      st.shakeT = 0; st.shakeSeed = Math.random() * 10;
+    },
+    /** A kick of shake without a landing (a big hit). */
+    shake(amount) { st.shake = Math.max(st.shakeT < CAMERA.SHAKE_TIME ? st.shake : 0, amount); st.shakeT = 0; },
     update(r, dt, { portrait = false } = {}) {
       const yawT = travelYaw(r);
       st.yaw = st.yaw === null ? yawT : wrap(st.yaw + wrap(yawT - st.yaw) * follow(CAMERA.DIR_HALF_LIFE, dt));
@@ -64,7 +74,12 @@ export function createChaseCamera(camera) {
       // desired position in park axes
       // behind the rider, turned about it by the swing (a positive swing puts the camera on the right)
       let cx = fx - sx * dist, cz = fz - sz * dist;
-      let cy = fy + height + st.dip;
+      // fun pass: dropping off a steep face (on the snow or in the air) dips the camera and kicks the lens
+      const hsp = r.mode === 'AIR' ? Math.hypot(r.vx || 0, r.vz || 0) : (r.speedNow || 0);
+      const down = Math.atan2(-(r.vy || 0), Math.max(1, hsp));
+      const dropT = r.mode === 'GRIND' ? 0 : clamp((down - CAMERA.DROP_FROM) / (CAMERA.DROP_FULL - CAMERA.DROP_FROM), 0, 1);
+      st.drop += (dropT - st.drop) * follow(CAMERA.DROP_HALF_LIFE, dt);
+      let cy = fy + height + st.dip - CAMERA.DROP_DIP * st.drop;
       // a box between camera and rider: rise until the line clears it (up to RISE_MAX)
       let need = 0;
       for (let i = 1; i < 8; i++) {
@@ -95,10 +110,18 @@ export function createChaseCamera(camera) {
       }
       if (!st.lookInit) { st.look.copy(tmp); st.lookInit = true; } else st.look.lerp(tmp, follow(0.08, dt));
       camera.lookAt(st.look);
+      // landing shake: a decaying wobble of the position and a little roll
+      st.shakeT += dt;
+      if (st.shakeT < CAMERA.SHAKE_TIME && st.shake > 0) {
+        const f = 1 - st.shakeT / CAMERA.SHAKE_TIME, a = st.shake * f * f, w = 2 * Math.PI * CAMERA.SHAKE_FREQ * st.shakeT + st.shakeSeed;
+        camera.position.x += a * Math.sin(w * 1.07);
+        camera.position.y += a * Math.sin(w * 0.93 + 1.3);
+        camera.rotateZ(CAMERA.SHAKE_ROLL * (a / CAMERA.SHAKE_MAX) * Math.sin(w * 0.71 + 2.1));
+      }
       // lens: base by orientation, wider with speed
       const base = portrait ? CAMERA.FOV_PORTRAIT : CAMERA.FOV_LANDSCAPE;
       const k = clamp((r.speedNow - CAMERA.FOV_SPEED_FROM) / (CAMERA.FOV_SPEED_TO - CAMERA.FOV_SPEED_FROM), 0, 1);
-      const fov = base + CAMERA.FOV_SPEED_ADD * k;
+      const fov = base + CAMERA.FOV_SPEED_ADD * k + CAMERA.DROP_FOV_KICK * st.drop;
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov += (fov - camera.fov) * follow(0.3, dt); camera.updateProjectionMatrix(); }
     },
   };

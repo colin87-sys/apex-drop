@@ -379,6 +379,23 @@ per feature). What changed for the look:
 | Snow shader tone | `ndl` only | plus up to 45 percent darker when the camera looks toward the sun | The video's snow is blue looking into the sun, so lips and landings separate |
 | `LIGHT.PROPS_FAR` | (none) | 320 m | A mountain zone's props (one mesh per zone and lane and 160 m of it) past this are not drawn until the far view (step 5) |
 | Chalets beside the Sisters | 8 planned in this step | 5 | The Sisters' frame was the worst for triangles |
+| Mountain props | grey boxes | themed (see the list above) | The owner's top priority is the look |
 
 **Budget not met yet.** `perf.mjs` (main line, 4x CPU): Three Sisters 257,000 triangles with 111,000 of snow (budget 250,000 and 110,000); every other zone is inside (Windlip 217k, Crossroads 237k, Blocktown 247k, Fork 229k, Proving 246k, Garden 242k, Last Send 172k; snow 73k to 109k). Trying `l0Range` 100 and `L1_RANGE` 340 changed nothing measurable, so both were put back. Open for the next pass: find which tiles the side lines' features add at the Sisters and cut there.
-| Mountain props | grey boxes | themed (see the list above) | The owner's top priority is the look |
+
+## Fun pass
+
+After step 6 the owner said the riding and tricks are "kinda boring". This pass adds feel and stakes on top of the
+same three states (RIDE, AIR, GRIND) and the same gestures, plus a double tap. Every new number is in
+`src/config.js` (`FEEL`, `BOOST`, `CHAIN`, `LINK`, `PUMP`, and new rows in `CAMERA`, `AIR`, `RIDE`).
+
+### 1a. Speed you can feel (render side only)
+
+| What | Where | Numbers |
+| --- | --- | --- |
+| Screen-edge streaks: from 12 m/s, growing to 44 streaks, longer, wider and brighter by 32 m/s | `render/effects.js` | `FEEL.STREAK_*` (was 16 streaks from 18 m/s) |
+| Wind roar: low-passed noise, level and pitch rising from 8 to 34 m/s, louder in the air | `audio/sfx.js` | `FEEL.WIND_*` |
+| Dropping off a steep face (travel more than 22 degrees down, on snow or in the air): lens up to 9 degrees wider, camera up to 0.7 m lower | `render/camera.js` | `CAMERA.DROP_*` |
+| Spray on every carve from 8% steer, thrown harder with speed; the figure rolls further onto the edge | `render/effects.js`, `render/riderView.js` | `FEEL.CARVE_SPRAY_*`, `FEEL.EDGE_ROLL` |
+| Camera shake on every landing, growing with the drop (full at 7 m) | `render/camera.js` | `CAMERA.SHAKE_*` |
+| Hang time: in an air of 1.1 s or more, near the apex (vertical speed under 4 m/s) the world runs up to 15% slower | `game.js` | `FEEL.HANG_*`. The fixed 1/120 s step is unchanged; the frame just advances it less, so runs stay deterministic |

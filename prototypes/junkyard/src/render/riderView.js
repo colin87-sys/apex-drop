@@ -13,7 +13,7 @@ import { buildRiderGeometry, RIDER_BONES, BIND } from './riderModel.js';
 import { TOY_PARENT, TOY_REST } from '../vendor/apex/rig.js';
 import { VEHICLE_RIGS } from '../vendor/apex/vehicleRigs.js';
 import { GLSL_COMMON, GLSL_SHADOW, withShared } from './shaderLib.js';
-import { LIGHT, PALETTE } from '../config.js';
+import { LIGHT, PALETTE, FEEL } from '../config.js';
 import { groundAt, normalAt } from '../park/terrain.js';
 
 export const RIDER_LOOK = {
@@ -261,7 +261,11 @@ export function createRiderView(scene, { geometry = null, shadowKind = 'map' } =
       time += dt;
       holder.position.set(p.x, p.y, -p.z);
       holder.rotation.set(0, -p.yaw, 0);
-      lean.rotation.set(0, 0, -p.lean * RIDER_LOOK.LEAN_ROLL);
+      // fun pass 1a: the board rolls onto its edge in a carve (FEEL.EDGE_ROLL on top of the clip's own lean)
+      lean.rotation.set(0, 0, -p.lean * (RIDER_LOOK.LEAN_ROLL + FEEL.EDGE_ROLL));
+      // fun pass 1g: landing squash about the feet (p.squash 0..1)
+      const sq = p.squash || 0;
+      holder.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
       const tr = p.trick;
       if (tr) pivot.rotation.set(tr.pitch, -tr.yaw + (p.switch ? Math.PI : 0), tr.tilt, 'YXZ');
       else pivot.rotation.set(0, p.switch ? Math.PI : 0, 0);
