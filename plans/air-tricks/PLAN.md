@@ -3,6 +3,16 @@
 This is the plan for how rotation in the air should work so it reads like a professional arcade sports game instead
 of a free-floating toy. It is a plan only; nothing in `src/` changes in this PR.
 
+> **Update (trick simplification, steps 1 to 3).** This air system is now the only one: the old free-rotation air
+> and the `?air=` flag are gone. Two rules below changed on purpose, after comparing with the BFCM skate game:
+> 1. **Every landing rides away.** There is no bail. A rotation short of finished is SKETCHY and keeps
+>    `1 - 0.3 x sin^2(error)` of the speed (error capped at 90 degrees, half the cost on boss-length airs).
+> 2. **Every push gets a trick that fits.** A unit that just misses at the usual pace turns up to 1.75x faster
+>    (`rescueMax`). When not even that fits, the push is a grab instead (`style` phase). Only a push with under
+>    0.3 s of air left does nothing. Boss jumps predict their real airtime at the lip.
+>
+> Where the text below says bail, wipeout or "refused", read it with these two rules. Gestures are unchanged.
+
 | File | What it is |
 |---|---|
 | `PLAN.md` | This plan |
