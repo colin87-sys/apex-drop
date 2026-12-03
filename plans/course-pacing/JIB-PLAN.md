@@ -102,11 +102,22 @@ No web research was run for this plan (this session had no subagent tool to hand
 | Drag left / right | carve | **Lean: slide stance** left / right. At the pop it also picks a split or a spin (3.5, 3.6) |
 | Drag down and hold | butter / manual / wheelie | **Press** stance |
 | Thumb at rest or lifted | ride straight | base stance |
-| Tap (either thumb), flick up, Space | pop (ollie) | **Pop**. In the gold zone: graded. Elsewhere: a small hop that lands back on the same rail |
+| Tap (either thumb), flick up, Space | pop (ollie) | **Pop**. In the gold zone: graded. Elsewhere: **hop off** (3.2a) |
 | Second thumb held | nitro | nitro (unchanged) |
 | Keys J / X / K, on-screen grab button | grab | cycle to the next unused stance (keyboard fallback) |
 
 The change from today: a touch tap on a rail pops instead of cycling the name (decision D1). The sim already has both intents: `tapPressed` and `grabPressed`.
+
+### 3.2a Hop off anytime (owner, 3 Dec: "they need to be able to hop off early so they don't stay locked into the rail")
+
+Nobody is ever locked onto a rail. Two ways off, both in phase 1:
+
+- **Tap outside the pop zone = ollie off.** A normal ollie (`ollieVy`, no pop grade, no bonus) that leaves the rail. The line is broken (no CLEAN/PERFECT LINE bonus; grind points so far are kept). The rail magnet (`snapWidth`) and the next segment's snap are off for `JIB.bailMagnetOffT = 0.6 s`, so the rider lands on snow instead of being pulled back on. The buffered-pop rule in 3.3 only applies inside the last 0.22 s before the zone; earlier taps hop off.
+- **Hard drag sideways = side hop off.** Steer at full deflection (|steer| >= `JIB.bailSteer` 0.85) held for `JIB.bailHoldT` 0.12 s hops off toward that side: ollie height x 0.6 plus lateral speed `JIB.bailSideV` 7 m/s, magnet off as above. Phase 2 stances use lighter leans (|steer| 0.35-0.8) so the two don't collide; a stance lean never bails.
+- Landing after a hop-off is a normal ground landing (no wipeout; air v2 never wipes on landings). Speed is kept.
+- Bots never bail on purpose. The camera blends back to the ground camera over 0.3 s after a hop-off.
+- Tests: a tap at mid-segment leaves the rail within 1 tick, lands on snow, does not re-attach to the same or the next segment within 0.6 s, no wipeout, line bonus not paid; a held full side drag leaves toward that side; a 0.5 steer never leaves the rail.
+- In-game check: hop off mid-segment with a tap and with a side drag, both on the first and the middle segment, in every biome that has rails; 0 wipeouts; rider ends up riding snow beside the line.
 
 ### 3.3 Pop zones (the beat)
 
@@ -384,7 +395,7 @@ By hand on a phone (owner):
 ## 9. Build order (smallest fun win first)
 
 **Phase 1: see it and pop it (1 PR, the smallest change that answers both complaints).**
-`jib` flag; camera `lineBlend` (3.9); pop zones with grades, speed and line bonus (3.3); tap = pop on rails; gold tube end + hoop; trick readout for pop grades; no pop-gap camera dip. Tests 1-4, camera test, probe checks for the camera rows. Rails stop being a wait (there is a beat to hit) and you can see the line.
+`jib` flag; hop off anytime (3.2a); camera `lineBlend` (3.9); pop zones with grades, speed and line bonus (3.3); tap = pop on rails; gold tube end + hoop; trick readout for pop grades; no pop-gap camera dip. Tests 1-4, camera test, probe checks for the camera rows. Rails stop being a wait (there is a beat to hit) and you can see the line.
 
 **Phase 2: lean to style + the line strip.**
 Stances with bank ring (3.4), per-vehicle names and poses (3.7), rail events moved off the toast pills, HUD line strip, segment beacons, gap chevrons, spin-on / spin-out naming, bot `KICKS.rail`. Tests 5, 9, 10.
@@ -396,6 +407,9 @@ Stances with bank ring (3.4), per-vehicle names and poses (3.7), rail events mov
 Hop and 180 hop on the rail; lean-and-pop auto 180 (test 8); press "overcook" push-your-luck (decision D2); the same camera lift on kicker approaches; real ski and bike rail clips.
 
 ## 10. Owner decisions
+
+Owner, 3 Dec: "the plan sounds okay", so the recommendations below are accepted (D1 a, D2 a, D3 a, D4 leave speed), plus hop off anytime (3.2a).
+
 
 | # | Decision | Options | Recommendation |
 |---|---|---|---|
