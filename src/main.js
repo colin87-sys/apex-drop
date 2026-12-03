@@ -805,8 +805,23 @@ function handleEvents(events) {
         if (audio.playFlyby) audio.playFlyby(ev.k);
         chaseCam.addShake(0.12 + 0.2 * (ev.k || 0));
         break;
+      case 'flightKnock':
+        // (knocked off a spire's side: rock chips fly off that side)
+        particles.burst(rp.x - ev.side * 1.2, rp.y + 0.6, rp.z, 24, { color: 0xa9dcf5, speed: 12, up: 4, gravity: 9 });
+        break;
+      case 'flightGrind':
+        // still on the wall: sparks and ice off that side, a rasp, a buzz
+        particles.burst(rp.x + ev.side * 1.0, rp.y + 0.4, rp.z, 6, { color: 0xffe2a8, speed: 9, up: 2, gravity: 6 });
+        particles.burst(rp.x + ev.side * 1.0, rp.y + 0.4, rp.z, 4, { color: 0xdfefff, speed: 6, up: 3, gravity: 8 });
+        if (audio.playGrind) audio.playGrind();
+        haptics.play('grind');
+        chaseCam.addShake(0.12);
+        flashHit(0.18);
+        break;
       case 'flightScrape':
         lastFlightHeat = 0;
+        haptics.play('landSketchy');
+        flashHit(0.35);
         chaseCam.addShake(0.6);
         audio.playLand(false, false);
         hud.showToast('SCRAPED!', '#ff5a5a');
@@ -814,8 +829,10 @@ function handleEvents(events) {
         break;
       case 'flightHit':
         lastFlightHeat = 0;
-        chaseCam.addShake(1.2);
-        audio.playLand(false, false);
+        chaseCam.addShake(1.8);
+        if (audio.playFlightHit) audio.playFlightHit(); else audio.playLand(false, false);
+        haptics.play('flightHit');
+        flashHit(0.75);
         hud.showToast(ev.kind === 'bridge' ? 'HIT THE BRIDGE!' : ev.kind === 'spire' ? 'HIT THE SPIRE!' : ev.kind === 'window' || ev.kind === 'overhang' || ev.kind === 'cave' ? 'HIT THE ROCK!' : 'HIT THE ARCH!', '#ff3b3b', true);
         particles.burst(rp.x, rp.y + 0.8, rp.z, 30, { color: ev.kind === 'bridge' ? 0x8a6446 : ev.kind === 'spire' ? 0xa9dcf5 : ev.kind === 'window' || ev.kind === 'overhang' || ev.kind === 'cave' ? 0x5b6680 : 0x7d8ca3, speed: 10, up: 5, gravity: 9 });
         break;
@@ -1132,6 +1149,21 @@ const shotCtx = {
   },
 };
 
+// A red flash round the edges of the screen when you hit or scrape something in a flight
+const _hitFlash = typeof document !== 'undefined' ? document.createElement('div') : null;
+if (_hitFlash) {
+  Object.assign(_hitFlash.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: '25', opacity: '0', transition: 'opacity 0.35s ease-out', boxShadow: 'inset 0 0 90px 30px rgba(255,40,40,0.85)' });
+  document.body.appendChild(_hitFlash);
+}
+function flashHit(k) {
+  if (!_hitFlash) return;
+  _hitFlash.style.transition = 'none';
+  _hitFlash.style.opacity = String(Math.min(1, k));
+  void _hitFlash.offsetWidth;
+  _hitFlash.style.transition = 'opacity 0.45s ease-out';
+  _hitFlash.style.opacity = '0';
+}
+
 // SPEED BLUR in a flight (blur-fix PLAN.md section 5): a depth-based smear out of the point the
 // camera is travelling toward. Exposure is how far the camera moves during the "shutter": near
 // floor smears, anything past 60 m never does. The rider's body stays sharp.
@@ -1238,9 +1270,9 @@ window.__apexDrop = {
 // Laps 2 and 3 have their own flights (plans/flight-paths/VARIETY.md); this puts the rider 420 m
 // before the chosen lap's lip, so a tester does not have to ride two laps to see the third.
 // Wingsuit steering (prototype): ?steer=bank or ?steer=classic, else remembered, else the
-// test build's default (VITE_WING_FEEL=1 banked)
+// default, banked (VITE_WING_FEEL=0 builds classic)
 {
-  let f = import.meta.env?.VITE_WING_FEEL === '1' ? 1 : 0;
+  let f = import.meta.env?.VITE_WING_FEEL === '0' ? 0 : 1; // (banked is the default: the person, flight feel plan)
   try {
     const saved = localStorage.getItem('apexWingFeel');
     if (saved === '0' || saved === '1') f = Number(saved);

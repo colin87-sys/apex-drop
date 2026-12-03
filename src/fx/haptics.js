@@ -20,6 +20,8 @@ const PATTERNS = {
   wingFlare: 30,
   proximity: 12,
   wipeout: [40, 40, 80],
+  flightHit: [60, 30, 40],
+  grind: 15,
 };
 
 export class Haptics {

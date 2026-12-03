@@ -573,7 +573,9 @@ export function tierTouch(lap, tier) {
   return F.sOut + FLIGHT_LANDING.touch[tier || 'LEGEND'];
 }
 
-export const FLIGHT_HIT = { low: 0.55, bite: 0.5, hold: 1.0, back: 2.5, tumble: 0.4, soft: 0.3, grace: 1.5, boost: 0.08 };
+export const FLIGHT_HIT = { low: 0.55, bite: 0.5, hold: 1.0, back: 2.5, tumble: 0.4, soft: 0.3, grace: 1.5, boost: 0.08, shove: 13, wobble: 0.6 };
+/** GRIND (impact plan 1): in contact with a wall you bleed momentum and boost every second you stay on it. */
+export const FLIGHT_GRIND = { mom: 0.25, boost: 0.06, every: 0.06 };
 
 /** Speed factor after a hit, `t` s ago (1 when none). */
 export function hitFactor(t) {

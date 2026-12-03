@@ -700,6 +700,18 @@ export class SynthAudio {
     chord.forEach((f, i) => this._brassNote(f, 0.9 + rank * 0.25, 0.12, i * 0.05));
   }
 
+  /** A flight hit (impact plan 1): a heavy body thud and a crack of rock or wood. */
+  playFlightHit() {
+    this._tone(95, 32, 0.32, 'sawtooth', 0.5);
+    this._noise(0.16, 2600, 500, 'lowpass', 1.2, 0.45, 0);
+    this._tone(220, 60, 0.2, 'square', 0.22, 0.02);
+  }
+
+  /** Grinding along a wall: a short rasp, played every few hundredths of a second while in contact. */
+  playGrind() {
+    this._noise(0.07, 3400, 1600, 'bandpass', 3, 0.16, 0);
+  }
+
   playWipeout() {
     this._tone(210, 45, 0.38, 'sawtooth', 0.42);
     this._tone(150, 38, 0.42, 'square', 0.26, 0.05);

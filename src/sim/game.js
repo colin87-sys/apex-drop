@@ -29,7 +29,7 @@ import { createBotField, stepBots } from './bots/brain.js';
 import { CourseGenerator } from './course.js';
 import { formatTrickV2, FreshTracker, getManualLabel, GRIND_NAMES, isFrameGrab, pickGrab, scoreAirTrick } from './tricks.js';
 import { solveLaunchVy } from './air.js';
-import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, FLIGHT_SPIRE, FLIGHT_STREAM, FLIGHT_RACE, FLIGHT_CLOSE, FLIGHT_BANK, FLIGHT_BALLOON, FLIGHT_WINDOW, FLIGHT_OVERHANG, FLIGHT_CAVE, FLIGHT_FEVER, flightCave, balloonU, streamDu, windowFunnel, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset, stepRush, FLIGHT_LANDING, landingTier, tierLine, tierTouch, FLIGHT_DRIFT, flightDrift } from './flight.js';
+import { CANYON, FLIGHT_LAND, FLIGHT_MOM, FLIGHT_DESIGN, FLIGHT_SIM, FLIGHT_PAY, FLIGHT_BRIDGE, FLIGHT_HIT, FLIGHT_SPIRE, FLIGHT_STREAM, FLIGHT_RACE, FLIGHT_CLOSE, FLIGHT_BANK, FLIGHT_GRIND, FLIGHT_BALLOON, FLIGHT_WINDOW, FLIGHT_OVERHANG, FLIGHT_CAVE, FLIGHT_FEVER, flightCave, balloonU, streamDu, windowFunnel, hitFactor, FLOW, flightCorridor, flightFor, flightLine, flightPace, flightSchedule, flightSec, stepFlow, stepOffset, stepRush, FLIGHT_LANDING, landingTier, tierLine, tierTouch, FLIGHT_DRIFT, flightDrift } from './flight.js';
 import { BIOME_DESIGN, LANDING_GRADES, gradeLanding } from './grammar.js';
 import { railU, railH, railT } from './rails.js';
 import { BOSS_BANDS, BOSS_BOOST_T, BOSS_REWARDS, bossKick, bossPerch, bossPerchDeck, bossPerchFloat, pickTier, solveBossLaunch, tierAtX } from './boss.js';
@@ -1766,6 +1766,13 @@ export class ApexGame {
         if (mouth && fl.phase === 'wing') {
           this._flightHit(fl, 'cave');
           this.emit('flightMiss', { kind: 'cave' });
+        } else if (fl.phase === 'wing' && fl.scrapeCd > 0) {
+          // GRIND: still on the wall, it keeps costing you
+          fl.mom = Math.max(FLIGHT_MOM.min, (fl.mom || 0) - FLIGHT_GRIND.mom * dt);
+          this.boost = Math.max(0, this.boost - FLIGHT_GRIND.boost * dt);
+          fl.scrapeCd = 0.4;
+          fl.grindT = (fl.grindT || 0) + dt;
+          if (fl.grindT >= FLIGHT_GRIND.every) { fl.grindT = 0; this.emit('flightGrind', { side: Math.sign(du) }); }
         } else if (fl.phase === 'wing' && fl.scrapeCd <= 0) {
           fl.scrapeCd = 0.4;
           fl.scrapes = (fl.scrapes || 0) + 1;
@@ -1777,6 +1784,8 @@ export class ApexGame {
       this.wingPitch += (pitch - this.wingPitch) * Math.min(1, dt * PHYSICS.wingPitchSpeed);
       // (banked: the suit shows the roll you put in, ahead of the turn)
       this.wingBank = this.wingFeel === 1 ? this.wingRoll : this.vu / Math.max(1, wing.carveSpeed);
+      // (a hit throws the suit about: a wobble that dies out)
+      if (fl.hitT != null && fl.hitT < FLIGHT_HIT.wobble) this.wingBank += Math.sin(fl.hitT * 32) * 0.9 * (1 - fl.hitT / FLIGHT_HIT.wobble);
       // the barrel roll grab still works (cosmetic)
       if (holdingGrab && (input.grabExplicit ?? true)) {
         if (!this.grabbing) {
@@ -2098,6 +2107,11 @@ export class ApexGame {
             got[i] = 2;
             fl.kissRun = 0;
             this._flightHit(fl, 'spire');
+            // (solid: it knocks you off its side, away from the rock, never through it)
+            const side = Math.sign(this.u - p.u) || -(p.sd || 1);
+            this.u = p.u + side * (p.r + CANYON.wallClear + 0.2);
+            this.vu = side * FLIGHT_HIT.shove;
+            this.emit('flightKnock', { side, kind: 'spire' });
             this.emit('flightMiss', { i, kind: 'spire' });
           } else if (gap <= FLIGHT_SPIRE.kiss) {
             got[i] = 1;
