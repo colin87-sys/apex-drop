@@ -12,7 +12,7 @@
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
 import { RIDE, AIR, GRIND, SCORE, KMH } from '../config.js';
-import { KICKERS, RAMPS, RAILS, PARK, QUARTERS, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM } from '../park/layout.js';
+import { KICKERS, RAMPS, RAILS, PARK, QUARTERS, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES } from '../park/layout.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, HOOP_ZONE } from '../park/zones.js';
@@ -23,6 +23,9 @@ import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, TOWS_Q, towAt 
 const QUARTER_BY_ID = Object.fromEntries(QUARTERS.map((q) => [q.id, q]));
 const BOX_BY_ID = Object.fromEntries(SOLIDS.map((b) => [b.id, b]));
 const GAP_BY_RAIL = Object.fromEntries(GAPS.filter((g) => g.to).map((g) => [g.from, g]));
+const KICKER_BY_ID = Object.fromEntries(KICKERS.map((k) => [k.id, k]));
+/** Did a landing at pz z from kicker `id` come down inside that kicker's landing zone (`land`)? */
+export const inLandingZone = (id, z) => { const k = KICKER_BY_ID[id]; return !!(k && k.land && z >= k.land[0] && z <= k.land[1]); };
 const _ra = {}, _rb = {}, _rn = {}, _tw = {};
 
 export const MODE = { RIDE: 'RIDE', AIR: 'AIR', GRIND: 'GRIND' };
@@ -92,7 +95,13 @@ function linePoint(ln, s) {
 function groundVy(r) {
   if (inGarden(r.x, r.z)) return 0;
   const sl = slopeAlong(r.x, r.z, r.heading, 0.25);
-  return Math.abs(sl) < 0.7 ? -Math.tan(sl) * r.speed : 0;
+  return Math.abs(sl) < slopeCap(r.x, r.z) ? -Math.tan(sl) * r.speed : 0;
+}
+/** The steepest ground that counts as a slope at (x, z), not a step: 0.7 rad (40 degrees) by a box and inside the
+ *  Scrap Garden, as today; on the mountain's snow RIDE.SNOW_SLOPE_MAX, so the cornice and the Last Send's 50 degree
+ *  lip are ridden as slopes (park v2 step 4). */
+function slopeCap(x, z) {
+  return inGarden(x, z) || solidAt(x, z) ? 0.7 : RIDE.SNOW_SLOPE_MAX;
 }
 /** The kicker a takeoff at (x, z) left from (within its width, between its run-up start and 1 m past the lip). */
 function kickerAt(x, z) {
@@ -131,7 +140,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     wall: null, // { target, left, id } while turning along a wall
     wallCooldown: 0,
     events: [],
-    stats: { respawns: 0, laps: 0, takeoffs: 0, landings: 0, minSpeed: Infinity, invalid: 0, walls: 0, hops: 0, grinds: 0, gaps: 0, bonks: 0, tows: 0 },
+    stats: { respawns: 0, laps: 0, takeoffs: 0, landings: 0, minSpeed: Infinity, invalid: 0, walls: 0, hops: 0, grinds: 0, gaps: 0, bonks: 0, tows: 0, lifts: 0 },
+    // this run (park v2): from the drop-in (or the lift) to the finish arch; `chain` is the TRIPLE CROWN's progress
+    run: { t0: 0, top: 0, finished: false, chain: [] },
     grind: null, // { kind: 'rail', q, s, dir, style, press, t, zone } or { kind: 'tow', tow, s, off }
     air: { exclude: null, off: false, target: null }, // the rail lock options of the current air
     excludeUntil: 0,
@@ -171,6 +182,30 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
     emit({ type: 'respawn', reason, wipe: RIDE.RESPAWN_WIPE });
     r.stats.respawns++;
+    r.run.chain.length = 0;
+    if (reason === 'restart') newRun();
+  }
+
+  function newRun() { r.run = { t0: r.time, top: 0, finished: false, chain: [] }; }
+
+  // ---- park v2, step 4: the finish arch and the lift (only a white wipe back to the summit until step 9) ----
+  function finishAndLift() {
+    if (!r.run.finished && r.z >= FINISH.pz && r.x >= FINISH.px0 - 30 && r.x <= FINISH.px1 + 30) {
+      r.run.finished = true;
+      emit({ type: 'finish', time: r.time - r.run.t0, top: r.run.top, respawns: r.stats.respawns });
+    }
+    if (r.mode !== MODE.RIDE) return;
+    for (const g of LIFT_GATES) {
+      if (Math.hypot(r.x - g.at[0], r.z - g.at[1]) > g.r) continue;
+      r.x = SPAWN.x; r.z = SPAWN.z; r.y = groundAt(SPAWN.x, SPAWN.z);
+      r.heading = SPAWN.heading || 0;
+      r.speed = RIDE.SPAWN_SPEED; r.vx = r.vz = 0; r.vy = groundVy(r);
+      r.slowT = 0; r.pushing = false; r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.railZone = false;
+      r.stats.lifts++;
+      emit({ type: 'lift', gate: g.id, phase: 'off', wipe: RIDE.LIFT_WIPE });
+      newRun();
+      return;
+    }
   }
 
   // the edges move with pz (limitsAt): their slope along pz, for the distance across and the inward normal
@@ -339,6 +374,15 @@ export function createRider({ spawn = SPAWN } = {}) {
   const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null } });
 
   function takeoff(vy, kind, { from = null, air = null } = {}) {
+    // park v2 (corrections C48, C54): off a mountain kicker the rider's speed is its speed along the lip, so the
+    // launch keeps that speed in the lip's direction: horizontal v cos(lip), upward v sin(lip). (On the ground the
+    // speed is the speed across the ground; the Scrap Garden's kickers launch as today.)
+    const k = r.mode === MODE.RIDE && kind !== 'hop-on' ? KICKER_BY_ID[kickerAt(r.x, r.z)] : null;
+    if (k && k.zone !== 'garden' && r.vy > 0) {
+      const c = r.speed / Math.hypot(r.speed, r.vy);
+      vy += r.vy * (c - 1);
+      r.speed *= c;
+    }
     r.mode = MODE.AIR;
     r.vx = Math.sin(r.heading) * r.speed;
     r.vz = Math.cos(r.heading) * r.speed;
@@ -379,14 +423,25 @@ export function createRider({ spawn = SPAWN } = {}) {
     const surface = solid && g > snowAt(r.x, r.z) + 1e-3 ? solid.id : 'snow';
     // carry on along the ground from here
     const sl = slopeAlong(r.x, r.z, r.heading, 0.25);
-    r.vy = Math.abs(sl) < 0.7 ? -Math.tan(sl) * r.speed : 0; // a box edge under the board is not a slope
+    r.vy = Math.abs(sl) < slopeCap(r.x, r.z) ? -Math.tan(sl) * r.speed : 0; // a box edge under the board is not a slope
     r.stats.landings++;
     emit({ type: 'land', grade, airTime: r.airTime, from: r.takeoffFrom, surface, x: r.x, z: r.z, speed: r.speed, e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch });
     if (surface !== 'snow' && BOX_BY_ID[surface] && BOX_BY_ID[surface].roofRide) emit({ type: 'roof', solid: surface });
-    // gaps over a box: CONTAINER HOP (K1 over D1) and BUS GAP (K4 over D3), landing past the box's far side
+    // gaps over a box: CONTAINER HOP (K1 over D1) and BUS GAP (K4 over D3), landing past the box's far side;
+    // park v2: landing past a pz (CABIN FEVER, HAUL ROAD, THE LAST SEND), onto a box (ROOF GAP), and a chain of
+    // kickers each landed inside its landing zone, one after the other (TRIPLE CROWN)
     for (const gp of GAPS) {
-      if (!gp.over || gp.from !== r.takeoffFrom || surface !== 'snow') continue;
-      if (r.z > BOX_BY_ID[gp.over].pz1) { r.stats.gaps++; emit({ type: 'gap', id: gp.id, label: gp.label, points: gp.points }); }
+      let hit = false;
+      if (gp.chain) {
+        const c = r.run.chain, i = gp.chain.indexOf(r.takeoffFrom);
+        if (i < 0) continue;
+        if (i === c.length && inLandingZone(r.takeoffFrom, r.z)) c.push(r.takeoffFrom); else c.length = 0;
+        if (c.length === gp.chain.length) { hit = true; c.length = 0; }
+      } else if (gp.from !== r.takeoffFrom) continue;
+      else if (gp.over) hit = surface === 'snow' && r.z > BOX_BY_ID[gp.over].pz1;
+      else if (gp.past !== undefined) hit = surface === 'snow' && r.z > gp.past;
+      else if (gp.onto) hit = surface === gp.onto;
+      if (hit) { r.stats.gaps++; emit({ type: 'gap', id: gp.id, label: gp.label, points: gp.points }); }
     }
     r.airTime = 0; r.landing = null; r.wall = null; r.hoop = false; r.gapFrom = null;
   }
@@ -711,6 +766,16 @@ export function createRider({ spawn = SPAWN } = {}) {
       // the snow falls away: fly unless the hop would be tiny (glue)
       const p = predictAir({ x: ox, y: r.y, z: oz, vx: Math.sin(r.heading) * r.speed, vy: r.vy, vz: Math.cos(r.heading) * r.speed });
       if (!(p.time < RIDE.GLUE_TIME && p.maxAbove < RIDE.GLUE_HEIGHT)) {
+        const k = KICKER_BY_ID[kickerAt(ox, oz)];
+        if (k && k.zone !== 'garden') {
+          // off a mountain kicker: this step's flight ends past the lip (above the snow there), and the launch
+          // turns the speed along the lip (takeoff) from there; flying this step at the slower launch speed from
+          // short of the lip would meet the last of the ramp
+          r.x = nx; r.z = nz; r.y = yb;
+          takeoff(r.vy, 'lip');
+          r.airTime = dt;
+          return;
+        }
         takeoff(r.vy, 'lip');
         stepAir(dt, input);
         return;
@@ -718,8 +783,10 @@ export function createRider({ spawn = SPAWN } = {}) {
     }
     // stay on the ground; vertical speed is the ground's. A step (onto or off a box top, steeper than 45
     // degrees) is not a slope and gives no vertical speed
+    // (park v2: on the mountain's snow, away from boxes, up to RIDE.SNOW_SLOPE_MAX is a slope: the Last Send's lip)
     const rise = g1 - r.y, run = Math.hypot(nx - ox, nz - oz);
-    r.vy = Math.abs(rise) > run * 1.0 + 1e-4 ? 0 : rise / dt;
+    const stepRatio = garden || solidAt(nx, nz) || solidAt(ox, oz) ? 1.0 : Math.tan(RIDE.SNOW_SLOPE_MAX);
+    r.vy = Math.abs(rise) > run * stepRatio + 1e-4 ? 0 : rise / dt;
     r.x = nx; r.z = nz; r.y = g1;
     quarterLaunch(ox, oz);
   }
@@ -868,6 +935,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.mode !== MODE.GRIND) r.railZone = false;
     r.speedNow = r.mode === MODE.AIR ? Math.hypot(r.vx, r.vz) : r.speed;
     r.stats.minSpeed = Math.min(r.stats.minSpeed, r.speedNow);
+    r.run.top = Math.max(r.run.top, r.speedNow);
+    finishAndLift();
 
     // stuck guard: too slow for 1 s, or an invalid position, or under the ground
     const g = groundAt(r.x, r.z);

@@ -125,9 +125,17 @@ test('L4 landing zone is clear of everything else', () => {
 });
 
 test('rail paths: 0.5 m samples and the plan lengths', () => {
-  const plan = { R1: 14, R2: 11, R3a: 9, R3b: 9, R5: 5, R4a: 12.7, R4b: 13.5, R7: 6.3, R8: 6.8, R9: 6.8, R6: 9.6, P1: 14, P2: 14.6, P3: 13.9, P4: 13.4 };
+  const plan = { R1: 14, R2: 11, R3a: 9, R3b: 9, R5: 5, R4a: 12.7, R4b: 13.5, R7: 6.3, R8: 6.8, R9: 6.8, R6: 9.6, P1: 14, P2: 14.6, P3: 13.9, P4: 13.4,
+    // park v2 (PLAN-v2 section 3 with the corrections C24, C25, C36, N03, N04): the main line's rails
+    BTR1: 14, BTR2: 14, BTR3: 14, BTWR1: 24, BTR4: 20, BTR5: 15, BTWR2: 34, PLR1: 17, PLR2: 23, PLP0: 19,
+    PLRA: 10, PLRB: 10, PLRC: 10, PLRD: 10, PLR4: 34 };
+  assert.deepEqual(RAIL_PATHS.map((p) => p.id).filter((id) => !(id in plan)), [], 'every rail has a plan length');
+  // (the plan gives a stair rail's length across the ground, from its first point to its last: a rail down the
+  // Proving Line's 22 degree stairs is 17 m long on the map and 17.9 m along the tube)
+  const across = (p) => { let L = 0; for (let i = 3; i < p.pts.length; i += 3) L += Math.hypot(p.pts[i] - p.pts[i - 3], p.pts[i + 2] - p.pts[i - 1]); return L; };
   for (const p of RAIL_PATHS) {
-    near(p.length, plan[p.id], plan[p.id] * 0.05, `${p.id} length`);
+    const len = p.rail.zone !== 'garden' && p.rail.ref === 'ground' ? across(p) : p.length;
+    near(len, plan[p.id], plan[p.id] * 0.05, `${p.id} length`);
     for (let i = 1; i < p.cum.length; i++) near(p.cum[i] - p.cum[i - 1], 0.5, 0.06, `${p.id} spacing`);
   }
   near(RAIL_BY_ID.R1.pts[1], T.baseAt(-28, 19 + G) + 0.8, 1e-6, 'R1 start height');

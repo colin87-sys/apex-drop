@@ -118,7 +118,7 @@ export const GAPS = [
   { id: 'BOOM_TO_BOOM', label: 'BOOM TO BOOM', from: 'R4a', to: 'R4b', points: 400 },
   { id: 'BUS_GAP', label: 'BUS GAP', from: 'K4', over: 'D3', points: 1000 },
   { id: 'THREADED', label: 'THREADED', through: 'H1', points: 1500 },
-];
+].map((g) => ({ ...g, zone: 'garden' }));
 
 export const RESPAWNS = [[0, -8], [-28, 14], [28, 14], [0, 84], [-26, 84], [30, 84], [0, 150], [-30, 148], [26, 148]].map(gz);
 

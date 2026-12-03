@@ -20,8 +20,8 @@ import { PARK } from '../park/layout.js';
 
 export const TILES = {
   X0: -512, Z0: -512, COLS: 4, ROWS: 16, // level-2 blocks of 256 m: px -512 to 512, pz -512 to 3584
-  L0_RANGE: 130, // m from the camera: level-0 tiles (plan 150; QUALITY[tier].l0Range sets it)
-  L1_RANGE: 520, // level-1 blocks
+  L0_RANGE: 110, // m from the camera: level-0 tiles (plan 150, its fallback 110; QUALITY[tier].l0Range sets it)
+  L1_RANGE: 400, // level-1 blocks (plan 520: with the main line's features 400 keeps the snow under 110,000, V2-CHANGES step 4)
   HYSTERESIS: 20,
   QUEUE_RANGE: 170, // tiles within this of the rider are queued
   CACHE: 40, // level-0 tiles kept

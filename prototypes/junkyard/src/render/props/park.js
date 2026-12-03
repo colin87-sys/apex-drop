@@ -284,6 +284,7 @@ function angleSteel(pb, path) {
 
 function rails(pickPz, r) {
   for (const path of RAIL_PATHS) {
+    if (path.rail.zone !== 'garden') continue; // the mountain's rails: src/render/props/mainline.js
     const pb = pickPz(path.pts[2]);
     const rail = path.rail;
     if (rail.id === 'R1') { buildKinkRail(pb, path); continue; }
@@ -433,6 +434,7 @@ function tyre(pb, x, y, z, R = 0.42, t = 0.16, rot = 0, opts = {}) {
 function bonks(pick, r) {
   for (const t of BONK_TARGETS) {
     const def = BONKS.find((d) => d.id === t.id);
+    if (def.zone !== 'garden') continue; // the mountain's: src/render/props/mainline.js
     const pb = pick(t.z), x = t.x, z = -t.z, y = t.y0;
     if (def.kind === 'drum') { pb.wobble = t.id; buildDrum(pb, x, y + 0.04, z, P[def.colour] || P.fadedBlue); pb.wobble = null; }
     else if (def.kind === 'tyres') {
@@ -656,9 +658,9 @@ export function buildParkProps() {
   rails(pick, r);
   funbox(pick(gz(126)), SOLIDS.find((s) => s.id === 'F1'));
   dock(pick(gz(160)), SOLIDS.find((s) => s.id === 'D5'), decals);
-  for (const s of STAIR_SOLIDS) stairs(pick(s.pz0), s);
-  tankQuarter(pick(gz(100)), QUARTERS[0], decals);
-  copingQuarter(pick(gz(160)), QUARTERS[1]);
+  for (const s of STAIR_SOLIDS) stairs(pick(s.pz0), s); // (the Garden's S1; the mountain's stairs are STAIR_PROPS)
+  tankQuarter(pick(gz(100)), QUARTERS.find((q) => q.id === 'Q1'), decals);
+  copingQuarter(pick(gz(160)), QUARTERS.find((q) => q.id === 'Q2'));
   bonks(pick, r);
   const hook = hoop(pick(gz(142)));
   for (const c of SCENERY.towerCranes) towerCrane(pick(c.at[1]), c, c.holds ? hook : null);

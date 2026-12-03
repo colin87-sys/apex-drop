@@ -19,6 +19,7 @@ import { PropBuilder } from './props/builder.js';
 import { corrugatedWall } from './props/container.js';
 import { buildTows } from './props/tows.js';
 import { buildParkProps } from './props/park.js';
+import { buildMainlineProps } from './props/mainline.js';
 import { buildDecalGeometry, toAtlas } from './props/decals.js';
 import { getGraffitiAtlas } from './graffiti.js';
 import { buildPlaceholderRider, planarShadowGeometry } from './placeholderRider.js';
@@ -73,7 +74,9 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   buildTows(tows);
   const junkMat = createJunkMaterial();
   const inkMat = createOutlineMaterial();
-  for (const [key, pb] of [...Object.entries(builders), ['tows', tows]]) {
+  // park v2 step 4: the main line above and below the Garden, one merged mesh per zone (grey boxes)
+  const { builders: mainline } = buildMainlineProps();
+  for (const [key, pb] of [...Object.entries(builders), ['tows', tows], ...Object.entries(mainline).map(([k, b]) => [`main:${k}`, b])]) {
     const { geo, ink } = pb.build();
     const props = new THREE.Mesh(geo, junkMat);
     props.name = `props:${key}`;

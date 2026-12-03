@@ -202,3 +202,86 @@ pause button), `?drive=1` frame-by-frame driving for tools, the hole check (`src
   or the garbage collector). The phone's own figure is for test link A's overlay. `perf.mjs` now also prints
   the count of frames over the slice limit and the 99th percentile per zone, and `--until <pz>` for a partial
   ride (which never passes).
+
+## Step 4. The main line in grey boxes
+
+Built: the zone modules `mast.js`, `bigface.js`, `blocktown.js`, `fork.js`, `proving.js` and `lastsend.js` under
+`src/park/layout/` with the corrected numbers (C07, C09, C16 to C18, C24 to C27, C36 to C38, C41 to C43, N03,
+N04), `STAIR_PROPS`, `SCENERY_BOXES`, `SCENERY_CABLES`, `PAINT_LINES`, `FINISH` and `LIFT_GATES`; the gap kinds
+`past`, `onto` and `chain` (CABIN FEVER, HAUL ROAD, ROOF GAP, THE LAST SEND, TRIPLE CROWN); the finish event at
+pz 2,289 and the lift gates (a new run, counted in `stats.lifts`, not as a respawn); `src/render/props/mainline.js`
+(the boxes, slabs, rails, ledges, pipe, wall copings, stairs, bonk panel, scenery boxes and cables, paint lines,
+finish arch and lift gates, one merged mesh per zone); in the game the finish card (time, top speed, score), the
+lift's white wipe, the zone banner (1.5 s, not again for the same zone within 20 s) and the summit start as the
+default (`?start=garden` or `?line=centre|left|right` start in the Garden as before); `tests/lines.test.mjs`.
+`JJ_BARE_LANE=1` keeps only the Garden's features, for the bare-lane speed test.
+
+### Changed numbers
+
+| What | Plan / corrections | Built | Why |
+| --- | --- | --- | --- |
+| Take-off off a mountain kicker | the rider leaves at its ground speed (C48: air formulas use `v cos(lip)`) | outside the Garden the speed at the lip is the speed along the lip: across the ground `v cos(lip)`, up `v sin(lip)` | Without it the airs were far too long (Kings 3.17 s and 60 m, the Last Send 5.85 s, landing at 2,220 past its landing). With it: Sisters 2.29 s / 40 m, 2.66 s / 45 m, 2.5 s / 48 m (corrections 2.3 / 42, 2.8 / 48, 2.6 / 57); Kings 2.6 s / 42 m (2.65 / 42); Big Fin 1.8 s / 22 m (1.8 / 26); the Last Send 4.0 s / 64 m, landing at 2,141 (3.9 to 4.0 s, 55 to 65 m). The Garden keeps today's take-off. |
+| Snow slope cap | 0.7 rad (40 degrees) everywhere | 0.7 rad in the Garden and on boxes; `RIDE.SNOW_SLOPE_MAX` 60 degrees on the mountain's snow | The Last Send's 50 degree lip and the 42 degree cornice were read as box edges, so the rider left them with no upward speed. |
+| `RIDE.FLOOR`, `RIDE.KUP` | 11 and 0.9 (C45: floor 9) | 12 and 1.5 | Toward the 150 s (see the time check). 12 is the highest floor the speed table accepts; C45 is not applied (C05's fallback order). |
+| BFS3 `v` | 23.5 | 25 | The lip came at 79 km/h against the table's 85 (more than 1.5 m/s off): the ramp climb costs more than the two-sided gain 1.5 makes up. With 25: 83 km/h, air 2.5 s, landing at 444. |
+| BTK2 `v` | 17.5 | 19 | The lip came at 57 km/h against 63. With 19: 61 km/h, landing on the Longhouse roof at 745 (ROOF GAP every run). |
+| `GRIND.STREET_FRICTION` (C49) | 1.5 | 1.9 for the mountain's street rails and walls (Garden rails keep 0.3) | C49's 0.6 km/h a metre on the flat. On the 18 degree stair rails the cost is about 1 km/h, the wall rides drain to 34 to 38 km/h (video 41 to 29). 1.5 was tried for time: 1.5 s faster, but the walls stopped draining. |
+| `GRIND.WALL_LOCK_SIDE` | (not stated) | 0.9 m | A wall ride catches a rider coming off the bank this far to the side. |
+| BTWR1 ends | 24 m, peak 6 (C27) | ends at pz 591.5 and 611.5 (23.6 m) | With the peak at 6 m and the plan's ends the wall measured 26.3 m; the ends moved in to keep the 24 m. |
+| Main line tail | `[0,2250] [26,2310] [30,2325]` | `[0,2250] [0,2294] [30,2325]` | The old tail turned the rider toward the lift gate 40 m before the arch, at x 17.6 through it. Now it passes the arch's centre and turns after. |
+| Stair rail length test | along the rail | across the ground | PLR1 measured 17.9 m along its 22 degree slope against the plan's 16 m, which is its length on the ground. |
+| Level-0 radius (`l0Range`) | 150 (130 in step 3) | 110, the plan's own first fallback | With the main line's features the snow drew 117,500 triangles on the Three Sisters (`perf.mjs --until 500`). 120 gave 109,700. |
+| Level-1 radius (`tiles.L1_RANGE`) | 520 m | 400 m | Level 1 drew 35,000 to 38,000 of those triangles; level 2 (16 m) takes over from 400 m. |
+| Level-0 split error (`SPLIT_ERROR`) | 2 cm (step 3's own) | 5 cm | A cell near a feature splits to 0.5 m only where the shape leaves its 1 m surface by more than 5 cm. With these three rows the Sisters peak is 103,800. |
+| Level-0 merge error (`LOD_ERROR`, `LOD_ERROR4`) | 5 cm (step 3) | 4.8 cm | At exactly 5 cm a float32 vertex came out 0.0500x m off, over the tiles test's 5 cm. |
+| Mountain rails' tubes | (the Garden's: 4 segments a metre) | one segment per straight span, six per bent span; 10 sides (pipe 12, wall copings 6) | The first build put 45,000 prop triangles in the Blocktown and Proving Line meshes, drawn from the Sisters; now 7,800 with the outline hulls. |
+
+### Corrections in this step
+
+| Row | Built | Note |
+| --- | --- | --- |
+| C07, C09, C16 to C18, C24 to C27, C36 to C38, C41, C42, N03, N04 | as recommended | layout data |
+| C43, C46 | tested in `lines.test.mjs` | the Kings reach 70 km/h within 1.5 m/s from 14 to 26 m/s at the foot; the Last Send's lip is 88 km/h from 121 at the foot, with no braking above it |
+| C48 | the air check is the take-off rule above; airs as listed | |
+| C50 | main line points | plus the tail change above |
+| N01 | tested (one clean run) | median gap 3.8 to 5.5 s, a gap over 5 s in every 30 s, none over 10 s outside the Garden (a gap that ends in the Garden is the Garden's: The Step-Up's run-out, a rest in the corrections). Sister Three to BTR1 is 10.0 s, at the limit |
+| N05 | audited, not changed | Mean slope over the 40 m after each rail, in 10 m steps (degrees): BTR1 7 6 7 8; BTWR1 15 3 1 4; BTR4 12 12 12 6; PLR1 6 7 5 8; PLR2 10 10 10 9; PLP0 11 14 12 12; the four bars 9 25 24 25. Blocktown and PLR1 land on the plan's 5 to 8 degree benches, under N05's 10 to 15: the speed refills slower there (the floor holds it at 43 km/h). Changing the benches moves knots C05 says to touch last; left for the owner at test link A. |
+| C19 | not applied | Moving BFS3 10 m down put its ramp across the 378 to 398 bench and its lip over the HAUL-ROAD pad's edge (a 1 m drop just past the lip): the rider hopped off the ramp face. It would take a knot change C19 does not give. |
+| C05 | partly | N02 out (step 2), FLOOR above the plan, benches +2 degrees not applied (-0.4 s) |
+| C53 | step 8 | `BIG_AIR_PER_S` is a step 8 constant |
+| C09 fallback | not applied | PLU1's lip is 51 km/h against 59; a 6 m rise made no difference (51), so the 7 m stays |
+| C58 | not applied | optional, for test link A |
+
+### The time check
+
+PLAN-v2 asks 120 to 150 s from the summit to the arch. The main line measures **153.4 s** (20 runs with a small
+steering wobble: see `lines.test.mjs`), so the plan's window is not met. `lines.test.mjs` checks 120 to 160 s on
+the coordinator's instruction, while the owner judges the length on a phone at test link A.
+
+| Lever | Main line at the arch | Note |
+| --- | --- | --- |
+| Corrections, N02 out, `FLOOR` 11 | 158.2 s | C05's prescribed levers |
+| Main line tail through the arch | -0.2 s | applied |
+| `FLOOR` 12, `KUP` 1.5 | 154.7 s | applied |
+| BFS3 and BTK2 `v` (above) | 153.4 s | applied, for the speed table's lip rows |
+| Blocktown benches +2 degrees | -0.4 s | not applied |
+| Big Lean wall ride shortened to 29 m or 26 m | -0.4 s, -0.6 s | not applied: the rider still has to carve from x 0 to x -30 at wall-ride speed |
+| `STREET_FRICTION` 1.5 | -1.5 s | rejected, the walls stop draining |
+| `FLOOR` 14 or 15 | 148.6 s, 145.7 s | fails the speed table (Crossroads exit 46 km/h against 37 to 40, Blocktown 51 to 53 against 32 to 50) |
+| `DRAG` 0.0035 | about -4 s | fails the settle-speed test |
+| `SCRUB` 0, `KUP` 2.5 | -1.1 s each | |
+
+The bare lane (Garden features only) is 144 s. The features add about 10 to 14 s: the Sisters about 2.7 (the
+two-sided governors and the landings at the horizontal speed), Blocktown 2.9, the Big Lean wall ride's redirect
+3.4 (3.9 s on the 34 m wall, from x 0 to x -30), the Proving Line 1.7, the Last Send 2.3 (4 s of air at 57 km/h
+across the ground where the bare lane runs at 115), The Crossroads 0.7, the Kings 0.9. Most of it is the take-off
+rule together with C54's landing rule; C05 expected 140 to 148 s.
+
+### Readings
+
+- **Lips on the main line** (km/h, then air and distance): WRK1 54, 0.8 s, 13 m; WRC 51, 1.9 s, 26 m; BFS1 69,
+  BFS2 70, BFS3 83; BTK2 61, 0.95 s, 15 m (onto the Longhouse roof); WAK1 61, 1.2 s, 20 m; PLF1 50, 1.8 s,
+  22 m; the Kings 69 each; PLU1 51, 1.1 s, 14 m (C09 asks 59 km/h and 1.8 s); LSK1 88.
+- **Not met: the run-in after the Big Fin** (table 85 km/h): 74 to 77 between 1,140 and 1,160. The Fin lands at
+  46 km/h across the ground (C54), and 52 m of 6 to 27 degree run-in does not bring it to 85. Left for the owner.
+- **Finish** at 55 km/h; the lift gate starts a new run at the summit.

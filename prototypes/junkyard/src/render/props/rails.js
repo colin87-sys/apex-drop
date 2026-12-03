@@ -14,9 +14,9 @@ function pathCurve(path, drop = 0) {
 }
 
 /** Painted tube along a rail path: colour fades to bare steel on top where boards slide. */
-export function addPaintedTube(pb, path, { colour, radius, radial = 12, square = false }) {
+export function addPaintedTube(pb, path, { colour, radius, radial = 12, square = false, segs: segsOver = 0 }) {
   const curve = pathCurve(path, radius);
-  const segs = Math.max(8, Math.round(path.length / 0.25));
+  const segs = segsOver || Math.max(8, Math.round(path.length / 0.25));
   const g = new THREE.TubeGeometry(curve, segs, radius, square ? 4 : radial, false);
   const paint = lin(colour), bare = lin('#b9bec7');
   pb.add(g, {

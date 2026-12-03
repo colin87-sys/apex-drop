@@ -15,8 +15,10 @@ export const RIDE = {
   // park v2 speed rule (PLAN-v2 section 6), outside the Scrap Garden:
   //   ds/dt = G sin(slope) - F - D s^2 - SCRUB |steer| s + KUP max(0, FLOOR - s) + GOV (v - s) in a run-in
   SPAWN_SPEED: 11, // m/s at a spawn or respawn outside the Garden (40 km/h, corrections section 2i)
-  FLOOR: 9, // m/s the rider is pushed back up to (corrections C45; plan 11, was CRUISE 12, which also pulled speed down)
-  KUP: 0.9, // per s, upward only (was RELAX 0.9 both ways)
+  // m/s the rider is pushed back up to (plan 11; corrections C45 9; was CRUISE 12, which also pulled speed down).
+  // Step 4: 12 with KUP 1.5, the most the speed table allows, toward the main line's 150 s (V2-CHANGES step 4)
+  FLOOR: 12,
+  KUP: 1.5, // per s, upward only (plan 0.9; was RELAX 0.9 both ways)
   FRICTION: 0.5, // m/s^2
   DRAG: 0.0042, // per m: settles at 18 m/s on 12 degrees, 26 on 24, 31 on 30
   SCRUB: 0.04, // per m: carving at full steer costs SCRUB * s m/s^2
@@ -73,6 +75,8 @@ export const RIDE = {
   STUCK_SPEED: 2,
   STUCK_TIME: 1,
   RESPAWN_WIPE: 0.25,
+  SNOW_SLOPE_MAX: 60 * DEG, // park v2 step 4: steeper snow than 40 degrees (the cornice, the Last Send's lip) is still a slope
+  LIFT_WIPE: 0.6, // park v2 step 4: the lift is a white wipe back to the summit (the Skip Line is step 9)
 };
 
 // ---- AIR ----
@@ -115,7 +119,11 @@ export const GRIND = {
   SPEED_MIN: 8,
   SPEED_MAX: 26, // was 20: rails below the big jumps are entered faster
   SLOPE_ACCEL: 6,
-  FRICTION: 0.3, // or the rail's own `friction` (street rails 1.5)
+  FRICTION: 0.3, // or the rail's own `friction`, or STREET_FRICTION
+  // street rails (PLAN-v2: 1.5). Corrections C49: a 14 m rail at 12 m/s costs about 8 km/h and a 26 m rail about
+  // 16 km/h on the flat (0.6 km/h a metre); 1.9 does that, and a rail down a 18 to 22 degree stair still holds speed
+  STREET_FRICTION: 1.9,
+  WALL_LOCK_SIDE: 0.9, // a wall ride catches an airborne rider this far to the side (PLAN-v2 section 6, GRIND)
   HOP_ON_RANGE: 5, // m, or HOP_ON_TIME seconds of travel when that is further
   HOP_ON_TIME: 0.4,
   HOP_ON_ANGLE: 25 * DEG,
@@ -304,12 +312,11 @@ export const LIGHT = {
 // ---- Quality tiers and budgets ----
 export const QUALITY = {
   // cheapShadow: the snow samples the shadow map with 4 taps (one bilinear texel) instead of 16
-  // shadowMap: the near shadow map (park v2); l0Range: the level-0 snow tile radius in m (plan 150; 130, with the
-  // 5 cm level-0 merge in tilebuild.js, keeps the snow under 110,000 triangles on the Three Sisters; the plan's first
-  // fallback if the phone misses is 110)
-  high: { shadowMap: 4096, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 2, cheapShadow: false, l0Range: 130 },
-  medium: { shadowMap: 2048, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 1.5, cheapShadow: true, l0Range: 130 },
-  low: { shadowMap: 1024, sparkle: false, particles: 0.5, riderShadow: 'ellipse', maxPixelRatio: 1.25, cheapShadow: true, l0Range: 130 },
+  // shadowMap: the near shadow map (park v2); l0Range: the level-0 snow tile radius in m (plan 150, its first
+  // fallback 110; step 3 bare snow fitted 110,000 triangles at 130, step 4's features need 110: V2-CHANGES)
+  high: { shadowMap: 4096, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 2, cheapShadow: false, l0Range: 110 },
+  medium: { shadowMap: 2048, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 1.5, cheapShadow: true, l0Range: 110 },
+  low: { shadowMap: 1024, sparkle: false, particles: 0.5, riderShadow: 'ellipse', maxPixelRatio: 1.25, cheapShadow: true, l0Range: 110 },
   PIXEL_RATIO_STEP: 0.25,
   SLOW_FRAME_MS: 20,
   SLOW_FOR_S: 2,

@@ -1,0 +1,74 @@
+// Park v2, zone 3 centre: Blocktown, the concrete street and building zone (docs-plan/PLAN-v2.md section 3,
+// px -45 to 45, pz 530 to 790). Step 4 builds the centre, the main line's features; the left and right lanes
+// (BTK1, BTR6, BTR7, BTK3, the Block Hop) are step 6. Corrected numbers (docs-plan/V2-CORRECTIONS.md): C24 the
+// roof gap, C25 the Long Flight, C26 the stair width, C27 the Gate wall ride's height.
+//
+// Wall rides are rails with `shape: 'wall'` (h above the base snow): the rider hops on, slides them in GRIND
+// and leaves heading where the path ends. Stairs are props (`STAIR_PROPS`) on a step of the profile; the snow
+// under them is the ramp that is ridden. Street rails carry `street: true` (their friction is GRIND.STREET_FRICTION).
+
+export const QUARTERS = [
+  // The Parapet Deck: two curved concrete parapets facing each other across a snow terrace
+  { id: 'BTQ1', name: 'Parapet, left', lipPx: -8, side: -1, pz0: 534, pz1: 556, H: 1.8, R: 2.2 },
+  { id: 'BTQ2', name: 'Parapet, right', lipPx: 8, side: 1, pz0: 534, pz1: 556, H: 1.8, R: 2.2 },
+  // BTB1, the Gate bank: snow piled against the right slab, foot along px 4, rising toward +px (run 6, H 3.0)
+  { id: 'BTB1', name: 'Gate bank', bank: true, run: 6, lipPx: 10, side: 1, pz0: 590, pz1: 612, H: 3.0, group: 'BTD1' },
+  // BTB2, the Wall bank: foot along pz 778 from px -27 to 5, rising downhill (run 6, H 3.2), a counter-slope.
+  // Written as a bank across px in its own frame and turned -90 degrees about c, so its wall rises toward +pz.
+  { id: 'BTB2', name: 'Wall bank', bank: true, run: 6, c: [-11, 778], lipPx: -5, side: 1, pz0: 762, pz1: 794, H: 3.2, rot: -90, group: 'BTD6' },
+].map((q) => ({ ...q, zone: 'blocktown' }));
+
+export const KICKERS = [
+  // C24: BTK2 L9 W5 H3.4 lip 24, v 17.5 (63 km/h): onto the Longhouse roof. Named gap ROOF GAP
+  { id: 'BTK2', name: 'Roof kicker', c: [0, 730], L: 9, W: 5, H: 3.4, lip: 24, v: 19, land: [737, 767] },
+].map((k) => ({ ...k, zone: 'blocktown' }));
+
+export const MOUNDS = [
+  // C24: the landing mound moves to 755 to 767 with the shorter Longhouse
+  { id: 'BTM1', name: 'Landing mound', px: 0, pz0: 755, pz1: 767, W: 9, peak: 1.6, peakPz: 756, group: 'BTD5' },
+].map((m) => ({ ...m, zone: 'blocktown' }));
+
+export const BOXES = [
+  // The Gate: two leaning slabs (step 7 leans them), a lintel between them (scenery)
+  { id: 'BTD1', name: 'Gate slab, right', kind: 'slab', c: [11.75, 601], sx: 2.5, sz: 22, H: 6.5 },
+  { id: 'BTD2', name: 'Gate slab, left', kind: 'slab', c: [-11.75, 601], sx: 2.5, sz: 22, H: 6.5 },
+  { id: 'BTD3', name: 'The Depot', kind: 'building', c: [-24, 650], sx: 14, sz: 24, H: 7 },
+  { id: 'BTD4', name: 'Mural block', kind: 'block', c: [-10, 681], sx: 8, sz: 18, H: 5 },
+  // C24: the Longhouse is 18 m long (737 to 755); the roof stays below the kicker's lip
+  { id: 'BTD5', name: 'The Longhouse', kind: 'building', c: [0, 746], sx: 9, sz: 18, H: 3.2, roofRide: true },
+  { id: 'BTD6', name: 'The Big Lean', kind: 'slab', c: [-11, 786], sx: 32, sz: 2.5, H: 6.5 },
+].map((b) => ({ ...b, zone: 'blocktown' }));
+
+// C26: stairs 5 m wide with the rail on the centre line (BTS2 is centred on its rail, BTR4 at px 6)
+export const STAIR_PROPS = [
+  { id: 'BTS1', name: 'Stairs', px0: -2.5, px1: 2.5, pz0: 560, pz1: 572, steps: 16 },
+  { id: 'BTS2', name: 'Stairs', px0: 3.5, px1: 8.5, pz0: 680, pz1: 692, steps: 16 },
+].map((s) => ({ ...s, zone: 'blocktown' }));
+
+export const RAILS = [
+  { id: 'BTR1', name: 'First Flight', shape: 'round', d: 0.06, colour: 'pink', ref: 'ground', street: true, pts: [[0, 559, 0.8], [0, 573, 0.8]] },
+  { id: 'BTR2', name: 'Side ledge', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[-4.3, 559, 0.45], [-4.3, 573, 0.45]] },
+  { id: 'BTR3', name: 'Side ledge', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[4.3, 559, 0.45], [4.3, 573, 0.45]] },
+  // C27: the crest at 6.0 m (was 4.2) and the path still 24 m, so its ends move 1.5 m in (591.5 to 611.5); up the
+  // bank, across the slab face, back down
+  { id: 'BTWR1', name: 'Gate wall ride', shape: 'wall', d: 0.3, street: true, group: 'BTD1', pts: [[7.5, 591.5, 1.6], [9.8, 596.5, 5.1], [10.2, 601, 6.0], [9.6, 606, 4.6], [7, 611.5, 1.2]] },
+  // C25: 20 m (was 16)
+  { id: 'BTR4', name: 'Long Flight', shape: 'round', d: 0.06, colour: 'lime', ref: 'ground', street: true, pts: [[6, 676, 0.9], [6, 696, 0.9]] },
+  // C24: 15 m along the shorter roof
+  { id: 'BTR5', name: 'Roof-edge ledge', shape: 'angle', ref: 'roof:BTD5', street: true, group: 'BTD5', pts: [[4.3, 738, 0], [4.3, 753, 0]] },
+  // The redirect: in heading downhill, out heading left toward The Fork
+  { id: 'BTWR2', name: 'Big Lean wall ride', shape: 'wall', d: 0.3, street: true, group: 'BTD6', pts: [[0, 777, 0.4], [-1, 781, 1.8], [-6, 783.6, 4.0], [-14, 784.2, 4.6], [-22, 783.4, 3.4], [-28.5, 780, 1.0]] },
+].map((r) => ({ ...r, zone: 'blocktown' }));
+
+export const BONKS = [
+  { id: 'BTB-1', name: 'Hazard lamp', kind: 'lamp', at: [3, 652], height: 2.2, r: 0.4 },
+].map((b) => ({ ...b, zone: 'blocktown' }));
+
+export const GAPS = [
+  { id: 'ROOF_GAP', label: 'ROOF GAP', from: 'BTK2', onto: 'BTD5', points: 800 },
+].map((g) => ({ ...g, zone: 'blocktown' }));
+
+export const SCENERY_BOXES = [
+  { id: 'BT-LINTEL', name: 'Gate lintel', c: [0, 601], sx: 26, sz: 1.2, H: 1.0, on: 6.5, colour: '#a9adb5' },
+  { id: 'BT-SNOWCAT', name: 'Snowcat', c: [7, 727], sx: 3, sz: 5, H: 2.8, colour: '#B5432F' },
+];

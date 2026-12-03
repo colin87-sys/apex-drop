@@ -27,11 +27,11 @@ export const LEVELS = [
 // level-2 blocks off the rideable mountain (the flanks, the valley): a coarser grid and a deeper skirt (step 5
 // dresses them)
 export const FAR_BLOCK = { step: 32, skirt: 10 };
-const SPLIT_ERROR = 0.02; // a level-0 cell near a feature is split when its half-metre points leave it by this
+const SPLIT_ERROR = 0.05; // a level-0 cell near a feature is split when its half-metre points leave it by this (was 2 cm: V2-CHANGES step 4)
 const SPLIT_REACH = 4.7; // level 0: only cells within this of a feature are tested
-const LOD_ERROR = 0.05; // a 2 m block may differ from the snow by this at its edge midpoints and centre (4 cm drew 110,600 snow triangles on the Three Sisters; the tiles test allows 5)
+const LOD_ERROR = 0.048; // a 2 m block may differ from the snow by this at its edge midpoints and centre (4 cm drew 110,600 snow triangles on the Three Sisters; the tiles test allows 5)
 const LOD_FEATURE = 3; // 2 m blocks this close to a feature stay at 1 m (4 m blocks: 2 m further)
-const LOD_ERROR4 = 0.05;
+const LOD_ERROR4 = 0.048;
 const LOD1_ERROR = 0.12; // m: level 1 (150 to 520 m away) merges 4 m cells to 8 m where the snow stays this close
 
 // ---- contact shadow and corduroy (today's rules) ----

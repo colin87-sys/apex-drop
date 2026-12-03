@@ -3,11 +3,11 @@
 import { RAIL_PATHS, railPointAt } from '../park/rails.js';
 import { TOW_LINES } from '../park/zones.js';
 import { groundAt } from '../park/terrain.js';
-import { AIR } from '../config.js';
+import { AIR, GRIND } from '../config.js';
 
 // How far the riding surface sits above the path line (pipes are described by their top already).
 function feetOffset(r) {
-  if (r.shape === 'pipe' || r.shape === 'angle') return 0;
+  if (r.shape === 'pipe' || r.shape === 'angle' || r.shape === 'wall') return 0;
   if (r.shape === 'ledge') return 0.08;
   if (r.shape === 'boom') return 0.3;
   if (r.shape === 'flat') return 0.04;
@@ -24,10 +24,12 @@ export const RAILS_Q = RAIL_PATHS.map((p) => {
   const r = p.rail;
   return {
     id: p.id, path: p, rail: r, shape: r.shape, gapTo: r.gapTo || null,
-    friction: r.friction ?? null, // m/s^2 on this rail (park v2 street rails 1.5), else GRIND.FRICTION
+    // m/s^2 on this rail: its own, or the street rails' (park v2: BT, YD, CT, PL codes), else GRIND.FRICTION
+    friction: r.friction ?? (r.street ? GRIND.STREET_FRICTION : null),
     feet: feetOffset(r), length: p.length,
     // how far to the side an airborne rider is caught: wide bodies (pipes, booms) catch from their whole top
-    lockSide: Math.max(AIR.RAIL_LOCK_SIDE, r.shape === 'pipe' || r.shape === 'boom' ? (r.d || 0) / 2 + 0.1 : 0),
+    // (a wall ride is wide and forgiving: GRIND.WALL_LOCK_SIDE)
+    lockSide: Math.max(AIR.RAIL_LOCK_SIDE, r.shape === 'pipe' || r.shape === 'boom' ? (r.d || 0) / 2 + 0.1 : 0, r.shape === 'wall' ? GRIND.WALL_LOCK_SIDE : 0),
     material: r.shape === 'pipe' ? (r.material || 'concrete') : r.shape === 'ledge' ? 'concrete' : 'steel',
     x0: x0 - 2, x1: x1 + 2, z0: z0 - 2, z1: z1 + 2,
   };

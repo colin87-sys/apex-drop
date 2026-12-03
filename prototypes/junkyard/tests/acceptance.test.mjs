@@ -161,9 +161,13 @@ const APPROACH = {
   T1: { spawn: gs({ x: -48, z: 181, heading: -0.15 }), path: g([[-48, 181], [-50, 192]]), speed: 9 },
   T2: { spawn: gs({ x: 48, z: 181, heading: 0.15 }), path: g([[48, 181], [50, 192]]), speed: 9 },
 };
-for (const rl of RAILS) APPROACH[rl.id] = railApproach(rl.id);
+// Park v2: this is today's feature list, the Scrap Garden's. The mountain's features are checked by the main
+// line in tests/lines.test.mjs (step 4) and by their own approaches in step 6.
+const garden = (list) => list.filter((f) => f.zone === 'garden');
+for (const rl of garden(RAILS)) APPROACH[rl.id] = railApproach(rl.id);
 
-const FEATURES = [...KICKERS, ...RAMPS, ...MOUNDS, ...SPINES, ...QUARTERS, START_PAD, ...BOXES, ...STAIRS, ...RAILS, ...BONKS, HOOP, ...TOWS];
+const FEATURES = [...garden(KICKERS), ...garden(RAMPS), ...garden(MOUNDS), ...garden(SPINES), ...garden(QUARTERS), START_PAD, ...garden(BOXES), ...garden(STAIRS), ...garden(RAILS), ...garden(BONKS), HOOP, ...TOWS];
+const GARDEN_GAPS = garden(GAPS);
 
 function tryApproach(id, a) {
   const r = createRider({ spawn: a.spawn });
@@ -203,8 +207,8 @@ const GAP_RUNS = {
   BOOM_TO_BOOM: () => ({ ...railApproach('R4a'), pop: (r) => r.mode === MODE.GRIND && r.railZone }),
 };
 test('the six named gaps trigger', (tc) => {
-  assert.deepEqual(Object.keys(GAP_RUNS).sort(), GAPS.map((g) => g.id).sort());
-  for (const g of GAPS) {
+  assert.deepEqual(Object.keys(GAP_RUNS).sort(), GARDEN_GAPS.map((g) => g.id).sort());
+  for (const g of GARDEN_GAPS) {
     const res = tryApproach(g.id, GAP_RUNS[g.id]());
     assert.ok(res.ok, `${g.id}: ${JSON.stringify(res)}`);
     tc.diagnostic(`${g.id} after ${res.t.toFixed(2)} s`);

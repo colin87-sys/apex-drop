@@ -2,12 +2,21 @@
 // Every list is the zones' lists concatenated; ids are unique across the mountain. Pure data: no three.js.
 import * as M from './mountain.js';
 import * as G from './garden.js';
+import * as MAST from './mast.js';
+import * as BF from './bigface.js';
+import * as BT from './blocktown.js';
+import * as FK from './fork.js';
+import * as PL from './proving.js';
+import * as LS from './lastsend.js';
 
 export { GARDEN, PARK, LANES, MAIN_KNOTS, RIDGE_KNOTS, TROUGH_KNOTS, LANE_WEIGHTS, SHOULDER, REAR, LIMIT_KEYS, GROUND, TERRAFORM, PAD_RIM, SURFACES, ZONES } from './mountain.js';
 export { SLOPE_KNOTS, GARDEN_DECK, GARDEN_LAP_GATE, TOW_RELEASE_AIM, kickerSpan, mulberry32 } from './garden.js';
 
-// The zones that carry features. Each exports any of the lists below; later steps add the rest of the mountain.
-const ZONE_MODULES = [G];
+// The zones that carry features, top to bottom. Each exports any of the lists below; step 6 adds the side lines.
+// JJ_BARE_LANE=1 in a test's environment leaves out every zone but the Scrap Garden: the bare main lane that
+// step 2's speed table was measured on (tests/speed.test.mjs).
+const BARE = typeof process !== 'undefined' && process.env?.JJ_BARE_LANE === '1';
+const ZONE_MODULES = BARE ? [G] : [MAST, BF, BT, FK, PL, G, LS];
 const all = (key) => ZONE_MODULES.flatMap((m) => m[key] || []);
 
 export const KICKERS = all('KICKERS');
@@ -24,6 +33,14 @@ export const GAPS = all('GAPS');
 export const TAG_SPOTS = all('TAG_SPOTS');
 export const GRAFFITI = all('GRAFFITI');
 export const HOOP = G.HOOP;
+// Park v2: stair props (the snow under them is ridden), scenery boxes and cables (grey boxes in step 4, never
+// ridden), painted lines on the snow, the finish arch and the lift gates.
+export const STAIR_PROPS = all('STAIR_PROPS');
+export const SCENERY_BOXES = all('SCENERY_BOXES');
+export const SCENERY_CABLES = all('SCENERY_CABLES');
+export const PAINT_LINES = all('PAINT_LINES');
+export const FINISH = LS.FINISH;
+export const LIFT_GATES = LS.LIFT_GATES;
 
 // S0: the summit pad, flat, where every run starts.
 export const START_PAD = { id: 'S0', name: 'Summit pad', px0: -12, px1: 12, pz0: -30, pz1: 0 };
@@ -50,10 +67,10 @@ export const CHECKPOINTS = [
 
 // Suggested lines (section 5): guides for the autopilot and the line guide, not walls. `tail` runs from The
 // Edge to the lift gates; the Garden lines are today's lines moved down the mountain.
-const TAIL = [[0, 1845], [0, 2077], [0, 2250], [26, 2310], [30, 2325]];
+const TAIL = [[0, 1845], [0, 2077], [0, 2250], [0, 2294], [30, 2325]];
 export const LINES = {
   main: [
-    [0, -22], [0, 76], [0, 126], [0, 212], [0, 298], [0, 396], [0, 505], [0, 559], [0, 573], [7.5, 590], [7, 613], [4, 650],
+    [0, -22], [0, 76], [0, 126], [0, 212], [0, 298], [0, 396], [0, 505], [0, 559], [0, 573], [7.5, 591.5], [7, 611.5], [4, 650],
     [6, 676], [6, 696], [0, 722], [0, 730], [0, 755], [0, 777], [-28.5, 780], [-30, 826], [-30, 866], [-22, 892],
     [-4.5, 927], [-4.5, 944], [8, 966], [8, 989], [14, 998], [14, 1028], [4, 1056], [0, 1082], [0, 1182], [0, 1294],
     [0, 1406], [0, 1500], [0, 1542], [0, 1620], ...G.LINES.gardenCentre, ...TAIL,

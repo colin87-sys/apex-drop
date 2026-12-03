@@ -45,6 +45,15 @@ const CSS = `
 #hud .stamp.show { opacity: 1; transform: translate(-50%, -50%) rotate(-6deg) scale(1); }
 #hud .word { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.7); opacity: 0; transition: transform 0.1s, opacity 0.12s; font-size: 16px; }
 #hud .word.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+#hud .zone { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 12%); transform: translate(-50%, -8px); opacity: 0;
+  transition: opacity 0.25s, transform 0.25s; font-size: 22px; letter-spacing: 1px; --accent: #19D3F3; }
+#hud .zone.show { opacity: 1; transform: translate(-50%, 0); }
+#hud .finish { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%) skewX(-8deg) scale(0.8); opacity: 0;
+  transition: opacity 0.2s, transform 0.2s; background: var(--ink); padding: 10px 22px 12px; text-align: center; border-left: 5px solid #FF2E88; }
+#hud .finish.show { opacity: 1; transform: translate(-50%, -50%) skewX(-8deg) scale(1); }
+#hud .finish > * { transform: skewX(8deg); }
+#hud .finish b { display: block; font-weight: normal; font-size: 30px; color: #FFC21A; }
+#hud .finish small { display: block; font: 700 14px/1.5 system-ui, sans-serif; }
 #hud .prompt { position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 22%); transform: translateX(-50%);
   text-align: center; font-size: 26px; color: #fff; -webkit-text-stroke: 1.2px var(--ink); text-shadow: 0 3px 0 var(--ink);
   animation: jjpulse 1.1s ease-in-out infinite; transition: opacity 0.25s; }
@@ -94,6 +103,8 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
     <div class="chip grade"><span></span></div>
     <div class="stamp"></div>
     <div class="chip word"><span></span></div>
+    <div class="chip zone"><span></span></div>
+    <div class="finish"><b>FINISH</b><small></small></div>
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2>
       <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button></div>
@@ -105,6 +116,7 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
   const flowBar = $('.flow i'), flowBox = $('.flow'), flowWord = $('.flowword'), banked = $('.score .banked');
   const tricks = $('.tricks'), timer = $('.timer'), timerBar = $('.timer i');
   const grade = $('.grade'), gradeText = $('.grade span'), stamp = $('.stamp'), word = $('.word'), wordText = $('.word span');
+  const zone = $('.zone'), zoneText = $('.zone span'), finish = $('.finish'), finishText = $('.finish small');
   const prompt = $('.prompt'), paused = $('.paused'), spotsList = $('.paused ul');
   const perf = $('.paused .perf'), touchEls = [...root.querySelectorAll('.touch')];
   let touchNext = 0;
@@ -172,6 +184,14 @@ export function createHud({ onPause, onRestart, sticky = false } = {}) {
     /** A small word in the centre for things that are not scored (the rail style changing, a carve). */
     note(text, ms = 700) { wordText.textContent = text; flash(word, ms); },
     word(text, ms = 1200) { hud.stamp(text, ms); },
+    /** Park v2: the zone's name, small at the top, as the rider enters it. */
+    zone(name, ms = 1500) { zoneText.textContent = name; flash(zone, ms); },
+    /** Park v2: the finish card at the arch: the run's time, top speed and score. */
+    finish({ time, top, total: t }, ms = 4000) {
+      const m = Math.floor(time / 60), sec = (time - m * 60).toFixed(1).padStart(4, '0');
+      finishText.textContent = `${m}:${sec}  ·  top ${Math.round(top)} km/h  ·  ${fmt(t)}`;
+      flash(finish, ms);
+    },
     hidePrompt() { prompt.classList.add('gone'); },
     /** The frame counter line in the pause menu (real frames per second, render scale, tier). */
     setPerf(text) { if (perf.textContent !== text) perf.textContent = text; },

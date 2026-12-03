@@ -105,9 +105,9 @@ test('groundAt costs under 1.5 microseconds on average', () => {
 });
 
 test('the main lane is 2,350 to 2,500 m of path from the summit to the finish arch (corrections C04)', () => {
-  // arc length of the main lane's centre profile, pz 0 to 2,289
-  let len = 0, y0 = T.groundAt(0, 0);
-  for (let z = 0.5; z <= 2289; z += 0.5) { const y = T.groundAt(0, z); len += Math.hypot(0.5, y - y0); y0 = y; }
+  // arc length of the main lane's centre profile, pz 0 to 2,289 (the base snow: the lane, without the features on it)
+  let len = 0, y0 = T.baseAt(0, 0);
+  for (let z = 0.5; z <= 2289; z += 0.5) { const y = T.baseAt(0, z); len += Math.hypot(0.5, y - y0); y0 = y; }
   assert.ok(len >= 2350 && len <= 2500, `${len.toFixed(0)} m`);
   console.log(`# main lane path to the arch: ${len.toFixed(0)} m`);
 });

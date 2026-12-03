@@ -29,7 +29,7 @@ import { createSfx } from './audio/sfx.js';
 import { snowAt } from './park/terrain.js';
 import { createShell, loadSave } from './ui/shell.js';
 import { createTags } from './render/tags.js';
-import { POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt } from './park/zones.js';
+import { POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, zoneNameAt } from './park/zones.js';
 import * as THREE from 'three';
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -38,9 +38,10 @@ const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPS
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
 export function createGame({ scene, camera, canvas, params, renderer }) {
-  // Park v2, until the main line exists (step 4): the game starts in the Scrap Garden and the title ride laps
-  // today's three lines there. `?line=centre|left|right` keeps working.
-  const summit = params.get('start') === 'summit' || params.get('line') === 'main';
+  // Park v2 step 4: the game starts on the summit pad and the title ride follows the main line. `?start=garden`
+  // or `?line=centre|left|right` starts in the Scrap Garden as before (the title ride then laps its three lines).
+  const gardenLine = ['centre', 'left', 'right'].includes(params.get('line')) || /^garden/.test(params.get('line') || '');
+  const summit = params.get('start') !== 'garden' && !gardenLine;
   const SPAWN = summit ? SUMMIT_SPAWN : GARDEN_SPAWN;
   const rider = createRider({ spawn: SPAWN });
   const LINE_ALIAS = { centre: 'gardenCentreLap', left: 'gardenLeftLap', right: 'gardenRightLap' };
@@ -93,7 +94,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
   };
   const control = createControl(source);
 
-  const game = {
+  const game = { zone: null, zoneShown: {},
     rider, chase, autopilot, control, hud, gestures, score, view, anim, fx, tracks, sfx, shell, tags, titleMode,
     playing: false,
     paused: false,
@@ -201,7 +202,8 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
         game.lineName = next;
         autopilot = game.autopilot = createAutopilot({ line: next, railPops, tricks: showTricks });
       }
-      if (e.type === 'respawn') {
+      if (e.type === 'finish') hud.finish({ time: e.time, top: e.top * 3.6, total: score.banked + (score.line ? score.lineTotal() : 0) });
+      if (e.type === 'respawn' || e.type === 'lift') {
         wipe.style.opacity = '1';
         arriveAt = performance.now() + 130; // build behind the wipe once it is white (0.12 s), then clear it
         game.wipeHold = (e.wipe || 0.25) * 1000;
@@ -223,6 +225,13 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
     }
     control.actions.splice(0); // carves need nothing extra on screen
+    // park v2: the zone's name as the rider enters it (1.5 s; not again for the same zone within 20 s)
+    const zn = zoneNameAt(rider.x, rider.z);
+    if (zn && zn !== game.zone) {
+      const now = rider.time;
+      if (!ffwd && !(now - (game.zoneShown[zn] ?? -1e9) < 20)) { hud.zone(zn); game.zoneShown[zn] = now; }
+      game.zone = zn;
+    }
   }
 
   // optional fast-forward (deterministic screenshots)

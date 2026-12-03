@@ -1,13 +1,19 @@
 // Park v2, step 2 (docs-plan/PLAN-v2.md section 6): the new speed rule. A rider with no input rides the main
 // lane from the summit (no main-line features yet, only the Scrap Garden's) and meets the speed table; the
 // governor, the surfaces and the Garden's legacy rule each do what the plan says.
+//
+// Since step 4 the main line has its features. This file keeps measuring what step 2 measured, the bare lane:
+// JJ_BARE_LANE=1 leaves every zone but the Scrap Garden out of the layout (src/park/layout/index.js), so the
+// modules are imported after setting it. The same run with the features is tests/lines.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRider, GOV_ZONES, MODE, popZoneAt } from '../src/sim/rider.js';
-import { createAutopilot } from '../src/sim/autopilot.js';
-import { RIDE } from '../src/config.js';
-import { GARDEN, PARK } from '../src/park/layout.js';
-import { slopeAlong, surfaceAt } from '../src/park/terrain.js';
+
+process.env.JJ_BARE_LANE = '1';
+const { createRider, GOV_ZONES, MODE, popZoneAt } = await import('../src/sim/rider.js');
+const { createAutopilot } = await import('../src/sim/autopilot.js');
+const { RIDE } = await import('../src/config.js');
+const { GARDEN, PARK, KICKERS } = await import('../src/park/layout.js');
+const { slopeAlong, surfaceAt } = await import('../src/park/terrain.js');
 
 const DT = 1 / 120;
 const KMH = 1 / 3.6;
@@ -41,23 +47,30 @@ function rideMain() {
   let t = 0, k = 0;
   const marks = [...TABLE].sort((a, b) => a[1] - b[1]);
   seen.push({ row: marks[k++], speed: r.speedNow ?? r.speed, t: 0 }); // the summit, before the first step
-  while (t < 200 && r.z < 2339) {
+  // (since step 4 the main line's tail ends in lift gate LG2 at pz 2325, which lifts the rider to the summit:
+  // the ride ends there or at pz 2339, whichever comes first)
+  let end = r.z;
+  while (t < 200 && end < 2339) {
     r.step(DT, { steer: 0 });
     t += DT;
+    const lift = r.events.find((e) => e.type === 'lift');
+    if (lift) { end = 2325; break; }
+    end = r.z;
     while (k < marks.length && r.z >= marks[k][1]) seen.push({ row: marks[k++], speed: r.speedNow, t });
   }
-  return { r, t, seen };
+  return { r, t, seen, end };
 }
 
-test('no input from the summit: every speed checkpoint within 1.5 m/s, and pz 2339 in 120 to 150 s', () => {
-  const { r, t, seen } = rideMain();
+test('no input from the summit: every speed checkpoint within 1.5 m/s, and the lift gate (or pz 2339) in 120 to 150 s', () => {
+  assert.ok(KICKERS.every((k) => k.zone === 'garden'), 'the bare lane: only the Scrap Garden has features');
+  const { r, t, seen, end } = rideMain();
   const report = seen.map(({ row: [name, pz, lo, hi], speed }) => `${name} (pz ${pz}): ${(speed / KMH).toFixed(0)} km/h, table ${lo === hi ? lo : `${lo} to ${hi}`}`);
   for (const { row: [name, pz, lo, hi], speed } of seen) {
     const off = Math.max(0, lo * KMH - speed, speed - hi * KMH);
     assert.ok(off <= 1.5, `${name} at pz ${pz}: ${speed.toFixed(2)} m/s, table ${lo} to ${hi} km/h\n${report.join('\n')}`);
   }
   assert.equal(seen.length, TABLE.length);
-  assert.ok(r.z >= 2339, `stopped at pz ${r.z.toFixed(1)}`);
+  assert.ok(end >= 2325, `stopped at pz ${end.toFixed(1)}`);
   assert.ok(t >= 120 && t <= 150, `${t.toFixed(1)} s`);
   assert.equal(r.stats.respawns, 0);
 });
