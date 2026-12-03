@@ -102,6 +102,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     timeScale: 1,
     prev: null,
     seen: 0,
+    hitPause: 0, hang: 1,
     twist: 0, twistT: 1, twistAmp: 0, twistDur: 0.3,
     log: [], // recent events for tests and tools
     lineName: firstLine,
@@ -193,7 +194,8 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
       if (e.type === 'slash') doTwist(-0.55, 0.38);
       if (e.type === 'pop') {
-        if (e.perfect) hud.note('PERFECT POP', 900);
+        // fun pass 1c: a PERFECT POP stops the world for a beat (render side), with a ring and a kick of shake
+        if (e.perfect) { hud.note('PERFECT POP', 900); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.06); }
         if (navigator.vibrate) { try { navigator.vibrate(e.perfect ? 18 : 8); } catch { /* not allowed */ } }
       }
       if (e.type === 'lap' && !game.playing && LINE_ORDER.includes(game.lineName)) {
@@ -266,7 +268,10 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
       hang = 1 - FEEL.HANG_SLOW * Math.max(0, 1 - Math.abs(rider.vy) / FEEL.HANG_VY);
     }
     game.hang = hang;
-    const alpha = freeze || game.paused ? 1 : loop.advance(dt * game.timeScale * hang);
+    // fun pass 1c: the hit pause after a PERFECT POP holds the simulation (real time, never during a fast-forward)
+    let held = false;
+    if (game.hitPause > 0) { game.hitPause -= dt; held = true; }
+    const alpha = freeze || game.paused ? 1 : held ? loop.advance(0) : loop.advance(dt * game.timeScale * hang);
     handleEvents();
     const now = snap();
     const p = game.prev ? {
@@ -275,7 +280,7 @@ export function createGame({ scene, camera, canvas, params, renderer }) {
     } : now;
     game.twistT += dt;
     const tw = game.twistT < game.twistDur ? game.twistAmp * Math.sin(Math.PI * game.twistT / game.twistDur) : 0;
-    const adt = freeze ? 0 : Math.min(dt, 0.1) * game.timeScale * hang;
+    const adt = freeze ? 0 : held ? dt * 0.05 : Math.min(dt, 0.1) * game.timeScale * hang;
     anim.update(adt, animState());
     view.applyPose(anim.pose);
     view.update({ ...p, yaw: p.yaw + tw, trick: rider.tricks.view(), switch: rider.switch, speed: rider.speedNow }, adt);

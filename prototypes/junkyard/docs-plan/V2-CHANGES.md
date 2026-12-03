@@ -410,3 +410,16 @@ never above `PUMP.MAX_SPEED` 26 m/s. A `pump` event plays a chime that rises a t
 puff of spray. With no steering there is no stroke, so the no-input speed table is unchanged; the autopilot's own
 steering makes one pump on the main line, and the line tests still pass. Not in the Scrap Garden (today's rule).
 `tests/fun.test.mjs` checks the gain, the rhythm window and the cap.
+
+### 1c. Pop with a payoff
+
+| What | Was | Now |
+| --- | --- | --- |
+| PERFECT POP off a mountain kicker: upward speed added | 4.2 m/s (`RIDE.PERFECT_POP_UP`) | 5.4 (`RIDE.PERFECT_POP_UP_MOUNTAIN`) |
+| PERFECT POP off a mountain kicker: speed | x1.05 | x1.10 (`RIDE.PERFECT_POP_SPEED_MOUNTAIN`) |
+| The Scrap Garden's kickers | | unchanged (its tested gap carries rely on 4.2 and 1.05) |
+| On screen | the word PERFECT POP | plus a gold ring that opens flat around the board and a standing one at the hips (0.5 s, 0.8 to 6 m), a ring of gold sparks, a puff of snow, a small shake |
+| Sound | two-note chime | a whoomp under a three-note rise |
+| Hit pause | none | the world holds for 0.12 s of real time (`FEEL.HIT_PAUSE`; render side: the fixed step is not advanced) |
+
+A plain pop near a lip keeps the plain pop sound, 3 m/s and no speed gain.

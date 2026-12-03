@@ -120,7 +120,11 @@ export function createSfx() {
           if (o.id === 'B3' || o.id === 'H1') burst({ freq: 300, d: 0.15, peak: 0.4 });
           break;
         }
-        case 'perfect': tone(1318.5, { d: 0.35, peak: 0.18 }); tone(1760, { d: 0.5, peak: 0.16, at: 0.07 }); break;
+        // fun pass 1c: the PERFECT chime is a bright three-note rise over a whoomp, so it reads over the pop
+        case 'perfect':
+          tone(110, { to: 55, d: 0.3, peak: 0.4 }); burst({ type: 'bandpass', freq: 600, q: 0.6, d: 0.25, peak: 0.3, to: 2400 });
+          tone(1046.5, { d: 0.25, peak: 0.16, type: 'triangle' }); tone(1318.5, { d: 0.35, peak: 0.18, at: 0.06 }); tone(1760, { d: 0.6, peak: 0.18, at: 0.12 });
+          break;
         // fun pass 1b: a pump in time, a short rising two-note chime (higher each stroke in a row)
         case 'pump': { const f = 880 * Math.pow(2, Math.min(4, o.n || 0) / 12 * 2); tone(f, { d: 0.12, peak: 0.08, type: 'triangle' }); tone(f * 1.5, { d: 0.16, peak: 0.06, at: 0.05 }); break; }
         case 'bank': tone(420, { to: 1260, a: 0.02, d: 0.42, peak: 0.16, type: 'triangle' }); break;

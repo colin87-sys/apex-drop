@@ -67,6 +67,10 @@ export const RIDE = {
   POP_ZONE_TIME: 0.30,
   PERFECT_POP_UP: 4.2,
   PERFECT_POP_SPEED: 1.05,
+  // fun pass 1c: outside the Scrap Garden a PERFECT POP off a kicker pops higher and carries more speed (a plain
+  // pop near the lip stays POP_UP and no gain)
+  PERFECT_POP_UP_MOUNTAIN: 5.4,
+  PERFECT_POP_SPEED_MOUNTAIN: 1.1,
   BOX_LOOKAHEAD: 0.35, // s
   BOX_HOP_MIN: 0.45,
   BOX_HOP_MAX: 1.8,
@@ -309,6 +313,14 @@ export const FEEL = {
   HANG_AIR: 1.1,
   HANG_VY: 4,
   HANG_SLOW: 0.15,
+  // fun pass 1c: a PERFECT POP freezes the world for HIT_PAUSE s (real time; render side), with a gold ring
+  HIT_PAUSE: 0.12,
+  RING_TIME: 0.5,
+  RING_SIZE: [0.8, 6], // m, radius from and to
+  // fun pass 1g: landing squash, deeper with the drop
+  SQUASH: 0.16,
+  SQUASH_DROP_FULL: 6,
+  SQUASH_TIME: 0.22,
 };
 
 // ---- Art direction: palette and light (plan, "Art direction") ----

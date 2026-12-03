@@ -731,8 +731,10 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (input.pop) {
       const zone = popZoneAt(r.x, r.z);
       const perfect = !!zone;
-      if (perfect) r.speed = clamp(r.speed * RIDE.PERFECT_POP_SPEED, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
-      const vy = r.vy + (perfect ? RIDE.PERFECT_POP_UP : RIDE.POP_UP);
+      // fun pass 1c: on the mountain a PERFECT POP goes bigger and faster than in the Garden
+      const mtn = perfect && KICKER_BY_ID[zone.id] && KICKER_BY_ID[zone.id].zone !== 'garden';
+      if (perfect) r.speed = clamp(r.speed * (mtn ? RIDE.PERFECT_POP_SPEED_MOUNTAIN : RIDE.PERFECT_POP_SPEED), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+      const vy = r.vy + (perfect ? (mtn ? RIDE.PERFECT_POP_UP_MOUNTAIN : RIDE.PERFECT_POP_UP) : RIDE.POP_UP);
       // a PERFECT POP off a kicker that starts a named gap over a box (K1 over D1, K4 over the bus) carries the
       // rider clear of the box, as a PERFECT POP on a rail carries them to the next rail of a gap (step 12)
       const gp = perfect && GAPS.find((g) => g.over && g.from === zone.id);
