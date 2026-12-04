@@ -345,6 +345,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       else if (o.type === 'grade') hud.grade(o.grade);
       else if (o.type === 'style') { hud.popup('+STYLE', o.mark, '#B6F01E'); if (game.playing) hint('style'); } // trick depth 3.4
       else if (o.type === 'gap' || o.type === 'slalom') hud.stamp(o.label);
+      else if (o.type === 'gold') { hud.gold(o.label, o.name); sfx.play('perfect'); }
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
       else if (o.type === 'tagset') { hud.stamp(`ALL ${o.lane.toUpperCase()} TAGS`); sfx.play('perfect'); }
@@ -372,7 +373,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   game.seen = rider.events.length;
   // after a fast-forward the display shows what the last moment left on it (the last chips, a fresh grade)
   { const out = score.out.splice(0); const keep = out.filter((o) => o.type === 'entry').slice(-4); const lastBank = out.map((o) => o.type).lastIndexOf('bank');
-    score.out.push(...keep.filter((o) => out.indexOf(o) > lastBank), ...out.slice(-2).filter((o) => o.type === 'grade' || o.type === 'gap')); }
+    score.out.push(...keep.filter((o) => out.indexOf(o) > lastBank), ...out.slice(-2).filter((o) => o.type === 'grade' || o.type === 'gap' || o.type === 'gold')); }
   // (a fast-forward past the arch in the last 4 s still shows the finish card, for stills)
   { const f = rider.events.filter((e) => e.type === 'finish').pop();
     if (f && rider.run.finished && rider.time - rider.run.t0 - f.time < 4) hud.finish({ time: f.time, top: f.top * 3.6, ...finishCard() }); }

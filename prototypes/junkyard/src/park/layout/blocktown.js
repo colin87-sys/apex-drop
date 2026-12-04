@@ -87,6 +87,7 @@ const LINE_BONKS = [
 export const GAPS = [
   { id: 'ROOF_GAP', label: 'ROOF GAP', from: 'BTK2', onto: 'BTD5', points: 800 },
   { id: 'BLOCK_HOP', label: 'BLOCK HOP', from: 'BTK4', over: 'BTD7', points: 500 },
+  { id: 'LONGHOUSE', label: 'OVER THE LONGHOUSE', from: 'BTK2', over: 'BTD5', points: 1600 },
 ].map((g) => ({ ...g, zone: 'blocktown' }));
 
 export const SCENERY_BOXES = [
