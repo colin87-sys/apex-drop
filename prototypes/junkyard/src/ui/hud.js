@@ -12,6 +12,7 @@
 // Style: slanted ink-black chips with white text, one accent per trick family (cyan spins, pink flips, lime grabs,
 // orange rails; gold for gaps and pops).
 import { FEEL } from '../config.js';
+import { BAR_CSS, BAR_HTML, createBarView } from './timingBar.js';
 
 const CSS = `
 #hud { position: fixed; inset: 0; pointer-events: none; color: #fff; font-family: "JJ Spray", system-ui, sans-serif;
@@ -187,10 +188,11 @@ const CSS = `
 #hud .paused button.howto { background: #B6F01E; }
 #hud .paused button.feel { background: #7FD8FF; }
 #hud .paused .perf { margin-top: 10px; font: 600 11px ui-monospace, Menlo, Consolas, monospace; color: #8E94B8; }
-#hud .touch { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.85);
-  box-shadow: 0 0 0 2px rgba(27,31,59,0.35); opacity: 0; pointer-events: none; }
-#hud .touch.on { animation: jjtouch 0.32s ease-out; }
-@keyframes jjtouch { 0% { opacity: 0.9; transform: scale(0.5); } 100% { opacity: 0; transform: scale(1.3); } }
+/* active-reload plan R1 (owner decision 2): a tap draws a 10 px dot for 0.2 s, not a new circle */
+#hud .touch { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: rgba(255,255,255,0.85);
+  box-shadow: 0 0 0 1.5px rgba(27,31,59,0.35); opacity: 0; pointer-events: none; }
+#hud .touch.on { animation: jjtouch 0.2s ease-out; }
+@keyframes jjtouch { 0% { opacity: 0.9; } 100% { opacity: 0; } }
 /* lane themes L4: the split banner (the ways at a lane sign, left to right) and the lane banner (the lane's stake) */
 #hud .laneban { position: absolute; left: 50%; top: 31%; transform: translateX(-50%) skewX(-12deg) scale(0.8); opacity: 0; display: flex; gap: 6px;
   transition: opacity 0.18s, transform 0.18s cubic-bezier(.2,1.6,.4,1); pointer-events: none; white-space: nowrap; }
@@ -238,6 +240,7 @@ const CSS = `
 @media (max-height: 420px) { #hud .paused ul { columns: 2; column-gap: 18px; } #hud .paused .panel { max-width: 92vw; } }
 @keyframes jjpulse { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.07); } }
 @media (orientation: portrait) { #hud .stamp { top: 15%; font-size: 32px; } #hud .grade { top: 22%; } #hud .word { top: 27%; } #hud .trickname, #hud .presslive { top: 80%; } }
+${BAR_CSS}
 `;
 
 const ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', wall: '#F5C518', ground: '#1FC7D4', other: '#FFFFFF' };
@@ -325,6 +328,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="chip grade"><span></span></div>
     <div class="stamp"></div>
     <div class="landstamp"><b></b><small></small></div>
+    ${BAR_HTML}
     <div class="trickname"><b></b><small></small></div>
     <div class="presslive"><b></b><small></small><span class="arc"><i></i></span></div>
     <div class="landring"><svg viewBox="0 0 104 104"><circle class="bg" cx="52" cy="52" r="44"/><circle class="band" cx="52" cy="52" r="44"/><circle class="fill" cx="52" cy="52" r="44"/></svg></div>
@@ -350,6 +354,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   const zone = $('.zone'), zoneText = $('.zone b'), zoneSub = $('.zone small'), zoneIcon = $('.zone svg'), finish = $('.finish'), finishText = $('.finish small');
   const prompt = $('.prompt'), paused = $('.paused'), spotsList = $('.paused ul');
   const perf = $('.paused .perf'), touchEls = [...root.querySelectorAll('.touch')];
+  const barView = createBarView(root); // active-reload plan R1: the timing bar
   let touchNext = 0;
   // air plan LF1: what flashes is hidden on the game's clock (hud.band), so the band's queue, the landing stamp and
   // what they show agree, also under a driven clock (tools)
@@ -525,6 +530,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
      * the window's share of the ring, ending at the top } or null. Air plan L2: only the fallback for the ring on the
      * ground (src/render/landRing.js); the landing mark on the snow is gone.
      */
+    /** Active-reload plan R1: the timing bar (src/ui/timingBar.js); s from its controller, null hides it. */
+    timingBar(s) { barView.draw(s); },
     landRing(ring) {
       if (performance.now() < ringFlashT) ring = null; // (a STOMP's burst plays out first)
       else if (ringFlashT) { ringFlashT = 0; ringEl.classList.remove('stomp', 'good'); }
@@ -549,15 +556,16 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     },
     /**
      * Air plan H1: the grab ring around the rider. g { at: [x, y] CSS px, fill 0..1, peak: [from, to] the PEAKED arc
-     * as shares of the ring, corners: { tl, tr, bl, br } grab names, words: names (else ticks) } or null.
+     * as shares of the ring, corners: { tl, tr, bl, br } grab names, words: names (else ticks) } or null. noRing: the
+     * corners only (the timing bar carries the timing).
      */
     grabRing(g) {
       if (gBurstT && performance.now() < gBurstT) g = null; // (the burst plays out)
       const key = g ? `${g.at[0].toFixed(0)},${g.at[1].toFixed(0)}|${g.fill.toFixed(3)}|${g.peak[0].toFixed(3)}` : '';
       if (key !== gKey) {
         gKey = key;
-        if (!(gBurstT && performance.now() < gBurstT)) { gRing.classList.remove('burst'); gRing.classList.toggle('on', !!g); }
-        if (g) {
+        if (!(gBurstT && performance.now() < gBurstT)) { gRing.classList.remove('burst'); gRing.classList.toggle('on', !!g && !g.noRing); }
+        if (g && !g.noRing) {
           gRing.style.transform = `translate(${g.at[0].toFixed(0)}px, ${g.at[1].toFixed(0)}px)`;
           gFill.style.strokeDasharray = `${(Math.min(1, Math.max(0, g.fill)) * G_C).toFixed(1)} ${G_C.toFixed(1)}`;
           const a = Math.min(1, Math.max(0, g.peak[0])), b = Math.min(1, Math.max(a, g.peak[1]));
@@ -576,8 +584,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       }
     },
     /** Air plan H1: a tap grabbed in the corner `k` ('tl', 'tr', 'bl', 'br'): it flashes lime and the ring bursts. */
-    grabPick(k) {
-      gRing.classList.remove('burst'); void gRing.offsetWidth; gRing.classList.add('burst', 'on');
+    grabPick(k, { noRing = false } = {}) {
+      if (!noRing) { gRing.classList.remove('burst'); void gRing.offsetWidth; gRing.classList.add('burst', 'on'); }
       gBurstT = performance.now() + 300;
       const el = cornerEls[k];
       for (const c of Object.values(cornerEls)) c.classList.remove('pick');

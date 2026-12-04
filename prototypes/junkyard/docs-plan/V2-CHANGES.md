@@ -1646,3 +1646,27 @@ their gestures), `tests/tricks.test.mjs` (a PERFECT landing now banks +5%). Touc
   a hand was at reach over 0.8; tapGrabPeak 0.75, tapGrabLate 0.55, tapGrabShort 0.43 s; pass 0.3) and J16 (the
   board nose per frame, body space; lateFlick 23.5, threeFlicks 16.3 cm; pass 8). Both run as `todo` until A3.
   The new airs pass J14 and are not judged on J1 to J13.
+
+## Active reload, stage R1: the timing bar on the HUD (plan 1.2 to 1.5, 1.8)
+
+- `LANDING.RING_STYLE` gains `'bar'`, the default: the ground landing ring, the ring around the rider, the grab ring
+  and the STOMP shock ring are not drawn; `?ring=ground` (or `rider`, `both`) brings them back for a comparison on
+  the phone, `?bar=land` picks `BAR.MODE 'land'` (owner decision 1's other option).
+- The layout is pure and lives in `src/sim/timingBar.js` (not `src/ui/`, as the plan put it) so that R2's rules can
+  judge with the same blocks the HUD draws. `src/ui/timingBar.js` holds the controller (pure: what to draw, the
+  ticks, the rim) and the DOM view; `hud.timingBar(s)`.
+- Guarantee 4 (bright blocks at least 21 px) does not hold for airs over about 4 s with the plan's formulas (5 s: the
+  gold block would be 16 px). Built: `BAR.MIN_PX` 20.5, and a long air's bar starts later so the marker is slower (a
+  5 s air: from 1.55 s, not 0.60). The tuning table's four columns are unchanged.
+- Guarantee 3 needs a clamp the plan did not write: the lime block also ends `BAR.GAP` before the pale LAND block
+  (a fast fall's wider W otherwise left 0.115 s on a 1.2 s air).
+- Rules unchanged: the gold block is W, the pale block ARM (2 W), the lime block today's PEAKED window clamped to the
+  bar (TOP_MIN 0.30 drops it on step-downs whose top is early, as on the first Sister: R2 raises TOP_MIN to 0.40).
+- The rim: the whole rider's outline (`riderView.rim`, the ink colour) glows lime or gold, not the board's alone.
+- The corner words (then ticks) show with the bar's grab block until the grab is taken. The touch ring is a 10 px
+  dot for 0.2 s (owner decision 2). The FLICK hint moves from 18% to 31% of the height, under the bar.
+- Not done: the tier word moving to the name line on airs under 1.2 s; the PERFECT POP lip ring (A4).
+- Tests: `tests/timingBar.test.mjs` (the four guarantees for T 0.8 to 5 s, tops 0.3 to 0.55 T, both orientations,
+  ARM 2 and 3 W, fast falls; the tuning table within 10 ms and 2 px; the controller: show, constant speed, fade,
+  ticks, hits, rim). Touch rows `bar-shows`, `bar-none-short`, `bar-stomp` pass; `air-grab-ring-*` run with
+  `?ring=ground`.
