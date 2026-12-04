@@ -132,7 +132,7 @@ const FIELD = collect(
   funbox('BTA16', 'BTR4', -36, 714, { len: 10, W: 5, H: 1.4, colour: 'pink' }),
   // the Roof Gap (B-059 the hut's knoll on the left, a rail on the right)
   // dense park (FABLE-REVIEW 3.2): BTA19 on the blockLeft line, BTA18 on the blockRight line, both before the Big Lean
-  { KICKERS: [kick('BTA17', 'BTK2', 'Knoll kicker', -30, 735, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }), kick('BTA19', 'BTK2', 'Lean kicker', -14, 752, 'S', { alt: false })] },
+  { KICKERS: [kick('BTA17', 'BTK2', 'Knoll kicker', -26, 735, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }), kick('BTA19', 'BTK2', 'Lean kicker', -14, 752, 'S', { alt: false })] },
   { RAILS: [rail('BTA18', 'BTK2', 'Roof rail', 'round', 'black', [[20, 746, 0.9], [11, 760, 0.7]], { alt: false })] },
   // the blockLeft line between the barrier bar and the kicker below the Mural block
   { RAILS: [rail('BTR8', 'BTK3', 'Depot bar', 'flat', 'orange', [[-31, 670, 0.6], [-27, 684, 0.6]], { alt: false })] },

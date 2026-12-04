@@ -68,7 +68,7 @@ const FIELD = collect(
     // stage 3 (FABLE-REVIEW 3.3): the chute's kickers are face wedges that land on the face before the bench (as S, M
     // and L they flew 1.9 to 2.2 s onto the flat bench at 2017)
     kick('LSA16', 'PLUNGE', 'Chute wedge', -22, 1930, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6 }),
-    kick('LSA17', 'PLUNGE', 'Chute wedge', 24, 1950, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }), kick('LSA18', 'PLUNGE', 'Chute wedge', -34, 1970, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20 }),
+    kick('LSA17', 'PLUNGE', 'Chute wedge', 20, 1930, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }), kick('LSA18', 'PLUNGE', 'Chute wedge', -34, 1970, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20 }),
   ] },
   // the runway before the giant ramp: the quad row is a cluster round the giant now (layout/clusters.js CL8), the
   // array and the out-run twins too (CL9, CL10). Stage 3: the bench wedges, the runway wall and the landing walls
@@ -87,7 +87,7 @@ const FIELD = collect(
   // the array on the out-run (F-038 to F-042) and its ground bars (F-048 to F-050)
   { KICKERS: [
     kick('LSB1', 'ARRAY', 'Array ramp', -28, 2234, 'L'),
-    kick('LSB4', 'ARRAY', 'Array ramp', 28, 2234, 'M'),
+    kick('LSB4', 'ARRAY', 'Array ramp', 32, 2238, 'M'), // ride test (PR 55): lands on the face
   ] },
   { RAILS: [
     rail('LSB5', 'ARRAY', 'Pedestal bar', 'flat', 'orange', [[-40, 2246, 0.8], [-40, 2258, 0.8]]),

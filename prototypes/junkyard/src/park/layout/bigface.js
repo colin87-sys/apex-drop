@@ -73,17 +73,17 @@ const FACE = collect(
   // FABLE-FEATURE-PLAN 4.1 M4 (catalogue B-018): a three-ramp side line down the right spur below the chalet
   // BF-CHALET2, small, medium, large (24 m, then 84 m between); BFF4 grows from an S to the large one
   { KICKERS: [
-    kick('BFF5', 'BFS2', 'Chalet kicker', 46, 256, 'S', { L: 4, W: 5, H: 0.8, lip: 10 }),
-    kick('BFF6', 'BFS2', 'Chalet kicker', 46, 280, 'S', { L: 6, W: 5, H: 1.4, lip: 16 }),
-    kick('BFF4', 'BFS3', 'Spur kicker', 46, 364, 'S', { L: 10, W: 8, H: 2.4, lip: 22 }),
+    kick('BFF5', 'BFS2', 'Chalet kicker', 46, 252, 'S', { L: 4, W: 5, H: 0.8, lip: 10 }),
+    kick('BFF6', 'BFS2', 'Chalet kicker', 54, 280, 'S', { L: 6, W: 5, H: 1.4, lip: 16 }),
+    kick('BFF4', 'BFS3', 'Spur kicker', 38, 372, 'S', { L: 10, W: 8, H: 2.4, lip: 22 }),
   ] },
   // FABLE-FEATURE-PLAN 4.1 M7 (catalogue F-057, F-059, F-062): the village descent's natural hits in place of the
   // road and spur wedges (BFM1, BFM3): a hump at the chalet's corner, a snow lip beside the power poles, and two
   // mounds 5 m apart as a gate on the Haul Road's powder
   { KICKERS: [
-    kick('BFM1', 'BFS2', 'Chalet hump', -40, 362, 'WEDGE', { L: 5, W: 6, H: 1.0, lip: 8 }),
+    kick('BFM1', 'BFS2', 'Chalet hump', -40, 370, 'WEDGE', { L: 5, W: 6, H: 1.0, lip: 8 }),
     kick('BFM4', 'BFS2', 'Pole lip', 22, 340, 'WEDGE', { L: 5, W: 6, H: 0.8, lip: 14 }),
-    kick('BFM3', 'BFS3', 'Gate mound', -42, 456, 'WEDGE', { L: 6, W: 7, H: 1.2, lip: 10 }),
+    kick('BFM3', 'BFS3', 'Gate mound', -34, 468, 'WEDGE', { L: 6, W: 7, H: 1.2, lip: 10 }),
     kick('BFM5', 'BFS3', 'Gate mound', -30, 456, 'WEDGE', { L: 4, H: 0.5, lip: 8, W: 7 }),
     // the right side's road hit stays (the plan moved it into the gate; the spur's line and BFC6 then ran 5 s to
     // the Crossroads)
@@ -124,10 +124,10 @@ const FACE = collect(
     // FABLE-FEATURE-PLAN 5 (catalogue C-012): the mirror pair of bench kickers become small snow tables, unequal
     kick('FLM3', 'YDK1', 'Flume snow table', -96, 300, 'TABLE', { L: 6, W: 6, H: 1.0, lip: 16, deck: 4 }),
     kick('FLM4', 'YDK1', 'Flume snow table', -138, 300, 'TABLE', { L: 6, W: 7, H: 1.4, lip: 20, deck: 4 }),
-    kick('FLM5', 'YDK2', 'Flume face wedge', -96, 346, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20 }),
-    kick('FLM6', 'YDK2', 'Flume face wedge', -136, 346, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
+    kick('FLM5', 'YDK2', 'Flume face wedge', -92, 362, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20 }),
+    kick('FLM6', 'YDK2', 'Flume face wedge', -132, 330, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
     kick('BCM2', 'CTK1', 'Pass face wedge', 136, 250, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6 }),
-    kick('BCM4', 'CTK2', 'Pass face wedge', 136, 346, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
+    kick('BCM4', 'CTK2', 'Pass face wedge', 140, 342, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
   ] },
   // FABLE-FEATURE-PLAN 4.1 M5 (catalogue D-007): the left ridge's group of three below the Wedge in place of the
   // face-wedge column (BCM1, BCM3): two small wedges and a hump stepping down toward the line, landing back on the

@@ -39,7 +39,7 @@ const LINE_BOXES = [
 ].map((b) => ({ ...b, zone: 'proving' }));
 
 const LINE_BONKS = [
-  { id: 'PLB1', name: 'Bonk panel', kind: 'panel', at: [-6, 950], height: 1.0, r: 0.6 },
+  { id: 'PLB1', name: 'Bonk panel', kind: 'panel', at: [-4.5, 950], height: 1.0, r: 0.6 },
 ].map((b) => ({ ...b, zone: 'proving' }));
 
 // The Kings (C38): L26 W14 H9 lip 35 with an 8 m deck, v 21 (gain 3 and one-sided, from their height). Air
