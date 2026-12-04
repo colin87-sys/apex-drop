@@ -463,6 +463,7 @@ export const SET = {
   GRACE_MAX: 0.8,
   CHECK_RATE_MIN: 360 * SET_DEG, // a checked spin never turns slower than this to its half turn
   HARDWAY_MUL: 1.25, // a spin against the carve: named HARDWAY, scores this much more
+  ALLEY_MUL: 1.25, // pipe plan P2: a wall air's first spin that turns up the pipe first: named ALLEY-OOP, x this
   CAB_NAMES: true, // SW FS spins are named CAB
   // -- the approach (C1): the finger's lean over the last WINDOW s of riding before any take-off
   WINDOW: 0.5,

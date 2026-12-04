@@ -102,7 +102,7 @@ export function createTricks(r, emit) {
         else if (s.carve) { p--; hard = true; }
       } else if (s.flat) p++;
       else if (s.carve) p--;
-      if (s.loaded || s.perfect) p++;
+      if (s.loaded || s.perfect || s.wallPop) p++; // pipe plan P2: a pop at a wall's lip is the pop point
       i = p;
     }
     i = Math.max(i, st.minTier);
@@ -114,6 +114,8 @@ export function createTricks(r, emit) {
   function commit(t, axis, sign, thrown) {
     const { tier, idx, hard } = tierFor(axis, sign, thrown);
     t.tier = tier; t.tierIdx = idx; t.hard = hard; t.axis = axis;
+    // pipe plan P2: the first spin of a wall air whose first half turn goes up the pipe is an ALLEY-OOP
+    if (axis === 'yaw' && st.alley && sign === st.alley && !st.axisN.yaw) t.alley = true;
     if (axis === 'yaw' && !st.yawSign) st.yawSign = sign;
     if (axis === 'pitch' && !st.pitchSign) st.pitchSign = sign;
     st.axisN[axis]++;
@@ -134,7 +136,7 @@ export function createTricks(r, emit) {
   function nameOf(t) {
     if (t.kind === 'shifty') return 'SHIFTY';
     const halves = t.kind === 'flip' ? 0 : Math.max(1, Math.round(t.target / PI));
-    const hw = t.hard ? 'HARDWAY ' : '';
+    const hw = `${t.alley ? 'ALLEY-OOP ' : ''}${t.hard ? 'HARDWAY ' : ''}`;
     // control review decision 10: a switch frontside spin is a CAB
     const side = st.switchAtTakeoff && SET.CAB_NAMES && t.sign < 0 ? 'CAB' : `${sw()}${sideName(t.sign)}`;
     if (t.kind === 'spin') return `${hw}${side} ${halves * 180}`;
@@ -268,6 +270,7 @@ export function createTricks(r, emit) {
       st.yaw = st.pitch = st.tilt = 0; st.snap = null; st.air0 = 0; st.flickAt = -1e9;
       st.switchAtTakeoff = !!r.switch;
       st.set = set; st.from = opts.from || null;
+      st.alley = opts.alley || 0; // pipe plan P2: the yaw sign that turns up the pipe first off a wall's lip (0: none)
       st.grabOverlap = 0; // trick depth 3.4: seconds a grab was held while a spin, flip or cork turned (GRABBED)
       // trick-depth stage 1: a pop off a rail with a flick is a spin OUT, from the stance it left (`stance`), and a
       // PRETZEL when it turns the other way to the spin that locked on (`onSide`)
@@ -488,8 +491,8 @@ export function createTricks(r, emit) {
         const tt = { ...t, target: halves * PI };
         const corked = (t.kind === 'cork' || t.kind === 'rodeo') && halves >= 2;
         if (!corked) tt.kind = 'spin';
-        const hw = t.hard ? SET.HARDWAY_MUL : 1;
-        tricks.push({ name: nameOf(tt), family: corked ? 'flip' : 'spin', base: (SCORE.SPIN_HALF * halves + (corked ? SCORE.CORK_BONUS : 0)) * hw, mult: m, side: t.sign < 0 ? 'left' : 'right', ...(t.tier ? { tier: t.tier.name } : {}), ...(t.hard ? { hard: true } : {}) });
+        const hw = (t.hard ? SET.HARDWAY_MUL : 1) * (t.alley ? SET.ALLEY_MUL : 1);
+        tricks.push({ name: nameOf(tt), family: corked ? 'flip' : 'spin', base: (SCORE.SPIN_HALF * halves + (corked ? SCORE.CORK_BONUS : 0)) * hw, mult: m, side: t.sign < 0 ? 'left' : 'right', ...(t.tier ? { tier: t.tier.name } : {}), ...(t.hard ? { hard: true } : {}), ...(t.alley ? { alley: true } : {}) });
       }
       // trick-depth stage 1: spin OUT (the first spin of an air popped off a rail) and spin ON (the last spin of an
       // air that locks onto a rail): (spin + quarter) x ON_OUT_MUL + pretzel (FABLE-TRICK-DEPTH-PLAN 3.1)

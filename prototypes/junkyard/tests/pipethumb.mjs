@@ -97,7 +97,10 @@ export function outcome(o, vis, tEnd) {
   const pop = ev.find((e) => e.type === 'pop' && e.wall === vis.id);
   const land = tk && ev.find((e) => e.type === 'land' && e.t > tk.t);
   // (the air from the landing: a late pop makes it longer than the take-off's prediction)
-  return { kind: tk ? 'air' : wall ? wall.kind : 'none', air: tk ? (land ? land.t - tk.t : tk.air) : 0, pop: !!(tk && (tk.pop || pop)), perfect: !!(pop && pop.perfect), late: !!(pop && pop.late), floorPop: ev.some((e) => e.type === 'takeoff' && e.from !== vis.id && e.kind !== 'lip') };
+  // (pipe plan P2: the take-off's tier and set, and the first trick's start after the take-off)
+  const ts = tk && ev.find((e) => e.type === 'trick-start' && e.t >= tk.t - 1e-9 && (!land || e.t <= land.t));
+  return { kind: tk ? 'air' : wall ? wall.kind : 'none', air: tk ? (land ? land.t - tk.t : tk.air) : 0, pop: !!(tk && (tk.pop || pop)), perfect: !!(pop && pop.perfect), late: !!(pop && pop.late), floorPop: ev.some((e) => e.type === 'takeoff' && e.from !== vis.id && e.kind !== 'lip'),
+    tier: tk ? tk.tier || null : null, set: tk ? tk.set || null : null, trick: ts ? { name: ts.name, dt: ts.t - tk.t } : null, land: land || null };
 }
 
 /**

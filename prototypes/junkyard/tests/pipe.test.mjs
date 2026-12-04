@@ -141,9 +141,10 @@ test('pipe: a tap in the gold zone pops 0.2 to 0.5 s more air; a flick there sta
   assert.ok(gain >= 0.2 && gain <= 0.5, `the pop adds ${gain.toFixed(2)} s (${(plain.landT - plain.t).toFixed(2)} to ${(popped.landT - popped.t).toFixed(2)})`);
   assert.ok(popped.pop && pop.r.events.some((e) => e.type === 'pop' && e.perfect && e.wall === 'TRQR'), 'a perfect pop off the wall');
   assert.ok(popped.apex > plain.apex + 0.5, `apex +${plain.apex.toFixed(1)} to +${popped.apex.toFixed(1)} m`);
-  // a flick in the zone: the trick starts within one step of the take-off and finishes before the re-entry
+  // a swiped pop in the zone (pipe plan P2: control.js sends pop with popDir on a wall): the trick starts at the
+  // take-off and finishes before the re-entry
   let flicked = false;
-  const fl = ride({ x: -84, z: 1040, v: 20, h: 52, toZ: 1090, maxT: 4, input: (r) => (r.wallZone && !flicked ? ((flicked = true), { flick: 'left' }) : {}) });
+  const fl = ride({ x: -84, z: 1040, v: 20, h: 52, toZ: 1090, maxT: 4, input: (r) => (r.wallZone && !flicked ? ((flicked = true), { pop: true, popDir: 'left' }) : {}) });
   const ev = fl.r.events, k = ev.findIndex((e) => e.type === 'takeoff' && e.kind === 'quarter');
   const start = ev.findIndex((e) => e.type === 'trick-start');
   assert.ok(k >= 0 && start > k && ev[start].t - ev[k].t <= DT + 1e-9, `trick-start ${start >= 0 ? (ev[start].t - ev[k].t).toFixed(3) : 'none'} s after the take-off`);

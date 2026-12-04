@@ -100,14 +100,3 @@ test('pipe P1 (A3, A4): no input weaves lip slashes; a pop on every wall gives a
     }
   }
 });
-
-test('pipe P1: still to come in P2: diagonal flicks are a pre-wind, flick down a slash, a duck a release on a wall (no pop)', () => {
-  const want = { flickUpLeft: 'preFlick:up-left', flickUpRight: 'preFlick:up-right', flickDown: 'pressKick', duckLift: 'release:down' };
-  for (const [name, read] of Object.entries(want)) {
-    const s = sweep({ v: 16, h: 45, x: -88, z: 1000, hold: true, gesture: GESTURES[name], step: 1 / 20 });
-    for (const r of s.rows) {
-      assert.ok(!r.pop, `${name} at ${r.tau.toFixed(2)} s: no pop`);
-      assert.ok(r.read.includes(read), `${name} read as ${r.read.join(',')}`);
-    }
-  }
-});
