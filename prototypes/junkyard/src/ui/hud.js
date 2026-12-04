@@ -109,6 +109,10 @@ const CSS = `
 #hud .stamp { position: absolute; left: 50%; top: 13%; transform: translate(-50%, -50%) rotate(-6deg) scale(1.8); opacity: 0;
   font-size: 40px; color: #FFC21A; -webkit-text-stroke: 2px var(--ink); text-shadow: 0 4px 0 var(--ink); white-space: nowrap; transition: transform 0.14s cubic-bezier(.2,1.6,.4,1), opacity 0.1s; }
 #hud .stamp.show { opacity: 1; transform: translate(-50%, -50%) rotate(-6deg) scale(1); }
+/* N1: the GOLD LINE banner (a GOLD target scored), in the PERFECT POP gold, with the target's name under it */
+#hud .stamp.gold { text-shadow: 0 4px 0 var(--ink), 0 0 18px rgba(255, 194, 26, 0.85); }
+#hud .stamp small { display: block; margin-top: 4px; font: 800 14px/1 system-ui, sans-serif; letter-spacing: 1px; color: #fff;
+  -webkit-text-stroke: 0; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); text-align: center; }
 #hud .word { position: absolute; left: 50%; top: 31%; transform: translate(-50%, -50%) scale(0.7); opacity: 0; transition: transform 0.1s, opacity 0.12s; font-size: 16px; }
 #hud .word.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 #hud .zone { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 19.5%); transform: translate(-50%, -8px); opacity: 0;
@@ -433,7 +437,14 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       for (const c of chips.splice(0)) { c.style.opacity = '0'; setTimeout(() => c.remove(), 300); }
     },
     grade(g) { gradeText.textContent = g; grade.className = `chip grade ${g}`; flash(grade, 800); },
-    stamp(text) { stamp.textContent = text; flash(stamp, 1200); },
+    stamp(text) { stamp.textContent = text; stamp.classList.remove('gold'); flash(stamp, 1200); },
+    /** N1: GOLD LINE, with the GOLD target's name under it (it replaces the plain THREAD, OVER or SCRAP LINE). */
+    gold(label, name = '') {
+      stamp.textContent = label;
+      if (name) { const sub = document.createElement('small'); sub.textContent = name.toUpperCase(); stamp.appendChild(sub); }
+      stamp.classList.add('gold');
+      flash(stamp, 1400);
+    },
     /** A small word in the centre for things that are not scored (the rail style changing, a carve). */
     note(text, ms = 700) { wordText.textContent = text; flash(word, ms); },
     word(text, ms = 1200) { hud.stamp(text, ms); },

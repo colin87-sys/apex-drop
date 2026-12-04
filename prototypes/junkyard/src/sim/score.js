@@ -133,10 +133,10 @@ export function createScore() {
    * points (and its multiplier at the bank) but adds no key to the multiplier, does not hold the line open, does not
    * link and does not fill Flow; with no line open its points bank at once. Repeats within a line as add().
    */
-  function addObject(name, base, family = 'other') {
+  function addObject(name, base, family = 'other', key = name) {
     const L = s.line;
     let rep = 1, n = 1;
-    if (L) { L.objNames = L.objNames || new Map(); n = (L.objNames.get(name) || 0) + 1; L.objNames.set(name, n); rep = n === 1 ? 1 : n === 2 ? SCORE.REPEAT_2 : SCORE.REPEAT_N; }
+    if (L) { L.objNames = L.objNames || new Map(); n = (L.objNames.get(key) || 0) + 1; L.objNames.set(key, n); rep = n === 1 ? 1 : n === 2 ? SCORE.REPEAT_2 : SCORE.REPEAT_N; }
     const pts = Math.round(base * rep * (s.flowOn ? SCORE.FLOW_MUL : 1));
     s.run.lanes[s.lane || 'main'] += pts;
     if (L) L.raw += pts;
@@ -146,6 +146,14 @@ export function createScore() {
     if (s.recent.length > 4) s.recent.shift();
     s.out.push({ type: 'entry', ...entry, total: lineTotal(), mult: multiplier(), loose: !L });
     return entry;
+  }
+
+  /** A GOLD target scored in full (N1, FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.4): its kind's points x GOLD.MUL,
+   *  family `gap`, and the GOLD LINE banner with the target's name under it, in place of the plain THREAD, OVER or
+   *  SCRAP LINE. Repeats count per target, so two GOLD targets in one line both pay in full. */
+  function goldLine(e, base) {
+    addObject('GOLD LINE', Math.round(base * OBJECTS.GOLD.MUL), 'gap', `GOLD:${e.id}`);
+    s.out.push({ type: 'gold', label: 'GOLD LINE', name: e.name || '' });
   }
 
   function bank() {
@@ -291,7 +299,8 @@ export function createScore() {
         else if (e.kind === 'carve' && e.top >= PIPE.LINK_TOP * e.height) { feature(); add('WALL CARVE', 'wall', SCORE.WALL_CARVE); }
         break;
       case 'bonk':
-        if (e.obj) addObject(e.ground ? 'GROUND TAP' : 'BONK', e.ground ? OBJECTS.GROUND_TAP : OBJECTS.TAP);
+        if (e.obj && e.gold && !e.ground) goldLine(e, OBJECTS.TAP);
+        else if (e.obj) addObject(e.ground ? 'GROUND TAP' : 'BONK', e.ground ? OBJECTS.GROUND_TAP : OBJECTS.TAP);
         else add(e.tapped ? 'TAPPED BONK' : 'BONK', 'other', e.tapped ? JIB.BONK_TAPPED : SCORE.BONK);
         if (s.line) { s.line.bonks++; if (s.line.bonks >= 3) spot('bonks'); }
         break;
@@ -315,11 +324,12 @@ export function createScore() {
         break;
       // world objects (sim/objects.js, FABLE-WORLD-OBJECTS-PLAN.md 4.1): H1 scores through 'gap' (THREADED)
       case 'hoop':
-        if (e.through && !e.h1) addObject(e.label || 'THREAD', e.points ?? OBJECTS.THREAD, 'gap');
+        if (e.through && !e.h1 && e.gold) goldLine(e, e.points ?? OBJECTS.THREAD);
+        else if (e.through && !e.h1) addObject(e.label || 'THREAD', e.points ?? OBJECTS.THREAD, 'gap');
         else if (e.rim) addObject('RIM', OBJECTS.RIM_POINTS);
         break;
       case 'gate': addObject('GATE', OBJECTS.GATE + OBJECTS.GATE_SET * ((e.n || 1) - 1)); break;
-      case 'over': addObject('OVER', OBJECTS.OVER, 'gap'); break;
+      case 'over': if (e.gold) goldLine(e, OBJECTS.OVER); else addObject('OVER', OBJECTS.OVER, 'gap'); break;
       case 'under': addObject('LIMBO', OBJECTS.LIMBO + (e.gap < OBJECTS.LIMBO_LOW_GAP ? OBJECTS.LIMBO_LOW : 0)); break;
       case 'knock':
         addObject('SMASH', OBJECTS.SMASH);
@@ -327,6 +337,11 @@ export function createScore() {
         break;
       case 'spray': addObject('SPRAYED', OBJECTS.SPRAYED); break;
       case 'scrap':
+        if (e.gold) {
+          addObject('GOLD SCRAP', Math.round(OBJECTS.SCRAP * OBJECTS.GOLD.MUL), 'gap');
+          if (e.n === e.of) goldLine(e, OBJECTS.SCRAP_LINE);
+          break;
+        }
         addObject('SCRAP', OBJECTS.SCRAP);
         if (e.n === e.of) addObject('SCRAP LINE', OBJECTS.SCRAP_LINE);
         break;

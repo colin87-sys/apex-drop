@@ -10,6 +10,7 @@
 // and the collision system (W3) come later.
 import { OBJECTS } from './layout/objects.js';
 import { snowAt, BIN } from './terrain.js';
+import { KICKERS } from './layout.js';
 
 export { OBJECTS };
 
@@ -147,7 +148,7 @@ export const OBJECT_COLLIDERS = OBJECTS.flatMap(collidersOf);
 /** The rings, for W1's RING_ZONES (rider.js `r.hoop` is armed by a take-off from `via`). */
 export const RING_ZONES = OBJECTS.filter((o) => o.verb === 'ring').map((o) => ({
   id: o.id, via: o.via, x: o.at[0], z: o.at[1], y: g(o.at[0], o.at[1]) + o.h, h: o.h, innerR: o.innerR, tube: o.tube,
-  label: o.label || null, points: o.points ?? null, auto: o.auto || [],
+  label: o.label || null, points: o.points ?? null, auto: o.auto || [], tier: o.tier || 'plain',
 }));
 
 /** The tap targets (air and ground), for W1's bonk test. */
@@ -170,3 +171,33 @@ export const objectsNear = (pz) => BINS[binOf(pz)];
 
 /** Object by id. */
 export const OBJECT_BY_ID = Object.fromEntries(OBJECTS.map((o) => [o.id, o]));
+
+/** Stage N1 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.4): six gold dots mark a GOLD arc's PERFECT POP flight. */
+export const GOLD_DOTS = 6;
+/**
+ * The gold dots of a GOLD arc (`tier: 'gold'`, verb scrap): GOLD_DOTS points [x, y, z] (world y, park z) on its
+ * PERFECT POP flight from its kicker's lip to 1.5 m before its first token. The tokens sit on that flight (the fit),
+ * which is a parabola in pz while the air lasts, so the dots are the least-squares parabola y(z) and line x(z) through
+ * the five tokens, carried back to the lip. tests/objects.test.mjs checks them against the ridden flight.
+ */
+export function goldDots(o) {
+  if (o.tier !== 'gold' || o.verb !== 'scrap') return [];
+  const k = KICKERS.find((q) => q.id === o.via);
+  const P = o.pts.map(([x, z, h]) => [x, z, snowAt(x, z) + h]);
+  const z0 = P[0][1], zl = k ? k.c[1] : z0 - 20, n = P.length;
+  // least squares in u = z - z0: y = a + b u + c u2, x = d + e u
+  const S = (f) => P.reduce((a, p) => a + f(p[1] - z0, p), 0);
+  const s0 = n, s1 = S((u) => u), s2 = S((u) => u * u), s3 = S((u) => u ** 3), s4 = S((u) => u ** 4);
+  const t0 = S((u, p) => p[2]), t1 = S((u, p) => u * p[2]), t2 = S((u, p) => u * u * p[2]);
+  const det3 = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const M = [[s0, s1, s2], [s1, s2, s3], [s2, s3, s4]], D = det3(M), T = [t0, t1, t2];
+  const col = (j) => det3(M.map((row, i) => row.map((v, c) => (c === j ? T[i] : v)))) / D;
+  const a = col(0), b = col(1), c = col(2);
+  const xs = S((u, p) => p[0]), xu = S((u, p) => u * p[0]), e = (n * xu - s1 * xs) / (n * s2 - s1 * s1 || 1), d = (xs - e * s1) / n;
+  const out = [];
+  for (let i = 0; i < GOLD_DOTS; i++) {
+    const z = zl + ((z0 - 1.5 - zl) * (i + 0.5)) / GOLD_DOTS, u = z - z0;
+    out.push([d + e * u, a + b * u + c * u * u, z]);
+  }
+  return out;
+}
