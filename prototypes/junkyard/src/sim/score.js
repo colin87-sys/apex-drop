@@ -6,7 +6,7 @@
 //   s.step(dt, rider)  // once per simulation step: the line timer, Flow
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
 import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING, JIB, STYLE, TRANSFER } from '../config.js';
-import { laneAt } from '../park/zones.js';
+import { laneAt, zoneAt } from '../park/zones.js';
 import { QUARTERS, SPINES, KICKERS, RAILS } from '../park/layout.js';
 
 // Transfers (stage N3): every rail by id, for its transfer banner and tier; wall rides are not transfer targets
@@ -124,7 +124,8 @@ export function createScore() {
     L.names.set(key, n);
     if (n === 1) L.keyList.push({ key, family: opts.ground ? 'ground' : family });
     // speed points (the yard's stake) never count as repeats and do not hold the line open
-    const rep = n === 1 || family === 'speed' ? 1 : n === 2 ? SCORE.REPEAT_2 : SCORE.REPEAT_N;
+    // (air plan S2: opts.noRepeat, a PERFECT POP: a skill, not a trick name)
+    const rep = n === 1 || family === 'speed' || opts.noRepeat ? 1 : n === 2 ? SCORE.REPEAT_2 : SCORE.REPEAT_N;
     // the lane's stake (lane themes L1: only its own family) and the LINE link multiplier
     const stake = stakeOf(s.lane, opts.stake || family, opts);
     const pts = Math.round(base * rep * (s.flowOn ? SCORE.FLOW_MUL : 1) * stake * linkMul());
@@ -180,7 +181,11 @@ export function createScore() {
     s.out.push({ type: 'gold', label: 'GOLD LINE', name: e.name || '' });
   }
 
-  function bank() {
+  /** Air plan S2: a plain air's points and name by its air time T (s). */
+  function airPoints(T) { return Math.min(SCORE.AIR_MAX, SCORE.AIR_K * T * T); }
+  function airName(T) { return T >= SCORE.HUGE_AIR ? 'HUGE AIR' : T >= SCORE.BIG_AIR ? 'BIG AIR' : 'AIR'; }
+
+  function bank({ zone = null } = {}) {
     // trick depth 3.4: FRESH (6 or more trick entries, no key repeated), then the style bonus on the line total
     const keys = s.line.entries.filter((e) => e.family !== 'speed').map((e) => e.key);
     const line = lineTotal(), st = style.bank(line, keys);
@@ -188,7 +193,7 @@ export function createScore() {
     s.banked += total;
     s.best = Math.max(s.best, total);
     s.lines++;
-    s.out.push({ type: 'bank', total, line, style: st.bonus, marks: st.marks, mult: multiplier(), count: s.line.entries.length });
+    s.out.push({ type: 'bank', total, line, style: st.bonus, marks: st.marks, mult: multiplier(), count: s.line.entries.length, ...(zone ? { zone } : {}) });
     s.run.banked += total;
     if (total > s.run.bestLine) { s.run.bestLine = total; s.run.bestLane = s.lane || 'main'; }
     if (total >= 10000) spot('big');
@@ -256,6 +261,13 @@ export function createScore() {
         for (const t of e.tricks || []) add(t.name, t.family, t.base * mul * (t.mult || 1), { air: e.airTime, from: e.from, on: t.on, out: t.out });
         if (e.tricks && e.tricks.length) s.out.push({ type: 'grade', grade: e.grade, ...(e.stomp ? { stomp: e.stomp } : {}) });
         s.lastLand = { sum: (e.tricks || []).reduce((a, t) => a + t.base * (t.mult || 1), 0), mul };
+        // air plan S2: a plain air pays AIR (graded and stomped like a trick), and its STOMP its own entry
+        if (!(e.tricks && e.tricks.length) && !e.rail && e.airTime >= SCORE.AIR_MIN) {
+          const base = airPoints(e.airTime);
+          add(airName(e.airTime), 'air', base * mul, { air: e.airTime, from: e.from, stake: 'spin' });
+          if (e.stomp === 'STOMPED') add('STOMPED', 'other', SCORE.STOMP_PLAIN);
+          s.lastLand = { sum: base, mul, plain: true };
+        }
         styleOnLand(e);
         if (e.rail) transfer(e);
         break;
@@ -264,7 +276,8 @@ export function createScore() {
         // a STOMP up to LANDING.AFTER s after the touchdown: the difference to a stomped landing, as its own entry
         if (!e.late || !s.lastLand || !s.lastLand.sum) break;
         const extra = s.lastLand.sum * ((GRADE_MUL[e.grade] || 1) * LANDING.STOMP_MUL - s.lastLand.mul);
-        if (extra > 0) add('STOMPED', 'other', extra);
+        if (s.lastLand.plain) add('STOMPED', 'other', SCORE.STOMP_PLAIN + Math.max(0, extra)); // air plan S2: a plain air's late STOMP
+        else if (extra > 0) add('STOMPED', 'other', extra);
         s.lastLand = null;
         break;
       }
@@ -275,7 +288,7 @@ export function createScore() {
           markIf(isLocked({ stance: g.last, stanceT: (g.held || {})[g.last] || 0, perfect: true }), 'LOCKED');
         }
         if (e.perfect) {
-          add('PERFECT POP', 'other', e.rail ? SCORE.PERFECT_POP_RAIL : SCORE.PERFECT_POP_KICKER);
+          add('PERFECT POP', 'other', e.rail ? SCORE.PERFECT_POP_RAIL : SCORE.PERFECT_POP_KICKER, { noRepeat: SCORE.POP_NO_REPEAT });
           s.line.perfects++;
           if (s.line.perfects >= 3) spot('perfects');
         }
@@ -433,6 +446,16 @@ export function createScore() {
     if (s.line && r.mode === 'RIDE' && !frozen) {
       s.line.timer -= dt;
       if (s.line.timer <= 0) bank();
+    }
+    // air plan S2: entering a zone banks a line of BANK_AT_ZONE entries or more (once on the snow), so a run is
+    // several lines: a payout each zone, and the repeats, the multiplier and the chain start again
+    if (SCORE.BANK_AT_ZONE && r.x !== undefined) {
+      const z = zoneAt(r.x, r.z);
+      if (z && z.name !== s.zoneName) { if (s.zoneName) s.zoneBank = true; s.zoneName = z.name; }
+      if (s.zoneBank && r.mode === 'RIDE') {
+        s.zoneBank = false;
+        if (s.line && s.line.entries.length >= SCORE.BANK_AT_ZONE) bank({ zone: s.zoneName });
+      }
     }
     if (s.flowOn) {
       s.flowT -= dt;
