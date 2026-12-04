@@ -1,0 +1,172 @@
+// World objects, resolved (junkyard-proto/v2-objects/FABLE-WORLD-OBJECTS-PLAN.md 4.2 and 6.1, stage W0): world
+// heights, colliders, ring zones, tap targets, sensors and a lookup by pz. Pure: no three.js, no sim.
+//
+// Colliders use the physics audit's format (v2-physics/tools/collide-audit.mjs buildColliders): capsules
+// { shape: 'capsule', a: [x, y, z], b: [x, y, z], r } and boxes { shape: 'box', x0, x1, z0, z1, y0, y1 }, world y,
+// each with the object's id (`obj`), `solid` (SMACK on contact, stage W3) or `soft` (a sensor body only), and its
+// pz span (`zmin`, `zmax`). The rider's body is a vertical capsule from the feet to BODY_H, radius BODY_R.
+//
+// Stage W0 is dark: only tests/objects.test.mjs and tools/fit-objects.mjs import this. The sim (W1), the props (W2)
+// and the collision system (W3) come later.
+import { OBJECTS } from './layout/objects.js';
+import { snowAt, BIN } from './terrain.js';
+
+export { OBJECTS };
+
+/** Sensor and body sizes (plan 3.3 and 4.1). */
+export const OBJ = {
+  BODY_H: 1.7, // the rider's body capsule: feet to head
+  BODY_R: 0.3,
+  CENTRE: 0.8, // a ring is threaded by the rider's centre: feet + 0.8 m
+  GRAZE: 1.2, // CLOSE CALL: the smallest clearance to a solid ends inside (0, GRAZE] m
+  GRAZE_SPEED: 8, // ... at 8 m/s or more
+  BONK_RANGE: 0.9, // a tap: the body within 0.9 m of the target (today's bonk test)
+  SCRAP_R: 1.5, // a token's catch radius around the rider's centre
+  SCRAP_CENTRE: 0.9,
+  UNDER_GAP: 2.5, // UNDER: the underside at most 2.5 m over the head
+  RING_SEGMENTS: 12,
+  NEAR: 12, // a sensor is looked at from 12 m before its first part to 12 m after its last
+};
+
+const g = snowAt;
+
+/** The (px, pz) points an object stands on: its pieces, posts, tokens or centre. */
+export function pointsOf(o) {
+  if (o.pts) return o.pts.map((p) => [p[0], p[1]]);
+  if (o.pieces) return o.pieces;
+  if (o.a) return [o.a, o.b];
+  return [o.at];
+}
+
+/** pz span of the object's parts. */
+export function zSpan(o) {
+  const zs = o.box ? [o.box[2], o.box[3]] : pointsOf(o).map((p) => p[1]);
+  return [Math.min(...zs), Math.max(...zs)];
+}
+
+/** Does any part of the object stand on the snow (a post, a trunk, a piece, a ground target)? */
+export const isGround = (o) => ['pass', 'gate', 'knock', 'spray'].includes(o.verb) || (o.verb === 'tap' && o.h0 === 0);
+
+/** The colliders of one object (plan 4.2), world y. Spray and scrap have none. */
+export function collidersOf(o) {
+  const out = [];
+  const base = { obj: o.id, verb: o.verb, kind: o.kind, solid: !!o.solid, soft: !o.solid };
+  const cap = (a, b, r, extra = {}) => out.push({ ...base, shape: 'capsule', a, b, r, zmin: Math.min(a[2], b[2]) - r, zmax: Math.max(a[2], b[2]) + r, ...extra });
+  const box = (x0, x1, z0, z1, y0, y1, extra = {}) => out.push({ ...base, shape: 'box', x0, x1, z0, z1, y0, y1, zmin: z0, zmax: z1, ...extra });
+  const post = (x, z, H, r, extra) => cap([x, g(x, z), z], [x, g(x, z) + H, z], r, extra);
+  switch (o.verb) {
+    case 'ring': {
+      // the rim: RING_SEGMENTS capsules round a circle of radius innerR + tube in the plane pz = at[1]
+      const [x, z] = o.at, y = g(x, z) + o.h, R = o.innerR + o.tube, n = OBJ.RING_SEGMENTS;
+      const p = (k) => [x + R * Math.cos((k / n) * 2 * Math.PI), y + R * Math.sin((k / n) * 2 * Math.PI), z];
+      for (let k = 0; k < n; k++) cap(p(k), p(k + 1), o.tube, { solid: false, soft: true });
+      break;
+    }
+    case 'tap': {
+      const [x, z] = o.at, y = g(x, z);
+      cap([x, y + o.h0, z], [x, y + o.h1, z], o.r, { solid: false, soft: true });
+      break;
+    }
+    case 'pass': post(o.at[0], o.at[1], o.H, o.r); break;
+    case 'gate': for (const [x, z] of [o.a, o.b]) post(x, z, o.H, o.r); break;
+    case 'knock': o.pieces.forEach(([x, z], piece) => post(x, z, o.H, o.r, { piece, solid: false, soft: true })); break;
+    case 'over': {
+      const [x0, x1, z0, z1] = o.box, y0 = Math.min(g(x0, z0), g(x1, z1), g(o.at[0], o.at[1]));
+      box(x0, x1, z0, z1, y0, g(o.at[0], o.at[1]) + o.H, { soft: false });
+      break;
+    }
+    case 'under': {
+      const [x0, x1, z0, z1] = o.box, y = g(o.at[0], o.at[1]);
+      box(x0, x1, z0, z1, y + o.h0, y + o.h1, { solid: true, soft: false });
+      break;
+    }
+    default: break;
+  }
+  return out;
+}
+
+/**
+ * The sensor of one object (plan 4.2, last column): what W1's src/sim/objects.js tests, as data.
+ * - plane: a disc of `innerR` at pz = z, centred on (x, y), threaded by the rider's centre
+ * - bonk: today's bonk test, the body within `range` of a capsule (`ground`: on snow as well as in the air)
+ * - clearance: a band of `band` m round the solid colliders, at `speed` m/s or more
+ * - segment: the xz segment between two posts, crossed under 4 m above the snow
+ * - column: above (over) or below (under, up to `gap` m over the head) a box
+ * - overlap: the body overlaps a piece
+ * - distance: within `reach` (spray, on snow) or `r` (scrap tokens, the rider's centre) of a point
+ */
+export function sensorOf(o) {
+  const yAt = (x, z, h) => g(x, z) + h;
+  switch (o.verb) {
+    case 'ring': return { type: 'plane', x: o.at[0], y: yAt(o.at[0], o.at[1], o.h), z: o.at[1], r: o.innerR };
+    case 'tap': return { type: 'bonk', range: OBJ.BONK_RANGE, ground: !!o.ground };
+    case 'pass': return { type: 'clearance', band: OBJ.GRAZE, speed: OBJ.GRAZE_SPEED };
+    case 'gate': return { type: 'segment', a: o.a, b: o.b, below: 4 };
+    case 'over': return { type: 'column', side: 'above' };
+    case 'under': return { type: 'column', side: 'below', gap: OBJ.UNDER_GAP };
+    case 'knock': return { type: 'overlap' };
+    case 'spray': return { type: 'distance', points: [[o.at[0], yAt(o.at[0], o.at[1], 0), o.at[1]]], r: o.reach, on: 'snow' };
+    case 'scrap': return { type: 'distance', points: o.pts.map(([x, z, h]) => [x, yAt(x, z, h), z]), r: OBJ.SCRAP_R, centre: OBJ.SCRAP_CENTRE };
+    default: return null;
+  }
+}
+
+/**
+ * Clearance from the rider's body (feet at x, y, z) to a collider: the gap in metres, 0 or less on contact.
+ * Box: from the body's segment to the box; capsule: from the body's axis to the capsule's segment (a vertical
+ * capsule exactly; a sloped one by its nearest point to the body's axis line, which is what the physics audit does).
+ */
+export function clearance(c, x, y, z) {
+  const { BODY_H: H, BODY_R: R } = OBJ;
+  if (c.shape === 'box') {
+    const dx = Math.max(c.x0 - x, 0, x - c.x1), dz = Math.max(c.z0 - z, 0, z - c.z1), dy = Math.max(c.y0 - (y + H), 0, y - c.y1);
+    return Math.hypot(dx, dy, dz) - R;
+  }
+  const [ax, ay, az] = c.a, [bx, by, bz] = c.b;
+  if (ax === bx && az === bz) { // vertical
+    const dh = Math.hypot(x - ax, z - az), dy = Math.max(Math.min(ay, by) - (y + H), 0, y - Math.max(ay, by));
+    return Math.hypot(dh, dy) - c.r - R;
+  }
+  // nearest point on the capsule's segment to the point (x, ., z), then the vertical gap to the body
+  const ux = bx - ax, uy = by - ay, uz = bz - az, L2 = ux * ux + uz * uz || 1;
+  let best = Infinity;
+  for (let k = 0; k <= 8; k++) {
+    const t = k / 8, px = ax + ux * t, py = ay + uy * t, pz = az + uz * t;
+    const dh = Math.hypot(x - px, z - pz), dy = Math.max(py - (y + H), 0, y - py);
+    best = Math.min(best, Math.hypot(dh, dy));
+  }
+  // refine along xz
+  const tq = Math.max(0, Math.min(1, ((x - ax) * ux + (z - az) * uz) / L2));
+  { const px = ax + ux * tq, py = ay + uy * tq, pz = az + uz * tq; best = Math.min(best, Math.hypot(Math.hypot(x - px, z - pz), Math.max(py - (y + H), 0, y - py))); }
+  return best - c.r - R;
+}
+
+/** Every object's colliders, flat (the list the physics thread's collision system takes in stage W3). */
+export const OBJECT_COLLIDERS = OBJECTS.flatMap(collidersOf);
+
+/** The rings, for W1's RING_ZONES (rider.js `r.hoop` is armed by a take-off from `via`). */
+export const RING_ZONES = OBJECTS.filter((o) => o.verb === 'ring').map((o) => ({
+  id: o.id, via: o.via, x: o.at[0], z: o.at[1], y: g(o.at[0], o.at[1]) + o.h, h: o.h, innerR: o.innerR, tube: o.tube,
+  label: o.label || null, points: o.points ?? null, auto: o.auto || [],
+}));
+
+/** The tap targets (air and ground), for W1's bonk test. */
+export const TAP_TARGETS = OBJECTS.filter((o) => o.verb === 'tap').map((o) => {
+  const y = g(o.at[0], o.at[1]);
+  return { id: o.id, via: o.via, kind: o.kind, x: o.at[0], z: o.at[1], y0: y + o.h0, y1: y + o.h1, r: o.r, ground: !!o.ground, existing: o.existing || null };
+});
+
+// pz bins (terrain BIN, 16 m): every object is listed in each bin its parts and sensor margin touch
+const NB = Math.ceil((BIN.Z1 - BIN.Z0) / BIN.SIZE);
+const binOf = (z) => Math.max(0, Math.min(NB - 1, Math.floor((z - BIN.Z0) / BIN.SIZE)));
+const BINS = Array.from({ length: NB }, () => []);
+for (const o of OBJECTS) {
+  const [z0, z1] = zSpan(o);
+  for (let b = binOf(z0 - OBJ.NEAR); b <= binOf(z1 + OBJ.NEAR); b++) BINS[b].push(o);
+}
+
+/** The objects whose parts or sensors may be met at this pz (its 16 m bin). */
+export const objectsNear = (pz) => BINS[binOf(pz)];
+
+/** Object by id. */
+export const OBJECT_BY_ID = Object.fromEntries(OBJECTS.map((o) => [o.id, o]));

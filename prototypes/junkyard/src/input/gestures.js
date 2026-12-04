@@ -4,9 +4,36 @@
 // createRecognizer() is pure (no DOM): feed it pointer samples with down/move/up and read `steer`, `press` and
 // the event queue. attachGestures() binds it to a canvas with pointer events, pointer capture, the iOS edge
 // guard and the desktop keyboard (A/D steer, Space tap, arrows flick, Shift hold, S press, B boost).
-import { GESTURE } from '../config.js';
+import { GESTURE, JIB } from '../config.js';
 
 const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up', 'up-right'];
+/** Trick depth: the grab each of the eight cells of the hold's drag picks (the four diagonals past JIB.GRAB_DIAG_PX). */
+export const GRAB_CELLS = { right: 'stalefish', down: 'tail', left: 'mute', up: 'method', 'up-left': 'nose', 'up-right': 'crail', 'down-left': 'seatbelt', 'down-right': 'roastbeef' };
+const CELL_DEG = { right: 0, 'down-right': 45, down: 90, 'down-left': 135, left: 180, 'up-left': 225, up: 270, 'up-right': 315 };
+const angDiff = (a, b) => { const d = Math.abs(((a - b) % 360 + 360) % 360); return d > 180 ? 360 - d : d; };
+
+/**
+ * The 8-way grab pick (trick depth A1) for a hold's drag (gx, gy) from its hold point, given the cell it picked
+ * last (or null): indy under GRAB_DEAD_PX; under JIB.GRAB_DIAG_PX only today's four straight grabs; past it eight
+ * sectors, the diagonals JIB.GRAB_DIAG_SECTOR degrees wide and the straight ones the rest (50), with JIB.GRAB_HYST
+ * degrees of hysteresis at the borders (and half of it in px at GRAB_DIAG_PX) so a grab does not flicker.
+ */
+export function grabCellOf(gx, gy, prev = null) {
+  const d = Math.hypot(gx, gy);
+  if (d < GESTURE.GRAB_DEAD_PX) return 'indy';
+  const prevDiag = prev && prev !== 'indy' && !['stalefish', 'tail', 'mute', 'method'].includes(prev);
+  if (d < JIB.GRAB_DIAG_PX - (prevDiag ? JIB.GRAB_HYST / 2 : 0)) {
+    return Math.abs(gy) >= Math.abs(gx) ? (gy < 0 ? 'method' : 'tail') : (gx < 0 ? 'mute' : 'stalefish');
+  }
+  const deg = ((Math.atan2(gy, gx) * 180) / Math.PI + 360) % 360;
+  const half = (dir) => (dir.includes('-') ? JIB.GRAB_DIAG_SECTOR : 90 - JIB.GRAB_DIAG_SECTOR) / 2;
+  if (prev && prev !== 'indy') {
+    const pd = Object.keys(GRAB_CELLS).find((k) => GRAB_CELLS[k] === prev);
+    if (pd && angDiff(deg, CELL_DEG[pd]) <= half(pd) + JIB.GRAB_HYST) return prev;
+  }
+  for (const dir of Object.keys(CELL_DEG)) if (angDiff(deg, CELL_DEG[dir]) <= half(dir)) return GRAB_CELLS[dir];
+  return 'indy'; // not reached: the sectors cover the circle
+}
 
 /**
  * One of eight directions (screen axes: y grows downward). The sectors are centred on the ideal angles; a thumb
@@ -35,25 +62,56 @@ export function flickDirection(dx, dy) {
  *   grab                  while holding: indy, method (up), tail (down), mute (left) or stalefish (right)
  *   holdAt                while holding: { x, y } where the hold's drag is measured from (the grab hint sits there)
  *   drain()               returns and clears the events: tap, flick { dir }, hold-start, hold-end, down, up
+ *   pressDir              trick depth: 'down' (GESTURE.PRESS_PX) or 'up' (JIB.PRESS_UP_PX) once the steering finger
+ *                         has been dragged that far from its anchor for JIB.PRESS_DWELL_MS, until it is back inside
+ *                         JIB.PRESS_RELEASE_PX; null otherwise. A flick carries the press it came from (`press`), and
+ *                         the pressing finger lifting emits `release { dir, ms }` (ms: how long the press was on)
+ *   grabCell              trick depth: while holding, the 8-way grab (grabCellOf); `grab` stays the 4-way one
  * `inAir()` tells it whether the rider is in the air: a finger that goes down in the air (or is still down from
  * the ride when the rider takes off) becomes a hold after GESTURE.AIR_HOLD_MS unless it flicks; in the air a flick
  * needs only FLICK_PX_AIR in FLICK_MS_AIR; while a hold is on, only a fast stroke (FLICK_PX within HOLD_FLICK_MS)
  * is a flick (it ends the hold), so a slower drag picks the grab.
+ *
+ * `mode()` (trick depth, optional) returns the rider's mode, 'RIDE' | 'AIR' | 'GRIND'. Without it every threshold is
+ * today's. With it, on a rail ('GRIND') a flick needs JIB.FLICK_PX_RAIL inside JIB.FLICK_MS_RAIL, and on a rail and
+ * for up and down strokes on the snow ('RIDE') the confirm gate applies (JIB.FLICK_GATE): a stroke that qualifies
+ * fast (inside FLICK_FAST_MS_*) fires at once, a slower one only if the finger lifts or carries on to
+ * JIB.FLICK_CONFIRM_PX within JIB.FLICK_CONFIRM_MS; a finger that stops short is a stance or press drag, not a flick.
  */
-export function createRecognizer({ inAir = () => false } = {}) {
+export function createRecognizer({ inAir = () => false, mode = null } = {}) {
   const fingers = new Map(); // id -> finger
   const events = [];
   const R = {
-    steer: 0, press: false, holding: false, grab: null, holdAt: null,
+    steer: 0, press: false, holding: false, grab: null, holdAt: null, pressDir: null, grabCell: null,
     get fingers() { return fingers.size; },
     drain() { return events.splice(0, events.length); },
   };
   const emit = (e) => events.push(e);
   const primary = () => { let best = null; for (const f of fingers.values()) if (!best || f.t0 < best.t0) best = f; return best; };
 
-  function update() {
+  /** The dwell-and-release state machine behind pressDir, for finger f at time t. */
+  function pressState(f, t) {
+    const dy = f.y - f.ay;
+    if (f.holding) { f.pressDir = null; f.pdWant = null; return; }
+    // the diagonal assist on a rail: a finger already a lean to the side presses at PRESS_DIAG_PX
+    const diag = mode && mode() === 'GRIND' && Math.abs(f.x - f.ax) - GESTURE.DEAD_ZONE_PX >= JIB.LEAN_IN * GESTURE.STEER_PX;
+    if (f.pressDir) {
+      const moving = t - f.lastMoveT < 40 && f.speed >= GESTURE.FLICK_REARM_SPEED;
+      if ((f.pressDir === 'down' ? dy : -dy) < (diag ? JIB.PRESS_DIAG_RELEASE_PX : JIB.PRESS_RELEASE_PX) && !moving) { f.pressDir = null; f.pdWant = null; }
+      return;
+    }
+    const want = dy > (diag ? JIB.PRESS_DIAG_PX : GESTURE.PRESS_PX) ? 'down' : -dy > (diag ? JIB.PRESS_DIAG_PX : JIB.PRESS_UP_PX) ? 'up' : null;
+    if (!want) { f.pdWant = null; return; }
+    if (f.pdWant !== want) { f.pdWant = want; f.pdSince = t; }
+    if (t - f.pdSince >= JIB.PRESS_DWELL_MS - 1e-6) { f.pressDir = want; f.pressT0 = t; }
+  }
+
+  function update(t) {
     const f = primary();
-    if (!f) { R.steer = 0; R.press = false; return; }
+    if (!f) { R.steer = 0; R.press = false; R.pressDir = null; R.grabCell = null; return; }
+    if (Number.isFinite(t)) f.lastT = t;
+    pressState(f, f.lastT);
+    R.pressDir = f.pressDir;
     const dx = f.x - f.ax;
     const m = Math.max(0, Math.abs(dx) - GESTURE.DEAD_ZONE_PX);
     R.steer = m > 0 ? Math.max(-1, Math.min(1, (Math.sign(dx) * m) / GESTURE.STEER_PX)) : 0;
@@ -61,13 +119,18 @@ export function createRecognizer({ inAir = () => false } = {}) {
     R.press = f.y - f.ay > GESTURE.PRESS_PX && !f.flicked;
     R.holding = [...fingers.values()].some((g) => g.holding);
     // the grab: where the holding finger sits relative to where the hold began
-    R.grab = null; R.holdAt = null;
+    R.grab = null; R.holdAt = null; R.grabCell = null;
     for (const g of fingers.values()) {
       if (!g.holding) continue;
       R.holdAt = { x: g.hx, y: g.hy };
       const gx = g.x - g.hx, gy = g.y - g.hy;
       R.grab = Math.hypot(gx, gy) < GESTURE.GRAB_DEAD_PX ? 'indy'
         : Math.abs(gy) >= Math.abs(gx) ? (gy < 0 ? 'method' : 'tail') : (gx < 0 ? 'mute' : 'stalefish');
+      // hysteresis only against a cell picked in the outer ring (the inner ring's 4-way pick would bias a diagonal)
+      // and only once the finger has slowed (so the bowed path of the drag itself does not lock in a neighbour)
+      g.cell = grabCellOf(gx, gy, g.cellOuter && g.speed < GESTURE.FLICK_REARM_SPEED ? g.cell : null);
+      g.cellOuter = Math.hypot(gx, gy) >= JIB.GRAB_DIAG_PX;
+      R.grabCell = g.cell;
       break;
     }
   }
@@ -75,8 +138,11 @@ export function createRecognizer({ inAir = () => false } = {}) {
   /** Emit the pending flick of finger f (direction from where the stroke started to the finger now). */
   function fire(f, t) {
     const dx = f.x - f.pend.x, dy = f.y - f.pend.y;
-    f.pend = null;
-    emit({ type: 'flick', id: f.id, dir: flickDirection(dx, dy), dx, dy, t });
+    f.pend0 = f.pend.t0; f.pend = null;
+    // quiet: this finger made no other fast stroke in the PREWIND_QUIET before this one began (the pre-wind rule)
+    const quiet = f.runStart >= f.pend0 - 40 && f.runStart - f.prevRunEnd >= JIB.PREWIND_QUIET * 1000;
+    emit({ type: 'flick', id: f.id, dir: flickDirection(dx, dy), dx, dy, t, press: f.pressDir || null, quiet });
+    f.pressDir = null; f.pdWant = null;
     // a flick ends a hold that was on (the hold after it then goes bigger, as a flick then hold does)
     if (f.holding) { f.holding = false; emit({ type: 'hold-end', id: f.id, t }); }
     f.flicked = true; f.armed = false; f.flickT = t;
@@ -85,10 +151,10 @@ export function createRecognizer({ inAir = () => false } = {}) {
   }
 
   R.down = (id, x, y, t) => {
-    const f = { id, x, y, t0: t, ax: x, ay: y, sx: x, sy: y, samples: [[t, x, y]], moved: 0, flicked: false, armed: true, flickT: -1, holding: false, holdT: -1, airDown: inAir(), airAt: inAir() ? t : -1, pend: null };
+    const f = { id, x, y, t0: t, ax: x, ay: y, sx: x, sy: y, samples: [[t, x, y]], moved: 0, flicked: false, armed: true, flickT: -1, holding: false, holdT: -1, airDown: inAir(), airAt: inAir() ? t : -1, pend: null, pressDir: null, pdWant: null, pdSince: t, pressT0: t, lastT: t, cell: null, cellOuter: false, speed: 0, lastMoveT: t, busy: -Infinity, runStart: -Infinity, prevRunEnd: -Infinity };
     fingers.set(id, f);
     emit({ type: 'down', id, x, y, t });
-    update();
+    update(t);
   };
 
   R.move = (id, x, y, t) => {
@@ -103,33 +169,60 @@ export function createRecognizer({ inAir = () => false } = {}) {
     for (const s of f.samples) if (t - s[0] <= 40) { ref = s; break; }
     const dtv = Math.max(1, t - ref[0]);
     const speed = Math.hypot(x - ref[1], y - ref[2]) / dtv;
+    f.speed = speed; f.lastMoveT = t;
+    // runs of fast movement (steering swipes, pumps, flicks), for the flick's `quiet`
+    if (speed >= JIB.QUIET_SPEED) {
+      if (t - f.busy > 40) { f.prevRunEnd = f.busy; f.runStart = t; }
+      f.busy = t;
+    }
     if (!f.armed && speed < GESTURE.FLICK_REARM_SPEED) { f.armed = true; f.samples = [[t, x, y]]; }
     // flick: FLICK_PX of travel inside FLICK_MS, counted while the finger is still down. Its direction is read over
     // a little more of the stroke (to FLICK_DIR_PX, or FLICK_DIR_MS later, or the lift), so the bow of a thumb's
     // arc at the start does not tip a diagonal into a straight direction
     if (f.pend) {
-      if (Math.hypot(x - f.pend.x, y - f.pend.y) >= f.pend.px || t - f.pend.t >= f.pend.ms) fire(f, t);
+      if (Math.hypot(x - f.pend.x, y - f.pend.y) >= f.pend.px || (f.pend.cross && (y - f.ay) * f.pend.cross >= JIB.PRESS_RELEASE_PX)) fire(f, t);
+      else if (t - f.pend.t >= f.pend.ms) { if (f.pend.gated) dropPend(f); else fire(f, t); }
     } else if (f.armed) {
       const air = inAir();
-      const win = f.holding ? GESTURE.HOLD_FLICK_MS : air ? GESTURE.FLICK_MS_AIR : GESTURE.FLICK_MS;
-      const px = f.holding ? GESTURE.FLICK_PX : air ? GESTURE.FLICK_PX_AIR : GESTURE.FLICK_PX;
+      const m = !air && !f.holding && mode ? mode() : null;
+      const rail = m === 'GRIND';
+      const win = f.holding ? GESTURE.HOLD_FLICK_MS : air ? GESTURE.FLICK_MS_AIR : rail ? JIB.FLICK_MS_RAIL : GESTURE.FLICK_MS;
+      const px = f.holding ? GESTURE.FLICK_PX : air ? GESTURE.FLICK_PX_AIR : rail ? JIB.FLICK_PX_RAIL : GESTURE.FLICK_PX;
       let o = null;
       for (const sm of f.samples) if (t - sm[0] <= win + 1e-6) { o = sm; break; }
       if (o && Math.hypot(x - o[1], y - o[2]) >= px) {
-        f.pend = { x: o[1], y: o[2], t, px: air ? GESTURE.FLICK_DIR_PX_AIR : GESTURE.FLICK_DIR_PX, ms: air ? GESTURE.FLICK_DIR_MS_AIR : GESTURE.FLICK_DIR_MS };
-        if (Math.hypot(x - o[1], y - o[2]) >= f.pend.px) fire(f, t);
+        // trick depth: the confirm gate (a slower stroke that stops short is a stance or press drag)
+        let gated = false, cross = 0;
+        const pdir = flickDirection(x - o[1], y - o[2]);
+        // from a press, a stroke back toward the anchor is a flick only once it crosses the anchor by
+        // PRESS_RELEASE_PX (a flick up from a tail press goes on past it; a quick return to centre stops at it)
+        if (m && f.pressDir && pdir === (f.pressDir === 'down' ? 'up' : 'down')) cross = f.pressDir === 'down' ? -1 : 1;
+        if (cross) gated = true;
+        else if (JIB.FLICK_GATE && (rail || (m === 'RIDE' && (pdir === 'up' || pdir === 'down')))) {
+          const fast = rail ? JIB.FLICK_FAST_MS_RAIL : JIB.FLICK_FAST_MS_SNOW;
+          let q = null;
+          for (const sm of f.samples) if (t - sm[0] <= fast + 1e-6) { q = sm; break; }
+          gated = !(q && Math.hypot(x - q[1], y - q[2]) >= px);
+        }
+        f.pend = gated
+          ? { x: o[1], y: o[2], t, t0: o[0], px: JIB.FLICK_CONFIRM_PX, ms: JIB.FLICK_CONFIRM_MS, gated: true, cross }
+          : { x: o[1], y: o[2], t, t0: o[0], px: air ? GESTURE.FLICK_DIR_PX_AIR : GESTURE.FLICK_DIR_PX, ms: air ? GESTURE.FLICK_DIR_MS_AIR : GESTURE.FLICK_DIR_MS };
+        if (Math.hypot(x - o[1], y - o[2]) >= f.pend.px || (cross && (y - f.ay) * cross >= JIB.PRESS_RELEASE_PX)) fire(f, t);
       }
     }
     // the anchor follows a finger that strays more than ANCHOR_FOLLOW_PX
     const ddx = f.x - f.ax, ddy = f.y - f.ay, d = Math.hypot(ddx, ddy);
     if (d > GESTURE.ANCHOR_FOLLOW_PX) { const k = (d - GESTURE.ANCHOR_FOLLOW_PX) / d; f.ax += ddx * k; f.ay += ddy * k; }
-    update();
+    update(t);
   };
+
+  /** A gated stroke that stopped short: not a flick. It must slow down before another stroke can qualify. */
+  function dropPend(f) { f.pend = null; f.armed = false; }
 
   R.tick = (t) => {
     const air = inAir();
     for (const f of fingers.values()) {
-      if (f.pend && t - f.pend.t >= f.pend.ms) fire(f, t);
+      if (f.pend && t - f.pend.t >= f.pend.ms) { if (f.pend.gated) dropPend(f); else fire(f, t); }
       if (f.holding || f.pend) continue;
       // a finger still down from the ride counts from the take-off
       if (air && f.airAt < 0) { f.airAt = t; f.hx0 = f.x; f.hy0 = f.y; }
@@ -141,10 +234,11 @@ export function createRecognizer({ inAir = () => false } = {}) {
         f.holding = true; f.holdT = t;
         // the drag that picks the grab counts from where the finger went down in the air (or was at the take-off)
         if (f.flicked) { f.hx = f.x; f.hy = f.y; } else if (f.airDown) { f.hx = f.sx; f.hy = f.sy; } else { f.hx = f.hx0; f.hy = f.hy0; }
+        f.cell = null; f.cellOuter = false;
         emit({ type: 'hold-start', id: f.id, x: f.x, y: f.y, t });
       }
     }
-    update();
+    update(t);
   };
 
   R.up = (id, x, y, t) => {
@@ -152,12 +246,14 @@ export function createRecognizer({ inAir = () => false } = {}) {
     if (!f) return;
     if (x !== undefined) { f.x = x; f.y = y; f.moved = Math.max(f.moved, Math.hypot(x - f.sx, y - f.sy)); }
     if (f.pend) fire(f, t);
+    if (f === primary()) pressState(f, t);
+    if (f.pressDir) emit({ type: 'release', id, dir: f.pressDir, ms: t - f.pressT0, t });
     // a quick still touch is a tap, even when the in-air hold had just begun (its grab never shows)
     if (!f.flicked && t - f.t0 <= GESTURE.TAP_MS && f.moved < GESTURE.TAP_MOVE_PX) emit({ type: 'tap', id, x: f.x, y: f.y, t });
     if (f.holding) emit({ type: 'hold-end', id, t });
     fingers.delete(id);
     emit({ type: 'up', id, t });
-    update();
+    update(t);
   };
 
   R.cancel = (id) => {
@@ -174,8 +270,8 @@ export function createRecognizer({ inAir = () => false } = {}) {
  * Bind a recognizer to the page. Returns { recognizer, keys, detach }.
  * Keyboard: A/D (or left/right while Shift is up) steer, Space taps, arrow keys flick, Shift holds, S presses.
  */
-export function attachGestures(canvas, { inAir, now = () => performance.now(), eventTime = true } = {}) {
-  const rec = createRecognizer({ inAir });
+export function attachGestures(canvas, { inAir, mode = null, now = () => performance.now(), eventTime = true } = {}) {
+  const rec = createRecognizer({ inAir, mode });
   // time each sample by when the touch happened, not when a busy main thread got round to it (tools that drive the
   // frames pass their own clock and eventTime: false, so every sample is timed by that clock)
   const stamp = (e) => (eventTime && e.timeStamp > 0 && Math.abs(e.timeStamp - now()) < 5000 ? e.timeStamp : now());
@@ -223,6 +319,7 @@ export function attachGestures(canvas, { inAir, now = () => performance.now(), e
     else if (k === 'd' || k === 'D') keys.right = down;
     else if (k === 'Shift') keys.shift = down;
     else if (k === 's' || k === 'S') keys.press = down;
+    else if (k === 'w' || k === 'W') keys.pressUp = down; // trick depth: nose press (pressDir 'up')
     else if (k === ' ' && down) rec.keyEvents.push({ type: 'tap', key: true, t: now() });
     else if ((k === 'b' || k === 'B') && down) rec.keyEvents.push({ type: 'boost', key: true, t: now() });
     else if (KEY_FLICK[k] && down) {
@@ -257,6 +354,10 @@ export function attachGestures(canvas, { inAir, now = () => performance.now(), e
     grab() { return rec.grab || (keys.shift ? (keys.left ? 'mute' : keys.right ? 'stalefish' : 'indy') : null); },
     /** A press (drag down and keep it there; S on the keyboard). */
     press() { return rec.press || !!keys.press; },
+    /** Trick depth: 'up' (nose) or 'down' (tail) while a press is on (W and S on the keyboard), else null. */
+    pressDir() { return rec.pressDir || (keys.press ? 'down' : keys.pressUp ? 'up' : null); },
+    /** Trick depth: the 8-way grab while holding (the keyboard's hold gives the 4-way one). */
+    grabCell() { return rec.grabCell || (keys.shift ? (keys.left ? 'mute' : keys.right ? 'stalefish' : 'indy') : null); },
     detach() {
       canvas.removeEventListener('pointerdown', onDown, opts);
       canvas.removeEventListener('pointermove', onMove, opts);

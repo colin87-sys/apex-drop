@@ -1234,6 +1234,41 @@ Layout and one prop drawing; the objects data file, colliders and lint (W0) are 
   shorter); the Garden's non-kicker cap; solids in ride mode, the predictor's `landing.hit`; rail tap timing and
   hop-on accuracy (RIDE-TEST.md 3, 4) wait on the trick-depth plan's gesture stage.
 
+## Trick depth, stage 0: input and pure modules, dark (FABLE-TRICK-DEPTH-PLAN 7.3)
+
+Nothing the rider reads changes, so the game plays as before (npm test, and touch-check 30 of 30 on the build).
+Owner decisions taken as the plan's defaults: rail presses move to drag up and down (stage 1 wires it), a manual holds
+the line open up to 2.5 s, a lift from a charged press pops.
+
+- `config.js`: one insertion after `GRIND`, the `JIB` and `STYLE` blocks (2.10). Every threshold of this file is
+  there, with the confirm gate's in one place to tune.
+- `gestures.js`: `pressDir` ('up' 34 px, 'down' 30 px, 120 ms dwell, out under 18 px), a `release` event when the
+  pressing finger lifts, `press` and `quiet` on each flick, `grabCell` (8-way, 40 degree diagonals past 28 px,
+  8 degrees of hysteresis once the finger has slowed). `createRecognizer({ mode })`: with no `mode` (the game today)
+  flicks are exactly today's. With it, a rail flick needs 40 px in 110 ms.
+- Where it goes past the plan, for the main risk (a slow drag up read as a flick, popping the rider off): the
+  **confirm gate**. A stroke that makes 40 px in 85 ms fires at once. A slower one that qualifies fires only if the
+  finger lifts or carries on past 96 px; a finger that stops short is a stance drag. On the snow it guards up and down
+  strokes against the presses. Measured with a smooth (minimum-jerk) thumb: a 57 px diagonal stance drag is safe down
+  to 180 ms with the gate, 250 ms with the plan's speed gate alone (42 px: 115 against 145 ms). `JIB.FLICK_GATE: false`
+  turns it off. The cost: a medium-speed flick with the finger kept down is read as a stance (a fast one still fires).
+- Also past the plan: from a press, a stroke back to the anchor is a flick only once it crosses the anchor by 18 px, so
+  a quick return from a tail manual is not an ollie. And on a rail, with the finger already a lean to the side, a press
+  needs 18 px (and with a press on, a lean needs 0.17): the plan's grid made the diagonal stances 9 to 20 of 20 under
+  the touch tool's 22 degree diagonal error; with this they are 20 of 20.
+- `control.js`: `pressDir`, `switchUp` (alongside `flipPress`), `butter`, `preFlick` (not for a swipe inside a run of
+  steering), `release`, `popPress`, `grabCell`. `grab` stays 4-way until stage 3.
+- `sim/jib.js` (new): rail stances (lean hysteresis, SETTLE, LOCK_GRACE, COUNT_AFTER), switch-up and wall redirect,
+  rail points and multiplier, spin on and out naming (quarter, PRETZEL), the ground press, manual and butter state
+  machine with surfaces and flat pads, the charged pop, the pre-wind buffer and hop-on height, the wall tap, wall bonk
+  and tapped bonk windows, `view()` (4.1), and `createLineGuard()` (manual freeze, ground refresh limit). Lip stalls
+  wait for stage 5.
+- `sim/style.js` (new): keys, the line multiplier by keys, the nine marks, the bonus.
+- Tests: `jib.test.mjs`, `style.test.mjs` (the worked example to the point: 12,390, x4.5, 55,755, +11,151),
+  `touchjib.test.mjs` with `thumb.mjs` (the plan's 6.2 rows stage 0 can answer, touch-check's thumb paths on a fake
+  rider, 20 runs each: every row 19 or 20 of 20; steer-is-not-butter and pump-then-kicker 20 of 20), and additions to
+  `gestures.test.mjs` and `controls.test.mjs` (the four new gestures told apart 98 to 100 times in 100).
+
 ## Flat landings after the physics audit (PR 57)
 
 PR 57's launch law shortens airs. The full ride matrix (`tools/ride-all.mjs`) found 130 rides without a pop landing
