@@ -6,9 +6,9 @@
 
 import { kick, rail, funbox, spine, bonk, wall, collect } from './field.js';
 
+// Sister One and the Crossroads kicker are cluster members now (layout/clusters.js CL2, CL3)
 const LINE_KICKERS = [
   // C16: L20 W7 H4.0 lip 24, v 19.5 (lip about 70 km/h). Air 2.3 s, 42 m over the excavator; lands near 254 on 24 degrees
-  { id: 'BFS1', name: 'Sister One', c: [0, 212], L: 20, W: 7, H: 4.0, lip: 24, v: 19.5, land: [222, 290] },
   // C17: L13 W10 H3.8 lip 30 with a 10 m deck, v 20.5 (lip about 74 km/h). Air 2.8 s, 48 m over the cabins and the
   // cable; lands near 346 on 29 degrees. Named gap CABIN FEVER
   { id: 'BFS2', name: 'Sister Two', c: [0, 298], L: 13, W: 10, H: 3.8, lip: 30, deck: 10, v: 20.5, land: [314, 378] },
@@ -17,7 +17,6 @@ const LINE_KICKERS = [
   { id: 'BFS3', name: 'Sister Three', c: [0, 396], L: 24, W: 8, H: 5.5, lip: 22, v: 25, land: [416, 480] },
   // dense park (FABLE-REVIEW 3.2): the Crossroads on the main line (BFS3 to BTR1 measured 7.1 s)
   // FABLE-FEATURE-PLAN 3.2 (CL3's centre, a little taller): H 2.4 lip 26, so the Block Hop and the depot step after it differ
-  { id: 'CRK0', name: 'Crossroads kicker', c: [0, 488], L: 8, W: 8, H: 2.4, lip: 26, v: 14, land: [492, 520] },
 ].map((k) => ({ ...k, zone: 'bigface' }));
 
 export const GAPS = [
@@ -41,7 +40,7 @@ export const SCENERY_BOXES = [
     .map(([x, z, sx, sz], i) => ({ id: `BF-CHALET${i + 1}`, name: 'Chalet', kind: 'chalet', c: [x, z], sx, sz, H: i % 3 ? 4 : 5.4, colour: ['#5a3b26', '#6b4a32', '#4a3222'][i % 3] })),
 ];
 // the cable between the poles at pz 336 (scenery)
-export const SCENERY_CABLES = [{ id: 'BF-CABLE', from: [-15.5, 336, 7.6], to: [15.5, 336, 7.6] }];
+export const SCENERY_CABLES = [{ id: 'BF-CABLE', from: [-15.5, 336, 5.0], to: [15.5, 336, 5.0] }];
 
 // ---- Dense park: the fields (layout/field.js) ----
 // Each Sister stands in a row of six take-offs across the face, in three columns each side of the line (at about
@@ -53,14 +52,12 @@ export const SCENERY_CABLES = [{ id: 'BF-CABLE', from: [-15.5, 336, 7.6], to: [1
 const FACE = collect(
   // Sister One (lip 212)
   { KICKERS: [
-    kick('BFA2', 'BFS1', 'Face kicker', 10, 210, 'S'),
     kick('BFA3', 'BFS1', 'Face kicker', -22, 212, 'L'),
     kick('BFA4', 'BFS1', 'Face kicker', 22, 210, 'M', { L: 9, W: 6, H: 2.6, lip: 16 }),
     kick('BFA5', 'BFS1', 'Big face kicker', -36, 214, 'XL', { L: 14, W: 12, H: 3.0, lip: 22 }),
     kick('BFA6', 'BFS1', 'Spur hip', 36, 212, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: 22 }),
   ] },
-  { KICKERS: [kick('BFA1', 'BFS1', 'Face step-down', -10, 206, 'WEDGE', { W: 8 })] },
-  { BONKS: [bonk('BFA7', 'BFS1', 'panel', 10.8, 211.5, 'BFA2'), bonk('FLA5', 'YDK1', 'lamp', -95.4, 197.5, 'FLA1'), bonk('BCA4', 'CTK1', 'panel', 96.8, 205.5, 'BCA1')] },
+  { BONKS: [bonk('BFA7', 'BFS1', 'panel', 8.3, 211.5, 'BFA2'), bonk('FLA5', 'YDK1', 'lamp', -95.4, 197.5, 'FLA1'), bonk('BCA4', 'CTK1', 'panel', 96.8, 205.5, 'BCA1')] },
   // between One and Two: a spine each side and a quarter on the right spur's flank
   { KICKERS: [kick('BFF1', 'BFS2', 'Spur kicker', -46, 262, 'S', { L: 4, H: 1.0, lip: 24 }), kick('BFF2', 'BFS2', 'Spur kicker', -46, 286, 'L')] },
   // Sister Two (lip 298, on the bench)
@@ -76,17 +73,17 @@ const FACE = collect(
   // FABLE-FEATURE-PLAN 4.1 M4 (catalogue B-018): a three-ramp side line down the right spur below the chalet
   // BF-CHALET2, small, medium, large (24 m, then 84 m between); BFF4 grows from an S to the large one
   { KICKERS: [
-    kick('BFF5', 'BFS2', 'Chalet kicker', 46, 256, 'S', { L: 4, W: 5, H: 0.8, lip: 10 }),
-    kick('BFF6', 'BFS2', 'Chalet kicker', 46, 280, 'S', { L: 6, W: 5, H: 1.4, lip: 16 }),
-    kick('BFF4', 'BFS3', 'Spur kicker', 46, 364, 'S', { L: 10, W: 8, H: 2.4, lip: 22 }),
+    kick('BFF5', 'BFS2', 'Chalet kicker', 46, 252, 'S', { L: 4, W: 5, H: 0.8, lip: 10 }),
+    kick('BFF6', 'BFS2', 'Chalet kicker', 54, 280, 'S', { L: 6, W: 5, H: 1.4, lip: 16 }),
+    kick('BFF4', 'BFS3', 'Spur kicker', 38, 372, 'S', { L: 10, W: 8, H: 2.4, lip: 22 }),
   ] },
   // FABLE-FEATURE-PLAN 4.1 M7 (catalogue F-057, F-059, F-062): the village descent's natural hits in place of the
   // road and spur wedges (BFM1, BFM3): a hump at the chalet's corner, a snow lip beside the power poles, and two
   // mounds 5 m apart as a gate on the Haul Road's powder
   { KICKERS: [
-    kick('BFM1', 'BFS2', 'Chalet hump', -40, 362, 'WEDGE', { L: 5, W: 6, H: 1.0, lip: 8 }),
+    kick('BFM1', 'BFS2', 'Chalet hump', -40, 370, 'WEDGE', { L: 5, W: 6, H: 1.0, lip: 8 }),
     kick('BFM4', 'BFS2', 'Pole lip', 22, 340, 'WEDGE', { L: 5, W: 6, H: 0.8, lip: 14 }),
-    kick('BFM3', 'BFS3', 'Gate mound', -42, 456, 'WEDGE', { L: 6, W: 7, H: 1.2, lip: 10 }),
+    kick('BFM3', 'BFS3', 'Gate mound', -34, 468, 'WEDGE', { L: 6, W: 7, H: 1.2, lip: 10 }),
     kick('BFM5', 'BFS3', 'Gate mound', -30, 456, 'WEDGE', { L: 4, H: 0.5, lip: 8, W: 7 }),
     // the right side's road hit stays (the plan moved it into the gate; the spur's line and BFC6 then ran 5 s to
     // the Crossroads)
@@ -127,10 +124,10 @@ const FACE = collect(
     // FABLE-FEATURE-PLAN 5 (catalogue C-012): the mirror pair of bench kickers become small snow tables, unequal
     kick('FLM3', 'YDK1', 'Flume snow table', -96, 300, 'TABLE', { L: 6, W: 6, H: 1.0, lip: 16, deck: 4 }),
     kick('FLM4', 'YDK1', 'Flume snow table', -138, 300, 'TABLE', { L: 6, W: 7, H: 1.4, lip: 20, deck: 4 }),
-    kick('FLM5', 'YDK2', 'Flume face wedge', -96, 346, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20 }),
-    kick('FLM6', 'YDK2', 'Flume face wedge', -136, 346, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
+    kick('FLM5', 'YDK2', 'Flume face wedge', -92, 362, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20 }),
+    kick('FLM6', 'YDK2', 'Flume face wedge', -132, 330, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
     kick('BCM2', 'CTK1', 'Pass face wedge', 136, 250, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6 }),
-    kick('BCM4', 'CTK2', 'Pass face wedge', 136, 346, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
+    kick('BCM4', 'CTK2', 'Pass face wedge', 140, 342, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
   ] },
   // FABLE-FEATURE-PLAN 4.1 M5 (catalogue D-007): the left ridge's group of three below the Wedge in place of the
   // face-wedge column (BCM1, BCM3): two small wedges and a hump stepping down toward the line, landing back on the

@@ -18,8 +18,6 @@ export const PIPE = { id: 'TRQ', px0: -97, px1: -73, pz0: 962, pz1: 1152 };
 
 export const KICKERS = [
   // C35: v 20, lip 24: air 2.6 s, 47 m, over a net fence and a floodlight tower into the gully. FENCE HOPPER
-  { id: 'TRK1', name: 'Fence Hopper', c: [-85, 1250], L: 14, W: 10, H: 3.4, lip: 24, v: 21.7, land: [1270, 1330] },
-  { id: 'TRK2', name: 'Side kicker', c: [-66, 1250], L: 8, W: 6, H: 2.0, lip: 18 },
   // FABLE-REVIEW 2a, D-068: the pipe-exit kicker off the left wall's end (review: lip at 1158; the wall's taper runs to 1160)
   { id: 'TRK4', name: 'Pipe exit kicker', c: [-97, 1169], L: 7, W: 6, H: 1.8, lip: 22, rot: -10 },
   // C57: the counter-slope crest under a tagged billboard
@@ -40,7 +38,7 @@ export const GAPS = [
 // Scenery: flags every 24 m on the pipe's decks, the net fence and floodlight tower under Fence Hopper, the
 // billboard over the roller.
 export const SCENERY_BOXES = [
-  { id: 'TR-FENCE', name: 'Net fence', kind: 'fence', c: [-85, 1268], sx: 16, sz: 0.2, H: 2.4, colour: '#E8742A' },
+  { id: 'TR-FENCE', name: 'Net fence', kind: 'fence', c: [-83, 1268], sx: 22, sz: 0.2, H: 2.4, colour: '#E8742A' },
   { id: 'TR-TOWER', name: 'Floodlight tower', kind: 'tower', c: [-97, 1272], sx: 1.2, sz: 1.2, H: 14, colour: '#9aa0a8' },
   { id: 'TR-BILLBOARD', name: 'Billboard', kind: 'billboard', c: [-58, 1540], sx: 14, sz: 0.4, H: 7, colour: '#2b2f38' },
 ];

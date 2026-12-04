@@ -10,7 +10,7 @@
 //    with its own id and flies a sensible air for its size.
 // 3. Each member lands on snow clear of the other members' ramps, an air of 1.2 s or more on 12 degrees or more,
 //    and rides away without a respawn. The members ride differently: the biggest launch flies longest.
-// 5. Seam fuzz: diagonal crossings of every seam and outer edge (3 speeds, 3 angles, 4 depths, both ways): no
+// 5. Seam fuzz: diagonal crossings of every seam and outer edge (3 speeds, 5 angles, 4 depths, both ways): no
 //    respawn, no air longer than the cluster's longest straight air plus 0.5 s, no launch faster upward than its
 //    fastest straight launch plus 1 m/s, never under the snow.
 // 6. Naming: kickerAt on a 0.5 m grid over each cluster names the member whose strip holds the point.
@@ -194,9 +194,11 @@ test('cluster 2: each member launches with its own id at its centre and 0.4 m in
   const bad = [];
   for (const k of MEMBERS) {
     for (const v of SPEEDS) {
-      // a turned member's inner edge runs under its neighbour's foot (the higher face is the one ridden there)
-      const inner = k.rot ? (k.slot === 0 ? 1 : -1) : 0;
-      for (const du of [0, -(k.W / 2 - 0.4), k.W / 2 - 0.4].filter((d) => !(inner && Math.sign(d) === inner))) {
+      // a turned member's inner edge and its neighbour's edge beside it overlap (the hip pivots on the lip corner, so
+      // its foot swings across the seam): there the higher face is the one ridden, so only the free edges are tested
+      const ms = CLUSTERS[k.cluster], turned = (q) => q && q.rot;
+      const skip = (d) => (k.rot && Math.sign(d) === (k.slot === 0 ? 1 : -1)) || (d < 0 && turned(ms[k.slot - 1])) || (d > 0 && turned(ms[k.slot + 1]));
+      for (const du of [0, -(k.W / 2 - 0.4), k.W / 2 - 0.4].filter((d) => !skip(d))) {
         const o = ride(k, v, du), tag = `${k.id} at ${v} m/s, ${du.toFixed(1)} across`;
         if (o.why) bad.push(`${tag}: ${o.why}`);
         else if (!o.off) bad.push(`${tag}: no take-off`);
@@ -257,7 +259,7 @@ test('cluster 5: seam fuzz, diagonal crossings of every seam and outer edge', ()
     const maxVy = Math.max(...straight.map((o) => o.off.vy)) + 1;
     const x0 = Math.min(...ms.map((m) => m.e0)), x1 = Math.max(...ms.map((m) => m.e1));
     const zl = Math.max(...ms.map((m) => m.c[1])), zf = Math.min(...ms.map((m) => m.c[1] - m.L));
-    for (const dir of [-1, 1]) for (const ang of [8, 16, 28]) for (const fz of [0, 0.3, 0.6, 0.9]) for (const sp of [11, 16, 22]) {
+    for (const dir of [-1, 1]) for (const ang of [8, 16, 20, 24, 28]) for (const fz of [0, 0.3, 0.6, 0.9]) for (const sp of [11, 15, 22]) {
       const zs = zf + (zl - zf) * fz - 14, xs = dir > 0 ? x0 - 1 - 14 * Math.tan(ang * DEG) : x1 + 1 + 14 * Math.tan(ang * DEG);
       const r = createRider({ spawn: { x: xs, z: zs, heading: dir * ang * DEG } });
       r.speed = sp;

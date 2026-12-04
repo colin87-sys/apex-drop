@@ -90,8 +90,8 @@ export const GAPS = [
 ].map((g) => ({ ...g, zone: 'blocktown' }));
 
 export const SCENERY_BOXES = [
-  { id: 'BT-LINTEL', name: 'Gate lintel', c: [0, 601], sx: 26, sz: 1.2, H: 1.0, on: 6.5, colour: '#a9adb5' },
-  { id: 'BT-SNOWCAT', name: 'Snowcat', c: [7, 727], sx: 3, sz: 5, H: 2.8, colour: '#B5432F' },
+  { id: 'BT-LINTEL', name: 'Gate lintel', c: [0, 601], sx: 26, sz: 1.2, H: 1.0, on: 8.4, colour: '#a9adb5' },
+  { id: 'BT-SNOWCAT', name: 'Snowcat', c: [4.6, 727], sx: 3, sz: 5, H: 2.8, colour: '#B5432F' },
 ];
 
 // ---- Dense park: the fields (layout/field.js) ----
@@ -132,11 +132,12 @@ const FIELD = collect(
   funbox('BTA16', 'BTR4', -36, 714, { len: 10, W: 5, H: 1.4, colour: 'pink' }),
   // the Roof Gap (B-059 the hut's knoll on the left, a rail on the right)
   // dense park (FABLE-REVIEW 3.2): BTA19 on the blockLeft line, BTA18 on the blockRight line, both before the Big Lean
-  { KICKERS: [kick('BTA17', 'BTK2', 'Knoll kicker', -30, 735, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }), kick('BTA19', 'BTK2', 'Lean kicker', -14, 752, 'S', { alt: false })] },
+  { KICKERS: [kick('BTA17', 'BTK2', 'Knoll kicker', -26, 735, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }), kick('BTA19', 'BTK2', 'Lean kicker', -14, 752, 'S', { alt: false })] },
   { RAILS: [rail('BTA18', 'BTK2', 'Roof rail', 'round', 'black', [[20, 746, 0.9], [11, 760, 0.7]], { alt: false })] },
   // the blockLeft line between the barrier bar and the kicker below the Mural block
   { RAILS: [rail('BTR8', 'BTK3', 'Depot bar', 'flat', 'orange', [[-31, 670, 0.6], [-27, 684, 0.6]], { alt: false })] },
-  { BONKS: [bonk('BTA20', 'BTK2', 'lamp', -29.4, 736.5, 'BTA17')] },
+  // world-objects plan 5.5: a ground tap on blockLeft's 3 s stretch
+  { BONKS: [{ id: 'BTA20', name: 'Hazard lamp', kind: 'lamp', at: [-17.4, 729], height: 3.6, r: 0.4 }] },
   { RAILS: [rail('BTA21', 'BTK2', 'Lean bar', 'flat', 'pink', [[38, 742, 0.7], [38, 754, 0.7]])] },
   // stage 3 (FABLE-REVIEW 3.3): a feature inside 30 m after the Knoll kicker and the Lean bar, and one on the right
   // sub-lane between the Crossroads and the first wall ride

@@ -93,12 +93,12 @@ const LINE_RAILS = [
 ].map((r) => ({ ...r, pts: r.pts.map(gz), zone: 'garden' }));
 
 export const BONKS = [
-  { id: 'B1', name: 'Oil drum', kind: 'drum', at: [-4.8, 37], height: 0.9, r: 0.3, on: 'D1', colour: 'primerRed' },
-  { id: 'B2', name: 'Oil drum', kind: 'drum', at: [4.8, 37], height: 0.9, r: 0.3, on: 'D1', colour: 'fadedBlue' },
+  { id: 'B1', name: 'Oil drum', kind: 'drum', at: [-3.2, 37], height: 0.9, r: 0.3, on: 'D1', colour: 'primerRed' },
+  { id: 'B2', name: 'Oil drum', kind: 'drum', at: [3.2, 37], height: 0.9, r: 0.3, on: 'D1', colour: 'fadedBlue' },
   { id: 'B3', name: 'Tyre stack', kind: 'tyres', at: [-21.5, 98], height: 2.2, r: 0.55 },
-  { id: 'B4', name: 'Road sign', kind: 'sign', at: [15, 122], height: 2.4, r: 0.45 },
+  { id: 'B4', name: 'Road sign', kind: 'sign', at: [20.6, 124], height: 2.4, r: 0.45 },
   { id: 'B5', name: 'Barrel on the dock', kind: 'drum', at: [-35, 157], height: 0.9, r: 0.3, on: 'D5', colour: 'fadedBlue' },
-  { id: 'B6', name: 'Propane tank on a post', kind: 'propane', at: [12, 170], height: 2.4, r: 0.5 },
+  { id: 'B6', name: 'Propane tank on a post', kind: 'propane', at: [5.4, 167.5], height: 2.4, r: 0.5 },
 ].map((b) => ({ ...b, at: gz(b.at), zone: 'garden' }));
 
 // Tyre hoop: centre (6, 142), 4.7 m above the snow at pz 135 (the K6 lip), inner radius 1.7.
@@ -145,7 +145,7 @@ export const SCENERY = {
   // two upright containers make the Garden gate where the start wall stood
   gateContainers: [gz([-32, -18]), gz([32, -18])],
   carWalls: [{ id: 'CARS_RIGHT', px0: 69, px1: 73, pz0: z(85), pz1: z(135), stack: 3 }],
-  canopy: { at: gz([-8, -10]) },
+  canopy: { at: gz([-4.5, 2]) },
   flags: { from: gz([-14, 0]), to: gz([14, 0]), height: 5 },
   floodlights: [[-40, 8], [40, 8], [-40, 88], [40, 88], [-40, 150], [40, 150]].map(gz),
 };
@@ -227,7 +227,7 @@ const FIELD = collect({ RAILS: [
   // (22, 1626) keep clear (tests/acceptance.test.mjs)
   rail('GDA0', 'GARDEN', 'Deck rail, left', 'round', 'craneYellow', [[-32, 1622, 0.6], [-30, 1636, 0.6]]),
   rail('GDR0', 'GARDEN', 'Funnel bar', 'flat', 'pink', [[0, 1604, 0.5], [0, 1616, 0.5]]),
-  rail('GDR2', 'GARDEN', 'Funnel bar, right', 'flat', 'cyan', [[13, 1604, 0.5], [14, 1616, 0.5]]),
+  rail('GDR2', 'GARDEN', 'Funnel bar, right', 'flat', 'cyan', [[10, 1604, 0.5], [11, 1616, 0.5]]),
 ] });
 for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'garden-dense';
 // The bare lane (JJ_BARE_LANE=1, tests/speed.test.mjs) is the Garden without the dense park's Funnel bars: they

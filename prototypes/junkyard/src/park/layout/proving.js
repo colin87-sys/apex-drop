@@ -39,7 +39,7 @@ const LINE_BOXES = [
 ].map((b) => ({ ...b, zone: 'proving' }));
 
 const LINE_BONKS = [
-  { id: 'PLB1', name: 'Bonk panel', kind: 'panel', at: [-6, 950], height: 1.0, r: 0.6 },
+  { id: 'PLB1', name: 'Bonk panel', kind: 'panel', at: [-4.5, 950], height: 1.0, r: 0.6 },
 ].map((b) => ({ ...b, zone: 'proving' }));
 
 // The Kings (C38): L26 W14 H9 lip 35 with an 8 m deck, v 21 (gain 3 and one-sided, from their height). Air
@@ -55,8 +55,6 @@ const LINE_KICKERS = [
   // dense park (FABLE-REVIEW 3.2): the Crown hop between King Three and the Step-Up, the Funnel table after it
   // FABLE-FEATURE-PLAN 5: a wide roll-over, not a pop before the Step-Up's pop
   { id: 'PLK6', name: 'Crown roller', c: [0, 1492], L: 4, W: 10, H: 0.5, lip: 8, land: [1496, 1520] },
-  { id: 'PLT1', name: 'Funnel table', c: [0, 1578], L: 9, W: 8, H: 2.2, lip: 22, deck: 6, v: 13, land: [1586, 1604] },
-  { id: 'PLT2', name: 'Funnel table, right', c: [12, 1578], L: 9, W: 8, H: 2.2, lip: 22, deck: 6, v: 13, land: [1586, 1604] },
   { id: 'PLU1', name: 'The Step-Up', c: [0, 1542], L: 6, W: 12, H: 0.8, lip: 20, v: 16.5, oneSided: true, land: [1546, 1600] },
   // step 6, the flow section's left and middle options (the right is the Anvil and the Smokestack)
   { id: 'PLK1', name: 'Hip to roller', c: [-14, 998], L: 6, W: 6, H: 1.4, lip: 20 },
