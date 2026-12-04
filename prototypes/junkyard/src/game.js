@@ -10,7 +10,8 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR } from './config.js';
+import { createBarController } from './ui/timingBar.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt, WALL_GEOM, pipeFloorAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
@@ -83,6 +84,11 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   let score = createScore();
   const titleMode = !params.has('t') && params.get('play') !== '1';
   const hintsAlways = params.get('hints') === '1';
+  // active-reload plan R1: the timing bar replaces the landing and grab rings; ?ring=ground (or rider, both) brings the
+  // rings back for a comparison on the phone
+  if (['ground', 'rider', 'both', 'bar'].includes(params.get('ring'))) LANDING.RING_STYLE = params.get('ring');
+  if (params.get('bar') === 'land') BAR.MODE = 'land';
+  const barCtl = createBarController();
   const save = loadSave();
   const restoreSpots = (sc) => { for (const id of Object.keys(save.spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
@@ -358,13 +364,21 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       // control review C0: an opposite flick stops the spin on its next half turn
       // control review L1: the landing touch
       // (air plan LF1: the word waits for the landing stamp; no shake)
-      if (e.type === 'stomp') { hud.landFlash(e.kind); landRing.flash(e.kind); if (!LANDFX.ON) hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); }
+      if (e.type === 'stomp') { barCtl.land(e.kind); if (LANDING.RING_STYLE !== 'bar') hud.landFlash(e.kind); if (LANDING.RING_STYLE !== 'bar') landRing.flash(e.kind); if (!LANDFX.ON) hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); }
       if (e.type === 'trick-check') hud.trickName(`${e.name} · CHECKED`, TRICK_ACCENT[e.kind] || '#fff', '', 700);
       if (e.type === 'trick-flourish') hud.trickName('STYLE!', '#fff', '', 600);
+      // active-reload plan R2: the jams (a dull clunk, two short buzzes; the bar greys) and PERFECT GRAB
+      if (e.type === 'grab-jam' || e.type === 'land-jam') {
+        barCtl.jam(e.type === 'grab-jam' ? 'GRAB' : e.when);
+        sfx.play('jam');
+        if (navigator.vibrate) { try { navigator.vibrate([8, 30, 8]); } catch { /* not allowed */ } }
+      }
       if (e.type === 'grab-latch') {
+        barCtl.grab(!!e.peaked);
+        if (e.peaked && LANDING.RING_STYLE === 'bar') { sfx.play('perfectgrab'); if (navigator.vibrate) { try { navigator.vibrate(10); } catch { /* not allowed */ } } }
         game.airGrab = e.name;
         hud.trickName(game.airName ? `${game.airName} · ${e.name}` : e.name, '#B6F01E', '', 1400);
-        if (e.place) hud.grabPick(`${e.place.row[0]}${e.place.col[0]}`);
+        if (e.place) hud.grabPick(`${e.place.row[0]}${e.place.col[0]}`, { noRing: LANDING.RING_STYLE === 'bar' });
       }
       if (e.type === 'takeoff' || e.type === 'land' || e.type === 'respawn') { game.airName = null; game.airGrab = null; }
       if (e.type === 'respawn' || e.type === 'lift') { game.beat = null; game.stompRow = 0; }
@@ -566,15 +580,33 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // air plan L2: the landing ring on the ground at the predicted touchdown, growing into its gold band in the last
     // RING_LEAD s; the ring around the board (control review L1) only when the ground ring cannot be seen. Three
     // rising ticks at left = 3 W, 2 W and W, so a STOMP can be done by ear. (The landing mark is gone.)
+    const barStyle = LANDING.RING_STYLE === 'bar';
     { const lv0 = rider.landView && (game.playing || hintsAlways) ? rider.landView() : null;
       const lv = lv0 && lv0.hit && rider.landing.hit && SET_PIECES.has(rider.landing.hit.id) ? { ...lv0, hit: false } : lv0;
-      const res = landRing.update(lv, { dt: Math.min(dt, 0.1) * (freeze ? 0 : 1), camera, portrait, viewW: innerWidth, viewH: innerHeight, groundAt });
+      // active-reload plan R1: the timing bar at the top centre (src/ui/timingBar.js): its ticks, the gold haptic and
+      // the rider's outline glowing the block the marker is in
+      if (barStyle) {
+        const pk = lv && rider.peakOf ? rider.peakOf() : null;
+        const key = rider.mode === 'AIR' ? `${rider.takeoffY}|${(rider.time - rider.airTime).toFixed(2)}` : null;
+        if (key && key !== game.barKey && lv && lv.T >= BAR.MIN_AIR) { game.barKey = key; game.barWords = shell.barAir(); }
+        const b = barCtl.frame({ air: rider.mode === 'AIR', key, t: rider.airTime, lv, top: pk ? pk.top : null, dt: Math.min(dt, 0.1) * (freeze ? 0 : 1), portrait, labels: !!game.barWords });
+        hud.timingBar(b.draw);
+        for (const c of b.cues) {
+          if (c === 'lime') sfx.play('ringtick', { n: 1 });
+          else if (c.startsWith('tick')) sfx.play('ringtick', { n: +c[4] });
+          else if (c === 'gold' && navigator.vibrate) { try { navigator.vibrate(5); } catch { /* not allowed */ } }
+        }
+        view.rim(b.rim === 'lime' ? 0xC6F432 : b.rim === 'gold' ? 0xFFC83D : null, Math.min(dt, 0.1));
+        game.barUp = !!(b.draw && !b.draw.gone);
+        game.bar = b.draw;
+      }
+      const res = landRing.update(barStyle ? null : lv, { dt: Math.min(dt, 0.1) * (freeze ? 0 : 1), camera, portrait, viewW: innerWidth, viewH: innerHeight, groundAt });
       let ring = null;
       if (res.fallback && lv) {
         tmpV.set(p.x, p.y + 0.35, -p.z).project(camera);
         if (tmpV.z < 1) ring = { at: [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight], fill: 1 - lv.left / lv.lead, band: lv.W / lv.lead };
       }
-      if (lv && res.shown !== undefined && !lv.touched && lv.T >= LANDING.RING_MIN_AIR && !lv.hit) {
+      if (!barStyle && lv && res.shown !== undefined && !lv.touched && lv.T >= LANDING.RING_MIN_AIR && !lv.hit) {
         const key = `${rider.takeoffY}|${(rider.time - rider.airTime).toFixed(2)}`;
         if (game.tickKey !== key) { game.tickKey = key; game.ticks = 0; }
         while (game.ticks < 3 && lv.left <= (3 - game.ticks) * lv.W + 1e-6) { game.ticks++; sfx.play('ringtick', { n: game.ticks }); }
@@ -585,7 +617,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // arc), on airs of RING_MIN_T s or more, until the first grab and never with the landing ring; the corner words
     { const pk = (game.playing || hintsAlways) && rider.peakOf ? rider.peakOf() : null, st = rider.tricks.state;
       let g = null;
-      if (pk && AIRFLOW.TAP_GRAB && pk.T >= AIRFLOW.RING_MIN_T && !st.latches && !game.landRingUp) {
+      if (!barStyle && pk && AIRFLOW.TAP_GRAB && pk.T >= AIRFLOW.RING_MIN_T && !st.latches && !game.landRingUp) {
         const t = rider.airTime, from = AIRFLOW.RING_FROM * pk.T, end = pk.top + pk.w;
         if (t >= from && t <= end) {
           tmpV.set(p.x, p.y + 0.6, -p.z).project(camera);
@@ -598,8 +630,14 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
           }
         }
       }
+      // active-reload plan 1.3: with the bar, the corner words (then ticks) show with it until the grab is taken
+      if (barStyle && game.barUp && game.bar && game.bar.grab && !st.latches && AIRFLOW.TAP_GRAB) {
+        const toeRight = !st.switchAtTakeoff, corners = {};
+        for (const row of ['top', 'bottom']) for (const col of ['left', 'right']) corners[row[0] + col[0]] = GRAB_SHORT[grabOf(null, { row, col }, toeRight)] || '';
+        g = { noRing: true, at: [0, 0], fill: 0, peak: [0, 0], corners, words: !!game.barWords };
+      }
       hud.grabRing(g);
-      game.grabRingUp = !!g; }
+      game.grabRingUp = !!(g && !g.noRing); }
     // air plan H1: the upper-centre band waits through an air and AIRFLOW's quiet beat after it
     hud.band(freeze ? 0 : Math.min(dt, 0.1), rider.mode === 'AIR');
     if (tracks) tracks.flush();

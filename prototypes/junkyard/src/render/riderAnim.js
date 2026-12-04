@@ -377,6 +377,7 @@ export function createRiderAnim() {
         // a side flick on the snow
         case 'touch': flinchT = 0; break;
         case 'flick-wind': flickT = 0; flickDir = e.dir === 'left' ? 1 : -1; break;
+        case 'grab-jam': case 'land-jam': checkT = 0; break; // active-reload plan R2: a jam opens the arms (animation only)
         case 'trick-start':
           // the pop gives way to the trick: it fades out over POP_CUT from where it is
           if (e.kind !== 'shifty') for (const o of shots) if (o.name === 'board_ollie' || o.name === 'board_nollie') { if (o.t < o.end) { o.end = o.t; o.fadeOut = ANIM.POP_CUT; } }

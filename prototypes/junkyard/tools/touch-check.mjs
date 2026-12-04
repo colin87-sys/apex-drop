@@ -66,6 +66,7 @@ const SPOTS = {
   medium: { t: 15.0, from: 'BFS1', label: 'Sister One (2.27 s air)' },
   mediumShort: { t: 9.8, from: 'WRC', label: 'WRC (1.88 s air)' },
   short: { t: 116, from: 'K3', label: 'K3 (0.99 s air)' },
+  hop: { t: 0.2, from: 'WRD0', label: 'the first drop (0.55 s air)' },
   rail: { t: 34.6, rail: 'BTR1', label: 'rail BTR1' },
   // the half pipe (pipe plan P0): the yard line from its start, handed over at the pipe's top (pz 962), staged by
   // stagePipe to a wall visit and a moment on it
@@ -167,6 +168,8 @@ const INSTRUMENT = () => {
     const cur = document.querySelector('#hud .grabhint.on .cur');
     window.__trace.push({ t: +r.time.toFixed(3), mode: r.mode, air: +(r.airTime || 0).toFixed(2), active: a ? `${a.kind}${a.done ? '(done)' : ''}` : null, prog: a && a.target ? +(a.progress / a.target).toFixed(2) : null,
       grab: st.grab, blend: +st.grabBlend.toFixed(2), shifty: +st.shifty.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), tilt: +st.tilt.toFixed(2), chain: st.chain, hold: g.gestures.holding(), place: g.gestures.grabPlace && g.gestures.grabPlace(), dir: g.gestures.grabDir && g.gestures.grabDir(), hud, grabCur: cur ? cur.textContent : null, gRing: !!g.grabRingUp, lRing: !!g.landRingUp,
+      // active-reload plan R1: the timing bar (up, its length, a grab block, the landing hit)
+      bar: !!g.barUp, barL: g.bar ? Math.round(g.bar.L) : 0, barGrab: !!(g.bar && g.bar.grab), barHit: g.bar ? g.bar.landHit : null, barGrabbed: g.bar ? g.bar.grabbed : null,
       // pipe plan P3: the lip marker drawn, and whether the rider rides up a locked wall
       lip: !!(g.lipMarker && g.lipMarker.state.on), lock: !!(r.wallRide && r.wallRide.lock && r.wallRide.ws > 0) });
   };
@@ -238,7 +241,7 @@ async function collect(page) {
   return page.evaluate(() => ({
     events: window.__events.slice(window.__ev0).map((e) => {
       const o = { type: e.type };
-      for (const k of ['kind', 'dir', 'name', 'grade', 'steps', 'mult', 'from', 'air', 'airTime', 'perfect', 'rail', 'how', 'left', 'id', 'wall', 'pop', 'time', 'peaked', 'tier', 'set']) if (e[k] !== undefined) o[k] = typeof e[k] === 'number' ? +e[k].toFixed(2) : e[k];
+      for (const k of ['kind', 'dir', 'name', 'grade', 'steps', 'mult', 'from', 'air', 'airTime', 'perfect', 'rail', 'how', 'left', 'id', 'wall', 'pop', 'time', 'peaked', 'tier', 'set', 'when']) if (e[k] !== undefined) o[k] = typeof e[k] === 'number' ? +e[k].toFixed(2) : e[k];
       if (Number.isFinite(e.t)) o.t = +e.t.toFixed(3); // (pipe plan P2: the sim time, for trick-start after the take-off)
       if (e.tricks) o.tricks = e.tricks.map((t) => t.name);
       return o;
@@ -412,9 +415,67 @@ SCENARIOS.push({
     return { pass: !!stamp, actual: `${stamp ? `"${stamp}"` : 'no AIR stamp'}; HUD ${hudAll(r.trace).filter((x) => /AIR/.test(x)).slice(0, 4).join(' / ') || '-'}` };
   },
 });
+// ---- active-reload plan R1: the timing bar (LANDING.RING_STYLE 'bar', the default; the rings are off)
 SCENARIOS.push({
-  // air plan H1: the grab ring on a long air, never on the same frame as the landing ring
-  name: 'air-grab-ring-shown', spot: 'big', gesture: `no input in ${SPOTS.big.label}`,
+  name: 'bar-shows', spot: 'medium', gesture: `no input in ${SPOTS.medium.label}`,
+  expected: 'the bar appears about 0.5 s into the air, with a lime grab block, and is gone 0.2 s after the touchdown; no ring',
+  play: (h) => h.run(3000),
+  check: (r) => {
+    const a = airTrace(r.trace), b = a.filter((s) => s.bar), rings = r.trace.filter((s) => s.gRing || s.lRing).length;
+    const i = r.trace.findIndex((s, k) => k > 0 && r.trace[k - 1].mode === 'AIR' && s.mode !== 'AIR'), land = i > 0 ? r.trace[i] : null;
+    const lastOn = r.trace.filter((s) => s.bar).at(-1);
+    const off = land && lastOn ? lastOn.t - land.t : null;
+    return { pass: b.length > 0 && b[0].air >= 0.4 && b[0].air <= 0.6 && b.some((s) => s.barGrab) && off !== null && off <= 0.2 && !rings,
+      actual: `bar from ${b.length ? b[0].air : '-'} s, length ${b.length ? b[0].barL : '-'} px, grab block ${b.some((s) => s.barGrab) ? 'yes' : 'no'}; last shown ${off === null ? '-' : `${off.toFixed(2)} s after the touchdown`}; ${rings} ring frames` };
+  },
+});
+SCENARIOS.push({
+  name: 'bar-none-short', spot: 'hop', gesture: `no input in ${SPOTS.hop.label}`, expected: 'no bar on a hop under 0.8 s',
+  play: (h) => h.run(900),
+  check: (r) => { const a = airTrace(r.trace); return { pass: a.length > 10 && !a.some((s) => s.bar), actual: `${a.length} air frames, ${a.filter((s) => s.bar).length} with the bar` }; },
+});
+SCENARIOS.push({
+  name: 'bar-stomp', spot: 'medium', gesture: `tap 0.08 s before the touchdown in ${SPOTS.medium.label}`,
+  expected: 'the marker in the gold block: the bar flashes STOMPED and the landing is STOMPED',
+  play: async (h) => { await h.untilLeft(0.08); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1200); },
+  check: (r) => {
+    const st = r.events.find((e) => e.type === 'stomp'), hit = r.trace.find((s) => s.barHit);
+    return { pass: !!st && st.kind === 'STOMPED' && !!hit && hit.barHit === 'STOMPED', actual: `${st ? st.kind : 'no stomp'}; bar ${hit ? hit.barHit : 'no hit'}` };
+  },
+});
+// ---- active-reload plan R2: the bar's rules (the lime block, the grab cut-off, the jams, two taps an air)
+async function untilRider(h, fn, maxMs = 4000) { for (let t = 0; t < maxMs; t += 10) { if (await h.page.evaluate(fn)) return true; await h.run(10); } return false; }
+const IN_LIME = () => { const r = window.__game.rider, p = r.peakOf && r.peakOf(); return !!(p && p.block && r.airTime >= (p.block[0] + p.block[1]) / 2); };
+// (with ARM 3 W and a fast fall's wider W the pale block starts only a few hundredths after the cut-off: tap just after it)
+const AFTER_CUT = () => { const r = window.__game.rider, p = r.peakOf && r.peakOf(); return !!(p && r.airTime >= p.cut + 0.005); };
+const jams = (ev) => ev.filter((e) => e.type === 'grab-jam' || e.type === 'land-jam').map((e) => (e.type === 'grab-jam' ? 'grab' : `land ${e.when}`));
+SCENARIOS.push({
+  name: 'bar-grab-perfect', spot: 'medium', gesture: `tap top right with the marker in the lime block, ${SPOTS.medium.label}`,
+  expected: 'PERFECT GRAB: MUTE latched PEAKED, the bar shows the grab taken',
+  play: async (h) => { await untilRider(h, IN_LIME); await h.tap({ at: [700, 90] }); await h.run(2000); },
+  check: (r) => { const l = latchesOf(r.events); const g = r.trace.find((s) => s.barGrabbed); return { pass: l.length === 1 && !!l[0].peaked && !!g && g.barGrabbed === 'perfect', actual: `latched ${l.map((e) => `${e.name}${e.peaked ? ' PEAKED' : ''}`).join(',') || '-'}; bar ${g ? g.barGrabbed : '-'}` }; },
+});
+SCENARIOS.push({
+  name: 'bar-grab-late-jam', spot: 'medium', gesture: `tap top right after the grab cut-off, then tap 0.08 s before the touchdown, ${SPOTS.medium.label}`,
+  expected: 'a grab jam (no grab), and the landing tap still STOMPS',
+  play: async (h) => { await untilRider(h, AFTER_CUT); await h.tap({ at: [700, 90] }); await h.untilLeft(0.08); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1200); },
+  check: (r) => { const st = r.events.find((e) => e.type === 'stomp'), j = jams(r.events); return { pass: j.join() === 'grab' && !latchesOf(r.events).length && !!st && st.kind === 'STOMPED', actual: `jams ${j.join(',') || '-'}; latched ${latchesOf(r.events).length}; ${st ? st.kind : 'no stomp'}` }; },
+});
+SCENARIOS.push({
+  name: 'bar-land-early-jam', spot: 'medium', gesture: `tap top right in the lime block, then tap just after the grab cut-off (before the pale block), ${SPOTS.medium.label}`,
+  expected: 'an early landing jam: no STOMP, the landing graded as with no touch (never a bail)',
+  play: async (h) => { await untilRider(h, IN_LIME); await h.tap({ at: [700, 90] }); await untilRider(h, AFTER_CUT); await h.tap({ at: [420, 200], ms: 60 }); await h.untilLeft(0.08); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1200); },
+  check: (r) => { const j = jams(r.events), st = r.events.find((e) => e.type === 'stomp'), l = landOf(r.events); return { pass: j.includes('land EARLY') && !st && !!l, actual: `jams ${j.join(',') || '-'}; ${st ? st.kind : 'no stomp'}; landed ${gradeOf(r.events)}` }; },
+});
+SCENARIOS.push({
+  name: 'bar-two-taps-only', spot: 'medium', gesture: `tap top right in the lime block, tap bottom left 0.15 s later, then tap 0.08 s before the touchdown, ${SPOTS.medium.label}`,
+  expected: 'one grab (the second quarter does nothing), no jam, STOMPED',
+  play: async (h) => { await untilRider(h, IN_LIME); await h.tap({ at: [700, 90] }); await h.run(150); await h.tap({ at: [150, 320] }); await h.untilLeft(0.08); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1200); },
+  check: (r) => { const l = latchesOf(r.events), st = r.events.find((e) => e.type === 'stomp'), j = jams(r.events); return { pass: l.length === 1 && !j.length && !!st && st.kind === 'STOMPED', actual: `latched ${l.map((e) => e.name).join(',') || '-'}; jams ${j.join(',') || '-'}; ${st ? st.kind : 'no stomp'}` }; },
+});
+SCENARIOS.push({
+  // air plan H1: the grab ring on a long air, never on the same frame as the landing ring (with ?ring=ground only)
+  name: 'air-grab-ring-shown', url: '&ring=ground', spot: 'big', gesture: `no input in ${SPOTS.big.label}`,
   expected: 'the grab ring shows in the air, and no frame has both the grab ring and the landing ring',
   play: (h) => h.run(3200),
   check: (r) => {
@@ -423,9 +484,9 @@ SCENARIOS.push({
   },
 });
 SCENARIOS.push({
-  name: 'air-grab-ring-short-air', spot: 'short', gesture: `tap top right at 0.4 s in ${SPOTS.short.label}`,
+  name: 'air-grab-ring-short-air', spot: 'short', url: '&ring=ground', gesture: `tap top right at 0.3 s in ${SPOTS.short.label} (0.4 s is past R2's grab cut-off)`,
   expected: 'no grab ring on a 1.0 s air; the tap still grabs',
-  play: (h) => h.run(400).then(() => h.tap({ at: [700, 90] })).then(() => h.run(1300)),
+  play: (h) => h.run(300).then(() => h.tap({ at: [700, 90] })).then(() => h.run(1300)),
   check: (r) => { const g = airTrace(r.trace).filter((s) => s.gRing).length, l = latchesOf(r.events); return { pass: !g && l.length === 1, actual: `grab ring ${g} frames; latched ${l.map((e) => e.name).join(',') || '-'}` }; },
 });
 SCENARIOS.push({
@@ -547,7 +608,7 @@ async function main() {
       page.on('pageerror', (e) => errors.push(e.message));
       try { await page.addInitScript(() => { try { localStorage.setItem('junkyard-jam-guide-seen', '1'); } catch { /* none */ } }); } catch { /* none */ }
       const spot = SPOTS[sc.spot];
-      await page.goto(`${origin}/?line=${spot.line || 'main'}${spot.t ? `&t=${spot.t}` : ''}&tricks=0&drive=1`, { waitUntil: 'load' });
+      await page.goto(`${origin}/?line=${spot.line || 'main'}${spot.t ? `&t=${spot.t}` : ''}&tricks=0&drive=1${sc.url || ''}`, { waitUntil: 'load' });
       await page.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 100 });
       const cdp = await ctx.newCDPSession(page);
       const h = createHarness(page, cdp);
