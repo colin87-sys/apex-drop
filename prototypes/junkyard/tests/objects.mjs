@@ -13,6 +13,7 @@ import { FOOTPRINTS, distanceTo } from '../src/park/footprints.js';
 import { snowAt, insideLimits } from '../src/park/terrain.js';
 import { OBJECTS, OBJ, collidersOf, clearance, pointsOf, zSpan, isGround } from '../src/park/objects.js';
 import { SIDE_HIT, sideHitAt } from '../src/park/layout/objects.js';
+import { approach } from './alts.mjs';
 
 export const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingRight'];
 export const SEEDS = [0, 3, 7, 11];
@@ -49,6 +50,34 @@ export function rideTrace(line, seed, { score = false } = {}) {
     if (sc) sc.step(DT, r);
   }
   return { line, seed, time: t, s, ev, objs, banked: sc ? sc.banked + sc.lineTotal() : null };
+}
+
+/**
+ * Ride an option off a line (a cluster's flank member, an alt kicker): from the line's no-input path 45 m before the
+ * option's entry, the autopilot follows tests/alts.mjs approach() through it and rides on. Seed 0, no wobble. The ride
+ * has the trace shape of rideTrace, with `line` set to `option:<id>`.
+ */
+export function rideOption(id, line = 'main') {
+  const f = [...L.KICKERS, ...L.RAILS].find((q) => q.id === id), a = approach(f);
+  const lead = rideTrace(line, 0).s.filter((p) => p.m === MODE.RIDE);
+  const s0 = lead.find((p) => p.z >= a.entry[1] - 45);
+  const prev = lead[Math.max(0, lead.indexOf(s0) - 1)];
+  const heading = Math.atan2(s0.x - prev.x, s0.z - prev.z) || 0;
+  const r = createRider({ spawn: { x: s0.x, z: s0.z, heading } });
+  r.speed = s0.v;
+  const ap = createAutopilot({ line: [[s0.x, s0.z], ...a.pts], runOn: true });
+  let t = 0, n = 0, from = null;
+  const s = [], ev = [];
+  for (; t < 10; t += DT) {
+    r.step(DT, ap.input(r));
+    if (n++ % 2 === 0) s.push({ t, x: r.x, y: r.y, z: r.z, m: MODE[r.mode] ?? 0, v: r.speed });
+    for (const e of r.events) {
+      if (e.type === 'takeoff') { from = e.from || null; ev.push({ k: 'to', t, id: from, x: r.x, z: r.z }); }
+      else if (e.type === 'land') ev.push({ k: 'ld', t, x: r.x, z: r.z, surface: e.surface, from });
+    }
+    r.events.length = 0;
+  }
+  return { line: `option:${id}`, seed: 0, time: t, s, ev, objs: [] };
 }
 
 /** The 32 rides (8 lines x 4 seeds). */
@@ -162,6 +191,7 @@ const pieceCount = (o) => (o.verb === 'knock' ? o.pieces.length : o.verb === 'sc
 export function lintObjects(rides, objects = OBJECTS) {
   const ids = new Set([...L.KICKERS, ...L.RAILS, ...L.QUARTERS, ...L.BOXES, ...L.SPINES, ...L.SCENERY_BOXES, ...L.TERRAFORM, ...L.BONKS].map((f) => f.id).concat(['FIN', 'canopy']));
   const groupOf = Object.fromEntries(FOOTPRINTS.map((f) => [f.id, f.group]));
+  const optRides = new Map(), optionRide = (id) => (optRides.has(id) ? optRides.get(id) : optRides.set(id, rideOption(id)).get(id));
   const landings = rides.flatMap((r) => r.ev.filter((e) => e.k === 'ld').map((e) => ({ ...e, line: r.line, seed: r.seed })));
   const rows = [], fails = [], perLine = Object.fromEntries(LINES.map((l) => [l, []]));
   for (const o of objects) {
@@ -218,15 +248,18 @@ export function lintObjects(rides, objects = OBJECTS) {
     // O7: no line rides into a solid
     if (smacks && o.solid) why.push(`O7 smack: a line rides into it on ${smacks} of ${rides.length} rides`);
     // O3 reach: some line scores it or misses by a small, stated amount
-    const reach = Math.min(...LINES.map((l) => s0(l).miss));
+    // an object off an option (`from`: a cluster's flank member) is reached from a ride of that option
+    let optHit = false, optMiss = Infinity;
+    if (o.from) { const so = sense(o, optionRide(o.from)); optHit = so.hit > 0; optMiss = so.miss; }
+    const reach = Math.min(optMiss, ...LINES.map((l) => s0(l).miss));
     const lim = reachLimit(o);
-    const need = o.verb === 'spray' ? (inReach.size ? 0 : reach) : hitLines.length ? 0 : reach;
+    const need = o.verb === 'spray' ? (inReach.size ? 0 : reach) : hitLines.length || optHit ? 0 : reach;
     if (!o.needs && !o.alt && !(need <= lim)) why.push(`O3 reach: no line comes within ${lim} m of scoring (${Number.isFinite(need) ? need.toFixed(1) + ' m' : 'never near'})`);
     for (const l of LINES) {
       const s = s0(l);
       if (!o.quiet && (s.hit > 0 || (o.verb === 'spray' && inReach.has(l)) || s.miss <= lim)) perLine[l].push({ id: o.id, verb: o.verb, z: o.at[1], auto: s.hit > 0, set: o.set || o.id });
     }
-    rows.push({ o, hitLines, need, pieces: pieceCount(o), got: Math.max(...LINES.map((l) => s0(l).hit)), clear, why, seedsHit: Object.fromEntries((o.auto || []).map((l) => [l, seedsHit(l)])) });
+    rows.push({ o, hitLines, optHit, need, pieces: pieceCount(o), got: Math.max(...LINES.map((l) => s0(l).hit)), clear, why, seedsHit: Object.fromEntries((o.auto || []).map((l) => [l, seedsHit(l)])) });
     if (why.length) fails.push({ id: o.id, why });
   }
   // O4 verb variety along each line: never the same verb three times running within 250 m (a set counts once)
@@ -243,7 +276,7 @@ export function lintObjects(rides, objects = OBJECTS) {
 export function lintTable({ rows, fails, perLine }) {
   const f1 = (v) => (v == null || !Number.isFinite(v) ? '-' : v.toFixed(1));
   const out = ['| id | verb | via | at | scored by the autopilot of | else: short by m | clear m | lint |', '|---|---|---|---|---|---|---|---|'];
-  for (const r of rows) out.push(`| ${r.o.id} | ${r.o.verb} | ${r.o.via} | (${r.o.at[0]}, ${r.o.at[1]}) | ${r.hitLines.join(', ') || '-'}${r.pieces > 1 ? ` (${r.got}/${r.pieces})` : ''} | ${r.hitLines.length ? '' : f1(r.need)} | ${f1(r.clear)} | ${r.why.join('; ') || (r.o.needs ? 'ok (reach waits for ' + r.o.needs + ')' : r.o.alt ? 'ok (alt option: reach not ridden)' : 'ok')} |`);
+  for (const r of rows) out.push(`| ${r.o.id} | ${r.o.verb} | ${r.o.via} | (${r.o.at[0]}, ${r.o.at[1]}) | ${r.hitLines.join(', ') || '-'}${r.pieces > 1 ? ` (${r.got}/${r.pieces})` : ''} | ${r.hitLines.length ? '' : f1(r.need)} | ${f1(r.clear)} | ${r.why.join('; ') || (r.o.needs ? 'ok (reach waits for ' + r.o.needs + ')' : r.o.from ? `ok (off the option ${r.o.from})` : r.o.alt ? 'ok (alt option: reach not ridden)' : 'ok')} |`);
   out.push('', 'Per line (objects scored with no input / reachable):');
   for (const l of LINES) out.push(`  ${l}: ${perLine[l].filter((s) => s.auto).length} / ${perLine[l].length}; verbs ${new Set(perLine[l].map((s) => s.verb)).size}`);
   out.push('', `fails ${fails.length}`, ...fails.map((f) => `  ${f.id} ${f.why.join('; ')}`));

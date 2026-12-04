@@ -7,23 +7,24 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rideAll, lintObjects, lintTable, fitObjects, FIT_TOL, LINES } from './objects.mjs';
+import { ZONES } from '../src/park/layout.js';
 import { OBJECTS, OBJECT_COLLIDERS, RING_ZONES, TAP_TARGETS, collidersOf, sensorOf, objectsNear, zSpan } from '../src/park/objects.js';
 
 const RIDES = rideAll();
 const LINT = lintObjects(RIDES);
 
-// Objects each line scores with no input, at least (plan 6.2, W0). main is 14, not the plan's 15: its autopilot
-// rides 2 mm left of the shared post of the speed gates G-PL1 and G-PL2 (px 0, pz 1118 and 1134), so it threads
-// G-PL1 and passes beside G-PL2; the plan's 15 counted G-PL2 by the rounding of its traces. The other seven are the
-// plan's numbers on this branch (T-CR0 refitted to CRK0's higher flight).
-const AUTO_MIN = { main: 14, yard: 18, courts: 12, forkLeft: 14, blockLeft: 14, blockRight: 15, provingLeft: 15, provingRight: 14 };
+// Objects each line scores with no input, at least: the counts after stage W4's refit and second pass (the plan's W0
+// floors were main 15, yard 18, courts 12, forkLeft 14, blockLeft 14, blockRight 15, provingLeft 15, provingMiddle 14).
+const AUTO_MIN = { main: 16, yard: 19, courts: 17, forkLeft: 15, blockLeft: 18, blockRight: 19, provingLeft: 16, provingRight: 16 }; // W4 (lane themes L2: provingMiddle's route is main's now, provingRight the old main route)
 const REACH_MIN = 20;
+// Stage W4 (plan 5.1 and 6.2): reachable objects per 100 m of a zone, at least, on the lanes the first pass left thin
+const DENSITY_MIN = [['PROVING LINE', 'courts', 0.8], ['BLOCKTOWN', 'blockLeft', 0.8], ['BLOCKTOWN', 'blockRight', 0.8]];
 
-test('objects: 85 objects, unique ids, the nine verbs', () => {
-  assert.equal(OBJECTS.length, 85); // zone themes Z3b: the Spine's three fir gates
+test('objects: 93 objects, unique ids, the nine verbs', () => {
+  assert.equal(OBJECTS.length, 93); // zone themes Z3b: the Spine's three fir gates; W4: eight on the thin spots
   assert.equal(new Set(OBJECTS.map((o) => o.id)).size, OBJECTS.length);
   const verbs = OBJECTS.reduce((c, o) => ((c[o.verb] = (c[o.verb] || 0) + 1), c), {});
-  assert.deepEqual(verbs, { tap: 23, pass: 7, scrap: 7, gate: 16, over: 9, under: 4, knock: 8, ring: 7, spray: 4 });
+  assert.deepEqual(verbs, { tap: 26, pass: 7, scrap: 8, gate: 19, over: 9, under: 4, knock: 9, ring: 7, spray: 4 });
   for (const o of OBJECTS) {
     assert.ok(o.via && o.phase && o.name, `${o.id}: via, phase and name`);
     assert.ok(['lip', 'flight', 'under-flight', 'landing', 'run-out', 'rest', 'ride'].includes(o.phase), `${o.id}: seat ${o.phase}`);
@@ -52,7 +53,7 @@ test('objects: colliders and sensors in the physics audit\'s format (plan 4.2)',
   }
   assert.equal(OBJECT_COLLIDERS.length, OBJECTS.reduce((s, o) => s + collidersOf(o).length, 0));
   assert.equal(RING_ZONES.length, 7);
-  assert.equal(TAP_TARGETS.length, 23);
+  assert.equal(TAP_TARGETS.length, 26);
   for (const r of RING_ZONES) assert.ok(r.innerR >= 1.7 && r.innerR <= 1.9, `${r.id}: inner radius`);
   // every object is found by its bins over its whole span
   for (const o of OBJECTS) { const [z0, z1] = zSpan(o); for (let z = z0; z <= z1; z += 4) assert.ok(objectsNear(z).includes(o), `${o.id} near pz ${z}`); }
@@ -80,6 +81,18 @@ test('objects: each line scores enough objects with no input and can reach 20 or
     assert.ok(auto >= AUTO_MIN[l], `${l}: ${auto} objects scored with no input, want ${AUTO_MIN[l]}`);
     assert.ok(seq.length >= REACH_MIN, `${l}: ${seq.length} reachable, want ${REACH_MIN}`);
   }
+});
+
+test('objects: the thin spots are filled (W4): the courts lane through the Proving Line and the block lines through Blocktown', () => {
+  const zoneOf = (x, z) => (ZONES.find((q) => x >= q.px[0] && x < q.px[1] && z >= q.pz[0] && z < q.pz[1]) || {}).name;
+  const byId = Object.fromEntries(OBJECTS.map((o) => [o.id, o]));
+  for (const [zone, line, min] of DENSITY_MIN) {
+    const zn = ZONES.find((q) => q.name === zone), len = zn.pz[1] - zn.pz[0];
+    const n = LINT.perLine[line].filter((s) => zoneOf(byId[s.id].at[0], byId[s.id].at[1]) === zone).length;
+    assert.ok(n / len * 100 >= min, `${line} through ${zone}: ${(n / len * 100).toFixed(2)} per 100 m, want ${min}`);
+  }
+  // the Sister One firs: reached from the cluster's flank members now that CL2 is in
+  for (const id of ['P-BF1L', 'P-BF1R']) { const r = LINT.rows.find((q) => q.o.id === id); assert.ok(r.o.from && !r.o.needs && r.need <= 4, `${id}: reach ${r.need}`); }
 });
 
 test(`objects: fitted objects sit on today's flights (rule O10, ${FIT_TOL} m; tools/fit-objects.mjs --check)`, () => {
