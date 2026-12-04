@@ -19,6 +19,8 @@ const DEG = 180 / Math.PI;
 
 const flickAt = (ta, at, dir) => (ta >= at && ta < at + 1 / 119 ? dir : null);
 const GRAB_CYCLE = ['indy', 'method', 'tail', 'mute', 'stalefish'];
+const onceAt = (ta, at, v) => (ta >= at && ta < at + 1 / 119 ? v : null);
+const MUTE = { row: 'top', col: 'right' };
 /** Scripted airs on the `main` line. `from`: the take-off id that starts the window; script(ta) gives the input in the air. */
 export const SCENARIOS = {
   // control review C1: the cork 1440 needs a WOUND take-off; the autopilot's lip roll is POPPED (720 at most), so the
@@ -36,6 +38,13 @@ export const SCENARIOS = {
   grabSwitch: { from: 'BFS2', script: (ta) => ({ flick: null, hold: ta > 0.1 && ta < 2.0, grab: GRAB_CYCLE[Math.floor(ta / 0.3) % 5] }) },
   perfectPop: { pop: true, tier: 3, script: (ta) => ({ flick: flickAt(ta, 0.05, 'up-left'), hold: ta > 0.27, grab: ta < 0.6 ? 'indy' : 'method' }) },
   rail: { rail: true, script: () => ({}) },
+  // stage R0 of FABLE-ACTIVE-RELOAD-AND-ANIMATION-PLAN (3.1): the airs a thumb makes and no script did. A quarter tap
+  // is `grabTap` for one step (MUTE: top right), the landing tap `land`. BFS1's air is 2.27 s, CRK0's 1.06 s.
+  tapGrabPeak: { from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.15, 'left'), grabTap: onceAt(ta, 1.0, MUTE), land: !!onceAt(ta, 2.15, true) }) },
+  tapGrabLate: { from: 'BFS1', script: (ta) => ({ grabTap: onceAt(ta, 1.5, MUTE) }) },
+  tapGrabShort: { from: 'CRK0', script: (ta) => ({ flick: flickAt(ta, 0.1, 'left'), grabTap: onceAt(ta, 0.4, MUTE) }) },
+  lateFlick: { from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 1.95, 'left') }) },
+  threeFlicks: { from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.15, 'left') || flickAt(ta, 0.5, 'up') || flickAt(ta, 0.9, 'right') }) },
 };
 export const SCENARIO_NAMES = Object.keys(SCENARIOS);
 
@@ -112,7 +121,7 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
           if (sc.rail && e.type === 'grind-end') railEnd = r.time;
           if (e.type === 'land' && (!sc.rail || railEnd !== null)) landT = r.time;
         }
-        if (t0 !== null) events.push({ t: +(r.time - t0).toFixed(3), type: e.type, name: e.name, kind: e.kind, grade: e.grade, from: e.from });
+        if (t0 !== null) events.push({ t: +(r.time - t0).toFixed(3), type: e.type, name: e.name, kind: e.kind, grade: e.grade, from: e.from, ...(e.type === 'land' && e.tricks ? { grabS: e.tricks.filter((k) => k.family === 'grab').reduce((a, k) => a + (k.time || 0), 0) } : {}) });
       }
       const adt = held ? dt * 0.05 : Math.min(dt, 0.1) * hang;
       const c0 = performance.now();
@@ -196,7 +205,7 @@ export function scenarioMetrics(run) {
   const firstLand = F.findIndex((f, i) => i > 0 && F[i - 1].mode === 'AIR' && f.mode !== 'AIR' && f.t > 0.1);
   const landT = firstLand >= 0 ? F[firstLand].t : Infinity;
   const inAir = (f) => f.mode === 'AIR';
-  const m = { J1: 0, J1all: 0, J2: 0, J3: 0, J4: 0, J5: 0, J6: 0, J7move: 0, J7bone: 0, J8: Infinity, J9thigh: 0, J9arm: 0, J12: 0, J13: Infinity, J14: 0 };
+  const m = { J1: 0, J1all: 0, J2: 0, J3: 0, J4: 0, J5: 0, J6: 0, J7move: 0, J7bone: 0, J8: Infinity, J9thigh: 0, J9arm: 0, J12: 0, J13: Infinity, J14: 0, J15: 0, J16: 0 };
   const at = {};
   const up = (k, v, f) => { if (v > m[k]) { m[k] = v; at[k] = `${f.t.toFixed(3)} ${f.mode}`; } };
   let still = 0, stillMax = 0;
@@ -216,7 +225,7 @@ export function scenarioMetrics(run) {
     for (let k = 0; k < B.length; k++) { if (SKIP_BONES.has(B[k])) continue; bone = Math.max(bone, qang(a.q, b.q, k * 4)); }
     let move = 0, rmove = 0;
     for (const k of Object.keys(b.body)) { move = Math.max(move, dist3(a.body[k], b.body[k])); rmove = Math.max(rmove, dist3(a.rel[k], b.rel[k])); }
-    if (inAir(a) && inAir(b) && !b.held) { up('J3', bone, b); up('J4', move * 100, b); }
+    if (inAir(a) && inAir(b) && !b.held) { up('J3', bone, b); up('J4', move * 100, b); up('J16', dist3(a.body.nose, b.body.nose) * 100, b); }
     if (b.t >= landT && b.t < landT + 0.2) { up('J7move', move * 100, b); up('J7bone', bone, b); }
     if (i + 1 < F.length) {
       const c = F[i + 1];
@@ -238,6 +247,11 @@ export function scenarioMetrics(run) {
     up('J14', f.ankle * 100, f);
   }
   m.J13 *= 100; // per cent of the screen height
+  // J15: the grab seconds the first landing scored, less the seconds a hand was at reach over 0.8 before it
+  const land = run.events.find((e) => e.type === 'land' && e.grabS != null);
+  let shown = 0;
+  for (let i = 1; i < F.length && F[i].t <= landT; i++) if (F[i].mode === 'AIR' && F[i].t > 0 && Math.max(F[i].rL, F[i].rR) > 0.8) shown += F[i].wall - F[i - 1].wall;
+  m.J15 = Math.max(0, (land ? land.grabS : 0) - shown);
   return { ...m, at, air: run.air, ms: run.msPerFrame };
 }
 
@@ -287,6 +301,9 @@ export const METRICS = [
   { id: 'J12', what: 'longest still run in air, every landmark under 0.5 cm a frame (s)', before: '0.47 cork, 1.13 540, 1.73 plain', pass: (v) => v.J12 <= 0.15, show: (v) => v.J12.toFixed(2), limit: '<= 0.15', stage: 3 },
   { id: 'J13', what: 'standing figure, share of screen height in air, min (%)', before: '5.5', pass: (v) => v.J13 >= 13, show: (v) => v.J13.toFixed(1), limit: '>= 13 (portrait)', stage: 4 },
   { id: 'J14', what: 'ankle off its binding, max (cm)', before: 'under 1', pass: (v) => v.J14 < 1, show: (v) => v.J14.toFixed(2), limit: '< 1', stage: 0 },
+  // stage R0 of FABLE-ACTIVE-RELOAD-AND-ANIMATION-PLAN: fixed by its stage A3 (stage 5 here)
+  { id: 'J15', what: 'grab seconds scored less seconds shown at reach over 0.8 (s)', before: '0.83 (harness)', pass: (v) => v.J15 <= 0.3, show: (v) => v.J15.toFixed(2), limit: '<= 0.3', stage: 5 },
+  { id: 'J16', what: 'board nose move per frame, body space, in air (cm)', before: '31.4 (harness)', pass: (v) => v.J16 <= 8, show: (v) => v.J16.toFixed(1), limit: '<= 8', stage: 5 },
 ];
 /** The scenarios each per-scenario metric is judged on (the others are reported). */
 export const JUDGED = {
@@ -294,6 +311,7 @@ export const JUDGED = {
   J3: ['cork1440', 'corkPopped', 'spin540', 'grabSwitch', 'plainMethod'], J4: ['cork1440', 'corkPopped', 'spin540', 'grabSwitch', 'plainMethod'], J5: ['cork1440', 'spin540', 'grabSwitch'],
   J6: ['cork1440', 'spin540', 'grabSwitch'], J7: ['cork1440', 'spin540', 'flip', 'plain'], J8: ['cork1440', 'spin540', 'grabSwitch'],
   J9: ['cork1440', 'corkPopped', 'spin540', 'grabSwitch', 'plainMethod'], J12: ['cork1440', 'spin540', 'plain'], J13: ['cork1440', 'spin540', 'plain'], J14: SCENARIO_NAMES,
+  J15: ['tapGrabPeak', 'tapGrabLate', 'tapGrabShort'], J16: ['lateFlick', 'threeFlicks', 'tapGrabPeak'],
 };
 export const J10_PASS = 3, J11_PASS = { mean: 0.5, max: 3 };
 
