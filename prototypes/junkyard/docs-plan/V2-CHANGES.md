@@ -1145,3 +1145,43 @@ Layout only (zone files and layout tests); no sim, render or cluster code.
 - dense.test: `variety: at most one bare-size kicker per beat`, and the usable-feature count stays at 378 or more
   (389 now).
 - Suite: 189 pass, 6 todo, 0 fail.
+
+## Feature plan, stage B2: the ten kicker clusters (FABLE-FEATURE-PLAN 3.2, 3.5)
+
+New `src/park/layout/clusters.js` holds the ten clusters (36 members) built with `field.js` `cluster`. Each one
+replaces single kickers in its zone file (removed there). A member that sat on a line keeps its old id and landing
+zone, so the line tests and governor rows still find it. Lip angles are plain numbers on each member, easy to retune if
+the launch-physics audit changes the model.
+
+| Cluster | Lip row | Members, left to right |
+|---|---|---|
+| TEE, The Tee | (0, 56) | WRT1 hip, WRT0 roll-over, WRT2 hip |
+| SIS1, Sister One fan | (0, 212) | BFA1, BFS1, BFA2 |
+| CRF, Crossroads fan | (0, 488) | CRK1 hip, CRK0, CRK2 hip |
+| CTROW, Ramp row | (106, 548) | CTK4a to CTK4d, echelon |
+| TPTRI, Top Park triple | (-113, 836) | TPK2 hip, TPK1 table, TPK5 hip |
+| TRTWIN, Fence Hopper twins | (-82.5, 1250) | TRK1, TRK2 |
+| FNL / FNR, Funnel row | (-28, 1580) / (6.5, 1578) | FNK2, FNK1, FNK4 / PLT1, PLT2, FNK3 |
+| QUAD, Quad row | (0, 2077) | LSA12, LSA10, LSK1, LSA11, LSA13 |
+| ARRAY, The Array | (0, 2192) | LSB1a, LSB2a, LSB0, LSB3a, LSB4a |
+| TWIN, Out-run twins | (0, 2244) | LSB2, LSB3 |
+
+### Where it differs from the plan
+
+- WRT0 H 0.8 lip 8 (plan H 0.5 lip 4, the drop-in's twin on the line); flank lips 20.
+- CRK0 stays H 2.4 (plan 2.0): the Block Hop after it is H 1.6 lip 24.
+- TPK2 lip 20, FNK1 H 1.6 lip 16, LSB1a H 1.2 lip 10, LSB4a H 1.0 lip 4: the plan's numbers flew 1.2 s or more onto
+  flat snow.
+- LSB3 lip 12 (plan 8), so it differs from the Array ramp before it.
+- FNK3 turned rot -8 toward the Funnel bar GDR2, so its next take-off comes within 4 s.
+- CTK4a to CTK4c and TRK2 are not alternatives (the line rides past them); the beats kept enough alternatives.
+- TRTWIN sits at x -82.5 (plan -81.5): at -81.5 one autopilot seed launched off the first luge bank and missed the next
+  two (a 7.3 s rest). TR-FENCE follows (c x -83.5, 21 m).
+- Moves to clear the clusters: WRR1 crest bar 21 to 35, TPW1 to x -125, BFA7 to (8.3, 211.5), LSA22 and LSA23 bars to
+  x ∓16, the courts and garden line points near the Funnel, RO15 and RO16 removed.
+
+### Tests
+
+`tests/clusters.test.mjs`: shape and groups, each member launching with its own id at its lines' arrival speeds,
+landings, and seam fuzz (264 diagonal runs). The fuzz found the rider landing on a table's back step from the air;
+the engine fix (PR 53, side walls in the air) clears it.

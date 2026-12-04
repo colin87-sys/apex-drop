@@ -48,7 +48,7 @@ export const KICKERS = [
     { id: 'TPK5', W: 6, H: 1.2, L: 6, lip: 14, rot: 12 },
   ])),
   // CL6 Fence Hopper twins (D-077/078, F-004/005): unequal, into the Luge
-  ...z('trough', cluster('TRTWIN', 'TRK1', 'Fence Hopper twins', -81.5, 1250, [
+  ...z('trough', cluster('TRTWIN', 'TRK1', 'Fence Hopper twins', -82.5, 1250, [
     { id: 'TRK1', name: 'Fence Hopper', W: 10, H: 3.4, L: 14, lip: 24, v: 21.7, alt: false, land: [1270, 1330] },
     { id: 'TRK2', name: 'Side kicker', W: 7, H: 2.0, L: 10, lip: 14, v: 20, alt: false },
   ])),

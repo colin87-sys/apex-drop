@@ -38,7 +38,7 @@ export const GAPS = [
 // Scenery: flags every 24 m on the pipe's decks, the net fence and floodlight tower under Fence Hopper, the
 // billboard over the roller.
 export const SCENERY_BOXES = [
-  { id: 'TR-FENCE', name: 'Net fence', kind: 'fence', c: [-82.5, 1268], sx: 21, sz: 0.2, H: 2.4, colour: '#E8742A' },
+  { id: 'TR-FENCE', name: 'Net fence', kind: 'fence', c: [-83.5, 1268], sx: 21, sz: 0.2, H: 2.4, colour: '#E8742A' },
   { id: 'TR-TOWER', name: 'Floodlight tower', kind: 'tower', c: [-97, 1272], sx: 1.2, sz: 1.2, H: 14, colour: '#9aa0a8' },
   { id: 'TR-BILLBOARD', name: 'Billboard', kind: 'billboard', c: [-58, 1540], sx: 14, sz: 0.4, H: 7, colour: '#2b2f38' },
 ];
