@@ -1442,6 +1442,39 @@ enough for both is a larger change.
 - Tests: `railstage1.test.mjs` (real rider on the Garden's left line), `railnames.test.mjs`. touch-check: 26 of 30,
   the same 4 three-flick rows that fail on the base branch since C0 (a reversed spin is now a check).
 
+## Trick depth, stage 2: the ground (FABLE-TRICK-DEPTH-PLAN 2.4 to 2.6, 2.9, 3.3)
+
+- **Presses, manuals, butters.** The recogniser's `pressDir` now reaches the rider on the snow too (it fed rails
+  only). `jib.groundStep` runs every RIDE step: a drag down holds a tail press, a drag up a nose press; named by
+  where most of it was ridden (snow: MANUAL, box top or roof: PRESS, flat solid: x FLAT_MUL). A side flick while
+  pressing butters 180 (up to 3 halves, 4 on a flat solid); an odd number of halves lands the rider switch.
+  Scored as its own entry (`press` event) once it lasts PRESS_MIN or spins. Turn rate x PRESS_TURN while held.
+- **Charged pop.** A press charges like C1's duck. A pop from it (a flick up, a tap, or the finger lifting once
+  charged past CHARGE_NAMED, owner decision 3) goes POP_UP x (1 + CHARGE_GAIN x k) outside a kicker's run and
+  scores OLLIE (tail) or NOLLIE (nose). On a kicker's run a held drag down stays C1's duck (no press), so tuned
+  kicker launches are unchanged.
+- **Pre-wind from a butter.** A butter still spinning at a take-off hands its side to the air as `r.prewind`.
+- **Wall tap / wall bonk / tapped bonk.** A pop within WALL_TAP_AFTER of meeting a tall box side on the snow is a
+  WALL TAP: the 15% speed cost is given back and the rider takes off along the wall. A tap (shifty) within
+  WALL_BONK_BEFORE of hitting a box side in the air is a WALL BONK (no speed cost, a small lift). A tap within
+  BONK_TAP of a bonk makes it a TAPPED BONK.
+- **Line rules (3.3).** score.js keeps a `createLineGuard`: a held press stops the line clock (and the LINK
+  window) for at most MANUAL_FREEZE s between features; a press that used it spends it. Only the first
+  GROUND_REFRESH_MAX ground entries after a feature reset the clock, so butters alone cannot carry a line.
+
+### Where it differs from the plan
+
+- PRESS_DRAG is 0 (plan 0.6 m/s^2): with it, a duck held into a kicker's run lost launch speed and broke the
+  tuned take-off test. The phone pass can turn it on with a kicker-run exception.
+- A bare `press` boolean (old input, the animation test's random driver) is read as a tail press, so the view's
+  butter clip (`r.pressT`) keeps working; `r.pressT` is now the jib press time.
+
+### Tests
+
+`tests/ground.test.mjs`: manual scored by time, short press scores nothing; NOLLIE / OLLIE higher than a plain pop,
+release pop equal to the flick pop, uncharged lift no pop; butter 180 lands switch; wall tap keeps speed, late tap
+is a plain pop; score freeze, spent freeze and the ground refresh limit. The full suite passes.
+
 ## Lane themes, stages L1, L2 (part) and L4 (FABLE-LANE-THEMES-PLAN 3.3 to 3.5, 4.1, 4.6)
 
 One convention everywhere: **left = FLOW (yellow), centre = AIR (pink), right = STREET (cyan)**.
@@ -1450,9 +1483,9 @@ One convention everywhere: **left = FLOW (yellow), centre = AIR (pink), right = 
   walls x2 (wall rides, WALL CARVE, LIP SLASH are a new family `wall`), tricks off a quarter, bank, spine or The Scoop
   x1.5, speed 300 a second above 18 m/s, boost fill x1.5. Main (AIR): named gaps x2, flips, spins and grabs landed
   from 1.2 s of air or more x1.25. Courts (STREET): grinds and spins on or off a rail x2, BUTTER (family `ground`)
-  x1.5. The yard's old x1.5 on every trick is gone. Speed points no longer fill Flow (with the yard's bigger speed
+  x1.5; with trick stage 2, presses, manuals and ollies are `ground` too and wall taps and bonks pay the yard's `wall`. The yard's old x1.5 on every trick is gone. Speed points no longer fill Flow (with the yard's bigger speed
   stake they fed Flow's cruise boost and moved lap times past objects rule O8). Staked entries carry `staked` and
-  the HUD shows the multiplier ("x2") in the lane's colour. Built on top of trick stage 1 (PR 58).
+  the HUD shows the multiplier ("x2") in the lane's colour. Built on top of trick stages 1 (PR 58, merged) and 2 (PR 74).
 - **Points** (`node tools/lane-stakes.mjs`, autopilot; was before L1):
 
   | line | no gestures | showcase | showcase points in its own lane |

@@ -213,6 +213,12 @@ test('lane stakes (lane themes L1): each lane pays only for its own verb', async
   s.event({ type: 'grind-end', rail: 'W', time: 1 });
   assert.equal(s.line.entries.at(-1).family, 'wall');
   assert.equal(s.line.entries.at(-1).staked, undefined);
+  // trick stage 2's ground tricks: a press on the courts x1.5; a wall tap in the yard pays the yard's wall stake
+  s.event({ type: 'press', name: 'NOSE PRESS', points: 200 });
+  assert.equal(s.line.entries.at(-1).staked, LANE_STAKES.courts.ground);
+  r.x = -115; s.step(DT, r);
+  s.event({ type: 'wall-tap', solid: 'YDD3a', points: 150 });
+  assert.equal(s.line.entries.at(-1).staked, LANE_STAKES.yard.wall);
 });
 
 test('spray tags: each lane has five, a trick at a tag sprays it, the autopilot with its tricks gets all of its lane, the set scores', async () => {

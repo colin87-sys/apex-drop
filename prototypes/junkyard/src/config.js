@@ -334,7 +334,8 @@ export const JIB = {
   PRETZEL: 150,
   // -- ground presses, manuals, butters
   PRESS_TURN: 0.7,
-  PRESS_DRAG: 0.6, // m/s^2, only above PRESS_DRAG_ABOVE
+  PRESS_DRAG: 0, // m/s^2, only above PRESS_DRAG_ABOVE (plan 0.6; off in stage 2: a duck held into a kicker's run
+  //              must keep the tuned launch. The phone pass can turn it on)
   PRESS_DRAG_ABOVE: 13, // m/s (RIDE.FLOOR + 1)
   PRESS_MIN: 0.25, // s: a press shorter than this with no spin scores nothing
   PRESS_SCORE_MAX: 3,

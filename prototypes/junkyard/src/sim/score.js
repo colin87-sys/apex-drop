@@ -5,7 +5,7 @@
 //   s.event(e, rider)  // every rider event, in order
 //   s.step(dt, rider)  // once per simulation step: the line timer, Flow
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
-import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING } from '../config.js';
+import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING, JIB } from '../config.js';
 import { laneAt } from '../park/zones.js';
 import { QUARTERS, SPINES, KICKERS } from '../park/layout.js';
 
@@ -33,7 +33,7 @@ export function stakeOf(lane, family, ctx = {}) {
     default: return 1;
   }
 }
-import { STANCE_NAMES as STYLE_NAMES } from './jib.js'; // trick depth: the nine rail stances
+import { STANCE_NAMES as STYLE_NAMES, createLineGuard } from './jib.js'; // trick depth: the nine rail stances, the line rules
 
 // controls fix: plain riding a line survives (LINE_OPEN, then a LINE_FADE it can be saved in)
 const LINE_LIFE = SCORE.LINE_OPEN + SCORE.LINE_FADE;
@@ -52,6 +52,7 @@ export const SPOTS = [
 ];
 
 export function createScore() {
+  const guard = createLineGuard();
   const s = {
     line: null, // { entries, names: Map, raw, timer, rails: Set, roofs: Set, bonks, perfects }
     banked: 0, best: 0, lines: 0,
@@ -70,6 +71,7 @@ export function createScore() {
   const maxSteps = Math.round((LINK.MAX - 1) / LINK.STEP);
   /** A feature hit: within LINK.WINDOW of the last, the LINE multiplier rises a step. */
   function feature() {
+    guard.feature(); // trick depth 3.3: the manual freeze and the ground refresh count start again
     if (s.time - s.link.at <= LINK.WINDOW && s.link.steps < maxSteps) { s.link.steps++; s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul() }); }
     s.link.at = s.time;
   }
@@ -84,7 +86,11 @@ export function createScore() {
   }
 
   /** Add one scoring entry to the open line (opening one if needed). */
-  function add(name, family, base, ctx) {
+  /** opts.ground (trick depth: presses, manuals, butters, ollies, wall taps): only the first JIB.GROUND_REFRESH_MAX
+   *  since the last feature hold the line open, so a butter every few seconds cannot carry a line for ever.
+   *  Lane themes L1: opts.stake names the stake when it is not the family (a wall tap pays the yard's `wall`), and
+   *  opts.air, opts.from, opts.on, opts.out pick an air trick's stake (stakeOf). */
+  function add(name, family, base, opts = {}) {
     if (!s.line) s.line = { entries: [], names: new Map(), raw: 0, timer: LINE_LIFE, rails: new Set(), roofs: new Set(), bonks: 0, perfects: 0 };
     const L = s.line;
     const n = (L.names.get(name) || 0) + 1;
@@ -92,10 +98,10 @@ export function createScore() {
     // speed points (the yard's stake) never count as repeats and do not hold the line open
     const rep = n === 1 || family === 'speed' ? 1 : n === 2 ? SCORE.REPEAT_2 : SCORE.REPEAT_N;
     // the lane's stake (lane themes L1: only its own family) and the LINE link multiplier
-    const stake = stakeOf(s.lane, family, ctx);
+    const stake = stakeOf(s.lane, opts.stake || family, opts);
     const pts = Math.round(base * rep * (s.flowOn ? SCORE.FLOW_MUL : 1) * stake * linkMul());
     L.raw += pts;
-    if (family !== 'speed') L.timer = LINE_LIFE;
+    if (family !== 'speed' && (!opts.ground || guard.groundEntry())) L.timer = LINE_LIFE;
     s.run.lanes[s.lane || 'main'] += pts;
     const entry = { name, family, pts, repeat: n, ...(stake !== 1 ? { staked: stake, lane: s.lane } : {}) };
     L.entries.push(entry);
@@ -214,7 +220,21 @@ export function createScore() {
         s.rail = null;
         break;
       }
-      case 'butter': add('BUTTER', 'ground', SCORE.PRESS_PER_S * e.time); break; // lane themes L1: the courts' `ground`
+      // lane themes L1: butters, presses, manuals and ollies are the family `ground` (the courts' stake); wall taps
+      // and bonks pay the yard's `wall`
+      case 'butter': add('BUTTER', 'ground', SCORE.PRESS_PER_S * e.time); break;
+      // trick-depth stage 2 (plan 3.1): presses, manuals and butter spins, the charged pop, wall taps
+      case 'press': guard.pressEnded(); add(e.name, 'ground', e.points, { ground: true }); break;
+      case 'ollie': add(e.name, 'ground', e.name === 'NOLLIE' ? JIB.NOLLIE : JIB.OLLIE, { ground: true }); break;
+      case 'wall-tap': {
+        // a wall tap on a solid new to this line is a feature (once per solid per line)
+        const fresh = !(s.line && s.line.wallTaps && s.line.wallTaps.has(e.solid));
+        if (fresh) feature();
+        add(e.air ? 'WALL BONK' : 'WALL TAP', 'other', e.points, { ground: true, stake: 'wall' });
+        (s.line.wallTaps ||= new Set()).add(e.solid);
+        break;
+      }
+      case 'bonk-tapped': add('BONK', 'other', JIB.BONK_TAPPED - SCORE.BONK); break;
       case 'slash': add('SLASH', 'other', SCORE.SLASH); break;
       // FABLE-REVIEW 2a: on a contour wall, a lip slash and a high carve are hits (a box wall met has no `kind`)
       // FABLE-REVIEW 3.5: riding a box's top LINK.BOX_RIDE s links (ROOF RIDE scores its landing as before)
@@ -229,7 +249,7 @@ export function createScore() {
         break;
       case 'bonk':
         if (e.obj) addObject(e.ground ? 'GROUND TAP' : 'BONK', e.ground ? OBJECTS.GROUND_TAP : OBJECTS.TAP);
-        else add('BONK', 'other', SCORE.BONK);
+        else add(e.tapped ? 'TAPPED BONK' : 'BONK', 'other', e.tapped ? JIB.BONK_TAPPED : SCORE.BONK);
         if (s.line) { s.line.bonks++; if (s.line.bonks >= 3) spot('bonks'); }
         break;
       // physics audit C.4: air contacts with the park's objects (sim/collide.js)
@@ -304,7 +324,10 @@ export function createScore() {
     if (s.link.steps > 0 && s.time - s.link.at > LINK.WINDOW) { s.link.steps--; s.link.at = s.time; s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul(), drop: true }); }
     // the line stays open through air and grinds, and for LINE_OPEN seconds of plain riding after its last trick,
     // then fades for LINE_FADE seconds (controls fix) before it banks
-    if (s.line && r.mode === 'RIDE') {
+    // trick depth decision 2: a manual or butter stops the clock, at most MANUAL_FREEZE s once between features
+    const frozen = s.line && r.mode === 'RIDE' && r.jib && guard.frozen(dt, !!r.jib.ground);
+    if (frozen) s.link.at += dt; // and the LINK window with it
+    if (s.line && r.mode === 'RIDE' && !frozen) {
       s.line.timer -= dt;
       if (s.line.timer <= 0) bank();
     }
