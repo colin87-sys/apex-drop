@@ -85,6 +85,13 @@ export function createSfx() {
       o.connect(f).connect(g).connect(master); o.start(); lfo.start();
       loops.tow = { g };
     }
+    // animation plan A1: the coil's hum, a low tone rising 90 to 140 Hz with the duck's charge
+    {
+      const o = ac.createOscillator(), f = ac.createBiquadFilter(), g = ac.createGain();
+      o.type = 'triangle'; o.frequency.value = 90; f.type = 'lowpass'; f.frequency.value = 400; g.gain.value = 0;
+      o.connect(f).connect(g).connect(master); o.start();
+      loops.coil = { g, o };
+    }
   }
 
   // ---- zone themes Z2: the sound bed ----
@@ -288,6 +295,10 @@ export function createSfx() {
         }
         case 'scrap': tone(1046.5 * Math.pow(2, [0, 2, 4, 7, 12][Math.min(4, (o.n || 1) - 1)] / 12), { d: 0.14, peak: 0.12, type: 'triangle' }); break; // a five-note run
         case 'limbo': burst({ type: 'lowpass', freq: 400, a: 0.02, d: 0.3, peak: 0.35, to: 1400 }); break;
+        // animation plan A1: the pop is in (kept for the lip): a short rising whoosh over a low thump
+        case 'load': burst({ type: 'bandpass', freq: 500, q: 0.9, a: 0.02, d: 0.16, peak: 0.3, to: 1800 }); tone(120, { to: 180, d: 0.1, peak: 0.18 }); break;
+        // the charge's levels: a soft tick at the loaded point, a higher one at full
+        case 'coiltick': tone((o.n || 1) === 2 ? 1568 : 1046.5, { d: 0.06, peak: (o.n || 1) === 2 ? 0.11 : 0.08, type: 'triangle' }); break;
         default: break;
       }
     },
@@ -324,11 +335,16 @@ export function createSfx() {
       loops.wind.f2.frequency.setTargetAtTime(600 + 1400 * wk, t, 0.15);
       const tow = r.mode === 'GRIND' && r.grind && r.grind.kind === 'tow';
       loops.tow.g.gain.setTargetAtTime(tow ? 0.12 * m : 0, t, 0.2);
+      // animation plan A1: the coil's hum under the carve hiss while the duck charges
+      const sv = r.mode === 'RIDE' && (r.duckT || 0) > 0 && typeof r.setView === 'function' ? r.setView().charge : 0;
+      loops.coil.g.gain.setTargetAtTime(sv > 0 ? 0.06 * Math.min(1, 0.4 + sv) * m : 0, t, 0.04);
+      loops.coil.o.frequency.setTargetAtTime(90 + 50 * sv, t, 0.05);
     },
     /** Rider events to one-shots. */
     event(e) {
       if (e.type === 'pop') sfx.play('pop');
       if (e.type === 'pop' && e.perfect) sfx.play('perfect');
+      if (e.type === 'pop-armed') sfx.play('load');
       if (e.type === 'land') sfx.play('land', { drop: e.drop || 0.5 });
       if (e.type === 'bonk') sfx.play('bonk', { id: e.id, kind: e.kind });
       if (e.type === 'hoop' && e.through) sfx.play(e.h1 === false ? 'thread' : 'bonk', { id: 'H1' });

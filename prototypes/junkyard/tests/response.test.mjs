@@ -34,11 +34,10 @@ const ROWS = [
   ['landing-tap', 'landing tap 0.15 s out: the legs set', LIP + 2.27 - 0.15, G.tap(), (x) => x.poseCm[2], () => 35, 'ms', true],
 ];
 // rows whose fix is a later stage (A1: touch response and the charge; A3: the grab reach and let-go)
+// (A1 closed its rows: the flinch, the coil, the push, the pop-armed snap, the shoulder wind, the legs set; the
+// legs set also answers a grab tap in time, ahead of the reach, which A3 times)
 const OPEN = {
-  'finger-down': 'A1 touch flinch', 'snow-tap': 'A1 extension on the lift', 'snow-flick-up': 'A1 extension', 'kicker-tap-zone': 'A1 pop-armed snap', 'kicker-tap-early': 'A1 pop-armed snap',
-  'kicker-duck-1cm': 'A1 coil', 'kicker-duck-5cm': 'A1 coil', 'kicker-coil-depth': 'A1 coil', 'snow-tail-press': 'A1 coil',
-  'snow-nose-press': 'A1 push', 'snow-side-flick': 'A1 shoulder wind', 'air-grab-tap': 'A3 timed reach',
-  'air-grab-tap-late': 'A2/A3 grab cut-off and reach', 'landing-tap': 'A1 landing set',
+  'air-grab-tap-late': 'A2/A3 grab cut-off and reach',
 };
 
 for (const [id, what, at, gesture, measure, budget, unit, body, window = 1.2] of ROWS) {

@@ -142,8 +142,13 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   document.body.appendChild(wipe);
 
   // trick-depth stage 1: the recogniser knows the rider's mode (rail flicks, the confirm gate, the diagonal assist)
-  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', mode: () => rider.mode, ...(clock ? { now: clock, eventTime: false } : {}) });
-  canvas.addEventListener('pointerdown', (e) => hud.touch(e.clientX, e.clientY, e.timeStamp), { passive: true });
+  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', mode: () => rider.mode, kickerRun: () => !!rider.kickerRun, ...(clock ? { now: clock, eventTime: false } : {}) });
+  canvas.addEventListener('pointerdown', (e) => {
+    hud.touch(e.clientX, e.clientY, e.timeStamp);
+    // animation plan A1: the touch flinch for a finger going down on the snow (not a second finger while steering);
+    // in the air the legs set
+    if ((rider.mode === 'RIDE' || rider.mode === 'AIR') && gestures.recognizer.fingers <= 1) anim.event({ type: 'touch' });
+  }, { passive: true });
   let startFinger = null;
   const source = {
     // the finger that started the ride does not also pop when it lifts
@@ -222,6 +227,30 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   }
 
   const snap = () => snapRider(rider);
+
+  /**
+   * Animation plan A1: the duck's charge seen and heard. At SET.CHARGE_POINT (the loaded pop point) the outline flashes
+   * white with a tick and 8 ms; at full it turns gold and stays, a higher tick and 12 ms; a pop kept for the lip
+   * pulses it white until the lip.
+   */
+  function coilCues(dt) {
+    const ducking = rider.mode === 'RIDE' && (rider.duckT || 0) > 0;
+    const ch = ducking ? rider.setView().charge : 0;
+    game.coilCharge = ch;
+    const lvl = ch >= 1 - 1e-6 ? 2 : ch >= SET.CHARGE_POINT ? 1 : 0;
+    if (lvl > (game.coilLvl || 0)) {
+      sfx.play('coiltick', { n: lvl });
+      if (navigator.vibrate) { try { navigator.vibrate(lvl === 2 ? 12 : 8); } catch { /* not allowed */ } }
+      game.coilFlash = 0;
+    }
+    game.coilLvl = lvl;
+    game.coilFlash = (game.coilFlash ?? 9) + dt;
+    game.armedT = game.armed ? (game.armedT || 0) + dt : 0;
+    if (game.armed && rider.mode === 'RIDE') view.glow('#ffffff', 0.55 + 0.45 * Math.cos(game.armedT * 2 * Math.PI * 6));
+    else if (lvl === 2) view.glow('#FFC83D', 1);
+    else if (lvl === 1 && game.coilFlash < 0.12) view.glow('#ffffff', 1);
+    else view.glow(null, 0);
+  }
 
   function step(dt) {
     game.prev = snap();
@@ -382,8 +411,23 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         // fun pass 1c: a PERFECT POP stops the world for a beat (render side), with a ring and a kick of shake
         // (off a pipe wall the take-off's note above names it, with the height)
         if (e.perfect) { if (!e.wall) hud.note('PERFECT POP', 900); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.06); }
+        game.armed = false;
         if (navigator.vibrate) { try { navigator.vibrate(e.perfect ? 18 : 8); } catch { /* not allowed */ } }
       }
+      // animation plan A1: a pop kept for the kicker's lip answers the finger now (the snap, the spray, the load
+      // sound, the outline pulsing white to the lip); the PERFECT POP's hit pause waits for the lip, where the body
+      // moves
+      if (e.type === 'pop-armed') {
+        game.armed = true;
+        if (e.perfect) { game.hitPause = 0; game.hitAtLip = true; }
+        if (navigator.vibrate) { try { navigator.vibrate(6); } catch { /* not allowed */ } }
+      }
+      if (e.type === 'takeoff') {
+        if (game.hitAtLip && e.perfect) game.hitPause = FEEL.HIT_PAUSE;
+        if (e.pop) chase.onPop();
+        game.hitAtLip = false; game.armed = false;
+      }
+      if (e.type === 'respawn' || e.type === 'lift') { game.hitAtLip = false; game.armed = false; }
       if (e.type === 'lap' && !game.playing && LINE_ORDER.includes(game.lineName)) {
         // the title ride shows each line in turn
         const next = LINE_ORDER[(LINE_ORDER.indexOf(game.lineName) + 1) % LINE_ORDER.length];
@@ -435,7 +479,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       const ns = mergePop.names.length > 3 ? [...mergePop.names.slice(0, 2), `+${mergePop.names.length - 2} MORE`] : mergePop.names;
       hud.popup(mergePop.pts > 0 ? `+${Math.round(mergePop.pts).toLocaleString('en-US')}` : '+STYLE', ns.join(' + '), mergePop.accent || '#fff');
     }
-    control.actions.splice(0); // carves need nothing extra on screen
+    // animation plan A1: a side flick on the snow (a carve, a pre-wind) winds the shoulders that way
+    for (const a of control.actions.splice(0)) if (a.type === 'carve' && rider.mode === 'RIDE') anim.event({ type: 'flick-wind', dir: a.dir.includes('left') ? 'left' : 'right' });
     // zone themes Z2: the zone's snow grade, fog, flurry and sound bed follow the rider; its name card on entry
     // (not again for the same zone within 20 s, never within 2 s of a lane banner)
     zoneLook.update(rider);
@@ -484,7 +529,11 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     const alpha = freeze || game.paused ? 1 : held ? loop.advance(0) : loop.advance(dt * game.timeScale * hang);
     handleEvents();
     const adt = freeze ? 0 : held ? dt * 0.05 : Math.min(dt, 0.1) * game.timeScale * hang;
-    const rf = riderFrame.frame({ dt, adt, alpha, prev: game.prev, now: snap(), rider, zone: !!popZoneAt(rider.x, rider.z), paused: game.paused });
+    // animation plan A1: the finger's pull and push reach the rider's pose at once (drawn only)
+    const fingerOn = game.playing && rider.mode === 'RIDE';
+    const pull = fingerOn ? gestures.pull() : 0, push = fingerOn ? gestures.push() : 0;
+    const rf = riderFrame.frame({ dt, adt, alpha, prev: game.prev, now: snap(), rider, zone: !!popZoneAt(rider.x, rider.z), paused: game.paused, pull, push });
+    coilCues(dt);
     const p = rf.p;
     view.applyPose(anim.pose);
     view.update({ ...p, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash }, adt);
@@ -501,13 +550,13 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       camera.lookAt(orbit.c.x, orbit.c.y + 1.5, orbit.c.z);
       const fov = portrait ? 62 : 50;
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    } else chase.update({ ...rider, ...rf.cam, heading: rf.cam.yaw, speedNow: rider.speedNow }, dt, { portrait }); // feel plan 3.3: a share of the idle arcs
+    } else chase.update({ ...rider, ...rf.cam, heading: rf.cam.yaw, speedNow: rider.speedNow }, dt, { portrait, coil: game.coilCharge || 0 }); // feel plan 3.3: a share of the idle arcs
     zones.update(p, dt, camera);
     railZones.update(rider, dt, camera);
     wallZones.update(rider, dt, camera);
     lipMarker.update(rider, dt, camera);
     towHandle.update(rider, p);
-    fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn || rider.burstT > 0, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
+    fx.update(adt, { ...rider, coilPull: pull, coilCharge: game.coilCharge || 0, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn || rider.burstT > 0, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
     sfx.update(rider);
     // physics audit C4: the landing prediction meets a solid or overhead object ahead (not a set piece): a heads-up,
     // once per air per object, while there is still time to steer or flip

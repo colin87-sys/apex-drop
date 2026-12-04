@@ -655,12 +655,16 @@ export function createRider({ spawn = SPAWN } = {}) {
     // hops, quarters and the pipe keep their own launches.
     if (r.mode === MODE.RIDE && !from && SHAPED_KINDS.has(kind)) {
       const s = launchShape(r.x, r.z, r.speed, r.vy);
+      // animation plan A1: a pop in a gold zone or on a kicker's run goes up to SET.CHARGE_GAIN_KICKER higher with
+      // the duck's charge (a kept pop hands its charge over in r.popCharge)
+      const ck = pop && (perfect || r.kickerRun) ? 1 + SET.CHARGE_GAIN_KICKER * clamp(r.popCharge ?? chargeNow(), 0, 1) : 1;
       const up = vy - r.vy;
-      vy = s.vy + up;
+      vy = s.vy + up * ck;
       r.speed = s.speed;
       // phone test 3: a pop off a mountain kicker adds apex by the kicker's size, not a fixed upward speed on top
       const pk = pop && KICKER_BY_ID[kickerAt(r.x, r.z)];
-      if (pk && pk.zone !== 'garden' && up > 0) vy = popLaunch(s.vy, up, pk, perfect, AIR.GRAVITY);
+      // (animation plan A1: and the duck's charge on top of that, past the size cap, so a loaded pop goes higher)
+      if (pk && pk.zone !== 'garden' && up > 0) vy = popLaunch(s.vy, up, pk, perfect, AIR.GRAVITY) * ck;
     }
     // trick-depth stage 2: a take-off ends a ground press (it still scores); a butter spin cut short hands its side
     // to the air as a pre-wind, so "butter 180 into a spin" comes out of the model
@@ -1297,7 +1301,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     // pipe plan P2: what pops on a wall: a tap, a flick up, the slow swipe up kept down (control.js), a flick up-left
     // or up-right (popDir: that spin thrown at the lip), and the duck's release (a charged pop; the lift is the pop)
     const charge = chargeNow();
-    const popIn = input.pop || input.tap || (input.release === 'down' && charge > 0);
+    // (animation plan A1: the charge now starts with the duck; a release pops only after SET.RELEASE_DUCK s of it,
+    // so a slide down that the recogniser made a press-kick is still no pop)
+    const popIn = input.pop || input.tap || (input.release === 'down' && r.duckT >= SET.RELEASE_DUCK);
     const popDir = input.popDir || null; // (kept whole: an up-left off a wall's lip is a cork when the air allows)
     // a pop just after a lip slash (LATE_POP: the tap's lift came after the lip) still pops off that lip
     if (popIn && w.slash && r.time - w.slash.t <= PIPE.LATE_POP) {
@@ -1739,6 +1745,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       // kicker's run (no tuned landing moves); there it raises the take-off's tier instead
       // (trick depth: a nose press charges the same way, for the NOLLIE; off a kicker's run only)
       const charge = Math.max(chargeNow(), !r.kickerRun && r.pressPop ? r.pressPop.k : 0);
+      // (animation plan A1: there the take-off's launch adds SET.CHARGE_GAIN_KICKER for a full charge, below)
       const popUp = (perfect ? (mtn ? perfectPopUp(kz) : RIDE.PERFECT_POP_UP) : RIDE.POP_UP) * (perfect || r.kickerRun ? 1 : 1 + SET.CHARGE_GAIN * charge);
       const vy = r.vy + popUp;
       // the swipe's diagonal starts that spin at the take-off (control.js sends it on a kicker's run or from a duck)
@@ -1767,7 +1774,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       // flatter than the ramp still rising ahead, so popping off the ramp itself would come down on its face)
       const kr = KICKER_BY_ID[kickerAt(r.x, r.z)];
       // A set piece's kicker (the Plumb's YDK5) pops where it is popped: the trick there is timed off the ramp.
-      if (kr && kr.zone !== 'garden' && !SET_PIECE_KICKERS.has(kr.id) && toLip(kr, r.x, r.z) > LAUNCH.POP_AT_LIP) { r.popAt = { up: popUp, perfect, t: r.time, dir: popDir, charge }; r.popDir = null; }
+      if (kr && kr.zone !== 'garden' && !SET_PIECE_KICKERS.has(kr.id) && toLip(kr, r.x, r.z) > LAUNCH.POP_AT_LIP) { r.popAt = { up: popUp, perfect, t: r.time, dir: popDir, charge }; r.popDir = null; emit({ type: 'pop-armed', perfect, charge }); }
       else { takeoff(vy, perfect ? 'perfect-pop' : 'pop', { pop: true, perfect }); return; }
     }
     // a kept pop that never met its lip (the rider rode off the kicker's side): it pops where the rider is

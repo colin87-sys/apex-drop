@@ -1670,3 +1670,49 @@ their gestures), `tests/tricks.test.mjs` (a PERFECT landing now banks +5%). Touc
   ARM 2 and 3 W, fast falls; the tuning table within 10 ms and 2 px; the controller: show, constant speed, fade,
   ticks, hits, rim). Touch rows `bar-shows`, `bar-none-short`, `bar-stomp` pass; `air-grab-ring-*` run with
   `?ring=ground`.
+## Active reload, stage A1: touch response and the charge (FABLE-ACTIVE-RELOAD-AND-ANIMATION-PLAN 2.3 to 2.6)
+
+The body follows the finger first and the rule second.
+
+- **Pull and push** (`gestures.js`): `rec.pull` / `rec.push` 0..1, the steering finger's travel below / above its
+  anchor, `(dy - 6) / 40`, from the first move sample, none while steering past 0.5 or while the steer guard holds a
+  press back (`GESTURE.PULL_*`). Drawn only: `game.js` hands them to `riderFrame.frame({ pull, push })`. On a kicker's
+  run the duck's dwell is 60 ms (`JIB.PRESS_DWELL_MS_KICKER`; a `kickerRun()` callback beside `mode()`).
+- **The coil** (`riderAnim.js`): the root drops `COIL_PULL` 0.10 m x the pull on a 0.05 s spring, plus
+  `CHARGE_CROUCH` 0.12 m x the charge (the full coil 0.22 m), and a new hand-keyed clip `board_coil` (the loaded pose
+  over the tuck: knees 10 deg deeper, chest 18 deg forward, head down, hands low and back) blended on its own fast
+  spring by max(0.5 pull, charge). It replaces the duck's `board_preload` (which stays for the gold zone with no duck).
+  The push moves the hips 6 cm toward the nose.
+- **The flinch**: every first finger down dips the rider 4 cm in two frames and recovers over 0.2 s; in the air the
+  same dip is the legs setting (3 cm). A side flick on the snow winds the shoulders 15 deg out and back over 0.25 s.
+- **pop-armed** (`rider.js`): a pop kept for a kicker's lip emits `pop-armed` at the input. The rider snaps to the
+  bottom of the coil (0.04 s) and holds it to the lip; a spray burst off both edges, a `load` whoosh, a 6 ms haptic,
+  the outline pulsing white. The PERFECT POP's 50 ms hit pause moved from the finger to the lip's take-off
+  (`game.js`, and the harnesses `tests/jank.mjs`, `tests/response.mjs`). The pop clip starts at its loaded key after a coil.
+- **The charge seen and heard**: the charge moves from the frame the duck starts (`SET.CHARGE_FROM` 0.15 to 0,
+  `CHARGE_FULL` 0.6 to 0.45). At the loaded point the outline flashes white with a tick and 8 ms, at full it turns gold
+  and stays, a higher tick and 12 ms (`riderView.glow`, the ink hull's colour and width). A low hum rises 90 to 140 Hz
+  under the carve hiss. A twin spray off both edges while the pull is over 0.2 (`FX.COIL_SPRAY`). The camera sinks
+  0.12 m and narrows 1.5 deg at full charge and opens 2 deg as a pop leaves the snow (`CAMERA.COIL_*`, `POP_FOV`).
+- **The jump** (owner decisions 4 and 5 at their defaults): a pop in a gold zone or on a kicker's run goes up to
+  `SET.CHARGE_GAIN_KICKER` 8% higher with the charge, applied after the kicker's size cap (first Sister: vy 13.09 to
+  14.05, air 3.06 to 3.18 s). Off a kicker `SET.CHARGE_GAIN` 0.5 to 0.9. **The top tier needs the charge**
+  (`SET.TIER_CHARGE_TOP`): without the duck a take-off from the snow reaches SET at most; with it WOUND. Note: the
+  plan's rule (a point each for PERFECT and loaded) can only raise tiers, so it could not give its own stated result
+  (a tapped PERFECT POP SET, duck + tap WOUND); the cap does, and leaves every lower tier as it was. A wall's lip pop
+  keeps its point. On a wall a duck's release pops after `SET.RELEASE_DUCK` 0.15 s of duck (the old charge start), so a
+  slide down is still no pop there.
+- Not done: the board's nose and tail bending (the board is rigid in the mesh: plan section 9), the tier word's
+  "LOADED ·" prefix, the tail flick at the lip.
+
+### Tests
+
+- `tests/response.test.mjs`: A1's 12 rows leave `todo` and pass (flinch 17 ms, duck 1 cm 17 ms and 5 cm 83 ms,
+  the coil 22.4 cm, kicker taps 33 ms, side flick 17 ms, landing tap); the grab tap row passes on the legs set. Open:
+  `air-grab-tap-late` (A2/A3).
+- `tests/touchResponse.test.mjs` (new): the coil's budgets against the first movement, the pop-armed snap (2 cm more
+  inside 20 ms of the lift, 8 cm or more held to the lip), the shoulder wind inside 20 ms of the flick being read, the
+  push, and the first Sister's charged pop (x1.07, +0.12 s, SET against WOUND).
+- Updated: `takeoff.test.mjs` (the duck on a kicker is a little higher; carve-set and flat-base flips add the duck for
+  WOUND, and are SET without it), `set.test.mjs` (WOUND needs `loaded`), `riderAnim.test.mjs` (the clip count, the
+  duck test drives the pull).

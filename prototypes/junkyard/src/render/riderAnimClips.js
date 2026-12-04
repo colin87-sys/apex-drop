@@ -13,6 +13,8 @@ const d = (deg) => (deg * Math.PI) / 180;
 const breathe = (k, dk, dl = 0, dr = dl) => ({ ...k, kneeFlex: k.kneeFlex + d(dk), aL: [k.aL[0], k.aL[1] + dl, k.aL[2]], aR: [k.aR[0], k.aR[1] + dr, k.aR[2]] });
 const loop = (dur, k, dk, dl, dr) => ({ dur, loop: true, keys: [[0, k], [dur / 2, breathe(k, dk, dl, dr)]] });
 
+const COIL = { ...M.tuck, kneeFlex: M.tuck.kneeFlex + d(10), lean: M.tuck.lean + d(18), bend: M.tuck.bend + d(4), twist: d(10),
+  head: [M.tuck.head[0], M.tuck.head[1] + d(10)], aL: [0.3, -0.9, -0.3], aR: [0.35, -0.85, -0.4], elb: d(14) };
 export const CLIP_DEFS = {
   // riding: a slow bob in the knees with the wrists lagging it, a little out of step between the hands
   board_ride: { dur: 2.4, loop: true, keys: [[0, M.ride], [0.6, breathe(M.ride, 5, 0.03, 0.0)], [1.2, breathe(M.ride, 1, -0.02, 0.03)], [1.8, breathe(M.ride, 6, 0.01, -0.02)]] },
@@ -21,6 +23,9 @@ export const CLIP_DEFS = {
   board_carve_heel: loop(1.2, M.carveHeel, 4, 0.03, -0.02),
   board_tuck: loop(1.0, M.tuck, 3, 0.02),
   board_preload: loop(0.8, M.preload, 4, -0.02),
+  // animation plan A1: the coil, the loaded pose over the tuck the duck winds into (keyed by hand): knees 10 deg
+  // deeper, the chest pitched 18 deg further forward, the head down 10 deg, both hands low and back
+  board_coil: loop(0.8, COIL, 3, -0.015),
   // the pop: load, snap, knees up (riderAnim plays it on every takeoff, over the air pose)
   board_ollie: { dur: 0.5, keys: M.pop },
   board_nollie: { dur: 0.5, keys: M.pop.map(([t, k]) => [t, k.board ? { ...k, board: [-k.board[0], k.board[1], k.board[2]] } : k]) },

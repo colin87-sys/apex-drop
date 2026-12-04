@@ -86,7 +86,7 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
     const W = portrait ? 390 : 844, H = portrait ? 844 : 390;
     const cam = new THREE.PerspectiveCamera(portrait ? CAMERA.FOV_PORTRAIT : CAMERA.FOV_LANDSCAPE, W / H, CAMERA.NEAR, CAMERA.FAR);
     const chase = createChaseCamera(cam);
-    let prev = null, seen = 0, t0 = null, landT = null, railEnd = null, done = false, hitPause = 0;
+    let prev = null, seen = 0, t0 = null, landT = null, railEnd = null, done = false, hitPause = 0, hitAtLip = false;
     const events = [];
     const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step: (dt) => {
       prev = snapRider(r);
@@ -113,6 +113,9 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
         rf.event(e);
         if (e.type === 'land') chase.onLand(e.drop || 0);
         if (e.type === 'pop' && e.perfect) { hitPause = FEEL.HIT_PAUSE; chase.shake(0.06); }
+        // animation plan A1 (as game.js): a PERFECT POP kept for the lip pauses at the lip, where the body moves
+        if (e.type === 'pop-armed' && e.perfect) { hitPause = 0; hitAtLip = true; }
+        if (e.type === 'takeoff') { if (hitAtLip && e.perfect) hitPause = FEEL.HIT_PAUSE; hitAtLip = false; }
         if (t0 === null) {
           if (sc.from && e.type === 'takeoff' && e.from === sc.from) t0 = r.time;
           if (sc.pop && e.type === 'takeoff' && (e.kind === 'perfect-pop' || e.kind === 'pop') && r.landing && r.landing.time > 1.5) t0 = r.time;

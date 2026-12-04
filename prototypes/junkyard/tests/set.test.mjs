@@ -121,8 +121,11 @@ test('a LATE take-off turns slower and gets no cork: a diagonal is a plain spin'
 
 test('the set score picks the tier: thrown, carve or flat, loaded or PERFECT; against the carve is HARDWAY', () => {
   const tierOf = (set, dir, at = 0.06) => starts(fly(createTricks, 2.5, [[at, dir]], { set }).ev)[0];
-  // thrown (in the grace) + carved that way + PERFECT POP
-  assert.equal(tierOf({ carve: 1, perfect: true }, 'right').tier, 'WOUND');
+  // thrown (in the grace) + carved that way + PERFECT POP: SET; the top tier needs the duck's charge (animation plan
+  // A1, SET.TIER_CHARGE_TOP)
+  assert.equal(tierOf({ carve: 1, perfect: true }, 'right').tier, 'SET');
+  assert.equal(tierOf({ carve: 1, perfect: true, loaded: true }, 'right').tier, 'WOUND');
+  assert.equal(tierOf({ carve: 1, loaded: true }, 'right').tier, 'WOUND');
   assert.equal(tierOf({ carve: 1, perfect: true }, 'right').name.startsWith('HARDWAY'), false);
   // thrown + PERFECT, no carve (normal play): SET
   assert.equal(tierOf({ perfect: true }, 'left').tier, 'SET');
@@ -146,7 +149,8 @@ test('the set score picks the tier: thrown, carve or flat, loaded or PERFECT; ag
   // the tier word for the HUD
   const r = { time: 0 };
   const tr = createTricks(r, () => {});
-  tr.takeoff({ carve: 1, perfect: true, thrown: true }); assert.equal(tr.tierName(), 'WOUND');
+  tr.takeoff({ carve: 1, perfect: true, thrown: true }); assert.equal(tr.tierName(), 'SET');
+  tr.takeoff({ carve: 1, perfect: true, thrown: true, loaded: true }); assert.equal(tr.tierName(), 'WOUND');
   tr.takeoff({ flat: true }); assert.equal(tr.tierName(), 'SET'); // thrown is assumed for the word: the flip gets flat + thrown
   tr.takeoff(); assert.equal(tr.tierName(), null);
 });

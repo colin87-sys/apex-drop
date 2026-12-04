@@ -16,6 +16,9 @@ export const FX = {
   SPRAY_MAX: 400, OTHER_MAX: 160, // snow spray (feel plan 4: 300 to 400 for the roost; the low tier halves it), then sparks / dust / mist
   LAND_BURST: 40, SLASH_WALL: 60,
   PRESS_SPRAY: 70, // air plan A1: puffs a second off the pressed end while a press is on (at 20 m/s)
+  // animation plan A1: a twin spray off both edges while the finger pulls past COIL_SPRAY_FROM, puffs a second from
+  // the first to the second number by the charge; COIL_BURST puffs when a pop is kept for the lip
+  COIL_SPRAY: [6, 20], COIL_SPRAY_FROM: 0.2, COIL_BURST: 14,
   RIBBON_TIME: 1.2,
   FLURRY_MAX: 150, FLURRY_BOX: 22, // zone themes Z2: flakes at flurry rate 1, in a box of +-22 m around the rider
   WOBBLE_ANGLE: 0.22, WOBBLE_FREQ: 11, WOBBLE_DECAY: 3.2,
@@ -152,7 +155,7 @@ export function createEffects(scene, { quality = 1 } = {}) {
   });
   wob.forEach((w, i) => SHARED.uWobble.value[i].set(w.pivot.x, w.pivot.y, w.pivot.z, 0));
 
-  let time = 0, carveAcc = 0, grindAcc = 0, roostAcc = 0, pressAcc = 0;
+  let time = 0, carveAcc = 0, grindAcc = 0, roostAcc = 0, pressAcc = 0, coilAcc = 0;
   // world objects (stage W2): knock scatter, scrap pickup, the aim halo and the hit bursts (props/objects.js)
   const objFx = createObjectFx(scene, createJunkMaterial({ name: 'Objects' }), { emit, spray, quality, gold });
   const fx = {
@@ -210,6 +213,10 @@ export function createEffects(scene, { quality = 1 } = {}) {
       } else if ((e.type === 'trick-start' && e.kind === 'shifty') || e.type === 'trick-flourish') {
         // controls fix: a shifty (or a flourish) kicks a puff of snow off the board, so a tap in the air always shows
         spray(Math.round(14 * quality), x, y + 0.2, z, Math.cos(r.heading), Math.sin(r.heading), 2.2, 1.0, Math.PI, 0.2);
+      } else if (e.type === 'pop-armed') {
+        // animation plan A1: the pop is in: a burst off both edges at once
+        const h = r.heading, rx = Math.cos(h), rz = Math.sin(h);
+        for (const sd of [-1, 1]) spray(Math.round(FX.COIL_BURST * 0.5 * quality), x, y + 0.03, z, sd * rx, sd * rz, 2.4, 1.2, 0.8, 0.18);
       } else if (e.type === 'pop' && !e.rail) {
         spray(Math.round(10 * quality), x, y, z, Math.sin(r.heading), -Math.cos(r.heading), 1.5, 1.2, Math.PI, 0.18);
       }
@@ -257,6 +264,16 @@ export function createEffects(scene, { quality = 1 } = {}) {
         while (pressAcc >= 1) {
           pressAcc -= 1;
           spray(1, x + tx * e, y + 0.03, z + tz * e, -tx * 0.9 + rand(-0.4, 0.4), -tz * 0.9 + rand(-0.4, 0.4), 1.6 + sp * 0.06, 1.1, 0.7, 0.17);
+        }
+      }
+      // animation plan A1: the coil's twin spray, low and short, off both edges
+      if (r.mode === 'RIDE' && dt > 0 && (r.coilPull || 0) > FX.COIL_SPRAY_FROM) {
+        coilAcc += (FX.COIL_SPRAY[0] + (FX.COIL_SPRAY[1] - FX.COIL_SPRAY[0]) * Math.min(1, r.coilCharge || 0)) * quality * dt;
+        const h = r.heading, rx = Math.cos(h), rz = Math.sin(h);
+        while (coilAcc >= 1) {
+          coilAcc -= 1;
+          const sd = Math.random() < 0.5 ? -1 : 1;
+          spray(1, x + sd * rx * 0.15, y + 0.03, z + sd * rz * 0.15, sd * rx + rand(-0.3, 0.3), sd * rz + rand(-0.3, 0.3), 1.8 + sp * 0.04, 0.9, 0.6, 0.16);
         }
       }
       // feel plan 4: an idle roost, a soft plume off the tail whenever the rider runs straight (the carve fan above

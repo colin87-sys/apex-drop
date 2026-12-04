@@ -53,7 +53,7 @@ const LM = ['head', 'hips', 'kneeL', 'kneeR', 'footL', 'footR', 'handL', 'handR'
 export function run({ fps = 60, thumbFrom = 13.9, plan = () => {}, until = 21 } = {}) {
   const r = createRider({ spawn: SPAWN });
   const ap = createAutopilot({ line: 'main', railPops: true, tricks: false });
-  const rec = createRecognizer({ inAir: () => r.mode === 'AIR', mode: () => r.mode, screen: () => SCREEN });
+  const rec = createRecognizer({ inAir: () => r.mode === 'AIR', mode: () => r.mode, kickerRun: () => !!r.kickerRun, screen: () => SCREEN });
   const source = { drain: () => rec.drain(), steer: () => rec.steer, holding: () => rec.holding, press: () => rec.press, pressDir: () => rec.pressDir, grab: () => rec.grab, grabDir: () => rec.grabDir, grabPlace: () => rec.grabPlace, grabCell: () => rec.grabCell, screen: () => SCREEN };
   const control = createControl(source);
   const rf = createRiderFrame();
@@ -61,7 +61,7 @@ export function run({ fps = 60, thumbFrom = 13.9, plan = () => {}, until = 21 } 
   const cam = new THREE.PerspectiveCamera(CAMERA.FOV_LANDSCAPE, SCREEN.w / SCREEN.h, CAMERA.NEAR, CAMERA.FAR);
   const chase = createChaseCamera(cam);
   const q = [], log = [], frames = [], inputs = [];
-  let tms = 0, seen = 0, prev = null, hitPause = 0;
+  let tms = 0, seen = 0, prev = null, hitPause = 0, hitAtLip = false;
   const api = { play(g) { for (const s of g) q.push([tms + s[0], s[1], s[2], s[3], s[4]]); q.sort((a, b) => a[0] - b[0]); }, rec, r };
   const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step: (dt) => {
     prev = snapRider(r);
@@ -79,7 +79,9 @@ export function run({ fps = 60, thumbFrom = 13.9, plan = () => {}, until = 21 } 
     const end = tms + 1000 / fps;
     while (q.length && q[0][0] <= end) {
       const s = q.shift();
-      if (s[1] === 'down') rec.down(s[2], s[3], s[4], s[0]); else if (s[1] === 'move') rec.move(s[2], s[3], s[4], s[0]); else rec.up(s[2], s[3], s[4], s[0]);
+      // (animation plan A1, as game.js: a first finger down flinches the rider; in the air the legs set)
+      if (s[1] === 'down') { rec.down(s[2], s[3], s[4], s[0]); if ((r.mode === 'RIDE' || r.mode === 'AIR') && rec.fingers <= 1) rf.event({ type: 'touch' }); }
+      else if (s[1] === 'move') rec.move(s[2], s[3], s[4], s[0]); else rec.up(s[2], s[3], s[4], s[0]);
       log.push({ t: r.time, touch: s[1], ms: s[0] });
     }
     tms = end; rec.tick(tms);
@@ -91,15 +93,22 @@ export function run({ fps = 60, thumbFrom = 13.9, plan = () => {}, until = 21 } 
       rf.event(e); log.push({ t: r.time, ...e });
       if (e.type === 'land') chase.onLand(e.drop || 0);
       if (e.type === 'pop' && e.perfect) hitPause = FEEL.HIT_PAUSE;
+      // animation plan A1 (as game.js): a PERFECT POP kept for the lip pauses at the lip, where the body moves
+      if (e.type === 'pop-armed' && e.perfect) { hitPause = 0; hitAtLip = true; }
+      if (e.type === 'takeoff') { if (hitAtLip && e.perfect) hitPause = FEEL.HIT_PAUSE; hitAtLip = false; }
     }
+    // animation plan A1 (as game.js): a side flick on the snow winds the shoulders
+    for (const a of control.actions.splice(0)) if (a.type === 'carve' && r.mode === 'RIDE') { rf.event({ type: 'flick-wind', dir: a.dir.includes('left') ? 'left' : 'right' }); log.push({ t: r.time, wind: a.dir }); }
     const adt = held ? dt * 0.05 : Math.min(dt, 0.1) * hang;
-    const out = rf.frame({ dt, adt, alpha, prev, now: snapRider(r), rider: r, zone: !!popZoneAt(r.x, r.z), portrait: false });
+    // (animation plan A1, as game.js: the finger's pull and push reach the pose)
+    const onSnow = r.mode === 'RIDE' && r.time >= thumbFrom;
+    const out = rf.frame({ dt, adt, alpha, prev, now: snapRider(r), rider: r, zone: !!popZoneAt(r.x, r.z), portrait: false, pull: onSnow ? rec.pull : 0, push: onSnow ? rec.push : 0 });
     chase.update({ ...r, ...out.cam, heading: out.cam.yaw, speedNow: r.speedNow }, dt, { portrait: false });
     const lm = {};
     for (const b of LM) { riderWorld(pose, b, P, Q); lm[b] = [P[0], P[1], P[2]]; }
     mountWorld(pose, 'noseTip', P, Q); lm.nose = [...P];
     const tr = out.trick || {};
-    frames.push({ t: r.time, mode: r.mode, lm, py: out.p.y, yaw: tr.yaw || 0, pitch: tr.pitch || 0, tilt: tr.tilt || 0, reach: rf.anim.grabState ? Math.max(rf.anim.grabState.hands.L.r.x, rf.anim.grabState.hands.R.r.x) : 0 });
+    frames.push({ t: r.time, tms, mode: r.mode, armed: !!r.popAt, lm, py: out.p.y, yaw: tr.yaw || 0, pitch: tr.pitch || 0, tilt: tr.tilt || 0, reach: rf.anim.grabState ? Math.max(rf.anim.grabState.hands.L.r.x, rf.anim.grabState.hands.R.r.x) : 0 });
   }
   return { r, log, frames, inputs };
 }

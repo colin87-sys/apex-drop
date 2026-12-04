@@ -26,8 +26,9 @@ function ankleTarget(pose, mount) {
 test('the clip table names every clip in the pack once', () => {
   const all = [...new Set([...boardPack().clips.keys(), ...Object.keys(CLIP_DEFS), ...Object.keys(LF2_CLIP_DEFS)])].sort();
   // the pack's 40, the video's wall ride and landing spot, four rail slides (trick depth stage 1), and air plan LF2's
-  // 13 (reach, low ride, five stand-ups, two presses, the push-off, two lip stalls and the handplant)
-  assert.equal(all.length, 46 + 13);
+  // 13 (reach, low ride, five stand-ups, two presses, the push-off, two lip stalls and the handplant), and the
+  // animation plan's coil (A1)
+  assert.equal(all.length, 46 + 13 + 1);
   assert.deepEqual([...new Set([...USED_CLIPS, ...UNUSED_CLIPS])].sort(), all);
 });
 
@@ -123,9 +124,9 @@ test('the take-off set: a carve winds the shoulders, the duck crouches, a check 
   assert.ok(Math.abs(deg(right - base) + deg(left - base)) < 3, 'the other carve winds the other way');
   // no wind-up out of the set zone, and none in the air
   assert.ok(Math.abs(deg(chestYaw(run(S({ set: { zone: false, lean: 0.5, charge: 0 } }))) - base)) < 1);
-  // the duck: lower as it charges
-  const h0 = hipsY(run(S())), h1 = hipsY(run(S({ duck: true, set: { zone: false, lean: 0, charge: 0 } }))), h2 = hipsY(run(S({ duck: true, set: { zone: false, lean: 0, charge: 1 } })));
-  assert.ok(h1 < h0 - 0.015 && h2 < h1 - 0.04, `duck ${h0.toFixed(3)} ${h1.toFixed(3)} ${h2.toFixed(3)}`);
+  // the duck (animation plan A1: the coil): down with the finger's pull, lower as it charges
+  const h0 = hipsY(run(S())), h1 = hipsY(run(S({ duck: true, pull: 0.6, set: { zone: false, lean: 0, charge: 0 } }))), h2 = hipsY(run(S({ duck: true, pull: 1, set: { zone: false, lean: 0, charge: 1 } })));
+  assert.ok(h1 < h0 - 0.04 && h2 < h1 - 0.08, `duck ${h0.toFixed(3)} ${h1.toFixed(3)} ${h2.toFixed(3)}`);
   // the check opens the arms out to the sides, then they come back
   const hand = (a, s) => { const p = [0, 0, 0], q = [0, 0, 0, 1]; riderWorld(a.pose, `hand${s}`, p, q); return p; };
   const air = S({ mode: 'AIR', airLeft: 1 });

@@ -142,8 +142,10 @@ test('WRC with no input: a PERFECT POP, a flat base, and the game rides as befor
   assert.ok(land, 'landed');
 });
 
-test('carve-set: lean into the lip the way of the spin, PERFECT POP, flick at once, keep: WOUND and 1080 or more', () => {
-  const { tk, starts, land } = ride({ lean: () => 0.4, flick: ['right', 0.05], hold: 2.0 });
+test('carve-set: lean into the lip the way of the spin, duck, PERFECT POP, flick at once, keep: WOUND and 1080 or more', () => {
+  // (animation plan A1: the top tier needs the duck's charge; without it the same take-off is SET)
+  assert.equal(ride({ lean: () => 0.4, flick: ['right', 0.05], hold: 2.0 }).starts[0].tier, 'SET');
+  const { tk, starts, land } = ride({ lean: () => 0.4, duck: (t) => t > 0.3 && t < 1.0, flick: ['right', 0.05], hold: 2.0 });
   assert.equal(tk.set.carve, 1);
   assert.equal(starts[0].tier, 'WOUND');
   const spin = land.tricks.find((t) => t.family === 'spin');
@@ -174,19 +176,21 @@ test('late-flick: no pop, a flick 0.6 s into the air: LATE, 360 at most', () => 
   assert.ok(Number(spin.name.match(/(\d+)$/)[1]) <= 360, spin.name);
 });
 
-test('the flat base powers flips: no lean, PERFECT POP, flick up, keep: WOUND, a double or more', () => {
-  const { starts, land } = ride({ flick: ['up', 0.05], hold: 2.2 });
+test('the flat base powers flips: no lean, duck, PERFECT POP, flick up, keep: WOUND, a double or more', () => {
+  assert.equal(ride({ flick: ['up', 0.05], hold: 2.2 }).starts[0].tier, 'SET'); // (A1: no duck, no top tier)
+  const { starts, land } = ride({ duck: (t) => t > 0.3 && t < 1.0, flick: ['up', 0.05], hold: 2.2 });
   assert.equal(starts[0].tier, 'WOUND');
   assert.ok(land.tricks.some((t) => /DOUBLE|TRIPLE/.test(t.name)), land.tricks.map((t) => t.name).join());
 });
 
-test('the duck charges: on the kicker the same launch, a loaded set; off it a higher pop that counts like a PERFECT POP', () => {
-  // in WRC's gold zone: the duck changes no height (the tuned landing stays) but loads the set
+test('the duck charges: on the kicker a little higher and a loaded set; off it a higher pop that counts like a PERFECT POP', () => {
+  // in WRC's gold zone: the duck loads the set and (animation plan A1) adds up to SET.CHARGE_GAIN_KICKER to the pop
   const plain = ride({ flick: ['left', 0.05] });
   const duck = ride({ duck: (t) => t > 0.3 && t < 1.0, flick: ['left', 0.05] });
   assert.equal(duck.tk.set.loaded, true);
   assert.equal(plain.tk.set.loaded, false);
-  assert.ok(Math.abs(duck.tk.vy - plain.tk.vy) < 1e-6, `the same launch on a kicker: ${duck.tk.vy} vs ${plain.tk.vy}`);
+  const gain = duck.tk.vy - plain.tk.vy;
+  assert.ok(gain > 0 && gain < 0.1 * plain.tk.vy, `a little higher on a kicker: ${duck.tk.vy} vs ${plain.tk.vy}`);
   // 14 m short of the run, on plain snow: the charged pop goes up to 1 + CHARGE_GAIN higher and gives the pop point
   const flatPlain = ride({ pop: 0.6, flick: ['left', 0.05] });
   const flatDuck = ride({ pop: 0.6, duck: (t) => t > 0.0 && t < 0.6, flick: ['left', 0.05] });
