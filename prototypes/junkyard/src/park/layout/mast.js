@@ -10,10 +10,7 @@ import { kick, rail, funbox, spine, bonk, collect } from './field.js';
 const LINE_KICKERS = [
   // dense park (FABLE-REVIEW 3.2): the pad's edge as a drop-in lip with an id and a gold zone, the first hit at 2 s
   { id: 'WRD0', name: 'Drop-in', c: [0, 4], L: 4, W: 20, H: 0.4, lip: 6, land: [4, 30] },
-  // the Tee: the split is a choice of take-offs (catalogue B-004, B-005, C-004): left hip for the Yard, right for the
-  // Courts; main keeps the Knoll at 76
-  { id: 'WRT1', name: 'Tee hip, left', c: [-12, 60], L: 7, W: 6, H: 1.8, lip: 22, rot: -25, land: [66, 100] },
-  { id: 'WRT2', name: 'Tee hip, right', c: [12, 60], L: 7, W: 6, H: 1.8, lip: 22, rot: 25, land: [66, 100] },
+  // the Tee (catalogue B-004, B-005, C-004) is a cluster now: layout/clusters.js CL1
   // Air 0.8 s, 13 m. A lone bare tree at (8, 70) (step 5)
   { id: 'WRK1', name: 'The Knoll', c: [0, 76], L: 8, W: 10, H: 1.2, lip: 8, land: [78, 110] },
   // The cornice: off the lip onto the 42 degree face. C07: v 14.5 (52 km/h)
@@ -48,7 +45,7 @@ const MAST_FIELD = collect(
     kick('WRB1', 'WRC', 'Cornice kicker', -24, 126, 'L', { L: 10, W: 9, H: 2.0, lip: 20, rot: -15 }),
     kick('WRB2', 'WRC', 'Cornice step-down', 24, 128, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20, rot: 15 }),
     kick('WRB3', 'WRC', 'Ridge table', -40, 132, 'TABLE'),
-    kick('WRB4', 'WRC', 'Ridge hip', 46, 126, 'M', { L: 9, H: 2.6, lip: 26, rot: 25, alt: false }), // on the courts spill; taller than the Tee hip before it
+    kick('WRB4', 'WRC', 'Ridge hip', 46, 126, 'M', { L: 9, H: 2.6, lip: 22, rot: 25, alt: false }), // on the courts spill; taller than the Tee hip before it
     kick('WRB7', 'WRC', 'Outer kicker', -70, 142, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }),
     kick('WRB8', 'WRC', 'Outer kicker', 68, 146, 'L', { L: 9, W: 8, H: 2.8, lip: 32 }),
   ] },
@@ -71,7 +68,7 @@ for (const k of Object.keys(MAST_FIELD)) for (const f of MAST_FIELD[k]) f.zone =
 const LINE_RAILS = [
   // the yard spill between the spine and the spill kicker (FABLE-REVIEW 3.2 had a roller here: 4.5 s measured)
   { id: 'WRR2', name: 'Spill bar', shape: 'flat', colour: 'craneYellow', ref: 'ground', street: true, pts: [[-55, 112, 0.6], [-65, 121, 0.6]], zone: 'mast' },
-  { id: 'WRR1', name: 'Crest bar', shape: 'flat', colour: 'pink', ref: 'ground', street: true, pts: [[0, 34, 0.6], [0, 48, 0.6]], zone: 'mast' },
+  { id: 'WRR1', name: 'Crest bar', shape: 'flat', colour: 'pink', ref: 'ground', street: true, pts: [[0, 21, 0.6], [0, 35, 0.6]], zone: 'mast' }, // FABLE-FEATURE-PLAN 3.2: ends before the Tee's feet (the plan's 44 was in the flank hips' run-in)
 ];
 export const KICKERS = [...LINE_KICKERS, ...MAST_FIELD.KICKERS];
 export const RAILS = [...LINE_RAILS, ...MAST_FIELD.RAILS];

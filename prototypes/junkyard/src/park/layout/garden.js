@@ -227,7 +227,7 @@ const FIELD = collect({ RAILS: [
   // (22, 1626) keep clear (tests/acceptance.test.mjs)
   rail('GDA0', 'GARDEN', 'Deck rail, left', 'round', 'craneYellow', [[-32, 1622, 0.6], [-30, 1636, 0.6]]),
   rail('GDR0', 'GARDEN', 'Funnel bar', 'flat', 'pink', [[0, 1604, 0.5], [0, 1616, 0.5]]),
-  rail('GDR2', 'GARDEN', 'Funnel bar, right', 'flat', 'cyan', [[13, 1604, 0.5], [14, 1616, 0.5]]),
+  rail('GDR2', 'GARDEN', 'Funnel bar, right', 'flat', 'cyan', [[10, 1604, 0.5], [11, 1616, 0.5]]),
 ] });
 for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'garden-dense';
 // The bare lane (JJ_BARE_LANE=1, tests/speed.test.mjs) is the Garden without the dense park's Funnel bars: they

@@ -6,9 +6,9 @@
 
 import { kick, rail, funbox, spine, bonk, wall, collect } from './field.js';
 
+// Sister One and the Crossroads kicker are cluster members now (layout/clusters.js CL2, CL3)
 const LINE_KICKERS = [
   // C16: L20 W7 H4.0 lip 24, v 19.5 (lip about 70 km/h). Air 2.3 s, 42 m over the excavator; lands near 254 on 24 degrees
-  { id: 'BFS1', name: 'Sister One', c: [0, 212], L: 20, W: 7, H: 4.0, lip: 24, v: 19.5, land: [222, 290] },
   // C17: L13 W10 H3.8 lip 30 with a 10 m deck, v 20.5 (lip about 74 km/h). Air 2.8 s, 48 m over the cabins and the
   // cable; lands near 346 on 29 degrees. Named gap CABIN FEVER
   { id: 'BFS2', name: 'Sister Two', c: [0, 298], L: 13, W: 10, H: 3.8, lip: 30, deck: 10, v: 20.5, land: [314, 378] },
@@ -17,7 +17,6 @@ const LINE_KICKERS = [
   { id: 'BFS3', name: 'Sister Three', c: [0, 396], L: 24, W: 8, H: 5.5, lip: 22, v: 25, land: [416, 480] },
   // dense park (FABLE-REVIEW 3.2): the Crossroads on the main line (BFS3 to BTR1 measured 7.1 s)
   // FABLE-FEATURE-PLAN 3.2 (CL3's centre, a little taller): H 2.4 lip 26, so the Block Hop and the depot step after it differ
-  { id: 'CRK0', name: 'Crossroads kicker', c: [0, 488], L: 8, W: 8, H: 2.4, lip: 26, v: 14, land: [492, 520] },
 ].map((k) => ({ ...k, zone: 'bigface' }));
 
 export const GAPS = [
@@ -53,14 +52,12 @@ export const SCENERY_CABLES = [{ id: 'BF-CABLE', from: [-15.5, 336, 7.6], to: [1
 const FACE = collect(
   // Sister One (lip 212)
   { KICKERS: [
-    kick('BFA2', 'BFS1', 'Face kicker', 10, 210, 'S'),
     kick('BFA3', 'BFS1', 'Face kicker', -22, 212, 'L'),
     kick('BFA4', 'BFS1', 'Face kicker', 22, 210, 'M', { L: 9, W: 6, H: 2.6, lip: 16 }),
     kick('BFA5', 'BFS1', 'Big face kicker', -36, 214, 'XL', { L: 14, W: 12, H: 3.0, lip: 22 }),
     kick('BFA6', 'BFS1', 'Spur hip', 36, 212, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: 22 }),
   ] },
-  { KICKERS: [kick('BFA1', 'BFS1', 'Face step-down', -10, 206, 'WEDGE', { W: 8 })] },
-  { BONKS: [bonk('BFA7', 'BFS1', 'panel', 10.8, 211.5, 'BFA2'), bonk('FLA5', 'YDK1', 'lamp', -95.4, 197.5, 'FLA1'), bonk('BCA4', 'CTK1', 'panel', 96.8, 205.5, 'BCA1')] },
+  { BONKS: [bonk('BFA7', 'BFS1', 'panel', 8.3, 211.5, 'BFA2'), bonk('FLA5', 'YDK1', 'lamp', -95.4, 197.5, 'FLA1'), bonk('BCA4', 'CTK1', 'panel', 96.8, 205.5, 'BCA1')] },
   // between One and Two: a spine each side and a quarter on the right spur's flank
   { KICKERS: [kick('BFF1', 'BFS2', 'Spur kicker', -46, 262, 'S', { L: 4, H: 1.0, lip: 24 }), kick('BFF2', 'BFS2', 'Spur kicker', -46, 286, 'L')] },
   // Sister Two (lip 298, on the bench)

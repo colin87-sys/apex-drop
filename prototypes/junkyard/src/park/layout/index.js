@@ -13,6 +13,7 @@ import * as CT from './courts.js';
 import * as TR from './trough.js';
 import * as TP from './toppark.js';
 import * as LU from './luge.js';
+import * as CL from './clusters.js';
 
 export { GARDEN, PARK, LANES, MAIN_KNOTS, RIDGE_KNOTS, TROUGH_KNOTS, LANE_WEIGHTS, SHOULDER, REAR, LIMIT_KEYS, GROUND, TERRAFORM, PAD_RIM, SURFACES, ZONES } from './mountain.js';
 export { SLOPE_KNOTS, GARDEN_DECK, GARDEN_LAP_GATE, TOW_RELEASE_AIM, kickerSpan, mulberry32 } from './garden.js';
@@ -21,7 +22,7 @@ export { SLOPE_KNOTS, GARDEN_DECK, GARDEN_LAP_GATE, TOW_RELEASE_AIM, kickerSpan,
 // JJ_BARE_LANE=1 in a test's environment leaves out every zone but the Scrap Garden: the bare main lane that
 // step 2's speed table was measured on (tests/speed.test.mjs).
 const BARE = typeof process !== 'undefined' && process.env?.JJ_BARE_LANE === '1';
-const ZONE_MODULES = BARE ? [G] : [MAST, BF, BT, YD, CT, FK, TP, TR, LU, PL, G, LS];
+const ZONE_MODULES = BARE ? [G] : [MAST, BF, BT, YD, CT, FK, TP, TR, LU, PL, G, LS, CL];
 const all = (key) => ZONE_MODULES.flatMap((m) => m[key] || []);
 
 // Tests only: a test may set globalThis.JJ_FIXTURE_KICKERS before it first imports the layout, to ride kickers that are
@@ -101,7 +102,7 @@ export const LINES = {
   // (the mountain pass and the upper village: the Backcountry Trio, The Courts, The Backstop, the Understudies).
   // Both join the main line at the Scrap Garden.
   yard: [
-    [0, -22], [0, 4], [-12, 60], [-26, 82], [-40, 100], [-55, 112], [-65, 121], [-90, 140], [-110, 165], [-115, 180], [-115, 196], [-115, 290], [-113, 350], [-115, 398],
+    [0, -22], [0, 4], [-7, 59], [-26, 82], [-40, 100], [-55, 112], [-65, 121], [-90, 140], [-110, 165], [-115, 180], [-115, 196], [-115, 290], [-113, 350], [-115, 398],
     [-115, 492], [-115, 548], [-115, 578], [-115, 596], [-118.5, 618], [-118.5, 624], [-118.5, 634], [-115, 642], [-115, 652], [-110.5, 670], [-110.5, 678], [-110.5, 694],
     [-112, 722], [-122, 742], [-128, 754], [-128, 763.5], [-118, 790], [-118, 796], [-118, 810], [-112, 836], [-106, 874],
     [-97, 893], [-96, 901], [-94.5, 909], [-92, 922], [-94, 940], [-97, 952], [-85, 968], [-85, 1152],
@@ -112,11 +113,11 @@ export const LINES = {
     [-28, 1765], [-30, 1783], [-30, 1800.5], [-30, 1806.5], [-33, 1846], ...TAIL.slice(1),
   ],
   courts: [
-    [0, -22], [0, 4], [12, 60], [26, 80], [40, 93], [40, 106], [62, 118], [92, 146], [110, 165], [115, 180], [115, 205], [115, 298], [115, 396], [115, 492], [115, 548], [119, 566], [119, 574], [119, 588],
+    [0, -22], [0, 4], [7, 59], [26, 80], [40, 93], [40, 106], [62, 118], [92, 146], [110, 165], [115, 180], [115, 205], [115, 298], [115, 396], [115, 492], [115, 548], [119, 566], [119, 574], [119, 588],
     [117, 595], [117, 605], [115, 616], [115, 640], [115, 652], [115, 676], [120, 696], [136, 703], [158, 712], [135, 731],
     [132, 750], [121, 766], [100, 790], [88, 802], [76, 814], [66, 830], [55, 858], [57, 872],
     [45, 905], [38, 925], [38, 940], [36, 968], [36, 990], [34, 1004], [34, 1024], [34, 1044], [34, 1064], [32, 1096], [26, 1140], [24, 1182],
-    [24, 1258], [24, 1294], [24, 1370], [24, 1406], [22, 1484], [22, 1506], [14, 1540], [12, 1578], [13, 1604], [14, 1616], ...G.LINES.gardenRight,
+    [24, 1258], [24, 1294], [24, 1370], [24, 1406], [22, 1484], [22, 1506], [14, 1540], [8, 1578], [10, 1604], [11, 1616], ...G.LINES.gardenRight,
     [33, 1846], ...TAIL.slice(1), // dense park: into The Edge row's right kicker LSA4
   ],
   ...G.LINES,
