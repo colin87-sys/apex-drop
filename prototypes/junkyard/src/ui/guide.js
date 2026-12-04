@@ -27,6 +27,9 @@ const CSS = `
 #hud .guide svg .k-spin { fill: #19D3F3; } #hud .guide svg .k-flip { fill: #FF2E88; } #hud .guide svg .k-grab { fill: #B6F01E; } #hud .guide svg .k-dim { fill: #8E94B8; }
 #hud .guide .list { text-align: left; margin: 0; padding: 0; list-style: none; font: 700 12px/1.55 system-ui, sans-serif; color: #fff; }
 #hud .guide .list i { font-style: normal; color: #FFC21A; }
+#hud .guide .park { margin-top: 6px; font: 700 11px/1.4 system-ui, sans-serif; color: #C9D2F0; text-align: center; }
+#hud .guide .park i { font-style: normal; color: #FFC21A; margin-right: 4px; } #hud .guide .park b { color: #fff; }
+#hud .guide .park .k-r { color: #B6F01E; } #hud .guide .park .k-o { color: #FF7A1A; } #hud .guide .park .k-g { color: #FFC21A; }
 #hud .guide .foot { margin-top: 6px; font: 700 11px system-ui, sans-serif; color: #8E94B8; text-align: center; }
 @media (max-height: 360px) { #hud .guide .gp { padding: 6px 12px 8px; } #hud .guide h2 { font-size: 20px; margin-bottom: 2px; } #hud .guide svg { width: 196px; height: 136px; } }
 @media (max-width: 760px) and (orientation: landscape) { #hud .guide svg { width: 196px; height: 136px; } #hud .guide .list { font-size: 11px; } }
@@ -87,7 +90,9 @@ export function createGuide(root, { onClose } = {}) {
         <li><i>HOLD 0.5 s</i> tweaked grab</li>
         <li><i>DOUBLE TAP</i> boost, when the bar is full</li>
         <li><i>KEEP HITTING</i> within 4 s to keep the line and chain</li>
-      </ul></div></div><div class="foot">tap to close</div></div>`;
+      </ul></div></div>
+      <div class="park"><i>IN THE PARK</i> fly through the <b class="k-r">RINGS</b> (gold glow: you're on line) &middot; hit anything <b class="k-o">ORANGE</b> &middot; skim the <b>TREES</b> &middot; ride the <b>GATES</b> &middot; smash the <b>PROPS</b> &middot; grab the gold <b class="k-g">NUTS</b></div>
+      <div class="foot">tap to close</div></div>`;
   root.appendChild(el);
   let timer = 0;
   const g = {

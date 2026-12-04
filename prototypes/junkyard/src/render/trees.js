@@ -20,6 +20,7 @@ import { buildRocks } from './rocks.js';
 import { snowAt } from '../park/terrain.js';
 import { PALETTE } from '../config.js';
 import { CAST_LAYER } from './shadows.js';
+import { OBJECT_TREES } from './props/objects.js';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -176,8 +177,9 @@ function cardGeometry(w, h, y0, colour) {
 }
 
 export function buildTrees() {
-  const birches = [...TREES.filter((t) => t.kind === 'birch'), ...FOREST.filter((t) => t.kind === 'birch')];
-  const firs = [...TREES.filter((t) => t.kind === 'fir'), ...TALL_TREES.filter((t) => t.kind === 'tallFir'), ...FOREST.filter((t) => t.kind === 'fir')];
+  // the world objects' trees (the Lone Birch, the firs to pass and the fir gates) join the instancing
+  const birches = [...TREES.filter((t) => t.kind === 'birch'), ...FOREST.filter((t) => t.kind === 'birch'), ...OBJECT_TREES.filter((t) => t.kind === 'birch')];
+  const firs = [...TREES.filter((t) => t.kind === 'fir'), ...TALL_TREES.filter((t) => t.kind === 'tallFir'), ...FOREST.filter((t) => t.kind === 'fir'), ...OBJECT_TREES.filter((t) => t.kind === 'fir')];
   const out = [];
   const make = (geo, list, mat, name) => {
     const m = new THREE.InstancedMesh(geo, mat, list.length);

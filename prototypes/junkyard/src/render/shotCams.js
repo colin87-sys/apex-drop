@@ -45,6 +45,12 @@ export const SHOT_CAMS = {
 
 /** Resolve a named shot camera to world-space vectors { pos: [x,y,z], look: [x,y,z], fov, rider }. */
 export function resolveShotCam(name) {
+  // a free camera for checks: cam=at:px,h,pz,lookPx,lookH,lookPz (h above the snow; tools/object-shots.mjs)
+  if (/^at:/.test(name || '')) {
+    const v = name.slice(3).split(',').map(Number);
+    const w = (px, h, pz) => [px, groundAt(px, pz) + h, -pz];
+    return { pos: w(v[0], v[1], v[2]), look: w(v[3], v[4], v[5]), fov: v[6] || null, rider: null };
+  }
   const def = (SHOT_CAMS[name] || SHOT_CAMS.start)();
   const w = (p, abs) => [p[0], abs ? p[1] : groundAt(p[0], p[2]) + p[1], -p[2]];
   return { pos: w(def.pos, def.absolute), look: w(def.look, def.absolute), fov: def.fov || null, rider: def.rider || null };

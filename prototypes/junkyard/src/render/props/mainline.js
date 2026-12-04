@@ -26,6 +26,7 @@ import { skinOf } from '../../park/zones.js';
 import { RAIL_Q_BY_ID, railAt } from '../../sim/railQuery.js';
 import { decalQuad } from './decals.js';
 import { atlasRect, ATLAS_WORDS } from '../graffiti.js';
+import { buildObjectProps } from './objects.js';
 
 const P = PALETTE;
 const W = (x, y, z) => new THREE.Vector3(x, y, -z); // park axes -> world
@@ -845,6 +846,9 @@ export function buildMainlineProps() {
   for (const l of PAINT_LINES) paintLine(pick(l.pz, (l.px0 + l.px1) / 2), l);
   finishArch(pick(FINISH.pz), FINISH);
   for (const g of LIFT_GATES) liftGate(pick(g.at[1], g.at[0]), g);
+  // world objects (stage W2): rings, taps, rocks, gates, spray targets, in their own small builders (120 m of a zone),
+  // so a ring standing off to the side does not stretch a zone builder's bounds and keep it drawn when out of view
+  buildObjectProps((pz, px = 0) => (builders[`objects:${zoneKey(pz, px)}:${Math.floor(pz / 120)}`] ||= new PropBuilder()), 'mountain');
   for (const k of Object.keys(builders)) if (!builders[k].parts.length && !builders[k].decals) delete builders[k];
   return { builders };
 }

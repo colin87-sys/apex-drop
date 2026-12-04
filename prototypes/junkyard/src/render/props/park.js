@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { PropBuilder, lin } from './builder.js';
+import { buildObjectProps } from './objects.js';
 import { buildContainer, buildDrum } from './container.js';
 import { addPaintedTube, addPosts, buildKinkRail } from './rails.js';
 import { V, W, beam, beamGeometry, lattice, gridGeometry, rng } from './parts.js';
@@ -670,6 +671,7 @@ export function buildParkProps() {
   billboard(builders.summit, decals);
   gateContainers(pick, decals);
   tyrePiles(pick, r);
+  buildObjectProps((pz) => pick(pz), 'garden'); // world objects in the Garden (stage W2)
   // chain-link fence: beside the Garden deck and along the outer banks by the tows' top turn
   fence(builders.A, GARDEN_DECK.px1 + 2, gz(-12), GARDEN_DECK.px1 + 12, gz(-12), fences);
   fence(builders.A, GARDEN_DECK.px0 - 2, gz(-12), GARDEN_DECK.px0 - 12, gz(-12), fences);
