@@ -108,9 +108,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     steer: () => gestures.steer(),
     holding: () => gestures.holding(),
     press: () => gestures.press(),
-    // trick depth stage 1: the rail stance pad's press (up: nose, down: tail). Not on the snow for now: there it
-    // would also switch on the duck (control review C1) and the ground presses, which are stage 2
-    pressDir: () => (rider.mode !== 'RIDE' ? gestures.pressDir() : null), // (in the air: the stance at a rail lock)
+    // trick depth: the press (up: nose, down: tail): the rail stance pad, and on the snow the presses, manuals and
+    // butters (stage 2) and the duck (control review C1)
+    pressDir: () => gestures.pressDir(),
     grab: () => gestures.grab(),
   };
   const control = createControl(source);
@@ -238,6 +238,11 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       // trick depth stage 1: the rail multiplier rising (a new counted stance, a switch-up, a spin on)
       if (e.type === 'rail-mul') hud.note(`RAIL x${e.mul}`, 900);
       if (e.type === 'switch-up') hud.note('SWITCH-UP', 700);
+      // trick depth stage 2: the ground tricks' names as they land
+      if (e.type === 'press') hud.note(e.name, 900);
+      if (e.type === 'ollie') hud.note(e.name, 700);
+      if (e.type === 'wall-tap') hud.note(e.air ? 'WALL BONK' : 'WALL TAP', 800);
+      if ((e.type === 'bonk' && e.tapped) || e.type === 'bonk-tapped') hud.note('TAPPED BONK', 700);
       // controls fix: every trick is named the moment it starts (or goes bigger), with the chain it scores at
       if (e.type === 'trick-start' || e.type === 'trick-extend') {
         // under the name: which trick of this air it is and the chain multiplier it scores at
