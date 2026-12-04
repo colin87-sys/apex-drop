@@ -10,7 +10,7 @@ export const HINT_MS = 2500;
 export const HINTS = {
   stance: 'SLIDE YOUR THUMB TO CHANGE THE SLIDE', // the second grind with no stance change yet
   popoff: 'TAP IN THE GOLD TO POP OFF', // a grind ending with no pop, the second time
-  manual: 'DRAG DOWN AND KEEP: A MANUAL HOLDS YOUR LINE', // a line 3 s into its clock on plain snow
+  manual: 'SLIDE DOWN AND KEEP: A MANUAL HOLDS YOUR LINE', // a line 3 s into its clock on plain snow
   butter: 'NOW FLICK SIDEWAYS: BUTTER SPIN', // the first manual over 0.5 s
   wall: 'TAP AS YOU HIT A WALL', // the second wall hit with no tap
   grab: 'SECOND FINGER: GRAB WHERE YOUR HAND GOES', // the first grab held over 0.3 s by one thumb

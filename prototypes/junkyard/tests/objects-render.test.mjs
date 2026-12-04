@@ -9,7 +9,8 @@ import { SCENERY_BOXES, SCENERY_CABLES, SCENERY } from '../src/park/layout.js';
 import { snowAt } from '../src/park/terrain.js';
 import { PropBuilder, WOBBLE_IDS } from '../src/render/props/builder.js';
 import { WOBBLE_SLOTS } from '../src/render/shaderLib.js';
-import { buildObjectProps, drawnHere, OBJECT_TREES, OBJECT_WOBBLE_IDS, knockPieces, scrapTokens, objectPivot } from '../src/render/props/objects.js';
+import { buildObjectProps, drawnHere, OBJECT_TREES, OBJECT_WOBBLE_IDS, knockPieces, scrapTokens, goldDotPieces, objectPivot } from '../src/render/props/objects.js';
+import { GOLD_DOTS } from '../src/park/objects.js';
 
 const trisOf = (pb) => {
   if (!pb.parts.length) return 0;
@@ -68,7 +69,7 @@ test('a ring keeps its hole: nothing drawn for it reaches inside the sensor disc
   }
 });
 
-test('budget: the drawn objects add under 16k triangles to the whole park, 2.6k at one place; the dynamic meshes under 4k', () => {
+test('budget: the drawn objects add under 16k triangles to the whole park, 2.6k at one place; the dynamic meshes under 5k', () => {
   let total = 0, worst = 0, worstId = null;
   for (const o of OBJECTS) {
     if (!drawnHere(o)) continue;
@@ -78,6 +79,20 @@ test('budget: the drawn objects add under 16k triangles to the whole park, 2.6k 
   }
   assert.ok(total < 16000, `objects ${total} triangles`);
   assert.ok(worst < 2600, `${worstId} ${worst} triangles`);
-  const dyn = knockPieces().reduce((a, p) => a + p.geo.getAttribute('position').count / 3, 0) + scrapTokens().length * 24;
-  assert.ok(dyn < 4000, `knock and scrap ${dyn} triangles`);
+  const dyn = knockPieces().reduce((a, p) => a + p.geo.getAttribute('position').count / 3, 0) + scrapTokens().length * 24 + goldDotPieces().length * 8;
+  // (4k before stage N1; N1's eight GOLD arcs and their dots add 1,008: the plan's +1,000 for N1, in 150 m chunks)
+  assert.ok(dyn <= 5000, `knock, scrap and gold dots ${dyn} triangles`);
+});
+
+test('N1: only GOLD arcs are drawn gold, and each has its six gold dots on the PERFECT POP flight', () => {
+  const tok = scrapTokens();
+  for (const o of OBJECTS.filter((q) => q.verb === 'scrap')) {
+    const mine = tok.filter((t) => t.id === o.id);
+    assert.ok(mine.every((t) => t.gold === (o.tier === 'gold')), o.id);
+    const dots = goldDotPieces().filter((d) => d.id === `${o.id}:dot`);
+    assert.equal(dots.length, o.tier === 'gold' ? GOLD_DOTS : 0, o.id);
+    for (const d of dots) assert.ok(Number.isFinite(d.x + d.y + d.z) && d.y > snowAt(d.x, d.z), `${o.id}: a dot under the snow`);
+  }
+  // the dots are never a token: no scrap event id matches them
+  assert.ok(goldDotPieces().every((d) => !OBJECTS.some((o) => o.id === d.id)));
 });

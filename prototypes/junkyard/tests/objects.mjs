@@ -34,16 +34,19 @@ const OBJECT_EVENTS = new Set(['hoop', 'bonk', 'graze', 'gate', 'over', 'under',
  * before the lip, or on the last step before the gold zone when the zone is longer than that. `zEnd` stops the ride
  * early (default the finish). The ride's `popped` says where and how the tap fell, or is null.
  */
-export function rideTrace(line, seed, { score = false, popAt = null, pop = null, zEnd = 2292 } = {}) {
+export function rideTrace(line, seed, { score = false, popAt = null, pop = null, zEnd = 2292, arrive = 1 } = {}) {
   const r = createRider(), ap = createAutopilot({ line }), rnd = L.mulberry32(seed || 1);
   const sc = score ? createScore() : null;
   const pk = popAt && pop ? KICK[popAt] : null;
+  // stage N1: `arrive` scales the rider's speed once, on the first step on the pop kicker's run (3.5's 0.95 to 1.05)
+  let scaled = !(pk && arrive !== 1);
   let t = 0, wob = 0, tgt = 0, n = 0, from = null, popped = null;
   const s = [], ev = [], objs = [];
   while (t < 260 && r.z < zEnd) {
     if (seed && Math.floor(t * 2) !== Math.floor((t - DT) * 2)) tgt = (rnd() * 2 - 1) * 0.04;
     wob += (tgt - wob) * 0.05;
     const inp = ap.input(r);
+    if (!scaled && r.mode === 'RIDE' && kickerAt(r.x, r.z) === pk.id) { r.speed *= arrive; scaled = true; }
     const tap = pk && !popped && r.mode === 'RIDE' && popHere(pk, pop, r);
     if (tap) popped = { pop, t, x: r.x, z: r.z, toLip: lipAhead(pk, r.x, r.z) };
     r.step(DT, { ...inp, pop: !!inp.pop || tap, steer: Math.max(-1, Math.min(1, (inp.steer || 0) + (seed ? wob : 0))) });
@@ -54,6 +57,7 @@ export function rideTrace(line, seed, { score = false, popAt = null, pop = null,
       if (e.type === 'takeoff') { from = e.from || null; ev.push({ k: 'to', t, id: from, x: r.x, z: r.z, kind: e.kind, perfect: !!e.perfect, v: r.speed }); }
       else if (e.type === 'land') ev.push({ k: 'ld', t, x: r.x, z: r.z, surface: e.surface, from, air: e.airTime, rail: !!e.rail, wall: e.wall || null });
       else if (e.type === 'grind') ev.push({ k: 'gr', t, id: e.rail, x: r.x, z: r.z });
+      else if (e.type === 'gap') ev.push({ k: 'gap', t, id: e.id }); // named gaps (N1: OVER THE LONGHOUSE)
       if (OBJECT_EVENTS.has(e.type)) objs.push(e);
     }
     r.events.length = 0;
@@ -116,6 +120,19 @@ export function rideOption(id, line = 'main') {
 
 /** The 32 rides (8 lines x 4 seeds). */
 export const rideAll = () => LINES.flatMap((line) => SEEDS.map((seed) => rideTrace(line, seed)));
+
+/** A pop ride (seed 0) of `line` that pops on kicker `via` ('plain' or 'gold'), to 160 m past its lip; cached. */
+const POP_RIDES = new Map();
+export function popRide(line, via, pop, arrive = 1) {
+  const key = `${line}|${via}|${pop}|${arrive}`;
+  if (!POP_RIDES.has(key)) POP_RIDES.set(key, rideTrace(line, 0, { popAt: via, pop, arrive, zEnd: KICK[via].c[1] + 160 }));
+  return POP_RIDES.get(key);
+}
+/** The first line (its `auto` lines first) whose seed-0 no-pop ride takes off from kicker `via`, or null. */
+function lineFor(o, seed0) {
+  const order = [...(o.auto || []), ...LINES.filter((l) => !(o.auto || []).includes(l))];
+  return order.find((l) => seed0[l] && seed0[l].ev.some((e) => e.k === 'to' && e.id === o.via)) || null;
+}
 
 const segCross = (p, q, a, b) => { // do the xz segments p-q and a-b cross
   const d = (q.x - p.x) * (b[1] - a[1]) - (q.z - p.z) * (b[0] - a[0]);
@@ -228,6 +245,7 @@ export function lintObjects(rides, objects = OBJECTS) {
   const optRides = new Map(), optionRide = (id) => (optRides.has(id) ? optRides.get(id) : optRides.set(id, rideOption(id)).get(id));
   const landings = rides.flatMap((r) => r.ev.filter((e) => e.k === 'ld').map((e) => ({ ...e, line: r.line, seed: r.seed })));
   const rows = [], fails = [], perLine = Object.fromEntries(LINES.map((l) => [l, []]));
+  const seed0 = Object.fromEntries(rides.filter((r) => r.seed === SEEDS[0]).map((r) => [r.line, r]));
   for (const o of objects) {
     const why = [];
     const pts = pointsOf(o), ground = isGround(o);
@@ -285,6 +303,9 @@ export function lintObjects(rides, objects = OBJECTS) {
     // an object off an option (`from`: a cluster's flank member) is reached from a ride of that option
     let optHit = false, optMiss = Infinity;
     if (o.from) { const so = sense(o, optionRide(o.from)); optHit = so.hit > 0; optMiss = so.miss; }
+    // a GOLD target (stage N1) is reached by the PERFECT POP ride off its kicker
+    const goldLine = o.tier === 'gold' && lineFor(o, seed0);
+    if (goldLine) { const sg = sense(o, popRide(goldLine, o.via, 'gold')); optHit = sg.hit > 0; optMiss = sg.miss; }
     const reach = Math.min(optMiss, ...LINES.map((l) => s0(l).miss));
     const lim = reachLimit(o);
     const need = o.verb === 'spray' ? (inReach.size ? 0 : reach) : hitLines.length || optHit ? 0 : reach;
@@ -322,7 +343,10 @@ export function lintTable({ rows, fails, perLine }) {
 // of the first line that flies it), or, for the side-hit markers, from the wedge's lip in the layout. Template 3.3:
 // - ring: centre on the rider's centre (feet + 0.8 m) where the flight crosses the ring's pz
 // - scrap: each token on the rider's centre (feet + 0.9 m) at its pz
-// - air tap (new, in flight): top 0.3 m under the feet; 1.1 m to the side for a teacher (auto), 1.6 m to aim
+// - air tap (new, in flight): 1.1 m to the side of the no-pop flight for a teacher (auto), 1.6 m to aim; top 0.3 m
+//   under the PERFECT POP flight's feet (stage N1, FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.3: a tall pole that
+//   every pop touches), or under the no-pop feet when no PERFECT POP falls on its kicker
+// - a GOLD object (`tier: 'gold'`, stage N1): as its kind, on the PERFECT POP ride off its kicker (`via`)
 // - side-hit marker: SIDE_HIT from the wedge's lip
 // Other objects are placed by design against the track (gates, knocks, passes, overs, unders, spray, ground taps,
 // existing scenery): the fit reports them and does not check them.
@@ -372,7 +396,7 @@ export function fitRule(o) {
  */
 export function fitObjects(rides, objects = OBJECTS) {
   const kick = Object.fromEntries(L.KICKERS.map((k) => [k.id, k]));
-  const seed0 = rides.filter((r) => r.seed === SEEDS[0]);
+  const seed0 = rides.filter((r) => r.seed === SEEDS[0]), by0 = Object.fromEntries(seed0.map((r) => [r.line, r]));
   const rows = [];
   for (const o of objects) {
     const rule = fitRule(o);
@@ -388,7 +412,12 @@ export function fitObjects(rides, objects = OBJECTS) {
     const zs = rule === 'scrap' ? o.pts.map((p) => p[1]) : [o.at[1]];
     const order = [...(o.auto || []), ...LINES.filter((l) => !(o.auto || []).includes(l))];
     let air = null, line = null;
-    for (const l of order) { const ride = seed0.find((r) => r.line === l); air = ride && airOver(ride, o.via, zs); if (air) { line = l; break; } }
+    if (o.tier === 'gold') {
+      line = lineFor(o, by0);
+      const ride = line && popRide(line, o.via, 'gold');
+      air = ride && ride.popped && airOver(ride, o.via, zs);
+      if (!air) { rows.push({ o, rule, drift: Infinity, note: `no PERFECT POP off ${o.via} flies over pz ${zs.join(', ')}` }); continue; }
+    } else for (const l of order) { const ride = seed0.find((r) => r.line === l); air = ride && airOver(ride, o.via, zs); if (air) { line = l; break; } }
     if (!air) { rows.push({ o, rule, drift: Infinity, note: `no line flies ${o.via} over pz ${zs.join(', ')}` }); continue; }
     const airT = air.t1 - air.to.t;
     if (rule === 'ring') {
@@ -405,9 +434,12 @@ export function fitObjects(rides, objects = OBJECTS) {
       rows.push({ o, rule, line, fitted: { pts }, drift });
     } else {
       const p = atZ(air, o.at[1]), side = Math.sign(o.at[0] - p.x) || 1, off = (o.auto || []).length ? TAP_SIDE.auto : TAP_SIDE.aim;
-      const x = p.x + side * off, h1 = p.y - g(x, o.at[1]) - TAP_UNDER;
+      const x = p.x + side * off;
+      // N1: the top from the PERFECT POP flight off the same kicker (never under the no-pop feet)
+      const gr = popRide(line, o.via, 'gold'), ga = gr.popped && airOver(gr, o.via, [o.at[1]]), pg = ga && atZ(ga, o.at[1]);
+      const h1 = Math.max(p.y, pg ? pg.y : -Infinity) - g(x, o.at[1]) - TAP_UNDER;
       const drift = Math.hypot(x - o.at[0], h1 - o.h1);
-      rows.push({ o, rule, line, fitted: { at: [+x.toFixed(1), o.at[1]], h1: +h1.toFixed(1) }, drift, phase: (p.t - air.to.t) / airT });
+      rows.push({ o, rule, line, fitted: { at: [+x.toFixed(1), o.at[1]], h1: +h1.toFixed(1) }, drift, phase: (p.t - air.to.t) / airT, ...(pg ? {} : { top: 'no-pop' }) });
     }
   }
   return rows;
@@ -438,12 +470,11 @@ export function popTable(rides, objects = OBJECTS) {
   const seed0 = Object.fromEntries(rides.filter((r) => r.seed === SEEDS[0]).map((r) => [r.line, r]));
   const rows = [];
   for (const o of popTargets(objects)) {
-    const order = [...(o.auto || []), ...LINES.filter((l) => !(o.auto || []).includes(l))];
-    const line = order.find((l) => seed0[l] && seed0[l].ev.some((e) => e.k === 'to' && e.id === o.via));
+    const line = lineFor(o, seed0);
     if (!line) { rows.push({ o, note: `no line takes off from ${o.via}` }); continue; }
-    const zEnd = zSpan(o)[1] + 60, row = { o, line };
+    const row = { o, line };
     for (const pop of POPS) {
-      const ride = pop === 'none' ? seed0[line] : rideTrace(line, 0, { popAt: o.via, pop, zEnd });
+      const ride = pop === 'none' ? seed0[line] : popRide(line, o.via, pop);
       const to = ride.ev.find((e) => e.k === 'to' && e.id === o.via);
       const ld = to && ride.ev.find((e) => e.k === 'ld' && e.t > to.t);
       const sn = sense(o, ride);
@@ -471,4 +502,57 @@ export function popTotals(rows) {
   t.goldTaps = ok.filter((r) => r.gold.tapped).length;
   t.goldPerfect = ok.filter((r) => r.gold.perfect).length;
   return t;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The PERFECT POP tier (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.2 to 3.5, stage N1): the GOLD targets against the
+// three pops, and rule P1 over the plain air targets. tests/objects.test.mjs asserts them.
+// ---------------------------------------------------------------------------------------------------------------
+/** The arrival speeds a GOLD target must hold at (x the line's own, on the kicker's run). */
+export const ARRIVE = [0.95, 1, 1.05];
+/** A GOLD target is missed by the no-pop and plain-pop rides by this much or more (m); its solids keep GOLD_CLEAR. */
+export const GOLD_MISS = 0.8, GOLD_CLEAR = 1.5;
+
+/**
+ * Each GOLD target: rows { o, line, gold: [{ arrive, hit, of, miss, tapped }], miss: { none, plain }, clear: { none,
+ * plain } } where `miss` is how far short the ride stays (-1 when it scores any part) and `clear` the smallest gap
+ * from the ride's body to the target's solid parts (Infinity with none).
+ */
+export function goldCheck(rides, objects = OBJECTS) {
+  const seed0 = Object.fromEntries(rides.filter((r) => r.seed === SEEDS[0]).map((r) => [r.line, r]));
+  return goldTargets(objects).map((o) => {
+    const line = lineFor(o, seed0);
+    if (!line) return { o, note: `no line takes off from ${o.via}` };
+    const gold = ARRIVE.map((arrive) => {
+      const ride = popRide(line, o.via, 'gold', arrive), sn = sense(o, ride);
+      return { arrive, hit: sn.hit, of: pieceCount(o), miss: sn.miss, tapped: !!ride.popped };
+    });
+    const miss = {}, clear = {};
+    for (const [k, ride] of [['none', seed0[line]], ['plain', popRide(line, o.via, 'plain')]]) {
+      const sn = sense(o, ride);
+      miss[k] = sn.hit ? -1 : sn.miss;
+      let c = Infinity;
+      for (const col of collidersOf(o)) if (col.solid) for (const p of ride.s) c = Math.min(c, clearance(col, p.x, p.y, p.z));
+      clear[k] = c;
+    }
+    return { o, line, gold, miss, clear };
+  });
+}
+
+/**
+ * Rule P1 (no target punishes a better pop) over popTable's rows: the PLAIN air targets a teacher's (`auto`) no-pop
+ * ride does not score, and those a PERFECT POP misses by more than the no-pop ride does (an aim tap, missed by its
+ * 0.3 m of aim with every pop, is not punished) while their kicker has no GOLD target. A row whose PERFECT POP tap
+ * never fell (T-PL4: the gold-zone pop does not fire on PLK5, plan 8) is left out. Returns [{ id, why }].
+ */
+export function ruleP1(rows, objects = OBJECTS) {
+  const goldVia = new Set(goldTargets(objects).map((o) => o.via));
+  const short = (c) => (c.hit >= c.of ? 0 : c.miss ?? Infinity);
+  const out = [];
+  for (const r of rows) {
+    if (r.note || r.o.tier === 'gold') continue;
+    if (!scoredBy(r, 'none') && (r.o.auto || []).length) out.push({ id: r.o.id, why: 'the no-pop ride misses it' });
+    else if (r.gold.tapped && short(r.gold) > short(r.none) + 0.1 && !goldVia.has(r.o.via)) out.push({ id: r.o.id, why: `a PERFECT POP misses it by ${short(r.gold).toFixed(2)} m and ${r.o.via} has no GOLD target` });
+  }
+  return out;
 }

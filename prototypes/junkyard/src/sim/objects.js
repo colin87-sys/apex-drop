@@ -1,7 +1,8 @@
 // World object sensors (junkyard-proto/v2-objects/FABLE-WORLD-OBJECTS-PLAN.md 4.1 to 4.3, stage W1). Pure: no
 // three.js. The rider calls three things:
 //
-//   ringFrom(id)                      on a take-off: the ring that take-off arms (r.hoop), or null
+//   ringFrom(id, perfect)             on a take-off: the ring that take-off arms (r.hoop), or null; a GOLD ring
+//                                     (tier 'gold') arms only on a PERFECT POP take-off, and is preferred then
 //   sense.magnet(r, dt)               in the air: the armed ring's magnet (H1 keeps AIR.HOOP_MAGNET)
 //   sense.thread(r, oz)               in the air, after the move: the armed ring's plane crossed
 //   sense.step(r, ox, oy, oz, ev0)    once per step after the position update: every other sensor, and the ring's
@@ -17,6 +18,9 @@
 //   knock { id, piece, n, of }             a piece knocked (soft, no speed change); all of them: n === of
 //   spray { id }                           a slash within reach of a target or a pass object (once per descent)
 //   scrap { id, n, of }                    a token collected
+// A GOLD target's events (`tier: 'gold'`, FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.3, stage N1) carry `gold: true`
+// and its `name`; scoring one in full (a ring threaded, a tap touched in the air, an over flown, a whole arc) adds
+// OBJECTS.GOLD.METER to the boost meter through `addMeter`.
 // Nothing here changes the rider's speed or path except the ring magnet. Solids stay passable until stage W3.
 import { OBJECTS as OBJ_CFG, AIR } from '../config.js';
 import { OBJECTS, OBJ, collidersOf, clearance, objectsNear, RING_ZONES } from '../park/objects.js';
@@ -29,18 +33,19 @@ const H1 = { ...HOOP_ZONE, id: HOOP_ZONE.id, via: HOOP_ZONE.from, magnet: AIR.HO
 // rings: the first ring of each lane (by pz) pulls at RING_MAGNET_FIRST, the later ones at RING_MAGNET_LATER (D2)
 const seenLane = new Set();
 const OBJ_RINGS = RING_ZONES.slice().sort((a, b) => a.z - b.z).map((z) => {
-  const lane = laneAt(z.x, z.z), first = !seenLane.has(lane);
-  seenLane.add(lane);
-  const o = OBJECTS.find((q) => q.id === z.id);
-  return { ...z, lane, magnet: first ? OBJ_CFG.RING_MAGNET_FIRST : OBJ_CFG.RING_MAGNET_LATER, o };
+  const lane = laneAt(z.x, z.z), o = OBJECTS.find((q) => q.id === z.id), gold = o.tier === 'gold';
+  // a GOLD ring is not a lane's teaching ring: it pulls at GOLD.MAGNET, and only once armed by a PERFECT POP
+  const first = !gold && !seenLane.has(lane);
+  if (!gold) seenLane.add(lane);
+  return { ...z, lane, gold, name: o.name, magnet: gold ? OBJ_CFG.GOLD.MAGNET : first ? OBJ_CFG.RING_MAGNET_FIRST : OBJ_CFG.RING_MAGNET_LATER, o };
 });
 /** H1 and the object rings. */
 export const RINGS = [H1, ...OBJ_RINGS];
-const RING_BY_VIA = new Map();
-for (const g of RINGS) if (!RING_BY_VIA.has(g.via)) RING_BY_VIA.set(g.via, g);
-/** The ring a take-off from `id` arms, or null. */
-export const ringFrom = (id) => {
-  const g = (id && RING_BY_VIA.get(id)) || null;
+const RING_BY_VIA = new Map(), GOLD_BY_VIA = new Map();
+for (const g of RINGS) { const by = g.gold ? GOLD_BY_VIA : RING_BY_VIA; if (!by.has(g.via)) by.set(g.via, g); }
+/** The ring a take-off from `id` arms, or null: its GOLD ring on a PERFECT POP (`perfect`), else its plain ring. */
+export const ringFrom = (id, perfect = false) => {
+  const g = (id && ((perfect && GOLD_BY_VIA.get(id)) || RING_BY_VIA.get(id))) || null;
   return g && (g === H1 || OBJ_CFG.ON) ? g : null;
 };
 
@@ -73,7 +78,9 @@ const crosses = (ox, oz, nx, nz, a, b) => {
 };
 
 /** The sensors' state for one rider. */
-export function createObjectSense(emit) {
+export function createObjectSense(emit, addMeter = null) {
+  const gold = (o) => (o.tier === 'gold' ? { gold: true, name: o.name } : null);
+  const goldScored = (o) => { if (o.tier === 'gold' && addMeter) addMeter(OBJ_CFG.GOLD.METER); };
   const st = {
     air: new Set(), // once per air (taps)
     near: new Map(), // id -> inside the band now (passes, ground taps, unders): fires on entry
@@ -107,7 +114,8 @@ export function createObjectSense(emit) {
     // H1 scores through its GAPS row (THREADED) as before; an object ring scores THREAD, or its own name (SWISH)
     if (through && g === H1 && g.gap) { r.stats.gaps++; emit({ type: 'gap', id: g.gap.id, label: g.gap.label, points: g.gap.points }); }
     else if (through) r.stats.gaps++;
-    emit({ type: 'hoop', id: g.id, through, d, h1: g === H1, label: g.label || null, points: g.points ?? null, rim: !through && d - g.innerR < OBJ_CFG.RIM });
+    emit({ type: 'hoop', id: g.id, through, d, h1: g === H1, label: g.label || null, points: g.points ?? null, rim: !through && d - g.innerR < OBJ_CFG.RIM, ...(g.o && gold(g.o)) });
+    if (through && g.o) goldScored(g.o);
   }
 
   function step(r, ox, oy, oz, ev0 = r.events.length) {
@@ -128,7 +136,7 @@ export function createObjectSense(emit) {
           if (!((air && !BONK_TWINS[o.id]) || (o.ground && ride))) { st.near.delete(o.id); break; }
           const d = Math.hypot(o.at[0] - r.x, o.at[1] - r.z) - o.r;
           const inside = d < OBJ.BONK_RANGE && r.y + 1.2 > p.y0 && r.y < p.y1 + 0.4;
-          if (air) { if (inside && !st.air.has(o.id)) { st.air.add(o.id); r.stats.bonks++; emit({ type: 'bonk', id: o.id, kind: o.kind, obj: true, ground: false }); } }
+          if (air) { if (inside && !st.air.has(o.id)) { st.air.add(o.id); r.stats.bonks++; emit({ type: 'bonk', id: o.id, kind: o.kind, obj: true, ground: false, ...gold(o) }); goldScored(o); } }
           else {
             if (inside && !st.near.get(o.id)) { r.stats.bonks++; emit({ type: 'bonk', id: o.id, kind: o.kind, obj: true, ground: true }); }
             st.near.set(o.id, inside);
@@ -158,7 +166,7 @@ export function createObjectSense(emit) {
         }
         case 'over': {
           const c = p.cols[0];
-          if (air && oz < c.z1 && r.z >= c.z0 && r.x >= c.x0 - 0.3 && r.x <= c.x1 + 0.3 && r.y >= c.y1 && !st.air.has(o.id)) { st.air.add(o.id); emit({ type: 'over', id: o.id }); }
+          if (air && oz < c.z1 && r.z >= c.z0 && r.x >= c.x0 - 0.3 && r.x <= c.x1 + 0.3 && r.y >= c.y1 && !st.air.has(o.id)) { st.air.add(o.id); emit({ type: 'over', id: o.id, ...gold(o) }); goldScored(o); }
           break;
         }
         case 'under': {
@@ -187,7 +195,8 @@ export function createObjectSense(emit) {
             if (Math.hypot(r.x - x, r.z - z, r.y + OBJ.SCRAP_CENTRE - (snowAt(x, z) + h)) < OBJ.SCRAP_R) {
               if (!got) st.scrap.set(o.id, (got = new Set()));
               got.add(k);
-              emit({ type: 'scrap', id: o.id, n: got.size, of: o.pts.length });
+              emit({ type: 'scrap', id: o.id, n: got.size, of: o.pts.length, ...gold(o) });
+              if (got.size === o.pts.length) goldScored(o);
             }
           });
           break;

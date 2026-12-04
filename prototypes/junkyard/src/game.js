@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
@@ -20,6 +20,7 @@ import { createRiderAnim, riderState } from './render/riderAnim.js';
 import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
 import { buildPopZones, buildRailZones, buildWallZones } from './render/fx.js';
 import { createTowHandle } from './render/towHandle.js';
+import { createLandRing } from './render/landRing.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
 import { createHud, configurePopups } from './ui/hud.js';
@@ -73,6 +74,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const wallZones = buildWallZones();
   scene.add(wallZones.mesh);
   const towHandle = createTowHandle(scene);
+  const landRing = createLandRing(scene); // air plan L2: the landing ring on the ground
   const fx = createEffects(scene, { quality: scene.userData.shadowInfo?.tier === 'low' ? 0.5 : 1 });
   const tracks = renderer ? createTracks(renderer) : null;
   const sfx = createSfx();
@@ -194,6 +196,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     game.paused = on;
     if (!on) guide.hide();
     hud.showPause(on, SPOTS.map((p) => ({ label: p.label, done: score.spots[p.id] })));
+    // air plan S1: what the one multiplier is made of
+    if (on) { const m = score.multiplier(), l = score.linkMul(), st = score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0;
+      hud.setMulBreak(score.line ? `MULTIPLIER x${score.shownMul()} = NEW TRICKS x${+m.toFixed(2)} \u00d7 LINK x${+l.toFixed(2)}${st ? ` · STYLE +${Math.round(st * 100)}% at the bank` : ''}` : 'NO LINE OPEN'); }
     if (!on) { gestures.drain(); loop.reset && loop.reset(); }
   }
 
@@ -240,8 +245,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (fxOn) fx.update(dt, rider, { flow: score.flowOn });
     }
   }
-  let ffwd = false, ffEnd = 0;
-  const animState = () => riderState(rider, { zone: !!popZoneAt(rider.x, rider.z), paused: game.paused, portrait });
+  let ffwd = false, ffEnd = 0, portraitNow = false; // (the last frame's orientation: animState also runs in the ?t= fast-forward)
+  const animState = () => riderState(rider, { zone: !!popZoneAt(rider.x, rider.z), paused: game.paused, portrait: portraitNow });
   const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step });
 
   /** Fun pass 1e/1f: the finish card's numbers (the score's card, with the tags of each lane). */
@@ -287,7 +292,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       }
       // control review C0: an opposite flick stops the spin on its next half turn
       // control review L1: the landing touch
-      if (e.type === 'stomp') { hud.landFlash(e.kind); hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); if (e.kind === 'STOMPED') chase.shake(0.05); }
+      if (e.type === 'stomp') { hud.landFlash(e.kind); landRing.flash(e.kind); hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); if (e.kind === 'STOMPED') chase.shake(0.05); }
       if (e.type === 'trick-check') hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', 'CHECKED', 700);
       if (e.type === 'trick-flourish') hud.trickName(e.kind === 'chain' ? 'STYLE!' : 'STYLE!', '#fff', e.kind === 'chain' ? 'CHAIN FULL THIS AIR' : '', 600);
       if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }
@@ -336,13 +341,15 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     for (const o of score.out.splice(0)) {
       if (o.type === 'entry') { hud.entry(o); if (o.family !== 'speed') hud.popup(`+${Math.round(o.pts).toLocaleString('en-US')}`, o.name, POP_ACCENT[o.family] || '#fff'); }
       else if (o.type === 'bank') { hud.bank(o); sfx.play('bank'); if (game.playing) shell.best(o.total); }
+      else if (o.type === 'mult-up') { hud.multUp(o.why); sfx.play('chain', { steps: Math.min(6, Math.round(o.mult)) }); } // air plan S1
       else if (o.type === 'grade') hud.grade(o.grade);
       else if (o.type === 'style') { hud.popup('+STYLE', o.mark, '#B6F01E'); if (game.playing) hint('style'); } // trick depth 3.4
       else if (o.type === 'gap') hud.stamp(o.label);
+      else if (o.type === 'gold') { hud.gold(o.label, o.name); sfx.play('perfect'); }
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
       else if (o.type === 'tagset') { hud.stamp(`ALL ${o.lane.toUpperCase()} TAGS`); sfx.play('perfect'); }
-      else if (o.type === 'link' && o.switched) { hud.note(`LANE SWITCH · LINE x${o.mult}`, 1000); sfx.play('chain', { steps: o.steps }); zoneLook.banner(rider.time); }
+      else if (o.type === 'link' && o.switched) zoneLook.banner(rider.time); // (air plan S1: the multiplier says +LANE SWITCH)
     }
     control.actions.splice(0); // carves need nothing extra on screen
     // zone themes Z2: the zone's snow grade, fog, flurry and sound bed follow the rider; its name card on entry
@@ -366,7 +373,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   game.seen = rider.events.length;
   // after a fast-forward the display shows what the last moment left on it (the last chips, a fresh grade)
   { const out = score.out.splice(0); const keep = out.filter((o) => o.type === 'entry').slice(-4); const lastBank = out.map((o) => o.type).lastIndexOf('bank');
-    score.out.push(...keep.filter((o) => out.indexOf(o) > lastBank), ...out.slice(-2).filter((o) => o.type === 'grade' || o.type === 'gap')); }
+    score.out.push(...keep.filter((o) => out.indexOf(o) > lastBank), ...out.slice(-2).filter((o) => o.type === 'grade' || o.type === 'gap' || o.type === 'gold')); }
   // (a fast-forward past the arch in the last 4 s still shows the finish card, for stills)
   { const f = rider.events.filter((e) => e.type === 'finish').pop();
     if (f && rider.run.finished && rider.time - rider.run.t0 - f.time < 4) hud.finish({ time: f.time, top: f.top * 3.6, ...finishCard() }); }
@@ -375,6 +382,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   scene.userData.arrive?.(rider.x, rider.z, rider.heading); // the snow and shadow where the ride starts
 
   game.frame = (dt, portrait) => {
+    portraitNow = !!portrait;
     gestures.tick(); // holds start on the gesture clock (a finger down in the air grabs)
     if (arriveAt && performance.now() >= arriveAt) {
       arriveAt = 0;
@@ -428,18 +436,23 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // and the score pop-ups ride with the rider (projected 1.9 m above the board)
     tmpV.set(p.x, p.y + 1.9, -p.z).project(camera);
     hud.updatePopups(Math.min(dt, 0.1), tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1 ? [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight] : null);
-    // control review L1: the landing ring around the board, and the landing's mark on the snow
-    { const lv = rider.landView ? rider.landView() : null;
-      let ring = null, mark = null;
-      if (lv && (game.playing || hintsAlways)) {
-        if (lv.left <= lv.lead) {
-          tmpV.set(p.x, p.y + 0.35, -p.z).project(camera);
-          if (tmpV.z < 1) ring = { at: [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight], fill: 1 - lv.left / lv.lead, band: lv.W / lv.lead };
-        }
-        tmpV.set(lv.x, groundAt(lv.x, lv.z) + 0.05, -lv.z).project(camera);
-        if (tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1) mark = [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight];
+    // air plan L2: the landing ring on the ground at the predicted touchdown, growing into its gold band in the last
+    // RING_LEAD s; the ring around the board (control review L1) only when the ground ring cannot be seen. Three
+    // rising ticks at left = 3 W, 2 W and W, so a STOMP can be done by ear. (The landing mark is gone.)
+    { const lv0 = rider.landView && (game.playing || hintsAlways) ? rider.landView() : null;
+      const lv = lv0 && lv0.hit && rider.landing.hit && SET_PIECES.has(rider.landing.hit.id) ? { ...lv0, hit: false } : lv0;
+      const res = landRing.update(lv, { dt: Math.min(dt, 0.1) * (freeze ? 0 : 1), camera, portrait, viewW: innerWidth, viewH: innerHeight, groundAt });
+      let ring = null;
+      if (res.fallback && lv) {
+        tmpV.set(p.x, p.y + 0.35, -p.z).project(camera);
+        if (tmpV.z < 1) ring = { at: [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight], fill: 1 - lv.left / lv.lead, band: lv.W / lv.lead };
       }
-      hud.landRing(ring, mark); }
+      if (lv && res.shown !== undefined && !lv.touched && lv.T >= LANDING.RING_MIN_AIR && !lv.hit) {
+        const key = `${rider.takeoffY}|${(rider.time - rider.airTime).toFixed(2)}`;
+        if (game.tickKey !== key) { game.tickKey = key; game.ticks = 0; }
+        while (game.ticks < 3 && lv.left <= (3 - game.ticks) * lv.W + 1e-6) { game.ticks++; sfx.play('ringtick', { n: game.ticks }); }
+      }
+      hud.landRing(ring); }
     if (tracks) tracks.flush();
     // tag spots: riding past one sprays it in
     if (tags) {
@@ -481,7 +494,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       const labels = on ? Object.fromEntries(['up', 'down', 'left', 'right'].map((d) => [d, GRAB_SHORT[grabOf(d, place, toeRight)]])) : null;
       hud.grabHint(on ? { at, sel: ['up', 'down', 'left', 'right'].includes(dir) ? dir : null, labels, name: grabLabel(g, st.grabT >= TRICK.TWEAK_AFTER) } : null); }
     hud.setLink(score.linkMul(), score.linkTimer(), game.playing || !titleMode ? score.lane : null);
-    hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line, fade: score.lineFade(), style: score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0 });
+    hud.setLine({ run: score.runTotal(), shown: score.shownMul(), pace: score.pace(), total: score.line ? score.lineTotal() : 0, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line, fade: score.lineFade(), style: score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0 });
   };
   /** Run the simulation for `seconds` at once (tools): stamps tracks as it goes, calls onStep(rider) each step. */
   game.simulate = (seconds, onStep) => {

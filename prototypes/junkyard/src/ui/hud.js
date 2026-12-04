@@ -59,6 +59,39 @@ const CSS = `
 #hud .trickname.on { opacity: 1; transform: translate(-50%, -50%) skewX(-12deg) scale(1); }
 #hud .trickname b { font-weight: normal; color: var(--accent, #fff); }
 #hud .trickname small { display: block; font: 800 13px/1.2 system-ui, sans-serif; -webkit-text-stroke: 0; color: #FF2E88; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); letter-spacing: 1px; }
+/* air plan S1: the score corner. The run total and medal pace small on top; the line total with ONE multiplier beside
+   it (line x LINK); the reason it rose; the line clock under it (orange and blinking in its last second). The LINK bar,
+   the chain chip and the lane word are gone (the chain shows on the trick name) */
+#hud .score .run { font: 800 12px/1 system-ui, sans-serif; margin-bottom: 5px; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); white-space: nowrap; }
+#hud .score .run em { font-style: normal; margin-left: 6px; opacity: 0.9; }
+#hud .score .run .pace { display: block; width: 110px; height: 3px; margin: 3px 0 0 auto; background: rgba(27,31,59,0.45); overflow: hidden; }
+#hud .score .run .pace i { display: block; height: 100%; width: 0%; background: var(--medal, #E08A4C); }
+#hud .score .row { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+#hud .score .multx { font-size: 26px; line-height: 1; color: #B6F01E; -webkit-text-stroke: 1.2px var(--ink); text-shadow: 0 2px 0 var(--ink); display: inline-block;
+  transition: transform 0.14s cubic-bezier(.2,1.8,.4,1), opacity 0.2s; }
+#hud .score .multx.bump { transform: scale(1.3); }
+#hud .score .multx.reset { animation: jjreset 0.4s ease-out; }
+@keyframes jjreset { 0% { color: #fff; transform: scale(1.4); } 100% { color: #B6F01E; transform: scale(1); } }
+#hud .score .why { height: 14px; margin-top: 3px; font: 800 11px/14px system-ui, sans-serif; letter-spacing: 1px; color: #B6F01E; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink);
+  opacity: 0; transform: translateX(8px); transition: opacity 0.15s, transform 0.15s; }
+#hud .score .why.show { opacity: 1; transform: none; }
+#hud .score .clock { width: 132px; height: 5px; margin: 4px 0 0 auto; background: rgba(27,31,59,0.5); transform: skewX(-12deg); overflow: hidden; visibility: hidden; }
+#hud .score .clock i { display: block; height: 100%; width: 0%; background: #fff; }
+#hud .score.fading .clock i { background: #FF7A1A; animation: jjfade 0.25s steps(2) infinite; }
+#hud .score .chain, #hud .score .link, #hud .tricks .timer { display: none; }
+#hud .paused .mulbreak { margin: 4px 0 8px; font: 700 12px/1.4 system-ui, sans-serif; color: #C9D2F0; }
+#hud .paused .mulbreak b { color: #B6F01E; font-weight: 800; }
+#hud .finish .tip { margin-top: 4px; font: 800 11px/1.3 system-ui, sans-serif; color: #B6F01E; letter-spacing: 0.5px; }
+/* air plan A1: the press while it is held, at the trick name's place; the underline is the charge (gold: a flick up is an OLLIE) */
+#hud .presslive { position: absolute; left: 50%; top: 84%; transform: translate(-50%, -50%) skewX(-12deg); opacity: 0; transition: opacity 0.1s; text-align: center; white-space: nowrap;
+  font-size: 20px; color: #fff; background: var(--ink); padding: 4px 12px 3px; border-left: 4px solid #1FC7D4; box-shadow: 0 2px 0 rgba(27,31,59,0.25); }
+#hud .presslive > * { transform: skewX(12deg); }
+#hud .presslive.on { opacity: 1; }
+#hud .presslive b { font-weight: normal; }
+#hud .presslive small { display: inline-block; font: 800 13px/1 system-ui, sans-serif; margin-left: 8px; color: #1FC7D4; }
+#hud .presslive .arc { display: block; height: 4px; margin: 4px 0 1px; background: rgba(255,255,255,0.18); overflow: hidden; transform: none; }
+#hud .presslive .arc i { display: block; height: 100%; width: 0%; background: #fff; }
+#hud .presslive.gold .arc i { background: #FFC21A; box-shadow: 0 0 6px #FFC21A; }
 /* control review L1: the landing ring around the rider's board, and a quiet mark on the snow where it lands */
 #hud .landring { position: absolute; left: 0; top: 0; width: 104px; height: 104px; margin: -52px 0 0 -52px; opacity: 0; transition: opacity 0.15s; }
 #hud .landring.on { opacity: 1; }
@@ -72,9 +105,6 @@ const CSS = `
 #hud .landring.stomp .fill, #hud .landring.stomp .bg { stroke: #FFC21A; }
 #hud .landring.good .fill { stroke: #fff; }
 @keyframes jjstomp { from { transform: rotate(-90deg) scale(1); opacity: 1; } to { transform: rotate(-90deg) scale(1.8); opacity: 0; } }
-#hud .landmark { position: absolute; left: 0; top: 0; width: 46px; height: 14px; margin: -7px 0 0 -23px; border-radius: 50%;
-  border: 2px solid rgba(255,255,255,0.55); background: rgba(27,31,59,0.12); opacity: 0; transition: opacity 0.2s; }
-#hud .landmark.on { opacity: 1; }
 #hud .grabhint { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.1s; }
 #hud .grabhint.on { opacity: 1; }
 #hud .grabhint span { position: absolute; transform: translate(-50%, -50%); font: 800 11px/1 system-ui, sans-serif; letter-spacing: 0.5px; white-space: nowrap;
@@ -109,6 +139,10 @@ const CSS = `
 #hud .stamp { position: absolute; left: 50%; top: 13%; transform: translate(-50%, -50%) rotate(-6deg) scale(1.8); opacity: 0;
   font-size: 40px; color: #FFC21A; -webkit-text-stroke: 2px var(--ink); text-shadow: 0 4px 0 var(--ink); white-space: nowrap; transition: transform 0.14s cubic-bezier(.2,1.6,.4,1), opacity 0.1s; }
 #hud .stamp.show { opacity: 1; transform: translate(-50%, -50%) rotate(-6deg) scale(1); }
+/* N1: the GOLD LINE banner (a GOLD target scored), in the PERFECT POP gold, with the target's name under it */
+#hud .stamp.gold { text-shadow: 0 4px 0 var(--ink), 0 0 18px rgba(255, 194, 26, 0.85); }
+#hud .stamp small { display: block; margin-top: 4px; font: 800 14px/1 system-ui, sans-serif; letter-spacing: 1px; color: #fff;
+  -webkit-text-stroke: 0; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); text-align: center; }
 #hud .word { position: absolute; left: 50%; top: 31%; transform: translate(-50%, -50%) scale(0.7); opacity: 0; transition: transform 0.1s, opacity 0.12s; font-size: 16px; }
 #hud .word.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 #hud .zone { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 19.5%); transform: translate(-50%, -8px); opacity: 0;
@@ -166,7 +200,7 @@ const CSS = `
 @media (orientation: portrait) { #hud .laneban { top: 33%; } #hud .laneban > span { font-size: 12px; padding: 3px 6px 2px; } #hud .laneban.lane > span { font-size: 17px; } }
 @media (max-height: 420px) { #hud .paused ul { columns: 2; column-gap: 18px; } #hud .paused .panel { max-width: 92vw; } }
 @keyframes jjpulse { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.07); } }
-@media (orientation: portrait) { #hud .stamp { top: 15%; font-size: 32px; } #hud .grade { top: 22%; } #hud .word { top: 27%; } #hud .trickname { top: 80%; } }
+@media (orientation: portrait) { #hud .stamp { top: 15%; font-size: 32px; } #hud .grade { top: 22%; } #hud .word { top: 27%; } #hud .trickname, #hud .presslive { top: 80%; } }
 `;
 
 const ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', wall: '#F5C518', ground: '#1FC7D4', other: '#FFFFFF' };
@@ -178,6 +212,7 @@ const THEME_HEX = { FLOW: '#F5C518', AIR: '#FF4FA3', STREET: '#1FC7D4' };
 const LANE_HEX = { yard: THEME_HEX.FLOW, main: THEME_HEX.AIR, courts: THEME_HEX.STREET };
 const ARROW = { '-1': '\u25C0', 0: '\u25BC', 1: '\u25B6' };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const MEDAL_HEX = { GOLD: '#FFC21A', SILVER: '#DDE3F0', BRONZE: '#E08A4C' };
 
 // Zone themes Z2: the zone card's icon, a 20 x 20 glyph in the accent colour (identity `icon`)
 export const ZONE_ICONS = {
@@ -205,7 +240,9 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   root.id = 'hud';
   root.innerHTML = `
     <button class="pause" aria-label="Pause"></button>
-    <div class="score"><div class="chip total"><span>0</span></div><div><span class="chip mult"><span>x1</span></span></div>
+    <div class="score"><div class="run"><span>0</span><em></em><b class="pace"><i></i></b></div>
+      <div class="row"><span class="multx">x1</span><div class="chip total"><span>0</span></div></div>
+      <div class="why"></div><div class="clock"><i></i></div><div><span class="chip mult"><span>x1</span></span></div>
       <div class="flow"><i></i></div><div class="flowword">FLOW</div><div class="banked"></div>
       <div><span class="chip chain"><span><i>CHAIN x1</i><em class="pips"></em></span></span></div>
       <div class="link"><div class="lbl"><em></em>LINE<b>x1</b></div><div class="bar"><i></i></div></div></div>
@@ -215,8 +252,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="chip grade"><span></span></div>
     <div class="stamp"></div>
     <div class="trickname"><b></b><small></small></div>
+    <div class="presslive"><b></b><small></small><span class="arc"><i></i></span></div>
     <div class="landring"><svg viewBox="0 0 104 104"><circle class="bg" cx="52" cy="52" r="44"/><circle class="band" cx="52" cy="52" r="44"/><circle class="fill" cx="52" cy="52" r="44"/></svg></div>
-    <div class="landmark"></div>
     <div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
     <div class="chip word"><span></span></div>
     <div class="chip zone"><span><svg viewBox="0 0 20 20"></svg><b></b><small></small></span></div>
@@ -225,7 +262,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2>
       <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button></div>
-      <h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div></div></div>
+      <div class="mulbreak"></div><h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div></div></div>
     <div class="touch"></div><div class="touch"></div>`;
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s);
@@ -270,36 +307,75 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   const boostEl = $('.boost'), boostBar = $('.boost .bar i'), boostLbl = $('.boost .lbl');
   const chainEl = $('.chain'), chainText = $('.chain i'), chainPips = $('.chain .pips');
   const trickEl = $('.trickname'), trickText = $('.trickname b'), trickSub = $('.trickname small');
-  const ringEl = $('.landring'), ringBand = $('.landring .band'), ringFill = $('.landring .fill'), markEl = $('.landmark');
+  const ringEl = $('.landring'), ringBand = $('.landring .band'), ringFill = $('.landring .fill');
   const RING_C = 2 * Math.PI * 44;
   let ringKey = '', ringFlashT = 0;
   const hintEl = $('.grabhint'), hintCur = $('.grabhint .cur'), hintDirs = { up: $('.grabhint .u'), down: $('.grabhint .d'), left: $('.grabhint .l'), right: $('.grabhint .r') };
   let trickTimer = 0, hintKey = '';
   const linkEl = $('.link'), linkMul = $('.link b'), linkLane = $('.link em'), linkBar = $('.link .bar i');
   const medalEl = $('.finish .medal'), moreEl = $('.finish .more');
+  const runEl = $('.score .run span'), runMedal = $('.score .run em'), paceEl = $('.score .run .pace'), paceBar = $('.score .run .pace i');
+  const multX = $('.score .multx'), whyEl = $('.score .why'), clockEl = $('.score .clock'), clockBar = $('.score .clock i'), mulBreak = $('.paused .mulbreak');
+  let shownMult = 1, whyTimer = 0, runCount = null, shownRun = -1;
   let shownSpeed = -1, shownTotal = -1, shownChain = -1, shownBoost = '';
+  const liveEl = $('.presslive'), liveName = $('.presslive b'), liveSub = $('.presslive small'), liveArc = $('.presslive .arc i');
+  let liveKey = '';
   const pops = []; // fun pass 1g: score pop-ups riding with the rider
   const chips = [];
   const hud = {
     root,
     setSpeed(kmh) { const v = Math.round(kmh); if (v !== shownSpeed) { speed.textContent = String(v); shownSpeed = v; } },
     /** Line score, multiplier, Flow and the line timer, every frame. */
-    setLine({ total: t, mult: m, flow, flowOn, timer: tf, open, fade = 0, style = 0 }) {
+    setLine({ total: t, mult: m, flow, flowOn, timer: tf, open, fade = 0, style = 0, run = null, shown = null, pace = null }) {
       const fading = open && fade > 0;
       scoreEl.classList.toggle('fading', fading);
       tricks.classList.toggle('fading', fading);
       if (fading) scoreEl.style.setProperty('--fade', fade.toFixed(2));
       const v = Math.round(t);
       if (v !== shownTotal) { total.textContent = fmt(v); shownTotal = v; }
-      // trick depth 3.4: the style the line has earned so far, paid at the bank
-      multText.textContent = `x${m % 1 ? m.toFixed(1) : m}${style > 0 ? ` · STYLE +${Math.round(style * 100)}%` : ''}`;
-      mult.style.visibility = open && (m > 1 || style > 0) ? 'visible' : 'hidden';
+      // trick depth 3.4: the style the line has earned so far, paid at the bank (air plan S1: the multiplier itself
+      // is the one number beside the total)
+      multText.textContent = style > 0 ? `STYLE +${Math.round(style * 100)}%` : '';
+      mult.style.visibility = open && style > 0 ? 'visible' : 'hidden';
+      // air plan S1: one multiplier, line x LINK (`shown`; the line multiplier alone without it)
+      const sm = shown ?? m;
+      multX.textContent = `x${sm % 1 ? sm.toFixed(1) : sm}`;
+      multX.style.opacity = open && sm > 1 ? '1' : '0';
+      total.parentElement.style.opacity = open ? '1' : '0.45';
+      if (sm < shownMult - 1e-9 && !open) { multX.classList.remove('reset'); void multX.offsetWidth; multX.classList.add('reset'); }
+      shownMult = sm;
+      // the run total counts up over COUNT_MS when it jumps (a bank), and the pace to the next medal
+      if (run !== null) {
+        const now = performance.now();
+        if (!runCount || runCount.to !== run) runCount = { from: runCount ? runCount.cur : run, to: run, t0: now, cur: runCount ? runCount.cur : run };
+        const k = Math.min(1, (now - runCount.t0) / 500);
+        runCount.cur = runCount.from + (runCount.to - runCount.from) * (sticky ? 1 : k * (2 - k));
+        const rv = Math.round(runCount.cur);
+        if (rv !== shownRun) { runEl.textContent = `RUN ${fmt(rv)}`; shownRun = rv; }
+        runMedal.textContent = pace ? `${pace.medal} ${Math.floor(pace.k * 100)}%` : 'GOLD!';
+        paceEl.style.setProperty('--medal', MEDAL_HEX[pace ? pace.medal : 'GOLD']);
+        paceBar.style.width = `${((pace ? pace.k : 1) * 100).toFixed(1)}%`;
+      }
       flowBar.style.width = `${flow.toFixed(1)}%`;
       flowBox.classList.toggle('on', flowOn);
       flowWord.classList.toggle('on', flowOn);
       timer.style.visibility = open ? 'visible' : 'hidden';
       timerBar.style.width = `${(tf * 100).toFixed(1)}%`;
+      // the line clock: full while safe, drains to the bank (the line's own timer: LINE_OPEN then LINE_FADE)
+      clockEl.style.visibility = open ? 'visible' : 'hidden';
+      clockBar.style.width = `${(tf * 100).toFixed(1)}%`;
     },
+    /** Air plan S1: the multiplier rose: it bumps, and the reason slides out under it for 0.8 s. */
+    multUp(why) {
+      multX.classList.remove('bump'); void multX.offsetWidth; multX.classList.add('bump');
+      setTimeout(() => multX.classList.remove('bump'), 140);
+      whyEl.textContent = `+${why}`;
+      whyEl.classList.add('show');
+      clearTimeout(whyTimer);
+      if (!sticky) whyTimer = setTimeout(() => whyEl.classList.remove('show'), 800);
+    },
+    /** Air plan S1: the pause menu's breakdown of the multiplier. */
+    setMulBreak(text) { mulBreak.textContent = text || ''; },
     /** Fun pass 1d: the boost meter (0..1), the burst's share left (0..1, 0 when none). */
     setBoost(meter, burst = 0) {
       const full = meter >= 1 && burst <= 0, on = burst > 0;
@@ -321,6 +397,21 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       chainEl.classList.toggle('show', mult > 1);
       if (up && mult > 1) { chainEl.classList.add('bump'); setTimeout(() => chainEl.classList.remove('bump'), 140); }
     },
+    /**
+     * Air plan A1: the press while it is held: { name, secs (-1: no clock), pts, charge 0..1, gold } or null. The
+     * name and its time and points count up live; the underline fills with the charge.
+     */
+    pressLive(p) {
+      const key = p ? `${p.name}|${p.secs < 0 ? '' : p.secs.toFixed(1)}|${Math.round(p.pts)}|${p.charge.toFixed(2)}|${p.gold}` : '';
+      if (key === liveKey) return;
+      liveKey = key;
+      liveEl.classList.toggle('on', !!p);
+      if (!p) return;
+      liveName.textContent = p.name;
+      liveSub.textContent = p.secs < 0 ? '' : `${p.secs.toFixed(1)} s  +${fmt(p.pts)}`;
+      liveArc.style.width = `${(Math.min(1, Math.max(0, p.charge)) * 100).toFixed(0)}%`;
+      liveEl.classList.toggle('gold', !!p.gold);
+    },
     /** Controls fix: a trick's name, large, the moment it starts (and the chain it scores at underneath). */
     trickName(text, accent = '#fff', sub = '', ms = 1000) {
       trickText.textContent = text;
@@ -335,10 +426,11 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
      * the one picked lit, and the grab's name above. null hides it.
      */
     /**
-     * Control review L1: the landing ring. `ring` { at: [x, y] the board on screen, fill 0..1, band: the window's share
-     * of the ring, ending at the top } or null; `mark` [x, y] the predicted landing on the snow, or null.
+     * Control review L1: the landing ring around the board. `ring` { at: [x, y] the board on screen, fill 0..1, band:
+     * the window's share of the ring, ending at the top } or null. Air plan L2: only the fallback for the ring on the
+     * ground (src/render/landRing.js); the landing mark on the snow is gone.
      */
-    landRing(ring, mark) {
+    landRing(ring) {
       if (performance.now() < ringFlashT) ring = null; // (a STOMP's burst plays out first)
       else if (ringFlashT) { ringFlashT = 0; ringEl.classList.remove('stomp', 'good'); }
       const key = ring ? `${ring.at[0].toFixed(0)},${ring.at[1].toFixed(0)}|${ring.fill.toFixed(3)}|${ring.band.toFixed(3)}` : '';
@@ -352,8 +444,6 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
           ringBand.style.strokeDasharray = `0 ${((1 - b) * RING_C).toFixed(1)} ${(b * RING_C).toFixed(1)} ${RING_C.toFixed(1)}`;
         }
       }
-      markEl.classList.toggle('on', !!mark);
-      if (mark) markEl.style.transform = `translate(${mark[0].toFixed(0)}px, ${mark[1].toFixed(0)}px)`;
     },
     /** The landing touch: STOMPED bursts the ring gold, GOOD flashes it white. */
     landFlash(kind) {
@@ -430,10 +520,19 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       banked.textContent = style > 0 ? `+${fmt(line)} + STYLE ${fmt(style)}` : `+${fmt(t)}`;
       banked.style.opacity = '1';
       if (!sticky) setTimeout(() => { banked.style.opacity = '0'; }, 1500);
+      // air plan S1: the bank moment, a stamp (the run total counts up in setLine, the multiplier flashes back to x1)
+      hud.stamp(`BANKED ${fmt(t)}`);
       for (const c of chips.splice(0)) { c.style.opacity = '0'; setTimeout(() => c.remove(), 300); }
     },
     grade(g) { gradeText.textContent = g; grade.className = `chip grade ${g}`; flash(grade, 800); },
-    stamp(text) { stamp.textContent = text; flash(stamp, 1200); },
+    stamp(text) { stamp.textContent = text; stamp.classList.remove('gold'); flash(stamp, 1200); },
+    /** N1: GOLD LINE, with the GOLD target's name under it (it replaces the plain THREAD, OVER or SCRAP LINE). */
+    gold(label, name = '') {
+      stamp.textContent = label;
+      if (name) { const sub = document.createElement('small'); sub.textContent = name.toUpperCase(); stamp.appendChild(sub); }
+      stamp.classList.add('gold');
+      flash(stamp, 1400);
+    },
     /** A small word in the centre for things that are not scored (the rail style changing, a carve). */
     note(text, ms = 700) { wordText.textContent = text; flash(word, ms); },
     word(text, ms = 1200) { hud.stamp(text, ms); },
@@ -471,7 +570,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       flash(laneBan, ms);
     },
     /** Park v2: the finish card at the arch: the run's time, top speed and score. */
-    finish({ time, top, total: t, medal = null, bestLine = 0, bestLane = null, lane = null, tags = null }, ms = 5000) {
+    finish({ time, top, total: t, medal = null, bestLine = 0, bestLane = null, lane = null, tags = null, bestEntry = null, tricks: nTricks = 0, different = 0, peak = 1, tip = null }, ms = 5000) {
       const m = Math.floor(time / 60), sec = (time - m * 60).toFixed(1).padStart(4, '0');
       finishText.textContent = `${m}:${sec}  ·  top ${Math.round(top)} km/h  ·  ${fmt(t)}`;
       // fun pass 1e/1f: the medal, the best line, the lane that scored most and the tags per lane
@@ -486,6 +585,11 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
         d.textContent = 'tags  ' + Object.entries(tags).map(([k, v]) => `${LANE_NAMES[k] || k} ${v[0]}/${v[1]}`).join('  ·  ');
         moreEl.appendChild(d);
       }
+      // air plan S1: the best entry, the tricks, the multiplier's peak, and one tip from what the run did not use
+      const add = (cls, text) => { const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = text; moreEl.appendChild(d); };
+      if (bestEntry) add('', `BEST: ${bestEntry.name} ${fmt(bestEntry.pts)}`);
+      if (nTricks) add('', `TRICKS ${nTricks} (${different} different)  ·  MULTIPLIER PEAK x${peak % 1 ? peak.toFixed(1) : peak}`);
+      if (tip) add('tip', tip);
       flash(finish, ms);
     },
     hidePrompt() { prompt.classList.add('gone'); },

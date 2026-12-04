@@ -188,10 +188,13 @@ test('charged pop: 3.0 m/s at 0.15 s of press, 4.5 at 0.6 s; named OLLIE or NOLL
   assert.equal(vyAt(0.6).name, 'OLLIE');
   assert.equal(vyAt(0.6, 'up').name, 'NOLLIE');
   assert.equal(vyAt(0.3).name, null, 'k 0.33: a plain pop');
-  assert.deepEqual(vyAt(0.6, 'down', { release: 'down' }), { vy: 4.5, name: 'OLLIE', release: true });
-  assert.equal(vyAt(0.3, 'down', { release: 'down' }), null, 'an uncharged lift does not pop');
-  JIB.RELEASE_POPS = false;
-  try { assert.equal(vyAt(0.6, 'down', { release: 'down' }), null, 'decision 3 off'); } finally { JIB.RELEASE_POPS = true; }
+  // air plan A1 (owner decision 2): RELEASE_POPS is off by default, a lift just ends the press
+  assert.equal(vyAt(0.6, 'down', { release: 'down' }), null, 'decision 3 off (the default)');
+  JIB.RELEASE_POPS = true;
+  try {
+    assert.deepEqual(vyAt(0.6, 'down', { release: 'down' }), { vy: 4.5, name: 'OLLIE', release: true });
+    assert.equal(vyAt(0.3, 'down', { release: 'down' }), null, 'an uncharged lift does not pop');
+  } finally { JIB.RELEASE_POPS = false; }
 });
 
 // ---- pre-wind, walls
