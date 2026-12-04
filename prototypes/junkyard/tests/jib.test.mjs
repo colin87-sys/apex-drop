@@ -33,7 +33,8 @@ test('a stance takes after SETTLE, a stance swept through in under SETTLE never 
   // sweep through the boardslide in 0.08 s on the way to the tail slide
   steps(j, 0.08, { steer: -0.6 });
   steps(j, 0.5, { steer: -0.6, pressDir: 'down' });
-  assert.deepEqual(log.map((e) => e.style), ['tailslide']);
+  assert.deepEqual(log.filter((e) => e.type === 'grind-style').map((e) => e.style), ['tailslide']);
+  assert.deepEqual(log.filter((e) => e.type === 'rail-mul').map((e) => e.mul), [1.25], 'the second counted stance raises the rail multiplier');
   assert.ok(!j.rail.held.boardslide, 'no boardslide time');
   // the tail slide took after SETTLE (within a step)
   assert.ok(near(j.rail.held.tailslide, 0.5 - JIB.SETTLE, DT * 1.5), `${j.rail.held.tailslide}`);
@@ -48,7 +49,7 @@ test('the first LOCK_GRACE after a lock takes the wanted stance at once (a stanc
   assert.equal(j.railStart({ steer: -0.5 }), 'boardslide');
   steps(j, 0.05, { steer: -0.5, pressDir: 'up' });
   assert.equal(j.rail.stance, 'noseslide');
-  assert.deepEqual(log.map((e) => e.style), ['boardslide', 'noseslide']);
+  assert.deepEqual(log.filter((e) => e.type === 'grind-style').map((e) => e.style), ['boardslide', 'noseslide']);
 });
 
 test('switch-up: 0.22 s, flips switch once, a second inside it is ignored, under 0.25 s of rail left it pops off with a 180', () => {
