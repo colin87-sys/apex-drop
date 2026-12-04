@@ -59,7 +59,9 @@ await page.addInitScript(() => {
   for (const k of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced', 'useProgram', 'bindFramebuffer']) count(k);
   const cs = P.compileShader; P.compileShader = function (...a) { C.compiles++; return cs.apply(this, a); };
 });
-const q = `?start=summit&t=0.01&drive=1&tier=medium&hints=1&line=${line}${extra}`;
+// &tileworker=1: the snow tiles are built in the worker, as for a player (stage 3.2); the samples yield to the event
+// loop between them so its results come in
+const q = `?start=summit&t=0.01&drive=1&tier=medium&hints=1&tileworker=1&line=${line}${extra}`;
 log(`line ${line}: loading http://127.0.0.1:${port}/${q}`);
 await step('page load', 60000, page.goto(`http://127.0.0.1:${port}/${q}`));
 await step('game ready (window.__shotReady)', 300000, page.waitForFunction(() => window.__shotReady && window.__game && window.__tick, null, { timeout: 0, polling: 500 }));
@@ -116,7 +118,7 @@ const compilesAtStart = await page.evaluate(() => window.__gl.compiles);
 const samples = [];
 let frames = 0, nextLog = 600;
 for (;;) {
-  const part = await step(`frames ${frames} to ${frames + every * 10}`, 180000, page.evaluate(({ every }) => {
+  const part = await step(`frames ${frames} to ${frames + every * 10}`, 180000, page.evaluate(async ({ every }) => {
     const T = window.__T, C = window.__gl, g = window.__game, R = window.__R, outS = [];
     for (let i = 0; i < 10; i++) {
       for (const k in T) { T[k].ms = 0; T[k].n = 0; }
@@ -135,6 +137,7 @@ for (;;) {
       outS.push({ t, tile: window.__tileMs, heap: performance.memory.usedJSHeapSize - h0, n: { ...C.n }, bytes: { ...C.bytes }, dom, calls: j.calls, tris: j.triangles, snow: j.snow?.tris || 0,
         shadowed: (j.shadow?.renders || 0) !== sh0, x: r.x, z: r.z, mode: r.mode, parts: g.fx.count(), prog: R ? R.info.programs.length : 0, geo: R ? R.info.memory.geometries : 0,
         nodes: document.getElementsByTagName('*').length, compiles: C.compiles });
+      await new Promise((res) => setTimeout(res, 0));
     }
     return outS;
   }, { every }));

@@ -58,7 +58,10 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   // snow: level 2 everywhere now, level 1 and level 0 streamed (the snow receives but does not cast: see
   // shadows.js)
   const snowMat = createSnowMaterial({ sparkle: tier.sparkle, cheapShadow: tier.cheapShadow });
-  const terrain = createTerrain(scene, snowMat, { L0_RANGE: tier.l0Range });
+  // perf plan stage 3.2: tiles built in a worker while playing; tools driving frames (?drive=1) keep the
+  // deterministic time-sliced path unless &tileworker=1, and ?tileworker=0 turns the worker off anywhere
+  const tileWorker = params.get('tileworker') === '1' || (params.get('tileworker') !== '0' && params.get('drive') !== '1');
+  const terrain = createTerrain(scene, snowMat, { L0_RANGE: tier.l0Range, worker: tileWorker });
   scene.userData.terrain = terrain;
   const c0 = cam.rider || { px: camera.position.x, pz: -camera.position.z, heading: 0 };
   terrain.prebuild(c0.px, c0.pz, 100);

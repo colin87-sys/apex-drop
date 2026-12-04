@@ -16,6 +16,11 @@
 //   terrain.prebuild(px, pz, 100)       // behind a wipe or the loading screen: build what is around a point now
 //   terrain.update(camera, rider, ms)   // every frame: choose the levels, queue tiles, build for a few ms
 //   terrain.stats                       // { queued, built, cached, snowTris, snowCalls, sliceMax, ... }
+//
+// Perf plan v2-perf2, stage 3.2: with `worker: true` the pieces are built in a module worker (tileWorker.js), at most
+// WORKER_JOBS at a time, nearest first, and a finished piece is uploaded on a frame that did not miss (or once it has
+// waited WORKER_WAIT frames), one a frame as before. prebuild stays synchronous. If the worker cannot start or fails,
+// the time-sliced path takes over.
 import * as THREE from 'three';
 import { buildCoarse, buildTile, runToEnd, mergePieces, LEVELS, FAR_BLOCK } from './tilebuild.js';
 import { limitsAt } from '../park/terrain.js';
@@ -34,6 +39,9 @@ export const TILES = {
   BUDGET_MS_ROOM: 5, // when the last frame took under ROOM_MS
   ROOM_MS: 12,
   RIDEABLE_MARGIN: 40, // a block within this of the limits is rideable (refines past level 2)
+  WORKER_JOBS: 2, // pieces in the worker at once
+  WORKER_WAIT: 4, // frames a finished piece waits for a frame that did not miss
+  MISS_MS: 25, // a frame over this missed (1.5 x 16.7 ms)
 };
 
 const L2 = LEVELS[2].size, L1 = LEVELS[1].size, L0 = LEVELS[0].size;
@@ -125,6 +133,39 @@ export function createTerrain(scene, material, opts = {}) {
 
   const cache = new Map(); // tile key -> { mesh, used }
   let job = null; // the piece being built: { piece, gen, t0 }
+  // the worker path: pieces in the worker or finished and waiting (by key), finished pieces in arrival order
+  const pending = new Map(), done = [];
+  let worker = null, nextId = 1;
+  const keyOf = (p) => (p.level === 0 ? `t:${p.tile.key}` : p.q !== undefined ? `q:${p.node.key}:${p.q}` : `n:${p.node.key}`);
+  if (T.worker && typeof Worker !== 'undefined') {
+    try {
+      worker = new Worker(new URL('./tileWorker.js', import.meta.url), { type: 'module' });
+      const ids = new Map();
+      worker.onmessage = (e) => {
+        const p = ids.get(e.data.id);
+        ids.delete(e.data.id);
+        if (!p) return;
+        if (e.data.error) { console.warn('tile worker:', e.data.error); fallBack(); return; }
+        done.push({ piece: p, arrays: e.data.arrays, frame: frameNo });
+      };
+      worker.onerror = (e) => { console.warn('tile worker failed; building on the main thread', e.message || e); fallBack(); };
+      worker.send = (p) => {
+        const id = nextId++;
+        ids.set(id, p);
+        pending.set(keyOf(p), p);
+        if (p.level === 0) worker.postMessage({ id, kind: 'tile', x0: p.tile.x0, z0: p.tile.z0 });
+        else if (p.q !== undefined) worker.postMessage({ id, kind: 'coarse', level: 1, x0: p.node.tiles[p.q].x0, z0: p.node.tiles[p.q].z0, opts: { size: L0 } });
+        else worker.postMessage({ id, kind: 'coarse', level: 1, x0: p.node.x0, z0: p.node.z0 });
+      };
+    } catch (e) { console.warn('tile worker unavailable', e); worker = null; }
+  }
+  function fallBack() {
+    if (worker) { try { worker.terminate(); } catch { /* gone */ } }
+    worker = null;
+    pending.clear(); done.length = 0;
+  }
+  /** Is a finished piece still missing (prebuild may have built it meanwhile)? */
+  const stillWanted = (p) => (p.level === 0 ? !cache.has(p.tile.key) : p.q !== undefined ? !p.node.quads[p.q] : !p.node.mesh);
   const stats = { queued: 0, built: 0, cached: 0, snowTris: 0, snowCalls: 0, sliceMax: 0, sliceLast: 0, buildMsMax: 0, uploads: 0, frameBuildMs: 0, tris: [0, 0, 0], calls: [0, 0, 0] };
   let frameNo = 0;
 
@@ -198,15 +239,17 @@ export function createTerrain(scene, material, opts = {}) {
       if (!n.ride || !n.mesh || quadsDone(n)) continue;
       const d = distTo(px, pz, n.x0, n.z0, n.size);
       if (d > T.QUEUE_RANGE) continue;
+      const q = n.quads.findIndex((m, i) => !m && !pending.has(`q:${n.key}:${i}`));
+      if (q < 0) continue;
       stats.queued++;
-      if (d < bqd) { bqd = d; bq = { level: 1, node: n, q: n.quads.findIndex((m) => !m) }; }
+      if (d < bqd) { bqd = d; bq = { level: 1, node: n, q }; }
     }
     if (bq) return bq;
     for (const n of nodes) {
       if (!n.ride || !n.mesh) continue;
       if (distTo(px, pz, n.x0, n.z0, n.size) > T.QUEUE_RANGE) continue;
       for (const t of n.tiles) {
-        if (tileDone(t)) continue;
+        if (tileDone(t) || pending.has(`t:${t.key}`)) continue;
         const d = distTo(px, pz, t.x0, t.z0, L0);
         if (d > T.QUEUE_RANGE) continue;
         stats.queued++;
@@ -218,9 +261,37 @@ export function createTerrain(scene, material, opts = {}) {
       }
     }
     let bn = null, bd = Infinity;
-    for (const n of nodes) { if (n.mesh) continue; stats.queued++; const d = distTo(px, pz, n.x0, n.z0, n.size); if (d < bd) { bd = d; bn = n; } }
+    for (const n of nodes) { if (n.mesh || pending.has(`n:${n.key}`)) continue; stats.queued++; const d = distTo(px, pz, n.x0, n.z0, n.size); if (d < bd) { bd = d; bn = n; } }
     if (best) return best;
     return bn ? { level: 1, node: bn } : null;
+  }
+
+  /** The worker path: upload one finished piece (on a frame that did not miss), keep WORKER_JOBS pieces in the worker. */
+  function pumpWorker(px, pz, hx, hz, lastFrameMs) {
+    const t0 = performance.now();
+    let uploaded = false;
+    stats.frameSliceMax = 0;
+    while (done.length && !uploaded) {
+      const d = done[0];
+      if (lastFrameMs > T.MISS_MS && frameNo - d.frame < T.WORKER_WAIT) break;
+      done.shift();
+      pending.delete(keyOf(d.piece));
+      if (!stillWanted(d.piece)) continue;
+      finishPiece(d.piece, d.arrays);
+      uploaded = true;
+    }
+    let inWorker = 0;
+    for (const p of pending.values()) if (!done.some((d) => d.piece === p)) inWorker++;
+    while (worker && inWorker < T.WORKER_JOBS) {
+      const p = nextPiece(px, pz, hx, hz);
+      if (!p) break;
+      worker.send(p);
+      inWorker++;
+    }
+    if (!pending.size) nextPiece(px, pz, hx, hz); // (stats.queued)
+    stats.frameBuildMs = performance.now() - t0;
+    stats.worker = !!worker;
+    return uploaded;
   }
 
   function pump(px, pz, hx, hz, budget) {
@@ -303,7 +374,7 @@ export function createTerrain(scene, material, opts = {}) {
     // the rider's position and heading order the queue (the camera when there is no rider)
     const fx = focus ? focus.x : cx, fz = focus ? focus.z : cz;
     const hx = focus ? Math.sin(focus.heading || 0) : 0, hz = focus ? Math.cos(focus.heading || 0) : 1;
-    const uploaded = pump(fx, fz, hx, hz, lastFrameMs < T.ROOM_MS ? T.BUDGET_MS_ROOM : T.BUDGET_MS);
+    const uploaded = worker ? pumpWorker(fx, fz, hx, hz, lastFrameMs) : pump(fx, fz, hx, hz, lastFrameMs < T.ROOM_MS ? T.BUDGET_MS_ROOM : T.BUDGET_MS);
     // what the camera will draw of the snow (the renderer culls the same way)
     camera.updateMatrixWorld();
     pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -336,5 +407,5 @@ export function createTerrain(scene, material, opts = {}) {
     return null;
   }
 
-  return { group, update, prebuild, stats, stepAt, blocks, cache, config: T };
+  return { group, update, prebuild, stats, stepAt, blocks, cache, config: T, get worker() { return !!worker; } };
 }

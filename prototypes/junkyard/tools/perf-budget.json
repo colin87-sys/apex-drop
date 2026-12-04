@@ -10,7 +10,7 @@
     "subDataAirKB": 45,
     "fbBindsOutsideGarden": 0,
     "domMutationsMedian": 2,
-    "tileMsMean": 1.3,
+    "tileMsMean": 0.15,
     "heapKBPerFrame": 330,
     "domNodes": 450
   }
