@@ -1,0 +1,95 @@
+// Ride every feature (tests/rideall.mjs): each of the park's usable features, line features and alternatives alike,
+// ridden on its own approach at the line's speed with the autopilot, as the player would take it from the line. A
+// ride fails on a problem a player would call broken: never reached, another feature in the way, a crash or a
+// respawn, no take-off, a long air onto flat snow, a landing on a rail or a box, too slow out, or dead space after
+// it. Known problems are listed below with their reason; anything new fails.
+//
+// The full matrix (three arrival speeds, 1.5 m either side of the line, a pop in the gold zone, at the lip and a beat
+// early: about 4,200 rides) is tools/ride-all.mjs; the real-touch taps in the built game are tools/ride-touch.mjs.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { rideAll } from '../tools/ride-all.mjs';
+import { features } from './rideall.mjs';
+
+// [id, cause, why it is kept for now]. `sim` is for the prototype's simulation (rider.js and its constants), `layout`
+// for a layout change that needs a design call (no small move fixes it without breaking the field around it).
+const QUARTER_EXIT = 'sim: a quarter or bank sends the rider back at RIDE.SPEED_MIN (6 m/s); FABLE-REVIEW 2a';
+const KNOWN = [
+  // flat landings that no move of up to 20 m along or 8 m across fixes without breaking the field around it
+  ['BFF1', 'flat-landing', 'layout: the Spur kicker lands on BFF2\'s run-in (they are a pair one behind the other)'],
+  ['BFB6', 'flat-landing', 'layout: 2.2 s air onto the spur\'s 10 degree bench; moving it puts it in BFF2\'s run-in'],
+  ['BFM1', 'flat-landing', 'layout: the Spur wedge throws 1.7 s past the face onto the bench'],
+  ['BFM2', 'flat-landing', 'layout: 1.2 s onto 5 degrees (marginal); a move puts BFM1\'s next hit over 4 s'],
+  ['BFM3', 'flat-landing', 'layout: 1.4 s onto the haul road bench'],
+  ['BTA15', 'flat-landing', 'layout: 1.24 s onto 9 degrees (marginal); a smaller table is a kicker (changes the beat\'s kinds)'],
+  ['TPK2', 'flat-landing', 'layout: 1.3 s onto 7 degrees; the M size or a move puts TPW1\'s next hit over 4 s'],
+  ['LSA18', 'flat-landing', 'layout: the Chute wedge throws 1.7 s off the Plunge onto the flat'],
+  ['LSC5', 'flat-landing', 'layout: the Array landing kicker lands on the Array ramps\' run-ins'],
+  ['LSB1', 'flat-landing', 'layout: 1.8 s onto 10 degrees (marginal); moving it takes LSB2\'s approach'],
+  ['LSB2', 'flat-landing', 'layout: 1.6 s onto 9 degrees; LSC5 stands in its approach'],
+  ['YDQ2', 'flat-landing', 'layout: the quarter throws 2.3 s over the Sump into its far side'],
+  ['YDQ2', 'crash', 'layout: the way in from the Yard line passes the Sump\'s container YDD3c'],
+  ['CRA14', 'flat-landing', 'layout: the hoop off CRA4 needs a pop, and the popped air lands on the flat'],
+  ['BTB-1', 'flat-landing', 'layout: the lamp off BTK0 needs a pop, and the popped air (1.22 s) lands on 5 degrees'],
+  ['BTA20', 'flat-landing', 'layout: the lamp off BTA17 needs a pop, and the popped air lands on the knoll\'s flat top'],
+  ['PLA12', 'flat-landing', 'layout: 1.28 s onto 11.8 degrees (marginal)'],
+  // a pop in the first part of the gold zone takes off from the run-up and comes down on the same kicker
+  ['BFC5', 'ramp-hop', 'sim: a pop on a kicker\'s run-up launches from the run-up (see the ride-all report)'],
+  ['BFA7', 'ramp-hop', 'sim: as BFC5 (the hoop needs the pop)'],
+  // slow out
+  ['BTQ1', 'slow-out', QUARTER_EXIT], ['BTQ2', 'slow-out', QUARTER_EXIT], ['BTB1', 'slow-out', QUARTER_EXIT],
+  ['BTB2', 'slow-out', QUARTER_EXIT], ['BTB3', 'slow-out', QUARTER_EXIT], ['CTQ1', 'slow-out', QUARTER_EXIT],
+  ['TPQ1', 'slow-out', QUARTER_EXIT], ['PLA15', 'slow-out', QUARTER_EXIT], ['PLA20', 'slow-out', QUARTER_EXIT],
+  ['CTK7a', 'slow-out', 'layout: the hoop kicker lands at 26 km/h on the flat of the court'],
+  ['CTB1', 'slow-out', 'layout: as CTK7a (its hoop)'],
+  ['PLK5', 'slow-out', 'layout: 30 km/h out of the Proving Line\'s middle kicker onto the bench'],
+  ['CTR7', 'slow-out', 'layout: 31 km/h off the end of the long court rail'],
+  // dead space after (over 5 s); flow.test.mjs measures the best of several starts and lists its own pending ones
+  ['WRM4', 'dead-after', 'layout: 5.5 s across the pass to BCB4'],
+  ['TRK2', 'dead-after', 'layout: 6.0 s down the Trough run-out to the Luge'],
+  ['YDR2', 'dead-after', 'layout: 5.4 s from the Yard rail to the tower'],
+  ['YDD2', 'dead-after', 'layout: as YDR2 (its box)'],
+  ['PLA17', 'dead-after', 'layout: flow.test ALT_PENDING (the fin channel\'s tube)'],
+  ['LUB2', 'dead-after', 'sim: the Luge banks air across the gully (conflict.test FLAT_OK, FABLE-REVIEW 2a)'],
+  ['LSA6', 'dead-after', 'layout: the quarter at the foot of the Plunge is the last hit before the arch on its side'],
+  // crashes
+  ['BTR5', 'crash', 'layout: the roof ledge is reached by the ROOF GAP off BTK2; from the line the way passes BTD3 and BTD4'],
+  ['BTR5', 'overshoot', 'layout: as above (the gap\'s kicker is ridden to reach the roof, past its landing)'],
+  ['GDA1', 'crash-after', 'layout: steering back to the Garden line from the side rail cuts across container D2'],
+  ['GDA2', 'crash-after', 'layout: as GDA1, across D3'],
+  ['BTB2', 'crash-after', 'layout: the bank\'s return lands against building BTD6'],
+  ['BTB2', 'air-crash', 'layout: as above'],
+];
+// causes that are measured and reported but do not fail the test: 4 to 5 s to the next hit (FLOW-RULES's planned
+// limit is 4 s; flow.test.mjs checks it with the best of several starts), and the Garden's scripted features
+const REPORT_ONLY = new Set(['dead-marginal', 'garden-scripted']);
+
+const ROWS = await rideAll({ nominal: true });
+
+test('ride every feature: every one is ridden at the line\'s speed from its line', () => {
+  const ids = new Set(features().map((f) => f.id));
+  assert.equal(ROWS.length, ids.size);
+  const notReached = ROWS.filter((r) => !r.reached && !r.problems.some((p) => p.cause === 'garden-scripted'));
+  assert.deepEqual(notReached.map((r) => `${r.id}: ${r.problems.map((p) => p.what).join('; ')}`), []);
+});
+
+test('ride every feature: no new problem at the line\'s speed on the approach\'s centre', () => {
+  const bad = [];
+  const seen = new Set();
+  for (const r of ROWS) {
+    for (const p of r.problems) {
+      if (REPORT_ONLY.has(p.cause)) continue;
+      const k = KNOWN.find(([id, cause]) => id === r.id && cause === p.cause);
+      if (k) { seen.add(`${r.id}|${p.cause}`); continue; }
+      bad.push(`${r.id} (${r.kind}${r.alt ? ', alt' : ''}): ${p.cause}: ${p.what}`);
+    }
+  }
+  const marginal = ROWS.filter((r) => r.problems.some((p) => p.cause === 'dead-marginal'));
+  console.log(`known problems: ${seen.size}; 4 to 5 s to the next hit: ${marginal.map((r) => r.id).join(', ')}`);
+  assert.deepEqual(bad, []);
+});
+
+test('ride every feature: every known problem still happens (fixed ones come off the list)', () => {
+  const gone = KNOWN.filter(([id, cause]) => !ROWS.some((r) => r.id === id && r.problems.some((p) => p.cause === cause)));
+  assert.deepEqual(gone.map(([id, cause]) => `${id} ${cause}`), []);
+});

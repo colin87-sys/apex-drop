@@ -72,7 +72,7 @@ const FACE = collect(
   ] },
   { RAILS: [rail('BFB4', 'BFS2', 'Bench ledge', 'ledge', null, [[-10, 289.5, 0.5], [-10, 297.5, 0.5]])] },
   // between Two and Three
-  { KICKERS: [kick('BFF4', 'BFS3', 'Spur kicker', 46, 364, 'S')] },
+  { KICKERS: [kick('BFF4', 'BFS3', 'Spur kicker', 54, 380, 'S')] },
   // stage 3 (FABLE-REVIEW 3.3): a face wedge on the left spur's sub-lane between Two and Three (where BFF5 stood), and
   // one each side on the Haul Road's powder between Three and the Crossroads
   { KICKERS: [
@@ -111,12 +111,12 @@ const FACE = collect(
     kick('FLM2', 'YDK1', 'Flume face wedge', -144, 250, 'WEDGE'),
     kick('FLM3', 'YDK1', 'Flume bench kicker', -96, 300, 'S'),
     kick('FLM4', 'YDK1', 'Flume bench kicker', -138, 300, 'S'),
-    kick('FLM5', 'YDK2', 'Flume face wedge', -96, 346, 'WEDGE'),
-    kick('FLM6', 'YDK2', 'Flume face wedge', -136, 346, 'WEDGE'),
+    kick('FLM5', 'YDK2', 'Flume face wedge', -100, 330, 'WEDGE'),
+    kick('FLM6', 'YDK2', 'Flume face wedge', -136, 338, 'WEDGE'),
     kick('BCM1', 'CTK1', 'Pass face wedge', 86, 244, 'WEDGE'),
     kick('BCM2', 'CTK1', 'Pass face wedge', 136, 250, 'WEDGE'),
-    kick('BCM3', 'CTK2', 'Pass face wedge', 90, 346, 'WEDGE'),
-    kick('BCM4', 'CTK2', 'Pass face wedge', 136, 346, 'WEDGE'),
+    kick('BCM3', 'CTK2', 'Pass face wedge', 98, 334, 'WEDGE'),
+    kick('BCM4', 'CTK2', 'Pass face wedge', 140, 342, 'WEDGE'),
   ] },
   // The Backcountry (right of the spur): rows beside the Wedge, the Slab and the Cannon
   { KICKERS: [

@@ -32,9 +32,9 @@ const FIELD = collect(
   // the Fork Table (lip 836): three lanes beside it, a tiered box on the left, kickers and a long rail on the right
   { KICKERS: [
     kick('FKA1', 'WAK1', 'Lane kicker', -17, 834, 'S'),
-    kick('FKA2', 'WAK1', 'Lane table', -4, 838, 'TABLE'),
+    kick('FKA2', 'WAK1', 'Lane table', -8, 842, 'TABLE'),
     kick('FKA4', 'WAK1', 'Lane kicker', 12, 836, 'M'),
-    kick('FKA5', 'WAK1', 'Lane kicker', 26, 840, 'L'),
+    kick('FKA5', 'WAK1', 'Lane kicker', 18, 852, 'M'),
   ] },
   // stage 3: a wedge on the table's lane before the Proving Line's first rails (FKA2 ran 4.6 s to the next)
   { KICKERS: [kick('FKA8', 'WAK1', 'Lane wedge', -4, 892, 'WEDGE')] },
