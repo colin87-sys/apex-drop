@@ -119,8 +119,7 @@ const FIELD = collect(
     kick('YDA17', 'YDR5', 'Terrace kicker', -96, 772, 'S'),
   ] },
   { RAILS: [
-    rail('YDA10', 'YDR5', 'Pavilion rail', 'flat', 'craneYellow', [[-124, 664, 0.7], [-124, 673, 0.7]]),
-    rail('YDA12', 'YDR5', 'Slab wall ledge', 'ledge', null, [[-100, 706, 0.9], [-100, 730, 0.9]]),
+    rail('YDA10', 'YDR5', 'Pavilion rail', 'flat', 'craneYellow', [[-110, 658, 0.7], [-110, 667, 0.7]]), // stage 6: off the Showroom's front (YD-SHOWROOM, W1)
     // the Spiral's side rails run its first, straighter part (curved all the way they threw the rider off the
     // yard's side toward nothing)
     rail('YDA13', 'YDR5', 'Spiral side rail', 'round', 'pink', [[-108.5, 721, 0.9], [-110.5, 733, 0.9]]),
