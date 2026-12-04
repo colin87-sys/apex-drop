@@ -39,7 +39,7 @@ for (const o of wanted) {
     while (j > 0 && s[k].z - s[j].z < LEAD) j--;
     if (!best || d < best.d) best = { line, d, t: s[j].t, from: [s[j].x, s[j].z] };
   }
-  const lookH = o.verb === 'ring' ? o.h : o.verb === 'tap' ? (o.h0 + o.h1) / 2 : o.verb === 'scrap' ? o.pts[2][2] : 1.4;
+  const lookH = o.verb === 'ring' ? o.h : o.verb === 'portal' ? (o.h0 + (o.h1 ?? o.h0 + 3)) / 2 : o.verb === 'tap' ? (o.h0 + o.h1) / 2 : o.verb === 'scrap' ? o.pts[2][2] : 1.4;
   if (best && best.d < 40) plan.push({ id: o.id, verb: o.verb, lookH, at: o.verb === 'scrap' ? [o.pts[2][0], o.pts[2][1]] : o.at, ...best });
   else console.log(`${o.id}: no line passes within 40 m`);
 }

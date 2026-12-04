@@ -669,7 +669,7 @@ function poolAndSlides(pb) {
 /** A bonk target. */
 function bonkProp(pb, b) {
   const [x, z] = b.at, y = snowAt(x, z);
-  if (b.kind === 'hoop') {
+  if (b.kind === 'hoop' || b.kind === 'bell') {
     // a bell on a post (world-objects plan 5.5: only rings look like rings): the post, a short arm over the line,
     // the bell hung from it with its clapper
     const top = y + b.height + 0.9;

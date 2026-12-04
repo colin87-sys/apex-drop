@@ -60,7 +60,7 @@ export function buildColliders() {
   { const h = L.HOOP, y = g(h.refPx, h.refPz) + h.heightAbove, Rr = h.innerR + h.tubeR;
     for (let i = 0; i < 12; i++) { const a0 = i * Math.PI / 6, a1 = (i + 1) * Math.PI / 6; cap(`H1-ring${i}`, 'hoop ring', 'Tyre hoop ring', [h.at[0] + Math.cos(a0) * Rr, y + Math.sin(a0) * Rr, h.at[1]], [h.at[0] + Math.cos(a1) * Rr, y + Math.sin(a1) * Rr, h.at[1]], h.tubeR, { group: 'H1' }); } }
   // bonk targets (already a bonus: SCORE.BONK)
-  for (const b of L.BONKS) { const y0 = b.on ? T.boxTop(b.on) : g(b.at[0], b.at[1]); cap(b.id, 'bonk target', `${b.name || b.kind} (${b.kind})`, [b.at[0], y0 + (b.kind === 'lamp' || b.kind === 'hoop' || b.kind === 'panel' ? Math.max(0, b.height - 1.2) : 0), b.at[1]], [b.at[0], y0 + b.height, b.at[1]], b.r, { bonk: true }); }
+  for (const b of L.BONKS) { const y0 = b.on ? T.boxTop(b.on) : g(b.at[0], b.at[1]); cap(b.id, 'bonk target', `${b.name || b.kind} (${b.kind})`, [b.at[0], y0 + (b.kind === 'lamp' || b.kind === 'hoop' || b.kind === 'bell' || b.kind === 'panel' ? Math.max(0, b.height - 1.2) : 0), b.at[1]], [b.at[0], y0 + b.height, b.at[1]], b.r, { bonk: true }); }
   // the finish arch: two towers and the top truss with its banner
   { const f = L.FINISH, top = Math.max(g(f.px0, f.pz), g(f.px1, f.pz)) + f.height;
     for (const x of [f.px0 - 0.6, f.px1 + 0.6]) cap(`FIN-tower${x < 0 ? 'L' : 'R'}`, 'post', 'Finish arch tower', [x, g(x, f.pz), f.pz], [x, top, f.pz], 0.5);

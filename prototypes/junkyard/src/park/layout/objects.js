@@ -4,7 +4,8 @@
 // to O7) and tools/fit-objects.mjs checks it against the flights (rule O10). Nothing in the game reads it yet (W1).
 //
 // px across (+ right), pz down the hill; every height is metres above the snow under the point ("h").
-// verb: ring | tap | pass | gate | over | under | knock | spray | scrap.
+// verb: ring | portal | tap | pass | gate | over | under | knock | spray | scrap. A `bar` (stage N2) is one soft beam
+//   across a flight written as two objects on one prop: an `under` (LIMBO) and a GOLD `over` (`bar`: their key).
 // via: the parent feature (O1). phase: lip | flight | under-flight | landing | run-out | rest | ride.
 // auto: lines whose autopilot scores it with no input (teacher objects); other reachable objects need a small input.
 // tier: 'gold' (stage N1) = fitted to the PERFECT POP flight and scored only by it, for GOLD.MUL x the points.
@@ -23,6 +24,15 @@ export const over = (id, name, kind, via, box, H, o = {}) => add({ id, verb: 'ov
 export const under = (id, name, kind, via, box, h0, h1, o = {}) => add({ id, verb: 'under', name, kind, via, box, h0, h1, at: [(box[0] + box[1]) / 2, (box[2] + box[3]) / 2], phase: 'ride', ...o });
 export const knock = (id, name, kind, via, pieces, o = {}) => add({ id, verb: 'knock', name, kind, via, pieces, at: pieces[0], H: 1.0, r: 0.35, phase: 'run-out', ...o });
 export const spray = (id, name, kind, via, at, o = {}) => add({ id, verb: 'spray', name, kind, via, at, reach: 4, phase: 'ride', ...o });
+// stage N2 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 2.2 N1 and N2, 2.4): a portal is a ring with a rectangular hole
+// in the plane pz = at[1]: w m across, the rider's centre between h0 and h1 m over the snow (h1 null: no top). A bar is
+// a soft beam (box, h0 to h1 m over the snow): under it LIMBO, over it GOLD. Neither is solid.
+export const portal = (id, name, via, at, w, h0, h1, o = {}) => add({ id, verb: 'portal', name, via, at, w, h0, h1, phase: 'flight', ...o });
+export const bar = (key, name, via, box, h0, h1, o = {}, gold = {}) => {
+  const share = { via, box, at: [(box[0] + box[1]) / 2, (box[2] + box[3]) / 2], solid: false, bar: key, set: key, cat: o.cat };
+  add({ id: `U-${key}`, verb: 'under', name: `${name} (under it: LIMBO)`, kind: 'bar', h0, h1, phase: 'flight', ...share, ...o });
+  return add({ id: `V-${key}-G`, verb: 'over', name: `Over ${name.replace(/^The /, 'the ')}`, kind: 'bar', h0, H: h1, points: 300, tier: 'gold', phase: 'flight', drawnBy: `U-${key}`, ...share, ...gold });
+};
 export const scrap = (id, name, via, pts, o = {}) => add({ id, verb: 'scrap', name, via, pts, at: pts[0], phase: 'flight', ...o });
 
 // ---------------- Windlip Ridge and the Three Sisters (main): mountain flavour: rock, tree, wire -------------
@@ -52,14 +62,20 @@ gate('G-BT7', 'Street flags (blockRight; lane themes L2: moved onto Scaffold All
 tap('T-BT6', 'Kerb lamp (blockRight, ground tap; lane themes L2: moved onto Scaffold Alley)', 'lamp', 'BTA24', [24.2, 589.5], 0, 1.6, { auto: ['blockRight'], ground: true, phase: 'run-out' });
 
 // ---------------- The Flume and Crane Yard (yard): junk and cranes ----------------
-ring('R-YD1', 'Mast ring', 'WRB5', [-93.5, 144.9], 3.1, { auto: ['yard'], holder: 'a leaning lattice mast (C-018)', cat: 'C-018' });
+// N2: the five rings a PERFECT POP missed are objects now (plan 2.4); the rider's centre is feet + 0.8 m
+portal('W-YD1', 'Mast slot', 'WRB5', [-93.5, 144.9], 3.4, 1.5, null, { auto: ['yard'], holder: 'a leaning lattice mast and a post (C-018)', cat: 'C-018', was: 'R-YD1' });
 scrap('S-YD1', 'Scoop arc', 'YDK1', [[-115.8, 203.8, 13.3], [-115.7, 207.0, 15.1], [-115.7, 210.1, 16.1], [-115.6, 213.3, 16.4], [-115.6, 216.5, 16.3]], { auto: ['yard'] });
-ring('R-YD2', 'Crane ring over the Flume', 'YDK1b', [-114.7, 323.1], 10.7, { auto: ['yard'], innerR: 1.9, holder: 'YD-CRANE1 (moved from pz 340 to 323: its jib then crosses the flight)', cat: 'C-019' });
+// the Load: a steel beam slung from YD-CRANE1's hook (its jib crosses the flight). The no-pop flight passes under it
+// (head 11.3 m: LIMBO), a plain pop's head reaches it (soft), a PERFECT POP clears it (feet 15.9 m at 0.95 x speed)
+bar('YD2', 'The Load', 'YDK1b', [-117.2, -112.2, 322.8, 323.4], 13.6, 14.4, { auto: ['yard'], holder: 'YD-CRANE1', cat: 'C-019', was: 'R-YD2' });
 over('V-YD1', 'The site huts (YARD GATE)', 'hut', 'YDK2', [-121, -109, 406.5, 411.5], 3.0, { existing: 'YD-HUT1', points: 0, quiet: true, auto: ['yard'] });
 knock('K-YD1', 'Oil barrels', 'barrel', 'YDK4', [[-115, 456], [-115, 459], [-115, 462]], { auto: ['yard'] });
 gate('G-YD1', 'Scaffold frame', 'scaffold', 'YDK5', [-117.2, 518], [-112.8, 518], { auto: ['yard'], H: 3.2 });
 tap('T-YD0', 'The Plumb (hanging block)', 'block', 'YDK5', [-115, 556], 0, 7.5, { existing: 'YDH1b', r: 1.2, auto: ['yard'], cat: 'C-033' });
-ring('R-YD3', 'The Culvert (a concrete pipe section on trestles)', 'YDK3', [-126.0, 771.2], 4.3, { auto: ['yard'], innerR: 1.8, cat: 'C-061' });
+// N2: lowered from 4.3 to 3.6 m so a PERFECT POP clears its top (OVER THE CULVERT, GOLD); the no-pop flight still
+// threads it, 0.7 m above its centre (placed against both flights, not fitted to the no-pop one)
+ring('R-YD3', 'The Culvert (a concrete pipe section on trestles)', 'YDK3', [-126.0, 771.2], 3.6, { auto: ['yard'], innerR: 1.8, cat: 'C-061', placed: 'N2: under the PERFECT POP flight' });
+over('V-YD3-G', 'Over the Culvert', 'pipe', 'YDK3', [-128.4, -123.6, 770.0, 772.4], 6.0, { points: 300, solid: false, tier: 'gold', phase: 'flight', drawnBy: 'R-YD3', set: 'R-YD3' });
 tap('T-TP1', 'Top table lamp', 'lamp', 'TPK1', [-110.0, 845.2], 0, 5.6, {});
 tap('T-TR1', 'Deck bell, right wall', 'bell', 'TRQR', [-71.9, 1055.9], 0, 2.2, { phase: 'lip', note: 'fit after the pipe builder; refit for pipe plan P1 (the lock-on moved the yard line\'s airs up the pipe)' });
 tap('T-TR2', 'Deck bell, left wall', 'bell', 'TRQL', [-97.8, 1095.6], 0, 2.1, { phase: 'lip', note: 'fit after the pipe builder; refit for pipe plan P1' });
@@ -91,9 +107,11 @@ knock('K-CT1', 'Traffic cones', 'cone', 'CTQ1', [[128, 708.2], [134, 709.6], [14
 knock('K-FK2', 'Plastic barriers', 'barrier', 'WAK2', [[56.6, 884], [54.0, 888]], { H: 0.9, r: 0.5 });
 
 // ---------------- The Fork and the Proving Line: event kit ----------------
-ring('R-FK1', 'Signal gantry ring', 'WAK1', [-30.4, 846.5], 5.2, { auto: ['main', 'provingLeft', 'provingRight'], holder: 'a signal gantry across the Fork table' });
+portal('W-FK1', 'Gantry portal', 'WAK1', [-30.4, 846.5], 5, 2, 9, { auto: ['main', 'provingLeft', 'provingRight'], holder: 'a signal gantry across the Fork table', was: 'R-FK1' });
 knock('K-PL1', 'Sponsor boards', 'aboard', 'PLF1', [[9.1, 1046], [5.8, 1052], [3.0, 1058]], { H: 1.1, r: 0.5 });
-ring('R-PL1', 'Fin ring (inflatable, on the event truss)', 'PLF1', [-0.3, 1093.0], 7.8, { auto: ['main', 'provingLeft', 'provingRight'], innerR: 1.9, cat: 'F-034' });
+// the inflatable arch: through it PLAIN (the no-pop centre 7.8 m, a plain pop's 10.5 m), over its soft top GOLD
+portal('W-PL1', 'Inflatable arch', 'PLF1', [-0.3, 1093.0], 5, 5, 10.7, { auto: ['main', 'provingLeft', 'provingRight'], cat: 'F-034', was: 'R-PL1' });
+over('V-PL1-G', 'Over the arch', 'arch', 'PLF1', [-3.4, 2.8, 1092.6, 1093.4], 11.1, { h0: 10.1, points: 300, solid: false, tier: 'gold', phase: 'flight', drawnBy: 'W-PL1', set: 'W-PL1' });
 gate('G-PL1', 'Speed gate 1 (feather flags)', 'flag', 'PLX1', [-5, 1118], [0, 1118], { phase: 'rest', H: 4, cat: 'A-072', set: 'speed gates' });
 gate('G-PL2', 'Speed gate 2 (feather flags)', 'flag', 'PLX1', [0, 1134], [5, 1134], { phase: 'rest', H: 4, set: 'speed gates' });
 knock('K-PL2', 'Foam sponsor wall, King One', 'foam', 'PLX1', [[-0.8, 1240], [0.8, 1240]], { auto: ['main'], H: 1.2, r: 0.6 });
@@ -105,7 +123,8 @@ knock('K-PL5', 'Sponsor boards, left line', 'aboard', 'PLK1', [[-8.1, 962], [-10
 tap('T-PL4', 'Sawblade bell', 'bell', 'PLK5', [2, 1014.9], 0, 2.8, {});
 gate('G-PL4', 'Understudy gate 1', 'flag', 'PLK2', [26, 1125], [31, 1125], { phase: 'rest', H: 4, set: 'understudy gates' });
 gate('G-PL5', 'Understudy gate 2', 'flag', 'PLK2', [22.5, 1141], [27.5, 1141], { phase: 'rest', H: 4, set: 'understudy gates' });
-ring('R-PL2', 'Understudy ring', 'PLK2', [24.2, 1199.8], 7.0, { auto: ['courts'], innerR: 1.9 });
+// the sponsor banner across the Understudy's flight: under it LIMBO (no pop), over it GOLD; a plain pop's head brushes it
+bar('PL2', 'The banner', 'PLK2', [20.2, 28.2, 1199.4, 1200.2], 9.0, 9.8, { auto: ['courts'], was: 'R-PL2' });
 // W4 second pass (plan 5.1: the courts lane through the Proving Line at 0.8 or more): event kit on the Kings' far row
 knock('K-PL7', 'Sponsor boards, King Two run-out', 'aboard', 'PLK3', [[24, 1334], [24, 1339], [24, 1344]], { auto: ['courts'], H: 1.1, r: 0.5 });
 scrap('S-PL2', 'King Three far arc', 'PLK4', [[24, 1415, 5.8], [24, 1418, 7.1], [23.9, 1421, 6.5], [23.9, 1424, 7], [23.9, 1427, 6.8]], { auto: ['courts'] });

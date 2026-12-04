@@ -74,9 +74,9 @@ export function wall(id, beat, name, lipPx, side, pz0, pz1, o = {}) {
   return { id, name, lipPx, side, pz0, pz1, H: 3.0, R: 3.4, alt: true, beat, ...o };
 }
 
-/** A bonk target in the air just past a kicker's lip (`via`, the kicker): a lamp, a panel or a hoop. */
+/** A bonk target in the air just past a kicker's lip (`via`, the kicker): a lamp, a panel, a hoop (drawn as a bell) or a bell. */
 export function bonk(id, beat, kind, x, z, via, o = {}) {
-  return { via, group: via, id, name: { lamp: 'Hazard lamp', panel: 'Bonk panel', hoop: 'Hoop' }[kind], kind, at: [x, z], height: 3.6, r: kind === 'panel' ? 0.6 : 0.4, alt: true, beat, ...o };
+  return { via, group: via, id, name: { lamp: 'Hazard lamp', panel: 'Bonk panel', hoop: 'Hoop', bell: 'Bell' }[kind], kind, at: [x, z], height: 3.6, r: kind === 'panel' ? 0.6 : 0.4, alt: true, beat, ...o };
 }
 
 /** A spine: a crest across the fall line, ridden over (pz0 to pz1 with its peak at pzPeak). */

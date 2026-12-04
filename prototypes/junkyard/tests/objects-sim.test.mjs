@@ -51,6 +51,10 @@ function script(o) {
       const g = RINGS.find((q) => q.id === o.id);
       return { pts: along(g.x, g.y - OBJ.CENTRE, g.z, 'AIR', 2), hoop: g, want: (e) => e.type === 'hoop' && e.through };
     }
+    case 'portal': {
+      const y = G(o.at[0], o.at[1]) + (o.h0 + (o.h1 ?? o.h0 + 2)) / 2 - OBJ.CENTRE;
+      return { pts: along(o.at[0], y, o.at[1], 'AIR', 2), want: (e) => e.type === 'hoop' && e.id === o.id && e.through && e.portal };
+    }
     case 'tap': {
       const y0 = G(o.at[0], o.at[1]) + o.h0, y1 = G(o.at[0], o.at[1]) + o.h1, x = o.at[0] + o.r + 0.4;
       const m = o.ground ? 'RIDE' : 'AIR', y = o.ground ? y0 : Math.max(y0, y1 - 0.5);
@@ -214,7 +218,10 @@ test('objects N1: GOLD targets pay GOLD.MUL x their kind with a GOLD LINE banner
 });
 
 test('objects N1: a GOLD ring arms only on a PERFECT POP take-off; plain rings arm as before', () => {
+  // stage N2: a PERFECT POP off a kicker whose GOLD target is not a ring (the Culvert's OVER) arms no ring
+  const goldOther = new Set(OBJECTS.filter((o) => o.tier === 'gold' && o.verb !== 'ring').map((o) => o.via));
   for (const g of RINGS) {
+    if (goldOther.has(g.via) && !g.gold) { assert.equal(ringFrom(g.via, true), null, g.id); assert.equal(ringFrom(g.via, false), g, g.id); continue; }
     if (g.gold) { assert.equal(ringFrom(g.via, false)?.gold || false, false, g.id); assert.equal(ringFrom(g.via, true), g, g.id); }
     else if (!RINGS.some((q) => q.gold && q.via === g.via)) assert.equal(ringFrom(g.via, true), ringFrom(g.via, false), g.id);
   }

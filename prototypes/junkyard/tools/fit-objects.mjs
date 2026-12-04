@@ -22,7 +22,7 @@ const show = (o, f) => {
   if (f.pts) return f.pts.map((p) => `[${p.join(', ')}]`).join(' ');
   return `at [${f.at.join(', ')}]${f.h != null ? ` h ${f.h}` : ''}${f.h1 != null ? ` h1 ${f.h1}` : ''}`;
 };
-const stored = (o) => (o.pts ? o.pts.map((p) => `[${p.join(', ')}]`).join(' ') : `at [${o.at.join(', ')}]${o.verb === 'ring' ? ` h ${o.h}` : o.verb === 'tap' ? ` h1 ${o.h1}` : ''}`);
+const stored = (o) => (o.pts ? o.pts.map((p) => `[${p.join(', ')}]`).join(' ') : `at [${o.at.join(', ')}]${o.verb === 'ring' ? ` h ${o.h}` : o.verb === 'portal' ? ` w ${o.w} h ${o.h0} to ${o.h1 ?? 'open'}` : o.verb === 'tap' ? ` h1 ${o.h1}` : ''}`);
 
 console.log('| id | rule | flown by | stored | fitted | drift m | air phase |\n|---|---|---|---|---|---|---|');
 const bad = [];
@@ -53,6 +53,7 @@ if (args.includes('--write') && bad.length) {
       const m = lineOf(new RegExp(String.raw`^\w+\('${o.id}',.*$`, 'm'));
       let line = m[0];
       if (rule === 'scrap') line = line.replace(/\[\[.*?\]\]/, JSON.stringify(fitted.pts).replace(/,/g, ', '));
+      else if (rule === 'portal') line = line.replace(new RegExp(String.raw`\[${num}, (${num})\]`), `[${fitted.at[0]}, $1]`);
       else if (rule === 'ring') line = line.replace(new RegExp(String.raw`\[${num}, (${num})\], ${num},`), `[${fitted.at[0]}, $1], ${fitted.h},`);
       else line = line.replace(new RegExp(String.raw`\[${num}, (${num})\], (${num}), ${num},`), `[${fitted.at[0]}, $1], $2, ${fitted.h1},`);
       src = src.replace(m[0], line);

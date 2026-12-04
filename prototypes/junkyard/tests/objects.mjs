@@ -12,7 +12,7 @@ import * as L from '../src/park/layout.js';
 import { FOOTPRINTS, distanceTo, rotFrame, toLocal } from '../src/park/footprints.js';
 import { LAUNCH } from '../src/config.js';
 import { snowAt, insideLimits } from '../src/park/terrain.js';
-import { OBJECTS, OBJ, collidersOf, clearance, pointsOf, zSpan, isGround } from '../src/park/objects.js';
+import { OBJECTS, OBJ, collidersOf, clearance, pointsOf, zSpan, isGround, portalMiss } from '../src/park/objects.js';
 import { SIDE_HIT, sideHitAt } from '../src/park/layout/objects.js';
 import { approach } from './alts.mjs';
 
@@ -164,6 +164,14 @@ export function sense(o, ride) {
         }
         break;
       }
+      case 'portal': {
+        // stage N2: the opening's plane crossed, the rider's centre inside the rectangle (any mode)
+        if (prev && prev.z < o.at[1] && p.z >= o.at[1]) {
+          const f = (o.at[1] - prev.z) / (p.z - prev.z || 1), d = portalMiss(o, prev.x + (p.x - prev.x) * f, prev.y + (p.y - prev.y) * f);
+          if (d <= 0) { hit++; mode = p.m; } else miss = Math.min(miss, d);
+        }
+        break;
+      }
       case 'tap': {
         const y = g(o.at[0], o.at[1]), d = Math.hypot(o.at[0] - p.x, o.at[1] - p.z) - o.r;
         const ok = (p.m === MODE.AIR || (o.ground && p.m === MODE.RIDE)) && p.y + 1.2 > y + o.h0 && p.y < y + o.h1 + 0.4;
@@ -192,6 +200,7 @@ export function sense(o, ride) {
           if (!got.has(0)) { hit++; got.add(0); mode = MODE.AIR; miss = Math.min(miss, 0); }
           clear = Math.min(clear ?? 99, p.y - c.y1);
         } else if (inside && p.y < c.y1 && o.solid) smack++;
+        else if (inside && p.m === MODE.AIR) miss = Math.min(miss, c.y1 - p.y); // N2: how far under its top the flight stays
         break;
       }
       case 'under': {
@@ -231,7 +240,7 @@ export function sense(o, ride) {
 }
 
 /** Reach limits (rule O3): air objects 2.5 m, ground objects 4 m. */
-const reachLimit = (o) => (o.verb === 'ring' || o.verb === 'tap' || o.verb === 'scrap' ? 2.5 : 4);
+const reachLimit = (o) => (o.verb === 'ring' || o.verb === 'portal' || o.verb === 'tap' || o.verb === 'scrap' ? 2.5 : 4);
 const pieceCount = (o) => (o.verb === 'knock' ? o.pieces.length : o.verb === 'scrap' ? o.pts.length : 1);
 
 /**
@@ -341,7 +350,10 @@ export function lintTable({ rows, fails, perLine }) {
 // ---------------------------------------------------------------------------------------------------------------
 // Rule O10: fit. Each fitted object's stored position is derived from its parent's measured no-input flight (seed 0
 // of the first line that flies it), or, for the side-hit markers, from the wedge's lip in the layout. Template 3.3:
-// - ring: centre on the rider's centre (feet + 0.8 m) where the flight crosses the ring's pz
+// - ring: centre on the rider's centre (feet + 0.8 m) where the flight crosses the ring's pz (a ring `placed` against
+//   two flights, the lowered Culvert of stage N2, is not fitted: the pop table and the GOLD checks hold it)
+// - portal (stage N2): the opening centred across on the flight, the rider's centre PORTAL_IN m or more inside its
+//   bottom and top (drift: how far it is not)
 // - scrap: each token on the rider's centre (feet + 0.9 m) at its pz
 // - air tap (new, in flight): 1.1 m to the side of the no-pop flight for a teacher (auto), 1.6 m to aim; top 0.3 m
 //   under the PERFECT POP flight's feet (stage N1, FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.3: a tall pole that
@@ -352,6 +364,7 @@ export function lintTable({ rows, fails, perLine }) {
 // existing scenery): the fit reports them and does not check them.
 // ---------------------------------------------------------------------------------------------------------------
 export const FIT_TOL = 0.5;
+const PORTAL_IN = 0.5;
 const TAP_UNDER = 0.3, TAP_SIDE = { auto: 1.1, aim: 1.6 };
 
 /** The air of a ride that takes off from `via` and spans pz (the first one), as samples, or null. */
@@ -383,7 +396,8 @@ function atZ(air, z) {
 export function fitRule(o) {
   if (o.sideHit) return 'side-hit';
   if (o.existing) return null;
-  if (o.verb === 'ring') return 'ring';
+  if (o.verb === 'ring' && !o.placed) return 'ring';
+  if (o.verb === 'portal') return 'portal';
   if (o.verb === 'scrap') return 'scrap';
   if (o.verb === 'tap' && !o.ground && o.phase === 'flight') return 'air tap';
   return null;
@@ -420,7 +434,11 @@ export function fitObjects(rides, objects = OBJECTS) {
     } else for (const l of order) { const ride = seed0.find((r) => r.line === l); air = ride && airOver(ride, o.via, zs); if (air) { line = l; break; } }
     if (!air) { rows.push({ o, rule, drift: Infinity, note: `no line flies ${o.via} over pz ${zs.join(', ')}` }); continue; }
     const airT = air.t1 - air.to.t;
-    if (rule === 'ring') {
+    if (rule === 'portal') {
+      const p = atZ(air, o.at[1]), h = p.y + OBJ.CENTRE - g(o.at[0], o.at[1]);
+      const drift = Math.max(Math.abs(p.x - o.at[0]), o.h0 + PORTAL_IN - h, h - ((o.h1 ?? Infinity) - PORTAL_IN), 0);
+      rows.push({ o, rule, line, fitted: { at: [+p.x.toFixed(1), o.at[1]] }, drift, phase: (p.t - air.to.t) / airT, note: drift > FIT_TOL ? `centre ${h.toFixed(2)} m over the snow, opening ${o.h0} to ${o.h1 ?? 'open'}` : undefined });
+    } else if (rule === 'ring') {
       const p = atZ(air, o.at[1]), h = p.y + OBJ.CENTRE - g(p.x, o.at[1]);
       const drift = Math.hypot(p.x - o.at[0], h - o.h);
       rows.push({ o, rule, line, fitted: { at: [+p.x.toFixed(1), o.at[1]], h: +h.toFixed(1) }, drift, phase: (p.t - air.to.t) / airT });
@@ -449,13 +467,14 @@ export function fitObjects(rides, objects = OBJECTS) {
 // Pops against the air targets (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.1, stage N0). Every air target off a
 // kicker (a ring, an arc, a tap in flight, an `over` with points) is sensed on three rides of the first line that
 // flies its kicker: no pop (seed 0, as the fit), a plain pop and a PERFECT POP on that kicker (rideTrace's pop
-// rides). The table is `tools/fit-objects.mjs --pops`; tests/natural.test.mjs ratchets its totals.
+// rides). The table is `tools/fit-objects.mjs --pops`; tests/natural.test.mjs ratchets its totals. Stage N2 adds the
+// portals and the bars' LIMBO side (an `under` with `bar`).
 // ---------------------------------------------------------------------------------------------------------------
 export const POPS = ['none', 'plain', 'gold'];
 
 /** The air targets the pop table measures. */
 export const popTargets = (objects = OBJECTS) => objects.filter((o) => KICK[o.via] && !o.sideHit
-  && (o.verb === 'ring' || o.verb === 'scrap' || (o.verb === 'tap' && !o.ground && o.phase === 'flight') || (o.verb === 'over' && o.points)));
+  && (o.verb === 'ring' || o.verb === 'portal' || (o.verb === 'under' && o.bar) || o.verb === 'scrap' || (o.verb === 'tap' && !o.ground && o.phase === 'flight') || (o.verb === 'over' && o.points)));
 
 /** GOLD targets (rule P1 to P4): objects fitted to the PERFECT POP flight. None before stage N1. */
 export const goldTargets = (objects = OBJECTS) => objects.filter((o) => o.tier === 'gold');

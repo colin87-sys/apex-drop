@@ -3,7 +3,7 @@
 // share of the triangle budget.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OBJECTS } from '../src/park/objects.js';
+import { OBJECTS, OBJECT_BY_ID } from '../src/park/objects.js';
 import { BONK_TARGETS } from '../src/park/zones.js';
 import { SCENERY_BOXES, SCENERY_CABLES, SCENERY } from '../src/park/layout.js';
 import { snowAt } from '../src/park/terrain.js';
@@ -30,6 +30,8 @@ test('every world object is drawn: by props/objects.js, by trees.js, or as the s
     if (o.verb === 'knock') { assert.equal(knockPieces().filter((p) => p.id === o.id).length, o.pieces.length, o.id); continue; }
     if (o.verb === 'scrap') { assert.equal(scrapTokens().filter((t) => t.id === o.id).length, o.pts.length, o.id); continue; }
     if (trees.has(o.id)) continue;
+    // stage N2: a GOLD over that is part of another object's prop (a bar's top, the Culvert's crown, the arch's tube)
+    if (o.drawnBy) { assert.ok(OBJECT_BY_ID[o.drawnBy] && drawnHere(OBJECT_BY_ID[o.drawnBy]), `${o.id}: drawn by ${o.drawnBy}`); continue; }
     if (drawnHere(o)) { assert.ok(one(o.id).parts.length > 0, `${o.id} draws nothing`); continue; }
     const bonk = BONK_TARGETS.some((b) => b.id === o.existing || Math.hypot(b.x - o.at[0], b.z - o.at[1]) < 0.6);
     // (YDH1b is the bonk of the Plumb's hung block, scenery YDH1)
@@ -67,6 +69,23 @@ test('a ring keeps its hole: nothing drawn for it reaches inside the sensor disc
     }
     assert.equal(inside, 0, `${o.id}: ${inside} vertices inside the hole`);
   }
+});
+
+test('N2: a portal keeps its opening: nothing drawn for it reaches where the rider\'s centre passes', () => {
+  for (const o of OBJECTS.filter((q) => q.verb === 'portal')) {
+    const pos = one(o.id).build().geo.getAttribute('position');
+    const [x, z] = o.at, y = snowAt(x, z);
+    // (the arch's top tube is its GOLD over's soft beam: a plain pop's head may brush it, as the plan has it)
+    const gold = OBJECTS.find((q) => q.drawnBy === o.id && q.tier === 'gold'), roof = gold ? gold.h0 - 0.05 : Infinity;
+    let inside = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const px = pos.getX(i), py = pos.getY(i) - y, pz = -pos.getZ(i);
+      if (Math.abs(pz - z) < 0.3 && Math.abs(px - x) < o.w / 2 - 0.05 && py > o.h0 && py < Math.min(o.h1 ?? Infinity, roof)) inside++;
+    }
+    assert.equal(inside, 0, `${o.id}: ${inside} vertices inside the opening`);
+  }
+  // a bar is drawn once, by its LIMBO side, and its GOLD top is painted on it
+  for (const o of OBJECTS.filter((q) => q.bar)) assert.equal(drawnHere(o), o.verb === 'under', o.id);
 });
 
 test('budget: the drawn objects add under 16k triangles to the whole park, 2.6k at one place; the dynamic meshes under 5k', () => {
