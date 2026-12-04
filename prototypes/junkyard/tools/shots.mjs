@@ -33,6 +33,15 @@ export const SETS = {
     ['spine-windlip', 'spurRight', 19.8], ['spine-log', 'spurRight', 24.9], ['spine-cornice', 'spurRight', 30.2],
   ].flatMap(([name, line, t]) => ['portrait', 'landscape'].map((view) => ({ name: `z3b-${name}-${view}`, q: `?line=${line}&t=${t}&freeze=1&tricks=0`, view, wait: '__shotReady', settle: 1500 }))),
   // zone themes Z2: each zone 1.5 s after the line enters it (the grade, the flurry, the name card with its sub-line)
+  // lane themes L4: the four lane signs from the main line's approach, the painted lines, and the HUD's banners
+  lanes: [
+    ['top-sign', 'main', 2.4], ['top-paint', 'main', 4.6], ['top-banner', 'main', 3.5], ['blocktown-sign', 'main', 26.4], ['blocktown-paint', 'main', 31.6],
+    ['fork-sign', 'main', 58.4], ['proving-sign', 'main', 66.6], ['proving-paint', 'main', 70.4], ['yard-banner', 'yard', 8.2],
+  ].map(([name, line, t]) => ({ name: `lanes-${name}`, q: `?line=${line}&t=${t}&freeze=1&tricks=0`, view: 'portrait', wait: '__shotReady', settle: 1500 })),
+  lanecams: [
+    ['top', '0,2.5,-4,0,3.5,16'], ['blocktown', '0,2.5,405,0,3.5,428'], ['fork', '-34,2.5,764,-24,3.5,786'], ['proving', '-14,2.5,878,-20,3.5,900'],
+    ['top-paint', '0,6,28,0,0,70'], ['proving-paint', '-6,7,925,0,0,975'],
+  ].map(([name, cam]) => ({ name: `lanecam-${name}`, q: `?cam=at:${cam}`, view: 'landscape', wait: '__ready', settle: 1500 })),
   z2: [
     ['windlip', 'main', 5], ['sisters', 'main', 15], ['flume', 'yard', 17.5], ['backcountry', 'courts', 19.2], ['backcountry-deep', 'courts', 27],
     ['crossroads', 'main', 31.5], ['blocktown', 'main', 36], ['craneyard', 'yard', 39], ['courts', 'courts', 42], ['fork', 'main', 60],

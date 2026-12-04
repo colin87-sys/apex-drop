@@ -14,6 +14,8 @@ import * as TR from './trough.js';
 import * as TP from './toppark.js';
 import * as LU from './luge.js';
 import * as CL from './clusters.js';
+import * as LD from './lanedress.js';
+import { THEMES } from './themes.js';
 import { ISLANDS } from './identity.js';
 import { scatter } from '../scatter.js';
 import { OBJECTS } from './objects.js';
@@ -25,7 +27,9 @@ export { SLOPE_KNOTS, GARDEN_DECK, GARDEN_LAP_GATE, TOW_RELEASE_AIM, kickerSpan,
 // JJ_BARE_LANE=1 in a test's environment leaves out every zone but the Scrap Garden: the bare main lane that
 // step 2's speed table was measured on (tests/speed.test.mjs).
 const BARE = typeof process !== 'undefined' && process.env?.JJ_BARE_LANE === '1';
-const ZONE_MODULES = BARE ? [G] : [MAST, BF, BT, YD, CT, FK, TP, TR, LU, PL, G, LS, CL];
+const ZONE_MODULES = BARE ? [G] : [MAST, BF, BT, YD, CT, FK, TP, TR, LU, PL, G, LS, CL,
+  LD, // lane themes L4: the lane signs (lanedress.js)
+];
 const all = (key) => ZONE_MODULES.flatMap((m) => m[key] || []);
 
 // Tests only: a test may set globalThis.JJ_FIXTURE_KICKERS before it first imports the layout, to ride kickers that are
@@ -97,7 +101,7 @@ export const LINES = {
   main: [
     [0, -22], [0, 4], [0, 21], [0, 35], [0, 76], [0, 126], [0, 212], [0, 298], [0, 396], [0, 488], [0, 526], [0, 540], [0, 559], [0, 573], [7.5, 591.5], [7, 611.5], [5, 640], [4, 650],
     [6, 676], [6, 696], [0, 722], [0, 730], [0, 755], [0, 777], [-28.5, 780], [-35, 797], [-33, 811], [-30, 826], [-30, 866], [-20, 880], [-12, 896],
-    [-4.5, 927], [-4.5, 944], [8, 966], [8, 989], [14, 998], [14, 1035], [4, 1056], [0, 1082], [0, 1182], [0, 1294],
+    [-4.5, 927], [-4.5, 944], [8, 966], [8, 989], [0, 1012], [0, 1034], [-8, 1044], [0, 1082], [0, 1182], [0, 1294],
     [0, 1406], [0, 1492], [0, 1542], [0, 1578], [0, 1604], [0, 1616], ...G.LINES.gardenCentre, ...TAIL,
   ],
   // Park v2, step 6: the side lines (section 5 with C29, C34, C39, N03). Off the ridge to the left: the Yard
@@ -134,14 +138,43 @@ const branch = (from, pts, to) => {
 const yardFrom = (z) => LINES.yard.slice(LINES.yard.findIndex(([, pz]) => pz === z));
 LINES.forkLeft = [...branch([-30, 826], [[-36, 866], [-50, 878], [-56, 886], [-62, 894], [-68, 904], [-78, 918], [-90, 934], [-97, 946], [-99, 954], [-85, 970]]), ...yardFrom(1152)];
 LINES.blockLeft = branch([0, 488], [[-6, 512], [-13, 532], [-16, 566], [-28, 600], [-28, 612], [-37.5, 642], [-37.5, 656], [-31, 670], [-27, 684], [-20, 706], [-17.4, 729], [-14, 752], [0, 777]], [-28.5, 780]);
-// physics audit: [9, 548] carves the Parapet BTQ2's face; its end used to throw the rider 12 m up (the old hit)
-LINES.blockRight = branch([0, 488], [[10, 540], [9, 548], [20, 588], [24, 602], [26, 616], [28, 640], [28, 655], [30, 705], [30, 735], [20, 746], [11, 760], [0, 777]], [-28.5, 780]);
+// lane themes L2 (X2): blockRight is Scaffold Alley, the STREET way: the Crossroads bar CRA2, the sub-lane bar BTA24,
+// the portal bar BTA5, BTR7, the Block Hop BTK4, BTA18, the Big Lean. The parapet BTQ2 (the physics audit's 12 m
+// launch) is no longer on a line.
+LINES.blockRight = branch([0, 488], [[14, 500], [24, 516], [26, 556], [27, 568], [25, 590], [24, 602], [26, 616], [28, 640], [28, 655], [30, 705], [30, 735], [20, 746], [11, 760], [0, 777]], [-28.5, 780]);
 LINES.provingLeft = branch([-4.5, 944], [[-12, 962], [-14, 985], [-14, 998], [-14, 1030], [-8, 1044]], [0, 1082]);
 // zone themes Z3b (FABLE-ZONE-THEMES-PLAN 3.2): The Spine, a ridge tree run on the spur between the Sisters and the
 // Backcountry (knuckle SPG0, wind lip SPG1, log SPG2, cornice SPG3), then the road step BFM2 and the Crossroads kicker
 // CRA4 back into Blocktown
 LINES.spurRight = branch([0, 126], [[20, 150], [44, 176], [50, 188], [56, 200], [58, 225], [58, 250], [58, 300], [58, 322], [58, 334], [58, 380], [58, 430], [50, 452], [46, 464], [34, 494], [24, 506]], [0, 540]);
-LINES.provingMiddle = branch([8, 989], [[0, 1012], [0, 1034], [-8, 1044]], [0, 1082]);
+// lane themes L2 (FABLE-LANE-THEMES-PLAN 4.1, X1): the main line (AIR) takes the Sawblade PLK5 in the flow section;
+// the pad to the cannon rail (today's main route) is the STREET way, provingRight. provingMiddle is gone.
+LINES.provingRight = branch([8, 989], [[14, 998], [14, 1035], [4, 1056]], [0, 1082]);
+
+// Lane themes L4: the painted lane lines (layout/lanedress.js LANE_PAINT), sampled every 2 m along their line and
+// moved `off` m to the rider's right: { id, theme, colour, width, pts: [[px, pz], ...] }.
+const lineAt = (pts, z) => {
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[i + 1];
+    if (z >= z0 && z <= z1 && z1 > z0) return x0 + ((x1 - x0) * (z - z0)) / (z1 - z0);
+  }
+  return null;
+};
+export const PAINT_PATHS = BARE ? [] : LD.LANE_PAINT.map((p) => {
+  const pts = [], n = Math.max(1, Math.ceil((p.z[1] - p.z[0]) / 2));
+  for (let i = 0; i <= n; i++) {
+    const z = p.z[0] + ((p.z[1] - p.z[0]) * i) / n, x = lineAt(LINES[p.line], z);
+    if (x != null) pts.push([x, z]);
+  }
+  // the offset is across the path (to the rider's right is +px)
+  const off = p.off || 0;
+  const out = pts.map(([x, z], i) => {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)];
+    const tx = b[0] - a[0], tz = b[1] - a[1], l = Math.hypot(tx, tz) || 1;
+    return [x + (off * tz) / l, z - (off * tx) / l];
+  });
+  return { id: p.id, line: p.line, theme: p.theme, colour: THEMES[p.theme].hex, width: LD.LANE_PAINT_WIDTH, pts: out };
+});
 
 export const SCENERY = {
   ...G.SCENERY,

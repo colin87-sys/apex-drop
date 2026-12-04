@@ -16,7 +16,7 @@ import { straightPop } from '../tools/physics/pop-audit.mjs';
 import { designSpeed, sizeOf } from '../src/sim/launch.js';
 
 const DT = 1 / 120;
-const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingMiddle'];
+const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingRight'];
 
 test('colliders: every scenery box and cable has one, in a known class', () => {
   const ids = new Set(COLLIDERS.map((c) => c.id));

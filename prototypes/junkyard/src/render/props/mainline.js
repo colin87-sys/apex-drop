@@ -12,7 +12,7 @@ import { addPaintedTube, addPosts } from './rails.js';
 import { buildContainer } from './container.js';
 import { lattice, beam, rng } from './parts.js';
 import {
-  BOXES, BONKS, KICKERS, QUARTERS, STAIR_PROPS, SCENERY_BOXES, SCENERY_CABLES, PAINT_LINES, FINISH, LIFT_GATES, ZONES, TERRAFORM,
+  BOXES, BONKS, KICKERS, QUARTERS, STAIR_PROPS, SCENERY_BOXES, SCENERY_CABLES, PAINT_LINES, PAINT_PATHS, FINISH, LIFT_GATES, ZONES, TERRAFORM,
 } from '../../park/layout.js';
 import { SOLIDS } from '../../park/solids.js';
 import { seamWalls } from '../../park/seams.js';
@@ -26,6 +26,7 @@ import { skinOf } from '../../park/zones.js';
 import { RAIL_Q_BY_ID, railAt } from '../../sim/railQuery.js';
 import { decalQuad } from './decals.js';
 import { atlasRect, ATLAS_WORDS } from '../graffiti.js';
+import { THEMES } from '../../park/layout/themes.js';
 import { buildObjectProps } from './objects.js';
 
 const P = PALETTE;
@@ -391,6 +392,35 @@ function arrowSign(pb, cx, cz, arrows, h = 3.2) {
   });
 }
 
+/**
+ * Lane themes L4 (FABLE-LANE-THEMES-PLAN 3.4, 3.5): a lane sign, an overhead board on two posts with one panel per way
+ * ([theme, dir]): the theme's colour, its icon and word (a decal from the atlas, SIGN_FACES) and a black arrow under
+ * them, -1 left, 0 down the hill, 1 right. Panels from 3.0 to 4.8 m, as colliders.js has them.
+ */
+function laneSign(pb, cx, cz, panels) {
+  const y = snowAt(cx, cz);
+  const wd = panels.length * 2.6;
+  for (const s of [-1, 1]) pb.rod(W(cx + s * (wd / 2 - 0.3), y - 0.4, cz), W(cx + s * (wd / 2 - 0.3), y + 5.2, cz), 0.08, m(C.steel), 6);
+  pb.box(cx - wd / 2, y + 4.8, -(cz - 0.04), cx + wd / 2, y + 5.0, -(cz + 0.04), m(C.steel));
+  panels.forEach(([theme, dir], i) => {
+    const th = THEMES[theme], x = cx - wd / 2 + 1.3 + i * 2.6, yy = y + 3.0;
+    pb.box(x - 1.22, yy, -(cz - 0.05), x + 1.22, yy + 1.8, -(cz + 0.05), m(th.hex, { rust: 0.04, chip: 0.2 }));
+    // the face: icon and word in the top 1.1 m, facing up the hill
+    (pb.decals ||= []).push(decalQuad(W(x, yy + 1.22, cz - 0.07), new THREE.Vector3(0, 0, 1), 2.3, 1.1, atlasRect(`SIGN ${th.word}`)));
+    const s = new THREE.Shape();
+    s.moveTo(-0.5, -0.12); s.lineTo(0.12, -0.12); s.lineTo(0.12, -0.3); s.lineTo(0.5, 0); s.lineTo(0.12, 0.3); s.lineTo(0.12, 0.12); s.lineTo(-0.5, 0.12);
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false });
+    g.rotateZ(dir === 0 ? -Math.PI / 2 : dir < 0 ? Math.PI : 0);
+    g.translate(x, yy + 0.38, -cz + 0.07);
+    pb.add(g, { colour: lin(C.black), cap: 0, ink: false });
+  });
+}
+
+/** Lane themes L4: a painted lane line on the snow (layout PAINT_PATHS), dashed so it reads as a road marking. */
+function paintPath(pb, p) {
+  for (let i = 0; i + 1 < p.pts.length; i += 2) ribbon(pb, [p.pts[i], p.pts[i + 1]], p.width, p.colour, 0.05);
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Features
 // ---------------------------------------------------------------------------------------------------------
@@ -728,6 +758,8 @@ function sceneryProp(pb, b, i) {
   if (/^LS-STACK/.test(id)) return crushedStack(pb, b, i + 5);
   if (id === 'LS-BUS') return bus(pb, b);
   if (kind === 'chalet') { chalet(pb, cx, cz, b.sx, b.sz, { wall: b.colour, storeys: b.H > 4.8 ? 2 : 1, seed: i + 3, axis: b.sx > b.sz ? 'x' : 'z' }); return; }
+  // zone themes Z3b: the snowed-in log cabin under The Cannon (CT-PUMP)
+  if (kind === 'cabin') return logCabin(pb, { px0: cx - hx, px1: cx + hx, pz0: cz - hz, pz1: cz + hz, bottom: lo - 0.3, wallTop: lo - 0.3 + b.H * 0.72 }, { roof: 'pitched', colour: b.colour, seed: i + 5 });
   if (kind === 'hut' || kind === 'shed') {
     const top = lo - 0.3 + b.H;
     pb.box(cx - hx, lo - 0.3, -(cz - hz), cx + hx, top, -(cz + hz), m(b.colour, { rust: 0.45, chip: 0.4 }));
@@ -762,6 +794,7 @@ function sceneryProp(pb, b, i) {
     for (let k = 0; k < 5; k++) flag(pb, cx + dir * k * 9, cz + k * 12, b.colour);
     return;
   }
+  if (kind === 'lanesign') return laneSign(pb, cx, cz, b.panels);
   if (kind === 'splitsign') return arrowSign(pb, cx, cz, [['#F5C518', -1], [P.pink, 0], [P.cyan, 1]]);
   if (kind === 'sign') return arrowSign(pb, cx, cz, [['#F5C518', -1], [P.pink, 0]]);
   if (kind === 'fence') return catchFence(pb, [[cx - hx, cz], [cx + hx, cz]], 3);
@@ -786,6 +819,8 @@ function solidProp(pb, s, b, i) {
     pb.box(s.px0 - 0.2, s.top - 0.5, -(s.pz0 - 0.2), s.px1 + 0.2, s.top - 0.25, -(s.pz1 + 0.2), m('#25282e'));
     return;
   }
+  // zone themes Z3b: the Trapper's cabin (BCH1), its snow slab the ridden roof
+  if (b.kind === 'cabin') return logCabin(pb, { ...s, wallTop: s.top - 0.45 }, { colour: b.colour || C.wood, seed: i + 2 });
   if (b.kind === 'funbox') {
     pb.box(s.px0, s.bottom, -s.pz0, s.px1, s.top, -s.pz1, m(C.white, { chip: 0.3 }));
     pb.box(s.px0 - 0.02, s.top - 0.08, -s.pz0, s.px1 + 0.02, s.top + 0.005, -s.pz1, m(P.cyan, { ink: false, cap: 0 }));
@@ -844,6 +879,7 @@ export function buildMainlineProps() {
     pick(az, ax).rod(W(ax, snowAt(ax, az) + ah, az), W(bx, snowAt(bx, bz) + bh, bz), 0.03, { colour: lin('#2a2c31'), cap: 0, ink: false }, 5);
   }
   for (const l of PAINT_LINES) paintLine(pick(l.pz, (l.px0 + l.px1) / 2), l);
+  for (const p of PAINT_PATHS) paintPath(pick(p.pts[0][1], p.pts[0][0]), p);
   finishArch(pick(FINISH.pz), FINISH);
   for (const g of LIFT_GATES) liftGate(pick(g.at[1], g.at[0]), g);
   // world objects (stage W2): rings, taps, rocks, gates, spray targets, in their own small builders (120 m of a zone),
@@ -905,3 +941,48 @@ function fenceRail(pb, path) {
   }
 }
 const WOOD_RAILS = { log: logRail, fence: fenceRail };
+
+/** Zone themes Z3b (catalogue B-018, B-029): a snowed-in log cabin over a footprint { px0, px1, pz0, pz1 }, walls
+ *  from `bottom` to `wallTop`. `roof: 'flat'`: a level slab of snow from wallTop to `top` that overhangs the walls,
+ *  with a rounded cornice on its downhill eave and a few icicles (BCH1: the slab is the ridden roof, so nothing stands
+ *  on it). `roof: 'pitched'`: a snowy pitched roof on top (the cabin under The Cannon, CT-PUMP). The uphill end is
+ *  buried: the logs run on into the snow. About 500 triangles. */
+function logCabin(pb, { px0, px1, pz0, pz1, bottom, wallTop, top }, { roof = 'flat', colour = C.wood, seed = 1 } = {}) {
+  const wood = (hex, o = {}) => ({ colour: lin(hex), rust: 0, chip: 0.35, cap: 1, ink: false, ...o });
+  const cx = (px0 + px1) / 2, cz = (pz0 + pz1) / 2, hx = (px1 - px0) / 2, hz = (pz1 - pz0) / 2;
+  const dark = lin(colour).multiplyScalar(0.62).getHexString();
+  // the body (inked, so the cabin reads at range), then the logs on the long sides and the downhill gable
+  pb.box(px0, bottom, -pz0, px1, wallTop, -pz1, mi(colour, { rust: 0.02, chip: 0.2 }));
+  const r = rng(seed), LOG = 0.34;
+  for (let y = bottom + LOG / 2, k = 0; y < wallTop - 0.1; y += LOG, k++) {
+    const hex = k % 2 ? colour : `#${dark}`, o = wood(hex);
+    for (const x of [px0 - 0.06, px1 + 0.06]) pb.rod(W(x, y, pz0 - 0.25), W(x, y, pz1 + 0.25), 0.17, o, 5);
+    pb.rod(W(px0 - 0.25, y, pz1 + 0.06), W(px1 + 0.25, y, pz1 + 0.06), 0.17, o, 5);
+  }
+  // windows on the long sides (dark panes, light frames) and a door with a window beside it on the downhill gable
+  const pane = m('#1e2a33', { ink: false }), frame = wood('#d9cdb8');
+  const wy = Math.max(bottom + 0.9, wallTop - 1.7);
+  for (const s of [-1, 1]) {
+    const x = cx + s * (hx + 0.24), z = cz + hz * (0.15 + r() * 0.2);
+    pb.box(x - 0.05, wy - 0.08, -(z - 0.58), x + 0.05, wy + 0.98, -(z + 0.58), frame);
+    pb.box(Math.min(x, x + s * 0.08), wy, -(z - 0.48), Math.max(x, x + s * 0.08), wy + 0.9, -(z + 0.48), pane);
+  }
+  const gz = pz1 + 0.24, dy = Math.max(bottom, snowAt(cx - hx * 0.4, pz1 + 0.5) - 0.1);
+  pb.box(cx - hx * 0.4 - 0.5, dy, -(gz - 0.04), cx - hx * 0.4 + 0.5, dy + 2.0, -(gz + 0.06), wood('#3a2a1c'));
+  pb.box(cx + hx * 0.35 - 0.55, wy - 0.08, -(gz - 0.02), cx + hx * 0.35 + 0.55, wy + 0.98, -(gz + 0.05), frame);
+  pb.box(cx + hx * 0.35 - 0.45, wy, -(gz + 0.04), cx + hx * 0.35 + 0.45, wy + 0.9, -(gz + 0.08), pane);
+  const snow = { colour: lin(C.snow), rust: 0, chip: 0, cap: 0, ink: true };
+  if (roof === 'pitched') {
+    pitchedRoof(pb, cx, cz, hx * 2 + 0.5, hz * 2 + 0.5, wallTop, Math.min(hx, hz) * 0.47, 'z', 0.5);
+    return;
+  }
+  // the snow slab: its top is the ridden roof, overhanging 0.35 m; a rounded cornice and icicles on the downhill eave
+  const O = 0.35;
+  pb.box(px0 - O, wallTop, -(pz0 - O), px1 + O, top, -(pz1 + O), snow);
+  pb.box(px0 - O - 0.04, wallTop - 0.14, -(pz0 - O), px1 + O + 0.04, wallTop, -(pz1 + O + 0.04), wood('#2e2218'));
+  pb.rod(W(px0 - O, top - 0.2, pz1 + O), W(px1 + O, top - 0.2, pz1 + O), 0.24, snow, 7);
+  for (let x = px0 + 0.2; x < px1; x += 0.9 + r() * 0.8) {
+    const L = 0.35 + r() * 0.5;
+    pb.rod(W(x, wallTop - 0.1 - L, pz1 + O - 0.05), W(x, wallTop - 0.1, pz1 + O - 0.05), 0.0, { colour: lin('#dfefff'), rust: 0, chip: 0, cap: 0, ink: false }, 4, 0.07);
+  }
+}

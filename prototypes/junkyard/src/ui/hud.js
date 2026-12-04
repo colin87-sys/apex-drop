@@ -152,15 +152,31 @@ const CSS = `
   box-shadow: 0 0 0 2px rgba(27,31,59,0.35); opacity: 0; pointer-events: none; }
 #hud .touch.on { animation: jjtouch 0.32s ease-out; }
 @keyframes jjtouch { 0% { opacity: 0.9; transform: scale(0.5); } 100% { opacity: 0; transform: scale(1.3); } }
+/* lane themes L4: the split banner (the ways at a lane sign, left to right) and the lane banner (the lane's stake) */
+#hud .laneban { position: absolute; left: 50%; top: 31%; transform: translateX(-50%) skewX(-12deg) scale(0.8); opacity: 0; display: flex; gap: 6px;
+  transition: opacity 0.18s, transform 0.18s cubic-bezier(.2,1.6,.4,1); pointer-events: none; white-space: nowrap; }
+#hud .laneban.show { opacity: 1; transform: translateX(-50%) skewX(-12deg) scale(1); }
+#hud .laneban > span { background: var(--c); color: var(--ink); padding: 4px 10px 3px; font: 900 15px/1.1 system-ui, sans-serif; letter-spacing: 0.5px;
+  box-shadow: 0 2px 0 var(--ink); display: flex; flex-direction: column; align-items: center; }
+#hud .laneban > span > * { transform: skewX(12deg); }
+#hud .laneban small { font: 800 10px/1.2 system-ui, sans-serif; letter-spacing: 1px; opacity: 0.85; }
+#hud .laneban.lane > span { font-size: 20px; padding: 5px 16px 4px; }
+#hud .link em { color: var(--lane, #fff); }
+#hud .tricks .chip small i { font-style: normal; color: var(--accent); margin-left: 4px; }
+@media (orientation: portrait) { #hud .laneban { top: 33%; } #hud .laneban > span { font-size: 12px; padding: 3px 6px 2px; } #hud .laneban.lane > span { font-size: 17px; } }
 @media (max-height: 420px) { #hud .paused ul { columns: 2; column-gap: 18px; } #hud .paused .panel { max-width: 92vw; } }
 @keyframes jjpulse { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.07); } }
 @media (orientation: portrait) { #hud .stamp { top: 15%; font-size: 32px; } #hud .grade { top: 22%; } #hud .word { top: 27%; } #hud .trickname { top: 80%; } }
 `;
 
-const ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', other: '#FFFFFF' };
+const ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', wall: '#F5C518', ground: '#1FC7D4', other: '#FFFFFF' };
 const POPUP = { TIME: 1.1, MAX: 4, RISE: 70 };
 export function configurePopups(o) { Object.assign(POPUP, o); }
-const LANE_NAMES = { yard: 'YARD', main: 'MAIN', courts: 'COURTS' };
+// lane themes L4 (FABLE-LANE-THEMES-PLAN 3.4, H1): each lane by its theme's word and colour
+const LANE_NAMES = { yard: 'FLOW', main: 'AIR', courts: 'STREET' };
+const THEME_HEX = { FLOW: '#F5C518', AIR: '#FF4FA3', STREET: '#1FC7D4' };
+const LANE_HEX = { yard: THEME_HEX.FLOW, main: THEME_HEX.AIR, courts: THEME_HEX.STREET };
+const ARROW = { '-1': '\u25C0', 0: '\u25BC', 1: '\u25B6' };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
 // Zone themes Z2: the zone card's icon, a 20 x 20 glyph in the accent colour (identity `icon`)
@@ -204,6 +220,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
     <div class="chip word"><span></span></div>
     <div class="chip zone"><span><svg viewBox="0 0 20 20"></svg><b></b><small></small></span></div>
+    <div class="laneban"></div>
     <div class="finish"><b>FINISH</b><div class="medal"></div><small></small><div class="more"></div></div>
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2>
@@ -216,6 +233,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   const flowBar = $('.flow i'), flowBox = $('.flow'), flowWord = $('.flowword'), banked = $('.score .banked');
   const tricks = $('.tricks'), timer = $('.timer'), timerBar = $('.timer i'), scoreEl = $('.score');
   const grade = $('.grade'), gradeText = $('.grade span'), stamp = $('.stamp'), word = $('.word'), wordText = $('.word span');
+  const laneBan = $('.laneban');
   const zone = $('.zone'), zoneText = $('.zone b'), zoneSub = $('.zone small'), zoneIcon = $('.zone svg'), finish = $('.finish'), finishText = $('.finish small');
   const prompt = $('.prompt'), paused = $('.paused'), spotsList = $('.paused ul');
   const perf = $('.paused .perf'), touchEls = [...root.querySelectorAll('.touch')];
@@ -364,6 +382,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       linkEl.classList.toggle('show', mult > 1 || !!lane);
       linkMul.textContent = `x${mult % 1 ? mult.toFixed(2).replace(/0$/, '') : mult}`;
       linkLane.textContent = lane ? LANE_NAMES[lane] : '';
+      linkEl.style.setProperty('--lane', LANE_HEX[lane] || '#fff');
       linkBar.style.width = `${(timer * 100).toFixed(1)}%`;
     },
     /** Fun pass 1g: a pop-up over the rider (points and a name), kept for FEEL.POPUP_TIME. */
@@ -391,7 +410,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       }
     },
     /** A scoring entry: a chip in the lower-right list (the last four, newest at the bottom). */
-    entry({ name, family, pts }) {
+    entry({ name, family, pts, staked = 0, lane = null }) {
       const c = document.createElement('div');
       c.className = 'chip';
       c.style.setProperty('--accent', ACCENT[family] || '#fff');
@@ -399,6 +418,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       c.firstChild.textContent = name;
       const s = document.createElement('small');
       s.textContent = fmt(pts);
+      // lane themes L4: a staked entry shows its lane's multiplier in the lane's colour
+      if (staked && staked !== 1) { const t = document.createElement('i'); t.textContent = `x${staked}`; t.style.color = LANE_HEX[lane] || '#fff'; s.appendChild(t); }
       c.firstChild.appendChild(s);
       tricks.insertBefore(c, timer);
       chips.push(c);
@@ -422,6 +443,32 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       if (typeof sub === 'number') { ms = sub; sub = ''; }
       zoneText.textContent = name; zoneSub.textContent = sub || ''; zoneIcon.innerHTML = ZONE_ICONS[icon] || '';
       flash(zone, ms);
+    },
+    /** Lane themes L4: at a lane sign, its ways left to right ([theme, dir, name]), each in its theme's colour. */
+    split(ways, ms = 2200) {
+      laneBan.className = 'laneban split';
+      laneBan.innerHTML = '';
+      for (const [theme, dir, name] of ways) {
+        const el = document.createElement('span');
+        el.style.setProperty('--c', THEME_HEX[theme] || '#fff');
+        const b = document.createElement('b'); b.textContent = `${dir < 0 ? ARROW[-1] + ' ' : ''}${name}${dir > 0 ? ' ' + ARROW[1] : dir === 0 ? ' ' + ARROW[0] : ''}`;
+        const sm = document.createElement('small'); sm.textContent = theme;
+        el.append(b, sm);
+        laneBan.appendChild(el);
+      }
+      flash(laneBan, ms);
+    },
+    /** Lane themes L4: entering a lane, "FLOW LINE" and what it pays (layout/themes.js STAKE_WORDS). */
+    lane(theme, stakes = '', ms = 1800) {
+      laneBan.className = 'laneban lane';
+      laneBan.innerHTML = '';
+      const el = document.createElement('span');
+      el.style.setProperty('--c', THEME_HEX[theme] || '#fff');
+      const b = document.createElement('b'); b.textContent = `${theme} LINE`;
+      const sm = document.createElement('small'); sm.textContent = stakes;
+      el.append(b, sm);
+      laneBan.appendChild(el);
+      flash(laneBan, ms);
     },
     /** Park v2: the finish card at the arch: the run's time, top speed and score. */
     finish({ time, top, total: t, medal = null, bestLine = 0, bestLane = null, lane = null, tags = null }, ms = 5000) {

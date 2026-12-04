@@ -45,7 +45,7 @@ export function features() {
 }
 
 let SAMPLES = null;
-const LINES_SAMPLED = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingMiddle'];
+const LINES_SAMPLED = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingRight'];
 // the Garden's own lines start on the Garden deck (they are laps there, not runs from the summit)
 function traceGarden(line) {
   const P = L.LINES[line];

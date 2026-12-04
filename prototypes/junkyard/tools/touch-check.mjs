@@ -67,6 +67,9 @@ const SPOTS = {
   mediumShort: { t: 9.8, from: 'WRC', label: 'WRC (1.88 s air)' },
   short: { t: 116, from: 'K3', label: 'K3 (0.99 s air)' },
   rail: { t: 34.6, rail: 'BTR1', label: 'rail BTR1' },
+  // the half pipe (pipe plan P0): the yard line from its start, handed over at the pipe's top (pz 962), staged by
+  // stagePipe to a wall visit and a moment on it
+  pipe: { line: 'yard', label: 'The Trough' },
 };
 
 // ---- gestures (screen axes: x right, y down; angles in degrees, 0 = right, 90 = down)
@@ -176,16 +179,58 @@ async function stage(page, spot, { takeover = 'air', airTime = 0.12, meter = nul
   return ok;
 }
 
+// pipe plan P0: the moments on a wall a gesture is played at (r the rider, w its wall ride)
+const PIPE_WHEN = {
+  halfway: 'w && w.ws > 0 && w.d >= w.g.xr * 0.845',
+  top: 'w && w.ws > 0 && w.ws < 2.5 && w.d > w.g.xr * 0.3',
+  gold: 'w && r.wallZone',
+  air: 'r.mode === "AIR" && r.airTime > 0.15 && /TRQ/.test(r.takeoffFrom || "")',
+};
+/** Hand over at the pipe's top, then ride hands-off to the visit-th wall ridden up (1 = the first) and the moment
+ * `when`. `slow` (m/s) holds the entry speed and a 46 degree heading on the floor (a hand-steered line). */
+async function stagePipe(page, { visit = 1, when = 'gold', slow = 0 } = {}) {
+  await page.evaluate(INSTRUMENT);
+  return page.evaluate(({ visit, cond, slow }) => {
+    const g = window.__game, r = g.rider;
+    g.hud.hidePrompt();
+    const tick = () => window.__tick(1, { dt: 1 / 60, render: false });
+    for (let k = 0; k < 9000 && r.z < 962; k++) tick();
+    g.start();
+    window.__inp = [];
+    const ci = g.control.input.bind(g.control);
+    g.control.input = (rr) => { const i = ci(rr); const sig = ['pop', 'tap', 'slash'].filter((n) => i[n]).concat(['flick', 'popDir', 'preFlick', 'release'].filter((n) => i[n]).map((n) => `${n}:${i[n]}`)); if (sig.length) window.__inp.push({ sig: sig.join(' '), mode: rr.mode, wall: !!rr.wallRide, zone: !!rr.wallZone }); return i; };
+    if (slow) {
+      const fr = g.frame; let held = 0;
+      g.frame = (dt, p) => { if (!r.wallRide && r.mode === 'RIDE' && held < 200 && r.z < 1000) { r.speed = Math.min(r.speed, slow); r.heading = Math.sign(Math.sin(r.heading) || 1) * 0.8; held++; } fr(dt, p); };
+    }
+    const test = new Function('r', 'w', `return ${cond}`);
+    let n = 0, prev = false;
+    for (let k = 0; k < 3000; k++) {
+      const w = r.wallRide;
+      if (w && w.g.q.pipe && w.ws > 0 && !prev) n++;
+      prev = !!(w && w.g.q.pipe) || (prev && r.mode === 'AIR');
+      if (n >= visit && test(r, w)) break;
+      if (r.z > 1150) return { fail: 'left the pipe' };
+      tick();
+    }
+    window.__ev0 = window.__events.length;
+    window.__trace.length = 0; window.__gest.length = 0; window.__inp.length = 0;
+    const w = r.wallRide;
+    return { z: +r.z.toFixed(0), wall: w ? w.g.q.id : null, side: w ? w.g.side : (Math.sin(r.heading) < 0 ? -1 : 1), share: w ? +(w.d / w.g.xr).toFixed(2) : null, ws: w ? +w.ws.toFixed(1) : null, zone: !!r.wallZone, kmh: Math.round(r.speed * 3.6), mode: r.mode };
+  }, { visit, cond: PIPE_WHEN[when], slow });
+}
+
 async function collect(page) {
   return page.evaluate(() => ({
     events: window.__events.slice(window.__ev0).map((e) => {
       const o = { type: e.type };
-      for (const k of ['kind', 'dir', 'name', 'grade', 'steps', 'mult', 'from', 'air', 'airTime', 'perfect', 'rail', 'how', 'left']) if (e[k] !== undefined) o[k] = typeof e[k] === 'number' ? +e[k].toFixed(2) : e[k];
+      for (const k of ['kind', 'dir', 'name', 'grade', 'steps', 'mult', 'from', 'air', 'airTime', 'perfect', 'rail', 'how', 'left', 'id', 'wall', 'pop']) if (e[k] !== undefined) o[k] = typeof e[k] === 'number' ? +e[k].toFixed(2) : e[k];
       if (e.tricks) o.tricks = e.tricks.map((t) => t.name);
       return o;
     }),
     gestures: window.__gest.slice(),
     trace: window.__trace.slice(),
+    inputs: (window.__inp || []).slice(),
   }));
 }
 
@@ -349,6 +394,35 @@ SCENARIOS.push({
   check: (r) => { const gr = r.events.filter((e) => e.type === 'grab').map((e) => e.name); return { pass: gr.length > 0, actual: gr.join(',') || 'no grab' }; },
 });
 
+// ---- the half pipe (pipe plan P0, section 1.4 and 9): today's behaviour as a baseline. Stage P1 (lock-on and the
+// pop law) changes the carve rows on purpose: there a tap or flick up near the top must give an air.
+const wallTakeoff = (ev) => ev.find((e) => e.type === 'takeoff' && e.kind === 'quarter');
+const wallKind = (ev) => { const k = wallTakeoff(ev); if (k) return `air ${k.air} s${k.pop ? ' popped' : ''}`; const w = ev.find((e) => e.type === 'wall' && e.kind); return w ? `wall ${w.kind}` : 'nothing'; };
+const readOf = (r) => r.inputs.map((i) => `${i.sig} [${i.mode}${i.wall ? ', wall' : ''}${i.zone ? ', gold' : ''}]`).join('; ') || 'nothing read';
+const hudAll = (tr) => [...new Set(tr.flatMap((s) => s.hud))];
+const PIPE_ROWS = [
+  // the owner's case: a hand-steered line (56 km/h entry, 46 degrees) carves the first wall; a tap or flick up near its
+  // top is read and does nothing
+  { name: 'pipe-carve-tap', stage: { visit: 1, when: 'top', slow: 15.5 }, gesture: 'tap near the top of a carve (first wall, entry held at 56 km/h)', play: (h) => h.tap(),
+    expected: 'today (baseline): pop read on the wall, the wall stays a carve, no air', check: (r) => !wallTakeoff(r.events) && r.inputs.some((i) => /pop/.test(i.sig) && i.wall) },
+  { name: 'pipe-carve-flick-up', stage: { visit: 1, when: 'halfway', slow: 15.5 }, gesture: 'flick up halfway up a carve (first wall, entry held at 56 km/h)', play: (h) => h.flick(IDEAL.up + ERR.up),
+    expected: 'today (baseline): pop read on the wall, the wall stays a carve, no air', check: (r) => !wallTakeoff(r.events) && r.inputs.some((i) => /pop/.test(i.sig) && i.wall) },
+  // hands-off, the fourth wall is fast enough: a tap in the gold zone is a PERFECT POP
+  { name: 'pipe-gold-tap', stage: { visit: 4, when: 'gold' }, gesture: 'tap in the gold zone (fourth wall, hands-off line)', play: (h) => h.tap(),
+    expected: 'a popped air off the wall, PERFECT POP on screen', check: (r) => { const k = wallTakeoff(r.events); return !!(k && k.pop) && hudAll(r.trace).some((x) => /PERFECT POP/.test(x)) && r.events.some((e) => e.type === 'pop' && e.perfect); } },
+  { name: 'pipe-gold-flick-up-left', stage: { visit: 4, when: 'gold' }, gesture: 'flick up-left in the gold zone (fourth wall)', play: (h) => h.flick(IDEAL['up-left'] + ERR['up-left']),
+    expected: 'today (baseline): a pre-wind, no pop: the plain air of the wall, no trick at the take-off', check: (r) => { const k = wallTakeoff(r.events); return !!k && !k.pop && r.inputs.some((i) => /preFlick:up-left/.test(i.sig)); } },
+  { name: 'pipe-air-flick-up', stage: { visit: 4, when: 'air' }, gesture: 'flick up 0.15 s after leaving the lip (fourth wall)', play: (h) => h.flick(IDEAL.up + ERR.up),
+    expected: 'a BACKFLIP named in the air, landed back on the wall', check: (r) => { const st = starts(r.events)[0]; const l = landOf(r.events); return !!(st && /BACKFLIP/.test(st.name) && l && /TRQ/.test(l.wall || '')); } },
+];
+for (const row of PIPE_ROWS) {
+  SCENARIOS.push({
+    name: row.name, spot: 'pipe', pipe: row.stage, gesture: row.gesture, expected: row.expected,
+    play: (h) => row.play(h).then(() => h.run(2600)),
+    check: (r) => ({ pass: !!row.check(r), actual: `at ${r.staged.wall || r.staged.mode} ${r.staged.share != null ? `${Math.round(r.staged.share * 100)}% across, ws ${r.staged.ws}` : ''}${r.staged.zone ? ' (gold)' : ''} ${r.staged.kmh} km/h; read ${readOf(r)}; ${wallKind(r.events)}; ${fmtStarts(r.events)}; HUD ${hudAll(r.trace).slice(0, 5).join(' / ') || 'none'}` }),
+  });
+}
+
 async function main() {
   const srv = await serve();
   const origin = `http://127.0.0.1:${srv.address().port}`;
@@ -363,14 +437,16 @@ async function main() {
       page.on('pageerror', (e) => errors.push(e.message));
       try { await page.addInitScript(() => { try { localStorage.setItem('junkyard-jam-guide-seen', '1'); } catch { /* none */ } }); } catch { /* none */ }
       const spot = SPOTS[sc.spot];
-      await page.goto(`${origin}/?line=main&t=${spot.t}&tricks=0&drive=1`, { waitUntil: 'load' });
+      await page.goto(`${origin}/?line=${spot.line || 'main'}${spot.t ? `&t=${spot.t}` : ''}&tricks=0&drive=1`, { waitUntil: 'load' });
       await page.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 100 });
       const cdp = await ctx.newCDPSession(page);
       const h = createHarness(page, cdp);
       h.page = page;
-      const staged = await stage(page, spot, sc.opts || {});
+      const staged = sc.pipe ? await stagePipe(page, sc.pipe) : await stage(page, spot, sc.opts || {});
+      if (staged.fail) { console.log(`FAIL  ${sc.name}: staging: ${staged.fail}`); results.push({ name: sc.name, gesture: sc.gesture, expected: sc.expected, pass: false, actual: `staging: ${staged.fail}` }); await ctx.close(); continue; }
       await sc.play(h);
       const r = await collect(page);
+      r.staged = staged;
       let verdict;
       try { verdict = sc.check(r); } catch (e) { verdict = { pass: false, actual: `check failed: ${e.message}` }; }
       if (errors.length) { verdict.pass = false; verdict.actual += `; page errors: ${errors.join(' | ')}`; }

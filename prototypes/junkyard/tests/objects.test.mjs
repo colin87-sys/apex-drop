@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rideAll, lintObjects, lintTable, fitObjects, FIT_TOL, LINES } from './objects.mjs';
+import { rideAll, lintObjects, lintTable, fitObjects, FIT_TOL, LINES, popTable, popTotals, goldTargets } from './objects.mjs';
 import { ZONES } from '../src/park/layout.js';
 import { OBJECTS, OBJECT_COLLIDERS, RING_ZONES, TAP_TARGETS, collidersOf, sensorOf, objectsNear, zSpan } from '../src/park/objects.js';
 
@@ -15,7 +15,7 @@ const LINT = lintObjects(RIDES);
 
 // Objects each line scores with no input, at least: the counts after stage W4's refit and second pass (the plan's W0
 // floors were main 15, yard 18, courts 12, forkLeft 14, blockLeft 14, blockRight 15, provingLeft 15, provingMiddle 14).
-const AUTO_MIN = { main: 16, yard: 19, courts: 17, forkLeft: 15, blockLeft: 18, blockRight: 19, provingLeft: 16, provingMiddle: 16 }; // W4
+const AUTO_MIN = { main: 16, yard: 19, courts: 17, forkLeft: 15, blockLeft: 18, blockRight: 18, provingLeft: 16, provingRight: 16 }; // W4 (lane themes L2: provingMiddle's route is main's now, provingRight the old main route; blockRight rides Scaffold Alley, off the parapet BTQ2, and G-BT7 and T-BT6 moved onto it: 18)
 const REACH_MIN = 20;
 // Stage W4 (plan 5.1 and 6.2): reachable objects per 100 m of a zone, at least, on the lanes the first pass left thin
 const DENSITY_MIN = [['PROVING LINE', 'courts', 0.8], ['BLOCKTOWN', 'blockLeft', 0.8], ['BLOCKTOWN', 'blockRight', 0.8]];
@@ -62,7 +62,7 @@ test('objects: colliders and sensors in the physics audit\'s format (plan 4.2)',
 // Lint findings on layout scenery that this plan does not own (the zone files are the layout thread's), reported and
 // kept until the layout moves it: [object id, rule, why].
 const KNOWN = [
-  ['T-GD6', 'O1 run-out', 'the propane tank B6 stands at garden pz 167.5 (1801.5), on main\'s landing; the plan put it at 162 (1796)'],
+  // (T-GD6 cleared: the propane tank B6 moved off main's landing to its run-out, garden (3.2, 175))
 ];
 
 test('objects: the flow-recipe lint (rules O1 to O7) passes on the 32 line rides', () => {
@@ -100,6 +100,19 @@ test(`objects: fitted objects sit on today's flights (rule O10, ${FIT_TOL} m; to
   assert.ok(rows.length >= 28, `${rows.length} fitted objects`);
   const bad = rows.filter((r) => !(r.drift <= FIT_TOL)).map((r) => `${r.o.id} (${r.rule}): ${r.note || `drift ${r.drift.toFixed(2)} m, refit with tools/fit-objects.mjs`}`);
   assert.deepEqual(bad, []);
+});
+
+// Pops against the air targets (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.1, stage N0; tools/fit-objects.mjs --pops).
+// Ratchet rows at today's numbers: of the 25 air targets, the no-pop ride scores 22, a plain pop 8, a PERFECT POP 3,
+// and no target is GOLD. Stage N1 (the GOLD tier, tall taps) raises the plain and PERFECT POP rows and the GOLD count.
+const POP_MIN = { targets: 25, none: 22, plain: 8, gold: 3 };
+const GOLD_MIN = 0;
+
+test('objects: pops against the air targets hold (ratchet N0: no target scored by fewer pops than today)', () => {
+  const t = popTotals(popTable(RIDES));
+  assert.ok(t.goldTaps >= t.targets - 1, `the PERFECT POP rides tapped in the gold zone on ${t.goldTaps} of ${t.targets}`);
+  for (const [k, min] of Object.entries(POP_MIN)) assert.ok(t[k] >= min, `${k}: ${t[k]}, want ${min} or more`);
+  assert.ok(goldTargets().length >= GOLD_MIN, 'GOLD targets');
 });
 
 test('objects: only the sim, the object props and the sounds read the objects (W1: src/sim/objects.js; W2: render/props/objects.js, objectIds.js, audio/sfx.js)', () => {

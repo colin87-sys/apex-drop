@@ -15,7 +15,7 @@ import { rideFlow } from './flow.mjs';
 import { FOOTPRINTS, distanceTo } from '../src/park/footprints.js';
 import { GARDEN } from '../src/park/layout.js';
 
-const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingMiddle'];
+const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingRight'];
 const SEEDS = [0, 3, 7, 11];
 const inGarden = (z) => z >= GARDEN.pz0 && z < GARDEN.pz1;
 

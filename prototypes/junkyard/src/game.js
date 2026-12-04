@@ -30,6 +30,7 @@ import { createEffects } from './render/effects.js';
 import { createTracks } from './render/tracks.js';
 import { createSfx } from './audio/sfx.js';
 import { createZoneLook } from './render/zoneLook.js';
+import { createLaneCues } from './sim/laneCues.js';
 import { snowAt, groundAt } from './park/terrain.js';
 import { createShell, loadSave } from './ui/shell.js';
 import { createTags } from './render/tags.js';
@@ -39,7 +40,7 @@ import { COLLIDERS } from './park/colliders.js';
 
 const SET_PIECES = new Set(COLLIDERS.filter((c) => c.setPiece).map((c) => c.id));
 
-const POP_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', other: '#FFFFFF' };
+const POP_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', wall: '#F5C518', ground: '#1FC7D4', other: '#FFFFFF' };
 const tmpV = new THREE.Vector3();
 // controls fix: the trick's name as it starts, coloured by family
 const TRICK_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', cork: '#FF2E88', rodeo: '#FF2E88', shifty: '#FFFFFF' };
@@ -84,6 +85,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
   const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(), sticky: params.get('freeze') === '1' });
   const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
+  const laneCues = createLaneCues();
   // controls fix: "How to trick", from the pause menu (back to the menu on a tap), and a 6 s glance on the first ride
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
   // trick depth stage 3: first-ride hints (one line, at most twice per device each, never two within 10 s)
@@ -238,8 +240,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (fxOn) fx.update(dt, rider, { flow: score.flowOn });
     }
   }
-  let ffwd = false, ffEnd = 0;
-  const animState = () => riderState(rider, { zone: !!popZoneAt(rider.x, rider.z), paused: game.paused, portrait });
+  let ffwd = false, ffEnd = 0, portraitNow = false; // (the last frame's orientation: animState also runs in the ?t= fast-forward)
+  const animState = () => riderState(rider, { zone: !!popZoneAt(rider.x, rider.z), paused: game.paused, portrait: portraitNow });
   const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step });
 
   /** Fun pass 1e/1f: the finish card's numbers (the score's card, with the tags of each lane). */
@@ -346,6 +348,11 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // zone themes Z2: the zone's snow grade, fog, flurry and sound bed follow the rider; its name card on entry
     // (not again for the same zone within 20 s, never within 2 s of a lane banner)
     zoneLook.update(rider);
+    // lane themes L4: the split banner at each lane sign and the lane banner after the split
+    if (game.playing || !titleMode) for (const c of laneCues.step(rider, score.lane)) {
+      if (c.type === 'split') hud.split(c.sign.ways);
+      else hud.lane(c.theme, c.stakes);
+    }
     game.zone = zoneLook.state.zone;
   }
 
@@ -368,6 +375,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   scene.userData.arrive?.(rider.x, rider.z, rider.heading); // the snow and shadow where the ride starts
 
   game.frame = (dt, portrait) => {
+    portraitNow = !!portrait;
     gestures.tick(); // holds start on the gesture clock (a finger down in the air grabs)
     if (arriveAt && performance.now() >= arriveAt) {
       arriveAt = 0;

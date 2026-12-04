@@ -9,7 +9,7 @@ import { R, L, T, C, AP, DT, G, DEG, KICKER_BY_ID, sizeOf, designV, f1, f2, tabl
 
 const OUT = process.argv[2] || path.join(path.dirname(new URL(import.meta.url).pathname), 'out');
 fs.mkdirSync(OUT, { recursive: true });
-const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingMiddle'];
+const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingRight'];
 const STYLES = { idle: { seeds: [0, 1, 2], wob: 0.04 }, tricks: { seeds: [0, 1], wob: 0.04, tricks: true }, hot: { seeds: [0, 1, 2], wob: 0.04, tricks: true, hot: true }, wander: { seeds: [1, 2, 3, 4, 5, 6], wob: 0.3 } };
 const Q_BY_ID = Object.fromEntries(L.QUARTERS.map((q) => [q.id, q]));
 const clsOf = (id) => (KICKER_BY_ID[id] ? sizeOf(KICKER_BY_ID[id]) : Q_BY_ID[id] ? (Q_BY_ID[id].bank ? 'BANK' : 'QUARTER') : L.SPINES.some((s) => s.id === id) ? 'SPINE' : L.RAILS.some((s) => s.id === id) ? 'RAIL' : id ? 'OTHER' : 'TERRAIN');

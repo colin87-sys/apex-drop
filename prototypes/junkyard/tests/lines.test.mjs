@@ -21,8 +21,10 @@ const TIME = [120, 160];
 // The main line's jumps, top to bottom (the Garden's own kickers are the Garden tests' business)
 // (dense park, FABLE-REVIEW 3.2: the spine fills WRD0, CRK0, BTK0, PLK6, PLT1, LSK2, LSB0 and the rails WRR1, BTR0,
 // FKR0, WAR1 are on the main line too)
-const JUMPS = ['WRD0', 'WRK1', 'WRC', 'BFS1', 'BFS2', 'BFS3', 'CRK0', 'BTK0', 'BTK2', 'WAK1', 'PLF1', 'PLX1', 'PLX2', 'PLX3', 'PLK6', 'PLU1', 'PLT1', 'LSK0', 'LSK2', 'LSK1', 'LSB0'];
-const RAILS_RIDDEN = ['WRR1', 'BTR0', 'BTR1', 'BTWR1', 'BTR4', 'BTWR2', 'FKR0', 'WAR1', 'PLR1', 'PLR2', 'PLP0'];
+// lane themes L2 (FABLE-LANE-THEMES-PLAN 4.1, X1): the main line takes the Sawblade PLK5 in the flow section (the pad
+// PLP0 is provingRight's)
+const JUMPS = ['WRD0', 'WRK1', 'WRC', 'BFS1', 'BFS2', 'BFS3', 'CRK0', 'BTK0', 'BTK2', 'WAK1', 'PLK5', 'PLF1', 'PLX1', 'PLX2', 'PLX3', 'PLK6', 'PLU1', 'PLT1', 'LSK0', 'LSK2', 'LSK1', 'LSB0'];
+const RAILS_RIDDEN = ['WRR1', 'BTR0', 'BTR1', 'BTWR1', 'BTR4', 'BTWR2', 'FKR0', 'WAR1', 'PLR1', 'PLR2'];
 const GAPS = ['CABIN_FEVER', 'HAUL_ROAD', 'ROOF_GAP', 'TRIPLE_CROWN', 'THE_LAST_SEND'];
 
 /** One ride from the summit to the arch. `seed` adds a smooth steering wobble of up to 0.04 (0 for none). */
@@ -67,7 +69,8 @@ test('the main line, 20 runs with a small wobble: every jump landed in its zone,
     assert.equal(o.respawns, 0, `${tag}: respawned`);
     for (const id of JUMPS) {
       assert.ok(id in o.landings, `${tag}: ${id} not jumped`);
-      assert.ok(inLandingZone(id, o.landings[id]), `${tag}: ${id} landed at pz ${o.landings[id].toFixed(1)}, zone ${KICKERS.find((k) => k.id === id).land}`);
+      // (as the side lines: a kicker with no landing zone, the Sawblade PLK5 since lane themes L2, is only jumped)
+      if (KICKERS.find((k) => k.id === id).land) assert.ok(inLandingZone(id, o.landings[id]), `${tag}: ${id} landed at pz ${o.landings[id].toFixed(1)}, zone ${KICKERS.find((k) => k.id === id).land}`);
     }
     for (const id of RAILS_RIDDEN) assert.ok(o.rails.has(id), `${tag}: ${id} not ridden (rode ${[...o.rails].join(' ')})`);
     for (const id of GAPS) assert.ok(o.gaps.includes(id), `${tag}: no ${id} (scored ${o.gaps.join(' ')})`);
@@ -158,9 +161,11 @@ const SIDE = {
   // pipe walls on the Yard's line and four on forkLeft's (it leaves from the left wall straight for TRR1)
   forkLeft: { time: [135, 175], jumps: ['BFS1', 'BFS2', 'BFS3', 'BTK2', 'WAK1', 'TRK1', 'LSK1'], rails: ['BTR1', 'BTWR1', 'BTWR2', 'TRR1'], gaps: ['CABIN_FEVER', 'HAUL_ROAD', 'ROOF_GAP', 'FENCE_HOPPER', 'THE_LAST_SEND'], pipe: 4 },
   blockLeft: { time: BRANCH, jumps: ['BFS3', 'BTK3', 'WAK1', 'PLX1', 'LSK1'], rails: ['BTR6', 'BTWR2', 'PLR1'], gaps: ['HAUL_ROAD', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
-  blockRight: { time: BRANCH, jumps: ['BFS3', 'BTK4', 'WAK1', 'PLX1', 'LSK1'], rails: ['BTR7', 'BTWR2', 'PLR1'], gaps: ['HAUL_ROAD', 'BLOCK_HOP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
+  // lane themes L2 (X2): Scaffold Alley, the STREET way: CRA2, BTA24, BTA5, BTR7, the Block Hop BTK4, BTA18, the Big Lean
+  blockRight: { time: BRANCH, jumps: ['BFS3', 'BTK4', 'WAK1', 'PLX1', 'LSK1'], rails: ['BTA24', 'BTA5', 'BTR7', 'BTWR2', 'PLR1'], gaps: ['HAUL_ROAD', 'BLOCK_HOP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
   provingLeft: { time: BRANCH, jumps: ['BTK2', 'WAK1', 'PLK1', 'PLF1', 'PLX1', 'PLX2', 'PLX3', 'LSK1'], rails: ['BTR1', 'PLR1'], gaps: ['ROOF_GAP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
-  provingMiddle: { time: BRANCH, jumps: ['BTK2', 'WAK1', 'PLK5', 'PLF1', 'PLX1', 'PLX2', 'PLX3', 'LSK1'], rails: ['BTR1', 'PLR1', 'PLR2'], gaps: ['ROOF_GAP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
+  // lane themes L2 (X1): the pad to the cannon rail, the STREET way (the main line's route before L2)
+  provingRight: { time: BRANCH, jumps: ['BTK2', 'WAK1', 'PLF1', 'PLX1', 'PLX2', 'PLX3', 'LSK1'], rails: ['BTR1', 'PLR1', 'PLR2', 'PLP0'], gaps: ['ROOF_GAP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
 };
 
 for (const [line, want] of Object.entries(SIDE)) {

@@ -130,18 +130,28 @@ export const CHAIN = { STEP: 0.5, MAX_STEPS: 4, PER_AIR: 3 };
 // FABLE-REVIEW 3.5: a box top ridden BOX_RIDE s, and a take-off off a terrain roller with TERRAIN_AIR s of air or
 // more, are features too
 export const LINK = { WINDOW: 5, FADE: 1, STEP: 0.25, MAX: 3, SWITCH: 2, BOX_RIDE: 0.5, TERRAIN_AIR: 0.5 };
-// The lanes' stakes: the Yard (left) is the high-score line, the Courts (right) the fast line, the main line the
-// big-gap line. trick: tricks and rails score x this; gap: named gaps x this; speed: points a second above
-// SPEED_FROM m/s (x speed / SPEED_FROM), and the boost meter fills x fill there.
+// The lanes' stakes (lane themes plan, FABLE-LANE-THEMES-PLAN.md 3.3, stage L1): each lane pays double for its own
+// verb, and a stake multiplies only its own family (src/sim/score.js stakeOf()). The yard's old x1.5 on every trick
+// is gone (owner decision 2, src/park/layout/themes.js STAKE_DECISIONS).
+//   yard   FLOW:   wall x2 (wall rides, WALL CARVE, LIP SLASH), wallAir x1.5 (tricks off a quarter, bank, spine or a
+//                  quarter-shaped launch), speed: points a second above SPEED_FROM m/s (x speed / SPEED_FROM) while a
+//                  line is open, and the boost meter fills x fill
+//   main   AIR:    gap x2 (named gaps), air x1.25 (flips, spins and grabs landed from an air of AIR_MIN s or more)
+//   courts STREET: rail x2 (grinds, and spins on and off a rail), ground x1.5 (presses, butters, manuals)
+// Starting values: stage L5 balances them (each lane's showcase points in its own lane within 15% of the mean).
 export const LANE_STAKES = {
-  yard: { trick: 1.5, gap: 1, speed: 0, fill: 1 },
-  main: { trick: 1, gap: 2, speed: 0, fill: 1 },
-  courts: { trick: 1, gap: 1, speed: 120, fill: 1.5 },
+  yard: { theme: 'FLOW', wall: 2, wallAir: 1.5, speed: 300, fill: 1.5 },
+  main: { theme: 'AIR', gap: 2, air: 1.25 },
+  courts: { theme: 'STREET', rail: 2, ground: 1.5 },
   SPEED_FROM: 18, // m/s (65 km/h)
+  AIR_MIN: 1.2, // s: the main line's `air` stake pays on tricks landed from an air this long (ONE BIG ONE's bar)
 };
 // The finish card's medal: the run's points
 // (controls fix, the 5 s combo window: the autopilot on main scores 120k with no gestures and 1.31M with its showcase
 // tricks, was 112k and 541k with the 2 s window; the thresholds are unchanged, see V2-CHANGES "Controls fix")
+// Lane themes L1/L2, re-measured with stage 3 merged (`node tools/lane-stakes.mjs`): no input main 217k, yard 100k,
+// courts 115k (no medal); showcase main 2.73M (1.44 x GOLD), yard 2.41M (1.27), courts 2.87M (1.51), all inside the
+// 1.2 to 1.6 rule, so the stage 3 thresholds stand
 // (trick depth stage 3, the plan's re-measure rule: keep them while the main lane's showcase is 1.2 to 1.6 x GOLD,
 // else scale all three. `node tools/medals.mjs`: the showcase had already drifted to 2.34M with the take-off tiers
 // and stomps, and is 2.46M with rail stances and style; no input 253k. Scaled x1.9: showcase 1.29 x GOLD on main,

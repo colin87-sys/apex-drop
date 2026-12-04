@@ -39,7 +39,7 @@ over('V-BF3', 'The dump trucks (HAUL ROAD)', 'truck', 'BFS3', [-12.7, 12.7, 405,
 tap('T-CR0', 'Crossroads signal lamp', 'lamp', 'CRK0', [1.6, 493.2], 0, 3.6, { cat: 'F-081' });
 
 // ---------------- Blocktown (main, blockLeft, blockRight): street ----------------
-under('U-WR0', 'The split sign', 'sign', 'WRR1', [-3.9, 3.9, 29.5, 30.5], 3.0, 4.8, { existing: 'WR-SPLIT', auto: ['main'] });
+under('U-WR0', 'The split sign (lane themes L4: moved from pz 30 to 16)', 'sign', 'WRD0', [-3.9, 3.9, 15.5, 16.5], 3.0, 4.8, { existing: 'WR-SPLIT', auto: ['main'] });
 under('U-BT1', 'The Gate lintel (raised from 6.5 to 8.4 m)', 'lintel', 'BTWR1', [-13, 13, 600.4, 601.6], 8.4, 9.4, { existing: 'BT-LINTEL', auto: ['main'], cat: 'B-041' });
 pass('P-BT1', 'The snowcat (moved from px 7 to 4.6)', 'snowcat', 'BTK2', [4.6, 727], { existing: 'BT-SNOWCAT', H: 2.8, r: 1.5, phase: 'lip', cat: 'B-038' });
 knock('K-BT2', 'Pallet stacks', 'pallet', 'BTK4', [[28.4, 666], [28.9, 672], [29.3, 678]], { auto: ['blockRight'] });
@@ -47,8 +47,8 @@ tap('T-BT3', 'Hazard lamp (ground tap)', 'lamp', 'BTK3', [-17.4, 729], 0, 1.6, {
 // W4 second pass (plan 5.1: the block lines at 0.8 or more): two each, street kit
 tap('T-BT4', 'Kerb lamp (blockLeft)', 'lamp', 'BTK1', [-19.2, 570.5], 0, 2.1, { auto: ['blockLeft'] });
 gate('G-BT5', 'Street flags (blockLeft)', 'flag', 'BTK1', [-25, 584], [-20, 584], { auto: ['blockLeft'], H: 4, phase: 'run-out' });
-gate('G-BT7', 'Street flags (blockRight)', 'flag', 'BTQ2', [12.1, 568], [17.1, 568], { auto: ['blockRight'], H: 4, phase: 'run-out' });
-tap('T-BT6', 'Kerb lamp (blockRight, ground tap)', 'lamp', 'BTQ2', [19.7, 582], 0, 1.6, { auto: ['blockRight'], ground: true, phase: 'run-out' });
+gate('G-BT7', 'Street flags (blockRight; lane themes L2: moved onto Scaffold Alley)', 'flag', 'BTA24', [24.4, 584], [29.4, 584], { auto: ['blockRight'], H: 4, phase: 'run-out' });
+tap('T-BT6', 'Kerb lamp (blockRight, ground tap; lane themes L2: moved onto Scaffold Alley)', 'lamp', 'BTA24', [24.2, 589.5], 0, 1.6, { auto: ['blockRight'], ground: true, phase: 'run-out' });
 
 // ---------------- The Flume and Crane Yard (yard): junk and cranes ----------------
 ring('R-YD1', 'Mast ring', 'WRB5', [-93.5, 144.9], 3.1, { auto: ['yard'], holder: 'a leaning lattice mast (C-018)', cat: 'C-018' });
@@ -90,9 +90,9 @@ knock('K-CT1', 'Traffic cones', 'cone', 'CTQ1', [[128, 708.2], [134, 709.6], [14
 knock('K-FK2', 'Plastic barriers', 'barrier', 'WAK2', [[56.6, 884], [54.0, 888]], { H: 0.9, r: 0.5 });
 
 // ---------------- The Fork and the Proving Line: event kit ----------------
-ring('R-FK1', 'Signal gantry ring', 'WAK1', [-30.4, 846.5], 5.2, { auto: ['main', 'provingLeft', 'provingMiddle'], holder: 'a signal gantry across the Fork table' });
+ring('R-FK1', 'Signal gantry ring', 'WAK1', [-30.4, 846.5], 5.2, { auto: ['main', 'provingLeft', 'provingRight'], holder: 'a signal gantry across the Fork table' });
 knock('K-PL1', 'Sponsor boards', 'aboard', 'PLF1', [[9.1, 1046], [5.8, 1052], [3.0, 1058]], { H: 1.1, r: 0.5 });
-ring('R-PL1', 'Fin ring (inflatable, on the event truss)', 'PLF1', [0.6, 1093.0], 7.8, { auto: ['main', 'provingLeft', 'provingMiddle'], innerR: 1.9, cat: 'F-034' });
+ring('R-PL1', 'Fin ring (inflatable, on the event truss)', 'PLF1', [-0.3, 1093.0], 7.8, { auto: ['main', 'provingLeft', 'provingRight'], innerR: 1.9, cat: 'F-034' });
 gate('G-PL1', 'Speed gate 1 (feather flags)', 'flag', 'PLX1', [-5, 1118], [0, 1118], { phase: 'rest', H: 4, cat: 'A-072', set: 'speed gates' });
 gate('G-PL2', 'Speed gate 2 (feather flags)', 'flag', 'PLX1', [0, 1134], [5, 1134], { phase: 'rest', H: 4, set: 'speed gates' });
 knock('K-PL2', 'Foam sponsor wall, King One', 'foam', 'PLX1', [[-0.8, 1240], [0.8, 1240]], { auto: ['main'], H: 1.2, r: 0.6 });
@@ -117,7 +117,7 @@ tap('T-GD1', 'Oil drum on D1, left (moved from px -4.8 to -3.2)', 'drum', 'K1', 
 tap('T-GD2', 'Oil drum on D1, right (moved from px 4.8 to 3.2)', 'drum', 'K1', [3.2, 1671], 2.59, 3.49, { existing: 'B2', r: 0.3, on: 'D1', ground: true, set: 'drums' });
 over('V-GD1', 'The bus (BUS GAP)', 'bus', 'K4', [-5.5, 5.5, 1734.75, 1737.25], 3.0, { existing: 'D3', points: 0, quiet: true, auto: ['main'] });
 tap('T-GD4', 'Road sign (ground tap; moved from (15, 1756) to (20.6, 1758))', 'sign', 'P3', [20.6, 1758], 0, 2.4, { existing: 'B4', r: 0.45, ground: true, phase: 'run-out' });
-tap('T-GD6', 'Propane tank (ground tap; moved from (12, 1804) to (5.4, 1801.5))', 'propane', 'SP', [5.4, 1801.5], 0, 2.4, { existing: 'B6', r: 0.5, ground: true, phase: 'run-out' });
+tap('T-GD6', 'Propane tank (ground tap; moved from (12, 1804) to (3.2, 1809))', 'propane', 'SP', [3.2, 1809], 0, 2.4, { existing: 'B6', r: 0.5, ground: true, phase: 'run-out' });
 knock('K-GD3', 'Tyre stacks', 'tyres', 'LSA4', [[33.4, 1822], [33.4, 1824.5], [33.4, 1827]], { H: 1.4, r: 0.55 });
 
 // ---------------- The Last Send ----------------

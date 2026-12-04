@@ -15,7 +15,7 @@ import { rideFlow, summary, fmtGap, zoneOf } from './flow.mjs';
 import { ALTS, ON_LINE, rideAlt, bestNext } from './alts.mjs';
 import * as L from '../src/park/layout.js';
 
-const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingMiddle'];
+const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingRight'];
 const SEEDS = [0, 3, 7, 11];
 
 // Gaps that wait on a later stage: [line, from, to, max s]. (The forkLeft pipe exit, TRQR to TRR1 up to 5.5 s, waited

@@ -183,7 +183,48 @@ export function atlasRect(key) {
   if (key === 'TITLE') return rect(0, 1024, 1024, 512);
   if (key === 'FENCE') return rect(1024, 1024, 512, 512);
   if (key === 'TAG') return rect(1536, 1024, 512, 256);
+  // lane themes L4: the lane signs' faces, an icon and a word, in the bottom row
+  const si = SIGN_FACES.indexOf(key);
+  if (si >= 0) return rect(si * SLOT_W, 1536, SLOT_W, SLOT_H);
   throw new Error(`no atlas slot ${key}`);
+}
+
+// Lane themes L4 (FABLE-LANE-THEMES-PLAN 3.4): a lane sign's face, drawn in ink on a transparent slot over the
+// panel's colour: the theme's icon (FLOW a quarter-circle arc, AIR a wedge with an arrow over it, STREET a bar on
+// two posts) and its word.
+export const SIGN_FACES = ['SIGN FLOW', 'SIGN AIR', 'SIGN STREET'];
+function drawSignFace(ctx, key, x, y, w, h) {
+  const ink = PALETTE.ink || '#1b1f3b';
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = ink; ctx.strokeStyle = ink; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  // the icon in the left third
+  const ix = w * 0.04, iy = h * 0.24, s = h * 0.52;
+  ctx.lineWidth = s * 0.12;
+  ctx.beginPath();
+  if (key === 'SIGN FLOW') {
+    ctx.moveTo(ix, iy); ctx.lineTo(ix, iy + s * 0.15); ctx.arc(ix + s * 0.85, iy + s * 0.15, s * 0.85, Math.PI, Math.PI / 2, true);
+    ctx.lineTo(ix + s, iy + s);
+    ctx.stroke();
+  } else if (key === 'SIGN AIR') {
+    ctx.moveTo(ix, iy + s); ctx.lineTo(ix + s, iy + s); ctx.lineTo(ix + s, iy + s * 0.55); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(ix + s * 0.05, iy + s * 0.45); ctx.quadraticCurveTo(ix + s * 0.55, iy - s * 0.05, ix + s * 0.95, iy + s * 0.2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ix + s * 1.05, iy + s * 0.27); ctx.lineTo(ix + s * 0.72, iy + s * 0.05); ctx.lineTo(ix + s * 0.8, iy + s * 0.38); ctx.closePath(); ctx.fill();
+  } else {
+    ctx.moveTo(ix, iy + s * 0.3); ctx.lineTo(ix + s, iy + s * 0.3); ctx.stroke();
+    ctx.lineWidth = s * 0.09;
+    ctx.beginPath(); ctx.moveTo(ix + s * 0.2, iy + s * 0.3); ctx.lineTo(ix + s * 0.2, iy + s); ctx.moveTo(ix + s * 0.8, iy + s * 0.3); ctx.lineTo(ix + s * 0.8, iy + s); ctx.stroke();
+  }
+  // the word
+  const word = key.slice(5);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  let size = h * 0.66;
+  ctx.font = `900 ${size}px "JJ Spray", "Impact", system-ui, sans-serif`;
+  const room = w - (ix + s * 1.2) - w * 0.03;
+  const tw = ctx.measureText(word).width;
+  if (tw > room) { size *= room / tw; ctx.font = `900 ${size}px "JJ Spray", "Impact", system-ui, sans-serif`; }
+  ctx.fillText(word, ix + s * 1.2, h * 0.52);
+  ctx.restore();
 }
 
 function drawTitle(ctx, x, y, w, h) {
@@ -250,6 +291,7 @@ export async function getGraffitiAtlas() {
   ctx.save(); ctx.beginPath(); ctx.rect(0, 1024, 1024, 512); ctx.clip(); drawTitle(ctx, 0, 1024, 1024, 512); ctx.restore();
   drawFence(ctx, 1024, 1024, 512, 512);
   drawTagOutline(ctx, 1536, 1024, 512, 256);
+  SIGN_FACES.forEach((k, i) => drawSignFace(ctx, k, i * SLOT_W, 1536, SLOT_W, SLOT_H));
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;

@@ -7,6 +7,32 @@
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
 import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING, JIB, STYLE } from '../config.js';
 import { laneAt } from '../park/zones.js';
+import { QUARTERS, SPINES, KICKERS } from '../park/layout.js';
+
+// Lane stakes (FABLE-LANE-THEMES-PLAN.md 3.3, stage L1): the take-offs whose airs are the yard's `wallAir` (quarters,
+// banks, pipe walls, spines, and a kicker whose layout family is TRANS: The Scoop)
+const TRANS_TAKEOFFS = new Set([...QUARTERS, ...SPINES, ...KICKERS.filter((k) => k.fam === 'TRANS')].map((f) => f.id));
+/** The lane's stake on one entry: a stake multiplies only its own family (rule 1 of the plan's 3.3).
+ *  ctx: { air: s of air the trick was landed from, from: the take-off's feature id, on, out: a spin onto or off a
+ *  rail }. Speed, objects and other entries are never staked. */
+export function stakeOf(lane, family, ctx = {}) {
+  const st = LANE_STAKES[lane];
+  if (!st) return 1;
+  switch (family) {
+    case 'gap': return st.gap || 1;
+    case 'rail': return st.rail || 1;
+    case 'wall': return st.wall || 1;
+    case 'ground': return st.ground || 1;
+    case 'flip': case 'spin': case 'grab': {
+      if (ctx.on || ctx.out) return st.rail || 1; // a spin on or off a rail is a rail trick
+      let k = 1;
+      if (st.air && ctx.air >= LANE_STAKES.AIR_MIN - 1e-9) k = Math.max(k, st.air);
+      if (st.wallAir && ctx.from && TRANS_TAKEOFFS.has(ctx.from)) k = Math.max(k, st.wallAir);
+      return k;
+    }
+    default: return 1;
+  }
+}
 import { STANCE_NAMES as STYLE_NAMES, createLineGuard } from './jib.js'; // trick depth: the nine rail stances, the line rules
 import { keyOf, lineMultiplier, createStyle, isGrabbed, isStomped, isInAndOut, isLocked, isSwitch, isLinked, isPopped, isOneBigOne } from './style.js';
 
@@ -67,7 +93,9 @@ export function createScore() {
 
   /** Add one scoring entry to the open line (opening one if needed). */
   /** opts.ground (trick depth: presses, manuals, butters, ollies, wall taps): only the first JIB.GROUND_REFRESH_MAX
-   *  since the last feature hold the line open, so a butter every few seconds cannot carry a line for ever. */
+   *  since the last feature hold the line open, so a butter every few seconds cannot carry a line for ever.
+   *  Lane themes L1: opts.stake names the stake when it is not the family (a wall tap pays the yard's `wall`), and
+   *  opts.air, opts.from, opts.on, opts.out pick an air trick's stake (stakeOf). */
   function add(name, family, base, opts = {}) {
     if (!s.line) s.line = { entries: [], names: new Map(), keyList: [], raw: 0, timer: LINE_LIFE, rails: new Set(), roofs: new Set(), bonks: 0, perfects: 0 };
     const L = s.line;
@@ -76,21 +104,21 @@ export function createScore() {
     const n = (L.names.get(key) || 0) + 1;
     L.names.set(key, n);
     if (n === 1) L.keyList.push({ key, family: opts.ground ? 'ground' : family });
-    // speed points (the Courts) never count as repeats and do not hold the line open
+    // speed points (the yard's stake) never count as repeats and do not hold the line open
     const rep = n === 1 || family === 'speed' ? 1 : n === 2 ? SCORE.REPEAT_2 : SCORE.REPEAT_N;
-    // fun pass 1e: the lane's stake and the LINE link multiplier
-    const st = LANE_STAKES[s.lane];
-    const stake = !st ? 1 : family === 'gap' ? st.gap : family === 'speed' || family === 'other' ? 1 : st.trick;
+    // the lane's stake (lane themes L1: only its own family) and the LINE link multiplier
+    const stake = stakeOf(s.lane, opts.stake || family, opts);
     const pts = Math.round(base * rep * (s.flowOn ? SCORE.FLOW_MUL : 1) * stake * linkMul());
     L.raw += pts;
     if (family !== 'speed' && (!opts.ground || guard.groundEntry())) L.timer = LINE_LIFE;
     s.run.lanes[s.lane || 'main'] += pts;
-    const entry = { name, family, pts, repeat: n, key };
+    const entry = { name, family, pts, repeat: n, key, ...(stake !== 1 ? { staked: stake, lane: s.lane } : {}) };
     L.entries.push(entry);
     s.recent.push(entry);
     if (s.recent.length > 4) s.recent.shift();
-    // Flow fills by 1% per FLOW_PER_POINTS points
-    if (!s.flowOn) {
+    // Flow fills by 1% per FLOW_PER_POINTS points (lane themes L1: not from speed points, so the yard's speed stake
+    // cannot feed itself through Flow's cruise boost)
+    if (!s.flowOn && family !== 'speed') {
       s.flow = Math.min(100, s.flow + pts / SCORE.FLOW_PER_POINTS);
       if (s.flow >= 100) { s.flowOn = true; s.flowT = SCORE.FLOW_TIME; s.out.push({ type: 'flow', on: true }); }
     }
@@ -178,7 +206,8 @@ export function createScore() {
       case 'land': {
         // control review L1: a landing touch multiplies the grade's own multiplier (STOMPED x1.25, GOOD x1.1)
         const mul = (GRADE_MUL[e.grade] || 1) * (STOMP_MUL[e.stomp] || 1);
-        for (const t of e.tricks || []) add(t.name, t.family, t.base * mul * (t.mult || 1)); // fun pass 1d: the chain
+        // fun pass 1d: the chain; lane themes L1: the air time and the take-off pick the stake
+        for (const t of e.tricks || []) add(t.name, t.family, t.base * mul * (t.mult || 1), { air: e.airTime, from: e.from, on: t.on, out: t.out });
         if (e.tricks && e.tricks.length) s.out.push({ type: 'grade', grade: e.grade, ...(e.stomp ? { stomp: e.stomp } : {}) });
         s.lastLand = { sum: (e.tricks || []).reduce((a, t) => a + t.base * (t.mult || 1), 0), mul };
         styleOnLand(e);
@@ -221,8 +250,10 @@ export function createScore() {
         const prefix = s.rail.shape === 'pipe' ? 'PIPE ' : '';
         // trick-depth stage 1: a grind summary from jib.js (named by the stance held longest, its points with the
         // rail multiplier); without one, the rule before it (a no-input grind scores the same either way)
-        if (e.sum) add(prefix + e.sum.name, 'rail', e.sum.points);
-        else add(prefix + STYLE_NAMES[s.rail.main], 'rail', SCORE.RAIL_LAND + SCORE.RAIL_PER_S * e.time + SCORE.RAIL_NEW_LEAN * s.rail.changes);
+        // lane themes L1: a wall ride is the yard's family `wall`, every other grind the courts' `rail`
+        const fam = s.rail.shape === 'wall' ? 'wall' : 'rail';
+        if (e.sum) add(prefix + e.sum.name, fam, e.sum.points);
+        else add(prefix + STYLE_NAMES[s.rail.main], fam, SCORE.RAIL_LAND + SCORE.RAIL_PER_S * e.time + SCORE.RAIL_NEW_LEAN * s.rail.changes);
         s.lastGrind = e.sum ? { sum: e.sum, t: s.time } : null; // trick depth 3.4: IN AND OUT, LOCKED
         const L = s.line;
         L.rails.add(e.rail);
@@ -232,15 +263,17 @@ export function createScore() {
         s.rail = null;
         break;
       }
-      case 'butter': add('BUTTER', 'other', SCORE.PRESS_PER_S * e.time); break;
+      // lane themes L1: butters, presses, manuals and ollies are the family `ground` (the courts' stake); wall taps
+      // and bonks pay the yard's `wall`
+      case 'butter': add('BUTTER', 'ground', SCORE.PRESS_PER_S * e.time); break;
       // trick-depth stage 2 (plan 3.1): presses, manuals and butter spins, the charged pop, wall taps
-      case 'press': guard.pressEnded(); add(e.name, 'other', e.points, { ground: true }); s.pressEndAt = s.time; break;
-      case 'ollie': add(e.name, 'other', e.name === 'NOLLIE' ? JIB.NOLLIE : JIB.OLLIE, { ground: true }); s.popped = true; break;
+      case 'press': guard.pressEnded(); add(e.name, 'ground', e.points, { ground: true }); s.pressEndAt = s.time; break;
+      case 'ollie': add(e.name, 'ground', e.name === 'NOLLIE' ? JIB.NOLLIE : JIB.OLLIE, { ground: true }); s.popped = true; break;
       case 'wall-tap': {
         // a wall tap on a solid new to this line is a feature (once per solid per line)
         const fresh = !(s.line && s.line.wallTaps && s.line.wallTaps.has(e.solid));
         if (fresh) feature();
-        add(e.air ? 'WALL BONK' : 'WALL TAP', 'other', e.points, { ground: true });
+        add(e.air ? 'WALL BONK' : 'WALL TAP', 'other', e.points, { ground: true, stake: 'wall' });
         (s.line.wallTaps ||= new Set()).add(e.solid);
         break;
       }
@@ -253,8 +286,9 @@ export function createScore() {
       // does (FABLE-REVIEW 3.5: one line timer, re-armed by pumps, carves and lip slashes)
       case 'pump': if (s.line) s.line.timer = LINE_LIFE; break;
       case 'wall':
-        if (e.kind === 'lip') { feature(); add('LIP SLASH', 'other', SCORE.LIP_SLASH); }
-        else if (e.kind === 'carve' && e.top >= PIPE.LINK_TOP * e.height) { feature(); add('WALL CARVE', 'other', SCORE.WALL_CARVE); }
+        // lane themes L1: family `wall` (the yard's stake)
+        if (e.kind === 'lip') { feature(); add('LIP SLASH', 'wall', SCORE.LIP_SLASH); }
+        else if (e.kind === 'carve' && e.top >= PIPE.LINK_TOP * e.height) { feature(); add('WALL CARVE', 'wall', SCORE.WALL_CARVE); }
         break;
       case 'bonk':
         if (e.obj) addObject(e.ground ? 'GROUND TAP' : 'BONK', e.ground ? OBJECTS.GROUND_TAP : OBJECTS.TAP);
@@ -314,7 +348,7 @@ export function createScore() {
 
   s.step = (dt, r) => {
     s.time += dt;
-    // fun pass 1e: the lane (a switch while linked adds LINK.SWITCH steps), the link's decay, the Courts' speed points
+    // fun pass 1e: the lane (a switch while linked adds LINK.SWITCH steps), the link's decay, the yard's speed points
     if (Number.isFinite(r.x) && Number.isFinite(r.z)) {
       const lane = laneAt(r.x, r.z);
       if (lane !== s.lane) {

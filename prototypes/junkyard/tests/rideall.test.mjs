@@ -25,7 +25,8 @@ const KNOWN = [
   ['BFF4', 'flat-landing', 'layout: the Spur kicker lands on the edge of the full-width bench (pz 403 to 415) at 23 m/s and on its flat at 21; past the bench it flies over BFC6, and right of it the next hit is 5 s away'],
   ['CRA14', 'flat-landing', 'layout: the hoop off CRA4 needs a pop, and the popped air lands on the flat'],
   // slow out
-  ['BTA4', 'slow-out', QUARTER_EXIT],
+  // lane themes L2: BTA4's slow-out and BTB1's landing on BTA5 stopped once blockRight became Scaffold Alley (the
+  // features' approach speeds are sampled from the lines' rides)
   ['BTQ1', 'slow-out', QUARTER_EXIT], ['BTQ2', 'slow-out', QUARTER_EXIT], ['BTB1', 'slow-out', QUARTER_EXIT],
   ['BTB3', 'slow-out', QUARTER_EXIT],
   ['PLA21', 'slow-out', 'layout: 31 km/h out onto the fin channel\'s flat'],
@@ -57,7 +58,6 @@ const KNOWN = [
   ['YDWR1', 'air-crash', 'physics audit L4: as above, the hop after the case meets YDD3e\'s side'],
   ['YDWR1', 'slow-out', 'physics audit L4: as above'],
   ['FKR1', 'slow-out', 'physics audit L4: 31 km/h (marginal) off the rail\'s end'],
-  ['BTB1', 'land-on-rail', 'physics audit L4: the carve wall\'s air lands on rail BTA5'],
   ['FKA7', 'land-on-rail', 'physics audit L4: the hoop\'s popped air lands on rail FKB2 (was a flat landing)'],
 ];
 // causes that are measured and reported but do not fail the test: 4 to 5 s to the next hit (FLOW-RULES's planned

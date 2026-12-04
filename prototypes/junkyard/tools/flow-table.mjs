@@ -1,6 +1,6 @@
 // Prints a Markdown table of the flow summary for the eight named lines: node tools/flow-table.mjs
 import { rideFlow, summary } from '../tests/flow.mjs';
-const lines = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingMiddle'];
+const lines = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingRight'];
 console.log('| Line | Time s | Hits | Median gap s | Gaps over 2 / 4 / 6 s | Longest gap s | Time in gaps over 4 s |');
 console.log('|---|---|---|---|---|---|---|');
 for (const line of lines) {
