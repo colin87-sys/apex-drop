@@ -147,6 +147,16 @@ LINES.provingLeft = branch([-4.5, 944], [[-12, 962], [-14, 985], [-14, 998], [-1
 // Backcountry (knuckle SPG0, wind lip SPG1, log SPG2, cornice SPG3), then the road step BFM2 and the Crossroads kicker
 // CRA4 back into Blocktown
 LINES.spurRight = branch([0, 126], [[20, 150], [44, 176], [50, 188], [56, 200], [58, 225], [58, 250], [58, 300], [58, 322], [58, 334], [58, 380], [58, 430], [50, 452], [46, 464], [34, 494], [24, 506]], [0, 540]);
+// round 2 N4 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.2): the Backcountry's two new routes leave the courts line at
+// the split (92, 146) and rejoin it at the Crossroads roller (115, 492). The Glade: a tree run down the left column
+// (three fir gates, the Pillows, the Fallen log, the Pillow drop, the left slab). The Gut: the Cornice into a banked
+// gully, four slalom gates, the Trapper's cabin roof onto its log. Their own hunk: N3 edits courts' points.
+const courtsCut = (from, pts, to) => {
+  const c = LINES.courts, i = c.findIndex(([x, z]) => x === from[0] && z === from[1]), j = c.findIndex(([x, z]) => x === to[0] && z === to[1]);
+  return [...c.slice(0, i + 1), ...pts, ...c.slice(j)];
+};
+LINES.glade = courtsCut([92, 146], [[94, 170], [90, 192], [99, 214], [89, 234], [86, 244], [91, 253], [96, 262], [90, 276], [90, 284], [86, 297], [84, 316], [92, 334], [100.5, 365], [100.5, 392], [115, 440]], [115, 492]);
+LINES.gut = courtsCut([92, 146], [[125, 175], [136, 190], [136, 206], [136, 240], [144, 264], [130, 292], [144, 320], [130, 348], [136, 372], [136, 391], [136, 402], [134.6, 414], [133.2, 428], [125, 460]], [115, 492]);
 // lane themes L2 (FABLE-LANE-THEMES-PLAN 4.1, X1): the main line (AIR) takes the Sawblade PLK5 in the flow section;
 // the pad to the cannon rail (today's main route) is the STREET way, provingRight. provingMiddle is gone.
 LINES.provingRight = branch([8, 989], [[14, 998], [14, 1035], [4, 1056]], [0, 1082]);

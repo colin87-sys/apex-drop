@@ -18,8 +18,7 @@ const KNOWN = [
   // flat landings (1.2 s or more of air onto less than 12 degrees) that no move of up to 20 m along or 8 m across fixes
   // without breaking the field around it (dense, flow, conflict and the size-variety rules)
   ['BFB6', 'flat-landing', 'layout: 1.8 s onto 8 degrees; turned to rot -12 it lands on the face but its next hit is 5.7 s away (flow.test)'],
-  ['BCM5', 'flat-landing', 'layout: the Ridge wedge throws 1.8 s onto the ridge top; a move puts it inside BCM6'],
-  ['BCM6', 'flat-landing', 'layout: as BCM5 (the pair stands side by side)'],
+  // (BCM5 and BCM6 cleared in round 2 N4: ridden from their own line, the Glade, they land on the face)
   ['LSA16', 'flat-landing', 'layout: from the forkLeft start it comes down 1.8 s onto LSA18\'s run-up (10.7 degrees); from the yard it lands on the chute face'],
   ['LSA18', 'flat-landing', 'layout: the Chute wedge throws 2 s off the Plunge onto the flat'],
   ['BFF4', 'flat-landing', 'layout: the Spur kicker lands on the edge of the full-width bench (pz 403 to 415) at 23 m/s and on its flat at 21; past the bench it flies over BFC6, and right of it the next hit is 5 s away'],
@@ -38,6 +37,11 @@ const KNOWN = [
   // not reached, crashes, landings on a rail
   ['BTA20', 'no-approach', 'harness: a ground tap on blockLeft (world-objects plan 5.5) has no kicker or rail before it to pop from'],
   ['YDQ2', 'no-approach', 'layout: after the kicker swaps no Yard or main line point leads to the Sump quarter'],
+  // round 2 N4 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.2): the Backcountry rebuilt as the Glade and the Gut
+  ['BFF6', 'crash', 'harness: started from the courts line, the straight way to the Spur drift crosses the top of the Glade\'s forest; a player reaches it from the Spine, 4 m beside it'],
+  ['BCC3', 'dead-after', 'layout: the Couloir lip BCC2 that followed the Snow fence came out in N4; the creek gap of N5 (pz 464) is its next hit'],
+  ['BCQ2', 'dead-after', 'layout: the Gut bank\'s next hits are the Gut\'s slalom gates (flow hits, not features) and the cabin BCH1 at 7 s'],
+  ['CTQ1', 'dead-after', 'layout: the court quarter\'s return lands on rail CTR8 (above) 12 m further down than before N4, 5.8 s to the rail after it: the courts line arrives 0.02 m/s faster'],
   ['CTQ1', 'land-on-rail', 'layout: the court quarter\'s return lands on rail CTR8'],
   ['BTR5', 'crash', 'layout: the roof ledge is reached by the ROOF GAP off BTK2; from the line the way passes BTD3 and BTD4'],
   ['BTR5', 'overshoot', 'layout: as above (the gap\'s kicker is ridden to reach the roof, past its landing)'],

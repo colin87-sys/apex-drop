@@ -11,7 +11,9 @@
 //   hoop  { id, through, d, h1, label, points, rim }  a ring's plane crossed (H1 also emits its 'gap', THREADED)
 //   bonk  { id, kind, obj, ground }       a tap target touched (once per air; a ground target once per pass)
 //   graze { how: 'close', id, obj, clear } a pass object within its band at GRAZE_SPEED or more (once per pass)
-//   gate  { id, set, n }                   ridden between the posts; n counts the set's gates in a row
+//   gate  { id, set, n, of, clean }        ridden between the posts on the snow at GATE_SPEED or more; n counts the
+//                                          set's gates in a row, in order (a missed gate restarts it); clean: the
+//                                          set's last gate with all `of` of them in this pass (SLALOM CLEAN)
 //   over  { id }                           flown over a scored over (the cable)
 //   under { id, gap }                      ridden or flown under a beam, gap over the head
 //   knock { id, piece, n, of }             a piece knocked (soft, no speed change); all of them: n === of
@@ -61,6 +63,15 @@ for (const o of OBJECTS) {
   if (o.verb === 'tap') { const y = snowAt(o.at[0], o.at[1]); p.y0 = y + o.h0; p.y1 = y + o.h1; }
   if (o.verb === 'spray' || o.verb === 'pass') p.spray = { x: o.at[0], z: o.at[1], reach: o.reach || 4 };
   PREP.set(o.id, p);
+}
+
+// slalom sets (round 2 N4, FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.3): each set's gates in pz order, so a gate
+// crossed after a missed one restarts the count
+const SET_ORDER = new Map();
+{
+  const sets = new Map();
+  for (const o of OBJECTS) if (o.verb === 'gate' && o.set) { if (!sets.has(o.set)) sets.set(o.set, []); sets.get(o.set).push(o); }
+  for (const list of sets.values()) list.sort((a, b) => a.at[1] - b.at[1]).forEach((o, i) => SET_ORDER.set(o.id, { i, of: list.length }));
 }
 
 const MODE_AIR = 'AIR', MODE_RIDE = 'RIDE';
@@ -149,11 +160,12 @@ export function createObjectSense(emit) {
           break;
         }
         case 'gate': {
-          if (r.y - snowAt(r.x, r.z) >= OBJ_CFG.GATE_BELOW || !crosses(ox, oz, r.x, r.z, o.a, o.b)) break;
-          const set = o.set || null, gs = st.gates;
-          gs.n = set && gs.set === set ? gs.n + 1 : 1;
-          gs.set = set;
-          emit({ type: 'gate', id: o.id, set, n: gs.n });
+          if (r.y - snowAt(r.x, r.z) >= OBJ_CFG.GATE_BELOW || sp < OBJ_CFG.GATE_SPEED || !crosses(ox, oz, r.x, r.z, o.a, o.b)) break;
+          const set = o.set || null, gs = st.gates, ord = SET_ORDER.get(o.id) || null;
+          gs.n = ord && gs.set === set && gs.last === ord.i - 1 ? gs.n + 1 : 1;
+          gs.set = set; gs.last = ord ? ord.i : null;
+          const clean = !!ord && ord.of > 1 && gs.n === ord.of;
+          emit({ type: 'gate', id: o.id, set, n: gs.n, of: ord ? ord.of : 1, clean });
           break;
         }
         case 'over': {

@@ -318,7 +318,11 @@ export function createScore() {
         if (e.through && !e.h1) addObject(e.label || 'THREAD', e.points ?? OBJECTS.THREAD, 'gap');
         else if (e.rim) addObject('RIM', OBJECTS.RIM_POINTS);
         break;
-      case 'gate': addObject('GATE', OBJECTS.GATE + OBJECTS.GATE_SET * ((e.n || 1) - 1)); break;
+      case 'gate':
+        addObject('GATE', OBJECTS.GATE + OBJECTS.GATE_SET * ((e.n || 1) - 1));
+        // round 2 N4 (plan 5.3): SLALOM CLEAN, every gate of a set in one pass, and its banner
+        if (e.clean) { addObject('SLALOM CLEAN', OBJECTS.SLALOM_CLEAN + OBJECTS.SLALOM_PER_GATE * e.of); s.out.push({ type: 'slalom', label: `SLALOM ${e.of}/${e.of}` }); }
+        break;
       case 'over': addObject('OVER', OBJECTS.OVER, 'gap'); break;
       case 'under': addObject('LIMBO', OBJECTS.LIMBO + (e.gap < OBJECTS.LIMBO_LOW_GAP ? OBJECTS.LIMBO_LOW : 0)); break;
       case 'knock':

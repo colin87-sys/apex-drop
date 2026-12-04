@@ -921,4 +921,7 @@ export const OBJECTS = {
   SCRAP: 25, // a token
   SCRAP_LINE: 250, // the whole arc
   GATE_BELOW: 4, // m: a gate counts under this height above the snow
+  GATE_SPEED: 8, // m/s: and at this speed or more (round 2 N4, plan 5.3)
+  SLALOM_CLEAN: 500, // + SLALOM_PER_GATE x the set's gates: every gate of a set in one pass (round 2 N4)
+  SLALOM_PER_GATE: 100,
 };

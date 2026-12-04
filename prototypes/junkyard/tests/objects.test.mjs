@@ -15,16 +15,16 @@ const LINT = lintObjects(RIDES);
 
 // Objects each line scores with no input, at least: the counts after stage W4's refit and second pass (the plan's W0
 // floors were main 15, yard 18, courts 12, forkLeft 14, blockLeft 14, blockRight 15, provingLeft 15, provingMiddle 14).
-const AUTO_MIN = { main: 16, yard: 19, courts: 17, forkLeft: 15, blockLeft: 18, blockRight: 18, provingLeft: 16, provingRight: 16 }; // W4 (lane themes L2: provingMiddle's route is main's now, provingRight the old main route; blockRight rides Scaffold Alley, off the parapet BTQ2, and G-BT7 and T-BT6 moved onto it: 18)
+const AUTO_MIN = { main: 16, yard: 19, courts: 17, forkLeft: 15, blockLeft: 18, blockRight: 18, provingLeft: 16, provingRight: 16, spurRight: 16, glade: 17, gut: 18 }; // W4 (lane themes L2: provingMiddle's route is main's now, provingRight the old main route; blockRight rides Scaffold Alley, off the parapet BTQ2, and G-BT7 and T-BT6 moved onto it: 18; round 2 N4: the Spine, the Glade and the Gut ridden here too, at their N4 numbers)
 const REACH_MIN = 20;
 // Stage W4 (plan 5.1 and 6.2): reachable objects per 100 m of a zone, at least, on the lanes the first pass left thin
 const DENSITY_MIN = [['PROVING LINE', 'courts', 0.8], ['BLOCKTOWN', 'blockLeft', 0.8], ['BLOCKTOWN', 'blockRight', 0.8]];
 
-test('objects: 93 objects, unique ids, the nine verbs', () => {
-  assert.equal(OBJECTS.length, 93); // zone themes Z3b: the Spine's three fir gates; W4: eight on the thin spots
+test('objects: 100 objects, unique ids, the nine verbs', () => {
+  assert.equal(OBJECTS.length, 100); // zone themes Z3b: the Spine's three fir gates; W4: eight on the thin spots; round 2 N4: the Glade's three gates and the Gut's four
   assert.equal(new Set(OBJECTS.map((o) => o.id)).size, OBJECTS.length);
   const verbs = OBJECTS.reduce((c, o) => ((c[o.verb] = (c[o.verb] || 0) + 1), c), {});
-  assert.deepEqual(verbs, { tap: 26, pass: 7, scrap: 8, gate: 19, over: 9, under: 4, knock: 9, ring: 7, spray: 4 });
+  assert.deepEqual(verbs, { tap: 26, pass: 7, scrap: 8, gate: 26, over: 9, under: 4, knock: 9, ring: 7, spray: 4 });
   for (const o of OBJECTS) {
     assert.ok(o.via && o.phase && o.name, `${o.id}: via, phase and name`);
     assert.ok(['lip', 'flight', 'under-flight', 'landing', 'run-out', 'rest', 'ride'].includes(o.phase), `${o.id}: seat ${o.phase}`);
@@ -63,9 +63,10 @@ test('objects: colliders and sensors in the physics audit\'s format (plan 4.2)',
 // kept until the layout moves it: [object id, rule, why].
 const KNOWN = [
   // (T-GD6 cleared: the propane tank B6 moved off main's landing to its run-out, garden (3.2, 175))
+  ['G-GL3', 'O1 approach', 'round 2 N4: the Glade\'s third fir gate is the way into the Pillow BCM1 (plan 5.2 A); moved 10 m up the hill it is no longer steered (ridden: 1.1 m off the chord), and the glade line then misses the Fallen log'],
 ];
 
-test('objects: the flow-recipe lint (rules O1 to O7) passes on the 32 line rides', () => {
+test('objects: the flow-recipe lint (rules O1 to O7) passes on the 44 line rides', () => {
   console.log(lintTable(LINT));
   const fails = LINT.fails.map((f) => `${f.id}: ${f.why.join('; ')}`);
   const known = fails.filter((f) => KNOWN.some(([id, rule]) => f.startsWith(`${id}: ${rule}`)));

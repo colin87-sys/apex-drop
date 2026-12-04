@@ -39,12 +39,15 @@ test('scatter: inside the edges, trees and rocks keep clear of every footprint a
     assert.equal(!!t.solid, inside, `${name(t)}: solid only inside the edges`);
     if (!inside) continue;
     for (const f of feet) { const d = distanceTo(f, t.px, t.pz); if (d < SCATTER.FOOT_CLEAR - 1e-6) bad.push(`${name(t)} ${d.toFixed(1)} m from ${f.id}`); }
+    const isl = ISLANDS.find((i) => i.id === t.island);
     for (const [ln, pts] of Object.entries(L.LINES)) {
+      // a tree run's island (round 2 N4) keeps its own line's corridor, narrower than LINE_CLEAR
+      const clear = isl && isl.line === ln ? isl.corridor.half : SCATTER.LINE_CLEAR;
       for (let i = 0; i + 1 < pts.length; i++) {
         const [ax, az] = pts[i], [bx, bz] = pts[i + 1], vx = bx - ax, vz = bz - az;
         const u = Math.max(0, Math.min(1, ((t.px - ax) * vx + (t.pz - az) * vz) / (vx * vx + vz * vz || 1)));
         const d = Math.hypot(t.px - ax - vx * u, t.pz - az - vz * u);
-        if (d < SCATTER.LINE_CLEAR - 1e-6) { bad.push(`${name(t)} ${d.toFixed(1)} m from line ${ln}`); break; }
+        if (d < clear - 1e-6) { bad.push(`${name(t)} ${d.toFixed(1)} m from line ${ln}`); break; }
       }
     }
   }

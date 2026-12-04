@@ -78,6 +78,8 @@ const ALT_PENDING = [
   ['PLA17', 'the fin channel\'s tube: as PLA15'],
   ['CRA15', 'the Crane Yard field below it (the Plumb bank, the crates rail) came out when the Shell turned solid: 4.2 s to YDR7'],
   ['YDA1', 'the tower roof ride: the shed and the Plumb bank below it came out in stage 6, 6.8 s to YDR6; the next yard pass refills it'],
+  ['BCC3', 'round 2 N4: the Couloir lip that followed the Snow fence came out; the creek gap of N5 (pz 464) is its next hit, 4.5 s to CRA10 until then'],
+  ['BCQ2', 'round 2 N4: the Gut bank\'s next hits are the Gut\'s slalom gates (flow hits on the gut line, not features), then the cabin BCH1'],
   ['GDA6', 'the Garden margin ledge stops the rider at 6 m/s and turns it uphill (rideall KNOWN dead-after): 3 of its 4 starts ran 63 s to the ARCH on the base branch too, and the fourth flips with a 0.2 m move of the courts sample'],
 ];
 test('flow, the alternatives: each is used from its line and its next take-off is 4 s or less after it', () => {
