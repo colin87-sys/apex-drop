@@ -129,3 +129,129 @@ test('flick up pops on the snow; flick down slashes; a tap in the air does somet
   r.step(1 / 120, c.input(r));
   assert.ok(r.events.some((e) => e.type === 'trick-start' && e.kind === 'shifty'), 'shifty');
 });
+
+// ---- trick depth stage 0 (FABLE-TRICK-DEPTH-PLAN section 6.1): pressDir, the rail flick, the 8-way grab, control's
+// new fields. All opt-in: without `mode` the recogniser's flicks are today's, and the rider reads none of the fields.
+import { grabCellOf } from '../src/input/gestures.js';
+import { GESTURE as GS, JIB } from '../src/config.js';
+
+function playMode(trace, mode) {
+  let m = mode;
+  const rec = createRecognizer({ inAir: () => m === 'AIR', mode: mode ? () => m : null });
+  const out = [], dirs = [];
+  for (const [kind, t, x, y] of trace) {
+    if (kind === 'd') rec.down(1, x, y, t);
+    if (kind === 'm') rec.move(1, x, y, t);
+    if (kind === 'u') rec.up(1, x, y, t);
+    rec.tick(t);
+    dirs.push([t, rec.pressDir]);
+    out.push(...rec.drain());
+  }
+  return { events: out.filter((e) => e.type !== 'down' && e.type !== 'up'), dirs, rec };
+}
+const keep = (t0, x, y, ms) => { const s = []; for (let t = 8; t <= ms; t += 8) s.push(['k', t0 + t, x, y]); return s; };
+
+test('pressDir: down past 30 px and up past 34 px, each after a 120 ms dwell; ends inside 18 px; press stays down-only', () => {
+  const down = playMode([['d', 0, 400, 200], ...stroke(0, 400, 200, 0, 40, 200), ...keep(200, 400, 240, 300)]);
+  const on = down.dirs.find(([, d]) => d === 'down');
+  // 30 px is passed at 150 ms of the 200 ms linear drag; on 120 ms later
+  assert.ok(on && on[0] >= 150 + JIB.PRESS_DWELL_MS - 8 && on[0] <= 150 + JIB.PRESS_DWELL_MS + 8, `on at ${on && on[0]}`);
+  assert.equal(down.rec.press, true);
+  const up = playMode([['d', 0, 400, 200], ...stroke(0, 400, 200, 0, -40, 200), ...keep(200, 400, 160, 300)]);
+  assert.equal(up.rec.pressDir, 'up');
+  assert.equal(up.rec.press, false, 'press (today\'s field) stays the drag down only');
+  // 32 px up is not a nose press (34)
+  assert.equal(playMode([['d', 0, 400, 200], ...stroke(0, 400, 200, 0, -32, 200), ...keep(200, 400, 168, 300)]).rec.pressDir, null);
+  // a press kept only 100 ms never comes on
+  const short = playMode([['d', 0, 400, 200], ...stroke(0, 400, 200, 0, 40, 160), ...keep(160, 400, 240, 100), ...stroke(260, 400, 240, 0, -40, 160)]);
+  assert.ok(!short.dirs.some(([, d]) => d), 'no dwell, no press');
+  // in and out: back to 20 px stays on, to 15 px ends
+  const rel = playMode([['d', 0, 400, 200], ...stroke(0, 400, 200, 0, 40, 200), ...keep(200, 400, 240, 200), ...stroke(400, 400, 240, 0, -20, 300), ...keep(700, 400, 220, 100)]);
+  assert.equal(rel.rec.pressDir, 'down');
+  const rel2 = playMode([['d', 0, 400, 200], ...stroke(0, 400, 200, 0, 40, 200), ...keep(200, 400, 240, 200), ...stroke(400, 400, 240, 0, -25, 300), ...keep(700, 400, 215, 100)]);
+  assert.equal(rel2.rec.pressDir, null);
+});
+
+test('a flick carries the press it came from; the pressing finger lifting emits release { dir, ms }', () => {
+  const f = playMode([['d', 0, 400, 200], ...stroke(0, 400, 200, 0, 40, 200), ...keep(200, 400, 240, 300), ...stroke(500, 400, 240, 70, 0, 90)], 'RIDE');
+  const fl = f.events.find((e) => e.type === 'flick');
+  assert.deepEqual([fl.dir, fl.press], ['right', 'down']);
+  const r = playMode([['d', 0, 400, 200], ...stroke(0, 400, 200, 0, 40, 200), ...keep(200, 400, 240, 500), ['u', 710, 400, 240]]);
+  const re = r.events.find((e) => e.type === 'release');
+  assert.equal(re.dir, 'down');
+  assert.ok(re.ms >= 400 && re.ms <= 450, `${re.ms}`);
+  // no press, no release
+  assert.ok(!playMode([['d', 0, 400, 200], ['u', 120, 400, 200]]).events.some((e) => e.type === 'release'));
+});
+
+test('on a rail (mode GRIND) a 40 px, 250 ms drag is a stance and a 60 px, 95 ms stroke is a flick; without mode, today\'s', () => {
+  for (const [dx, dy] of [[0, -40], [-40, 0], [0, 40], [40, 0]]) {
+    const slow = [['d', 0, 400, 200], ...stroke(0, 400, 200, dx, dy, 250), ...keep(250, 400 + dx, 200 + dy, 300)];
+    assert.equal(playMode(slow, 'GRIND').events.filter((e) => e.type === 'flick').length, 0, `${dx},${dy} on a rail`);
+    const fast = [['d', 0, 400, 200], ...stroke(0, 400, 200, dx * 1.5, dy * 1.5, 95), ['u', 110, 400 + dx * 1.5, 200 + dy * 1.5]];
+    assert.equal(playMode(fast, 'GRIND').events.filter((e) => e.type === 'flick').length, 1, `${dx},${dy} flick on a rail`);
+  }
+  // a 36 px, 140 ms stroke: a flick on the snow and with no mode (today), not on a rail
+  const mid = [['d', 0, 400, 200], ...stroke(0, 400, 200, 36, 0, 140), ...keep(140, 436, 200, 200)];
+  assert.equal(playMode(mid, null).events.filter((e) => e.type === 'flick').length, 1);
+  assert.equal(playMode(mid, 'RIDE').events.filter((e) => e.type === 'flick').length, 1, 'side strokes on the snow are not gated');
+  assert.equal(playMode(mid, 'GRIND').events.filter((e) => e.type === 'flick').length, 0);
+});
+
+test('the confirm gate: a medium-speed stroke on a rail that stops short is a stance; the same stroke lifted is a flick', () => {
+  // 48 px in 120 ms: qualifies (40 in 110) but not fast (40 in 85)
+  const s = (lift) => [['d', 0, 400, 200], ...stroke(0, 400, 200, 0, -48, 120), ...(lift ? [['u', 130, 400, 152]] : keep(120, 400, 152, 300))];
+  assert.equal(playMode(s(false), 'GRIND').events.filter((e) => e.type === 'flick').length, 0);
+  assert.deepEqual(playMode(s(true), 'GRIND').events.filter((e) => e.type === 'flick').map((e) => e.dir), ['up']);
+  JIB.FLICK_GATE = false;
+  try { assert.equal(playMode(s(false), 'GRIND').events.filter((e) => e.type === 'flick').length, 1, 'the plan\'s speed gate alone'); } finally { JIB.FLICK_GATE = true; }
+});
+
+test('from a press, a stroke back to the anchor is not a flick; one that goes on past it is', () => {
+  const pressed = [['d', 0, 400, 200], ...stroke(0, 400, 200, 0, 40, 200), ...keep(200, 400, 240, 300)];
+  const back = playMode([...pressed, ...stroke(500, 400, 240, 0, -40, 80), ...keep(580, 400, 200, 200)], 'RIDE');
+  assert.equal(back.events.filter((e) => e.type === 'flick').length, 0);
+  const past = playMode([...pressed, ...stroke(500, 400, 240, 0, -72, 95), ['u', 600, 400, 168]], 'RIDE');
+  assert.deepEqual(past.events.filter((e) => e.type === 'flick').map((e) => [e.dir, e.press]), [['up', 'down']]);
+});
+
+test('the 8-way grab: inside 28 px only the 4 straight grabs; past it 40 degree diagonals with 8 degrees of hysteresis', () => {
+  const at = (deg, len) => [Math.cos(deg * Math.PI / 180) * len, Math.sin(deg * Math.PI / 180) * len];
+  assert.equal(grabCellOf(...at(-45, 10)), 'indy');
+  assert.equal(grabCellOf(...at(-50, 24)), 'method', 'inside 28 px: the 4-way rule');
+  for (const [deg, g] of [[-135, 'nose'], [-45, 'crail'], [135, 'seatbelt'], [45, 'roastbeef'], [-90, 'method'], [90, 'tail'], [180, 'mute'], [0, 'stalefish']]) {
+    assert.equal(grabCellOf(...at(deg, 45)), g, `${deg}`);
+  }
+  // borders: crail is -45 +- 20; the straight method beyond
+  assert.equal(grabCellOf(...at(-45 - 19, 45)), 'crail');
+  assert.equal(grabCellOf(...at(-45 - 21, 45)), 'method');
+  // hysteresis: once crail, it stays to 28 degrees off, then gives way
+  assert.equal(grabCellOf(...at(-45 - 27, 45), 'crail'), 'crail');
+  assert.equal(grabCellOf(...at(-45 - 29, 45), 'crail'), 'method');
+  assert.equal(grabCellOf(...at(-45 - 21, 45), 'method'), 'method');
+  // and in px: a diagonal holds down to 24 px
+  assert.equal(grabCellOf(...at(-48, 25), 'crail'), 'crail');
+  assert.equal(grabCellOf(...at(-48, 25), null), 'method');
+});
+
+test('control: the new fields (pressDir, switchUp, butter, preFlick, release, popPress, grabCell); the old ones unchanged', () => {
+  const mk = (events, extra = {}) => createControl({ drain: () => events.splice(0), steer: () => 0, pressDir: () => extra.pressDir || null, grabCell: () => extra.grabCell || null, press: () => !!extra.press });
+  const rail = { mode: 'GRIND', time: 1, grind: { kind: 'rail' } };
+  const i1 = mk([{ type: 'flick', dir: 'down' }]).input(rail);
+  assert.deepEqual([i1.switchUp, i1.flipPress, i1.pop], [true, true, false]);
+  const i2 = mk([{ type: 'flick', dir: 'right', press: 'down', quiet: true }]).input({ mode: 'RIDE', time: 1 });
+  assert.deepEqual([i2.butter, i2.preFlick], ['right', null]);
+  const i3 = mk([{ type: 'flick', dir: 'up-left', quiet: true }]).input({ mode: 'RIDE', time: 1 });
+  assert.deepEqual([i3.butter, i3.preFlick], [null, 'up-left']);
+  const c4 = mk([{ type: 'flick', dir: 'left', quiet: false }]);
+  const i4 = c4.input({ mode: 'RIDE', time: 1 });
+  assert.equal(i4.preFlick, null, 'a swipe in a run of steering');
+  assert.deepEqual(c4.actions.map((a) => a.type), ['carve'], 'the cosmetic carve is still there');
+  const i5 = mk([{ type: 'flick', dir: 'up', press: 'down' }]).input({ mode: 'RIDE', time: 1 });
+  assert.deepEqual([i5.pop, i5.popPress], [true, 'down']);
+  const i6 = mk([{ type: 'release', dir: 'down', ms: 600 }], { pressDir: null }).input({ mode: 'RIDE', time: 1 });
+  assert.equal(i6.release, 'down');
+  assert.equal(mk([{ type: 'release', dir: 'down' }]).input({ mode: 'AIR', time: 1 }).release, null);
+  assert.equal(mk([], { grabCell: 'crail', pressDir: 'up' }).input({ mode: 'AIR', time: 1 }).grabCell, 'crail');
+  assert.equal(GS.PRESS_PX, 30);
+});
