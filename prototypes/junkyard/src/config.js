@@ -510,6 +510,27 @@ export const LANDING = {
 // ---- Air plan G1 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 3.3): pop, trick, grab, land; one touch each.
 // A tap in the air grabs: the screen quarter picks the grab (grabOf's place table) and it stays on by itself until
 // the landing tap, AUTO_LEVEL or a rail lock. A tap near the top of the air is PEAKED.
+// Air plan LF1: the landing beat (render side; nothing in the simulation changes). On a landed air of MIN_AIR s or
+// more: the stomp sound and haptic at the touchdown, the crouch held by grade, and at STAMP_AT s one stamp with the
+// air's points counting up over COUNT_TIME s. A rail lock gets it at RAIL_SCALE ("LOCKED").
+export const LANDFX = {
+  ON: true,
+  MIN_AIR: 0.8,
+  STAMP_AT: 0.25, // s after the touchdown
+  COUNT_TIME: 0.35,
+  STAMP_SHOW: 1.1, // s the stamp stays
+  HOLD: { STOMPED: 0.35, PERFECT: 0.2, CLEAN: 0.2, SKETCHY: 0.05 }, // s the crouch holds at full depth (was 0.1 for all)
+  RIDEOUT: 0.5, // s to stand up (for LF2's ride-out clips)
+  REACH: 0.25, // s before the touchdown the legs reach (for LF2)
+  PLUME_STOMP: 1.5, // the plume's puffs on a STOMP
+  STOMP_RING: 16, // and a low ring of wide puffs, STOMP_RING_R m out
+  STOMP_RING_R: 2,
+  SINK_KICK: 1.2, // the camera's sink on a STOMP (in place of the shake)
+  HAPTIC: { STOMPED: [25], PERFECT: [10], CLEAN: [10], SKETCHY: [12, 40, 12] }, // ms (navigator.vibrate)
+  RAIL_SCALE: 0.6,
+  IN_A_ROW: 3, // STOMPED x3: the third STOMP in a row in one line
+};
+
 export const AIRFLOW = {
   TAP_GRAB: true, // false: a tap in the air is a shifty, as before (the tests' direct tricks.tap() is untouched)
   GRAB_FROM: 0.15, // s after the take-off before a tap grabs

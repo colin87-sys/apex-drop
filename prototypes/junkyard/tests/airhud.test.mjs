@@ -59,3 +59,12 @@ test('guide page 1 is the four beats; pop-ups merge to at most 2; the grab ring 
   assert.equal(FEEL.POPUP_MAX, 2);
   assert.equal(AIRFLOW.RING_MIN_T, 1.2);
 });
+
+test('LF1: the landing beat holds longest for a STOMP, stamps at 0.25 s and counts up in 0.35 s', async () => {
+  const { LANDFX } = await import('../src/config.js');
+  assert.equal(LANDFX.STAMP_AT, 0.25);
+  assert.equal(LANDFX.COUNT_TIME, 0.35);
+  assert.ok(LANDFX.HOLD.STOMPED > LANDFX.HOLD.CLEAN && LANDFX.HOLD.CLEAN >= LANDFX.HOLD.SKETCHY);
+  assert.ok(LANDFX.HOLD.STOMPED >= 0.1 && LANDFX.HOLD.STOMPED <= 0.35, 'the video: held 0.1 to 0.35 s past the default');
+  assert.equal(LANDFX.IN_A_ROW, 3);
+});

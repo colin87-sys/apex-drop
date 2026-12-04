@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
@@ -263,6 +263,24 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     return out;
   }
 
+  /** Air plan LF1: a touchdown (or a STOMP touched just after it) starts the landing beat. */
+  function landBeat(e) {
+    if (!LANDFX.ON) return;
+    const vib = (p) => { if (navigator.vibrate && p) { try { navigator.vibrate(p); } catch { /* not allowed */ } } };
+    if (e.type === 'stomp') { // late: the beat becomes a STOMP if its stamp has not shown yet
+      const b = game.beat;
+      if (b && !b.stamped && e.kind === 'STOMPED') { b.kind = 'STOMPED'; b.saved = !!e.saved; sfx.play('stomp'); vib(LANDFX.HAPTIC.STOMPED); }
+      return;
+    }
+    if (!(e.airTime >= LANDFX.MIN_AIR)) return;
+    const stomped = e.stomp === 'STOMPED';
+    if (e.rail && !stomped) return; // a rail lock gets the beat only when stomped ("LOCKED")
+    const kind = stomped ? 'STOMPED' : e.grade || 'CLEAN';
+    game.beat = { at: rider.time + LANDFX.STAMP_AT, kind, rail: !!e.rail, pts: 0, plain: !(e.tricks && e.tricks.length), saved: !!e.saved, stamped: false };
+    if (stomped) sfx.play('stomp'); else if (kind === 'SKETCHY') sfx.play('scrape');
+    vib(LANDFX.HAPTIC[kind]);
+  }
+
   function handleEvents() {
     const ev = rider.events;
     for (; game.seen < ev.length; game.seen++) {
@@ -272,7 +290,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       fx.event(e, rider);
       sfx.event(e);
       if (game.playing || hintsAlways) shell.event(e);
-      if (e.type === 'land') chase.onLand(e.drop || 0);
+      // air plan LF1: a STOMP kicks the camera's sink LANDFX.SINK_KICK deeper in place of a shake
+      if (e.type === 'land') chase.onLand((e.drop || 0) * (LANDFX.ON && e.stomp === 'STOMPED' ? LANDFX.SINK_KICK : 1));
+      if (e.type === 'land' || (e.type === 'stomp' && e.late)) landBeat(e);
       if (game.playing) hintOn(e);
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
       // trick depth stage 1: the rail multiplier rising (a new counted stance, a switch-up, a spin on)
@@ -295,7 +315,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       }
       // control review C0: an opposite flick stops the spin on its next half turn
       // control review L1: the landing touch
-      if (e.type === 'stomp') { hud.landFlash(e.kind); landRing.flash(e.kind); hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); if (e.kind === 'STOMPED') chase.shake(0.05); }
+      // (air plan LF1: the word waits for the landing stamp; no shake)
+      if (e.type === 'stomp') { hud.landFlash(e.kind); landRing.flash(e.kind); if (!LANDFX.ON) hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); }
       if (e.type === 'trick-check') hud.trickName(`${e.name} · CHECKED`, TRICK_ACCENT[e.kind] || '#fff', '', 700);
       if (e.type === 'trick-flourish') hud.trickName('STYLE!', '#fff', '', 600);
       if (e.type === 'grab-latch') {
@@ -304,6 +325,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         if (e.place) hud.grabPick(`${e.place.row[0]}${e.place.col[0]}`);
       }
       if (e.type === 'takeoff' || e.type === 'land' || e.type === 'respawn') { game.airName = null; game.airGrab = null; }
+      if (e.type === 'respawn' || e.type === 'lift') { game.beat = null; game.stompRow = 0; }
       if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }
       if (e.type === 'boost-ready') hud.note('BOOST READY · DOUBLE TAP', 1200);
       // physics audit C.4: contacts with the park's objects in the air (sim/collide.js)
@@ -350,16 +372,27 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     const mergePop = { pts: 0, names: [], accent: null, add(pts, name, acc) { this.pts += pts; if (name) this.names.push(name); if (!this.accent) this.accent = acc; } };
     for (const o of score.out.splice(0)) {
       // air plan H1: one landing's entries (and its style mark) merge into one pop-up ("+7,119  FS 540 + MUTE")
-      if (o.type === 'entry') { hud.entry(o); if (o.family !== 'speed') mergePop.add(o.pts, o.name, POP_ACCENT[o.family] || '#fff'); }
-      else if (o.type === 'bank') { hud.bank(o); sfx.play('bank'); if (game.playing) shell.best(o.total); }
+      const beat = game.beat && !game.beat.stamped ? game.beat : null; // air plan LF1: the landing's points go on its stamp
+      if (o.type === 'entry') { hud.entry(o); if (o.family !== 'speed') { if (beat) beat.pts += o.pts; else mergePop.add(o.pts, o.name, POP_ACCENT[o.family] || '#fff'); } }
+      else if (o.type === 'bank') { game.stompRow = 0; hud.bank(o); sfx.play('bank'); if (game.playing) shell.best(o.total); }
       else if (o.type === 'mult-up') { hud.multUp(o.why); sfx.play('chain', { steps: Math.min(6, Math.round(o.mult)) }); } // air plan S1
-      else if (o.type === 'grade') hud.grade(o.grade);
-      else if (o.type === 'style') { mergePop.add(0, o.mark, '#B6F01E'); if (game.playing) hint('style'); } // trick depth 3.4
+      else if (o.type === 'grade') { if (!beat) hud.grade(o.grade); }
+      else if (o.type === 'style') { if (!beat) mergePop.add(0, o.mark, '#B6F01E'); if (game.playing) hint('style'); } // trick depth 3.4
       else if (o.type === 'gap') hud.stamp(o.label);
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
       else if (o.type === 'tagset') { hud.stamp(`ALL ${o.lane.toUpperCase()} TAGS`); sfx.play('perfect'); }
       else if (o.type === 'link' && o.switched) zoneLook.banner(rider.time); // (air plan S1: the multiplier says +LANE SWITCH)
+    }
+    // air plan LF1: the stamp, LANDFX.STAMP_AT s after the touchdown
+    if (game.beat && !game.beat.stamped && rider.time >= game.beat.at) {
+      const b = game.beat;
+      b.stamped = true;
+      if (b.kind === 'STOMPED' && !b.rail) game.stompRow = (game.stompRow || 0) + 1; else if (!b.rail) game.stompRow = 0;
+      const row = b.kind === 'STOMPED' && game.stompRow >= LANDFX.IN_A_ROW ? ` x${game.stompRow}` : '';
+      const word = b.rail ? 'LOCKED' : b.kind === 'STOMPED' ? `STOMPED${b.saved ? ' · SAVED' : ''}${row}` : b.plain ? `${b.kind} · AIR` : b.kind;
+      hud.landStamp({ kind: b.kind, word, pts: b.pts, count: LANDFX.COUNT_TIME, scale: b.rail ? LANDFX.RAIL_SCALE : 1, ms: LANDFX.STAMP_SHOW * 1000 });
+      if (b.kind === 'STOMPED') sfx.play('stampchime');
     }
     if (mergePop.names.length) {
       const ns = mergePop.names.length > 3 ? [...mergePop.names.slice(0, 2), `+${mergePop.names.length - 2} MORE`] : mergePop.names;

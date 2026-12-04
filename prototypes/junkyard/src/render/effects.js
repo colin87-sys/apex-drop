@@ -10,7 +10,7 @@ import { createJunkMaterial } from './junk.js';
 import { BONK_TARGETS, HOOP_ZONE } from '../park/zones.js';
 import { SCENERY_BOXES } from '../park/layout.js';
 import { groundAt, surfaceAt } from '../park/terrain.js';
-import { PALETTE, FEEL } from '../config.js';
+import { PALETTE, FEEL, LANDFX } from '../config.js';
 
 export const FX = {
   SPRAY_MAX: 400, OTHER_MAX: 160, // snow spray (feel plan 4: 300 to 400 for the roost; the low tier halves it), then sparks / dust / mist
@@ -165,7 +165,9 @@ export function createEffects(scene, { quality = 1 } = {}) {
       if (e.type === 'land' && !e.rail && FEEL.PLUME) {
         // feel plan 4: a landing plume, more with the drop; half thrown on along the travel, then low wide puffs
         const k = Math.min(1, Math.max(0, (e.drop || 0) / FEEL.PLUME_DROP_FULL));
-        const n = Math.round((FEEL.PLUME_COUNT[0] + (FEEL.PLUME_COUNT[1] - FEEL.PLUME_COUNT[0]) * k) * quality);
+        // air plan LF1: a STOMP throws LANDFX.PLUME_STOMP x the puffs, and a low wide ring further out
+        const stomped = e.stomp === 'STOMPED';
+        const n = Math.round((FEEL.PLUME_COUNT[0] + (FEEL.PLUME_COUNT[1] - FEEL.PLUME_COUNT[0]) * k) * quality * (stomped ? LANDFX.PLUME_STOMP : 1));
         const tx = Math.sin(r.heading), tz = -Math.cos(r.heading), sp = Math.min(25, r.speedNow || r.speed || 0);
         for (let i = 0; i < n; i++) {
           const along = i % 2 === 0, a = Math.random() * Math.PI * 2, s = rand(1.5, 4);
@@ -175,6 +177,10 @@ export function createEffects(scene, { quality = 1 } = {}) {
         for (let i = 0; i < Math.round(FEEL.PLUME_LOW * quality); i++) {
           const a = (i / FEEL.PLUME_LOW) * Math.PI * 2;
           emit(0, x + Math.cos(a) * 0.3, y + 0.05, z + Math.sin(a) * 0.3, Math.cos(a) * rand(2, 3.5) + tx * sp * 0.2, rand(0.3, 0.8), Math.sin(a) * rand(2, 3.5) + tz * sp * 0.2, rand(0.6, 0.9), FEEL.PLUME_LOW_SIZE * rand(0.8, 1.2));
+        }
+        if (stomped) for (let i = 0; i < Math.round(LANDFX.STOMP_RING * quality); i++) {
+          const a = (i / LANDFX.STOMP_RING) * Math.PI * 2, R = LANDFX.STOMP_RING_R * 0.5;
+          emit(0, x + Math.cos(a) * R, y + 0.05, z + Math.sin(a) * R, Math.cos(a) * rand(3.5, 5) + tx * sp * 0.15, rand(0.2, 0.5), Math.sin(a) * rand(3.5, 5) + tz * sp * 0.15, rand(0.7, 1.0), FEEL.PLUME_LOW_SIZE * rand(1.1, 1.5));
         }
       } else if (e.type === 'land' && !e.rail) {
         const n = Math.round(FX.LAND_BURST * Math.min(1.3, 0.5 + (e.drop || 1) / 4) * quality);

@@ -384,6 +384,22 @@ SCENARIOS.push({
   },
 });
 SCENARIOS.push({
+  // air plan LF1: one landing beat: the stamp at +0.25 s with the air's points, no grade chip or note beside it
+  name: 'land-stamp', spot: 'medium', gesture: `flick left at 0.3 s, tap as the ring fills in ${SPOTS.medium.label}`,
+  expected: '"STOMPED" stamp 0.2 to 0.35 s after the touchdown with a number; no separate grade chip or STOMPED note',
+  play: async (h) => { await h.run(300); await h.flick(IDEAL.left + 9); await h.untilLeft(0.08); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1600); },
+  check: (r) => {
+    const st = r.events.find((e) => e.type === 'stomp');
+    const i = r.trace.findIndex((s, k) => k > 0 && r.trace[k - 1].mode === 'AIR' && s.mode !== 'AIR'), land = i > 0 ? r.trace[i] : null;
+    const after = land ? r.trace.slice(i) : [];
+    const first = after.find((s) => s.hud.some((x) => /^STOMPED.*\+[1-9][\d,]*$/.test(x)));
+    const dt = first ? first.t - land.t : null;
+    const chip = after.some((s) => s.hud.some((x) => /^(PERFECT|CLEAN|SKETCHY|GOOD|STOMPED)$/.test(x)));
+    return { pass: !!st && st.kind === 'STOMPED' && dt !== null && dt >= 0.2 && dt <= 0.35 && !chip,
+      actual: `${st ? st.kind : 'no stomp'}; stamp ${first ? `"${first.hud.find((x) => /^STOMPED/.test(x))}" at +${dt.toFixed(2)} s` : 'not seen'}; ${chip ? 'a separate chip or note' : 'nothing beside it'}` };
+  },
+});
+SCENARIOS.push({
   // air plan H1: the grab ring on a long air, never on the same frame as the landing ring
   name: 'air-grab-ring-shown', spot: 'big', gesture: `no input in ${SPOTS.big.label}`,
   expected: 'the grab ring shows in the air, and no frame has both the grab ring and the landing ring',

@@ -247,6 +247,10 @@ export function createSfx() {
           if (o.id === 'B3' || o.id === 'H1') burst({ freq: 300, d: 0.15, peak: 0.4 });
           break;
         }
+        // air plan LF1: the STOMP hit (a sine dropping 90 to 50 Hz and a 6 kHz snap), the SKETCHY scrape, the stamp's chime
+        case 'stomp': tone(90, { to: 50, d: 0.12, peak: 0.5 }); burst({ type: 'highpass', freq: 6000, d: 0.03, peak: 0.3 }); break;
+        case 'scrape': burst({ type: 'bandpass', freq: 1400, q: 1.2, a: 0.01, d: 0.25, peak: 0.3, to: 700 }); break;
+        case 'stampchime': tone(1568, { d: 0.22, peak: 0.15, type: 'triangle' }); tone(2349.3, { d: 0.5, peak: 0.17, at: 0.08 }); break;
         // fun pass 1c: the PERFECT chime is a bright three-note rise over a whoomp, so it reads over the pop
         case 'perfect':
           tone(110, { to: 55, d: 0.3, peak: 0.4 }); burst({ type: 'bandpass', freq: 600, q: 0.6, d: 0.25, peak: 0.3, to: 2400 });
