@@ -32,6 +32,7 @@ export function portraitFov(aspect) {
   return Math.min(CAMERA.PORTRAIT.VFOV_MAX, (2 * Math.atan(Math.tan(h) / aspect) * 180) / Math.PI);
 }
 
+const smooth = (x) => { const t = x < 0 ? 0 : x > 1 ? 1 : x; return t * t * (3 - 2 * t); };
 export function createChaseCamera(camera) {
   const st = {
     yaw: null, // smoothed travel direction (park heading)
@@ -51,6 +52,7 @@ export function createChaseCamera(camera) {
     dsp: null, // flow: smoothed 0..1 speed for the distance
     close: 1, // flow: air close-in factor on the distance
     sink: 0, sinkV: 0, // flow: landing sink spring (m, m/s)
+    coil: 0, popT: 9, // animation plan A1: the duck's charge (smoothed), and the time since a pop's take-off
   };
   const want = new THREE.Vector3(), tmp = new THREE.Vector3();
 
@@ -83,7 +85,9 @@ export function createChaseCamera(camera) {
       if (!(s > 0)) return;
       st.shake = Math.max(st.shakeT < CAMERA.SHAKE_TIME ? st.shake : 0, s); st.shakeT = 0;
     },
-    update(r, dt, { portrait = false } = {}) {
+    /** Animation plan A1: a pop left the snow; the lens opens CAMERA.POP_FOV and settles. */
+    onPop() { st.popT = 0; },
+    update(r, dt, { portrait = false, coil = 0 } = {}) {
       st.portrait = portrait;
       const F0 = CAMERA.FLOW, flow = !!(F0 && F0.ON);
       const F = flow ? (portrait ? { ...F0, ...F0.PORTRAIT } : F0) : null;
@@ -229,6 +233,9 @@ export function createChaseCamera(camera) {
       const gUnder = groundAt(st.pos.x, -st.pos.z) + CAMERA.MIN_CLEARANCE;
       if (st.pos.y < gUnder) st.pos.y = gUnder;
       camera.position.copy(st.pos);
+      // animation plan A1: the camera sinks with the duck's charge (the look below stays on the rider)
+      st.coil += ((r.mode === 'RIDE' ? clamp(coil, 0, 1) : 0) - st.coil) * follow(0.08, dt);
+      camera.position.y -= CAMERA.COIL_DROP * st.coil;
       // look at 1.1 m above the feet, 3.5 m ahead; in the air blend 35% toward the predicted landing
       if (flow) {
         // aim above the hips and a little ahead, tilted with the pitch; held as an offset from the rider
@@ -266,7 +273,10 @@ export function createChaseCamera(camera) {
       const k = clamp((r.speedNow - CAMERA.FOV_SPEED_FROM) / (CAMERA.FOV_SPEED_TO - CAMERA.FOV_SPEED_FROM), 0, 1);
       st.burst = (st.burst || 0) + ((r.burstT > 0 ? 1 : 0) - (st.burst || 0)) * follow(0.15, dt);
       const P = portrait ? CAMERA.PORTRAIT : CAMERA;
-      const fov = base + P.FOV_SPEED_ADD * k + P.DROP_FOV_KICK * st.drop + CAMERA.BURST_FOV * st.burst + CAMERA.TRICK_FOV * tk;
+      // animation plan A1: narrower as the duck charges; the pop opens it over POP_FOV_T, then it settles
+      st.popT += dt;
+      const pk = st.popT < CAMERA.POP_FOV_T ? smooth(st.popT / CAMERA.POP_FOV_T) : Math.exp(-(st.popT - CAMERA.POP_FOV_T) / 0.4);
+      const fov = base + P.FOV_SPEED_ADD * k + P.DROP_FOV_KICK * st.drop + CAMERA.BURST_FOV * st.burst + CAMERA.TRICK_FOV * tk - CAMERA.COIL_FOV * st.coil + CAMERA.POP_FOV * pk;
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov += (fov - camera.fov) * follow(flow ? F.FOV_HL : 0.3, dt); camera.updateProjectionMatrix(); }
     },
   };

@@ -362,6 +362,7 @@ export const JIB = {
   // -- the recogniser: presses (pressDir) and stance drags
   PRESS_UP_PX: 34, // drag up this far for a nose press (GESTURE.PRESS_PX 30 stays for down)
   PRESS_DWELL_MS: 120, // a press starts once the finger has been past its distance this long
+  PRESS_DWELL_MS_KICKER: 60, // animation plan A1: on a kicker's run (the duck) it starts this soon
   PRESS_RELEASE_PX: 18, // and ends once it is back inside this (and moving slower than GESTURE.FLICK_REARM_SPEED,
   //                        so a flick up out of a tail press still carries the press it came from)
   // the diagonal assist (rails only): with the finger already a lean to the side (LEAN_IN), a press needs only this,
@@ -515,11 +516,18 @@ export const SET = {
   FLAT_PEAK: 0.3, // ... and never past this: a flat base (powers flips)
   STEER_SCALE: 0.5, // in the set zone (a kicker's run, WINDOW s from the lip) the finger's lean steers at half
   // -- the duck and the swiped pop (C1)
-  CHARGE_FROM: 0.15, // s of duck before the charge starts
-  CHARGE_FULL: 0.6, // s of duck for a full charge
-  CHARGE_POINT: 0.5, // a charge this big is the set's +1 pop point (a PERFECT POP is too)
+  // (animation plan A1: the charge moves from the frame the duck starts, full at 0.45 s; was 0.15 and 0.6)
+  CHARGE_FROM: 0, // s of duck before the charge starts
+  CHARGE_FULL: 0.45, // s of duck for a full charge
+  CHARGE_POINT: 0.5, // a charge this big is the set's +1 pop point
+  RELEASE_DUCK: 0.15, // s of duck before lifting off it pops on a wall (the old charge's start)
   CHARGE_KEEP: 0.25, // s a charge survives after the finger leaves the duck (the flick up out of it lifts it)
-  CHARGE_GAIN: 0.5, // outside a kicker's run a full charge pops POP_UP * (1 + this); on a kicker's run no extra height
+  CHARGE_GAIN: 0.9, // outside a kicker's run a full charge pops POP_UP * (1 + this) (animation plan A1: was 0.5)
+  // animation plan A1 (owner decision 4): on a kicker's run, and in the gold zone, a full charge pops x (1 + this)
+  CHARGE_GAIN_KICKER: 0.08,
+  // animation plan A1 (owner decision 5): the top tier (WOUND) needs the duck's charge; without it a take-off from
+  // the snow reaches SET at most (false: as before, a PERFECT POP alone can make WOUND)
+  TIER_CHARGE_TOP: true,
   DIAG_POP: true, // a flick up-left or up-right on a kicker's run or out of a duck pops and starts that spin
   LAUNCH_AIM: false, // the swipe's angle turning the launch heading (owner decision 1: off)
   LAUNCH_AIM_DEG: 4, // at most, when LAUNCH_AIM is on
@@ -607,6 +615,9 @@ export const GESTURE = {
   STEER_PX: 70,
   DEAD_ZONE_PX: 6,
   ANCHOR_FOLLOW_PX: 90,
+  // animation plan A1: the pull (render only): (travel below the anchor - PULL_FROM_PX) / PULL_SPAN_PX, 0..1, none
+  // while steering past PULL_STEER_MAX
+  PULL_FROM_PX: 6, PULL_SPAN_PX: 40, PULL_STEER_MAX: 0.5,
   TAP_MS: 200,
   TAP_MOVE_PX: 14,
   FLICK_PX: 34,
@@ -766,6 +777,9 @@ export const CAMERA = {
   SHAKE_FREQ: 23, // Hz
   SHAKE_ROLL: 0.025, // rad of roll at SHAKE_MAX
   BURST_FOV: 7, // fun pass 1d: degrees wider during a boost burst
+  // animation plan A1: the duck's charge lowers the camera COIL_DROP m and narrows the lens COIL_FOV degrees (at full
+  // charge); a pop's take-off opens it POP_FOV degrees over POP_FOV_T s
+  COIL_DROP: 0.12, COIL_FOV: 1.5, POP_FOV: 2, POP_FOV_T: 0.3,
   // smooth trick animation, stage 4 (FABLE-ANIM-ASSESSMENT.md 2.7): a closer portrait camera, a velocity lead,
   // trick framing and a capped elevation. The landscape distances and lens stay.
   // portrait view width: the lens is at least HFOV_MIN degrees across (on a 390 x 844 phone that is a vertical lens

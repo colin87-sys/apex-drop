@@ -14,6 +14,7 @@
 //   riding                 board_ride, blended with board_carve_toe / board_carve_heel by steer
 //   over 18 m/s, the tow   board_tuck
 //   in a gold zone         board_preload
+//   the duck, the pull     board_coil, its own layer over the base, by max(0.5 pull, charge) (animation plan A1)
 //   pop                    board_ollie, or board_nollie when switch
 //   air, no trick          board_air; board_land_spot over the last 0.3 s before touchdown, board_land_reach over
 //                          the last LANDFX.REACH of an air of LANDFX.MIN_AIR or more (air plan LF2)
@@ -83,8 +84,16 @@ export const ANIM = {
   WIND_MAX: 25, // deg: in the set zone a carve winds the shoulders against the coming spin, up to this
   WIND_FROM: 0.12, WIND_FULL: 0.5, // the approach's mean lean: no wind-up under WIND_FROM, full at WIND_FULL
   WIND_IN: 0.15, WIND_RELEASE: 0.2, // s: the wind-up's spring, and its release after the take-off
-  DUCK_CROUCH: 0.02, CHARGE_CROUCH: 0.04, // m: the duck's crouch, and more as it charges
-  DUCK_IN: 0.12, // s, the duck's crouch spring
+  // animation plan A1 (2.3, 2.4): the body follows the finger. The coil: COIL_PULL m x the pull on a COIL_IN spring
+  // (drawn only; the simulation never reads the pull), CHARGE_CROUCH m x the charge on top (the full coil 0.22 m),
+  // and board_coil's shape weighted max(0.5 pull, charge) on a COIL_IN spring. A pop kept for the lip snaps to
+  // the bottom of the coil over ARMED_IN. Any finger down on the snow dips the rider FLINCH m (in FLINCH_IN, back
+  // over FLINCH_OUT). A side flick on the snow winds the chest WIND_FLICK deg for WIND_FLICK_T s
+  COIL_PULL: 0.10, COIL_IN: 0.05, CHARGE_CROUCH: 0.12, ARMED_IN: 0.04,
+  FLINCH: 0.04, FLINCH_IN: 0.03, FLINCH_HOLD: 0.05, FLINCH_OUT: 0.2,
+  WIND_FLICK: 15, WIND_FLICK_OUT: 0.06, WIND_FLICK_T: 0.25, // deg, and s out, and in all
+  PUSH_FWD: 0.06, PUSH_IN: 0.03, // m the weight goes toward the nose at a full push, and its spring
+  DUCK_IN: 0.12, // s, the charge's crouch spring
   POP_LOADED: 0.07, // s: a charged pop starts at its loaded key (the duck has already loaded the legs)
   CHECK_ARMS: 0.5, CHECK_IN: 0.15, CHECK_OUT: 0.25, // rad and s: a check opens the arms out to the sides
   CROUCH_CARVE: 0.05, // m of crouch at full steer at speed
@@ -206,7 +215,7 @@ const RAIL_MIRROR = new Set(['lipslide', 'noseblunt', 'bluntslide']);
 
 /** Every clip the animator can play (tests check the table covers the pack). */
 export const USED_CLIPS = [
-  'board_ride', 'board_carve_toe', 'board_carve_heel', 'board_tuck', 'board_preload', 'board_ollie', 'board_nollie', 'board_air',
+  'board_ride', 'board_carve_toe', 'board_carve_heel', 'board_tuck', 'board_preload', 'board_coil', 'board_ollie', 'board_nollie', 'board_air',
   'board_spin_l', 'board_spin_r', 'board_flip_tuck', ...new Set(Object.values(GRAB).map((g) => g.clip)),
   'board_rail_enter', 'board_rail_5050', 'board_rail_boardslide', 'board_rail_nosepress', 'board_rail_tailpress', 'board_rail_exit',
   'board_rail_noseslide', 'board_rail_tailslide', 'board_rail_noseblunt', 'board_rail_bluntslide',
@@ -231,6 +240,9 @@ export function riderState(r, { zone = false, paused = false } = {}) {
     paused,
     // control review: the take-off set (read-only), and whether the duck is held
     set: typeof r.setView === 'function' ? r.setView() : null, duck: (r.duckT || 0) > 0,
+    // animation plan A1: a pop kept for the kicker's lip (the snap holds the coil to the lip); the finger's pull and
+    // push (riderFrame sets them from the recogniser; 0 here)
+    armed: !!r.popAt, pull: 0, push: 0,
     // pipe plan P3: riding up a locked wall (the transition crouch)
     wallLock: !!(r.wallRide && r.wallRide.lock && r.wallRide.ws > 0),
   };
@@ -259,7 +271,9 @@ export function createRiderAnim() {
   const grab = { name: null, req: null, reqT: 0, lastSwitch: -9, prevBlend: 0, hold: 0, mix: new Map(), wanted: false,
     hands: { L: { r: spring(), mount: null, from: null, glide: spring(1) }, R: { r: spring(), mount: null, from: null, glide: spring(1) } } };
   const seedW = spring(), sinkSp = spring(), windSp = spring(), duckSp = spring(), checkSp = spring();
-  let windSign = 1, lastCharge = 0, checkT = 9;
+  // animation plan A1: the coil's depth (pull, armed) and shape weight, the flinch, the side flick's wind
+  const coilSp = spring(), coilW = spring(), flinchSp = spring(), flickSp = spring(), pushSp = spring();
+  let windSign = 1, lastCharge = 0, checkT = 9, flinchT = 9, flickT = 9, flickDir = 1, coilAt = 0;
   let crouch = 0, crouchV = 0, sinkDepth = 0, sinkT = 9, sinkHold = ANIM.SINK_HOLD, lastYaw = 0, spinning = 0, look = 0, time = 0, pushT = 0;
   let mirrored = false;
   // LF2: the landing after an air of LANDFX.MIN_AIR or more ({ t since touchdown, low, out (s), clip, side }), the
@@ -305,8 +319,9 @@ export function createRiderAnim() {
           if (e.kind === 'push') { play('board_push_off', { fadeIn: 0.04, fadeOut: 0.15 }); break; }
           if (e.kind === 'pop' || e.kind === 'perfect-pop' || e.kind === 'rail-end') {
             play(api.switch ? 'board_nollie' : 'board_ollie', { w: 1 });
-            // out of a duck the legs are already loaded: start at the loaded key, so the body does not rise and dip
-            if (lastCharge > 0.3) { const o = shots[shots.length - 1]; o.t = ANIM.POP_LOADED; o.fadeIn = 0.02; }
+            // out of a duck (or a coil, animation plan A1) the legs are already loaded: start at the loaded key, so
+            // the body does not rise and dip
+            if (lastCharge > 0.3 || coilAt > 0.04) { const o = shots[shots.length - 1]; o.t = ANIM.POP_LOADED; o.fadeIn = 0.02; }
           }
           else if (e.kind === 'quarter' || e.kind === 'lip') play('board_ollie', { w: 0.6 });
           else play('board_ollie', { w: 0.4 });
@@ -350,6 +365,9 @@ export function createRiderAnim() {
         case 'respawn': pushT = 1.0; stompRow = 0; endLand(0.05); break;
         case 'celebrate': play('board_celebrate', { mask: upper, fadeIn: 0.1, fadeOut: 0.2 }); break;
         case 'trick-check': checkT = 0; break;
+        // animation plan A1: a finger down on the snow (the game sends it for the first finger only), a side flick
+        case 'touch': flinchT = 0; break;
+        case 'flick-wind': flickT = 0; flickDir = e.dir === 'left' ? 1 : -1; break;
         case 'trick-start':
           // the pop gives way to the trick: it fades out over POP_CUT from where it is
           if (e.kind !== 'shifty') for (const o of shots) if (o.name === 'board_ollie' || o.name === 'board_nollie') { if (o.t < o.end) { o.end = o.t; o.fadeOut = ANIM.POP_CUT; } }
@@ -426,13 +444,11 @@ export function createRiderAnim() {
         if (special) set(special, 1);
         else if (low) set('board_land_low', 1);
         else {
-          // the duck (a drag down kept, not a butter) loads into the preload as it charges
-          const ch = s.duck ? clamp(s.set ? s.set.charge : 0, 0, 1) : 0, rest = 1 - ch;
-          if (ch > 0) set('board_preload', ch);
+          // (the duck's shape is the coil layer below, animation plan A1)
           const carve = Math.abs(toe);
-          set(toe > 0 ? 'board_carve_toe' : 'board_carve_heel', carve * rest);
-          set('board_tuck', (1 - carve) * tuck * rest);
-          set('board_ride', (1 - carve) * (1 - tuck) * rest);
+          set(toe > 0 ? 'board_carve_toe' : 'board_carve_heel', carve);
+          set('board_tuck', (1 - carve) * tuck);
+          set('board_ride', (1 - carve) * (1 - tuck));
         }
       }
       lastYaw = tr.yaw;
@@ -450,6 +466,16 @@ export function createRiderAnim() {
         else pose.blend(tmp, b.w / acc);
       }
       if (acc === 0) sampleClip(clip('board_ride'), time, pose);
+      // ---- animation plan A1: the coil's shape, on its own fast spring (the base weights ease too slowly to follow
+      // a finger), over the ride, the tuck or the gold zone's preload ----
+      {
+        const ride = s.mode === 'RIDE' && !s.press && !s.paused && !s.lip;
+        const ch = ride && s.duck && s.set ? clamp(s.set.charge, 0, 1) : 0;
+        const want = ride ? Math.max(0.5 * clamp(s.pull || 0, 0, 1), ch, s.armed ? 1 : 0) : 0;
+        crit(coilW, want, s.armed ? ANIM.ARMED_IN : ANIM.COIL_IN, dt);
+        const cw = clamp(coilW.x, 0, 1);
+        if (cw > 1e-3) { sampleClip(clip('board_coil'), time, tmp); pose.blend(tmp, smooth01(cw)); }
+      }
       // ---- grab layer ----
       const gb = s.mode === 'AIR' ? tr.grabBlend : 0;
       // the sim's blend only says wanted (rising or full) or not; the reach is the animator's own
@@ -691,11 +717,31 @@ export function createRiderAnim() {
     }
     crit(windSp, w, ride ? ANIM.WIND_IN : ANIM.WIND_RELEASE, dt);
     if (Math.abs(windSp.x) > 1e-4) { rotateBody(pose, 'torso', 0, 1, 0, windSign * windSp.x * 0.45); rotateBody(pose, 'chest', 0, 1, 0, windSign * windSp.x * 0.55); }
-    // the duck: down a little as soon as it is held, more as it charges (a butter is the press's own clip)
+    // animation plan A1: the coil follows the finger (the pull, at once), then deepens with the charge; a pop kept
+    // for the lip snaps to the bottom of it and holds there (a butter or a press is the press's own clip)
     const charge = ride && s.duck && !s.press && sv ? clamp(sv.charge, 0, 1) : 0;
     lastCharge = ride ? charge : lastCharge;
-    crit(duckSp, ride && s.duck && !s.press ? ANIM.DUCK_CROUCH + ANIM.CHARGE_CROUCH * charge : 0, ANIM.DUCK_IN, dt);
-    if (duckSp.x > 1e-4) pose.t[L.tindex.root * 3 + 1] -= duckSp.x;
+    const coilOn = ride && !s.press && !s.lip;
+    const pull = coilOn ? clamp(s.pull || 0, 0, 1) : 0;
+    crit(coilSp, coilOn ? ANIM.COIL_PULL * (s.armed ? 1 : pull) : 0, s.armed ? ANIM.ARMED_IN : ANIM.COIL_IN, dt);
+    crit(duckSp, coilOn ? ANIM.CHARGE_CROUCH * charge : 0, ANIM.DUCK_IN, dt);
+    coilAt = ride ? Math.max(0, coilSp.x) + Math.max(0, duckSp.x) : coilAt;
+    // the flinch: every finger down on the snow moves the rider within two frames
+    flinchT += dt;
+    const fl = ride && flinchT < ANIM.FLINCH_HOLD;
+    crit(flinchSp, fl ? ANIM.FLINCH : 0, fl ? ANIM.FLINCH_IN : ANIM.FLINCH_OUT, dt);
+    const drop = Math.max(Math.max(0, coilSp.x) + Math.max(0, duckSp.x), ride ? Math.max(0, flinchSp.x) : 0);
+    if (drop > 1e-4) pose.t[L.tindex.root * 3 + 1] -= Math.min(drop, ANIM.CROUCH_MAX);
+    // the push (the pull's mirror, a drag up): the weight goes toward the nose (-Z) with the finger
+    crit(pushSp, coilOn ? ANIM.PUSH_FWD * clamp(s.push || 0, 0, 1) : 0, ANIM.PUSH_IN, dt);
+    if (pushSp.x > 1e-4) pose.t[L.tindex.root * 3 + 2] -= pushSp.x;
+    // a side flick on the snow: the shoulders wind that way, out and back over WIND_FLICK_T
+    flickT += dt;
+    // (out at once, so it answers on the next frame, then eased back)
+    const fo = ANIM.WIND_FLICK_OUT, fw = !ride || flickT >= ANIM.WIND_FLICK_T ? 0
+      : flickT < fo ? Math.sin((Math.PI / 2) * flickT / fo) : Math.cos((Math.PI / 2) * (flickT - fo) / (ANIM.WIND_FLICK_T - fo));
+    crit(flickSp, fw * ANIM.WIND_FLICK * DEG, 0.015, dt);
+    if (Math.abs(flickSp.x) > 1e-4) { rotateBody(pose, 'torso', 0, 1, 0, flickDir * flickSp.x * 0.4); rotateBody(pose, 'chest', 0, 1, 0, flickDir * flickSp.x * 0.6); }
     // feel plan 3.3: the idle arcs' unweight (riderFrame passes it; 0 when the finger steers)
     if (s.flowCrouch) pose.t[L.tindex.root * 3 + 1] += Math.min(0, s.flowCrouch);
     // the check: the arms open out to the sides, CHECK_IN, then back over CHECK_OUT

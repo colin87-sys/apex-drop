@@ -104,6 +104,10 @@ export function createTricks(r, emit) {
       else if (s.carve) p--;
       if (s.loaded || s.perfect || s.wallPop) p++; // pipe plan P2: a pop at a wall's lip is the pop point
       i = p;
+      // animation plan A1 (SET.TIER_CHARGE_TOP, owner decision 5): the top tier needs the duck's charge. Without it a
+      // take-off from the snow stops at the one below (a thrown PERFECT POP on a flat base is SET; with the duck,
+      // WOUND); every lower tier is as before
+      if (SET.TIER_CHARGE_TOP && !s.loaded && !s.wallPop) i = Math.min(i, SET.TIERS.length - 2);
     }
     i = Math.max(i, st.minTier);
     if (SET.COMMIT) i -= st.axisN[axis];

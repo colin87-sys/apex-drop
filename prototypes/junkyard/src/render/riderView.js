@@ -104,12 +104,14 @@ function inkMaterial(widthPx = LIGHT.OUTLINE_RIDER_PX) {
     name: 'RiderInk',
     fog: true,
     side: THREE.BackSide,
-    uniforms: withShared({ uWidth: { value: widthPx }, uFadeEnd: { value: LIGHT.OUTLINE_FADE_END }, uTime: { value: 0 }, uFlutter: { value: 0 } }),
+    // (animation plan A1: uGlow, uGlowK tint and widen the outline: the charge's levels and the armed pop)
+    uniforms: withShared({ uWidth: { value: widthPx }, uFadeEnd: { value: LIGHT.OUTLINE_FADE_END }, uTime: { value: 0 }, uFlutter: { value: 0 },
+      uGlow: { value: new THREE.Color('#ffffff') }, uGlowK: { value: 0 } }),
     vertexShader: /* glsl */ `
       ${SKIN_VERT_HEAD}
       attribute vec3 oNormal;
       uniform vec2 uResolution;
-      uniform float uPixelRatio, uWidth, uFadeEnd;
+      uniform float uPixelRatio, uWidth, uFadeEnd, uGlowK;
       ${GLSL_COMMON}
       #include <fog_pars_vertex>
       void main() {
@@ -125,17 +127,18 @@ function inkMaterial(widthPx = LIGHT.OUTLINE_RIDER_PX) {
         float dist = -mvPosition.z;
         float fade = 1.0 - smoothstep(uFadeEnd * 0.15, uFadeEnd, dist);
         float wobble = 0.8 + 0.4 * jjNoise3(position * 9.0);
-        float px = uWidth * uPixelRatio * fade * wobble;
+        float px = (uWidth + 1.5 * uGlowK) * uPixelRatio * fade * wobble;
         clip.xy += dir * px * 2.0 / uResolution * clip.w;
         clip.z += 0.0004 * clip.w;
         gl_Position = clip;
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uInk;
+      uniform vec3 uInk, uGlow;
+      uniform float uGlowK;
       #include <fog_pars_fragment>
       void main() {
-        gl_FragColor = vec4(uInk, 1.0);
+        gl_FragColor = vec4(mix(uInk, uGlow, clamp(uGlowK, 0.0, 1.0)), 1.0);
         #include <fog_fragment>
         #include <colorspace_fragment>
       }`,
@@ -255,6 +258,12 @@ export function createRiderView(scene, { geometry = null, shadowKind = 'map' } =
       const lt = pose.L.tindex;
       bones[pose.L.index.root].position.set(t[lt.root * 3], t[lt.root * 3 + 1], t[lt.root * 3 + 2]);
       bones[pose.L.index.board].position.set(t[lt.board * 3], t[lt.board * 3 + 1], t[lt.board * 3 + 2]);
+    },
+    /** Animation plan A1: tint the outline toward `color` by k (0..1): the charge's levels, the armed pop. */
+    glow(color, k) {
+      const u = mats.ink.uniforms;
+      if (color) u.uGlow.value.set(color);
+      u.uGlowK.value = Math.max(0, Math.min(1, k || 0));
     },
     /** Place from a rider pose { x, y, z, yaw, lean, trickQ? [x, y, z, w] or trick, switch, speed, ground? { y } } in park axes. */
     update(p, dt = 0) {

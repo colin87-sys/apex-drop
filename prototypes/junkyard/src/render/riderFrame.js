@@ -5,7 +5,7 @@
 //
 //   const rf = createRiderFrame();
 //   rf.event(e)                                   // every rider event, in order
-//   const out = rf.frame({ dt, adt, alpha, prev, now, rider, zone, paused })
+//   const out = rf.frame({ dt, adt, alpha, prev, now, rider, zone, paused, pull, push })  // pull, push: the finger (A1)
 //   out.p        interpolated { x, y, z, yaw, lean } (park axes)
 //   out.viewYaw  the holder's heading: out.p.yaw plus the slash twist
 //   out.q        the pivot's quaternion [x, y, z, w] (trick rotation and switch)
@@ -80,7 +80,7 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
      * dt: real frame time; adt: the animation's time (dt with hang time and the hit pause); alpha: the fixed
      * step's interpolation factor; prev, now: snapRider() before and after the last step (prev may be null).
      */
-    frame({ dt, adt, alpha, prev, now, rider, zone = false, paused = false, portrait = false }) {
+    frame({ dt, adt, alpha, prev, now, rider, zone = false, paused = false, portrait = false, pull = 0, push = 0 }) {
       const p = prev ? {
         x: lerp(prev.x, now.x, alpha), y: lerp(prev.y, now.y, alpha), z: lerp(prev.z, now.z, alpha),
         yaw: lerpAngle(prev.yaw, now.yaw, alpha), lean: lerp(prev.lean, now.lean, alpha),
@@ -88,6 +88,8 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       twistT += dt;
       const tw = twistT < twistDur ? twistAmp * Math.sin(Math.PI * twistT / twistDur) : 0;
       const state = riderState(rider, { zone, paused });
+      // animation plan A1: the steering finger's pull and push (drawn only: the coil follows the finger)
+      state.pull = pull; state.push = push;
       // feel plan 3.3: the idle arcs, drawn only (the simulation is untouched)
       const fm = flow.update(paused ? 0 : adt, rider, { portrait });
       if (fm.e > 0) {
