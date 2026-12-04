@@ -17,8 +17,8 @@ const STAGE = { ...Object.fromEntries(METRICS.map((m) => [m.id, m.stage])), J10:
 
 const rep = fullReport();
 const v = verdicts(rep);
-for (const id of ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11', 'J12', 'J13', 'J14']) {
-  const todo = STAGE[id] > DONE_STAGE ? `stage ${STAGE[id]} of the smooth trick animation` : OPEN[id] ? `open: ${OPEN[id]}` : false;
+for (const id of ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', 'J11', 'J12', 'J13', 'J14', 'J15', 'J16']) {
+  const todo = STAGE[id] > DONE_STAGE ? (STAGE[id] === 5 ? 'stage A3 of the active-reload plan' : `stage ${STAGE[id]} of the smooth trick animation`) : OPEN[id] ? `open: ${OPEN[id]}` : false;
   test(`rider jank ${id}: ${(METRICS.find((m) => m.id === id) || {}).what || (id === 'J10' ? 'even turn rate per frame' : 'the same motion at 30 and 120 fps')}`, { todo }, (tc) => {
     tc.diagnostic(v[id].text);
     assert.ok(v[id].ok, `${id}: ${v[id].text}`);
