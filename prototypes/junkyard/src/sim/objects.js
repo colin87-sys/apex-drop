@@ -9,7 +9,8 @@
 //                                     plane; `ev0` is the length of r.events before the step (to see its slashes)
 //
 // Events (score.js scores them, once each as stated):
-//   hoop  { id, through, d, h1, label, points, rim }  a ring's plane crossed (H1 also emits its 'gap', THREADED)
+//   hoop  { id, through, d, h1, label, points, rim }  a ring's plane crossed (H1 also emits its 'gap', THREADED);
+//                                         a portal's opening passed (stage N2: `portal: true`, in the air or on snow)
 //   bonk  { id, kind, obj, ground }       a tap target touched (once per air; a ground target once per pass)
 //   graze { how: 'close', id, obj, clear } a pass object within its band at GRAZE_SPEED or more (once per pass)
 //   gate  { id, set, n, of, clean }        ridden between the posts on the snow at GATE_SPEED or more; n counts the
@@ -25,7 +26,7 @@
 // OBJECTS.GOLD.METER to the boost meter through `addMeter`.
 // Nothing here changes the rider's speed or path except the ring magnet. Solids stay passable until stage W3.
 import { OBJECTS as OBJ_CFG, AIR } from '../config.js';
-import { OBJECTS, OBJ, collidersOf, clearance, objectsNear, RING_ZONES } from '../park/objects.js';
+import { OBJECTS, OBJ, collidersOf, clearance, objectsNear, RING_ZONES, portalMiss } from '../park/objects.js';
 import { HOOP_ZONE, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { GAPS } from '../park/layout.js';
 import { snowAt } from '../park/terrain.js';
@@ -45,8 +46,15 @@ const OBJ_RINGS = RING_ZONES.slice().sort((a, b) => a.z - b.z).map((z) => {
 export const RINGS = [H1, ...OBJ_RINGS];
 const RING_BY_VIA = new Map(), GOLD_BY_VIA = new Map();
 for (const g of RINGS) { const by = g.gold ? GOLD_BY_VIA : RING_BY_VIA; if (!by.has(g.via)) by.set(g.via, g); }
-/** The ring a take-off from `id` arms, or null: its GOLD ring on a PERFECT POP (`perfect`), else its plain ring. */
+// kickers with a GOLD target of another kind (stage N2: OVER THE CULVERT): a PERFECT POP off them goes for it, so
+// their plain ring is not armed then (its magnet would pull the flight back down into the pipe)
+const GOLD_OTHER = new Set(OBJECTS.filter((o) => o.tier === 'gold' && o.verb !== 'ring').map((o) => o.via));
+/**
+ * The ring a take-off from `id` arms, or null: its GOLD ring on a PERFECT POP (`perfect`), else its plain ring; on
+ * a PERFECT POP off a kicker whose GOLD target is not a ring, none.
+ */
 export const ringFrom = (id, perfect = false) => {
+  if (perfect && GOLD_OTHER.has(id) && !GOLD_BY_VIA.has(id)) return null;
   const g = (id && ((perfect && GOLD_BY_VIA.get(id)) || RING_BY_VIA.get(id))) || null;
   return g && (g === H1 || OBJ_CFG.ON) ? g : null;
 };
@@ -165,6 +173,14 @@ export function createObjectSense(emit, addMeter = null) {
             st.near.delete(o.id);
             emit({ type: 'graze', how: 'close', id: o.id, obj: true, clear: was.d, mode: r.mode, points: Math.round(OBJ_CFG.CLOSE_CALL + OBJ_CFG.CLOSE_CALL_NEAR * (1 - was.d / OBJ.GRAZE)) });
           }
+          break;
+        }
+        case 'portal': {
+          // stage N2: the opening's plane crossed this step, the rider's centre inside it (no arming, no magnet)
+          const z = o.at[1];
+          if (!(oz < z && r.z >= z)) break;
+          const f = (z - oz) / (r.z - oz || 1), x = ox + (r.x - ox) * f, y = oy + (r.y - oy) * f, d = portalMiss(o, x, y);
+          if (d <= 0) { r.stats.gaps++; emit({ type: 'hoop', id: o.id, through: true, portal: true, d: 0, h1: false, label: o.label || null, points: o.points ?? null, rim: false }); }
           break;
         }
         case 'gate': {

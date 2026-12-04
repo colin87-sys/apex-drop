@@ -7,10 +7,11 @@ const bonkAt = (o) => BONK_TARGETS.find((b) => b.id === o.existing || Math.hypot
 /** Is this object drawn by this file (and not by the zone prop files or trees.js)? */
 export function drawnHere(o) {
   switch (o.verb) {
-    case 'ring': case 'gate': case 'knock': case 'spray': case 'scrap': return true;
+    case 'ring': case 'portal': case 'gate': case 'knock': case 'spray': case 'scrap': return true;
+    case 'under': return !!o.bar; // stage N2: a bar's prop (its GOLD over, `drawnBy`, is drawn with it)
     case 'tap': return !o.existing && !bonkAt(o);
     case 'pass': return !o.existing;
-    default: return false; // over, under: existing scenery
+    default: return false; // over, under: existing scenery, or (`drawnBy`) part of another object's prop
   }
 }
 /** Objects that wobble when hit (their slots follow the park's own in builder.js WOBBLE_IDS). */

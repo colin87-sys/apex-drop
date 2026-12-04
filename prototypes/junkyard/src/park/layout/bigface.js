@@ -187,7 +187,8 @@ const FACE = collect(
     rail('CRA12', 'CROSS', 'Crossroads kink', 'round', 'cyan', [[103, 498, 0.8], [103, 506, 0.8], [103, 513, 0.5]]),
     rail('CRA9', 'CROSS', 'Crossroads bar', 'flat', 'craneYellow', [[-128, 488, 0.7], [-128, 500, 0.7]]),
   ] },
-  { BONKS: [bonk('CRA14', 'CROSS', 'hoop', 24.6, 517.5, 'CRA4')] },
+  // stage N2 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 2.4): the tyre hoop is a signal bell; only rings look like rings
+  { BONKS: [bonk('CRA14', 'CROSS', 'bell', 24.6, 517.5, 'CRA4', { name: 'Signal bell' })] },
   funbox('CRA3', 'CROSS', -24, 496, { colour: 'pink' }),
 );
 for (const k of Object.keys(FACE)) for (const f of FACE[k]) f.zone = 'bigface';
