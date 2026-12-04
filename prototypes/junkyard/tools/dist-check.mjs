@@ -182,7 +182,7 @@ async function main() {
     await p3.touchscreen.tap(422, 200);
     const t0 = Date.now();
     await p3.waitForFunction(() => window.__jj.renderScale < 1, null, { timeout: 30000, polling: 500 }).catch(() => {});
-    const a = await p3.evaluate(() => ({ tier: window.__jj.tier, reason: window.__jj.tierReason, adaptive: window.__jj.adaptive, renderScale: window.__jj.renderScale, pixelRatio: window.__jj.pixelRatio, avgFrameMs: window.__adaptive && window.__adaptive.avg }));
+    const a = await p3.evaluate(() => ({ tier: window.__jj.tier, reason: window.__jj.tierReason, adaptive: window.__jj.adaptive, renderScale: window.__jj.renderScale, pixelRatio: window.__jj.pixelRatio, missShare: window.__adaptive && window.__adaptive.miss, level: window.__adaptive && window.__adaptive.level }));
     a.secondsToFirstStep = (Date.now() - t0) / 1000;
     await p3.touchscreen.tap(40, 32);
     await p3.waitForFunction(() => window.__game.paused && /FPS/.test(document.querySelector('#hud .paused .perf').textContent), null, { timeout: 15000 }).catch(() => {});

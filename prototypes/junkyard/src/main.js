@@ -9,7 +9,7 @@ import { createFixedStep } from './sim/loop.js';
 import { resolveShotCam } from './render/shotCams.js';
 import { portraitFov } from './render/camera.js';
 import { createMapOverlay, MAP_W, MAP_H, drawParkMap } from './debug/mapView.js';
-import { createAdaptiveScale } from './render/quality.js';
+import { createGovernor } from './render/quality.js';
 import { createPerfOverlay } from './debug/perfOverlay.js';
 
 const canvas = document.getElementById('game');
@@ -113,7 +113,7 @@ let last = performance.now(), frames = 0, fpsT = 0, fps = 0, rendered = 0;
 // the ?perf=1 overlay (a long press on the pause button toggles it too); the worst frame after the title is kept
 const perf = view === 'look' ? createPerfOverlay({ show: params.get('perf') === '1', build: typeof __JJ_BUILD__ !== 'undefined' ? __JJ_BUILD__ : 'dev' }) : null;
 // what perf.frame reads each frame (one object, refilled)
-const perfInfo = { cpu: 0, sim: 0, steps: 0, draw: 0, hud: 0, tile: 0, calls: 0, triangles: 0, snowTris: 0, queued: 0, shadows: 0, parts: 0, w: 0, h: 0, ratio: 1, level: 0, tier: '', scale: 1, x: undefined, z: undefined };
+const perfInfo = { period: 0, cap: false, cpu: 0, sim: 0, steps: 0, draw: 0, hud: 0, tile: 0, calls: 0, triangles: 0, snowTris: 0, queued: 0, shadows: 0, parts: 0, w: 0, h: 0, ratio: 1, level: 0, tier: '', scale: 1, x: undefined, z: undefined };
 let drawMs = 0;
 window.addEventListener('jj:perf-copy', () => {
   if (!perf || !game) return;
@@ -121,7 +121,7 @@ window.addEventListener('jj:perf-copy', () => {
   const done = (ok) => game.hud.perfCopied(text, ok);
   try { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); } catch { done(false); }
 });
-let streamMs = 0, worstAfterTitle = 0, workMax = 0;
+let streamMs = 0, worstAfterTitle = 0, workMax = 0, lastWorkMs = 0;
 // ?drive=1 (tools): after the first frames the page stops its own loop and the tool runs frames with
 // window.__tick(n, { dt, render }): n frames of dt seconds each, the last one rendered when `render`. The snow
 // streams and the shadow follows exactly as in play; only the GPU work between samples is skipped.
@@ -133,10 +133,11 @@ function frame(now, { fixedDt = 0, render = true } = {}) {
   const dt = Math.min(0.25, realMs / 1000);
   last = now;
   if (adaptive) {
-    // the render scale answers the fill rate: the time the last frame spent building snow tiles or re-rendering
-    // the near shadow is CPU work that a lower resolution would not save, so it is left out
-    const s = adaptive.frame(Math.max(1, realMs - streamMs), now / 1000);
-    if (s !== appliedScale) { appliedScale = s; renderer.setPixelRatio(basePR * s); }
+    // the governor (perf plan stage 1) counts missed frames; the last frame's own work and its tile building or
+    // shadow re-render tell it which misses a lower resolution would not have saved. setPixelRatio only on a step.
+    const r = adaptive.frame({ interval: realMs, cpu: lastWorkMs, stream: streamMs, now: now / 1000 });
+    const s = r / basePR;
+    if (s !== appliedScale) { appliedScale = s; renderer.setPixelRatio(r); }
   }
   loop.advance(dt);
   if (game) game.frame(dt, window.innerHeight > window.innerWidth);
@@ -150,12 +151,13 @@ function frame(now, { fixedDt = 0, render = true } = {}) {
   streamMs = (ts?.frameBuildMs || 0) + (ns && ns.renders !== frame.shadows ? ns.lastMs : 0);
   if (ns) frame.shadows = ns.renders;
   const workMs = performance.now() - t0;
+  lastWorkMs = workMs;
   if (game && game.playing !== undefined && rendered > 3) { worstAfterTitle = Math.max(worstAfterTitle, realMs); workMax = Math.max(workMax, workMs); }
   if (perf) {
     const P = perfInfo, pt = game?.perfTimes;
     P.cpu = workMs; P.sim = pt ? pt.sim : 0; P.steps = pt ? pt.steps : 0; P.hud = pt ? pt.hud : 0; P.draw = drawMs; P.tile = ts?.frameBuildMs || 0;
     P.calls = info.calls; P.triangles = info.triangles; P.snowTris = ts?.snowTris || 0; P.queued = ts?.queued || 0; P.shadows = ns?.renders || 0;
-    P.parts = game ? game.fx.count() : 0; P.w = canvas.width; P.h = canvas.height; P.ratio = renderer.getPixelRatio(); P.scale = appliedScale;
+    P.parts = game ? game.fx.count() : 0; P.w = canvas.width; P.h = canvas.height; P.ratio = renderer.getPixelRatio(); P.scale = appliedScale; P.level = adaptive ? adaptive.level : 0; P.period = adaptive ? adaptive.period : 0; P.cap = !!adaptive?.cap;
     P.tier = scene.userData.shadowInfo?.tier || ''; P.x = game && game.playing ? game.rider.x : undefined; P.z = game ? game.rider.z : undefined;
     perf.frame(realMs, now / 1000, P);
   }
@@ -165,7 +167,7 @@ function frame(now, { fixedDt = 0, render = true } = {}) {
     fpsEl.textContent = `${fps.toFixed(0)} fps  ${info.calls} dc  ${(info.triangles / 1000).toFixed(0)}k tri`;
     if (game && game.paused) {
       const si = scene.userData.shadowInfo || {};
-      game.hud.setPerf(`${fps.toFixed(0)} FPS  ·  ${Math.round(appliedScale * 100)}% RES  ·  ${(si.tier || '').toUpperCase()}  ·  ${info.calls} DC  ${(info.triangles / 1000).toFixed(0)}K TRI`);
+      game.hud.setPerf(`${fps.toFixed(0)} FPS${adaptive?.cap ? ' (30 HZ CAP)' : ''}  ·  ${Math.round(appliedScale * 100)}% RES ${canvas.width}x${canvas.height} L${adaptive ? adaptive.level : 0}  ·  ${(si.tier || '').toUpperCase()}  ·  ${info.calls} DC  ${(info.triangles / 1000).toFixed(0)}K TRI`);
     }
   }
   window.__jj = { fps, simTime, steps: loop.steps, calls: info.calls, triangles: info.triangles, renderScale: appliedScale, pixelRatio: renderer.getPixelRatio(), tier: scene.userData.shadowInfo?.tier, tierReason: scene.userData.shadowInfo?.reason, adaptive: !!adaptive,
@@ -193,7 +195,7 @@ buildView().then((r) => {
   if (r.static) { window.__shotReady = true; return; }
   basePR = scene.userData.shadowInfo?.basePixelRatio || renderer.getPixelRatio();
   if (flagPR) { basePR = flagPR; renderer.setPixelRatio(flagPR); }
-  if (game && adaptWanted && !flagPR) adaptive = createAdaptiveScale();
+  if (game && adaptWanted && !flagPR) adaptive = createGovernor({ base: basePR });
   if (game && params.get('hud') === '0') {
     // ?hud=0: the HUD and the streak canvas hidden (the pause button stays, for the overlay and COPY PERF)
     game.hud.root.style.visibility = 'hidden';
