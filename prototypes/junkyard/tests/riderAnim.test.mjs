@@ -105,3 +105,30 @@ test('the rail stances: own clip, feet on the bindings, the slides on one end si
     assert.ok(p[1] < o[1] - 0.15, `${style}: the ${end} is the low end (${p[1].toFixed(2)} against ${o[1].toFixed(2)})`);
   }
 });
+
+// control review, the animation stage: the wind-up on a kicker's run, the duck's crouch, the check
+test('the take-off set: a carve winds the shoulders, the duck crouches, a check opens the arms', () => {
+  const T0 = { yaw: 0, pitch: 0, tilt: 0, shifty: 0, grab: null, grabBlend: 0, grabT: 0, active: null, sign: 0 };
+  const S = (o = {}) => ({ mode: 'RIDE', speed: 14, steer: 0, switch: false, grind: null, zone: false, press: false, airLeft: 0, paused: false, trick: { ...T0 }, set: null, duck: false, ...o });
+  const run = (st, T = 1, ev = null) => { const a = createRiderAnim(); if (ev) a.event(ev); for (let t = 0; t < T; t += DT) a.update(DT, st); return a; };
+  const chestYaw = (a) => { const p = [0, 0, 0], q = [0, 0, 0, 1], f = [0, 0, 0]; riderWorld(a.pose, 'chest', p, q); qrot(q, [0, 0, -1], f); return Math.atan2(-f[2], f[0]); };
+  const hipsY = (a) => { const p = [0, 0, 0], q = [0, 0, 0, 1]; riderWorld(a.pose, 'hips', p, q); return p[1]; };
+  const base = chestYaw(run(S()));
+  const left = chestYaw(run(S({ set: { zone: true, lean: 0.5, charge: 0 } })));
+  const right = chestYaw(run(S({ set: { zone: true, lean: -0.5, charge: 0 } })));
+  const deg = (x) => (x * 180) / Math.PI;
+  assert.ok(deg(left - base) > 18 && deg(left - base) < 30, `wind-up ${deg(left - base).toFixed(1)} deg`);
+  assert.ok(Math.abs(deg(right - base) + deg(left - base)) < 3, 'the other carve winds the other way');
+  // no wind-up out of the set zone, and none in the air
+  assert.ok(Math.abs(deg(chestYaw(run(S({ set: { zone: false, lean: 0.5, charge: 0 } }))) - base)) < 1);
+  // the duck: lower as it charges
+  const h0 = hipsY(run(S())), h1 = hipsY(run(S({ duck: true, set: { zone: false, lean: 0, charge: 0 } }))), h2 = hipsY(run(S({ duck: true, set: { zone: false, lean: 0, charge: 1 } })));
+  assert.ok(h1 < h0 - 0.015 && h2 < h1 - 0.04, `duck ${h0.toFixed(3)} ${h1.toFixed(3)} ${h2.toFixed(3)}`);
+  // the check opens the arms out to the sides, then they come back
+  const hand = (a, s) => { const p = [0, 0, 0], q = [0, 0, 0, 1]; riderWorld(a.pose, `hand${s}`, p, q); return p; };
+  const air = S({ mode: 'AIR', airLeft: 1 });
+  const a0 = run(air, 0.15), a1 = run(air, 0.15, { type: 'trick-check' }), a2 = run(air, 0.8, { type: 'trick-check' });
+  const span = (a) => { const l = hand(a, 'L'), r = hand(a, 'R'); return Math.hypot(l[0] - r[0], l[1] - r[1], l[2] - r[2]); };
+  assert.ok(span(a1) > span(a0) + 0.1, `check arms ${span(a0).toFixed(2)} -> ${span(a1).toFixed(2)}`);
+  assert.ok(Math.abs(span(a2) - span(run(air, 0.8))) < 0.02, 'and back');
+});

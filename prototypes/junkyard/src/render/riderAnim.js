@@ -70,6 +70,14 @@ export const ANIM = {
   // folding past LEG_MIN, so the deepest drops plateau there)
   CROUCH_LAND_BIG: 0.30, CROUCH_BIG_DROP: 7, SINK_PER_KICK: 0.25, SINK_DOWN: 0.22, SINK_HOLD: 0.1, SINK_UP: 0.5, CROUCH_MAX: 0.40,
   STOMP_KICK: 1.3, // a STOMP's knees absorb this much more
+  // control review, the animation stage (r.setView(): { carve, flat, lean, charge, tier, zone })
+  WIND_MAX: 25, // deg: in the set zone a carve winds the shoulders against the coming spin, up to this
+  WIND_FROM: 0.12, WIND_FULL: 0.5, // the approach's mean lean: no wind-up under WIND_FROM, full at WIND_FULL
+  WIND_IN: 0.15, WIND_RELEASE: 0.2, // s: the wind-up's spring, and its release after the take-off
+  DUCK_CROUCH: 0.02, CHARGE_CROUCH: 0.04, // m: the duck's crouch, and more as it charges
+  DUCK_IN: 0.12, // s, the duck's crouch spring
+  POP_LOADED: 0.07, // s: a charged pop starts at its loaded key (the duck has already loaded the legs)
+  CHECK_ARMS: 0.5, CHECK_IN: 0.15, CHECK_OUT: 0.25, // rad and s: a check opens the arms out to the sides
   CROUCH_CARVE: 0.05, // m of crouch at full steer at speed
   LEAN_BODY: 0.22, // rad of upper-body lean into a turn (the view rolls the whole figure too)
   HEAD_LOOK: 0.55, // rad, the most the head turns toward where the rider is going
@@ -141,6 +149,8 @@ export function riderState(r, { zone = false, paused = false } = {}) {
     zone: zone || r.railZone || r.wallZone, press: r.pressT > 0, trick: r.tricks.view(),
     airLeft: r.mode === 'AIR' && r.landing ? Math.max(0, r.landing.time - (r.time - (r.landingAt ?? r.time))) : 0,
     paused,
+    // control review: the take-off set (read-only), and whether the duck is held
+    set: typeof r.setView === 'function' ? r.setView() : null, duck: (r.duckT || 0) > 0,
   };
 }
 
@@ -165,7 +175,8 @@ export function createRiderAnim() {
   const tmp2 = new Pose(L);
   const grab = { name: null, req: null, reqT: 0, lastSwitch: -9, prevBlend: 0, hold: 0, mix: new Map(), wanted: false,
     hands: { L: { r: spring(), mount: null, from: null, glide: spring(1) }, R: { r: spring(), mount: null, from: null, glide: spring(1) } } };
-  const seedW = spring(), sinkSp = spring();
+  const seedW = spring(), sinkSp = spring(), windSp = spring(), duckSp = spring(), checkSp = spring();
+  let windSign = 1, lastCharge = 0, checkT = 9;
   let crouch = 0, crouchV = 0, sinkDepth = 0, sinkT = 9, lastYaw = 0, spinning = 0, look = 0, time = 0, pushT = 0;
   let mirrored = false;
 
@@ -182,7 +193,11 @@ export function createRiderAnim() {
     event(e) {
       switch (e.type) {
         case 'takeoff':
-          if (e.kind === 'pop' || e.kind === 'perfect-pop' || e.kind === 'rail-end') play(api.switch ? 'board_nollie' : 'board_ollie', { w: 1 });
+          if (e.kind === 'pop' || e.kind === 'perfect-pop' || e.kind === 'rail-end') {
+            play(api.switch ? 'board_nollie' : 'board_ollie', { w: 1 });
+            // out of a duck the legs are already loaded: start at the loaded key, so the body does not rise and dip
+            if (lastCharge > 0.3) { const o = shots[shots.length - 1]; o.t = ANIM.POP_LOADED; o.fadeIn = 0.02; }
+          }
           else if (e.kind === 'quarter' || e.kind === 'lip') play('board_ollie', { w: 0.6 });
           else play('board_ollie', { w: 0.4 });
           break;
@@ -208,6 +223,7 @@ export function createRiderAnim() {
         case 'tow': if (e.phase === 'on') play('board_gate_hop', { fadeOut: 0.2 }); break;
         case 'respawn': pushT = 1.0; break;
         case 'celebrate': play('board_celebrate', { mask: upper, fadeIn: 0.1, fadeOut: 0.2 }); break;
+        case 'trick-check': checkT = 0; break;
         case 'trick-start':
           // the pop gives way to the trick: it fades out over POP_CUT from where it is
           if (e.kind !== 'shifty') for (const o of shots) if (o.name === 'board_ollie' || o.name === 'board_nollie') { if (o.t < o.end) { o.end = o.t; o.fadeOut = ANIM.POP_CUT; } }
@@ -255,10 +271,13 @@ export function createRiderAnim() {
         const special = s.press ? 'board_butter' : s.zone ? 'board_preload' : null;
         if (special) set(special, 1);
         else {
+          // the duck (a drag down kept, not a butter) loads into the preload as it charges
+          const ch = s.duck ? clamp(s.set ? s.set.charge : 0, 0, 1) : 0, rest = 1 - ch;
+          if (ch > 0) set('board_preload', ch);
           const carve = Math.abs(toe);
-          set(toe > 0 ? 'board_carve_toe' : 'board_carve_heel', carve);
-          set('board_tuck', (1 - carve) * tuck);
-          set('board_ride', (1 - carve) * (1 - tuck));
+          set(toe > 0 ? 'board_carve_toe' : 'board_carve_heel', carve * rest);
+          set('board_tuck', (1 - carve) * tuck * rest);
+          set('board_ride', (1 - carve) * (1 - tuck) * rest);
         }
       }
       lastYaw = tr.yaw;
@@ -373,6 +392,7 @@ export function createRiderAnim() {
       look = approach(look, lookT * ANIM.HEAD_LOOK, 6, dt);
       if (Math.abs(look) > 1e-3) rotateBody(pose, 'head', 0, 1, 0, look);
       layerAir(pose, s, tr, dt);
+      layerSet(pose, s, dt);
       // shifty: the board turns under the rider (the hips follow a little, the feet stay locked by the IK)
       if (s.mode === 'AIR' && Math.abs(tr.shifty) > 1e-3) {
         qaxis(0, 1, 0, tr.shifty * 0.9, _r);
@@ -501,6 +521,30 @@ export function createRiderAnim() {
       if (lay.spotYaw !== undefined) headYaw = headYaw * (1 - spotW) + lay.spotYaw * spotW;
     }
     if (Math.abs(headYaw) > 1e-4) rotateBody(pose, 'head', 0, 1, 0, headYaw);
+  }
+
+  // ---- the take-off set (control review, animation stage): the wind-up, the duck, the check ----
+  function layerSet(pose, s, dt) {
+    const ride = s.mode === 'RIDE', sv = s.set;
+    // the wind-up: on a kicker's run (the set zone) a carve turns the shoulders against the spin it powers, by
+    // the approach's mean lean; released over WIND_RELEASE once off the snow (the air layer's lead takes over)
+    let w = 0;
+    if (ride && sv && sv.zone && !s.press) {
+      w = ANIM.WIND_MAX * DEG * smooth01((Math.abs(sv.lean) - ANIM.WIND_FROM) / (ANIM.WIND_FULL - ANIM.WIND_FROM));
+      if (Math.abs(sv.lean) > 1e-3) windSign = Math.sign(sv.lean);
+    }
+    crit(windSp, w, ride ? ANIM.WIND_IN : ANIM.WIND_RELEASE, dt);
+    if (Math.abs(windSp.x) > 1e-4) { rotateBody(pose, 'torso', 0, 1, 0, windSign * windSp.x * 0.45); rotateBody(pose, 'chest', 0, 1, 0, windSign * windSp.x * 0.55); }
+    // the duck: down a little as soon as it is held, more as it charges (a butter is the press's own clip)
+    const charge = ride && s.duck && !s.press && sv ? clamp(sv.charge, 0, 1) : 0;
+    lastCharge = ride ? charge : lastCharge;
+    crit(duckSp, ride && s.duck && !s.press ? ANIM.DUCK_CROUCH + ANIM.CHARGE_CROUCH * charge : 0, ANIM.DUCK_IN, dt);
+    if (duckSp.x > 1e-4) pose.t[L.tindex.root * 3 + 1] -= duckSp.x;
+    // the check: the arms open out to the sides, CHECK_IN, then back over CHECK_OUT
+    checkT += dt;
+    crit(checkSp, checkT < ANIM.CHECK_IN ? 1 : 0, checkT < ANIM.CHECK_IN ? ANIM.CHECK_IN * 0.7 : ANIM.CHECK_OUT, dt);
+    const ck = clamp(checkSp.x, 0, 1);
+    if (ck > 1e-3) { rotateBody(pose, 'armL', 1, 0, 0, ANIM.CHECK_ARMS * ck); rotateBody(pose, 'armR', 1, 0, 0, -ANIM.CHECK_ARMS * ck); }
   }
 
   function grabName(tr, s) {
