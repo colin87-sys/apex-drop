@@ -700,7 +700,7 @@ export const FEEL = {
   // fun pass 1g: landing squash, deeper with the drop
   SQUASH: 0.16,
   SQUASH_DROP_FULL: 6,
-  SQUASH_TIME: 0.22,
+  SQUASH_TIME: 0.35, // s (feel plan 3.2: 0.22 before; the arcade profile keeps 0.22)
   // feel plan 4 (render only): an idle roost off the tail when riding straight above ROOST_FROM m/s, ROOST_RATE puffs
   // a second at 20 m/s (x ROOST_POWDER in powder), thrown back and up ROOST_BACK m/s; and a landing plume of
   // PLUME_COUNT puffs by the drop (full at PLUME_DROP_FULL m), half thrown on along the travel, plus PLUME_LOW low
@@ -736,7 +736,7 @@ export const FEEL_PROFILES = {
   // off steep drops, streaks from 43 km/h and a 0.12 s hit pause
   arcade: {
     CAMERA: { FLOW: { ON: false }, DROP_FOV_KICK: 9, PORTRAIT: { DROP_FOV_KICK: 4 } },
-    FEEL: { STREAK_FROM: 12, STREAK_FULL: 32, STREAK_ALPHA: [0.25, 0.75], HIT_PAUSE: 0.12, HIT_PAUSE_ALL: true, ROOST_RATE: 0, PLUME: false, WIND_TC: 0.12, WIND_DIP: 1, LAND_HISS: 0, SWISH: 0 },
+    FEEL: { STREAK_FROM: 12, STREAK_FULL: 32, STREAK_ALPHA: [0.25, 0.75], HIT_PAUSE: 0.12, HIT_PAUSE_ALL: true, ROOST_RATE: 0, PLUME: false, WIND_TC: 0.12, WIND_DIP: 1, LAND_HISS: 0, SWISH: 0, SQUASH_TIME: 0.22 },
   },
 };
 FEEL.PROFILE = 'calm';

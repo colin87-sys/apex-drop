@@ -212,7 +212,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     const input = game.playing ? control.input(rider) : autopilot.input(rider);
     rider.step(dt, input);
     // the board cuts the track map while it rides on snow (not on box tops, rails or in the air)
-    if (tracks) tracks.feed(rider.x, rider.z, rider.heading, rider.lean, rider.mode === 'RIDE' && rider.y - snowAt(rider.x, rider.z) < 0.15);
+    // (feel plan 3.3: where the drawn rider is, so the idle arcs cut an S)
+    if (tracks) { const fl = riderFrame.flow.out; tracks.feed(rider.x + fl.dx, rider.z + fl.dz, rider.heading + fl.yaw, rider.lean + fl.lean, rider.mode === 'RIDE' && rider.y - snowAt(rider.x, rider.z) < 0.15); }
     // scoring runs with the simulation (deterministic for fast-forwards)
     const ev = rider.events;
     for (; game.scoreSeen < ev.length; game.scoreSeen++) score.event(ev[game.scoreSeen], rider);
@@ -240,7 +241,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     }
   }
   let ffwd = false, ffEnd = 0;
-  const animState = () => riderState(rider, { zone: !!popZoneAt(rider.x, rider.z), paused: game.paused });
+  const animState = () => riderState(rider, { zone: !!popZoneAt(rider.x, rider.z), paused: game.paused, portrait });
   const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step });
 
   /** Fun pass 1e/1f: the finish card's numbers (the score's card, with the tags of each lane). */
@@ -408,7 +409,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       camera.lookAt(orbit.c.x, orbit.c.y + 1.5, orbit.c.z);
       const fov = portrait ? 62 : 50;
       if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    } else chase.update({ ...rider, ...p, heading: p.yaw, speedNow: rider.speedNow }, dt, { portrait });
+    } else chase.update({ ...rider, ...rf.cam, heading: rf.cam.yaw, speedNow: rider.speedNow }, dt, { portrait }); // feel plan 3.3: a share of the idle arcs
     zones.update(p, dt, camera);
     railZones.update(rider, dt, camera);
     wallZones.update(rider, dt, camera);

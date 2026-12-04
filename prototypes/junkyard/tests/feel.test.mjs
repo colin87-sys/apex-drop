@@ -1,7 +1,7 @@
 // Feel plan F0 to F2 (junkyard-proto/v2-feel/FABLE-FEEL-AND-CAMERA-PLAN.md 5.1): the flow camera measured the way the
 // plan measured the reference video, on the main line with the autopilot, both orientations (tools/feel-report.mjs).
 // Each metric asserts the plan's target band; the arcade profile (?feel=arcade) must still be today's camera.
-// M8 (the view never still) and M10 (idle arcs) wait for F3, M11 (steering softness) for F5.
+// M8 (the view never still) waits for the phone test of F3; M10 (idle arcs) is tests/flowMotion.test.mjs; M11 (steering softness) waits for F5.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { feel, report, TARGETS } from '../tools/feel-report.mjs';

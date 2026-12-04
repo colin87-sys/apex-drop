@@ -63,7 +63,10 @@ export function createTrickPose(C = TRICK_POSE) {
       acc = w * w * e + 2 * w * (omSim - A.om);
     } else {
       const T = clamp(airLeft - C.LAND_MARGIN, C.TAIL_MIN, C.TAIL_MAX);
-      let want = Math.abs(e) < 1e-5 ? 0 : Math.sign(e) * Math.max(C.OMEGA_FLOOR, Math.abs(e) / T);
+      // (and never slower than the TAIL_DECEL stop curve from the rate it has: the turn keeps braking evenly into
+      // its end instead of dropping to the floor rate when the sim's trick finishes)
+      const curve = Math.sign(A.om) === Math.sign(e) ? Math.min(Math.abs(A.om), Math.sqrt(2 * decel * Math.abs(e))) : 0;
+      let want = Math.abs(e) < 1e-5 ? 0 : Math.sign(e) * Math.max(C.OMEGA_FLOOR, Math.abs(e) / T, curve);
       const stop = Math.sqrt(2 * C.ACC_MAX * 0.9 * Math.abs(e)); // so it can still stop at S
       want = clamp(want, -stop, stop);
       acc = (want - A.om) / dt;
