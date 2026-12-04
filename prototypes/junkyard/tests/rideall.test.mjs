@@ -67,10 +67,6 @@ const KNOWN = [
   ['CTA2', 'crash', 'harness (N3): as CTR1, the fallback start is the main line at pz 267, 300 m above it'],
   ['CTA2', 'crash-after', 'harness (N3): as CTR1'],
   ['BTA21', 'crash', 'harness (N3): blockRight\'s Hop bar BTR10 (pz 725 to 739) takes the line point at pz 721 its start used; the fallback is the main line at pz 655, across the Block Hop container'],
-  // stage N2 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 2.4): the Gantry portal has no magnet, so forkLeft's air off WAK1 is
-  // 1 cm different and its 0.1 s samples at the Garden gate shift; the best start for GDA1 is then yard's point at
-  // (-34.0, 1612.1) (base: second best, cost 5.84 against forkLeft's 5.60), 2 m above the gate container GATE@-36,1616
-  ['GDA1', 'crash', 'harness (N2): the start falls on the yard line\'s point 2 m above the gate container, which the approach clips'],
   ['YDR7', 'slow-out', 'layout (N3): the idle rider grinds the Plumb bar YDR8 first and reaches the Crate bar at 33 km/h, so it leaves at the grind minimum, 29 km/h (a player can pop YDR8 to YDR7: gapTo)'],
 ];
 // causes that are measured and reported but do not fail the test: 4 to 5 s to the next hit (FLOW-RULES's planned
