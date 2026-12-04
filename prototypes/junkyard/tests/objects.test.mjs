@@ -19,11 +19,11 @@ const LINT = lintObjects(RIDES);
 const AUTO_MIN = { main: 14, yard: 18, courts: 12, forkLeft: 14, blockLeft: 14, blockRight: 15, provingLeft: 15, provingMiddle: 14 };
 const REACH_MIN = 20;
 
-test('objects: 82 objects, unique ids, the nine verbs', () => {
-  assert.equal(OBJECTS.length, 82);
+test('objects: 85 objects, unique ids, the nine verbs', () => {
+  assert.equal(OBJECTS.length, 85); // zone themes Z3b: the Spine's three fir gates
   assert.equal(new Set(OBJECTS.map((o) => o.id)).size, OBJECTS.length);
   const verbs = OBJECTS.reduce((c, o) => ((c[o.verb] = (c[o.verb] || 0) + 1), c), {});
-  assert.deepEqual(verbs, { tap: 23, pass: 7, scrap: 7, gate: 13, over: 9, under: 4, knock: 8, ring: 7, spray: 4 });
+  assert.deepEqual(verbs, { tap: 23, pass: 7, scrap: 7, gate: 16, over: 9, under: 4, knock: 8, ring: 7, spray: 4 });
   for (const o of OBJECTS) {
     assert.ok(o.via && o.phase && o.name, `${o.id}: via, phase and name`);
     assert.ok(['lip', 'flight', 'under-flight', 'landing', 'run-out', 'rest', 'ride'].includes(o.phase), `${o.id}: seat ${o.phase}`);
@@ -89,10 +89,10 @@ test(`objects: fitted objects sit on today's flights (rule O10, ${FIT_TOL} m; to
   assert.deepEqual(bad, []);
 });
 
-test('objects: only the sim reads the objects (stage W1: src/sim/objects.js; the props come in W2)', () => {
+test('objects: only the sim, the object props and the sounds read the objects (W1: src/sim/objects.js; W2: render/props/objects.js, objectIds.js, audio/sfx.js)', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
   const users = [];
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.js$/.test(e.name) && /from '[^']*park\/objects\.js'|from '\.\/layout\/objects\.js'/.test(fs.readFileSync(p, 'utf8'))) users.push(path.relative(root, p)); } };
   walk(root);
-  assert.deepEqual(users.sort(), ['park/objects.js', 'sim/objects.js']);
+  assert.deepEqual(users.sort(), ['audio/sfx.js', 'park/objects.js', 'render/props/objectIds.js', 'render/props/objects.js', 'sim/objects.js']);
 });

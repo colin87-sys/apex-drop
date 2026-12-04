@@ -6,9 +6,13 @@
 //   lower right  the last four trick names (newest at the bottom), the line timer bar
 //   lower left   speed in km/h, small
 //   top left     pause
-//   centre       the landing grade for 0.8 s; a named gap stamps in large for 1.2 s
+//   upper centre the landing grade for 0.8 s; a named gap or FLOW stamps in large for 1.2 s; notes under them
+//                (feel plan 2.2: kept off the rider and the next ramp, which the camera is showing)
+//   lower centre the trick name while it turns, under the rider
 // Style: slanted ink-black chips with white text, one accent per trick family (cyan spins, pink flips, lime grabs,
 // orange rails; gold for gaps and pops).
+import { FEEL } from '../config.js';
+
 const CSS = `
 #hud { position: fixed; inset: 0; pointer-events: none; color: #fff; font-family: "JJ Spray", system-ui, sans-serif;
   --ink: #1B1F3B; --l: calc(env(safe-area-inset-left) + 14px); --r: calc(env(safe-area-inset-right) + 14px);
@@ -49,12 +53,28 @@ const CSS = `
 #hud .chain { display: inline-block; margin-top: 5px; font-size: 16px; --accent: #FF2E88; opacity: 0; transition: opacity 0.15s, transform 0.12s cubic-bezier(.2,1.8,.4,1); }
 #hud .chain.show { opacity: 1; }
 #hud .chain.bump { transform: skewX(-12deg) scale(1.3); }
-#hud .trickname { position: absolute; left: 50%; top: 64%; transform: translate(-50%, -50%) skewX(-12deg) scale(0.6); opacity: 0; text-align: center;
+#hud .trickname { position: absolute; left: 50%; top: 84%; transform: translate(-50%, -50%) skewX(-12deg) scale(0.6); opacity: 0; text-align: center;
   font-size: 30px; color: #fff; -webkit-text-stroke: 1.5px var(--ink); text-shadow: 0 3px 0 var(--ink); white-space: nowrap;
   transition: transform 0.12s cubic-bezier(.2,1.7,.4,1), opacity 0.12s; }
 #hud .trickname.on { opacity: 1; transform: translate(-50%, -50%) skewX(-12deg) scale(1); }
 #hud .trickname b { font-weight: normal; color: var(--accent, #fff); }
 #hud .trickname small { display: block; font: 800 13px/1.2 system-ui, sans-serif; -webkit-text-stroke: 0; color: #FF2E88; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); letter-spacing: 1px; }
+/* control review L1: the landing ring around the rider's board, and a quiet mark on the snow where it lands */
+#hud .landring { position: absolute; left: 0; top: 0; width: 104px; height: 104px; margin: -52px 0 0 -52px; opacity: 0; transition: opacity 0.15s; }
+#hud .landring.on { opacity: 1; }
+#hud .landring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; filter: drop-shadow(0 0 1.5px rgba(27,31,59,0.9)); }
+#hud .landring circle { fill: none; stroke-width: 3px; }
+#hud .landring .bg { stroke: rgba(27,31,59,0.35); }
+#hud .landring .band { stroke: #FFC21A; stroke-width: 5px; }
+#hud .landring .fill { stroke: rgba(255,255,255,0.8); }
+#hud .landring.stomp { opacity: 0; transition: opacity 0.35s, transform 0.35s; }
+#hud .landring.stomp svg { animation: jjstomp 0.35s ease-out forwards; }
+#hud .landring.stomp .fill, #hud .landring.stomp .bg { stroke: #FFC21A; }
+#hud .landring.good .fill { stroke: #fff; }
+@keyframes jjstomp { from { transform: rotate(-90deg) scale(1); opacity: 1; } to { transform: rotate(-90deg) scale(1.8); opacity: 0; } }
+#hud .landmark { position: absolute; left: 0; top: 0; width: 46px; height: 14px; margin: -7px 0 0 -23px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.55); background: rgba(27,31,59,0.12); opacity: 0; transition: opacity 0.2s; }
+#hud .landmark.on { opacity: 1; }
 #hud .grabhint { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.1s; }
 #hud .grabhint.on { opacity: 1; }
 #hud .grabhint span { position: absolute; transform: translate(-50%, -50%); font: 800 11px/1 system-ui, sans-serif; letter-spacing: 0.5px; white-space: nowrap;
@@ -83,13 +103,13 @@ const CSS = `
   background: var(--ink); transform: skewX(-12deg); cursor: pointer; touch-action: manipulation; }
 #hud .pause::before, #hud .pause::after { content: ''; position: absolute; top: 11px; width: 5px; height: 16px; background: #fff; }
 #hud .pause::before { left: 12px; } #hud .pause::after { right: 12px; }
-#hud .grade { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%) scale(0.7); opacity: 0; transition: transform 0.1s ease-out, opacity 0.12s; font-size: 22px; }
+#hud .grade { position: absolute; left: 50%; top: 23%; transform: translate(-50%, -50%) scale(0.7); opacity: 0; transition: transform 0.1s ease-out, opacity 0.12s; font-size: 22px; }
 #hud .grade.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 #hud .grade.PERFECT { --accent: #FFC21A; } #hud .grade.CLEAN { --accent: #B6F01E; } #hud .grade.SKETCHY { --accent: #FF7A1A; }
-#hud .stamp { position: absolute; left: 50%; top: 27%; transform: translate(-50%, -50%) rotate(-6deg) scale(1.8); opacity: 0;
+#hud .stamp { position: absolute; left: 50%; top: 13%; transform: translate(-50%, -50%) rotate(-6deg) scale(1.8); opacity: 0;
   font-size: 40px; color: #FFC21A; -webkit-text-stroke: 2px var(--ink); text-shadow: 0 4px 0 var(--ink); white-space: nowrap; transition: transform 0.14s cubic-bezier(.2,1.6,.4,1), opacity 0.1s; }
 #hud .stamp.show { opacity: 1; transform: translate(-50%, -50%) rotate(-6deg) scale(1); }
-#hud .word { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.7); opacity: 0; transition: transform 0.1s, opacity 0.12s; font-size: 16px; }
+#hud .word { position: absolute; left: 50%; top: 31%; transform: translate(-50%, -50%) scale(0.7); opacity: 0; transition: transform 0.1s, opacity 0.12s; font-size: 16px; }
 #hud .word.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 #hud .zone { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 19.5%); transform: translate(-50%, -8px); opacity: 0;
   transition: opacity 0.25s, transform 0.25s; font-size: 22px; letter-spacing: 1px; --accent: #19D3F3; }
@@ -126,6 +146,7 @@ const CSS = `
   transform: skewX(-12deg); cursor: pointer; touch-action: manipulation; box-shadow: 0 3px 0 rgba(0,0,0,0.35); }
 #hud .paused button.restart { background: #fff; }
 #hud .paused button.howto { background: #B6F01E; }
+#hud .paused button.feel { background: #7FD8FF; }
 #hud .paused .perf { margin-top: 10px; font: 600 11px ui-monospace, Menlo, Consolas, monospace; color: #8E94B8; }
 #hud .touch { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 3px solid rgba(255,255,255,0.85);
   box-shadow: 0 0 0 2px rgba(27,31,59,0.35); opacity: 0; pointer-events: none; }
@@ -133,7 +154,7 @@ const CSS = `
 @keyframes jjtouch { 0% { opacity: 0.9; transform: scale(0.5); } 100% { opacity: 0; transform: scale(1.3); } }
 @media (max-height: 420px) { #hud .paused ul { columns: 2; column-gap: 18px; } #hud .paused .panel { max-width: 92vw; } }
 @keyframes jjpulse { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.07); } }
-@media (orientation: portrait) { #hud .stamp { top: 24%; font-size: 32px; } #hud .grade { top: 36%; } }
+@media (orientation: portrait) { #hud .stamp { top: 15%; font-size: 32px; } #hud .grade { top: 22%; } #hud .word { top: 27%; } #hud .trickname { top: 80%; } }
 `;
 
 const ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', other: '#FFFFFF' };
@@ -178,13 +199,15 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="chip grade"><span></span></div>
     <div class="stamp"></div>
     <div class="trickname"><b></b><small></small></div>
+    <div class="landring"><svg viewBox="0 0 104 104"><circle class="bg" cx="52" cy="52" r="44"/><circle class="band" cx="52" cy="52" r="44"/><circle class="fill" cx="52" cy="52" r="44"/></svg></div>
+    <div class="landmark"></div>
     <div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
     <div class="chip word"><span></span></div>
     <div class="chip zone"><span><svg viewBox="0 0 20 20"></svg><b></b><small></small></span></div>
     <div class="finish"><b>FINISH</b><div class="medal"></div><small></small><div class="more"></div></div>
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2>
-      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button></div>
+      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button></div>
       <h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div></div></div>
     <div class="touch"></div><div class="touch"></div>`;
   document.body.appendChild(root);
@@ -219,10 +242,19 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   $('.restart').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onRestart && onRestart(); onPause && onPause(false); });
   // controls fix: the "How to trick" guide, from the pause menu
   $('.howto').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onGuide && onGuide(); });
+  // feel plan 3.4: switch between the calm flow camera and the arcade one (before the plan) to compare (main.js)
+  const feelBtn = $('.feel');
+  const feelLabel = (p) => { feelBtn.textContent = `CAMERA: ${String(p || 'calm').toUpperCase()}`; };
+  feelLabel(FEEL.PROFILE);
+  feelBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); window.dispatchEvent(new Event('jj:feel-toggle')); });
+  window.addEventListener('jj:feel', (e) => feelLabel(e.detail));
 
   const boostEl = $('.boost'), boostBar = $('.boost .bar i'), boostLbl = $('.boost .lbl');
   const chainEl = $('.chain'), chainText = $('.chain i'), chainPips = $('.chain .pips');
   const trickEl = $('.trickname'), trickText = $('.trickname b'), trickSub = $('.trickname small');
+  const ringEl = $('.landring'), ringBand = $('.landring .band'), ringFill = $('.landring .fill'), markEl = $('.landmark');
+  const RING_C = 2 * Math.PI * 44;
+  let ringKey = '', ringFlashT = 0;
   const hintEl = $('.grabhint'), hintCur = $('.grabhint .cur'), hintDirs = { method: $('.grabhint .u'), tail: $('.grabhint .d'), mute: $('.grabhint .l'), stalefish: $('.grabhint .r') };
   let trickTimer = 0, hintKey = '';
   const linkEl = $('.link'), linkMul = $('.link b'), linkLane = $('.link em'), linkBar = $('.link .bar i');
@@ -283,6 +315,34 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
      * Controls fix: while a hold is on in the air, the four grab drags around where the hold began (`at`, CSS px),
      * the one picked lit, and the grab's name above. null hides it.
      */
+    /**
+     * Control review L1: the landing ring. `ring` { at: [x, y] the board on screen, fill 0..1, band: the window's share
+     * of the ring, ending at the top } or null; `mark` [x, y] the predicted landing on the snow, or null.
+     */
+    landRing(ring, mark) {
+      if (performance.now() < ringFlashT) ring = null; // (a STOMP's burst plays out first)
+      else if (ringFlashT) { ringFlashT = 0; ringEl.classList.remove('stomp', 'good'); }
+      const key = ring ? `${ring.at[0].toFixed(0)},${ring.at[1].toFixed(0)}|${ring.fill.toFixed(3)}|${ring.band.toFixed(3)}` : '';
+      if (key !== ringKey) {
+        ringKey = key;
+        if (!ringFlashT) ringEl.classList.toggle('on', !!ring);
+        if (ring) {
+          ringEl.style.transform = `translate(${ring.at[0].toFixed(0)}px, ${ring.at[1].toFixed(0)}px)`;
+          ringFill.style.strokeDasharray = `${(Math.min(1, Math.max(0, ring.fill)) * RING_C).toFixed(1)} ${RING_C.toFixed(1)}`;
+          const b = Math.min(1, Math.max(0, ring.band));
+          ringBand.style.strokeDasharray = `0 ${((1 - b) * RING_C).toFixed(1)} ${(b * RING_C).toFixed(1)} ${RING_C.toFixed(1)}`;
+        }
+      }
+      markEl.classList.toggle('on', !!mark);
+      if (mark) markEl.style.transform = `translate(${mark[0].toFixed(0)}px, ${mark[1].toFixed(0)}px)`;
+    },
+    /** The landing touch: STOMPED bursts the ring gold, GOOD flashes it white. */
+    landFlash(kind) {
+      ringEl.classList.remove('stomp', 'good');
+      void ringEl.offsetWidth;
+      ringEl.classList.add(kind === 'STOMPED' ? 'stomp' : 'good', 'on');
+      ringFlashT = performance.now() + (kind === 'STOMPED' ? 350 : 150);
+    },
     grabHint(h) {
       const key = h ? `${Math.round(h.at.x)},${Math.round(h.at.y)}|${h.grab}|${h.name}` : '';
       if (key === hintKey) return;

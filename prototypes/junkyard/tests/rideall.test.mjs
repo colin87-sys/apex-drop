@@ -31,7 +31,6 @@ const KNOWN = [
   ['PLA21', 'slow-out', 'layout: 31 km/h out onto the fin channel\'s flat'],
   ['CTR7', 'slow-out', 'layout: 32 km/h off the end of the long court rail'],
   // dead space after (over 5 s); flow.test.mjs measures the best of several starts and lists its own pending ones
-  ['WRM4', 'dead-after', 'layout: 5.5 s across the pass to BCB4'],
   ['WRB8', 'dead-after', 'layout: 5.02 s to WRM4 (marginal)'],
   ['PLA17', 'dead-after', 'layout: flow.test ALT_PENDING (the fin channel\'s tube)'],
   // not reached, crashes, landings on a rail

@@ -60,6 +60,8 @@ function traceGarden(line) {
 }
 /** Tools may hand in samples computed once (they depend only on the named lines). */
 export const setSamples = (arr) => { SAMPLES = arr; };
+let SPINE = null;
+const spineSamples = () => (SPINE ||= trace('spurRight'));
 export const samples = () => (SAMPLES ||= [...LINES_SAMPLED.flatMap(trace), ...['gardenCentre', 'gardenLeft', 'gardenRight'].flatMap(traceGarden)]);
 
 // eslint-disable-next-line no-unused-vars
@@ -148,7 +150,10 @@ export function setup(feat) {
   if (!a || a.none || !a.pts.length) return { a, why: a ? a.none || 'no approach' : 'no approach' };
   if (feat.line) { const su = lineSetup(feat, a); if (su.spawn) return su; }
   const cands = [];
-  for (const s of samples()) {
+  // zone themes Z3b: a feature on the Spine (line spurRight) is left for from the Spine itself; its samples are a set
+  // of their own so the other features' starts do not move
+  const ref = refOf(feat.f), onSpine = L.LINES.spurRight && L.LINES.spurRight.some((p) => Math.hypot(p[0] - ref[0], p[1] - ref[1]) < 3);
+  for (const s of onSpine ? spineSamples() : samples()) {
     const ahead = a.entry[1] - s.z, across = Math.abs(a.entry[0] - s.x);
     const want = Math.max(30, 2.2 * across + 15);
     if (ahead < 18 || ahead > want + 80 || Math.abs(s.heading) > 1.2) continue;

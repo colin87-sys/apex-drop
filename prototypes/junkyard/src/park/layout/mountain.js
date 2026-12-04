@@ -97,6 +97,7 @@ export const TERRAFORM = [
   { id: 'HAUL-ROAD', kind: 'pad', px0: -50, px1: 50, pz0: 402, pz1: 416, h: -1.0 },
   { id: 'COURT-1', kind: 'pad', px0: 100, px1: 130, pz0: 590, pz1: 616, h: 0 },
   { id: 'COURT-2', kind: 'pad', px0: 95, px1: 135, pz0: 630, pz1: 676, h: 0 },
+  { id: 'COULOIR', kind: 'ridge', pts: [[138, 326, 0], [138, 336, -2.5], [136, 362, -2.5], [135, 374, -1.5], [134, 382, 0]], hw: 8 },
   { id: 'SUMP', kind: 'bowl', c: [-128, 754], r: 5, depth: 1.8 },
   ...[
     ['RO1', 0, 20, 8, 6, 0.9], ['RO2', -52, 132, 10, 8, 1.2], ['RO3', 62, 118, 10, 8, 1.2],
@@ -106,6 +107,7 @@ export const TERRAFORM = [
     ['RO13', -76, 1170, 7, 5, 1.0], ['RO12b', -78, 1182, 7, 5, 1.0], ['RO14', 20, 1490, 8, 6, 0.9],
     // dense park, the Top Park (FABLE-REVIEW 3.3): three rollers beside the table (D-057), two into the roll-in (D-063)
     ['RO22', -100, 846, 6, 5, 1.0], ['RO23', -99, 858, 6, 5, 1.0], ['RO24', -98, 870, 6, 5, 1.0],
+    ['BCD1', 160, 232, 7, 8, 2.5], ['BCD2', 163, 262, 6, 7, 3.0], ['BCD4', 77, 330, 6, 7, 2.2], ['BCD5', 80, 222, 6, 7, 2.0],
     ['RO19', -86, 938, 7, 5, 1.0], ['RO20', -85, 950, 7, 5, 1.0],
   ].map(([id, x, z, a, b, H]) => ({ id, kind: 'roller', c: [x, z], a, b, H })),
 ];
@@ -128,9 +130,10 @@ export const SURFACES = [
 const ALL = [-1e9, 1e9];
 export const ZONES = [
   { name: 'WINDLIP RIDGE', px: ALL, pz: [-30, 156] },
-  { name: 'THREE SISTERS', px: [-58, 58], pz: [156, 480] },
+  // zone themes Z3b (owner decision 3, default): the spur and its tree run, the Spine, are the Backcountry's
+  { name: 'THREE SISTERS', px: [-58, 44], pz: [156, 480] },
   { name: 'THE FLUME', px: [-1e9, -58], pz: [156, 480] },
-  { name: 'BACKCOUNTRY', px: [58, 1e9], pz: [156, 480] },
+  { name: 'BACKCOUNTRY', px: [44, 1e9], pz: [156, 480] },
   { name: 'THE CROSSROADS', px: ALL, pz: [480, 530] },
   { name: 'BLOCKTOWN', px: [-58, 58], pz: [530, 790] },
   { name: 'CRANE YARD', px: [-1e9, -58], pz: [530, 790] },

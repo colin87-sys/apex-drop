@@ -5,13 +5,15 @@
 import * as THREE from 'three';
 import { SHARED } from './shaderLib.js';
 import { WOBBLE_IDS } from './props/builder.js';
+import { createObjectFx, objectPivot } from './props/objects.js';
+import { createJunkMaterial } from './junk.js';
 import { BONK_TARGETS, HOOP_ZONE } from '../park/zones.js';
 import { SCENERY_BOXES } from '../park/layout.js';
-import { groundAt } from '../park/terrain.js';
+import { groundAt, surfaceAt } from '../park/terrain.js';
 import { PALETTE, FEEL } from '../config.js';
 
 export const FX = {
-  SPRAY_MAX: 300, OTHER_MAX: 160, // snow spray, then sparks / dust / mist
+  SPRAY_MAX: 400, OTHER_MAX: 160, // snow spray (feel plan 4: 300 to 400 for the roost; the low tier halves it), then sparks / dust / mist
   LAND_BURST: 40, SLASH_WALL: 60,
   RIBBON_TIME: 1.2,
   FLURRY_MAX: 150, FLURRY_BOX: 22, // zone themes Z2: flakes at flurry rate 1, in a box of +-22 m around the rider
@@ -143,28 +145,47 @@ export function createEffects(scene, { quality = 1 } = {}) {
     const b = BONK_TARGETS.find((t) => t.id === id), hung = SCENERY_BOXES.find((q) => q.id === id && q.on);
     // a hung block (the Plumb) swings about its hook, 3.5 m above its top
     const pivot = hung ? new THREE.Vector3(hung.c[0], groundAt(hung.c[0], hung.c[1]) + hung.on + hung.H + 3.5, -hung.c[1])
-      : b ? new THREE.Vector3(b.x, b.y0, -b.z) : new THREE.Vector3(HOOP_ZONE.x, HOOP_ZONE.y + HOOP_ZONE.innerR + 0.45 + 2.9, -HOOP_ZONE.z);
+      : b ? new THREE.Vector3(b.x, b.y0, -b.z) : id === 'H1' ? new THREE.Vector3(HOOP_ZONE.x, HOOP_ZONE.y + HOOP_ZONE.innerR + 0.45 + 2.9, -HOOP_ZONE.z)
+        : objectPivot(id) || new THREE.Vector3(); // a world object's ring, tap or gate (props/objects.js)
     return { id, pivot, t: 99, dir: 1, amp: 1 };
   });
-  SHARED.uWobble.value.forEach((v, i) => v.set(wob[i].pivot.x, wob[i].pivot.y, wob[i].pivot.z, 0));
+  wob.forEach((w, i) => SHARED.uWobble.value[i].set(w.pivot.x, w.pivot.y, w.pivot.z, 0));
 
-  let time = 0, carveAcc = 0, grindAcc = 0;
+  let time = 0, carveAcc = 0, grindAcc = 0, roostAcc = 0;
+  // world objects (stage W2): knock scatter, scrap pickup, the aim halo and the hit bursts (props/objects.js)
+  const objFx = createObjectFx(scene, createJunkMaterial({ name: 'Objects' }), { emit, spray, quality, gold });
   const fx = {
+    objFx,
     parts, ribbon, canvas, wob,
     count: () => parts.length,
     event(e, r) {
       const x = r.x, y = r.y, z = -r.z;
-      if (e.type === 'land' && !e.rail) {
+      objFx.event(e, r);
+      if (e.type === 'land' && !e.rail && FEEL.PLUME) {
+        // feel plan 4: a landing plume, more with the drop; half thrown on along the travel, then low wide puffs
+        const k = Math.min(1, Math.max(0, (e.drop || 0) / FEEL.PLUME_DROP_FULL));
+        const n = Math.round((FEEL.PLUME_COUNT[0] + (FEEL.PLUME_COUNT[1] - FEEL.PLUME_COUNT[0]) * k) * quality);
+        const tx = Math.sin(r.heading), tz = -Math.cos(r.heading), sp = Math.min(25, r.speedNow || r.speed || 0);
+        for (let i = 0; i < n; i++) {
+          const along = i % 2 === 0, a = Math.random() * Math.PI * 2, s = rand(1.5, 4);
+          const vx = along ? tx * sp * rand(0.25, 0.5) + rand(-1.5, 1.5) : Math.cos(a) * s, vz = along ? tz * sp * rand(0.25, 0.5) + rand(-1.5, 1.5) : Math.sin(a) * s;
+          emit(0, x + rand(-0.2, 0.2), y + rand(0, 0.15), z + rand(-0.2, 0.2), vx, rand(1.2, 2.8), vz, rand(FEEL.PLUME_LIFE[0], FEEL.PLUME_LIFE[1]), 0.26 * rand(0.7, 1.4));
+        }
+        for (let i = 0; i < Math.round(FEEL.PLUME_LOW * quality); i++) {
+          const a = (i / FEEL.PLUME_LOW) * Math.PI * 2;
+          emit(0, x + Math.cos(a) * 0.3, y + 0.05, z + Math.sin(a) * 0.3, Math.cos(a) * rand(2, 3.5) + tx * sp * 0.2, rand(0.3, 0.8), Math.sin(a) * rand(2, 3.5) + tz * sp * 0.2, rand(0.6, 0.9), FEEL.PLUME_LOW_SIZE * rand(0.8, 1.2));
+        }
+      } else if (e.type === 'land' && !e.rail) {
         const n = Math.round(FX.LAND_BURST * Math.min(1.3, 0.5 + (e.drop || 1) / 4) * quality);
         for (let i = 0; i < n; i++) spray(1, x, y, z, Math.cos(i), Math.sin(i), rand(2, 4.5), 2.2, Math.PI, 0.26);
       } else if (e.type === 'slash') {
         // a wall thrown out to the outside of the turn: world travel (sin h, -cos h), world right (cos h, sin h)
         const h = r.heading, side = (r.lean || 0) >= 0 ? -1 : 1;
         spray(Math.round(FX.SLASH_WALL * quality), x, y, z, Math.cos(h) * side + Math.sin(h) * 0.4, Math.sin(h) * side - Math.cos(h) * 0.4, 5.5, 3.6, 0.5, 0.3);
-      } else if (e.type === 'bonk' || e.type === 'hoop') {
+      } else if (e.type === 'bonk' || e.type === 'hoop' || e.type === 'gate') {
         const id = e.type === 'hoop' ? (e.id || 'H1') : e.id;
         const w = wob.find((o) => o.id === id);
-        if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = e.type === 'hoop' ? 0.5 : 1; }
+        if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = e.type === 'hoop' ? (e.through ? 0.5 : 0.8) : e.type === 'gate' ? 1.4 : 1; }
       } else if ((e.type === 'graze' && (e.how === 'tap' || e.how === 'wire' || e.how === 'roof')) || e.type === 'smack') {
         // a hung block swings when tapped or hit (physics audit C4)
         const w = wob.find((o) => o.id === e.id);
@@ -220,6 +241,21 @@ export function createEffects(scene, { quality = 1 } = {}) {
           const h = r.heading, s = Math.sign(r.lean || 1);
           const tx = Math.sin(h), tz = -Math.cos(h), rx = Math.cos(h), rz = Math.sin(h);
           spray(1, x - tx * 0.5, y, z - tz * 0.5, -s * rx * 0.8 - tx * 0.3, -s * rz * 0.8 - tz * 0.3, 2.5 + sp * 0.14 * (0.5 + st), 1.4 + 1.2 * st, 0.5, 0.18 + 0.1 * st);
+        }
+      }
+      // feel plan 4: an idle roost, a soft plume off the tail whenever the rider runs straight (the carve fan above
+      // takes over once the finger steers); thicker in powder
+      if (r.mode === 'RIDE' && dt > 0 && FEEL.ROOST_RATE > 0 && sp > FEEL.ROOST_FROM) {
+        const st = Math.abs(r.steer ?? (r.lean || 0) / 0.56);
+        const idle = st < FEEL.CARVE_SPRAY_STEER ? 1 : 0.3;
+        const pow = surfaceAt(r.x, r.z) === 'powder' ? FEEL.ROOST_POWDER : 1;
+        roostAcc += FEEL.ROOST_RATE * pow * idle * Math.min(1.4, sp / 20) * quality * dt;
+        const h = r.heading, tx = Math.sin(h), tz = -Math.cos(h);
+        while (roostAcc >= 1) {
+          roostAcc -= 1;
+          const b = FEEL.ROOST_BACK;
+          emit(0, x - tx * 0.6 + rand(-0.2, 0.2), y + 0.05, z - tz * 0.6 + rand(-0.2, 0.2), -tx * b * rand(0.6, 1.2) + rand(-0.6, 0.6) + tx * sp * 0.6, b * rand(0.6, 1.3), -tz * b * rand(0.6, 1.2) + rand(-0.6, 0.6) + tz * sp * 0.6,
+            rand(FEEL.ROOST_LIFE[0], FEEL.ROOST_LIFE[1]), rand(FEEL.ROOST_SIZE[0], FEEL.ROOST_SIZE[1]) * (pow > 1 ? 1.2 : 1));
         }
       }
       // grinding: sparks on steel, dust on concrete
@@ -343,6 +379,7 @@ export function createEffects(scene, { quality = 1 } = {}) {
         ringMat.opacity = 0.95 * (1 - rk);
       }
 
+      objFx.update(dt, r, camera);
       // wobble: a damped swing after a hit
       wob.forEach((w, i) => {
         w.t += dt;

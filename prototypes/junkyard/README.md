@@ -176,6 +176,7 @@ sprayed and the hint counts. Every read and write is wrapped in try/catch, so bl
 | `&stats=1` | Show the frame counter at the bottom of the screen. It is always shown in screenshots and fixed-camera views |
 | `&nocast=birches,firs,props` | Drop shadow casters |
 | `?vendor=1` | Decode the embedded clip pack through the copied modules and log it |
+| `&feel=arcade` | Start with the camera and effects from before the feel plan (fixed pitch, landing shake, streaks from 43 km/h, 0.12 s hit pauses). The pause menu's CAMERA button, or the C key, switches between CALM and ARCADE while riding |
 
 ## Checks
 
@@ -187,6 +188,8 @@ sprayed and the hint counts. Every read and write is wrapped in try/catch, so bl
 | `cd tools && node track-check.mjs --out <folder>` | Lap 1's board tracks are still there after lap 2 |
 | `cd tools && node shell-check.mjs --out <folder>` | First visit, one tap to ride, pause and restart, a tag spray, the save surviving a reload |
 | `cd tools && node tri-breakdown.mjs "<query>"` | Triangles per drawn object |
+| `node tools/feel-report.mjs [--arcade] [--set '{"FLOW":{...}}']` | The feel plan's camera metrics (M1 to M12) on the main line, both orientations, beside the reference video's values; `--set` tries CAMERA overrides |
+| `node tools/camera-clip.mjs --from 84 --secs 16 [--landscape] [--q '&feel=arcade'] --out a.mp4` | An even 30 fps clip of the chase camera, rendered frame by frame in headless Chromium |
 
 The tests run by `npm test`:
 
@@ -199,6 +202,7 @@ The tests run by `npm test`:
 | `gestures` and `controls` | The recognisers, and 100 jittered traces each of tap, flick and hold |
 | `riderAnim` | Feet on the bindings |
 | `camera` | The camera stays above the snow and out of boxes on the three lines |
+| `feel` | The flow camera inside the feel plan's target bands (pitch follows the slope, distance breathes with speed, landing sink, no shake, yaw lag, smoothness); the arcade profile is still the old camera |
 | `props`, `shell`, `quality` | Props, the shell, and tier picking and adaptive resolution |
 | `acceptance` | 500 random jumps, the three lines, one approach per feature, the six gaps, both tows |
 

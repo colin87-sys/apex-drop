@@ -71,6 +71,10 @@ gate('G-BC1', 'Glade gate (two firs)', 'fir', 'CTK1', [111.2, 254], [118.8, 254]
 pass('P-BC3a', 'Rock garden, left', 'rock', 'CTK2', [111.2, 343], { H: 1.6, r: 1.2, cat: 'C-017' });
 pass('P-BC3b', 'Rock garden, right', 'rock', 'CTK2', [118.8, 350], { H: 1.6, r: 1.2, cat: 'C-017' });
 over('V-BC2', 'The pump shed (PUMP HOUSE)', 'shed', 'CTK3', [112, 118, 404, 412], 3.2, { existing: 'CT-PUMP', points: 0, quiet: true, auto: ['courts'] });
+// zone themes Z3b: the Spine's fir gates on the spur's crest (line spurRight), 8 m wide
+gate('G-SP1', 'Spine gate 1 (two firs)', 'fir', 'SPG0', [54, 220], [62, 220], { H: 9, r: 0.35, solid: true, phase: 'rest', alt: true, cat: 'C-009', set: 'spine gates' });
+gate('G-SP2', 'Spine gate 2 (two firs)', 'fir', 'SPG1', [54, 290], [62, 290], { H: 9, r: 0.35, solid: true, phase: 'rest', alt: true, set: 'spine gates' });
+gate('G-SP3', 'Spine gate 3 (two firs)', 'fir', 'SPG2', [54, 400], [62, 400], { H: 9, r: 0.35, solid: true, phase: 'rest', alt: true, set: 'spine gates' });
 gate('G-BC4', 'Pass cairns', 'cairn', 'CTK3', [111.5, 455], [118.5, 455], { auto: ['courts'], H: 1.8, r: 0.6, solid: true, phase: 'landing' });
 // (the courts street lane rides the stair rail CTR5, not the Baseline drop CTK5: the hoop moved to Buzzer Beater's flight)
 ring('R-CT1', 'SWISH: the buzzer-beater hoop', 'CTK6', [114.7, 682.0], 5.4, { auto: ['courts'], holder: 'a backboard gantry on court 2 baseline', label: 'SWISH', points: 1000, cat: 'D-031' });

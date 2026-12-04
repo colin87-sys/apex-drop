@@ -3,11 +3,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { addOutlineNormals } from '../outline.js';
+import { OBJECT_WOBBLE_IDS } from './objectIds.js';
+import { WOBBLE_SLOTS } from '../shaderLib.js';
 
 const _c = new THREE.Color();
 
 /** Things that wobble when bonked (their slot in the shared uWobble uniform array is index + 1). */
-export const WOBBLE_IDS = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'H1', 'YDH1']; // (YDH1: the Plumb's hung block swings when tapped)
+// (YDH1: the Plumb's hung block swings when tapped; then the world objects' rings, tap targets and gates: objects.js)
+export const WOBBLE_IDS = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'H1', 'YDH1', ...OBJECT_WOBBLE_IDS];
+if (WOBBLE_IDS.length > WOBBLE_SLOTS) throw new Error(`${WOBBLE_IDS.length} wobble ids for ${WOBBLE_SLOTS} slots (shaderLib.js)`);
 
 export class PropBuilder {
   constructor() { this.parts = []; this.inkParts = []; this.wobble = null; }

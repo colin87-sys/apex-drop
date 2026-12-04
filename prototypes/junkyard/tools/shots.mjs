@@ -27,6 +27,11 @@ const VIEW = {
 
 // Shot sets per build step. `q` is the query string; `wait` the window flag that means ready.
 export const SETS = {
+  // zone themes Z3b: the Backcountry rebuilt (the Pass to the Shelf and over the cabin; the Spine's tree run)
+  z3b: [
+    ['pass-drift', 'courts', 20.6], ['pass-shelf-lip', 'courts', 26.3], ['pass-shelf-air', 'courts', 27.4], ['pass-cannon', 'courts', 32.4],
+    ['spine-windlip', 'spurRight', 19.8], ['spine-log', 'spurRight', 24.9], ['spine-cornice', 'spurRight', 30.2],
+  ].flatMap(([name, line, t]) => ['portrait', 'landscape'].map((view) => ({ name: `z3b-${name}-${view}`, q: `?line=${line}&t=${t}&freeze=1&tricks=0`, view, wait: '__shotReady', settle: 1500 }))),
   // zone themes Z2: each zone 1.5 s after the line enters it (the grade, the flurry, the name card with its sub-line)
   z2: [
     ['windlip', 'main', 5], ['sisters', 'main', 15], ['flume', 'yard', 17.5], ['backcountry', 'courts', 19.2], ['backcountry-deep', 'courts', 27],
