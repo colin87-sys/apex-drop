@@ -5,7 +5,17 @@
 //    The ground just inside both sides of each seam is each member's own height (no bleed, no gap of plain snow).
 // - Footprints: one group per cluster, which also takes in a feature grouped with a member.
 // - Render: the seam walls cover every seam where the members' heights differ.
-// Stage A2 (the sim: naming, seam walls, governor and magnet rules) adds tests 2, 3, 5, 6 and 7 here.
+// Stage A2, the sim (rider.js):
+// 2. Each member launches: ridden straight at its centre and 0.4 m inside each edge, at two speeds, it takes off
+//    with its own id and flies a sensible air for its size.
+// 3. Each member lands on snow clear of the other members' ramps, an air of 1.2 s or more on 12 degrees or more,
+//    and rides away without a respawn. The members ride differently: the biggest launch flies longest.
+// 5. Seam fuzz: diagonal crossings of every seam and outer edge (3 speeds, 3 angles, 4 depths, both ways): no
+//    respawn, no air longer than the cluster's longest straight air plus 0.5 s, no launch faster upward than its
+//    fastest straight launch plus 1 m/s, never under the snow.
+// 6. Naming: kickerAt on a 0.5 m grid over each cluster names the member whose strip holds the point.
+// 7. Predictor: the predicted landing of a straight launch is within 3 m of the ridden one.
+// Plus the seam rules: governor zones stop at a seam, the magnet never pulls across one, gold zones in frame.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FIXTURE_KICKERS } from './fixtures/cluster-fixture.js';
@@ -24,8 +34,8 @@ for (const k of L.KICKERS) if (k.cluster) (CLUSTERS[k.cluster] ||= []).push(k);
 for (const ms of Object.values(CLUSTERS)) ms.sort((a, b) => a.slot - b.slot);
 
 test('cluster: the fixture is in the layout, and only on the bare lane', () => {
-  assert.deepEqual(Object.keys(CLUSTERS).sort(), ['FXFAN', 'FXHIP']);
-  assert.equal(L.KICKERS.filter((k) => k.cluster).length, 7);
+  assert.deepEqual(Object.keys(CLUSTERS).sort(), ['FXECH', 'FXFAN', 'FXHIP']);
+  assert.equal(L.KICKERS.filter((k) => k.cluster).length, 10);
 });
 
 test('cluster 1: members are contiguous on whole metres, inside the limits, with different launches', () => {
@@ -128,5 +138,170 @@ test('cluster: the seam walls cover each seam where the heights differ, and only
       assert.ok(Math.abs(top - Math.max(l, r)) < 0.02 && Math.abs(bot - Math.min(l, r)) < 0.02, `seam ${w.x} at ${z}: ${top} ${bot} for ${l} ${r}`);
       assert.ok(top - bot >= 0.05);
     }
+  }
+});
+
+// ---- stage A2: the sim ----
+const R = await import('../src/sim/rider.js');
+const { createRider, MODE, kickerAt, clusterMemberAt, GOV_ZONES, govZoneAt, MAGNET_ENTRIES, popZoneAt } = R;
+const { rotFrame, toWorldFrame, distanceTo } = FOOTPRINTS_MOD;
+const DT = 1 / 120, DEG = Math.PI / 180;
+const MEMBERS = L.KICKERS.filter((k) => k.cluster);
+const AIR_RANGE = (k) => (k.H <= 1.2 ? [0.3, 2.2] : k.H <= 2.4 ? [0.5, 3.0] : [0.8, 4.0]);
+const along = (k, u, d) => (k.rot ? toWorldFrame(rotFrame(k), u, k.c[1] - k.L - d) : [u, k.c[1] - k.L - d]);
+
+/** Ride straight along a member at across-offset `du` from its centre, from `run` m before its foot at speed v. */
+function rideMember(k, v, du = 0, run = 16) {
+  const p = along(k, k.c[0] + du, run);
+  const r = createRider({ spawn: { x: p[0], z: p[1], heading: (k.rot || 0) * DEG } });
+  r.speed = v;
+  let off = null, land = null, why = null, seen = 0;
+  for (let t = 0; t < 8; t += DT) {
+    r.step(DT, { steer: 0 });
+    for (; seen < r.events.length; seen++) {
+      const e = r.events[seen];
+      if (e.type === 'respawn') why = `respawned (${e.reason})`;
+      if (!off && e.type === 'takeoff' && e.z >= k.c[1] - k.L - 1) off = { ...e, predicted: r.landing ? { x: r.landing.x, z: r.landing.z } : null };
+      else if (off && !land && e.type === 'land') land = { ...e, slope: Math.atan2(T.snowAt(e.x, e.z - 0.5) - T.snowAt(e.x, e.z + 0.5), 1) / DEG };
+    }
+    if (why || (land && r.mode === MODE.RIDE && t > (land.t ?? 0) + 1.5)) break;
+  }
+  return { off, land, why, r };
+}
+const RIDES = new Map();
+const ride = (k, v, du = 0) => { const key = `${k.id}/${v}/${du}`; if (!RIDES.has(key)) RIDES.set(key, rideMember(k, v, du)); return RIDES.get(key); };
+const SPEEDS = [12, 18];
+
+test('cluster 6: kickerAt names the member whose strip holds the point, turned members too', () => {
+  const bad = [];
+  for (const k of MEMBERS) {
+    const fr = rotFrame(k);
+    for (let u = -k.W / 2 + 0.25; u <= k.W / 2 - 0.25 + 1e-9; u += 0.5) {
+      for (let d = 0.25; d < k.L; d += 0.5) {
+        const [x, z] = toWorldFrame(fr, k.c[0] + u, k.c[1] - d);
+        // a turned member's foot overlaps its neighbour's: there the higher face is the one ridden
+        const other = MEMBERS.find((q) => q !== k && q.cluster === k.cluster && T.shapeInfo(x, z).id === q.id);
+        if (other) continue;
+        const id = kickerAt(x, z);
+        if (id !== k.id) bad.push(`${k.id} at (${x.toFixed(2)}, ${z.toFixed(2)}): ${id}`);
+      }
+    }
+  }
+  assert.deepEqual(bad.slice(0, 10), []);
+});
+
+test('cluster 2: each member launches with its own id at its centre and 0.4 m inside each edge', () => {
+  const bad = [];
+  for (const k of MEMBERS) {
+    for (const v of SPEEDS) {
+      // a turned member's inner edge runs under its neighbour's foot (the higher face is the one ridden there)
+      const inner = k.rot ? (k.slot === 0 ? 1 : -1) : 0;
+      for (const du of [0, -(k.W / 2 - 0.4), k.W / 2 - 0.4].filter((d) => !(inner && Math.sign(d) === inner))) {
+        const o = ride(k, v, du), tag = `${k.id} at ${v} m/s, ${du.toFixed(1)} across`;
+        if (o.why) bad.push(`${tag}: ${o.why}`);
+        else if (!o.off) bad.push(`${tag}: no take-off`);
+        else if (o.off.from !== k.id) bad.push(`${tag}: took off from ${o.off.from} (${o.off.kind})`);
+        else if (o.land) {
+          const [lo, hi] = AIR_RANGE(k);
+          if (o.land.airTime < lo || o.land.airTime > hi) bad.push(`${tag}: ${o.land.airTime.toFixed(2)} s (${lo} to ${hi})`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('cluster 3: each member lands on snow clear of the others\' ramps, on a slope when long, and rides away', () => {
+  const bad = [];
+  const ramps = FOOTPRINTS.filter((f) => f.kind === 'kicker');
+  for (const k of MEMBERS) {
+    for (const v of SPEEDS) {
+      const o = ride(k, v), tag = `${k.id} at ${v} m/s`;
+      if (!o.land) { bad.push(`${tag}: never landed`); continue; }
+      if (o.land.surface !== 'snow') bad.push(`${tag}: landed on ${o.land.surface}`);
+      if (o.land.airTime >= 1.2 && o.land.slope < 12) bad.push(`${tag}: ${o.land.airTime.toFixed(1)} s onto ${o.land.slope.toFixed(0)} degrees`);
+      for (const f of ramps) if (f.id !== k.id && distanceTo(f, o.land.x, o.land.z) < 0.5) bad.push(`${tag}: lands on ${f.id}`);
+      if (o.r.mode !== MODE.RIDE) bad.push(`${tag}: still ${o.r.mode}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('cluster 3: the members ride differently (the biggest launch flies longest)', () => {
+  for (const [id, ms] of Object.entries(CLUSTERS)) {
+    // (a table's deck carries the rider on: compared among kickers without one)
+    const rows = ms.filter((k) => !k.deck).map((k) => ({ k, a: ride(k, SPEEDS[0]).land?.airTime ?? 0 }));
+    const size = (k) => Math.sin(k.lip * DEG) + k.H / 10;
+    const big = rows.reduce((p, q) => (size(q.k) > size(p.k) ? q : p)), small = rows.reduce((p, q) => (size(q.k) < size(p.k) ? q : p));
+    assert.ok(big.a > small.a + 0.1, `${id}: ${big.k.id} ${big.a.toFixed(2)} s against ${small.k.id} ${small.a.toFixed(2)} s`);
+  }
+});
+
+test('cluster 7: the predicted landing of a straight launch is within 3 m of the ridden one', () => {
+  const bad = [];
+  for (const k of MEMBERS) for (const v of SPEEDS) {
+    const o = ride(k, v);
+    if (!o.off?.predicted || !o.land) continue;
+    const d = Math.hypot(o.off.predicted.x - o.land.x, o.off.predicted.z - o.land.z);
+    if (d > 3) bad.push(`${k.id} at ${v} m/s: ${d.toFixed(1)} m`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('cluster 5: seam fuzz, diagonal crossings of every seam and outer edge', () => {
+  const bad = [];
+  let runs = 0;
+  for (const [id, ms] of Object.entries(CLUSTERS)) {
+    const straight = ms.flatMap((k) => [12, 18, 22].map((v) => ride(k, v))).filter((o) => o.land);
+    const maxAir = Math.max(...straight.map((o) => o.land.airTime)) + 0.5;
+    const maxVy = Math.max(...straight.map((o) => o.off.vy)) + 1;
+    const x0 = Math.min(...ms.map((m) => m.e0)), x1 = Math.max(...ms.map((m) => m.e1));
+    const zl = Math.max(...ms.map((m) => m.c[1])), zf = Math.min(...ms.map((m) => m.c[1] - m.L));
+    for (const dir of [-1, 1]) for (const ang of [8, 16, 28]) for (const fz of [0, 0.3, 0.6, 0.9]) for (const sp of [11, 16, 22]) {
+      const zs = zf + (zl - zf) * fz - 14, xs = dir > 0 ? x0 - 1 - 14 * Math.tan(ang * DEG) : x1 + 1 + 14 * Math.tan(ang * DEG);
+      const r = createRider({ spawn: { x: xs, z: zs, heading: dir * ang * DEG } });
+      r.speed = sp;
+      let seen = 0;
+      const tag = `${id} ${dir > 0 ? 'right' : 'left'} ${ang} deg, ${fz} deep, ${sp} m/s`;
+      for (let t = 0; t < 6; t += DT) {
+        const err = dir * ang * DEG - r.heading;
+        r.step(DT, { steer: Math.max(-1, Math.min(1, err * 3)) }); // a finger holding the heading
+        for (; seen < r.events.length; seen++) {
+          const e = r.events[seen];
+          if (e.type === 'respawn') bad.push(`${tag}: respawn (${e.reason})`);
+          if (e.type === 'takeoff' && e.vy > maxVy) bad.push(`${tag}: launched at ${e.vy.toFixed(1)} m/s up off ${e.from} (${e.kind})`);
+          if (e.type === 'land' && e.airTime > maxAir) bad.push(`${tag}: ${e.airTime.toFixed(2)} s of air`);
+        }
+        if (r.mode === MODE.RIDE && r.y < T.groundAt(r.x, r.z) - 0.3) { bad.push(`${tag}: under the snow`); break; }
+      }
+      runs++;
+    }
+  }
+  console.log(`seam fuzz: ${runs} runs, ${bad.length} anomalies`);
+  assert.deepEqual([...new Set(bad)].slice(0, 12), []);
+});
+
+test('cluster: the governor stops at a seam, the magnet never pulls across one, gold zones in the member frame', () => {
+  // FXH2 has a design speed: its governor zone ends at both its seams (no GOV_SIDE margin) and, as an alternative
+  // member, starts 12 m before its foot
+  const k2 = MEMBERS.find((k) => k.id === 'FXH2'), g = GOV_ZONES.find((q) => q.id === 'FXH2');
+  assert.equal(g.px0, k2.e0); assert.equal(g.px1, k2.e1);
+  assert.equal(g.pz0, k2.c[1] - k2.L - 12);
+  assert.equal(govZoneAt(k2.e0 - 0.2, k2.c[1] - 2)?.id ?? null, null);
+  assert.equal(govZoneAt(k2.c[0], k2.c[1] - 2)?.id, 'FXH2');
+  for (const k of MEMBERS) {
+    const e = MAGNET_ENTRIES.find((q) => q.id === k.id);
+    assert.equal(e.cluster, k.cluster);
+    // the middle of the gold zone, in the member's frame, is that member's
+    const [x, z] = toWorldFrame(rotFrame(k), k.c[0], k.c[1] - 1);
+    assert.equal(popZoneAt(x, z)?.id, k.id, `${k.id}'s gold zone`);
+  }
+  // a member and its neighbour: the point just across the seam is never the member's
+  for (const ms of Object.values(CLUSTERS)) for (let i = 0; i + 1 < ms.length; i++) {
+    const a = ms[i], b = ms[i + 1];
+    if (a.rot || b.rot) continue;
+    const z = Math.min(a.c[1], b.c[1]) - 1;
+    assert.equal(clusterMemberAt(a.e1 + 0.1, z)?.id, b.id);
+    assert.equal(clusterMemberAt(a.e1 - 0.1, z)?.id, a.id);
   }
 });

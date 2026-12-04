@@ -44,7 +44,7 @@ export const MAGNET_ENTRIES = [
   ...KICKERS.map((k) => {
     const s = kickerSpan(k), h = (k.rot || 0) * Math.PI / 180;
     const fr = k.rot ? rotFrame(k) : null, e = fr ? toWorldFrame(fr, k.c[0], s.z0) : [k.c[0], s.z0];
-    return { id: k.id, x: e[0], z: e[1], dir: h, z1: e[1] + (s.lip - s.z0) * Math.cos(h), half: k.W / 2, alt: !!k.alt };
+    return { id: k.id, x: e[0], z: e[1], dir: h, z1: e[1] + (s.lip - s.z0) * Math.cos(h), half: k.W / 2, alt: !!k.alt, cluster: k.cluster || null };
   }),
   ...RAILS.map((r) => ({ id: r.id, x: r.pts[0][0], z: r.pts[0][1], dir: Math.atan2(r.pts[1][0] - r.pts[0][0], r.pts[1][1] - r.pts[0][1]), z1: r.pts[0][1] + 1, half: 0.6, alt: !!r.alt })),
   ...RAMPS.map((r) => ({ id: r.id, x: r.px, z: r.pz0, dir: 0, z1: r.pz1, half: r.W / 2, alt: !!(r.part && BOXES.find((b) => b.id === r.part)?.alt) })),
@@ -53,14 +53,28 @@ export const MAGNET_ENTRIES = [
 // Run-in governor zones (PLAN-v2 section 6): every kicker with a design speed `v`, its width plus GOV_SIDE each
 // side, from GOV_BEFORE (or its own `govBefore`) before the ramp foot to the lip. Corrections C46: gain GOV_TALL
 // on ramps GOV_TALL_H m and taller, and on ramps taller than that it only pushes (a kicker may set `gov`, `oneSided`).
+// Kicker clusters (FABLE-FEATURE-PLAN 3.1): a member's zone has no GOV_SIDE margin on a seam edge (its neighbour must
+// not inherit its speed target), is tested in the member's own frame, and an alternative member's starts
+// CLUSTER_GOV_BEFORE m before its foot (the choice of member is made by then).
+const CLUSTER_GOV_BEFORE = 12;
+const CLUSTER_SIDE_WALL = 0.35; // m: a member's side higher than this above the rider is a wall (the side-wall rule)
+const CLUSTER_WALL_TURN = 3; // rad/s: the heading eases along the member while held off its side
+const CLUSTER_DROP_AIR = 0.6; // s: a side drop off a member scores only with this much air
 export const GOV_ZONES = KICKERS.filter((k) => k.v).map((k) => {
   const s = kickerSpan(k);
   const tall = k.H >= RIDE.GOV_TALL_H;
+  const before = k.govBefore ?? (k.cluster && k.alt ? CLUSTER_GOV_BEFORE : RIDE.GOV_BEFORE);
   return { id: k.id, v: k.v, gain: k.gov ?? (tall ? RIDE.GOV_TALL : RIDE.GOV), oneSided: k.oneSided ?? k.H > RIDE.GOV_TALL_H,
-    px0: k.c[0] - k.W / 2 - RIDE.GOV_SIDE, px1: k.c[0] + k.W / 2 + RIDE.GOV_SIDE, pz0: s.z0 - (k.govBefore ?? RIDE.GOV_BEFORE), pz1: s.lip };
+    px0: k.c[0] - k.W / 2 - (k.seamL ? 0 : RIDE.GOV_SIDE), px1: k.c[0] + k.W / 2 + (k.seamR ? 0 : RIDE.GOV_SIDE), pz0: s.z0 - before, pz1: s.lip,
+    fr: k.cluster && k.rot ? rotFrame(k) : null };
 });
+const _gz = [0, 0];
 export function govZoneAt(x, z) {
-  for (const g of GOV_ZONES) if (x >= g.px0 && x <= g.px1 && z >= g.pz0 && z <= g.pz1) return g;
+  for (const g of GOV_ZONES) {
+    let u = x, v = z;
+    if (g.fr) { toLocal(g.fr, x, z, _gz); u = _gz[0]; v = _gz[1]; }
+    if (u >= g.px0 && u <= g.px1 && v >= g.pz0 && v <= g.pz1) return g;
+  }
   return null;
 }
 
@@ -113,9 +127,31 @@ function slopeCap(x, z) {
 }
 /** The kicker a takeoff at (x, z) left from (within its width, between its run-up start and 1 m past the lip). A
  *  turned kicker (a hip) is tested in its own unturned frame. */
-const KICKER_BOXES = KICKERS.map((k) => { const s = kickerSpan(k); return { id: k.id, cx: k.c[0], half: k.W / 2 + 0.5, z0: s.z0, z1: s.lip + 1, fr: k.rot ? rotFrame(k) : null }; });
+const KICKER_BOXES = KICKERS.filter((k) => !k.cluster).map((k) => { const s = kickerSpan(k); return { id: k.id, cx: k.c[0], half: k.W / 2 + 0.5, z0: s.z0, z1: s.lip + 1, fr: k.rot ? rotFrame(k) : null }; });
 const _kl = [0, 0];
+// Kicker clusters (layout/field.js cluster, FABLE-FEATURE-PLAN 3.1): members touch, so the first box in a list would
+// name a neighbour at a seam. A member is found in its own (turned) frame, the one whose strip holds the point.
+const CLUSTER_Q = KICKERS.filter((k) => k.cluster).map((k) => ({ k, s: kickerSpan(k), fr: k.rot ? rotFrame(k) : null }));
+const _cl = [0, 0];
+/** The cluster member under (x, z): the one whose strip holds the point (or comes nearest, within `margin` m
+ *  outside it), in its own frame, from its foot to 1 m past its lip; with `toEnd`, to the end of its shape (its deck
+ *  and back face). Null when no member does. */
+export function clusterMemberAt(x, z, margin = 0.25, toEnd = false) {
+  let best = null, bd = margin, inside = 0;
+  for (const q of CLUSTER_Q) {
+    let u = x, v = z;
+    if (q.fr) { toLocal(q.fr, x, z, _cl); u = _cl[0]; v = _cl[1]; }
+    if (v < q.s.z0 || v > (toEnd ? q.s.z1 : q.s.lip + 1)) continue;
+    const d = Math.abs(u - q.k.c[0]) - q.k.W / 2;
+    if (d <= 0) inside++;
+    if (d < bd) { bd = d; best = q.k; }
+  }
+  // inside two strips (a turned member's foot under its neighbour's): the face that is higher there is ridden
+  if (inside > 1) { const sh = shapeInfo(x, z); if (sh.id && CLUSTER_Q.some((q) => q.k.id === sh.id)) return CLUSTER_Q.find((q) => q.k.id === sh.id).k; }
+  return best;
+}
 export function kickerAt(x, z) {
+  if (CLUSTER_Q.length) { const m = clusterMemberAt(x, z); if (m) return m.id; }
   for (const b of KICKER_BOXES) {
     let u = x, v = z;
     if (b.fr) { toLocal(b.fr, x, z, _kl); u = _kl[0]; v = _kl[1]; }
@@ -207,8 +243,16 @@ function wallArc(g, d, v) {
 }
 
 /** The gold pop zone under (x, z), or null. */
+// a cluster member's gold zone is tested in its own frame (a turned outer member), and a seam belongs to one member
+const POP_FR = Object.fromEntries(KICKERS.filter((k) => k.cluster && k.rot).map((k) => [k.id, rotFrame(k)]));
+const _pz = [0, 0];
 export function popZoneAt(x, z) {
-  for (const p of POP_ZONES) if (x >= p.px0 && x <= p.px1 && z >= p.pz0 && z <= p.pz1) return p;
+  for (const p of POP_ZONES) {
+    let u = x, v = z;
+    const fr = POP_FR[p.id];
+    if (fr) { toLocal(fr, x, z, _pz); u = _pz[0]; v = _pz[1]; }
+    if (u >= p.px0 && u <= p.px1 && v >= p.pz0 && v <= p.pz1) return p;
+  }
   return null;
 }
 
@@ -360,7 +404,8 @@ export function createRider({ spawn = SPAWN } = {}) {
       const dx = e.x - r.x, dz = e.z - r.z;
       const d = Math.hypot(dx, dz);
       if (d < 1.5 || d > bd) continue;
-      if (e.alt && Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)) > e.half + RIDE.ALT_MAGNET_SIDE) continue;
+      // a cluster member pulls only a rider already inside its own width: the magnet never drags across a seam
+      if ((e.alt || e.cluster) && Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)) > e.half + (e.cluster ? 0 : RIDE.ALT_MAGNET_SIDE)) continue;
       const diff = wrap(Math.atan2(dx, dz) - r.heading);
       if (Math.abs(diff) > RIDE.MAGNET_CONE) continue;
       best = diff; bd = d;
@@ -506,6 +551,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.landingAt = r.time;
     // a hop over a terrain roller is no feature: it is one with LINK.TERRAIN_AIR s of air or more
     if (ROLLER_IDS.has(r.takeoffFrom) && r.landing.time < LINK.TERRAIN_AIR) r.takeoffFrom = null;
+    // a side drop off a cluster member scores (and links) only with CLUSTER_DROP_AIR s of air or more
+    if (kind === 'drop' && r.landing.time < CLUSTER_DROP_AIR) r.takeoffFrom = null;
     tricks.setAir(r.landing.time); // controls fix: each flick trick takes a share of this air
     r.stats.takeoffs++;
     emit({ type: 'takeoff', kind, from: r.takeoffFrom, vy, speed: r.speed, x: r.x, z: r.z, air: r.landing.time, lands: r.landing.surface, ...(pop ? { pop, perfect } : {}) });
@@ -1057,6 +1104,30 @@ export function createRider({ spawn = SPAWN } = {}) {
     emit({ type: 'pump', side, speed: r.speed, gain: r.speed < PUMP.MAX_SPEED });
   }
 
+  /** Kicker clusters, the side-wall rule (FABLE-FEATURE-PLAN 3.1): a member's side is a wall from below. A step that
+   *  would carry the rider onto member B from beside it (a lower neighbour, or the snow outside the cluster) when
+   *  B's surface just inside its edge is more than CLUSTER_SIDE_WALL m above the rider loses its sideways part, and
+   *  the heading eases along the member's direction. The choice of member is made at the feet, where the sides are
+   *  lower than that; crossing from high to low is a drop. Returns the step's end [nx, nz]. */
+  function clusterSide(ox, oz, nx, nz, dt) {
+    const kb = clusterMemberAt(nx, nz, 0.7, true);
+    if (!kb) return [nx, nz];
+    const ka = clusterMemberAt(ox, oz, 0, true);
+    if (ka === kb) return [nx, nz];
+    r.seamStep = kb; // a crossing onto another member: its rise is a step, not a slope (stepRide)
+    const q = CLUSTER_Q.find((c) => c.k === kb);
+    let u = nx, v = nz;
+    if (q.fr) { toLocal(q.fr, nx, nz, _cl); u = _cl[0]; v = _cl[1]; }
+    const ui = kb.c[0] + Math.sign(u - kb.c[0]) * (kb.W / 2 - 0.1);
+    const w = q.fr ? toWorldFrame(q.fr, ui, v) : [ui, v];
+    if (groundAt(w[0], w[1]) - r.y <= CLUSTER_SIDE_WALL) return [nx, nz];
+    const h = ((ka || kb).rot || 0) * Math.PI / 180, dxm = Math.sin(h), dzm = Math.cos(h);
+    const al = (nx - ox) * dxm + (nz - oz) * dzm;
+    r.heading = wrap(r.heading + clamp(wrap(h - r.heading), -CLUSTER_WALL_TURN * dt, CLUSTER_WALL_TURN * dt));
+    r.seamHit = r.time;
+    return [ox + dxm * al, oz + dzm * al];
+  }
+
   function stepRide(dt, input) {
     const garden = inGarden(r.x, r.z);
     const target = clamp(input.steer || 0, -1, 1);
@@ -1130,6 +1201,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     let blocked;
     [nx, nz, blocked] = blockSolids(ox, oz, nx, nz, r.y);
     if (blocked) { const mx = nx - ox, mz = nz - oz; if (mx * mx + mz * mz > 1e-10) r.heading = Math.atan2(mx, mz); }
+    r.seamStep = null;
+    if (CLUSTER_Q.length) [nx, nz] = clusterSide(ox, oz, nx, nz, dt);
 
     const g1 = groundAt(nx, nz);
     const yb = r.y + r.vy * dt - 0.5 * AIR.GRAVITY * dt * dt;
@@ -1138,6 +1211,13 @@ export function createRider({ spawn = SPAWN } = {}) {
       const p = predictAir({ x: ox, y: r.y, z: oz, vx: Math.sin(r.heading) * r.speed, vy: r.vy, vz: Math.cos(r.heading) * r.speed });
       if (!(p.time < RIDE.GLUE_TIME && p.maxAbove < RIDE.GLUE_HEIGHT)) {
         const k = KICKER_BY_ID[kickerAt(ox, oz)];
+        // off a cluster member's side onto a lower neighbour (or the snow beside it): a drop, not a launch
+        const ma = CLUSTER_Q.length ? clusterMemberAt(ox, oz, 0, true) : null;
+        if (ma && clusterMemberAt(nx, nz, 0, true) !== ma) {
+          takeoff(r.vy, 'drop');
+          stepAir(dt, input);
+          return;
+        }
         if (k && k.zone !== 'garden') {
           // off a mountain kicker: this step's flight ends past the lip (above the snow there), and the launch
           // turns the speed along the lip (takeoff) from there; flying this step at the slower launch speed from
@@ -1158,6 +1238,13 @@ export function createRider({ spawn = SPAWN } = {}) {
     const rise = g1 - r.y, run = Math.hypot(nx - ox, nz - oz);
     const stepRatio = garden || solidAt(nx, nz) || solidAt(ox, oz) ? 1.0 : Math.tan(RIDE.SNOW_SLOPE_MAX);
     r.vy = Math.abs(rise) > run * stepRatio + 1e-4 ? 0 : rise / dt;
+    // stepping up across a cluster seam (a low step the side-wall rule lets through): the vertical speed is the new
+    // member's slope along the rider's travel, not the step (which would throw the rider at its lip)
+    if (r.seamStep && r.vy > 0) {
+      const k = r.seamStep, h = (k.rot || 0) * Math.PI / 180, sx = Math.sin(h) * 0.25, sz = Math.cos(h) * 0.25;
+      const vm = (snowAt(nx + sx, nz + sz) - snowAt(nx - sx, nz - sz)) / 0.5 * r.speed * Math.max(0, Math.cos(r.heading - h));
+      r.vy = Math.min(r.vy, Math.max(0, vm));
+    }
     r.x = nx; r.z = nz; r.y = g1;
     // FABLE-REVIEW 3.5: riding a box's top for LINK.BOX_RIDE s is a feature for the LINE link (event `box-ride`)
     const sb = solidAt(nx, nz), onBox = sb && g1 > snowAt(nx, nz) + 1e-3 ? sb.id : null;
