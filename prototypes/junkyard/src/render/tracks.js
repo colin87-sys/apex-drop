@@ -70,6 +70,15 @@ export function createTracks(renderer) {
   return {
     target,
     get stamped() { return stamped; },
+    /** Compile the stamping shader ahead of the first stamp (perf plan stage 3.1: no link in the middle of a ride). */
+    warm() {
+      // compiled as it is drawn: into the map (a render target's linear output), not the screen
+      const prevT = renderer.getRenderTarget();
+      renderer.setRenderTarget(target);
+      const done = renderer.compileAsync(scene, cam); // (the programs are made now; the promise waits for the link)
+      renderer.setRenderTarget(prevT);
+      return done;
+    },
     /** Feed the board position each simulation step; onSnow false lifts the board (air, rails, boxes). */
     feed(px, pz, heading, lean, onSnow) {
       if (!onSnow) { last = null; return; }
