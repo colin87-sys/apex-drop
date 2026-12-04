@@ -1,5 +1,5 @@
 // Trick depth (FABLE-TRICK-DEPTH-PLAN sections 3.2 and 3.4): entry keys, the line multiplier by keys, and the style
-// bonus. Pure: score.js calls in from stage 3; until then nothing in the game uses this file.
+// bonus. Pure: score.js calls in (stage 3).
 //
 //   const s = createStyle(emit);
 //   s.mark('GRABBED')   during a line (each mark's rule is a predicate below)
@@ -17,12 +17,12 @@ export const keyOf = (name) => name.replace(/\b(PRETZEL|ON|OUT|REDIRECT)\b/g, ' 
  * first, + 0.25 per distinct ground key (when there is no other key the first ground key is the free one), at most 8.
  * entries: [{ name | key, family }] with family 'ground' for presses, manuals, butters, ollies, wall taps and slashes.
  */
-export function lineMultiplier(entries) {
+export function lineMultiplier(entries, { step = 0.5, max = 8 } = {}) {
   const A = new Set(), G = new Set();
   for (const e of entries) (e.family === 'ground' ? G : A).add(e.key || keyOf(e.name));
   const a = A.size, g = G.size;
   if (!a && !g) return 1;
-  return Math.min(8, a ? 1 + 0.5 * (a - 1) + 0.25 * g : 1 + 0.25 * (g - 1));
+  return Math.min(max, a ? 1 + step * (a - 1) + (step / 2) * g : 1 + (step / 2) * (g - 1));
 }
 
 /** The bonus for `marks` on a line total: round(total x PER_MARK x min(MAX_MARKS, marks)), at most +50%. */

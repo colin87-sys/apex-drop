@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createRider, MODE } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import { createScore } from '../src/sim/score.js';
-import { RIDE } from '../src/config.js';
+import { RIDE, STYLE } from '../src/config.js';
 import { LAP, gardenRider } from './garden.mjs';
 
 // Park v2: today's park is the Scrap Garden (pz + G); its lines end in a tow gate as today's did via the berm.
@@ -160,7 +160,8 @@ test('lines: repeats score less, the multiplier counts different names, a line b
   assert.ok(s.lineFade() > 0.8, 'fading');
   for (let i = 0; i < 0.2 / DT; i++) s.step(DT, r);
   assert.equal(s.line, null);
-  assert.equal(s.banked, total);
+  // trick depth 3.4: the PERFECT landing with tricks is a STOMPED style mark, +5% at the bank
+  assert.equal(s.banked, total + Math.round(total * STYLE.PER_MARK));
 });
 
 test('Flow fills by 1% per 80 points, then lasts 10 s with a cruise boost', () => {

@@ -5,7 +5,7 @@
 //   s.event(e, rider)  // every rider event, in order
 //   s.step(dt, rider)  // once per simulation step: the line timer, Flow
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
-import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING, JIB } from '../config.js';
+import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING, JIB, STYLE } from '../config.js';
 import { laneAt } from '../park/zones.js';
 import { QUARTERS, SPINES, KICKERS } from '../park/layout.js';
 
@@ -34,6 +34,7 @@ export function stakeOf(lane, family, ctx = {}) {
   }
 }
 import { STANCE_NAMES as STYLE_NAMES, createLineGuard } from './jib.js'; // trick depth: the nine rail stances, the line rules
+import { keyOf, lineMultiplier, createStyle, isGrabbed, isStomped, isInAndOut, isLocked, isSwitch, isLinked, isPopped, isOneBigOne } from './style.js';
 
 // controls fix: plain riding a line survives (LINE_OPEN, then a LINE_FADE it can be saved in)
 const LINE_LIFE = SCORE.LINE_OPEN + SCORE.LINE_FADE;
@@ -53,6 +54,9 @@ export const SPOTS = [
 
 export function createScore() {
   const guard = createLineGuard();
+  // trick depth 3.4: style marks collected during a line, paid at the bank (+5% each, at most +50%)
+  const style = createStyle((e) => s.out.push({ type: 'style', mark: e.mark, marks: e.marks }));
+  const markIf = (ok, name) => { if (ok && s.line) style.mark(name); };
   const s = {
     line: null, // { entries, names: Map, raw, timer, rails: Set, roofs: Set, bonks, perfects }
     banked: 0, best: 0, lines: 0,
@@ -76,7 +80,9 @@ export function createScore() {
     s.link.at = s.time;
   }
 
-  const multiplier = () => (s.line ? Math.min(SCORE.MULT_MAX, 1 + SCORE.MULT_STEP * (s.line.names.size - 1)) : 1);
+  // trick depth 3.2: the multiplier counts keys (a name without ON, OUT, PRETZEL, REDIRECT); a ground key (press,
+  // manual, butter, ollie, wall tap) adds half a step
+  const multiplier = () => (s.line ? lineMultiplier(s.line.keyList, { step: SCORE.MULT_STEP, max: SCORE.MULT_MAX }) : 1);
   const lineTotal = () => (s.line ? Math.round(s.line.raw * multiplier()) : 0);
 
   function spot(id) {
@@ -91,10 +97,13 @@ export function createScore() {
    *  Lane themes L1: opts.stake names the stake when it is not the family (a wall tap pays the yard's `wall`), and
    *  opts.air, opts.from, opts.on, opts.out pick an air trick's stake (stakeOf). */
   function add(name, family, base, opts = {}) {
-    if (!s.line) s.line = { entries: [], names: new Map(), raw: 0, timer: LINE_LIFE, rails: new Set(), roofs: new Set(), bonks: 0, perfects: 0 };
+    if (!s.line) s.line = { entries: [], names: new Map(), keyList: [], raw: 0, timer: LINE_LIFE, rails: new Set(), roofs: new Set(), bonks: 0, perfects: 0 };
     const L = s.line;
-    const n = (L.names.get(name) || 0) + 1;
-    L.names.set(name, n);
+    // repeats count the key, so a suffix (ON, OUT, PRETZEL, REDIRECT) cannot dodge the repeat rule
+    const key = keyOf(name);
+    const n = (L.names.get(key) || 0) + 1;
+    L.names.set(key, n);
+    if (n === 1) L.keyList.push({ key, family: opts.ground ? 'ground' : family });
     // speed points (the yard's stake) never count as repeats and do not hold the line open
     const rep = n === 1 || family === 'speed' ? 1 : n === 2 ? SCORE.REPEAT_2 : SCORE.REPEAT_N;
     // the lane's stake (lane themes L1: only its own family) and the LINE link multiplier
@@ -103,7 +112,7 @@ export function createScore() {
     L.raw += pts;
     if (family !== 'speed' && (!opts.ground || guard.groundEntry())) L.timer = LINE_LIFE;
     s.run.lanes[s.lane || 'main'] += pts;
-    const entry = { name, family, pts, repeat: n, ...(stake !== 1 ? { staked: stake, lane: s.lane } : {}) };
+    const entry = { name, family, pts, repeat: n, key, ...(stake !== 1 ? { staked: stake, lane: s.lane } : {}) };
     L.entries.push(entry);
     s.recent.push(entry);
     if (s.recent.length > 4) s.recent.shift();
@@ -140,11 +149,14 @@ export function createScore() {
   }
 
   function bank() {
-    const total = lineTotal();
+    // trick depth 3.4: FRESH (6 or more trick entries, no key repeated), then the style bonus on the line total
+    const keys = s.line.entries.filter((e) => e.family !== 'speed').map((e) => e.key);
+    const line = lineTotal(), st = style.bank(line, keys);
+    const total = line + st.bonus;
     s.banked += total;
     s.best = Math.max(s.best, total);
     s.lines++;
-    s.out.push({ type: 'bank', total, mult: multiplier(), count: s.line.entries.length });
+    s.out.push({ type: 'bank', total, line, style: st.bonus, marks: st.marks, mult: multiplier(), count: s.line.entries.length });
     s.run.banked += total;
     if (total > s.run.bestLine) { s.run.bestLine = total; s.run.bestLane = s.lane || 'main'; }
     if (total >= 10000) spot('big');
@@ -152,11 +164,34 @@ export function createScore() {
     s.chainReset = true;
   }
 
+  // ---- trick depth 3.4: the style marks (rules in style.js)
+  const ROT = new Set(['spin', 'flip', 'cork', 'rodeo']);
+  /** LINKED: a press, manual or butter that ended within LINKED_WITHIN s of this take-off or rail lock (once). */
+  function linked() {
+    if (s.pressEndAt == null) return;
+    markIf(isLinked(s.time - s.pressEndAt), 'LINKED');
+    s.pressEndAt = null;
+  }
+  function styleOnLand(e) {
+    const tr = e.tricks || [];
+    const rots = tr.filter((t) => ROT.has(t.family));
+    const grabT = tr.filter((t) => t.family === 'grab').reduce((a, t) => a + (t.time || 0), 0);
+    markIf(tr.length && isGrabbed(e.overlap || 0), 'GRABBED');
+    markIf(isStomped({ grade: e.grade, tricks: tr }), 'STOMPED');
+    markIf(rots.some((t) => /^(SW |CAB)/.test(t.name)) && isSwitch({ fromSwitch: true, rotation: true, grade: e.grade }), 'SWITCH');
+    if (s.popped && !e.rail) { markIf(isPopped({ named: true, tricks: tr.length }), 'POPPED'); s.popped = false; }
+    markIf(isOneBigOne({ air: e.airTime || 0, rotations: rots.length, grabT, grade: e.grade }), 'ONE BIG ONE');
+    // IN AND OUT: this air spun out of a grind that was spun onto
+    if (s.lastGrind && rots.some((t) => /\bOUT\b/.test(t.name))) { markIf(isInAndOut({ on: s.lastGrind.sum.on, out: true }), 'IN AND OUT'); s.lastGrind = null; }
+    if (e.grade === 'SKETCHY' && s.line) style.sketchy(); // a SKETCHY landing takes a mark off (never below 0)
+  }
+
   s.event = (e) => {
     switch (e.type) {
       // fun pass 1e: features link, the run's tally starts over at the summit
       case 'takeoff':
         if (e.from && e.kind !== 'hop' && e.kind !== 'hop-on') feature();
+        linked();
         break;
       case 'lift': s.run = newRun(); break;
       // fun pass 1f: a line tag sprayed with a trick, and the lane's full set in one run
@@ -175,6 +210,7 @@ export function createScore() {
         for (const t of e.tricks || []) add(t.name, t.family, t.base * mul * (t.mult || 1), { air: e.airTime, from: e.from, on: t.on, out: t.out });
         if (e.tricks && e.tricks.length) s.out.push({ type: 'grade', grade: e.grade, ...(e.stomp ? { stomp: e.stomp } : {}) });
         s.lastLand = { sum: (e.tricks || []).reduce((a, t) => a + t.base * (t.mult || 1), 0), mul };
+        styleOnLand(e);
         break;
       }
       case 'stomp': {
@@ -186,6 +222,11 @@ export function createScore() {
         break;
       }
       case 'pop':
+        // LOCKED: a slide other than 50-50 held LOCKED_HOLD s, then a PERFECT POP off the rail
+        if (e.perfect && e.rail && s.lastGrind && s.time - s.lastGrind.t < 0.05) {
+          const g = s.lastGrind.sum;
+          markIf(isLocked({ stance: g.last, stanceT: (g.held || {})[g.last] || 0, perfect: true }), 'LOCKED');
+        }
         if (e.perfect) {
           add('PERFECT POP', 'other', e.rail ? SCORE.PERFECT_POP_RAIL : SCORE.PERFECT_POP_KICKER);
           s.line.perfects++;
@@ -194,6 +235,7 @@ export function createScore() {
         break;
       case 'grind':
         feature();
+        linked();
         s.rail = { rail: e.rail, shape: e.shape, styles: new Set(['5050']), changes: 0, main: '5050' };
         break;
       case 'grind-style':
@@ -212,6 +254,7 @@ export function createScore() {
         const fam = s.rail.shape === 'wall' ? 'wall' : 'rail';
         if (e.sum) add(prefix + e.sum.name, fam, e.sum.points);
         else add(prefix + STYLE_NAMES[s.rail.main], fam, SCORE.RAIL_LAND + SCORE.RAIL_PER_S * e.time + SCORE.RAIL_NEW_LEAN * s.rail.changes);
+        s.lastGrind = e.sum ? { sum: e.sum, t: s.time } : null; // trick depth 3.4: IN AND OUT, LOCKED
         const L = s.line;
         L.rails.add(e.rail);
         if (L.rails.has('P1') && L.rails.has('P2')) spot('pipes');
@@ -224,8 +267,8 @@ export function createScore() {
       // and bonks pay the yard's `wall`
       case 'butter': add('BUTTER', 'ground', SCORE.PRESS_PER_S * e.time); break;
       // trick-depth stage 2 (plan 3.1): presses, manuals and butter spins, the charged pop, wall taps
-      case 'press': guard.pressEnded(); add(e.name, 'ground', e.points, { ground: true }); break;
-      case 'ollie': add(e.name, 'ground', e.name === 'NOLLIE' ? JIB.NOLLIE : JIB.OLLIE, { ground: true }); break;
+      case 'press': guard.pressEnded(); add(e.name, 'ground', e.points, { ground: true }); s.pressEndAt = s.time; break;
+      case 'ollie': add(e.name, 'ground', e.name === 'NOLLIE' ? JIB.NOLLIE : JIB.OLLIE, { ground: true }); s.popped = true; break;
       case 'wall-tap': {
         // a wall tap on a solid new to this line is a feature (once per solid per line)
         const fresh = !(s.line && s.line.wallTaps && s.line.wallTaps.has(e.solid));
@@ -357,6 +400,9 @@ export function createScore() {
   // controls fix: full while the link holds, then down to empty over its last LINK.FADE seconds
   s.linkTimer = () => (s.link.steps > 0 ? Math.max(0, Math.min(1, (LINK.WINDOW - (s.time - s.link.at)) / LINK.FADE)) : 0);
   s.multiplier = multiplier;
+  /** Trick depth 3.4: the open line's style marks and the bonus they would add at the bank. */
+  s.styleMarks = () => style.marks;
+  s.styleBonus = () => (s.line ? style.bonus(lineTotal()) : 0);
   /** The line bar: the share of the plain-riding time left (0..1). */
   s.lineTimer = () => (s.line ? Math.max(0, s.line.timer / LINE_LIFE) : 0);
   /** Controls fix: 0 while the line holds, rising to 1 over its LINE_FADE (it banks at 1). */
