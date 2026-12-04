@@ -401,6 +401,16 @@ SCENARIOS.push({
   },
 });
 SCENARIOS.push({
+  // air plan S2 + LF1: a plain air pays, and says so
+  name: 'land-plain-clean', spot: 'medium', gesture: `no input in ${SPOTS.medium.label}`,
+  expected: '"CLEAN · AIR" (or PERFECT · AIR) stamped with its points; an AIR entry scored',
+  play: (h) => h.run(3200),
+  check: (r) => {
+    const stamp = hudAll(r.trace).find((x) => /^(CLEAN|PERFECT) · AIR\+[1-9]/.test(x));
+    return { pass: !!stamp, actual: `${stamp ? `"${stamp}"` : 'no AIR stamp'}; HUD ${hudAll(r.trace).filter((x) => /AIR/.test(x)).slice(0, 4).join(' / ') || '-'}` };
+  },
+});
+SCENARIOS.push({
   // air plan H1: the grab ring on a long air, never on the same frame as the landing ring
   name: 'air-grab-ring-shown', spot: 'big', gesture: `no input in ${SPOTS.big.label}`,
   expected: 'the grab ring shows in the air, and no frame has both the grab ring and the landing ring',

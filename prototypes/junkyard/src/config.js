@@ -156,7 +156,12 @@ export const LANE_STAKES = {
 // else scale all three. `node tools/medals.mjs`: the showcase had already drifted to 2.34M with the take-off tiers
 // and stomps, and is 2.46M with rail stances and style; no input 253k. Scaled x1.9: showcase 1.29 x GOLD on main,
 // 1.41 on the Yard, 1.28 on the Courts, and no input no medal again)
-export const MEDALS = [['GOLD', 1900000], ['SILVER', 950000], ['BRONZE', 380000]];
+// Air plan S2, re-measured (`node tools/medals.mjs`) with the AIR entry, the plain STOMP, banking at zones and the
+// softer repeats: showcase main 3.20M (1.68 x the old GOLD, outside the rule), so all three scale x1.074: showcase
+// 1.57 x GOLD on main, 1.34 on the Yard, 1.61 on the Courts. The plan's checks hold: "pops and stomps" BRONZE on all
+// three lanes (599k, 574k, 505k), "one trick an air" SILVER or better (main 2.10M GOLD, yard 1.04M, courts 1.20M);
+// no input no medal (331k, 245k, 214k). A larger scale (x1.12 and up) drops the Yard's "one trick an air" below SILVER
+export const MEDALS = [['GOLD', 2040000], ['SILVER', 1020000], ['BRONZE', 408000]];
 
 // ---- Spray tags on the lines (fun pass 1f) ----
 // A line tag sprays when the rider passes within BOX_X m across and BOX_Z m along of its trigger (and within BOX_Y m
@@ -666,8 +671,20 @@ export const SCORE = {
   LINE_FADE: 1.0,
   MULT_STEP: 0.5,
   MULT_MAX: 8,
-  REPEAT_2: 0.5,
-  REPEAT_N: 0.25,
+  REPEAT_2: 0.6, // air plan S2: was 0.5
+  REPEAT_N: 0.35, // was 0.25
+  // air plan S2 (4.6): a landed air of AIR_MIN s or more with no trick scores AIR_K x T^2 (at most AIR_MAX), graded
+  // and stomped like a trick, paid at the main lane's spin stake; named AIR, BIG AIR from BIG_AIR s, HUGE AIR from
+  // HUGE_AIR s. A STOMP on such an air adds STOMP_PLAIN as its own entry. PERFECT POP never repeats down
+  // (POP_NO_REPEAT). The line banks by itself on entering a zone once it holds BANK_AT_ZONE entries (0: off).
+  AIR_MIN: 0.8,
+  AIR_K: 60,
+  AIR_MAX: 600,
+  BIG_AIR: 2,
+  HUGE_AIR: 3,
+  STOMP_PLAIN: 150,
+  POP_NO_REPEAT: true,
+  BANK_AT_ZONE: 4,
   FLOW_PER_POINTS: 80, // 1% per 80 points
   FLOW_DRAIN: 6, // % per second outside a line
   FLOW_TIME: 10,
