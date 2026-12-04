@@ -85,6 +85,7 @@ export function buildColliders() {
   // stair props: steps drawn over ridden snow (the rider rides the snow under them)
   for (const s of L.STAIR_PROPS) box(s.id, 'stairs (drawn)', s.name, s.px0, s.px1, s.pz0, s.pz1, -1e9, -1e9 + 1, { visualOnly: true });
   for (const t of [...L.TREES, ...L.TALL_TREES]) cap(`TREE@${t.px.toFixed(0)},${t.pz.toFixed(0)}`, 'tree', 'Tree', [t.px, g(t.px, t.pz), t.pz], [t.px, g(t.px, t.pz) + 6 * (t.scale || 1), t.pz], 0.5, { group: 'TREES' });
+  for (const t of L.FOREST || []) if (t.solid) cap(`TREE@${t.px.toFixed(0)},${t.pz.toFixed(0)}`, 'tree', 'Tree', [t.px, g(t.px, t.pz), t.pz], [t.px, g(t.px, t.pz) + 6 * (t.scale || 1), t.pz], 0.5, { group: 'TREES' });
   for (const c of out) {
     const xs = c.shape === 'box' ? [c.x0, c.x1] : [c.a[0], c.b[0]], zs = c.shape === 'box' ? [c.z0, c.z1] : [c.a[2], c.b[2]];
     c.cx = (xs[0] + xs[1]) / 2; c.cz = (zs[0] + zs[1]) / 2;

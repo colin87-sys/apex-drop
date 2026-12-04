@@ -61,8 +61,8 @@ export function resolveLine(line) {
 
 // `runOn`: past the end of the line keep going the way its last leg goes (named lines); otherwise (a scripted
 // approach given as points, or a Garden lap ending at a tow gate) keep steering for the last point, as today.
-export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 2.0, pops = null, railPops = false, tricks = false, runOn = typeof line === 'string' && !line.endsWith('Lap') } = {}) {
-  let lastTakeoff = -1, show = 0, cur = null, showWall = null, strokeUntil = -1, flicked = false;
+export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 2.0, pops = null, railPops = false, tricks = false, lands = false, runOn = typeof line === 'string' && !line.endsWith('Lap') } = {}) {
+  let lastTakeoff = -1, show = 0, cur = null, showWall = null, strokeUntil = -1, flicked = false, landedFor = -1;
   const pts = withRails(resolveLine(line));
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -93,11 +93,22 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
     return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t];
   }
 
-  return {
+  const ap = {
     line: pts,
     total,
     progress(r) { return project(r.x, r.z).s / total; },
+    // control review L1: with `lands`, the landing touch W / 2 before the predicted touchdown, once an air
     input(r) {
+      const o = ap.ride(r);
+      if (lands && r.mode === 'AIR' && r.landView) {
+        if (r.stats.takeoffs !== landedFor) {
+          const v = r.landView();
+          if (v && v.left <= v.W / 2) { o.land = true; landedFor = r.stats.takeoffs; }
+        }
+      }
+      return o;
+    },
+    ride(r) {
       const pop = (pops ? !!pops(r) : false)
         || (railPops && r.mode === 'GRIND' && r.grind && r.grind.kind === 'rail' && r.grind.q.gapTo && r.railZone);
       // showcase tricks: one per air longer than 0.6 s, a few hundredths after takeoff
@@ -148,4 +159,5 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
       return { steer, pop, flick, hold, grab };
     },
   };
+  return ap;
 }

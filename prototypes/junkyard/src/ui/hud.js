@@ -59,6 +59,22 @@ const CSS = `
 #hud .trickname.on { opacity: 1; transform: translate(-50%, -50%) skewX(-12deg) scale(1); }
 #hud .trickname b { font-weight: normal; color: var(--accent, #fff); }
 #hud .trickname small { display: block; font: 800 13px/1.2 system-ui, sans-serif; -webkit-text-stroke: 0; color: #FF2E88; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); letter-spacing: 1px; }
+/* control review L1: the landing ring around the rider's board, and a quiet mark on the snow where it lands */
+#hud .landring { position: absolute; left: 0; top: 0; width: 104px; height: 104px; margin: -52px 0 0 -52px; opacity: 0; transition: opacity 0.15s; }
+#hud .landring.on { opacity: 1; }
+#hud .landring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; filter: drop-shadow(0 0 1.5px rgba(27,31,59,0.9)); }
+#hud .landring circle { fill: none; stroke-width: 3px; }
+#hud .landring .bg { stroke: rgba(27,31,59,0.35); }
+#hud .landring .band { stroke: #FFC21A; stroke-width: 5px; }
+#hud .landring .fill { stroke: rgba(255,255,255,0.8); }
+#hud .landring.stomp { opacity: 0; transition: opacity 0.35s, transform 0.35s; }
+#hud .landring.stomp svg { animation: jjstomp 0.35s ease-out forwards; }
+#hud .landring.stomp .fill, #hud .landring.stomp .bg { stroke: #FFC21A; }
+#hud .landring.good .fill { stroke: #fff; }
+@keyframes jjstomp { from { transform: rotate(-90deg) scale(1); opacity: 1; } to { transform: rotate(-90deg) scale(1.8); opacity: 0; } }
+#hud .landmark { position: absolute; left: 0; top: 0; width: 46px; height: 14px; margin: -7px 0 0 -23px; border-radius: 50%;
+  border: 2px solid rgba(255,255,255,0.55); background: rgba(27,31,59,0.12); opacity: 0; transition: opacity 0.2s; }
+#hud .landmark.on { opacity: 1; }
 #hud .grabhint { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.1s; }
 #hud .grabhint.on { opacity: 1; }
 #hud .grabhint span { position: absolute; transform: translate(-50%, -50%); font: 800 11px/1 system-ui, sans-serif; letter-spacing: 0.5px; white-space: nowrap;
@@ -183,6 +199,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="chip grade"><span></span></div>
     <div class="stamp"></div>
     <div class="trickname"><b></b><small></small></div>
+    <div class="landring"><svg viewBox="0 0 104 104"><circle class="bg" cx="52" cy="52" r="44"/><circle class="band" cx="52" cy="52" r="44"/><circle class="fill" cx="52" cy="52" r="44"/></svg></div>
+    <div class="landmark"></div>
     <div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
     <div class="chip word"><span></span></div>
     <div class="chip zone"><span><svg viewBox="0 0 20 20"></svg><b></b><small></small></span></div>
@@ -234,6 +252,9 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   const boostEl = $('.boost'), boostBar = $('.boost .bar i'), boostLbl = $('.boost .lbl');
   const chainEl = $('.chain'), chainText = $('.chain i'), chainPips = $('.chain .pips');
   const trickEl = $('.trickname'), trickText = $('.trickname b'), trickSub = $('.trickname small');
+  const ringEl = $('.landring'), ringBand = $('.landring .band'), ringFill = $('.landring .fill'), markEl = $('.landmark');
+  const RING_C = 2 * Math.PI * 44;
+  let ringKey = '', ringFlashT = 0;
   const hintEl = $('.grabhint'), hintCur = $('.grabhint .cur'), hintDirs = { method: $('.grabhint .u'), tail: $('.grabhint .d'), mute: $('.grabhint .l'), stalefish: $('.grabhint .r') };
   let trickTimer = 0, hintKey = '';
   const linkEl = $('.link'), linkMul = $('.link b'), linkLane = $('.link em'), linkBar = $('.link .bar i');
@@ -294,6 +315,34 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
      * Controls fix: while a hold is on in the air, the four grab drags around where the hold began (`at`, CSS px),
      * the one picked lit, and the grab's name above. null hides it.
      */
+    /**
+     * Control review L1: the landing ring. `ring` { at: [x, y] the board on screen, fill 0..1, band: the window's share
+     * of the ring, ending at the top } or null; `mark` [x, y] the predicted landing on the snow, or null.
+     */
+    landRing(ring, mark) {
+      if (performance.now() < ringFlashT) ring = null; // (a STOMP's burst plays out first)
+      else if (ringFlashT) { ringFlashT = 0; ringEl.classList.remove('stomp', 'good'); }
+      const key = ring ? `${ring.at[0].toFixed(0)},${ring.at[1].toFixed(0)}|${ring.fill.toFixed(3)}|${ring.band.toFixed(3)}` : '';
+      if (key !== ringKey) {
+        ringKey = key;
+        if (!ringFlashT) ringEl.classList.toggle('on', !!ring);
+        if (ring) {
+          ringEl.style.transform = `translate(${ring.at[0].toFixed(0)}px, ${ring.at[1].toFixed(0)}px)`;
+          ringFill.style.strokeDasharray = `${(Math.min(1, Math.max(0, ring.fill)) * RING_C).toFixed(1)} ${RING_C.toFixed(1)}`;
+          const b = Math.min(1, Math.max(0, ring.band));
+          ringBand.style.strokeDasharray = `0 ${((1 - b) * RING_C).toFixed(1)} ${(b * RING_C).toFixed(1)} ${RING_C.toFixed(1)}`;
+        }
+      }
+      markEl.classList.toggle('on', !!mark);
+      if (mark) markEl.style.transform = `translate(${mark[0].toFixed(0)}px, ${mark[1].toFixed(0)}px)`;
+    },
+    /** The landing touch: STOMPED bursts the ring gold, GOOD flashes it white. */
+    landFlash(kind) {
+      ringEl.classList.remove('stomp', 'good');
+      void ringEl.offsetWidth;
+      ringEl.classList.add(kind === 'STOMPED' ? 'stomp' : 'good', 'on');
+      ringFlashT = performance.now() + (kind === 'STOMPED' ? 350 : 150);
+    },
     grabHint(h) {
       const key = h ? `${Math.round(h.at.x)},${Math.round(h.at.y)}|${h.grab}|${h.name}` : '';
       if (key === hintKey) return;

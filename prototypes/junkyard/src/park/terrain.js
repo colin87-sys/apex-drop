@@ -16,6 +16,7 @@ import {
   KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS,
 } from './layout.js';
 import { SHAPES as SHAPE_CFG } from '../config.js';
+import { SKINS } from './layout/identity.js';
 import { FOOTPRINTS, distanceTo, footprintBounds, quarterExtent, rotFrame, toLocal, toWorldFrame } from './footprints.js';
 
 const DEG = Math.PI / 180;
@@ -318,7 +319,10 @@ function makeKicker(k) {
   const kk = (Math.tan(k.lip * DEG) + fall) * k.L / k.H;
   const knuckle = k.knuckle ?? 1.0;
   const end = k.deck ? lip + k.deck + 6 : lip + k.H;
-  const sideW = k.zone === 'garden' ? GROUND.SHAPE_SIDE_FALL : SHAPE_CFG.KICKER_SIDE_FALL; // fidelity: crisp sides
+  // zone themes Z3a: a natural-skin kicker's outer edges fall away over SKINS.natural.sideFall m (a drift, not a
+  // cut block); its seam edges stay as they are
+  const skinFall = k.skin ? SKINS[k.skin]?.sideFall : null;
+  const sideW = skinFall || (k.zone === 'garden' ? GROUND.SHAPE_SIDE_FALL : SHAPE_CFG.KICKER_SIDE_FALL); // fidelity: crisp sides
   // a cluster member (layout/field.js cluster) has no side fall on an edge it shares with a neighbour: each member
   // owns its strip, so neighbours of different heights meet at a vertical wall (the video's side walls), no bleed
   return { f: k, kind: S_KICKER, fr, z0, lip, end, kk, knuckle, half: k.W / 2, cx: k.c[0], sideW, seamL: !!k.seamL, seamR: !!k.seamR };
@@ -401,7 +405,7 @@ function shapeBounds(o) {
   const f = o.f;
   if (o.kind === S_KICKER || o.kind === S_QUARTER) {
     const fp = FOOTPRINTS.find((p) => p.id === f.id);
-    return footprintBounds(fp, Math.max(GROUND.SHAPE_SIDE_FALL, f.endFall || 0) + 0.5);
+    return footprintBounds(fp, Math.max(GROUND.SHAPE_SIDE_FALL, f.endFall || 0, o.sideW || 0) + 0.5);
   }
   if (o.kind === S_RAMP) return [f.px - f.W / 2 - 1, f.px + f.W / 2 + 1, f.pz0, f.pz1 + (f.backFace && typeof f.h1 === 'number' ? f.h1 : 0)];
   if (o.kind === S_MOUND) return [f.px - f.W / 2, f.px + f.W / 2, f.pz0, f.pz1];

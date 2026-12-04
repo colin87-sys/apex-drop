@@ -10,8 +10,11 @@
 //      'thin'     cables, flag lines, thin posts (a touch is a WIRE TAP, never a crash)
 //      'soft'     flags and nets: never a contact, a wobble only
 // Box: { x0, x1, z0, z1, y0, y1 } (axis-aligned, park axes). Capsule: points a, b ([x, y, z]) and radius r.
-import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES } from './layout.js';
+import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS } from './layout.js';
 import { groundAt } from './terrain.js';
+import { rockTop } from './scatter.js';
+import { SKINS } from './layout/identity.js';
+import { skinOf } from './zones.js';
 
 const g = groundAt;
 const out = [];
@@ -90,7 +93,7 @@ for (const lg of LIFT_GATES) box(`${lg.id}-beam`, 'Lift gate bar', 'overhead', l
 // the event kit (render/props/mainline.js places it by rule): lip flags, flood towers at the Kings and the Last Send
 for (const k of KICKERS) {
   if (!k.zone || k.zone === 'garden') continue;
-  if (k.H >= 2.5 && k.W >= 5) for (const s of [-1, 1]) { const x = k.c[0] + s * (k.W / 2 + 2.2), z = k.c[1] - 1.5; cap(`FLAG-${k.id}${s < 0 ? 'L' : 'R'}`, 'Lip flag', 'soft', [x, g(x, z), z], [x, g(x, z) + 4, z], 0.1); }
+  if (k.H >= 2.5 && k.W >= 5 && SKINS[skinOf(k)].flags) for (const s of [-1, 1]) { const x = k.c[0] + s * (k.W / 2 + 2.2), z = k.c[1] - 1.5; cap(`FLAG-${k.id}${s < 0 ? 'L' : 'R'}`, 'Lip flag', 'soft', [x, g(x, z), z], [x, g(x, z) + 4, z], 0.1); }
   if (/^PLX/.test(k.id)) { const x = k.c[0] - k.W / 2 - 6, z = k.c[1] + 6; cap(`TOWER-${k.id}`, 'Floodlight tower', 'solid', [x, g(x, z), z], [x, g(x, z) + 14.6, z], 0.6); }
   if (k.id === 'LSK1') for (const s of [-1, 1]) { const x = s * (k.W / 2 + 22), z = k.c[1] + 12; /* (physics audit C3: outside the Quad row, LSA10/11 land at +-16) */ cap(`TOWER-LSK1${s < 0 ? 'L' : 'R'}`, 'Floodlight tower', 'solid', [x, g(x, z), z], [x, g(x, z) + 16.6, z], 0.6); }
 }
@@ -108,6 +111,10 @@ for (const t of TERRAFORM) if (t.id === 'COURT-1') {
   for (const x of [t.px0, t.px1]) { const z1 = x === t.px1 ? COURT_GATE : t.pz1; cap(`COURT-FENCE${x}`, 'Court chain-link fence', 'solid', [x, g(x, t.pz0) + 1.6, t.pz0], [x, g(x, z1) + 1.6, z1], 1.3, { group: 'COURT-FENCE' }); }
 }
 for (const t of [...TREES, ...TALL_TREES]) cap(`TREE@${t.px.toFixed(0)},${t.pz.toFixed(0)}`, 'Tree', 'solid', [t.px, g(t.px, t.pz), t.pz], [t.px, g(t.px, t.pz) + 6 * (t.scale || 1), t.pz], 0.5, { group: 'TREES' });
+// zone themes Z1: the scattered forest and rocks; only those inside the edges (`solid`) get a collider: the rider
+// never reaches the flank. A rock is a box as tall as it stands (render/rocks.js draws it from rockTop).
+for (const t of FOREST) if (t.solid) cap(`TREE@${t.px.toFixed(0)},${t.pz.toFixed(0)}`, 'Tree', 'solid', [t.px, g(t.px, t.pz), t.pz], [t.px, g(t.px, t.pz) + 6 * (t.scale || 1), t.pz], 0.5, { group: 'TREES' });
+for (const k of ROCKS) if (k.solid) { const y = g(k.px, k.pz), e = k.scale * 0.8; box(`ROCK@${k.px.toFixed(0)},${k.pz.toFixed(0)}`, 'Rock', 'solid', k.px - e, k.px + e, k.pz - e, k.pz + e, y, y + rockTop(k)); }
 
 // extents, for the strips
 for (const c of out) {
