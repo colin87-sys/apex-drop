@@ -585,6 +585,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     hud.setSpeed(rider.speedKmh());
     hud.setBoost(rider.meter, rider.burstT / BOOST.TIME);
     hud.setChain(rider.tricks.chainMul(), rider.tricks.state.chain, CHAIN.MAX_STEPS);
+    hud.setWalls(score.walls()); // pipe plan P6: the wall chain
     // controls fix: while a hold is on in the air, the four grab drags around the finger and the grab's name
     { const st = rider.tricks.state, at = gestures.recognizer.holdAt || (gestures.keys.shift ? { x: innerWidth / 2, y: innerHeight * 0.6 } : null);
       const on = game.playing && rider.mode === 'AIR' && gestures.holding() && at;

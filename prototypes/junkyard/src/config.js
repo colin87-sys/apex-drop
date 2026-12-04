@@ -297,6 +297,15 @@ export const PIPE = {
   HANDPLANT_PER_S: 400,
   LIP_STALL: 250,
   LIP_STALL_PER_S: 300,
+  // pipe plan P6 (2.9): PIPE AIR, AIR_PER_M points a metre over the lip from AIR_FROM m, at most AIR_MAX; the wall
+  // chain: every pipe entry +CHAIN_STEP a wall in a run of walls (an air, a push-off, a hop, a plant or a lip slash
+  // within CHAIN_GAP s of the last), to +CHAIN_STEP x (CHAIN_WALLS - 1) at the CHAIN_WALLS-th
+  AIR_PER_M: 80,
+  AIR_FROM: 1,
+  AIR_MAX: 400,
+  CHAIN_STEP: 0.1,
+  CHAIN_WALLS: 6,
+  CHAIN_GAP: 5,
   OVER_THE_WALL: 600,
   REENTRY: 0.3, // m inside the lip
   ASSIST_ANGLE: 54 * DEG, // (review: 48; 54 feeds the walls enough on the 11.3 degree floor)
