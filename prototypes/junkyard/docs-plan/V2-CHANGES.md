@@ -1516,4 +1516,4 @@ One convention everywhere: **left = FLOW (yellow), centre = AIR (pink), right = 
   lane sound yet (A1).
 - **Tests**: `fun.test` (the stake table, wall and rail entries through the score), `laneSigns.test` (signs, the 3 s
   rule ridden, paint, cues), `laneIdentity` at L2a; `lines.test`, the line lists and objects for `provingRight`; the
-  objects refit (R-PL1); two known ride-all problems no longer happen (BTA4 slow-out, BTB1 onto BTA5).
+  objects refit (R-PL1, T-PL7), W4's G-BT7 and T-BT6 moved onto Scaffold Alley (blockRight's floor 19 to 18); two known ride-all problems no longer happen (BTA4 slow-out, BTB1 onto BTA5).
