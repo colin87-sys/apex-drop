@@ -350,6 +350,7 @@ export function createRiderAnim() {
         case 'respawn': pushT = 1.0; stompRow = 0; endLand(0.05); break;
         case 'celebrate': play('board_celebrate', { mask: upper, fadeIn: 0.1, fadeOut: 0.2 }); break;
         case 'trick-check': checkT = 0; break;
+        case 'grab-jam': case 'land-jam': checkT = 0; break; // active-reload plan R2: a jam opens the arms (animation only)
         case 'trick-start':
           // the pop gives way to the trick: it fades out over POP_CUT from where it is
           if (e.kind !== 'shifty') for (const o of shots) if (o.name === 'board_ollie' || o.name === 'board_nollie') { if (o.t < o.end) { o.end = o.t; o.fadeOut = ANIM.POP_CUT; } }

@@ -338,8 +338,15 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'stomp') { barCtl.land(e.kind); if (LANDING.RING_STYLE !== 'bar') hud.landFlash(e.kind); if (LANDING.RING_STYLE !== 'bar') landRing.flash(e.kind); if (!LANDFX.ON) hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); }
       if (e.type === 'trick-check') hud.trickName(`${e.name} · CHECKED`, TRICK_ACCENT[e.kind] || '#fff', '', 700);
       if (e.type === 'trick-flourish') hud.trickName('STYLE!', '#fff', '', 600);
+      // active-reload plan R2: the jams (a dull clunk, two short buzzes; the bar greys) and PERFECT GRAB
+      if (e.type === 'grab-jam' || e.type === 'land-jam') {
+        barCtl.jam(e.type === 'grab-jam' ? 'GRAB' : e.when);
+        sfx.play('jam');
+        if (navigator.vibrate) { try { navigator.vibrate([8, 30, 8]); } catch { /* not allowed */ } }
+      }
       if (e.type === 'grab-latch') {
         barCtl.grab(!!e.peaked);
+        if (e.peaked && LANDING.RING_STYLE === 'bar') { sfx.play('perfectgrab'); if (navigator.vibrate) { try { navigator.vibrate(10); } catch { /* not allowed */ } } }
         game.airGrab = e.name;
         hud.trickName(game.airName ? `${game.airName} · ${e.name}` : e.name, '#B6F01E', '', 1400);
         if (e.place) hud.grabPick(`${e.place.row[0]}${e.place.col[0]}`, { noRing: LANDING.RING_STYLE === 'bar' });

@@ -50,16 +50,16 @@ test('G1: the latch is the hold for going bigger (no 0.3 s deadline): a flick th
   assert.ok(halves(tapped) > halves(plain), `${deg(plain)} -> ${deg(tapped)}`);
 });
 
-test('G1: released by the landing touch (release()), by the AUTO_LEVEL and by the landing; at most two grabs', () => {
+test('G1: released by the landing touch (release()), by the AUTO_LEVEL and by the landing; one grab an air (R2)', () => {
   // release(): the grab closes as it blends out, long before the landing
   const rel = fly(2.0, [[0.3, (tr) => tr.grabLatch({ row: 'top', col: 'right' })], [1.0, (tr) => tr.release()]]);
   const g = rel.res.tricks.find((t) => t.family === 'grab');
   assert.ok(g && g.time < 0.75, `released after ${g && g.time}`);
-  // two quarters: two grabs; a third tap changes nothing
+  // active-reload plan R2 (MAX_GRABS 1): a second or third tap in another quarter changes nothing
   const two = fly(2.4, [[0.3, (tr) => tr.grabLatch({ row: 'top', col: 'right' })], [0.8, (tr) => tr.grabLatch({ row: 'bottom', col: 'left' })], [1.3, (tr) => tr.grabLatch({ row: 'top', col: 'left' })]]);
   const gs = two.res.tricks.filter((t) => t.family === 'grab').map((t) => t.name);
-  assert.equal(gs.length, 2, gs.join());
-  assert.match(gs[0], /MUTE/); assert.match(gs[1], /STALEFISH/);
+  assert.equal(gs.length, AIRFLOW.MAX_GRABS, gs.join());
+  assert.match(gs[0], /MUTE/);
   // the same quarter again does nothing
   const same = fly(1.6, [[0.3, (tr) => tr.grabLatch({ row: 'top', col: 'right' })], [0.6, (tr) => tr.grabLatch({ row: 'top', col: 'right' })]]);
   assert.equal(same.res.tricks.filter((t) => t.family === 'grab').length, 1);
@@ -67,13 +67,13 @@ test('G1: released by the landing touch (release()), by the AUTO_LEVEL and by th
 });
 
 test('G1: PEAKED window and the scaled grace at T = 1.2, 2.0, 2.6, 4.0 and for a step-down', () => {
-  // the plan's table: top 0.5 T, PEAKED from top - w to top + w
+  // the plan's table: top 0.5 T, PEAKED from top - w to top + w (the timing bar clamps it further: timingBar.test)
   const rows = [[1.2, 0.42, 0.78], [2.0, 0.76, 1.24], [2.6, 1.02, 1.58], [4.0, 1.65, 2.35]];
   for (const [T, a, b] of rows) {
     const { top, w } = peakWindow(T, T / 2);
     assert.ok(near(top - w, a, 0.011) && near(top + w, b, 0.011), `T ${T}: ${(top - w).toFixed(2)}..${(top + w).toFixed(2)}`);
   }
-  assert.ok(near(peakWindow(2.0, 0).top, 0.6), 'a step-down: the top clamped to 0.3 T');
+  assert.ok(near(peakWindow(2.0, 0).top, 2.0 * AIRFLOW.TOP_MIN), 'a step-down: the top clamped to TOP_MIN T (0.40, R2)');
   assert.ok(near(peakWindow(2.0, 1.9).top, 1.1), 'and never past 0.55 T');
   assert.equal(graceOf(0.8), 0.35); assert.ok(near(graceOf(2.0), 0.6)); assert.ok(near(graceOf(2.6), 0.78)); assert.equal(graceOf(4.0), 0.8);
 });

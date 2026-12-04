@@ -1670,3 +1670,33 @@ their gestures), `tests/tricks.test.mjs` (a PERFECT landing now banks +5%). Touc
   ARM 2 and 3 W, fast falls; the tuning table within 10 ms and 2 px; the controller: show, constant speed, fade,
   ticks, hits, rim). Touch rows `bar-shows`, `bar-none-short`, `bar-stomp` pass; `air-grab-ring-*` run with
   `?ring=ground`.
+
+## Active reload, stage R2: the bar's rules (plan 1.5 to 1.7)
+
+- `LANDING.ARM_K` 2 to 3 (GOOD is the pale block, owner decision 10); `AIRFLOW.MAX_GRABS` 2 to 1 (decision 8);
+  `AIRFLOW.TOP_MIN` 0.30 to 0.40 (the first Sister gets its lime block back).
+- PERFECT GRAB (PEAKED) is the bar's lime block: `rider.peakOf()` now also gives `block` (the layout's GRAB block,
+  null on airs without one) and `cut`. A grab tap is judged at its finger's down (the lift is ~60 ms later).
+  PERFECT GRAB adds `BAR.PERFECT_GRAB_METER` 0.05 to the boost meter. The sim lays the bar out as landscape; on
+  airs over about 4 s portrait's bar starts later, so its drawn lime block can start a little after the sim's.
+- The cut-off (`T - BAR.GRAB_LAST`): a grab tap after it with no grab on is `grab-jam` (no grab; the landing tap
+  stays); a finger down after it with a grab on, or on an air with no lime block, is `land-jam` EARLY: spent, the
+  landing grades as with no touch, no late STOMP. A tap after the STOMP window up to `BAR.LATE_JAM` 0.15 s after the
+  touchdown (`LANDING.GUARD`, where taps do not pop already) is `land-jam` LATE. The plan's late window ran to 0.30
+  s; past 0.15 s a tap pops, so it is not a jam. No jam changes a grade, the speed or the score.
+- The difficulty factor d (`tricks.difficulty()`, `BAR.DIFF`): the gold block and the STOMP judgement use
+  `Wd = max(W_FLOOR, W x d)`; ARM stays 3 W. `landWindow(T, vy, d)` and `landView()` give `d`, `Wd`, `jam`.
+- With ARM 3 W and a fast fall's W the pale block often starts only a few hundredths after the grab cut-off (BFS1:
+  0.03 s), so the grab-jam span is small in practice; the layout's GAP keeps the lime block 0.15 s clear of it.
+- The jam's look: a grab jam greys the lime block and says LATE; a landing jam greys the bar with EARLY or LATE;
+  the `jam` sound (new), two 8 ms buzzes; the arms make the check gesture (`riderAnim`, the `trick-check` path), not
+  the plan's sketchy-landing wobble (A3 can refine it). PERFECT GRAB: `perfectgrab` (the chain voice an octave up),
+  10 ms.
+- The autopilot's tap grab is in the middle of the lime block. Not in R2: AUTO_LEVEL 0.22 (A3), the instant tweak
+  (A3).
+- Medals (`node tools/medals.mjs`): main showcase 3,210,311 (1.57 x GOLD) to 3,083,978 (1.51 x); yard 1.46 to 1.43;
+  courts 1.68 to 1.57. Inside the standing rule (1.2 to 1.6 on main), so the thresholds stay.
+- Tests: `tests/landing.test.mjs` (grab jam then STOMP, early jam keeps the grade and speed, late jam, PERFECT GRAB
+  meter, d), `tests/airflow.test.mjs` (one grab an air, TOP_MIN), `tests/timingBar.test.mjs` (ticks follow Wd, jams).
+  Touch rows `bar-grab-perfect`, `bar-grab-late-jam`, `bar-land-early-jam`, `bar-two-taps-only` pass; `bar-shows`
+  now also needs the lime block.

@@ -263,6 +263,9 @@ export function createSfx() {
         case 'ready': tone(1568, { d: 0.25, peak: 0.12 }); tone(2093, { d: 0.4, peak: 0.12, at: 0.08 }); break;
         case 'chain': tone(660 * Math.pow(2, (o.steps || 1) / 6), { d: 0.09, peak: 0.08, type: 'square' }); break;
         // air plan L2: the ground ring's three rising ticks (n 1..3), the last one inside the STOMP window
+        // active-reload plan R2: PERFECT GRAB (the chain's voice an octave up) and the jam (a dull clunk and a click)
+        case 'perfectgrab': tone(1320, { d: 0.09, peak: 0.1, type: 'square' }); break;
+        case 'jam': tone(140, { to: 90, d: 0.08, peak: 0.12, type: 'square' }); burst({ type: 'bandpass', freq: 900, q: 2, d: 0.05, peak: 0.15 }); break;
         case 'ringtick': tone(1175 * Math.pow(2, ((o.n || 1) - 1) * 4 / 12), { d: 0.05, peak: (o.n || 1) === 3 ? 0.13 : 0.08, type: 'triangle' }); break;
         case 'bank': tone(420, { to: 1260, a: 0.02, d: 0.42, peak: 0.16, type: 'triangle' }); break;
         case 'slash': burst({ type: 'bandpass', freq: 1800, q: 0.8, d: 0.28, peak: 0.45, to: 900 }); break;
