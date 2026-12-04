@@ -55,12 +55,12 @@ const MAST_FIELD = collect(
     kick('WRM1', 'WRC', 'Face wedge', -24, 174, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6 }),
     kick('WRM2', 'WRC', 'Face wedge', 24, 174, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
     kick('WRM3', 'WRC', 'Face wedge', -42, 172, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20 }),
-    kick('WRM4', 'WRC', 'Face wedge', 72, 182, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
+    kick('WRM4', 'WRC', 'Wind lip', 72, 182, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16, skin: 'natural' }),
     kick('WRM5', 'WRC', 'Face hip', -72, 176, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6, rot: -15 }),
   ] },
   // the spills' last hit before the Scoop's and the Wedge's run-in: line features of the yard and courts lines
   // FABLE-FEATURE-PLAN 5: low and long, so the Tee hip, the spill hip and the Scoop or the Wedge step small, big
-  { KICKERS: [kick('WRB5', 'WRC', 'Spill kicker', -90, 140, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: -45, v: 13, alt: false }), kick('WRB6', 'WRC', 'Spill kicker', 92, 146, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: 45, v: 13, alt: false })] },
+  { KICKERS: [kick('WRB5', 'WRC', 'Spill kicker', -90, 140, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: -45, v: 13, alt: false }), kick('WRB6', 'WRC', 'The Knuckle', 92, 146, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: 45, v: 13, alt: false, skin: 'natural' })] },
   // world-objects plan 5.5: the first tap of the main lane, off the Knoll
   { BONKS: [bonk('WRB9', 'WRK1', 'lamp', 1.1, 80, 'WRK1')] },
   // WRB9's old place, so the WRC beat keeps a tap among its kickers

@@ -19,11 +19,11 @@ const LINT = lintObjects(RIDES);
 const AUTO_MIN = { main: 14, yard: 18, courts: 12, forkLeft: 14, blockLeft: 14, blockRight: 15, provingLeft: 15, provingMiddle: 14 };
 const REACH_MIN = 20;
 
-test('objects: 82 objects, unique ids, the nine verbs', () => {
-  assert.equal(OBJECTS.length, 82);
+test('objects: 85 objects, unique ids, the nine verbs', () => {
+  assert.equal(OBJECTS.length, 85); // zone themes Z3b: the Spine's three fir gates
   assert.equal(new Set(OBJECTS.map((o) => o.id)).size, OBJECTS.length);
   const verbs = OBJECTS.reduce((c, o) => ((c[o.verb] = (c[o.verb] || 0) + 1), c), {});
-  assert.deepEqual(verbs, { tap: 23, pass: 7, scrap: 7, gate: 13, over: 9, under: 4, knock: 8, ring: 7, spray: 4 });
+  assert.deepEqual(verbs, { tap: 23, pass: 7, scrap: 7, gate: 16, over: 9, under: 4, knock: 8, ring: 7, spray: 4 });
   for (const o of OBJECTS) {
     assert.ok(o.via && o.phase && o.name, `${o.id}: via, phase and name`);
     assert.ok(['lip', 'flight', 'under-flight', 'landing', 'run-out', 'rest', 'ride'].includes(o.phase), `${o.id}: seat ${o.phase}`);

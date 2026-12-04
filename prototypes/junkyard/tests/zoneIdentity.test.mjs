@@ -50,16 +50,18 @@ test('zone identity: zoneAt, zoneBlend and skinOf', () => {
   assert.equal(zoneAt(0, -100), null);
   // deep in a zone: no blend; on a boundary: half and half, from either side
   assert.deepEqual([zoneBlend(115, 300).b.name, zoneBlend(115, 300).w], ['BACKCOUNTRY', 0]);
-  const l = zoneBlend(57.9, 300), r = zoneBlend(58.1, 300);
+  // the Sisters / Backcountry boundary (px 44 since zone themes Z3b moved it onto the spur's far side)
+  const B = L.ZONES.find((z) => z.name === 'BACKCOUNTRY').px[0];
+  const l = zoneBlend(B - 0.1, 300), r = zoneBlend(B + 0.1, 300);
   assert.equal(l.a.name, 'THREE SISTERS'); assert.equal(l.b.name, 'BACKCOUNTRY');
   assert.equal(r.a.name, 'BACKCOUNTRY'); assert.equal(r.b.name, 'THREE SISTERS');
   assert.ok(Math.abs(l.w - 0.5) < 0.01 && Math.abs(r.w - 0.5) < 0.01, `w ${l.w} ${r.w}`);
-  const mid = zoneBlend(58 + ZONE_BLEND / 2, 300);
+  const mid = zoneBlend(B + ZONE_BLEND / 2, 300);
   assert.ok(Math.abs(mid.w - 0.25) < 0.01, `w ${mid.w} half way in`);
-  assert.equal(zoneBlend(58 + ZONE_BLEND + 1, 300).w, 0);
+  assert.equal(zoneBlend(B + ZONE_BLEND + 1, 300).w, 0);
   // continuity of the blended weight of a zone across a boundary
   const wOf = (bl, name) => (bl.a.name === name ? 1 - bl.w : 0) + (bl.b.name === name && bl.b !== bl.a ? bl.w : 0);
-  for (let x = 30; x < 90; x += 0.5) {
+  for (let x = B - 28; x < B + 32; x += 0.5) {
     const d = Math.abs(wOf(zoneBlend(x + 0.5, 300), 'BACKCOUNTRY') - wOf(zoneBlend(x, 300), 'BACKCOUNTRY'));
     assert.ok(d < 0.02, `BACKCOUNTRY's weight jumps by ${d.toFixed(3)} at px ${x}`);
   }

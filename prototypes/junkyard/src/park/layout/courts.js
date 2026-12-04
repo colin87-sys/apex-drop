@@ -8,8 +8,8 @@
 export const KICKERS = [
   // C21: a hard-edged block of snow, 63 km/h at the lip
   { id: 'CTK1', name: 'The Wedge', c: [115, 205], L: 15, W: 5, H: 3.5, lip: 28, v: 18.2, land: [218, 290] },
-  // C22: a flat-fronted table with an 8 m deck
-  { id: 'CTK2', name: 'The Slab', c: [115, 298], L: 21, W: 10, H: 4.0, lip: 28, deck: 8, v: 18, land: [312, 380] },
+  // C22, zone themes Z3b: The Shelf, a cliff drop (natural skin, rock horns in layout ROCKS) in place of the table
+  { id: 'CTK2', name: 'The Shelf', c: [115, 298], L: 24, W: 14, H: 3.0, lip: 3, v: 18, land: [312, 380], skin: 'natural' },
   // C23: over the pump shed (404 to 412)
   { id: 'CTK3', name: 'The Cannon', c: [115, 396], L: 30, W: 10, H: 7.5, lip: 30, v: 19.8, gov: 3.0, oneSided: true, land: [416, 480] },
   // FABLE-FEATURE-PLAN 4.1 M3 (catalogue D-017): the Cannon's twin, a second slab to its left with a 5 m slot
@@ -80,8 +80,7 @@ export const GAPS = [
 // Cannon, the courts' fences and floodlights, the clubhouse, the village chalets beside the courts.
 export const SCENERY_BOXES = [
   { id: 'CT-FLAGS', name: 'Spill flags, right', kind: 'flags', c: [16, 36], sx: 1, sz: 1, H: 4, colour: '#1FC7D4' },
-  { id: 'CT-PASSHUT', name: 'Pass hut', kind: 'chalet', c: [132, 250], sx: 6, sz: 8, H: 4, colour: '#6b4a32' },
-  { id: 'CT-PUMP', name: 'Pump shed', kind: 'shed', c: [115, 408], sx: 6, sz: 8, H: 3.2, colour: '#3f8f8a' },
+  { id: 'CT-PUMP', name: 'Snowed-in cabin', kind: 'shed', c: [115, 408], sx: 6, sz: 8, H: 3.2, colour: '#6b4a32' }, // zone themes Z3b: log brown (B-029)
   { id: 'CT-CLUB', name: 'Clubhouse', kind: 'chalet', c: [148, 600], sx: 10, sz: 14, H: 5, colour: '#6b4a32' },
   { id: 'CT-CHALET1', name: 'Chalet', kind: 'chalet', c: [86, 660], sx: 7, sz: 9, H: 4.5, colour: '#5a3d2a' },
   { id: 'CT-CHALET2', name: 'Chalet', kind: 'chalet', c: [160, 770], sx: 7, sz: 9, H: 4.5, colour: '#6b4a32' },

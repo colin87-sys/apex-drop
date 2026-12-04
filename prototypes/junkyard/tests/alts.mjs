@@ -44,7 +44,7 @@ export function trace(line) {
   return out;
 }
 let SAMPLES = null;
-const samples = () => (SAMPLES ||= ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft'].flatMap(trace));
+const samples = () => (SAMPLES ||= ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'spurRight'].flatMap(trace));
 
 /** How an alternative is approached: [entry px, pz], the direction (heading) it is ridden, the points after it. */
 export function approach(f) {

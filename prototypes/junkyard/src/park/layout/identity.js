@@ -199,4 +199,4 @@ export const ZONE_RATCHET = {
 };
 export const ZONE_RATCHET_STAGES = Object.keys(ZONE_RATCHET);
 /** The row asserted today. Each layout stage of the plan moves it one row on. */
-export const ZONE_RATCHET_STAGE = 'Z1';
+export const ZONE_RATCHET_STAGE = 'Z3';

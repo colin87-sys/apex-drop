@@ -53,7 +53,7 @@ export const LINE_TAGS = BARE ? [] : [
   ['yard', 'TRQL', -92.9, 1032, 8, -1], ['yard', 'TRR1', -85.5, 1197, 1.5, 1],
   ['main', 'BFS1', 0, 232, 10, -1], ['main', 'BFS3', 0, 423, 12, 1], ['main', 'BTWR1', 10.1, 602, 5, 1],
   ['main', 'PLR2', 8, 978, 1.5, -1], ['main', 'PLX2', 0, 1315, 12, -1],
-  ['courts', 'CTK2', 115, 316, 9, -1], ['courts', 'CTK3', 115, 416, 13, 1], ['courts', 'CTR3', 115, 603, 1.5, 1],
+  ['courts', 'CTK2', 115, 316, 4, -1], ['courts', 'CTK3', 115, 416, 13, 1], ['courts', 'CTR3', 115, 603, 1.5, 1],
   ['courts', 'PLRB', 34, 1029, 1.5, -1], ['courts', 'PLK3', 24, 1310, 5, 1],
 ].map(([lane, on, x, z, h, side]) => ({ lane, on, at: [x, z], h, side }));
 export const HOOP = G.HOOP;
@@ -117,7 +117,7 @@ export const LINES = {
   ],
   courts: [
     [0, -22], [0, 4], [7, 59], [26, 80], [40, 93], [40, 106], [62, 118], [92, 146], [110, 165], [115, 180], [115, 205], [115, 298], [115, 396], [115, 492], [115, 548], [119, 566], [119, 574], [119, 588],
-    [117, 595], [117, 605], [115, 616], [115, 640], [115, 652], [115, 676], [120, 696], [136, 703], [158, 712], [135, 731],
+    [117, 595], [117, 605], [115, 616], [115, 640], [115, 652], [115, 676], [120, 696], [136, 703], [159, 712], [135, 731],
     [132, 750], [121, 766], [100, 790], [88, 802], [76, 814], [66, 830], [55, 858], [57, 872],
     [45, 905], [38, 925], [38, 940], [36, 968], [36, 990], [34, 1004], [34, 1024], [34, 1044], [34, 1064], [32, 1096], [26, 1140], [24, 1182],
     [24, 1258], [24, 1294], [24, 1370], [24, 1406], [22, 1484], [22, 1506], [14, 1540], [8, 1578], [10, 1604], [11, 1616], ...G.LINES.gardenRight,
@@ -137,6 +137,10 @@ LINES.blockLeft = branch([0, 488], [[-6, 512], [-13, 532], [-16, 566], [-28, 600
 // physics audit: [9, 548] carves the Parapet BTQ2's face; its end used to throw the rider 12 m up (the old hit)
 LINES.blockRight = branch([0, 488], [[10, 540], [9, 548], [20, 588], [24, 602], [26, 616], [28, 640], [28, 655], [30, 705], [30, 735], [20, 746], [11, 760], [0, 777]], [-28.5, 780]);
 LINES.provingLeft = branch([-4.5, 944], [[-12, 962], [-14, 985], [-14, 998], [-14, 1030], [-8, 1044]], [0, 1082]);
+// zone themes Z3b (FABLE-ZONE-THEMES-PLAN 3.2): The Spine, a ridge tree run on the spur between the Sisters and the
+// Backcountry (knuckle SPG0, wind lip SPG1, log SPG2, cornice SPG3), then the road step BFM2 and the Crossroads kicker
+// CRA4 back into Blocktown
+LINES.spurRight = branch([0, 126], [[20, 150], [44, 176], [50, 188], [56, 200], [58, 225], [58, 250], [58, 300], [58, 322], [58, 334], [58, 380], [58, 430], [50, 452], [46, 464], [34, 494], [24, 506]], [0, 540]);
 LINES.provingMiddle = branch([8, 989], [[0, 1012], [0, 1034], [-8, 1044]], [0, 1082]);
 
 export const SCENERY = {
@@ -166,3 +170,7 @@ const ZONE_SCATTER = BARE ? { trees: [], rocks: [], bands: [] } : scatter({ KICK
 export const FOREST = ZONE_SCATTER.trees;
 export const ROCKS = ZONE_SCATTER.rocks;
 export const ROCK_BANDS = ZONE_SCATTER.bands;
+// zone themes Z3b: the rocks that belong to a feature (bigface.js: the Shelf's horns, the rock drop, the rock gap's
+// band), placed by hand beside the scatter's (render/rocks.js draws both; colliders.js boxes the solid ones)
+export const FEATURE_ROCKS = BARE ? [] : BF.FEATURE_ROCKS;
+export const FEATURE_BANDS = BARE ? [] : BF.FEATURE_BANDS;

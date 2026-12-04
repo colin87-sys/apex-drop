@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { PropBuilder, lin } from './props/builder.js';
 import { createJunkMaterial } from './junk.js';
-import { ROCKS, ROCK_BANDS } from '../park/layout.js';
+import { ROCKS, ROCK_BANDS, FEATURE_ROCKS, FEATURE_BANDS } from '../park/layout.js';
 import { ROCK_SINK } from '../park/scatter.js';
 import { snowAt } from '../park/terrain.js';
 import { PALETTE } from '../config.js';
@@ -61,7 +61,7 @@ export function bandRocks(b) {
 
 /** The rocks of the park as one instanced mesh (none when the layout has no rocks). */
 export function buildRocks(extra = []) {
-  const list = [...ROCKS, ...ROCK_BANDS.flatMap(bandRocks), ...extra];
+  const list = [...ROCKS, ...ROCK_BANDS.flatMap(bandRocks), ...FEATURE_ROCKS, ...FEATURE_BANDS.flatMap(bandRocks), ...extra];
   if (!list.length) return [];
   const mesh = new THREE.InstancedMesh(rockGeometry(), createJunkMaterial({ capThreshold: 0.5, name: 'Rock' }), list.length);
   rockInstances(list).forEach((m, i) => mesh.setMatrixAt(i, m));

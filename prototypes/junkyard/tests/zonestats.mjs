@@ -84,8 +84,8 @@ export function zoneSignatures() {
     if (s && o.verb === 'tap') s.verbs.add('tap');
   }
   for (const t of [...L.TREES, ...L.TALL_TREES, ...(L.FOREST || [])]) { const s = sig[zoneOf(t.px, t.pz)]; if (s) s.trees++; }
-  for (const r of L.ROCKS || []) { const s = sig[zoneOf(r.px, r.pz)]; if (s) s.rocks++; }
-  for (const b of L.ROCK_BANDS || []) { const s = sig[zoneOf(b.px, b.pz)]; if (s) { s.rocks++; s.bands++; } }
+  for (const r of [...(L.ROCKS || []), ...(L.FEATURE_ROCKS || [])]) { const s = sig[zoneOf(r.px, r.pz)]; if (s) s.rocks++; }
+  for (const b of [...(L.ROCK_BANDS || []), ...(L.FEATURE_BANDS || [])]) { const s = sig[zoneOf(b.px, b.pz)]; if (s) { s.rocks++; s.bands++; } }
   for (const b of L.SCENERY_BOXES) { const s = sig[zoneOf(b.c[0], b.c[1])]; if (s && b.H >= 2.5 && (b.sx || 0) >= 3) s.buildings++; }
   for (const s of Object.values(sig)) {
     const n = s.features || 1, nf = (s.fam.AIR + s.fam.JIB + s.fam.TRANS) || 1;

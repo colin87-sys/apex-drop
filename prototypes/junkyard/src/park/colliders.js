@@ -10,7 +10,7 @@
 //      'thin'     cables, flag lines, thin posts (a touch is a WIRE TAP, never a crash)
 //      'soft'     flags and nets: never a contact, a wobble only
 // Box: { x0, x1, z0, z1, y0, y1 } (axis-aligned, park axes). Capsule: points a, b ([x, y, z]) and radius r.
-import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS } from './layout.js';
+import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS } from './layout.js';
 import { groundAt } from './terrain.js';
 import { rockTop } from './scatter.js';
 import { SKINS } from './layout/identity.js';
@@ -114,7 +114,7 @@ for (const t of [...TREES, ...TALL_TREES]) cap(`TREE@${t.px.toFixed(0)},${t.pz.t
 // zone themes Z1: the scattered forest and rocks; only those inside the edges (`solid`) get a collider: the rider
 // never reaches the flank. A rock is a box as tall as it stands (render/rocks.js draws it from rockTop).
 for (const t of FOREST) if (t.solid) cap(`TREE@${t.px.toFixed(0)},${t.pz.toFixed(0)}`, 'Tree', 'solid', [t.px, g(t.px, t.pz), t.pz], [t.px, g(t.px, t.pz) + 6 * (t.scale || 1), t.pz], 0.5, { group: 'TREES' });
-for (const k of ROCKS) if (k.solid) { const y = g(k.px, k.pz), e = k.scale * 0.8; box(`ROCK@${k.px.toFixed(0)},${k.pz.toFixed(0)}`, 'Rock', 'solid', k.px - e, k.px + e, k.pz - e, k.pz + e, y, y + rockTop(k)); }
+for (const k of [...ROCKS, ...FEATURE_ROCKS]) if (k.solid) { const y = g(k.px, k.pz), e = k.scale * 0.8; box(`ROCK@${k.px.toFixed(0)},${k.pz.toFixed(0)}`, 'Rock', 'solid', k.px - e, k.px + e, k.pz - e, k.pz + e, y, y + rockTop(k)); }
 
 // extents, for the strips
 for (const c of out) {
