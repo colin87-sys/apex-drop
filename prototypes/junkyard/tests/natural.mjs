@@ -2,9 +2,8 @@
 // the Backcountry, from the split to the Crossroads (pz 156 to 480). Used by tests/natural.test.mjs and
 // tools/natural-report.mjs. Pure: no three.js.
 //
-// A route is a line of LINES (by name) or, where no line exists yet, a hand-made list of points the autopilot
-// follows (plan 1.2: the Glade and the Rock Band). Stage N4 makes the Glade and the Gut lines of their own and
-// swaps them in here.
+// A route is a line of LINES (by name) or a hand-made list of points the autopilot follows. Since stage N4 every
+// route is a line: the Glade and the Gut have their own.
 import { createRider } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import * as L from '../src/park/layout.js';
@@ -15,17 +14,14 @@ const DT = 1 / 120;
 /** The stretch measured: the Backcountry, from the split's zone card to the Crossroads. */
 export const ZONE_Z = [156, 480];
 
-// the shared top (the main line to the split) and tail (into the Crossroads) of the hand-made routes
-const TOP = [[0, -22], [0, 4], [7, 59], [26, 80], [40, 93], [40, 106], [62, 118], [92, 146]];
-const END = [[115, 492], [115, 512]];
 
-/** The routes the natural ratchet rides: name -> a LINES name or points. */
+/** The routes the natural ratchet rides: name -> a LINES name or points. Round 2 N4 made the Glade and the Gut lines
+ *  of their own (layout/index.js); the Rock Band's two hand-made routes went with its kickers. */
 export const NATURAL_ROUTES = {
   courts: 'courts', // The Pass: the signposted route
   spurRight: 'spurRight', // The Spine
-  glade: [...TOP, [96, 180], [96, 204], [91, 232], [86, 244], [91, 253], [96, 262], [90, 276], [90, 284], [86, 297], [92, 320], [92, 334], [100.5, 365], [100.5, 392], [112, 440], ...END],
-  rockLeft: [...TOP, [125, 175], [136, 190], [136, 206], [136, 246], [134, 290], [134, 304], [138, 336], [136, 362], [139, 396], [125, 450], ...END],
-  rockRight: [...TOP, [130, 172], [150, 186], [150, 202], [145, 230], [145, 245], [145, 256], [150, 280], [150, 298], [140, 330], [130, 342], [130, 364], [150, 372], [150, 380], [150, 394], [130, 450], ...END],
+  glade: 'glade', // The Glade: the tree run
+  gut: 'gut', // The Gut: the banked slalom
 };
 
 /** A gate is steered when the ridden path at the gate bends this far (m) off the chord of the path STEER_SPAN m

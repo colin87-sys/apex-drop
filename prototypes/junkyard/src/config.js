@@ -962,9 +962,24 @@ export const OBJECTS = {
   SCRAP: 25, // a token
   SCRAP_LINE: 250, // the whole arc
   GATE_BELOW: 4, // m: a gate counts under this height above the snow
+  GATE_SPEED: 8, // m/s: and at this speed or more (round 2 N4, plan 5.3)
+  SLALOM_CLEAN: 500, // + SLALOM_PER_GATE x the set's gates: every gate of a set in one pass (round 2 N4)
+  SLALOM_PER_GATE: 100,
   // PERFECT POP tier (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.4, stage N1): a target with `tier: 'gold'` sits on the
   // PERFECT POP flight and pays MUL x its kind's points with a GOLD LINE banner; it needs SEP_MIN m (an arc
   // SEP_MIN_ARC) between the PERFECT POP and plain-pop flights at its plane (rule P2). A GOLD ring arms only on a
   // PERFECT POP take-off, with MAGNET m/s2 and a HOLE m hole. METER fills the boost meter as a perfect pop does.
   GOLD: { MUL: 2.5, SEP_MIN: 2.7, SEP_MIN_ARC: 2.4, MAGNET: 0.6, HOLE: 1.5, METER: 0.1 },
+};
+
+// Transfers (junkyard-proto/v2-natural/FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 4.2 rule T7, stage N3): an air off a
+// kicker, a lip, a roof or a quarter that lands straight on a rail (not a hop-on, not rail to rail). Scored in
+// src/sim/score.js as POINTS x (1 + air / AIR_DIV), family `jib`; a PERFECT POP onto a rail whose `transfer.tier` is
+// 'gold' pays GOLD x the same. A rail's `transfer.name` is the banner ("BUZZER TO KERB"), else NAME.
+export const TRANSFER = {
+  AIR_MIN: 0.5, // s: a shorter air onto a rail is a hop
+  POINTS: 500,
+  GOLD: 1250,
+  AIR_DIV: 2,
+  NAME: 'TRANSFER',
 };

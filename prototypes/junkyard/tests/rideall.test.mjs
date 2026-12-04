@@ -18,11 +18,10 @@ const KNOWN = [
   // flat landings (1.2 s or more of air onto less than 12 degrees) that no move of up to 20 m along or 8 m across fixes
   // without breaking the field around it (dense, flow, conflict and the size-variety rules)
   ['BFB6', 'flat-landing', 'layout: 1.8 s onto 8 degrees; turned to rot -12 it lands on the face but its next hit is 5.7 s away (flow.test)'],
-  ['BCM5', 'flat-landing', 'layout: the Ridge wedge throws 1.8 s onto the ridge top; a move puts it inside BCM6'],
-  ['BCM6', 'flat-landing', 'layout: as BCM5 (the pair stands side by side)'],
+  // (BCM5 and BCM6 cleared in round 2 N4: ridden from their own line, the Glade, they land on the face)
   ['LSA18', 'flat-landing', 'layout: the Chute wedge throws 2 s off the Plunge onto the flat'],
   ['BFF4', 'flat-landing', 'layout: the Spur kicker lands on the edge of the full-width bench (pz 403 to 415) at 23 m/s and on its flat at 21; past the bench it flies over BFC6, and right of it the next hit is 5 s away'],
-  ['CRA14', 'flat-landing', 'layout: the hoop off CRA4 needs a pop, and the popped air lands on the flat'],
+  ['CRA14', 'flat-landing', 'layout: the bell (was a hoop: N2) off CRA4 needs a pop, and the popped air lands on the flat'],
   // slow out
   // lane themes L2: BTA4's slow-out and BTB1's landing on BTA5 stopped once blockRight became Scaffold Alley (the
   // features' approach speeds are sampled from the lines' rides)
@@ -37,6 +36,10 @@ const KNOWN = [
   // not reached, crashes, landings on a rail
   ['BTA20', 'no-approach', 'harness: a ground tap on blockLeft (world-objects plan 5.5) has no kicker or rail before it to pop from'],
   ['YDQ2', 'no-approach', 'layout: after the kicker swaps no Yard or main line point leads to the Sump quarter'],
+  // round 2 N4 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.2): the Backcountry rebuilt as the Glade and the Gut
+  ['BFF6', 'crash', 'harness: started from the courts line, the straight way to the Spur drift crosses the top of the Glade\'s forest; a player reaches it from the Spine, 4 m beside it'],
+  ['BCC3', 'dead-after', 'layout: the Couloir lip BCC2 that followed the Snow fence came out in N4; the creek gap of N5 (pz 464) is its next hit'],
+  ['BCQ2', 'dead-after', 'layout: the Gut bank\'s next hits are the Gut\'s slalom gates (flow hits, not features) and the cabin BCH1 at 7 s'],
   ['BTR5', 'crash', 'layout: the roof ledge is reached by the ROOF GAP off BTK2; from the line the way passes BTD3 and BTD4'],
   ['BTR5', 'overshoot', 'layout: as above (the gap\'s kicker is ridden to reach the roof, past its landing)'],
   ['GDA1', 'crash-after', 'layout: steering back to the Garden line from the side rail cuts across container D2'],
@@ -56,6 +59,17 @@ const KNOWN = [
   ['YDWR1', 'slow-out', 'physics audit L4: as above'],
   ['FKR1', 'slow-out', 'physics audit L4: 31 km/h (marginal) off the rail\'s end'],
   ['FKA7', 'land-on-rail', 'physics audit L4: the hoop\'s popped air lands on rail FKB2 (was a flat landing)'],
+  // stage N3 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3, 4.4): the transfer rails take the line points these starts used
+  ['CTR1', 'crash-after', 'harness (N3): the gas main CTR9 now fills the courts bench at pz 504 to 518, where its start was; from higher up the courts line meets CTK0 and CTR9 first, so the start falls back to the main line at pz 343'],
+  ['CTA2', 'crash', 'harness (N3): as CTR1, the fallback start is the main line at pz 267, 300 m above it'],
+  ['CTA2', 'crash-after', 'harness (N3): as CTR1'],
+  ['BTA21', 'crash', 'harness (N3): blockRight\'s Hop bar BTR10 (pz 725 to 739) takes the line point at pz 721 its start used; the fallback is the main line at pz 655, across the Block Hop container'],
+  ['LSA16', 'flat-landing', 'layout (N3): the Chute wedge lands on the edge of the chute face: from the yard start (pz 1890, 70 km/h) the base lands at pz 1970 on 33 degrees and this branch 1.2 m short on 8 degrees, 1.77 s of air (the yard run upstream changed by the two transfer rails)'],
+  // stage N2 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 2.4): the Gantry portal has no magnet, so forkLeft's air off WAK1 is
+  // 1 cm different and its 0.1 s samples at the Garden gate shift; the best start for GDA1 is then yard's point at
+  // (-34.0, 1612.1) (base: second best, cost 5.84 against forkLeft's 5.60), 2 m above the gate container GATE@-36,1616
+  ['GDA1', 'crash', 'harness (N2): the start falls on the yard line\'s point 2 m above the gate container, which the approach clips'],
+  ['YDR7', 'slow-out', 'layout (N3): the idle rider grinds the Plumb bar YDR8 first and reaches the Crate bar at 33 km/h, so it leaves at the grind minimum, 29 km/h (a player can pop YDR8 to YDR7: gapTo)'],
 ];
 // causes that are measured and reported but do not fail the test: 4 to 5 s to the next hit (FLOW-RULES's planned
 // limit is 4 s; flow.test.mjs checks it with the best of several starts), and the Garden's scripted features

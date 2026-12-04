@@ -5,9 +5,13 @@
 //   s.event(e, rider)  // every rider event, in order
 //   s.step(dt, rider)  // once per simulation step: the line timer, Flow
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
-import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING, JIB, STYLE } from '../config.js';
+import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING, JIB, STYLE, TRANSFER } from '../config.js';
 import { laneAt } from '../park/zones.js';
-import { QUARTERS, SPINES, KICKERS } from '../park/layout.js';
+import { QUARTERS, SPINES, KICKERS, RAILS } from '../park/layout.js';
+
+// Transfers (stage N3): every rail by id, for its transfer banner and tier; wall rides are not transfer targets
+const RAIL_BY_ID = new Map(RAILS.map((q) => [q.id, q]));
+const isRail = (id) => !!id && RAIL_BY_ID.has(id);
 
 // Lane stakes (FABLE-LANE-THEMES-PLAN.md 3.3, stage L1): the take-offs whose airs are the yard's `wallAir` (quarters,
 // banks, pipe walls, spines, and a kicker whose layout family is TRANS: The Scoop)
@@ -214,10 +218,23 @@ export function createScore() {
     if (e.grade === 'SKETCHY' && s.line) style.sketchy(); // a SKETCHY landing takes a mark off (never below 0)
   }
 
+  /** Rule T7 (stage N3): an air of TRANSFER.AIR_MIN s or more off anything but a rail, landed straight on a rail. */
+  function transfer(e) {
+    const to = s.lastTakeoff, q = RAIL_BY_ID.get(e.surface);
+    s.lastTakeoff = null;
+    if (!to || !q || q.shape === 'wall' || !(e.airTime >= TRANSFER.AIR_MIN)) return;
+    if (to.kind === 'hop' || to.kind === 'hop-on' || isRail(to.from)) return; // a hop-on, or rail to rail (a gap)
+    const gold = to.perfect && q.transfer && q.transfer.tier === 'gold';
+    const label = (q.transfer && q.transfer.name) || TRANSFER.NAME;
+    add(gold ? `GOLD ${label}` : label, 'jib', (gold ? TRANSFER.GOLD : TRANSFER.POINTS) * (1 + e.airTime / TRANSFER.AIR_DIV));
+    s.out.push({ type: 'gap', label: gold ? `GOLD ${label}` : label, transfer: true, ...(gold ? { gold: true } : {}) });
+  }
+
   s.event = (e) => {
     switch (e.type) {
       // fun pass 1e: features link, the run's tally starts over at the summit
       case 'takeoff':
+        s.lastTakeoff = { from: e.from || null, kind: e.kind, perfect: !!e.perfect };
         if (e.from && e.kind !== 'hop' && e.kind !== 'hop-on') feature();
         linked();
         break;
@@ -239,6 +256,7 @@ export function createScore() {
         if (e.tricks && e.tricks.length) s.out.push({ type: 'grade', grade: e.grade, ...(e.stomp ? { stomp: e.stomp } : {}) });
         s.lastLand = { sum: (e.tricks || []).reduce((a, t) => a + t.base * (t.mult || 1), 0), mul };
         styleOnLand(e);
+        if (e.rail) transfer(e);
         break;
       }
       case 'stomp': {
@@ -348,7 +366,11 @@ export function createScore() {
         else if (e.through && !e.h1) addObject(e.label || 'THREAD', e.points ?? OBJECTS.THREAD, 'gap');
         else if (e.rim) addObject('RIM', OBJECTS.RIM_POINTS);
         break;
-      case 'gate': addObject('GATE', OBJECTS.GATE + OBJECTS.GATE_SET * ((e.n || 1) - 1)); break;
+      case 'gate':
+        addObject('GATE', OBJECTS.GATE + OBJECTS.GATE_SET * ((e.n || 1) - 1));
+        // round 2 N4 (plan 5.3): SLALOM CLEAN, every gate of a set in one pass, and its banner
+        if (e.clean) { addObject('SLALOM CLEAN', OBJECTS.SLALOM_CLEAN + OBJECTS.SLALOM_PER_GATE * e.of); s.out.push({ type: 'slalom', label: `SLALOM ${e.of}/${e.of}` }); }
+        break;
       case 'over': if (e.gold) goldLine(e, OBJECTS.OVER); else addObject('OVER', OBJECTS.OVER, 'gap'); break;
       case 'under': addObject('LIMBO', OBJECTS.LIMBO + (e.gap < OBJECTS.LIMBO_LOW_GAP ? OBJECTS.LIMBO_LOW : 0)); break;
       case 'knock':

@@ -4,7 +4,8 @@
 //
 // An island (layout/identity.js) is a box of the zone where trees may stand. Inside it a candidate point is
 // rejected when it is
-//   - within LINE_CLEAR m of any suggested line (LINES), sampled as segments
+//   - within LINE_CLEAR m of any suggested line (LINES), sampled as segments, except the island's own `line`
+//   - within `corridor.half` m of the island's `corridor` polyline (a tree run's lane, narrower than LINE_CLEAR)
 //   - within FOOT_CLEAR m of any feature's footprint (kickers, ramps, mounds, spines, quarters, boxes, stairs, rails,
 //     bonks, scenery boxes) or any terraform shape of the run (rollers, pads, bowls, gullies)
 //   - on a kicker's approach: the APPROACH m before its foot, within its width plus 1 m
@@ -115,8 +116,10 @@ export function keepOuts(L) {
     for (const p of [o.at, o.a, o.b].filter(Boolean)) out.push({ type: 'circle', cx: p[0], cz: p[1], r: 0, m: C.FOOT_CLEAR, always: true });
     if (o.box) out.push({ ...rectShape(o.box[0], o.box[1], o.box[2], o.box[3], C.FOOT_CLEAR), always: true });
   }
-  for (const pts of Object.values(L.LINES || {})) {
-    for (let i = 0; i + 1 < pts.length; i++) out.push({ type: 'seg', ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], m: C.LINE_CLEAR });
+  // each line's segments carry its name, so an island with `line` (a tree run, round 2 N4) can skip its own line's
+  // keep-out and hold the trees off it with its narrower `corridor` instead
+  for (const [line, pts] of Object.entries(L.LINES || {})) {
+    for (let i = 0; i + 1 < pts.length; i++) out.push({ type: 'seg', ax: pts[i][0], az: pts[i][1], bx: pts[i + 1][0], bz: pts[i + 1][1], m: C.LINE_CLEAR, line });
   }
   for (const s of out) s.b = boundsOf(s);
   return out;
@@ -139,11 +142,13 @@ export function scatter(L, islands, limitsAt) {
     bands.push(...islBands);
     const free = (px, pz, clear) => {
       for (const c of isl.clear || []) if (px >= c[0] && px <= c[1] && pz >= c[2] && pz <= c[3]) return false;
+      // corridor (round 2 N4): a tree run's own lane, `half` m either side of its polyline, kept clear
+      if (isl.corridor) { const q = isl.corridor.pts; for (let i = 0; i + 1 < q.length; i++) if (dist({ type: 'seg', ax: q[i][0], az: q[i][1], bx: q[i + 1][0], bz: q[i + 1][1] }, px, pz) < isl.corridor.half) return false; }
       for (const b of islBands) if (Math.abs(pz - b.pz) < b.w / 2 + 1.5) return false;
       const [l, rr] = limitsAt(pz);
       const inside = px > l - C.FLANK_MARGIN && px < rr + C.FLANK_MARGIN;
       if (isl.flank ? inside : !(px > l + 1 && px < rr - 1)) return false;
-      for (const s of near) if ((!isl.flank || s.always) && dist(s, px, pz) < s.m) return false;
+      for (const s of near) if ((!isl.flank || s.always) && !(isl.line && s.line === isl.line) && dist(s, px, pz) < s.m) return false;
       for (const t of trees) if (Math.abs(t.pz - pz) < clear && Math.hypot(t.px - px, t.pz - pz) < clear) return false;
       for (const k of rocks) if (Math.abs(k.pz - pz) < C.ROCK_SPACING + k.scale && Math.hypot(k.px - px, k.pz - pz) < C.ROCK_SPACING + k.scale) return false;
       return true;

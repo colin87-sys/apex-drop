@@ -175,4 +175,16 @@ for (const [id, kind, x, z] of [['WRM1', 'stump', -24, 174], ['WRM2', 'fence pos
   ['BCM1', 'sapling', 86, 244], ['BCM6', 'rock', 96, 262], ['BFM1', 'log end', -40, 370], ['BFM3', 'road marker', -34, 468]])
   tap(`T-${id}`, `Side-hit marker (${kind})`, kind, id, sideHitAt(x, z), 0, SIDE_HIT.TOP, { alt: true, sideHit: true });
 
+// round 2 N4 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.2): the Glade's three fir gates, set 1.5 to 1.6 s apart and
+// 9 to 10 m across the fall line (the third leads into the Pillow BCM1: its left trunk stands in the Pillow's
+// run-in on purpose, objects.test KNOWN; the second 7 m wide, the plan's 6, as two wobbling seeds clipped a trunk), and the Gut's four stubby gates on the inside of its bends, 1.9 to 2.1 s apart.
+// Each set is a slalom (sim/objects.js: SLALOM CLEAN for all of them in one pass)
+gate('G-GL1', 'Glade gate 1', 'fir', 'WRB6', [87, 192], [93, 192], { H: 9, r: 0.35, solid: true, phase: 'rest', alt: true, set: 'glade' });
+gate('G-GL2', 'Glade gate 2', 'fir', 'WRB6', [95.5, 214], [102.5, 214], { H: 9, r: 0.35, solid: true, phase: 'rest', alt: true, set: 'glade' });
+gate('G-GL3', 'Glade gate 3', 'fir', 'WRB6', [86, 234], [92, 234], { H: 9, r: 0.35, solid: true, phase: 'rest', alt: true, set: 'glade' });
+gate('G-GU1', 'Gut gate 1', 'stubby', 'BCA2', [141, 264], [147, 264], { phase: 'rest', alt: true, set: 'gut' });
+gate('G-GU2', 'Gut gate 2', 'stubby', 'BCA2', [127, 292], [133, 292], { phase: 'rest', alt: true, set: 'gut' });
+gate('G-GU3', 'Gut gate 3', 'stubby', 'BCA2', [141, 320], [147, 320], { phase: 'rest', alt: true, set: 'gut' });
+gate('G-GU4', 'Gut gate 4', 'stubby', 'BCA2', [127, 348], [133, 348], { phase: 'rest', alt: true, set: 'gut' });
+
 export const OBJECTS = O;

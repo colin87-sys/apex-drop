@@ -62,6 +62,10 @@ function traceGarden(line) {
 export const setSamples = (arr) => { SAMPLES = arr; };
 let SPINE = null;
 const spineSamples = () => (SPINE ||= trace('spurRight'));
+// round 2 N4: the Glade's and the Gut's samples serve only the features on those lines (lineSetup), so the other
+// features' starts do not move onto them
+let ROUTES = null;
+const routeSamples = () => (ROUTES ||= ['glade', 'gut'].flatMap(trace));
 export const samples = () => (SAMPLES ||= [...LINES_SAMPLED.flatMap(trace), ...['gardenCentre', 'gardenLeft', 'gardenRight'].flatMap(traceGarden)]);
 
 // eslint-disable-next-line no-unused-vars
@@ -88,9 +92,10 @@ function lineSetup(feat, a) {
     const p0 = P[Math.max(0, i - 1)], p1 = P[Math.min(P.length - 1, i + 1)];
     const h = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
     // (on its own line the rider takes the line's other features on the way, as the line does)
-    let ss = samples().filter((s) => s.line === name && a.entry[1] - s.z >= 25 && a.entry[1] - s.z <= 70);
+    const pool = ['glade', 'gut'].includes(name) ? routeSamples() : samples();
+    let ss = pool.filter((s) => s.line === name && a.entry[1] - s.z >= 25 && a.entry[1] - s.z <= 70);
     // a feature close to its line's start (the Garden deck): from the line's start
-    if (!ss.length) ss = samples().filter((s) => s.line === name && a.entry[1] - s.z >= 4 && a.entry[1] - s.z < 25).slice(0, 1);
+    if (!ss.length) ss = pool.filter((s) => s.line === name && a.entry[1] - s.z >= 4 && a.entry[1] - s.z < 25).slice(0, 1);
     ss.sort((p, q) => Math.abs(a.entry[1] - p.z - 40) - Math.abs(a.entry[1] - q.z - 40));
     for (const s of ss.filter((_, i) => i % 3 === 0).slice(0, 3)) {
       const su = { a, h, lineName: name, spawn: { x: s.x, z: s.z, heading: s.heading }, lineSpeed: s.speed, lineFrom: name };
@@ -284,7 +289,13 @@ export function rideCase(feat, su, { speed = 'line', off = 0, pop = 'none', foll
     if (out.respawns.length) break;
     if (exit) {
       // after the hit a player steers back to the line they left (alternatives merge back into their line)
-      if (!rejoined && !su.lineName && su.lineFrom) { rejoined = true; ap = createAutopilot({ line: su.lineFrom }); }
+      // (round 2 N4: or into the Glade or the Gut, when the exit is within 25 m of one's own stretch, pz 146 to 492, or
+      // the feature is on one of them: a player who lands beside the tree run rides on down it, not across its forest)
+      if (!rejoined && (su.lineFrom || su.lineName)) {
+        const near = (n) => Math.min(...L.LINES[n].filter((p) => p[1] > 146 && p[1] < 492).map((p) => Math.hypot(p[0] - r.x, p[1] - r.z)));
+        const route = ['glade', 'gut'].filter((n) => n === su.lineName || (!su.lineName && near(n) < 25)).sort((p, q) => near(p) - near(q))[0];
+        if (route || !su.lineName) { rejoined = true; ap = createAutopilot({ line: route || su.lineFrom }); }
+      }
       if (Math.floor(t * 20) !== Math.floor((t - DT) * 20)) path.push([r.x, r.z, t - exit.t]);
       if (t - exit.t > follow || r.run.finished) break;
     }
@@ -311,7 +322,9 @@ function kickLipDist(k, x, z) {
 function progressOnRail(r) { const g = r.grind; return g.dir > 0 ? g.s / g.q.length : 1 - g.s / g.q.length; }
 
 // take-offs that land on a rail or a box by design: [take-off, what it lands on]
-const DESIGNED_LANDS = [['K0', 'P1']]; // the Pipe lip throws onto the first concrete pipe (Scrap Garden)
+const DESIGNED_LANDS = [['K0', 'P1'], // the Pipe lip throws onto the first concrete pipe (Scrap Garden)
+  // stage N3 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3, 4.4): kicker-to-rail transfers, each rail on its kicker's flight
+  ['CTK0', 'CTR9'], ['CTK6', 'CTR11'], ['YDK4', 'YDR9'], ['YDK5', 'YDR8'], ['BTK4', 'BTR10']];
 // flat landings kept on purpose (tests/conflict.test.mjs FLAT_OK, with its reasons)
 const FLAT_OK = ['WAK1', 'YDK3', 'TRQL', 'TRQR', 'TRB0', 'LUB1', 'LUB2', 'LUB3', 'LUB4'];
 
@@ -333,8 +346,9 @@ export function diagnose(feat, o) {
   if (wantsLaunch && !o.launched && !o.wallRide) P('no-launch', 'reached but never left its lip');
   if (o.air !== null && o.air > LIMITS.AIR_MAX) P('long-air', `${o.air} s in the air`);
   if (o.land) {
-    if (o.land.rail && !['rail', 'box', 'wall'].includes(feat.kind) && !DESIGNED_LANDS.some(([a, b]) => a === feat.id && b === o.land.surface) && !L.GAPS.some((g) => g.from === feat.id && g.to === o.land.surface)) P('land-on-rail', `landed on a rail (${o.land.surface})`);
-    else if (o.land.surface !== 'snow' && groupOf(o.land.surface) !== groupOf(feat.id) && !(BY_ID[o.land.surface] && BY_ID[o.land.surface].roofRide)
+    const designedLand = DESIGNED_LANDS.some(([a, b]) => a === feat.id && b === o.land.surface);
+    if (o.land.rail && !['rail', 'box', 'wall'].includes(feat.kind) && !designedLand && !L.GAPS.some((g) => g.from === feat.id && g.to === o.land.surface)) P('land-on-rail', `landed on a rail (${o.land.surface})`);
+    else if (o.land.surface !== 'snow' && !designedLand && groupOf(o.land.surface) !== groupOf(feat.id) && !(BY_ID[o.land.surface] && BY_ID[o.land.surface].roofRide)
       && !(feat.f.gapTo === o.land.surface) && !L.GAPS.some((g) => g.from === feat.id && (g.to === o.land.surface || g.onto === o.land.surface))) P('land-on-feature', `landed on ${o.land.surface}`);
     if (o.air >= LIMITS.FLAT_AIR && o.land.slope < LIMITS.FLAT_DEG && o.land.surface === 'snow' && !inGarden(o.land.x, o.land.z) && !FLAT_OK.includes(o.takeoff ? feat.id : '')) P('flat-landing', `${o.air} s air onto ${o.land.slope} degrees (${o.land.grade})`);
     if (o.land.zone === 'short') P('short', `landed short of the landing (pz ${o.land.z})`);
