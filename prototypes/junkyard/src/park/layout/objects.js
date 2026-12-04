@@ -94,8 +94,15 @@ knock('K-FK2', 'Plastic barriers', 'barrier', 'WAK2', [[56.6, 884], [54.0, 888]]
 ring('R-FK1', 'Signal gantry ring', 'WAK1', [-30.4, 846.5], 5.2, { auto: ['main', 'provingLeft', 'provingRight'], holder: 'a signal gantry across the Fork table' });
 knock('K-PL1', 'Sponsor boards', 'aboard', 'PLF1', [[9.1, 1046], [5.8, 1052], [3.0, 1058]], { H: 1.1, r: 0.5 });
 ring('R-PL1', 'Fin ring (inflatable, on the event truss)', 'PLF1', [-0.3, 1093.0], 7.8, { auto: ['main', 'provingLeft', 'provingRight'], innerR: 1.9, cat: 'F-034' });
-gate('G-PL1', 'Speed gate 1 (feather flags)', 'flag', 'PLX1', [-5, 1118], [0, 1118], { phase: 'rest', H: 4, cat: 'A-072', set: 'speed gates' });
-gate('G-PL2', 'Speed gate 2 (feather flags)', 'flag', 'PLX1', [0, 1134], [5, 1134], { phase: 'rest', H: 4, set: 'speed gates' });
+// round 2 N6 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.4): the run-in to King One is a slalom of three, alternating
+// either side of px 0, 12 m apart. The plan asked for five 16 m apart, but the run-in only has room for three: the Big
+// Fin's PERFECT POP lands at pz 1115 (the first gate keeps the 6 m run-out past it) and the lint holds a soft ground
+// part 10 m off King One's foot (pz 1156). main, provingLeft and provingRight weave through them (LINES.main) and
+// still leave King One's lip within 0.05 m of px 0 at the same speed
+const PL_GATE = { phase: 'rest', H: 4, set: 'speed gates', auto: ['main', 'provingLeft', 'provingRight'] };
+gate('G-PL1', 'Speed gate 1 (feather flags)', 'flag', 'PLX1', [-5, 1122], [0, 1122], { ...PL_GATE, cat: 'A-072' });
+gate('G-PL2', 'Speed gate 2 (feather flags)', 'flag', 'PLX1', [0, 1134], [5, 1134], PL_GATE);
+gate('G-PL3', 'Speed gate 3 (feather flags)', 'flag', 'PLX1', [-5, 1146], [0, 1146], PL_GATE);
 knock('K-PL2', 'Foam sponsor wall, King One', 'foam', 'PLX1', [[-0.8, 1240], [0.8, 1240]], { auto: ['main'], H: 1.2, r: 0.6 });
 spray('Y-PL1', 'King Two cut-out crowd', 'crowd', 'PLX2', [4.5, 1352], { phase: 'run-out' });
 scrap('S-PL1', 'King Three arc', 'PLX3', [[0, 1417.1, 10.0], [0, 1420.2, 13.8], [0, 1423.4, 14.8], [0, 1426.5, 15.1], [0, 1429.7, 14.5]], { auto: ['main'] });
@@ -124,7 +131,7 @@ knock('K-GD3', 'Tyre stacks', 'tyres', 'LSA4', [[33.4, 1822], [33.4, 1824.5], [3
 // ---------------- The Last Send ----------------
 scrap('S-LS1', 'Chute arc', 'LSK2', [[0, 1930.2, 8.5], [0, 1935.1, 10.3], [0, 1940, 11.5], [0, 1944.9, 12.2], [0, 1949.9, 11.8]], { auto: ['main'] });
 over('V-LS1', 'The crushed cars and the bus (THE LAST SEND)', 'cars', 'LSK1', [-7, 7, 2080.4, 2096.1], 3.0, { existing: 'LS-STACK1', points: 0, quiet: true, auto: ['main', 'yard', 'courts'] });
-scrap('S-LS2', 'Last Send arc', 'LSK1', [[0, 2100.4, 30.6], [0, 2103.6, 32.9], [0, 2106.7, 33.4], [0, 2109.9, 33.2], [0, 2113, 32.6]], { auto: ['main', 'yard', 'courts'] });
+scrap('S-LS2', 'Last Send arc', 'LSK1', [[0, 2100.4, 30.1], [0, 2103.6, 32.4], [0, 2106.7, 32.8], [0, 2109.9, 32.6], [0, 2113, 31.9]], { auto: ['main', 'yard', 'courts'] });
 gate('G-LS-T', 'Finish tape', 'tape', 'FIN', [-11, 2289], [11, 2289], { auto: ['main', 'yard', 'courts'], H: 1.2, phase: 'ride' });
 
 // ---------------- Spray targets (a slash within reach of the target on a bank) ----------------

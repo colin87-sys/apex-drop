@@ -34,21 +34,24 @@ const MAST_FIELD = collect(
   // the Knoll (pz 76): the crest's own small kicker, then a field of six from the far left to the far right
   { KICKERS: [
     kick('WRA5', 'WRK1', 'Flank kicker', -76, 96, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }),
-    kick('WRA6', 'WRK1', 'Flank table', 76, 96, 'TABLE'),
+    kick('WRA6', 'WRK1', 'Flank table', 76, 96, 'TABLE', { skin: 'natural' }),
   ] },
   { RAILS: [
   ] },
   // the spills (FABLE-REVIEW 3.2): a spine on the yard's, a funbox on the courts'
   funbox('WRA4', 'WRK1', 40, 100, { len: 12, colour: 'cyan' }),
   { SPINES: [spine('WRA9', 'WRK1', -40, 100)] },
-  // the Windlip (pz 126): the cornice runs across the crest; beside it kickers of every size, a table, rails
+  // the Windlip (pz 126): the cornice runs across the crest; beside it kickers of every size, a table, rails.
+  // round 2 N6 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.4): the courts spill's kickers (WRA6, WRB2, WRB4, WRB8, with
+  // the Tee's WRT2 and the Knuckle WRB6) wear the natural skin: wind lips with wands. No shape change but the 2 m
+  // drift on their outer edges, so the flights hold
   { KICKERS: [
     kick('WRB1', 'WRC', 'Cornice kicker', -24, 126, 'L', { L: 10, W: 9, H: 2.0, lip: 20, rot: -15 }),
-    kick('WRB2', 'WRC', 'Cornice step-down', 24, 128, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20, rot: 15 }),
+    kick('WRB2', 'WRC', 'Cornice step-down', 24, 128, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20, rot: 15, skin: 'natural' }),
     kick('WRB3', 'WRC', 'Ridge table', -40, 132, 'TABLE'),
-    kick('WRB4', 'WRC', 'Ridge hip', 46, 126, 'M', { L: 9, H: 2.6, lip: 22, rot: 25, alt: false }), // on the courts spill; taller than the Tee hip before it
+    kick('WRB4', 'WRC', 'Ridge hip', 46, 126, 'M', { L: 9, H: 2.6, lip: 22, rot: 25, alt: false, skin: 'natural' }), // on the courts spill; taller than the Tee hip before it
     kick('WRB7', 'WRC', 'Outer kicker', -70, 142, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }),
-    kick('WRB8', 'WRC', 'Outer kicker', 68, 146, 'L', { L: 9, W: 8, H: 2.8, lip: 32 }),
+    kick('WRB8', 'WRC', 'Outer kicker', 68, 146, 'L', { L: 9, W: 8, H: 2.8, lip: 32, skin: 'natural' }),
   ] },
   // stage 3 (FABLE-REVIEW 3.3, sub-lanes): one face wedge on each sub-lane half way down the Windlip's face to the
   // Sisters' row, so no option off the Windlip row runs 60 m of face to its next take-off
