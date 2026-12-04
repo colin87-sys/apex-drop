@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rideAll, lintObjects, lintTable, fitObjects, FIT_TOL, LINES } from './objects.mjs';
+import { rideAll, lintObjects, lintTable, fitObjects, FIT_TOL, LINES, popTable, popTotals, goldTargets } from './objects.mjs';
 import { ZONES } from '../src/park/layout.js';
 import { OBJECTS, OBJECT_COLLIDERS, RING_ZONES, TAP_TARGETS, collidersOf, sensorOf, objectsNear, zSpan } from '../src/park/objects.js';
 
@@ -100,6 +100,19 @@ test(`objects: fitted objects sit on today's flights (rule O10, ${FIT_TOL} m; to
   assert.ok(rows.length >= 28, `${rows.length} fitted objects`);
   const bad = rows.filter((r) => !(r.drift <= FIT_TOL)).map((r) => `${r.o.id} (${r.rule}): ${r.note || `drift ${r.drift.toFixed(2)} m, refit with tools/fit-objects.mjs`}`);
   assert.deepEqual(bad, []);
+});
+
+// Pops against the air targets (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.1, stage N0; tools/fit-objects.mjs --pops).
+// Ratchet rows at today's numbers: of the 25 air targets, the no-pop ride scores 22, a plain pop 8, a PERFECT POP 3,
+// and no target is GOLD. Stage N1 (the GOLD tier, tall taps) raises the plain and PERFECT POP rows and the GOLD count.
+const POP_MIN = { targets: 25, none: 22, plain: 8, gold: 3 };
+const GOLD_MIN = 0;
+
+test('objects: pops against the air targets hold (ratchet N0: no target scored by fewer pops than today)', () => {
+  const t = popTotals(popTable(RIDES));
+  assert.ok(t.goldTaps >= t.targets - 1, `the PERFECT POP rides tapped in the gold zone on ${t.goldTaps} of ${t.targets}`);
+  for (const [k, min] of Object.entries(POP_MIN)) assert.ok(t[k] >= min, `${k}: ${t[k]}, want ${min} or more`);
+  assert.ok(goldTargets().length >= GOLD_MIN, 'GOLD targets');
 });
 
 test('objects: only the sim, the object props and the sounds read the objects (W1: src/sim/objects.js; W2: render/props/objects.js, objectIds.js, audio/sfx.js)', () => {
