@@ -77,6 +77,10 @@ const LINE_RAILS = [
   { id: 'BTWR2', name: 'Big Lean wall ride', shape: 'wall', d: 0.3, street: true, friction: 0.6, group: 'BTD6', pts: [[0, 777, 0.4], [-1, 781, 1.8], [-6, 783.6, 4.0], [-14, 784.2, 4.6], [-22, 783.4, 3.4], [-28.5, 780, 1.0]] },
   // step 6: the left lane's barrier bar on two road barriers, the right lane's scaffold down rail
   { id: 'BTR6', name: 'Barrier bar', shape: 'flat', colour: 'orange', street: true, pts: [[-28, 600, 0.7], [-28, 612, 0.7]] },
+  // FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.4 X8 (stage N3, ridden): a bar past the Block Hop on BTK4's PERFECT POP flight
+  // (1.77 s, lands on it at pz 730), kinked left so its exit carries to the Roof rail BTA18 at (20, 746). No pop lands at
+  // 720 and hops on. It stands on the Block Hop's landing mound BTM2, so it shares the container's group
+  { id: 'BTR10', name: 'Hop bar', shape: 'flat', colour: 'pink', ref: 'ground', street: true, group: 'BTD7', pts: [[30, 725, 0.5], [29.6, 731, 0.5], [25, 739, 0.5]], transfer: { name: 'BLOCK HOP TO BAR', tier: 'gold' } },
   { id: 'BTR7', name: 'Scaffold rail', shape: 'round', d: 0.06, colour: 'craneYellow', street: true, pts: [[28, 640, 1.2], [28, 655, 0.5]] },
 ].map((r) => ({ ...r, zone: 'blocktown' }));
 
@@ -87,6 +91,7 @@ const LINE_BONKS = [
 export const GAPS = [
   { id: 'ROOF_GAP', label: 'ROOF GAP', from: 'BTK2', onto: 'BTD5', points: 800 },
   { id: 'BLOCK_HOP', label: 'BLOCK HOP', from: 'BTK4', over: 'BTD7', points: 500 },
+  { id: 'LONGHOUSE', label: 'OVER THE LONGHOUSE', from: 'BTK2', over: 'BTD5', points: 1600 },
 ].map((g) => ({ ...g, zone: 'blocktown' }));
 
 export const SCENERY_BOXES = [

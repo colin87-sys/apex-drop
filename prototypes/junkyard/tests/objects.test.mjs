@@ -6,25 +6,26 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { rideAll, lintObjects, lintTable, fitObjects, FIT_TOL, LINES, popTable, popTotals, goldTargets } from './objects.mjs';
+import { rideAll, lintObjects, lintTable, fitObjects, FIT_TOL, LINES, popTable, popTotals, goldTargets, goldCheck, ruleP1, popRide, ARRIVE, GOLD_MISS, GOLD_CLEAR } from './objects.mjs';
+import { OBJECTS as OBJ_CFG } from '../src/config.js';
 import { ZONES } from '../src/park/layout.js';
-import { OBJECTS, OBJECT_COLLIDERS, RING_ZONES, TAP_TARGETS, collidersOf, sensorOf, objectsNear, zSpan } from '../src/park/objects.js';
+import { OBJECTS, OBJECT_COLLIDERS, RING_ZONES, TAP_TARGETS, collidersOf, sensorOf, objectsNear, zSpan, goldDots, GOLD_DOTS, OBJ } from '../src/park/objects.js';
 
 const RIDES = rideAll();
 const LINT = lintObjects(RIDES);
 
 // Objects each line scores with no input, at least: the counts after stage W4's refit and second pass (the plan's W0
 // floors were main 15, yard 18, courts 12, forkLeft 14, blockLeft 14, blockRight 15, provingLeft 15, provingMiddle 14).
-const AUTO_MIN = { main: 16, yard: 19, courts: 17, forkLeft: 15, blockLeft: 18, blockRight: 18, provingLeft: 16, provingRight: 16 }; // W4 (lane themes L2: provingMiddle's route is main's now, provingRight the old main route; blockRight rides Scaffold Alley, off the parapet BTQ2, and G-BT7 and T-BT6 moved onto it: 18)
+const AUTO_MIN = { main: 16, yard: 19, courts: 17, forkLeft: 15, blockLeft: 18, blockRight: 18, provingLeft: 16, provingRight: 16, spurRight: 16, glade: 17, gut: 18 }; // W4 (lane themes L2: provingMiddle's route is main's now, provingRight the old main route; blockRight rides Scaffold Alley, off the parapet BTQ2, and G-BT7 and T-BT6 moved onto it: 18; round 2 N4: the Spine, the Glade and the Gut ridden here too, at their N4 numbers)
 const REACH_MIN = 20;
 // Stage W4 (plan 5.1 and 6.2): reachable objects per 100 m of a zone, at least, on the lanes the first pass left thin
 const DENSITY_MIN = [['PROVING LINE', 'courts', 0.8], ['BLOCKTOWN', 'blockLeft', 0.8], ['BLOCKTOWN', 'blockRight', 0.8]];
 
-test('objects: 93 objects, unique ids, the nine verbs', () => {
-  assert.equal(OBJECTS.length, 93); // zone themes Z3b: the Spine's three fir gates; W4: eight on the thin spots
+test('objects: 108 objects, unique ids, the nine verbs', () => {
+  assert.equal(OBJECTS.length, 108); // zone themes Z3b: the Spine's three fir gates; W4: eight on the thin spots; N1: eight GOLD arcs; round 2 N4: the Glade's three gates and the Gut's four
   assert.equal(new Set(OBJECTS.map((o) => o.id)).size, OBJECTS.length);
   const verbs = OBJECTS.reduce((c, o) => ((c[o.verb] = (c[o.verb] || 0) + 1), c), {});
-  assert.deepEqual(verbs, { tap: 26, pass: 7, scrap: 8, gate: 19, over: 9, under: 4, knock: 9, ring: 7, spray: 4 });
+  assert.deepEqual(verbs, { tap: 26, pass: 7, scrap: 16, gate: 26, over: 9, under: 4, knock: 9, ring: 7, spray: 4 });
   for (const o of OBJECTS) {
     assert.ok(o.via && o.phase && o.name, `${o.id}: via, phase and name`);
     assert.ok(['lip', 'flight', 'under-flight', 'landing', 'run-out', 'rest', 'ride'].includes(o.phase), `${o.id}: seat ${o.phase}`);
@@ -63,9 +64,10 @@ test('objects: colliders and sensors in the physics audit\'s format (plan 4.2)',
 // kept until the layout moves it: [object id, rule, why].
 const KNOWN = [
   // (T-GD6 cleared: the propane tank B6 moved off main's landing to its run-out, garden (3.2, 175))
+  ['G-GL3', 'O1 approach', 'round 2 N4: the Glade\'s third fir gate is the way into the Pillow BCM1 (plan 5.2 A); moved 10 m up the hill it is no longer steered (ridden: 1.1 m off the chord), and the glade line then misses the Fallen log'],
 ];
 
-test('objects: the flow-recipe lint (rules O1 to O7) passes on the 32 line rides', () => {
+test('objects: the flow-recipe lint (rules O1 to O7) passes on the 44 line rides', () => {
   console.log(lintTable(LINT));
   const fails = LINT.fails.map((f) => `${f.id}: ${f.why.join('; ')}`);
   const known = fails.filter((f) => KNOWN.some(([id, rule]) => f.startsWith(`${id}: ${rule}`)));
@@ -103,16 +105,77 @@ test(`objects: fitted objects sit on today's flights (rule O10, ${FIT_TOL} m; to
 });
 
 // Pops against the air targets (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.1, stage N0; tools/fit-objects.mjs --pops).
-// Ratchet rows at today's numbers: of the 25 air targets, the no-pop ride scores 22, a plain pop 8, a PERFECT POP 3,
-// and no target is GOLD. Stage N1 (the GOLD tier, tall taps) raises the plain and PERFECT POP rows and the GOLD count.
-const POP_MIN = { targets: 25, none: 22, plain: 8, gold: 3 };
-const GOLD_MIN = 0;
+// Ratchet rows: N0 had 25 air targets, the no-pop ride scoring 22, a plain pop 8, a PERFECT POP 3, and no GOLD target.
+// Stage N1 (seven tall taps, eight GOLD arcs): 33 targets; no pop 22, a plain pop 13, a PERFECT POP 15; 8 GOLD.
+const POP_MIN = { targets: 33, none: 22, plain: 13, gold: 15 };
+const GOLD_MIN = 8;
+const POPS = popTable(RIDES);
 
-test('objects: pops against the air targets hold (ratchet N0: no target scored by fewer pops than today)', () => {
-  const t = popTotals(popTable(RIDES));
+test('objects: pops against the air targets hold (ratchet N1: no target scored by fewer pops than today)', () => {
+  const t = popTotals(POPS);
   assert.ok(t.goldTaps >= t.targets - 1, `the PERFECT POP rides tapped in the gold zone on ${t.goldTaps} of ${t.targets}`);
   for (const [k, min] of Object.entries(POP_MIN)) assert.ok(t[k] >= min, `${k}: ${t[k]}, want ${min} or more`);
   assert.ok(goldTargets().length >= GOLD_MIN, 'GOLD targets');
+});
+
+// ---------------------------------------------------------------------------------------------------------------
+// Stage N1: the PERFECT POP tier (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.5 step 4, the three assertions)
+// ---------------------------------------------------------------------------------------------------------------
+const GOLD = goldCheck(RIDES);
+
+test(`objects N1: every GOLD target is scored by the PERFECT POP ride at ${ARRIVE.join(', ')} x the arrival speed`, () => {
+  assert.ok(GOLD.length >= GOLD_MIN, `${GOLD.length} GOLD targets`);
+  for (const g of GOLD) {
+    assert.ok(!g.note, `${g.o.id}: ${g.note}`);
+    for (const r of g.gold) {
+      assert.ok(r.tapped, `${g.o.id} at ${r.arrive}: the PERFECT POP tap never fell`);
+      assert.equal(r.hit, r.of, `${g.o.id} at ${r.arrive} x: ${r.hit} of ${r.of} (short by ${r.miss.toFixed(2)} m)`);
+    }
+  }
+});
+
+test(`objects N1: every GOLD target is missed by the no-pop and plain-pop rides by ${GOLD_MISS} m or more`, () => {
+  for (const g of GOLD) for (const k of ['none', 'plain']) assert.ok(g.miss[k] >= GOLD_MISS, `${g.o.id}: the ${k} ride ${g.miss[k] < 0 ? 'scores it' : `misses by ${g.miss[k].toFixed(2)} m`}`);
+});
+
+test(`objects N1: no solid part of a GOLD target within ${GOLD_CLEAR} m of the no-pop or plain-pop flight (rule P3)`, () => {
+  for (const g of GOLD) for (const k of ['none', 'plain']) assert.ok(g.clear[k] >= GOLD_CLEAR, `${g.o.id}: ${g.clear[k].toFixed(2)} m from the ${k} ride`);
+});
+
+// Rule P1's exceptions until stage N2 converts them (plan 2.4): the six rings a PERFECT POP misses. N2 empties this.
+const P1_WAIT_N2 = ['R-YD1', 'R-YD2', 'R-YD3', 'R-FK1', 'R-PL1', 'R-PL2'];
+
+test('objects N1: rule P1, every PLAIN air target is scored by the no-pop ride, and by the PERFECT POP or has a GOLD partner', () => {
+  const fails = ruleP1(POPS);
+  for (const f of fails) if (P1_WAIT_N2.includes(f.id)) console.log(`  waits for N2: ${f.id} (${f.why})`);
+  assert.deepEqual(fails.filter((f) => !P1_WAIT_N2.includes(f.id)).map((f) => `${f.id}: ${f.why}`), []);
+  // the waiver only shrinks: an id that passes now is taken off the list
+  const failing = new Set(fails.map((f) => f.id));
+  assert.deepEqual(P1_WAIT_N2.filter((id) => !failing.has(id)), [], 'P1_WAIT_N2 holds an id that passes: remove it');
+});
+
+test('objects N1: GOLD targets have room (rule P2) and the eight GOLD arcs pair with their plain arcs', () => {
+  const arcs = goldTargets().filter((o) => o.verb === 'scrap');
+  assert.equal(arcs.length, 8);
+  for (const o of arcs) {
+    const plain = OBJECTS.find((q) => q.id === o.set);
+    assert.ok(plain && plain.verb === 'scrap' && plain.via === o.via && plain.tier !== 'gold', `${o.id}: partner ${o.set}`);
+    // P2 for an arc: every token (on the PERFECT POP flight) is SEP_MIN_ARC or more from the no-pop and plain-pop rides
+    const g = GOLD.find((q) => q.o === o);
+    for (const k of ['none', 'plain']) assert.ok(g.miss[k] + OBJ.SCRAP_R >= OBJ_CFG.GOLD.SEP_MIN_ARC, `${o.id}: ${(g.miss[k] + OBJ.SCRAP_R).toFixed(2)} m from the ${k} ride`);
+  }
+});
+
+test(`objects N1: the ${GOLD_DOTS} gold dots of each GOLD arc lie on its PERFECT POP flight (1 m)`, () => {
+  for (const g of GOLD.filter((q) => q.o.verb === 'scrap')) {
+    const ride = popRide(g.line, g.o.via, 'gold'), dots = goldDots(g.o);
+    assert.equal(dots.length, GOLD_DOTS);
+    for (const [x, y, z] of dots) {
+      let d = Infinity;
+      for (const p of ride.s) if (p.m === 1) d = Math.min(d, Math.hypot(p.x - x, p.y + 0.9 - y, p.z - z));
+      assert.ok(d <= 1, `${g.o.id}: a dot at pz ${z.toFixed(1)} is ${d.toFixed(2)} m off the flight`);
+    }
+  }
 });
 
 test('objects: only the sim, the object props and the sounds read the objects (W1: src/sim/objects.js; W2: render/props/objects.js, objectIds.js, audio/sfx.js)', () => {

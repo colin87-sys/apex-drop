@@ -79,6 +79,7 @@ test('zone identity: the ratchet only tightens', () => {
       assert.ok(n, `${st}: ${zone} dropped`);
       for (const f of ['natural', 'treesPerHa', 'rocks', 'verbs']) if (z[f] != null) assert.ok(n[f] >= z[f], `${st}: ${zone} ${f} lowered`);
       if (z.parkKickers != null) assert.ok(n.parkKickers <= z.parkKickers, `${st}: ${zone} parkKickers raised`);
+      if (z.kickers != null) assert.ok(n.kickers != null && n.kickers <= z.kickers, `${st}: ${zone} kickers raised`);
     }
   }
 });
@@ -91,6 +92,8 @@ for (const [zone, z] of Object.entries(row.zones)) {
     if (z.parkKickers != null && s.parkKickers > z.parkKickers) bad.push(`park-skin kickers ${s.parkKickers} > ${z.parkKickers}`);
     if (z.treesPerHa != null && s.treesPerHa < z.treesPerHa) bad.push(`trees per ha ${s.treesPerHa.toFixed(1)} < ${z.treesPerHa}`);
     if (z.rocks != null && s.rocks < z.rocks) bad.push(`rocks ${s.rocks} < ${z.rocks}`);
+    const kick = s.kickers.S + s.kickers.M + s.kickers.L + s.kickers.XL;
+    if (z.kickers != null && kick > z.kickers) bad.push(`kickers ${kick} > ${z.kickers}`);
     if (z.verbs != null && s.verbs.size < z.verbs) bad.push(`verbs ${[...s.verbs].join(' ')} (${s.verbs.size} < ${z.verbs})`);
     console.log(`${zone}: natural ${s.share.natural.toFixed(2)}, park-skin kickers ${s.parkKickers}, trees ${s.trees} (${s.treesPerHa.toFixed(1)}/ha), rocks ${s.rocks}, verbs ${[...s.verbs].sort().join(' ')}`);
     assert.deepEqual(bad, []);

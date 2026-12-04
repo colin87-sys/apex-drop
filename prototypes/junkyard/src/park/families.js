@@ -40,6 +40,8 @@ export function familyOf(hit, idx) {
   const e = idx.get(hit.id);
   if (e) return e;
   if (hit.kind === 'wall') return { fam: 'TRANS' };
+  // round 2 N4: a slalom gate is a flow hit (tests/flow.mjs) but OTHER here, so the speed and understudy gates on
+  // main and courts leave the lanes' mixes as they were (the plan's TRANS took main's AIR share under its floor)
   if (hit.kind === 'rail' || hit.kind === 'box') return { fam: 'JIB' };
   if (hit.kind === 'air') return { fam: 'AIR' };
   return { fam: 'OTHER' };

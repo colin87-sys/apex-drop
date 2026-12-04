@@ -138,6 +138,9 @@ test('rail paths: 0.5 m samples and the plan lengths', () => {
     TPR1: 14, TPR2: 16.2, LUR1: 16.2, LUR2: 14.6 });
   // the courts street lane: the gas main on the Crossroads bench, the court kerb and the Backstop's kinked rail
   Object.assign(plan, { CTR9: 12, CTR10: 18.4, CTR11: 10.4 });
+  // stage N3 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3, 4.4): the gas main moved and 14 m, the kerb kinked onto
+  // Buzzer Beater's flight, the yard's I-beam and Plumb bar, Blocktown's Hop bar
+  Object.assign(plan, { CTR9: 14, CTR11: 15.2, YDR9: 14, YDR8: 10, BTR10: 15.2 });
   Object.assign(plan, { TRR3: 14 }); // pipe plan P5: the left deck line's flat rail
   // dense park: the alternatives carry their own length from their points (layout/field.js `len`)
   // (and so do the field rails the dense park's spine fills put on a line: `alt: false`, FABLE-REVIEW 3.2)

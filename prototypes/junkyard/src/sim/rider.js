@@ -347,7 +347,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   // start moving with the ground, so a spawn on a steep face rides on instead of taking off
   r.vy = groundVy(r);
   const emit = (e) => { r.events.push({ t: r.time, ...e }); };
-  const objects = createObjectSense(emit);
+  const objects = createObjectSense(emit, addMeter); // N1: a GOLD target fills the meter as a perfect pop does
   const tricks = createTricks(r, emit);
   // trick-depth stage 1: rail stances, switch-ups and the grind summary (src/sim/jib.js)
   // (a butter spin of odd halves lands switch)
@@ -673,7 +673,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.latePop = lk && lk.zone !== 'garden' ? { t: r.time, k: lk } : null;
     endContact();
     r.contacts = newContacts(); // physics audit C.4: this air's taps, close calls and smacks
-    r.hoop = ringFrom(r.takeoffFrom); // the ring this take-off arms (sim/objects.js), or null
+    r.hoop = ringFrom(r.takeoffFrom, perfect); // the ring this take-off arms (sim/objects.js; a GOLD ring only on a PERFECT POP), or null
     // control review C1: the take-off set from the approach, the duck and the pop (only off the snow)
     const set = r.pendingSet !== undefined ? r.pendingSet : setKind(kind) ? readSet({ pop, perfect }) : null;
     r.pendingSet = undefined;
