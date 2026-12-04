@@ -73,6 +73,9 @@ export function createTracks(renderer) {
     /** Feed the board position each simulation step; onSnow false lifts the board (air, rails, boxes). */
     feed(px, pz, heading, lean, onSnow) {
       if (!onSnow) { last = null; return; }
+      // (perf plan stage 2) the map covers the Scrap Garden only: outside it by more than 1 m nothing is stamped,
+      // so no pass and no upload runs there
+      if (pz < TRACK.PZ0 - 1 || pz > TRACK.PZ1 + 1 || px < TRACK.PX0 - 1 || px > TRACK.PX1 + 1) { last = null; return; }
       if (!last) { last = { px, pz }; return; }
       const d = Math.hypot(px - last.px, pz - last.pz);
       if (d < TRACK.STEP) return;
@@ -112,8 +115,10 @@ export function createTracks(renderer) {
         n++;
       }
       geo.setDrawRange(0, n * 6);
-      geo.attributes.position.needsUpdate = true;
-      geo.attributes.aVal.needsUpdate = true;
+      // upload only the segments drawn, not the whole 4,096-segment buffers
+      const ap = geo.attributes.position, av = geo.attributes.aVal;
+      ap.clearUpdateRanges(); ap.addUpdateRange(0, n * 18); ap.needsUpdate = true;
+      av.clearUpdateRanges(); av.addUpdateRange(0, n * 12); av.needsUpdate = true;
       const prevT = renderer.getRenderTarget();
       const auto = renderer.autoClear;
       renderer.autoClear = false;

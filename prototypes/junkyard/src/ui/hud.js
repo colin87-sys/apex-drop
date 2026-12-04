@@ -26,7 +26,7 @@ const CSS = `
 #hud .score .mult { font: 800 13px/1 system-ui, sans-serif; margin-top: 4px; opacity: 0.95; --accent: #FFC21A; }
 #hud .score .banked { font: 800 13px/1 system-ui, sans-serif; margin-top: 5px; opacity: 0; transition: opacity 0.3s; color: #FFC21A; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); }
 #hud .flow { width: 132px; height: 7px; margin: 6px 0 0 auto; background: rgba(27,31,59,0.55); transform: skewX(-12deg); overflow: hidden; }
-#hud .flow i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #FF2E88, #19D3F3); }
+#hud .flow i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center; background: linear-gradient(90deg, #FF2E88, #19D3F3); }
 #hud .flow.on { box-shadow: 0 0 10px #19D3F3; }
 #hud .flowword { font-size: 14px; margin-top: 3px; color: #19D3F3; -webkit-text-stroke: 1px var(--ink); opacity: 0; transition: opacity 0.2s; }
 #hud .flowword.on { opacity: 1; }
@@ -34,19 +34,19 @@ const CSS = `
 #hud .tricks .chip { font-size: 15px; transition: opacity 0.3s; }
 #hud .tricks .chip small { font: 800 11px system-ui, sans-serif; margin-left: 6px; opacity: 0.85; }
 #hud .timer { width: 120px; height: 4px; background: rgba(27,31,59,0.45); transform: skewX(-12deg); margin-top: 2px; }
-#hud .timer i { display: block; height: 100%; width: 0%; background: #fff; }
+#hud .timer i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center; background: #fff; }
 #hud .speed { position: absolute; left: var(--l); bottom: var(--b); font: 800 20px/1 system-ui, -apple-system, sans-serif;
   text-shadow: 0 2px 0 var(--ink), 0 0 6px rgba(27,31,59,0.35); }
 #hud .speed small { font-size: 11px; font-weight: 700; margin-left: 2px; opacity: 0.9; }
 #hud .boost { position: absolute; left: var(--l); bottom: calc(var(--b) + 28px); width: 120px; }
 #hud .boost .bar { height: 9px; background: rgba(27,31,59,0.6); transform: skewX(-12deg); overflow: hidden; border: 1px solid rgba(255,255,255,0.35); }
-#hud .boost .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #FF7A1A, #FFC21A); }
+#hud .boost .bar i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center; background: linear-gradient(90deg, #FF7A1A, #FFC21A); }
 #hud .boost .lbl { white-space: nowrap; font: 800 10px/1 system-ui, sans-serif; letter-spacing: 1px; margin-bottom: 3px; text-shadow: 0 1px 0 var(--ink); opacity: 0.85; }
 #hud .boost.full .bar { box-shadow: 0 0 10px #FFC21A; animation: jjfull 0.6s ease-in-out infinite alternate; }
 #hud .boost.full .lbl { color: #FFC21A; opacity: 1; }
 #hud .boost.on .bar i { background: linear-gradient(90deg, #19D3F3, #FFFFFF); }
 #hud .boost.on .bar { box-shadow: 0 0 14px #19D3F3; }
-@keyframes jjfull { from { filter: brightness(1); } to { filter: brightness(1.5); } }
+@keyframes jjfull { from { opacity: 1; } to { opacity: 0.7; } }
 /* controls fix: the line's last second (LINE_FADE): the multiplier, chain and bar fade and blink, a hit restores them */
 #hud .score.fading .mult, #hud .score.fading .chain.show, #hud .score.fading .timer-line { opacity: calc(1 - var(--fade, 0) * 0.7); animation: jjfade 0.25s steps(2) infinite; }
 #hud .tricks.fading .timer i { background: #FF7A1A; }
@@ -66,7 +66,7 @@ const CSS = `
 #hud .score .run { font: 800 12px/1 system-ui, sans-serif; margin-bottom: 5px; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); white-space: nowrap; }
 #hud .score .run em { font-style: normal; margin-left: 6px; opacity: 0.9; }
 #hud .score .run .pace { display: block; width: 110px; height: 3px; margin: 3px 0 0 auto; background: rgba(27,31,59,0.45); overflow: hidden; }
-#hud .score .run .pace i { display: block; height: 100%; width: 0%; background: var(--medal, #E08A4C); }
+#hud .score .run .pace i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center; background: var(--medal, #E08A4C); }
 #hud .score .row { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
 #hud .score .multx { font-size: 26px; line-height: 1; color: #B6F01E; -webkit-text-stroke: 1.2px var(--ink); text-shadow: 0 2px 0 var(--ink); display: inline-block;
   transition: transform 0.14s cubic-bezier(.2,1.8,.4,1), opacity 0.2s; }
@@ -80,7 +80,7 @@ const CSS = `
   opacity: 0; transform: translateX(8px); transition: opacity 0.15s, transform 0.15s; }
 #hud .score .why.show { opacity: 1; transform: none; }
 #hud .score .clock { width: 132px; height: 5px; margin: 4px 0 0 auto; background: rgba(27,31,59,0.5); transform: skewX(-12deg); overflow: hidden; visibility: hidden; }
-#hud .score .clock i { display: block; height: 100%; width: 0%; background: #fff; }
+#hud .score .clock i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center; background: #fff; }
 #hud .score.fading .clock i { background: #FF7A1A; animation: jjfade 0.25s steps(2) infinite; }
 #hud .score .chain, #hud .score .link, #hud .tricks .timer { display: none; }
 #hud .paused .mulbreak { margin: 4px 0 8px; font: 700 12px/1.4 system-ui, sans-serif; color: #C9D2F0; }
@@ -113,7 +113,7 @@ const CSS = `
 #hud .link .lbl b { color: #B6F01E; font-size: 13px; margin-left: 4px; }
 #hud .link .lbl em { font-style: normal; margin-right: 6px; opacity: 0.85; }
 #hud .link .bar { height: 5px; margin-top: 3px; background: rgba(27,31,59,0.55); transform: skewX(-12deg); overflow: hidden; }
-#hud .link .bar i { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, #B6F01E, #19D3F3); }
+#hud .link .bar i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center; background: linear-gradient(90deg, #B6F01E, #19D3F3); }
 #hud .finish .medal { font-size: 22px; letter-spacing: 2px; margin: 2px 0 4px; }
 #hud .finish .medal.GOLD { color: #FFC21A; } #hud .finish .medal.SILVER { color: #DDE3F0; } #hud .finish .medal.BRONZE { color: #E08A4C; }
 #hud .finish .more { font: 600 12px/1.5 system-ui, sans-serif; color: #C9D2F0; }
@@ -324,6 +324,14 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="touch"></div><div class="touch"></div>`;
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s);
+  // Per-frame writes go through these (perf plan stage 2): a write only when the value changed, since the browser
+  // records a mutation (and may lay out and repaint) even for the same string. Bars are transform: scaleX, which
+  // the compositor draws without a layout, rounded to 0.005.
+  const txt = (el, v) => { if (el._jt !== v) { el._jt = v; el.textContent = v; } };
+  const sty = (el, k, v) => { const c = el._js || (el._js = {}); if (c[k] !== v) { c[k] = v; el.style[k] = v; } };
+  const cssVar = (el, k, v) => { const c = el._js || (el._js = {}); if (c[k] !== v) { c[k] = v; el.style.setProperty(k, v); } };
+  const cls = (el, k, on) => { const c = el._jc || (el._jc = {}); if (c[k] !== on) { c[k] = on; el.classList.toggle(k, on); } };
+  const bar = (el, k) => { const v = Math.round(Math.min(1, Math.max(0, k)) * 200) / 200; if (el._jb !== v) { el._jb = v; el.style.transform = `scaleX(${v})`; } };
   const speed = $('.speed span'), total = $('.score .total span'), mult = $('.score .mult'), multText = $('.score .mult span');
   const flowBar = $('.flow i'), flowBox = $('.flow'), flowWord = $('.flowword'), banked = $('.score .banked');
   const tricks = $('.tricks'), timer = $('.timer'), timerBar = $('.timer i'), scoreEl = $('.score');
@@ -377,7 +385,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   const medalEl = $('.finish .medal'), moreEl = $('.finish .more');
   const runEl = $('.score .run span'), runMedal = $('.score .run em'), paceEl = $('.score .run .pace'), paceBar = $('.score .run .pace i');
   const multX = $('.score .multx'), whyEl = $('.score .why'), clockEl = $('.score .clock'), clockBar = $('.score .clock i'), mulBreak = $('.paused .mulbreak');
-  let shownMult = 1, whyTimer = 0, runCount = null, shownRun = -1;
+  let shownMult = 1, whyTimer = 0, runCount = null, shownRun = -1, runTextAt = 0, medalAt = 0;
   let shownSpeed = -1, shownTotal = -1, shownChain = -1, shownBoost = '';
   const liveEl = $('.presslive'), liveName = $('.presslive b'), liveSub = $('.presslive small'), liveArc = $('.presslive .arc i');
   let liveKey = '';
@@ -397,42 +405,45 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     /** Line score, multiplier, Flow and the line timer, every frame. */
     setLine({ total: t, mult: m, flow, flowOn, timer: tf, open, fade = 0, style = 0, run = null, shown = null, pace = null }) {
       const fading = open && fade > 0;
-      scoreEl.classList.toggle('fading', fading);
-      tricks.classList.toggle('fading', fading);
-      if (fading) scoreEl.style.setProperty('--fade', fade.toFixed(2));
+      cls(scoreEl, 'fading', fading);
+      cls(tricks, 'fading', fading);
+      if (fading) cssVar(scoreEl, '--fade', fade.toFixed(2));
       const v = Math.round(t);
       if (v !== shownTotal) { total.textContent = fmt(v); shownTotal = v; }
       // trick depth 3.4: the style the line has earned so far, paid at the bank (air plan S1: the multiplier itself
       // is the one number beside the total)
-      multText.textContent = style > 0 ? `STYLE +${Math.round(style * 100)}%` : '';
-      mult.style.visibility = open && style > 0 ? 'visible' : 'hidden';
+      txt(multText, style > 0 ? `STYLE +${Math.round(style * 100)}%` : '');
+      sty(mult, 'visibility', open && style > 0 ? 'visible' : 'hidden');
       // air plan S1: one multiplier, line x LINK (`shown`; the line multiplier alone without it)
       const sm = shown ?? m;
-      multX.textContent = `x${sm % 1 ? sm.toFixed(1) : sm}`;
-      multX.style.opacity = open && sm > 1 ? '1' : '0';
-      total.parentElement.style.opacity = open ? '1' : '0.45';
+      txt(multX, `x${sm % 1 ? sm.toFixed(1) : sm}`);
+      sty(multX, 'opacity', open && sm > 1 ? '1' : '0');
+      sty(total.parentElement, 'opacity', open ? '1' : '0.45');
       if (sm < shownMult - 1e-9 && !open) { multX.classList.remove('reset'); void multX.offsetWidth; multX.classList.add('reset'); }
       shownMult = sm;
-      // the run total counts up over COUNT_MS when it jumps (a bank), and the pace to the next medal
+      // the run total counts up over COUNT_MS when it jumps (a bank), and the pace to the next medal; the numbers
+      // change at most 10 times a second (the final value at once)
       if (run !== null) {
         const now = performance.now();
         if (!runCount || runCount.to !== run) runCount = { from: runCount ? runCount.cur : run, to: run, t0: now, cur: runCount ? runCount.cur : run };
         const k = Math.min(1, (now - runCount.t0) / 500);
         runCount.cur = runCount.from + (runCount.to - runCount.from) * (sticky ? 1 : k * (2 - k));
         const rv = Math.round(runCount.cur);
-        if (rv !== shownRun) { runEl.textContent = `RUN ${fmt(rv)}`; shownRun = rv; }
-        runMedal.textContent = pace ? `${pace.medal} ${Math.floor(pace.k * 100)}%` : 'GOLD!';
-        paceEl.style.setProperty('--medal', MEDAL_HEX[pace ? pace.medal : 'GOLD']);
-        paceBar.style.width = `${((pace ? pace.k : 1) * 100).toFixed(1)}%`;
+        const tick = sticky || now >= runTextAt || rv === runCount.to;
+        if (rv !== shownRun && tick) { runEl.textContent = `RUN ${fmt(rv)}`; shownRun = rv; runTextAt = now + 100; }
+        const medal = pace ? `${pace.medal} ${Math.floor(pace.k * 100)}%` : 'GOLD!';
+        if (medal !== runMedal._jt && (sticky || now >= medalAt || !pace)) { txt(runMedal, medal); medalAt = now + 100; }
+        cssVar(paceEl, '--medal', MEDAL_HEX[pace ? pace.medal : 'GOLD']);
+        bar(paceBar, pace ? pace.k : 1);
       }
-      flowBar.style.width = `${flow.toFixed(1)}%`;
-      flowBox.classList.toggle('on', flowOn);
-      flowWord.classList.toggle('on', flowOn);
-      timer.style.visibility = open ? 'visible' : 'hidden';
-      timerBar.style.width = `${(tf * 100).toFixed(1)}%`;
+      bar(flowBar, flow / 100);
+      cls(flowBox, 'on', flowOn);
+      cls(flowWord, 'on', flowOn);
+      sty(timer, 'visibility', open ? 'visible' : 'hidden');
+      bar(timerBar, tf);
       // the line clock: full while safe, drains to the bank (the line's own timer: LINE_OPEN then LINE_FADE)
-      clockEl.style.visibility = open ? 'visible' : 'hidden';
-      clockBar.style.width = `${(tf * 100).toFixed(1)}%`;
+      sty(clockEl, 'visibility', open ? 'visible' : 'hidden');
+      bar(clockBar, tf);
     },
     /** Air plan S1: the multiplier rose: it bumps, and the reason slides out under it for 0.8 s. */
     multUp(why) {
@@ -451,7 +462,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       const key = `${(on ? burst : meter).toFixed(3)}|${full}|${on}`;
       if (key === shownBoost) return;
       shownBoost = key;
-      boostBar.style.width = `${((on ? burst : meter) * 100).toFixed(1)}%`;
+      bar(boostBar, on ? burst : meter);
       boostEl.classList.toggle('full', full);
       boostEl.classList.toggle('on', on);
       boostLbl.textContent = on ? 'BOOST!' : full ? 'BOOST  ·  DOUBLE TAP' : 'BOOST';
@@ -543,11 +554,11 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     },
     /** Fun pass 1e: the LINE link multiplier, its timer (0..1) and the lane's name. */
     setLink(mult, timer, lane) {
-      linkEl.classList.toggle('show', mult > 1 || !!lane);
-      linkMul.textContent = `x${mult % 1 ? mult.toFixed(2).replace(/0$/, '') : mult}`;
-      linkLane.textContent = lane ? LANE_NAMES[lane] : '';
-      linkEl.style.setProperty('--lane', LANE_HEX[lane] || '#fff');
-      linkBar.style.width = `${(timer * 100).toFixed(1)}%`;
+      cls(linkEl, 'show', mult > 1 || !!lane);
+      txt(linkMul, `x${mult % 1 ? mult.toFixed(2).replace(/0$/, '') : mult}`);
+      txt(linkLane, lane ? LANE_NAMES[lane] : '');
+      cssVar(linkEl, '--lane', LANE_HEX[lane] || '#fff');
+      bar(linkBar, timer);
     },
     /** Fun pass 1g: a pop-up over the rider (points and a name), kept for FEEL.POPUP_TIME. */
     popup(text, sub = '', accent = '#FFC21A') {
