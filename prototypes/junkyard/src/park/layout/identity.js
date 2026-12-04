@@ -172,11 +172,11 @@ for (const [name, z] of Object.entries(ZONE_IDENTITY)) z.name = name;
 export const ISLANDS = Object.values(ZONE_IDENTITY).flatMap((z) => z.islands.map((i) => ({ ...i, zone: z.name })));
 
 /** Skin class of a placed feature for the mix: 'natural', 'builtSnow' or 'steel'. `kind` is the list it comes from
- * (KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, RAILS, BOXES, STAIRS, BONKS). Wood slides (rail `mat` log or fence) and
+ * (KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, RAILS, BOXES, STAIRS, BONKS). Wood slides (rail `material` log or fence) and
  * natural-skin snow shapes are natural. */
 export function skinClassOf(f, kind) {
   if (kind === 'RAILS' || kind === 'BOXES' || kind === 'STAIRS' || kind === 'BONKS') {
-    if (f.mat === 'log' || f.mat === 'fence' || f.skin === 'natural') return 'natural';
+    if (f.material === 'log' || f.material === 'fence' || f.skin === 'natural') return 'natural';
     if (kind === 'RAILS' && f.shape === 'wall') return 'builtSnow';
     return 'steel';
   }
@@ -199,4 +199,4 @@ export const ZONE_RATCHET = {
 };
 export const ZONE_RATCHET_STAGES = Object.keys(ZONE_RATCHET);
 /** The row asserted today. Each layout stage of the plan moves it one row on. */
-export const ZONE_RATCHET_STAGE = 'Z0';
+export const ZONE_RATCHET_STAGE = 'Z1';

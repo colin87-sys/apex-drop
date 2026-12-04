@@ -18,9 +18,11 @@ import { SOLIDS } from '../../park/solids.js';
 import { seamWalls } from '../../park/seams.js';
 import { RAIL_PATHS } from '../../park/rails.js';
 import { groundAt, snowAt } from '../../park/terrain.js';
-import { quarterExtent } from '../../park/footprints.js';
+import { quarterExtent, rotFrame, toWorldFrame } from '../../park/footprints.js';
 import { COURT_GATE } from '../../park/colliders.js';
 import { PALETTE, FIDELITY } from '../../config.js';
+import { SKINS } from '../../park/layout/identity.js';
+import { skinOf } from '../../park/zones.js';
 import { RAIL_Q_BY_ID, railAt } from '../../sim/railQuery.js';
 import { decalQuad } from './decals.js';
 import { atlasRect, ATLAS_WORDS } from '../graffiti.js';
@@ -814,9 +816,11 @@ export function buildMainlineProps() {
   for (const k of KICKERS) {
     if (!k.zone || k.zone === 'garden') continue;
     const pb = pick(k.c[1], k.c[0]);
-    kickerMarks(pb, k);
+    // zone themes Z3a: a natural-skin kicker has no paint and no flags, one wand at its lip (naturalLip)
+    const natural = !SKINS[skinOf(k)].paint;
+    if (natural) naturalLip(pb, k); else kickerMarks(pb, k);
     // flags at the lips of the bigger jumps, a floodlight tower and catch fences at the Kings and the Last Send
-    if (k.H >= 2.5 && k.W >= 5) for (const s of [-1, 1]) if (!(s < 0 ? k.seamL : k.seamR)) flag(pb, k.c[0] + s * (k.W / 2 + 2.2), k.c[1] - 1.5, lineColour(k.c[0]), s);
+    if (!natural && k.H >= 2.5 && k.W >= 5) for (const s of [-1, 1]) if (!(s < 0 ? k.seamL : k.seamR)) flag(pb, k.c[0] + s * (k.W / 2 + 2.2), k.c[1] - 1.5, lineColour(k.c[0]), s);
     if (/^PLX/.test(k.id)) floodTower(pb, k.c[0] - k.W / 2 - 6, k.c[1] + 6, 13);
     if (k.id === 'LSK1') for (const s of [-1, 1]) floodTower(pb, s * (k.W / 2 + 22), k.c[1] + 12, 15); // (physics audit C3: outside the Quad row)
   }
@@ -830,7 +834,7 @@ export function buildMainlineProps() {
   poolAndSlides(pick(FIDELITY.POOL_AT[1], FIDELITY.POOL_AT[0]));
   spiralStairs(pick(730, -115));
   for (const g of TERRAFORM) if (g.id === 'SUMP') splashPad(pick(g.c[1], g.c[0]), g);
-  for (const path of RAIL_PATHS) if (path.rail.zone && path.rail.zone !== 'garden') railProp(pick(path.pts[2], path.pts[0]), path);
+  for (const path of RAIL_PATHS) if (path.rail.zone && path.rail.zone !== 'garden') (WOOD_RAILS[path.rail.material] || railProp)(pick(path.pts[2], path.pts[0]), path);
   for (const s of STAIR_PROPS) stairProp(pick(s.pz0, s.px0), s);
   for (const b of BONKS) if (b.zone && b.zone !== 'garden') bonkProp(pick(b.at[1], b.at[0]), b);
   SCENERY_BOXES.forEach((b, i) => sceneryProp(pick(b.c[1], b.c[0]), b, i));
@@ -844,3 +848,56 @@ export function buildMainlineProps() {
   for (const k of Object.keys(builders)) if (!builders[k].parts.length && !builders[k].decals) delete builders[k];
   return { builders };
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Zone themes Z3a (junkyard-proto/v2-zones/FABLE-ZONE-THEMES-PLAN.md, 2.2): the natural skin's lip marker and the
+// wood slides
+// ---------------------------------------------------------------------------------------------------------
+/** A natural lip's one marker (rule R8): a bamboo wand at the lip's right edge, leaning a little downhill, with a
+ *  strip of tape in the lane colour near its top. About 12 triangles. */
+function naturalLip(pb, k) {
+  const fr = k.rot ? rotFrame(k) : null;
+  const [x, z] = fr ? toWorldFrame(fr, k.c[0] + k.W / 2 + 0.9, k.c[1] - 0.6) : [k.c[0] + k.W / 2 + 0.9, k.c[1] - 0.6];
+  const y = snowAt(x, z);
+  pb.rod(W(x, y - 0.3, z), W(x + 0.05, y + 1.9, z + 0.15), 0.025, { colour: lin('#C9A96A'), cap: 0, ink: false }, 3);
+  const g = new THREE.PlaneGeometry(0.06, 0.45);
+  g.rotateZ(-0.35);
+  g.translate(x + 0.2, y + 1.65, -(z + 0.12));
+  pb.add(g, { colour: lin(lineColour(k.c[0])), cap: 0, ink: false, sway: 1 });
+}
+
+/** A fallen log (rail material 'log'): a bark-brown trunk along the rail's path with a snow cap, its stubs of branches
+ *  and a root plate at the uphill end. */
+function logRail(pb, path) {
+  const r = path.rail, rad = (r.d || 0.45) / 2;
+  addPaintedTube(pb, path, { colour: '#5B4632', radius: rad, radial: 8, segs: Math.max(2, Math.round(path.length / 2)), ink: false });
+  const a = path.pts, n = a.length / 3;
+  for (let i = 1; i < n - 1; i += Math.max(1, Math.floor(n / 4))) {
+    const x = a[i * 3], y = a[i * 3 + 1] - rad, z = a[i * 3 + 2], s = i % 2 ? 1 : -1;
+    pb.rod(W(x, y, z), W(x + s * 0.7, y + 0.5, z + 0.2), 0.06, { colour: lin('#4A3828'), cap: 1, ink: false }, 4);
+  }
+  const g = new THREE.CylinderGeometry(rad * 2.2, rad * 2.2, 0.25, 7);
+  g.rotateX(Math.PI / 2);
+  g.translate(a[0], a[1] - rad, -(a[2] - 0.15));
+  pb.add(g, { colour: lin('#4A3828'), cap: 1, chip: 0.3, ink: false });
+}
+
+/** A snow fence (rail material 'fence'): grey weathered boards between posts, its top rail the ridden edge. */
+function fenceRail(pb, path) {
+  const a = path.pts, n = a.length / 3;
+  const wood = (hex, o = {}) => ({ colour: lin(hex), rust: 0, chip: 0.4, cap: 1, ink: false, ...o });
+  for (let i = 0; i < n - 1; i++) {
+    const x0 = a[i * 3], y0 = a[i * 3 + 1], z0 = a[i * 3 + 2], x1 = a[i * 3 + 3], y1 = a[i * 3 + 4], z1 = a[i * 3 + 5];
+    const y = Math.min(y0, y1), g = groundAt((x0 + x1) / 2, (z0 + z1) / 2) - 0.2;
+    // the top rail (ridden), two lower boards, and slats
+    pb.box(Math.min(x0, x1) - 0.06, y - 0.12, -Math.min(z0, z1), Math.max(x0, x1) + 0.06, y, -Math.max(z0, z1), wood('#8A8274'));
+    for (const h of [0.35, 0.65]) pb.box(Math.min(x0, x1) - 0.03, g + (y - g) * h - 0.08, -Math.min(z0, z1), Math.max(x0, x1) + 0.03, g + (y - g) * h + 0.08, -Math.max(z0, z1), wood('#7A7366'));
+  }
+  const L = path.length;
+  for (let s = 0; s <= L; s += Math.max(2, L / Math.max(1, Math.round(L / 2.5)))) {
+    const i = Math.min(n - 1, Math.round((s / L) * (n - 1)));
+    const x = a[i * 3], top = a[i * 3 + 1], z = a[i * 3 + 2];
+    pb.box(x - 0.08, groundAt(x, z) - 0.3, -(z - 0.08), x + 0.08, top + 0.1, -(z + 0.08), wood('#6E6759'));
+  }
+}
+const WOOD_RAILS = { log: logRail, fence: fenceRail };
