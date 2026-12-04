@@ -236,7 +236,8 @@ async function collect(page) {
   return page.evaluate(() => ({
     events: window.__events.slice(window.__ev0).map((e) => {
       const o = { type: e.type };
-      for (const k of ['kind', 'dir', 'name', 'grade', 'steps', 'mult', 'from', 'air', 'airTime', 'perfect', 'rail', 'how', 'left', 'id', 'wall', 'pop', 'time', 'peaked']) if (e[k] !== undefined) o[k] = typeof e[k] === 'number' ? +e[k].toFixed(2) : e[k];
+      for (const k of ['kind', 'dir', 'name', 'grade', 'steps', 'mult', 'from', 'air', 'airTime', 'perfect', 'rail', 'how', 'left', 'id', 'wall', 'pop', 'time', 'peaked', 'tier', 'set']) if (e[k] !== undefined) o[k] = typeof e[k] === 'number' ? +e[k].toFixed(2) : e[k];
+      if (Number.isFinite(e.t)) o.t = +e.t.toFixed(3); // (pipe plan P2: the sim time, for trick-start after the take-off)
       if (e.tricks) o.tricks = e.tricks.map((t) => t.name);
       return o;
     }),
@@ -463,12 +464,18 @@ SCENARIOS.push({
   check: (r) => { const gr = r.events.filter((e) => e.type === 'grab').map((e) => e.name); return { pass: gr.length > 0, actual: gr.join(',') || 'no grab' }; },
 });
 
-// ---- the half pipe (pipe plan P0, section 1.4 and 9; P1: the lock-on and the pop law). The diagonal flick row is
-// still the baseline: stage P2 makes it pop with its spin.
+// ---- the half pipe (pipe plan P0, section 1.4 and 9; P1: the lock-on and the pop law; P2: the take-off rules: a
+// diagonal pops with its spin, the duck's lift is a charged pop)
 const wallTakeoff = (ev) => ev.find((e) => e.type === 'takeoff' && e.kind === 'quarter');
 const wallKind = (ev) => { const k = wallTakeoff(ev); if (k) return `air ${k.air} s${k.pop ? ' popped' : ''}`; const w = ev.find((e) => e.type === 'wall' && e.kind); return w ? `wall ${w.kind}` : 'nothing'; };
 const readOf = (r) => r.inputs.map((i) => `${i.sig} [${i.mode}${i.wall ? ', wall' : ''}${i.zone ? ', gold' : ''}]`).join('; ') || 'nothing read';
 const hudAll = (tr) => [...new Set(tr.flatMap((s) => s.hud))];
+/** Pipe plan P2 (A6): the wall's take-off popped with that direction and its spin started within 0.05 s of it. */
+const thrownAt = (r, dir) => {
+  const k = wallTakeoff(r.events); if (!k || !k.pop || !k.set || k.set.dir !== dir) return false;
+  const st = r.events.find((e) => e.type === 'trick-start' && e.t >= k.t - 1e-9);
+  return !!(st && st.t - k.t <= 0.05 + 1e-9);
+};
 const PIPE_ROWS = [
   // the owner's case: a hand-steered line (56 km/h entry, 46 degrees) carves the first wall; a tap or flick up near its
   // top is read and does nothing
@@ -480,7 +487,9 @@ const PIPE_ROWS = [
   { name: 'pipe-gold-tap', stage: { visit: 4, when: 'gold' }, gesture: 'tap in the gold zone (fourth wall, hands-off line)', play: (h) => h.tap(),
     expected: 'a popped air off the wall, PERFECT POP on screen', check: (r) => { const k = wallTakeoff(r.events); return !!(k && k.pop) && hudAll(r.trace).some((x) => /PERFECT POP/.test(x)) && r.events.some((e) => e.type === 'pop' && e.perfect); } },
   { name: 'pipe-gold-flick-up-left', stage: { visit: 4, when: 'gold' }, gesture: 'flick up-left in the gold zone (fourth wall)', play: (h) => h.flick(IDEAL['up-left'] + ERR['up-left']),
-    expected: 'today (baseline): a pre-wind, no pop: the plain air of the wall, no trick at the take-off', check: (r) => { const k = wallTakeoff(r.events); return !!k && !k.pop && r.inputs.some((i) => /preFlick:up-left/.test(i.sig)); } },
+    expected: 'pipe plan P2: a pop with popDir up-left; its spin starts at the take-off (within 0.05 s)', check: (r) => thrownAt(r, 'up-left') },
+  { name: 'pipe-gold-flick-up-right', stage: { visit: 4, when: 'gold' }, gesture: 'flick up-right in the gold zone (fourth wall)', play: (h) => h.flick(IDEAL['up-right'] + ERR['up-right']),
+    expected: 'pipe plan P2: a pop with popDir up-right; its spin starts at the take-off (within 0.05 s)', check: (r) => thrownAt(r, 'up-right') },
   // (pipe plan P5: the fourth wall's hands-off air on the level floor is too short for a flip, so the row pops it first)
   { name: 'pipe-air-flick-up', stage: { visit: 4, when: 'gold' }, gesture: 'tap in the gold zone, then flick up 0.15 s after leaving the lip (fourth wall)',
     play: async (h) => {

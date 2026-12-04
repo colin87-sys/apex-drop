@@ -339,6 +339,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     steerAt: -Infinity, // pipe plan P5: the last time the finger steered (a steer of PIPE.ASSIST_STEER or more)
     exitFrom: null, // pipe plan P5: the pipe wall an exit left over (for OVER THE WALL on the landing)
     wallPre: null, // pipe plan P1: the time of a pop made on the floor just before a locking wall, kept for its lip
+    wallPreDir: null, wallPreCharge: 0, // pipe plan P2: that pop's swiped direction and duck charge
+    wallAhead: false, // pipe plan P2: on the floor within PRE_BUFFER s of a locking wall's foot (control.js reads it)
     lateWall: null, // pipe plan P1: an unpopped lip take-off a tap may still pop: { t, ws, sin, ca, N, inward, H, id }
     wallTheta: 0, // the wall's angle under the board (signed by the wall's side), for the view
     pipeLast: null, // the pipe wall ridden last (the floor assist heads for the other one)
@@ -716,13 +718,15 @@ export function createRider({ spawn = SPAWN } = {}) {
     return { carve: 0, flat: Math.abs(m) < SET.FLAT_MAX && peak <= SET.FLAT_PEAK, mean: m };
   }
   /** The set for a take-off from the snow now: the approach, the duck's charge, the pop and its direction. */
-  function readSet({ pop = false, perfect = false } = {}) {
+  function readSet({ pop = false, perfect = false, wall = false } = {}) {
     const a = readApproach();
     // (a pop kept for the lip hands its charge and direction over in r.popCharge and r.popDir)
     const loaded = pop && (r.popCharge ?? chargeNow()) >= SET.CHARGE_POINT;
     let dir = r.popDir || null;
     if (!dir && r.prewind && r.time - r.prewind.t <= JIB.PREWIND + 1e-9) dir = r.prewind.dir;
     r.prewind = null; r.popDir = null; r.popCharge = undefined;
+    // pipe plan P2: off a wall's lip the approach is the carve up it (no flat base there), and a pop is the pop point
+    if (wall) return { carve: a.carve, flat: false, loaded, perfect: !!perfect, thrown: !!dir, dir, wallPop: !!pop };
     return { carve: a.carve, flat: a.flat, loaded, perfect: !!perfect, thrown: !!dir, dir };
   }
   /** Read-only, for the animation and the HUD: the approach, the lean, the duck's charge, the last tier. */
@@ -1282,17 +1286,22 @@ export function createRider({ spawn = SPAWN } = {}) {
     // the perfect band: the last PERFECT_ARC m of the profile or the last PERFECT_TIME s, whichever starts earlier
     const arc = wallArc(g, w.d, w.v);
     r.wallZone = w.ws > 0 && (arc <= PIPE.PERFECT_ARC || arc / Math.max(0.5, w.ws) < PIPE.PERFECT_TIME);
+    // pipe plan P2: what pops on a wall: a tap, a flick up, the slow swipe up kept down (control.js), a flick up-left
+    // or up-right (popDir: that spin thrown at the lip), and the duck's release (a charged pop; the lift is the pop)
+    const charge = chargeNow();
+    const popIn = input.pop || input.tap || (input.release === 'down' && charge > 0);
+    const popDir = input.popDir || null; // (kept whole: an up-left off a wall's lip is a cork when the air allows)
     // a pop just after a lip slash (LATE_POP: the tap's lift came after the lip) still pops off that lip
-    if ((input.pop || input.flick || input.tap) && w.slash && r.time - w.slash.t <= PIPE.LATE_POP) {
-      w.d = g.xr; w.ws = w.slash.ws; w.pop = 1; w.slash = null;
-      if (input.flick) w.flick = input.flick;
+    if (popIn && w.slash && r.time - w.slash.t <= PIPE.LATE_POP) {
+      w.d = g.xr; w.ws = w.slash.ws; w.pop = 1; w.slash = null; w.popDir = popDir; w.charge = charge;
       wallLaunch(); return;
     }
     // a pop on the way up is kept for the lip; a later one replaces it (a tap in the band upgrades it to PERFECT)
-    if ((input.pop || input.flick || input.tap) && w.ws > 0) {
+    if (popIn && w.ws > 0) {
       w.pop = 1;
       w.perfect = w.perfect || r.wallZone;
-      if (input.flick) w.flick = input.flick;
+      if (popDir) w.popDir = popDir;
+      w.charge = Math.max(w.charge || 0, charge);
     }
     // up the profile: gravity across the axis and friction (the same gravity as the air: what the wall takes the
     // air gives back)
@@ -1322,7 +1331,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         w.top = wallHeight(g, w.d, w.v);
         emit({ type: 'wall', id: q.id, kind: 'lip', top: w.top, height: g.H * taperAt(g, w.v) });
         w.slash = { t: r.time, ws: w.ws };
-        w.ws = -0.9 * w.ws; w.pop = 0; w.perfect = false; w.flick = null;
+        w.ws = -0.9 * w.ws; w.pop = 0; w.perfect = false; w.popDir = null; w.charge = 0;
       } else { wallLaunch(); return; }
     }
     // back on the floor, or off a tapered end
@@ -1371,7 +1380,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const w = r.wallRide, g = w.g, q = g.q;
     const thL = wallTheta(g, g.xr, w.v), ca = Math.cos(w.a), sa = Math.sin(w.a);
     // pipe plan P1: the pop law sets the speed up the profile at the lip
-    const total = w.pop ? wallPopUp(g, w.ws, !!w.perfect) : w.ws;
+    const total = w.pop ? wallPopUp(g, w.ws, !!w.perfect, w.charge || 0) : w.ws;
     if (w.exit && w.pop && total >= PIPE.EXIT_MIN_UP) { wallExitLaunch(total); return; }
     const U = total * Math.sin(thL); // up in the cross-section
     let inward;
@@ -1388,13 +1397,27 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]);
     r.heading = Math.atan2(hx, hz);
     r.speed = clamp(Math.hypot(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
-    const flick = w.flick, popped = !!w.pop, perfect = !!w.perfect;
+    const popped = !!w.pop, perfect = !!w.perfect, trick = wallSet(w, popped, perfect);
     r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
     // a tap just after an unpopped lip still pops it (LATE_POP)
     r.lateWall = popped ? null : { t: r.time, ws: w.ws, sin: Math.sin(thL), ca, N: g.N, inward, g, id: q.id, drop: q.bank ? 0 : Math.max(0.3, wallHeight(g, g.xr, w.v) - wallHeight(g, g.xr - PIPE.REENTRY, w.v)) };
     if (popped) { emit({ type: 'pop', perfect, zone: perfect ? q.id : null, wall: q.id }); if (perfect) addMeter(BOOST.PER_PERFECT_POP); }
-    takeoff(vy, 'quarter', { from: q.id, pop: popped, perfect });
-    if (flick) { r.landing = predict(); r.landingAt = r.time; tricks.flick(flick, airLeft()); }
+    takeoff(vy, 'quarter', { from: q.id, pop: popped, perfect, trick });
+    if (trick.thrown) tricks.flick(trick.thrown, airLeft(), { thrown: true }); // a bank: no set, the spin still starts
+  }
+
+  /** Pipe plan P2: the standard take-off rules off a wall's lip. A locking wall reads the set (the carve up it, the
+   *  duck's charge, the pop, the swiped direction) through takeoff(); a bank keeps the default tier and only throws
+   *  the swiped spin. Returns takeoff()'s `trick` options: the ALLEY-OOP sign, and a bank's spin (thrown). */
+  function wallSet(w, popped, perfect) {
+    const g = w.g, dir = w.va < 0 ? -1 : 1;
+    // the spin whose first quarter turn takes the nose from the lip's outward normal toward the way back up the pipe
+    // (against the travel along its axis): heading + sign x 90 degrees points along -dir V
+    const alley = g.q.pipe ? Math.sign((g.N[1] * -dir * g.V[0]) + (-g.N[0] * -dir * g.V[1])) || 0 : 0;
+    if (!wallLocks(g)) return { alley, thrown: w.popDir || null };
+    r.popDir = w.popDir || null; r.popCharge = w.charge || 0;
+    r.pendingSet = readSet({ pop: popped, perfect, wall: true });
+    return { alley };
   }
 
   /** Pipe plan P5: an exit landed outside the pipe's lip is the gap OVER THE WALL. */
@@ -1418,14 +1441,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]) + PIPE.EXIT_CLEAR;
     r.heading = Math.atan2(hx, hz);
     r.speed = clamp(Math.hypot(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
-    const flick = w.flick, perfect = !!w.perfect;
+    const perfect = !!w.perfect, trick = wallSet(w, true, perfect);
     r.wallRide = null; r.wallZone = false; r.wallTheta = 0; r.lateWall = null;
     emit({ type: 'pop', perfect, zone: perfect ? q.id : null, wall: q.id });
     if (perfect) addMeter(BOOST.PER_PERFECT_POP);
     emit({ type: 'wall', id: q.id, kind: 'exit', x: r.x, z: r.z });
-    takeoff(vy, 'quarter', { from: q.id, pop: true, perfect });
+    takeoff(vy, 'quarter', { from: q.id, pop: true, perfect, trick });
     r.exitFrom = q.id;
-    if (flick) { r.landing = predict(); r.landingAt = r.time; tricks.flick(flick, airLeft()); }
+    if (trick.thrown) tricks.flick(trick.thrown, airLeft(), { thrown: true });
   }
 
   /** Onto a contour wall: from the floor crossing its foot heading into it, or landing on it from the air (`air`).
@@ -1449,7 +1472,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       const sp = Math.hypot(vx, vz), n = Math.hypot(alongH, out) || 1;
       va = sp * alongH / n; ws = sp * out / n;
     }
-    r.wallRide = { g, d, v, a, ws: ws * k, va: va * k, top: 0, pop: 0, perfect: false, flick: null, pumped: false, steerWas: Math.abs(r.steer) > PUMP.STEER };
+    r.wallRide = { g, d, v, a, ws: ws * k, va: va * k, top: 0, pop: 0, perfect: false, popDir: null, charge: 0, pumped: false, steerWas: Math.abs(r.steer) > PUMP.STEER };
     if (!air) {
       // pipe plan P1: ridden on from the floor at LOCK_MIN or more, a locking wall locks on; a pop made just before
       // its foot is kept for the lip
@@ -1458,9 +1481,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       w.pumpLeft = PIPE.AUTO_PUMP;
       // pipe plan P5: a steered line into a pipe wall at EXIT_ANGLE or more is an exit line (it leaves on a pop)
       w.exit = !!(g.q.pipe && g.q.exit !== false && out >= Math.sin(PIPE.EXIT_ANGLE) * Math.hypot(alongH, out) && r.time - r.steerAt <= PIPE.EXIT_STEER_T);
-      if (r.wallPre !== null && r.time - r.wallPre <= PIPE.PRE_BUFFER + 0.1) w.pop = 1;
+      if (r.wallPre !== null && r.time - r.wallPre <= PIPE.PRE_BUFFER + 0.1) { w.pop = 1; w.popDir = r.wallPreDir; w.charge = r.wallPreCharge; }
     }
-    r.wallPre = null;
+    r.wallPre = null; r.wallPreDir = null; r.wallPreCharge = 0; r.wallAhead = false;
     return true;
   }
 
@@ -1598,7 +1621,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.wallRide) { stepWall(dt, input); return; }
     // pipe plan P1: a pop within PRE_BUFFER s of travel of a locking wall's foot, heading into it, is kept for that
     // wall's lip (no floor ollie)
-    if (input.pop && !r.popAt && wallAheadLocks()) { r.wallPre = r.time; input = { ...input, pop: false }; }
+    // (pipe plan P2: with its swiped direction and its charge, a duck's or a press's; r.wallAhead tells control.js)
+    r.wallAhead = !r.popAt && wallAheadLocks();
+    if (input.pop && r.wallAhead) {
+      r.wallPre = r.time;
+      r.wallPreDir = input.popDir || null;
+      r.wallPreCharge = Math.max(chargeNow(), r.pressPop ? r.pressPop.k || 0 : 0);
+      input = { ...input, pop: false };
+    }
     if (r.wallPre !== null && r.time - r.wallPre > PIPE.PRE_BUFFER + 0.1) r.wallPre = null;
     // (a pop already kept for the lip ignores more presses: one pop per take-off)
     if (input.pop && !r.popAt) {
@@ -1884,6 +1914,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         r.vx += lw.N[0] * (lw.inward - inward); r.vz += lw.N[1] * (lw.inward - inward);
       }
       emit({ type: 'pop', perfect: false, zone: null, wall: lw.id, late: true });
+      if (tricks.state.set) tricks.state.set.wallPop = true; // pipe plan P2: a late pop is still the pop point
       input = { ...input, pop: false, tap: false, grabTap: null };
       r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY;
     }

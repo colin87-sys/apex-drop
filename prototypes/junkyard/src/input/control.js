@@ -42,6 +42,10 @@
 //
 // Air plan G1: with AIRFLOW.TAP_GRAB and a source that knows the screen (source.screen() { w, h }), a tap in the air is
 // not a shifty: it is `grabTap` { row, col }, one step, the quarter it touched (the rider latches that grab).
+//
+// Pipe plan P2 (FABLE-PIPE-CONTROLS-PLAN 2.3): on the way up a wall (r.wallRide, ws > 0) or just before a locking
+// wall's foot (r.wallAhead), a flick up-left or up-right pops with `popDir`, and a slow swipe up that stays on the glass
+// pops on the step its press turns 'up' (the pressDir edge).
 import { BOOST, SET, AIRFLOW } from '../config.js';
 import { placeOf } from './gestures.js';
 
@@ -51,8 +55,10 @@ export function createControl(source) {
     actions,
     lastTouch: -Infinity,
     lastTapAt: -Infinity,
+    pressWas: null,
     input(r) {
       let pop = false, tap = false, flick = null, slash = false, flipPress = false, boost = false;
+      const toWall = r.mode === 'RIDE' && ((r.wallRide && r.wallRide.ws > 0) || !!r.wallAhead);
       let switchUp = false, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false, pressKick = false, grabTap = null;
       for (const e of source.drain()) {
         if (e.type === 'down' || e.type === 'tap' || e.type === 'flick') c.lastTouch = r.time;
@@ -82,7 +88,7 @@ export function createControl(source) {
             else if (rail) flick = e.dir;
           } else if (e.dir === 'up') { pop = true; popPress = e.press || null; }
           else if (e.dir === 'down') slash = true;
-          else if (SET.DIAG_POP && (e.dir === 'up-left' || e.dir === 'up-right') && (r.kickerRun || e.press === 'down')) {
+          else if (SET.DIAG_POP && (e.dir === 'up-left' || e.dir === 'up-right') && (r.kickerRun || e.press === 'down' || toWall)) {
             pop = true; popDir = e.dir; popPress = e.press || null;
           } else {
             actions.push({ type: 'carve', dir: e.dir });
@@ -92,10 +98,13 @@ export function createControl(source) {
         }
       }
       const lean = source.steer();
+      const pd = source.pressDir ? source.pressDir() : null;
+      if (pd === 'up' && c.pressWas !== 'up' && toWall) pop = true; // pipe plan P2: the slow swipe up kept down
+      c.pressWas = pd;
       return {
         steer: r.mode !== 'AIR' && r.setZone ? lean * SET.STEER_SCALE : lean, lean, popDir, land, popTap, pop, tap, flick, slash, flipPress, boost,
         press: source.press ? source.press() : false,
-        pressDir: source.pressDir ? source.pressDir() : null,
+        pressDir: pd,
         popPress, switchUp, butter, preFlick, release, pressKick, grabTap,
         grabCell: source.grabCell ? source.grabCell() : null,
         hold: source.holding ? source.holding() : false,

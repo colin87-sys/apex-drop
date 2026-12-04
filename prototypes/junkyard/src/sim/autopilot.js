@@ -161,7 +161,7 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
           flicked = true;
           let f = null;
           while (!f) f = SHOW[show++ % SHOW.length][0];
-          return { steer: 0, pop, flick: f };
+          return { steer: 0, pop: true, popDir: f }; // (pipe plan P2: a wall reads the pop's direction, not a flick)
         }
       }
       if ((r.wallRide && (r.wallRide.g.q.pipe || r.wallRide.ws > 0)) || (!pipeOut(r) && (pipeFloorAt(r.x, r.z) || inPipe(r)))) return { steer: 0, pop, flick, hold, grab, grabTap };
