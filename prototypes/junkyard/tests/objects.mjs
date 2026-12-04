@@ -7,6 +7,7 @@
 // landings.
 import { createRider } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
+import { createScore } from '../src/sim/score.js';
 import * as L from '../src/park/layout.js';
 import { FOOTPRINTS, distanceTo } from '../src/park/footprints.js';
 import { snowAt, insideLimits } from '../src/park/terrain.js';
@@ -19,11 +20,17 @@ const DT = 1 / 120;
 const g = snowAt;
 const MODE = { RIDE: 0, AIR: 1, GRIND: 2 };
 
-/** Ride one line (as conflict.test.mjs) and keep a trace. */
-export function rideTrace(line, seed) {
+const OBJECT_EVENTS = new Set(['hoop', 'bonk', 'graze', 'gate', 'over', 'under', 'knock', 'spray', 'scrap']);
+
+/**
+ * Ride one line (as conflict.test.mjs) and keep a trace. With `score`, a score runs beside the rider (as in the
+ * game: its Flow boost acts on the rider) and the ride returns its banked total and the world objects' events.
+ */
+export function rideTrace(line, seed, { score = false } = {}) {
   const r = createRider(), ap = createAutopilot({ line }), rnd = L.mulberry32(seed || 1);
-  let t = 0, wob = 0, tgt = 0, seen = 0, n = 0;
-  const s = [], ev = [];
+  const sc = score ? createScore() : null;
+  let t = 0, wob = 0, tgt = 0, n = 0, from = null;
+  const s = [], ev = [], objs = [];
   while (t < 260 && r.z < 2292) {
     if (seed && Math.floor(t * 2) !== Math.floor((t - DT) * 2)) tgt = (rnd() * 2 - 1) * 0.04;
     wob += (tgt - wob) * 0.05;
@@ -31,14 +38,17 @@ export function rideTrace(line, seed) {
     r.step(DT, { ...inp, steer: Math.max(-1, Math.min(1, (inp.steer || 0) + (seed ? wob : 0))) });
     t += DT;
     if (n++ % 2 === 0) s.push({ t, x: r.x, y: r.y, z: r.z, m: MODE[r.mode] ?? 0, v: r.speed });
-    for (; seen < r.events.length; seen++) {
-      const e = r.events[seen];
-      if (e.type === 'takeoff') ev.push({ k: 'to', t, id: e.from || null, x: r.x, z: r.z });
-      else if (e.type === 'land') ev.push({ k: 'ld', t, x: r.x, z: r.z, surface: e.surface });
+    for (const e of r.events) {
+      if (sc) sc.event(e, r);
+      if (e.type === 'takeoff') { from = e.from || null; ev.push({ k: 'to', t, id: from, x: r.x, z: r.z }); }
+      else if (e.type === 'land') ev.push({ k: 'ld', t, x: r.x, z: r.z, surface: e.surface, from });
       else if (e.type === 'grind') ev.push({ k: 'gr', t, id: e.rail, x: r.x, z: r.z });
+      if (OBJECT_EVENTS.has(e.type)) objs.push(e);
     }
+    r.events.length = 0;
+    if (sc) sc.step(DT, r);
   }
-  return { line, seed, time: t, s, ev };
+  return { line, seed, time: t, s, ev, objs, banked: sc ? sc.banked + sc.lineTotal() : null };
 }
 
 /** The 32 rides (8 lines x 4 seeds). */

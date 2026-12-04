@@ -150,7 +150,7 @@ export function createEffects(scene, { quality = 1 } = {}) {
         const h = r.heading, side = (r.lean || 0) >= 0 ? -1 : 1;
         spray(Math.round(FX.SLASH_WALL * quality), x, y, z, Math.cos(h) * side + Math.sin(h) * 0.4, Math.sin(h) * side - Math.cos(h) * 0.4, 5.5, 3.6, 0.5, 0.3);
       } else if (e.type === 'bonk' || e.type === 'hoop') {
-        const id = e.type === 'hoop' ? 'H1' : e.id;
+        const id = e.type === 'hoop' ? (e.id || 'H1') : e.id;
         const w = wob.find((o) => o.id === id);
         if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = e.type === 'hoop' ? 0.5 : 1; }
       } else if ((e.type === 'graze' && (e.how === 'tap' || e.how === 'wire' || e.how === 'roof')) || e.type === 'smack') {

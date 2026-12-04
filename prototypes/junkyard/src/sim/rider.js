@@ -16,11 +16,12 @@ import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GA
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
-import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, HOOP_ZONE, laneAt } from '../park/zones.js';
+import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
 import { createTricks } from './tricks.js';
 import { shapeLaunch, perfectPopUp, snowWall } from './launch.js';
 import { airContacts, newContacts } from './collide.js';
+import { createObjectSense, ringFrom } from './objects.js';
 import { wallsNear, wallAt, wallDist, wallSpan } from '../park/colliders.js';
 import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, TOWS_Q, towAt } from './railQuery.js';
 
@@ -298,7 +299,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     excludeUntil: 0,
     gapFrom: null, // the rail a gap pop left from
     bonked: new Set(),
-    hoop: false, // the hoop magnet is live (after a K6 takeoff, until the hoop plane)
+    hoop: null, // the armed ring (sim/objects.js RINGS): after a take-off from its parent, until its plane
     railZone: false, // inside a rail's gold pop zone
     pressHeld: false,
     meter: 0, // fun pass 1d: the boost meter 0..1, filled by tricks, grabs, rails and perfects
@@ -320,6 +321,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   // start moving with the ground, so a spawn on a steep face rides on instead of taking off
   r.vy = groundVy(r);
   const emit = (e) => { r.events.push({ t: r.time, ...e }); };
+  const objects = createObjectSense(emit);
   const tricks = createTricks(r, emit);
   r.tricks = tricks;
   r.pressT = 0;
@@ -631,7 +633,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.latePop = lk && lk.zone !== 'garden' ? { t: r.time, k: lk } : null;
     endContact();
     r.contacts = newContacts(); // physics audit C.4: this air's taps, close calls and smacks
-    r.hoop = r.takeoffFrom === HOOP_ZONE.from;
+    r.hoop = ringFrom(r.takeoffFrom); // the ring this take-off arms (sim/objects.js), or null
     tricks.takeoff();
     r.railEta = -1;
     r.predictIn = 0;
@@ -696,7 +698,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       else if (gp.onto) hit = surface === gp.onto;
       if (hit) { r.stats.gaps++; emit({ type: 'gap', id: gp.id, label: gp.label, points: gp.points }); }
     }
-    r.airTime = 0; r.landing = null; r.wall = null; r.hoop = false; r.gapFrom = null;
+    r.airTime = 0; r.landing = null; r.wall = null; r.hoop = null; r.gapFrom = null;
   }
 
   /** Back down on a contour wall (FABLE-REVIEW 2a item 7): no heading snap; the velocity is projected on the wall
@@ -717,7 +719,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.stats.landings++;
     r.pump.landAt = r.time;
     emit({ type: 'land', grade: res.grade, airTime: r.airTime, from: r.takeoffFrom, surface: 'snow', x: r.x, z: r.z, speed: r.speed, e: res.e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, wall: on ? r.wallRide.g.q.id : null });
-    r.airTime = 0; r.landing = null; r.wall = null; r.hoop = false; r.gapFrom = null;
+    r.airTime = 0; r.landing = null; r.wall = null; r.hoop = null; r.gapFrom = null;
   }
 
   /** The end of an air (onto snow, a box or a rail): the landing snap, the grade and this air's tricks. */
@@ -788,7 +790,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     emit({ type: 'grind', rail: q.id, shape: q.shape, material: q.material, how, dir, speed: r.speed });
     const gp = r.gapFrom && GAP_BY_RAIL[r.gapFrom];
     if (gp && gp.to === q.id) { r.stats.gaps++; emit({ type: 'gap', id: gp.id, label: gp.label, points: gp.points }); }
-    r.airTime = 0; r.landing = null; r.hoop = false; r.gapFrom = null;
+    r.airTime = 0; r.landing = null; r.hoop = null; r.gapFrom = null;
   }
 
   function railStyle(g) {
@@ -1468,15 +1470,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     // a pull never slows the rider under the speed floor
     const h2 = Math.hypot(r.vx, r.vz);
     if (h2 < RIDE.SPEED_MIN) { const k = RIDE.SPEED_MIN / Math.max(1e-6, h2); r.vx *= k; r.vz *= k; }
-    // the hoop: pull toward the centre of H1 where the rider crosses its plane
-    if (r.hoop && r.vz > 0.5 && r.z < HOOP_ZONE.z) {
-      const T = (HOOP_ZONE.z - r.z) / r.vz;
-      const ex = HOOP_ZONE.x - (r.x + r.vx * T);
-      const ey = HOOP_ZONE.y - (r.y + 0.8 + r.vy * T - 0.5 * AIR.GRAVITY * T * T);
-      const d = Math.hypot(ex, ey), T2 = Math.max(0.1, T);
-      const a = Math.min(AIR.HOOP_MAGNET, (2 * d) / (T2 * T2));
-      if (d > 1e-4) { r.vx += (ex / d) * a * dt; r.vy += (ey / d) * a * dt; }
-    }
+    // the armed ring (H1 or a world object's ring): pull toward its centre where the rider crosses its plane
+    objects.magnet(r, dt);
   }
 
   const CONTACT_CB = {
@@ -1500,14 +1495,8 @@ export function createRider({ spawn = SPAWN } = {}) {
         emit({ type: 'bonk', id: b.id, kind: b.kind });
       }
     }
-    // threading the hoop
-    if (r.hoop && oz < HOOP_ZONE.z && r.z >= HOOP_ZONE.z) {
-      r.hoop = false;
-      const d = Math.hypot(r.x - HOOP_ZONE.x, r.y + 0.8 - HOOP_ZONE.y);
-      const gp = GAPS.find((g) => g.through === HOOP_ZONE.id);
-      if (d < HOOP_ZONE.innerR) { r.stats.gaps++; emit({ type: 'gap', id: gp.id, label: gp.label, points: gp.points }); }
-      emit({ type: 'hoop', through: d < HOOP_ZONE.innerR, d });
-    }
+    // threading the armed ring (sim/objects.js)
+    objects.thread(r, oz);
   }
 
   function stepAir(dt, input) {
@@ -1601,6 +1590,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   r.step = (dt, input = {}) => {
+    const ox = r.x, oy = r.y, oz = r.z, ev0 = r.events.length;
     r.time += dt;
     r.burstT = Math.max(0, r.burstT - dt);
     r.stagger = Math.max(0, r.stagger - dt);
@@ -1611,6 +1601,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.mode !== MODE.GRIND) r.railZone = false;
     r.speedNow = r.mode === MODE.AIR ? Math.hypot(r.vx, r.vz) : r.speed;
     r.stats.minSpeed = Math.min(r.stats.minSpeed, r.speedNow);
+    objects.step(r, ox, oy, oz, ev0); // world objects' sensors (sim/objects.js): events only
     r.run.top = Math.max(r.run.top, r.speedNow);
     finishAndLift();
 

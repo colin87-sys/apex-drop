@@ -1,0 +1,206 @@
+// World object sensors (junkyard-proto/v2-objects/FABLE-WORLD-OBJECTS-PLAN.md 4.1 to 4.3, stage W1). Pure: no
+// three.js. The rider calls three things:
+//
+//   ringFrom(id)                      on a take-off: the ring that take-off arms (r.hoop), or null
+//   sense.magnet(r, dt)               in the air: the armed ring's magnet (H1 keeps AIR.HOOP_MAGNET)
+//   sense.thread(r, oz)               in the air, after the move: the armed ring's plane crossed
+//   sense.step(r, ox, oy, oz, ev0)    once per step after the position update: every other sensor, and the ring's
+//                                     plane; `ev0` is the length of r.events before the step (to see its slashes)
+//
+// Events (score.js scores them, once each as stated):
+//   hoop  { id, through, d, h1, label, points, rim }  a ring's plane crossed (H1 also emits its 'gap', THREADED)
+//   bonk  { id, kind, obj, ground }       a tap target touched (once per air; a ground target once per pass)
+//   graze { how: 'close', id, obj, clear } a pass object within its band at GRAZE_SPEED or more (once per pass)
+//   gate  { id, set, n }                   ridden between the posts; n counts the set's gates in a row
+//   over  { id }                           flown over a scored over (the cable)
+//   under { id, gap }                      ridden or flown under a beam, gap over the head
+//   knock { id, piece, n, of }             a piece knocked (soft, no speed change); all of them: n === of
+//   spray { id }                           a slash within reach of a target or a pass object (once per descent)
+//   scrap { id, n, of }                    a token collected
+// Nothing here changes the rider's speed or path except the ring magnet. Solids stay passable until stage W3.
+import { OBJECTS as OBJ_CFG, AIR } from '../config.js';
+import { OBJECTS, OBJ, collidersOf, clearance, objectsNear, RING_ZONES } from '../park/objects.js';
+import { HOOP_ZONE, BONK_TARGETS, laneAt } from '../park/zones.js';
+import { GAPS } from '../park/layout.js';
+import { snowAt } from '../park/terrain.js';
+
+const H1 = { ...HOOP_ZONE, id: HOOP_ZONE.id, via: HOOP_ZONE.from, magnet: AIR.HOOP_MAGNET, gap: GAPS.find((g) => g.through === HOOP_ZONE.id) || null };
+
+// rings: the first ring of each lane (by pz) pulls at RING_MAGNET_FIRST, the later ones at RING_MAGNET_LATER (D2)
+const seenLane = new Set();
+const OBJ_RINGS = RING_ZONES.slice().sort((a, b) => a.z - b.z).map((z) => {
+  const lane = laneAt(z.x, z.z), first = !seenLane.has(lane);
+  seenLane.add(lane);
+  const o = OBJECTS.find((q) => q.id === z.id);
+  return { ...z, lane, magnet: first ? OBJ_CFG.RING_MAGNET_FIRST : OBJ_CFG.RING_MAGNET_LATER, o };
+});
+/** H1 and the object rings. */
+export const RINGS = [H1, ...OBJ_RINGS];
+const RING_BY_VIA = new Map();
+for (const g of RINGS) if (!RING_BY_VIA.has(g.via)) RING_BY_VIA.set(g.via, g);
+/** The ring a take-off from `id` arms, or null. */
+export const ringFrom = (id) => {
+  const g = (id && RING_BY_VIA.get(id)) || null;
+  return g && (g === H1 || OBJ_CFG.ON) ? g : null;
+};
+
+// a tap object standing where a layout bonk already stands is that bonk (the BONKS table scores it)
+const BONK_IDS = new Set(BONK_TARGETS.map((b) => b.id));
+const bonkTwin = (o) => (o.existing && BONK_IDS.has(o.existing) ? o.existing : (BONK_TARGETS.find((b) => Math.hypot(b.x - o.at[0], b.z - o.at[1]) < 0.5) || {}).id || null);
+/** Tap objects served by a layout bonk: object id -> bonk id. */
+export const BONK_TWINS = Object.fromEntries(OBJECTS.filter((o) => o.verb === 'tap').map((o) => [o.id, bonkTwin(o)]).filter(([, b]) => b));
+
+// what each object needs, once
+const PREP = new Map();
+for (const o of OBJECTS) {
+  if (o.verb === 'ring') continue;
+  // a tap on a layout bonk: the bonk scores it in the air; a ground target's touch on the snow is sensed here
+  if (o.verb === 'tap' && BONK_TWINS[o.id] && !o.ground) continue;
+  if (o.verb === 'over' && (o.quiet || !o.points)) continue; // the bodies under gaps score through their GAPS rows
+  const p = { o, cols: collidersOf(o) };
+  if (o.verb === 'tap') { const y = snowAt(o.at[0], o.at[1]); p.y0 = y + o.h0; p.y1 = y + o.h1; }
+  if (o.verb === 'spray' || o.verb === 'pass') p.spray = { x: o.at[0], z: o.at[1], reach: o.reach || 4 };
+  PREP.set(o.id, p);
+}
+
+const MODE_AIR = 'AIR', MODE_RIDE = 'RIDE';
+const crosses = (ox, oz, nx, nz, a, b) => {
+  const d = (nx - ox) * (b[1] - a[1]) - (nz - oz) * (b[0] - a[0]);
+  if (Math.abs(d) < 1e-12) return false;
+  const s = ((a[0] - ox) * (b[1] - a[1]) - (a[1] - oz) * (b[0] - a[0])) / d;
+  const u = ((a[0] - ox) * (nz - oz) - (a[1] - oz) * (nx - ox)) / d;
+  return s >= 0 && s <= 1 && u >= 0 && u <= 1;
+};
+
+/** The sensors' state for one rider. */
+export function createObjectSense(emit) {
+  const st = {
+    air: new Set(), // once per air (taps)
+    near: new Map(), // id -> inside the band now (passes, ground taps, unders): fires on entry
+    knocked: new Map(), // id -> Set of pieces (reset on a respawn or a lift)
+    scrap: new Map(),
+    sprayed: new Set(),
+    gates: { set: null, n: 0, last: null },
+    mode: null, lastZ: -Infinity,
+  };
+  const reset = () => { st.knocked.clear(); st.scrap.clear(); st.sprayed.clear(); st.near.clear(); st.gates = { set: null, n: 0, last: null }; };
+
+  /** The armed ring's magnet: pull toward its centre where the rider crosses its plane. */
+  function magnet(r, dt) {
+    const g = r.hoop;
+    if (!g || !(r.vz > 0.5) || r.z >= g.z) return;
+    const T = (g.z - r.z) / r.vz;
+    const ex = g.x - (r.x + r.vx * T);
+    const ey = g.y - (r.y + OBJ.CENTRE + r.vy * T - 0.5 * AIR.GRAVITY * T * T);
+    // an object ring pulls only on the miss beyond RING_DEAD m: a line that already threads it is left alone (rule O8)
+    const d = Math.hypot(ex, ey), T2 = Math.max(0.1, T), dead = g === H1 ? 0 : OBJ_CFG.RING_DEAD;
+    if (d <= dead) return;
+    const a = Math.min(g.magnet, (2 * (d - dead)) / (T2 * T2));
+    r.vx += (ex / d) * a * dt; r.vy += (ey / d) * a * dt;
+  }
+
+  function thread(r, oz) {
+    const g = r.hoop;
+    if (!g || !(oz < g.z && r.z >= g.z)) return;
+    r.hoop = null;
+    const d = Math.hypot(r.x - g.x, r.y + OBJ.CENTRE - g.y), through = d < g.innerR;
+    // H1 scores through its GAPS row (THREADED) as before; an object ring scores THREAD, or its own name (SWISH)
+    if (through && g === H1 && g.gap) { r.stats.gaps++; emit({ type: 'gap', id: g.gap.id, label: g.gap.label, points: g.gap.points }); }
+    else if (through) r.stats.gaps++;
+    emit({ type: 'hoop', id: g.id, through, d, h1: g === H1, label: g.label || null, points: g.points ?? null, rim: !through && d - g.innerR < OBJ_CFG.RIM });
+  }
+
+  function step(r, ox, oy, oz, ev0 = r.events.length) {
+    if (!OBJ_CFG.ON) return;
+    // a new air, a respawn or a lift (the rider jumps back up the hill)
+    if (r.mode === MODE_AIR && st.mode !== MODE_AIR) st.air.clear();
+    if (r.z < st.lastZ - 30) reset();
+    st.mode = r.mode; st.lastZ = r.z;
+    // the slashes of this step
+    let slash = false;
+    for (let i = ev0; i < r.events.length; i++) if (r.events[i].type === 'slash') slash = true;
+    const air = r.mode === MODE_AIR, ride = r.mode === MODE_RIDE, sp = r.speedNow ?? r.speed;
+    for (const o of objectsNear(r.z)) {
+      const p = PREP.get(o.id);
+      if (!p) continue;
+      switch (o.verb) {
+        case 'tap': {
+          if (!((air && !BONK_TWINS[o.id]) || (o.ground && ride))) { st.near.delete(o.id); break; }
+          const d = Math.hypot(o.at[0] - r.x, o.at[1] - r.z) - o.r;
+          const inside = d < OBJ.BONK_RANGE && r.y + 1.2 > p.y0 && r.y < p.y1 + 0.4;
+          if (air) { if (inside && !st.air.has(o.id)) { st.air.add(o.id); r.stats.bonks++; emit({ type: 'bonk', id: o.id, kind: o.kind, obj: true, ground: false }); } }
+          else {
+            if (inside && !st.near.get(o.id)) { r.stats.bonks++; emit({ type: 'bonk', id: o.id, kind: o.kind, obj: true, ground: true }); }
+            st.near.set(o.id, inside);
+          }
+          break;
+        }
+        case 'pass': {
+          const d = clearance(p.cols[0], r.x, r.y, r.z), band = d > 0 && d <= OBJ.GRAZE;
+          const was = st.near.get(o.id);
+          if (band && sp >= OBJ.GRAZE_SPEED) {
+            if (!was) st.near.set(o.id, { d });
+            else was.d = Math.min(was.d, d);
+          } else if (was && d > OBJ.GRAZE) {
+            // the pass ends outside the band: a CLOSE CALL at its smallest clearance
+            st.near.delete(o.id);
+            emit({ type: 'graze', how: 'close', id: o.id, obj: true, clear: was.d, mode: r.mode, points: Math.round(OBJ_CFG.CLOSE_CALL + OBJ_CFG.CLOSE_CALL_NEAR * (1 - was.d / OBJ.GRAZE)) });
+          }
+          break;
+        }
+        case 'gate': {
+          if (r.y - snowAt(r.x, r.z) >= OBJ_CFG.GATE_BELOW || !crosses(ox, oz, r.x, r.z, o.a, o.b)) break;
+          const set = o.set || null, gs = st.gates;
+          gs.n = set && gs.set === set ? gs.n + 1 : 1;
+          gs.set = set;
+          emit({ type: 'gate', id: o.id, set, n: gs.n });
+          break;
+        }
+        case 'over': {
+          const c = p.cols[0];
+          if (air && oz < c.z1 && r.z >= c.z0 && r.x >= c.x0 - 0.3 && r.x <= c.x1 + 0.3 && r.y >= c.y1 && !st.air.has(o.id)) { st.air.add(o.id); emit({ type: 'over', id: o.id }); }
+          break;
+        }
+        case 'under': {
+          const c = p.cols[0], inside = r.x >= c.x0 && r.x <= c.x1 && r.z >= c.z0 && r.z <= c.z1;
+          const gap = c.y0 - (r.y + OBJ.BODY_H), ok = inside && gap >= 0 && gap <= OBJ.UNDER_GAP;
+          if (ok && !st.near.get(o.id)) emit({ type: 'under', id: o.id, gap });
+          st.near.set(o.id, ok);
+          break;
+        }
+        case 'knock': {
+          let got = st.knocked.get(o.id);
+          p.cols.forEach((c, k) => {
+            if (got && got.has(k)) return;
+            if (clearance(c, r.x, r.y, r.z) <= 0) {
+              if (!got) st.knocked.set(o.id, (got = new Set()));
+              got.add(k);
+              emit({ type: 'knock', id: o.id, piece: k, n: got.size, of: p.cols.length });
+            }
+          });
+          break;
+        }
+        case 'scrap': {
+          let got = st.scrap.get(o.id);
+          o.pts.forEach(([x, z, h], k) => {
+            if (got && got.has(k)) return;
+            if (Math.hypot(r.x - x, r.z - z, r.y + OBJ.SCRAP_CENTRE - (snowAt(x, z) + h)) < OBJ.SCRAP_R) {
+              if (!got) st.scrap.set(o.id, (got = new Set()));
+              got.add(k);
+              emit({ type: 'scrap', id: o.id, n: got.size, of: o.pts.length });
+            }
+          });
+          break;
+        }
+        default: break;
+      }
+      // a slash on the snow near a spray target or a pass object
+      if (slash && ride && p.spray && !st.sprayed.has(o.id) && Math.hypot(r.x - p.spray.x, r.z - p.spray.z) <= p.spray.reach) {
+        st.sprayed.add(o.id);
+        emit({ type: 'spray', id: o.id });
+      }
+    }
+  }
+
+  return { step, magnet, thread, reset, state: st };
+}

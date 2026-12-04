@@ -708,3 +708,32 @@ export const COLLIDE = {
   TAP_BUFFER: 0.2, // s: a tap gesture this soon before a smack turns it into a tap
   SET_PIECE_REACH: 1.2, // m: an inverted board this far under a set piece's underside is pulled up onto it
 };
+
+// World objects (junkyard-proto/v2-objects/FABLE-WORLD-OBJECTS-PLAN.md 4.1, stage W1): the sensors of
+// src/sim/objects.js and their points in src/sim/score.js. Owner defaults (D1 to D3): the scrap arcs stay, a ring after
+// the first on its lane pulls more weakly, the knock groups stay on the track.
+export const OBJECTS = {
+  ON: true, // the sensors and the object rings run (tests turn them off to compare: rule O8 and the balance)
+  RING_MAGNET_FIRST: 1.2, // m/s2: the first ring of each lane (H1 keeps AIR.HOOP_MAGNET, 2)
+  RING_MAGNET_LATER: 0.6, // m/s2: the rings after it on the same lane (D2: pays aim)
+  RING_DEAD: 0.5, // m: a predicted miss this small gets no pull (the no-input lines thread their rings untouched)
+  RIM: 0.9, // m outside the hole: a RIM
+  THREAD: 400, // gap
+  RIM_POINTS: 100,
+  TAP: 200, // a tap in the air (as SCORE.BONK)
+  GROUND_TAP: 150, // a ground target touched on the snow
+  CLOSE_CALL: 100, // + CLOSE_CALL_NEAR x (1 - d / band): 100 to 200
+  CLOSE_CALL_NEAR: 100,
+  GATE: 150, // + GATE_SET for each gate of the same set before it in a row
+  GATE_SET: 50,
+  OVER: 300, // gap (the cable over Sister Two)
+  LIMBO: 150, // + LIMBO_LOW when the gap over the head is under LIMBO_LOW_GAP
+  LIMBO_LOW: 100,
+  LIMBO_LOW_GAP: 1,
+  SMASH: 40, // a knocked piece
+  STRIKE: 200, // the whole group
+  SPRAYED: 150, // a slash within reach of a target (once per target per descent)
+  SCRAP: 25, // a token
+  SCRAP_LINE: 250, // the whole arc
+  GATE_BELOW: 4, // m: a gate counts under this height above the snow
+};
