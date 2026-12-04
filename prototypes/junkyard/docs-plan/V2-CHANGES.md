@@ -1533,7 +1533,7 @@ One convention everywhere: **left = FLOW (yellow), centre = AIR (pink), right = 
   Medals: no run crosses a threshold, so `MEDALS` is unchanged. Own-lane points are main +26%, yard -8%, courts -18%
   of their mean: outside the plan's 15% balance rule, which is stage L5's job once trick stage 3's showcase does rail
   and wall tricks.
-  After merging trick stage 3 (its medals x1.9): no input main 225k, yard 100k, courts 115k, no medal; showcase main
+  After merging trick stage 3 (its medals x1.9): no input main 217k, yard 100k, courts 115k, no medal; showcase main
   2.73M (1.44 x GOLD), yard 2.41M (1.27), courts 2.87M (1.51), all GOLD and inside stage 3's 1.2 to 1.6 rule, so its
   thresholds stand. Own-lane showcase points are main 342k, yard 226k, courts 266k (main +23%, yard -18%, courts -4% of
   their mean): the yard is the lane L5 still has to lift.

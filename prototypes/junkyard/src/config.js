@@ -149,7 +149,7 @@ export const LANE_STAKES = {
 // The finish card's medal: the run's points
 // (controls fix, the 5 s combo window: the autopilot on main scores 120k with no gestures and 1.31M with its showcase
 // tricks, was 112k and 541k with the 2 s window; the thresholds are unchanged, see V2-CHANGES "Controls fix")
-// Lane themes L1/L2, re-measured with stage 3 merged (`node tools/lane-stakes.mjs`): no input main 225k, yard 100k,
+// Lane themes L1/L2, re-measured with stage 3 merged (`node tools/lane-stakes.mjs`): no input main 217k, yard 100k,
 // courts 115k (no medal); showcase main 2.73M (1.44 x GOLD), yard 2.41M (1.27), courts 2.87M (1.51), all inside the
 // 1.2 to 1.6 rule, so the stage 3 thresholds stand
 // (trick depth stage 3, the plan's re-measure rule: keep them while the main lane's showcase is 1.2 to 1.6 x GOLD,
