@@ -31,7 +31,7 @@ export const SETS = {
   // its lip and from below; the trail signs; the split sign's second line
   n5: [
     ...[['courts-163', 18.3], ['shelf-card', 24.8], ['shelf-lip', 26.3]].flatMap(([name, t]) => ['portrait', 'landscape'].map((view) => ({ name: `n5-${name}-${view}`, q: `?line=courts&t=${t}&freeze=1&tricks=0`, view, wait: '__shotReady', settle: 1500 }))),
-    ...[['shelf-below', '112,2,345,115,3,300'], ['shelf-side', '84,4,318,115,3,298'], ['trail-signs', '106,2,152,110,1.5,172'], ['warning', '113,2,240,111,1.5,262'], ['split-sign', '8,2.2,2,4,3.5,16']]
+    ...[['shelf-below', '112,2,345,115,3,300'], ['shelf-side', '84,4,318,115,3,298'], ['trail-signs', '106,2,152,110,1.5,172'], ['warning', '112,2,254,111,1.8,262'], ['split-sign', '8,2.2,2,4,3.5,16']]
       .map(([name, cam]) => ({ name: `n5-${name}`, q: `?cam=at:${cam}`, view: 'landscape', wait: '__ready', settle: 1500 })),
   ],
   // zone themes Z3b: the Backcountry rebuilt (the Pass to the Shelf and over the cabin; the Spine's tree run)
