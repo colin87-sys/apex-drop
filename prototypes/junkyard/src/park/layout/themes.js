@@ -48,9 +48,11 @@ export const MAX_COSINE = 0.80; // final: between any two of the three lanes, on
 // L0's row is the plan's floor, today's measured values (re-measured at a99dd6a, cluster B1: yard TRANS 26%, main
 // AIR 56% and JIB 36%, courts JIB 38% and AIR 59%, the same as the plan's 0bd89f1). One hit lost from a lane's
 // signature fails it: re-run tools/lane-report.mjs and fix the drift where the report says it happened.
+// The Courts street lane thread raised STREET's floor in L0 and L2 to the rebuilt courts line (44 / 53 / 3 %, five
+// rail kinds): JIB at least 50 %, AIR at most 48 %.
 export const RATCHET = {
-  L0: { band: { FLOW: { TRANS: [0.25, 1] }, AIR: { AIR: [0.55, 1], JIB: [0, 0.37] }, STREET: { JIB: [0.37, 1], AIR: [0, 0.60] } }, maxCosine: 1.00, splits: ['forkLeft'] },
-  L2: { band: { FLOW: { TRANS: [0.33, 1] }, AIR: { AIR: [0.62, 1], JIB: [0, 0.33] }, STREET: { JIB: [0.40, 1], AIR: [0, 0.57] } }, maxCosine: 1.00, splits: ['forkLeft', 'blockRight', 'mainProving', 'provingRight'] },
+  L0: { band: { FLOW: { TRANS: [0.25, 1] }, AIR: { AIR: [0.55, 1], JIB: [0, 0.37] }, STREET: { JIB: [0.50, 1], AIR: [0, 0.48] } }, maxCosine: 1.00, splits: ['forkLeft'] },
+  L2: { band: { FLOW: { TRANS: [0.33, 1] }, AIR: { AIR: [0.62, 1], JIB: [0, 0.33] }, STREET: { JIB: [0.50, 1], AIR: [0, 0.48] } }, maxCosine: 1.00, splits: ['forkLeft', 'blockRight', 'mainProving', 'provingRight'] },
   L3a: { band: { FLOW: { TRANS: [0.33, 1] }, AIR: { AIR: [0.62, 1], JIB: [0, 0.28] }, STREET: { JIB: [0.50, 1], AIR: [0, 0.42] } }, maxCosine: 0.90, splits: ['forkLeft', 'blockRight', 'mainProving', 'provingRight', 'mainBlock'] },
   L3b: { band: { FLOW: { TRANS: [0.35, 1] }, AIR: { AIR: [0.62, 1], JIB: [0, 0.28] }, STREET: { JIB: [0.50, 1], AIR: [0, 0.42] } }, maxCosine: 0.80, splits: ['forkLeft', 'blockRight', 'mainProving', 'provingRight', 'mainBlock', 'blockLeft', 'provingLeft'] },
 };

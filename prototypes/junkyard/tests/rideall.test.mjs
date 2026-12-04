@@ -33,8 +33,6 @@ const KNOWN = [
   // dead space after (over 5 s); flow.test.mjs measures the best of several starts and lists its own pending ones
   ['WRM4', 'dead-after', 'layout: 5.5 s across the pass to BCB4'],
   ['WRB8', 'dead-after', 'layout: 5.02 s to WRM4 (marginal)'],
-  ['YDR2', 'dead-after', 'layout: 5.4 s from the Yard rail to the tower'],
-  ['YDD2', 'dead-after', 'layout: as YDR2 (its box)'],
   ['PLA17', 'dead-after', 'layout: flow.test ALT_PENDING (the fin channel\'s tube)'],
   // not reached, crashes, landings on a rail
   ['BTA20', 'no-approach', 'harness: a ground tap on blockLeft (world-objects plan 5.5) has no kicker or rail before it to pop from'],

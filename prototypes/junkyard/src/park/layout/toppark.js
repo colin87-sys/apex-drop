@@ -31,6 +31,11 @@ const FIELD = collect(
   ] },
   // D-062: the bank on the right of the ball, carved or aired back to the pipe's roll-in
   { QUARTERS: [wall('TPQ1', 'TOPPARK', 'Top bank', -74, 1, 922, 940, { H: 3.0, bank: true, run: 6, contour: true })] },
+  // D-055: the wall-ride slab, 12 m long and 3.3 m high (PR 59 took it out at (-78.5, 889): TPK3's ride-away ran into
+  // it). Courts street lane thread: on the bench below the wedge TPK4, its wall on the right face, into the Top bank TPQ1
+  // (6 m right of the yard line, 15 m left of forkLeft's Trough rail FKR1)
+  { BOXES: [{ id: 'TPD1', name: 'Wall-ride slab', kind: 'slab', c: [-110, 906], sx: 1, sz: 12, H: 3.3 }] },
+  { RAILS: [rail('TPWR1', 'TOPPARK', 'Slab wall ride', 'flat', null, [[-108, 901, 1.0], [-108.9, 906, 3.0], [-108, 911, 1.0]], { shape: 'wall', d: 0.3, ref: undefined, group: 'TPD1', len: 11, friction: 0.6 })] },
   // D-056: a wedge beside the hip
   { KICKERS: [kick('TPK4', 'TOPPARK', 'Top wedge', -84, 878, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 })] },
 );

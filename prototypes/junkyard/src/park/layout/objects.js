@@ -72,8 +72,10 @@ pass('P-BC3a', 'Rock garden, left', 'rock', 'CTK2', [111.2, 343], { H: 1.6, r: 1
 pass('P-BC3b', 'Rock garden, right', 'rock', 'CTK2', [118.8, 350], { H: 1.6, r: 1.2, cat: 'C-017' });
 over('V-BC2', 'The pump shed (PUMP HOUSE)', 'shed', 'CTK3', [112, 118, 404, 412], 3.2, { existing: 'CT-PUMP', points: 0, quiet: true, auto: ['courts'] });
 gate('G-BC4', 'Pass cairns', 'cairn', 'CTK3', [111.5, 455], [118.5, 455], { auto: ['courts'], H: 1.8, r: 0.6, solid: true, phase: 'landing' });
-ring('R-CT1', 'SWISH: the baseline hoop', 'CTK5', [115.6, 622.0], 4.1, { auto: ['courts'], holder: 'a backboard gantry on court 1 baseline', label: 'SWISH', points: 1000, cat: 'D-031' });
-knock('K-CT1', 'Traffic cones', 'cone', 'CTQ1', [[122.6, 696], [127.6, 699], [134.4, 702]], { auto: ['courts'], H: 0.7, r: 0.25 });
+// (the courts street lane rides the stair rail CTR5, not the Baseline drop CTK5: the hoop moved to Buzzer Beater's flight)
+ring('R-CT1', 'SWISH: the buzzer-beater hoop', 'CTK6', [114.7, 682.0], 5.4, { auto: ['courts'], holder: 'a backboard gantry on court 2 baseline', label: 'SWISH', points: 1000, cat: 'D-031' });
+// (moved on along the courts line, past the court kerb CTR11, where the line turns for the Backstop kink)
+knock('K-CT1', 'Traffic cones', 'cone', 'CTQ1', [[128, 707.2], [134, 708.6], [140, 710.0]], { auto: ['courts'], H: 0.7, r: 0.25 });
 knock('K-FK2', 'Plastic barriers', 'barrier', 'WAK2', [[56.6, 884], [54.0, 888]], { H: 0.9, r: 0.5 });
 
 // ---------------- The Fork and the Proving Line: event kit ----------------

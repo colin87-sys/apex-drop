@@ -97,14 +97,33 @@ export const SCENERY_BOXES = [
 ];
 
 // ---- Dense park, stage 4 (FABLE-REVIEW 3.3, catalogue C scenes C to F): the Crane Yard field, px -150 to -80 ----
-// Beside the yard line's own beats: the tower as a roof ride with a snow ramp (C-025; the shed, C-026, came out in stage 6: 10.6 s to its next hit), the shell
+// Beside the yard line's own beats: the tower as a roof ride with a snow ramp (C-025; the shed, C-026, came out in stage 6: 10.6 s to its next hit, and is back in the east lot), the shell
 // wall's bank (C-028, C-030), a table (C-031), the pavilion's flat rail (C-057), the slab wall's ledge (C-055), the
 // Spiral's side rails (C-067, C-068), the rail terrace (C-069) and the twin rails after the Sump (C-074). The shell's
 // downhill wall ride (C-049) and the second stair rail (C-058, YDA11) are not built: the exit ramp YDW2 and the
 // line's own YDR4 stand where they would. The Plumb bank (C-032), the butterfly wall (C-036), the crates rail (C-040)
 // and the shell-side kicker came out when the Shell's buildings turned solid (physics audit C.4): each ran the rider
-// into YDD3 or onto YDR7.
+// into YDD3 or onto YDR7. They and the shed are back, re-placed, in the east lot (the first block below).
 const FIELD = collect(
+  // ---- The east lot (Courts street lane thread): PR 59 took out the shed YDA2, the Plumb bank YDA6, the butterfly
+  // wall YDA7, the crates rail YDA8 and the shell-side kicker YDA9 (each ran into the solid Shell or the crane C3's
+  // mast, or left nothing after it). They come back as one run on the open benches right of the Winch and the
+  // showroom stairs (px -90 to -60, pz 655 to 755), below the Shell, where a rider steering back to the line no
+  // longer crosses it: the shed roof and the crates rail side by side, then a wall ride on a graffiti slab, a bank
+  // that turns the rider back left, and a kicker turned left onto a bar toward the terrace bar YDA18. Ridden with tools/ride-all.mjs at
+  // three speeds and 1.5 m either side: all reached, no crash, each next hit under 4 s (V2-CHANGES).
+  { BOXES: [
+    { id: 'YDA2', name: 'Site shed', kind: 'building', c: [-86, 668], sx: 7, sz: 10, H: 2.5, roofRide: true, alt: true, beat: 'YDT1' },
+    { id: 'YDA7s', name: 'Graffiti slab', kind: 'slab', c: [-75, 708], sx: 1, sz: 12, H: 3.3 },
+  ] },
+  { RAMPS: [{ id: 'YDA2r', name: 'Snow ramp', px: -86, pz0: 655, pz1: 663, W: 5, h0: 0, h1: 'box:YDA2', group: 'YDA2' }] },
+  { RAILS: [
+    rail('YDA8', 'YDT1', 'Crates rail', 'round', 'orange', [[-78, 658, 0.8], [-77, 670, 0.8]]),
+    rail('YDA7', 'YDT1', 'Butterfly wall', 'flat', null, [[-73, 703, 1.0], [-73.9, 708, 3.0], [-73, 713, 1.0]], { shape: 'wall', d: 0.3, ref: undefined, group: 'YDA7s', len: 11, friction: 0.6 }),
+  ] },
+  { RAILS: [rail('YDA19', 'YDT1', 'Lot bar', 'flat', 'craneYellow', [[-80, 771, 0.6], [-89, 786, 0.6]])] },
+  { KICKERS: [kick('YDA9', 'YDT1', 'Lot kicker', -73, 750, 'S', { rot: -20 })] },
+  { QUARTERS: [wall('YDA6', 'YDT1', 'Lot bank', -63, 1, 722, 738, { H: 3.0, bank: true, run: 6, contour: true })] },
   { BOXES: [
     { id: 'YDA1', name: 'Site tower', kind: 'building', c: [-145, 500], sx: 7, sz: 12, H: 4, roofRide: true, alt: true, beat: 'YDK5' },
   ] },

@@ -2,7 +2,8 @@
 // line. Each of the eight named lines is ridden by its autopilot, with no wobble and with three seeded wobbles, and
 // the gaps between hits are measured (tests/flow.mjs says what a hit and a gap are).
 // - No gap over 4.0 s, except a declared rest (flow.mjs RESTS): at most one per zone, at most 6 s.
-// - The median gap per line 1.5 to 3.0 s; the time inside gaps over 4 s at most 8% of the run.
+// - The median gap per line 1.5 to 3.0 s (a rail-to-rail transfer under 0.2 s is not a gap); the time inside gaps
+//   over 4 s at most 8% of the run.
 // - Every line finishes with no respawn and never runs into a building or a slab's side.
 // - Air mix per macro lane: at least 4 airs of 1.8 s and more.
 // - The alternatives (FABLE-REVIEW 1.2 and 3.7, stage 3): every field option is ridden from its line (tests/alts.mjs,
@@ -51,8 +52,12 @@ for (const line of LINES) {
 test('flow: the median gap of every line 1.5 to 3.0 s, at most 8% of the run inside gaps over 4 s', () => {
   const bad = [];
   for (const line of LINES) {
-    const s = summary(run(line, 0));
-    if (s.median < 1.5 || s.median > 3.0) bad.push(`${line}: median ${s.median.toFixed(2)} s`);
+    const o = run(line, 0), s = summary(o);
+    // a transfer (the next rail or box taken within 0.2 s of the last: the STREET lane's rail garden, "four bars 0 to
+    // 0.3 s apart", FABLE-LANE-THEMES-PLAN 4.4) is one beat of the line, not a gap in its pace
+    const d = o.gaps.filter((g) => g.dt >= 0.2).map((g) => g.dt).sort((a, b) => a - b);
+    const median = d[Math.floor(d.length / 2)] || 0;
+    if (median < 1.5 || median > 3.0) bad.push(`${line}: median ${median.toFixed(2)} s`);
     if (s.dead > 0.08 * s.time) bad.push(`${line}: ${s.dead.toFixed(1)} s of ${s.time.toFixed(0)} s in gaps over 4 s`);
   }
   assert.deepEqual(bad, []);
