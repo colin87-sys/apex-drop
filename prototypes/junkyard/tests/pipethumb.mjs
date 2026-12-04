@@ -110,7 +110,9 @@ export function sweep({ v, h, x = -85, z = 962, hold = false, visit = 0, gesture
   const tEnd = vis.upEnd + 2.5;
   const rows = [];
   const end = to !== null ? to(vis) : vis.upEnd - vis.t0 + after;
-  for (let tau = -from; tau <= end + 1e-9; tau += step) {
+  // (a fast spawn can leave the snow for a moment at the start: no gesture before the rider is riding)
+  const settled = (base.frames.find((f) => f.mode === MODE.RIDE) || { t: 0 }).t + 0.05;
+  for (let tau = Math.max(-from, settled - vis.t0); tau <= end + 1e-9; tau += step) {
     let fired = false;
     const o = run({ v, h, x, z, hold, maxT: tEnd + 0.5, plan: (r, t, api) => { if (!fired && t >= vis.t0 + tau - 1e-6) { fired = true; api.play(gesture()); } } });
     rows.push({ tau, ...outcome(o, vis, tEnd), read: o.inputs.filter((i) => i.t >= vis.t0 + tau - 0.05).map((i) => i.sig) });

@@ -81,25 +81,29 @@ function buildPopZoneChunk(ZONES_IN) {
   };
 }
 
-/** The gold chevrons' material: `glow` per zone of the chunk (0..1) brightens and pulses it. */
-function zoneMaterial(glow) {
+/** The gold chevrons' material: `glow` per zone of the chunk (0..1) brightens and pulses it; `tint` (0..1) turns it
+ *  cyan (pipe plan P5: a wall on an exit line). */
+function zoneMaterial(glow, tint = new Float32Array(CHUNK)) {
   return new THREE.ShaderMaterial({
     name: 'PopZones',
     transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: chevronTexture() }, uGlow: { value: glow }, uTime: { value: 0 } },
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: chevronTexture() }, uGlow: { value: glow }, uTint: { value: tint }, uTime: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute float zone;
       varying vec2 vUv;
       varying float vGlow;
+      varying float vTint;
       uniform float uGlow[${CHUNK}];
+      uniform float uTint[${CHUNK}];
       #include <fog_pars_vertex>
       void main() {
         vUv = uv;
         int z = int(zone + 0.5);
-        float gl = 0.0;
-        for (int i = 0; i < ${CHUNK}; i++) if (i == z) gl = uGlow[i];
+        float gl = 0.0, tn = 0.0;
+        for (int i = 0; i < ${CHUNK}; i++) if (i == z) { gl = uGlow[i]; tn = uTint[i]; }
         vGlow = gl;
+        vTint = tn;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -109,6 +113,7 @@ function zoneMaterial(glow) {
       uniform float uTime;
       varying vec2 vUv;
       varying float vGlow;
+      varying float vTint;
       #include <fog_pars_fragment>
       void main() {
         // chevrons march toward the lip
@@ -116,6 +121,7 @@ function zoneMaterial(glow) {
         float pulse = 0.75 + 0.25 * sin(uTime * 9.0);
         float a = c.a * mix(0.35, 1.0, vGlow) * mix(1.0, pulse, vGlow);
         vec3 col = c.rgb * (1.0 + 0.35 * vGlow);
+        col = mix(col, vec3(0.35, 0.95, 1.0) * (0.6 + 0.6 * dot(c.rgb, vec3(0.33))), vTint);
         gl_FragColor = vec4(col, a);
         #include <fog_fragment>
         #include <colorspace_fragment>
@@ -125,7 +131,8 @@ function zoneMaterial(glow) {
 
 // ---- Wall gold zones (FABLE-REVIEW 2a): on every contour wall, chevrons on the last WALL_BAND m of its face
 // below the lip, pointing at the lip: a tap or flick while the rider rides through them pops it off the lip. They
-// glow while the rider rides that wall and pulse in the zone (rider.wallZone). ----
+// glow while the rider rides that wall and pulse in the zone (rider.wallZone). On an exit line (pipe plan P5:
+// rider.wallRide.exit) they turn cyan: a pop leaves over the lip. ----
 const WALL_BAND = 1.6;
 
 function buildWallZoneChunk(WALLS_IN) {
@@ -152,8 +159,8 @@ function buildWallZoneChunk(WALLS_IN) {
   geo.setAttribute('zone', new THREE.Float32BufferAttribute(zone, 1));
   geo.setIndex(idx);
   geo.computeBoundingSphere();
-  const glow = new Float32Array(CHUNK);
-  const mat = zoneMaterial(glow);
+  const glow = new Float32Array(CHUNK), tint = new Float32Array(CHUNK);
+  const mat = zoneMaterial(glow, tint);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'wallZones';
   mesh.renderOrder = 3;
@@ -166,6 +173,8 @@ function buildWallZoneChunk(WALLS_IN) {
         if (r.wallRide && r.wallRide.g === g) v = r.wallZone ? 1 : 0.6;
         else if (r.z > g.q.pz0 - 30 && r.z < g.q.pz1 && Math.abs(r.x - g.q.lipPx) < 20) v = 0.3;
         glow[k] += (v - glow[k]) * Math.min(1, dt * 8);
+        const e = r.wallRide && r.wallRide.g === g && r.wallRide.exit ? 1 : 0;
+        tint[k] += (e - tint[k]) * Math.min(1, dt * 10);
       });
     },
   };

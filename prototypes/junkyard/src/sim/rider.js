@@ -336,6 +336,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     pump: { side: 0, at: -1e9, pulse: 0, landAt: -1e9 }, // fun pass 1b: the last stroke's side and time, the pulse left
     wallRide: null, // riding a contour wall (FABLE-REVIEW 2a): see stepWall
     wallZone: false, // inside a wall's perfect band (pipe plan P1: the last PIPE.PERFECT_ARC m or PERFECT_TIME s before its lip)
+    steerAt: -Infinity, // pipe plan P5: the last time the finger steered (a steer of PIPE.ASSIST_STEER or more)
+    exitFrom: null, // pipe plan P5: the pipe wall an exit left over (for OVER THE WALL on the landing)
     wallPre: null, // pipe plan P1: the time of a pop made on the floor just before a locking wall, kept for its lip
     lateWall: null, // pipe plan P1: an unpopped lip take-off a tap may still pop: { t, ws, sin, ca, N, inward, H, id }
     wallTheta: 0, // the wall's angle under the board (signed by the wall's side), for the view
@@ -635,6 +637,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null }, colliders: true });
 
   function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false, trick = {} } = {}) {
+    r.exitFrom = null;
     // park v2 (corrections C48, C54): off a mountain kicker the rider's speed is its speed along the lip, so the
     // launch keeps that speed in the lip's direction: horizontal v cos(lip), upward v sin(lip). (On the ground the
     // speed is the speed across the ground; the Scrap Garden's kickers launch as today.)
@@ -761,6 +764,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.pump.landAt = r.time;
     emit({ type: 'land', grade, airTime: r.airTime, from: r.takeoffFrom, surface, x: r.x, z: r.z, speed: r.speed, e: res.e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, ...(cased ? { cased: true } : {}), ...stompFields(res) });
     afterLand(res, 'snow');
+    overTheWall();
     if (surface !== 'snow' && BOX_BY_ID[surface] && BOX_BY_ID[surface].roofRide) emit({ type: 'roof', solid: surface });
     // gaps over a box: CONTAINER HOP (K1 over D1) and BUS GAP (K4 over D3), landing past the box's far side;
     // park v2: landing past a pz (CABIN FEVER, HAUL ROAD, THE LAST SEND), onto a box (ROOF GAP), and a chain of
@@ -798,6 +802,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.stats.landings++;
     r.pump.landAt = r.time;
     emit({ type: 'land', grade: res.grade, airTime: r.airTime, from: r.takeoffFrom, surface: 'snow', x: r.x, z: r.z, speed: r.speed, e: res.e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, wall: on ? r.wallRide.g.q.id : null, ...stompFields(res) });
+    overTheWall();
     afterLand(res, 'wall');
     r.airTime = 0; r.landing = null; r.wall = null; r.hoop = null; r.gapFrom = null;
   }
@@ -1258,6 +1263,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (w.lock) {
       const away = r.steer * g.sR * (w.va < 0 ? -1 : 1) < -PIPE.LOCK_RELEASE;
       w.awayT = away ? (w.awayT || 0) + dt : 0;
+      if (w.awayT > 0) w.exit = false; // steering back under the threshold clears the exit
       if (w.awayT >= PIPE.LOCK_RELEASE_T) w.lock = false;
       else if (w.ws > 0) wallLock(dt, w, g, ca);
     }
@@ -1354,6 +1360,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const thL = wallTheta(g, g.xr, w.v), ca = Math.cos(w.a), sa = Math.sin(w.a);
     // pipe plan P1: the pop law sets the speed up the profile at the lip
     const total = w.pop ? wallPopUp(g, w.ws, !!w.perfect) : w.ws;
+    if (w.exit && w.pop && total >= PIPE.EXIT_MIN_UP) { wallExitLaunch(total); return; }
     const U = total * Math.sin(thL); // up in the cross-section
     let inward;
     if (q.bank) inward = total * Math.cos(thL);
@@ -1375,6 +1382,37 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.lateWall = popped ? null : { t: r.time, ws: w.ws, sin: Math.sin(thL), ca, N: g.N, inward, g, id: q.id, drop: q.bank ? 0 : Math.max(0.3, wallHeight(g, g.xr, w.v) - wallHeight(g, g.xr - PIPE.REENTRY, w.v)) };
     if (popped) { emit({ type: 'pop', perfect, zone: perfect ? q.id : null, wall: q.id }); if (perfect) addMeter(BOOST.PER_PERFECT_POP); }
     takeoff(vy, 'quarter', { from: q.id, pop: popped, perfect });
+    if (flick) { r.landing = predict(); r.landingAt = r.time; tricks.flick(flick, airLeft()); }
+  }
+
+  /** Pipe plan P5: an exit landed outside the pipe's lip is the gap OVER THE WALL. */
+  function overTheWall() {
+    if (!r.exitFrom) return;
+    const eg = WALL_GEOM[r.exitFrom], [ed] = wallLocal(eg, r.x, r.z);
+    if (ed > eg.xr + 0.5) { r.stats.gaps++; emit({ type: 'gap', id: 'OVER_THE_WALL', label: 'OVER THE WALL', points: PIPE.OVER_THE_WALL }); }
+    r.exitFrom = null;
+  }
+
+  /** Pipe plan P5: out over the lip. The pop's speed up the profile, tilted EXIT_TILT outward from straight up,
+   *  along the wall at va; started EXIT_CLEAR m over the deck just past the lip, so the first step is in the air. */
+  function wallExitLaunch(total) {
+    const w = r.wallRide, g = w.g, q = g.q;
+    const ca = Math.cos(w.a), sa = Math.sin(w.a);
+    const out = Math.max(PIPE.EXIT_OUT_MIN, total * Math.sin(PIPE.EXIT_TILT)), U = total * Math.cos(PIPE.EXIT_TILT);
+    const h = w.va * ca + U * sa;
+    const hx = g.V[0] * h + g.N[0] * out, hz = g.V[1] * h + g.N[1] * out;
+    const vy = U * ca - w.va * sa;
+    const p = wallPoint(g, g.xr + 0.1, w.v);
+    r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]) + PIPE.EXIT_CLEAR;
+    r.heading = Math.atan2(hx, hz);
+    r.speed = clamp(Math.hypot(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+    const flick = w.flick, perfect = !!w.perfect;
+    r.wallRide = null; r.wallZone = false; r.wallTheta = 0; r.lateWall = null;
+    emit({ type: 'pop', perfect, zone: perfect ? q.id : null, wall: q.id });
+    if (perfect) addMeter(BOOST.PER_PERFECT_POP);
+    emit({ type: 'wall', id: q.id, kind: 'exit', x: r.x, z: r.z });
+    takeoff(vy, 'quarter', { from: q.id, pop: true, perfect });
+    r.exitFrom = q.id;
     if (flick) { r.landing = predict(); r.landingAt = r.time; tricks.flick(flick, airLeft()); }
   }
 
@@ -1406,6 +1444,8 @@ export function createRider({ spawn = SPAWN } = {}) {
       const w = r.wallRide;
       w.lock = wallLocks(g) && out >= Math.sin(PIPE.LOCK_MIN) * Math.hypot(alongH, out);
       w.pumpLeft = PIPE.AUTO_PUMP;
+      // pipe plan P5: a steered line into a pipe wall at EXIT_ANGLE or more is an exit line (it leaves on a pop)
+      w.exit = !!(g.q.pipe && g.q.exit !== false && out >= Math.sin(PIPE.EXIT_ANGLE) * Math.hypot(alongH, out) && r.time - r.steerAt <= PIPE.EXIT_STEER_T);
       if (r.wallPre !== null && r.time - r.wallPre <= PIPE.PRE_BUFFER + 0.1) w.pop = 1;
     }
     r.wallPre = null;
@@ -1516,6 +1556,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const target = clamp(input.steer || 0, -1, 1);
     r.steer += clamp(target - r.steer, -RIDE.STEER_FOLLOW * dt, RIDE.STEER_FOLLOW * dt);
     r.wallCooldown = Math.max(0, r.wallCooldown - dt);
+    if (Math.abs(input.steer || 0) >= PIPE.ASSIST_STEER) r.steerAt = r.time;
 
     if (input.slash) emit({ type: 'slash' });
     // control review C1: where the set is read (a kicker's run, its last SET.WINDOW s), the approach's lean ring,

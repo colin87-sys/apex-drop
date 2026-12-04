@@ -201,7 +201,7 @@ function ridgeCurve(pts) {
   return { xs: Float64Array.from(xs), zs: Float64Array.from(zs), hs: Float64Array.from(hs), ls };
 }
 
-const T_RIDGE = 1, T_PAD = 2, T_BOWL = 3, T_ROLLER = 4;
+const T_RIDGE = 1, T_PAD = 2, T_BOWL = 3, T_ROLLER = 4, T_LEVEL = 5;
 const TERRA = TERRAFORM.map((t) => {
   if (t.kind === 'ridge') {
     const c = ridgeCurve(t.pts);
@@ -210,6 +210,7 @@ const TERRA = TERRAFORM.map((t) => {
     return { t, type: T_RIDGE, ...c, hw: t.hw, x0: x0 - t.hw, x1: x1 + t.hw, z0: z0 - t.hw, z1: z1 + t.hw };
   }
   if (t.kind === 'pad') return { t, type: T_PAD, x0: t.px0 - PAD_RIM, x1: t.px1 + PAD_RIM, z0: t.pz0 - PAD_RIM, z1: t.pz1, target: null };
+  if (t.kind === 'level') return { t, type: T_LEVEL, x0: t.px0 - PAD_RIM, x1: t.px1 + PAD_RIM, z0: t.pz0 - PAD_RIM, z1: t.pz1 + PAD_RIM, cx: (t.px0 + t.px1) / 2 };
   if (t.kind === 'bowl') return { t, type: T_BOWL, cx: t.c[0], cz: t.c[1], r: t.r, d: t.depth, x0: t.c[0] - t.r, x1: t.c[0] + t.r, z0: t.c[1] - t.r, z1: t.c[1] + t.r };
   return { t, type: T_ROLLER, cx: t.c[0], cz: t.c[1], a: t.a, b: t.b, H: t.H, x0: t.c[0] - t.a, x1: t.c[0] + t.a, z0: t.c[1] - t.b, z1: t.c[1] + t.b };
 });
@@ -258,6 +259,14 @@ export function terraformAt(px, pz, pl = null) {
     } else if (o.type === T_BOWL) {
       const e = Math.hypot(px - o.cx, pz - o.cz) / o.r;
       if (e < 1) { const c = Math.cos((Math.PI / 2) * e); h -= o.d * c * c; }
+    } else if (o.type === T_LEVEL) {
+      // pipe plan P5: level across. The profile and cross-section of the centre line at this pz, so the strip
+      // keeps its fall along the lane and loses its cross fall
+      const t = o.t;
+      const ds = px < t.px0 ? t.px0 - px : px > t.px1 ? px - t.px1 : 0;
+      const du = pz < t.pz0 ? t.pz0 - pz : pz > t.pz1 ? pz - t.pz1 : 0;
+      const w = (1 - smooth01(ds / PAD_RIM)) * (1 - smooth01(du / PAD_RIM));
+      if (w > 0) h += (profileAt(o.cx, pz) + lateralAt(o.cx, pz) - (pl === null ? profileAt(px, pz) + lateralAt(px, pz) : pl)) * w;
     } else {
       const t = o.t;
       const ds = px < t.px0 ? t.px0 - px : px > t.px1 ? px - t.px1 : 0;

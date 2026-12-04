@@ -99,6 +99,10 @@ export const TERRAFORM = [
   { id: 'COURT-2', kind: 'pad', px0: 95, px1: 135, pz0: 630, pz1: 676, h: 0 },
   { id: 'COULOIR', kind: 'ridge', pts: [[138, 326, 0], [138, 336, -2.5], [136, 362, -2.5], [135, 374, -1.5], [134, 382, 0]], hw: 8 },
   { id: 'SUMP', kind: 'bowl', c: [-128, 754], r: 5, depth: 1.8 },
+  // pipe plan P5 (section 3): The Trough levelled across, so both lips stand 6 m over its floor (the floor fell
+  // 0.067 to the right: the left lip stood 7.1 m over the centre line, the right 5.1 m). It ends at pz 1130 (blended
+  // to 1132): past it the pipe's exit keeps its old fall, which takes the yard line to the S-Bend TRR1
+  { id: 'TROUGH-LEVEL', kind: 'level', px0: -101, px1: -69, pz0: 950, pz1: 1130 },
   ...[
     ['RO1', 0, 20, 8, 6, 0.9], ['RO2', -52, 132, 10, 8, 1.2], ['RO3', 62, 118, 10, 8, 1.2],
     ['RO5', -25, 500, 9, 7, 1.0], ['RO6', 30, 508, 9, 7, 1.0], ['RO8', -52, 868, 6, 6, 2.0],

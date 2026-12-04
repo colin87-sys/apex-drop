@@ -36,6 +36,9 @@ const KNOWN = [
   ['PLA17', 'dead-after', 'layout: flow.test ALT_PENDING (the fin channel\'s tube)'],
   // not reached, crashes, landings on a rail
   ['BTA20', 'no-approach', 'harness: a ground tap on blockLeft (world-objects plan 5.5) has no kicker or rail before it to pop from'],
+  ['TRK5', 'no-approach', 'pipe plan P5: the left deck line beside The Trough is reached by an exit over the left wall (tests/pipeexit.test.mjs), not from a line point'],
+  ['TRR3', 'no-approach', 'pipe plan P5: the left deck line beside The Trough is reached by an exit over the left wall (tests/pipeexit.test.mjs), not from a line point'],
+  ['TRK6', 'no-approach', 'pipe plan P5: the left deck line beside The Trough is reached by an exit over the left wall (tests/pipeexit.test.mjs), not from a line point'],
   ['YDQ2', 'no-approach', 'layout: after the kicker swaps no Yard or main line point leads to the Sump quarter'],
   ['BTR5', 'crash', 'layout: the roof ledge is reached by the ROOF GAP off BTK2; from the line the way passes BTD3 and BTD4'],
   ['BTR5', 'overshoot', 'layout: as above (the gap\'s kicker is ridden to reach the roof, past its landing)'],

@@ -256,6 +256,16 @@ export const PIPE = {
   PERFECT_TIME: 0.30, // s before the lip
   PRE_BUFFER: 0.5, // s of travel before a locking wall's foot: a pop there is kept for the lip
   LATE_POP: 0.12, // s after leaving the lip unpopped: a tap still pops
+  // pipe plan P5 (2.5): the exit. A pipe wall entered at EXIT_ANGLE or more with the finger steering (a steer of
+  // ASSIST_STEER or more in the last EXIT_STEER_T s) and popped at EXIT_MIN_UP or more leaves over the lip: the launch
+  // is tilted EXIT_TILT outward, started EXIT_CLEAR m over the deck. Landed outside: the gap OVER THE WALL
+  EXIT_ANGLE: 68 * DEG,
+  EXIT_TILT: 35 * DEG,
+  EXIT_MIN_UP: 6,
+  EXIT_OUT_MIN: 5.5, // m/s outward at least: a slow exit still clears the 4 m deck (the pop pays for it)
+  EXIT_STEER_T: 0.5,
+  EXIT_CLEAR: 0.05,
+  OVER_THE_WALL: 600,
   REENTRY: 0.3, // m inside the lip
   ASSIST_ANGLE: 54 * DEG, // (review: 48; 54 feeds the walls enough on the 11.3 degree floor)
   ASSIST_STEER: 0.15, // the assist acts with the finger under this
