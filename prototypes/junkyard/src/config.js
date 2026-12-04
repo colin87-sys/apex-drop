@@ -674,6 +674,13 @@ export const LAUNCH = {
   DESIGN_V: { WEDGE: 14, S: 12, M: 14, TABLE: 15, L: 17, XL: 20 }, // m/s, for kickers with no `v` or `design`
   // a PERFECT POP off a mountain kicker adds this upward speed by the kicker's size (was 5.4 for every size)
   PERFECT_POP_UP: { WEDGE: 3.0, S: 3.6, M: 4.4, TABLE: 4.4, L: 5.4, XL: 5.4 },
+  // phone test 3: a pop off a mountain kicker adds at most this much apex (m) over the kicker's own launch, by size
+  // (GIANT: 10 m and higher, the Last Send), and a popped air's apex above the take-off is never over POP_APEX_MAX.
+  // Adding a fixed upward speed on top of a big kicker's own launch added 8 m to the Last Send's apex.
+  POP_GAIN: { WEDGE: 0.8, S: 1.2, M: 2.0, TABLE: 2.2, L: 3.0, XL: 3.5, GIANT: 2.5 },
+  PLAIN_POP_GAIN: 0.4, // a pop out of the gold zone: this share of the PERFECT POP's gain
+  POP_APEX_MAX: { WEDGE: 1.5, S: 2.5, M: 3.8, TABLE: 4.2, L: 5.8, XL: 8.5, GIANT: 18 },
+  GIANT_H: 10, // m: a kicker this high pops in the GIANT class
   WALL_SLOPE: 60, // degrees (RIDE.SNOW_SLOPE_MAX: the Last Send's 50 degree lip and the cornice stay slopes)
   WALL_HEIGHT: 0.45, // m
   WALL_LOOK: 0.8, // m
@@ -707,6 +714,9 @@ export const COLLIDE = {
   WALL_SMACK: 10, // m/s into an object's face on the snow: a smack (C3)
   TAP_BUFFER: 0.2, // s: a tap gesture this soon before a smack turns it into a tap
   SET_PIECE_REACH: 1.2, // m: an inverted board this far under a set piece's underside is pulled up onto it
+  TAP_REACH: 0.5, // m: and this far under any other overhead box's underside (phone test 2: a flip reaches the tap)
+  CEILING_SMACK: 6, // m/s: the head or body driven up into an overhead object faster than this is a smack; slower, and
+  // any board contact, a tap (phone test 1: a board graze while inverted never knocks the rider back)
 };
 
 // World objects (junkyard-proto/v2-objects/FABLE-WORLD-OBJECTS-PLAN.md 4.1, stage W1): the sensors of

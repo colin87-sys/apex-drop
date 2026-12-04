@@ -41,5 +41,5 @@ export const SCENERY_BOXES = [
   { id: 'TR-FENCE', name: 'Net fence', kind: 'fence', c: [-83, 1268], sx: 22, sz: 0.2, H: 2.4, colour: '#E8742A' },
   { id: 'TR-TOWER', name: 'Floodlight tower', kind: 'tower', c: [-97, 1272], sx: 1.2, sz: 1.2, H: 14, colour: '#9aa0a8' },
   // (physics audit C3: H 7 to 9, the panel 5 to 9 m up: a PERFECT POP off TRK3 below it flew into a 3 m panel)
-  { id: 'TR-BILLBOARD', name: 'Billboard', kind: 'billboard', c: [-58, 1540], sx: 14, sz: 0.4, H: 9, colour: '#2b2f38' },
+  { id: 'TR-BILLBOARD', name: 'Billboard', kind: 'billboard', c: [-58, 1540], sx: 14, sz: 0.4, H: 9.6, colour: '#2b2f38' }, // (phone test 2: 9.6, an upright air off TRK3 clears it by 0.6 m or more)
 ];

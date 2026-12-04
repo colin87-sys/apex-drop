@@ -19,7 +19,7 @@ import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
 import { createTricks } from './tricks.js';
-import { shapeLaunch, perfectPopUp, snowWall } from './launch.js';
+import { shapeLaunch, perfectPopUp, popLaunch, snowWall } from './launch.js';
 import { airContacts, newContacts } from './collide.js';
 import { createObjectSense, ringFrom } from './objects.js';
 import { wallsNear, wallAt, wallDist, wallSpan } from '../park/colliders.js';
@@ -613,8 +613,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     // hops, quarters and the pipe keep their own launches.
     if (r.mode === MODE.RIDE && !from && SHAPED_KINDS.has(kind)) {
       const s = launchShape(r.x, r.z, r.speed, r.vy);
-      vy += s.vy - r.vy;
+      const up = vy - r.vy;
+      vy = s.vy + up;
       r.speed = s.speed;
+      // phone test 3: a pop off a mountain kicker adds apex by the kicker's size, not a fixed upward speed on top
+      const pk = pop && KICKER_BY_ID[kickerAt(r.x, r.z)];
+      if (pk && pk.zone !== 'garden' && up > 0) vy = popLaunch(s.vy, up, pk, perfect, AIR.GRAVITY);
     }
     if (r.burstT > 0 && kind !== 'hop-on' && kind !== 'hop') r.speed = Math.min(RIDE.SPEED_MAX, r.speed * BOOST.REACH); // fun pass 1d: wider reach
     r.mode = MODE.AIR;
@@ -1508,7 +1512,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if ((input.pop || input.tap) && !input.flick && r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP) {
       const k = r.latePop.k;
       r.latePop = null;
-      r.vy += perfectPopUp(k);
+      r.vy = popLaunch(r.vy, perfectPopUp(k), k, true, AIR.GRAVITY); // (phone test 3: by the kicker's size)
       const hs0 = Math.hypot(r.vx, r.vz) || 1, f = clamp(hs0 * RIDE.PERFECT_POP_SPEED_MOUNTAIN, RIDE.SPEED_MIN, RIDE.SPEED_MAX) / hs0;
       r.vx *= f; r.vz *= f;
       emit({ type: 'pop', perfect: true, zone: k.id, late: true });
