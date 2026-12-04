@@ -531,7 +531,11 @@ export const CAMERA = {
   BURST_FOV: 7, // fun pass 1d: degrees wider during a boost burst
   // smooth trick animation, stage 4 (FABLE-ANIM-ASSESSMENT.md 2.7): a closer portrait camera, a velocity lead,
   // trick framing and a capped elevation. The landscape distances and lens stay.
-  PORTRAIT: { RIDE: { dist: 4.8, height: 2.0 }, AIR: { dist: 6.2, height: 2.2 }, FOV_SPEED_ADD: 5, DROP_FOV_KICK: 4 },
+  // portrait view width: the lens is at least HFOV_MIN degrees across (on a 390 x 844 phone that is a vertical lens
+  // of about 103 degrees, capped at VFOV_MAX on very tall screens), and the camera sits closer so the rider keeps
+  // its size (J13). Snow visible across the screen 20 m past the rider: 27 m, was 18 m (tools/camera-view.mjs).
+  // Was RIDE 4.8 m, AIR 6.2 m, lens 74 degrees tall (38 across).
+  PORTRAIT: { RIDE: { dist: 3.1, height: 2.0 }, AIR: { dist: 3.6, height: 2.2 }, FOV_SPEED_ADD: 5, DROP_FOV_KICK: 4, HFOV_MIN: 60, VFOV_MAX: 110 },
   POS_LEAD: 0.9, // (plan 0.75: 0.9 holds the figure over 13% of a portrait screen at 20 m/s) share of the position follow's lag (v * POS_HALF_LIFE / ln 2) added ahead of the wanted spot
   LEAD_HALF_LIFE: 0.05, // s, the lead's velocity is smoothed so a take-off or landing does not step it
   TRICK_DIST: 0.88, TRICK_FOV: -5, TRICK_EASE: 0.35, // while a trick turns or a grab is held (air only)
