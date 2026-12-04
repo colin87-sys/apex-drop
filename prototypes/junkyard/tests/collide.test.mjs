@@ -219,7 +219,7 @@ test('C3 the predictor: at the take-off, r.landing.hit names the object the air 
       r.events.length = 0;
       if (air && r.mode !== 'AIR') break;
     }
-    if (!air) continue;
+    if (!air || (r.mode === 'AIR' && !touched)) continue; // no air, or one still flying when the 7 s run ends
     const p = pred && (pred.cls === 'solid' || pred.cls === 'overhead') ? pred.id : null;
     if (p) hits++;
     if (p !== touched) bad.push(`${k.id} at ${v.toFixed(1)}: predicted ${p}, touched ${touched}`);

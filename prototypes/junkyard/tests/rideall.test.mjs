@@ -17,17 +17,15 @@ const QUARTER_EXIT = 'sim: a quarter or bank sends the rider back at RIDE.SPEED_
 const KNOWN = [
   // flat landings (1.2 s or more of air onto less than 12 degrees) that no move of up to 20 m along or 8 m across fixes
   // without breaking the field around it (dense, flow, conflict and the size-variety rules)
-  ['CRK0', 'flat-landing', 'layout: 1.21 s onto 4.5 degrees (marginal)'],
-  ['BFB6', 'flat-landing', 'layout: 1.95 s onto the spur\'s 11.7 degree bench; moving it puts it in BFF2\'s run-in'],
+  ['BFB6', 'flat-landing', 'layout: 1.8 s onto 8 degrees; turned to rot -12 it lands on the face but its next hit is 5.7 s away (flow.test)'],
   ['BCM5', 'flat-landing', 'layout: the Ridge wedge throws 1.8 s onto the ridge top; a move puts it inside BCM6'],
   ['BCM6', 'flat-landing', 'layout: as BCM5 (the pair stands side by side)'],
-  ['BTA15', 'flat-landing', 'layout: 1.22 s onto 9 degrees (marginal); a smaller table is a kicker (changes the beat\'s kinds)'],
-  ['FKA4', 'flat-landing', 'layout: 1.3 s onto 6 degrees; its hoop FKA7 stands in its air, so a move leaves the hoop behind'],
+  ['LSA16', 'flat-landing', 'layout: from the forkLeft start it comes down 1.8 s onto LSA18\'s run-up (10.7 degrees); from the yard it lands on the chute face'],
   ['LSA18', 'flat-landing', 'layout: the Chute wedge throws 2 s off the Plunge onto the flat'],
-  ['LSB1', 'flat-landing', 'layout: 1.8 s onto 10 degrees (marginal); moving it takes LSB2\'s approach'],
   ['BFF4', 'flat-landing', 'layout: the Spur kicker lands on the edge of the full-width bench (pz 403 to 415) at 23 m/s and on its flat at 21; past the bench it flies over BFC6, and right of it the next hit is 5 s away'],
   ['CRA14', 'flat-landing', 'layout: the hoop off CRA4 needs a pop, and the popped air lands on the flat'],
   // slow out
+  ['BTA4', 'slow-out', QUARTER_EXIT],
   ['BTQ1', 'slow-out', QUARTER_EXIT], ['BTQ2', 'slow-out', QUARTER_EXIT], ['BTB1', 'slow-out', QUARTER_EXIT],
   ['BTB3', 'slow-out', QUARTER_EXIT],
   ['PLA21', 'slow-out', 'layout: 31 km/h out onto the fin channel\'s flat'],
@@ -48,9 +46,6 @@ const KNOWN = [
   ['GDA2', 'crash-after', 'layout: as GDA1, across D3'],
   // physics audit (launch law, cased landings, snow walls): new on the re-measured physics, each a layout call for the
   // L4 pass (the airs are shorter and flatter, so landings and gaps tuned on the old launches moved)
-  ['BFF1', 'flat-landing', 'physics audit L4: 1.8 s off the spur kicker onto BFF2\'s run-up (BFF2 moved to 304 to stay reachable)'],
-  ['LSB4', 'flat-landing', 'physics audit L4: 1.42 s onto 11.9 degrees (marginal)'],
-  ['TPK1', 'flat-landing', 'physics audit L4: 1.2 s onto 7.4 degrees (marginal: the limit is 1.2 s)'],
   ['WRM2', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-EXCAVATOR, now a wall on the snow'],
   ['BFF2', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-TRUCK2, now a wall on the snow'],
   ['BFB5', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-TRUCK1, now a wall on the snow'],

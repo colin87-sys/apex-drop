@@ -1250,3 +1250,60 @@ Layout and one prop drawing; the objects data file, colliders and lint (W0) are 
 - **Open**: the 15 L4 ride-all rows and about 80 more flat landings in the full matrix (the airs are shorter); the
   Garden's non-kicker cap; rail tap timing and hop-on accuracy (RIDE-TEST.md 3, 4) wait on the trick-depth plan's
   gesture stage.
+
+## Trick depth, stage 0: input and pure modules, dark (FABLE-TRICK-DEPTH-PLAN 7.3)
+
+Nothing the rider reads changes, so the game plays as before (npm test, and touch-check 30 of 30 on the build).
+Owner decisions taken as the plan's defaults: rail presses move to drag up and down (stage 1 wires it), a manual holds
+the line open up to 2.5 s, a lift from a charged press pops.
+
+- `config.js`: one insertion after `GRIND`, the `JIB` and `STYLE` blocks (2.10). Every threshold of this file is
+  there, with the confirm gate's in one place to tune.
+- `gestures.js`: `pressDir` ('up' 34 px, 'down' 30 px, 120 ms dwell, out under 18 px), a `release` event when the
+  pressing finger lifts, `press` and `quiet` on each flick, `grabCell` (8-way, 40 degree diagonals past 28 px,
+  8 degrees of hysteresis once the finger has slowed). `createRecognizer({ mode })`: with no `mode` (the game today)
+  flicks are exactly today's. With it, a rail flick needs 40 px in 110 ms.
+- Where it goes past the plan, for the main risk (a slow drag up read as a flick, popping the rider off): the
+  **confirm gate**. A stroke that makes 40 px in 85 ms fires at once. A slower one that qualifies fires only if the
+  finger lifts or carries on past 96 px; a finger that stops short is a stance drag. On the snow it guards up and down
+  strokes against the presses. Measured with a smooth (minimum-jerk) thumb: a 57 px diagonal stance drag is safe down
+  to 180 ms with the gate, 250 ms with the plan's speed gate alone (42 px: 115 against 145 ms). `JIB.FLICK_GATE: false`
+  turns it off. The cost: a medium-speed flick with the finger kept down is read as a stance (a fast one still fires).
+- Also past the plan: from a press, a stroke back to the anchor is a flick only once it crosses the anchor by 18 px, so
+  a quick return from a tail manual is not an ollie. And on a rail, with the finger already a lean to the side, a press
+  needs 18 px (and with a press on, a lean needs 0.17): the plan's grid made the diagonal stances 9 to 20 of 20 under
+  the touch tool's 22 degree diagonal error; with this they are 20 of 20.
+- `control.js`: `pressDir`, `switchUp` (alongside `flipPress`), `butter`, `preFlick` (not for a swipe inside a run of
+  steering), `release`, `popPress`, `grabCell`. `grab` stays 4-way until stage 3.
+- `sim/jib.js` (new): rail stances (lean hysteresis, SETTLE, LOCK_GRACE, COUNT_AFTER), switch-up and wall redirect,
+  rail points and multiplier, spin on and out naming (quarter, PRETZEL), the ground press, manual and butter state
+  machine with surfaces and flat pads, the charged pop, the pre-wind buffer and hop-on height, the wall tap, wall bonk
+  and tapped bonk windows, `view()` (4.1), and `createLineGuard()` (manual freeze, ground refresh limit). Lip stalls
+  wait for stage 5.
+- `sim/style.js` (new): keys, the line multiplier by keys, the nine marks, the bonus.
+- Tests: `jib.test.mjs`, `style.test.mjs` (the worked example to the point: 12,390, x4.5, 55,755, +11,151),
+  `touchjib.test.mjs` with `thumb.mjs` (the plan's 6.2 rows stage 0 can answer, touch-check's thumb paths on a fake
+  rider, 20 runs each: every row 19 or 20 of 20; steer-is-not-butter and pump-then-kicker 20 of 20), and additions to
+  `gestures.test.mjs` and `controls.test.mjs` (the four new gestures told apart 98 to 100 times in 100).
+
+## Flat landings after the physics audit (PR 57)
+
+PR 57's launch law shortens airs. The full ride matrix (`tools/ride-all.mjs`) found 130 rides without a pop landing
+1.2 s or more onto under 12 degrees, on 29 features, 15 of them on the main test's routes. Seven of the 15 are fixed:
+
+| Feature | Change | Now |
+|---|---|---|
+| BFF1 spur kicker | lip moved up 16 m to pz 246 | lands on the 25 degree face above BFF2's run-up |
+| BTA15 low table | L 8, H 1.8, lip 18, deck 5 (was the bare TABLE) | 1.1 s, under the limit |
+| FKA4 lane kicker | H 2.0, lip 18 (was 2.6, 24) | 1.1 s |
+| CRK0 Crossroads centre | lip 20 (was 26) | 1.1 s |
+| TPK1 Top table | H 2.4, lip 20 (was 2.6, 22) | 1.1 s |
+| LSB1, LSB4 Array ramps | LSB1 L 8 H 1.2 lip 12; LSB4 H 1.2 lip 14 | under 1.2 s; the out-run is 9 to 12 degrees everywhere |
+
+The full matrix now has 81 such rides on 23 features. Tried and not kept (each broke a neighbour or another test),
+listed in `tests/rideall.test.mjs` with the reason: BFF4 (a full-width bench; moving it crowds BFC5 or leaves BFF6
+5 s from its next hit), BCM5 and BCM6 (moving them blocks the Pass bar BCB4), LSA18 (on the chute face its next hit is
+over 4 s), the quad members LSA10 and LSA11 (a deeper echelon lands on the giant's flank and lets the fuzz rider into
+it), BFB6 (turned to -12 it lands on the face, next hit 5.7 s). LSA16, LSA10 and BTA4 were added because the harness
+now approaches them from another line. The popped airs (about 196 rides) are left: a pop adds air, and a landing long
+enough for both is a larger change.

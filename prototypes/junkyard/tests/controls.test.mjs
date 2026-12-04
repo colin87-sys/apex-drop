@@ -105,3 +105,68 @@ test('a drag steers within 100 ms of the finger moving', () => {
   }
   assert.ok(worst <= 100, `steer showed after ${worst.toFixed(0)} ms`);
 });
+
+// ---- trick depth stage 0: the same "told apart 98 times in 100" for the new gestures, with the rider's mode given
+// to the recogniser (createRecognizer's `mode`, which the game does not pass yet)
+function playMode(trace, mode) {
+  const rec = createRecognizer({ inAir: () => mode === 'AIR', mode: () => mode });
+  const out = [];
+  let pressAt = null, pressDir = null;
+  for (const [kind, t, x, y] of trace) {
+    if (kind === 'd') rec.down(1, x, y, t);
+    if (kind === 'm') rec.move(1, x, y, t);
+    if (kind === 'u') rec.up(1, x, y, t);
+    rec.tick(t);
+    if (rec.pressDir && pressAt === null) { pressAt = t; pressDir = rec.pressDir; }
+    out.push(...rec.drain().filter((e) => e.type !== 'down' && e.type !== 'up'));
+  }
+  return { events: out, pressAt, pressDir, rec };
+}
+const ease = (k) => k * k * k * (10 - 15 * k + 6 * k * k); // a deliberate drag: starts and stops smoothly
+const deep = {
+  // a stance drag on a rail: 34 to 57 px toward one of the 8 cells (up to 12 degrees off), over 200 to 320 ms, kept
+  'stance drag on a rail': () => {
+    const names = Object.keys(DIRS), dir = names[Math.floor(rnd() * 8)];
+    const [ux, uy] = DIRS[dir], l = Math.hypot(ux, uy), a = Math.atan2(uy / l, ux / l) + R(-12, 12) * Math.PI / 180;
+    const len = R(dir.includes('-') ? 48 : 40, dir.includes('-') ? 57 : 46), ms = R(200, 320), x = R(200, 600), y = R(120, 280);
+    const path = (k) => [x + Math.cos(a) * len * ease(k), y + Math.sin(a) * len * ease(k)];
+    return { mode: 'GRIND', trace: [['d', 0, x, y], ...samples(0, ms, path, 1.5), ...samples(ms, 350, () => path(1), 1.5)], ok: (r) => !r.events.some((e) => e.type === 'flick' || e.type === 'tap') };
+  },
+  // a nose press on the snow: 38 to 48 px up over 200 to 320 ms, kept 400 ms: pressDir up, no flick (no pop)
+  'nose press on the snow': () => {
+    const a = -Math.PI / 2 + R(-12, 12) * Math.PI / 180, len = R(38, 48), ms = R(200, 320), x = R(200, 600), y = R(160, 300);
+    const path = (k) => [x + Math.cos(a) * len * ease(k), y + Math.sin(a) * len * ease(k)];
+    return { mode: 'RIDE', trace: [['d', 0, x, y], ...samples(0, ms, path, 1.5), ...samples(ms, 400, () => path(1), 1.5)], ok: (r) => r.pressDir === 'up' && !r.events.some((e) => e.type === 'flick') };
+  },
+  // a butter flick from a tail press: press 300 to 500 ms, then a 50 to 100 px side flick in 60 to 120 ms
+  'butter flick from a press': () => {
+    const side = rnd() < 0.5 ? -1 : 1, x = R(250, 550), y = R(120, 240), py = R(36, 46), hold = R(300, 500);
+    const a = (side > 0 ? 0 : Math.PI) + R(-15, 15) * Math.PI / 180, len = R(50, 100), ms = R(60, 120);
+    const fl = (k) => { const e = 1 - (1 - k) * (1 - k); return [x + Math.cos(a) * len * e, y + py + Math.sin(a) * len * e]; };
+    const tr = [['d', 0, x, y], ...samples(0, 200, (k) => [x, y + py * ease(k)], 1.5), ...samples(200, hold, () => [x, y + py], 1.5), ...samples(200 + hold, ms, fl, 1.5), ['u', 200 + hold + ms + R(10, 40), ...fl(1)]];
+    return { mode: 'RIDE', trace: tr, ok: (r) => { const f = r.events.filter((e) => e.type === 'flick'); return f.length === 1 && f[0].press === 'down' && f[0].dir.includes(side > 0 ? 'right' : 'left'); } };
+  },
+  // a switch-up: a 55 to 100 px flick down in 60 to 110 ms on a rail, lifted or kept down
+  'switch-up': () => {
+    const a = Math.PI / 2 + R(-12, 12) * Math.PI / 180, len = R(55, 100), ms = R(60, 110), x = R(200, 600), y = R(80, 200);
+    const fl = (k) => { const e = 1 - (1 - k) * (1 - k); return [x + Math.cos(a) * len * e, y + Math.sin(a) * len * e]; };
+    const tr = [['d', 0, x, y], ...samples(0, R(30, 120), () => [x, y], 1.5)];
+    const t0 = tr[tr.length - 1][1];
+    tr.push(...samples(t0, ms, fl, 1.5));
+    tr.push(rnd() < 0.5 ? ['u', t0 + ms + R(5, 40), ...fl(1)] : ['m', t0 + ms + 200, ...fl(1)]);
+    return { mode: 'GRIND', trace: tr, ok: (r) => { const f = r.events.filter((e) => e.type === 'flick'); return f.length === 1 && f[0].dir === 'down'; } };
+  },
+};
+for (const [name, gen] of Object.entries(deep)) {
+  test(`trick depth: ${name} told apart at least 98 times in 100`, (tc) => {
+    let right = 0;
+    const wrong = [];
+    for (let i = 0; i < 100; i++) {
+      const g = gen();
+      const r = playMode(g.trace, g.mode);
+      if (g.ok(r)) right++; else wrong.push(`${i}: ${r.events.map((e) => e.type + (e.dir ? `:${e.dir}` : '')).join(',')} press ${r.pressDir}`);
+    }
+    tc.diagnostic(`${name}: ${right}/100${wrong.length ? `; wrong: ${wrong.slice(0, 3).join(' | ')}` : ''}`);
+    assert.ok(right >= 98, `${right}/100: ${wrong.join(' | ')}`);
+  });
+}

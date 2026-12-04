@@ -86,8 +86,8 @@ const FIELD = collect(
   { KICKERS: [kick('LSC6', 'ARRAY', 'Landing wedge', -36, 2142, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }), kick('LSC7', 'ARRAY', 'Landing wedge', 36, 2142, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6 })] },
   // the array on the out-run (F-038 to F-042) and its ground bars (F-048 to F-050)
   { KICKERS: [
-    kick('LSB1', 'ARRAY', 'Array ramp', -28, 2234, 'L'),
-    kick('LSB4', 'ARRAY', 'Array ramp', 32, 2238, 'M'), // ride test (PR 55): lands on the face
+    kick('LSB1', 'ARRAY', 'Array ramp', -28, 2234, 'L', { L: 8, H: 1.2, lip: 12 }),
+    kick('LSB4', 'ARRAY', 'Array ramp', 32, 2238, 'M', { H: 1.2, lip: 14 }), // ride test (PR 55): lands on the face
   ] },
   { RAILS: [
     rail('LSB5', 'ARRAY', 'Pedestal bar', 'flat', 'orange', [[-40, 2246, 0.8], [-40, 2258, 0.8]]),

@@ -267,6 +267,116 @@ export const GRIND = {
   RIDE_INTO_SIDE: 0.7, // riding along under a low rail this close to its line hops onto it (not in the plan)
 };
 
+// ---- Trick depth (FABLE-TRICK-DEPTH-PLAN section 2.10). Stage 0: read by the recogniser's opt-in paths
+// (createRecognizer's `mode`), src/sim/jib.js and src/sim/style.js only; the rider does not use any of it yet.
+export const JIB = {
+  // -- the recogniser: presses (pressDir) and stance drags
+  PRESS_UP_PX: 34, // drag up this far for a nose press (GESTURE.PRESS_PX 30 stays for down)
+  PRESS_DWELL_MS: 120, // a press starts once the finger has been past its distance this long
+  PRESS_RELEASE_PX: 18, // and ends once it is back inside this (and moving slower than GESTURE.FLICK_REARM_SPEED,
+  //                        so a flick up out of a tail press still carries the press it came from)
+  // the diagonal assist (rails only): with the finger already a lean to the side (LEAN_IN), a press needs only this,
+  // and with a press on, a lean needs only LEAN_IN_DIAG, so the diagonal stances are as wide as the straight ones
+  PRESS_DIAG_PX: 18,
+  PRESS_DIAG_RELEASE_PX: 12,
+  // -- a flick on a rail (mode() === 'GRIND'): the speed gate, then the confirm gate that keeps a slow stance drag
+  // from popping the rider off (the plan's main risk). Tune here: a higher FLICK_PX_RAIL or a lower
+  // FLICK_FAST_MS_RAIL makes stance drags safer and flicks harder
+  FLICK_PX_RAIL: 40, // px of travel ...
+  FLICK_MS_RAIL: 110, // ... inside this many ms qualifies a stroke (0.36 px/ms; on the snow 34 in 150, 0.23)
+  FLICK_GATE: true, // false: the plan's speed gate alone (any qualifying stroke fires)
+  FLICK_FAST_MS_RAIL: 85, // a stroke that makes FLICK_PX_RAIL inside this fires at once (0.47 px/ms: a real flick,
+  //                          kept down or not; a minimum-jerk 57 px stance drag over 220 ms peaks at 37 px in 85 ms)
+  FLICK_CONFIRM_PX: 96, // a slower qualifying stroke fires only if the finger lifts or carries on this far from
+  FLICK_CONFIRM_MS: 90, // where the stroke began within this many ms; a finger that stops short is a stance drag
+  //                       (96 px: past the whole stance pad, so crossing it from corner to corner is not a flick)
+  // on the snow (mode() === 'RIDE') the same confirm gate guards up and down flicks against nose and tail presses
+  // (FLICK_FAST_MS_SNOW for the snow's own FLICK_PX); side flicks stay ungated (butters keep the finger down)
+  FLICK_FAST_MS_SNOW: 80,
+  // -- the 8-way grab pick: diagonals only past GRAB_DIAG_PX from the hold point
+  GRAB_DIAG_PX: 28,
+  GRAB_DIAG_SECTOR: 40, // degrees, each diagonal; the straight ones get 50
+  GRAB_HYST: 8, // degrees of hysteresis at a sector border, and px (half of it) at GRAB_DIAG_PX
+  // -- rail stances
+  LEAN_IN: 0.35, // = GRIND.STYLE_LEAN
+  LEAN_OUT: 0.25,
+  LEAN_IN_DIAG: 0.17, // (18 - 6) / 70: the lean with a press on (the diagonal assist)
+  LEAN_OUT_DIAG: 0.1,
+  SETTLE: 0.12, // s a wanted stance must stay wanted before it takes
+  LOCK_GRACE: 0.12, // s after a lock in which the wanted stance takes at once
+  COUNT_AFTER: 0.25, // s a stance must be held to count
+  STANCE_W: { '5050': 1.0, boardslide: 1.2, lipslide: 1.2, nosepress: 1.3, tailpress: 1.3, noseslide: 1.5, tailslide: 1.5, noseblunt: 1.7, bluntslide: 1.7 },
+  FULL_TIME: 1.5, // s a stance other than 50-50 scores in full, then
+  HALF_TIME: 1.5, // s at half, then nothing
+  SWITCH_UP_TIME: 0.22,
+  SWITCH_UP_MIN_LEFT: 0.25, // s of rail: under this a switch-up is a pop off with a 180
+  SWITCH_UP_COUNTED: 2,
+  RAIL_MUL_STEP: 0.25,
+  RAIL_MUL_STEPS: 3,
+  // -- spin on and out
+  PREWIND: 0.30, // s a side flick before a pop, hop-on or wall lip starts its trick at the take-off
+  PREWIND_QUIET: 0.6, // s with no other flick before it, and no fast stroke of the same finger (steering, pumping)
+  QUIET_SPEED: 0.3, // px/ms: a stroke this fast counts as busy for PREWIND_QUIET
+  HOP_SPIN_AIR: 0.38,
+  ON_OUT_MUL: 1.25,
+  QUARTER: 75,
+  PRETZEL: 150,
+  // -- ground presses, manuals, butters
+  PRESS_TURN: 0.7,
+  PRESS_DRAG: 0.6, // m/s^2, only above PRESS_DRAG_ABOVE
+  PRESS_DRAG_ABOVE: 13, // m/s (RIDE.FLOOR + 1)
+  PRESS_MIN: 0.25, // s: a press shorter than this with no spin scores nothing
+  PRESS_SCORE_MAX: 3,
+  BUTTER_RATE: 560 * (Math.PI / 180),
+  BUTTER_MAX_HALVES: 3,
+  BUTTER_MAX_HALVES_FLAT: 4,
+  BUTTER_HALF: 120,
+  PRESS_PER_S: 200,
+  NOSE_MUL: 1.2,
+  FLAT_SLOPE: 4 * (Math.PI / 180),
+  FLAT_MUL: 1.25,
+  // -- the line (decision 2 and the ground refresh limit)
+  MANUAL_FREEZE: 2.5, // s, once between features
+  GROUND_REFRESH_MAX: 2,
+  // -- charged pop (decision 3)
+  CHARGE_FROM: 0.15,
+  CHARGE_FULL: 0.60,
+  CHARGE_GAIN: 0.5,
+  CHARGE_NAMED: 0.5, // k at or above this names the OLLIE or NOLLIE (and lets a release pop)
+  RELEASE_POPS: true,
+  OLLIE: 80,
+  NOLLIE: 120,
+  // -- walls
+  WALL_BONK_BEFORE: 0.20,
+  WALL_TAP_AFTER: 0.25,
+  WALL_TAP_UP: 3.2,
+  WALL_BONK_UP: 2.5,
+  WALL_TAP: 200,
+  WALL_BONK: 250,
+  BONK_TAP: 0.15,
+  BONK_TAPPED: 400,
+  REDIRECT_TURN: 40 * (Math.PI / 180),
+  REDIRECT_UP: 1.5,
+  REDIRECT: 100,
+  // -- lip tricks (stage 5)
+  STALL_MAX_WS: 6,
+  STALL_MAX: 1.0,
+  STALL_STEEP: 60 * (Math.PI / 180),
+  STALL: 250, STALL_PER_S: 300, PLANT: 500, PLANT_PER_S: 400,
+};
+
+// ---- Style bonus (FABLE-TRICK-DEPTH-PLAN section 3.4): marks during a line, paid at the bank
+export const STYLE = {
+  PER_MARK: 0.05,
+  MAX_MARKS: 10,
+  GRAB_OVERLAP: 0.25, // s a grab overlaps a rotation for GRABBED
+  LOCKED_HOLD: 1.0, // s a stance other than 50-50 before a PERFECT POP off for LOCKED
+  LINKED_WITHIN: 0.4, // s from a press's end to a take-off or rail lock for LINKED
+  BIG_AIR: 1.2, // s for ONE BIG ONE
+  BIG_GRAB_SHARE: 0.6,
+  FRESH_ENTRIES: 6,
+};
+
 // ---- Gestures (CSS pixels, milliseconds) ----
 export const GESTURE = {
   STEER_PX: 70,
