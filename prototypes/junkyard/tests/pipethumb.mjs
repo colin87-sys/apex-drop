@@ -66,13 +66,13 @@ export function run({ x = -85, z = 962, v = 17, h = 45, toZ = 1160, maxT = 30, h
     tms = end; rec.tick(tms);
     for (let k = 0; k < 2; k++) {
       const input = control.input(r);
-      const sig = ['pop', 'tap', 'slash', 'pressKick'].filter((n) => input[n]).concat(['flick', 'popDir', 'preFlick', 'release'].filter((n) => input[n]).map((n) => `${n}:${input[n]}`));
+      const sig = ['pop', 'tap', 'slash', 'pressKick'].filter((n) => input[n]).concat(['flick', 'popDir', 'preFlick', 'release', 'push'].filter((n) => input[n]).map((n) => `${n}:${input[n]}`));
       if (sig.length) inputs.push({ t, mode: r.mode, wall: !!r.wallRide, zone: !!r.wallZone, sig: sig.join(' ') });
       r.step(DT, input); t += DT;
       for (; seen < r.events.length; seen++) log.push({ t, ...r.events[seen] });
     }
     const w = r.wallRide;
-    frames.push({ t, mode: r.mode, wall: w ? w.g.q.id : null, d: w ? w.d : null, ws: w ? w.ws : null, zone: !!r.wallZone, x: r.x, y: r.y, z: r.z });
+    frames.push({ t, mode: r.mode, wall: w ? w.g.q.id : null, d: w ? w.d : null, ws: w ? w.ws : null, zone: !!r.wallZone, x: r.x, y: r.y, z: r.z, speed: r.speed, plant: !!(w && w.plant) });
   }
   return { r, log, frames, inputs, t };
 }

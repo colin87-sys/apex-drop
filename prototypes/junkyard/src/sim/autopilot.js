@@ -70,7 +70,7 @@ export function resolveLine(line) {
 // approach given as points, or a Garden lap ending at a tow gate) keep steering for the last point, as today.
 export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 2.0, pops = null, railPops = false, tricks = false, lands = false, runOn = typeof line === 'string' && !line.endsWith('Lap') } = {}) {
   let railFor = null, railN = 0;
-  let lastTakeoff = -1, show = 0, cur = null, showWall = null, strokeUntil = -1, flicked = false, landedFor = -1, holdsShown = 0, wallN = 0;
+  let lastTakeoff = -1, show = 0, cur = null, showWall = null, strokeUntil = -1, flicked = false, landedFor = -1, holdsShown = 0, wallN = 0, planting = null, planted = false;
   const pts = withRails(resolveLine(line));
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -163,6 +163,18 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
           flicked = true;
           return { steer: 0, pop: true, popDir: (wallN >> 1) % 2 ? 'up-right' : 'up-left' };
         }
+        // pipe plan P4 (2.12): on the walls between, a push-off away from the wall, and once a handplant (the duck
+        // kept through the lip, 0.7 s on it) on the first of them slow enough at the lip to plant
+        if (w === showWall && wallN % 2 === 0) {
+          if (w.plant) return { steer: 0, pop, pressDir: w.plant.t < 0.7 ? 'down' : null };
+          if (!planted && planting === w) return { steer: 0, pop, pressDir: 'down' };
+          if (!flicked && w.d > w.g.xr * 0.85) {
+            flicked = true;
+            if (!planted && w.ws < 8) { planting = w; return { steer: 0, pop, pressDir: 'down' }; }
+            return { steer: 0, pop, push: w.g.side < 0 ? 'right' : 'left' };
+          }
+        }
+        if (planting && planting !== r.wallRide) { planted = planted || !!planting.plantDone; planting = null; }
       }
       if ((r.wallRide && (r.wallRide.g.q.pipe || r.wallRide.ws > 0)) || (!pipeOut(r) && (pipeFloorAt(r.x, r.z) || inPipe(r)))) return { steer: 0, pop, flick, hold, grab, grabTap };
       const { s } = project(r.x, r.z);

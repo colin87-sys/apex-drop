@@ -20,6 +20,8 @@ export const HINTS = {
   ring: 'TAP AS THE RING CLOSES', // the first air over 1 s with no landing tap
   pipe: 'SWIPE UP AS THE RING CLOSES', // pipe plan P3: the second locked wall ridden to a lip slash with no input
   pipeSpin: 'SWIPE UP AT AN ANGLE TO SPIN', // pipe plan P3: the third popped pipe wall with no thrown spin
+  push: 'FLICK BACK TO PUSH OFF THE WALL', // pipe plan P4: the second carve over 60% with no input, or the fourth lip slash
+  plant: 'DRAG DOWN AND HOLD AT THE LIP', // pipe plan P4: after the first push-off landed
 };
 
 export function createHints({ storage = globalThis.localStorage, max = 2, gap = 10, guideOn = () => false } = {}) {

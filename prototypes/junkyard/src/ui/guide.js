@@ -165,6 +165,7 @@ export const PAGES = [
     ['THEN FLICK UP OR TAP', 'OLLIE or NOLLIE: the longer the press, the higher (letting go just ends it)'],
     ['SLIDE DOWN WHILE TURNING HARD', 'SLASH'],
     ['PIPE: SWIPE UP AT THE LIP', 'pops out of the wall (as the ring closes: PERFECT) &middot; at an angle: a spin'],
+    ['PIPE: FLICK BACK OFF THE WALL', 'PUSH-OFF &middot; drag down and hold at the lip: HANDPLANT'],
     ['TAP AT A WALL', 'wall tap (in the air: WALL BONK)'],
     ['TAP AS YOU BONK', 'TAPPED BONK'],
     ['STYLE', 'grab your spins, land PERFECT, link your manuals: up to +50%'],

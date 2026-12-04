@@ -94,7 +94,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
   // trick depth stage 3: first-ride hints (one line, at most twice per device each, never two within 10 s)
   const hints = createHints({ guideOn: () => guide.visible });
-  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, pipePops: 0 };
+  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, pipePops: 0, highCarves: 0, pushed: false };
   const hint = (id) => { const t = hints.offer(id, rider.time); if (t) hud.hint(t, HINT_MS); }; // (air plan H1: hints wait for the ground)
   function hintOn(e) {
     const H = hintTally;
@@ -107,7 +107,12 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (e.type === 'takeoff' && e.tier === 'SET') hint('carve');
     if (e.type === 'land' && e.airTime > 1 && !e.stomp) hint('ring');
     // pipe plan P3: the second locked wall ridden to a lip slash with no input; the third popped wall with no spin
-    if (e.type === 'wall' && e.kind === 'lip' && ++H.slashes >= 2) hint('pipe');
+    if (e.type === 'wall' && e.kind === 'lip' && ++H.slashes >= 2) hint(H.slashes >= 4 ? 'push' : 'pipe');
+    // pipe plan P4: the second carve over 60% with no input (or the fourth lip slash, above) teaches the push-off;
+    // the first push-off landed teaches the plant
+    if (e.type === 'wall' && e.kind === 'carve' && e.top >= 0.6 * e.height && ++H.highCarves >= 2) hint('push');
+    if (e.type === 'takeoff') H.pushed = e.kind === 'push';
+    if (e.type === 'land' && H.pushed) { H.pushed = false; hint('plant'); }
     if (e.type === 'takeoff' && e.kind === 'quarter' && e.pop && WALL_GEOM[e.from] && !(e.set && e.set.dir) && ++H.pipePops >= 3) hint('pipeSpin');
   }
   /** Each frame: the hints that wait on a state rather than an event. */
@@ -360,6 +365,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         hud.note(game.wallNote.text, 900);
       }
       if (e.type === 'wall' && e.kind === 'lip') hud.note('LIP SLASH', 800);
+      // pipe plan P4: the push-off, the cutback, the wall hop at their take-off; the plant's name as it starts
+      if (e.type === 'wall-trick' && e.kind !== 'plant') hud.note(e.name, 900);
+      if (e.type === 'wall-plant' && e.phase === 'start') hud.note(e.name, 1100);
       if (e.type === 'wall-lock' && e.why === 'angle' && (game.pipeCues.angle = (game.pipeCues.angle || 0) + 1) <= 2) hud.note('MORE ANGLE', 900);
       if (e.type === 'wall' && e.kind === 'carve' && e.short && (game.pipeCues.speed = (game.pipeCues.speed || 0) + 1) <= 2) hud.note('MORE SPEED', 900);
       if (e.type === 'pop' && e.late && e.wall) hud.note('LATE POP', 700);

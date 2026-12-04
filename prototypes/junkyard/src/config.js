@@ -270,6 +270,33 @@ export const PIPE = {
   EXIT_OUT_MIN: 5.5, // m/s outward at least: a slow exit still clears the 4 m deck (the pop pays for it)
   EXIT_STEER_T: 0.5,
   EXIT_CLEAR: 0.05,
+  // pipe plan P4 (2.6, 2.7): the push-off, the wall hop, the handplant and the lip stall. A flick away from the wall
+  // (or straight down: a cutback) is kept PUSH_KEEP s and fires once the rider is PUSH_AT of the wall's height up,
+  // or in the perfect band, or at the top of a carve; a plain pop kept on a wall not topped fires at the carve's top
+  // as a WALL HOP when that is HOP_AT or more. Both leave the wall solved to come down on it PUSH_AIR s later, PUSH_DROP
+  // of the height lower, between PUSH_LAND_LO and PUSH_LAND_HI of it.
+  PUSH_AT: 0.6,
+  PUSH_KEEP: 0.8,
+  HOP_AT: 0.6,
+  PUSH_AIR: 0.95,
+  HOP_AIR: 0.85,
+  PUSH_DROP: 0.3,
+  PUSH_LAND_LO: 0.55,
+  PUSH_LAND_HI: 0.75,
+  PUSH_OFF: 150, // points: PUSH-OFF (family wall), LIP SLASH and SLASH (a cutback at the lip or lower), WALL HOP
+  CUT_LIP: 100,
+  CUT_LOW: 50,
+  WALL_HOP: 75,
+  // the duck kept through a lip under PLANT_WS m/s: a HANDPLANT at a lip PLANT_ANGLE or steeper, else a LIP STALL
+  // (a press up kept: the nose), up to PLANT_T s while the thumb stays down; then back down at PLANT_OUT m/s or more
+  PLANT_WS: 6,
+  PLANT_ANGLE: 60 * Math.PI / 180,
+  PLANT_T: 1.0,
+  PLANT_OUT: 3,
+  HANDPLANT: 500,
+  HANDPLANT_PER_S: 400,
+  LIP_STALL: 250,
+  LIP_STALL_PER_S: 300,
   OVER_THE_WALL: 600,
   REENTRY: 0.3, // m inside the lip
   ASSIST_ANGLE: 54 * DEG, // (review: 48; 54 feeds the walls enough on the 11.3 degree floor)
