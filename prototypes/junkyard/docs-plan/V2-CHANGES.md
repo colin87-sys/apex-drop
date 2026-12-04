@@ -1454,3 +1454,26 @@ enough for both is a larger change.
   L 4.2 / 4.6, XL 6.4 / 7.2 (were XL 7.3 / 8.4).
 - **Tests** (`collide.test.mjs`, "phone test"): taps under four beams at three rising speeds and edges; 500 random
   touches never turn the travel back; every overhead's clearance table; the pop apex by size.
+
+## Trick depth, stage 1: rails (FABLE-TRICK-DEPTH-PLAN 2.1 to 2.3, 2.7; after control review C0, C1, L1)
+
+- The rail stance pad is live: lean (steer past 0.35) and press (`pressDir`, drag up for the nose, down for the
+  tail), nine stances, with the stage 0 settle, count and diagonal assist. The old "drag down alternates, flick down
+  swaps" is gone (owner decision 1). Stances never change rail speed.
+- Flick down on a rail is a SWITCH-UP (0.22 s, flips switch); with under 0.25 s of rail left it pops off with a 180.
+  On a wall ride it is the REDIRECT (drops off with 1.5 m/s, turned up to 40 degrees toward the fall line).
+- A grind scores from `jib.railEnd()`: named by the stance held longest, `(100 + 300 x weighted seconds + 150 a
+  counted stance after the first + 200 a switch-up) x rail multiplier (to x1.75)`. A no-input grind is exactly
+  `100 + 300 t`, so the autopilot's runs are unchanged. The HUD shows the stance and "RAIL x1.5".
+- Spin OUT: a flick off a rail names its spin OUT; a 270 with a slide on the flick's side; PRETZEL the other way to
+  the spin on. The pop off takes its set from the rail (the slide's lean counts as the carve when the flick goes the
+  same way) and calls `tricks.touched()`.
+- Spin ON: a pending pre-wind raises the auto hop-on to 0.38 s of air and starts the spin at the take-off; the
+  last spin of an air that locks on is named ON, with the quarter credit and a quarter-aware landing error.
+- `game.js` passes the rider's mode to the recogniser (rail flicks 40 px in 110 ms, the confirm gate, the diagonal
+  assist), and `pressDir` off the snow only: on the snow it would also switch on C1's duck, which is stage 2.
+- Not done here: the rail clips for the four new stances (they show the 50-50 clip until the animation thread adds
+  the fallback rows of plan 4.3 rule 6); the touch-check rail rows (the Node harness in `touchjib.test.mjs` covers
+  them).
+- Tests: `railstage1.test.mjs` (real rider on the Garden's left line), `railnames.test.mjs`. touch-check: 26 of 30,
+  the same 4 three-flick rows that fail on the base branch since C0 (a reversed spin is now a check).

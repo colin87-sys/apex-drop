@@ -11,6 +11,7 @@
 //   that scenery or bonk which the layout stage W0b makes (the data here is already at the new place).
 // solid: true = SMACK when hit (waits for the physics thread, stage W3); false/absent = soft: a sensor only.
 // needs: a layout stage the reach waits for; alt: on an alt option (reach not ridden); quiet: a collider only.
+// from: an option off the line (a cluster's flank member) whose ride reaches it: the lint measures reach on that ride.
 const O = [];
 const add = (o) => { O.push(o); return o; };
 export const ring = (id, name, via, at, h, o = {}) => add({ id, verb: 'ring', name, via, at, h, innerR: 1.7, tube: 0.45, phase: 'flight', ...o });
@@ -29,8 +30,9 @@ pass('P-WR1', 'The Lone Birch', 'birch', 'WRC', [4.0, 106], { phase: 'rest', cat
 scrap('S-WR1', 'Windlip arc', 'WRC', [[0, 129.7, 4.3], [0, 132.5, 5.9], [0, 135.3, 7.0], [0, 138.0, 7.5], [0, 140.8, 7.3]], { auto: ['main'] });
 gate('G-BF0', "Sisters' gate (two firs)", 'fir', 'BFS1', [-4.5, 170], [4.5, 170], { auto: ['main'], cat: 'C-009', H: 9, r: 0.35, solid: true });
 over('V-BF1', 'The snowed-in excavator (collider only)', 'excavator', 'BFS1', [-1.6, 1.6, 225, 231], 3.2, { existing: 'BF-EXCAVATOR', points: 0, quiet: true, auto: ['main'] });
-pass('P-BF1L', 'Sister One fir, left', 'fir', 'BFS1', [-14, 238], { H: 12, cat: 'E-043', needs: 'CL2' });
-pass('P-BF1R', 'Sister One fir, right', 'fir', 'BFS1', [14, 238], { H: 12, cat: 'E-043', needs: 'CL2' });
+// W4: CL2 is in; each fir stands 3.5 m outside its flank member's flight, at its middle (BFA1 at px -7, BFA2 at 8)
+pass('P-BF1L', 'Sister One fir, left', 'fir', 'BFS1', [-10.5, 230], { H: 12, cat: 'E-043', from: 'BFA1', phase: 'flight' });
+pass('P-BF1R', 'Sister One fir, right', 'fir', 'BFS1', [11.5, 230], { H: 12, cat: 'E-043', from: 'BFA2', phase: 'flight' });
 over('V-BF2', 'LIVE WIRE: the power cable (lowered from 7.6 to 5.0 m)', 'cable', 'BFS2', [-15.5, 15.5, 335.6, 336.4], 5.0, { existing: 'BF-CABLE', points: 300, solid: false, auto: ['main'], cat: 'B-028' });
 over('V-BF2b', 'The stacked cabins (CABIN FEVER)', 'cabin', 'BFS2', [-1.5, 1.5, 314, 326], 5.4, { existing: 'BF-CABIN2', points: 0, quiet: true, auto: ['main'], cat: 'B-029' });
 over('V-BF3', 'The dump trucks (HAUL ROAD)', 'truck', 'BFS3', [-12.7, 12.7, 405, 413], 3.6, { existing: 'BF-TRUCK2', points: 0, quiet: true, auto: ['main'] });
@@ -42,6 +44,11 @@ under('U-BT1', 'The Gate lintel (raised from 6.5 to 8.4 m)', 'lintel', 'BTWR1', 
 pass('P-BT1', 'The snowcat (moved from px 7 to 4.6)', 'snowcat', 'BTK2', [4.6, 727], { existing: 'BT-SNOWCAT', H: 2.8, r: 1.5, phase: 'lip', cat: 'B-038' });
 knock('K-BT2', 'Pallet stacks', 'pallet', 'BTK4', [[28.4, 666], [28.9, 672], [29.3, 678]], { auto: ['blockRight'] });
 tap('T-BT3', 'Hazard lamp (ground tap)', 'lamp', 'BTK3', [-17.4, 729], 0, 1.6, { ground: true, phase: 'run-out', was: 'BTA20 moved from (-29.4, 736.5)' });
+// W4 second pass (plan 5.1: the block lines at 0.8 or more): two each, street kit
+tap('T-BT4', 'Kerb lamp (blockLeft)', 'lamp', 'BTK1', [-19.2, 570.5], 0, 2.1, { auto: ['blockLeft'] });
+gate('G-BT5', 'Street flags (blockLeft)', 'flag', 'BTK1', [-25, 584], [-20, 584], { auto: ['blockLeft'], H: 4, phase: 'run-out' });
+gate('G-BT7', 'Street flags (blockRight)', 'flag', 'BTQ2', [12.1, 568], [17.1, 568], { auto: ['blockRight'], H: 4, phase: 'run-out' });
+tap('T-BT6', 'Kerb lamp (blockRight, ground tap)', 'lamp', 'BTQ2', [19.7, 582], 0, 1.6, { auto: ['blockRight'], ground: true, phase: 'run-out' });
 
 // ---------------- The Flume and Crane Yard (yard): junk and cranes ----------------
 ring('R-YD1', 'Mast ring', 'WRB5', [-93.5, 144.9], 3.1, { auto: ['yard'], holder: 'a leaning lattice mast (C-018)', cat: 'C-018' });
@@ -98,6 +105,11 @@ tap('T-PL4', 'Sawblade bell', 'bell', 'PLK5', [2, 1014.9], 0, 2.8, {});
 gate('G-PL4', 'Understudy gate 1', 'flag', 'PLK2', [26, 1125], [31, 1125], { phase: 'rest', H: 4, set: 'understudy gates' });
 gate('G-PL5', 'Understudy gate 2', 'flag', 'PLK2', [22.5, 1141], [27.5, 1141], { phase: 'rest', H: 4, set: 'understudy gates' });
 ring('R-PL2', 'Understudy ring', 'PLK2', [24.2, 1199.8], 7.0, { auto: ['courts'], innerR: 1.9 });
+// W4 second pass (plan 5.1: the courts lane through the Proving Line at 0.8 or more): event kit on the Kings' far row
+knock('K-PL7', 'Sponsor boards, King Two run-out', 'aboard', 'PLK3', [[24, 1334], [24, 1339], [24, 1344]], { auto: ['courts'], H: 1.1, r: 0.5 });
+scrap('S-PL2', 'King Three far arc', 'PLK4', [[24, 1415, 5.8], [24, 1418, 7.1], [23.9, 1421, 6.5], [23.9, 1424, 7], [23.9, 1427, 6.8]], { auto: ['courts'] });
+gate('G-PL6', 'King Three run-out flags', 'flag', 'PLK4', [20.6, 1452], [25.6, 1452], { auto: ['courts'], H: 4, phase: 'run-out' });
+tap('T-PL7', 'Trail bell', 'bell', 'PLT2', [9.6, 1585], 0, 2.4, { auto: ['courts'] });
 
 // ---------------- Scrap Garden: junk (what is there, made reachable) ----------------
 under('U-GD1', 'The pit tent (moved from (-8, 1624) to (-4.5, 1636))', 'canopy', 'K1', [-6.8, -2.2, 1633.7, 1638.3], 2.0, 3.1, { existing: 'canopy' });
