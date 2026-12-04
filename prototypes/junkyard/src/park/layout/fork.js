@@ -7,7 +7,9 @@ import { kick, rail, funbox, spine, bonk, wall, mound, collect } from './field.j
 
 const LINE_KICKERS = [
   // Air 1.4 s, 24 m, onto the hip; with no input the rider lands on its crest and takes the Proving Line
-  { id: 'WAK1', name: 'Fork Table', c: [-30, 836], L: 10, W: 9, H: 2.6, lip: 22, v: 18, land: [846, 890] },
+  // FABLE-FEATURE-PLAN 5, 3.3 (CL13): a real table with a 6 m deck, so the roof kicker before it and the Fin and Fence
+  // Hopper after it are a different verb
+  { id: 'WAK1', name: 'Fork Table', c: [-30, 836], L: 10, W: 9, H: 2.6, lip: 22, deck: 6, v: 18, land: [846, 890] },
   { id: 'WAK2', name: 'Scrap hip', c: [45, 905], L: 6, W: 6, H: 1.4, lip: 20 },
 ].map((k) => ({ ...k, zone: 'fork' }));
 
@@ -31,13 +33,13 @@ export const SCENERY_BOXES = [
 const FIELD = collect(
   // the Fork Table (lip 836): three lanes beside it, a tiered box on the left, kickers and a long rail on the right
   { KICKERS: [
-    kick('FKA1', 'WAK1', 'Lane kicker', -17, 834, 'S'),
+    kick('FKA1', 'WAK1', 'Lane kicker', -17, 834, 'S', { L: 5, W: 6, H: 0.7, lip: 12 }),
     kick('FKA2', 'WAK1', 'Lane table', -8, 842, 'TABLE'),
-    kick('FKA4', 'WAK1', 'Lane kicker', 12, 836, 'M'),
-    kick('FKA5', 'WAK1', 'Lane kicker', 18, 852, 'M'),
+    kick('FKA4', 'WAK1', 'Lane kicker', 12, 836, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }),
+    kick('FKA5', 'WAK1', 'Lane kicker', 26, 840, 'L', { L: 10, W: 9, H: 2.0, lip: 20 }),
   ] },
   // stage 3: a wedge on the table's lane before the Proving Line's first rails (FKA2 ran 4.6 s to the next)
-  { KICKERS: [kick('FKA8', 'WAK1', 'Lane wedge', -4, 892, 'WEDGE')] },
+  { KICKERS: [kick('FKA8', 'WAK1', 'Lane wedge', -4, 892, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6 })] },
   funbox('FKA3', 'WAK1', -48, 828, { len: 8, W: 5, H: 1.2, colour: 'pink' }),
   { RAILS: [rail('FKA6', 'WAK1', 'Long chrome rail', 'round', 'chrome', [[40, 820, 0.8], [40, 838, 0.8]])] },
   { BONKS: [bonk('FKA7', 'WAK1', 'hoop', 12.7, 837.5, 'FKA4')] },
@@ -55,7 +57,7 @@ const FIELD = collect(
   // dense park (FABLE-REVIEW 3.2): the courts' diagonal from the Backstop to the Fork (12.9 s measured): FKC3, a
   // rail and FKC1 on the courts line. Stage 3 (3.3): the rim's bar, small kicker and quarter (FKC2, FKC6, FKC4) stood
   // right of the diagonal with nothing after them for 9 to 11 s: removed
-  { KICKERS: [kick('FKC1', 'WAR2', 'Rim kicker', 66, 830, 'M', { rot: -15, v: 13.5, alt: false }), kick('FKC3', 'WAR2', 'Rim kicker', 100, 790, 'M', { rot: -40, alt: false })] },
+  { KICKERS: [kick('FKC1', 'WAR2', 'Rim kicker', 66, 830, 'M', { rot: -15, v: 13.5, alt: false }), kick('FKC3', 'WAR2', 'Rim hip', 104, 790, 'M', { L: 9, W: 7, H: 2.6, lip: 26, rot: -40, alt: false })] },
   { RAILS: [
     rail('FKC5', 'WAR2', 'Diagonal rail', 'round', 'pink', [[88, 802, 0.8], [76, 814, 0.6]], { alt: false }),
   ] },

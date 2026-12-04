@@ -14,7 +14,8 @@ export const KICKERS = [
   { id: 'YDK2', name: 'Yard Gate', c: [-115, 398], L: 12, W: 9, H: 3.2, lip: 22, v: 20.5, land: [416, 480] },
   // dense park (FABLE-REVIEW 3.2): the Crane Yard spine. A kicker on the bench after Yard Gate's landing, then the
   // Plumb (the 5 m roller RO7, now a kicker with an id) with the hanging block as its bonk
-  { id: 'YDK4', name: 'Yard kicker', c: [-115, 492], L: 7, W: 6, H: 1.8, lip: 22, v: 14, land: [496, 530] },
+  // FABLE-FEATURE-PLAN 5: a step-down between Yard Gate and the Plumb (it was the park's M shape)
+  { id: 'YDK4', name: 'Yard step', c: [-115, 492], L: 6, W: 8, H: 1.2, lip: 8, v: 14, land: [496, 530] },
   { id: 'YDK5', name: 'The Plumb', c: [-115, 548], L: 9, W: 14, H: 3.5, lip: 20, v: 11.5, land: [552, 575] },
   // out of the Sump over its rim (C15): SUMP JUMP
   { id: 'YDK3', name: 'Sump kicker', c: [-128, 763.5], L: 5, W: 6, H: 1.4, lip: 26, land: [766, 800] },

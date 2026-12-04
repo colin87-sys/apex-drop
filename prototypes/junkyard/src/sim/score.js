@@ -5,7 +5,7 @@
 //   s.event(e, rider)  // every rider event, in order
 //   s.step(dt, rider)  // once per simulation step: the line timer, Flow
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
-import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS } from '../config.js';
+import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE } from '../config.js';
 import { laneAt } from '../park/zones.js';
 
 // controls fix: plain riding a line survives (LINE_OPEN, then a LINE_FADE it can be saved in)
@@ -152,6 +152,16 @@ export function createScore() {
       }
       case 'butter': add('BUTTER', 'other', SCORE.PRESS_PER_S * e.time); break;
       case 'slash': add('SLASH', 'other', SCORE.SLASH); break;
+      // FABLE-REVIEW 2a: on a contour wall, a lip slash and a high carve are hits (a box wall met has no `kind`)
+      // FABLE-REVIEW 3.5: riding a box's top LINK.BOX_RIDE s links (ROOF RIDE scores its landing as before)
+      case 'box-ride': feature(); break;
+      // a pump (a stroke in rhythm on a roller or transition, or a wall's one pump) holds the open line, as a trick
+      // does (FABLE-REVIEW 3.5: one line timer, re-armed by pumps, carves and lip slashes)
+      case 'pump': if (s.line) s.line.timer = LINE_LIFE; break;
+      case 'wall':
+        if (e.kind === 'lip') { feature(); add('LIP SLASH', 'other', SCORE.LIP_SLASH); }
+        else if (e.kind === 'carve' && e.top >= PIPE.LINK_TOP * e.height) { feature(); add('WALL CARVE', 'other', SCORE.WALL_CARVE); }
+        break;
       case 'bonk':
         add('BONK', 'other', SCORE.BONK);
         s.line.bonks++;

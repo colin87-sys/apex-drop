@@ -262,6 +262,11 @@ export function rideCase(feat, su, { speed = 'line', off = 0, pop = 'none', foll
       }
       if (exit && !nextHit && ((e.type === 'takeoff' && (e.from || e.kind === 'hop-on')) || e.type === 'grind' || (e.type === 'tow' && e.phase === 'on'))) nextHit = { s: t - exit.t, id: e.from || e.rail || e.tow || 'rail' };
       if (e.type === 'respawn') out.respawns.push(e.reason);
+      // a contour wall (a quarter, bank or pipe wall: `id`, kind 'carve' or 'lip') is ridden, not crashed into
+      if (e.type === 'wall' && e.id) {
+        if (groupOf(e.id) === groupOf(feat.id)) { out.wallRide = e.kind; if (hitT < 0) { hitT = t; out.reached = true; } if (e.kind === 'lip') out.launched = true; }
+        continue;
+      }
       if (e.type === 'wall') out.crashes.push({ solid: e.solid, air: !!e.air, x: fix(r.x, 1), z: fix(r.z, 1), phase: hitT < 0 ? 'approach' : exit ? 'after' : 'hit' });
     }
     if (hitT < 0 && a.on && a.on(r)) { hitT = t; out.reached = true; }
@@ -320,7 +325,7 @@ export function diagnose(feat, o) {
   if (o.rampHop) P('ramp-hop', `the pop came down on its own run-up at pz ${o.rampHop.at} (${o.rampHop.air} s), then rolled off the lip`);
   if (o.crashes.some((c) => c.air)) P('air-crash', `hit ${[...new Set(o.crashes.filter((c) => c.air).map((c) => c.solid))].join(', ')} in the air`);
   if (!o.reached) return;
-  if (wantsLaunch && !o.launched) P('no-launch', 'reached but never left its lip');
+  if (wantsLaunch && !o.launched && !o.wallRide) P('no-launch', 'reached but never left its lip');
   if (o.air !== null && o.air > LIMITS.AIR_MAX) P('long-air', `${o.air} s in the air`);
   if (o.land) {
     if (o.land.rail && !['rail', 'box', 'wall'].includes(feat.kind) && !DESIGNED_LANDS.some(([a, b]) => a === feat.id && b === o.land.surface) && !L.GAPS.some((g) => g.from === feat.id && g.to === o.land.surface)) P('land-on-rail', `landed on a rail (${o.land.surface})`);

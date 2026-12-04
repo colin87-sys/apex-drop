@@ -35,7 +35,7 @@ export const SCENERY_BOXES = [
 const MAST_FIELD = collect(
   // the Knoll (pz 76): the crest's own small kicker, then a field of six from the far left to the far right
   { KICKERS: [
-    kick('WRA5', 'WRK1', 'Flank kicker', -76, 96, 'M'),
+    kick('WRA5', 'WRK1', 'Flank kicker', -76, 96, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }),
     kick('WRA6', 'WRK1', 'Flank table', 76, 96, 'TABLE'),
   ] },
   { RAILS: [
@@ -45,24 +45,25 @@ const MAST_FIELD = collect(
   { SPINES: [spine('WRA9', 'WRK1', -40, 100)] },
   // the Windlip (pz 126): the cornice runs across the crest; beside it kickers of every size, a table, rails
   { KICKERS: [
-    kick('WRB1', 'WRC', 'Cornice kicker', -24, 126, 'L', { rot: -15 }),
-    kick('WRB2', 'WRC', 'Cornice step-down', 24, 128, 'WEDGE', { rot: 15 }),
+    kick('WRB1', 'WRC', 'Cornice kicker', -24, 126, 'L', { L: 10, W: 9, H: 2.0, lip: 20, rot: -15 }),
+    kick('WRB2', 'WRC', 'Cornice step-down', 24, 128, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20, rot: 15 }),
     kick('WRB3', 'WRC', 'Ridge table', -40, 132, 'TABLE'),
-    kick('WRB4', 'WRC', 'Ridge hip', 46, 126, 'M', { rot: 25, alt: false }), // on the courts spill
-    kick('WRB7', 'WRC', 'Outer kicker', -70, 142, 'M'),
-    kick('WRB8', 'WRC', 'Outer kicker', 68, 146, 'L'),
+    kick('WRB4', 'WRC', 'Ridge hip', 46, 126, 'M', { L: 9, H: 2.6, lip: 26, rot: 25, alt: false }), // on the courts spill; taller than the Tee hip before it
+    kick('WRB7', 'WRC', 'Outer kicker', -70, 142, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }),
+    kick('WRB8', 'WRC', 'Outer kicker', 68, 146, 'L', { L: 9, W: 8, H: 2.8, lip: 32 }),
   ] },
   // stage 3 (FABLE-REVIEW 3.3, sub-lanes): one face wedge on each sub-lane half way down the Windlip's face to the
   // Sisters' row, so no option off the Windlip row runs 60 m of face to its next take-off
   { KICKERS: [
-    kick('WRM1', 'WRC', 'Face wedge', -24, 174, 'WEDGE'),
-    kick('WRM2', 'WRC', 'Face wedge', 24, 174, 'WEDGE'),
-    kick('WRM3', 'WRC', 'Face wedge', -42, 172, 'WEDGE'),
-    kick('WRM4', 'WRC', 'Face wedge', 72, 182, 'WEDGE'),
-    kick('WRM5', 'WRC', 'Face hip', -72, 176, 'WEDGE', { rot: -15 }),
+    kick('WRM1', 'WRC', 'Face wedge', -24, 174, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6 }),
+    kick('WRM2', 'WRC', 'Face wedge', 24, 174, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
+    kick('WRM3', 'WRC', 'Face wedge', -42, 172, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20 }),
+    kick('WRM4', 'WRC', 'Face wedge', 72, 182, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
+    kick('WRM5', 'WRC', 'Face hip', -72, 176, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6, rot: -15 }),
   ] },
   // the spills' last hit before the Scoop's and the Wedge's run-in: line features of the yard and courts lines
-  { KICKERS: [kick('WRB5', 'WRC', 'Spill kicker', -90, 140, 'M', { rot: -45, v: 13, alt: false }), kick('WRB6', 'WRC', 'Spill kicker', 92, 146, 'M', { rot: 45, v: 13, alt: false })] },
+  // FABLE-FEATURE-PLAN 5: low and long, so the Tee hip, the spill hip and the Scoop or the Wedge step small, big
+  { KICKERS: [kick('WRB5', 'WRC', 'Spill kicker', -90, 140, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: -45, v: 13, alt: false }), kick('WRB6', 'WRC', 'Spill kicker', 92, 146, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: 45, v: 13, alt: false })] },
   { BONKS: [bonk('WRB9', 'WRC', 'lamp', -70.6, 143.5, 'WRB7')] },
 );
 for (const k of Object.keys(MAST_FIELD)) for (const f of MAST_FIELD[k]) f.zone = 'mast';

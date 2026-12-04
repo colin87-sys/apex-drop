@@ -16,10 +16,15 @@
 //   eL, eR: [x, y, z]    where each elbow points (a direction; default out and back)
 //   knee                 knee direction: 0 over the toes, + toward the nose (rad)
 //   board: [pitch, yaw, roll], boardP: [x, y, z]   the board itself (presses, the boardslide, the pop)
+//   kp: [x, y, z]        the knees' pole in the board's frame (default: from the seed below); the grabs set it, so
+//                        a deeply folded leg's knee goes over the toes and up instead of wherever the seed lands
+//   gH, gM               a grab: which hand ('L', 'R' or 'B' for both) holds which board mount (vehicleRigs.js);
+//                        that wrist goes 0.07 above the mount (as the animator's hand IK puts it), replacing aL / aR
 // Pure: no three.js, no DOM.
 import { Pose } from '../vendor/apex/pose.js';
 import { TOY_REST } from '../vendor/apex/rig.js';
-import { riderWorld, ikFootToMount, qmul, qinv, qaxis, qrot, IK_LENGTHS } from '../vendor/apex/ik.js';
+import { ANKLE_HEIGHT as ANKLE_H } from '../vendor/apex/vehicleRigs.js';
+import { riderWorld, mountWorld, ikFootToMount, qmul, qinv, qaxis, qrot, IK_LENGTHS } from '../vendor/apex/ik.js';
 
 const HIP_REST = TOY_REST.hips[1];
 const UP = IK_LENGTHS.UPPER, FO = IK_LENGTHS.FORE;
@@ -30,7 +35,7 @@ export const BASE_KEY = {
   head: [0.75, 0.12],
   hL: [0.14, 0.76, -0.42], hR: [0.06, 0.74, 0.36],
   eL: null, eR: null, knee: 0.15, kneeFlex: null, aL: null, aR: null, elb: null,
-  board: [0, 0, 0], boardP: [0, 0, 0],
+  board: [0, 0, 0], boardP: [0, 0, 0], gH: null, gM: null, kp: null,
 };
 
 const _q = [0, 0, 0, 1], _a = [0, 0, 0, 1], _b = [0, 0, 0, 1], _c = [0, 0, 0, 1];
@@ -92,10 +97,12 @@ function writeKey(K, pose) {
     eul(_q, 0.95, K.knee - K.yaw, 0); set(pose, `hip${s}`, _q);
     qaxis(1, 0, 0, -1.7, _q); set(pose, `knee${s}`, _q);
   }
-  ikFootToMount(pose, 'L', 'bindFront', 1, 'board');
-  ikFootToMount(pose, 'R', 'bindBack', 1, 'board');
-  armTo(pose, 'L', K.aL ? fromShoulder(pose, 'L', K.aL, K.elb) : K.hL, K.eL);
-  armTo(pose, 'R', K.aR ? fromShoulder(pose, 'R', K.aR, K.elb) : K.hR, K.eR);
+  if (K.kp) { legTo(pose, 'L', 'bindFront', K.kp); legTo(pose, 'R', 'bindBack', K.kp); }
+  else { ikFootToMount(pose, 'L', 'bindFront', 1, 'board'); ikFootToMount(pose, 'R', 'bindBack', 1, 'board'); }
+  const grip = K.gM ? gripPoint(pose, K.gM) : null;
+  const held = (side) => grip && (K.gH === side || K.gH === 'B');
+  armTo(pose, 'L', held('L') ? grip : K.aL ? fromShoulder(pose, 'L', K.aL, K.elb) : K.hL, held('L') ? gripPole(pose, 'L', 1) : K.eL);
+  armTo(pose, 'R', held('R') ? grip : K.aR ? fromShoulder(pose, 'R', K.aR, K.elb) : K.hR, held('R') ? gripPole(pose, 'R', 1) : K.eR);
   return pose;
 }
 
@@ -110,8 +117,78 @@ function fromShoulder(pose, side, [out, up, fwd], elb) {
   return [_cp[0] + _s[0] + v[0], _cp[1] + _s[1] + v[1], _cp[2] + _s[2] + v[2]];
 }
 
-// two-bone arm IK to a point, the elbow toward `pole` (a body-space direction)
-function armTo(pose, side, target, pole) {
+// two-bone leg IK onto a binding, as the vendored ikFootToMount (ankle above the mount, boot in the mount's frame),
+// but with the knee toward `pole` (body space) when given, instead of where the pose has the knee now
+const TH = IK_LENGTHS.THIGH, SH = IK_LENGTHS.SHIN;
+const TOES = qaxis(0, 1, 0, -Math.PI / 2, [0, 0, 0, 1]);
+const _lh = [0, 0, 0], _lq = [0, 0, 0, 1], _lk = [0, 0, 0], _la = [0, 0, 0], _lt = [0, 0, 0], _lb = [0, 0, 0, 1], _lx = [0, 0, 0, 1];
+export function legTo(pose, side, mount, pole = null, w = 1) {
+  const hip = `hip${side}`, knee = `knee${side}`, foot = `foot${side}`;
+  riderWorld(pose, 'hips', _lh, _lq);
+  const o = qrot(_lq, TOY_REST[hip], [0, 0, 0]);
+  const H = [_lh[0] + o[0], _lh[1] + o[1], _lh[2] + o[2]];
+  const hipsQ = [_lq[0], _lq[1], _lq[2], _lq[3]];
+  mountWorld(pose, mount, _lt, _lb);
+  qmul(_lb, TOES, _lb);
+  const off = qrot(_lb, [0, ANKLE_H, 0.035], [0, 0, 0]);
+  const T = [_lt[0] + off[0], _lt[1] + off[1], _lt[2] + off[2]];
+  let p = pole ? norm([...pole]) : null;
+  if (!p || w < 1) {
+    // the knee's side now (the vendored solve's pole), blended toward the given pole by w
+    riderWorld(pose, knee, _lk, _lx); riderWorld(pose, foot, _la, _lx);
+    const dd = norm([_la[0] - H[0], _la[1] - H[1], _la[2] - H[2]]), k = [_lk[0] - H[0], _lk[1] - H[1], _lk[2] - H[2]];
+    const kd = dot(k, dd); let q = [k[0] - dd[0] * kd, k[1] - dd[1] * kd, k[2] - dd[2] * kd];
+    q = Math.hypot(...q) < 1e-5 ? [0, 0, -1] : norm(q);
+    p = p ? norm([q[0] + (p[0] - q[0]) * w, q[1] + (p[1] - q[1]) * w, q[2] + (p[2] - q[2]) * w]) : q;
+  }
+  let d = [T[0] - H[0], T[1] - H[1], T[2] - H[2]];
+  const dist = Math.max(1e-4, Math.min(TH + SH - 1e-4, Math.hypot(...d)));
+  d = norm(d);
+  const pd = dot(p, d);
+  let pp = [p[0] - d[0] * pd, p[1] - d[1] * pd, p[2] - d[2] * pd];
+  pp = Math.hypot(...pp) < 1e-5 ? [0, 0, 1] : norm(pp);
+  const a1 = Math.acos(clamp((TH * TH + dist * dist - SH * SH) / (2 * TH * dist), -1, 1));
+  const aj = Math.acos(clamp((TH * TH + SH * SH - dist * dist) / (2 * TH * SH), -1, 1));
+  const c = Math.cos(a1), sn = Math.sin(a1);
+  const ay = norm([-(d[0] * c + pp[0] * sn), -(d[1] * c + pp[1] * sn), -(d[2] * c + pp[2] * sn)]);
+  const pd2 = dot(pp, ay);
+  let az = norm([-(pp[0] - ay[0] * pd2), -(pp[1] - ay[1] * pd2), -(pp[2] - ay[2] * pd2)]);
+  const ax = norm(cross(ay, az));
+  az = norm(cross(ax, ay));
+  const qw = basis(ax, ay, az);
+  const kneeAng = Math.PI - aj;
+  const qh = qmul(qinv(hipsQ, [0, 0, 0, 1]), qw, [0, 0, 0, 1]);
+  const qk = qaxis(1, 0, 0, -kneeAng, [0, 0, 0, 1]);
+  const qwk = qmul(qw, qk, [0, 0, 0, 1]);
+  const qf = qmul(qinv(qwk, qwk), _lb, [0, 0, 0, 1]);
+  set(pose, hip, qh); set(pose, knee, qk); set(pose, foot, qf);
+}
+
+const _gp = [0, 0, 0], _gq = [0, 0, 0, 1], _go = [0, 0, 0];
+/**
+ * The elbow's pole for a hand on the board (body space), blended by u from the default (out, back, a little down)
+ * to out a little, down and back a little in the chest's frame: the upper arm then twists under 35 deg in every grab.
+ */
+export function gripPole(pose, side, u = 1, out = [0, 0, 0]) {
+  riderWorld(pose, 'chest', _gp, _gq);
+  const sx = side === 'L' ? -1 : 1;
+  const a = [0.45, -0.15, 0.88], b = [0.3, -1, 0.2];
+  const v = [sx * (a[0] + (b[0] - a[0]) * u), a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+  return qrot(_gq, norm(v), out);
+}
+/** Where a hand holds a board mount: 0.07 above it in the mount's frame (body space). */
+export function gripPoint(pose, mount, out = [0, 0, 0]) {
+  mountWorld(pose, mount, _gp, _gq);
+  qrot(_gq, [0, 0.07, 0], _go);
+  out[0] = _gp[0] + _go[0]; out[1] = _gp[1] + _go[1]; out[2] = _gp[2] + _go[2];
+  return out;
+}
+
+/**
+ * Two-bone arm IK to a point, the elbow toward `pole` (a body-space direction; default out, back and a little
+ * down in the chest's frame, the seed every key uses, so the solve never depends on a blended elbow).
+ */
+export function armTo(pose, side, target, pole) {
   riderWorld(pose, 'chest', _cp, _cq);
   qrot(_cq, TOY_REST[`arm${side}`], _s);
   const S = [_cp[0] + _s[0], _cp[1] + _s[1], _cp[2] + _s[2]];
@@ -176,7 +253,7 @@ function mixKey(a, b, c, d, u) {
   const out = {};
   for (const f of Object.keys(b)) {
     const vb = b[f], vc = c[f] ?? vb, va = a[f] ?? vb, vd = d[f] ?? vc;
-    if (vb === null || vc === null) { out[f] = u < 0.5 ? vb : vc; continue; }
+    if (vb === null || vc === null || typeof vb === 'string') { out[f] = u < 0.5 ? vb : vc; continue; }
     if (Array.isArray(vb)) out[f] = vb.map((x, i) => cr(va[i], x, vc[i], vd[i], u));
     else out[f] = cr(va, vb, vc, vd, u);
   }

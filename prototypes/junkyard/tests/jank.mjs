@@ -159,6 +159,7 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
         yaw: tr.yaw, pitch: tr.pitch, tilt: tr.tilt, cork: out.tp ? out.tp.corkC : tr.tilt, forced: out.tp ? !!out.tp.forced : false,
         omega: out.tp ? out.tp.omega : null, active: tr.active, grab: tr.grab, gb: tr.grabBlend,
         q: Array.from(pose.q), qPiv: out.q.slice(), body, rel, scr, stand, leg, twist, ankle,
+        rL: anim.grabState ? anim.grabState.hands.L.r.x : 0, rR: anim.grabState ? anim.grabState.hands.R.r.x : 0, gname: anim.grabState ? anim.grabState.name : null,
         clips: anim.clips(), camDist: Math.hypot(cam.position.x - p.x, cam.position.y - (p.y + 0.8), cam.position.z + p.z), fov: cam.fov,
       };
       if (keep) {

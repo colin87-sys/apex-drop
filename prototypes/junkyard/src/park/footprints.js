@@ -15,7 +15,10 @@ const GROUP = {
   K0: 'P1',
   W2: 'R3a',
 };
-const groupOf = (f) => GROUP[f.id] || f.group || f.id;
+// A kicker cluster (layout/field.js cluster) is one group, and that overrides a member's own: a feature grouped with a
+// member (a bonk past its lip, a rail on its deck) joins the cluster's group too.
+const CLUSTER_OF = Object.fromEntries(KICKERS.filter((k) => k.cluster).map((k) => [k.id, k.cluster]));
+const groupOf = (f) => { const g = f.cluster || GROUP[f.id] || f.group || f.id; return CLUSTER_OF[g] || g; };
 
 /** World point of a shape's local point: the shape is written as if rot were 0 and turned by rot about c. */
 export function rotFrame(f) {
@@ -42,7 +45,7 @@ export function toWorldFrame(fr, u, v, out = [0, 0]) {
 export function quarterExtent(q) {
   const xr = q.bank ? q.run : Math.sqrt(q.R * q.R - (q.R - q.H) * (q.R - q.H));
   const s = q.side || 1;
-  return { x0: q.lipPx - s * xr, xr, deck: 1.5, back: q.H, side: s };
+  return { x0: q.lipPx - s * xr, xr, deck: q.deck ?? 1.5, back: q.H, side: s };
 }
 /** px range of a quarter's footprint (unturned frame). */
 export function quarterRect(q) {

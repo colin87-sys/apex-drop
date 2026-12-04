@@ -14,8 +14,9 @@
 //
 // The view's transform chain (riderView.js): holder (position, heading, squash scale) -> pivot (PIVOT_Y above the
 // feet: out.q) -> body (back down) -> lean (roll by -lean * LEAN_ROLL) -> the skeleton.
-import { FEEL } from '../config.js';
+import { FEEL, TRICK } from '../config.js';
 import { createRiderAnim, riderState } from './riderAnim.js';
+import { createTrickPose } from './trickPose.js';
 import { qaxis, qmul } from '../vendor/apex/ik.js';
 
 export const PIVOT_Y = 0.78; // tricks turn the figure about the hips (riding height)
@@ -32,7 +33,8 @@ export function hangOf(r) {
 
 /** The state interpolated between two fixed steps (taken before and after each step). */
 export function snapRider(r) {
-  return { x: r.x, y: r.y, z: r.z, yaw: r.mode === 'AIR' ? Math.atan2(r.vx, r.vz) : r.heading, lean: r.lean, mode: r.mode };
+  const st = r.tricks.state;
+  return { x: r.x, y: r.y, z: r.z, yaw: r.mode === 'AIR' ? Math.atan2(r.vx, r.vz) : r.heading, lean: r.lean, mode: r.mode, ty: st.yaw, tp: st.pitch };
 }
 
 const _a = [0, 0, 0, 1], _b = [0, 0, 0, 1];
@@ -43,11 +45,11 @@ export function qEulerYXZ(x, y, z, out = [0, 0, 0, 1]) {
   return qmul(out, qaxis(0, 0, 1, z, _b), out);
 }
 
-export function createRiderFrame({ anim = createRiderAnim() } = {}) {
+export function createRiderFrame({ anim = createRiderAnim(), trickPose = createTrickPose() } = {}) {
   let squashT = 9, squashK = 1, twistT = 1, twistAmp = 0, twistDur = 0.3;
   const out = { p: null, q: [0, 0, 0, 1], squash: 0, trick: null };
   return {
-    anim,
+    anim, trickPose,
     event(e) {
       anim.event(e);
       if (e.type === 'land') { squashT = 0; squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); }
@@ -64,14 +66,26 @@ export function createRiderFrame({ anim = createRiderAnim() } = {}) {
       } : { x: now.x, y: now.y, z: now.z, yaw: now.yaw, lean: now.lean };
       twistT += dt;
       const tw = twistT < twistDur ? twistAmp * Math.sin(Math.PI * twistT / twistDur) : 0;
-      anim.update(adt, riderState(rider, { zone, paused }));
+      const state = riderState(rider, { zone, paused });
+      // the trick rotation, interpolated like the position (not across a take-off or a landing), then filtered
+      const same = prev && prev.mode === now.mode;
+      const tr = state.trick;
+      const tp = trickPose.update(adt, {
+        yaw: same ? lerp(prev.ty, now.ty, alpha) : now.ty, pitch: same ? lerp(prev.tp, now.tp, alpha) : now.tp,
+        active: tr.active, sign: tr.sign, target: tr.target, progress: tr.progress, hold: rider.tricks.state.flickHold && tr.target < (tr.active === 'flip' ? 6 * Math.PI : TRICK.SPIN_MAX_HALVES * Math.PI) - 1e-6, airLeft: state.airLeft,
+        mode: rider.mode, switch: rider.switch, snap: rider.tricks.state.snap,
+      });
+      state.tp = tp;
+      anim.update(adt, state);
       // fun pass 1g: landing squash, down fast and back over FEEL.SQUASH_TIME
       squashT += adt;
       const sqk = squashT / FEEL.SQUASH_TIME;
+      // (none while the landing still unwinds a turn: the holder's scale would shear the turning figure)
       out.squash = sqk < 1 ? FEEL.SQUASH * squashK * (sqk < 0.25 ? sqk / 0.25 : 1 - (sqk - 0.25) / 0.75) : 0;
-      const tr = rider.tricks.view();
-      qEulerYXZ(tr.pitch, -tr.yaw + (rider.switch ? Math.PI : 0), tr.tilt, out.q);
+      out.squash *= Math.min(1, Math.max(0, (10 - tp.residual) / 5));
+      for (let i = 0; i < 4; i++) out.q[i] = tp.q[i];
       out.trick = tr;
+      out.tp = tp;
       out.p = p;
       out.viewYaw = p.yaw + tw;
       return out;

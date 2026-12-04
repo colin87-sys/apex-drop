@@ -6,11 +6,16 @@
 // point) and follows the rail to its end, so the auto hop-on takes it. A line that ends at a tow gate rides into
 // it. With `railPops` it taps in a rail's gold zone when the rail starts a named gap.
 import { LINES, GARDEN_LAP_GATE, PIPE } from '../park/layout.js';
+import { pipeFloorAt } from './rider.js';
 import { RAILS_Q, railAt } from './railQuery.js';
 import { inGarden } from '../park/terrain.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
+// The pipe between its decks (in the air over it the autopilot leaves the air alone too)
+const inPipe = (r) => PIPE && r.mode === 'AIR' && r.z > PIPE.pz0 && r.z < PIPE.pz1 && r.x > PIPE.px0 - 5 && r.x < PIPE.px1 + 5;
+// the pipe floor's last 12 m (and the air over it): the autopilot steers for its line again, toward what follows
+const pipeOut = (r) => PIPE && r.z > PIPE.pz1 - 12 && r.z < PIPE.pz1 + 30;
 const LEAD_IN = 8; // metres of straight run before a rail
 const NEAR_RAIL = 3.2; // a line point this close to a rail's first point means the line takes that rail
 
@@ -54,7 +59,7 @@ export function resolveLine(line) {
 // `runOn`: past the end of the line keep going the way its last leg goes (named lines); otherwise (a scripted
 // approach given as points, or a Garden lap ending at a tow gate) keep steering for the last point, as today.
 export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 2.0, pops = null, railPops = false, tricks = false, runOn = typeof line === 'string' && !line.endsWith('Lap') } = {}) {
-  let lastTakeoff = -1, show = 0, cur = null, pipeSide = 1;
+  let lastTakeoff = -1, show = 0, cur = null, showWall = null, strokeUntil = -1, flicked = false;
   const pts = withRails(resolveLine(line));
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -95,7 +100,7 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
       // showcase tricks: one per air longer than 0.6 s, a few hundredths after takeoff
       let flick = null, hold = false, grab = null;
       if (tricks && r.mode === 'AIR') {
-        if (r.stats.takeoffs !== lastTakeoff) { lastTakeoff = r.stats.takeoffs; cur = null; }
+        if (r.stats.takeoffs !== lastTakeoff) { lastTakeoff = r.stats.takeoffs; cur = flicked && showWall && r.takeoffFrom === showWall.g.q.id ? [null, false] : null; }
         if (!cur && r.airTime > 0.06 && r.landing && r.landing.time > 0.6) {
           cur = SHOW[show++ % SHOW.length];
           flick = cur[0];
@@ -103,15 +108,24 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
         if (cur && cur[1]) { hold = true; grab = ['method', 'indy', 'tail', 'mute', 'stalefish'][show % 5]; }
       }
       if (r.mode === 'GRIND') return { steer: 0, pop };
-      // The Trough (section 5, "Pipe"): no steering, the idle weave rides the pipe. Each wall's launch turns the
-      // rider back toward the far wall (rider.js, quarters); on the floor heading straight down, the autopilot
-      // only tips the board toward the wall it did not hit last.
-      if (PIPE && r.z > PIPE.pz0 - 4 && r.z < PIPE.pz1 - 6 && r.x > PIPE.px0 - 2 && r.x < PIPE.px1 + 2) {
-        if (r.mode === 'AIR' && r.takeoffFrom === 'TRQR') pipeSide = -1;
-        if (r.mode === 'AIR' && r.takeoffFrom === 'TRQL') pipeSide = 1;
-        const straight = Math.abs(Math.sin(r.heading)) < 0.35;
-        return { steer: r.mode === 'RIDE' && straight ? pipeSide * 0.8 : 0, pop, flick, hold, grab };
+      // The Trough (FABLE-REVIEW 2a): no steering on the pipe's floor or its walls; the floor assist and the walls'
+      // own shape make the weave (rider.js pipeAssist, stepWall). On any other contour wall (a bank) it lets the
+      // wall carry it up and steers for its line again on the way down.
+      // With its showcase tricks it also pumps each wall low on the way up (a short steer stroke up the wall) and
+      // flicks a trick in the gold zone before the lip, so it pops off the lip already turning.
+      // (not on the pipe's last 30 m: a popped air there flies out of its end, over the exit rail)
+      if (tricks && r.wallRide && !(r.wallRide.g.q.pipe && PIPE && r.z > PIPE.pz1 - 30)) {
+        const w = r.wallRide;
+        if (w !== showWall && w.ws > 0 && w.d < w.g.xr * 0.4) { showWall = w; strokeUntil = r.time + 0.12; flicked = false; }
+        if (r.time < strokeUntil && w === showWall) return { steer: (w.va < 0 ? -1 : 1) * w.g.sR * 0.7, pop };
+        if (r.wallZone && !flicked && w === showWall) {
+          flicked = true;
+          let f = null;
+          while (!f) f = SHOW[show++ % SHOW.length][0];
+          return { steer: 0, pop, flick: f };
+        }
       }
+      if ((r.wallRide && (r.wallRide.g.q.pipe || r.wallRide.ws > 0)) || (!pipeOut(r) && (pipeFloorAt(r.x, r.z) || inPipe(r)))) return { steer: 0, pop, flick, hold, grab };
       const { s } = project(r.x, r.z);
       // a shorter look-ahead while lining up on a rail
       const near = RAILS_Q.some((q) => { const a = railAt(q, 0); return Math.hypot(a.x - r.x, a.z - r.z) < 14 && a.z > r.z; });
