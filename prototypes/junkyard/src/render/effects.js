@@ -14,10 +14,12 @@ export const FX = {
   SPRAY_MAX: 300, OTHER_MAX: 160, // snow spray, then sparks / dust / mist
   LAND_BURST: 40, SLASH_WALL: 60,
   RIBBON_TIME: 1.2,
+  FLURRY_MAX: 150, FLURRY_BOX: 22, // zone themes Z2: flakes at flurry rate 1, in a box of +-22 m around the rider
   WOBBLE_ANGLE: 0.22, WOBBLE_FREQ: 11, WOBBLE_DECAY: 3.2,
 };
 
 const rand = (a, b) => a + Math.random() * (b - a);
+const wrap = (d, h) => d - 2 * h * Math.floor((d + h) / (2 * h)); // d into [-h, h)
 
 function makePoints(max) {
   const pos = new Float32Array(max * 3), col = new Float32Array(max * 4), size = new Float32Array(max);
@@ -126,6 +128,16 @@ export function createEffects(scene, { quality = 1 } = {}) {
   let ringT = 9;
   const gold = [new THREE.Color('#FFC21A'), new THREE.Color('#FFF1B0'), new THREE.Color('#FF7A1A')];
 
+  // ---- zone themes Z2: the flurry, light snow falling around the rider (one Points draw call, hidden at rate 0) ----
+  const FN = Math.round(FX.FLURRY_MAX * quality), FB = FX.FLURRY_BOX;
+  const F = makePoints(FN);
+  F.pts.name = 'fx:flurry';
+  F.pts.visible = false;
+  scene.add(F.pts);
+  const flakes = Array.from({ length: FN }, () => ({ x: rand(-FB, FB), y: rand(-4, 14), z: rand(-FB, FB), s: rand(0.08, 0.16), ph: rand(0, 6.28) }));
+  for (let i = 0; i < FN; i++) { F.col[i * 4] = F.col[i * 4 + 1] = F.col[i * 4 + 2] = 1; }
+  let flurryRate = 0; // flakes are in world space; the wrap keeps them in the box around the rider
+
   // ---- bonk wobble ----
   const wob = WOBBLE_IDS.map((id) => {
     const b = BONK_TARGETS.find((t) => t.id === id), hung = SCENERY_BOXES.find((q) => q.id === id && q.on);
@@ -191,6 +203,8 @@ export function createEffects(scene, { quality = 1 } = {}) {
         emit(3, x + rand(-1, 1), y + rand(-0.6, 0.6), z + rand(-0.3, 0.3), rand(-0.5, 0.5), rand(0.1, 0.6), rand(-0.5, 0.5), rand(0.6, 1.1), rand(0.35, 0.6), c);
       }
     },
+    /** Zone themes Z2: the falling snow's rate, 0 (none) to 1 (FX.FLURRY_MAX flakes); set by the zone look. */
+    flurry(rate) { flurryRate = Math.max(0, Math.min(1, rate)); },
     update(dt, r, { flow = false, camera = null, renderer = null, realDt = dt } = {}) {
       time += dt;
       SHARED.uTime.value = time;
@@ -250,6 +264,27 @@ export function createEffects(scene, { quality = 1 } = {}) {
         const v = new THREE.Vector2();
         renderer.getDrawingBufferSize(v);
         P.pts.material.uniforms.uScale.value = v.y / (2 * Math.tan(((camera ? camera.fov : 60) * Math.PI) / 360));
+        F.pts.material.uniforms.uScale.value = P.pts.material.uniforms.uScale.value;
+      }
+
+      // flurry: world-fixed flakes falling at about 1 m/s with a slow sway, wrapped into the box around the rider
+      F.pts.visible = flurryRate > 0.01;
+      if (F.pts.visible) {
+        const n = Math.round(FN * flurryRate);
+        for (let i = 0; i < FN; i++) {
+          const f = flakes[i];
+          f.ph += dt * 0.9;
+          f.y -= dt * (0.7 + f.s * 3); f.x += dt * (0.6 + Math.sin(f.ph) * 0.5); f.z += dt * Math.cos(f.ph * 0.7) * 0.4;
+          // wrap relative to the rider (the box follows the rider; flakes stay where they are in the world)
+          f.x = x + wrap(f.x - x, FB); f.z = z + wrap(f.z - z, FB);
+          f.y = y + 5 + wrap(f.y - y - 5, 9);
+          F.pos[i * 3] = f.x; F.pos[i * 3 + 1] = f.y; F.pos[i * 3 + 2] = f.z;
+          F.size[i] = i < n ? f.s : 0;
+          F.col[i * 4 + 3] = i < n ? 0.85 : 0;
+        }
+        F.geo.attributes.position.needsUpdate = true;
+        F.geo.attributes.aCol.needsUpdate = true;
+        F.geo.attributes.aSize.needsUpdate = true;
       }
 
       // ribbon: board positions over the last RIBBON_TIME while FLOW is on

@@ -4,8 +4,9 @@
 // Flume on the face, then the Crane Yard on the benches. Corrected numbers (docs-plan/V2-CORRECTIONS.md): C14 the
 // Plumb (terrain, mountain.js), C15 the Sump, C20 The Scoop and Yard Gate, C26 stairs, C28 the Shell, C29 the
 // Winch.
+import { kick, rail, wall, collect } from './field.js';
 
-export const KICKERS = [
+const LINE_KICKERS = [
   // C20: a quarter-pipe-shaped launch that puts you on top of the face. Air 2.7 s, 43 m, lands near 239
   { id: 'YDK1', name: 'The Scoop', c: [-115, 196], L: 16, W: 14, H: 5.5, lip: 34, v: 20, land: [214, 290] },
   // dense park (FABLE-REVIEW 3.2): the Flume's roller RO4 as a kicker entry with an id, so its 1.7 s air scores
@@ -21,7 +22,7 @@ export const KICKERS = [
   { id: 'YDK3', name: 'Sump kicker', c: [-128, 763.5], L: 5, W: 6, H: 1.4, lip: 26, land: [766, 800] },
 ].map((k) => ({ ...k, zone: 'craneyard' }));
 
-export const RAMPS = [
+const LINE_RAMPS = [
   // a copy of the Garden's W1 to D2
   { id: 'YDW1', name: 'Snow ramp', px: -92, pz0: 577, pz1: 583.9, W: 3.4, h0: 0, h1: 'box:YDD2', group: 'YDD2' },
   // C28: the Shell's way out, up to the 3.5 m downhill wall (11 m), then the drop
@@ -30,12 +31,12 @@ export const RAMPS = [
   { id: 'YDW2', name: 'Exit ramp', px: -116.25, pz0: 635, pz1: 642, W: 5.5, h0: 0, h1: 'box:YDD3e', group: 'YDD3e' },
 ].map((r) => ({ ...r, zone: 'craneyard' }));
 
-export const QUARTERS = [
+const LINE_QUARTERS = [
   // C28: snow drifted against the Shell's right wall, H 4, radius 4.5
   { id: 'YDQ2', name: 'Shell quarter', lipPx: -108.5, side: 1, pz0: 624, pz1: 640, H: 4.0, R: 4.5, group: 'YDD3b' },
 ].map((q) => ({ ...q, zone: 'craneyard' }));
 
-export const BOXES = [
+const LINE_BOXES = [
   { id: 'YDD2', name: 'Yard container', kind: 'container', c: [-92, 590], sx: 2.44, sz: 12.2, H: 2.59, colour: 'fadedBlue', roofRide: true },
   { id: 'YDD1', name: 'Graffiti wall', kind: 'slab', c: [-135, 596], sx: 3, sz: 12, H: 4.5 },
   // The Shell: a roofless half-built room, its door 8 m wide (px -119 to -111) in the uphill wall
@@ -51,7 +52,7 @@ export const STAIR_PROPS = [
   { id: 'YDS1', name: 'Showroom stairs', px0: -113, px1: -108, pz0: 680, pz1: 692, steps: 16 },
 ].map((s) => ({ ...s, zone: 'craneyard' }));
 
-export const RAILS = [
+const LINE_RAILS = [
   { id: 'YDR2', name: 'Roof-edge ledge', shape: 'angle', ref: 'roof:YDD2', group: 'YDD2', pts: [[-90.85, 584.5, 0], [-90.85, 595.5, 0]] },
   // C28: an inside ledge along the Shell's left wall (14 m, not 15: it starts 5 m inside the door)
   // dense park (C-044, FABLE-REVIEW 3.2): on the line through the door, ending at the exit ramp
@@ -94,3 +95,47 @@ export const SCENERY_BOXES = [
   { id: 'YD-WINCHHUT', name: 'Winch hut', kind: 'hut', c: [-100, 700], sx: 4, sz: 4, H: 2.8, colour: '#B5432F' },
   { id: 'YD-FLAGS', name: 'Spill flags, left', kind: 'flags', c: [-16, 36], sx: 1, sz: 1, H: 4, colour: '#F5C518' },
 ];
+
+// ---- Dense park, stage 4 (FABLE-REVIEW 3.3, catalogue C scenes C to F): the Crane Yard field, px -150 to -80 ----
+// Beside the yard line's own beats: the tower as a roof ride with a snow ramp (C-025; the shed, C-026, came out in stage 6: 10.6 s to its next hit), the shell
+// wall's bank (C-028, C-030), a table (C-031), the pavilion's flat rail (C-057), the slab wall's ledge (C-055), the
+// Spiral's side rails (C-067, C-068), the rail terrace (C-069) and the twin rails after the Sump (C-074). The shell's
+// downhill wall ride (C-049) and the second stair rail (C-058, YDA11) are not built: the exit ramp YDW2 and the
+// line's own YDR4 stand where they would. The Plumb bank (C-032), the butterfly wall (C-036), the crates rail (C-040)
+// and the shell-side kicker came out when the Shell's buildings turned solid (physics audit C.4): each ran the rider
+// into YDD3 or onto YDR7.
+const FIELD = collect(
+  { BOXES: [
+    { id: 'YDA1', name: 'Site tower', kind: 'building', c: [-145, 500], sx: 7, sz: 12, H: 4, roofRide: true, alt: true, beat: 'YDK5' },
+  ] },
+  { RAMPS: [
+    { id: 'YDA1r', name: 'Snow ramp', px: -145, pz0: 485, pz1: 494, W: 5, h0: 0, h1: 'box:YDA1', group: 'YDA1' },
+  ] },
+  { QUARTERS: [
+    wall('YDA4', 'YDK5', 'Shell wall bank', -92, 1, 506, 526, { H: 3.0, bank: true, run: 5, contour: true }),
+  ] },
+  { KICKERS: [
+    kick('YDA5', 'YDK5', 'Yard table', -100, 540, 'TABLE'),
+    kick('YDA17', 'YDR5', 'Terrace kicker', -96, 772, 'S'),
+  ] },
+  { RAILS: [
+    rail('YDA10', 'YDR5', 'Pavilion rail', 'flat', 'craneYellow', [[-110, 658, 0.7], [-110, 667, 0.7]]), // stage 6: off the Showroom's front (YD-SHOWROOM, W1)
+    // the Spiral's side rails run its first, straighter part (curved all the way they threw the rider off the
+    // yard's side toward nothing)
+    rail('YDA13', 'YDR5', 'Spiral side rail', 'round', 'pink', [[-108.5, 721, 0.9], [-110.5, 733, 0.9]]),
+    rail('YDA14', 'YDR5', 'Spiral side rail', 'round', 'lime', [[-115.5, 721, 0.9], [-117.5, 733, 0.9]]),
+    // after the terrace, a kicker and a bar lead into the Top Park's table
+    rail('YDA18', 'YDR5', 'Terrace bar', 'flat', 'pink', [[-100, 800, 0.7], [-103, 812, 0.7]]),
+    rail('YDA15a', 'YDR5', 'Terrace rail', 'flat', 'cyan', [[-96, 736, 0.5], [-96, 748, 0.5]]),
+    rail('YDA15b', 'YDR5', 'Terrace rail', 'flat', 'pink', [[-91, 736, 1.0], [-91, 748, 1.0]]),
+    rail('YDA15c', 'YDR5', 'Terrace rail', 'flat', 'orange', [[-86, 736, 1.5], [-86, 748, 1.5]]),
+    rail('YDA16a', 'YDR5', 'Twin ledge', 'ledge', null, [[-112, 776, 0.8], [-112, 788, 0.8]]),
+    rail('YDA16b', 'YDR5', 'Twin rail', 'round', 'chrome', [[-107, 776, 0.8], [-107, 788, 0.8]]),
+  ] },
+);
+for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'craneyard';
+export const KICKERS = [...LINE_KICKERS, ...(FIELD.KICKERS || [])];
+export const RAMPS = [...LINE_RAMPS, ...(FIELD.RAMPS || [])];
+export const QUARTERS = [...LINE_QUARTERS, ...(FIELD.QUARTERS || [])];
+export const BOXES = [...LINE_BOXES, ...(FIELD.BOXES || [])];
+export const RAILS = [...LINE_RAILS, ...(FIELD.RAILS || [])];

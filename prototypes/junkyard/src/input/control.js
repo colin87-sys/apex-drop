@@ -28,6 +28,10 @@
 //             a carve into the lip sets an edge without bending the line. The autopilot does not come through here.
 //   popDir    with pop: a flick up-left or up-right on a kicker's run or out of a duck pops and starts that spin
 //             (elsewhere a diagonal on the snow stays a carve and a pre-wind). The swipe never aims the launch.
+//
+// Control review L1 (section 5): the landing touch.
+//   land      one step: a finger went down (any mode; the rider judges it against the touchdown)
+//   popTap    with pop: the pop came from a tap (a tap just after a touchdown is a late landing tap, not a pop)
 import { BOOST, SET } from '../config.js';
 
 export function createControl(source) {
@@ -38,9 +42,10 @@ export function createControl(source) {
     lastTapAt: -Infinity,
     input(r) {
       let pop = false, tap = false, flick = null, slash = false, flipPress = false, boost = false;
-      let switchUp = false, butter = null, preFlick = null, release = null, popPress = null, popDir = null;
+      let switchUp = false, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false;
       for (const e of source.drain()) {
         if (e.type === 'down' || e.type === 'tap' || e.type === 'flick') c.lastTouch = r.time;
+        if (e.type === 'down') { land = true; continue; }
         if (e.type === 'boost') { boost = true; continue; }
         if (e.type === 'release') { if (r.mode !== 'AIR') release = e.dir; continue; }
         // fun pass 1d: a second tap within BOOST.DOUBLE_TAP_MS is the burst, not a pop or a shifty
@@ -52,7 +57,7 @@ export function createControl(source) {
         }
         if (e.type === 'tap') {
           if (r.mode === 'AIR') tap = true;
-          else pop = true;
+          else { pop = true; popTap = true; }
         } else if (e.type === 'flick') {
           if (r.mode === 'AIR') flick = e.dir;
           else if (r.mode === 'GRIND') {
@@ -73,7 +78,7 @@ export function createControl(source) {
       }
       const lean = source.steer();
       return {
-        steer: r.mode !== 'AIR' && r.setZone ? lean * SET.STEER_SCALE : lean, lean, popDir, pop, tap, flick, slash, flipPress, boost,
+        steer: r.mode !== 'AIR' && r.setZone ? lean * SET.STEER_SCALE : lean, lean, popDir, land, popTap, pop, tap, flick, slash, flipPress, boost,
         press: source.press ? source.press() : false,
         pressDir: source.pressDir ? source.pressDir() : null,
         popPress, switchUp, butter, preFlick, release,

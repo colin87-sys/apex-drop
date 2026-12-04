@@ -444,6 +444,8 @@ export function createTricks(r, emit) {
     },
     /** Fun pass 1d: the chain multiplier now, a rough landing's step down, and the reset when a line banks. */
     chainMul,
+    /** Control review L1: a STOMP raises the chain a step (never past CHAIN.MAX_STEPS). */
+    bumpChain() { if (st.chain < CHAIN.MAX_STEPS) { st.chain++; emit({ type: 'chain', steps: st.chain, mult: chainMul() }); } },
     dropChain() { if (st.chain > 0) { st.chain--; emit({ type: 'chain', steps: st.chain, mult: chainMul(), drop: true }); } },
     resetChain() { if (st.chain > 0) { st.chain = 0; emit({ type: 'chain', steps: 0, mult: 1, reset: true }); } },
     /** On the ground: the landing snap blends the leftover rotation to zero over LAND_SNAP. */

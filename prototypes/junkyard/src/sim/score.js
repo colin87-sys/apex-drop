@@ -5,13 +5,14 @@
 //   s.event(e, rider)  // every rider event, in order
 //   s.step(dt, rider)  // once per simulation step: the line timer, Flow
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
-import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS } from '../config.js';
+import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING } from '../config.js';
 import { laneAt } from '../park/zones.js';
 import { STANCE_NAMES as STYLE_NAMES } from './jib.js'; // trick depth: the nine rail stances
 
 // controls fix: plain riding a line survives (LINE_OPEN, then a LINE_FADE it can be saved in)
 const LINE_LIFE = SCORE.LINE_OPEN + SCORE.LINE_FADE;
 const GRADE_MUL = { PERFECT: SCORE.GRADE_PERFECT, CLEAN: 1, SKETCHY: SCORE.GRADE_SKETCHY };
+const STOMP_MUL = { STOMPED: LANDING.STOMP_MUL, GOOD: LANDING.GOOD_MUL };
 
 export const SPOTS = [
   { id: 'bus', label: 'Clear the BUS GAP' },
@@ -136,9 +137,19 @@ export function createScore() {
       case 'respawn': if (e.reason === 'restart') s.run = newRun(); break;
       case 'finish': s.lastFinish = s.finishCard(); break;
       case 'land': {
-        const mul = GRADE_MUL[e.grade] || 1;
+        // control review L1: a landing touch multiplies the grade's own multiplier (STOMPED x1.25, GOOD x1.1)
+        const mul = (GRADE_MUL[e.grade] || 1) * (STOMP_MUL[e.stomp] || 1);
         for (const t of e.tricks || []) add(t.name, t.family, t.base * mul * (t.mult || 1)); // fun pass 1d: the chain
-        if (e.tricks && e.tricks.length) s.out.push({ type: 'grade', grade: e.grade });
+        if (e.tricks && e.tricks.length) s.out.push({ type: 'grade', grade: e.grade, ...(e.stomp ? { stomp: e.stomp } : {}) });
+        s.lastLand = { sum: (e.tricks || []).reduce((a, t) => a + t.base * (t.mult || 1), 0), mul };
+        break;
+      }
+      case 'stomp': {
+        // a STOMP up to LANDING.AFTER s after the touchdown: the difference to a stomped landing, as its own entry
+        if (!e.late || !s.lastLand || !s.lastLand.sum) break;
+        const extra = s.lastLand.sum * ((GRADE_MUL[e.grade] || 1) * LANDING.STOMP_MUL - s.lastLand.mul);
+        if (extra > 0) add('STOMPED', 'other', extra);
+        s.lastLand = null;
         break;
       }
       case 'pop':

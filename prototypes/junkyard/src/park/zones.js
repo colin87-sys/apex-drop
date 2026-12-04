@@ -111,3 +111,33 @@ export function laneAt(px, pz) {
 }
 
 export { RAIL_BY_ID };
+
+// ---- Zone identity (junkyard-proto/v2-zones/FABLE-ZONE-THEMES-PLAN.md, section 5.3) ----
+import { ZONE_IDENTITY } from './layout/identity.js';
+const ZONE_CARDS = ZONES.map((zn) => ({ ...zn, ...ZONE_IDENTITY[zn.name], name: zn.name }));
+/** The zone a point is in, with its identity card (layout/identity.js), or null. */
+export function zoneAt(px, pz) {
+  for (const zn of ZONE_CARDS) if (px >= zn.px[0] && px <= zn.px[1] && pz >= zn.pz[0] && pz < zn.pz[1]) return zn;
+  return null;
+}
+/** How far (m) before a boundary the next zone starts to blend in. */
+export const ZONE_BLEND = 40;
+/**
+ * The zone a point is in (a), the nearest other zone within ZONE_BLEND m (b, or a when there is none) and b's weight
+ * w: 0 at ZONE_BLEND m or more from the boundary, 0.5 on it, so lerp(a, b, w) is continuous across a boundary.
+ */
+export function zoneBlend(px, pz) {
+  const a = zoneAt(px, pz);
+  if (!a) return { a: null, b: null, w: 0 };
+  let b = a, bd = ZONE_BLEND;
+  for (const zn of ZONE_CARDS) {
+    if (zn === a) continue;
+    const dx = Math.max(zn.px[0] - px, 0, px - zn.px[1]), dz = Math.max(zn.pz[0] - pz, 0, pz - zn.pz[1]);
+    const d = Math.hypot(dx, dz);
+    if (d < bd) { bd = d; b = zn; }
+  }
+  return { a, b, w: b === a ? 0 : 0.5 * (1 - bd / ZONE_BLEND) };
+}
+/** A feature's lip skin: its own `skin` field, else 'park'. The zone's skin (zoneAt().skin) is the default a layout
+ * stage applies when it marks a zone's features; it is not inferred here, so an unmarked park draws as before. */
+export const skinOf = (f) => (f && f.skin) || 'park';
