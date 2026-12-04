@@ -21,14 +21,14 @@ const REACH_MIN = 20;
 // Stage W4 (plan 5.1 and 6.2): reachable objects per 100 m of a zone, at least, on the lanes the first pass left thin
 const DENSITY_MIN = [['PROVING LINE', 'courts', 0.8], ['BLOCKTOWN', 'blockLeft', 0.8], ['BLOCKTOWN', 'blockRight', 0.8]];
 
-test('objects: 112 objects, unique ids, the ten verbs', () => {
+test('objects: 113 objects, unique ids, the ten verbs', () => {
   // zone themes Z3b: the Spine's three fir gates; W4: eight on the thin spots; N1: eight GOLD arcs; round 2 N4: the
   // Glade's three gates and the Gut's four; N2: five rings became three portals and two bars (an under and a GOLD over
   // each), and two GOLD overs (the Culvert, the arch)
-  assert.equal(OBJECTS.length, 112);
+  assert.equal(OBJECTS.length, 113); // N6: the Proving run-in's third speed gate
   assert.equal(new Set(OBJECTS.map((o) => o.id)).size, OBJECTS.length);
   const verbs = OBJECTS.reduce((c, o) => ((c[o.verb] = (c[o.verb] || 0) + 1), c), {});
-  assert.deepEqual(verbs, { tap: 26, pass: 7, scrap: 16, gate: 26, over: 13, under: 6, knock: 9, ring: 2, portal: 3, spray: 4 });
+  assert.deepEqual(verbs, { tap: 26, pass: 7, scrap: 16, gate: 27, over: 13, under: 6, knock: 9, ring: 2, portal: 3, spray: 4 });
   for (const o of OBJECTS) {
     assert.ok(o.via && o.phase && o.name, `${o.id}: via, phase and name`);
     assert.ok(['lip', 'flight', 'under-flight', 'landing', 'run-out', 'rest', 'ride'].includes(o.phase), `${o.id}: seat ${o.phase}`);
