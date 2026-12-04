@@ -166,7 +166,9 @@ const INSTRUMENT = () => {
     const hud = [...document.querySelectorAll('#hud .show, #hud .pop, #hud .trickname.on, #hud .grabhint.on')].map((e) => e.textContent.trim()).filter(Boolean);
     const cur = document.querySelector('#hud .grabhint.on .cur');
     window.__trace.push({ t: +r.time.toFixed(3), mode: r.mode, air: +(r.airTime || 0).toFixed(2), active: a ? `${a.kind}${a.done ? '(done)' : ''}` : null, prog: a && a.target ? +(a.progress / a.target).toFixed(2) : null,
-      grab: st.grab, blend: +st.grabBlend.toFixed(2), shifty: +st.shifty.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), tilt: +st.tilt.toFixed(2), chain: st.chain, hold: g.gestures.holding(), place: g.gestures.grabPlace && g.gestures.grabPlace(), dir: g.gestures.grabDir && g.gestures.grabDir(), hud, grabCur: cur ? cur.textContent : null, gRing: !!g.grabRingUp, lRing: !!g.landRingUp });
+      grab: st.grab, blend: +st.grabBlend.toFixed(2), shifty: +st.shifty.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), tilt: +st.tilt.toFixed(2), chain: st.chain, hold: g.gestures.holding(), place: g.gestures.grabPlace && g.gestures.grabPlace(), dir: g.gestures.grabDir && g.gestures.grabDir(), hud, grabCur: cur ? cur.textContent : null, gRing: !!g.grabRingUp, lRing: !!g.landRingUp,
+      // pipe plan P3: the lip marker drawn, and whether the rider rides up a locked wall
+      lip: !!(g.lipMarker && g.lipMarker.state.on), lock: !!(r.wallRide && r.wallRide.lock && r.wallRide.ws > 0) });
   };
 };
 
@@ -486,6 +488,13 @@ const thrownAt = (r, dir) => {
   const st = r.events.find((e) => e.type === 'trick-start' && e.t >= k.t - 1e-9);
   return !!(st && st.t - k.t <= 0.05 + 1e-9);
 };
+/** Pipe plan P3 (A9): HUD text within 0.1 s of the wall's take-off, and the lip marker drawn exactly while locked. */
+const a9 = (r) => {
+  const k = wallTakeoff(r.events);
+  const said = !k || r.trace.some((s) => s.t >= k.t - 1e-6 && s.t <= k.t + 0.1 + 1e-6 && s.hud.some((x) => /(POP|AIR) \+\d/.test(x)));
+  const ring = r.trace.every((s) => s.lip === s.lock);
+  return { ok: said && ring, note: `${said ? '' : 'no HUD at the take-off; '}${ring ? '' : 'marker not drawn while locked; '}` };
+};
 const PIPE_ROWS = [
   // the owner's case: a hand-steered line (56 km/h entry, 46 degrees) carves the first wall; a tap or flick up near its
   // top is read and does nothing
@@ -513,7 +522,7 @@ for (const row of PIPE_ROWS) {
   SCENARIOS.push({
     name: row.name, spot: 'pipe', pipe: row.stage, gesture: row.gesture, expected: row.expected,
     play: (h) => row.play(h).then(() => h.run(2600)),
-    check: (r) => ({ pass: !!row.check(r), actual: `at ${r.staged.wall || r.staged.mode} ${r.staged.share != null ? `${Math.round(r.staged.share * 100)}% across, ws ${r.staged.ws}` : ''}${r.staged.zone ? ' (gold)' : ''} ${r.staged.kmh} km/h; read ${readOf(r)}; ${wallKind(r.events)}; ${fmtStarts(r.events)}; HUD ${hudAll(r.trace).slice(0, 5).join(' / ') || 'none'}` }),
+    check: (r) => ({ pass: !!row.check(r) && a9(r).ok, actual: `${a9(r).note}at ${r.staged.wall || r.staged.mode} ${r.staged.share != null ? `${Math.round(r.staged.share * 100)}% across, ws ${r.staged.ws}` : ''}${r.staged.zone ? ' (gold)' : ''} ${r.staged.kmh} km/h; read ${readOf(r)}; ${wallKind(r.events)}; ${fmtStarts(r.events)}; HUD ${hudAll(r.trace).slice(0, 5).join(' / ') || 'none'}` }),
   });
 }
 
@@ -579,6 +588,21 @@ async function shots(browser, origin) {
     console.log(`shot ${name}.png`);
     await ctx.close();
   };
+  // pipe plan P3 (A9): the lip marker and its ring on a locked wall: halfway up (white, wide) and in the gold band
+  const takePipe = async (name, opts) => {
+    const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => { try { localStorage.setItem('junkyard-jam-guide-seen', '1'); } catch { /* none */ } });
+    await page.goto(`${origin}/?line=yard&tricks=0&drive=1`, { waitUntil: 'load' });
+    await page.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 100 });
+    await stagePipe(page, opts);
+    await page.evaluate(() => window.__tick(1, { dt: 1 / 60, render: true }));
+    await page.screenshot({ path: path.join(out, `${name}.png`) });
+    console.log(`shot ${name}.png`);
+    await ctx.close();
+  };
+  await takePipe('pipe-ring-halfway', { visit: 4, when: 'halfway' });
+  await takePipe('pipe-ring-gold', { visit: 4, when: 'gold' });
   await take('cork-mid-air', 'big', (h) => h.flick(IDEAL['up-right'] + ERR['up-right']), () => { const a = window.__game.rider.tricks.state.active; return a && a.kind === 'cork' && a.progress / a.target > 0.4; });
   await take('grab-with-hint', 'big', async (h) => { const f = await h.down(560, 230); await h.run(300); await f.move(560, 200); await h.run(120); await f.move(560, 176); await h.run(250); h.keep = f; },
     () => window.__game.rider.tricks.state.grabBlend > 0.95);

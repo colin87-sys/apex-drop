@@ -24,6 +24,21 @@ export const GAPS = [
   { id: 'HAUL_ROAD', label: 'HAUL ROAD', from: 'BFS3', past: 416, points: 1500 },
 ].map((g) => ({ ...g, zone: 'bigface' }));
 
+// Round 2 N5 (plan 6.4 items 3, 5 and 6): wooden trail signs (natural zone: wood, not the lane boards), a face
+// (graffiti.js TRAIL_FACES: an icon and a word) on a board on two posts, facing up the hill, `side` the way the
+// board's arrow points. The cat track CAT-1 is not built (N6), so they stand on the snow beside each route's first
+// metres below the split at (92, 146), 4 m outside its line (the plan's points at pz 163 stood on the Glade's line and
+// 17 m off the Gut's). The warning stands 36 m (2 s) above the Shelf's lip, 4 m left of the line (the plan's right
+// side has three firs in front of it).
+export const TRAIL_SIGNS = [
+  { id: 'TS-GLADE', name: 'Trail sign', kind: 'trailsign', c: [89.5, 172], face: 'TRAIL GLADE', side: -1 },
+  { id: 'TS-PASS', name: 'Trail sign', kind: 'trailsign', c: [116.5, 172], face: 'TRAIL PASS', side: 0 },
+  { id: 'TS-GUT', name: 'Trail sign', kind: 'trailsign', c: [128.5, 170], face: 'TRAIL GUT', side: 1 },
+  { id: 'TS-SPINE', name: 'Trail sign', kind: 'trailsign', c: [6, 112], face: 'TRAIL SPINE', side: 1 },
+  // with two crossed bamboo poles and an orange flag on each of the lip's corners (115 +- 7, 297)
+  { id: 'TS-CLIFF', name: 'Warning sign', kind: 'trailsign', c: [111, 262], face: 'TRAIL CLIFF', side: 0, warn: true, poles: [[108, 297], [122, 297]] },
+].map((b) => ({ ...b, sx: 2.6, sz: 0.3, H: 2.4 }));
+
 // What the Sisters jump over: scenery, never ridden (grey boxes in step 4, dressed in step 7). `H` is the height
 // above the snow at the box's centre (`on`: stacked, its bottom this far above that snow).
 export const SCENERY_BOXES = [
@@ -38,6 +53,7 @@ export const SCENERY_BOXES = [
   // the village beside the Sisters (the video's chalets below the kickers), off the lane
   ...[[-50, 250, 7, 9], [50, 238, 7, 9], [-50, 352, 8, 10], [50, 368, 7, 9], [-48, 444, 6, 8]]
     .map(([x, z, sx, sz], i) => ({ id: `BF-CHALET${i + 1}`, name: 'Chalet', kind: 'chalet', c: [x, z], sx, sz, H: i % 3 ? 4 : 5.4, colour: ['#5a3b26', '#6b4a32', '#4a3222'][i % 3] })),
+  ...TRAIL_SIGNS,
 ];
 // the cable between the poles at pz 336 (scenery)
 export const SCENERY_CABLES = [{ id: 'BF-CABLE', from: [-15.5, 336, 5.0], to: [15.5, 336, 5.0] }];
@@ -197,13 +213,30 @@ export const { RAILS, BOXES, RAMPS, SPINES, BONKS, QUARTERS } = FACE;
 
 // Zone themes Z3b (FABLE-ZONE-THEMES-PLAN 3.2): the rocks that make a feature read as what it is, added to the
 // scatter's ROCKS and ROCK_BANDS in index.js (render/rocks.js draws them; colliders.js gives `solid` ones a box).
-// The Shelf's horns: two rocks 2.2 m tall (rockTop = scale * (squash - 0.15)) at the foot of the cliff, either side of
-// its flight, solid (colliders.js). At the lip (pz 299, just outside the 14 m width) they stood across the way riders
-// from the Glade and the Rock Band merge onto the lip; ride-all's paths (3 speeds, +-1.5 m) leave a clear pocket here,
-// below the merge and beside the riders who roll off the cliff's sides. N4 removed the rock drop's rock and the rock
-// gap's band with their kickers; FEATURE_BANDS stays for the crag (N5).
-export const FEATURE_ROCKS = [
-  { id: 'BC-HORN-L', px: 106, pz: 307.5, scale: 1.2, squash: 1.98, rot: 0.4, solid: true, zone: 'BACKCOUNTRY' },
-  { id: 'BC-HORN-R', px: 124, pz: 304, scale: 1.2, squash: 1.98, rot: 2.1, solid: true, zone: 'BACKCOUNTRY' },
-];
+// Round 2 N5 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 6.4): the Shelf's horns are gone, the crag below replaces them.
+export const FEATURE_ROCKS = [];
 export const FEATURE_BANDS = [];
+
+// Round 2 N5 (plan 6.4 item 1, primitive N7 `crag`): rock walls drawn as faceted strips (render/rocks.js buildCrags),
+// in the rocks' material. A crag runs from `a` to `b` ([px, pz]). Without `above` it is a face draped over the snow
+// across `a`-`b` (the Shelf's 45 degree back face under its lip: `h` is the drop it covers); with `above` it is a
+// buttress standing `h` m over the snow along `a`-`b`, `thick` m through. `solid` ones get a collider box
+// (colliders.js). The two buttresses stand either side of the Shelf's 14 m take-off (px 108 to 122) and its 2 m side
+// falls: a gateway that shows from the top of the face that the snow ends in a cliff here.
+export const CRAGS = [
+  { id: 'SHELF-FACE', name: 'The Shelf, rock face', a: [100, 300.5], b: [130, 300.5], h: 5.5, segs: 24, zone: 'BACKCOUNTRY' },
+  { id: 'SHELF-BUTT-L', name: 'The Shelf, left buttress', a: [104.5, 291], b: [106.5, 300], h: 4.5, thick: 2, segs: 8, above: true, solid: true, zone: 'BACKCOUNTRY' },
+  { id: 'SHELF-BUTT-R', name: 'The Shelf, right buttress', a: [123.5, 300], b: [125.5, 291], h: 4.5, thick: 2, segs: 8, above: true, solid: true, zone: 'BACKCOUNTRY' },
+];
+
+
+// Round 2 N5 (plan 6.4 item 4): a feature's name card, through the zone card (render/zoneLook.js): shown once when
+// the rider comes within `r` m of `at`, kept clear of a lane banner and of the zone card as the zone card is.
+export const FEATURE_CARDS = [
+  { at: [115, 262], r: 12, name: 'THE SHELF', sub: '6 m drop', icon: 'peak' },
+  { at: [136, 180], r: 10, name: 'THE GUT', sub: 'banked slalom', icon: 'gully' },
+  { at: [92, 176], r: 10, name: 'THE GLADE', sub: 'tree run', icon: 'fir' },
+  // (the plan's (58, 196) falls inside the Backcountry's zone card on the spurRight line: 40 m on, on the ridge)
+  { at: [58, 240], r: 10, name: 'THE SPINE', sub: 'ridge run', icon: 'fir' },
+  { at: [136, 386], r: 8, name: "TRAPPER'S CABIN", sub: 'roof to log', icon: 'sign' },
+];

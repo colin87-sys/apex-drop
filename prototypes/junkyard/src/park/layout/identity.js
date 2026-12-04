@@ -144,9 +144,14 @@ export const ZONE_IDENTITY = {
     key: 'luge', theme: 'the gully in the woods', sub: 'banks in the trees', icon: 'fir',
     mix: mixOf(0.4, 0.4, 0.2), skin: 'natural',
     grade: grade({ snowShadow: '#8AA2E6', fog: 0.0016 }),
-    kit: { trees: ['fir'], rocks: true, minTreesPerHa: 0, minRocks: 0, buildings: [] },
+    kit: { trees: ['fir'], rocks: true, minTreesPerHa: 15, minRocks: 0, buildings: [] },
     audio: { bed: 'pines', gain: 0.5 },
-    islands: [],
+    // round 2 N6 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.4): firs on both rims of the gully. The gully's own keep-out
+    // (hw + 2 = 12 m from its centre line) and the banks' footprints hold them on the rims, above the rider
+    islands: [
+      { id: 'LU-RIM-L', box: [-128, -92, 1300, 1445], trees: 30, kind: 'fir', rocks: 2, clear: [[-112, -96, 1342, 1362]] },
+      { id: 'LU-RIM-R', box: [-92, -56, 1300, 1445], trees: 30, kind: 'fir', rocks: 2 },
+    ],
   },
   'PROVING LINE': {
     key: 'proving', theme: 'the contest course', sub: 'three Kings', icon: 'flag',

@@ -10,15 +10,15 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR } from './config.js';
 import { createFixedStep } from './sim/loop.js';
-import { createRider, popZoneAt } from './sim/rider.js';
+import { createRider, popZoneAt, WALL_GEOM, pipeFloorAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
 import { createChaseCamera } from './render/camera.js';
 import { createRiderView } from './render/riderView.js';
 import { createRiderAnim, riderState } from './render/riderAnim.js';
 import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
-import { buildPopZones, buildRailZones, buildWallZones } from './render/fx.js';
+import { buildPopZones, buildRailZones, buildWallZones, buildLipMarker } from './render/fx.js';
 import { createTowHandle } from './render/towHandle.js';
 import { createLandRing } from './render/landRing.js';
 import { attachGestures } from './input/gestures.js';
@@ -73,6 +73,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   scene.add(railZones.mesh);
   const wallZones = buildWallZones();
   scene.add(wallZones.mesh);
+  const lipMarker = buildLipMarker(); // pipe plan P3: the lip marker and its ring on a locked wall
+  scene.add(lipMarker.mesh);
   const towHandle = createTowHandle(scene);
   const landRing = createLandRing(scene); // air plan L2: the landing ring on the ground
   const fx = createEffects(scene, { quality: scene.userData.shadowInfo?.tier === 'low' ? 0.5 : 1 });
@@ -92,7 +94,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
   // trick depth stage 3: first-ride hints (one line, at most twice per device each, never two within 10 s)
   const hints = createHints({ guideOn: () => guide.visible });
-  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0 };
+  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, pipePops: 0 };
   const hint = (id) => { const t = hints.offer(id, rider.time); if (t) hud.hint(t, HINT_MS); }; // (air plan H1: hints wait for the ground)
   function hintOn(e) {
     const H = hintTally;
@@ -104,6 +106,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (e.type === 'takeoff' && e.perfect && e.from && !(e.set && e.set.dir) && ++H.golds >= 3) hint('swipe');
     if (e.type === 'takeoff' && e.tier === 'SET') hint('carve');
     if (e.type === 'land' && e.airTime > 1 && !e.stomp) hint('ring');
+    // pipe plan P3: the second locked wall ridden to a lip slash with no input; the third popped wall with no spin
+    if (e.type === 'wall' && e.kind === 'lip' && ++H.slashes >= 2) hint('pipe');
+    if (e.type === 'takeoff' && e.kind === 'quarter' && e.pop && WALL_GEOM[e.from] && !(e.set && e.set.dir) && ++H.pipePops >= 3) hint('pipeSpin');
   }
   /** Each frame: the hints that wait on a state rather than an event. */
   function hintStep() {
@@ -111,7 +116,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (H.wallAt != null && rider.time - H.wallAt > 0.4) { H.wallAt = null; if (++H.walls >= 2) hint('wall'); }
     const g = rider.jib && rider.jib.ground;
     if (g && !g.spin && g.halves === 0 && g.t > 0.5) hint('butter');
-    if (score.line && rider.mode === 'RIDE' && !g && score.lineTimer() * (SCORE.LINE_OPEN + SCORE.LINE_FADE) < SCORE.LINE_OPEN + SCORE.LINE_FADE - 3) hint('manual');
+    // (pipe plan P3: never on a pipe wall or its floor: the pipe's own hints teach it)
+    if (score.line && rider.mode === 'RIDE' && !g && !rider.wallRide && !pipeFloorAt(rider.x, rider.z) && score.lineTimer() * (SCORE.LINE_OPEN + SCORE.LINE_FADE) < SCORE.LINE_OPEN + SCORE.LINE_FADE - 3) hint('manual');
     if (rider.mode === 'AIR' && st.grabHeld && st.grabT > 0.3 && !gestures.grabPlace()) hint('grab');
   }
   function openGuide() { hud.showPause(false); guide.show(); }
@@ -150,7 +156,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   };
   const control = createControl(source);
 
-  const game = { zone: null, zoneLook,
+  const game = { zone: null, zoneLook, lipMarker,
     rider, chase, autopilot, control, hud, gestures, guide: null, score, view, anim, fx, tracks, sfx, shell, tags, titleMode,
     playing: false,
     paused: false,
@@ -158,7 +164,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     timeScale: 1,
     prev: null,
     seen: 0,
-    hitPause: 0, hang: 1,
+    hitPause: 0, hang: 1, pipeCues: {}, // (pipe plan P3: MORE ANGLE and MORE SPEED shown so far)
     log: [], // recent events for tests and tools
     lineName: firstLine,
   };
@@ -309,7 +315,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         // air plan H1: one name line, no sub-line (the chain is top right); the take-off's tier word (control review
         // C1) for 0.6 s in the band; a latched grab joins the name ("FS 540 · MUTE")
         const n = e.n || rider.tricks.state.airChain;
-        if (e.type === 'trick-start' && e.tier && e.tier !== 'LATE' && n === 1) hud.note(e.tier, 600);
+        // (pipe plan P3: a spin thrown off a wall's lip keeps the take-off's note beside its tier)
+        const wn = game.wallNote && rider.time - game.wallNote.t < 0.05 ? `${game.wallNote.text} · ` : '';
+        if (e.type === 'trick-start' && e.tier && e.tier !== 'LATE' && n === 1) hud.note(`${wn}${e.tier}`, wn ? 900 : 600);
         game.airName = e.name;
         hud.trickName(game.airGrab ? `${e.name} · ${game.airGrab}` : e.name, TRICK_ACCENT[e.kind] || '#fff', '');
       }
@@ -343,9 +351,22 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         hud.stamp('SMACK'); if (FEEL.HIT_PAUSE_ALL) game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.14);
         if (navigator.vibrate) { try { navigator.vibrate(40); } catch { /* not allowed */ } }
       }
+      // pipe plan P3 (2.10): the wall answers every input. At the take-off: POP, PERFECT POP or AIR with the height
+      // over the lip; a lip slash names itself; a line too shallow to lock, or a locked one too slow for the lip, says
+      // so (the first two times each)
+      if (e.type === 'takeoff' && e.kind === 'quarter' && WALL_GEOM[e.from]) {
+        const over = e.over ?? Math.max(0, e.vy) ** 2 / (2 * AIR.GRAVITY);
+        game.wallNote = { text: `${e.pop ? (e.perfect ? 'PERFECT POP' : 'POP') : 'AIR'} +${over.toFixed(1)} m`, t: rider.time };
+        hud.note(game.wallNote.text, 900);
+      }
+      if (e.type === 'wall' && e.kind === 'lip') hud.note('LIP SLASH', 800);
+      if (e.type === 'wall-lock' && e.why === 'angle' && (game.pipeCues.angle = (game.pipeCues.angle || 0) + 1) <= 2) hud.note('MORE ANGLE', 900);
+      if (e.type === 'wall' && e.kind === 'carve' && e.short && (game.pipeCues.speed = (game.pipeCues.speed || 0) + 1) <= 2) hud.note('MORE SPEED', 900);
+      if (e.type === 'pop' && e.late && e.wall) hud.note('LATE POP', 700);
       if (e.type === 'pop') {
         // fun pass 1c: a PERFECT POP stops the world for a beat (render side), with a ring and a kick of shake
-        if (e.perfect) { hud.note('PERFECT POP', 900); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.06); }
+        // (off a pipe wall the take-off's note above names it, with the height)
+        if (e.perfect) { if (!e.wall) hud.note('PERFECT POP', 900); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.06); }
         if (navigator.vibrate) { try { navigator.vibrate(e.perfect ? 18 : 8); } catch { /* not allowed */ } }
       }
       if (e.type === 'lap' && !game.playing && LINE_ORDER.includes(game.lineName)) {
@@ -469,6 +490,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     zones.update(p, dt, camera);
     railZones.update(rider, dt, camera);
     wallZones.update(rider, dt, camera);
+    lipMarker.update(rider, dt, camera);
     towHandle.update(rider, p);
     fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn || rider.burstT > 0, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
     sfx.update(rider);

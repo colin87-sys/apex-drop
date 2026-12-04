@@ -18,6 +18,8 @@ export const HINTS = {
   swipe: 'SWIPE UP INSTEAD: ANGLE IT TO SPIN', // the third gold-zone tap
   carve: 'CARVE INTO THE LIP FOR MORE', // the first SET take-off
   ring: 'TAP AS THE RING CLOSES', // the first air over 1 s with no landing tap
+  pipe: 'SWIPE UP AS THE RING CLOSES', // pipe plan P3: the second locked wall ridden to a lip slash with no input
+  pipeSpin: 'SWIPE UP AT AN ANGLE TO SPIN', // pipe plan P3: the third popped pipe wall with no thrown spin
 };
 
 export function createHints({ storage = globalThis.localStorage, max = 2, gap = 10, guideOn = () => false } = {}) {
