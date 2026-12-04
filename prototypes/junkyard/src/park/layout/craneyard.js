@@ -87,7 +87,7 @@ export const GAPS = [
 export const SCENERY_BOXES = [
   { id: 'YD-HUT1', name: 'Site hut', kind: 'hut', c: [-119, 409], sx: 4, sz: 5, H: 3, colour: '#C9542F' },
   { id: 'YD-HUT2', name: 'Site hut', kind: 'hut', c: [-111, 409], sx: 4, sz: 5, H: 3, colour: '#2F6DB5' },
-  { id: 'YD-CRANE1', name: 'Tower crane', kind: 'crane', c: [-98, 340], sx: 2, sz: 2, H: 34, jib: -1, colour: '#F2B705' },
+  { id: 'YD-CRANE1', name: 'Tower crane', kind: 'crane', c: [-98, 323], sx: 2, sz: 2, H: 34, jib: -1, colour: '#F2B705' },
   { id: 'YD-CRANE3', name: 'Tower crane C3', kind: 'crane', c: [-140, 545], sx: 2, sz: 2, H: 30, jib: 1, colour: '#F2B705' },
   { id: 'YDH1', name: 'The Plumb', kind: 'block', c: [-115, 556], sx: 8, sz: 4, H: 2.5, on: 7.8, colour: '#8a8f98', setPiece: 'YDK5' },
   { id: 'YD-SHOWROOM', name: 'Showroom', kind: 'pavilion', c: [-128, 686], sx: 14, sz: 14, H: 4.5, colour: '#2b2f38' },

@@ -59,7 +59,6 @@ test('conflict: no two groups\' footprints within 2 m outside the Scrap Garden',
 });
 // pairs measured and kept on purpose, with the reason
 const REPORT_ONLY_PAIRS = [
-  'CTK4a x CTK4b', 'CTK4b x CTK4c', 'CTK4c x CTK4d', // the skate-park ramp row, D-019's diagonal of four side by side
   'YDD3a x', 'YDD3b x', 'YDD3c x', 'YDQ2 x YDD3d', 'YDW2 x', // the Shell: one building, its quarter, ledge and exit ramp (C28)
   'TRQL x TRB0', // the roll-in wall runs into the pipe's left wall (FABLE-REVIEW 2a, D-065)
   'PLD1 x PLP0', // the Anvil to the Smokestack, the main line's pair since step 4

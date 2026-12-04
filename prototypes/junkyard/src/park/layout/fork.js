@@ -34,7 +34,7 @@ const FIELD = collect(
   // the Fork Table (lip 836): three lanes beside it, a tiered box on the left, kickers and a long rail on the right
   { KICKERS: [
     kick('FKA1', 'WAK1', 'Lane kicker', -17, 834, 'S', { L: 5, W: 6, H: 0.7, lip: 12 }),
-    kick('FKA2', 'WAK1', 'Lane table', -4, 838, 'TABLE'),
+    kick('FKA2', 'WAK1', 'Lane table', -8, 842, 'TABLE'),
     kick('FKA4', 'WAK1', 'Lane kicker', 12, 836, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }),
     kick('FKA5', 'WAK1', 'Lane kicker', 26, 840, 'L', { L: 10, W: 9, H: 2.0, lip: 20 }),
   ] },
@@ -57,7 +57,7 @@ const FIELD = collect(
   // dense park (FABLE-REVIEW 3.2): the courts' diagonal from the Backstop to the Fork (12.9 s measured): FKC3, a
   // rail and FKC1 on the courts line. Stage 3 (3.3): the rim's bar, small kicker and quarter (FKC2, FKC6, FKC4) stood
   // right of the diagonal with nothing after them for 9 to 11 s: removed
-  { KICKERS: [kick('FKC1', 'WAR2', 'Rim kicker', 66, 830, 'M', { rot: -15, v: 13.5, alt: false }), kick('FKC3', 'WAR2', 'Rim hip', 100, 790, 'M', { L: 9, W: 7, H: 2.6, lip: 26, rot: -40, alt: false })] },
+  { KICKERS: [kick('FKC1', 'WAR2', 'Rim kicker', 66, 830, 'M', { rot: -15, v: 13.5, alt: false }), kick('FKC3', 'WAR2', 'Rim hip', 104, 790, 'M', { L: 9, W: 7, H: 2.6, lip: 26, rot: -40, alt: false })] },
   { RAILS: [
     rail('FKC5', 'WAR2', 'Diagonal rail', 'round', 'pink', [[88, 802, 0.8], [76, 814, 0.6]], { alt: false }),
   ] },

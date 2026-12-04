@@ -635,11 +635,16 @@ function poolAndSlides(pb) {
 function bonkProp(pb, b) {
   const [x, z] = b.at, y = snowAt(x, z);
   if (b.kind === 'hoop') {
-    // a tyre hoop on a scaffold backboard
-    pb.rod(W(x, y - 0.3, z + 1.2), W(x, y + b.height + 1.4, z + 1.2), 0.07, m(C.steelMid), 6);
-    pb.box(x - 1.0, y + b.height + 0.2, -(z + 1.1), x + 1.0, y + b.height + 1.5, -(z + 1.25), m(C.white));
-    const t = new THREE.TorusGeometry(0.55, 0.16, 6, 14); t.rotateX(Math.PI / 2); t.translate(x, y + b.height, -(z + 0.5));
-    pb.add(t, m('#1a1b1f', { rust: 0, chip: 0 }));
+    // a bell on a post (world-objects plan 5.5: only rings look like rings): the post, a short arm over the line,
+    // the bell hung from it with its clapper
+    const top = y + b.height + 0.9;
+    pb.rod(W(x, y - 0.3, z + 0.9), W(x, top, z + 0.9), 0.07, m(C.steelMid), 6);
+    pb.rod(W(x, top, z + 0.9), W(x, top, z), 0.05, m(C.steelMid), 5);
+    const bell = new THREE.CylinderGeometry(0.16, 0.38, 0.5, 12, 1, true); bell.translate(x, top - 0.3, -z);
+    pb.add(bell, m('#C9A13B', { rust: 0.15, chip: 0.2 }));
+    const cap = new THREE.SphereGeometry(0.16, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2); cap.translate(x, top - 0.05, -z);
+    pb.add(cap, m('#C9A13B', { rust: 0.15, chip: 0.2 }));
+    pb.rod(W(x, top - 0.1, z), W(x, top - 0.62, z), 0.04, m('#1a1b1f', { rust: 0, chip: 0 }), 5);
     return;
   }
   if (b.kind === 'lamp') {

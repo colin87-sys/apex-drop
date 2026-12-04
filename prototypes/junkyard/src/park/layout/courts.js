@@ -16,13 +16,9 @@ export const KICKERS = [
   // between them (px 105 to 110), lip 4 m higher up the hill; both land on the Cannon's landing. In place of BCC1
   { id: 'CTK3b', name: 'The Cannon, left slab', c: [100.5, 392], L: 24, W: 9, H: 6.0, lip: 26, v: 19.5, alt: true, beat: 'CTK3' },
   // dense park (FABLE-REVIEW 3.2): the courts' spine through the Crossroads (CTK3 to CTR3 measured 12.0 s): a
-  // kicker on the bench, then the skate-park corner's ramp row as D-019's diagonal of four, the tallest on the line
+  // kicker on the bench; the skate-park corner's ramp row (D-019) is a cluster now, layout/clusters.js CL4
   // FABLE-FEATURE-PLAN 5: a low wide roll-over, the set-up for the ramp row (it was the park's M shape)
   { id: 'CTK0', name: 'Court roller', c: [115, 492], L: 5, W: 10, H: 0.8, lip: 8, v: 14, land: [496, 520] },
-  { id: 'CTK4a', name: 'Ramp row', c: [97, 530], L: 5, W: 5, H: 0.8, lip: 20 },
-  { id: 'CTK4b', name: 'Ramp row', c: [103, 536], L: 5, W: 5, H: 0.9, lip: 20 },
-  { id: 'CTK4c', name: 'Ramp row', c: [109, 542], L: 5, W: 5, H: 1.0, lip: 20 },
-  { id: 'CTK4d', name: 'Ramp row', c: [115, 548], L: 5, W: 5, H: 1.2, lip: 20, land: [551, 562] },
   // D-034 area: S kickers under the hoops (the hoops' take-offs), D-030 the snow hip after the Backstop
   { id: 'CTK7a', name: 'Hoop kicker', c: [98, 634], L: 5, W: 5, H: 1.0, lip: 18 },
   { id: 'CTK7b', name: 'Hoop kicker', c: [132, 634], L: 5, W: 5, H: 1.0, lip: 18 },

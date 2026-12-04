@@ -5,9 +5,9 @@
 // the right, two rollers into the roll-in (terrain, mountain.js).
 import { kick, rail, wall, collect } from './field.js';
 
+// the big table TPK1 and the left line's first kicker TPK2 are the Top Park triple now (layout/clusters.js CL5)
 const LINE_KICKERS = [
   // D-054: the big table. Lands on its deck's far side or past it
-  { id: 'TPK1', name: 'Top table', c: [-112, 836], L: 9, W: 8, H: 2.6, lip: 22, deck: 6, v: 15, land: [846, 872] },
   // D-058: the hip, turned toward the right (the kink rail and the pipe)
   // FABLE-FEATURE-PLAN 5: a true hip, taller than the M it was
   { id: 'TPH1', name: 'Top hip', c: [-106, 874], L: 8, W: 6, H: 2.2, lip: 22, rot: 15, land: [880, 900] },
@@ -24,10 +24,9 @@ const LINE_RAILS = [
 
 const FIELD = collect(
   // D-050: the slab wall ledge beside the platform rail
-  { RAILS: [rail('TPW1', 'TOPPARK', 'Slab ledge', 'ledge', null, [[-128, 794, 1.0], [-128, 808, 1.0]])] },
+  { RAILS: [rail('TPW1', 'TOPPARK', 'Slab ledge', 'ledge', null, [[-125, 794, 1.0], [-125, 808, 1.0]])] },
   // D-059: the left jump line, an L then an M (the yard's third big air)
   { KICKERS: [
-    kick('TPK2', 'TOPPARK', 'Left line kicker', -128, 840, 'L', { v: 15 }),
     kick('TPK3', 'TOPPARK', 'Left line hip', -121, 884, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: 40 }),
   ] },
   // D-062: the bank on the right of the ball, carved or aired back to the pipe's roll-in
