@@ -7,6 +7,28 @@
 import { FEEL } from '../config.js';
 import { OBJECT_BY_ID } from '../park/objects.js';
 
+// Zone themes Z2: the zone's sound bed (plan 5.2 "Sound bed"). One slot, two voices that cross-fade when the zone
+// changes. A preset is filtered noise (`n`: filter type, Hz, Q, level), an optional hum (`o`: wave, Hz, level,
+// low-pass Hz) and a slow swell (`lfo`: Hz, depth 0..1). Levels are before the bed's own gain (identity audio.gain)
+// and BED_LEVEL. The lane plan's L4 trims the level per lane (bedTrim, in dB).
+export const BED_LEVEL = 0.14; // the bed at gain 1 (identity audio.gain scales it)
+export const BEDS = {
+  none: null,
+  summitWind: { n: ['bandpass', 2400, 2.2, 0.9], lfo: [0.11, 0.7] }, // high thin wind
+  wind: { n: ['lowpass', 700, 0.8, 1.0], lfo: [0.08, 0.5] },
+  diesel: { n: ['lowpass', 600, 0.8, 0.7], o: ['sawtooth', 38, 0.35, 180], lfo: [0.07, 0.4] }, // wind and a diesel idle
+  machineHum: { n: ['lowpass', 300, 0.7, 0.4], o: ['sawtooth', 60, 0.4, 240], lfo: [0.5, 0.15] }, // machine hum
+  pines: { n: ['lowpass', 520, 0.6, 1.1], lfo: [0.06, 0.8] }, // muffled wind through pines
+  treeWind: { n: ['bandpass', 900, 0.6, 0.9], lfo: [0.09, 0.7] }, // wind in trees
+  streetHum: { n: ['lowpass', 400, 0.7, 0.5], o: ['triangle', 100, 0.25, 400], lfo: [0.2, 0.2] }, // street hum
+  craneMotor: { n: ['lowpass', 500, 0.7, 0.5], o: ['sawtooth', 46, 0.4, 300], lfo: [0.35, 0.45] }, // crane motor
+  courtHum: { n: ['bandpass', 1100, 0.9, 0.4], o: ['sine', 120, 0.25, 600], lfo: [0.15, 0.2] }, // floodlight hum
+  hollowWind: { n: ['bandpass', 380, 3.5, 1.0], lfo: [0.1, 0.6] }, // hollow wind in the pipe
+  crowd: { n: ['bandpass', 650, 1.2, 0.9], lfo: [0.6, 0.35] }, // crowd murmur
+  metalCreak: { n: ['bandpass', 260, 5, 0.6], o: ['triangle', 73, 0.15, 500], lfo: [0.23, 0.6] }, // metal creak
+  risingWind: { n: ['lowpass', 1100, 0.9, 1.0], lfo: [0.05, 0.5] }, // rising wind
+};
+
 const BONK_TONE = { B1: 310, B2: 360, B3: 95, B4: 720, B5: 280, B6: 520, H1: 120 };
 // world objects (stage W2): a tap target's clang by its kind
 const KIND_TONE = { lamp: 540, bell: 880, branch: 180, stump: 160, 'fence post': 210, 'cable drum': 140, 'rebar stake': 640, sapling: 240, rock: 110, 'log end': 150, 'road marker': 460 };
@@ -65,6 +87,41 @@ export function createSfx() {
     }
   }
 
+  // ---- zone themes Z2: the sound bed ----
+  const bed = { want: 'none', gain: 0, trim: 0, voices: [], cur: -1, bus: null };
+  function makeVoice(p) {
+    const out = ac.createGain(); out.gain.value = 0; out.connect(bed.bus);
+    const am = ac.createGain(); am.gain.value = 1 - p.lfo[1] / 2; am.connect(out);
+    const lfo = ac.createOscillator(), lg = ac.createGain();
+    lfo.frequency.value = p.lfo[0]; lg.gain.value = p.lfo[1] / 2; lfo.connect(lg).connect(am.gain); lfo.start();
+    const nodes = [lfo];
+    const src = noiseSrc(), f = ac.createBiquadFilter(), ng = ac.createGain();
+    [f.type, f.frequency.value, f.Q.value, ng.gain.value] = p.n;
+    src.connect(f).connect(ng).connect(am); src.start(); nodes.push(src);
+    if (p.o) {
+      const o = ac.createOscillator(), of = ac.createBiquadFilter(), og = ac.createGain();
+      o.type = p.o[0]; o.frequency.value = p.o[1]; og.gain.value = p.o[2]; of.type = 'lowpass'; of.frequency.value = p.o[3];
+      o.connect(of).connect(og).connect(am); o.start(); nodes.push(o);
+    }
+    return { out, nodes };
+  }
+  function bedApply() {
+    if (!state.unlocked) return;
+    if (!bed.bus) { bed.bus = ac.createGain(); bed.bus.gain.value = 1; bed.bus.connect(master); }
+    const t = now();
+    const p = BEDS[bed.want] || null;
+    const level = p ? BED_LEVEL * bed.gain * Math.pow(10, bed.trim / 20) : 0;
+    const top = bed.voices[bed.voices.length - 1];
+    if (top && top.name === bed.want) { top.out.gain.setTargetAtTime(level, t, 0.5); return; }
+    // fade every old voice out over about 1.5 s and stop it, then bring the new one in
+    for (const v of bed.voices) {
+      v.out.gain.setTargetAtTime(0, t, 0.5);
+      for (const n of v.nodes) n.stop(t + 3);
+    }
+    bed.voices = [];
+    if (p) { const v = makeVoice(p); v.name = bed.want; v.out.gain.setTargetAtTime(level, t, 0.5); bed.voices.push(v); }
+  }
+
   function unlock() {
     if (state.unlocked) return;
     try {
@@ -77,6 +134,7 @@ export function createSfx() {
       noise = noiseBuffer();
       makeLoops();
       state.unlocked = true;
+      bedApply();
       if (ac.state === 'suspended') ac.resume();
     } catch (e) {
       console.warn('audio unavailable', e);
@@ -153,6 +211,15 @@ export function createSfx() {
   const sfx = {
     state,
     music,
+    bed,
+    /** Zone themes Z2: switch the sound bed to the preset `name` (BEDS) at `gain` (0..1); a cross-fade of about 1.5 s. */
+    setBed(name, gain = 0.5) {
+      if (bed.want === name && bed.gain === gain) return;
+      bed.want = name && name in BEDS ? name : 'none'; bed.gain = gain;
+      bedApply();
+    },
+    /** The lane plan's L4: the lane changes the bed's level by a few dB. */
+    bedTrim(db = 0) { if (bed.trim === db) return; bed.trim = db; bedApply(); },
     /** Fun pass 1g: run the music at `layers` (0 pad only, 1 drums, 2 bass, 3 arpeggio); `on` false fades it out. */
     musicUpdate(layers, on = true) {
       if (!state.unlocked) return;
@@ -167,7 +234,11 @@ export function createSfx() {
         case 'pop': tone(190, { to: 95, d: 0.12, peak: 0.35 }); burst({ type: 'highpass', freq: 3000, d: 0.04, peak: 0.2 }); break;
         case 'land': {
           const k = Math.max(0.2, Math.min(1, (o.drop || 1) / 4));
-          tone(80, { to: 45, d: 0.22, peak: 0.5 * k }); burst({ freq: 500, d: 0.18 + 0.12 * k, peak: 0.45 * k }); break;
+          tone(80, { to: 45, d: 0.22, peak: 0.5 * k }); burst({ freq: 500, d: 0.18 + 0.12 * k, peak: 0.45 * k });
+          // feel plan 4: a spray-hiss tail after the thump, and the wind ducks so the thump reads
+          if (FEEL.LAND_HISS > 0) burst({ type: 'highpass', freq: 3000, a: 0.03, d: 0.4, peak: FEEL.LAND_HISS * k, at: 0.04 });
+          state.windDip = now() + FEEL.WIND_DIP_TIME;
+          break;
         }
         case 'bonk': {
           const f = BONK_TONE[o.id] || KIND_TONE[o.kind] || 300;
@@ -218,6 +289,7 @@ export function createSfx() {
     update(r) {
       if (!state.unlocked) return;
       const t = now(), m = state.muted ? 0 : 1;
+      if (bed.bus) bed.bus.gain.setTargetAtTime(m, t, 0.1);
       const sp = r.speedNow || 0;
       const carve = r.mode === 'RIDE' ? Math.min(1, 0.15 + Math.abs(r.lean || 0) * 1.6) * Math.min(1, sp / 18) * 0.22 : 0;
       loops.carve.g.gain.setTargetAtTime(carve * m, t, 0.05);
@@ -230,8 +302,16 @@ export function createSfx() {
       loops.grind.f.frequency.setTargetAtTime(concrete ? 1400 : 5200, t, 0.05);
       // wind: from WIND_FROM to WIND_FULL m/s, the level and the filter rise together; louder in the air
       const wk = Math.max(0, Math.min(1, (sp - FEEL.WIND_FROM) / (FEEL.WIND_FULL - FEEL.WIND_FROM)));
-      const wg = FEEL.WIND_GAIN * wk * wk * (r.mode === 'AIR' ? FEEL.WIND_AIR : 1);
-      loops.wind.g.gain.setTargetAtTime(wg * m, t, 0.12);
+      const dip = t < (state.windDip || 0) ? FEEL.WIND_DIP : 1;
+      const wg = FEEL.WIND_GAIN * wk * wk * (r.mode === 'AIR' ? FEEL.WIND_AIR : 1) * dip;
+      loops.wind.g.gain.setTargetAtTime(wg * m, t, FEEL.WIND_TC);
+      // feel plan 4: an edge swish at each change of edge above SWISH_FROM m/s, at most one per SWISH_GAP s
+      const edge = r.mode === 'RIDE' && Math.abs(r.lean || 0) > 0.05 ? Math.sign(r.lean) : 0;
+      if (FEEL.SWISH > 0 && edge && state.edge && edge !== state.edge && sp > FEEL.SWISH_FROM && t - (state.swishT || 0) > FEEL.SWISH_GAP && !state.muted) {
+        state.swishT = t;
+        burst({ type: 'bandpass', freq: 1200, q: 1.1, a: 0.04, d: 0.14, peak: FEEL.SWISH, to: 3000 });
+      }
+      if (edge) state.edge = edge;
       loops.wind.f.frequency.setTargetAtTime(FEEL.WIND_HZ[0] + (FEEL.WIND_HZ[1] - FEEL.WIND_HZ[0]) * wk, t, 0.15);
       loops.wind.f2.frequency.setTargetAtTime(600 + 1400 * wk, t, 0.15);
       const tow = r.mode === 'GRIND' && r.grind && r.grind.kind === 'tow';

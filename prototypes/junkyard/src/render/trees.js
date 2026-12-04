@@ -1,6 +1,13 @@
 // Stylised frosted trees, all instanced: birches (thin dark trunk with 5 to 7 squashed white-lilac puffs),
 // snowy firs (four stacked cones with white caps), and tall bare birches whose branch structure throws lacy
-// shadows across the left of the park. Positions come from layout.TREES and layout.TALL_TREES.
+// shadows across the left of the park. Positions come from layout.TREES, layout.TALL_TREES and layout.FOREST (the
+// zone islands' scatter, zone themes Z1), and the rocks of layout.ROCKS and ROCK_BANDS (render/rocks.js) join the
+// same list so one call draws the whole forest.
+//
+// Zone themes Z1 (FABLE-ZONE-THEMES-PLAN 5.3): birches and firs have three levels of detail: the full tree under
+// TREE_LOD_NEAR m, a low tree to TREE_LOD_FAR m (the fir: two five-sided cones), and a card of two crossed triangles
+// beyond. Trees are grouped in TREE_BLOCK m blocks; a block outside the camera's view (and further than
+// BLOCK_KEEP m, so a tree behind the camera still casts into the near shadow) is skipped whole.
 //
 // Each bare birch exists twice: a light visible mesh (trunk, limbs and branches) and a denser caster mesh
 // only on the shadow layer (the same skeleton plus twigs and frost clumps, thickened so every branch is at
@@ -8,7 +15,8 @@
 import * as THREE from 'three';
 import { PropBuilder, lin } from './props/builder.js';
 import { createJunkMaterial } from './junk.js';
-import { TREES, TALL_TREES } from '../park/layout.js';
+import { TREES, TALL_TREES, FOREST } from '../park/layout.js';
+import { buildRocks } from './rocks.js';
 import { snowAt } from '../park/terrain.js';
 import { PALETTE } from '../config.js';
 import { CAST_LAYER } from './shadows.js';
@@ -143,10 +151,35 @@ function firGeometry() {
   return pb.build().geo;
 }
 
+/** The far fir: two stacked five-sided cones, no trunk (about 20 triangles). */
+function firLowGeometry() {
+  const pb = new PropBuilder();
+  [[1.0, 2.0, 3.8], [3.8, 1.35, 3.6]].forEach(([y, r, h], i) => {
+    const g = new THREE.ConeGeometry(r, h, 5, 1, true);
+    g.translate(0, y + h / 2, 0);
+    g.rotateY(i * 0.6);
+    pb.add(g, { colour: lin(PALETTE.firGreen), cap: 1, flat: true });
+  });
+  return pb.build().geo;
+}
+
+/** A card: two crossed upright triangles (2 triangles), the silhouette of a tree `h` m tall and `w` m wide. */
+function cardGeometry(w, h, y0, colour) {
+  const pb = new PropBuilder();
+  for (const a of [0, Math.PI / 2]) {
+    const g = new THREE.BufferGeometry();
+    const c = Math.cos(a), sn = Math.sin(a);
+    g.setAttribute('position', new THREE.Float32BufferAttribute([-w / 2 * c, y0, -w / 2 * sn, w / 2 * c, y0, w / 2 * sn, 0, y0 + h, 0], 3));
+    g.computeVertexNormals();
+    pb.add(g, { colour: lin(colour), cap: 0, ink: false });
+  }
+  return pb.build().geo;
+}
+
 export function buildTrees() {
   // the world objects' trees (the Lone Birch, the firs to pass and the fir gates) join the instancing
-  const birches = [...TREES.filter((t) => t.kind === 'birch'), ...OBJECT_TREES.filter((t) => t.kind === 'birch')];
-  const firs = [...TREES.filter((t) => t.kind === 'fir'), ...TALL_TREES.filter((t) => t.kind === 'tallFir'), ...OBJECT_TREES.filter((t) => t.kind === 'fir')];
+  const birches = [...TREES.filter((t) => t.kind === 'birch'), ...FOREST.filter((t) => t.kind === 'birch'), ...OBJECT_TREES.filter((t) => t.kind === 'birch')];
+  const firs = [...TREES.filter((t) => t.kind === 'fir'), ...TALL_TREES.filter((t) => t.kind === 'tallFir'), ...FOREST.filter((t) => t.kind === 'fir'), ...OBJECT_TREES.filter((t) => t.kind === 'fir')];
   const out = [];
   const make = (geo, list, mat, name) => {
     const m = new THREE.InstancedMesh(geo, mat, list.length);
@@ -164,22 +197,30 @@ export function buildTrees() {
     return m;
   };
   // Level of detail: a tree further than TREE_LOD_NEAR from the camera draws from a second instanced mesh with a
-  // simpler geometry (updateTreeLod, every frame). Both start with every tree in the full mesh, which is what the
-  // one-time shadow render sees.
-  const withLod = (hi, loGeo, list) => {
-    const lo = new THREE.InstancedMesh(loGeo, hi.material, list.length);
-    lo.name = `${hi.name}:far`;
-    lo.count = 0;
-    lo.frustumCulled = false; hi.frustumCulled = false; // the counts change every frame; the park is in view anyway
+  // simpler geometry, and one further than TREE_LOD_FAR from a third, a card (updateTreeLod, every frame). All start
+  // with every tree in the full mesh, which is what the one-time shadow render sees.
+  const withLod = (hi, loGeo, list, cardGeo = null) => {
+    const extra = (geo, tag) => {
+      const m = new THREE.InstancedMesh(geo, hi.material, list.length);
+      m.name = `${hi.name}:${tag}`;
+      m.count = 0;
+      m.frustumCulled = false;
+      out.push(m);
+      return m;
+    };
+    const lo = extra(loGeo, 'far');
+    const card = cardGeo ? extra(cardGeo, 'card') : null;
+    hi.frustumCulled = false; // the counts change every frame; blocks out of view are skipped by updateTreeLod
     const mats = list.map((_, i) => { const m = new THREE.Matrix4(); hi.getMatrixAt(i, m); return m; });
-    hi.userData.lod = { lo, mats, pos: mats.map((m) => new THREE.Vector3().setFromMatrixPosition(m)) };
-    out.push(lo);
+    const pos = mats.map((m) => new THREE.Vector3().setFromMatrixPosition(m));
+    hi.userData.lod = { lo, card, mats, pos, blocks: treeBlocks(pos, list) };
   };
   // birch puffs are all frost: every face takes the snow palette (the trunk has no cap and stays dark)
   const birchMesh = make(birchGeometry(), birches, createJunkMaterial({ capThreshold: -2, name: 'Birch' }), 'birches');
-  withLod(birchMesh, birchGeometry(true), birches);
+  withLod(birchMesh, birchGeometry(true), birches, cardGeometry(3.6, 8.4, -0.3, '#E9E8F3'));
   const firMesh = make(firGeometry(), firs, createJunkMaterial({ capThreshold: 0.42, name: 'Fir' }), 'firs');
   firMesh.layers.enable(CAST_LAYER);
+  withLod(firMesh, firLowGeometry(), firs, cardGeometry(4.0, 8.2, 0.6, PALETTE.firGreen));
   // tall bare birches: three skeletons; the branches carry frost on their upper faces
   const bareMat = createJunkMaterial({ capThreshold: 0.35, name: 'Bare birch' });
   for (let v = 0; v < 3; v++) {
@@ -190,23 +231,54 @@ export function buildTrees() {
     const caster = make(bareBirchGeometry(101 + v * 37, true), list, bareMat, `bare:${v}:caster`);
     caster.layers.set(CAST_LAYER);
   }
+  out.push(...buildRocks());
   return out;
 }
 
-export const TREE_LOD_NEAR = 45; // m from the camera
+export const TREE_LOD_NEAR = 45; // m from the camera: the full tree
+export const TREE_LOD_FAR = 220; // m: the low tree; a card beyond
+export const TREE_BLOCK = 256; // m: trees are culled in square blocks of this size
+const BLOCK_KEEP = 80; // m: a block this close to the camera is kept even out of view (its trees cast into the near shadow)
 
-/** Every frame: trees near the camera go to the full meshes, the rest to the simple ones. */
+/** Blocks of TREE_BLOCK m: { idx: [instance indices], c: centre, r: radius } (the radius covers the tree heights). */
+function treeBlocks(pos, list) {
+  const map = new Map();
+  pos.forEach((p, i) => {
+    const key = `${Math.floor(p.x / TREE_BLOCK)},${Math.floor(p.z / TREE_BLOCK)}`;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(i);
+  });
+  return [...map.values()].map((idx) => {
+    const box = new THREE.Box3();
+    for (const i of idx) { box.expandByPoint(pos[i]); box.expandByPoint(pos[i].clone().setY(pos[i].y + 20 * (list[i].scale || 1))); }
+    const sphere = box.getBoundingSphere(new THREE.Sphere());
+    return { idx, sphere };
+  });
+}
+
+const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4();
+/** Every frame: trees near the camera go to the full meshes, the middle distance to the low ones, the rest to the
+ * cards; blocks out of view are left out. */
 export function updateTreeLod(meshes, camera) {
   const c = camera.position;
+  _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  _frustum.setFromProjectionMatrix(_pv);
+  const near2 = TREE_LOD_NEAR * TREE_LOD_NEAR, far2 = TREE_LOD_FAR * TREE_LOD_FAR;
   for (const hi of meshes) {
     const L = hi.userData.lod;
     if (!L) continue;
-    let n = 0, f = 0;
-    for (let i = 0; i < L.mats.length; i++) {
-      if (L.pos[i].distanceToSquared(c) < TREE_LOD_NEAR * TREE_LOD_NEAR) hi.setMatrixAt(n++, L.mats[i]);
-      else L.lo.setMatrixAt(f++, L.mats[i]);
+    let n = 0, f = 0, k = 0;
+    for (const b of L.blocks) {
+      if (!_frustum.intersectsSphere(b.sphere) && b.sphere.distanceToPoint(c) > BLOCK_KEEP) continue;
+      for (const i of b.idx) {
+        const d2 = L.pos[i].distanceToSquared(c);
+        if (d2 < near2) hi.setMatrixAt(n++, L.mats[i]);
+        else if (d2 < far2 || !L.card) L.lo.setMatrixAt(f++, L.mats[i]);
+        else L.card.setMatrixAt(k++, L.mats[i]);
+      }
     }
     hi.count = n; L.lo.count = f;
     hi.instanceMatrix.needsUpdate = true; L.lo.instanceMatrix.needsUpdate = true;
+    if (L.card) { L.card.count = k; L.card.instanceMatrix.needsUpdate = true; }
   }
 }

@@ -28,10 +28,11 @@ import { createScore, SPOTS } from './sim/score.js';
 import { createEffects } from './render/effects.js';
 import { createTracks } from './render/tracks.js';
 import { createSfx } from './audio/sfx.js';
-import { snowAt } from './park/terrain.js';
+import { createZoneLook } from './render/zoneLook.js';
+import { snowAt, groundAt } from './park/terrain.js';
 import { createShell, loadSave } from './ui/shell.js';
 import { createTags } from './render/tags.js';
-import { POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, zoneNameAt, tagHitAt, tricking, LANE_TAG_COUNT } from './park/zones.js';
+import { POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT } from './park/zones.js';
 import * as THREE from 'three';
 import { COLLIDERS } from './park/colliders.js';
 
@@ -80,6 +81,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
   const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(), sticky: params.get('freeze') === '1' });
+  const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
   // controls fix: "How to trick", from the pause menu (back to the menu on a tap), and a 6 s glance on the first ride
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
   function openGuide() { hud.showPause(false); guide.show(); }
@@ -109,7 +111,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   };
   const control = createControl(source);
 
-  const game = { zone: null, zoneShown: {},
+  const game = { zone: null, zoneLook,
     rider, chase, autopilot, control, hud, gestures, guide: null, score, view, anim, fx, tracks, sfx, shell, tags, titleMode,
     playing: false,
     paused: false,
@@ -233,15 +235,21 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'trick-start' || e.type === 'trick-extend') {
         // under the name: which trick of this air it is and the chain multiplier it scores at
         const m = e.mult || 1, n = e.n || rider.tricks.state.airChain;
-        const sub = e.type === 'trick-extend' ? 'BIGGER' : e.kind === 'shifty' ? '' : `TRICK ${n}${m > 1 ? `  ·  CHAIN x${m % 1 ? m.toFixed(1) : m}` : ''}`;
+        // control review C1: the take-off's tier word over the first trick (nothing for LATE)
+        const tw = e.type === 'trick-start' && e.tier && e.tier !== 'LATE' && n === 1 ? `${e.tier}  ·  ` : '';
+        const sub = e.type === 'trick-extend' ? 'BIGGER' : e.kind === 'shifty' ? '' : `${tw}TRICK ${n}${m > 1 ? `  ·  CHAIN x${m % 1 ? m.toFixed(1) : m}` : ''}`;
         hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', sub);
       }
+      // control review C0: an opposite flick stops the spin on its next half turn
+      // control review L1: the landing touch
+      if (e.type === 'stomp') { hud.landFlash(e.kind); hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); if (e.kind === 'STOMPED') chase.shake(0.05); }
+      if (e.type === 'trick-check') hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', 'CHECKED', 700);
       if (e.type === 'trick-flourish') hud.trickName(e.kind === 'chain' ? 'STYLE!' : 'STYLE!', '#fff', e.kind === 'chain' ? 'CHAIN FULL THIS AIR' : '', 600);
       if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }
       if (e.type === 'boost-ready') hud.note('BOOST READY · DOUBLE TAP', 1200);
       // physics audit C.4: contacts with the park's objects in the air (sim/collide.js)
       if (e.type === 'graze') {
-        if (e.how === 'tap') { hud.stamp(e.inverted ? 'UPSIDE-DOWN TAP' : 'BEAM TAP'); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.05); }
+        if (e.how === 'tap') { hud.stamp(e.inverted ? 'UPSIDE-DOWN TAP' : 'BEAM TAP'); if (FEEL.HIT_PAUSE_ALL) game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.05); }
         else if (e.how === 'wire') hud.note('WIRE TAP', 800);
         else if (e.how === 'roof') hud.note('ROOF TAP', 800);
         else if (e.how === 'close') hud.note('CLOSE CALL', 700);
@@ -251,7 +259,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'hoop' && !e.through && e.rim) hud.note('RIM', 600);
       if (e.type === 'graze-end' && e.time > 0.05) hud.note(`CEILING SLIDE ${e.time.toFixed(1)} s`, 1000);
       if (e.type === 'smack') {
-        hud.stamp('SMACK'); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.14);
+        hud.stamp('SMACK'); if (FEEL.HIT_PAUSE_ALL) game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.14);
         if (navigator.vibrate) { try { navigator.vibrate(40); } catch { /* not allowed */ } }
       }
       if (e.type === 'pop') {
@@ -288,16 +296,13 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
       else if (o.type === 'tagset') { hud.stamp(`ALL ${o.lane.toUpperCase()} TAGS`); sfx.play('perfect'); }
-      else if (o.type === 'link' && o.switched) { hud.note(`LANE SWITCH · LINE x${o.mult}`, 1000); sfx.play('chain', { steps: o.steps }); }
+      else if (o.type === 'link' && o.switched) { hud.note(`LANE SWITCH · LINE x${o.mult}`, 1000); sfx.play('chain', { steps: o.steps }); zoneLook.banner(rider.time); }
     }
     control.actions.splice(0); // carves need nothing extra on screen
-    // park v2: the zone's name as the rider enters it (1.5 s; not again for the same zone within 20 s)
-    const zn = zoneNameAt(rider.x, rider.z);
-    if (zn && zn !== game.zone) {
-      const now = rider.time;
-      if (!ffwd && !(now - (game.zoneShown[zn] ?? -1e9) < 20)) { hud.zone(zn); game.zoneShown[zn] = now; }
-      game.zone = zn;
-    }
+    // zone themes Z2: the zone's snow grade, fog, flurry and sound bed follow the rider; its name card on entry
+    // (not again for the same zone within 20 s, never within 2 s of a lane banner)
+    zoneLook.update(rider);
+    game.zone = zoneLook.state.zone;
   }
 
   // optional fast-forward (deterministic screenshots)
@@ -372,6 +377,18 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // and the score pop-ups ride with the rider (projected 1.9 m above the board)
     tmpV.set(p.x, p.y + 1.9, -p.z).project(camera);
     hud.updatePopups(Math.min(dt, 0.1), tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1 ? [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight] : null);
+    // control review L1: the landing ring around the board, and the landing's mark on the snow
+    { const lv = rider.landView ? rider.landView() : null;
+      let ring = null, mark = null;
+      if (lv && (game.playing || hintsAlways)) {
+        if (lv.left <= lv.lead) {
+          tmpV.set(p.x, p.y + 0.35, -p.z).project(camera);
+          if (tmpV.z < 1) ring = { at: [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight], fill: 1 - lv.left / lv.lead, band: lv.W / lv.lead };
+        }
+        tmpV.set(lv.x, groundAt(lv.x, lv.z) + 0.05, -lv.z).project(camera);
+        if (tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1) mark = [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight];
+      }
+      hud.landRing(ring, mark); }
     if (tracks) tracks.flush();
     // tag spots: riding past one sprays it in
     if (tags) {

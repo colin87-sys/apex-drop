@@ -7,10 +7,13 @@ import { createRider, popZoneAt, MAGNET_ENTRIES } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import { createScore } from '../src/sim/score.js';
 import { COLLIDERS } from '../src/park/colliders.js';
-import { bodyInside, bodyUp } from '../src/sim/collide.js';
+import { bodyInside, bodyUp, airContacts, newContacts } from '../src/sim/collide.js';
 import { groundAt } from '../src/park/terrain.js';
 import * as L from '../src/park/layout.js';
-import { RIDE } from '../src/config.js';
+import { RIDE, LAUNCH, AIR, COLLIDE } from '../src/config.js';
+import { overheadTable, OVERHEAD_MARGIN } from '../tools/physics/overhead-audit.mjs';
+import { straightPop } from '../tools/physics/pop-audit.mjs';
+import { designSpeed, sizeOf } from '../src/sim/launch.js';
 
 const DT = 1 / 120;
 const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingMiddle'];
@@ -240,4 +243,82 @@ test('C3 the autopilot: in the air it steers away from a predicted hit (not from
   const free = (r.landing.hit = null, ap.input(r).steer);
   r.landing.hit = { id: 'YDH1', cls: 'overhead', time: 0.5, x: r.x - 2, y: r.y, z: r.z + 5 };
   assert.equal(ap.input(r).steer, free, 'a set piece is aimed at, not avoided');
+});
+
+// ---- Phone test fixes (owner feedback on the physics build) ----
+
+/** One air-contact step under a collider's underside: the body's top end `gap` m under it, moving forward `vz`. */
+function underBeam(id, { inverted = true, vy = 3, vz = 15, dz = 0, gap = -0.05 } = {}) {
+  const c = COLLIDERS.find((q) => q.id === id), b = c.box;
+  const rot = inverted ? { pitch: Math.PI, yaw: 0, tilt: 0, active: true } : { pitch: 0, yaw: 0, tilt: 0 };
+  const x = (b.x0 + b.x1) / 2, z = (dz ? b.z0 + dz : (b.z0 + b.z1) / 2);
+  const r = { x, y: b.y0 - gap * -1 - COLLIDE.BODY_R - COLLIDE.BODY_LEN, z, vx: 0, vy, vz, heading: 0, time: 1, dt: 1 / 120, contacts: newContacts(), contact: null };
+  r.y = b.y0 + (-gap) - COLLIDE.BODY_R - COLLIDE.BODY_LEN; // the top end `-gap` m into the underside
+  const ev = [];
+  airContacts(r, rot, (e) => ev.push(e), { smack: () => true, tapRecent: () => false });
+  return { r, ev };
+}
+
+test('phone test 1: an inverted board on a beam\'s underside is a tap: no smack, the rider keeps going forward', () => {
+  for (const id of ['YDH1', 'TR-BILLBOARD', 'FIN-beam', 'BT-LINTEL']) for (const vy of [1, 4, 9]) for (const dz of [0, -0.15, 0.1]) {
+    const { r, ev } = underBeam(id, { vy, dz });
+    const tag = `${id} vy ${vy} dz ${dz}`;
+    assert.ok(!ev.some((e) => e.type === 'smack'), `${tag}: ${JSON.stringify(ev)}`);
+    const tap = ev.find((e) => e.type === 'graze' && e.how === 'tap');
+    assert.ok(tap && tap.inverted, `${tag}: ${JSON.stringify(ev)}`);
+    assert.ok(r.vz >= 15 * COLLIDE.TAP_SPEED * COLLIDE.SLIDE_SPEED - 1e-9, `${tag}: forward ${r.vz.toFixed(2)}`);
+    assert.ok(r.vy <= 0 && Math.abs(r.vx) < 1e-9, `${tag}`);
+  }
+});
+
+test('phone test 1: the head driven up into an overhead object fast is a smack that keeps the travel; slow, a bump', () => {
+  const slow = underBeam('FIN-beam', { inverted: false, vy: 3 });
+  assert.ok(!slow.ev.some((e) => e.type === 'smack') && slow.r.vz > 13, JSON.stringify(slow.ev));
+  const fast = underBeam('FIN-beam', { inverted: false, vy: 9 });
+  const sm = fast.ev.find((e) => e.type === 'smack');
+  assert.ok(sm && sm.part === 'head', JSON.stringify(fast.ev));
+  assert.ok(fast.r.vz > 0 && fast.r.vy < 0, `vz ${fast.r.vz} vy ${fast.r.vy}`);
+});
+
+test('phone test 1: no air contact with an overhead object ever turns the travel back (500 random touches)', () => {
+  const rnd = L.mulberry32(91);
+  const ids = COLLIDERS.filter((c) => c.cls === 'overhead' && c.shape === 'box').map((c) => c.id);
+  for (let i = 0; i < 500; i++) {
+    const id = ids[Math.floor(rnd() * ids.length)];
+    const o = underBeam(id, { inverted: rnd() < 0.5, vy: rnd() * 10, vz: 6 + rnd() * 25, dz: (rnd() - 0.6) * 0.8, gap: -rnd() * 0.15 });
+    if (o.ev.some((e) => e.kind === 'solid')) continue; // (BF-CABIN2 sits on BF-CABIN1: that is a face of a solid)
+    assert.ok(o.r.vz > 0, `${id}: ${JSON.stringify(o.ev)} vz ${o.r.vz}`);
+  }
+});
+
+test('phone test 2: every overhead object over a kicker: an upright air clears it, a PERFECT POP can reach its tap', () => {
+  const rows = overheadTable(), bad = [];
+  const reach = (id) => (COLLIDERS.find((c) => (c.group || c.id) === id)?.setPiece ? COLLIDE.SET_PIECE_REACH : COLLIDE.TAP_REACH);
+  for (const w of rows) {
+    for (const k of ['plain', 'plain12', 'pop']) if (w[k] !== undefined && w[k] < OVERHEAD_MARGIN) bad.push(`${w.id} over ${w.kicker}: ${k} clears by ${w[k].toFixed(2)} m`);
+    // (a PERFECT POP may brush it upright: met from below at the top of the air, that is a tap, never a smack)
+    if (w.perfect !== undefined && w.perfect > reach(w.id)) bad.push(`${w.id} over ${w.kicker}: an upright PERFECT POP clears by ${w.perfect.toFixed(2)} m, out of a flip's reach (${reach(w.id)} m)`);
+  }
+  assert.deepEqual(bad, []);
+  assert.ok(rows.some((w) => w.id === 'YDH1') && rows.some((w) => w.id === 'TR-BILLBOARD'), JSON.stringify(rows));
+});
+
+test('phone test 3: a pop adds apex by the kicker\'s size; the Last Send never sends to the sky', () => {
+  const G = AIR.GRAVITY, bad = [];
+  for (const id of ['LSK1', 'LSA10', 'LSA12', 'BFS2', 'WRK1', 'CRK0']) {
+    const k = L.KICKERS.find((q) => q.id === id), v = designSpeed(k);
+    const cls = k.H >= LAUNCH.GIANT_H ? 'GIANT' : sizeOf(k);
+    for (const s of [1, 1.2]) {
+      const plain = straightPop(k, v * s, null), perf = straightPop(k, v * s, 'perfect');
+      if (!plain || !perf) { bad.push(`${id} at ${s}x: not measured`); continue; }
+      // the PERFECT POP's speed bonus (x1.1) adds a little height of its own: 0.6 m of slack
+      if (perf.apexUp > plain.apexUp + LAUNCH.POP_GAIN[cls] + 0.6) bad.push(`${id} at ${s}x: +${(perf.apexUp - plain.apexUp).toFixed(1)} m`);
+      if (perf.apexUp > Math.max(plain.apexUp, LAUNCH.POP_APEX_MAX[cls]) + 0.2) bad.push(`${id} at ${s}x: ${perf.apexUp.toFixed(1)} m apex`);
+      if (perf.apexUp < Math.min(plain.apexUp + 0.3, LAUNCH.POP_APEX_MAX[cls] - 0.2)) bad.push(`${id} at ${s}x: the PERFECT POP adds only ${(perf.apexUp - plain.apexUp).toFixed(1)} m`);
+    }
+  }
+  assert.deepEqual(bad, []);
+  const k = L.KICKERS.find((q) => q.id === 'LSK1');
+  const p = straightPop(k, designSpeed(k), 'perfect');
+  assert.ok(p.apexUp <= LAUNCH.POP_APEX_MAX.GIANT, `the Last Send: ${p.apexUp.toFixed(1)} m`);
 });

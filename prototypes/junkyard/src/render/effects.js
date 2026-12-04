@@ -9,17 +9,19 @@ import { createObjectFx, objectPivot } from './props/objects.js';
 import { createJunkMaterial } from './junk.js';
 import { BONK_TARGETS, HOOP_ZONE } from '../park/zones.js';
 import { SCENERY_BOXES } from '../park/layout.js';
-import { groundAt } from '../park/terrain.js';
+import { groundAt, surfaceAt } from '../park/terrain.js';
 import { PALETTE, FEEL } from '../config.js';
 
 export const FX = {
-  SPRAY_MAX: 300, OTHER_MAX: 160, // snow spray, then sparks / dust / mist
+  SPRAY_MAX: 400, OTHER_MAX: 160, // snow spray (feel plan 4: 300 to 400 for the roost; the low tier halves it), then sparks / dust / mist
   LAND_BURST: 40, SLASH_WALL: 60,
   RIBBON_TIME: 1.2,
+  FLURRY_MAX: 150, FLURRY_BOX: 22, // zone themes Z2: flakes at flurry rate 1, in a box of +-22 m around the rider
   WOBBLE_ANGLE: 0.22, WOBBLE_FREQ: 11, WOBBLE_DECAY: 3.2,
 };
 
 const rand = (a, b) => a + Math.random() * (b - a);
+const wrap = (d, h) => d - 2 * h * Math.floor((d + h) / (2 * h)); // d into [-h, h)
 
 function makePoints(max) {
   const pos = new Float32Array(max * 3), col = new Float32Array(max * 4), size = new Float32Array(max);
@@ -128,6 +130,16 @@ export function createEffects(scene, { quality = 1 } = {}) {
   let ringT = 9;
   const gold = [new THREE.Color('#FFC21A'), new THREE.Color('#FFF1B0'), new THREE.Color('#FF7A1A')];
 
+  // ---- zone themes Z2: the flurry, light snow falling around the rider (one Points draw call, hidden at rate 0) ----
+  const FN = Math.round(FX.FLURRY_MAX * quality), FB = FX.FLURRY_BOX;
+  const F = makePoints(FN);
+  F.pts.name = 'fx:flurry';
+  F.pts.visible = false;
+  scene.add(F.pts);
+  const flakes = Array.from({ length: FN }, () => ({ x: rand(-FB, FB), y: rand(-4, 14), z: rand(-FB, FB), s: rand(0.08, 0.16), ph: rand(0, 6.28) }));
+  for (let i = 0; i < FN; i++) { F.col[i * 4] = F.col[i * 4 + 1] = F.col[i * 4 + 2] = 1; }
+  let flurryRate = 0; // flakes are in world space; the wrap keeps them in the box around the rider
+
   // ---- bonk wobble ----
   const wob = WOBBLE_IDS.map((id) => {
     const b = BONK_TARGETS.find((t) => t.id === id), hung = SCENERY_BOXES.find((q) => q.id === id && q.on);
@@ -139,7 +151,7 @@ export function createEffects(scene, { quality = 1 } = {}) {
   });
   wob.forEach((w, i) => SHARED.uWobble.value[i].set(w.pivot.x, w.pivot.y, w.pivot.z, 0));
 
-  let time = 0, carveAcc = 0, grindAcc = 0;
+  let time = 0, carveAcc = 0, grindAcc = 0, roostAcc = 0;
   // world objects (stage W2): knock scatter, scrap pickup, the aim halo and the hit bursts (props/objects.js)
   const objFx = createObjectFx(scene, createJunkMaterial({ name: 'Objects' }), { emit, spray, quality, gold });
   const fx = {
@@ -149,7 +161,21 @@ export function createEffects(scene, { quality = 1 } = {}) {
     event(e, r) {
       const x = r.x, y = r.y, z = -r.z;
       objFx.event(e, r);
-      if (e.type === 'land' && !e.rail) {
+      if (e.type === 'land' && !e.rail && FEEL.PLUME) {
+        // feel plan 4: a landing plume, more with the drop; half thrown on along the travel, then low wide puffs
+        const k = Math.min(1, Math.max(0, (e.drop || 0) / FEEL.PLUME_DROP_FULL));
+        const n = Math.round((FEEL.PLUME_COUNT[0] + (FEEL.PLUME_COUNT[1] - FEEL.PLUME_COUNT[0]) * k) * quality);
+        const tx = Math.sin(r.heading), tz = -Math.cos(r.heading), sp = Math.min(25, r.speedNow || r.speed || 0);
+        for (let i = 0; i < n; i++) {
+          const along = i % 2 === 0, a = Math.random() * Math.PI * 2, s = rand(1.5, 4);
+          const vx = along ? tx * sp * rand(0.25, 0.5) + rand(-1.5, 1.5) : Math.cos(a) * s, vz = along ? tz * sp * rand(0.25, 0.5) + rand(-1.5, 1.5) : Math.sin(a) * s;
+          emit(0, x + rand(-0.2, 0.2), y + rand(0, 0.15), z + rand(-0.2, 0.2), vx, rand(1.2, 2.8), vz, rand(FEEL.PLUME_LIFE[0], FEEL.PLUME_LIFE[1]), 0.26 * rand(0.7, 1.4));
+        }
+        for (let i = 0; i < Math.round(FEEL.PLUME_LOW * quality); i++) {
+          const a = (i / FEEL.PLUME_LOW) * Math.PI * 2;
+          emit(0, x + Math.cos(a) * 0.3, y + 0.05, z + Math.sin(a) * 0.3, Math.cos(a) * rand(2, 3.5) + tx * sp * 0.2, rand(0.3, 0.8), Math.sin(a) * rand(2, 3.5) + tz * sp * 0.2, rand(0.6, 0.9), FEEL.PLUME_LOW_SIZE * rand(0.8, 1.2));
+        }
+      } else if (e.type === 'land' && !e.rail) {
         const n = Math.round(FX.LAND_BURST * Math.min(1.3, 0.5 + (e.drop || 1) / 4) * quality);
         for (let i = 0; i < n; i++) spray(1, x, y, z, Math.cos(i), Math.sin(i), rand(2, 4.5), 2.2, Math.PI, 0.26);
       } else if (e.type === 'slash') {
@@ -198,6 +224,8 @@ export function createEffects(scene, { quality = 1 } = {}) {
         emit(3, x + rand(-1, 1), y + rand(-0.6, 0.6), z + rand(-0.3, 0.3), rand(-0.5, 0.5), rand(0.1, 0.6), rand(-0.5, 0.5), rand(0.6, 1.1), rand(0.35, 0.6), c);
       }
     },
+    /** Zone themes Z2: the falling snow's rate, 0 (none) to 1 (FX.FLURRY_MAX flakes); set by the zone look. */
+    flurry(rate) { flurryRate = Math.max(0, Math.min(1, rate)); },
     update(dt, r, { flow = false, camera = null, renderer = null, realDt = dt } = {}) {
       time += dt;
       SHARED.uTime.value = time;
@@ -213,6 +241,21 @@ export function createEffects(scene, { quality = 1 } = {}) {
           const h = r.heading, s = Math.sign(r.lean || 1);
           const tx = Math.sin(h), tz = -Math.cos(h), rx = Math.cos(h), rz = Math.sin(h);
           spray(1, x - tx * 0.5, y, z - tz * 0.5, -s * rx * 0.8 - tx * 0.3, -s * rz * 0.8 - tz * 0.3, 2.5 + sp * 0.14 * (0.5 + st), 1.4 + 1.2 * st, 0.5, 0.18 + 0.1 * st);
+        }
+      }
+      // feel plan 4: an idle roost, a soft plume off the tail whenever the rider runs straight (the carve fan above
+      // takes over once the finger steers); thicker in powder
+      if (r.mode === 'RIDE' && dt > 0 && FEEL.ROOST_RATE > 0 && sp > FEEL.ROOST_FROM) {
+        const st = Math.abs(r.steer ?? (r.lean || 0) / 0.56);
+        const idle = st < FEEL.CARVE_SPRAY_STEER ? 1 : 0.3;
+        const pow = surfaceAt(r.x, r.z) === 'powder' ? FEEL.ROOST_POWDER : 1;
+        roostAcc += FEEL.ROOST_RATE * pow * idle * Math.min(1.4, sp / 20) * quality * dt;
+        const h = r.heading, tx = Math.sin(h), tz = -Math.cos(h);
+        while (roostAcc >= 1) {
+          roostAcc -= 1;
+          const b = FEEL.ROOST_BACK;
+          emit(0, x - tx * 0.6 + rand(-0.2, 0.2), y + 0.05, z - tz * 0.6 + rand(-0.2, 0.2), -tx * b * rand(0.6, 1.2) + rand(-0.6, 0.6) + tx * sp * 0.6, b * rand(0.6, 1.3), -tz * b * rand(0.6, 1.2) + rand(-0.6, 0.6) + tz * sp * 0.6,
+            rand(FEEL.ROOST_LIFE[0], FEEL.ROOST_LIFE[1]), rand(FEEL.ROOST_SIZE[0], FEEL.ROOST_SIZE[1]) * (pow > 1 ? 1.2 : 1));
         }
       }
       // grinding: sparks on steel, dust on concrete
@@ -257,6 +300,27 @@ export function createEffects(scene, { quality = 1 } = {}) {
         const v = new THREE.Vector2();
         renderer.getDrawingBufferSize(v);
         P.pts.material.uniforms.uScale.value = v.y / (2 * Math.tan(((camera ? camera.fov : 60) * Math.PI) / 360));
+        F.pts.material.uniforms.uScale.value = P.pts.material.uniforms.uScale.value;
+      }
+
+      // flurry: world-fixed flakes falling at about 1 m/s with a slow sway, wrapped into the box around the rider
+      F.pts.visible = flurryRate > 0.01;
+      if (F.pts.visible) {
+        const n = Math.round(FN * flurryRate);
+        for (let i = 0; i < FN; i++) {
+          const f = flakes[i];
+          f.ph += dt * 0.9;
+          f.y -= dt * (0.7 + f.s * 3); f.x += dt * (0.6 + Math.sin(f.ph) * 0.5); f.z += dt * Math.cos(f.ph * 0.7) * 0.4;
+          // wrap relative to the rider (the box follows the rider; flakes stay where they are in the world)
+          f.x = x + wrap(f.x - x, FB); f.z = z + wrap(f.z - z, FB);
+          f.y = y + 5 + wrap(f.y - y - 5, 9);
+          F.pos[i * 3] = f.x; F.pos[i * 3 + 1] = f.y; F.pos[i * 3 + 2] = f.z;
+          F.size[i] = i < n ? f.s : 0;
+          F.col[i * 4 + 3] = i < n ? 0.85 : 0;
+        }
+        F.geo.attributes.position.needsUpdate = true;
+        F.geo.attributes.aCol.needsUpdate = true;
+        F.geo.attributes.aSize.needsUpdate = true;
       }
 
       // ribbon: board positions over the last RIBBON_TIME while FLOW is on

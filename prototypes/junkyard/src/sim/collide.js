@@ -81,6 +81,37 @@ export function contact(c, B, H) {
   return { clear: best.d - R, s: best.s, n: best.n };
 }
 
+/**
+ * How far down the body must move to clear an overhead object it meets from below, or null when it does not meet it
+ * from below (its lowest touching point is above the object's middle: a side or a top).
+ */
+function ceilingDrop(c, seg) {
+  const { B, H } = seg;
+  let drop = 0, any = false;
+  for (let i = 0; i < SAMPLES; i++) {
+    const s = i / (SAMPLES - 1), P = [B[0] + (H[0] - B[0]) * s, B[1] + (H[1] - B[1]) * s, B[2] + (H[2] - B[2]) * s];
+    let bottom, mid;
+    if (c.shape === 'box') {
+      const b = c.box;
+      if (P[0] < b.x0 - R || P[0] > b.x1 + R || P[2] < b.z0 - R || P[2] > b.z1 + R) continue;
+      bottom = b.y0; mid = (b.y0 + b.y1) / 2;
+    } else {
+      // a lying capsule (a crane's jib): its axis height over the point, from below its radius
+      const ex = c.b[0] - c.a[0], ez = c.b[2] - c.a[2], L2 = ex * ex + ez * ez;
+      if (L2 < 1e-6) return null;
+      const t = Math.max(0, Math.min(1, ((P[0] - c.a[0]) * ex + (P[2] - c.a[2]) * ez) / L2));
+      const qx = c.a[0] + ex * t, qz = c.a[2] + ez * t, qy = c.a[1] + (c.b[1] - c.a[1]) * t;
+      if (Math.hypot(P[0] - qx, P[2] - qz) > c.r + R) continue;
+      bottom = qy - c.r; mid = qy;
+    }
+    if (P[1] > mid) return null;
+    const need = P[1] + R - bottom;
+    if (need > 0) { drop = Math.max(drop, need); any = true; }
+  }
+  // deeper than a step's rise could reach from below: the body came in through a side, which is not a ceiling
+  return any && drop <= 0.35 ? drop : null;
+}
+
 const near = (c, x, z, m) => x >= c.aabb.x0 - m && x <= c.aabb.x1 + m && z >= c.aabb.z0 - m && z <= c.aabb.z1 + m;
 
 /**
@@ -116,9 +147,10 @@ export function airContacts(r, rot, emit, cb) {
   // COLLIDE.SET_PIECE_REACH is pulled up onto it (the board meets it), as the rail and hoop magnets help a line
   if (inverted) {
     for (const c of collidersNear(r.x, r.z)) {
-      if (!c.setPiece || c.shape !== 'box' || st.seen.has(c.group || c.id)) continue;
+      // (phone test 2: every overhead box pulls an inverted board up from COLLIDE.TAP_REACH, a set piece from further)
+      if (c.cls !== 'overhead' || c.shape !== 'box' || st.seen.has(c.group || c.id)) continue;
       const b = c.box, B = seg.B, gap = b.y0 - R - B[1];
-      if (B[0] < b.x0 || B[0] > b.x1 || B[2] < b.z0 || B[2] > b.z1 || gap < 0 || gap > COLLIDE.SET_PIECE_REACH) continue;
+      if (B[0] < b.x0 || B[0] > b.x1 || B[2] < b.z0 || B[2] > b.z1 || gap < 0 || gap > (c.setPiece ? COLLIDE.SET_PIECE_REACH : COLLIDE.TAP_REACH)) continue;
       r.y += gap + 0.01;
       seg = bodySegment(r.x, r.y, r.z, U);
     }
@@ -152,13 +184,56 @@ export function airContacts(r, rot, emit, cb) {
       }
       continue;
     }
+    // phone test 1: met from below (the body under the object's middle), an overhead object is a ceiling: the body is
+    // pushed straight down out of it and only the upward speed is taken, so a touch never throws the rider backwards
+    if (c.cls === 'overhead') {
+      const drop = ceilingDrop(c, seg);
+      if (drop !== null) {
+        r.y -= drop + 1e-3;
+        const up = Math.max(0, r.vy);
+        const smack = !boardEnd && !cb.tapRecent() && up > COLLIDE.CEILING_SMACK;
+        if (smack) {
+          // the head or the body driven up into it fast: a smack, the upward speed turned down, the speed along kept
+          const hs0 = Math.hypot(r.vx, r.vz), sp0 = Math.hypot(r.vx, r.vy, r.vz);
+          r.vy = -COLLIDE.RESTITUTION * up - 1;
+          r.vx *= COLLIDE.SMACK_KEEP; r.vz *= COLLIDE.SMACK_KEEP;
+          const hs = Math.hypot(r.vx, r.vz);
+          if (hs < RIDE.SPEED_MIN && hs0 >= RIDE.SPEED_MIN) { r.vx *= RIDE.SPEED_MIN / hs; r.vz *= RIDE.SPEED_MIN / hs; }
+          if (!(r.time < (st.smackAt[key] ?? -1e9) + COLLIDE.SMACK_AGAIN)) {
+            st.smackAt[key] = r.time; st.seen.add(key);
+            const cancelled = cb.smack();
+            const part = k.s * COLLIDE.BODY_LEN >= COLLIDE.BODY_LEN - 0.35 ? 'head' : 'body';
+            emit({ type: 'smack', id: key, kind: c.cls, part, inverted, speed: up, lost: sp0 - Math.hypot(r.vx, r.vy, r.vz), cancelled, x: r.x, y: r.y, z: r.z, nx: 0, ny: -1, nz: 0 });
+            done.push('smack');
+          }
+          continue;
+        }
+        r.vy = Math.min(r.vy, 0);
+        if (!seen) {
+          st.seen.add(key);
+          r.vx *= COLLIDE.TAP_SPEED; r.vz *= COLLIDE.TAP_SPEED; // the speed along is kept, in its direction
+          if (inverted && c.shape === 'box') {
+            st.slide = { c, t: 0 };
+            r.vx *= COLLIDE.SLIDE_SPEED; r.vz *= COLLIDE.SLIDE_SPEED;
+            r.contact = { id: c.id, how: 'slide', nx: 0, ny: -1, nz: 0 };
+          }
+          emit({ type: 'graze', how: 'tap', id: key, kind: c.cls, inverted, underside: true, slide: !!st.slide, setPiece: c.setPiece || null, part: boardEnd ? 'board' : 'body', x: r.x, y: r.y, z: r.z, nx: 0, ny: -1, nz: 0, speed: up });
+          done.push('tap');
+        }
+        continue;
+      }
+    }
     // contact: push the body out along the normal, every step
     const push = -k.clear + 1e-3;
     r.x += k.n[0] * push; r.y += k.n[1] * push; r.z += k.n[2] * push;
     const fromAbove = c.cls === 'solid' && k.n[1] > COLLIDE.ROOF_COS && r.vy <= 0;
     const tapLike = (c.cls === 'overhead' || c.cls === 'bonk') && (boardEnd && closing < COLLIDE.TAP_CLOSE || cb.tapRecent());
     if (c.cls === 'bonk' || tapLike) {
+      // (phone test 1: a tap off an overhead object's side takes the speed into it, never the speed along the travel:
+      // the across-the-ground velocity keeps its direction)
+      const h0x = r.vx, h0z = r.vz;
       if (vn < 0) { r.vx -= vn * k.n[0]; r.vy -= vn * k.n[1]; r.vz -= vn * k.n[2]; }
+      if (c.cls === 'overhead' && r.vx * h0x + r.vz * h0z < 0.5 * (h0x * h0x + h0z * h0z)) { r.vx = h0x; r.vz = h0z; }
       if (!seen) {
         st.seen.add(key);
         r.vx *= COLLIDE.TAP_SPEED; r.vz *= COLLIDE.TAP_SPEED;

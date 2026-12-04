@@ -5,6 +5,13 @@
 // above the snow or box top beneath it, rises (up to RISE_MAX) when a box hides the rider, dips on landing,
 // and widens the lens with speed. Over a quarter pipe it holds its position on the centre side and only tilts
 // up to follow the rider. Reads the rider state only; park axes are converted to world (z = -pz).
+//
+// Flow camera (feel plan F1 and F2, junkyard-proto/v2-feel/FABLE-FEEL-AND-CAMERA-PLAN.md 3.1, 3.2; CAMERA.FLOW,
+// on unless the feel profile is 'arcade'): the view pitch follows the travel (down the slope, up the ramp, a sky
+// reveal at the lip and down toward the landing in the air), the distance grows with speed, the camera closes in
+// through a long air and lets go after the landing, and a landing drops the rider in the frame through a soft
+// spring ("sink") instead of a shake. The aim is smoothed as an offset from the rider, so a fast fall does not drag
+// the rider down the screen.
 import * as THREE from 'three';
 import { CAMERA } from '../config.js';
 import { groundAt } from '../park/terrain.js';
@@ -18,6 +25,12 @@ export const overQuarter = (r) => Q_ZONES.find((q) => r.x >= q.x0 && r.x <= q.x1
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const follow = (halfLife, dt) => 1 - Math.pow(0.5, dt / halfLife);
+
+/** The vertical lens (deg) that shows CAMERA.PORTRAIT.HFOV_MIN across on a screen of this aspect, capped at VFOV_MAX. */
+export function portraitFov(aspect) {
+  const h = (CAMERA.PORTRAIT.HFOV_MIN * Math.PI) / 360;
+  return Math.min(CAMERA.PORTRAIT.VFOV_MAX, (2 * Math.atan(Math.tan(h) / aspect) * 180) / Math.PI);
+}
 
 export function createChaseCamera(camera) {
   const st = {
@@ -34,6 +47,10 @@ export function createChaseCamera(camera) {
     shake: 0, shakeT: 9, shakeSeed: 0,
     lead: null, // smoothed velocity for the position lead (park axes)
     trick: 0, // 0..1 trick framing
+    pitch: null, // flow: smoothed view pitch (rad)
+    dsp: null, // flow: smoothed 0..1 speed for the distance
+    close: 1, // flow: air close-in factor on the distance
+    sink: 0, sinkV: 0, // flow: landing sink spring (m, m/s)
   };
   const want = new THREE.Vector3(), tmp = new THREE.Vector3();
 
@@ -42,19 +59,37 @@ export function createChaseCamera(camera) {
   return {
     state: st,
     /** Snap to the rider (on spawn or respawn). */
-    reset(r) { st.yaw = null; st.pos = null; st.lead = null; st.trick = 0; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; this.update(r, 1 / 60); },
+    reset(r) { st.yaw = null; st.pos = null; st.off = null; st.lead = null; st.pitch = null; st.dsp = null; st.close = 1; st.sink = 0; st.sinkV = 0; st.sinkT = 0; st.trick = 0; st.hold = null; st.lookInit = false; st.blend = r.mode === 'AIR' ? 1 : 0; st.rail = r.mode === 'GRIND' ? 1 : 0; st.rise = 0; this.update(r, 1 / 60); },
     /** A landing: the dip, and a shake that grows with the drop (m). */
-    onLand(drop = 0) {
-      st.dipT = 0;
+    onLand(drop = 0, { portrait = st.portrait } = {}) {
+      const F = CAMERA.FLOW;
+      if (F && F.ON) {
+        // flow: a kick down to the sink spring, bigger with the drop; the dip is not used
+        const sink = portrait ? F.PORTRAIT.SINK : F.SINK, w = 2 * Math.PI * F.SINK_HZ;
+        // the kick is pushed in over SINK_PUSH s rather than at once, so the view's turn rate does not step
+        st.sinkA = -sink * w * F.SINK_KICK * (F.SINK_MIN + (1 - F.SINK_MIN) * clamp(drop / F.SINK_DROP_FULL, 0, 1)) / F.SINK_PUSH;
+        st.sinkT = F.SINK_PUSH;
+        st.dipT = 9;
+        if (!(F.LAND_SHAKE > 0)) return;
+      } else st.dipT = 0;
       const k = clamp(drop / CAMERA.SHAKE_DROP_FULL, 0, 1);
       st.shake = Math.max(st.shakeT < CAMERA.SHAKE_TIME ? st.shake : 0, CAMERA.SHAKE_LAND + (CAMERA.SHAKE_MAX - CAMERA.SHAKE_LAND) * k * k);
       st.shakeT = 0; st.shakeSeed = Math.random() * 10;
     },
     /** A kick of shake without a landing (a big hit). */
-    shake(amount) { st.shake = Math.max(st.shakeT < CAMERA.SHAKE_TIME ? st.shake : 0, amount); st.shakeT = 0; },
+    shake(amount) {
+      const F = CAMERA.FLOW;
+      const s = F && F.ON ? amount * F.HIT_SHAKE_SCALE : amount;
+      if (!(s > 0)) return;
+      st.shake = Math.max(st.shakeT < CAMERA.SHAKE_TIME ? st.shake : 0, s); st.shakeT = 0;
+    },
     update(r, dt, { portrait = false } = {}) {
+      st.portrait = portrait;
+      const F0 = CAMERA.FLOW, flow = !!(F0 && F0.ON);
+      const F = flow ? (portrait ? { ...F0, ...F0.PORTRAIT } : F0) : null;
       const yawT = travelYaw(r);
-      st.yaw = st.yaw === null ? yawT : wrap(st.yaw + wrap(yawT - st.yaw) * follow(CAMERA.DIR_HALF_LIFE, dt));
+      const yawHL = flow && r.mode !== 'AIR' ? F.YAW_HL : CAMERA.DIR_HALF_LIFE;
+      st.yaw = st.yaw === null ? yawT : wrap(st.yaw + wrap(yawT - st.yaw) * follow(yawHL, dt));
       const air = r.mode === 'AIR' ? 1 : 0, rail = r.mode === 'GRIND' ? 1 : 0;
       st.blend += clamp(air - st.blend, -dt / CAMERA.BLEND, dt / CAMERA.BLEND);
       st.rail += clamp(rail - st.rail, -dt / CAMERA.BLEND, dt / CAMERA.BLEND);
@@ -65,7 +100,22 @@ export function createChaseCamera(camera) {
       const tricking = r.mode === 'AIR' && ts && ((ts.active && !ts.active.done) || ts.grabBlend > 0.5) ? 1 : 0;
       st.trick += clamp(tricking - st.trick, -dt / CAMERA.TRICK_EASE, dt / CAMERA.TRICK_EASE);
       const tk = st.trick * st.trick * (3 - 2 * st.trick);
-      const dist = ((RIDE.dist + (AIR.dist - RIDE.dist) * b) * (1 - rb) + CAMERA.RAIL.dist * rb) * (1 + (CAMERA.TRICK_DIST - 1) * tk);
+      let dist = ((RIDE.dist + ((flow ? RIDE.dist : AIR.dist) - RIDE.dist) * b) * (1 - rb) + CAMERA.RAIL.dist * rb) * (1 + (CAMERA.TRICK_DIST - 1) * tk);
+      if (flow) {
+        // distance follows the speed (smoothed), off on rails; through a long air the camera closes in, and after
+        // the landing it lets the rider run away from it
+        const spd = r.mode === 'AIR' ? Math.hypot(r.vx || 0, r.vz || 0) : (r.speedNow || 0);
+        const sk = clamp((spd - F.DIST_SPEED_FROM) / (F.DIST_SPEED_TO - F.DIST_SPEED_FROM), 0, 1);
+        st.dsp = st.dsp === null ? sk : st.dsp + (sk - st.dsp) * follow(F.DIST_HL, dt);
+        let closeT = 1;
+        if (r.mode === 'AIR' && r.landing && Number.isFinite(r.landing.time)) {
+          const left = Math.max(0, r.landing.time - (r.time - (r.landingAt ?? r.time))), tot = (r.airTime || 0) + left;
+          const pr = tot > 0 ? clamp((r.airTime || 0) / tot, 0, 1) : 0, wA = clamp((tot - F.CLOSE_FROM_AIR) / F.CLOSE_RAMP_AIR, 0, 1);
+          closeT = 1 - (1 - F.AIR_CLOSE) * wA * pr * pr;
+        }
+        st.close += (closeT - st.close) * follow(r.mode === 'AIR' ? F.CLOSE_HL : F.CLOSE_RELEASE_HL, dt);
+        dist *= (1 + (F.DIST_SLOW + (F.DIST_FAST - F.DIST_SLOW) * st.dsp - 1) * (1 - rb)) * st.close;
+      }
       const height = (RIDE.height + (AIR.height - RIDE.height) * b) * (1 - rb) + CAMERA.RAIL.height * rb;
       // swing toward the open side of the park (the centre line), on rails and the tow
       const open = r.x > 0 ? -1 : 1; // which way the centre lies, as a turn direction (+1 = to the right)
@@ -81,13 +131,53 @@ export function createChaseCamera(camera) {
       st.dip = st.dipT < dd ? -CAMERA.LAND_DIP * (st.dipT / dd) : st.dipT < 3 * dd ? -CAMERA.LAND_DIP * (1 - (st.dipT - dd) / (2 * dd)) : 0;
       // desired position in park axes
       // behind the rider, turned about it by the swing (a positive swing puts the camera on the right)
-      let cx = fx - sx * dist, cz = fz - sz * dist;
       // fun pass: dropping off a steep face (on the snow or in the air) dips the camera and kicks the lens
       const hsp = r.mode === 'AIR' ? Math.hypot(r.vx || 0, r.vz || 0) : (r.speedNow || 0);
       const down = Math.atan2(-(r.vy || 0), Math.max(1, hsp));
       const dropT = r.mode === 'GRIND' ? 0 : clamp((down - CAMERA.DROP_FROM) / (CAMERA.DROP_FULL - CAMERA.DROP_FROM), 0, 1);
       st.drop += (dropT - st.drop) * follow(CAMERA.DROP_HALF_LIFE, dt);
-      let cy = fy + height + st.dip - CAMERA.DROP_DIP * st.drop;
+      let cx, cz, cy;
+      if (flow) {
+        // the view pitch follows the travel pitch: the slope on the snow, the velocity in the air
+        const tp = Math.atan2(r.vy || 0, Math.max(3, hsp));
+        const rideLaw = (t) => clamp(F.PITCH_BASE + F.PITCH_K_RIDE * t, F.PITCH_MIN, F.PITCH_MAX);
+        let pT;
+        if (r.mode === 'AIR') {
+          pT = clamp(F.PITCH_BASE_AIR + F.PITCH_K_AIR * tp, F.PITCH_MIN_AIR, F.PITCH_MAX_AIR);
+          // over the last LAND_BLEND s of the air the target turns to the landing slope's, so the view arrives
+          // already looking down the landing and does not whip back at touchdown
+          const L = r.landing;
+          if (L && Number.isFinite(L.time) && Number.isFinite(L.x)) {
+            const left = Math.max(0, L.time - (r.time - (r.landingAt ?? r.time)));
+            const u = clamp(1 - left / F.LAND_BLEND, 0, 1), uu = u * u * (3 - 2 * u);
+            if (uu > 0) {
+              const ls = Math.atan2(groundAt(L.x + dx * 1.5, L.z + dz * 1.5) - groundAt(L.x - dx * 1.5, L.z - dz * 1.5), 3);
+              pT += (rideLaw(ls) - pT) * uu;
+            }
+          }
+        } else pT = r.mode === 'GRIND' ? F.PITCH_BASE * F.PITCH_RAIL : rideLaw(tp);
+        // two chained eases of PITCH_HL / 2: the view's turn rate never steps, so a mode change does not jolt
+        if (st.pitch === null) { st.pitch = pT; st.pitch1 = pT; }
+        const kp = follow(F.PITCH_HL / 2, dt);
+        st.pitch1 += (pT - st.pitch1) * kp;
+        st.pitch += (st.pitch1 - st.pitch) * kp;
+        // on a rail the old height frames the rail; blend toward it by the rail weight
+        const cp = Math.cos(st.pitch) * (1 - rb) + rb;
+        cx = fx - sx * dist * cp; cz = fz - sz * dist * cp;
+        cy = (fy + F.HIP - dist * Math.sin(st.pitch)) * (1 - rb) + (fy + height) * rb;
+        // the landing sink: a damped spring on the aim, kicked by onLand
+        const w = 2 * Math.PI * F.SINK_HZ;
+        // in steps of at most 1/120 s, so a long frame (dt is allowed up to 0.25 s) cannot blow the spring up
+        for (let left = dt; left > 1e-6;) {
+          const h = Math.min(left, 1 / 120); left -= h;
+          const push = st.sinkT > 0 ? st.sinkA * Math.min(1, st.sinkT / h) : 0;
+          st.sinkT = Math.max(0, (st.sinkT || 0) - h);
+          st.sinkV += (push - w * w * st.sink - 2 * F.SINK_ZETA * w * st.sinkV) * h; st.sink += st.sinkV * h;
+        }
+      } else {
+        cx = fx - sx * dist; cz = fz - sz * dist;
+        cy = fy + height + st.dip - CAMERA.DROP_DIP * st.drop;
+      }
       // a box between camera and rider: rise until the line clears it (up to RISE_MAX)
       let need = 0;
       for (let i = 1; i < 8; i++) {
@@ -100,7 +190,7 @@ export function createChaseCamera(camera) {
       st.rise += (clamp(need, 0, CAMERA.RISE_MAX) - st.rise) * follow(0.15, dt);
       cy += st.rise;
       // in the air the line to the hips stays within AIR_ELEV_MAX of level (no looking down on the figure)
-      if (b > 0) {
+      if (b > 0 && !flow) {
         const hy = fy + CAMERA.HIP_Y, lim = Math.tan(CAMERA.AIR_ELEV_MAX) * Math.hypot(cx - fx, cz - fz);
         cy += (clamp(cy, hy - lim, hy + lim) - cy) * b * (1 - rb);
       }
@@ -111,41 +201,73 @@ export function createChaseCamera(camera) {
       if (!st.lead) st.lead = { x: vx, y: vy, z: vz };
       else { const k = follow(CAMERA.LEAD_HALF_LIFE, dt); st.lead.x += (vx - st.lead.x) * k; st.lead.y += (vy - st.lead.y) * k; st.lead.z += (vz - st.lead.z) * k; }
       const lead = (CAMERA.POS_HALF_LIFE / Math.LN2) * CAMERA.POS_LEAD;
-      cx += st.lead.x * lead; cz += st.lead.z * lead; cy += st.lead.y * lead;
-      cy = Math.max(cy, groundAt(cx, cz) + CAMERA.MIN_CLEARANCE);
+      if (!flow) { cx += st.lead.x * lead; cz += st.lead.z * lead; cy += st.lead.y * lead; }
+      const clear = flow ? F.CLEAR : CAMERA.MIN_CLEARANCE;
+      if (flow) {
+        // a soft floor: within CLEAR_SOFT m of the clearance the camera is eased up, never pinned with a kink
+        const g = groundAt(cx, cz) + clear, d = cy - g, M = F.CLEAR_SOFT;
+        if (d < M) cy = g + M * Math.exp((d - M) / M);
+      } else cy = Math.max(cy, groundAt(cx, cz) + clear);
       want.set(cx, cy, -cz);
       // quarter-pipe hold: keep the spot the camera had when the rider reached the transition (the centre side)
-      if (overQuarter(r) && r.mode !== 'GRIND') { if (!st.hold) st.hold = (st.pos || want).clone(); want.copy(st.hold); } else st.hold = null;
-      if (!st.pos) st.pos = want.clone();
+      const held = overQuarter(r) && r.mode !== 'GRIND';
+      if (held) { if (!st.hold) st.hold = (st.pos || want).clone(); want.copy(st.hold); } else st.hold = null;
+      if (flow) {
+        // the flow camera holds its offset from the rider (smoothed with OFF_HL), not a world position: a world
+        // follow trails a fast fall and then swings the view at touchdown. Every term of the offset (yaw, pitch,
+        // distance, close-in) is eased already
+        tmp.set(want.x - fx, want.y - fy, want.z + fz);
+        if (!st.off || !st.wasFlow || st.wasHeld) st.off = st.pos && !st.wasHeld ? tmp.clone().set(st.pos.x - fx, st.pos.y - fy, st.pos.z + fz) : tmp.clone();
+        if (st.wasHeld && st.pos) st.off.set(st.pos.x - fx, st.pos.y - fy, st.pos.z + fz);
+        st.off.lerp(tmp, follow(F.OFF_HL, dt));
+        if (!st.pos) st.pos = new THREE.Vector3();
+        if (held) st.pos.copy(want); else st.pos.set(fx + st.off.x, fy + st.off.y, -fz + st.off.z);
+      } else if (!st.pos) st.pos = want.clone();
       else st.pos.lerp(want, follow(CAMERA.POS_HALF_LIFE, dt));
+      st.wasFlow = flow; st.wasHeld = held;
       // never under the snow, even mid-smoothing
       const gUnder = groundAt(st.pos.x, -st.pos.z) + CAMERA.MIN_CLEARANCE;
       if (st.pos.y < gUnder) st.pos.y = gUnder;
       camera.position.copy(st.pos);
       // look at 1.1 m above the feet, 3.5 m ahead; in the air blend 35% toward the predicted landing
-      const ahead = CAMERA.LOOK_AHEAD + (CAMERA.RAIL.ahead - CAMERA.LOOK_AHEAD) * rb;
-      tmp.set(fx + dx * ahead, fy + CAMERA.LOOK_UP, -(fz + dz * ahead));
-      if (r.landing && Number.isFinite(r.landing.time) && b > 0) {
-        const L = new THREE.Vector3(r.landing.x, r.landing.y + CAMERA.LOOK_UP, -r.landing.z);
-        tmp.lerp(L, CAMERA.AIR.toLanding * b);
+      if (flow) {
+        // aim above the hips and a little ahead, tilted with the pitch; held as an offset from the rider
+        const ah = F.LOOK_AHEAD + (CAMERA.RAIL.ahead - F.LOOK_AHEAD) * rb;
+        const tilt = clamp(st.pitch - (r.mode === 'AIR' ? F.PITCH_BASE_AIR : F.PITCH_BASE), -0.7, 0.7);
+        const bs = b * b * (3 - 2 * b); // eased, so the aim's lift starts and ends without a step in rate
+        const up = F.HIP + F.LOOK_RAISE + F.AIM_AIR * bs * (1 - rb) + ah * Math.tan(tilt) * (1 - rb) - st.sink;
+        tmp.set(dx * ah, up * (1 - rb) + CAMERA.LOOK_UP * rb, -dz * ah);
+        if (!st.lookInit || !st.lookFlow) { st.look.copy(tmp); st.lookInit = true; } else st.look.lerp(tmp, follow(F.AIM_HL, dt));
+        tmp.set(fx + st.look.x, fy + st.look.y, -fz + st.look.z);
+        camera.lookAt(tmp);
+      } else {
+        const ahead = CAMERA.LOOK_AHEAD + (CAMERA.RAIL.ahead - CAMERA.LOOK_AHEAD) * rb;
+        tmp.set(fx + dx * ahead, fy + CAMERA.LOOK_UP, -(fz + dz * ahead));
+        if (r.landing && Number.isFinite(r.landing.time) && b > 0) {
+          const L = new THREE.Vector3(r.landing.x, r.landing.y + CAMERA.LOOK_UP, -r.landing.z);
+          tmp.lerp(L, CAMERA.AIR.toLanding * b);
+        }
+        if (st.lookFlow || !st.lookInit) { st.look.copy(tmp); st.lookInit = true; } else st.look.lerp(tmp, follow(0.08, dt));
+        camera.lookAt(st.look);
       }
-      if (!st.lookInit) { st.look.copy(tmp); st.lookInit = true; } else st.look.lerp(tmp, follow(0.08, dt));
-      camera.lookAt(st.look);
+      st.lookFlow = flow;
       // landing shake: a decaying wobble of the position and a little roll
       st.shakeT += dt;
       if (st.shakeT < CAMERA.SHAKE_TIME && st.shake > 0) {
-        const f = 1 - st.shakeT / CAMERA.SHAKE_TIME, a = st.shake * f * f, w = 2 * Math.PI * CAMERA.SHAKE_FREQ * st.shakeT + st.shakeSeed;
+        const f = 1 - st.shakeT / CAMERA.SHAKE_TIME, a = st.shake * f * f, w = 2 * Math.PI * (flow ? F.SHAKE_FREQ : CAMERA.SHAKE_FREQ) * st.shakeT + st.shakeSeed;
         camera.position.x += a * Math.sin(w * 1.07);
         camera.position.y += a * Math.sin(w * 0.93 + 1.3);
         camera.rotateZ(CAMERA.SHAKE_ROLL * (a / CAMERA.SHAKE_MAX) * Math.sin(w * 0.71 + 2.1));
       }
       // lens: base by orientation, wider with speed
-      const base = portrait ? CAMERA.FOV_PORTRAIT : CAMERA.FOV_LANDSCAPE;
+      // portrait: the lens is at least HFOV_MIN across (a tall screen otherwise shows a narrow strip of the park)
+      let base = portrait ? CAMERA.FOV_PORTRAIT : CAMERA.FOV_LANDSCAPE;
+      if (portrait && CAMERA.PORTRAIT.HFOV_MIN && camera.aspect > 0) base = Math.max(base, portraitFov(camera.aspect));
       const k = clamp((r.speedNow - CAMERA.FOV_SPEED_FROM) / (CAMERA.FOV_SPEED_TO - CAMERA.FOV_SPEED_FROM), 0, 1);
       st.burst = (st.burst || 0) + ((r.burstT > 0 ? 1 : 0) - (st.burst || 0)) * follow(0.15, dt);
       const P = portrait ? CAMERA.PORTRAIT : CAMERA;
       const fov = base + P.FOV_SPEED_ADD * k + P.DROP_FOV_KICK * st.drop + CAMERA.BURST_FOV * st.burst + CAMERA.TRICK_FOV * tk;
-      if (Math.abs(camera.fov - fov) > 0.01) { camera.fov += (fov - camera.fov) * follow(0.3, dt); camera.updateProjectionMatrix(); }
+      if (Math.abs(camera.fov - fov) > 0.01) { camera.fov += (fov - camera.fov) * follow(flow ? F.FOV_HL : 0.3, dt); camera.updateProjectionMatrix(); }
     },
   };
 }

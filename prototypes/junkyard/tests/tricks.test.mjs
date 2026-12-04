@@ -47,7 +47,7 @@ test('30 simulated minutes of random flicks and holds: every flick makes a trick
     r.step(DT, input);
     const fresh = r.events.slice(before);
     // (controls fix: a flick while a trick turns is buffered, trick-queued, and starts the next trick when that one ends)
-    if (input.flick && fresh.some((e) => e.type === 'trick-start' || e.type === 'trick-extend' || e.type === 'trick-flourish' || e.type === 'trick-queued')) answered++;
+    if (input.flick && fresh.some((e) => e.type === 'trick-start' || e.type === 'trick-extend' || e.type === 'trick-flourish' || e.type === 'trick-queued' || e.type === 'trick-check')) answered++; // C0: an opposite flick checks the spin
     else if (input.flick) assert.fail(`flick ${flick} in ${modeBefore} at ${t.toFixed(2)} produced nothing: ${fresh.map((e) => e.type)}`);
     for (; seen < r.events.length; seen++) {
       const e = r.events[seen];

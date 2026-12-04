@@ -879,6 +879,66 @@ Beats: BFF1, BFF2 now stand beside Sister Two and BFF4 beside Sister Three (thei
 kickers left); the landing kickers' beat is the array (ARRAY). `conflict.test.mjs`'s exit check names wall rides by
 `/WR\d/` (it caught WRB8). Usable features: 378.
 
+## Dense park, stage 4: the new fields (FABLE-REVIEW 3.3)
+
+| Where | Built | Not built, and why |
+| --- | --- | --- |
+| The Funnel (C-082) | FNK1 (M, -28), FNK2 (S hip turned left, -16), FNK3 (S, 22) at pz 1580 to 1584, in a row with the tables PLT1, PLT2, the Luge's LUT1 and rail, and the pink bank PLA20 at its right edge; GDR3, a bar at the deck's right edge 8 m clear of the right tow's release (bare lane leaves it out) | the review's (-44, S): the yard line's rail LUR2 runs there |
+| Crane Yard (C scenes C to F) | YDA1, YDA2 the tower and shed as roof rides with snow ramps; YDA4 the shell wall's bank; YDA5 a table; YDA6 the Plumb's bank; YDA7 the butterfly wall ride on the graffiti wall; YDA8 the crates rail; YDA9 a kicker beside the Shell; YDA10 the pavilion rail; YDA12 the slab wall's ledge; YDA13, YDA14 the Spiral's side rails (its straight first part: curved all the way they threw the rider off toward nothing); YDA15a to c the rail terrace; YDA16a, b the twin rails (one a ledge); YDA17, YDA18 a kicker and a bar from the terrace into the Top Park's table | the Shell's downhill wall ride (C-049: the exit ramp YDW2 stands there), the second stair rail (C-058: the line's YDR4), the roller C-027 (CRA15, the Crossroads table, stands there) |
+| The Courts (D scenes C to F) | CTA1 the wide wedge table, CTA2 a small wedge, CTA4a, b the court side banks, CTA7 the deck's wedge, CTA8a, b the 40 m wall's halves as ledges ridden diagonally | the snow hip (D-033: on the bench it left the rider at 22 km/h with nothing in reach), the shed roof (D-020: the white box CTF1), the pool bowl (D-018, terrain), the kinked rail, the L-ledge, the lower handrail (D-040 to D-042: the line runs there) |
+| Top Park | TPWR1 the wall ride on a 12 m, 3.3 m slab TPD1 past the wedge TPK4 (D-055) | |
+| The Trough | | the deck tables reached by airing out of the pipe and the long down rail (D-072): out of the pipe today nothing reaches them (a down rail at -110 ran 120 s to the next hit); they wait for 2a |
+
+`dense.test.mjs` floors: Crane Yard 22 (now 28), The Courts 24 (26), The Luge 8 (9); The Trough's 18 waits for
+2a (11). `ALT_PENDING` now lists only PLA15 and PLA17 (the King One run-in rest).
+
+## Dense park, stage 5: the bottom (FABLE-REVIEW 3.3)
+
+The out-run's staggered field was built in stage 3 (LSC3 to LSC7, the array, the bars at +-40). In the Scrap Garden
+(rails only; its snow and its tests stay): the twin tubes GDA9, GDA10 (F-070) beside the margin rail, and the post bar
+GDA7 (F-081, stage 3). Not built: the hump rail (F-074) and the four-bar row (F-078), which at px 52 to 56 stood on and
+behind the tank quarter Q1 (the Garden's place test caught it), and the exit bars at pz 1824 to 1838, which stood
+across the laps' traverse to the tow gates at (+-50, 1826) (the random-gesture laps missed their gates and rode on
+over The Edge). From pz 1555 to the arch no line has a gap over 4 s except The Plunge, the declared rest.
+
+What remains of the review is not layout: 2a (the contour pipe, its exit and the Trough's deck tables), 2d (the one
+line timer, the owner's decision), and stage 6 (instancing and the triangle budget: no perf run was made here).
+
+## Dense park, stage 6: the budget (FABLE-REVIEW 3.4)
+
+`tools/perf.mjs --ride` (medium tier, 4x CPU slowdown) on the main, yard and courts lines, after the merge of the
+sim side's work. Before: the snow was over 110,000 triangles in seven zone rows (Three Sisters 134k and 255k in all,
+the Flume 127k, Backcountry 125k, the Trough 121k, Blocktown 115k, Windlip 114k, the Proving Line 113k). Draw calls
+were 56 to 87 of 120 everywhere.
+
+| What | Was | Now | Why |
+| --- | --- | --- | --- |
+| Level-0 refinement | a 128 m level-1 block swaps to its four tiles at once | tile by tile: a refined block draws each 64 m quarter as its level-0 tile when that tile is within `L0_RANGE` and built, else as a level-1 quarter mesh (the 4 m grid cut to 64 m, built once the block is in queue range; `buildCoarse(..., { size })`) | The whole-block swap drew up to 16 level-0 tiles in view (77,000 triangles at pz 424). Lowering the radius alone moved the Sisters from 134k to 129k. Before a block's quarters exist it refines whole, as before |
+| `l0Range` (medium, low) | 110 m | 90 m | With tile-by-tile refinement the Sisters went to 112k |
+| `L1_RANGE` | 400 m | 340 m | The last 2,000 on the Sisters and Windlip (level 1 was 42 to 49k) |
+| Instancing (3.4's list) | | not done | Draw calls peak at 87 of 120 and the props' triangles are inside the budget, so it buys nothing measurable now. It is the first fallback if the sim side's pipe sides or later props add calls |
+
+After, worst per line: snow 109k (main), 98k (yard), 98k (courts); in all 233k, 218k, 214k; calls 87, 84, 81; worst
+frame 42.7 ms. `perf.mjs` still reports `ok: false` for the build slice only (one to two frames over 6 ms in a few
+zones, 9.4 to 15.6 ms), the host noise step 3 recorded; the 99th percentile is 2.3 to 8.8 ms.
+
+### Merging the clusters, physics audit and flat-landing pass
+
+Stages 4 and 5 had not gone into the main branch before it took the kicker clusters (stage B2), the world-object
+moves, the physics audit (solid containers and buildings, the launch law) and the flat-landing pass (PR 60). Merged
+both; the base's refits win (TPK4, GDR2, the Kings' deck rails) and its Funnel cluster replaces the stage 4 Funnel
+row (the same ids FNK1 to FNK3). Taken out because they no longer worked with the rest:
+
+- Crane Yard: YDA2 (the shed: 10.6 s to its next hit), YDA6 (lands on YDR7, out at 26 km/h), YDA7, YDA8 and YDA9 (each ran
+  into the now solid Shell, YDD3). YDA10 and YDA12 tie to YDR5. YDA1 and CRA15 are back on flow.test's ALT_PENDING
+  (6.8 s and 4.2 s to their next hit until the yard is refilled).
+- The Courts field (CTA1, CTA2, CTA4a, CTA4b, CTA7, CTA8a, CTA8b): a bank had no approach, another left at 30 km/h,
+  the two wedges broke the one-bare-kicker rule beside the cluster, and the ledges moved the line samples so that
+  LSB1 lost its approach. The Courts floor is 20.
+- Top Park: the slab TPD1 and its wall ride TPWR1 (TPK3's ride-away ran into it). GDR3 (the bar for the old FNK3).
+- tests/rideall.test.mjs: GDA2's crash and TPK1's flat landing no longer happen (the twin tubes and the Top Park field),
+  so they come off its known list.
+
 ## Pipe and take-off ids
 
 The sim side of FABLE-REVIEW (sections 2a, 3.5): take-off identity, the contour half pipe and the scoring the
@@ -1307,3 +1367,44 @@ over 4 s), the quad members LSA10 and LSA11 (a deeper echelon lands on the giant
 it), BFB6 (turned to -12 it lands on the face, next hit 5.7 s). LSA16, LSA10 and BTA4 were added because the harness
 now approaches them from another line. The popped airs (about 196 rides) are left: a pop adds air, and a landing long
 enough for both is a larger change.
+
+## Physics: phone test fixes (beam tap, overhead heights, the Last Send's pop)
+
+- **Beam tap** (`collide.js`): an overhead object met from below is a ceiling. The body is pushed straight down out of
+  it and only the upward speed is taken, so a touch never throws the rider back (an inverted board that met a beam's
+  edge used to get its normal along the travel: a smack, reversed at 0.2). Any board contact, and the head or body
+  rising slower than `COLLIDE.CEILING_SMACK` 6 m/s, is a tap (UPSIDE-DOWN TAP x2 inverted); faster, a smack that keeps
+  the travel. A side face of a tap target never turns the travel back either.
+- **Overhead heights**: every overhead box pulls an inverted board up from `COLLIDE.TAP_REACH` 0.5 m (a set piece from
+  1.2 m), so a flip reaches the tap and an upright air does not. The trough billboard to 9.6 m. The Plumb (YDH1)
+  stays: its plain airs clear it by 1.2 m or more, the yard line's PERFECT POP passes 0.25 m under it (a CLOSE CALL,
+  the set piece's design), and the knock back there was the contact response above. Least clearance of the upright body (`node tools/physics/overhead-audit.mjs`, straight airs on
+  the centre and 1.5 m each side):
+
+  | overhead | kicker | off the lip | pop | PERFECT POP | lip 1.2x | pop 1.2x | PERFECT POP 1.2x |
+  |---|---|---|---|---|---|---|---|
+  | TR-BILLBOARD (was) | TRK3 | 1.13 | 0.42 | -0.44 | 0.05 | -0.49 | -0.50 |
+  | TR-BILLBOARD | TRK3 | 1.66 | 0.96 | 0.07 | 0.61 | 0.01 | -0.50 (into its face) |
+  | YDH1 | YDK5 | 1.71 | - | -0.15 | 1.24 | - | -0.40 |
+
+  The other 13 overhead colliders (WR-SPLIT, BF-CABIN2, BT-LINTEL, both Yard crane jibs, WA-SIGN, PL-SIGN, the Garden
+  jibs and canopy, the finish truss, the lift gate bars) come no closer than 4 m to any straight kicker air; on the
+  named lines BF-CABIN2 is the closest at 3.2 m.
+- **Pops by size** (`launch.js` `popLaunch`): a pop off a mountain kicker adds at most `LAUNCH.POP_GAIN` m of apex
+  over the kicker's own launch (WEDGE 0.8 to XL 3.5, GIANT, 10 m and higher, 2.5; a pop out of the gold zone 0.4 of
+  that), never more than adding its speed did, and a popped apex is at most `POP_APEX_MAX` (GIANT 18 m). The flat
+  5.4 m/s on top of the Last Send's own 17 m/s launch added 8 m. Apex above the take-off (m), `pop-audit.mjs`:
+
+  | kicker | plain | PERFECT POP | plain 1.2x | PERFECT POP 1.2x |
+  |---|---|---|---|---|
+  | LSK1, the Last Send (was) | 14.2 | 22.6 | 17.9 | 27.2 |
+  | LSK1, the Last Send | 14.2 | 16.7 | 17.9 | 18.0 |
+  | LSA10/11 quad XL (was) | 3.9 | 8.7 | 4.9 | 10.2 |
+  | LSA10/11 quad XL | 3.9 | 7.4 | 4.9 | 8.4 |
+  | LSA12/13 quad L (was) | 1.3 | 4.4 | 1.6 | 5.1 |
+  | LSA12/13 quad L | 1.3 | 4.2 | 1.6 | 4.6 |
+
+  Medians by size, PERFECT POP at design / 1.2x: WEDGE 1.0 / 1.1, S 1.6 / 1.6, M 2.8 / 3.0, TABLE 3.1 / 3.3,
+  L 4.2 / 4.6, XL 6.4 / 7.2 (were XL 7.3 / 8.4).
+- **Tests** (`collide.test.mjs`, "phone test"): taps under four beams at three rising speeds and edges; 500 random
+  touches never turn the travel back; every overhead's clearance table; the pop apex by size.

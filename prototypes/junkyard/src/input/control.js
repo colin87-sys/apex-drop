@@ -21,7 +21,18 @@
 //   popPress  with pop from a flick up: the press that flick came from (a flick resets the anchor, so pressDir is
 //             already null that step; a tap pop from a press still sees pressDir)
 //   grabCell  the 8-way grab while holding (source.grabCell); `grab` stays the 4-way one until stage 3
-import { BOOST } from '../config.js';
+//
+// Control review C1 (FABLE-CONTROL-SCHEME-REVIEW 3.6, 4.1): the take-off.
+//   lean      the finger's lean, always whole (the rider reads the approach's carve from it)
+//   steer     the lean, halved (SET.STEER_SCALE) in the set zone: the last SET.WINDOW s of a kicker's run, so
+//             a carve into the lip sets an edge without bending the line. The autopilot does not come through here.
+//   popDir    with pop: a flick up-left or up-right on a kicker's run or out of a duck pops and starts that spin
+//             (elsewhere a diagonal on the snow stays a carve and a pre-wind). The swipe never aims the launch.
+//
+// Control review L1 (section 5): the landing touch.
+//   land      one step: a finger went down (any mode; the rider judges it against the touchdown)
+//   popTap    with pop: the pop came from a tap (a tap just after a touchdown is a late landing tap, not a pop)
+import { BOOST, SET } from '../config.js';
 
 export function createControl(source) {
   const actions = [];
@@ -31,9 +42,10 @@ export function createControl(source) {
     lastTapAt: -Infinity,
     input(r) {
       let pop = false, tap = false, flick = null, slash = false, flipPress = false, boost = false;
-      let switchUp = false, butter = null, preFlick = null, release = null, popPress = null;
+      let switchUp = false, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false;
       for (const e of source.drain()) {
         if (e.type === 'down' || e.type === 'tap' || e.type === 'flick') c.lastTouch = r.time;
+        if (e.type === 'down') { land = true; continue; }
         if (e.type === 'boost') { boost = true; continue; }
         if (e.type === 'release') { if (r.mode !== 'AIR') release = e.dir; continue; }
         // fun pass 1d: a second tap within BOOST.DOUBLE_TAP_MS is the burst, not a pop or a shifty
@@ -45,7 +57,7 @@ export function createControl(source) {
         }
         if (e.type === 'tap') {
           if (r.mode === 'AIR') tap = true;
-          else pop = true;
+          else { pop = true; popTap = true; }
         } else if (e.type === 'flick') {
           if (r.mode === 'AIR') flick = e.dir;
           else if (r.mode === 'GRIND') {
@@ -55,15 +67,18 @@ export function createControl(source) {
             else if (rail) flick = e.dir;
           } else if (e.dir === 'up') { pop = true; popPress = e.press || null; }
           else if (e.dir === 'down') slash = true;
-          else {
+          else if (SET.DIAG_POP && (e.dir === 'up-left' || e.dir === 'up-right') && (r.kickerRun || e.press === 'down')) {
+            pop = true; popDir = e.dir; popPress = e.press || null;
+          } else {
             actions.push({ type: 'carve', dir: e.dir });
             if (e.press) butter = e.dir.includes('left') ? 'left' : 'right';
             else if (e.quiet !== false) preFlick = e.dir; // a swipe in a run of steering is not a pre-wind
           }
         }
       }
+      const lean = source.steer();
       return {
-        steer: source.steer(), pop, tap, flick, slash, flipPress, boost,
+        steer: r.mode !== 'AIR' && r.setZone ? lean * SET.STEER_SCALE : lean, lean, popDir, land, popTap, pop, tap, flick, slash, flipPress, boost,
         press: source.press ? source.press() : false,
         pressDir: source.pressDir ? source.pressDir() : null,
         popPress, switchUp, butter, preFlick, release,

@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createRider } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
-import { createChaseCamera, overQuarter } from '../src/render/camera.js';
+import { createChaseCamera, overQuarter, portraitFov } from '../src/render/camera.js';
+import { measure } from '../tools/camera-view.mjs';
 import { snowAt, groundAt } from '../src/park/terrain.js';
 import { SOLIDS } from '../src/park/solids.js';
 import { LAP, gardenRider } from './garden.mjs';
@@ -105,4 +106,17 @@ test('portrait: the lead holds the camera near its distance at speed, and spins 
   assert.ok(mean < CAMERA.PORTRAIT.RIDE.dist + 1, `mean riding distance ${mean.toFixed(2)} m`);
   assert.ok(spun > 2 * Math.PI, 'the lap spins');
   assert.ok(worstTurn < 0.35, `the view turned ${worstTurn.toFixed(2)} rad off the travel`);
+});
+
+// portrait view width: on a tall phone the lens is at least PORTRAIT.HFOV_MIN across, so the snow either side of
+// the line ahead is in view, and the closer camera keeps the rider its size (the J13 check holds the floor)
+test('portrait: the lens is at least HFOV_MIN across and shows the park wider than before', (tc) => {
+  const o = measure(true), l = measure(false);
+  tc.diagnostic(`portrait riding: lens ${o.ride.vfov.toFixed(0)} / ${o.ride.hfov.toFixed(0)} deg, ${o.ride.wNear.toFixed(1)} m across at the rider, ${o.ride.wFar.toFixed(1)} m 20 m on, figure ${o.ride.stand.toFixed(1)}% of the height; landscape ${l.ride.wNear.toFixed(1)} m and ${l.ride.wFar.toFixed(1)} m, figure ${l.ride.stand.toFixed(1)}%`);
+  assert.ok(o.ride.hfov >= CAMERA.PORTRAIT.HFOV_MIN - 1, `riding: ${o.ride.hfov.toFixed(1)} deg across`);
+  // in the air the trick framing narrows the lens a little (TRICK_FOV)
+  assert.ok(o.air.hfov >= CAMERA.PORTRAIT.HFOV_MIN - 3, `air: ${o.air.hfov.toFixed(1)} deg across`);
+  assert.ok(o.ride.wFar > 24, `width 20 m past the rider ${o.ride.wFar.toFixed(1)} m (was 17.7)`);
+  assert.ok(o.ride.stand > 15 && o.air.standMin > 13, `figure ${o.ride.stand.toFixed(1)}%, in the air at least ${o.air.standMin.toFixed(1)}%`);
+  for (const a of [0.4, 0.462, 0.75]) assert.ok(portraitFov(a) <= CAMERA.PORTRAIT.VFOV_MAX);
 });

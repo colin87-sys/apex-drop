@@ -1,7 +1,7 @@
 // Fun pass stills: one frame of each effect, staged by driving the game frame by frame (?drive=1) and steering
 // its input. Starts its own Vite server and headless Chromium (software WebGL), like tools/shots.mjs.
 //
-//   node tools/fun-shots.mjs --out /some/folder [--only 1c-perfect-pop]
+//   node tools/fun-shots.mjs --out /some/folder [--only 1c-perfect-pop] [--portrait]
 //
 // Each shot loads a fast-forward (?line=…&t=…), then runs its script in the page: `inp(fn)` replaces the
 // autopilot's input for the next frames (fn(rider, autopilotInput) -> input), `tick(n)` runs n frames of 1/60 s,
@@ -65,7 +65,7 @@ async function main() {
   try {
     for (const shot of FUN_SHOTS) {
       if (only && !only.split(',').includes(shot.name)) continue;
-      const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+      const ctx = await browser.newContext({ viewport: process.argv.includes('--portrait') ? { width: 390, height: 844 } : { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
       const page = await ctx.newPage();
       const logs = [];
       page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
