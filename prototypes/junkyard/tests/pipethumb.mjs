@@ -66,7 +66,7 @@ export function run({ x = -85, z = 962, v = 17, h = 45, toZ = 1160, maxT = 30, h
     tms = end; rec.tick(tms);
     for (let k = 0; k < 2; k++) {
       const input = control.input(r);
-      const sig = ['pop', 'tap', 'slash'].filter((n) => input[n]).concat(['flick', 'popDir', 'preFlick', 'release'].filter((n) => input[n]).map((n) => `${n}:${input[n]}`));
+      const sig = ['pop', 'tap', 'slash', 'pressKick'].filter((n) => input[n]).concat(['flick', 'popDir', 'preFlick', 'release'].filter((n) => input[n]).map((n) => `${n}:${input[n]}`));
       if (sig.length) inputs.push({ t, mode: r.mode, wall: !!r.wallRide, zone: !!r.wallZone, sig: sig.join(' ') });
       r.step(DT, input); t += DT;
       for (; seen < r.events.length; seen++) log.push({ t, ...r.events[seen] });
