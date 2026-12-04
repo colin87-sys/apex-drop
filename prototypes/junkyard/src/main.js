@@ -195,8 +195,25 @@ window.__tick = (n = 1, { dt = 1 / 60, render = true } = {}) => {
   return window.__jj;
 };
 
+// Shader warm-up (perf plan stage 3.1): every material in the scene, the hidden ones too (effects, rings, ink hulls
+// out of range, far props), and the track map's stamp are compiled behind the title, before the first frame, so no
+// program is linked in the middle of a ride (tens of milliseconds each on iOS). ?warm=0 skips it, to compare.
+async function warmShaders() {
+  if (params.get('warm') === '0') return;
+  const t0 = performance.now(), hidden = [];
+  scene.updateMatrixWorld(true);
+  scene.traverse((o) => { if (!o.visible) { hidden.push(o); o.visible = true; } });
+  try {
+    await renderer.compileAsync(scene, camera);
+    if (game?.tracks) await game.tracks.warm();
+  } catch (e) { console.warn('shader warm-up', e); }
+  for (const o of hidden) o.visible = false;
+  window.__warmMs = performance.now() - t0;
+}
+
 resize();
-buildView().then((r) => {
+buildView().then(async (r) => {
+  if (!r.static && game) await warmShaders();
   if (r.static) { window.__shotReady = true; return; }
   basePR = scene.userData.shadowInfo?.basePixelRatio || renderer.getPixelRatio();
   if (flagPR) { basePR = flagPR; renderer.setPixelRatio(flagPR); }

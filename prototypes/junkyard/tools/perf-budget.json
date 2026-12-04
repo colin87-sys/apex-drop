@@ -5,7 +5,7 @@
     "trisWorst": 250000,
     "snowTrisWorst": 115000,
     "programsEnd": 32,
-    "compilesAfterStart": 12,
+    "compilesAfterStart": 0,
     "subDataSnowKB": 60,
     "subDataAirKB": 45,
     "fbBindsOutsideGarden": 0,
