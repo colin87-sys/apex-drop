@@ -12,7 +12,7 @@ const LINE_KICKERS = [
   { id: 'WRD0', name: 'Drop-in', c: [0, 4], L: 4, W: 20, H: 0.4, lip: 6, land: [4, 30] },
   // the Tee (catalogue B-004, B-005, C-004) is a cluster now: layout/clusters.js CL1
   // Air 0.8 s, 13 m. A lone bare tree at (8, 70) (step 5)
-  { id: 'WRK1', name: 'The Knoll', c: [0, 76], L: 8, W: 10, H: 1.2, lip: 8, land: [78, 110] },
+  { id: 'WRK1', name: 'The Knoll', c: [0, 76], L: 8, W: 10, H: 1.2, lip: 8, design: 13.5, land: [78, 110] },
   // The cornice: off the lip onto the 42 degree face. C07: v 14.5 (52 km/h)
   { id: 'WRC', name: 'The Windlip', c: [0, 126], L: 5, W: 20, H: 0.3, lip: 2, v: 14.5, land: [132, 215] },
 ].map((k) => ({ ...k, zone: 'mast' }));

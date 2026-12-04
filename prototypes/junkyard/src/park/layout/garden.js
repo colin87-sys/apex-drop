@@ -143,7 +143,8 @@ export const SCENERY = {
     { id: 'WALL_LEFT', px0: -72.5, px1: -70, pz0: z(10), pz1: z(70), stack: [2, 3] },
   ],
   // two upright containers make the Garden gate where the start wall stood
-  gateContainers: [gz([-32, -18]), gz([32, -18])],
+  // physics audit C.4: the containers are solid now; at px 32 the yard line's run to the deck rail GDA0 went through the left one
+  gateContainers: [gz([-36, -18]), gz([36, -18])],
   carWalls: [{ id: 'CARS_RIGHT', px0: 69, px1: 73, pz0: z(85), pz1: z(135), stack: 3 }],
   canopy: { at: gz([-4.5, 2]) },
   flags: { from: gz([-14, 0]), to: gz([14, 0]), height: 5 },

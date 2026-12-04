@@ -76,7 +76,7 @@ export const KICKERS = [
   ...z('lastsend', cluster('ARRAY', 'ARRAY', 'The Array', 0, 2192, [
     { id: 'LSB1a', W: 10, H: 1.2, L: 8, lip: 10 }, // lower than the plan's H 1.6 lip 14 (1.8 s onto 8 degrees)
     { id: 'LSB2a', W: 6, H: 0.8, L: 5, lip: 6 },
-    { id: 'LSB0', name: 'Array ramp', W: 6, H: 1.0, L: 6, lip: 5, alt: false, land: [2196, 2232] },
+    { id: 'LSB0', name: 'Array ramp', W: 6, H: 1.0, L: 6, lip: 5, design: 22, alt: false, land: [2196, 2232] },
     { id: 'LSB3a', W: 6, H: 0.6, L: 4, lip: 2 },
     { id: 'LSB4a', W: 10, H: 1.0, L: 7, lip: 4, dz: 4 }, // lower than the plan's H 1.2 lip 8 (1.6 s onto 11 degrees)
   ])),

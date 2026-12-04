@@ -22,7 +22,7 @@ test('30 simulated minutes of random flicks and holds: every flick makes a trick
   const lines = [LAP.centre, LAP.left, LAP.right];
   let lap = 0, laps = 0, ap = createAutopilot({ line: lines[0] });
   let holdLeft = 0, t = 0, seen = 0;
-  let airFlicks = 0, railFlicks = 0, answered = 0, landings = 0, finished = 0, absorbed = 0, started = 0, grabsClosed = 0;
+  let airFlicks = 0, railFlicks = 0, answered = 0, landings = 0, finished = 0, absorbed = 0, smacked = 0, started = 0, grabsClosed = 0;
   const modes = new Set();
   const grades = { PERFECT: 0, CLEAN: 0, SKETCHY: 0 };
   // run 30 minutes, then on to the end of the air in progress, so every trick started has had its landing
@@ -53,6 +53,7 @@ test('30 simulated minutes of random flicks and holds: every flick makes a trick
       const e = r.events[seen];
       score.event(e, r);
       if (e.type === 'trick-start') started++;
+      if (e.type === 'smack' && e.cancelled) smacked++; // physics audit C.4: a smack cancels the trick turning
       if (e.type === 'grab') grabsClosed++;
       if (e.type === 'land') {
         landings++;
@@ -68,8 +69,8 @@ test('30 simulated minutes of random flicks and holds: every flick makes a trick
     if (!(r.mode === MODE.GRIND && r.grind.kind === 'tow')) assert.ok(r.speedNow >= RIDE.SPEED_MIN - 1e-6, `speed ${r.speedNow.toFixed(2)} at ${t.toFixed(2)}`);
     t += DT;
   }
-  // every trick either finished before its landing or was absorbed by the landing snap
-  assert.equal(finished + absorbed, started, `finished ${finished} + absorbed ${absorbed} vs started ${started}`);
+  // every trick either finished before its landing, was absorbed by the landing snap, or was cancelled by a smack
+  assert.equal(finished + absorbed + smacked, started, `finished ${finished} + absorbed ${absorbed} + smacked ${smacked} vs started ${started}`);
   assert.equal(answered, airFlicks + railFlicks);
   assert.deepEqual([...modes].sort(), ['AIR', 'GRIND', 'RIDE']);
   assert.equal(r.stats.respawns, 0, 'no stuck respawn');
