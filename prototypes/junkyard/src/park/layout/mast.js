@@ -15,7 +15,7 @@ const LINE_KICKERS = [
   { id: 'WRT1', name: 'Tee hip, left', c: [-12, 60], L: 7, W: 6, H: 1.8, lip: 22, rot: -25, land: [66, 100] },
   { id: 'WRT2', name: 'Tee hip, right', c: [12, 60], L: 7, W: 6, H: 1.8, lip: 22, rot: 25, land: [66, 100] },
   // Air 0.8 s, 13 m. A lone bare tree at (8, 70) (step 5)
-  { id: 'WRK1', name: 'The Knoll', c: [0, 76], L: 8, W: 10, H: 1.2, lip: 8, land: [78, 110] },
+  { id: 'WRK1', name: 'The Knoll', c: [0, 76], L: 8, W: 10, H: 1.2, lip: 8, design: 13.5, land: [78, 110] },
   // The cornice: off the lip onto the 42 degree face. C07: v 14.5 (52 km/h)
   { id: 'WRC', name: 'The Windlip', c: [0, 126], L: 5, W: 20, H: 0.3, lip: 2, v: 14.5, land: [132, 215] },
 ].map((k) => ({ ...k, zone: 'mast' }));

@@ -173,6 +173,20 @@ export function createTricks(r, emit) {
       if (a && !a.done) { twist(); emit({ type: 'trick-flourish', kind: a.kind }); return; }
       shifty(left);
     },
+    /**
+     * Physics audit C.4: a smack (the body hit a solid object in the air). The trick turning is cancelled (not
+     * scored), the buffered flicks dropped and the body levelled to the nearest flat pose, so the landing grades
+     * at worst SKETCHY and never bails; the chain drops a step. Returns true when a trick was cancelled.
+     */
+    smack() {
+      const a = st.active;
+      const cancelled = !!(a && !a.done && a.kind !== 'shifty');
+      if (cancelled) { st.list = st.list.filter((t) => t !== a); st.active = null; }
+      st.queue = [];
+      st.yaw = Math.round(st.yaw / PI) * PI; st.pitch = Math.round(st.pitch / (2 * PI)) * 2 * PI; st.tilt = 0;
+      api.dropChain();
+      return cancelled;
+    },
     /** Advance the air: rotation, holds, grabs and the auto level. */
     step(dt, { hold = false, grab = null, left = Infinity } = {}) {
       const a = st.active;

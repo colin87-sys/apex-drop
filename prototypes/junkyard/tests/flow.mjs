@@ -93,7 +93,12 @@ export function rideFlow(line, { seed = 0, toZ = 2290, rider = null, ap = null, 
       if (e.type === 'takeoff') {
         if (e.kind === 'hop-on') startHit('rail', 'rail', e);
         else if (e.from) { const was = cur; startHit(e.from, e.kind === 'quarter' ? 'wall' : 'air', e); if (!was && e.kind === 'quarter') fromWall(); }
-        else { const sp = spineAt(e.x, e.z) || spineAt(e.x - Math.sin(r.heading) * 2, e.z - Math.cos(r.heading) * 2); if (sp) startHit(sp, 'air', e); }
+        else {
+          const sp = spineAt(e.x, e.z) || spineAt(e.x - Math.sin(r.heading) * 2, e.z - Math.cos(r.heading) * 2);
+          if (sp) startHit(sp, 'air', e);
+          // (physics audit L3) thrown again by the face it just landed on (a bank's crest): that feature's hit runs on
+          else if (!cur && last && last.id !== 'START' && t - last.t1 < 0.1) { cur = hits.pop(); last = hits[hits.length - 1] || null; }
+        }
         if (cur) cur.air = e.air;
       } else if (e.type === 'grind') { startHit(e.rail, 'rail', e); if (cur && cur.id === 'rail') { cur.id = e.rail; if (cur.gap) cur.gap.to = e.rail; } }
       else if (e.type === 'hop' && e.rail) { if (cur && cur.id === 'rail') { cur.id = e.rail; if (cur.gap) cur.gap.to = e.rail; } }
@@ -104,7 +109,7 @@ export function rideFlow(line, { seed = 0, toZ = 2290, rider = null, ap = null, 
           startHit(e.id, 'wall', e);
           fromWall();
         }
-      } else if (e.type === 'wall' && !e.air) crashes.push({ solid: e.solid, x: r.x, z: r.z });
+      } else if (e.type === 'wall' && !e.air && !e.snow) crashes.push({ solid: e.solid, x: r.x, z: r.z });
       else if (e.type === 'tow' && e.phase === 'on') startHit(e.tow, 'tow', e);
       else if (e.type === 'land' && e.rail) { /* landed on a rail: the grind runs on */ }
       else if (e.type === 'land') {

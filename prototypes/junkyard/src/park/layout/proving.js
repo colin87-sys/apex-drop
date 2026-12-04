@@ -54,7 +54,7 @@ const LINE_KICKERS = [
   // C09: the profile climbs 7 m to the crest; v 16.5 (59 km/h) with a one-sided governor. Air 1.8 s, 23 m
   // dense park (FABLE-REVIEW 3.2): the Crown hop between King Three and the Step-Up, the Funnel table after it
   // FABLE-FEATURE-PLAN 5: a wide roll-over, not a pop before the Step-Up's pop
-  { id: 'PLK6', name: 'Crown roller', c: [0, 1492], L: 4, W: 10, H: 0.5, lip: 8, land: [1496, 1520] },
+  { id: 'PLK6', name: 'Crown roller', c: [0, 1492], L: 4, W: 10, H: 0.5, lip: 8, design: 17.5, land: [1496, 1520] },
   { id: 'PLT1', name: 'Funnel table', c: [0, 1578], L: 9, W: 8, H: 2.2, lip: 22, deck: 6, v: 13, land: [1586, 1604] },
   { id: 'PLT2', name: 'Funnel table, right', c: [12, 1578], L: 9, W: 8, H: 2.2, lip: 22, deck: 6, v: 13, land: [1586, 1604] },
   { id: 'PLU1', name: 'The Step-Up', c: [0, 1542], L: 6, W: 12, H: 0.8, lip: 20, v: 16.5, oneSided: true, land: [1546, 1600] },
@@ -138,7 +138,7 @@ const FIELD = collect(
   { QUARTERS: [wall('PLA15', 'PLF1', 'Channel wall', -20, -1, 1068, 1090, { H: 4.0, R: 4.5 })] },
   { KICKERS: [kick('PLA16', 'PLF1', 'Lower step', 32, 1096, 'S', { H: 1.4, lip: 20, L: 6 })] },
   // the courts line between the Understudies: deck-edge wedges (FABLE-REVIEW 3.2)
-  { KICKERS: [kick('PLC1g', 'PLX1', 'Deck-edge wedge', 24, 1258, 'WEDGE', { lip: 10 }), kick('PLC2g', 'PLX2', 'Deck-edge roller', 24, 1370, 'WEDGE', { H: 0.4, lip: 6 })] },
+  { KICKERS: [kick('PLC1g', 'PLX1', 'Deck-edge wedge', 24, 1258, 'WEDGE', { lip: 10, design: 19.5 }), kick('PLC2g', 'PLX2', 'Deck-edge roller', 24, 1370, 'WEDGE', { H: 0.4, lip: 6, v: 19.5, gov: 0 })] },
   { RAILS: [rail('PLA17', 'PLF1', 'Slanted tube', 'tank', null, [[24, 1070, 0.8], [24, 1078, 1.6]])] },
   // the Kings: a small kicker inside the corridor and a far row on the right (E-039), each landing on the King's face
   { KICKERS: [...KICK_ROW(1182, 1), ...KICK_ROW(1294, 2), ...KICK_ROW(1406, 3)] },

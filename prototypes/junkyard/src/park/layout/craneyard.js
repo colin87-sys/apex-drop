@@ -9,7 +9,7 @@ export const KICKERS = [
   // C20: a quarter-pipe-shaped launch that puts you on top of the face. Air 2.7 s, 43 m, lands near 239
   { id: 'YDK1', name: 'The Scoop', c: [-115, 196], L: 16, W: 14, H: 5.5, lip: 34, v: 20, land: [214, 290] },
   // dense park (FABLE-REVIEW 3.2): the Flume's roller RO4 as a kicker entry with an id, so its 1.7 s air scores
-  { id: 'YDK1b', name: 'Flume lip', c: [-115, 298], L: 9, W: 16, H: 1.6, lip: 10, land: [304, 380] },
+  { id: 'YDK1b', name: 'Flume lip', c: [-115, 298], L: 9, W: 16, H: 1.6, lip: 10, design: 19, land: [304, 380] },
   // C20: over two pitched-roof site huts (pz 404 to 414). Air 2.4 s, 42 m, lands near 440
   { id: 'YDK2', name: 'Yard Gate', c: [-115, 398], L: 12, W: 9, H: 3.2, lip: 22, v: 20.5, land: [416, 480] },
   // dense park (FABLE-REVIEW 3.2): the Crane Yard spine. A kicker on the bench after Yard Gate's landing, then the
@@ -73,9 +73,8 @@ export const TOWS = [
   { id: 'YDT1', name: 'The Winch', pts: [[-115, 652], [-110.5, 670]], speed: 16, release: 17, aim: [-110.5, 700], lengthApprox: 19, zone: 'craneyard' },
 ];
 
-// the Plumb's hanging block as a bonk target over YDK5's lip (the block itself, YDH1, is scenery)
 export const BONKS = [
-  { via: 'YDK5', group: 'YDK5', id: 'YDH1b', name: 'The Plumb block', kind: 'panel', at: [-115, 556], height: 7.5, r: 1.2, zone: 'craneyard' },
+  // (the Plumb's block YDH1 is a collider now, physics audit C.4: an upside-down tap on its underside, park/colliders.js)
 ];
 
 export const GAPS = [
@@ -90,7 +89,7 @@ export const SCENERY_BOXES = [
   { id: 'YD-HUT2', name: 'Site hut', kind: 'hut', c: [-111, 409], sx: 4, sz: 5, H: 3, colour: '#2F6DB5' },
   { id: 'YD-CRANE1', name: 'Tower crane', kind: 'crane', c: [-98, 340], sx: 2, sz: 2, H: 34, jib: -1, colour: '#F2B705' },
   { id: 'YD-CRANE3', name: 'Tower crane C3', kind: 'crane', c: [-140, 545], sx: 2, sz: 2, H: 30, jib: 1, colour: '#F2B705' },
-  { id: 'YDH1', name: 'The Plumb', kind: 'block', c: [-115, 556], sx: 8, sz: 4, H: 2.5, on: 7.5, colour: '#8a8f98' },
+  { id: 'YDH1', name: 'The Plumb', kind: 'block', c: [-115, 556], sx: 8, sz: 4, H: 2.5, on: 7.8, colour: '#8a8f98', setPiece: 'YDK5' },
   { id: 'YD-SHOWROOM', name: 'Showroom', kind: 'pavilion', c: [-128, 686], sx: 14, sz: 14, H: 4.5, colour: '#2b2f38' },
   { id: 'YD-WINCHHUT', name: 'Winch hut', kind: 'hut', c: [-100, 700], sx: 4, sz: 4, H: 2.8, colour: '#B5432F' },
   { id: 'YD-FLAGS', name: 'Spill flags, left', kind: 'flags', c: [-16, 36], sx: 1, sz: 1, H: 4, colour: '#F5C518' },

@@ -62,7 +62,8 @@ const FACE = collect(
   { KICKERS: [kick('BFA1', 'BFS1', 'Face step-down', -10, 206, 'WEDGE', { W: 8 })] },
   { BONKS: [bonk('BFA7', 'BFS1', 'panel', 10.8, 211.5, 'BFA2'), bonk('FLA5', 'YDK1', 'lamp', -95.4, 197.5, 'FLA1'), bonk('BCA4', 'CTK1', 'panel', 96.8, 205.5, 'BCA1')] },
   // between One and Two: a spine each side and a quarter on the right spur's flank
-  { KICKERS: [kick('BFF1', 'BFS2', 'Spur kicker', -46, 262, 'S', { L: 4, H: 1.0, lip: 24 }), kick('BFF2', 'BFS2', 'Spur kicker', -46, 286, 'L')] },
+  // (physics audit: BFF2 286 to 304, a fast rider off BFF1 lands at 294, past the old lip)
+  { KICKERS: [kick('BFF1', 'BFS2', 'Spur kicker', -46, 262, 'S', { L: 4, H: 1.0, lip: 24 }), kick('BFF2', 'BFS2', 'Spur kicker', -46, 304, 'L')] },
   // Sister Two (lip 298, on the bench)
   { KICKERS: [
     kick('BFB1', 'BFS2', 'Bench table', -22, 298, 'TABLE', { L: 8, W: 10, H: 1.6, lip: 16 }),
@@ -74,10 +75,10 @@ const FACE = collect(
   { RAILS: [rail('BFB4', 'BFS2', 'Bench ledge', 'ledge', null, [[-10, 289.5, 0.5], [-10, 297.5, 0.5]])] },
   // between Two and Three
   // FABLE-FEATURE-PLAN 4.1 M4 (catalogue B-018): a three-ramp side line down the right spur below the chalet
-  // BF-CHALET2, small, medium, large (24 m, then 84 m between); BFF4 grows from an S to the large one
+  // BF-CHALET2, small, medium, large (40 m, then 68 m between: physics audit, a fast rider off BFF5 lands past 280); BFF4 grows from an S to the large one
   { KICKERS: [
     kick('BFF5', 'BFS2', 'Chalet kicker', 46, 256, 'S', { L: 4, W: 5, H: 0.8, lip: 10 }),
-    kick('BFF6', 'BFS2', 'Chalet kicker', 46, 280, 'S', { L: 6, W: 5, H: 1.4, lip: 16 }),
+    kick('BFF6', 'BFS2', 'Chalet kicker', 46, 296, 'S', { L: 6, W: 5, H: 1.4, lip: 16 }),
     kick('BFF4', 'BFS3', 'Spur kicker', 46, 364, 'S', { L: 10, W: 8, H: 2.4, lip: 22 }),
   ] },
   // FABLE-FEATURE-PLAN 4.1 M7 (catalogue F-057, F-059, F-062): the village descent's natural hits in place of the

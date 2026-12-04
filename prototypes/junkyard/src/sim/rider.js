@@ -11,14 +11,16 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK } from '../config.js';
-import { KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM } from '../park/layout.js';
+import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE } from '../config.js';
+import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM } from '../park/layout.js';
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, HOOP_ZONE, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
 import { createTricks } from './tricks.js';
+import { shapeLaunch, perfectPopUp, snowWall } from './launch.js';
+import { airContacts, newContacts } from './collide.js';
 import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, TOWS_Q, towAt } from './railQuery.js';
 
 const QUARTER_BY_ID = Object.fromEntries(QUARTERS.map((q) => [q.id, q]));
@@ -256,6 +258,15 @@ export function popZoneAt(x, z) {
   return null;
 }
 
+// kickers under a set piece (a block to tap upside down): a pop on their run is not kept for the lip
+const SET_PIECE_KICKERS = new Set(SCENERY_BOXES.filter((b) => b.setPiece).map((b) => b.setPiece));
+const SHAPED_KINDS = new Set(['lip', 'pop', 'perfect-pop', 'drop']);
+/** The launch law at (x, z) for ground speed v and the ground's upward speed vyGround: { vy, speed }. */
+export function launchShape(x, z, v, vyGround) {
+  const kid = kickerAt(x, z), k = kid ? KICKER_BY_ID[kid] : null;
+  return shapeLaunch(v, vyGround, k, k ? k.zone === 'garden' : inGarden(x, z));
+}
+
 export function createRider({ spawn = SPAWN } = {}) {
   const r = {
     mode: MODE.RIDE,
@@ -291,6 +302,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     pressHeld: false,
     meter: 0, // fun pass 1d: the boost meter 0..1, filled by tricks, grabs, rails and perfects
     burstT: 0, // the burst's time left (s)
+    snowWallAt: -1e9, // the last snow-wall slide's speed cost (physics audit L1)
+    popAt: null, // a pop kept for the kicker's lip: { up, perfect, t }
+    contacts: newContacts(), // physics audit C.4: this air's contacts with the park's colliders (sim/collide.js)
+    contact: null, // { id, how, nx, ny, nz } while a ceiling slide lasts (for the animation)
+    stagger: 0, // s left of the stagger after a smack (for the animation)
+    tapAt: -1e9, // the last tap or pop gesture in the air
     pump: { side: 0, at: -1e9, pulse: 0, landAt: -1e9 }, // fun pass 1b: the last stroke's side and time, the pulse left
     wallRide: null, // riding a contour wall (FABLE-REVIEW 2a): see stepWall
     wallZone: false, // inside a wall's gold pop zone (the last PIPE.POP_TIME s before its lip)
@@ -322,7 +339,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.x = p.x; r.z = p.z; r.y = groundAt(p.x, p.z);
     r.heading = p.heading || 0;
     r.speed = inGarden(p.x, p.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED; r.vx = r.vy = r.vz = 0;
-    r.slowT = 0; r.pushing = false;
+    r.slowT = 0; r.pushing = false; r.popAt = null;
     r.vy = groundVy(r);
     r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
     r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
@@ -438,12 +455,14 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   /** Look 0.35 s ahead for a box side: hop onto a low one, turn along a tall one. */
   /** The ground speed that clears a box: above its top by GAP_CARRY_ABOVE at GAP_CARRY_PAST beyond its far side. */
-  function gapCarrySpeed(box, vy) {
+  function gapCarrySpeed(box, popUp) {
     const cz = Math.cos(r.heading);
     const zt = box.pz1 + AIR.GAP_CARRY_PAST;
     const most = Math.min(RIDE.SPEED_MAX, r.speed + AIR.GAP_CARRY_MAX_GAIN);
     for (let sp = r.speed; sp < most; sp += 0.25) {
-      const vz = sp * cz;
+      // the launch this speed would have (the ground's upward speed goes with the speed)
+      const s = launchShape(r.x, r.z, sp, r.vy * sp / Math.max(1e-6, r.speed));
+      const vy = s.vy + popUp, vz = s.speed * cz;
       if (vz <= 0) break;
       const t = (zt - r.z) / vz;
       if (r.y + vy * t - 0.5 * AIR.GRAVITY * t * t >= box.top + AIR.GAP_CARRY_ABOVE) return sp;
@@ -526,11 +545,13 @@ export function createRider({ spawn = SPAWN } = {}) {
     // park v2 (corrections C48, C54): off a mountain kicker the rider's speed is its speed along the lip, so the
     // launch keeps that speed in the lip's direction: horizontal v cos(lip), upward v sin(lip). (On the ground the
     // speed is the speed across the ground; the Scrap Garden's kickers launch as today.)
-    const k = r.mode === MODE.RIDE && kind !== 'hop-on' ? KICKER_BY_ID[kickerAt(r.x, r.z)] : null;
-    if (k && k.zone !== 'garden' && r.vy > 0) {
-      const c = r.speed / Math.hypot(r.speed, r.vy);
-      vy += r.vy * (c - 1);
-      r.speed *= c;
+    // Physics audit (launch.js): every take-off from the snow goes through one launch law, capped at the feature's
+    // lip and with a knee at its design speed; a pop adds its upward speed on top. Rails, tows' pops off the rope,
+    // hops, quarters and the pipe keep their own launches.
+    if (r.mode === MODE.RIDE && !from && SHAPED_KINDS.has(kind)) {
+      const s = launchShape(r.x, r.z, r.speed, r.vy);
+      vy += s.vy - r.vy;
+      r.speed = s.speed;
     }
     if (r.burstT > 0 && kind !== 'hop-on' && kind !== 'hop') r.speed = Math.min(RIDE.SPEED_MAX, r.speed * BOOST.REACH); // fun pass 1d: wider reach
     r.mode = MODE.AIR;
@@ -543,6 +564,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.takeoffY = r.y;
     r.air = air || { exclude: null, off: false, target: null };
     r.bonked.clear();
+    r.popAt = null;
+    endContact();
+    r.contacts = newContacts(); // physics audit C.4: this air's taps, close calls and smacks
     r.hoop = r.takeoffFrom === HOOP_ZONE.from;
     tricks.takeoff();
     r.railEta = -1;
@@ -573,9 +597,13 @@ export function createRider({ spawn = SPAWN } = {}) {
       const want = Math.atan2(toward * Math.sin(turn), Math.cos(r.heading) >= 0 ? Math.cos(turn) : -Math.cos(turn));
       if (Math.sign(Math.sin(r.heading)) !== toward || Math.abs(Math.sin(r.heading)) < Math.sin(turn)) r.heading = want;
     }
-    const res = finishAir();
+    // physics audit L3: a landing on a face that rises along the travel by more than LAUNCH.CASE_SLOPE is a case: the
+    // part of the speed that runs into the face is lost and the landing grades SKETCHY at best
+    const upFace = -slopeAlong(r.x, r.z, r.heading, 0.25);
+    const cased = !inGarden(r.x, r.z) && upFace > LAUNCH.CASE_SLOPE * Math.PI / 180;
+    const res = finishAir(cased);
     const { e, grade } = res;
-    let speed = hs * (1 - AIR.SLOPPY_COST * e);
+    let speed = hs * (1 - AIR.SLOPPY_COST * e) * (cased ? Math.cos(upFace) : 1);
     if (grade === 'PERFECT') speed *= AIR.PERFECT_SPEED;
     r.speed = clamp(speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     r.mode = MODE.RIDE;
@@ -586,7 +614,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vy = Math.abs(sl) < slopeCap(r.x, r.z) ? -Math.tan(sl) * r.speed : 0; // a box edge under the board is not a slope
     r.stats.landings++;
     r.pump.landAt = r.time;
-    emit({ type: 'land', grade, airTime: r.airTime, from: r.takeoffFrom, surface, x: r.x, z: r.z, speed: r.speed, e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch });
+    emit({ type: 'land', grade, airTime: r.airTime, from: r.takeoffFrom, surface, x: r.x, z: r.z, speed: r.speed, e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, ...(cased ? { cased: true } : {}) });
     if (surface !== 'snow' && BOX_BY_ID[surface] && BOX_BY_ID[surface].roofRide) emit({ type: 'roof', solid: surface });
     // gaps over a box: CONTAINER HOP (K1 over D1) and BUS GAP (K4 over D3), landing past the box's far side;
     // park v2: landing past a pz (CABIN FEVER, HAUL ROAD, THE LAST SEND), onto a box (ROOF GAP), and a chain of
@@ -629,10 +657,11 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   /** The end of an air (onto snow, a box or a rail): the landing snap, the grade and this air's tricks. */
-  function finishAir() {
+  function finishAir(cased = false) {
+    endContact();
     const res = tricks.land();
     if (res.switched) r.switch = !r.switch;
-    const grade = res.e < AIR.PERFECT_E && res.endedEarly >= AIR.PERFECT_EARLY ? 'PERFECT' : res.e < AIR.CLEAN_E ? 'CLEAN' : 'SKETCHY';
+    const grade = cased ? 'SKETCHY' : res.e < AIR.PERFECT_E && res.endedEarly >= AIR.PERFECT_EARLY ? 'PERFECT' : res.e < AIR.CLEAN_E ? 'CLEAN' : 'SKETCHY';
     // fun pass 1d: a rough landing drops the trick chain one step (never more); the tricks fill the boost meter
     if (grade === 'SKETCHY') tricks.dropChain();
     let fill = 0;
@@ -1136,6 +1165,38 @@ export function createRider({ spawn = SPAWN } = {}) {
     return [ox + dxm * al, oz + dzm * al];
   }
 
+  /** The side-wall rule, one call for every snow shape (physics audit L1, FABLE-FEATURE-PLAN 3.1): a cluster
+   *  member's side (its seam rule), then any snow wall the step would climb (launch.js: snowWall) is slid along,
+   *  turning the heading along it and costing LAUNCH.WALL_SPEED_MUL once per LAUNCH.WALL_COOLDOWN s. */
+  function sideWalls(ox, oz, nx, nz, dt) {
+    if (CLUSTER_Q.length) [nx, nz] = clusterSide(ox, oz, nx, nz, dt);
+    const w = snowWall(ox, oz, nx, nz, r.y);
+    if (!w) return [nx, nz];
+    const mx = w.x - ox, mz = w.z - oz;
+    if (mx * mx + mz * mz > 1e-10) r.heading = Math.atan2(mx, mz);
+    if (!(r.time < r.snowWallAt + LAUNCH.WALL_COOLDOWN)) {
+      r.speed = Math.max(RIDE.SPEED_MIN, r.speed * LAUNCH.WALL_SPEED_MUL);
+      r.snowWallAt = r.time;
+      r.stats.walls++;
+      emit({ type: 'wall', solid: w.id, snow: true });
+    }
+    return [w.x, w.z];
+  }
+
+  /** The ground falls away: a lip take-off, with the pop kept for this lip if there is one. */
+  function lipTakeoff() {
+    const p = r.popAt;
+    r.popAt = null;
+    if (p) takeoff(r.vy + p.up, p.perfect ? 'perfect-pop' : 'pop', { pop: true, perfect: p.perfect });
+    else takeoff(r.vy, 'lip');
+  }
+  /** How far short of its lip (x, z) is, along a kicker's run (in its own frame). */
+  function toLip(k, x, z) {
+    let v = z;
+    if (k.rot) { toLocal(rotFrame(k), x, z, _kl); v = _kl[1]; }
+    return k.c[1] - v;
+  }
+
   function stepRide(dt, input) {
     const garden = inGarden(r.x, r.z);
     const target = clamp(input.steer || 0, -1, 1);
@@ -1148,20 +1209,33 @@ export function createRider({ spawn = SPAWN } = {}) {
     else if (r.pressT > 0) { if (r.pressT > 0.25) emit({ type: 'butter', time: r.pressT }); r.pressT = 0; }
     tricks.ground(dt, AIR.LAND_SNAP);
     if (r.wallRide) { stepWall(dt, input); return; }
-    if (input.pop) {
+    // (a pop already kept for the lip ignores more presses: one pop per take-off)
+    if (input.pop && !r.popAt) {
       const zone = popZoneAt(r.x, r.z);
       const perfect = !!zone;
       // fun pass 1c: on the mountain a PERFECT POP goes bigger and faster than in the Garden
-      const mtn = perfect && KICKER_BY_ID[zone.id] && KICKER_BY_ID[zone.id].zone !== 'garden';
+      const kz = perfect ? KICKER_BY_ID[zone.id] : null, mtn = !!(kz && kz.zone !== 'garden');
       if (perfect) r.speed = clamp(r.speed * (mtn ? RIDE.PERFECT_POP_SPEED_MOUNTAIN : RIDE.PERFECT_POP_SPEED), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
-      const vy = r.vy + (perfect ? (mtn ? RIDE.PERFECT_POP_UP_MOUNTAIN : RIDE.PERFECT_POP_UP) : RIDE.POP_UP);
+      // physics audit: a PERFECT POP off a mountain kicker adds upward speed by the kicker's size (launch.js)
+      const popUp = perfect ? (mtn ? perfectPopUp(kz) : RIDE.PERFECT_POP_UP) : RIDE.POP_UP;
+      const vy = r.vy + popUp;
       // a PERFECT POP off a kicker that starts a named gap over a box (K1 over D1, K4 over the bus) carries the
       // rider clear of the box, as a PERFECT POP on a rail carries them to the next rail of a gap (step 12)
       const gp = perfect && GAPS.find((g) => g.over && g.from === zone.id);
-      if (gp) r.speed = gapCarrySpeed(BOX_BY_ID[gp.over], vy);
+      if (gp) r.speed = gapCarrySpeed(BOX_BY_ID[gp.over], popUp);
       emit({ type: 'pop', perfect, zone: zone ? zone.id : null });
       if (perfect) addMeter(BOOST.PER_PERFECT_POP);
-      takeoff(vy, perfect ? 'perfect-pop' : 'pop');
+      // physics audit: a pop on a mountain kicker's run, short of its lip, is kept for the lip (the launch law flies
+      // flatter than the ramp still rising ahead, so popping off the ramp itself would come down on its face)
+      const kr = KICKER_BY_ID[kickerAt(r.x, r.z)];
+      // A set piece's kicker (the Plumb's YDK5) pops where it is popped: the trick there is timed off the ramp.
+      if (kr && kr.zone !== 'garden' && !SET_PIECE_KICKERS.has(kr.id) && toLip(kr, r.x, r.z) > LAUNCH.POP_AT_LIP) r.popAt = { up: popUp, perfect, t: r.time };
+      else { takeoff(vy, perfect ? 'perfect-pop' : 'pop', { pop: true, perfect }); return; }
+    }
+    // a kept pop that never met its lip (the rider rode off the kicker's side): it pops where the rider is
+    if (r.popAt && (r.time - r.popAt.t > LAUNCH.POP_KEEP || !kickerAt(r.x, r.z))) {
+      const p = r.popAt; r.popAt = null;
+      takeoff(r.vy + p.up, p.perfect ? 'perfect-pop' : 'pop', { pop: true, perfect: p.perfect });
       return;
     }
 
@@ -1210,13 +1284,15 @@ export function createRider({ spawn = SPAWN } = {}) {
     [nx, nz, blocked] = blockSolids(ox, oz, nx, nz, r.y);
     if (blocked) { const mx = nx - ox, mz = nz - oz; if (mx * mx + mz * mz > 1e-10) r.heading = Math.atan2(mx, mz); }
     r.seamStep = null;
-    if (CLUSTER_Q.length) [nx, nz] = clusterSide(ox, oz, nx, nz, dt);
+    [nx, nz] = sideWalls(ox, oz, nx, nz, dt);
 
     const g1 = groundAt(nx, nz);
     const yb = r.y + r.vy * dt - 0.5 * AIR.GRAVITY * dt * dt;
     if (g1 < yb - RIDE.LEAVE_GROUND_GAP) {
       // the snow falls away: fly unless the hop would be tiny (glue)
-      const p = predictAir({ x: ox, y: r.y, z: oz, vx: Math.sin(r.heading) * r.speed, vy: r.vy, vz: Math.cos(r.heading) * r.speed });
+      // judged on the launch it would have (the launch law), not the raw ground speed
+      const ls = r.vy > 0 ? launchShape(ox, oz, r.speed, r.vy) : { vy: r.vy, speed: r.speed };
+      const p = predictAir({ x: ox, y: r.y, z: oz, vx: Math.sin(r.heading) * ls.speed, vy: ls.vy, vz: Math.cos(r.heading) * ls.speed });
       if (!(p.time < RIDE.GLUE_TIME && p.maxAbove < RIDE.GLUE_HEIGHT)) {
         const k = KICKER_BY_ID[kickerAt(ox, oz)];
         // off a cluster member's side onto a lower neighbour (or the snow beside it): a drop, not a launch
@@ -1226,16 +1302,16 @@ export function createRider({ spawn = SPAWN } = {}) {
           stepAir(dt, input);
           return;
         }
-        if (k && k.zone !== 'garden') {
-          // off a mountain kicker: this step's flight ends past the lip (above the snow there), and the launch
-          // turns the speed along the lip (takeoff) from there; flying this step at the slower launch speed from
-          // short of the lip would meet the last of the ramp
+        if (k ? k.zone !== 'garden' : !garden) {
+          // off a mountain kicker (physics audit: or any mountain take-off): this step's flight ends past the lip
+          // (above the snow there), and the launch law turns the speed (takeoff) from there; flying this step at
+          // the slower launch speed from short of the lip would meet the last of the ramp
           r.x = nx; r.z = nz; r.y = yb;
-          takeoff(r.vy, 'lip');
+          lipTakeoff();
           r.airTime = dt;
           return;
         }
-        takeoff(r.vy, 'lip');
+        lipTakeoff();
         stepAir(dt, input);
         return;
       }
@@ -1335,6 +1411,17 @@ export function createRider({ spawn = SPAWN } = {}) {
     }
   }
 
+  const CONTACT_CB = {
+    smack: () => { r.stagger = COLLIDE.STAGGER; r.stats.smacks = (r.stats.smacks || 0) + 1; return tricks.smack(); },
+    tapRecent: () => r.time - r.tapAt <= COLLIDE.TAP_BUFFER,
+  };
+  /** The end of an air: a ceiling slide in progress ends with it. */
+  function endContact() {
+    if (r.contacts && r.contacts.slide) emit({ type: 'graze-end', id: r.contacts.slide.c.id, time: r.contacts.slide.t });
+    if (r.contacts) r.contacts.slide = null;
+    r.contact = null;
+  }
+
   function airEvents(oz) {
     // bonks: passing close to a target in the air, once each per air
     for (const b of BONK_TARGETS) {
@@ -1364,12 +1451,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     airMagnet(dt);
     if (input.flick) tricks.flick(input.flick, airLeft());
     else if (input.pop || input.tap) tricks.tap(airLeft());
-    tricks.step(dt, { hold: !!input.hold, grab: input.grab || null, left: airLeft() });
-    // sideways drift only
+    // a ceiling slide holds the body as it is (inverted against the underside) until it ends (physics audit C.4)
+    if (!r.contacts.slide) tricks.step(dt, { hold: !!input.hold, grab: input.grab || null, left: airLeft() });
+    // sideways drift only: it turns the travel, it never adds speed (physics audit L3)
     const hs = Math.hypot(r.vx, r.vz) || 1;
     const rx = r.vz / hs, rz = -r.vx / hs;
     r.vx += rx * AIR.STEER_ACCEL * r.steer * dt;
     r.vz += rz * AIR.STEER_ACCEL * r.steer * dt;
+    { const k = hs / (Math.hypot(r.vx, r.vz) || 1); r.vx *= k; r.vz *= k; }
     const nvy = r.vy - AIR.GRAVITY * dt;
     let ny = r.y + (r.vy + nvy) * 0.5 * dt;
     r.vy = nvy;
@@ -1418,6 +1507,10 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.heading = Math.atan2(r.vx, r.vz);
     r.airTime += dt;
     airEvents(oz);
+    // physics audit C.4: the body against the park's colliders (taps, slides, wire taps, close calls, smacks)
+    if (input.pop || input.tap) r.tapAt = r.time;
+    r.dt = dt;
+    if (airContacts(r, tricks.view(), emit, CONTACT_CB).length) r.heading = Math.atan2(r.vx, r.vz);
     const lk = railLock(r.x, r.y, r.z, r.vx, r.vy, r.vz, { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null });
     if (lk) { startGrind(lk.q, lk.s, lk.dir, r.air.target === lk.q.id ? 'aimed' : 'air'); return; }
     r.predictIn -= dt;
@@ -1429,6 +1522,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   r.step = (dt, input = {}) => {
     r.time += dt;
     r.burstT = Math.max(0, r.burstT - dt);
+    r.stagger = Math.max(0, r.stagger - dt);
     if (input.boost) burst();
     if (r.mode === MODE.AIR) stepAir(dt, input);
     else if (r.mode === MODE.GRIND) { if (r.grind.kind === 'tow') stepTow(dt, input); else stepRail(dt, input); }
