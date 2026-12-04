@@ -59,6 +59,16 @@ const CSS = `
 #hud .trickname.on { opacity: 1; transform: translate(-50%, -50%) skewX(-12deg) scale(1); }
 #hud .trickname b { font-weight: normal; color: var(--accent, #fff); }
 #hud .trickname small { display: block; font: 800 13px/1.2 system-ui, sans-serif; -webkit-text-stroke: 0; color: #FF2E88; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); letter-spacing: 1px; }
+/* air plan A1: the press while it is held, at the trick name's place; the underline is the charge (gold: a flick up is an OLLIE) */
+#hud .presslive { position: absolute; left: 50%; top: 84%; transform: translate(-50%, -50%) skewX(-12deg); opacity: 0; transition: opacity 0.1s; text-align: center; white-space: nowrap;
+  font-size: 20px; color: #fff; background: var(--ink); padding: 4px 12px 3px; border-left: 4px solid #1FC7D4; box-shadow: 0 2px 0 rgba(27,31,59,0.25); }
+#hud .presslive > * { transform: skewX(12deg); }
+#hud .presslive.on { opacity: 1; }
+#hud .presslive b { font-weight: normal; }
+#hud .presslive small { display: inline-block; font: 800 13px/1 system-ui, sans-serif; margin-left: 8px; color: #1FC7D4; }
+#hud .presslive .arc { display: block; height: 4px; margin: 4px 0 1px; background: rgba(255,255,255,0.18); overflow: hidden; transform: none; }
+#hud .presslive .arc i { display: block; height: 100%; width: 0%; background: #fff; }
+#hud .presslive.gold .arc i { background: #FFC21A; box-shadow: 0 0 6px #FFC21A; }
 /* control review L1: the landing ring around the rider's board, and a quiet mark on the snow where it lands */
 #hud .landring { position: absolute; left: 0; top: 0; width: 104px; height: 104px; margin: -52px 0 0 -52px; opacity: 0; transition: opacity 0.15s; }
 #hud .landring.on { opacity: 1; }
@@ -166,7 +176,7 @@ const CSS = `
 @media (orientation: portrait) { #hud .laneban { top: 33%; } #hud .laneban > span { font-size: 12px; padding: 3px 6px 2px; } #hud .laneban.lane > span { font-size: 17px; } }
 @media (max-height: 420px) { #hud .paused ul { columns: 2; column-gap: 18px; } #hud .paused .panel { max-width: 92vw; } }
 @keyframes jjpulse { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.07); } }
-@media (orientation: portrait) { #hud .stamp { top: 15%; font-size: 32px; } #hud .grade { top: 22%; } #hud .word { top: 27%; } #hud .trickname { top: 80%; } }
+@media (orientation: portrait) { #hud .stamp { top: 15%; font-size: 32px; } #hud .grade { top: 22%; } #hud .word { top: 27%; } #hud .trickname, #hud .presslive { top: 80%; } }
 `;
 
 const ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', wall: '#F5C518', ground: '#1FC7D4', other: '#FFFFFF' };
@@ -215,6 +225,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="chip grade"><span></span></div>
     <div class="stamp"></div>
     <div class="trickname"><b></b><small></small></div>
+    <div class="presslive"><b></b><small></small><span class="arc"><i></i></span></div>
     <div class="landring"><svg viewBox="0 0 104 104"><circle class="bg" cx="52" cy="52" r="44"/><circle class="band" cx="52" cy="52" r="44"/><circle class="fill" cx="52" cy="52" r="44"/></svg></div>
     <div class="landmark"></div>
     <div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
@@ -278,6 +289,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   const linkEl = $('.link'), linkMul = $('.link b'), linkLane = $('.link em'), linkBar = $('.link .bar i');
   const medalEl = $('.finish .medal'), moreEl = $('.finish .more');
   let shownSpeed = -1, shownTotal = -1, shownChain = -1, shownBoost = '';
+  const liveEl = $('.presslive'), liveName = $('.presslive b'), liveSub = $('.presslive small'), liveArc = $('.presslive .arc i');
+  let liveKey = '';
   const pops = []; // fun pass 1g: score pop-ups riding with the rider
   const chips = [];
   const hud = {
@@ -320,6 +333,21 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       chainPips.textContent = steps > 0 ? '\u25CF'.repeat(Math.min(steps, max)) + '\u25CB'.repeat(Math.max(0, max - steps)) : '';
       chainEl.classList.toggle('show', mult > 1);
       if (up && mult > 1) { chainEl.classList.add('bump'); setTimeout(() => chainEl.classList.remove('bump'), 140); }
+    },
+    /**
+     * Air plan A1: the press while it is held: { name, secs (-1: no clock), pts, charge 0..1, gold } or null. The
+     * name and its time and points count up live; the underline fills with the charge.
+     */
+    pressLive(p) {
+      const key = p ? `${p.name}|${p.secs < 0 ? '' : p.secs.toFixed(1)}|${Math.round(p.pts)}|${p.charge.toFixed(2)}|${p.gold}` : '';
+      if (key === liveKey) return;
+      liveKey = key;
+      liveEl.classList.toggle('on', !!p);
+      if (!p) return;
+      liveName.textContent = p.name;
+      liveSub.textContent = p.secs < 0 ? '' : `${p.secs.toFixed(1)} s  +${fmt(p.pts)}`;
+      liveArc.style.width = `${(Math.min(1, Math.max(0, p.charge)) * 100).toFixed(0)}%`;
+      liveEl.classList.toggle('gold', !!p.gold);
     },
     /** Controls fix: a trick's name, large, the moment it starts (and the chain it scores at underneath). */
     trickName(text, accent = '#fff', sub = '', ms = 1000) {

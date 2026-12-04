@@ -1458,7 +1458,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // duck (control review C1): a crouch that scores nothing and keeps the full turn rate
     const crouch = r.kickerRun && input.pressDir === 'down';
     // (an input with only the old `press` boolean, as tools and tests send, is a tail press)
-    const gin = crouch ? { ...input, pressDir: null, butter: null } : input.pressDir || !input.press ? input : { ...input, pressDir: 'down' };
+    const gin = crouch ? { ...input, pressDir: null, butter: null, pressKick: false } : input.pressDir || !input.press ? input : { ...input, pressDir: 'down' };
     const sb0 = solidAt(r.x, r.z), onTop = !!(sb0 && r.y > snowAt(r.x, r.z) + 1e-3);
     const gr = r.wallRide ? { turnMul: 1, drag: 0, pop: null } : jib.groundStep(dt, gin, { speed: r.speed, surface: onTop ? (sb0.pad ? 'pad' : 'solid') : 'snow', flat: onTop && Math.abs(slopeAlong(r.x, r.z, r.heading)) < JIB.FLAT_SLOPE });
     r.pressTurn = gr.turnMul; r.pressDrag = gr.drag;

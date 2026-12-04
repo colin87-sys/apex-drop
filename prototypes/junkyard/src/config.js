@@ -336,6 +336,15 @@ export const JIB = {
   ON_OUT_MUL: 1.25,
   QUARTER: 75,
   PRETZEL: 150,
+  // -- air plan A1 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 1.4): a slide down on plain snow is a tail press
+  DOWN_FLICK_PRESS: true, // a flick down on the snow starts a tail press at once (no dwell), not a SLASH
+  SLASH_STEER: 0.5, // ... unless the finger is steering past this: then it is a slash turn
+  PRESS_QUICK: true, // a down-flick press lifted before PRESS_MIN still scores as PRESS_MIN
+  PRESS_STEER_GUARD: true, // a dwell press cannot start while the finger is steering:
+  GUARD_VX: 0.2, //  px/ms of sideways finger speed, or
+  GUARD_STEER: 0.3, //  this much change of steer ...
+  GUARD_MS: 250, //  ... in the last this many ms
+  GUARD_PUSH_PX: 12, // after the guard held a press back, a fresh push this far the press's way starts it
   // -- ground presses, manuals, butters
   PRESS_TURN: 0.7,
   PRESS_DRAG: 0, // m/s^2, only above PRESS_DRAG_ABOVE (plan 0.6; off in stage 2: a duck held into a kicker's run
@@ -359,7 +368,7 @@ export const JIB = {
   CHARGE_FULL: 0.60,
   CHARGE_GAIN: 0.5,
   CHARGE_NAMED: 0.5, // k at or above this names the OLLIE or NOLLIE (and lets a release pop)
-  RELEASE_POPS: true,
+  RELEASE_POPS: false, // air plan A1, owner decision 2: lifting off a press ends it quietly (a flick up or a tap pops)
   OLLIE: 80,
   NOLLIE: 120,
   // -- walls

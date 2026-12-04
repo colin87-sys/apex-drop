@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
@@ -417,7 +417,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     railZones.update(rider, dt, camera);
     wallZones.update(rider, dt, camera);
     towHandle.update(rider, p);
-    fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn || rider.burstT > 0, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
+    fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz, press: rider.jib.ground ? rider.jib.ground.end : null }, { flow: score.flowOn || rider.burstT > 0, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
     sfx.update(rider);
     // physics audit C4: the landing prediction meets a solid or overhead object ahead (not a set piece): a heads-up,
     // once per air per object, while there is still time to steer or flip
@@ -475,6 +475,17 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     hud.setSpeed(rider.speedKmh());
     hud.setBoost(rider.meter, rider.burstT / BOOST.TIME);
     hud.setChain(rider.tricks.chainMul(), rider.tricks.state.chain, CHAIN.MAX_STEPS);
+    // air plan A1: the press while it is held (its name, time and points counting up, the charge arc), or the duck
+    { let pl = null;
+      if ((game.playing || hintsAlways) && rider.mode === 'RIDE') {
+        const g = rider.jib.groundView();
+        if (g) pl = { name: g.name, secs: g.t, pts: g.points, charge: g.charge, gold: g.charge >= JIB.CHARGE_NAMED && !g.spinning };
+        else if (rider.kickerRun && rider.duckT > 0.05) {
+          const k = Math.max(0, Math.min(1, (rider.duckT - SET.CHARGE_FROM) / (SET.CHARGE_FULL - SET.CHARGE_FROM)));
+          pl = { name: 'DUCK', secs: -1, pts: 0, charge: k, gold: k >= SET.CHARGE_POINT };
+        }
+      }
+      hud.pressLive(pl); }
     // controls fix: while a hold is on in the air, the four grab drags around the finger and the grab's name
     { const st = rider.tricks.state, at = gestures.recognizer.holdAt || (gestures.keys.shift ? { x: innerWidth / 2, y: innerHeight * 0.6 } : null);
       const on = game.playing && rider.mode === 'AIR' && gestures.holding() && at;

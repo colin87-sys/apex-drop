@@ -291,9 +291,11 @@ export function createSfx() {
       const t = now(), m = state.muted ? 0 : 1;
       if (bed.bus) bed.bus.gain.setTargetAtTime(m, t, 0.1);
       const sp = r.speedNow || 0;
-      const carve = r.mode === 'RIDE' ? Math.min(1, 0.15 + Math.abs(r.lean || 0) * 1.6) * Math.min(1, sp / 18) * 0.22 : 0;
+      // air plan A1: a press is heard as a louder, lower scrape of the carve hiss
+      const pressing = r.mode === 'RIDE' && !!(r.jib && r.jib.ground);
+      const carve = r.mode === 'RIDE' ? Math.max(pressing ? 0.2 : 0, Math.min(1, 0.15 + Math.abs(r.lean || 0) * 1.6) * 0.22) * Math.min(1, sp / 18) : 0;
       loops.carve.g.gain.setTargetAtTime(carve * m, t, 0.05);
-      loops.carve.f.frequency.setTargetAtTime(1600 + sp * 80, t, 0.1);
+      loops.carve.f.frequency.setTargetAtTime((1600 + sp * 80) * (pressing ? 0.55 : 1), t, 0.1);
       // (physics audit C4: a ceiling slide under a beam rings like a metal rail)
       const rail = (r.mode === 'GRIND' && r.grind && r.grind.kind === 'rail') || !!(r.mode === 'AIR' && r.contacts && r.contacts.slide);
       const concrete = rail && r.grind && r.grind.q.material === 'concrete';

@@ -224,12 +224,76 @@ row('charged-nollie', 20, (seed) => {
   return p && p.name === 'NOLLIE' && p.vy >= 4.3 ? true : `${p && p.name} vy ${p && p.vy}`;
 });
 
-row('release-ollie', 20, (seed) => {
-  const { h, st, jit } = rig(seed, 'RIDE');
-  h.slide(jit.deg('down'), { len: jit.len(40), ms: 200, keep: 700, bow: jit.bow(), lift: true });
-  h.run(50);
-  const p = st.pops[0];
-  return p && p.name === 'OLLIE' && p.release && p.vy >= 4.3 ? true : `${JSON.stringify(p)}`;
+row('release-ollie (RELEASE_POPS on)', 20, (seed) => {
+  JIB.RELEASE_POPS = true;
+  try {
+    const { h, st, jit } = rig(seed, 'RIDE');
+    h.slide(jit.deg('down'), { len: jit.len(40), ms: 200, keep: 700, bow: jit.bow(), lift: true });
+    h.run(50);
+    const p = st.pops[0];
+    return p && p.name === 'OLLIE' && p.release && p.vy >= 4.3 ? true : `${JSON.stringify(p)}`;
+  } finally { JIB.RELEASE_POPS = false; }
+});
+
+// ---- air plan A1 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 1.4, 9.1): plain snow
+
+row('snow-press-lift-no-pop', 20, (seed) => {
+  const { h, st, log, jit } = rig(seed, 'RIDE');
+  h.slide(jit.deg('down'), { len: jit.len(48), ms: 260, keep: 1000, bow: jit.bow(), lift: true });
+  h.run(500);
+  const p = log.find((e) => e.type === 'press');
+  return !st.pops.length && p && p.name === 'TAIL MANUAL' ? true : `pops ${st.pops.length}, press ${p && p.name}`;
+});
+
+row('snow-slide-down-keep', 20, (seed) => {
+  // a relaxed thumb slide (70 px in 140 ms, faster than the old 0.43 px/ms gate) kept down: a tail press within 0.15 s, no slash
+  const { h, jib, jit } = rig(seed, 'RIDE');
+  const f = h.down(620, 200); h.run(14);
+  const t0 = h.t, from = h.frames.length;
+  const deg = jit.deg('down') * Math.PI / 180, len = jit.len(70);
+  h.stroke(f, Math.cos(deg) * len, Math.sin(deg) * len, jit.ms(140), { profile: PROFILE.flick, bow: jit.bow() });
+  const kick = h.events.find((e) => e.type === 'press-kick');
+  const pressAt = kick ? kick.t - t0 : -1;
+  h.run(1000);
+  const slashes = h.seen('slash', from).length, held = !!jib.ground && jib.ground.t > 0.9;
+  return pressAt >= 0 && pressAt <= 150 && !slashes && held ? true : `press at ${pressAt} ms, slashes ${slashes}, held ${held}`;
+});
+
+row('snow-slide-down-turning-slashes', 20, (seed) => {
+  // steering hard (0.7) and then sliding down: still the SLASH
+  const { h, jit } = rig(seed, 'RIDE');
+  const f = h.down(560, 200); h.run(14);
+  h.stroke(f, 55, 0, 160, { profile: PROFILE.minjerk });
+  h.run(300);
+  const from = h.frames.length;
+  h.stroke(f, Math.cos(jit.deg('down') * Math.PI / 180) * 70, Math.sin(jit.deg('down') * Math.PI / 180) * 70, 140, { profile: PROFILE.flick, bow: jit.bow() });
+  h.run(200);
+  return h.seen('slash', from).length === 1 && !h.seen('pressKick', from).length ? true : `slash ${h.seen('slash', from).length}`;
+});
+
+row('snow-quick-slide-lift-scores', 20, (seed) => {
+  // a slide down and an immediate lift is a short tail press that still scores (PRESS_MIN)
+  const { h, log, jit } = rig(seed, 'RIDE');
+  h.flick(jit.deg('down'), { len: jit.len(70), ms: 120, bow: jit.bow(), lift: true });
+  h.run(200);
+  const p = log.find((e) => e.type === 'press');
+  return p && p.name === 'TAIL MANUAL' && p.time >= JIB.PRESS_MIN - 1e-9 && !h.seen('slash').length ? true : `${p && p.name} ${p && p.time}`;
+});
+
+row('snow-steer-low-thumb', 20, (seed) => {
+  // a steering thumb resting 46 px below where it went down, three sweeps: no press, no pop
+  const { h, st, log, jib, rnd } = rig(seed, 'RIDE');
+  const f = h.down(600, 180); h.run(14);
+  h.stroke(f, -30, 46, 300, { profile: PROFILE.minjerk });
+  let pressed = false;
+  for (let k = 0; k < 3; k++) {
+    h.stroke(f, 80 + rnd() * 10, 0, 380 + rnd() * 60, { profile: PROFILE.minjerk }); pressed ||= !!jib.ground;
+    h.run(60 + rnd() * 40); pressed ||= !!jib.ground;
+    h.stroke(f, -80 - rnd() * 10, 0, 380 + rnd() * 60, { profile: PROFILE.minjerk }); pressed ||= !!jib.ground;
+    h.run(60 + rnd() * 40); pressed ||= !!jib.ground;
+  }
+  h.up(f); h.run(200);
+  return !pressed && !st.pops.length && !log.some((e) => e.type === 'press') ? true : `pressed ${pressed}, pops ${st.pops.length}`;
 });
 
 row('short-press-lift-is-not-a-pop', 20, (seed) => {

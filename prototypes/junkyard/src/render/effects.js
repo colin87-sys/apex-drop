@@ -15,6 +15,7 @@ import { PALETTE, FEEL } from '../config.js';
 export const FX = {
   SPRAY_MAX: 400, OTHER_MAX: 160, // snow spray (feel plan 4: 300 to 400 for the roost; the low tier halves it), then sparks / dust / mist
   LAND_BURST: 40, SLASH_WALL: 60,
+  PRESS_SPRAY: 70, // air plan A1: puffs a second off the pressed end while a press is on (at 20 m/s)
   RIBBON_TIME: 1.2,
   FLURRY_MAX: 150, FLURRY_BOX: 22, // zone themes Z2: flakes at flurry rate 1, in a box of +-22 m around the rider
   WOBBLE_ANGLE: 0.22, WOBBLE_FREQ: 11, WOBBLE_DECAY: 3.2,
@@ -151,7 +152,7 @@ export function createEffects(scene, { quality = 1 } = {}) {
   });
   wob.forEach((w, i) => SHARED.uWobble.value[i].set(w.pivot.x, w.pivot.y, w.pivot.z, 0));
 
-  let time = 0, carveAcc = 0, grindAcc = 0, roostAcc = 0;
+  let time = 0, carveAcc = 0, grindAcc = 0, roostAcc = 0, pressAcc = 0;
   // world objects (stage W2): knock scatter, scrap pickup, the aim halo and the hit bursts (props/objects.js)
   const objFx = createObjectFx(scene, createJunkMaterial({ name: 'Objects' }), { emit, spray, quality, gold });
   const fx = {
@@ -241,6 +242,15 @@ export function createEffects(scene, { quality = 1 } = {}) {
           const h = r.heading, s = Math.sign(r.lean || 1);
           const tx = Math.sin(h), tz = -Math.cos(h), rx = Math.cos(h), rz = Math.sin(h);
           spray(1, x - tx * 0.5, y, z - tz * 0.5, -s * rx * 0.8 - tx * 0.3, -s * rz * 0.8 - tz * 0.3, 2.5 + sp * 0.14 * (0.5 + st), 1.4 + 1.2 * st, 0.5, 0.18 + 0.1 * st);
+        }
+      }
+      // air plan A1: a steady spray off the pressed end (tail behind, nose ahead), so a press is seen
+      if (r.mode === 'RIDE' && dt > 0 && r.press) {
+        pressAcc += FX.PRESS_SPRAY * quality * Math.min(1.3, Math.max(0.4, sp / 20)) * dt;
+        const h = r.heading, tx = Math.sin(h), tz = -Math.cos(h), e = r.press === 'nose' ? 0.7 : -0.7;
+        while (pressAcc >= 1) {
+          pressAcc -= 1;
+          spray(1, x + tx * e, y + 0.03, z + tz * e, -tx * 0.9 + rand(-0.4, 0.4), -tz * 0.9 + rand(-0.4, 0.4), 1.6 + sp * 0.06, 1.1, 0.7, 0.17);
         }
       }
       // feel plan 4: an idle roost, a soft plume off the tail whenever the rider runs straight (the carve fan above

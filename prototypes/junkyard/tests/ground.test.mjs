@@ -28,14 +28,21 @@ test('a held press on the snow is a MANUAL scored by its time; a short one score
   assert.equal(short.ev.filter((e) => e.type === 'press').length, 0);
 });
 
-test('a charged pop from a press is an OLLIE or NOLLIE and goes higher; lifting the finger pops too', () => {
+test('a charged pop from a press is an OLLIE or NOLLIE and goes higher; lifting the finger pops only with RELEASE_POPS', () => {
   const plain = deck((t) => (at(t, 2.1) ? { pop: true } : null)).ev.find((e) => e.type === 'takeoff');
   const nose = deck((t) => (t > 1.4 && t < 2.1 ? { pressDir: 'up' } : at(t, 2.1) ? { pop: true } : null)).ev;
   assert.equal(nose.find((e) => e.type === 'ollie').name, 'NOLLIE');
   assert.equal(nose.find((e) => e.type === 'press').why, 'pop');
   const hi = nose.find((e) => e.type === 'takeoff');
   assert.ok(hi.vy > plain.vy + 1, `${hi.vy} vs ${plain.vy}`);
-  const rel = deck((t) => (t > 1.4 && t < 2.1 ? { pressDir: 'down' } : at(t, 2.1) ? { release: true } : null)).ev;
+  // air plan A1 (owner decision 2): by default lifting off a press ends it quietly
+  const quiet = deck((t) => (t > 1.4 && t < 2.1 ? { pressDir: 'down' } : at(t, 2.1) ? { release: true } : null)).ev;
+  assert.equal(quiet.filter((e) => e.type === 'ollie').length, 0);
+  assert.equal(quiet.find((e) => e.type === 'press').why, 'released');
+  // the flagged case: with RELEASE_POPS the lift pops as a flick up would
+  JIB.RELEASE_POPS = true;
+  let rel;
+  try { rel = deck((t) => (t > 1.4 && t < 2.1 ? { pressDir: 'down' } : at(t, 2.1) ? { release: true } : null)).ev; } finally { JIB.RELEASE_POPS = false; }
   assert.equal(rel.find((e) => e.type === 'ollie').name, 'OLLIE');
   assert.ok(Math.abs(rel.find((e) => e.type === 'takeoff').vy - hi.vy) < 1e-9);
   // an uncharged lift is just the end of the press
