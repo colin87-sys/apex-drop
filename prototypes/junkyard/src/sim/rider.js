@@ -26,6 +26,7 @@ import { airContacts, newContacts } from './collide.js';
 import { createObjectSense, ringFrom } from './objects.js';
 import { wallsNear, wallAt, wallDist, wallSpan } from '../park/colliders.js';
 import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, TOWS_Q, towAt } from './railQuery.js';
+import { hyp } from './hyp.js';
 
 const QUARTER_BY_ID = Object.fromEntries(QUARTERS.map((q) => [q.id, q]));
 const BOX_BY_ID = Object.fromEntries(SOLIDS.map((b) => [b.id, b]));
@@ -33,7 +34,7 @@ const GAP_BY_RAIL = Object.fromEntries(GAPS.filter((g) => g.to).map((g) => [g.fr
 const KICKER_BY_ID = Object.fromEntries(KICKERS.map((k) => [k.id, k]));
 /** Did a landing at pz z from kicker `id` come down inside that kicker's landing zone (`land`)? */
 export const inLandingZone = (id, z) => { const k = KICKER_BY_ID[id]; return !!(k && k.land && z >= k.land[0] && z <= k.land[1]); };
-const _ra = {}, _rb = {}, _rn = {}, _tw = {};
+const _ra = {}, _rb = {}, _rn = {}, _tw = {}, _hopCands = [];
 
 export const MODE = { RIDE: 'RIDE', AIR: 'AIR', GRIND: 'GRIND' };
 
@@ -87,7 +88,7 @@ export function govZoneAt(x, z) {
 // The line guide's polylines: every suggested line, with its cumulative length.
 const GUIDE_LINES = Object.entries(LINES).map(([name, pts]) => {
   const L = [0];
-  for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  for (let i = 1; i < pts.length; i++) L.push(L[i - 1] + hyp(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   let z0 = Infinity, z1 = -Infinity;
   for (const p of pts) { z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
   return { name, pts, L, z0, z1 };
@@ -102,7 +103,7 @@ export function nearestLine(x, z, range = RIDE.GUIDE_RANGE) {
     for (let i = 0; i + 1 < P.length; i++) {
       const ax = P[i][0], az = P[i][1], vx = P[i + 1][0] - ax, vz = P[i + 1][1] - az, L2 = vx * vx + vz * vz || 1e-9;
       const t = clamp(((x - ax) * vx + (z - az) * vz) / L2, 0, 1);
-      const d = Math.hypot(ax + vx * t - x, az + vz * t - z);
+      const d = hyp(ax + vx * t - x, az + vz * t - z);
       if (d < bd) { bd = d; best = { line: ln, s: ln.L[i] + t * Math.sqrt(L2), d }; }
     }
   }
@@ -259,9 +260,9 @@ function wallDAt(g, h, v) {
 /** The length of profile from d up to the lip. */
 function wallArc(g, d, v) {
   const dd = clamp(d, 0, g.xr), f = taperAt(g, v);
-  if (g.q.bank) return (g.xr - dd) * Math.hypot(1, f * g.H / g.q.run);
+  if (g.q.bank) return (g.xr - dd) * hyp(1, f * g.H / g.q.run);
   const a = (x) => Math.asin(Math.min(1, x / g.R));
-  return f > 0.999 ? g.R * (a(g.xr) - a(dd)) : Math.hypot(g.xr - dd, wallHeight(g, g.xr, v) - wallHeight(g, dd, v));
+  return f > 0.999 ? g.R * (a(g.xr) - a(dd)) : hyp(g.xr - dd, wallHeight(g, g.xr, v) - wallHeight(g, dd, v));
 }
 
 /** The gold pop zone under (x, z), or null. */
@@ -379,7 +380,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       let best = null, bd = Infinity;
       for (const q of RESPAWN_POINTS) {
         if (q.z > r.z + 1) continue;
-        const d = Math.hypot(q.x - r.x, q.z - r.z);
+        const d = hyp(q.x - r.x, q.z - r.z);
         if (d < bd) { bd = d; best = q; }
       }
       p = best || SPAWN;
@@ -410,7 +411,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     }
     if (r.mode !== MODE.RIDE) return;
     for (const g of LIFT_GATES) {
-      if (Math.hypot(r.x - g.at[0], r.z - g.at[1]) > g.r) continue;
+      if (hyp(r.x - g.at[0], r.z - g.at[1]) > g.r) continue;
       r.x = SPAWN.x; r.z = SPAWN.z; r.y = groundAt(SPAWN.x, SPAWN.z);
       r.heading = SPAWN.heading || 0;
       r.speed = RIDE.SPAWN_SPEED; r.vx = r.vz = 0; r.vy = groundVy(r);
@@ -429,7 +430,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const [l1, r1] = limitsAt(z + 0.5);
     const [l, rr] = limitsAt(z);
     const sl = l1 - l0v, sr = r1 - r0v;
-    const nl = Math.hypot(1, sl), nr = Math.hypot(1, sr);
+    const nl = hyp(1, sl), nr = hyp(1, sr);
     return { l, r: rr, sl, sr, nl, nr };
   }
 
@@ -459,26 +460,28 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   /** The line magnet. Returns true when it acted (the line guide then stays off). */
   function magnet(dt) {
-    let best = null, bd = Math.max(RIDE.MAGNET_RANGE, RIDE.MAGNET_TIME * r.speed);
-    // on a feature's run: line up with it
-    for (const e of MAGNET_ENTRIES) {
+    let best = 0, found = false, bd = Math.max(RIDE.MAGNET_RANGE, RIDE.MAGNET_TIME * r.speed); // (a number, never null: no boxing)
+    // on a feature's run: line up with it (index loops: no iterator per step, perf plan stage 3.4)
+    for (let i = 0; i < MAGNET_ENTRIES.length; i++) {
+      const e = MAGNET_ENTRIES[i];
       if (r.z >= e.z && r.z <= e.z1 && Math.abs(r.x - e.x) <= e.half && Math.abs(wrap(e.dir - r.heading)) < Math.PI / 2) {
         const diff = wrap(e.dir - r.heading);
         r.heading = wrap(r.heading + clamp(diff, -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt));
         return true;
       }
     }
-    for (const e of MAGNET_ENTRIES) {
+    for (let i = 0; i < MAGNET_ENTRIES.length; i++) {
+      const e = MAGNET_ENTRIES[i];
       const dx = e.x - r.x, dz = e.z - r.z;
-      const d = Math.hypot(dx, dz);
+      const d = hyp(dx, dz);
       if (d < 1.5 || d > bd) continue;
       // a cluster member pulls only a rider already inside its own width: the magnet never drags across a seam
       if ((e.alt || e.cluster) && Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)) > e.half + (e.cluster ? 0 : RIDE.ALT_MAGNET_SIDE)) continue;
       const diff = wrap(Math.atan2(dx, dz) - r.heading);
       if (Math.abs(diff) > RIDE.MAGNET_CONE) continue;
-      best = diff; bd = d;
+      best = diff; bd = d; found = true;
     }
-    if (best !== null) { r.heading = wrap(r.heading + clamp(best, -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt)); return true; }
+    if (found) { r.heading = wrap(r.heading + clamp(best, -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt)); return true; }
     return false;
   }
 
@@ -500,7 +503,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const rx = c, rz = -sn;
     const drop = (groundAt(r.x - rx * e, r.z - rz * e) - groundAt(r.x + rx * e, r.z + rz * e)) / (2 * e);
     if (Math.abs(drop) > 1.0) return; // a box edge or a step, not a slope
-    const sinSide = drop / Math.hypot(1, drop);
+    const sinSide = drop / hyp(1, drop);
     r.heading = wrap(r.heading + (RIDE.FALL_TURN * RIDE.SLOPE_ACCEL * sinSide / Math.max(1, r.speed)) * dt);
   }
 
@@ -526,17 +529,19 @@ export function createRider({ spawn = SPAWN } = {}) {
     const look = r.speed * RIDE.BOX_LOOKAHEAD;
     const dx = Math.sin(r.heading), dz = Math.cos(r.heading);
     const here = solidAt(r.x, r.z);
-    for (const s of SOLIDS) {
+    // slab test: where does the look-ahead ray enter a box? (one closure a call, not one a box: stage 3.4)
+    let t0 = 0, t1 = look;
+    const slab = (o, d, lo, hi) => {
+      if (Math.abs(d) < 1e-9) return o >= lo && o <= hi;
+      let a = (lo - o) / d, b = (hi - o) / d;
+      if (a > b) { const t = a; a = b; b = t; }
+      t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+      return t0 <= t1;
+    };
+    for (let si = 0; si < SOLIDS.length; si++) {
+      const s = SOLIDS[si];
       if (here && here.id === s.id) continue;
-      // slab test: where does the look-ahead ray enter this box?
-      let t0 = 0, t1 = look;
-      const slab = (o, d, lo, hi) => {
-        if (Math.abs(d) < 1e-9) return o >= lo && o <= hi;
-        let a = (lo - o) / d, b = (hi - o) / d;
-        if (a > b) [a, b] = [b, a];
-        t0 = Math.max(t0, a); t1 = Math.min(t1, b);
-        return t0 <= t1;
-      };
+      t0 = 0; t1 = look;
       if (!slab(r.x, dx, s.px0, s.px1) || !slab(r.z, dz, s.pz0, s.pz1)) continue;
       const ex = r.x + dx * t0, ez = r.z + dz * t0;
       // a snow ramp leads up onto this box here (W1 onto D2, W5 onto the dock): ride it, do not hop (step 12)
@@ -763,7 +768,7 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   function land(g) {
     r.y = g;
-    const hs = Math.hypot(r.vx, r.vz);
+    const hs = hyp(r.vx, r.vz);
     r.heading = Math.atan2(r.vx, r.vz);
     // back down inside a quarter pipe: turn the travel toward the centre so the rider rides out
     const sh = shapeInfo(r.x, r.z);
@@ -823,12 +828,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     const k = landSpeedK(res);
     r.mode = MODE.RIDE;
     const on = wallEnter(vx, vy, vz, true, k);
-    const hs = Math.hypot(vx, vz);
+    const hs = hyp(vx, vz);
     if (!on) {
       r.heading = Math.atan2(vx, vz);
       r.speed = clamp(hs * k, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
       r.vy = groundVy(r);
-    } else { wallMinSpeed(r.wallRide); r.speed = Math.hypot(r.wallRide.va, r.wallRide.ws); }
+    } else { wallMinSpeed(r.wallRide); r.speed = hyp(r.wallRide.va, r.wallRide.ws); }
     r.stats.landings++;
     r.pump.landAt = r.time;
     emit({ type: 'land', grade: res.grade, airTime: r.airTime, from: r.takeoffFrom, surface: 'snow', x: r.x, z: r.z, speed: r.speed, e: res.e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, wall: on ? r.wallRide.g.q.id : null, ...stompFields(res) });
@@ -948,7 +953,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.meter -= BOOST.COST;
     r.burstT = BOOST.TIME;
     if (r.mode === MODE.RIDE) r.speed = Math.min(RIDE.SPEED_MAX, r.speed + BOOST.KICK);
-    else if (r.mode === MODE.AIR) { const k = Math.min(RIDE.SPEED_MAX / Math.max(1e-6, Math.hypot(r.vx, r.vz)), BOOST.REACH); r.vx *= k; r.vz *= k; }
+    else if (r.mode === MODE.AIR) { const k = Math.min(RIDE.SPEED_MAX / Math.max(1e-6, hyp(r.vx, r.vz)), BOOST.REACH); r.vx *= k; r.vz *= k; }
     r.stats.bursts++;
     emit({ type: 'boost', speed: r.speedNow });
     return true;
@@ -990,7 +995,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const inp = r.input || {}, wall = q.shape === 'wall';
     const lockStance = wall ? '5050' : stanceCell(leanOf(inp.steer || 0, 0, !!inp.pressDir), inp.pressDir || null);
     let onSpin = null;
-    const hs = r.mode === MODE.AIR ? Math.hypot(r.vx, r.vz) : r.speed;
+    const hs = r.mode === MODE.AIR ? hyp(r.vx, r.vz) : r.speed;
     const fromAir = r.mode === MODE.AIR;
     const air = r.airTime;
     r.mode = MODE.GRIND;
@@ -1022,7 +1027,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const sum = jib.railEnd(); // trick depth: the grind's stances, switch-ups and points
     const a = railAt(q, g.s, _ra);
     const tx = a.tx * g.dir, ty = a.ty * g.dir, tz = a.tz * g.dir;
-    const th = Math.hypot(tx, tz) || 1;
+    const th = hyp(tx, tz) || 1;
     let heading = Math.atan2(tx, tz);
     const railVy = ty * r.speed;
     let up = kind === 'perfect' ? GRIND.PERFECT_POP_UP : kind === 'pop' ? GRIND.EARLY_POP_UP : GRIND.END_HOP_UP;
@@ -1148,25 +1153,29 @@ export function createRider({ spawn = SPAWN } = {}) {
     const dx = Math.sin(r.heading), dz = Math.cos(r.heading);
     // the rail starts ahead, in range and lined up; riding the lane between two of them (the stairs between the
     // handrail and a side ledge) takes neither, unless one is much nearer (step 12)
-    const cands = [];
+    // (stage 3.4: the candidates go into a reused list, and the lane test's minima are kept in the loop)
+    const cands = _hopCands; cands.length = 0;
+    let nL = 0, nR = 0, minL = Infinity, minR = Infinity;
     const range = Math.max(GRIND.HOP_ON_RANGE, GRIND.HOP_ON_TIME * r.speed);
-    for (const q of RAILS_Q) {
+    for (let qi = 0; qi < RAILS_Q.length; qi++) {
+      const q = RAILS_Q[qi];
       if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
       const a = railAt(q, 0, _ra);
       const ox = a.x - r.x, oz = a.z - r.z;
       const ahead = ox * dx + oz * dz, signed = ox * dz - oz * dx, side = Math.abs(signed);
       // (rails starting up to 2 m beyond the range count for the lane test only)
       if (ahead < 0.3 || ahead > range + 2 || side > GRIND.HOP_ON_SIDE + 0.5) continue;
-      const th = Math.hypot(a.tx, a.tz) || 1;
+      const th = hyp(a.tx, a.tz) || 1;
       if (Math.abs(wrap(Math.atan2(a.tx / th, a.tz / th) - r.heading)) > GRIND.HOP_ON_ANGLE) continue;
       cands.push({ q, signed, side, hop: ahead <= range && side <= GRIND.HOP_ON_SIDE });
+      if (signed < 0) { nL++; minL = Math.min(minL, side); } else if (signed > 0) { nR++; minR = Math.min(minR, side); }
     }
-    const L = cands.filter((c) => c.signed < 0), Rr = cands.filter((c) => c.signed > 0);
-    const between = L.length && Rr.length
-      && Math.abs(Math.min(...L.map((c) => c.side)) - Math.min(...Rr.map((c) => c.side))) < GRIND.HOP_ON_BETWEEN;
-    for (const { q } of between ? [] : cands.filter((c) => c.hop)) {
+    const between = nL && nR && Math.abs(minL - minR) < GRIND.HOP_ON_BETWEEN;
+    for (let ci = 0; !between && ci < cands.length; ci++) {
+      if (!cands[ci].hop) continue;
+      const q = cands[ci].q;
       const b = railAt(q, Math.min(GRIND.HOP_ON_TARGET_S, q.length / 3), _rb);
-      const D = Math.hypot(b.x - r.x, b.z - r.z);
+      const D = hyp(b.x - r.x, b.z - r.z);
       const T = D / Math.max(1, r.speed);
       let vy = (b.y - r.y + 0.5 * AIR.GRAVITY * T * T) / T;
       vy = Math.max(vy, GRIND.HOP_ON_MIN_UP, Math.sqrt(2 * AIR.GRAVITY * Math.max(0, b.y - r.y + 0.12)));
@@ -1185,7 +1194,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       const n = nearestOnRail(q, r.x + dx * 0.5, r.z + dz * 0.5, _rn);
       const dh = n.y - r.y;
       if (n.d > GRIND.RIDE_INTO_SIDE || dh < 0.1 || dh > RIDE.BOX_HOP_MAX) continue;
-      const a = railAt(q, n.s, _ra), th = Math.hypot(a.tx, a.tz) || 1;
+      const a = railAt(q, n.s, _ra), th = hyp(a.tx, a.tz) || 1;
       const c = (dx * a.tx + dz * a.tz) / th;
       if (c < Math.cos(AIR.RAIL_LOCK_ANGLE)) continue; // only along its direction of travel
       if (q.length - n.s < 2) continue;
@@ -1206,12 +1215,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (isContour(q)) return false; // contour walls are ridden (stepWall)
     const across = Math.sin(r.heading) * side; // > 0 heading up the face
     if (across < 0.2) return false;
-    const run = Math.hypot(r.x - ox, r.z - oz) || 1e-6;
+    const run = hyp(r.x - ox, r.z - oz) || 1e-6;
     const steep = Math.abs(sh.h - shapeInfo(ox, oz).h) / run;
     if (sh.h < AIR.QP_TRIGGER * q.H && steep < AIR.QP_STEEP) return false;
     const along = Math.cos(r.heading) * r.speed;
     const up = Math.max(q.minUp ?? AIR.QP_MIN_UP, across * r.speed * 0.75); // C32: the Trough's walls launch higher
-    r.speed = Math.max(RIDE.SPEED_MIN, Math.hypot(along, AIR.QP_RETURN)); // never under the floor, even riding up into it
+    r.speed = Math.max(RIDE.SPEED_MIN, hyp(along, AIR.QP_RETURN)); // never under the floor, even riding up into it
     r.heading = Math.atan2(-side * AIR.QP_RETURN, along);
     takeoff(up, 'quarter', { from: q.id });
     return true;
@@ -1241,7 +1250,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   function wallExit(kind) {
     const w = r.wallRide, g = w.g;
     wallHeading(w, wallTheta(g, w.d, w.v));
-    r.speed = clamp(Math.hypot(w.va, w.ws), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+    r.speed = clamp(hyp(w.va, w.ws), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
     r.vy = groundVy(r);
     if (kind === 'floor' || kind === 'end') r.pipeLast = g.q.id;
@@ -1305,7 +1314,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (stroke && !w.steerWas && !w.pumped && w.d < g.xr / 2) {
       w.pumped = true; w.ws += (w.ws < 0 ? -1 : 1) * PIPE.PUMP_UP;
       r.stats.pumps++;
-      emit({ type: 'pump', side: Math.sign(r.steer), speed: Math.hypot(w.va, w.ws), gain: true, wall: q.id });
+      emit({ type: 'pump', side: Math.sign(r.steer), speed: hyp(w.va, w.ws), gain: true, wall: q.id });
     }
     w.steerWas = stroke;
     w.a = wallSlope(g, r.x, r.z, w.d);
@@ -1425,7 +1434,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.x = nx; r.z = nz; r.y = y;
     const th = wallTheta(g, w.d, w.v);
     wallHeading(w, th);
-    r.speed = Math.hypot(w.va, w.ws);
+    r.speed = hyp(w.va, w.ws);
     r.wallTheta = th * g.side;
     r.lean = RIDE.LEAN_MAX * r.steer;
     if (hit) wallExit('edge');
@@ -1454,7 +1463,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const p = wallPoint(g, g.xr - 0.02, w.v);
     r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]);
     r.heading = Math.atan2(hx, hz);
-    r.speed = clamp(Math.hypot(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+    r.speed = clamp(hyp(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     const popped = !!w.pop, perfect = !!w.perfect, trick = wallSet(w, popped, perfect);
     r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
     // a tap just after an unpopped lip still pops it (LATE_POP)
@@ -1496,7 +1505,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const p = wallPoint(g, w.d - 0.02, w.v);
     r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]) + 0.02;
     r.heading = Math.atan2(hx, hz);
-    r.speed = clamp(Math.hypot(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+    r.speed = clamp(hyp(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     const trick = wallSet(w, false, false);
     r.pendingSet = undefined; r.popDir = null; r.popCharge = undefined; // (no pop: the default tier)
     r.wallRide = null; r.wallZone = false; r.wallTheta = 0; r.lateWall = null;
@@ -1564,7 +1573,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const p = wallPoint(g, g.xr + 0.1, w.v);
     r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]) + PIPE.EXIT_CLEAR;
     r.heading = Math.atan2(hx, hz);
-    r.speed = clamp(Math.hypot(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+    r.speed = clamp(hyp(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     const perfect = !!w.perfect, trick = wallSet(w, true, perfect);
     r.wallRide = null; r.wallZone = false; r.wallTheta = 0; r.lateWall = null;
     emit({ type: 'pop', perfect, zone: perfect ? q.id : null, wall: q.id });
@@ -1593,7 +1602,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       va = alongH * ca - vy * sa;
       ws = out * Math.cos(th) + Math.sin(th) * (alongH * sa + vy * ca);
     } else { // riding on: the speed keeps its size, split between along the axis and across toward the wall
-      const sp = Math.hypot(vx, vz), n = Math.hypot(alongH, out) || 1;
+      const sp = hyp(vx, vz), n = hyp(alongH, out) || 1;
       va = sp * alongH / n; ws = sp * out / n;
     }
     r.wallRide = { g, d, v, a, ws: ws * k, va: va * k, top: 0, pop: 0, perfect: false, popDir: null, charge: 0, pumped: false, steerWas: Math.abs(r.steer) > PUMP.STEER };
@@ -1601,12 +1610,12 @@ export function createRider({ spawn = SPAWN } = {}) {
       // pipe plan P1: ridden on from the floor at LOCK_MIN or more, a locking wall locks on; a pop made just before
       // its foot is kept for the lip
       const w = r.wallRide;
-      w.lock = wallLocks(g) && out >= Math.sin(PIPE.LOCK_MIN) * Math.hypot(alongH, out);
+      w.lock = wallLocks(g) && out >= Math.sin(PIPE.LOCK_MIN) * hyp(alongH, out);
       w.pumpLeft = PIPE.AUTO_PUMP;
       // pipe plan P3: tell the display whether this wall locked (no: the line was too shallow: MORE ANGLE)
       if (wallLocks(g)) emit({ type: 'wall-lock', id: g.q.id, lock: w.lock, why: w.lock ? null : 'angle' });
       // pipe plan P5: a steered line into a pipe wall at EXIT_ANGLE or more is an exit line (it leaves on a pop)
-      w.exit = !!(g.q.pipe && g.q.exit !== false && out >= Math.sin(PIPE.EXIT_ANGLE) * Math.hypot(alongH, out) && r.time - r.steerAt <= PIPE.EXIT_STEER_T);
+      w.exit = !!(g.q.pipe && g.q.exit !== false && out >= Math.sin(PIPE.EXIT_ANGLE) * hyp(alongH, out) && r.time - r.steerAt <= PIPE.EXIT_STEER_T);
       if (r.wallPre !== null && r.time - r.wallPre <= PIPE.PRE_BUFFER + 0.1) { w.pop = 1; w.popDir = r.wallPreDir; w.charge = r.wallPreCharge; }
     }
     r.wallPre = null; r.wallPreDir = null; r.wallPreCharge = 0; r.wallAhead = false;
@@ -1809,7 +1818,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     }
 
     // the tow gates at the berm
-    for (const t of TOWS_Q) if (Math.hypot(t.gate[0] - r.x, t.gate[1] - r.z) < GRIND.TOW_GRAB_RANGE) { startTow(t); return; }
+    for (const t of TOWS_Q) if (hyp(t.gate[0] - r.x, t.gate[1] - r.z) < GRIND.TOW_GRAB_RANGE) { startTow(t); return; }
     if (autoHopOn()) return;
     boxSide();
     if (r.mode !== MODE.RIDE) return;
@@ -1892,7 +1901,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // stay on the ground; vertical speed is the ground's. A step (onto or off a box top, steeper than 45
     // degrees) is not a slope and gives no vertical speed
     // (park v2: on the mountain's snow, away from boxes, up to RIDE.SNOW_SLOPE_MAX is a slope: the Last Send's lip)
-    const rise = g1 - r.y, run = Math.hypot(nx - ox, nz - oz);
+    const rise = g1 - r.y, run = hyp(nx - ox, nz - oz);
     const stepRatio = garden || solidAt(nx, nz) || solidAt(ox, oz) ? 1.0 : Math.tan(RIDE.SNOW_SLOPE_MAX);
     r.vy = Math.abs(rise) > run * stepRatio + 1e-4 ? 0 : rise / dt;
     // stepping up across a cluster seam (a low step the side-wall rule lets through): the vertical speed is the new
@@ -1929,7 +1938,7 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   /** Air magnets: toward the rail a pop aims at, toward a rail the landing nearly meets, and toward the hoop. */
   function airMagnet(dt) {
-    const hs = Math.hypot(r.vx, r.vz) || 1;
+    const hs = hyp(r.vx, r.vz) || 1;
     const ux = r.vx / hs, uz = r.vz / hs;
     let ax = 0, az = 0;
     const tq = r.air.target ? RAIL_Q_BY_ID[r.air.target] : null;
@@ -1946,7 +1955,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       const p = railAt(q, clamp(n.s, 0.6, Math.max(0.6, q.length - 0.6)), _ra);
       let ex = p.x - px, ez = p.z - pz;
       if (sideOnly) { const l = ex * uz - ez * ux; ex = l * uz; ez = -l * ux; }
-      const d = Math.hypot(ex, ez);
+      const d = hyp(ex, ez);
       if (!sideOnly || d <= AIR.RAIL_MAGNET_RANGE) {
         r.railEta = r.time + T; // the trick director sizes to the rail the magnet is pulling onto
         const T2 = Math.max(0.08, T);
@@ -1964,14 +1973,14 @@ export function createRider({ spawn = SPAWN } = {}) {
         if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
         const n = nearestOnRail(q, r.landing.x, r.landing.z, _rn);
         if (n.d > AIR.RAIL_MAGNET_RANGE * 2 || r.y < n.y + 0.1) continue;
-        const a = railAt(q, n.s, _ra), th = Math.hypot(a.tx, a.tz) || 1;
+        const a = railAt(q, n.s, _ra), th = hyp(a.tx, a.tz) || 1;
         if (Math.abs(ux * a.tx + uz * a.tz) / th < Math.cos(AIR.RAIL_LOCK_ANGLE)) continue;
         if (pull(q, true)) break;
       }
     }
     r.vx += ax * dt; r.vz += az * dt;
     // a pull never slows the rider under the speed floor
-    const h2 = Math.hypot(r.vx, r.vz);
+    const h2 = hyp(r.vx, r.vz);
     if (h2 < RIDE.SPEED_MIN) { const k = RIDE.SPEED_MIN / Math.max(1e-6, h2); r.vx *= k; r.vz *= k; }
     // the armed ring (H1 or a world object's ring): pull toward its centre where the rider crosses its plane
     objects.magnet(r, dt);
@@ -1992,7 +2001,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // bonks: passing close to a target in the air, once each per air
     for (const b of BONK_TARGETS) {
       if (r.bonked.has(b.id)) continue;
-      const d = Math.hypot(b.x - r.x, b.z - r.z) - b.r;
+      const d = hyp(b.x - r.x, b.z - r.z) - b.r;
       if (d < SCORE.BONK_RANGE && r.y + 1.2 > b.y0 && r.y < b.y1 + 0.4) {
         r.bonked.add(b.id); r.stats.bonks++;
         const bt = jib.bonk(r.time); // trick depth W8: a tap inside BONK_TAP of it doubles it
@@ -2059,7 +2068,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       const k = r.latePop.k;
       r.latePop = null;
       r.vy = popLaunch(r.vy, perfectPopUp(k), k, true, AIR.GRAVITY); // (phone test 3: by the kicker's size)
-      const hs0 = Math.hypot(r.vx, r.vz) || 1, f = clamp(hs0 * RIDE.PERFECT_POP_SPEED_MOUNTAIN, RIDE.SPEED_MIN, RIDE.SPEED_MAX) / hs0;
+      const hs0 = hyp(r.vx, r.vz) || 1, f = clamp(hs0 * RIDE.PERFECT_POP_SPEED_MOUNTAIN, RIDE.SPEED_MIN, RIDE.SPEED_MAX) / hs0;
       r.vx *= f; r.vz *= f;
       emit({ type: 'pop', perfect: true, zone: k.id, late: true });
       addMeter(BOOST.PER_PERFECT_POP);
@@ -2086,11 +2095,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     // a ceiling slide holds the body as it is (inverted against the underside) until it ends (physics audit C.4)
     if (!r.contacts.slide) tricks.step(dt, { hold: !!input.hold, grab: grabFor(input), left: airLeft() });
     // sideways drift only: it turns the travel, it never adds speed (physics audit L3)
-    const hs = Math.hypot(r.vx, r.vz) || 1;
+    const hs = hyp(r.vx, r.vz) || 1;
     const rx = r.vz / hs, rz = -r.vx / hs;
     r.vx += rx * AIR.STEER_ACCEL * r.steer * dt;
     r.vz += rz * AIR.STEER_ACCEL * r.steer * dt;
-    { const k = hs / (Math.hypot(r.vx, r.vz) || 1); r.vx *= k; r.vz *= k; }
+    { const k = hs / (hyp(r.vx, r.vz) || 1); r.vx *= k; r.vz *= k; }
     const nvy = r.vy - AIR.GRAVITY * dt;
     let ny = r.y + (r.vy + nvy) * 0.5 * dt;
     r.vy = nvy;
@@ -2124,7 +2133,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         const inX = ox >= s.px0 && ox <= s.px1; // crossed a z face: the wall runs along x
         // trick depth W5: a tap just before the hit is a WALL BONK: no speed lost, and a lift off the wall
         const wb = jib.wallHit(r.time, { air: true, solid: s.id });
-        const hs0 = Math.max(RIDE.SPEED_MIN, Math.hypot(r.vx, r.vz) * (wb ? 1 : RIDE.WALL_SPEED_MUL));
+        const hs0 = Math.max(RIDE.SPEED_MIN, hyp(r.vx, r.vz) * (wb ? 1 : RIDE.WALL_SPEED_MUL));
         if (wb) { r.vy = Math.max(r.vy, wb.vy); emit({ type: 'wall-tap', solid: s.id, air: true, points: wb.points }); tricks.touched(); }
         if (inX) {
           const sg = Math.abs(r.vx) > 0.2 * hs0 ? Math.sign(r.vx) : (ox - s.px0 < s.px1 - ox ? -1 : 1);
@@ -2176,7 +2185,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     else if (r.mode === MODE.GRIND) { if (r.grind.kind === 'tow') stepTow(dt, input); else stepRail(dt, input); }
     else stepRide(dt, input);
     if (r.mode !== MODE.GRIND) r.railZone = false;
-    r.speedNow = r.mode === MODE.AIR ? Math.hypot(r.vx, r.vz) : r.speed;
+    r.speedNow = r.mode === MODE.AIR ? hyp(r.vx, r.vz) : r.speed;
     r.stats.minSpeed = Math.min(r.stats.minSpeed, r.speedNow);
     objects.step(r, ox, oy, oz, ev0); // world objects' sensors (sim/objects.js): events only
     r.run.top = Math.max(r.run.top, r.speedNow);

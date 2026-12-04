@@ -11,7 +11,7 @@
     "fbBindsOutsideGarden": 0,
     "domMutationsMedian": 2,
     "tileMsMean": 0.15,
-    "heapKBPerFrame": 330,
+    "heapKBPerFrame": 180,
     "domNodes": 450
   }
 }

@@ -30,6 +30,7 @@ import { OBJECTS, OBJ, collidersOf, clearance, objectsNear, RING_ZONES, portalMi
 import { HOOP_ZONE, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { GAPS } from '../park/layout.js';
 import { snowAt } from '../park/terrain.js';
+import { hyp } from './hyp.js';
 
 const H1 = { ...HOOP_ZONE, id: HOOP_ZONE.id, via: HOOP_ZONE.from, magnet: AIR.HOOP_MAGNET, gap: GAPS.find((g) => g.through === HOOP_ZONE.id) || null };
 
@@ -61,7 +62,7 @@ export const ringFrom = (id, perfect = false) => {
 
 // a tap object standing where a layout bonk already stands is that bonk (the BONKS table scores it)
 const BONK_IDS = new Set(BONK_TARGETS.map((b) => b.id));
-const bonkTwin = (o) => (o.existing && BONK_IDS.has(o.existing) ? o.existing : (BONK_TARGETS.find((b) => Math.hypot(b.x - o.at[0], b.z - o.at[1]) < 0.5) || {}).id || null);
+const bonkTwin = (o) => (o.existing && BONK_IDS.has(o.existing) ? o.existing : (BONK_TARGETS.find((b) => hyp(b.x - o.at[0], b.z - o.at[1]) < 0.5) || {}).id || null);
 /** Tap objects served by a layout bonk: object id -> bonk id. */
 export const BONK_TWINS = Object.fromEntries(OBJECTS.filter((o) => o.verb === 'tap').map((o) => [o.id, bonkTwin(o)]).filter(([, b]) => b));
 
@@ -119,7 +120,7 @@ export function createObjectSense(emit, addMeter = null) {
     const ex = g.x - (r.x + r.vx * T);
     const ey = g.y - (r.y + OBJ.CENTRE + r.vy * T - 0.5 * AIR.GRAVITY * T * T);
     // an object ring pulls only on the miss beyond RING_DEAD m: a line that already threads it is left alone (rule O8)
-    const d = Math.hypot(ex, ey), T2 = Math.max(0.1, T), dead = g === H1 ? 0 : OBJ_CFG.RING_DEAD;
+    const d = hyp(ex, ey), T2 = Math.max(0.1, T), dead = g === H1 ? 0 : OBJ_CFG.RING_DEAD;
     if (d <= dead) return;
     const a = Math.min(g.magnet, (2 * (d - dead)) / (T2 * T2));
     r.vx += (ex / d) * a * dt; r.vy += (ey / d) * a * dt;
@@ -129,7 +130,7 @@ export function createObjectSense(emit, addMeter = null) {
     const g = r.hoop;
     if (!g || !(oz < g.z && r.z >= g.z)) return;
     r.hoop = null;
-    const d = Math.hypot(r.x - g.x, r.y + OBJ.CENTRE - g.y), through = d < g.innerR;
+    const d = hyp(r.x - g.x, r.y + OBJ.CENTRE - g.y), through = d < g.innerR;
     // H1 scores through its GAPS row (THREADED) as before; an object ring scores THREAD, or its own name (SWISH)
     if (through && g === H1 && g.gap) { r.stats.gaps++; emit({ type: 'gap', id: g.gap.id, label: g.gap.label, points: g.gap.points }); }
     else if (through) r.stats.gaps++;
@@ -153,7 +154,7 @@ export function createObjectSense(emit, addMeter = null) {
       switch (o.verb) {
         case 'tap': {
           if (!((air && !BONK_TWINS[o.id]) || (o.ground && ride))) { st.near.delete(o.id); break; }
-          const d = Math.hypot(o.at[0] - r.x, o.at[1] - r.z) - o.r;
+          const d = hyp(o.at[0] - r.x, o.at[1] - r.z) - o.r;
           const inside = d < OBJ.BONK_RANGE && r.y + 1.2 > p.y0 && r.y < p.y1 + 0.4;
           if (air) { if (inside && !st.air.has(o.id)) { st.air.add(o.id); r.stats.bonks++; emit({ type: 'bonk', id: o.id, kind: o.kind, obj: true, ground: false, ...gold(o) }); goldScored(o); } }
           else {
@@ -220,7 +221,7 @@ export function createObjectSense(emit, addMeter = null) {
           let got = st.scrap.get(o.id);
           o.pts.forEach(([x, z, h], k) => {
             if (got && got.has(k)) return;
-            if (Math.hypot(r.x - x, r.z - z, r.y + OBJ.SCRAP_CENTRE - (snowAt(x, z) + h)) < OBJ.SCRAP_R) {
+            if (hyp(r.x - x, r.z - z, r.y + OBJ.SCRAP_CENTRE - (snowAt(x, z) + h)) < OBJ.SCRAP_R) {
               if (!got) st.scrap.set(o.id, (got = new Set()));
               got.add(k);
               emit({ type: 'scrap', id: o.id, n: got.size, of: o.pts.length, ...gold(o) });
@@ -232,7 +233,7 @@ export function createObjectSense(emit, addMeter = null) {
         default: break;
       }
       // a slash on the snow near a spray target or a pass object
-      if (slash && ride && p.spray && !st.sprayed.has(o.id) && Math.hypot(r.x - p.spray.x, r.z - p.spray.z) <= p.spray.reach) {
+      if (slash && ride && p.spray && !st.sprayed.has(o.id) && hyp(r.x - p.spray.x, r.z - p.spray.z) <= p.spray.reach) {
         st.sprayed.add(o.id);
         emit({ type: 'spray', id: o.id });
       }

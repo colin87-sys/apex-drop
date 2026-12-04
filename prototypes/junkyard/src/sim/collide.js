@@ -14,6 +14,7 @@
 //         { type: 'smack', id, part, speed, lost, cancelled, ... }, { type: 'brush', id }.
 import { COLLIDE, RIDE } from '../config.js';
 import { collidersNear } from '../park/colliders.js';
+import { hyp } from './hyp.js';
 
 const HALF = COLLIDE.BODY_LEN / 2, R = COLLIDE.BODY_R;
 const SAMPLES = 9;
@@ -48,7 +49,7 @@ function segSeg(p1, q1, p2, q2) {
     }
   }
   const P = [p1[0] + d1[0] * s, p1[1] + d1[1] * s, p1[2] + d1[2] * s], Q = [p2[0] + d2[0] * t, p2[1] + d2[1] * t, p2[2] + d2[2] * t];
-  return { d: Math.hypot(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]), s, P, Q };
+  return { d: hyp(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]), s, P, Q };
 }
 
 /**
@@ -68,7 +69,7 @@ export function contact(c, B, H) {
   for (let i = 0; i < SAMPLES; i++) {
     const s = i / (SAMPLES - 1), P = [B[0] + (H[0] - B[0]) * s, B[1] + (H[1] - B[1]) * s, B[2] + (H[2] - B[2]) * s];
     const qx = Math.min(b.x1, Math.max(b.x0, P[0])), qy = Math.min(b.y1, Math.max(b.y0, P[1])), qz = Math.min(b.z1, Math.max(b.z0, P[2]));
-    let d = Math.hypot(P[0] - qx, P[1] - qy, P[2] - qz), n;
+    let d = hyp(P[0] - qx, P[1] - qy, P[2] - qz), n;
     if (d > 1e-9) n = [(P[0] - qx) / d, (P[1] - qy) / d, (P[2] - qz) / d];
     else {
       // inside: out through the nearest face
@@ -101,7 +102,7 @@ function ceilingDrop(c, seg) {
       if (L2 < 1e-6) return null;
       const t = Math.max(0, Math.min(1, ((P[0] - c.a[0]) * ex + (P[2] - c.a[2]) * ez) / L2));
       const qx = c.a[0] + ex * t, qz = c.a[2] + ez * t, qy = c.a[1] + (c.b[1] - c.a[1]) * t;
-      if (Math.hypot(P[0] - qx, P[2] - qz) > c.r + R) continue;
+      if (hyp(P[0] - qx, P[2] - qz) > c.r + R) continue;
       bottom = qy - c.r; mid = qy;
     }
     if (P[1] > mid) return null;
@@ -194,16 +195,16 @@ export function airContacts(r, rot, emit, cb) {
         const smack = !boardEnd && !cb.tapRecent() && up > COLLIDE.CEILING_SMACK;
         if (smack) {
           // the head or the body driven up into it fast: a smack, the upward speed turned down, the speed along kept
-          const hs0 = Math.hypot(r.vx, r.vz), sp0 = Math.hypot(r.vx, r.vy, r.vz);
+          const hs0 = hyp(r.vx, r.vz), sp0 = hyp(r.vx, r.vy, r.vz);
           r.vy = -COLLIDE.RESTITUTION * up - 1;
           r.vx *= COLLIDE.SMACK_KEEP; r.vz *= COLLIDE.SMACK_KEEP;
-          const hs = Math.hypot(r.vx, r.vz);
+          const hs = hyp(r.vx, r.vz);
           if (hs < RIDE.SPEED_MIN && hs0 >= RIDE.SPEED_MIN) { r.vx *= RIDE.SPEED_MIN / hs; r.vz *= RIDE.SPEED_MIN / hs; }
           if (!(r.time < (st.smackAt[key] ?? -1e9) + COLLIDE.SMACK_AGAIN)) {
             st.smackAt[key] = r.time; st.seen.add(key);
             const cancelled = cb.smack();
             const part = k.s * COLLIDE.BODY_LEN >= COLLIDE.BODY_LEN - 0.35 ? 'head' : 'body';
-            emit({ type: 'smack', id: key, kind: c.cls, part, inverted, speed: up, lost: sp0 - Math.hypot(r.vx, r.vy, r.vz), cancelled, x: r.x, y: r.y, z: r.z, nx: 0, ny: -1, nz: 0 });
+            emit({ type: 'smack', id: key, kind: c.cls, part, inverted, speed: up, lost: sp0 - hyp(r.vx, r.vy, r.vz), cancelled, x: r.x, y: r.y, z: r.z, nx: 0, ny: -1, nz: 0 });
             done.push('smack');
           }
           continue;
@@ -259,14 +260,14 @@ export function airContacts(r, rot, emit, cb) {
       continue;
     }
     // a smack: the normal part of the velocity reversed at RESTITUTION, the tangential part kept at SMACK_KEEP
-    const hs0 = Math.hypot(r.vx, r.vz), sp0 = Math.hypot(r.vx, r.vy, r.vz);
+    const hs0 = hyp(r.vx, r.vz), sp0 = hyp(r.vx, r.vy, r.vz);
     if (vn < 0) {
       const tx = r.vx - vn * k.n[0], ty = r.vy - vn * k.n[1], tz = r.vz - vn * k.n[2];
       const kn = -COLLIDE.RESTITUTION * vn;
       r.vx = tx * COLLIDE.SMACK_KEEP + kn * k.n[0]; r.vy = ty * COLLIDE.SMACK_KEEP + kn * k.n[1]; r.vz = tz * COLLIDE.SMACK_KEEP + kn * k.n[2];
     }
     if (k.n[1] < -0.7) r.vy = Math.min(r.vy, -1);
-    const hs = Math.hypot(r.vx, r.vz);
+    const hs = hyp(r.vx, r.vz);
     if (hs < RIDE.SPEED_MIN && hs0 >= RIDE.SPEED_MIN) {
       // never slower than the floor across the ground: along the surface, or straight back out
       const m = hs > 1e-3 ? RIDE.SPEED_MIN / hs : 0;
@@ -277,7 +278,7 @@ export function airContacts(r, rot, emit, cb) {
       st.seen.add(key);
       const cancelled = cb.smack();
       const part = boardEnd ? 'board' : k.s * COLLIDE.BODY_LEN >= COLLIDE.BODY_LEN - 0.35 ? 'head' : 'body';
-      emit({ type: 'smack', id: key, kind: c.cls, part, inverted, speed: closing, lost: sp0 - Math.hypot(r.vx, r.vy, r.vz), cancelled, x: r.x, y: r.y, z: r.z, nx: k.n[0], ny: k.n[1], nz: k.n[2] });
+      emit({ type: 'smack', id: key, kind: c.cls, part, inverted, speed: closing, lost: sp0 - hyp(r.vx, r.vy, r.vz), cancelled, x: r.x, y: r.y, z: r.z, nx: k.n[0], ny: k.n[1], nz: k.n[2] });
       done.push('smack');
     }
   }

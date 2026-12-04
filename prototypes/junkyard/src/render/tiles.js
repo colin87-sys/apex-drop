@@ -42,6 +42,7 @@ export const TILES = {
   WORKER_JOBS: 2, // pieces in the worker at once
   WORKER_WAIT: 4, // frames a finished piece waits for a frame that did not miss
   MISS_MS: 25, // a frame over this missed (1.5 x 16.7 ms)
+  WORKER_TIMEOUT_MS: 4000, // no answer from the worker for this long: build on the main thread
 };
 
 const L2 = LEVELS[2].size, L1 = LEVELS[1].size, L0 = LEVELS[0].size;
@@ -135,7 +136,7 @@ export function createTerrain(scene, material, opts = {}) {
   let job = null; // the piece being built: { piece, gen, t0 }
   // the worker path: pieces in the worker or finished and waiting (by key), finished pieces in arrival order
   const pending = new Map(), done = [];
-  let worker = null, nextId = 1;
+  let worker = null, nextId = 1, oldestSent = 0; // oldestSent: when the oldest piece still in the worker was sent
   const keyOf = (p) => (p.level === 0 ? `t:${p.tile.key}` : p.q !== undefined ? `q:${p.node.key}:${p.q}` : `n:${p.node.key}`);
   if (T.worker && typeof Worker !== 'undefined') {
     try {
@@ -144,6 +145,7 @@ export function createTerrain(scene, material, opts = {}) {
       worker.onmessage = (e) => {
         const p = ids.get(e.data.id);
         ids.delete(e.data.id);
+        oldestSent = ids.size ? performance.now() : 0;
         if (!p) return;
         if (e.data.error) { console.warn('tile worker:', e.data.error); fallBack(); return; }
         done.push({ piece: p, arrays: e.data.arrays, frame: frameNo });
@@ -151,6 +153,7 @@ export function createTerrain(scene, material, opts = {}) {
       worker.onerror = (e) => { console.warn('tile worker failed; building on the main thread', e.message || e); fallBack(); };
       worker.send = (p) => {
         const id = nextId++;
+        if (!ids.size) oldestSent = performance.now();
         ids.set(id, p);
         pending.set(keyOf(p), p);
         if (p.level === 0) worker.postMessage({ id, kind: 'tile', x0: p.tile.x0, z0: p.tile.z0 });
@@ -161,7 +164,7 @@ export function createTerrain(scene, material, opts = {}) {
   }
   function fallBack() {
     if (worker) { try { worker.terminate(); } catch { /* gone */ } }
-    worker = null;
+    worker = null; oldestSent = 0;
     pending.clear(); done.length = 0;
   }
   /** Is a finished piece still missing (prebuild may have built it meanwhile)? */
@@ -280,6 +283,8 @@ export function createTerrain(scene, material, opts = {}) {
       finishPiece(d.piece, d.arrays);
       uploaded = true;
     }
+    // a worker that started but never answers (a host that blocks it): after WORKER_TIMEOUT_MS build here instead
+    if (oldestSent && performance.now() - oldestSent > T.WORKER_TIMEOUT_MS) { console.warn('tile worker silent; building on the main thread'); fallBack(); }
     let inWorker = 0;
     for (const p of pending.values()) if (!done.some((d) => d.piece === p)) inWorker++;
     while (worker && inWorker < T.WORKER_JOBS) {
