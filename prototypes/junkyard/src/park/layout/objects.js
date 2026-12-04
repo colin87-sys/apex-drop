@@ -86,7 +86,7 @@ knock('K-PL2', 'Foam sponsor wall, King One', 'foam', 'PLX1', [[-0.8, 1240], [0.
 spray('Y-PL1', 'King Two cut-out crowd', 'crowd', 'PLX2', [4.5, 1352], { phase: 'run-out' });
 scrap('S-PL1', 'King Three arc', 'PLX3', [[0, 1417.1, 10.0], [0, 1420.2, 13.8], [0, 1423.4, 14.8], [0, 1426.5, 15.1], [0, 1429.7, 14.5]], { auto: ['main'] });
 tap('T-PL2', 'Crown bell', 'bell', 'PLK6', [1.6, 1500.6], 0, 0.7, {});
-tap('T-PL0', 'The pink bonk wall', 'panel', 'PLR1', [-6, 950], 0, 1.0, { existing: 'PLB1', r: 0.6, auto: ['provingLeft'], cat: 'E-005' });
+tap('T-PL0', 'The pink bonk wall', 'panel', 'PLR1', [-4.5, 950], 0, 1.0, { existing: 'PLB1', r: 0.6, auto: ['provingLeft'], cat: 'E-005' });
 knock('K-PL5', 'Sponsor boards, left line', 'aboard', 'PLK1', [[-8.1, 962], [-10.7, 970], [-11.2, 978]], { H: 1.1, r: 0.5 });
 tap('T-PL4', 'Sawblade bell', 'bell', 'PLK5', [2, 1014.9], 0, 2.8, {});
 gate('G-PL4', 'Understudy gate 1', 'flag', 'PLK2', [26, 1125], [31, 1125], { phase: 'rest', H: 4, set: 'understudy gates' });
@@ -99,13 +99,13 @@ tap('T-GD1', 'Oil drum on D1, left (moved from px -4.8 to -3.2)', 'drum', 'K1', 
 tap('T-GD2', 'Oil drum on D1, right (moved from px 4.8 to 3.2)', 'drum', 'K1', [3.2, 1671], 2.59, 3.49, { existing: 'B2', r: 0.3, on: 'D1', ground: true, set: 'drums' });
 over('V-GD1', 'The bus (BUS GAP)', 'bus', 'K4', [-5.5, 5.5, 1734.75, 1737.25], 3.0, { existing: 'D3', points: 0, quiet: true, auto: ['main'] });
 tap('T-GD4', 'Road sign (ground tap; moved from (15, 1756) to (20.6, 1758))', 'sign', 'P3', [20.6, 1758], 0, 2.4, { existing: 'B4', r: 0.45, ground: true, phase: 'run-out' });
-tap('T-GD6', 'Propane tank (ground tap; moved from (12, 1804) to (5.4, 1796))', 'propane', 'SP', [5.4, 1796], 0, 2.4, { existing: 'B6', r: 0.5, ground: true, phase: 'run-out' });
+tap('T-GD6', 'Propane tank (ground tap; moved from (12, 1804) to (5.4, 1801.5))', 'propane', 'SP', [5.4, 1801.5], 0, 2.4, { existing: 'B6', r: 0.5, ground: true, phase: 'run-out' });
 knock('K-GD3', 'Tyre stacks', 'tyres', 'LSA4', [[33.4, 1822], [33.4, 1824.5], [33.4, 1827]], { H: 1.4, r: 0.55 });
 
 // ---------------- The Last Send ----------------
 scrap('S-LS1', 'Chute arc', 'LSK2', [[0, 1930.2, 8.5], [0, 1935.1, 10.3], [0, 1940, 11.5], [0, 1944.9, 12.2], [0, 1949.9, 11.8]], { auto: ['main'] });
 over('V-LS1', 'The crushed cars and the bus (THE LAST SEND)', 'cars', 'LSK1', [-7, 7, 2080.4, 2096.1], 3.0, { existing: 'LS-STACK1', points: 0, quiet: true, auto: ['main', 'yard', 'courts'] });
-scrap('S-LS2', 'Last Send arc', 'LSK1', [[0, 2100.4, 30.5], [0, 2103.6, 32.8], [0, 2106.7, 33.3], [0, 2109.9, 33.1], [0, 2113.0, 32.4]], { auto: ['main', 'yard', 'courts'] });
+scrap('S-LS2', 'Last Send arc', 'LSK1', [[0, 2100.4, 30.6], [0, 2103.6, 32.9], [0, 2106.7, 33.4], [0, 2109.9, 33.2], [0, 2113, 32.6]], { auto: ['main', 'yard', 'courts'] });
 gate('G-LS-T', 'Finish tape', 'tape', 'FIN', [-11, 2289], [11, 2289], { auto: ['main', 'yard', 'courts'], H: 1.2, phase: 'ride' });
 
 // ---------------- Spray targets (a slash within reach of the target on a bank) ----------------

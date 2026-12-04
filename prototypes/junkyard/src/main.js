@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { SIM, PALETTE, CAMERA } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { resolveShotCam } from './render/shotCams.js';
+import { portraitFov } from './render/camera.js';
 import { createMapOverlay, MAP_W, MAP_H, drawParkMap } from './debug/mapView.js';
 import { createAdaptiveScale } from './render/quality.js';
 import { createPerfOverlay } from './debug/perfOverlay.js';
@@ -30,7 +31,7 @@ function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  camera.fov = shotFov || (w >= h ? CAMERA.FOV_LANDSCAPE : CAMERA.FOV_PORTRAIT);
+  camera.fov = shotFov || (w >= h ? CAMERA.FOV_LANDSCAPE : Math.max(CAMERA.FOV_PORTRAIT, portraitFov(camera.aspect)));
   camera.updateProjectionMatrix();
 }
 window.addEventListener('resize', resize);

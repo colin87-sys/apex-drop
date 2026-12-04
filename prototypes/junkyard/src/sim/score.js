@@ -5,7 +5,7 @@
 //   s.event(e, rider)  // every rider event, in order
 //   s.step(dt, rider)  // once per simulation step: the line timer, Flow
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
-import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE } from '../config.js';
+import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS } from '../config.js';
 import { laneAt } from '../park/zones.js';
 
 // controls fix: plain riding a line survives (LINE_OPEN, then a LINE_FADE it can be saved in)
@@ -81,6 +81,28 @@ export function createScore() {
       if (s.flow >= 100) { s.flowOn = true; s.flowT = SCORE.FLOW_TIME; s.out.push({ type: 'flow', on: true }); }
     }
     s.out.push({ type: 'entry', ...entry, total: lineTotal(), mult: multiplier() });
+    return entry;
+  }
+
+  /**
+   * World objects (FABLE-WORLD-OBJECTS-PLAN.md 4.1, stage W1): a smaller kind of entry, so the objects pay the line
+   * without reshaping it (the plan's balance limit: the autopilot's banked total per line rises 15% at most, and
+   * rule O8: lap times within 0.3 s, which the Flow cruise boost would break). An object entry joins the open line's
+   * points (and its multiplier at the bank) but adds no key to the multiplier, does not hold the line open, does not
+   * link and does not fill Flow; with no line open its points bank at once. Repeats within a line as add().
+   */
+  function addObject(name, base, family = 'other') {
+    const L = s.line;
+    let rep = 1, n = 1;
+    if (L) { L.objNames = L.objNames || new Map(); n = (L.objNames.get(name) || 0) + 1; L.objNames.set(name, n); rep = n === 1 ? 1 : n === 2 ? SCORE.REPEAT_2 : SCORE.REPEAT_N; }
+    const pts = Math.round(base * rep * (s.flowOn ? SCORE.FLOW_MUL : 1));
+    s.run.lanes[s.lane || 'main'] += pts;
+    if (L) L.raw += pts;
+    else { s.banked += pts; s.run.banked += pts; }
+    const entry = { name, family, pts, repeat: n, object: true };
+    s.recent.push(entry);
+    if (s.recent.length > 4) s.recent.shift();
+    s.out.push({ type: 'entry', ...entry, total: lineTotal(), mult: multiplier(), loose: !L });
     return entry;
   }
 
@@ -163,9 +185,9 @@ export function createScore() {
         else if (e.kind === 'carve' && e.top >= PIPE.LINK_TOP * e.height) { feature(); add('WALL CARVE', 'other', SCORE.WALL_CARVE); }
         break;
       case 'bonk':
-        add('BONK', 'other', SCORE.BONK);
-        s.line.bonks++;
-        if (s.line.bonks >= 3) spot('bonks');
+        if (e.obj) addObject(e.ground ? 'GROUND TAP' : 'BONK', e.ground ? OBJECTS.GROUND_TAP : OBJECTS.TAP);
+        else add('BONK', 'other', SCORE.BONK);
+        if (s.line) { s.line.bonks++; if (s.line.bonks >= 3) spot('bonks'); }
         break;
       // physics audit C.4: air contacts with the park's objects (sim/collide.js)
       case 'graze':
@@ -176,6 +198,7 @@ export function createScore() {
           if (s.line.bonks >= 3) spot('bonks');
         } else if (e.how === 'wire') add('WIRE TAP', 'other', SCORE.WIRE_TAP);
         else if (e.how === 'roof') { feature(); add('ROOF TAP', 'other', SCORE.ROOF_TAP); }
+        else if (e.how === 'close' && e.obj) addObject('CLOSE CALL', e.points);
         else if (e.how === 'close') add('CLOSE CALL', 'other', SCORE.CLOSE_CALL * (e.inverted || e.trick ? 2 : 1));
         break;
       case 'graze-end': if (e.time > 0.05) add('CEILING SLIDE', 'other', SCORE.CEILING_PER_S * e.time); break;
@@ -183,6 +206,23 @@ export function createScore() {
       case 'smack':
         if (s.link.steps > 0) { s.link.steps--; s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul(), drop: true }); }
         s.out.push({ type: 'smack', id: e.id });
+        break;
+      // world objects (sim/objects.js, FABLE-WORLD-OBJECTS-PLAN.md 4.1): H1 scores through 'gap' (THREADED)
+      case 'hoop':
+        if (e.through && !e.h1) addObject(e.label || 'THREAD', e.points ?? OBJECTS.THREAD, 'gap');
+        else if (e.rim) addObject('RIM', OBJECTS.RIM_POINTS);
+        break;
+      case 'gate': addObject('GATE', OBJECTS.GATE + OBJECTS.GATE_SET * ((e.n || 1) - 1)); break;
+      case 'over': addObject('OVER', OBJECTS.OVER, 'gap'); break;
+      case 'under': addObject('LIMBO', OBJECTS.LIMBO + (e.gap < OBJECTS.LIMBO_LOW_GAP ? OBJECTS.LIMBO_LOW : 0)); break;
+      case 'knock':
+        addObject('SMASH', OBJECTS.SMASH);
+        if (e.n === e.of && e.of > 1) addObject('STRIKE', OBJECTS.STRIKE);
+        break;
+      case 'spray': addObject('SPRAYED', OBJECTS.SPRAYED); break;
+      case 'scrap':
+        addObject('SCRAP', OBJECTS.SCRAP);
+        if (e.n === e.of) addObject('SCRAP LINE', OBJECTS.SCRAP_LINE);
         break;
       case 'roof':
         add('ROOF RIDE', 'other', SCORE.ROOF_RIDE);

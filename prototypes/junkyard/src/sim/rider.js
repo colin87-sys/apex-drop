@@ -16,11 +16,13 @@ import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GA
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
-import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, HOOP_ZONE, laneAt } from '../park/zones.js';
+import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
 import { createTricks } from './tricks.js';
 import { shapeLaunch, perfectPopUp, snowWall } from './launch.js';
 import { airContacts, newContacts } from './collide.js';
+import { createObjectSense, ringFrom } from './objects.js';
+import { wallsNear, wallAt, wallDist, wallSpan } from '../park/colliders.js';
 import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, TOWS_Q, towAt } from './railQuery.js';
 
 const QUARTER_BY_ID = Object.fromEntries(QUARTERS.map((q) => [q.id, q]));
@@ -297,7 +299,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     excludeUntil: 0,
     gapFrom: null, // the rail a gap pop left from
     bonked: new Set(),
-    hoop: false, // the hoop magnet is live (after a K6 takeoff, until the hoop plane)
+    hoop: null, // the armed ring (sim/objects.js RINGS): after a take-off from its parent, until its plane
     railZone: false, // inside a rail's gold pop zone
     pressHeld: false,
     meter: 0, // fun pass 1d: the boost meter 0..1, filled by tricks, grabs, rails and perfects
@@ -319,6 +321,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   // start moving with the ground, so a spawn on a steep face rides on instead of taking off
   r.vy = groundVy(r);
   const emit = (e) => { r.events.push({ t: r.time, ...e }); };
+  const objects = createObjectSense(emit);
   const tricks = createTricks(r, emit);
   r.tricks = tricks;
   r.pressT = 0;
@@ -516,10 +519,68 @@ export function createRider({ spawn = SPAWN } = {}) {
       emit({ type: 'wall', solid: s.id });
       return;
     }
+    // physics audit C3: the objects that stand on the snow (buildings, vehicles, masts, trees, fences) are walls with
+    // no top: the same look-ahead turn along the face and the same speed cost
+    for (const w of wallsNear(r.z)) {
+      const k = wallAhead(w, r.x, r.z, dx, dz, look);
+      if (!k) continue;
+      const [y0, y1] = wallSpan(w, r.x + dx * k.t, r.z + dz * k.t);
+      if (r.y + 1.5 < y0 || r.y > y1 - 0.3) continue;
+      // as low as a box the rider hops (a catch fence, a low hut): hop it, as the box rule does
+      const dh = y1 - r.y;
+      if (dh <= RIDE.BOX_HOP_MAX) {
+        const tEdge = Math.max(0.12, k.t / Math.max(1, r.speed)), need = dh + 0.25;
+        // never more than a strong ollie: right at the fence a hop that would clear it in time would fly 8 m up
+        const vMax = 1.1 * Math.sqrt(2 * AIR.GRAVITY * need);
+        takeoff(Math.min(vMax, Math.max(Math.sqrt(2 * AIR.GRAVITY * need), (need + 0.5 * AIR.GRAVITY * tEdge * tEdge) / tEdge)), 'hop');
+        r.stats.hops++;
+        emit({ type: 'hop', solid: w.id });
+        return;
+      }
+      const along = dx * k.tx + dz * k.tz;
+      const sgn = Math.abs(along) > 0.05 ? Math.sign(along) : 1;
+      r.wall = { target: Math.atan2(k.tx * sgn, k.tz * sgn), left: RIDE.WALL_TURN_TIME, id: w.id };
+      r.speed *= RIDE.WALL_SPEED_MUL;
+      r.wallCooldown = 0.6;
+      r.stats.walls++;
+      emit({ type: 'wall', solid: w.id, object: true });
+      return;
+    }
+  }
+  /** Where a look-ahead ray from (x, z) along (dx, dz) first meets a ground wall within `look` m: its face tangent. */
+  function wallAhead(w, x, z, dx, dz, look) {
+    if (Math.max(x, x + dx * look) < w.px0 - 0.5 || Math.min(x, x + dx * look) > w.px1 + 0.5 || Math.max(z, z + dz * look) < w.pz0 - 0.5 || Math.min(z, z + dz * look) > w.pz1 + 0.5) return null;
+    if (wallDist(w, x, z).d <= 0) return null; // already inside (a spawn, a landing): blockSolids pushes out
+    for (let t = 0.5; t <= look; t += 0.5) {
+      const k = wallDist(w, x + dx * t, z + dz * t);
+      if (k.d <= 0.05) {
+        const n = wallDist(w, x + dx * (t - 0.5), z + dz * (t - 0.5));
+        return { tx: -n.nz, tz: n.nx, t };
+      }
+    }
+    return null;
   }
 
   /** Never move into a box whose top is out of reach: slide along its wall instead. */
   function blockSolids(ox, oz, nx, nz, footY) {
+    // physics audit C3: never into an object that stands on the snow; slide along its face, and a hard hit is a smack
+    const w = wallAt(nx, nz, footY);
+    if (w && wallSpan(w, nx, nz)[1] - footY > RIDE.BOX_HOP_MAX + 0.1) {
+      const n = wallDist(w, ox, oz), mx = nx - ox, mz = nz - oz, into = -(mx * n.nx + mz * n.nz);
+      const sx = into > 0 ? mx + into * n.nx : mx, sz = into > 0 ? mz + into * n.nz : mz;
+      let px = ox + sx, pz = oz + sz;
+      if (wallAt(px, pz, footY)) { px = ox; pz = oz; }
+      const closing = r.dt > 0 ? into / r.dt : 0;
+      if (closing > COLLIDE.WALL_SMACK && r.time - (r.wallSmackAt || -9) > COLLIDE.SMACK_AGAIN) {
+        r.wallSmackAt = r.time;
+        r.stagger = COLLIDE.STAGGER;
+        r.speed = Math.max(RIDE.SPEED_MIN, r.speed * COLLIDE.SMACK_KEEP);
+        r.stats.smacks = (r.stats.smacks || 0) + 1;
+        emit({ type: 'wall', solid: w.id, object: true, smack: true });
+        emit({ type: 'smack', id: w.id, kind: 'solid', part: 'body', ground: true, inverted: false, speed: closing, lost: closing * (1 - COLLIDE.SMACK_KEEP), cancelled: false, x: r.x, y: r.y, z: r.z, nx: n.nx, ny: 0, nz: n.nz });
+      }
+      return [px, pz, true];
+    }
     const s = solidAt(nx, nz);
     if (!s || s.top === undefined || s.top - footY <= RIDE.BOX_HOP_MAX + 0.1) return [nx, nz, false];
     const inX = ox >= s.px0 && ox <= s.px1, inZ = oz >= s.pz0 && oz <= s.pz1;
@@ -540,7 +601,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     return [nx, nz, hit, along];
   }
 
-  const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null } });
+  // (physics audit C3: with the park's colliders, so r.landing.hit names a solid or overhead object ahead)
+  const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null }, colliders: true });
 
   function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false } = {}) {
     // park v2 (corrections C48, C54): off a mountain kicker the rider's speed is its speed along the lip, so the
@@ -571,7 +633,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.latePop = lk && lk.zone !== 'garden' ? { t: r.time, k: lk } : null;
     endContact();
     r.contacts = newContacts(); // physics audit C.4: this air's taps, close calls and smacks
-    r.hoop = r.takeoffFrom === HOOP_ZONE.from;
+    r.hoop = ringFrom(r.takeoffFrom); // the ring this take-off arms (sim/objects.js), or null
     tricks.takeoff();
     r.railEta = -1;
     r.predictIn = 0;
@@ -636,7 +698,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       else if (gp.onto) hit = surface === gp.onto;
       if (hit) { r.stats.gaps++; emit({ type: 'gap', id: gp.id, label: gp.label, points: gp.points }); }
     }
-    r.airTime = 0; r.landing = null; r.wall = null; r.hoop = false; r.gapFrom = null;
+    r.airTime = 0; r.landing = null; r.wall = null; r.hoop = null; r.gapFrom = null;
   }
 
   /** Back down on a contour wall (FABLE-REVIEW 2a item 7): no heading snap; the velocity is projected on the wall
@@ -657,7 +719,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.stats.landings++;
     r.pump.landAt = r.time;
     emit({ type: 'land', grade: res.grade, airTime: r.airTime, from: r.takeoffFrom, surface: 'snow', x: r.x, z: r.z, speed: r.speed, e: res.e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, wall: on ? r.wallRide.g.q.id : null });
-    r.airTime = 0; r.landing = null; r.wall = null; r.hoop = false; r.gapFrom = null;
+    r.airTime = 0; r.landing = null; r.wall = null; r.hoop = null; r.gapFrom = null;
   }
 
   /** The end of an air (onto snow, a box or a rail): the landing snap, the grade and this air's tricks. */
@@ -728,7 +790,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     emit({ type: 'grind', rail: q.id, shape: q.shape, material: q.material, how, dir, speed: r.speed });
     const gp = r.gapFrom && GAP_BY_RAIL[r.gapFrom];
     if (gp && gp.to === q.id) { r.stats.gaps++; emit({ type: 'gap', id: gp.id, label: gp.label, points: gp.points }); }
-    r.airTime = 0; r.landing = null; r.hoop = false; r.gapFrom = null;
+    r.airTime = 0; r.landing = null; r.hoop = null; r.gapFrom = null;
   }
 
   function railStyle(g) {
@@ -1202,6 +1264,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   function stepRide(dt, input) {
+    r.dt = dt;
     const garden = inGarden(r.x, r.z);
     const target = clamp(input.steer || 0, -1, 1);
     r.steer += clamp(target - r.steer, -RIDE.STEER_FOLLOW * dt, RIDE.STEER_FOLLOW * dt);
@@ -1407,15 +1470,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     // a pull never slows the rider under the speed floor
     const h2 = Math.hypot(r.vx, r.vz);
     if (h2 < RIDE.SPEED_MIN) { const k = RIDE.SPEED_MIN / Math.max(1e-6, h2); r.vx *= k; r.vz *= k; }
-    // the hoop: pull toward the centre of H1 where the rider crosses its plane
-    if (r.hoop && r.vz > 0.5 && r.z < HOOP_ZONE.z) {
-      const T = (HOOP_ZONE.z - r.z) / r.vz;
-      const ex = HOOP_ZONE.x - (r.x + r.vx * T);
-      const ey = HOOP_ZONE.y - (r.y + 0.8 + r.vy * T - 0.5 * AIR.GRAVITY * T * T);
-      const d = Math.hypot(ex, ey), T2 = Math.max(0.1, T);
-      const a = Math.min(AIR.HOOP_MAGNET, (2 * d) / (T2 * T2));
-      if (d > 1e-4) { r.vx += (ex / d) * a * dt; r.vy += (ey / d) * a * dt; }
-    }
+    // the armed ring (H1 or a world object's ring): pull toward its centre where the rider crosses its plane
+    objects.magnet(r, dt);
   }
 
   const CONTACT_CB = {
@@ -1439,14 +1495,8 @@ export function createRider({ spawn = SPAWN } = {}) {
         emit({ type: 'bonk', id: b.id, kind: b.kind });
       }
     }
-    // threading the hoop
-    if (r.hoop && oz < HOOP_ZONE.z && r.z >= HOOP_ZONE.z) {
-      r.hoop = false;
-      const d = Math.hypot(r.x - HOOP_ZONE.x, r.y + 0.8 - HOOP_ZONE.y);
-      const gp = GAPS.find((g) => g.through === HOOP_ZONE.id);
-      if (d < HOOP_ZONE.innerR) { r.stats.gaps++; emit({ type: 'gap', id: gp.id, label: gp.label, points: gp.points }); }
-      emit({ type: 'hoop', through: d < HOOP_ZONE.innerR, d });
-    }
+    // threading the armed ring (sim/objects.js)
+    objects.thread(r, oz);
   }
 
   function stepAir(dt, input) {
@@ -1540,6 +1590,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   r.step = (dt, input = {}) => {
+    const ox = r.x, oy = r.y, oz = r.z, ev0 = r.events.length;
     r.time += dt;
     r.burstT = Math.max(0, r.burstT - dt);
     r.stagger = Math.max(0, r.stagger - dt);
@@ -1550,6 +1601,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.mode !== MODE.GRIND) r.railZone = false;
     r.speedNow = r.mode === MODE.AIR ? Math.hypot(r.vx, r.vz) : r.speed;
     r.stats.minSpeed = Math.min(r.stats.minSpeed, r.speedNow);
+    objects.step(r, ox, oy, oz, ev0); // world objects' sensors (sim/objects.js): events only
     r.run.top = Math.max(r.run.top, r.speedNow);
     finishAndLift();
 

@@ -7,7 +7,7 @@ import { addOutlineNormals } from '../outline.js';
 const _c = new THREE.Color();
 
 /** Things that wobble when bonked (their slot in the shared uWobble uniform array is index + 1). */
-export const WOBBLE_IDS = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'H1'];
+export const WOBBLE_IDS = ['B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'H1', 'YDH1']; // (YDH1: the Plumb's hung block swings when tapped)
 
 export class PropBuilder {
   constructor() { this.parts = []; this.inkParts = []; this.wobble = null; }

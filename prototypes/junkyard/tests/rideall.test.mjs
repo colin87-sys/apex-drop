@@ -25,7 +25,6 @@ const KNOWN = [
   ['BFF4', 'flat-landing', 'layout: the Spur kicker lands on the edge of the full-width bench (pz 403 to 415) at 23 m/s and on its flat at 21; past the bench it flies over BFC6, and right of it the next hit is 5 s away'],
   ['CRA14', 'flat-landing', 'layout: the hoop off CRA4 needs a pop, and the popped air lands on the flat'],
   // slow out
-  ['LSA10', 'slow-out', 'layout: from provingLeft the quad member lands on the giant\'s flank at 22 km/h (the flat landing is listed above)'],
   ['BTA4', 'slow-out', QUARTER_EXIT],
   ['BTQ1', 'slow-out', QUARTER_EXIT], ['BTQ2', 'slow-out', QUARTER_EXIT], ['BTB1', 'slow-out', QUARTER_EXIT],
   ['BTB3', 'slow-out', QUARTER_EXIT],
@@ -46,7 +45,11 @@ const KNOWN = [
   ['GDA1', 'crash-after', 'layout: steering back to the Garden line from the side rail cuts across container D2'],
   // physics audit (launch law, cased landings, snow walls): new on the re-measured physics, each a layout call for the
   // L4 pass (the airs are shorter and flatter, so landings and gaps tuned on the old launches moved)
-  ['LSA10', 'flat-landing', 'physics audit L4: 1.62 s onto 3.4 degrees'],
+  ['WRM2', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-EXCAVATOR, now a wall on the snow'],
+  ['BFF2', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-TRUCK2, now a wall on the snow'],
+  ['BFB5', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-TRUCK1, now a wall on the snow'],
+  ['Q2', 'crash', 'physics audit C3: the harness cuts straight from gardenRight through crane C2\'s mast (the line itself passes 6 m clear)'],
+  ['GDA6', 'dead-after', 'physics audit C3: 5.4 s to the next hit after sliding round a wall on the way back'],
   ['WRB9', 'flat-landing', 'physics audit L4: the popped air off its kicker lands 1.25 s onto 8.4 degrees'],
   ['BFM4', 'dead-after', 'physics audit L4: 5.3 s to CRK2 (the shorter air lands further from it)'],
   ['FLA4', 'dead-after', 'physics audit L4: 5.2 s to BFB6'],

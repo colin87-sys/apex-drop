@@ -7,7 +7,7 @@
 // One PropBuilder per zone, so a zone out of view is culled whole. The kickers, quarters and banks are snow
 // (render/tiles.js); everything here sits on them.
 import * as THREE from 'three';
-import { PropBuilder, lin } from './builder.js';
+import { PropBuilder, lin, WOBBLE_IDS } from './builder.js';
 import { addPaintedTube, addPosts } from './rails.js';
 import { buildContainer } from './container.js';
 import { lattice, beam, rng } from './parts.js';
@@ -19,6 +19,7 @@ import { seamWalls } from '../../park/seams.js';
 import { RAIL_PATHS } from '../../park/rails.js';
 import { groundAt, snowAt } from '../../park/terrain.js';
 import { quarterExtent } from '../../park/footprints.js';
+import { COURT_GATE } from '../../park/colliders.js';
 import { PALETTE, FIDELITY } from '../../config.js';
 import { RAIL_Q_BY_ID, railAt } from '../../sim/railQuery.js';
 import { decalQuad } from './decals.js';
@@ -533,8 +534,9 @@ function courtFloor(pb, t) {
   else ribbon(pb, line(ix0, (iz0 + iz1) / 2, ix1, (iz0 + iz1) / 2, 2), 0.12, '#ffffff', 0.06);
   // chain-link fence on the long sides of the tennis court
   if (tennis) for (const x of [px0 - 0.5, px1 + 0.5]) {
-    for (let z = pz0; z <= pz1; z += 4) pb.box(x - 0.04, snowAt(x, z) - 0.3, -(z - 0.04), x + 0.04, snowAt(x, z) + 3, -(z + 0.04), m(C.steel, { ink: false }));
-    beam(pb, W(x, snowAt(x, pz0) + 1.6, pz0), W(x, snowAt(x, pz1) + 1.6, pz1), 0.02, 2.6, { colour: lin('#3d4a44'), cap: 0, ink: false });
+    const z1 = x > px1 ? COURT_GATE : pz1; // (physics audit C3: a gate on the right, the fence is solid on the snow)
+    for (let z = pz0; z <= z1; z += 4) pb.box(x - 0.04, snowAt(x, z) - 0.3, -(z - 0.04), x + 0.04, snowAt(x, z) + 3, -(z + 0.04), m(C.steel, { ink: false }));
+    beam(pb, W(x, snowAt(x, pz0) + 1.6, pz0), W(x, snowAt(x, z1) + 1.6, z1), 0.02, 2.6, { colour: lin('#3d4a44'), cap: 0, ink: false });
   }
 }
 
@@ -739,9 +741,12 @@ function sceneryProp(pb, b, i) {
   }
   if (kind === 'block') {
     const y = hi + b.on;
+    // the Plumb's block swings about its hook when the rider taps or hits it (effects.js, physics audit C4)
+    if (WOBBLE_IDS.includes(id)) pb.wobble = id;
     pb.box(cx - hx, y, -(cz - hz), cx + hx, y + b.H, -(cz + hz), m(b.colour, { chip: 0.35 }));
     for (let x = cx - hx; x < cx + hx; x += 2) pb.box(x, y + 0.6, -(cz - hz - 0.02), x + 1, y + 1.4, -(cz - hz + 0.01), { colour: lin(x % 4 ? '#F5C518' : C.black), cap: 0, ink: false });
     for (const s of [-1, 1]) pb.rod(W(cx + s * (hx - 0.5), y + b.H, cz), W(cx, y + b.H + 3.5, cz), 0.04, m(C.steel, { ink: false }), 4);
+    pb.wobble = null;
     return;
   }
   if (kind === 'pavilion') {
@@ -813,12 +818,12 @@ export function buildMainlineProps() {
     // flags at the lips of the bigger jumps, a floodlight tower and catch fences at the Kings and the Last Send
     if (k.H >= 2.5 && k.W >= 5) for (const s of [-1, 1]) if (!(s < 0 ? k.seamL : k.seamR)) flag(pb, k.c[0] + s * (k.W / 2 + 2.2), k.c[1] - 1.5, lineColour(k.c[0]), s);
     if (/^PLX/.test(k.id)) floodTower(pb, k.c[0] - k.W / 2 - 6, k.c[1] + 6, 13);
-    if (k.id === 'LSK1') for (const s of [-1, 1]) floodTower(pb, s * (k.W / 2 + 5), k.c[1] + 12, 15);
+    if (k.id === 'LSK1') for (const s of [-1, 1]) floodTower(pb, s * (k.W / 2 + 22), k.c[1] + 12, 15); // (physics audit C3: outside the Quad row)
   }
   for (const w of seamWalls(KICKERS)) seamWall(pick(w.pts[0][0], w.x), w);
   for (const q of QUARTERS) quarterProps(pick(q.pz0, q.lipPx), q);
   catchFence(pick(1200), [[-17, 1160], [-17, 1480]]);
-    for (const s of [-1, 1]) catchFence(pick(2100), [[s * 17, 2085], [s * 19, 2180], [s * 22, 2240]]);
+    for (const s of [-1, 1]) catchFence(pick(2100), [[s * 17.6, 2115], [s * 19, 2180]]); // (physics audit C3: from 2115 to 2180, clear of the Quad row's landings and the Array behind it)
   for (const t of TERRAFORM) if (t.id === 'COURT-1' || t.id === 'COURT-2') courtFloor(pick(t.pz0, t.px0), t);
   // fidelity pass: the tennis net, the pool and slides, the Spiral's stairs, the Sump's splash pad
   for (const t of TERRAFORM) if (t.id === 'COURT-1') courtNet(pick(t.pz0, t.px0), t);

@@ -9,6 +9,9 @@ import { LINES, GARDEN_LAP_GATE, PIPE } from '../park/layout.js';
 import { pipeFloorAt } from './rider.js';
 import { RAILS_Q, railAt } from './railQuery.js';
 import { inGarden } from '../park/terrain.js';
+import { COLLIDERS } from '../park/colliders.js';
+
+const SET_PIECES = new Set(COLLIDERS.filter((c) => c.setPiece).map((c) => c.id));
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -134,7 +137,14 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
       const look = inGarden(r.x, r.z) ? lookAhead : Math.max(lookAhead, 0.6 * (r.speedNow ?? r.speed));
       const [tx, tz] = pointAt(s + (near ? look * 0.6 : look));
       const err = wrap(Math.atan2(tx - r.x, tz - r.z) - r.heading);
-      const steer = r.mode === 'AIR' ? clamp(err * gain * 0.5, -1, 1) : clamp(err * gain, -1, 1);
+      let steer = r.mode === 'AIR' ? clamp(err * gain * 0.5, -1, 1) : clamp(err * gain, -1, 1);
+      // physics audit C3: in the air, a predicted hit on a solid or overhead object (not a set piece): steer hard away
+      // from the side of the travel it lies on
+      const h = r.mode === 'AIR' && r.landing && r.landing.hit;
+      if (h && (h.cls === 'solid' || h.cls === 'overhead') && !SET_PIECES.has(h.id)) {
+        const dx = h.x - r.x, dz = h.z - r.z, side = Math.cos(r.heading) * dx - Math.sin(r.heading) * dz;
+        steer = side > 0 ? -1 : 1;
+      }
       return { steer, pop, flick, hold, grab };
     },
   };

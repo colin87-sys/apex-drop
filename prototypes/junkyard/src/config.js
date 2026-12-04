@@ -531,7 +531,11 @@ export const CAMERA = {
   BURST_FOV: 7, // fun pass 1d: degrees wider during a boost burst
   // smooth trick animation, stage 4 (FABLE-ANIM-ASSESSMENT.md 2.7): a closer portrait camera, a velocity lead,
   // trick framing and a capped elevation. The landscape distances and lens stay.
-  PORTRAIT: { RIDE: { dist: 4.8, height: 2.0 }, AIR: { dist: 6.2, height: 2.2 }, FOV_SPEED_ADD: 5, DROP_FOV_KICK: 4 },
+  // portrait view width: the lens is at least HFOV_MIN degrees across (on a 390 x 844 phone that is a vertical lens
+  // of about 103 degrees, capped at VFOV_MAX on very tall screens), and the camera sits closer so the rider keeps
+  // its size (J13). Snow visible across the screen 20 m past the rider: 27 m, was 18 m (tools/camera-view.mjs).
+  // Was RIDE 4.8 m, AIR 6.2 m, lens 74 degrees tall (38 across).
+  PORTRAIT: { RIDE: { dist: 3.1, height: 2.0 }, AIR: { dist: 3.6, height: 2.2 }, FOV_SPEED_ADD: 5, DROP_FOV_KICK: 4, HFOV_MIN: 60, VFOV_MAX: 110 },
   POS_LEAD: 0.9, // (plan 0.75: 0.9 holds the figure over 13% of a portrait screen at 20 m/s) share of the position follow's lag (v * POS_HALF_LIFE / ln 2) added ahead of the wanted spot
   LEAD_HALF_LIFE: 0.05, // s, the lead's velocity is smoothed so a take-off or landing does not step it
   TRICK_DIST: 0.88, TRICK_FOV: -5, TRICK_EASE: 0.35, // while a trick turns or a grab is held (air only)
@@ -704,6 +708,36 @@ export const COLLIDE = {
   SMACK_KEEP: 0.75, // and keeps this much of the tangential part
   SMACK_AGAIN: 0.5, // s: the same object cannot smack again for this long
   STAGGER: 0.45, // s: the rider's stagger after a smack (r.stagger, for the animation)
+  WALL_SMACK: 10, // m/s into an object's face on the snow: a smack (C3)
   TAP_BUFFER: 0.2, // s: a tap gesture this soon before a smack turns it into a tap
   SET_PIECE_REACH: 1.2, // m: an inverted board this far under a set piece's underside is pulled up onto it
+};
+
+// World objects (junkyard-proto/v2-objects/FABLE-WORLD-OBJECTS-PLAN.md 4.1, stage W1): the sensors of
+// src/sim/objects.js and their points in src/sim/score.js. Owner defaults (D1 to D3): the scrap arcs stay, a ring after
+// the first on its lane pulls more weakly, the knock groups stay on the track.
+export const OBJECTS = {
+  ON: true, // the sensors and the object rings run (tests turn them off to compare: rule O8 and the balance)
+  RING_MAGNET_FIRST: 1.2, // m/s2: the first ring of each lane (H1 keeps AIR.HOOP_MAGNET, 2)
+  RING_MAGNET_LATER: 0.6, // m/s2: the rings after it on the same lane (D2: pays aim)
+  RING_DEAD: 0.5, // m: a predicted miss this small gets no pull (the no-input lines thread their rings untouched)
+  RIM: 0.9, // m outside the hole: a RIM
+  THREAD: 400, // gap
+  RIM_POINTS: 100,
+  TAP: 200, // a tap in the air (as SCORE.BONK)
+  GROUND_TAP: 150, // a ground target touched on the snow
+  CLOSE_CALL: 100, // + CLOSE_CALL_NEAR x (1 - d / band): 100 to 200
+  CLOSE_CALL_NEAR: 100,
+  GATE: 150, // + GATE_SET for each gate of the same set before it in a row
+  GATE_SET: 50,
+  OVER: 300, // gap (the cable over Sister Two)
+  LIMBO: 150, // + LIMBO_LOW when the gap over the head is under LIMBO_LOW_GAP
+  LIMBO_LOW: 100,
+  LIMBO_LOW_GAP: 1,
+  SMASH: 40, // a knocked piece
+  STRIKE: 200, // the whole group
+  SPRAYED: 150, // a slash within reach of a target (once per target per descent)
+  SCRAP: 25, // a token
+  SCRAP_LINE: 250, // the whole arc
+  GATE_BELOW: 4, // m: a gate counts under this height above the snow
 };

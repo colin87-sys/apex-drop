@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import { SHARED } from './shaderLib.js';
 import { WOBBLE_IDS } from './props/builder.js';
 import { BONK_TARGETS, HOOP_ZONE } from '../park/zones.js';
+import { SCENERY_BOXES } from '../park/layout.js';
+import { groundAt } from '../park/terrain.js';
 import { PALETTE, FEEL } from '../config.js';
 
 export const FX = {
@@ -126,8 +128,10 @@ export function createEffects(scene, { quality = 1 } = {}) {
 
   // ---- bonk wobble ----
   const wob = WOBBLE_IDS.map((id) => {
-    const b = BONK_TARGETS.find((t) => t.id === id);
-    const pivot = b ? new THREE.Vector3(b.x, b.y0, -b.z) : new THREE.Vector3(HOOP_ZONE.x, HOOP_ZONE.y + HOOP_ZONE.innerR + 0.45 + 2.9, -HOOP_ZONE.z);
+    const b = BONK_TARGETS.find((t) => t.id === id), hung = SCENERY_BOXES.find((q) => q.id === id && q.on);
+    // a hung block (the Plumb) swings about its hook, 3.5 m above its top
+    const pivot = hung ? new THREE.Vector3(hung.c[0], groundAt(hung.c[0], hung.c[1]) + hung.on + hung.H + 3.5, -hung.c[1])
+      : b ? new THREE.Vector3(b.x, b.y0, -b.z) : new THREE.Vector3(HOOP_ZONE.x, HOOP_ZONE.y + HOOP_ZONE.innerR + 0.45 + 2.9, -HOOP_ZONE.z);
     return { id, pivot, t: 99, dir: 1, amp: 1 };
   });
   SHARED.uWobble.value.forEach((v, i) => v.set(wob[i].pivot.x, wob[i].pivot.y, wob[i].pivot.z, 0));
@@ -146,10 +150,13 @@ export function createEffects(scene, { quality = 1 } = {}) {
         const h = r.heading, side = (r.lean || 0) >= 0 ? -1 : 1;
         spray(Math.round(FX.SLASH_WALL * quality), x, y, z, Math.cos(h) * side + Math.sin(h) * 0.4, Math.sin(h) * side - Math.cos(h) * 0.4, 5.5, 3.6, 0.5, 0.3);
       } else if (e.type === 'bonk' || e.type === 'hoop') {
-        const id = e.type === 'hoop' ? 'H1' : e.id;
+        const id = e.type === 'hoop' ? (e.id || 'H1') : e.id;
         const w = wob.find((o) => o.id === id);
         if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = e.type === 'hoop' ? 0.5 : 1; }
       } else if ((e.type === 'graze' && (e.how === 'tap' || e.how === 'wire' || e.how === 'roof')) || e.type === 'smack') {
+        // a hung block swings when tapped or hit (physics audit C4)
+        const w = wob.find((o) => o.id === e.id);
+        if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = e.type === 'smack' ? 0.6 : 0.35; }
         // physics audit C.4: a puff at the contact (sparks of snow off the board, more for a smack)
         const n = Math.round((e.type === 'smack' ? 26 : 14) * quality), cx = e.x ?? r.x, cy = (e.y ?? r.y) + 1, cz = -(e.z ?? r.z);
         spray(n, cx, cy, cz, e.nx || 0, -(e.nz || 0), e.type === 'smack' ? 4 : 2.5, 2.5, Math.PI, 0.22);

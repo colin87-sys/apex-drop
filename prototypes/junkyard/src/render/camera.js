@@ -19,6 +19,12 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const wrap = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 const follow = (halfLife, dt) => 1 - Math.pow(0.5, dt / halfLife);
 
+/** The vertical lens (deg) that shows CAMERA.PORTRAIT.HFOV_MIN across on a screen of this aspect, capped at VFOV_MAX. */
+export function portraitFov(aspect) {
+  const h = (CAMERA.PORTRAIT.HFOV_MIN * Math.PI) / 360;
+  return Math.min(CAMERA.PORTRAIT.VFOV_MAX, (2 * Math.atan(Math.tan(h) / aspect) * 180) / Math.PI);
+}
+
 export function createChaseCamera(camera) {
   const st = {
     yaw: null, // smoothed travel direction (park heading)
@@ -140,7 +146,9 @@ export function createChaseCamera(camera) {
         camera.rotateZ(CAMERA.SHAKE_ROLL * (a / CAMERA.SHAKE_MAX) * Math.sin(w * 0.71 + 2.1));
       }
       // lens: base by orientation, wider with speed
-      const base = portrait ? CAMERA.FOV_PORTRAIT : CAMERA.FOV_LANDSCAPE;
+      // portrait: the lens is at least HFOV_MIN across (a tall screen otherwise shows a narrow strip of the park)
+      let base = portrait ? CAMERA.FOV_PORTRAIT : CAMERA.FOV_LANDSCAPE;
+      if (portrait && CAMERA.PORTRAIT.HFOV_MIN && camera.aspect > 0) base = Math.max(base, portraitFov(camera.aspect));
       const k = clamp((r.speedNow - CAMERA.FOV_SPEED_FROM) / (CAMERA.FOV_SPEED_TO - CAMERA.FOV_SPEED_FROM), 0, 1);
       st.burst = (st.burst || 0) + ((r.burstT > 0 ? 1 : 0) - (st.burst || 0)) * follow(0.15, dt);
       const P = portrait ? CAMERA.PORTRAIT : CAMERA;
