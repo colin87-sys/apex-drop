@@ -20,8 +20,10 @@ export const KICKERS = [
   // FABLE-FEATURE-PLAN 5: a low wide roll-over, the set-up for the ramp row (it was the park's M shape)
   { id: 'CTK0', name: 'Court roller', c: [115, 492], L: 5, W: 10, H: 0.8, lip: 8, v: 14, land: [496, 520] },
   // D-034 area: S kickers under the hoops (the hoops' take-offs), D-030 the snow hip after the Backstop
-  { id: 'CTK7a', name: 'Hoop kicker', c: [98, 634], L: 5, W: 5, H: 1.0, lip: 18 },
-  { id: 'CTK7b', name: 'Hoop kicker', c: [132, 634], L: 5, W: 5, H: 1.0, lip: 18 },
+  // physics audit L4: 1.5 m down the hill, so the foot clears the COURT-2 pad's uphill edge (pz 630): the crease
+  // there threw the rider 3.5 m at 14 m/s
+  { id: 'CTK7a', name: 'Hoop kicker', c: [98, 635.5], L: 5, W: 5, H: 1.0, lip: 18 },
+  { id: 'CTK7b', name: 'Hoop kicker', c: [132, 635.5], L: 5, W: 5, H: 1.0, lip: 18 },
   { id: 'CTK8', name: 'Backstop hip', c: [135, 731], L: 5, W: 5, H: 1.0, lip: 18, rot: -30, land: [736, 748] },
   // off the tennis court's edge, a step-down stair gap
   // FABLE-FEATURE-PLAN 5: a lower roll-off than Buzzer Beater's step-down after it
@@ -65,8 +67,8 @@ export const RAILS = [
 
 export const BONKS = [
   // tyre hoops on scaffold backboards
-  { id: 'CTB1', name: 'Hoop', kind: 'hoop', at: [98, 636], height: 3.0, r: 0.6, via: 'CTK7a', group: 'CTK7a' },
-  { id: 'CTB2', name: 'Hoop', kind: 'hoop', at: [132, 636], height: 3.0, r: 0.6, via: 'CTK7b', group: 'CTK7b' },
+  { id: 'CTB1', name: 'Hoop', kind: 'hoop', at: [98, 637.5], height: 3.0, r: 0.6, via: 'CTK7a', group: 'CTK7a' },
+  { id: 'CTB2', name: 'Hoop', kind: 'hoop', at: [132, 637.5], height: 3.0, r: 0.6, via: 'CTK7b', group: 'CTK7b' },
 ].map((b) => ({ ...b, zone: 'courts' }));
 
 export const GAPS = [

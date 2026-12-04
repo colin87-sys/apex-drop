@@ -59,7 +59,7 @@ const FACE = collect(
   ] },
   { BONKS: [bonk('BFA7', 'BFS1', 'panel', 8.3, 211.5, 'BFA2'), bonk('FLA5', 'YDK1', 'lamp', -95.4, 197.5, 'FLA1'), bonk('BCA4', 'CTK1', 'panel', 96.8, 205.5, 'BCA1')] },
   // between One and Two: a spine each side and a quarter on the right spur's flank
-  // (physics audit: BFF2 286 to 304, a fast rider off BFF1 lands at 294, past the old lip)
+  // (physics audit: BFF2 286 to 304; with the launch law the main line's approach no longer reaches it at 286)
   { KICKERS: [kick('BFF1', 'BFS2', 'Spur kicker', -46, 262, 'S', { L: 4, H: 1.0, lip: 24 }), kick('BFF2', 'BFS2', 'Spur kicker', -46, 304, 'L')] },
   // Sister Two (lip 298, on the bench)
   { KICKERS: [

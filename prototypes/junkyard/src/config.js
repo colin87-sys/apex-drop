@@ -571,6 +571,7 @@ export const LAUNCH = {
   WALL_COOLDOWN: 0.6, // s
   POP_AT_LIP: 0.4, // m: a pop on a mountain kicker's run further than this short of its lip goes at the lip
   POP_KEEP: 0.8, // s: and is kept at most this long
+  LATE_POP: 0.12, // s after a kicker's lip a tap still pops (RIDE-TEST.md 2: the tap is read when the finger lifts)
   CASE_SLOPE: 25, // degrees: a landing on a face rising faster than this along the travel is a case (L3)
 };
 

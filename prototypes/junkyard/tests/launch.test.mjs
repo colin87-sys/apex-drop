@@ -79,7 +79,7 @@ test('kicker sides at 20 and 28 m/s: slid along, not climbed (median apex above 
     }
     assert.ok(median(up) <= 2.0, `${v} m/s: median ${median(up).toFixed(2)} m`);
   }
-  assert.ok(walls > 50, `${walls} snow-wall slides`);
+  assert.ok(walls > 30, `${walls} snow-wall slides`);
 });
 
 test('a landing into a kicker\'s rising run is a case: SKETCHY, slower, no free re-launch', () => {

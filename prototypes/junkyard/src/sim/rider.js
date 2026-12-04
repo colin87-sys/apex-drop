@@ -304,6 +304,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     burstT: 0, // the burst's time left (s)
     snowWallAt: -1e9, // the last snow-wall slide's speed cost (physics audit L1)
     popAt: null, // a pop kept for the kicker's lip: { up, perfect, t }
+    latePop: null, // a lip take-off a tap may still pop: { t, k }
     contacts: newContacts(), // physics audit C.4: this air's contacts with the park's colliders (sim/collide.js)
     contact: null, // { id, how, nx, ny, nz } while a ceiling slide lasts (for the animation)
     stagger: 0, // s left of the stagger after a smack (for the animation)
@@ -565,6 +566,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.air = air || { exclude: null, off: false, target: null };
     r.bonked.clear();
     r.popAt = null;
+    // a lip take-off off a mountain kicker with no pop: a tap just after it still pops (physics audit, RIDE-TEST.md 2, 6)
+    const lk = kind === 'lip' && !pop ? KICKER_BY_ID[r.takeoffFrom] : null;
+    r.latePop = lk && lk.zone !== 'garden' ? { t: r.time, k: lk } : null;
     endContact();
     r.contacts = newContacts(); // physics audit C.4: this air's taps, close calls and smacks
     r.hoop = r.takeoffFrom === HOOP_ZONE.from;
@@ -1293,8 +1297,11 @@ export function createRider({ spawn = SPAWN } = {}) {
       // judged on the launch it would have (the launch law), not the raw ground speed
       const ls = r.vy > 0 ? launchShape(ox, oz, r.speed, r.vy) : { vy: r.vy, speed: r.speed };
       const p = predictAir({ x: ox, y: r.y, z: oz, vx: Math.sin(r.heading) * ls.speed, vy: ls.vy, vz: Math.cos(r.heading) * ls.speed });
-      if (!(p.time < RIDE.GLUE_TIME && p.maxAbove < RIDE.GLUE_HEIGHT)) {
-        const k = KICKER_BY_ID[kickerAt(ox, oz)];
+      const k = KICKER_BY_ID[kickerAt(ox, oz)];
+      // physics audit (RIDE-TEST.md 1 and 6): a hop off a crease or knuckle on a mountain kicker's run that would come
+      // down on the same run is glued too: the rider rides on to the lip (and its gold zone) instead
+      const sameRun = k && k.zone !== 'garden' && p.surface === 'snow' && kickerAt(p.x, p.z) === k.id && toLip(k, p.x, p.z) > 0.3;
+      if (!(p.time < RIDE.GLUE_TIME && p.maxAbove < RIDE.GLUE_HEIGHT) && !sameRun) {
         // off a cluster member's side onto a lower neighbour (or the snow beside it): a drop, not a launch
         const ma = CLUSTER_Q.length ? clusterMemberAt(ox, oz, 0, true) : null;
         if (ma && clusterMemberAt(nx, nz, 0, true) !== ma) {
@@ -1446,6 +1453,19 @@ export function createRider({ spawn = SPAWN } = {}) {
     const target = clamp(input.steer || 0, -1, 1);
     r.steer += clamp(target - r.steer, -RIDE.STEER_FOLLOW * dt, RIDE.STEER_FOLLOW * dt);
     r.lean = RIDE.LEAN_MAX * r.steer * 0.5;
+    // physics audit (RIDE-TEST.md 2 and 6): a tap read just after a kicker's lip, because the finger lifted there or the
+    // kicker's knuckle threw the rider before the gold zone ended, is the PERFECT POP it was meant to be, not a shifty
+    if ((input.pop || input.tap) && !input.flick && r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP) {
+      const k = r.latePop.k;
+      r.latePop = null;
+      r.vy += perfectPopUp(k);
+      const hs0 = Math.hypot(r.vx, r.vz) || 1, f = clamp(hs0 * RIDE.PERFECT_POP_SPEED_MOUNTAIN, RIDE.SPEED_MIN, RIDE.SPEED_MAX) / hs0;
+      r.vx *= f; r.vz *= f;
+      emit({ type: 'pop', perfect: true, zone: k.id, late: true });
+      addMeter(BOOST.PER_PERFECT_POP);
+      input = { ...input, pop: false, tap: false };
+      r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY;
+    }
     // tricks: re-predict on a gesture so the sizing uses the freshest air time
     if (input.flick || input.pop || input.tap) { r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY; }
     airMagnet(dt);

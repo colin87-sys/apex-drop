@@ -267,7 +267,7 @@ export function rideCase(feat, su, { speed = 'line', off = 0, pop = 'none', foll
         if (groupOf(e.id) === groupOf(feat.id)) { out.wallRide = e.kind; if (hitT < 0) { hitT = t; out.reached = true; } if (e.kind === 'lip') out.launched = true; }
         continue;
       }
-      if (e.type === 'wall') out.crashes.push({ solid: e.solid, air: !!e.air, x: fix(r.x, 1), z: fix(r.z, 1), phase: hitT < 0 ? 'approach' : exit ? 'after' : 'hit' });
+      if (e.type === 'wall' && !e.snow) out.crashes.push({ solid: e.solid, air: !!e.air, x: fix(r.x, 1), z: fix(r.z, 1), phase: hitT < 0 ? 'approach' : exit ? 'after' : 'hit' });
     }
     if (hitT < 0 && a.on && a.on(r)) { hitT = t; out.reached = true; }
     const busy = r.mode !== MODE.RIDE || (a.on && a.on(r));
