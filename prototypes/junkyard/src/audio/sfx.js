@@ -6,6 +6,28 @@
 
 import { FEEL } from '../config.js';
 
+// Zone themes Z2: the zone's sound bed (plan 5.2 "Sound bed"). One slot, two voices that cross-fade when the zone
+// changes. A preset is filtered noise (`n`: filter type, Hz, Q, level), an optional hum (`o`: wave, Hz, level,
+// low-pass Hz) and a slow swell (`lfo`: Hz, depth 0..1). Levels are before the bed's own gain (identity audio.gain)
+// and BED_LEVEL. The lane plan's L4 trims the level per lane (bedTrim, in dB).
+export const BED_LEVEL = 0.14; // the bed at gain 1 (identity audio.gain scales it)
+export const BEDS = {
+  none: null,
+  summitWind: { n: ['bandpass', 2400, 2.2, 0.9], lfo: [0.11, 0.7] }, // high thin wind
+  wind: { n: ['lowpass', 700, 0.8, 1.0], lfo: [0.08, 0.5] },
+  diesel: { n: ['lowpass', 600, 0.8, 0.7], o: ['sawtooth', 38, 0.35, 180], lfo: [0.07, 0.4] }, // wind and a diesel idle
+  machineHum: { n: ['lowpass', 300, 0.7, 0.4], o: ['sawtooth', 60, 0.4, 240], lfo: [0.5, 0.15] }, // machine hum
+  pines: { n: ['lowpass', 520, 0.6, 1.1], lfo: [0.06, 0.8] }, // muffled wind through pines
+  treeWind: { n: ['bandpass', 900, 0.6, 0.9], lfo: [0.09, 0.7] }, // wind in trees
+  streetHum: { n: ['lowpass', 400, 0.7, 0.5], o: ['triangle', 100, 0.25, 400], lfo: [0.2, 0.2] }, // street hum
+  craneMotor: { n: ['lowpass', 500, 0.7, 0.5], o: ['sawtooth', 46, 0.4, 300], lfo: [0.35, 0.45] }, // crane motor
+  courtHum: { n: ['bandpass', 1100, 0.9, 0.4], o: ['sine', 120, 0.25, 600], lfo: [0.15, 0.2] }, // floodlight hum
+  hollowWind: { n: ['bandpass', 380, 3.5, 1.0], lfo: [0.1, 0.6] }, // hollow wind in the pipe
+  crowd: { n: ['bandpass', 650, 1.2, 0.9], lfo: [0.6, 0.35] }, // crowd murmur
+  metalCreak: { n: ['bandpass', 260, 5, 0.6], o: ['triangle', 73, 0.15, 500], lfo: [0.23, 0.6] }, // metal creak
+  risingWind: { n: ['lowpass', 1100, 0.9, 1.0], lfo: [0.05, 0.5] }, // rising wind
+};
+
 const BONK_TONE = { B1: 310, B2: 360, B3: 95, B4: 720, B5: 280, B6: 520, H1: 120 };
 
 export function createSfx() {
@@ -60,6 +82,41 @@ export function createSfx() {
     }
   }
 
+  // ---- zone themes Z2: the sound bed ----
+  const bed = { want: 'none', gain: 0, trim: 0, voices: [], cur: -1, bus: null };
+  function makeVoice(p) {
+    const out = ac.createGain(); out.gain.value = 0; out.connect(bed.bus);
+    const am = ac.createGain(); am.gain.value = 1 - p.lfo[1] / 2; am.connect(out);
+    const lfo = ac.createOscillator(), lg = ac.createGain();
+    lfo.frequency.value = p.lfo[0]; lg.gain.value = p.lfo[1] / 2; lfo.connect(lg).connect(am.gain); lfo.start();
+    const nodes = [lfo];
+    const src = noiseSrc(), f = ac.createBiquadFilter(), ng = ac.createGain();
+    [f.type, f.frequency.value, f.Q.value, ng.gain.value] = p.n;
+    src.connect(f).connect(ng).connect(am); src.start(); nodes.push(src);
+    if (p.o) {
+      const o = ac.createOscillator(), of = ac.createBiquadFilter(), og = ac.createGain();
+      o.type = p.o[0]; o.frequency.value = p.o[1]; og.gain.value = p.o[2]; of.type = 'lowpass'; of.frequency.value = p.o[3];
+      o.connect(of).connect(og).connect(am); o.start(); nodes.push(o);
+    }
+    return { out, nodes };
+  }
+  function bedApply() {
+    if (!state.unlocked) return;
+    if (!bed.bus) { bed.bus = ac.createGain(); bed.bus.gain.value = 1; bed.bus.connect(master); }
+    const t = now();
+    const p = BEDS[bed.want] || null;
+    const level = p ? BED_LEVEL * bed.gain * Math.pow(10, bed.trim / 20) : 0;
+    const top = bed.voices[bed.voices.length - 1];
+    if (top && top.name === bed.want) { top.out.gain.setTargetAtTime(level, t, 0.5); return; }
+    // fade every old voice out over about 1.5 s and stop it, then bring the new one in
+    for (const v of bed.voices) {
+      v.out.gain.setTargetAtTime(0, t, 0.5);
+      for (const n of v.nodes) n.stop(t + 3);
+    }
+    bed.voices = [];
+    if (p) { const v = makeVoice(p); v.name = bed.want; v.out.gain.setTargetAtTime(level, t, 0.5); bed.voices.push(v); }
+  }
+
   function unlock() {
     if (state.unlocked) return;
     try {
@@ -72,6 +129,7 @@ export function createSfx() {
       noise = noiseBuffer();
       makeLoops();
       state.unlocked = true;
+      bedApply();
       if (ac.state === 'suspended') ac.resume();
     } catch (e) {
       console.warn('audio unavailable', e);
@@ -148,6 +206,15 @@ export function createSfx() {
   const sfx = {
     state,
     music,
+    bed,
+    /** Zone themes Z2: switch the sound bed to the preset `name` (BEDS) at `gain` (0..1); a cross-fade of about 1.5 s. */
+    setBed(name, gain = 0.5) {
+      if (bed.want === name && bed.gain === gain) return;
+      bed.want = name && name in BEDS ? name : 'none'; bed.gain = gain;
+      bedApply();
+    },
+    /** The lane plan's L4: the lane changes the bed's level by a few dB. */
+    bedTrim(db = 0) { if (bed.trim === db) return; bed.trim = db; bedApply(); },
     /** Fun pass 1g: run the music at `layers` (0 pad only, 1 drums, 2 bass, 3 arpeggio); `on` false fades it out. */
     musicUpdate(layers, on = true) {
       if (!state.unlocked) return;
@@ -197,6 +264,7 @@ export function createSfx() {
     update(r) {
       if (!state.unlocked) return;
       const t = now(), m = state.muted ? 0 : 1;
+      if (bed.bus) bed.bus.gain.setTargetAtTime(m, t, 0.1);
       const sp = r.speedNow || 0;
       const carve = r.mode === 'RIDE' ? Math.min(1, 0.15 + Math.abs(r.lean || 0) * 1.6) * Math.min(1, sp / 18) * 0.22 : 0;
       loops.carve.g.gain.setTargetAtTime(carve * m, t, 0.05);

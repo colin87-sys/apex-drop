@@ -28,10 +28,11 @@ import { createScore, SPOTS } from './sim/score.js';
 import { createEffects } from './render/effects.js';
 import { createTracks } from './render/tracks.js';
 import { createSfx } from './audio/sfx.js';
+import { createZoneLook } from './render/zoneLook.js';
 import { snowAt } from './park/terrain.js';
 import { createShell, loadSave } from './ui/shell.js';
 import { createTags } from './render/tags.js';
-import { POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, zoneNameAt, tagHitAt, tricking, LANE_TAG_COUNT } from './park/zones.js';
+import { POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT } from './park/zones.js';
 import * as THREE from 'three';
 import { COLLIDERS } from './park/colliders.js';
 
@@ -80,6 +81,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
   const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(), sticky: params.get('freeze') === '1' });
+  const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
   // controls fix: "How to trick", from the pause menu (back to the menu on a tap), and a 6 s glance on the first ride
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
   function openGuide() { hud.showPause(false); guide.show(); }
@@ -109,7 +111,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   };
   const control = createControl(source);
 
-  const game = { zone: null, zoneShown: {},
+  const game = { zone: null, zoneLook,
     rider, chase, autopilot, control, hud, gestures, guide: null, score, view, anim, fx, tracks, sfx, shell, tags, titleMode,
     playing: false,
     paused: false,
@@ -285,16 +287,13 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
       else if (o.type === 'tagset') { hud.stamp(`ALL ${o.lane.toUpperCase()} TAGS`); sfx.play('perfect'); }
-      else if (o.type === 'link' && o.switched) { hud.note(`LANE SWITCH · LINE x${o.mult}`, 1000); sfx.play('chain', { steps: o.steps }); }
+      else if (o.type === 'link' && o.switched) { hud.note(`LANE SWITCH · LINE x${o.mult}`, 1000); sfx.play('chain', { steps: o.steps }); zoneLook.banner(rider.time); }
     }
     control.actions.splice(0); // carves need nothing extra on screen
-    // park v2: the zone's name as the rider enters it (1.5 s; not again for the same zone within 20 s)
-    const zn = zoneNameAt(rider.x, rider.z);
-    if (zn && zn !== game.zone) {
-      const now = rider.time;
-      if (!ffwd && !(now - (game.zoneShown[zn] ?? -1e9) < 20)) { hud.zone(zn); game.zoneShown[zn] = now; }
-      game.zone = zn;
-    }
+    // zone themes Z2: the zone's snow grade, fog, flurry and sound bed follow the rider; its name card on entry
+    // (not again for the same zone within 20 s, never within 2 s of a lane banner)
+    zoneLook.update(rider);
+    game.zone = zoneLook.state.zone;
   }
 
   // optional fast-forward (deterministic screenshots)
