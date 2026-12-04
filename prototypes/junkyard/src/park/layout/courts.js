@@ -82,7 +82,7 @@ export const GAPS = [
 // Cannon, the courts' fences and floodlights, the clubhouse, the village chalets beside the courts.
 export const SCENERY_BOXES = [
   { id: 'CT-FLAGS', name: 'Spill flags, right', kind: 'flags', c: [16, 36], sx: 1, sz: 1, H: 4, colour: '#1FC7D4' },
-  { id: 'CT-PUMP', name: 'Snowed-in cabin', kind: 'shed', c: [115, 408], sx: 6, sz: 8, H: 3.2, colour: '#6b4a32' }, // zone themes Z3b: log brown (B-029)
+  { id: 'CT-PUMP', name: 'Snowed-in cabin', kind: 'cabin', c: [115, 408], sx: 6, sz: 8, H: 3.2, colour: '#6b4a32' }, // zone themes Z3b: a log cabin (B-029, render/props/mainline.js logCabin)
   { id: 'CT-CLUB', name: 'Clubhouse', kind: 'chalet', c: [148, 600], sx: 10, sz: 14, H: 5, colour: '#6b4a32' },
   { id: 'CT-CHALET1', name: 'Chalet', kind: 'chalet', c: [86, 660], sx: 7, sz: 9, H: 4.5, colour: '#5a3d2a' },
   { id: 'CT-CHALET2', name: 'Chalet', kind: 'chalet', c: [160, 770], sx: 7, sz: 9, H: 4.5, colour: '#6b4a32' },

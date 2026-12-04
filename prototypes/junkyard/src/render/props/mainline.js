@@ -728,6 +728,8 @@ function sceneryProp(pb, b, i) {
   if (/^LS-STACK/.test(id)) return crushedStack(pb, b, i + 5);
   if (id === 'LS-BUS') return bus(pb, b);
   if (kind === 'chalet') { chalet(pb, cx, cz, b.sx, b.sz, { wall: b.colour, storeys: b.H > 4.8 ? 2 : 1, seed: i + 3, axis: b.sx > b.sz ? 'x' : 'z' }); return; }
+  // zone themes Z3b: the snowed-in log cabin under The Cannon (CT-PUMP)
+  if (kind === 'cabin') return logCabin(pb, { px0: cx - hx, px1: cx + hx, pz0: cz - hz, pz1: cz + hz, bottom: lo - 0.3, wallTop: lo - 0.3 + b.H * 0.72 }, { roof: 'pitched', colour: b.colour, seed: i + 5 });
   if (kind === 'hut' || kind === 'shed') {
     const top = lo - 0.3 + b.H;
     pb.box(cx - hx, lo - 0.3, -(cz - hz), cx + hx, top, -(cz + hz), m(b.colour, { rust: 0.45, chip: 0.4 }));
@@ -786,6 +788,8 @@ function solidProp(pb, s, b, i) {
     pb.box(s.px0 - 0.2, s.top - 0.5, -(s.pz0 - 0.2), s.px1 + 0.2, s.top - 0.25, -(s.pz1 + 0.2), m('#25282e'));
     return;
   }
+  // zone themes Z3b: the Trapper's cabin (BCH1), its snow slab the ridden roof
+  if (b.kind === 'cabin') return logCabin(pb, { ...s, wallTop: s.top - 0.45 }, { colour: b.colour || C.wood, seed: i + 2 });
   if (b.kind === 'funbox') {
     pb.box(s.px0, s.bottom, -s.pz0, s.px1, s.top, -s.pz1, m(C.white, { chip: 0.3 }));
     pb.box(s.px0 - 0.02, s.top - 0.08, -s.pz0, s.px1 + 0.02, s.top + 0.005, -s.pz1, m(P.cyan, { ink: false, cap: 0 }));
@@ -905,3 +909,48 @@ function fenceRail(pb, path) {
   }
 }
 const WOOD_RAILS = { log: logRail, fence: fenceRail };
+
+/** Zone themes Z3b (catalogue B-018, B-029): a snowed-in log cabin over a footprint { px0, px1, pz0, pz1 }, walls
+ *  from `bottom` to `wallTop`. `roof: 'flat'`: a level slab of snow from wallTop to `top` that overhangs the walls,
+ *  with a rounded cornice on its downhill eave and a few icicles (BCH1: the slab is the ridden roof, so nothing stands
+ *  on it). `roof: 'pitched'`: a snowy pitched roof on top (the cabin under The Cannon, CT-PUMP). The uphill end is
+ *  buried: the logs run on into the snow. About 500 triangles. */
+function logCabin(pb, { px0, px1, pz0, pz1, bottom, wallTop, top }, { roof = 'flat', colour = C.wood, seed = 1 } = {}) {
+  const wood = (hex, o = {}) => ({ colour: lin(hex), rust: 0, chip: 0.35, cap: 1, ink: false, ...o });
+  const cx = (px0 + px1) / 2, cz = (pz0 + pz1) / 2, hx = (px1 - px0) / 2, hz = (pz1 - pz0) / 2;
+  const dark = lin(colour).multiplyScalar(0.62).getHexString();
+  // the body (inked, so the cabin reads at range), then the logs on the long sides and the downhill gable
+  pb.box(px0, bottom, -pz0, px1, wallTop, -pz1, mi(colour, { rust: 0.02, chip: 0.2 }));
+  const r = rng(seed), LOG = 0.34;
+  for (let y = bottom + LOG / 2, k = 0; y < wallTop - 0.1; y += LOG, k++) {
+    const hex = k % 2 ? colour : `#${dark}`, o = wood(hex);
+    for (const x of [px0 - 0.06, px1 + 0.06]) pb.rod(W(x, y, pz0 - 0.25), W(x, y, pz1 + 0.25), 0.17, o, 5);
+    pb.rod(W(px0 - 0.25, y, pz1 + 0.06), W(px1 + 0.25, y, pz1 + 0.06), 0.17, o, 5);
+  }
+  // windows on the long sides (dark panes, light frames) and a door with a window beside it on the downhill gable
+  const pane = m('#1e2a33', { ink: false }), frame = wood('#d9cdb8');
+  const wy = Math.max(bottom + 0.9, wallTop - 1.7);
+  for (const s of [-1, 1]) {
+    const x = cx + s * (hx + 0.24), z = cz + hz * (0.15 + r() * 0.2);
+    pb.box(x - 0.05, wy - 0.08, -(z - 0.58), x + 0.05, wy + 0.98, -(z + 0.58), frame);
+    pb.box(Math.min(x, x + s * 0.08), wy, -(z - 0.48), Math.max(x, x + s * 0.08), wy + 0.9, -(z + 0.48), pane);
+  }
+  const gz = pz1 + 0.24, dy = Math.max(bottom, snowAt(cx - hx * 0.4, pz1 + 0.5) - 0.1);
+  pb.box(cx - hx * 0.4 - 0.5, dy, -(gz - 0.04), cx - hx * 0.4 + 0.5, dy + 2.0, -(gz + 0.06), wood('#3a2a1c'));
+  pb.box(cx + hx * 0.35 - 0.55, wy - 0.08, -(gz - 0.02), cx + hx * 0.35 + 0.55, wy + 0.98, -(gz + 0.05), frame);
+  pb.box(cx + hx * 0.35 - 0.45, wy, -(gz + 0.04), cx + hx * 0.35 + 0.45, wy + 0.9, -(gz + 0.08), pane);
+  const snow = { colour: lin(C.snow), rust: 0, chip: 0, cap: 0, ink: true };
+  if (roof === 'pitched') {
+    pitchedRoof(pb, cx, cz, hx * 2 + 0.5, hz * 2 + 0.5, wallTop, Math.min(hx, hz) * 0.47, 'z', 0.5);
+    return;
+  }
+  // the snow slab: its top is the ridden roof, overhanging 0.35 m; a rounded cornice and icicles on the downhill eave
+  const O = 0.35;
+  pb.box(px0 - O, wallTop, -(pz0 - O), px1 + O, top, -(pz1 + O), snow);
+  pb.box(px0 - O - 0.04, wallTop - 0.14, -(pz0 - O), px1 + O + 0.04, wallTop, -(pz1 + O + 0.04), wood('#2e2218'));
+  pb.rod(W(px0 - O, top - 0.2, pz1 + O), W(px1 + O, top - 0.2, pz1 + O), 0.24, snow, 7);
+  for (let x = px0 + 0.2; x < px1; x += 0.9 + r() * 0.8) {
+    const L = 0.35 + r() * 0.5;
+    pb.rod(W(x, wallTop - 0.1 - L, pz1 + O - 0.05), W(x, wallTop - 0.1, pz1 + O - 0.05), 0.0, { colour: lin('#dfefff'), rust: 0, chip: 0, cap: 0, ink: false }, 4, 0.07);
+  }
+}
