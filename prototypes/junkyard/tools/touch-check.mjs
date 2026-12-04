@@ -166,7 +166,7 @@ const INSTRUMENT = () => {
     const hud = [...document.querySelectorAll('#hud .show, #hud .pop, #hud .trickname.on, #hud .grabhint.on')].map((e) => e.textContent.trim()).filter(Boolean);
     const cur = document.querySelector('#hud .grabhint.on .cur');
     window.__trace.push({ t: +r.time.toFixed(3), mode: r.mode, air: +(r.airTime || 0).toFixed(2), active: a ? `${a.kind}${a.done ? '(done)' : ''}` : null, prog: a && a.target ? +(a.progress / a.target).toFixed(2) : null,
-      grab: st.grab, blend: +st.grabBlend.toFixed(2), shifty: +st.shifty.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), tilt: +st.tilt.toFixed(2), chain: st.chain, hold: g.gestures.holding(), place: g.gestures.grabPlace && g.gestures.grabPlace(), dir: g.gestures.grabDir && g.gestures.grabDir(), hud, grabCur: cur ? cur.textContent : null });
+      grab: st.grab, blend: +st.grabBlend.toFixed(2), shifty: +st.shifty.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), tilt: +st.tilt.toFixed(2), chain: st.chain, hold: g.gestures.holding(), place: g.gestures.grabPlace && g.gestures.grabPlace(), dir: g.gestures.grabDir && g.gestures.grabDir(), hud, grabCur: cur ? cur.textContent : null, gRing: !!g.grabRingUp, lRing: !!g.landRingUp });
   };
 };
 
@@ -379,8 +379,25 @@ SCENARIOS.push({
   play: async (h) => { await h.run(300); await h.flick(IDEAL.left + 9); await h.run(200); await h.tap({ at: [700, 320] }); await h.run(2400); },
   check: (r) => {
     const g = grabsLanded(r.events), ext = r.events.filter((e) => e.type === 'trick-extend').length, l = landOf(r.events);
-    return { pass: ext >= 1 && g.length === 1 && /INDY/.test(g[0].name), actual: `${fmtStarts(r.events)}; ${ext} bigger; landed ${l ? l.tricks.join(' + ') : '-'} ${gradeOf(r.events)}` };
+    const line = hudSaw(r.trace, /^FS \d+ · (TWEAKED )?INDY$/); // air plan H1: the grab joins the name line
+    return { pass: ext >= 1 && g.length === 1 && /INDY/.test(g[0].name) && line, actual: `${fmtStarts(r.events)}; ${ext} bigger; landed ${l ? l.tricks.join(' + ') : '-'} ${gradeOf(r.events)}; name line ${line ? 'FS · INDY' : 'not seen'}` };
   },
+});
+SCENARIOS.push({
+  // air plan H1: the grab ring on a long air, never on the same frame as the landing ring
+  name: 'air-grab-ring-shown', spot: 'big', gesture: `no input in ${SPOTS.big.label}`,
+  expected: 'the grab ring shows in the air, and no frame has both the grab ring and the landing ring',
+  play: (h) => h.run(3200),
+  check: (r) => {
+    const a = airTrace(r.trace), g = a.filter((s) => s.gRing), both = a.filter((s) => s.gRing && s.lRing), l = a.filter((s) => s.lRing);
+    return { pass: g.length > 0 && l.length > 0 && !both.length, actual: `grab ring ${g.length ? `${g[0].air}..${g[g.length - 1].air} s` : 'never'}; landing ring ${l.length ? `from ${l[0].air} s` : 'never'}; ${both.length} frames with both` };
+  },
+});
+SCENARIOS.push({
+  name: 'air-grab-ring-short-air', spot: 'short', gesture: `tap top right at 0.4 s in ${SPOTS.short.label}`,
+  expected: 'no grab ring on a 1.0 s air; the tap still grabs',
+  play: (h) => h.run(400).then(() => h.tap({ at: [700, 90] })).then(() => h.run(1300)),
+  check: (r) => { const g = airTrace(r.trace).filter((s) => s.gRing).length, l = latchesOf(r.events); return { pass: !g && l.length === 1, actual: `grab ring ${g} frames; latched ${l.map((e) => e.name).join(',') || '-'}` }; },
 });
 SCENARIOS.push({
   name: 'short-air-tap', spot: 'short', gesture: `tap in ${SPOTS.short.label}`, expected: 'a grab (air plan G1: no ring on a short air, a tap still grabs), no shifty',

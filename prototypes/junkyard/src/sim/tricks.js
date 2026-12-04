@@ -339,7 +339,7 @@ export function createTricks(r, emit) {
       st.latched = { grab, peaked };
       st.grab = grab;
       st.flickHold = true; // the latch is the hold for going bigger, with no FLICK_HOLD_WINDOW deadline
-      emit({ type: 'grab-latch', grab, name: grabLabel(grab), peaked, n: st.latches });
+      emit({ type: 'grab-latch', grab, name: grabLabel(grab), peaked, n: st.latches, place: place ? { row: place.row, col: place.col } : null });
       return true;
     },
     /** Air plan G1: let a latched grab go (the landing tap); the grab closes as it blends out. */

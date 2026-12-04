@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
@@ -93,7 +93,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   // trick depth stage 3: first-ride hints (one line, at most twice per device each, never two within 10 s)
   const hints = createHints({ guideOn: () => guide.visible });
   const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0 };
-  const hint = (id) => { const t = hints.offer(id, rider.time); if (t) hud.note(t, HINT_MS); };
+  const hint = (id) => { const t = hints.offer(id, rider.time); if (t) hud.hint(t, HINT_MS); }; // (air plan H1: hints wait for the ground)
   function hintOn(e) {
     const H = hintTally;
     if (e.type === 'grind' && e.kind !== 'tow') { H.grinds++; if (H.grinds >= 2 && !H.styled) hint('stance'); }
@@ -286,17 +286,24 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       // controls fix: every trick is named the moment it starts (or goes bigger), with the chain it scores at
       if (e.type === 'trick-start' || e.type === 'trick-extend') {
         // under the name: which trick of this air it is and the chain multiplier it scores at
-        const m = e.mult || 1, n = e.n || rider.tricks.state.airChain;
-        // control review C1: the take-off's tier word over the first trick (nothing for LATE)
-        const tw = e.type === 'trick-start' && e.tier && e.tier !== 'LATE' && n === 1 ? `${e.tier}  ·  ` : '';
-        const sub = e.type === 'trick-extend' ? 'BIGGER' : e.kind === 'shifty' ? '' : `${tw}TRICK ${n}${m > 1 ? `  ·  CHAIN x${m % 1 ? m.toFixed(1) : m}` : ''}`;
-        hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', sub);
+        // air plan H1: one name line, no sub-line (the chain is top right); the take-off's tier word (control review
+        // C1) for 0.6 s in the band; a latched grab joins the name ("FS 540 · MUTE")
+        const n = e.n || rider.tricks.state.airChain;
+        if (e.type === 'trick-start' && e.tier && e.tier !== 'LATE' && n === 1) hud.note(e.tier, 600);
+        game.airName = e.name;
+        hud.trickName(game.airGrab ? `${e.name} · ${game.airGrab}` : e.name, TRICK_ACCENT[e.kind] || '#fff', '');
       }
       // control review C0: an opposite flick stops the spin on its next half turn
       // control review L1: the landing touch
       if (e.type === 'stomp') { hud.landFlash(e.kind); landRing.flash(e.kind); hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); if (e.kind === 'STOMPED') chase.shake(0.05); }
-      if (e.type === 'trick-check') hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', 'CHECKED', 700);
-      if (e.type === 'trick-flourish') hud.trickName(e.kind === 'chain' ? 'STYLE!' : 'STYLE!', '#fff', e.kind === 'chain' ? 'CHAIN FULL THIS AIR' : '', 600);
+      if (e.type === 'trick-check') hud.trickName(`${e.name} · CHECKED`, TRICK_ACCENT[e.kind] || '#fff', '', 700);
+      if (e.type === 'trick-flourish') hud.trickName('STYLE!', '#fff', '', 600);
+      if (e.type === 'grab-latch') {
+        game.airGrab = e.name;
+        hud.trickName(game.airName ? `${game.airName} · ${e.name}` : e.name, '#B6F01E', '', 1400);
+        if (e.place) hud.grabPick(`${e.place.row[0]}${e.place.col[0]}`);
+      }
+      if (e.type === 'takeoff' || e.type === 'land' || e.type === 'respawn') { game.airName = null; game.airGrab = null; }
       if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }
       if (e.type === 'boost-ready') hud.note('BOOST READY · DOUBLE TAP', 1200);
       // physics audit C.4: contacts with the park's objects in the air (sim/collide.js)
@@ -340,17 +347,23 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       const cut = Math.min(game.seen, game.scoreSeen, ev.length - 200);
       ev.splice(0, cut); game.seen -= cut; game.scoreSeen -= cut;
     }
+    const mergePop = { pts: 0, names: [], accent: null, add(pts, name, acc) { this.pts += pts; if (name) this.names.push(name); if (!this.accent) this.accent = acc; } };
     for (const o of score.out.splice(0)) {
-      if (o.type === 'entry') { hud.entry(o); if (o.family !== 'speed') hud.popup(`+${Math.round(o.pts).toLocaleString('en-US')}`, o.name, POP_ACCENT[o.family] || '#fff'); }
+      // air plan H1: one landing's entries (and its style mark) merge into one pop-up ("+7,119  FS 540 + MUTE")
+      if (o.type === 'entry') { hud.entry(o); if (o.family !== 'speed') mergePop.add(o.pts, o.name, POP_ACCENT[o.family] || '#fff'); }
       else if (o.type === 'bank') { hud.bank(o); sfx.play('bank'); if (game.playing) shell.best(o.total); }
       else if (o.type === 'mult-up') { hud.multUp(o.why); sfx.play('chain', { steps: Math.min(6, Math.round(o.mult)) }); } // air plan S1
       else if (o.type === 'grade') hud.grade(o.grade);
-      else if (o.type === 'style') { hud.popup('+STYLE', o.mark, '#B6F01E'); if (game.playing) hint('style'); } // trick depth 3.4
+      else if (o.type === 'style') { mergePop.add(0, o.mark, '#B6F01E'); if (game.playing) hint('style'); } // trick depth 3.4
       else if (o.type === 'gap') hud.stamp(o.label);
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
       else if (o.type === 'tagset') { hud.stamp(`ALL ${o.lane.toUpperCase()} TAGS`); sfx.play('perfect'); }
       else if (o.type === 'link' && o.switched) zoneLook.banner(rider.time); // (air plan S1: the multiplier says +LANE SWITCH)
+    }
+    if (mergePop.names.length) {
+      const ns = mergePop.names.length > 3 ? [...mergePop.names.slice(0, 2), `+${mergePop.names.length - 2} MORE`] : mergePop.names;
+      hud.popup(mergePop.pts > 0 ? `+${Math.round(mergePop.pts).toLocaleString('en-US')}` : '+STYLE', ns.join(' + '), mergePop.accent || '#fff');
     }
     control.actions.splice(0); // carves need nothing extra on screen
     // zone themes Z2: the zone's snow grade, fog, flurry and sound bed follow the rider; its name card on entry
@@ -453,7 +466,29 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         if (game.tickKey !== key) { game.tickKey = key; game.ticks = 0; }
         while (game.ticks < 3 && lv.left <= (3 - game.ticks) * lv.W + 1e-6) { game.ticks++; sfx.play('ringtick', { n: game.ticks }); }
       }
-      hud.landRing(ring); }
+      hud.landRing(ring);
+      game.landRingUp = !!(lv && (res.shown || ring)); }
+    // air plan H1: the grab ring around the rider, filling from RING_FROM x T to the end of the PEAKED window (the gold
+    // arc), on airs of RING_MIN_T s or more, until the first grab and never with the landing ring; the corner words
+    { const pk = (game.playing || hintsAlways) && rider.peakOf ? rider.peakOf() : null, st = rider.tricks.state;
+      let g = null;
+      if (pk && AIRFLOW.TAP_GRAB && pk.T >= AIRFLOW.RING_MIN_T && !st.latches && !game.landRingUp) {
+        const t = rider.airTime, from = AIRFLOW.RING_FROM * pk.T, end = pk.top + pk.w;
+        if (t >= from && t <= end) {
+          tmpV.set(p.x, p.y + 0.6, -p.z).project(camera);
+          if (tmpV.z < 1) {
+            const key = `${rider.takeoffY}|${(rider.time - rider.airTime).toFixed(2)}`;
+            if (game.ringAirKey !== key) { game.ringAirKey = key; game.ringWords = shell.ringAir(); }
+            const toeRight = !st.switchAtTakeoff, span = Math.max(1e-3, end - from), corners = {};
+            for (const row of ['top', 'bottom']) for (const col of ['left', 'right']) corners[row[0] + col[0]] = GRAB_SHORT[grabOf(null, { row, col }, toeRight)] || '';
+            g = { at: [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight], fill: (t - from) / span, peak: [(pk.top - pk.w - from) / span, 1], corners, words: game.ringWords };
+          }
+        }
+      }
+      hud.grabRing(g);
+      game.grabRingUp = !!g; }
+    // air plan H1: the upper-centre band waits through an air and AIRFLOW's quiet beat after it
+    hud.band(freeze ? 0 : Math.min(dt, 0.1), rider.mode === 'AIR');
     if (tracks) tracks.flush();
     // tag spots: riding past one sprays it in
     if (tags) {

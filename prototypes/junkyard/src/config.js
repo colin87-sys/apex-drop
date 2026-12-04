@@ -522,6 +522,11 @@ export const AIRFLOW = {
   TOP_MAX: 0.55,
   PEAK_MUL: 1.25, // a PEAKED grab's base
   GRAB_STRICT: false, // owner decision 5's other option: a tap grabs only inside the PEAKED window
+  // H1: the grab ring around the rider (airs of RING_MIN_T s or more, from RING_FROM x T to the top's PEAKED end,
+  // until the first grab, never with the landing ring); the corner words for the first RING_WORDS airs, then ticks
+  RING_MIN_T: 1.2,
+  RING_FROM: 0.25,
+  RING_WORDS: 10,
 };
 
 // ---- Gestures (CSS pixels, milliseconds) ----
@@ -753,7 +758,7 @@ export const FEEL = {
   RING_SIZE: [0.8, 6], // m, radius from and to
   // fun pass 1g: score pop-ups that ride with the rider for POPUP_TIME s (at most POPUP_MAX at once)
   POPUP_TIME: 1.1,
-  POPUP_MAX: 4,
+  POPUP_MAX: 2, // (air plan H1: one landing is one merged pop-up; was 4)
   POPUP_RISE: 70, // CSS px over its life
   // fun pass 1g: the music, a layer for each LINE step or Flow: MUSIC_LAYERS are the LINE multipliers that add
   // drums, bass, then the arpeggio (Flow adds the arpeggio as well). Tempo in beats a minute; level 0..1

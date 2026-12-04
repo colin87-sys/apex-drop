@@ -7,6 +7,7 @@
 //   flick  a FLICK arrow on an air longer than 0.6 s; success = a trick started in the air
 //   lean   a LEAN arrow on a rail; success = changing the rail style by leaning
 import { SPOTS } from '../sim/score.js';
+import { AIRFLOW } from '../config.js';
 
 const CSS = `
 #hud .title { position: absolute; left: 50%; top: 9%; transform: translateX(-50%) rotate(-5deg); text-align: center; transition: opacity 0.3s, transform 0.3s; white-space: nowrap; }
@@ -37,6 +38,7 @@ export const HINT_SUCCESSES = 2;
 // air plan L2 / H1: a hint stops after this many showings too (a player who pops early or late never clears TAP)
 export const TAP_SHOWINGS = 3;
 export const FLICK_SHOWINGS = 2;
+export const RING_WORDS = AIRFLOW.RING_WORDS;
 
 /** The local save: { best, spots: { id: true }, tags: [ids], hints: { tap, flick, lean } }. Never throws. */
 export function loadSave(storage = globalThis.localStorage) {
@@ -127,6 +129,13 @@ export function createShell(hud, { title = true, save = loadSave() } = {}) {
       flickEl.classList.toggle('show', st.flick);
       leanEl.classList.toggle('show', st.lean);
       return st;
+    },
+    /** Air plan H1: an air with the grab ring; true while the corners still show their words (AIRFLOW.RING_WORDS). */
+    ringAir() {
+      const n = save.hints.ringAirs || 0;
+      if (n >= RING_WORDS) return false;
+      save.hints.ringAirs = n + 1; writeSave(save);
+      return true;
     },
     hideHints() { for (const el of [tapEl, flickEl, leanEl]) el.classList.remove('show'); },
   };
