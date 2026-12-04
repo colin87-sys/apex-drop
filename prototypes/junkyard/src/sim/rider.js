@@ -1109,18 +1109,26 @@ export function createRider({ spawn = SPAWN } = {}) {
    *  B's surface just inside its edge is more than CLUSTER_SIDE_WALL m above the rider loses its sideways part, and
    *  the heading eases along the member's direction. The choice of member is made at the feet, where the sides are
    *  lower than that; crossing from high to low is a drop. Returns the step's end [nx, nz]. */
-  function clusterSide(ox, oz, nx, nz, dt) {
+  /** The member whose side a move from (ox, oz) to (nx, nz) at height y runs into (its surface just inside its edge
+   *  more than CLUSTER_SIDE_WALL above y), with the member the move came from: [ka, kb], or null when there is none.
+   *  The member's span runs to the end of its shape (a table's deck and back face too). */
+  function clusterWall(ox, oz, nx, nz, y) {
     const kb = clusterMemberAt(nx, nz, 0.7, true);
-    if (!kb) return [nx, nz];
+    if (!kb) return null;
     const ka = clusterMemberAt(ox, oz, 0, true);
-    if (ka === kb) return [nx, nz];
-    r.seamStep = kb; // a crossing onto another member: its rise is a step, not a slope (stepRide)
+    if (ka === kb) return null;
     const q = CLUSTER_Q.find((c) => c.k === kb);
     let u = nx, v = nz;
     if (q.fr) { toLocal(q.fr, nx, nz, _cl); u = _cl[0]; v = _cl[1]; }
     const ui = kb.c[0] + Math.sign(u - kb.c[0]) * (kb.W / 2 - 0.1);
     const w = q.fr ? toWorldFrame(q.fr, ui, v) : [ui, v];
-    if (groundAt(w[0], w[1]) - r.y <= CLUSTER_SIDE_WALL) return [nx, nz];
+    return groundAt(w[0], w[1]) - y > CLUSTER_SIDE_WALL ? [ka, kb] : [ka, null, kb];
+  }
+  function clusterSide(ox, oz, nx, nz, dt) {
+    const hit = clusterWall(ox, oz, nx, nz, r.y);
+    if (!hit) return [nx, nz];
+    const [ka, kb, low] = hit;
+    if (!kb) { r.seamStep = low; return [nx, nz]; } // a crossing onto a member lower than a wall: a step, not a slope
     const h = ((ka || kb).rot || 0) * Math.PI / 180, dxm = Math.sin(h), dzm = Math.cos(h);
     const al = (nx - ox) * dxm + (nz - oz) * dzm;
     r.heading = wrap(r.heading + clamp(wrap(h - r.heading), -CLUSTER_WALL_TURN * dt, CLUSTER_WALL_TURN * dt));
@@ -1375,6 +1383,18 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.vx = tx * sp; r.vz = tz * sp;
     }
     if (hit === 'z') r.vz = 0;
+    // kicker clusters: a member's side met in the air below its surface is a wall too (the side-wall rule): the
+    // sideways part of the velocity goes, the rider flies on along the member and comes down beside it
+    if (CLUSTER_Q.length) {
+      const cw = clusterWall(ox, oz, nx, nz, ny);
+      if (cw && cw[1]) {
+        const h = ((cw[0] || cw[1]).rot || 0) * Math.PI / 180, dxm = Math.sin(h), dzm = Math.cos(h);
+        const v = r.vx * dxm + r.vz * dzm;
+        r.vx = dxm * v; r.vz = dzm * v;
+        nx = ox + r.vx * dt; nz = oz + r.vz * dt;
+        r.seamHit = r.time;
+      }
+    }
     // a box side met in the air: step up onto its top if nearly there (AIR_STEP_UP), else turn along the wall
     // keeping 85% of the speed, as on the ground, and fall beside it
     const s = solidAt(nx, nz);
