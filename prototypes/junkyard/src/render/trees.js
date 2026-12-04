@@ -12,6 +12,7 @@ import { TREES, TALL_TREES } from '../park/layout.js';
 import { snowAt } from '../park/terrain.js';
 import { PALETTE } from '../config.js';
 import { CAST_LAYER } from './shadows.js';
+import { OBJECT_TREES } from './props/objects.js';
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -143,8 +144,9 @@ function firGeometry() {
 }
 
 export function buildTrees() {
-  const birches = TREES.filter((t) => t.kind === 'birch');
-  const firs = [...TREES.filter((t) => t.kind === 'fir'), ...TALL_TREES.filter((t) => t.kind === 'tallFir')];
+  // the world objects' trees (the Lone Birch, the firs to pass and the fir gates) join the instancing
+  const birches = [...TREES.filter((t) => t.kind === 'birch'), ...OBJECT_TREES.filter((t) => t.kind === 'birch')];
+  const firs = [...TREES.filter((t) => t.kind === 'fir'), ...TALL_TREES.filter((t) => t.kind === 'tallFir'), ...OBJECT_TREES.filter((t) => t.kind === 'fir')];
   const out = [];
   const make = (geo, list, mat, name) => {
     const m = new THREE.InstancedMesh(geo, mat, list.length);

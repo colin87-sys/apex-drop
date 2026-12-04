@@ -5,8 +5,13 @@
 // chimes, boost, chain ticks, and music in layers that build with the LINE multiplier and Flow.
 
 import { FEEL } from '../config.js';
+import { OBJECT_BY_ID } from '../park/objects.js';
 
 const BONK_TONE = { B1: 310, B2: 360, B3: 95, B4: 720, B5: 280, B6: 520, H1: 120 };
+// world objects (stage W2): a tap target's clang by its kind
+const KIND_TONE = { lamp: 540, bell: 880, branch: 180, stump: 160, 'fence post': 210, 'cable drum': 140, 'rebar stake': 640, sapling: 240, rock: 110, 'log end': 150, 'road marker': 460 };
+// the knock clatter by kind: [filter Hz, body tone Hz] (drum, wood, plastic)
+const KNOCK_TONE = { barrel: [500, 150], pallet: [1200, 110], cone: [2200, 330], barrier: [1600, 260], aboard: [1800, 240], foam: [700, 90], tyres: [400, 80] };
 
 export function createSfx() {
   let ac = null, master = null, noise = null;
@@ -165,7 +170,7 @@ export function createSfx() {
           tone(80, { to: 45, d: 0.22, peak: 0.5 * k }); burst({ freq: 500, d: 0.18 + 0.12 * k, peak: 0.45 * k }); break;
         }
         case 'bonk': {
-          const f = BONK_TONE[o.id] || 300;
+          const f = BONK_TONE[o.id] || KIND_TONE[o.kind] || 300;
           // inharmonic partials: a struck can or sign
           for (const [m, p, d] of [[1, 0.35, 0.5], [2.76, 0.18, 0.3], [5.4, 0.1, 0.18]]) tone(f * m, { type: o.id === 'B3' ? 'sine' : 'triangle', d, peak: p });
           if (o.id === 'B3' || o.id === 'H1') burst({ freq: 300, d: 0.15, peak: 0.4 });
@@ -190,6 +195,22 @@ export function createSfx() {
           burst({ type: 'highpass', freq: 4200, a: 0.04, d: 0.5, peak: 0.25, at: 0.2 });
           break;
         }
+        // world objects (stage W2): one sound per verb, so the ear learns them
+        case 'thread': // a low whoosh through a ring, a rising chime on top
+          burst({ type: 'bandpass', freq: 220, q: 0.9, a: 0.02, d: 0.45, peak: 0.45, to: 900 });
+          tone(523.3, { d: 0.25, peak: 0.12, type: 'triangle' }); tone(784, { d: 0.4, peak: 0.12, type: 'triangle', at: 0.07 });
+          break;
+        case 'rim': tone(120, { d: 0.3, peak: 0.3 }); burst({ freq: 300, d: 0.12, peak: 0.3 }); break;
+        case 'close': burst({ type: 'bandpass', freq: 2600, q: 1.2, a: 0.01, d: 0.22, peak: 0.4, to: 700 }); break; // a wind rip
+        case 'gate': tone(990 * Math.pow(2, Math.min(6, (o.n || 1) - 1) / 12), { d: 0.12, peak: 0.12, type: 'square' }); break; // a tick a semitone up through a set
+        case 'knock': {
+          const [ff, ft] = KNOCK_TONE[o.kind] || [900, 160];
+          burst({ type: 'bandpass', freq: ff, q: 1.5, d: 0.18, peak: 0.4 }); tone(ft, { to: ft * 0.6, d: 0.2, peak: 0.25, type: 'triangle' });
+          if (o.all) { tone(660, { d: 0.2, peak: 0.12, type: 'triangle', at: 0.1 }); tone(990, { d: 0.3, peak: 0.12, type: 'triangle', at: 0.18 }); }
+          break;
+        }
+        case 'scrap': tone(1046.5 * Math.pow(2, [0, 2, 4, 7, 12][Math.min(4, (o.n || 1) - 1)] / 12), { d: 0.14, peak: 0.12, type: 'triangle' }); break; // a five-note run
+        case 'limbo': burst({ type: 'lowpass', freq: 400, a: 0.02, d: 0.3, peak: 0.35, to: 1400 }); break;
         default: break;
       }
     },
@@ -221,11 +242,17 @@ export function createSfx() {
       if (e.type === 'pop') sfx.play('pop');
       if (e.type === 'pop' && e.perfect) sfx.play('perfect');
       if (e.type === 'land') sfx.play('land', { drop: e.drop || 0.5 });
-      if (e.type === 'bonk') sfx.play('bonk', { id: e.id });
-      if (e.type === 'hoop' && e.through) sfx.play('bonk', { id: 'H1' });
+      if (e.type === 'bonk') sfx.play('bonk', { id: e.id, kind: e.kind });
+      if (e.type === 'hoop' && e.through) sfx.play(e.h1 === false ? 'thread' : 'bonk', { id: 'H1' });
+      if (e.type === 'hoop' && !e.through && e.rim) sfx.play('rim');
+      if (e.type === 'gate') sfx.play('gate', { n: e.n });
+      if (e.type === 'knock') sfx.play('knock', { kind: OBJECT_BY_ID[e.id]?.kind, all: e.n === e.of });
+      if (e.type === 'scrap') sfx.play('scrap', { n: e.n });
+      if (e.type === 'under') sfx.play('limbo');
+      if (e.type === 'spray') sfx.play('slash');
       if (e.type === 'graze' && (e.how === 'tap' || e.how === 'wire')) sfx.play('bonk', { id: e.id });
       if (e.type === 'smack') sfx.play('land', { drop: 3 });
-      if (e.type === 'graze' && e.how === 'close') sfx.play('slash'); // a whoosh past the object
+      if (e.type === 'graze' && e.how === 'close') sfx.play(e.obj ? 'close' : 'slash'); // a whoosh past the object
       if (e.type === 'slash') sfx.play('slash');
       if (e.type === 'boost') sfx.play('boost');
       if (e.type === 'boost-ready') sfx.play('ready');

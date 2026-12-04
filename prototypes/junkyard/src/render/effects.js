@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { SHARED } from './shaderLib.js';
 import { WOBBLE_IDS } from './props/builder.js';
+import { createObjectFx, objectPivot } from './props/objects.js';
+import { createJunkMaterial } from './junk.js';
 import { BONK_TARGETS, HOOP_ZONE } from '../park/zones.js';
 import { SCENERY_BOXES } from '../park/layout.js';
 import { groundAt } from '../park/terrain.js';
@@ -131,17 +133,22 @@ export function createEffects(scene, { quality = 1 } = {}) {
     const b = BONK_TARGETS.find((t) => t.id === id), hung = SCENERY_BOXES.find((q) => q.id === id && q.on);
     // a hung block (the Plumb) swings about its hook, 3.5 m above its top
     const pivot = hung ? new THREE.Vector3(hung.c[0], groundAt(hung.c[0], hung.c[1]) + hung.on + hung.H + 3.5, -hung.c[1])
-      : b ? new THREE.Vector3(b.x, b.y0, -b.z) : new THREE.Vector3(HOOP_ZONE.x, HOOP_ZONE.y + HOOP_ZONE.innerR + 0.45 + 2.9, -HOOP_ZONE.z);
+      : b ? new THREE.Vector3(b.x, b.y0, -b.z) : id === 'H1' ? new THREE.Vector3(HOOP_ZONE.x, HOOP_ZONE.y + HOOP_ZONE.innerR + 0.45 + 2.9, -HOOP_ZONE.z)
+        : objectPivot(id) || new THREE.Vector3(); // a world object's ring, tap or gate (props/objects.js)
     return { id, pivot, t: 99, dir: 1, amp: 1 };
   });
-  SHARED.uWobble.value.forEach((v, i) => v.set(wob[i].pivot.x, wob[i].pivot.y, wob[i].pivot.z, 0));
+  wob.forEach((w, i) => SHARED.uWobble.value[i].set(w.pivot.x, w.pivot.y, w.pivot.z, 0));
 
   let time = 0, carveAcc = 0, grindAcc = 0;
+  // world objects (stage W2): knock scatter, scrap pickup, the aim halo and the hit bursts (props/objects.js)
+  const objFx = createObjectFx(scene, createJunkMaterial({ name: 'Objects' }), { emit, spray, quality, gold });
   const fx = {
+    objFx,
     parts, ribbon, canvas, wob,
     count: () => parts.length,
     event(e, r) {
       const x = r.x, y = r.y, z = -r.z;
+      objFx.event(e, r);
       if (e.type === 'land' && !e.rail) {
         const n = Math.round(FX.LAND_BURST * Math.min(1.3, 0.5 + (e.drop || 1) / 4) * quality);
         for (let i = 0; i < n; i++) spray(1, x, y, z, Math.cos(i), Math.sin(i), rand(2, 4.5), 2.2, Math.PI, 0.26);
@@ -149,10 +156,10 @@ export function createEffects(scene, { quality = 1 } = {}) {
         // a wall thrown out to the outside of the turn: world travel (sin h, -cos h), world right (cos h, sin h)
         const h = r.heading, side = (r.lean || 0) >= 0 ? -1 : 1;
         spray(Math.round(FX.SLASH_WALL * quality), x, y, z, Math.cos(h) * side + Math.sin(h) * 0.4, Math.sin(h) * side - Math.cos(h) * 0.4, 5.5, 3.6, 0.5, 0.3);
-      } else if (e.type === 'bonk' || e.type === 'hoop') {
+      } else if (e.type === 'bonk' || e.type === 'hoop' || e.type === 'gate') {
         const id = e.type === 'hoop' ? (e.id || 'H1') : e.id;
         const w = wob.find((o) => o.id === id);
-        if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = e.type === 'hoop' ? 0.5 : 1; }
+        if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = e.type === 'hoop' ? (e.through ? 0.5 : 0.8) : e.type === 'gate' ? 1.4 : 1; }
       } else if ((e.type === 'graze' && (e.how === 'tap' || e.how === 'wire' || e.how === 'roof')) || e.type === 'smack') {
         // a hung block swings when tapped or hit (physics audit C4)
         const w = wob.find((o) => o.id === e.id);
@@ -308,6 +315,7 @@ export function createEffects(scene, { quality = 1 } = {}) {
         ringMat.opacity = 0.95 * (1 - rk);
       }
 
+      objFx.update(dt, r, camera);
       // wobble: a damped swing after a hit
       wob.forEach((w, i) => {
         w.t += dt;

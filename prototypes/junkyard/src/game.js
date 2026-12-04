@@ -246,6 +246,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         else if (e.how === 'roof') hud.note('ROOF TAP', 800);
         else if (e.how === 'close') hud.note('CLOSE CALL', 700);
       }
+      // world objects (stage W2): a named ring is a stamp (SWISH), any other ring a note; the rest use the trick list
+      if (e.type === 'hoop' && e.through && !e.h1) { if (e.label) hud.stamp(e.label); else hud.note('THREAD', 800); chase.shake(0.04); }
+      if (e.type === 'hoop' && !e.through && e.rim) hud.note('RIM', 600);
       if (e.type === 'graze-end' && e.time > 0.05) hud.note(`CEILING SLIDE ${e.time.toFixed(1)} s`, 1000);
       if (e.type === 'smack') {
         hud.stamp('SMACK'); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.14);
