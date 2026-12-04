@@ -133,7 +133,9 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
           if (!cur.tapGrab) { hold = true; grab = ['method', 'indy', 'tail', 'mute', 'stalefish'][show % 5]; }
           else if (!cur.tapped && r.peakOf) {
             const pk = r.peakOf();
-            if (pk && r.airTime >= pk.top - pk.w * 0.5) { cur.tapped = true; grabTap = GRAB_TAPS[show % 4]; }
+            // (active-reload plan R2: inside the timing bar's lime block when this air has one)
+            const at = pk && pk.block ? (pk.block[0] + pk.block[1]) / 2 : pk ? pk.top - pk.w * 0.5 : Infinity;
+            if (pk && r.airTime >= at && r.airTime < pk.cut) { cur.tapped = true; grabTap = GRAB_TAPS[show % 4]; }
           }
         }
       }

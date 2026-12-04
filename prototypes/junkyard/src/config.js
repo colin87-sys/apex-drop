@@ -546,7 +546,8 @@ export const LANDING = {
   W_MAX: 0.18,
   FAST_FALL: 14, // ... plus FAST_ADD when the rider comes down faster than this (m/s)
   FAST_ADD: 0.02,
-  ARM_K: 2, // ARM = ARM_K * W: the window's early edge (GOOD); a touch inside ARM starts no shifty and no grab
+  ARM_K: 3, // ARM = ARM_K * W: the window's early edge (GOOD); a touch inside ARM starts no shifty and no grab
+  // (active-reload plan R2, owner decision 10: 2 to 3, the timing bar's pale block)
   AFTER: 0.06, // a touch this soon after the touchdown still STOMPS
   GUARD: 0.15, // for this long after a touchdown a tap does not pop (it is a late landing tap)
   TAP_GUARD: 0.3, // and a tap whose finger went down as a landing touch never pops while it lifts
@@ -620,17 +621,27 @@ export const BAR = {
   Y: 22, // % of the screen height, the bar's centre (landscape)
   Y_PORTRAIT: 24,
   LABELS: 10, // "GRAB" and "LAND" over the blocks for the first this many bars
+  // R2, the bar's rules (plan 1.6): a tap after the grab cut-off (and before the pale LAND block) with no grab on is a
+  // grab jam (no grab; the landing tap is still there); with a grab on, or on an air with no grab block, it is an
+  // early landing jam (the landing grades as with no touch; no STOMP after it). A tap LATE_JAM s after the touchdown
+  // (after AFTER) is a late jam. A jam is never a bail and costs nothing but the bonus.
+  RULES: true,
+  LATE_JAM: 0.15, // = LANDING.GUARD: a later tap is a pop, not a jam
+  DIFF: [1, 0.9, 0.8], // the gold block is W x d: d 1 for a plain air, a grab or up to a 360; 0.9 for 540 to 720 or
+  W_FLOOR: 0.10, // one flip; 0.8 for 900 and more, a cork or rodeo, two flips. Never under W_FLOOR before touchdown
+  PERFECT_GRAB_METER: 0.05, // PERFECT GRAB (the lime block) fills the boost meter this much
 };
 
 export const AIRFLOW = {
   TAP_GRAB: true, // false: a tap in the air is a shifty, as before (the tests' direct tricks.tap() is untouched)
   GRAB_FROM: 0.15, // s after the take-off before a tap grabs
-  MAX_GRABS: 2, // a second tap in another quarter changes the grab; a third does nothing
+  MAX_GRABS: 1, // active-reload plan R2 (owner decision 8): two taps an air, grab and land; was 2 (a change of grab)
   PEAK_BASE: 0.10, // PEAKED: within PEAK = clamp(PEAK_BASE + PEAK_PER_S T, PEAK_MIN, PEAK_MAX) s of the top of the air
   PEAK_PER_S: 0.07,
   PEAK_MIN: 0.15,
   PEAK_MAX: 0.35,
-  TOP_MIN: 0.3, // the top of the air, as a share of it, clamped to TOP_MIN..TOP_MAX (a step-down's top is early)
+  TOP_MIN: 0.40, // the top of the air, as a share of it, clamped to TOP_MIN..TOP_MAX (a step-down's top is early;
+  // active-reload plan R2: 0.30 to 0.40, so the timing bar's lime block is not lost before the bar appears)
   TOP_MAX: 0.55,
   PEAK_MUL: 1.25, // a PEAKED grab's base
   GRAB_STRICT: false, // owner decision 5's other option: a tap grabs only inside the PEAKED window

@@ -11,7 +11,8 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, SET, JIB, LANDING, AIRFLOW } from '../config.js';
+import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, SET, JIB, LANDING, AIRFLOW, BAR } from '../config.js';
+import { barLayout } from './timingBar.js';
 import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM } from '../park/layout.js';
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
@@ -155,10 +156,13 @@ export function clusterMemberAt(x, z, margin = 0.25, toEnd = false) {
   if (inside > 1) { const sh = shapeInfo(x, z); if (sh.id && CLUSTER_Q.some((q) => q.k.id === sh.id)) return CLUSTER_Q.find((q) => q.k.id === sh.id).k; }
   return best;
 }
-/** Control review L1: the STOMP window for an air of T s coming down at vyDown m/s: { W, arm } (s). */
-export function landWindow(T, vyDown = 0) {
+/**
+ * Control review L1: the STOMP window for an air of T s coming down at vyDown m/s: { W, arm, Wd } (s). Active-reload
+ * plan R2: Wd, the gold block, is W x d (the tricks' difficulty, BAR.DIFF), never under BAR.W_FLOOR; ARM stays ARM_K W.
+ */
+export function landWindow(T, vyDown = 0, d = 1) {
   const W = clamp(LANDING.W_BASE + LANDING.W_PER_S * (T - 1), LANDING.W_MIN, LANDING.W_MAX) + (vyDown > LANDING.FAST_FALL ? LANDING.FAST_ADD : 0);
-  return { W, arm: LANDING.ARM_K * W };
+  return { W, arm: LANDING.ARM_K * W, Wd: BAR.RULES ? Math.max(BAR.W_FLOOR, W * d) : W };
 }
 
 export function kickerAt(x, z) {
@@ -331,6 +335,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     airTouches: [], // sim times of this air's touches (a finger down, a grab let go)
     prevHold: false,
     landTouch: null, // the first touch inside ARM by the live prediction (it starts no shifty and no grab)
+    landJam: null, // active-reload plan R2: 'EARLY' when this air's landing tap was spent early (a jam)
+    grabJam: false, // a grab tap after the cut-off this air
+    lastAirTouch: -1e9, // when the last finger went down in the air (a tap's grab is judged there)
     landFine: null, // the per-step touchdown prediction of the last LANDING.REPREDICT s: { time, at, x, z }
     landJudge: null, // after a touchdown with no touch yet: the AFTER window for a late STOMP
     landGuardUntil: -1e9, // taps do not pop until then
@@ -381,7 +388,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.x = p.x; r.z = p.z; r.y = groundAt(p.x, p.z);
     r.heading = p.heading || 0;
     r.speed = inGarden(p.x, p.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED; r.vx = r.vy = r.vz = 0;
-    r.landJudge = null; r.airTouches.length = 0; r.landTouch = null; r.landFine = null;
+    r.landJudge = null; r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJam = null; r.grabJam = false;
     r.slowT = 0; r.pushing = false; r.popAt = null; r.popDir = null; r.prewind = null; r.leanRing.length = 0; r.duckT = 0;
     r.vy = groundVy(r);
     r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
@@ -693,7 +700,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     tricks.takeoff(set, { from, ...trick }); // trick: a pop off a rail's { out, stance, onSide } (trick depth)
     r.takeoffSet = set;
     r.leanRing.length = 0; r.duckT = 0; r.duckKeep = 0;
-    r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJudge = null; r.airTop = null;
+    r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJudge = null; r.airTop = null; r.landJam = null; r.grabJam = false;
     r.railEta = -1;
     r.predictIn = 0;
     r.landing = predict();
@@ -847,13 +854,16 @@ export function createRider({ spawn = SPAWN } = {}) {
   function judgeTouch() {
     const T = r.airTime;
     const touches = r.airTouches.slice();
-    r.airTouches.length = 0; r.landTouch = null; r.landFine = null;
+    const jam = r.landJam;
+    r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJam = null; r.grabJam = false;
     if (!LANDING.ON || T < LANDING.MIN_AIR) return null;
-    const { W, arm } = landWindow(T, -r.vy);
+    const { W, arm, Wd } = landWindow(T, -r.vy, tricks.difficulty());
     r.landGuardUntil = r.time + LANDING.GUARD;
+    // active-reload plan R2: an early landing jam spent the landing tap: the grade is the landing's own, no late STOMP
+    if (jam) { r.lastLandTouchAt = touches.length ? touches[touches.length - 1] : r.lastLandTouchAt; return null; }
     const first = touches.find((t) => r.time - t <= arm + 1e-9);
-    if (first !== undefined) { r.lastLandTouchAt = touches[touches.length - 1]; return r.time - first <= W + 1e-9 ? 'STOMPED' : 'GOOD'; }
-    r.landJudge = { at: r.time, until: r.time + LANDING.AFTER, W };
+    if (first !== undefined) { r.lastLandTouchAt = touches[touches.length - 1]; return r.time - first <= Wd + 1e-9 ? 'STOMPED' : 'GOOD'; }
+    r.landJudge = { at: r.time, until: r.time + LANDING.AFTER, W, jamUntil: r.time + BAR.LATE_JAM };
     return null;
   }
   /** The landing's speed factor: the rotation's cost (none when a STOMP saved it), and the PERFECT or STOMP gain. */
@@ -895,17 +905,21 @@ export function createRider({ spawn = SPAWN } = {}) {
     const left = f ? Math.max(0, f.time - (r.time - f.at)) : airLeft();
     const T = r.airTime + left;
     if (T < LANDING.MIN_AIR) return null;
-    const { W, arm } = landWindow(T, -Math.min(r.vy, r.vy - AIR.GRAVITY * left));
+    const d = tricks.difficulty();
+    const { W, arm, Wd } = landWindow(T, -Math.min(r.vy, r.vy - AIR.GRAVITY * left), d);
     const lead = clamp(LANDING.RING_LEAD_K * T, LANDING.RING_LEAD_MIN, LANDING.RING_LEAD_MAX);
     const L = f || r.landing;
     // (air plan L2: y, the rail flag and the smack for the ground ring)
-    return { left, T, W, arm, lead, x: L.x, z: L.z, y: L.y, rail: !!L.rail, hit: !!(r.landing.hit && (r.landing.hit.cls === 'solid' || r.landing.hit.cls === 'overhead')), touched: r.landTouch !== null };
+    return { left, T, W, arm, d, Wd, lead, x: L.x, z: L.z, y: L.y, rail: !!L.rail, hit: !!(r.landing.hit && (r.landing.hit.cls === 'solid' || r.landing.hit.cls === 'overhead')), touched: r.landTouch !== null, jam: r.landJam || (r.grabJam ? 'LATE' : null) };
   };
   /** Every step, before the mode's own step: the late STOMP window and the tap guard after a touchdown. */
   function landingTouch(input) {
     if (r.landJudge && r.mode !== MODE.AIR) {
       if (input.land && r.time <= r.landJudge.until + 1e-9) lateStomp();
-      else if (r.time > r.landJudge.until + 1e-9) r.landJudge = null;
+      else if (input.land && BAR.RULES && r.landJudge.jamUntil && r.time <= r.landJudge.jamUntil + 1e-9) { // active-reload R2
+        r.landJudge = null; r.lastLandTouchAt = r.time;
+        emit({ type: 'land-jam', when: 'LATE' });
+      } else if (r.time > (r.landJudge.jamUntil ?? r.landJudge.until) + 1e-9) r.landJudge = null;
     }
     // a tap just after a touchdown, or one whose finger went down as a landing touch, does not pop
     if (input.pop && input.popTap && r.mode !== MODE.AIR && (r.time < r.landGuardUntil || r.time - r.lastLandTouchAt < LANDING.TAP_GUARD)) {
@@ -949,7 +963,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     const T = r.airTime + airLeft();
     if (!(T > 0)) return null;
     const { top, w } = peakWindow(T, r.airTop ?? r.airTime);
-    return { T, top, w, from: AIRFLOW.GRAB_FROM };
+    // active-reload plan R2: PERFECT GRAB is the timing bar's lime block (null: this air has none); the cut-off
+    const lay = BAR.RULES ? barLayout(T, r.airTop ?? r.airTime, landWindow(T).W) : null;
+    return { T, top, w, from: AIRFLOW.GRAB_FROM, block: lay ? lay.grab : [top - w, top + w], cut: lay ? lay.cut : Infinity };
   }
   r.peakOf = peakOf;
   function airLeft() {
@@ -1989,13 +2005,22 @@ export function createRider({ spawn = SPAWN } = {}) {
     const touch = !!input.land || (r.prevHold && !input.hold);
     r.prevHold = !!input.hold;
     if (LANDING.ON) {
-      if (touch) r.airTouches.push(r.time);
-      const lv = touch && r.landTouch === null ? r.landView() : null;
+      if (touch) { r.airTouches.push(r.time); r.lastAirTouch = r.time; }
+      const lv = touch && r.landTouch === null && !r.landJam ? r.landView() : null;
       if (lv && lv.left <= lv.arm + 1e-9) {
         r.landTouch = r.time;
         tricks.release(); // air plan G1: the landing touch lets a latched grab go
+      } else if (lv && BAR.RULES && lv.T >= BAR.MIN_AIR && !lv.hit && input.land) {
+        // active-reload plan R2: a tap after the grab cut-off, before the pale LAND block. With a grab on (or no lime
+        // block on this air) it is the landing tap, early: a jam (spent; the landing grades as with no touch)
+        const pk = peakOf();
+        if (pk && r.airTime >= pk.cut - 1e-9 && (tricks.state.latches > 0 || !pk.block)) {
+          r.landJam = 'EARLY';
+          tricks.release();
+          emit({ type: 'land-jam', when: 'EARLY' });
+        }
       }
-      if (r.landTouch !== null) {
+      if (r.landTouch !== null || r.landJam) {
         if ((input.pop || input.tap || input.grabTap) && !input.flick && !(r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP)) input = { ...input, pop: false, tap: false, grabTap: null };
         if (input.hold && !tricks.state.grabHeld && tricks.state.grabBlend === 0) input = { ...input, hold: false };
       }
@@ -2043,8 +2068,13 @@ export function createRider({ spawn = SPAWN } = {}) {
     // of the air it is PEAKED
     if (input.grabTap && r.airTime >= AIRFLOW.GRAB_FROM - 1e-9) {
       const pk = peakOf();
-      const peaked = !!pk && Math.abs(r.airTime - pk.top) <= pk.w + 1e-9;
-      if (!AIRFLOW.GRAB_STRICT || peaked) tricks.grabLatch(input.grabTap, { peaked });
+      // active-reload plan R2: judged at the finger's down (the tap lifts ~60 ms later); PERFECT GRAB in the lime block
+      const at = r.time - r.lastAirTouch <= 0.4 ? r.airTime - (r.time - r.lastAirTouch) : r.airTime;
+      const peaked = !!pk && !!pk.block && at >= pk.block[0] - 1e-9 && at <= pk.block[1] + 1e-9;
+      if (BAR.RULES && pk && pk.T >= BAR.MIN_AIR && at > pk.cut + 1e-9 && !tricks.state.latches) {
+        // after the cut-off there is no time to show a grab: a jam (the landing tap is still there)
+        if (!r.grabJam) { r.grabJam = true; emit({ type: 'grab-jam' }); }
+      } else if ((!AIRFLOW.GRAB_STRICT || peaked) && tricks.grabLatch(input.grabTap, { peaked }) && peaked && BAR.RULES) addMeter(BAR.PERFECT_GRAB_METER);
     }
     // a ceiling slide holds the body as it is (inverted against the underside) until it ends (physics audit C.4)
     if (!r.contacts.slide) tricks.step(dt, { hold: !!input.hold, grab: grabFor(input), left: airLeft() });

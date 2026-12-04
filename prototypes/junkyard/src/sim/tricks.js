@@ -14,7 +14,7 @@
 //
 // The rotation it keeps (yaw for spins, pitch for flips, tilt for corks and rodeos, grab blend, shifty) is what
 // the rider view turns the whole body by; the clips supply the body pose only.
-import { TRICK, SCORE, CHAIN, SET, JIB, AIRFLOW } from '../config.js';
+import { TRICK, SCORE, CHAIN, SET, JIB, AIRFLOW, BAR } from '../config.js';
 import { spinName, columnOf } from './jib.js';
 
 const PI = Math.PI;
@@ -262,7 +262,19 @@ export function createTricks(r, emit) {
     return true;
   }
 
+  /** Active-reload plan R2: the timing bar's difficulty factor d for this air's tricks (BAR.DIFF). */
+  function difficulty() {
+    let deg = 0, flips = 0, hard = false;
+    for (const t of st.list) {
+      if (t.kind === 'grab' || t.kind === 'shifty') continue;
+      if (t.kind === 'flip') flips += Math.max(1, Math.round(t.target / (2 * PI)));
+      else if (t.kind === 'cork' || t.kind === 'rodeo') hard = true;
+      else deg += Math.round(t.target / PI) * 180;
+    }
+    return hard || flips >= 2 || deg >= 900 ? BAR.DIFF[2] : flips === 1 || deg >= 540 ? BAR.DIFF[1] : BAR.DIFF[0];
+  }
   const api = {
+    difficulty,
     state: st,
     /**
      * Called at takeoff, with the rider's set (control review 4.2): { carve: -1 | 0 | 1, flat, loaded, perfect,

@@ -148,3 +148,22 @@ test('the rim glows lime in the lime block, gold in the gold block, and stops wh
   assert.ok(!g.some((x) => x.rim === 'lime' && x.t > 1.1 + 1 / 60));
   assert.equal(g.find((x) => x.draw && x.t > 1.2).draw.grabbed, 'perfect');
 });
+
+test('R2: the ticks follow the gold block when the tricks shrink it (d); a jam greys the bar', () => {
+  const ctl = createBarController(), T = 2.5, { W, arm } = landWindow(T), d = 0.8, Wd = Math.max(0.1, W * d);
+  const cues = [];
+  let last = null;
+  for (let t = 0; t < T; t += 1 / 60) {
+    const lv = { T, W, arm, d, Wd, left: T - t, touched: false, hit: false, jam: t > T - 0.5 ? 'EARLY' : null };
+    const o = ctl.frame({ air: true, key: 'a', t, lv, top: T / 2 });
+    for (const c of o.cues) cues.push([c, T - t]);
+    last = o.draw;
+  }
+  const t3 = cues.find((c) => c[0] === 'tick3');
+  assert.ok(Math.abs(t3[1] - Wd) <= 1 / 60 + 1e-6, `tick 3 at ${t3[1].toFixed(3)} left (gold from ${Wd.toFixed(3)})`);
+  assert.equal(last.jam, 'EARLY');
+  const g = createBarController();
+  g.frame({ air: true, key: 'b', t: 1, lv: { T, W, arm, left: T - 1, touched: false, hit: false }, top: T / 2 });
+  g.jam('GRAB');
+  assert.equal(g.frame({ air: true, key: 'b', t: 1.02, lv: { T, W, arm, left: T - 1.02, touched: false, hit: false }, top: T / 2 }).draw.grabbed, 'jam');
+});

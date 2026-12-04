@@ -40,9 +40,10 @@ export function createBarController() {
       Ts = Ts === null ? lv.T : Ts + (lv.T - Ts) * Math.min(1, dt / EASE_T);
       if (Math.abs(lv.T - Ts) < 0.002 || lv.left < 0.6) Ts = lv.T; // the last 0.6 s is predicted every step
       opts = { portrait };
-      lay = barLayout(Ts, top ?? Ts / 2, lv.W, opts);
+      lay = barLayout(Ts, top ?? Ts / 2, lv.W, { ...opts, d: lv.d ?? 1 });
       if (!lay || t < lay.show) { last = null; return { draw: null, cues, rim: null }; }
       // the landing touch: the marker stops where it was, the block it was in flashes
+      if (lv.jam === 'EARLY' && !jam) jam = 'EARLY';
       if (lv.touched && !touchedSeen) {
         touchedSeen = true;
         stopAt = t;
@@ -50,10 +51,11 @@ export function createBarController() {
       }
       const mt = stopAt ?? t;
       const zone = barZone(lay, mt);
-      // the ticks: entering the lime block; 3 W, 2 W and W before the touchdown (the three rising ticks)
+      // the ticks: entering the lime block; 2 W and W before the gold block and entering it (the three rising ticks)
       if (zone === 'grab' && !limeIn && !grabbed) { limeIn = true; cues.push('lime'); }
       if (!lv.touched) {
-        while (ticks < 3 && lv.left <= (3 - ticks) * lv.W + 1e-6) { ticks++; cues.push(`tick${ticks}`); }
+        const Wd = lv.Wd ?? lv.W;
+        while (ticks < 3 && lv.left <= Wd + (2 - ticks) * lv.W + 1e-6) { ticks++; cues.push(`tick${ticks}`); }
         if (zone === 'land' && !goldIn) { goldIn = true; cues.push('gold'); }
       }
       const rim = zone === 'grab' && !grabbed ? 'lime' : zone === 'land' && !lv.touched ? 'gold' : null;
@@ -69,7 +71,9 @@ export function createBarController() {
     grab(peaked) { if (!grabbed) grabbed = peaked ? 'perfect' : 'plain'; },
     /** The simulation's verdict on the landing touch (a late STOMP after the touchdown flashes what is left). */
     land(kind) { landHit = kind === 'STOMPED' ? 'STOMPED' : 'GOOD'; if (last) last = { ...last, landHit }; },
-    jam(word) { jam = word; if (last) last = { ...last, jam }; },
+    /** A jam: 'EARLY' or 'LATE' (the landing tap; the whole bar greys) or 'GRAB' (a grab tap after the cut-off: the lime
+     * block greys and says LATE; the landing tap is still there). */
+    jam(word) { if (word === 'GRAB') { grabbed = grabbed || 'jam'; if (last) last = { ...last, grabbed }; return; } jam = word; if (last) last = { ...last, jam }; },
     get layout() { return lay; },
   };
   return ctl;
@@ -90,6 +94,9 @@ export const BAR_CSS = `
 #hud .tbar .gold { background: #FFC83D; box-shadow: 0 0 8px #FFC83D; }
 #hud .tbar .lime { background: #C6F432; box-shadow: 0 0 8px #C6F432; }
 #hud .tbar .lime.taken { background: transparent; box-shadow: inset 0 0 0 1.5px #C6F432; }
+#hud .tbar .lime.jammed { background: #8A8FA3; box-shadow: none; }
+#hud .tbar .why.fade { animation: jjbarwhy 0.6s linear forwards; }
+@keyframes jjbarwhy { 0%, 60% { opacity: 1; } 100% { opacity: 0; } }
 #hud .tbar .blk.hit { animation: jjbarhit 0.2s linear; }
 @keyframes jjbarhit { 0%, 30% { background: #fff; box-shadow: 0 0 12px #fff; } 31%, 100% { } }
 #hud .tbar .notch { position: absolute; top: 13px; height: 14px; width: 1.5px; margin-left: -0.75px; background: #1B1F3B; }
@@ -120,8 +127,12 @@ export function createBarView(root) {
         if (on || el.classList.contains('gone')) { el.className = 'tbar'; on = false; key = ''; grabbed = landHit = jam = null; }
         return;
       }
-      if (s.gone) { if (on) { el.classList.add('gone'); el.classList.toggle('hit', !!s.landHit); on = false; } return; }
-      if (!on) { el.className = 'tbar on'; on = true; grabbed = landHit = jam = null; why.textContent = ''; lime.classList.remove('taken', 'hit'); gold.classList.remove('hit'); good.classList.remove('hit'); }
+      if (s.gone) {
+        if (on) { el.classList.add('gone'); el.classList.toggle('hit', !!s.landHit); on = false; }
+        if (s.jam && !jam) { jam = s.jam; el.classList.add('jam'); why.textContent = jam; } // a late jam, as it fades
+        return;
+      }
+      if (!on) { el.className = 'tbar on'; on = true; grabbed = landHit = jam = null; why.textContent = ''; why.classList.remove('fade'); lime.classList.remove('taken', 'jammed', 'hit'); gold.classList.remove('hit'); good.classList.remove('hit'); }
       const k = `${s.L.toFixed(0)}|${s.y}|${s.grab ? s.grab.map((v) => v.toFixed(0)).join() : ''}|${s.good.map((v) => v.toFixed(0)).join()}|${s.bright[0].toFixed(0)}|${s.labels}`;
       if (k !== key) {
         key = k;
@@ -136,10 +147,13 @@ export function createBarView(root) {
         ll.style.left = `${((s.bright[0] + s.bright[1]) / 2).toFixed(0)}px`;
       }
       marker.style.transform = `translateX(${s.marker.toFixed(1)}px)`;
-      if (s.grabbed && !grabbed) { grabbed = s.grabbed; lime.classList.add('taken'); if (grabbed === 'perfect') hit(lime); past.style.width = `${s.marker.toFixed(1)}px`; }
+      if (s.grabbed && !grabbed) {
+        grabbed = s.grabbed; lime.classList.add(grabbed === 'jam' ? 'jammed' : 'taken'); if (grabbed === 'perfect') hit(lime); past.style.width = `${s.marker.toFixed(1)}px`;
+        if (grabbed === 'jam') { why.textContent = 'LATE'; why.classList.remove('fade'); void why.offsetWidth; why.classList.add('fade'); }
+      }
       if (grabbed) past.style.width = `${s.marker.toFixed(1)}px`;
       if (s.landHit && !landHit) { landHit = s.landHit; hit(landHit === 'STOMPED' ? gold : good); }
-      if (s.jam && !jam) { jam = s.jam; el.classList.add('jam'); why.textContent = jam; }
+      if (s.jam && !jam) { jam = s.jam; el.classList.add('jam'); why.textContent = jam; why.classList.remove('fade'); }
     },
   };
 }
