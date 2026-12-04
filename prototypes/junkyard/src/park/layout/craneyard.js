@@ -58,6 +58,10 @@ const LINE_RAILS = [
   // dense park (C-044, FABLE-REVIEW 3.2): on the line through the door, ending at the exit ramp
   { id: 'YDR6', name: 'Shell ledge', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[-118.5, 624, 0.5], [-118.5, 634, 0.5]] },
   // C-040: a flat bar on two crates between the Plumb's landing and the Shell's door
+  // FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3 X3, X4 (stage N3): an I-beam on the Step's PERFECT POP flight (0.98 s, lands
+  // on it at pz 506) and a bar on the Plumb's (1.49 s, at 561), 8 m short of the Crate bar. No pop: each is a hop-on
+  { id: 'YDR9', name: 'I-beam', shape: 'flat', colour: 'craneYellow', ref: 'ground', street: true, pts: [[-115, 506, 0.5], [-115, 520, 0.5]], transfer: { name: 'STEP TO I-BEAM', tier: 'gold' } },
+  { id: 'YDR8', name: 'Plumb bar', shape: 'flat', colour: 'orange', ref: 'ground', street: true, pts: [[-115, 560, 0.7], [-115, 570, 0.7]], gapTo: 'YDR7', transfer: { name: 'PLUMB TO BAR', tier: 'gold' } },
   { id: 'YDR7', name: 'Crate bar', shape: 'flat', colour: 'orange', ref: 'ground', street: true, pts: [[-115, 578, 0.7], [-115, 596, 0.7]] },
   // C28: 9 m, peak 4.5 m, up the drift and across the right wall
   { id: 'YDWR1', name: 'Shell wall ride', shape: 'wall', d: 0.3, street: true, group: 'YDD3b', pts: [[-110, 629, 2.0], [-108.4, 630.9, 3.9], [-107.6, 632, 4.5], [-108.4, 633.1, 3.9], [-110, 635, 2.6]] },

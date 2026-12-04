@@ -145,7 +145,7 @@ test('lines: repeats score less, the multiplier counts different names, a line b
   land(['FS 360']);
   land(['FS 360']);
   land(['FS 360']);
-  assert.deepEqual(s.line.entries.map((e) => e.pts), [300, 150, 75]);
+  assert.deepEqual(s.line.entries.map((e) => e.pts), [300, 180, 105]); // (air plan S2: x0.6, then x0.35)
   assert.equal(s.multiplier(), 1);
   land(['BS 360', 'METHOD'], 'PERFECT');
   assert.equal(s.multiplier(), 2);

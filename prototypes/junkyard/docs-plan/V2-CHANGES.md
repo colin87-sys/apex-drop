@@ -1478,27 +1478,6 @@ enough for both is a larger change.
 - Tests: `railstage1.test.mjs` (real rider on the Garden's left line), `railnames.test.mjs`. touch-check: 26 of 30,
   the same 4 three-flick rows that fail on the base branch since C0 (a reversed spin is now a check).
 
-## Rider animation: rail stances, the take-off set, the landing sink, idle arcs
-
-- Rail stances: the four stances that showed the 50-50 now have clips (`board_rail_noseslide`, `tailslide`,
-  `noseblunt`, `bluntslide`, keyed in `riderAnimVideoData.js` from the boardslide: the board across the rail, 12 deg
-  onto one end for the slides, 25 deg and higher for the blunts, which play mirrored like the lipslide). The feet
-  swap bindings by the summed weight of mirrored clips. `?view=rider&set=rails` shows all nine.
-- The POPPED cork held to landing (new jank scenario `corkPopped`): J10 7.8% to 2.2%, J9 69; 62 to 44; 41, J3 48.6 to
-  17.0. riderFrame's `hold` for the trick rotation is now `canGrow()` (the director's extend() caps: tier half turns
-  and flips, the hold rate, checked, queued), and trickPose keeps braking on the TAIL_DECEL stop curve after the
-  sim's trick is done instead of dropping to the floor rate. The method-to-rocket takeover is off (`ANIM.ROCKET`):
-  its entry gave J3 126 and J9 71 on a method held over a calm air (new scenario `plainMethod`; now 20.7 and 45; 41).
-- Control review, animation stage (`r.setView()`): a carve on a kicker's run winds the shoulders up to 25 deg against
-  the spin it powers, released over 0.2 s after the take-off; the duck crouches 2 cm plus 4 cm with the charge into
-  the preload, and a charged pop starts at its loaded key; a check opens the arms 0.15 s; a STOMP sinks 1.3x deeper.
-- Feel plan 3.2: the landing sink is its own spring (depth from the drop, the kick 0.11 to 0.30 between 4 and 7 m,
-  down over 0.22 s from rest, held 0.1 s, up over 0.5 s; at most 0.40 m). J7 6.9 to 7.5 cm (limit 8).
-  `FEEL.SQUASH_TIME` 0.22 to 0.35 (arcade keeps 0.22).
-- Feel plan F3: `src/render/flowMotion.js`, idle S arcs drawn only (M10 at 60 km/h: 0.75 m, 15 deg, 3.3 s, in
-  `tests/flowMotion.test.mjs`). The camera follows `rf.cam` (half the arc, three quarters portrait) and the track map
-  the drawn offset (game.js, 3 lines). Not done: the steering eases of 3.3 (lean spring, unweight on steer crossings,
-  counter-rotation) and M8, which waits for the phone test.
 ## Trick depth, stage 2: the ground (FABLE-TRICK-DEPTH-PLAN 2.4 to 2.6, 2.9, 3.3)
 
 - **Presses, manuals, butters.** The recogniser's `pressDir` now reaches the rider on the snow too (it fed rails
@@ -1628,3 +1607,42 @@ ground half step, every style mark, FRESH, the bank bonus, the hints' limits, th
 `tests/controlsfix.test.mjs` (the guide's places, drags and stance pad match the sim; rail and snow pages cover
 their gestures), `tests/tricks.test.mjs` (a PERFECT landing now banks +5%). Touch table: the nine grab rows
 (`hold-place-*`, `hold-drag-*`) pass.
+
+## Rider animation: rail stances, the take-off set, the landing sink, idle arcs
+
+- Rail stances: the four stances that showed the 50-50 now have clips (`board_rail_noseslide`, `tailslide`,
+  `noseblunt`, `bluntslide`, keyed in `riderAnimVideoData.js` from the boardslide: the board across the rail, 12 deg
+  onto one end for the slides, 25 deg and higher for the blunts, which play mirrored like the lipslide). The feet
+  swap bindings by the summed weight of mirrored clips. `?view=rider&set=rails` shows all nine.
+- The POPPED cork held to landing (new jank scenario `corkPopped`): J10 7.8% to 2.2%, J9 69; 62 to 44; 41, J3 48.6 to
+  17.0. riderFrame's `hold` for the trick rotation is now `canGrow()` (the director's extend() caps: tier half turns
+  and flips, the hold rate, checked, queued), and trickPose keeps braking on the TAIL_DECEL stop curve after the
+  sim's trick is done instead of dropping to the floor rate. The method-to-rocket takeover is off (`ANIM.ROCKET`):
+  its entry gave J3 126 and J9 71 on a method held over a calm air (new scenario `plainMethod`; now 20.7 and 45; 41).
+- Control review, animation stage (`r.setView()`): a carve on a kicker's run winds the shoulders up to 25 deg against
+  the spin it powers, released over 0.2 s after the take-off; the duck crouches 2 cm plus 4 cm with the charge into
+  the preload, and a charged pop starts at its loaded key; a check opens the arms 0.15 s; a STOMP sinks 1.3x deeper.
+- Feel plan 3.2: the landing sink is its own spring (depth from the drop, the kick 0.11 to 0.30 between 4 and 7 m,
+  down over 0.22 s from rest, held 0.1 s, up over 0.5 s; at most 0.40 m). J7 6.9 to 7.5 cm (limit 8).
+  `FEEL.SQUASH_TIME` 0.22 to 0.35 (arcade keeps 0.22).
+- Feel plan F3: `src/render/flowMotion.js`, idle S arcs drawn only (M10 at 60 km/h: 0.75 m, 15 deg, 3.3 s, in
+  `tests/flowMotion.test.mjs`). The camera follows `rf.cam` (half the arc, three quarters portrait) and the track map
+  the drawn offset (game.js, 3 lines). Not done: the steering eases of 3.3 (lean spring, unweight on steer crossings,
+  counter-rotation) and M8, which waits for the phone test.
+
+## Active reload, stage R0: the response harness and the new jank airs (FABLE-ACTIVE-RELOAD-AND-ANIMATION-PLAN 4)
+
+- `tests/response.mjs`: the plan's harness (`evidence/h.mjs`) in the repo: modelled thumb samples into the real
+  recogniser and control, the rider on `main` and the displayed rider frame at 60 fps, against the same ride with no
+  touch. `latency()` gives ms from the touch-down to the first frame the pose differs (1, 2, 5, 10 cm, or the figure
+  turned 5 deg), the head's drop and the grab reach.
+- `tests/response.test.mjs`: the table of plan 2.6 as 15 rows with their budgets. Today only `air-flick` meets its
+  budget (92 ms against 95) and is asserted; the other 14 run as `todo` naming the stage that fixes them (A1, A2, A3).
+  Measured now: the tap on the snow 100 ms (body only; budget 90), the duck on a kicker 1 cm at 183 ms and never
+  5 cm, the head 5.1 cm lower at most (budget 20), the early kicker tap 533 ms, the grab tap 150 ms, the late grab
+  reach 0.00, the landing tap 283 ms.
+- Jank airs `tapGrabPeak`, `tapGrabLate`, `tapGrabShort` (CRK0, 1.06 s), `lateFlick`, `threeFlicks`: a quarter tap
+  is `grabTap` for one step, the landing tap `land`. New metrics J15 (grab seconds the landing scored less the seconds
+  a hand was at reach over 0.8; tapGrabPeak 0.75, tapGrabLate 0.55, tapGrabShort 0.43 s; pass 0.3) and J16 (the
+  board nose per frame, body space; lateFlick 23.5, threeFlicks 16.3 cm; pass 8). Both run as `todo` until A3.
+  The new airs pass J14 and are not judged on J1 to J13.

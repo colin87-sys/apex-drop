@@ -2,7 +2,7 @@
 // WebGL), visits each shot's URL, waits for the page to say it is ready, saves a PNG and the render stats.
 //
 //   node tools/shots.mjs --set step03 --out /path/to/folder
-//   node tools/shots.mjs --set step03 --only start-pad
+//   node tools/shots.mjs --set step03 --only start-pad[,another]
 //
 // Pages signal readiness with window.__shotReady = true (or window.__ready when a shot sets no wait).
 // Stats (draw calls, triangles, console errors) go to <out>/shots.json.
@@ -27,6 +27,13 @@ const VIEW = {
 
 // Shot sets per build step. `q` is the query string; `wait` the window flag that means ready.
 export const SETS = {
+  // round 2 N5 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 6.4): the Shelf as a cliff from the top of the face, its card,
+  // its lip and from below; the trail signs; the split sign's second line
+  n5: [
+    ...[['courts-163', 18.3], ['shelf-card', 24.8], ['shelf-lip', 26.3]].flatMap(([name, t]) => ['portrait', 'landscape'].map((view) => ({ name: `n5-${name}-${view}`, q: `?line=courts&t=${t}&freeze=1&tricks=0`, view, wait: '__shotReady', settle: 1500 }))),
+    ...[['shelf-below', '112,2,345,115,3,300'], ['shelf-side', '84,4,318,115,3,298'], ['trail-signs', '106,2,152,110,1.5,172'], ['warning', '112,2,254,111,1.8,262'], ['split-sign', '8,2.2,2,4,3.5,16']]
+      .map(([name, cam]) => ({ name: `n5-${name}`, q: `?cam=at:${cam}`, view: 'landscape', wait: '__ready', settle: 1500 })),
+  ],
   // zone themes Z3b: the Backcountry rebuilt (the Pass to the Shelf and over the cabin; the Spine's tree run)
   z3b: [
     ['pass-drift', 'courts', 20.6], ['pass-shelf-lip', 'courts', 26.3], ['pass-shelf-air', 'courts', 27.4], ['pass-cannon', 'courts', 32.4],
@@ -300,7 +307,7 @@ async function main() {
   const results = [];
   try {
     for (const shot of set) {
-      if (only && shot.name !== only) continue;
+      if (only && !only.split(',').includes(shot.name)) continue;
       const ctx = await browser.newContext({
         viewport: VIEW[shot.view], deviceScaleFactor: shot.dpr ?? 2,
         isMobile: shot.view !== 'desktop' && shot.view !== 'map', hasTouch: shot.view !== 'desktop' && shot.view !== 'map',

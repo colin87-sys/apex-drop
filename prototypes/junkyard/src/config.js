@@ -156,7 +156,12 @@ export const LANE_STAKES = {
 // else scale all three. `node tools/medals.mjs`: the showcase had already drifted to 2.34M with the take-off tiers
 // and stomps, and is 2.46M with rail stances and style; no input 253k. Scaled x1.9: showcase 1.29 x GOLD on main,
 // 1.41 on the Yard, 1.28 on the Courts, and no input no medal again)
-export const MEDALS = [['GOLD', 1900000], ['SILVER', 950000], ['BRONZE', 380000]];
+// Air plan S2, re-measured (`node tools/medals.mjs`) with the AIR entry, the plain STOMP, banking at zones and the
+// softer repeats: showcase main 3.20M (1.68 x the old GOLD, outside the rule), so all three scale x1.074: showcase
+// 1.57 x GOLD on main, 1.34 on the Yard, 1.61 on the Courts. The plan's checks hold: "pops and stomps" BRONZE on all
+// three lanes (599k, 574k, 505k), "one trick an air" SILVER or better (main 2.10M GOLD, yard 1.04M, courts 1.20M);
+// no input no medal (331k, 245k, 214k). A larger scale (x1.12 and up) drops the Yard's "one trick an air" below SILVER
+export const MEDALS = [['GOLD', 2040000], ['SILVER', 1020000], ['BRONZE', 408000]];
 
 // ---- Spray tags on the lines (fun pass 1f) ----
 // A line tag sprays when the rider passes within BOX_X m across and BOX_Z m along of its trigger (and within BOX_Y m
@@ -222,20 +227,90 @@ export const AIR = {
 // A quarter or bank with `contour` (every mountain one; the Scrap Garden's Q1 and Q2 keep the launch) is ridden in
 // cross-section with energy: the rider follows the wall up until its speed up the wall runs out (a carve) or it
 // reaches the lip. At the lip under AIR_MIN m/s it rolls over and back (a lip slash); otherwise it leaves the lip and
-// comes back down REENTRY m inside it. A tap or flick in the last POP_TIME s before the lip adds POP_UP (earlier on
-// the way up: POP_UP_EARLY); a flick also starts its trick at the take-off. On the pipe floor with the finger still
-// the heading eases toward ASSIST_ANGLE to the wall ahead. Speeds in m/s, rates in rad/s.
+// comes back down REENTRY m inside it. On the pipe floor with the finger still the heading eases toward ASSIST_ANGLE to
+// the wall ahead. Speeds in m/s, rates in rad/s.
+// Pipe plan P1 (v2-pipe2/FABLE-PIPE-CONTROLS-PLAN.md 2.2, 2.3): crossing a locking wall's foot at LOCK_MIN or more,
+// the wall locks on: speed along it is turned into speed up it (energy kept, never under VA_KEEP along) and an auto
+// pump adds up to AUTO_PUMP, so the rider reaches the lip at LIP_ARRIVE (a lip slash with no input). A pop made
+// on the way up (or PRE_BUFFER s before the foot on the floor, or LATE_POP s after the lip) is kept for the lip;
+// there the pop law sets the speed up: plain max(ws + POP_ADD, POP_MIN), perfect (made in the drawn band, the last
+// PERFECT_ARC m or PERFECT_TIME s) max(ws + PERFECT_ADD, PERFECT_MIN), at most max(POP_CAP, ws). The minimums
+// scale by sqrt(H / 6) on lower walls.
 export const PIPE = {
   FRICTION: 0.45, // m/s^2 along the wall's profile (review: start at 0.8; 0.45 with the 11.3 degree floor)
   CARVE: 0.8, // rad/s per unit of steer: turns the speed between along the pipe and up the wall
   AIR_MIN: 3,
-  POP_UP: 2.5,
-  POP_UP_EARLY: 1.2,
-  POP_TIME: 0.30,
+  LOCK: true, // the lock-on (tests turn it off to ride a wall on its energy alone)
+  LOCK_MIN: 20 * DEG, // entry angle (from the wall's axis) that locks a wall
+  LOCK_MIN_H: 3, // m: quarters this high or more lock (banks never)
+  LOCK_RATE: 1.6, // rad/s: how fast the lock turns speed along the wall into speed up it
+  LOCK_RELEASE: 0.5, // steer away from the wall past this for LOCK_RELEASE_T s releases the lock (a carve)
+  LOCK_RELEASE_T: 0.15,
+  LIP_ARRIVE: 2.5, // m/s up the wall at the lip on a locked wall (under AIR_MIN: no input is a lip slash)
+  VA_KEEP: 6, // m/s: the lock never takes the speed along the wall under this
+  AUTO_PUMP: 2.0, // m/s at most, once a wall, to a locked rider still short of the lip
+  AUTO_PUMP_ACC: 5, // m/s^2
+  POP_ADD: 2.5,
+  POP_MIN: 7.0,
+  PERFECT_ADD: 3.5,
+  PERFECT_MIN: 8.5,
+  CHARGE_ADD: 2.0, // m/s at full charge (stage P2)
+  POP_CAP: 10.5,
+  POP_H: 6, // m: the wall height the minimums are for
+  PERFECT_ARC: 1.6, // m of profile under the lip
+  PERFECT_TIME: 0.30, // s before the lip
+  PRE_BUFFER: 0.5, // s of travel before a locking wall's foot: a pop there is kept for the lip
+  LATE_POP: 0.12, // s after leaving the lip unpopped: a tap still pops
+  // pipe plan P5 (2.5): the exit. A pipe wall entered at EXIT_ANGLE or more with the finger steering (a steer of
+  // ASSIST_STEER or more in the last EXIT_STEER_T s) and popped at EXIT_MIN_UP or more leaves over the lip: the launch
+  // is tilted EXIT_TILT outward, started EXIT_CLEAR m over the deck. Landed outside: the gap OVER THE WALL
+  EXIT_ANGLE: 68 * DEG,
+  EXIT_TILT: 35 * DEG,
+  EXIT_MIN_UP: 6,
+  EXIT_OUT_MIN: 5.5, // m/s outward at least: a slow exit still clears the 4 m deck (the pop pays for it)
+  EXIT_STEER_T: 0.5,
+  EXIT_CLEAR: 0.05,
+  // pipe plan P4 (2.6, 2.7): the push-off, the wall hop, the handplant and the lip stall. A flick away from the wall
+  // (or straight down: a cutback) is kept PUSH_KEEP s and fires once the rider is PUSH_AT of the wall's height up,
+  // or in the perfect band, or at the top of a carve; a plain pop kept on a wall not topped fires at the carve's top
+  // as a WALL HOP when that is HOP_AT or more. Both leave the wall solved to come down on it PUSH_AIR s later, PUSH_DROP
+  // of the height lower, between PUSH_LAND_LO and PUSH_LAND_HI of it.
+  PUSH_AT: 0.6,
+  PUSH_KEEP: 0.8,
+  HOP_AT: 0.6,
+  PUSH_AIR: 0.95,
+  HOP_AIR: 0.85,
+  PUSH_DROP: 0.3,
+  PUSH_LAND_LO: 0.55,
+  PUSH_LAND_HI: 0.75,
+  PUSH_OFF: 150, // points: PUSH-OFF (family wall), LIP SLASH and SLASH (a cutback at the lip or lower), WALL HOP
+  CUT_LIP: 100,
+  CUT_LOW: 50,
+  WALL_HOP: 75,
+  // the duck kept through a lip under PLANT_WS m/s: a HANDPLANT at a lip PLANT_ANGLE or steeper, else a LIP STALL
+  // (a press up kept: the nose), up to PLANT_T s while the thumb stays down; then back down at PLANT_OUT m/s or more
+  PLANT_WS: 6,
+  PLANT_ANGLE: 60 * Math.PI / 180,
+  PLANT_T: 1.0,
+  PLANT_OUT: 3,
+  HANDPLANT: 500,
+  HANDPLANT_PER_S: 400,
+  LIP_STALL: 250,
+  LIP_STALL_PER_S: 300,
+  // pipe plan P6 (2.9): PIPE AIR, AIR_PER_M points a metre over the lip from AIR_FROM m, at most AIR_MAX; the wall
+  // chain: every pipe entry +CHAIN_STEP a wall in a run of walls (an air, a push-off, a hop, a plant or a lip slash
+  // within CHAIN_GAP s of the last), to +CHAIN_STEP x (CHAIN_WALLS - 1) at the CHAIN_WALLS-th
+  AIR_PER_M: 80,
+  AIR_FROM: 1,
+  AIR_MAX: 400,
+  CHAIN_STEP: 0.1,
+  CHAIN_WALLS: 6,
+  CHAIN_GAP: 5,
+  OVER_THE_WALL: 600,
   REENTRY: 0.3, // m inside the lip
   ASSIST_ANGLE: 54 * DEG, // (review: 48; 54 feeds the walls enough on the 11.3 degree floor)
   ASSIST_STEER: 0.15, // the assist acts with the finger under this
-  VA_MAX: 13.5, // m/s along a half pipe's wall (the lane's speed rule; above it the speed eases back): with
+  VA_MAX: 12, // (pipe plan P1: 13.5 before the pop law) m/s along a half pipe's wall (the lane's speed rule; above it the speed eases back): with
   // ASSIST_ANGLE it sets the floor speed (64 to 72 km/h) and keeps the airs 0.5 to 2 m over the lip, wall after wall
   VA_RELAX: 3, // per s: how fast the speed along the wall eases back to VA_MAX
   LINK_TOP: 0.6, // a carve that tops out above this share of the wall's height scores and links
@@ -336,6 +411,15 @@ export const JIB = {
   ON_OUT_MUL: 1.25,
   QUARTER: 75,
   PRETZEL: 150,
+  // -- air plan A1 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 1.4): a slide down on plain snow is a tail press
+  DOWN_FLICK_PRESS: true, // a flick down on the snow starts a tail press at once (no dwell), not a SLASH
+  SLASH_STEER: 0.5, // ... unless the finger is steering past this: then it is a slash turn
+  PRESS_QUICK: true, // a down-flick press lifted before PRESS_MIN still scores as PRESS_MIN
+  PRESS_STEER_GUARD: true, // a dwell press cannot start while the finger is steering:
+  GUARD_VX: 0.2, //  px/ms of sideways finger speed, or
+  GUARD_STEER: 0.3, //  this much change of steer ...
+  GUARD_MS: 250, //  ... in the last this many ms
+  GUARD_PUSH_PX: 12, // after the guard held a press back, a fresh push this far the press's way starts it
   // -- ground presses, manuals, butters
   PRESS_TURN: 0.7,
   PRESS_DRAG: 0, // m/s^2, only above PRESS_DRAG_ABOVE (plan 0.6; off in stage 2: a duck held into a kicker's run
@@ -359,7 +443,7 @@ export const JIB = {
   CHARGE_FULL: 0.60,
   CHARGE_GAIN: 0.5,
   CHARGE_NAMED: 0.5, // k at or above this names the OLLIE or NOLLIE (and lets a release pop)
-  RELEASE_POPS: true,
+  RELEASE_POPS: false, // air plan A1, owner decision 2: lifting off a press ends it quietly (a flick up or a tap pops)
   OLLIE: 80,
   NOLLIE: 120,
   // -- walls
@@ -412,9 +496,15 @@ export const SET = {
   ],
   DEFAULT_TIER: 2, // a take-off that passes no set (the autopilot, a tow pop, a wall, the tests): SET
   TOUCH_MIN_TIER: 1, // after touching something in the air (a bonk, a rail): POPPED at least, both signs free
-  GRACE: 0.35, // s of air in which a flick counts as thrown from the lip (+1)
+  GRACE: 0.35, // s of air in which a flick counts as thrown from the lip (+1) (the floor of the scaled grace below)
+  // air plan G1: the grace scales with the air, GRACE = clamp(GRACE_K T, GRACE_MIN, GRACE_MAX), so the trick need not
+  // be in the first third of a second
+  GRACE_K: 0.3,
+  GRACE_MIN: 0.35,
+  GRACE_MAX: 0.8,
   CHECK_RATE_MIN: 360 * SET_DEG, // a checked spin never turns slower than this to its half turn
   HARDWAY_MUL: 1.25, // a spin against the carve: named HARDWAY, scores this much more
+  ALLEY_MUL: 1.25, // pipe plan P2: a wall air's first spin that turns up the pipe first: named ALLEY-OOP, x this
   CAB_NAMES: true, // SW FS spins are named CAB
   // -- the approach (C1): the finger's lean over the last WINDOW s of riding before any take-off
   WINDOW: 0.5,
@@ -455,10 +545,61 @@ export const LANDING = {
   STOMP_MUL: 1.25, // on the grade's own multiplier (PERFECT x1.5 becomes x1.875)
   GOOD_MUL: 1.1,
   SAVE: true, // a STOMP saves a SKETCHY landing (CLEAN, chain kept, no speed lost); never a cased one
-  RING_LEAD_K: 0.35, // the ring shows RING_LEAD = clamp(RING_LEAD_K * T, MIN, MAX) s before the touchdown
-  RING_LEAD_MIN: 0.5,
-  RING_LEAD_MAX: 0.9,
+  // air plan L2 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 2.3): the ring on the ground (src/render/landRing.js)
+  RING_LEAD_K: 0.3, // the ring shows RING_LEAD = clamp(RING_LEAD_K * T, MIN, MAX) s before the touchdown (was 0.35,
+  RING_LEAD_MIN: 0.45, // 0.5, 0.9 around the rider; inside 0.6 s the prediction runs every step and is settled)
+  RING_LEAD_MAX: 0.6,
+  RING_MIN_AIR: 0.8, // s: no ring under this much air (hops, rail hop-offs; the STOMP window still works)
+  RING_R: 1.6, // m: the gold band's outer radius (landscape)
+  RING_R_PORTRAIT: 1.1, // m: in portrait (the lens is taller; settle on the phone)
+  RING_RAIL_SCALE: 0.6, // at a rail's lock point
+  RING_GROW: 0.65, // the white ring grows from (1 - this) R to R; the band is RING_GROW R W / lead wide
+  RING_MIN_PX: 28, // under this many px wide on screen the ring around the rider is drawn instead
+  RING_STYLE: 'ground', // 'ground' | 'rider' (the ring around the rider, as before) | 'both' (for a phone comparison)
   REPREDICT: 0.6, // s: in the last this much of an air the touchdown is predicted every step (for the ring only)
+};
+
+// ---- Air plan G1 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 3.3): pop, trick, grab, land; one touch each.
+// A tap in the air grabs: the screen quarter picks the grab (grabOf's place table) and it stays on by itself until
+// the landing tap, AUTO_LEVEL or a rail lock. A tap near the top of the air is PEAKED.
+// Air plan LF1: the landing beat (render side; nothing in the simulation changes). On a landed air of MIN_AIR s or
+// more: the stomp sound and haptic at the touchdown, the crouch held by grade, and at STAMP_AT s one stamp with the
+// air's points counting up over COUNT_TIME s. A rail lock gets it at RAIL_SCALE ("LOCKED").
+export const LANDFX = {
+  ON: true,
+  MIN_AIR: 0.8,
+  STAMP_AT: 0.25, // s after the touchdown
+  COUNT_TIME: 0.35,
+  STAMP_SHOW: 1.1, // s the stamp stays
+  HOLD: { STOMPED: 0.35, PERFECT: 0.2, CLEAN: 0.2, SKETCHY: 0.05 }, // s the crouch holds at full depth (was 0.1 for all)
+  RIDEOUT: 0.5, // s to stand up (for LF2's ride-out clips)
+  REACH: 0.25, // s before the touchdown the legs reach (for LF2)
+  PLUME_STOMP: 1.5, // the plume's puffs on a STOMP
+  STOMP_RING: 16, // and a low ring of wide puffs, STOMP_RING_R m out
+  STOMP_RING_R: 2,
+  SINK_KICK: 1.2, // the camera's sink on a STOMP (in place of the shake)
+  HAPTIC: { STOMPED: [25], PERFECT: [10], CLEAN: [10], SKETCHY: [12, 40, 12] }, // ms (navigator.vibrate)
+  RAIL_SCALE: 0.6,
+  IN_A_ROW: 3, // STOMPED x3: the third STOMP in a row in one line
+};
+
+export const AIRFLOW = {
+  TAP_GRAB: true, // false: a tap in the air is a shifty, as before (the tests' direct tricks.tap() is untouched)
+  GRAB_FROM: 0.15, // s after the take-off before a tap grabs
+  MAX_GRABS: 2, // a second tap in another quarter changes the grab; a third does nothing
+  PEAK_BASE: 0.10, // PEAKED: within PEAK = clamp(PEAK_BASE + PEAK_PER_S T, PEAK_MIN, PEAK_MAX) s of the top of the air
+  PEAK_PER_S: 0.07,
+  PEAK_MIN: 0.15,
+  PEAK_MAX: 0.35,
+  TOP_MIN: 0.3, // the top of the air, as a share of it, clamped to TOP_MIN..TOP_MAX (a step-down's top is early)
+  TOP_MAX: 0.55,
+  PEAK_MUL: 1.25, // a PEAKED grab's base
+  GRAB_STRICT: false, // owner decision 5's other option: a tap grabs only inside the PEAKED window
+  // H1: the grab ring around the rider (airs of RING_MIN_T s or more, from RING_FROM x T to the top's PEAKED end,
+  // until the first grab, never with the landing ring); the corner words for the first RING_WORDS airs, then ticks
+  RING_MIN_T: 1.2,
+  RING_FROM: 0.25,
+  RING_WORDS: 10,
 };
 
 // ---- Gestures (CSS pixels, milliseconds) ----
@@ -566,8 +707,20 @@ export const SCORE = {
   LINE_FADE: 1.0,
   MULT_STEP: 0.5,
   MULT_MAX: 8,
-  REPEAT_2: 0.5,
-  REPEAT_N: 0.25,
+  REPEAT_2: 0.6, // air plan S2: was 0.5
+  REPEAT_N: 0.35, // was 0.25
+  // air plan S2 (4.6): a landed air of AIR_MIN s or more with no trick scores AIR_K x T^2 (at most AIR_MAX), graded
+  // and stomped like a trick, paid at the main lane's spin stake; named AIR, BIG AIR from BIG_AIR s, HUGE AIR from
+  // HUGE_AIR s. A STOMP on such an air adds STOMP_PLAIN as its own entry. PERFECT POP never repeats down
+  // (POP_NO_REPEAT). The line banks by itself on entering a zone once it holds BANK_AT_ZONE entries (0: off).
+  AIR_MIN: 0.8,
+  AIR_K: 60,
+  AIR_MAX: 600,
+  BIG_AIR: 2,
+  HUGE_AIR: 3,
+  STOMP_PLAIN: 150,
+  POP_NO_REPEAT: true,
+  BANK_AT_ZONE: 4,
   FLOW_PER_POINTS: 80, // 1% per 80 points
   FLOW_DRAIN: 6, // % per second outside a line
   FLOW_TIME: 10,
@@ -690,7 +843,7 @@ export const FEEL = {
   RING_SIZE: [0.8, 6], // m, radius from and to
   // fun pass 1g: score pop-ups that ride with the rider for POPUP_TIME s (at most POPUP_MAX at once)
   POPUP_TIME: 1.1,
-  POPUP_MAX: 4,
+  POPUP_MAX: 2, // (air plan H1: one landing is one merged pop-up; was 4)
   POPUP_RISE: 70, // CSS px over its life
   // fun pass 1g: the music, a layer for each LINE step or Flow: MUSIC_LAYERS are the LINE multipliers that add
   // drums, bass, then the arpeggio (Flow adds the arpeggio as well). Tempo in beats a minute; level 0..1
@@ -921,4 +1074,24 @@ export const OBJECTS = {
   SCRAP: 25, // a token
   SCRAP_LINE: 250, // the whole arc
   GATE_BELOW: 4, // m: a gate counts under this height above the snow
+  GATE_SPEED: 8, // m/s: and at this speed or more (round 2 N4, plan 5.3)
+  SLALOM_CLEAN: 500, // + SLALOM_PER_GATE x the set's gates: every gate of a set in one pass (round 2 N4)
+  SLALOM_PER_GATE: 100,
+  // PERFECT POP tier (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.4, stage N1): a target with `tier: 'gold'` sits on the
+  // PERFECT POP flight and pays MUL x its kind's points with a GOLD LINE banner; it needs SEP_MIN m (an arc
+  // SEP_MIN_ARC) between the PERFECT POP and plain-pop flights at its plane (rule P2). A GOLD ring arms only on a
+  // PERFECT POP take-off, with MAGNET m/s2 and a HOLE m hole. METER fills the boost meter as a perfect pop does.
+  GOLD: { MUL: 2.5, SEP_MIN: 2.7, SEP_MIN_ARC: 2.4, MAGNET: 0.6, HOLE: 1.5, METER: 0.1 },
+};
+
+// Transfers (junkyard-proto/v2-natural/FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 4.2 rule T7, stage N3): an air off a
+// kicker, a lip, a roof or a quarter that lands straight on a rail (not a hop-on, not rail to rail). Scored in
+// src/sim/score.js as POINTS x (1 + air / AIR_DIV), family `jib`; a PERFECT POP onto a rail whose `transfer.tier` is
+// 'gold' pays GOLD x the same. A rail's `transfer.name` is the banner ("BUZZER TO KERB"), else NAME.
+export const TRANSFER = {
+  AIR_MIN: 0.5, // s: a shorter air onto a rail is a hop
+  POINTS: 500,
+  GOLD: 1250,
+  AIR_DIV: 2,
+  NAME: 'TRANSFER',
 };

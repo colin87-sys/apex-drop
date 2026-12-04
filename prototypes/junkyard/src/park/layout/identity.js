@@ -78,6 +78,13 @@ export const ZONE_IDENTITY = {
     // right, the two bottom corners and the flank beyond the right edge.
     islands: [
       { id: 'BC-SPUR', box: [60, 76, 200, 470], trees: 46, kind: 'fir', rocks: 2, clear: [[54, 63, 200, 470], [58, 76, 284, 302]] },
+      // round 2 N4 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.2): the Glade's forest stands on its own line (`line`
+      // lifts that line's 8 m keep-out, `corridor` holds a 4.5 m lane instead; `clear` keeps the Fallen log's
+      // apron, and the strip px 70 to 82 above pz 222 where WRB8 and WRM4 land and the Spur drifts are approached;
+      // 60 trees, the plan's 70, for the same approaches: ridden, 31 within 10 m of the line), and the Gut's on the
+      // gully's rims (the gully's own keep-out; `clear` keeps the Snow fence BCC3's run-in)
+      { id: 'BC-GLADE', box: [70, 108, 164, 300], trees: 60, kind: 'fir', rocks: 2, line: 'glade', clear: [[70, 82, 164, 222], [82, 96, 280, 300]], corridor: { half: 4.5, pts: [[92, 146], [94, 170], [90, 192], [99, 214], [89, 234], [86, 244], [91, 253], [96, 262], [90, 276], [90, 284], [86, 297], [84, 316]] } },
+      { id: 'BC-GUT', box: [120, 156, 228, 384], trees: 30, kind: 'fir', rocks: 6, clear: [[144, 156, 340, 384]] },
       { id: 'BC-TOP', box: [126, 160, 158, 176], trees: 8, kind: 'birch', rocks: 0 },
       { id: 'BC-LOW-L', box: [78, 94, 414, 478], trees: 10, kind: 'fir', rocks: 3 },
       { id: 'BC-LOW-R', box: [154, 166, 410, 478], trees: 8, kind: 'fir', rocks: 3 },
@@ -137,9 +144,14 @@ export const ZONE_IDENTITY = {
     key: 'luge', theme: 'the gully in the woods', sub: 'banks in the trees', icon: 'fir',
     mix: mixOf(0.4, 0.4, 0.2), skin: 'natural',
     grade: grade({ snowShadow: '#8AA2E6', fog: 0.0016 }),
-    kit: { trees: ['fir'], rocks: true, minTreesPerHa: 0, minRocks: 0, buildings: [] },
+    kit: { trees: ['fir'], rocks: true, minTreesPerHa: 15, minRocks: 0, buildings: [] },
     audio: { bed: 'pines', gain: 0.5 },
-    islands: [],
+    // round 2 N6 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.4): firs on both rims of the gully. The gully's own keep-out
+    // (hw + 2 = 12 m from its centre line) and the banks' footprints hold them on the rims, above the rider
+    islands: [
+      { id: 'LU-RIM-L', box: [-128, -92, 1300, 1445], trees: 30, kind: 'fir', rocks: 2, clear: [[-112, -96, 1342, 1362]] },
+      { id: 'LU-RIM-R', box: [-92, -56, 1300, 1445], trees: 30, kind: 'fir', rocks: 2 },
+    ],
   },
   'PROVING LINE': {
     key: 'proving', theme: 'the contest course', sub: 'three Kings', icon: 'flag',
@@ -189,14 +201,19 @@ export function skinClassOf(f, kind) {
 //   parkKickers    most kickers with a paint skin (park, street, event, junk)
 //   treesPerHa     lowest trees per hectare of the zone's rideable area (inside the edges); flank trees count
 //   rocks          fewest rocks (rock bands count one each)
+//   verbs          fewest verbs (tests/zonestats.mjs verbOf)
+//   kickers        most kickers of any skin (round 2 N4: the Backcountry is not a field of jumps)
 // minTreesFromKit: every zone whose kit has trees meets its kit.minTreesPerHa.
 // maxCosine: the most alike two touching zones may be (signature of skin-class and family shares); null: no limit.
 export const ZONE_RATCHET = {
   Z0: { zones: { BACKCOUNTRY: { natural: 0, parkKickers: 17, treesPerHa: 0, rocks: 0 } }, minTreesFromKit: false, maxCosine: null },
   Z1: { zones: { BACKCOUNTRY: { natural: 0, parkKickers: 17, treesPerHa: 30, rocks: 12 } }, minTreesFromKit: true, maxCosine: null },
   Z3: { zones: { BACKCOUNTRY: { natural: 0.6, parkKickers: 3, treesPerHa: 30, rocks: 12, verbs: 6 } }, minTreesFromKit: true, maxCosine: null },
-  Z4: { zones: { BACKCOUNTRY: { natural: 0.6, parkKickers: 3, treesPerHa: 30, rocks: 12, verbs: 6 } }, minTreesFromKit: true, maxCosine: 0.85, mixBands: true },
+  // round 2 N4 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 7, "Z5"): six kickers out for the Glade and the Gut, the
+  // slalom's carve and the Gut's banks in. Ordered before Z4, which is not asserted yet, so Z4 carries it too.
+  Z5: { zones: { BACKCOUNTRY: { natural: 0.6, parkKickers: 3, treesPerHa: 30, rocks: 12, verbs: 8, kickers: 16 } }, minTreesFromKit: true, maxCosine: null },
+  Z4: { zones: { BACKCOUNTRY: { natural: 0.6, parkKickers: 3, treesPerHa: 30, rocks: 12, verbs: 8, kickers: 16 } }, minTreesFromKit: true, maxCosine: 0.85, mixBands: true },
 };
 export const ZONE_RATCHET_STAGES = Object.keys(ZONE_RATCHET);
 /** The row asserted today. Each layout stage of the plan moves it one row on. */
-export const ZONE_RATCHET_STAGE = 'Z3';
+export const ZONE_RATCHET_STAGE = 'Z5';

@@ -1,6 +1,9 @@
 // The contour half pipe (FABLE-REVIEW 2a and 3.6): The Trough's walls are ridden with the rider's own energy up to
 // the lip; under PIPE.AIR_MIN at the lip the rider rolls over and back, otherwise it leaves the lip and comes back
 // down on the wall; a tap or flick in the gold zone before the lip pops it higher and a flick starts its trick there.
+// Pipe plan P1: a wall entered at PIPE.LOCK_MIN or more locks on and carries the rider to the lip. The energy tests
+// (a carve's top, the slow entry, the lip slash under AIR_MIN, the shallow line) run with the lock released
+// (`unlocked`), as a rider steering away from the wall gets; tests/pipebase.test.mjs has the locked rows.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRider, MODE, WALL_GEOM, wallLocal, isContour } from '../src/sim/rider.js';
@@ -11,6 +14,11 @@ import { groundAt } from '../src/park/terrain.js';
 
 const DT = 1 / 120, KMH = 3.6, DEG = Math.PI / 180;
 const L = WALL_GEOM.TRQL, R = WALL_GEOM.TRQR;
+/** Run `fn` with no wall locking on (the lock released: today's energy ride). */
+function unlocked(fn) {
+  PIPE.LOCK = false;
+  try { return fn(); } finally { PIPE.LOCK = true; }
+}
 const lipY = (g, x, z) => { const [, v] = wallLocal(g, x, z); const u = g.e.x0 + g.side * g.xr; return groundAt(u, v); };
 
 /**
@@ -44,14 +52,16 @@ function ride({ x = -85, z = 962, v = 17, h = 45, input = () => ({}), toZ = 1160
   return { r, t, hits, floor, takeoffs, lands, respawns, modes };
 }
 
-test('pipe: the idle rider (17 m/s, 45 degrees, no input) weaves five walls about 3 s apart, never popped below the lip', () => {
+test('pipe: the idle rider (17 m/s, 45 degrees, no input) weaves five to seven walls about 3 s apart, each a lip slash or an air, never popped', () => {
   const o = ride();
   const walls = o.hits.map((h) => `${h.id} ${h.kind}${h.kind === 'air' ? ` +${h.apex.toFixed(1)} m ${h.air.toFixed(2)} s` : ` ${h.top.toFixed(1)} m`} at ${h.t.toFixed(1)} s`);
   console.log(walls.join('\n'), `\nfloor ${Math.min(...o.floor).toFixed(0)} to ${Math.max(...o.floor).toFixed(0)} km/h`);
-  assert.ok(o.hits.length >= 5, `${o.hits.length} wall hits`);
+  assert.ok(o.hits.length >= 5 && o.hits.length <= 7, `${o.hits.length} wall hits`);
+  // pipe plan P1 (A3): the lock carries every wall to the lip
+  for (const h of o.hits) assert.ok(h.kind === 'lip' || h.kind === 'air', `${h.id} ${h.kind}`);
   for (let i = 1; i < o.hits.length; i++) assert.notEqual(o.hits[i].id, o.hits[i - 1].id, 'the walls alternate');
   const cad = (o.hits[o.hits.length - 1].t - o.hits[0].t) / (o.hits.length - 1);
-  assert.ok(cad >= 2.5 && cad <= 3.5, `cadence ${cad.toFixed(2)} s`);
+  assert.ok(cad >= 2.8 && cad <= 3.6, `cadence ${cad.toFixed(2)} s`);
   // every take-off from a wall is at its lip (95% of the wall's height or more): no launch from part way up
   for (const k of o.takeoffs.filter((e) => e.kind === 'quarter')) {
     const g = WALL_GEOM[k.from], [d] = wallLocal(g, k.x, k.z);
@@ -59,17 +69,16 @@ test('pipe: the idle rider (17 m/s, 45 degrees, no input) weaves five walls abou
   }
   assert.ok(!o.takeoffs.some((e) => e.kind === 'pop' || e.kind === 'perfect-pop'), 'no pop without input');
   // the floor speed after the second wall (review 3.6: 55 to 72 km/h; the review's model 64 to 75; the video 60 to
-  // 69): 58 to 76 km/h (measured 64 to 72)
+  // 69): 58 to 76 km/h (measured 64 to 72; with the lock and VA_MAX 12, 62 to 65)
   assert.ok(Math.min(...o.floor) >= 58 && Math.max(...o.floor) <= 76, `floor ${Math.min(...o.floor).toFixed(0)} to ${Math.max(...o.floor).toFixed(0)} km/h`);
-  // airs leave the lip by 0.3 to 2.0 m (the video's 1 to 2 m); there is at least one
+  // unpopped airs leave the lip by up to 2.0 m (with the lock, the idle rider's airs are small: 0.1 to 0.5 m)
   const airs = o.hits.filter((h) => h.kind === 'air' && h.z < 1140);
-  assert.ok(airs.length >= 1, 'an air');
-  for (const a of airs) assert.ok(a.apex >= 0.2 && a.apex <= 2.0, `air +${a.apex.toFixed(2)} m over the lip`);
+  for (const a of airs) assert.ok(a.apex >= 0 && a.apex <= 2.0, `air +${a.apex.toFixed(2)} m over the lip`);
   assert.equal(o.respawns, 0);
   assert.ok(o.r.z >= 1152 && o.r.mode !== MODE.GRIND, `exits riding (pz ${o.r.z.toFixed(0)}, ${o.r.mode})`);
 });
 
-test('pipe: energy on the wall: a carve tops out at the speed up the wall can carry it, less friction; the speed comes back', () => {
+test('pipe: energy on the wall (lock released): a carve tops out at the speed up the wall can carry it, less friction; the speed comes back', () => unlocked(() => {
   // ride into the right wall from the floor at 52 degrees at a range of speeds below the lip
   for (const v of [12, 14, 16]) {
     let entry = null, top = null, exitSpeed = null;
@@ -84,9 +93,9 @@ test('pipe: energy on the wall: a carve tops out at the speed up the wall can ca
     // the speed comes back: down the pipe the speed along it grows a little, the friction costs a little
     assert.ok(Math.abs(exitSpeed / entry.speed - 1) <= 0.12, `${v} m/s: exit ${exitSpeed.toFixed(1)} vs entry ${entry.speed.toFixed(1)} m/s`);
   }
-});
+}));
 
-test('pipe: entered slow (13 m/s), the first walls are carves and they rise as the pipe gives speed', () => {
+test('pipe: entered slow (13 m/s, lock released), the first walls are carves and they rise as the pipe gives speed', () => unlocked(() => {
   const o = ride({ v: 13 });
   const first = o.hits.slice(0, 4);
   assert.equal(first.length, 4);
@@ -95,9 +104,16 @@ test('pipe: entered slow (13 m/s), the first walls are carves and they rise as t
   for (let i = 1; i < tops.length; i++) assert.ok(tops[i] > tops[i - 1] - 0.05, `tops ${tops.map((x) => x.toFixed(1)).join(' ')}`);
   assert.ok(tops[tops.length - 1] > tops[0] + 1, `tops ${tops.map((x) => x.toFixed(1)).join(' ')}`);
   assert.equal(o.respawns, 0);
+}));
+
+test('pipe: entered slow (13 m/s) with the lock: every wall tops out at 85% of its height or reaches the lip', () => {
+  const o = ride({ v: 13 });
+  assert.ok(o.hits.length >= 4, `${o.hits.length} hits`);
+  for (const h of o.hits) assert.ok(h.kind !== 'carve' || h.top >= 0.85 * h.height, `${h.id} ${h.kind} ${h.top} of ${h.height} m`);
+  assert.equal(o.respawns, 0);
 });
 
-test('pipe: at the lip under AIR_MIN the rider rolls over and back (a lip slash) and stays riding; above it, an air', () => {
+test('pipe: at the lip under AIR_MIN the rider rolls over and back (a lip slash) and stays riding; above it, an air (lock released)', () => unlocked(() => {
   const seenKinds = [];
   for (let v = 15; v <= 21; v += 0.2) {
     let first = null, modeAfter = null;
@@ -111,9 +127,9 @@ test('pipe: at the lip under AIR_MIN the rider rolls over and back (a lip slash)
   // with more speed: carves, then lip slashes, then airs, in that order
   const order = seenKinds.filter((k, i) => i === 0 || k !== seenKinds[i - 1]);
   assert.deepEqual(order, ['carve', 'lip', 'air'], seenKinds.join(' '));
-});
+}));
 
-test('pipe: a tap in the gold zone pops 0.25 to 0.5 s more air; a flick there starts its trick at the take-off', () => {
+test('pipe: a tap in the gold zone pops 0.2 to 0.5 s more air; a flick there starts its trick at the take-off', () => {
   const base = ride({ x: -84, z: 1040, v: 20, h: 52, toZ: 1090, maxT: 4 });
   const plain = base.hits.find((h) => h.kind === 'air');
   let tapped = false;
@@ -121,12 +137,14 @@ test('pipe: a tap in the gold zone pops 0.25 to 0.5 s more air; a flick there st
   const popped = pop.hits.find((h) => h.kind === 'air');
   assert.ok(plain && popped, 'both air');
   const gain = popped.landT - popped.t - (plain.landT - plain.t);
-  assert.ok(gain >= 0.25 && gain <= 0.5, `the pop adds ${gain.toFixed(2)} s (${(plain.landT - plain.t).toFixed(2)} to ${(popped.landT - popped.t).toFixed(2)})`);
+  // (pipe plan P1: at 20 m/s the pop is near the pop law's cap, so it adds about 0.25 s; P5's level floor: 0.24)
+  assert.ok(gain >= 0.2 && gain <= 0.5, `the pop adds ${gain.toFixed(2)} s (${(plain.landT - plain.t).toFixed(2)} to ${(popped.landT - popped.t).toFixed(2)})`);
   assert.ok(popped.pop && pop.r.events.some((e) => e.type === 'pop' && e.perfect && e.wall === 'TRQR'), 'a perfect pop off the wall');
   assert.ok(popped.apex > plain.apex + 0.5, `apex +${plain.apex.toFixed(1)} to +${popped.apex.toFixed(1)} m`);
-  // a flick in the zone: the trick starts within one step of the take-off and finishes before the re-entry
+  // a swiped pop in the zone (pipe plan P2: control.js sends pop with popDir on a wall): the trick starts at the
+  // take-off and finishes before the re-entry
   let flicked = false;
-  const fl = ride({ x: -84, z: 1040, v: 20, h: 52, toZ: 1090, maxT: 4, input: (r) => (r.wallZone && !flicked ? ((flicked = true), { flick: 'left' }) : {}) });
+  const fl = ride({ x: -84, z: 1040, v: 20, h: 52, toZ: 1090, maxT: 4, input: (r) => (r.wallZone && !flicked ? ((flicked = true), { pop: true, popDir: 'left' }) : {}) });
   const ev = fl.r.events, k = ev.findIndex((e) => e.type === 'takeoff' && e.kind === 'quarter');
   const start = ev.findIndex((e) => e.type === 'trick-start');
   assert.ok(k >= 0 && start > k && ev[start].t - ev[k].t <= DT + 1e-9, `trick-start ${start >= 0 ? (ev[start].t - ev[k].t).toFixed(3) : 'none'} s after the take-off`);
@@ -160,10 +178,24 @@ test('pipe: 200 airs with air steer up to 0.5 all come down on the same wall or 
   assert.deepEqual(bad, []);
 });
 
-test('pipe: a shallow line held at 30 degrees only carves, under 3 m up the walls', () => {
+test('pipe: a shallow line held at 30 degrees only carves, under 3 m up the walls (lock released)', () => unlocked(() => {
   const o = ride({ v: 17, h: 30, onStep: (r) => { if (!r.wallRide && r.mode === MODE.RIDE && r.z > 966) r.heading = Math.sign(Math.sin(r.heading) || 1) * 30 * DEG; } });
   assert.ok(o.hits.length >= 3);
   for (const h of o.hits) { assert.equal(h.kind, 'carve'); assert.ok(h.top < 3, `top ${h.top.toFixed(1)} m`); }
+}));
+
+test('pipe: the same 30 degree line with the lock reaches the lip of every wall (a lip slash with no input)', () => {
+  const o = ride({ v: 17, h: 30, onStep: (r) => { if (!r.wallRide && r.mode === MODE.RIDE && r.z > 966) r.heading = Math.sign(Math.sin(r.heading) || 1) * 30 * DEG; } });
+  assert.ok(o.hits.length >= 3);
+  for (const h of o.hits) assert.ok(h.kind === 'lip' || h.kind === 'air', `${h.id} ${h.kind}`);
+});
+
+test('pipe: steering away from a locked wall releases the lock: the wall is a carve again', () => {
+  // 13 m/s at 52 degrees into TRQR locks and reaches the lip; steering hard away on the wall turns it into a carve
+  const idle = ride({ x: -84, z: 1040, v: 13, h: 52, toZ: 1075, maxT: 3 });
+  assert.ok(idle.hits[0] && idle.hits[0].kind === 'lip', `idle ${idle.hits[0] && idle.hits[0].kind}`);
+  const away = ride({ x: -84, z: 1040, v: 13, h: 52, toZ: 1075, maxT: 3, input: (r) => (r.wallRide ? { steer: -r.wallRide.g.sR * Math.sign(r.wallRide.va || 1) } : {}) });
+  assert.equal(away.hits[0] && away.hits[0].kind, 'carve');
 });
 
 test('pipe: 30 minutes of random gestures inside the pipe: only RIDE, AIR, GRIND, never under 6 m/s, no respawn', () => {

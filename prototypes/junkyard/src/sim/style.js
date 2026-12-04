@@ -7,7 +7,7 @@
 //   s.bank(total, keys) at the bank: adds FRESH when it applies, returns { marks, bonus } and starts again
 import { STYLE } from '../config.js';
 
-export const MARKS = { GRABBED: 1, STOMPED: 1, 'IN AND OUT': 1, LOCKED: 1, SWITCH: 1, LINKED: 1, POPPED: 1, 'ONE BIG ONE': 2, FRESH: 2 };
+export const MARKS = { GRABBED: 1, STOMPED: 1, 'IN AND OUT': 1, LOCKED: 1, SWITCH: 1, LINKED: 1, POPPED: 1, PEAKED: 1, 'ONE BIG ONE': 2, FRESH: 2 }; // (PEAKED: air plan G1, a grab tapped at the top of the air)
 
 /** The key repeats and the line multiplier count: the name without ON, OUT, PRETZEL and REDIRECT. */
 export const keyOf = (name) => name.replace(/\b(PRETZEL|ON|OUT|REDIRECT)\b/g, ' ').replace(/\s+/g, ' ').trim();

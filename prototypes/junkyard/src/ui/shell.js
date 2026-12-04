@@ -2,10 +2,12 @@
 // the three hints and the local save. Plain DOM inside #hud, never in the way of a touch.
 //
 // Hints appear in context and each stops after two successes (counted across sessions in the save):
-//   tap    a pulsing TAP ring over the gold zone the rider is heading into; success = a PERFECT POP off a kicker
+//   tap    the word TAP on the gold zone the rider is heading into; success = a PERFECT POP off a kicker
+//          (air plan L2: no ring, it sat on the rider; and at most TAP_SHOWINGS kickers, a success or not)
 //   flick  a FLICK arrow on an air longer than 0.6 s; success = a trick started in the air
 //   lean   a LEAN arrow on a rail; success = changing the rail style by leaning
 import { SPOTS } from '../sim/score.js';
+import { AIRFLOW } from '../config.js';
 
 const CSS = `
 #hud .title { position: absolute; left: 50%; top: 9%; transform: translateX(-50%) rotate(-5deg); text-align: center; transition: opacity 0.3s, transform 0.3s; white-space: nowrap; }
@@ -18,8 +20,8 @@ const CSS = `
 #hud .title.gone { opacity: 0; transform: translateX(-50%) rotate(-5deg) scale(1.2); pointer-events: none; }
 #hud .hint { position: absolute; opacity: 0; transition: opacity 0.2s; font-size: 22px; color: #fff; -webkit-text-stroke: 1.2px var(--ink); text-shadow: 0 3px 0 var(--ink); text-align: center; }
 #hud .hint.show { opacity: 1; }
-#hud .hint.tap { width: 92px; height: 92px; margin: -46px 0 0 -46px; border-radius: 50%; border: 5px solid #FFC21A; box-shadow: 0 0 0 3px var(--ink), inset 0 0 0 3px var(--ink);
-  display: flex; align-items: center; justify-content: center; animation: jjring 0.8s ease-in-out infinite; }
+#hud .hint.tap { transform: translate(-50%, -50%); color: #FFC21A; font-size: 20px; letter-spacing: 1px; animation: jjtapword 0.8s ease-in-out infinite; }
+@keyframes jjtapword { 0%, 100% { transform: translate(-50%, -50%) scale(0.9); } 50% { transform: translate(-50%, -50%) scale(1.08); } }
 #hud .hint.flick { left: 50%; top: 18%; transform: translateX(-50%); }
 #hud .hint.flick b { display: block; font-size: 46px; line-height: 0.8; animation: jjflick 0.7s ease-in-out infinite; }
 #hud .hint.lean { left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18%); transform: translateX(-50%); white-space: nowrap; }
@@ -33,6 +35,10 @@ const CSS = `
 
 const KEY = 'junkyard-jam-save-v1';
 export const HINT_SUCCESSES = 2;
+// air plan L2 / H1: a hint stops after this many showings too (a player who pops early or late never clears TAP)
+export const TAP_SHOWINGS = 3;
+export const FLICK_SHOWINGS = 2;
+export const RING_WORDS = AIRFLOW.RING_WORDS;
 
 /** The local save: { best, spots: { id: true }, tags: [ids], hints: { tap, flick, lean } }. Never throws. */
 export function loadSave(storage = globalThis.localStorage) {
@@ -57,7 +63,7 @@ export function writeSave(data, storage = globalThis.localStorage) {
 export function createHintLogic(counts) {
   const h = { counts, flickAir: false, onRail: false, shown: { tap: 0, flick: 0, lean: 0 } };
   h.feed = (e) => {
-    if (e.type === 'takeoff') h.flickAir = e.kind !== 'rail' && (e.air || 0) > 0.6;
+    if (e.type === 'takeoff') { h.flickAir = e.kind !== 'rail' && (e.air || 0) > 0.6; h.flickNew = h.flickAir; }
     if (e.type === 'trick-start' && h.flickAir) { h.counts.flick++; h.flickAir = false; h.changed = true; }
     if (e.type === 'land' || e.type === 'respawn') h.flickAir = false;
     if (e.type === 'pop' && e.perfect && e.zone && !e.rail) { h.counts.tap++; h.changed = true; }
@@ -65,11 +71,24 @@ export function createHintLogic(counts) {
     if (e.type === 'grind-end' || e.type === 'respawn') h.onRail = false;
     if (e.type === 'grind-style' && e.style !== '5050' && h.onRail) { h.counts.lean++; h.onRail = false; h.changed = true; }
   };
-  h.state = ({ mode, zoneAhead }) => ({
-    tap: h.counts.tap < HINT_SUCCESSES && mode === 'RIDE' && !!zoneAhead,
-    flick: h.counts.flick < HINT_SUCCESSES && mode === 'AIR' && h.flickAir,
-    lean: h.counts.lean < HINT_SUCCESSES && mode === 'GRIND' && h.onRail,
-  });
+  h.state = ({ mode, zoneAhead }) => {
+    let tap = h.counts.tap < HINT_SUCCESSES && mode === 'RIDE' && !!zoneAhead;
+    // one showing per kicker approached
+    if (tap) {
+      const id = zoneAhead.id ?? zoneAhead;
+      if (h.tapZone !== id) {
+        if ((h.counts.tapShown || 0) >= TAP_SHOWINGS) tap = false;
+        else { h.counts.tapShown = (h.counts.tapShown || 0) + 1; h.tapZone = id; h.changed = true; }
+      }
+    } else h.tapZone = null;
+    let flick = h.counts.flick < HINT_SUCCESSES && mode === 'AIR' && h.flickAir;
+    if (flick && h.flickNew) {
+      h.flickNew = false;
+      if ((h.counts.flickShown || 0) >= FLICK_SHOWINGS) { h.flickAir = false; flick = false; }
+      else { h.counts.flickShown = (h.counts.flickShown || 0) + 1; h.changed = true; }
+    }
+    return { tap, flick, lean: h.counts.lean < HINT_SUCCESSES && mode === 'GRIND' && h.onRail };
+  };
   return h;
 }
 
@@ -110,6 +129,13 @@ export function createShell(hud, { title = true, save = loadSave() } = {}) {
       flickEl.classList.toggle('show', st.flick);
       leanEl.classList.toggle('show', st.lean);
       return st;
+    },
+    /** Air plan H1: an air with the grab ring; true while the corners still show their words (AIRFLOW.RING_WORDS). */
+    ringAir() {
+      const n = save.hints.ringAirs || 0;
+      if (n >= RING_WORDS) return false;
+      save.hints.ringAirs = n + 1; writeSave(save);
+      return true;
     },
     hideHints() { for (const el of [tapEl, flickEl, leanEl]) el.classList.remove('show'); },
   };

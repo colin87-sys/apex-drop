@@ -10,6 +10,7 @@
 // and the collision system (W3) come later.
 import { OBJECTS } from './layout/objects.js';
 import { snowAt, BIN } from './terrain.js';
+import { KICKERS } from './layout.js';
 
 export { OBJECTS };
 
@@ -25,6 +26,9 @@ export const OBJ = {
   SCRAP_CENTRE: 0.9,
   UNDER_GAP: 2.5, // UNDER: the underside at most 2.5 m over the head
   RING_SEGMENTS: 12,
+  PORTAL_POST: 0.3, // stage N2: a portal's posts stand this far outside its opening, this thick
+  PORTAL_HEAD: 1.1, // its top beam this far over the opening's top (the rider's head is centre + 0.9 m)
+  PORTAL_OPEN: 4, // a portal with no top: its posts stand this tall over h0 (the drawn slot is taller)
   NEAR: 12, // a sensor is looked at from 12 m before its first part to 12 m after its last
 };
 
@@ -62,6 +66,13 @@ export function collidersOf(o) {
       for (let k = 0; k < n; k++) cap(p(k), p(k + 1), o.tube, { solid: false, soft: true });
       break;
     }
+    case 'portal': {
+      // stage N2: two posts beside the opening and, with a top, a beam over it (the rider's head clears it)
+      const [x, z] = o.at, half = o.w / 2 + OBJ.PORTAL_POST, top = (o.h1 ?? o.h0 + OBJ.PORTAL_OPEN) + OBJ.PORTAL_HEAD;
+      for (const s of [-1, 1]) cap([x + s * half, g(x + s * half, z), z], [x + s * half, g(x, z) + top, z], OBJ.PORTAL_POST, { solid: false, soft: true });
+      if (o.h1 != null) cap([x - half, g(x, z) + top, z], [x + half, g(x, z) + top, z], OBJ.PORTAL_POST, { solid: false, soft: true });
+      break;
+    }
     case 'tap': {
       const [x, z] = o.at, y = g(x, z);
       cap([x, y + o.h0, z], [x, y + o.h1, z], o.r, { solid: false, soft: true });
@@ -71,13 +82,15 @@ export function collidersOf(o) {
     case 'gate': for (const [x, z] of [o.a, o.b]) post(x, z, o.H, o.r); break;
     case 'knock': o.pieces.forEach(([x, z], piece) => post(x, z, o.H, o.r, { piece, solid: false, soft: true })); break;
     case 'over': {
-      const [x0, x1, z0, z1] = o.box, y0 = Math.min(g(x0, z0), g(x1, z1), g(o.at[0], o.at[1]));
+      // (a bar's or an arch's GOLD over, stage N2: the beam alone, from h0 over the snow, soft)
+      const [x0, x1, z0, z1] = o.box, y0 = o.h0 != null ? g(o.at[0], o.at[1]) + o.h0 : Math.min(g(x0, z0), g(x1, z1), g(o.at[0], o.at[1]));
       box(x0, x1, z0, z1, y0, g(o.at[0], o.at[1]) + o.H, { soft: false });
       break;
     }
     case 'under': {
-      const [x0, x1, z0, z1] = o.box, y = g(o.at[0], o.at[1]);
-      box(x0, x1, z0, z1, y + o.h0, y + o.h1, { solid: true, soft: false });
+      // solid, but a bar (stage N2) is soft: touching it scores nothing and costs nothing
+      const [x0, x1, z0, z1] = o.box, y = g(o.at[0], o.at[1]), solid = o.solid !== false;
+      box(x0, x1, z0, z1, y + o.h0, y + o.h1, { solid, soft: !solid });
       break;
     }
     default: break;
@@ -88,6 +101,7 @@ export function collidersOf(o) {
 /**
  * The sensor of one object (plan 4.2, last column): what W1's src/sim/objects.js tests, as data.
  * - plane: a disc of `innerR` at pz = z, centred on (x, y), threaded by the rider's centre
+ * - rect: a portal's opening at pz = z, x0 to x1, the rider's centre h0 to h1 m over the snow
  * - bonk: today's bonk test, the body within `range` of a capsule (`ground`: on snow as well as in the air)
  * - clearance: a band of `band` m round the solid colliders, at `speed` m/s or more
  * - segment: the xz segment between two posts, crossed under 4 m above the snow
@@ -99,6 +113,7 @@ export function sensorOf(o) {
   const yAt = (x, z, h) => g(x, z) + h;
   switch (o.verb) {
     case 'ring': return { type: 'plane', x: o.at[0], y: yAt(o.at[0], o.at[1], o.h), z: o.at[1], r: o.innerR };
+    case 'portal': return { type: 'rect', x0: o.at[0] - o.w / 2, x1: o.at[0] + o.w / 2, z: o.at[1], h0: o.h0, h1: o.h1 ?? Infinity, centre: OBJ.CENTRE };
     case 'tap': return { type: 'bonk', range: OBJ.BONK_RANGE, ground: !!o.ground };
     case 'pass': return { type: 'clearance', band: OBJ.GRAZE, speed: OBJ.GRAZE_SPEED };
     case 'gate': return { type: 'segment', a: o.a, b: o.b, below: 4 };
@@ -147,8 +162,17 @@ export const OBJECT_COLLIDERS = OBJECTS.flatMap(collidersOf);
 /** The rings, for W1's RING_ZONES (rider.js `r.hoop` is armed by a take-off from `via`). */
 export const RING_ZONES = OBJECTS.filter((o) => o.verb === 'ring').map((o) => ({
   id: o.id, via: o.via, x: o.at[0], z: o.at[1], y: g(o.at[0], o.at[1]) + o.h, h: o.h, innerR: o.innerR, tube: o.tube,
-  label: o.label || null, points: o.points ?? null, auto: o.auto || [],
+  label: o.label || null, points: o.points ?? null, auto: o.auto || [], tier: o.tier || 'plain',
 }));
+
+/**
+ * Stage N2: is the rider's centre (feet at x, y) inside a portal's opening? Returns the distance outside it in metres
+ * (0 or less: inside).
+ */
+export function portalMiss(o, x, y) {
+  const h = y + OBJ.CENTRE - g(o.at[0], o.at[1]), half = o.w / 2;
+  return Math.max(Math.abs(x - o.at[0]) - half, o.h0 - h, h - (o.h1 ?? Infinity));
+}
 
 /** The tap targets (air and ground), for W1's bonk test. */
 export const TAP_TARGETS = OBJECTS.filter((o) => o.verb === 'tap').map((o) => {
@@ -170,3 +194,33 @@ export const objectsNear = (pz) => BINS[binOf(pz)];
 
 /** Object by id. */
 export const OBJECT_BY_ID = Object.fromEntries(OBJECTS.map((o) => [o.id, o]));
+
+/** Stage N1 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.4): six gold dots mark a GOLD arc's PERFECT POP flight. */
+export const GOLD_DOTS = 6;
+/**
+ * The gold dots of a GOLD arc (`tier: 'gold'`, verb scrap): GOLD_DOTS points [x, y, z] (world y, park z) on its
+ * PERFECT POP flight from its kicker's lip to 1.5 m before its first token. The tokens sit on that flight (the fit),
+ * which is a parabola in pz while the air lasts, so the dots are the least-squares parabola y(z) and line x(z) through
+ * the five tokens, carried back to the lip. tests/objects.test.mjs checks them against the ridden flight.
+ */
+export function goldDots(o) {
+  if (o.tier !== 'gold' || o.verb !== 'scrap') return [];
+  const k = KICKERS.find((q) => q.id === o.via);
+  const P = o.pts.map(([x, z, h]) => [x, z, snowAt(x, z) + h]);
+  const z0 = P[0][1], zl = k ? k.c[1] : z0 - 20, n = P.length;
+  // least squares in u = z - z0: y = a + b u + c u2, x = d + e u
+  const S = (f) => P.reduce((a, p) => a + f(p[1] - z0, p), 0);
+  const s0 = n, s1 = S((u) => u), s2 = S((u) => u * u), s3 = S((u) => u ** 3), s4 = S((u) => u ** 4);
+  const t0 = S((u, p) => p[2]), t1 = S((u, p) => u * p[2]), t2 = S((u, p) => u * u * p[2]);
+  const det3 = (m) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+  const M = [[s0, s1, s2], [s1, s2, s3], [s2, s3, s4]], D = det3(M), T = [t0, t1, t2];
+  const col = (j) => det3(M.map((row, i) => row.map((v, c) => (c === j ? T[i] : v)))) / D;
+  const a = col(0), b = col(1), c = col(2);
+  const xs = S((u, p) => p[0]), xu = S((u, p) => u * p[0]), e = (n * xu - s1 * xs) / (n * s2 - s1 * s1 || 1), d = (xs - e * s1) / n;
+  const out = [];
+  for (let i = 0; i < GOLD_DOTS; i++) {
+    const z = zl + ((z0 - 1.5 - zl) * (i + 0.5)) / GOLD_DOTS, u = z - z0;
+    out.push([d + e * u, a + b * u + c * u * u, z]);
+  }
+  return out;
+}

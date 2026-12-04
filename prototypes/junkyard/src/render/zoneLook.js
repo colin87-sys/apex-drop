@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { SHARED } from './shaderLib.js';
 import { ZONE_IDENTITY, DEFAULT_GRADE } from '../park/layout/identity.js';
 import { zoneBlend } from '../park/zones.js';
+import { FEATURE_CARDS } from '../park/layout.js';
 
 export const LOOK = {
   EASE: 0.35, // s: the time constant of the ease toward the blended grade (about 1 s to settle)
@@ -39,10 +40,18 @@ export function lookAt(px, pz, out = { shadow: new THREE.Color(), away: new THRE
  * The live look. `scene` (its FogExp2), `fx` (effects.js: flurry), `sfx` (sfx.js: setBed), `hud` (hud.js: zone);
  * any may be null (tests). `fogLock` keeps the fog as set (?fog= comparison stills).
  */
-export function createZoneLook({ scene = null, fx = null, sfx = null, hud = null, fogLock = false } = {}) {
+export function createZoneLook({ scene = null, fx = null, sfx = null, hud = null, fogLock = false, features = FEATURE_CARDS } = {}) {
   const want = lookAt(0, 0);
   const cur = { shadow: want.shadow.clone(), away: want.away.clone(), fog: want.fog, flurry: want.flurry };
-  const st = { zone: null, shown: {}, card: null, bannerAt: -1e9, first: true, entered: null };
+  const st = { zone: null, shown: {}, card: null, feature: null, bannerAt: -1e9, cardAt: -1e9, first: true, entered: null };
+  // one card at a time: a card waits for a lane banner to clear (BANNER_GAP) and for the card before it (CARD_MS)
+  const clear = (now) => now - st.bannerAt >= LOOK.BANNER_GAP && now - st.cardAt >= LOOK.CARD_MS / 1000;
+  const show = (c, now) => {
+    st.shown[c.name] = now;
+    st.cardAt = now;
+    if (hud && hud.zone) hud.zone(c.name, c.sub || '', c.icon || '', LOOK.CARD_MS);
+    if (look.onCard) look.onCard(c, now);
+  };
 
   function apply() {
     SHARED.uSnowShadow.value.copy(cur.shadow);
@@ -80,13 +89,21 @@ export function createZoneLook({ scene = null, fx = null, sfx = null, hud = null
         st.card = quiet || seen ? null : z;
       }
       // the card waits for a lane banner to clear, and is dropped if the rider has left the zone by then
-      if (st.card && st.card.name === st.zone && now - st.bannerAt >= LOOK.BANNER_GAP) {
+      if (st.card && st.card.name === st.zone && clear(now)) {
         const c = st.card;
         st.card = null;
-        st.shown[c.name] = now;
-        if (hud && hud.zone) hud.zone(c.name, c.sub || '', c.icon || '', LOOK.CARD_MS);
-        if (look.onCard) look.onCard(c, now);
+        show(c, now);
       } else if (st.card && st.card.name !== st.zone) st.card = null;
+      // round 2 N5 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 6.4 item 4): a feature's name card (layout FEATURE_CARDS)
+      // when the rider comes within its radius, once per CARD_REPEAT; it waits as the zone card does (the zone card
+      // first), and is dropped once the rider is twice its radius away
+      if (!quiet) for (const f of features) {
+        if (st.feature === f || now - (st.shown[f.name] ?? -1e9) < LOOK.CARD_REPEAT) continue;
+        if (Math.hypot(r.x - f.at[0], r.z - f.at[1]) <= f.r) st.feature = f;
+      }
+      const f = st.feature;
+      if (f && Math.hypot(r.x - f.at[0], r.z - f.at[1]) > 2 * f.r) st.feature = null;
+      else if (f && !st.card && clear(now)) { st.feature = null; show(f, now); }
     },
   };
   return look;

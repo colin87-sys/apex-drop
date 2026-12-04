@@ -16,7 +16,7 @@ export const KICKERS = [
   ...z('mast', cluster('TEE', 'WRK1', 'The Tee', 0, 56, [
     { id: 'WRT1', W: 7, H: 1.8, L: 7, lip: 20, rot: -18, alt: false, land: [62, 100] },
     { id: 'WRT0', W: 7, H: 0.8, L: 5, lip: 8, alt: false }, // the plan's H 0.5 lip 4 was the drop-in's twin
-    { id: 'WRT2', W: 7, H: 1.8, L: 7, lip: 20, rot: 18, alt: false, land: [62, 100] },
+    { id: 'WRT2', W: 7, H: 1.8, L: 7, lip: 20, rot: 18, alt: false, land: [62, 100], skin: 'natural' }, // round 2 N6: a wind lip on the courts spill
   ])),
   // CL2 Sister One fan (B-016, the owner's example): centre highest; three launch angles, three air times, one
   // landing face above the bench row

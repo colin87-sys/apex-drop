@@ -10,16 +10,17 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR } from './config.js';
 import { createFixedStep } from './sim/loop.js';
-import { createRider, popZoneAt } from './sim/rider.js';
+import { createRider, popZoneAt, WALL_GEOM, pipeFloorAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
 import { createChaseCamera } from './render/camera.js';
 import { createRiderView } from './render/riderView.js';
 import { createRiderAnim, riderState } from './render/riderAnim.js';
 import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
-import { buildPopZones, buildRailZones, buildWallZones } from './render/fx.js';
+import { buildPopZones, buildRailZones, buildWallZones, buildLipMarker } from './render/fx.js';
 import { createTowHandle } from './render/towHandle.js';
+import { createLandRing } from './render/landRing.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
 import { createHud, configurePopups } from './ui/hud.js';
@@ -72,7 +73,10 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   scene.add(railZones.mesh);
   const wallZones = buildWallZones();
   scene.add(wallZones.mesh);
+  const lipMarker = buildLipMarker(); // pipe plan P3: the lip marker and its ring on a locked wall
+  scene.add(lipMarker.mesh);
   const towHandle = createTowHandle(scene);
+  const landRing = createLandRing(scene); // air plan L2: the landing ring on the ground
   const fx = createEffects(scene, { quality: scene.userData.shadowInfo?.tier === 'low' ? 0.5 : 1 });
   const tracks = renderer ? createTracks(renderer) : null;
   const sfx = createSfx();
@@ -90,8 +94,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
   // trick depth stage 3: first-ride hints (one line, at most twice per device each, never two within 10 s)
   const hints = createHints({ guideOn: () => guide.visible });
-  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0 };
-  const hint = (id) => { const t = hints.offer(id, rider.time); if (t) hud.note(t, HINT_MS); };
+  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, pipePops: 0, highCarves: 0, pushed: false };
+  const hint = (id) => { const t = hints.offer(id, rider.time); if (t) hud.hint(t, HINT_MS); }; // (air plan H1: hints wait for the ground)
   function hintOn(e) {
     const H = hintTally;
     if (e.type === 'grind' && e.kind !== 'tow') { H.grinds++; if (H.grinds >= 2 && !H.styled) hint('stance'); }
@@ -102,6 +106,14 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (e.type === 'takeoff' && e.perfect && e.from && !(e.set && e.set.dir) && ++H.golds >= 3) hint('swipe');
     if (e.type === 'takeoff' && e.tier === 'SET') hint('carve');
     if (e.type === 'land' && e.airTime > 1 && !e.stomp) hint('ring');
+    // pipe plan P3: the second locked wall ridden to a lip slash with no input; the third popped wall with no spin
+    if (e.type === 'wall' && e.kind === 'lip' && ++H.slashes >= 2) hint(H.slashes >= 4 ? 'push' : 'pipe');
+    // pipe plan P4: the second carve over 60% with no input (or the fourth lip slash, above) teaches the push-off;
+    // the first push-off landed teaches the plant
+    if (e.type === 'wall' && e.kind === 'carve' && e.top >= 0.6 * e.height && ++H.highCarves >= 2) hint('push');
+    if (e.type === 'takeoff') H.pushed = e.kind === 'push';
+    if (e.type === 'land' && H.pushed) { H.pushed = false; hint('plant'); }
+    if (e.type === 'takeoff' && e.kind === 'quarter' && e.pop && WALL_GEOM[e.from] && !(e.set && e.set.dir) && ++H.pipePops >= 3) hint('pipeSpin');
   }
   /** Each frame: the hints that wait on a state rather than an event. */
   function hintStep() {
@@ -109,7 +121,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (H.wallAt != null && rider.time - H.wallAt > 0.4) { H.wallAt = null; if (++H.walls >= 2) hint('wall'); }
     const g = rider.jib && rider.jib.ground;
     if (g && !g.spin && g.halves === 0 && g.t > 0.5) hint('butter');
-    if (score.line && rider.mode === 'RIDE' && !g && score.lineTimer() * (SCORE.LINE_OPEN + SCORE.LINE_FADE) < SCORE.LINE_OPEN + SCORE.LINE_FADE - 3) hint('manual');
+    // (pipe plan P3: never on a pipe wall or its floor: the pipe's own hints teach it)
+    if (score.line && rider.mode === 'RIDE' && !g && !rider.wallRide && !pipeFloorAt(rider.x, rider.z) && score.lineTimer() * (SCORE.LINE_OPEN + SCORE.LINE_FADE) < SCORE.LINE_OPEN + SCORE.LINE_FADE - 3) hint('manual');
     if (rider.mode === 'AIR' && st.grabHeld && st.grabT > 0.3 && !gestures.grabPlace()) hint('grab');
   }
   function openGuide() { hud.showPause(false); guide.show(); }
@@ -143,10 +156,12 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // control review C2: grabs by place: the hold's drag direction and where a second finger touched
     grabDir: () => gestures.grabDir(),
     grabPlace: () => gestures.grabPlace(),
+    // air plan G1: the screen, for the quarter a tap in the air touched (AIRFLOW.TAP_GRAB)
+    screen: () => gestures.screen(),
   };
   const control = createControl(source);
 
-  const game = { zone: null, zoneLook,
+  const game = { zone: null, zoneLook, lipMarker,
     rider, chase, autopilot, control, hud, gestures, guide: null, score, view, anim, fx, tracks, sfx, shell, tags, titleMode,
     playing: false,
     paused: false,
@@ -154,7 +169,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     timeScale: 1,
     prev: null,
     seen: 0,
-    hitPause: 0, hang: 1,
+    hitPause: 0, hang: 1, pipeCues: {}, // (pipe plan P3: MORE ANGLE and MORE SPEED shown so far)
     log: [], // recent events for tests and tools
     lineName: firstLine,
   };
@@ -194,6 +209,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     game.paused = on;
     if (!on) guide.hide();
     hud.showPause(on, SPOTS.map((p) => ({ label: p.label, done: score.spots[p.id] })));
+    // air plan S1: what the one multiplier is made of
+    if (on) { const m = score.multiplier(), l = score.linkMul(), st = score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0;
+      hud.setMulBreak(score.line ? `MULTIPLIER x${score.shownMul()} = NEW TRICKS x${+m.toFixed(2)} \u00d7 LINK x${+l.toFixed(2)}${st ? ` · STYLE +${Math.round(st * 100)}% at the bank` : ''}` : 'NO LINE OPEN'); }
     if (!on) { gestures.drain(); loop.reset && loop.reset(); }
   }
 
@@ -256,6 +274,24 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     return out;
   }
 
+  /** Air plan LF1: a touchdown (or a STOMP touched just after it) starts the landing beat. */
+  function landBeat(e) {
+    if (!LANDFX.ON) return;
+    const vib = (p) => { if (navigator.vibrate && p) { try { navigator.vibrate(p); } catch { /* not allowed */ } } };
+    if (e.type === 'stomp') { // late: the beat becomes a STOMP if its stamp has not shown yet
+      const b = game.beat;
+      if (b && !b.stamped && e.kind === 'STOMPED') { b.kind = 'STOMPED'; b.saved = !!e.saved; sfx.play('stomp'); vib(LANDFX.HAPTIC.STOMPED); }
+      return;
+    }
+    if (!(e.airTime >= LANDFX.MIN_AIR)) return;
+    const stomped = e.stomp === 'STOMPED';
+    if (e.rail && !stomped) return; // a rail lock gets the beat only when stomped ("LOCKED")
+    const kind = stomped ? 'STOMPED' : e.grade || 'CLEAN';
+    game.beat = { at: rider.time + LANDFX.STAMP_AT, kind, rail: !!e.rail, pts: 0, plain: !(e.tricks && e.tricks.length), saved: !!e.saved, stamped: false };
+    if (stomped) sfx.play('stomp'); else if (kind === 'SKETCHY') sfx.play('scrape');
+    vib(LANDFX.HAPTIC[kind]);
+  }
+
   function handleEvents() {
     const ev = rider.events;
     for (; game.seen < ev.length; game.seen++) {
@@ -265,7 +301,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       fx.event(e, rider);
       sfx.event(e);
       if (game.playing || hintsAlways) shell.event(e);
-      if (e.type === 'land') chase.onLand(e.drop || 0);
+      // air plan LF1: a STOMP kicks the camera's sink LANDFX.SINK_KICK deeper in place of a shake
+      if (e.type === 'land') chase.onLand((e.drop || 0) * (LANDFX.ON && e.stomp === 'STOMPED' ? LANDFX.SINK_KICK : 1));
+      if (e.type === 'land' || (e.type === 'stomp' && e.late)) landBeat(e);
       if (game.playing) hintOn(e);
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
       // trick depth stage 1: the rail multiplier rising (a new counted stance, a switch-up, a spin on)
@@ -279,17 +317,28 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       // controls fix: every trick is named the moment it starts (or goes bigger), with the chain it scores at
       if (e.type === 'trick-start' || e.type === 'trick-extend') {
         // under the name: which trick of this air it is and the chain multiplier it scores at
-        const m = e.mult || 1, n = e.n || rider.tricks.state.airChain;
-        // control review C1: the take-off's tier word over the first trick (nothing for LATE)
-        const tw = e.type === 'trick-start' && e.tier && e.tier !== 'LATE' && n === 1 ? `${e.tier}  ·  ` : '';
-        const sub = e.type === 'trick-extend' ? 'BIGGER' : e.kind === 'shifty' ? '' : `${tw}TRICK ${n}${m > 1 ? `  ·  CHAIN x${m % 1 ? m.toFixed(1) : m}` : ''}`;
-        hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', sub);
+        // air plan H1: one name line, no sub-line (the chain is top right); the take-off's tier word (control review
+        // C1) for 0.6 s in the band; a latched grab joins the name ("FS 540 · MUTE")
+        const n = e.n || rider.tricks.state.airChain;
+        // (pipe plan P3: a spin thrown off a wall's lip keeps the take-off's note beside its tier)
+        const wn = game.wallNote && rider.time - game.wallNote.t < 0.05 ? `${game.wallNote.text} · ` : '';
+        if (e.type === 'trick-start' && e.tier && e.tier !== 'LATE' && n === 1) hud.note(`${wn}${e.tier}`, wn ? 900 : 600);
+        game.airName = e.name;
+        hud.trickName(game.airGrab ? `${e.name} · ${game.airGrab}` : e.name, TRICK_ACCENT[e.kind] || '#fff', '');
       }
       // control review C0: an opposite flick stops the spin on its next half turn
       // control review L1: the landing touch
-      if (e.type === 'stomp') { hud.landFlash(e.kind); hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); if (e.kind === 'STOMPED') chase.shake(0.05); }
-      if (e.type === 'trick-check') hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', 'CHECKED', 700);
-      if (e.type === 'trick-flourish') hud.trickName(e.kind === 'chain' ? 'STYLE!' : 'STYLE!', '#fff', e.kind === 'chain' ? 'CHAIN FULL THIS AIR' : '', 600);
+      // (air plan LF1: the word waits for the landing stamp; no shake)
+      if (e.type === 'stomp') { hud.landFlash(e.kind); landRing.flash(e.kind); if (!LANDFX.ON) hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); }
+      if (e.type === 'trick-check') hud.trickName(`${e.name} · CHECKED`, TRICK_ACCENT[e.kind] || '#fff', '', 700);
+      if (e.type === 'trick-flourish') hud.trickName('STYLE!', '#fff', '', 600);
+      if (e.type === 'grab-latch') {
+        game.airGrab = e.name;
+        hud.trickName(game.airName ? `${game.airName} · ${e.name}` : e.name, '#B6F01E', '', 1400);
+        if (e.place) hud.grabPick(`${e.place.row[0]}${e.place.col[0]}`);
+      }
+      if (e.type === 'takeoff' || e.type === 'land' || e.type === 'respawn') { game.airName = null; game.airGrab = null; }
+      if (e.type === 'respawn' || e.type === 'lift') { game.beat = null; game.stompRow = 0; }
       if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }
       if (e.type === 'boost-ready') hud.note('BOOST READY · DOUBLE TAP', 1200);
       // physics audit C.4: contacts with the park's objects in the air (sim/collide.js)
@@ -307,9 +356,25 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         hud.stamp('SMACK'); if (FEEL.HIT_PAUSE_ALL) game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.14);
         if (navigator.vibrate) { try { navigator.vibrate(40); } catch { /* not allowed */ } }
       }
+      // pipe plan P3 (2.10): the wall answers every input. At the take-off: POP, PERFECT POP or AIR with the height
+      // over the lip; a lip slash names itself; a line too shallow to lock, or a locked one too slow for the lip, says
+      // so (the first two times each)
+      if (e.type === 'takeoff' && e.kind === 'quarter' && WALL_GEOM[e.from]) {
+        const over = e.over ?? Math.max(0, e.vy) ** 2 / (2 * AIR.GRAVITY);
+        game.wallNote = { text: `${e.pop ? (e.perfect ? 'PERFECT POP' : 'POP') : 'AIR'} +${over.toFixed(1)} m`, t: rider.time };
+        hud.note(game.wallNote.text, 900);
+      }
+      if (e.type === 'wall' && e.kind === 'lip') hud.note('LIP SLASH', 800);
+      // pipe plan P4: the push-off, the cutback, the wall hop at their take-off; the plant's name as it starts
+      if (e.type === 'wall-trick' && e.kind !== 'plant') hud.note(e.name, 900);
+      if (e.type === 'wall-plant' && e.phase === 'start') hud.note(e.name, 1100);
+      if (e.type === 'wall-lock' && e.why === 'angle' && (game.pipeCues.angle = (game.pipeCues.angle || 0) + 1) <= 2) hud.note('MORE ANGLE', 900);
+      if (e.type === 'wall' && e.kind === 'carve' && e.short && (game.pipeCues.speed = (game.pipeCues.speed || 0) + 1) <= 2) hud.note('MORE SPEED', 900);
+      if (e.type === 'pop' && e.late && e.wall) hud.note('LATE POP', 700);
       if (e.type === 'pop') {
         // fun pass 1c: a PERFECT POP stops the world for a beat (render side), with a ring and a kick of shake
-        if (e.perfect) { hud.note('PERFECT POP', 900); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.06); }
+        // (off a pipe wall the take-off's note above names it, with the height)
+        if (e.perfect) { if (!e.wall) hud.note('PERFECT POP', 900); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.06); }
         if (navigator.vibrate) { try { navigator.vibrate(e.perfect ? 18 : 8); } catch { /* not allowed */ } }
       }
       if (e.type === 'lap' && !game.playing && LINE_ORDER.includes(game.lineName)) {
@@ -333,16 +398,35 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       const cut = Math.min(game.seen, game.scoreSeen, ev.length - 200);
       ev.splice(0, cut); game.seen -= cut; game.scoreSeen -= cut;
     }
+    const mergePop = { pts: 0, names: [], accent: null, add(pts, name, acc) { this.pts += pts; if (name) this.names.push(name); if (!this.accent) this.accent = acc; } };
     for (const o of score.out.splice(0)) {
-      if (o.type === 'entry') { hud.entry(o); if (o.family !== 'speed') hud.popup(`+${Math.round(o.pts).toLocaleString('en-US')}`, o.name, POP_ACCENT[o.family] || '#fff'); }
-      else if (o.type === 'bank') { hud.bank(o); sfx.play('bank'); if (game.playing) shell.best(o.total); }
-      else if (o.type === 'grade') hud.grade(o.grade);
-      else if (o.type === 'style') { hud.popup('+STYLE', o.mark, '#B6F01E'); if (game.playing) hint('style'); } // trick depth 3.4
-      else if (o.type === 'gap') hud.stamp(o.label);
+      // air plan H1: one landing's entries (and its style mark) merge into one pop-up ("+7,119  FS 540 + MUTE")
+      const beat = game.beat && !game.beat.stamped ? game.beat : null; // air plan LF1: the landing's points go on its stamp
+      if (o.type === 'entry') { hud.entry(o); if (o.family !== 'speed') { if (beat) beat.pts += o.pts; else mergePop.add(o.pts, o.name, POP_ACCENT[o.family] || '#fff'); } }
+      else if (o.type === 'bank') { game.stompRow = 0; hud.bank(o); sfx.play('bank'); if (game.playing) shell.best(o.total); }
+      else if (o.type === 'mult-up') { hud.multUp(o.why); sfx.play('chain', { steps: Math.min(6, Math.round(o.mult)) }); } // air plan S1
+      else if (o.type === 'grade') { if (!beat) hud.grade(o.grade); }
+      else if (o.type === 'style') { if (!beat) mergePop.add(0, o.mark, '#B6F01E'); if (game.playing) hint('style'); } // trick depth 3.4
+      else if (o.type === 'gap' || o.type === 'slalom') hud.stamp(o.label);
+      else if (o.type === 'gold') { hud.gold(o.label, o.name); sfx.play('perfect'); }
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
       else if (o.type === 'tagset') { hud.stamp(`ALL ${o.lane.toUpperCase()} TAGS`); sfx.play('perfect'); }
-      else if (o.type === 'link' && o.switched) { hud.note(`LANE SWITCH · LINE x${o.mult}`, 1000); sfx.play('chain', { steps: o.steps }); zoneLook.banner(rider.time); }
+      else if (o.type === 'link' && o.switched) zoneLook.banner(rider.time); // (air plan S1: the multiplier says +LANE SWITCH)
+    }
+    // air plan LF1: the stamp, LANDFX.STAMP_AT s after the touchdown
+    if (game.beat && !game.beat.stamped && rider.time >= game.beat.at) {
+      const b = game.beat;
+      b.stamped = true;
+      if (b.kind === 'STOMPED' && !b.rail) game.stompRow = (game.stompRow || 0) + 1; else if (!b.rail) game.stompRow = 0;
+      const row = b.kind === 'STOMPED' && game.stompRow >= LANDFX.IN_A_ROW ? ` x${game.stompRow}` : '';
+      const word = b.rail ? 'LOCKED' : b.kind === 'STOMPED' ? `STOMPED${b.saved ? ' · SAVED' : ''}${row}` : b.plain ? `${b.kind} · AIR` : b.kind;
+      hud.landStamp({ kind: b.kind, word, pts: b.pts, count: LANDFX.COUNT_TIME, scale: b.rail ? LANDFX.RAIL_SCALE : 1, ms: LANDFX.STAMP_SHOW * 1000 });
+      if (b.kind === 'STOMPED') sfx.play('stampchime');
+    }
+    if (mergePop.names.length) {
+      const ns = mergePop.names.length > 3 ? [...mergePop.names.slice(0, 2), `+${mergePop.names.length - 2} MORE`] : mergePop.names;
+      hud.popup(mergePop.pts > 0 ? `+${Math.round(mergePop.pts).toLocaleString('en-US')}` : '+STYLE', ns.join(' + '), mergePop.accent || '#fff');
     }
     control.actions.splice(0); // carves need nothing extra on screen
     // zone themes Z2: the zone's snow grade, fog, flurry and sound bed follow the rider; its name card on entry
@@ -366,7 +450,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   game.seen = rider.events.length;
   // after a fast-forward the display shows what the last moment left on it (the last chips, a fresh grade)
   { const out = score.out.splice(0); const keep = out.filter((o) => o.type === 'entry').slice(-4); const lastBank = out.map((o) => o.type).lastIndexOf('bank');
-    score.out.push(...keep.filter((o) => out.indexOf(o) > lastBank), ...out.slice(-2).filter((o) => o.type === 'grade' || o.type === 'gap')); }
+    score.out.push(...keep.filter((o) => out.indexOf(o) > lastBank), ...out.slice(-2).filter((o) => o.type === 'grade' || o.type === 'gap' || o.type === 'gold')); }
   // (a fast-forward past the arch in the last 4 s still shows the finish card, for stills)
   { const f = rider.events.filter((e) => e.type === 'finish').pop();
     if (f && rider.run.finished && rider.time - rider.run.t0 - f.time < 4) hud.finish({ time: f.time, top: f.top * 3.6, ...finishCard() }); }
@@ -414,6 +498,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     zones.update(p, dt, camera);
     railZones.update(rider, dt, camera);
     wallZones.update(rider, dt, camera);
+    lipMarker.update(rider, dt, camera);
     towHandle.update(rider, p);
     fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn || rider.burstT > 0, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
     sfx.update(rider);
@@ -429,18 +514,45 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // and the score pop-ups ride with the rider (projected 1.9 m above the board)
     tmpV.set(p.x, p.y + 1.9, -p.z).project(camera);
     hud.updatePopups(Math.min(dt, 0.1), tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1 ? [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight] : null);
-    // control review L1: the landing ring around the board, and the landing's mark on the snow
-    { const lv = rider.landView ? rider.landView() : null;
-      let ring = null, mark = null;
-      if (lv && (game.playing || hintsAlways)) {
-        if (lv.left <= lv.lead) {
-          tmpV.set(p.x, p.y + 0.35, -p.z).project(camera);
-          if (tmpV.z < 1) ring = { at: [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight], fill: 1 - lv.left / lv.lead, band: lv.W / lv.lead };
-        }
-        tmpV.set(lv.x, groundAt(lv.x, lv.z) + 0.05, -lv.z).project(camera);
-        if (tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1) mark = [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight];
+    // air plan L2: the landing ring on the ground at the predicted touchdown, growing into its gold band in the last
+    // RING_LEAD s; the ring around the board (control review L1) only when the ground ring cannot be seen. Three
+    // rising ticks at left = 3 W, 2 W and W, so a STOMP can be done by ear. (The landing mark is gone.)
+    { const lv0 = rider.landView && (game.playing || hintsAlways) ? rider.landView() : null;
+      const lv = lv0 && lv0.hit && rider.landing.hit && SET_PIECES.has(rider.landing.hit.id) ? { ...lv0, hit: false } : lv0;
+      const res = landRing.update(lv, { dt: Math.min(dt, 0.1) * (freeze ? 0 : 1), camera, portrait, viewW: innerWidth, viewH: innerHeight, groundAt });
+      let ring = null;
+      if (res.fallback && lv) {
+        tmpV.set(p.x, p.y + 0.35, -p.z).project(camera);
+        if (tmpV.z < 1) ring = { at: [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight], fill: 1 - lv.left / lv.lead, band: lv.W / lv.lead };
       }
-      hud.landRing(ring, mark); }
+      if (lv && res.shown !== undefined && !lv.touched && lv.T >= LANDING.RING_MIN_AIR && !lv.hit) {
+        const key = `${rider.takeoffY}|${(rider.time - rider.airTime).toFixed(2)}`;
+        if (game.tickKey !== key) { game.tickKey = key; game.ticks = 0; }
+        while (game.ticks < 3 && lv.left <= (3 - game.ticks) * lv.W + 1e-6) { game.ticks++; sfx.play('ringtick', { n: game.ticks }); }
+      }
+      hud.landRing(ring);
+      game.landRingUp = !!(lv && (res.shown || ring)); }
+    // air plan H1: the grab ring around the rider, filling from RING_FROM x T to the end of the PEAKED window (the gold
+    // arc), on airs of RING_MIN_T s or more, until the first grab and never with the landing ring; the corner words
+    { const pk = (game.playing || hintsAlways) && rider.peakOf ? rider.peakOf() : null, st = rider.tricks.state;
+      let g = null;
+      if (pk && AIRFLOW.TAP_GRAB && pk.T >= AIRFLOW.RING_MIN_T && !st.latches && !game.landRingUp) {
+        const t = rider.airTime, from = AIRFLOW.RING_FROM * pk.T, end = pk.top + pk.w;
+        if (t >= from && t <= end) {
+          tmpV.set(p.x, p.y + 0.6, -p.z).project(camera);
+          if (tmpV.z < 1) {
+            const key = `${rider.takeoffY}|${(rider.time - rider.airTime).toFixed(2)}`;
+            if (game.ringAirKey !== key) { game.ringAirKey = key; game.ringWords = shell.ringAir(); }
+            const toeRight = !st.switchAtTakeoff, span = Math.max(1e-3, end - from), corners = {};
+            for (const row of ['top', 'bottom']) for (const col of ['left', 'right']) corners[row[0] + col[0]] = GRAB_SHORT[grabOf(null, { row, col }, toeRight)] || '';
+            g = { at: [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight], fill: (t - from) / span, peak: [(pk.top - pk.w - from) / span, 1], corners, words: game.ringWords };
+          }
+        }
+      }
+      hud.grabRing(g);
+      game.grabRingUp = !!g; }
+    // air plan H1: the upper-centre band waits through an air and AIRFLOW's quiet beat after it
+    hud.band(freeze ? 0 : Math.min(dt, 0.1), rider.mode === 'AIR');
     if (tracks) tracks.flush();
     // tag spots: riding past one sprays it in
     if (tags) {
@@ -473,6 +585,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     hud.setSpeed(rider.speedKmh());
     hud.setBoost(rider.meter, rider.burstT / BOOST.TIME);
     hud.setChain(rider.tricks.chainMul(), rider.tricks.state.chain, CHAIN.MAX_STEPS);
+    hud.setWalls(score.walls()); // pipe plan P6: the wall chain
     // controls fix: while a hold is on in the air, the four grab drags around the finger and the grab's name
     { const st = rider.tricks.state, at = gestures.recognizer.holdAt || (gestures.keys.shift ? { x: innerWidth / 2, y: innerHeight * 0.6 } : null);
       const on = game.playing && rider.mode === 'AIR' && gestures.holding() && at;
@@ -482,7 +595,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       const labels = on ? Object.fromEntries(['up', 'down', 'left', 'right'].map((d) => [d, GRAB_SHORT[grabOf(d, place, toeRight)]])) : null;
       hud.grabHint(on ? { at, sel: ['up', 'down', 'left', 'right'].includes(dir) ? dir : null, labels, name: grabLabel(g, st.grabT >= TRICK.TWEAK_AFTER) } : null); }
     hud.setLink(score.linkMul(), score.linkTimer(), game.playing || !titleMode ? score.lane : null);
-    hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line, fade: score.lineFade(), style: score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0 });
+    hud.setLine({ run: score.runTotal(), shown: score.shownMul(), pace: score.pace(), total: score.line ? score.lineTotal() : 0, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line, fade: score.lineFade(), style: score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0 });
   };
   /** Run the simulation for `seconds` at once (tools): stamps tracks as it goes, calls onStep(rider) each step. */
   game.simulate = (seconds, onStep) => {

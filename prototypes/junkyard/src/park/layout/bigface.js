@@ -22,8 +22,22 @@ const LINE_KICKERS = [
 export const GAPS = [
   { id: 'CABIN_FEVER', label: 'CABIN FEVER', from: 'BFS2', past: 330, points: 1500 },
   { id: 'HAUL_ROAD', label: 'HAUL ROAD', from: 'BFS3', past: 416, points: 1500 },
-  { id: 'ROCK_GAP', label: 'ROCK GAP', from: 'BCB1', past: 312, points: 800 }, // zone themes Z3b: over the rock band
 ].map((g) => ({ ...g, zone: 'bigface' }));
+
+// Round 2 N5 (plan 6.4 items 3, 5 and 6): wooden trail signs (natural zone: wood, not the lane boards), a face
+// (graffiti.js TRAIL_FACES: an icon and a word) on a board on two posts, facing up the hill, `side` the way the
+// board's arrow points. The cat track CAT-1 is not built (N6), so they stand on the snow beside each route's first
+// metres below the split at (92, 146), 4 m outside its line (the plan's points at pz 163 stood on the Glade's line and
+// 17 m off the Gut's). The warning stands 36 m (2 s) above the Shelf's lip, 4 m left of the line (the plan's right
+// side has three firs in front of it).
+export const TRAIL_SIGNS = [
+  { id: 'TS-GLADE', name: 'Trail sign', kind: 'trailsign', c: [89.5, 172], face: 'TRAIL GLADE', side: -1 },
+  { id: 'TS-PASS', name: 'Trail sign', kind: 'trailsign', c: [116.5, 172], face: 'TRAIL PASS', side: 0 },
+  { id: 'TS-GUT', name: 'Trail sign', kind: 'trailsign', c: [128.5, 170], face: 'TRAIL GUT', side: 1 },
+  { id: 'TS-SPINE', name: 'Trail sign', kind: 'trailsign', c: [6, 112], face: 'TRAIL SPINE', side: 1 },
+  // with two crossed bamboo poles and an orange flag on each of the lip's corners (115 +- 7, 297)
+  { id: 'TS-CLIFF', name: 'Warning sign', kind: 'trailsign', c: [111, 262], face: 'TRAIL CLIFF', side: 0, warn: true, poles: [[108, 297], [122, 297]] },
+].map((b) => ({ ...b, sx: 2.6, sz: 0.3, H: 2.4 }));
 
 // What the Sisters jump over: scenery, never ridden (grey boxes in step 4, dressed in step 7). `H` is the height
 // above the snow at the box's centre (`on`: stacked, its bottom this far above that snow).
@@ -39,6 +53,7 @@ export const SCENERY_BOXES = [
   // the village beside the Sisters (the video's chalets below the kickers), off the lane
   ...[[-50, 250, 7, 9], [50, 238, 7, 9], [-50, 352, 8, 10], [50, 368, 7, 9], [-48, 444, 6, 8]]
     .map(([x, z, sx, sz], i) => ({ id: `BF-CHALET${i + 1}`, name: 'Chalet', kind: 'chalet', c: [x, z], sx, sz, H: i % 3 ? 4 : 5.4, colour: ['#5a3b26', '#6b4a32', '#4a3222'][i % 3] })),
+  ...TRAIL_SIGNS,
 ];
 // the cable between the poles at pz 336 (scenery)
 export const SCENERY_CABLES = [{ id: 'BF-CABLE', from: [-15.5, 336, 5.0], to: [15.5, 336, 5.0] }];
@@ -58,7 +73,7 @@ const FACE = collect(
     kick('BFA5', 'BFS1', 'Big face kicker', -36, 214, 'XL', { L: 14, W: 12, H: 3.0, lip: 22 }),
     kick('BFA6', 'BFS1', 'Spur hip', 36, 212, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: 15 }),
   ] },
-  { BONKS: [bonk('BFA7', 'BFS1', 'panel', 8.3, 211.5, 'BFA2'), bonk('FLA5', 'YDK1', 'lamp', -95.4, 197.5, 'FLA1'), bonk('BCA4', 'CTK1', 'panel', 96.8, 205.5, 'BCA1')] },
+  { BONKS: [bonk('BFA7', 'BFS1', 'panel', 8.3, 211.5, 'BFA2'), bonk('FLA5', 'YDK1', 'lamp', -95.4, 197.5, 'FLA1')] },
   // between One and Two: a spine each side and a quarter on the right spur's flank
   // (physics audit: BFF2 286 to 304; with the launch law the main line's approach no longer reaches it at 286)
   { KICKERS: [kick('BFF1', 'BFS2', 'Spur kicker', -46, 246, 'S', { L: 4, H: 1.0, lip: 24 }), kick('BFF2', 'BFS2', 'Spur kicker', -46, 304, 'L')] },
@@ -128,7 +143,6 @@ const FACE = collect(
     kick('FLM4', 'YDK1', 'Flume snow table', -138, 300, 'TABLE', { L: 6, W: 7, H: 1.4, lip: 20, deck: 4 }),
     kick('FLM5', 'YDK2', 'Flume face wedge', -92, 362, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20 }),
     kick('FLM6', 'YDK2', 'Flume face wedge', -132, 330, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
-    kick('BCM2', 'CTK1', 'Rock drop', 136, 246, 'WEDGE', { L: 4, W: 8, H: 1.0, lip: 2, skin: 'natural' }), // zone themes Z3b: a rock drawn under its back face (ROCKS)
   ] },
   // FABLE-FEATURE-PLAN 4.1 M5 (catalogue D-007): the left ridge's group of three below the Wedge in place of the
   // face-wedge column (BCM1, BCM3): two small wedges and a hump stepping down toward the line, landing back on the
@@ -138,28 +152,26 @@ const FACE = collect(
     kick('BCM5', 'CTK1', 'Pillow', 91, 253, 'WEDGE', { W: 4, H: 0.8, lip: 14, skin: 'natural' }),
     kick('BCM6', 'CTK1', 'Pillow', 96, 262, 'WEDGE', { L: 5, W: 6, H: 1.0, lip: 8, skin: 'natural' }),
   ] },
-  // The Backcountry (right of the spur): rows beside the Wedge, the Shelf and the Cannon. Zone themes Z3b
-  // (FABLE-ZONE-THEMES-PLAN 3.2): three routes of natural features. The Glade (left): the stump kicker and its
-  // branch, the pillows, the fallen log or the pillow drop, into the left slab. The Rock Band (right): the cornice or
-  // the wind-lip hip, the rock drop, the rock gap or the hip, both into the Couloir (mountain.js); its left wall BCQ1
-  // (on the Couloir's rim, where the hip's landing carries) is the hip's next hit,
-  // then the Couloir lip or the snow fence.
+  // The Backcountry (right of the spur): rows beside the Wedge, the Shelf and the Cannon. Round 2 N4
+  // (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.2): three verbs, not a field of jumps. The Glade (left, line glade): a
+  // tree run through three fir gates in powder, the pillows, the fallen log or the pillow drop, into the left slab.
+  // The Pass (centre, courts): the Wedge, the Shelf, the Cannon. The Gut (right, line gut): the Cornice drops into
+  // a banked gully (the Couloir, mountain.js) with four slalom gates, then the Trapper's cabin roof onto its log.
+  // Removed in N4: the stump kicker and its branch, both wind-lip hips, the rock drop, the rock gap, the Couloir lip
+  // and wall.
   { KICKERS: [
-    kick('BCA1', 'CTK1', 'Stump kicker', 96, 204, 'M', { L: 9, W: 6, H: 2.6, lip: 24, skin: 'natural' }),
     kick('BCA2', 'CTK1', 'Cornice', 136, 206, 'WEDGE', { L: 10, W: 14, H: 2.6, lip: 6, skin: 'natural' }),
-    kick('BCA3', 'CTK1', 'Wind-lip hip', 150, 202, 'S', { L: 5, W: 6, H: 0.7, lip: 12, rot: -15, skin: 'natural' }),
-    kick('BCB1', 'CTK2', 'Rock gap', 134, 304, 'M', { L: 8, W: 8, H: 2.0, lip: 14, skin: 'natural' }), // over the rock band (ROCK_BANDS)
     kick('BCB2', 'CTK2', 'Pillow drop', 92, 334, 'WEDGE', { L: 5, W: 7, H: 1.4, lip: 4, skin: 'natural' }),
-    kick('BCB3', 'CTK2', 'Wind-lip hip', 150, 298, 'M', { L: 9, W: 6, H: 2.6, lip: 24, rot: -20, skin: 'natural' }),
-    kick('BCC2', 'CTK3', 'Couloir lip', 139, 396, 'M', { skin: 'natural' }),
   ] },
-  { QUARTERS: [wall('BCQ1', 'CTK2', 'Couloir wall', 126, -1, 342, 364, { bank: true, run: 4, H: 1.6, contour: true })] },
+  // The Gut's bank (round 2 N4, plan 5.2 C): on the outside of the first bend, carved for WALL CARVE. The plan's
+  // second, BCQ3 on the left rim of the second bend (px 122), would stand on the Shelf's right edge (conflict.test)
+  { QUARTERS: [wall('BCQ2', 'CTK1', 'Gut bank', 152, 1, 254, 274, { bank: true, run: 3, H: 1.0, contour: true })] },
   // BCH1 (FABLE-ZONE-THEMES-PLAN 3.2, catalogue B-018, B-029): the Trapper's cabin, snowed in to its uphill eave. A
   // 3 m snow ramp runs onto its level roof (0.6 m over the snow at the uphill wall), and the downhill eave stands about
-  // 4 m over the 24 degree face: a roof drop, reached from the wind-lip hip's landing (BCA3, about px 145). 6 m wide (the
-  // plan's 7) at px 145 so the approaches to the rock drop BCM2 (left) and the hip BCB3 (right) pass either side of it
-  { BOXES: [{ id: 'BCH1', name: "Trapper's cabin", kind: 'cabin', c: [145, 252], sx: 6, sz: 8, H: 0.6, roofRide: true, alt: true, beat: 'CTK1' }] },
-  { RAMPS: [{ id: 'BCH1r', name: 'Snow ramp', px: 145, pz0: 245, pz1: 248, W: 6, h0: 0, h1: 'box:BCH1', group: 'BCH1' }] },
+  // 4 m over the 24 degree face: a roof drop. N4: moved to the Gut's mouth (136, 398), so the eave throws the rider onto
+  // the Cabin log BCC4 (transfer X5, ridden: air 1.06 s, lands on the log at pz 417)
+  { BOXES: [{ id: 'BCH1', name: "Trapper's cabin", kind: 'cabin', c: [136, 398], sx: 6, sz: 8, H: 0.6, roofRide: true, alt: true, beat: 'CTK3' }] },
+  { RAMPS: [{ id: 'BCH1r', name: 'Snow ramp', px: 136, pz0: 391, pz1: 394, W: 6, h0: 0, h1: 'box:BCH1', group: 'BCH1' }] },
   // The Spine (line spurRight, index.js): a ridge tree run on the spur between the Sisters and the Backcountry
   { KICKERS: [
     kick('SPG0', 'WRC', 'Spur knuckle', 50, 188, 'WEDGE', { L: 5, W: 8, H: 0.9, lip: 8, rot: 25, skin: 'natural' }),
@@ -167,8 +179,10 @@ const FACE = collect(
     kick('SPG3', 'CTK3', 'Spur cornice', 58, 430, 'WEDGE', { L: 6, W: 10, H: 1.6, lip: 4, skin: 'natural' }),
   ] },
   { RAILS: [
-    rail('SPG2', 'CTK2', 'Spur log', 'log', null, [[58, 322, 0.45], [58, 334, 0.45]]),
+    // X6 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3, stage N3): the Spine's bench lip at pz 301 throws the rider onto it
+    rail('SPG2', 'CTK2', 'Spur log', 'log', null, [[58, 322, 0.45], [58, 334, 0.45]], { transfer: { name: 'BENCH TO LOG' } }),
     rail('BCB4', 'CTK2', 'Fallen log', 'log', null, [[90, 284, 0.45], [86, 297, 0.45]]),
+    rail('BCC4', 'CTK3', 'Cabin log', 'log', null, [[134.6, 414, 0.45], [133.2, 428, 0.45]]),
     rail('BCC3', 'CTK3', 'Snow fence', 'fence', null, [[150, 380, 0.8], [150, 394, 0.8]]),
   ] },
   // The Crossroads (pz 480 to 530): stage 3 (FABLE-REVIEW 3.3) makes it three benches, one for each lane, in two
@@ -189,7 +203,8 @@ const FACE = collect(
     rail('CRA12', 'CROSS', 'Crossroads kink', 'round', 'cyan', [[103, 498, 0.8], [103, 506, 0.8], [103, 513, 0.5]]),
     rail('CRA9', 'CROSS', 'Crossroads bar', 'flat', 'craneYellow', [[-128, 488, 0.7], [-128, 500, 0.7]]),
   ] },
-  { BONKS: [bonk('CRA14', 'CROSS', 'hoop', 24.6, 517.5, 'CRA4')] },
+  // stage N2 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 2.4): the tyre hoop is a signal bell; only rings look like rings
+  { BONKS: [bonk('CRA14', 'CROSS', 'bell', 24.6, 517.5, 'CRA4', { name: 'Signal bell' })] },
   funbox('CRA3', 'CROSS', -24, 496, { colour: 'pink' }),
 );
 for (const k of Object.keys(FACE)) for (const f of FACE[k]) f.zone = 'bigface';
@@ -198,16 +213,30 @@ export const { RAILS, BOXES, RAMPS, SPINES, BONKS, QUARTERS } = FACE;
 
 // Zone themes Z3b (FABLE-ZONE-THEMES-PLAN 3.2): the rocks that make a feature read as what it is, added to the
 // scatter's ROCKS and ROCK_BANDS in index.js (render/rocks.js draws them; colliders.js gives `solid` ones a box).
-// The Shelf's horns: two rocks 2.2 m tall (rockTop = scale * (squash - 0.15)) at the foot of the cliff, either side of
-// its flight, solid (colliders.js). At the lip (pz 299, just outside the 14 m width) they stood across the way riders
-// from the Glade and the Rock Band merge onto the lip; ride-all's paths (3 speeds, +-1.5 m) leave a clear pocket here,
-// below the merge and beside the riders who roll off the cliff's sides. The rock drop's rock is under its
-// back face and the rock gap's band under BCB1's flight (render only: the flight clears it by 3 m or more).
-export const FEATURE_ROCKS = [
-  { id: 'BC-HORN-L', px: 106, pz: 307.5, scale: 1.2, squash: 1.98, rot: 0.4, solid: true, zone: 'BACKCOUNTRY' },
-  { id: 'BC-HORN-R', px: 124, pz: 304, scale: 1.2, squash: 1.98, rot: 2.1, solid: true, zone: 'BACKCOUNTRY' },
-  { id: 'BC-DROP', px: 136, pz: 247.5, scale: 2.2, squash: 0.55, rot: 1.0, stretch: 1.6, solid: false, zone: 'BACKCOUNTRY' },
+// Round 2 N5 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 6.4): the Shelf's horns are gone, the crag below replaces them.
+export const FEATURE_ROCKS = [];
+export const FEATURE_BANDS = [];
+
+// Round 2 N5 (plan 6.4 item 1, primitive N7 `crag`): rock walls drawn as faceted strips (render/rocks.js buildCrags),
+// in the rocks' material. A crag runs from `a` to `b` ([px, pz]). Without `above` it is a face draped over the snow
+// across `a`-`b` (the Shelf's 45 degree back face under its lip: `h` is the drop it covers); with `above` it is a
+// buttress standing `h` m over the snow along `a`-`b`, `thick` m through. `solid` ones get a collider box
+// (colliders.js). The two buttresses stand either side of the Shelf's 14 m take-off (px 108 to 122) and its 2 m side
+// falls: a gateway that shows from the top of the face that the snow ends in a cliff here.
+export const CRAGS = [
+  { id: 'SHELF-FACE', name: 'The Shelf, rock face', a: [100, 300.5], b: [130, 300.5], h: 5.5, segs: 24, zone: 'BACKCOUNTRY' },
+  { id: 'SHELF-BUTT-L', name: 'The Shelf, left buttress', a: [104.5, 291], b: [106.5, 300], h: 4.5, thick: 2, segs: 8, above: true, solid: true, zone: 'BACKCOUNTRY' },
+  { id: 'SHELF-BUTT-R', name: 'The Shelf, right buttress', a: [123.5, 300], b: [125.5, 291], h: 4.5, thick: 2, segs: 8, above: true, solid: true, zone: 'BACKCOUNTRY' },
 ];
-export const FEATURE_BANDS = [
-  { id: 'BC-ROCKGAP', px: 134, pz: 308, len: 10, w: 4, h: 1.6, zone: 'BACKCOUNTRY' },
+
+
+// Round 2 N5 (plan 6.4 item 4): a feature's name card, through the zone card (render/zoneLook.js): shown once when
+// the rider comes within `r` m of `at`, kept clear of a lane banner and of the zone card as the zone card is.
+export const FEATURE_CARDS = [
+  { at: [115, 262], r: 12, name: 'THE SHELF', sub: '6 m drop', icon: 'peak' },
+  { at: [136, 180], r: 10, name: 'THE GUT', sub: 'banked slalom', icon: 'gully' },
+  { at: [92, 176], r: 10, name: 'THE GLADE', sub: 'tree run', icon: 'fir' },
+  // (the plan's (58, 196) falls inside the Backcountry's zone card on the spurRight line: 40 m on, on the ridge)
+  { at: [58, 240], r: 10, name: 'THE SPINE', sub: 'ridge run', icon: 'fir' },
+  { at: [136, 386], r: 8, name: "TRAPPER'S CABIN", sub: 'roof to log', icon: 'sign' },
 ];

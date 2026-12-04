@@ -34,7 +34,24 @@
 // Control review L1 (section 5): the landing touch.
 //   land      one step: a finger went down (any mode; the rider judges it against the touchdown)
 //   popTap    with pop: the pop came from a tap (a tap just after a touchdown is a late landing tap, not a pop)
-import { BOOST, SET } from '../config.js';
+//
+// Air plan A1 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 1.4): a flick down on plain snow that the recogniser turned into
+// a press is no flick and no SLASH: the recogniser emits `press-kick`, which is `pressKick` here, one step, and the
+// press is on from that step.
+//   pressKick one step: a tail press started by a slide down (scores at least JIB.PRESS_MIN if lifted at once)
+//
+// Air plan G1: with AIRFLOW.TAP_GRAB and a source that knows the screen (source.screen() { w, h }), a tap in the air is
+// not a shifty: it is `grabTap` { row, col }, one step, the quarter it touched (the rider latches that grab).
+//
+// Pipe plan P2 (FABLE-PIPE-CONTROLS-PLAN 2.3): on the way up a wall (r.wallRide, ws > 0) or just before a locking
+// wall's foot (r.wallAhead), a flick up-left or up-right pops with `popDir`, and a slow swipe up that stays on the glass
+// pops on the step its press turns 'up' (the pressDir edge).
+//
+// Pipe plan P4 (2.6): on the way up a wall, a flick away from it (on a wall on the rider's left: right or down-right;
+// on the right: left or down-left) or straight down is `push` (that direction), one step: the push-off (down: a
+// cutback). It is not a carve, a pre-wind or a slash there.
+import { BOOST, SET, AIRFLOW, PIPE } from '../config.js';
+import { placeOf } from './gestures.js';
 
 export function createControl(source) {
   const actions = [];
@@ -42,11 +59,18 @@ export function createControl(source) {
     actions,
     lastTouch: -Infinity,
     lastTapAt: -Infinity,
+    pressWas: null,
     input(r) {
       let pop = false, tap = false, flick = null, slash = false, flipPress = false, boost = false;
-      let switchUp = false, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false;
+      const toWall = r.mode === 'RIDE' && ((r.wallRide && r.wallRide.ws > 0) || !!r.wallAhead);
+      let switchUp = false, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false, pressKick = false, grabTap = null, push = null;
+      // (or just back off its lip from a lip slash, or just past a carve's top, within LATE_POP: a flick read just after
+      // still pushes)
+      const wr = r.mode === 'RIDE' ? r.wallRide : null;
+      const upWall = wr && (wr.ws > 0 || (wr.slash && r.time - wr.slash.t <= PIPE.LATE_POP) || (wr.topAt != null && r.time - wr.topAt <= PIPE.LATE_POP)) ? wr : null;
       for (const e of source.drain()) {
         if (e.type === 'down' || e.type === 'tap' || e.type === 'flick') c.lastTouch = r.time;
+        if (e.type === 'press-kick') { if (r.mode === 'RIDE') pressKick = true; continue; }
         if (e.type === 'down') { land = true; continue; }
         if (e.type === 'boost') { boost = true; continue; }
         if (e.type === 'release') { if (r.mode !== 'AIR') release = e.dir; continue; }
@@ -58,7 +82,10 @@ export function createControl(source) {
           c.lastTapAt = at;
         }
         if (e.type === 'tap') {
-          if (r.mode === 'AIR') tap = true;
+          const size = AIRFLOW.TAP_GRAB && r.mode === 'AIR' && source.screen ? source.screen() : null;
+          const place = size && Number.isFinite(e.x) ? placeOf(e.x, e.y, size) : null;
+          if (place) grabTap = place;
+          else if (r.mode === 'AIR') tap = true;
           else { pop = true; popTap = true; }
         } else if (e.type === 'flick') {
           if (r.mode === 'AIR') flick = e.dir;
@@ -68,8 +95,9 @@ export function createControl(source) {
             else if (e.dir === 'up') { pop = true; popPress = e.press || null; }
             else if (rail) flick = e.dir;
           } else if (e.dir === 'up') { pop = true; popPress = e.press || null; }
+          else if (upWall && !e.dir.startsWith('up') && (e.dir === 'down' || (e.dir.includes('left') ? -1 : 1) === -upWall.g.side)) push = e.dir;
           else if (e.dir === 'down') slash = true;
-          else if (SET.DIAG_POP && (e.dir === 'up-left' || e.dir === 'up-right') && (r.kickerRun || e.press === 'down')) {
+          else if (SET.DIAG_POP && (e.dir === 'up-left' || e.dir === 'up-right') && (r.kickerRun || e.press === 'down' || toWall)) {
             pop = true; popDir = e.dir; popPress = e.press || null;
           } else {
             actions.push({ type: 'carve', dir: e.dir });
@@ -79,11 +107,14 @@ export function createControl(source) {
         }
       }
       const lean = source.steer();
+      const pd = source.pressDir ? source.pressDir() : null;
+      if (pd === 'up' && c.pressWas !== 'up' && toWall) pop = true; // pipe plan P2: the slow swipe up kept down
+      c.pressWas = pd;
       return {
         steer: r.mode !== 'AIR' && r.setZone ? lean * SET.STEER_SCALE : lean, lean, popDir, land, popTap, pop, tap, flick, slash, flipPress, boost,
         press: source.press ? source.press() : false,
-        pressDir: source.pressDir ? source.pressDir() : null,
-        popPress, switchUp, butter, preFlick, release,
+        pressDir: pd,
+        popPress, switchUp, butter, preFlick, release, pressKick, grabTap, push,
         grabCell: source.grabCell ? source.grabCell() : null,
         hold: source.holding ? source.holding() : false,
         grab: source.grab ? source.grab() : null,

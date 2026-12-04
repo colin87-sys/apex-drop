@@ -282,9 +282,10 @@ test('the "How to trick" guide says what the gestures do, and shows itself once 
   STANCE_PAD.forEach((row, i) => row.forEach((label, j) => assert.equal(STANCE_NAMES[stanceCell(j - 1, [ 'up', null, 'down' ][i])], label, `${i},${j}`)));
   // the rail page covers the new rail gestures, the snow page the ground ones
   const txt = (p) => p.list.map(([k, v]) => `${k} ${v}`).join(' | ');
-  assert.deepEqual(PAGES.map((p) => p.tag), ['IN THE AIR', 'ON A RAIL', 'ON THE SNOW']);
-  for (const w of [/SLIDE YOUR THUMB/, /switch-up/, /SPIN ON/, /SPIN OUT/, /270/, /RAIL x1.25/]) assert.match(txt(PAGES[1]), w);
-  for (const w of [/manual/, /butter/, /OLLIE or NOLLIE/, /wall tap/, /TAPPED BONK/, /STYLE/]) assert.match(txt(PAGES[2]), w);
+  assert.deepEqual(PAGES.map((p) => p.tag), ['IN THE AIR', 'MORE IN THE AIR', 'ON A RAIL', 'ON THE SNOW']);
+  for (const w of [/POP, TRICK, GRAB, LAND/, /TAP A CORNER/, /RING FILLS/]) assert.match(txt(PAGES[0]), w); // air plan H1: page 1 is the four beats
+  for (const w of [/SLIDE YOUR THUMB/, /switch-up/, /SPIN ON/, /SPIN OUT/, /270/, /RAIL x1.25/]) assert.match(txt(PAGES[2]), w);
+  for (const w of [/manual/, /butter/, /OLLIE or NOLLIE/, /wall tap/, /TAPPED BONK/, /STYLE/]) assert.match(txt(PAGES[3]), w);
   const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   assert.equal(guideFirstRun(storage), true);

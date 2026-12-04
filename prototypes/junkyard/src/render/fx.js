@@ -5,7 +5,7 @@ import { POP_ZONES } from '../park/zones.js';
 import { LIGHT } from '../config.js';
 import { groundAt } from '../park/terrain.js';
 import { RAILS_Q, railAt } from '../sim/railQuery.js';
-import { WALL_GEOM, wallSurfacePoint } from '../sim/rider.js';
+import { WALL_GEOM, wallSurfacePoint, wallArcLeft } from '../sim/rider.js';
 
 const GOLD = '#FFC21A';
 
@@ -81,25 +81,29 @@ function buildPopZoneChunk(ZONES_IN) {
   };
 }
 
-/** The gold chevrons' material: `glow` per zone of the chunk (0..1) brightens and pulses it. */
-function zoneMaterial(glow) {
+/** The gold chevrons' material: `glow` per zone of the chunk (0..1) brightens and pulses it; `tint` (0..1) turns it
+ *  cyan (pipe plan P5: a wall on an exit line). */
+function zoneMaterial(glow, tint = new Float32Array(CHUNK)) {
   return new THREE.ShaderMaterial({
     name: 'PopZones',
     transparent: true, depthWrite: false, fog: true, side: THREE.DoubleSide,
     polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: chevronTexture() }, uGlow: { value: glow }, uTime: { value: 0 } },
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), map: { value: chevronTexture() }, uGlow: { value: glow }, uTint: { value: tint }, uTime: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute float zone;
       varying vec2 vUv;
       varying float vGlow;
+      varying float vTint;
       uniform float uGlow[${CHUNK}];
+      uniform float uTint[${CHUNK}];
       #include <fog_pars_vertex>
       void main() {
         vUv = uv;
         int z = int(zone + 0.5);
-        float gl = 0.0;
-        for (int i = 0; i < ${CHUNK}; i++) if (i == z) gl = uGlow[i];
+        float gl = 0.0, tn = 0.0;
+        for (int i = 0; i < ${CHUNK}; i++) if (i == z) { gl = uGlow[i]; tn = uTint[i]; }
         vGlow = gl;
+        vTint = tn;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
@@ -109,6 +113,7 @@ function zoneMaterial(glow) {
       uniform float uTime;
       varying vec2 vUv;
       varying float vGlow;
+      varying float vTint;
       #include <fog_pars_fragment>
       void main() {
         // chevrons march toward the lip
@@ -116,6 +121,7 @@ function zoneMaterial(glow) {
         float pulse = 0.75 + 0.25 * sin(uTime * 9.0);
         float a = c.a * mix(0.35, 1.0, vGlow) * mix(1.0, pulse, vGlow);
         vec3 col = c.rgb * (1.0 + 0.35 * vGlow);
+        col = mix(col, vec3(0.35, 0.95, 1.0) * (0.6 + 0.6 * dot(c.rgb, vec3(0.33))), vTint);
         gl_FragColor = vec4(col, a);
         #include <fog_fragment>
         #include <colorspace_fragment>
@@ -125,7 +131,8 @@ function zoneMaterial(glow) {
 
 // ---- Wall gold zones (FABLE-REVIEW 2a): on every contour wall, chevrons on the last WALL_BAND m of its face
 // below the lip, pointing at the lip: a tap or flick while the rider rides through them pops it off the lip. They
-// glow while the rider rides that wall and pulse in the zone (rider.wallZone). ----
+// glow while the rider rides that wall and pulse in the zone (rider.wallZone). On an exit line (pipe plan P5:
+// rider.wallRide.exit) they turn cyan: a pop leaves over the lip. ----
 const WALL_BAND = 1.6;
 
 function buildWallZoneChunk(WALLS_IN) {
@@ -152,8 +159,8 @@ function buildWallZoneChunk(WALLS_IN) {
   geo.setAttribute('zone', new THREE.Float32BufferAttribute(zone, 1));
   geo.setIndex(idx);
   geo.computeBoundingSphere();
-  const glow = new Float32Array(CHUNK);
-  const mat = zoneMaterial(glow);
+  const glow = new Float32Array(CHUNK), tint = new Float32Array(CHUNK);
+  const mat = zoneMaterial(glow, tint);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'wallZones';
   mesh.renderOrder = 3;
@@ -163,9 +170,12 @@ function buildWallZoneChunk(WALLS_IN) {
       mat.uniforms.uTime.value += dt;
       WALLS_IN.forEach((g, k) => {
         let v = 0;
-        if (r.wallRide && r.wallRide.g === g) v = r.wallZone ? 1 : 0.6;
+        // (pipe plan P3: bright only on a locked wall; a wall that did not lock stays dim)
+        if (r.wallRide && r.wallRide.g === g) v = r.wallRide.lock || g.q.bank ? (r.wallZone ? 1 : 0.6) : 0.15;
         else if (r.z > g.q.pz0 - 30 && r.z < g.q.pz1 && Math.abs(r.x - g.q.lipPx) < 20) v = 0.3;
         glow[k] += (v - glow[k]) * Math.min(1, dt * 8);
+        const e = r.wallRide && r.wallRide.g === g && r.wallRide.exit ? 1 : 0;
+        tint[k] += (e - tint[k]) * Math.min(1, dt * 10);
       });
     },
   };
@@ -304,3 +314,78 @@ function chunked(list, keyZ, build, name) {
 export const buildPopZones = () => chunked(POP_ZONES, (p) => p.pz0, buildPopZoneChunk, 'popZones');
 export const buildRailZones = () => chunked(RAILS_Q, (q) => q.z0, buildRailZoneChunk, 'railZones');
 export const buildWallZones = () => chunked(Object.values(WALL_GEOM), (g) => g.q.pz0, buildWallZoneChunk, 'wallZones');
+
+// ---- Pipe plan P3 (2.2, 2.10): the lip marker and its ring. From the moment a wall locks: a bar 3 m long on the lip
+// where the rider will arrive (the wall point at v + va x the time to the lip) and a ring on it that closes as the
+// rider rises, closed at the lip. White, gold in the perfect band, cyan on an exit line; it flashes when a pop is
+// taken and thickens with the duck's charge. It fades out over FADE s after the take-off. ----
+const CYAN = new THREE.Color(0.35, 0.95, 1.0), GOLDC = new THREE.Color(GOLD), WHITE = new THREE.Color(1, 1, 1);
+export function buildLipMarker() {
+  const FADE = 0.3;
+  const group = new THREE.Group();
+  group.name = 'lipMarker';
+  const barMat = new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, depthWrite: false, fog: true, opacity: 0 });
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 3), barMat);
+  bar.renderOrder = 4;
+  const ringMat = new THREE.ShaderMaterial({
+    name: 'LipRing', transparent: true, depthWrite: false, depthTest: false,
+    uniforms: { uColor: { value: new THREE.Color(1, 1, 1) }, uWidth: { value: 0.14 }, uAlpha: { value: 0 } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor; uniform float uWidth; uniform float uAlpha;
+      varying vec2 vUv;
+      void main() {
+        float d = length(vUv - 0.5) * 2.0;
+        float a = smoothstep(1.0 - uWidth - 0.05, 1.0 - uWidth, d) * (1.0 - smoothstep(0.95, 1.0, d));
+        gl_FragColor = vec4(uColor, a * uAlpha);
+      }`,
+  });
+  const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ringMat);
+  ring.renderOrder = 5;
+  group.add(bar, ring);
+  group.visible = false;
+  let cur = null, arc0 = 1, popWas = 0, flash = 0, alpha = 0;
+  const m = {
+    mesh: group,
+    /** Read-only, for tests and tools: what the marker shows now. */
+    state: { on: false, scale: 0, color: 'white', at: null },
+    update(r, dt, camera = null) {
+      const w = r.wallRide;
+      const on = !!(w && w.lock && w.ws > 0);
+      if (on) {
+        const g = w.g;
+        if (w !== cur) { cur = w; arc0 = Math.max(0.5, wallArcLeft(g, w.d, w.v)); popWas = w.pop; flash = 0; }
+        const left = wallArcLeft(g, w.d, w.v), tLip = left / Math.max(0.5, w.ws);
+        const p = wallSurfacePoint(g, g.xr, w.v + w.va * Math.cos(w.a || 0) * tLip);
+        const y = groundAt(p[0], p[1]) + 0.08;
+        bar.position.set(p[0], y, -p[1]);
+        bar.rotation.set(0, Math.atan2(g.V[0], -g.V[1]), 0);
+        const close = Math.min(1, Math.max(0, left / arc0)); // 1 at the lock, 0 at the lip
+        const sc = 0.9 + 3.2 * close;
+        ring.position.set(p[0], y + 0.4, -p[1]);
+        ring.scale.set(sc, sc, 1);
+        if (w.pop && !popWas) flash = 0.25; // the pop was taken: a white flash
+        popWas = w.pop;
+        const col = w.exit ? CYAN : r.wallZone ? GOLDC : WHITE;
+        ringMat.uniforms.uColor.value.copy(col).lerp(WHITE, Math.min(1, flash / 0.25));
+        barMat.color.copy(w.exit ? CYAN : GOLDC);
+        const charge = r.setView ? r.setView().charge || 0 : 0;
+        ringMat.uniforms.uWidth.value = 0.14 + 0.22 * charge + 0.1 * Math.min(1, flash / 0.25);
+        alpha = 1;
+        m.state = { on: true, scale: sc, color: w.exit ? 'cyan' : r.wallZone ? 'gold' : 'white', at: [p[0], y, p[1]], flash: flash > 0 };
+      } else {
+        cur = null;
+        alpha = Math.max(0, alpha - dt / FADE);
+        m.state = { on: false, scale: 0, color: m.state.color, at: alpha > 0 ? m.state.at : null };
+      }
+      flash = Math.max(0, flash - dt);
+      if (camera) ring.quaternion.copy(camera.quaternion);
+      ringMat.uniforms.uAlpha.value = alpha;
+      barMat.opacity = 0.9 * alpha;
+      group.visible = alpha > 0;
+    },
+  };
+  return m;
+}

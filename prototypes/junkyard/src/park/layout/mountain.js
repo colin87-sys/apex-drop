@@ -97,8 +97,14 @@ export const TERRAFORM = [
   { id: 'HAUL-ROAD', kind: 'pad', px0: -50, px1: 50, pz0: 402, pz1: 416, h: -1.0 },
   { id: 'COURT-1', kind: 'pad', px0: 100, px1: 130, pz0: 590, pz1: 616, h: 0 },
   { id: 'COURT-2', kind: 'pad', px0: 95, px1: 135, pz0: 630, pz1: 676, h: 0 },
-  { id: 'COULOIR', kind: 'ridge', pts: [[138, 326, 0], [138, 336, -2.5], [136, 362, -2.5], [135, 374, -1.5], [134, 382, 0]], hw: 8 },
+  // round 2 N4 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.2 C): the Couloir is the Gut, from the Cornice's landing:
+  // 3 m deep, 18 m wide, four bends of 14 m, the banked slalom
+  { id: 'COULOIR', kind: 'ridge', pts: [[136, 228, 0], [136, 240, -3], [144, 264, -3], [130, 292, -3], [144, 320, -3], [130, 348, -3], [136, 372, -1.5], [136, 384, 0]], hw: 9 },
   { id: 'SUMP', kind: 'bowl', c: [-128, 754], r: 5, depth: 1.8 },
+  // pipe plan P5 (section 3): The Trough levelled across, so both lips stand 6 m over its floor (the floor fell
+  // 0.067 to the right: the left lip stood 7.1 m over the centre line, the right 5.1 m). It ends at pz 1130 (blended
+  // to 1132): past it the pipe's exit keeps its old fall, which takes the yard line to the S-Bend TRR1
+  { id: 'TROUGH-LEVEL', kind: 'level', px0: -101, px1: -69, pz0: 950, pz1: 1130 },
   ...[
     ['RO1', 0, 20, 8, 6, 0.9], ['RO2', -52, 132, 10, 8, 1.2], ['RO3', 62, 118, 10, 8, 1.2],
     ['RO5', -25, 500, 9, 7, 1.0], ['RO6', 30, 508, 9, 7, 1.0], ['RO8', -52, 868, 6, 6, 2.0],
@@ -120,6 +126,10 @@ export const SURFACES = [
   // N02 (powder over Sister One's landing, -14 to 14, 245 to 285) is left out: V2-CHANGES
   // dense park (FABLE-REVIEW 3.2): trimmed from [-170, 170, 436, 530], it drained every lane at the Crossroads
   { kind: 'powder', rect: [-58, 58, 436, 480] },
+  // round 2 N4 (plan 5.2): the Glade's top (56 km/h at the first pillow, 73 without; from px 80, the plan's 72, so
+  // WRM4's landing stays on fast snow) and the Gut's bends (50 km/h)
+  { kind: 'powder', rect: [80, 106, 166, 236] },
+  { kind: 'powder', rect: [124, 150, 236, 372] },
   { kind: 'powder', rect: [-45, 75, 1550, 1575] }, // dense park: was to 1620 (FABLE-REVIEW 3.2)
   { kind: 'powder', rect: [-140, -45, 1530, 1552] }, // dense park: was to 1620 (FABLE-REVIEW 3.2)
   { kind: 'fast', rect: [-26, 26, 1845, 2037] },

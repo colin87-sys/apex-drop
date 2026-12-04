@@ -9,8 +9,10 @@ import { rail, funbox, collect } from './field.js';
 const LINE_KICKERS = [
   // C21: a hard-edged block of snow, 63 km/h at the lip
   { id: 'CTK1', name: 'The Wedge', c: [115, 205], L: 15, W: 5, H: 3.5, lip: 28, v: 18.2, land: [218, 290] },
-  // C22, zone themes Z3b: The Shelf, a cliff drop (natural skin, rock horns in layout ROCKS) in place of the table
-  { id: 'CTK2', name: 'The Shelf', c: [115, 298], L: 24, W: 14, H: 3.0, lip: 3, v: 18, land: [312, 380], skin: 'natural' },
+  // C22, zone themes Z3b: The Shelf, a cliff drop (natural skin) in place of the table. Round 2 N5
+  // (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 6.4): 5.5 m with a 2 degree lip, a rock face under it and two buttresses
+  // either side of the take-off (bigface.js CRAGS). Ridden in the prototype: air 1.69 s, lands near pz 327
+  { id: 'CTK2', name: 'The Shelf', c: [115, 298], L: 26, W: 14, H: 5.5, lip: 2, v: 18, land: [312, 380], skin: 'natural' },
   // C23: over the pump shed (404 to 412)
   { id: 'CTK3', name: 'The Cannon', c: [115, 396], L: 30, W: 10, H: 7.5, lip: 30, v: 19.8, gov: 3.0, oneSided: true, land: [416, 480] },
   // FABLE-FEATURE-PLAN 4.1 M3 (catalogue D-017): the Cannon's twin, a second slab to its left with a 5 m slot
@@ -53,7 +55,9 @@ const LINE_STAIR_PROPS = [
 
 const LINE_RAILS = [
   // street lane (FABLE-LANE-THEMES-PLAN 4.4): a gas main on the Crossroads bench between the roller and the ramp row
-  { id: 'CTR9', name: 'Gas main', shape: 'pipe', d: 0.45, material: 'steel', ref: 'ground', street: true, pts: [[115, 512, 0.5], [115, 524, 0.5]] },
+  // FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3 X1 (stage N3): moved up 8 m onto the Roller's PERFECT POP flight (0.92 s,
+  // lands on it at pz 506); the no-pop ride lands at 500 and hops on
+  { id: 'CTR9', name: 'Gas main', shape: 'pipe', d: 0.45, material: 'steel', ref: 'ground', street: true, pts: [[115, 504, 0.5], [115, 518, 0.5]], transfer: { name: 'ROLLER TO MAIN', tier: 'gold' } },
   { id: 'CTR0', name: 'Funbox bar', shape: 'flat', colour: 'orange', group: 'CTF1', pts: [[135, 545.5, 1.3], [135, 550.5, 1.3]] },
   // low walls carrying chain-link fence, a 6 m corridor between them
   { id: 'CTR1', name: 'Fence wall', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[111, 574, 0.9], [111, 588, 0.9]] },
@@ -65,7 +69,8 @@ const LINE_RAILS = [
   // street lane (FABLE-LANE-THEMES-PLAN 4.4): the Backstop's return rides a kinked rail in place of the snow hip CTK8
   // (D-030), so the line is wall, rail, box: the hip's air was the lane's ninth small kicker
   // the kerb on the way to the Backstop (Buzzer Beater's landing ran 5 s to the quarter)
-  { id: 'CTR11', name: 'Court kerb', shape: 'flat', colour: 'cyan', ref: 'ground', street: true, pts: [[117, 693, 0.4], [120, 703, 0.4]] },
+  // X2 (stage N3): re-laid as a kink on Buzzer Beater's flight: no pop lands on it at pz 689, a PERFECT POP at 693
+  { id: 'CTR11', name: 'Court kerb', shape: 'flat', colour: 'cyan', ref: 'ground', street: true, pts: [[115.2, 688.5, 0.4], [115.6, 695, 0.4], [119, 703, 0.4]], transfer: { name: 'BUZZER TO KERB' } },
   { id: 'CTR10', name: 'Backstop kink', shape: 'round', d: 0.06, colour: 'cyan', ref: 'ground', street: true, pts: [[142, 723, 0.6], [138, 731, 0.9], [135, 740, 0.6]] },
   { id: 'CTR8', name: 'Dark box', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[132, 750, 0.6], [121, 766, 0.6]] },
   { id: 'CTR4', name: 'Court stair rail', shape: 'round', d: 0.06, colour: 'cyan', ref: 'ground', street: true, pts: [[108.5, 615, 0.9], [108.5, 623, 0.9]] },

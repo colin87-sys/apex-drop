@@ -45,6 +45,17 @@ export function trace(line) {
 }
 let SAMPLES = null;
 const samples = () => (SAMPLES ||= ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'spurRight'].flatMap(trace));
+// round 2 N4: a feature on the Glade or the Gut is left for from its own line; their samples are a set of their own
+// so the other alternatives' starts do not move
+let ROUTE_SAMPLES = null;
+const ROUTE_LINES = ['glade', 'gut'];
+const routeSamplesFor = (f) => {
+  const ref = f.c || (f.pts && f.pts[0]) || f.at || (f.lipPx !== undefined ? [f.lipPx, (f.pz0 + f.pz1) / 2] : null);
+  const on = ref && ROUTE_LINES.filter((n) => L.LINES[n].some((p) => Math.hypot(p[0] - ref[0], p[1] - ref[1]) < 3));
+  if (!on || !on.length) return null;
+  ROUTE_SAMPLES ||= ROUTE_LINES.flatMap(trace);
+  return ROUTE_SAMPLES.filter((s) => on.includes(s.line));
+};
 
 /** How an alternative is approached: [entry px, pz], the direction (heading) it is ridden, the points after it. */
 export function approach(f) {
@@ -92,7 +103,7 @@ export function rideAlt(f, opts = {}) {
   const a = approach(f);
   if (!a) return null; // a landing mound: ridden as part of its kicker
   const cands = [];
-  for (const s of samples()) {
+  for (const s of routeSamplesFor(f) || samples()) {
     const ahead = a.entry[1] - s.z, across = Math.abs(a.entry[0] - s.x);
     const want = Math.max(30, 2.2 * across + 15);
     if (ahead < 18 || ahead > want + 80 || Math.abs(s.heading) > 1.2) continue;

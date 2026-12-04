@@ -2,7 +2,7 @@
 // list its hits and the gaps between them.
 //
 // A hit is a take-off from a feature (a kicker, a quarter or wall, a spine or a terrain kicker entry that carries an
-// id), a rail (from the hop onto it to its end), a wall ride, a bonk or a tow. A gap runs from the end of one hit
+// id), a rail (from the hop onto it to its end), a wall ride, a bonk, a tow or a gate of a slalom set (no length). A gap runs from the end of one hit
 // (the landing, the rail's end, the tow's release) to the start of the next (the take-off, the hop onto a rail).
 // Terrain airs with no feature id are not hits: the score does not count them either.
 //
@@ -111,6 +111,8 @@ export function rideFlow(line, { seed = 0, toZ = 2290, rider = null, ap = null, 
         }
       } else if (e.type === 'wall' && !e.air && !e.snow) crashes.push({ solid: e.solid, x: r.x, z: r.z });
       else if (e.type === 'tow' && e.phase === 'on') startHit(e.tow, 'tow', e);
+      // round 2 N4 (plan 5.3): a gate of a slalom set is a hit of zero length (a carve, family TRANS)
+      else if (e.type === 'gate' && e.set && !cur) { startHit(e.id, 'gate', e); endHit(); }
       else if (e.type === 'box-ride' && boxes && !cur) { startHit(e.solid, 'box', e); endHit(); }
       else if (e.type === 'land' && e.rail) { /* landed on a rail: the grind runs on */ }
       else if (e.type === 'land') {

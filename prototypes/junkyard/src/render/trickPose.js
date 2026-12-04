@@ -7,6 +7,7 @@
 //     hold         the sim is holding a flick trick (it may still go bigger)
 //     yaw, pitch   the sim's rotation (radians, cumulative over the air), interpolated like the position
 //     snap         the sim's landing residuals ({ yaw, pitch }) on the first frame on the ground, else ignored
+//     lip          optional, pipe plan P4: the lip stall or handplant in progress ({ kind, side }), else null
 //   -> { q: [x, y, z, w], omega, alpha, corkC, phiYaw, phiPitch, forced, residual, spinning }
 //
 // - The shown angle chases the sim's per axis: a critically damped follow of the sim's angle and rate
@@ -20,6 +21,8 @@
 //   a change of target only moves c's goal, so nothing jumps.
 // - Landing: the shown residual (shown angle against the flat pose the sim snapped to) springs to zero from the
 //   rate it had (critically damped, settling in about SNAP_TIME, acceleration at most ACC_LAND).
+// - Handplant (pipe plan P4, clip C9): the figure rolls over the lip about the travel axis, PLANT_ROLL toward the
+//   wall's side (lip.side), in over PLANT_IN and back over PLANT_OUT. Drawn only: the sim's angles are untouched.
 import { qaxis, qmul } from '../vendor/apex/ik.js';
 
 const DEG = Math.PI / 180;
@@ -40,6 +43,8 @@ export const TRICK_POSE = {
   CORK_DAMP: 0.18, // s, axis tilt smoothing (half way in this time)
   CORK_LEVEL_WITHIN: 120 * DEG, // level the axis over the last part of an odd half-turn target
   CORK_LEVEL_AIR: 0.3, // s of air left: level the axis
+  PLANT_ROLL: 150 * DEG, // the handplant's roll over the lip (the wall ride's own lean gives the rest)
+  PLANT_IN: 0.22, PLANT_OUT: 0.4, // s, critically damped, 80% there in about this
 };
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -47,8 +52,8 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export function createTrickPose(C = TRICK_POSE) {
   const ax = () => ({ phi: 0, om: 0, S: 0, Sprev: null, res: 0 });
   const Y = ax(), P = ax();
-  let c = 0, cV = 0, wasAir = false, t = 0, omPrev = 0;
-  const out = { q: [0, 0, 0, 1], omega: 0, alpha: 0, corkC: 0, phiYaw: 0, phiPitch: 0, forced: false, residual: 0, spinning: false };
+  let c = 0, cV = 0, wasAir = false, t = 0, omPrev = 0, plant = 0, plantV = 0, plantSide = 1;
+  const out = { q: [0, 0, 0, 1], omega: 0, alpha: 0, corkC: 0, phiYaw: 0, phiPitch: 0, forced: false, residual: 0, spinning: false, plant: 0 };
   const _a = [0, 0, 0, 1], _b = [0, 0, 0, 1];
 
   /** One axis in the air: follow the sim's angle S (rate omSim) toward its end. */
@@ -97,7 +102,7 @@ export function createTrickPose(C = TRICK_POSE) {
 
   return {
     state: { Y, P },
-    reset() { Y.phi = Y.om = P.phi = P.om = 0; Y.Sprev = P.Sprev = null; c = cV = 0; },
+    reset() { Y.phi = Y.om = P.phi = P.om = 0; Y.Sprev = P.Sprev = null; c = cV = 0; plant = plantV = 0; },
     update(dt, s) {
       t += dt;
       const inAir = s.mode === 'AIR';
@@ -144,9 +149,19 @@ export function createTrickPose(C = TRICK_POSE) {
         cV += (w * w * (goal - c) - 2 * w * cV) * dt;
         c += cV * dt;
       }
-      // Q = Rz(c) Ry(-yaw) Rz(-c) Rx(pitch) Ry(switch ? PI : 0)
+      // the handplant's roll (a critically damped spring toward PLANT_ROLL while planted)
+      const planted = !!(s.lip && s.lip.kind === 'plant');
+      if (planted) plantSide = s.lip.side < 0 ? -1 : 1;
+      if (dt > 0) {
+        const T = planted ? C.PLANT_IN : C.PLANT_OUT, w = 3 / T, e = plant - (planted ? C.PLANT_ROLL : 0), k = plantV + w * e, ex = Math.exp(-w * dt);
+        plant = (planted ? C.PLANT_ROLL : 0) + (e + k * dt) * ex;
+        plantV = (plantV - w * k * dt) * ex;
+        if (!planted && Math.abs(plant) < 1e-4 && Math.abs(plantV) < 1e-3) plant = plantV = 0;
+      }
+      // Q = Rz(plant) Rz(c) Ry(-yaw) Rz(-c) Rx(pitch) Ry(switch ? PI : 0)
       const q = out.q;
       qaxis(0, 0, 1, c, q);
+      if (plant) qmul(qaxis(0, 0, 1, plantSide * plant, _a), q, q);
       qmul(q, qaxis(0, 1, 0, -Y.phi, _a), q);
       qmul(q, qaxis(0, 0, 1, -c, _a), q);
       qmul(q, qaxis(1, 0, 0, P.phi, _a), q);
@@ -159,6 +174,7 @@ export function createTrickPose(C = TRICK_POSE) {
       out.phiYaw = Y.phi; out.phiPitch = P.phi;
       out.forced = !!forced;
       out.residual = inAir ? 0 : Math.max(Math.abs(Y.phi), Math.abs(P.phi)) / DEG;
+      out.plant = plant / DEG;
       out.spinning = Math.abs(om) > 1;
       return out;
     },

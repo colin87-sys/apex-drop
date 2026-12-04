@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { PropBuilder, lin } from './builder.js';
 import { lattice, beam, rng } from './parts.js';
-import { OBJECTS, OBJECT_BY_ID } from '../../park/objects.js';
+import { OBJECTS, OBJECT_BY_ID, goldDots } from '../../park/objects.js';
 import { SCENERY_BOXES, ZONES } from '../../park/layout.js';
 import { snowAt } from '../../park/terrain.js';
 import { PALETTE as P, AIR, LIGHT } from '../../config.js';
@@ -46,14 +46,14 @@ export const OBJECT_TREES = (() => {
 
 // ring sizes as drawn: the hole is the sensor's (innerR); the tube is drawn a little fatter for the inflatables
 const RING_LOOK = {
-  'R-YD1': { look: 'tyre', holder: 'mast' },
-  'R-YD2': { look: 'tyre', holder: 'crane' },
   'R-YD3': { look: 'pipe', holder: 'trestle' },
   'R-CT1': { look: 'hoop', holder: 'backboard' },
-  'R-FK1': { look: 'hazard', holder: 'gantry' },
-  'R-PL1': { look: 'inflatable', holder: 'truss' },
-  'R-PL2': { look: 'inflatable', holder: 'truss' },
 };
+// stage N2: the converted rings (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 2.4) and their looks
+const PORTAL_LOOK = { 'W-YD1': 'slot', 'W-FK1': 'gantry', 'W-PL1': 'arch' };
+const BAR_LOOK = { YD2: 'load', PL2: 'banner' };
+/** A GOLD over drawn as part of another object's prop (a bar's top, the Culvert's crown, the arch's top tube). */
+const goldPartOf = (id) => OBJECTS.find((q) => q.drawnBy === id && q.tier === 'gold') || null;
 const ringOf = (o) => {
   const [x, z] = o.at, y = snowAt(x, z) + o.h, look = (RING_LOOK[o.id] || { look: 'tyre', holder: 'gantry' });
   const tube = look.look === 'inflatable' ? 0.6 : look.look === 'pipe' ? 0.55 : o.tube;
@@ -89,8 +89,9 @@ function ringProp(pb, o) {
     const prof = [[ri, -L / 2], [Ro, -L / 2], [Ro, L / 2], [ri, L / 2], [ri, -L / 2]].map(([a, b]) => new THREE.Vector2(a, b));
     const lg = new THREE.LatheGeometry(prof, 22);
     lg.rotateX(Math.PI / 2); lg.translate(x, y, wz);
-    const conc = lin(C.concrete);
-    pb.add(lg, { colour: (p, n) => (Math.abs(n.z) > 0.7 ? lime : conc), rust: 0.1, chip: 0.3, cap: 1, ink: true, flat: true });
+    const conc = lin(C.concrete), gold = lin(C.gold), crown = goldPartOf(o.id) ? y + Ro * 0.75 : Infinity;
+    // N2: a GOLD over the pipe (OVER THE CULVERT): its crown is painted gold
+    pb.add(lg, { colour: (p, n) => (Math.abs(n.z) > 0.7 ? lime : p.y > crown ? gold : conc), rust: 0.1, chip: 0.3, cap: 1, ink: true, flat: true });
   } else {
     const tor = new THREE.TorusGeometry(R, tube, 7, 22); // R: the tube's centre line (the hole is R - tube = innerR)
     tor.translate(x, y, wz);
@@ -175,6 +176,81 @@ function ringProp(pb, o) {
     }
     default: chains();
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Portals and bars (stage N2): a doorway in the air, a soft beam across a flight. The opening's inner faces are
+// lime (fly through me, as the rings' lining); the top of a bar or an arch is gold (fly over me on a PERFECT POP).
+// ---------------------------------------------------------------------------------------------------------
+function portalProp(pb, o) {
+  const [x, z] = o.at, y = snowAt(x, z), wz = -z, half = o.w / 2, look = PORTAL_LOOK[o.id] || 'gantry';
+  const lime = m(P.lime, { cap: 0 }), steelI = mi(C.steelMid, { rust: 0.3 });
+  const top = y + (o.h1 ?? o.h0 + 4) + 1.1; // the beam over the opening clears the rider's head (centre + 0.9 m)
+  const leg = (s, r, opts) => { const fx = x + s * (half + r), fy = snowAt(fx, z) - 0.3; pb.rod(W(fx, fy, z), W(fx, top, z), r, opts, 8); return fx; };
+  const strip = (fx, s, y0, y1) => pb.box(fx - s * 0.02 - 0.06, y0, wz - 0.2, fx - s * 0.02 + 0.06, y1, wz + 0.2, lime);
+  switch (look) {
+    case 'slot': {
+      // the leaning lattice mast (C-018) on the outside, a steel post on the inside: no top, the slot is open above
+      const so = x < 0 ? -1 : 1, mx = x + so * (half + 0.5), my = snowAt(mx, z) - 0.3, mt = y + o.h0 + 9;
+      for (let k = 0; k < 3; k++) {
+        const y0 = my + ((mt - my) * k) / 3, y1 = my + ((mt - my) * (k + 1)) / 3, lean = (yy) => so * 0.8 * (yy - my) / (mt - my);
+        pb.rod(W(mx + lean(y0), y0, z), W(mx + lean(y1), y1, z), 0.2, mi(k % 2 ? C.white : C.red, { rust: 0.3 }), 6);
+      }
+      const px = x - so * (half + 0.3), py = snowAt(px, z) - 0.3, pt = y + o.h0 + 5.5;
+      pb.rod(W(px, py, z), W(px, pt, z), 0.16, steelI, 8);
+      pb.box(px - 0.02, pt - 1.2, wz - 0.03, px - so * 1.1, pt - 0.2, wz + 0.03, m(C.hazard, { cap: 0 })); // a pennant
+      strip(mx - so * 0.2, so, y + o.h0, mt - 1);
+      strip(px + so * 0.16, -so, y + o.h0, pt - 0.2);
+      break;
+    }
+    case 'arch': {
+      // an inflatable start arch: two fat pink legs and a top tube; the tube is the GOLD part (over it on a PERFECT POP)
+      const gold = goldPartOf(o.id), R = 0.5, ty = gold ? snowAt(x, z) + (gold.h0 + gold.H) / 2 : top;
+      for (const s of [-1, 1]) {
+        const fx = x + s * (half + R), fy = snowAt(fx, z) - 0.3;
+        const g = new THREE.CylinderGeometry(R, R * 1.1, ty - fy, 10, 1, true); g.translate(fx, (fy + ty) / 2, wz);
+        pb.add(g, { ...m(P.pink, { rust: 0, chip: 0.1 }), ink: true });
+        strip(fx - s * (R - 0.1), s, y + o.h0 - 0.8, ty - R);
+      }
+      const tube = new THREE.CylinderGeometry(R, R, 2 * (half + R) + 2 * R, 12, 1, true); tube.rotateZ(Math.PI / 2); tube.translate(x, ty, wz);
+      const gc = lin(C.gold), wc = lin('#ffffff');
+      pb.add(tube, { colour: (p) => (Math.sin((p.x - x) * 2.2) > 0 ? gc : wc), rust: 0, chip: 0.1, cap: 1, ink: true });
+      break;
+    }
+    default: {
+      // the signal gantry across the Fork table: two hazard legs, a beam, its lamps
+      for (const s of [-1, 1]) { const fx = leg(s, 0.18, steelI); strip(fx - s * 0.18, s, y + o.h0 - 0.8, top - 0.2); pb.box(fx - 0.5, snowAt(fx, z) - 0.3, wz - 0.5, fx + 0.5, snowAt(fx, z) + 0.4, wz + 0.5, m(C.concrete, { chip: 0.4 })); }
+      beam(pb, W(x - half - 0.4, top, z), W(x + half + 0.4, top, z), 0.35, 0.35, mi(C.yellow, { rust: 0.2 }));
+      for (let k = -2; k <= 2; k++) pb.box(x + k * 0.9 - 0.2, top + 0.2, wz - 0.2, x + k * 0.9 + 0.2, top + 0.7, wz + 0.2, m(k % 2 ? C.red : P.lime, { cap: 0 }));
+    }
+  }
+}
+
+function barProp(pb, o) {
+  const [x0, x1, z0, z1] = o.box, x = (x0 + x1) / 2, z = (z0 + z1) / 2, wz = -z, y = snowAt(x, z), b0 = y + o.h0, b1 = y + o.h1;
+  const gold = m(C.gold, { cap: 0 });
+  if (BAR_LOOK[o.bar] === 'load') {
+    // the Load: a yellow steel beam on two slings from YD-CRANE1's hook block, the cable up to the jib; gold on top
+    pb.box(x0, b0, -z1, x1, b1, -z0, mi(C.yellow, { rust: 0.3 }));
+    for (let k = 0; k < 4; k++) pb.box(x0 + 0.4 + k * (x1 - x0 - 0.8) / 3 - 0.18, b0 - 0.01, -z1 - 0.01, x0 + 0.4 + k * (x1 - x0 - 0.8) / 3 + 0.18, b1 + 0.01, -z0 + 0.01, m(C.black, { cap: 0 }));
+    pb.box(x0, b1, -z1, x1, b1 + 0.06, -z0, gold);
+    const hook = b1 + 2.4, cr = SCENERY_BOXES.find((b) => b.id === 'YD-CRANE1');
+    const jibY = cr ? snowAt(cr.c[0], cr.c[1]) - 0.3 + cr.H + 0.3 : hook + 12;
+    for (const sx of [x0 + 0.3, x1 - 0.3]) pb.rod(W(sx, b1, z), W(x, hook, z), 0.04, m(C.steel), 4);
+    pb.box(x - 0.35, hook, wz - 0.25, x + 0.35, hook + 0.7, wz + 0.25, m(C.yellow, { rust: 0.2 }));
+    pb.rod(W(x, hook + 0.7, z), W(x, jibY, z), 0.05, m(C.steel), 4);
+    return;
+  }
+  // the sponsor banner on two truss towers: pink cloth with white blocks, its top edge gold
+  for (const s of [-1, 1]) {
+    const fx = (s < 0 ? x0 : x1) + s * 0.5, fy = snowAt(fx, z) - 0.3;
+    lattice(pb, W(fx, fy, z), W(fx, b1 + 0.6, z), { size: 0.6, bay: 3.0, m: 0.04, chord: 0.07, opts: m('#c9ccd2', { rust: 0.05 }), braceOpts: m('#c9ccd2', { rust: 0.05 }), faces: [0] });
+    pb.box(fx - 0.5, fy, wz - 0.5, fx + 0.5, fy + 0.7, wz + 0.5, m(C.concrete, { chip: 0.4 }));
+  }
+  pb.box(x0, b0, -z1 + 0.3, x1, b1 - 0.1, -z0 - 0.3, mi(P.pink, { cap: 0 }));
+  const n = 5, wb = (x1 - x0) / (2 * n);
+  for (let k = 0; k < n; k++) pb.box(x0 + wb * (2 * k + 0.5), b0 + 0.2, -z0 - 0.29, x0 + wb * (2 * k + 1.5), b1 - 0.3, -z0 - 0.27, m('#ffffff', { cap: 0 }));
+  pb.box(x0, b1 - 0.1, -z1 + 0.3, x1, b1, -z0 - 0.3, gold);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -436,6 +512,8 @@ export function buildObjectProps(pick, where, only = null) {
     const pb = pick(o.at[1], o.at[0]);
     switch (o.verb) {
       case 'ring': ringProp(pb, o); break;
+      case 'portal': portalProp(pb, o); break;
+      case 'under': if (o.bar) barProp(pb, o); break;
       case 'tap': tapProp(pb, o); break;
       case 'pass': if (o.kind === 'rock') rockProp(pb, o.at[0], o.at[1], o.r, o.H, i + 3); break;
       case 'gate': gateProp(pb, o); break;
@@ -508,11 +586,21 @@ function knockPiece(kind, H, r, k) {
   return pb.build().geo;
 }
 
-function scrapToken() {
-  // a hex nut, big enough to read at speed: gold, on edge
+function scrapToken(gold = false) {
+  // a hex nut, big enough to read at speed, on edge. Stage N1 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.4): gold is
+  // the PERFECT POP's colour, so only a GOLD arc's nuts are gold (and larger); a plain arc's are bright steel
+  const pb = new PropBuilder(), R = gold ? 0.74 : 0.62;
+  const g = new THREE.CylinderGeometry(R, R, 0.22, 6); g.rotateX(Math.PI / 2);
+  const [face, side] = gold ? ['#FFD43A', '#E89A12'] : ['#E4EAF2', '#8E99AB'];
+  pb.add(g, { colour: (p, n) => (Math.abs(n.z) > 0.9 ? lin(face) : lin(side)), rust: 0, chip: 0, cap: 0, ink: false, flat: true });
+  return pb.build().geo;
+}
+
+function goldDot() {
+  // a small gold diamond on the PERFECT POP flight (8 triangles)
   const pb = new PropBuilder();
-  const g = new THREE.CylinderGeometry(0.62, 0.62, 0.22, 6); g.rotateX(Math.PI / 2);
-  pb.add(g, { colour: (p, n) => (Math.abs(n.z) > 0.9 ? lin('#FFD43A') : lin('#E89A12')), rust: 0, chip: 0, cap: 0, ink: false, flat: true });
+  const g = new THREE.OctahedronGeometry(0.26, 0); g.scale(1, 1.3, 1);
+  pb.add(g, { colour: () => lin('#FFC21A'), rust: 0, chip: 0, cap: 0, ink: false, flat: true });
   return pb.build().geo;
 }
 
@@ -596,10 +684,18 @@ export function knockPieces() {
   return out;
 }
 
-/** The scrap tokens: { id, k, x, y, z } (park x, world y, park z). */
+/** The scrap tokens: { id, k, x, y, z, gold } (park x, world y, park z). */
 export function scrapTokens() {
   const out = [];
-  for (const o of OBJECTS) if (o.verb === 'scrap') o.pts.forEach(([x, z, h], k) => out.push({ id: o.id, k, x, z, y: snowAt(x, z) + h + 0.9 }));
+  for (const o of OBJECTS) if (o.verb === 'scrap') o.pts.forEach(([x, z, h], k) => out.push({ id: o.id, k, x, z, y: snowAt(x, z) + h + 0.9, gold: o.tier === 'gold' }));
+  return out;
+}
+
+/** Stage N1: the gold dots on each GOLD arc's PERFECT POP flight (park/objects.js goldDots), { id, k, x, y, z, dot }.
+ *  They ride in the tokens' mesh and are never taken (their id is the arc's id + ':dot'). */
+export function goldDotPieces() {
+  const out = [];
+  for (const o of OBJECTS) goldDots(o).forEach(([x, y, z], k) => out.push({ id: `${o.id}:dot`, k, x, z, y, dot: true }));
   return out;
 }
 
@@ -621,8 +717,8 @@ export function createObjectFx(scene, material, fx) {
   };
   K.pieces.forEach(rest);
   // scrap
-  const sdefs = scrapTokens().map((t) => ({ ...t, geo: scrapToken() }));
-  // the tokens are unlit gold, so they read against the snow in any light
+  const sdefs = [...scrapTokens().map((t) => ({ ...t, geo: scrapToken(t.gold) })), ...goldDotPieces().map((d) => ({ ...d, geo: goldDot() }))];
+  // the tokens are unlit, so they read against the snow in any light
   const S = chunkedMesh(scene, new THREE.MeshBasicMaterial({ vertexColors: true, fog: true }), sdefs, 'objects:scrap');
   // the aim halo: a thin additive ring that sits in the armed ring's hole
   const haloMat = new THREE.MeshBasicMaterial({ color: '#FFC21A', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
@@ -663,6 +759,16 @@ export function createObjectFx(scene, material, fx) {
         // a gold burst round the rim of the ring just threaded
         const o = OBJECT_BY_ID[e.id];
         if (!o) return;
+        if (o.verb === 'portal') {
+          // N2: a gold burst round the opening just passed (its sides, and its top if it has one)
+          const [x, z] = o.at, y = snowAt(x, z), y0 = y + o.h0 - 0.8, y1 = y + (o.h1 ?? o.h0 + 3) + 0.9, half = o.w / 2;
+          for (let i = 0; i < 36 * q; i++) {
+            const t = (i % 12) / 11, side = i % 3;
+            const px = side === 2 ? x - half + t * o.w : x + (side ? half : -half), py = side === 2 ? y1 : y0 + t * (y1 - y0);
+            fx.emit(1, px, py, -z, (px - x) * 1.2, (py - (y0 + y1) / 2) * 0.6 + 1, -(r.vz || 0) * 0.3, 0.55, 0.16, fx.gold[i % 3]);
+          }
+          return;
+        }
         const g = ringOf(o);
         for (let i = 0; i < 36 * q; i++) {
           const a = (i / 36) * Math.PI * 2;

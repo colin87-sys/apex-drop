@@ -247,6 +247,10 @@ export function createSfx() {
           if (o.id === 'B3' || o.id === 'H1') burst({ freq: 300, d: 0.15, peak: 0.4 });
           break;
         }
+        // air plan LF1: the STOMP hit (a sine dropping 90 to 50 Hz and a 6 kHz snap), the SKETCHY scrape, the stamp's chime
+        case 'stomp': tone(90, { to: 50, d: 0.12, peak: 0.5 }); burst({ type: 'highpass', freq: 6000, d: 0.03, peak: 0.3 }); break;
+        case 'scrape': burst({ type: 'bandpass', freq: 1400, q: 1.2, a: 0.01, d: 0.25, peak: 0.3, to: 700 }); break;
+        case 'stampchime': tone(1568, { d: 0.22, peak: 0.15, type: 'triangle' }); tone(2349.3, { d: 0.5, peak: 0.17, at: 0.08 }); break;
         // fun pass 1c: the PERFECT chime is a bright three-note rise over a whoomp, so it reads over the pop
         case 'perfect':
           tone(110, { to: 55, d: 0.3, peak: 0.4 }); burst({ type: 'bandpass', freq: 600, q: 0.6, d: 0.25, peak: 0.3, to: 2400 });
@@ -258,6 +262,8 @@ export function createSfx() {
         case 'boost': burst({ type: 'bandpass', freq: 300, q: 0.8, a: 0.05, d: 0.9, peak: 0.45, to: 3200 }); tone(140, { to: 420, a: 0.02, d: 0.6, peak: 0.18, type: 'sawtooth' }); break;
         case 'ready': tone(1568, { d: 0.25, peak: 0.12 }); tone(2093, { d: 0.4, peak: 0.12, at: 0.08 }); break;
         case 'chain': tone(660 * Math.pow(2, (o.steps || 1) / 6), { d: 0.09, peak: 0.08, type: 'square' }); break;
+        // air plan L2: the ground ring's three rising ticks (n 1..3), the last one inside the STOMP window
+        case 'ringtick': tone(1175 * Math.pow(2, ((o.n || 1) - 1) * 4 / 12), { d: 0.05, peak: (o.n || 1) === 3 ? 0.13 : 0.08, type: 'triangle' }); break;
         case 'bank': tone(420, { to: 1260, a: 0.02, d: 0.42, peak: 0.16, type: 'triangle' }); break;
         case 'slash': burst({ type: 'bandpass', freq: 1800, q: 0.8, d: 0.28, peak: 0.45, to: 900 }); break;
         case 'spray': {
@@ -291,9 +297,11 @@ export function createSfx() {
       const t = now(), m = state.muted ? 0 : 1;
       if (bed.bus) bed.bus.gain.setTargetAtTime(m, t, 0.1);
       const sp = r.speedNow || 0;
-      const carve = r.mode === 'RIDE' ? Math.min(1, 0.15 + Math.abs(r.lean || 0) * 1.6) * Math.min(1, sp / 18) * 0.22 : 0;
+      // air plan A1: a press is heard as a louder, lower scrape of the carve hiss
+      const pressing = r.mode === 'RIDE' && !!(r.jib && r.jib.ground);
+      const carve = r.mode === 'RIDE' ? Math.max(pressing ? 0.2 : 0, Math.min(1, 0.15 + Math.abs(r.lean || 0) * 1.6) * 0.22) * Math.min(1, sp / 18) : 0;
       loops.carve.g.gain.setTargetAtTime(carve * m, t, 0.05);
-      loops.carve.f.frequency.setTargetAtTime(1600 + sp * 80, t, 0.1);
+      loops.carve.f.frequency.setTargetAtTime((1600 + sp * 80) * (pressing ? 0.55 : 1), t, 0.1);
       // (physics audit C4: a ceiling slide under a beam rings like a metal rail)
       const rail = (r.mode === 'GRIND' && r.grind && r.grind.kind === 'rail') || !!(r.mode === 'AIR' && r.contacts && r.contacts.slide);
       const concrete = rail && r.grind && r.grind.q.material === 'concrete';

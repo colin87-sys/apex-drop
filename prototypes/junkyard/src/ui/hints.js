@@ -10,14 +10,18 @@ export const HINT_MS = 2500;
 export const HINTS = {
   stance: 'SLIDE YOUR THUMB TO CHANGE THE SLIDE', // the second grind with no stance change yet
   popoff: 'TAP IN THE GOLD TO POP OFF', // a grind ending with no pop, the second time
-  manual: 'DRAG DOWN AND KEEP: A MANUAL HOLDS YOUR LINE', // a line 3 s into its clock on plain snow
+  manual: 'SLIDE DOWN AND KEEP: A MANUAL HOLDS YOUR LINE', // a line 3 s into its clock on plain snow
   butter: 'NOW FLICK SIDEWAYS: BUTTER SPIN', // the first manual over 0.5 s
   wall: 'TAP AS YOU HIT A WALL', // the second wall hit with no tap
-  grab: 'SECOND FINGER: GRAB WHERE YOUR HAND GOES', // the first grab held over 0.3 s by one thumb
+  grab: 'TAP A CORNER TO GRAB: IT STAYS ON', // the first grab held over 0.3 s by one thumb (air plan H1: teach the tap)
   style: 'STYLE: BANKED WITH YOUR LINE', // the first style mark
   swipe: 'SWIPE UP INSTEAD: ANGLE IT TO SPIN', // the third gold-zone tap
   carve: 'CARVE INTO THE LIP FOR MORE', // the first SET take-off
   ring: 'TAP AS THE RING CLOSES', // the first air over 1 s with no landing tap
+  pipe: 'SWIPE UP AS THE RING CLOSES', // pipe plan P3: the second locked wall ridden to a lip slash with no input
+  pipeSpin: 'SWIPE UP AT AN ANGLE TO SPIN', // pipe plan P3: the third popped pipe wall with no thrown spin
+  push: 'FLICK BACK TO PUSH OFF THE WALL', // pipe plan P4: the second carve over 60% with no input, or the fourth lip slash
+  plant: 'DRAG DOWN AND HOLD AT THE LIP', // pipe plan P4: after the first push-off landed
 };
 
 export function createHints({ storage = globalThis.localStorage, max = 2, gap = 10, guideOn = () => false } = {}) {
