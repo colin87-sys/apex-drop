@@ -32,6 +32,7 @@ const KNOWN = [
   ['CTR7', 'slow-out', 'layout: 32 km/h off the end of the long court rail'],
   // dead space after (over 5 s); flow.test.mjs measures the best of several starts and lists its own pending ones
   ['WRB8', 'dead-after', 'layout: 5.02 s to WRM4 (marginal)'],
+  ['CTK7a', 'dead-after', 'harness: its only clean start is on the main line at pz 450 (the courts line\'s starts pass the fence walls CTR1 and CTR2 first); from the courts line the bar CTA6 follows in 1.6 s'],
   ['PLA17', 'dead-after', 'layout: flow.test ALT_PENDING (the fin channel\'s tube)'],
   // not reached, crashes, landings on a rail
   ['BTA20', 'no-approach', 'harness: a ground tap on blockLeft (world-objects plan 5.5) has no kicker or rail before it to pop from'],

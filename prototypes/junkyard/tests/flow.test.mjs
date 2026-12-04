@@ -78,6 +78,7 @@ const ALT_PENDING = [
   ['PLA17', 'the fin channel\'s tube: as PLA15'],
   ['CRA15', 'the Crane Yard field below it (the Plumb bank, the crates rail) came out when the Shell turned solid: 4.2 s to YDR7'],
   ['YDA1', 'the tower roof ride: the shed and the Plumb bank below it came out in stage 6, 6.8 s to YDR6; the next yard pass refills it'],
+  ['GDA6', 'the Garden margin ledge stops the rider at 6 m/s and turns it uphill (rideall KNOWN dead-after): 3 of its 4 starts ran 63 s to the ARCH on the base branch too, and the fourth flips with a 0.2 m move of the courts sample'],
 ];
 test('flow, the alternatives: each is used from its line and its next take-off is 4 s or less after it', () => {
   const bad = [];

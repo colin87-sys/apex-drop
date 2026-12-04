@@ -939,6 +939,52 @@ row (the same ids FNK1 to FNK3). Taken out because they no longer worked with th
 - tests/rideall.test.mjs: GDA2's crash and TPK1's flat landing no longer happen (the twin tubes and the Top Park field),
   so they come off its known list.
 
+### The Courts street field (lane theme: Courts = STREET)
+
+Rebuilt on the audited physics, jib only (FABLE-LANE-THEMES-PLAN 3.1, 4.4): the bar CTA2 by the fence corridor, the
+press box CTA1 (pad top) left of the court stairs outside the tennis court's fence, the bar CTA6 on the lower court
+past the hoops' landings, and on the left below Buzzer Beater the bar CTA7, the ledge CTA8 and the kinked rail CTA9,
+in a row that points at the Fork's rim hip FKC3. Tried and measured out: a manual ledge inside the tennis court and a
+second stair set with its handrail (the chain-link fence, physics audit C3, stands between them and the line), ledges
+on the flat courts (out at 22 and 32 km/h), and a press box after Buzzer Beater (7 s to the next hit). The Courts
+counts 26 usable features (floor 26).
+
+### Courts street lane: the line itself, the Crane Yard's east lot, the Top Park slab
+
+On top of the street field above (FABLE-LANE-THEMES-PLAN 3.1, 4.4; recipe FABLE-FEATURE-PLAN R1 to R8). The field
+gave the Courts its side jibs; this makes the courts line itself ride as a street lane, and puts back the Crane Yard
+and Top Park pieces PR 59 took out.
+
+- **The courts line** (`index.js`, `courts.js`): a gas main CTR9 (a steel pipe) on the Crossroads bench after the roller;
+  the net rail CTR3 angled so the line runs on into the stair rail CTR5 (the line no longer takes the Baseline drop
+  CTK5); a court kerb CTR11 on Buzzer Beater's landing (it ran 5 s to the Backstop); and the Backstop's return rides
+  a kinked rail CTR10 in place of the snow hip CTK8 (wall, rail, box). The Fork: the Rim kicker FKC1 out for a rim
+  rail FKC7 (`fork.js`); the Proving Line: the kicker PLA8 is a funbox (`proving.js`), and PLA16 a lower step (the
+  variety rule R2 against WAK2). The courts line is now AIR 16 / JIB 19 / TRANS 1 (44 / 53 / 3 %), five rail kinds,
+  173 s, no respawn; cosine main ~ courts 0.95 (was 1.00). `themes.js` L0 and L2 STREET bands move to JIB 50 % and
+  up, AIR 48 % and down, to hold that.
+- **More street pieces in the field**, where the field above left ground open: the bench handrail CTA10 by the white
+  box, the picnic ledge CTA12 on court 1, the press pad CTA14 (`pad: true`) and the step ledge CTA18 right of the hoops
+  before Buzzer Beater. The white box CTF1 is a pad too. The field's row CTA7 to CTA9 hangs off the court kerb CTR11
+  now (its beat CTK8 is gone). Three more I had (a bank rail, a court kink, a bench kink) stood where the field's
+  CTA2, CTA6 and CTA8/9 are, so they are not built.
+- **The Crane Yard's east lot** (`craneyard.js`, px -90 to -63, pz 655 to 790): the site shed YDA2 (a roof ride with
+  its ramp YDA2r), the crates rail YDA8, the butterfly wall YDA7 on the graffiti slab YDA7s, the lot bank YDA6, the lot
+  kicker YDA9 (a 20 degree hip) and the lot bar YDA19. The yard's floor goes 21 to 27.
+- **Top Park**: the slab TPD1 and its wall ride TPWR1 at (-110, 906), clear of TPK3's ride-away (why PR 59 took it
+  out) and of FKB5's way back to the yard line.
+- **Score stakes** (`score.js`, LANE_STAKES) are not changed: the plan ties the rail x2 to trick stage 1.
+
+Ridden with `tools/ride-all.mjs` (three speeds, the line and 1.5 m either side): every new piece 9 of 9 except
+the court kerb CTR11 (7 of 9: from 1.5 m left of the line at line and fast speed the rider lands Buzzer Beater past
+its start; on the line itself 40 of 40 wobbled courts runs ride it) and the field's CTA6 (8 of 9, fast and 1.5 m
+left). Next hit under 4 s for all but CTR11 (4.0 to 4.4 s, the harness counts its next hit as the dark box; the
+Backstop and its kink come first on the line). Known-problem list (`rideall.test.mjs`): CTQ1's slow-out is fixed and
+comes off; CTK7a's dead-after goes on (the harness's only clean start for it is on the main line; from the courts line
+CTA6 follows in 1.6 s). `flow.test.mjs`: the Garden ledge GDA6 joins ALT_PENDING (3 of its 4 starts ran 63 s to the
+ARCH on the base branch already; the fourth flips with a 0.2 m move of a courts sample), and the median gap check
+leaves out transfers (gaps under 0.2 s). Floors (`dense.test.mjs`): Courts 30, Crane Yard 27.
+
 ## Pipe and take-off ids
 
 The sim side of FABLE-REVIEW (sections 2a, 3.5): take-off identity, the contour half pipe and the scoring the

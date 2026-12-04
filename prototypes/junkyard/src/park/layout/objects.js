@@ -79,7 +79,7 @@ gate('G-BC4', 'Pass cairns', 'cairn', 'CTK3', [111.5, 455], [118.5, 455], { auto
 // (the courts street lane rides the stair rail CTR5, not the Baseline drop CTK5: the hoop moved to Buzzer Beater's flight)
 ring('R-CT1', 'SWISH: the buzzer-beater hoop', 'CTK6', [114.7, 682.0], 5.4, { auto: ['courts'], holder: 'a backboard gantry on court 2 baseline', label: 'SWISH', points: 1000, cat: 'D-031' });
 // (moved on along the courts line, past the court kerb CTR11, where the line turns for the Backstop kink)
-knock('K-CT1', 'Traffic cones', 'cone', 'CTQ1', [[128, 707.2], [134, 708.6], [140, 710.0]], { auto: ['courts'], H: 0.7, r: 0.25 });
+knock('K-CT1', 'Traffic cones', 'cone', 'CTQ1', [[128, 708.2], [134, 709.6], [140, 711.0]], { auto: ['courts'], H: 0.7, r: 0.25 });
 knock('K-FK2', 'Plastic barriers', 'barrier', 'WAK2', [[56.6, 884], [54.0, 888]], { H: 0.9, r: 0.5 });
 
 // ---------------- The Fork and the Proving Line: event kit ----------------
