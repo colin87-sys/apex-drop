@@ -24,7 +24,11 @@ const BARE = typeof process !== 'undefined' && process.env?.JJ_BARE_LANE === '1'
 const ZONE_MODULES = BARE ? [G] : [MAST, BF, BT, YD, CT, FK, TP, TR, LU, PL, G, LS];
 const all = (key) => ZONE_MODULES.flatMap((m) => m[key] || []);
 
-export const KICKERS = all('KICKERS');
+// Tests only: a test may set globalThis.JJ_FIXTURE_KICKERS before it first imports the layout, to ride kickers that are
+// not in the park (tests/fixtures/cluster-fixture.js: the cluster primitive's fixture on the bare lane). Never set in
+// the game.
+const FIXTURE_KICKERS = (typeof globalThis !== 'undefined' && globalThis.JJ_FIXTURE_KICKERS) || [];
+export const KICKERS = [...all('KICKERS'), ...FIXTURE_KICKERS];
 export const RAMPS = all('RAMPS');
 export const MOUNDS = all('MOUNDS');
 export const SPINES = all('SPINES');

@@ -319,13 +319,16 @@ function makeKicker(k) {
   const knuckle = k.knuckle ?? 1.0;
   const end = k.deck ? lip + k.deck + 6 : lip + k.H;
   const sideW = k.zone === 'garden' ? GROUND.SHAPE_SIDE_FALL : SHAPE_CFG.KICKER_SIDE_FALL; // fidelity: crisp sides
-  return { f: k, kind: S_KICKER, fr, z0, lip, end, kk, knuckle, half: k.W / 2, cx: k.c[0], sideW };
+  // a cluster member (layout/field.js cluster) has no side fall on an edge it shares with a neighbour: each member
+  // owns its strip, so neighbours of different heights meet at a vertical wall (the video's side walls), no bleed
+  return { f: k, kind: S_KICKER, fr, z0, lip, end, kk, knuckle, half: k.W / 2, cx: k.c[0], sideW, seamL: !!k.seamL, seamR: !!k.seamR };
 }
 function kickerAt(o, px, pz) {
   let u = px, v = pz;
   if (o.fr) { toLocal(o.fr, px, pz, _loc); u = _loc[0]; v = _loc[1]; }
   if (v < o.z0 || v > o.end) return 0;
-  const side = sideFall(u, o.cx, o.half, o.sideW);
+  const du = u - o.cx;
+  const side = du < -o.half && o.seamL ? 0 : du > o.half && o.seamR ? 0 : sideFall(u, o.cx, o.half, o.sideW);
   if (side <= 0) return 0;
   const k = o.f;
   if (v <= o.lip) return k.H * kickerCurve((v - o.z0) / k.L, o.kk) * side;

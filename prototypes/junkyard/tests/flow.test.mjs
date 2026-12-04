@@ -17,8 +17,8 @@ import * as L from '../src/park/layout.js';
 const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingMiddle'];
 const SEEDS = [0, 3, 7, 11];
 
-// Gaps that wait on a later stage: [line, from, to, max s]. Empty since the pipe-exit kicker TRK4 (FABLE-FEATURE-PLAN
-// 4.1 M1) closed forkLeft's TRQR to TRR1 gap (4.6 to 5.1 s, now about 2 s).
+// Gaps that wait on a later stage: [line, from, to, max s]. (The forkLeft pipe exit, TRQR to TRR1 up to 5.5 s, waited
+// on the contour half pipe of FABLE-REVIEW 2a: it rides out to TRR1 in 3 s or less now, and is gone from here.)
 const PENDING = [];
 const pending = (line, g) => PENDING.find(([l, a, b, s]) => l === line && g.from === a && g.to === b && g.dt <= s);
 

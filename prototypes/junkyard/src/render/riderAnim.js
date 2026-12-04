@@ -122,7 +122,7 @@ export function riderState(r, { zone = false, paused = false } = {}) {
   return {
     mode: r.mode, speed: r.speedNow ?? r.speed, steer: r.steer, switch: r.switch,
     grind: r.grind ? { kind: r.grind.kind, style: r.grind.style, shape: r.grind.q?.shape } : null,
-    zone: zone || r.railZone, press: r.pressT > 0, trick: r.tricks.view(),
+    zone: zone || r.railZone || r.wallZone, press: r.pressT > 0, trick: r.tricks.view(),
     airLeft: r.mode === 'AIR' && r.landing ? Math.max(0, r.landing.time - (r.time - (r.landingAt ?? r.time))) : 0,
     paused,
   };
