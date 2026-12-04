@@ -94,3 +94,16 @@ test('twelve tag spots, each reachable from snow outside every box', () => {
     assert.equal(tagZoneAt(t.tx, t.tz, new Set([t.id]))?.id === t.id, false, 'a sprayed tag does not fire again');
   }
 });
+
+test('air plan L2: the TAP word stops after three kickers shown, the FLICK arrow after two airs shown, success or not', () => {
+  const h = createHintLogic({ tap: 0, flick: 0, lean: 0 });
+  for (const id of ['K1', 'K2', 'K3']) {
+    assert.equal(h.state({ mode: 'RIDE', zoneAhead: { id } }).tap, true, id);
+    assert.equal(h.state({ mode: 'RIDE', zoneAhead: { id } }).tap, true, `${id} still`);
+    h.state({ mode: 'AIR', zoneAhead: null });
+  }
+  assert.equal(h.state({ mode: 'RIDE', zoneAhead: { id: 'K4' } }).tap, false, 'gone after three showings');
+  for (let i = 0; i < 2; i++) { h.feed({ type: 'takeoff', kind: 'kicker', air: 1.1 }); assert.equal(h.state({ mode: 'AIR' }).flick, true); h.feed({ type: 'land' }); }
+  h.feed({ type: 'takeoff', kind: 'kicker', air: 1.1 });
+  assert.equal(h.state({ mode: 'AIR' }).flick, false, 'gone after two showings');
+});

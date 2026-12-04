@@ -875,7 +875,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (T < LANDING.MIN_AIR) return null;
     const { W, arm } = landWindow(T, -Math.min(r.vy, r.vy - AIR.GRAVITY * left));
     const lead = clamp(LANDING.RING_LEAD_K * T, LANDING.RING_LEAD_MIN, LANDING.RING_LEAD_MAX);
-    return { left, T, W, arm, lead, x: (f || r.landing).x, z: (f || r.landing).z, touched: r.landTouch !== null };
+    const L = f || r.landing;
+    // (air plan L2: y, the rail flag and the smack for the ground ring)
+    return { left, T, W, arm, lead, x: L.x, z: L.z, y: L.y, rail: !!L.rail, hit: !!(r.landing.hit && (r.landing.hit.cls === 'solid' || r.landing.hit.cls === 'overhead')), touched: r.landTouch !== null };
   };
   /** Every step, before the mode's own step: the late STOMP window and the tap guard after a touchdown. */
   function landingTouch(input) {

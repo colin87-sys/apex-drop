@@ -464,9 +464,17 @@ export const LANDING = {
   STOMP_MUL: 1.25, // on the grade's own multiplier (PERFECT x1.5 becomes x1.875)
   GOOD_MUL: 1.1,
   SAVE: true, // a STOMP saves a SKETCHY landing (CLEAN, chain kept, no speed lost); never a cased one
-  RING_LEAD_K: 0.35, // the ring shows RING_LEAD = clamp(RING_LEAD_K * T, MIN, MAX) s before the touchdown
-  RING_LEAD_MIN: 0.5,
-  RING_LEAD_MAX: 0.9,
+  // air plan L2 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 2.3): the ring on the ground (src/render/landRing.js)
+  RING_LEAD_K: 0.3, // the ring shows RING_LEAD = clamp(RING_LEAD_K * T, MIN, MAX) s before the touchdown (was 0.35,
+  RING_LEAD_MIN: 0.45, // 0.5, 0.9 around the rider; inside 0.6 s the prediction runs every step and is settled)
+  RING_LEAD_MAX: 0.6,
+  RING_MIN_AIR: 0.8, // s: no ring under this much air (hops, rail hop-offs; the STOMP window still works)
+  RING_R: 1.6, // m: the gold band's outer radius (landscape)
+  RING_R_PORTRAIT: 1.1, // m: in portrait (the lens is taller; settle on the phone)
+  RING_RAIL_SCALE: 0.6, // at a rail's lock point
+  RING_GROW: 0.65, // the white ring grows from (1 - this) R to R; the band is RING_GROW R W / lead wide
+  RING_MIN_PX: 28, // under this many px wide on screen the ring around the rider is drawn instead
+  RING_STYLE: 'ground', // 'ground' | 'rider' (the ring around the rider, as before) | 'both' (for a phone comparison)
   REPREDICT: 0.6, // s: in the last this much of an air the touchdown is predicted every step (for the ring only)
 };
 
