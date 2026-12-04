@@ -2,6 +2,7 @@
 // (rails, pipes, gullies) and circles (bonk targets, bowls). Used for the snow-noise clearance (the feature
 // distance field), the overlap test, the bins and the debug maps. Pure data.
 import { kickerSpan, KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, RAILS, BONKS, START_PAD, GARDEN_DECK, TERRAFORM } from './layout.js';
+import { hyp } from '../sim/hyp.js';
 
 const DEG = Math.PI / 180;
 
@@ -112,12 +113,12 @@ export function distanceTo(f, px, pz) {
     let ux = px - f.cx, uz = pz - f.cz;
     if (f.rot) { const a = ux * f.cos - uz * f.sin, b = ux * f.sin + uz * f.cos; ux = a; uz = b; }
     const dx = Math.max(0, Math.abs(ux) - f.hx), dz = Math.max(0, Math.abs(uz) - f.hz);
-    return f.cheb ? Math.max(dx, dz) : Math.hypot(dx, dz);
+    return f.cheb ? Math.max(dx, dz) : hyp(dx, dz);
   }
-  if (f.type === 'circle') return Math.max(0, Math.hypot(px - f.cx, pz - f.cz) - f.r);
+  if (f.type === 'circle') return Math.max(0, hyp(px - f.cx, pz - f.cz) - f.r);
   const vx = f.bx - f.ax, vz = f.bz - f.az;
   const t = Math.max(0, Math.min(1, ((px - f.ax) * vx + (pz - f.az) * vz) / (vx * vx + vz * vz || 1)));
-  return Math.max(0, Math.hypot(px - (f.ax + vx * t), pz - (f.az + vz * t)) - f.r);
+  return Math.max(0, hyp(px - (f.ax + vx * t), pz - (f.az + vz * t)) - f.r);
 }
 
 /** World bounding box of a footprint plus a margin: [px0, px1, pz0, pz1]. */
@@ -145,7 +146,7 @@ export function footprintsOverlap(a, b) {
   const samples = (f) => {
     if (f.type === 'circle') return [{ x: f.cx, z: f.cz, r: f.r }];
     if (f.type === 'capsule') {
-      const n = Math.max(2, Math.ceil(Math.hypot(f.bx - f.ax, f.bz - f.az) / 0.05));
+      const n = Math.max(2, Math.ceil(hyp(f.bx - f.ax, f.bz - f.az) / 0.05));
       return Array.from({ length: n + 1 }, (_, i) => ({ x: f.ax + (f.bx - f.ax) * i / n, z: f.az + (f.bz - f.az) * i / n, r: f.r }));
     }
     return null;
@@ -164,5 +165,5 @@ export function footprintsOverlap(a, b) {
   }
   if (!sa) return sb.some((p) => distanceTo(a, p.x, p.z) < p.r);
   if (!sb) return sa.some((p) => distanceTo(b, p.x, p.z) < p.r);
-  return sa.some((p) => sb.some((q) => Math.hypot(p.x - q.x, p.z - q.z) < p.r + q.r));
+  return sa.some((p) => sb.some((q) => hyp(p.x - q.x, p.z - q.z) < p.r + q.r));
 }

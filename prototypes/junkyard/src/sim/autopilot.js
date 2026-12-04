@@ -10,6 +10,7 @@ import { pipeFloorAt } from './rider.js';
 import { RAILS_Q, railAt } from './railQuery.js';
 import { inGarden } from '../park/terrain.js';
 import { COLLIDERS } from '../park/colliders.js';
+import { hyp } from './hyp.js';
 
 const SET_PIECES = new Set(COLLIDERS.filter((c) => c.setPiece).map((c) => c.id));
 
@@ -27,10 +28,10 @@ function withRails(pts) {
   const out = [];
   for (let i = 0; i < pts.length; i++) {
     const p = pts[i];
-    const q = RAILS_Q.find((rq) => { const a = railAt(rq, 0); return Math.hypot(a.x - p[0], a.z - p[1]) < NEAR_RAIL; });
+    const q = RAILS_Q.find((rq) => { const a = railAt(rq, 0); return hyp(a.x - p[0], a.z - p[1]) < NEAR_RAIL; });
     if (!q || i === 0) { out.push(p); continue; }
     const a = railAt(q, 0), b = railAt(q, q.length);
-    const th = Math.hypot(a.tx, a.tz) || 1, ux = a.tx / th, uz = a.tz / th;
+    const th = hyp(a.tx, a.tz) || 1, ux = a.tx / th, uz = a.tz / th;
     const lead = [a.x - ux * LEAD_IN, a.z - uz * LEAD_IN];
     const prev = out[out.length - 1];
     // only when the lead-in lies after the previous point (never send the rider back up the hill)
@@ -38,7 +39,7 @@ function withRails(pts) {
     out.push([a.x, a.z], [b.x, b.z]);
     // drop the line's own end-of-rail point if it is the next one
     const n = pts[i + 1];
-    if (n && Math.hypot(n[0] - b.x, n[1] - b.z) < NEAR_RAIL) i++;
+    if (n && hyp(n[0] - b.x, n[1] - b.z) < NEAR_RAIL) i++;
   }
   return out;
 }
@@ -68,22 +69,23 @@ export function resolveLine(line) {
 
 // `runOn`: past the end of the line keep going the way its last leg goes (named lines); otherwise (a scripted
 // approach given as points, or a Garden lap ending at a tow gate) keep steering for the last point, as today.
+const _rail0 = {};
 export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 2.0, pops = null, railPops = false, tricks = false, lands = false, runOn = typeof line === 'string' && !line.endsWith('Lap') } = {}) {
   let railFor = null, railN = 0;
   let lastTakeoff = -1, show = 0, cur = null, showWall = null, strokeUntil = -1, flicked = false, landedFor = -1, holdsShown = 0, wallN = 0, planting = null, planted = false;
   const pts = withRails(resolveLine(line));
   const cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hyp(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   const total = cum[cum.length - 1];
 
   function project(x, z) {
     let best = 0, bd = Infinity;
     for (let i = 0; i + 1 < pts.length; i++) {
-      const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+      const ax = pts[i][0], az = pts[i][1], bx = pts[i + 1][0], bz = pts[i + 1][1]; // (no destructuring: stage 3.4)
       const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1;
       // the last leg runs on past its end, so a rider beyond the line keeps going the same way
       const t = clamp(((x - ax) * vx + (z - az) * vz) / L2, 0, runOn && i + 2 === pts.length ? Infinity : 1);
-      const d = Math.hypot(ax + vx * t - x, az + vz * t - z);
+      const d = hyp(ax + vx * t - x, az + vz * t - z);
       if (d < bd) { bd = d; best = cum[i] + t * Math.sqrt(L2); }
     }
     return { s: best, d: bd };
@@ -91,7 +93,7 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
   function pointAt(s) {
     if (s > total && runOn) {
       // past the end: keep going the way the last leg goes
-      const n = pts.length, [ax, az] = pts[n - 2], [bx, bz] = pts[n - 1], L = Math.hypot(bx - ax, bz - az) || 1;
+      const n = pts.length, [ax, az] = pts[n - 2], [bx, bz] = pts[n - 1], L = hyp(bx - ax, bz - az) || 1;
       return [bx + (bx - ax) / L * (s - total), bz + (bz - az) / L * (s - total)];
     }
     s = clamp(s, 0, total);
@@ -181,7 +183,7 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
       if ((r.wallRide && (r.wallRide.g.q.pipe || r.wallRide.ws > 0)) || (!pipeOut(r) && (pipeFloorAt(r.x, r.z) || inPipe(r)))) return { steer: 0, pop, flick, hold, grab, grabTap };
       const { s } = project(r.x, r.z);
       // a shorter look-ahead while lining up on a rail
-      const near = RAILS_Q.some((q) => { const a = railAt(q, 0); return Math.hypot(a.x - r.x, a.z - r.z) < 14 && a.z > r.z; });
+      const near = RAILS_Q.some((q) => { const a = railAt(q, 0, _rail0); return hyp(a.x - r.x, a.z - r.z) < 14 && a.z > r.z; }); // (a scratch out: stage 3.4)
       // at mountain speeds look further ahead (0.6 s of travel), so a fast rider is not steered on a twitch;
       // the Scrap Garden keeps today's look-ahead
       const look = inGarden(r.x, r.z) ? lookAhead : Math.max(lookAhead, 0.6 * (r.speedNow ?? r.speed));

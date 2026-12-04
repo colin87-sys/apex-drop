@@ -4,6 +4,7 @@ import { RAIL_PATHS, railPointAt } from '../park/rails.js';
 import { TOW_LINES } from '../park/zones.js';
 import { groundAt } from '../park/terrain.js';
 import { AIR, GRIND } from '../config.js';
+import { hyp } from './hyp.js';
 
 // How far the riding surface sits above the path line (pipes are described by their top already).
 function feetOffset(r) {
@@ -45,7 +46,7 @@ export function railAt(q, s, out = {}) {
   railPointAt(p, Math.min(p.length, s + 0.25), _q);
   let tx = _q[0] - _p[0], ty = _q[1] - _p[1], tz = _q[2] - _p[2];
   if (s + 0.25 > p.length) { railPointAt(p, Math.max(0, s - 0.25), _q); tx = _p[0] - _q[0]; ty = _p[1] - _q[1]; tz = _p[2] - _q[2]; }
-  const L = Math.hypot(tx, ty, tz) || 1;
+  const L = hyp(tx, ty, tz) || 1;
   out.x = _p[0]; out.y = _p[1] + q.feet; out.z = _p[2];
   out.tx = tx / L; out.ty = ty / L; out.tz = tz / L;
   return out;
@@ -59,7 +60,7 @@ export function nearestOnRail(q, x, z, out = {}) {
     const ax = p.pts[i * 3], az = p.pts[i * 3 + 2], bx = p.pts[i * 3 + 3], bz = p.pts[i * 3 + 5];
     const vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1e-9;
     const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L2));
-    const d = Math.hypot(ax + vx * t - x, az + vz * t - z);
+    const d = hyp(ax + vx * t - x, az + vz * t - z);
     if (d < best) { best = d; bs = p.cum[i] + (p.cum[i + 1] - p.cum[i]) * t; }
   }
   railPointAt(p, bs, _p);
@@ -78,7 +79,7 @@ export function railsNear(x, z) {
 export const TOWS_Q = TOW_LINES.map((t) => {
   const pts = t.pts.map(([x, , z]) => [x, z]);
   const cum = [0];
-  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hyp(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
   return { id: t.id, pts, cum, length: cum[cum.length - 1], gate: pts[0], release: pts[pts.length - 1] };
 });
 

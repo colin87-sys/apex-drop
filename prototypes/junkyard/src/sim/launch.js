@@ -15,6 +15,7 @@ import { KICKERS, kickerSpan } from '../park/layout.js';
 import { rotFrame, toLocal, toWorldFrame } from '../park/footprints.js';
 import { groundAt, shapeInfo, inGarden } from '../park/terrain.js';
 import { solidAt } from '../park/solids.js';
+import { hyp } from './hyp.js';
 
 const DEG = Math.PI / 180;
 
@@ -105,7 +106,7 @@ function wallBoxAt(x, z) {
 /** Would a step from (ox, oz) to (nx, nz) with the feet at y climb a snow wall: steeper than LAUNCH.WALL_SLOPE along
  *  the travel and standing LAUNCH.WALL_HEIGHT or more LAUNCH.WALL_LOOK ahead? (Pipe and quarter walls are ridden.) */
 export function isSnowWall(ox, oz, nx, nz, y) {
-  const run = Math.hypot(nx - ox, nz - oz);
+  const run = hyp(nx - ox, nz - oz);
   if (run < 1e-6) return false;
   const rise = groundAt(nx, nz) - y;
   if (rise <= run * Math.tan(LAUNCH.WALL_SLOPE * DEG)) return false;
@@ -132,7 +133,7 @@ export function snowWall(ox, oz, nx, nz, y) {
   }
   tries.push([nx, oz], [ox, nz]);
   for (const [x, z] of tries) {
-    if (Math.hypot(x - ox, z - oz) < 1e-6) continue;
+    if (hyp(x - ox, z - oz) < 1e-6) continue;
     if (!isSnowWall(ox, oz, x, z, y)) return { x, z, id: b ? b.k.id : null };
   }
   return { x: ox, z: oz, id: b ? b.k.id : null };

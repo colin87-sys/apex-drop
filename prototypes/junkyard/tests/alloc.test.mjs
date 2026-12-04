@@ -1,7 +1,7 @@
 // Perf plan v2-perf2, stage 0: the simulation's garbage per fixed step. The main line from the summit with the
 // autopilot's inputs, 18,000 steps; the bytes the rider and the score allocate (the sum of the positive heapUsed
 // deltas around rider.step and the score; a scavenge shows as a negative delta and loses only that step) must stay
-// under the ratchet. 39 KB a step at 566e745 (27.7 at c0b5809); stage 3's allocation pass lowers the line to 12.
+// under the ratchet. 39 KB a step at 566e745 (27.7 at c0b5809); 12.3 after the stage 3.4 allocation pass (plan: 12).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRider } from '../src/sim/rider.js';
@@ -10,7 +10,7 @@ import { createScore } from '../src/sim/score.js';
 import { SPAWN } from '../src/park/zones.js';
 import { SIM } from '../src/config.js';
 
-export const ALLOC_KB_PER_STEP = 45;
+export const ALLOC_KB_PER_STEP = 14;
 
 export function allocPerStep({ line = 'main', steps = 18000 } = {}) {
   const rider = createRider({ spawn: SPAWN }), auto = createAutopilot({ line, railPops: true, tricks: true }), score = createScore();

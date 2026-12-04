@@ -16,6 +16,7 @@ import { rockTop } from './scatter.js';
 import { buttressStations } from './crags.js';
 import { SKINS } from './layout/identity.js';
 import { skinOf } from './zones.js';
+import { hyp } from '../sim/hyp.js';
 
 const g = groundAt;
 const out = [];
@@ -70,7 +71,7 @@ for (const c of SCENERY_CABLES) cap(c.id, 'Power cable', 'thin', [c.from[0], g(c
 // the Scrap Garden's scenery (render/props/park.js)
 const S = SCENERY || {};
 for (const c of S.towerCranes || []) {
-  const [x, z] = c.at, y = g(x, z), d = Math.hypot(c.armToward[0] - x, c.armToward[1] - z) || 1;
+  const [x, z] = c.at, y = g(x, z), d = hyp(c.armToward[0] - x, c.armToward[1] - z) || 1;
   const ux = (c.armToward[0] - x) / d, uz = (c.armToward[1] - z) / d;
   cap(c.id, 'Garden crane: mast', 'solid', [x, y, z], [x, y + c.height, z], 1.0);
   cap(`${c.id}-jib`, 'Garden crane: jib', 'overhead', [x, y + c.height, z], [x + ux * c.arm, y + c.height, z + uz * c.arm], 0.7);
@@ -173,7 +174,7 @@ for (const c of out) {
     continue;
   }
   const lo = c.a[1] < c.b[1] ? c.a : c.b, hi = lo === c.a ? c.b : c.a;
-  const upright = Math.hypot(c.a[0] - c.b[0], c.a[2] - c.b[2]) < 1e-6;
+  const upright = hyp(c.a[0] - c.b[0], c.a[2] - c.b[2]) < 1e-6;
   const y0 = Math.min(c.a[1], c.b[1]) - c.r, y1 = Math.max(c.a[1], c.b[1]) + c.r;
   if (upright) {
     if (lo[1] > g(lo[0], lo[2]) + WALL_FOOT || y1 - lo[1] < WALL_MIN) continue;
@@ -195,13 +196,13 @@ export const wallsNear = (z) => wallStrips.get(Math.floor(z / STRIP)) || NONE;
 export function wallDist(w, x, z) {
   if (w.kind === 'box') {
     const qx = Math.min(w.px1, Math.max(w.px0, x)), qz = Math.min(w.pz1, Math.max(w.pz0, z));
-    const d = Math.hypot(x - qx, z - qz);
+    const d = hyp(x - qx, z - qz);
     return d > 1e-9 ? { d, nx: (x - qx) / d, nz: (z - qz) / d } : { d: 0, nx: 0, nz: 0 };
   }
   const [ax, az] = w.a, [bx, bz] = w.b, ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
   const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)), qx = ax + ex * t, qz = az + ez * t;
-  const d = Math.hypot(x - qx, z - qz) - w.half;
-  const l = Math.hypot(x - qx, z - qz) || 1;
+  const d = hyp(x - qx, z - qz) - w.half;
+  const l = hyp(x - qx, z - qz) || 1;
   return { d: Math.max(0, d), nx: (x - qx) / l, nz: (z - qz) / l };
 }
 /** The bottom and top of a wall at (x, z) (a fence follows the hill: its span where the point is along it). */

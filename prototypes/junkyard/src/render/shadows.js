@@ -79,6 +79,8 @@ export function renderParkShadow(renderer, scene, { size = 2048, min, max }) {
  * from the last centre (or `force`), unless `blocked` (a tile was uploaded this frame); returns true when it did.
  * `off` (?shadow=0) never renders, so uShadowOn stays 0.
  */
+const EARLY = 0.8; // of NEAR_SHADOW.MOVE: from here a quiet frame re-renders
+
 export function createNearShadow(renderer, scene, { size = 2048, off = false } = {}) {
   const S = NEAR_SHADOW;
   const sun = SHARED.uSunDir.value.clone().normalize();
@@ -128,11 +130,14 @@ export function createNearShadow(renderer, scene, { size = 2048, off = false } =
     state,
     camera: cam,
     rt,
-    update(px, pz, heading, { force = false, blocked = false } = {}) {
+    update(px, pz, heading, { force = false, blocked = false, quiet = false } = {}) {
       if (off) return false; // ?shadow=0 (perf plan stage 0): no map, the shaders read uShadowOn 0
       const ax = px + Math.sin(heading) * S.AHEAD, az = pz + Math.cos(heading) * S.AHEAD;
-      const moved = Math.hypot(px - state.cx, pz - state.cz);
-      if (!force && (blocked || !(moved > S.MOVE || Number.isNaN(state.cx)))) return false;
+      const dx = px - state.cx, dz = pz - state.cz, moved = Math.sqrt(dx * dx + dz * dz);
+      // (perf plan stage 3.3) from EARLY of MOVE on, the re-render takes the first quiet frame (no tile uploaded, no
+      // miss), so it rarely lands on top of other work; at MOVE it happens on the next frame that uploaded no tile
+      const due = moved > S.MOVE || Number.isNaN(state.cx) || (quiet && moved > S.MOVE * EARLY);
+      if (!force && (blocked || !due)) return false;
       // state.cx/cz track the rider, the box is AHEAD of them
       render(ax, az);
       state.cx = px; state.cz = pz;

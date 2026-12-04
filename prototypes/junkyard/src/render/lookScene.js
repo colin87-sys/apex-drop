@@ -180,7 +180,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   scene.userData.update = (dt, time, cameraNow = camera) => {
     const f = focusNow(cameraNow);
     const uploaded = terrain.update(cameraNow, f, (dt || 0.016) * 1000);
-    near.update(f.x, f.z, f.heading || 0, { blocked: uploaded });
+    near.update(f.x, f.z, f.heading || 0, { blocked: uploaded, quiet: !uploaded && (dt || 0.016) < 0.025 });
     updateTreeLod(trees, cameraNow);
     for (const k of inks) k.mesh.visible = k.box.distanceToPoint(cameraNow.position) < LIGHT.OUTLINE_FADE_END;
     for (const k of farProps) k.mesh.visible = k.box.distanceToPoint(cameraNow.position) < LIGHT.PROPS_FAR;

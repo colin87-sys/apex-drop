@@ -78,7 +78,7 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
   const P = makePoints(max);
   scene.add(P.pts);
   // particle state: x y z (world), vx vy vz, age, life, size, kind (0 snow, 1 spark, 2 dust, 3 mist), colour
-  const parts = [];
+  const parts = [], spare = [];
   // ?fx=0 (perf plan stage 0): no particles at all, to isolate their overdraw on a phone
   const free = particles ? { spray: sprayMax, other: otherMax } : { spray: 0, other: 0 };
   if (!particles) P.pts.visible = false;
@@ -88,7 +88,10 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
     const pool = kind === 0 ? 'spray' : 'other';
     if (free[pool] <= 0) return;
     free[pool]--;
-    parts.push({ kind, pool, x, y, z, vx, vy, vz, age: 0, life, size, colour });
+    // (perf plan stage 3.4) records come from a pool: no object per puff
+    const p = spare.pop() || {};
+    p.kind = kind; p.pool = pool; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.age = 0; p.life = life; p.size = size; p.colour = colour;
+    parts.push(p);
   }
 
   /** Snow spray around a world point, thrown toward (dx, dz) with spread. */
@@ -310,7 +313,10 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
       for (let i = parts.length - 1; i >= 0; i--) {
         const p = parts[i];
         p.age += dt;
-        if (p.age >= p.life) { free[p.pool]++; parts.splice(i, 1); continue; }
+        if (p.age >= p.life) {
+          // swap-remove (the ones after i are done this frame): no splice, the record goes back to the pool
+          free[p.pool]++; parts[i] = parts[parts.length - 1]; parts.pop(); spare.push(p); continue;
+        }
         const g = p.kind === 1 ? 9.8 : p.kind === 3 ? 0.3 : 5.5, drag = p.kind === 1 ? 0.2 : p.kind === 3 ? 2.5 : 1.6;
         p.vy -= g * dt;
         const f = Math.exp(-drag * dt);

@@ -18,6 +18,7 @@ import {
 import { SHAPES as SHAPE_CFG } from '../config.js';
 import { SKINS } from './layout/identity.js';
 import { FOOTPRINTS, distanceTo, footprintBounds, quarterExtent, rotFrame, toLocal, toWorldFrame } from './footprints.js';
+import { hyp } from '../sim/hyp.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -167,7 +168,7 @@ export function binAt(bins, pz) { const i = binIndex(pz); return i < 0 ? EMPTY :
 
 // ---- terraform ----
 function centripetal(p0, p1, p2, p3, t) {
-  const d = (u, v) => Math.pow(Math.hypot(v[0] - u[0], v[1] - u[1]) || 1e-6, 0.5);
+  const d = (u, v) => Math.pow(hyp(v[0] - u[0], v[1] - u[1]) || 1e-6, 0.5);
   const t0 = 0, t1 = t0 + d(p0, p1), t2 = t1 + d(p1, p2), t3 = t2 + d(p2, p3);
   const tt = t1 + (t2 - t1) * t;
   const out = [];
@@ -191,13 +192,13 @@ function ridgeCurve(pts) {
   };
   const xs = [], zs = [], hs = [];
   for (let i = 0; i < n - 1; i++) {
-    const m = Math.max(2, Math.ceil(Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1])));
+    const m = Math.max(2, Math.ceil(hyp(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1])));
     for (let j = 0; j < m; j++) { const p = centripetal(ext(i - 1), pts[i], pts[i + 1], ext(i + 2), j / m); xs.push(p[0]); zs.push(p[1]); hs.push(p[2]); }
   }
   xs.push(pts[n - 1][0]); zs.push(pts[n - 1][1]); hs.push(pts[n - 1][2]);
   // each sample's share of the curve length (half of each neighbouring step)
   const ls = new Float64Array(xs.length);
-  for (let i = 0; i + 1 < xs.length; i++) { const l = Math.hypot(xs[i + 1] - xs[i], zs[i + 1] - zs[i]) / 2; ls[i] += l; ls[i + 1] += l; }
+  for (let i = 0; i + 1 < xs.length; i++) { const l = hyp(xs[i + 1] - xs[i], zs[i + 1] - zs[i]) / 2; ls[i] += l; ls[i + 1] += l; }
   return { xs: Float64Array.from(xs), zs: Float64Array.from(zs), hs: Float64Array.from(hs), ls };
 }
 
@@ -257,7 +258,7 @@ export function terraformAt(px, pz, pl = null) {
       const u = (px - o.cx) / o.a, v = (pz - o.cz) / o.b, e = Math.sqrt(u * u + v * v);
       if (e < 1) { const c = Math.cos((Math.PI / 2) * e); h += o.H * c * c; }
     } else if (o.type === T_BOWL) {
-      const e = Math.hypot(px - o.cx, pz - o.cz) / o.r;
+      const e = hyp(px - o.cx, pz - o.cz) / o.r;
       if (e < 1) { const c = Math.cos((Math.PI / 2) * e); h -= o.d * c * c; }
     } else if (o.type === T_LEVEL) {
       // pipe plan P5: level across. The profile and cross-section of the centre line at this pz, so the strip
@@ -521,7 +522,7 @@ const GARDEN_EASE = 20;
 function gardenMask(px, pz) {
   const dx = Math.max(GARDEN.px0 - px, 0, px - GARDEN.px1), dz = Math.max(GARDEN.pz0 - pz, 0, pz - GARDEN.pz1);
   if (dx >= GARDEN_EASE || dz >= GARDEN_EASE) return 0;
-  return 1 - smooth01(Math.hypot(dx, dz) / GARDEN_EASE);
+  return 1 - smooth01(hyp(dx, dz) / GARDEN_EASE);
 }
 const NZ = GARDEN.DZ; // the small noise layers are sampled at pz - DZ, so the Garden keeps today's noise exactly
 const N0 = GROUND.NOISE[0], N1 = GROUND.NOISE[1], ROLL = GROUND.ROLL;
@@ -580,7 +581,7 @@ export function normalAt(px, pz, e = 0.25) {
   const hx = groundAt(px + e, pz) - groundAt(px - e, pz);
   const hz = groundAt(px, pz + e) - groundAt(px, pz - e);
   const nx = -hx / (2 * e), nz = -hz / (2 * e);
-  const l = Math.hypot(nx, 1, nz);
+  const l = hyp(nx, 1, nz);
   return [nx / l, 1 / l, nz / l];
 }
 

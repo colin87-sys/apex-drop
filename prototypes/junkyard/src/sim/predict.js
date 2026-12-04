@@ -7,6 +7,7 @@ import { groundAt, snowAt } from '../park/terrain.js';
 import { solidAt } from '../park/solids.js';
 import { railsNear, nearestOnRail, railAt } from './railQuery.js';
 import { bodyInside } from './collide.js';
+import { hyp } from './hyp.js';
 
 const COS_LOCK = Math.cos(AIR.RAIL_LOCK_ANGLE);
 const _n = {}, _a = {};
@@ -28,7 +29,7 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
     const dy = y - n.y;
     if (dy > AIR.RAIL_LOCK_ABOVE || dy < -(isT ? AIR.RAIL_TARGET_BELOW : AIR.RAIL_LOCK_BELOW)) continue;
     const a = railAt(q, n.s, _a);
-    const th = Math.hypot(a.tx, a.tz) || 1, hs = Math.hypot(vx, vz) || 1;
+    const th = hyp(a.tx, a.tz) || 1, hs = hyp(vx, vz) || 1;
     const c = (vx * a.tx + vz * a.tz) / (th * hs);
     const dir = c >= COS_LOCK ? 1 : c <= -COS_LOCK ? -1 : 0;
     if (!dir) continue;
