@@ -1,6 +1,6 @@
 // Performance census and ratchet (junkyard-proto/v2-perf2/FABLE-PERF-PLAN.md, stage 0). One autopilot line from
 // the summit, as the phone tier (844 x 390 at scale 1: the counts do not depend on the resolution), 60 frames a
-// second of game time with every 6th frame rendered. Per zone it reports draw calls and triangles (median and worst),
+// second of game time with the last two of every 6 frames rendered. Per zone it reports draw calls and triangles (median and worst),
 // snow triangles, the CPU split per frame (simulation, animation, effects, HUD, camera, streaming, track pass,
 // three.js draw), the main thread's tile building, the WebGL uploads of one fully counted frame per sample
 // (bufferSubData and bufferData bytes, framebuffer binds), shader compiles after the start, DOM mutation records
@@ -122,7 +122,10 @@ for (;;) {
       for (const k in T) { T[k].ms = 0; T[k].n = 0; }
       window.__tileMs = 0;
       const h0 = performance.memory.usedJSHeapSize, sh0 = window.__jj.shadow?.renders || 0;
-      window.__tick(every - 1, { render: false });
+      // the frame before the counted one is rendered too, so the counted frame's uploads are one frame's, not the
+      // dynamic buffers that piled up over the frames that were not drawn
+      window.__tick(every - 2, { render: false });
+      window.__tick(1, { render: true });
       window.__mo.takeRecords();
       C.n = {}; C.bytes = {};
       const j = window.__tick(1, { render: true });
@@ -147,7 +150,7 @@ await browser.close(); await server.close();
 const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : 0; };
 const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
 const G = ['sim', 'anim', 'fx', 'hud', 'camera', 'audio', 'stream', 'tracksPass', 'other', 'render'];
-const perFrame = (s, g) => (g === 'render' ? (s.t[g] || 0) : (s.t[g] || 0) / every); // the main pass ran once per sample
+const perFrame = (s, g) => (s.t[g] || 0) / (g === 'render' ? 2 : every); // the main pass ran twice per sample
 const zones = {};
 for (const s of samples) for (const k of [zoneOf(s.x, s.z), '*ALL']) (zones[k] ||= []).push(s);
 const rows = {};

@@ -256,11 +256,21 @@ function treeBlocks(pos, list) {
   });
 }
 
-const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4();
-/** Every frame: trees near the camera go to the full meshes, the middle distance to the low ones, the rest to the
- * cards; blocks out of view are left out. */
+const _frustum = new THREE.Frustum(), _pv = new THREE.Matrix4(), _dir = new THREE.Vector3();
+// (perf plan stage 2) the last pass's camera: the lists are rebuilt (and the instance matrices uploaded) only when the
+// camera has moved 2 m or more, turned 5 degrees or more, or zoomed 2% or more (the chase camera's speed zoom)
+const LOD_MOVE = 2, LOD_TURN_COS = Math.cos((5 * Math.PI) / 180);
+const lodCam = new WeakMap(); // meshes array -> { pos, dir, p0, p5 }
+/** Trees near the camera go to the full meshes, the middle distance to the low ones, the rest to the cards; blocks
+ * out of view are left out. Called every frame; it does the work only when the view changed (above). */
 export function updateTreeLod(meshes, camera) {
   const c = camera.position;
+  camera.getWorldDirection(_dir);
+  const pe = camera.projectionMatrix.elements;
+  let last = lodCam.get(meshes);
+  if (last && last.pos.distanceToSquared(c) < LOD_MOVE * LOD_MOVE && last.dir.dot(_dir) > LOD_TURN_COS && Math.abs(last.p0 / pe[0] - 1) < 0.02 && Math.abs(last.p5 / pe[5] - 1) < 0.02) return;
+  if (!last) { last = { pos: new THREE.Vector3(), dir: new THREE.Vector3(), p0: 0, p5: 0 }; lodCam.set(meshes, last); }
+  last.pos.copy(c); last.dir.copy(_dir); last.p0 = pe[0]; last.p5 = pe[5];
   _pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
   _frustum.setFromProjectionMatrix(_pv);
   const near2 = TREE_LOD_NEAR * TREE_LOD_NEAR, far2 = TREE_LOD_FAR * TREE_LOD_FAR;

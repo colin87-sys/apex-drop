@@ -124,7 +124,8 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
   const ctx = canvas.getContext('2d');
   // fun pass 1a: the streaks grow with speed (FEEL.STREAK_*): more of them, longer, wider and brighter
   const streaks = Array.from({ length: FEEL.STREAK_COUNT[1] }, () => ({ a: Math.random() * Math.PI * 2, t: Math.random(), len: rand(0.6, 1.4), speed: rand(0.8, 1.2) }));
-  let streakK = 0;
+  let streakK = 0, streaksDrawn = true;
+  const bufSize = new THREE.Vector2();
 
   // ---- the PERFECT POP flash (active-reload plan 1.8, owner decision 2; was fun pass 1c's gold ring): a gold streak
   // straight across the lip, opening sideways and fading over LIP_FLASH s. No circle: the timing bar is the one cue ----
@@ -332,8 +333,7 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
       P.geo.attributes.aCol.needsUpdate = true;
       P.geo.attributes.aSize.needsUpdate = true;
       if (renderer) {
-        const v = new THREE.Vector2();
-        renderer.getDrawingBufferSize(v);
+        const v = renderer.getDrawingBufferSize(bufSize);
         P.pts.material.uniforms.uScale.value = v.y / (2 * Math.tan(((camera ? camera.fov : 60) * Math.PI) / 360));
         F.pts.material.uniforms.uScale.value = P.pts.material.uniforms.uScale.value;
       }
@@ -383,9 +383,14 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
       const want = Math.max(0, Math.min(1, (sp - FEEL.STREAK_FROM) / (FEEL.STREAK_FULL - FEEL.STREAK_FROM)));
       streakK += (want - streakK) * Math.min(1, dt * 4);
       const W = innerWidth, H = innerHeight;
+      // (perf plan stage 2) the canvas is cleared only when streaks were or are drawn, and hidden without them, so the
+      // browser does not re-composite an empty full-screen layer every frame
+      const drawNow = streakK > 0.02;
       if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
-      ctx.clearRect(0, 0, W, H);
-      if (streakK > 0.02) {
+      if (drawNow || streaksDrawn) ctx.clearRect(0, 0, W, H);
+      if (drawNow !== streaksDrawn) canvas.style.visibility = drawNow ? 'visible' : 'hidden';
+      streaksDrawn = drawNow;
+      if (drawNow) {
         const L = (a) => a[0] + (a[1] - a[0]) * streakK;
         const n = Math.round(L(FEEL.STREAK_COUNT)), len = L(FEEL.STREAK_LEN), wid = L(FEEL.STREAK_WIDTH), al = L(FEEL.STREAK_ALPHA), rate = L(FEEL.STREAK_RATE);
         const cx = W / 2, cy = H * 0.45, R = Math.hypot(W, H) / 2;

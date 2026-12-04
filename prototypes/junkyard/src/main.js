@@ -126,6 +126,7 @@ let streamMs = 0, worstAfterTitle = 0, workMax = 0, lastWorkMs = 0;
 // window.__tick(n, { dt, render }): n frames of dt seconds each, the last one rendered when `render`. The snow
 // streams and the shadow follows exactly as in play; only the GPU work between samples is skipped.
 const driven = params.get('drive') === '1';
+const wantJJ = !!navigator.webdriver || driven || params.has('stats');
 let drivenNow = 0;
 function frame(now, { fixedDt = 0, render = true } = {}) {
   const t0 = performance.now();
@@ -170,6 +171,9 @@ function frame(now, { fixedDt = 0, render = true } = {}) {
       game.hud.setPerf(`${fps.toFixed(0)} FPS${adaptive?.cap ? ' (30 HZ CAP)' : ''}  ·  ${Math.round(appliedScale * 100)}% RES ${canvas.width}x${canvas.height} L${adaptive ? adaptive.level : 0}  ·  ${(si.tier || '').toUpperCase()}  ·  ${info.calls} DC  ${(info.triangles / 1000).toFixed(0)}K TRI`);
     }
   }
+  // window.__jj is for tools (automation, ?drive=1, ?stats) and the open overlay; the game never reads it, so a
+  // player's frame does not build it (perf plan stage 2)
+  if (wantJJ || perf?.visible) {
   window.__jj = { fps, simTime, steps: loop.steps, calls: info.calls, triangles: info.triangles, renderScale: appliedScale, pixelRatio: renderer.getPixelRatio(), tier: scene.userData.shadowInfo?.tier, tierReason: scene.userData.shadowInfo?.reason, adaptive: !!adaptive,
     frameMs: realMs, workMs, workMax, worstAfterTitle, get perf() { return perf?.stats(); }, perfVisible: !!perf?.visible,
     snow: ts ? { tris: ts.snowTris, calls: ts.snowCalls, byLevel: { tris: ts.tris, calls: ts.calls }, queued: ts.queued, built: ts.built, cached: ts.cached, sliceMax: ts.sliceMax, sliceLast: ts.frameSliceMax, buildMsMax: ts.buildMsMax, frameBuildMs: ts.frameBuildMs, l1: `${ts.l1Built}/${ts.l1Total}` } : null,
@@ -177,6 +181,7 @@ function frame(now, { fixedDt = 0, render = true } = {}) {
   if (game) {
     const r = game.rider;
     window.__jj.rider = { mode: r.mode, x: r.x, y: r.y, z: r.z, speed: r.speedNow, time: r.time, stats: r.stats };
+  }
   }
   if (rendered === 3) {
     window.__shotStats = { calls: info.calls, triangles: info.triangles, pixelRatio: renderer.getPixelRatio() };
