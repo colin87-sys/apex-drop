@@ -135,7 +135,7 @@ function fly(air, flicks, { hold = null } = {}) {
 }
 
 test('the chain: three flicks on a big air (2.65 s) are three distinct tricks plus a grab, all finished, chain rising', () => {
-  const { ev, res } = fly(2.65, [[0.15, 'left'], [0.5, 'up'], [0.85, 'up-right']], { hold: [2.0, 2.45] });
+  const { ev, res } = fly(2.65, [[0.15, 'left'], [0.5, 'up'], [0.85, 'up-left']], { hold: [2.0, 2.45] }); // C0: the cork goes the way the spin committed
   const turned = res.tricks.filter((t) => t.family !== 'grab' && t.family !== 'other');
   assert.equal(turned.length, 3, res.tricks.map((t) => t.name).join());
   assert.equal(new Set(turned.map((t) => t.name)).size, 3);
@@ -170,7 +170,7 @@ test('a flick while a trick turns is buffered: it starts the next trick the mome
   // a flick late in the first trick's turn makes it hurry to finish
   const late = fly(2.6, [[0.1, 'left']]);
   const end1 = late.ev.find((e) => e.type === 'trick-done').at - 0.1;
-  const hurried = fly(2.6, [[0.1, 'left'], [0.1 + end1 * 0.75, 'right']]);
+  const hurried = fly(2.6, [[0.1, 'left'], [0.1 + end1 * 0.75, 'left']]); // C0: 'right' here would check the spin
   const d1 = hurried.ev.find((e) => e.type === 'trick-done').at - 0.1;
   assert.ok(d1 < end1 - 0.03 && d1 <= end1 * 0.75 + TRICK.HURRY_TIME + DT, `hurried: ${d1.toFixed(2)} s vs ${end1.toFixed(2)} s`);
 });
