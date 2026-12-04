@@ -111,10 +111,36 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
       return;
     }
     const want = dy > (diag ? JIB.PRESS_DIAG_PX : GESTURE.PRESS_PX) ? 'down' : -dy > (diag ? JIB.PRESS_DIAG_PX : JIB.PRESS_UP_PX) ? 'up' : null;
-    if (!want) { f.pdWant = null; return; }
+    if (!want) { f.pdWant = null; f.pdBlock = null; return; }
     if (f.pdWant !== want) { f.pdWant = want; f.pdSince = t; }
+    // air plan A1: a steering thumb that drifted low is not a press. While it steers past the press distance, no
+    // press starts, and once it has it takes a fresh push of GUARD_PUSH_PX the press's way (or a return to centre)
+    if (!diag && steerGuard(f, t)) { f.pdBlock = f.y; f.pdSince = t; return; }
+    if (f.pdBlock != null) {
+      if ((f.y - f.pdBlock) * (want === 'down' ? 1 : -1) < JIB.GUARD_PUSH_PX) { f.pdSince = t; return; }
+      f.pdBlock = null; f.pdSince = t;
+    }
     if (t - f.pdSince >= JIB.PRESS_DWELL_MS - 1e-6) { f.pressDir = want; f.pressT0 = t; }
   }
+
+  /** Air plan A1: the finger is steering (sideways speed, or steer changing), on the snow only. */
+  function steerGuard(f, t) {
+    if (!JIB.PRESS_STEER_GUARD || !mode || mode() === 'GRIND') return false; // (rails keep their stance drags)
+    let lo = Infinity, hi = -Infinity, o = null;
+    for (const h of f.steerHist) {
+      if (t - h[0] > JIB.GUARD_MS) continue;
+      lo = Math.min(lo, h[1]); hi = Math.max(hi, h[1]);
+      if (!o && t - h[0] <= 60) o = h;
+    }
+    // sideways speed over the last 30 to 60 ms (shorter spans are wobble)
+    const last = f.steerHist[f.steerHist.length - 1];
+    if (o && last && last[0] - o[0] >= 30 && t - last[0] < 40 && Math.abs(last[2] - o[2]) / (last[0] - o[0]) > JIB.GUARD_VX) return true;
+    return hi - lo > JIB.GUARD_STEER;
+  }
+  const steerOf = (f) => { const dx = f.x - f.ax, m = Math.max(0, Math.abs(dx) - GESTURE.DEAD_ZONE_PX); return m > 0 ? Math.max(-1, Math.min(1, (Math.sign(dx) * m) / GESTURE.STEER_PX)) : 0; };
+  /** Air plan A1: a stroke down by the steering finger on plain snow, not steering hard, is a tail press. */
+  const downPress = (f, dir) => JIB.DOWN_FLICK_PRESS && dir === 'down' && !f.holding && !inAir() && mode && mode() === 'RIDE'
+    && f === primary() && Math.abs(steerOf(f)) <= JIB.SLASH_STEER;
 
   function update(t) {
     const f = primary();
@@ -131,7 +157,8 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     const m = Math.max(0, Math.abs(dx) - GESTURE.DEAD_ZONE_PX);
     R.steer = m > 0 ? Math.max(-1, Math.min(1, (Math.sign(dx) * m) / GESTURE.STEER_PX)) : 0;
     // press: dragged down from the anchor and kept there
-    R.press = f.y - f.ay > GESTURE.PRESS_PX && !f.flicked;
+    // (with `mode`, the trick-depth press: pressDir 'down', so the dwell and the steering guard apply to it too)
+    R.press = mode ? f.pressDir === 'down' : f.y - f.ay > GESTURE.PRESS_PX && !f.flicked;
     R.holding = [...fingers.values()].some((g) => g.holding);
     // the grab: where the holding finger sits relative to where the hold began
     R.grab = null; R.holdAt = null; R.grabCell = null; R.grabDir = null; R.grabPlace = null;
@@ -163,7 +190,19 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     f.pend0 = f.pend.t0; f.pend = null;
     // quiet: this finger made no other fast stroke in the PREWIND_QUIET before this one began (the pre-wind rule)
     const quiet = f.runStart >= f.pend0 - 40 && f.runStart - f.prevRunEnd >= JIB.PREWIND_QUIET * 1000;
-    emit({ type: 'flick', id: f.id, dir: flickDirection(dx, dy), dx, dy, t, press: f.pressDir || null, quiet });
+    const dir = flickDirection(dx, dy);
+    if (downPress(f, dir)) {
+      // air plan A1: the press starts now and the anchor stays where the stroke began, so keeping the finger low
+      // holds it (a flick would reset the anchor and leave the finger dead)
+      // (its own event, not a flick: nothing that reads flicks should see a press as one)
+      emit({ type: 'press-kick', id: f.id, dir, dx, dy, t, press: f.pressDir || null, toPress: true });
+      if (f.pressDir !== 'down') { f.pressDir = 'down'; f.pressT0 = t; }
+      f.pdWant = 'down'; f.pdSince = t;
+      f.armed = false;
+      f.samples = [[t, f.x, f.y]];
+      return;
+    }
+    emit({ type: 'flick', id: f.id, dir, dx, dy, t, press: f.pressDir || null, quiet });
     f.pressDir = null; f.pdWant = null;
     // a flick ends a hold that was on (the hold after it then goes bigger, as a flick then hold does)
     if (f.holding) { f.holding = false; emit({ type: 'hold-end', id: f.id, t }); }
@@ -173,7 +212,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
   }
 
   R.down = (id, x, y, t) => {
-    const f = { id, x, y, t0: t, ax: x, ay: y, sx: x, sy: y, samples: [[t, x, y]], moved: 0, flicked: false, armed: true, flickT: -1, holding: false, holdT: -1, airDown: inAir(), airAt: inAir() ? t : -1, pend: null, pressDir: null, pdWant: null, pdSince: t, pressT0: t, lastT: t, cell: null, cellOuter: false, speed: 0, lastMoveT: t, busy: -Infinity, runStart: -Infinity, prevRunEnd: -Infinity };
+    const f = { id, x, y, t0: t, ax: x, ay: y, sx: x, sy: y, samples: [[t, x, y]], moved: 0, flicked: false, armed: true, flickT: -1, holding: false, holdT: -1, airDown: inAir(), airAt: inAir() ? t : -1, pend: null, pressDir: null, pdWant: null, pdSince: t, pressT0: t, lastT: t, cell: null, cellOuter: false, speed: 0, lastMoveT: t, busy: -Infinity, runStart: -Infinity, prevRunEnd: -Infinity, steerHist: [] };
     fingers.set(id, f);
     emit({ type: 'down', id, x, y, t });
     update(t);
@@ -220,7 +259,7 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
         // PRESS_RELEASE_PX (a flick up from a tail press goes on past it; a quick return to centre stops at it)
         if (m && f.pressDir && pdir === (f.pressDir === 'down' ? 'up' : 'down')) cross = f.pressDir === 'down' ? -1 : 1;
         if (cross) gated = true;
-        else if (JIB.FLICK_GATE && (rail || (m === 'RIDE' && (pdir === 'up' || pdir === 'down')))) {
+        else if (JIB.FLICK_GATE && (rail || (m === 'RIDE' && (pdir === 'up' || (pdir === 'down' && !downPress(f, pdir)))))) {
           const fast = rail ? JIB.FLICK_FAST_MS_RAIL : JIB.FLICK_FAST_MS_SNOW;
           let q = null;
           for (const sm of f.samples) if (t - sm[0] <= fast + 1e-6) { q = sm; break; }
@@ -235,6 +274,8 @@ export function createRecognizer({ inAir = () => false, mode = null, screen = nu
     // the anchor follows a finger that strays more than ANCHOR_FOLLOW_PX
     const ddx = f.x - f.ax, ddy = f.y - f.ay, d = Math.hypot(ddx, ddy);
     if (d > GESTURE.ANCHOR_FOLLOW_PX) { const k = (d - GESTURE.ANCHOR_FOLLOW_PX) / d; f.ax += ddx * k; f.ay += ddy * k; }
+    f.steerHist.push([t, steerOf(f), f.x]);
+    while (f.steerHist.length > 2 && t - f.steerHist[0][0] > JIB.GUARD_MS) f.steerHist.shift();
     update(t);
   };
 

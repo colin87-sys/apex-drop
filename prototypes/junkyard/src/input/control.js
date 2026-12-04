@@ -34,6 +34,11 @@
 // Control review L1 (section 5): the landing touch.
 //   land      one step: a finger went down (any mode; the rider judges it against the touchdown)
 //   popTap    with pop: the pop came from a tap (a tap just after a touchdown is a late landing tap, not a pop)
+//
+// Air plan A1 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 1.4): a flick down on plain snow that the recogniser turned into
+// a press is no flick and no SLASH: the recogniser emits `press-kick`, which is `pressKick` here, one step, and the
+// press is on from that step.
+//   pressKick one step: a tail press started by a slide down (scores at least JIB.PRESS_MIN if lifted at once)
 import { BOOST, SET } from '../config.js';
 
 export function createControl(source) {
@@ -44,9 +49,10 @@ export function createControl(source) {
     lastTapAt: -Infinity,
     input(r) {
       let pop = false, tap = false, flick = null, slash = false, flipPress = false, boost = false;
-      let switchUp = false, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false;
+      let switchUp = false, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false, pressKick = false;
       for (const e of source.drain()) {
         if (e.type === 'down' || e.type === 'tap' || e.type === 'flick') c.lastTouch = r.time;
+        if (e.type === 'press-kick') { if (r.mode === 'RIDE') pressKick = true; continue; }
         if (e.type === 'down') { land = true; continue; }
         if (e.type === 'boost') { boost = true; continue; }
         if (e.type === 'release') { if (r.mode !== 'AIR') release = e.dir; continue; }
@@ -83,7 +89,7 @@ export function createControl(source) {
         steer: r.mode !== 'AIR' && r.setZone ? lean * SET.STEER_SCALE : lean, lean, popDir, land, popTap, pop, tap, flick, slash, flipPress, boost,
         press: source.press ? source.press() : false,
         pressDir: source.pressDir ? source.pressDir() : null,
-        popPress, switchUp, butter, preFlick, release,
+        popPress, switchUp, butter, preFlick, release, pressKick,
         grabCell: source.grabCell ? source.grabCell() : null,
         hold: source.holding ? source.holding() : false,
         grab: source.grab ? source.grab() : null,

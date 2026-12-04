@@ -198,11 +198,12 @@ export function createJib(emit = () => {}) {
       j.groundEnd('pop');
       return out;
     }
-    if (!g && input.pressDir) {
-      g = j.ground = { end: input.pressDir === 'up' ? 'nose' : 'tail', t: 0, halves: 0, spin: null, surface: ctx.surface || 'snow', flat: !!ctx.flat, on: { snow: 0, solid: 0, pad: 0 }, flatT: 0 };
+    if (!g && (input.pressDir || input.pressKick)) {
+      g = j.ground = { quick: !!input.pressKick, end: input.pressDir === 'up' ? 'nose' : 'tail', t: 0, halves: 0, spin: null, surface: ctx.surface || 'snow', flat: !!ctx.flat, on: { snow: 0, solid: 0, pad: 0 }, flatT: 0 };
       j.spinYaw = 0;
     }
     if (!g) return out;
+    if (input.pressKick) g.quick = true;
     g.t += dt;
     // named by where most of it was ridden: snow (a manual), a box top or roof ('solid') or a pad (a press)
     const surf = ctx.surface || g.surface;
@@ -231,6 +232,21 @@ export function createJib(emit = () => {}) {
   };
 
   /**
+   * Air plan A1: the press as it stands, for the live label: { name, end, t, halves, points, charge } or null.
+   * Named and scored as groundEnd would name and score it now (a spin under way counts the halves it has done).
+   */
+  j.groundView = () => {
+    const g = j.ground;
+    if (!g) return null;
+    const halves = g.halves + (g.spin ? Math.floor(g.spin.progress / Math.PI + 1e-6) : 0);
+    const END = g.end === 'nose' ? 'NOSE' : 'TAIL';
+    const name = halves > 0 ? `${END} BUTTER ${halves * 180}` : g.surface === 'snow' ? `${END} MANUAL` : `${END} PRESS`;
+    const flatMul = g.flat && g.surface !== 'snow' ? JIB.FLAT_MUL : 1;
+    const points = (JIB.PRESS_PER_S * Math.min(g.t, JIB.PRESS_SCORE_MAX) + JIB.BUTTER_HALF * halves * (g.end === 'nose' ? JIB.NOSE_MUL : 1)) * flatMul;
+    return { name, end: g.end, t: g.t, halves, points, charge: charge(g), spinning: !!g.spin };
+  };
+
+  /**
    * End the press (why: 'released' | 'done' | 'pop' | 'takeoff' | 'rail' | 'wall' | 'respawn'). Emits and returns
    * { type: 'press', end, time, halves, surface, flat, name, points, switch, prewind } when it scores (0.25 s or a
    * spin), else null. A spin cut short counts the halves it reached (rounded); its side goes to the air as a pre-wind.
@@ -244,6 +260,8 @@ export function createJib(emit = () => {}) {
       halves += Math.round(g.spin.progress / Math.PI);
       if (why === 'takeoff' || why === 'pop') prewind = g.spin.sign < 0 ? 'left' : 'right';
     }
+    // air plan A1: a slide down lifted at once is a short tail press that still scores
+    if (g.quick && JIB.PRESS_QUICK && why === 'released' && halves === 0 && g.t < JIB.PRESS_MIN) g.t = JIB.PRESS_MIN;
     if (g.t < JIB.PRESS_MIN && halves === 0) return null;
     const END = g.end === 'nose' ? 'NOSE' : 'TAIL';
     const name = halves > 0 ? `${END} BUTTER ${halves * 180}` : g.surface === 'snow' ? `${END} MANUAL` : `${END} PRESS`;
