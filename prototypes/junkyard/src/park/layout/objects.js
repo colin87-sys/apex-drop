@@ -117,7 +117,7 @@ tap('T-GD1', 'Oil drum on D1, left (moved from px -4.8 to -3.2)', 'drum', 'K1', 
 tap('T-GD2', 'Oil drum on D1, right (moved from px 4.8 to 3.2)', 'drum', 'K1', [3.2, 1671], 2.59, 3.49, { existing: 'B2', r: 0.3, on: 'D1', ground: true, set: 'drums' });
 over('V-GD1', 'The bus (BUS GAP)', 'bus', 'K4', [-5.5, 5.5, 1734.75, 1737.25], 3.0, { existing: 'D3', points: 0, quiet: true, auto: ['main'] });
 tap('T-GD4', 'Road sign (ground tap; moved from (15, 1756) to (20.6, 1758))', 'sign', 'P3', [20.6, 1758], 0, 2.4, { existing: 'B4', r: 0.45, ground: true, phase: 'run-out' });
-tap('T-GD6', 'Propane tank (ground tap; moved from (12, 1804) to (5.4, 1801.5))', 'propane', 'SP', [5.4, 1801.5], 0, 2.4, { existing: 'B6', r: 0.5, ground: true, phase: 'run-out' });
+tap('T-GD6', 'Propane tank (ground tap; moved from (12, 1804) to (3.2, 1809))', 'propane', 'SP', [3.2, 1809], 0, 2.4, { existing: 'B6', r: 0.5, ground: true, phase: 'run-out' });
 knock('K-GD3', 'Tyre stacks', 'tyres', 'LSA4', [[33.4, 1822], [33.4, 1824.5], [33.4, 1827]], { H: 1.4, r: 0.55 });
 
 // ---------------- The Last Send ----------------

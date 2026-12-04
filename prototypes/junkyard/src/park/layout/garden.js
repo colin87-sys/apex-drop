@@ -98,7 +98,7 @@ export const BONKS = [
   { id: 'B3', name: 'Tyre stack', kind: 'tyres', at: [-21.5, 98], height: 2.2, r: 0.55 },
   { id: 'B4', name: 'Road sign', kind: 'sign', at: [20.6, 124], height: 2.4, r: 0.45 },
   { id: 'B5', name: 'Barrel on the dock', kind: 'drum', at: [-35, 157], height: 0.9, r: 0.3, on: 'D5', colour: 'fadedBlue' },
-  { id: 'B6', name: 'Propane tank on a post', kind: 'propane', at: [5.4, 167.5], height: 2.4, r: 0.5 },
+  { id: 'B6', name: 'Propane tank on a post', kind: 'propane', at: [3.2, 175], height: 2.4, r: 0.5, group: 'SP' }, // on main's run-out at the Spine's uphill corner (was 167.5, on main's landing)
 ].map((b) => ({ ...b, at: gz(b.at), zone: 'garden' }));
 
 // Tyre hoop: centre (6, 142), 4.7 m above the snow at pz 135 (the K6 lip), inner radius 1.7.

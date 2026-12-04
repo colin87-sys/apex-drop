@@ -154,6 +154,12 @@ const FACE = collect(
     kick('BCC2', 'CTK3', 'Couloir lip', 139, 396, 'M', { skin: 'natural' }),
   ] },
   { QUARTERS: [wall('BCQ1', 'CTK2', 'Couloir wall', 126, -1, 342, 364, { bank: true, run: 4, H: 1.6, contour: true })] },
+  // BCH1 (FABLE-ZONE-THEMES-PLAN 3.2, catalogue B-018, B-029): the Trapper's cabin, snowed in to its uphill eave. A
+  // 3 m snow ramp runs onto its level roof (0.6 m over the snow at the uphill wall), and the downhill eave stands about
+  // 4 m over the 24 degree face: a roof drop, reached from the wind-lip hip's landing (BCA3, about px 145). 6 m wide (the
+  // plan's 7) at px 145 so the approaches to the rock drop BCM2 (left) and the hip BCB3 (right) pass either side of it
+  { BOXES: [{ id: 'BCH1', name: "Trapper's cabin", kind: 'cabin', c: [145, 252], sx: 6, sz: 8, H: 0.6, roofRide: true, alt: true, beat: 'CTK1' }] },
+  { RAMPS: [{ id: 'BCH1r', name: 'Snow ramp', px: 145, pz0: 245, pz1: 248, W: 6, h0: 0, h1: 'box:BCH1', group: 'BCH1' }] },
   // The Spine (line spurRight, index.js): a ridge tree run on the spur between the Sisters and the Backcountry
   { KICKERS: [
     kick('SPG0', 'WRC', 'Spur knuckle', 50, 188, 'WEDGE', { L: 5, W: 8, H: 0.9, lip: 8, rot: 25, skin: 'natural' }),
@@ -192,12 +198,14 @@ export const { RAILS, BOXES, RAMPS, SPINES, BONKS, QUARTERS } = FACE;
 
 // Zone themes Z3b (FABLE-ZONE-THEMES-PLAN 3.2): the rocks that make a feature read as what it is, added to the
 // scatter's ROCKS and ROCK_BANDS in index.js (render/rocks.js draws them; colliders.js gives `solid` ones a box).
-// The Shelf's horns stand just outside its 14 m width, 2.2 m tall (rockTop = scale * (squash - 0.15)); render only for
-// now: as solids, riders merging back from the Glade at pz 299 ran into the left one. The rock drop's rock is under its
+// The Shelf's horns: two rocks 2.2 m tall (rockTop = scale * (squash - 0.15)) at the foot of the cliff, either side of
+// its flight, solid (colliders.js). At the lip (pz 299, just outside the 14 m width) they stood across the way riders
+// from the Glade and the Rock Band merge onto the lip; ride-all's paths (3 speeds, +-1.5 m) leave a clear pocket here,
+// below the merge and beside the riders who roll off the cliff's sides. The rock drop's rock is under its
 // back face and the rock gap's band under BCB1's flight (render only: the flight clears it by 3 m or more).
 export const FEATURE_ROCKS = [
-  { id: 'BC-HORN-L', px: 106.5, pz: 299, scale: 1.2, squash: 1.98, rot: 0.4, solid: false, zone: 'BACKCOUNTRY' },
-  { id: 'BC-HORN-R', px: 123.5, pz: 299, scale: 1.2, squash: 1.98, rot: 2.1, solid: false, zone: 'BACKCOUNTRY' },
+  { id: 'BC-HORN-L', px: 106, pz: 307.5, scale: 1.2, squash: 1.98, rot: 0.4, solid: true, zone: 'BACKCOUNTRY' },
+  { id: 'BC-HORN-R', px: 124, pz: 304, scale: 1.2, squash: 1.98, rot: 2.1, solid: true, zone: 'BACKCOUNTRY' },
   { id: 'BC-DROP', px: 136, pz: 247.5, scale: 2.2, squash: 0.55, rot: 1.0, stretch: 1.6, solid: false, zone: 'BACKCOUNTRY' },
 ];
 export const FEATURE_BANDS = [
