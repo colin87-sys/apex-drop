@@ -15,6 +15,7 @@ import { VEHICLE_RIGS } from '../vendor/apex/vehicleRigs.js';
 import { GLSL_COMMON, GLSL_SHADOW, withShared } from './shaderLib.js';
 import { LIGHT, PALETTE, FEEL } from '../config.js';
 import { groundAt, normalAt } from '../park/terrain.js';
+import { PIVOT_Y, LEAN_ROLL } from './riderFrame.js';
 
 export const RIDER_LOOK = {
   RIM: '#FFC98A', // warm rim on the sun side
@@ -22,10 +23,9 @@ export const RIDER_LOOK = {
   SHADE: [0.4, 0.38, 0.52], // the deepest toon step (linear): the props use (0.27, 0.25, 0.43); lifted so the cream hoodie stays cream on the shadow side
   FLUTTER_MAX: 0.025, // m
   FLUTTER_FROM: 6, FLUTTER_FULL: 22, // m/s
-  LEAN_ROLL: 0.75, // share of the simulation's lean the whole figure rolls by (the clips lean the body too)
+  LEAN_ROLL, // share of the simulation's lean the whole figure rolls by (the clips lean the body too)
 };
 
-const PIVOT_Y = 0.78; // tricks turn the figure about the hips (riding height)
 
 const SKIN_VERT_HEAD = /* glsl */ `
   #include <common>
@@ -256,7 +256,7 @@ export function createRiderView(scene, { geometry = null, shadowKind = 'map' } =
       bones[pose.L.index.root].position.set(t[lt.root * 3], t[lt.root * 3 + 1], t[lt.root * 3 + 2]);
       bones[pose.L.index.board].position.set(t[lt.board * 3], t[lt.board * 3 + 1], t[lt.board * 3 + 2]);
     },
-    /** Place from a rider pose { x, y, z, yaw, lean, trick, switch, speed, ground? { y } } in park axes. */
+    /** Place from a rider pose { x, y, z, yaw, lean, trickQ? [x, y, z, w] or trick, switch, speed, ground? { y } } in park axes. */
     update(p, dt = 0) {
       time += dt;
       holder.position.set(p.x, p.y, -p.z);
@@ -266,8 +266,10 @@ export function createRiderView(scene, { geometry = null, shadowKind = 'map' } =
       // fun pass 1g: landing squash about the feet (p.squash 0..1)
       const sq = p.squash || 0;
       holder.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+      // the trick rotation and switch (src/render/riderFrame.js), or the old Euler trick angles (tools)
       const tr = p.trick;
-      if (tr) pivot.rotation.set(tr.pitch, -tr.yaw + (p.switch ? Math.PI : 0), tr.tilt, 'YXZ');
+      if (p.trickQ) pivot.quaternion.fromArray(p.trickQ);
+      else if (tr) pivot.rotation.set(tr.pitch, -tr.yaw + (p.switch ? Math.PI : 0), tr.tilt, 'YXZ');
       else pivot.rotation.set(0, p.switch ? Math.PI : 0, 0);
       const fl = RIDER_LOOK.FLUTTER_MAX * THREE.MathUtils.smoothstep(p.speed || 0, RIDER_LOOK.FLUTTER_FROM, RIDER_LOOK.FLUTTER_FULL);
       for (const m of Object.values(mats)) { m.uniforms.uTime.value = time; m.uniforms.uFlutter.value = fl; }

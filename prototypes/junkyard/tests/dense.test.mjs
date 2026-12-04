@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/park/layout.js';
 import { usable, ALTS, rideAlt } from './alts.mjs';
+import { KICKER_SIZE } from '../src/park/layout/field.js';
 
 const zoneOf = (x, z) => (L.ZONES.find((q) => x >= q.px[0] && x < q.px[1] && z >= q.pz[0] && z < q.pz[1]) || { name: 'OUTSIDE' }).name;
 
@@ -21,7 +22,7 @@ const FLOOR = {
   'BLOCKTOWN': 40, 'THE FORK': 14, 'PROVING LINE': 55, 'SCRAP GARDEN': 40, 'THE LAST SEND': 12,
   // stage 4 (FABLE-REVIEW 3.6: the floors rise): the Crane Yard and Courts fields, the Luge. The Trough's 18 waits for
   // the sim side's pipe sides (2a: tables on its decks reached by airing out of the pipe)
-  'CRANE YARD': 22, 'THE COURTS': 24, 'THE LUGE': 8,
+  'CRANE YARD': 22, 'THE COURTS': 23, 'THE LUGE': 8, // Courts 23: stage 6 took out CTA1, CTA2, CTA4a and CTA4b (the base's clusters and physics broke them)
 };
 const VIEW_TO = 2080; // the main line is checked down to here (the stages built so far)
 
@@ -90,4 +91,25 @@ test('the alt lines: every beat has at least 3 alternatives of at least 2 kinds'
   }
   const bad = Object.entries(beats).filter(([, k]) => k.length < 3 || new Set(k.map((s) => s.split('-')[0])).size < 2).map(([b, k]) => `${b}: ${k.join(' ')}`);
   assert.deepEqual(bad, []);
+});
+
+// ---- variety (junkyard-proto/v2-dense/FABLE-FEATURE-PLAN.md section 5, stage B1) ----
+// 117 of 206 kickers were one of three identical shapes (the S, the M, the wedge). A kicker built from a bare size
+// key (its height and lip those of KICKER_SIZE) is allowed once per beat; every other kicker of the beat gives its
+// own shape. Pending: the kickers stage B3 replaces (FABLE-FEATURE-PLAN 3.3 CL11 the plaza row, 4.1 M12 the final
+// field).
+const BARE_PENDING = new Set(['PLA1', 'PLA2', 'LSB1', 'LSB4']);
+test('variety: at most one bare-size kicker per beat', () => {
+  const by = {};
+  for (const k of L.KICKERS) {
+    const s = k.size && KICKER_SIZE[k.size];
+    if (!s || BARE_PENDING.has(k.id) || k.H !== s.H || k.lip !== s.lip) continue;
+    (by[k.beat] ||= []).push(`${k.id} ${k.size}`);
+  }
+  const bad = Object.entries(by).filter(([, ids]) => ids.length > 1).map(([b, ids]) => `${b}: ${ids.join(', ')}`);
+  assert.deepEqual(bad, []);
+});
+
+test('variety: the usable-feature count does not drop below 378 (the count before stage B1)', () => {
+  assert.ok(usable().length >= 378, `${usable().length} usable features`);
 });

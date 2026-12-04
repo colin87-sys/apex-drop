@@ -11,14 +11,16 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES } from '../config.js';
-import { KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES } from '../park/layout.js';
+import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE } from '../config.js';
+import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM } from '../park/layout.js';
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, HOOP_ZONE, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
 import { createTricks } from './tricks.js';
+import { shapeLaunch, perfectPopUp, snowWall } from './launch.js';
+import { airContacts, newContacts } from './collide.js';
 import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, TOWS_Q, towAt } from './railQuery.js';
 
 const QUARTER_BY_ID = Object.fromEntries(QUARTERS.map((q) => [q.id, q]));
@@ -44,7 +46,7 @@ export const MAGNET_ENTRIES = [
   ...KICKERS.map((k) => {
     const s = kickerSpan(k), h = (k.rot || 0) * Math.PI / 180;
     const fr = k.rot ? rotFrame(k) : null, e = fr ? toWorldFrame(fr, k.c[0], s.z0) : [k.c[0], s.z0];
-    return { id: k.id, x: e[0], z: e[1], dir: h, z1: e[1] + (s.lip - s.z0) * Math.cos(h), half: k.W / 2, alt: !!k.alt };
+    return { id: k.id, x: e[0], z: e[1], dir: h, z1: e[1] + (s.lip - s.z0) * Math.cos(h), half: k.W / 2, alt: !!k.alt, cluster: k.cluster || null };
   }),
   ...RAILS.map((r) => ({ id: r.id, x: r.pts[0][0], z: r.pts[0][1], dir: Math.atan2(r.pts[1][0] - r.pts[0][0], r.pts[1][1] - r.pts[0][1]), z1: r.pts[0][1] + 1, half: 0.6, alt: !!r.alt })),
   ...RAMPS.map((r) => ({ id: r.id, x: r.px, z: r.pz0, dir: 0, z1: r.pz1, half: r.W / 2, alt: !!(r.part && BOXES.find((b) => b.id === r.part)?.alt) })),
@@ -53,14 +55,28 @@ export const MAGNET_ENTRIES = [
 // Run-in governor zones (PLAN-v2 section 6): every kicker with a design speed `v`, its width plus GOV_SIDE each
 // side, from GOV_BEFORE (or its own `govBefore`) before the ramp foot to the lip. Corrections C46: gain GOV_TALL
 // on ramps GOV_TALL_H m and taller, and on ramps taller than that it only pushes (a kicker may set `gov`, `oneSided`).
+// Kicker clusters (FABLE-FEATURE-PLAN 3.1): a member's zone has no GOV_SIDE margin on a seam edge (its neighbour must
+// not inherit its speed target), is tested in the member's own frame, and an alternative member's starts
+// CLUSTER_GOV_BEFORE m before its foot (the choice of member is made by then).
+const CLUSTER_GOV_BEFORE = 12;
+const CLUSTER_SIDE_WALL = 0.35; // m: a member's side higher than this above the rider is a wall (the side-wall rule)
+const CLUSTER_WALL_TURN = 3; // rad/s: the heading eases along the member while held off its side
+const CLUSTER_DROP_AIR = 0.6; // s: a side drop off a member scores only with this much air
 export const GOV_ZONES = KICKERS.filter((k) => k.v).map((k) => {
   const s = kickerSpan(k);
   const tall = k.H >= RIDE.GOV_TALL_H;
+  const before = k.govBefore ?? (k.cluster && k.alt ? CLUSTER_GOV_BEFORE : RIDE.GOV_BEFORE);
   return { id: k.id, v: k.v, gain: k.gov ?? (tall ? RIDE.GOV_TALL : RIDE.GOV), oneSided: k.oneSided ?? k.H > RIDE.GOV_TALL_H,
-    px0: k.c[0] - k.W / 2 - RIDE.GOV_SIDE, px1: k.c[0] + k.W / 2 + RIDE.GOV_SIDE, pz0: s.z0 - (k.govBefore ?? RIDE.GOV_BEFORE), pz1: s.lip };
+    px0: k.c[0] - k.W / 2 - (k.seamL ? 0 : RIDE.GOV_SIDE), px1: k.c[0] + k.W / 2 + (k.seamR ? 0 : RIDE.GOV_SIDE), pz0: s.z0 - before, pz1: s.lip,
+    fr: k.cluster && k.rot ? rotFrame(k) : null };
 });
+const _gz = [0, 0];
 export function govZoneAt(x, z) {
-  for (const g of GOV_ZONES) if (x >= g.px0 && x <= g.px1 && z >= g.pz0 && z <= g.pz1) return g;
+  for (const g of GOV_ZONES) {
+    let u = x, v = z;
+    if (g.fr) { toLocal(g.fr, x, z, _gz); u = _gz[0]; v = _gz[1]; }
+    if (u >= g.px0 && u <= g.px1 && v >= g.pz0 && v <= g.pz1) return g;
+  }
   return null;
 }
 
@@ -113,9 +129,31 @@ function slopeCap(x, z) {
 }
 /** The kicker a takeoff at (x, z) left from (within its width, between its run-up start and 1 m past the lip). A
  *  turned kicker (a hip) is tested in its own unturned frame. */
-const KICKER_BOXES = KICKERS.map((k) => { const s = kickerSpan(k); return { id: k.id, cx: k.c[0], half: k.W / 2 + 0.5, z0: s.z0, z1: s.lip + 1, fr: k.rot ? rotFrame(k) : null }; });
+const KICKER_BOXES = KICKERS.filter((k) => !k.cluster).map((k) => { const s = kickerSpan(k); return { id: k.id, cx: k.c[0], half: k.W / 2 + 0.5, z0: s.z0, z1: s.lip + 1, fr: k.rot ? rotFrame(k) : null }; });
 const _kl = [0, 0];
+// Kicker clusters (layout/field.js cluster, FABLE-FEATURE-PLAN 3.1): members touch, so the first box in a list would
+// name a neighbour at a seam. A member is found in its own (turned) frame, the one whose strip holds the point.
+const CLUSTER_Q = KICKERS.filter((k) => k.cluster).map((k) => ({ k, s: kickerSpan(k), fr: k.rot ? rotFrame(k) : null }));
+const _cl = [0, 0];
+/** The cluster member under (x, z): the one whose strip holds the point (or comes nearest, within `margin` m
+ *  outside it), in its own frame, from its foot to 1 m past its lip; with `toEnd`, to the end of its shape (its deck
+ *  and back face). Null when no member does. */
+export function clusterMemberAt(x, z, margin = 0.25, toEnd = false) {
+  let best = null, bd = margin, inside = 0;
+  for (const q of CLUSTER_Q) {
+    let u = x, v = z;
+    if (q.fr) { toLocal(q.fr, x, z, _cl); u = _cl[0]; v = _cl[1]; }
+    if (v < q.s.z0 || v > (toEnd ? q.s.z1 : q.s.lip + 1)) continue;
+    const d = Math.abs(u - q.k.c[0]) - q.k.W / 2;
+    if (d <= 0) inside++;
+    if (d < bd) { bd = d; best = q.k; }
+  }
+  // inside two strips (a turned member's foot under its neighbour's): the face that is higher there is ridden
+  if (inside > 1) { const sh = shapeInfo(x, z); if (sh.id && CLUSTER_Q.some((q) => q.k.id === sh.id)) return CLUSTER_Q.find((q) => q.k.id === sh.id).k; }
+  return best;
+}
 export function kickerAt(x, z) {
+  if (CLUSTER_Q.length) { const m = clusterMemberAt(x, z); if (m) return m.id; }
   for (const b of KICKER_BOXES) {
     let u = x, v = z;
     if (b.fr) { toLocal(b.fr, x, z, _kl); u = _kl[0]; v = _kl[1]; }
@@ -124,21 +162,109 @@ export function kickerAt(x, z) {
   return null;
 }
 const SPINE_BOXES = SPINES.map((s) => ({ id: s.id, px: s.px, half: s.W / 2 + 0.5, z0: s.pz0, z1: s.pz1 + 1 }));
-/** The feature a take-off at (x, z) leaves from: a kicker (turned or not), a spine (either side of its ridge), or
- *  a quarter or bank (its face or deck). Null on plain snow. */
+const ROLLERS = TERRAFORM.filter((t) => t.kind === 'roller'), ROLLER_IDS = new Set(ROLLERS.map((t) => t.id));
+/** The feature a take-off at (x, z) leaves from: a kicker (turned or not), a spine (either side of its ridge), a
+ *  quarter or bank (its face or deck), or a terrain roller. Null on plain snow. */
 export function takeoffIdAt(x, z) {
   const k = kickerAt(x, z);
   if (k) return k;
   for (const s of SPINE_BOXES) if (Math.abs(x - s.px) <= s.half && z >= s.z0 && z <= s.z1) return s.id;
   const sh = shapeInfo(x, z);
   if (sh.kind === 'quarter' && sh.h > 0.05) return sh.id;
+  // a terrain kicker: a roller of the mountain's terraform (FABLE-REVIEW 3.5)
+  for (const t of ROLLERS) if (Math.abs(x - t.c[0]) <= t.a && Math.abs(z - t.c[1]) <= t.b) return t.id;
   return null;
 }
 
+// ---- Contour walls: each mountain quarter and bank (FABLE-REVIEW 2a), in its own unturned frame ----
+// `contour: false` keeps a quarter on the old launch (the Scrap Garden's Q1 and Q2 by default).
+export const isContour = (q) => q.contour ?? q.zone !== 'garden';
+const smooth01 = (t) => { const x = t < 0 ? 0 : t > 1 ? 1 : t; return x * x * (3 - 2 * x); };
+export const WALL_GEOM = Object.fromEntries(QUARTERS.filter(isContour).map((q) => {
+  const e = quarterExtent(q), fr = q.rot ? rotFrame(q) : null;
+  const U = fr ? [fr.cos, -fr.sin] : [1, 0], V = fr ? [fr.sin, fr.cos] : [0, 1];
+  const N = [U[0] * e.side, U[1] * e.side];
+  const sR = Math.sign(N[0] * V[1] - N[1] * V[0]) || 1; // turning right turns the motion from along V toward N
+  return [q.id, { q, e, fr, side: e.side, xr: e.xr, H: q.H, R: q.R, V, N, sR, fall: q.endFall || GROUND.SHAPE_SIDE_FALL }];
+}));
+// The pipe floor (between the feet of the `pipe` walls), where the floor assist runs
+const PIPE_WALLS = QUARTERS.filter((q) => q.pipe && isContour(q) && !q.rot);
+const PIPE_FLOOR = PIPE_WALLS.length >= 2 ? (() => {
+  const L = PIPE_WALLS.filter((q) => q.side < 0), R = PIPE_WALLS.filter((q) => q.side > 0);
+  const z0 = Math.min(...PIPE_WALLS.map((q) => q.pz0));
+  // a roll-in wall: a contour bank that ends where the pipe starts, on the same lane (TRB0, D-065): the assist
+  // also runs on its run-in, toward it, so the first hit into the pipe is that wall
+  const rollIn = QUARTERS.find((q) => q.bank && isContour(q) && !q.rot && q.zone === PIPE_WALLS[0].zone && Math.abs(q.pz1 - z0) < 1);
+  return { x0: Math.max(...L.map((q) => quarterExtent(q).x0)), x1: Math.min(...R.map((q) => quarterExtent(q).x0)),
+    z0, z1: Math.max(...PIPE_WALLS.map((q) => q.pz1)), left: L[0].id, right: R[0].id,
+    rollIn: rollIn ? { id: rollIn.id, side: rollIn.side, z0: rollIn.pz0 - PIPE.ROLL_IN_LOOK, x0: rollIn.lipPx, x1: Math.min(...R.map((q) => quarterExtent(q).x0)),
+      // the point it heads for: high on the wall's face, 4 m past its start (where it stands at full height)
+      aim: [quarterExtent(rollIn).x0 + rollIn.side * quarterExtent(rollIn).xr * 0.9, rollIn.pz0 + 4] } : null };
+})() : null;
+export function pipeFloorAt(x, z) {
+  const f = PIPE_FLOOR;
+  if (!f) return null;
+  if (x > f.x0 - 0.5 && x < f.x1 + 0.5 && z > f.z0 - 4 && z < f.z1) return f;
+  const ri = f.rollIn;
+  return ri && z >= ri.z0 && z <= f.z0 && x > Math.min(ri.x0, ri.x1) && x < Math.max(ri.x0, ri.x1) ? f : null;
+}
+const _wl = [0, 0];
+/** (x, z) -> [d from the foot toward the wall, v along] in the wall's frame. */
+export function wallLocal(g, x, z) {
+  let u = x, v = z;
+  if (g.fr) { toLocal(g.fr, x, z, _wl); u = _wl[0]; v = _wl[1]; }
+  return [(u - g.e.x0) * g.side, v];
+}
+/** A point of a wall's face: d m from its foot across, v along (world [x, z]); for the view's gold zones. */
+export const wallSurfacePoint = (g, d, v) => wallPoint(g, d, v);
+function wallPoint(g, d, v) {
+  const u = g.e.x0 + g.side * d;
+  return g.fr ? toWorldFrame(g.fr, u, v) : [u, v];
+}
+/** The share of the wall's height left by its end taper at v. */
+function taperAt(g, v) {
+  const q = g.q, along = v < q.pz0 ? q.pz0 - v : v > q.pz1 ? v - q.pz1 : 0;
+  return along <= 0 ? 1 : 1 - smooth01(along / g.fall);
+}
+function wallHeight(g, d, v) {
+  const dd = clamp(d, 0, g.xr);
+  return taperAt(g, v) * (g.q.bank ? g.H * dd / g.q.run : g.R - Math.sqrt(Math.max(0, g.R * g.R - dd * dd)));
+}
+/** The profile's angle at d (radians from level), with the taper. */
+function wallTheta(g, d, v) {
+  const dd = clamp(d, 0, g.xr);
+  const t = g.q.bank ? g.H / g.q.run : dd / Math.sqrt(Math.max(1e-6, g.R * g.R - dd * dd));
+  return Math.atan(taperAt(g, v) * t);
+}
+/** The length of profile from d up to the lip. */
+function wallArc(g, d, v) {
+  const dd = clamp(d, 0, g.xr), f = taperAt(g, v);
+  if (g.q.bank) return (g.xr - dd) * Math.hypot(1, f * g.H / g.q.run);
+  const a = (x) => Math.asin(Math.min(1, x / g.R));
+  return f > 0.999 ? g.R * (a(g.xr) - a(dd)) : Math.hypot(g.xr - dd, wallHeight(g, g.xr, v) - wallHeight(g, dd, v));
+}
+
 /** The gold pop zone under (x, z), or null. */
+// a cluster member's gold zone is tested in its own frame (a turned outer member), and a seam belongs to one member
+const POP_FR = Object.fromEntries(KICKERS.filter((k) => k.cluster && k.rot).map((k) => [k.id, rotFrame(k)]));
+const _pz = [0, 0];
 export function popZoneAt(x, z) {
-  for (const p of POP_ZONES) if (x >= p.px0 && x <= p.px1 && z >= p.pz0 && z <= p.pz1) return p;
+  for (const p of POP_ZONES) {
+    let u = x, v = z;
+    const fr = POP_FR[p.id];
+    if (fr) { toLocal(fr, x, z, _pz); u = _pz[0]; v = _pz[1]; }
+    if (u >= p.px0 && u <= p.px1 && v >= p.pz0 && v <= p.pz1) return p;
+  }
   return null;
+}
+
+// kickers under a set piece (a block to tap upside down): a pop on their run is not kept for the lip
+const SET_PIECE_KICKERS = new Set(SCENERY_BOXES.filter((b) => b.setPiece).map((b) => b.setPiece));
+const SHAPED_KINDS = new Set(['lip', 'pop', 'perfect-pop', 'drop']);
+/** The launch law at (x, z) for ground speed v and the ground's upward speed vyGround: { vy, speed }. */
+export function launchShape(x, z, v, vyGround) {
+  const kid = kickerAt(x, z), k = kid ? KICKER_BY_ID[kid] : null;
+  return shapeLaunch(v, vyGround, k, k ? k.zone === 'garden' : inGarden(x, z));
 }
 
 export function createRider({ spawn = SPAWN } = {}) {
@@ -176,7 +302,18 @@ export function createRider({ spawn = SPAWN } = {}) {
     pressHeld: false,
     meter: 0, // fun pass 1d: the boost meter 0..1, filled by tricks, grabs, rails and perfects
     burstT: 0, // the burst's time left (s)
+    snowWallAt: -1e9, // the last snow-wall slide's speed cost (physics audit L1)
+    popAt: null, // a pop kept for the kicker's lip: { up, perfect, t }
+    latePop: null, // a lip take-off a tap may still pop: { t, k }
+    contacts: newContacts(), // physics audit C.4: this air's contacts with the park's colliders (sim/collide.js)
+    contact: null, // { id, how, nx, ny, nz } while a ceiling slide lasts (for the animation)
+    stagger: 0, // s left of the stagger after a smack (for the animation)
+    tapAt: -1e9, // the last tap or pop gesture in the air
     pump: { side: 0, at: -1e9, pulse: 0, landAt: -1e9 }, // fun pass 1b: the last stroke's side and time, the pulse left
+    wallRide: null, // riding a contour wall (FABLE-REVIEW 2a): see stepWall
+    wallZone: false, // inside a wall's gold pop zone (the last PIPE.POP_TIME s before its lip)
+    wallTheta: 0, // the wall's angle under the board (signed by the wall's side), for the view
+    pipeLast: null, // the pipe wall ridden last (the floor assist heads for the other one)
   };
 
   // start moving with the ground, so a spawn on a steep face rides on instead of taking off
@@ -203,9 +340,10 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.x = p.x; r.z = p.z; r.y = groundAt(p.x, p.z);
     r.heading = p.heading || 0;
     r.speed = inGarden(p.x, p.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED; r.vx = r.vy = r.vz = 0;
-    r.slowT = 0; r.pushing = false;
+    r.slowT = 0; r.pushing = false; r.popAt = null;
     r.vy = groundVy(r);
     r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
+    r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
     emit({ type: 'respawn', reason, wipe: RIDE.RESPAWN_WIPE });
     r.stats.respawns++;
     r.run.chain.length = 0;
@@ -227,6 +365,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.heading = SPAWN.heading || 0;
       r.speed = RIDE.SPAWN_SPEED; r.vx = r.vz = 0; r.vy = groundVy(r);
       r.slowT = 0; r.pushing = false; r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.railZone = false;
+      r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
       r.stats.lifts++;
       emit({ type: 'lift', gate: g.id, phase: 'off', wipe: RIDE.LIFT_WIPE });
       newRun();
@@ -283,7 +422,8 @@ export function createRider({ spawn = SPAWN } = {}) {
       const dx = e.x - r.x, dz = e.z - r.z;
       const d = Math.hypot(dx, dz);
       if (d < 1.5 || d > bd) continue;
-      if (e.alt && Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)) > e.half + RIDE.ALT_MAGNET_SIDE) continue;
+      // a cluster member pulls only a rider already inside its own width: the magnet never drags across a seam
+      if ((e.alt || e.cluster) && Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)) > e.half + (e.cluster ? 0 : RIDE.ALT_MAGNET_SIDE)) continue;
       const diff = wrap(Math.atan2(dx, dz) - r.heading);
       if (Math.abs(diff) > RIDE.MAGNET_CONE) continue;
       best = diff; bd = d;
@@ -316,12 +456,14 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   /** Look 0.35 s ahead for a box side: hop onto a low one, turn along a tall one. */
   /** The ground speed that clears a box: above its top by GAP_CARRY_ABOVE at GAP_CARRY_PAST beyond its far side. */
-  function gapCarrySpeed(box, vy) {
+  function gapCarrySpeed(box, popUp) {
     const cz = Math.cos(r.heading);
     const zt = box.pz1 + AIR.GAP_CARRY_PAST;
     const most = Math.min(RIDE.SPEED_MAX, r.speed + AIR.GAP_CARRY_MAX_GAIN);
     for (let sp = r.speed; sp < most; sp += 0.25) {
-      const vz = sp * cz;
+      // the launch this speed would have (the ground's upward speed goes with the speed)
+      const s = launchShape(r.x, r.z, sp, r.vy * sp / Math.max(1e-6, r.speed));
+      const vy = s.vy + popUp, vz = s.speed * cz;
       if (vz <= 0) break;
       const t = (zt - r.z) / vz;
       if (r.y + vy * t - 0.5 * AIR.GRAVITY * t * t >= box.top + AIR.GAP_CARRY_ABOVE) return sp;
@@ -400,15 +542,17 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null } });
 
-  function takeoff(vy, kind, { from = null, air = null } = {}) {
+  function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false } = {}) {
     // park v2 (corrections C48, C54): off a mountain kicker the rider's speed is its speed along the lip, so the
     // launch keeps that speed in the lip's direction: horizontal v cos(lip), upward v sin(lip). (On the ground the
     // speed is the speed across the ground; the Scrap Garden's kickers launch as today.)
-    const k = r.mode === MODE.RIDE && kind !== 'hop-on' ? KICKER_BY_ID[kickerAt(r.x, r.z)] : null;
-    if (k && k.zone !== 'garden' && r.vy > 0) {
-      const c = r.speed / Math.hypot(r.speed, r.vy);
-      vy += r.vy * (c - 1);
-      r.speed *= c;
+    // Physics audit (launch.js): every take-off from the snow goes through one launch law, capped at the feature's
+    // lip and with a knee at its design speed; a pop adds its upward speed on top. Rails, tows' pops off the rope,
+    // hops, quarters and the pipe keep their own launches.
+    if (r.mode === MODE.RIDE && !from && SHAPED_KINDS.has(kind)) {
+      const s = launchShape(r.x, r.z, r.speed, r.vy);
+      vy += s.vy - r.vy;
+      r.speed = s.speed;
     }
     if (r.burstT > 0 && kind !== 'hop-on' && kind !== 'hop') r.speed = Math.min(RIDE.SPEED_MAX, r.speed * BOOST.REACH); // fun pass 1d: wider reach
     r.mode = MODE.AIR;
@@ -421,15 +565,25 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.takeoffY = r.y;
     r.air = air || { exclude: null, off: false, target: null };
     r.bonked.clear();
+    r.popAt = null;
+    // a lip take-off off a mountain kicker with no pop: a tap just after it still pops (physics audit, RIDE-TEST.md 2, 6)
+    const lk = kind === 'lip' && !pop ? KICKER_BY_ID[r.takeoffFrom] : null;
+    r.latePop = lk && lk.zone !== 'garden' ? { t: r.time, k: lk } : null;
+    endContact();
+    r.contacts = newContacts(); // physics audit C.4: this air's taps, close calls and smacks
     r.hoop = r.takeoffFrom === HOOP_ZONE.from;
     tricks.takeoff();
     r.railEta = -1;
     r.predictIn = 0;
     r.landing = predict();
     r.landingAt = r.time;
+    // a hop over a terrain roller is no feature: it is one with LINK.TERRAIN_AIR s of air or more
+    if (ROLLER_IDS.has(r.takeoffFrom) && r.landing.time < LINK.TERRAIN_AIR) r.takeoffFrom = null;
+    // a side drop off a cluster member scores (and links) only with CLUSTER_DROP_AIR s of air or more
+    if (kind === 'drop' && r.landing.time < CLUSTER_DROP_AIR) r.takeoffFrom = null;
     tricks.setAir(r.landing.time); // controls fix: each flick trick takes a share of this air
     r.stats.takeoffs++;
-    emit({ type: 'takeoff', kind, from: r.takeoffFrom, vy, speed: r.speed, x: r.x, z: r.z, air: r.landing.time, lands: r.landing.surface });
+    emit({ type: 'takeoff', kind, from: r.takeoffFrom, vy, speed: r.speed, x: r.x, z: r.z, air: r.landing.time, lands: r.landing.surface, ...(pop ? { pop, perfect } : {}) });
   }
 
   function land(g) {
@@ -438,6 +592,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.heading = Math.atan2(r.vx, r.vz);
     // back down inside a quarter pipe: turn the travel toward the centre so the rider rides out
     const sh = shapeInfo(r.x, r.z);
+    const contour = sh.kind === 'quarter' && WALL_GEOM[sh.id];
+    if (contour) return landWall(g);
     if (sh.kind === 'quarter' && sh.h > 0.2) {
       const qq = QUARTER_BY_ID[sh.id];
       const toward = -(qq.side || 1); // the open side, as a sign of x
@@ -445,9 +601,13 @@ export function createRider({ spawn = SPAWN } = {}) {
       const want = Math.atan2(toward * Math.sin(turn), Math.cos(r.heading) >= 0 ? Math.cos(turn) : -Math.cos(turn));
       if (Math.sign(Math.sin(r.heading)) !== toward || Math.abs(Math.sin(r.heading)) < Math.sin(turn)) r.heading = want;
     }
-    const res = finishAir();
+    // physics audit L3: a landing on a face that rises along the travel by more than LAUNCH.CASE_SLOPE is a case: the
+    // part of the speed that runs into the face is lost and the landing grades SKETCHY at best
+    const upFace = -slopeAlong(r.x, r.z, r.heading, 0.25);
+    const cased = !inGarden(r.x, r.z) && upFace > LAUNCH.CASE_SLOPE * Math.PI / 180;
+    const res = finishAir(cased);
     const { e, grade } = res;
-    let speed = hs * (1 - AIR.SLOPPY_COST * e);
+    let speed = hs * (1 - AIR.SLOPPY_COST * e) * (cased ? Math.cos(upFace) : 1);
     if (grade === 'PERFECT') speed *= AIR.PERFECT_SPEED;
     r.speed = clamp(speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     r.mode = MODE.RIDE;
@@ -458,7 +618,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vy = Math.abs(sl) < slopeCap(r.x, r.z) ? -Math.tan(sl) * r.speed : 0; // a box edge under the board is not a slope
     r.stats.landings++;
     r.pump.landAt = r.time;
-    emit({ type: 'land', grade, airTime: r.airTime, from: r.takeoffFrom, surface, x: r.x, z: r.z, speed: r.speed, e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch });
+    emit({ type: 'land', grade, airTime: r.airTime, from: r.takeoffFrom, surface, x: r.x, z: r.z, speed: r.speed, e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, ...(cased ? { cased: true } : {}) });
     if (surface !== 'snow' && BOX_BY_ID[surface] && BOX_BY_ID[surface].roofRide) emit({ type: 'roof', solid: surface });
     // gaps over a box: CONTAINER HOP (K1 over D1) and BUS GAP (K4 over D3), landing past the box's far side;
     // park v2: landing past a pz (CABIN FEVER, HAUL ROAD, THE LAST SEND), onto a box (ROOF GAP), and a chain of
@@ -479,11 +639,33 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.airTime = 0; r.landing = null; r.wall = null; r.hoop = false; r.gapFrom = null;
   }
 
+  /** Back down on a contour wall (FABLE-REVIEW 2a item 7): no heading snap; the velocity is projected on the wall
+   *  (with the landing grade's speed cost) and the rider rides it from there. On its deck: a plain landing. */
+  function landWall(g) {
+    const vx = r.vx, vz = r.vz, vy = r.vy;
+    const res = finishAir();
+    let k = 1 - AIR.SLOPPY_COST * res.e;
+    if (res.grade === 'PERFECT') k *= AIR.PERFECT_SPEED;
+    r.mode = MODE.RIDE;
+    const on = wallEnter(vx, vy, vz, true, k);
+    const hs = Math.hypot(vx, vz);
+    if (!on) {
+      r.heading = Math.atan2(vx, vz);
+      r.speed = clamp(hs * k, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+      r.vy = groundVy(r);
+    } else { wallMinSpeed(r.wallRide); r.speed = Math.hypot(r.wallRide.va, r.wallRide.ws); }
+    r.stats.landings++;
+    r.pump.landAt = r.time;
+    emit({ type: 'land', grade: res.grade, airTime: r.airTime, from: r.takeoffFrom, surface: 'snow', x: r.x, z: r.z, speed: r.speed, e: res.e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, wall: on ? r.wallRide.g.q.id : null });
+    r.airTime = 0; r.landing = null; r.wall = null; r.hoop = false; r.gapFrom = null;
+  }
+
   /** The end of an air (onto snow, a box or a rail): the landing snap, the grade and this air's tricks. */
-  function finishAir() {
+  function finishAir(cased = false) {
+    endContact();
     const res = tricks.land();
     if (res.switched) r.switch = !r.switch;
-    const grade = res.e < AIR.PERFECT_E && res.endedEarly >= AIR.PERFECT_EARLY ? 'PERFECT' : res.e < AIR.CLEAN_E ? 'CLEAN' : 'SKETCHY';
+    const grade = cased ? 'SKETCHY' : res.e < AIR.PERFECT_E && res.endedEarly >= AIR.PERFECT_EARLY ? 'PERFECT' : res.e < AIR.CLEAN_E ? 'CLEAN' : 'SKETCHY';
     // fun pass 1d: a rough landing drops the trick chain one step (never more); the tricks fill the boost meter
     if (grade === 'SKETCHY') tricks.dropChain();
     let fill = 0;
@@ -728,6 +910,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const sh = shapeInfo(r.x, r.z);
     if (sh.kind !== 'quarter') return false;
     const q = QUARTER_BY_ID[sh.id], side = q.side || 1;
+    if (isContour(q)) return false; // contour walls are ridden (stepWall)
     const across = Math.sin(r.heading) * side; // > 0 heading up the face
     if (across < 0.2) return false;
     const run = Math.hypot(r.x - ox, r.z - oz) || 1e-6;
@@ -738,6 +921,185 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.speed = Math.max(RIDE.SPEED_MIN, Math.hypot(along, AIR.QP_RETURN)); // never under the floor, even riding up into it
     r.heading = Math.atan2(-side * AIR.QP_RETURN, along);
     takeoff(up, 'quarter', { from: q.id });
+    return true;
+  }
+
+  // ---- Contour walls (FABLE-REVIEW 2a): quarters and banks ridden in cross-section with energy ----
+  // r.wallRide = { g (WALL_GEOM), d (m from the foot, across), v (m along, in the wall's frame), ws (speed along the
+  // profile, up +), va (speed along the wall's axis, which falls at the lane's slope a), a, top, pop, perfect,
+  // flick, pumped, steerWas }. The mode stays RIDE. The axis T = (V cos a, -sin a); the cross-section's up
+  // Up' = (V sin a, cos a); the profile at angle th is P = N cos th + Up' sin th.
+
+  /** The lane's slope along the wall's +V at the foot beside (x, z) (radians, downhill positive). */
+  function wallSlope(g, x, z, d) {
+    const fx = x - g.N[0] * d, fz = z - g.N[1] * d;
+    // (another shape's end can stand at the foot: a lane is never steeper than 35 degrees there)
+    return clamp(Math.atan2(groundAt(fx - g.V[0] * 0.5, fz - g.V[1] * 0.5) - groundAt(fx + g.V[0] * 0.5, fz + g.V[1] * 0.5), 1), -0.6, 0.6);
+  }
+
+  /** The motion's horizontal direction on the wall. */
+  function wallHeading(w, th) {
+    const g = w.g, h = w.va * Math.cos(w.a), c = w.ws * Math.cos(th);
+    const hx = g.V[0] * h + g.N[0] * c, hz = g.V[1] * h + g.N[1] * c;
+    if (hx * hx + hz * hz > 1e-8) r.heading = Math.atan2(hx, hz);
+  }
+
+  /** Leave the wall for the floor (or the snow past a tapered end, or an edge). */
+  function wallExit(kind) {
+    const w = r.wallRide, g = w.g;
+    wallHeading(w, wallTheta(g, w.d, w.v));
+    r.speed = clamp(Math.hypot(w.va, w.ws), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+    r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
+    r.vy = groundVy(r);
+    if (kind === 'floor' || kind === 'end') r.pipeLast = g.q.id;
+  }
+
+  /** Riding a contour wall: energy up the profile, the lane's speed rule along it, the lip, the pop zone. */
+  function stepWall(dt, input) {
+    const w = r.wallRide, g = w.g, q = g.q;
+    // carve: steering turns the speed between along the wall and up it
+    const phi = PIPE.CARVE * r.steer * dt * g.sR;
+    if (phi) {
+      const c = Math.cos(phi), sn = Math.sin(phi), va = w.va, nva = va * c - w.ws * sn;
+      // (never carved round past straight up or down the wall: the rider keeps going the way it goes along it)
+      if (nva * va > 0 && Math.abs(nva) > 1) { w.va = nva; w.ws = va * sn + w.ws * c; }
+    }
+    // one pump a wall: a steer stroke on the lower half of the transition
+    const stroke = Math.abs(r.steer) > PUMP.STEER;
+    if (stroke && !w.steerWas && !w.pumped && w.d < g.xr / 2) {
+      w.pumped = true; w.ws += (w.ws < 0 ? -1 : 1) * PIPE.PUMP_UP;
+      r.stats.pumps++;
+      emit({ type: 'pump', side: Math.sign(r.steer), speed: Math.hypot(w.va, w.ws), gain: true, wall: q.id });
+    }
+    w.steerWas = stroke;
+    w.a = wallSlope(g, r.x, r.z, w.d);
+    const th = wallTheta(g, w.d, w.v), ca = Math.cos(w.a);
+    // the pop zone: the last POP_TIME s before the lip on the way up (a tap or flick there pops at the lip)
+    r.wallZone = w.ws > 0 && wallArc(g, w.d, w.v) / Math.max(0.5, w.ws) < PIPE.POP_TIME;
+    if ((input.pop || input.flick || input.tap) && w.ws > 0 && !w.pop) {
+      w.pop = r.wallZone ? PIPE.POP_UP : PIPE.POP_UP_EARLY;
+      w.perfect = r.wallZone;
+      if (input.flick) w.flick = input.flick;
+    }
+    // up the profile: gravity across the axis and friction (the same gravity as the air: what the wall takes the
+    // air gives back)
+    const ws0 = w.ws, fr = PIPE.FRICTION * dt;
+    w.ws -= AIR.GRAVITY * ca * Math.sin(th) * dt;
+    w.ws = Math.abs(w.ws) <= fr ? 0 : w.ws - Math.sign(w.ws) * fr;
+    // along the axis: the lane's speed rule (no floor pull), capped at VA_MAX
+    const dir = w.va < 0 ? -1 : 1;
+    const acc = RIDE.SLOPE_ACCEL * Math.sin(w.a) * dir - RIDE.FRICTION / 2 - RIDE.DRAG * w.va * w.va;
+    let sp = Math.abs(w.va) + acc * dt;
+    // on a half pipe's wall, over VA_MAX (a re-entry turns the drop along the pipe into speed along it) it eases
+    // back at VA_RELAX: this sets the pipe's floor speed and the size of its airs
+    if (q.pipe && sp > PIPE.VA_MAX) sp = Math.max(PIPE.VA_MAX, Math.min(sp, Math.abs(w.va) - (Math.abs(w.va) - PIPE.VA_MAX) * PIPE.VA_RELAX * dt));
+    w.va = dir * sp;
+    // the top of a carve that turns below the lip
+    if (ws0 > 0 && w.ws <= 0) {
+      w.top = wallHeight(g, w.d, w.v);
+      emit({ type: 'wall', id: q.id, kind: 'carve', top: w.top, height: g.H * taperAt(g, w.v) });
+    }
+    w.d += w.ws * Math.cos(th) * dt;
+    w.v += w.va * ca * dt;
+    // the lip
+    if (w.d >= g.xr && w.ws > 0) {
+      w.d = g.xr;
+      if (w.ws + (w.pop || 0) < PIPE.AIR_MIN) {
+        w.top = wallHeight(g, w.d, w.v);
+        emit({ type: 'wall', id: q.id, kind: 'lip', top: w.top, height: g.H * taperAt(g, w.v) });
+        w.ws = -0.9 * w.ws; w.pop = 0; w.perfect = false; w.flick = null;
+      } else { wallLaunch(); return; }
+    }
+    // back on the floor, or off a tapered end
+    if (w.d <= 0 && w.ws < 0) { w.d = 0; wallPlace(dt); if (r.wallRide) wallExit('floor'); return; }
+    if (taperAt(g, w.v) < PIPE.TAPER_EXIT) { wallPlace(dt); if (r.wallRide) wallExit('end'); return; }
+    wallPlace(dt);
+    if (!r.wallRide) return;
+    // another shape stands higher here (where two walls meet): ride on over it as snow
+    const sh = shapeInfo(r.x, r.z);
+    if (sh.id !== q.id && sh.h > 0.05) { wallExit('end'); return; }
+    // a rail on the wall's face or above it (a wall ride on a quarter: YDWR1): hop onto it from the wall
+    if (w.ws > 0) {
+      r.wallRide = null;
+      if (autoHopOn()) { r.wallZone = false; r.wallTheta = 0; return; }
+      r.wallRide = w;
+    }
+  }
+
+  /** Never under the floor speed (RIDE.SPEED_MIN), as on the snow: the speed along the wall makes it up. */
+  function wallMinSpeed(w) {
+    const need = Math.sqrt(Math.max(0, RIDE.SPEED_MIN * RIDE.SPEED_MIN - w.ws * w.ws)) + 1e-6;
+    if (Math.abs(w.va) < need) w.va = (w.va < 0 ? -1 : 1) * need;
+  }
+
+  /** Put the rider where the wall state says: position, height, heading, speed and vertical speed. */
+  function wallPlace(dt) {
+    const w = r.wallRide, g = w.g;
+    wallMinSpeed(w);
+    const p = wallPoint(g, w.d, w.v);
+    const [nx, nz, hit] = clampEdges(p[0], p[1]);
+    const y = groundAt(nx, nz);
+    r.vy = (y - r.y) / dt;
+    r.x = nx; r.z = nz; r.y = y;
+    const th = wallTheta(g, w.d, w.v);
+    wallHeading(w, th);
+    r.speed = Math.hypot(w.va, w.ws);
+    r.wallTheta = th * g.side;
+    r.lean = RIDE.LEAN_MAX * r.steer;
+    if (hit) wallExit('edge');
+  }
+
+  /** Off the lip: up the profile at ws + pop, along the axis at va. A quarter brings the rider down REENTRY m inside
+   *  its lip (the speed across is set so); a bank turns its speed across back toward the floor. A flick starts its
+   *  trick at the take-off. */
+  function wallLaunch() {
+    const w = r.wallRide, g = w.g, q = g.q;
+    const thL = wallTheta(g, g.xr, w.v), ca = Math.cos(w.a), sa = Math.sin(w.a);
+    const total = w.ws + (w.pop || 0);
+    const U = total * Math.sin(thL); // up in the cross-section
+    let inward;
+    if (q.bank) inward = total * Math.cos(thL);
+    else {
+      const drop = Math.max(0.3, wallHeight(g, g.xr, w.v) - wallHeight(g, g.xr - PIPE.REENTRY, w.v));
+      const ge = AIR.GRAVITY * ca, T = (U + Math.sqrt(U * U + 2 * ge * drop)) / ge;
+      inward = PIPE.REENTRY / T;
+    }
+    const h = w.va * ca + U * sa; // horizontal along V
+    const hx = g.V[0] * h - g.N[0] * inward, hz = g.V[1] * h - g.N[1] * inward;
+    const vy = U * ca - w.va * sa;
+    const p = wallPoint(g, g.xr - 0.02, w.v);
+    r.x = p[0]; r.z = p[1]; r.y = groundAt(p[0], p[1]);
+    r.heading = Math.atan2(hx, hz);
+    r.speed = clamp(Math.hypot(hx, hz), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+    const flick = w.flick, popped = !!w.pop, perfect = !!w.perfect;
+    r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
+    if (popped) { emit({ type: 'pop', perfect, zone: perfect ? q.id : null, wall: q.id }); if (perfect) addMeter(BOOST.PER_PERFECT_POP); }
+    takeoff(vy, 'quarter', { from: q.id, pop: popped, perfect });
+    if (flick) { r.landing = predict(); r.landingAt = r.time; tricks.flick(flick, airLeft()); }
+  }
+
+  /** Onto a contour wall: from the floor crossing its foot heading into it, or landing on it from the air (`air`).
+   *  The velocity (vx, vy, vz) is projected on the wall's axis and profile; `k` is a landing's speed cost. */
+  function wallEnter(vx, vy, vz, air = false, k = 1) {
+    const sh = shapeInfo(r.x, r.z);
+    if (sh.kind !== 'quarter' || !sh.id) return false;
+    const g = WALL_GEOM[sh.id];
+    if (!g) return false;
+    const [d, v] = wallLocal(g, r.x, r.z);
+    if (d < 0 || d > g.xr || taperAt(g, v) < PIPE.TAPER_EXIT) return false;
+    const out = vx * g.N[0] + vz * g.N[1]; // horizontal speed toward the wall (up it)
+    if (!air && out < 0.3) return false; // riding along or away from it: plain riding
+    const a = wallSlope(g, r.x, r.z, d), ca = Math.cos(a), sa = Math.sin(a);
+    const th = wallTheta(g, d, v), alongH = vx * g.V[0] + vz * g.V[1];
+    let va, ws;
+    if (air) { // the whole velocity, projected on the axis and the profile
+      va = alongH * ca - vy * sa;
+      ws = out * Math.cos(th) + Math.sin(th) * (alongH * sa + vy * ca);
+    } else { // riding on: the speed keeps its size, split between along the axis and across toward the wall
+      const sp = Math.hypot(vx, vz), n = Math.hypot(alongH, out) || 1;
+      va = sp * alongH / n; ws = sp * out / n;
+    }
+    r.wallRide = { g, d, v, a, ws: ws * k, va: va * k, top: 0, pop: 0, perfect: false, flick: null, pumped: false, steerWas: Math.abs(r.steer) > PUMP.STEER };
     return true;
   }
 
@@ -775,6 +1137,70 @@ export function createRider({ spawn = SPAWN } = {}) {
     emit({ type: 'pump', side, speed: r.speed, gain: r.speed < PUMP.MAX_SPEED });
   }
 
+  /** Kicker clusters, the side-wall rule (FABLE-FEATURE-PLAN 3.1): a member's side is a wall from below. A step that
+   *  would carry the rider onto member B from beside it (a lower neighbour, or the snow outside the cluster) when
+   *  B's surface just inside its edge is more than CLUSTER_SIDE_WALL m above the rider loses its sideways part, and
+   *  the heading eases along the member's direction. The choice of member is made at the feet, where the sides are
+   *  lower than that; crossing from high to low is a drop. Returns the step's end [nx, nz]. */
+  /** The member whose side a move from (ox, oz) to (nx, nz) at height y runs into (its surface just inside its edge
+   *  more than CLUSTER_SIDE_WALL above y), with the member the move came from: [ka, kb], or null when there is none.
+   *  The member's span runs to the end of its shape (a table's deck and back face too). */
+  function clusterWall(ox, oz, nx, nz, y) {
+    const kb = clusterMemberAt(nx, nz, 0.7, true);
+    if (!kb) return null;
+    const ka = clusterMemberAt(ox, oz, 0, true);
+    if (ka === kb) return null;
+    const q = CLUSTER_Q.find((c) => c.k === kb);
+    let u = nx, v = nz;
+    if (q.fr) { toLocal(q.fr, nx, nz, _cl); u = _cl[0]; v = _cl[1]; }
+    const ui = kb.c[0] + Math.sign(u - kb.c[0]) * (kb.W / 2 - 0.1);
+    const w = q.fr ? toWorldFrame(q.fr, ui, v) : [ui, v];
+    return groundAt(w[0], w[1]) - y > CLUSTER_SIDE_WALL ? [ka, kb] : [ka, null, kb];
+  }
+  function clusterSide(ox, oz, nx, nz, dt) {
+    const hit = clusterWall(ox, oz, nx, nz, r.y);
+    if (!hit) return [nx, nz];
+    const [ka, kb, low] = hit;
+    if (!kb) { r.seamStep = low; return [nx, nz]; } // a crossing onto a member lower than a wall: a step, not a slope
+    const h = ((ka || kb).rot || 0) * Math.PI / 180, dxm = Math.sin(h), dzm = Math.cos(h);
+    const al = (nx - ox) * dxm + (nz - oz) * dzm;
+    r.heading = wrap(r.heading + clamp(wrap(h - r.heading), -CLUSTER_WALL_TURN * dt, CLUSTER_WALL_TURN * dt));
+    r.seamHit = r.time;
+    return [ox + dxm * al, oz + dzm * al];
+  }
+
+  /** The side-wall rule, one call for every snow shape (physics audit L1, FABLE-FEATURE-PLAN 3.1): a cluster
+   *  member's side (its seam rule), then any snow wall the step would climb (launch.js: snowWall) is slid along,
+   *  turning the heading along it and costing LAUNCH.WALL_SPEED_MUL once per LAUNCH.WALL_COOLDOWN s. */
+  function sideWalls(ox, oz, nx, nz, dt) {
+    if (CLUSTER_Q.length) [nx, nz] = clusterSide(ox, oz, nx, nz, dt);
+    const w = snowWall(ox, oz, nx, nz, r.y);
+    if (!w) return [nx, nz];
+    const mx = w.x - ox, mz = w.z - oz;
+    if (mx * mx + mz * mz > 1e-10) r.heading = Math.atan2(mx, mz);
+    if (!(r.time < r.snowWallAt + LAUNCH.WALL_COOLDOWN)) {
+      r.speed = Math.max(RIDE.SPEED_MIN, r.speed * LAUNCH.WALL_SPEED_MUL);
+      r.snowWallAt = r.time;
+      r.stats.walls++;
+      emit({ type: 'wall', solid: w.id, snow: true });
+    }
+    return [w.x, w.z];
+  }
+
+  /** The ground falls away: a lip take-off, with the pop kept for this lip if there is one. */
+  function lipTakeoff() {
+    const p = r.popAt;
+    r.popAt = null;
+    if (p) takeoff(r.vy + p.up, p.perfect ? 'perfect-pop' : 'pop', { pop: true, perfect: p.perfect });
+    else takeoff(r.vy, 'lip');
+  }
+  /** How far short of its lip (x, z) is, along a kicker's run (in its own frame). */
+  function toLip(k, x, z) {
+    let v = z;
+    if (k.rot) { toLocal(rotFrame(k), x, z, _kl); v = _kl[1]; }
+    return k.c[1] - v;
+  }
+
   function stepRide(dt, input) {
     const garden = inGarden(r.x, r.z);
     const target = clamp(input.steer || 0, -1, 1);
@@ -786,20 +1212,34 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (input.press) r.pressT += dt;
     else if (r.pressT > 0) { if (r.pressT > 0.25) emit({ type: 'butter', time: r.pressT }); r.pressT = 0; }
     tricks.ground(dt, AIR.LAND_SNAP);
-    if (input.pop) {
+    if (r.wallRide) { stepWall(dt, input); return; }
+    // (a pop already kept for the lip ignores more presses: one pop per take-off)
+    if (input.pop && !r.popAt) {
       const zone = popZoneAt(r.x, r.z);
       const perfect = !!zone;
       // fun pass 1c: on the mountain a PERFECT POP goes bigger and faster than in the Garden
-      const mtn = perfect && KICKER_BY_ID[zone.id] && KICKER_BY_ID[zone.id].zone !== 'garden';
+      const kz = perfect ? KICKER_BY_ID[zone.id] : null, mtn = !!(kz && kz.zone !== 'garden');
       if (perfect) r.speed = clamp(r.speed * (mtn ? RIDE.PERFECT_POP_SPEED_MOUNTAIN : RIDE.PERFECT_POP_SPEED), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
-      const vy = r.vy + (perfect ? (mtn ? RIDE.PERFECT_POP_UP_MOUNTAIN : RIDE.PERFECT_POP_UP) : RIDE.POP_UP);
+      // physics audit: a PERFECT POP off a mountain kicker adds upward speed by the kicker's size (launch.js)
+      const popUp = perfect ? (mtn ? perfectPopUp(kz) : RIDE.PERFECT_POP_UP) : RIDE.POP_UP;
+      const vy = r.vy + popUp;
       // a PERFECT POP off a kicker that starts a named gap over a box (K1 over D1, K4 over the bus) carries the
       // rider clear of the box, as a PERFECT POP on a rail carries them to the next rail of a gap (step 12)
       const gp = perfect && GAPS.find((g) => g.over && g.from === zone.id);
-      if (gp) r.speed = gapCarrySpeed(BOX_BY_ID[gp.over], vy);
+      if (gp) r.speed = gapCarrySpeed(BOX_BY_ID[gp.over], popUp);
       emit({ type: 'pop', perfect, zone: zone ? zone.id : null });
       if (perfect) addMeter(BOOST.PER_PERFECT_POP);
-      takeoff(vy, perfect ? 'perfect-pop' : 'pop');
+      // physics audit: a pop on a mountain kicker's run, short of its lip, is kept for the lip (the launch law flies
+      // flatter than the ramp still rising ahead, so popping off the ramp itself would come down on its face)
+      const kr = KICKER_BY_ID[kickerAt(r.x, r.z)];
+      // A set piece's kicker (the Plumb's YDK5) pops where it is popped: the trick there is timed off the ramp.
+      if (kr && kr.zone !== 'garden' && !SET_PIECE_KICKERS.has(kr.id) && toLip(kr, r.x, r.z) > LAUNCH.POP_AT_LIP) r.popAt = { up: popUp, perfect, t: r.time };
+      else { takeoff(vy, perfect ? 'perfect-pop' : 'pop', { pop: true, perfect }); return; }
+    }
+    // a kept pop that never met its lip (the rider rode off the kicker's side): it pops where the rider is
+    if (r.popAt && (r.time - r.popAt.t > LAUNCH.POP_KEEP || !kickerAt(r.x, r.z))) {
+      const p = r.popAt; r.popAt = null;
+      takeoff(r.vy + p.up, p.perfect ? 'perfect-pop' : 'pop', { pop: true, perfect: p.perfect });
       return;
     }
 
@@ -819,9 +1259,12 @@ export function createRider({ spawn = SPAWN } = {}) {
       const st = clamp(r.steer + edgeAssist(), -1, 1);
       const scale = clamp(RIDE.TURN_SPEED_REF / Math.max(1, r.speed), RIDE.TURN_SCALE_MIN, RIDE.TURN_SCALE_MAX);
       r.heading = wrap(r.heading + st * RIDE.TURN_RATE * scale * dt);
-      const magnetOn = Math.abs(r.steer) < RIDE.MAGNET_STEER_MAX && magnet(dt);
+      const floor = pipeFloorAt(r.x, r.z);
+      const magnetOn = !floor && Math.abs(r.steer) < RIDE.MAGNET_STEER_MAX && magnet(dt);
+      // the pipe floor (FABLE-REVIEW 2a): with the finger still, ease toward ASSIST_ANGLE to the wall ahead
+      if (floor) pipeAssist(dt, floor);
       // the Scrap Garden keeps today's steering: no fall-line turn and no line guide there
-      if (!garden) {
+      else if (!garden) {
         fallTurn(dt);
         if (!magnetOn && Math.abs(r.steer) < RIDE.GUIDE_STEER_MAX) lineGuide(dt);
       }
@@ -844,24 +1287,38 @@ export function createRider({ spawn = SPAWN } = {}) {
     let blocked;
     [nx, nz, blocked] = blockSolids(ox, oz, nx, nz, r.y);
     if (blocked) { const mx = nx - ox, mz = nz - oz; if (mx * mx + mz * mz > 1e-10) r.heading = Math.atan2(mx, mz); }
+    r.seamStep = null;
+    [nx, nz] = sideWalls(ox, oz, nx, nz, dt);
 
     const g1 = groundAt(nx, nz);
     const yb = r.y + r.vy * dt - 0.5 * AIR.GRAVITY * dt * dt;
     if (g1 < yb - RIDE.LEAVE_GROUND_GAP) {
       // the snow falls away: fly unless the hop would be tiny (glue)
-      const p = predictAir({ x: ox, y: r.y, z: oz, vx: Math.sin(r.heading) * r.speed, vy: r.vy, vz: Math.cos(r.heading) * r.speed });
-      if (!(p.time < RIDE.GLUE_TIME && p.maxAbove < RIDE.GLUE_HEIGHT)) {
-        const k = KICKER_BY_ID[kickerAt(ox, oz)];
-        if (k && k.zone !== 'garden') {
-          // off a mountain kicker: this step's flight ends past the lip (above the snow there), and the launch
-          // turns the speed along the lip (takeoff) from there; flying this step at the slower launch speed from
-          // short of the lip would meet the last of the ramp
+      // judged on the launch it would have (the launch law), not the raw ground speed
+      const ls = r.vy > 0 ? launchShape(ox, oz, r.speed, r.vy) : { vy: r.vy, speed: r.speed };
+      const p = predictAir({ x: ox, y: r.y, z: oz, vx: Math.sin(r.heading) * ls.speed, vy: ls.vy, vz: Math.cos(r.heading) * ls.speed });
+      const k = KICKER_BY_ID[kickerAt(ox, oz)];
+      // physics audit (RIDE-TEST.md 1 and 6): a hop off a crease or knuckle on a mountain kicker's run that would come
+      // down on the same run is glued too: the rider rides on to the lip (and its gold zone) instead
+      const sameRun = k && k.zone !== 'garden' && p.surface === 'snow' && kickerAt(p.x, p.z) === k.id && toLip(k, p.x, p.z) > 0.3;
+      if (!(p.time < RIDE.GLUE_TIME && p.maxAbove < RIDE.GLUE_HEIGHT) && !sameRun) {
+        // off a cluster member's side onto a lower neighbour (or the snow beside it): a drop, not a launch
+        const ma = CLUSTER_Q.length ? clusterMemberAt(ox, oz, 0, true) : null;
+        if (ma && clusterMemberAt(nx, nz, 0, true) !== ma) {
+          takeoff(r.vy, 'drop');
+          stepAir(dt, input);
+          return;
+        }
+        if (k ? k.zone !== 'garden' : !garden) {
+          // off a mountain kicker (physics audit: or any mountain take-off): this step's flight ends past the lip
+          // (above the snow there), and the launch law turns the speed (takeoff) from there; flying this step at
+          // the slower launch speed from short of the lip would meet the last of the ramp
           r.x = nx; r.z = nz; r.y = yb;
-          takeoff(r.vy, 'lip');
+          lipTakeoff();
           r.airTime = dt;
           return;
         }
-        takeoff(r.vy, 'lip');
+        lipTakeoff();
         stepAir(dt, input);
         return;
       }
@@ -872,8 +1329,36 @@ export function createRider({ spawn = SPAWN } = {}) {
     const rise = g1 - r.y, run = Math.hypot(nx - ox, nz - oz);
     const stepRatio = garden || solidAt(nx, nz) || solidAt(ox, oz) ? 1.0 : Math.tan(RIDE.SNOW_SLOPE_MAX);
     r.vy = Math.abs(rise) > run * stepRatio + 1e-4 ? 0 : rise / dt;
+    // stepping up across a cluster seam (a low step the side-wall rule lets through): the vertical speed is the new
+    // member's slope along the rider's travel, not the step (which would throw the rider at its lip)
+    if (r.seamStep && r.vy > 0) {
+      const k = r.seamStep, h = (k.rot || 0) * Math.PI / 180, sx = Math.sin(h) * 0.25, sz = Math.cos(h) * 0.25;
+      const vm = (snowAt(nx + sx, nz + sz) - snowAt(nx - sx, nz - sz)) / 0.5 * r.speed * Math.max(0, Math.cos(r.heading - h));
+      r.vy = Math.min(r.vy, Math.max(0, vm));
+    }
     r.x = nx; r.z = nz; r.y = g1;
-    quarterLaunch(ox, oz);
+    // FABLE-REVIEW 3.5: riding a box's top for LINK.BOX_RIDE s is a feature for the LINE link (event `box-ride`)
+    const sb = solidAt(nx, nz), onBox = sb && g1 > snowAt(nx, nz) + 1e-3 ? sb.id : null;
+    if (onBox && r.boxRide && r.boxRide.id === onBox) {
+      const t0 = r.boxRide.t;
+      r.boxRide.t += dt;
+      if (t0 < LINK.BOX_RIDE && r.boxRide.t >= LINK.BOX_RIDE) emit({ type: 'box-ride', solid: onBox, x: nx, z: nz });
+    } else r.boxRide = onBox ? { id: onBox, t: dt } : null;
+    if (!wallEnter(Math.sin(r.heading) * r.speed, r.vy, Math.cos(r.heading) * r.speed)) quarterLaunch(ox, oz);
+  }
+
+  /** The pipe floor's assist: the heading eases toward PIPE.ASSIST_ANGLE to the wall ahead (the wall not ridden
+   *  last when heading straight down), so an idle rider weaves; a steering finger rides its own line. */
+  function pipeAssist(dt, floor) {
+    if (Math.abs(r.steer) >= PIPE.ASSIST_STEER) return;
+    const sn = Math.sin(r.heading);
+    const ri = floor.rollIn;
+    let side = Math.abs(sn) > 0.05 ? Math.sign(sn) : (r.pipeLast === floor.right ? -1 : 1);
+    if (Math.cos(r.heading) < 0) return; // never steered back up the pipe
+    let want = side * PIPE.ASSIST_ANGLE;
+    // on the roll-in: into its wall first, aimed at the middle of its face
+    if (ri && r.z < floor.z0 && r.pipeLast !== ri.id && r.z < ri.aim[1]) want = clamp(Math.atan2(ri.aim[0] - r.x, ri.aim[1] - r.z), -PIPE.ASSIST_ANGLE, PIPE.ASSIST_ANGLE);
+    r.heading = wrap(r.heading + clamp(wrap(want - r.heading), -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt));
   }
 
   /** Air magnets: toward the rail a pop aims at, toward a rail the landing nearly meets, and toward the hoop. */
@@ -933,6 +1418,17 @@ export function createRider({ spawn = SPAWN } = {}) {
     }
   }
 
+  const CONTACT_CB = {
+    smack: () => { r.stagger = COLLIDE.STAGGER; r.stats.smacks = (r.stats.smacks || 0) + 1; return tricks.smack(); },
+    tapRecent: () => r.time - r.tapAt <= COLLIDE.TAP_BUFFER,
+  };
+  /** The end of an air: a ceiling slide in progress ends with it. */
+  function endContact() {
+    if (r.contacts && r.contacts.slide) emit({ type: 'graze-end', id: r.contacts.slide.c.id, time: r.contacts.slide.t });
+    if (r.contacts) r.contacts.slide = null;
+    r.contact = null;
+  }
+
   function airEvents(oz) {
     // bonks: passing close to a target in the air, once each per air
     for (const b of BONK_TARGETS) {
@@ -957,17 +1453,32 @@ export function createRider({ spawn = SPAWN } = {}) {
     const target = clamp(input.steer || 0, -1, 1);
     r.steer += clamp(target - r.steer, -RIDE.STEER_FOLLOW * dt, RIDE.STEER_FOLLOW * dt);
     r.lean = RIDE.LEAN_MAX * r.steer * 0.5;
+    // physics audit (RIDE-TEST.md 2 and 6): a tap read just after a kicker's lip, because the finger lifted there or the
+    // kicker's knuckle threw the rider before the gold zone ended, is the PERFECT POP it was meant to be, not a shifty
+    if ((input.pop || input.tap) && !input.flick && r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP) {
+      const k = r.latePop.k;
+      r.latePop = null;
+      r.vy += perfectPopUp(k);
+      const hs0 = Math.hypot(r.vx, r.vz) || 1, f = clamp(hs0 * RIDE.PERFECT_POP_SPEED_MOUNTAIN, RIDE.SPEED_MIN, RIDE.SPEED_MAX) / hs0;
+      r.vx *= f; r.vz *= f;
+      emit({ type: 'pop', perfect: true, zone: k.id, late: true });
+      addMeter(BOOST.PER_PERFECT_POP);
+      input = { ...input, pop: false, tap: false };
+      r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY;
+    }
     // tricks: re-predict on a gesture so the sizing uses the freshest air time
     if (input.flick || input.pop || input.tap) { r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY; }
     airMagnet(dt);
     if (input.flick) tricks.flick(input.flick, airLeft());
     else if (input.pop || input.tap) tricks.tap(airLeft());
-    tricks.step(dt, { hold: !!input.hold, grab: input.grab || null, left: airLeft() });
-    // sideways drift only
+    // a ceiling slide holds the body as it is (inverted against the underside) until it ends (physics audit C.4)
+    if (!r.contacts.slide) tricks.step(dt, { hold: !!input.hold, grab: input.grab || null, left: airLeft() });
+    // sideways drift only: it turns the travel, it never adds speed (physics audit L3)
     const hs = Math.hypot(r.vx, r.vz) || 1;
     const rx = r.vz / hs, rz = -r.vx / hs;
     r.vx += rx * AIR.STEER_ACCEL * r.steer * dt;
     r.vz += rz * AIR.STEER_ACCEL * r.steer * dt;
+    { const k = hs / (Math.hypot(r.vx, r.vz) || 1); r.vx *= k; r.vz *= k; }
     const nvy = r.vy - AIR.GRAVITY * dt;
     let ny = r.y + (r.vy + nvy) * 0.5 * dt;
     r.vy = nvy;
@@ -981,6 +1492,18 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.vx = tx * sp; r.vz = tz * sp;
     }
     if (hit === 'z') r.vz = 0;
+    // kicker clusters: a member's side met in the air below its surface is a wall too (the side-wall rule): the
+    // sideways part of the velocity goes, the rider flies on along the member and comes down beside it
+    if (CLUSTER_Q.length) {
+      const cw = clusterWall(ox, oz, nx, nz, ny);
+      if (cw && cw[1]) {
+        const h = ((cw[0] || cw[1]).rot || 0) * Math.PI / 180, dxm = Math.sin(h), dzm = Math.cos(h);
+        const v = r.vx * dxm + r.vz * dzm;
+        r.vx = dxm * v; r.vz = dzm * v;
+        nx = ox + r.vx * dt; nz = oz + r.vz * dt;
+        r.seamHit = r.time;
+      }
+    }
     // a box side met in the air: step up onto its top if nearly there (AIR_STEP_UP), else turn along the wall
     // keeping 85% of the speed, as on the ground, and fall beside it
     const s = solidAt(nx, nz);
@@ -1004,6 +1527,10 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.heading = Math.atan2(r.vx, r.vz);
     r.airTime += dt;
     airEvents(oz);
+    // physics audit C.4: the body against the park's colliders (taps, slides, wire taps, close calls, smacks)
+    if (input.pop || input.tap) r.tapAt = r.time;
+    r.dt = dt;
+    if (airContacts(r, tricks.view(), emit, CONTACT_CB).length) r.heading = Math.atan2(r.vx, r.vz);
     const lk = railLock(r.x, r.y, r.z, r.vx, r.vy, r.vz, { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null });
     if (lk) { startGrind(lk.q, lk.s, lk.dir, r.air.target === lk.q.id ? 'aimed' : 'air'); return; }
     r.predictIn -= dt;
@@ -1015,6 +1542,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   r.step = (dt, input = {}) => {
     r.time += dt;
     r.burstT = Math.max(0, r.burstT - dt);
+    r.stagger = Math.max(0, r.stagger - dt);
     if (input.boost) burst();
     if (r.mode === MODE.AIR) stepAir(dt, input);
     else if (r.mode === MODE.GRIND) { if (r.grind.kind === 'tow') stepTow(dt, input); else stepRail(dt, input); }

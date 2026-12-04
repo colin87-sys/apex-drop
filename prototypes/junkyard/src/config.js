@@ -127,7 +127,9 @@ export const CHAIN = { STEP: 0.5, MAX_STEPS: 4, PER_AIR: 3 };
 // LINK: every feature (a kicker or quarter takeoff, a rail, a named gap) within WINDOW s of the last one raises the
 // LINE multiplier a STEP (to MAX); switching lane while linked adds SWITCH steps; WINDOW s with no feature drops a step.
 // Controls fix: WINDOW is the line's LINE_OPEN + LINE_FADE (5 s, unchanged), and the LINE bar fades over its last FADE s
-export const LINK = { WINDOW: 5, FADE: 1, STEP: 0.25, MAX: 3, SWITCH: 2 };
+// FABLE-REVIEW 3.5: a box top ridden BOX_RIDE s, and a take-off off a terrain roller with TERRAIN_AIR s of air or
+// more, are features too
+export const LINK = { WINDOW: 5, FADE: 1, STEP: 0.25, MAX: 3, SWITCH: 2, BOX_RIDE: 0.5, TERRAIN_AIR: 0.5 };
 // The lanes' stakes: the Yard (left) is the high-score line, the Courts (right) the fast line, the main line the
 // big-gap line. trick: tricks and rails score x this; gap: named gaps x this; speed: points a second above
 // SPEED_FROM m/s (x speed / SPEED_FROM), and the boost meter fills x fill there.
@@ -202,6 +204,32 @@ export const AIR = {
   STEP_UP: 0.6, // a box edge met in the air this far above the feet is stepped up onto (not in the plan)
 };
 
+// ---- PIPE: contour walls (FABLE-REVIEW 2a) ----
+// A quarter or bank with `contour` (every mountain one; the Scrap Garden's Q1 and Q2 keep the launch) is ridden in
+// cross-section with energy: the rider follows the wall up until its speed up the wall runs out (a carve) or it
+// reaches the lip. At the lip under AIR_MIN m/s it rolls over and back (a lip slash); otherwise it leaves the lip and
+// comes back down REENTRY m inside it. A tap or flick in the last POP_TIME s before the lip adds POP_UP (earlier on
+// the way up: POP_UP_EARLY); a flick also starts its trick at the take-off. On the pipe floor with the finger still
+// the heading eases toward ASSIST_ANGLE to the wall ahead. Speeds in m/s, rates in rad/s.
+export const PIPE = {
+  FRICTION: 0.45, // m/s^2 along the wall's profile (review: start at 0.8; 0.45 with the 11.3 degree floor)
+  CARVE: 0.8, // rad/s per unit of steer: turns the speed between along the pipe and up the wall
+  AIR_MIN: 3,
+  POP_UP: 2.5,
+  POP_UP_EARLY: 1.2,
+  POP_TIME: 0.30,
+  REENTRY: 0.3, // m inside the lip
+  ASSIST_ANGLE: 54 * DEG, // (review: 48; 54 feeds the walls enough on the 11.3 degree floor)
+  ASSIST_STEER: 0.15, // the assist acts with the finger under this
+  VA_MAX: 13.5, // m/s along a half pipe's wall (the lane's speed rule; above it the speed eases back): with
+  // ASSIST_ANGLE it sets the floor speed (64 to 72 km/h) and keeps the airs 0.5 to 2 m over the lip, wall after wall
+  VA_RELAX: 3, // per s: how fast the speed along the wall eases back to VA_MAX
+  LINK_TOP: 0.6, // a carve that tops out above this share of the wall's height scores and links
+  PUMP_UP: 1.0, // one pump a wall: a steer stroke on the lower half of the transition
+  ROLL_IN_LOOK: 14, // m: the assist runs this far above a roll-in wall (toward it, so the pipe's first hit is that wall)
+  TAPER_EXIT: 0.3, // where the wall's end taper leaves less than this share of its height, the rider leaves the wall
+};
+
 // ---- GRIND ----
 export const GRIND = {
   SAMPLE: 0.5,
@@ -237,6 +265,116 @@ export const GRIND = {
   HOP_ON_TARGET_S: 0.6, // the auto hop-on aims at this far along the rail
   HOP_ON_MIN_UP: 1.5,
   RIDE_INTO_SIDE: 0.7, // riding along under a low rail this close to its line hops onto it (not in the plan)
+};
+
+// ---- Trick depth (FABLE-TRICK-DEPTH-PLAN section 2.10). Stage 0: read by the recogniser's opt-in paths
+// (createRecognizer's `mode`), src/sim/jib.js and src/sim/style.js only; the rider does not use any of it yet.
+export const JIB = {
+  // -- the recogniser: presses (pressDir) and stance drags
+  PRESS_UP_PX: 34, // drag up this far for a nose press (GESTURE.PRESS_PX 30 stays for down)
+  PRESS_DWELL_MS: 120, // a press starts once the finger has been past its distance this long
+  PRESS_RELEASE_PX: 18, // and ends once it is back inside this (and moving slower than GESTURE.FLICK_REARM_SPEED,
+  //                        so a flick up out of a tail press still carries the press it came from)
+  // the diagonal assist (rails only): with the finger already a lean to the side (LEAN_IN), a press needs only this,
+  // and with a press on, a lean needs only LEAN_IN_DIAG, so the diagonal stances are as wide as the straight ones
+  PRESS_DIAG_PX: 18,
+  PRESS_DIAG_RELEASE_PX: 12,
+  // -- a flick on a rail (mode() === 'GRIND'): the speed gate, then the confirm gate that keeps a slow stance drag
+  // from popping the rider off (the plan's main risk). Tune here: a higher FLICK_PX_RAIL or a lower
+  // FLICK_FAST_MS_RAIL makes stance drags safer and flicks harder
+  FLICK_PX_RAIL: 40, // px of travel ...
+  FLICK_MS_RAIL: 110, // ... inside this many ms qualifies a stroke (0.36 px/ms; on the snow 34 in 150, 0.23)
+  FLICK_GATE: true, // false: the plan's speed gate alone (any qualifying stroke fires)
+  FLICK_FAST_MS_RAIL: 85, // a stroke that makes FLICK_PX_RAIL inside this fires at once (0.47 px/ms: a real flick,
+  //                          kept down or not; a minimum-jerk 57 px stance drag over 220 ms peaks at 37 px in 85 ms)
+  FLICK_CONFIRM_PX: 96, // a slower qualifying stroke fires only if the finger lifts or carries on this far from
+  FLICK_CONFIRM_MS: 90, // where the stroke began within this many ms; a finger that stops short is a stance drag
+  //                       (96 px: past the whole stance pad, so crossing it from corner to corner is not a flick)
+  // on the snow (mode() === 'RIDE') the same confirm gate guards up and down flicks against nose and tail presses
+  // (FLICK_FAST_MS_SNOW for the snow's own FLICK_PX); side flicks stay ungated (butters keep the finger down)
+  FLICK_FAST_MS_SNOW: 80,
+  // -- the 8-way grab pick: diagonals only past GRAB_DIAG_PX from the hold point
+  GRAB_DIAG_PX: 28,
+  GRAB_DIAG_SECTOR: 40, // degrees, each diagonal; the straight ones get 50
+  GRAB_HYST: 8, // degrees of hysteresis at a sector border, and px (half of it) at GRAB_DIAG_PX
+  // -- rail stances
+  LEAN_IN: 0.35, // = GRIND.STYLE_LEAN
+  LEAN_OUT: 0.25,
+  LEAN_IN_DIAG: 0.17, // (18 - 6) / 70: the lean with a press on (the diagonal assist)
+  LEAN_OUT_DIAG: 0.1,
+  SETTLE: 0.12, // s a wanted stance must stay wanted before it takes
+  LOCK_GRACE: 0.12, // s after a lock in which the wanted stance takes at once
+  COUNT_AFTER: 0.25, // s a stance must be held to count
+  STANCE_W: { '5050': 1.0, boardslide: 1.2, lipslide: 1.2, nosepress: 1.3, tailpress: 1.3, noseslide: 1.5, tailslide: 1.5, noseblunt: 1.7, bluntslide: 1.7 },
+  FULL_TIME: 1.5, // s a stance other than 50-50 scores in full, then
+  HALF_TIME: 1.5, // s at half, then nothing
+  SWITCH_UP_TIME: 0.22,
+  SWITCH_UP_MIN_LEFT: 0.25, // s of rail: under this a switch-up is a pop off with a 180
+  SWITCH_UP_COUNTED: 2,
+  RAIL_MUL_STEP: 0.25,
+  RAIL_MUL_STEPS: 3,
+  // -- spin on and out
+  PREWIND: 0.30, // s a side flick before a pop, hop-on or wall lip starts its trick at the take-off
+  PREWIND_QUIET: 0.6, // s with no other flick before it, and no fast stroke of the same finger (steering, pumping)
+  QUIET_SPEED: 0.3, // px/ms: a stroke this fast counts as busy for PREWIND_QUIET
+  HOP_SPIN_AIR: 0.38,
+  ON_OUT_MUL: 1.25,
+  QUARTER: 75,
+  PRETZEL: 150,
+  // -- ground presses, manuals, butters
+  PRESS_TURN: 0.7,
+  PRESS_DRAG: 0.6, // m/s^2, only above PRESS_DRAG_ABOVE
+  PRESS_DRAG_ABOVE: 13, // m/s (RIDE.FLOOR + 1)
+  PRESS_MIN: 0.25, // s: a press shorter than this with no spin scores nothing
+  PRESS_SCORE_MAX: 3,
+  BUTTER_RATE: 560 * (Math.PI / 180),
+  BUTTER_MAX_HALVES: 3,
+  BUTTER_MAX_HALVES_FLAT: 4,
+  BUTTER_HALF: 120,
+  PRESS_PER_S: 200,
+  NOSE_MUL: 1.2,
+  FLAT_SLOPE: 4 * (Math.PI / 180),
+  FLAT_MUL: 1.25,
+  // -- the line (decision 2 and the ground refresh limit)
+  MANUAL_FREEZE: 2.5, // s, once between features
+  GROUND_REFRESH_MAX: 2,
+  // -- charged pop (decision 3)
+  CHARGE_FROM: 0.15,
+  CHARGE_FULL: 0.60,
+  CHARGE_GAIN: 0.5,
+  CHARGE_NAMED: 0.5, // k at or above this names the OLLIE or NOLLIE (and lets a release pop)
+  RELEASE_POPS: true,
+  OLLIE: 80,
+  NOLLIE: 120,
+  // -- walls
+  WALL_BONK_BEFORE: 0.20,
+  WALL_TAP_AFTER: 0.25,
+  WALL_TAP_UP: 3.2,
+  WALL_BONK_UP: 2.5,
+  WALL_TAP: 200,
+  WALL_BONK: 250,
+  BONK_TAP: 0.15,
+  BONK_TAPPED: 400,
+  REDIRECT_TURN: 40 * (Math.PI / 180),
+  REDIRECT_UP: 1.5,
+  REDIRECT: 100,
+  // -- lip tricks (stage 5)
+  STALL_MAX_WS: 6,
+  STALL_MAX: 1.0,
+  STALL_STEEP: 60 * (Math.PI / 180),
+  STALL: 250, STALL_PER_S: 300, PLANT: 500, PLANT_PER_S: 400,
+};
+
+// ---- Style bonus (FABLE-TRICK-DEPTH-PLAN section 3.4): marks during a line, paid at the bank
+export const STYLE = {
+  PER_MARK: 0.05,
+  MAX_MARKS: 10,
+  GRAB_OVERLAP: 0.25, // s a grab overlaps a rotation for GRABBED
+  LOCKED_HOLD: 1.0, // s a stance other than 50-50 before a PERFECT POP off for LOCKED
+  LINKED_WITHIN: 0.4, // s from a press's end to a take-off or rail lock for LINKED
+  BIG_AIR: 1.2, // s for ONE BIG ONE
+  BIG_GRAB_SHARE: 0.6,
+  FRESH_ENTRIES: 6,
 };
 
 // ---- Gestures (CSS pixels, milliseconds) ----
@@ -319,7 +457,15 @@ export const SCORE = {
   PRESS_PER_S: 200,
   SHIFTY: 50,
   SLASH: 50,
+  LIP_SLASH: 100, // FABLE-REVIEW 2a: rolling over a contour wall's lip and back
+  WALL_CARVE: 50, // a carve that tops out at PIPE.LINK_TOP of the wall's height or more
   BONK: 200,
+  // physics audit C.4: air contacts (src/sim/collide.js). A tap scores x2 upside down; a ceiling slide a second
+  BEAM_TAP: 500,
+  CEILING_PER_S: 400,
+  CLOSE_CALL: 100, // x2 upside down or mid-trick
+  WIRE_TAP: 300,
+  ROOF_TAP: 150,
   BONK_RANGE: 0.9,
   PERFECT_POP_KICKER: 250,
   PERFECT_POP_RAIL: 300,
@@ -349,12 +495,12 @@ export const SCORE = {
 export const CAMERA = {
   BLEND: 0.35,
   RIDE: { dist: 5.2, height: 2.3, swing: 0 },
-  AIR: { dist: 6.8, height: 3.1, swing: 0, toLanding: 0.35 },
+  AIR: { dist: 6.8, height: 3.1, swing: 0, toLanding: 0.25 }, // toLanding was 0.35 (smooth trick animation, stage 4)
   RAIL: { dist: 6.4, height: 3.0, swing: 25 * DEG, ahead: 8 },
   LOOK_UP: 1.1,
   LOOK_AHEAD: 3.5,
   FOV_LANDSCAPE: 58,
-  FOV_PORTRAIT: 84,
+  FOV_PORTRAIT: 74, // was 84 (smooth trick animation, stage 4)
   FOV_SPEED_ADD: 8,
   FOV_SPEED_FROM: 12,
   FOV_SPEED_TO: 22,
@@ -383,6 +529,14 @@ export const CAMERA = {
   SHAKE_FREQ: 23, // Hz
   SHAKE_ROLL: 0.025, // rad of roll at SHAKE_MAX
   BURST_FOV: 7, // fun pass 1d: degrees wider during a boost burst
+  // smooth trick animation, stage 4 (FABLE-ANIM-ASSESSMENT.md 2.7): a closer portrait camera, a velocity lead,
+  // trick framing and a capped elevation. The landscape distances and lens stay.
+  PORTRAIT: { RIDE: { dist: 4.8, height: 2.0 }, AIR: { dist: 6.2, height: 2.2 }, FOV_SPEED_ADD: 5, DROP_FOV_KICK: 4 },
+  POS_LEAD: 0.9, // (plan 0.75: 0.9 holds the figure over 13% of a portrait screen at 20 m/s) share of the position follow's lag (v * POS_HALF_LIFE / ln 2) added ahead of the wanted spot
+  LEAD_HALF_LIFE: 0.05, // s, the lead's velocity is smoothed so a take-off or landing does not step it
+  TRICK_DIST: 0.88, TRICK_FOV: -5, TRICK_EASE: 0.35, // while a trick turns or a grab is held (air only)
+  AIR_ELEV_MAX: 22 * DEG, // in the air the line to the hips stays within this of level
+  HIP_Y: 0.8, // m above the feet
 };
 
 // ---- Feel (fun pass): what you see and hear. Render side only: nothing here changes the simulation ----
@@ -504,3 +658,52 @@ export const QUALITY = {
 export const SNOW_LOD = { PAD_INSIDE: 2.5, L1_SPLIT: 2 };
 
 export const BUDGET = { DRAW_CALLS: 120, TRIANGLES: 250000, DOWNLOAD_MB: 8 };
+
+// ---- Launch model (physics audit, FABLE-PHYSICS-AUDIT.md B.2; src/sim/launch.js) ----
+// Up to KNEE x a feature's design speed a launch is a ramp's (upward v sin(lip)); above it the upward speed grows
+// only with (v / K)^P and the rest of the speed goes forward. Launch angles are capped at the feature's own lip
+// (+ LIP_MARGIN degrees), FLAT_LIP degrees for anything that is not a kicker (rollers, spines, mounds, bare snow).
+// The snow-wall rule: a step steeper than WALL_SLOPE degrees into ground standing WALL_HEIGHT m or more WALL_LOOK m
+// ahead is a wall, slid along (WALL_SPEED_MUL once per WALL_COOLDOWN s), never climbed.
+export const LAUNCH = {
+  KNEE: 1.1,
+  P: 0.25,
+  LIP_MARGIN: 2, // degrees
+  FLAT_LIP: 25, // degrees
+  FLAT_V: 16, // m/s: the design speed of a take-off that is not a kicker
+  DESIGN_V: { WEDGE: 14, S: 12, M: 14, TABLE: 15, L: 17, XL: 20 }, // m/s, for kickers with no `v` or `design`
+  // a PERFECT POP off a mountain kicker adds this upward speed by the kicker's size (was 5.4 for every size)
+  PERFECT_POP_UP: { WEDGE: 3.0, S: 3.6, M: 4.4, TABLE: 4.4, L: 5.4, XL: 5.4 },
+  WALL_SLOPE: 60, // degrees (RIDE.SNOW_SLOPE_MAX: the Last Send's 50 degree lip and the cornice stay slopes)
+  WALL_HEIGHT: 0.45, // m
+  WALL_LOOK: 0.8, // m
+  WALL_SPEED_MUL: 0.85,
+  WALL_COOLDOWN: 0.6, // s
+  POP_AT_LIP: 0.4, // m: a pop on a mountain kicker's run further than this short of its lip goes at the lip
+  POP_KEEP: 0.8, // s: and is kept at most this long
+  LATE_POP: 0.12, // s after a kicker's lip a tap still pops (RIDE-TEST.md 2: the tap is read when the finger lifts)
+  CASE_SLOPE: 25, // degrees: a landing on a face rising faster than this along the travel is a case (L3)
+};
+
+// ---- Air contacts with the park's colliders (physics audit C.4; src/sim/collide.js, src/park/colliders.js) ----
+export const COLLIDE = {
+  BODY_LEN: 1.7, // m: the body capsule's length (feet to head when upright)
+  BODY_R: 0.3, // m: its radius
+  BOARD_END: 0.5, // m from the board end: a contact this close to it is the board's
+  INVERTED_UP: -0.3, // the body's up axis below this (y) is upside down
+  CLOSE: 0.45, // m: no contact this close is a CLOSE CALL
+  TAP_CLOSE: 8, // m/s: a board contact closing slower than this is a tap, faster a smack
+  TAP_SPEED: 0.92, // across-the-ground speed kept by a tap
+  SLIDE_SPEED: 0.6, // and by a ceiling slide's start (the video's 53 to 32 km/h)
+  SLIDE_MAX: 1.0, // s: a ceiling slide lasts at most this
+  WIRE_SPEED: 0.97,
+  ROOF_COS: 0.87, // a contact normal within 30 degrees of up is from above
+  ROOF_UP: 3.5, // m/s: a roof tap's bounce
+  ROOF_SPEED: 0.95,
+  RESTITUTION: 0.2, // a smack reverses the normal part of the velocity at this
+  SMACK_KEEP: 0.75, // and keeps this much of the tangential part
+  SMACK_AGAIN: 0.5, // s: the same object cannot smack again for this long
+  STAGGER: 0.45, // s: the rider's stagger after a smack (r.stagger, for the animation)
+  TAP_BUFFER: 0.2, // s: a tap gesture this soon before a smack turns it into a tap
+  SET_PIECE_REACH: 1.2, // m: an inverted board this far under a set piece's underside is pulled up onto it
+};

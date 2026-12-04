@@ -1,6 +1,6 @@
 // The rider's clips, keyed from the video rider's measured poses (riderAnimVideoData.js) and baked into the board
-// pack's clip format (riderAnimKeys.js). Each replaces the pack clip of the same name; the pack keeps the grabs,
-// the ubers, the butter, the hockey stop, the gate hop, the push, the celebration and the bails, which the hand
+// pack's clip format (riderAnimKeys.js). Each replaces the pack clip of the same name (the grabs and the rocket
+// too, since the smooth trick animation); the pack keeps the other ubers, the butter, the hockey stop, the gate hop, the push, the celebration and the bails, which the hand
 // IK and the code layers already place.
 //
 // Loops breathe: every held pose has a second key a little off it (knees, wrists), so nothing stands frozen.
@@ -41,7 +41,15 @@ export const CLIP_DEFS = {
   board_rail_boardslide: { dur: 2.0, loop: true, keys: [[0, M.boardslide], [0.7, { ...breathe(M.boardslide, 5, -0.05, 0.06), roll: 0.05 }], [1.4, { ...breathe(M.boardslide, 2, 0.05, -0.03), roll: -0.04 }]] },
   board_rail_exit: { dur: 0.55, keys: [[0, M.rail], [0.16, M.pop[2][1]], [0.55, M.air]] },
   board_wall_ride: loop(1.6, M.wall, 4, 0.03, -0.03),
+  // grabs (the animator samples the hold window, breathing between its two keys; the reach is its own)
+  ...Object.fromEntries(['indy', 'method', 'tail', 'mute', 'stalefish', 'japan', 'melon', 'nose'].map((g) => [`board_grab_${g}`, grabClip(M.grab[g])])),
+  board_uber_rocket: grabClip(M.grab.rocket),
 };
+
+function grabClip(k) {
+  const b = { ...k, kneeFlex: k.kneeFlex + d(3), lean: k.lean + d(3) };
+  return { dur: 0.6, hold: [0.3, 0.6], keys: [[0, k], [0.3, k], [0.6, b]] };
+}
 
 let clips = null;
 /** The baked clips (Map name -> clip), in the board pack's layout. */

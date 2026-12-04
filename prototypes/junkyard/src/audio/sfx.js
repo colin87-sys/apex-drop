@@ -222,6 +222,8 @@ export function createSfx() {
       if (e.type === 'land') sfx.play('land', { drop: e.drop || 0.5 });
       if (e.type === 'bonk') sfx.play('bonk', { id: e.id });
       if (e.type === 'hoop' && e.through) sfx.play('bonk', { id: 'H1' });
+      if (e.type === 'graze' && (e.how === 'tap' || e.how === 'wire')) sfx.play('bonk', { id: e.id });
+      if (e.type === 'smack') sfx.play('land', { drop: 3 });
       if (e.type === 'slash') sfx.play('slash');
       if (e.type === 'boost') sfx.play('boost');
       if (e.type === 'boost-ready') sfx.play('ready');

@@ -1,36 +1,96 @@
-// Frame-to-frame smoothness of the rider animation on an autopilot run: the largest bone turn each frame (60 fps).
-//   node tools/rider-jank.mjs <prototype root, absolute> [line]   (e.g. "$PWD" main)
-const root = process.argv[2];
-const { createRider } = await import(root + '/src/sim/rider.js');
-const { createAutopilot } = await import(root + '/src/sim/autopilot.js');
-const { SPAWN } = await import(root + '/src/park/zones.js');
-const { popZoneAt } = await import(root + '/src/sim/rider.js');
-const { createRiderAnim, riderState } = await import(root + '/src/render/riderAnim.js');
-globalThis.atob ??= (s) => Buffer.from(s, 'base64').toString('binary');
-const line = process.argv[3] || 'main';
-const r = createRider({ spawn: SPAWN });
-const ap = createAutopilot({ line, railPops: true, tricks: true });
-const anim = createRiderAnim();
-const DT = 1 / 60; let seen = 0; let prev = null;
-const bones = anim.pose.L.bones; const per = {}; const spikes = []; let n = 0, sum = 0;
-for (let t = 0; t < 80; t += DT) {
-  // the game steps the sim at SIM.DT; here 2 substeps of 1/120
-  for (let k = 0; k < 2; k++) r.step(DT / 2, ap.input(r));
-  for (; seen < r.events.length; seen++) anim.event(r.events[seen]);
-  anim.update(DT, riderState(r, { zone: !!popZoneAt(r.x, r.z) }));
-  const q = anim.pose.q;
-  if (prev) {
-    let worst = 0, wb = '';
-    for (let b = 0; b < bones.length; b++) {
-      if (['board','nose','tail','root'].includes(bones[b])) continue;
-      const o = b * 4; const dd = Math.abs(q[o]*prev[o]+q[o+1]*prev[o+1]+q[o+2]*prev[o+2]+q[o+3]*prev[o+3]);
-      const ang = 2 * Math.acos(Math.min(1, dd)) * 180 / Math.PI;
-      if (ang > worst) { worst = ang; wb = bones[b]; }
-    }
-    sum += worst; n++;
-    if (worst > 8) spikes.push(`${r.time.toFixed(2)} ${wb} ${worst.toFixed(1)} ${r.mode} ${anim.clips().join(',')}`);
+// The rider jank report (FABLE-ANIM-ASSESSMENT.md, stage 0): runs the real simulation, the displayed rider frame
+// (src/render/riderFrame.js, the same code game.frame() runs) and the chase camera headlessly on scripted airs and
+// prints the smoothness metrics J1 to J14 against their pass marks. The engine is tests/jank.mjs.
+//
+//   node tools/rider-jank.mjs                          the full report (every scenario, J10 and J11 runs), a table
+//   node tools/rider-jank.mjs --scenario cork1440,spin540 --fps 30,60,120 [--jitter 0.3]   per-scenario metrics
+//   node tools/rider-jank.mjs --json out.json          also write the numbers
+//   node tools/rider-jank.mjs --strip dir [--landscape] [--scenario ...]   PNG frame strips (every 2nd frame,
+//                                                       rider-centred 260 px crops at 3x a phone's CSS size)
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import fs from 'node:fs';
+import { runScenario, scenarioMetrics, fullReport, verdicts, METRICS, JUDGED, SCENARIO_NAMES } from '../tests/jank.mjs';
+import { groundAt } from '../src/park/terrain.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(here, '..');
+const args = process.argv.slice(2);
+const opt = (k, d = null) => { const i = args.indexOf(`--${k}`); return i >= 0 ? (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true) : d; };
+const scen = opt('scenario', 'all');
+const names = scen === 'all' ? SCENARIO_NAMES : String(scen).split(',');
+const fpsList = opt('fps') ? String(opt('fps')).split(',').map(Number) : null;
+const jitter = +opt('jitter', 0);
+const json = opt('json');
+const strip = opt('strip');
+const landscape = !!opt('landscape');
+
+const result = {};
+if (fpsList) {
+  console.log('| scenario | fps | J1 | J1all | J2 | J3 | J4 | J5 | J6 | J7 move; bone | J8 | J9 thigh; arm | J12 | J13 | J14 | ms/frame |');
+  console.log('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+  for (const s of names) for (const fps of fpsList) {
+    const m = scenarioMetrics(runScenario(s, { fps, jitter, portrait: !landscape }));
+    result[`${s}@${fps}${jitter ? 'j' : ''}`] = m;
+    const f = (v, n = 1) => v.toFixed(n);
+    console.log(`| ${s} | ${fps}${jitter ? ` +-${jitter * 100}%` : ''} | ${f(m.J1)} | ${f(m.J1all)} | ${f(m.J2)} | ${f(m.J3)} | ${f(m.J4)} | ${f(m.J5)} | ${f(m.J6)} | ${f(m.J7move)}; ${f(m.J7bone)} | ${f(m.J8, 3)} | ${f(m.J9thigh, 0)}; ${f(m.J9arm, 0)} | ${f(m.J12, 2)} | ${f(m.J13)} | ${f(m.J14, 2)} | ${f(m.ms, 3)} |`);
   }
-  prev = Float32Array.from(q);
+} else if (!strip || opt('report')) {
+  const rep = fullReport({ portrait: !landscape });
+  const v = verdicts(rep);
+  result.report = rep; result.verdicts = v;
+  console.log(`Rider jank report (${landscape ? 'landscape' : 'portrait'}, 60 fps unless said)\n`);
+  console.log('| # | Metric | Before (assessment) | Now | Pass | |');
+  console.log('|---|---|---|---|---|---|');
+  const rows = [...METRICS.slice(0, 9), { id: 'J10' }, { id: 'J11' }, ...METRICS.slice(9)];
+  for (const M of rows) {
+    if (M.id === 'J10') { console.log(`| J10 | turn rate per displayed frame, unevenness against a local mean (%): 60 fps; 30% jitter; 120 fps | 16; 28; 20 | ${v.J10.text} | <= 3 each | ${v.J10.ok ? 'pass' : 'FAIL'} |`); continue; }
+    if (M.id === 'J11') { console.log(`| J11 | same shown time, body landmarks, 30 against 120 fps: mean / max (cm) | 2.5 / 50 | ${v.J11.text} | <= 0.5 / <= 3 | ${v.J11.ok ? 'pass' : v.J11.meanOk ? 'mean pass, max FAIL' : 'FAIL'} |`); continue; }
+    console.log(`| ${M.id} | ${M.what} | ${M.before} | ${v[M.id].text} | ${M.limit} | ${v[M.id].ok ? 'pass' : 'FAIL'} |`);
+  }
+  const ms = Object.values(rep.per).map((m) => m.ms);
+  console.log(`\nrider frame cost (animator + trick rotation, Node): mean ${(ms.reduce((a, b) => a + b, 0) / ms.length).toFixed(3)} ms per frame`);
+  console.log(`judged on: ${Object.entries(JUDGED).map(([k, s]) => `${k} ${s.length === SCENARIO_NAMES.length ? 'all' : s.join('/')}`).join('; ')}`);
 }
-console.log(`mean worst-bone turn per frame ${(sum / n).toFixed(2)} deg; frames over 8 deg: ${spikes.length} of ${n}`);
-console.log(spikes.slice(0, 15).join('\n'));
+if (json) fs.writeFileSync(json, JSON.stringify(result, null, 1));
+
+if (strip) {
+  fs.mkdirSync(strip, { recursive: true });
+  const require = createRequire(import.meta.url);
+  const { chromium } = require('playwright');
+  const { createServer } = await import('vite');
+  const server = await createServer({ configFile: path.join(root, 'vite.config.js'), server: { port: 5192, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' });
+  await server.listen();
+  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
+  const cols = 10, cell = 260;
+  try {
+    for (const s of names) {
+      const run = runScenario(s, { fps: 60, portrait: !landscape, keep: true });
+      const land = run.frames.findIndex((f, i) => i > 0 && run.frames[i - 1].mode === 'AIR' && f.mode !== 'AIR' && f.t > 0.1);
+      const landT = land >= 0 ? run.frames[land].t : Infinity;
+      const pick = run.frames.filter((f) => f.t >= -0.1 && f.t <= landT + 0.4).filter((f, i) => i % 2 === 0);
+      const frames = pick.map((f) => ({ q: f.q, view: f.view, cam: f.cam, ground: groundAt(f.view.x, f.view.z), label: `${f.t.toFixed(2)} ${f.mode === 'AIR' ? '' : f.mode}` }));
+      const rows = Math.ceil(frames.length / cols);
+      const page = await browser.newPage({ viewport: { width: cols * cell, height: rows * cell }, deviceScaleFactor: 1 });
+      page.on('pageerror', (e) => console.error('page error', e.message));
+      await page.goto('http://127.0.0.1:5192/?view=rider&set=strip', { waitUntil: 'load' });
+      await page.waitForFunction(() => typeof window.__strip === 'function', null, { timeout: 120000 });
+      await page.evaluate(({ cols, cell, frames }) => {
+        window.__strip({ cols, cell, frames });
+        const box = document.createElement('div');
+        box.style.cssText = `position:fixed;inset:0;display:grid;grid-template-columns:repeat(${cols},${cell}px);grid-auto-rows:${cell}px;pointer-events:none;font:600 13px system-ui;color:#24324a;`;
+        for (const f of frames) { const d = document.createElement('div'); d.textContent = f.label; d.style.cssText = 'padding:4px 6px;border:1px solid rgba(36,50,74,0.15);'; box.appendChild(d); }
+        document.body.appendChild(box);
+      }, { cols, cell, frames });
+      await page.waitForFunction(() => window.__stripDone === true, null, { timeout: 300000 });
+      const file = path.join(strip, `${s}-${landscape ? 'landscape' : 'portrait'}.png`);
+      await page.screenshot({ path: file });
+      await page.close();
+      console.log('strip', file, `${frames.length} frames`);
+    }
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+}

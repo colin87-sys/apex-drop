@@ -17,7 +17,8 @@ import { createAutopilot } from './sim/autopilot.js';
 import { createChaseCamera } from './render/camera.js';
 import { createRiderView } from './render/riderView.js';
 import { createRiderAnim, riderState } from './render/riderAnim.js';
-import { buildPopZones, buildRailZones } from './render/fx.js';
+import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
+import { buildPopZones, buildRailZones, buildWallZones } from './render/fx.js';
 import { createTowHandle } from './render/towHandle.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
@@ -34,13 +35,11 @@ import { POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, zoneNameAt, 
 import * as THREE from 'three';
 
 const POP_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', other: '#FFFFFF' };
-const lerp = (a, b, t) => a + (b - a) * t;
 const tmpV = new THREE.Vector3();
 // controls fix: the trick's name as it starts, coloured by family
 const TRICK_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', cork: '#FF2E88', rodeo: '#FF2E88', shifty: '#FFFFFF' };
 const GRAB_LABEL = { indy: 'INDY', method: 'METHOD', tail: 'TAIL GRAB', mute: 'MUTE', stalefish: 'STALEFISH' };
 const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPSLIDE', nosepress: 'NOSE PRESS', tailpress: 'TAIL PRESS' };
-const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
 export function createGame({ scene, camera, canvas, params, renderer, clock = null }) {
   // Park v2 step 4: the game starts on the summit pad and the title ride follows the main line. `?start=garden`
@@ -59,10 +58,13 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const chase = createChaseCamera(camera);
   const view = createRiderView(scene, { shadowKind: QUALITY[scene.userData.shadowInfo?.tier || 'medium']?.riderShadow });
   const anim = createRiderAnim();
+  const riderFrame = createRiderFrame({ anim }); // the displayed rider (shared with tools/rider-jank.mjs)
   const zones = buildPopZones();
   scene.add(zones.mesh);
   const railZones = buildRailZones();
   scene.add(railZones.mesh);
+  const wallZones = buildWallZones();
+  scene.add(wallZones.mesh);
   const towHandle = createTowHandle(scene);
   const fx = createEffects(scene, { quality: scene.userData.shadowInfo?.tier === 'low' ? 0.5 : 1 });
   const tracks = renderer ? createTracks(renderer) : null;
@@ -113,7 +115,6 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     prev: null,
     seen: 0,
     hitPause: 0, hang: 1,
-    twist: 0, twistT: 1, twistAmp: 0, twistDur: 0.3,
     log: [], // recent events for tests and tools
     lineName: firstLine,
   };
@@ -156,7 +157,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (!on) { gestures.drain(); loop.reset && loop.reset(); }
   }
 
-  const snap = () => ({ x: rider.x, y: rider.y, z: rider.z, yaw: rider.mode === 'AIR' ? Math.atan2(rider.vx, rider.vz) : rider.heading, lean: rider.lean });
+  const snap = () => snapRider(rider);
 
   function step(dt) {
     game.prev = snap();
@@ -190,7 +191,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       // the last moments of a fast-forward also run the effects, so a frozen screenshot shows its spray and sparks
       const fxOn = ffEnd - rider.time < 1.2;
       for (; game.seen < ev.length; game.seen++) {
-        anim.event(ev[game.seen]);
+        riderFrame.event(ev[game.seen]);
         if (fxOn) fx.event(ev[game.seen], rider);
         if (game.playing || hintsAlways) shell.event(ev[game.seen]);
       }
@@ -214,18 +215,16 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     return out;
   }
 
-  function doTwist(amp, dur) { game.twistAmp = amp; game.twistDur = dur; game.twistT = 0; }
-
   function handleEvents() {
     const ev = rider.events;
     for (; game.seen < ev.length; game.seen++) {
       const e = ev[game.seen];
       record(e);
-      anim.event(e);
+      riderFrame.event(e);
       fx.event(e, rider);
       sfx.event(e);
       if (game.playing || hintsAlways) shell.event(e);
-      if (e.type === 'land') { chase.onLand(e.drop || 0); game.squashT = 0; game.squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); }
+      if (e.type === 'land') chase.onLand(e.drop || 0);
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
       // controls fix: every trick is named the moment it starts (or goes bigger), with the chain it scores at
       if (e.type === 'trick-start' || e.type === 'trick-extend') {
@@ -235,9 +234,20 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', sub);
       }
       if (e.type === 'trick-flourish') hud.trickName(e.kind === 'chain' ? 'STYLE!' : 'STYLE!', '#fff', e.kind === 'chain' ? 'CHAIN FULL THIS AIR' : '', 600);
-      if (e.type === 'slash') doTwist(-0.55, 0.38);
       if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }
       if (e.type === 'boost-ready') hud.note('BOOST READY · DOUBLE TAP', 1200);
+      // physics audit C.4: contacts with the park's objects in the air (sim/collide.js)
+      if (e.type === 'graze') {
+        if (e.how === 'tap') { hud.stamp(e.inverted ? 'UPSIDE-DOWN TAP' : 'BEAM TAP'); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.05); }
+        else if (e.how === 'wire') hud.note('WIRE TAP', 800);
+        else if (e.how === 'roof') hud.note('ROOF TAP', 800);
+        else if (e.how === 'close') hud.note('CLOSE CALL', 700);
+      }
+      if (e.type === 'graze-end' && e.time > 0.05) hud.note(`CEILING SLIDE ${e.time.toFixed(1)} s`, 1000);
+      if (e.type === 'smack') {
+        hud.stamp('SMACK'); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.14);
+        if (navigator.vibrate) { try { navigator.vibrate(40); } catch { /* not allowed */ } }
+      }
       if (e.type === 'pop') {
         // fun pass 1c: a PERFECT POP stops the world for a beat (render side), with a ring and a kick of shake
         if (e.perfect) { hud.note('PERFECT POP', 900); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.06); }
@@ -312,31 +322,18 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // timeScale slows the world for headless checks, where a software-rendered frame takes ~300 ms
     // fun pass 1a: hang time. Near the top of a big air the world runs up to FEEL.HANG_SLOW slower (the fixed step
     // only advances less per frame: the simulation itself is untouched)
-    let hang = 1;
-    if (rider.mode === 'AIR' && rider.landing && rider.landing.time + rider.airTime >= FEEL.HANG_AIR) {
-      hang = 1 - FEEL.HANG_SLOW * Math.max(0, 1 - Math.abs(rider.vy) / FEEL.HANG_VY);
-    }
+    const hang = hangOf(rider);
     game.hang = hang;
     // fun pass 1c: the hit pause after a PERFECT POP holds the simulation (real time, never during a fast-forward)
     let held = false;
     if (game.hitPause > 0) { game.hitPause -= dt; held = true; }
     const alpha = freeze || game.paused ? 1 : held ? loop.advance(0) : loop.advance(dt * game.timeScale * hang);
     handleEvents();
-    const now = snap();
-    const p = game.prev ? {
-      x: lerp(game.prev.x, now.x, alpha), y: lerp(game.prev.y, now.y, alpha), z: lerp(game.prev.z, now.z, alpha),
-      yaw: lerpAngle(game.prev.yaw, now.yaw, alpha), lean: lerp(game.prev.lean, now.lean, alpha),
-    } : now;
-    game.twistT += dt;
-    const tw = game.twistT < game.twistDur ? game.twistAmp * Math.sin(Math.PI * game.twistT / game.twistDur) : 0;
     const adt = freeze ? 0 : held ? dt * 0.05 : Math.min(dt, 0.1) * game.timeScale * hang;
-    anim.update(adt, animState());
+    const rf = riderFrame.frame({ dt, adt, alpha, prev: game.prev, now: snap(), rider, zone: !!popZoneAt(rider.x, rider.z), paused: game.paused });
+    const p = rf.p;
     view.applyPose(anim.pose);
-    // fun pass 1g: landing squash, down fast and back over FEEL.SQUASH_TIME
-    game.squashT = (game.squashT ?? 9) + adt;
-    const sqk = game.squashT / FEEL.SQUASH_TIME;
-    const squash = sqk < 1 ? FEEL.SQUASH * (game.squashK || 1) * (sqk < 0.25 ? sqk / 0.25 : 1 - (sqk - 0.25) / 0.75) : 0;
-    view.update({ ...p, yaw: p.yaw + tw, trick: rider.tricks.view(), switch: rider.switch, speed: rider.speedNow, squash }, adt);
+    view.update({ ...p, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash }, adt);
     if (game.camHold) {
       // a fixed camera for tools (shell-check screenshots): { pos: [x, y, z], at: [x, y, z] } in world space
       camera.position.set(...game.camHold.pos);
@@ -353,6 +350,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     } else chase.update({ ...rider, ...p, heading: p.yaw, speedNow: rider.speedNow }, dt, { portrait });
     zones.update(p, dt, camera);
     railZones.update(rider, dt, camera);
+    wallZones.update(rider, dt, camera);
     towHandle.update(rider, p);
     fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn || rider.burstT > 0, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
     sfx.update(rider);

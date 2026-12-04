@@ -10,6 +10,17 @@
 // On a rail: a tap or flick up pops off, a sideways or diagonal flick pops off with a spin, flick down swaps nose
 // and tail press, a drag down presses. On the tow: a tap or flick up lets go with a pop. Anywhere: a double tap
 // spends a full boost meter (fun pass 1d).
+//
+// Trick depth stage 0 (FABLE-TRICK-DEPTH-PLAN section 2): more fields, read by nothing in the rider yet, so the
+// game plays as before. Every field above keeps its meaning.
+//   pressDir  'up' | 'down' | null: the press the steering finger holds (source.pressDir)
+//   switchUp  one step: flick down on a rail (the same step as flipPress, which it replaces in stage 1)
+//   butter    one step, 'left' | 'right': a side or diagonal flick on the snow from a press (the flick's `press`)
+//   preFlick  one step, a direction: a side or diagonal flick on the snow with no press (the pre-wind buffer's input)
+//   release   one step, 'up' | 'down': the pressing finger lifted (decision 3: a charged press then pops)
+//   popPress  with pop from a flick up: the press that flick came from (a flick resets the anchor, so pressDir is
+//             already null that step; a tap pop from a press still sees pressDir)
+//   grabCell  the 8-way grab while holding (source.grabCell); `grab` stays the 4-way one until stage 3
 import { BOOST } from '../config.js';
 
 export function createControl(source) {
@@ -20,9 +31,11 @@ export function createControl(source) {
     lastTapAt: -Infinity,
     input(r) {
       let pop = false, tap = false, flick = null, slash = false, flipPress = false, boost = false;
+      let switchUp = false, butter = null, preFlick = null, release = null, popPress = null;
       for (const e of source.drain()) {
         if (e.type === 'down' || e.type === 'tap' || e.type === 'flick') c.lastTouch = r.time;
         if (e.type === 'boost') { boost = true; continue; }
+        if (e.type === 'release') { if (r.mode !== 'AIR') release = e.dir; continue; }
         // fun pass 1d: a second tap within BOOST.DOUBLE_TAP_MS is the burst, not a pop or a shifty
         if (e.type === 'tap') {
           const at = Number.isFinite(e.t) ? e.t : r.time * 1000;
@@ -37,17 +50,24 @@ export function createControl(source) {
           if (r.mode === 'AIR') flick = e.dir;
           else if (r.mode === 'GRIND') {
             const rail = r.grind && r.grind.kind === 'rail';
-            if (e.dir === 'down') flipPress = rail;
-            else if (e.dir === 'up') pop = true;
+            if (e.dir === 'down') { flipPress = rail; switchUp = rail; }
+            else if (e.dir === 'up') { pop = true; popPress = e.press || null; }
             else if (rail) flick = e.dir;
-          } else if (e.dir === 'up') pop = true;
+          } else if (e.dir === 'up') { pop = true; popPress = e.press || null; }
           else if (e.dir === 'down') slash = true;
-          else actions.push({ type: 'carve', dir: e.dir });
+          else {
+            actions.push({ type: 'carve', dir: e.dir });
+            if (e.press) butter = e.dir.includes('left') ? 'left' : 'right';
+            else if (e.quiet !== false) preFlick = e.dir; // a swipe in a run of steering is not a pre-wind
+          }
         }
       }
       return {
         steer: source.steer(), pop, tap, flick, slash, flipPress, boost,
         press: source.press ? source.press() : false,
+        pressDir: source.pressDir ? source.pressDir() : null,
+        popPress, switchUp, butter, preFlick, release,
+        grabCell: source.grabCell ? source.grabCell() : null,
         hold: source.holding ? source.holding() : false,
         grab: source.grab ? source.grab() : null,
       };

@@ -1,0 +1,129 @@
+// Colliders for everything that stands or hangs in the park and is not already a SOLID box (physics audit C.4):
+// buildings, vehicles, masts, signs, cables, fences, the finish arch, the hanging blocks. Built once from the layout
+// at load. Pure: no three.js, no DOM. The rider's body tests against them in sim/collide.js.
+//
+//   COLLIDERS                  [{ id, name, cls, shape: 'box' | 'capsule', box | a, b, r, setPiece? }]
+//   collidersNear(x, z, out)   the colliders in the 16 m strips of pz around z
+//
+// cls: 'solid'    stands on the snow, taller than a rider can hop: buildings, vehicles, masts, towers, fences
+//      'overhead' its underside is above the snow: hung blocks, the gate lintel, the arch truss, sign panels
+//      'thin'     cables, flag lines, thin posts (a touch is a WIRE TAP, never a crash)
+//      'soft'     flags and nets: never a contact, a wobble only
+// Box: { x0, x1, z0, z1, y0, y1 } (axis-aligned, park axes). Capsule: points a, b ([x, y, z]) and radius r.
+import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES } from './layout.js';
+import { groundAt } from './terrain.js';
+
+const g = groundAt;
+const out = [];
+const box = (id, name, cls, x0, x1, z0, z1, y0, y1, extra = {}) => out.push({ id, name, cls, shape: 'box', box: { x0, x1, z0, z1, y0, y1 }, ...extra });
+const cap = (id, name, cls, a, b, r, extra = {}) => out.push({ id, name, cls, shape: 'capsule', a, b, r, ...extra });
+const post = (r) => (r >= 0.12 ? 'solid' : 'thin');
+
+// SCENERY_BOXES: by kind (render/props/mainline.js draws them)
+for (const b of SCENERY_BOXES) {
+  const [cx, cz] = b.c, y = g(cx, cz) + (b.on || 0), k = b.kind || 'box';
+  if (k === 'crane') {
+    cap(b.id, `${b.name}: mast`, 'solid', [cx, y, cz], [cx, y + b.H, cz], 1.0);
+    cap(`${b.id}-jib`, `${b.name}: jib`, 'overhead', [cx - b.jib * 9, y + b.H + 0.8, cz], [cx + b.jib * 26, y + b.H + 0.8, cz], 0.7);
+  } else if (k === 'flags') cap(b.id, b.name, 'soft', [cx, y, cz], [cx, y + b.H, cz], 0.1);
+  else if (k === 'tower') cap(b.id, b.name, 'solid', [cx, y, cz], [cx, y + b.H, cz], 0.6);
+  else if (/POLE/.test(b.id) || b.id === 'MAST') cap(b.id, b.name, post(b.sx / 2), [cx, y, cz], [cx, y + b.H, cz], b.sx / 2);
+  else if (k === 'sign' || k === 'splitsign') {
+    // arrowSign: 2.6 m of panel per arrow, panels from 3.0 to 4.8 m, posts to 4.6 m
+    const wd = (k === 'splitsign' ? 3 : 2) * 2.6;
+    box(b.id, b.name, 'overhead', cx - wd / 2, cx + wd / 2, cz - 0.1, cz + 0.1, y + 3.0, y + 4.8);
+    for (const s of [-1, 1]) cap(`${b.id}-post${s}`, `${b.name}: post`, 'thin', [cx + s * (wd / 2 - 0.3), y, cz], [cx + s * (wd / 2 - 0.3), y + 4.6, cz], 0.08);
+  } else if (k === 'billboard' || b.id === 'PL-SIGN') {
+    // the panel is the top min(0.6 H, 4) m, on two posts 0.6 m inside its ends
+    box(b.id, b.name, 'overhead', cx - b.sx / 2, cx + b.sx / 2, cz - b.sz / 2, cz + b.sz / 2, y + b.H - Math.min(b.H * 0.6, 4), y + b.H);
+    for (const s of [-1, 1]) cap(`${b.id}-post${s}`, `${b.name}: post`, 'thin', [cx + s * (b.sx / 2 - 0.6), y, cz], [cx + s * (b.sx / 2 - 0.6), y + b.H, cz], 0.1);
+  } else {
+    const cls = b.on ? 'overhead' : 'solid';
+    // the Plumb's block (YDK5's set piece): an inverted rider is meant to tap its underside
+    box(b.id, b.name, cls, cx - b.sx / 2, cx + b.sx / 2, cz - b.sz / 2, cz + b.sz / 2, y, y + b.H, b.setPiece ? { setPiece: b.setPiece } : {});
+  }
+}
+for (const c of SCENERY_CABLES) cap(c.id, 'Power cable', 'thin', [c.from[0], g(c.from[0], c.from[1]) + c.from[2], c.from[1]], [c.to[0], g(c.to[0], c.to[1]) + c.to[2], c.to[1]], 0.05);
+// the cable that hangs the Plumb's block from its crane
+{
+  const blk = SCENERY_BOXES.find((b) => b.id === 'YDH1'), cr = SCENERY_BOXES.find((b) => b.id === 'YD-CRANE3');
+  if (blk && cr) {
+    const top = g(blk.c[0], blk.c[1]) + blk.on + blk.H, jib = g(cr.c[0], cr.c[1]) + cr.H + 0.8;
+    if (jib > top) cap('YDH1-cable', 'The Plumb: hook cable', 'thin', [blk.c[0], top, blk.c[1]], [blk.c[0], jib, blk.c[1]], 0.08);
+  }
+}
+
+// the Scrap Garden's scenery (render/props/park.js)
+const S = SCENERY || {};
+for (const c of S.towerCranes || []) {
+  const [x, z] = c.at, y = g(x, z), d = Math.hypot(c.armToward[0] - x, c.armToward[1] - z) || 1;
+  const ux = (c.armToward[0] - x) / d, uz = (c.armToward[1] - z) / d;
+  cap(c.id, 'Garden crane: mast', 'solid', [x, y, z], [x, y + c.height, z], 1.0);
+  cap(`${c.id}-jib`, 'Garden crane: jib', 'overhead', [x, y + c.height, z], [x + ux * c.arm, y + c.height, z + uz * c.arm], 0.7);
+  if (c.holds) cap(`${c.id}-cable`, 'Garden crane: hoop cable', 'thin', [HOOP.at[0], g(HOOP.refPx, HOOP.refPz) + HOOP.heightAbove + 2.2, HOOP.at[1]], [HOOP.at[0], y + c.height, HOOP.at[1]], 0.06);
+}
+for (const [x, z] of S.floodlights || []) cap(`FLOOD@${x},${z}`, 'Garden floodlight', 'solid', [x, g(x, z), z], [x, g(x, z) + 12, z], 0.4);
+// the two containers stood on end (park.js gateContainers): 2.44 x 2.59 m on the ground, 11.9 m tall
+for (const [x, z] of S.gateContainers || []) box(`GATE@${x},${z}`, 'Garden gate container (on end)', 'solid', x - 1.22, x + 1.22, z - 1.295, z + 1.295, g(x, z), g(x, z) + 11.9);
+if (S.canopy) {
+  const [x, z] = S.canopy.at;
+  box('CANOPY', 'Garden tent canopy', 'overhead', x - 2.3, x + 2.3, z - 2.3, z + 2.3, g(x, z) + 2.0, g(x, z) + 3.1);
+  for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) cap(`CANOPY-post${dx}${dz}`, 'Tent post', 'thin', [x + dx * 1.6, g(x, z), z + dz * 1.6], [x + dx * 1.6, g(x, z) + 2.3, z + dz * 1.6], 0.04);
+}
+if (S.flags) cap('GARDEN-FLAGS', 'Garden flag line', 'thin', [S.flags.from[0], g(...S.flags.from) + S.flags.height, S.flags.from[1]], [S.flags.to[0], g(...S.flags.to) + S.flags.height, S.flags.to[1]], 0.1);
+// the tyre hoop's ring (its hole is the HOOP gap): 12 capsules round it, soft (a brush of the tyre wobbles it: the
+// threaded gap is tuned on a path that grazes it)
+if (HOOP) {
+  const y = g(HOOP.refPx, HOOP.refPz) + HOOP.heightAbove, R = HOOP.innerR + HOOP.tubeR;
+  for (let i = 0; i < 12; i++) {
+    const a0 = i * Math.PI / 6, a1 = (i + 1) * Math.PI / 6;
+    cap(`H1-ring${i}`, 'Tyre hoop ring', 'soft', [HOOP.at[0] + Math.cos(a0) * R, y + Math.sin(a0) * R, HOOP.at[1]], [HOOP.at[0] + Math.cos(a1) * R, y + Math.sin(a1) * R, HOOP.at[1]], HOOP.tubeR, { group: 'H1' });
+  }
+}
+// the finish arch: two towers and the truss with its banner
+{
+  const f = FINISH, top = Math.max(g(f.px0, f.pz), g(f.px1, f.pz)) + f.height;
+  for (const x of [f.px0 - 0.6, f.px1 + 0.6]) cap(`FIN-tower${x < 0 ? 'L' : 'R'}`, 'Finish arch tower', 'solid', [x, g(x, f.pz), f.pz], [x, top, f.pz], 0.5);
+  box('FIN-beam', 'Finish arch truss and banner', 'overhead', f.px0, f.px1, f.pz - 0.5, f.pz + 0.5, top - 2.2, top + 1.0);
+}
+for (const lg of LIFT_GATES) box(`${lg.id}-beam`, 'Lift gate bar', 'overhead', lg.at[0] - 2.4, lg.at[0] + 2.4, lg.at[1] - 0.2, lg.at[1] + 0.2, g(...lg.at) + 3.0, g(...lg.at) + 3.6);
+// the event kit (render/props/mainline.js places it by rule): lip flags, flood towers at the Kings and the Last Send
+for (const k of KICKERS) {
+  if (!k.zone || k.zone === 'garden') continue;
+  if (k.H >= 2.5 && k.W >= 5) for (const s of [-1, 1]) { const x = k.c[0] + s * (k.W / 2 + 2.2), z = k.c[1] - 1.5; cap(`FLAG-${k.id}${s < 0 ? 'L' : 'R'}`, 'Lip flag', 'soft', [x, g(x, z), z], [x, g(x, z) + 4, z], 0.1); }
+  if (/^PLX/.test(k.id)) { const x = k.c[0] - k.W / 2 - 6, z = k.c[1] + 6; cap(`TOWER-${k.id}`, 'Floodlight tower', 'solid', [x, g(x, z), z], [x, g(x, z) + 14.6, z], 0.6); }
+  if (k.id === 'LSK1') for (const s of [-1, 1]) { const x = s * (k.W / 2 + 5), z = k.c[1] + 12; cap(`TOWER-LSK1${s < 0 ? 'L' : 'R'}`, 'Floodlight tower', 'solid', [x, g(x, z), z], [x, g(x, z) + 16.6, z], 0.6); }
+}
+// the catch fences beside the Kings and the Last Send (1.2 m)
+const fence = (id, pts, h) => { for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; cap(`${id}-${i}`, 'Catch fence', 'solid', [ax, g(ax, az) + h / 2, az], [bx, g(bx, bz) + h / 2, bz], h / 2, { group: id }); } };
+fence('CATCH-KINGS', [[-17, 1160], [-17, 1240], [-17, 1320], [-17, 1400], [-17, 1480]], 1.2);
+for (const s of [-1, 1]) fence(`CATCH-LS${s < 0 ? 'L' : 'R'}`, [[s * 17, 2085], [s * 19, 2180], [s * 22, 2240]], 1.2);
+// the tennis court (COURT-1): the net across it (soft) and the chain-link fence on its long sides
+for (const t of TERRAFORM) if (t.id === 'COURT-1') {
+  const zc = (t.pz0 + t.pz1) / 2;
+  cap('COURT-NET', 'Tennis net', 'soft', [t.px0 + 3, g(t.px0 + 3, zc) + 0.55, zc], [t.px1 - 3, g(t.px1 - 3, zc) + 0.55, zc], 0.5);
+  for (const x of [t.px0, t.px1]) cap(`COURT-FENCE${x}`, 'Court chain-link fence', 'solid', [x, g(x, t.pz0) + 1.6, t.pz0], [x, g(x, t.pz1) + 1.6, t.pz1], 1.3, { group: 'COURT-FENCE' });
+}
+for (const t of [...TREES, ...TALL_TREES]) cap(`TREE@${t.px.toFixed(0)},${t.pz.toFixed(0)}`, 'Tree', 'solid', [t.px, g(t.px, t.pz), t.pz], [t.px, g(t.px, t.pz) + 6 * (t.scale || 1), t.pz], 0.5, { group: 'TREES' });
+
+// extents, for the strips
+for (const c of out) {
+  const xs = c.shape === 'box' ? [c.box.x0, c.box.x1] : [c.a[0], c.b[0]], zs = c.shape === 'box' ? [c.box.z0, c.box.z1] : [c.a[2], c.b[2]];
+  const r = c.r || 0;
+  c.aabb = { x0: Math.min(...xs) - r, x1: Math.max(...xs) + r, z0: Math.min(...zs) - r, z1: Math.max(...zs) + r };
+}
+export const COLLIDERS = out;
+
+const STRIP = 16, PAD = 3; // m: a strip holds every collider within PAD of it
+const strips = new Map();
+for (const c of out) {
+  for (let i = Math.floor((c.aabb.z0 - PAD) / STRIP); i <= Math.floor((c.aabb.z1 + PAD) / STRIP); i++) {
+    if (!strips.has(i)) strips.set(i, []);
+    strips.get(i).push(c);
+  }
+}
+const NONE = [];
+/** The colliders that may be within PAD m of (x, z) (their strip of pz; x is filtered by the caller's test). */
+export function collidersNear(x, z) {
+  return strips.get(Math.floor(z / STRIP)) || NONE;
+}

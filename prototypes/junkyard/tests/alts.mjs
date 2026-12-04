@@ -8,6 +8,7 @@ import * as L from '../src/park/layout.js';
 import { kickerSpan } from '../src/park/layout.js';
 import { solidAt } from '../src/park/solids.js';
 import { snowAt, shapeInfo } from '../src/park/terrain.js';
+import { WALL_GEOM } from '../src/sim/rider.js';
 import { FOOTPRINTS, distanceTo, toWorldFrame, rotFrame, quarterExtent } from '../src/park/footprints.js';
 
 export const DT = 1 / 120;
@@ -62,7 +63,11 @@ export function approach(f) {
   if (f.lipPx !== undefined) { // a quarter: ride into its face at 40 degrees
     const side = f.side || 1, mid = (f.pz0 + f.pz1) / 2, foot = quarterExtent(f).x0;
     const entry = [foot - side * 10, mid - 12];
-    return { entry, h: side * 40 * DEG, pts: [[entry[0] - side * 4, entry[1] - 8], entry, [f.lipPx + side * 3, mid + 2]], end: true, hit: (e) => e.type === 'takeoff' && e.from === f.id };
+    // a contour wall (FABLE-REVIEW 2a, every mountain one) is also used by a carve or a lip slash on it, and the
+    // rider rides it and back out onto the snow (aiming past its lip would steer the air out over the deck)
+    const hit = (e) => (e.type === 'takeoff' && e.from === f.id) || (e.type === 'wall' && e.kind && e.id === f.id);
+    if (WALL_GEOM[f.id]) return { entry, h: side * 40 * DEG, pts: [[entry[0] - side * 4, entry[1] - 8], entry, [f.lipPx + side * 2, mid + 2], [foot - side * 6, mid + 40]], end: true, hit };
+    return { entry, h: side * 40 * DEG, pts: [[entry[0] - side * 4, entry[1] - 8], entry, [f.lipPx + side * 3, mid + 2]], end: true, hit };
   }
   if (f.pzPeak !== undefined) { // a spine: ridden over its crest
     return { entry: [f.px, f.pz0], h: 0, pts: [[f.px, f.pz0 - 14], [f.px, f.pz0], [f.px, f.pz1 + 25]], hit: (e) => e.type === 'takeoff' && e.from === f.id, on: (r) => r.z > f.pzPeak - 1 && Math.abs(r.x - f.px) < f.W / 2 && shapeInfo(r.x, r.z).id === f.id };
@@ -125,11 +130,12 @@ export function rideFrom(f, a, best, follow = false) {
       if (hitT < 0 && a.hit(e)) hitT = t;
       if (hitT >= 0 && e.type === 'takeoff') landed = false;
       if (e.type === 'respawn') why = `respawned (${e.reason}) at (${r.x.toFixed(1)}, ${r.z.toFixed(1)})`;
-      if (hitT >= 0 && (e.type === 'land' || e.type === 'grind-end')) landed = true;
+      if (hitT >= 0 && (e.type === 'land' || e.type === 'grind-end' || (e.type === 'wall' && e.kind))) landed = true;
     }
     if (hitT < 0 && a.on && a.on(r)) { hitT = t; landed = true; }
     // the exit: the first step riding the snow after the hit (off the box or the spine's crest for those)
-    if (hitT >= 0 && !exit && landed && r.mode === MODE.RIDE && !(a.on && a.on(r))) exit = { x: r.x, z: r.z, speed: r.speed, heading: r.heading, t };
+    // (off a contour wall: where the rider leaves the wall)
+    if (hitT >= 0 && !exit && landed && r.mode === MODE.RIDE && !r.wallRide && !(a.on && a.on(r))) exit = { x: r.x, z: r.z, speed: r.speed, heading: r.heading, t };
     if (why) break;
     if (exit && follow) {
       if (Math.floor(t * 20) !== Math.floor((t - DT) * 20)) path.push([r.x, r.z, t - exit.t]);

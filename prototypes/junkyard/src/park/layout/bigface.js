@@ -6,9 +6,9 @@
 
 import { kick, rail, funbox, spine, bonk, wall, collect } from './field.js';
 
+// Sister One and the Crossroads kicker are cluster members now (layout/clusters.js CL2, CL3)
 const LINE_KICKERS = [
   // C16: L20 W7 H4.0 lip 24, v 19.5 (lip about 70 km/h). Air 2.3 s, 42 m over the excavator; lands near 254 on 24 degrees
-  { id: 'BFS1', name: 'Sister One', c: [0, 212], L: 20, W: 7, H: 4.0, lip: 24, v: 19.5, land: [222, 290] },
   // C17: L13 W10 H3.8 lip 30 with a 10 m deck, v 20.5 (lip about 74 km/h). Air 2.8 s, 48 m over the cabins and the
   // cable; lands near 346 on 29 degrees. Named gap CABIN FEVER
   { id: 'BFS2', name: 'Sister Two', c: [0, 298], L: 13, W: 10, H: 3.8, lip: 30, deck: 10, v: 20.5, land: [314, 378] },
@@ -16,7 +16,7 @@ const LINE_KICKERS = [
   // lands near 453 on 22 degrees, in the Crossroads powder. Named gap HAUL ROAD
   { id: 'BFS3', name: 'Sister Three', c: [0, 396], L: 24, W: 8, H: 5.5, lip: 22, v: 25, land: [416, 480] },
   // dense park (FABLE-REVIEW 3.2): the Crossroads on the main line (BFS3 to BTR1 measured 7.1 s)
-  { id: 'CRK0', name: 'Crossroads kicker', c: [0, 488], L: 7, W: 8, H: 1.8, lip: 22, v: 14, land: [492, 520] },
+  // FABLE-FEATURE-PLAN 3.2 (CL3's centre, a little taller): H 2.4 lip 26, so the Block Hop and the depot step after it differ
 ].map((k) => ({ ...k, zone: 'bigface' }));
 
 export const GAPS = [
@@ -40,7 +40,7 @@ export const SCENERY_BOXES = [
     .map(([x, z, sx, sz], i) => ({ id: `BF-CHALET${i + 1}`, name: 'Chalet', kind: 'chalet', c: [x, z], sx, sz, H: i % 3 ? 4 : 5.4, colour: ['#5a3b26', '#6b4a32', '#4a3222'][i % 3] })),
 ];
 // the cable between the poles at pz 336 (scenery)
-export const SCENERY_CABLES = [{ id: 'BF-CABLE', from: [-15.5, 336, 7.6], to: [15.5, 336, 7.6] }];
+export const SCENERY_CABLES = [{ id: 'BF-CABLE', from: [-15.5, 336, 5.0], to: [15.5, 336, 5.0] }];
 
 // ---- Dense park: the fields (layout/field.js) ----
 // Each Sister stands in a row of six take-offs across the face, in three columns each side of the line (at about
@@ -52,38 +52,48 @@ export const SCENERY_CABLES = [{ id: 'BF-CABLE', from: [-15.5, 336, 7.6], to: [1
 const FACE = collect(
   // Sister One (lip 212)
   { KICKERS: [
-    kick('BFA2', 'BFS1', 'Face kicker', 10, 210, 'S'),
     kick('BFA3', 'BFS1', 'Face kicker', -22, 212, 'L'),
-    kick('BFA4', 'BFS1', 'Face kicker', 22, 210, 'M'),
-    kick('BFA5', 'BFS1', 'Big face kicker', -36, 214, 'XL'),
-    kick('BFA6', 'BFS1', 'Spur hip', 36, 212, 'M', { rot: 22 }),
+    kick('BFA4', 'BFS1', 'Face kicker', 22, 210, 'M', { L: 9, W: 6, H: 2.6, lip: 16 }),
+    kick('BFA5', 'BFS1', 'Big face kicker', -36, 214, 'XL', { L: 14, W: 12, H: 3.0, lip: 22 }),
+    kick('BFA6', 'BFS1', 'Spur hip', 36, 212, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: 22 }),
   ] },
-  { KICKERS: [kick('BFA1', 'BFS1', 'Face step-down', -10, 206, 'WEDGE', { W: 8 })] },
-  { BONKS: [bonk('BFA7', 'BFS1', 'panel', 10.8, 211.5, 'BFA2'), bonk('FLA5', 'YDK1', 'lamp', -95.4, 197.5, 'FLA1'), bonk('BCA4', 'CTK1', 'panel', 96.8, 205.5, 'BCA1')] },
+  { BONKS: [bonk('BFA7', 'BFS1', 'panel', 8.3, 211.5, 'BFA2'), bonk('FLA5', 'YDK1', 'lamp', -95.4, 197.5, 'FLA1'), bonk('BCA4', 'CTK1', 'panel', 96.8, 205.5, 'BCA1')] },
   // between One and Two: a spine each side and a quarter on the right spur's flank
-  { KICKERS: [kick('BFF1', 'BFS2', 'Spur kicker', -46, 262, 'S'), kick('BFF2', 'BFS2', 'Spur kicker', -46, 286, 'L')] },
+  // (physics audit: BFF2 286 to 304; with the launch law the main line's approach no longer reaches it at 286)
+  { KICKERS: [kick('BFF1', 'BFS2', 'Spur kicker', -46, 262, 'S', { L: 4, H: 1.0, lip: 24 }), kick('BFF2', 'BFS2', 'Spur kicker', -46, 304, 'L')] },
   // Sister Two (lip 298, on the bench)
   { KICKERS: [
-    kick('BFB1', 'BFS2', 'Bench table', -22, 298, 'TABLE'),
-    kick('BFB2', 'BFS2', 'Bench kicker', 10, 297, 'S'),
-    kick('BFB3', 'BFS2', 'Bench kicker', 22, 298, 'L'),
-    kick('BFB5', 'BFS2', 'Big bench kicker', 36, 297, 'XL'),
-    kick('BFB6', 'BFS2', 'Spur hip', -36, 297, 'M', { rot: -22 }),
+    kick('BFB1', 'BFS2', 'Bench table', -22, 298, 'TABLE', { L: 8, W: 10, H: 1.6, lip: 16 }),
+    kick('BFB2', 'BFS2', 'Bench kicker', 10, 297, 'S', { L: 5, W: 5, H: 1.4, lip: 22 }),
+    kick('BFB3', 'BFS2', 'Bench kicker', 22, 298, 'L', { L: 9, W: 8, H: 2.8, lip: 32 }),
+    kick('BFB5', 'BFS2', 'Big bench kicker', 36, 297, 'XL', { L: 14, W: 10, H: 3.0, lip: 22 }),
+    kick('BFB6', 'BFS2', 'Spur hip', -36, 297, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: -22 }),
   ] },
   { RAILS: [rail('BFB4', 'BFS2', 'Bench ledge', 'ledge', null, [[-10, 289.5, 0.5], [-10, 297.5, 0.5]])] },
   // between Two and Three
-  { KICKERS: [kick('BFF4', 'BFS3', 'Spur kicker', 46, 364, 'S')] },
-  // stage 3 (FABLE-REVIEW 3.3): a face wedge on the left spur's sub-lane between Two and Three (where BFF5 stood), and
-  // one each side on the Haul Road's powder between Three and the Crossroads
+  // FABLE-FEATURE-PLAN 4.1 M4 (catalogue B-018): a three-ramp side line down the right spur below the chalet
+  // BF-CHALET2, small, medium, large (24 m, then 84 m between); BFF4 grows from an S to the large one
   { KICKERS: [
-    kick('BFM1', 'BFS2', 'Spur wedge', -42, 346, 'WEDGE'),
-    kick('BFM2', 'BFS3', 'Road wedge', 46, 464, 'WEDGE'),
-    kick('BFM3', 'BFS3', 'Road wedge', -30, 456, 'WEDGE'),
+    kick('BFF5', 'BFS2', 'Chalet kicker', 46, 252, 'S', { L: 4, W: 5, H: 0.8, lip: 10 }),
+    kick('BFF6', 'BFS2', 'Chalet kicker', 54, 280, 'S', { L: 6, W: 5, H: 1.4, lip: 16 }),
+    kick('BFF4', 'BFS3', 'Spur kicker', 38, 372, 'S', { L: 10, W: 8, H: 2.4, lip: 22 }),
+  ] },
+  // FABLE-FEATURE-PLAN 4.1 M7 (catalogue F-057, F-059, F-062): the village descent's natural hits in place of the
+  // road and spur wedges (BFM1, BFM3): a hump at the chalet's corner, a snow lip beside the power poles, and two
+  // mounds 5 m apart as a gate on the Haul Road's powder
+  { KICKERS: [
+    kick('BFM1', 'BFS2', 'Chalet hump', -40, 370, 'WEDGE', { L: 5, W: 6, H: 1.0, lip: 8 }),
+    kick('BFM4', 'BFS2', 'Pole lip', 22, 340, 'WEDGE', { L: 5, W: 6, H: 0.8, lip: 14 }),
+    kick('BFM3', 'BFS3', 'Gate mound', -34, 468, 'WEDGE', { L: 6, W: 7, H: 1.2, lip: 10 }),
+    kick('BFM5', 'BFS3', 'Gate mound', -30, 456, 'WEDGE', { L: 4, H: 0.5, lip: 8, W: 7 }),
+    // the right side's road hit stays (the plan moved it into the gate; the spur's line and BFC6 then ran 5 s to
+    // the Crossroads)
+    kick('BFM2', 'BFS3', 'Road step', 46, 474, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
   ] },
   // Sister Three (lip 396, before the Haul Road)
   { KICKERS: [
-    kick('BFC2', 'BFS3', 'Road kicker', -24, 396, 'M'),
-    kick('BFC5', 'BFS3', 'Road kicker', 26, 396, 'L'),
+    kick('BFC2', 'BFS3', 'Road kicker', -24, 396, 'M', { L: 7, W: 8, H: 1.2, lip: 8 }),
+    kick('BFC5', 'BFS3', 'Road kicker', 26, 396, 'L', { L: 12, W: 8, H: 3.0, lip: 18 }),
     kick('BFC6', 'BFS3', 'Spur hip', 38, 396, 'M', { rot: 10 }),
   ] },
   { RAILS: [
@@ -92,14 +102,17 @@ const FACE = collect(
   ] },
   // The Flume (left of the spur): rows beside The Scoop and Yard Gate
   { KICKERS: [
-    kick('FLA1', 'YDK1', 'Flume kicker', -96, 196, 'M'),
-    kick('FLA2', 'YDK1', 'Flume kicker', -136, 194, 'S'),
+    kick('FLA1', 'YDK1', 'Flume kicker', -96, 196, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }),
+    kick('FLA2', 'YDK1', 'Flume kicker', -136, 194, 'S', { L: 6, W: 6, H: 1.4, lip: 16 }),
     kick('FLA3', 'YDK1', 'Flume table', -150, 198, 'TABLE'),
-    kick('FLA4', 'YDK1', 'Flume hip', -86, 192, 'S', { rot: 15 }),
-    kick('FLB1', 'YDK2', 'Flume kicker', -96, 396, 'M'),
+    kick('FLA4', 'YDK1', 'Flume hip', -86, 192, 'S', { L: 5, W: 6, H: 0.7, lip: 12, rot: 15 }),
+    kick('FLB1', 'YDK2', 'Flume kicker', -96, 396, 'M', { L: 6, W: 6, H: 1.8, lip: 28 }),
     kick('FLB2', 'YDK2', 'Flume kicker', -136, 396, 'L'),
-    kick('FLB4', 'YDK2', 'Flume step-down', -84, 398, 'WEDGE'),
+    kick('FLB4', 'YDK2', 'Flume step-down', -84, 398, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
   ] },
+  // FABLE-FEATURE-PLAN 4.1 M6 (catalogue C-008): a rail along the Scoop's left shoulder to its lip, slid off into the
+  // Scoop's landing
+  { RAILS: [rail('FLA6', 'YDK1', 'Scoop lip rail', 'round', 'pink', [[-121.5, 184, 0.6], [-121.5, 196, 0.6]], { group: 'YDK1' })] }, // on the Scoop: its group
   { RAILS: [
     rail('FLB5', 'YDK2', 'Flume bar', 'flat', 'craneYellow', [[-76, 384, 0.7], [-76, 394, 0.7]]),
     rail('FLB3', 'YDK2', 'Flume ledge', 'ledge', null, [[-150, 382, 0.5], [-150, 394, 0.5]]),
@@ -107,26 +120,32 @@ const FACE = collect(
   // stage 3 (FABLE-REVIEW 3.3): the side faces' sub-lanes (about -95 and -135, 95 and 135) get a take-off half way
   // between the rows and one on the middle row, so the Flume and the Backcountry have a hit every 50 m of face
   { KICKERS: [
-    kick('FLM1', 'YDK1', 'Flume face wedge', -90, 244, 'WEDGE'),
-    kick('FLM2', 'YDK1', 'Flume face wedge', -144, 250, 'WEDGE'),
-    kick('FLM3', 'YDK1', 'Flume bench kicker', -96, 300, 'S'),
-    kick('FLM4', 'YDK1', 'Flume bench kicker', -138, 300, 'S'),
-    kick('FLM5', 'YDK2', 'Flume face wedge', -96, 346, 'WEDGE'),
-    kick('FLM6', 'YDK2', 'Flume face wedge', -136, 346, 'WEDGE'),
-    kick('BCM1', 'CTK1', 'Pass face wedge', 86, 244, 'WEDGE'),
-    kick('BCM2', 'CTK1', 'Pass face wedge', 136, 250, 'WEDGE'),
-    kick('BCM3', 'CTK2', 'Pass face wedge', 90, 346, 'WEDGE'),
-    kick('BCM4', 'CTK2', 'Pass face wedge', 136, 346, 'WEDGE'),
+    kick('FLM1', 'YDK1', 'Flume face wedge', -90, 244, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
+    kick('FLM2', 'YDK1', 'Flume face wedge', -144, 250, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6 }),
+    // FABLE-FEATURE-PLAN 5 (catalogue C-012): the mirror pair of bench kickers become small snow tables, unequal
+    kick('FLM3', 'YDK1', 'Flume snow table', -96, 300, 'TABLE', { L: 6, W: 6, H: 1.0, lip: 16, deck: 4 }),
+    kick('FLM4', 'YDK1', 'Flume snow table', -138, 300, 'TABLE', { L: 6, W: 7, H: 1.4, lip: 20, deck: 4 }),
+    kick('FLM5', 'YDK2', 'Flume face wedge', -92, 362, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20 }),
+    kick('FLM6', 'YDK2', 'Flume face wedge', -132, 330, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
+    kick('BCM2', 'CTK1', 'Pass face wedge', 136, 250, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6 }),
+    kick('BCM4', 'CTK2', 'Pass face wedge', 140, 342, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
+  ] },
+  // FABLE-FEATURE-PLAN 4.1 M5 (catalogue D-007): the left ridge's group of three below the Wedge in place of the
+  // face-wedge column (BCM1, BCM3): two small wedges and a hump stepping down toward the line, landing back on the
+  // Wedge's landing as D-007 does on K1's
+  { KICKERS: [
+    kick('BCM1', 'CTK1', 'Ridge wedge', 86, 244, 'WEDGE', { W: 4, H: 0.5, lip: 10 }),
+    kick('BCM5', 'CTK1', 'Ridge wedge', 91, 253, 'WEDGE', { W: 4, H: 0.8, lip: 14 }),
+    kick('BCM6', 'CTK1', 'Ridge hump', 96, 262, 'WEDGE', { L: 5, W: 6, H: 1.0, lip: 8 }),
   ] },
   // The Backcountry (right of the spur): rows beside the Wedge, the Slab and the Cannon
   { KICKERS: [
-    kick('BCA1', 'CTK1', 'Pass kicker', 96, 204, 'M'),
+    kick('BCA1', 'CTK1', 'Pass kicker', 96, 204, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }),
     kick('BCA2', 'CTK1', 'Pass kicker', 134, 206, 'L'),
-    kick('BCA3', 'CTK1', 'Pass hip', 150, 202, 'S', { rot: -15 }),
+    kick('BCA3', 'CTK1', 'Pass hip', 150, 202, 'S', { L: 5, W: 6, H: 0.7, lip: 12, rot: -15 }),
     kick('BCB1', 'CTK2', 'Pass table', 134, 298, 'TABLE'),
-    kick('BCB2', 'CTK2', 'Pass kicker', 96, 296, 'S'),
-    kick('BCB3', 'CTK2', 'Pass hip', 150, 298, 'M', { rot: -20 }),
-    kick('BCC1', 'CTK3', 'Pass kicker', 96, 396, 'L'),
+    kick('BCB2', 'CTK2', 'Pass step', 96, 304, 'S', { L: 4, W: 8, H: 0.9, lip: 16 }),
+    kick('BCB3', 'CTK2', 'Pass hip', 150, 298, 'M', { L: 9, W: 6, H: 2.6, lip: 24, rot: -20 }),
     kick('BCC2', 'CTK3', 'Pass kicker', 134, 396, 'M'),
   ] },
   { RAILS: [
@@ -137,14 +156,14 @@ const FACE = collect(
   // staggered rows (pz about 494 and 514) within 26 m of the lane's line kicker (YDK4, CRK0, CTK0); the features
   // between the lanes (CRA5, CRA6) belonged to nobody and are gone
   { KICKERS: [
-    kick('CRA1', 'CROSS', 'Crossroads kicker', -12, 514, 'S'),
-    kick('CRA4', 'CROSS', 'Crossroads kicker', 24, 516, 'M'),
-    kick('CRA7', 'CROSS', 'Crossroads kicker', -100, 494, 'S'),
-    kick('CRA8', 'CROSS', 'Crossroads kicker', 128, 516, 'M'),
-    kick('CRA10', 'CROSS', 'Crossroads kicker', 138, 496, 'S'),
-    kick('CRA11', 'CROSS', 'Crossroads kicker', -102, 516, 'M'),
+    kick('CRA1', 'CROSS', 'Crossroads kicker', -12, 514, 'S', { L: 5, W: 5, H: 1.4, lip: 22 }),
+    kick('CRA4', 'CROSS', 'Crossroads kicker', 24, 516, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }),
+    kick('CRA7', 'CROSS', 'Crossroads kicker', -100, 494, 'S', { L: 5, W: 6, H: 0.7, lip: 12 }),
+    kick('CRA8', 'CROSS', 'Crossroads kicker', 128, 516, 'M', { L: 6, W: 7, H: 1.2, lip: 16 }),
+    kick('CRA10', 'CROSS', 'Crossroads kicker', 138, 496, 'S', { L: 6, W: 6, H: 1.4, lip: 16 }),
+    kick('CRA11', 'CROSS', 'Crossroads kicker', -102, 516, 'M', { L: 6, W: 6, H: 1.8, lip: 28 }),
     kick('CRA13', 'CROSS', 'Crossroads table', -27, 524, 'TABLE'),
-    kick('CRA15', 'CROSS', 'Crossroads table', -132, 514, 'TABLE'), // C-031
+    kick('CRA15', 'CROSS', 'Crossroads table', -132, 514, 'TABLE', { L: 7, W: 8, H: 1.4, lip: 16, deck: 5 }), // C-031
   ] },
   { RAILS: [
     rail('CRA2', 'CROSS', 'Crossroads rail', 'round', 'pink', [[12, 496, 0.8], [12, 510, 0.8]]),

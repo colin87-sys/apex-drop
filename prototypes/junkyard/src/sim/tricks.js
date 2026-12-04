@@ -173,6 +173,20 @@ export function createTricks(r, emit) {
       if (a && !a.done) { twist(); emit({ type: 'trick-flourish', kind: a.kind }); return; }
       shifty(left);
     },
+    /**
+     * Physics audit C.4: a smack (the body hit a solid object in the air). The trick turning is cancelled (not
+     * scored), the buffered flicks dropped and the body levelled to the nearest flat pose, so the landing grades
+     * at worst SKETCHY and never bails; the chain drops a step. Returns true when a trick was cancelled.
+     */
+    smack() {
+      const a = st.active;
+      const cancelled = !!(a && !a.done && a.kind !== 'shifty');
+      if (cancelled) { st.list = st.list.filter((t) => t !== a); st.active = null; }
+      st.queue = [];
+      st.yaw = Math.round(st.yaw / PI) * PI; st.pitch = Math.round(st.pitch / (2 * PI)) * 2 * PI; st.tilt = 0;
+      api.dropChain();
+      return cancelled;
+    },
     /** Advance the air: rotation, holds, grabs and the auto level. */
     step(dt, { hold = false, grab = null, left = Infinity } = {}) {
       const a = st.active;
@@ -299,14 +313,17 @@ export function createTricks(r, emit) {
       st.snap.t += dt;
       if (st.snap.t >= snapTime) st.snap = null;
     },
-    /** The rotation the view applies now (radians): { yaw, pitch, tilt, shifty, grab, grabBlend }. */
+    /** The rotation now (radians): { yaw, pitch, tilt, shifty, grab, grabBlend, active, sign, target, progress }. */
     view() {
       let { yaw, pitch, tilt } = st;
       if (st.snap) {
         const k = 1 - clamp(st.snap.t / 0.12, 0, 1);
         yaw = st.snap.yaw * k; pitch = st.snap.pitch * k; tilt = st.snap.tilt * k;
       }
-      return { yaw, pitch, tilt, shifty: st.shifty, grab: st.grab, grabBlend: st.grabBlend, grabT: st.grabT, active: st.active && !st.active.done ? st.active.kind : null, sign: st.active ? st.active.sign || 0 : 0, queued: st.queue.length };
+      // target and progress (radians) of the trick turning now, for the view's rotation filter (read-only)
+      const a = st.active && !st.active.done ? st.active : null;
+      return { yaw, pitch, tilt, shifty: st.shifty, grab: st.grab, grabBlend: st.grabBlend, grabT: st.grabT, active: a ? a.kind : null, sign: st.active ? st.active.sign || 0 : 0, queued: st.queue.length,
+        target: a ? a.target : 0, progress: a ? a.progress : 0 };
     },
   };
   return api;

@@ -11,6 +11,7 @@ import { createRider, MODE } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import * as L from '../src/park/layout.js';
 import { mulberry32 } from '../src/park/layout.js';
+import { PIPE } from '../src/config.js';
 import { shapeInfo, snowAt, slopeAlong } from '../src/park/terrain.js';
 
 // a take-off with no kicker id over a spine or a turned kicker (a hip) is that feature's: the rider's take-off
@@ -41,7 +42,7 @@ export const restFor = (line, z, x = 0) => RESTS.find(([l, a, b, x0, x1]) => l.t
  * tests/lines.test.mjs. Options: `rider` (a rider already placed) and `ap` (its autopilot) to ride from mid-line.
  * Returns { hits, gaps, time, z, respawns, airs }.
  */
-export function rideFlow(line, { seed = 0, toZ = 2290, rider = null, ap = null, maxT = 260 } = {}) {
+export function rideFlow(line, { seed = 0, toZ = 2290, rider = null, ap = null, maxT = 260, boxes = false } = {}) {
   const r = rider || createRider();
   const pilot = ap || createAutopilot({ line });
   const rnd = mulberry32(seed || 1);
@@ -52,6 +53,13 @@ export function rideFlow(line, { seed = 0, toZ = 2290, rider = null, ap = null, 
   let last = rider ? null : { id: 'START', t1: 0, z1: r.z, x1: r.x };
   let speedSum = 0, speedN = 0, respawns = 0, finish = null;
   const crashes = []; // the rider ran into a building or a slab's side (rider.js 'wall' events)
+  let onWall = null; // on a contour wall since { t, z, x }
+  // a hit on a contour wall starts where the rider rode onto the wall
+  const fromWall = () => {
+    if (!onWall || !cur) return;
+    Object.assign(cur, { t0: onWall.t, z0: onWall.z, x0: onWall.x, onWall: true });
+    if (cur.gap) Object.assign(cur.gap, { t1: onWall.t, dt: onWall.t - cur.gap.t0, z1: onWall.z, x1: onWall.x });
+  };
   const startHit = (id, kind, e) => {
     if (cur) return; // a hit inside a hit (a hop at a rail's end onto the next) runs on
     cur = { id, kind, t0: t, z0: r.z, x0: r.x, path: [], v0: r.speed };
@@ -79,17 +87,31 @@ export function rideFlow(line, { seed = 0, toZ = 2290, rider = null, ap = null, 
     t += DT;
     if (!cur && r.mode === MODE.RIDE) { speedSum += r.speed; speedN++; }
     if (cur && r.mode === MODE.AIR && Math.round(t / DT) % 3 === 0) cur.path.push([r.x, r.z, r.y - snowAt(r.x, r.z), t - cur.t0]);
+    if (r.wallRide && !onWall) onWall = { t, z: r.z, x: r.x };
     for (; seen < r.events.length; seen++) {
       const e = r.events[seen];
       if (e.type === 'takeoff') {
         if (e.kind === 'hop-on') startHit('rail', 'rail', e);
-        else if (e.from) { startHit(e.from, e.kind === 'quarter' ? 'wall' : 'air', e); }
-        else { const sp = spineAt(e.x, e.z) || spineAt(e.x - Math.sin(r.heading) * 2, e.z - Math.cos(r.heading) * 2); if (sp) startHit(sp, 'air', e); }
+        else if (e.from) { const was = cur; startHit(e.from, e.kind === 'quarter' ? 'wall' : 'air', e); if (!was && e.kind === 'quarter') fromWall(); }
+        else {
+          const sp = spineAt(e.x, e.z) || spineAt(e.x - Math.sin(r.heading) * 2, e.z - Math.cos(r.heading) * 2);
+          if (sp) startHit(sp, 'air', e);
+          // (physics audit L3) thrown again by the face it just landed on (a bank's crest): that feature's hit runs on
+          else if (!cur && last && last.id !== 'START' && t - last.t1 < 0.1) { cur = hits.pop(); last = hits[hits.length - 1] || null; }
+        }
         if (cur) cur.air = e.air;
       } else if (e.type === 'grind') { startHit(e.rail, 'rail', e); if (cur && cur.id === 'rail') { cur.id = e.rail; if (cur.gap) cur.gap.to = e.rail; } }
       else if (e.type === 'hop' && e.rail) { if (cur && cur.id === 'rail') { cur.id = e.rail; if (cur.gap) cur.gap.to = e.rail; } }
-      else if (e.type === 'wall' && !e.air) crashes.push({ solid: e.solid, x: r.x, z: r.z });
+      else if (e.type === 'wall' && e.kind) {
+        // a contour wall (FABLE-REVIEW 2a): a lip slash, or a carve that tops out high enough to score, makes the
+        // wall ride a hit, from the rider's entry onto the wall to its exit
+        if (cur === null && onWall && (e.kind === 'lip' || e.top >= PIPE.LINK_TOP * e.height)) {
+          startHit(e.id, 'wall', e);
+          fromWall();
+        }
+      } else if (e.type === 'wall' && !e.air && !e.snow) crashes.push({ solid: e.solid, x: r.x, z: r.z });
       else if (e.type === 'tow' && e.phase === 'on') startHit(e.tow, 'tow', e);
+      else if (e.type === 'box-ride' && boxes && !cur) { startHit(e.solid, 'box', e); endHit(); }
       else if (e.type === 'land' && e.rail) { /* landed on a rail: the grind runs on */ }
       else if (e.type === 'land') {
         if (cur) {
@@ -107,6 +129,8 @@ export function rideFlow(line, { seed = 0, toZ = 2290, rider = null, ap = null, 
       } else if (e.type === 'respawn') { respawns++; cur = null; last = null; }
       else if (e.type === 'finish') finish = e.time;
     }
+    // off a contour wall: a wall hit that ended riding (a carve or a lip slash back to the floor) ends here
+    if (onWall && !r.wallRide) { onWall = null; if (cur && cur.kind === 'wall' && cur.onWall && r.mode === MODE.RIDE) endHit(); }
     // a rail or tow that ended with an air: the landing above ends it; one that ended riding ends here
     if (cur && (cur.kind === 'rail' || cur.kind === 'tow' || cur.kind === 'wallride') && r.mode === MODE.RIDE && t - cur.t0 > 0.05) {
       const busy = r.mode === MODE.GRIND || r.tow;

@@ -42,13 +42,15 @@ function ride(seed = 0, line = 'main', JUMPS_OF = JUMPS) {
     for (; seen < r.events.length; seen++) {
       const e = r.events[seen];
       if (e.type === 'takeoff' && JUMPS_OF.includes(e.from)) { out.lips[e.from] = before; out.hits.push([t, r.z]); }
-      // any other air of 0.6 s or more is a hit too (hips, spines and banks take off with no id in rider.js)
+      // any other air of 0.6 s or more is a hit too (a terrain hop off a roller or a bank's end)
       else if (e.type === 'takeoff' && e.kind !== 'hop-on' && e.kind !== 'rail-end' && e.air >= 0.6) out.hits.push([t, r.z]);
       if (e.type === 'land' && JUMPS_OF.includes(e.from) && !(e.from in out.landings)) out.landings[e.from] = e.z;
       if (e.type === 'grind') { out.rails.add(e.rail); out.hits.push([t, r.z]); }
       if (e.type === 'gap') out.gaps.push(e.id);
       if (e.type === 'respawn') out.respawns++;
       if (e.type === 'takeoff' && e.kind === 'quarter') out.walls.push([t, e.from, before]);
+      // a contour wall ridden without leaving it (FABLE-REVIEW 2a): a carve or a lip slash is a wall hit too
+      if (e.type === 'wall' && e.kind) { out.walls.push([t, e.id, before]); out.hits.push([t, r.z]); }
       if (e.type === 'tow' && e.phase === 'on') out.tows.add(e.tow);
       if (e.type === 'finish') finish = e.time;
     }
@@ -148,11 +150,11 @@ test('the run-in governors (C46, C43): a King reaches its lip speed from any run
 // fills (blockLeft 161 to 162 s): 120 to 165.
 const BRANCH = [120, 165];
 const SIDE = {
-  yard: { time: [135, 175], jumps: ['YDK1', 'YDK1b', 'YDK2', 'YDK4', 'YDK5', 'YDK3', 'TPK1', 'TPH1', 'TPB1', 'TRK1', 'LUK1', 'LUT1', 'LSA3', 'LSK1'], rails: ['YDR3', 'YDR5', 'TRR1'], gaps: ['YARD_GATE', 'SUMP_JUMP', 'FENCE_HOPPER', 'THE_LAST_SEND'], tows: ['YDT1'], pipe: 4 },
+  yard: { time: [135, 175], jumps: ['YDK1', 'YDK1b', 'YDK2', 'YDK4', 'YDK5', 'YDK3', 'TPK1', 'TPH1', 'TPB1', 'TRK1', 'LUK1', 'LUT1', 'LSA3', 'LSK1'], rails: ['YDR3', 'YDR5', 'TRR1'], gaps: ['YARD_GATE', 'SUMP_JUMP', 'FENCE_HOPPER', 'THE_LAST_SEND'], tows: ['YDT1'], pipe: 5 },
   courts: { time: [135, 180], jumps: ['CTK1', 'CTK2', 'CTK3', 'CTK0', 'CTK4d', 'CTK5', 'CTK6', 'FKC1', 'WAK2', 'PLA8', 'PLK2', 'PLK3', 'PLK4', 'PLT2', 'LSA4', 'LSK1'], rails: ['CTR3', 'WAR2', 'PLRA', 'PLRB', 'PLRC', 'PLRD'], gaps: ['PUMP_HOUSE', 'BUZZER_BEATER', 'THE_LAST_SEND'], walls: ['CTQ1'] },
-  // forkLeft drops in off the roll-in wall TRB0 (FABLE-REVIEW 2a) and meets the right wall first: three pipe walls
-  // after the roll-in, not four, until the sim side's contour pipe (2a) rebuilds the entry
-  forkLeft: { time: [135, 175], jumps: ['BFS1', 'BFS2', 'BFS3', 'BTK2', 'WAK1', 'TRK1', 'LSK1'], rails: ['BTR1', 'BTWR1', 'BTWR2', 'TRR1'], gaps: ['CABIN_FEVER', 'HAUL_ROAD', 'ROOF_GAP', 'FENCE_HOPPER', 'THE_LAST_SEND'], pipe: 3 },
+  // forkLeft and yard drop in off the roll-in wall TRB0 (FABLE-REVIEW 2a) and ride the contour pipe's walls: five
+  // pipe walls on the Yard's line and four on forkLeft's (it leaves from the left wall straight for TRR1)
+  forkLeft: { time: [135, 175], jumps: ['BFS1', 'BFS2', 'BFS3', 'BTK2', 'WAK1', 'TRK1', 'LSK1'], rails: ['BTR1', 'BTWR1', 'BTWR2', 'TRR1'], gaps: ['CABIN_FEVER', 'HAUL_ROAD', 'ROOF_GAP', 'FENCE_HOPPER', 'THE_LAST_SEND'], pipe: 4 },
   blockLeft: { time: BRANCH, jumps: ['BFS3', 'BTK3', 'WAK1', 'PLX1', 'LSK1'], rails: ['BTR6', 'BTWR2', 'PLR1'], gaps: ['HAUL_ROAD', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
   blockRight: { time: BRANCH, jumps: ['BFS3', 'BTK4', 'WAK1', 'PLX1', 'LSK1'], rails: ['BTR7', 'BTWR2', 'PLR1'], gaps: ['HAUL_ROAD', 'BLOCK_HOP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
   provingLeft: { time: BRANCH, jumps: ['BTK2', 'WAK1', 'PLK1', 'PLF1', 'PLX1', 'PLX2', 'PLX3', 'LSK1'], rails: ['BTR1', 'PLR1'], gaps: ['ROOF_GAP', 'TRIPLE_CROWN', 'THE_LAST_SEND'] },
@@ -175,7 +177,7 @@ for (const [line, want] of Object.entries(SIDE)) {
       for (const id of want.rails) assert.ok(o.rails.has(id), `${tag}: ${id} not ridden (rode ${[...o.rails].join(' ')})`);
       for (const id of want.gaps) assert.ok(o.gaps.includes(id), `${tag}: no ${id} (scored ${o.gaps.join(' ')})`);
       for (const id of want.tows || []) assert.ok(o.tows.has(id), `${tag}: no tow ${id}`);
-      for (const id of want.walls || []) assert.ok(o.walls.some((w) => w[1] === id), `${tag}: no air off ${id}`);
+      for (const id of want.walls || []) assert.ok(o.walls.some((w) => w[1] === id), `${tag}: no hit on ${id} (an air, a carve or a lip slash)`);
       if (want.pipe) {
         const hits = o.walls.filter((w) => w[1] === 'TRQL' || w[1] === 'TRQR');
         assert.ok(hits.length >= want.pipe, `${tag}: ${hits.length} wall hits in The Trough`);
@@ -198,11 +200,11 @@ test('reachability (step 6): each new feature from a scripted approach, one line
     ['YDR2', 'rail', [-92, 560], [[-92, 577], [-92, 596]]],
     ['CTR0', 'rail', [135, 530], [[135, 545.5], [135, 552]]],
     ['CTR4', 'rail', [108.5, 600], [[108.5, 615], [108.5, 625]]],
-    ['CTK4b', 'jump', [103, 518], [[103, 536], [103, 552]]],
+    ['CTK4b', 'jump', [103, 522], [[103, 542], [103, 556]]],
     ['WAR1', 'rail', [-26, 858], [[-20, 880], [-12, 896]]],
     ['TRP1', 'rail', [-96, 1170], [[-98, 1188], [-98, 1200]]],
     ['TRR2', 'rail', [-74, 1172], [[-72, 1190], [-72, 1202]]],
-    ['TRK2', 'jump', [-66, 1225], [[-66, 1250], [-66, 1270]]],
+    ['TRK2', 'jump', [-77.5, 1222], [[-77.5, 1250], [-77.5, 1270]]],
     ['PLR4', 'rail', [-21, 962], [[-21, 984], [-21, 1018]]],
   ];
   const fails = [];

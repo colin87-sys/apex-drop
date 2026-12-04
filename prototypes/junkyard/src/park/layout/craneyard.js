@@ -10,12 +10,13 @@ const LINE_KICKERS = [
   // C20: a quarter-pipe-shaped launch that puts you on top of the face. Air 2.7 s, 43 m, lands near 239
   { id: 'YDK1', name: 'The Scoop', c: [-115, 196], L: 16, W: 14, H: 5.5, lip: 34, v: 20, land: [214, 290] },
   // dense park (FABLE-REVIEW 3.2): the Flume's roller RO4 as a kicker entry with an id, so its 1.7 s air scores
-  { id: 'YDK1b', name: 'Flume lip', c: [-115, 298], L: 9, W: 16, H: 1.6, lip: 10, land: [304, 380] },
+  { id: 'YDK1b', name: 'Flume lip', c: [-115, 298], L: 9, W: 16, H: 1.6, lip: 10, design: 19, land: [304, 380] },
   // C20: over two pitched-roof site huts (pz 404 to 414). Air 2.4 s, 42 m, lands near 440
   { id: 'YDK2', name: 'Yard Gate', c: [-115, 398], L: 12, W: 9, H: 3.2, lip: 22, v: 20.5, land: [416, 480] },
   // dense park (FABLE-REVIEW 3.2): the Crane Yard spine. A kicker on the bench after Yard Gate's landing, then the
   // Plumb (the 5 m roller RO7, now a kicker with an id) with the hanging block as its bonk
-  { id: 'YDK4', name: 'Yard kicker', c: [-115, 492], L: 7, W: 6, H: 1.8, lip: 22, v: 14, land: [496, 530] },
+  // FABLE-FEATURE-PLAN 5: a step-down between Yard Gate and the Plumb (it was the park's M shape)
+  { id: 'YDK4', name: 'Yard step', c: [-115, 492], L: 6, W: 8, H: 1.2, lip: 8, v: 14, land: [496, 530] },
   { id: 'YDK5', name: 'The Plumb', c: [-115, 548], L: 9, W: 14, H: 3.5, lip: 20, v: 11.5, land: [552, 575] },
   // out of the Sump over its rim (C15): SUMP JUMP
   { id: 'YDK3', name: 'Sump kicker', c: [-128, 763.5], L: 5, W: 6, H: 1.4, lip: 26, land: [766, 800] },
@@ -73,9 +74,8 @@ export const TOWS = [
   { id: 'YDT1', name: 'The Winch', pts: [[-115, 652], [-110.5, 670]], speed: 16, release: 17, aim: [-110.5, 700], lengthApprox: 19, zone: 'craneyard' },
 ];
 
-// the Plumb's hanging block as a bonk target over YDK5's lip (the block itself, YDH1, is scenery)
 export const BONKS = [
-  { via: 'YDK5', group: 'YDK5', id: 'YDH1b', name: 'The Plumb block', kind: 'panel', at: [-115, 556], height: 7.5, r: 1.2, zone: 'craneyard' },
+  // (the Plumb's block YDH1 is a collider now, physics audit C.4: an upside-down tap on its underside, park/colliders.js)
 ];
 
 export const GAPS = [
@@ -88,44 +88,39 @@ export const GAPS = [
 export const SCENERY_BOXES = [
   { id: 'YD-HUT1', name: 'Site hut', kind: 'hut', c: [-119, 409], sx: 4, sz: 5, H: 3, colour: '#C9542F' },
   { id: 'YD-HUT2', name: 'Site hut', kind: 'hut', c: [-111, 409], sx: 4, sz: 5, H: 3, colour: '#2F6DB5' },
-  { id: 'YD-CRANE1', name: 'Tower crane', kind: 'crane', c: [-98, 340], sx: 2, sz: 2, H: 34, jib: -1, colour: '#F2B705' },
+  { id: 'YD-CRANE1', name: 'Tower crane', kind: 'crane', c: [-98, 323], sx: 2, sz: 2, H: 34, jib: -1, colour: '#F2B705' },
   { id: 'YD-CRANE3', name: 'Tower crane C3', kind: 'crane', c: [-140, 545], sx: 2, sz: 2, H: 30, jib: 1, colour: '#F2B705' },
-  { id: 'YDH1', name: 'The Plumb', kind: 'block', c: [-115, 556], sx: 8, sz: 4, H: 2.5, on: 7.5, colour: '#8a8f98' },
+  { id: 'YDH1', name: 'The Plumb', kind: 'block', c: [-115, 556], sx: 8, sz: 4, H: 2.5, on: 7.8, colour: '#8a8f98', setPiece: 'YDK5' },
   { id: 'YD-SHOWROOM', name: 'Showroom', kind: 'pavilion', c: [-128, 686], sx: 14, sz: 14, H: 4.5, colour: '#2b2f38' },
   { id: 'YD-WINCHHUT', name: 'Winch hut', kind: 'hut', c: [-100, 700], sx: 4, sz: 4, H: 2.8, colour: '#B5432F' },
   { id: 'YD-FLAGS', name: 'Spill flags, left', kind: 'flags', c: [-16, 36], sx: 1, sz: 1, H: 4, colour: '#F5C518' },
 ];
 
 // ---- Dense park, stage 4 (FABLE-REVIEW 3.3, catalogue C scenes C to F): the Crane Yard field, px -150 to -80 ----
-// Beside the yard line's own beats: the tower and the shed as roof rides with snow ramps (C-025, C-026), the shell
-// wall's bank (C-028, C-030), a table (C-031), the bank beside the Plumb (C-032), the butterfly wall ride on the
-// graffiti wall (C-036), the crates rail (C-040), the pavilion's flat rail (C-057), the slab wall's ledge (C-055), the
+// Beside the yard line's own beats: the tower as a roof ride with a snow ramp (C-025; the shed, C-026, came out in stage 6: 10.6 s to its next hit), the shell
+// wall's bank (C-028, C-030), a table (C-031), the pavilion's flat rail (C-057), the slab wall's ledge (C-055), the
 // Spiral's side rails (C-067, C-068), the rail terrace (C-069) and the twin rails after the Sump (C-074). The shell's
-// downhill wall ride (C-049, YDA9) and the second stair rail (C-058, YDA11) are not built: the exit ramp YDW2 and the
-// line's own YDR4 stand where they would.
+// downhill wall ride (C-049) and the second stair rail (C-058, YDA11) are not built: the exit ramp YDW2 and the
+// line's own YDR4 stand where they would. The Plumb bank (C-032), the butterfly wall (C-036), the crates rail (C-040)
+// and the shell-side kicker came out when the Shell's buildings turned solid (physics audit C.4): each ran the rider
+// into YDD3 or onto YDR7.
 const FIELD = collect(
   { BOXES: [
     { id: 'YDA1', name: 'Site tower', kind: 'building', c: [-145, 500], sx: 7, sz: 12, H: 4, roofRide: true, alt: true, beat: 'YDK5' },
-    { id: 'YDA2', name: 'Site shed', kind: 'building', c: [-146, 530], sx: 7, sz: 14, H: 3, roofRide: true, alt: true, beat: 'YDK5' },
   ] },
   { RAMPS: [
     { id: 'YDA1r', name: 'Snow ramp', px: -145, pz0: 485, pz1: 494, W: 5, h0: 0, h1: 'box:YDA1', group: 'YDA1' },
-    { id: 'YDA2r', name: 'Snow ramp', px: -146, pz0: 515, pz1: 523, W: 5, h0: 0, h1: 'box:YDA2', group: 'YDA2' },
   ] },
   { QUARTERS: [
     wall('YDA4', 'YDK5', 'Shell wall bank', -92, 1, 506, 526, { H: 3.0, bank: true, run: 5, contour: true }),
-    wall('YDA6', 'YDK5', 'Plumb bank', -131, -1, 540, 556, { H: 4.0, bank: true, run: 7, contour: true }),
   ] },
   { KICKERS: [
     kick('YDA5', 'YDK5', 'Yard table', -100, 540, 'TABLE'),
-    kick('YDA9', 'YDR7', 'Shell-side kicker', -132, 628, 'S'),
     kick('YDA17', 'YDR5', 'Terrace kicker', -96, 772, 'S'),
   ] },
   { RAILS: [
-    rail('YDA7', 'YDR7', 'Butterfly wall', 'flat', null, [[-133, 590, 1.5], [-133.4, 596, 3.5], [-133, 602, 1.5]], { shape: 'wall', d: 0.3, ref: undefined, group: 'YDD1', len: 13 }),
-    rail('YDA8', 'YDR7', 'Crates rail', 'round', 'orange', [[-104, 606, 0.8], [-104, 618, 0.8]]),
-    rail('YDA10', 'YDR7', 'Pavilion rail', 'flat', 'craneYellow', [[-124, 664, 0.7], [-124, 673, 0.7]]),
-    rail('YDA12', 'YDR7', 'Slab wall ledge', 'ledge', null, [[-100, 706, 0.9], [-100, 730, 0.9]]),
+    rail('YDA10', 'YDR5', 'Pavilion rail', 'flat', 'craneYellow', [[-124, 664, 0.7], [-124, 673, 0.7]]),
+    rail('YDA12', 'YDR5', 'Slab wall ledge', 'ledge', null, [[-100, 706, 0.9], [-100, 730, 0.9]]),
     // the Spiral's side rails run its first, straighter part (curved all the way they threw the rider off the
     // yard's side toward nothing)
     rail('YDA13', 'YDR5', 'Spiral side rail', 'round', 'pink', [[-108.5, 721, 0.9], [-110.5, 733, 0.9]]),

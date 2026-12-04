@@ -1,0 +1,163 @@
+// The shown trick rotation (FABLE-ANIM-ASSESSMENT.md 2.1, 2.2): a filter over the simulation's rotation. The sim
+// stays the truth for scoring and timing (its yaw, pitch, progress and tilt are untouched); this decides what is
+// drawn. Pure: no three.js, no DOM.
+//
+//   const tp = createTrickPose();
+//   tp.update(dt, { yaw, pitch, active, sign, target, progress, hold, airLeft, mode, switch, snap })  // each drawn frame
+//     hold         the sim is holding a flick trick (it may still go bigger)
+//     yaw, pitch   the sim's rotation (radians, cumulative over the air), interpolated like the position
+//     snap         the sim's landing residuals ({ yaw, pitch }) on the first frame on the ground, else ignored
+//   -> { q: [x, y, z, w], omega, alpha, corkC, phiYaw, phiPitch, forced, residual, spinning }
+//
+// - The shown angle chases the sim's per axis: a critically damped follow of the sim's angle and rate
+//   (time constant LAG), its acceleration limited to ACC_MAX, so a trick winds up over about 8 frames instead of 2
+//   and a change of pace (a hold going bigger) eases in.
+// - Ease-out tail: once the sim's trick is done the last of the turn slows over up to TAIL_MAX (it ends
+//   LAND_MARGIN before touchdown when it can).
+// - Must-finish: the rate never falls below what reaches the sim's angle before touchdown, and never passes it.
+// - Corks and rodeos turn about one axis tilted by corkC (CORK_AXIS while the cork turns, damped over CORK_DAMP):
+//   Q = Rz(c) Ry(-yaw) Rz(-c) Rx(pitch) Ry(switch ? PI : 0). At each full turn the figure is upright whatever c is;
+//   a change of target only moves c's goal, so nothing jumps.
+// - Landing: the shown residual (shown angle against the flat pose the sim snapped to) springs to zero from the
+//   rate it had (critically damped, settling in about SNAP_TIME, acceleration at most ACC_LAND).
+import { qaxis, qmul } from '../vendor/apex/ik.js';
+
+const DEG = Math.PI / 180;
+const PI = Math.PI;
+export const TRICK_POSE = {
+  ACC_MAX: 5000 * DEG, // rad/s2, the most the shown rate changes (the plan's "about 6000": 5000 keeps a cork's
+  // change of turn per frame under 2 deg while its axis still tilts in)
+  LAG: 0.09, // s, catch-up time constant
+  TAIL_MAX: 0.35, // s, longest ease-out of the last turn
+  TAIL_MIN: 0.08, // s, shortest
+  OMEGA_FLOOR: 120 * DEG, // rad/s, slowest finishing rate
+  TAIL_DECEL: 3000 * DEG, // rad/s2: the turn slows into its end at most this hard, so it eases out (about 0.25 s from a fast spin)
+  FORCE_WITHIN: 0.5, // s of air left: while the sim still turns, must-finish only looks this close to touchdown
+  LAND_MARGIN: 0.15, // s, the shown turn ends this long before touchdown when it can
+  SNAP_TIME: 0.18, // s, landing unwind (a critically damped spring that settles in about this time)
+  ACC_LAND: 20000 * DEG, // rad/s2, the landing unwind's largest acceleration (an unfinished spin turns back)
+  CORK_AXIS: 35 * DEG, // axis tilt (body 70 deg off at half turns)
+  CORK_DAMP: 0.18, // s, axis tilt smoothing (half way in this time)
+  CORK_LEVEL_WITHIN: 120 * DEG, // level the axis over the last part of an odd half-turn target
+  CORK_LEVEL_AIR: 0.3, // s of air left: level the axis
+};
+
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+
+export function createTrickPose(C = TRICK_POSE) {
+  const ax = () => ({ phi: 0, om: 0, S: 0, Sprev: null, res: 0 });
+  const Y = ax(), P = ax();
+  let c = 0, cV = 0, wasAir = false, t = 0, omPrev = 0;
+  const out = { q: [0, 0, 0, 1], omega: 0, alpha: 0, corkC: 0, phiYaw: 0, phiPitch: 0, forced: false, residual: 0, spinning: false };
+  const _a = [0, 0, 0, 1], _b = [0, 0, 0, 1];
+
+  /** One axis in the air: follow the sim's angle S (rate omSim) toward its end. */
+  function air(A, S, turning, airLeft, dt, remSim = 0, decel = C.TAIL_DECEL) {
+    const omSim = A.Sprev === null || dt <= 0 ? 0 : (S - A.Sprev) / dt;
+    A.Sprev = S;
+    if (dt <= 0) return false;
+    const e = S - A.phi;
+    let acc;
+    if (turning) {
+      const w = 1 / C.LAG;
+      acc = w * w * e + 2 * w * (omSim - A.om);
+    } else {
+      const T = clamp(airLeft - C.LAND_MARGIN, C.TAIL_MIN, C.TAIL_MAX);
+      let want = Math.abs(e) < 1e-5 ? 0 : Math.sign(e) * Math.max(C.OMEGA_FLOOR, Math.abs(e) / T);
+      const stop = Math.sqrt(2 * C.ACC_MAX * 0.9 * Math.abs(e)); // so it can still stop at S
+      want = clamp(want, -stop, stop);
+      acc = (want - A.om) / dt;
+    }
+    A.om += clamp(acc, -C.ACC_MAX, C.ACC_MAX) * dt;
+    // ease out into the trick's end: never faster than stops there at TAIL_DECEL (the sim's own turn stops dead)
+    const rem = e + remSim;
+    // (the rate from which braking at `decel` frame by frame stops exactly there: v dt + v^2 / 2a <= rem)
+    if (Math.sign(A.om) === Math.sign(rem)) { const cap = decel * (Math.sqrt(dt * dt + 2 * Math.abs(rem) / decel) - dt); if (Math.abs(A.om) > cap) A.om = Math.sign(rem) * cap; }
+    // must finish: never further from the sim at touchdown than the sim is from flat
+    let forced = false;
+    // (the whole turn left, the sim's included: the average rate that ends it before touchdown)
+    const need = Math.abs(rem) / Math.max(airLeft - 0.03, 0.02);
+    const toward = Math.sign(A.om) === Math.sign(rem) ? Math.abs(A.om) : 0;
+    if ((!turning || airLeft < C.FORCE_WITHIN) && Math.abs(rem) > 1e-4 && need > 0.2 && need > toward) { A.om = Math.sign(rem) * need; forced = true; }
+    const next = A.phi + A.om * dt;
+    if ((S - next) * e < 0 || (Math.abs(e) < 1e-9 && !turning)) { A.phi = S; if (!turning) A.om = 0; } else A.phi = next;
+    return forced;
+  }
+  /** One axis on the ground: the residual springs to zero from the rate it had. */
+  function ground(A, dt) {
+    const w = 4.7 / C.SNAP_TIME;
+    const acc = clamp(-w * w * A.phi - 2 * w * A.om, -C.ACC_LAND, C.ACC_LAND);
+    A.om += acc * dt;
+    A.phi += A.om * dt;
+    if (Math.abs(A.phi) < 1e-5 && Math.abs(A.om) < 1e-3) { A.phi = 0; A.om = 0; }
+  }
+
+  return {
+    state: { Y, P },
+    reset() { Y.phi = Y.om = P.phi = P.om = 0; Y.Sprev = P.Sprev = null; c = cV = 0; },
+    update(dt, s) {
+      t += dt;
+      const inAir = s.mode === 'AIR';
+      const airLeft = s.airLeft ?? 1;
+      let forced = false;
+      if (inAir) {
+        if (!wasAir) {
+          // take-off: the sim's angle starts at 0 (flat); what is left of a landing unwind carries on from there
+          Y.Sprev = P.Sprev = null;
+        }
+        const yawTurn = s.active && s.active !== 'flip' && s.active !== 'shifty';
+        const pitchTurn = s.active === 'flip';
+        // a jump the filter cannot follow (a respawn, a tool's fast-forward): show the sim's angle
+        if (Math.abs(s.yaw - Y.phi) > 2 * PI || Math.abs(s.pitch - P.phi) > 2 * PI) { Y.phi = s.yaw; P.phi = s.pitch; Y.om = P.om = 0; Y.Sprev = P.Sprev = null; }
+        const remSim = (s.sign || 0) * Math.max(0, (s.target || 0) - (s.progress || 0));
+        // while the hold may still add a half turn the end is not known: brake late (ACC_MAX), not early
+        const decel = s.hold || airLeft < C.TAIL_MAX ? C.ACC_MAX : C.TAIL_DECEL;
+        forced = air(Y, s.yaw, yawTurn, airLeft, dt, yawTurn ? remSim : 0, decel) | air(P, s.pitch, pitchTurn, airLeft, dt, pitchTurn ? remSim : 0, decel);
+        Y.S = s.yaw; P.S = s.pitch;
+      } else {
+        if (wasAir) {
+          // touchdown: the flat pose the sim snapped to is its last angle less the snap's residual; the shown
+          // angle becomes a residual against it (switch changes with odd half turns, so the drawn figure is
+          // continuous)
+          const sy = s.snap ? s.snap.yaw : 0, sp = s.snap ? s.snap.pitch : 0;
+          const flatY = Math.round((Y.S - sy) / PI) * PI, flatP = Math.round((P.S - sp) / (2 * PI)) * 2 * PI;
+          Y.phi -= flatY; P.phi -= flatP;
+          if (Math.abs(Y.phi) > PI) Y.phi = 0;
+          if (Math.abs(P.phi) > PI) P.phi = 0;
+        }
+        if (dt > 0) { ground(Y, dt); ground(P, dt); }
+      }
+      wasAir = inAir;
+      // the cork axis
+      let goal = 0;
+      if (inAir && (s.active === 'cork' || s.active === 'rodeo')) {
+        goal = (s.active === 'cork' ? 1 : -1) * C.CORK_AXIS;
+        const halves = Math.round((s.target || 0) / PI), rem = (s.target || 0) - (s.progress || 0);
+        if (halves % 2 === 1 && rem < C.CORK_LEVEL_WITHIN) goal *= clamp(rem / C.CORK_LEVEL_WITHIN, 0, 1);
+        if (airLeft < C.CORK_LEVEL_AIR) goal = 0;
+      }
+      if (dt > 0) {
+        const w = 1.68 / C.CORK_DAMP;
+        cV += (w * w * (goal - c) - 2 * w * cV) * dt;
+        c += cV * dt;
+      }
+      // Q = Rz(c) Ry(-yaw) Rz(-c) Rx(pitch) Ry(switch ? PI : 0)
+      const q = out.q;
+      qaxis(0, 0, 1, c, q);
+      qmul(q, qaxis(0, 1, 0, -Y.phi, _a), q);
+      qmul(q, qaxis(0, 0, 1, -c, _a), q);
+      qmul(q, qaxis(1, 0, 0, P.phi, _a), q);
+      if (s.switch) qmul(q, qaxis(0, 1, 0, PI, _b), q);
+      const om = Math.abs(P.om) > Math.abs(Y.om) ? P.om : Y.om;
+      out.omega = om / DEG;
+      out.alpha = dt > 0 ? (Math.abs(om) - Math.abs(omPrev)) / dt / DEG : 0;
+      omPrev = om;
+      out.corkC = c;
+      out.phiYaw = Y.phi; out.phiPitch = P.phi;
+      out.forced = !!forced;
+      out.residual = inAir ? 0 : Math.max(Math.abs(Y.phi), Math.abs(P.phi)) / DEG;
+      out.spinning = Math.abs(om) > 1;
+      return out;
+    },
+  };
+}

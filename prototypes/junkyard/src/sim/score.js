@@ -5,7 +5,7 @@
 //   s.event(e, rider)  // every rider event, in order
 //   s.step(dt, rider)  // once per simulation step: the line timer, Flow
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
-import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS } from '../config.js';
+import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE } from '../config.js';
 import { laneAt } from '../park/zones.js';
 
 // controls fix: plain riding a line survives (LINE_OPEN, then a LINE_FADE it can be saved in)
@@ -152,10 +152,37 @@ export function createScore() {
       }
       case 'butter': add('BUTTER', 'other', SCORE.PRESS_PER_S * e.time); break;
       case 'slash': add('SLASH', 'other', SCORE.SLASH); break;
+      // FABLE-REVIEW 2a: on a contour wall, a lip slash and a high carve are hits (a box wall met has no `kind`)
+      // FABLE-REVIEW 3.5: riding a box's top LINK.BOX_RIDE s links (ROOF RIDE scores its landing as before)
+      case 'box-ride': feature(); break;
+      // a pump (a stroke in rhythm on a roller or transition, or a wall's one pump) holds the open line, as a trick
+      // does (FABLE-REVIEW 3.5: one line timer, re-armed by pumps, carves and lip slashes)
+      case 'pump': if (s.line) s.line.timer = LINE_LIFE; break;
+      case 'wall':
+        if (e.kind === 'lip') { feature(); add('LIP SLASH', 'other', SCORE.LIP_SLASH); }
+        else if (e.kind === 'carve' && e.top >= PIPE.LINK_TOP * e.height) { feature(); add('WALL CARVE', 'other', SCORE.WALL_CARVE); }
+        break;
       case 'bonk':
         add('BONK', 'other', SCORE.BONK);
         s.line.bonks++;
         if (s.line.bonks >= 3) spot('bonks');
+        break;
+      // physics audit C.4: air contacts with the park's objects (sim/collide.js)
+      case 'graze':
+        if (e.how === 'tap') {
+          feature();
+          add(e.inverted ? 'UPSIDE-DOWN TAP' : 'BEAM TAP', 'other', SCORE.BEAM_TAP * (e.inverted ? 2 : 1));
+          s.line.bonks++; // counts for the spot "bonk three targets"
+          if (s.line.bonks >= 3) spot('bonks');
+        } else if (e.how === 'wire') add('WIRE TAP', 'other', SCORE.WIRE_TAP);
+        else if (e.how === 'roof') { feature(); add('ROOF TAP', 'other', SCORE.ROOF_TAP); }
+        else if (e.how === 'close') add('CLOSE CALL', 'other', SCORE.CLOSE_CALL * (e.inverted || e.trick ? 2 : 1));
+        break;
+      case 'graze-end': if (e.time > 0.05) add('CEILING SLIDE', 'other', SCORE.CEILING_PER_S * e.time); break;
+      // a smack scores nothing and drops the LINE link a step (the trick chain drops in the trick director)
+      case 'smack':
+        if (s.link.steps > 0) { s.link.steps--; s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul(), drop: true }); }
+        s.out.push({ type: 'smack', id: e.id });
         break;
       case 'roof':
         add('ROOF RIDE', 'other', SCORE.ROOF_RIDE);

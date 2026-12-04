@@ -24,6 +24,14 @@ const ride = { kneeFlex: d(56), elb: d(32), yaw: 0.4, bend: d(11), lean: d(8), t
 const air = { kneeFlex: d(62), elb: d(45), yaw: 0.4, bend: d(14), lean: d(10), twist: d(14), head: [0.72, 0.3],
   aL: [0.62, -0.5, 0.0], aR: [0.58, -0.5, 0.18] };
 
+/** A grab key: knee bend, hips bend, spine lean, chest twist (deg), hips toward the toes, board toward the toes and the tail (m),
+ * board [pitch, yaw, roll] (rad), the hand ('L', 'R', 'B') and the mount it holds. */
+function grabKey(knee, bend, lean, twist, hx, bx, bz, board, gH, gM, kp) {
+  const free = [0.85, 0.2, 0.1];
+  return { ...air, kneeFlex: d(knee), elb: d(40), bend: d(bend), lean: d(lean), twist: d(twist), head: [0.6, 0.35], hip: [hx, 0.7, 0],
+    boardP: [bx, 0.16, bz], board, gH, gM, kp, aL: gH === 'L' || gH === 'B' ? null : free, aR: gH === 'R' || gH === 'B' ? null : free };
+}
+
 export const VIDEO_MEASURED = {
   ride,
   air,
@@ -60,11 +68,13 @@ export const VIDEO_MEASURED = {
   // landings (362.0 to 362.6 s, 373.7 to 374.3 s, 313.6 to 314.6 s): the first half second has knees 71 to 76 deg,
   // spine 41 to 47 deg, elbows 20 to 44, the arms out wide (reach 0.9, 0.2 to 0.55 under the shoulders). depth
   // scales the fold (1 clean, 1.6 a big drop); sketchy throws the arms up and the hips back
+  // (stage 3: the first key is the spot pose the air ends in, and the rise overshoots the riding knees by 6%)
   land: (depth, sketchy = false) => [
-    [0, { ...air, kneeFlex: d(40) }],
-    [0.07, { ...ride, elb: d(30), hip: [sketchy ? -0.06 : 0.02, 0.7, 0], kneeFlex: d(Math.min(110, 50 + 24 * depth)), bend: d(16 + 10 * depth), lean: d(10 + 8 * depth), twist: d(26), head: [0.72, 0.32],
+    [0, { ...air, kneeFlex: d(32), bend: d(10), lean: d(10), head: [0.72, 0.5], aL: [0.5, -0.45, 0.45], aR: [0.55, -0.45, 0.0] }],
+    [0.07 + 0.04 * depth, { ...ride, elb: d(30), hip: [sketchy ? -0.06 : 0.02, 0.7, 0], kneeFlex: d(Math.min(110, 50 + 24 * depth)), bend: d(16 + 10 * depth), lean: d(10 + 8 * depth), twist: d(26), head: [0.72, 0.32],
       aL: sketchy ? [0.7, 0.15, 0.0] : [0.8, -0.35, 0.05], aR: sketchy ? [0.75, 0.2, 0.1] : [0.78, -0.35, 0.2] }],
     [0.22 * depth, { ...ride, elb: d(40), kneeFlex: d(60 + 8 * depth), bend: d(18), lean: d(12), twist: d(24), head: [0.72, 0.2], aL: [0.65, -0.55, 0.05], aR: [0.62, -0.55, 0.18] }],
+    [0.45 * Math.min(1.4, depth), { ...ride, kneeFlex: ride.kneeFlex * 0.94 }],
     [0.6 * Math.min(1.4, depth), ride],
   ],
   // rails (359.9 to 360.9 s, 365.45 to 366.8 s, 372.4 to 373.3 s): knees 40 to 76 deg, elbows 47, spine 10 to 22,
@@ -79,5 +89,27 @@ export const VIDEO_MEASURED = {
   // wall rides: not in the tracked windows; the rail's numbers, lower, leaning back off the wall
   wall: { ...ride, hip: [-0.06, 0.7, 0], kneeFlex: d(68), bend: d(4), lean: d(6), yaw: 0.5, twist: d(22), head: [0.6, 0.15],
     aL: [0.68, -0.4, -0.05], aR: [0.65, -0.35, 0.2] },
+  // grabs (by hand, in this family, replacing the old pack's grab clips): a deep tuck that brings the board to the
+  // hand. Our figure's arms (0.435 m) are short for its legs (0.65 m) and the legs stay unfolded past 0.34 m hip
+  // to ankle (the old pack folded them to 0.15), so the hand gets there by the spine curling forward (lean 90 deg
+  // split over torso and chest), the hips bending up to 30 deg, the board coming forward under the chest (the
+  // hips toward the heel side, the board toward the toes) and turning up to 25 deg toward the hand, not by lifting
+  // it into the chest (lifted 0.16 m). Hip flexion stays under 130 deg and the thighs' twist under 50, with the
+  // knees' pole set (kp) so a folded knee goes over the toes. The chest turns toward the grabbing hand; the free arm
+  // goes out and up. The tail grab holds the toe edge behind the back foot (toeBack) and the rocket the toe edge in
+  // front (toeFront, both hands): the tips are out of these arms' reach. Found by a grid search for a
+  // shoulder-to-grip distance under 0.40 to 0.46 m (the arm reaches 0.435 m; the IK leaves mute, nose and method
+  // up to 6 cm short).
+  grab: {
+    indy: grabKey(112, 30, 90, 30, -0.15, 0.15, 0, [0, d(25), 0], 'R', 'toeMid', [1, 0, 0]),
+    method: grabKey(96, 30, 90, -30, -0.15, 0.15, 0, [0, 0, d(-25)], 'L', 'heelMid', [1, 0.6, 0]),
+    tail: grabKey(104, 30, 90, 0, -0.15, 0.15, 0.2, [d(12), d(25), 0], 'R', 'toeBack', [1, 0, 0]),
+    mute: grabKey(112, 30, 90, -30, -0.15, 0.15, 0, [0, d(25), 0], 'L', 'toeMid', [1, 1.5, 0]),
+    stalefish: grabKey(104, 15, 90, 30, -0.15, 0.15, 0, [0, 0, d(-25)], 'R', 'heelBack', [1, 1.5, 0]),
+    japan: grabKey(112, 30, 90, -30, -0.15, 0.15, 0, [0, d(25), 0], 'L', 'toeFront', [1, 0, 0]),
+    melon: grabKey(96, 30, 90, -30, -0.15, 0.15, 0, [0, 0, d(-25)], 'L', 'heelMid', [1, 0.6, 0]),
+    nose: grabKey(96, 30, 90, -30, -0.15, 0.15, 0.2, [d(-12), 0, d(-25)], 'L', 'noseTip', [1, 0, 0]),
+    rocket: grabKey(112, 15, 90, -30, 0, 0, -0.2, [d(-45), 0, 0], 'B', 'toeFront', [1, 0.6, 0]),
+  },
   idle: { ...ride, kneeFlex: d(18), elb: d(15), bend: d(3), lean: d(3), twist: d(8), head: [0.9, 0.05], aL: [0.12, -0.95, 0.1], aR: [0.12, -0.95, 0.05] },
 };
