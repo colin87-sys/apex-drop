@@ -175,14 +175,15 @@ row('steer-is-not-butter', 20, (seed) => {
   const { h, jib, st, log, rnd } = rig(seed, 'RIDE');
   const f = h.down(560, 230);
   h.run(60);
-  let armed = 0;
+  let armed = 0, first = null;
   for (let i = 0; i < 6; i++) {
     const dx = (i % 2 ? -80 : 80) * (0.9 + 0.2 * rnd()), dy = (rnd() * 2 - 1) * 14; // a hard swipe, a little off level
     h.stroke(f, dx, dy, 140 * (0.85 + 0.3 * rnd()), { profile: PROFILE.easeout, bow: 4 });
     h.run(30);
-    // the first swipe after a quiet spell is a side flick like any pre-wind (it times out unused after PREWIND);
-    // none after it may arm one
-    if (i >= 2 && jib.hasPrewind(h.t / 1000)) armed++;
+    // the first swipe after a quiet spell is a side flick like any pre-wind (it times out unused after PREWIND,
+    // 0.5 s since active-reload A2); none after it may arm one
+    if (i === 0) first = jib.prewind;
+    else if (jib.hasPrewind(h.t / 1000) && jib.prewind !== first) armed++;
   }
   h.up(f); h.run(50);
   if (h.seen('pressDir').length) return 'pressed';

@@ -13,6 +13,7 @@ import { FLICKS, GRAB_PLACES, GRAB_DRAGS, STANCE_PAD, PAGES, guideFirstRun } fro
 import { grabOf, grabLabel } from '../src/sim/tricks.js';
 import { STANCE_NAMES, stanceCell } from '../src/sim/jib.js';
 import { gardenRider } from './garden.mjs';
+import { oldDirector } from './fill.mjs';
 
 const DT = 1 / 120;
 const IDEAL = { right: 0, 'down-right': 45, down: 90, 'down-left': 135, left: 180, 'up-left': 225, up: 270, 'up-right': 315 };
@@ -103,7 +104,7 @@ test('a finger still down from the ride grabs once the rider is in the air; a fa
   assert.deepEqual(ev, ['flick:right', 'hold-end']);
 });
 
-test('a quick tap in the air is still a tap, even past the in-air hold delay (its grab never counts)', () => {
+test('a quick tap in the air is still a tap, even past the in-air hold delay (its grab never counts) (TRICK.FILL off)', oldDirector(() => {
   const rec = createRecognizer({ inAir: () => true });
   rec.down(1, 300, 200, 0);
   for (let t = 8; t <= 160; t += 8) rec.tick(t);
@@ -117,7 +118,7 @@ test('a quick tap in the air is still a tap, even past the in-air hold delay (it
   tr.tap(left);
   for (let i = 0; i < 30; i++) { r.time += DT; left -= DT; tr.step(DT, { hold: false, left }); }
   assert.deepEqual(tr.land().tricks.map((t) => t.name), ['SHIFTY'], 'a shifty and no grab');
-});
+}));
 
 /** Run a director through an air of `air` s with flicks at the given times (s after the take-off). */
 function fly(air, flicks, { hold = null } = {}) {
@@ -136,7 +137,7 @@ function fly(air, flicks, { hold = null } = {}) {
   return { ev, res: tr.land(), tr };
 }
 
-test('the chain: three flicks on a big air (2.65 s) are three distinct tricks plus a grab, all finished, chain rising', () => {
+test('the chain: three flicks on a big air (2.65 s) are three distinct tricks plus a grab, all finished, chain rising (TRICK.FILL off)', oldDirector(() => {
   const { ev, res } = fly(2.65, [[0.15, 'left'], [0.5, 'up'], [0.85, 'up-left']], { hold: [2.0, 2.45] }); // C0: the cork goes the way the spin committed
   const turned = res.tricks.filter((t) => t.family !== 'grab' && t.family !== 'other');
   assert.equal(turned.length, 3, res.tricks.map((t) => t.name).join());
@@ -150,9 +151,9 @@ test('the chain: three flicks on a big air (2.65 s) are three distinct tricks pl
   // each trick takes at most a share of the air
   const starts = ev.filter((e) => e.type === 'trick-start'), dones = ev.filter((e) => e.type === 'trick-done');
   for (let i = 0; i < 3; i++) assert.ok(dones[i].at - starts[i].at <= Math.max(TRICK.CHAIN_MIN, 2.65 * TRICK.CHAIN_SHARE) + 0.1, `trick ${i} took ${(dones[i].at - starts[i].at).toFixed(2)} s`);
-});
+}));
 
-test('the chain: a medium air (1.9 s) fits two tricks, a short one (0.9 s) one trick and then a shifty', () => {
+test('the chain: a medium air (1.9 s) fits two tricks, a short one (0.9 s) one trick and then a shifty (TRICK.FILL off)', oldDirector(() => {
   const med = fly(1.9, [[0.15, 'right'], [0.4, 'down']]).res;
   assert.equal(med.tricks.filter((t) => t.family !== 'other').length, 2, med.tricks.map((t) => t.name).join());
   assert.equal(med.absorbed, 0);
@@ -160,9 +161,9 @@ test('the chain: a medium air (1.9 s) fits two tricks, a short one (0.9 s) one t
   const turned = short.tricks.filter((t) => t.family !== 'other' && t.family !== 'grab');
   assert.equal(turned.length, 1, short.tricks.map((t) => t.name).join());
   assert.ok(short.e < 0.35, 'landed clean');
-});
+}));
 
-test('a flick while a trick turns is buffered: it starts the next trick the moment the first ends (hurried past 70%)', () => {
+test('a flick while a trick turns is buffered: it starts the next trick the moment the first ends (hurried past 70%) (TRICK.FILL off)', oldDirector(() => {
   const { ev } = fly(2.6, [[0.1, 'left'], [0.2, 'down']]);
   const q = ev.find((e) => e.type === 'trick-queued');
   assert.ok(q && q.dir === 'down', 'queued');
@@ -175,9 +176,9 @@ test('a flick while a trick turns is buffered: it starts the next trick the mome
   const hurried = fly(2.6, [[0.1, 'left'], [0.1 + end1 * 0.75, 'left']]); // C0: 'right' here would check the spin
   const d1 = hurried.ev.find((e) => e.type === 'trick-done').at - 0.1;
   assert.ok(d1 < end1 - 0.03 && d1 <= end1 * 0.75 + TRICK.HURRY_TIME + DT, `hurried: ${d1.toFixed(2)} s vs ${end1.toFixed(2)} s`);
-});
+}));
 
-test('the shifty shows: the board kicks out over 50 degrees and is named; a tap while a trick turns twists too', () => {
+test('the shifty shows: the board kicks out over 50 degrees and is named; a tap while a trick turns twists too (TRICK.FILL off)', oldDirector(() => {
   // a shifty on its own
   const r = { time: 0, switch: false };
   const evs = [];
@@ -201,7 +202,7 @@ test('the shifty shows: the board kicks out over 50 degrees and is named; a tap 
   for (let i = 0; i < 30; i++) { t2.step(DT, { left: left - 0.1 }); fl = Math.max(fl, Math.abs(t2.view().shifty)); }
   assert.ok(evs.some((e) => e.type === 'trick-flourish'));
   assert.ok(fl > 0.8 * TRICK.SHIFTY_AMP);
-});
+}));
 
 test('in the rider: two flicks off K6 (1.5 s) land as two tricks, finished, a PERFECT or CLEAN landing', () => {
   const r = gardenRider();

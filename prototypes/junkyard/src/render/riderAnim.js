@@ -373,6 +373,8 @@ export function createRiderAnim() {
         case 'respawn': pushT = 1.0; stompRow = 0; endLand(0.05); break;
         case 'celebrate': play('board_celebrate', { mask: upper, fadeIn: 0.1, fadeOut: 0.2 }); break;
         case 'trick-check': checkT = 0; break;
+        // active-reload A2: a flourish is the arms' check gesture, off the board
+        case 'trick-flourish': if (TRICK.FILL) checkT = 0; break;
         // animation plan A1: a first finger down (the game sends it; on the snow a flinch, in the air the legs set),
         // a side flick on the snow
         case 'touch': flinchT = 0; break;

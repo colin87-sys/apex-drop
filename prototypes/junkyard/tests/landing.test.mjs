@@ -8,6 +8,7 @@ import { createAutopilot } from '../src/sim/autopilot.js';
 import { createScore } from '../src/sim/score.js';
 import { createThumb, mulberry32 } from './thumb.mjs';
 import { LANDING, SCORE, BAR } from '../src/config.js';
+import { oldDirector } from './fill.mjs';
 
 const DT = 1 / 120;
 const K = MAGNET_ENTRIES.find((q) => q.id === 'WRC');
@@ -78,13 +79,13 @@ test('a touch W - 10 ms before the touchdown is STOMPED; W + 10 ms is GOOD; ARM 
   assert.equal(n.land.stomp, undefined);
 });
 
-test('a tap outside ARM is still a shifty; a tap inside ARM starts no shifty and no grab', () => {
+test('a tap outside ARM is still a shifty; a tap inside ARM starts no shifty and no grab (TRICK.FILL off)', oldDirector(() => {
   const far = ride({ taps: [T - 0.9], touches: [T - 0.95] });
   assert.ok(far.land.tricks.some((t) => t.name === 'SHIFTY'), far.land.tricks.map((t) => t.name).join());
   const near = ride({ touches: [T - 0.09], taps: [T - 0.03], hold: [T - 0.09, T + 0.1] });
   assert.equal(near.land.stomp, 'STOMPED');
   assert.ok(!near.land.tricks.some((t) => t.name === 'SHIFTY' || t.family === 'grab'), near.land.tricks.map((t) => t.name).join());
-});
+}));
 
 test('50 ms after the touchdown: STOMPED; 100 ms after: nothing, and the tap does not pop', () => {
   const late = ride({ touches: [T + 0.05], taps: [T + 0.09] });

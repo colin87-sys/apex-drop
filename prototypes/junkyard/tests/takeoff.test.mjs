@@ -142,7 +142,7 @@ test('WRC with no input: a PERFECT POP, a flat base, and the game rides as befor
   assert.ok(land, 'landed');
 });
 
-test('carve-set: lean into the lip the way of the spin, duck, PERFECT POP, flick at once, keep: WOUND and 1080 or more', () => {
+test('carve-set: lean into the lip the way of the spin, duck, PERFECT POP, flick at once, keep: WOUND and 900 or more', () => {
   // (animation plan A1: the top tier needs the duck's charge; without it the same take-off is SET)
   assert.equal(ride({ lean: () => 0.4, flick: ['right', 0.05], hold: 2.0 }).starts[0].tier, 'SET');
   const { tk, starts, land } = ride({ lean: () => 0.4, duck: (t) => t > 0.3 && t < 1.0, flick: ['right', 0.05], hold: 2.0 });
@@ -150,7 +150,8 @@ test('carve-set: lean into the lip the way of the spin, duck, PERFECT POP, flick
   assert.equal(starts[0].tier, 'WOUND');
   const spin = land.tricks.find((t) => t.family === 'spin');
   assert.ok(spin, land.tricks.map((t) => t.name).join());
-  assert.ok(Number(spin.name.match(/(\d+)$/)[1]) >= 1080, spin.name);
+  // (active-reload A2: the held spin ends at the descent, 0.55 s before touchdown, so 900 on this air; was 1080)
+  assert.ok(Number(spin.name.match(/(\d+)$/)[1]) >= 900, spin.name);
   assert.notEqual(land.grade, 'SKETCHY');
 });
 
@@ -221,7 +222,7 @@ test('carve-steer-is-small: the carve in the set zone turns the rider under 8 de
   assert.ok(land);
 });
 
-test('reading the approach: a 0.2 s steering swipe is not a carve; a kept lean is; a wobble is no flat base', () => {
+test('reading the approach: a 0.2 s steering swipe is not a carve; a kept lean is; a wobble is no flat base, a twitch keeps it', () => {
   const at = (lean) => {
     const r = createRider({ spawn: { x: K.x - Math.sin(K.dir) * 40, z: K.z - Math.cos(K.dir) * 40, heading: K.dir } });
     r.speed = 12;
@@ -231,7 +232,10 @@ test('reading the approach: a 0.2 s steering swipe is not a carve; a kept lean i
   assert.equal(at((t) => (t > 0.35 && t < 0.55 ? 1 : 0)).carve, 0, 'a 0.2 s swipe');
   assert.equal(at(() => -0.3).carve, -1, 'a kept lean left');
   assert.equal(at(() => 0.05).flat, true, 'flat');
-  const wob = at((t) => (t > 0.4 && t < 0.45 ? 0.5 : 0));
-  assert.equal(wob.flat, false, 'a twitch past FLAT_PEAK spoils the flat base');
+  // active-reload A2: past FLAT_PEAK spoils the flat base only for FLAT_STROKE (0.2 s) or more in one stroke, so a
+  // buffered flick's swipe keeps it
+  assert.equal(at((t) => (t > 0.4 && t < 0.45 ? 0.5 : 0)).flat, true, 'a 0.05 s twitch keeps the flat base');
+  const wob = at((t) => (t > 0.3 && t < 0.55 ? 0.5 * Math.sign(Math.sin(t * 60)) : 0));
+  assert.equal(wob.flat, false, 'a 0.25 s wobble past FLAT_PEAK spoils the flat base');
   assert.equal(wob.carve, 0);
 });

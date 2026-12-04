@@ -405,7 +405,8 @@ export const JIB = {
   RAIL_MUL_STEP: 0.25,
   RAIL_MUL_STEPS: 3,
   // -- spin on and out
-  PREWIND: 0.30, // s a side flick before a pop, hop-on or wall lip starts its trick at the take-off
+  PREWIND: 0.50, // s a side flick before a pop, hop-on or wall lip starts its trick at the take-off (A2: was 0.30)
+  PREWIND_REFUSE: 0.5, // s past PREWIND in which a flick that was dropped gets the refusal tick at the take-off
   PREWIND_QUIET: 0.6, // s with no other flick before it, and no fast stroke of the same finger (steering, pumping)
   QUIET_SPEED: 0.3, // px/ms: a stroke this fast counts as busy for PREWIND_QUIET
   HOP_SPIN_AIR: 0.38,
@@ -513,7 +514,8 @@ export const SET = {
   CARVE_IN: 0.25, // mean lean this far to one side: carved that way
   CARVE_KEEP: 0.6, // and leaning that way (past FLAT_MAX) for this share of the window (a 0.2 s swipe is no carve)
   FLAT_MAX: 0.12, // mean under this ...
-  FLAT_PEAK: 0.3, // ... and never past this: a flat base (powers flips)
+  FLAT_PEAK: 0.3, // ... and never past this for FLAT_STROKE s or more: a flat base (powers flips)
+  FLAT_STROKE: 0.2, // s (active-reload A2): a shorter stroke past FLAT_PEAK (a buffered flick's swipe) keeps the flat base
   STEER_SCALE: 0.5, // in the set zone (a kicker's run, WINDOW s from the lip) the finger's lean steers at half
   // -- the duck and the swiped pop (C1)
   // (animation plan A1: the charge moves from the frame the duck starts, full at 0.45 s; was 0.15 and 0.6)
@@ -701,6 +703,19 @@ export const TRICK = {
   HOLD_FLIP_TIME: 0.55, // and a held flip takes this long, so a second fits off K6 and the quarters
   FLICK_HOLD_WINDOW: 0.3, // s: a hold that starts this soon after a flick is that flick's hold (GESTURE.HOLD_MS is 0.2)
   AUTO_LEVEL: 0.15, // release any grab this long before the landing
+  // active-reload plan A2 (3.3, owner decisions 6, 7, 9): the calm trick lifecycle. FILL: a flick trick is sized to
+  // end where the descent starts (DESCENT before the landing; DESCENT_SHORT on airs under DESCENT_SHORT_BELOW) at
+  // about FILL_RATE (the half turns that fit, rounded down; never under FILL_RATE_MIN or over the tier's cap); a
+  // second flick the same way adds a half turn (a flip) to the same end; another flick re-sizes the first to end at
+  // half of what is left. In the descent no new trick or shifty starts (a soft tick says no). false: today's
+  // director (CHAIN_SHARE, the late shifty, the flourish twist, the latch going bigger)
+  FILL: true,
+  FILL_RATE: 360 * DEG,
+  FILL_RATE_MIN: 240 * DEG,
+  FILL_FLIP_MIN: 0.6, FILL_FLIP_MAX: 1.4, // s, a flip sized to the air (was FLIP_MIN 0.5 to FLIP_MAX 1.1)
+  DESCENT: 0.55, DESCENT_SHORT: 0.45, DESCENT_SHORT_BELOW: 1.2,
+  HOLD_RAMP: 3000 * DEG, // deg/s^2: holding after a flick raises the pace this fast toward the tier's hold pace
+  SHIFTY_MIN: 0.3, // s: a shifty is never squeezed under this; with less air than that, nothing
 };
 
 // ---- Scoring ----

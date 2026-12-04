@@ -11,7 +11,7 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, SET, JIB, LANDING, AIRFLOW, BAR } from '../config.js';
+import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, SET, JIB, LANDING, AIRFLOW, BAR, TRICK } from '../config.js';
 import { barLayout } from './timingBar.js';
 import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM } from '../park/layout.js';
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
@@ -725,8 +725,13 @@ export function createRider({ spawn = SPAWN } = {}) {
   const chargeNow = () => clamp((r.duckT - SET.CHARGE_FROM) / (SET.CHARGE_FULL - SET.CHARGE_FROM), 0, 1);
   /** The approach over the last SET.WINDOW s of riding: carved one way (-1 | 1), a flat base, or neither. */
   function readApproach() {
-    let T = 0, sum = 0, peak = 0;
-    for (const [dt, l] of r.leanRing) { T += dt; sum += l * dt; peak = Math.max(peak, Math.abs(l)); }
+    // (active-reload A2: past FLAT_PEAK only counts against a flat base when held FLAT_STROKE s or more in one stroke)
+    let T = 0, sum = 0, run = 0, peak = 0;
+    for (const [dt, l] of r.leanRing) {
+      T += dt; sum += l * dt;
+      run = Math.abs(l) > SET.FLAT_PEAK ? run + dt : 0;
+      if (run >= SET.FLAT_STROKE - 1e-9) peak = Math.max(peak, Math.abs(l));
+    }
     if (T < SET.WINDOW_MIN) return { carve: 0, flat: false, mean: T ? sum / T : 0 };
     const m = sum / T;
     if (Math.abs(m) >= SET.CARVE_IN) {
@@ -743,6 +748,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     const loaded = pop && (r.popCharge ?? chargeNow()) >= SET.CHARGE_POINT;
     let dir = r.popDir || null;
     if (!dir && r.prewind && r.time - r.prewind.t <= JIB.PREWIND + 1e-9) dir = r.prewind.dir;
+    // active-reload A2: a flick a little too early for the buffer is dropped with the soft tick, so the player learns
+    else if (!dir && r.prewind && TRICK.FILL && r.time - r.prewind.t <= JIB.PREWIND + JIB.PREWIND_REFUSE) emit({ type: 'trick-refused', why: 'early' });
     r.prewind = null; r.popDir = null; r.popCharge = undefined;
     // pipe plan P2: off a wall's lip the approach is the carve up it (no flat base there), and a pop is the pop point
     if (wall) return { carve: a.carve, flat: false, loaded, perfect: !!perfect, thrown: !!dir, dir, wallPop: !!pop };
