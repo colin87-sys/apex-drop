@@ -42,7 +42,7 @@ const tmpV = new THREE.Vector3();
 // controls fix: the trick's name as it starts, coloured by family
 const TRICK_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', cork: '#FF2E88', rodeo: '#FF2E88', shifty: '#FFFFFF' };
 const GRAB_LABEL = { indy: 'INDY', method: 'METHOD', tail: 'TAIL GRAB', mute: 'MUTE', stalefish: 'STALEFISH' };
-const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPSLIDE', nosepress: 'NOSE PRESS', tailpress: 'TAIL PRESS' };
+import { STANCE_NAMES as STYLE_NAMES } from './sim/jib.js'; // trick depth: the nine rail stances
 
 export function createGame({ scene, camera, canvas, params, renderer, clock = null }) {
   // Park v2 step 4: the game starts on the summit pad and the title ride follows the main line. `?start=garden`
@@ -229,6 +229,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (game.playing || hintsAlways) shell.event(e);
       if (e.type === 'land') chase.onLand(e.drop || 0);
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
+      // trick depth stage 1: the rail multiplier rising (a new counted stance, a switch-up, a spin on)
+      if (e.type === 'rail-mul') hud.note(`RAIL x${e.mul}`, 900);
+      if (e.type === 'switch-up') hud.note('SWITCH-UP', 700);
       // controls fix: every trick is named the moment it starts (or goes bigger), with the chain it scores at
       if (e.type === 'trick-start' || e.type === 'trick-extend') {
         // under the name: which trick of this air it is and the chain multiplier it scores at

@@ -103,7 +103,7 @@ export function createJib(emit = () => {}) {
   j.railStart = ({ wall = false, steer = 0, pressDir = null, on = null } = {}) => {
     const lean = leanOf(steer, 0, !!pressDir);
     const stance = wall ? '5050' : stanceCell(lean, pressDir);
-    j.rail = { wall, t: 0, lean, stance, want: stance, wantT: 0, held: {}, counted: new Set(), switchUps: 0, on, pivot: null, redirect: false, lastSign: 1 };
+    j.rail = { wall, t: 0, lean, stance, want: stance, wantT: 0, held: {}, counted: new Set(), switchUps: 0, on, pivot: null, redirect: false, lastSign: 1, mul: on ? 1 + JIB.RAIL_MUL_STEP : 1 };
     j.spinYaw = 0;
     emit({ type: 'grind-style', style: stance });
     return stance;
@@ -131,6 +131,7 @@ export function createJib(emit = () => {}) {
       if (g.pivot.t >= JIB.SWITCH_UP_TIME) {
         g.pivot = null; g.switchUps++;
         emit({ type: 'switch-up', count: g.switchUps });
+        mulCheck(g);
         return { switched: true };
       }
       return null; // stance time does not run in a pivot, a second switch-up is ignored
@@ -151,9 +152,15 @@ export function createJib(emit = () => {}) {
       if (g.wantT >= JIB.SETTLE - 1e-9) { g.stance = want; g.wantT = 0; emit({ type: 'grind-style', style: want }); }
     } else { g.want = want; g.wantT = 0; }
     g.held[g.stance] = (g.held[g.stance] || 0) + dt;
-    if (g.held[g.stance] >= JIB.COUNT_AFTER - 1e-9) g.counted.add(g.stance);
+    if (g.held[g.stance] >= JIB.COUNT_AFTER - 1e-9 && !g.counted.has(g.stance)) { g.counted.add(g.stance); mulCheck(g); }
     return null;
   };
+
+  /** Emit `rail-mul { mul, mulUp }` when the rail multiplier rises (for the HUD's "RAIL x1.5"). */
+  function mulCheck(g) {
+    const mul = railMultiplier({ counted: [...g.counted], switchUps: g.switchUps, on: g.on });
+    if (mul > g.mul + 1e-9) { g.mul = mul; emit({ type: 'rail-mul', mul, mulUp: true }); }
+  }
 
   /** Leave the rail: the grind's summary, named by the stance held longest (section 3.1), with its points. */
   j.railEnd = () => {

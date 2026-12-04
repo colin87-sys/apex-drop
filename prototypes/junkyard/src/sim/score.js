@@ -7,11 +7,11 @@
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
 import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS } from '../config.js';
 import { laneAt } from '../park/zones.js';
+import { STANCE_NAMES as STYLE_NAMES } from './jib.js'; // trick depth: the nine rail stances
 
 // controls fix: plain riding a line survives (LINE_OPEN, then a LINE_FADE it can be saved in)
 const LINE_LIFE = SCORE.LINE_OPEN + SCORE.LINE_FADE;
 const GRADE_MUL = { PERFECT: SCORE.GRADE_PERFECT, CLEAN: 1, SKETCHY: SCORE.GRADE_SKETCHY };
-const STYLE_NAMES = { '5050': '50-50', boardslide: 'BOARDSLIDE', lipslide: 'LIPSLIDE', nosepress: 'NOSE PRESS', tailpress: 'TAIL PRESS' };
 
 export const SPOTS = [
   { id: 'bus', label: 'Clear the BUS GAP' },
@@ -161,9 +161,11 @@ export function createScore() {
         break;
       case 'grind-end': {
         if (!s.rail) break;
-        const base = SCORE.RAIL_LAND + SCORE.RAIL_PER_S * e.time + SCORE.RAIL_NEW_LEAN * s.rail.changes;
         const prefix = s.rail.shape === 'pipe' ? 'PIPE ' : '';
-        add(prefix + STYLE_NAMES[s.rail.main], 'rail', base);
+        // trick-depth stage 1: a grind summary from jib.js (named by the stance held longest, its points with the
+        // rail multiplier); without one, the rule before it (a no-input grind scores the same either way)
+        if (e.sum) add(prefix + e.sum.name, 'rail', e.sum.points);
+        else add(prefix + STYLE_NAMES[s.rail.main], 'rail', SCORE.RAIL_LAND + SCORE.RAIL_PER_S * e.time + SCORE.RAIL_NEW_LEAN * s.rail.changes);
         const L = s.line;
         L.rails.add(e.rail);
         if (L.rails.has('P1') && L.rails.has('P2')) spot('pipes');

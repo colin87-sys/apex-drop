@@ -14,7 +14,8 @@
 //
 // The rotation it keeps (yaw for spins, pitch for flips, tilt for corks and rodeos, grab blend, shifty) is what
 // the rider view turns the whole body by; the clips supply the body pose only.
-import { TRICK, SCORE, CHAIN, SET } from '../config.js';
+import { TRICK, SCORE, CHAIN, SET, JIB } from '../config.js';
+import { spinName, columnOf } from './jib.js';
 
 const PI = Math.PI;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -227,6 +228,9 @@ export function createTricks(r, emit) {
       st.yaw = st.pitch = st.tilt = 0; st.snap = null; st.air0 = 0; st.flickAt = -1e9;
       st.switchAtTakeoff = !!r.switch;
       st.set = set; st.from = opts.from || null;
+      // trick-depth stage 1: a pop off a rail with a flick is a spin OUT, from the stance it left (`stance`), and a
+      // PRETZEL when it turns the other way to the spin that locked on (`onSide`)
+      st.out = opts.out ? { stance: opts.stance || '5050', onSide: opts.onSide || null } : null;
       st.yawSign = st.pitchSign = 0; st.axisN = { yaw: 0, pitch: 0 }; st.minTier = 0;
     },
     /** The tier word a take-off with this set gives its best trick (for the HUD): null with no set. */
@@ -369,9 +373,20 @@ export function createTricks(r, emit) {
      * was (e: 0 finished .. 1 for 90 degrees or more off), how early the last trick ended, the switch flip, and
      * this air's tricks with their base points.
      */
-    land() {
+    /**
+     * The landing (a touchdown or a rail lock). `opts.on` (trick-depth stage 1, a rail lock): { stance } the stance
+     * locked into. The last spin of the air is then a spin ON, with the quarter credit when the stance is a slide on
+     * the spin's side, and the landing error is measured against the across-the-rail pose as well (a spin caught a
+     * quarter short of a half turn while leaning into the slide is CLEAN).
+     */
+    land(opts = {}) {
       api.closeGrab();
-      const yawRes = st.yaw - Math.round(st.yaw / PI) * PI;
+      let yawRes = st.yaw - Math.round(st.yaw / PI) * PI;
+      const onCol = opts.on ? columnOf(opts.on.stance || '5050') : 0;
+      if (onCol) {
+        const q = st.yaw - (Math.round((st.yaw - PI / 2) / PI) * PI + PI / 2);
+        if (Math.abs(q) < Math.abs(yawRes)) yawRes = q;
+      }
       const pitchRes = st.pitch - Math.round(st.pitch / (2 * PI)) * 2 * PI;
       const off = Math.max(Math.abs(yawRes), Math.abs(pitchRes), Math.abs(st.tilt));
       const e = clamp(off / (PI / 2), 0, 1);
@@ -402,16 +417,30 @@ export function createTricks(r, emit) {
         const corked = (t.kind === 'cork' || t.kind === 'rodeo') && halves >= 2;
         if (!corked) tt.kind = 'spin';
         const hw = t.hard ? SET.HARDWAY_MUL : 1;
-        tricks.push({ name: nameOf(tt), family: corked ? 'flip' : 'spin', base: (SCORE.SPIN_HALF * halves + (corked ? SCORE.CORK_BONUS : 0)) * hw, mult: m, ...(t.tier ? { tier: t.tier.name } : {}), ...(t.hard ? { hard: true } : {}) });
+        tricks.push({ name: nameOf(tt), family: corked ? 'flip' : 'spin', base: (SCORE.SPIN_HALF * halves + (corked ? SCORE.CORK_BONUS : 0)) * hw, mult: m, side: t.sign < 0 ? 'left' : 'right', ...(t.tier ? { tier: t.tier.name } : {}), ...(t.hard ? { hard: true } : {}) });
       }
+      // trick-depth stage 1: spin OUT (the first spin of an air popped off a rail) and spin ON (the last spin of an
+      // air that locks onto a rail): (spin + quarter) x ON_OUT_MUL + pretzel (FABLE-TRICK-DEPTH-PLAN 3.1)
+      const railName = (tr, o) => {
+        const n = spinName(tr.name, { ...o, side: tr.side });
+        tr.name = n.name;
+        tr.base = (tr.base + (n.quarter ? JIB.QUARTER : 0)) * JIB.ON_OUT_MUL + (n.pretzel ? JIB.PRETZEL : 0);
+        if (n.quarter) tr.quarter = true;
+        if (n.pretzel) tr.pretzel = true;
+        return n;
+      };
+      const spins = tricks.filter((tr) => tr.family === 'spin'); // flat spins (a cork off a rail keeps its own name)
+      let onSide = null;
+      if (st.out && spins.length) { const tr = spins[0]; railName(tr, { out: true, stance: st.out.stance, onSide: st.out.onSide }); tr.out = true; }
+      if (opts.on && spins.length && !(st.out && spins.length === 1)) { const tr = spins[spins.length - 1]; railName(tr, { on: true, stance: opts.on.stance }); tr.on = true; onSide = tr.side; }
       // grabs always fit; finished and absorbed count the rotations and shifties
       const turned = st.list.filter((t) => t.kind !== 'grab');
       const finished = turned.filter((t) => t.done).length;
       const absorbed = turned.length - finished;
       st.snap = { yaw: yawRes, pitch: pitchRes, tilt: st.tilt, t: 0 };
       st.active = null; st.list = []; st.yaw = st.pitch = st.tilt = 0; st.grabBlend = 0; st.grab = null;
-      st.shiftyT = -1; st.shifty = 0; st.queue = [];
-      return { e, endedEarly, switched, tricks, finished, absorbed };
+      st.shiftyT = -1; st.shifty = 0; st.queue = []; st.out = null;
+      return { e, endedEarly, switched, tricks, finished, absorbed, onSide };
     },
     /** Fun pass 1d: the chain multiplier now, a rough landing's step down, and the reset when a line banks. */
     chainMul,
