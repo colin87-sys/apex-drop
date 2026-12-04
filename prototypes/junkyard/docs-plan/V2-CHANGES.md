@@ -904,6 +904,24 @@ over The Edge). From pz 1555 to the arch no line has a gap over 4 s except The P
 What remains of the review is not layout: 2a (the contour pipe, its exit and the Trough's deck tables), 2d (the one
 line timer, the owner's decision), and stage 6 (instancing and the triangle budget: no perf run was made here).
 
+## Dense park, stage 6: the budget (FABLE-REVIEW 3.4)
+
+`tools/perf.mjs --ride` (medium tier, 4x CPU slowdown) on the main, yard and courts lines, after the merge of the
+sim side's work. Before: the snow was over 110,000 triangles in seven zone rows (Three Sisters 134k and 255k in all,
+the Flume 127k, Backcountry 125k, the Trough 121k, Blocktown 115k, Windlip 114k, the Proving Line 113k). Draw calls
+were 56 to 87 of 120 everywhere.
+
+| What | Was | Now | Why |
+| --- | --- | --- | --- |
+| Level-0 refinement | a 128 m level-1 block swaps to its four tiles at once | tile by tile: a refined block draws each 64 m quarter as its level-0 tile when that tile is within `L0_RANGE` and built, else as a level-1 quarter mesh (the 4 m grid cut to 64 m, built once the block is in queue range; `buildCoarse(..., { size })`) | The whole-block swap drew up to 16 level-0 tiles in view (77,000 triangles at pz 424). Lowering the radius alone moved the Sisters from 134k to 129k. Before a block's quarters exist it refines whole, as before |
+| `l0Range` (medium, low) | 110 m | 90 m | With tile-by-tile refinement the Sisters went to 112k |
+| `L1_RANGE` | 400 m | 340 m | The last 2,000 on the Sisters and Windlip (level 1 was 42 to 49k) |
+| Instancing (3.4's list) | | not done | Draw calls peak at 87 of 120 and the props' triangles are inside the budget, so it buys nothing measurable now. It is the first fallback if the sim side's pipe sides or later props add calls |
+
+After, worst per line: snow 109k (main), 98k (yard), 98k (courts); in all 233k, 218k, 214k; calls 87, 84, 81; worst
+frame 42.7 ms. `perf.mjs` still reports `ok: false` for the build slice only (one to two frames over 6 ms in a few
+zones, 9.4 to 15.6 ms), the host noise step 3 recorded; the 99th percentile is 2.3 to 8.8 ms.
+
 ## Pipe and take-off ids
 
 The sim side of FABLE-REVIEW (sections 2a, 3.5): take-off identity, the contour half pipe and the scoring the
