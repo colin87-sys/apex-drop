@@ -91,9 +91,13 @@ const CSS = `
 #hud .stamp.show { opacity: 1; transform: translate(-50%, -50%) rotate(-6deg) scale(1); }
 #hud .word { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(0.7); opacity: 0; transition: transform 0.1s, opacity 0.12s; font-size: 16px; }
 #hud .word.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
-#hud .zone { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 17%); transform: translate(-50%, -8px); opacity: 0;
+#hud .zone { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 19.5%); transform: translate(-50%, -8px); opacity: 0;
   transition: opacity 0.25s, transform 0.25s; font-size: 22px; letter-spacing: 1px; --accent: #19D3F3; }
 #hud .zone.show { opacity: 1; transform: translate(-50%, 0); }
+#hud .zone svg { width: 18px; height: 18px; vertical-align: -2px; margin-right: 7px; fill: var(--accent); }
+#hud .zone svg:empty { display: none; }
+#hud .zone small { display: block; font: 800 11px system-ui, sans-serif; letter-spacing: 1.5px; text-transform: uppercase; opacity: 0.8; margin-top: 1px; text-align: center; }
+#hud .zone small:empty { display: none; }
 #hud .finish { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%) skewX(-8deg) scale(0.8); opacity: 0;
   transition: opacity 0.2s, transform 0.2s; background: var(--ink); padding: 10px 22px 12px; text-align: center; border-left: 5px solid #FF2E88; }
 #hud .finish.show { opacity: 1; transform: translate(-50%, -50%) skewX(-8deg) scale(1); }
@@ -138,6 +142,24 @@ export function configurePopups(o) { Object.assign(POPUP, o); }
 const LANE_NAMES = { yard: 'YARD', main: 'MAIN', courts: 'COURTS' };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 
+// Zone themes Z2: the zone card's icon, a 20 x 20 glyph in the accent colour (identity `icon`)
+export const ZONE_ICONS = {
+  fir: '<path d="M10 1 4 9h3l-4 6h5v4h4v-4h5l-4-6h3z"/>',
+  peak: '<path d="M1 18 8 5l3 5 2-3 6 11z"/>',
+  gap: '<path d="M1 18V9l6 2v7zm12 0v-5l6-4v9zM3 6l5-3 4 3 5-2-1 3-4 1-4-2-4 2z"/>',
+  gully: '<path d="M1 3h4l3 9h4l3-9h4l-5 15H6z"/>',
+  arch: '<path d="M2 19V8a8 8 0 0116 0v11h-4V8a4 4 0 00-8 0v11z"/>',
+  crane: '<path d="M3 19V4h2v2h13v2H5v11zm11-9h2v5h-2z"/>',
+  block: '<path d="M2 19V7l5-3v4l5-3v4l6-3v13z"/>',
+  court: '<path d="M3 3h14v8h-3v-2h1V5H5v4h1v2H3zm4 9h6l-1 7H8z"/>',
+  fork: '<path d="M9 19v-7L4 6V1h2v4l4 4 4-4V1h2v5l-5 6v7z"/>',
+  pipe: '<path d="M1 3h3v6a6 6 0 0012 0V3h3v6a9 9 0 01-18 0z"/>',
+  flag: '<path d="M4 1h2v18H4zm3 1h11l-3 4 3 4H7z"/>',
+  junk: '<path d="M2 18l3-9 5 3 3-7 5 13z"/>',
+  arrow: '<path d="M10 19 2 9h5V1h6v8h5z"/>',
+  sign: '<path d="M9 1h2v18H9zM3 3h10l3 2-3 2H3zm4 6h10v4H7l-3-2z"/>',
+};
+
 export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
@@ -158,7 +180,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="trickname"><b></b><small></small></div>
     <div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
     <div class="chip word"><span></span></div>
-    <div class="chip zone"><span></span></div>
+    <div class="chip zone"><span><svg viewBox="0 0 20 20"></svg><b></b><small></small></span></div>
     <div class="finish"><b>FINISH</b><div class="medal"></div><small></small><div class="more"></div></div>
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2>
@@ -171,7 +193,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   const flowBar = $('.flow i'), flowBox = $('.flow'), flowWord = $('.flowword'), banked = $('.score .banked');
   const tricks = $('.tricks'), timer = $('.timer'), timerBar = $('.timer i'), scoreEl = $('.score');
   const grade = $('.grade'), gradeText = $('.grade span'), stamp = $('.stamp'), word = $('.word'), wordText = $('.word span');
-  const zone = $('.zone'), zoneText = $('.zone span'), finish = $('.finish'), finishText = $('.finish small');
+  const zone = $('.zone'), zoneText = $('.zone b'), zoneSub = $('.zone small'), zoneIcon = $('.zone svg'), finish = $('.finish'), finishText = $('.finish small');
   const prompt = $('.prompt'), paused = $('.paused'), spotsList = $('.paused ul');
   const perf = $('.paused .perf'), touchEls = [...root.querySelectorAll('.touch')];
   let touchNext = 0;
@@ -329,8 +351,13 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     /** A small word in the centre for things that are not scored (the rail style changing, a carve). */
     note(text, ms = 700) { wordText.textContent = text; flash(word, ms); },
     word(text, ms = 1200) { hud.stamp(text, ms); },
-    /** Park v2: the zone's name, small at the top, as the rider enters it. */
-    zone(name, ms = 1500) { zoneText.textContent = name; flash(zone, ms); },
+    /** Park v2: the zone's name, small at the top, as the rider enters it. Zone themes Z2: with the zone's sub-line
+     *  under it and its icon (ZONE_ICONS) before it; `ms` is how long it shows. */
+    zone(name, sub = '', icon = '', ms = 1500) {
+      if (typeof sub === 'number') { ms = sub; sub = ''; }
+      zoneText.textContent = name; zoneSub.textContent = sub || ''; zoneIcon.innerHTML = ZONE_ICONS[icon] || '';
+      flash(zone, ms);
+    },
     /** Park v2: the finish card at the arch: the run's time, top speed and score. */
     finish({ time, top, total: t, medal = null, bestLine = 0, bestLane = null, lane = null, tags = null }, ms = 5000) {
       const m = Math.floor(time / 60), sec = (time - m * 60).toFixed(1).padStart(4, '0');

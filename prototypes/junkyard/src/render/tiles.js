@@ -3,6 +3,9 @@
 // (level 1, built time-sliced behind the title), and each of those into four 64 m tiles (level 0, streamed
 // around the rider, at most CACHE kept). Every frame each block picks a level from its distance to the camera;
 // a parent is replaced by its four children only when all four are built, with HYSTERESIS metres of slack.
+// Level 0 refines tile by tile (dense park, stage 6): a refined level-1 block draws each of its 64 m quarters as
+// its level-0 tile when that tile is within L0_RANGE and built, else as a level-1 quarter mesh (the same 4 m grid
+// cut to 64 m, built once the block is near the rider). Before its quarters exist the block refines whole, as before.
 //
 // Draw calls: the blocks that never refine (off the rideable mountain) are merged, four rows of blocks to a mesh;
 // a row of rideable level-2 blocks is one merged mesh while none of them refines. Level-1 blocks and level-0
@@ -21,7 +24,7 @@ import { PARK } from '../park/layout.js';
 export const TILES = {
   X0: -512, Z0: -512, COLS: 4, ROWS: 16, // level-2 blocks of 256 m: px -512 to 512, pz -512 to 3584
   L0_RANGE: 110, // m from the camera: level-0 tiles (plan 150, its fallback 110; QUALITY[tier].l0Range sets it)
-  L1_RANGE: 400, // level-1 blocks (plan 520: with the main line's features 400 keeps the snow under 110,000, V2-CHANGES step 4)
+  L1_RANGE: 340, // level-1 blocks (plan 520; 400 in step 4; 340 with the dense park's fields, V2-CHANGES stage 6)
   HYSTERESIS: 20,
   QUEUE_RANGE: 170, // tiles within this of the rider are queued
   CACHE: 40, // level-0 tiles kept
@@ -96,10 +99,10 @@ export function createTerrain(scene, material, opts = {}) {
     if (rideable(x0, z0, L2)) {
       for (let k = 0; k < 4; k++) {
         const kx = x0 + (k % 2) * L1, kz = z0 + Math.floor(k / 2) * L1;
-        const n = { level: 1, x0: kx, z0: kz, size: L1, mesh: null, arrays: null, refined: false, ride: rideable(kx, kz, L1), key: `${kx},${kz}`, tiles: [] };
+        const n = { level: 1, x0: kx, z0: kz, size: L1, mesh: null, arrays: null, refined: false, ride: rideable(kx, kz, L1), key: `${kx},${kz}`, tiles: [], quads: [null, null, null, null] };
         for (let t = 0; t < 4; t++) {
           const tx = kx + (t % 2) * L0, tz = kz + Math.floor(t / 2) * L0;
-          n.tiles.push({ level: 0, node: n, x0: tx, z0: tz, key: `${tx},${tz}` });
+          n.tiles.push({ level: 0, node: n, q: t, x0: tx, z0: tz, key: `${tx},${tz}`, on: false });
         }
         b.kids.push(n);
       }
@@ -148,14 +151,21 @@ export function createTerrain(scene, material, opts = {}) {
     cache.set(t.key, { mesh: mesh(arrays, `snow:0:${t.key}`, 0), used: frameNo });
     evict();
   }
+  function finishQuad(n, q, arrays) {
+    const t = n.tiles[q];
+    n.quads[q] = mesh(arrays, `snow:1:${t.key}:q`, 1);
+  }
+  const quadsDone = (n) => n.quads.every(Boolean);
+  const buildQuad = (n, q) => buildCoarse(1, n.tiles[q].x0, n.tiles[q].z0, { size: L0 });
   function finishPiece(p, arrays) {
-    if (p.level === 1) finishL1(p.node, arrays); else finishTile(p.tile, arrays);
+    if (p.level === 1 && p.q !== undefined) finishQuad(p.node, p.q, arrays);
+    else if (p.level === 1) finishL1(p.node, arrays); else finishTile(p.tile, arrays);
     stats.built++;
     stats.uploads++;
   }
   const tileDone = (t) => cache.has(t.key);
   const nodeReady = (n) => n.tiles.every(tileDone);
-  const sameJob = (p) => job && job.piece.level === p.level && (p.level === 1 ? job.piece.node === p.node : job.piece.tile === p.tile);
+  const sameJob = (p) => job && job.piece.level === p.level && job.piece.q === p.q && (p.level === 1 ? job.piece.node === p.node : job.piece.tile === p.tile);
 
   /** Build everything within `radius` of (px, pz) now (behind a wipe or the loading screen). */
   function prebuild(px, pz, radius = 100) {
@@ -165,6 +175,11 @@ export function createTerrain(scene, material, opts = {}) {
         finishPiece({ level: 1, node: n }, runToEnd(buildCoarse(1, n.x0, n.z0)));
       }
       if (!n.ride || distTo(px, pz, n.x0, n.z0, n.size) > radius) continue;
+      for (let q = 0; q < 4; q++) {
+        if (n.quads[q]) continue;
+        if (sameJob({ level: 1, node: n, q })) job = null;
+        finishPiece({ level: 1, node: n, q }, runToEnd(buildQuad(n, q)));
+      }
       for (const t of n.tiles) {
         if (tileDone(t)) { cache.get(t.key).used = frameNo; continue; }
         if (sameJob({ level: 0, tile: t })) job = null;
@@ -177,6 +192,16 @@ export function createTerrain(scene, material, opts = {}) {
   function nextPiece(px, pz, hx, hz) {
     let best = null, bs = Infinity;
     stats.queued = 0;
+    // a near block's level-1 quarters first (small: a quarter of a level-1 block), so it can refine tile by tile
+    let bq = null, bqd = Infinity;
+    for (const n of nodes) {
+      if (!n.ride || !n.mesh || quadsDone(n)) continue;
+      const d = distTo(px, pz, n.x0, n.z0, n.size);
+      if (d > T.QUEUE_RANGE) continue;
+      stats.queued++;
+      if (d < bqd) { bqd = d; bq = { level: 1, node: n, q: n.quads.findIndex((m) => !m) }; }
+    }
+    if (bq) return bq;
     for (const n of nodes) {
       if (!n.ride || !n.mesh) continue;
       if (distTo(px, pz, n.x0, n.z0, n.size) > T.QUEUE_RANGE) continue;
@@ -206,7 +231,7 @@ export function createTerrain(scene, material, opts = {}) {
       if (!job) {
         const p = nextPiece(px, pz, hx, hz);
         if (!p) break;
-        job = { piece: p, gen: p.level === 1 ? buildCoarse(1, p.node.x0, p.node.z0) : buildTile(p.tile.x0, p.tile.z0), t0: performance.now() };
+        job = { piece: p, gen: p.level === 1 ? (p.q !== undefined ? buildQuad(p.node, p.q) : buildCoarse(1, p.node.x0, p.node.z0)) : buildTile(p.tile.x0, p.tile.z0), t0: performance.now() };
       }
       const s0 = performance.now();
       const r = job.gen.next();
@@ -249,15 +274,30 @@ export function createTerrain(scene, material, opts = {}) {
     for (const b of blocks) {
       if (!b.refined) continue;
       for (const n of b.kids) {
+        if (n.ride && quadsDone(n)) {
+          // tile by tile
+          for (const t of n.tiles) {
+            const d0 = distTo(cx, cz, t.x0, t.z0, L0), ready = tileDone(t);
+            if (t.on && (d0 > T.L0_RANGE + T.HYSTERESIS || !ready)) t.on = false;
+            else if (!t.on && ready && d0 < T.L0_RANGE) t.on = true;
+          }
+          n.refined = n.tiles.some((t) => t.on);
+          continue;
+        }
+        for (const t of n.tiles) t.on = false;
         const d1 = distTo(cx, cz, n.x0, n.z0, n.size);
         const ready = n.ride && nodeReady(n);
         if (n.refined && (d1 > T.L0_RANGE + T.HYSTERESIS || !ready)) n.refined = false;
         else if (!n.refined && ready && d1 < T.L0_RANGE) n.refined = true;
+        if (n.refined) for (const t of n.tiles) t.on = true;
       }
       if (b.kidsMesh && !b.kids.some((n) => n.refined)) { b.kidsMesh.visible = true; drawn.push(b.kidsMesh); continue; }
       for (const n of b.kids) {
         if (!n.refined) { n.mesh.visible = true; drawn.push(n.mesh); continue; }
-        for (const t of n.tiles) { const c = cache.get(t.key); c.used = frameNo; c.mesh.visible = true; drawn.push(c.mesh); }
+        for (const t of n.tiles) {
+          if (!t.on) { const m = n.quads[t.q]; m.visible = true; drawn.push(m); continue; }
+          const c = cache.get(t.key); c.used = frameNo; c.mesh.visible = true; drawn.push(c.mesh);
+        }
       }
     }
     // the rider's position and heading order the queue (the camera when there is no rider)
@@ -286,7 +326,12 @@ export function createTerrain(scene, material, opts = {}) {
       if (px < b.x0 || px >= b.x0 + b.size || pz < b.z0 || pz >= b.z0 + b.size) continue;
       if (!b.kids.length) return { step: FAR_BLOCK.step, x0: b.x0, z0: b.z0 };
       if (!b.refined) return { step: LEVELS[2].step, x0: b.x0, z0: b.z0 };
-      for (const n of b.kids) if (px >= n.x0 && px < n.x0 + n.size && pz >= n.z0 && pz < n.z0 + n.size) return n.refined ? { step: 1, x0: n.x0, z0: n.z0 } : { step: LEVELS[1].step, x0: n.x0, z0: n.z0 };
+      for (const n of b.kids) {
+        if (px < n.x0 || px >= n.x0 + n.size || pz < n.z0 || pz >= n.z0 + n.size) continue;
+        if (!n.refined) return { step: LEVELS[1].step, x0: n.x0, z0: n.z0 };
+        const t = n.tiles.find((q) => px >= q.x0 && px < q.x0 + L0 && pz >= q.z0 && pz < q.z0 + L0);
+        return t.on ? { step: 1, x0: t.x0, z0: t.z0 } : { step: LEVELS[1].step, x0: t.x0, z0: t.z0 };
+      }
     }
     return null;
   }

@@ -83,7 +83,7 @@ const FIELD = collect(
     rail('LSA22', 'LSK1', 'Runway bar', 'flat', 'orange', [[-16, 2028, 0.7], [-16, 2042, 0.7]]),
     rail('LSA23', 'LSK1', 'Runway bar', 'flat', 'cyan', [[16, 2028, 0.7], [16, 2042, 0.7]]),
   ] },
-  { KICKERS: [kick('LSC6', 'ARRAY', 'Landing wedge', -36, 2142, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }), kick('LSC7', 'ARRAY', 'Landing wedge', 36, 2142, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6 })] },
+  { KICKERS: [kick('LSC6', 'ARRAY', 'Landing wedge', -36, 2142, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }), kick('LSC7', 'ARRAY', 'Landing wedge', 31, 2142, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6 })] },
   // the array on the out-run (F-038 to F-042) and its ground bars (F-048 to F-050)
   { KICKERS: [
     kick('LSB1', 'ARRAY', 'Array ramp', -28, 2234, 'L', { L: 8, H: 1.2, lip: 12 }),

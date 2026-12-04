@@ -39,3 +39,4 @@ for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'toppar
 export const KICKERS = [...LINE_KICKERS, ...FIELD.KICKERS];
 export const RAILS = [...LINE_RAILS, ...FIELD.RAILS];
 export const QUARTERS = FIELD.QUARTERS;
+export const BOXES = FIELD.BOXES || [];
