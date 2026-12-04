@@ -540,6 +540,8 @@ export function createRiderAnim() {
     lastCharge = ride ? charge : lastCharge;
     crit(duckSp, ride && s.duck && !s.press ? ANIM.DUCK_CROUCH + ANIM.CHARGE_CROUCH * charge : 0, ANIM.DUCK_IN, dt);
     if (duckSp.x > 1e-4) pose.t[L.tindex.root * 3 + 1] -= duckSp.x;
+    // feel plan 3.3: the idle arcs' unweight (riderFrame passes it; 0 when the finger steers)
+    if (s.flowCrouch) pose.t[L.tindex.root * 3 + 1] += Math.min(0, s.flowCrouch);
     // the check: the arms open out to the sides, CHECK_IN, then back over CHECK_OUT
     checkT += dt;
     crit(checkSp, checkT < ANIM.CHECK_IN ? 1 : 0, checkT < ANIM.CHECK_IN ? ANIM.CHECK_IN * 0.7 : ANIM.CHECK_OUT, dt);

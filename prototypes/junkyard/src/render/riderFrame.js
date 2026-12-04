@@ -10,19 +10,25 @@
 //   out.viewYaw  the holder's heading: out.p.yaw plus the slash twist
 //   out.q        the pivot's quaternion [x, y, z, w] (trick rotation and switch)
 //   out.squash   landing squash 0..1
+//   out.flow     the passive motion layer (flowMotion.js): idle S arcs, drawn only, already in out.p and viewYaw
+//   out.cam      what the camera follows: the simulation's position and heading plus CAM_SWAY_SHARE of the arcs
 //   rf.anim.pose the Pose to show
 //
 // The view's transform chain (riderView.js): holder (position, heading, squash scale) -> pivot (PIVOT_Y above the
 // feet: out.q) -> body (back down) -> lean (roll by -lean * LEAN_ROLL) -> the skeleton.
-import { FEEL, TRICK, SET } from '../config.js';
+import { FEEL, TRICK, SET, RIDE } from '../config.js';
+import { createFlowMotion } from './flowMotion.js';
 import { createRiderAnim, riderState } from './riderAnim.js';
 import { createTrickPose } from './trickPose.js';
 import { qaxis, qmul } from '../vendor/apex/ik.js';
 
 export const PIVOT_Y = 0.78; // tricks turn the figure about the hips (riding height)
+/** Feel plan 3.3: the share of the drawn arcs' offset and yaw the camera follows (landscape, portrait). */
+export const CAM_SWAY_SHARE = { landscape: 0.5, portrait: 0.75 };
 export const LEAN_ROLL = 0.75; // share of the simulation's lean the whole figure rolls by (the clips lean the body too)
 
 const lerp = (a, b, t) => a + (b - a) * t;
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerpAngle = (a, b, t) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * t; };
 
 /** Fun pass 1a: hang time. Near the top of a big air the world runs up to FEEL.HANG_SLOW slower. */
@@ -60,11 +66,11 @@ export function qEulerYXZ(x, y, z, out = [0, 0, 0, 1]) {
   return qmul(out, qaxis(0, 0, 1, z, _b), out);
 }
 
-export function createRiderFrame({ anim = createRiderAnim(), trickPose = createTrickPose() } = {}) {
+export function createRiderFrame({ anim = createRiderAnim(), trickPose = createTrickPose(), flow = createFlowMotion() } = {}) {
   let squashT = 9, squashK = 1, twistT = 1, twistAmp = 0, twistDur = 0.3;
-  const out = { p: null, q: [0, 0, 0, 1], squash: 0, trick: null };
+  const out = { p: null, q: [0, 0, 0, 1], squash: 0, trick: null, flow: flow.out, cam: null };
   return {
-    anim, trickPose,
+    anim, trickPose, flow,
     event(e) {
       anim.event(e);
       if (e.type === 'land') { squashT = 0; squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); }
@@ -74,7 +80,7 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
      * dt: real frame time; adt: the animation's time (dt with hang time and the hit pause); alpha: the fixed
      * step's interpolation factor; prev, now: snapRider() before and after the last step (prev may be null).
      */
-    frame({ dt, adt, alpha, prev, now, rider, zone = false, paused = false }) {
+    frame({ dt, adt, alpha, prev, now, rider, zone = false, paused = false, portrait = false }) {
       const p = prev ? {
         x: lerp(prev.x, now.x, alpha), y: lerp(prev.y, now.y, alpha), z: lerp(prev.z, now.z, alpha),
         yaw: lerpAngle(prev.yaw, now.yaw, alpha), lean: lerp(prev.lean, now.lean, alpha),
@@ -82,6 +88,14 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       twistT += dt;
       const tw = twistT < twistDur ? twistAmp * Math.sin(Math.PI * twistT / twistDur) : 0;
       const state = riderState(rider, { zone, paused });
+      // feel plan 3.3: the idle arcs, drawn only (the simulation is untouched)
+      const fm = flow.update(paused ? 0 : adt, rider, { portrait });
+      if (fm.e > 0) {
+        p.x += fm.dx; p.z += fm.dz; p.lean += fm.lean;
+        // the body leans and carves with the drawn arc as it would with the finger's steer
+        state.steer = clamp((rider.steer || 0) + fm.lean / RIDE.LEAN_MAX, -1, 1);
+      }
+      state.flowCrouch = fm.crouch;
       // the trick rotation, interpolated like the position (not across a take-off or a landing), then filtered
       const same = prev && prev.mode === now.mode;
       const tr = state.trick;
@@ -102,7 +116,9 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       out.trick = tr;
       out.tp = tp;
       out.p = p;
-      out.viewYaw = p.yaw + tw;
+      out.viewYaw = p.yaw + tw + fm.yaw;
+      const share = portrait ? CAM_SWAY_SHARE.portrait : CAM_SWAY_SHARE.landscape;
+      out.cam = { x: p.x - fm.dx * (1 - share), y: p.y, z: p.z - fm.dz * (1 - share), yaw: p.yaw + fm.yaw * share, lean: p.lean };
       return out;
     },
   };

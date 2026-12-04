@@ -116,10 +116,10 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
       }
       const adt = held ? dt * 0.05 : Math.min(dt, 0.1) * hang;
       const c0 = performance.now();
-      const out = rf.frame({ dt, adt, alpha, prev, now: snapRider(r), rider: r, zone: !!popZoneAt(r.x, r.z) });
+      const out = rf.frame({ dt, adt, alpha, prev, now: snapRider(r), rider: r, zone: !!popZoneAt(r.x, r.z), portrait });
       ms += performance.now() - c0; msN++;
       const p = out.p;
-      chase.update({ ...r, ...p, heading: p.yaw, speedNow: r.speedNow }, dt, { portrait });
+      chase.update({ ...r, ...out.cam, heading: out.cam.yaw, speedNow: r.speedNow }, dt, { portrait });
       if (landT !== null && r.time > landT + 0.8) done = true;
       // frames before the window: keep the last 0.6 s (the rail window starts before the grind)
       const tDisp = r.time - (1 - alpha) * SIM.DT;
