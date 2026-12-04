@@ -167,7 +167,8 @@ const FACE = collect(
     kick('SPG3', 'CTK3', 'Spur cornice', 58, 430, 'WEDGE', { L: 6, W: 10, H: 1.6, lip: 4, skin: 'natural' }),
   ] },
   { RAILS: [
-    rail('SPG2', 'CTK2', 'Spur log', 'log', null, [[58, 322, 0.45], [58, 334, 0.45]]),
+    // X6 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3, stage N3): the Spine's bench lip at pz 301 throws the rider onto it
+    rail('SPG2', 'CTK2', 'Spur log', 'log', null, [[58, 322, 0.45], [58, 334, 0.45]], { transfer: { name: 'BENCH TO LOG' } }),
     rail('BCB4', 'CTK2', 'Fallen log', 'log', null, [[90, 284, 0.45], [86, 297, 0.45]]),
     rail('BCC3', 'CTK3', 'Snow fence', 'fence', null, [[150, 380, 0.8], [150, 394, 0.8]]),
   ] },

@@ -922,3 +922,15 @@ export const OBJECTS = {
   SCRAP_LINE: 250, // the whole arc
   GATE_BELOW: 4, // m: a gate counts under this height above the snow
 };
+
+// Transfers (junkyard-proto/v2-natural/FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 4.2 rule T7, stage N3): an air off a
+// kicker, a lip, a roof or a quarter that lands straight on a rail (not a hop-on, not rail to rail). Scored in
+// src/sim/score.js as POINTS x (1 + air / AIR_DIV), family `jib`; a PERFECT POP onto a rail whose `transfer.tier` is
+// 'gold' pays GOLD x the same. A rail's `transfer.name` is the banner ("BUZZER TO KERB"), else NAME.
+export const TRANSFER = {
+  AIR_MIN: 0.5, // s: a shorter air onto a rail is a hop
+  POINTS: 500,
+  GOLD: 1250,
+  AIR_DIV: 2,
+  NAME: 'TRANSFER',
+};

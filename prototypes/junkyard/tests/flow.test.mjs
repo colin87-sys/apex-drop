@@ -20,7 +20,13 @@ const SEEDS = [0, 3, 7, 11];
 
 // Gaps that wait on a later stage: [line, from, to, max s]. (The forkLeft pipe exit, TRQR to TRR1 up to 5.5 s, waited
 // on the contour half pipe of FABLE-REVIEW 2a: it rides out to TRR1 in 3 s or less now, and is gone from here.)
-const PENDING = [];
+const PENDING = [
+  // stage N3 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3 X3, X4): the yard's two transfer rails make its run 1.3 s longer,
+  // which moves the seeded wobble's phase at the Luge. On seed 11 the rider now slides past the bank LUB2 (a terrain
+  // lip today, conflict.test FLAT_OK) and the Trough's rest runs on to LUB4. 11 of 12 seeds (0 to 13) still hit LUB2;
+  // the Luge's contour banks (FABLE-REVIEW 2a) are the fix.
+  ['yard', 'TRK1', 'LUB4', 9],
+];
 const pending = (line, g) => PENDING.find(([l, a, b, s]) => l === line && g.from === a && g.to === b && g.dt <= s);
 
 const RUNS = {};

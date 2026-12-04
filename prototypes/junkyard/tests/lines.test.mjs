@@ -154,9 +154,11 @@ test('the run-in governors (C46, C43): a King reaches its lip speed from any run
 const BRANCH = [120, 165];
 const SIDE = {
   yard: { time: [135, 175], jumps: ['YDK1', 'YDK1b', 'YDK2', 'YDK4', 'YDK5', 'YDK3', 'TPK1', 'TPH1', 'TPB1', 'TRK1', 'LUK1', 'LUT1', 'LSA3', 'LSK1'], rails: ['YDR3', 'YDR5', 'TRR1'], gaps: ['YARD_GATE', 'SUMP_JUMP', 'FENCE_HOPPER', 'THE_LAST_SEND'], tows: ['YDT1'], pipe: 5 },
+  // stage N3 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3 X2): Buzzer Beater lands on the kinked kerb CTR11 (a TRANSFER),
+  // not on the snow past pz 688, so BUZZER_BEATER is no longer on the list (CTR11 still is)
   // the courts street lane (FABLE-LANE-THEMES-PLAN 4.4): the stair rail CTR5 for the Baseline drop CTK5, the Backstop
   // kink CTR10 for the hip CTK8, the rim rail FKC7 for the Rim kicker FKC1, the plaza funbox PLA8 for its step
-  courts: { time: [135, 180], jumps: ['CTK1', 'CTK2', 'CTK3', 'CTK0', 'CTK4d', 'CTK6', 'WAK2', 'PLK2', 'PLK3', 'PLK4', 'PLT2', 'LSA4', 'LSK1'], rails: ['CTR9', 'CTR2', 'CTR3', 'CTR5', 'CTR7', 'CTR11', 'CTR10', 'CTR8', 'FKC5', 'FKC7', 'WAR2', 'PLA8b', 'PLRA', 'PLRB', 'PLRC', 'PLRD'], gaps: ['PUMP_HOUSE', 'BUZZER_BEATER', 'THE_LAST_SEND'], walls: ['CTQ1'] },
+  courts: { time: [135, 180], jumps: ['CTK1', 'CTK2', 'CTK3', 'CTK0', 'CTK4d', 'CTK6', 'WAK2', 'PLK2', 'PLK3', 'PLK4', 'PLT2', 'LSA4', 'LSK1'], rails: ['CTR9', 'CTR2', 'CTR3', 'CTR5', 'CTR7', 'CTR11', 'CTR10', 'CTR8', 'FKC5', 'FKC7', 'WAR2', 'PLA8b', 'PLRA', 'PLRB', 'PLRC', 'PLRD'], gaps: ['PUMP_HOUSE', 'THE_LAST_SEND'], walls: ['CTQ1'] },
   // forkLeft and yard drop in off the roll-in wall TRB0 (FABLE-REVIEW 2a) and ride the contour pipe's walls: five
   // pipe walls on the Yard's line and four on forkLeft's (it leaves from the left wall straight for TRR1)
   forkLeft: { time: [135, 175], jumps: ['BFS1', 'BFS2', 'BFS3', 'BTK2', 'WAK1', 'TRK1', 'LSK1'], rails: ['BTR1', 'BTWR1', 'BTWR2', 'TRR1'], gaps: ['CABIN_FEVER', 'HAUL_ROAD', 'ROOF_GAP', 'FENCE_HOPPER', 'THE_LAST_SEND'], pipe: 4 },
