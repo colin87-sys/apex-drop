@@ -42,7 +42,7 @@ export const restFor = (line, z, x = 0) => RESTS.find(([l, a, b, x0, x1]) => l.t
  * tests/lines.test.mjs. Options: `rider` (a rider already placed) and `ap` (its autopilot) to ride from mid-line.
  * Returns { hits, gaps, time, z, respawns, airs }.
  */
-export function rideFlow(line, { seed = 0, toZ = 2290, rider = null, ap = null, maxT = 260 } = {}) {
+export function rideFlow(line, { seed = 0, toZ = 2290, rider = null, ap = null, maxT = 260, boxes = false } = {}) {
   const r = rider || createRider();
   const pilot = ap || createAutopilot({ line });
   const rnd = mulberry32(seed || 1);
@@ -106,6 +106,7 @@ export function rideFlow(line, { seed = 0, toZ = 2290, rider = null, ap = null, 
         }
       } else if (e.type === 'wall' && !e.air) crashes.push({ solid: e.solid, x: r.x, z: r.z });
       else if (e.type === 'tow' && e.phase === 'on') startHit(e.tow, 'tow', e);
+      else if (e.type === 'box-ride' && boxes && !cur) { startHit(e.solid, 'box', e); endHit(); }
       else if (e.type === 'land' && e.rail) { /* landed on a rail: the grind runs on */ }
       else if (e.type === 'land') {
         if (cur) {
