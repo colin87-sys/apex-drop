@@ -1099,3 +1099,49 @@ janky, quite awkward and glitchy. It should look smooth and flow"). Each stage i
 - Riding a box's top `LINK.BOX_RIDE` 0.5 s emits `box-ride`, which links like a feature. A take-off off a terrain
   roller (`TERRAFORM` kind `roller`) now has its id, and counts as a feature only with `LINK.TERRAIN_AIR` 0.5 s of air
   or more. A pump holds the open line like a trick. The suite passed (171 pass, 6 todo, 0 fail) with these in.
+
+## Feature plan, stage B1: sameness swaps and single features (FABLE-FEATURE-PLAN 5 and 4.1)
+
+Layout only (zone files and layout tests); no sim, render or cluster code.
+
+### Sameness swaps
+
+- **Line kickers.** On every line, no two kickers in a row now share verb and size (verb: kicker, hip turned 10
+  degrees or more, or table; size: heights within 30 percent and lips within 6 degrees; rails and walls between do
+  not break a pair). The Kings and the Scrap Garden's own course are excepted. Swapped: BTK0 (depot step-down, W8 H1.0
+  lip 6), BTK3 (mural step, H0.6 lip 10), WAK1 (a real table, deck 6), CRK0 (H2.4 lip 26: CL3 must keep its centre at
+  H 2.3 or more, or BTK4's Block Hop after it is the same size), WRB4 (H2.6 lip 26), WRB5/WRB6 (low and long, H1.2
+  lip 16), CTK0 (low wide roller, as the plan), CTK5 (H0.4 lip 6), FKC3 (H2.6 lip 26 hip), PLA8 (step), PLA16 (H1.4
+  lip 20), PLK6 (Crown roller, W10 H0.5 lip 8), PLK7 (channel step), LSA3/LSA4 (hips turned out 12 degrees, H2.4),
+  YDK4 (yard step-down, as the plan), TPH1 (true hip, H2.2 rot 15), LUK1 (W8 H2.2 lip 20: the plan's lip 24 landed
+  1.2 s onto 12 degrees).
+- **Alternatives.** At most one kicker per beat keeps a bare size key (its H and lip those of KICKER_SIZE); the rest
+  have their own shape. Bare kickers went from 118 to 42, of which 16 are the kickers the cluster stages replace
+  (`BARE_PENDING` in dense.test). Sister rows: left flanks low (BFC2 lip 8), right flanks taller and steeper (BFA4
+  lip 16, BFC5 H3.0 lip 18); BFA3 stayed an L because a lower BFA3 sends the spur rider over BFF2. FLM3/FLM4 are small
+  snow tables (C-012). The King rows' corridor kicker grows S, M, L down the hill. The chute's wedges alternate roll
+  and step. BCB2 moved 8 m down (to 304) so the ridge hump's landing points at it.
+- On a face, a lip under the face's own angle never takes off: the face kickers keep lips of 24 degrees or more.
+
+### Single features (4.1)
+
+- M1: the contour pipe branch brought its own TRK4 (c -97, 1169, H1.8 lip 22 rot -10); it is kept and the B1 one
+  dropped. forkLeft has no pending gap.
+- M3: CTK3b, the Cannon's left slab (c 100.5, 392, W9 H6 L24 lip 26 v 19.5), 5 m slot, in place of BCC1.
+- M4: BFF5, BFF6 and a large BFF4 down the right spur below the chalet (B-018).
+- M5: the ridge group BCM1, BCM5, BCM6 (D-007) in place of the face-wedge column BCM1, BCM3.
+- M6: FLA6, a rail on the Scoop's left shoulder (C-008), in the Scoop's group.
+- M7: chalet hump BFM1, pole lip BFM4, gate mounds BFM3 and BFM5 (F-057, F-059, F-062). The right-side road step
+  BFM2 stays (moved to 474): without it the spur line and BFC6 ran 5 s to the Crossroads.
+- M8: back wall rail on the left (PLA28) and two bench ledges (PLA29, PLA30).
+- M10: the fourth bench bar PLA31 (F-078). GDR0's hump shape is left for the funnel cluster (CL7, stage B2).
+- Not built: M13 and M14's bonks (a bonk is approached off a kicker; a bank or ground bonk has no approach in the
+  sim) and M14's step pad (a terrain pad in mountain.js, outside B1's files).
+- The deck rails PLC1e to PLC3e are 18 m (were 14): the hop onto them flew over a 14 m rail at the courts' speed.
+
+### Tests
+
+- flow.test: `variety: no line takes two kickers in a row of the same verb and size`.
+- dense.test: `variety: at most one bare-size kicker per beat`, and the usable-feature count stays at 378 or more
+  (389 now).
+- Suite: 189 pass, 6 todo, 0 fail.

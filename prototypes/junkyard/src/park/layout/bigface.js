@@ -68,7 +68,7 @@ const FACE = collect(
     kick('BFB1', 'BFS2', 'Bench table', -22, 298, 'TABLE', { L: 8, W: 10, H: 1.6, lip: 16 }),
     kick('BFB2', 'BFS2', 'Bench kicker', 10, 297, 'S', { L: 5, W: 5, H: 1.4, lip: 22 }),
     kick('BFB3', 'BFS2', 'Bench kicker', 22, 298, 'L', { L: 9, W: 8, H: 2.8, lip: 32 }),
-    kick('BFB5', 'BFS2', 'Big bench kicker', 36, 297, 'XL', { L: 14, W: 12, H: 3.0, lip: 22 }),
+    kick('BFB5', 'BFS2', 'Big bench kicker', 36, 297, 'XL', { L: 14, W: 10, H: 3.0, lip: 22 }),
     kick('BFB6', 'BFS2', 'Spur hip', -36, 297, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: -22 }),
   ] },
   { RAILS: [rail('BFB4', 'BFS2', 'Bench ledge', 'ledge', null, [[-10, 289.5, 0.5], [-10, 297.5, 0.5]])] },
@@ -77,7 +77,7 @@ const FACE = collect(
   // BF-CHALET2, small, medium, large (24 m, then 84 m between); BFF4 grows from an S to the large one
   { KICKERS: [
     kick('BFF5', 'BFS2', 'Chalet kicker', 46, 256, 'S', { L: 4, W: 5, H: 0.8, lip: 10 }),
-    kick('BFF6', 'BFS2', 'Chalet kicker', 46, 280, 'S', { L: 6, W: 6, H: 1.4, lip: 16 }),
+    kick('BFF6', 'BFS2', 'Chalet kicker', 46, 280, 'S', { L: 6, W: 5, H: 1.4, lip: 16 }),
     kick('BFF4', 'BFS3', 'Spur kicker', 46, 364, 'S', { L: 10, W: 8, H: 2.4, lip: 22 }),
   ] },
   // FABLE-FEATURE-PLAN 4.1 M7 (catalogue F-057, F-059, F-062): the village descent's natural hits in place of the
@@ -90,7 +90,7 @@ const FACE = collect(
     kick('BFM5', 'BFS3', 'Gate mound', -30, 456, 'WEDGE', { L: 4, H: 0.5, lip: 8, W: 7 }),
     // the right side's road hit stays (the plan moved it into the gate; the spur's line and BFC6 then ran 5 s to
     // the Crossroads)
-    kick('BFM2', 'BFS3', 'Road step', 46, 464, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
+    kick('BFM2', 'BFS3', 'Road step', 46, 474, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }),
   ] },
   // Sister Three (lip 396, before the Haul Road)
   { KICKERS: [
@@ -114,7 +114,7 @@ const FACE = collect(
   ] },
   // FABLE-FEATURE-PLAN 4.1 M6 (catalogue C-008): a rail along the Scoop's left shoulder to its lip, slid off into the
   // Scoop's landing
-  { RAILS: [rail('FLA6', 'YDK1', 'Scoop lip rail', 'round', 'pink', [[-121.5, 184, 0.6], [-121.5, 196, 0.6]])] },
+  { RAILS: [rail('FLA6', 'YDK1', 'Scoop lip rail', 'round', 'pink', [[-121.5, 184, 0.6], [-121.5, 196, 0.6]], { group: 'YDK1' })] }, // on the Scoop: its group
   { RAILS: [
     rail('FLB5', 'YDK2', 'Flume bar', 'flat', 'craneYellow', [[-76, 384, 0.7], [-76, 394, 0.7]]),
     rail('FLB3', 'YDK2', 'Flume ledge', 'ledge', null, [[-150, 382, 0.5], [-150, 394, 0.5]]),

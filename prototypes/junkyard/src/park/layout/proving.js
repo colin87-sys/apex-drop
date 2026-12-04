@@ -91,7 +91,7 @@ export const SCENERY_BOXES = [
 // the hill; each row keeps one bare size and the other two take their own shapes
 const ROW_SHAPES = [
   [{}, { L: 6, H: 1.8, lip: 28 }, { L: 10, W: 9, H: 2.0, lip: 20 }],
-  [{ L: 6, W: 6, H: 1.6, lip: 20 }, {}, { L: 9, H: 2.8, lip: 32 }],
+  [{ L: 6, W: 6, H: 1.6, lip: 20 }, {}, { L: 9, H: 2.0, lip: 20 }],
   [{ L: 8, W: 7, H: 2.4, lip: 24 }, { L: 6, W: 7, H: 1.2, lip: 16 }, {}],
 ];
 const KICK_ROW = (z, i) => [
@@ -143,7 +143,7 @@ const FIELD = collect(
   // the Kings: a small kicker inside the corridor and a far row on the right (E-039), each landing on the King's face
   { KICKERS: [...KICK_ROW(1182, 1), ...KICK_ROW(1294, 2), ...KICK_ROW(1406, 3)] },
   { RAILS: [DECK_RAIL(1182, 1), DECK_RAIL(1294, 2), DECK_RAIL(1406, 3)] },
-  { RAILS: [1182, 1294, 1406].map((z, i) => rail(`PLC${i + 1}e`, `PLX${i + 1}`, 'Deck rail', 'flat', ['pink', 'cyan', 'lime'][i], [[40, z + 56, 0.7], [40, z + 70, 0.7]])) },
+  { RAILS: [1182, 1294, 1406].map((z, i) => rail(`PLC${i + 1}e`, `PLX${i + 1}`, 'Deck rail', 'flat', ['pink', 'cyan', 'lime'][i], [[40, z + 56, 0.7], [40, z + 74, 0.7]])) },
   { BONKS: [bonk('PLA27', 'PLU1', 'hoop', -15.4, 1541.5, 'PLA21')] },
   // the step-up (E-045 the powder bank, kickers on the climb, rails on the bench before it)
   { QUARTERS: [wall('PLA20', 'PLU1', 'Powder bank', 34, 1, 1552, 1576, { bank: true, run: 6, H: 3.0, contour: true }) /* the Funnel's pink bank, F-084 */] },
