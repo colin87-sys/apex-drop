@@ -124,13 +124,13 @@ export function createEffects(scene, { quality = 1 } = {}) {
   const streaks = Array.from({ length: FEEL.STREAK_COUNT[1] }, () => ({ a: Math.random() * Math.PI * 2, t: Math.random(), len: rand(0.6, 1.4), speed: rand(0.8, 1.2) }));
   let streakK = 0;
 
-  // ---- fun pass 1c: the PERFECT POP ring, a gold band that opens flat around the board ----
+  // ---- the PERFECT POP flash (active-reload plan 1.8, owner decision 2; was fun pass 1c's gold ring): a gold streak
+  // straight across the lip, opening sideways and fading over LIP_FLASH s. No circle: the timing bar is the one cue ----
+  const LIP_FLASH = 0.3, LIP_W = 3.6, LIP_D = 0.3;
   const ringMat = new THREE.MeshBasicMaterial({ color: '#FFC21A', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
-  const ringMesh = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), ringMat);
-  ringMesh.name = 'fx:ring'; ringMesh.renderOrder = 4; ringMesh.visible = false; ringMesh.frustumCulled = false;
-  const ringMesh2 = new THREE.Mesh(new THREE.RingGeometry(0.7, 1, 48), ringMat);
-  ringMesh2.name = 'fx:ring2'; ringMesh2.renderOrder = 4; ringMesh2.visible = false; ringMesh2.frustumCulled = false;
-  scene.add(ringMesh, ringMesh2);
+  const ringMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), ringMat);
+  ringMesh.name = 'fx:lipflash'; ringMesh.renderOrder = 4; ringMesh.visible = false; ringMesh.frustumCulled = false;
+  scene.add(ringMesh);
   let ringT = 9;
   const gold = [new THREE.Color('#FFC21A'), new THREE.Color('#FFF1B0'), new THREE.Color('#FF7A1A')];
 
@@ -208,7 +208,7 @@ export function createEffects(scene, { quality = 1 } = {}) {
         const h = r.heading, side = e.side > 0 ? -1 : 1;
         spray(Math.round(12 * quality), x, y, z, Math.cos(h) * side, Math.sin(h) * side, 3.5, 2.2, 0.6, 0.24);
       } else if (e.type === 'pop' && e.perfect) {
-        fx.ring(x, y, z);
+        fx.ring(x, y, z, r.heading);
         if (!e.rail) spray(Math.round(18 * quality), x, y, z, Math.sin(r.heading), -Math.cos(r.heading), 2.5, 2.5, Math.PI, 0.22);
       } else if ((e.type === 'trick-start' && e.kind === 'shifty') || e.type === 'trick-flourish') {
         // controls fix: a shifty (or a flourish) kicks a puff of snow off the board, so a tap in the air always shows
@@ -221,11 +221,11 @@ export function createEffects(scene, { quality = 1 } = {}) {
         spray(Math.round(10 * quality), x, y, z, Math.sin(r.heading), -Math.cos(r.heading), 1.5, 1.2, Math.PI, 0.18);
       }
     },
-    /** The PERFECT POP ring at a world point, and a burst of gold. */
-    ring(x, y, z) {
+    /** The PERFECT POP flash at a world point, across a rider heading `heading` (park radians), and a burst of gold. */
+    ring(x, y, z, heading = 0) {
       ringT = 0;
-      ringMesh.position.set(x, y + 0.1, z);
-      ringMesh2.position.set(x, y + 0.9, z);
+      ringMesh.position.set(x, y + 0.06, z);
+      ringMesh.rotation.set(0, -heading, 0);
       for (let i = 0; i < 24 * quality; i++) {
         const a = (i / 24) * Math.PI * 2;
         emit(1, x + Math.cos(a) * 0.4, y + 0.6, z + Math.sin(a) * 0.4, Math.cos(a) * rand(3, 6), rand(1, 3.5), Math.sin(a) * rand(3, 6), rand(0.3, 0.55), rand(0.08, 0.14), gold[i % 3]);
@@ -400,15 +400,13 @@ export function createEffects(scene, { quality = 1 } = {}) {
         }
       }
 
-      // the PERFECT POP ring: opens from RING_SIZE[0] to RING_SIZE[1] over RING_TIME, fading
-      ringT += realDt; // the ring opens in real time, through the hit pause
-      const rk = ringT / FEEL.RING_TIME;
-      ringMesh.visible = ringMesh2.visible = rk < 1;
+      // the PERFECT POP flash: opens sideways across the lip over LIP_FLASH s, fading (real time, through the hit pause)
+      ringT += realDt;
+      const rk = ringT / LIP_FLASH;
+      ringMesh.visible = rk < 1;
       if (rk < 1) {
-        const e1 = 1 - Math.pow(1 - rk, 3), rad = FEEL.RING_SIZE[0] + (FEEL.RING_SIZE[1] - FEEL.RING_SIZE[0]) * e1;
-        ringMesh.scale.setScalar(rad);
-        ringMesh2.scale.setScalar(rad * 0.45);
-        if (camera) ringMesh2.quaternion.copy(camera.quaternion);
+        const e1 = 1 - Math.pow(1 - rk, 3);
+        ringMesh.scale.set(LIP_W * (0.4 + 0.6 * e1), 1, LIP_D);
         ringMat.opacity = 0.95 * (1 - rk);
       }
 

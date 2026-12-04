@@ -554,20 +554,7 @@ export const LANDING = {
   STOMP_MUL: 1.25, // on the grade's own multiplier (PERFECT x1.5 becomes x1.875)
   GOOD_MUL: 1.1,
   SAVE: true, // a STOMP saves a SKETCHY landing (CLEAN, chain kept, no speed lost); never a cased one
-  // air plan L2 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 2.3): the ring on the ground (src/render/landRing.js)
-  RING_LEAD_K: 0.3, // the ring shows RING_LEAD = clamp(RING_LEAD_K * T, MIN, MAX) s before the touchdown (was 0.35,
-  RING_LEAD_MIN: 0.45, // 0.5, 0.9 around the rider; inside 0.6 s the prediction runs every step and is settled)
-  RING_LEAD_MAX: 0.6,
-  RING_MIN_AIR: 0.8, // s: no ring under this much air (hops, rail hop-offs; the STOMP window still works)
-  RING_R: 1.6, // m: the gold band's outer radius (landscape)
-  RING_R_PORTRAIT: 1.1, // m: in portrait (the lens is taller; settle on the phone)
-  RING_RAIL_SCALE: 0.6, // at a rail's lock point
-  RING_GROW: 0.65, // the white ring grows from (1 - this) R to R; the band is RING_GROW R W / lead wide
-  RING_MIN_PX: 28, // under this many px wide on screen the ring around the rider is drawn instead
-  // 'bar' (the timing bar, BAR; active-reload plan R1) | 'ground' | 'rider' (the ring around the rider, as before) |
-  // 'both' (ground and rider, for a phone comparison). ?ring=ground in the URL picks the ground ring for a comparison
-  RING_STYLE: 'bar',
-  REPREDICT: 0.6, // s: in the last this much of an air the touchdown is predicted every step (for the ring only)
+  REPREDICT: 0.6, // s: in the last this much of an air the touchdown is predicted every step (the timing bar's end)
 };
 
 // ---- Air plan G1 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 3.3): pop, trick, grab, land; one touch each.
@@ -613,7 +600,7 @@ export const BAR = {
   L_MAX: 300,
   L_MAX_PORTRAIT: 240,
   MIN_PX: 20.5, // a bright block is never narrower (a long air starts its bar later so the marker is slower)
-  GRAB_MIN_T: 1.2, // the GRAB block only on airs of this much or more (as AIRFLOW.RING_MIN_T)
+  GRAB_MIN_T: 1.2, // the GRAB block only on airs of this much or more (as the grab ring's RING_MIN_T was)
   GRAB_LEAD: 0.25, // the GRAB block starts no sooner than this after the bar appears
   GRAB_LAST: 0.55, // the grab cut-off: T - GRAB_LAST (reach 0.20 + shown 0.15 + let go 0.20)
   GRAB_MIN: 0.30, // a GRAB block shorter than this after its clamps is dropped (a tap still grabs, plain)
@@ -645,11 +632,6 @@ export const AIRFLOW = {
   TOP_MAX: 0.55,
   PEAK_MUL: 1.25, // a PEAKED grab's base
   GRAB_STRICT: false, // owner decision 5's other option: a tap grabs only inside the PEAKED window
-  // H1: the grab ring around the rider (airs of RING_MIN_T s or more, from RING_FROM x T to the top's PEAKED end,
-  // until the first grab, never with the landing ring); the corner words for the first RING_WORDS airs, then ticks
-  RING_MIN_T: 1.2,
-  RING_FROM: 0.25,
-  RING_WORDS: 10,
 };
 
 // ---- Gestures (CSS pixels, milliseconds) ----
@@ -895,8 +877,6 @@ export const FEEL = {
   // fun pass 1c: a PERFECT POP freezes the world for HIT_PAUSE s (real time; render side), with a gold ring
   HIT_PAUSE: 0.05, // calm; arcade 0.12
   HIT_PAUSE_ALL: false, // calm: only a PERFECT POP pauses; arcade: a beam tap and a smack too
-  RING_TIME: 0.5,
-  RING_SIZE: [0.8, 6], // m, radius from and to
   // fun pass 1g: score pop-ups that ride with the rider for POPUP_TIME s (at most POPUP_MAX at once)
   POPUP_TIME: 1.1,
   POPUP_MAX: 2, // (air plan H1: one landing is one merged pop-up; was 4)

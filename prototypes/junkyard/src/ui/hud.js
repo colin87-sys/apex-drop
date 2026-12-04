@@ -96,19 +96,6 @@ const CSS = `
 #hud .presslive .arc { display: block; height: 4px; margin: 4px 0 1px; background: rgba(255,255,255,0.18); overflow: hidden; transform: none; }
 #hud .presslive .arc i { display: block; height: 100%; width: 0%; background: #fff; }
 #hud .presslive.gold .arc i { background: #FFC21A; box-shadow: 0 0 6px #FFC21A; }
-/* control review L1: the landing ring around the rider's board, and a quiet mark on the snow where it lands */
-#hud .landring { position: absolute; left: 0; top: 0; width: 104px; height: 104px; margin: -52px 0 0 -52px; opacity: 0; transition: opacity 0.15s; }
-#hud .landring.on { opacity: 1; }
-#hud .landring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; filter: drop-shadow(0 0 1.5px rgba(27,31,59,0.9)); }
-#hud .landring circle { fill: none; stroke-width: 3px; }
-#hud .landring .bg { stroke: rgba(27,31,59,0.35); }
-#hud .landring .band { stroke: #FFC21A; stroke-width: 5px; }
-#hud .landring .fill { stroke: rgba(255,255,255,0.8); }
-#hud .landring.stomp { opacity: 0; transition: opacity 0.35s, transform 0.35s; }
-#hud .landring.stomp svg { animation: jjstomp 0.35s ease-out forwards; }
-#hud .landring.stomp .fill, #hud .landring.stomp .bg { stroke: #FFC21A; }
-#hud .landring.good .fill { stroke: #fff; }
-@keyframes jjstomp { from { transform: rotate(-90deg) scale(1); opacity: 1; } to { transform: rotate(-90deg) scale(1.8); opacity: 0; } }
 #hud .grabhint { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.1s; }
 #hud .grabhint.on { opacity: 1; }
 #hud .grabhint span { position: absolute; transform: translate(-50%, -50%); font: 800 11px/1 system-ui, sans-serif; letter-spacing: 0.5px; white-space: nowrap;
@@ -204,16 +191,6 @@ const CSS = `
 #hud .laneban.lane > span { font-size: 20px; padding: 5px 16px 4px; }
 #hud .link em { color: var(--lane, #fff); }
 #hud .tricks .chip small i { font-style: normal; color: var(--accent); margin-left: 4px; }
-#hud .grabring { position: absolute; left: 0; top: 0; width: 84px; height: 84px; margin: -42px 0 0 -42px; opacity: 0; transition: opacity 0.12s; }
-#hud .grabring.on { opacity: 1; }
-#hud .grabring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
-#hud .grabring circle { fill: none; }
-#hud .grabring .bg { stroke: rgba(255,255,255,0.28); stroke-width: 3; }
-#hud .grabring .peak { stroke: #FFC21A; stroke-width: 7; }
-#hud .grabring .fill { stroke: #fff; stroke-width: 3.5; filter: drop-shadow(0 0 1px #1B1F3B); }
-#hud .grabring.burst { opacity: 1; animation: jjgrabburst 0.3s ease-out forwards; }
-#hud .grabring.burst .fill, #hud .grabring.burst .bg { stroke: #B6F01E; stroke-dasharray: none; }
-@keyframes jjgrabburst { from { transform: scale(1); opacity: 1; } to { transform: scale(1.7); opacity: 0; } }
 #hud .landstamp { position: absolute; left: 50%; top: 23%; transform: translate(-50%, -50%) scale(1.8); opacity: 0; text-align: center; white-space: nowrap;
   transition: transform 0.14s cubic-bezier(.2,1.6,.4,1), opacity 0.1s; }
 #hud .landstamp.show { opacity: 1; transform: translate(-50%, -50%) scale(var(--s, 1)); }
@@ -331,8 +308,6 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     ${BAR_HTML}
     <div class="trickname"><b></b><small></small></div>
     <div class="presslive"><b></b><small></small><span class="arc"><i></i></span></div>
-    <div class="landring"><svg viewBox="0 0 104 104"><circle class="bg" cx="52" cy="52" r="44"/><circle class="band" cx="52" cy="52" r="44"/><circle class="fill" cx="52" cy="52" r="44"/></svg></div>
-    <div class="grabring"><svg viewBox="0 0 84 84"><circle class="bg" cx="42" cy="42" r="36"/><circle class="peak" cx="42" cy="42" r="36"/><circle class="fill" cx="42" cy="42" r="36"/></svg></div>
     <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
     <div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
     <div class="chip word"><span></span></div>
@@ -391,9 +366,6 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   const chainEl = $('.chain'), chainText = $('.chain i'), chainPips = $('.chain .pips');
   const wallsEl = $('.score .walls'); let shownWalls = 0;
   const trickEl = $('.trickname'), trickText = $('.trickname b'), trickSub = $('.trickname small');
-  const ringEl = $('.landring'), ringBand = $('.landring .band'), ringFill = $('.landring .fill');
-  const RING_C = 2 * Math.PI * 44;
-  let ringKey = '', ringFlashT = 0;
   const hintEl = $('.grabhint'), hintCur = $('.grabhint .cur'), hintDirs = { up: $('.grabhint .u'), down: $('.grabhint .d'), left: $('.grabhint .l'), right: $('.grabhint .r') };
   let trickTimer = 0, hintKey = '';
   const linkEl = $('.link'), linkMul = $('.link b'), linkLane = $('.link em'), linkBar = $('.link .bar i');
@@ -407,10 +379,9 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   // air plan LF1: the landing stamp (one word, the air's points counting up under it)
   const lsEl = $('.landstamp'), lsWord = $('.landstamp b'), lsNum = $('.landstamp small');
   let lsCount = null;
-  // air plan H1: the grab ring around the rider and the four corner words
-  const gRing = $('.grabring'), gFill = $('.grabring .fill'), gPeak = $('.grabring .peak'), G_C = 2 * Math.PI * 36;
+  // air plan H1: the four corner words (active-reload A4: with the timing bar; the grab ring is gone)
   const cornerEls = { tl: $('.corner.tl'), tr: $('.corner.tr'), bl: $('.corner.bl'), br: $('.corner.br') };
-  let gKey = '', gBurstT = 0, gTimer = 0, cornerKey = '';
+  let gTimer = 0, cornerKey = '';
   // air plan H1: the upper-centre band (notes, hints, lane banners, zone cards), one at a time, quiet in the air
   const bandQ = createBandQueue();
   const pops = []; // fun pass 1g: score pop-ups riding with the rider
@@ -521,78 +492,35 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       clearTimeout(trickTimer);
       if (!sticky) trickTimer = setTimeout(() => trickEl.classList.remove('on'), ms);
     },
-    /**
-     * Controls fix: while a hold is on in the air, the four grab drags around where the hold began (`at`, CSS px),
-     * the one picked lit, and the grab's name above. null hides it.
-     */
-    /**
-     * Control review L1: the landing ring around the board. `ring` { at: [x, y] the board on screen, fill 0..1, band:
-     * the window's share of the ring, ending at the top } or null. Air plan L2: only the fallback for the ring on the
-     * ground (src/render/landRing.js); the landing mark on the snow is gone.
-     */
     /** Active-reload plan R1: the timing bar (src/ui/timingBar.js); s from its controller, null hides it. */
     timingBar(s) { barView.draw(s); },
-    landRing(ring) {
-      if (performance.now() < ringFlashT) ring = null; // (a STOMP's burst plays out first)
-      else if (ringFlashT) { ringFlashT = 0; ringEl.classList.remove('stomp', 'good'); }
-      const key = ring ? `${ring.at[0].toFixed(0)},${ring.at[1].toFixed(0)}|${ring.fill.toFixed(3)}|${ring.band.toFixed(3)}` : '';
-      if (key !== ringKey) {
-        ringKey = key;
-        if (!ringFlashT) ringEl.classList.toggle('on', !!ring);
-        if (ring) {
-          ringEl.style.transform = `translate(${ring.at[0].toFixed(0)}px, ${ring.at[1].toFixed(0)}px)`;
-          ringFill.style.strokeDasharray = `${(Math.min(1, Math.max(0, ring.fill)) * RING_C).toFixed(1)} ${RING_C.toFixed(1)}`;
-          const b = Math.min(1, Math.max(0, ring.band));
-          ringBand.style.strokeDasharray = `0 ${((1 - b) * RING_C).toFixed(1)} ${(b * RING_C).toFixed(1)} ${RING_C.toFixed(1)}`;
-        }
-      }
-    },
-    /** The landing touch: STOMPED bursts the ring gold, GOOD flashes it white. */
-    landFlash(kind) {
-      ringEl.classList.remove('stomp', 'good');
-      void ringEl.offsetWidth;
-      ringEl.classList.add(kind === 'STOMPED' ? 'stomp' : 'good', 'on');
-      ringFlashT = performance.now() + (kind === 'STOMPED' ? 350 : 150);
-    },
     /**
-     * Air plan H1: the grab ring around the rider. g { at: [x, y] CSS px, fill 0..1, peak: [from, to] the PEAKED arc
-     * as shares of the ring, corners: { tl, tr, bl, br } grab names, words: names (else ticks) } or null. noRing: the
-     * corners only (the timing bar carries the timing).
+     * Air plan H1, active-reload plan A4 (the grab ring is gone): the corner words with the timing bar's lime block.
+     * corners { tl, tr, bl, br } grab names or null; words: names (else ticks).
      */
-    grabRing(g) {
-      if (gBurstT && performance.now() < gBurstT) g = null; // (the burst plays out)
-      const key = g ? `${g.at[0].toFixed(0)},${g.at[1].toFixed(0)}|${g.fill.toFixed(3)}|${g.peak[0].toFixed(3)}` : '';
-      if (key !== gKey) {
-        gKey = key;
-        if (!(gBurstT && performance.now() < gBurstT)) { gRing.classList.remove('burst'); gRing.classList.toggle('on', !!g && !g.noRing); }
-        if (g && !g.noRing) {
-          gRing.style.transform = `translate(${g.at[0].toFixed(0)}px, ${g.at[1].toFixed(0)}px)`;
-          gFill.style.strokeDasharray = `${(Math.min(1, Math.max(0, g.fill)) * G_C).toFixed(1)} ${G_C.toFixed(1)}`;
-          const a = Math.min(1, Math.max(0, g.peak[0])), b = Math.min(1, Math.max(a, g.peak[1]));
-          gPeak.style.strokeDasharray = `0 ${(a * G_C).toFixed(1)} ${((b - a) * G_C).toFixed(1)} ${G_C.toFixed(1)}`;
-        }
-      }
-      const ck = g && g.corners ? `${g.words ? 1 : 0}|${Object.values(g.corners).join()}` : '';
-      if (ck !== cornerKey) {
-        cornerKey = ck;
-        for (const [k, el] of Object.entries(cornerEls)) {
-          if (el.classList.contains('pick')) continue;
-          el.classList.toggle('on', !!ck);
-          el.classList.toggle('tick', !!ck && !g.words);
-          if (ck) el.textContent = g.corners[k] || '';
-        }
+    grabCorners(corners, words = true) {
+      const ck = corners ? `${words ? 1 : 0}|${Object.values(corners).join()}` : '';
+      if (ck === cornerKey) return;
+      cornerKey = ck;
+      for (const [k, el] of Object.entries(cornerEls)) {
+        if (el.classList.contains('pick')) continue;
+        el.classList.toggle('on', !!ck);
+        el.classList.toggle('tick', !!ck && !words);
+        if (ck) el.textContent = corners[k] || '';
       }
     },
-    /** Air plan H1: a tap grabbed in the corner `k` ('tl', 'tr', 'bl', 'br'): it flashes lime and the ring bursts. */
-    grabPick(k, { noRing = false } = {}) {
-      if (!noRing) { gRing.classList.remove('burst'); void gRing.offsetWidth; gRing.classList.add('burst', 'on'); }
-      gBurstT = performance.now() + 300;
+    /** Air plan H1: a tap grabbed in the corner `k` ('tl', 'tr', 'bl', 'br'): it flashes lime. */
+    grabPick(k) {
       const el = cornerEls[k];
       for (const c of Object.values(cornerEls)) c.classList.remove('pick');
       if (el) { el.classList.add('pick', 'on'); }
       clearTimeout(gTimer);
-      gTimer = setTimeout(() => { gBurstT = 0; gRing.classList.remove('burst', 'on'); for (const c of Object.values(cornerEls)) c.classList.remove('pick', 'on'); gKey = ''; cornerKey = ''; }, 350);
+      gTimer = setTimeout(() => { for (const c of Object.values(cornerEls)) c.classList.remove('pick', 'on'); cornerKey = ''; }, 350);
     },
+    /**
+     * Controls fix: while a hold is on in the air, the four grab drags around where the hold began (`at`, CSS px),
+     * the one picked lit, and the grab's name above. null hides it.
+     */
     grabHint(h) {
       // h: { at, name, labels: { up, down, left, right } (what each drag picks from here), sel: the drag picked }
       const key = h ? `${Math.round(h.at.x)},${Math.round(h.at.y)}|${h.sel}|${h.name}|${Object.values(h.labels || {}).join()}` : '';
@@ -770,7 +698,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     hidePrompt() { prompt.classList.add('gone'); },
     /** The frame counter line in the pause menu (real frames per second, render scale, tier). */
     setPerf(text) { if (perf.textContent !== text) perf.textContent = text; },
-    /** A ring where a finger lands, drawn the same frame: every touch shows at once, whatever it turns into. */
+    /** A dot where a finger lands, drawn the same frame: every touch shows at once, whatever it turns into. */
     touch(x, y, at = performance.now()) {
       const el = touchEls[touchNext++ % touchEls.length];
       el.classList.remove('on');

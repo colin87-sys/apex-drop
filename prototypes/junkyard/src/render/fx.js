@@ -315,10 +315,11 @@ export const buildPopZones = () => chunked(POP_ZONES, (p) => p.pz0, buildPopZone
 export const buildRailZones = () => chunked(RAILS_Q, (q) => q.z0, buildRailZoneChunk, 'railZones');
 export const buildWallZones = () => chunked(Object.values(WALL_GEOM), (g) => g.q.pz0, buildWallZoneChunk, 'wallZones');
 
-// ---- Pipe plan P3 (2.2, 2.10): the lip marker and its ring. From the moment a wall locks: a bar 3 m long on the lip
-// where the rider will arrive (the wall point at v + va x the time to the lip) and a ring on it that closes as the
-// rider rises, closed at the lip. White, gold in the perfect band, cyan on an exit line; it flashes when a pop is
-// taken and thickens with the duck's charge. It fades out over FADE s after the take-off. ----
+// ---- Pipe plan P3 (2.2, 2.10): the lip marker. From the moment a wall locks: a bar 3 m long on the lip where the
+// rider will arrive (the wall point at v + va x the time to the lip). Gold, cyan on an exit line; it flashes white
+// when a pop is taken and thickens with the duck's charge. It fades out over FADE s after the take-off. (Active-reload
+// plan A4: its ring, which closed as the rider rose, is gone: the bar is the pipe's gold zone, the timing bar the
+// air's one timing shape. state.close still gives how far up the wall the rider is, 1 at the lock, 0 at the lip.) ----
 const CYAN = new THREE.Color(0.35, 0.95, 1.0), GOLDC = new THREE.Color(GOLD), WHITE = new THREE.Color(1, 1, 1);
 export function buildLipMarker() {
   const FADE = 0.3;
@@ -327,30 +328,13 @@ export function buildLipMarker() {
   const barMat = new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, depthWrite: false, fog: true, opacity: 0 });
   const bar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.12, 3), barMat);
   bar.renderOrder = 4;
-  const ringMat = new THREE.ShaderMaterial({
-    name: 'LipRing', transparent: true, depthWrite: false, depthTest: false,
-    uniforms: { uColor: { value: new THREE.Color(1, 1, 1) }, uWidth: { value: 0.14 }, uAlpha: { value: 0 } },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 uColor; uniform float uWidth; uniform float uAlpha;
-      varying vec2 vUv;
-      void main() {
-        float d = length(vUv - 0.5) * 2.0;
-        float a = smoothstep(1.0 - uWidth - 0.05, 1.0 - uWidth, d) * (1.0 - smoothstep(0.95, 1.0, d));
-        gl_FragColor = vec4(uColor, a * uAlpha);
-      }`,
-  });
-  const ring = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), ringMat);
-  ring.renderOrder = 5;
-  group.add(bar, ring);
+  group.add(bar);
   group.visible = false;
   let cur = null, arc0 = 1, popWas = 0, flash = 0, alpha = 0;
   const m = {
     mesh: group,
     /** Read-only, for tests and tools: what the marker shows now. */
-    state: { on: false, scale: 0, color: 'white', at: null },
+    state: { on: false, close: 0, color: 'white', at: null },
     update(r, dt, camera = null) {
       const w = r.wallRide;
       const on = !!(w && w.lock && w.ws > 0);
@@ -363,26 +347,19 @@ export function buildLipMarker() {
         bar.position.set(p[0], y, -p[1]);
         bar.rotation.set(0, Math.atan2(g.V[0], -g.V[1]), 0);
         const close = Math.min(1, Math.max(0, left / arc0)); // 1 at the lock, 0 at the lip
-        const sc = 0.9 + 3.2 * close;
-        ring.position.set(p[0], y + 0.4, -p[1]);
-        ring.scale.set(sc, sc, 1);
         if (w.pop && !popWas) flash = 0.25; // the pop was taken: a white flash
         popWas = w.pop;
-        const col = w.exit ? CYAN : r.wallZone ? GOLDC : WHITE;
-        ringMat.uniforms.uColor.value.copy(col).lerp(WHITE, Math.min(1, flash / 0.25));
-        barMat.color.copy(w.exit ? CYAN : GOLDC);
+        barMat.color.copy(w.exit ? CYAN : GOLDC).lerp(WHITE, Math.min(1, flash / 0.25));
         const charge = r.setView ? r.setView().charge || 0 : 0;
-        ringMat.uniforms.uWidth.value = 0.14 + 0.22 * charge + 0.1 * Math.min(1, flash / 0.25);
+        bar.scale.set(1 + 1.5 * charge, 1 + 1.5 * charge, 1);
         alpha = 1;
-        m.state = { on: true, scale: sc, color: w.exit ? 'cyan' : r.wallZone ? 'gold' : 'white', at: [p[0], y, p[1]], flash: flash > 0 };
+        m.state = { on: true, close, color: w.exit ? 'cyan' : r.wallZone ? 'gold' : 'white', at: [p[0], y, p[1]], flash: flash > 0 };
       } else {
         cur = null;
         alpha = Math.max(0, alpha - dt / FADE);
-        m.state = { on: false, scale: 0, color: m.state.color, at: alpha > 0 ? m.state.at : null };
+        m.state = { on: false, close: 0, color: m.state.color, at: alpha > 0 ? m.state.at : null };
       }
       flash = Math.max(0, flash - dt);
-      if (camera) ring.quaternion.copy(camera.quaternion);
-      ringMat.uniforms.uAlpha.value = alpha;
       barMat.opacity = 0.9 * alpha;
       group.visible = alpha > 0;
     },

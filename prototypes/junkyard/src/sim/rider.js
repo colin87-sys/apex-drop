@@ -684,6 +684,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vy = vy;
     r.airTime = 0;
     r.takeoffFrom = from || takeoffIdAt(r.x, r.z);
+    r.takeoffKind = kind; // active-reload plan A4: no timing bar off a pipe push-off or wall hop
     r.takeoffY = r.y;
     r.air = air || { exclude: null, off: false, target: null };
     r.bonked.clear();
@@ -897,7 +898,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
   /**
    * Read-only, for the HUD and the autopilot: the landing window now, or null outside an air of LANDING.MIN_AIR or
-   * more. { left, T, W, arm, lead, x, z, touched } (left by the per-step prediction in the last REPREDICT s).
+   * more. { left, T, W, arm, d, Wd, x, z, touched, jam } (left by the per-step prediction in the last REPREDICT s).
    */
   r.landView = () => {
     if (r.mode !== MODE.AIR || !r.landing || !LANDING.ON) return null;
@@ -907,10 +908,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (T < LANDING.MIN_AIR) return null;
     const d = tricks.difficulty();
     const { W, arm, Wd } = landWindow(T, -Math.min(r.vy, r.vy - AIR.GRAVITY * left), d);
-    const lead = clamp(LANDING.RING_LEAD_K * T, LANDING.RING_LEAD_MIN, LANDING.RING_LEAD_MAX);
     const L = f || r.landing;
-    // (air plan L2: y, the rail flag and the smack for the ground ring)
-    return { left, T, W, arm, d, Wd, lead, x: L.x, z: L.z, y: L.y, rail: !!L.rail, hit: !!(r.landing.hit && (r.landing.hit.cls === 'solid' || r.landing.hit.cls === 'overhead')), touched: r.landTouch !== null, jam: r.landJam || (r.grabJam ? 'LATE' : null) };
+    // (air plan L2: y, the rail flag and the smack; active-reload A4: the take-off's kind, no bar off a push-off or hop)
+    return { left, T, W, arm, d, Wd, kind: r.takeoffKind, x: L.x, z: L.z, y: L.y, rail: !!L.rail, hit: !!(r.landing.hit && (r.landing.hit.cls === 'solid' || r.landing.hit.cls === 'overhead')), touched: r.landTouch !== null, jam: r.landJam || (r.grabJam ? 'LATE' : null) };
   };
   /** Every step, before the mode's own step: the late STOMP window and the tap guard after a touchdown. */
   function landingTouch(input) {
