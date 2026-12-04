@@ -14,7 +14,7 @@
 //
 // The view's transform chain (riderView.js): holder (position, heading, squash scale) -> pivot (PIVOT_Y above the
 // feet: out.q) -> body (back down) -> lean (roll by -lean * LEAN_ROLL) -> the skeleton.
-import { FEEL, TRICK } from '../config.js';
+import { FEEL, TRICK, SET } from '../config.js';
 import { createRiderAnim, riderState } from './riderAnim.js';
 import { createTrickPose } from './trickPose.js';
 import { qaxis, qmul } from '../vendor/apex/ik.js';
@@ -35,6 +35,21 @@ export function hangOf(r) {
 export function snapRider(r) {
   const st = r.tricks.state;
   return { x: r.x, y: r.y, z: r.z, yaw: r.mode === 'AIR' ? Math.atan2(r.vx, r.vz) : r.heading, lean: r.lean, mode: r.mode, ty: st.yaw, tp: st.pitch };
+}
+
+/**
+ * True while the hold after a flick may still add a half turn (or a flip) to the active trick: the same caps the
+ * director's extend() applies (the tier's half turns and flips, the hold's rate cap; a checked trick or a queued
+ * flick never grows). Read-only. While it may grow, the shown turn brakes late; once it cannot, it eases out.
+ */
+export function canGrow(rider, tr, airLeft) {
+  const st = rider.tricks.state, a = st.active;
+  if (!st.flickHold || !a || a.done || a.checked || st.queue?.length || !tr.active || tr.active === 'shifty') return false;
+  const tier = a.tier || SET.TIERS[SET.TIERS.length - 1];
+  const until = airLeft - TRICK.SPIN_END_EARLY, rem = Math.max(0, tr.target - tr.progress);
+  if (until <= 0) return false;
+  if (tr.active === 'flip') return tr.target < Math.min(3, tier.flips) * 2 * Math.PI - 1e-6 && until >= rem / Math.max(a.rate || 1, 1e-3) + TRICK.FLIP_MIN;
+  return tr.target < Math.min(TRICK.SPIN_MAX_HALVES, tier.halves) * Math.PI - 1e-6 && (rem + Math.PI) / until <= Math.min(TRICK.SPIN_RATE_HOLD_MAX, tier.holdMax);
 }
 
 const _a = [0, 0, 0, 1], _b = [0, 0, 0, 1];
@@ -72,7 +87,7 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       const tr = state.trick;
       const tp = trickPose.update(adt, {
         yaw: same ? lerp(prev.ty, now.ty, alpha) : now.ty, pitch: same ? lerp(prev.tp, now.tp, alpha) : now.tp,
-        active: tr.active, sign: tr.sign, target: tr.target, progress: tr.progress, hold: rider.tricks.state.flickHold && tr.target < (tr.active === 'flip' ? 6 * Math.PI : TRICK.SPIN_MAX_HALVES * Math.PI) - 1e-6, airLeft: state.airLeft,
+        active: tr.active, sign: tr.sign, target: tr.target, progress: tr.progress, hold: canGrow(rider, tr, state.airLeft), airLeft: state.airLeft,
         mode: rider.mode, switch: rider.switch, snap: rider.tricks.state.snap,
       });
       state.tp = tp;

@@ -20,7 +20,7 @@
 //   flip, cork, rodeo      board_flip_tuck
 //   grabs                  board_grab_indy / method / tail / mute / stalefish (their body shape, weighted by the
 //                          reach squared; each hand reaches on its own spring along an arc); a grab in a flip or
-//                          rodeo board_grab_nose, a method held past 1 s on a calm air board_uber_rocket; a tweak
+//                          rodeo board_grab_nose, a method held past 1 s on a calm air board_uber_rocket (ANIM.ROCKET, off); a tweak
 //                          turns the board (board_grab_japan and board_grab_melon are baked, no longer taken over to)
 //   wall ride              board_wall_ride
 //   rail                   board_rail_enter, then board_rail_5050 / boardslide (mirrored for a lipslide) / nosepress /
@@ -66,6 +66,9 @@ export const ANIM = {
   CROUCH_CARVE: 0.05, // m of crouch at full steer at speed
   LEAN_BODY: 0.22, // rad of upper-body lean into a turn (the view rolls the whole figure too)
   HEAD_LOOK: 0.55, // rad, the most the head turns toward where the rider is going
+  ROCKET: false, // a long method may become a rocket air. Off: its entry (the second hand crossing to the toe edge
+  // while the board pitches 45 deg) turns the upper arm 68 deg in a frame and twists the back thigh 71 deg (J3 126,
+  // J9 71 on a plain method air); the method's own tweak shows instead. On again once the rocket's entry is rebuilt
   ROCKET_AFTER: 1.0, // s of method before it becomes a rocket air
   SPOT_BEFORE: 0.3, // s before touchdown the legs start reaching for the landing
   TWEAK_AFTER: 0.5, // s of a grab before it tweaks (TRICK.TWEAK_AFTER)
@@ -480,8 +483,8 @@ export function createRiderAnim() {
     const g = tr.grab;
     if (tr.active === 'flip' || tr.active === 'rodeo') return 'nose';
     // a rocket only on a calm air: nothing turning, and time to show it
-    const calm = !tr.active && (!s.tp || Math.abs(s.tp.omega) < ANIM.ROCKET_OMEGA_MAX) && s.airLeft > ANIM.ROCKET_AIR_MIN;
-    if (g === 'method' && tr.grabT > ANIM.ROCKET_AFTER && calm) return 'rocket';
+    const calm = !tr.active && (!s.tp || Math.abs(s.tp.omega) < ANIM.ROCKET_OMEGA_MAX) && s.airLeft > ANIM.GRAB_LET_GO + ANIM.ROCKET_AIR_MIN; // shown at least ROCKET_AIR_MIN before the let-go
+    if (ANIM.ROCKET && g === 'method' && tr.grabT > ANIM.ROCKET_AFTER && calm) return 'rocket';
     return GRAB[g] ? g : 'indy';
   }
 

@@ -24,6 +24,11 @@ export const SCENARIOS = {
   // control review C1: the cork 1440 needs a WOUND take-off; the autopilot's lip roll is POPPED (720 at most), so the
   // scenario states its tier (`tier`, handed to the director at the take-off)
   cork1440: { from: 'BFS2', tier: 3, script: (ta) => ({ flick: flickAt(ta, 0.05, 'up-left'), hold: ta > 0.27, grab: ta < 0.6 ? 'indy' : ta < 0.9 ? 'stalefish' : 'method' }) },
+  // the same cork off the autopilot's POPPED take-off (720 at most): the hold cannot grow it, so the shown turn must
+  // ease out evenly (J10), and the long float after it holds the method to the landing
+  corkPopped: { from: 'BFS2', script: (ta) => ({ flick: flickAt(ta, 0.05, 'up-left'), hold: ta > 0.27, grab: ta < 0.6 ? 'indy' : ta < 0.9 ? 'stalefish' : 'method' }) },
+  // a method held over a whole calm air (the case that took the rocket)
+  plainMethod: { from: 'BFS2', script: (ta) => ({ flick: null, hold: ta > 0.1, grab: 'method' }) },
   spin540: { from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left'), hold: ta > 0.27 && ta < 0.62, grab: 'indy' }) },
   flip: { from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'up'), hold: false, grab: null }) },
   plain: { from: 'BFS1', script: () => ({ flick: null, hold: false, grab: null }) },
@@ -285,10 +290,10 @@ export const METRICS = [
 ];
 /** The scenarios each per-scenario metric is judged on (the others are reported). */
 export const JUDGED = {
-  J1: ['cork1440', 'spin540', 'flip', 'lateSpin', 'perfectPop'], J2: ['cork1440', 'perfectPop'],
-  J3: ['cork1440', 'spin540', 'grabSwitch'], J4: ['cork1440', 'spin540', 'grabSwitch'], J5: ['cork1440', 'spin540', 'grabSwitch'],
+  J1: ['cork1440', 'corkPopped', 'spin540', 'flip', 'lateSpin', 'perfectPop'], J2: ['cork1440', 'corkPopped', 'perfectPop'],
+  J3: ['cork1440', 'corkPopped', 'spin540', 'grabSwitch', 'plainMethod'], J4: ['cork1440', 'corkPopped', 'spin540', 'grabSwitch', 'plainMethod'], J5: ['cork1440', 'spin540', 'grabSwitch'],
   J6: ['cork1440', 'spin540', 'grabSwitch'], J7: ['cork1440', 'spin540', 'flip', 'plain'], J8: ['cork1440', 'spin540', 'grabSwitch'],
-  J9: ['cork1440', 'spin540', 'grabSwitch'], J12: ['cork1440', 'spin540', 'plain'], J13: ['cork1440', 'spin540', 'plain'], J14: SCENARIO_NAMES,
+  J9: ['cork1440', 'corkPopped', 'spin540', 'grabSwitch', 'plainMethod'], J12: ['cork1440', 'spin540', 'plain'], J13: ['cork1440', 'spin540', 'plain'], J14: SCENARIO_NAMES,
 };
 export const J10_PASS = 3, J11_PASS = { mean: 0.5, max: 3 };
 
@@ -301,6 +306,7 @@ export function fullReport({ scenarios = SCENARIO_NAMES, portrait = true } = {})
     '60': rateEvenness(runs.cork1440 || runScenario('cork1440', { fps: 60 })),
     '60j': rateEvenness(runScenario('cork1440', { fps: 60, jitter: 0.3 })),
     '120': rateEvenness(runScenario('cork1440', { fps: 120 })),
+    popped: rateEvenness(runs.corkPopped || runScenario('corkPopped', { fps: 60 })),
   };
   const j11 = {};
   for (const s of ['cork1440', 'spin540']) j11[s] = fpsDifference(runScenario(s, { fps: 30 }), runScenario(s, { fps: 120 }));
@@ -316,7 +322,7 @@ export function verdicts(rep) {
     out[M.id] = { ok: bad.length === 0, text: judged.map((s) => `${s} ${M.show(rep.per[s])}`).join(', '), bad };
   }
   const j10 = Object.values(rep.j10);
-  out.J10 = { ok: j10.every((v) => v !== null && v <= J10_PASS), text: `60 ${rep.j10['60']?.toFixed(1)}%, 60 jitter ${rep.j10['60j']?.toFixed(1)}%, 120 ${rep.j10['120']?.toFixed(1)}%` };
+  out.J10 = { ok: j10.every((v) => v !== null && v <= J10_PASS), text: `60 ${rep.j10['60']?.toFixed(1)}%, 60 jitter ${rep.j10['60j']?.toFixed(1)}%, 120 ${rep.j10['120']?.toFixed(1)}%, popped ${rep.j10.popped?.toFixed(1)}%` };
   const j11 = Object.entries(rep.j11);
   out.J11 = { ok: j11.every(([, v]) => v.mean <= J11_PASS.mean && v.max <= J11_PASS.max), meanOk: j11.every(([, v]) => v.mean <= J11_PASS.mean), text: j11.map(([s, v]) => `${s} ${v.mean.toFixed(2)} / ${v.max.toFixed(1)} cm`).join(', ') };
   return out;
