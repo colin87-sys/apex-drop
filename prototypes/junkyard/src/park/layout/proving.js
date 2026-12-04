@@ -127,14 +127,17 @@ const FIELD = collect(
   { RAILS: [rail('PLA10', 'PLR2', 'Left rail', 'round', 'chrome', [[1.5, 968, 0.8], [1.5, 982, 0.8]])] },
   funbox('PLA11', 'PLR2', 22, 976, { len: 8, W: 4, H: 1.2, colour: 'orange' }),
   // FABLE-FEATURE-PLAN 5: a step, so the Scrap hip, this and the lower step are not three pops in a row
-  { KICKERS: [kick('PLA8', 'PLR2', 'Stepped kicker', 36, 968, 'S', { W: 8, H: 0.6, lip: 10, L: 4 })] },
+  // courts street lane (FABLE-LANE-THEMES-PLAN 4.4 C4): the step is a funbox with a press-pad top (E-020), a bar to
+  // slide now and a pad for the trick plan's presses
+  funbox('PLA8', 'PLR2', 36, 970, { len: 8, W: 4, H: 0.9, colour: 'cyan' }),
   // the flow complex (E-014 the goal boxes, E-020 the dark slab, E-022 the flag kicker)
   { BONKS: [bonk('PLA12', 'PLK5', 'panel', 22.7, 1047.5, 'PLA14')] },
   { RAILS: [rail('PLA13', 'PLK5', 'Dark slab', 'ledge', null, [[24, 1006, 0.8], [24, 1022, 0.8]])] },
   { KICKERS: [kick('PLA14', 'PLK5', 'Flag kicker', 22, 1046, 'M')] },
   // the fin channel (E-025 the left wall, E-028 the lower step, E-029 the slanted tube)
   { QUARTERS: [wall('PLA15', 'PLF1', 'Channel wall', -20, -1, 1068, 1090, { H: 4.0, R: 4.5 })] },
-  { KICKERS: [kick('PLA16', 'PLF1', 'Lower step', 32, 1096, 'S', { H: 1.4, lip: 20, L: 6 })] },
+  // courts street lane: lower (was H 1.4, lip 20), so it is not the Scrap hip WAK2's twin now that PLA8 is a box
+  { KICKERS: [kick('PLA16', 'PLF1', 'Lower step', 32, 1096, 'S', { H: 0.9, lip: 14, L: 5 })] },
   // the courts line between the Understudies: deck-edge wedges (FABLE-REVIEW 3.2)
   { KICKERS: [kick('PLC1g', 'PLX1', 'Deck-edge wedge', 24, 1258, 'WEDGE', { lip: 10, design: 19.5 }), kick('PLC2g', 'PLX2', 'Deck-edge roller', 24, 1370, 'WEDGE', { H: 0.4, lip: 6, v: 19.5, gov: 0 })] },
   { RAILS: [rail('PLA17', 'PLF1', 'Slanted tube', 'tank', null, [[24, 1070, 0.8], [24, 1078, 1.6]])] },

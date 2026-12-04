@@ -58,9 +58,12 @@ const FIELD = collect(
   // dense park (FABLE-REVIEW 3.2): the courts' diagonal from the Backstop to the Fork (12.9 s measured): FKC3, a
   // rail and FKC1 on the courts line. Stage 3 (3.3): the rim's bar, small kicker and quarter (FKC2, FKC6, FKC4) stood
   // right of the diagonal with nothing after them for 9 to 11 s: removed
-  { KICKERS: [kick('FKC1', 'WAR2', 'Rim kicker', 66, 830, 'M', { rot: -15, v: 13.5, alt: false }), kick('FKC3', 'WAR2', 'Rim hip', 104, 790, 'M', { L: 9, W: 7, H: 2.6, lip: 26, rot: -40, alt: false })] },
+  // courts street lane (FABLE-LANE-THEMES-PLAN 4.4 C3): the Rim kicker FKC1 (66, 830) is a rail now, FKC7, so the
+  // diagonal reads hip, rail, rail, rail into the plaza (the plan moved FKA6 here; FKA6 stays the main side's option)
+  { KICKERS: [kick('FKC3', 'WAR2', 'Rim hip', 104, 790, 'M', { L: 9, W: 7, H: 2.6, lip: 26, rot: -40, alt: false })] },
   { RAILS: [
     rail('FKC5', 'WAR2', 'Diagonal rail', 'round', 'pink', [[88, 802, 0.8], [76, 814, 0.6]], { alt: false }),
+    rail('FKC7', 'WAR2', 'Rim rail', 'round', 'chrome', [[69, 824, 0.8], [63, 836, 0.6]], { alt: false }),
   ] },
 );
 for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'fork';
