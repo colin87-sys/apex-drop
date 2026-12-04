@@ -28,7 +28,7 @@ import { createScore, SPOTS } from './sim/score.js';
 import { createEffects } from './render/effects.js';
 import { createTracks } from './render/tracks.js';
 import { createSfx } from './audio/sfx.js';
-import { snowAt } from './park/terrain.js';
+import { snowAt, groundAt } from './park/terrain.js';
 import { createShell, loadSave } from './ui/shell.js';
 import { createTags } from './render/tags.js';
 import { POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, zoneNameAt, tagHitAt, tricking, LANE_TAG_COUNT } from './park/zones.js';
@@ -239,6 +239,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', sub);
       }
       // control review C0: an opposite flick stops the spin on its next half turn
+      // control review L1: the landing touch
+      if (e.type === 'stomp') { hud.landFlash(e.kind); hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); if (e.kind === 'STOMPED') chase.shake(0.05); }
       if (e.type === 'trick-check') hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', 'CHECKED', 700);
       if (e.type === 'trick-flourish') hud.trickName(e.kind === 'chain' ? 'STYLE!' : 'STYLE!', '#fff', e.kind === 'chain' ? 'CHAIN FULL THIS AIR' : '', 600);
       if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }
@@ -373,6 +375,18 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // and the score pop-ups ride with the rider (projected 1.9 m above the board)
     tmpV.set(p.x, p.y + 1.9, -p.z).project(camera);
     hud.updatePopups(Math.min(dt, 0.1), tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1 ? [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight] : null);
+    // control review L1: the landing ring around the board, and the landing's mark on the snow
+    { const lv = rider.landView ? rider.landView() : null;
+      let ring = null, mark = null;
+      if (lv && (game.playing || hintsAlways)) {
+        if (lv.left <= lv.lead) {
+          tmpV.set(p.x, p.y + 0.35, -p.z).project(camera);
+          if (tmpV.z < 1) ring = { at: [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight], fill: 1 - lv.left / lv.lead, band: lv.W / lv.lead };
+        }
+        tmpV.set(lv.x, groundAt(lv.x, lv.z) + 0.05, -lv.z).project(camera);
+        if (tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1) mark = [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight];
+      }
+      hud.landRing(ring, mark); }
     if (tracks) tracks.flush();
     // tag spots: riding past one sprays it in
     if (tags) {

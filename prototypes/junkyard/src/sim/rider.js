@@ -11,7 +11,7 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, SET, JIB } from '../config.js';
+import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, SET, JIB, LANDING } from '../config.js';
 import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM } from '../park/layout.js';
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
@@ -154,6 +154,12 @@ export function clusterMemberAt(x, z, margin = 0.25, toEnd = false) {
   if (inside > 1) { const sh = shapeInfo(x, z); if (sh.id && CLUSTER_Q.some((q) => q.k.id === sh.id)) return CLUSTER_Q.find((q) => q.k.id === sh.id).k; }
   return best;
 }
+/** Control review L1: the STOMP window for an air of T s coming down at vyDown m/s: { W, arm } (s). */
+export function landWindow(T, vyDown = 0) {
+  const W = clamp(LANDING.W_BASE + LANDING.W_PER_S * (T - 1), LANDING.W_MIN, LANDING.W_MAX) + (vyDown > LANDING.FAST_FALL ? LANDING.FAST_ADD : 0);
+  return { W, arm: LANDING.ARM_K * W };
+}
+
 export function kickerAt(x, z) {
   if (CLUSTER_Q.length) { const m = clusterMemberAt(x, z); if (m) return m.id; }
   for (const b of KICKER_BOXES) {
@@ -313,6 +319,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     duckT: 0, duckKeep: 0, // s the duck (a drag down kept) has been held, and how long a lifted one still counts
     prewind: null, // { dir, t }: a quiet side flick on the snow, starting its spin at a take-off inside JIB.PREWIND
     takeoffSet: null, // the set handed to the director at the last take-off
+    // control review L1: the landing touch (config.js LANDING)
+    airTouches: [], // sim times of this air's touches (a finger down, a grab let go)
+    prevHold: false,
+    landTouch: null, // the first touch inside ARM by the live prediction (it starts no shifty and no grab)
+    landFine: null, // the per-step touchdown prediction of the last LANDING.REPREDICT s: { time, at, x, z }
+    landJudge: null, // after a touchdown with no touch yet: the AFTER window for a late STOMP
+    landGuardUntil: -1e9, // taps do not pop until then
+    lastLandTouchAt: -1e9,
     latePop: null, // a lip take-off a tap may still pop: { t, k }
     contacts: newContacts(), // physics audit C.4: this air's contacts with the park's colliders (sim/collide.js)
     contact: null, // { id, how, nx, ny, nz } while a ceiling slide lasts (for the animation)
@@ -350,6 +364,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.x = p.x; r.z = p.z; r.y = groundAt(p.x, p.z);
     r.heading = p.heading || 0;
     r.speed = inGarden(p.x, p.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED; r.vx = r.vy = r.vz = 0;
+    r.landJudge = null; r.airTouches.length = 0; r.landTouch = null; r.landFine = null;
     r.slowT = 0; r.pushing = false; r.popAt = null; r.popDir = null; r.prewind = null; r.leanRing.length = 0; r.duckT = 0;
     r.vy = groundVy(r);
     r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
@@ -651,6 +666,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     tricks.takeoff(set);
     r.takeoffSet = set;
     r.leanRing.length = 0; r.duckT = 0; r.duckKeep = 0;
+    r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJudge = null;
     r.railEta = -1;
     r.predictIn = 0;
     r.landing = predict();
@@ -721,9 +737,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     const upFace = -slopeAlong(r.x, r.z, r.heading, 0.25);
     const cased = !inGarden(r.x, r.z) && upFace > LAUNCH.CASE_SLOPE * Math.PI / 180;
     const res = finishAir(cased);
-    const { e, grade } = res;
-    let speed = hs * (1 - AIR.SLOPPY_COST * e) * (cased ? Math.cos(upFace) : 1);
-    if (grade === 'PERFECT') speed *= AIR.PERFECT_SPEED;
+    const { grade } = res;
+    const speed = hs * landSpeedK(res) * (cased ? Math.cos(upFace) : 1);
     r.speed = clamp(speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     r.mode = MODE.RIDE;
     const solid = solidAt(r.x, r.z);
@@ -733,7 +748,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vy = Math.abs(sl) < slopeCap(r.x, r.z) ? -Math.tan(sl) * r.speed : 0; // a box edge under the board is not a slope
     r.stats.landings++;
     r.pump.landAt = r.time;
-    emit({ type: 'land', grade, airTime: r.airTime, from: r.takeoffFrom, surface, x: r.x, z: r.z, speed: r.speed, e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, ...(cased ? { cased: true } : {}) });
+    emit({ type: 'land', grade, airTime: r.airTime, from: r.takeoffFrom, surface, x: r.x, z: r.z, speed: r.speed, e: res.e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, ...(cased ? { cased: true } : {}), ...stompFields(res) });
+    afterLand(res, 'snow');
     if (surface !== 'snow' && BOX_BY_ID[surface] && BOX_BY_ID[surface].roofRide) emit({ type: 'roof', solid: surface });
     // gaps over a box: CONTAINER HOP (K1 over D1) and BUS GAP (K4 over D3), landing past the box's far side;
     // park v2: landing past a pz (CABIN FEVER, HAUL ROAD, THE LAST SEND), onto a box (ROOF GAP), and a chain of
@@ -759,8 +775,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   function landWall(g) {
     const vx = r.vx, vz = r.vz, vy = r.vy;
     const res = finishAir();
-    let k = 1 - AIR.SLOPPY_COST * res.e;
-    if (res.grade === 'PERFECT') k *= AIR.PERFECT_SPEED;
+    const k = landSpeedK(res);
     r.mode = MODE.RIDE;
     const on = wallEnter(vx, vy, vz, true, k);
     const hs = Math.hypot(vx, vz);
@@ -771,23 +786,98 @@ export function createRider({ spawn = SPAWN } = {}) {
     } else { wallMinSpeed(r.wallRide); r.speed = Math.hypot(r.wallRide.va, r.wallRide.ws); }
     r.stats.landings++;
     r.pump.landAt = r.time;
-    emit({ type: 'land', grade: res.grade, airTime: r.airTime, from: r.takeoffFrom, surface: 'snow', x: r.x, z: r.z, speed: r.speed, e: res.e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, wall: on ? r.wallRide.g.q.id : null });
+    emit({ type: 'land', grade: res.grade, airTime: r.airTime, from: r.takeoffFrom, surface: 'snow', x: r.x, z: r.z, speed: r.speed, e: res.e, drop: r.takeoffY - g, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, wall: on ? r.wallRide.g.q.id : null, ...stompFields(res) });
+    afterLand(res, 'wall');
     r.airTime = 0; r.landing = null; r.wall = null; r.hoop = null; r.gapFrom = null;
   }
 
   /** The end of an air (onto snow, a box or a rail): the landing snap, the grade and this air's tricks. */
   function finishAir(cased = false) {
     endContact();
+    const stomp = judgeTouch(); // control review L1: the landing touch already made (or null)
     const res = tricks.land();
     if (res.switched) r.switch = !r.switch;
-    const grade = cased ? 'SKETCHY' : res.e < AIR.PERFECT_E && res.endedEarly >= AIR.PERFECT_EARLY ? 'PERFECT' : res.e < AIR.CLEAN_E ? 'CLEAN' : 'SKETCHY';
+    let grade = cased ? 'SKETCHY' : res.e < AIR.PERFECT_E && res.endedEarly >= AIR.PERFECT_EARLY ? 'PERFECT' : res.e < AIR.CLEAN_E ? 'CLEAN' : 'SKETCHY';
+    // a STOMP saves a SKETCHY rotation (CLEAN, chain kept, no speed lost); a case it cannot save
+    const saved = stomp === 'STOMPED' && grade === 'SKETCHY' && !cased && LANDING.SAVE;
+    if (saved) grade = 'CLEAN';
     // fun pass 1d: a rough landing drops the trick chain one step (never more); the tricks fill the boost meter
     if (grade === 'SKETCHY') tricks.dropChain();
+    if (stomp === 'STOMPED') tricks.bumpChain(); // a STOMP raises the chain a step, as a flick trick does
     let fill = 0;
     for (const t of res.tricks) fill += t.family === 'grab' ? BOOST.PER_GRAB + BOOST.PER_GRAB_S * (t.time || 0) : t.family === 'other' ? BOOST.PER_SHIFTY : BOOST.PER_TRICK;
-    if (res.tricks.length && grade === 'PERFECT') fill += BOOST.PERFECT_LAND;
+    if (res.tricks.length && (grade === 'PERFECT' || stomp === 'STOMPED')) fill += BOOST.PERFECT_LAND;
     addMeter(fill);
-    return { ...res, grade };
+    return { ...res, grade, stomp, saved, cased };
+  }
+
+  // ---- control review L1: the landing touch (FABLE-CONTROL-SCHEME-REVIEW 5.2 to 5.6)
+  /** At the touchdown: the first touch inside ARM grades STOMPED or GOOD; with none, the late window opens. */
+  function judgeTouch() {
+    const T = r.airTime;
+    const touches = r.airTouches.slice();
+    r.airTouches.length = 0; r.landTouch = null; r.landFine = null;
+    if (!LANDING.ON || T < LANDING.MIN_AIR) return null;
+    const { W, arm } = landWindow(T, -r.vy);
+    r.landGuardUntil = r.time + LANDING.GUARD;
+    const first = touches.find((t) => r.time - t <= arm + 1e-9);
+    if (first !== undefined) { r.lastLandTouchAt = touches[touches.length - 1]; return r.time - first <= W + 1e-9 ? 'STOMPED' : 'GOOD'; }
+    r.landJudge = { at: r.time, until: r.time + LANDING.AFTER, W };
+    return null;
+  }
+  /** The landing's speed factor: the rotation's cost (none when a STOMP saved it), and the PERFECT or STOMP gain. */
+  const landSpeedK = (res) => (res.saved ? 1 : 1 - AIR.SLOPPY_COST * res.e) * (res.grade === 'PERFECT' || res.stomp === 'STOMPED' ? AIR.PERFECT_SPEED : 1);
+  /** The land event's extra fields: only with a touch, so a landing with none is the same event as before. */
+  const stompFields = (res) => (res.stomp ? { stomp: res.stomp, ...(res.saved ? { saved: true } : {}) } : {});
+  /** After the land event: the stomp event (for the HUD), or the late window keeps what a late STOMP needs. */
+  function afterLand(res, on) {
+    if (res.stomp) { emit({ type: 'stomp', kind: res.stomp, grade: res.grade, saved: !!res.saved, on }); return; }
+    if (r.landJudge) Object.assign(r.landJudge, { grade: res.grade, cased: !!res.cased, e: res.e, tricks: res.tricks.length, on, k: landSpeedK(res) });
+  }
+  /** A touch up to AFTER s after the touchdown: STOMPED, applied to the landing just made. */
+  function lateStomp() {
+    const j = r.landJudge;
+    r.landJudge = null;
+    r.lastLandTouchAt = r.time;
+    if (!j.grade) return; // (the landing paths always fill it; a respawn clears it)
+    const saved = j.grade === 'SKETCHY' && !j.cased && LANDING.SAVE;
+    const grade = saved ? 'CLEAN' : j.grade;
+    if (saved) tricks.bumpChain(); // the step the SKETCHY landing dropped
+    tricks.bumpChain();
+    if (j.tricks && grade !== 'PERFECT') addMeter(BOOST.PERFECT_LAND);
+    // the speed: as if the STOMP had been there at the touchdown
+    const k = (saved ? 1 : 1 - AIR.SLOPPY_COST * j.e) * AIR.PERFECT_SPEED;
+    if (!r.wallRide && j.k > 0) {
+      const lo = r.mode === MODE.GRIND ? GRIND.SPEED_MIN : RIDE.SPEED_MIN, hi = r.mode === MODE.GRIND ? GRIND.SPEED_MAX : RIDE.SPEED_MAX;
+      r.speed = clamp(r.speed * k / j.k, lo, hi);
+    }
+    emit({ type: 'stomp', kind: 'STOMPED', late: true, grade, was: j.grade, saved, on: j.on });
+  }
+  /**
+   * Read-only, for the HUD and the autopilot: the landing window now, or null outside an air of LANDING.MIN_AIR or
+   * more. { left, T, W, arm, lead, x, z, touched } (left by the per-step prediction in the last REPREDICT s).
+   */
+  r.landView = () => {
+    if (r.mode !== MODE.AIR || !r.landing || !LANDING.ON) return null;
+    const f = r.landFine;
+    const left = f ? Math.max(0, f.time - (r.time - f.at)) : airLeft();
+    const T = r.airTime + left;
+    if (T < LANDING.MIN_AIR) return null;
+    const { W, arm } = landWindow(T, -Math.min(r.vy, r.vy - AIR.GRAVITY * left));
+    const lead = clamp(LANDING.RING_LEAD_K * T, LANDING.RING_LEAD_MIN, LANDING.RING_LEAD_MAX);
+    return { left, T, W, arm, lead, x: (f || r.landing).x, z: (f || r.landing).z, touched: r.landTouch !== null };
+  };
+  /** Every step, before the mode's own step: the late STOMP window and the tap guard after a touchdown. */
+  function landingTouch(input) {
+    if (r.landJudge && r.mode !== MODE.AIR) {
+      if (input.land && r.time <= r.landJudge.until + 1e-9) lateStomp();
+      else if (r.time > r.landJudge.until + 1e-9) r.landJudge = null;
+    }
+    // a tap just after a touchdown, or one whose finger went down as a landing touch, does not pop
+    if (input.pop && input.popTap && r.mode !== MODE.AIR && (r.time < r.landGuardUntil || r.time - r.lastLandTouchAt < LANDING.TAP_GUARD)) {
+      return { ...input, pop: false, tap: false };
+    }
+    return input;
   }
 
   /** Fun pass 1d: fill the boost meter (0..1); `boost-ready` once when it becomes full. */
@@ -834,11 +924,10 @@ export function createRider({ spawn = SPAWN } = {}) {
     // a landing from the air grades like any other landing; a sloppy one costs speed (never under the rail minimum)
     if (fromAir) {
       const res = finishAir();
-      let sp = r.speed * (1 - AIR.SLOPPY_COST * res.e);
-      if (res.grade === 'PERFECT') sp *= AIR.PERFECT_SPEED;
-      r.speed = clamp(sp, GRIND.SPEED_MIN, GRIND.SPEED_MAX);
+      r.speed = clamp(r.speed * landSpeedK(res), GRIND.SPEED_MIN, GRIND.SPEED_MAX);
       r.stats.landings++;
-      emit({ type: 'land', grade: res.grade, airTime: air, from: r.takeoffFrom, surface: q.id, x: r.x, z: r.z, speed: r.speed, e: res.e, rail: true, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch });
+      emit({ type: 'land', grade: res.grade, airTime: air, from: r.takeoffFrom, surface: q.id, x: r.x, z: r.z, speed: r.speed, e: res.e, rail: true, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, ...stompFields(res) });
+      afterLand(res, 'rail');
     }
     emit({ type: 'grind', rail: q.id, shape: q.shape, material: q.material, how, dir, speed: r.speed });
     const gp = r.gapFrom && GAP_BY_RAIL[r.gapFrom];
@@ -1572,6 +1661,19 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   function stepAir(dt, input) {
+    // control review L1: a finger going down, or a grab let go, is a landing touch; inside the live ARM the first one
+    // is the landing's, and it (and its tap at the lift) starts no shifty and no new grab
+    const touch = !!input.land || (r.prevHold && !input.hold);
+    r.prevHold = !!input.hold;
+    if (LANDING.ON) {
+      if (touch) r.airTouches.push(r.time);
+      const lv = touch && r.landTouch === null ? r.landView() : null;
+      if (lv && lv.left <= lv.arm + 1e-9) r.landTouch = r.time;
+      if (r.landTouch !== null) {
+        if ((input.pop || input.tap) && !input.flick && !(r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP)) input = { ...input, pop: false, tap: false };
+        if (input.hold && !tricks.state.grabHeld && tricks.state.grabBlend === 0) input = { ...input, hold: false };
+      }
+    }
     const target = clamp(input.steer || 0, -1, 1);
     r.steer += clamp(target - r.steer, -RIDE.STEER_FOLLOW * dt, RIDE.STEER_FOLLOW * dt);
     r.lean = RIDE.LEAN_MAX * r.steer * 0.5;
@@ -1657,6 +1759,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (lk) { startGrind(lk.q, lk.s, lk.dir, r.air.target === lk.q.id ? 'aimed' : 'air'); return; }
     r.predictIn -= dt;
     if (r.predictIn <= 0) { r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY; }
+    // control review L1: the ring's own touchdown, predicted every step near the end (it never sizes a trick)
+    if (LANDING.ON && airLeft() < LANDING.REPREDICT) {
+      const p = predict();
+      const left = r.railEta > r.time ? Math.min(p.time, r.railEta - r.time) : p.time;
+      r.landFine = { time: left, at: r.time, x: p.x, z: p.z };
+    }
     const g = groundAt(r.x, r.z);
     if (r.y <= g) land(g);
   }
@@ -1667,6 +1775,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.burstT = Math.max(0, r.burstT - dt);
     r.stagger = Math.max(0, r.stagger - dt);
     if (input.boost) burst();
+    input = landingTouch(input);
     if (r.mode === MODE.AIR) stepAir(dt, input);
     else if (r.mode === MODE.GRIND) { if (r.grind.kind === 'tow') stepTow(dt, input); else stepRail(dt, input); }
     else stepRide(dt, input);

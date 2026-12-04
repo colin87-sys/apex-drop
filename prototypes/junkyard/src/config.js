@@ -419,6 +419,32 @@ export const SET = {
   LAUNCH_AIM_DEG: 4, // at most, when LAUNCH_AIM is on
 };
 
+// ---- The landing ring and the STOMP tap (FABLE-CONTROL-SCHEME-REVIEW section 5; stage L1). The tap only adds: with
+// no touch every landing grades exactly as before. A touch going down (or a grab let go) in the last W s before the
+// real touchdown, or up to AFTER s after it, is STOMPED; earlier inside ARM = 2 W it is GOOD. Only the first touch
+// inside ARM counts. Times in seconds.
+export const LANDING = {
+  ON: true,
+  MIN_AIR: 0.5, // no ring and no stomp under this much air (hops, rail hop-ons)
+  W_BASE: 0.12, // W = clamp(W_BASE + W_PER_S * (T - 1), W_MIN, W_MAX) for an air of T s ...
+  W_PER_S: 0.025,
+  W_MIN: 0.11,
+  W_MAX: 0.18,
+  FAST_FALL: 14, // ... plus FAST_ADD when the rider comes down faster than this (m/s)
+  FAST_ADD: 0.02,
+  ARM_K: 2, // ARM = ARM_K * W: the window's early edge (GOOD); a touch inside ARM starts no shifty and no grab
+  AFTER: 0.06, // a touch this soon after the touchdown still STOMPS
+  GUARD: 0.15, // for this long after a touchdown a tap does not pop (it is a late landing tap)
+  TAP_GUARD: 0.3, // and a tap whose finger went down as a landing touch never pops while it lifts
+  STOMP_MUL: 1.25, // on the grade's own multiplier (PERFECT x1.5 becomes x1.875)
+  GOOD_MUL: 1.1,
+  SAVE: true, // a STOMP saves a SKETCHY landing (CLEAN, chain kept, no speed lost); never a cased one
+  RING_LEAD_K: 0.35, // the ring shows RING_LEAD = clamp(RING_LEAD_K * T, MIN, MAX) s before the touchdown
+  RING_LEAD_MIN: 0.5,
+  RING_LEAD_MAX: 0.9,
+  REPREDICT: 0.6, // s: in the last this much of an air the touchdown is predicted every step (for the ring only)
+};
+
 // ---- Gestures (CSS pixels, milliseconds) ----
 export const GESTURE = {
   STEER_PX: 70,
