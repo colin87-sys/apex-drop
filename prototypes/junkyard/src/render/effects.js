@@ -72,14 +72,16 @@ function makePoints(max) {
   return { pts, pos, col, size, geo };
 }
 
-export function createEffects(scene, { quality = 1 } = {}) {
+export function createEffects(scene, { quality = 1, particles = true } = {}) {
   const sprayMax = Math.round(FX.SPRAY_MAX * quality), otherMax = Math.round(FX.OTHER_MAX * quality);
   const max = sprayMax + otherMax;
   const P = makePoints(max);
   scene.add(P.pts);
   // particle state: x y z (world), vx vy vz, age, life, size, kind (0 snow, 1 spark, 2 dust, 3 mist), colour
   const parts = [];
-  const free = { spray: sprayMax, other: otherMax };
+  // ?fx=0 (perf plan stage 0): no particles at all, to isolate their overdraw on a phone
+  const free = particles ? { spray: sprayMax, other: otherMax } : { spray: 0, other: 0 };
+  if (!particles) P.pts.visible = false;
   const dust = new THREE.Color('#E9ECF2'), white = new THREE.Color(PALETTE.snowSun), spark = new THREE.Color('#FFB347'), sparkHot = new THREE.Color('#FFF1B0');
 
   function emit(kind, x, y, z, vx, vy, vz, life, size, colour = white) {
@@ -337,7 +339,7 @@ export function createEffects(scene, { quality = 1 } = {}) {
       }
 
       // flurry: world-fixed flakes falling at about 1 m/s with a slow sway, wrapped into the box around the rider
-      F.pts.visible = flurryRate > 0.01;
+      F.pts.visible = particles && flurryRate > 0.01;
       if (F.pts.visible) {
         const n = Math.round(FN * flurryRate);
         for (let i = 0; i < FN; i++) {

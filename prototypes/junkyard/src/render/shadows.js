@@ -77,8 +77,9 @@ export function renderParkShadow(renderer, scene, { size = 2048, min, max }) {
 /**
  * The moving near map. `update(px, pz, heading, { force, blocked })` re-renders when the rider has moved MOVE m
  * from the last centre (or `force`), unless `blocked` (a tile was uploaded this frame); returns true when it did.
+ * `off` (?shadow=0) never renders, so uShadowOn stays 0.
  */
-export function createNearShadow(renderer, scene, { size = 2048 } = {}) {
+export function createNearShadow(renderer, scene, { size = 2048, off = false } = {}) {
   const S = NEAR_SHADOW;
   const sun = SHARED.uSunDir.value.clone().normalize();
   // the light's frame: fixed for the whole run (the sun does not move)
@@ -128,6 +129,7 @@ export function createNearShadow(renderer, scene, { size = 2048 } = {}) {
     camera: cam,
     rt,
     update(px, pz, heading, { force = false, blocked = false } = {}) {
+      if (off) return false; // ?shadow=0 (perf plan stage 0): no map, the shaders read uShadowOn 0
       const ax = px + Math.sin(heading) * S.AHEAD, az = pz + Math.cos(heading) * S.AHEAD;
       const moved = Math.hypot(px - state.cx, pz - state.cz);
       if (!force && (blocked || !(moved > S.MOVE || Number.isNaN(state.cx)))) return false;

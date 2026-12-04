@@ -33,9 +33,12 @@ const rideLine = arg('line', null);
 const until = Number(arg('until', 2289)); // --until <pz>: stop the ride there (a partial ride never passes)
 fs.mkdirSync(out, { recursive: true });
 
-const server = await createServer({ configFile: '../vite.config.js', root: '..', server: { port: 5195, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' });
+// --port N (default 5195), strict: a stale server on the port fails here instead of loading the wrong page
+const port = Number(arg('port', 5195));
+const server = await createServer({ configFile: '../vite.config.js', root: '..', server: { port, strictPort: true, host: '127.0.0.1', hmr: false, watch: null }, logLevel: 'error' });
 await server.listen();
-const base = 'http://127.0.0.1:5195/';
+const base = `http://127.0.0.1:${port}/`;
+const tStart = Date.now();
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const newPage = async () => {
   const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -67,6 +70,8 @@ async function rideMain() {
     });
     frames.push(...part);
     const last = part[part.length - 1];
+    // a progress line every 600 frames, so a slow run and a hung run do not look the same
+    if (frames.length % 600 === 0) console.log(`[${((Date.now() - tStart) / 1000).toFixed(0)} s] ride: ${frames.length} frames, pz ${last[8].toFixed(0)}`);
     if (last[8] >= until) break;
   }
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });

@@ -1,0 +1,17 @@
+{
+  "about": "The ratchet of tools/perf-census.mjs --check (junkyard-proto/v2-perf2/FABLE-PERF-PLAN.md, stage 0). Each perf stage lowers its own line.",
+  "budgets": {
+    "callsWorst": 110,
+    "trisWorst": 250000,
+    "snowTrisWorst": 115000,
+    "programsEnd": 32,
+    "compilesAfterStart": 12,
+    "subDataSnowKB": 640,
+    "subDataAirKB": 120,
+    "fbBindsOutsideGarden": 2,
+    "domMutationsMedian": 10,
+    "tileMsMean": 1.3,
+    "heapKBPerFrame": 330,
+    "domNodes": 450
+  }
+}

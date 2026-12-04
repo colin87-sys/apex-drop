@@ -3,12 +3,17 @@
 import { defineConfig } from 'vite';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { execSync } from 'node:child_process';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+// the build's commit, shown in the perf overlay's COPY PERF line (perf plan stage 0)
+let build = 'dev';
+try { build = execSync('git rev-parse --short HEAD', { cwd: here, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || 'dev'; } catch { /* not a checkout */ }
 
 export default defineConfig({
   root: here,
   base: './',
+  define: { __JJ_BUILD__: JSON.stringify(build) },
   publicDir: path.join(here, 'public'),
   server: { host: true, port: 5180, allowedHosts: true, fs: { strict: true, allow: [here] } },
   preview: { host: true, port: 5181, allowedHosts: true },

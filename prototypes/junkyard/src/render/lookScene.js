@@ -142,7 +142,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
 
   // the near shadow map (?nocast=birches,firs,props drops casters, for debugging)
   for (const name of (params.get('nocast') || '').split(',').filter(Boolean)) scene.getObjectByName(name)?.layers.disable(CAST_LAYER);
-  const near = createNearShadow(renderer, scene, { size: tier.shadowMap });
+  const near = createNearShadow(renderer, scene, { size: tier.shadowMap, off: params.get('shadow') === '0' });
   scene.userData.nearShadow = near;
   scene.userData.shadowInfo = { size: tier.shadowMap, texelMetres: near.state.texelMetres, tier: tierName, reason: picked.reason, cheapShadow: tier.cheapShadow, basePixelRatio };
   // the focus: the rider when there is one, else the camera (heading in park terms: world (sin h, -cos h))

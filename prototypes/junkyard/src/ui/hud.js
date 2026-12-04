@@ -188,6 +188,9 @@ const CSS = `
 #hud .paused button.howto { background: #B6F01E; }
 #hud .paused button.feel { background: #7FD8FF; }
 #hud .paused .perf { margin-top: 10px; font: 600 11px ui-monospace, Menlo, Consolas, monospace; color: #8E94B8; }
+#hud .paused button.copyperf { margin-top: 6px; font: 700 11px ui-monospace, Menlo, Consolas, monospace; padding: 4px 8px; background: #8E94B8; transform: none; box-shadow: none; }
+#hud .paused textarea.perfcopy { display: none; width: 100%; height: 64px; margin-top: 6px; font: 10px ui-monospace, Menlo, monospace; user-select: text; -webkit-user-select: text; }
+#hud .paused textarea.perfcopy.show { display: block; }
 /* active-reload plan R1 (owner decision 2): a tap draws a 10 px dot for 0.2 s, not a new circle */
 #hud .touch { position: absolute; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: rgba(255,255,255,0.85);
   box-shadow: 0 0 0 1.5px rgba(27,31,59,0.35); opacity: 0; pointer-events: none; }
@@ -342,7 +345,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2>
       <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button></div>
-      <div class="mulbreak"></div><h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div></div></div>
+      <div class="mulbreak"></div><h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div><button class="copyperf">COPY PERF</button><textarea class="perfcopy" readonly></textarea></div></div>
     <div class="touch"></div><div class="touch"></div>`;
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s);
@@ -354,6 +357,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   const zone = $('.zone'), zoneText = $('.zone b'), zoneSub = $('.zone small'), zoneIcon = $('.zone svg'), finish = $('.finish'), finishText = $('.finish small');
   const prompt = $('.prompt'), paused = $('.paused'), spotsList = $('.paused ul');
   const perf = $('.paused .perf'), touchEls = [...root.querySelectorAll('.touch')];
+  // the pause panel's COPY PERF: main.js answers the window event (it holds the perf overlay)
+  $('.paused .copyperf').addEventListener('click', () => window.dispatchEvent(new Event('jj:perf-copy')));
   const barView = createBarView(root); // active-reload plan R1: the timing bar
   let touchNext = 0;
   // air plan LF1: what flashes is hidden on the game's clock (hud.band), so the band's queue, the landing stamp and
@@ -376,7 +381,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   });
   for (const t of ['pointerup', 'pointercancel']) window.addEventListener(t, endPress);
   // tap anywhere outside the panel, or RESUME, to ride on; RESTART goes back to the start pad
-  paused.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); if (e.target === paused || e.target.closest('.resume')) onPause && onPause(false); });
+  paused.addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.target.closest('.perfcopy')) return; e.preventDefault(); if (e.target === paused || e.target.closest('.resume')) onPause && onPause(false); });
   $('.restart').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onRestart && onRestart(); onPause && onPause(false); });
   // controls fix: the "How to trick" guide, from the pause menu
   $('.howto').addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onGuide && onGuide(); });
@@ -770,6 +775,13 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     hidePrompt() { prompt.classList.add('gone'); },
     /** The frame counter line in the pause menu (real frames per second, render scale, tier). */
     setPerf(text) { if (perf.textContent !== text) perf.textContent = text; },
+    /** COPY PERF (perf plan stage 0): 'COPIED' on the button, or the line in a text box to copy by hand. */
+    perfCopied(text, ok) {
+      const b = $('.paused .copyperf'), t = $('.paused .perfcopy');
+      b.textContent = ok ? 'COPIED' : 'COPY PERF';
+      t.classList.toggle('show', !ok);
+      if (!ok) { t.value = text; t.focus(); t.select(); }
+    },
     /** A ring where a finger lands, drawn the same frame: every touch shows at once, whatever it turns into. */
     touch(x, y, at = performance.now()) {
       const el = touchEls[touchNext++ % touchEls.length];
