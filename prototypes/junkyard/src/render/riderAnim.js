@@ -90,7 +90,7 @@ export const ANIM = {
   // the bottom of the coil over ARMED_IN. Any finger down on the snow dips the rider FLINCH m (in FLINCH_IN, back
   // over FLINCH_OUT). A side flick on the snow winds the chest WIND_FLICK deg for WIND_FLICK_T s
   COIL_PULL: 0.10, COIL_IN: 0.05, CHARGE_CROUCH: 0.12, ARMED_IN: 0.04,
-  FLINCH: 0.04, FLINCH_IN: 0.03, FLINCH_HOLD: 0.05, FLINCH_OUT: 0.2,
+  FLINCH: 0.04, FLINCH_AIR: 0.03, FLINCH_IN: 0.03, FLINCH_HOLD: 0.05, FLINCH_OUT: 0.2,
   WIND_FLICK: 15, WIND_FLICK_OUT: 0.06, WIND_FLICK_T: 0.25, // deg, and s out, and in all
   PUSH_FWD: 0.06, PUSH_IN: 0.03, // m the weight goes toward the nose at a full push, and its spring
   DUCK_IN: 0.12, // s, the charge's crouch spring
@@ -365,7 +365,8 @@ export function createRiderAnim() {
         case 'respawn': pushT = 1.0; stompRow = 0; endLand(0.05); break;
         case 'celebrate': play('board_celebrate', { mask: upper, fadeIn: 0.1, fadeOut: 0.2 }); break;
         case 'trick-check': checkT = 0; break;
-        // animation plan A1: a finger down on the snow (the game sends it for the first finger only), a side flick
+        // animation plan A1: a first finger down (the game sends it; on the snow a flinch, in the air the legs set),
+        // a side flick on the snow
         case 'touch': flinchT = 0; break;
         case 'flick-wind': flickT = 0; flickDir = e.dir === 'left' ? 1 : -1; break;
         case 'trick-start':
@@ -728,9 +729,10 @@ export function createRiderAnim() {
     coilAt = ride ? Math.max(0, coilSp.x) + Math.max(0, duckSp.x) : coilAt;
     // the flinch: every finger down on the snow moves the rider within two frames
     flinchT += dt;
-    const fl = ride && flinchT < ANIM.FLINCH_HOLD;
-    crit(flinchSp, fl ? ANIM.FLINCH : 0, fl ? ANIM.FLINCH_IN : ANIM.FLINCH_OUT, dt);
-    const drop = Math.max(Math.max(0, coilSp.x) + Math.max(0, duckSp.x), ride ? Math.max(0, flinchSp.x) : 0);
+    // (in the air the same dip is the legs setting: the feet stay on the bindings, so the knees bend)
+    const air = s.mode === 'AIR', fl = (ride || air) && flinchT < ANIM.FLINCH_HOLD;
+    crit(flinchSp, fl ? (air ? ANIM.FLINCH_AIR : ANIM.FLINCH) : 0, fl ? ANIM.FLINCH_IN : ANIM.FLINCH_OUT, dt);
+    const drop = Math.max(Math.max(0, coilSp.x) + Math.max(0, duckSp.x), ride || air ? Math.max(0, flinchSp.x) : 0);
     if (drop > 1e-4) pose.t[L.tindex.root * 3 + 1] -= Math.min(drop, ANIM.CROUCH_MAX);
     // the push (the pull's mirror, a drag up): the weight goes toward the nose (-Z) with the finger
     crit(pushSp, coilOn ? ANIM.PUSH_FWD * clamp(s.push || 0, 0, 1) : 0, ANIM.PUSH_IN, dt);

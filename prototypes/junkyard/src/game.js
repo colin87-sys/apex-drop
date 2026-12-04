@@ -139,8 +139,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', mode: () => rider.mode, kickerRun: () => !!rider.kickerRun, ...(clock ? { now: clock, eventTime: false } : {}) });
   canvas.addEventListener('pointerdown', (e) => {
     hud.touch(e.clientX, e.clientY, e.timeStamp);
-    // animation plan A1: the touch flinch, for a finger going down on the snow (not a second finger while steering)
-    if (rider.mode === 'RIDE' && gestures.recognizer.fingers <= 1) anim.event({ type: 'touch' });
+    // animation plan A1: the touch flinch for a finger going down on the snow (not a second finger while steering);
+    // in the air the legs set
+    if ((rider.mode === 'RIDE' || rider.mode === 'AIR') && gestures.recognizer.fingers <= 1) anim.event({ type: 'touch' });
   }, { passive: true });
   let startFinger = null;
   const source = {
