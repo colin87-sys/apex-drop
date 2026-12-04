@@ -245,10 +245,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (fxOn) fx.update(dt, rider, { flow: score.flowOn });
     }
   }
-  let ffwd = false, ffEnd = 0;
-  // the orientation the last frame was drawn in (game.frame sets it); a fast-forward runs before the first frame
-  let portrait = false;
-  const animState = () => riderState(rider, { zone: !!popZoneAt(rider.x, rider.z), paused: game.paused, portrait });
+  let ffwd = false, ffEnd = 0, portraitNow = false; // (the last frame's orientation: animState also runs in the ?t= fast-forward)
+  const animState = () => riderState(rider, { zone: !!popZoneAt(rider.x, rider.z), paused: game.paused, portrait: portraitNow });
   const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step });
 
   /** Fun pass 1e/1f: the finish card's numbers (the score's card, with the tags of each lane). */
@@ -382,8 +380,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   chase.reset(rider);
   scene.userData.arrive?.(rider.x, rider.z, rider.heading); // the snow and shadow where the ride starts
 
-  game.frame = (dt, portraitNow) => {
-    portrait = !!portraitNow;
+  game.frame = (dt, portrait) => {
+    portraitNow = !!portrait;
     gestures.tick(); // holds start on the gesture clock (a finger down in the air grabs)
     if (arriveAt && performance.now() >= arriveAt) {
       arriveAt = 0;

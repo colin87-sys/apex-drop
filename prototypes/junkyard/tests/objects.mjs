@@ -5,11 +5,12 @@
 // The rides are those of tests/conflict.test.mjs: the eight lines, each with its autopilot, with no wobble (seed 0)
 // and with three seeded wobbles. Every second step is kept (60 Hz): t, x, y, z, mode, speed, and the take-offs and
 // landings.
-import { createRider } from '../src/sim/rider.js';
+import { createRider, popZoneAt, kickerAt } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import { createScore } from '../src/sim/score.js';
 import * as L from '../src/park/layout.js';
-import { FOOTPRINTS, distanceTo } from '../src/park/footprints.js';
+import { FOOTPRINTS, distanceTo, rotFrame, toLocal } from '../src/park/footprints.js';
+import { LAUNCH } from '../src/config.js';
 import { snowAt, insideLimits } from '../src/park/terrain.js';
 import { OBJECTS, OBJ, collidersOf, clearance, pointsOf, zSpan, isGround } from '../src/park/objects.js';
 import { SIDE_HIT, sideHitAt } from '../src/park/layout/objects.js';
@@ -26,30 +27,63 @@ const OBJECT_EVENTS = new Set(['hoop', 'bonk', 'graze', 'gate', 'over', 'under',
 /**
  * Ride one line (as conflict.test.mjs) and keep a trace. With `score`, a score runs beside the rider (as in the
  * game: its Flow boost acts on the rider) and the ride returns its banked total and the world objects' events.
+ *
+ * Pop rides (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.5 step 2): with `popAt` (a kicker id) and `pop`, the rider
+ * taps once on that kicker's run. `pop: 'gold'` taps on the first step in its gold zone (a PERFECT POP); `pop:
+ * 'plain'` taps on its run outside the gold zone, where the game keeps the pop for the lip: no more than PLAIN_LEAD s
+ * before the lip, or on the last step before the gold zone when the zone is longer than that. `zEnd` stops the ride
+ * early (default the finish). The ride's `popped` says where and how the tap fell, or is null.
  */
-export function rideTrace(line, seed, { score = false } = {}) {
+export function rideTrace(line, seed, { score = false, popAt = null, pop = null, zEnd = 2292 } = {}) {
   const r = createRider(), ap = createAutopilot({ line }), rnd = L.mulberry32(seed || 1);
   const sc = score ? createScore() : null;
-  let t = 0, wob = 0, tgt = 0, n = 0, from = null;
+  const pk = popAt && pop ? KICK[popAt] : null;
+  let t = 0, wob = 0, tgt = 0, n = 0, from = null, popped = null;
   const s = [], ev = [], objs = [];
-  while (t < 260 && r.z < 2292) {
+  while (t < 260 && r.z < zEnd) {
     if (seed && Math.floor(t * 2) !== Math.floor((t - DT) * 2)) tgt = (rnd() * 2 - 1) * 0.04;
     wob += (tgt - wob) * 0.05;
     const inp = ap.input(r);
-    r.step(DT, { ...inp, steer: Math.max(-1, Math.min(1, (inp.steer || 0) + (seed ? wob : 0))) });
+    const tap = pk && !popped && r.mode === 'RIDE' && popHere(pk, pop, r);
+    if (tap) popped = { pop, t, x: r.x, z: r.z, toLip: lipAhead(pk, r.x, r.z) };
+    r.step(DT, { ...inp, pop: !!inp.pop || tap, steer: Math.max(-1, Math.min(1, (inp.steer || 0) + (seed ? wob : 0))) });
     t += DT;
     if (n++ % 2 === 0) s.push({ t, x: r.x, y: r.y, z: r.z, m: MODE[r.mode] ?? 0, v: r.speed });
     for (const e of r.events) {
       if (sc) sc.event(e, r);
-      if (e.type === 'takeoff') { from = e.from || null; ev.push({ k: 'to', t, id: from, x: r.x, z: r.z }); }
-      else if (e.type === 'land') ev.push({ k: 'ld', t, x: r.x, z: r.z, surface: e.surface, from });
+      if (e.type === 'takeoff') { from = e.from || null; ev.push({ k: 'to', t, id: from, x: r.x, z: r.z, kind: e.kind, perfect: !!e.perfect, v: r.speed }); }
+      else if (e.type === 'land') ev.push({ k: 'ld', t, x: r.x, z: r.z, surface: e.surface, from, air: e.airTime, rail: !!e.rail, wall: e.wall || null });
       else if (e.type === 'grind') ev.push({ k: 'gr', t, id: e.rail, x: r.x, z: r.z });
       if (OBJECT_EVENTS.has(e.type)) objs.push(e);
     }
     r.events.length = 0;
     if (sc) sc.step(DT, r);
   }
-  return { line, seed, time: t, s, ev, objs, banked: sc ? sc.banked + sc.lineTotal() : null };
+  return { line, seed, time: t, s, ev, objs, popped, banked: sc ? sc.banked + sc.lineTotal() : null };
+}
+
+const KICK = Object.fromEntries(L.KICKERS.map((k) => [k.id, k]));
+/** A plain pop goes at most this long before the lip (under LAUNCH.POP_KEEP, so the game keeps it for the lip). */
+export const PLAIN_LEAD = 0.5;
+const _lp = [0, 0];
+/** Metres from (x, z) to kicker k's lip along its run (its own frame for a turned kicker). */
+function lipAhead(k, x, z) {
+  let v = z;
+  if (k.rot) { toLocal(rotFrame(k), x, z, _lp); v = _lp[1]; }
+  return k.c[1] - v;
+}
+/** Does the pop ride tap on this step? */
+function popHere(k, pop, r) {
+  if (kickerAt(r.x, r.z) !== k.id) return false;
+  const zone = popZoneAt(r.x, r.z), inZone = !!(zone && zone.id === k.id);
+  if (pop === 'gold') return inZone;
+  if (inZone) return false;
+  const d = lipAhead(k, r.x, r.z), v = Math.max(r.speed, 1);
+  if (d <= LAUNCH.POP_AT_LIP) return false;
+  if (d / v <= PLAIN_LEAD) return true;
+  // the gold zone starts sooner than PLAIN_LEAD s before the lip: tap on the last step before it
+  const step = v * DT, nx = r.x + Math.sin(r.heading) * step, nz = r.z + Math.cos(r.heading) * step, nzone = popZoneAt(nx, nz);
+  return !!(nzone && nzone.id === k.id);
 }
 
 /**
@@ -377,4 +411,64 @@ export function fitObjects(rides, objects = OBJECTS) {
     }
   }
   return rows;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Pops against the air targets (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.1, stage N0). Every air target off a
+// kicker (a ring, an arc, a tap in flight, an `over` with points) is sensed on three rides of the first line that
+// flies its kicker: no pop (seed 0, as the fit), a plain pop and a PERFECT POP on that kicker (rideTrace's pop
+// rides). The table is `tools/fit-objects.mjs --pops`; tests/natural.test.mjs ratchets its totals.
+// ---------------------------------------------------------------------------------------------------------------
+export const POPS = ['none', 'plain', 'gold'];
+
+/** The air targets the pop table measures. */
+export const popTargets = (objects = OBJECTS) => objects.filter((o) => KICK[o.via] && !o.sideHit
+  && (o.verb === 'ring' || o.verb === 'scrap' || (o.verb === 'tap' && !o.ground && o.phase === 'flight') || (o.verb === 'over' && o.points)));
+
+/** GOLD targets (rule P1 to P4): objects fitted to the PERFECT POP flight. None before stage N1. */
+export const goldTargets = (objects = OBJECTS) => objects.filter((o) => o.tier === 'gold');
+
+/**
+ * Ride each air target's kicker three ways. `rides` are the no-pop rides (rideAll(); only seed 0 is read). Returns
+ * rows { o, line, none, plain, gold }: per pop { hit, of, miss, kind, perfect, air, popped, tapped } where `kind` and
+ * `perfect` are the kicker's take-off's, `air` its air time, `popped` the tap (null if it never fell), or a row
+ * { o, note } when no line takes off from the target's kicker.
+ */
+export function popTable(rides, objects = OBJECTS) {
+  const seed0 = Object.fromEntries(rides.filter((r) => r.seed === SEEDS[0]).map((r) => [r.line, r]));
+  const rows = [];
+  for (const o of popTargets(objects)) {
+    const order = [...(o.auto || []), ...LINES.filter((l) => !(o.auto || []).includes(l))];
+    const line = order.find((l) => seed0[l] && seed0[l].ev.some((e) => e.k === 'to' && e.id === o.via));
+    if (!line) { rows.push({ o, note: `no line takes off from ${o.via}` }); continue; }
+    const zEnd = zSpan(o)[1] + 60, row = { o, line };
+    for (const pop of POPS) {
+      const ride = pop === 'none' ? seed0[line] : rideTrace(line, 0, { popAt: o.via, pop, zEnd });
+      const to = ride.ev.find((e) => e.k === 'to' && e.id === o.via);
+      const ld = to && ride.ev.find((e) => e.k === 'ld' && e.t > to.t);
+      const sn = sense(o, ride);
+      row[pop] = {
+        hit: sn.hit, of: pieceCount(o), miss: Number.isFinite(sn.miss) ? sn.miss : null,
+        kind: to ? to.kind : null, perfect: !!(to && to.perfect), air: ld ? ld.air : null, popped: pop === 'none' ? null : ride.popped, tapped: pop === 'none' ? null : !!ride.popped,
+      };
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** A target is scored by a ride when every piece is (a ring, a tap, an over: its one pass; an arc: all its tokens). */
+export const scoredBy = (row, pop) => !!(row[pop] && row[pop].hit >= row[pop].of);
+
+/** Totals over popTable's rows: targets measured, and those scored by each pop. */
+export function popTotals(rows) {
+  const ok = rows.filter((r) => !r.note);
+  const t = { targets: ok.length, unmeasured: rows.length - ok.length };
+  for (const p of POPS) t[p] = ok.filter((r) => scoredBy(r, p)).length;
+  // targets the no-pop ride scores that a pop of either kind then misses (rule P1's complaint)
+  t.lostToPlain = ok.filter((r) => scoredBy(r, 'none') && !scoredBy(r, 'plain')).length;
+  t.lostToGold = ok.filter((r) => scoredBy(r, 'none') && !scoredBy(r, 'gold')).length;
+  t.goldTaps = ok.filter((r) => r.gold.tapped).length;
+  t.goldPerfect = ok.filter((r) => r.gold.perfect).length;
+  return t;
 }
