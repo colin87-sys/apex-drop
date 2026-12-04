@@ -155,7 +155,7 @@ const APPROACH = {
   B4: down(20.6, 112, 132, { pop: popNear(20.6, 124) }),
   // the barrel on the dock: up W5 (the ramp's camber pulls the rider about a metre right), a pop at the top
   B5: { spawn: gs({ x: -36, z: 140, heading: 0 }), path: g([[-36, 140], [-36, 150], [-35.3, 157], [-35.3, 165]]), pop: (r) => r.mode === MODE.RIDE && Math.abs(r.z - G - 155) < 1.2 },
-  B6: down(5.4, 156, 178, { pop: popNear(5.4, 167.5) }),
+  B6: down(3.2, 163, 185, { pop: popNear(3.2, 175) }),
   H1: down(6, 118, 150, { speed: 16 }),
   // park v2: the lap tows' gates are at today's pz 192 (1826)
   T1: { spawn: gs({ x: -48, z: 181, heading: -0.15 }), path: g([[-48, 181], [-50, 192]]), speed: 9 },

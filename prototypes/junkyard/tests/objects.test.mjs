@@ -62,7 +62,7 @@ test('objects: colliders and sensors in the physics audit\'s format (plan 4.2)',
 // Lint findings on layout scenery that this plan does not own (the zone files are the layout thread's), reported and
 // kept until the layout moves it: [object id, rule, why].
 const KNOWN = [
-  ['T-GD6', 'O1 run-out', 'the propane tank B6 stands at garden pz 167.5 (1801.5), on main\'s landing; the plan put it at 162 (1796)'],
+  // (T-GD6 cleared: the propane tank B6 moved off main's landing to its run-out, garden (3.2, 175))
 ];
 
 test('objects: the flow-recipe lint (rules O1 to O7) passes on the 32 line rides', () => {
