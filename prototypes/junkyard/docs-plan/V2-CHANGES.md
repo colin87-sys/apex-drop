@@ -1693,3 +1693,39 @@ The body follows the finger first and the rule second.
 - Updated: `takeoff.test.mjs` (the duck on a kicker is a little higher; carve-set and flat-base flips add the duck for
   WOUND, and are SET without it), `set.test.mjs` (WOUND needs `loaded`), `riderAnim.test.mjs` (the clip count, the
   duck test drives the pull).
+
+## Active reload, stage A3 (part): grab reach, the air's rate limit (FABLE-ACTIVE-RELOAD-AND-ANIMATION-PLAN 3.4, 3.5)
+
+- **The air's rate limit** (`limitPose` in riderAnim.js). In the air every bone the IK does not solve (hips,
+  torso, chest, head, arms, elbows, hands, board) follows the blended pose through a critically damped follower
+  whose turn speed and acceleration are capped per bone (`FILTER_V`, `FILTER_A`); the root's and the board's
+  translations get the same (`FILTER_TV`, `FILTER_TA`). It is sub-stepped at 240 Hz with the target moving
+  through the frame, so 30 and 120 fps lag alike. It blends in at once at the take-off and out over 0.6 s after
+  the landing, so the absorb's start is eased too. The set, coil and flinch layer (A1) runs after it, so a touch
+  still shows within 50 ms.
+- **The grab reach.** Each hand moves along its arc at no more than `GRAB_V` (2 m/s) and `GRAB_A` (20 m/s²),
+  so a long reach takes longer than a short one; it starts on the event clock (when the sim's blend began,
+  or when a grab change's hold and gap were met, within the frame) and a let-go starts when the air left crossed
+  `GRAB_LET_GO` between two frames. The double easing in `reachHand` is gone (it doubled the hand's peak speed).
+- **The grab's body shape** follows the reach on its own clock (`GRAB_BODY_T`), so the hand's rest point no longer
+  runs away from it as the reach fades.
+- **Let-go** at 0.3 s of air left (was 0.7), so a grab is shown nearly as long as it scores.
+
+| Metric (judged airs) | Before A3 | Now | Pass |
+|---|---|---|---|
+| J3 bone turn per frame | 16 to 21° | 9.9 to 12.8° | ≤ 12 |
+| J4 landmark move per frame | 6 to 11 cm | 4.9 to 8.3 cm | ≤ 6 |
+| J5 second difference, body | 5.9 to 6.8 | 1.5 to 6.8 (cork only fails) | ≤ 3 |
+| J6 second difference, figure | 6.2 to 8.5 | 3.5 to 6.5 (cork only fails) | ≤ 5 |
+| J7 landing | pass | pass (7.9; 10.5) | ≤ 8; ≤ 12 |
+| J11 30 vs 120 fps | 1.03 / 17.4 cm | 1.07 / 9.3 cm | ≤ 0.5 / 3 |
+| J15 grab scored but not shown | 0.43 to 0.75 s | 0.34 to 0.47 s | ≤ 0.3 |
+| J16 board nose per frame | 16 to 23.5 cm | 6.1 cm | ≤ 8 (now required) |
+
+### Not done
+
+J3 to J6, J11 and J15 stay open (tests/riderJank.test.mjs OPEN, with the numbers above). What is left is a
+trade: a faster reach shows the grab sooner (J15) and moves the hand further a frame (J4). The hand's rest point
+in the air clips is up to 1 m from the grip, so the remaining reach is long; grab clips whose hands start nearer
+the board, and A2's grab timing (the sim's grab ending with the shown one), are the next levers. Grab changes are
+still decided per drawn frame, which is most of J11's remaining max.

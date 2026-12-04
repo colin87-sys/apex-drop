@@ -12,8 +12,15 @@ import { fullReport, verdicts, METRICS } from './jank.mjs';
 export const DONE_STAGE = 4;
 // metrics whose stage is built but which do not pass yet (measured and reported as todo; see
 // docs-plan/V2-CHANGES.md, "Smooth trick animation")
-const OPEN = { J3: 'grab reach and grab changes still move a bone up to 18 deg a frame', J4: 'grab reach moves a hand up to 12 cm a frame', J5: 'the pop and the grab reach', J6: 'the pop and the grab reach', J11: 'the grab layer still depends on the frame rate (max)' };
-const STAGE = { ...Object.fromEntries(METRICS.map((m) => [m.id, m.stage])), J10: 1, J11: 2 };
+const OPEN = {
+  J3: 'grab changes and the let-go still turn an arm or a hip up to 12.8 deg a frame (was 21)',
+  J4: 'a grab change or the unwind into the landing moves a hand up to 8.3 cm a frame (was 11)',
+  J5: 'the hand between two grabs in a cork (6.8 cm; spin540 and grabSwitch pass)',
+  J6: 'the hand between two grabs in a cork (6.5 cm)',
+  J11: 'grab changes are decided per frame, so 30 fps can take one a frame early (1.07 / 9.3 cm, was 1.03 / 17.4)',
+};
+// J16 (the board's nose) passes since stage A3's rate limit, so it is held to it; J15 waits for A2's grab timing
+const STAGE = { ...Object.fromEntries(METRICS.map((m) => [m.id, m.stage])), J10: 1, J11: 2, J16: DONE_STAGE };
 
 const rep = fullReport();
 const v = verdicts(rep);
