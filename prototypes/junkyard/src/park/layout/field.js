@@ -16,6 +16,13 @@ export const KICKER_SIZE = {
   XL: { L: 14, W: 10, H: 4.0, lip: 28 }, // 2 s and more on a face
   TABLE: { L: 9, W: 8, H: 2.2, lip: 22, deck: 6 }, // a flat deck you can butter or clear
   WEDGE: { L: 4, W: 10, H: 0.6, lip: 12 }, // a wide roll-over lip: a step-down or a drop
+  // zone themes Z3a (FABLE-ZONE-THEMES-PLAN 2.2): natural features, snow shaped as snow (skin 'natural': a soft
+  // shoulder, no paint, no flags, a wand at the lip). Numbers ridden in the plan's prototype on the Backcountry face.
+  WINDLIP: { L: 6, W: 8, H: 1.2, lip: 8, skin: 'natural' }, // a wind lip: 1.5 s at 71 km/h
+  DROP: { L: 4, W: 8, H: 1.0, lip: 2, skin: 'natural' }, // a rock drop (a rock under its back face): 1.2 s
+  PILLOW: { L: 5, W: 7, H: 1.4, lip: 4, skin: 'natural' }, // a pillow: 1.57 s on a 29 degree face; one per row
+  CORNICE: { L: 10, W: 14, H: 2.6, lip: 6, skin: 'natural' }, // a cornice: 1.4 s, 23 m
+  SHELF: { L: 24, W: 14, H: 3.0, lip: 3, skin: 'natural' }, // a cliff drop (The Shelf, with rock horns): 1.57 s at 63 km/h
 };
 
 /** An alternative kicker. `size` is a KICKER_SIZE key; `o` overrides (rot for a hip, a name, a landing zone, and
@@ -32,6 +39,9 @@ const RAIL_KIND = {
   ledge: { shape: 'ledge', d: 0.4 },
   pipe: { shape: 'pipe', d: 0.45, material: 'steel' },
   tank: { shape: 'pipe', d: 0.9, material: 'teal' },
+  // zone themes Z3a: the wood slides (render/props/mainline.js draws them as wood)
+  log: { shape: 'pipe', d: 0.45, material: 'log' }, // a fallen log (A-076)
+  fence: { shape: 'ledge', d: 0.2, material: 'fence' }, // a snow fence's top rail (B-032)
 };
 
 /** A rail's length across the ground, from point to point (how the plan tables give a rail's length). */
