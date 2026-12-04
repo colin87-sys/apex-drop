@@ -1,0 +1,337 @@
+// World objects: the rides, the flow-recipe lint (rules O1 to O7) and the fit (rule O10) of
+// junkyard-proto/v2-objects/FABLE-WORLD-OBJECTS-PLAN.md 3.2 to 3.4. Used by tests/objects.test.mjs and
+// tools/fit-objects.mjs. Pure: no three.js.
+//
+// The rides are those of tests/conflict.test.mjs: the eight lines, each with its autopilot, with no wobble (seed 0)
+// and with three seeded wobbles. Every second step is kept (60 Hz): t, x, y, z, mode, speed, and the take-offs and
+// landings.
+import { createRider } from '../src/sim/rider.js';
+import { createAutopilot } from '../src/sim/autopilot.js';
+import * as L from '../src/park/layout.js';
+import { FOOTPRINTS, distanceTo } from '../src/park/footprints.js';
+import { snowAt, insideLimits } from '../src/park/terrain.js';
+import { OBJECTS, OBJ, collidersOf, clearance, pointsOf, zSpan, isGround } from '../src/park/objects.js';
+import { SIDE_HIT, sideHitAt } from '../src/park/layout/objects.js';
+
+export const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingMiddle'];
+export const SEEDS = [0, 3, 7, 11];
+const DT = 1 / 120;
+const g = snowAt;
+const MODE = { RIDE: 0, AIR: 1, GRIND: 2 };
+
+/** Ride one line (as conflict.test.mjs) and keep a trace. */
+export function rideTrace(line, seed) {
+  const r = createRider(), ap = createAutopilot({ line }), rnd = L.mulberry32(seed || 1);
+  let t = 0, wob = 0, tgt = 0, seen = 0, n = 0;
+  const s = [], ev = [];
+  while (t < 260 && r.z < 2292) {
+    if (seed && Math.floor(t * 2) !== Math.floor((t - DT) * 2)) tgt = (rnd() * 2 - 1) * 0.04;
+    wob += (tgt - wob) * 0.05;
+    const inp = ap.input(r);
+    r.step(DT, { ...inp, steer: Math.max(-1, Math.min(1, (inp.steer || 0) + (seed ? wob : 0))) });
+    t += DT;
+    if (n++ % 2 === 0) s.push({ t, x: r.x, y: r.y, z: r.z, m: MODE[r.mode] ?? 0, v: r.speed });
+    for (; seen < r.events.length; seen++) {
+      const e = r.events[seen];
+      if (e.type === 'takeoff') ev.push({ k: 'to', t, id: e.from || null, x: r.x, z: r.z });
+      else if (e.type === 'land') ev.push({ k: 'ld', t, x: r.x, z: r.z, surface: e.surface });
+      else if (e.type === 'grind') ev.push({ k: 'gr', t, id: e.rail, x: r.x, z: r.z });
+    }
+  }
+  return { line, seed, time: t, s, ev };
+}
+
+/** The 32 rides (8 lines x 4 seeds). */
+export const rideAll = () => LINES.flatMap((line) => SEEDS.map((seed) => rideTrace(line, seed)));
+
+const segCross = (p, q, a, b) => { // do the xz segments p-q and a-b cross
+  const d = (q.x - p.x) * (b[1] - a[1]) - (q.z - p.z) * (b[0] - a[0]);
+  if (Math.abs(d) < 1e-9) return false;
+  const s = ((a[0] - p.x) * (b[1] - a[1]) - (a[1] - p.z) * (b[0] - a[0])) / d;
+  const u = ((a[0] - p.x) * (q.z - p.z) - (a[1] - p.z) * (q.x - p.x)) / d;
+  return s >= 0 && s <= 1 && u >= 0 && u <= 1;
+};
+
+/**
+ * Run one object's sensor over one ride. Returns { hit, smack, miss, mode, clear, inReach }: hit counts scored parts
+ * (pieces, tokens) or passes; miss is the smallest distance short of scoring (metres); clear the smallest gap over
+ * (over) or under (under) the object.
+ */
+export function sense(o, ride) {
+  const cols = collidersOf(o);
+  let hit = 0, smack = 0, miss = Infinity, mode = null, clear = null, inReach = false;
+  const [za, zb] = zSpan(o), z0 = za - OBJ.NEAR, z1 = zb + OBJ.NEAR;
+  const got = new Set();
+  let prev = null;
+  for (const p of ride.s) {
+    if (p.z < z0 || p.z > z1) { prev = p; continue; }
+    switch (o.verb) {
+      case 'ring': {
+        if (prev && prev.z < o.at[1] && p.z >= o.at[1]) {
+          const f = (o.at[1] - prev.z) / (p.z - prev.z || 1), x = prev.x + (p.x - prev.x) * f, y = prev.y + (p.y - prev.y) * f;
+          const d = Math.hypot(x - o.at[0], y + OBJ.CENTRE - (g(o.at[0], o.at[1]) + o.h));
+          if (d < o.innerR) { hit++; mode = p.m; } else miss = Math.min(miss, d - o.innerR);
+        }
+        break;
+      }
+      case 'tap': {
+        const y = g(o.at[0], o.at[1]), d = Math.hypot(o.at[0] - p.x, o.at[1] - p.z) - o.r;
+        const ok = (p.m === MODE.AIR || (o.ground && p.m === MODE.RIDE)) && p.y + 1.2 > y + o.h0 && p.y < y + o.h1 + 0.4;
+        if (ok && d < OBJ.BONK_RANGE) { if (!got.has(0)) { hit++; got.add(0); mode = p.m; } }
+        else if (p.m === MODE.AIR || o.ground) miss = Math.min(miss, Math.max(d - OBJ.BONK_RANGE, 0) + Math.max(0, (y + o.h0) - (p.y + 1.2), p.y - (y + o.h1 + 0.4)));
+        if (o.ground && p.m === MODE.RIDE && d < 0.05) smack++;
+        break;
+      }
+      case 'pass': {
+        const d = clearance(cols[0], p.x, p.y, p.z);
+        if (d <= 0) smack++;
+        else if (d <= OBJ.GRAZE && p.v >= OBJ.GRAZE_SPEED) { if (!got.has(0)) { hit++; got.add(0); mode = p.m; } }
+        else miss = Math.min(miss, d - OBJ.GRAZE);
+        break;
+      }
+      case 'gate': {
+        if (prev && segCross(prev, p, o.a, o.b) && p.y - g(p.x, p.z) < 4) { hit++; mode = p.m; }
+        for (const c of cols) if (o.solid && clearance(c, p.x, p.y, p.z) <= 0) smack++;
+        const mx = Math.min(o.a[0], o.b[0]), Mx = Math.max(o.a[0], o.b[0]);
+        if (Math.abs(p.z - o.at[1]) < 0.3) miss = Math.min(miss, Math.max(mx - p.x, 0, p.x - Mx));
+        break;
+      }
+      case 'over': {
+        const c = cols[0], inside = p.x >= c.x0 - 0.3 && p.x <= c.x1 + 0.3 && p.z >= c.z0 - 0.3 && p.z <= c.z1 + 0.3;
+        if (inside && p.m === MODE.AIR && p.y >= c.y1) {
+          if (!got.has(0)) { hit++; got.add(0); mode = MODE.AIR; miss = Math.min(miss, 0); }
+          clear = Math.min(clear ?? 99, p.y - c.y1);
+        } else if (inside && p.y < c.y1 && o.solid) smack++;
+        break;
+      }
+      case 'under': {
+        const c = cols[0], inside = p.x >= c.x0 && p.x <= c.x1 && p.z >= c.z0 && p.z <= c.z1;
+        if (inside) {
+          const gap = c.y0 - (p.y + OBJ.BODY_H);
+          if (gap < 0 && p.y < c.y1) smack++;
+          else if (gap >= 0 && gap <= OBJ.UNDER_GAP) { if (!got.has(0)) { hit++; got.add(0); mode = p.m; } clear = Math.min(clear ?? 99, gap); }
+          else if (gap > OBJ.UNDER_GAP) miss = Math.min(miss, gap - OBJ.UNDER_GAP);
+        } else if (p.z >= c.z0 && p.z <= c.z1) miss = Math.min(miss, Math.max(c.x0 - p.x, p.x - c.x1));
+        break;
+      }
+      case 'knock': {
+        cols.forEach((c, k) => {
+          const d = clearance(c, p.x, p.y, p.z);
+          if (d <= 0 && !got.has(k)) { got.add(k); hit++; mode = p.m; } else if (d > 0) miss = Math.min(miss, d);
+        });
+        break;
+      }
+      case 'scrap': {
+        o.pts.forEach(([x, z, h], k) => {
+          const d = Math.hypot(p.x - x, p.z - z, p.y + OBJ.SCRAP_CENTRE - (g(x, z) + h));
+          if (d < OBJ.SCRAP_R && !got.has(k)) { got.add(k); hit++; mode = p.m; } else miss = Math.min(miss, d - OBJ.SCRAP_R);
+        });
+        break;
+      }
+      case 'spray': {
+        const d = Math.hypot(p.x - o.at[0], p.z - o.at[1]);
+        if (p.m === MODE.RIDE) { miss = Math.min(miss, Math.max(0, d - o.reach)); if (d <= o.reach) inReach = true; }
+        break;
+      }
+      default: break;
+    }
+    prev = p;
+  }
+  return { hit, smack, miss, mode, clear, inReach };
+}
+
+/** Reach limits (rule O3): air objects 2.5 m, ground objects 4 m. */
+const reachLimit = (o) => (o.verb === 'ring' || o.verb === 'tap' || o.verb === 'scrap' ? 2.5 : 4);
+const pieceCount = (o) => (o.verb === 'knock' ? o.pieces.length : o.verb === 'scrap' ? o.pts.length : 1);
+
+/**
+ * The lint over the rides. Returns { rows, fails, perLine }: a row per object (lines that score it with no input,
+ * how far short the nearest line is, clearance), the failures (rule and reason) and, per line, the objects it scores
+ * with no input or can reach.
+ */
+export function lintObjects(rides, objects = OBJECTS) {
+  const ids = new Set([...L.KICKERS, ...L.RAILS, ...L.QUARTERS, ...L.BOXES, ...L.SPINES, ...L.SCENERY_BOXES, ...L.TERRAFORM, ...L.BONKS].map((f) => f.id).concat(['FIN', 'canopy']));
+  const groupOf = Object.fromEntries(FOOTPRINTS.map((f) => [f.id, f.group]));
+  const landings = rides.flatMap((r) => r.ev.filter((e) => e.k === 'ld').map((e) => ({ ...e, line: r.line, seed: r.seed })));
+  const rows = [], fails = [], perLine = Object.fromEntries(LINES.map((l) => [l, []]));
+  for (const o of objects) {
+    const why = [];
+    const pts = pointsOf(o), ground = isGround(o);
+    // O1 parent
+    if (!ids.has(o.via)) why.push(`O1 parent ${o.via} is not a feature`);
+    // inside the rideable limits
+    for (const [x, z] of pts) if (!insideLimits(x, z, 0.5)) why.push(`outside the limits at (${x}, ${z})`);
+    // O7 footprints: new ground parts keep 2 m (solid) or 1 m (soft) from every other group's footprint
+    let fpMin = Infinity, fpId = null;
+    if (ground && !o.existing) for (const [x, z] of pts) for (const f of FOOTPRINTS) {
+      if (f.terrain || f.kind === 'pad' || f.kind === 'mound' || f.kind === 'bonk') continue;
+      if (f.group === groupOf[o.via] || f.id === o.via) continue;
+      const d = distanceTo(f, x, z) - (o.r || 0);
+      if (d < fpMin) { fpMin = d; fpId = f.id; }
+    }
+    if (fpMin < (o.solid ? 2 : 1)) why.push(`O7 footprint: ${fpMin.toFixed(1)} m from ${fpId}`);
+    // O1 approach: no ground part in the last 15 m (solid) or 10 m (soft) before a kicker's foot, within its width + 1 m
+    if (ground && o.phase !== 'lip') for (const k of L.KICKERS) {
+      if (k.rot) continue;
+      const lip = k.c[1], foot = lip - k.L;
+      for (const [x, z] of pts) if (Math.abs(x - k.c[0]) <= k.W / 2 + 1 && z > foot - (o.solid ? 15 : 10) && z < lip) why.push(`O1 approach: (${x}, ${z}) is ${(foot - z).toFixed(0)} m before the foot of ${k.id}`);
+    }
+    // O1 run-out: a ground part on the track starts at least 6 m (0.5 s) past a landing (seed 0)
+    if (ground) for (const [x, z] of pts) for (const e of landings) {
+      if (e.seed) continue;
+      if (Math.abs(e.x - x) < 3 && z - e.z > -1 && z - e.z < 6) { why.push(`O1 run-out: (${x}, ${z}) is ${(z - e.z).toFixed(1)} m past a landing of ${e.line}`); break; }
+    }
+    // O7 landings: new solid parts keep 3 m from every landing point of every ride
+    let ldMin = Infinity, ldAt = null;
+    if (o.solid && !o.existing) for (const c of collidersOf(o)) for (const e of landings) {
+      const d = c.shape === 'box' ? Math.hypot(Math.max(c.x0 - e.x, 0, e.x - c.x1), Math.max(c.z0 - e.z, 0, e.z - c.z1)) : Math.hypot(e.x - c.a[0], e.z - c.a[2]) - c.r;
+      if (d < ldMin) { ldMin = d; ldAt = e; }
+    }
+    if (ldMin < 3) why.push(`O7 landing: ${ldMin.toFixed(1)} m from a landing of ${ldAt.line} at (${ldAt.x.toFixed(1)}, ${ldAt.z.toFixed(1)})`);
+    // the sensors on every ride
+    const by = {}; let smacks = 0, clear = null; const inReach = new Set();
+    for (const ride of rides) {
+      const s = sense(o, ride);
+      (by[ride.line] ||= {})[ride.seed] = s;
+      if (s.smack) smacks++;
+      if (s.clear != null) clear = Math.min(clear ?? 99, s.clear);
+      if (s.inReach) inReach.add(ride.line);
+    }
+    const s0 = (l) => by[l][SEEDS[0]];
+    const hitLines = LINES.filter((l) => s0(l).hit > 0);
+    const seedsHit = (l) => SEEDS.filter((sd) => by[l][sd].hit > 0).length;
+    // O6: each `auto` line scores it with no input, on 3 of 4 seeds or more
+    for (const l of o.auto || []) {
+      if (!s0(l).hit) why.push(`O6 auto: ${l} does not score it (short by ${s0(l).miss.toFixed(1)} m)`);
+      else if (seedsHit(l) < 3) why.push(`O6 auto: ${l} scores it on ${seedsHit(l)} of 4 seeds`);
+    }
+    // O7: no line rides into a solid
+    if (smacks && o.solid) why.push(`O7 smack: a line rides into it on ${smacks} of ${rides.length} rides`);
+    // O3 reach: some line scores it or misses by a small, stated amount
+    const reach = Math.min(...LINES.map((l) => s0(l).miss));
+    const lim = reachLimit(o);
+    const need = o.verb === 'spray' ? (inReach.size ? 0 : reach) : hitLines.length ? 0 : reach;
+    if (!o.needs && !o.alt && !(need <= lim)) why.push(`O3 reach: no line comes within ${lim} m of scoring (${Number.isFinite(need) ? need.toFixed(1) + ' m' : 'never near'})`);
+    for (const l of LINES) {
+      const s = s0(l);
+      if (!o.quiet && (s.hit > 0 || (o.verb === 'spray' && inReach.has(l)) || s.miss <= lim)) perLine[l].push({ id: o.id, verb: o.verb, z: o.at[1], auto: s.hit > 0, set: o.set || o.id });
+    }
+    rows.push({ o, hitLines, need, pieces: pieceCount(o), got: Math.max(...LINES.map((l) => s0(l).hit)), clear, why, seedsHit: Object.fromEntries((o.auto || []).map((l) => [l, seedsHit(l)])) });
+    if (why.length) fails.push({ id: o.id, why });
+  }
+  // O4 verb variety along each line: never the same verb three times running within 250 m (a set counts once)
+  for (const l of LINES) {
+    const seq = perLine[l].slice().sort((a, b) => a.z - b.z).filter((s, i, a) => i === 0 || s.set !== a[i - 1].set);
+    for (let i = 2; i < seq.length; i++) {
+      if (seq[i].verb === seq[i - 1].verb && seq[i].verb === seq[i - 2].verb && seq[i].z - seq[i - 2].z < 250) fails.push({ id: seq[i].id, why: [`O4 ${l}: three ${seq[i].verb} objects running (${seq[i - 2].id}, ${seq[i - 1].id}, ${seq[i].id})`] });
+    }
+  }
+  return { rows, fails, perLine };
+}
+
+/** The lint's table (plan 5.2's source) as text. */
+export function lintTable({ rows, fails, perLine }) {
+  const f1 = (v) => (v == null || !Number.isFinite(v) ? '-' : v.toFixed(1));
+  const out = ['| id | verb | via | at | scored by the autopilot of | else: short by m | clear m | lint |', '|---|---|---|---|---|---|---|---|'];
+  for (const r of rows) out.push(`| ${r.o.id} | ${r.o.verb} | ${r.o.via} | (${r.o.at[0]}, ${r.o.at[1]}) | ${r.hitLines.join(', ') || '-'}${r.pieces > 1 ? ` (${r.got}/${r.pieces})` : ''} | ${r.hitLines.length ? '' : f1(r.need)} | ${f1(r.clear)} | ${r.why.join('; ') || (r.o.needs ? 'ok (reach waits for ' + r.o.needs + ')' : r.o.alt ? 'ok (alt option: reach not ridden)' : 'ok')} |`);
+  out.push('', 'Per line (objects scored with no input / reachable):');
+  for (const l of LINES) out.push(`  ${l}: ${perLine[l].filter((s) => s.auto).length} / ${perLine[l].length}; verbs ${new Set(perLine[l].map((s) => s.verb)).size}`);
+  out.push('', `fails ${fails.length}`, ...fails.map((f) => `  ${f.id} ${f.why.join('; ')}`));
+  return out.join('\n');
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Rule O10: fit. Each fitted object's stored position is derived from its parent's measured no-input flight (seed 0
+// of the first line that flies it), or, for the side-hit markers, from the wedge's lip in the layout. Template 3.3:
+// - ring: centre on the rider's centre (feet + 0.8 m) where the flight crosses the ring's pz
+// - scrap: each token on the rider's centre (feet + 0.9 m) at its pz
+// - air tap (new, in flight): top 0.3 m under the feet; 1.1 m to the side for a teacher (auto), 1.6 m to aim
+// - side-hit marker: SIDE_HIT from the wedge's lip
+// Other objects are placed by design against the track (gates, knocks, passes, overs, unders, spray, ground taps,
+// existing scenery): the fit reports them and does not check them.
+// ---------------------------------------------------------------------------------------------------------------
+export const FIT_TOL = 0.5;
+const TAP_UNDER = 0.3, TAP_SIDE = { auto: 1.1, aim: 1.6 };
+
+/** The air of a ride that takes off from `via` and spans pz (the first one), as samples, or null. */
+function airOver(ride, via, zs) {
+  const tos = ride.ev.filter((e) => e.k === 'to' && e.id === via);
+  for (const to of tos) {
+    const end = ride.ev.find((e) => (e.k === 'ld' || e.k === 'gr') && e.t > to.t);
+    const t1 = end ? end.t : to.t + 6;
+    const pts = ride.s.filter((p) => p.t >= to.t - 1e-6 && p.t <= t1 + 1e-6);
+    if (pts.length < 2) continue;
+    const zmin = pts[0].z, zmax = pts[pts.length - 1].z;
+    if (zs.every((z) => z >= zmin && z <= zmax)) return { to, t1, pts };
+  }
+  return null;
+}
+/** The flight's feet (x, y) and time where it crosses pz. */
+function atZ(air, z) {
+  const { pts } = air;
+  for (let i = 1; i < pts.length; i++) {
+    if (pts[i - 1].z <= z && pts[i].z >= z) {
+      const a = pts[i - 1], b = pts[i], f = (z - a.z) / (b.z - a.z || 1);
+      return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, t: a.t + (b.t - a.t) * f };
+    }
+  }
+  return null;
+}
+
+/** Which objects the fit checks, and by which rule. */
+export function fitRule(o) {
+  if (o.sideHit) return 'side-hit';
+  if (o.existing) return null;
+  if (o.verb === 'ring') return 'ring';
+  if (o.verb === 'scrap') return 'scrap';
+  if (o.verb === 'tap' && !o.ground && o.phase === 'flight') return 'air tap';
+  return null;
+}
+
+/**
+ * Fit every object. Returns rows { o, rule, line, fitted, drift, phase, note }: `fitted` is what the stored data
+ * should hold ({ at, h } for a ring, { pts } for scrap, { at, h1 } for a tap), `drift` the largest distance between
+ * stored and fitted (metres), `phase` the share of the air at the object's pz (rings and taps).
+ */
+export function fitObjects(rides, objects = OBJECTS) {
+  const kick = Object.fromEntries(L.KICKERS.map((k) => [k.id, k]));
+  const seed0 = rides.filter((r) => r.seed === SEEDS[0]);
+  const rows = [];
+  for (const o of objects) {
+    const rule = fitRule(o);
+    if (!rule) { rows.push({ o, rule: null }); continue; }
+    if (rule === 'side-hit') {
+      const k = kick[o.via];
+      if (!k) { rows.push({ o, rule, drift: Infinity, note: `wedge ${o.via} is not in the layout` }); continue; }
+      const at = sideHitAt(k.c[0], k.c[1]);
+      const drift = Math.max(Math.hypot(at[0] - o.at[0], at[1] - o.at[1]), Math.abs(o.h1 - SIDE_HIT.TOP));
+      rows.push({ o, rule, fitted: { at, h1: SIDE_HIT.TOP }, drift, note: `lip of ${o.via} at (${k.c[0]}, ${k.c[1]})` });
+      continue;
+    }
+    const zs = rule === 'scrap' ? o.pts.map((p) => p[1]) : [o.at[1]];
+    const order = [...(o.auto || []), ...LINES.filter((l) => !(o.auto || []).includes(l))];
+    let air = null, line = null;
+    for (const l of order) { const ride = seed0.find((r) => r.line === l); air = ride && airOver(ride, o.via, zs); if (air) { line = l; break; } }
+    if (!air) { rows.push({ o, rule, drift: Infinity, note: `no line flies ${o.via} over pz ${zs.join(', ')}` }); continue; }
+    const airT = air.t1 - air.to.t;
+    if (rule === 'ring') {
+      const p = atZ(air, o.at[1]), h = p.y + OBJ.CENTRE - g(p.x, o.at[1]);
+      const drift = Math.hypot(p.x - o.at[0], h - o.h);
+      rows.push({ o, rule, line, fitted: { at: [+p.x.toFixed(1), o.at[1]], h: +h.toFixed(1) }, drift, phase: (p.t - air.to.t) / airT });
+    } else if (rule === 'scrap') {
+      let drift = 0;
+      const pts = o.pts.map(([x, z, h]) => {
+        const p = atZ(air, z), hf = p.y + OBJ.SCRAP_CENTRE - g(p.x, z);
+        drift = Math.max(drift, Math.hypot(p.x - x, hf - h));
+        return [+p.x.toFixed(1), z, +hf.toFixed(1)];
+      });
+      rows.push({ o, rule, line, fitted: { pts }, drift });
+    } else {
+      const p = atZ(air, o.at[1]), side = Math.sign(o.at[0] - p.x) || 1, off = (o.auto || []).length ? TAP_SIDE.auto : TAP_SIDE.aim;
+      const x = p.x + side * off, h1 = p.y - g(x, o.at[1]) - TAP_UNDER;
+      const drift = Math.hypot(x - o.at[0], h1 - o.h1);
+      rows.push({ o, rule, line, fitted: { at: [+x.toFixed(1), o.at[1]], h1: +h1.toFixed(1) }, drift, phase: (p.t - air.to.t) / airT });
+    }
+  }
+  return rows;
+}

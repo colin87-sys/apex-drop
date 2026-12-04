@@ -1,0 +1,126 @@
+// World objects (junkyard-proto/v2-objects/FABLE-WORLD-OBJECTS-PLAN.md, stage W0): the things to fly through, fly
+// over, tap, ride past and knock, as data. Pure data: no three.js, no sim. It imports nothing from the zone files and
+// is not part of layout/index.js's lists: src/park/objects.js resolves it, tests/objects.test.mjs lints it (rules O1
+// to O7) and tools/fit-objects.mjs checks it against the flights (rule O10). Nothing in the game reads it yet (W1).
+//
+// px across (+ right), pz down the hill; every height is metres above the snow under the point ("h").
+// verb: ring | tap | pass | gate | over | under | knock | spray | scrap.
+// via: the parent feature (O1). phase: lip | flight | under-flight | landing | run-out | rest | ride.
+// auto: lines whose autopilot scores it with no input (teacher objects); other reachable objects need a small input.
+// existing: a scenery id or a bonk id that is already drawn; the object only adds the sensor. `was` names a move of
+//   that scenery or bonk which the layout stage W0b makes (the data here is already at the new place).
+// solid: true = SMACK when hit (waits for the physics thread, stage W3); false/absent = soft: a sensor only.
+// needs: a layout stage the reach waits for; alt: on an alt option (reach not ridden); quiet: a collider only.
+const O = [];
+const add = (o) => { O.push(o); return o; };
+export const ring = (id, name, via, at, h, o = {}) => add({ id, verb: 'ring', name, via, at, h, innerR: 1.7, tube: 0.45, phase: 'flight', ...o });
+export const tap = (id, name, kind, via, at, h0, h1, o = {}) => add({ id, verb: 'tap', name, kind, via, at, h0, h1, r: 0.4, phase: 'flight', ...o });
+export const pass = (id, name, kind, via, at, o = {}) => add({ id, verb: 'pass', name, kind, via, at, H: 9, r: 0.35, solid: true, phase: 'landing', ...o });
+export const gate = (id, name, kind, via, a, b, o = {}) => add({ id, verb: 'gate', name, kind, via, a, b, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], H: 3, r: 0.1, phase: 'rest', ...o });
+export const over = (id, name, kind, via, box, H, o = {}) => add({ id, verb: 'over', name, kind, via, box, H, at: [(box[0] + box[1]) / 2, (box[2] + box[3]) / 2], solid: true, phase: 'under-flight', ...o });
+export const under = (id, name, kind, via, box, h0, h1, o = {}) => add({ id, verb: 'under', name, kind, via, box, h0, h1, at: [(box[0] + box[1]) / 2, (box[2] + box[3]) / 2], phase: 'ride', ...o });
+export const knock = (id, name, kind, via, pieces, o = {}) => add({ id, verb: 'knock', name, kind, via, pieces, at: pieces[0], H: 1.0, r: 0.35, phase: 'run-out', ...o });
+export const spray = (id, name, kind, via, at, o = {}) => add({ id, verb: 'spray', name, kind, via, at, reach: 4, phase: 'ride', ...o });
+export const scrap = (id, name, via, pts, o = {}) => add({ id, verb: 'scrap', name, via, pts, at: pts[0], phase: 'flight', ...o });
+
+// ---------------- Windlip Ridge and the Three Sisters (main): mountain flavour: rock, tree, wire -------------
+tap('T-WR1', 'Summit marker lamp', 'lamp', 'WRK1', [1.1, 80.0], 0, 1.4, { auto: ['main'], cat: 'A-004', was: 'WRB9 moved from (-70.6, 143.5)' });
+pass('P-WR1', 'The Lone Birch', 'birch', 'WRC', [4.0, 106], { phase: 'rest', cat: 'C-002', H: 10 });
+scrap('S-WR1', 'Windlip arc', 'WRC', [[0, 129.7, 4.3], [0, 132.5, 5.9], [0, 135.3, 7.0], [0, 138.0, 7.5], [0, 140.8, 7.3]], { auto: ['main'] });
+gate('G-BF0', "Sisters' gate (two firs)", 'fir', 'BFS1', [-4.5, 170], [4.5, 170], { auto: ['main'], cat: 'C-009', H: 9, r: 0.35, solid: true });
+over('V-BF1', 'The snowed-in excavator (collider only)', 'excavator', 'BFS1', [-1.6, 1.6, 225, 231], 3.2, { existing: 'BF-EXCAVATOR', points: 0, quiet: true, auto: ['main'] });
+pass('P-BF1L', 'Sister One fir, left', 'fir', 'BFS1', [-14, 238], { H: 12, cat: 'E-043', needs: 'CL2' });
+pass('P-BF1R', 'Sister One fir, right', 'fir', 'BFS1', [14, 238], { H: 12, cat: 'E-043', needs: 'CL2' });
+over('V-BF2', 'LIVE WIRE: the power cable (lowered from 7.6 to 5.0 m)', 'cable', 'BFS2', [-15.5, 15.5, 335.6, 336.4], 5.0, { existing: 'BF-CABLE', points: 300, solid: false, auto: ['main'], cat: 'B-028' });
+over('V-BF2b', 'The stacked cabins (CABIN FEVER)', 'cabin', 'BFS2', [-1.5, 1.5, 314, 326], 5.4, { existing: 'BF-CABIN2', points: 0, quiet: true, auto: ['main'], cat: 'B-029' });
+over('V-BF3', 'The dump trucks (HAUL ROAD)', 'truck', 'BFS3', [-12.7, 12.7, 405, 413], 3.6, { existing: 'BF-TRUCK2', points: 0, quiet: true, auto: ['main'] });
+tap('T-CR0', 'Crossroads signal lamp', 'lamp', 'CRK0', [1.6, 493.2], 0, 3.6, { cat: 'F-081' });
+
+// ---------------- Blocktown (main, blockLeft, blockRight): street ----------------
+under('U-WR0', 'The split sign', 'sign', 'WRR1', [-3.9, 3.9, 29.5, 30.5], 3.0, 4.8, { existing: 'WR-SPLIT', auto: ['main'] });
+under('U-BT1', 'The Gate lintel (raised from 6.5 to 8.4 m)', 'lintel', 'BTWR1', [-13, 13, 600.4, 601.6], 8.4, 9.4, { existing: 'BT-LINTEL', auto: ['main'], cat: 'B-041' });
+pass('P-BT1', 'The snowcat (moved from px 7 to 4.6)', 'snowcat', 'BTK2', [4.6, 727], { existing: 'BT-SNOWCAT', H: 2.8, r: 1.5, phase: 'lip', cat: 'B-038' });
+knock('K-BT2', 'Pallet stacks', 'pallet', 'BTK4', [[28.4, 666], [28.9, 672], [29.3, 678]], { auto: ['blockRight'] });
+tap('T-BT3', 'Hazard lamp (ground tap)', 'lamp', 'BTK3', [-17.4, 729], 0, 1.6, { ground: true, phase: 'run-out', was: 'BTA20 moved from (-29.4, 736.5)' });
+
+// ---------------- The Flume and Crane Yard (yard): junk and cranes ----------------
+ring('R-YD1', 'Mast ring', 'WRB5', [-93.5, 144.9], 3.1, { auto: ['yard'], holder: 'a leaning lattice mast (C-018)', cat: 'C-018' });
+scrap('S-YD1', 'Scoop arc', 'YDK1', [[-115.8, 203.8, 13.3], [-115.7, 207.0, 15.1], [-115.7, 210.1, 16.1], [-115.6, 213.3, 16.4], [-115.6, 216.5, 16.3]], { auto: ['yard'] });
+ring('R-YD2', 'Crane ring over the Flume', 'YDK1b', [-114.7, 323.1], 10.7, { auto: ['yard'], innerR: 1.9, holder: 'YD-CRANE1 (moved from pz 340 to 323: its jib then crosses the flight)', cat: 'C-019' });
+over('V-YD1', 'The site huts (YARD GATE)', 'hut', 'YDK2', [-121, -109, 406.5, 411.5], 3.0, { existing: 'YD-HUT1', points: 0, quiet: true, auto: ['yard'] });
+knock('K-YD1', 'Oil barrels', 'barrel', 'YDK4', [[-115, 456], [-115, 459], [-115, 462]], { auto: ['yard'] });
+gate('G-YD1', 'Scaffold frame', 'scaffold', 'YDK5', [-117.2, 518], [-112.8, 518], { auto: ['yard'], H: 3.2 });
+tap('T-YD0', 'The Plumb (hanging block)', 'block', 'YDK5', [-115, 556], 0, 7.5, { existing: 'YDH1b', r: 1.2, auto: ['yard'], cat: 'C-033' });
+ring('R-YD3', 'The Culvert (a concrete pipe section on trestles)', 'YDK3', [-126.0, 771.2], 4.3, { auto: ['yard'], innerR: 1.8, cat: 'C-061' });
+tap('T-TP1', 'Top table lamp', 'lamp', 'TPK1', [-110.0, 845.2], 0, 2.5, {});
+tap('T-TR1', 'Deck bell, right wall', 'bell', 'TRQR', [-71.9, 1067.4], 0, 2.2, { phase: 'lip', note: 'fit after the pipe builder' });
+tap('T-TR2', 'Deck bell, left wall', 'bell', 'TRQL', [-98.1, 1108.4], 0, 2.1, { phase: 'lip', note: 'fit after the pipe builder' });
+over('V-TR1', 'The net fence (FENCE HOPPER)', 'fence', 'TRK1', [-93, -77, 1267.6, 1268.4], 2.4, { existing: 'TR-FENCE', points: 0, quiet: true, solid: false, auto: ['yard', 'forkLeft'], cat: 'D-080' });
+scrap('S-TR1', 'Fence Hopper arc', 'TRK1', [[-85.5, 1259.1, 10.3], [-85.5, 1262.8, 11.7], [-85.4, 1266.5, 12.5], [-85.4, 1270.1, 12.6], [-85.4, 1273.8, 12.2]], { auto: ['yard', 'forkLeft'] });
+gate('G-LU1', 'Luge stubby 1', 'stubby', 'LUB1', [-100.8, 1333], [-97.6, 1333], { phase: 'rest', cat: 'D-082', set: 'luge slalom' });
+gate('G-LU2', 'Luge stubby 2', 'stubby', 'LUB2', [-80.4, 1368], [-77.2, 1368], { phase: 'rest', set: 'luge slalom' });
+gate('G-LU3', 'Luge stubby 3', 'stubby', 'LUB3', [-98.8, 1403], [-95.6, 1403], { phase: 'rest', set: 'luge slalom' });
+gate('G-LU4', 'Luge stubby 4', 'stubby', 'LUB4', [-86.4, 1437], [-83.2, 1437], { phase: 'rest', set: 'luge slalom' });
+under('U-LU1', 'The billboard', 'billboard', 'TRK3', [-65, -51, 1539.6, 1540.4], 3.0, 7.0, { existing: 'TR-BILLBOARD', auto: ['yard', 'forkLeft'] });
+
+// ---------------- Backcountry and the Courts (courts): rock and tree, then street ----------------
+tap('T-BC1', 'Snow-loaded branch', 'branch', 'WRB6', [96.4, 149.7], 0, 2.0, { cat: 'C-010' });
+pass('P-BC1', 'Branch fir (the trunk of T-BC1)', 'fir', 'WRB6', [98.6, 147.6], { H: 9, phase: 'flight' });
+scrap('S-BC1', 'Wedge arc', 'CTK1', [[114.7, 212.8, 10.0], [114.7, 215.9, 11.3], [114.8, 219.1, 11.9], [114.8, 222.3, 12.1], [114.8, 225.5, 11.6]], { auto: ['courts'] });
+gate('G-BC1', 'Glade gate (two firs)', 'fir', 'CTK1', [111.2, 254], [118.8, 254], { auto: ['courts'], H: 9, r: 0.35, solid: true, phase: 'landing', cat: 'A-056' });
+pass('P-BC3a', 'Rock garden, left', 'rock', 'CTK2', [111.2, 343], { H: 1.6, r: 1.2, cat: 'C-017' });
+pass('P-BC3b', 'Rock garden, right', 'rock', 'CTK2', [118.8, 350], { H: 1.6, r: 1.2, cat: 'C-017' });
+over('V-BC2', 'The pump shed (PUMP HOUSE)', 'shed', 'CTK3', [112, 118, 404, 412], 3.2, { existing: 'CT-PUMP', points: 0, quiet: true, auto: ['courts'] });
+gate('G-BC4', 'Pass cairns', 'cairn', 'CTK3', [111.5, 455], [118.5, 455], { auto: ['courts'], H: 1.8, r: 0.6, solid: true, phase: 'landing' });
+ring('R-CT1', 'SWISH: the baseline hoop', 'CTK5', [115.6, 622.0], 4.1, { auto: ['courts'], holder: 'a backboard gantry on court 1 baseline', label: 'SWISH', points: 1000, cat: 'D-031' });
+knock('K-CT1', 'Traffic cones', 'cone', 'CTQ1', [[122.6, 696], [127.6, 699], [134.4, 702]], { auto: ['courts'], H: 0.7, r: 0.25 });
+knock('K-FK2', 'Plastic barriers', 'barrier', 'WAK2', [[56.6, 884], [54.0, 888]], { H: 0.9, r: 0.5 });
+
+// ---------------- The Fork and the Proving Line: event kit ----------------
+ring('R-FK1', 'Signal gantry ring', 'WAK1', [-30.4, 846.5], 5.2, { auto: ['main', 'provingLeft', 'provingMiddle'], holder: 'a signal gantry across the Fork table' });
+knock('K-PL1', 'Sponsor boards', 'aboard', 'PLF1', [[9.1, 1046], [5.8, 1052], [3.0, 1058]], { H: 1.1, r: 0.5 });
+ring('R-PL1', 'Fin ring (inflatable, on the event truss)', 'PLF1', [0.6, 1093.0], 7.8, { auto: ['main', 'provingLeft', 'provingMiddle'], innerR: 1.9, cat: 'F-034' });
+gate('G-PL1', 'Speed gate 1 (feather flags)', 'flag', 'PLX1', [-5, 1118], [0, 1118], { phase: 'rest', H: 4, cat: 'A-072', set: 'speed gates' });
+gate('G-PL2', 'Speed gate 2 (feather flags)', 'flag', 'PLX1', [0, 1134], [5, 1134], { phase: 'rest', H: 4, set: 'speed gates' });
+knock('K-PL2', 'Foam sponsor wall, King One', 'foam', 'PLX1', [[-0.8, 1240], [0.8, 1240]], { auto: ['main'], H: 1.2, r: 0.6 });
+spray('Y-PL1', 'King Two cut-out crowd', 'crowd', 'PLX2', [4.5, 1352], { phase: 'run-out' });
+scrap('S-PL1', 'King Three arc', 'PLX3', [[0, 1417.1, 10.0], [0, 1420.2, 13.8], [0, 1423.4, 14.8], [0, 1426.5, 15.1], [0, 1429.7, 14.5]], { auto: ['main'] });
+tap('T-PL2', 'Crown bell', 'bell', 'PLK6', [1.6, 1500.6], 0, 0.7, {});
+tap('T-PL0', 'The pink bonk wall', 'panel', 'PLR1', [-6, 950], 0, 1.0, { existing: 'PLB1', r: 0.6, auto: ['provingLeft'], cat: 'E-005' });
+knock('K-PL5', 'Sponsor boards, left line', 'aboard', 'PLK1', [[-8.1, 962], [-10.7, 970], [-11.2, 978]], { H: 1.1, r: 0.5 });
+tap('T-PL4', 'Sawblade bell', 'bell', 'PLK5', [2, 1014.9], 0, 2.8, {});
+gate('G-PL4', 'Understudy gate 1', 'flag', 'PLK2', [26, 1125], [31, 1125], { phase: 'rest', H: 4, set: 'understudy gates' });
+gate('G-PL5', 'Understudy gate 2', 'flag', 'PLK2', [22.5, 1141], [27.5, 1141], { phase: 'rest', H: 4, set: 'understudy gates' });
+ring('R-PL2', 'Understudy ring', 'PLK2', [24.2, 1199.8], 7.0, { auto: ['courts'], innerR: 1.9 });
+
+// ---------------- Scrap Garden: junk (what is there, made reachable) ----------------
+under('U-GD1', 'The pit tent (moved from (-8, 1624) to (-4.5, 1636))', 'canopy', 'K1', [-6.8, -2.2, 1633.7, 1638.3], 2.0, 3.1, { existing: 'canopy' });
+tap('T-GD1', 'Oil drum on D1, left (moved from px -4.8 to -3.2)', 'drum', 'K1', [-3.2, 1671], 2.59, 3.49, { existing: 'B1', r: 0.3, on: 'D1', ground: true, set: 'drums' });
+tap('T-GD2', 'Oil drum on D1, right (moved from px 4.8 to 3.2)', 'drum', 'K1', [3.2, 1671], 2.59, 3.49, { existing: 'B2', r: 0.3, on: 'D1', ground: true, set: 'drums' });
+over('V-GD1', 'The bus (BUS GAP)', 'bus', 'K4', [-5.5, 5.5, 1734.75, 1737.25], 3.0, { existing: 'D3', points: 0, quiet: true, auto: ['main'] });
+tap('T-GD4', 'Road sign (ground tap; moved from (15, 1756) to (20.6, 1758))', 'sign', 'P3', [20.6, 1758], 0, 2.4, { existing: 'B4', r: 0.45, ground: true, phase: 'run-out' });
+tap('T-GD6', 'Propane tank (ground tap; moved from (12, 1804) to (5.4, 1796))', 'propane', 'SP', [5.4, 1796], 0, 2.4, { existing: 'B6', r: 0.5, ground: true, phase: 'run-out' });
+knock('K-GD3', 'Tyre stacks', 'tyres', 'LSA4', [[33.4, 1822], [33.4, 1824.5], [33.4, 1827]], { H: 1.4, r: 0.55 });
+
+// ---------------- The Last Send ----------------
+scrap('S-LS1', 'Chute arc', 'LSK2', [[0, 1930.2, 8.5], [0, 1935.1, 10.3], [0, 1940, 11.5], [0, 1944.9, 12.2], [0, 1949.9, 11.8]], { auto: ['main'] });
+over('V-LS1', 'The crushed cars and the bus (THE LAST SEND)', 'cars', 'LSK1', [-7, 7, 2080.4, 2096.1], 3.0, { existing: 'LS-STACK1', points: 0, quiet: true, auto: ['main', 'yard', 'courts'] });
+scrap('S-LS2', 'Last Send arc', 'LSK1', [[0, 2100.4, 30.5], [0, 2103.6, 32.8], [0, 2106.7, 33.3], [0, 2109.9, 33.1], [0, 2113.0, 32.4]], { auto: ['main', 'yard', 'courts'] });
+gate('G-LS-T', 'Finish tape', 'tape', 'FIN', [-11, 2289], [11, 2289], { auto: ['main', 'yard', 'courts'], H: 1.2, phase: 'ride' });
+
+// ---------------- Spray targets (a slash within reach of the target on a bank) ----------------
+spray('Y-LU1', 'Luge banner, bank 1', 'banner', 'LUB1', [-103.5, 1332], { phase: 'rest' });
+spray('Y-LU3', 'Luge banner, bank 3', 'banner', 'LUB3', [-100.2, 1398], { phase: 'rest' });
+spray('Y-CT1', 'Backstop: the snowed-in parked car on the deck', 'car', 'CTQ1', [151.5, 716], { reach: 6 });
+
+// ---------------- Side-hit markers: a reason and a tap for eight existing side wedges (alt options) -------------
+// fitted by rule from the wedge's lip (SIDE_HIT: 1.3 m toward the line, 2.5 m past the lip, top 1.2 m);
+// tools/fit-objects.mjs checks them against the layout (--write refits them). BFM1 moved and BCM3 became the ridge
+// group's hump BCM6 (feature plan stage B1).
+export const SIDE_HIT = { IN: 1.3, PAST: 2.5, TOP: 1.2 };
+export const sideHitAt = (x, z) => [x + (x < 0 ? SIDE_HIT.IN : -SIDE_HIT.IN), z + SIDE_HIT.PAST];
+for (const [id, kind, x, z] of [['WRM1', 'stump', -24, 174], ['WRM2', 'fence post', 24, 174], ['FLM1', 'cable drum', -90, 244], ['FLM5', 'rebar stake', -92, 362],
+  ['BCM1', 'sapling', 86, 244], ['BCM6', 'rock', 96, 262], ['BFM1', 'log end', -40, 370], ['BFM3', 'road marker', -34, 468]])
+  tap(`T-${id}`, `Side-hit marker (${kind})`, kind, id, sideHitAt(x, z), 0, SIDE_HIT.TOP, { alt: true, sideHit: true });
+
+export const OBJECTS = O;

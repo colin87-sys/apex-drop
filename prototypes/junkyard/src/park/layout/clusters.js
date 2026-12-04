@@ -29,7 +29,7 @@ export const KICKERS = [
   // stays H 2.4 (not the plan's 2.0): the Block Hop BTK4 after it on blockRight is H 1.6 lip 24
   ...z('bigface', cluster('CRF', 'CROSS', 'Crossroads fan', 0, 488, [
     { id: 'CRK1', W: 6, H: 1.2, L: 6, lip: 14, rot: -10 },
-    { id: 'CRK0', name: 'Crossroads kicker', W: 8, H: 2.4, L: 8, lip: 26, v: 14, alt: false, land: [492, 520] },
+    { id: 'CRK0', name: 'Crossroads kicker', W: 8, H: 2.4, L: 8, lip: 20, v: 14, alt: false, land: [492, 520] },
     { id: 'CRK2', W: 6, H: 1.2, L: 6, lip: 14, rot: 10 },
   ])),
   // CL4 Ramp row (D-019): a stepped echelon of four beside the wide table, a quick 1-2-3-4 into the fence corridor
@@ -44,7 +44,7 @@ export const KICKERS = [
   // and the kink rail
   ...z('toppark', cluster('TPTRI', 'TOPPARK', 'Top Park triple', -113, 836, [
     { id: 'TPK2', W: 8, H: 2.6, L: 9, lip: 20, rot: -12, v: 15 }, // lip 20: 22 flew 1.2 s onto 6 degrees
-    { id: 'TPK1', name: 'Top table', W: 8, H: 2.6, L: 9, lip: 22, deck: 6, v: 15, alt: false, land: [846, 872] },
+    { id: 'TPK1', name: 'Top table', W: 8, H: 2.4, L: 9, lip: 20, deck: 6, v: 15, alt: false, land: [846, 872] },
     { id: 'TPK5', W: 6, H: 1.2, L: 6, lip: 14, rot: 12 },
   ])),
   // CL6 Fence Hopper twins (D-077/078, F-004/005): unequal, into the Luge

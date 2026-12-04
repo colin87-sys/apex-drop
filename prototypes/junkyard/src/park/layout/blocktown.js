@@ -128,7 +128,7 @@ const FIELD = collect(
     rail('BTA13', 'BTR4', 'C-rail', 'round', 'pink', [[40, 680, 0.8], [42, 687, 0.8], [41, 694, 0.8]]),
     rail('BTA14', 'BTR4', 'Thin bar', 'thin', 'white', [[-36, 684, 0.6], [-36, 696, 0.6]]),
   ] },
-  { KICKERS: [kick('BTA15', 'BTR4', 'Low table', 17, 714, 'TABLE')] },
+  { KICKERS: [kick('BTA15', 'BTR4', 'Low table', 17, 714, 'TABLE', { L: 8, H: 1.8, lip: 18, deck: 5 })] },
   funbox('BTA16', 'BTR4', -36, 714, { len: 10, W: 5, H: 1.4, colour: 'pink' }),
   // the Roof Gap (B-059 the hut's knoll on the left, a rail on the right)
   // dense park (FABLE-REVIEW 3.2): BTA19 on the blockLeft line, BTA18 on the blockRight line, both before the Big Lean
