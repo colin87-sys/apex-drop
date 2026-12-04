@@ -246,6 +246,10 @@ export function createRiderView(scene, { geometry = null, shadowKind = 'map' } =
 
   const n = new THREE.Vector3();
   let time = 0;
+  // active-reload plan 1.3: the outline glows the timing bar's block colour while its marker is in it
+  const inkBase = mats.ink.uniforms.uInk.value.clone(), rimTo = new THREE.Color(), rimC = inkBase.clone();
+  mats.ink.uniforms.uInk = { value: rimC };
+  let rimK = 0;
   return {
     holder, mesh, ink, shadow, skeleton, materials: mats, tris: geo.index.count / 3,
     /** Apply an animator Pose (22 bones, translations for root and board). */
@@ -255,6 +259,12 @@ export function createRiderView(scene, { geometry = null, shadowKind = 'map' } =
       const lt = pose.L.tindex;
       bones[pose.L.index.root].position.set(t[lt.root * 3], t[lt.root * 3 + 1], t[lt.root * 3 + 2]);
       bones[pose.L.index.board].position.set(t[lt.board * 3], t[lt.board * 3 + 1], t[lt.board * 3 + 2]);
+    },
+    /** The rim glow: hex colour (0xC6F432 lime, 0xFFC83D gold) or null; 0.06 s in, 0.1 s out. */
+    rim(hex, dt) {
+      if (hex != null) rimTo.set(hex);
+      rimK = hex != null ? Math.min(1, rimK + dt / 0.06) : Math.max(0, rimK - dt / 0.1);
+      rimC.copy(inkBase).lerp(rimTo, rimK);
     },
     /** Place from a rider pose { x, y, z, yaw, lean, trickQ? [x, y, z, w] or trick, switch, speed, ground? { y } } in park axes. */
     update(p, dt = 0) {

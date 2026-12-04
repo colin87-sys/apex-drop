@@ -555,7 +555,9 @@ export const LANDING = {
   RING_RAIL_SCALE: 0.6, // at a rail's lock point
   RING_GROW: 0.65, // the white ring grows from (1 - this) R to R; the band is RING_GROW R W / lead wide
   RING_MIN_PX: 28, // under this many px wide on screen the ring around the rider is drawn instead
-  RING_STYLE: 'ground', // 'ground' | 'rider' (the ring around the rider, as before) | 'both' (for a phone comparison)
+  // 'bar' (the timing bar, BAR; active-reload plan R1) | 'ground' | 'rider' (the ring around the rider, as before) |
+  // 'both' (ground and rider, for a phone comparison). ?ring=ground in the URL picks the ground ring for a comparison
+  RING_STYLE: 'bar',
   REPREDICT: 0.6, // s: in the last this much of an air the touchdown is predicted every step (for the ring only)
 };
 
@@ -581,6 +583,35 @@ export const LANDFX = {
   HAPTIC: { STOMPED: [25], PERFECT: [10], CLEAN: [10], SKETCHY: [12, 40, 12] }, // ms (navigator.vibrate)
   RAIL_SCALE: 0.6,
   IN_A_ROW: 3, // STOMPED x3: the third STOMP in a row in one line
+};
+
+// ---- The timing bar (FABLE-ACTIVE-RELOAD-AND-ANIMATION-PLAN 1.5, stage R1): one bar per air at the top centre of
+// the HUD, one marker crossing it at a steady pace to reach the touchdown, a lime GRAB block around the top of the air
+// and a gold LAND block at the end (the STOMP window W) with a pale GOOD block before it (ARM). Times in s from the
+// take-off; lengths in CSS px. The layout is src/sim/timingBar.js (shared by the HUD and the simulation's rules).
+export const BAR = {
+  MODE: 'full', // 'full': from SHOW to the touchdown with both blocks; 'land': the last LAND_LEAD s, the LAND blocks only
+  MIN_AIR: 0.8, // no bar under this much air (the STOMP window still works unseen)
+  SHOW_K: 0.22, // the bar appears at clamp(SHOW_K T, SHOW_MIN, SHOW_MAX): the first quarter of an air is clean
+  SHOW_MIN: 0.25,
+  SHOW_MAX: 0.60,
+  LAND_LEAD_K: 0.5, // MODE 'land': the bar shows for clamp(LAND_LEAD_K T, LAND_LEAD_MIN, LAND_LEAD_MAX) s
+  LAND_LEAD_MIN: 0.6,
+  LAND_LEAD_MAX: 1.2,
+  AFTER: 0.06, // the gold block runs this far past the touchdown (= LANDING.AFTER)
+  PX_PER_S: 150, // length = clamp(PX_PER_S x the sweep, L_MIN, L_MAX)
+  L_MIN: 140,
+  L_MAX: 300,
+  L_MAX_PORTRAIT: 240,
+  MIN_PX: 20.5, // a bright block is never narrower (a long air starts its bar later so the marker is slower)
+  GRAB_MIN_T: 1.2, // the GRAB block only on airs of this much or more (as AIRFLOW.RING_MIN_T)
+  GRAB_LEAD: 0.25, // the GRAB block starts no sooner than this after the bar appears
+  GRAB_LAST: 0.55, // the grab cut-off: T - GRAB_LAST (reach 0.20 + shown 0.15 + let go 0.20)
+  GRAB_MIN: 0.30, // a GRAB block shorter than this after its clamps is dropped (a tap still grabs, plain)
+  GAP: 0.15, // at least this between the GRAB block's end and the pale LAND block
+  Y: 22, // % of the screen height, the bar's centre (landscape)
+  Y_PORTRAIT: 24,
+  LABELS: 10, // "GRAB" and "LAND" over the blocks for the first this many bars
 };
 
 export const AIRFLOW = {

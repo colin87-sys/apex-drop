@@ -7,7 +7,7 @@
 //   flick  a FLICK arrow on an air longer than 0.6 s; success = a trick started in the air
 //   lean   a LEAN arrow on a rail; success = changing the rail style by leaning
 import { SPOTS } from '../sim/score.js';
-import { AIRFLOW } from '../config.js';
+import { AIRFLOW, BAR } from '../config.js';
 
 const CSS = `
 #hud .title { position: absolute; left: 50%; top: 9%; transform: translateX(-50%) rotate(-5deg); text-align: center; transition: opacity 0.3s, transform 0.3s; white-space: nowrap; }
@@ -22,7 +22,7 @@ const CSS = `
 #hud .hint.show { opacity: 1; }
 #hud .hint.tap { transform: translate(-50%, -50%); color: #FFC21A; font-size: 20px; letter-spacing: 1px; animation: jjtapword 0.8s ease-in-out infinite; }
 @keyframes jjtapword { 0%, 100% { transform: translate(-50%, -50%) scale(0.9); } 50% { transform: translate(-50%, -50%) scale(1.08); } }
-#hud .hint.flick { left: 50%; top: 18%; transform: translateX(-50%); }
+#hud .hint.flick { left: 50%; top: 31%; /* active-reload plan 1.5: below the timing bar */ transform: translateX(-50%); }
 #hud .hint.flick b { display: block; font-size: 46px; line-height: 0.8; animation: jjflick 0.7s ease-in-out infinite; }
 #hud .hint.lean { left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18%); transform: translateX(-50%); white-space: nowrap; }
 #hud .hint.lean b { display: inline-block; font-size: 34px; animation: jjlean 0.9s ease-in-out infinite; }
@@ -131,6 +131,13 @@ export function createShell(hud, { title = true, save = loadSave() } = {}) {
       return st;
     },
     /** Air plan H1: an air with the grab ring; true while the corners still show their words (AIRFLOW.RING_WORDS). */
+    /** Active-reload plan 1.4: the words GRAB and LAND over the timing bar's blocks for the first BAR.LABELS bars. */
+    barAir() {
+      const n = save.hints.barAirs || 0;
+      if (n >= BAR.LABELS) return false;
+      save.hints.barAirs = n + 1; writeSave(save);
+      return true;
+    },
     ringAir() {
       const n = save.hints.ringAirs || 0;
       if (n >= RING_WORDS) return false;
