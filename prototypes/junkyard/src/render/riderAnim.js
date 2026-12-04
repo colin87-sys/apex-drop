@@ -62,7 +62,14 @@ export const ANIM = {
   BLEND_RATE: 9, // base clip weights ease toward their targets at this rate (1/s)
   TUCK_FROM: 16, TUCK_FULL: 20, // m/s
   CARVE_GAIN: 1.25, // steer -> carve clip weight
-  CROUCH_LAND: 0.11, // m of extra crouch per landing (scaled by the drop), springing back
+  CROUCH_LAND: 0.11, // the landing's kick of the crouch (x 6 m/s per m, scaled by the drop), springing back
+  // feel plan 3.2: big drops sink deeper and come up slower. The landing's sink is SINK_PER_KICK x the kick
+  // (CROUCH_LAND, growing to CROUCH_LAND_BIG from 4 m to CROUCH_BIG_DROP), reached on a critically damped spring
+  // over SINK_DOWN (starting at rest, so the first frames move no faster than the old kick, J7), held SINK_HOLD,
+  // then risen over SINK_UP: about 0.8 s back to standing. At most CROUCH_MAX (softReach keeps the legs from
+  // folding past LEG_MIN, so the deepest drops plateau there)
+  CROUCH_LAND_BIG: 0.30, CROUCH_BIG_DROP: 7, SINK_PER_KICK: 0.25, SINK_DOWN: 0.22, SINK_HOLD: 0.1, SINK_UP: 0.5, CROUCH_MAX: 0.40,
+  STOMP_KICK: 1.3, // a STOMP's knees absorb this much more
   CROUCH_CARVE: 0.05, // m of crouch at full steer at speed
   LEAN_BODY: 0.22, // rad of upper-body lean into a turn (the view rolls the whole figure too)
   HEAD_LOOK: 0.55, // rad, the most the head turns toward where the rider is going
@@ -158,8 +165,8 @@ export function createRiderAnim() {
   const tmp2 = new Pose(L);
   const grab = { name: null, req: null, reqT: 0, lastSwitch: -9, prevBlend: 0, hold: 0, mix: new Map(), wanted: false,
     hands: { L: { r: spring(), mount: null, from: null, glide: spring(1) }, R: { r: spring(), mount: null, from: null, glide: spring(1) } } };
-  const seedW = spring();
-  let crouch = 0, crouchV = 0, lastYaw = 0, spinning = 0, look = 0, time = 0, pushT = 0;
+  const seedW = spring(), sinkSp = spring();
+  let crouch = 0, crouchV = 0, sinkDepth = 0, sinkT = 9, lastYaw = 0, spinning = 0, look = 0, time = 0, pushT = 0;
   let mirrored = false;
 
   function play(name, { w = 1, fadeIn = 0.06, fadeOut = 0.12, mask = null, end = null, rate = 1 } = {}) {
@@ -184,9 +191,13 @@ export function createRiderAnim() {
           const hard = (e.drop || 0) > 3;
           const name = hard ? 'board_land_hard' : e.grade === 'SKETCHY' ? 'board_land_sketchy' : 'board_land_soft';
           play(name, { fadeIn: 0.05, fadeOut: 0.2 });
-          crouchV -= ANIM.CROUCH_LAND * clamp(0.5 + (e.drop || 0) / 4, 0.5, 1.6) * 6;
+          const drop = e.drop || 0;
+          const k = drop > 4 ? ANIM.CROUCH_LAND + (ANIM.CROUCH_LAND_BIG - ANIM.CROUCH_LAND) * smooth01((drop - 4) / (ANIM.CROUCH_BIG_DROP - 4)) : ANIM.CROUCH_LAND;
+          sinkDepth = Math.min(ANIM.CROUCH_MAX, ANIM.SINK_PER_KICK * k * clamp(0.5 + drop / 4, 0.5, 1.6) * (e.stomp === 'STOMPED' ? ANIM.STOMP_KICK : 1)); sinkT = 0;
           break;
         }
+        // control review L1: a STOMP touched late (after the land event) still gets its knees-absorb
+        case 'stomp': if (e.late && e.kind === 'STOMPED' && sinkT < 0.5) { sinkDepth *= ANIM.STOMP_KICK; sinkT = Math.min(sinkT, ANIM.SINK_HOLD * 0.5); } break;
         case 'grind': play('board_rail_enter', { fadeIn: 0.03, fadeOut: 0.12 }); crouchV -= 0.4; break;
         case 'grind-end': if (e.how === 'end') play('board_rail_exit', { fadeOut: 0.15 }); break;
         case 'slash': play('board_hockey_stop', { end: 0.4, fadeOut: 0.12 }); break;
@@ -349,7 +360,11 @@ export function createRiderAnim() {
       const want = s.mode === 'RIDE' ? -ANIM.CROUCH_CARVE * Math.abs(s.steer) * clamp(s.speed / 16, 0, 1) : 0;
       crouchV += ((want - crouch) * 90 - crouchV * 14) * dt;
       crouch = clamp(crouch + crouchV * dt, -0.16, 0.02);
-      pose.t[L.tindex.root * 3 + 1] += Math.min(0, crouch);
+      // the landing sink: stiff on the way down, soft on the way up (feel plan 3.2)
+      sinkT += dt;
+      const sinking = sinkT < ANIM.SINK_DOWN + ANIM.SINK_HOLD;
+      crit(sinkSp, sinking ? -sinkDepth : 0, sinking ? ANIM.SINK_DOWN : ANIM.SINK_UP, dt);
+      pose.t[L.tindex.root * 3 + 1] += Math.max(-ANIM.CROUCH_MAX, Math.min(0, crouch) + Math.min(0, sinkSp.x));
       // 2. lean: the upper body leans into the turn (body space roll about the travel axis)
       const lean = s.mode === 'RIDE' ? -s.steer * ANIM.LEAN_BODY * (s.switch ? -1 : 1) : 0;
       if (Math.abs(lean) > 1e-3) rotateBody(pose, 'torso', 0, 0, 1, lean);
