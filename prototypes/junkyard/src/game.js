@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
@@ -20,6 +20,7 @@ import { createRiderAnim, riderState } from './render/riderAnim.js';
 import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
 import { buildPopZones, buildRailZones, buildWallZones } from './render/fx.js';
 import { createTowHandle } from './render/towHandle.js';
+import { createLandRing } from './render/landRing.js';
 import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
 import { createHud, configurePopups } from './ui/hud.js';
@@ -73,6 +74,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const wallZones = buildWallZones();
   scene.add(wallZones.mesh);
   const towHandle = createTowHandle(scene);
+  const landRing = createLandRing(scene); // air plan L2: the landing ring on the ground
   const fx = createEffects(scene, { quality: scene.userData.shadowInfo?.tier === 'low' ? 0.5 : 1 });
   const tracks = renderer ? createTracks(renderer) : null;
   const sfx = createSfx();
@@ -289,7 +291,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       }
       // control review C0: an opposite flick stops the spin on its next half turn
       // control review L1: the landing touch
-      if (e.type === 'stomp') { hud.landFlash(e.kind); hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); if (e.kind === 'STOMPED') chase.shake(0.05); }
+      if (e.type === 'stomp') { hud.landFlash(e.kind); landRing.flash(e.kind); hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); if (e.kind === 'STOMPED') chase.shake(0.05); }
       if (e.type === 'trick-check') hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', 'CHECKED', 700);
       if (e.type === 'trick-flourish') hud.trickName(e.kind === 'chain' ? 'STYLE!' : 'STYLE!', '#fff', e.kind === 'chain' ? 'CHAIN FULL THIS AIR' : '', 600);
       if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }
@@ -431,18 +433,23 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // and the score pop-ups ride with the rider (projected 1.9 m above the board)
     tmpV.set(p.x, p.y + 1.9, -p.z).project(camera);
     hud.updatePopups(Math.min(dt, 0.1), tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1 ? [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight] : null);
-    // control review L1: the landing ring around the board, and the landing's mark on the snow
-    { const lv = rider.landView ? rider.landView() : null;
-      let ring = null, mark = null;
-      if (lv && (game.playing || hintsAlways)) {
-        if (lv.left <= lv.lead) {
-          tmpV.set(p.x, p.y + 0.35, -p.z).project(camera);
-          if (tmpV.z < 1) ring = { at: [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight], fill: 1 - lv.left / lv.lead, band: lv.W / lv.lead };
-        }
-        tmpV.set(lv.x, groundAt(lv.x, lv.z) + 0.05, -lv.z).project(camera);
-        if (tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1) mark = [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight];
+    // air plan L2: the landing ring on the ground at the predicted touchdown, growing into its gold band in the last
+    // RING_LEAD s; the ring around the board (control review L1) only when the ground ring cannot be seen. Three
+    // rising ticks at left = 3 W, 2 W and W, so a STOMP can be done by ear. (The landing mark is gone.)
+    { const lv0 = rider.landView && (game.playing || hintsAlways) ? rider.landView() : null;
+      const lv = lv0 && lv0.hit && rider.landing.hit && SET_PIECES.has(rider.landing.hit.id) ? { ...lv0, hit: false } : lv0;
+      const res = landRing.update(lv, { dt: Math.min(dt, 0.1) * (freeze ? 0 : 1), camera, portrait, viewW: innerWidth, viewH: innerHeight, groundAt });
+      let ring = null;
+      if (res.fallback && lv) {
+        tmpV.set(p.x, p.y + 0.35, -p.z).project(camera);
+        if (tmpV.z < 1) ring = { at: [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight], fill: 1 - lv.left / lv.lead, band: lv.W / lv.lead };
       }
-      hud.landRing(ring, mark); }
+      if (lv && res.shown !== undefined && !lv.touched && lv.T >= LANDING.RING_MIN_AIR && !lv.hit) {
+        const key = `${rider.takeoffY}|${(rider.time - rider.airTime).toFixed(2)}`;
+        if (game.tickKey !== key) { game.tickKey = key; game.ticks = 0; }
+        while (game.ticks < 3 && lv.left <= (3 - game.ticks) * lv.W + 1e-6) { game.ticks++; sfx.play('ringtick', { n: game.ticks }); }
+      }
+      hud.landRing(ring); }
     if (tracks) tracks.flush();
     // tag spots: riding past one sprays it in
     if (tags) {

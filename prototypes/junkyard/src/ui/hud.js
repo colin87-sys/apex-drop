@@ -82,9 +82,6 @@ const CSS = `
 #hud .landring.stomp .fill, #hud .landring.stomp .bg { stroke: #FFC21A; }
 #hud .landring.good .fill { stroke: #fff; }
 @keyframes jjstomp { from { transform: rotate(-90deg) scale(1); opacity: 1; } to { transform: rotate(-90deg) scale(1.8); opacity: 0; } }
-#hud .landmark { position: absolute; left: 0; top: 0; width: 46px; height: 14px; margin: -7px 0 0 -23px; border-radius: 50%;
-  border: 2px solid rgba(255,255,255,0.55); background: rgba(27,31,59,0.12); opacity: 0; transition: opacity 0.2s; }
-#hud .landmark.on { opacity: 1; }
 #hud .grabhint { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity 0.1s; }
 #hud .grabhint.on { opacity: 1; }
 #hud .grabhint span { position: absolute; transform: translate(-50%, -50%); font: 800 11px/1 system-ui, sans-serif; letter-spacing: 0.5px; white-space: nowrap;
@@ -227,7 +224,6 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="trickname"><b></b><small></small></div>
     <div class="presslive"><b></b><small></small><span class="arc"><i></i></span></div>
     <div class="landring"><svg viewBox="0 0 104 104"><circle class="bg" cx="52" cy="52" r="44"/><circle class="band" cx="52" cy="52" r="44"/><circle class="fill" cx="52" cy="52" r="44"/></svg></div>
-    <div class="landmark"></div>
     <div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
     <div class="chip word"><span></span></div>
     <div class="chip zone"><span><svg viewBox="0 0 20 20"></svg><b></b><small></small></span></div>
@@ -281,7 +277,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   const boostEl = $('.boost'), boostBar = $('.boost .bar i'), boostLbl = $('.boost .lbl');
   const chainEl = $('.chain'), chainText = $('.chain i'), chainPips = $('.chain .pips');
   const trickEl = $('.trickname'), trickText = $('.trickname b'), trickSub = $('.trickname small');
-  const ringEl = $('.landring'), ringBand = $('.landring .band'), ringFill = $('.landring .fill'), markEl = $('.landmark');
+  const ringEl = $('.landring'), ringBand = $('.landring .band'), ringFill = $('.landring .fill');
   const RING_C = 2 * Math.PI * 44;
   let ringKey = '', ringFlashT = 0;
   const hintEl = $('.grabhint'), hintCur = $('.grabhint .cur'), hintDirs = { up: $('.grabhint .u'), down: $('.grabhint .d'), left: $('.grabhint .l'), right: $('.grabhint .r') };
@@ -363,10 +359,11 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
      * the one picked lit, and the grab's name above. null hides it.
      */
     /**
-     * Control review L1: the landing ring. `ring` { at: [x, y] the board on screen, fill 0..1, band: the window's share
-     * of the ring, ending at the top } or null; `mark` [x, y] the predicted landing on the snow, or null.
+     * Control review L1: the landing ring around the board. `ring` { at: [x, y] the board on screen, fill 0..1, band:
+     * the window's share of the ring, ending at the top } or null. Air plan L2: only the fallback for the ring on the
+     * ground (src/render/landRing.js); the landing mark on the snow is gone.
      */
-    landRing(ring, mark) {
+    landRing(ring) {
       if (performance.now() < ringFlashT) ring = null; // (a STOMP's burst plays out first)
       else if (ringFlashT) { ringFlashT = 0; ringEl.classList.remove('stomp', 'good'); }
       const key = ring ? `${ring.at[0].toFixed(0)},${ring.at[1].toFixed(0)}|${ring.fill.toFixed(3)}|${ring.band.toFixed(3)}` : '';
@@ -380,8 +377,6 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
           ringBand.style.strokeDasharray = `0 ${((1 - b) * RING_C).toFixed(1)} ${(b * RING_C).toFixed(1)} ${RING_C.toFixed(1)}`;
         }
       }
-      markEl.classList.toggle('on', !!mark);
-      if (mark) markEl.style.transform = `translate(${mark[0].toFixed(0)}px, ${mark[1].toFixed(0)}px)`;
     },
     /** The landing touch: STOMPED bursts the ring gold, GOOD flashes it white. */
     landFlash(kind) {
