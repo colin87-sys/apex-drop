@@ -136,6 +136,8 @@ test('rail paths: 0.5 m samples and the plan lengths', () => {
   // line through the Shell's door and is 10 m, WAR1 moves onto the main line and is 18 m, CTR3 is 10 m before CTK5
   Object.assign(plan, { WRR1: 14, WRR2: 13.5, BTR0: 14, YDR6: 10, YDR7: 18, CTR3: 10, CTR7: 12, CTR8: 19.4, FKR0: 14, WAR1: 17.9,
     TPR1: 14, TPR2: 16.2, LUR1: 16.2, LUR2: 14.6 });
+  // the courts street lane: the gas main on the Crossroads bench, the court kerb and the Backstop's kinked rail
+  Object.assign(plan, { CTR9: 12, CTR10: 18.4, CTR11: 10.4 });
   // dense park: the alternatives carry their own length from their points (layout/field.js `len`)
   // (and so do the field rails the dense park's spine fills put on a line: `alt: false`, FABLE-REVIEW 3.2)
   for (const p of RAIL_PATHS) if (p.rail.alt || (p.rail.beat && p.rail.len)) plan[p.id] = p.rail.len;

@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
@@ -24,6 +24,7 @@ import { attachGestures } from './input/gestures.js';
 import { createControl } from './input/control.js';
 import { createHud, configurePopups } from './ui/hud.js';
 import { createGuide } from './ui/guide.js';
+import { createHints, HINT_MS } from './ui/hints.js';
 import { createScore, SPOTS } from './sim/score.js';
 import { createEffects } from './render/effects.js';
 import { createTracks } from './render/tracks.js';
@@ -42,8 +43,9 @@ const POP_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#
 const tmpV = new THREE.Vector3();
 // controls fix: the trick's name as it starts, coloured by family
 const TRICK_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', cork: '#FF2E88', rodeo: '#FF2E88', shifty: '#FFFFFF' };
-const GRAB_LABEL = { indy: 'INDY', method: 'METHOD', tail: 'TAIL GRAB', mute: 'MUTE', stalefish: 'STALEFISH' };
+const GRAB_SHORT = { indy: 'INDY', method: 'METHOD', melon: 'MELON', tail: 'TAIL', nose: 'NOSE', mute: 'MUTE', stalefish: 'STALEFISH', crail: 'CRAIL', seatbelt: 'SEATBELT', roastbeef: 'ROAST BEEF' };
 import { STANCE_NAMES as STYLE_NAMES } from './sim/jib.js'; // trick depth: the nine rail stances
+import { grabOf, grabLabel } from './sim/tricks.js'; // control review C2: grabs by place
 
 export function createGame({ scene, camera, canvas, params, renderer, clock = null }) {
   // Park v2 step 4: the game starts on the summit pad and the title ride follows the main line. `?start=garden`
@@ -84,6 +86,30 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
   // controls fix: "How to trick", from the pause menu (back to the menu on a tap), and a 6 s glance on the first ride
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
+  // trick depth stage 3: first-ride hints (one line, at most twice per device each, never two within 10 s)
+  const hints = createHints({ guideOn: () => guide.visible });
+  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0 };
+  const hint = (id) => { const t = hints.offer(id, rider.time); if (t) hud.note(t, HINT_MS); };
+  function hintOn(e) {
+    const H = hintTally;
+    if (e.type === 'grind' && e.kind !== 'tow') { H.grinds++; if (H.grinds >= 2 && !H.styled) hint('stance'); }
+    if (e.type === 'grind-style' && e.style !== '5050') H.styled = true;
+    if (e.type === 'grind-end' && e.how === 'end' && ++H.railEnds >= 2) hint('popoff');
+    if (e.type === 'wall' && !e.kind) H.wallAt = rider.time;
+    if (e.type === 'wall-tap') H.wallAt = null;
+    if (e.type === 'takeoff' && e.perfect && e.from && !(e.set && e.set.dir) && ++H.golds >= 3) hint('swipe');
+    if (e.type === 'takeoff' && e.tier === 'SET') hint('carve');
+    if (e.type === 'land' && e.airTime > 1 && !e.stomp) hint('ring');
+  }
+  /** Each frame: the hints that wait on a state rather than an event. */
+  function hintStep() {
+    const H = hintTally, st = rider.tricks.state;
+    if (H.wallAt != null && rider.time - H.wallAt > 0.4) { H.wallAt = null; if (++H.walls >= 2) hint('wall'); }
+    const g = rider.jib && rider.jib.ground;
+    if (g && !g.spin && g.halves === 0 && g.t > 0.5) hint('butter');
+    if (score.line && rider.mode === 'RIDE' && !g && score.lineTimer() * (SCORE.LINE_OPEN + SCORE.LINE_FADE) < SCORE.LINE_OPEN + SCORE.LINE_FADE - 3) hint('manual');
+    if (rider.mode === 'AIR' && st.grabHeld && st.grabT > 0.3 && !gestures.grabPlace()) hint('grab');
+  }
   function openGuide() { hud.showPause(false); guide.show(); }
   const shell = createShell(hud, { title: titleMode, save });
   const tags = scene.userData.atlas ? createTags(scene, scene.userData.atlas, { done: save.tags }) : null;
@@ -108,10 +134,13 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     steer: () => gestures.steer(),
     holding: () => gestures.holding(),
     press: () => gestures.press(),
-    // trick depth stage 1: the rail stance pad's press (up: nose, down: tail). Not on the snow for now: there it
-    // would also switch on the duck (control review C1) and the ground presses, which are stage 2
-    pressDir: () => (rider.mode !== 'RIDE' ? gestures.pressDir() : null), // (in the air: the stance at a rail lock)
+    // trick depth: the press (up: nose, down: tail): the rail stance pad, and on the snow the presses, manuals and
+    // butters (stage 2) and the duck (control review C1)
+    pressDir: () => gestures.pressDir(),
     grab: () => gestures.grab(),
+    // control review C2: grabs by place: the hold's drag direction and where a second finger touched
+    grabDir: () => gestures.grabDir(),
+    grabPlace: () => gestures.grabPlace(),
   };
   const control = createControl(source);
 
@@ -235,10 +264,16 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       sfx.event(e);
       if (game.playing || hintsAlways) shell.event(e);
       if (e.type === 'land') chase.onLand(e.drop || 0);
+      if (game.playing) hintOn(e);
       if (e.type === 'grind-style') hud.note(STYLE_NAMES[e.style] || e.style, 700);
       // trick depth stage 1: the rail multiplier rising (a new counted stance, a switch-up, a spin on)
       if (e.type === 'rail-mul') hud.note(`RAIL x${e.mul}`, 900);
       if (e.type === 'switch-up') hud.note('SWITCH-UP', 700);
+      // trick depth stage 2: the ground tricks' names as they land
+      if (e.type === 'press') hud.note(e.name, 900);
+      if (e.type === 'ollie') hud.note(e.name, 700);
+      if (e.type === 'wall-tap') hud.note(e.air ? 'WALL BONK' : 'WALL TAP', 800);
+      if ((e.type === 'bonk' && e.tapped) || e.type === 'bonk-tapped') hud.note('TAPPED BONK', 700);
       // controls fix: every trick is named the moment it starts (or goes bigger), with the chain it scores at
       if (e.type === 'trick-start' || e.type === 'trick-extend') {
         // under the name: which trick of this air it is and the chain multiplier it scores at
@@ -300,6 +335,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (o.type === 'entry') { hud.entry(o); if (o.family !== 'speed') hud.popup(`+${Math.round(o.pts).toLocaleString('en-US')}`, o.name, POP_ACCENT[o.family] || '#fff'); }
       else if (o.type === 'bank') { hud.bank(o); sfx.play('bank'); if (game.playing) shell.best(o.total); }
       else if (o.type === 'grade') hud.grade(o.grade);
+      else if (o.type === 'style') { hud.popup('+STYLE', o.mark, '#B6F01E'); if (game.playing) hint('style'); } // trick depth 3.4
       else if (o.type === 'gap') hud.stamp(o.label);
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
@@ -425,16 +461,20 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       }
       shell.update({ mode: rider.mode, zoneAhead, ring });
     }
+    if (game.playing) hintStep();
     hud.setSpeed(rider.speedKmh());
     hud.setBoost(rider.meter, rider.burstT / BOOST.TIME);
     hud.setChain(rider.tricks.chainMul(), rider.tricks.state.chain, CHAIN.MAX_STEPS);
     // controls fix: while a hold is on in the air, the four grab drags around the finger and the grab's name
     { const st = rider.tricks.state, at = gestures.recognizer.holdAt || (gestures.keys.shift ? { x: innerWidth / 2, y: innerHeight * 0.6 } : null);
       const on = game.playing && rider.mode === 'AIR' && gestures.holding() && at;
-      const g = on ? (st.grabBlend > 0.3 && st.grab ? st.grab : gestures.grab() || 'indy') : null;
-      hud.grabHint(on ? { at, grab: g, name: `${st.grabT >= TRICK.TWEAK_AFTER ? 'TWEAKED ' : ''}${GRAB_LABEL[g] || 'INDY'}` } : null); }
+      // control review C2: the four drags from here, named for this place and the stance at the take-off
+      const toeRight = !st.switchAtTakeoff, place = gestures.grabPlace(), dir = gestures.grabDir();
+      const g = on ? (st.grabBlend > 0.3 && st.grab ? st.grab : grabOf(dir, place, toeRight)) : null;
+      const labels = on ? Object.fromEntries(['up', 'down', 'left', 'right'].map((d) => [d, GRAB_SHORT[grabOf(d, place, toeRight)]])) : null;
+      hud.grabHint(on ? { at, sel: ['up', 'down', 'left', 'right'].includes(dir) ? dir : null, labels, name: grabLabel(g, st.grabT >= TRICK.TWEAK_AFTER) } : null); }
     hud.setLink(score.linkMul(), score.linkTimer(), game.playing || !titleMode ? score.lane : null);
-    hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line, fade: score.lineFade() });
+    hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line, fade: score.lineFade(), style: score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0 });
   };
   /** Run the simulation for `seconds` at once (tools): stamps tracks as it goes, calls onStep(rider) each step. */
   game.simulate = (seconds, onStep) => {

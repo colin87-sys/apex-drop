@@ -949,6 +949,42 @@ second stair set with its handrail (the chain-link fence, physics audit C3, stan
 on the flat courts (out at 22 and 32 km/h), and a press box after Buzzer Beater (7 s to the next hit). The Courts
 counts 26 usable features (floor 26).
 
+### Courts street lane: the line itself, the Crane Yard's east lot, the Top Park slab
+
+On top of the street field above (FABLE-LANE-THEMES-PLAN 3.1, 4.4; recipe FABLE-FEATURE-PLAN R1 to R8). The field
+gave the Courts its side jibs; this makes the courts line itself ride as a street lane, and puts back the Crane Yard
+and Top Park pieces PR 59 took out.
+
+- **The courts line** (`index.js`, `courts.js`): a gas main CTR9 (a steel pipe) on the Crossroads bench after the roller;
+  the net rail CTR3 angled so the line runs on into the stair rail CTR5 (the line no longer takes the Baseline drop
+  CTK5); a court kerb CTR11 on Buzzer Beater's landing (it ran 5 s to the Backstop); and the Backstop's return rides
+  a kinked rail CTR10 in place of the snow hip CTK8 (wall, rail, box). The Fork: the Rim kicker FKC1 out for a rim
+  rail FKC7 (`fork.js`); the Proving Line: the kicker PLA8 is a funbox (`proving.js`), and PLA16 a lower step (the
+  variety rule R2 against WAK2). The courts line is now AIR 16 / JIB 19 / TRANS 1 (44 / 53 / 3 %), five rail kinds,
+  173 s, no respawn; cosine main ~ courts 0.95 (was 1.00). `themes.js` L0 and L2 STREET bands move to JIB 50 % and
+  up, AIR 48 % and down, to hold that.
+- **More street pieces in the field**, where the field above left ground open: the bench handrail CTA10 by the white
+  box, the picnic ledge CTA12 on court 1, the press pad CTA14 (`pad: true`) and the step ledge CTA18 right of the hoops
+  before Buzzer Beater. The white box CTF1 is a pad too. The field's row CTA7 to CTA9 hangs off the court kerb CTR11
+  now (its beat CTK8 is gone). Three more I had (a bank rail, a court kink, a bench kink) stood where the field's
+  CTA2, CTA6 and CTA8/9 are, so they are not built.
+- **The Crane Yard's east lot** (`craneyard.js`, px -90 to -63, pz 655 to 790): the site shed YDA2 (a roof ride with
+  its ramp YDA2r), the crates rail YDA8, the butterfly wall YDA7 on the graffiti slab YDA7s, the lot bank YDA6, the lot
+  kicker YDA9 (a 20 degree hip) and the lot bar YDA19. The yard's floor goes 21 to 27.
+- **Top Park**: the slab TPD1 and its wall ride TPWR1 at (-110, 906), clear of TPK3's ride-away (why PR 59 took it
+  out) and of FKB5's way back to the yard line.
+- **Score stakes** (`score.js`, LANE_STAKES) are not changed: the plan ties the rail x2 to trick stage 1.
+
+Ridden with `tools/ride-all.mjs` (three speeds, the line and 1.5 m either side): every new piece 9 of 9 except
+the court kerb CTR11 (7 of 9: from 1.5 m left of the line at line and fast speed the rider lands Buzzer Beater past
+its start; on the line itself 40 of 40 wobbled courts runs ride it) and the field's CTA6 (8 of 9, fast and 1.5 m
+left). Next hit under 4 s for all but CTR11 (4.0 to 4.4 s, the harness counts its next hit as the dark box; the
+Backstop and its kink come first on the line). Known-problem list (`rideall.test.mjs`): CTQ1's slow-out is fixed and
+comes off; CTK7a's dead-after goes on (the harness's only clean start for it is on the main line; from the courts line
+CTA6 follows in 1.6 s). `flow.test.mjs`: the Garden ledge GDA6 joins ALT_PENDING (3 of its 4 starts ran 63 s to the
+ARCH on the base branch already; the fourth flips with a 0.2 m move of a courts sample), and the median gap check
+leaves out transfers (gaps under 0.2 s). Floors (`dense.test.mjs`): Courts 30, Crane Yard 27.
+
 ## Pipe and take-off ids
 
 The sim side of FABLE-REVIEW (sections 2a, 3.5): take-off identity, the contour half pipe and the scoring the
@@ -1463,3 +1499,85 @@ enough for both is a larger change.
   `tests/flowMotion.test.mjs`). The camera follows `rf.cam` (half the arc, three quarters portrait) and the track map
   the drawn offset (game.js, 3 lines). Not done: the steering eases of 3.3 (lean spring, unweight on steer crossings,
   counter-rotation) and M8, which waits for the phone test.
+## Trick depth, stage 2: the ground (FABLE-TRICK-DEPTH-PLAN 2.4 to 2.6, 2.9, 3.3)
+
+- **Presses, manuals, butters.** The recogniser's `pressDir` now reaches the rider on the snow too (it fed rails
+  only). `jib.groundStep` runs every RIDE step: a drag down holds a tail press, a drag up a nose press; named by
+  where most of it was ridden (snow: MANUAL, box top or roof: PRESS, flat solid: x FLAT_MUL). A side flick while
+  pressing butters 180 (up to 3 halves, 4 on a flat solid); an odd number of halves lands the rider switch.
+  Scored as its own entry (`press` event) once it lasts PRESS_MIN or spins. Turn rate x PRESS_TURN while held.
+- **Charged pop.** A press charges like C1's duck. A pop from it (a flick up, a tap, or the finger lifting once
+  charged past CHARGE_NAMED, owner decision 3) goes POP_UP x (1 + CHARGE_GAIN x k) outside a kicker's run and
+  scores OLLIE (tail) or NOLLIE (nose). On a kicker's run a held drag down stays C1's duck (no press), so tuned
+  kicker launches are unchanged.
+- **Pre-wind from a butter.** A butter still spinning at a take-off hands its side to the air as `r.prewind`.
+- **Wall tap / wall bonk / tapped bonk.** A pop within WALL_TAP_AFTER of meeting a tall box side on the snow is a
+  WALL TAP: the 15% speed cost is given back and the rider takes off along the wall. A tap (shifty) within
+  WALL_BONK_BEFORE of hitting a box side in the air is a WALL BONK (no speed cost, a small lift). A tap within
+  BONK_TAP of a bonk makes it a TAPPED BONK.
+- **Line rules (3.3).** score.js keeps a `createLineGuard`: a held press stops the line clock (and the LINK
+  window) for at most MANUAL_FREEZE s between features; a press that used it spends it. Only the first
+  GROUND_REFRESH_MAX ground entries after a feature reset the clock, so butters alone cannot carry a line.
+
+### Where it differs from the plan
+
+- PRESS_DRAG is 0 (plan 0.6 m/s^2): with it, a duck held into a kicker's run lost launch speed and broke the
+  tuned take-off test. The phone pass can turn it on with a kicker-run exception.
+- A bare `press` boolean (old input, the animation test's random driver) is read as a tail press, so the view's
+  butter clip (`r.pressT`) keeps working; `r.pressT` is now the jib press time.
+
+### Tests
+
+`tests/ground.test.mjs`: manual scored by time, short press scores nothing; NOLLIE / OLLIE higher than a plain pop,
+release pop equal to the flick pop, uncharged lift no pop; butter 180 lands switch; wall tap keeps speed, late tap
+is a plain pop; score freeze, spent freeze and the ground refresh limit. The full suite passes.
+
+## Trick depth, stage 3: grabs by place, style, keys, medals, guide (plan 3.2, 3.4, 5.1, 5.3; control review C2)
+
+- **Grabs by place (control review C2, owner decision 5).** A second finger put down in the air grabs where the
+  hand goes: the screen is the board seen from behind, top row (above 55% of the height) the front hand, bottom the
+  back hand, the toe edge on the right riding forward and on the left riding switch (frozen at the take-off). Top
+  right MUTE, top left MELON (tweaked: METHOD), bottom right INDY, bottom left STALEFISH. A drag of GRAB_DIAG_PX from
+  there changes it: up NOSE GRAB, down TAIL GRAB, and the cross-body CRAIL (bottom toe, up), SEATBELT (top heel,
+  down), ROAST BEEF (bottom heel, toward the toe). One thumb (a flick then hold, or a finger held through the
+  take-off) has no place: still is INDY and the drag picks by the same geometry. The recogniser reports `grabDir`
+  and `grabPlace`; `tricks.js` `grabOf()` names it; a placed finger wins over a thumb held from the ride. The grab
+  hint labels its four drags for the place and stance.
+- **Fix: a hold ends when the last finger lifts.** The recogniser kept `holding` (and the grab) from the last
+  finger until the next touch, so a grab ran on after the thumb left. With grabs by place that renamed the grab to
+  the one-thumb pick; now nothing is held with no finger down. A flick-then-hold air holds its grab only while held.
+- **Keys (3.2).** Repeats and the multiplier count keys (the name without ON, OUT, PRETZEL, REDIRECT); a ground key
+  (press, manual, butter, OLLIE, NOLLIE, wall tap, wall bonk) adds half a step.
+- **Style (3.4).** score.js collects the marks (GRABBED, STOMPED, IN AND OUT, LOCKED, SWITCH, LINKED, POPPED, ONE BIG
+  ONE, FRESH at the bank) while a line is open; a SKETCHY landing takes one off. At the bank: +5% of the line total a
+  mark, at most +50%. The bank event carries `line`, `style`, `marks`. HUD: "+STYLE" with the mark's name, "STYLE
+  +20%" beside the multiplier, the bank reads "+LINE + STYLE N". GRABBED reads the grab's overlap with a rotation
+  from the land event (`overlap`, from the director).
+- **The showcase** (autopilot with tricks) slides each rail in two stances; without tricks it rides 50-50 as before.
+- **Medals (the plan's re-measure rule).** `node tools/medals.mjs`: the main lane's showcase was already 2.34M (2.3 x
+  GOLD) before this stage, from the take-off tiers and stomps, and is 2.46M with it; no input scores 253k (a bronze).
+  Outside 1.2 to 1.6 x GOLD, so all three scale x1.9: GOLD 1.9M, SILVER 950k, BRONZE 380k. Showcase 1.29 / 1.41 /
+  1.28 x GOLD on main / Yard / Courts; no input no medal again.
+- **HOW TO TRICK** is three pages (a tap goes on, the last closes; the first-run glance shows page 1): IN THE AIR
+  (the loop, swipe-to-spin, STOMP, the four grab places and the cross-body drags), ON A RAIL (the nine-stance pad,
+  change slides, switch-up, pop off, spin out, spin on, 270), ON THE SNOW (manuals, butters, OLLIE / NOLLIE, wall
+  tap, tapped bonk, style).
+- **First-ride hints** (`src/ui/hints.js`): ten one-liners (stance, pop off, manual, butter, wall, grab, style, and
+  the control review's swipe, carve and ring), at most twice per device each, never two within 10 s, never over the
+  guide.
+
+### Not done
+
+- The grab bands (two faint bands at the screen edges while a hand is free in the air): the guide and the grab hint
+  carry the places for now.
+- The "rail 1 s ahead: FLICK SIDEWAYS NOW TO SPIN ON" hint (needs a rail look-ahead in game.js).
+- The new grabs play the indy pose until the animation thread keys them (it confirmed the fallback).
+
+### Tests
+
+`tests/grabs.test.mjs` (the place and drag table, switch mirrored, the recogniser's place for a second finger and
+none for a flicked or carried one, the settle threshold, control to director), `tests/stage3.test.mjs` (keys,
+ground half step, every style mark, FRESH, the bank bonus, the hints' limits, the showcase's stances),
+`tests/controlsfix.test.mjs` (the guide's places, drags and stance pad match the sim; rail and snow pages cover
+their gestures), `tests/tricks.test.mjs` (a PERFECT landing now banks +5%). Touch table: the nine grab rows
+(`hold-place-*`, `hold-drag-*`) pass.

@@ -4,7 +4,6 @@
 // that turns the rider back toward the centre. Corrected numbers (docs-plan/V2-CORRECTIONS.md): C21 to C23 the
 // Trio (their 33 degree built landings are not built: they land on the 24 to 29 degree lane, see V2-CHANGES),
 // C26 stairs.
-
 import { rail, funbox, collect } from './field.js';
 
 const LINE_KICKERS = [
@@ -26,7 +25,6 @@ const LINE_KICKERS = [
   // there threw the rider 3.5 m at 14 m/s
   { id: 'CTK7a', name: 'Hoop kicker', c: [98, 635.5], L: 5, W: 5, H: 1.0, lip: 18 },
   { id: 'CTK7b', name: 'Hoop kicker', c: [132, 635.5], L: 5, W: 5, H: 1.0, lip: 18 },
-  { id: 'CTK8', name: 'Backstop hip', c: [135, 731], L: 5, W: 5, H: 1.0, lip: 18, rot: -30, land: [736, 748] },
   // off the tennis court's edge, a step-down stair gap
   // FABLE-FEATURE-PLAN 5: a lower roll-off than Buzzer Beater's step-down after it
   { id: 'CTK5', name: 'Baseline drop', c: [115, 616], L: 3, W: 8, H: 0.4, lip: 6 },
@@ -41,7 +39,7 @@ const LINE_RAMPS = [
 ].map((r) => ({ ...r, zone: 'courts' }));
 
 const LINE_BOXES = [
-  { id: 'CTF1', name: 'White box', kind: 'funbox', c: [135, 548], sx: 3, sz: 6, H: 0.9 },
+  { id: 'CTF1', name: 'White box', kind: 'funbox', c: [135, 548], sx: 3, sz: 6, H: 0.9, pad: true },
 ].map((b) => ({ ...b, zone: 'courts' }));
 
 const LINE_QUARTERS = [
@@ -54,14 +52,21 @@ const LINE_STAIR_PROPS = [
 ].map((s) => ({ ...s, zone: 'courts' }));
 
 const LINE_RAILS = [
+  // street lane (FABLE-LANE-THEMES-PLAN 4.4): a gas main on the Crossroads bench between the roller and the ramp row
+  { id: 'CTR9', name: 'Gas main', shape: 'pipe', d: 0.45, material: 'steel', ref: 'ground', street: true, pts: [[115, 512, 0.5], [115, 524, 0.5]] },
   { id: 'CTR0', name: 'Funbox bar', shape: 'flat', colour: 'orange', group: 'CTF1', pts: [[135, 545.5, 1.3], [135, 550.5, 1.3]] },
   // low walls carrying chain-link fence, a 6 m corridor between them
   { id: 'CTR1', name: 'Fence wall', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[111, 574, 0.9], [111, 588, 0.9]] },
   { id: 'CTR2', name: 'Fence wall', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[119, 574, 0.9], [119, 588, 0.9]] },
   // the net cable strung lengthwise over the tennis court
-  { id: 'CTR3', name: 'Net rail', shape: 'round', d: 0.06, colour: 'white', ref: 'ground', street: true, pts: [[117, 595, 0.9], [117, 605, 0.9]] },
+  { id: 'CTR3', name: 'Net rail', shape: 'round', d: 0.06, colour: 'white', ref: 'ground', street: true, pts: [[118, 595, 0.9], [119.5, 605, 0.9]] }, // street lane: angled toward the stair rail CTR5
   // dense park (FABLE-REVIEW 3.2): the crossbar on the lower court (D-034), the long dark box after the Backstop (D-047)
   { id: 'CTR7', name: 'Crossbar', shape: 'flat', colour: 'white', ref: 'ground', street: true, pts: [[115, 640, 0.4], [115, 652, 0.4]] },
+  // street lane (FABLE-LANE-THEMES-PLAN 4.4): the Backstop's return rides a kinked rail in place of the snow hip CTK8
+  // (D-030), so the line is wall, rail, box: the hip's air was the lane's ninth small kicker
+  // the kerb on the way to the Backstop (Buzzer Beater's landing ran 5 s to the quarter)
+  { id: 'CTR11', name: 'Court kerb', shape: 'flat', colour: 'cyan', ref: 'ground', street: true, pts: [[117, 693, 0.4], [120, 703, 0.4]] },
+  { id: 'CTR10', name: 'Backstop kink', shape: 'round', d: 0.06, colour: 'cyan', ref: 'ground', street: true, pts: [[142, 723, 0.6], [138, 731, 0.9], [135, 740, 0.6]] },
   { id: 'CTR8', name: 'Dark box', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[132, 750, 0.6], [121, 766, 0.6]] },
   { id: 'CTR4', name: 'Court stair rail', shape: 'round', d: 0.06, colour: 'cyan', ref: 'ground', street: true, pts: [[108.5, 615, 0.9], [108.5, 623, 0.9]] },
   { id: 'CTR5', name: 'Court stair rail', shape: 'round', d: 0.06, colour: 'cyan', ref: 'ground', street: true, pts: [[121.5, 615, 0.9], [121.5, 623, 0.9]] },
@@ -102,12 +107,22 @@ const FIELD = collect(
   funbox('CTA1', 'CTR5', 93, 620, { len: 8, W: 3, H: 0.6, colour: 'cyan' }),
   // the lower court, past the hoops' landings: a short bar (a ledge on the flat court left the rider at 32 km/h)
   { RAILS: [rail('CTA6', 'CTR5', 'Court bar', 'flat', 'craneYellow', [[100, 656, 0.4], [100, 662, 0.4]])] },
-  // the left side below Buzzer Beater, while the line swings right to the Backstop: a bar, a ledge, a kinked rail
+  // the left side below Buzzer Beater, while the line swings right to the Backstop: a bar, a ledge, a kinked rail (beside the
+  // Backstop kink CTR10, which took the snow hip CTK8's place on the line)
   { RAILS: [
-    rail('CTA7', 'CTK8', 'Side bar', 'flat', 'orange', [[101, 704, 0.5], [101, 714, 0.5]]),
-    rail('CTA8', 'CTK8', 'Side ledge', 'ledge', null, [[101, 724, 0.5], [101.5, 734, 0.5]]),
-    rail('CTA9', 'CTK8', 'Kinked rail', 'round', 'cyan', [[102, 744, 0.8], [102.5, 750, 0.8], [103, 756, 0.5]]),
+    rail('CTA7', 'CTR11', 'Side bar', 'flat', 'orange', [[101, 704, 0.5], [101, 714, 0.5]]),
+    rail('CTA8', 'CTR11', 'Side ledge', 'ledge', null, [[101, 724, 0.5], [101.5, 734, 0.5]]),
+    rail('CTA9', 'CTR11', 'Kinked rail', 'round', 'cyan', [[102, 744, 0.8], [102.5, 750, 0.8], [103, 756, 0.5]]),
   ] },
+  // the Courts street lane thread (on top of the field above, where it left ground open): a handrail on the
+  // Crossroads bench, a picnic ledge on court 1, and a press pad and a step ledge right of the hoops before Buzzer
+  // Beater (ridden with tools/ride-all.mjs, V2-CHANGES)
+  { RAILS: [
+    rail('CTA10', 'CTR5', 'Bench handrail', 'round', 'cyan', [[138, 524, 0.8], [138, 534, 0.8]]),
+    rail('CTA12', 'CTR5', 'Picnic ledge', 'ledge', null, [[127, 595, 0.5], [127, 603, 0.5]]),
+    rail('CTA18', 'CTR7', 'Step ledge', 'ledge', null, [[128, 679, 0.6], [134, 690, 0.6]]),
+  ] },
+  funbox('CTA14', 'CTR7', 130, 660, { len: 8, W: 4, H: 0.6, colour: 'cyan' }),
 );
 for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) { f.zone ||= 'courts'; if (f.kind === 'funbox') f.pad = true; }
 const tag = (list) => list.map((f) => ({ ...f, zone: 'courts' }));

@@ -83,8 +83,10 @@ gate('G-SP1', 'Spine gate 1 (two firs)', 'fir', 'SPG0', [54, 220], [62, 220], { 
 gate('G-SP2', 'Spine gate 2 (two firs)', 'fir', 'SPG1', [54, 290], [62, 290], { H: 9, r: 0.35, solid: true, phase: 'rest', alt: true, set: 'spine gates' });
 gate('G-SP3', 'Spine gate 3 (two firs)', 'fir', 'SPG2', [54, 400], [62, 400], { H: 9, r: 0.35, solid: true, phase: 'rest', alt: true, set: 'spine gates' });
 gate('G-BC4', 'Pass cairns', 'cairn', 'CTK3', [111.5, 455], [118.5, 455], { auto: ['courts'], H: 1.8, r: 0.6, solid: true, phase: 'landing' });
-ring('R-CT1', 'SWISH: the baseline hoop', 'CTK5', [115.6, 622.0], 4.1, { auto: ['courts'], holder: 'a backboard gantry on court 1 baseline', label: 'SWISH', points: 1000, cat: 'D-031' });
-knock('K-CT1', 'Traffic cones', 'cone', 'CTQ1', [[122.6, 696], [127.6, 699], [134.4, 702]], { auto: ['courts'], H: 0.7, r: 0.25 });
+// (the courts street lane rides the stair rail CTR5, not the Baseline drop CTK5: the hoop moved to Buzzer Beater's flight)
+ring('R-CT1', 'SWISH: the buzzer-beater hoop', 'CTK6', [114.7, 682.0], 5.4, { auto: ['courts'], holder: 'a backboard gantry on court 2 baseline', label: 'SWISH', points: 1000, cat: 'D-031' });
+// (moved on along the courts line, past the court kerb CTR11, where the line turns for the Backstop kink)
+knock('K-CT1', 'Traffic cones', 'cone', 'CTQ1', [[128, 708.2], [134, 709.6], [140, 711.0]], { auto: ['courts'], H: 0.7, r: 0.25 });
 knock('K-FK2', 'Plastic barriers', 'barrier', 'WAK2', [[56.6, 884], [54.0, 888]], { H: 0.9, r: 0.5 });
 
 // ---------------- The Fork and the Proving Line: event kit ----------------
@@ -107,7 +109,7 @@ ring('R-PL2', 'Understudy ring', 'PLK2', [24.2, 1199.8], 7.0, { auto: ['courts']
 knock('K-PL7', 'Sponsor boards, King Two run-out', 'aboard', 'PLK3', [[24, 1334], [24, 1339], [24, 1344]], { auto: ['courts'], H: 1.1, r: 0.5 });
 scrap('S-PL2', 'King Three far arc', 'PLK4', [[24, 1415, 5.8], [24, 1418, 7.1], [23.9, 1421, 6.5], [23.9, 1424, 7], [23.9, 1427, 6.8]], { auto: ['courts'] });
 gate('G-PL6', 'King Three run-out flags', 'flag', 'PLK4', [20.6, 1452], [25.6, 1452], { auto: ['courts'], H: 4, phase: 'run-out' });
-tap('T-PL7', 'Trail bell', 'bell', 'PLT2', [9.6, 1585], 0, 2.4, { auto: ['courts'] });
+tap('T-PL7', 'Trail bell', 'bell', 'PLT2', [9.6, 1585], 0, 2.8, { auto: ['courts'] });
 
 // ---------------- Scrap Garden: junk (what is there, made reachable) ----------------
 under('U-GD1', 'The pit tent (moved from (-8, 1624) to (-4.5, 1636))', 'canopy', 'K1', [-6.8, -2.2, 1633.7, 1638.3], 2.0, 3.1, { existing: 'canopy' });

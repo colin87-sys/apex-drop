@@ -22,7 +22,10 @@ const FLOOR = {
   'BLOCKTOWN': 40, 'THE FORK': 14, 'PROVING LINE': 55, 'SCRAP GARDEN': 40, 'THE LAST SEND': 12,
   // stage 4 (FABLE-REVIEW 3.6: the floors rise): the Crane Yard and Courts fields, the Luge. The Trough's 18 waits for
   // the sim side's pipe sides (2a: tables on its decks reached by airing out of the pipe)
-  'CRANE YARD': 21, 'THE COURTS': 26, 'THE LUGE': 8, // stage 6: five yard pieces out (the physics audit); the Courts street field rebuilt (20 to 26)
+  // stage 6: the Courts field and five yard pieces out (the clusters, physics and objects broke them); then the Courts
+  // street field (PR 70, 20 to 26), the street lane thread's line rails and pieces (to 30) and the Crane Yard's east
+  // lot (21 to 27)
+  'CRANE YARD': 27, 'THE COURTS': 30, 'THE LUGE': 8,
 };
 const VIEW_TO = 2080; // the main line is checked down to here (the stages built so far)
 

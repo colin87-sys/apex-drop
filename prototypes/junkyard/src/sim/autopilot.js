@@ -50,6 +50,11 @@ function withRails(pts) {
 // The showcase tricks the title ride throws, in turn: a flick direction, and whether to hold after it (a grab).
 const SHOW = [['left', false], ['up', false], ['right', true], ['up-left', false], [null, true], ['down', false], ['right', false], ['down-left', true]];
 
+// Trick depth stage 3: the rail stances it shows, as (lean, press) pairs for the stance pad (jib.js): TAIL SLIDE,
+// NOSE PRESS, LIPSLIDE, BOARDSLIDE, NOSE BLUNT, TAIL PRESS.
+const SHOW_RAIL = [[-0.5, 'down'], [0, 'up'], [0.5, null], [-0.5, null], [0.5, 'up'], [0, 'down']];
+const SHOW_RAIL_IN = 0.15, SHOW_RAIL_SWAP = 0.6;
+
 /** A line by name: a LINES entry, or '<garden line>Lap' for that line then into the nearer tow gate. */
 export function resolveLine(line) {
   if (typeof line !== 'string') return line;
@@ -62,6 +67,7 @@ export function resolveLine(line) {
 // `runOn`: past the end of the line keep going the way its last leg goes (named lines); otherwise (a scripted
 // approach given as points, or a Garden lap ending at a tow gate) keep steering for the last point, as today.
 export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 2.0, pops = null, railPops = false, tricks = false, lands = false, runOn = typeof line === 'string' && !line.endsWith('Lap') } = {}) {
+  let railFor = null, railN = 0;
   let lastTakeoff = -1, show = 0, cur = null, showWall = null, strokeUntil = -1, flicked = false, landedFor = -1;
   const pts = withRails(resolveLine(line));
   const cum = [0];
@@ -120,6 +126,15 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
           flick = cur[0];
         }
         if (cur && cur[1]) { hold = true; grab = ['method', 'indy', 'tail', 'mute', 'stalefish'][show % 5]; }
+      }
+      // trick depth stage 3: with its showcase tricks it slides each rail in two stances (the second after
+      // SHOW_RAIL_SWAP s), straight 50-50 for the first SHOW_RAIL_IN s; the lean never sets a pop (no flick)
+      if (r.mode === 'GRIND' && tricks && r.grind && r.grind.kind === 'rail') {
+        const g = r.grind;
+        if (g !== railFor) { railFor = g; railN++; }
+        if (g.t < SHOW_RAIL_IN) return { steer: 0, pop };
+        const [lean, press] = SHOW_RAIL[(railN * 2 + (g.t >= SHOW_RAIL_SWAP ? 1 : 0)) % SHOW_RAIL.length];
+        return { steer: lean, pressDir: press, pop };
       }
       if (r.mode === 'GRIND') return { steer: 0, pop };
       // The Trough (FABLE-REVIEW 2a): no steering on the pipe's floor or its walls; the floor assist and the walls'

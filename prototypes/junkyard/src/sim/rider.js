@@ -18,7 +18,7 @@ import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden 
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
-import { createTricks } from './tricks.js';
+import { createTricks, grabOf } from './tricks.js';
 import { createJib, stanceCell, leanOf, columnOf } from './jib.js';
 import { shapeLaunch, perfectPopUp, popLaunch, snowWall } from './launch.js';
 import { airContacts, newContacts } from './collide.js';
@@ -346,7 +346,8 @@ export function createRider({ spawn = SPAWN } = {}) {
   const objects = createObjectSense(emit);
   const tricks = createTricks(r, emit);
   // trick-depth stage 1: rail stances, switch-ups and the grind summary (src/sim/jib.js)
-  const jib = r.jib = createJib(emit);
+  // (a butter spin of odd halves lands switch)
+  const jib = r.jib = createJib((e) => { if (e.type === 'press' && e.switch) r.switch = !r.switch; emit(e); });
   r.tricks = tricks;
   r.pressT = 0;
 
@@ -372,6 +373,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vy = groundVy(r);
     r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
     r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
+    jib.groundEnd('respawn');
     emit({ type: 'respawn', reason, wipe: RIDE.RESPAWN_WIPE });
     r.stats.respawns++;
     r.run.chain.length = 0;
@@ -541,6 +543,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       r.speed *= RIDE.WALL_SPEED_MUL;
       r.wallCooldown = 0.6;
       r.stats.walls++;
+      jib.wallHit(r.time, { solid: s.id }); // trick depth W4: a tap inside WALL_TAP_AFTER is a WALL TAP
       emit({ type: 'wall', solid: s.id });
       return;
     }
@@ -645,6 +648,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       const pk = pop && KICKER_BY_ID[kickerAt(r.x, r.z)];
       if (pk && pk.zone !== 'garden' && up > 0) vy = popLaunch(s.vy, up, pk, perfect, AIR.GRAVITY);
     }
+    // trick-depth stage 2: a take-off ends a ground press (it still scores); a butter spin cut short hands its side
+    // to the air as a pre-wind, so "butter 180 into a spin" comes out of the model
+    if (jib.ground) { const pe = jib.groundEnd('takeoff'); if (pe && pe.prewind) r.prewind = { dir: pe.prewind, t: r.time }; }
     if (r.burstT > 0 && kind !== 'hop-on' && kind !== 'hop') r.speed = Math.min(RIDE.SPEED_MAX, r.speed * BOOST.REACH); // fun pass 1d: wider reach
     r.mode = MODE.AIR;
     r.pump.pulse = 0;
@@ -831,7 +837,8 @@ export function createRider({ spawn = SPAWN } = {}) {
   /** The landing's speed factor: the rotation's cost (none when a STOMP saved it), and the PERFECT or STOMP gain. */
   const landSpeedK = (res) => (res.saved ? 1 : 1 - AIR.SLOPPY_COST * res.e) * (res.grade === 'PERFECT' || res.stomp === 'STOMPED' ? AIR.PERFECT_SPEED : 1);
   /** The land event's extra fields: only with a touch, so a landing with none is the same event as before. */
-  const stompFields = (res) => (res.stomp ? { stomp: res.stomp, ...(res.saved ? { saved: true } : {}) } : {});
+  // (and trick depth 3.4: how long a grab overlapped a rotation, for the GRABBED style mark)
+  const stompFields = (res) => ({ ...(res.overlap ? { overlap: res.overlap } : {}), ...(res.stomp ? { stomp: res.stomp, ...(res.saved ? { saved: true } : {}) } : {}) });
   /** After the land event: the stomp event (for the HUD), or the late window keeps what a late STOMP needs. */
   function afterLand(res, on) {
     if (res.stomp) { emit({ type: 'stomp', kind: res.stomp, grade: res.grade, saved: !!res.saved, on }); return; }
@@ -904,6 +911,11 @@ export function createRider({ spawn = SPAWN } = {}) {
   r.addMeter = addMeter;
 
   /** Predicted air time left now. */
+  /** The grab a hold picks: by board geometry when the input carries the drag direction (control review C2: the
+   *  toe edge on the right unless the air was taken off switch), else the old named grab (tests, tools). */
+  function grabFor(input) {
+    return 'grabDir' in input ? grabOf(input.grabDir, input.grabPlace, !tricks.state.switchAtTakeoff) : input.grab || null;
+  }
   function airLeft() {
     if (!r.landing) return 0;
     let left = r.landing.time - (r.time - r.landingAt);
@@ -914,6 +926,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   // ---- GRIND: rails, ledges and pipes ----
   function startGrind(q, s, dir, how) {
     const a = railAt(q, s, _ra);
+    if (jib.ground) jib.groundEnd('rail');
     // trick depth: the stance the finger holds at the lock is the stance landed in (a wall ride has none)
     const inp = r.input || {}, wall = q.shape === 'wall';
     const lockStance = wall ? '5050' : stanceCell(leanOf(inp.steer || 0, 0, !!inp.pressDir), inp.pressDir || null);
@@ -1441,9 +1454,18 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (input.pressDir === 'down') { r.duckT += dt; r.duckKeep = SET.CHARGE_KEEP; }
     else if ((r.duckKeep -= dt) <= 0) { r.duckT = 0; r.duckKeep = 0; }
     if (input.preFlick) r.prewind = { dir: input.preFlick.includes('left') ? 'left' : 'right', t: r.time };
-    // press on snow: a tail butter that scores while held (on a kicker's run it is the duck, and scores nothing)
-    if (input.press && !(r.kickerRun && input.pressDir === 'down')) r.pressT += dt;
-    else if (r.pressT > 0) { if (r.pressT > 0.25) emit({ type: 'butter', time: r.pressT }); r.pressT = 0; }
+    // trick-depth stage 2: presses, manuals and butter spins (src/sim/jib.js). On a kicker's run a drag down is the
+    // duck (control review C1): a crouch that scores nothing and keeps the full turn rate
+    const crouch = r.kickerRun && input.pressDir === 'down';
+    // (an input with only the old `press` boolean, as tools and tests send, is a tail press)
+    const gin = crouch ? { ...input, pressDir: null, butter: null } : input.pressDir || !input.press ? input : { ...input, pressDir: 'down' };
+    const sb0 = solidAt(r.x, r.z), onTop = !!(sb0 && r.y > snowAt(r.x, r.z) + 1e-3);
+    const gr = r.wallRide ? { turnMul: 1, drag: 0, pop: null } : jib.groundStep(dt, gin, { speed: r.speed, surface: onTop ? (sb0.pad ? 'pad' : 'solid') : 'snow', flat: onTop && Math.abs(slopeAlong(r.x, r.z, r.heading)) < JIB.FLAT_SLOPE });
+    r.pressTurn = gr.turnMul; r.pressDrag = gr.drag;
+    r.pressT = jib.ground ? jib.ground.t : 0; // (the view's butter clip reads it)
+    // decision 3: lifting the finger off a charged press pops (a flick up or a tap pops through the path below)
+    if (gr.pop && gr.pop.release) input = { ...input, pop: true };
+    r.pressPop = gr.pop; // a pop this step from a press: its charge and its OLLIE or NOLLIE name
     tricks.ground(dt, AIR.LAND_SNAP);
     if (r.wallRide) { stepWall(dt, input); return; }
     // (a pop already kept for the lip ignores more presses: one pop per take-off)
@@ -1456,7 +1478,8 @@ export function createRider({ spawn = SPAWN } = {}) {
       // physics audit: a PERFECT POP off a mountain kicker adds upward speed by the kicker's size (launch.js)
       // control review C1: a charged duck pops up to 1 + CHARGE_GAIN higher, but never in a gold zone or on a
       // kicker's run (no tuned landing moves); there it raises the take-off's tier instead
-      const charge = chargeNow();
+      // (trick depth: a nose press charges the same way, for the NOLLIE; off a kicker's run only)
+      const charge = Math.max(chargeNow(), !r.kickerRun && r.pressPop ? r.pressPop.k : 0);
       const popUp = (perfect ? (mtn ? perfectPopUp(kz) : RIDE.PERFECT_POP_UP) : RIDE.POP_UP) * (perfect || r.kickerRun ? 1 : 1 + SET.CHARGE_GAIN * charge);
       const vy = r.vy + popUp;
       // the swipe's diagonal starts that spin at the take-off (control.js sends it on a kicker's run or from a duck)
@@ -1468,6 +1491,18 @@ export function createRider({ spawn = SPAWN } = {}) {
       const gp = perfect && GAPS.find((g) => g.over && g.from === zone.id);
       if (gp) r.speed = gapCarrySpeed(BOX_BY_ID[gp.over], popUp);
       emit({ type: 'pop', perfect, zone: zone ? zone.id : null });
+      // trick depth G4: a charged pop from a press is an OLLIE (tail) or NOLLIE (nose)
+      if (r.pressPop && r.pressPop.name) emit({ type: 'ollie', name: r.pressPop.name, charge });
+      // W4: a tap just after meeting a box side on the snow is a WALL TAP: the speed back, and off along the wall
+      const wt = jib.tap(r.time);
+      if (wt && wt.type === 'wall-tap') {
+        r.speed = clamp(r.speed * wt.speedMul, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+        if (r.wall) r.heading = r.wall.target; // off along the wall
+        r.wall = null;
+        emit({ type: 'wall-tap', solid: wt.solid, points: wt.points });
+        takeoff(r.vy + wt.up, 'pop', { pop: true });
+        return;
+      }
       if (perfect) addMeter(BOOST.PER_PERFECT_POP);
       // physics audit: a pop on a mountain kicker's run, short of its lip, is kept for the lip (the launch law flies
       // flatter than the ramp still rising ahead, so popping off the ramp itself would come down on its face)
@@ -1499,7 +1534,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     } else {
       const st = clamp(r.steer + edgeAssist(), -1, 1);
       const scale = clamp(RIDE.TURN_SPEED_REF / Math.max(1, r.speed), RIDE.TURN_SCALE_MIN, RIDE.TURN_SCALE_MAX);
-      r.heading = wrap(r.heading + st * RIDE.TURN_RATE * scale * dt);
+      r.heading = wrap(r.heading + st * RIDE.TURN_RATE * scale * (r.pressTurn || 1) * dt);
       const floor = pipeFloorAt(r.x, r.z);
       const magnetOn = !floor && Math.abs(r.steer) < RIDE.MAGNET_STEER_MAX && magnet(dt);
       // the pipe floor (FABLE-REVIEW 2a): with the finger still, ease toward ASSIST_ANGLE to the wall ahead
@@ -1516,6 +1551,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const slope = slopeAlong(r.x, r.z, r.heading);
     if (!garden) pump(dt);
     r.speed += accel(slope, garden) * dt;
+    if (r.pressDrag) r.speed = Math.max(Math.min(r.speed, JIB.PRESS_DRAG_ABOVE), r.speed - r.pressDrag * dt); // never under PRESS_DRAG_ABOVE
     r.speed = clamp(r.speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
 
     // move
@@ -1670,7 +1706,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       const d = Math.hypot(b.x - r.x, b.z - r.z) - b.r;
       if (d < SCORE.BONK_RANGE && r.y + 1.2 > b.y0 && r.y < b.y1 + 0.4) {
         r.bonked.add(b.id); r.stats.bonks++;
-        emit({ type: 'bonk', id: b.id, kind: b.kind });
+        const bt = jib.bonk(r.time); // trick depth W8: a tap inside BONK_TAP of it doubles it
+        emit({ type: 'bonk', id: b.id, kind: b.kind, ...(bt.tapped ? { tapped: true } : {}) });
+        if (bt.tapped) tricks.touched();
       }
     }
     // threading the armed ring (sim/objects.js)
@@ -1713,7 +1751,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (input.flick) tricks.flick(input.flick, airLeft());
     else if (input.pop || input.tap) tricks.tap(airLeft());
     // a ceiling slide holds the body as it is (inverted against the underside) until it ends (physics audit C.4)
-    if (!r.contacts.slide) tricks.step(dt, { hold: !!input.hold, grab: input.grab || null, left: airLeft() });
+    if (!r.contacts.slide) tricks.step(dt, { hold: !!input.hold, grab: grabFor(input), left: airLeft() });
     // sideways drift only: it turns the travel, it never adds speed (physics audit L3)
     const hs = Math.hypot(r.vx, r.vz) || 1;
     const rx = r.vz / hs, rz = -r.vx / hs;
@@ -1751,7 +1789,10 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (s && s.top !== undefined && ny < s.top && !solidAt(ox, oz)) {
       if (s.top - ny > AIR.STEP_UP) {
         const inX = ox >= s.px0 && ox <= s.px1; // crossed a z face: the wall runs along x
-        const hs0 = Math.max(RIDE.SPEED_MIN, Math.hypot(r.vx, r.vz) * RIDE.WALL_SPEED_MUL);
+        // trick depth W5: a tap just before the hit is a WALL BONK: no speed lost, and a lift off the wall
+        const wb = jib.wallHit(r.time, { air: true, solid: s.id });
+        const hs0 = Math.max(RIDE.SPEED_MIN, Math.hypot(r.vx, r.vz) * (wb ? 1 : RIDE.WALL_SPEED_MUL));
+        if (wb) { r.vy = Math.max(r.vy, wb.vy); emit({ type: 'wall-tap', solid: s.id, air: true, points: wb.points }); tricks.touched(); }
         if (inX) {
           const sg = Math.abs(r.vx) > 0.2 * hs0 ? Math.sign(r.vx) : (ox - s.px0 < s.px1 - ox ? -1 : 1);
           nz = oz; r.vx = sg * hs0; r.vz = 0;
@@ -1769,7 +1810,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.airTime += dt;
     airEvents(oz);
     // physics audit C.4: the body against the park's colliders (taps, slides, wire taps, close calls, smacks)
-    if (input.pop || input.tap) r.tapAt = r.time;
+    if (input.pop || input.tap) {
+      r.tapAt = r.time;
+      const bt = jib.tap(r.time); // a tap just after a bonk taps it (W8); else remembered for a wall bonk (W5)
+      if (bt && bt.type === 'bonk-tap') { emit({ type: 'bonk-tapped' }); tricks.touched(); }
+    }
     r.dt = dt;
     if (airContacts(r, tricks.view(), emit, CONTACT_CB).length) r.heading = Math.atan2(r.vx, r.vz);
     const lk = railLock(r.x, r.y, r.z, r.vx, r.vy, r.vz, { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null });

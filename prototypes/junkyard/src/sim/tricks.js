@@ -19,7 +19,35 @@ import { spinName, columnOf } from './jib.js';
 
 const PI = Math.PI;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-const GRAB_NAMES = { indy: 'INDY', method: 'METHOD', tail: 'TAIL GRAB', mute: 'MUTE', stalefish: 'STALEFISH' };
+const GRAB_NAMES = { indy: 'INDY', method: 'METHOD', tail: 'TAIL GRAB', mute: 'MUTE', stalefish: 'STALEFISH',
+  // trick depth A1 and control review C2: grabs by board geometry
+  melon: 'MELON', nose: 'NOSE GRAB', crail: 'CRAIL', seatbelt: 'SEATBELT', roastbeef: 'ROAST BEEF' };
+/** The grab's display name: a tweaked MELON is a METHOD; other grabs held past TWEAK_AFTER are TWEAKED. */
+export const grabLabel = (grab, tweaked = false) => (grab === 'melon' && tweaked ? 'METHOD' : `${tweaked ? 'TWEAKED ' : ''}${GRAB_NAMES[grab] || 'INDY'}`);
+
+// Control review C2: the screen is the board seen from behind. Top row the front hand, bottom the back hand; the
+// toe edge is on the right riding forward (regular) and on the left riding switch (frozen at the take-off).
+// In the toe-right frame: the place a second finger touched, and what a drag of GRAB_DIAG_PX or more from it picks.
+const PLACE_GRAB = { 'top-toe': 'mute', 'top-heel': 'melon', 'bottom-toe': 'indy', 'bottom-heel': 'stalefish' };
+const DRAG_GRAB = { up: 'nose', down: 'tail', 'up-toe': 'mute', 'up-heel': 'melon', 'down-toe': 'indy', 'down-heel': 'stalefish', toe: 'indy', heel: 'stalefish' };
+/**
+ * The grab for a hold: `dir` the drag (one of the eight screen directions, or null while still), `place` the second
+ * finger's { row, col } (null for one thumb: a flick then hold, or a finger down through the take-off), `toeRight`
+ * false riding switch. One thumb: still is INDY and the drag picks by the same geometry.
+ */
+export function grabOf(dir, place, toeRight = true) {
+  const edge = (side) => ((side === 'right') === toeRight ? 'toe' : 'heel');
+  const d = dir ? dir.replace(/left|right/, (s) => edge(s)) : null;
+  const at = place ? `${place.row}-${edge(place.col)}` : null;
+  if (!d) return at ? PLACE_GRAB[at] : 'indy';
+  // the cross-body grabs: back hand to the nose on the toe side, front hand to the tail, back hand across to the toe
+  if (at === 'bottom-toe' && d === 'up') return 'crail';
+  if (at === 'top-heel' && d === 'down') return 'seatbelt';
+  if (at === 'bottom-heel' && d === 'toe') return 'roastbeef';
+  // sideways from a place keeps its row (top: MUTE or MELON)
+  if (at && at.startsWith('top') && (d === 'toe' || d === 'heel')) return d === 'toe' ? 'mute' : 'melon';
+  return DRAG_GRAB[d];
+}
 
 export function createTricks(r, emit) {
   const st = {
@@ -228,6 +256,7 @@ export function createTricks(r, emit) {
       st.yaw = st.pitch = st.tilt = 0; st.snap = null; st.air0 = 0; st.flickAt = -1e9;
       st.switchAtTakeoff = !!r.switch;
       st.set = set; st.from = opts.from || null;
+      st.grabOverlap = 0; // trick depth 3.4: seconds a grab was held while a spin, flip or cork turned (GRABBED)
       // trick-depth stage 1: a pop off a rail with a flick is a spin OUT, from the stance it left (`stance`), and a
       // PRETZEL when it turns the other way to the spin that locked on (`onSide`)
       st.out = opts.out ? { stance: opts.stance || '5050', onSide: opts.onSide || null } : null;
@@ -353,7 +382,10 @@ export function createTricks(r, emit) {
         // controls fix: the grab follows the drag while held (drag up for a method after holding an indy)
         if (st.grabBlend < 0.5 || !st.grab || (grab && grab !== st.grab)) st.grab = grab || st.grab || 'indy';
         st.grabBlend = Math.min(1, st.grabBlend + dt / TRICK.GRAB_BLEND);
-        if (st.grabBlend > 0.5) { st.grabT += dt; st.grabHeld = true; }
+        if (st.grabBlend > 0.5) {
+          st.grabT += dt; st.grabHeld = true;
+          if (st.active && !st.active.done && st.active.kind !== 'shifty') st.grabOverlap = (st.grabOverlap || 0) + dt;
+        }
       } else {
         st.grabBlend = Math.max(0, st.grabBlend - dt / TRICK.GRAB_BLEND);
         if (st.grabHeld && st.grabBlend < 0.5) api.closeGrab();
@@ -363,7 +395,7 @@ export function createTricks(r, emit) {
       if (!st.grabHeld) return;
       if (st.grabT < TRICK.GRAB_MIN) { st.grabHeld = false; st.grabT = 0; return; } // too brief to count (a tap or flick ended it)
       const tweaked = st.grabT >= TRICK.TWEAK_AFTER;
-      const g = { kind: 'grab', grab: st.grab, time: st.grabT, tweaked, done: true, mult: chainMul(), name: `${tweaked ? 'TWEAKED ' : ''}${GRAB_NAMES[st.grab] || 'INDY'}` };
+      const g = { kind: 'grab', grab: st.grab, time: st.grabT, tweaked, done: true, mult: chainMul(), name: grabLabel(st.grab, tweaked) };
       st.list.push(g);
       emit({ type: 'grab', name: g.name, time: g.time });
       st.grabHeld = false; st.grabT = 0;
@@ -440,7 +472,7 @@ export function createTricks(r, emit) {
       st.snap = { yaw: yawRes, pitch: pitchRes, tilt: st.tilt, t: 0 };
       st.active = null; st.list = []; st.yaw = st.pitch = st.tilt = 0; st.grabBlend = 0; st.grab = null;
       st.shiftyT = -1; st.shifty = 0; st.queue = []; st.out = null;
-      return { e, endedEarly, switched, tricks, finished, absorbed, onSide };
+      return { e, endedEarly, switched, tricks, finished, absorbed, onSide, overlap: st.grabOverlap || 0 };
     },
     /** Fun pass 1d: the chain multiplier now, a rough landing's step down, and the reset when a line banks. */
     chainMul,
