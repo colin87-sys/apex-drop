@@ -1307,3 +1307,44 @@ over 4 s), the quad members LSA10 and LSA11 (a deeper echelon lands on the giant
 it), BFB6 (turned to -12 it lands on the face, next hit 5.7 s). LSA16, LSA10 and BTA4 were added because the harness
 now approaches them from another line. The popped airs (about 196 rides) are left: a pop adds air, and a landing long
 enough for both is a larger change.
+
+## Physics: phone test fixes (beam tap, overhead heights, the Last Send's pop)
+
+- **Beam tap** (`collide.js`): an overhead object met from below is a ceiling. The body is pushed straight down out of
+  it and only the upward speed is taken, so a touch never throws the rider back (an inverted board that met a beam's
+  edge used to get its normal along the travel: a smack, reversed at 0.2). Any board contact, and the head or body
+  rising slower than `COLLIDE.CEILING_SMACK` 6 m/s, is a tap (UPSIDE-DOWN TAP x2 inverted); faster, a smack that keeps
+  the travel. A side face of a tap target never turns the travel back either.
+- **Overhead heights**: every overhead box pulls an inverted board up from `COLLIDE.TAP_REACH` 0.5 m (a set piece from
+  1.2 m), so a flip reaches the tap and an upright air does not. The trough billboard to 9.6 m. The Plumb (YDH1)
+  stays: its plain airs clear it by 1.2 m or more, the yard line's PERFECT POP passes 0.25 m under it (a CLOSE CALL,
+  the set piece's design), and the knock back there was the contact response above. Least clearance of the upright body (`node tools/physics/overhead-audit.mjs`, straight airs on
+  the centre and 1.5 m each side):
+
+  | overhead | kicker | off the lip | pop | PERFECT POP | lip 1.2x | pop 1.2x | PERFECT POP 1.2x |
+  |---|---|---|---|---|---|---|---|
+  | TR-BILLBOARD (was) | TRK3 | 1.13 | 0.42 | -0.44 | 0.05 | -0.49 | -0.50 |
+  | TR-BILLBOARD | TRK3 | 1.66 | 0.96 | 0.07 | 0.61 | 0.01 | -0.50 (into its face) |
+  | YDH1 | YDK5 | 1.71 | - | -0.15 | 1.24 | - | -0.40 |
+
+  The other 13 overhead colliders (WR-SPLIT, BF-CABIN2, BT-LINTEL, both Yard crane jibs, WA-SIGN, PL-SIGN, the Garden
+  jibs and canopy, the finish truss, the lift gate bars) come no closer than 4 m to any straight kicker air; on the
+  named lines BF-CABIN2 is the closest at 3.2 m.
+- **Pops by size** (`launch.js` `popLaunch`): a pop off a mountain kicker adds at most `LAUNCH.POP_GAIN` m of apex
+  over the kicker's own launch (WEDGE 0.8 to XL 3.5, GIANT, 10 m and higher, 2.5; a pop out of the gold zone 0.4 of
+  that), never more than adding its speed did, and a popped apex is at most `POP_APEX_MAX` (GIANT 18 m). The flat
+  5.4 m/s on top of the Last Send's own 17 m/s launch added 8 m. Apex above the take-off (m), `pop-audit.mjs`:
+
+  | kicker | plain | PERFECT POP | plain 1.2x | PERFECT POP 1.2x |
+  |---|---|---|---|---|
+  | LSK1, the Last Send (was) | 14.2 | 22.6 | 17.9 | 27.2 |
+  | LSK1, the Last Send | 14.2 | 16.7 | 17.9 | 18.0 |
+  | LSA10/11 quad XL (was) | 3.9 | 8.7 | 4.9 | 10.2 |
+  | LSA10/11 quad XL | 3.9 | 7.4 | 4.9 | 8.4 |
+  | LSA12/13 quad L (was) | 1.3 | 4.4 | 1.6 | 5.1 |
+  | LSA12/13 quad L | 1.3 | 4.2 | 1.6 | 4.6 |
+
+  Medians by size, PERFECT POP at design / 1.2x: WEDGE 1.0 / 1.1, S 1.6 / 1.6, M 2.8 / 3.0, TABLE 3.1 / 3.3,
+  L 4.2 / 4.6, XL 6.4 / 7.2 (were XL 7.3 / 8.4).
+- **Tests** (`collide.test.mjs`, "phone test"): taps under four beams at three rising speeds and edges; 500 random
+  touches never turn the travel back; every overhead's clearance table; the pop apex by size.

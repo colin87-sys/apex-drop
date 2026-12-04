@@ -69,6 +69,19 @@ export function shapeLaunch(v, vyGround, k, garden = false) {
   return { vy: u, speed: Math.max(0.5 * v, Math.min(v, RIDE.SPEED_MIN), Math.sqrt(Math.max(0, v * v - u * u))) };
 }
 
+/**
+ * A pop's take-off off a mountain kicker (phone test 3): vy0 the kicker's own launch, up the pop's upward speed. The
+ * pop adds at most LAUNCH.POP_GAIN metres of apex by size (a share for a pop out of the gold zone), never more than
+ * adding `up` did, and a popped apex never goes over LAUNCH.POP_APEX_MAX (never under the kicker's own launch).
+ */
+export function popLaunch(vy0, up, k, perfect, g) {
+  const cls = k.H >= LAUNCH.GIANT_H ? 'GIANT' : sizeOf(k);
+  const gain = LAUNCH.POP_GAIN[cls] * (perfect ? 1 : LAUNCH.PLAIN_POP_GAIN);
+  const base = Math.max(0, vy0);
+  const vy = Math.min(vy0 + up, Math.sqrt(base * base + 2 * g * gain));
+  return Math.max(vy0, Math.min(vy, Math.sqrt(2 * g * LAUNCH.POP_APEX_MAX[cls])));
+}
+
 /** The upward speed a PERFECT POP adds off a mountain kicker of this size (a small feature pops smaller). */
 export const perfectPopUp = (k) => LAUNCH.PERFECT_POP_UP[sizeOf(k)] ?? LAUNCH.PERFECT_POP_UP.XL;
 
