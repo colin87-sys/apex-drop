@@ -12,16 +12,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rideFlow, summary, fmtGap, zoneOf } from './flow.mjs';
 import { ALTS, ON_LINE, rideAlt, bestNext } from './alts.mjs';
+import * as L from '../src/park/layout.js';
 
 const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingMiddle'];
 const SEEDS = [0, 3, 7, 11];
 
-// Gaps that wait on the sim side of FABLE-REVIEW (section 2a, the contour half pipe, with its exit kicker TRK4 and
-// exit rollers in trough.js): [line, from, to, max s]. The pipe's walls launch from 40% of their height today and the
-// order of walls decides which rider leaves toward the rail field; the forkLeft rider leaves off the right wall.
-const PENDING = [
-  ['forkLeft', 'TRQR', 'TRR1', 5.5],
-];
+// Gaps that wait on a later stage: [line, from, to, max s]. Empty since the pipe-exit kicker TRK4 (FABLE-FEATURE-PLAN
+// 4.1 M1) closed forkLeft's TRQR to TRR1 gap (4.6 to 5.1 s, now about 2 s).
+const PENDING = [];
 const pending = (line, g) => PENDING.find(([l, a, b, s]) => l === line && g.from === a && g.to === b && g.dt <= s);
 
 const RUNS = {};
@@ -88,6 +86,27 @@ test('flow, the alternatives: each is used from its line and its next take-off i
     if (!nexts.length) { bad.push((rides.find((o) => o.why) || {}).why || `${f.id}: no exit`); continue; }
     const [s, id] = nexts.sort((p, q) => p[0] - q[0])[0];
     if (s > 4) bad.push(`${f.id}: next ${isFinite(s) ? `${s.toFixed(1)} s (${id})` : 'none ahead'}`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+// Variety (junkyard-proto/v2-dense/FABLE-FEATURE-PLAN.md 2.2 rule R2, section 5 and stage B1): no line takes two
+// kickers in a row of the same verb and the same size. Same verb: both kickers, both hips (turned 10 degrees or more)
+// or both tables (a deck); same size: heights within 30 percent and lips within 6 degrees. Rails, walls and other
+// hits between two kickers do not break the pair. Allowed: the Kings (the one named triple, bracketed by the Fin and
+// the Crown roller) and the Scrap Garden's own course (its tests are tests/garden.mjs's).
+const VERB = (k) => (k.deck ? 'table' : Math.abs(k.rot || 0) >= 10 ? 'hip' : 'kicker');
+const SAMEY = (a, b) => VERB(a) === VERB(b) && Math.abs(a.H - b.H) / Math.max(a.H, b.H) < 0.3 && Math.abs(a.lip - b.lip) < 6;
+const SAMEY_OK = new Set(['PLX1~PLX2', 'PLX2~PLX3']);
+test('variety: no line takes two kickers in a row of the same verb and size (the Kings excepted)', () => {
+  const K = Object.fromEntries(L.KICKERS.map((k) => [k.id, k]));
+  const bad = [];
+  for (const line of LINES) {
+    const seq = run(line, 0).hits.map((h) => K[h.id]).filter((k) => k && k.zone !== 'garden').filter((k, i, a) => i === 0 || a[i - 1].id !== k.id);
+    for (let i = 1; i < seq.length; i++) {
+      const pair = `${seq[i - 1].id}~${seq[i].id}`;
+      if (SAMEY(seq[i - 1], seq[i]) && !SAMEY_OK.has(pair)) bad.push(`${line}: ${pair} (H ${seq[i - 1].H} and ${seq[i].H}, lip ${seq[i - 1].lip} and ${seq[i].lip})`);
+    }
   }
   assert.deepEqual(bad, []);
 });

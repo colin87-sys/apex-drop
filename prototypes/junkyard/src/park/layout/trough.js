@@ -20,6 +20,9 @@ export const KICKERS = [
   // C35: v 20, lip 24: air 2.6 s, 47 m, over a net fence and a floodlight tower into the gully. FENCE HOPPER
   { id: 'TRK1', name: 'Fence Hopper', c: [-85, 1250], L: 14, W: 10, H: 3.4, lip: 24, v: 21.7, land: [1270, 1330] },
   { id: 'TRK2', name: 'Side kicker', c: [-66, 1250], L: 8, W: 6, H: 2.0, lip: 18 },
+  // FABLE-FEATURE-PLAN 4.1 M1 (catalogue D-068): the pipe's exit points at a small kicker between the exit rollers
+  // RO12 and RO13 (D-069), so the rider out of the pipe meets a take-off before the rail field
+  { id: 'TRK4', name: 'Pipe-exit kicker', c: [-90, 1168], L: 5, W: 6, H: 1.0, lip: 10 }, // lower than the plan's H 1.2 lip 14: the ball TPB1 before it is H 1.6 lip 18
   // C57: the counter-slope crest under a tagged billboard
   { id: 'TRK3', name: 'Billboard roller', c: [-58, 1530], L: 6, W: 12, H: 0.6, lip: 6 },
 ].map((k) => ({ ...k, zone: 'trough' }));

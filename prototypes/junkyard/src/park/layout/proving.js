@@ -53,7 +53,8 @@ const LINE_KICKERS = [
   { id: 'PLX3', name: 'King Three', c: [0, 1406], ...KING, land: [1420, 1474] },
   // C09: the profile climbs 7 m to the crest; v 16.5 (59 km/h) with a one-sided governor. Air 1.8 s, 23 m
   // dense park (FABLE-REVIEW 3.2): the Crown hop between King Three and the Step-Up, the Funnel table after it
-  { id: 'PLK6', name: 'Crown hop', c: [0, 1492], L: 5, W: 5, H: 1.0, lip: 18, land: [1496, 1520] },
+  // FABLE-FEATURE-PLAN 5: a wide roll-over, not a pop before the Step-Up's pop
+  { id: 'PLK6', name: 'Crown roller', c: [0, 1492], L: 4, W: 10, H: 0.5, lip: 8, land: [1496, 1520] },
   { id: 'PLT1', name: 'Funnel table', c: [0, 1578], L: 9, W: 8, H: 2.2, lip: 22, deck: 6, v: 13, land: [1586, 1604] },
   { id: 'PLT2', name: 'Funnel table, right', c: [12, 1578], L: 9, W: 8, H: 2.2, lip: 22, deck: 6, v: 13, land: [1586, 1604] },
   { id: 'PLU1', name: 'The Step-Up', c: [0, 1542], L: 6, W: 12, H: 0.8, lip: 20, v: 16.5, oneSided: true, land: [1546, 1600] },
@@ -61,7 +62,7 @@ const LINE_KICKERS = [
   { id: 'PLK1', name: 'Hip to roller', c: [-14, 998], L: 6, W: 6, H: 1.4, lip: 20 },
   { id: 'PLK5', name: 'The Sawblade', c: [0, 1012], L: 9, W: 4, H: 2.6, lip: 28 },
   // dense park: the left and middle options' hop before the Big Fin (PLK1 and PLK5 to PLF1 measured 4.9 and 4.4 s)
-  { id: 'PLK7', name: 'Channel hop', c: [-8, 1044], L: 5, W: 5, H: 1.0, lip: 18, land: [1048, 1064] },
+  { id: 'PLK7', name: 'Channel step', c: [-8, 1044], L: 4, W: 8, H: 0.6, lip: 10, land: [1048, 1064] },
   // C39: the Understudies, a medium table beside each King on the same landing (the Courts line)
   ...[1182, 1294, 1406].map((z, i) => ({ id: `PLK${i + 2}`, name: 'Understudy', c: [24, z], L: 18, W: 8, H: 4.0, lip: 28, deck: 6, v: 20.5, land: [z + 14, z + 68] })),
 ].map((k) => ({ ...k, zone: 'proving' }));
@@ -86,10 +87,17 @@ export const SCENERY_BOXES = [
 // Stage 3 (FABLE-REVIEW 3.3): the far row moves in to px 35 and 46 (at 42 to 72 it landed on the flat beside the
 // Kings' landing planes; the far table PLCid went with it), the corridor rail is 26 m and ends 18 m before the
 // corridor kicker's foot, and the deck rail stands half way to the next row (it ran 4 to 6 s to the next hit)
+// FABLE-FEATURE-PLAN 5: the three rows were identical (S, M, L each time). The corridor kicker grows S, M, L down
+// the hill; each row keeps one bare size and the other two take their own shapes
+const ROW_SHAPES = [
+  [{}, { L: 6, H: 1.8, lip: 28 }, { L: 10, W: 9, H: 2.0, lip: 20 }],
+  [{ L: 6, W: 6, H: 1.6, lip: 20 }, {}, { L: 9, H: 2.8, lip: 32 }],
+  [{ L: 8, W: 7, H: 2.4, lip: 24 }, { L: 6, W: 7, H: 1.2, lip: 16 }, {}],
+];
 const KICK_ROW = (z, i) => [
-  kick(`PLC${i}a`, `PLX${i}`, 'Corridor kicker', -14, z, 'S'),
-  kick(`PLC${i}b`, `PLX${i}`, 'Far kicker', 35, z, 'M'),
-  kick(`PLC${i}c`, `PLX${i}`, 'Far hip', 46, z + 2, 'L', { rot: -10 }),
+  kick(`PLC${i}a`, `PLX${i}`, 'Corridor kicker', -14, z, 'S', ROW_SHAPES[i - 1][0]),
+  kick(`PLC${i}b`, `PLX${i}`, 'Far kicker', 35, z, 'M', ROW_SHAPES[i - 1][1]),
+  kick(`PLC${i}c`, `PLX${i}`, 'Far hip', 46, z + 2, 'L', { rot: -10, ...ROW_SHAPES[i - 1][2] }),
 ];
 const DECK_RAIL = (z, i) => rail(`PLC${i}f`, `PLX${i}`, 'Corridor rail', 'round', 'chrome', [[-14, z - 49, 0.8], [-14, z - 23, 0.8]]);
 const FIELD = collect(
@@ -98,6 +106,13 @@ const FIELD = collect(
   { RAILS: [
     rail('PLA3', 'PLAZA', 'Plaza ledge', 'ledge', null, [[10, 886, 0.5], [10, 896, 0.5]]),
     rail('PLA4', 'PLAZA', 'Back wall rail', 'flat', 'pink', [[26, 926, 0.8], [26, 940, 0.8]]),
+  ] },
+  // FABLE-FEATURE-PLAN 4.1 M8 (catalogue C-083, C-085): the back wall rail's mirror on the left, and two bench ledges
+  // below the first stair set
+  { RAILS: [
+    rail('PLA28', 'PLR1', 'Back wall rail, left', 'flat', 'cyan', [[-26, 926, 0.8], [-26, 940, 0.8]]),
+    rail('PLA29', 'PLR1', 'Bench ledge', 'ledge', null, [[14, 948, 0.5], [14, 956, 0.5]]),
+    rail('PLA30', 'PLR1', 'Bench ledge', 'ledge', null, [[-16, 948, 0.5], [-16, 956, 0.5]]),
   ] },
   // the first stair set (E-004 and E-003 the rails beside it, E-007 the flat pad)
   { STAIR_PROPS: [
@@ -113,16 +128,17 @@ const FIELD = collect(
   // the second set (E-011 a rail at its left, E-013 the stepped pair on the right)
   { RAILS: [rail('PLA10', 'PLR2', 'Left rail', 'round', 'chrome', [[1.5, 968, 0.8], [1.5, 982, 0.8]])] },
   funbox('PLA11', 'PLR2', 22, 976, { len: 8, W: 4, H: 1.2, colour: 'orange' }),
-  { KICKERS: [kick('PLA8', 'PLR2', 'Stepped kicker', 36, 968, 'S')] },
+  // FABLE-FEATURE-PLAN 5: a step, so the Scrap hip, this and the lower step are not three pops in a row
+  { KICKERS: [kick('PLA8', 'PLR2', 'Stepped kicker', 36, 968, 'S', { W: 8, H: 0.6, lip: 10, L: 4 })] },
   // the flow complex (E-014 the goal boxes, E-020 the dark slab, E-022 the flag kicker)
   { BONKS: [bonk('PLA12', 'PLK5', 'panel', 22.7, 1047.5, 'PLA14')] },
   { RAILS: [rail('PLA13', 'PLK5', 'Dark slab', 'ledge', null, [[24, 1006, 0.8], [24, 1022, 0.8]])] },
   { KICKERS: [kick('PLA14', 'PLK5', 'Flag kicker', 22, 1046, 'M')] },
   // the fin channel (E-025 the left wall, E-028 the lower step, E-029 the slanted tube)
   { QUARTERS: [wall('PLA15', 'PLF1', 'Channel wall', -20, -1, 1068, 1090, { H: 4.0, R: 4.5 })] },
-  { KICKERS: [kick('PLA16', 'PLF1', 'Lower step', 32, 1096, 'S')] },
+  { KICKERS: [kick('PLA16', 'PLF1', 'Lower step', 32, 1096, 'S', { H: 1.4, lip: 20, L: 6 })] },
   // the courts line between the Understudies: deck-edge wedges (FABLE-REVIEW 3.2)
-  { KICKERS: [kick('PLC1g', 'PLX1', 'Deck-edge wedge', 24, 1258, 'WEDGE', { lip: 10 }), kick('PLC2g', 'PLX2', 'Deck-edge wedge', 24, 1370, 'WEDGE', { lip: 10 })] },
+  { KICKERS: [kick('PLC1g', 'PLX1', 'Deck-edge wedge', 24, 1258, 'WEDGE', { lip: 10 }), kick('PLC2g', 'PLX2', 'Deck-edge roller', 24, 1370, 'WEDGE', { H: 0.4, lip: 6 })] },
   { RAILS: [rail('PLA17', 'PLF1', 'Slanted tube', 'tank', null, [[24, 1070, 0.8], [24, 1078, 1.6]])] },
   // the Kings: a small kicker inside the corridor and a far row on the right (E-039), each landing on the King's face
   { KICKERS: [...KICK_ROW(1182, 1), ...KICK_ROW(1294, 2), ...KICK_ROW(1406, 3)] },
@@ -131,11 +147,13 @@ const FIELD = collect(
   { BONKS: [bonk('PLA27', 'PLU1', 'hoop', -15.4, 1541.5, 'PLA21')] },
   // the step-up (E-045 the powder bank, kickers on the climb, rails on the bench before it)
   { QUARTERS: [wall('PLA20', 'PLU1', 'Powder bank', 34, 1, 1552, 1576, { bank: true, run: 6, H: 3.0, contour: true }) /* the Funnel's pink bank, F-084 */] },
-  { KICKERS: [kick('PLA21', 'PLU1', 'Climb kicker', -16, 1540, 'S'), kick('PLA22', 'PLU1', 'Climb kicker', 14, 1540, 'S'), kick('PLA26', 'PLU1', 'Bench kicker', -20, 1512, 'S')] },
+  { KICKERS: [kick('PLA21', 'PLU1', 'Climb kicker', -16, 1540, 'S', { L: 5, W: 6, H: 1.4, lip: 20 }), kick('PLA22', 'PLU1', 'Climb kicker', 14, 1540, 'S', { L: 5, W: 6, H: 0.7, lip: 12 }), kick('PLA26', 'PLU1', 'Bench kicker', -20, 1512, 'S')] },
   { RAILS: [
     rail('PLA23', 'PLU1', 'Bench rail', 'flat', 'pink', [[-14, 1462, 0.7], [-14, 1476, 0.7]]),
     rail('PLA24', 'PLU1', 'Bench rail', 'round', 'cyan', [[22, 1484, 0.8], [22, 1506, 0.8]]),
     rail('PLA25', 'PLU1', 'Climb ledge', 'ledge', null, [[44, 1514, 0.5], [44, 1526, 0.5]]),
+    // FABLE-FEATURE-PLAN 4.1 M10 (catalogue F-078): the fourth bar of the bench row
+    rail('PLA31', 'PLU1', 'Bench bar', 'flat', 'chrome', [[-27, 1478, 0.7], [-24, 1492, 0.7]]),
   ] },
 );
 for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'proving';

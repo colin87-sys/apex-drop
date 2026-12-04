@@ -12,9 +12,13 @@ export const KICKERS = [
   { id: 'CTK2', name: 'The Slab', c: [115, 298], L: 21, W: 10, H: 4.0, lip: 28, deck: 8, v: 18, land: [312, 380] },
   // C23: over the pump shed (404 to 412)
   { id: 'CTK3', name: 'The Cannon', c: [115, 396], L: 30, W: 10, H: 7.5, lip: 30, v: 19.8, gov: 3.0, oneSided: true, land: [416, 480] },
+  // FABLE-FEATURE-PLAN 4.1 M3 (catalogue D-017): the Cannon's twin, a second slab to its left with a 5 m slot
+  // between them (px 105 to 110), lip 4 m higher up the hill; both land on the Cannon's landing. In place of BCC1
+  { id: 'CTK3b', name: 'The Cannon, left slab', c: [100.5, 392], L: 24, W: 9, H: 6.0, lip: 26, v: 19.5, alt: true, beat: 'CTK3' },
   // dense park (FABLE-REVIEW 3.2): the courts' spine through the Crossroads (CTK3 to CTR3 measured 12.0 s): a
   // kicker on the bench, then the skate-park corner's ramp row as D-019's diagonal of four, the tallest on the line
-  { id: 'CTK0', name: 'Court kicker', c: [115, 492], L: 7, W: 6, H: 1.8, lip: 22, v: 14, land: [496, 520] },
+  // FABLE-FEATURE-PLAN 5: a low wide roll-over, the set-up for the ramp row (it was the park's M shape)
+  { id: 'CTK0', name: 'Court roller', c: [115, 492], L: 5, W: 10, H: 0.8, lip: 8, v: 14, land: [496, 520] },
   { id: 'CTK4a', name: 'Ramp row', c: [97, 530], L: 5, W: 5, H: 0.8, lip: 20 },
   { id: 'CTK4b', name: 'Ramp row', c: [103, 536], L: 5, W: 5, H: 0.9, lip: 20 },
   { id: 'CTK4c', name: 'Ramp row', c: [109, 542], L: 5, W: 5, H: 1.0, lip: 20 },
@@ -24,7 +28,8 @@ export const KICKERS = [
   { id: 'CTK7b', name: 'Hoop kicker', c: [132, 634], L: 5, W: 5, H: 1.0, lip: 18 },
   { id: 'CTK8', name: 'Backstop hip', c: [135, 731], L: 5, W: 5, H: 1.0, lip: 18, rot: -30, land: [736, 748] },
   // off the tennis court's edge, a step-down stair gap
-  { id: 'CTK5', name: 'Baseline drop', c: [115, 616], L: 3, W: 8, H: 0.5, lip: 12 },
+  // FABLE-FEATURE-PLAN 5: a lower roll-off than Buzzer Beater's step-down after it
+  { id: 'CTK5', name: 'Baseline drop', c: [115, 616], L: 3, W: 8, H: 0.4, lip: 6 },
   // a 3.5 m step-down onto step 2: BUZZER BEATER
   { id: 'CTK6', name: 'Buzzer Beater', c: [115, 676], L: 4, W: 10, H: 0.7, lip: 14 },
 ].map((k) => ({ ...k, zone: 'courts' }));

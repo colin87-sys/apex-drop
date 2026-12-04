@@ -16,7 +16,8 @@ const LINE = collect(
   ] },
   { KICKERS: [
     // D-084: the kicker at the gully's mouth
-    { id: 'LUK1', name: 'Luge kicker', c: [-82, 1470], L: 7, W: 6, H: 1.8, lip: 22, v: 14, land: [1476, 1492] },
+    // FABLE-FEATURE-PLAN 5: wider and taller than the park's M it was
+    { id: 'LUK1', name: 'Luge kicker', c: [-82, 1470], L: 8, W: 8, H: 2.2, lip: 20, v: 14, land: [1476, 1492] },
     // the yard lane's last kicker before the Funnel
     { id: 'LUT1', name: 'Funnel kicker', c: [-50, 1562], L: 7, W: 6, H: 1.8, lip: 22, v: 13, land: [1568, 1580] },
   ] },

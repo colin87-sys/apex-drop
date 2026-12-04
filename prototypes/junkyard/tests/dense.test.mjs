@@ -9,6 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../src/park/layout.js';
 import { usable, ALTS, rideAlt } from './alts.mjs';
+import { KICKER_SIZE } from '../src/park/layout/field.js';
 
 const zoneOf = (x, z) => (L.ZONES.find((q) => x >= q.px[0] && x < q.px[1] && z >= q.pz[0] && z < q.pz[1]) || { name: 'OUTSIDE' }).name;
 
@@ -87,4 +88,25 @@ test('the alt lines: every beat has at least 3 alternatives of at least 2 kinds'
   }
   const bad = Object.entries(beats).filter(([, k]) => k.length < 3 || new Set(k.map((s) => s.split('-')[0])).size < 2).map(([b, k]) => `${b}: ${k.join(' ')}`);
   assert.deepEqual(bad, []);
+});
+
+// ---- variety (junkyard-proto/v2-dense/FABLE-FEATURE-PLAN.md section 5, stage B1) ----
+// 117 of 206 kickers were one of three identical shapes (the S, the M, the wedge). A kicker built from a bare size
+// key (its height and lip those of KICKER_SIZE) is allowed once per beat; every other kicker of the beat gives its
+// own shape. Pending: the kickers the cluster stages replace (FABLE-FEATURE-PLAN 3.2 and 3.3: CL2, CL5, CL8, CL9,
+// CL10, CL11, and M12's final field); stage B2 and B3 empty this list.
+const BARE_PENDING = new Set(['BFA1', 'BFA2', 'TPK2', 'PLA1', 'PLA2', 'LSA10', 'LSA11', 'LSA12', 'LSA13', 'LSC3', 'LSC4', 'LSC5', 'LSB1', 'LSB2', 'LSB3', 'LSB4']);
+test('variety: at most one bare-size kicker per beat', () => {
+  const by = {};
+  for (const k of L.KICKERS) {
+    const s = k.size && KICKER_SIZE[k.size];
+    if (!s || BARE_PENDING.has(k.id) || k.H !== s.H || k.lip !== s.lip) continue;
+    (by[k.beat] ||= []).push(`${k.id} ${k.size}`);
+  }
+  const bad = Object.entries(by).filter(([, ids]) => ids.length > 1).map(([b, ids]) => `${b}: ${ids.join(', ')}`);
+  assert.deepEqual(bad, []);
+});
+
+test('variety: the usable-feature count does not drop below 378 (the count before stage B1)', () => {
+  assert.ok(usable().length >= 378, `${usable().length} usable features`);
 });

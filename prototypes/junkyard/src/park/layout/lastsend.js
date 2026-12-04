@@ -55,8 +55,9 @@ export const SCENERY_BOXES = [
 const FIELD = collect(
   // The Edge (lip 1845, W 30): a row each side of the roll-over
   { KICKERS: [
-    kick('LSA1', 'LSK0', 'Edge kicker', -22, 1846, 'S'), kick('LSA2', 'LSK0', 'Edge kicker', 22, 1846, 'S'),
-    kick('LSA3', 'LSK0', 'Edge kicker', -33, 1846, 'M'), kick('LSA4', 'LSK0', 'Edge kicker', 33, 1846, 'M'),
+    kick('LSA1', 'LSK0', 'Edge step-down', -22, 1846, 'S', { L: 4, W: 8, H: 0.6, lip: 4 }), kick('LSA2', 'LSK0', 'Edge kicker', 22, 1846, 'S'),
+    // FABLE-FEATURE-PLAN 5: the outer pair as hips turned out, the inner pair as unequal step-downs
+    kick('LSA3', 'LSK0', 'Edge hip', -33, 1846, 'M', { L: 8, H: 2.4, lip: 24, rot: -12 }), kick('LSA4', 'LSK0', 'Edge hip', 33, 1846, 'M', { L: 8, H: 2.4, lip: 24, rot: 12 }),
   ] },
   { BONKS: [bonk('LSA14', 'LSK0', 'lamp', 22.6, 1847.2, 'LSA2')] },
   // The Plunge: a wall on the chute's right (stage 3: the left one, LSA5, threw the rider off the chute's side with
@@ -65,11 +66,11 @@ const FIELD = collect(
     wall('LSA6', 'PLUNGE', 'Chute wall', 32, 1, 1905, 1930, { H: 3.5, R: 4 }),
   ] },
   { KICKERS: [
-    kick('LSA7', 'PLUNGE', 'Chute kicker', 20, 1880, 'S'), kick('LSA19', 'PLUNGE', 'Chute kicker', -27, 1884, 'S'),
+    kick('LSA7', 'PLUNGE', 'Chute kicker', 20, 1880, 'S'), kick('LSA19', 'PLUNGE', 'Chute kicker', -27, 1884, 'S', { L: 6, W: 6, H: 1.4, lip: 16 }),
     // stage 3 (FABLE-REVIEW 3.3): the chute's kickers are face wedges that land on the face before the bench (as S, M
     // and L they flew 1.9 to 2.2 s onto the flat bench at 2017)
-    kick('LSA16', 'PLUNGE', 'Chute wedge', -22, 1930, 'WEDGE', { W: 8 }),
-    kick('LSA17', 'PLUNGE', 'Chute wedge', 24, 1950, 'WEDGE', { W: 8 }), kick('LSA18', 'PLUNGE', 'Chute wedge', -34, 1970, 'WEDGE', { W: 8 }),
+    kick('LSA16', 'PLUNGE', 'Chute wedge', -22, 1930, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6 }),
+    kick('LSA17', 'PLUNGE', 'Chute wedge', 24, 1950, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }), kick('LSA18', 'PLUNGE', 'Chute wedge', -34, 1970, 'WEDGE', { L: 5, W: 6, H: 1.4, lip: 20 }),
   ] },
   // the runway before the giant ramp: the quad row (an XL and an L each side). Stage 3: the bench wedges, the runway
   // wall and the landing walls (LSA8, LSA9, LSA15, LSC1, LSC2) took the rider past the giant ramp or off the out-run
@@ -83,12 +84,12 @@ const FIELD = collect(
   // on the giant landing's flanks, a face wedge each side where the quad row comes down (the quads' riders met the
   // next take-off 5.5 to 6 s later at the array)
   // the chute's foot: a wedge each side before the bench, and a bar each side on the bench leading into the quads
-  { KICKERS: [kick('LSA20', 'PLUNGE', 'Chute wedge', 14, 1996, 'WEDGE', { W: 8 }), kick('LSA21', 'PLUNGE', 'Chute wedge', -14, 2004, 'WEDGE', { W: 8 })] },
+  { KICKERS: [kick('LSA20', 'PLUNGE', 'Chute wedge', 14, 1996, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }), kick('LSA21', 'PLUNGE', 'Chute wedge', -14, 2004, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6 })] },
   { RAILS: [
     rail('LSA22', 'LSK1', 'Runway bar', 'flat', 'orange', [[-32, 2030, 0.7], [-32, 2044, 0.7]]),
     rail('LSA23', 'LSK1', 'Runway bar', 'flat', 'cyan', [[32, 2030, 0.7], [32, 2044, 0.7]]),
   ] },
-  { KICKERS: [kick('LSC6', 'ARRAY', 'Landing wedge', -36, 2142, 'WEDGE', { W: 8 }), kick('LSC7', 'ARRAY', 'Landing wedge', 36, 2142, 'WEDGE', { W: 8 })] },
+  { KICKERS: [kick('LSC6', 'ARRAY', 'Landing wedge', -36, 2142, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 }), kick('LSC7', 'ARRAY', 'Landing wedge', 36, 2142, 'WEDGE', { L: 4, W: 10, H: 0.4, lip: 6 })] },
   { KICKERS: [kick('LSC3', 'ARRAY', 'Landing kicker', -26, 2196, 'M'), kick('LSC4', 'ARRAY', 'Landing kicker', 34, 2200, 'S'), kick('LSC5', 'ARRAY', 'Landing kicker', -12, 2214, 'S')] },
   // the array on the out-run (F-038 to F-042) and its ground bars (F-048 to F-050)
   { KICKERS: [
