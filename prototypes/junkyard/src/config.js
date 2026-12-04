@@ -702,7 +702,7 @@ export const TRICK = {
   HOLD_SPIN_RATE: 760 * DEG, // holding after a spin flick turns at this pace so more half turns fit (not in the plan)
   HOLD_FLIP_TIME: 0.55, // and a held flip takes this long, so a second fits off K6 and the quarters
   FLICK_HOLD_WINDOW: 0.3, // s: a hold that starts this soon after a flick is that flick's hold (GESTURE.HOLD_MS is 0.2)
-  AUTO_LEVEL: 0.15, // release any grab this long before the landing
+  AUTO_LEVEL: 0.22, // release any grab this long before the landing (active-reload A3: was 0.15; the animator lets go then too)
   // active-reload plan A2 (3.3, owner decisions 6, 7, 9): the calm trick lifecycle. FILL: a flick trick is sized to
   // end where the descent starts (DESCENT before the landing; DESCENT_SHORT on airs under DESCENT_SHORT_BELOW) at
   // about FILL_RATE (the half turns that fit, rounded down; never under FILL_RATE_MIN or over the tier's cap); a
