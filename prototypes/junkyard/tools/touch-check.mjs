@@ -182,7 +182,7 @@ async function stage(page, spot, { takeover = 'air', airTime = 0.12, meter = nul
 // pipe plan P0: the moments on a wall a gesture is played at (r the rider, w its wall ride)
 const PIPE_WHEN = {
   halfway: 'w && w.ws > 0 && w.d >= w.g.xr * 0.845',
-  top: 'w && w.ws > 0 && w.ws < 2.5 && w.d > w.g.xr * 0.3',
+  top: 'w && w.ws > 0 && w.g.xr - w.d < 0.3', // (the last 0.3 m across before the lip)
   gold: 'w && r.wallZone',
   air: 'r.mode === "AIR" && r.airTime > 0.15 && /TRQ/.test(r.takeoffFrom || "")',
 };
@@ -394,8 +394,8 @@ SCENARIOS.push({
   check: (r) => { const gr = r.events.filter((e) => e.type === 'grab').map((e) => e.name); return { pass: gr.length > 0, actual: gr.join(',') || 'no grab' }; },
 });
 
-// ---- the half pipe (pipe plan P0, section 1.4 and 9): today's behaviour as a baseline. Stage P1 (lock-on and the
-// pop law) changes the carve rows on purpose: there a tap or flick up near the top must give an air.
+// ---- the half pipe (pipe plan P0, section 1.4 and 9; P1: the lock-on and the pop law). The diagonal flick row is
+// still the baseline: stage P2 makes it pop with its spin.
 const wallTakeoff = (ev) => ev.find((e) => e.type === 'takeoff' && e.kind === 'quarter');
 const wallKind = (ev) => { const k = wallTakeoff(ev); if (k) return `air ${k.air} s${k.pop ? ' popped' : ''}`; const w = ev.find((e) => e.type === 'wall' && e.kind); return w ? `wall ${w.kind}` : 'nothing'; };
 const readOf = (r) => r.inputs.map((i) => `${i.sig} [${i.mode}${i.wall ? ', wall' : ''}${i.zone ? ', gold' : ''}]`).join('; ') || 'nothing read';
@@ -403,10 +403,10 @@ const hudAll = (tr) => [...new Set(tr.flatMap((s) => s.hud))];
 const PIPE_ROWS = [
   // the owner's case: a hand-steered line (56 km/h entry, 46 degrees) carves the first wall; a tap or flick up near its
   // top is read and does nothing
-  { name: 'pipe-carve-tap', stage: { visit: 1, when: 'top', slow: 15.5 }, gesture: 'tap near the top of a carve (first wall, entry held at 56 km/h)', play: (h) => h.tap(),
-    expected: 'today (baseline): pop read on the wall, the wall stays a carve, no air', check: (r) => !wallTakeoff(r.events) && r.inputs.some((i) => /pop/.test(i.sig) && i.wall) },
-  { name: 'pipe-carve-flick-up', stage: { visit: 1, when: 'halfway', slow: 15.5 }, gesture: 'flick up halfway up a carve (first wall, entry held at 56 km/h)', play: (h) => h.flick(IDEAL.up + ERR.up),
-    expected: 'today (baseline): pop read on the wall, the wall stays a carve, no air', check: (r) => !wallTakeoff(r.events) && r.inputs.some((i) => /pop/.test(i.sig) && i.wall) },
+  { name: 'pipe-carve-tap', stage: { visit: 1, when: 'top', slow: 15.5 }, gesture: 'tap just under the lip of the first wall (entry held at 56 km/h, a line that carved before P1)', play: (h) => h.tap(),
+    expected: 'pipe plan P1: the wall locks on; the tap pops at the lip, an air of 1.05 s or more', check: (r) => { const k = wallTakeoff(r.events); return !!(k && k.pop && k.air >= 1.05); } },
+  { name: 'pipe-carve-flick-up', stage: { visit: 1, when: 'halfway', slow: 15.5 }, gesture: 'flick up halfway up the first wall (entry held at 56 km/h)', play: (h) => h.flick(IDEAL.up + ERR.up),
+    expected: 'pipe plan P1: the flick up is kept for the lip and pops there, an air of 1.05 s or more', check: (r) => { const k = wallTakeoff(r.events); return !!(k && k.pop && k.air >= 1.05); } },
   // hands-off, the fourth wall is fast enough: a tap in the gold zone is a PERFECT POP
   { name: 'pipe-gold-tap', stage: { visit: 4, when: 'gold' }, gesture: 'tap in the gold zone (fourth wall, hands-off line)', play: (h) => h.tap(),
     expected: 'a popped air off the wall, PERFECT POP on screen', check: (r) => { const k = wallTakeoff(r.events); return !!(k && k.pop) && hudAll(r.trace).some((x) => /PERFECT POP/.test(x)) && r.events.some((e) => e.type === 'pop' && e.perfect); } },

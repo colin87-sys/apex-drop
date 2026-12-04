@@ -45,10 +45,11 @@ export const GESTURES = {
 
 /**
  * Ride the pipe from (x, z) at speed v (m/s) and heading h (degrees) with a thumb. `plan(r, t, api)` runs every
- * 1/60 s frame before the input is read; `api.play(samples)` plays a gesture from now. Returns the rider, its events
+ * 1/60 s frame before the input is read; `api.play(samples)` plays a gesture from now. `hold` keeps the heading h
+ * on the floor (a hand-steered line). Returns the rider, its events
  * with times (`log`), the inputs control.js gave (`inputs`) and a frame trace.
  */
-export function run({ x = -85, z = 962, v = 17, h = 45, toZ = 1160, maxT = 30, plan = () => {} } = {}) {
+export function run({ x = -85, z = 962, v = 17, h = 45, toZ = 1160, maxT = 30, hold = false, plan = () => {} } = {}) {
   const r = createRider({ spawn: { x, z, heading: h * DEG } });
   r.speed = v;
   const rec = createRecognizer({ inAir: () => r.mode === MODE.AIR, mode: () => r.mode });
@@ -58,6 +59,7 @@ export function run({ x = -85, z = 962, v = 17, h = 45, toZ = 1160, maxT = 30, p
   let tms = 0, seen = 0, t = 0;
   const api = { play(g) { for (const s of g) q.push([tms + s[0], s[1], s[2], s[3], s[4]]); q.sort((a, b) => a[0] - b[0]); }, rec };
   while (r.z < toZ && t < maxT) {
+    if (hold && !r.wallRide && r.mode === MODE.RIDE) r.heading = h * DEG; // a line held by hand to the first wall
     plan(r, t, api);
     const end = tms + 1000 / 60;
     while (q.length && q[0][0] <= end) { const s = q.shift(); rec[s[1]](s[2], s[3], s[4], s[0]); }
@@ -92,22 +94,25 @@ export function outcome(o, vis, tEnd) {
   const ev = o.log.filter((e) => e.t >= vis.t0 - 0.6 && e.t < tEnd);
   const tk = ev.find((e) => e.type === 'takeoff' && e.from === vis.id);
   const wall = ev.find((e) => e.type === 'wall' && e.kind && e.id === vis.id);
-  const pop = ev.find((e) => e.type === 'pop');
-  return { kind: tk ? 'air' : wall ? wall.kind : 'none', air: tk ? tk.air : 0, pop: !!(tk && tk.pop), perfect: !!(pop && pop.perfect), floorPop: ev.some((e) => e.type === 'takeoff' && e.from !== vis.id) };
+  const pop = ev.find((e) => e.type === 'pop' && e.wall === vis.id);
+  const land = tk && ev.find((e) => e.type === 'land' && e.t > tk.t);
+  // (the air from the landing: a late pop makes it longer than the take-off's prediction)
+  return { kind: tk ? 'air' : wall ? wall.kind : 'none', air: tk ? (land ? land.t - tk.t : tk.air) : 0, pop: !!(tk && (tk.pop || pop)), perfect: !!(pop && pop.perfect), late: !!(pop && pop.late), floorPop: ev.some((e) => e.type === 'takeoff' && e.from !== vis.id && e.kind !== 'lip') };
 }
 
 /**
  * Sweep a gesture over a wall visit: it is started every `step` s from `from` s before the wall's foot to `after` s
- * after the top of the rise, each in a fresh ride. Returns [{ tau, ...outcome, read }].
+ * after the top of the rise (or to `to(visit)` s), each in a fresh ride. Returns [{ tau, ...outcome, read }].
  */
-export function sweep({ v, h, visit = 0, gesture, from = 0.6, after = 0.2, step = 1 / 60, maxT = 12 }) {
-  const base = run({ v, h, maxT });
+export function sweep({ v, h, x = -85, z = 962, hold = false, visit = 0, gesture, from = 0.6, after = 0.2, to = null, step = 1 / 60, maxT = 12 }) {
+  const base = run({ v, h, x, z, hold, maxT });
   const vis = wallVisit(base, visit);
   const tEnd = vis.upEnd + 2.5;
   const rows = [];
-  for (let tau = -from; tau <= vis.upEnd - vis.t0 + after + 1e-9; tau += step) {
+  const end = to !== null ? to(vis) : vis.upEnd - vis.t0 + after;
+  for (let tau = -from; tau <= end + 1e-9; tau += step) {
     let fired = false;
-    const o = run({ v, h, maxT: tEnd + 0.5, plan: (r, t, api) => { if (!fired && t >= vis.t0 + tau - 1e-6) { fired = true; api.play(gesture()); } } });
+    const o = run({ v, h, x, z, hold, maxT: tEnd + 0.5, plan: (r, t, api) => { if (!fired && t >= vis.t0 + tau - 1e-6) { fired = true; api.play(gesture()); } } });
     rows.push({ tau, ...outcome(o, vis, tEnd), read: o.inputs.filter((i) => i.t >= vis.t0 + tau - 0.05).map((i) => i.sig) });
   }
   return { vis, base: outcome(base, vis, tEnd), rows };
