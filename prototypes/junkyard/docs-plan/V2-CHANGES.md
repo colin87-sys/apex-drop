@@ -1838,3 +1838,13 @@ Behind `TRICK.FILL` (on); off, the director is the one before (the old-director 
   carve-set spin (900 or more: it ends at the descent), the random soak (a refusal is an answer), the air-flick
   response row (the head and shoulders lead at once, the plan's 2.6), steer-is-not-butter (a later swipe arms no
   buffer).
+
+## Active reload, stage A3 (rest): the grab shown as long as it scores (FABLE-ACTIVE-RELOAD-AND-ANIMATION-PLAN 3.4 to 3.6)
+
+- **The grab shows while it scores (J15).** The hand lets go at `GRAB_LET_GO` 0.22 s before touchdown, and the sim's auto level moved with it (`TRICK.AUTO_LEVEL` 0.15 → 0.22), so the grab you see is the grab that counts.
+- **The body shape unwinds on its own clock.** It starts `GRAB_BODY_LEAD` 0.35 s before the let-go over `GRAB_BODY_T_OUT` 0.5 s, and the tweak lets go in `TWEAK_OUT` 0.1 s, so the landing is square (J7 on the cork 1440).
+- **A late grab reaches faster.** Each hand's reach-in speed is set by the time left (`GRAB_V_IN` 1.5 to `GRAB_V_IN_MAX` 3 m/s, keeping `GRAB_SHOW` 0.3 s of a held grab); a grab change waits `GRAB_SWITCH_GAP` 0.5 s and passes through `GRAB_VIA` 0.1 (J3, J4). The `air-grab-tap-late` response row now passes.
+- **Take-off blends.** `GRAB_ARM_BLEND` 1, `FILTER_BLEND` 0.05 in and 0.6 out (J5, J6).
+- **Marks.** J3 to J7, J15 and J16 pass and are held. J11 (the same motion at 30 and 120 fps) stays open at 0.84 / 6.2 cm (was 1.03 / 17.4): what is left is the take-off hand-over and a steady head offset.
+- **Touch rows.** The five three-flicks rows and `chain-then-grab` now expect A2's lifecycle: left starts the spin, up queues a flip, right checks the spin (or, once the flip has started, is a flourish or a refusal tick). Each row prints what the game answered to every flick. 6 of 6 pass on the build.
+- Medals: main showcase 1.39 × GOLD, yard 1.23, courts 1.45.

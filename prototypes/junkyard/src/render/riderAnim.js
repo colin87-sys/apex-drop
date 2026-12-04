@@ -110,20 +110,24 @@ export const ANIM = {
   // animation plan A3 (3.4, 3.5): each hand moves along its reach at a capped speed and acceleration (GRAB_V,
   // GRAB_A below), started on the event clock (the grab's own start, not the first drawn frame after it), so the
   // reach is the same at 30 and 120 frames a second and a long reach takes longer than a short one
-  GRAB_VIA: 0.15, // m, the reach arcs through a point this far out and above the grip
+  GRAB_VIA: 0.1, // m, the reach arcs through a point this far out and above the grip
   GRAB_MOUNT_GLIDE: 0.2, // s, a hand that changes grip glides along the board (plan 0.12: a 20 cm glide then jerks)
   GRAB_SWITCH_HOLD: 0.12, // s a new grab must be asked for before it is taken
-  GRAB_SWITCH_GAP: 0.35, // s, at most one grab change this often
+  GRAB_SWITCH_GAP: 0.5, // s, at most one grab change this often
   GRAB_BODY_MIX: 0.5, // s, the body cross-fade between two grabs' shapes (their hips and board differ by up to 0.3 m)
-  TWEAK_MAX: 25 * DEG, TWEAK_IN: 0.3, // the tweak: the board turns up to this, settling over TWEAK_IN
+  TWEAK_MAX: 25 * DEG, TWEAK_IN: 0.3, TWEAK_OUT: 0.1, // (A3's staged let-go: the tweak unwinds first, over TWEAK_OUT)
+  // the tweak: the board turns up to this, settling over TWEAK_IN
   LEG_MIN: 0.34, LEG_SOFT: 0.04, // m, hip joint to ankle never under LEG_MIN (a soft limit LEG_SOFT wide)
   ROCKET_OMEGA_MAX: 60, // deg/s: a rocket only with the figure not turning
   ROCKET_AIR_MIN: 0.6, // s of air left
-  // (animation plan A3: 0.7 to 0.3, so a grab is shown nearly as long as it scores)
-  GRAB_LET_GO: 0.3, // s of air left: the hands let go (the sim's grab may run on to AUTO_LEVEL; it scores as held)
-  GRAB_ARM_BLEND: 0.7, // the reach below which the pose's own arm blends in (the hand is near it there)
+  // (animation plan A3: 0.7 to 0.22, the sim's AUTO_LEVEL: a grab is shown as long as it scores)
+  GRAB_LET_GO: 0.22, // s of air left: the hands let go (the sim's grab may run on to AUTO_LEVEL; it scores as held)
+  GRAB_ARM_BLEND: 1, // the reach below which the pose's own arm blends in (the hand is near it there)
   GRAB_BODY_T: 0.3, // s, the body's shape following the reach
-  GRAB_V_IN: 2.0, GRAB_V: 2.0, GRAB_A: 20, // m/s, m/s^2: a hand's speed in (V_IN) and out (V), and its acceleration, along its reach
+  GRAB_BODY_LEAD: 0.35, // s before the hand's let-go that the shape starts to unwind
+  GRAB_BODY_T_OUT: 0.5, // s, and following the let-go (the plan's staged let-go: the shape is gone by touchdown)
+  GRAB_V_IN: 1.5, GRAB_V_IN_MAX: 3.0, GRAB_SHOW: 0.3, // m/s; s at full reach a late grab still gets
+  GRAB_V: 2.0, GRAB_A: 20, // m/s, m/s^2: a hand's speed in (V_IN) and out (V), and its acceleration, along its reach
   POP_CUT: 0.1, // s: a trick starting cuts the pop, which fades over this
   // smooth trick animation, stage 3: the body layered over the rotation, and the phases of an air (2.3, 2.4)
   SPIN_FROM: 200, SPIN_FULL: 600, // deg/s: the tuck and the leads grow with the shown turn rate between these
@@ -146,7 +150,7 @@ export const ANIM = {
   // a sine bump from the end of the low ride over CARVE_OUT_T s); drawn only, the path is the simulation's
   CARVE_OUT: 0.45, CARVE_OUT_T: 1.1,
   // pipe plan P4: the handplant turns the figure over the lip (trickPose.js PLANT_*); the knees take the air's pole
-  FILTER_W: 45, FILTER_DT: 1 / 240, FILTER_BLEND: 0.02, FILTER_BLEND_OUT: 0.6, // animation plan A3: the air's rate limit (1/s, s, s)
+  FILTER_W: 45, FILTER_DT: 1 / 240, FILTER_BLEND: 0.05, FILTER_BLEND_OUT: 0.6, // animation plan A3: the air's rate limit (1/s, s, s)
   FILTER_TV: 2.0, FILTER_TA: 50, // m/s, m/s^2: the root's and the board's translations
 };
 
@@ -526,6 +530,10 @@ export function createRiderAnim() {
         const h = grab.hands[side];
         const on = wanted && G && (G.hand === side || G.hand === 'B') && h.mount === G.mount;
         const len = Math.max(0.1, h.len || 0.5);
+        // (A3) the reach's pace: GRAB_V_IN when there is time, quicker when the let-go is near, so the grab is still
+        // seen at full reach for GRAB_SHOW s (the score counts it to the let-go)
+        const avail = s.mode === 'AIR' && s.airLeft > 0 ? s.airLeft - letGo - ANIM.GRAB_SHOW : Infinity;
+        h.vIn = avail > 0 ? clamp(len / avail, ANIM.GRAB_V_IN, ANIM.GRAB_V_IN_MAX) : ANIM.GRAB_V_IN_MAX;
         // the event clock: a fresh grab starts when the sim's blend says it began (up to a frame ago), and a let-go
         // when the air left crossed the let-go point, between two frames; so 30 and 120 fps show the same reach
         if (on && !h.on && grab.lead) reachStep(h, 1, len, grab.lead);
@@ -546,13 +554,15 @@ export function createRiderAnim() {
         if (!m) { if (!want) continue; m = spring(); m.tweak = spring(); grab.mix.set(n, m); }
         crit(m, want, ANIM.GRAB_BODY_MIX, dt);
         // each grab its own tweak, so a change of grab never swaps the board's turn at once
-        crit(m.tweak, want && wanted && tr.grabT >= ANIM.TWEAK_AFTER && GRAB[n].tweak ? 1 : 0, ANIM.TWEAK_IN, dt);
+        { const tw = want && wanted && tr.grabT >= ANIM.TWEAK_AFTER && GRAB[n].tweak ? 1 : 0; crit(m.tweak, tw, tw ? ANIM.TWEAK_IN : ANIM.TWEAK_OUT, dt); }
         m.w = clamp(m.x, 0, 1);
         if (m.w < 1e-3 && !want) { grab.mix.delete(n); continue; }
         mixSum += m.w;
       }
       // (A3) the body's shape follows the reach on its own clock, so the hand's rest point never runs off with it
-      crit(grab.body, rMax, ANIM.GRAB_BODY_T, dt);
+      // (A3's staged let-go: from the let-go the shape unwinds on its own clock, GRAB_BODY_T_OUT, not after the hand)
+      const letting = s.mode === 'AIR' && s.airLeft > 0 && s.airLeft < letGo + ANIM.GRAB_BODY_LEAD;
+      crit(grab.body, letting ? 0 : rMax, letting ? ANIM.GRAB_BODY_T_OUT : ANIM.GRAB_BODY_T, dt);
       const bodyW = clamp(grab.body.x, 0, 1) ** 2;
       if (mixSum > 0 && bodyW > 1e-4) {
         // breathe inside the hold window
@@ -690,7 +700,7 @@ export function createRiderAnim() {
   }
   /** A hand's progress along its reach (h.p, h.pv, 0..1) toward tgt: path speed at most GRAB_V, acceleration GRAB_A. */
   function reachStep(h, tgt, len, dt) {
-    const n = Math.max(1, Math.ceil(dt / ANIM.FILTER_DT - 1e-9)), st = dt / n, vmax = (tgt > 0 ? ANIM.GRAB_V_IN : ANIM.GRAB_V) / len, amax = ANIM.GRAB_A / len;
+    const n = Math.max(1, Math.ceil(dt / ANIM.FILTER_DT - 1e-9)), st = dt / n, vmax = (tgt > 0 ? h.vIn || ANIM.GRAB_V_IN : ANIM.GRAB_V) / len, amax = ANIM.GRAB_A / len;
     let p = h.p || 0, v = h.pv || 0;
     for (let j = 0; j < n; j++) {
       // the speed that still stops at the target with amax, capped

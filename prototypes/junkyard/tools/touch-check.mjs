@@ -332,27 +332,35 @@ SCENARIOS.push({
     return { pass: !!(starts(r.events)[0] && starts(r.events)[0].kind === 'spin' && ext && gr && gradeOf(r.events) !== 'SKETCHY'), actual: `${fmtStarts(r.events)}${ext ? ', went bigger' : ', not bigger'}${gr ? ', grabbed' : ', no grab'}; landed ${names.join(' + ')} ${gradeOf(r.events)}` };
   },
 });
-const threeFlicks = (spot, gap, want) => ({
+// what the game answered to each flick in the air (A2's lifecycle: start, queue, bigger, check, or a refusal tick)
+const ANSWERS = { 'trick-start': 'start', 'trick-queued': 'queued', 'trick-extend': 'bigger', 'trick-check': 'check', 'trick-refused': 'refused', 'trick-flourish': 'flourish', 'trick-counter': 'counter' };
+const answersOf = (ev) => ev.filter((e) => ANSWERS[e.type]).map((e) => ANSWERS[e.type] + (e.type === 'trick-refused' && e.why ? `(${e.why})` : ''));
+// A2 (FILL): left starts a spin sized to the air; up is another axis, so it queues a flip; right turns the other way,
+// so while the spin still turns it checks it (and drops the queue), and once the flip has started it is a flourish or a
+// refusal tick. The rows ask that every flick gets an answer and the air lands clean, not for three tricks.
+const threeFlicks = (spot, gap) => ({
   name: `three-flicks-${spot}-${gap}ms`, spot, gesture: `three flicks (left, up, right) ${gap} ms apart early in ${SPOTS[spot].label}`,
-  expected: want === 3 ? 'three distinct tricks, each named as it starts, chain x1.5 → x2 → x2.5, all landed clean' : `${want} distinct tricks landed clean (the third a flourish or buffered if it does not fit)`,
+  expected: 'left starts a FS spin, up queues a flip, right checks the spin (or, once the flip has started, flourishes or ticks refused); every flick answered, landed clean',
   play: async (h) => { await h.flick(IDEAL.left + 9); await h.run(gap); await h.flick(IDEAL.up - 12); await h.run(gap); await h.flick(IDEAL.right + 11); await h.run(4400); },
   check: (r) => {
     const l = landOf(r.events); const turned = (l ? l.tricks : []).filter((n) => n !== 'SHIFTY' && !/INDY|METHOD|MELON|MUTE|TAIL|STALE|NOSE GRAB|CRAIL|SEATBELT|ROAST/.test(n));
-    const chain = r.events.filter((e) => e.type === 'chain').map((e) => `x${e.mult}`);
-    return { pass: new Set(turned).size >= want && gradeOf(r.events) !== 'SKETCHY',
-      actual: `read ${flicksSeen(r.gestures).join(',')}; started ${fmtStarts(r.events)}; chain ${chain.join(' ') || '-'}; landed ${l ? l.tricks.join(' + ') : '-'} ${gradeOf(r.events)}` };
+    const ans = answersOf(r.events); const chain = r.events.filter((e) => e.type === 'chain').map((e) => `x${e.mult}`);
+    const first = starts(r.events)[0];
+    return { pass: ans.length >= 3 && ans[0] === 'start' && ans[1] === 'queued' && !!first && first.kind === 'spin' && turned.length >= 1 && gradeOf(r.events) !== 'SKETCHY',
+      actual: `read ${flicksSeen(r.gestures).join(',')}; answered ${ans.join(',')}; started ${fmtStarts(r.events)}; chain ${chain.join(' ') || '-'}; landed ${l ? l.tricks.join(' + ') : '-'} ${gradeOf(r.events)}` };
   },
 });
-SCENARIOS.push(threeFlicks('kings', 350, 3), threeFlicks('lastSend', 350, 3), threeFlicks('big', 600, 3), threeFlicks('medium', 350, 2), threeFlicks('mediumShort', 300, 2));
+SCENARIOS.push(threeFlicks('kings', 350), threeFlicks('lastSend', 350), threeFlicks('big', 600), threeFlicks('medium', 350), threeFlicks('mediumShort', 300));
 SCENARIOS.push({
   name: 'chain-then-grab', spot: 'lastSend', gesture: `three flicks 350 ms apart, then touch down and hold 700 ms, ${SPOTS.lastSend.label}`,
-  expected: 'three tricks plus a grab in one air',
+  expected: 'the spin starts, the flip queues, the right flick checks the spin; then the hold grabs: a spin plus a grab, landed clean',
   play: async (h) => { await h.flick(IDEAL.left + 9); await h.run(350); await h.flick(IDEAL.up - 12); await h.run(350); await h.flick(IDEAL.right + 11); await h.run(700); await h.holdDrag(null, { wait: 700, keep: 0 }); await h.run(3200); },
   check: (r) => {
     const l = landOf(r.events); const names = l ? l.tricks : [];
     const turned = names.filter((n) => n !== 'SHIFTY' && !/INDY|METHOD|MELON|MUTE|TAIL|STALE|NOSE GRAB|CRAIL|SEATBELT|ROAST/.test(n));
     const gr = names.some((n) => /INDY|METHOD|MUTE|TAIL|STALE/.test(n));
-    return { pass: new Set(turned).size >= 3 && gr && gradeOf(r.events) !== 'SKETCHY', actual: `landed ${names.join(' + ') || '-'} ${gradeOf(r.events)}` };
+    const ans = answersOf(r.events);
+    return { pass: ans.length >= 3 && ans[0] === 'start' && turned.length >= 1 && gr && gradeOf(r.events) !== 'SKETCHY', actual: `answered ${ans.join(',')}; landed ${names.join(' + ') || '-'} ${gradeOf(r.events)}` };
   },
 });
 SCENARIOS.push({
