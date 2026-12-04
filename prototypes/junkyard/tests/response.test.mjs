@@ -37,7 +37,7 @@ const ROWS = [
 // (A1 closed its rows: the flinch, the coil, the push, the pop-armed snap, the shoulder wind, the legs set; the
 // legs set also answers a grab tap in time, ahead of the reach, which A3 times)
 const OPEN = {
-  'air-grab-tap-late': 'A2/A3 grab cut-off and reach',
+  // (A3 cleared it: a late grab reaches faster, GRAB_SHOW)
 };
 
 for (const [id, what, at, gesture, measure, budget, unit, body, window = 1.2] of ROWS) {
