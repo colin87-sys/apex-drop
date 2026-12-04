@@ -11,7 +11,7 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE } from '../config.js';
+import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, SET, JIB } from '../config.js';
 import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM } from '../park/layout.js';
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
@@ -305,7 +305,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     meter: 0, // fun pass 1d: the boost meter 0..1, filled by tricks, grabs, rails and perfects
     burstT: 0, // the burst's time left (s)
     snowWallAt: -1e9, // the last snow-wall slide's speed cost (physics audit L1)
-    popAt: null, // a pop kept for the kicker's lip: { up, perfect, t }
+    popAt: null, // a pop kept for the kicker's lip: { up, perfect, t, dir, loaded }
+    // control review C1: the take-off set (config.js SET)
+    kickerRun: false, // on a kicker's run-in (a duck there is a crouch; a diagonal swipe up pops into a spin)
+    setZone: false, // on a kicker's run, SET.WINDOW s or less from its lip (the finger's lean steers at half)
+    leanRing: [], // [dt, lean] over the last SET.WINDOW s of riding
+    duckT: 0, duckKeep: 0, // s the duck (a drag down kept) has been held, and how long a lifted one still counts
+    prewind: null, // { dir, t }: a quiet side flick on the snow, starting its spin at a take-off inside JIB.PREWIND
+    takeoffSet: null, // the set handed to the director at the last take-off
     latePop: null, // a lip take-off a tap may still pop: { t, k }
     contacts: newContacts(), // physics audit C.4: this air's contacts with the park's colliders (sim/collide.js)
     contact: null, // { id, how, nx, ny, nz } while a ceiling slide lasts (for the animation)
@@ -343,7 +350,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.x = p.x; r.z = p.z; r.y = groundAt(p.x, p.z);
     r.heading = p.heading || 0;
     r.speed = inGarden(p.x, p.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED; r.vx = r.vy = r.vz = 0;
-    r.slowT = 0; r.pushing = false; r.popAt = null;
+    r.slowT = 0; r.pushing = false; r.popAt = null; r.popDir = null; r.prewind = null; r.leanRing.length = 0; r.duckT = 0;
     r.vy = groundVy(r);
     r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
     r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
@@ -638,7 +645,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     endContact();
     r.contacts = newContacts(); // physics audit C.4: this air's taps, close calls and smacks
     r.hoop = ringFrom(r.takeoffFrom); // the ring this take-off arms (sim/objects.js), or null
-    tricks.takeoff();
+    // control review C1: the take-off set from the approach, the duck and the pop (only off the snow)
+    const set = r.pendingSet !== undefined ? r.pendingSet : setKind(kind) ? readSet({ pop, perfect }) : null;
+    r.pendingSet = undefined;
+    tricks.takeoff(set);
+    r.takeoffSet = set;
+    r.leanRing.length = 0; r.duckT = 0; r.duckKeep = 0;
     r.railEta = -1;
     r.predictIn = 0;
     r.landing = predict();
@@ -649,8 +661,45 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (kind === 'drop' && r.landing.time < CLUSTER_DROP_AIR) r.takeoffFrom = null;
     tricks.setAir(r.landing.time); // controls fix: each flick trick takes a share of this air
     r.stats.takeoffs++;
-    emit({ type: 'takeoff', kind, from: r.takeoffFrom, vy, speed: r.speed, x: r.x, z: r.z, air: r.landing.time, lands: r.landing.surface, ...(pop ? { pop, perfect } : {}) });
+    emit({ type: 'takeoff', kind, from: r.takeoffFrom, vy, speed: r.speed, x: r.x, z: r.z, air: r.landing.time, lands: r.landing.surface, ...(pop ? { pop, perfect } : {}),
+      ...(set ? { tier: tricks.tierName(), set: { carve: set.carve, flat: set.flat, loaded: set.loaded, dir: set.dir || null } } : {}) });
+    // the pop's direction (or a pre-wind) starts its spin at the lip
+    if (set && set.dir) tricks.flick(set.dir, airLeft(), { thrown: true });
   }
+
+  // ---- control review C1: the take-off set (FABLE-CONTROL-SCHEME-REVIEW 3.6, 4.2)
+  const SET_KINDS = new Set(['lip', 'pop', 'perfect-pop', 'drop', 'hop']);
+  const setKind = (kind) => SET_KINDS.has(kind);
+  /** The duck's charge 0..1 (full at SET.CHARGE_FULL s), kept SET.CHARGE_KEEP s after the finger leaves it. */
+  const chargeNow = () => clamp((r.duckT - SET.CHARGE_FROM) / (SET.CHARGE_FULL - SET.CHARGE_FROM), 0, 1);
+  /** The approach over the last SET.WINDOW s of riding: carved one way (-1 | 1), a flat base, or neither. */
+  function readApproach() {
+    let T = 0, sum = 0, peak = 0;
+    for (const [dt, l] of r.leanRing) { T += dt; sum += l * dt; peak = Math.max(peak, Math.abs(l)); }
+    if (T < SET.WINDOW_MIN) return { carve: 0, flat: false, mean: T ? sum / T : 0 };
+    const m = sum / T;
+    if (Math.abs(m) >= SET.CARVE_IN) {
+      let keep = 0;
+      for (const [dt, l] of r.leanRing) if (Math.sign(l) === Math.sign(m) && Math.abs(l) > SET.FLAT_MAX) keep += dt;
+      if (keep >= SET.CARVE_KEEP * T) return { carve: Math.sign(m), flat: false, mean: m };
+    }
+    return { carve: 0, flat: Math.abs(m) < SET.FLAT_MAX && peak <= SET.FLAT_PEAK, mean: m };
+  }
+  /** The set for a take-off from the snow now: the approach, the duck's charge, the pop and its direction. */
+  function readSet({ pop = false, perfect = false } = {}) {
+    const a = readApproach();
+    // (a pop kept for the lip hands its charge and direction over in r.popCharge and r.popDir)
+    const loaded = pop && (r.popCharge ?? chargeNow()) >= SET.CHARGE_POINT;
+    let dir = r.popDir || null;
+    if (!dir && r.prewind && r.time - r.prewind.t <= JIB.PREWIND + 1e-9) dir = r.prewind.dir;
+    r.prewind = null; r.popDir = null; r.popCharge = undefined;
+    return { carve: a.carve, flat: a.flat, loaded, perfect: !!perfect, thrown: !!dir, dir };
+  }
+  /** Read-only, for the animation and the HUD: the approach, the lean, the duck's charge, the last tier. */
+  r.setView = () => {
+    const a = readApproach();
+    return { carve: a.carve, flat: a.flat, lean: a.mean, charge: chargeNow(), tier: r.takeoffSet ? tricks.tierName() : null, zone: r.setZone };
+  };
 
   function land(g) {
     r.y = g;
@@ -1257,7 +1306,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   function lipTakeoff() {
     const p = r.popAt;
     r.popAt = null;
-    if (p) takeoff(r.vy + p.up, p.perfect ? 'perfect-pop' : 'pop', { pop: true, perfect: p.perfect });
+    if (p) { r.popDir = p.dir; r.popCharge = p.charge; takeoff(r.vy + p.up, p.perfect ? 'perfect-pop' : 'pop', { pop: true, perfect: p.perfect }); }
     else takeoff(r.vy, 'lip');
   }
   /** How far short of its lip (x, z) is, along a kicker's run (in its own frame). */
@@ -1275,8 +1324,19 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.wallCooldown = Math.max(0, r.wallCooldown - dt);
 
     if (input.slash) emit({ type: 'slash' });
-    // press on snow: a tail butter that scores while held
-    if (input.press) r.pressT += dt;
+    // control review C1: where the set is read (a kicker's run, its last SET.WINDOW s), the approach's lean ring,
+    // the duck (a drag down kept: on a kicker's run a crouch that scores nothing) and a quiet side flick's pre-wind
+    const kRun = KICKER_BY_ID[kickerAt(r.x, r.z)];
+    r.kickerRun = !!kRun;
+    r.setZone = !!kRun && toLip(kRun, r.x, r.z) <= SET.WINDOW * Math.max(r.speed, 1);
+    const lean = clamp(input.lean ?? input.steer ?? 0, -1, 1);
+    r.leanRing.push([dt, lean]);
+    for (let T = r.leanRing.reduce((s, x) => s + x[0], 0); r.leanRing.length > 1 && T - r.leanRing[0][0] >= SET.WINDOW - 1e-9;) T -= r.leanRing.shift()[0];
+    if (input.pressDir === 'down') { r.duckT += dt; r.duckKeep = SET.CHARGE_KEEP; }
+    else if ((r.duckKeep -= dt) <= 0) { r.duckT = 0; r.duckKeep = 0; }
+    if (input.preFlick) r.prewind = { dir: input.preFlick.includes('left') ? 'left' : 'right', t: r.time };
+    // press on snow: a tail butter that scores while held (on a kicker's run it is the duck, and scores nothing)
+    if (input.press && !(r.kickerRun && input.pressDir === 'down')) r.pressT += dt;
     else if (r.pressT > 0) { if (r.pressT > 0.25) emit({ type: 'butter', time: r.pressT }); r.pressT = 0; }
     tricks.ground(dt, AIR.LAND_SNAP);
     if (r.wallRide) { stepWall(dt, input); return; }
@@ -1288,8 +1348,15 @@ export function createRider({ spawn = SPAWN } = {}) {
       const kz = perfect ? KICKER_BY_ID[zone.id] : null, mtn = !!(kz && kz.zone !== 'garden');
       if (perfect) r.speed = clamp(r.speed * (mtn ? RIDE.PERFECT_POP_SPEED_MOUNTAIN : RIDE.PERFECT_POP_SPEED), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
       // physics audit: a PERFECT POP off a mountain kicker adds upward speed by the kicker's size (launch.js)
-      const popUp = perfect ? (mtn ? perfectPopUp(kz) : RIDE.PERFECT_POP_UP) : RIDE.POP_UP;
+      // control review C1: a charged duck pops up to 1 + CHARGE_GAIN higher, but never in a gold zone or on a
+      // kicker's run (no tuned landing moves); there it raises the take-off's tier instead
+      const charge = chargeNow();
+      const popUp = (perfect ? (mtn ? perfectPopUp(kz) : RIDE.PERFECT_POP_UP) : RIDE.POP_UP) * (perfect || r.kickerRun ? 1 : 1 + SET.CHARGE_GAIN * charge);
       const vy = r.vy + popUp;
+      // the swipe's diagonal starts that spin at the take-off (control.js sends it on a kicker's run or from a duck)
+      const popDir = SET.DIAG_POP && input.popDir ? (input.popDir.includes('left') ? 'left' : 'right') : null;
+      r.popDir = popDir;
+      if (popDir && SET.LAUNCH_AIM) r.heading += (popDir === 'left' ? -1 : 1) * SET.LAUNCH_AIM_DEG * (Math.PI / 180);
       // a PERFECT POP off a kicker that starts a named gap over a box (K1 over D1, K4 over the bus) carries the
       // rider clear of the box, as a PERFECT POP on a rail carries them to the next rail of a gap (step 12)
       const gp = perfect && GAPS.find((g) => g.over && g.from === zone.id);
@@ -1300,12 +1367,13 @@ export function createRider({ spawn = SPAWN } = {}) {
       // flatter than the ramp still rising ahead, so popping off the ramp itself would come down on its face)
       const kr = KICKER_BY_ID[kickerAt(r.x, r.z)];
       // A set piece's kicker (the Plumb's YDK5) pops where it is popped: the trick there is timed off the ramp.
-      if (kr && kr.zone !== 'garden' && !SET_PIECE_KICKERS.has(kr.id) && toLip(kr, r.x, r.z) > LAUNCH.POP_AT_LIP) r.popAt = { up: popUp, perfect, t: r.time };
+      if (kr && kr.zone !== 'garden' && !SET_PIECE_KICKERS.has(kr.id) && toLip(kr, r.x, r.z) > LAUNCH.POP_AT_LIP) { r.popAt = { up: popUp, perfect, t: r.time, dir: popDir, charge }; r.popDir = null; }
       else { takeoff(vy, perfect ? 'perfect-pop' : 'pop', { pop: true, perfect }); return; }
     }
     // a kept pop that never met its lip (the rider rode off the kicker's side): it pops where the rider is
     if (r.popAt && (r.time - r.popAt.t > LAUNCH.POP_KEEP || !kickerAt(r.x, r.z))) {
       const p = r.popAt; r.popAt = null;
+      r.popDir = p.dir; r.popCharge = p.charge;
       takeoff(r.vy + p.up, p.perfect ? 'perfect-pop' : 'pop', { pop: true, perfect: p.perfect });
       return;
     }

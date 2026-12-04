@@ -94,7 +94,7 @@ test('chain: flick tricks raise the multiplier a step each, up to three an air; 
     }
     return tr.land();
   };
-  const res = air(['left', 'right', 'left', 'right']);
+  const res = air(['left', 'left', 'left', 'left']); // C0: one way only (right would check or shifty)
   const turned = res.tricks.filter((t) => t.family !== 'other');
   assert.deepEqual(turned.map((t) => t.mult), [1, 1 + CHAIN.STEP, 1 + 2 * CHAIN.STEP], 'three tricks, rising');
   assert.ok(ev.some((e) => e.type === 'trick-flourish' && e.kind === 'chain'), 'the fourth flick is a flourish');

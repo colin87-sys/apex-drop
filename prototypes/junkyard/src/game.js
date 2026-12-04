@@ -233,9 +233,13 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'trick-start' || e.type === 'trick-extend') {
         // under the name: which trick of this air it is and the chain multiplier it scores at
         const m = e.mult || 1, n = e.n || rider.tricks.state.airChain;
-        const sub = e.type === 'trick-extend' ? 'BIGGER' : e.kind === 'shifty' ? '' : `TRICK ${n}${m > 1 ? `  ·  CHAIN x${m % 1 ? m.toFixed(1) : m}` : ''}`;
+        // control review C1: the take-off's tier word over the first trick (nothing for LATE)
+        const tw = e.type === 'trick-start' && e.tier && e.tier !== 'LATE' && n === 1 ? `${e.tier}  ·  ` : '';
+        const sub = e.type === 'trick-extend' ? 'BIGGER' : e.kind === 'shifty' ? '' : `${tw}TRICK ${n}${m > 1 ? `  ·  CHAIN x${m % 1 ? m.toFixed(1) : m}` : ''}`;
         hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', sub);
       }
+      // control review C0: an opposite flick stops the spin on its next half turn
+      if (e.type === 'trick-check') hud.trickName(e.name, TRICK_ACCENT[e.kind] || '#fff', 'CHECKED', 700);
       if (e.type === 'trick-flourish') hud.trickName(e.kind === 'chain' ? 'STYLE!' : 'STYLE!', '#fff', e.kind === 'chain' ? 'CHAIN FULL THIS AIR' : '', 600);
       if (e.type === 'boost') { hud.stamp('BOOST!'); chase.shake(0.05); }
       if (e.type === 'boost-ready') hud.note('BOOST READY · DOUBLE TAP', 1200);

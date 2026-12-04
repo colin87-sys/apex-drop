@@ -21,13 +21,15 @@ const flickAt = (ta, at, dir) => (ta >= at && ta < at + 1 / 119 ? dir : null);
 const GRAB_CYCLE = ['indy', 'method', 'tail', 'mute', 'stalefish'];
 /** Scripted airs on the `main` line. `from`: the take-off id that starts the window; script(ta) gives the input in the air. */
 export const SCENARIOS = {
-  cork1440: { from: 'BFS2', script: (ta) => ({ flick: flickAt(ta, 0.05, 'up-left'), hold: ta > 0.27, grab: ta < 0.6 ? 'indy' : ta < 0.9 ? 'stalefish' : 'method' }) },
+  // control review C1: the cork 1440 needs a WOUND take-off; the autopilot's lip roll is POPPED (720 at most), so the
+  // scenario states its tier (`tier`, handed to the director at the take-off)
+  cork1440: { from: 'BFS2', tier: 3, script: (ta) => ({ flick: flickAt(ta, 0.05, 'up-left'), hold: ta > 0.27, grab: ta < 0.6 ? 'indy' : ta < 0.9 ? 'stalefish' : 'method' }) },
   spin540: { from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left'), hold: ta > 0.27 && ta < 0.62, grab: 'indy' }) },
   flip: { from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'up'), hold: false, grab: null }) },
   plain: { from: 'BFS1', script: () => ({ flick: null, hold: false, grab: null }) },
   lateSpin: { from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 1.75, 'left'), hold: ta > 0.3 && ta < 1.2, grab: 'method' }) },
   grabSwitch: { from: 'BFS2', script: (ta) => ({ flick: null, hold: ta > 0.1 && ta < 2.0, grab: GRAB_CYCLE[Math.floor(ta / 0.3) % 5] }) },
-  perfectPop: { pop: true, script: (ta) => ({ flick: flickAt(ta, 0.05, 'up-left'), hold: ta > 0.27, grab: ta < 0.6 ? 'indy' : 'method' }) },
+  perfectPop: { pop: true, tier: 3, script: (ta) => ({ flick: flickAt(ta, 0.05, 'up-left'), hold: ta > 0.27, grab: ta < 0.6 ? 'indy' : 'method' }) },
   rail: { rail: true, script: () => ({}) },
 };
 export const SCENARIO_NAMES = Object.keys(SCENARIOS);
@@ -75,6 +77,7 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
     const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step: (dt) => {
       prev = snapRider(r);
       const inp = ap.input(r);
+      if (sc.tier != null && r.mode !== 'AIR') r.pendingSet = { tier: sc.tier };
       if (t0 !== null && !sc.rail && r.mode === 'AIR' && landT === null) Object.assign(inp, sc.script(r.time - t0));
       r.step(dt, inp);
     } });

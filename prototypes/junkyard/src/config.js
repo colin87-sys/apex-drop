@@ -377,6 +377,48 @@ export const STYLE = {
   FRESH_ENTRIES: 6,
 };
 
+// ---- Take-off set and spin commitment (FABLE-CONTROL-SCHEME-REVIEW sections 4.2, 4.3; stages C0 and C1).
+// Every threshold of the take-off and the air commitment lives here. The rotation is set at the lip: a set score
+// of 0..3 (thrown from the lip, the approach, the pop) picks a tier, and the tier caps how much rotation the air
+// can reach. Once a spin goes one way it cannot reverse: an opposite flick checks it (it ends on the next half turn).
+// Rates: POPPED, SET and WOUND keep today's director rates (normal play is never slower than before C0); only a
+// LATE take-off turns slower. Tiers differ by their ceiling. With COMMIT false and DEFAULT_TIER 3 the director is
+// today's, which tests/set.test.mjs checks.
+const SET_DEG = Math.PI / 180;
+export const SET = {
+  COMMIT: true, // false: no commitment, any flick any way (today)
+  // name, flick rate cap, hold (tucked) rate, most a hold may push it to (and corks' cap), most half turns, flips
+  TIERS: [
+    { name: 'LATE', flick: 400 * SET_DEG, hold: 520 * SET_DEG, holdMax: 520 * SET_DEG, halves: 2, flips: 1, cork: false },
+    { name: 'POPPED', flick: 640 * SET_DEG, hold: 760 * SET_DEG, holdMax: 880 * SET_DEG, halves: 4, flips: 1, cork: true },
+    { name: 'SET', flick: 640 * SET_DEG, hold: 760 * SET_DEG, holdMax: 880 * SET_DEG, halves: 6, flips: 2, cork: true },
+    { name: 'WOUND', flick: 640 * SET_DEG, hold: 760 * SET_DEG, holdMax: 880 * SET_DEG, halves: 8, flips: 3, cork: true },
+  ],
+  DEFAULT_TIER: 2, // a take-off that passes no set (the autopilot, a tow pop, a wall, the tests): SET
+  TOUCH_MIN_TIER: 1, // after touching something in the air (a bonk, a rail): POPPED at least, both signs free
+  GRACE: 0.35, // s of air in which a flick counts as thrown from the lip (+1)
+  CHECK_RATE_MIN: 360 * SET_DEG, // a checked spin never turns slower than this to its half turn
+  HARDWAY_MUL: 1.25, // a spin against the carve: named HARDWAY, scores this much more
+  CAB_NAMES: true, // SW FS spins are named CAB
+  // -- the approach (C1): the finger's lean over the last WINDOW s of riding before any take-off
+  WINDOW: 0.5,
+  WINDOW_MIN: 0.4, // s of riding the window needs before it reads a carve or a flat base
+  CARVE_IN: 0.25, // mean lean this far to one side: carved that way
+  CARVE_KEEP: 0.6, // and leaning that way (past FLAT_MAX) for this share of the window (a 0.2 s swipe is no carve)
+  FLAT_MAX: 0.12, // mean under this ...
+  FLAT_PEAK: 0.3, // ... and never past this: a flat base (powers flips)
+  STEER_SCALE: 0.5, // in the set zone (a kicker's run, WINDOW s from the lip) the finger's lean steers at half
+  // -- the duck and the swiped pop (C1)
+  CHARGE_FROM: 0.15, // s of duck before the charge starts
+  CHARGE_FULL: 0.6, // s of duck for a full charge
+  CHARGE_POINT: 0.5, // a charge this big is the set's +1 pop point (a PERFECT POP is too)
+  CHARGE_KEEP: 0.25, // s a charge survives after the finger leaves the duck (the flick up out of it lifts it)
+  CHARGE_GAIN: 0.5, // outside a kicker's run a full charge pops POP_UP * (1 + this); on a kicker's run no extra height
+  DIAG_POP: true, // a flick up-left or up-right on a kicker's run or out of a duck pops and starts that spin
+  LAUNCH_AIM: false, // the swipe's angle turning the launch heading (owner decision 1: off)
+  LAUNCH_AIM_DEG: 4, // at most, when LAUNCH_AIM is on
+};
+
 // ---- Gestures (CSS pixels, milliseconds) ----
 export const GESTURE = {
   STEER_PX: 70,
