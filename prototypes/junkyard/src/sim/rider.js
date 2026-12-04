@@ -226,6 +226,8 @@ export function wallLocal(g, x, z) {
 }
 /** A point of a wall's face: d m from its foot across, v along (world [x, z]); for the view's gold zones. */
 export const wallSurfacePoint = (g, d, v) => wallPoint(g, d, v);
+/** Pipe plan P3 (the lip marker): the profile left from d to the lip, and the lip's height at v. */
+export const wallArcLeft = (g, d, v) => wallArc(g, d, v);
 function wallPoint(g, d, v) {
   const u = g.e.x0 + g.side * d;
   return g.fr ? toWorldFrame(g.fr, u, v) : [u, v];
@@ -638,7 +640,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   // (physics audit C3: with the park's colliders, so r.landing.hit names a solid or overhead object ahead)
   const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null }, colliders: true });
 
-  function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false, trick = {} } = {}) {
+  function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false, trick = {}, over = null } = {}) {
     r.exitFrom = null;
     // park v2 (corrections C48, C54): off a mountain kicker the rider's speed is its speed along the lip, so the
     // launch keeps that speed in the lip's direction: horizontal v cos(lip), upward v sin(lip). (On the ground the
@@ -693,7 +695,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (kind === 'drop' && r.landing.time < CLUSTER_DROP_AIR) r.takeoffFrom = null;
     tricks.setAir(r.landing.time); // controls fix: each flick trick takes a share of this air
     r.stats.takeoffs++;
-    emit({ type: 'takeoff', kind, from: r.takeoffFrom, vy, speed: r.speed, x: r.x, z: r.z, air: r.landing.time, lands: r.landing.surface, ...(pop ? { pop, perfect } : {}),
+    emit({ type: 'takeoff', kind, from: r.takeoffFrom, vy, speed: r.speed, x: r.x, z: r.z, air: r.landing.time, lands: r.landing.surface, ...(pop ? { pop, perfect } : {}), ...(over !== null ? { over } : {}),
       ...(set ? { tier: tricks.tierName(), set: { carve: set.carve, flat: set.flat, loaded: set.loaded, dir: set.dir || null } } : {}) });
     // the pop's direction (or a pre-wind) starts its spin at the lip
     if (set && set.dir) tricks.flick(set.dir, airLeft(), { thrown: true });
@@ -1298,6 +1300,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     }
     // a pop on the way up is kept for the lip; a later one replaces it (a tap in the band upgrades it to PERFECT)
     if (popIn && w.ws > 0) {
+      // (pipe plan P3: the pop taken, for the display: the ring flashes and the rider compresses)
+      if (!w.pop || (r.wallZone && !w.perfect)) emit({ type: 'pop-held', wall: q.id, zone: !!r.wallZone });
       w.pop = 1;
       w.perfect = w.perfect || r.wallZone;
       if (popDir) w.popDir = popDir;
@@ -1320,7 +1324,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     // (pipe plan P1: also when the steer turns it down; a lock released by a hard steer away does)
     if (Math.max(ws0, wsIn) > 0 && w.ws <= 0) {
       w.top = wallHeight(g, w.d, w.v);
-      emit({ type: 'wall', id: q.id, kind: 'carve', top: w.top, height: g.H * taperAt(g, w.v) });
+      // (pipe plan P3: `short`, a locked wall that still turned under its lip: the display says MORE SPEED)
+      emit({ type: 'wall', id: q.id, kind: 'carve', top: w.top, height: g.H * taperAt(g, w.v), ...(w.lock ? { short: true } : {}) });
     }
     w.d += w.ws * Math.cos(th) * dt;
     w.v += w.va * ca * dt;
@@ -1402,7 +1407,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     // a tap just after an unpopped lip still pops it (LATE_POP)
     r.lateWall = popped ? null : { t: r.time, ws: w.ws, sin: Math.sin(thL), ca, N: g.N, inward, g, id: q.id, drop: q.bank ? 0 : Math.max(0.3, wallHeight(g, g.xr, w.v) - wallHeight(g, g.xr - PIPE.REENTRY, w.v)) };
     if (popped) { emit({ type: 'pop', perfect, zone: perfect ? q.id : null, wall: q.id }); if (perfect) addMeter(BOOST.PER_PERFECT_POP); }
-    takeoff(vy, 'quarter', { from: q.id, pop: popped, perfect, trick });
+    // (pipe plan P3: `over`, the height the air rises over the lip, for the HUD: U^2 / 2 g cos(a) across the pipe)
+    takeoff(vy, 'quarter', { from: q.id, pop: popped, perfect, trick, over: U * U / (2 * AIR.GRAVITY * ca) });
     if (trick.thrown) tricks.flick(trick.thrown, airLeft(), { thrown: true }); // a bank: no set, the spin still starts
   }
 
@@ -1446,7 +1452,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     emit({ type: 'pop', perfect, zone: perfect ? q.id : null, wall: q.id });
     if (perfect) addMeter(BOOST.PER_PERFECT_POP);
     emit({ type: 'wall', id: q.id, kind: 'exit', x: r.x, z: r.z });
-    takeoff(vy, 'quarter', { from: q.id, pop: true, perfect, trick });
+    takeoff(vy, 'quarter', { from: q.id, pop: true, perfect, trick, over: U * U / (2 * AIR.GRAVITY * ca) });
     r.exitFrom = q.id;
     if (trick.thrown) tricks.flick(trick.thrown, airLeft(), { thrown: true });
   }
@@ -1479,6 +1485,8 @@ export function createRider({ spawn = SPAWN } = {}) {
       const w = r.wallRide;
       w.lock = wallLocks(g) && out >= Math.sin(PIPE.LOCK_MIN) * Math.hypot(alongH, out);
       w.pumpLeft = PIPE.AUTO_PUMP;
+      // pipe plan P3: tell the display whether this wall locked (no: the line was too shallow: MORE ANGLE)
+      if (wallLocks(g)) emit({ type: 'wall-lock', id: g.q.id, lock: w.lock, why: w.lock ? null : 'angle' });
       // pipe plan P5: a steered line into a pipe wall at EXIT_ANGLE or more is an exit line (it leaves on a pop)
       w.exit = !!(g.q.pipe && g.q.exit !== false && out >= Math.sin(PIPE.EXIT_ANGLE) * Math.hypot(alongH, out) && r.time - r.steerAt <= PIPE.EXIT_STEER_T);
       if (r.wallPre !== null && r.time - r.wallPre <= PIPE.PRE_BUFFER + 0.1) { w.pop = 1; w.popDir = r.wallPreDir; w.charge = r.wallPreCharge; }

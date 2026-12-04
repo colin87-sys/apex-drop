@@ -80,6 +80,7 @@ export const ANIM = {
   POP_LOADED: 0.07, // s: a charged pop starts at its loaded key (the duck has already loaded the legs)
   CHECK_ARMS: 0.5, CHECK_IN: 0.15, CHECK_OUT: 0.25, // rad and s: a check opens the arms out to the sides
   CROUCH_CARVE: 0.05, // m of crouch at full steer at speed
+  LOCK_CROUCH: 0.05, // m: pipe plan P3, the crouch up a locked wall
   LEAN_BODY: 0.22, // rad of upper-body lean into a turn (the view rolls the whole figure too)
   HEAD_LOOK: 0.55, // rad, the most the head turns toward where the rider is going
   ROCKET: false, // a long method may become a rocket air. Off: its entry (the second hand crossing to the toe edge
@@ -152,6 +153,8 @@ export function riderState(r, { zone = false, paused = false } = {}) {
     paused,
     // control review: the take-off set (read-only), and whether the duck is held
     set: typeof r.setView === 'function' ? r.setView() : null, duck: (r.duckT || 0) > 0,
+    // pipe plan P3: riding up a locked wall (the transition crouch)
+    wallLock: !!(r.wallRide && r.wallRide.lock && r.wallRide.ws > 0),
   };
 }
 
@@ -222,6 +225,7 @@ export function createRiderAnim() {
         // physics audit C4: a smack staggers the rider (the sketchy landing's arms-out check and recover, about the
         // sim's 0.45 s r.stagger) and jolts the crouch; a beam tap or wire tap gives a small kick of the legs
         case 'smack': play('board_land_sketchy', { fadeIn: 0.04, fadeOut: 0.2, end: 0.5 }); crouchV -= 0.5; break;
+        case 'pop-held': crouchV -= 0.3; break; // pipe plan P3: a pop taken on a wall compresses the rider
         case 'graze': if (e.how === 'tap' || e.how === 'wire' || e.how === 'roof') crouchV -= 0.25; break;
         case 'tow': if (e.phase === 'on') play('board_gate_hop', { fadeOut: 0.2 }); break;
         case 'respawn': pushT = 1.0; break;
@@ -379,7 +383,8 @@ export function createRiderAnim() {
       mirrored = acc > 0 && mw > 0.5 * acc;
       // ---- code layers ----
       // 1. crouch: a spring the landings kick, plus a little through hard carves at speed
-      const want = s.mode === 'RIDE' ? -ANIM.CROUCH_CARVE * Math.abs(s.steer) * clamp(s.speed / 16, 0, 1) : 0;
+      // (pipe plan P3: and the transition crouch while a locked wall carries the rider up)
+      const want = s.mode === 'RIDE' ? -ANIM.CROUCH_CARVE * Math.abs(s.steer) * clamp(s.speed / 16, 0, 1) - (s.wallLock ? ANIM.LOCK_CROUCH : 0) : 0;
       crouchV += ((want - crouch) * 90 - crouchV * 14) * dt;
       crouch = clamp(crouch + crouchV * dt, -0.16, 0.02);
       // the landing sink: stiff on the way down, soft on the way up (feel plan 3.2)
