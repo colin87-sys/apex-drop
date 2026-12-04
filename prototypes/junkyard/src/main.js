@@ -17,7 +17,11 @@ const fpsEl = document.getElementById('fps');
 const params = new URLSearchParams(location.search);
 const view = params.get('view') || 'look';
 
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+// Start flags for comparisons on a phone (perf plan stage 0), each read once: ?aa=0 no MSAA, ?pr=<n> a fixed pixel
+// ratio (governor off), ?hud=0 no HUD or streak canvas, ?fx=0 no particles (game.js), ?shadow=0 no shadow map
+// (lookScene.js), ?adapt=0 no governor.
+const flagPR = Number(params.get('pr')) > 0 ? Math.min(3, Number(params.get('pr'))) : 0;
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: params.get('aa') !== '0', powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -107,7 +111,16 @@ const showCounter = params.has('stats') || navigator.webdriver || view !== 'look
 if (!showCounter) fpsEl.style.display = 'none';
 let last = performance.now(), frames = 0, fpsT = 0, fps = 0, rendered = 0;
 // the ?perf=1 overlay (a long press on the pause button toggles it too); the worst frame after the title is kept
-const perf = view === 'look' ? createPerfOverlay({ show: params.get('perf') === '1' }) : null;
+const perf = view === 'look' ? createPerfOverlay({ show: params.get('perf') === '1', build: typeof __JJ_BUILD__ !== 'undefined' ? __JJ_BUILD__ : 'dev' }) : null;
+// what perf.frame reads each frame (one object, refilled)
+const perfInfo = { cpu: 0, sim: 0, steps: 0, draw: 0, hud: 0, tile: 0, calls: 0, triangles: 0, snowTris: 0, queued: 0, shadows: 0, parts: 0, w: 0, h: 0, ratio: 1, level: 0, tier: '', scale: 1, x: undefined, z: undefined };
+let drawMs = 0;
+window.addEventListener('jj:perf-copy', () => {
+  if (!perf || !game) return;
+  const text = perf.report({ view: { w: innerWidth, h: innerHeight, dpr: +(window.devicePixelRatio || 1).toFixed(2) } });
+  const done = (ok) => game.hud.perfCopied(text, ok);
+  try { navigator.clipboard.writeText(text).then(() => done(true), () => done(false)); } catch { done(false); }
+});
 let streamMs = 0, worstAfterTitle = 0, workMax = 0;
 // ?drive=1 (tools): after the first frames the page stops its own loop and the tool runs frames with
 // window.__tick(n, { dt, render }): n frames of dt seconds each, the last one rendered when `render`. The snow
@@ -128,7 +141,9 @@ function frame(now, { fixedDt = 0, render = true } = {}) {
   loop.advance(dt);
   if (game) game.frame(dt, window.innerHeight > window.innerWidth);
   scene.userData.update?.(dt, simTime, camera);
+  const tDraw = performance.now();
   if (render) { if (sheet) sheet.render(renderer); else renderer.render(scene, camera); }
+  drawMs = render ? performance.now() - tDraw : 0;
   rendered++;
   const info = renderer.info.render;
   const ts = scene.userData.terrain?.stats, ns = scene.userData.nearShadow?.state;
@@ -136,7 +151,14 @@ function frame(now, { fixedDt = 0, render = true } = {}) {
   if (ns) frame.shadows = ns.renders;
   const workMs = performance.now() - t0;
   if (game && game.playing !== undefined && rendered > 3) { worstAfterTitle = Math.max(worstAfterTitle, realMs); workMax = Math.max(workMax, workMs); }
-  if (perf) perf.frame(realMs, now / 1000, { calls: info.calls, triangles: info.triangles, snowTris: ts?.snowTris || 0, queued: ts?.queued || 0, scale: appliedScale, shadows: ns?.renders || 0, tier: scene.userData.shadowInfo?.tier });
+  if (perf) {
+    const P = perfInfo, pt = game?.perfTimes;
+    P.cpu = workMs; P.sim = pt ? pt.sim : 0; P.steps = pt ? pt.steps : 0; P.hud = pt ? pt.hud : 0; P.draw = drawMs; P.tile = ts?.frameBuildMs || 0;
+    P.calls = info.calls; P.triangles = info.triangles; P.snowTris = ts?.snowTris || 0; P.queued = ts?.queued || 0; P.shadows = ns?.renders || 0;
+    P.parts = game ? game.fx.count() : 0; P.w = canvas.width; P.h = canvas.height; P.ratio = renderer.getPixelRatio(); P.scale = appliedScale;
+    P.tier = scene.userData.shadowInfo?.tier || ''; P.x = game && game.playing ? game.rider.x : undefined; P.z = game ? game.rider.z : undefined;
+    perf.frame(realMs, now / 1000, P);
+  }
   frames++; fpsT += realMs / 1000;
   if (fpsT >= 0.5) {
     fps = frames / fpsT; frames = 0; fpsT = 0;
@@ -147,7 +169,7 @@ function frame(now, { fixedDt = 0, render = true } = {}) {
     }
   }
   window.__jj = { fps, simTime, steps: loop.steps, calls: info.calls, triangles: info.triangles, renderScale: appliedScale, pixelRatio: renderer.getPixelRatio(), tier: scene.userData.shadowInfo?.tier, tierReason: scene.userData.shadowInfo?.reason, adaptive: !!adaptive,
-    frameMs: realMs, workMs, workMax, worstAfterTitle, perf: perf?.stats(), perfVisible: !!perf?.visible,
+    frameMs: realMs, workMs, workMax, worstAfterTitle, get perf() { return perf?.stats(); }, perfVisible: !!perf?.visible,
     snow: ts ? { tris: ts.snowTris, calls: ts.snowCalls, byLevel: { tris: ts.tris, calls: ts.calls }, queued: ts.queued, built: ts.built, cached: ts.cached, sliceMax: ts.sliceMax, sliceLast: ts.frameSliceMax, buildMsMax: ts.buildMsMax, frameBuildMs: ts.frameBuildMs, l1: `${ts.l1Built}/${ts.l1Total}` } : null,
     shadow: ns ? { renders: ns.renders, lastMs: ns.lastMs, cx: ns.cx, cz: ns.cz } : null };
   if (game) {
@@ -170,7 +192,15 @@ resize();
 buildView().then((r) => {
   if (r.static) { window.__shotReady = true; return; }
   basePR = scene.userData.shadowInfo?.basePixelRatio || renderer.getPixelRatio();
-  if (game && adaptWanted) adaptive = createAdaptiveScale();
+  if (flagPR) { basePR = flagPR; renderer.setPixelRatio(flagPR); }
+  if (game && adaptWanted && !flagPR) adaptive = createAdaptiveScale();
+  if (game && params.get('hud') === '0') {
+    // ?hud=0: the HUD and the streak canvas hidden (the pause button stays, for the overlay and COPY PERF)
+    game.hud.root.style.visibility = 'hidden';
+    game.hud.root.querySelector('.pause').style.visibility = 'visible';
+    game.hud.root.querySelector('.paused').style.visibility = 'visible';
+    if (game.fx.canvas) game.fx.canvas.style.display = 'none';
+  }
   window.__adaptive = adaptive;
   requestAnimationFrame(frame);
 }).catch((e) => { console.error(e); fpsEl.textContent = String(e); });

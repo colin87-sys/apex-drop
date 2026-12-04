@@ -76,7 +76,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const lipMarker = buildLipMarker(); // pipe plan P3: the lip marker and its ring on a locked wall
   scene.add(lipMarker.mesh);
   const towHandle = createTowHandle(scene);
-  const fx = createEffects(scene, { quality: scene.userData.shadowInfo?.tier === 'low' ? 0.5 : 1 });
+  const fx = createEffects(scene, { quality: scene.userData.shadowInfo?.tier === 'low' ? 0.5 : 1, particles: params.get('fx') !== '0' });
   const tracks = renderer ? createTracks(renderer) : null;
   const sfx = createSfx();
   let score = createScore();
@@ -529,7 +529,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // fun pass 1c: the hit pause after a PERFECT POP holds the simulation (real time, never during a fast-forward)
     let held = false;
     if (game.hitPause > 0) { game.hitPause -= dt; held = true; }
+    const tSim = performance.now(), steps0 = loop.steps;
     const alpha = freeze || game.paused ? 1 : held ? loop.advance(0) : loop.advance(dt * game.timeScale * hang);
+    game.perfTimes.sim = performance.now() - tSim; game.perfTimes.steps = loop.steps - steps0;
     handleEvents();
     const adt = freeze ? 0 : held ? dt * 0.05 : Math.min(dt, 0.1) * game.timeScale * hang;
     // animation plan A1: the finger's pull and push reach the rider's pose at once (drawn only)
@@ -629,6 +631,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       shell.update({ mode: rider.mode, zoneAhead, ring });
     }
     if (game.playing) hintStep();
+    const tHud = performance.now();
     hud.setSpeed(rider.speedKmh());
     hud.setBoost(rider.meter, rider.burstT / BOOST.TIME);
     hud.setChain(rider.tricks.chainMul(), rider.tricks.state.chain, CHAIN.MAX_STEPS);
@@ -643,7 +646,10 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       hud.grabHint(on ? { at, sel: ['up', 'down', 'left', 'right'].includes(dir) ? dir : null, labels, name: grabLabel(g, st.grabT >= TRICK.TWEAK_AFTER) } : null); }
     hud.setLink(score.linkMul(), score.linkTimer(), game.playing || !titleMode ? score.lane : null);
     hud.setLine({ run: score.runTotal(), shown: score.shownMul(), pace: score.pace(), total: score.line ? score.lineTotal() : 0, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line, fade: score.lineFade(), style: score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0 });
+    game.perfTimes.hud = performance.now() - tHud;
   };
+  // the perf overlay's split (perf plan stage 0): the fixed steps of this frame and the HUD block's JavaScript
+  game.perfTimes = { sim: 0, steps: 0, hud: 0 };
   /** Run the simulation for `seconds` at once (tools): stamps tracks as it goes, calls onStep(rider) each step. */
   game.simulate = (seconds, onStep) => {
     for (let t = 0; t < seconds; t += SIM.DT) {

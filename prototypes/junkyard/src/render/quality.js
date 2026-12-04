@@ -84,3 +84,27 @@ export function createAdaptiveScale(opts = {}) {
   };
   return a;
 }
+
+// ---- The display's refresh period (perf plan v2-perf2, stage 0 and 1) ----
+// A frame interval on a phone is a whole number of refresh periods, so the period is read from the short end of the
+// recent intervals (the 20th percentile) and snapped to a known refresh rate. Pure, no allocation per call.
+
+export const PERIODS = [1000 / 120, 1000 / 90, 1000 / 60, 1000 / 30];
+
+/** The nearest known refresh period (ms) to `ms`. */
+export function snapPeriod(ms) {
+  let best = PERIODS[2], d = Infinity;
+  for (const p of PERIODS) { const e = Math.abs(Math.log(ms / p)); if (e < d) { d = e; best = p; } }
+  return best;
+}
+
+/**
+ * The refresh period from the frame intervals in `buf[0..n)` (a scratch typed array is sorted in place, so pass a copy),
+ * or `fallback` when there are too few.
+ */
+export function estimatePeriod(buf, n, fallback = 1000 / 60) {
+  if (n < 20) return fallback;
+  const a = buf.subarray(0, n).sort();
+  return snapPeriod(a[Math.floor(n * 0.2)]);
+}
+
