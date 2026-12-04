@@ -229,7 +229,11 @@ export function createSfx() {
         case 'pop': tone(190, { to: 95, d: 0.12, peak: 0.35 }); burst({ type: 'highpass', freq: 3000, d: 0.04, peak: 0.2 }); break;
         case 'land': {
           const k = Math.max(0.2, Math.min(1, (o.drop || 1) / 4));
-          tone(80, { to: 45, d: 0.22, peak: 0.5 * k }); burst({ freq: 500, d: 0.18 + 0.12 * k, peak: 0.45 * k }); break;
+          tone(80, { to: 45, d: 0.22, peak: 0.5 * k }); burst({ freq: 500, d: 0.18 + 0.12 * k, peak: 0.45 * k });
+          // feel plan 4: a spray-hiss tail after the thump, and the wind ducks so the thump reads
+          if (FEEL.LAND_HISS > 0) burst({ type: 'highpass', freq: 3000, a: 0.03, d: 0.4, peak: FEEL.LAND_HISS * k, at: 0.04 });
+          state.windDip = now() + FEEL.WIND_DIP_TIME;
+          break;
         }
         case 'bonk': {
           const f = BONK_TONE[o.id] || 300;
@@ -277,8 +281,16 @@ export function createSfx() {
       loops.grind.f.frequency.setTargetAtTime(concrete ? 1400 : 5200, t, 0.05);
       // wind: from WIND_FROM to WIND_FULL m/s, the level and the filter rise together; louder in the air
       const wk = Math.max(0, Math.min(1, (sp - FEEL.WIND_FROM) / (FEEL.WIND_FULL - FEEL.WIND_FROM)));
-      const wg = FEEL.WIND_GAIN * wk * wk * (r.mode === 'AIR' ? FEEL.WIND_AIR : 1);
-      loops.wind.g.gain.setTargetAtTime(wg * m, t, 0.12);
+      const dip = t < (state.windDip || 0) ? FEEL.WIND_DIP : 1;
+      const wg = FEEL.WIND_GAIN * wk * wk * (r.mode === 'AIR' ? FEEL.WIND_AIR : 1) * dip;
+      loops.wind.g.gain.setTargetAtTime(wg * m, t, FEEL.WIND_TC);
+      // feel plan 4: an edge swish at each change of edge above SWISH_FROM m/s, at most one per SWISH_GAP s
+      const edge = r.mode === 'RIDE' && Math.abs(r.lean || 0) > 0.05 ? Math.sign(r.lean) : 0;
+      if (FEEL.SWISH > 0 && edge && state.edge && edge !== state.edge && sp > FEEL.SWISH_FROM && t - (state.swishT || 0) > FEEL.SWISH_GAP && !state.muted) {
+        state.swishT = t;
+        burst({ type: 'bandpass', freq: 1200, q: 1.1, a: 0.04, d: 0.14, peak: FEEL.SWISH, to: 3000 });
+      }
+      if (edge) state.edge = edge;
       loops.wind.f.frequency.setTargetAtTime(FEEL.WIND_HZ[0] + (FEEL.WIND_HZ[1] - FEEL.WIND_HZ[0]) * wk, t, 0.15);
       loops.wind.f2.frequency.setTargetAtTime(600 + 1400 * wk, t, 0.15);
       const tow = r.mode === 'GRIND' && r.grind && r.grind.kind === 'tow';
