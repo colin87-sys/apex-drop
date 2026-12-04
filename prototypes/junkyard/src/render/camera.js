@@ -167,9 +167,13 @@ export function createChaseCamera(camera) {
         cy = (fy + F.HIP - dist * Math.sin(st.pitch)) * (1 - rb) + (fy + height) * rb;
         // the landing sink: a damped spring on the aim, kicked by onLand
         const w = 2 * Math.PI * F.SINK_HZ;
-        const push = st.sinkT > 0 ? st.sinkA * Math.min(1, st.sinkT / dt) : 0;
-        st.sinkT = Math.max(0, (st.sinkT || 0) - dt);
-        st.sinkV += (push - w * w * st.sink - 2 * F.SINK_ZETA * w * st.sinkV) * dt; st.sink += st.sinkV * dt;
+        // in steps of at most 1/120 s, so a long frame (dt is allowed up to 0.25 s) cannot blow the spring up
+        for (let left = dt; left > 1e-6;) {
+          const h = Math.min(left, 1 / 120); left -= h;
+          const push = st.sinkT > 0 ? st.sinkA * Math.min(1, st.sinkT / h) : 0;
+          st.sinkT = Math.max(0, (st.sinkT || 0) - h);
+          st.sinkV += (push - w * w * st.sink - 2 * F.SINK_ZETA * w * st.sinkV) * h; st.sink += st.sinkV * h;
+        }
       } else {
         cx = fx - sx * dist; cz = fz - sz * dist;
         cy = fy + height + st.dip - CAMERA.DROP_DIP * st.drop;

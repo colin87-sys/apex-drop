@@ -51,3 +51,16 @@ test('arcade profile: still the camera from before the plan (shake, fixed pitch,
   assert.ok(arcade.M7.roll > 0.5, `landing shake roll ${arcade.M7.roll.toFixed(2)} deg`);
   assert.ok(arcade.M9.lag > 0.4, `yaw lag ${arcade.M9.lag.toFixed(2)} s`);
 });
+
+test('a long render frame (dt 0.25 s, as main.js allows) cannot blow up the landing sink spring', async () => {
+  const THREE = await import('three');
+  const { createChaseCamera } = await import('../src/render/camera.js');
+  const { createRider } = await import('../src/sim/rider.js');
+  const { SPAWN } = await import('../src/park/zones.js');
+  const r = createRider({ spawn: SPAWN });
+  const c = createChaseCamera(new THREE.PerspectiveCamera(60, 2, 0.3, 5000));
+  c.reset(r); c.onLand(10);
+  let mx = 0;
+  for (let i = 0; i < 20; i++) { c.update(r, 0.25); mx = Math.max(mx, Math.abs(c.state.sink)); }
+  assert.ok(mx < 1.5 && Math.abs(c.state.sink) < 0.01, `sink peaked at ${mx.toFixed(2)} m, ended at ${c.state.sink.toFixed(3)} m`);
+});
