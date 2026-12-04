@@ -186,6 +186,8 @@ export function atlasRect(key) {
   // lane themes L4: the lane signs' faces, an icon and a word, in the bottom row
   const si = SIGN_FACES.indexOf(key);
   if (si >= 0) return rect(si * SLOT_W, 1536, SLOT_W, SLOT_H);
+  // round 2 N5: the trail signs' faces and the split sign's sub-line, in the free slots
+  if (TRAIL_SLOTS[key]) return rect(...TRAIL_SLOTS[key], SLOT_W, SLOT_H);
   throw new Error(`no atlas slot ${key}`);
 }
 
@@ -224,6 +226,63 @@ function drawSignFace(ctx, key, x, y, w, h) {
   const tw = ctx.measureText(word).width;
   if (tw > room) { size *= room / tw; ctx.font = `900 ${size}px "JJ Spray", "Impact", system-ui, sans-serif`; }
   ctx.fillText(word, ix + s * 1.2, h * 0.52);
+  ctx.restore();
+}
+
+// Round 2 N5 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 6.4): the wooden trail signs' faces (an icon and the route's
+// name, burnt-in ink over the board's wood) and the split sign's second line under STREET. [x, y] of each slot.
+export const TRAIL_FACES = {
+  'TRAIL GLADE': { word: 'THE GLADE', icon: 'fir' },
+  'TRAIL PASS': { word: 'THE PASS', icon: 'cliff' },
+  'TRAIL GUT': { word: 'THE GUT', icon: 'gate' },
+  'TRAIL SPINE': { word: 'THE SPINE', icon: 'arrow' },
+  'TRAIL CLIFF': { word: 'CLIFF 6 m', icon: 'drop' },
+  'SUB BACKCOUNTRY': { word: 'via BACKCOUNTRY', icon: 'fir', small: true },
+};
+const TRAIL_SLOTS = {
+  'TRAIL GLADE': [0, 1792], 'TRAIL PASS': [512, 1792], 'TRAIL GUT': [1024, 1792], 'TRAIL SPINE': [1536, 1792],
+  'TRAIL CLIFF': [1536, 1536], 'SUB BACKCOUNTRY': [1536, 1280],
+};
+function trailIcon(ctx, icon, ix, iy, s) {
+  ctx.beginPath();
+  if (icon === 'fir') {
+    ctx.moveTo(ix + s * 0.5, iy); ctx.lineTo(ix + s * 0.95, iy + s * 0.8); ctx.lineTo(ix + s * 0.05, iy + s * 0.8); ctx.closePath(); ctx.fill();
+    ctx.fillRect(ix + s * 0.42, iy + s * 0.8, s * 0.16, s * 0.2);
+  } else if (icon === 'cliff' || icon === 'drop') {
+    // a ledge and the face under it; the warning adds an arrow down the face
+    ctx.moveTo(ix, iy + s * 0.25); ctx.lineTo(ix + s * 0.55, iy + s * 0.25); ctx.lineTo(ix + s * 0.6, iy + s); ctx.lineTo(ix, iy + s); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(ix + s * 0.6, iy + s); ctx.lineTo(ix + s, iy + s); ctx.stroke();
+    if (icon === 'drop') {
+      ctx.beginPath(); ctx.moveTo(ix + s * 0.82, iy + s * 0.1); ctx.lineTo(ix + s * 0.82, iy + s * 0.62); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(ix + s * 0.68, iy + s * 0.55); ctx.lineTo(ix + s * 0.96, iy + s * 0.55); ctx.lineTo(ix + s * 0.82, iy + s * 0.8); ctx.closePath(); ctx.fill();
+    }
+  } else if (icon === 'gate') {
+    // two slalom poles with a panel between them
+    ctx.moveTo(ix + s * 0.15, iy); ctx.lineTo(ix + s * 0.15, iy + s); ctx.moveTo(ix + s * 0.85, iy); ctx.lineTo(ix + s * 0.85, iy + s); ctx.stroke();
+    ctx.fillRect(ix + s * 0.15, iy + s * 0.08, s * 0.7, s * 0.4);
+  } else {
+    ctx.moveTo(ix, iy + s * 0.5); ctx.lineTo(ix + s * 0.7, iy + s * 0.5); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(ix + s * 0.55, iy + s * 0.2); ctx.lineTo(ix + s, iy + s * 0.5); ctx.lineTo(ix + s * 0.55, iy + s * 0.8); ctx.closePath(); ctx.fill();
+  }
+}
+function drawTrailFace(ctx, key, x, y, w, h) {
+  const { word, icon, small } = TRAIL_FACES[key];
+  const ink = small ? (PALETTE.ink || '#1b1f3b') : '#2a1a0c';
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  ctx.translate(x, y);
+  ctx.fillStyle = ink; ctx.strokeStyle = ink; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const s = h * (small ? 0.46 : 0.56), ix = w * 0.03, iy = (h - s) / 2;
+  ctx.lineWidth = s * 0.11;
+  trailIcon(ctx, icon, ix, iy, s);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  // a plain heavy face: a trail sign is read at speed from 30 m
+  const font = '"Impact", "Arial Black", system-ui, sans-serif';
+  let size = h * (small ? 0.52 : 0.56);
+  ctx.font = `900 ${size}px ${font}`;
+  const room = w - (ix + s * 1.15) - w * 0.02, tw = ctx.measureText(word).width;
+  if (tw > room) { size *= room / tw; ctx.font = `900 ${size}px ${font}`; }
+  ctx.fillText(word, ix + s * 1.15, h * 0.53);
   ctx.restore();
 }
 
@@ -292,6 +351,7 @@ export async function getGraffitiAtlas() {
   drawFence(ctx, 1024, 1024, 512, 512);
   drawTagOutline(ctx, 1536, 1024, 512, 256);
   SIGN_FACES.forEach((k, i) => drawSignFace(ctx, k, i * SLOT_W, 1536, SLOT_W, SLOT_H));
+  for (const [k, [x, y]] of Object.entries(TRAIL_SLOTS)) drawTrailFace(ctx, k, x, y, SLOT_W, SLOT_H);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;

@@ -7,7 +7,7 @@ import { createRider } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import { createZoneLook, lookAt, LOOK } from '../src/render/zoneLook.js';
 import { ZONE_IDENTITY } from '../src/park/layout/identity.js';
-import { ZONES } from '../src/park/layout.js';
+import { ZONES, FEATURE_CARDS } from '../src/park/layout.js';
 import { BEDS } from '../src/audio/sfx.js';
 import { ZONE_ICONS } from '../src/ui/hud.js';
 import * as THREE from 'three';
@@ -77,7 +77,10 @@ for (const line of ['main', 'courts', 'yard']) {
     }
     const names = cards.map((c) => c.n);
     assert.equal(new Set(names).size, names.length, `a card repeated: ${names.join(', ')}`);
-    for (const c of cards) assert.equal(c.sub, ZONE_IDENTITY[c.n].sub || '', `${c.n} sub-line`);
+    // round 2 N5: the feature cards (FEATURE_CARDS) show through the same card, with their own sub-line
+    const feature = Object.fromEntries(FEATURE_CARDS.map((f) => [f.name, f]));
+    for (const c of cards) assert.equal(c.sub, (feature[c.n] || ZONE_IDENTITY[c.n]).sub || '', `${c.n} sub-line`);
+    for (let i = 1; i < cards.length; i++) assert.ok(cards[i].t - cards[i - 1].t >= LOOK.CARD_MS / 1000 - 1e-6, `${cards[i].n} over ${cards[i - 1].n}`);
     assert.ok(beds.length >= 3, 'the bed switches with the zone');
   });
 }
