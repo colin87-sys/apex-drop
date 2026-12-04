@@ -14,6 +14,9 @@ import * as TR from './trough.js';
 import * as TP from './toppark.js';
 import * as LU from './luge.js';
 import * as CL from './clusters.js';
+import { ISLANDS } from './identity.js';
+import { scatter } from '../scatter.js';
+import { OBJECTS } from './objects.js';
 
 export { GARDEN, PARK, LANES, MAIN_KNOTS, RIDGE_KNOTS, TROUGH_KNOTS, LANE_WEIGHTS, SHOULDER, REAR, LIMIT_KEYS, GROUND, TERRAFORM, PAD_RIM, SURFACES, ZONES } from './mountain.js';
 export { SLOPE_KNOTS, GARDEN_DECK, GARDEN_LAP_GATE, TOW_RELEASE_AIM, kickerSpan, mulberry32 } from './garden.js';
@@ -154,3 +157,12 @@ function limitsLinear(pz) {
 const offRun = (t, m = 3) => { const [l, r] = limitsLinear(t.pz); return t.px < l - m || t.px > r + m; };
 export const TREES = G.TREES.filter((t) => offRun(t));
 export const TALL_TREES = G.TALL_TREES.filter((t) => offRun(t));
+
+// Zone themes Z1 (junkyard-proto/v2-zones/FABLE-ZONE-THEMES-PLAN.md, section 5.3): the forests and rocks of the zone
+// islands (layout/identity.js), planted by the seeded scatter clear of every feature and line above. A list of its
+// own beside TREES (the Garden's), so the Garden's tree tests keep their meaning; render/trees.js and colliders.js
+// read both. `solid`: inside the edges (a collider); flank trees and the rock bands are render only.
+const ZONE_SCATTER = BARE ? { trees: [], rocks: [], bands: [] } : scatter({ KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, RAILS, BONKS, SCENERY_BOXES, TERRAFORM: M.TERRAFORM, LINES, OBJECTS, kickerSpan: G.kickerSpan }, ISLANDS, limitsLinear);
+export const FOREST = ZONE_SCATTER.trees;
+export const ROCKS = ZONE_SCATTER.rocks;
+export const ROCK_BANDS = ZONE_SCATTER.bands;
