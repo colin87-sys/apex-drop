@@ -99,7 +99,7 @@ test('clusters 5: seam fuzz, diagonal crossings of every seam and outer edge', (
       const zs = zf + (zl - zf) * fz - 14, xs = dir > 0 ? x0 - 1 - 14 * Math.tan(ang * DEG) : x1 + 1 + 14 * Math.tan(ang * DEG);
       const r = createRider({ spawn: { x: xs, z: zs, heading: dir * ang * DEG } });
       r.speed = sp;
-      let seen = 0;
+      let seen = 0, offVy = 0;
       const tag = `${id} ${dir > 0 ? 'right' : 'left'} ${ang} deg, ${fz} deep, ${sp} m/s`;
       for (let t = 0; t < 6; t += DT) {
         const err = dir * ang * DEG - r.heading;
@@ -107,7 +107,9 @@ test('clusters 5: seam fuzz, diagonal crossings of every seam and outer edge', (
         for (; seen < r.events.length; seen++) {
           const e = r.events[seen];
           if (e.type === 'respawn') bad.push(`${tag}: respawn (${e.reason})`);
-          if (e.type === 'land' && e.airTime > maxAir) bad.push(`${tag}: ${e.airTime.toFixed(2)} s of air`);
+          if (e.type === 'takeoff') offVy = e.vy;
+          // (physics audit: a long air off a flat roll-off over the falling face is the hill, not the seam)
+          if (e.type === 'land' && e.airTime > maxAir && offVy > 2) bad.push(`${tag}: ${e.airTime.toFixed(2)} s of air`);
         }
         if (r.mode === MODE.RIDE && r.y < T.groundAt(r.x, r.z) - 0.3) { bad.push(`${tag}: under the snow`); break; }
       }

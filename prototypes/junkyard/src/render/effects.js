@@ -149,6 +149,10 @@ export function createEffects(scene, { quality = 1 } = {}) {
         const id = e.type === 'hoop' ? 'H1' : e.id;
         const w = wob.find((o) => o.id === id);
         if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = e.type === 'hoop' ? 0.5 : 1; }
+      } else if ((e.type === 'graze' && (e.how === 'tap' || e.how === 'wire' || e.how === 'roof')) || e.type === 'smack') {
+        // physics audit C.4: a puff at the contact (sparks of snow off the board, more for a smack)
+        const n = Math.round((e.type === 'smack' ? 26 : 14) * quality), cx = e.x ?? r.x, cy = (e.y ?? r.y) + 1, cz = -(e.z ?? r.z);
+        spray(n, cx, cy, cz, e.nx || 0, -(e.nz || 0), e.type === 'smack' ? 4 : 2.5, 2.5, Math.PI, 0.22);
       } else if (e.type === 'pump') {
         // fun pass 1b: a puff off the edge on each pump stroke, to the outside of the turn
         const h = r.heading, side = e.side > 0 ? -1 : 1;
