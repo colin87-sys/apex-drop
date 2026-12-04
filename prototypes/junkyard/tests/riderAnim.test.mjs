@@ -25,7 +25,7 @@ function ankleTarget(pose, mount) {
 
 test('the clip table names every clip in the pack once', () => {
   const all = [...new Set([...boardPack().clips.keys(), ...Object.keys(CLIP_DEFS)])].sort();
-  assert.equal(all.length, 42); // the pack's 40 and the video's wall ride and landing spot
+  assert.equal(all.length, 46); // the pack's 40, the video's wall ride and landing spot, and four rail slides (trick depth stage 1)
   assert.deepEqual([...new Set([...USED_CLIPS, ...UNUSED_CLIPS])].sort(), all);
 });
 
@@ -77,4 +77,31 @@ for (const [label, line, random] of [['the showcase on the right line', 'right',
   assert.ok(grabFrames > 30, 'some grabs held');
   for (const c of ['board_ride', 'board_ollie', 'board_air', 'board_rail_enter', 'board_land_soft']) assert.ok(played.has(c), c);
   if (random) for (const c of ['board_flip_tuck', 'board_hockey_stop', 'board_butter']) assert.ok(played.has(c), c);
+});
+
+// trick depth stage 1: every stance of the rail pad has its own pose (the four slides on one end used to show the 50-50)
+test('the rail stances: own clip, feet on the bindings, the slides on one end sit that end on the rail', () => {
+  const T0 = { yaw: 0, pitch: 0, tilt: 0, shifty: 0, grab: null, grabBlend: 0, grabT: 0, active: null, sign: 0 };
+  const END = { noseslide: 'noseTip', noseblunt: 'noseTip', tailslide: 'tailTip', bluntslide: 'tailTip' };
+  const OTHER = { noseTip: 'tailTip', tailTip: 'noseTip' };
+  for (const style of ['5050', 'boardslide', 'lipslide', 'nosepress', 'tailpress', 'noseslide', 'tailslide', 'noseblunt', 'bluntslide']) {
+    const anim = createRiderAnim();
+    for (let t = 0; t < 1.5; t += DT) anim.update(DT, { mode: 'GRIND', speed: 10, steer: 0, switch: false, grind: { kind: 'rail', style }, zone: false, press: false, airLeft: 0, paused: false, trick: { ...T0 } });
+    const pose = anim.pose;
+    assert.ok(pose.q.every(Number.isFinite) && pose.t.every(Number.isFinite), style);
+    if (style !== '5050') assert.ok(!anim.clips().includes('board_rail_5050'), `${style} plays its own clip: ${anim.clips()}`);
+    assert.equal(anim.mirrored, ['lipslide', 'noseblunt', 'bluntslide'].includes(style), `${style} mirrored`);
+    const mir = anim.mirrored;
+    for (const [side, mount] of [[mir ? 'R' : 'L', 'bindFront'], [mir ? 'L' : 'R', 'bindBack']]) {
+      const a = ankleWorld(pose, side), b = ankleTarget(pose, mount);
+      assert.ok(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 0.01, `${style}: ${side} foot on ${mount}`);
+    }
+    const end = END[style];
+    if (!end) continue;
+    const p = [0, 0, 0], q = [0, 0, 0, 1], o = [0, 0, 0];
+    mountWorld(pose, end, p, q); mountWorld(pose, OTHER[end], o, q);
+    // that end reaches past the rail (the root's line, x 0) and is the low one; the other end is up off it
+    assert.ok(Math.abs(p[0]) < Math.abs(o[0]) && Math.sign(p[0]) !== Math.sign(o[0]), `${style}: the ${end} crosses the rail (${p[0].toFixed(2)}, ${o[0].toFixed(2)})`);
+    assert.ok(p[1] < o[1] - 0.15, `${style}: the ${end} is the low end (${p[1].toFixed(2)} against ${o[1].toFixed(2)})`);
+  }
 });

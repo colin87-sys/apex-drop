@@ -42,6 +42,10 @@ const MOVES = [
   { label: 'wall ride: exit', s: { mode: 'AIR' }, pre: { mode: 'GRIND', grind: { kind: 'rail', style: '5050', shape: 'wall' } }, ev: { type: 'grind-end', how: 'end' }, t: 0.25 },
 ];
 
+// &set=rails: the nine rail stances of the pad (src/sim/jib.js STANCES), and the wall ride
+const RAILS = ['5050', 'boardslide', 'lipslide', 'nosepress', 'tailpress', 'noseslide', 'tailslide', 'noseblunt', 'bluntslide'].map((style) => (
+  { label: `rail ${style}`, s: { mode: 'GRIND', grind: { kind: 'rail', style } }, t: 1.0 }));
+
 export function buildRiderSheet(scene, params) {
   if (params.get('set') === 'strip') return buildStrip(scene);
   const chase = params.get('cam') === 'chase', face = params.get('cam') === 'face';
@@ -50,7 +54,7 @@ export function buildRiderSheet(scene, params) {
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
   const { geometry } = buildRiderGeometry();
-  const list = params.get('set') === 'moves' ? MOVES : CELLS;
+  const list = params.get('set') === 'moves' ? MOVES : params.get('set') === 'rails' ? RAILS : CELLS;
   const cells = list.map((c, i) => {
     const x = (i % 4) * 40, z = Math.floor(i / 4) * 40;
     const view = createRiderView(scene, { geometry });

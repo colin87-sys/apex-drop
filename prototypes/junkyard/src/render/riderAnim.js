@@ -109,13 +109,18 @@ const GRAB = {
   nose: { clip: 'board_grab_nose', hand: 'L', mount: 'noseTip', tweak: [0, 1, 0, 1] },
   rocket: { clip: 'board_uber_rocket', hand: 'B', mount: 'toeFront', tweak: null },
 };
-const RAIL_CLIP = { '5050': 'board_rail_5050', boardslide: 'board_rail_boardslide', lipslide: 'board_rail_boardslide', nosepress: 'board_rail_nosepress', tailpress: 'board_rail_tailpress' };
+// the rail stances (src/sim/jib.js STANCES): the lipslide column plays its clip mirrored (the board turned the other
+// way across the rail): the lipslide the boardslide's, the blunts their own
+const RAIL_CLIP = { '5050': 'board_rail_5050', boardslide: 'board_rail_boardslide', lipslide: 'board_rail_boardslide', nosepress: 'board_rail_nosepress', tailpress: 'board_rail_tailpress',
+  noseslide: 'board_rail_noseslide', tailslide: 'board_rail_tailslide', noseblunt: 'board_rail_noseblunt', bluntslide: 'board_rail_bluntslide' };
+const RAIL_MIRROR = new Set(['lipslide', 'noseblunt', 'bluntslide']);
 
 /** Every clip the animator can play (tests check the table covers the pack). */
 export const USED_CLIPS = [
   'board_ride', 'board_carve_toe', 'board_carve_heel', 'board_tuck', 'board_preload', 'board_ollie', 'board_nollie', 'board_air',
   'board_spin_l', 'board_spin_r', 'board_flip_tuck', ...new Set(Object.values(GRAB).map((g) => g.clip)),
   'board_rail_enter', 'board_rail_5050', 'board_rail_boardslide', 'board_rail_nosepress', 'board_rail_tailpress', 'board_rail_exit',
+  'board_rail_noseslide', 'board_rail_tailslide', 'board_rail_noseblunt', 'board_rail_bluntslide',
   'board_butter', 'board_hockey_stop', 'board_land_soft', 'board_land_sketchy', 'board_land_hard', 'board_celebrate',
   'board_gate_hop', 'board_skate_push', 'board_idle', 'board_wall_ride', 'board_land_spot',
 ];
@@ -228,7 +233,7 @@ export function createRiderAnim() {
       } else if (s.mode === 'GRIND' && s.grind && s.grind.kind === 'rail' && s.grind.shape === 'wall') {
         set('board_wall_ride', 1);
       } else if (s.mode === 'GRIND' && s.grind && s.grind.kind === 'rail') {
-        set(RAIL_CLIP[s.grind.style] || 'board_rail_5050', 1, s.grind.style === 'lipslide');
+        set(RAIL_CLIP[s.grind.style] || 'board_rail_5050', 1, RAIL_MIRROR.has(s.grind.style));
       } else if (s.mode === 'GRIND') {
         set('board_tuck', 1); // the tow
       } else {
@@ -334,7 +339,11 @@ export function createRiderAnim() {
         sampleClip(clip(o.name), Math.min(o.t, o.end), tmp);
         pose.blend(tmp, w, o.mask);
       }
-      mirrored = base.get(RAIL_CLIP.lipslide)?.mirror && base.get(RAIL_CLIP.lipslide).w > 0.5;
+      // the feet swap bindings while mirrored clips carry more than half the base weight (summed, so a cross-fade
+      // between two mirrored stances never swaps them for a frame)
+      let mw = 0;
+      for (const b of base.values()) if (b.mirror) mw += b.w;
+      mirrored = acc > 0 && mw > 0.5 * acc;
       // ---- code layers ----
       // 1. crouch: a spring the landings kick, plus a little through hard carves at speed
       const want = s.mode === 'RIDE' ? -ANIM.CROUCH_CARVE * Math.abs(s.steer) * clamp(s.speed / 16, 0, 1) : 0;

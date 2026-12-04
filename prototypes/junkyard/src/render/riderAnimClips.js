@@ -39,6 +39,7 @@ export const CLIP_DEFS = {
   board_rail_enter: { dur: 0.3, keys: [[0, breathe(M.rail, 22, -0.1)], [0.3, M.rail]] },
   board_rail_5050: { dur: 1.8, loop: true, keys: [[0, M.rail], [0.6, { ...breathe(M.rail, 6, 0.06, -0.05), roll: 0.05 }], [1.2, { ...breathe(M.rail, 2, -0.03, 0.05), roll: -0.04 }]] },
   board_rail_boardslide: { dur: 2.0, loop: true, keys: [[0, M.boardslide], [0.7, { ...breathe(M.boardslide, 5, -0.05, 0.06), roll: 0.05 }], [1.4, { ...breathe(M.boardslide, 2, 0.05, -0.03), roll: -0.04 }]] },
+  ...Object.fromEntries(['noseslide', 'tailslide', 'noseblunt', 'bluntslide'].map((n) => [`board_rail_${n}`, { dur: 2.0, loop: true, keys: [[0, M[n]], [0.7, { ...breathe(M[n], 4, -0.04, 0.05), roll: 0.04 }], [1.4, { ...breathe(M[n], 2, 0.04, -0.03), roll: -0.03 }]] }])),
   board_rail_exit: { dur: 0.55, keys: [[0, M.rail], [0.16, M.pop[2][1]], [0.55, M.air]] },
   board_wall_ride: loop(1.6, M.wall, 4, 0.03, -0.03),
   // grabs (the animator samples the hold window, breathing between its two keys; the reach is its own)
