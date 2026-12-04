@@ -151,7 +151,7 @@ const INSTRUMENT = () => {
     const hud = [...document.querySelectorAll('#hud .show, #hud .pop, #hud .trickname.on, #hud .grabhint.on')].map((e) => e.textContent.trim()).filter(Boolean);
     const cur = document.querySelector('#hud .grabhint.on .cur');
     window.__trace.push({ t: +r.time.toFixed(3), mode: r.mode, air: +(r.airTime || 0).toFixed(2), active: a ? `${a.kind}${a.done ? '(done)' : ''}` : null, prog: a && a.target ? +(a.progress / a.target).toFixed(2) : null,
-      grab: st.grab, blend: +st.grabBlend.toFixed(2), shifty: +st.shifty.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), tilt: +st.tilt.toFixed(2), chain: st.chain, hold: g.gestures.holding(), hud, grabCur: cur ? cur.textContent : null });
+      grab: st.grab, blend: +st.grabBlend.toFixed(2), shifty: +st.shifty.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), tilt: +st.tilt.toFixed(2), chain: st.chain, hold: g.gestures.holding(), place: g.gestures.grabPlace && g.gestures.grabPlace(), dir: g.gestures.grabDir && g.gestures.grabDir(), hud, grabCur: cur ? cur.textContent : null });
   };
 };
 
@@ -223,20 +223,27 @@ SCENARIOS.push({
     return { pass: !!(st && st.kind === 'shifty' && amp * 0.9 > 30 * DEG && named), actual: `${r.gestures.map((e) => e.type).join(',')}; ${fmtStarts(r.events)}; twist ${Math.round(amp * 0.9 / DEG)}°; ${named ? 'named' : 'no name on screen'}` };
   },
 });
-const GRAB_DIR = { method: -90, 'tail grab': 90, mute: 180, stalefish: 0 };
-for (const [grab, deg] of Object.entries(GRAB_DIR)) {
+// control review C2: grabs by place on an 844 x 390 screen (the row split at 55%: 214 px), riding forward (toe edge
+// right). Each row: where the second finger touches, the drag from there (null: still), the grab named.
+const GRAB_ROWS = [
+  ['place-mute', [640, 120], null, 'MUTE'], ['place-melon', [200, 120], null, '(MELON|METHOD)'],
+  ['place-indy', [640, 300], null, 'INDY'], ['place-stalefish', [200, 300], null, 'STALEFISH'],
+  ['drag-nose', [200, 150], -90, 'NOSE GRAB'], ['drag-tail', [640, 260], 90, 'TAIL GRAB'],
+  ['drag-crail', [640, 330], -90, 'CRAIL'], ['drag-seatbelt', [200, 80], 90, 'SEATBELT'], ['drag-roastbeef', [200, 300], 0, 'ROAST BEEF'],
+];
+for (const [name, at, deg, grab] of GRAB_ROWS) {
   SCENARIOS.push({
-    name: `hold-${grab.split(' ')[0]}`, spot: 'big', gesture: `touch down in the air, still 400 ms, drag ${({ '-90': 'up', 90: 'down', 180: 'left', 0: 'right' })[deg]} 56 px over 220 ms, keep 450 ms, lift`,
-    expected: `a grab within ~150 ms of the touch, ${grab.toUpperCase()} named with a hint of the four drags; scored on landing`,
-    play: (h) => h.holdDrag(deg).then(() => h.run(2400)),
+    name: `hold-${name}`, spot: 'big', gesture: `touch down in the air at (${at}), still 400 ms${deg === null ? '' : `, drag ${({ '-90': 'up', 90: 'down', 0: 'right' })[deg]} 56 px over 220 ms`}, keep 450 ms, lift`,
+    expected: `a grab within ~150 ms of the touch, ${grab} named with a hint of the four drags; scored on landing`,
+    play: (h) => h.holdDrag(deg, { at }).then(() => h.run(2400)),
     check: (r) => {
       const gr = r.events.filter((e) => e.type === 'grab').map((e) => e.name);
       const blend = Math.max(0, ...airTrace(r.trace).map((s) => s.blend));
-      const hint = airTrace(r.trace).some((s) => s.hud.some((x) => /METHOD/.test(x) && /MUTE/.test(x)));
-      const named = airTrace(r.trace).some((s) => s.grabCur && new RegExp(grab.toUpperCase()).test(s.grabCur));
+      const hint = airTrace(r.trace).some((s) => s.hud.some((x) => /(NOSE|CRAIL)(TAIL|SEATBELT)/.test(x)));
+      const named = airTrace(r.trace).some((s) => s.grabCur && new RegExp(grab).test(s.grabCur));
       const firstGrab = r.trace.find((s) => s.blend > 0.5);
       const flick = flicksSeen(r.gestures);
-      const want = new RegExp(`^(TWEAKED )?${grab.toUpperCase()}$`);
+      const want = new RegExp(`^(TWEAKED )?${grab}$`);
       return { pass: gr.some((n) => want.test(n)) && blend > 0.9 && named && hint && !flick.length && !starts(r.events).length,
         actual: `${gr.join(',') || 'no grab'} (blend ${blend.toFixed(2)}${firstGrab ? `, held from ${(firstGrab.t - r.trace[0].t).toFixed(2)} s` : ''}); ${flick.length ? `flicks ${flick}` : 'no flick'}; ${named ? 'named' : 'not named'}, ${hint ? 'hint shown' : 'no hint'}; ${gradeOf(r.events)}` };
     },
@@ -262,7 +269,7 @@ const threeFlicks = (spot, gap, want) => ({
   expected: want === 3 ? 'three distinct tricks, each named as it starts, chain x1.5 → x2 → x2.5, all landed clean' : `${want} distinct tricks landed clean (the third a flourish or buffered if it does not fit)`,
   play: async (h) => { await h.flick(IDEAL.left + 9); await h.run(gap); await h.flick(IDEAL.up - 12); await h.run(gap); await h.flick(IDEAL.right + 11); await h.run(4400); },
   check: (r) => {
-    const l = landOf(r.events); const turned = (l ? l.tricks : []).filter((n) => n !== 'SHIFTY' && !/INDY|METHOD|MUTE|TAIL|STALE/.test(n));
+    const l = landOf(r.events); const turned = (l ? l.tricks : []).filter((n) => n !== 'SHIFTY' && !/INDY|METHOD|MELON|MUTE|TAIL|STALE|NOSE GRAB|CRAIL|SEATBELT|ROAST/.test(n));
     const chain = r.events.filter((e) => e.type === 'chain').map((e) => `x${e.mult}`);
     return { pass: new Set(turned).size >= want && gradeOf(r.events) !== 'SKETCHY',
       actual: `read ${flicksSeen(r.gestures).join(',')}; started ${fmtStarts(r.events)}; chain ${chain.join(' ') || '-'}; landed ${l ? l.tricks.join(' + ') : '-'} ${gradeOf(r.events)}` };
@@ -275,7 +282,7 @@ SCENARIOS.push({
   play: async (h) => { await h.flick(IDEAL.left + 9); await h.run(350); await h.flick(IDEAL.up - 12); await h.run(350); await h.flick(IDEAL.right + 11); await h.run(700); await h.holdDrag(null, { wait: 700, keep: 0 }); await h.run(3200); },
   check: (r) => {
     const l = landOf(r.events); const names = l ? l.tricks : [];
-    const turned = names.filter((n) => n !== 'SHIFTY' && !/INDY|METHOD|MUTE|TAIL|STALE/.test(n));
+    const turned = names.filter((n) => n !== 'SHIFTY' && !/INDY|METHOD|MELON|MUTE|TAIL|STALE|NOSE GRAB|CRAIL|SEATBELT|ROAST/.test(n));
     const gr = names.some((n) => /INDY|METHOD|MUTE|TAIL|STALE/.test(n));
     return { pass: new Set(turned).size >= 3 && gr && gradeOf(r.events) !== 'SKETCHY', actual: `landed ${names.join(' + ') || '-'} ${gradeOf(r.events)}` };
   },

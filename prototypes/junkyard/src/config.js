@@ -142,7 +142,11 @@ export const LANE_STAKES = {
 // The finish card's medal: the run's points
 // (controls fix, the 5 s combo window: the autopilot on main scores 120k with no gestures and 1.31M with its showcase
 // tricks, was 112k and 541k with the 2 s window; the thresholds are unchanged, see V2-CHANGES "Controls fix")
-export const MEDALS = [['GOLD', 1000000], ['SILVER', 500000], ['BRONZE', 200000]];
+// (trick depth stage 3, the plan's re-measure rule: keep them while the main lane's showcase is 1.2 to 1.6 x GOLD,
+// else scale all three. `node tools/medals.mjs`: the showcase had already drifted to 2.34M with the take-off tiers
+// and stomps, and is 2.46M with rail stances and style; no input 253k. Scaled x1.9: showcase 1.29 x GOLD on main,
+// 1.41 on the Yard, 1.28 on the Courts, and no input no medal again)
+export const MEDALS = [['GOLD', 1900000], ['SILVER', 950000], ['BRONZE', 380000]];
 
 // ---- Spray tags on the lines (fun pass 1f) ----
 // A line tag sprays when the rider passes within BOX_X m across and BOX_Z m along of its trigger (and within BOX_Y m
@@ -296,6 +300,7 @@ export const JIB = {
   // -- the 8-way grab pick: diagonals only past GRAB_DIAG_PX from the hold point
   GRAB_DIAG_PX: 28,
   GRAB_DIAG_SECTOR: 40, // degrees, each diagonal; the straight ones get 50
+  GRAB_ROW_SPLIT: 0.55, // control review C2: a second finger above this fraction of the screen height is the front hand
   GRAB_HYST: 8, // degrees of hysteresis at a sector border, and px (half of it) at GRAB_DIAG_PX
   // -- rail stances
   LEAN_IN: 0.35, // = GRIND.STYLE_LEAN

@@ -18,7 +18,7 @@ import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden 
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
-import { createTricks } from './tricks.js';
+import { createTricks, grabOf } from './tricks.js';
 import { createJib, stanceCell, leanOf, columnOf } from './jib.js';
 import { shapeLaunch, perfectPopUp, popLaunch, snowWall } from './launch.js';
 import { airContacts, newContacts } from './collide.js';
@@ -837,7 +837,8 @@ export function createRider({ spawn = SPAWN } = {}) {
   /** The landing's speed factor: the rotation's cost (none when a STOMP saved it), and the PERFECT or STOMP gain. */
   const landSpeedK = (res) => (res.saved ? 1 : 1 - AIR.SLOPPY_COST * res.e) * (res.grade === 'PERFECT' || res.stomp === 'STOMPED' ? AIR.PERFECT_SPEED : 1);
   /** The land event's extra fields: only with a touch, so a landing with none is the same event as before. */
-  const stompFields = (res) => (res.stomp ? { stomp: res.stomp, ...(res.saved ? { saved: true } : {}) } : {});
+  // (and trick depth 3.4: how long a grab overlapped a rotation, for the GRABBED style mark)
+  const stompFields = (res) => ({ ...(res.overlap ? { overlap: res.overlap } : {}), ...(res.stomp ? { stomp: res.stomp, ...(res.saved ? { saved: true } : {}) } : {}) });
   /** After the land event: the stomp event (for the HUD), or the late window keeps what a late STOMP needs. */
   function afterLand(res, on) {
     if (res.stomp) { emit({ type: 'stomp', kind: res.stomp, grade: res.grade, saved: !!res.saved, on }); return; }
@@ -910,6 +911,11 @@ export function createRider({ spawn = SPAWN } = {}) {
   r.addMeter = addMeter;
 
   /** Predicted air time left now. */
+  /** The grab a hold picks: by board geometry when the input carries the drag direction (control review C2: the
+   *  toe edge on the right unless the air was taken off switch), else the old named grab (tests, tools). */
+  function grabFor(input) {
+    return 'grabDir' in input ? grabOf(input.grabDir, input.grabPlace, !tricks.state.switchAtTakeoff) : input.grab || null;
+  }
   function airLeft() {
     if (!r.landing) return 0;
     let left = r.landing.time - (r.time - r.landingAt);
@@ -1745,7 +1751,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (input.flick) tricks.flick(input.flick, airLeft());
     else if (input.pop || input.tap) tricks.tap(airLeft());
     // a ceiling slide holds the body as it is (inverted against the underside) until it ends (physics audit C.4)
-    if (!r.contacts.slide) tricks.step(dt, { hold: !!input.hold, grab: input.grab || null, left: airLeft() });
+    if (!r.contacts.slide) tricks.step(dt, { hold: !!input.hold, grab: grabFor(input), left: airLeft() });
     // sideways drift only: it turns the travel, it never adds speed (physics audit L3)
     const hs = Math.hypot(r.vx, r.vz) || 1;
     const rx = r.vz / hs, rz = -r.vx / hs;

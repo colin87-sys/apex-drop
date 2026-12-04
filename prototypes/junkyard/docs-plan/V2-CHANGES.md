@@ -1474,3 +1474,53 @@ enough for both is a larger change.
 `tests/ground.test.mjs`: manual scored by time, short press scores nothing; NOLLIE / OLLIE higher than a plain pop,
 release pop equal to the flick pop, uncharged lift no pop; butter 180 lands switch; wall tap keeps speed, late tap
 is a plain pop; score freeze, spent freeze and the ground refresh limit. The full suite passes.
+
+## Trick depth, stage 3: grabs by place, style, keys, medals, guide (plan 3.2, 3.4, 5.1, 5.3; control review C2)
+
+- **Grabs by place (control review C2, owner decision 5).** A second finger put down in the air grabs where the
+  hand goes: the screen is the board seen from behind, top row (above 55% of the height) the front hand, bottom the
+  back hand, the toe edge on the right riding forward and on the left riding switch (frozen at the take-off). Top
+  right MUTE, top left MELON (tweaked: METHOD), bottom right INDY, bottom left STALEFISH. A drag of GRAB_DIAG_PX from
+  there changes it: up NOSE GRAB, down TAIL GRAB, and the cross-body CRAIL (bottom toe, up), SEATBELT (top heel,
+  down), ROAST BEEF (bottom heel, toward the toe). One thumb (a flick then hold, or a finger held through the
+  take-off) has no place: still is INDY and the drag picks by the same geometry. The recogniser reports `grabDir`
+  and `grabPlace`; `tricks.js` `grabOf()` names it; a placed finger wins over a thumb held from the ride. The grab
+  hint labels its four drags for the place and stance.
+- **Fix: a hold ends when the last finger lifts.** The recogniser kept `holding` (and the grab) from the last
+  finger until the next touch, so a grab ran on after the thumb left. With grabs by place that renamed the grab to
+  the one-thumb pick; now nothing is held with no finger down. A flick-then-hold air holds its grab only while held.
+- **Keys (3.2).** Repeats and the multiplier count keys (the name without ON, OUT, PRETZEL, REDIRECT); a ground key
+  (press, manual, butter, OLLIE, NOLLIE, wall tap, wall bonk) adds half a step.
+- **Style (3.4).** score.js collects the marks (GRABBED, STOMPED, IN AND OUT, LOCKED, SWITCH, LINKED, POPPED, ONE BIG
+  ONE, FRESH at the bank) while a line is open; a SKETCHY landing takes one off. At the bank: +5% of the line total a
+  mark, at most +50%. The bank event carries `line`, `style`, `marks`. HUD: "+STYLE" with the mark's name, "STYLE
+  +20%" beside the multiplier, the bank reads "+LINE + STYLE N". GRABBED reads the grab's overlap with a rotation
+  from the land event (`overlap`, from the director).
+- **The showcase** (autopilot with tricks) slides each rail in two stances; without tricks it rides 50-50 as before.
+- **Medals (the plan's re-measure rule).** `node tools/medals.mjs`: the main lane's showcase was already 2.34M (2.3 x
+  GOLD) before this stage, from the take-off tiers and stomps, and is 2.46M with it; no input scores 253k (a bronze).
+  Outside 1.2 to 1.6 x GOLD, so all three scale x1.9: GOLD 1.9M, SILVER 950k, BRONZE 380k. Showcase 1.29 / 1.41 /
+  1.28 x GOLD on main / Yard / Courts; no input no medal again.
+- **HOW TO TRICK** is three pages (a tap goes on, the last closes; the first-run glance shows page 1): IN THE AIR
+  (the loop, swipe-to-spin, STOMP, the four grab places and the cross-body drags), ON A RAIL (the nine-stance pad,
+  change slides, switch-up, pop off, spin out, spin on, 270), ON THE SNOW (manuals, butters, OLLIE / NOLLIE, wall
+  tap, tapped bonk, style).
+- **First-ride hints** (`src/ui/hints.js`): ten one-liners (stance, pop off, manual, butter, wall, grab, style, and
+  the control review's swipe, carve and ring), at most twice per device each, never two within 10 s, never over the
+  guide.
+
+### Not done
+
+- The grab bands (two faint bands at the screen edges while a hand is free in the air): the guide and the grab hint
+  carry the places for now.
+- The "rail 1 s ahead: FLICK SIDEWAYS NOW TO SPIN ON" hint (needs a rail look-ahead in game.js).
+- The new grabs play the indy pose until the animation thread keys them (it confirmed the fallback).
+
+### Tests
+
+`tests/grabs.test.mjs` (the place and drag table, switch mirrored, the recogniser's place for a second finger and
+none for a flicked or carried one, the settle threshold, control to director), `tests/stage3.test.mjs` (keys,
+ground half step, every style mark, FRESH, the bank bonus, the hints' limits, the showcase's stances),
+`tests/controlsfix.test.mjs` (the guide's places, drags and stance pad match the sim; rail and snow pages cover
+their gestures), `tests/tricks.test.mjs` (a PERFECT landing now banks +5%). Touch table: the nine grab rows
+(`hold-place-*`, `hold-drag-*`) pass.
