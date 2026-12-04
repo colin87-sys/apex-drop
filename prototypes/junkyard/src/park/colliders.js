@@ -92,17 +92,20 @@ for (const k of KICKERS) {
   if (!k.zone || k.zone === 'garden') continue;
   if (k.H >= 2.5 && k.W >= 5) for (const s of [-1, 1]) { const x = k.c[0] + s * (k.W / 2 + 2.2), z = k.c[1] - 1.5; cap(`FLAG-${k.id}${s < 0 ? 'L' : 'R'}`, 'Lip flag', 'soft', [x, g(x, z), z], [x, g(x, z) + 4, z], 0.1); }
   if (/^PLX/.test(k.id)) { const x = k.c[0] - k.W / 2 - 6, z = k.c[1] + 6; cap(`TOWER-${k.id}`, 'Floodlight tower', 'solid', [x, g(x, z), z], [x, g(x, z) + 14.6, z], 0.6); }
-  if (k.id === 'LSK1') for (const s of [-1, 1]) { const x = s * (k.W / 2 + 5), z = k.c[1] + 12; cap(`TOWER-LSK1${s < 0 ? 'L' : 'R'}`, 'Floodlight tower', 'solid', [x, g(x, z), z], [x, g(x, z) + 16.6, z], 0.6); }
+  if (k.id === 'LSK1') for (const s of [-1, 1]) { const x = s * (k.W / 2 + 22), z = k.c[1] + 12; /* (physics audit C3: outside the Quad row, LSA10/11 land at +-16) */ cap(`TOWER-LSK1${s < 0 ? 'L' : 'R'}`, 'Floodlight tower', 'solid', [x, g(x, z), z], [x, g(x, z) + 16.6, z], 0.6); }
 }
 // the catch fences beside the Kings and the Last Send (1.2 m)
 const fence = (id, pts, h) => { for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; cap(`${id}-${i}`, 'Catch fence', 'solid', [ax, g(ax, az) + h / 2, az], [bx, g(bx, bz) + h / 2, bz], h / 2, { group: id }); } };
 fence('CATCH-KINGS', [[-17, 1160], [-17, 1240], [-17, 1320], [-17, 1400], [-17, 1480]], 1.2);
-for (const s of [-1, 1]) fence(`CATCH-LS${s < 0 ? 'L' : 'R'}`, [[s * 17, 2085], [s * 19, 2180], [s * 22, 2240]], 1.2);
+for (const s of [-1, 1]) fence(`CATCH-LS${s < 0 ? 'L' : 'R'}`, [[s * 17.6, 2115], [s * 19, 2180]], 1.2);
+export const COURT_GATE = 598; // z where the tennis court's right fence stops (a gate to its downhill end)
 // the tennis court (COURT-1): the net across it (soft) and the chain-link fence on its long sides
 for (const t of TERRAFORM) if (t.id === 'COURT-1') {
   const zc = (t.pz0 + t.pz1) / 2;
   cap('COURT-NET', 'Tennis net', 'soft', [t.px0 + 3, g(t.px0 + 3, zc) + 0.55, zc], [t.px1 - 3, g(t.px1 - 3, zc) + 0.55, zc], 0.5);
-  for (const x of [t.px0, t.px1]) cap(`COURT-FENCE${x}`, 'Court chain-link fence', 'solid', [x, g(x, t.pz0) + 1.6, t.pz0], [x, g(x, t.pz1) + 1.6, t.pz1], 1.3, { group: 'COURT-FENCE' });
+  // (physics audit C3: the fence is a wall on the snow now; the right side has a gate at its downhill end, where the
+  // courts line leaves the court for the Hoop kicker)
+  for (const x of [t.px0, t.px1]) { const z1 = x === t.px1 ? COURT_GATE : t.pz1; cap(`COURT-FENCE${x}`, 'Court chain-link fence', 'solid', [x, g(x, t.pz0) + 1.6, t.pz0], [x, g(x, z1) + 1.6, z1], 1.3, { group: 'COURT-FENCE' }); }
 }
 for (const t of [...TREES, ...TALL_TREES]) cap(`TREE@${t.px.toFixed(0)},${t.pz.toFixed(0)}`, 'Tree', 'solid', [t.px, g(t.px, t.pz), t.pz], [t.px, g(t.px, t.pz) + 6 * (t.scale || 1), t.pz], 0.5, { group: 'TREES' });
 
@@ -126,4 +129,68 @@ const NONE = [];
 /** The colliders that may be within PAD m of (x, z) (their strip of pz; x is filtered by the caller's test). */
 export function collidersNear(x, z) {
   return strips.get(Math.floor(z / STRIP)) || NONE;
+}
+
+// ---- physics audit C3: on the snow, the solid objects that stand on it are walls with no top ----
+// A box or an upright capsule (a mast, a tree) is a square; a lying capsule (a fence) is a segment with a thickness.
+// Only what stands on the snow (its foot within WALL_FOOT of the ground) and is WALL_MIN or taller: lower things
+// are hopped or ridden by the existing rules, and overhead objects are passed under.
+const WALL_FOOT = 0.6, WALL_MIN = 1.0, FENCE_HALF = 0.3;
+export const GROUND_WALLS = [];
+for (const c of out) {
+  if (c.cls !== 'solid') continue;
+  if (c.shape === 'box') {
+    const b = c.box, gy = g((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2);
+    if (b.y0 > gy + WALL_FOOT || b.y1 - Math.max(b.y0, gy) < WALL_MIN) continue;
+    GROUND_WALLS.push({ id: c.id, kind: 'box', px0: b.x0, px1: b.x1, pz0: b.z0, pz1: b.z1, y0: b.y0, y1: b.y1 });
+    continue;
+  }
+  const lo = c.a[1] < c.b[1] ? c.a : c.b, hi = lo === c.a ? c.b : c.a;
+  const upright = Math.hypot(c.a[0] - c.b[0], c.a[2] - c.b[2]) < 1e-6;
+  const y0 = Math.min(c.a[1], c.b[1]) - c.r, y1 = Math.max(c.a[1], c.b[1]) + c.r;
+  if (upright) {
+    if (lo[1] > g(lo[0], lo[2]) + WALL_FOOT || y1 - lo[1] < WALL_MIN) continue;
+    GROUND_WALLS.push({ id: c.id, kind: 'box', px0: lo[0] - c.r, px1: lo[0] + c.r, pz0: lo[2] - c.r, pz1: lo[2] + c.r, y0: lo[1], y1 });
+  } else {
+    if (y0 > g(c.a[0], c.a[2]) + WALL_FOOT || y1 - y0 < WALL_MIN) continue;
+    GROUND_WALLS.push({ id: c.group || c.id, kind: 'seg', a: [c.a[0], c.a[2]], b: [c.b[0], c.b[2]], half: FENCE_HALF, y0, y1, ya: c.a[1], yb: c.b[1], r: c.r,
+      px0: Math.min(c.a[0], c.b[0]) - FENCE_HALF, px1: Math.max(c.a[0], c.b[0]) + FENCE_HALF, pz0: Math.min(c.a[2], c.b[2]) - FENCE_HALF, pz1: Math.max(c.a[2], c.b[2]) + FENCE_HALF });
+  }
+}
+const wallStrips = new Map();
+for (const w of GROUND_WALLS) for (let i = Math.floor((w.pz0 - PAD) / STRIP); i <= Math.floor((w.pz1 + PAD) / STRIP); i++) {
+  if (!wallStrips.has(i)) wallStrips.set(i, []);
+  wallStrips.get(i).push(w);
+}
+/** The ground walls that may be within PAD m of z (a pz strip). */
+export const wallsNear = (z) => wallStrips.get(Math.floor(z / STRIP)) || NONE;
+/** Distance in plan from (x, z) to a wall (0 inside a square), and the outward normal. */
+export function wallDist(w, x, z) {
+  if (w.kind === 'box') {
+    const qx = Math.min(w.px1, Math.max(w.px0, x)), qz = Math.min(w.pz1, Math.max(w.pz0, z));
+    const d = Math.hypot(x - qx, z - qz);
+    return d > 1e-9 ? { d, nx: (x - qx) / d, nz: (z - qz) / d } : { d: 0, nx: 0, nz: 0 };
+  }
+  const [ax, az] = w.a, [bx, bz] = w.b, ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
+  const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)), qx = ax + ex * t, qz = az + ez * t;
+  const d = Math.hypot(x - qx, z - qz) - w.half;
+  const l = Math.hypot(x - qx, z - qz) || 1;
+  return { d: Math.max(0, d), nx: (x - qx) / l, nz: (z - qz) / l };
+}
+/** The bottom and top of a wall at (x, z) (a fence follows the hill: its span where the point is along it). */
+export function wallSpan(w, x, z) {
+  if (w.kind === 'box') return [w.y0, w.y1];
+  const [ax, az] = w.a, [bx, bz] = w.b, ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
+  const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)), y = w.ya + (w.yb - w.ya) * t;
+  return [y - w.r, y + w.r];
+}
+/** The ground wall a body standing at (x, footY, z) is inside, or null. */
+export function wallAt(x, z, footY) {
+  for (const w of wallsNear(z)) {
+    if (x < w.px0 || x > w.px1 || z < w.pz0 || z > w.pz1) continue;
+    const [y0, y1] = wallSpan(w, x, z);
+    if (footY + 1.5 < y0 || footY > y1 - 0.3) continue;
+    if (wallDist(w, x, z).d <= 0) return w;
+  }
+  return null;
 }

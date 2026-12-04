@@ -31,7 +31,7 @@ export const SHARED = {
   uTime: { value: 0 },
   uSparkle: { value: 1 },
   // bonk wobble: per target the pivot (xyz, world) and the tilt angle (w, radians, about world z)
-  uWobble: { value: Array.from({ length: 7 }, () => new THREE.Vector4(0, 0, 0, 0)) }, // xyz pivot, w angle (Vector4 defaults w to 1)
+  uWobble: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, 0, 0)) }, // xyz pivot, w angle (Vector4 defaults w to 1)
   // the track map (src/render/tracks.js)
   uTrack: { value: null },
   uTrackOn: { value: 0 },
@@ -42,7 +42,7 @@ export const SHARED = {
 export const GLSL_MOVE = /* glsl */ `
 attribute vec2 move;
 uniform float uTime;
-uniform vec4 uWobble[7];
+uniform vec4 uWobble[8];
 vec3 jjMove(vec3 wp) {
   if (move.x > 0.0) {
     float ph = uTime * 1.7 + wp.x * 0.35 + wp.z * 0.23;
@@ -53,7 +53,7 @@ vec3 jjMove(vec3 wp) {
   float slot = floor(move.y + 0.5);
   if (slot > 0.5) {
     vec4 w = vec4(0.0);
-    for (int i = 0; i < 7; i++) if (abs(float(i + 1) - slot) < 0.5) w = uWobble[i];
+    for (int i = 0; i < 8; i++) if (abs(float(i + 1) - slot) < 0.5) w = uWobble[i];
     vec2 d = wp.xy - w.xy;
     float c = cos(w.w), s = sin(w.w);
     wp.xy = w.xy + vec2(d.x * c - d.y * s, d.x * s + d.y * c);

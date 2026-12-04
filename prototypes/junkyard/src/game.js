@@ -33,6 +33,9 @@ import { createShell, loadSave } from './ui/shell.js';
 import { createTags } from './render/tags.js';
 import { POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, zoneNameAt, tagHitAt, tricking, LANE_TAG_COUNT } from './park/zones.js';
 import * as THREE from 'three';
+import { COLLIDERS } from './park/colliders.js';
+
+const SET_PIECES = new Set(COLLIDERS.filter((c) => c.setPiece).map((c) => c.id));
 
 const POP_ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', other: '#FFFFFF' };
 const tmpV = new THREE.Vector3();
@@ -354,6 +357,12 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     towHandle.update(rider, p);
     fx.update(adt, { ...rider, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn || rider.burstT > 0, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
     sfx.update(rider);
+    // physics audit C4: the landing prediction meets a solid or overhead object ahead (not a set piece): a heads-up,
+    // once per air per object, while there is still time to steer or flip
+    if (rider.mode === 'AIR' && rider.landing && rider.landing.hit && (rider.landing.hit.cls === 'solid' || rider.landing.hit.cls === 'overhead')) {
+      const h = rider.landing.hit, key = `${rider.takeoffY}|${h.id}`, left = h.time - (rider.time - (rider.landingAt ?? rider.time));
+      if (game.warned !== key && left > 0.2 && left < 1.2 && !SET_PIECES.has(h.id)) { game.warned = key; hud.note('HEADS UP', 700); }
+    }
     // fun pass 1g: the music builds a layer with each LINE step (FEEL.MUSIC_LAYERS) and with Flow
     { const m = score.linkMul(); const L = FEEL.MUSIC_LAYERS; const layers = Math.max(m >= L[2] ? 3 : m >= L[1] ? 2 : m >= L[0] && score.link.steps > 0 ? 1 : 0, score.flowOn ? 3 : 0);
       sfx.musicUpdate(layers, game.playing && !game.paused); }

@@ -1230,6 +1230,23 @@ Layout and one prop drawing; the objects data file, colliders and lint (W0) are 
   continues that hit; snow-wall slides are not crashes), the 30 minute flick count (smacks cancel tricks), the cluster
   seam fuzz (a long air off a flat roll-off over the falling face is the hill), ride-all KNOWN (11 fixed off, 15 new
   layout rows marked "physics audit L4"). Audit tools in `tools/physics/`.
-- **Open (L4 and C3)**: the 15 ride-all rows above and about 80 more flat landings in the full matrix (the airs are
-  shorter); the Garden's non-kicker cap; solids in ride mode, the predictor's `landing.hit`; rail tap timing and
-  hop-on accuracy (RIDE-TEST.md 3, 4) wait on the trick-depth plan's gesture stage.
+- **Objects on the snow (C3)**: a solid collider standing on the snow (`GROUND_WALLS` in colliders.js: boxes, posts,
+  masts, the catch and court fences along the hill) is a wall with no top. 1.8 m or lower is hopped, and the
+  hop is a plain ollie over it (never more than 1.1 times what clears it); taller, the look-ahead turns the rider off it, and riding into its face slides along it. Into a face at more than 10 m/s: SMACK
+  (stagger 0.45 s, speed kept 0.6, events `wall` + `smack` with `ground: true`).
+- **Predictor and autopilot (C3)**: `predictAir(..., { colliders: true })` returns the first solid or overhead hit;
+  the rider keeps it as `landing.hit`. The autopilot steers off a predicted hit in the air (set pieces exempt).
+- **Layout (C3)**: the Last Send floodlight towers moved out to x +-33 and its catch fences start at 2115 (the Quad
+  row's LSA10/11 landed into them); the catch fences end at 2180 (the Array's ramps behind); the tennis court's right
+  fence has a gate from z 598 (the courts line leaves the court there); TR-BILLBOARD 7 to 9 m high (popped airs off
+  TRK3 hit it).
+- **Animation and HUD (C4)**: a smack plays the sketchy landing and a crouch, a tap or wire a small crouch; hung
+  blocks swing when hit (the Plumb's YDH1 too); HEADS UP once an air when a predicted hit is 0.2 to 1.2 s away; the
+  grind loop scrapes during a ceiling slide; a close call whooshes.
+- **Tests (C3)**: `tests/collide.test.mjs` adds lines with PERFECT POPs (no object smacks off set pieces), riding into
+  a truck on the snow, predictor agreement over 300 airs, the autopilot's steer. Ride-all KNOWN gains five rows
+  marked "physics audit C3" (the harness's straight lines back to a line through trucks, the excavator and a crane
+  mast) and loses LSA10's flat landing.
+- **Open**: the 15 L4 ride-all rows and about 80 more flat landings in the full matrix (the airs are shorter); the
+  Garden's non-kicker cap; rail tap timing and hop-on accuracy (RIDE-TEST.md 3, 4) wait on the trick-depth plan's
+  gesture stage.

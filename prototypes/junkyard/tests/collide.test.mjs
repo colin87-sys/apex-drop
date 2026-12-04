@@ -148,3 +148,96 @@ test('the body turns with the trick: upside down at half a flip', () => {
   assert.ok(bodyUp(0, { pitch: Math.PI, yaw: 0, tilt: 0 })[1] < -0.99);
   assert.ok(Math.abs(bodyUp(1, { pitch: Math.PI / 2, yaw: 0, tilt: 0 })[1]) < 1e-9);
 });
+
+// ---- physics audit C3: objects on the snow, the predictor, the autopilot ----
+import { wallAt, GROUND_WALLS } from '../src/park/colliders.js';
+
+test('C3 lines with a PERFECT POP in every gold zone: no smack and no object hit except a set piece, 8 lines x 3 seeds', () => {
+  const bad = [];
+  for (const line of LINES) for (const seed of [0, 1, 2]) {
+    const r = createRider(), ap = createAutopilot({ line, pops: (q) => q.mode === 'RIDE' && !!popZoneAt(q.x, q.z), railPops: true });
+    const rnd = L.mulberry32(seed * 31 + 7);
+    let wob = 0, tgt = 0;
+    for (let t = 0; t < 300 && r.z < 2290; t += DT) {
+      if (seed && Math.floor(t * 2) !== Math.floor((t - DT) * 2)) tgt = (rnd() * 2 - 1) * 0.04;
+      wob += (tgt - wob) * 0.05;
+      const inp = ap.input(r);
+      r.step(DT, { ...inp, steer: Math.max(-1, Math.min(1, (inp.steer || 0) + (seed ? wob : 0))) });
+      for (const e of r.events) {
+        if (e.type === 'smack' && !COLLIDERS.find((c) => c.id === e.id)?.setPiece) bad.push(`${line}/${seed}: smack ${e.id} at pz ${r.z.toFixed(0)}`);
+        if (e.type === 'wall' && e.object) bad.push(`${line}/${seed}: ran into ${e.solid} at pz ${r.z.toFixed(0)}`);
+        if (e.type === 'respawn') bad.push(`${line}/${seed}: respawn`);
+      }
+      r.events.length = 0;
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('C3 on the snow: riding into the dump truck is a wall (slide along, a smack when hard), never inside it', () => {
+  const w = GROUND_WALLS.find((q) => q.id === 'BF-TRUCK2');
+  assert.ok(w, 'the truck is a ground wall');
+  // the look-ahead turns a rider who sees it coming; with that turn spent (`wallCooldown`, a rider just off another
+  // wall) the hit itself is met: a smack at 20 m/s
+  for (const [v, hard] of [[8, false], [20, false], [20, true]]) {
+    const z = (w.pz0 + w.pz1) / 2, x = w.px0 - 6;
+    const r = createRider({ spawn: { x, z: z - 6, heading: Math.PI / 4 } });
+    r.speed = v;
+    if (hard) r.wallCooldown = 5;
+    const ev = [];
+    let inside = 0;
+    for (let t = 0; t < 2.5; t += DT) {
+      r.speed = Math.max(r.speed, 0); // ride on whatever the snow gives
+      r.step(DT, {});
+      ev.push(...r.events); r.events.length = 0;
+      if (r.mode === 'RIDE' && wallAt(r.x, r.z, r.y)) inside++;
+    }
+    assert.equal(inside, 0, `${v} m/s: inside for ${inside} steps`);
+    assert.ok(ev.some((e) => e.type === 'wall' && e.solid === 'BF-TRUCK2'), `${v} m/s: a wall event`);
+    if (hard) assert.ok(r.stagger > 0 || ev.some((e) => e.type === 'land'), 'staggered or already landed on');
+    assert.equal(ev.some((e) => e.type === 'smack' && e.ground && e.id === 'BF-TRUCK2'), hard, `${v} m/s: smack ${hard}`);
+    assert.equal(r.stats.respawns, 0);
+  }
+});
+
+test('C3 the predictor: at the take-off, r.landing.hit names the object the air then touches, or none (300 airs)', () => {
+  const rnd = L.mulberry32(77);
+  const ks = L.KICKERS.filter((k) => k.zone && k.zone !== 'garden');
+  const bad = [];
+  let hits = 0;
+  for (let i = 0; i < 300; i++) {
+    const k = ks[Math.floor(rnd() * ks.length)], e = MAGNET_ENTRIES.find((q) => q.id === k.id);
+    const r = createRider({ spawn: { x: e.x - Math.sin(e.dir) * 6, z: e.z - Math.cos(e.dir) * 6, heading: e.dir + (rnd() - 0.5) * 0.8 } });
+    const v = 8 + rnd() * 30;
+    r.speed = v;
+    let pred, touched = null, air = false;
+    for (let t = 0; t < 7; t += DT) {
+      if (!air) r.speed = v;
+      r.step(DT, {});
+      if (r.mode === 'AIR' && !air) { air = true; pred = r.landing.hit; }
+      for (const q of r.events) if (air && !touched && (q.type === 'smack' || (q.type === 'graze' && (q.how === 'tap' || q.how === 'roof')))) touched = q.id;
+      r.events.length = 0;
+      if (air && r.mode !== 'AIR') break;
+    }
+    if (!air) continue;
+    const p = pred && (pred.cls === 'solid' || pred.cls === 'overhead') ? pred.id : null;
+    if (p) hits++;
+    if (p !== touched) bad.push(`${k.id} at ${v.toFixed(1)}: predicted ${p}, touched ${touched}`);
+  }
+  assert.deepEqual(bad, []);
+  assert.ok(hits > 0, 'some airs meet an object');
+});
+
+test('C3 the autopilot: in the air it steers away from a predicted hit (not from a set piece)', () => {
+  const ap = createAutopilot({ line: 'main' });
+  const r = createRider();
+  r.mode = 'AIR';
+  r.heading = 0;
+  r.landing = { time: 1, x: r.x, z: r.z + 10, hit: { id: 'BF-TRUCK2', cls: 'solid', time: 0.5, x: r.x + 2, y: r.y, z: r.z + 5 } };
+  assert.equal(ap.input(r).steer, -1, 'object to the +x side: steer the other way');
+  r.landing.hit = { ...r.landing.hit, x: r.x - 2 };
+  assert.equal(ap.input(r).steer, 1);
+  const free = (r.landing.hit = null, ap.input(r).steer);
+  r.landing.hit = { id: 'YDH1', cls: 'overhead', time: 0.5, x: r.x - 2, y: r.y, z: r.z + 5 };
+  assert.equal(ap.input(r).steer, free, 'a set piece is aimed at, not avoided');
+});

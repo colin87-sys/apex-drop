@@ -28,6 +28,7 @@
 //   press on snow          board_butter
 //   slash                  board_hockey_stop, its first 0.4 s
 //   landing                board_land_soft (PERFECT, CLEAN), board_land_sketchy (SKETCHY), board_land_hard (drop > 3 m)
+//   smack                  board_land_sketchy, its first 0.5 s (the stagger: arms out, check and recover)
 //   spot completed         board_celebrate, upper body only
 //   the tow gate           board_gate_hop
 //   after a respawn        board_skate_push
@@ -181,6 +182,10 @@ export function createRiderAnim() {
         case 'grind': play('board_rail_enter', { fadeIn: 0.03, fadeOut: 0.12 }); crouchV -= 0.4; break;
         case 'grind-end': if (e.how === 'end') play('board_rail_exit', { fadeOut: 0.15 }); break;
         case 'slash': play('board_hockey_stop', { end: 0.4, fadeOut: 0.12 }); break;
+        // physics audit C4: a smack staggers the rider (the sketchy landing's arms-out check and recover, about the
+        // sim's 0.45 s r.stagger) and jolts the crouch; a beam tap or wire tap gives a small kick of the legs
+        case 'smack': play('board_land_sketchy', { fadeIn: 0.04, fadeOut: 0.2, end: 0.5 }); crouchV -= 0.5; break;
+        case 'graze': if (e.how === 'tap' || e.how === 'wire' || e.how === 'roof') crouchV -= 0.25; break;
         case 'tow': if (e.phase === 'on') play('board_gate_hop', { fadeOut: 0.2 }); break;
         case 'respawn': pushT = 1.0; break;
         case 'celebrate': play('board_celebrate', { mask: upper, fadeIn: 0.1, fadeOut: 0.2 }); break;
