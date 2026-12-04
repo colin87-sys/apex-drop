@@ -1233,3 +1233,25 @@ Layout and one prop drawing; the objects data file, colliders and lint (W0) are 
 - **Open (L4 and C3)**: the 15 ride-all rows above and about 80 more flat landings in the full matrix (the airs are
   shorter); the Garden's non-kicker cap; solids in ride mode, the predictor's `landing.hit`; rail tap timing and
   hop-on accuracy (RIDE-TEST.md 3, 4) wait on the trick-depth plan's gesture stage.
+
+## Flat landings after the physics audit (PR 57)
+
+PR 57's launch law shortens airs. The full ride matrix (`tools/ride-all.mjs`) found 130 rides without a pop landing
+1.2 s or more onto under 12 degrees, on 29 features, 15 of them on the main test's routes. Seven of the 15 are fixed:
+
+| Feature | Change | Now |
+|---|---|---|
+| BFF1 spur kicker | lip moved up 16 m to pz 246 | lands on the 25 degree face above BFF2's run-up |
+| BTA15 low table | L 8, H 1.8, lip 18, deck 5 (was the bare TABLE) | 1.1 s, under the limit |
+| FKA4 lane kicker | H 2.0, lip 18 (was 2.6, 24) | 1.1 s |
+| CRK0 Crossroads centre | lip 20 (was 26) | 1.1 s |
+| TPK1 Top table | H 2.4, lip 20 (was 2.6, 22) | 1.1 s |
+| LSB1, LSB4 Array ramps | LSB1 L 8 H 1.2 lip 12; LSB4 H 1.2 lip 14 | under 1.2 s; the out-run is 9 to 12 degrees everywhere |
+
+The full matrix now has 81 such rides on 23 features. Tried and not kept (each broke a neighbour or another test),
+listed in `tests/rideall.test.mjs` with the reason: BFF4 (a full-width bench; moving it crowds BFC5 or leaves BFF6
+5 s from its next hit), BCM5 and BCM6 (moving them blocks the Pass bar BCB4), LSA18 (on the chute face its next hit is
+over 4 s), the quad members LSA10 and LSA11 (a deeper echelon lands on the giant's flank and lets the fuzz rider into
+it), BFB6 (turned to -12 it lands on the face, next hit 5.7 s). LSA16, LSA10 and BTA4 were added because the harness
+now approaches them from another line. The popped airs (about 196 rides) are left: a pop adds air, and a landing long
+enough for both is a larger change.
