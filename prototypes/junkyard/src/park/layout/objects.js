@@ -56,7 +56,7 @@ tap('T-TP1', 'Top table lamp', 'lamp', 'TPK1', [-110.0, 845.2], 0, 2.5, {});
 tap('T-TR1', 'Deck bell, right wall', 'bell', 'TRQR', [-71.9, 1067.4], 0, 2.2, { phase: 'lip', note: 'fit after the pipe builder' });
 tap('T-TR2', 'Deck bell, left wall', 'bell', 'TRQL', [-98.1, 1108.4], 0, 2.1, { phase: 'lip', note: 'fit after the pipe builder' });
 over('V-TR1', 'The net fence (FENCE HOPPER)', 'fence', 'TRK1', [-93, -77, 1267.6, 1268.4], 2.4, { existing: 'TR-FENCE', points: 0, quiet: true, solid: false, auto: ['yard', 'forkLeft'], cat: 'D-080' });
-scrap('S-TR1', 'Fence Hopper arc', 'TRK1', [[-85, 1259.1, 10.1], [-85, 1262.8, 11.5], [-85, 1266.5, 12.3], [-85, 1270.1, 12.4], [-85, 1273.8, 11.9]], { auto: ['yard', 'forkLeft'] });
+scrap('S-TR1', 'Fence Hopper arc', 'TRK1', [[-85.5, 1259.1, 10.3], [-85.5, 1262.8, 11.7], [-85.4, 1266.5, 12.5], [-85.4, 1270.1, 12.6], [-85.4, 1273.8, 12.2]], { auto: ['yard', 'forkLeft'] });
 gate('G-LU1', 'Luge stubby 1', 'stubby', 'LUB1', [-100.8, 1333], [-97.6, 1333], { phase: 'rest', cat: 'D-082', set: 'luge slalom' });
 gate('G-LU2', 'Luge stubby 2', 'stubby', 'LUB2', [-80.4, 1368], [-77.2, 1368], { phase: 'rest', set: 'luge slalom' });
 gate('G-LU3', 'Luge stubby 3', 'stubby', 'LUB3', [-98.8, 1403], [-95.6, 1403], { phase: 'rest', set: 'luge slalom' });
@@ -115,12 +115,12 @@ spray('Y-CT1', 'Backstop: the snowed-in parked car on the deck', 'car', 'CTQ1', 
 
 // ---------------- Side-hit markers: a reason and a tap for eight existing side wedges (alt options) -------------
 // fitted by rule from the wedge's lip (SIDE_HIT: 1.3 m toward the line, 2.5 m past the lip, top 1.2 m);
-// tools/fit-objects.mjs checks them against the layout. BFM1 moved to the chalet's corner and BCM3 became the ridge
+// tools/fit-objects.mjs checks them against the layout (--write refits them). BFM1 moved and BCM3 became the ridge
 // group's hump BCM6 (feature plan stage B1).
 export const SIDE_HIT = { IN: 1.3, PAST: 2.5, TOP: 1.2 };
 export const sideHitAt = (x, z) => [x + (x < 0 ? SIDE_HIT.IN : -SIDE_HIT.IN), z + SIDE_HIT.PAST];
-for (const [id, kind, x, z] of [['WRM1', 'stump', -24, 174], ['WRM2', 'fence post', 24, 174], ['FLM1', 'cable drum', -90, 244], ['FLM5', 'rebar stake', -96, 346],
-  ['BCM1', 'sapling', 86, 244], ['BCM6', 'rock', 96, 262], ['BFM1', 'log end', -40, 362], ['BFM3', 'road marker', -42, 456]])
+for (const [id, kind, x, z] of [['WRM1', 'stump', -24, 174], ['WRM2', 'fence post', 24, 174], ['FLM1', 'cable drum', -90, 244], ['FLM5', 'rebar stake', -92, 362],
+  ['BCM1', 'sapling', 86, 244], ['BCM6', 'rock', 96, 262], ['BFM1', 'log end', -40, 370], ['BFM3', 'road marker', -34, 468]])
   tap(`T-${id}`, `Side-hit marker (${kind})`, kind, id, sideHitAt(x, z), 0, SIDE_HIT.TOP, { alt: true, sideHit: true });
 
 export const OBJECTS = O;
