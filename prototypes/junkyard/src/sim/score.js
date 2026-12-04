@@ -167,6 +167,23 @@ export function createScore() {
         s.line.bonks++;
         if (s.line.bonks >= 3) spot('bonks');
         break;
+      // physics audit C.4: air contacts with the park's objects (sim/collide.js)
+      case 'graze':
+        if (e.how === 'tap') {
+          feature();
+          add(e.inverted ? 'UPSIDE-DOWN TAP' : 'BEAM TAP', 'other', SCORE.BEAM_TAP * (e.inverted ? 2 : 1));
+          s.line.bonks++; // counts for the spot "bonk three targets"
+          if (s.line.bonks >= 3) spot('bonks');
+        } else if (e.how === 'wire') add('WIRE TAP', 'other', SCORE.WIRE_TAP);
+        else if (e.how === 'roof') { feature(); add('ROOF TAP', 'other', SCORE.ROOF_TAP); }
+        else if (e.how === 'close') add('CLOSE CALL', 'other', SCORE.CLOSE_CALL * (e.inverted || e.trick ? 2 : 1));
+        break;
+      case 'graze-end': if (e.time > 0.05) add('CEILING SLIDE', 'other', SCORE.CEILING_PER_S * e.time); break;
+      // a smack scores nothing and drops the LINE link a step (the trick chain drops in the trick director)
+      case 'smack':
+        if (s.link.steps > 0) { s.link.steps--; s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul(), drop: true }); }
+        s.out.push({ type: 'smack', id: e.id });
+        break;
       case 'roof':
         add('ROOF RIDE', 'other', SCORE.ROOF_RIDE);
         s.line.roofs.add(e.solid);

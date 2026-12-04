@@ -19,34 +19,22 @@ const KNOWN = [
   // without breaking the field around it (dense, flow, conflict and the size-variety rules)
   ['CRK0', 'flat-landing', 'layout: 1.21 s onto 4.5 degrees (marginal)'],
   ['BFB6', 'flat-landing', 'layout: 1.95 s onto the spur\'s 11.7 degree bench; moving it puts it in BFF2\'s run-in'],
-  ['BFM5', 'flat-landing', 'layout: 1.27 s onto 9 degrees (marginal)'],
   ['BCM5', 'flat-landing', 'layout: the Ridge wedge throws 1.8 s onto the ridge top; a move puts it inside BCM6'],
   ['BCM6', 'flat-landing', 'layout: as BCM5 (the pair stands side by side)'],
   ['BTA15', 'flat-landing', 'layout: 1.22 s onto 9 degrees (marginal); a smaller table is a kicker (changes the beat\'s kinds)'],
   ['FKA4', 'flat-landing', 'layout: 1.3 s onto 6 degrees; its hoop FKA7 stands in its air, so a move leaves the hoop behind'],
-  ['FKA7', 'flat-landing', 'layout: as FKA4 (the hoop over it)'],
-  ['TRK4', 'flat-landing', 'layout: 1.7 s onto the Trough run-out (the half pipe\'s own thread)'],
-  ['LSA17', 'flat-landing', 'layout: 2.7 s onto 10 degrees from the forkLeft start, 2.5 s onto 30 from the others (marginal)'],
   ['LSA18', 'flat-landing', 'layout: the Chute wedge throws 2 s off the Plunge onto the flat'],
   ['LSB1', 'flat-landing', 'layout: 1.8 s onto 10 degrees (marginal); moving it takes LSB2\'s approach'],
   ['BFF4', 'flat-landing', 'layout: the Spur kicker lands on the edge of the full-width bench (pz 403 to 415) at 23 m/s and on its flat at 21; past the bench it flies over BFC6, and right of it the next hit is 5 s away'],
-  ['PLA12', 'flat-landing', 'layout: 1.27 s onto 11.8 degrees (marginal)'],
   ['CRA14', 'flat-landing', 'layout: the hoop off CRA4 needs a pop, and the popped air lands on the flat'],
-  ['CTB2', 'flat-landing', 'layout: the hoop needs a pop, and the popped air (1.2 s) lands on the court\'s flat'],
-  // a pop in the first part of the gold zone takes off from the run-up and comes down on the same kicker
-  ['WRB2', 'ramp-hop', 'sim: a pop in the gold zone launches from the run-up and comes down on the same kicker (ride-all report, item 1)'],
   // slow out
   ['BTQ1', 'slow-out', QUARTER_EXIT], ['BTQ2', 'slow-out', QUARTER_EXIT], ['BTB1', 'slow-out', QUARTER_EXIT],
   ['BTB3', 'slow-out', QUARTER_EXIT],
-  ['CTK7a', 'slow-out', 'layout: the hoop kicker lands at 26 km/h on the flat of the court'],
-  ['CTB1', 'slow-out', 'layout: as CTK7a (its hoop)'],
-  ['PLK5', 'slow-out', 'layout: 30 km/h out of the Proving Line\'s middle kicker onto the bench'],
   ['PLA21', 'slow-out', 'layout: 31 km/h out onto the fin channel\'s flat'],
   ['CTR7', 'slow-out', 'layout: 32 km/h off the end of the long court rail'],
   // dead space after (over 5 s); flow.test.mjs measures the best of several starts and lists its own pending ones
   ['WRM4', 'dead-after', 'layout: 5.5 s across the pass to BCB4'],
   ['WRB8', 'dead-after', 'layout: 5.02 s to WRM4 (marginal)'],
-  ['BFF2', 'dead-after', 'layout: 5.0 s to BFM1 (marginal)'],
   ['YDR2', 'dead-after', 'layout: 5.4 s from the Yard rail to the tower'],
   ['YDD2', 'dead-after', 'layout: as YDR2 (its box)'],
   ['PLA17', 'dead-after', 'layout: flow.test ALT_PENDING (the fin channel\'s tube)'],
@@ -58,6 +46,23 @@ const KNOWN = [
   ['BTR5', 'overshoot', 'layout: as above (the gap\'s kicker is ridden to reach the roof, past its landing)'],
   ['GDA1', 'crash-after', 'layout: steering back to the Garden line from the side rail cuts across container D2'],
   ['GDA2', 'crash-after', 'layout: as GDA1, across D3'],
+  // physics audit (launch law, cased landings, snow walls): new on the re-measured physics, each a layout call for the
+  // L4 pass (the airs are shorter and flatter, so landings and gaps tuned on the old launches moved)
+  ['BFF1', 'flat-landing', 'physics audit L4: 1.8 s off the spur kicker onto BFF2\'s run-up (BFF2 moved to 304 to stay reachable)'],
+  ['LSB4', 'flat-landing', 'physics audit L4: 1.42 s onto 11.9 degrees (marginal)'],
+  ['TPK1', 'flat-landing', 'physics audit L4: 1.2 s onto 7.4 degrees (marginal: the limit is 1.2 s)'],
+  ['LSA10', 'flat-landing', 'physics audit L4: 1.62 s onto 3.4 degrees'],
+  ['WRB9', 'flat-landing', 'physics audit L4: the popped air off its kicker lands 1.25 s onto 8.4 degrees'],
+  ['BFM4', 'dead-after', 'physics audit L4: 5.3 s to CRK2 (the shorter air lands further from it)'],
+  ['FLA4', 'dead-after', 'physics audit L4: 5.2 s to BFB6'],
+  ['TRQL', 'dead-after', 'physics audit L4: the traced approach now carves TRQR first and reaches TRQL too slow to launch'],
+  ['PLA12', 'dead-after', 'physics audit L4: 9.3 s to PLK2 (was a flat landing; the popped air now lands short of the line)'],
+  ['YDWR1', 'crash-after', 'physics audit L4: the rail\'s end hop lands into a 40 degree face (a cased landing, 22 km/h) and rolls into YDD3e'],
+  ['YDWR1', 'air-crash', 'physics audit L4: as above, the hop after the case meets YDD3e\'s side'],
+  ['YDWR1', 'slow-out', 'physics audit L4: as above'],
+  ['FKR1', 'slow-out', 'physics audit L4: 31 km/h (marginal) off the rail\'s end'],
+  ['BTB1', 'land-on-rail', 'physics audit L4: the carve wall\'s air lands on rail BTA5'],
+  ['FKA7', 'land-on-rail', 'physics audit L4: the hoop\'s popped air lands on rail FKB2 (was a flat landing)'],
 ];
 // causes that are measured and reported but do not fail the test: 4 to 5 s to the next hit (FLOW-RULES's planned
 // limit is 4 s; flow.test.mjs checks it with the best of several starts), and the Garden's scripted features

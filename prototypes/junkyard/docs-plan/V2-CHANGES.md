@@ -1203,6 +1203,37 @@ Layout and one prop drawing; the objects data file, colliders and lint (W0) are 
 - Tests: the Garden offset test in mountain.test skips the four moved bonks and the ground within 3.5 m of their old
   and new places (the small noise now clears around the new places); acceptance routes for B1, B2, B4 and B6 follow.
 
+## Physics audit: launches and air contacts (FABLE-PHYSICS-AUDIT.md, stages L1 to L4 and C1 to C2)
+
+- **Launch law** (`src/sim/launch.js`): every take-off from the snow goes through one law. Up to a knee at 1.1 times
+  the feature's design speed it is a ramp (v sin theta up). Above the knee the upward speed grows only with
+  (v / K)^0.25 and the rest goes forward, so more speed means a longer air, not a much higher one. The angle is capped
+  at the kicker's lip (its measured last 2 m, plus 2 degrees), 25 degrees off anything else. The Scrap Garden keeps its
+  tangent law and takes only the knee. `designSpeed(k)` is the one design speed (the cluster governor uses it too);
+  eight kickers with no `v` got a `design` speed.
+- **Snow walls**: a step steeper than 60 degrees into a kicker's side, 0.45 m or more high, is slid along, never
+  climbed (one rule with the cluster side-wall rule, `sideWalls`). Event `wall` with `snow: true`.
+- **Landings**: a landing into a face rising more than 25 degrees is a case: the part of the speed into the face is
+  lost, SKETCHY at best, `land.cased`. Air steering turns the travel and no longer adds speed.
+- **Pops** (RIDE-TEST.md items 1, 2, 6): a PERFECT POP pops by the kicker's size (WEDGE 3.0 to XL 5.4 m/s). A pop
+  early on a mountain kicker's run is kept for its lip (0.8 s at most; set-piece kickers like the Plumb's YDK5 pop at
+  once). A hop off a crease that would come down on the same run is glued. A tap up to 0.12 s after a kicker's lip
+  is the PERFECT POP it meant to be. Ride-all ramp hops: 139 to 7 of about 4,470 rides.
+- **Air contacts** (`src/sim/collide.js`, `src/park/colliders.js`): a 1.7 m body capsule that turns with the trick
+  against 298 colliders (solid, overhead, thin, soft). Upside-down board tap on an overhead beam: UPSIDE-DOWN TAP
+  (x2) and a CEILING SLIDE held under it (the Plumb, YDH1 over YDK5, is the set piece). Body into a solid: SMACK
+  (pushed out, 0.2 restitution, slowed, trick cancelled, line link down a step, no respawn). WIRE TAP, ROOF TAP, CLOSE
+  CALL. HUD stamps, hit pause, spray and sounds in game.js, effects.js, sfx.js; `tricks.smack()`.
+- **Layout**: BFF2 to pz 304, the blockRight line carves BTQ2's face, the Garden gate containers to +-36, the hoop
+  kickers CTK7a/b 1.5 m down the hill off the pad's crease.
+- **Tests**: `tests/launch.test.mjs`, `tests/collide.test.mjs`. Re-tuned: flow (a relaunch off the face just landed on
+  continues that hit; snow-wall slides are not crashes), the 30 minute flick count (smacks cancel tricks), the cluster
+  seam fuzz (a long air off a flat roll-off over the falling face is the hill), ride-all KNOWN (11 fixed off, 15 new
+  layout rows marked "physics audit L4"). Audit tools in `tools/physics/`.
+- **Open (L4 and C3)**: the 15 ride-all rows above and about 80 more flat landings in the full matrix (the airs are
+  shorter); the Garden's non-kicker cap; solids in ride mode, the predictor's `landing.hit`; rail tap timing and
+  hop-on accuracy (RIDE-TEST.md 3, 4) wait on the trick-depth plan's gesture stage.
+
 ## Trick depth, stage 0: input and pure modules, dark (FABLE-TRICK-DEPTH-PLAN 7.3)
 
 Nothing the rider reads changes, so the game plays as before (npm test, and touch-check 30 of 30 on the build).

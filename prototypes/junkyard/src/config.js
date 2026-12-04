@@ -460,6 +460,12 @@ export const SCORE = {
   LIP_SLASH: 100, // FABLE-REVIEW 2a: rolling over a contour wall's lip and back
   WALL_CARVE: 50, // a carve that tops out at PIPE.LINK_TOP of the wall's height or more
   BONK: 200,
+  // physics audit C.4: air contacts (src/sim/collide.js). A tap scores x2 upside down; a ceiling slide a second
+  BEAM_TAP: 500,
+  CEILING_PER_S: 400,
+  CLOSE_CALL: 100, // x2 upside down or mid-trick
+  WIRE_TAP: 300,
+  ROOF_TAP: 150,
   BONK_RANGE: 0.9,
   PERFECT_POP_KICKER: 250,
   PERFECT_POP_RAIL: 300,
@@ -652,3 +658,52 @@ export const QUALITY = {
 export const SNOW_LOD = { PAD_INSIDE: 2.5, L1_SPLIT: 2 };
 
 export const BUDGET = { DRAW_CALLS: 120, TRIANGLES: 250000, DOWNLOAD_MB: 8 };
+
+// ---- Launch model (physics audit, FABLE-PHYSICS-AUDIT.md B.2; src/sim/launch.js) ----
+// Up to KNEE x a feature's design speed a launch is a ramp's (upward v sin(lip)); above it the upward speed grows
+// only with (v / K)^P and the rest of the speed goes forward. Launch angles are capped at the feature's own lip
+// (+ LIP_MARGIN degrees), FLAT_LIP degrees for anything that is not a kicker (rollers, spines, mounds, bare snow).
+// The snow-wall rule: a step steeper than WALL_SLOPE degrees into ground standing WALL_HEIGHT m or more WALL_LOOK m
+// ahead is a wall, slid along (WALL_SPEED_MUL once per WALL_COOLDOWN s), never climbed.
+export const LAUNCH = {
+  KNEE: 1.1,
+  P: 0.25,
+  LIP_MARGIN: 2, // degrees
+  FLAT_LIP: 25, // degrees
+  FLAT_V: 16, // m/s: the design speed of a take-off that is not a kicker
+  DESIGN_V: { WEDGE: 14, S: 12, M: 14, TABLE: 15, L: 17, XL: 20 }, // m/s, for kickers with no `v` or `design`
+  // a PERFECT POP off a mountain kicker adds this upward speed by the kicker's size (was 5.4 for every size)
+  PERFECT_POP_UP: { WEDGE: 3.0, S: 3.6, M: 4.4, TABLE: 4.4, L: 5.4, XL: 5.4 },
+  WALL_SLOPE: 60, // degrees (RIDE.SNOW_SLOPE_MAX: the Last Send's 50 degree lip and the cornice stay slopes)
+  WALL_HEIGHT: 0.45, // m
+  WALL_LOOK: 0.8, // m
+  WALL_SPEED_MUL: 0.85,
+  WALL_COOLDOWN: 0.6, // s
+  POP_AT_LIP: 0.4, // m: a pop on a mountain kicker's run further than this short of its lip goes at the lip
+  POP_KEEP: 0.8, // s: and is kept at most this long
+  LATE_POP: 0.12, // s after a kicker's lip a tap still pops (RIDE-TEST.md 2: the tap is read when the finger lifts)
+  CASE_SLOPE: 25, // degrees: a landing on a face rising faster than this along the travel is a case (L3)
+};
+
+// ---- Air contacts with the park's colliders (physics audit C.4; src/sim/collide.js, src/park/colliders.js) ----
+export const COLLIDE = {
+  BODY_LEN: 1.7, // m: the body capsule's length (feet to head when upright)
+  BODY_R: 0.3, // m: its radius
+  BOARD_END: 0.5, // m from the board end: a contact this close to it is the board's
+  INVERTED_UP: -0.3, // the body's up axis below this (y) is upside down
+  CLOSE: 0.45, // m: no contact this close is a CLOSE CALL
+  TAP_CLOSE: 8, // m/s: a board contact closing slower than this is a tap, faster a smack
+  TAP_SPEED: 0.92, // across-the-ground speed kept by a tap
+  SLIDE_SPEED: 0.6, // and by a ceiling slide's start (the video's 53 to 32 km/h)
+  SLIDE_MAX: 1.0, // s: a ceiling slide lasts at most this
+  WIRE_SPEED: 0.97,
+  ROOF_COS: 0.87, // a contact normal within 30 degrees of up is from above
+  ROOF_UP: 3.5, // m/s: a roof tap's bounce
+  ROOF_SPEED: 0.95,
+  RESTITUTION: 0.2, // a smack reverses the normal part of the velocity at this
+  SMACK_KEEP: 0.75, // and keeps this much of the tangential part
+  SMACK_AGAIN: 0.5, // s: the same object cannot smack again for this long
+  STAGGER: 0.45, // s: the rider's stagger after a smack (r.stagger, for the animation)
+  TAP_BUFFER: 0.2, // s: a tap gesture this soon before a smack turns it into a tap
+  SET_PIECE_REACH: 1.2, // m: an inverted board this far under a set piece's underside is pulled up onto it
+};
