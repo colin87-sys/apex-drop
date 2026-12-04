@@ -1629,3 +1629,20 @@ their gestures), `tests/tricks.test.mjs` (a PERFECT landing now banks +5%). Touc
   `tests/flowMotion.test.mjs`). The camera follows `rf.cam` (half the arc, three quarters portrait) and the track map
   the drawn offset (game.js, 3 lines). Not done: the steering eases of 3.3 (lean spring, unweight on steer crossings,
   counter-rotation) and M8, which waits for the phone test.
+
+## Active reload, stage R0: the response harness and the new jank airs (FABLE-ACTIVE-RELOAD-AND-ANIMATION-PLAN 4)
+
+- `tests/response.mjs`: the plan's harness (`evidence/h.mjs`) in the repo: modelled thumb samples into the real
+  recogniser and control, the rider on `main` and the displayed rider frame at 60 fps, against the same ride with no
+  touch. `latency()` gives ms from the touch-down to the first frame the pose differs (1, 2, 5, 10 cm, or the figure
+  turned 5 deg), the head's drop and the grab reach.
+- `tests/response.test.mjs`: the table of plan 2.6 as 15 rows with their budgets. Today only `air-flick` meets its
+  budget (92 ms against 95) and is asserted; the other 14 run as `todo` naming the stage that fixes them (A1, A2, A3).
+  Measured now: the tap on the snow 100 ms (body only; budget 90), the duck on a kicker 1 cm at 183 ms and never
+  5 cm, the head 5.1 cm lower at most (budget 20), the early kicker tap 533 ms, the grab tap 150 ms, the late grab
+  reach 0.00, the landing tap 283 ms.
+- Jank airs `tapGrabPeak`, `tapGrabLate`, `tapGrabShort` (CRK0, 1.06 s), `lateFlick`, `threeFlicks`: a quarter tap
+  is `grabTap` for one step, the landing tap `land`. New metrics J15 (grab seconds the landing scored less the seconds
+  a hand was at reach over 0.8; tapGrabPeak 0.75, tapGrabLate 0.55, tapGrabShort 0.43 s; pass 0.3) and J16 (the
+  board nose per frame, body space; lateFlick 23.5, threeFlicks 16.3 cm; pass 8). Both run as `todo` until A3.
+  The new airs pass J14 and are not judged on J1 to J13.
