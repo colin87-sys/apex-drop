@@ -1782,3 +1782,21 @@ trade: a faster reach shows the grab sooner (J15) and moves the hand further a f
 in the air clips is up to 1 m from the grip, so the remaining reach is long; grab clips whose hands start nearer
 the board, and A2's grab timing (the sim's grab ending with the shown one), are the next levers. Grab changes are
 still decided per drawn frame, which is most of J11's remaining max.
+## Active reload, stage A4: the pipe's bar and the rings deleted (plan 1.7, 1.8)
+
+- Deleted: `src/render/landRing.js` and `tests/landRing.test.mjs` (the ground ring and its STOMP shock ring), the
+  ring around the rider (`hud.landRing`, `hud.landFlash`, `.landring`), the grab ring (`hud.grabRing`, `.grabring`,
+  the burst), `LANDING.RING_*` and `RING_STYLE` (so `?ring=ground` is gone), `AIRFLOW.RING_MIN_T`, `RING_FROM`,
+  `RING_WORDS` and `shell.ringAir()`. `landView()` no longer gives `lead`. The corner words are `hud.grabCorners()`,
+  shown with the bar's lime block. The owner's ring-against-bar comparison is the R1 build (PR 98).
+- The pipe: a wall air of 0.8 s or more gets the bar (it did from R1, through `landView`); a push-off and a wall hop
+  get none (`r.takeoffKind`, `landView().kind`). The lip marker keeps its bar on the lip (gold, cyan on an exit line,
+  a white flash on the pop, thicker with the charge); its ring is gone (`state.close` replaces `state.scale`).
+- The PERFECT POP ring (`fx:ring`, owner decision 2) is a gold streak across the lip (`fx:lipflash`, 3.6 m wide,
+  0.3 s, across the rider's heading); the gold burst stays. `FEEL.RING_TIME` and `RING_SIZE` are no longer read.
+- Text: the LAND beat "tap when the line hits gold" (its picture is the bar); page 1 "TAP WHEN THE LINE HITS GOLD"
+  (early or late: a jam, just no bonus), "SLIDE DOWN TO LOAD, FLICK UP TO POP", PERFECT GRAB "with the line in the
+  lime"; the pipe row "on the gold lip: PERFECT"; hints `ring` "TAP WHEN THE LINE HITS GOLD", `pipe` "SWIPE UP AT
+  THE GOLD LIP".
+- Touch rows: `air-grab-ring-shown` (covered by `bar-shows`) and `air-grab-ring-short-air` (now `bar-short-air-tap`)
+  are replaced; new `pipe-bar` and `pipe-push-off-no-bar`; `bar-shows` checks that no ring element exists.

@@ -28,7 +28,8 @@ export function createBarController() {
     frame({ air, key: k, t, lv, top, dt = 1 / 60, portrait = false, labels: words = false }) {
       const cues = [];
       if (air && k !== key) { key = k; reset(); labels = words; }
-      const up = air && lv && lv.T >= BAR.MIN_AIR && !lv.hit;
+      // (active-reload plan A4: a wall air gets the bar; a pipe push-off and a wall hop do not)
+      const up = air && lv && lv.T >= BAR.MIN_AIR && !lv.hit && lv.kind !== 'push' && lv.kind !== 'wall-hop';
       if (!up) {
         // the touchdown (or a smack ahead): what was up fades (a hit holds its flash a little longer)
         if (last && !last.gone) { last = { ...last, gone: true }; gone = 0; }

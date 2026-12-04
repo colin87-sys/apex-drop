@@ -17,8 +17,8 @@ export const HINTS = {
   style: 'STYLE: BANKED WITH YOUR LINE', // the first style mark
   swipe: 'SWIPE UP INSTEAD: ANGLE IT TO SPIN', // the third gold-zone tap
   carve: 'CARVE INTO THE LIP FOR MORE', // the first SET take-off
-  ring: 'TAP AS THE RING CLOSES', // the first air over 1 s with no landing tap
-  pipe: 'SWIPE UP AS THE RING CLOSES', // pipe plan P3: the second locked wall ridden to a lip slash with no input
+  ring: 'TAP WHEN THE LINE HITS GOLD', // the first air over 1 s with no landing tap (active-reload A4: the timing bar)
+  pipe: 'SWIPE UP AT THE GOLD LIP', // pipe plan P3: the second locked wall ridden to a lip slash with no input (A4: no ring)
   pipeSpin: 'SWIPE UP AT AN ANGLE TO SPIN', // pipe plan P3: the third popped pipe wall with no thrown spin
   push: 'FLICK BACK TO PUSH OFF THE WALL', // pipe plan P4: the second carve over 60% with no input, or the fourth lip slash
   plant: 'DRAG DOWN AND HOLD AT THE LIP', // pipe plan P4: after the first push-off landed

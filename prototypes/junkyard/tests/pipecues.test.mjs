@@ -1,4 +1,5 @@
-// Pipe plan P3 (v2-pipe2/FABLE-PIPE-CONTROLS-PLAN.md 2.2, 2.10 to 2.12): the cues. The lip marker and its ring from
+// Pipe plan P3 (v2-pipe2/FABLE-PIPE-CONTROLS-PLAN.md 2.2, 2.10 to 2.12): the cues. The lip marker (its ring is gone
+// since the active-reload plan's A4) from
 // the lock to the lip, the events the HUD names (MORE ANGLE, MORE SPEED, the height over the lip, the pop taken),
 // the pipe hints, the crouch on a locked wall and the autopilot's showcase (a swiped pop every second wall).
 // (A9, the HUD text at every take-off on real touch, is tools/touch-check.mjs --only pipe-.)
@@ -47,7 +48,7 @@ test('pipe P3: the take-off names the height over the lip (a perfect pop about 2
   assert.ok(tk && tk.pop && tk.over >= 2 && tk.over <= 2.8, `over ${tk && tk.over}`);
 });
 
-test('pipe P3: the lip marker is drawn from the lock to the lip, its ring closing, gold in the band, then fades', () => {
+test('pipe P3: the lip marker is drawn from the lock to the lip (no ring), gold in the band, then fades', () => {
   const m = buildLipMarker();
   const seen = [];
   let tapped = false, after = null;
@@ -64,8 +65,9 @@ test('pipe P3: the lip marker is drawn from the lock to the lip, its ring closin
   const on = seen.filter((s) => s.on);
   assert.ok(on.length > 20, `${on.length} frames drawn`);
   for (const s of seen) assert.equal(s.on, s.lock, 'drawn exactly while riding up a locked wall');
-  for (let i = 1; i < on.length; i++) assert.ok(on[i].scale <= on[i - 1].scale + 1e-9, 'the ring only closes');
-  assert.ok(on[0].scale > 3.5 && on[on.length - 1].scale < 1.5, `ring ${on[0].scale.toFixed(2)} to ${on[on.length - 1].scale.toFixed(2)}`);
+  for (let i = 1; i < on.length; i++) assert.ok(on[i].close <= on[i - 1].close + 1e-9, 'the rider only nears the lip');
+  assert.ok(on[0].close > 0.8 && on[on.length - 1].close < 0.2, `close ${on[0].close.toFixed(2)} to ${on[on.length - 1].close.toFixed(2)}`);
+  assert.equal(m.mesh.children.length, 1, 'the bar on the lip only: no ring (active-reload plan A4)');
   assert.ok(on.some((s) => s.zone && s.color === 'gold') && on.every((s) => s.zone || s.color === 'white'), 'white, gold in the band');
   assert.ok(on.some((s) => s.flash), 'a flash when the pop is taken');
   assert.ok(after !== null && seen[after - 1].vis && !seen[after - 1].on, 'still fading just after the take-off');
@@ -77,7 +79,7 @@ test('pipe P3: the crouch on a locked wall is in the animator\'s view; the pipe 
   let locked = false;
   line(58, 45, { each: (r) => { if (riderState(r).wallLock) locked = true; } });
   assert.ok(locked, 'wallLock seen');
-  assert.equal(HINTS.pipe, 'SWIPE UP AS THE RING CLOSES');
+  assert.equal(HINTS.pipe, 'SWIPE UP AT THE GOLD LIP');
   assert.equal(HINTS.pipeSpin, 'SWIPE UP AT AN ANGLE TO SPIN');
 });
 

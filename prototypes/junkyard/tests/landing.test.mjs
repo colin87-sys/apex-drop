@@ -150,7 +150,7 @@ test('scoring: STOMPED multiplies the grade, GOOD a little; a late STOMP adds th
   assert.ok(Math.abs(total(lt) - total(st)) < 1, `late ${total(lt)} vs ${total(st)}`);
 });
 
-test('the landing view: ring lead and band, the window seen before the touchdown, nothing under MIN_AIR', () => {
+test('the landing view: the window seen before the touchdown, nothing under MIN_AIR', () => {
   const r = createRider({ spawn: { x: K.x - Math.sin(K.dir) * 14, z: K.z - Math.cos(K.dir) * 14, heading: K.dir } });
   r.speed = 15;
   let popped = false, seen = null, minLeft = Infinity;
@@ -162,7 +162,7 @@ test('the landing view: ring lead and band, the window seen before the touchdown
     if (v) { seen = v; minLeft = Math.min(minLeft, v.left); }
   }
   assert.ok(seen, 'a landing view in the air');
-  assert.ok(seen.lead >= LANDING.RING_LEAD_MIN && seen.lead <= LANDING.RING_LEAD_MAX);
+  assert.ok(seen.W > 0 && seen.arm === LANDING.ARM_K * seen.W && seen.Wd <= seen.W);
   assert.ok(minLeft < 0.02, `the per-step prediction gets to the touchdown (${minLeft.toFixed(3)} s)`);
   assert.equal(r.landView(), null, 'none on the snow');
 });

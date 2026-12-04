@@ -167,9 +167,9 @@ const INSTRUMENT = () => {
     const hud = [...document.querySelectorAll('#hud .show, #hud .pop, #hud .trickname.on, #hud .grabhint.on')].map((e) => e.textContent.trim()).filter(Boolean);
     const cur = document.querySelector('#hud .grabhint.on .cur');
     window.__trace.push({ t: +r.time.toFixed(3), mode: r.mode, air: +(r.airTime || 0).toFixed(2), active: a ? `${a.kind}${a.done ? '(done)' : ''}` : null, prog: a && a.target ? +(a.progress / a.target).toFixed(2) : null,
-      grab: st.grab, blend: +st.grabBlend.toFixed(2), shifty: +st.shifty.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), tilt: +st.tilt.toFixed(2), chain: st.chain, hold: g.gestures.holding(), place: g.gestures.grabPlace && g.gestures.grabPlace(), dir: g.gestures.grabDir && g.gestures.grabDir(), hud, grabCur: cur ? cur.textContent : null, gRing: !!g.grabRingUp, lRing: !!g.landRingUp,
+      grab: st.grab, blend: +st.grabBlend.toFixed(2), shifty: +st.shifty.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), tilt: +st.tilt.toFixed(2), chain: st.chain, hold: g.gestures.holding(), place: g.gestures.grabPlace && g.gestures.grabPlace(), dir: g.gestures.grabDir && g.gestures.grabDir(), hud, grabCur: cur ? cur.textContent : null, 
       // active-reload plan R1: the timing bar (up, its length, a grab block, the landing hit)
-      bar: !!g.barUp, barL: g.bar ? Math.round(g.bar.L) : 0, barGrab: !!(g.bar && g.bar.grab), barHit: g.bar ? g.bar.landHit : null, barGrabbed: g.bar ? g.bar.grabbed : null,
+      rings: document.querySelectorAll('#hud .landring, #hud .grabring').length, bar: !!g.barUp, barL: g.bar ? Math.round(g.bar.L) : 0, barGrab: !!(g.bar && g.bar.grab), barHit: g.bar ? g.bar.landHit : null, barGrabbed: g.bar ? g.bar.grabbed : null,
       // pipe plan P3: the lip marker drawn, and whether the rider rides up a locked wall
       lip: !!(g.lipMarker && g.lipMarker.state.on), lock: !!(r.wallRide && r.wallRide.lock && r.wallRide.ws > 0) });
   };
@@ -415,13 +415,13 @@ SCENARIOS.push({
     return { pass: !!stamp, actual: `${stamp ? `"${stamp}"` : 'no AIR stamp'}; HUD ${hudAll(r.trace).filter((x) => /AIR/.test(x)).slice(0, 4).join(' / ') || '-'}` };
   },
 });
-// ---- active-reload plan R1: the timing bar (LANDING.RING_STYLE 'bar', the default; the rings are off)
+// ---- active-reload plan R1: the timing bar (the rings are gone since A4)
 SCENARIOS.push({
   name: 'bar-shows', spot: 'medium', gesture: `no input in ${SPOTS.medium.label}`,
   expected: 'the bar appears about 0.5 s into the air, with a lime grab block, and is gone 0.2 s after the touchdown; no ring',
   play: (h) => h.run(3000),
   check: (r) => {
-    const a = airTrace(r.trace), b = a.filter((s) => s.bar), rings = r.trace.filter((s) => s.gRing || s.lRing).length;
+    const a = airTrace(r.trace), b = a.filter((s) => s.bar), rings = r.trace.filter((s) => s.rings).length;
     const i = r.trace.findIndex((s, k) => k > 0 && r.trace[k - 1].mode === 'AIR' && s.mode !== 'AIR'), land = i > 0 ? r.trace[i] : null;
     const lastOn = r.trace.filter((s) => s.bar).at(-1);
     const off = land && lastOn ? lastOn.t - land.t : null;
@@ -474,20 +474,11 @@ SCENARIOS.push({
   check: (r) => { const l = latchesOf(r.events), st = r.events.find((e) => e.type === 'stomp'), j = jams(r.events); return { pass: l.length === 1 && !j.length && !!st && st.kind === 'STOMPED', actual: `latched ${l.map((e) => e.name).join(',') || '-'}; jams ${j.join(',') || '-'}; ${st ? st.kind : 'no stomp'}` }; },
 });
 SCENARIOS.push({
-  // air plan H1: the grab ring on a long air, never on the same frame as the landing ring (with ?ring=ground only)
-  name: 'air-grab-ring-shown', url: '&ring=ground', spot: 'big', gesture: `no input in ${SPOTS.big.label}`,
-  expected: 'the grab ring shows in the air, and no frame has both the grab ring and the landing ring',
-  play: (h) => h.run(3200),
-  check: (r) => {
-    const a = airTrace(r.trace), g = a.filter((s) => s.gRing), both = a.filter((s) => s.gRing && s.lRing), l = a.filter((s) => s.lRing);
-    return { pass: g.length > 0 && l.length > 0 && !both.length, actual: `grab ring ${g.length ? `${g[0].air}..${g[g.length - 1].air} s` : 'never'}; landing ring ${l.length ? `from ${l[0].air} s` : 'never'}; ${both.length} frames with both` };
-  },
-});
-SCENARIOS.push({
-  name: 'air-grab-ring-short-air', spot: 'short', url: '&ring=ground', gesture: `tap top right at 0.3 s in ${SPOTS.short.label} (0.4 s is past R2's grab cut-off)`,
-  expected: 'no grab ring on a 1.0 s air; the tap still grabs',
+  // (was air-grab-ring-short-air: the grab ring is gone since active-reload A4)
+  name: 'bar-short-air-tap', spot: 'short', gesture: `tap top right at 0.3 s in ${SPOTS.short.label} (0.4 s is past the grab cut-off)`,
+  expected: 'the bar with no lime block on a 1.0 s air; the tap still grabs',
   play: (h) => h.run(300).then(() => h.tap({ at: [700, 90] })).then(() => h.run(1300)),
-  check: (r) => { const g = airTrace(r.trace).filter((s) => s.gRing).length, l = latchesOf(r.events); return { pass: !g && l.length === 1, actual: `grab ring ${g} frames; latched ${l.map((e) => e.name).join(',') || '-'}` }; },
+  check: (r) => { const a = airTrace(r.trace), g = a.filter((s) => s.barGrab).length, b = a.filter((s) => s.bar).length, l = latchesOf(r.events); return { pass: b > 0 && !g && l.length === 1, actual: `bar ${b} frames, ${g} with a lime block; latched ${l.map((e) => e.name).join(',') || '-'}` }; },
 });
 SCENARIOS.push({
   name: 'short-air-tap', spot: 'short', gesture: `tap in ${SPOTS.short.label}`, expected: 'a grab (air plan G1: no ring on a short air, a tap still grabs), no shifty',
@@ -572,6 +563,11 @@ const PIPE_ROWS = [
     expected: 'pipe plan P2: a pop with popDir up-right; its spin starts at the take-off (within 0.05 s)', check: (r) => thrownAt(r, 'up-right') },
   // pipe plan P4: the push-off (a flick away from the wall, the left wall: right) and the handplant (a drag down kept
   // through a slow lip)
+  // active-reload plan A4: a wall air of 0.8 s or more gets the timing bar; a push-off does not
+  { name: 'pipe-bar', stage: { visit: 4, when: 'gold' }, gesture: 'tap in the gold zone (fourth wall): a wall air of about 1.3 s', play: (h) => h.tap(),
+    expected: 'the timing bar shows in the wall air', check: (r) => { const a = r.trace.filter((s) => s.mode === 'AIR'); return a.length > 30 && a.some((s) => s.bar); } },
+  { name: 'pipe-push-off-no-bar', stage: { visit: 4, when: 'halfway' }, gesture: 'flick right (away) high on the fourth wall', play: (h) => h.flick(IDEAL.right + ERR.right),
+    expected: 'a push-off with no timing bar', check: (r) => { const k = r.events.find((e) => e.type === 'takeoff' && e.kind === 'push'); return !!k && !r.trace.some((s) => s.mode === 'AIR' && s.bar); } },
   { name: 'pipe-push-off', stage: { visit: 4, when: 'halfway' }, gesture: 'flick right (away) high on the fourth wall (the left one)', play: (h) => h.flick(IDEAL.right + ERR.right),
     expected: 'pipe plan P4: a push take-off, PUSH-OFF on screen, landed back on the wall', check: (r) => { const k = r.events.find((e) => e.type === 'takeoff' && e.kind === 'push'); const l = k && r.events.find((e) => e.type === 'land' && e.t > k.t); return !!(k && l && hudAll(r.trace).some((x) => /PUSH-OFF/.test(x))); } },
   { name: 'pipe-handplant', stage: { visit: 1, when: 'halfway', slow: 15.5 }, gesture: 'drag down 45 px and keep it 1.2 s, halfway up the first wall (entry held at 56 km/h)',

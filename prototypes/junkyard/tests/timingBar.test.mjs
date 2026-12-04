@@ -167,3 +167,13 @@ test('R2: the ticks follow the gold block when the tricks shrink it (d); a jam g
   g.jam('GRAB');
   assert.equal(g.frame({ air: true, key: 'b', t: 1.02, lv: { T, W, arm, left: T - 1.02, touched: false, hit: false }, top: T / 2 }).draw.grabbed, 'jam');
 });
+
+test('A4: no bar off a pipe push-off or a wall hop; a wall air (a lip pop) gets it', () => {
+  const T = 1.3, { W, arm } = landWindow(T);
+  for (const [kind, want] of [['push', false], ['wall-hop', false], ['wall', true], ['lip', true]]) {
+    const ctl = createBarController();
+    let shown = false;
+    for (let t = 0; t < T; t += 1 / 60) shown = shown || !!ctl.frame({ air: true, key: kind, t, lv: { T, W, arm, left: T - t, touched: false, hit: false, kind }, top: T / 2 }).draw;
+    assert.equal(shown, want, kind);
+  }
+});
