@@ -109,7 +109,7 @@ ring('R-PL2', 'Understudy ring', 'PLK2', [24.2, 1199.8], 7.0, { auto: ['courts']
 knock('K-PL7', 'Sponsor boards, King Two run-out', 'aboard', 'PLK3', [[24, 1334], [24, 1339], [24, 1344]], { auto: ['courts'], H: 1.1, r: 0.5 });
 scrap('S-PL2', 'King Three far arc', 'PLK4', [[24, 1415, 5.8], [24, 1418, 7.1], [23.9, 1421, 6.5], [23.9, 1424, 7], [23.9, 1427, 6.8]], { auto: ['courts'] });
 gate('G-PL6', 'King Three run-out flags', 'flag', 'PLK4', [20.6, 1452], [25.6, 1452], { auto: ['courts'], H: 4, phase: 'run-out' });
-tap('T-PL7', 'Trail bell', 'bell', 'PLT2', [9.6, 1585], 0, 2.4, { auto: ['courts'] });
+tap('T-PL7', 'Trail bell', 'bell', 'PLT2', [9.6, 1585], 0, 2.8, { auto: ['courts'] });
 
 // ---------------- Scrap Garden: junk (what is there, made reachable) ----------------
 under('U-GD1', 'The pit tent (moved from (-8, 1624) to (-4.5, 1636))', 'canopy', 'K1', [-6.8, -2.2, 1633.7, 1638.3], 2.0, 3.1, { existing: 'canopy' });
