@@ -15,7 +15,8 @@
 //   over 18 m/s, the tow   board_tuck
 //   in a gold zone         board_preload
 //   pop                    board_ollie, or board_nollie when switch
-//   air, no trick          board_air; board_land_spot over the last 0.3 s before touchdown
+//   air, no trick          board_air; board_land_spot over the last 0.3 s before touchdown, board_land_reach over
+//                          the last LANDFX.REACH of an air of LANDFX.MIN_AIR or more (air plan LF2)
 //   spin, shifty           board_spin_l / board_spin_r
 //   flip, cork, rodeo      board_flip_tuck
 //   grabs                  board_grab_indy / method / tail / mute / stalefish (their body shape, weighted by the
@@ -25,9 +26,15 @@
 //   wall ride              board_wall_ride
 //   rail                   board_rail_enter, then board_rail_5050 / boardslide (mirrored for a lipslide) / nosepress /
 //                          tailpress, then board_rail_exit
-//   press on snow          board_butter
+//   press on snow          board_press_tail / board_press_nose (air plan LF2); board_butter while a butter spins
 //   slash                  board_hockey_stop, its first 0.4 s
 //   landing                board_land_soft (PERFECT, CLEAN), board_land_sketchy (SKETCHY), board_land_hard (drop > 3 m)
+//   after a landing        (airs of LANDFX.MIN_AIR or more, LF2) the fold, then board_land_low held by grade
+//                          (LAND_LOW), then the stand-up: board_rideout, or a STOMP's flourish board_rideout_a
+//                          (after a spin), _b (a flip or a big air), _c (the third STOMP in a row);
+//                          board_rideout_sketchy after a SKETCHY. A carve out to one side runs under the stand-up
+//   pipe (pipe plan P4)    take-off 'push': board_push_off; at the lip (r.jib.lip) C8 board_lip_stall (or
+//                          board_lip_stall_nose), C9 board_handplant (trickPose.js turns the figure over)
 //   smack                  board_land_sketchy, its first 0.5 s (the stagger: arms out, check and recover)
 //   spot completed         board_celebrate, upper body only
 //   the tow gate           board_gate_hop
@@ -43,7 +50,8 @@ import { Pose, maskFor } from '../vendor/apex/pose.js';
 import { ikFootToMount, ikHandToMount, riderWorld, mountWorld, qmul, qinv, qaxis, qrot, IK_LENGTHS } from '../vendor/apex/ik.js';
 import { ANKLE_HEIGHT } from '../vendor/apex/vehicleRigs.js';
 import { TOY_REST } from '../vendor/apex/rig.js';
-import { armTo, gripPoint, gripPole, legTo } from './riderAnimKeys.js';
+import { armTo, gripPoint, gripPole, legTo, bakeClips } from './riderAnimKeys.js';
+import { VIDEO_MEASURED as M } from './riderAnimVideoData.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const approach = (v, t, rate, dt) => v + (t - v) * (1 - Math.exp(-rate * dt));
@@ -112,7 +120,71 @@ export const ANIM = {
   SPOT_CONE: 100, HEAD_YAW_MAX: 80, // deg: the head turns to the travel when it is within the cone
   FLOAT_AFTER: 0.45, FLOAT_POKE: 12, FLOAT_PERIOD: 1.6, FLOAT_IN: 0.25, // the float once the trick is done
   SEED_BLEND: 0.15, // s: the knees' fixed pole blends in after the take-off and out after the landing
+  // air plan LF2 (5.3): the landing animation, for airs of LANDFX.MIN_AIR or more. The landing clip plays to its
+  // deepest fold and fades into the held low ride (board_land_low) for LAND_LOW s from touchdown, so with the fold
+  // and the stand-up the rider stays low 0.5 to 1 s, as the video's rider does; then stands up over RIDEOUT s
+  LAND_LOW: { STOMPED: 0.6, PERFECT: 0.5, CLEAN: 0.5, SKETCHY: 0.3 },
+  RIDEOUT: { STOMPED: LANDFX.RIDEOUT, PERFECT: 0.4, CLEAN: 0.4, SKETCHY: 0.6 },
+  FOLD_OUT: 0.25, // s: the landing clip fades from its deepest key into the low ride over this
+  BIG_AIR: 2.0, BIG_DROP: 4, // s of air or m of drop: a STOMP's flourish is the fists' drop (board_rideout_b)
+  // the ride-out carve: the body carves out to one side under the stand-up (the steer the clips and the lean see,
+  // a sine bump from the end of the low ride over CARVE_OUT_T s); drawn only, the path is the simulation's
+  CARVE_OUT: 0.45, CARVE_OUT_T: 1.1,
+  // pipe plan P4: the handplant turns the figure over the lip (trickPose.js PLANT_*); the knees take the air's pole
 };
+
+// ---- the LF2 clips, keyed like the video's (riderAnimKeys.js), baked here so the clip set stays one file's ----
+const d = (deg) => deg * DEG;
+const breathe = (k, dk, dl = 0, dr = dl) => ({ ...k, kneeFlex: k.kneeFlex + d(dk), aL: [k.aL[0], k.aL[1] + dl, k.aL[2]], aR: [k.aR[0], k.aR[1] + dr, k.aR[2]] });
+// the reach for the snow: legs 8 cm longer than the spot's, the board level, the head down the landing
+const REACH_KEY = { ...M.spot, kneeFlex: d(18), bend: d(8), lean: d(8), head: [0.72, 0.62], aL: [0.6, -0.4, 0.5], aR: [0.62, -0.42, 0.05] };
+// the held low ride after a landing: knees near 90, the spine forward, arms out wide and low (video 5.1)
+const LOW_KEY = { ...M.ride, kneeFlex: d(88), elb: d(28), bend: d(26), lean: d(20), twist: d(24), head: [0.72, 0.24], aL: [0.95, -0.3, 0.05], aR: [0.92, -0.32, 0.2] };
+// presses on the snow (A1): the board tipped PRESS_PITCH with the low end's tip on the snow, the weight over that
+// end's foot, the arms out for balance; the board's centre rises so the low tip stays on the snow (0.64 m out)
+const PRESS_PITCH = 14;
+const pressKey = (end) => ({ ...M.ride, kneeFlex: d(80), elb: d(30), board: [end * d(PRESS_PITCH), 0, 0], boardP: [0, 0.64 * Math.sin(d(PRESS_PITCH)), 0],
+  hip: [0, 0.7, 0.15 * end], bend: d(end > 0 ? 6 : 20), lean: d(end > 0 ? 4 : 16), twist: d(20), head: [0.72, 0.18],
+  aL: [0.78, -0.32, end > 0 ? 0.3 : 0.45], aR: [0.72, -0.4, end > 0 ? -0.15 : 0.05] });
+const TAIL_PRESS = pressKey(1), NOSE_PRESS = pressKey(-1);
+// the lip stall (C8): the tail on the coping, the nose 30 deg up, the hips over the back foot, a hand out to the lip
+const stallKey = (end) => ({ ...M.ride, kneeFlex: d(74), elb: d(24), board: [end * d(30), 0, 0], boardP: [0, 0.64 * Math.sin(d(30)), 0],
+  hip: [-0.04, 0.7, 0.2 * end], bend: d(14), lean: d(14), twist: d(28), head: [0.6, 0.3], aL: [0.8, -0.2, 0.35], aR: [0.7, -0.6, 0.1] });
+// the handplant (C9): legs tucked, the body long, the front arm straight past the head (onto the lip, once
+// trickPose.js turns the figure over), the head looking along it, the back arm out for balance
+const PLANT_KEY = { ...M.air, kneeFlex: d(100), elb: d(4), bend: d(18), lean: d(6), twist: d(10), head: [0.6, -0.45], aL: [0.08, 1.0, 0.04], aR: [0.85, -0.1, 0.25] };
+const RIDE_UP = M.ride;
+const FL = { // a flourish key: the low ride's legs part risen, the arms as given
+  arms: (aL, aR, elb = d(30), more = {}) => ({ ...LOW_KEY, kneeFlex: d(74), bend: d(20), lean: d(14), elb, aL, aR, ...more }),
+};
+export const LF2_CLIP_DEFS = {
+  board_land_reach: { dur: 1.0, loop: true, keys: [[0, REACH_KEY], [0.5, breathe(REACH_KEY, 3, 0.02)]] },
+  board_land_low: { dur: 1.2, loop: true, keys: [[0, LOW_KEY], [0.6, breathe(LOW_KEY, 4, 0.03, -0.02)]] },
+  // the stand-ups (played at a rate that fits RIDEOUT): low to riding with a small overshoot in the knees
+  board_rideout: { dur: 0.5, keys: [[0, LOW_KEY], [0.3, { ...RIDE_UP, kneeFlex: RIDE_UP.kneeFlex * 0.94 }], [0.5, RIDE_UP]] },
+  // after a spin: the trailing (back) arm sweeps through from behind to in front, the chest turning with it
+  board_rideout_a: { dur: 0.5, keys: [[0, LOW_KEY], [0.12, FL.arms([0.85, -0.3, 0.1], [0.8, -0.35, -0.45], d(24), { twist: d(4) })],
+    [0.3, FL.arms([0.8, -0.4, 0.2], [0.6, -0.25, 0.7], d(30), { twist: d(34) })], [0.5, RIDE_UP]] },
+  // after a flip or a big air: both fists pulled up and dropped
+  board_rideout_b: { dur: 0.5, keys: [[0, LOW_KEY], [0.14, FL.arms([0.35, 0.05, 0.45], [0.35, 0.05, 0.45], d(110))],
+    [0.28, FL.arms([0.3, -0.95, 0.12], [0.3, -0.95, 0.16], d(60))], [0.5, RIDE_UP]] },
+  // the third STOMP in a row: the back arm goes straight up, held, then down
+  board_rideout_c: { dur: 0.5, keys: [[0, LOW_KEY], [0.12, FL.arms([0.85, -0.4, 0.1], [0.35, 0.92, 0.1], d(12))],
+    [0.32, FL.arms([0.85, -0.42, 0.1], [0.32, 0.94, 0.12], d(10))], [0.5, RIDE_UP]] },
+  // after a SKETCHY: up slower, the head shaking
+  board_rideout_sketchy: { dur: 0.6, keys: [[0, { ...LOW_KEY, head: [0.72, 0.24] }], [0.15, { ...LOW_KEY, kneeFlex: d(80), head: [1.05, 0.2] }],
+    [0.3, { ...LOW_KEY, kneeFlex: d(72), head: [0.4, 0.2] }], [0.45, { ...RIDE_UP, head: [0.9, 0.16] }], [0.6, RIDE_UP]] },
+  board_press_tail: { dur: 1.4, loop: true, keys: [[0, TAIL_PRESS], [0.7, breathe(TAIL_PRESS, 4, 0.03, -0.03)]] },
+  board_press_nose: { dur: 1.4, loop: true, keys: [[0, NOSE_PRESS], [0.7, breathe(NOSE_PRESS, 4, -0.03, 0.03)]] },
+  // pipe plan P4: the push-off (loaded, the legs drive the board away from the wall, the arms swing up), C8, C9
+  board_push_off: { dur: 0.45, keys: [[0, M.preload], [0.12, { ...M.ride, kneeFlex: d(24), elb: d(20), bend: d(4), lean: d(2), twist: d(30), head: [0.8, 0.1], aL: [0.6, 0.1, 0.5], aR: [0.85, 0.05, -0.1] }], [0.45, M.air]] },
+  board_lip_stall: { dur: 1.2, loop: true, keys: [[0, stallKey(1)], [0.6, breathe(stallKey(1), 3, 0.02)]] },
+  board_lip_stall_nose: { dur: 1.2, loop: true, keys: [[0, stallKey(-1)], [0.6, breathe(stallKey(-1), 3, 0.02)]] },
+  board_handplant: { dur: 1.0, loop: true, hold: [0, 1.0], keys: [[0, PLANT_KEY], [0.5, { ...PLANT_KEY, kneeFlex: d(106), aR: [0.85, -0.05, 0.3] }]] },
+};
+const RIDEOUT_CLIPS = ['board_rideout', 'board_rideout_a', 'board_rideout_b', 'board_rideout_c', 'board_rideout_sketchy'];
+let lf2Clips = null;
+const lf2 = (layout) => (lf2Clips ||= bakeClips(LF2_CLIP_DEFS, layout));
 
 // tweak: the axis (body space) the board turns about once the grab is held past TWEAK_AFTER, and which way
 const GRAB = {
@@ -140,6 +212,7 @@ export const USED_CLIPS = [
   'board_rail_noseslide', 'board_rail_tailslide', 'board_rail_noseblunt', 'board_rail_bluntslide',
   'board_butter', 'board_hockey_stop', 'board_land_soft', 'board_land_sketchy', 'board_land_hard', 'board_celebrate',
   'board_gate_hop', 'board_skate_push', 'board_idle', 'board_wall_ride', 'board_land_spot',
+  ...Object.keys(LF2_CLIP_DEFS),
 ];
 export const UNUSED_CLIPS = ['board_bail_faceplant', 'board_bail_backslam', 'board_getup', 'board_uber_superman', 'board_uber_onefoot'];
 
@@ -149,15 +222,17 @@ export function riderState(r, { zone = false, paused = false } = {}) {
     mode: r.mode, speed: r.speedNow ?? r.speed, steer: r.steer, switch: r.switch,
     grind: r.grind ? { kind: r.grind.kind, style: r.grind.style, shape: r.grind.q?.shape } : null,
     zone: zone || r.railZone || r.wallZone, press: r.pressT > 0, trick: r.tricks.view(),
+    // LF2: which end a press is on ('tail' or 'nose'; null while a butter spins: the butter's own clip)
+    pressEnd: r.pressT > 0 && r.jib && r.jib.ground && !r.jib.ground.spin ? r.jib.ground.end : null,
+    // pipe plan P4: a lip stall or handplant in progress, as the pipe thread's jib.lip gives it
+    // ({ kind: 'plant' | 'stall', end: 'tail' | 'nose', side: -1 | 1 }), else null
+    lip: r.jib && r.jib.lip ? { kind: r.jib.lip.kind, end: r.jib.lip.end || 'tail', side: r.jib.lip.side || 1 } : null,
     airLeft: r.mode === 'AIR' && r.landing ? Math.max(0, r.landing.time - (r.time - (r.landingAt ?? r.time))) : 0,
     paused,
     // control review: the take-off set (read-only), and whether the duck is held
     set: typeof r.setView === 'function' ? r.setView() : null, duck: (r.duckT || 0) > 0,
     // pipe plan P3: riding up a locked wall (the transition crouch)
     wallLock: !!(r.wallRide && r.wallRide.lock && r.wallRide.ws > 0),
-    // pipe plan P4: planted or stalled on a lip (clips C8 and C9 when the animation thread ships them; until then the
-    // preload pose, with the name on screen)
-    plant: r.wallRide && r.wallRide.plant ? r.wallRide.plant.name : null,
   };
 }
 
@@ -166,7 +241,8 @@ export function createRiderAnim() {
   const L = pack.layout;
   const video = videoClips(L);
   // the clips keyed from the video take the place of the pack's clips of the same name
-  const clip = (n) => { const c = video.get(n) || pack.clips.get(n); if (!c) throw new Error(`no clip ${n}`); return c; };
+  const lf = lf2(L);
+  const clip = (n) => { const c = video.get(n) || lf.get(n) || pack.clips.get(n); if (!c) throw new Error(`no clip ${n}`); return c; };
   const pose = new Pose(L);
   const tmp = new Pose(L);
   const upper = maskFor(L, 'upper');
@@ -186,6 +262,30 @@ export function createRiderAnim() {
   let windSign = 1, lastCharge = 0, checkT = 9;
   let crouch = 0, crouchV = 0, sinkDepth = 0, sinkT = 9, sinkHold = ANIM.SINK_HOLD, lastYaw = 0, spinning = 0, look = 0, time = 0, pushT = 0;
   let mirrored = false;
+  // LF2: the landing after an air of LANDFX.MIN_AIR or more ({ t since touchdown, low, out (s), clip, side }), the
+  // air's predicted length (from the take-off), the STOMPs in a row, and the press's own settle
+  let land = null, airTotal = 0, stompRow = 0;
+  let lastSide = 1;
+  /** The stand-up after a landing: a STOMP's flourish by what the air was, else the grade's own. */
+  function rideoutClip(grade, e) {
+    if (grade === 'SKETCHY') return 'board_rideout_sketchy';
+    if (grade !== 'STOMPED') return 'board_rideout';
+    const tr = e.tricks || [];
+    if (stompRow >= LANDFX.IN_A_ROW) return 'board_rideout_c';
+    if (tr.some((t) => t.family === 'flip') || (e.airTime || 0) >= ANIM.BIG_AIR || (e.drop || 0) >= ANIM.BIG_DROP) return 'board_rideout_b';
+    if (tr.some((t) => t.family === 'spin')) return 'board_rideout_a';
+    return 'board_rideout';
+  }
+  /** The side of the air's last spin (-1 left, 1 right), or 0. */
+  function spinSide(e) {
+    const sp = (e.tricks || []).filter((t) => t.family === 'spin' && t.side);
+    return sp.length ? (sp[sp.length - 1].side === 'left' ? -1 : 1) : 0;
+  }
+  /** The landing animation ends early (a pop, a rail, a press, a respawn): the stand-up fades over `f` s. */
+  function endLand(f) {
+    land = null;
+    for (const o of shots) if (RIDEOUT_CLIPS.includes(o.name) && o.t < o.end) { o.end = o.t; o.fadeOut = f; }
+  }
 
   function play(name, { w = 1, fadeIn = 0.06, fadeOut = 0.12, mask = null, end = null, rate = 1 } = {}) {
     const c = clip(name);
@@ -200,6 +300,9 @@ export function createRiderAnim() {
     event(e) {
       switch (e.type) {
         case 'takeoff':
+          airTotal = e.air || 0;
+          endLand(0.12);
+          if (e.kind === 'push') { play('board_push_off', { fadeIn: 0.04, fadeOut: 0.15 }); break; }
           if (e.kind === 'pop' || e.kind === 'perfect-pop' || e.kind === 'rail-end') {
             play(api.switch ? 'board_nollie' : 'board_ollie', { w: 1 });
             // out of a duck the legs are already loaded: start at the loaded key, so the body does not rise and dip
@@ -212,8 +315,17 @@ export function createRiderAnim() {
           if (e.rail) break; // the grind's own enter clip
           const hard = (e.drop || 0) > 3;
           const name = hard ? 'board_land_hard' : e.grade === 'SKETCHY' ? 'board_land_sketchy' : 'board_land_soft';
-          play(name, { fadeIn: 0.05, fadeOut: 0.2 });
           const drop = e.drop || 0;
+          const grade = e.stomp === 'STOMPED' ? 'STOMPED' : e.grade;
+          if (e.stomp === 'STOMPED') stompRow++; else stompRow = 0;
+          const long = LANDFX.ON && (e.airTime ?? airTotal) >= LANDFX.MIN_AIR && !e.wall;
+          if (long) {
+            // LF2: the clip plays to its deepest fold and fades into the held low ride
+            const depth = hard ? 1.6 : grade === 'SKETCHY' ? 1.2 : 1;
+            play(name, { fadeIn: 0.05, end: 0.07 + 0.04 * depth, fadeOut: ANIM.FOLD_OUT });
+            land = { t: 0, low: ANIM.LAND_LOW[grade] ?? ANIM.LAND_LOW.CLEAN, out: ANIM.RIDEOUT[grade] ?? ANIM.RIDEOUT.CLEAN, grade, side: 0, standing: false,
+              clip: rideoutClip(grade, e), spin: spinSide(e), ev: e };
+          } else { land = null; play(name, { fadeIn: 0.05, fadeOut: 0.2 }); }
           const k = drop > 4 ? ANIM.CROUCH_LAND + (ANIM.CROUCH_LAND_BIG - ANIM.CROUCH_LAND) * smooth01((drop - 4) / (ANIM.CROUCH_BIG_DROP - 4)) : ANIM.CROUCH_LAND;
           sinkDepth = Math.min(ANIM.CROUCH_MAX, ANIM.SINK_PER_KICK * k * clamp(0.5 + drop / 4, 0.5, 1.6) * (e.stomp === 'STOMPED' ? ANIM.STOMP_KICK : 1)); sinkT = 0;
           // air plan LF1: the crouch holds by grade (the video's held crouch after a STOMP)
@@ -221,7 +333,11 @@ export function createRiderAnim() {
           break;
         }
         // control review L1: a STOMP touched late (after the land event) still gets its knees-absorb
-        case 'stomp': if (e.late && e.kind === 'STOMPED' && sinkT < 0.5) { sinkDepth *= ANIM.STOMP_KICK; sinkT = Math.min(sinkT, ANIM.SINK_HOLD * 0.5); if (LANDFX.ON) sinkHold = LANDFX.HOLD.STOMPED; } break;
+        case 'stomp': if (e.late && e.kind === 'STOMPED' && sinkT < 0.5) {
+          sinkDepth *= ANIM.STOMP_KICK; sinkT = Math.min(sinkT, ANIM.SINK_HOLD * 0.5); if (LANDFX.ON) sinkHold = LANDFX.HOLD.STOMPED;
+          // LF2: a late STOMP still holds low and stands up with its flourish
+          if (land && !land.standing && land.grade !== 'STOMPED') { stompRow++; land.grade = 'STOMPED'; land.low = ANIM.LAND_LOW.STOMPED; land.out = ANIM.RIDEOUT.STOMPED; land.clip = rideoutClip('STOMPED', land.ev); }
+        } break;
         case 'grind': play('board_rail_enter', { fadeIn: 0.03, fadeOut: 0.12 }); crouchV -= 0.4; break;
         case 'grind-end': if (e.how === 'end') play('board_rail_exit', { fadeOut: 0.15 }); break;
         case 'slash': play('board_hockey_stop', { end: 0.4, fadeOut: 0.12 }); break;
@@ -231,7 +347,7 @@ export function createRiderAnim() {
         case 'pop-held': crouchV -= 0.3; break; // pipe plan P3: a pop taken on a wall compresses the rider
         case 'graze': if (e.how === 'tap' || e.how === 'wire' || e.how === 'roof') crouchV -= 0.25; break;
         case 'tow': if (e.phase === 'on') play('board_gate_hop', { fadeOut: 0.2 }); break;
-        case 'respawn': pushT = 1.0; break;
+        case 'respawn': pushT = 1.0; stompRow = 0; endLand(0.05); break;
         case 'celebrate': play('board_celebrate', { mask: upper, fadeIn: 0.1, fadeOut: 0.2 }); break;
         case 'trick-check': checkT = 0; break;
         case 'trick-start':
@@ -250,6 +366,21 @@ export function createRiderAnim() {
       time += dt;
       api.switch = s.switch;
       const tr = s.trick;
+      // ---- LF2: the landing's low ride, the stand-up and the carve out ----
+      if (land && (s.mode !== 'RIDE' || s.press || s.paused || s.lip)) endLand(0.12);
+      let steer = s.steer;
+      if (land) {
+        if (!land.side) { land.side = Math.abs(s.steer) > 0.05 ? Math.sign(s.steer) : land.spin || (lastSide = -lastSide); }
+        land.t += dt;
+        if (!land.standing && land.t >= land.low) {
+          land.standing = true;
+          const c = clip(land.clip);
+          play(land.clip, { fadeIn: 0.1, fadeOut: 0.15, rate: c.duration / land.out });
+        }
+        const u = (land.t - land.low) / ANIM.CARVE_OUT_T;
+        if (u > 0 && u < 1) steer = clamp(steer + land.side * ANIM.CARVE_OUT * Math.sin(Math.PI * u), -1, 1);
+        if (land.t >= land.low + Math.max(land.out, ANIM.CARVE_OUT_T)) land = null;
+      }
       // ---- base targets ----
       for (const b of base.values()) b.target = 0;
       const set = (n, w, mirror = false) => { const b = baseOf(n); b.target += w; b.mirror = mirror; };
@@ -262,11 +393,19 @@ export function createRiderAnim() {
         spinning = approach(spinning, dy > 1 || Math.abs(tr.shifty) > 0.05 ? 1 : 0, 12, dt);
         const spin = s.tp ? smooth01((Math.abs(s.tp.omega) - ANIM.SPIN_FROM) / (ANIM.SPIN_FULL - ANIM.SPIN_FROM)) : spinning;
         const spot = s.airLeft > 0 ? smooth01(1 - s.airLeft / ANIM.SPOT_BEFORE) : 0;
+        // LF2: the last LANDFX.REACH of a long air reaches for the snow
+        const reach = LANDFX.ON && airTotal >= LANDFX.MIN_AIR && s.airLeft > 0 ? smooth01(1 - s.airLeft / LANDFX.REACH) : 0;
         const tuck = spin * (1 - spot), arms = 0.5 * spin * (1 - spot);
         set('board_flip_tuck', tuck);
         if (arms > 0) set((s.tp ? s.tp.omega > 0 : tr.sign < 0) ? 'board_spin_l' : 'board_spin_r', arms);
-        if (spot > 0) set('board_land_spot', spot);
+        if (spot > 0) set('board_land_spot', spot * (1 - reach));
+        if (spot * reach > 0) set('board_land_reach', spot * reach);
         set('board_air', Math.max(0, 1 - tuck - arms - spot));
+      } else if (s.lip) {
+        // pipe plan P4: C9 the handplant, C8 the lip stall on the end that is on the coping (the board's own end:
+        // the sim's ends are the travel's, so switch swaps them)
+        const nose = (s.lip.end === 'nose') !== !!s.switch;
+        set(s.lip.kind === 'plant' ? 'board_handplant' : nose ? 'board_lip_stall_nose' : 'board_lip_stall', 1);
       } else if (s.mode === 'GRIND' && s.grind && s.grind.kind === 'rail' && s.grind.shape === 'wall') {
         set('board_wall_ride', 1);
       } else if (s.mode === 'GRIND' && s.grind && s.grind.kind === 'rail') {
@@ -274,12 +413,18 @@ export function createRiderAnim() {
       } else if (s.mode === 'GRIND') {
         set('board_tuck', 1); // the tow
       } else {
-        const st = clamp(s.steer * ANIM.CARVE_GAIN, -1, 1);
+        const st = clamp(steer * ANIM.CARVE_GAIN, -1, 1);
         // regular stance: the toes face the rider's right, so a right turn is a toeside carve (flipped when switch)
         const toe = s.switch ? -st : st;
         const tuck = smooth01((s.speed - ANIM.TUCK_FROM) / (ANIM.TUCK_FULL - ANIM.TUCK_FROM));
-        const special = s.press ? 'board_butter' : s.zone || s.plant ? 'board_preload' : null;
+        // LF2: a press on one end tips the board (the sim's ends are the travel's: switch swaps them); a butter spin
+        // keeps the butter
+        const pressClip = s.pressEnd ? ((s.pressEnd === 'nose') !== !!s.switch ? 'board_press_nose' : 'board_press_tail') : 'board_butter';
+        const special = s.press ? pressClip : s.zone && !land ? 'board_preload' : null;
+        // the held low ride after a long landing
+        const low = land && !land.standing ? 1 : 0;
         if (special) set(special, 1);
+        else if (low) set('board_land_low', 1);
         else {
           // the duck (a drag down kept, not a butter) loads into the preload as it charges
           const ch = s.duck ? clamp(s.set ? s.set.charge : 0, 0, 1) : 0, rest = 1 - ch;
@@ -387,7 +532,7 @@ export function createRiderAnim() {
       // ---- code layers ----
       // 1. crouch: a spring the landings kick, plus a little through hard carves at speed
       // (pipe plan P3: and the transition crouch while a locked wall carries the rider up)
-      const want = s.mode === 'RIDE' ? -ANIM.CROUCH_CARVE * Math.abs(s.steer) * clamp(s.speed / 16, 0, 1) - (s.wallLock ? ANIM.LOCK_CROUCH : 0) : 0;
+      const want = s.mode === 'RIDE' ? -ANIM.CROUCH_CARVE * Math.abs(steer) * clamp(s.speed / 16, 0, 1) - (s.wallLock ? ANIM.LOCK_CROUCH : 0) : 0;
       crouchV += ((want - crouch) * 90 - crouchV * 14) * dt;
       crouch = clamp(crouch + crouchV * dt, -0.16, 0.02);
       // the landing sink: stiff on the way down, soft on the way up (feel plan 3.2)
@@ -396,10 +541,10 @@ export function createRiderAnim() {
       crit(sinkSp, sinking ? -sinkDepth : 0, sinking ? ANIM.SINK_DOWN : ANIM.SINK_UP, dt);
       pose.t[L.tindex.root * 3 + 1] += Math.max(-ANIM.CROUCH_MAX, Math.min(0, crouch) + Math.min(0, sinkSp.x));
       // 2. lean: the upper body leans into the turn (body space roll about the travel axis)
-      const lean = s.mode === 'RIDE' ? -s.steer * ANIM.LEAN_BODY * (s.switch ? -1 : 1) : 0;
+      const lean = s.mode === 'RIDE' ? -steer * ANIM.LEAN_BODY * (s.switch ? -1 : 1) : 0;
       if (Math.abs(lean) > 1e-3) rotateBody(pose, 'torso', 0, 0, 1, lean);
       // 3. head look: toward the turn on snow (in the air the rotation layer below owns the head)
-      const lookT = s.mode === 'RIDE' ? clamp(-s.steer, -1, 1) : 0;
+      const lookT = s.mode === 'RIDE' ? clamp(-steer, -1, 1) : 0;
       look = approach(look, lookT * ANIM.HEAD_LOOK, 6, dt);
       if (Math.abs(look) > 1e-3) rotateBody(pose, 'head', 0, 1, 0, look);
       layerAir(pose, s, tr, dt);
@@ -420,7 +565,7 @@ export function createRiderAnim() {
       // 4. feet on the bindings (always: no clip the animator plays lifts them), hands on the board in grabs. In the
       // air the knees' pole is fixed (over the toes and up), so the knee's side never comes from a blend of poses;
       // it blends in after the take-off and out after the landing over SEED_BLEND
-      crit(seedW, s.mode === 'AIR' ? 1 : 0, ANIM.SEED_BLEND, dt);
+      crit(seedW, s.mode === 'AIR' || (s.lip && s.lip.kind === 'plant') ? 1 : 0, ANIM.SEED_BLEND, dt);
       const front = mirrored ? 'R' : 'L', back = mirrored ? 'L' : 'R';
       softReach(pose, front, 'bindFront');
       softReach(pose, back, 'bindBack');

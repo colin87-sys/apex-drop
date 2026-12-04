@@ -646,7 +646,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null }, colliders: true });
 
   function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false, trick = {}, over = null } = {}) {
-    r.exitFrom = null;
+    r.exitFrom = null; jib.lip = null;
     // park v2 (corrections C48, C54): off a mountain kicker the rider's speed is its speed along the lip, so the
     // launch keeps that speed in the lip's direction: horizontal v cos(lip), upward v sin(lip). (On the ground the
     // speed is the speed across the ground; the Scrap Garden's kickers launch as today.)
@@ -1490,6 +1490,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     const steep = thL(g, w.v) >= PIPE.PLANT_ANGLE;
     w.plant = { name: steep ? 'HANDPLANT' : 'LIP STALL', press, t: 0, ws0: w.ws, va0: w.va };
     w.ws = 0; w.pop = 0; w.push = null; r.wallZone = false;
+    // (the animator reads r.jib.lip: C9 board_handplant, C8 board_lip_stall on the end on the coping)
+    jib.lip = { kind: steep ? 'plant' : 'stall', end: press === 'up' ? 'nose' : 'tail', side: g.side };
     emit({ type: 'wall-plant', id: g.q.id, name: w.plant.name, phase: 'start' });
     plantPlace();
   }
@@ -1504,7 +1506,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const w = r.wallRide, pl = w.plant;
     pl.t += dt;
     if (input.pressDir === pl.press && pl.t < PIPE.PLANT_T - 1e-6) { plantPlace(); return; }
-    w.plant = null; w.plantDone = true;
+    w.plant = null; w.plantDone = true; jib.lip = null;
     w.ws = -Math.max(pl.ws0, PIPE.PLANT_OUT); w.va = pl.va0;
     const hand = pl.name === 'HANDPLANT';
     const points = Math.round(hand ? PIPE.HANDPLANT + PIPE.HANDPLANT_PER_S * pl.t : PIPE.LIP_STALL + PIPE.LIP_STALL_PER_S * pl.t);

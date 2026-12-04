@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createRider, MODE, popZoneAt } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import { LAP, gardenRider } from './garden.mjs';
-import { createRiderAnim, riderState, USED_CLIPS, UNUSED_CLIPS } from '../src/render/riderAnim.js';
+import { createRiderAnim, riderState, USED_CLIPS, UNUSED_CLIPS, LF2_CLIP_DEFS } from '../src/render/riderAnim.js';
 import { boardPack } from '../src/render/animPack.js';
 import { CLIP_DEFS } from '../src/render/riderAnimClips.js';
 import { ankleWorld, mountWorld, qmul, qaxis, qrot, riderWorld } from '../src/vendor/apex/ik.js';
@@ -24,8 +24,10 @@ function ankleTarget(pose, mount) {
 }
 
 test('the clip table names every clip in the pack once', () => {
-  const all = [...new Set([...boardPack().clips.keys(), ...Object.keys(CLIP_DEFS)])].sort();
-  assert.equal(all.length, 46); // the pack's 40, the video's wall ride and landing spot, and four rail slides (trick depth stage 1)
+  const all = [...new Set([...boardPack().clips.keys(), ...Object.keys(CLIP_DEFS), ...Object.keys(LF2_CLIP_DEFS)])].sort();
+  // the pack's 40, the video's wall ride and landing spot, four rail slides (trick depth stage 1), and air plan LF2's
+  // 13 (reach, low ride, five stand-ups, two presses, the push-off, two lip stalls and the handplant)
+  assert.equal(all.length, 46 + 13);
   assert.deepEqual([...new Set([...USED_CLIPS, ...UNUSED_CLIPS])].sort(), all);
 });
 

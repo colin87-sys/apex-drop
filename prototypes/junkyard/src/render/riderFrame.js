@@ -102,7 +102,7 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       const tp = trickPose.update(adt, {
         yaw: same ? lerp(prev.ty, now.ty, alpha) : now.ty, pitch: same ? lerp(prev.tp, now.tp, alpha) : now.tp,
         active: tr.active, sign: tr.sign, target: tr.target, progress: tr.progress, hold: canGrow(rider, tr, state.airLeft), airLeft: state.airLeft,
-        mode: rider.mode, switch: rider.switch, snap: rider.tricks.state.snap,
+        mode: rider.mode, switch: rider.switch, snap: rider.tricks.state.snap, lip: state.lip,
       });
       state.tp = tp;
       anim.update(adt, state);
