@@ -70,7 +70,7 @@ export function resolveLine(line) {
 // approach given as points, or a Garden lap ending at a tow gate) keep steering for the last point, as today.
 export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 2.0, pops = null, railPops = false, tricks = false, lands = false, runOn = typeof line === 'string' && !line.endsWith('Lap') } = {}) {
   let railFor = null, railN = 0;
-  let lastTakeoff = -1, show = 0, cur = null, showWall = null, strokeUntil = -1, flicked = false, landedFor = -1, holdsShown = 0;
+  let lastTakeoff = -1, show = 0, cur = null, showWall = null, strokeUntil = -1, flicked = false, landedFor = -1, holdsShown = 0, wallN = 0;
   const pts = withRails(resolveLine(line));
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -155,13 +155,13 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
       // (not on the pipe's last 30 m: a popped air there flies out of its end, over the exit rail)
       if (tricks && r.wallRide && !(r.wallRide.g.q.pipe && PIPE && r.z > PIPE.pz1 - 30)) {
         const w = r.wallRide;
-        if (w !== showWall && w.ws > 0 && w.d < w.g.xr * 0.4) { showWall = w; strokeUntil = r.time + 0.12; flicked = false; }
+        if (w !== showWall && w.ws > 0 && w.d < w.g.xr * 0.4) { showWall = w; strokeUntil = r.time + 0.12; flicked = false; wallN++; }
         if (r.time < strokeUntil && w === showWall) return { steer: (w.va < 0 ? -1 : 1) * w.g.sR * 0.7, pop };
-        if (r.wallZone && !flicked && w === showWall) {
+        // pipe plan P3 (2.12): every second wall, in the ring, a pop with popDir, alternating sides (the walls between
+        // are lip slashes until P4's push-off)
+        if (r.wallZone && !flicked && w === showWall && wallN % 2 === 1) {
           flicked = true;
-          let f = null;
-          while (!f) f = SHOW[show++ % SHOW.length][0];
-          return { steer: 0, pop: true, popDir: f }; // (pipe plan P2: a wall reads the pop's direction, not a flick)
+          return { steer: 0, pop: true, popDir: (wallN >> 1) % 2 ? 'up-right' : 'up-left' };
         }
       }
       if ((r.wallRide && (r.wallRide.g.q.pipe || r.wallRide.ws > 0)) || (!pipeOut(r) && (pipeFloorAt(r.x, r.z) || inPipe(r)))) return { steer: 0, pop, flick, hold, grab, grabTap };
