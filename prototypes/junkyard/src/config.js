@@ -491,8 +491,8 @@ export const QUALITY = {
   // shadowMap: the near shadow map (park v2); l0Range: the level-0 snow tile radius in m (plan 150, its first
   // fallback 110; step 3 bare snow fitted 110,000 triangles at 130, step 4's features need 110: V2-CHANGES)
   high: { shadowMap: 4096, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 2, cheapShadow: false, l0Range: 110 },
-  medium: { shadowMap: 2048, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 1.5, cheapShadow: true, l0Range: 110 },
-  low: { shadowMap: 1024, sparkle: false, particles: 0.5, riderShadow: 'ellipse', maxPixelRatio: 1.25, cheapShadow: true, l0Range: 110 },
+  medium: { shadowMap: 2048, sparkle: true, particles: 1, riderShadow: 'map', maxPixelRatio: 1.5, cheapShadow: true, l0Range: 90 },
+  low: { shadowMap: 1024, sparkle: false, particles: 0.5, riderShadow: 'ellipse', maxPixelRatio: 1.25, cheapShadow: true, l0Range: 90 },
   PIXEL_RATIO_STEP: 0.25,
   SLOW_FRAME_MS: 20,
   SLOW_FOR_S: 2,
