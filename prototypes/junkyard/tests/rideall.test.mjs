@@ -35,6 +35,9 @@ const KNOWN = [
   ['PLA17', 'dead-after', 'layout: flow.test ALT_PENDING (the fin channel\'s tube)'],
   // not reached, crashes, landings on a rail
   ['BTA20', 'no-approach', 'harness: a ground tap on blockLeft (world-objects plan 5.5) has no kicker or rail before it to pop from'],
+  ['TRK5', 'no-approach', 'pipe plan P5: the left deck line beside The Trough is reached by an exit over the left wall (tests/pipeexit.test.mjs), not from a line point'],
+  ['TRR3', 'no-approach', 'pipe plan P5: the left deck line beside The Trough is reached by an exit over the left wall (tests/pipeexit.test.mjs), not from a line point'],
+  ['TRK6', 'no-approach', 'pipe plan P5: the left deck line beside The Trough is reached by an exit over the left wall (tests/pipeexit.test.mjs), not from a line point'],
   ['YDQ2', 'no-approach', 'layout: after the kicker swaps no Yard or main line point leads to the Sump quarter'],
   // round 2 N4 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.2): the Backcountry rebuilt as the Glade and the Gut
   ['BFF6', 'crash', 'harness: started from the courts line, the straight way to the Spur drift crosses the top of the Glade\'s forest; a player reaches it from the Spine, 4 m beside it'],
@@ -64,7 +67,6 @@ const KNOWN = [
   ['CTA2', 'crash', 'harness (N3): as CTR1, the fallback start is the main line at pz 267, 300 m above it'],
   ['CTA2', 'crash-after', 'harness (N3): as CTR1'],
   ['BTA21', 'crash', 'harness (N3): blockRight\'s Hop bar BTR10 (pz 725 to 739) takes the line point at pz 721 its start used; the fallback is the main line at pz 655, across the Block Hop container'],
-  ['LSA16', 'flat-landing', 'layout (N3): the Chute wedge lands on the edge of the chute face: from the yard start (pz 1890, 70 km/h) the base lands at pz 1970 on 33 degrees and this branch 1.2 m short on 8 degrees, 1.77 s of air (the yard run upstream changed by the two transfer rails)'],
   ['YDR7', 'slow-out', 'layout (N3): the idle rider grinds the Plumb bar YDR8 first and reaches the Crate bar at 33 km/h, so it leaves at the grind minimum, 29 km/h (a player can pop YDR8 to YDR7: gapTo)'],
 ];
 // causes that are measured and reported but do not fail the test: 4 to 5 s to the next hit (FLOW-RULES's planned

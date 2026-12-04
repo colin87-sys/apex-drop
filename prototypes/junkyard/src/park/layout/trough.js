@@ -20,6 +20,10 @@ export const KICKERS = [
   // C35: v 20, lip 24: air 2.6 s, 47 m, over a net fence and a floodlight tower into the gully. FENCE HOPPER
   // FABLE-REVIEW 2a, D-068: the pipe-exit kicker off the left wall's end (review: lip at 1158; the wall's taper runs to 1160)
   { id: 'TRK4', name: 'Pipe exit kicker', c: [-97, 1169], L: 7, W: 6, H: 1.8, lip: 22, rot: -10 },
+  // pipe plan P5 (2.5): the left deck line, for a rider who exits over the left wall (catalogue A-045 to A-047,
+  // "tables beside the pipe"): a table, then a flat rail, then a hip turned back toward the pipe-exit kicker TRK4
+  { id: 'TRK5', name: 'Deck-side table', c: [-120, 1042], L: 7, W: 10, H: 1.2, lip: 16 },
+  { id: 'TRK6', name: 'Deck-side hip', c: [-121, 1140], L: 6, W: 8, H: 1.4, lip: 18, rot: 20 },
   // C57: the counter-slope crest under a tagged billboard
   { id: 'TRK3', name: 'Billboard roller', c: [-58, 1530], L: 6, W: 12, H: 0.6, lip: 6 },
 ].map((k) => ({ ...k, zone: 'trough' }));
@@ -28,6 +32,8 @@ export const RAILS = [
   // C34: the rail field after the exit rollers
   { id: 'TRR1', name: 'The S-Bend', shape: 'round', d: 0.06, colour: 'chrome', street: true, pts: [[-86, 1188, 0.6], [-84, 1194, 0.6], [-86.5, 1199, 0.55], [-85, 1205, 0.5]] },
   { id: 'TRP1', name: 'The Tanker', shape: 'pipe', d: 1.0, material: 'teal', street: true, pts: [[-98, 1188, 1.0], [-98, 1200, 1.0]] },
+  // pipe plan P5: the left deck line's flat rail
+  { id: 'TRR3', name: 'Deck-side rail', shape: 'round', d: 0.06, colour: 'chrome', street: true, pts: [[-121, 1090, 0.5], [-121, 1104, 0.5]] },
   { id: 'TRR2', name: 'Thin bar', shape: 'round', d: 0.04, colour: 'pink', street: true, pts: [[-72, 1190, 0.5], [-72, 1202, 0.4]] },
 ].map((r) => ({ ...r, zone: 'trough' }));
 

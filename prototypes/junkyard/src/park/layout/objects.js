@@ -64,7 +64,7 @@ tap('T-TP1', 'Top table lamp', 'lamp', 'TPK1', [-110.0, 845.2], 0, 5.6, {});
 tap('T-TR1', 'Deck bell, right wall', 'bell', 'TRQR', [-71.9, 1055.9], 0, 2.2, { phase: 'lip', note: 'fit after the pipe builder; refit for pipe plan P1 (the lock-on moved the yard line\'s airs up the pipe)' });
 tap('T-TR2', 'Deck bell, left wall', 'bell', 'TRQL', [-97.8, 1095.6], 0, 2.1, { phase: 'lip', note: 'fit after the pipe builder; refit for pipe plan P1' });
 over('V-TR1', 'The net fence (FENCE HOPPER)', 'fence', 'TRK1', [-93, -77, 1267.6, 1268.4], 2.4, { existing: 'TR-FENCE', points: 0, quiet: true, solid: false, auto: ['yard', 'forkLeft'], cat: 'D-080' });
-scrap('S-TR1', 'Fence Hopper arc', 'TRK1', [[-85.5, 1259.1, 10.3], [-85.5, 1262.8, 11.7], [-85.4, 1266.5, 12.5], [-85.4, 1270.1, 12.6], [-85.4, 1273.8, 12.2]], { auto: ['yard', 'forkLeft'] });
+scrap('S-TR1', 'Fence Hopper arc', 'TRK1', [[-85, 1259.1, 10.3], [-85, 1262.8, 11.7], [-85, 1266.5, 12.5], [-85, 1270.1, 12.7], [-85, 1273.8, 12.2]], { auto: ['yard', 'forkLeft'] });
 gate('G-LU1', 'Luge stubby 1', 'stubby', 'LUB1', [-100.8, 1333], [-97.6, 1333], { phase: 'rest', cat: 'D-082', set: 'luge slalom' });
 gate('G-LU2', 'Luge stubby 2', 'stubby', 'LUB2', [-80.4, 1368], [-77.2, 1368], { phase: 'rest', set: 'luge slalom' });
 gate('G-LU3', 'Luge stubby 3', 'stubby', 'LUB3', [-98.8, 1403], [-95.6, 1403], { phase: 'rest', set: 'luge slalom' });

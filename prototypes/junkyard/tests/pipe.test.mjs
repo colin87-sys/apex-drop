@@ -129,7 +129,7 @@ test('pipe: at the lip under AIR_MIN the rider rolls over and back (a lip slash)
   assert.deepEqual(order, ['carve', 'lip', 'air'], seenKinds.join(' '));
 }));
 
-test('pipe: a tap in the gold zone pops 0.25 to 0.5 s more air; a flick there starts its trick at the take-off', () => {
+test('pipe: a tap in the gold zone pops 0.2 to 0.5 s more air; a flick there starts its trick at the take-off', () => {
   const base = ride({ x: -84, z: 1040, v: 20, h: 52, toZ: 1090, maxT: 4 });
   const plain = base.hits.find((h) => h.kind === 'air');
   let tapped = false;
@@ -137,7 +137,8 @@ test('pipe: a tap in the gold zone pops 0.25 to 0.5 s more air; a flick there st
   const popped = pop.hits.find((h) => h.kind === 'air');
   assert.ok(plain && popped, 'both air');
   const gain = popped.landT - popped.t - (plain.landT - plain.t);
-  assert.ok(gain >= 0.25 && gain <= 0.5, `the pop adds ${gain.toFixed(2)} s (${(plain.landT - plain.t).toFixed(2)} to ${(popped.landT - popped.t).toFixed(2)})`);
+  // (pipe plan P1: at 20 m/s the pop is near the pop law's cap, so it adds about 0.25 s; P5's level floor: 0.24)
+  assert.ok(gain >= 0.2 && gain <= 0.5, `the pop adds ${gain.toFixed(2)} s (${(plain.landT - plain.t).toFixed(2)} to ${(popped.landT - popped.t).toFixed(2)})`);
   assert.ok(popped.pop && pop.r.events.some((e) => e.type === 'pop' && e.perfect && e.wall === 'TRQR'), 'a perfect pop off the wall');
   assert.ok(popped.apex > plain.apex + 0.5, `apex +${plain.apex.toFixed(1)} to +${popped.apex.toFixed(1)} m`);
   // a flick in the zone: the trick starts within one step of the take-off and finishes before the re-entry

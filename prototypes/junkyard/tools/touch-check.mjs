@@ -412,7 +412,13 @@ const PIPE_ROWS = [
     expected: 'a popped air off the wall, PERFECT POP on screen', check: (r) => { const k = wallTakeoff(r.events); return !!(k && k.pop) && hudAll(r.trace).some((x) => /PERFECT POP/.test(x)) && r.events.some((e) => e.type === 'pop' && e.perfect); } },
   { name: 'pipe-gold-flick-up-left', stage: { visit: 4, when: 'gold' }, gesture: 'flick up-left in the gold zone (fourth wall)', play: (h) => h.flick(IDEAL['up-left'] + ERR['up-left']),
     expected: 'today (baseline): a pre-wind, no pop: the plain air of the wall, no trick at the take-off', check: (r) => { const k = wallTakeoff(r.events); return !!k && !k.pop && r.inputs.some((i) => /preFlick:up-left/.test(i.sig)); } },
-  { name: 'pipe-air-flick-up', stage: { visit: 4, when: 'air' }, gesture: 'flick up 0.15 s after leaving the lip (fourth wall)', play: (h) => h.flick(IDEAL.up + ERR.up),
+  // (pipe plan P5: the fourth wall's hands-off air on the level floor is too short for a flip, so the row pops it first)
+  { name: 'pipe-air-flick-up', stage: { visit: 4, when: 'gold' }, gesture: 'tap in the gold zone, then flick up 0.15 s after leaving the lip (fourth wall)',
+    play: async (h) => {
+      await h.tap();
+      for (let k = 0; k < 120 && !(await h.page.evaluate(() => { const r = window.__game.rider; return r.mode === 'AIR' && r.airTime > 0.15; })); k++) await h.run(1000 / 60);
+      await h.flick(IDEAL.up + ERR.up);
+    },
     expected: 'a BACKFLIP named in the air, landed back on the wall', check: (r) => { const st = starts(r.events)[0]; const l = landOf(r.events); return !!(st && /BACKFLIP/.test(st.name) && l && /TRQ/.test(l.wall || '')); } },
 ];
 for (const row of PIPE_ROWS) {
