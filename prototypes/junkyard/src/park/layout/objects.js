@@ -88,7 +88,7 @@ scrap('S-PL1', 'King Three arc', 'PLX3', [[0, 1417.1, 10.0], [0, 1420.2, 13.8], 
 tap('T-PL2', 'Crown bell', 'bell', 'PLK6', [1.6, 1500.6], 0, 0.7, {});
 tap('T-PL0', 'The pink bonk wall', 'panel', 'PLR1', [-6, 950], 0, 1.0, { existing: 'PLB1', r: 0.6, auto: ['provingLeft'], cat: 'E-005' });
 knock('K-PL5', 'Sponsor boards, left line', 'aboard', 'PLK1', [[-8.1, 962], [-10.7, 970], [-11.2, 978]], { H: 1.1, r: 0.5 });
-tap('T-PL4', 'Sawblade bell', 'bell', 'PLK5', [1.9, 1014.9], 0, 3.6, {});
+tap('T-PL4', 'Sawblade bell', 'bell', 'PLK5', [2, 1014.9], 0, 2.8, {});
 gate('G-PL4', 'Understudy gate 1', 'flag', 'PLK2', [26, 1125], [31, 1125], { phase: 'rest', H: 4, set: 'understudy gates' });
 gate('G-PL5', 'Understudy gate 2', 'flag', 'PLK2', [22.5, 1141], [27.5, 1141], { phase: 'rest', H: 4, set: 'understudy gates' });
 ring('R-PL2', 'Understudy ring', 'PLK2', [24.2, 1199.8], 7.0, { auto: ['courts'], innerR: 1.9 });
@@ -103,7 +103,7 @@ tap('T-GD6', 'Propane tank (ground tap; moved from (12, 1804) to (5.4, 1796))', 
 knock('K-GD3', 'Tyre stacks', 'tyres', 'LSA4', [[33.4, 1822], [33.4, 1824.5], [33.4, 1827]], { H: 1.4, r: 0.55 });
 
 // ---------------- The Last Send ----------------
-scrap('S-LS1', 'Chute arc', 'LSK2', [[0, 1930.2, 7.8], [0, 1935.1, 9.5], [0, 1940.0, 10.5], [0, 1944.9, 10.9], [0, 1949.9, 10.3]], { auto: ['main'] });
+scrap('S-LS1', 'Chute arc', 'LSK2', [[0, 1930.2, 8.5], [0, 1935.1, 10.3], [0, 1940, 11.5], [0, 1944.9, 12.2], [0, 1949.9, 11.8]], { auto: ['main'] });
 over('V-LS1', 'The crushed cars and the bus (THE LAST SEND)', 'cars', 'LSK1', [-7, 7, 2080.4, 2096.1], 3.0, { existing: 'LS-STACK1', points: 0, quiet: true, auto: ['main', 'yard', 'courts'] });
 scrap('S-LS2', 'Last Send arc', 'LSK1', [[0, 2100.4, 30.5], [0, 2103.6, 32.8], [0, 2106.7, 33.3], [0, 2109.9, 33.1], [0, 2113.0, 32.4]], { auto: ['main', 'yard', 'courts'] });
 gate('G-LS-T', 'Finish tape', 'tape', 'FIN', [-11, 2289], [11, 2289], { auto: ['main', 'yard', 'courts'], H: 1.2, phase: 'ride' });
