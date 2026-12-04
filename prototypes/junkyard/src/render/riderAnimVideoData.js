@@ -32,6 +32,18 @@ function grabKey(knee, bend, lean, twist, hx, bx, bz, board, gH, gM, kp) {
     boardP: [bx, 0.16, bz], board, gH, gM, kp, aL: gH === 'L' || gH === 'B' ? null : free, aR: gH === 'R' || gH === 'B' ? null : free };
 }
 
+// the frontside boardslide, kept apart so the slides on one end start from it (see VIDEO_MEASURED.boardslide)
+const VIDEO_BOARDSLIDE = { ...ride, kneeFlex: d(76), elb: d(46), yaw: 1.4, bend: d(20), lean: d(15), twist: d(-32), head: [0.4, 0.3], knee: Math.PI / 2,
+    aL: [0.72, -0.4, 0.12], aR: [0.72, -0.4, -0.05], board: [0, Math.PI / 2, 0] };
+
+/** A slide on one end of the board: end 1 the nose, -1 the tail; pitch (deg) and the board's move (m) to the rail. */
+function slide(end, pitch, dx, dy, blunt = false) {
+  const b = VIDEO_BOARDSLIDE;
+  return { ...b, kneeFlex: d(blunt ? 88 : 80), bend: d(blunt ? 26 : 22), lean: d(blunt ? 20 : 16), side: d(14) * end,
+    hip: [0.15 * end, 0.7, 0], head: [0.4 - 0.15 * end, 0.42], board: [-end * d(pitch), Math.PI / 2, 0], boardP: [dx * end, dy, 0],
+    aL: [0.78, -0.3 + 0.1 * end, 0.1], aR: [0.78, -0.3 - 0.1 * end, -0.05] };
+}
+
 export const VIDEO_MEASURED = {
   ride,
   air,
@@ -84,8 +96,17 @@ export const VIDEO_MEASURED = {
   // the frontside boardslide (7.8 to 11.8 s): the board turned across the rail (nose to -X, the toe edge facing
   // the travel, -Z), the chest down the rail; knees 76, elbows 46, spine 35, shoulders 32 deg off the hips,
   // wrists 0.4 under, 0.74 out, along the board
-  boardslide: { ...ride, kneeFlex: d(76), elb: d(46), yaw: 1.4, bend: d(20), lean: d(15), twist: d(-32), head: [0.4, 0.3], knee: Math.PI / 2,
-    aL: [0.72, -0.4, 0.12], aR: [0.72, -0.4, -0.05], board: [0, Math.PI / 2, 0] },
+  boardslide: VIDEO_BOARDSLIDE,
+  // the slides on one end (trick depth stage 1: the pad's up and down rows), by hand from the boardslide: the board
+  // still across the rail (nose to -X), pitched so one end sits on the rail (the tips are 0.64 m from the centre, so
+  // the board moves 0.37 m and up 0.08 m to put that end at the rail), the hips a little over it and the spine
+  // bent toward it (`side`, toward the nose). A noseslide drops the tail (nose on the rail, pitch down), a tailslide
+  // the nose. The blunts are the same two pressed steeper (25 deg) and higher, the hips sat back over the low end;
+  // the animator plays them mirrored, as the lipslide (the pad's lipslide column)
+  noseslide: slide(1, 12, 0.37, 0.08),
+  tailslide: slide(-1, 12, 0.37, 0.08),
+  noseblunt: slide(1, 25, 0.34, 0.16, true),
+  bluntslide: slide(-1, 25, 0.34, 0.16, true),
   // wall rides: not in the tracked windows; the rail's numbers, lower, leaning back off the wall
   wall: { ...ride, hip: [-0.06, 0.7, 0], kneeFlex: d(68), bend: d(4), lean: d(6), yaw: 0.5, twist: d(22), head: [0.6, 0.15],
     aL: [0.68, -0.4, -0.05], aR: [0.65, -0.35, 0.2] },
