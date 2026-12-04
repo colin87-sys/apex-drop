@@ -62,6 +62,10 @@ function traceGarden(line) {
 export const setSamples = (arr) => { SAMPLES = arr; };
 let SPINE = null;
 const spineSamples = () => (SPINE ||= trace('spurRight'));
+// round 2 N4: the Glade's and the Gut's samples serve only the features on those lines (lineSetup), so the other
+// features' starts do not move onto them
+let ROUTES = null;
+const routeSamples = () => (ROUTES ||= ['glade', 'gut'].flatMap(trace));
 export const samples = () => (SAMPLES ||= [...LINES_SAMPLED.flatMap(trace), ...['gardenCentre', 'gardenLeft', 'gardenRight'].flatMap(traceGarden)]);
 
 // eslint-disable-next-line no-unused-vars
@@ -88,9 +92,10 @@ function lineSetup(feat, a) {
     const p0 = P[Math.max(0, i - 1)], p1 = P[Math.min(P.length - 1, i + 1)];
     const h = Math.atan2(p1[0] - p0[0], p1[1] - p0[1]);
     // (on its own line the rider takes the line's other features on the way, as the line does)
-    let ss = samples().filter((s) => s.line === name && a.entry[1] - s.z >= 25 && a.entry[1] - s.z <= 70);
+    const pool = ['glade', 'gut'].includes(name) ? routeSamples() : samples();
+    let ss = pool.filter((s) => s.line === name && a.entry[1] - s.z >= 25 && a.entry[1] - s.z <= 70);
     // a feature close to its line's start (the Garden deck): from the line's start
-    if (!ss.length) ss = samples().filter((s) => s.line === name && a.entry[1] - s.z >= 4 && a.entry[1] - s.z < 25).slice(0, 1);
+    if (!ss.length) ss = pool.filter((s) => s.line === name && a.entry[1] - s.z >= 4 && a.entry[1] - s.z < 25).slice(0, 1);
     ss.sort((p, q) => Math.abs(a.entry[1] - p.z - 40) - Math.abs(a.entry[1] - q.z - 40));
     for (const s of ss.filter((_, i) => i % 3 === 0).slice(0, 3)) {
       const su = { a, h, lineName: name, spawn: { x: s.x, z: s.z, heading: s.heading }, lineSpeed: s.speed, lineFrom: name };
@@ -284,7 +289,13 @@ export function rideCase(feat, su, { speed = 'line', off = 0, pop = 'none', foll
     if (out.respawns.length) break;
     if (exit) {
       // after the hit a player steers back to the line they left (alternatives merge back into their line)
-      if (!rejoined && !su.lineName && su.lineFrom) { rejoined = true; ap = createAutopilot({ line: su.lineFrom }); }
+      // (round 2 N4: or into the Glade or the Gut, when the exit is within 25 m of one's own stretch, pz 146 to 492, or
+      // the feature is on one of them: a player who lands beside the tree run rides on down it, not across its forest)
+      if (!rejoined && (su.lineFrom || su.lineName)) {
+        const near = (n) => Math.min(...L.LINES[n].filter((p) => p[1] > 146 && p[1] < 492).map((p) => Math.hypot(p[0] - r.x, p[1] - r.z)));
+        const route = ['glade', 'gut'].filter((n) => n === su.lineName || (!su.lineName && near(n) < 25)).sort((p, q) => near(p) - near(q))[0];
+        if (route || !su.lineName) { rejoined = true; ap = createAutopilot({ line: route || su.lineFrom }); }
+      }
       if (Math.floor(t * 20) !== Math.floor((t - DT) * 20)) path.push([r.x, r.z, t - exit.t]);
       if (t - exit.t > follow || r.run.finished) break;
     }

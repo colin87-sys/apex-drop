@@ -16,7 +16,7 @@ import { OBJECTS, OBJ, collidersOf, clearance, pointsOf, zSpan, isGround } from 
 import { SIDE_HIT, sideHitAt } from '../src/park/layout/objects.js';
 import { approach } from './alts.mjs';
 
-export const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingRight'];
+export const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingRight', 'spurRight', 'glade', 'gut'];
 export const SEEDS = [0, 3, 7, 11];
 const DT = 1 / 120;
 const g = snowAt;

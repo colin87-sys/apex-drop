@@ -962,6 +962,9 @@ export const OBJECTS = {
   SCRAP: 25, // a token
   SCRAP_LINE: 250, // the whole arc
   GATE_BELOW: 4, // m: a gate counts under this height above the snow
+  GATE_SPEED: 8, // m/s: and at this speed or more (round 2 N4, plan 5.3)
+  SLALOM_CLEAN: 500, // + SLALOM_PER_GATE x the set's gates: every gate of a set in one pass (round 2 N4)
+  SLALOM_PER_GATE: 100,
   // PERFECT POP tier (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.4, stage N1): a target with `tier: 'gold'` sits on the
   // PERFECT POP flight and pays MUL x its kind's points with a GOLD LINE banner; it needs SEP_MIN m (an arc
   // SEP_MIN_ARC) between the PERFECT POP and plain-pop flights at its plane (rule P2). A GOLD ring arms only on a

@@ -27,7 +27,7 @@ const centreOf = (f, kind) => {
 const LISTS = ['KICKERS', 'RAMPS', 'MOUNDS', 'SPINES', 'QUARTERS', 'RAILS', 'BOXES', 'STAIRS', 'BONKS'];
 // the plan's verbs (6.2): pop (a kicker under 1.5 m), air (a kicker 1.5 m or more), drop (a kicker with a lip of 6
 // degrees or less: a cornice, a shelf, a rock drop, a pillow), slide (rails and boxes), bank (quarters, banks, walls),
-// pass and tap (world objects of those kinds), and a tap on a bonk
+// pass and tap (world objects of those kinds), a tap on a bonk, and carve (the gates of a slalom set, round 2 N4)
 function verbOf(f, kind) {
   if (kind === 'KICKERS') return f.lip <= 6 ? 'drop' : f.H < 1.5 ? 'pop' : 'air';
   if (kind === 'RAILS') return f.shape === 'wall' ? 'bank' : 'slide';
@@ -82,6 +82,7 @@ export function zoneSignatures() {
     const s = o.at && sig[zoneOf(o.at[0], o.at[1])];
     if (s && (o.verb === 'pass' || o.verb === 'gate')) s.verbs.add('pass');
     if (s && o.verb === 'tap') s.verbs.add('tap');
+    if (s && o.verb === 'gate' && o.set) s.verbs.add('carve'); // round 2 N4 (plan 5.3): a slalom set is a carve
   }
   for (const t of [...L.TREES, ...L.TALL_TREES, ...(L.FOREST || [])]) { const s = sig[zoneOf(t.px, t.pz)]; if (s) s.trees++; }
   for (const r of [...(L.ROCKS || []), ...(L.FEATURE_ROCKS || [])]) { const s = sig[zoneOf(r.px, r.pz)]; if (s) s.rocks++; }

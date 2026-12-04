@@ -344,7 +344,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       else if (o.type === 'mult-up') { hud.multUp(o.why); sfx.play('chain', { steps: Math.min(6, Math.round(o.mult)) }); } // air plan S1
       else if (o.type === 'grade') hud.grade(o.grade);
       else if (o.type === 'style') { hud.popup('+STYLE', o.mark, '#B6F01E'); if (game.playing) hint('style'); } // trick depth 3.4
-      else if (o.type === 'gap') hud.stamp(o.label);
+      else if (o.type === 'gap' || o.type === 'slalom') hud.stamp(o.label);
       else if (o.type === 'gold') { hud.gold(o.label, o.name); sfx.play('perfect'); }
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
