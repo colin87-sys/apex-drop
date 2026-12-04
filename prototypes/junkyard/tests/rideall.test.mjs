@@ -56,6 +56,12 @@ const KNOWN = [
   ['YDWR1', 'slow-out', 'physics audit L4: as above'],
   ['FKR1', 'slow-out', 'physics audit L4: 31 km/h (marginal) off the rail\'s end'],
   ['FKA7', 'land-on-rail', 'physics audit L4: the hoop\'s popped air lands on rail FKB2 (was a flat landing)'],
+  // stage N3 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3, 4.4): the transfer rails take the line points these starts used
+  ['CTR1', 'crash-after', 'harness (N3): the gas main CTR9 now fills the courts bench at pz 504 to 518, where its start was; from higher up the courts line meets CTK0 and CTR9 first, so the start falls back to the main line at pz 343'],
+  ['CTA2', 'crash', 'harness (N3): as CTR1, the fallback start is the main line at pz 267, 300 m above it'],
+  ['CTA2', 'crash-after', 'harness (N3): as CTR1'],
+  ['BTA21', 'crash', 'harness (N3): blockRight\'s Hop bar BTR10 (pz 725 to 739) takes the line point at pz 721 its start used; the fallback is the main line at pz 655, across the Block Hop container'],
+  ['YDR7', 'slow-out', 'layout (N3): the idle rider grinds the Plumb bar YDR8 first and reaches the Crate bar at 33 km/h, so it leaves at the grind minimum, 29 km/h (a player can pop YDR8 to YDR7: gapTo)'],
 ];
 // causes that are measured and reported but do not fail the test: 4 to 5 s to the next hit (FLOW-RULES's planned
 // limit is 4 s; flow.test.mjs checks it with the best of several starts), and the Garden's scripted features

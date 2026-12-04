@@ -59,7 +59,9 @@ export const RATCHET = {
   // rider on YDD3e, the physics audit's L4), X5 (straight through the gate leaves a 5.1 s gap from BTR1 to BTK0 until
   // the First Flight stair gap, L3a's M1) and X3 (the Courts' stair rail, left to the
   // rebuilt Courts), so the yard and the main line stay below the L2 row.
-  L2a: { band: { FLOW: { TRANS: [0.29, 1] }, AIR: { AIR: [0.61, 1], JIB: [0, 0.33] }, STREET: { JIB: [0.50, 1], AIR: [0, 0.48] } }, maxCosine: 1.00, splits: ['forkLeft', 'blockRight', 'mainProving'] },
+  // Stage N3 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3, owner's call): the yard's two transfer rails X3 (YDR9) and X4
+  // (YDR8) are two JIB hits on the FLOW lane: TRANS 27 % (9 of 33). L2 still asks 33 %.
+  L2a: { band: { FLOW: { TRANS: [0.27, 1] }, AIR: { AIR: [0.61, 1], JIB: [0, 0.33] }, STREET: { JIB: [0.50, 1], AIR: [0, 0.48] } }, maxCosine: 1.00, splits: ['forkLeft', 'blockRight', 'mainProving'] },
   L2: { band: { FLOW: { TRANS: [0.33, 1] }, AIR: { AIR: [0.62, 1], JIB: [0, 0.33] }, STREET: { JIB: [0.50, 1], AIR: [0, 0.48] } }, maxCosine: 0.93, splits: ['forkLeft', 'blockRight', 'mainProving', 'provingRight'] },
   L3a: { band: { FLOW: { TRANS: [0.33, 1] }, AIR: { AIR: [0.62, 1], JIB: [0, 0.28] }, STREET: { JIB: [0.50, 1], AIR: [0, 0.42] } }, maxCosine: 0.90, splits: ['forkLeft', 'blockRight', 'mainProving', 'provingRight', 'mainBlock'] },
   L3b: { band: { FLOW: { TRANS: [0.35, 1] }, AIR: { AIR: [0.62, 1], JIB: [0, 0.28] }, STREET: { JIB: [0.50, 1], AIR: [0, 0.42] } }, maxCosine: 0.80, splits: ['forkLeft', 'blockRight', 'mainProving', 'provingRight', 'mainBlock', 'blockLeft', 'provingLeft'] },

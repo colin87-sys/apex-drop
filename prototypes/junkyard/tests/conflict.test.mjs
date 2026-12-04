@@ -24,7 +24,11 @@ const RUN = FOOTPRINTS.filter((f) => !f.terrain && f.kind !== 'pad' && f.kind !=
 const groupOfId = Object.fromEntries(FOOTPRINTS.map((f) => [f.id, f.group]));
 
 // [line, take-off id, what] the flight or landing touches by design
-const DESIGNED = [];
+const DESIGNED = [
+  // stage N3 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3, 4.4): transfers. Each rail lies on its kicker's flight on
+  // purpose (rule T1) and starts a few metres past the no-pop landing so a short flight hops onto it (rule T3)
+  ['courts', 'CTK0', 'CTR9'], ['courts', 'CTK6', 'CTR11'], ['yard', 'YDK4', 'YDR9'], ['yard', 'YDK5', 'YDR8'], ['blockRight', 'BTK4', 'BTR10'],
+];
 
 const RIDES = [];
 for (const line of LINES) for (const seed of SEEDS) RIDES.push({ line, seed, o: rideFlow(line, { seed }) });

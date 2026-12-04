@@ -311,7 +311,9 @@ function kickLipDist(k, x, z) {
 function progressOnRail(r) { const g = r.grind; return g.dir > 0 ? g.s / g.q.length : 1 - g.s / g.q.length; }
 
 // take-offs that land on a rail or a box by design: [take-off, what it lands on]
-const DESIGNED_LANDS = [['K0', 'P1']]; // the Pipe lip throws onto the first concrete pipe (Scrap Garden)
+const DESIGNED_LANDS = [['K0', 'P1'], // the Pipe lip throws onto the first concrete pipe (Scrap Garden)
+  // stage N3 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3, 4.4): kicker-to-rail transfers, each rail on its kicker's flight
+  ['CTK0', 'CTR9'], ['CTK6', 'CTR11'], ['YDK4', 'YDR9'], ['YDK5', 'YDR8'], ['BTK4', 'BTR10']];
 // flat landings kept on purpose (tests/conflict.test.mjs FLAT_OK, with its reasons)
 const FLAT_OK = ['WAK1', 'YDK3', 'TRQL', 'TRQR', 'TRB0', 'LUB1', 'LUB2', 'LUB3', 'LUB4'];
 
@@ -333,8 +335,9 @@ export function diagnose(feat, o) {
   if (wantsLaunch && !o.launched && !o.wallRide) P('no-launch', 'reached but never left its lip');
   if (o.air !== null && o.air > LIMITS.AIR_MAX) P('long-air', `${o.air} s in the air`);
   if (o.land) {
-    if (o.land.rail && !['rail', 'box', 'wall'].includes(feat.kind) && !DESIGNED_LANDS.some(([a, b]) => a === feat.id && b === o.land.surface) && !L.GAPS.some((g) => g.from === feat.id && g.to === o.land.surface)) P('land-on-rail', `landed on a rail (${o.land.surface})`);
-    else if (o.land.surface !== 'snow' && groupOf(o.land.surface) !== groupOf(feat.id) && !(BY_ID[o.land.surface] && BY_ID[o.land.surface].roofRide)
+    const designedLand = DESIGNED_LANDS.some(([a, b]) => a === feat.id && b === o.land.surface);
+    if (o.land.rail && !['rail', 'box', 'wall'].includes(feat.kind) && !designedLand && !L.GAPS.some((g) => g.from === feat.id && g.to === o.land.surface)) P('land-on-rail', `landed on a rail (${o.land.surface})`);
+    else if (o.land.surface !== 'snow' && !designedLand && groupOf(o.land.surface) !== groupOf(feat.id) && !(BY_ID[o.land.surface] && BY_ID[o.land.surface].roofRide)
       && !(feat.f.gapTo === o.land.surface) && !L.GAPS.some((g) => g.from === feat.id && (g.to === o.land.surface || g.onto === o.land.surface))) P('land-on-feature', `landed on ${o.land.surface}`);
     if (o.air >= LIMITS.FLAT_AIR && o.land.slope < LIMITS.FLAT_DEG && o.land.surface === 'snow' && !inGarden(o.land.x, o.land.z) && !FLAT_OK.includes(o.takeoff ? feat.id : '')) P('flat-landing', `${o.air} s air onto ${o.land.slope} degrees (${o.land.grade})`);
     if (o.land.zone === 'short') P('short', `landed short of the landing (pz ${o.land.z})`);
