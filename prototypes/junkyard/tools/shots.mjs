@@ -27,6 +27,13 @@ const VIEW = {
 
 // Shot sets per build step. `q` is the query string; `wait` the window flag that means ready.
 export const SETS = {
+  // zone themes Z2: each zone 1.5 s after the line enters it (the grade, the flurry, the name card with its sub-line)
+  z2: [
+    ['windlip', 'main', 5], ['sisters', 'main', 15], ['flume', 'yard', 17.5], ['backcountry', 'courts', 19.2], ['backcountry-deep', 'courts', 27],
+    ['crossroads', 'main', 31.5], ['blocktown', 'main', 36], ['craneyard', 'yard', 39], ['courts', 'courts', 42], ['fork', 'main', 60],
+    ['trough', 'yard', 68], ['luge', 'yard', 95], ['proving', 'main', 69], ['garden', 'main', 117], ['lastsend', 'main', 134],
+  ].map(([name, line, t]) => ({ name: `z2-${name}`, q: `?line=${line}&t=${t}&freeze=1`, view: 'portrait', wait: '__shotReady', settle: 1500 }))
+    .concat([{ name: 'z2-backcountry-landscape', q: '?line=courts&t=19.2&freeze=1', view: 'landscape', wait: '__shotReady', settle: 1500 }]),
   // park v2, step 3: stills of the streamed mountain, and the summit-to-finish ride on bare snow (the autopilot on
   // `main`): a frame every 2 s, each checked for holes (src/debug/holeCheck.js)
   v2step03: [
