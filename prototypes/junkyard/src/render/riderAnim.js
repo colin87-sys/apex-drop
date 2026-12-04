@@ -44,7 +44,7 @@
 //   never used             board_bail_faceplant, board_bail_backslam, board_getup (no bail state),
 //                          board_uber_superman, board_uber_onefoot (their feet leave the bindings)
 import { boardPack } from './animPack.js';
-import { LANDFX } from '../config.js';
+import { LANDFX, TRICK } from '../config.js';
 import { videoClips } from './riderAnimClips.js';
 import { sampleClip } from '../vendor/apex/library.js';
 import { Pose, maskFor } from '../vendor/apex/pose.js';
@@ -107,7 +107,9 @@ export const ANIM = {
   SPOT_BEFORE: 0.3, // s before touchdown the legs start reaching for the landing
   TWEAK_AFTER: 0.5, // s of a grab before it tweaks (TRICK.TWEAK_AFTER)
   // smooth trick animation, stage 2: grabs and IK (FABLE-ANIM-ASSESSMENT.md 2.5, 2.6)
-  GRAB_IN: 0.35, GRAB_OUT: 0.35, // s, each hand's reach (critically damped, 80% there in this time; plan 0.22, 0.18 as settling times)
+  // animation plan A3 (3.4, 3.5): each hand moves along its reach at a capped speed and acceleration (GRAB_V,
+  // GRAB_A below), started on the event clock (the grab's own start, not the first drawn frame after it), so the
+  // reach is the same at 30 and 120 frames a second and a long reach takes longer than a short one
   GRAB_VIA: 0.15, // m, the reach arcs through a point this far out and above the grip
   GRAB_MOUNT_GLIDE: 0.2, // s, a hand that changes grip glides along the board (plan 0.12: a 20 cm glide then jerks)
   GRAB_SWITCH_HOLD: 0.12, // s a new grab must be asked for before it is taken
@@ -117,7 +119,11 @@ export const ANIM = {
   LEG_MIN: 0.34, LEG_SOFT: 0.04, // m, hip joint to ankle never under LEG_MIN (a soft limit LEG_SOFT wide)
   ROCKET_OMEGA_MAX: 60, // deg/s: a rocket only with the figure not turning
   ROCKET_AIR_MIN: 0.6, // s of air left
-  GRAB_LET_GO: 0.7, // s of air left: the hands let go (the sim's grab may run on to AUTO_LEVEL; it scores as held)
+  // (animation plan A3: 0.7 to 0.3, so a grab is shown nearly as long as it scores)
+  GRAB_LET_GO: 0.3, // s of air left: the hands let go (the sim's grab may run on to AUTO_LEVEL; it scores as held)
+  GRAB_ARM_BLEND: 0.7, // the reach below which the pose's own arm blends in (the hand is near it there)
+  GRAB_BODY_T: 0.3, // s, the body's shape following the reach
+  GRAB_V_IN: 2.0, GRAB_V: 2.0, GRAB_A: 20, // m/s, m/s^2: a hand's speed in (V_IN) and out (V), and its acceleration, along its reach
   POP_CUT: 0.1, // s: a trick starting cuts the pop, which fades over this
   // smooth trick animation, stage 3: the body layered over the rotation, and the phases of an air (2.3, 2.4)
   SPIN_FROM: 200, SPIN_FULL: 600, // deg/s: the tuck and the leads grow with the shown turn rate between these
@@ -140,6 +146,8 @@ export const ANIM = {
   // a sine bump from the end of the low ride over CARVE_OUT_T s); drawn only, the path is the simulation's
   CARVE_OUT: 0.45, CARVE_OUT_T: 1.1,
   // pipe plan P4: the handplant turns the figure over the lip (trickPose.js PLANT_*); the knees take the air's pole
+  FILTER_W: 45, FILTER_DT: 1 / 240, FILTER_BLEND: 0.02, FILTER_BLEND_OUT: 0.6, // animation plan A3: the air's rate limit (1/s, s, s)
+  FILTER_TV: 2.0, FILTER_TA: 50, // m/s, m/s^2: the root's and the board's translations
 };
 
 // ---- the LF2 clips, keyed like the video's (riderAnimKeys.js), baked here so the clip set stays one file's ----
@@ -268,7 +276,7 @@ export function createRiderAnim() {
   // (the board comes to the hand after the hand starts); each hand reaches on its own spring, along an arc, to a
   // grip that glides along the board when the same hand changes grab
   const tmp2 = new Pose(L);
-  const grab = { name: null, req: null, reqT: 0, lastSwitch: -9, prevBlend: 0, hold: 0, mix: new Map(), wanted: false,
+  const grab = { name: null, req: null, reqT: 0, lastSwitch: -9, prevBlend: 0, hold: 0, mix: new Map(), wanted: false, body: spring(),
     hands: { L: { r: spring(), mount: null, from: null, glide: spring(1) }, R: { r: spring(), mount: null, from: null, glide: spring(1) } } };
   const seedW = spring(), sinkSp = spring(), windSp = spring(), duckSp = spring(), checkSp = spring();
   // animation plan A1: the coil's depth (pull, armed) and shape weight, the flinch, the side flick's wind
@@ -482,18 +490,23 @@ export function createRiderAnim() {
       const gb = s.mode === 'AIR' ? tr.grabBlend : 0;
       // the sim's blend only says wanted (rising or full) or not; the reach is the animator's own
       // (and let go GRAB_LET_GO before touchdown, so the body has opened to spot the landing by SPOT_BEFORE)
-      const wanted = s.mode === 'AIR' && !!tr.grab && gb > 0 && gb >= grab.prevBlend - 1e-6 && !(s.airLeft > 0 && s.airLeft < ANIM.GRAB_LET_GO);
+      const letGo = ANIM.GRAB_LET_GO;
+      const wanted = s.mode === 'AIR' && !!tr.grab && gb > 0 && gb >= grab.prevBlend - 1e-6 && !(s.airLeft > 0 && s.airLeft < letGo);
       grab.prevBlend = gb;
       grab.wanted = wanted;
       const req = wanted ? grabName(tr, s) : null;
       if (req && req !== grab.name) {
         // a change is taken once asked for GRAB_SWITCH_HOLD, and at most once per GRAB_SWITCH_GAP
-        if (req !== grab.req) { grab.req = req; grab.reqT = 0; }
+        // (a request seen this frame began on average half a frame ago)
+        if (req !== grab.req) { grab.req = req; grab.reqT = -dt / 2; }
         grab.reqT += dt;
         const anyReach = grab.hands.L.r.x + grab.hands.R.r.x > 0.02;
         if (!grab.name || !anyReach || (grab.reqT >= ANIM.GRAB_SWITCH_HOLD && time - grab.lastSwitch >= ANIM.GRAB_SWITCH_GAP)) {
           const was = grab.name;
-          grab.name = req; grab.lastSwitch = time;
+          // the event clock: a fresh grab began when the sim's blend started rising, up to a frame ago
+          // (a change: as long ago as its hold and its gap were both met, within this frame)
+          grab.lead = was ? clamp(Math.min(grab.reqT - ANIM.GRAB_SWITCH_HOLD, time - grab.lastSwitch - ANIM.GRAB_SWITCH_GAP), 0, dt) : clamp(gb * TRICK.GRAB_BLEND, 0, 0.05);
+          grab.name = req; grab.lastSwitch = time - (was ? grab.lead : 0);
           const g = GRAB[req];
           for (const side of ['L', 'R']) {
             const h = grab.hands[side];
@@ -510,11 +523,18 @@ export function createRiderAnim() {
       for (const side of ['L', 'R']) {
         const h = grab.hands[side];
         const on = wanted && G && (G.hand === side || G.hand === 'B') && h.mount === G.mount;
-        crit(h.r, on ? 1 : 0, on ? ANIM.GRAB_IN : ANIM.GRAB_OUT, dt);
-        h.r.x = clamp(h.r.x, 0, 1);
+        const len = Math.max(0.1, h.len || 0.5);
+        // the event clock: a fresh grab starts when the sim's blend says it began (up to a frame ago), and a let-go
+        // when the air left crossed the let-go point, between two frames; so 30 and 120 fps show the same reach
+        if (on && !h.on && grab.lead) reachStep(h, 1, len, grab.lead);
+        else if (!on && h.on) { const o = s.airLeft > 0 && s.airLeft < letGo ? Math.min(dt, letGo - s.airLeft) : grab.lead || dt; reachStep(h, 1, len, dt - o); reachStep(h, 0, len, o); }
+        else reachStep(h, on ? 1 : 0, len, dt);
+        h.on = !!on;
+        h.r.x = clamp(h.p, 0, 1);
         crit(h.glide, 1, ANIM.GRAB_MOUNT_GLIDE, dt);
         rMax = Math.max(rMax, h.r.x);
       }
+      grab.lead = 0;
       if (rMax < 1e-3 && !wanted) { grab.name = null; grab.hands.L.mount = grab.hands.R.mount = null; }
       // the body shapes: one weight per grab, cross-faded, all times the reach squared
       let mixSum = 0;
@@ -529,7 +549,9 @@ export function createRiderAnim() {
         if (m.w < 1e-3 && !want) { grab.mix.delete(n); continue; }
         mixSum += m.w;
       }
-      const bodyW = rMax * rMax;
+      // (A3) the body's shape follows the reach on its own clock, so the hand's rest point never runs off with it
+      crit(grab.body, rMax, ANIM.GRAB_BODY_T, dt);
+      const bodyW = clamp(grab.body.x, 0, 1) ** 2;
       if (mixSum > 0 && bodyW > 1e-4) {
         // breathe inside the hold window
         grab.hold += dt;
@@ -576,7 +598,6 @@ export function createRiderAnim() {
       look = approach(look, lookT * ANIM.HEAD_LOOK, 6, dt);
       if (Math.abs(look) > 1e-3) rotateBody(pose, 'head', 0, 1, 0, look);
       layerAir(pose, s, tr, dt);
-      layerSet(pose, s, dt);
       // shifty: the board turns under the rider (the hips follow a little, the feet stay locked by the IK)
       if (s.mode === 'AIR' && Math.abs(tr.shifty) > 1e-3) {
         qaxis(0, 1, 0, tr.shifty * 0.9, _r);
@@ -587,9 +608,13 @@ export function createRiderAnim() {
       if (rMax > 1e-3 && mixSum > 0) for (const [n, m] of grab.mix) {
         const tw = GRAB[n].tweak;
         if (!tw || m.tweak.x < 1e-4) continue;
-        qaxis(tw[0], tw[1], tw[2], tw[3] * ANIM.TWEAK_MAX * m.tweak.x * (m.w / mixSum) * rMax * rMax, _r);
+        qaxis(tw[0], tw[1], tw[2], tw[3] * ANIM.TWEAK_MAX * m.tweak.x * (m.w / mixSum) * bodyW, _r);
         pose.getQ('board', _c); qmul(_r, _c, _c); pose.setQ('board', _c[0], _c[1], _c[2], _c[3]);
       }
+      // animation plan A3 (3.5 rule 1): in the air no bone the IK does not own turns faster than its budget
+      limitPose(pose, s, dt);
+      // the set, the coil, the flinch (stage A1): answers to a touch, after the rate limit, so they show at once
+      layerSet(pose, s, dt);
       // 4. feet on the bindings (always: no clip the animator plays lifts them), hands on the board in grabs. In the
       // air the knees' pole is fixed (over the toes and up), so the knee's side never comes from a blend of poses;
       // it blends in after the take-off and out after the landing over SEED_BLEND
@@ -602,12 +627,92 @@ export function createRiderAnim() {
       else { ikFootToMount(pose, front, 'bindFront', 1, 'board'); ikFootToMount(pose, back, 'bindBack', 1, 'board'); }
       for (const side of ['L', 'R']) {
         const h = grab.hands[side];
-        if (h.r.x < 1e-3 || !h.mount) continue;
-        reachHand(pose, side, h);
+        if (h.r.x >= 1e-3 && h.mount) reachHand(pose, side, h);
       }
     },
   };
 
+  // ---- animation plan A3 (3.5): the pose's rate limit in the air ----
+  // Every bone the IK does not solve (the legs and the gripping hands are solved after it) follows the blended pose
+  // through a critically damped follower (FILTER_W) whose angular speed and acceleration are capped per bone
+  // (FILTER_V, FILTER_A): a cross-fade, a head snapping between its owners, a shifty or a tweak all ease, whatever
+  // asked for them. Run in fixed sub-steps, so it is the same at 30 and 120 frames a second. It blends in at the
+  // take-off (FILTER_BLEND) and out after the landing (FILTER_BLEND_OUT, so the absorb's start is eased too).
+  const filt = { on: spring(), st: null };
+  const FB = FILTER_BONES.map((n) => L.index[n]);
+  const _ft = [0, 0, 0, 1], _fx = [0, 0, 0, 1], _fe = [0, 0, 0, 1], _fi = [0, 0, 0, 1], _fr = [0, 0, 0, 1];
+  function limitPose(pose, s, dt) {
+    const air = s.mode === 'AIR';
+    crit(filt.on, air ? 1 : 0, air ? ANIM.FILTER_BLEND : ANIM.FILTER_BLEND_OUT, dt);
+    const on = clamp(filt.on.x, 0, 1);
+    if (!filt.st) filt.st = FB.map((i) => ({ q: pose.q.slice(i * 4, i * 4 + 4), w: [0, 0, 0] }));
+    const n = Math.max(1, Math.ceil(dt / ANIM.FILTER_DT - 1e-9)), h = dt / n, W = ANIM.FILTER_W;
+    for (let b = 0; b < FB.length; b++) {
+      const i = FB[b], st = filt.st[b], name = FILTER_BONES[b];
+      for (let k = 0; k < 4; k++) _ft[k] = pose.q[i * 4 + k];
+      if (!st.pt) st.pt = _ft.slice();
+      if (on < 1e-3) { for (let k = 0; k < 4; k++) st.q[k] = st.pt[k] = _ft[k]; st.w[0] = st.w[1] = st.w[2] = 0; continue; }
+      const vmax = (FILTER_V[name] ?? FILTER_V.default) * DEG, amax = (FILTER_A[name] ?? FILTER_A.default) * DEG;
+      for (let j = 0; j < n; j++) {
+        // the target moves through the frame (last frame's to this one's), so 30 and 120 fps lag alike
+        for (let k = 0; k < 4; k++) _fx[k] = st.pt[k];
+        qnlerpTo(_fx, _ft, (j + 1) / n);
+        // the error as a rotation vector: target * current^-1
+        qmul(_fx, qinv(st.q, _fi), _fe);
+        if (_fe[3] < 0) for (let k = 0; k < 4; k++) _fe[k] = -_fe[k];
+        const sn = Math.hypot(_fe[0], _fe[1], _fe[2]), ang = 2 * Math.atan2(sn, _fe[3]), f = sn > 1e-9 ? ang / sn : 2;
+        let ax = W * W * _fe[0] * f - 2 * W * st.w[0], ay = W * W * _fe[1] * f - 2 * W * st.w[1], az = W * W * _fe[2] * f - 2 * W * st.w[2];
+        const al = Math.hypot(ax, ay, az);
+        if (al > amax) { ax *= amax / al; ay *= amax / al; az *= amax / al; }
+        st.w[0] += ax * h; st.w[1] += ay * h; st.w[2] += az * h;
+        const wl = Math.hypot(st.w[0], st.w[1], st.w[2]);
+        if (wl > vmax) for (let k = 0; k < 3; k++) st.w[k] *= vmax / wl;
+        const wm = Math.hypot(st.w[0], st.w[1], st.w[2]);
+        if (wm > 1e-9) { qaxis(st.w[0] / wm, st.w[1] / wm, st.w[2] / wm, wm * h, _fr); qmul(_fr, st.q, st.q); }
+        const ql = Math.hypot(st.q[0], st.q[1], st.q[2], st.q[3]);
+        for (let k = 0; k < 4; k++) st.q[k] /= ql;
+      }
+      for (let k = 0; k < 4; k++) { _fe[k] = st.q[k]; st.pt[k] = _ft[k]; }
+      if (on < 1) { qnlerpTo(_ft, _fe, on); pose.setQ(name, _ft[0], _ft[1], _ft[2], _ft[3]); }
+      else pose.setQ(name, _fe[0], _fe[1], _fe[2], _fe[3]);
+    }
+    // the root's and the board's translations (the grab shapes move the hips and the board up to 0.3 m)
+    if (!filt.tr) filt.tr = ['root', 'board'].map((n) => ({ o: L.tindex[n] * 3, x: [0, 0, 0], v: [0, 0, 0], init: false }));
+    for (const st of filt.tr) {
+      const tgt = [pose.t[st.o], pose.t[st.o + 1], pose.t[st.o + 2]];
+      if (on < 1e-3 || !st.init) { st.x = tgt.slice(); st.v = [0, 0, 0]; st.pt = tgt.slice(); st.init = true; continue; }
+      follow3(st, tgt, ANIM.FILTER_TV, ANIM.FILTER_TA, dt, st.pt);
+      st.pt = tgt;
+      for (let k = 0; k < 3; k++) pose.t[st.o + k] = tgt[k] + (st.x[k] - tgt[k]) * on;
+    }
+  }
+  /** A hand's progress along its reach (h.p, h.pv, 0..1) toward tgt: path speed at most GRAB_V, acceleration GRAB_A. */
+  function reachStep(h, tgt, len, dt) {
+    const n = Math.max(1, Math.ceil(dt / ANIM.FILTER_DT - 1e-9)), st = dt / n, vmax = (tgt > 0 ? ANIM.GRAB_V_IN : ANIM.GRAB_V) / len, amax = ANIM.GRAB_A / len;
+    let p = h.p || 0, v = h.pv || 0;
+    for (let j = 0; j < n; j++) {
+      // the speed that still stops at the target with amax, capped
+      const e = tgt - p, vw = Math.sign(e) * Math.min(vmax, Math.sqrt(2 * amax * Math.abs(e)));
+      const dv = clamp(vw - v, -amax * st, amax * st);
+      v += dv; p += v * st;
+      if ((tgt - p) * e <= 0) { p = tgt; v = 0; }
+    }
+    h.p = clamp(p, 0, 1); h.pv = v;
+  }
+  /** A critically damped follower of a point (st.x, st.v) toward tgt, speed and acceleration capped, sub-stepped. */
+  function follow3(st, tgt, vmax, amax, dt, from = tgt) {
+    const n = Math.max(1, Math.ceil(dt / ANIM.FILTER_DT - 1e-9)), h = dt / n, W = ANIM.FILTER_W;
+    for (let j = 0; j < n; j++) {
+      const a = [0, 0, 0], u = (j + 1) / n;
+      for (let k = 0; k < 3; k++) a[k] = W * W * (from[k] + (tgt[k] - from[k]) * u - st.x[k]) - 2 * W * st.v[k];
+      const al = Math.hypot(a[0], a[1], a[2]);
+      if (al > amax) for (let k = 0; k < 3; k++) a[k] *= amax / al;
+      for (let k = 0; k < 3; k++) st.v[k] += a[k] * h;
+      const vl = Math.hypot(st.v[0], st.v[1], st.v[2]);
+      if (vl > vmax) for (let k = 0; k < 3; k++) st.v[k] *= vmax / vl;
+      for (let k = 0; k < 3; k++) st.x[k] += st.v[k] * h;
+    }
+  }
   /** One hand's reach: along an arc from where the pose has it, through a point out and above, to the grip. */
   const _p0 = [0, 0, 0], _m = [0, 0, 0], _m2 = [0, 0, 0], _via = [0, 0, 0], _tg = [0, 0, 0], _hp2 = [0, 0, 0], _hq2 = [0, 0, 0, 1];
   const _qa = [0, 0, 0, 1], _qe = [0, 0, 0, 1], _pole = [0, 0, 0], _sh = [0, 0, 0];
@@ -624,7 +729,9 @@ export function createRiderAnim() {
     riderWorld(pose, 'hips', _hp2, _hq2);
     const ox = _m[0] - _hp2[0], oz = _m[2] - _hp2[2], ol = Math.hypot(ox, oz) || 1;
     _via[0] = _m[0] + (ox / ol) * ANIM.GRAB_VIA * 0.7; _via[1] = _m[1] + ANIM.GRAB_VIA * 0.7; _via[2] = _m[2] + (oz / ol) * ANIM.GRAB_VIA * 0.7;
-    const u = smooth01(r), a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
+    // (animation plan A3: r already moves at a capped speed along the path; easing it again doubled the hand's peak)
+    const u = r, a = (1 - u) * (1 - u), b = 2 * u * (1 - u), c = u * u;
+    h.len = Math.hypot(_via[0] - _p0[0], _via[1] - _p0[1], _via[2] - _p0[2]) + Math.hypot(_m[0] - _via[0], _m[1] - _via[1], _m[2] - _via[2]);
     for (let i = 0; i < 3; i++) _tg[i] = a * _p0[i] + b * _via[i] + c * _m[i];
     // a soft limit on the reach: near full stretch the elbow's bend changes fastest, so never quite get there
     riderWorld(pose, 'chest', _hp2, _hq2);
@@ -633,10 +740,10 @@ export function createRiderAnim() {
     const dx = _tg[0] - _sh[0], dy = _tg[1] - _sh[1], dz = _tg[2] - _sh[2], dl = Math.hypot(dx, dy, dz);
     const A = ARM * 0.88, W = ARM * 0.1;
     if (dl > A) { const nl = A + W * (1 - Math.exp(-(dl - A) / W)); for (let i = 0; i < 3; i++) _tg[i] = _sh[i] + [dx, dy, dz][i] * (nl / dl); }
+    const k = smooth01(r / ANIM.GRAB_ARM_BLEND);
     // keep the pose's arm, solve, then blend in the solve as the reach starts
     pose.getQ(`arm${side}`, _qa); pose.getQ(`elbow${side}`, _qe);
     armTo(pose, side, _tg, gripPole(pose, side, u, _pole));
-    const k = smooth01(r / 0.7);
     if (k < 1) {
       const n = [0, 0, 0, 1];
       pose.getQ(`arm${side}`, n); qnlerpTo(_qa, n, k); pose.setQ(`arm${side}`, _qa[0], _qa[1], _qa[2], _qa[3]);
@@ -791,6 +898,11 @@ function softReach(pose, side, mount) {
   pose.t[o] += dx * k; pose.t[o + 1] += dy * k; pose.t[o + 2] += dz * k;
 }
 
+// animation plan A3: the bones the air's rate limit follows (the IK owns the legs, and the hands while they grip),
+// and their caps: deg/s and deg/s^2 (the jank budget is 12 deg a frame for a bone and 6 cm a frame for a hand)
+const FILTER_BONES = ['hips', 'torso', 'chest', 'head', 'armL', 'elbowL', 'armR', 'elbowR', 'handL', 'handR', 'board'];
+const FILTER_V = { default: 480, head: 420, board: 330, armL: 270, armR: 270, elbowL: 360, elbowR: 360, hips: 240, torso: 240, chest: 240 };
+const FILTER_A = { default: 9000, head: 4000, board: 6000, armL: 6000, armR: 6000, hips: 5000, torso: 5000, chest: 5000 };
 // the knees' pole in the air (body space): over the toes and up, whatever pose the clips blend to
 const AIR_KNEE = [1, 0.5, 0];
 
