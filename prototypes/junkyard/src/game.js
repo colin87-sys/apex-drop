@@ -145,6 +145,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     // control review C2: grabs by place: the hold's drag direction and where a second finger touched
     grabDir: () => gestures.grabDir(),
     grabPlace: () => gestures.grabPlace(),
+    // air plan G1: the screen, for the quarter a tap in the air touched (AIRFLOW.TAP_GRAB)
+    screen: () => gestures.screen(),
   };
   const control = createControl(source);
 

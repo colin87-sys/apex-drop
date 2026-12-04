@@ -54,6 +54,8 @@ const SHOW = [['left', false], ['up', false], ['right', true], ['up-left', false
 // NOSE PRESS, LIPSLIDE, BOARDSLIDE, NOSE BLUNT, TAIL PRESS.
 const SHOW_RAIL = [[-0.5, 'down'], [0, 'up'], [0.5, null], [-0.5, null], [0.5, 'up'], [0, 'down']];
 const SHOW_RAIL_IN = 0.15, SHOW_RAIL_SWAP = 0.6;
+// air plan G1: the quarters its tapped grabs use, in turn
+const GRAB_TAPS = [{ row: 'top', col: 'right' }, { row: 'bottom', col: 'right' }, { row: 'top', col: 'left' }, { row: 'bottom', col: 'left' }];
 
 /** A line by name: a LINES entry, or '<garden line>Lap' for that line then into the nearer tow gate. */
 export function resolveLine(line) {
@@ -68,7 +70,7 @@ export function resolveLine(line) {
 // approach given as points, or a Garden lap ending at a tow gate) keep steering for the last point, as today.
 export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 2.0, pops = null, railPops = false, tricks = false, lands = false, runOn = typeof line === 'string' && !line.endsWith('Lap') } = {}) {
   let railFor = null, railN = 0;
-  let lastTakeoff = -1, show = 0, cur = null, showWall = null, strokeUntil = -1, flicked = false, landedFor = -1;
+  let lastTakeoff = -1, show = 0, cur = null, showWall = null, strokeUntil = -1, flicked = false, landedFor = -1, holdsShown = 0;
   const pts = withRails(resolveLine(line));
   const cum = [0];
   for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
@@ -118,14 +120,22 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
       const pop = (pops ? !!pops(r) : false)
         || (railPops && r.mode === 'GRIND' && r.grind && r.grind.kind === 'rail' && r.grind.q.gapTo && r.railZone);
       // showcase tricks: one per air longer than 0.6 s, a few hundredths after takeoff
-      let flick = null, hold = false, grab = null;
+      let flick = null, hold = false, grab = null, grabTap = null;
       if (tricks && r.mode === 'AIR') {
         if (r.stats.takeoffs !== lastTakeoff) { lastTakeoff = r.stats.takeoffs; cur = flicked && showWall && r.takeoffFrom === showWall.g.q.id ? [null, false] : null; }
         if (!cur && r.airTime > 0.06 && r.landing && r.landing.time > 0.6) {
           cur = SHOW[show++ % SHOW.length];
           flick = cur[0];
         }
-        if (cur && cur[1]) { hold = true; grab = ['method', 'indy', 'tail', 'mute', 'stalefish'][show % 5]; }
+        if (cur && cur[1]) {
+          // air plan G1: every other held showcase grab is a tap at the top of the air instead (both paths exercised)
+          if (cur.tapGrab === undefined) cur = Object.assign([...cur], { tapGrab: (holdsShown++ % 2) === 1, tapped: false });
+          if (!cur.tapGrab) { hold = true; grab = ['method', 'indy', 'tail', 'mute', 'stalefish'][show % 5]; }
+          else if (!cur.tapped && r.peakOf) {
+            const pk = r.peakOf();
+            if (pk && r.airTime >= pk.top - pk.w * 0.5) { cur.tapped = true; grabTap = GRAB_TAPS[show % 4]; }
+          }
+        }
       }
       // trick depth stage 3: with its showcase tricks it slides each rail in two stances (the second after
       // SHOW_RAIL_SWAP s), straight 50-50 for the first SHOW_RAIL_IN s; the lean never sets a pop (no flick)
@@ -154,7 +164,7 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
           return { steer: 0, pop, flick: f };
         }
       }
-      if ((r.wallRide && (r.wallRide.g.q.pipe || r.wallRide.ws > 0)) || (!pipeOut(r) && (pipeFloorAt(r.x, r.z) || inPipe(r)))) return { steer: 0, pop, flick, hold, grab };
+      if ((r.wallRide && (r.wallRide.g.q.pipe || r.wallRide.ws > 0)) || (!pipeOut(r) && (pipeFloorAt(r.x, r.z) || inPipe(r)))) return { steer: 0, pop, flick, hold, grab, grabTap };
       const { s } = project(r.x, r.z);
       // a shorter look-ahead while lining up on a rail
       const near = RAILS_Q.some((q) => { const a = railAt(q, 0); return Math.hypot(a.x - r.x, a.z - r.z) < 14 && a.z > r.z; });
@@ -171,7 +181,7 @@ export function createAutopilot({ line = 'gardenCentre', lookAhead = 10, gain = 
         const dx = h.x - r.x, dz = h.z - r.z, side = Math.cos(r.heading) * dx - Math.sin(r.heading) * dz;
         steer = side > 0 ? -1 : 1;
       }
-      return { steer, pop, flick, hold, grab };
+      return { steer, pop, flick, hold, grab, grabTap };
     },
   };
   return ap;

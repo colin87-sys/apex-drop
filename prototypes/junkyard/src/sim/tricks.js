@@ -14,7 +14,7 @@
 //
 // The rotation it keeps (yaw for spins, pitch for flips, tilt for corks and rodeos, grab blend, shifty) is what
 // the rider view turns the whole body by; the clips supply the body pose only.
-import { TRICK, SCORE, CHAIN, SET, JIB } from '../config.js';
+import { TRICK, SCORE, CHAIN, SET, JIB, AIRFLOW } from '../config.js';
 import { spinName, columnOf } from './jib.js';
 
 const PI = Math.PI;
@@ -49,6 +49,16 @@ export function grabOf(dir, place, toeRight = true) {
   return DRAG_GRAB[d];
 }
 
+/**
+ * Air plan G1: the PEAKED window of an air of T s whose top is `top` s after the take-off: { top, w } with the top
+ * clamped to AIRFLOW.TOP_MIN..TOP_MAX of the air and w = clamp(PEAK_BASE + PEAK_PER_S T, PEAK_MIN, PEAK_MAX) either side.
+ */
+export function peakWindow(T, top) {
+  return { top: clamp(top, AIRFLOW.TOP_MIN * T, AIRFLOW.TOP_MAX * T), w: clamp(AIRFLOW.PEAK_BASE + AIRFLOW.PEAK_PER_S * T, AIRFLOW.PEAK_MIN, AIRFLOW.PEAK_MAX) };
+}
+/** Air plan G1: the time from the take-off in which a flick counts as thrown from the lip, for an air of T s. */
+export const graceOf = (T) => (SET.GRACE_K ? clamp(SET.GRACE_K * T, SET.GRACE_MIN, SET.GRACE_MAX) : SET.GRACE);
+
 export function createTricks(r, emit) {
   const st = {
     active: null, // the trick turning now
@@ -68,6 +78,8 @@ export function createTricks(r, emit) {
     shiftyDur: TRICK.SHIFTY_TIME, shiftySign: 1,
     // control review C0: the take-off's set, the committed signs and the tricks started on each axis this air
     set: null, yawSign: 0, pitchSign: 0, axisN: { yaw: 0, pitch: 0 }, minTier: 0,
+    // air plan G1: the tap-latched grab { grab, peaked } (held by itself until release()), and the latches this air
+    latched: null, latches: 0, peaked: false,
   };
   const chainMul = () => 1 + CHAIN.STEP * st.chain;
 
@@ -261,6 +273,7 @@ export function createTricks(r, emit) {
       // PRETZEL when it turns the other way to the spin that locked on (`onSide`)
       st.out = opts.out ? { stance: opts.stance || '5050', onSide: opts.onSide || null } : null;
       st.yawSign = st.pitchSign = 0; st.axisN = { yaw: 0, pitch: 0 }; st.minTier = 0;
+      st.latched = null; st.latches = 0; st.peaked = false;
     },
     /** The tier word a take-off with this set gives its best trick (for the HUD): null with no set. */
     tierName() {
@@ -286,8 +299,10 @@ export function createTricks(r, emit) {
       const a = st.active;
       st.flickAt = r.time; // a hold that follows this flick (GESTURE.HOLD_MS later) goes bigger
       if (!st.air0) st.air0 = left + (r.airTime || 0);
-      // thrown from the lip: the pop's own direction, a pre-wind, or a flick in the first SET.GRACE s of the air
-      const thrown = !!opts.thrown || (r.airTime || 0) <= SET.GRACE + 1e-9;
+      // thrown from the lip: the pop's own direction, a pre-wind, or a flick in the first grace of the air (air plan G1:
+      // clamp(GRACE_K T, GRACE_MIN, GRACE_MAX) s, T the air at the take-off; SET.GRACE without GRACE_K)
+      const grace = graceOf(st.air0);
+      const thrown = !!opts.thrown || (r.airTime || 0) <= grace + 1e-9;
       if (SET.COMMIT && a && !a.done && a.kind !== 'shifty') {
         const axis = dir === 'up' || dir === 'down' ? 'pitch' : 'yaw';
         const sign = axis === 'pitch' ? (dir === 'up' ? -1 : 1) : dir.includes('left') ? -1 : 1;
@@ -309,6 +324,26 @@ export function createTricks(r, emit) {
       if (a && !a.done) { a.done = true; st.completedAt = r.time; } // a shifty gives way at once (its twist plays on)
       startFlick(dir, left, thrown);
     },
+    /**
+     * Air plan G1: a tap in the air grabs. `place` { row, col } picks the grab (grabOf, mirrored riding switch) and it
+     * is held by itself (counting as the hold: a spin tucks and may grow to its tier's cap) until release(), the
+     * AUTO_LEVEL or the landing. A second latch in another quarter changes the grab; AIRFLOW.MAX_GRABS in all.
+     * `peaked`: the tap was near the top of the air (the grab's base x PEAK_MUL and the style mark).
+     */
+    grabLatch(place, { peaked = false } = {}) {
+      const grab = grabOf(null, place, !st.switchAtTakeoff);
+      if (st.latched && st.latched.grab === grab) return false;
+      if (st.latches >= AIRFLOW.MAX_GRABS) return false;
+      if (st.latched || st.grabHeld) { api.closeGrab(); st.grabBlend = Math.min(st.grabBlend, 0.6); }
+      st.latches++;
+      st.latched = { grab, peaked };
+      st.grab = grab;
+      st.flickHold = true; // the latch is the hold for going bigger, with no FLICK_HOLD_WINDOW deadline
+      emit({ type: 'grab-latch', grab, name: grabLabel(grab), peaked, n: st.latches });
+      return true;
+    },
+    /** Air plan G1: let a latched grab go (the landing tap); the grab closes as it blends out. */
+    release() { if (st.latched) { st.closingPeaked = st.latched.peaked; st.latched = null; emit({ type: 'grab-release' }); } },
     /** A tap in the air: a shifty, or a flourish (the same twist) while a trick is turning. */
     tap(left) {
       const a = st.active;
@@ -332,9 +367,12 @@ export function createTricks(r, emit) {
     /** Advance the air: rotation, holds, grabs and the auto level. */
     step(dt, { hold = false, grab = null, left = Infinity } = {}) {
       const a = st.active;
+      // air plan G1: a latched grab is a hold of its own grab, and the hold after a flick (it goes bigger)
+      if (st.latched) { hold = true; grab = st.latched.grab; st.flickHold = true; }
       // controls fix: the hold after a flick begins HOLD_MS after it, so it counts as the flick's hold within
       // FLICK_HOLD_WINDOW (it used to need the hold on the same step as the flick, which a finger never gives)
       if (!hold) st.flickHold = false;
+      else if (st.latched) st.flickHold = true;
       else if (!st.flickHold && r.time - st.flickAt <= TRICK.FLICK_HOLD_WINDOW + 1e-9) st.flickHold = true;
       if (a && !a.done) {
         if (a.kind === 'shifty') {
@@ -395,7 +433,9 @@ export function createTricks(r, emit) {
       if (!st.grabHeld) return;
       if (st.grabT < TRICK.GRAB_MIN) { st.grabHeld = false; st.grabT = 0; return; } // too brief to count (a tap or flick ended it)
       const tweaked = st.grabT >= TRICK.TWEAK_AFTER;
-      const g = { kind: 'grab', grab: st.grab, time: st.grabT, tweaked, done: true, mult: chainMul(), name: grabLabel(st.grab, tweaked) };
+      const peaked = !!(st.latched && st.latched.peaked && st.latched.grab === st.grab) || !!st.closingPeaked;
+      st.closingPeaked = false;
+      const g = { kind: 'grab', grab: st.grab, time: st.grabT, tweaked, done: true, mult: chainMul(), name: grabLabel(st.grab, tweaked), ...(peaked ? { peaked: true } : {}) };
       st.list.push(g);
       emit({ type: 'grab', name: g.name, time: g.time });
       st.grabHeld = false; st.grabT = 0;
@@ -433,7 +473,7 @@ export function createTricks(r, emit) {
         const m = t.mult || 1;
         if (t.kind === 'shifty') { tricks.push({ name: 'SHIFTY', family: 'other', base: SCORE.SHIFTY, mult: m }); continue; }
         if (t.kind === 'grab') {
-          tricks.push({ name: t.name, family: 'grab', base: (SCORE.GRAB + SCORE.GRAB_PER_S * t.time) * (t.tweaked ? SCORE.TWEAK_MUL : 1), mult: m, time: t.time });
+          tricks.push({ name: t.name, family: 'grab', base: (SCORE.GRAB + SCORE.GRAB_PER_S * t.time) * (t.tweaked ? SCORE.TWEAK_MUL : 1) * (t.peaked ? AIRFLOW.PEAK_MUL : 1), mult: m, time: t.time, ...(t.peaked ? { peaked: true } : {}) });
           continue;
         }
         if (t.kind === 'flip') {
@@ -471,7 +511,7 @@ export function createTricks(r, emit) {
       const absorbed = turned.length - finished;
       st.snap = { yaw: yawRes, pitch: pitchRes, tilt: st.tilt, t: 0 };
       st.active = null; st.list = []; st.yaw = st.pitch = st.tilt = 0; st.grabBlend = 0; st.grab = null;
-      st.shiftyT = -1; st.shifty = 0; st.queue = []; st.out = null;
+      st.shiftyT = -1; st.shifty = 0; st.queue = []; st.out = null; st.latched = null; st.closingPeaked = false;
       return { e, endedEarly, switched, tricks, finished, absorbed, onSide, overlap: st.grabOverlap || 0 };
     },
     /** Fun pass 1d: the chain multiplier now, a rough landing's step down, and the reset when a line banks. */
@@ -496,7 +536,7 @@ export function createTricks(r, emit) {
       // target and progress (radians) of the trick turning now, for the view's rotation filter (read-only)
       const a = st.active && !st.active.done ? st.active : null;
       return { yaw, pitch, tilt, shifty: st.shifty, grab: st.grab, grabBlend: st.grabBlend, grabT: st.grabT, active: a ? a.kind : null, sign: st.active ? st.active.sign || 0 : 0, queued: st.queue.length,
-        target: a ? a.target : 0, progress: a ? a.progress : 0 };
+        target: a ? a.target : 0, progress: a ? a.progress : 0, latched: !!st.latched };
     },
   };
   return api;

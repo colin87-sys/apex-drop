@@ -101,7 +101,9 @@ export const PAGES = [
   { tag: 'IN THE AIR', list: [
     ['DUCK, SWIPE UP, TRICK, TAP TO LAND', 'the whole loop'],
     ['SWIPE UP AND SIDEWAYS', 'pop into a spin'],
-    ['TAP', 'shifty; as the ring closes: STOMP'],
+    ['TAP A CORNER', 'grab: the corner picks it (MUTE, MELON, INDY, STALEFISH) and it stays on; at the top of the air: PEAKED'],
+    ['TAP AS THE RING FILLS', 'STOMP (and the grab lets go)'],
+    ['FLICK THE OTHER WAY', 'shifty'],
     ['FLICK &times; 3', 'three tricks in a big air: CHAIN x1.5, x2, x2.5'],
     ['FLICK + KEEP DOWN', 'go bigger, with a grab'],
     ['HOLD 0.5 s', 'tweaked grab (a tweaked MELON is a METHOD)'],

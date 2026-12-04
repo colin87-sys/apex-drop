@@ -445,7 +445,12 @@ export const SET = {
   ],
   DEFAULT_TIER: 2, // a take-off that passes no set (the autopilot, a tow pop, a wall, the tests): SET
   TOUCH_MIN_TIER: 1, // after touching something in the air (a bonk, a rail): POPPED at least, both signs free
-  GRACE: 0.35, // s of air in which a flick counts as thrown from the lip (+1)
+  GRACE: 0.35, // s of air in which a flick counts as thrown from the lip (+1) (the floor of the scaled grace below)
+  // air plan G1: the grace scales with the air, GRACE = clamp(GRACE_K T, GRACE_MIN, GRACE_MAX), so the trick need not
+  // be in the first third of a second
+  GRACE_K: 0.3,
+  GRACE_MIN: 0.35,
+  GRACE_MAX: 0.8,
   CHECK_RATE_MIN: 360 * SET_DEG, // a checked spin never turns slower than this to its half turn
   HARDWAY_MUL: 1.25, // a spin against the carve: named HARDWAY, scores this much more
   CAB_NAMES: true, // SW FS spins are named CAB
@@ -500,6 +505,23 @@ export const LANDING = {
   RING_MIN_PX: 28, // under this many px wide on screen the ring around the rider is drawn instead
   RING_STYLE: 'ground', // 'ground' | 'rider' (the ring around the rider, as before) | 'both' (for a phone comparison)
   REPREDICT: 0.6, // s: in the last this much of an air the touchdown is predicted every step (for the ring only)
+};
+
+// ---- Air plan G1 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 3.3): pop, trick, grab, land; one touch each.
+// A tap in the air grabs: the screen quarter picks the grab (grabOf's place table) and it stays on by itself until
+// the landing tap, AUTO_LEVEL or a rail lock. A tap near the top of the air is PEAKED.
+export const AIRFLOW = {
+  TAP_GRAB: true, // false: a tap in the air is a shifty, as before (the tests' direct tricks.tap() is untouched)
+  GRAB_FROM: 0.15, // s after the take-off before a tap grabs
+  MAX_GRABS: 2, // a second tap in another quarter changes the grab; a third does nothing
+  PEAK_BASE: 0.10, // PEAKED: within PEAK = clamp(PEAK_BASE + PEAK_PER_S T, PEAK_MIN, PEAK_MAX) s of the top of the air
+  PEAK_PER_S: 0.07,
+  PEAK_MIN: 0.15,
+  PEAK_MAX: 0.35,
+  TOP_MIN: 0.3, // the top of the air, as a share of it, clamped to TOP_MIN..TOP_MAX (a step-down's top is early)
+  TOP_MAX: 0.55,
+  PEAK_MUL: 1.25, // a PEAKED grab's base
+  GRAB_STRICT: false, // owner decision 5's other option: a tap grabs only inside the PEAKED window
 };
 
 // ---- Gestures (CSS pixels, milliseconds) ----

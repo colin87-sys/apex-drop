@@ -198,6 +198,7 @@ export function createScore() {
     const grabT = tr.filter((t) => t.family === 'grab').reduce((a, t) => a + (t.time || 0), 0);
     markIf(tr.length && isGrabbed(e.overlap || 0), 'GRABBED');
     markIf(isStomped({ grade: e.grade, tricks: tr }), 'STOMPED');
+    markIf(tr.some((t) => t.peaked), 'PEAKED'); // air plan G1
     markIf(rots.some((t) => /^(SW |CAB)/.test(t.name)) && isSwitch({ fromSwitch: true, rotation: true, grade: e.grade }), 'SWITCH');
     if (s.popped && !e.rail) { markIf(isPopped({ named: true, tricks: tr.length }), 'POPPED'); s.popped = false; }
     markIf(isOneBigOne({ air: e.airTime || 0, rotations: rots.length, grabT, grade: e.grade }), 'ONE BIG ONE');
@@ -417,7 +418,7 @@ export function createScore() {
     const best = Math.max(s.run.bestLine, lineTotal());
     const R = s.run;
     // air plan S1: one tip from what this run did not use
-    const tip = !R.used.grab ? 'NO GRABS THIS RUN: HOLD A FINGER DOWN IN THE AIR'
+    const tip = !R.used.grab ? 'NO GRABS THIS RUN: TAP A CORNER IN THE AIR'
       : !R.used.spin && !R.used.flip ? 'NO SPINS THIS RUN: FLICK SIDEWAYS IN THE AIR'
         : !R.used.rail ? 'NO RAILS THIS RUN: RIDE ONTO ONE AND LEAN'
           : !R.used.ground ? 'NO MANUALS THIS RUN: SLIDE DOWN AND KEEP ON THE SNOW'

@@ -11,14 +11,14 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, SET, JIB, LANDING } from '../config.js';
+import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, SET, JIB, LANDING, AIRFLOW } from '../config.js';
 import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM } from '../park/layout.js';
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
-import { createTricks, grabOf } from './tricks.js';
+import { createTricks, grabOf, peakWindow } from './tricks.js';
 import { createJib, stanceCell, leanOf, columnOf } from './jib.js';
 import { shapeLaunch, perfectPopUp, popLaunch, snowWall } from './launch.js';
 import { airContacts, newContacts } from './collide.js';
@@ -677,7 +677,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     tricks.takeoff(set, { from, ...trick }); // trick: a pop off a rail's { out, stance, onSide } (trick depth)
     r.takeoffSet = set;
     r.leanRing.length = 0; r.duckT = 0; r.duckKeep = 0;
-    r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJudge = null;
+    r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJudge = null; r.airTop = null;
     r.railEta = -1;
     r.predictIn = 0;
     r.landing = predict();
@@ -920,6 +920,18 @@ export function createRider({ spawn = SPAWN } = {}) {
   function grabFor(input) {
     return 'grabDir' in input ? grabOf(input.grabDir, input.grabPlace, !tricks.state.switchAtTakeoff) : input.grab || null;
   }
+  /**
+   * Air plan G1: the top of this air and the PEAKED half-width: { T, top, w, from } (s after the take-off) or null.
+   * The top is where vy crosses 0, clamped to AIRFLOW.TOP_MIN..TOP_MAX of the air (a step-down's top is early).
+   */
+  function peakOf() {
+    if (r.mode !== MODE.AIR || !r.landing) return null;
+    const T = r.airTime + airLeft();
+    if (!(T > 0)) return null;
+    const { top, w } = peakWindow(T, r.airTop ?? r.airTime);
+    return { T, top, w, from: AIRFLOW.GRAB_FROM };
+  }
+  r.peakOf = peakOf;
   function airLeft() {
     if (!r.landing) return 0;
     let left = r.landing.time - (r.time - r.landingAt);
@@ -1795,6 +1807,8 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   function stepAir(dt, input) {
+    // air plan G1: the top of the air (while rising it is ahead; once falling it stays where it was)
+    if (r.vy > 0 || r.airTop == null) r.airTop = r.airTime + Math.max(0, r.vy) / AIR.GRAVITY;
     // control review L1: a finger going down, or a grab let go, is a landing touch; inside the live ARM the first one
     // is the landing's, and it (and its tap at the lift) starts no shifty and no new grab
     const touch = !!input.land || (r.prevHold && !input.hold);
@@ -1802,9 +1816,12 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (LANDING.ON) {
       if (touch) r.airTouches.push(r.time);
       const lv = touch && r.landTouch === null ? r.landView() : null;
-      if (lv && lv.left <= lv.arm + 1e-9) r.landTouch = r.time;
+      if (lv && lv.left <= lv.arm + 1e-9) {
+        r.landTouch = r.time;
+        tricks.release(); // air plan G1: the landing touch lets a latched grab go
+      }
       if (r.landTouch !== null) {
-        if ((input.pop || input.tap) && !input.flick && !(r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP)) input = { ...input, pop: false, tap: false };
+        if ((input.pop || input.tap || input.grabTap) && !input.flick && !(r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP)) input = { ...input, pop: false, tap: false, grabTap: null };
         if (input.hold && !tricks.state.grabHeld && tricks.state.grabBlend === 0) input = { ...input, hold: false };
       }
     }
@@ -1816,7 +1833,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // pipe plan P1: a tap just after an unpopped lip pops it: the pop law's speed up, and the re-entry solved again
     const lw = r.lateWall;
     if (lw && r.time - lw.t > PIPE.LATE_POP) r.lateWall = null;
-    else if (lw && (input.pop || input.tap) && !input.flick) {
+    else if (lw && (input.pop || input.tap || input.grabTap) && !input.flick) {
       r.lateWall = null;
       const U0 = lw.ws * lw.sin, U1 = wallPopUp(lw.g, lw.ws, false) * lw.sin;
       r.vy += (U1 - U0) * lw.ca;
@@ -1826,10 +1843,11 @@ export function createRider({ spawn = SPAWN } = {}) {
         r.vx += lw.N[0] * (lw.inward - inward); r.vz += lw.N[1] * (lw.inward - inward);
       }
       emit({ type: 'pop', perfect: false, zone: null, wall: lw.id, late: true });
-      input = { ...input, pop: false, tap: false };
+      input = { ...input, pop: false, tap: false, grabTap: null };
       r.landing = predict(); r.landingAt = r.time; r.predictIn = AIR.PREDICT_EVERY;
     }
-    if ((input.pop || input.tap) && !input.flick && r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP) {
+    if ((input.pop || input.tap || input.grabTap) && !input.flick && r.latePop && r.time - r.latePop.t <= LAUNCH.LATE_POP) {
+      input = { ...input, grabTap: null };
       const k = r.latePop.k;
       r.latePop = null;
       r.vy = popLaunch(r.vy, perfectPopUp(k), k, true, AIR.GRAVITY); // (phone test 3: by the kicker's size)
@@ -1845,6 +1863,13 @@ export function createRider({ spawn = SPAWN } = {}) {
     airMagnet(dt);
     if (input.flick) tricks.flick(input.flick, airLeft());
     else if (input.pop || input.tap) tricks.tap(airLeft());
+    // air plan G1: a tap with a place latches that quarter's grab (from GRAB_FROM s after the take-off); near the top
+    // of the air it is PEAKED
+    if (input.grabTap && r.airTime >= AIRFLOW.GRAB_FROM - 1e-9) {
+      const pk = peakOf();
+      const peaked = !!pk && Math.abs(r.airTime - pk.top) <= pk.w + 1e-9;
+      if (!AIRFLOW.GRAB_STRICT || peaked) tricks.grabLatch(input.grabTap, { peaked });
+    }
     // a ceiling slide holds the body as it is (inverted against the underside) until it ends (physics audit C.4)
     if (!r.contacts.slide) tricks.step(dt, { hold: !!input.hold, grab: grabFor(input), left: airLeft() });
     // sideways drift only: it turns the travel, it never adds speed (physics audit L3)
