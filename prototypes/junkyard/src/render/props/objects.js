@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { PropBuilder, lin } from './builder.js';
 import { lattice, beam, rng } from './parts.js';
-import { OBJECTS, OBJECT_BY_ID } from '../../park/objects.js';
+import { OBJECTS, OBJECT_BY_ID, goldDots } from '../../park/objects.js';
 import { SCENERY_BOXES, ZONES } from '../../park/layout.js';
 import { snowAt } from '../../park/terrain.js';
 import { PALETTE as P, AIR, LIGHT } from '../../config.js';
@@ -508,11 +508,21 @@ function knockPiece(kind, H, r, k) {
   return pb.build().geo;
 }
 
-function scrapToken() {
-  // a hex nut, big enough to read at speed: gold, on edge
+function scrapToken(gold = false) {
+  // a hex nut, big enough to read at speed, on edge. Stage N1 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN.md 3.4): gold is
+  // the PERFECT POP's colour, so only a GOLD arc's nuts are gold (and larger); a plain arc's are bright steel
+  const pb = new PropBuilder(), R = gold ? 0.74 : 0.62;
+  const g = new THREE.CylinderGeometry(R, R, 0.22, 6); g.rotateX(Math.PI / 2);
+  const [face, side] = gold ? ['#FFD43A', '#E89A12'] : ['#E4EAF2', '#8E99AB'];
+  pb.add(g, { colour: (p, n) => (Math.abs(n.z) > 0.9 ? lin(face) : lin(side)), rust: 0, chip: 0, cap: 0, ink: false, flat: true });
+  return pb.build().geo;
+}
+
+function goldDot() {
+  // a small gold diamond on the PERFECT POP flight (8 triangles)
   const pb = new PropBuilder();
-  const g = new THREE.CylinderGeometry(0.62, 0.62, 0.22, 6); g.rotateX(Math.PI / 2);
-  pb.add(g, { colour: (p, n) => (Math.abs(n.z) > 0.9 ? lin('#FFD43A') : lin('#E89A12')), rust: 0, chip: 0, cap: 0, ink: false, flat: true });
+  const g = new THREE.OctahedronGeometry(0.26, 0); g.scale(1, 1.3, 1);
+  pb.add(g, { colour: () => lin('#FFC21A'), rust: 0, chip: 0, cap: 0, ink: false, flat: true });
   return pb.build().geo;
 }
 
@@ -596,10 +606,18 @@ export function knockPieces() {
   return out;
 }
 
-/** The scrap tokens: { id, k, x, y, z } (park x, world y, park z). */
+/** The scrap tokens: { id, k, x, y, z, gold } (park x, world y, park z). */
 export function scrapTokens() {
   const out = [];
-  for (const o of OBJECTS) if (o.verb === 'scrap') o.pts.forEach(([x, z, h], k) => out.push({ id: o.id, k, x, z, y: snowAt(x, z) + h + 0.9 }));
+  for (const o of OBJECTS) if (o.verb === 'scrap') o.pts.forEach(([x, z, h], k) => out.push({ id: o.id, k, x, z, y: snowAt(x, z) + h + 0.9, gold: o.tier === 'gold' }));
+  return out;
+}
+
+/** Stage N1: the gold dots on each GOLD arc's PERFECT POP flight (park/objects.js goldDots), { id, k, x, y, z, dot }.
+ *  They ride in the tokens' mesh and are never taken (their id is the arc's id + ':dot'). */
+export function goldDotPieces() {
+  const out = [];
+  for (const o of OBJECTS) goldDots(o).forEach(([x, y, z], k) => out.push({ id: `${o.id}:dot`, k, x, z, y, dot: true }));
   return out;
 }
 
@@ -621,8 +639,8 @@ export function createObjectFx(scene, material, fx) {
   };
   K.pieces.forEach(rest);
   // scrap
-  const sdefs = scrapTokens().map((t) => ({ ...t, geo: scrapToken() }));
-  // the tokens are unlit gold, so they read against the snow in any light
+  const sdefs = [...scrapTokens().map((t) => ({ ...t, geo: scrapToken(t.gold) })), ...goldDotPieces().map((d) => ({ ...d, geo: goldDot() }))];
+  // the tokens are unlit, so they read against the snow in any light
   const S = chunkedMesh(scene, new THREE.MeshBasicMaterial({ vertexColors: true, fog: true }), sdefs, 'objects:scrap');
   // the aim halo: a thin additive ring that sits in the armed ring's hole
   const haloMat = new THREE.MeshBasicMaterial({ color: '#FFC21A', transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
