@@ -4,7 +4,7 @@
 // Adding &cam=<name> shows a fixed camera instead (src/render/shotCams.js). ?view=grey is the step 2 grey-box
 // park, ?view=map the top-down map and ?view=rider the rider contact sheet. M toggles the map overlay in any view.
 import * as THREE from 'three';
-import { SIM, PALETTE, CAMERA } from './config.js';
+import { SIM, PALETTE, CAMERA, FEEL, setFeelProfile } from './config.js';
 import { createFixedStep } from './sim/loop.js';
 import { resolveShotCam } from './render/shotCams.js';
 import { portraitFov } from './render/camera.js';
@@ -84,6 +84,19 @@ let simTime = 0, game = null, sheet = null;
 const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step: (dt) => { simTime += dt; } });
 const mapOverlay = createMapOverlay();
 window.addEventListener('keydown', (e) => { if (e.key === 'm' || e.key === 'M') mapOverlay.toggle(); });
+// Feel profile (feel plan 3.4): the calm flow camera by default; ?feel=arcade starts with the camera and effects from
+// before the plan. The pause menu's CAMERA button and the C key switch between the two, to compare on a phone.
+let undoFeel = params.get('feel') === 'arcade' ? setFeelProfile('arcade') : null;
+const toggleFeel = () => {
+  if (undoFeel) { undoFeel(); undoFeel = null; } else undoFeel = setFeelProfile('arcade');
+  if (game && game.chase && game.rider) {
+    const r = game.rider;
+    game.chase.reset({ ...r, heading: r.mode === 'AIR' ? Math.atan2(r.vx, r.vz) : r.heading });
+  }
+  window.dispatchEvent(new CustomEvent('jj:feel', { detail: FEEL.PROFILE }));
+};
+window.addEventListener('keydown', (e) => { if (e.key === 'c' || e.key === 'C') toggleFeel(); });
+window.addEventListener('jj:feel-toggle', toggleFeel);
 
 // The frame counter counts real frames over real time (no clamping). Adaptive resolution (src/render/quality.js)
 // scales the tier's pixel ratio from the measured frame time while playing; off under automation (screenshots

@@ -5,7 +5,7 @@
 //
 //   node tools/camera-clip.mjs --out /tmp/clip.mp4                       # portrait, main line, 0..20 s of the ride
 //   node tools/camera-clip.mjs --from 30 --secs 15 --landscape --out a.mp4
-//   node tools/camera-clip.mjs --q '&cam=legacy' --out legacy.mp4        # extra query (e.g. a camera toggle)
+//   node tools/camera-clip.mjs --q '&feel=arcade' --out arcade.mp4       # extra query: the camera from before the feel plan
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';

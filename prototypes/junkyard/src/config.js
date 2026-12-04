@@ -560,7 +560,7 @@ export const CAMERA = {
   // air) widens the lens by up to DROP_FOV_KICK degrees and lowers the camera by up to DROP_DIP m
   DROP_FROM: 22 * DEG,
   DROP_FULL: 45 * DEG,
-  DROP_FOV_KICK: 9,
+  DROP_FOV_KICK: 4, // calm (feel plan 3.4); arcade 9
   DROP_DIP: 0.7,
   DROP_HALF_LIFE: 0.18,
   // a shake on every landing: SHAKE_LAND m, growing with the drop to SHAKE_MAX at SHAKE_DROP_FULL m
@@ -577,23 +577,54 @@ export const CAMERA = {
   // of about 103 degrees, capped at VFOV_MAX on very tall screens), and the camera sits closer so the rider keeps
   // its size (J13). Snow visible across the screen 20 m past the rider: 27 m, was 18 m (tools/camera-view.mjs).
   // Was RIDE 4.8 m, AIR 6.2 m, lens 74 degrees tall (38 across).
-  PORTRAIT: { RIDE: { dist: 3.1, height: 2.0 }, AIR: { dist: 3.6, height: 2.2 }, FOV_SPEED_ADD: 5, DROP_FOV_KICK: 4, HFOV_MIN: 60, VFOV_MAX: 110 },
+  PORTRAIT: { RIDE: { dist: 3.1, height: 2.0 }, AIR: { dist: 3.6, height: 2.2 }, FOV_SPEED_ADD: 5, DROP_FOV_KICK: 2, HFOV_MIN: 60, VFOV_MAX: 110 },
   POS_LEAD: 0.9, // (plan 0.75: 0.9 holds the figure over 13% of a portrait screen at 20 m/s) share of the position follow's lag (v * POS_HALF_LIFE / ln 2) added ahead of the wanted spot
   LEAD_HALF_LIFE: 0.05, // s, the lead's velocity is smoothed so a take-off or landing does not step it
   TRICK_DIST: 0.88, TRICK_FOV: -5, TRICK_EASE: 0.35, // while a trick turns or a grab is held (air only)
   AIR_ELEV_MAX: 22 * DEG, // in the air the line to the hips stays within this of level
   HIP_Y: 0.8, // m above the feet
+  // Flow camera (feel plan F1 and F2, junkyard-proto/v2-feel/FABLE-FEEL-AND-CAMERA-PLAN.md 3.1 and 3.2). On in the
+  // calm profile (the default); ?feel=arcade turns it off and the camera is the one above. Render side only.
+  // PORTRAIT lists the values that differ on a tall screen.
+  FLOW: {
+    ON: true,
+    // the view pitch follows the travel pitch (the slope on the snow, the velocity in the air):
+    // target = clamp(BASE + K * travel pitch, MIN, MAX), eased with PITCH_HL. On a rail: PITCH_RAIL x BASE
+    PITCH_BASE: -10 * DEG, PITCH_K_RIDE: 0.8, PITCH_MIN: -34 * DEG, PITCH_MAX: 14 * DEG,
+    PITCH_BASE_AIR: -8 * DEG, PITCH_K_AIR: 0.5, PITCH_MIN_AIR: -28 * DEG, PITCH_MAX_AIR: 10 * DEG,
+    PITCH_HL: 0.22, PITCH_RAIL: 1.6,
+    LAND_BLEND: 0.5, // s: over the end of an air the pitch target turns to the landing slope's
+    // aim: HIP + LOOK_RAISE above the feet, LOOK_AHEAD m on (was LOOK_UP 1.1, LOOK_AHEAD 3.5), AIM_AIR m in the
+    // air (negative lifts the rider in the frame), smoothed as an offset from the rider with AIM_HL
+    HIP: 0.9, LOOK_RAISE: -0.25, LOOK_AHEAD: 2.0, AIM_AIR: -0.9, AIM_HL: 0.08,
+    CLEAR: 1.0, CLEAR_SOFT: 0.6, // m: lowest camera over the snow (was MIN_CLEARANCE 0.6), eased in over CLEAR_SOFT above it
+    OFF_HL: 0.12, // s: the camera's offset from the rider eases with this (replaces the world follow and its lead)
+    YAW_HL: 0.07, // s: the view's yaw on the snow (the air keeps DIR_HALF_LIFE); plan 0.14, tuned to its 0.15 to 0.25 s lag (0.22 s)
+    // distance follows the speed: RIDE.dist x (DIST_SLOW .. DIST_FAST) from DIST_SPEED_FROM to DIST_SPEED_TO m/s
+    DIST_SPEED_FROM: 8, DIST_SPEED_TO: 30, DIST_SLOW: 0.85, DIST_FAST: 1.4, DIST_HL: 0.5,
+    // the air closes in: distance x (1 - (1 - AIR_CLOSE) x w x p^2), p the share of the air flown, w from 0 at
+    // CLOSE_FROM_AIR s of total air to 1 at CLOSE_FROM_AIR + CLOSE_RAMP_AIR; after the landing it lets go with
+    // CLOSE_RELEASE_HL
+    AIR_CLOSE: 0.45, CLOSE_FROM_AIR: 0.6, CLOSE_RAMP_AIR: 0.8, CLOSE_HL: 0.12, CLOSE_RELEASE_HL: 0.3,
+    // landing sink: a damped spring on the aim (m), kicked by SINK x 2 pi SINK_HZ x SINK_KICK x
+    // (SINK_MIN .. 1 by the drop up to SINK_DROP_FULL m). No landing shake (LAND_SHAKE 0)
+    SINK: 0.7, SINK_HZ: 0.9, SINK_ZETA: 0.5, SINK_KICK: 1.6, SINK_MIN: 0.35, SINK_DROP_FULL: 7, SINK_PUSH: 0.1, LAND_SHAKE: 0,
+    // a hit (smack, beam tap, perfect pop) still shakes, at HIT_SHAKE_SCALE of the size and SHAKE_FREQ Hz
+    HIT_SHAKE_SCALE: 0.5, SHAKE_FREQ: 8,
+    FOV_HL: 0.5, // s: the lens eases slower (was 0.3)
+    PORTRAIT: { PITCH_K_RIDE: 0.7, PITCH_MIN: -32 * DEG, PITCH_MAX: 10 * DEG, PITCH_K_AIR: 0.45, PITCH_MIN_AIR: -26 * DEG, PITCH_MAX_AIR: 8 * DEG, LOOK_RAISE: 0, AIM_AIR: -0.7, AIR_CLOSE: 0.6, SINK: 1.3 },
+  },
 };
 
 // ---- Feel (fun pass): what you see and hear. Render side only: nothing here changes the simulation ----
 export const FEEL = {
   // screen-edge speed streaks: none under STREAK_FROM m/s, then more, longer, wider and brighter to STREAK_FULL
-  STREAK_FROM: 12,
-  STREAK_FULL: 32,
+  STREAK_FROM: 25, // calm (feel plan 3.4: the video has none even at 137 km/h); arcade 12
+  STREAK_FULL: 38, // arcade 32
   STREAK_COUNT: [6, 44],
   STREAK_LEN: [0.05, 0.3], // share of the half diagonal
   STREAK_WIDTH: [1, 3.2], // CSS px
-  STREAK_ALPHA: [0.25, 0.75],
+  STREAK_ALPHA: [0.15, 0.35], // arcade [0.25, 0.75]
   STREAK_RATE: [1.4, 3.6], // sweeps per second
   // wind roar: low-passed noise from WIND_FROM m/s, its level and its pitch (filter Hz) rising to WIND_FULL
   WIND_FROM: 8,
@@ -611,7 +642,8 @@ export const FEEL = {
   HANG_VY: 4,
   HANG_SLOW: 0.15,
   // fun pass 1c: a PERFECT POP freezes the world for HIT_PAUSE s (real time; render side), with a gold ring
-  HIT_PAUSE: 0.12,
+  HIT_PAUSE: 0.05, // calm; arcade 0.12
+  HIT_PAUSE_ALL: false, // calm: only a PERFECT POP pauses; arcade: a beam tap and a smack too
   RING_TIME: 0.5,
   RING_SIZE: [0.8, 6], // m, radius from and to
   // fun pass 1g: score pop-ups that ride with the rider for POPUP_TIME s (at most POPUP_MAX at once)
@@ -627,7 +659,62 @@ export const FEEL = {
   SQUASH: 0.16,
   SQUASH_DROP_FULL: 6,
   SQUASH_TIME: 0.22,
+  // feel plan 4 (render only): an idle roost off the tail when riding straight above ROOST_FROM m/s, ROOST_RATE puffs
+  // a second at 20 m/s (x ROOST_POWDER in powder), thrown back and up ROOST_BACK m/s; and a landing plume of
+  // PLUME_COUNT puffs by the drop (full at PLUME_DROP_FULL m), half thrown on along the travel, plus PLUME_LOW low
+  // wide puffs. The arcade profile has no roost and the old 40-puff ring
+  ROOST_FROM: 8,
+  ROOST_RATE: 25,
+  ROOST_POWDER: 2.8,
+  ROOST_BACK: 1.2,
+  ROOST_LIFE: [0.35, 0.6],
+  ROOST_SIZE: [0.14, 0.2],
+  PLUME: true,
+  PLUME_COUNT: [40, 70],
+  PLUME_DROP_FULL: 7,
+  PLUME_LIFE: [0.5, 0.8],
+  PLUME_LOW: 10,
+  PLUME_LOW_SIZE: 0.4,
+  // feel plan 4, sound: the wind follows the speed over WIND_TC s and ducks to WIND_DIP for WIND_DIP_TIME s at a
+  // touchdown; a LAND_HISS spray tail after the thump; an edge swish (peak SWISH) at each edge change
+  WIND_TC: 0.3,
+  WIND_DIP: 0.7,
+  WIND_DIP_TIME: 0.25,
+  LAND_HISS: 0.1,
+  SWISH: 0.06,
+  SWISH_FROM: 8,
+  SWISH_GAP: 1.2,
 };
+
+// ---- Feel profiles (feel plan 3.4): 'calm' is the default (the values written above); ?feel=arcade puts back the
+// values from before the plan. Each profile lists only what differs from the defaults, by block.
+export const FEEL_PROFILES = {
+  calm: {},
+  // today's camera and effects before the feel plan: no flow camera, the 23 Hz landing shake, the full lens kick
+  // off steep drops, streaks from 43 km/h and a 0.12 s hit pause
+  arcade: {
+    CAMERA: { FLOW: { ON: false }, DROP_FOV_KICK: 9, PORTRAIT: { DROP_FOV_KICK: 4 } },
+    FEEL: { STREAK_FROM: 12, STREAK_FULL: 32, STREAK_ALPHA: [0.25, 0.75], HIT_PAUSE: 0.12, HIT_PAUSE_ALL: true, ROOST_RATE: 0, PLUME: false, WIND_TC: 0.12, WIND_DIP: 1, LAND_HISS: 0, SWISH: 0 },
+  },
+};
+FEEL.PROFILE = 'calm';
+
+/** Switch the feel profile in place (the blocks are shared objects). Returns a function that undoes it. */
+export function setFeelProfile(name) {
+  const prof = FEEL_PROFILES[name];
+  if (!prof) return () => {};
+  const blocks = { CAMERA, FEEL };
+  const undo = [[FEEL, 'PROFILE', FEEL.PROFILE]];
+  const walk = (dst, src) => {
+    for (const [k, v] of Object.entries(src)) {
+      if (v && typeof v === 'object' && !Array.isArray(v) && dst[k] && typeof dst[k] === 'object') walk(dst[k], v);
+      else { undo.push([dst, k, dst[k]]); dst[k] = v; }
+    }
+  };
+  for (const [b, vals] of Object.entries(prof)) walk(blocks[b], vals);
+  FEEL.PROFILE = name;
+  return () => { for (const [d, k, v] of undo.reverse()) d[k] = v; };
+}
 
 // ---- Art direction: palette and light (plan, "Art direction") ----
 export const PALETTE = {

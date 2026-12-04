@@ -247,14 +247,14 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'boost-ready') hud.note('BOOST READY · DOUBLE TAP', 1200);
       // physics audit C.4: contacts with the park's objects in the air (sim/collide.js)
       if (e.type === 'graze') {
-        if (e.how === 'tap') { hud.stamp(e.inverted ? 'UPSIDE-DOWN TAP' : 'BEAM TAP'); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.05); }
+        if (e.how === 'tap') { hud.stamp(e.inverted ? 'UPSIDE-DOWN TAP' : 'BEAM TAP'); if (FEEL.HIT_PAUSE_ALL) game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.05); }
         else if (e.how === 'wire') hud.note('WIRE TAP', 800);
         else if (e.how === 'roof') hud.note('ROOF TAP', 800);
         else if (e.how === 'close') hud.note('CLOSE CALL', 700);
       }
       if (e.type === 'graze-end' && e.time > 0.05) hud.note(`CEILING SLIDE ${e.time.toFixed(1)} s`, 1000);
       if (e.type === 'smack') {
-        hud.stamp('SMACK'); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.14);
+        hud.stamp('SMACK'); if (FEEL.HIT_PAUSE_ALL) game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.14);
         if (navigator.vibrate) { try { navigator.vibrate(40); } catch { /* not allowed */ } }
       }
       if (e.type === 'pop') {
