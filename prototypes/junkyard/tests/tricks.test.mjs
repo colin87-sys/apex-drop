@@ -6,6 +6,7 @@ import { createAutopilot } from '../src/sim/autopilot.js';
 import { createScore } from '../src/sim/score.js';
 import { RIDE, STYLE } from '../src/config.js';
 import { LAP, gardenRider } from './garden.mjs';
+import { oldDirector } from './fill.mjs';
 
 // Park v2: today's park is the Scrap Garden (pz + G); its lines end in a tow gate as today's did via the berm.
 
@@ -47,7 +48,7 @@ test('30 simulated minutes of random flicks and holds: every flick makes a trick
     r.step(DT, input);
     const fresh = r.events.slice(before);
     // (controls fix: a flick while a trick turns is buffered, trick-queued, and starts the next trick when that one ends)
-    if (input.flick && fresh.some((e) => e.type === 'trick-start' || e.type === 'trick-extend' || e.type === 'trick-flourish' || e.type === 'trick-queued' || e.type === 'trick-check')) answered++; // C0: an opposite flick checks the spin
+    if (input.flick && fresh.some((e) => e.type === 'trick-start' || e.type === 'trick-extend' || e.type === 'trick-flourish' || e.type === 'trick-queued' || e.type === 'trick-check' || e.type === 'trick-refused')) answered++; // A2: refused in the descent, with a tick // C0: an opposite flick checks the spin
     else if (input.flick) assert.fail(`flick ${flick} in ${modeBefore} at ${t.toFixed(2)} produced nothing: ${fresh.map((e) => e.type)}`);
     for (; seen < r.events.length; seen++) {
       const e = r.events[seen];
@@ -94,7 +95,7 @@ function offK6() {
   return r;
 }
 
-test('a spin flick is sized to the air and finishes before the landing', () => {
+test('a spin flick is sized to the air and finishes before the landing (TRICK.FILL off)', oldDirector(() => {
   const r = offK6();
   r.step(DT, { flick: 'left' });
   const st = r.events.find((e) => e.type === 'trick-start');
@@ -106,9 +107,9 @@ test('a spin flick is sized to the air and finishes before the landing', () => {
   assert.ok(land.tricks[0].name.match(/^FS (360|540|720)$/), land.tricks[0].name);
   assert.equal(land.e, 0);
   assert.equal(land.grade, 'PERFECT');
-});
+}));
 
-test('flick and hold goes bigger and adds a grab; a backflip needs room', () => {
+test('flick and hold goes bigger and adds a grab; a backflip needs room (TRICK.FILL off)', oldDirector(() => {
   const r = offK6();
   r.step(DT, { flick: 'right', hold: true, grab: 'method' });
   while (r.mode === MODE.AIR) r.step(DT, { hold: true, grab: 'method' });
@@ -124,7 +125,7 @@ test('flick and hold goes bigger and adds a grab; a backflip needs room', () => 
   h.step(DT, { flick: 'up' });
   const s2 = h.events.find((e) => e.type === 'trick-start');
   assert.notEqual(s2.kind, 'flip');
-});
+}));
 
 test('a late flick is absorbed by the landing snap and costs only speed', () => {
   const r = offK6();

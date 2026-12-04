@@ -363,6 +363,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'stomp') { barCtl.land(e.kind); if (!LANDFX.ON) hud.note(e.kind === 'STOMPED' ? (e.saved ? 'STOMPED · SAVED' : 'STOMPED') : 'GOOD', 800); }
       if (e.type === 'trick-check') hud.trickName(`${e.name} · CHECKED`, TRICK_ACCENT[e.kind] || '#fff', '', 700);
       if (e.type === 'trick-flourish') hud.trickName('STYLE!', '#fff', '', 600);
+      // active-reload A2: a refused input gets a soft tick and the bar's marker blinks once
+      if (e.type === 'trick-refused') { sfx.play('refuse'); barCtl.refuse(); }
       // active-reload plan R2: the jams (a dull clunk, two short buzzes; the bar greys) and PERFECT GRAB
       if (e.type === 'grab-jam' || e.type === 'land-jam') {
         barCtl.jam(e.type === 'grab-jam' ? 'GRAB' : e.when);

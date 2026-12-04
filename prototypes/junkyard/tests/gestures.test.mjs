@@ -115,7 +115,7 @@ test('a tap in a gold zone gives a PERFECT POP; elsewhere a plain pop', () => {
   }
 });
 
-test('flick up pops on the snow; flick down slashes; a tap in the air does something visible', () => {
+test('flick up pops on the snow; flick down slashes; a tap in the air does something visible (TRICK.FILL off)', oldDirector(() => {
   const r = gardenRider();
   const q = [];
   const c = createControl({ drain: () => q.splice(0), steer: () => 0, holding: () => false });
@@ -128,12 +128,13 @@ test('flick up pops on the snow; flick down slashes; a tap in the air does somet
   q.push({ type: 'tap' });
   r.step(1 / 120, c.input(r));
   assert.ok(r.events.some((e) => e.type === 'trick-start' && e.kind === 'shifty'), 'shifty');
-});
+}));
 
 // ---- trick depth stage 0 (FABLE-TRICK-DEPTH-PLAN section 6.1): pressDir, the rail flick, the 8-way grab, control's
 // new fields. All opt-in: without `mode` the recogniser's flicks are today's, and the rider reads none of the fields.
 import { grabCellOf } from '../src/input/gestures.js';
 import { GESTURE as GS, JIB } from '../src/config.js';
+import { oldDirector } from './fill.mjs';
 
 function playMode(trace, mode) {
   let m = mode;

@@ -199,12 +199,14 @@ test('charged pop: 3.0 m/s at 0.15 s of press, 4.5 at 0.6 s; named OLLIE or NOLL
 
 // ---- pre-wind, walls
 
-test('pre-wind: a quiet side flick within 0.30 s of a pop, hop-on or lip starts there; ignored after another flick, or for a roll-off', () => {
+test('pre-wind: a quiet side flick within 0.50 s (active-reload A2; was 0.30) of a pop, hop-on or lip starts there; ignored after another flick, or for a roll-off', () => {
   const j = createJib();
   j.noteFlick('right', 10.0);
   assert.equal(j.takePrewind('pop', 10.25), 'right');
   j.noteFlick('left', 20.0);
-  assert.equal(j.takePrewind('pop', 20.35), null, 'too late');
+  assert.equal(j.takePrewind('pop', 20.45), 'left', 'A2: 0.45 s before is buffered');
+  j.noteFlick('left', 25.0);
+  assert.equal(j.takePrewind('pop', 25.55), null, 'too late');
   j.noteFlick('left', 30.0);
   assert.equal(j.takePrewind('air', 30.1), null, 'a roll-off with no pop');
   j.noteFlick('down', 40.0, { arm: false });
