@@ -20,7 +20,6 @@ const KNOWN = [
   ['BFB6', 'flat-landing', 'layout: 1.8 s onto 8 degrees; turned to rot -12 it lands on the face but its next hit is 5.7 s away (flow.test)'],
   ['BCM5', 'flat-landing', 'layout: the Ridge wedge throws 1.8 s onto the ridge top; a move puts it inside BCM6'],
   ['BCM6', 'flat-landing', 'layout: as BCM5 (the pair stands side by side)'],
-  ['LSA16', 'flat-landing', 'layout: from the forkLeft start it comes down 1.8 s onto LSA18\'s run-up (10.7 degrees); from the yard it lands on the chute face'],
   ['LSA18', 'flat-landing', 'layout: the Chute wedge throws 2 s off the Plunge onto the flat'],
   ['BFF4', 'flat-landing', 'layout: the Spur kicker lands on the edge of the full-width bench (pz 403 to 415) at 23 m/s and on its flat at 21; past the bench it flies over BFC6, and right of it the next hit is 5 s away'],
   ['CRA14', 'flat-landing', 'layout: the hoop off CRA4 needs a pop, and the popped air lands on the flat'],
@@ -38,7 +37,6 @@ const KNOWN = [
   // not reached, crashes, landings on a rail
   ['BTA20', 'no-approach', 'harness: a ground tap on blockLeft (world-objects plan 5.5) has no kicker or rail before it to pop from'],
   ['YDQ2', 'no-approach', 'layout: after the kicker swaps no Yard or main line point leads to the Sump quarter'],
-  ['CTQ1', 'land-on-rail', 'layout: the court quarter\'s return lands on rail CTR8'],
   ['BTR5', 'crash', 'layout: the roof ledge is reached by the ROOF GAP off BTK2; from the line the way passes BTD3 and BTD4'],
   ['BTR5', 'overshoot', 'layout: as above (the gap\'s kicker is ridden to reach the roof, past its landing)'],
   ['GDA1', 'crash-after', 'layout: steering back to the Garden line from the side rail cuts across container D2'],
@@ -52,7 +50,6 @@ const KNOWN = [
   ['WRB9', 'flat-landing', 'physics audit L4: the popped air off its kicker lands 1.25 s onto 8.4 degrees'],
   ['BFM4', 'dead-after', 'physics audit L4: 5.3 s to CRK2 (the shorter air lands further from it)'],
   ['FLA4', 'dead-after', 'physics audit L4: 5.2 s to BFB6'],
-  ['TRQL', 'dead-after', 'physics audit L4: the traced approach now carves TRQR first and reaches TRQL too slow to launch'],
   ['PLA12', 'dead-after', 'physics audit L4: 9.3 s to PLK2 (was a flat landing; the popped air now lands short of the line)'],
   ['YDWR1', 'crash-after', 'physics audit L4: the rail\'s end hop lands into a 40 degree face (a cased landing, 22 km/h) and rolls into YDD3e'],
   ['YDWR1', 'air-crash', 'physics audit L4: as above, the hop after the case meets YDD3e\'s side'],
