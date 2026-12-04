@@ -13,7 +13,7 @@ export const HINTS = {
   manual: 'SLIDE DOWN AND KEEP: A MANUAL HOLDS YOUR LINE', // a line 3 s into its clock on plain snow
   butter: 'NOW FLICK SIDEWAYS: BUTTER SPIN', // the first manual over 0.5 s
   wall: 'TAP AS YOU HIT A WALL', // the second wall hit with no tap
-  grab: 'SECOND FINGER: GRAB WHERE YOUR HAND GOES', // the first grab held over 0.3 s by one thumb
+  grab: 'TAP A CORNER TO GRAB: IT STAYS ON', // the first grab held over 0.3 s by one thumb (air plan H1: teach the tap)
   style: 'STYLE: BANKED WITH YOUR LINE', // the first style mark
   swipe: 'SWIPE UP INSTEAD: ANGLE IT TO SPIN', // the third gold-zone tap
   carve: 'CARVE INTO THE LIP FOR MORE', // the first SET take-off

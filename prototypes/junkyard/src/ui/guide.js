@@ -33,6 +33,9 @@ const CSS = `
 #hud .guide .park .k-r { color: #B6F01E; } #hud .guide .park .k-o { color: #FF7A1A; } #hud .guide .park .k-g { color: #FFC21A; }
 #hud .guide svg text.pl { font-size: 8.5px; } #hud .guide svg .pad { fill: rgba(255,255,255,0.06); stroke: #8E94B8; stroke-width: 1; } #hud .guide svg .pad.mid { fill: rgba(255,194,26,0.18); }
 #hud .guide svg .scr { fill: rgba(255,255,255,0.05); stroke: #8E94B8; stroke-width: 1.5; } #hud .guide svg .cut { stroke: #8E94B8; stroke-dasharray: 3 3; }
+#hud .guide .beats { gap: 18px; margin-bottom: 4px; } #hud .guide .beats .cell { width: 118px; }
+@media (max-height: 360px) { #hud .guide svg.beat { width: 80px; height: 80px; } }
+@media (orientation: portrait) { #hud .guide .beats { gap: 6px; } #hud .guide .beats .cell { width: 44%; } #hud .guide svg.beat { width: 84px; height: 84px; } }
 #hud .guide .page { display: none; } #hud .guide .page.on { display: block; }
 #hud .guide .foot { margin-top: 6px; font: 700 11px system-ui, sans-serif; color: #8E94B8; text-align: center; }
 @media (max-height: 360px) { #hud .guide .gp { padding: 6px 12px 8px; } #hud .guide h2 { font-size: 20px; margin-bottom: 2px; } #hud .guide svg { width: 196px; height: 136px; } }
@@ -96,17 +99,55 @@ function snowSvg() {
     + '<circle cx="80" cy="80" r="9" fill="none" stroke="#fff" stroke-width="2.5"/></svg>';
 }
 
-// The three pages' text (tests/controlsfix.test.mjs reads it)
+// Air plan H1: page 1's four beats, one thumb each (110 x 110)
+const THUMB = (x, y) => `<circle cx="${x}" cy="${y}" r="8" fill="rgba(255,255,255,0.18)" stroke="#fff" stroke-width="2.5"/>`;
+const ARROW = (x0, y0, x1, y1, c) => {
+  const a = Math.atan2(y1 - y0, x1 - x0), hx = Math.cos(a), hy = Math.sin(a), bx = x1 - hx * 8, by = y1 - hy * 8;
+  return `<line x1="${x0}" y1="${y0}" x2="${bx.toFixed(1)}" y2="${by.toFixed(1)}" stroke="${c}" stroke-width="4" stroke-linecap="round"/>`
+    + `<polygon points="${x1},${y1} ${(bx - hy * 5).toFixed(1)},${(by + hx * 5).toFixed(1)} ${(bx + hy * 5).toFixed(1)},${(by - hx * 5).toFixed(1)}" fill="${c}"/>`;
+};
+export function beatSvg(kind) {
+  const open = '<svg class="beat" width="110" height="110" viewBox="0 0 110 110">';
+  if (kind === 'pop') {
+    return `${open}<path d="M8 96 L62 96 Q86 94 98 66 L98 96 Z" fill="rgba(255,194,26,0.25)" stroke="#FFC21A" stroke-width="2"/>`
+      + `<rect x="58" y="88" width="34" height="8" fill="#FFC21A" opacity="0.8"/>${ARROW(55, 70, 55, 18, '#fff')}${THUMB(55, 74)}</svg>`;
+  }
+  if (kind === 'trick') {
+    return `${open}${ARROW(55, 55, 96, 55, '#19D3F3')}${ARROW(55, 55, 14, 55, '#19D3F3')}${ARROW(55, 55, 55, 14, '#FF2E88')}${ARROW(55, 55, 55, 96, '#FF2E88')}${THUMB(55, 55)}</svg>`;
+  }
+  if (kind === 'grab') {
+    return `${open}<rect class="scr" x="8" y="14" width="94" height="82" rx="7"/><line class="cut" x1="8" y1="59" x2="102" y2="59"/><line class="cut" x1="55" y1="14" x2="55" y2="96"/>`
+      + `<rect x="57" y="16" width="43" height="41" rx="5" fill="rgba(182,240,30,0.3)"/><text class="k-grab" x="78" y="31" text-anchor="middle">MUTE</text>${THUMB(78, 44)}</svg>`;
+  }
+  // land: the ring filling into its gold band, tapped
+  const R = 34, C = 2 * Math.PI * R;
+  return `${open}<g transform="rotate(-90 55 55)"><circle cx="55" cy="55" r="${R}" fill="none" stroke="rgba(255,255,255,0.25)" stroke-width="4"/>`
+    + `<circle cx="55" cy="55" r="${R}" fill="none" stroke="#FFC21A" stroke-width="8" stroke-dasharray="0 ${(C * 0.82).toFixed(1)} ${(C * 0.18).toFixed(1)} ${C.toFixed(1)}"/>`
+    + `<circle cx="55" cy="55" r="${R}" fill="none" stroke="#fff" stroke-width="4" stroke-dasharray="${(C * 0.88).toFixed(1)} ${C.toFixed(1)}"/></g>${THUMB(55, 55)}</svg>`;
+}
+export const BEATS = [
+  ['pop', 'POP', 'tap at the lip, or swipe up'],
+  ['trick', 'TRICK', 'flick once: spin or flip'],
+  ['grab', 'GRAB', 'tap a corner: it stays on'],
+  ['land', 'LAND', 'tap as the ring fills'],
+];
+
+// The pages' text (tests/controlsfix.test.mjs reads it)
 export const PAGES = [
   { tag: 'IN THE AIR', list: [
-    ['DUCK, SWIPE UP, TRICK, TAP TO LAND', 'the whole loop'],
-    ['SWIPE UP AND SIDEWAYS', 'pop into a spin'],
-    ['TAP', 'shifty; as the ring closes: STOMP'],
+    ['POP, TRICK, GRAB, LAND', 'one touch each, in that order'],
+    ['SWIPE UP AND SIDEWAYS', 'pop into a spin (drag down first to duck)'],
+    ['TAP A CORNER', 'grab: the corner picks it (MUTE, MELON, INDY, STALEFISH) and it stays on; at the top of the air: PEAKED'],
+    ['TAP AS THE RING FILLS', 'STOMP (and the grab lets go)'],
+    ['FLICK THE OTHER WAY', 'shifty'],
+    ['DOUBLE TAP', 'boost, when the bar is full'],
+  ] },
+  { tag: 'MORE IN THE AIR', list: [
     ['FLICK &times; 3', 'three tricks in a big air: CHAIN x1.5, x2, x2.5'],
+    ['FLICK, THEN TAP A CORNER', 'the grab tucks the spin: it goes bigger'],
     ['FLICK + KEEP DOWN', 'go bigger, with a grab'],
     ['HOLD 0.5 s', 'tweaked grab (a tweaked MELON is a METHOD)'],
     ['DRAG ACROSS', 'back hand up: CRAIL &middot; front hand down: SEATBELT &middot; back hand across: ROAST BEEF'],
-    ['DOUBLE TAP', 'boost, when the bar is full'],
   ] },
   { tag: 'ON A RAIL', list: [
     ['SLIDE YOUR THUMB', 'pick the slide: lean left or right, drag up or down'],
@@ -146,17 +187,19 @@ export function createGuide(root, { onClose } = {}) {
   const el = document.createElement('div');
   el.className = 'guide';
   el.innerHTML = `<div class="gp"><h2>HOW TO TRICK<small></small></h2>
+      <div class="page"><div class="row beats">${BEATS.map(([k, t, v]) => `<div class="cell"><b>${t}</b>${beatSvg(k)}${v}</div>`).join('')}</div>
+        <div class="row">${list(PAGES[0])}</div>
+        <div class="park"><i>IN THE PARK</i> fly through the <b class="k-r">RINGS</b> (gold glow: you're on line) &middot; hit anything <b class="k-o">ORANGE</b> &middot; skim the <b>TREES</b> &middot; ride the <b>GATES</b> &middot; smash the <b>PROPS</b> &middot; grab the gold <b class="k-g">NUTS</b></div></div>
       <div class="page"><div class="row">
         <div class="cell"><b>FLICK</b>${flickSvg()}a trick each flick</div>
         <div class="cell"><b>SECOND FINGER</b>${holdSvg()}touch where your hand goes</div>
-        <div class="cell">${list(PAGES[0])}</div></div>
-        <div class="park"><i>IN THE PARK</i> fly through the <b class="k-r">RINGS</b> (gold glow: you're on line) &middot; hit anything <b class="k-o">ORANGE</b> &middot; skim the <b>TREES</b> &middot; ride the <b>GATES</b> &middot; smash the <b>PROPS</b> &middot; grab the gold <b class="k-g">NUTS</b></div></div>
-      <div class="page"><div class="row">
-        <div class="cell"><b>STANCE PAD</b>${padSvg()}slide your thumb: pick the slide</div>
         <div class="cell">${list(PAGES[1])}</div></div></div>
       <div class="page"><div class="row">
-        <div class="cell"><b>PRESS</b>${snowSvg()}drag and keep, then flick</div>
+        <div class="cell"><b>STANCE PAD</b>${padSvg()}slide your thumb: pick the slide</div>
         <div class="cell">${list(PAGES[2])}</div></div></div>
+      <div class="page"><div class="row">
+        <div class="cell"><b>PRESS</b>${snowSvg()}drag and keep, then flick</div>
+        <div class="cell">${list(PAGES[3])}</div></div></div>
       <div class="foot">tap for the next page</div></div>`;
   root.appendChild(el);
   let timer = 0, page = 0;

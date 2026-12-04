@@ -128,8 +128,10 @@ test('the set score picks the tier: thrown, carve or flat, loaded or PERFECT; ag
   assert.equal(tierOf({ perfect: true }, 'left').tier, 'SET');
   // thrown only: POPPED
   assert.equal(tierOf({}, 'left').tier, 'POPPED');
-  // late (past SET.GRACE) with nothing: LATE
-  assert.equal(tierOf({}, 'left', SET.GRACE + 0.1).tier, 'LATE');
+  // late (past the grace: air plan G1 scales it, clamp(0.3 T, 0.35, 0.8), 0.75 s for this 2.5 s air) with nothing: LATE
+  const grace = Math.min(SET.GRACE_MAX, Math.max(SET.GRACE_MIN, SET.GRACE_K * 2.5));
+  assert.equal(tierOf({}, 'left', grace - 0.05).tier, 'POPPED');
+  assert.equal(tierOf({}, 'left', grace + 0.1).tier, 'LATE');
   // the pop's direction counts as thrown even when late
   assert.equal(tierOf({ thrown: true }, 'left', 0.6).tier, 'POPPED');
   // against the carve: one point off and named HARDWAY

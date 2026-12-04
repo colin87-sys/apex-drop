@@ -455,7 +455,12 @@ export const SET = {
   ],
   DEFAULT_TIER: 2, // a take-off that passes no set (the autopilot, a tow pop, a wall, the tests): SET
   TOUCH_MIN_TIER: 1, // after touching something in the air (a bonk, a rail): POPPED at least, both signs free
-  GRACE: 0.35, // s of air in which a flick counts as thrown from the lip (+1)
+  GRACE: 0.35, // s of air in which a flick counts as thrown from the lip (+1) (the floor of the scaled grace below)
+  // air plan G1: the grace scales with the air, GRACE = clamp(GRACE_K T, GRACE_MIN, GRACE_MAX), so the trick need not
+  // be in the first third of a second
+  GRACE_K: 0.3,
+  GRACE_MIN: 0.35,
+  GRACE_MAX: 0.8,
   CHECK_RATE_MIN: 360 * SET_DEG, // a checked spin never turns slower than this to its half turn
   HARDWAY_MUL: 1.25, // a spin against the carve: named HARDWAY, scores this much more
   CAB_NAMES: true, // SW FS spins are named CAB
@@ -510,6 +515,49 @@ export const LANDING = {
   RING_MIN_PX: 28, // under this many px wide on screen the ring around the rider is drawn instead
   RING_STYLE: 'ground', // 'ground' | 'rider' (the ring around the rider, as before) | 'both' (for a phone comparison)
   REPREDICT: 0.6, // s: in the last this much of an air the touchdown is predicted every step (for the ring only)
+};
+
+// ---- Air plan G1 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 3.3): pop, trick, grab, land; one touch each.
+// A tap in the air grabs: the screen quarter picks the grab (grabOf's place table) and it stays on by itself until
+// the landing tap, AUTO_LEVEL or a rail lock. A tap near the top of the air is PEAKED.
+// Air plan LF1: the landing beat (render side; nothing in the simulation changes). On a landed air of MIN_AIR s or
+// more: the stomp sound and haptic at the touchdown, the crouch held by grade, and at STAMP_AT s one stamp with the
+// air's points counting up over COUNT_TIME s. A rail lock gets it at RAIL_SCALE ("LOCKED").
+export const LANDFX = {
+  ON: true,
+  MIN_AIR: 0.8,
+  STAMP_AT: 0.25, // s after the touchdown
+  COUNT_TIME: 0.35,
+  STAMP_SHOW: 1.1, // s the stamp stays
+  HOLD: { STOMPED: 0.35, PERFECT: 0.2, CLEAN: 0.2, SKETCHY: 0.05 }, // s the crouch holds at full depth (was 0.1 for all)
+  RIDEOUT: 0.5, // s to stand up (for LF2's ride-out clips)
+  REACH: 0.25, // s before the touchdown the legs reach (for LF2)
+  PLUME_STOMP: 1.5, // the plume's puffs on a STOMP
+  STOMP_RING: 16, // and a low ring of wide puffs, STOMP_RING_R m out
+  STOMP_RING_R: 2,
+  SINK_KICK: 1.2, // the camera's sink on a STOMP (in place of the shake)
+  HAPTIC: { STOMPED: [25], PERFECT: [10], CLEAN: [10], SKETCHY: [12, 40, 12] }, // ms (navigator.vibrate)
+  RAIL_SCALE: 0.6,
+  IN_A_ROW: 3, // STOMPED x3: the third STOMP in a row in one line
+};
+
+export const AIRFLOW = {
+  TAP_GRAB: true, // false: a tap in the air is a shifty, as before (the tests' direct tricks.tap() is untouched)
+  GRAB_FROM: 0.15, // s after the take-off before a tap grabs
+  MAX_GRABS: 2, // a second tap in another quarter changes the grab; a third does nothing
+  PEAK_BASE: 0.10, // PEAKED: within PEAK = clamp(PEAK_BASE + PEAK_PER_S T, PEAK_MIN, PEAK_MAX) s of the top of the air
+  PEAK_PER_S: 0.07,
+  PEAK_MIN: 0.15,
+  PEAK_MAX: 0.35,
+  TOP_MIN: 0.3, // the top of the air, as a share of it, clamped to TOP_MIN..TOP_MAX (a step-down's top is early)
+  TOP_MAX: 0.55,
+  PEAK_MUL: 1.25, // a PEAKED grab's base
+  GRAB_STRICT: false, // owner decision 5's other option: a tap grabs only inside the PEAKED window
+  // H1: the grab ring around the rider (airs of RING_MIN_T s or more, from RING_FROM x T to the top's PEAKED end,
+  // until the first grab, never with the landing ring); the corner words for the first RING_WORDS airs, then ticks
+  RING_MIN_T: 1.2,
+  RING_FROM: 0.25,
+  RING_WORDS: 10,
 };
 
 // ---- Gestures (CSS pixels, milliseconds) ----
@@ -741,7 +789,7 @@ export const FEEL = {
   RING_SIZE: [0.8, 6], // m, radius from and to
   // fun pass 1g: score pop-ups that ride with the rider for POPUP_TIME s (at most POPUP_MAX at once)
   POPUP_TIME: 1.1,
-  POPUP_MAX: 4,
+  POPUP_MAX: 2, // (air plan H1: one landing is one merged pop-up; was 4)
   POPUP_RISE: 70, // CSS px over its life
   // fun pass 1g: the music, a layer for each LINE step or Flow: MUSIC_LAYERS are the LINE multipliers that add
   // drums, bass, then the arpeggio (Flow adds the arpeggio as well). Tempo in beats a minute; level 0..1

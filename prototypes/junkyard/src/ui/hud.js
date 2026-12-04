@@ -145,6 +145,8 @@ const CSS = `
   -webkit-text-stroke: 0; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); text-align: center; }
 #hud .word { position: absolute; left: 50%; top: 31%; transform: translate(-50%, -50%) scale(0.7); opacity: 0; transition: transform 0.1s, opacity 0.12s; font-size: 16px; }
 #hud .word.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+#hud .word { max-width: 88vw; white-space: normal; text-align: center; } /* air plan H1: a long hint wraps in portrait */
+#hud .word > span { line-height: 1.15; }
 #hud .zone { position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 19.5%); transform: translate(-50%, -8px); opacity: 0;
   transition: opacity 0.25s, transform 0.25s; font-size: 22px; letter-spacing: 1px; --accent: #19D3F3; }
 #hud .zone.show { opacity: 1; transform: translate(-50%, 0); }
@@ -197,6 +199,38 @@ const CSS = `
 #hud .laneban.lane > span { font-size: 20px; padding: 5px 16px 4px; }
 #hud .link em { color: var(--lane, #fff); }
 #hud .tricks .chip small i { font-style: normal; color: var(--accent); margin-left: 4px; }
+#hud .grabring { position: absolute; left: 0; top: 0; width: 84px; height: 84px; margin: -42px 0 0 -42px; opacity: 0; transition: opacity 0.12s; }
+#hud .grabring.on { opacity: 1; }
+#hud .grabring svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+#hud .grabring circle { fill: none; }
+#hud .grabring .bg { stroke: rgba(255,255,255,0.28); stroke-width: 3; }
+#hud .grabring .peak { stroke: #FFC21A; stroke-width: 7; }
+#hud .grabring .fill { stroke: #fff; stroke-width: 3.5; filter: drop-shadow(0 0 1px #1B1F3B); }
+#hud .grabring.burst { opacity: 1; animation: jjgrabburst 0.3s ease-out forwards; }
+#hud .grabring.burst .fill, #hud .grabring.burst .bg { stroke: #B6F01E; stroke-dasharray: none; }
+@keyframes jjgrabburst { from { transform: scale(1); opacity: 1; } to { transform: scale(1.7); opacity: 0; } }
+#hud .landstamp { position: absolute; left: 50%; top: 23%; transform: translate(-50%, -50%) scale(1.8); opacity: 0; text-align: center; white-space: nowrap;
+  transition: transform 0.14s cubic-bezier(.2,1.6,.4,1), opacity 0.1s; }
+#hud .landstamp.show { opacity: 1; transform: translate(-50%, -50%) scale(var(--s, 1)); }
+#hud .landstamp b { display: block; font-weight: normal; -webkit-text-stroke: 2px var(--ink); text-shadow: 0 4px 0 var(--ink); }
+#hud .landstamp small { display: block; font: 900 17px/1.1 system-ui, sans-serif; color: #fff; text-shadow: 0 2px 0 var(--ink), 0 0 4px var(--ink); margin-top: 2px; }
+#hud .landstamp small:empty { display: none; }
+#hud .landstamp.STOMPED b { font-size: 40px; color: #FFC21A; transform: rotate(-6deg); }
+#hud .landstamp.PERFECT b, #hud .landstamp.CLEAN b, #hud .landstamp.GOOD b { font-size: 22px; color: #fff; -webkit-text-stroke: 1.2px var(--ink); text-shadow: 0 3px 0 var(--ink); }
+#hud .landstamp.PERFECT b { color: #FFC21A; } #hud .landstamp.CLEAN b { color: #B6F01E; }
+#hud .landstamp.SKETCHY b { font-size: 18px; color: #FF7A1A; -webkit-text-stroke: 1px var(--ink); text-shadow: 0 2px 0 var(--ink); }
+#hud .landstamp.SKETCHY small { color: #A9AFC9; font-size: 14px; }
+@media (orientation: portrait) { #hud .landstamp { top: 22%; } #hud .landstamp.STOMPED b { font-size: 34px; } }
+#hud .corner { position: absolute; font: 800 11px/1 system-ui, sans-serif; letter-spacing: 1px; color: #B6F01E; opacity: 0; transition: opacity 0.15s;
+  text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); padding: 3px 5px; }
+#hud .corner.on { opacity: 0.95; }
+#hud .corner.tick { font-size: 0; width: 12px; height: 12px; padding: 0; border: 0 solid #B6F01E; }
+#hud .corner.tl { left: calc(var(--l) + 6px); top: 42%; } #hud .corner.tr { right: calc(var(--r) + 6px); top: 42%; }
+#hud .corner.bl { left: calc(var(--l) + 6px); top: 68%; } #hud .corner.br { right: calc(var(--r) + 6px); top: 68%; }
+#hud .corner.tick.tl { border-width: 3px 0 0 3px; } #hud .corner.tick.tr { border-width: 3px 3px 0 0; }
+#hud .corner.tick.bl { border-width: 0 0 3px 3px; } #hud .corner.tick.br { border-width: 0 3px 3px 0; }
+#hud .corner.pick { opacity: 1; color: #1B1F3B; background: #B6F01E; text-shadow: none; transition: none; }
+#hud .corner.tick.pick { font-size: 0; }
 @media (orientation: portrait) { #hud .laneban { top: 33%; } #hud .laneban > span { font-size: 12px; padding: 3px 6px 2px; } #hud .laneban.lane > span { font-size: 17px; } }
 @media (max-height: 420px) { #hud .paused ul { columns: 2; column-gap: 18px; } #hud .paused .panel { max-width: 92vw; } }
 @keyframes jjpulse { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.07); } }
@@ -232,6 +266,42 @@ export const ZONE_ICONS = {
   sign: '<path d="M9 1h2v18H9zM3 3h10l3 2-3 2H3zm4 6h10v4H7l-3-2z"/>',
 };
 
+/**
+ * Air plan H1: the upper-centre band's queue, without DOM (tests use it). One item at a time. An item
+ * { run, ms, wait, hide }: `wait` items (hints, lane banners, zone cards) never start in the air nor within
+ * QUIET_AFTER s of a landing, and queue behind each other; the others (notes: PERFECT POP, STOMPED...) show at
+ * once, and put a waiting item that was showing back at the head of the queue with the time it had left.
+ * step(dt, air) every frame.
+ */
+export const BAND = { QUIET_AFTER: 0.6, MAX: 4, MIN_REST: 0.4 };
+export function createBandQueue(o = BAND) {
+  const q = { items: [], cur: null, left: 0, hold: 0, air: false };
+  q.drain = () => {
+    if (q.left > 0 || q.air || q.hold > 0 || !q.items.length) return false;
+    const it = q.items.shift();
+    q.cur = it; q.left = it.ms / 1000; it.run();
+    return true;
+  };
+  q.push = (item) => {
+    if (!item.wait) {
+      if (q.cur && q.cur.wait && q.left > o.MIN_REST) { if (q.cur.hide) q.cur.hide(); q.items.unshift({ ...q.cur, ms: q.left * 1000 }); }
+      q.cur = item; q.left = item.ms / 1000; item.run();
+      return true;
+    }
+    q.items.push(item);
+    while (q.items.length > o.MAX) q.items.shift();
+    return q.drain();
+  };
+  q.step = (dt, air) => {
+    q.air = !!air;
+    q.hold = air ? o.QUIET_AFTER : Math.max(0, q.hold - dt);
+    q.left = Math.max(0, q.left - dt);
+    if (q.left <= 0) q.cur = null;
+    q.drain();
+  };
+  return q;
+}
+
 export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
@@ -251,9 +321,12 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="boost"><div class="lbl">BOOST</div><div class="bar"><i></i></div></div>
     <div class="chip grade"><span></span></div>
     <div class="stamp"></div>
+    <div class="landstamp"><b></b><small></small></div>
     <div class="trickname"><b></b><small></small></div>
     <div class="presslive"><b></b><small></small><span class="arc"><i></i></span></div>
     <div class="landring"><svg viewBox="0 0 104 104"><circle class="bg" cx="52" cy="52" r="44"/><circle class="band" cx="52" cy="52" r="44"/><circle class="fill" cx="52" cy="52" r="44"/></svg></div>
+    <div class="grabring"><svg viewBox="0 0 84 84"><circle class="bg" cx="42" cy="42" r="36"/><circle class="peak" cx="42" cy="42" r="36"/><circle class="fill" cx="42" cy="42" r="36"/></svg></div>
+    <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
     <div class="grabhint"><span class="cur"></span><span class="u">METHOD</span><span class="d">TAIL</span><span class="l">MUTE</span><span class="r">STALEFISH</span></div>
     <div class="chip word"><span></span></div>
     <div class="chip zone"><span><svg viewBox="0 0 20 20"></svg><b></b><small></small></span></div>
@@ -275,11 +348,13 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   const prompt = $('.prompt'), paused = $('.paused'), spotsList = $('.paused ul');
   const perf = $('.paused .perf'), touchEls = [...root.querySelectorAll('.touch')];
   let touchNext = 0;
-  const timers = new Map();
+  // air plan LF1: what flashes is hidden on the game's clock (hud.band), so the band's queue, the landing stamp and
+  // what they show agree, also under a driven clock (tools)
+  const hides = new Map();
+  let clock = 0;
   const flash = (el, ms) => {
     el.classList.add('show');
-    clearTimeout(timers.get(el));
-    if (!sticky) timers.set(el, setTimeout(() => el.classList.remove('show'), ms)); // sticky: frozen screenshots
+    if (!sticky) hides.set(el, clock + ms / 1000); // sticky: frozen screenshots
   };
   // a press pauses; held for LONG_PRESS_MS it toggles the ?perf=1 overlay instead (a window event, 'jj:perf')
   // and rides on, so the overlay can be opened on a phone without editing the address
@@ -320,6 +395,15 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   let shownSpeed = -1, shownTotal = -1, shownChain = -1, shownBoost = '';
   const liveEl = $('.presslive'), liveName = $('.presslive b'), liveSub = $('.presslive small'), liveArc = $('.presslive .arc i');
   let liveKey = '';
+  // air plan LF1: the landing stamp (one word, the air's points counting up under it)
+  const lsEl = $('.landstamp'), lsWord = $('.landstamp b'), lsNum = $('.landstamp small');
+  let lsCount = null;
+  // air plan H1: the grab ring around the rider and the four corner words
+  const gRing = $('.grabring'), gFill = $('.grabring .fill'), gPeak = $('.grabring .peak'), G_C = 2 * Math.PI * 36;
+  const cornerEls = { tl: $('.corner.tl'), tr: $('.corner.tr'), bl: $('.corner.bl'), br: $('.corner.br') };
+  let gKey = '', gBurstT = 0, gTimer = 0, cornerKey = '';
+  // air plan H1: the upper-centre band (notes, hints, lane banners, zone cards), one at a time, quiet in the air
+  const bandQ = createBandQueue();
   const pops = []; // fun pass 1g: score pop-ups riding with the rider
   const chips = [];
   const hud = {
@@ -452,6 +536,44 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       ringEl.classList.add(kind === 'STOMPED' ? 'stomp' : 'good', 'on');
       ringFlashT = performance.now() + (kind === 'STOMPED' ? 350 : 150);
     },
+    /**
+     * Air plan H1: the grab ring around the rider. g { at: [x, y] CSS px, fill 0..1, peak: [from, to] the PEAKED arc
+     * as shares of the ring, corners: { tl, tr, bl, br } grab names, words: names (else ticks) } or null.
+     */
+    grabRing(g) {
+      if (gBurstT && performance.now() < gBurstT) g = null; // (the burst plays out)
+      const key = g ? `${g.at[0].toFixed(0)},${g.at[1].toFixed(0)}|${g.fill.toFixed(3)}|${g.peak[0].toFixed(3)}` : '';
+      if (key !== gKey) {
+        gKey = key;
+        if (!(gBurstT && performance.now() < gBurstT)) { gRing.classList.remove('burst'); gRing.classList.toggle('on', !!g); }
+        if (g) {
+          gRing.style.transform = `translate(${g.at[0].toFixed(0)}px, ${g.at[1].toFixed(0)}px)`;
+          gFill.style.strokeDasharray = `${(Math.min(1, Math.max(0, g.fill)) * G_C).toFixed(1)} ${G_C.toFixed(1)}`;
+          const a = Math.min(1, Math.max(0, g.peak[0])), b = Math.min(1, Math.max(a, g.peak[1]));
+          gPeak.style.strokeDasharray = `0 ${(a * G_C).toFixed(1)} ${((b - a) * G_C).toFixed(1)} ${G_C.toFixed(1)}`;
+        }
+      }
+      const ck = g && g.corners ? `${g.words ? 1 : 0}|${Object.values(g.corners).join()}` : '';
+      if (ck !== cornerKey) {
+        cornerKey = ck;
+        for (const [k, el] of Object.entries(cornerEls)) {
+          if (el.classList.contains('pick')) continue;
+          el.classList.toggle('on', !!ck);
+          el.classList.toggle('tick', !!ck && !g.words);
+          if (ck) el.textContent = g.corners[k] || '';
+        }
+      }
+    },
+    /** Air plan H1: a tap grabbed in the corner `k` ('tl', 'tr', 'bl', 'br'): it flashes lime and the ring bursts. */
+    grabPick(k) {
+      gRing.classList.remove('burst'); void gRing.offsetWidth; gRing.classList.add('burst', 'on');
+      gBurstT = performance.now() + 300;
+      const el = cornerEls[k];
+      for (const c of Object.values(cornerEls)) c.classList.remove('pick');
+      if (el) { el.classList.add('pick', 'on'); }
+      clearTimeout(gTimer);
+      gTimer = setTimeout(() => { gBurstT = 0; gRing.classList.remove('burst', 'on'); for (const c of Object.values(cornerEls)) c.classList.remove('pick', 'on'); gKey = ''; cornerKey = ''; }, 350);
+    },
     grabHint(h) {
       // h: { at, name, labels: { up, down, left, right } (what each drag picks from here), sel: the drag picked }
       const key = h ? `${Math.round(h.at.x)},${Math.round(h.at.y)}|${h.sel}|${h.name}|${Object.values(h.labels || {}).join()}` : '';
@@ -524,6 +646,21 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       hud.stamp(`BANKED ${fmt(t)}`);
       for (const c of chips.splice(0)) { c.style.opacity = '0'; setTimeout(() => c.remove(), 300); }
     },
+    /**
+     * Air plan LF1: the landing's one beat. kind STOMPED, PERFECT, CLEAN, GOOD or SKETCHY; word what it says
+     * ("STOMPED x3", "LOCKED", "CLEAN · AIR"); pts the air's points, counted up over `count` s; scale (a rail lock 0.6).
+     */
+    landStamp({ kind, word: w = kind, pts = 0, count = 0.35, scale = 1, ms = 1100 }) {
+      lsEl.className = `landstamp ${kind}`;
+      lsEl.style.setProperty('--s', String(scale));
+      lsWord.textContent = w;
+      // the count-up runs on the game's clock (hud.band), from a third of the total
+      const total = Math.round(pts);
+      lsCount = total > 0 && !sticky && count > 0 ? { total, t: 0, dur: count } : null;
+      lsNum.textContent = total > 0 ? `+${fmt(lsCount ? total / 3 : total)}` : '';
+      lsEl.classList.remove('show'); void lsEl.offsetWidth;
+      flash(lsEl, ms);
+    },
     grade(g) { gradeText.textContent = g; grade.className = `chip grade ${g}`; flash(grade, 800); },
     stamp(text) { stamp.textContent = text; stamp.classList.remove('gold'); flash(stamp, 1200); },
     /** N1: GOLD LINE, with the GOLD target's name under it (it replaces the plain THREAD, OVER or SCRAP LINE). */
@@ -534,17 +671,35 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       flash(stamp, 1400);
     },
     /** A small word in the centre for things that are not scored (the rail style changing, a carve). */
-    note(text, ms = 700) { wordText.textContent = text; flash(word, ms); },
+    note(text, ms = 700) { bandQ.push({ ms, run: () => { wordText.textContent = text; flash(word, ms); }, hide: () => word.classList.remove('show') }); },
+    /** Air plan H1: a hint in the same spot, but it waits for the ground (and for anything showing there). */
+    hint(text, ms = 2000) { bandQ.push({ ms, wait: true, run: () => { wordText.textContent = text; flash(word, ms); }, hide: () => word.classList.remove('show') }); },
+    /** Air plan H1: every frame, with whether the rider is in the air: the band's queue moves on. */
+    band(dt, air) {
+      clock += dt;
+      for (const [el, t] of hides) if (clock >= t) { el.classList.remove('show'); hides.delete(el); }
+      bandQ.step(dt, air);
+      if (lsCount) { // air plan LF1: the landing stamp's count-up
+        lsCount.t += dt;
+        const k = Math.min(1, lsCount.t / lsCount.dur);
+        lsNum.textContent = `+${fmt(lsCount.total * (1 / 3 + (2 / 3) * (1 - Math.pow(1 - k, 3))))}`;
+        if (k >= 1) lsCount = null;
+      }
+    },
+    get bandQueue() { return bandQ; },
     word(text, ms = 1200) { hud.stamp(text, ms); },
     /** Park v2: the zone's name, small at the top, as the rider enters it. Zone themes Z2: with the zone's sub-line
      *  under it and its icon (ZONE_ICONS) before it; `ms` is how long it shows. */
     zone(name, sub = '', icon = '', ms = 1500) {
       if (typeof sub === 'number') { ms = sub; sub = ''; }
-      zoneText.textContent = name; zoneSub.textContent = sub || ''; zoneIcon.innerHTML = ZONE_ICONS[icon] || '';
-      flash(zone, ms);
+      bandQ.push({ ms, wait: true, hide: () => zone.classList.remove('show'), run: () => {
+        zoneText.textContent = name; zoneSub.textContent = sub || ''; zoneIcon.innerHTML = ZONE_ICONS[icon] || '';
+        flash(zone, ms);
+      } });
     },
     /** Lane themes L4: at a lane sign, its ways left to right ([theme, dir, name]), each in its theme's colour. */
-    split(ways, ms = 2200) {
+    split(ways, ms = 2200) { bandQ.push({ ms, wait: true, hide: () => laneBan.classList.remove('show'), run: () => hud.splitNow(ways, ms) }); },
+    splitNow(ways, ms) {
       laneBan.className = 'laneban split';
       laneBan.innerHTML = '';
       for (const [theme, dir, name] of ways) {
@@ -558,7 +713,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       flash(laneBan, ms);
     },
     /** Lane themes L4: entering a lane, "FLOW LINE" and what it pays (layout/themes.js STAKE_WORDS). */
-    lane(theme, stakes = '', ms = 1800) {
+    lane(theme, stakes = '', ms = 1800) { bandQ.push({ ms, wait: true, hide: () => laneBan.classList.remove('show'), run: () => hud.laneNow(theme, stakes, ms) }); },
+    laneNow(theme, stakes, ms) {
       laneBan.className = 'laneban lane';
       laneBan.innerHTML = '';
       const el = document.createElement('span');

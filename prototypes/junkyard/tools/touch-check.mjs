@@ -117,6 +117,18 @@ function createHarness(page, cdp) {
       if (hold) await h.run(hold);
       await f.up();
     },
+    /** Air plan G1/L2: run until the landing prediction says `left` s or less to the touchdown (or `maxMs` passes). */
+    async untilLeft(left, maxMs = 4000) {
+      return page.evaluate(({ left, maxMs }) => {
+        const r = window.__game.rider;
+        for (let n = 0; n < maxMs / (1000 / 120); n++) {
+          const lv = r.mode === 'AIR' && r.landView ? r.landView() : null;
+          if (lv && lv.left <= left) return lv.left;
+          window.__tick(1, { dt: 1 / 120, render: false });
+        }
+        return null;
+      }, { left, maxMs });
+    },
     async tap({ at = [600, 220], ms = 70 } = {}) {
       const f = await h.down(at[0], at[1]);
       await h.run(ms / 2);
@@ -154,7 +166,7 @@ const INSTRUMENT = () => {
     const hud = [...document.querySelectorAll('#hud .show, #hud .pop, #hud .trickname.on, #hud .grabhint.on')].map((e) => e.textContent.trim()).filter(Boolean);
     const cur = document.querySelector('#hud .grabhint.on .cur');
     window.__trace.push({ t: +r.time.toFixed(3), mode: r.mode, air: +(r.airTime || 0).toFixed(2), active: a ? `${a.kind}${a.done ? '(done)' : ''}` : null, prog: a && a.target ? +(a.progress / a.target).toFixed(2) : null,
-      grab: st.grab, blend: +st.grabBlend.toFixed(2), shifty: +st.shifty.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), tilt: +st.tilt.toFixed(2), chain: st.chain, hold: g.gestures.holding(), place: g.gestures.grabPlace && g.gestures.grabPlace(), dir: g.gestures.grabDir && g.gestures.grabDir(), hud, grabCur: cur ? cur.textContent : null });
+      grab: st.grab, blend: +st.grabBlend.toFixed(2), shifty: +st.shifty.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), tilt: +st.tilt.toFixed(2), chain: st.chain, hold: g.gestures.holding(), place: g.gestures.grabPlace && g.gestures.grabPlace(), dir: g.gestures.grabDir && g.gestures.grabDir(), hud, grabCur: cur ? cur.textContent : null, gRing: !!g.grabRingUp, lRing: !!g.landRingUp });
   };
 };
 
@@ -224,7 +236,7 @@ async function collect(page) {
   return page.evaluate(() => ({
     events: window.__events.slice(window.__ev0).map((e) => {
       const o = { type: e.type };
-      for (const k of ['kind', 'dir', 'name', 'grade', 'steps', 'mult', 'from', 'air', 'airTime', 'perfect', 'rail', 'how', 'left', 'id', 'wall', 'pop']) if (e[k] !== undefined) o[k] = typeof e[k] === 'number' ? +e[k].toFixed(2) : e[k];
+      for (const k of ['kind', 'dir', 'name', 'grade', 'steps', 'mult', 'from', 'air', 'airTime', 'perfect', 'rail', 'how', 'left', 'id', 'wall', 'pop', 'time', 'peaked']) if (e[k] !== undefined) o[k] = typeof e[k] === 'number' ? +e[k].toFixed(2) : e[k];
       if (e.tricks) o.tricks = e.tricks.map((t) => t.name);
       return o;
     }),
@@ -258,16 +270,21 @@ for (const dir of Object.keys(IDEAL)) {
     },
   });
 }
-SCENARIOS.push({
-  name: 'tap', spot: 'big', gesture: `tap (70 ms) in the air, ${SPOTS.big.label}`, expected: 'a shifty you can see: the board kicks out (> 30°), SHIFTY named on screen',
-  play: (h) => h.tap().then(() => h.run(3000)),
-  check: (r) => {
-    const st = starts(r.events)[0];
-    const amp = Math.max(0, ...airTrace(r.trace).map((s) => Math.abs(s.shifty)));
-    const named = hudSaw(r.trace, /SHIFTY/);
-    return { pass: !!(st && st.kind === 'shifty' && amp * 0.9 > 30 * DEG && named), actual: `${r.gestures.map((e) => e.type).join(',')}; ${fmtStarts(r.events)}; twist ${Math.round(amp * 0.9 / DEG)}°; ${named ? 'named' : 'no name on screen'}` };
-  },
-});
+// air plan G1: a tap in the air grabs by its quarter (top right MUTE, top left MELON, bottom right INDY, bottom left
+// STALEFISH riding forward) and the grab stays on with no finger down until the landing (AUTO_LEVEL)
+const latchesOf = (ev) => ev.filter((e) => e.type === 'grab-latch');
+const grabsLanded = (ev) => (ev.find((e) => e.type === 'land') ? ev.filter((e) => e.type === 'grab') : []);
+for (const [name, at, want] of [['air-tap-top-right', [700, 90], 'MUTE'], ['air-tap-top-left', [150, 90], '(MELON|METHOD)'], ['air-tap-bottom-right', [700, 320], 'INDY'], ['air-tap-bottom-left', [150, 320], 'STALEFISH']]) {
+  SCENARIOS.push({
+    name, spot: 'big', gesture: `tap (70 ms) at (${at}) 1.0 s into ${SPOTS.big.label}`, expected: `${want.replace(/[()]/g, '').replace('|', ' or ')} latched and held to the landing with no finger down; no shifty`,
+    play: (h) => h.run(1000).then(() => h.tap({ at })).then(() => h.run(2600)),
+    check: (r) => {
+      const l = latchesOf(r.events), g = grabsLanded(r.events), sh = starts(r.events).some((s) => s.kind === 'shifty');
+      const ok = l.length === 1 && new RegExp(want).test(l[0].name) && g.length === 1 && new RegExp(`${want}$`).test(g[0].name) && g[0].time > 0.8 && !sh;
+      return { pass: ok, actual: `latched ${l.map((e) => e.name).join(',') || '-'}; landed ${g.map((t) => `${t.name} ${t.time.toFixed(2)} s`).join(',') || 'no grab'}; ${sh ? 'SHIFTY' : 'no shifty'}; ${gradeOf(r.events)}` };
+    },
+  });
+}
 // control review C2: grabs by place on an 844 x 390 screen (the row split at 55%: 214 px), riding forward (toe edge
 // right). Each row: where the second finger touches, the drag from there (null: still), the grab named.
 const GRAB_ROWS = [
@@ -347,9 +364,61 @@ SCENARIOS.push({
   },
 });
 SCENARIOS.push({
-  name: 'short-air-tap', spot: 'short', gesture: `tap in ${SPOTS.short.label}`, expected: 'a shifty, visible and named',
-  play: (h) => h.tap().then(() => h.run(1500)),
-  check: (r) => { const named = hudSaw(r.trace, /SHIFTY/); const st = starts(r.events)[0]; return { pass: !!(st && st.kind === 'shifty' && named), actual: `${fmtStarts(r.events)}; ${named ? 'named' : 'no name'}; ${gradeOf(r.events)}` }; },
+  name: 'air-tap-then-land-tap', spot: 'big', gesture: `tap top right 1.0 s into ${SPOTS.big.label}, tap again as the ring fills`,
+  expected: 'MUTE latched; the second tap lets it go and STOMPS; the grab scored',
+  play: async (h) => { await h.run(1000); await h.tap({ at: [700, 90] }); await h.untilLeft(0.12); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1500); },
+  check: (r) => {
+    const l = latchesOf(r.events), g = grabsLanded(r.events), st = r.events.find((e) => e.type === 'stomp');
+    return { pass: l.length === 1 && g.length === 1 && !!st && st.kind === 'STOMPED', actual: `latched ${l.map((e) => e.name).join(',') || '-'}; ${st ? st.kind : 'no stomp'}; landed ${g.map((t) => t.name).join(',') || 'no grab'}` };
+  },
+});
+SCENARIOS.push({
+  // (the plan's row tapped at 1.2 s; the flick's 360 is done by then on this air, so the tap comes while it turns)
+  name: 'air-flick-then-tap', spot: 'big', gesture: `flick left at 0.3 s, tap bottom right while it turns (0.6 s) in ${SPOTS.big.label}`,
+  expected: 'the FS spin grows past its flick size (the latch is the hold); INDY scored',
+  play: async (h) => { await h.run(300); await h.flick(IDEAL.left + 9); await h.run(200); await h.tap({ at: [700, 320] }); await h.run(2400); },
+  check: (r) => {
+    const g = grabsLanded(r.events), ext = r.events.filter((e) => e.type === 'trick-extend').length, l = landOf(r.events);
+    const line = hudSaw(r.trace, /^FS \d+ · (TWEAKED )?INDY$/); // air plan H1: the grab joins the name line
+    return { pass: ext >= 1 && g.length === 1 && /INDY/.test(g[0].name) && line, actual: `${fmtStarts(r.events)}; ${ext} bigger; landed ${l ? l.tricks.join(' + ') : '-'} ${gradeOf(r.events)}; name line ${line ? 'FS · INDY' : 'not seen'}` };
+  },
+});
+SCENARIOS.push({
+  // air plan LF1: one landing beat: the stamp at +0.25 s with the air's points, no grade chip or note beside it
+  name: 'land-stamp', spot: 'medium', gesture: `flick left at 0.3 s, tap as the ring fills in ${SPOTS.medium.label}`,
+  expected: '"STOMPED" stamp 0.2 to 0.35 s after the touchdown with a number; no separate grade chip or STOMPED note',
+  play: async (h) => { await h.run(300); await h.flick(IDEAL.left + 9); await h.untilLeft(0.08); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1600); },
+  check: (r) => {
+    const st = r.events.find((e) => e.type === 'stomp');
+    const i = r.trace.findIndex((s, k) => k > 0 && r.trace[k - 1].mode === 'AIR' && s.mode !== 'AIR'), land = i > 0 ? r.trace[i] : null;
+    const after = land ? r.trace.slice(i) : [];
+    const first = after.find((s) => s.hud.some((x) => /^STOMPED.*\+[1-9][\d,]*$/.test(x)));
+    const dt = first ? first.t - land.t : null;
+    const chip = after.some((s) => s.hud.some((x) => /^(PERFECT|CLEAN|SKETCHY|GOOD|STOMPED)$/.test(x)));
+    return { pass: !!st && st.kind === 'STOMPED' && dt !== null && dt >= 0.2 && dt <= 0.35 && !chip,
+      actual: `${st ? st.kind : 'no stomp'}; stamp ${first ? `"${first.hud.find((x) => /^STOMPED/.test(x))}" at +${dt.toFixed(2)} s` : 'not seen'}; ${chip ? 'a separate chip or note' : 'nothing beside it'}` };
+  },
+});
+SCENARIOS.push({
+  // air plan H1: the grab ring on a long air, never on the same frame as the landing ring
+  name: 'air-grab-ring-shown', spot: 'big', gesture: `no input in ${SPOTS.big.label}`,
+  expected: 'the grab ring shows in the air, and no frame has both the grab ring and the landing ring',
+  play: (h) => h.run(3200),
+  check: (r) => {
+    const a = airTrace(r.trace), g = a.filter((s) => s.gRing), both = a.filter((s) => s.gRing && s.lRing), l = a.filter((s) => s.lRing);
+    return { pass: g.length > 0 && l.length > 0 && !both.length, actual: `grab ring ${g.length ? `${g[0].air}..${g[g.length - 1].air} s` : 'never'}; landing ring ${l.length ? `from ${l[0].air} s` : 'never'}; ${both.length} frames with both` };
+  },
+});
+SCENARIOS.push({
+  name: 'air-grab-ring-short-air', spot: 'short', gesture: `tap top right at 0.4 s in ${SPOTS.short.label}`,
+  expected: 'no grab ring on a 1.0 s air; the tap still grabs',
+  play: (h) => h.run(400).then(() => h.tap({ at: [700, 90] })).then(() => h.run(1300)),
+  check: (r) => { const g = airTrace(r.trace).filter((s) => s.gRing).length, l = latchesOf(r.events); return { pass: !g && l.length === 1, actual: `grab ring ${g} frames; latched ${l.map((e) => e.name).join(',') || '-'}` }; },
+});
+SCENARIOS.push({
+  name: 'short-air-tap', spot: 'short', gesture: `tap in ${SPOTS.short.label}`, expected: 'a grab (air plan G1: no ring on a short air, a tap still grabs), no shifty',
+  play: (h) => h.run(250).then(() => h.tap()).then(() => h.run(1300)),
+  check: (r) => { const l = latchesOf(r.events), sh = starts(r.events).some((s) => s.kind === 'shifty'); return { pass: l.length === 1 && !sh, actual: `latched ${l.map((e) => e.name).join(',') || '-'}; landed ${grabsLanded(r.events).map((t) => t.name).join(',') || 'no grab'}; ${gradeOf(r.events)}` }; },
 });
 SCENARIOS.push({
   name: 'double-tap-boost-air', spot: 'big', opts: { meter: 1 }, gesture: 'double tap (two 60 ms taps, 140 ms apart) in the air with a full meter',
@@ -359,9 +428,9 @@ SCENARIOS.push({
 });
 SCENARIOS.push({
   name: 'double-tap-no-meter', spot: 'big', opts: { meter: 0.3 }, gesture: 'double tap in the air with the meter at 30%',
-  expected: 'no boost; two taps read as shifties (each visible)',
-  play: async (h) => { await h.tap({ ms: 60 }); await h.run(140); await h.tap({ ms: 60 }); await h.run(2600); },
-  check: (r) => { const b = r.events.filter((e) => e.type === 'boost').length; return { pass: b === 0 && starts(r.events).length >= 1, actual: `${b} boost; ${fmtStarts(r.events)}; flourish ${r.events.filter((e) => e.type === 'trick-flourish').length}` }; },
+  expected: 'no boost; the taps grab (air plan G1: the same quarter twice is one grab)',
+  play: async (h) => { await h.run(300); await h.tap({ ms: 60 }); await h.run(140); await h.tap({ ms: 60 }); await h.run(2300); },
+  check: (r) => { const b = r.events.filter((e) => e.type === 'boost').length; const l = latchesOf(r.events); return { pass: b === 0 && l.length === 1, actual: `${b} boost; latched ${l.map((e) => e.name).join(',') || '-'}; ${fmtStarts(r.events)}` }; },
 });
 SCENARIOS.push({
   name: 'double-tap-boost-ground', spot: 'big', opts: { takeover: 'ground', meter: 1 }, gesture: 'double tap on the run-in with a full meter (two 60 ms taps, 140 ms apart)',

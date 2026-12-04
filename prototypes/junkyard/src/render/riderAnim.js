@@ -36,6 +36,7 @@
 //   never used             board_bail_faceplant, board_bail_backslam, board_getup (no bail state),
 //                          board_uber_superman, board_uber_onefoot (their feet leave the bindings)
 import { boardPack } from './animPack.js';
+import { LANDFX } from '../config.js';
 import { videoClips } from './riderAnimClips.js';
 import { sampleClip } from '../vendor/apex/library.js';
 import { Pose, maskFor } from '../vendor/apex/pose.js';
@@ -177,7 +178,7 @@ export function createRiderAnim() {
     hands: { L: { r: spring(), mount: null, from: null, glide: spring(1) }, R: { r: spring(), mount: null, from: null, glide: spring(1) } } };
   const seedW = spring(), sinkSp = spring(), windSp = spring(), duckSp = spring(), checkSp = spring();
   let windSign = 1, lastCharge = 0, checkT = 9;
-  let crouch = 0, crouchV = 0, sinkDepth = 0, sinkT = 9, lastYaw = 0, spinning = 0, look = 0, time = 0, pushT = 0;
+  let crouch = 0, crouchV = 0, sinkDepth = 0, sinkT = 9, sinkHold = ANIM.SINK_HOLD, lastYaw = 0, spinning = 0, look = 0, time = 0, pushT = 0;
   let mirrored = false;
 
   function play(name, { w = 1, fadeIn = 0.06, fadeOut = 0.12, mask = null, end = null, rate = 1 } = {}) {
@@ -209,10 +210,12 @@ export function createRiderAnim() {
           const drop = e.drop || 0;
           const k = drop > 4 ? ANIM.CROUCH_LAND + (ANIM.CROUCH_LAND_BIG - ANIM.CROUCH_LAND) * smooth01((drop - 4) / (ANIM.CROUCH_BIG_DROP - 4)) : ANIM.CROUCH_LAND;
           sinkDepth = Math.min(ANIM.CROUCH_MAX, ANIM.SINK_PER_KICK * k * clamp(0.5 + drop / 4, 0.5, 1.6) * (e.stomp === 'STOMPED' ? ANIM.STOMP_KICK : 1)); sinkT = 0;
+          // air plan LF1: the crouch holds by grade (the video's held crouch after a STOMP)
+          sinkHold = LANDFX.ON ? (LANDFX.HOLD[e.stomp === 'STOMPED' ? 'STOMPED' : e.grade] ?? ANIM.SINK_HOLD) : ANIM.SINK_HOLD;
           break;
         }
         // control review L1: a STOMP touched late (after the land event) still gets its knees-absorb
-        case 'stomp': if (e.late && e.kind === 'STOMPED' && sinkT < 0.5) { sinkDepth *= ANIM.STOMP_KICK; sinkT = Math.min(sinkT, ANIM.SINK_HOLD * 0.5); } break;
+        case 'stomp': if (e.late && e.kind === 'STOMPED' && sinkT < 0.5) { sinkDepth *= ANIM.STOMP_KICK; sinkT = Math.min(sinkT, ANIM.SINK_HOLD * 0.5); if (LANDFX.ON) sinkHold = LANDFX.HOLD.STOMPED; } break;
         case 'grind': play('board_rail_enter', { fadeIn: 0.03, fadeOut: 0.12 }); crouchV -= 0.4; break;
         case 'grind-end': if (e.how === 'end') play('board_rail_exit', { fadeOut: 0.15 }); break;
         case 'slash': play('board_hockey_stop', { end: 0.4, fadeOut: 0.12 }); break;
@@ -381,7 +384,7 @@ export function createRiderAnim() {
       crouch = clamp(crouch + crouchV * dt, -0.16, 0.02);
       // the landing sink: stiff on the way down, soft on the way up (feel plan 3.2)
       sinkT += dt;
-      const sinking = sinkT < ANIM.SINK_DOWN + ANIM.SINK_HOLD;
+      const sinking = sinkT < ANIM.SINK_DOWN + sinkHold;
       crit(sinkSp, sinking ? -sinkDepth : 0, sinking ? ANIM.SINK_DOWN : ANIM.SINK_UP, dt);
       pose.t[L.tindex.root * 3 + 1] += Math.max(-ANIM.CROUCH_MAX, Math.min(0, crouch) + Math.min(0, sinkSp.x));
       // 2. lean: the upper body leans into the turn (body space roll about the travel axis)

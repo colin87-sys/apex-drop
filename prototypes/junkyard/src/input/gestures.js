@@ -422,6 +422,8 @@ export function attachGestures(canvas, { inAir, mode = null, now = () => perform
     pressDir() { return rec.pressDir || (keys.press ? 'down' : keys.pressUp ? 'up' : null); },
     /** Trick depth: the 8-way grab while holding (the keyboard's hold gives the 4-way one). */
     grabCell() { return rec.grabCell || (keys.shift ? (keys.left ? 'mute' : keys.right ? 'stalefish' : 'indy') : null); },
+    /** Air plan G1: the screen's size (CSS px), for the place of a tap in the air. */
+    screen() { return { w: canvas.clientWidth || innerWidth, h: canvas.clientHeight || innerHeight }; },
     /** Control review C2: the hold's drag direction (null while still; A/D on the keyboard: left, right). */
     grabDir() { return rec.holding ? rec.grabDir : keys.shift ? (keys.left ? 'left' : keys.right ? 'right' : null) : null; },
     /** Control review C2: where a finger put down in the air touched ({ row, col }), or null. */

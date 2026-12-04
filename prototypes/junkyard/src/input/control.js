@@ -39,7 +39,11 @@
 // a press is no flick and no SLASH: the recogniser emits `press-kick`, which is `pressKick` here, one step, and the
 // press is on from that step.
 //   pressKick one step: a tail press started by a slide down (scores at least JIB.PRESS_MIN if lifted at once)
-import { BOOST, SET } from '../config.js';
+//
+// Air plan G1: with AIRFLOW.TAP_GRAB and a source that knows the screen (source.screen() { w, h }), a tap in the air is
+// not a shifty: it is `grabTap` { row, col }, one step, the quarter it touched (the rider latches that grab).
+import { BOOST, SET, AIRFLOW } from '../config.js';
+import { placeOf } from './gestures.js';
 
 export function createControl(source) {
   const actions = [];
@@ -49,7 +53,7 @@ export function createControl(source) {
     lastTapAt: -Infinity,
     input(r) {
       let pop = false, tap = false, flick = null, slash = false, flipPress = false, boost = false;
-      let switchUp = false, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false, pressKick = false;
+      let switchUp = false, butter = null, preFlick = null, release = null, popPress = null, popDir = null, land = false, popTap = false, pressKick = false, grabTap = null;
       for (const e of source.drain()) {
         if (e.type === 'down' || e.type === 'tap' || e.type === 'flick') c.lastTouch = r.time;
         if (e.type === 'press-kick') { if (r.mode === 'RIDE') pressKick = true; continue; }
@@ -64,7 +68,10 @@ export function createControl(source) {
           c.lastTapAt = at;
         }
         if (e.type === 'tap') {
-          if (r.mode === 'AIR') tap = true;
+          const size = AIRFLOW.TAP_GRAB && r.mode === 'AIR' && source.screen ? source.screen() : null;
+          const place = size && Number.isFinite(e.x) ? placeOf(e.x, e.y, size) : null;
+          if (place) grabTap = place;
+          else if (r.mode === 'AIR') tap = true;
           else { pop = true; popTap = true; }
         } else if (e.type === 'flick') {
           if (r.mode === 'AIR') flick = e.dir;
@@ -89,7 +96,7 @@ export function createControl(source) {
         steer: r.mode !== 'AIR' && r.setZone ? lean * SET.STEER_SCALE : lean, lean, popDir, land, popTap, pop, tap, flick, slash, flipPress, boost,
         press: source.press ? source.press() : false,
         pressDir: source.pressDir ? source.pressDir() : null,
-        popPress, switchUp, butter, preFlick, release, pressKick,
+        popPress, switchUp, butter, preFlick, release, pressKick, grabTap,
         grabCell: source.grabCell ? source.grabCell() : null,
         hold: source.holding ? source.holding() : false,
         grab: source.grab ? source.grab() : null,
