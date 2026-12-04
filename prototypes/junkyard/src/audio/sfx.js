@@ -201,8 +201,9 @@ export function createSfx() {
       const carve = r.mode === 'RIDE' ? Math.min(1, 0.15 + Math.abs(r.lean || 0) * 1.6) * Math.min(1, sp / 18) * 0.22 : 0;
       loops.carve.g.gain.setTargetAtTime(carve * m, t, 0.05);
       loops.carve.f.frequency.setTargetAtTime(1600 + sp * 80, t, 0.1);
-      const rail = r.mode === 'GRIND' && r.grind && r.grind.kind === 'rail';
-      const concrete = rail && r.grind.q.material === 'concrete';
+      // (physics audit C4: a ceiling slide under a beam rings like a metal rail)
+      const rail = (r.mode === 'GRIND' && r.grind && r.grind.kind === 'rail') || !!(r.mode === 'AIR' && r.contacts && r.contacts.slide);
+      const concrete = rail && r.grind && r.grind.q.material === 'concrete';
       loops.grind.g.gain.setTargetAtTime(rail ? 0.16 * m : 0, t, 0.03);
       loops.grind.og.gain.setTargetAtTime(concrete ? 0.02 : 0.25, t, 0.05);
       loops.grind.f.frequency.setTargetAtTime(concrete ? 1400 : 5200, t, 0.05);
@@ -224,6 +225,7 @@ export function createSfx() {
       if (e.type === 'hoop' && e.through) sfx.play('bonk', { id: 'H1' });
       if (e.type === 'graze' && (e.how === 'tap' || e.how === 'wire')) sfx.play('bonk', { id: e.id });
       if (e.type === 'smack') sfx.play('land', { drop: 3 });
+      if (e.type === 'graze' && e.how === 'close') sfx.play('slash'); // a whoosh past the object
       if (e.type === 'slash') sfx.play('slash');
       if (e.type === 'boost') sfx.play('boost');
       if (e.type === 'boost-ready') sfx.play('ready');

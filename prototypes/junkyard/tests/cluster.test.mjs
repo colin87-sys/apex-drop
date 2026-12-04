@@ -271,7 +271,8 @@ test('cluster 5: seam fuzz, diagonal crossings of every seam and outer edge', ()
         for (; seen < r.events.length; seen++) {
           const e = r.events[seen];
           if (e.type === 'respawn') bad.push(`${tag}: respawn (${e.reason})`);
-          if (e.type === 'takeoff' && e.vy > maxVy) bad.push(`${tag}: launched at ${e.vy.toFixed(1)} m/s up off ${e.from} (${e.kind})`);
+          const overObject = r.events[seen + 1]?.type === 'hop' && r.events[seen + 1].solid; // (physics audit C3: a hop over a fence the crossing runs into, here the Kings catch fence)
+          if (e.type === 'takeoff' && e.vy > maxVy && !overObject) bad.push(`${tag}: launched at ${e.vy.toFixed(1)} m/s up off ${e.from} (${e.kind})`);
           if (e.type === 'land' && e.airTime > maxAir) bad.push(`${tag}: ${e.airTime.toFixed(2)} s of air`);
         }
         if (r.mode === MODE.RIDE && r.y < T.groundAt(r.x, r.z) - 0.3) { bad.push(`${tag}: under the snow`); break; }

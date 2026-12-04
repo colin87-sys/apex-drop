@@ -704,6 +704,7 @@ export const COLLIDE = {
   SMACK_KEEP: 0.75, // and keeps this much of the tangential part
   SMACK_AGAIN: 0.5, // s: the same object cannot smack again for this long
   STAGGER: 0.45, // s: the rider's stagger after a smack (r.stagger, for the animation)
+  WALL_SMACK: 10, // m/s into an object's face on the snow: a smack (C3)
   TAP_BUFFER: 0.2, // s: a tap gesture this soon before a smack turns it into a tap
   SET_PIECE_REACH: 1.2, // m: an inverted board this far under a set piece's underside is pulled up onto it
 };
