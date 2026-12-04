@@ -5,7 +5,9 @@
 // Trio (their 33 degree built landings are not built: they land on the 24 to 29 degree lane, see V2-CHANGES),
 // C26 stairs.
 
-export const KICKERS = [
+import { rail, funbox, collect } from './field.js';
+
+const LINE_KICKERS = [
   // C21: a hard-edged block of snow, 63 km/h at the lip
   { id: 'CTK1', name: 'The Wedge', c: [115, 205], L: 15, W: 5, H: 3.5, lip: 28, v: 18.2, land: [218, 290] },
   // C22, zone themes Z3b: The Shelf, a cliff drop (natural skin, rock horns in layout ROCKS) in place of the table
@@ -32,26 +34,26 @@ export const KICKERS = [
   { id: 'CTK6', name: 'Buzzer Beater', c: [115, 676], L: 4, W: 10, H: 0.7, lip: 14 },
 ].map((k) => ({ ...k, zone: 'courts' }));
 
-export const RAMPS = [
+const LINE_RAMPS = [
   // the white box: a copy of the Garden's funbox F1
   { id: 'CTF1a', name: 'Funbox ramp up', px: 135, pz0: 542, pz1: 545, W: 3, h0: 0, h1: 'box:CTF1', part: 'CTF1', group: 'CTF1' },
   { id: 'CTF1b', name: 'Funbox ramp down', px: 135, pz0: 551, pz1: 554, W: 3, h0: 'box:CTF1', h1: 0, part: 'CTF1', group: 'CTF1' },
 ].map((r) => ({ ...r, zone: 'courts' }));
 
-export const BOXES = [
+const LINE_BOXES = [
   { id: 'CTF1', name: 'White box', kind: 'funbox', c: [135, 548], sx: 3, sz: 6, H: 0.9 },
 ].map((b) => ({ ...b, zone: 'courts' }));
 
-export const QUARTERS = [
+const LINE_QUARTERS = [
   // The Backstop: enter heading right at 55 km/h, go over the lip, come down turned toward the centre
   { id: 'CTQ1', name: 'The Backstop', lipPx: 150, side: 1, pz0: 705, pz1: 745, H: 5.0, R: 5.5 },
 ].map((q) => ({ ...q, zone: 'courts' }));
 
-export const STAIR_PROPS = [
+const LINE_STAIR_PROPS = [
   { id: 'CTS1', name: 'Court stairs', px0: 108, px1: 122, pz0: 616, pz1: 622, steps: 8 },
 ].map((s) => ({ ...s, zone: 'courts' }));
 
-export const RAILS = [
+const LINE_RAILS = [
   { id: 'CTR0', name: 'Funbox bar', shape: 'flat', colour: 'orange', group: 'CTF1', pts: [[135, 545.5, 1.3], [135, 550.5, 1.3]] },
   // low walls carrying chain-link fence, a 6 m corridor between them
   { id: 'CTR1', name: 'Fence wall', shape: 'ledge', d: 0.4, ref: 'ground', street: true, pts: [[111, 574, 0.9], [111, 588, 0.9]] },
@@ -65,7 +67,7 @@ export const RAILS = [
   { id: 'CTR5', name: 'Court stair rail', shape: 'round', d: 0.06, colour: 'cyan', ref: 'ground', street: true, pts: [[121.5, 615, 0.9], [121.5, 623, 0.9]] },
 ].map((r) => ({ ...r, zone: 'courts' }));
 
-export const BONKS = [
+const LINE_BONKS = [
   // tyre hoops on scaffold backboards
   { id: 'CTB1', name: 'Hoop', kind: 'hoop', at: [98, 637.5], height: 3.0, r: 0.6, via: 'CTK7a', group: 'CTK7a' },
   { id: 'CTB2', name: 'Hoop', kind: 'hoop', at: [132, 637.5], height: 3.0, r: 0.6, via: 'CTK7b', group: 'CTK7b' },
@@ -85,3 +87,34 @@ export const SCENERY_BOXES = [
   { id: 'CT-CHALET1', name: 'Chalet', kind: 'chalet', c: [86, 660], sx: 7, sz: 9, H: 4.5, colour: '#5a3d2a' },
   { id: 'CT-CHALET2', name: 'Chalet', kind: 'chalet', c: [160, 770], sx: 7, sz: 9, H: 4.5, colour: '#6b4a32' },
 ];
+
+// ---- Courts = STREET (FABLE-LANE-THEMES-PLAN 3.1, 4.4): the street field, rebuilt on the audited physics ----
+// The stage 4 field (wedges, banks, wall ledges) came out with the clusters and the physics audit. This one is jib
+// only, as the lane's theme asks: a bar by the fence corridor, a press box left of the court stairs, a bar on the lower
+// court, and a bar, a ledge and a kinked rail on the left below Buzzer Beater. The box top is a pad (C8). Not built
+// (measured on the audited physics): a manual ledge inside the tennis court and a second stair set with its handrail
+// (the court's chain-link fence, physics audit C3, stands between them and the line), ledges on the flat courts
+// (out at 22 to 32 km/h), and a press box after Buzzer Beater (7 s to the next hit).
+const FIELD = collect(
+  // beside the fence corridor (CTR1, CTR2), right of the tennis court's gate
+  { RAILS: [rail('CTA2', 'CTR5', 'Court bar', 'flat', 'pink', [[128, 566, 0.5], [129, 578, 0.5]])] },
+  // left of the court stairs, outside the tennis court's fence: a press box
+  funbox('CTA1', 'CTR5', 93, 620, { len: 8, W: 3, H: 0.6, colour: 'cyan' }),
+  // the lower court, past the hoops' landings: a short bar (a ledge on the flat court left the rider at 32 km/h)
+  { RAILS: [rail('CTA6', 'CTR5', 'Court bar', 'flat', 'craneYellow', [[100, 656, 0.4], [100, 662, 0.4]])] },
+  // the left side below Buzzer Beater, while the line swings right to the Backstop: a bar, a ledge, a kinked rail
+  { RAILS: [
+    rail('CTA7', 'CTK8', 'Side bar', 'flat', 'orange', [[101, 704, 0.5], [101, 714, 0.5]]),
+    rail('CTA8', 'CTK8', 'Side ledge', 'ledge', null, [[101, 724, 0.5], [101.5, 734, 0.5]]),
+    rail('CTA9', 'CTK8', 'Kinked rail', 'round', 'cyan', [[102, 744, 0.8], [102.5, 750, 0.8], [103, 756, 0.5]]),
+  ] },
+);
+for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) { f.zone ||= 'courts'; if (f.kind === 'funbox') f.pad = true; }
+const tag = (list) => list.map((f) => ({ ...f, zone: 'courts' }));
+export const KICKERS = LINE_KICKERS;
+export const RAMPS = [...LINE_RAMPS, ...(FIELD.RAMPS || [])];
+export const BOXES = [...LINE_BOXES, ...(FIELD.BOXES || [])];
+export const QUARTERS = LINE_QUARTERS;
+export const STAIR_PROPS = [...LINE_STAIR_PROPS, ...tag(FIELD.STAIR_PROPS || [])]; // (none in the field today)
+export const RAILS = [...LINE_RAILS, ...(FIELD.RAILS || [])];
+export const BONKS = LINE_BONKS;

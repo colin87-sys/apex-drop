@@ -939,6 +939,16 @@ row (the same ids FNK1 to FNK3). Taken out because they no longer worked with th
 - tests/rideall.test.mjs: GDA2's crash and TPK1's flat landing no longer happen (the twin tubes and the Top Park field),
   so they come off its known list.
 
+### The Courts street field (lane theme: Courts = STREET)
+
+Rebuilt on the audited physics, jib only (FABLE-LANE-THEMES-PLAN 3.1, 4.4): the bar CTA2 by the fence corridor, the
+press box CTA1 (pad top) left of the court stairs outside the tennis court's fence, the bar CTA6 on the lower court
+past the hoops' landings, and on the left below Buzzer Beater the bar CTA7, the ledge CTA8 and the kinked rail CTA9,
+in a row that points at the Fork's rim hip FKC3. Tried and measured out: a manual ledge inside the tennis court and a
+second stair set with its handrail (the chain-link fence, physics audit C3, stands between them and the line), ledges
+on the flat courts (out at 22 and 32 km/h), and a press box after Buzzer Beater (7 s to the next hit). The Courts
+counts 26 usable features (floor 26).
+
 ## Pipe and take-off ids
 
 The sim side of FABLE-REVIEW (sections 2a, 3.5): take-off identity, the contour half pipe and the scoring the
