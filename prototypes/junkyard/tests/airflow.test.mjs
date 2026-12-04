@@ -7,6 +7,7 @@ import { createRider } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import { createScore } from '../src/sim/score.js';
 import { AIRFLOW, SET } from '../src/config.js';
+import { oldDirector } from './fill.mjs';
 
 const DT = 1 / 120;
 const near = (a, b, e = 1e-9) => Math.abs(a - b) <= e;
@@ -42,13 +43,13 @@ test('G1: a tap latches the quarter\'s grab (MUTE, MELON, INDY, STALEFISH), mirr
   }
 });
 
-test('G1: the latch is the hold for going bigger (no 0.3 s deadline): a flick then a late tap grows the spin', () => {
+test('G1: the latch is the hold for going bigger (no 0.3 s deadline): a flick then a late tap grows the spin (TRICK.FILL off)', oldDirector(() => {
   const plain = fly(2.4, [[0.2, (tr, l) => tr.flick('left', l)]]);
   const tapped = fly(2.4, [[0.2, (tr, l) => tr.flick('left', l)], [0.9, (tr) => tr.grabLatch({ row: 'bottom', col: 'right' })]]);
   const deg = (x) => x.res.tricks.filter((t) => t.family === 'spin').map((t) => t.name).join();
   const halves = (x) => Math.max(...x.res.tricks.filter((t) => t.family === 'spin').map((t) => Number(t.name.match(/(\d+)$/)[1])));
   assert.ok(halves(tapped) > halves(plain), `${deg(plain)} -> ${deg(tapped)}`);
-});
+}));
 
 test('G1: released by the landing touch (release()), by the AUTO_LEVEL and by the landing; one grab an air (R2)', () => {
   // release(): the grab closes as it blends out, long before the landing

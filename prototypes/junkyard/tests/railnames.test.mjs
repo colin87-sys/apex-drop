@@ -7,6 +7,7 @@ import { createTricks } from '../src/sim/tricks.js';
 import { createScore } from '../src/sim/score.js';
 import { createJib } from '../src/sim/jib.js';
 import { JIB, SCORE } from '../src/config.js';
+import { oldDirector } from './fill.mjs';
 
 const DT = 1 / 120;
 /** One air: take-off with opts, a flick at 0.05 s, `air` s long; then land(landOpts). */
@@ -43,7 +44,7 @@ test('spin ON: named ON, (spin + quarter) x 1.25; the quarter only with a slide 
   assert.equal(on.onSide, 'left');
 });
 
-test('the quarter-aware landing: a 180 caught a quarter short, leaning into the slide, is not graded as 90 degrees off', () => {
+test('the quarter-aware landing: a 180 caught a quarter short, leaning into the slide, is not graded as 90 degrees off (TRICK.FILL off: the 180 turns to the end of the air)', oldDirector(() => {
   // cut the air at several points of the 180: never worse leaning into the slide, much better near a quarter
   let best = 0;
   for (let cut = 0.05; cut < 0.6; cut += 0.05) {
@@ -53,7 +54,7 @@ test('the quarter-aware landing: a 180 caught a quarter short, leaning into the 
     best = Math.max(best, flat.e - into.e);
   }
   assert.ok(best > 0.5, `best gain ${best}`);
-});
+}));
 
 test('spin OUT: named OUT; the quarter from a same-side slide; PRETZEL the other way to the spin on', () => {
   const plain = air('right').tricks[0];

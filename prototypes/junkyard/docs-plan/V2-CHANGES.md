@@ -1800,3 +1800,41 @@ still decided per drawn frame, which is most of J11's remaining max.
   THE GOLD LIP".
 - Touch rows: `air-grab-ring-shown` (covered by `bar-shows`) and `air-grab-ring-short-air` (now `bar-short-air-tap`)
   are replaced; new `pipe-bar` and `pipe-push-off-no-bar`; `bar-shows` checks that no ring element exists.
+
+## Active reload, stage A2: the calm trick lifecycle (FABLE-ACTIVE-RELOAD-AND-ANIMATION-PLAN 3.3; decisions 6, 7, 9)
+
+Behind `TRICK.FILL` (on); off, the director is the one before (the old-director tests run with it off, through
+`tests/fill.mjs`).
+
+- **Tricks fill the air.** A flick trick is sized to end where the descent starts (`TRICK.DESCENT` 0.55 s before
+  touchdown, 0.45 s on airs under 1.2 s) at about 360 deg/s: the half turns that fit at `FILL_RATE`, rounded down,
+  never under 240 deg/s or over the tier's cap. On the 2.27 s air a flick at 0.2 s is a 540 at about 355 deg/s
+  (was a 360 at 529, then a float). Short airs are ruled by must-finish as before. Flips are sized to the air, 0.6
+  to 1.4 s.
+- **Going bigger.** A second flick the same way adds a half turn (a flip) to the same end, so the pace rises a
+  little. Another flick waits, and the first re-sizes to end at half of what is left. A held finger still goes
+  bigger (every half turn that fits by the end at the tier's hold pace, the turn speeding up over `HOLD_RAMP`). A
+  latched grab no longer does (decision 7).
+- **The descent.** In it no new trick or shifty starts (the grab cut-off is R2's). A flick there gets a soft tick
+  (`trick-refused`, `sfx 'refuse'`) and the bar's marker blinks once. So does a flick over the chain's limit, a
+  third tap, a flick the same way that no longer fits, and a run-in flick up to 0.5 s too early for the buffer.
+- **The shifty** is only the opposite flick with nothing turning, never squeezed under 0.3 s (decision 9); a tap in
+  the air no longer makes one. **The flourish** is off the board: the arms make the check gesture.
+- **The run-in.** `JIB.PREWIND` 0.30 to 0.50 s. The flat base is spoiled only by a lean past `FLAT_PEAK` held for
+  `FLAT_STROKE` (0.2 s) or more, so a buffered flick's swipe keeps it.
+- **Medals** (`node tools/medals.mjs`): main showcase 1.51 to 1.30 x GOLD, yard 1.43 to 1.28, courts 1.57 to 1.46;
+  "one trick an air" is GOLD / SILVER / SILVER, "pops and stomps" BRONZE everywhere. Inside the standing rule, so
+  the thresholds stay.
+
+### Tests
+
+- New `tests/lifecycle.test.mjs`: on 2.27 s a flick at 0.2 s gives a 540 ending at T - 0.55 (within 0.05 s) at 330
+  to 400 deg/s; on 1.06 s a 180 or 360; a flick at T - 0.4 starts nothing and is refused; a latch does not extend,
+  a second flick the same way adds a half turn to the same end; a third tap is refused; a side flick 0.45 s before
+  the lip starts at the take-off with the flat base kept.
+- Moved to the old director (`TRICK.FILL` off), as they test it: the chain's share and buffering, the tap's
+  shifty and flourish, the latch going bigger, COMMIT off equals the old director, the quarter-aware 180.
+- Updated: the pre-wind window (0.5 s), the approach reading (a 0.05 s twitch keeps the flat base), the held
+  carve-set spin (900 or more: it ends at the descent), the random soak (a refusal is an answer), the air-flick
+  response row (the head and shoulders lead at once, the plan's 2.6), steer-is-not-butter (a later swipe arms no
+  buffer).

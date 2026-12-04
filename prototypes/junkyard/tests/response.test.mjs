@@ -28,7 +28,7 @@ const ROWS = [
   ['snow-tail-press', 'slide down kept on the snow (tail press)', SNOW, slideDown(800), (x) => x.poseCm[2], (x) => x.moved + 50, 'ms', true],
   ['snow-nose-press', 'drag up kept on the snow (nose press)', SNOW, G.path({ segs: [{ deg: -90, len: 50, ms: 260, prof: minjerk, keep: 800 }] }), (x) => x.poseCm[2], (x) => x.moved + 50, 'ms', true],
   ['snow-side-flick', 'side flick on the snow: the shoulder wind', SNOW, flick(0), (x) => Math.min(x.poseCm[2] ?? Infinity, x.rot ?? Infinity), (x) => x.recognised + 20, 'ms', true],
-  ['air-flick', 'flick in the air (spin): 5 degrees', AIR, flick(180), (x) => x.rot, (x) => x.recognised + 20, 'ms', true],
+  ['air-flick', 'flick in the air (spin): head and shoulders 2 cm, or 5 degrees', AIR, flick(180), (x) => Math.min(x.rot ?? Infinity, x.poseCm[2] ?? Infinity), (x) => x.recognised + 20, 'ms', true], // (A2: the plan's 2.6: the head and shoulders lead at once, 2 cm, or the figure turns 5 degrees)
   ['air-grab-tap', 'tap a quarter in the air, 1.9 s left: the hand leaves', AIR, G.tap({ at: [700, 100] }), (x) => x.poseCm[2], () => TAP_UP + 35, 'ms', true],
   ['air-grab-tap-late', 'tap a quarter, 0.57 s left: the grab is shown (reach, at least)', LIP + 1.7, G.tap({ at: [700, 100] }), (x) => -x.maxReach, () => -0.8, 'reach', true],
   ['landing-tap', 'landing tap 0.15 s out: the legs set', LIP + 2.27 - 0.15, G.tap(), (x) => x.poseCm[2], () => 35, 'ms', true],

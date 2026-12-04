@@ -52,6 +52,16 @@ export function canGrow(rider, tr, airLeft) {
   const st = rider.tricks.state, a = st.active;
   if (!st.flickHold || !a || a.done || a.checked || st.queue?.length || !tr.active || tr.active === 'shifty') return false;
   const tier = a.tier || SET.TIERS[SET.TIERS.length - 1];
+  if (TRICK.FILL) {
+    // active-reload A2: a held finger adds every half turn that fits by the trick's end at the hold pace, at once;
+    // another can only come if the next one fits too
+    const desc = st.air0 && st.air0 < TRICK.DESCENT_SHORT_BELOW ? TRICK.DESCENT_SHORT : TRICK.DESCENT;
+    const flip = tr.active === 'flip', rem = Math.max(0, tr.target - tr.progress), unit = flip ? 2 * Math.PI : Math.PI;
+    const u = flip ? airLeft - desc : Math.min((a.endAt ?? rider.time) - rider.time, airLeft - desc);
+    const most = flip ? tier.flips * 2 * Math.PI : Math.min(TRICK.SPIN_MAX_HALVES, tier.halves) * Math.PI;
+    const pace = flip ? (2 * Math.PI) / TRICK.HOLD_FLIP_TIME : tier.hold;
+    return u > 0.05 && tr.target + unit <= most + 1e-6 && (rem + unit) / u <= pace;
+  }
   const until = airLeft - TRICK.SPIN_END_EARLY, rem = Math.max(0, tr.target - tr.progress);
   if (until <= 0) return false;
   if (tr.active === 'flip') return tr.target < Math.min(3, tier.flips) * 2 * Math.PI - 1e-6 && until >= rem / Math.max(a.rate || 1, 1e-3) + TRICK.FLIP_MIN;

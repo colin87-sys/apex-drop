@@ -302,6 +302,8 @@ export function createSfx() {
         case 'load': burst({ type: 'bandpass', freq: 500, q: 0.9, a: 0.02, d: 0.16, peak: 0.3, to: 1800 }); tone(120, { to: 180, d: 0.1, peak: 0.18 }); break;
         // the charge's levels: a soft tick at the loaded point, a higher one at full
         case 'coiltick': tone((o.n || 1) === 2 ? 1568 : 1046.5, { d: 0.06, peak: (o.n || 1) === 2 ? 0.11 : 0.08, type: 'triangle' }); break;
+        // active-reload A2: an input the trick lifecycle does not take (the descent, a third tap, the chain's limit)
+        case 'refuse': tone(440, { to: 392, d: 0.05, peak: 0.05, type: 'triangle' }); break;
         default: break;
       }
     },

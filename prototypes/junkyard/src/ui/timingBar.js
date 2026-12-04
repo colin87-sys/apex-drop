@@ -22,7 +22,7 @@ const EASE_T = 0.1; // s: a new prediction of the touchdown moves the blocks ove
  */
 export function createBarController() {
   let key = null, Ts = null, lay = null, opts = null, last = null, gone = 0;
-  let grabbed = null, landHit = null, stopAt = null, jam = null, ticks = 0, limeIn = false, goldIn = false, labels = false, touchedSeen = false;
+  let grabbed = null, landHit = null, stopAt = null, jam = null, ticks = 0, limeIn = false, goldIn = false, labels = false, touchedSeen = false, blink = 0;
   const reset = () => { Ts = null; lay = null; grabbed = null; landHit = null; stopAt = null; jam = null; ticks = 0; limeIn = false; goldIn = false; touchedSeen = false; };
   const ctl = {
     frame({ air, key: k, t, lv, top, dt = 1 / 60, portrait = false, labels: words = false }) {
@@ -64,7 +64,7 @@ export function createBarController() {
       last = {
         L: lay.L, y: portrait ? BAR.Y_PORTRAIT : BAR.Y, marker: x(mt), td: x(lay.T), cut: lay.grab ? x(lay.cut) : null,
         grab: lay.grab ? [x(lay.grab[0]), x(lay.grab[1])] : null, good: [x(lay.land.good[0]), x(lay.land.good[1])], bright: [x(lay.land.bright[0]), x(lay.land.bright[1])],
-        grabbed, landHit, jam, labels, gone: false,
+        grabbed, landHit, jam, labels, blink, gone: false,
       };
       return { draw: last, cues, rim };
     },
@@ -75,6 +75,8 @@ export function createBarController() {
     /** A jam: 'EARLY' or 'LATE' (the landing tap; the whole bar greys) or 'GRAB' (a grab tap after the cut-off: the lime
      * block greys and says LATE; the landing tap is still there). */
     jam(word) { if (word === 'GRAB') { grabbed = grabbed || 'jam'; if (last) last = { ...last, grabbed }; return; } jam = word; if (last) last = { ...last, jam }; },
+    /** Active-reload A2: an input the lifecycle refused: the marker blinks once. */
+    refuse() { blink++; if (last) last = { ...last, blink }; },
     get layout() { return lay; },
   };
   return ctl;
@@ -108,6 +110,8 @@ export const BAR_CSS = `
 #hud .tbar .why { position: absolute; left: 50%; top: 31px; font: 900 9px/1 system-ui, sans-serif; letter-spacing: 1px; color: #fff; text-shadow: 0 1px 0 #1B1F3B; transform: translateX(-50%); }
 #hud .tbar.jam .track, #hud .tbar.jam .blk { filter: grayscale(1); background-color: #8A8FA3; box-shadow: none; }
 #hud .tbar.jam .marker { animation: jjbarshake 0.15s linear; }
+#hud .tbar .marker.blink { animation: jjbarblink 0.24s steps(2, jump-none) 1; }
+@keyframes jjbarblink { 0% { opacity: 0.15; } 100% { opacity: 1; } }
 @keyframes jjbarshake { 0%, 100% { translate: 0; } 25% { translate: -3px; } 75% { translate: 3px; } }
 `;
 
@@ -118,7 +122,7 @@ export function createBarView(root) {
   const el = root.querySelector('.tbar');
   const q = (s) => el.querySelector(s);
   const past = q('.past'), good = q('.good'), lime = q('.lime'), gold = q('.gold'), cut = q('.cut'), td = q('.td'), marker = q('.marker'), lg = q('.lg'), ll = q('.ll'), why = q('.why');
-  let key = '', on = false, grabbed = null, landHit = null, jam = null;
+  let key = '', on = false, grabbed = null, landHit = null, jam = null, blink = 0;
   const span = (e, a, b) => { e.style.left = `${a.toFixed(1)}px`; e.style.width = `${Math.max(0, b - a).toFixed(1)}px`; };
   const hit = (e) => { e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); };
   return {
@@ -148,6 +152,7 @@ export function createBarView(root) {
         ll.style.left = `${((s.bright[0] + s.bright[1]) / 2).toFixed(0)}px`;
       }
       marker.style.transform = `translateX(${s.marker.toFixed(1)}px)`;
+      if ((s.blink || 0) !== blink) { blink = s.blink || 0; marker.classList.remove('blink'); void marker.offsetWidth; marker.classList.add('blink'); }
       if (s.grabbed && !grabbed) {
         grabbed = s.grabbed; lime.classList.add(grabbed === 'jam' ? 'jammed' : 'taken'); if (grabbed === 'perfect') hit(lime); past.style.width = `${s.marker.toFixed(1)}px`;
         if (grabbed === 'jam') { why.textContent = 'LATE'; why.classList.remove('fade'); void why.offsetWidth; why.classList.add('fade'); }

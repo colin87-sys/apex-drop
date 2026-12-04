@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { createTricks } from '../src/sim/tricks.js';
 import { createTricks as createTricksBefore } from './fixtures/tricks-before-c0.js';
 import { SET } from '../src/config.js';
+import { oldDirector } from './fill.mjs';
 
 const DT = 1 / 120;
 const PI = Math.PI;
@@ -45,7 +46,7 @@ function withConfig(patch, fn) {
 
 // ---- regression: COMMIT off and every take-off WOUND is the director as it was
 
-test('COMMIT off with every take-off WOUND reproduces the old director, event for event and angle for angle', () => {
+test('COMMIT off with every take-off WOUND reproduces the old director, event for event and angle for angle (TRICK.FILL off)', oldDirector(() => {
   const cases = [
     [2.65, [[0.15, 'left'], [0.5, 'up'], [0.85, 'up-right']], [2.0, 2.45]],
     [2.6, [[0.1, 'left'], [0.2, 'right']], null],
@@ -65,9 +66,9 @@ test('COMMIT off with every take-off WOUND reproduces the old director, event fo
       assert.deepEqual(b.res.tricks.map((t) => [t.name, t.base]), a.res.tricks.map((t) => [t.name, t.base]));
     }
   });
-});
+}));
 
-test('normal play turns no slower: with no set (SET) the spin follows the old director until the SET ceiling', () => {
+test('normal play turns no slower: with no set (SET) the spin follows the old director until the SET ceiling (TRICK.FILL off)', oldDirector(() => {
   for (const air of [0.6, 0.8, 1.0, 1.2, 1.5, 2.0, 2.5, 3.0]) {
     for (const dir of ['left', 'right', 'up', 'up-left']) {
       const a = fly(createTricksBefore, air, [[0.06, dir]], { hold: [0.26, air] });
@@ -82,7 +83,7 @@ test('normal play turns no slower: with no set (SET) the spin follows the old di
       assert.ok(b.res.e <= a.res.e + 1e-6 || b.res.e < 0.08, `${dir} on ${air} s lands as well (e ${b.res.e.toFixed(2)} vs ${a.res.e.toFixed(2)})`);
     }
   }
-});
+}));
 
 // ---- the tiers: the budget of 4.2, held flick at each air and tier
 
@@ -187,7 +188,7 @@ test('an opposite flick while the spin turns is a check: it ends on the next hal
   }
 });
 
-test('an opposite flick with nothing turning is a shifty; the same way again starts a tier lower', () => {
+test('an opposite flick with nothing turning is a shifty; the same way again starts a tier lower (TRICK.FILL off)', oldDirector(() => {
   const opp = fly(createTricks, 2.6, [[0.06, 'left'], [1.6, 'right']], { set: { tier: 3 } });
   const s = starts(opp.ev);
   assert.equal(s.length, 2);
@@ -196,9 +197,9 @@ test('an opposite flick with nothing turning is a shifty; the same way again sta
   assert.ok(!opp.res.tricks.some((t) => /^BS /.test(t.name)));
   const same = fly(createTricks, 3.2, [[0.06, 'left'], [0.9, 'left'], [1.9, 'left']], { set: { tier: 3 } });
   assert.deepEqual(starts(same.ev).map((e) => e.tier), ['WOUND', 'SET', 'POPPED']);
-});
+}));
 
-test('spin then flip and flip then spin are allowed; a frontflip after a backflip is not', () => {
+test('spin then flip and flip then spin are allowed; a frontflip after a backflip is not (TRICK.FILL off)', oldDirector(() => {
   const sf = fly(createTricks, 2.6, [[0.06, 'left'], [0.3, 'up']]);
   assert.deepEqual(sf.res.tricks.filter((t) => t.family !== 'other').map((t) => t.family), ['spin', 'flip']);
   const fs = fly(createTricks, 2.6, [[0.06, 'up'], [0.3, 'right']]);
@@ -213,7 +214,7 @@ test('spin then flip and flip then spin are allowed; a frontflip after a backfli
   const ct = fly(createTricks, 3.0, [[0.06, 'up'], [0.9, 'left'], [1.0, 'down']]);
   assert.ok(ct.ev.some((e) => e.type === 'trick-flourish' && e.kind === 'counter'));
   assert.ok(!ct.res.tricks.some((t) => /FRONTFLIP/.test(t.name)));
-});
+}));
 
 test('touching something frees both signs and gives the next trick POPPED at least', () => {
   const t = fly(createTricks, 3.0, [[0.06, 'left'], [1.6, 'right']], { touches: [1.5], set: { tier: 0 } });

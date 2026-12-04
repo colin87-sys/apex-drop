@@ -8,6 +8,7 @@ import { createScore } from '../src/sim/score.js';
 import { createControl } from '../src/input/control.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import { PUMP, BOOST, CHAIN } from '../src/config.js';
+import { oldDirector } from './fill.mjs';
 
 const DT = 1 / 120;
 
@@ -80,7 +81,7 @@ test('boost: tricks fill the meter, a full meter buys a 2 s burst (double tap), 
   assert.equal(taps(BOOST.DOUBLE_TAP_MS + 50, 1).boost, false, 'too slow');
 });
 
-test('chain: flick tricks raise the multiplier a step each, up to three an air; SKETCHY drops one step; a bank clears it', () => {
+test('chain: flick tricks raise the multiplier a step each, up to three an air; SKETCHY drops one step; a bank clears it (TRICK.FILL off)', oldDirector(() => {
   const ev = [];
   const r = { time: 0, switch: false };
   const tr = createTricks(r, (e) => ev.push(e));
@@ -129,7 +130,7 @@ test('chain: flick tricks raise the multiplier a step each, up to three an air; 
   for (let i = 0; i < 5.2 / DT; i++) s.step(DT, rr); // controls fix: the line banks after 4 s + a 1 s fade (was 2 s)
   assert.equal(s.line, null);
   assert.equal(tr.chainMul(), 1, 'cleared by the bank');
-});
+}));
 
 test('LINE link: features within the window raise it, a lane switch adds steps, a quiet window drops one; stakes; the finish card', async () => {
   const { LINK, LANE_STAKES, MEDALS } = await import('../src/config.js');
