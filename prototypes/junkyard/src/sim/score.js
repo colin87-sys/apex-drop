@@ -15,6 +15,8 @@ const isRail = (id) => !!id && RAIL_BY_ID.has(id);
 
 // Lane stakes (FABLE-LANE-THEMES-PLAN.md 3.3, stage L1): the take-offs whose airs are the yard's `wallAir` (quarters,
 // banks, pipe walls, spines, and a kicker whose layout family is TRANS: The Scoop)
+// Pipe plan P6: the pipe's walls (the wall chain and PIPE AIR)
+const PIPE_WALLS = new Set(QUARTERS.filter((q) => q.pipe).map((q) => q.id));
 const TRANS_TAKEOFFS = new Set([...QUARTERS, ...SPINES, ...KICKERS.filter((k) => k.fam === 'TRANS')].map((f) => f.id));
 /** The lane's stake on one entry: a stake multiplies only its own family (rule 1 of the plan's 3.3).
  *  ctx: { air: s of air the trick was landed from, from: the take-off's feature id, on, out: a spin onto or off a
@@ -72,6 +74,7 @@ export function createScore() {
     // fun pass 1e: the clock, the lane, the LINE link multiplier and this run's tally per lane
     time: 0, lane: null, // null until the first step with a position: no lane stake
     link: { steps: 0, at: -1e9 },
+    walls: { n: 0, at: -1e9 }, // pipe plan P6: the wall chain
     run: newRun(),
   };
   // air plan S1: the run's numbers for the finish card (best entry, tricks and names, the peak multiplier, what was used)
@@ -86,6 +89,17 @@ export function createScore() {
     if (m > before + 1e-9) s.out.push({ type: 'mult-up', why, mult: m });
   }
   const linkMul = () => 1 + LINK.STEP * s.link.steps;
+  /** Pipe plan P6: the walls in the current run of walls (0 once CHAIN_GAP s have passed since the last). */
+  const wallsNow = () => (s.time - s.walls.at <= PIPE.CHAIN_GAP + 1e-9 ? s.walls.n : 0);
+  const wallChainMul = () => 1 + PIPE.CHAIN_STEP * Math.max(0, Math.min(wallsNow(), PIPE.CHAIN_WALLS) - 1);
+  /** A pipe wall counted for the chain: an air, a push-off, a hop, a plant or a lip slash. */
+  function wallHit(id) {
+    if (!PIPE_WALLS.has(id)) return false;
+    s.walls.n = Math.min(PIPE.CHAIN_WALLS, wallsNow() + 1);
+    s.walls.at = s.time;
+    s.out.push({ type: 'walls', n: s.walls.n, mult: wallChainMul() });
+    return true;
+  }
   const maxSteps = Math.round((LINK.MAX - 1) / LINK.STEP);
   /** A feature hit: within LINK.WINDOW of the last, the LINE multiplier rises a step. */
   function feature() {
@@ -128,7 +142,8 @@ export function createScore() {
     const rep = n === 1 || family === 'speed' || opts.noRepeat ? 1 : n === 2 ? SCORE.REPEAT_2 : SCORE.REPEAT_N;
     // the lane's stake (lane themes L1: only its own family) and the LINE link multiplier
     const stake = stakeOf(s.lane, opts.stake || family, opts);
-    const pts = Math.round(base * rep * (s.flowOn ? SCORE.FLOW_MUL : 1) * stake * linkMul());
+    // (pipe plan P6: opts.pipe, an entry from a pipe wall, takes the wall chain)
+    const pts = Math.round(base * rep * (s.flowOn ? SCORE.FLOW_MUL : 1) * stake * linkMul() * (opts.pipe ? wallChainMul() : 1));
     L.raw += pts;
     if (family !== 'speed' && (!opts.ground || guard.groundEntry())) L.timer = LINE_LIFE;
     s.run.lanes[s.lane || 'main'] += pts;
@@ -243,6 +258,10 @@ export function createScore() {
         s.lastTakeoff = { from: e.from || null, kind: e.kind, perfect: !!e.perfect };
         if (e.from && e.kind !== 'hop' && e.kind !== 'hop-on') feature();
         linked();
+        // pipe plan P6: an air off a pipe wall counts for the wall chain, and its height over the lip scores PIPE AIR
+        if (e.kind === 'quarter' && wallHit(e.from) && e.over >= PIPE.AIR_FROM - 1e-9) {
+          add('PIPE AIR', 'wall', Math.min(PIPE.AIR_MAX, PIPE.AIR_PER_M * e.over), { pipe: true, noRepeat: true });
+        }
         break;
       case 'lift': s.run = newRun(); break;
       // fun pass 1f: a line tag sprayed with a trick, and the lane's full set in one run
@@ -258,13 +277,14 @@ export function createScore() {
         // control review L1: a landing touch multiplies the grade's own multiplier (STOMPED x1.25, GOOD x1.1)
         const mul = (GRADE_MUL[e.grade] || 1) * (STOMP_MUL[e.stomp] || 1);
         // fun pass 1d: the chain; lane themes L1: the air time and the take-off pick the stake
-        for (const t of e.tricks || []) add(t.name, t.family, t.base * mul * (t.mult || 1), { air: e.airTime, from: e.from, on: t.on, out: t.out });
+        const pipe = PIPE_WALLS.has(e.from); // (pipe plan P6: tricks off a pipe wall take the wall chain)
+        for (const t of e.tricks || []) add(t.name, t.family, t.base * mul * (t.mult || 1), { air: e.airTime, from: e.from, on: t.on, out: t.out, pipe });
         if (e.tricks && e.tricks.length) s.out.push({ type: 'grade', grade: e.grade, ...(e.stomp ? { stomp: e.stomp } : {}) });
         s.lastLand = { sum: (e.tricks || []).reduce((a, t) => a + t.base * (t.mult || 1), 0), mul };
         // air plan S2: a plain air pays AIR (graded and stomped like a trick), and its STOMP its own entry
         if (!(e.tricks && e.tricks.length) && !e.rail && e.airTime >= SCORE.AIR_MIN) {
           const base = airPoints(e.airTime);
-          add(airName(e.airTime), 'air', base * mul, { air: e.airTime, from: e.from, stake: 'spin' });
+          add(airName(e.airTime), 'air', base * mul, { air: e.airTime, from: e.from, stake: 'spin', pipe });
           if (e.stomp === 'STOMPED') add('STOMPED', 'other', SCORE.STOMP_PLAIN);
           s.lastLand = { sum: base, mul, plain: true };
         }
@@ -288,7 +308,7 @@ export function createScore() {
           markIf(isLocked({ stance: g.last, stanceT: (g.held || {})[g.last] || 0, perfect: true }), 'LOCKED');
         }
         if (e.perfect) {
-          add('PERFECT POP', 'other', e.rail ? SCORE.PERFECT_POP_RAIL : SCORE.PERFECT_POP_KICKER, { noRepeat: SCORE.POP_NO_REPEAT });
+          add('PERFECT POP', 'other', e.rail ? SCORE.PERFECT_POP_RAIL : SCORE.PERFECT_POP_KICKER, { noRepeat: SCORE.POP_NO_REPEAT, pipe: PIPE_WALLS.has(e.wall) });
           s.line.perfects++;
           if (s.line.perfects >= 3) spot('perfects');
         }
@@ -340,7 +360,7 @@ export function createScore() {
       case 'bonk-tapped': add('BONK', 'other', JIB.BONK_TAPPED - SCORE.BONK); break;
       case 'slash': add('SLASH', 'other', SCORE.SLASH); break;
       // pipe plan P4: a push-off, a cutback, a wall hop, a handplant or a lip stall: a feature, family `wall`
-      case 'wall-trick': feature(); add(e.name, 'wall', e.points); break;
+      case 'wall-trick': { feature(); const p = wallHit(e.id); add(e.name, 'wall', e.points, { pipe: p }); break; }
       // FABLE-REVIEW 2a: on a contour wall, a lip slash and a high carve are hits (a box wall met has no `kind`)
       // FABLE-REVIEW 3.5: riding a box's top LINK.BOX_RIDE s links (ROOF RIDE scores its landing as before)
       case 'box-ride': feature(); break;
@@ -349,7 +369,7 @@ export function createScore() {
       case 'pump': if (s.line) s.line.timer = LINE_LIFE; break;
       case 'wall':
         // lane themes L1: family `wall` (the yard's stake)
-        if (e.kind === 'lip') { feature(); add('LIP SLASH', 'wall', SCORE.LIP_SLASH); }
+        if (e.kind === 'lip') { feature(); const p = wallHit(e.id); add('LIP SLASH', 'wall', SCORE.LIP_SLASH, { pipe: p }); }
         else if (e.kind === 'carve' && e.top >= PIPE.LINK_TOP * e.height) { feature(); add('WALL CARVE', 'wall', SCORE.WALL_CARVE); }
         break;
       case 'bonk':
@@ -502,6 +522,7 @@ export function createScore() {
   // controls fix: full while the link holds, then down to empty over its last LINK.FADE seconds
   s.linkTimer = () => (s.link.steps > 0 ? Math.max(0, Math.min(1, (LINK.WINDOW - (s.time - s.link.at)) / LINK.FADE)) : 0);
   s.multiplier = multiplier;
+  s.walls = wallsNow; // pipe plan P6: the walls in the current run of walls (0: none), for the WALLS chip
   /** Trick depth 3.4: the open line's style marks and the bonus they would add at the bank. */
   s.styleMarks = () => style.marks;
   s.styleBonus = () => (s.line ? style.bonus(lineTotal()) : 0);

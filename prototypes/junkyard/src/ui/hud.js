@@ -70,6 +70,9 @@ const CSS = `
 #hud .score .multx { font-size: 26px; line-height: 1; color: #B6F01E; -webkit-text-stroke: 1.2px var(--ink); text-shadow: 0 2px 0 var(--ink); display: inline-block;
   transition: transform 0.14s cubic-bezier(.2,1.8,.4,1), opacity 0.2s; }
 #hud .score .multx.bump { transform: scale(1.3); }
+/* pipe plan P6: the wall chain beside the line (WALLS x3), from the second wall of a run */
+#hud .score .walls { display: none; margin-left: 6px; font: 900 13px/1 system-ui, sans-serif; color: #5FE6FF; -webkit-text-stroke: 0.8px var(--ink); text-shadow: 0 1px 0 var(--ink); vertical-align: middle; }
+#hud .score .walls.show { display: inline-block; }
 #hud .score .multx.reset { animation: jjreset 0.4s ease-out; }
 @keyframes jjreset { 0% { color: #fff; transform: scale(1.4); } 100% { color: #B6F01E; transform: scale(1); } }
 #hud .score .why { height: 14px; margin-top: 3px; font: 800 11px/14px system-ui, sans-serif; letter-spacing: 1px; color: #B6F01E; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink);
@@ -311,7 +314,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   root.innerHTML = `
     <button class="pause" aria-label="Pause"></button>
     <div class="score"><div class="run"><span>0</span><em></em><b class="pace"><i></i></b></div>
-      <div class="row"><span class="multx">x1</span><div class="chip total"><span>0</span></div></div>
+      <div class="row"><span class="multx">x1</span><div class="chip total"><span>0</span></div><span class="walls"></span></div>
       <div class="why"></div><div class="clock"><i></i></div><div><span class="chip mult"><span>x1</span></span></div>
       <div class="flow"><i></i></div><div class="flowword">FLOW</div><div class="banked"></div>
       <div><span class="chip chain"><span><i>CHAIN x1</i><em class="pips"></em></span></span></div>
@@ -381,6 +384,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
 
   const boostEl = $('.boost'), boostBar = $('.boost .bar i'), boostLbl = $('.boost .lbl');
   const chainEl = $('.chain'), chainText = $('.chain i'), chainPips = $('.chain .pips');
+  const wallsEl = $('.score .walls'); let shownWalls = 0;
   const trickEl = $('.trickname'), trickText = $('.trickname b'), trickSub = $('.trickname small');
   const ringEl = $('.landring'), ringBand = $('.landring .band'), ringFill = $('.landring .fill');
   const RING_C = 2 * Math.PI * 44;
@@ -470,6 +474,13 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       boostEl.classList.toggle('full', full);
       boostEl.classList.toggle('on', on);
       boostLbl.textContent = on ? 'BOOST!' : full ? 'BOOST  ·  DOUBLE TAP' : 'BOOST';
+    },
+    /** Pipe plan P6: the walls in the current run of pipe walls, `WALLS xN` from the second (hidden under 2). */
+    setWalls(n) {
+      if (n === shownWalls) return;
+      shownWalls = n;
+      wallsEl.textContent = n >= 2 ? `WALLS x${n}` : '';
+      wallsEl.classList.toggle('show', n >= 2);
     },
     /** Fun pass 1d: the trick chain multiplier (hidden at x1); bumps when it rises. Controls fix: with its steps as pips. */
     setChain(mult, steps = 0, max = 4) {
