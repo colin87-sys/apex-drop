@@ -61,6 +61,7 @@ const KNOWN = [
   ['CTA2', 'crash', 'harness (N3): as CTR1, the fallback start is the main line at pz 267, 300 m above it'],
   ['CTA2', 'crash-after', 'harness (N3): as CTR1'],
   ['BTA21', 'crash', 'harness (N3): blockRight\'s Hop bar BTR10 (pz 725 to 739) takes the line point at pz 721 its start used; the fallback is the main line at pz 655, across the Block Hop container'],
+  ['LSA16', 'flat-landing', 'layout (N3): the Chute wedge lands on the edge of the chute face: from the yard start (pz 1890, 70 km/h) the base lands at pz 1970 on 33 degrees and this branch 1.2 m short on 8 degrees, 1.77 s of air (the yard run upstream changed by the two transfer rails)'],
   ['YDR7', 'slow-out', 'layout (N3): the idle rider grinds the Plumb bar YDR8 first and reaches the Crate bar at 33 km/h, so it leaves at the grind minimum, 29 km/h (a player can pop YDR8 to YDR7: gapTo)'],
 ];
 // causes that are measured and reported but do not fail the test: 4 to 5 s to the next hit (FLOW-RULES's planned
