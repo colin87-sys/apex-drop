@@ -155,6 +155,9 @@ export function riderState(r, { zone = false, paused = false } = {}) {
     set: typeof r.setView === 'function' ? r.setView() : null, duck: (r.duckT || 0) > 0,
     // pipe plan P3: riding up a locked wall (the transition crouch)
     wallLock: !!(r.wallRide && r.wallRide.lock && r.wallRide.ws > 0),
+    // pipe plan P4: planted or stalled on a lip (clips C8 and C9 when the animation thread ships them; until then the
+    // preload pose, with the name on screen)
+    plant: r.wallRide && r.wallRide.plant ? r.wallRide.plant.name : null,
   };
 }
 
@@ -275,7 +278,7 @@ export function createRiderAnim() {
         // regular stance: the toes face the rider's right, so a right turn is a toeside carve (flipped when switch)
         const toe = s.switch ? -st : st;
         const tuck = smooth01((s.speed - ANIM.TUCK_FROM) / (ANIM.TUCK_FULL - ANIM.TUCK_FROM));
-        const special = s.press ? 'board_butter' : s.zone ? 'board_preload' : null;
+        const special = s.press ? 'board_butter' : s.zone || s.plant ? 'board_preload' : null;
         if (special) set(special, 1);
         else {
           // the duck (a drag down kept, not a butter) loads into the preload as it charges

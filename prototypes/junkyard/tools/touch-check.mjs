@@ -212,7 +212,7 @@ async function stagePipe(page, { visit = 1, when = 'gold', slow = 0 } = {}) {
     g.start();
     window.__inp = [];
     const ci = g.control.input.bind(g.control);
-    g.control.input = (rr) => { const i = ci(rr); const sig = ['pop', 'tap', 'slash'].filter((n) => i[n]).concat(['flick', 'popDir', 'preFlick', 'release'].filter((n) => i[n]).map((n) => `${n}:${i[n]}`)); if (sig.length) window.__inp.push({ sig: sig.join(' '), mode: rr.mode, wall: !!rr.wallRide, zone: !!rr.wallZone }); return i; };
+    g.control.input = (rr) => { const i = ci(rr); const sig = ['pop', 'tap', 'slash'].filter((n) => i[n]).concat(['flick', 'popDir', 'preFlick', 'release', 'push'].filter((n) => i[n]).map((n) => `${n}:${i[n]}`)); if (sig.length) window.__inp.push({ sig: sig.join(' '), mode: rr.mode, wall: !!rr.wallRide, zone: !!rr.wallZone }); return i; };
     if (slow) {
       const fr = g.frame; let held = 0;
       g.frame = (dt, p) => { if (!r.wallRide && r.mode === 'RIDE' && held < 200 && r.z < 1000) { r.speed = Math.min(r.speed, slow); r.heading = Math.sign(Math.sin(r.heading) || 1) * 0.8; held++; } fr(dt, p); };
@@ -509,6 +509,13 @@ const PIPE_ROWS = [
     expected: 'pipe plan P2: a pop with popDir up-left; its spin starts at the take-off (within 0.05 s)', check: (r) => thrownAt(r, 'up-left') },
   { name: 'pipe-gold-flick-up-right', stage: { visit: 4, when: 'gold' }, gesture: 'flick up-right in the gold zone (fourth wall)', play: (h) => h.flick(IDEAL['up-right'] + ERR['up-right']),
     expected: 'pipe plan P2: a pop with popDir up-right; its spin starts at the take-off (within 0.05 s)', check: (r) => thrownAt(r, 'up-right') },
+  // pipe plan P4: the push-off (a flick away from the wall, the left wall: right) and the handplant (a drag down kept
+  // through a slow lip)
+  { name: 'pipe-push-off', stage: { visit: 4, when: 'halfway' }, gesture: 'flick right (away) high on the fourth wall (the left one)', play: (h) => h.flick(IDEAL.right + ERR.right),
+    expected: 'pipe plan P4: a push take-off, PUSH-OFF on screen, landed back on the wall', check: (r) => { const k = r.events.find((e) => e.type === 'takeoff' && e.kind === 'push'); const l = k && r.events.find((e) => e.type === 'land' && e.t > k.t); return !!(k && l && hudAll(r.trace).some((x) => /PUSH-OFF/.test(x))); } },
+  { name: 'pipe-handplant', stage: { visit: 1, when: 'halfway', slow: 15.5 }, gesture: 'drag down 45 px and keep it 1.2 s, halfway up the first wall (entry held at 56 km/h)',
+    play: async (h) => { const f = await h.down(610, 215); for (let k = 1; k <= 5; k++) { await f.move(610, 215 + 9 * k); await h.run(40); } await h.run(1200); await f.up(); },
+    expected: 'pipe plan P4: HANDPLANT on the lip, then back down the wall', check: (r) => { const e = r.events.find((x) => x.type === 'wall-plant' && x.kind === undefined && x.name === 'HANDPLANT'); return !!e && hudAll(r.trace).some((x) => /HANDPLANT/.test(x)); } },
   // (pipe plan P5: the fourth wall's hands-off air on the level floor is too short for a flip, so the row pops it first)
   { name: 'pipe-air-flick-up', stage: { visit: 4, when: 'gold' }, gesture: 'tap in the gold zone, then flick up 0.15 s after leaving the lip (fourth wall)',
     play: async (h) => {

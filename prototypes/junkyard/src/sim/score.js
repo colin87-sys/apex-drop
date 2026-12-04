@@ -339,6 +339,8 @@ export function createScore() {
       }
       case 'bonk-tapped': add('BONK', 'other', JIB.BONK_TAPPED - SCORE.BONK); break;
       case 'slash': add('SLASH', 'other', SCORE.SLASH); break;
+      // pipe plan P4: a push-off, a cutback, a wall hop, a handplant or a lip stall: a feature, family `wall`
+      case 'wall-trick': feature(); add(e.name, 'wall', e.points); break;
       // FABLE-REVIEW 2a: on a contour wall, a lip slash and a high carve are hits (a box wall met has no `kind`)
       // FABLE-REVIEW 3.5: riding a box's top LINK.BOX_RIDE s links (ROOF RIDE scores its landing as before)
       case 'box-ride': feature(); break;
