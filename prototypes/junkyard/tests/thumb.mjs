@@ -34,7 +34,7 @@ export function createThumb({ mode = 'RIDE', rnd = Math.random, sampleMs = 8, ji
   const control = createControl(source);
   const queue = []; // [t, fn]
   let nextFrame = 1000 / 60, ids = 1;
-  h.rec = rec; h.control = control;
+  h.rec = rec; h.control = control; h.rider = rider; // (control review C1: tests set rider.kickerRun, rider.setZone)
   /** Advance the clock by ms: samples in order, a frame every 1/60 s. */
   h.run = (ms) => {
     const end = h.t + ms;
