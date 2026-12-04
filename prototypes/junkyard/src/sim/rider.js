@@ -19,6 +19,7 @@ import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
 import { createTricks } from './tricks.js';
+import { createJib, stanceCell, leanOf, columnOf } from './jib.js';
 import { shapeLaunch, perfectPopUp, popLaunch, snowWall } from './launch.js';
 import { airContacts, newContacts } from './collide.js';
 import { createObjectSense, ringFrom } from './objects.js';
@@ -344,6 +345,8 @@ export function createRider({ spawn = SPAWN } = {}) {
   const emit = (e) => { r.events.push({ t: r.time, ...e }); };
   const objects = createObjectSense(emit);
   const tricks = createTricks(r, emit);
+  // trick-depth stage 1: rail stances, switch-ups and the grind summary (src/sim/jib.js)
+  const jib = r.jib = createJib(emit);
   r.tricks = tricks;
   r.pressT = 0;
 
@@ -626,7 +629,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   // (physics audit C3: with the park's colliders, so r.landing.hit names a solid or overhead object ahead)
   const predict = () => predictAir(r, { rails: { ...r.air, exclude: r.time < r.excludeUntil ? r.air.exclude : null }, colliders: true });
 
-  function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false } = {}) {
+  function takeoff(vy, kind, { from = null, air = null, pop = false, perfect = false, trick = {} } = {}) {
     // park v2 (corrections C48, C54): off a mountain kicker the rider's speed is its speed along the lip, so the
     // launch keeps that speed in the lip's direction: horizontal v cos(lip), upward v sin(lip). (On the ground the
     // speed is the speed across the ground; the Scrap Garden's kickers launch as today.)
@@ -663,7 +666,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // control review C1: the take-off set from the approach, the duck and the pop (only off the snow)
     const set = r.pendingSet !== undefined ? r.pendingSet : setKind(kind) ? readSet({ pop, perfect }) : null;
     r.pendingSet = undefined;
-    tricks.takeoff(set);
+    tricks.takeoff(set, { from, ...trick }); // trick: a pop off a rail's { out, stance, onSide } (trick depth)
     r.takeoffSet = set;
     r.leanRing.length = 0; r.duckT = 0; r.duckKeep = 0;
     r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJudge = null;
@@ -792,10 +795,10 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   /** The end of an air (onto snow, a box or a rail): the landing snap, the grade and this air's tricks. */
-  function finishAir(cased = false) {
+  function finishAir(cased = false, landOpts = {}) {
     endContact();
     const stomp = judgeTouch(); // control review L1: the landing touch already made (or null)
-    const res = tricks.land();
+    const res = tricks.land(landOpts); // landOpts.on: a rail lock's stance (trick depth: spin ON)
     if (res.switched) r.switch = !r.switch;
     let grade = cased ? 'SKETCHY' : res.e < AIR.PERFECT_E && res.endedEarly >= AIR.PERFECT_EARLY ? 'PERFECT' : res.e < AIR.CLEAN_E ? 'CLEAN' : 'SKETCHY';
     // a STOMP saves a SKETCHY rotation (CLEAN, chain kept, no speed lost); a case it cannot save
@@ -911,6 +914,10 @@ export function createRider({ spawn = SPAWN } = {}) {
   // ---- GRIND: rails, ledges and pipes ----
   function startGrind(q, s, dir, how) {
     const a = railAt(q, s, _ra);
+    // trick depth: the stance the finger holds at the lock is the stance landed in (a wall ride has none)
+    const inp = r.input || {}, wall = q.shape === 'wall';
+    const lockStance = wall ? '5050' : stanceCell(leanOf(inp.steer || 0, 0, !!inp.pressDir), inp.pressDir || null);
+    let onSpin = null;
     const hs = r.mode === MODE.AIR ? Math.hypot(r.vx, r.vz) : r.speed;
     const fromAir = r.mode === MODE.AIR;
     const air = r.airTime;
@@ -923,32 +930,31 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.stats.grinds++;
     // a landing from the air grades like any other landing; a sloppy one costs speed (never under the rail minimum)
     if (fromAir) {
-      const res = finishAir();
+      const res = finishAir(false, { on: { stance: lockStance } });
+      if (res.onSide) onSpin = { side: res.onSide };
       r.speed = clamp(r.speed * landSpeedK(res), GRIND.SPEED_MIN, GRIND.SPEED_MAX);
       r.stats.landings++;
       emit({ type: 'land', grade: res.grade, airTime: air, from: r.takeoffFrom, surface: q.id, x: r.x, z: r.z, speed: r.speed, e: res.e, rail: true, tricks: res.tricks, finished: res.finished, absorbed: res.absorbed, switch: r.switch, ...stompFields(res) });
       afterLand(res, 'rail');
     }
     emit({ type: 'grind', rail: q.id, shape: q.shape, material: q.material, how, dir, speed: r.speed });
+    r.grind.style = jib.railStart({ wall, steer: inp.steer || 0, pressDir: inp.pressDir || null, on: onSpin });
     const gp = r.gapFrom && GAP_BY_RAIL[r.gapFrom];
     if (gp && gp.to === q.id) { r.stats.gaps++; emit({ type: 'gap', id: gp.id, label: gp.label, points: gp.points }); }
     r.airTime = 0; r.landing = null; r.hoop = null; r.gapFrom = null;
   }
 
-  function railStyle(g) {
-    if (g.press) return g.press;
-    return r.steer < -GRIND.STYLE_LEAN ? 'boardslide' : r.steer > GRIND.STYLE_LEAN ? 'lipslide' : '5050';
-  }
-
   /** Leave the rail: 'perfect' and 'pop' (a tap or flick) look for the next rail, 'end' hops off to the snow. */
-  function leaveRail(kind, flick = null) {
+  function leaveRail(kind, flick = null, { redirect = false } = {}) {
     const g = r.grind, q = g.q;
+    const sum = jib.railEnd(); // trick depth: the grind's stances, switch-ups and points
     const a = railAt(q, g.s, _ra);
     const tx = a.tx * g.dir, ty = a.ty * g.dir, tz = a.tz * g.dir;
     const th = Math.hypot(tx, tz) || 1;
     let heading = Math.atan2(tx, tz);
     const railVy = ty * r.speed;
     let up = kind === 'perfect' ? GRIND.PERFECT_POP_UP : kind === 'pop' ? GRIND.EARLY_POP_UP : GRIND.END_HOP_UP;
+    if (redirect) up = JIB.REDIRECT_UP; // a wall ride's flick down drops off it early
     if (kind === 'perfect') r.speed = clamp(r.speed * GRIND.PERFECT_POP_SPEED, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
     r.speed = clamp(r.speed * th, RIDE.SPEED_MIN, RIDE.SPEED_MAX); // horizontal part of the rail speed
     const next = q.gapTo && g.dir > 0 ? RAIL_Q_BY_ID[q.gapTo] : null;
@@ -966,39 +972,47 @@ export function createRider({ spawn = SPAWN } = {}) {
         heading = wrap(heading + away * GRIND.END_HOP_AWAY);
       }
     }
+    // REDIRECT: turned up to REDIRECT_TURN toward the fall line (heading 0 is straight downhill)
+    if (redirect) heading = wrap(heading - clamp(wrap(heading), -JIB.REDIRECT_TURN, JIB.REDIRECT_TURN));
     r.heading = heading;
     r.excludeUntil = r.time + GRIND.EXCLUDE_TIME;
-    emit({ type: 'grind-end', rail: q.id, how: kind, time: g.t, style: g.style });
+    emit({ type: 'grind-end', rail: q.id, how: kind, time: g.t, style: sum ? sum.last : g.style, sum });
     addMeter(BOOST.PER_RAIL + (kind === 'perfect' ? BOOST.PER_PERFECT_POP : 0));
     if (kind !== 'end') emit({ type: 'pop', perfect: kind === 'perfect', zone: kind === 'perfect' ? q.id : null, rail: q.id });
     r.grind = null; r.railZone = false;
     r.mode = MODE.RIDE; // takeoff switches to AIR at once
+    // trick depth + control review: a pop off a rail is a new take-off with its set from the rail: the slide's lean
+    // counts as the carve when the flick goes the same way (the plan's quarter credit); a flick is thrown
+    const fside = flick ? (flick.includes('left') ? -1 : flick.includes('right') ? 1 : 0) : 0;
+    const lean = sum ? (columnOf(sum.last) || sum.lean) : 0;
+    if (kind !== 'end') r.pendingSet = { carve: fside && lean === fside ? lean : 0, flat: false, loaded: false, perfect: kind === 'perfect', thrown: !!flick, dir: null };
     takeoff(Math.max(up * 0.6, up + railVy), kind === 'end' ? 'rail-end' : kind === 'perfect' ? 'perfect-pop' : 'pop',
-      { from: q.id, air: { exclude: q.id, off: kind === 'end', target } });
+      { from: q.id, air: { exclude: q.id, off: kind === 'end', target },
+        trick: flick && sum ? { out: true, stance: sum.last, onSide: sum.on ? sum.on.side : null } : {} });
+    if (kind !== 'end') tricks.touched(); // touching the rail frees the spin commitment
     r.gapFrom = kind !== 'end' ? q.id : null;
-    // popping off with a sideways or diagonal flick spins (or corks) off the rail
-    if (flick) { r.landing = predict(); r.landingAt = r.time; tricks.flick(flick, airLeft()); }
+    // popping off with a sideways or diagonal flick spins (or corks) off the rail: a spin OUT
+    if (flick) { r.landing = predict(); r.landingAt = r.time; tricks.flick(flick, airLeft(), { thrown: true }); }
   }
 
   function stepRail(dt, input) {
     const g = r.grind, q = g.q;
     const target = clamp(input.steer || 0, -1, 1);
     r.steer += clamp(target - r.steer, -RIDE.STEER_FOLLOW * dt, RIDE.STEER_FOLLOW * dt);
-    // presses: holding a drag down presses the nose, doing it again the tail; a flick down swaps them
-    if (input.press && !r.pressHeld) { g.pressSeq++; g.press = g.pressSeq % 2 ? 'nosepress' : 'tailpress'; }
-    if (!input.press && r.pressHeld && !g.flipped) g.press = null;
-    if (input.flipPress) { g.press = g.press === 'nosepress' ? 'tailpress' : 'nosepress'; g.flipped = true; }
-    r.pressHeld = !!input.press;
-    const style = railStyle(g);
-    if (style !== g.style) { g.style = style; emit({ type: 'grind-style', rail: q.id, style }); }
-    r.lean = style === '5050' ? RIDE.LEAN_MAX * 0.3 * r.steer : 0;
-
     const a = railAt(q, g.s, _ra);
     const down = -a.ty * g.dir; // sin of the rail's downhill slope along the travel
     r.speed = clamp(r.speed + (GRIND.SLOPE_ACCEL * down - (q.friction ?? GRIND.FRICTION)) * dt, GRIND.SPEED_MIN, GRIND.SPEED_MAX);
     const left = g.dir > 0 ? q.length - g.s : g.s;
     g.zone = left / r.speed < GRIND.POP_ZONE_TIME;
     r.railZone = g.zone;
+    // trick depth stage 1: the stance pad (lean x press), switch-ups, the wall ride's redirect (src/sim/jib.js). The
+    // stance never changes the rail's speed
+    const act = jib.railStep(dt, input, { left: left / Math.max(1, r.speed) });
+    if (jib.rail) g.style = jib.rail.stance;
+    r.lean = g.style === '5050' ? RIDE.LEAN_MAX * 0.3 * r.steer : 0;
+    if (act && act.switched) r.switch = !r.switch;
+    if (act && act.pop) { leaveRail(g.zone ? 'perfect' : 'pop', act.side); return; }
+    if (act && act.redirect) { leaveRail('pop', null, { redirect: true }); return; }
     if (input.pop || input.flick) { leaveRail(g.zone ? 'perfect' : 'pop', input.flick || null); return; }
     const ds = r.speed * dt;
     if (ds >= left) { g.s = g.dir > 0 ? q.length : 0; leaveRail('end'); return; }
@@ -1085,6 +1099,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       let vy = (b.y - r.y + 0.5 * AIR.GRAVITY * T * T) / T;
       vy = Math.max(vy, GRIND.HOP_ON_MIN_UP, Math.sqrt(2 * AIR.GRAVITY * Math.max(0, b.y - r.y + 0.12)));
       r.heading = Math.atan2(b.x - r.x, b.z - r.z);
+      // trick depth: a pre-wind pending spins the hop-on (a spin ON): enough air for a finished 180, and the set
+      // (with the pre-wind's direction) starts the spin at the take-off
+      if (r.prewind && r.time - r.prewind.t <= JIB.PREWIND + 1e-9) { vy = jib.hopOnVy(vy); r.pendingSet = readSet(); }
       takeoff(vy, 'hop-on', { air: { exclude: null, off: false, target: q.id } });
       r.stats.hops++;
       emit({ type: 'hop', rail: q.id });
@@ -1776,6 +1793,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.stagger = Math.max(0, r.stagger - dt);
     if (input.boost) burst();
     input = landingTouch(input);
+    r.input = input; // trick depth: the stance at a rail lock reads the finger
     if (r.mode === MODE.AIR) stepAir(dt, input);
     else if (r.mode === MODE.GRIND) { if (r.grind.kind === 'tow') stepTow(dt, input); else stepRail(dt, input); }
     else stepRide(dt, input);

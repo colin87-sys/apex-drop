@@ -105,7 +105,7 @@ export function createJib(emit = () => {}) {
     const stance = wall ? '5050' : stanceCell(lean, pressDir);
     j.rail = { wall, t: 0, lean, stance, want: stance, wantT: 0, held: {}, counted: new Set(), switchUps: 0, on, pivot: null, redirect: false, lastSign: 1, mul: on ? 1 + JIB.RAIL_MUL_STEP : 1 };
     j.spinYaw = 0;
-    emit({ type: 'grind-style', style: stance });
+    if (stance !== '5050') emit({ type: 'grind-style', style: stance });
     return stance;
   };
 

@@ -94,7 +94,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   wipe.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity 0.12s linear;';
   document.body.appendChild(wipe);
 
-  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', ...(clock ? { now: clock, eventTime: false } : {}) });
+  // trick-depth stage 1: the recogniser knows the rider's mode (rail flicks, the confirm gate, the diagonal assist)
+  const gestures = attachGestures(canvas, { inAir: () => rider.mode === 'AIR', mode: () => rider.mode, ...(clock ? { now: clock, eventTime: false } : {}) });
   canvas.addEventListener('pointerdown', (e) => hud.touch(e.clientX, e.clientY, e.timeStamp), { passive: true });
   let startFinger = null;
   const source = {
@@ -107,6 +108,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     steer: () => gestures.steer(),
     holding: () => gestures.holding(),
     press: () => gestures.press(),
+    // trick depth stage 1: the rail stance pad's press (up: nose, down: tail). Not on the snow for now: there it
+    // would also switch on the duck (control review C1) and the ground presses, which are stage 2
+    pressDir: () => (rider.mode !== 'RIDE' ? gestures.pressDir() : null), // (in the air: the stance at a rail lock)
     grab: () => gestures.grab(),
   };
   const control = createControl(source);
