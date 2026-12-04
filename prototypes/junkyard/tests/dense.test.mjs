@@ -20,6 +20,9 @@ const zoneOf = (x, z) => (L.ZONES.find((q) => x >= q.px[0] && x < q.px[1] && z >
 const FLOOR = {
   'WINDLIP RIDGE': 14, 'THREE SISTERS': 16, 'THE CROSSROADS': 14, 'THE FLUME': 10, 'BACKCOUNTRY': 10,
   'BLOCKTOWN': 40, 'THE FORK': 14, 'PROVING LINE': 55, 'SCRAP GARDEN': 40, 'THE LAST SEND': 12,
+  // stage 4 (FABLE-REVIEW 3.6: the floors rise): the Crane Yard and Courts fields, the Luge. The Trough's 18 waits for
+  // the sim side's pipe sides (2a: tables on its decks reached by airing out of the pipe)
+  'CRANE YARD': 21, 'THE COURTS': 20, 'THE LUGE': 8, // stage 6: the Courts field and five yard pieces out (the clusters, physics and objects broke them)
 };
 const VIEW_TO = 2080; // the main line is checked down to here (the stages built so far)
 

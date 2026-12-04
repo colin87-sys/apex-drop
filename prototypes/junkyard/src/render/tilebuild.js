@@ -171,8 +171,9 @@ function counter() {
  * Level 1 and level 2: a regular grid of `step` over the piece, plus one ring for normals; level 1 splits cells
  * near features to half the step. Yields; returns the arrays.
  */
-export function* buildCoarse(level, x0, z0, { step: stepOver = 0, skirt = LEVELS[level].skirt } = {}) {
-  const { size, split: reach = 0 } = LEVELS[level];
+export function* buildCoarse(level, x0, z0, { step: stepOver = 0, skirt = LEVELS[level].skirt, size: sizeOver = 0 } = {}) {
+  const { split: reach = 0 } = LEVELS[level];
+  const size = sizeOver || LEVELS[level].size; // a level-1 quarter (64 m) stands beside level-0 tiles
   const step = stepOver || LEVELS[level].step;
   const C = counter();
   const n = size / step + 1; // vertices per side

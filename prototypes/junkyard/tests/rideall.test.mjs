@@ -43,7 +43,6 @@ const KNOWN = [
   ['BTR5', 'crash', 'layout: the roof ledge is reached by the ROOF GAP off BTK2; from the line the way passes BTD3 and BTD4'],
   ['BTR5', 'overshoot', 'layout: as above (the gap\'s kicker is ridden to reach the roof, past its landing)'],
   ['GDA1', 'crash-after', 'layout: steering back to the Garden line from the side rail cuts across container D2'],
-  ['GDA2', 'crash-after', 'layout: as GDA1, across D3'],
   // physics audit (launch law, cased landings, snow walls): new on the re-measured physics, each a layout call for the
   // L4 pass (the airs are shorter and flatter, so landings and gaps tuned on the old launches moved)
   ['WRM2', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-EXCAVATOR, now a wall on the snow'],
