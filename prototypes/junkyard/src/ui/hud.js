@@ -255,7 +255,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   const ringEl = $('.landring'), ringBand = $('.landring .band'), ringFill = $('.landring .fill'), markEl = $('.landmark');
   const RING_C = 2 * Math.PI * 44;
   let ringKey = '', ringFlashT = 0;
-  const hintEl = $('.grabhint'), hintCur = $('.grabhint .cur'), hintDirs = { method: $('.grabhint .u'), tail: $('.grabhint .d'), mute: $('.grabhint .l'), stalefish: $('.grabhint .r') };
+  const hintEl = $('.grabhint'), hintCur = $('.grabhint .cur'), hintDirs = { up: $('.grabhint .u'), down: $('.grabhint .d'), left: $('.grabhint .l'), right: $('.grabhint .r') };
   let trickTimer = 0, hintKey = '';
   const linkEl = $('.link'), linkMul = $('.link b'), linkLane = $('.link em'), linkBar = $('.link .bar i');
   const medalEl = $('.finish .medal'), moreEl = $('.finish .more');
@@ -266,15 +266,16 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     root,
     setSpeed(kmh) { const v = Math.round(kmh); if (v !== shownSpeed) { speed.textContent = String(v); shownSpeed = v; } },
     /** Line score, multiplier, Flow and the line timer, every frame. */
-    setLine({ total: t, mult: m, flow, flowOn, timer: tf, open, fade = 0 }) {
+    setLine({ total: t, mult: m, flow, flowOn, timer: tf, open, fade = 0, style = 0 }) {
       const fading = open && fade > 0;
       scoreEl.classList.toggle('fading', fading);
       tricks.classList.toggle('fading', fading);
       if (fading) scoreEl.style.setProperty('--fade', fade.toFixed(2));
       const v = Math.round(t);
       if (v !== shownTotal) { total.textContent = fmt(v); shownTotal = v; }
-      multText.textContent = `x${m % 1 ? m.toFixed(1) : m}`;
-      mult.style.visibility = open && m > 1 ? 'visible' : 'hidden';
+      // trick depth 3.4: the style the line has earned so far, paid at the bank
+      multText.textContent = `x${m % 1 ? m.toFixed(1) : m}${style > 0 ? ` · STYLE +${Math.round(style * 100)}%` : ''}`;
+      mult.style.visibility = open && (m > 1 || style > 0) ? 'visible' : 'hidden';
       flowBar.style.width = `${flow.toFixed(1)}%`;
       flowBox.classList.toggle('on', flowOn);
       flowWord.classList.toggle('on', flowOn);
@@ -344,7 +345,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       ringFlashT = performance.now() + (kind === 'STOMPED' ? 350 : 150);
     },
     grabHint(h) {
-      const key = h ? `${Math.round(h.at.x)},${Math.round(h.at.y)}|${h.grab}|${h.name}` : '';
+      // h: { at, name, labels: { up, down, left, right } (what each drag picks from here), sel: the drag picked }
+      const key = h ? `${Math.round(h.at.x)},${Math.round(h.at.y)}|${h.sel}|${h.name}|${Object.values(h.labels || {}).join()}` : '';
       if (key === hintKey) return;
       hintKey = key;
       hintEl.classList.toggle('on', !!h);
@@ -352,7 +354,10 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       const x = Math.min(innerWidth - 110, Math.max(110, h.at.x)), y = Math.min(innerHeight - 80, Math.max(130, h.at.y));
       hintEl.style.transform = `translate(${x.toFixed(0)}px, ${y.toFixed(0)}px)`;
       hintCur.textContent = h.name;
-      for (const [k, el] of Object.entries(hintDirs)) el.classList.toggle('sel', k === h.grab);
+      for (const [k, el] of Object.entries(hintDirs)) {
+        if (h.labels && h.labels[k]) el.textContent = h.labels[k];
+        el.classList.toggle('sel', k === h.sel);
+      }
     },
     /** Fun pass 1e: the LINE link multiplier, its timer (0..1) and the lane's name. */
     setLink(mult, timer, lane) {
@@ -400,8 +405,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       while (chips.length > 4) chips.shift().remove();
     },
     /** The line banked: clear the list and show the banked total under the score for a moment. */
-    bank({ total: t }) {
-      banked.textContent = `+${fmt(t)}`;
+    bank({ total: t, line = t, style = 0 }) {
+      banked.textContent = style > 0 ? `+${fmt(line)} + STYLE ${fmt(style)}` : `+${fmt(t)}`;
       banked.style.opacity = '1';
       if (!sticky) setTimeout(() => { banked.style.opacity = '0'; }, 1500);
       for (const c of chips.splice(0)) { c.style.opacity = '0'; setTimeout(() => c.remove(), 300); }

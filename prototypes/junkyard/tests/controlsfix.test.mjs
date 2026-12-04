@@ -9,7 +9,9 @@ import { MODE } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import { GESTURE, TRICK, CHAIN, SCORE, LINK } from '../src/config.js';
 import { createScore } from '../src/sim/score.js';
-import { FLICKS, GRABS, guideFirstRun } from '../src/ui/guide.js';
+import { FLICKS, GRAB_PLACES, GRAB_DRAGS, STANCE_PAD, PAGES, guideFirstRun } from '../src/ui/guide.js';
+import { grabOf, grabLabel } from '../src/sim/tricks.js';
+import { STANCE_NAMES, stanceCell } from '../src/sim/jib.js';
 import { gardenRider } from './garden.mjs';
 
 const DT = 1 / 120;
@@ -271,14 +273,18 @@ test('the "How to trick" guide says what the gestures do, and shows itself once 
     const want = { 'BS SPIN': /^BS \d+$/, 'FS SPIN': /^FS \d+$/, BACKFLIP: /BACKFLIP/, FRONTFLIP: /FRONTFLIP/, CORK: /CORK/, RODEO: /RODEO/ }[label];
     assert.match(name, want, `${deg} degrees (${dir}): ${name}`);
   }
-  for (const [deg, label] of GRABS) {
-    const rec = createRecognizer({ inAir: () => true });
-    rec.down(1, 400, 200, 0);
-    for (let t = 8; t <= 200; t += 8) rec.tick(t);
-    const [dx, dy] = at(deg, 50);
-    rec.move(1, 400 + dx, 200 + dy, 260); rec.tick(260);
-    assert.equal(rec.grab, { METHOD: 'method', TAIL: 'tail', MUTE: 'mute', STALEFISH: 'stalefish' }[label]);
-  }
+  // control review C2: each place and drag on page 1 names the grab the director gives (riding forward)
+  const GN = { MELON: 'melon', MUTE: 'mute', STALEFISH: 'stalefish', INDY: 'indy', 'NOSE GRAB': 'nose', 'TAIL GRAB': 'tail' };
+  for (const [row, col, label] of GRAB_PLACES) assert.equal(grabOf(null, { row, col }, true), GN[label], `${row} ${col}`);
+  for (const [dir, label] of GRAB_DRAGS) assert.equal(grabOf(dir, null, true), GN[label], dir);
+  assert.equal(grabLabel('melon', true), 'METHOD');
+  // page 2: the stance pad drawn is the one jib.js reads (rows press up / none / down, columns lean -1 / 0 / 1)
+  STANCE_PAD.forEach((row, i) => row.forEach((label, j) => assert.equal(STANCE_NAMES[stanceCell(j - 1, [ 'up', null, 'down' ][i])], label, `${i},${j}`)));
+  // the rail page covers the new rail gestures, the snow page the ground ones
+  const txt = (p) => p.list.map(([k, v]) => `${k} ${v}`).join(' | ');
+  assert.deepEqual(PAGES.map((p) => p.tag), ['IN THE AIR', 'ON A RAIL', 'ON THE SNOW']);
+  for (const w of [/SLIDE YOUR THUMB/, /switch-up/, /SPIN ON/, /SPIN OUT/, /270/, /RAIL x1.25/]) assert.match(txt(PAGES[1]), w);
+  for (const w of [/manual/, /butter/, /OLLIE or NOLLIE/, /wall tap/, /TAPPED BONK/, /STYLE/]) assert.match(txt(PAGES[2]), w);
   const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   assert.equal(guideFirstRun(storage), true);

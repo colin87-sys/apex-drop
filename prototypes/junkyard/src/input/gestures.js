@@ -10,6 +10,16 @@ const DIRS = ['right', 'down-right', 'down', 'down-left', 'left', 'up-left', 'up
 /** Trick depth: the grab each of the eight cells of the hold's drag picks (the four diagonals past JIB.GRAB_DIAG_PX). */
 export const GRAB_CELLS = { right: 'stalefish', down: 'tail', left: 'mute', up: 'method', 'up-left': 'nose', 'up-right': 'crail', 'down-left': 'seatbelt', 'down-right': 'roastbeef' };
 const CELL_DEG = { right: 0, 'down-right': 45, down: 90, 'down-left': 135, left: 180, 'up-left': 225, up: 270, 'up-right': 315 };
+const CELL_DIR = Object.fromEntries(Object.entries(GRAB_CELLS).map(([d, g]) => [g, d]));
+/**
+ * Control review C2: where a second finger put down in the air touched: { row: 'top' | 'bottom', col: 'left' |
+ * 'right' }, split at JIB.GRAB_ROW_SPLIT of the screen height (a thumb reaches about 60% up) and at the middle.
+ * `size` { w, h } (CSS px); null without one.
+ */
+export function placeOf(x, y, size) {
+  if (!size || !(size.w > 0) || !(size.h > 0)) return null;
+  return { row: y < size.h * JIB.GRAB_ROW_SPLIT ? 'top' : 'bottom', col: x < size.w / 2 ? 'left' : 'right' };
+}
 const angDiff = (a, b) => { const d = Math.abs(((a - b) % 360 + 360) % 360); return d > 180 ? 360 - d : d; };
 
 /**
@@ -78,11 +88,11 @@ export function flickDirection(dx, dy) {
  * fast (inside FLICK_FAST_MS_*) fires at once, a slower one only if the finger lifts or carries on to
  * JIB.FLICK_CONFIRM_PX within JIB.FLICK_CONFIRM_MS; a finger that stops short is a stance or press drag, not a flick.
  */
-export function createRecognizer({ inAir = () => false, mode = null } = {}) {
+export function createRecognizer({ inAir = () => false, mode = null, screen = null } = {}) {
   const fingers = new Map(); // id -> finger
   const events = [];
   const R = {
-    steer: 0, press: false, holding: false, grab: null, holdAt: null, pressDir: null, grabCell: null,
+    steer: 0, press: false, holding: false, grab: null, holdAt: null, pressDir: null, grabCell: null, grabDir: null, grabPlace: null,
     get fingers() { return fingers.size; },
     drain() { return events.splice(0, events.length); },
   };
@@ -108,7 +118,12 @@ export function createRecognizer({ inAir = () => false, mode = null } = {}) {
 
   function update(t) {
     const f = primary();
-    if (!f) { R.steer = 0; R.press = false; R.pressDir = null; R.grabCell = null; return; }
+    if (!f) {
+      // no finger down: nothing held (before C2 `holding` and `grab` kept their last values until the next touch)
+      R.steer = 0; R.press = false; R.pressDir = null; R.holding = false; R.grab = null; R.holdAt = null;
+      R.grabCell = null; R.grabDir = null; R.grabPlace = null;
+      return;
+    }
     if (Number.isFinite(t)) f.lastT = t;
     pressState(f, f.lastT);
     R.pressDir = f.pressDir;
@@ -119,9 +134,11 @@ export function createRecognizer({ inAir = () => false, mode = null } = {}) {
     R.press = f.y - f.ay > GESTURE.PRESS_PX && !f.flicked;
     R.holding = [...fingers.values()].some((g) => g.holding);
     // the grab: where the holding finger sits relative to where the hold began
-    R.grab = null; R.holdAt = null; R.grabCell = null;
-    for (const g of fingers.values()) {
-      if (!g.holding) continue;
+    R.grab = null; R.holdAt = null; R.grabCell = null; R.grabDir = null; R.grabPlace = null;
+    // control review C2: a second finger put down in the air (it chose a place) wins over a thumb held from the ride
+    let hand = null;
+    for (const g of fingers.values()) if (g.holding && (!hand || (g.place && !hand.place))) hand = g;
+    for (const g of hand ? [hand] : []) {
       R.holdAt = { x: g.hx, y: g.hy };
       const gx = g.x - g.hx, gy = g.y - g.hy;
       R.grab = Math.hypot(gx, gy) < GESTURE.GRAB_DEAD_PX ? 'indy'
@@ -131,6 +148,11 @@ export function createRecognizer({ inAir = () => false, mode = null } = {}) {
       g.cell = grabCellOf(gx, gy, g.cellOuter && g.speed < GESTURE.FLICK_REARM_SPEED ? g.cell : null);
       g.cellOuter = Math.hypot(gx, gy) >= JIB.GRAB_DIAG_PX;
       R.grabCell = g.cell;
+      // control review C2: the drag as a direction (null while still), and where a finger put down in the air
+      // touched (a finger that flicked, or was down through the take-off, did not choose its place)
+      // (from a chosen place the drag must reach GRAB_DIAG_PX before it changes the grab, so a settling thumb does not)
+      R.grabDir = g.place && !g.cellOuter ? null : CELL_DIR[g.cell] || null;
+      R.grabPlace = g.place || null;
       break;
     }
   }
@@ -235,6 +257,7 @@ export function createRecognizer({ inAir = () => false, mode = null } = {}) {
         // the drag that picks the grab counts from where the finger went down in the air (or was at the take-off)
         if (f.flicked) { f.hx = f.x; f.hy = f.y; } else if (f.airDown) { f.hx = f.sx; f.hy = f.sy; } else { f.hx = f.hx0; f.hy = f.hy0; }
         f.cell = null; f.cellOuter = false;
+        f.place = !f.flicked && f.airDown ? placeOf(f.hx, f.hy, screen && screen()) : null;
         emit({ type: 'hold-start', id: f.id, x: f.x, y: f.y, t });
       }
     }
@@ -271,7 +294,7 @@ export function createRecognizer({ inAir = () => false, mode = null } = {}) {
  * Keyboard: A/D (or left/right while Shift is up) steer, Space taps, arrow keys flick, Shift holds, S presses.
  */
 export function attachGestures(canvas, { inAir, mode = null, now = () => performance.now(), eventTime = true } = {}) {
-  const rec = createRecognizer({ inAir, mode });
+  const rec = createRecognizer({ inAir, mode, screen: () => ({ w: canvas.clientWidth || innerWidth, h: canvas.clientHeight || innerHeight }) });
   // time each sample by when the touch happened, not when a busy main thread got round to it (tools that drive the
   // frames pass their own clock and eventTime: false, so every sample is timed by that clock)
   const stamp = (e) => (eventTime && e.timeStamp > 0 && Math.abs(e.timeStamp - now()) < 5000 ? e.timeStamp : now());
@@ -358,6 +381,10 @@ export function attachGestures(canvas, { inAir, mode = null, now = () => perform
     pressDir() { return rec.pressDir || (keys.press ? 'down' : keys.pressUp ? 'up' : null); },
     /** Trick depth: the 8-way grab while holding (the keyboard's hold gives the 4-way one). */
     grabCell() { return rec.grabCell || (keys.shift ? (keys.left ? 'mute' : keys.right ? 'stalefish' : 'indy') : null); },
+    /** Control review C2: the hold's drag direction (null while still; A/D on the keyboard: left, right). */
+    grabDir() { return rec.holding ? rec.grabDir : keys.shift ? (keys.left ? 'left' : keys.right ? 'right' : null) : null; },
+    /** Control review C2: where a finger put down in the air touched ({ row, col }), or null. */
+    grabPlace() { return rec.grabPlace; },
     detach() {
       canvas.removeEventListener('pointerdown', onDown, opts);
       canvas.removeEventListener('pointermove', onMove, opts);

@@ -20,7 +20,9 @@
 //   release   one step, 'up' | 'down': the pressing finger lifted (decision 3: a charged press then pops)
 //   popPress  with pop from a flick up: the press that flick came from (a flick resets the anchor, so pressDir is
 //             already null that step; a tap pop from a press still sees pressDir)
-//   grabCell  the 8-way grab while holding (source.grabCell); `grab` stays the 4-way one until stage 3
+//   grabCell  the 8-way grab while holding (source.grabCell); `grab` the old 4-way one (tests, the debug sheet)
+//   grabDir, grabPlace  control review C2 (when the source has grabDir): the drag direction and the second
+//             finger's place; the rider names the grab from them by board geometry (tricks.js grabOf)
 //
 // Control review C1 (FABLE-CONTROL-SCHEME-REVIEW 3.6, 4.1): the take-off.
 //   lean      the finger's lean, always whole (the rider reads the approach's carve from it)
@@ -85,6 +87,8 @@ export function createControl(source) {
         grabCell: source.grabCell ? source.grabCell() : null,
         hold: source.holding ? source.holding() : false,
         grab: source.grab ? source.grab() : null,
+        // control review C2: with grabDir in the source, tricks.js names the grab by board geometry (grabOf)
+        ...(source.grabDir ? { grabDir: source.grabDir(), grabPlace: source.grabPlace ? source.grabPlace() : null } : {}),
       };
     },
   };
