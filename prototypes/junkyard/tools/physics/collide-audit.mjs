@@ -135,7 +135,7 @@ function test(r, tag) {
   }
 }
 // ---- (1) the lines ----
-const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingMiddle'];
+const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingRight'];
 let nRuns = 0;
 for (const line of LINES) for (const style of ['idle', 'hot']) for (const seed of [0, 1, 2]) {
   const hot = style === 'hot';

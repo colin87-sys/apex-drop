@@ -23,7 +23,8 @@ export const SCENERY_BOXES = [
   { id: 'LIFT-TOP', name: 'Lift top station', c: [22, -24], sx: 6, sz: 2.6, H: 6, colour: '#D9A22B' },
   // step 6: the split sign on the crest, where the three lines part: left the Yard (yellow), straight on the main
   // line (pink), right the Courts (cyan). The flag rows down each side are in craneyard.js and courts.js.
-  { id: 'WR-SPLIT', name: 'Split sign', kind: 'splitsign', c: [0, 30], sx: 8, sz: 0.3, H: 3.2, colour: '#2b2f38' },
+  // lane themes L4 (FABLE-LANE-THEMES-PLAN 3.5): a lane sign over the drop-in, 3 s before the split at the Tee (was at pz 30)
+  { id: 'WR-SPLIT', name: 'Split sign', kind: 'lanesign', c: [0, 16], sx: 7.8, sz: 0.3, H: 3.2, colour: '#2b2f38', panels: [['FLOW', -1], ['AIR', 0], ['STREET', 1]] },
 ];
 
 // ---- Dense park: the fields beside the Knoll and the Windlip (layout/field.js) ----
@@ -71,7 +72,7 @@ for (const k of Object.keys(MAST_FIELD)) for (const f of MAST_FIELD[k]) f.zone =
 const LINE_RAILS = [
   // the yard spill between the spine and the spill kicker (FABLE-REVIEW 3.2 had a roller here: 4.5 s measured)
   { id: 'WRR2', name: 'Spill bar', shape: 'flat', colour: 'craneYellow', ref: 'ground', street: true, pts: [[-55, 112, 0.6], [-65, 121, 0.6]], zone: 'mast' },
-  { id: 'WRR1', name: 'Crest bar', shape: 'flat', colour: 'pink', ref: 'ground', street: true, pts: [[0, 21, 0.6], [0, 35, 0.6]], zone: 'mast' }, // FABLE-FEATURE-PLAN 3.2: ends before the Tee's feet (the plan's 44 was in the flank hips' run-in)
+  { id: 'WRR1', name: 'Crest bar', shape: 'flat', colour: 'white', /* lane themes L4: before the choice, so not pink (pink = air) */ ref: 'ground', street: true, pts: [[0, 21, 0.6], [0, 35, 0.6]], zone: 'mast' }, // FABLE-FEATURE-PLAN 3.2: ends before the Tee's feet (the plan's 44 was in the flank hips' run-in)
 ];
 export const KICKERS = [...LINE_KICKERS, ...MAST_FIELD.KICKERS];
 export const RAILS = [...LINE_RAILS, ...MAST_FIELD.RAILS];

@@ -50,26 +50,32 @@ export const MAX_COSINE = 0.80; // final: between any two of the three lanes, on
 // signature fails it: re-run tools/lane-report.mjs and fix the drift where the report says it happened.
 export const RATCHET = {
   L0: { band: { FLOW: { TRANS: [0.25, 1] }, AIR: { AIR: [0.55, 1], JIB: [0, 0.37] }, STREET: { JIB: [0.37, 1], AIR: [0, 0.60] } }, maxCosine: 1.00, splits: ['forkLeft'] },
+  // L2a (measured after the re-routes that ride clean today): the main line over the Sawblade (X1), Scaffold Alley
+  // (X2), The Scoop as TRANS (Y2). Yard TRANS 29%, main AIR 61.5% and JIB 31%, courts JIB 38% and AIR 59%, main ~
+  // courts 0.99. Not yet: X4 (the Shell's wall ride YDWR1: its end hop lands into the exit ramp's face and pins the
+  // rider on YDD3e, the physics audit's L4), X5 (straight through the gate leaves a 5.1 s gap from BTR1 to BTK0 until
+  // the First Flight stair gap, L3a's M1) and X3 (the Courts' stair rail: the Courts are being rebuilt by another
+  // thread), so the three lanes stay below the L2 row.
+  L2a: { band: { FLOW: { TRANS: [0.29, 1] }, AIR: { AIR: [0.61, 1], JIB: [0, 0.33] }, STREET: { JIB: [0.37, 1], AIR: [0, 0.60] } }, maxCosine: 1.00, splits: ['forkLeft', 'blockRight', 'mainProving'] },
   L2: { band: { FLOW: { TRANS: [0.33, 1] }, AIR: { AIR: [0.62, 1], JIB: [0, 0.33] }, STREET: { JIB: [0.40, 1], AIR: [0, 0.57] } }, maxCosine: 1.00, splits: ['forkLeft', 'blockRight', 'mainProving', 'provingRight'] },
   L3a: { band: { FLOW: { TRANS: [0.33, 1] }, AIR: { AIR: [0.62, 1], JIB: [0, 0.28] }, STREET: { JIB: [0.50, 1], AIR: [0, 0.42] } }, maxCosine: 0.90, splits: ['forkLeft', 'blockRight', 'mainProving', 'provingRight', 'mainBlock'] },
   L3b: { band: { FLOW: { TRANS: [0.35, 1] }, AIR: { AIR: [0.62, 1], JIB: [0, 0.28] }, STREET: { JIB: [0.50, 1], AIR: [0, 0.42] } }, maxCosine: 0.80, splits: ['forkLeft', 'blockRight', 'mainProving', 'provingRight', 'mainBlock', 'blockLeft', 'provingLeft'] },
 };
-export const RATCHET_STAGES = ['L0', 'L2', 'L3a', 'L3b'];
-export const RATCHET_STAGE = 'L0';
+export const RATCHET_STAGES = ['L0', 'L2a', 'L2', 'L3a', 'L3b'];
+export const RATCHET_STAGE = 'L2a';
 
 // ---- Sub-splits (the plan's 3.2, second table): counts, not shares, in each split's own window. `sig`: at least
 // this many hits of the theme's signature family; `foil`: at most this many of its foil family (null: no limit).
-// `line` is the LINES key ridden (defaults to the split's name). provingRight is today's main route through the
-// flow section and mainProving today's provingMiddle; stage L2 (the plan's X1) renames the lines, and then only
-// `line` changes here.
+// `line` is the LINES key ridden (defaults to the split's name). Stage L2 (the plan's X1): the main line takes the
+// Sawblade (mainProving), and the pad to the cannon rail, the main line's route before, is the line provingRight.
 export const SPLIT_THEMES = {
   blockLeft: { split: 'blocktown', side: 'left', theme: 'FLOW', colourOnly: 'STREET', name: 'The Walls', win: [530, 790], sig: 3, foil: 2 },
   mainBlock: { split: 'blocktown', line: 'main', side: 'centre', theme: 'AIR', name: 'Rooftops', win: [530, 790], sig: 4, foil: 1 },
   blockRight: { split: 'blocktown', side: 'right', theme: 'STREET', colourOnly: 'FLOW', name: 'Scaffold Alley', win: [530, 790], sig: 4, foil: 1 },
   forkLeft: { split: 'fork', side: 'left', theme: 'FLOW', name: 'Last exit to the pipe', win: [826, 970], sig: 2, foil: null },
   provingLeft: { split: 'proving', side: 'left', theme: 'FLOW', name: 'Hip to roller', win: [944, 1082], sig: 1, foil: 1 },
-  mainProving: { split: 'proving', line: 'provingMiddle', side: 'centre', theme: 'AIR', name: 'The Sawblade', win: [990, 1082], sig: 2, foil: 0 },
-  provingRight: { split: 'proving', line: 'main', side: 'right', theme: 'STREET', name: 'Pad to cannon rail', win: [944, 1082], sig: 3, foil: null },
+  mainProving: { split: 'proving', line: 'main', side: 'centre', theme: 'AIR', name: 'The Sawblade', win: [990, 1082], sig: 2, foil: 0 },
+  provingRight: { split: 'proving', side: 'right', theme: 'STREET', name: 'Pad to cannon rail', win: [944, 1082], sig: 3, foil: null },
 };
 
 /** The theme a sub-split must meet: its side's under SIDE_CONVENTION, else its colour-only theme, else its own. */
@@ -77,3 +83,23 @@ export const splitTheme = (s) => (SIDE_CONVENTION ? SIDE_CONVENTION[s.side] || s
 
 /** The theme of a lane (yard, main, courts). */
 export const laneTheme = (lane) => LANE_ROLES[lane];
+
+// ---- Stage L1: the words of each lane's stake (src/config.js LANE_STAKES), for the HUD's lane banner.
+export const STAKE_WORDS = { FLOW: 'WALLS x2 · SPEED PAYS', AIR: 'GAPS x2 · BIG AIRS x1.25', STREET: 'RAILS x2 · PRESSES x1.5' };
+
+// ---- Stage L4 (the plan's 3.5, the 3 second rule): every split is sign-posted at least 3 s before its last common
+// point, at the speed the main line's autopilot rides there. One convention at every split: left = FLOW (yellow),
+// centre = AIR (pink), right = STREET (cyan). `sign`: the SCENERY_BOXES id of the lane sign (kind 'lanesign', drawn
+// by src/render/props/mainline.js); `at` the split's last common point; `line` the line ridden to time it; `ways`:
+// [theme, side (-1 left, 0 on, 1 right), the HUD's name for that way]. tests/props.test.mjs checks the rule.
+export const SPLIT_SIGNS = [
+  { split: 'top', name: 'THE SPLIT', sign: 'WR-SPLIT', at: [0, 60], line: 'main',
+    ways: [['FLOW', -1, 'THE YARD'], ['AIR', 0, 'MAIN LINE'], ['STREET', 1, 'THE COURTS']] },
+  { split: 'blocktown', name: 'BLOCKTOWN', sign: 'LD-BLOCK-L', at: [0, 488], line: 'main',
+    ways: [['FLOW', -1, 'THE WALLS'], ['AIR', 0, 'ROOFTOPS'], ['STREET', 1, 'SCAFFOLD ALLEY']] },
+  { split: 'fork', name: 'THE FORK', sign: 'WA-SIGN', at: [-30, 826], line: 'main',
+    ways: [['FLOW', -1, 'TO THE PIPE'], ['AIR', 0, 'THE KINGS']] },
+  { split: 'proving', name: 'THE FLOW SECTION', sign: 'LD-PROVING', at: [-4.5, 944], line: 'main',
+    ways: [['FLOW', -1, 'HIP TO ROLLER'], ['AIR', 0, 'THE SAWBLADE'], ['STREET', 1, 'PAD TO CANNON RAIL']] },
+];
+export const SIGN_LEAD = 3; // s: the 3 second rule

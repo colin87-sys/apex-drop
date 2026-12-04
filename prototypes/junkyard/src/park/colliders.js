@@ -31,7 +31,12 @@ for (const b of SCENERY_BOXES) {
   } else if (k === 'flags') cap(b.id, b.name, 'soft', [cx, y, cz], [cx, y + b.H, cz], 0.1);
   else if (k === 'tower') cap(b.id, b.name, 'solid', [cx, y, cz], [cx, y + b.H, cz], 0.6);
   else if (/POLE/.test(b.id) || b.id === 'MAST') cap(b.id, b.name, post(b.sx / 2), [cx, y, cz], [cx, y + b.H, cz], b.sx / 2);
-  else if (k === 'sign' || k === 'splitsign') {
+  else if (k === 'lanesign') {
+    // lane themes L4: laneSign(), 2.6 m of panel per way, panels from 3.0 to 4.8 m, posts to 5.2 m
+    const wd = b.panels.length * 2.6;
+    box(b.id, b.name, 'overhead', cx - wd / 2, cx + wd / 2, cz - 0.1, cz + 0.1, y + 3.0, y + 4.8);
+    for (const s of [-1, 1]) cap(`${b.id}-post${s}`, `${b.name}: post`, 'thin', [cx + s * (wd / 2 - 0.3), y, cz], [cx + s * (wd / 2 - 0.3), y + 5.2, cz], 0.08);
+  } else if (k === 'sign' || k === 'splitsign') {
     // arrowSign: 2.6 m of panel per arrow, panels from 3.0 to 4.8 m, posts to 4.6 m
     const wd = (k === 'splitsign' ? 3 : 2) * 2.6;
     box(b.id, b.name, 'overhead', cx - wd / 2, cx + wd / 2, cz - 0.1, cz + 0.1, y + 3.0, y + 4.8);

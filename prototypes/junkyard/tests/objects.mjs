@@ -14,7 +14,7 @@ import { snowAt, insideLimits } from '../src/park/terrain.js';
 import { OBJECTS, OBJ, collidersOf, clearance, pointsOf, zSpan, isGround } from '../src/park/objects.js';
 import { SIDE_HIT, sideHitAt } from '../src/park/layout/objects.js';
 
-export const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingMiddle'];
+export const LINES = ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingRight'];
 export const SEEDS = [0, 3, 7, 11];
 const DT = 1 / 120;
 const g = snowAt;

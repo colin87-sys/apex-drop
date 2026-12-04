@@ -143,7 +143,7 @@ const FIELD = collect(
   // sub-lane between the Crossroads and the first wall ride
   { RAILS: [
     rail('BTA22', 'BTK2', 'Knoll rail', 'round', 'white', [[-30, 760, 0.8], [-30, 772, 0.8]]),
-    rail('BTA24', 'BTWR1', 'Sub-lane bar', 'flat', 'cyan', [[26, 556, 0.7], [27, 568, 0.7]]),
+    rail('BTA24', 'BTWR1', 'Sub-lane bar', 'flat', 'cyan', [[26, 556, 0.7], [27, 568, 0.7]], { alt: false }), // lane themes L2 (X2): on blockRight
   ] },
   { KICKERS: [kick('BTA23', 'BTK2', 'Lean wedge', 38, 778, 'WEDGE', { L: 4, W: 8, H: 0.9, lip: 16 })] },
 );

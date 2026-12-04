@@ -887,7 +887,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   function addMeter(v) {
     if (!(v > 0)) return;
     const was = r.meter;
-    r.meter = Math.min(1, r.meter + v * ((LANE_STAKES[laneAt(r.x, r.z)] || {}).fill || 1)); // fun pass 1e: the Courts fill faster
+    r.meter = Math.min(1, r.meter + v * ((LANE_STAKES[laneAt(r.x, r.z)] || {}).fill || 1)); // lane themes L1: the yard fills faster
     if (was < BOOST.COST && r.meter >= BOOST.COST) emit({ type: 'boost-ready' });
   }
   /** Spend a full meter on a burst: BOOST.TIME s of a higher floor, a kick on the snow, more reach in the air. */

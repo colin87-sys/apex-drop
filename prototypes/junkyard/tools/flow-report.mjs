@@ -1,6 +1,6 @@
 // Prints the flow report (tests/flow.mjs) for the named lines: node tools/flow-report.mjs [line ...]
 import { rideFlow, summary, fmtGap } from '../tests/flow.mjs';
-const lines = process.argv.slice(2).length ? process.argv.slice(2) : ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingMiddle'];
+const lines = process.argv.slice(2).length ? process.argv.slice(2) : ['main', 'yard', 'courts', 'forkLeft', 'blockLeft', 'blockRight', 'provingLeft', 'provingRight'];
 for (const line of lines) {
   const o = rideFlow(line);
   const s = summary(o);

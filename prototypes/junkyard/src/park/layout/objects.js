@@ -37,7 +37,7 @@ over('V-BF3', 'The dump trucks (HAUL ROAD)', 'truck', 'BFS3', [-12.7, 12.7, 405,
 tap('T-CR0', 'Crossroads signal lamp', 'lamp', 'CRK0', [1.6, 493.2], 0, 3.6, { cat: 'F-081' });
 
 // ---------------- Blocktown (main, blockLeft, blockRight): street ----------------
-under('U-WR0', 'The split sign', 'sign', 'WRR1', [-3.9, 3.9, 29.5, 30.5], 3.0, 4.8, { existing: 'WR-SPLIT', auto: ['main'] });
+under('U-WR0', 'The split sign (lane themes L4: moved from pz 30 to 16)', 'sign', 'WRD0', [-3.9, 3.9, 15.5, 16.5], 3.0, 4.8, { existing: 'WR-SPLIT', auto: ['main'] });
 under('U-BT1', 'The Gate lintel (raised from 6.5 to 8.4 m)', 'lintel', 'BTWR1', [-13, 13, 600.4, 601.6], 8.4, 9.4, { existing: 'BT-LINTEL', auto: ['main'], cat: 'B-041' });
 pass('P-BT1', 'The snowcat (moved from px 7 to 4.6)', 'snowcat', 'BTK2', [4.6, 727], { existing: 'BT-SNOWCAT', H: 2.8, r: 1.5, phase: 'lip', cat: 'B-038' });
 knock('K-BT2', 'Pallet stacks', 'pallet', 'BTK4', [[28.4, 666], [28.9, 672], [29.3, 678]], { auto: ['blockRight'] });
@@ -81,9 +81,9 @@ knock('K-CT1', 'Traffic cones', 'cone', 'CTQ1', [[122.6, 696], [127.6, 699], [13
 knock('K-FK2', 'Plastic barriers', 'barrier', 'WAK2', [[56.6, 884], [54.0, 888]], { H: 0.9, r: 0.5 });
 
 // ---------------- The Fork and the Proving Line: event kit ----------------
-ring('R-FK1', 'Signal gantry ring', 'WAK1', [-30.4, 846.5], 5.2, { auto: ['main', 'provingLeft', 'provingMiddle'], holder: 'a signal gantry across the Fork table' });
+ring('R-FK1', 'Signal gantry ring', 'WAK1', [-30.4, 846.5], 5.2, { auto: ['main', 'provingLeft', 'provingRight'], holder: 'a signal gantry across the Fork table' });
 knock('K-PL1', 'Sponsor boards', 'aboard', 'PLF1', [[9.1, 1046], [5.8, 1052], [3.0, 1058]], { H: 1.1, r: 0.5 });
-ring('R-PL1', 'Fin ring (inflatable, on the event truss)', 'PLF1', [0.6, 1093.0], 7.8, { auto: ['main', 'provingLeft', 'provingMiddle'], innerR: 1.9, cat: 'F-034' });
+ring('R-PL1', 'Fin ring (inflatable, on the event truss)', 'PLF1', [-0.3, 1093.0], 7.8, { auto: ['main', 'provingLeft', 'provingRight'], innerR: 1.9, cat: 'F-034' });
 gate('G-PL1', 'Speed gate 1 (feather flags)', 'flag', 'PLX1', [-5, 1118], [0, 1118], { phase: 'rest', H: 4, cat: 'A-072', set: 'speed gates' });
 gate('G-PL2', 'Speed gate 2 (feather flags)', 'flag', 'PLX1', [0, 1134], [5, 1134], { phase: 'rest', H: 4, set: 'speed gates' });
 knock('K-PL2', 'Foam sponsor wall, King One', 'foam', 'PLX1', [[-0.8, 1240], [0.8, 1240]], { auto: ['main'], H: 1.2, r: 0.6 });

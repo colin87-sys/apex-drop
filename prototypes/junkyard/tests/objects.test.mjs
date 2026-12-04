@@ -16,7 +16,7 @@ const LINT = lintObjects(RIDES);
 // rides 2 mm left of the shared post of the speed gates G-PL1 and G-PL2 (px 0, pz 1118 and 1134), so it threads
 // G-PL1 and passes beside G-PL2; the plan's 15 counted G-PL2 by the rounding of its traces. The other seven are the
 // plan's numbers on this branch (T-CR0 refitted to CRK0's higher flight).
-const AUTO_MIN = { main: 14, yard: 18, courts: 12, forkLeft: 14, blockLeft: 14, blockRight: 15, provingLeft: 15, provingMiddle: 14 };
+const AUTO_MIN = { main: 14, yard: 18, courts: 12, forkLeft: 14, blockLeft: 14, blockRight: 15, provingLeft: 15, provingRight: 14 };
 const REACH_MIN = 20;
 
 test('objects: 85 objects, unique ids, the nine verbs', () => {

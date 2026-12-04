@@ -1441,3 +1441,46 @@ enough for both is a larger change.
   them).
 - Tests: `railstage1.test.mjs` (real rider on the Garden's left line), `railnames.test.mjs`. touch-check: 26 of 30,
   the same 4 three-flick rows that fail on the base branch since C0 (a reversed spin is now a check).
+
+## Lane themes, stages L1, L2 (part) and L4 (FABLE-LANE-THEMES-PLAN 3.3 to 3.5, 4.1, 4.6)
+
+One convention everywhere: **left = FLOW (yellow), centre = AIR (pink), right = STREET (cyan)**.
+
+- **L1, stakes** (`config.js` `LANE_STAKES`, `score.js` `stakeOf()`): each lane pays only for its own verb. Yard (FLOW):
+  walls x2 (wall rides, WALL CARVE, LIP SLASH are a new family `wall`), tricks off a quarter, bank, spine or The Scoop
+  x1.5, speed 300 a second above 18 m/s, boost fill x1.5. Main (AIR): named gaps x2, flips, spins and grabs landed
+  from 1.2 s of air or more x1.25. Courts (STREET): grinds and spins on or off a rail x2, BUTTER (family `ground`)
+  x1.5. The yard's old x1.5 on every trick is gone. Speed points no longer fill Flow (with the yard's bigger speed
+  stake they fed Flow's cruise boost and moved lap times past objects rule O8). Staked entries carry `staked` and
+  the HUD shows the multiplier ("x2") in the lane's colour. Built on top of trick stage 1 (PR 58).
+- **Points** (`node tools/lane-stakes.mjs`, autopilot; was before L1):
+
+  | line | no gestures | showcase | showcase points in its own lane |
+  |---|---|---|---|
+  | main | 225k (253k; the Sawblade route below) | 2.38M (2.34M) | 298k (293k) |
+  | yard | 100k (70k) | 2.37M (2.40M) | 218k (233k) |
+  | courts | 75k (68k) | 2.21M (2.04M) | 193k (206k) |
+
+  Medals: no run crosses a threshold, so `MEDALS` is unchanged. Own-lane points are main +26%, yard -8%, courts -18%
+  of their mean: outside the plan's 15% balance rule, which is stage L5's job once trick stage 3's showcase does rail
+  and wall tricks.
+- **L2, re-routes that ride clean today** (`layout/index.js`): X1, the main line takes the Sawblade PLK5 in the flow
+  section and the old main route (the pad PLP0) is the new line `provingRight` (`provingMiddle` is gone); X2,
+  `blockRight` is Scaffold Alley (CRA2, BTA24 now `alt: false`, BTA5, BTR7, the Block Hop, BTA18), off the parapet
+  BTQ2; Y2, The Scoop YDK1 carries `fam: 'TRANS'`. Not done: X4 (the yard on the Shell's wall ride YDWR1: its end hop
+  lands into the exit ramp's face and pins the rider on YDD3e, the physics audit's L4), X5 (straight through the gate:
+  a 5.1 s gap from BTR1 to BTK0 until L3a's First Flight stair gap) and X3 (the Courts' stair rail: the Courts are
+  being rebuilt). The lane-identity ratchet gets a measured row **L2a** (yard TRANS 29%, main AIR 61.5% / JIB 31%,
+  courts JIB 38% / AIR 59%), now the asserted stage.
+- **L4, signs, paint and banners**: a lane sign (`kind: 'lanesign'`, an overhead board with one panel per way: the
+  theme's colour, icon and word from the decal atlas, and an arrow) at every split, each passed at least 3 s before
+  the split's last common point on the main line's ride: the top split (WR-SPLIT, moved from pz 30 to 16: 3.4 s),
+  Blocktown (two boards at pz 428: 3.4 s), the Fork (WA-SIGN, moved from 70 m after the fork to (-24, 786): 3.2 s) and
+  the flow section (pz 900: 3.2 s). Dashed lane lines painted in the lane colours from each sign to each way's first
+  feature (`lanedress.js` `LANE_PAINT`, `PAINT_PATHS`). The crest bar WRR1 is white (before the choice). HUD: the LINE
+  chip says FLOW / AIR / STREET in the lane colour; passing a sign shows its ways left to right ("THE WALLS ·
+  ROOFTOPS · SCAFFOLD ALLEY"); entering a lane shows "FLOW LINE: WALLS x2 · SPEED PAYS" (`sim/laneCues.js`). No
+  lane sound yet (A1).
+- **Tests**: `fun.test` (the stake table, wall and rail entries through the score), `laneSigns.test` (signs, the 3 s
+  rule ridden, paint, cues), `laneIdentity` at L2a; `lines.test`, the line lists and objects for `provingRight`; the
+  objects refit (R-PL1); two known ride-all problems no longer happen (BTA4 slow-out, BTB1 onto BTA5).

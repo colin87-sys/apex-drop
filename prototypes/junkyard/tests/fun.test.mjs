@@ -151,10 +151,11 @@ test('LINE link: features within the window raise it, a lane switch adds steps, 
   assert.equal(s.linkMul(), 1 + (2 + LINK.SWITCH) * LINK.STEP, 'a lane switch while linked');
   tick(LINK.WINDOW + 0.2);
   assert.equal(s.linkMul(), 1 + (1 + LINK.SWITCH) * LINK.STEP, 'a quiet window drops one step');
-  // the Yard's stake on tricks, the main line's on gaps (link x the current multiplier)
+  // lane themes L1: a spin in the yard off plain snow scores x1 (the old x1.5 on every trick is gone), a WALL CARVE
+  // there x2; the main line's stake on gaps (link x the current multiplier)
   const k = s.linkMul();
-  s.event({ type: 'land', grade: 'CLEAN', tricks: [{ name: 'FS 360', family: 'spin', base: 300 }] });
-  assert.equal(s.line.entries.at(-1).pts, Math.round(300 * LANE_STAKES.yard.trick * k));
+  s.event({ type: 'land', grade: 'CLEAN', airTime: 0.8, tricks: [{ name: 'FS 360', family: 'spin', base: 300 }] });
+  assert.equal(s.line.entries.at(-1).pts, Math.round(300 * k));
   r.x = 0; tick(0.05);
   const k2 = s.linkMul();
   s.event({ type: 'gap', id: 'G', label: 'G', points: 1000 });
@@ -166,6 +167,52 @@ test('LINE link: features within the window raise it, a lane switch adds steps, 
   assert.equal(c.total, s.lineTotal());
   assert.equal(c.medal, (MEDALS.find(([, at]) => c.total >= at) || [null])[0]);
   assert.ok(c.lanes.yard > 0 && c.lanes.main > 0);
+});
+
+test('lane stakes (lane themes L1): each lane pays only for its own verb', async () => {
+  const { LANE_STAKES, SCORE } = await import('../src/config.js');
+  const { stakeOf } = await import('../src/sim/score.js');
+  const { QUARTERS } = await import('../src/park/layout.js');
+  const q = QUARTERS[0].id;
+  // the table of the plan's 3.3
+  assert.equal(LANE_STAKES.yard.trick, undefined, 'the yard x1.5 on every trick is removed');
+  assert.equal(stakeOf('yard', 'spin', { air: 2 }), 1);
+  assert.equal(stakeOf('yard', 'spin', { air: 1, from: q }), LANE_STAKES.yard.wallAir, 'a pipe or quarter air');
+  assert.equal(stakeOf('yard', 'spin', { air: 1, from: 'YDK1' }), LANE_STAKES.yard.wallAir, 'The Scoop is a quarter-shaped launch');
+  assert.equal(stakeOf('yard', 'wall'), LANE_STAKES.yard.wall);
+  assert.equal(stakeOf('yard', 'rail'), 1);
+  assert.equal(stakeOf('main', 'gap'), LANE_STAKES.main.gap);
+  assert.equal(stakeOf('main', 'flip', { air: LANE_STAKES.AIR_MIN }), LANE_STAKES.main.air);
+  assert.equal(stakeOf('main', 'flip', { air: LANE_STAKES.AIR_MIN - 0.1 }), 1);
+  assert.equal(stakeOf('main', 'rail'), 1);
+  assert.equal(stakeOf('main', 'wall'), 1);
+  assert.equal(stakeOf('courts', 'rail'), LANE_STAKES.courts.rail);
+  assert.equal(stakeOf('courts', 'spin', { air: 0.3, on: true }), LANE_STAKES.courts.rail, 'a spin onto a rail is a rail trick');
+  assert.equal(stakeOf('courts', 'ground'), LANE_STAKES.courts.ground);
+  assert.equal(stakeOf('courts', 'gap'), 1);
+  assert.equal(stakeOf('courts', 'spin', { air: 3 }), 1);
+  for (const lane of ['yard', 'main', 'courts']) for (const f of ['other', 'speed']) assert.equal(stakeOf(lane, f), 1);
+  // through the score: a wall carve in the yard x2, a grind on the courts x2 (a wall ride is `wall` there: x1), and
+  // the staked entries carry their multiplier for the HUD
+  const s = createScore();
+  const r = { mode: 'RIDE', boost: 0, x: -115, z: 300, speedNow: 10 };
+  s.step(DT, r);
+  s.event({ type: 'wall', id: q, kind: 'carve', top: 10, height: 1 });
+  let e = s.line.entries.at(-1);
+  assert.equal(e.family, 'wall');
+  assert.equal(e.pts, Math.round(SCORE.WALL_CARVE * LANE_STAKES.yard.wall * s.linkMul()));
+  assert.equal(e.staked, LANE_STAKES.yard.wall);
+  r.x = 115; s.step(DT, r);
+  s.event({ type: 'grind', rail: 'X', shape: 'round' });
+  const m = s.linkMul();
+  s.event({ type: 'grind-end', rail: 'X', time: 1 });
+  e = s.line.entries.at(-1);
+  assert.equal(e.family, 'rail');
+  assert.equal(e.pts, Math.round((SCORE.RAIL_LAND + SCORE.RAIL_PER_S) * LANE_STAKES.courts.rail * m));
+  s.event({ type: 'grind', rail: 'W', shape: 'wall' });
+  s.event({ type: 'grind-end', rail: 'W', time: 1 });
+  assert.equal(s.line.entries.at(-1).family, 'wall');
+  assert.equal(s.line.entries.at(-1).staked, undefined);
 });
 
 test('spray tags: each lane has five, a trick at a tag sprays it, the autopilot with its tricks gets all of its lane, the set scores', async () => {

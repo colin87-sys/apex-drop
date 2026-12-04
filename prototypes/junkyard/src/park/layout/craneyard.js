@@ -8,7 +8,7 @@ import { kick, rail, wall, collect } from './field.js';
 
 const LINE_KICKERS = [
   // C20: a quarter-pipe-shaped launch that puts you on top of the face. Air 2.7 s, 43 m, lands near 239
-  { id: 'YDK1', name: 'The Scoop', c: [-115, 196], L: 16, W: 14, H: 5.5, lip: 34, v: 20, land: [214, 290] },
+  { id: 'YDK1', name: 'The Scoop', c: [-115, 196], L: 16, W: 14, H: 5.5, lip: 34, v: 20, land: [214, 290], fam: 'TRANS' }, // lane themes Y2: a quarter-pipe-shaped launch (C-007)
   // dense park (FABLE-REVIEW 3.2): the Flume's roller RO4 as a kicker entry with an id, so its 1.7 s air scores
   { id: 'YDK1b', name: 'Flume lip', c: [-115, 298], L: 9, W: 16, H: 1.6, lip: 10, design: 19, land: [304, 380] },
   // C20: over two pitched-roof site huts (pz 404 to 414). Air 2.4 s, 42 m, lands near 440

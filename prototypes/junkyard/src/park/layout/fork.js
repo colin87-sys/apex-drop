@@ -23,7 +23,8 @@ const LINE_RAILS = [
 
 // The split sign at the hip: which flank goes where
 export const SCENERY_BOXES = [
-  { id: 'WA-SIGN', name: 'Fork sign', kind: 'sign', c: [-30, 896], sx: 6, sz: 0.3, H: 3.2, colour: '#F5C518', arrows: ['TROUGH', 'PROVING'] },
+  // lane themes L4 (F1): moved from (-30, 896), 70 m after the fork, to 3 s before it: FLOW to the pipe, AIR to the Kings
+  { id: 'WA-SIGN', name: 'Fork sign', kind: 'lanesign', c: [-24, 786], sx: 5.2, sz: 0.3, H: 3.2, colour: '#F5C518', panels: [['FLOW', -1], ['AIR', 0]] },
 ];
 
 // ---- Dense park: the fields (layout/field.js) ----

@@ -12,7 +12,7 @@ import { addPaintedTube, addPosts } from './rails.js';
 import { buildContainer } from './container.js';
 import { lattice, beam, rng } from './parts.js';
 import {
-  BOXES, BONKS, KICKERS, QUARTERS, STAIR_PROPS, SCENERY_BOXES, SCENERY_CABLES, PAINT_LINES, FINISH, LIFT_GATES, ZONES, TERRAFORM,
+  BOXES, BONKS, KICKERS, QUARTERS, STAIR_PROPS, SCENERY_BOXES, SCENERY_CABLES, PAINT_LINES, PAINT_PATHS, FINISH, LIFT_GATES, ZONES, TERRAFORM,
 } from '../../park/layout.js';
 import { SOLIDS } from '../../park/solids.js';
 import { seamWalls } from '../../park/seams.js';
@@ -26,6 +26,7 @@ import { skinOf } from '../../park/zones.js';
 import { RAIL_Q_BY_ID, railAt } from '../../sim/railQuery.js';
 import { decalQuad } from './decals.js';
 import { atlasRect, ATLAS_WORDS } from '../graffiti.js';
+import { THEMES } from '../../park/layout/themes.js';
 import { buildObjectProps } from './objects.js';
 
 const P = PALETTE;
@@ -389,6 +390,35 @@ function arrowSign(pb, cx, cz, arrows, h = 3.2) {
     g.translate(x, yy + 0.7, -cz + 0.07);
     pb.add(g, { colour: lin(C.black), cap: 0, ink: false });
   });
+}
+
+/**
+ * Lane themes L4 (FABLE-LANE-THEMES-PLAN 3.4, 3.5): a lane sign, an overhead board on two posts with one panel per way
+ * ([theme, dir]): the theme's colour, its icon and word (a decal from the atlas, SIGN_FACES) and a black arrow under
+ * them, -1 left, 0 down the hill, 1 right. Panels from 3.0 to 4.8 m, as colliders.js has them.
+ */
+function laneSign(pb, cx, cz, panels) {
+  const y = snowAt(cx, cz);
+  const wd = panels.length * 2.6;
+  for (const s of [-1, 1]) pb.rod(W(cx + s * (wd / 2 - 0.3), y - 0.4, cz), W(cx + s * (wd / 2 - 0.3), y + 5.2, cz), 0.08, m(C.steel), 6);
+  pb.box(cx - wd / 2, y + 4.8, -(cz - 0.04), cx + wd / 2, y + 5.0, -(cz + 0.04), m(C.steel));
+  panels.forEach(([theme, dir], i) => {
+    const th = THEMES[theme], x = cx - wd / 2 + 1.3 + i * 2.6, yy = y + 3.0;
+    pb.box(x - 1.22, yy, -(cz - 0.05), x + 1.22, yy + 1.8, -(cz + 0.05), m(th.hex, { rust: 0.04, chip: 0.2 }));
+    // the face: icon and word in the top 1.1 m, facing up the hill
+    (pb.decals ||= []).push(decalQuad(W(x, yy + 1.22, cz - 0.07), new THREE.Vector3(0, 0, 1), 2.3, 1.1, atlasRect(`SIGN ${th.word}`)));
+    const s = new THREE.Shape();
+    s.moveTo(-0.5, -0.12); s.lineTo(0.12, -0.12); s.lineTo(0.12, -0.3); s.lineTo(0.5, 0); s.lineTo(0.12, 0.3); s.lineTo(0.12, 0.12); s.lineTo(-0.5, 0.12);
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false });
+    g.rotateZ(dir === 0 ? -Math.PI / 2 : dir < 0 ? Math.PI : 0);
+    g.translate(x, yy + 0.38, -cz + 0.07);
+    pb.add(g, { colour: lin(C.black), cap: 0, ink: false });
+  });
+}
+
+/** Lane themes L4: a painted lane line on the snow (layout PAINT_PATHS), dashed so it reads as a road marking. */
+function paintPath(pb, p) {
+  for (let i = 0; i + 1 < p.pts.length; i += 2) ribbon(pb, [p.pts[i], p.pts[i + 1]], p.width, p.colour, 0.05);
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -762,6 +792,7 @@ function sceneryProp(pb, b, i) {
     for (let k = 0; k < 5; k++) flag(pb, cx + dir * k * 9, cz + k * 12, b.colour);
     return;
   }
+  if (kind === 'lanesign') return laneSign(pb, cx, cz, b.panels);
   if (kind === 'splitsign') return arrowSign(pb, cx, cz, [['#F5C518', -1], [P.pink, 0], [P.cyan, 1]]);
   if (kind === 'sign') return arrowSign(pb, cx, cz, [['#F5C518', -1], [P.pink, 0]]);
   if (kind === 'fence') return catchFence(pb, [[cx - hx, cz], [cx + hx, cz]], 3);
@@ -844,6 +875,7 @@ export function buildMainlineProps() {
     pick(az, ax).rod(W(ax, snowAt(ax, az) + ah, az), W(bx, snowAt(bx, bz) + bh, bz), 0.03, { colour: lin('#2a2c31'), cap: 0, ink: false }, 5);
   }
   for (const l of PAINT_LINES) paintLine(pick(l.pz, (l.px0 + l.px1) / 2), l);
+  for (const p of PAINT_PATHS) paintPath(pick(p.pts[0][1], p.pts[0][0]), p);
   finishArch(pick(FINISH.pz), FINISH);
   for (const g of LIFT_GATES) liftGate(pick(g.at[1], g.at[0]), g);
   // world objects (stage W2): rings, taps, rocks, gates, spray targets, in their own small builders (120 m of a zone),
