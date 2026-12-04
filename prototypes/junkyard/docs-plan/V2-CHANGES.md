@@ -1185,3 +1185,20 @@ the launch-physics audit changes the model.
 `tests/clusters.test.mjs`: shape and groups, each member launching with its own id at its lines' arrival speeds,
 landings, and seam fuzz (264 diagonal runs). The fuzz found the rider landing on a table's back step from the air;
 the engine fix (PR 53, side walls in the air) clears it.
+
+## World-objects plan, stage W0b: ten small moves (FABLE-WORLD-OBJECTS-PLAN 5.5)
+
+Layout and one prop drawing; the objects data file, colliders and lint (W0) are another stage.
+
+- BF-CABLE down from 7.6 to 5.0 m, clear of Sister Two's flight. BT-LINTEL underside from 6.5 to 8.4 m, over the BTWR1
+  wall ride's 6.0 m peak. BT-SNOWCAT to (4.6, 727). YD-CRANE1 to (-98, 323).
+- WRB9 lamp to (1.1, 80) off the Knoll (WRK1), the main lane's first tap. A new lamp WRB10 takes its old place by WRB7,
+  so the WRC beat keeps a tap among its kickers (the alt-lines test wants two kinds a beat).
+- BTA20 lamp to (-17.4, 729), a ground tap on blockLeft with no via.
+- Garden: drums B1 and B2 to px ∓3.2 on the container roof; the sign B4 to (20.6, 1758); the propane tank B6 to
+  (5.4, 1801.5), not the plan's 1796, which sits on the L4 landing mound; the canopy to (-4.5, 1636).
+- TR-FENCE reaches px -72 (c -83, 22 m), so TRK2 flies it too (plan 5.6, CL6).
+- The hoop bonk props (CRA14, CTB1, CTB2, FKA7, PLA27) are drawn as a bell on a post, not a tyre on a board.
+  `HOOP_ZONE` to `RING_ZONES` stays with W0.
+- Tests: the Garden offset test in mountain.test skips the four moved bonks and the ground within 3.5 m of their old
+  and new places (the small noise now clears around the new places); acceptance routes for B1, B2, B4 and B6 follow.

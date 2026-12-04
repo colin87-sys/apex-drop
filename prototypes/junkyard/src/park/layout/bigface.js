@@ -40,7 +40,7 @@ export const SCENERY_BOXES = [
     .map(([x, z, sx, sz], i) => ({ id: `BF-CHALET${i + 1}`, name: 'Chalet', kind: 'chalet', c: [x, z], sx, sz, H: i % 3 ? 4 : 5.4, colour: ['#5a3b26', '#6b4a32', '#4a3222'][i % 3] })),
 ];
 // the cable between the poles at pz 336 (scenery)
-export const SCENERY_CABLES = [{ id: 'BF-CABLE', from: [-15.5, 336, 7.6], to: [15.5, 336, 7.6] }];
+export const SCENERY_CABLES = [{ id: 'BF-CABLE', from: [-15.5, 336, 5.0], to: [15.5, 336, 5.0] }];
 
 // ---- Dense park: the fields (layout/field.js) ----
 // Each Sister stands in a row of six take-offs across the face, in three columns each side of the line (at about

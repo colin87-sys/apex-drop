@@ -44,6 +44,7 @@ test('the slope is continuous everywhere outside the listed edges (pad downhill 
   assert.deepEqual(bad.slice(0, 10), []);
 });
 
+const MOVED = new Set(['B1', 'B2', 'B4', 'B6']);
 test('every Scrap Garden feature sits at its old place plus the offset, with the same local ground within 2 cm', () => {
   const key = (f, i) => `${f.id}:${f.type}:${i}`;
   const index = (list) => {
@@ -53,10 +54,13 @@ test('every Scrap Garden feature sits at its old place plus the offset, with the
   };
   const now = index(FOOTPRINTS.filter((f) => !f.terrain)), then = index(OLD_FOOTPRINTS);
   let checked = 0;
+  const movedFrom = OLD_FOOTPRINTS.filter((f) => MOVED.has(f.id)).map((f) => [f.cx ?? f.ax, (f.cz ?? f.az) + GARDEN.DZ]);
   for (const [k, o] of then) {
     // today's start pad S0 is the Garden deck GD; S0 is now the summit pad
     const n = now.get(k.startsWith('S0:') ? k.replace('S0:', 'GD:') : k);
     assert.ok(n, `${k} missing`);
+    // FABLE-WORLD-OBJECTS-PLAN 5.5 moved the drums B1, B2, the sign B4 and the propane tank B6 onto the paths
+    if (MOVED.has(o.id)) continue;
     if (o.type === 'capsule') {
       near(n.ax, o.ax, 1e-9, `${k} ax`); near(n.az, o.az + GARDEN.DZ, 1e-9, `${k} az`);
       near(n.bx, o.bx, 1e-9, `${k} bx`); near(n.bz, o.bz + GARDEN.DZ, 1e-9, `${k} bz`);
@@ -72,6 +76,8 @@ test('every Scrap Garden feature sits at its old place plus the offset, with the
       for (let pz = z0 + 0.0113; pz <= z1; pz += 0.25) {
         // above the Garden is the mountain now (today's rear wall)
         if (pz < GARDEN.pz0) continue;
+        // the small noise comes back where a moved bonk used to clear it
+        if (movedFrom.some(([mx, mz]) => Math.hypot(px - mx, pz - mz) < 3.5)) continue;
         // beside the deck (pz 1620 to 1634) PLAN-v2 blends the valley k up from 0.0004 at pz 1600 to today's
         // 0.0016 at 1634; that planned difference is taken out (zero from pz 1634 on), see V2-CHANGES.md
         const planned = (T.valleyK(pz) - VALLEY_K_TODAY) * px * px - (T.valleyK(cz) - VALLEY_K_TODAY) * cx * cx;
@@ -82,13 +88,16 @@ test('every Scrap Garden feature sits at its old place plus the offset, with the
     assert.ok(worst <= 0.02, `${k}: ${worst.toFixed(3)} m at ${at}`);
     checked++;
   }
-  assert.ok(checked >= 50, `${checked} footprints`);
+  assert.ok(checked >= 46, `${checked} footprints`); // 50 less the four moved (MOVED)
   // and the absolute height is today's minus 419.58 m over the whole Garden run
   // (dense park: except within 3.5 m of the rails and bonk targets it adds at the Garden's margins, where the
   // small noise layers fade out under a feature as everywhere: V2-CHANGES, "Dense park")
   const dense = FOOTPRINTS.filter((f) => L.RAILS.concat(L.BONKS).some((r) => r.alt && r.zone === 'garden-dense' && r.id === f.id));
   for (let pz = 0; pz <= 185; pz += 5) for (let px = -60; px <= 60; px += 5) {
     if (dense.some((f) => distanceTo(f, px, pz + GARDEN.DZ) < 3.5)) continue;
+    // and the old and new places of the bonks the world-objects plan moved
+    if (movedFrom.some(([mx, mz]) => Math.hypot(px - mx, pz + GARDEN.DZ - mz) < 3.5)) continue;
+    if (L.BONKS.some((b) => MOVED.has(b.id) && b.zone === 'garden' && Math.hypot(px - b.at[0], pz + GARDEN.DZ - b.at[1]) < 3.5)) continue;
     near(T.snowAt(px, pz + GARDEN.DZ), OLD.snowAt(px, pz) + GARDEN.DY, 0.02, `snow (${px}, ${pz})`);
   }
 });

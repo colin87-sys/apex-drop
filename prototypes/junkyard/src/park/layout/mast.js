@@ -61,7 +61,10 @@ const MAST_FIELD = collect(
   // the spills' last hit before the Scoop's and the Wedge's run-in: line features of the yard and courts lines
   // FABLE-FEATURE-PLAN 5: low and long, so the Tee hip, the spill hip and the Scoop or the Wedge step small, big
   { KICKERS: [kick('WRB5', 'WRC', 'Spill kicker', -90, 140, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: -45, v: 13, alt: false }), kick('WRB6', 'WRC', 'Spill kicker', 92, 146, 'M', { L: 6, W: 7, H: 1.2, lip: 16, rot: 45, v: 13, alt: false })] },
-  { BONKS: [bonk('WRB9', 'WRC', 'lamp', -70.6, 143.5, 'WRB7')] },
+  // world-objects plan 5.5: the first tap of the main lane, off the Knoll
+  { BONKS: [bonk('WRB9', 'WRK1', 'lamp', 1.1, 80, 'WRK1')] },
+  // WRB9's old place, so the WRC beat keeps a tap among its kickers
+  { BONKS: [bonk('WRB10', 'WRC', 'lamp', -70.6, 143.5, 'WRB7')] },
 );
 for (const k of Object.keys(MAST_FIELD)) for (const f of MAST_FIELD[k]) f.zone = 'mast';
 // the crest bar on the main line between the drop-in and the Knoll (FABLE-REVIEW 3.2: WRD0 to WRK1 measured 5.0 s)
