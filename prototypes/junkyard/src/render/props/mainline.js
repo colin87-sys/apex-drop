@@ -397,7 +397,7 @@ function arrowSign(pb, cx, cz, arrows, h = 3.2) {
  * ([theme, dir]): the theme's colour, its icon and word (a decal from the atlas, SIGN_FACES) and a black arrow under
  * them, -1 left, 0 down the hill, 1 right. Panels from 3.0 to 4.8 m, as colliders.js has them.
  */
-function laneSign(pb, cx, cz, panels) {
+function laneSign(pb, cx, cz, panels, subs = null) {
   const y = snowAt(cx, cz);
   const wd = panels.length * 2.6;
   for (const s of [-1, 1]) pb.rod(W(cx + s * (wd / 2 - 0.3), y - 0.4, cz), W(cx + s * (wd / 2 - 0.3), y + 5.2, cz), 0.08, m(C.steel), 6);
@@ -407,13 +407,50 @@ function laneSign(pb, cx, cz, panels) {
     pb.box(x - 1.22, yy, -(cz - 0.05), x + 1.22, yy + 1.8, -(cz + 0.05), m(th.hex, { rust: 0.04, chip: 0.2 }));
     // the face: icon and word in the top 1.1 m, facing up the hill
     (pb.decals ||= []).push(decalQuad(W(x, yy + 1.22, cz - 0.07), new THREE.Vector3(0, 0, 1), 2.3, 1.1, atlasRect(`SIGN ${th.word}`)));
+    // round 2 N5 (plan 6.4 item 7): a second line under the word ("via BACKCOUNTRY"), the arrow moves to its left
+    const sub = subs && subs[i];
+    if (sub) (pb.decals ||= []).push(decalQuad(W(x + 0.27, yy + 0.4, cz - 0.07), new THREE.Vector3(0, 0, 1), 1.86, 0.93, atlasRect(sub)));
     const s = new THREE.Shape();
     s.moveTo(-0.5, -0.12); s.lineTo(0.12, -0.12); s.lineTo(0.12, -0.3); s.lineTo(0.5, 0); s.lineTo(0.12, 0.3); s.lineTo(0.12, 0.12); s.lineTo(-0.5, 0.12);
     const g = new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false });
+    if (sub) g.scale(0.6, 0.6, 1);
     g.rotateZ(dir === 0 ? -Math.PI / 2 : dir < 0 ? Math.PI : 0);
-    g.translate(x, yy + 0.38, -cz + 0.07);
+    g.translate(sub ? x - 0.86 : x, yy + 0.38, -cz + 0.07);
     pb.add(g, { colour: lin(C.black), cap: 0, ink: false });
   });
+}
+
+/**
+ * Round 2 N5 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 6.4): a wooden trail sign. A plank board on two round posts,
+ * its face (graffiti.js TRAIL_FACES) toward the rider coming down the hill, the board's end cut to a point on the
+ * side its route leaves (`side` -1 left, 1 right; 0 square). The warning (`warn`) is painted orange and has a black
+ * edge. `poles`: crossed bamboo poles with an orange flag, stuck in the snow at those points (the Shelf's lip
+ * corners). About 70 triangles, and 30 a pole pair.
+ */
+function trailSign(pb, b) {
+  const [cx, cz] = b.c, y = snowAt(cx, cz), wd = b.sx, top = y + b.H, bh = 0.9;
+  const wood = (hex) => ({ colour: lin(hex), rust: 0, chip: 0.4, cap: 1, ink: false });
+  for (const s of [-1, 1]) pb.rod(W(cx + s * (wd / 2 - 0.3), y - 0.4, cz + 0.05), W(cx + s * (wd / 2 - 0.3), top, cz + 0.05), 0.06, wood('#5a4330'), 6);
+  const face = b.warn ? '#F0A23A' : '#C9A26B';
+  if (b.warn) pb.box(cx - wd / 2 - 0.05, top - bh - 0.25, -(cz - 0.02), cx + wd / 2 + 0.05, top - 0.15, -(cz + 0.03), wood(C.black));
+  pb.box(cx - wd / 2, top - bh - 0.2, -(cz - 0.04), cx + wd / 2, top - 0.2, -(cz + 0.04), wood(face));
+  if (b.side) {
+    // the arrow end: a wedge of board past the post on the route's side
+    const sh = new THREE.Shape();
+    sh.moveTo(0, -bh / 2); sh.lineTo(0.45, 0); sh.lineTo(0, bh / 2);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.08, bevelEnabled: false });
+    if (b.side < 0) g.rotateY(Math.PI);
+    g.translate(cx + b.side * wd / 2, top - 0.2 - bh / 2, -cz + (b.side < 0 ? 0.04 : -0.04));
+    pb.add(g, wood(face));
+  }
+  (pb.decals ||= []).push(decalQuad(W(cx, top - 0.2 - bh / 2, cz - 0.05), new THREE.Vector3(0, 0, 1), wd - 0.1, (wd - 0.1) / 2, atlasRect(b.face)));
+  for (const [px, pz] of b.poles || []) {
+    const py = snowAt(px, pz);
+    for (const s of [-1, 1]) pb.rod(W(px - s * 0.5, py - 0.3, pz), W(px + s * 0.5, py + 1.9, pz), 0.025, { colour: lin('#C9A96A'), cap: 0, ink: false }, 3);
+    const g = new THREE.PlaneGeometry(0.5, 0.32);
+    g.translate(px + 0.25, py + 1.6, -pz);
+    pb.add(g, { colour: lin('#F07A1A'), cap: 0, ink: false, sway: 1 });
+  }
 }
 
 /** Lane themes L4: a painted lane line on the snow (layout PAINT_PATHS), dashed so it reads as a road marking. */
@@ -794,7 +831,8 @@ function sceneryProp(pb, b, i) {
     for (let k = 0; k < 5; k++) flag(pb, cx + dir * k * 9, cz + k * 12, b.colour);
     return;
   }
-  if (kind === 'lanesign') return laneSign(pb, cx, cz, b.panels);
+  if (kind === 'lanesign') return laneSign(pb, cx, cz, b.panels, b.subs);
+  if (kind === 'trailsign') return trailSign(pb, b);
   if (kind === 'splitsign') return arrowSign(pb, cx, cz, [['#F5C518', -1], [P.pink, 0], [P.cyan, 1]]);
   if (kind === 'sign') return arrowSign(pb, cx, cz, [['#F5C518', -1], [P.pink, 0]]);
   if (kind === 'fence') return catchFence(pb, [[cx - hx, cz], [cx + hx, cz]], 3);

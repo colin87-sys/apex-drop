@@ -10,9 +10,10 @@
 //      'thin'     cables, flag lines, thin posts (a touch is a WIRE TAP, never a crash)
 //      'soft'     flags and nets: never a contact, a wobble only
 // Box: { x0, x1, z0, z1, y0, y1 } (axis-aligned, park axes). Capsule: points a, b ([x, y, z]) and radius r.
-import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS } from './layout.js';
+import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS, CRAGS } from './layout.js';
 import { groundAt } from './terrain.js';
 import { rockTop } from './scatter.js';
+import { buttressStations } from './crags.js';
 import { SKINS } from './layout/identity.js';
 import { skinOf } from './zones.js';
 
@@ -36,6 +37,11 @@ for (const b of SCENERY_BOXES) {
     const wd = b.panels.length * 2.6;
     box(b.id, b.name, 'overhead', cx - wd / 2, cx + wd / 2, cz - 0.1, cz + 0.1, y + 3.0, y + 4.8);
     for (const s of [-1, 1]) cap(`${b.id}-post${s}`, `${b.name}: post`, 'thin', [cx + s * (wd / 2 - 0.3), y, cz], [cx + s * (wd / 2 - 0.3), y + 5.2, cz], 0.08);
+  } else if (k === 'trailsign') {
+    // round 2 N5: trailSign(), a board 0.9 m deep from H - 1.1 to H - 0.2 m on two posts 0.3 m inside its ends:
+    // wood a rider brushes past, so thin (a WIRE TAP, never a crash)
+    box(b.id, b.name, 'thin', cx - b.sx / 2, cx + b.sx / 2, cz - 0.1, cz + 0.1, y + b.H - 1.1, y + b.H - 0.2);
+    for (const s of [-1, 1]) cap(`${b.id}-post${s}`, `${b.name}: post`, 'thin', [cx + s * (b.sx / 2 - 0.3), y, cz], [cx + s * (b.sx / 2 - 0.3), y + b.H, cz], 0.06);
   } else if (k === 'sign' || k === 'splitsign') {
     // arrowSign: 2.6 m of panel per arrow, panels from 3.0 to 4.8 m, posts to 4.6 m
     const wd = (k === 'splitsign' ? 3 : 2) * 2.6;
@@ -120,6 +126,15 @@ for (const t of [...TREES, ...TALL_TREES]) cap(`TREE@${t.px.toFixed(0)},${t.pz.t
 // never reaches the flank. A rock is a box as tall as it stands (render/rocks.js draws it from rockTop).
 for (const t of FOREST) if (t.solid) cap(`TREE@${t.px.toFixed(0)},${t.pz.toFixed(0)}`, 'Tree', 'solid', [t.px, g(t.px, t.pz), t.pz], [t.px, g(t.px, t.pz) + 6 * (t.scale || 1), t.pz], 0.5, { group: 'TREES' });
 for (const k of [...ROCKS, ...FEATURE_ROCKS]) if (k.solid) { const y = g(k.px, k.pz), e = k.scale * 0.8; box(`ROCK@${k.px.toFixed(0)},${k.pz.toFixed(0)}`, 'Rock', 'solid', k.px - e, k.px + e, k.pz - e, k.pz + e, y, y + rockTop(k)); }
+// round 2 N5: a solid crag (the Shelf's buttresses, park/crags.js) as a box for each pair of stations, from the
+// snow to its top, `thick` m through
+for (const c of CRAGS) if (c.solid) {
+  const st = buttressStations(c), half = (c.thick || 2) / 2;
+  for (let i = 0; i + 1 < st.length; i++) {
+    const p = st[i], q = st[i + 1];
+    box(`${c.id}-${i}`, c.name, 'solid', Math.min(p.x, q.x) - half, Math.max(p.x, q.x) + half, Math.min(p.z, q.z), Math.max(p.z, q.z), Math.min(p.y0, q.y0) - 0.5, Math.max(p.y1, q.y1), { group: c.id });
+  }
+}
 
 // extents, for the strips
 for (const c of out) {

@@ -24,7 +24,10 @@ export const SCENERY_BOXES = [
   // step 6: the split sign on the crest, where the three lines part: left the Yard (yellow), straight on the main
   // line (pink), right the Courts (cyan). The flag rows down each side are in craneyard.js and courts.js.
   // lane themes L4 (FABLE-LANE-THEMES-PLAN 3.5): a lane sign over the drop-in, 3 s before the split at the Tee (was at pz 30)
-  { id: 'WR-SPLIT', name: 'Split sign', kind: 'lanesign', c: [0, 16], sx: 7.8, sz: 0.3, H: 3.2, colour: '#2b2f38', panels: [['FLOW', -1], ['AIR', 0], ['STREET', 1]] },
+  { id: 'WR-SPLIT', name: 'Split sign', kind: 'lanesign', c: [0, 16], sx: 7.8, sz: 0.3, H: 3.2, colour: '#2b2f38', panels: [['FLOW', -1], ['AIR', 0], ['STREET', 1]],
+    // round 2 N5 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 6.4 item 7, owner decision 3): the right way is also the way
+    // into the Backcountry, so its panel has a second line (graffiti.js TRAIL_FACES)
+    subs: [null, null, 'SUB BACKCOUNTRY'] },
 ];
 
 // ---- Dense park: the fields beside the Knoll and the Windlip (layout/field.js) ----

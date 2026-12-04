@@ -217,3 +217,7 @@ export const ROCK_BANDS = ZONE_SCATTER.bands;
 // band), placed by hand beside the scatter's (render/rocks.js draws both; colliders.js boxes the solid ones)
 export const FEATURE_ROCKS = BARE ? [] : BF.FEATURE_ROCKS;
 export const FEATURE_BANDS = BARE ? [] : BF.FEATURE_BANDS;
+// round 2 N5 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 6.4): the Shelf's rock face and buttresses (render/rocks.js
+// buildCrags; colliders.js boxes the solid ones), and the feature name cards (render/zoneLook.js)
+export const CRAGS = BARE ? [] : BF.CRAGS;
+export const FEATURE_CARDS = BARE ? [] : BF.FEATURE_CARDS;
