@@ -234,12 +234,10 @@ const FIELD = collect({ RAILS: [
   rail('GDA0', 'GARDEN', 'Deck rail, left', 'round', 'craneYellow', [[-32, 1622, 0.6], [-30, 1636, 0.6]]),
   rail('GDR0', 'GARDEN', 'Funnel bar', 'flat', 'pink', [[0, 1604, 0.5], [0, 1616, 0.5]]),
   rail('GDR2', 'GARDEN', 'Funnel bar, right', 'flat', 'cyan', [[10, 1604, 0.5], [11, 1616, 0.5]]),
-  // stage 4: a bar at the deck's right edge beside the Funnel cluster's right side (8 m clear of the tow's release)
-  rail('GDR3', 'GARDEN', 'Deck edge bar', 'flat', 'orange', [[24, 1606, 0.5], [26, 1618, 0.5]]),
 ] });
 for (const k of Object.keys(FIELD)) for (const f of FIELD[k]) f.zone ||= 'garden-dense';
 // The bare lane (JJ_BARE_LANE=1, tests/speed.test.mjs) is the Garden without the dense park's Funnel bars: they
 // stand on the lane's centre, and the bare lane's speed table is the snow's own
 const BARE = typeof process !== 'undefined' && process.env?.JJ_BARE_LANE === '1';
-const DENSE_BARS = new Set(['GDA0', 'GDR0', 'GDR2', 'GDR3']);
+const DENSE_BARS = new Set(['GDA0', 'GDR0', 'GDR2']);
 export const RAILS = [...LINE_RAILS, ...(FIELD.RAILS || []).filter((r) => !(BARE && DENSE_BARS.has(r.id)))];

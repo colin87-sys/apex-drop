@@ -35,7 +35,7 @@ const FIELD = collect(
   { KICKERS: [
     kick('FKA1', 'WAK1', 'Lane kicker', -17, 834, 'S', { L: 5, W: 6, H: 0.7, lip: 12 }),
     kick('FKA2', 'WAK1', 'Lane table', -8, 842, 'TABLE'),
-    kick('FKA4', 'WAK1', 'Lane kicker', 12, 836, 'M', { L: 9, W: 6, H: 2.6, lip: 24 }),
+    kick('FKA4', 'WAK1', 'Lane kicker', 12, 836, 'M', { L: 9, W: 6, H: 2.0, lip: 18 }),
     kick('FKA5', 'WAK1', 'Lane kicker', 26, 840, 'L', { L: 10, W: 9, H: 2.0, lip: 20 }),
   ] },
   // stage 3: a wedge on the table's lane before the Proving Line's first rails (FKA2 ran 4.6 s to the next)

@@ -922,6 +922,23 @@ After, worst per line: snow 109k (main), 98k (yard), 98k (courts); in all 233k, 
 frame 42.7 ms. `perf.mjs` still reports `ok: false` for the build slice only (one to two frames over 6 ms in a few
 zones, 9.4 to 15.6 ms), the host noise step 3 recorded; the 99th percentile is 2.3 to 8.8 ms.
 
+### Merging the clusters, physics audit and flat-landing pass
+
+Stages 4 and 5 had not gone into the main branch before it took the kicker clusters (stage B2), the world-object
+moves, the physics audit (solid containers and buildings, the launch law) and the flat-landing pass (PR 60). Merged
+both; the base's refits win (TPK4, GDR2, the Kings' deck rails) and its Funnel cluster replaces the stage 4 Funnel
+row (the same ids FNK1 to FNK3). Taken out because they no longer worked with the rest:
+
+- Crane Yard: YDA2 (the shed: 10.6 s to its next hit), YDA6 (lands on YDR7, out at 26 km/h), YDA7, YDA8 and YDA9 (each ran
+  into the now solid Shell, YDD3). YDA10 and YDA12 tie to YDR5. YDA1 and CRA15 are back on flow.test's ALT_PENDING
+  (6.8 s and 4.2 s to their next hit until the yard is refilled).
+- The Courts field (CTA1, CTA2, CTA4a, CTA4b, CTA7, CTA8a, CTA8b): a bank had no approach, another left at 30 km/h,
+  the two wedges broke the one-bare-kicker rule beside the cluster, and the ledges moved the line samples so that
+  LSB1 lost its approach. The Courts floor is 20.
+- Top Park: the slab TPD1 and its wall ride TPWR1 (TPK3's ride-away ran into it). GDR3 (the bar for the old FNK3).
+- tests/rideall.test.mjs: GDA2's crash and TPK1's flat landing no longer happen (the twin tubes and the Top Park field),
+  so they come off its known list.
+
 ## Pipe and take-off ids
 
 The sim side of FABLE-REVIEW (sections 2a, 3.5): take-off identity, the contour half pipe and the scoring the
@@ -1311,3 +1328,25 @@ the line open up to 2.5 s, a lift from a charged press pops.
   `touchjib.test.mjs` with `thumb.mjs` (the plan's 6.2 rows stage 0 can answer, touch-check's thumb paths on a fake
   rider, 20 runs each: every row 19 or 20 of 20; steer-is-not-butter and pump-then-kicker 20 of 20), and additions to
   `gestures.test.mjs` and `controls.test.mjs` (the four new gestures told apart 98 to 100 times in 100).
+
+## Flat landings after the physics audit (PR 57)
+
+PR 57's launch law shortens airs. The full ride matrix (`tools/ride-all.mjs`) found 130 rides without a pop landing
+1.2 s or more onto under 12 degrees, on 29 features, 15 of them on the main test's routes. Seven of the 15 are fixed:
+
+| Feature | Change | Now |
+|---|---|---|
+| BFF1 spur kicker | lip moved up 16 m to pz 246 | lands on the 25 degree face above BFF2's run-up |
+| BTA15 low table | L 8, H 1.8, lip 18, deck 5 (was the bare TABLE) | 1.1 s, under the limit |
+| FKA4 lane kicker | H 2.0, lip 18 (was 2.6, 24) | 1.1 s |
+| CRK0 Crossroads centre | lip 20 (was 26) | 1.1 s |
+| TPK1 Top table | H 2.4, lip 20 (was 2.6, 22) | 1.1 s |
+| LSB1, LSB4 Array ramps | LSB1 L 8 H 1.2 lip 12; LSB4 H 1.2 lip 14 | under 1.2 s; the out-run is 9 to 12 degrees everywhere |
+
+The full matrix now has 81 such rides on 23 features. Tried and not kept (each broke a neighbour or another test),
+listed in `tests/rideall.test.mjs` with the reason: BFF4 (a full-width bench; moving it crowds BFC5 or leaves BFF6
+5 s from its next hit), BCM5 and BCM6 (moving them blocks the Pass bar BCB4), LSA18 (on the chute face its next hit is
+over 4 s), the quad members LSA10 and LSA11 (a deeper echelon lands on the giant's flank and lets the fuzz rider into
+it), BFB6 (turned to -12 it lands on the face, next hit 5.7 s). LSA16, LSA10 and BTA4 were added because the harness
+now approaches them from another line. The popped airs (about 196 rides) are left: a pop adds air, and a landing long
+enough for both is a larger change.
