@@ -70,13 +70,27 @@ export function createScore() {
     link: { steps: 0, at: -1e9 },
     run: newRun(),
   };
-  function newRun() { return { banked: 0, lanes: { yard: 0, main: 0, courts: 0 }, bestLine: 0, bestLane: 'main', tags: {} }; }
+  // air plan S1: the run's numbers for the finish card (best entry, tricks and names, the peak multiplier, what was used)
+  function newRun() { return { banked: 0, lanes: { yard: 0, main: 0, courts: 0 }, bestLine: 0, bestLane: 'main', tags: {}, best: null, tricks: 0, names: new Set(), peak: 1, used: {} }; }
+  const TRICK_FAMILIES = new Set(['spin', 'flip', 'grab', 'rail', 'ground', 'wall']);
+  /** Air plan S1: the one multiplier the HUD shows, the line multiplier times the LINK, to the nearest half. */
+  const shownMul = () => Math.round(multiplier() * linkMul() * 2) / 2;
+  /** A rise of the shown multiplier: `mult-up { why, mult }` for the HUD (why: NEW TRICK, FEATURE, LANE SWITCH). */
+  function multCheck(before, why) {
+    const m = shownMul();
+    if (m > s.run.peak) s.run.peak = m;
+    if (m > before + 1e-9) s.out.push({ type: 'mult-up', why, mult: m });
+  }
   const linkMul = () => 1 + LINK.STEP * s.link.steps;
   const maxSteps = Math.round((LINK.MAX - 1) / LINK.STEP);
   /** A feature hit: within LINK.WINDOW of the last, the LINE multiplier rises a step. */
   function feature() {
     guard.feature(); // trick depth 3.3: the manual freeze and the ground refresh count start again
-    if (s.time - s.link.at <= LINK.WINDOW && s.link.steps < maxSteps) { s.link.steps++; s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul() }); }
+    if (s.time - s.link.at <= LINK.WINDOW && s.link.steps < maxSteps) {
+      const m0 = shownMul();
+      s.link.steps++; s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul() });
+      multCheck(m0, 'FEATURE');
+    }
     s.link.at = s.time;
   }
 
@@ -101,6 +115,7 @@ export function createScore() {
     const L = s.line;
     // repeats count the key, so a suffix (ON, OUT, PRETZEL, REDIRECT) cannot dodge the repeat rule
     const key = keyOf(name);
+    const m0 = shownMul();
     const n = (L.names.get(key) || 0) + 1;
     L.names.set(key, n);
     if (n === 1) L.keyList.push({ key, family: opts.ground ? 'ground' : family });
@@ -123,6 +138,11 @@ export function createScore() {
       if (s.flow >= 100) { s.flowOn = true; s.flowT = SCORE.FLOW_TIME; s.out.push({ type: 'flow', on: true }); }
     }
     s.out.push({ type: 'entry', ...entry, total: lineTotal(), mult: multiplier() });
+    // air plan S1: the run's tally, and the multiplier's rise with its reason
+    const R = s.run;
+    if (!R.best || pts > R.best.pts) R.best = { name, pts };
+    if (TRICK_FAMILIES.has(family)) { R.tricks++; R.names.add(key); R.used[family] = true; }
+    if (n === 1) multCheck(m0, 'NEW TRICK'); else if (shownMul() > R.peak) R.peak = shownMul();
     return entry;
   }
 
@@ -353,8 +373,10 @@ export function createScore() {
       const lane = laneAt(r.x, r.z);
       if (lane !== s.lane) {
         if (s.lane && s.link.steps > 0 && s.time - s.link.at <= LINK.WINDOW) {
+          const m0 = shownMul();
           s.link.steps = Math.min(maxSteps, s.link.steps + LINK.SWITCH); s.link.at = s.time;
           s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul(), lane, switched: true });
+          multCheck(m0, 'LANE SWITCH');
         }
         s.lane = lane;
       }
@@ -393,8 +415,25 @@ export function createScore() {
     const medal = (MEDALS.find(([, at]) => t >= at) || [null])[0];
     const lanes = s.run.lanes, top = Object.keys(lanes).reduce((a, b) => (lanes[b] > lanes[a] ? b : a), 'main');
     const best = Math.max(s.run.bestLine, lineTotal());
-    return { total: t, medal, lane: top, bestLine: best, bestLane: best > s.run.bestLine ? (s.lane || 'main') : s.run.bestLane, lanes: { ...lanes }, tags: { ...s.run.tags } };
+    const R = s.run;
+    // air plan S1: one tip from what this run did not use
+    const tip = !R.used.grab ? 'NO GRABS THIS RUN: HOLD A FINGER DOWN IN THE AIR'
+      : !R.used.spin && !R.used.flip ? 'NO SPINS THIS RUN: FLICK SIDEWAYS IN THE AIR'
+        : !R.used.rail ? 'NO RAILS THIS RUN: RIDE ONTO ONE AND LEAN'
+          : !R.used.ground ? 'NO MANUALS THIS RUN: SLIDE DOWN AND KEEP ON THE SNOW'
+            : R.names.size < 6 ? 'NEW TRICKS RAISE THE MULTIPLIER: MIX THEM UP' : null;
+    return { total: t, medal, lane: top, bestLine: best, bestLane: best > s.run.bestLine ? (s.lane || 'main') : s.run.bestLane, lanes: { ...lanes }, tags: { ...s.run.tags },
+      bestEntry: R.best ? { ...R.best } : null, tricks: R.tricks, different: R.names.size, peak: R.peak, tip };
   };
+  /** Air plan S1: the run so far (banked plus the open line). */
+  s.runTotal = () => s.run.banked + lineTotal();
+  /** Air plan S1: the next medal and the share of the way to it from the one below: { medal, k } (null past GOLD). */
+  s.pace = () => {
+    const t = s.runTotal(), up = [...MEDALS].reverse(); // BRONZE, SILVER, GOLD
+    for (let i = 0; i < up.length; i++) if (t < up[i][1]) { const lo = i ? up[i - 1][1] : 0; return { medal: up[i][0], k: (t - lo) / (up[i][1] - lo) }; }
+    return null;
+  };
+  s.shownMul = shownMul;
   s.linkMul = linkMul;
   /** The LINE bar: the share of LINK.WINDOW left before the multiplier drops a step (0 with no link). */
   // controls fix: full while the link holds, then down to empty over its last LINK.FADE seconds

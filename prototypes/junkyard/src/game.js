@@ -196,6 +196,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     game.paused = on;
     if (!on) guide.hide();
     hud.showPause(on, SPOTS.map((p) => ({ label: p.label, done: score.spots[p.id] })));
+    // air plan S1: what the one multiplier is made of
+    if (on) { const m = score.multiplier(), l = score.linkMul(), st = score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0;
+      hud.setMulBreak(score.line ? `MULTIPLIER x${score.shownMul()} = NEW TRICKS x${+m.toFixed(2)} \u00d7 LINK x${+l.toFixed(2)}${st ? ` · STYLE +${Math.round(st * 100)}% at the bank` : ''}` : 'NO LINE OPEN'); }
     if (!on) { gestures.drain(); loop.reset && loop.reset(); }
   }
 
@@ -340,13 +343,14 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     for (const o of score.out.splice(0)) {
       if (o.type === 'entry') { hud.entry(o); if (o.family !== 'speed') hud.popup(`+${Math.round(o.pts).toLocaleString('en-US')}`, o.name, POP_ACCENT[o.family] || '#fff'); }
       else if (o.type === 'bank') { hud.bank(o); sfx.play('bank'); if (game.playing) shell.best(o.total); }
+      else if (o.type === 'mult-up') { hud.multUp(o.why); sfx.play('chain', { steps: Math.min(6, Math.round(o.mult)) }); } // air plan S1
       else if (o.type === 'grade') hud.grade(o.grade);
       else if (o.type === 'style') { hud.popup('+STYLE', o.mark, '#B6F01E'); if (game.playing) hint('style'); } // trick depth 3.4
       else if (o.type === 'gap') hud.stamp(o.label);
       else if (o.type === 'spot') { hud.note(`SPOT: ${o.label.toUpperCase()}`, 1600); anim.event({ type: 'celebrate' }); if (game.playing) shell.spot(o.id); }
       else if (o.type === 'flow' && o.on) hud.stamp('FLOW');
       else if (o.type === 'tagset') { hud.stamp(`ALL ${o.lane.toUpperCase()} TAGS`); sfx.play('perfect'); }
-      else if (o.type === 'link' && o.switched) { hud.note(`LANE SWITCH · LINE x${o.mult}`, 1000); sfx.play('chain', { steps: o.steps }); zoneLook.banner(rider.time); }
+      else if (o.type === 'link' && o.switched) zoneLook.banner(rider.time); // (air plan S1: the multiplier says +LANE SWITCH)
     }
     control.actions.splice(0); // carves need nothing extra on screen
     // zone themes Z2: the zone's snow grade, fog, flurry and sound bed follow the rider; its name card on entry
@@ -502,7 +506,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       const labels = on ? Object.fromEntries(['up', 'down', 'left', 'right'].map((d) => [d, GRAB_SHORT[grabOf(d, place, toeRight)]])) : null;
       hud.grabHint(on ? { at, sel: ['up', 'down', 'left', 'right'].includes(dir) ? dir : null, labels, name: grabLabel(g, st.grabT >= TRICK.TWEAK_AFTER) } : null); }
     hud.setLink(score.linkMul(), score.linkTimer(), game.playing || !titleMode ? score.lane : null);
-    hud.setLine({ total: score.line ? score.lineTotal() : score.banked, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line, fade: score.lineFade(), style: score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0 });
+    hud.setLine({ run: score.runTotal(), shown: score.shownMul(), pace: score.pace(), total: score.line ? score.lineTotal() : 0, mult: score.multiplier(), flow: score.flow, flowOn: score.flowOn, timer: score.lineTimer(), open: !!score.line, fade: score.lineFade(), style: score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0 });
   };
   /** Run the simulation for `seconds` at once (tools): stamps tracks as it goes, calls onStep(rider) each step. */
   game.simulate = (seconds, onStep) => {

@@ -59,6 +59,29 @@ const CSS = `
 #hud .trickname.on { opacity: 1; transform: translate(-50%, -50%) skewX(-12deg) scale(1); }
 #hud .trickname b { font-weight: normal; color: var(--accent, #fff); }
 #hud .trickname small { display: block; font: 800 13px/1.2 system-ui, sans-serif; -webkit-text-stroke: 0; color: #FF2E88; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); letter-spacing: 1px; }
+/* air plan S1: the score corner. The run total and medal pace small on top; the line total with ONE multiplier beside
+   it (line x LINK); the reason it rose; the line clock under it (orange and blinking in its last second). The LINK bar,
+   the chain chip and the lane word are gone (the chain shows on the trick name) */
+#hud .score .run { font: 800 12px/1 system-ui, sans-serif; margin-bottom: 5px; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink); white-space: nowrap; }
+#hud .score .run em { font-style: normal; margin-left: 6px; opacity: 0.9; }
+#hud .score .run .pace { display: block; width: 110px; height: 3px; margin: 3px 0 0 auto; background: rgba(27,31,59,0.45); overflow: hidden; }
+#hud .score .run .pace i { display: block; height: 100%; width: 0%; background: var(--medal, #E08A4C); }
+#hud .score .row { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+#hud .score .multx { font-size: 26px; line-height: 1; color: #B6F01E; -webkit-text-stroke: 1.2px var(--ink); text-shadow: 0 2px 0 var(--ink); display: inline-block;
+  transition: transform 0.14s cubic-bezier(.2,1.8,.4,1), opacity 0.2s; }
+#hud .score .multx.bump { transform: scale(1.3); }
+#hud .score .multx.reset { animation: jjreset 0.4s ease-out; }
+@keyframes jjreset { 0% { color: #fff; transform: scale(1.4); } 100% { color: #B6F01E; transform: scale(1); } }
+#hud .score .why { height: 14px; margin-top: 3px; font: 800 11px/14px system-ui, sans-serif; letter-spacing: 1px; color: #B6F01E; text-shadow: 0 1px 0 var(--ink), 0 0 3px var(--ink);
+  opacity: 0; transform: translateX(8px); transition: opacity 0.15s, transform 0.15s; }
+#hud .score .why.show { opacity: 1; transform: none; }
+#hud .score .clock { width: 132px; height: 5px; margin: 4px 0 0 auto; background: rgba(27,31,59,0.5); transform: skewX(-12deg); overflow: hidden; visibility: hidden; }
+#hud .score .clock i { display: block; height: 100%; width: 0%; background: #fff; }
+#hud .score.fading .clock i { background: #FF7A1A; animation: jjfade 0.25s steps(2) infinite; }
+#hud .score .chain, #hud .score .link, #hud .tricks .timer { display: none; }
+#hud .paused .mulbreak { margin: 4px 0 8px; font: 700 12px/1.4 system-ui, sans-serif; color: #C9D2F0; }
+#hud .paused .mulbreak b { color: #B6F01E; font-weight: 800; }
+#hud .finish .tip { margin-top: 4px; font: 800 11px/1.3 system-ui, sans-serif; color: #B6F01E; letter-spacing: 0.5px; }
 /* air plan A1: the press while it is held, at the trick name's place; the underline is the charge (gold: a flick up is an OLLIE) */
 #hud .presslive { position: absolute; left: 50%; top: 84%; transform: translate(-50%, -50%) skewX(-12deg); opacity: 0; transition: opacity 0.1s; text-align: center; white-space: nowrap;
   font-size: 20px; color: #fff; background: var(--ink); padding: 4px 12px 3px; border-left: 4px solid #1FC7D4; box-shadow: 0 2px 0 rgba(27,31,59,0.25); }
@@ -185,6 +208,7 @@ const THEME_HEX = { FLOW: '#F5C518', AIR: '#FF4FA3', STREET: '#1FC7D4' };
 const LANE_HEX = { yard: THEME_HEX.FLOW, main: THEME_HEX.AIR, courts: THEME_HEX.STREET };
 const ARROW = { '-1': '\u25C0', 0: '\u25BC', 1: '\u25B6' };
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const MEDAL_HEX = { GOLD: '#FFC21A', SILVER: '#DDE3F0', BRONZE: '#E08A4C' };
 
 // Zone themes Z2: the zone card's icon, a 20 x 20 glyph in the accent colour (identity `icon`)
 export const ZONE_ICONS = {
@@ -212,7 +236,9 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   root.id = 'hud';
   root.innerHTML = `
     <button class="pause" aria-label="Pause"></button>
-    <div class="score"><div class="chip total"><span>0</span></div><div><span class="chip mult"><span>x1</span></span></div>
+    <div class="score"><div class="run"><span>0</span><em></em><b class="pace"><i></i></b></div>
+      <div class="row"><span class="multx">x1</span><div class="chip total"><span>0</span></div></div>
+      <div class="why"></div><div class="clock"><i></i></div><div><span class="chip mult"><span>x1</span></span></div>
       <div class="flow"><i></i></div><div class="flowword">FLOW</div><div class="banked"></div>
       <div><span class="chip chain"><span><i>CHAIN x1</i><em class="pips"></em></span></span></div>
       <div class="link"><div class="lbl"><em></em>LINE<b>x1</b></div><div class="bar"><i></i></div></div></div>
@@ -232,7 +258,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2>
       <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button></div>
-      <h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div></div></div>
+      <div class="mulbreak"></div><h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div></div></div>
     <div class="touch"></div><div class="touch"></div>`;
   document.body.appendChild(root);
   const $ = (s) => root.querySelector(s);
@@ -284,6 +310,9 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   let trickTimer = 0, hintKey = '';
   const linkEl = $('.link'), linkMul = $('.link b'), linkLane = $('.link em'), linkBar = $('.link .bar i');
   const medalEl = $('.finish .medal'), moreEl = $('.finish .more');
+  const runEl = $('.score .run span'), runMedal = $('.score .run em'), paceEl = $('.score .run .pace'), paceBar = $('.score .run .pace i');
+  const multX = $('.score .multx'), whyEl = $('.score .why'), clockEl = $('.score .clock'), clockBar = $('.score .clock i'), mulBreak = $('.paused .mulbreak');
+  let shownMult = 1, whyTimer = 0, runCount = null, shownRun = -1;
   let shownSpeed = -1, shownTotal = -1, shownChain = -1, shownBoost = '';
   const liveEl = $('.presslive'), liveName = $('.presslive b'), liveSub = $('.presslive small'), liveArc = $('.presslive .arc i');
   let liveKey = '';
@@ -293,22 +322,56 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     root,
     setSpeed(kmh) { const v = Math.round(kmh); if (v !== shownSpeed) { speed.textContent = String(v); shownSpeed = v; } },
     /** Line score, multiplier, Flow and the line timer, every frame. */
-    setLine({ total: t, mult: m, flow, flowOn, timer: tf, open, fade = 0, style = 0 }) {
+    setLine({ total: t, mult: m, flow, flowOn, timer: tf, open, fade = 0, style = 0, run = null, shown = null, pace = null }) {
       const fading = open && fade > 0;
       scoreEl.classList.toggle('fading', fading);
       tricks.classList.toggle('fading', fading);
       if (fading) scoreEl.style.setProperty('--fade', fade.toFixed(2));
       const v = Math.round(t);
       if (v !== shownTotal) { total.textContent = fmt(v); shownTotal = v; }
-      // trick depth 3.4: the style the line has earned so far, paid at the bank
-      multText.textContent = `x${m % 1 ? m.toFixed(1) : m}${style > 0 ? ` · STYLE +${Math.round(style * 100)}%` : ''}`;
-      mult.style.visibility = open && (m > 1 || style > 0) ? 'visible' : 'hidden';
+      // trick depth 3.4: the style the line has earned so far, paid at the bank (air plan S1: the multiplier itself
+      // is the one number beside the total)
+      multText.textContent = style > 0 ? `STYLE +${Math.round(style * 100)}%` : '';
+      mult.style.visibility = open && style > 0 ? 'visible' : 'hidden';
+      // air plan S1: one multiplier, line x LINK (`shown`; the line multiplier alone without it)
+      const sm = shown ?? m;
+      multX.textContent = `x${sm % 1 ? sm.toFixed(1) : sm}`;
+      multX.style.opacity = open && sm > 1 ? '1' : '0';
+      total.parentElement.style.opacity = open ? '1' : '0.45';
+      if (sm < shownMult - 1e-9 && !open) { multX.classList.remove('reset'); void multX.offsetWidth; multX.classList.add('reset'); }
+      shownMult = sm;
+      // the run total counts up over COUNT_MS when it jumps (a bank), and the pace to the next medal
+      if (run !== null) {
+        const now = performance.now();
+        if (!runCount || runCount.to !== run) runCount = { from: runCount ? runCount.cur : run, to: run, t0: now, cur: runCount ? runCount.cur : run };
+        const k = Math.min(1, (now - runCount.t0) / 500);
+        runCount.cur = runCount.from + (runCount.to - runCount.from) * (sticky ? 1 : k * (2 - k));
+        const rv = Math.round(runCount.cur);
+        if (rv !== shownRun) { runEl.textContent = `RUN ${fmt(rv)}`; shownRun = rv; }
+        runMedal.textContent = pace ? `${pace.medal} ${Math.floor(pace.k * 100)}%` : 'GOLD!';
+        paceEl.style.setProperty('--medal', MEDAL_HEX[pace ? pace.medal : 'GOLD']);
+        paceBar.style.width = `${((pace ? pace.k : 1) * 100).toFixed(1)}%`;
+      }
       flowBar.style.width = `${flow.toFixed(1)}%`;
       flowBox.classList.toggle('on', flowOn);
       flowWord.classList.toggle('on', flowOn);
       timer.style.visibility = open ? 'visible' : 'hidden';
       timerBar.style.width = `${(tf * 100).toFixed(1)}%`;
+      // the line clock: full while safe, drains to the bank (the line's own timer: LINE_OPEN then LINE_FADE)
+      clockEl.style.visibility = open ? 'visible' : 'hidden';
+      clockBar.style.width = `${(tf * 100).toFixed(1)}%`;
     },
+    /** Air plan S1: the multiplier rose: it bumps, and the reason slides out under it for 0.8 s. */
+    multUp(why) {
+      multX.classList.remove('bump'); void multX.offsetWidth; multX.classList.add('bump');
+      setTimeout(() => multX.classList.remove('bump'), 140);
+      whyEl.textContent = `+${why}`;
+      whyEl.classList.add('show');
+      clearTimeout(whyTimer);
+      if (!sticky) whyTimer = setTimeout(() => whyEl.classList.remove('show'), 800);
+    },
+    /** Air plan S1: the pause menu's breakdown of the multiplier. */
+    setMulBreak(text) { mulBreak.textContent = text || ''; },
     /** Fun pass 1d: the boost meter (0..1), the burst's share left (0..1, 0 when none). */
     setBoost(meter, burst = 0) {
       const full = meter >= 1 && burst <= 0, on = burst > 0;
@@ -453,6 +516,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       banked.textContent = style > 0 ? `+${fmt(line)} + STYLE ${fmt(style)}` : `+${fmt(t)}`;
       banked.style.opacity = '1';
       if (!sticky) setTimeout(() => { banked.style.opacity = '0'; }, 1500);
+      // air plan S1: the bank moment, a stamp (the run total counts up in setLine, the multiplier flashes back to x1)
+      hud.stamp(`BANKED ${fmt(t)}`);
       for (const c of chips.splice(0)) { c.style.opacity = '0'; setTimeout(() => c.remove(), 300); }
     },
     grade(g) { gradeText.textContent = g; grade.className = `chip grade ${g}`; flash(grade, 800); },
@@ -494,7 +559,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
       flash(laneBan, ms);
     },
     /** Park v2: the finish card at the arch: the run's time, top speed and score. */
-    finish({ time, top, total: t, medal = null, bestLine = 0, bestLane = null, lane = null, tags = null }, ms = 5000) {
+    finish({ time, top, total: t, medal = null, bestLine = 0, bestLane = null, lane = null, tags = null, bestEntry = null, tricks: nTricks = 0, different = 0, peak = 1, tip = null }, ms = 5000) {
       const m = Math.floor(time / 60), sec = (time - m * 60).toFixed(1).padStart(4, '0');
       finishText.textContent = `${m}:${sec}  ·  top ${Math.round(top)} km/h  ·  ${fmt(t)}`;
       // fun pass 1e/1f: the medal, the best line, the lane that scored most and the tags per lane
@@ -509,6 +574,11 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
         d.textContent = 'tags  ' + Object.entries(tags).map(([k, v]) => `${LANE_NAMES[k] || k} ${v[0]}/${v[1]}`).join('  ·  ');
         moreEl.appendChild(d);
       }
+      // air plan S1: the best entry, the tricks, the multiplier's peak, and one tip from what the run did not use
+      const add = (cls, text) => { const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = text; moreEl.appendChild(d); };
+      if (bestEntry) add('', `BEST: ${bestEntry.name} ${fmt(bestEntry.pts)}`);
+      if (nTricks) add('', `TRICKS ${nTricks} (${different} different)  ·  MULTIPLIER PEAK x${peak % 1 ? peak.toFixed(1) : peak}`);
+      if (tip) add('tip', tip);
       flash(finish, ms);
     },
     hidePrompt() { prompt.classList.add('gone'); },
