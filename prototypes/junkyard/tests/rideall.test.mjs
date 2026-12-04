@@ -19,7 +19,6 @@ const KNOWN = [
   // without breaking the field around it (dense, flow, conflict and the size-variety rules)
   ['BFB6', 'flat-landing', 'layout: 1.8 s onto 8 degrees; turned to rot -12 it lands on the face but its next hit is 5.7 s away (flow.test)'],
   // (BCM5 and BCM6 cleared in round 2 N4: ridden from their own line, the Glade, they land on the face)
-  ['LSA16', 'flat-landing', 'layout: from the forkLeft start it comes down 1.8 s onto LSA18\'s run-up (10.7 degrees); from the yard it lands on the chute face'],
   ['LSA18', 'flat-landing', 'layout: the Chute wedge throws 2 s off the Plunge onto the flat'],
   ['BFF4', 'flat-landing', 'layout: the Spur kicker lands on the edge of the full-width bench (pz 403 to 415) at 23 m/s and on its flat at 21; past the bench it flies over BFC6, and right of it the next hit is 5 s away'],
   ['CRA14', 'flat-landing', 'layout: the hoop off CRA4 needs a pop, and the popped air lands on the flat'],
@@ -41,8 +40,6 @@ const KNOWN = [
   ['BFF6', 'crash', 'harness: started from the courts line, the straight way to the Spur drift crosses the top of the Glade\'s forest; a player reaches it from the Spine, 4 m beside it'],
   ['BCC3', 'dead-after', 'layout: the Couloir lip BCC2 that followed the Snow fence came out in N4; the creek gap of N5 (pz 464) is its next hit'],
   ['BCQ2', 'dead-after', 'layout: the Gut bank\'s next hits are the Gut\'s slalom gates (flow hits, not features) and the cabin BCH1 at 7 s'],
-  ['CTQ1', 'dead-after', 'layout: the court quarter\'s return lands on rail CTR8 (above) 12 m further down than before N4, 5.8 s to the rail after it: the courts line arrives 0.02 m/s faster'],
-  ['CTQ1', 'land-on-rail', 'layout: the court quarter\'s return lands on rail CTR8'],
   ['BTR5', 'crash', 'layout: the roof ledge is reached by the ROOF GAP off BTK2; from the line the way passes BTD3 and BTD4'],
   ['BTR5', 'overshoot', 'layout: as above (the gap\'s kicker is ridden to reach the roof, past its landing)'],
   ['GDA1', 'crash-after', 'layout: steering back to the Garden line from the side rail cuts across container D2'],
@@ -56,7 +53,6 @@ const KNOWN = [
   ['WRB9', 'flat-landing', 'physics audit L4: the popped air off its kicker lands 1.25 s onto 8.4 degrees'],
   ['BFM4', 'dead-after', 'physics audit L4: 5.3 s to CRK2 (the shorter air lands further from it)'],
   ['FLA4', 'dead-after', 'physics audit L4: 5.2 s to BFB6'],
-  ['TRQL', 'dead-after', 'physics audit L4: the traced approach now carves TRQR first and reaches TRQL too slow to launch'],
   ['PLA12', 'dead-after', 'physics audit L4: 9.3 s to PLK2 (was a flat landing; the popped air now lands short of the line)'],
   ['YDWR1', 'crash-after', 'physics audit L4: the rail\'s end hop lands into a 40 degree face (a cased landing, 22 km/h) and rolls into YDD3e'],
   ['YDWR1', 'air-crash', 'physics audit L4: as above, the hop after the case meets YDD3e\'s side'],

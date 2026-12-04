@@ -255,3 +255,30 @@ test('control: the new fields (pressDir, switchUp, butter, preFlick, release, po
   assert.equal(mk([], { grabCell: 'crail', pressDir: 'up' }).input({ mode: 'AIR', time: 1 }).grabCell, 'crail');
   assert.equal(GS.PRESS_PX, 30);
 });
+
+// ---- air plan A1 (FABLE-AIR-CONTROLS-AND-LANDING-PLAN 9.2): a slide down on plain snow is a tail press
+test('A1: a 0.5 px/ms down stroke on the snow is a tail press within 150 ms (toPress, no slash); steering past 0.5 it slashes', () => {
+  const run = (pre) => {
+    const rec = createRecognizer({ inAir: () => false, mode: () => 'RIDE' });
+    const ev = [];
+    rec.down(1, 600, 200, 0);
+    let t = 0, x = 600;
+    if (pre) { for (; t < 400; t += 8) { x = 600 + pre * t / 400; rec.move(1, x, 200, t); rec.tick(t); } for (; t < 700; t += 8) { rec.move(1, x, 200, t); rec.tick(t); } }
+    const t0 = t;
+    let pressAt = -1;
+    for (let k = 8; k <= 140; k += 8) { rec.move(1, x, 200 + 70 * k / 140, t0 + k); rec.tick(t0 + k); ev.push(...rec.drain()); if (rec.pressDir === 'down' && pressAt < 0) pressAt = k; }
+    for (let k = 148; k <= 800; k += 8) { rec.tick(t0 + k); ev.push(...rec.drain()); }
+    return { ev, pressAt, held: rec.pressDir };
+  };
+  const plain = run(0);
+  const f = plain.ev.find((e) => e.type === 'press-kick');
+  assert.ok(f && f.dir === 'down' && !plain.ev.some((e) => e.type === 'flick'), 'a press-kick, not a flick');
+  assert.ok(plain.pressAt > 0 && plain.pressAt <= 150, `press at ${plain.pressAt} ms`);
+  assert.equal(plain.held, 'down', 'kept down: still pressing');
+  const c = createControl({ drain: () => [f], steer: () => 0, holding: () => false });
+  const inp = c.input({ mode: 'RIDE', time: 0 });
+  assert.equal(inp.slash, false); assert.equal(inp.pressKick, true);
+  const turning = run(60); // 60 px right: steer 0.77
+  const g = turning.ev.find((e) => e.type === 'flick' && e.dir === 'down');
+  assert.ok(g && g.dir === 'down' && !g.toPress, 'steering hard: a plain flick down (a slash)');
+});
