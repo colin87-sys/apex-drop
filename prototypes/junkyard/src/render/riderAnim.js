@@ -410,7 +410,7 @@ export function createRiderAnim() {
       let shotW = 0;
       for (const sh of shots) shotW = Math.max(shotW, sh.w * smooth01(Math.min(clamp(sh.t / sh.fadeIn, 0, 1), clamp((sh.end + sh.fadeOut - sh.t) / sh.fadeOut, 0, 1))));
       crit(armSp2, apply * (1 - shotW) * F.ARMS_GAIN, 0.12, dt);
-      const lift = o.arms * F.ARM_LIFT * clamp(armSp2.x, 0, 1);
+      const lift = o.arms * F.ARM_LIFT * F.GAIN * clamp(armSp2.x, 0, 1);
       if (Math.abs(lift) > 1e-4) {
         pose.getQ('armL', _fq0); qmul(_fq0, qaxis(0, 0, 1, -lift, _sa), _fq0); pose.setQ('armL', _fq0[0], _fq0[1], _fq0[2], _fq0[3]);
         pose.getQ('armR', _fq0); qmul(_fq0, qaxis(0, 0, 1, lift, _sa), _fq0); pose.setQ('armR', _fq0[0], _fq0[1], _fq0[2], _fq0[3]);

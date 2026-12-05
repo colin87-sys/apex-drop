@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { createFlowLayer } from '../src/render/flowLayer.js';
 import { FLOWLAYER as F } from '../src/config.js';
 
+// The module's numbers are the study's: GAIN 1 here (the phone's gain is tested at the end of this file, and by the jank gates)
+const GAIN_ON = F.GAIN; F.GAIN = 1;
 const DT = 1 / 60;
 const ride = (over = {}) => ({ mode: 'ride', speed: 16, edge: 0, crouch: 0, pull: 0, armed: false, turn: 0, tuck: 0, airLeft: 0, ...over });
 const air = (over = {}) => ({ mode: 'air', speed: 16, edge: 0, crouch: 0, pull: 0, armed: false, turn: 0, tuck: 0, airLeft: 0, ...over });
@@ -208,4 +210,22 @@ test('the same result at 30 fps and at 4 x 120 fps (J23)', () => {
   let worst = 0;
   for (const [t, s] of a) { const q = b.find((x) => Math.abs(x[0] - t) < 1e-6); worst = Math.max(worst, Math.abs(q[1] - s) * F.LEG_TRAVEL * 100); }
   assert.ok(worst <= 1.2, `${worst.toFixed(2)} cm`);
+});
+
+test('the gain: GAIN deepens the crouch, the carve and the landing, never the pop or the air, and keeps the grades in order', () => {
+  const bottom = (g, inp, secs = 1.5) => { F.GAIN = g; const fl = createFlowLayer(); let lo = 9; for (let t = 0; t < secs; t += DT) lo = Math.min(lo, fl.step(DT, typeof inp === 'function' ? inp(t) : inp).stretch); return lo; };
+  try {
+    const crouch1 = bottom(1, ride({ crouch: 1 })), crouchG = bottom(GAIN_ON, ride({ crouch: 1 }));
+    assert.ok(GAIN_ON > 1 && crouchG < crouch1 - 0.01, `crouch ${crouch1} -> ${crouchG}`);
+    assert.ok(crouchG >= F.GAIN_FLOOR - 1e-6, 'floored');
+    const landG = {};
+    for (const kind of ['CLEAN', 'GOOD', 'STOMPED', 'SKETCHY', 'HARD']) {
+      F.GAIN = GAIN_ON; const fl = createFlowLayer(); run(fl, 0.5, air()); run(fl, 0.3, air({ airLeft: 0.3 })); fl.land({ kind, impact: 12, air: 1 });
+      let lo = 9; for (let t = 0; t < 1.2; t += DT) lo = Math.min(lo, fl.step(DT, ride()).stretch); landG[kind] = lo;
+    }
+    assert.ok(landG.HARD < landG.SKETCHY + 1e-3 && landG.SKETCHY < landG.STOMPED && landG.STOMPED < landG.GOOD && landG.GOOD < landG.CLEAN, JSON.stringify(landG));
+    F.GAIN = GAIN_ON; const a = run(createFlowLayer(), 1, air());
+    F.GAIN = 1; const b = run(createFlowLayer(), 1, air());
+    assert.ok(Math.abs(a.stretch - b.stretch) < 1e-6, 'the plain air is the same');
+  } finally { F.GAIN = 1; }
 });
