@@ -170,6 +170,9 @@ const INSTRUMENT = () => {
       grab: st.grab, blend: +st.grabBlend.toFixed(2), shifty: +st.shifty.toFixed(2), yaw: +st.yaw.toFixed(2), pitch: +st.pitch.toFixed(2), tilt: +st.tilt.toFixed(2), chain: st.chain, hold: g.gestures.holding(), place: g.gestures.grabPlace && g.gestures.grabPlace(), dir: g.gestures.grabDir && g.gestures.grabDir(), hud, grabCur: cur ? cur.textContent : null, 
       // active-reload plan R1: the timing bar (up, its length, a grab block, the landing hit)
       rings: document.querySelectorAll('#hud .landring, #hud .grabring').length, bar: !!g.barUp, barL: g.bar ? Math.round(g.bar.L) : 0, barGrab: !!(g.bar && g.bar.grab), barHit: g.bar ? g.bar.landHit : null, barGrabbed: g.bar ? g.bar.grabbed : null,
+      // the timing circles (coin's feedback): the PEAK circle drawn, where, its state, its inner radius; the bar drawn
+      ...(() => { const pc = document.querySelector('#hud .pcirc.on'), pk = g.bar && g.bar.circles && g.bar.circles.peak; const m = pc && /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(pc.style.transform);
+        return { peakOn: !!pc, peakXY: m ? [Math.round(+m[1]), Math.round(+m[2])] : null, peakU: pk ? +pk.u.toFixed(3) : null, peakIn: !!(pk && pk.in), peakState: pk ? pk.state : null, tbarOn: !!document.querySelector('#hud .tbar.on') }; })(),
       // pipe plan P3: the lip marker drawn, and whether the rider rides up a locked wall
       lip: !!(g.lipMarker && g.lipMarker.state.on), lock: !!(r.wallRide && r.wallRide.lock && r.wallRide.ws > 0) });
   };
@@ -457,6 +460,32 @@ const IN_LIME = () => { const r = window.__game.rider, p = r.peakOf && r.peakOf(
 // (with ARM 3 W and a fast fall's wider W the pale block starts only a few hundredths after the cut-off: tap just after it)
 const AFTER_CUT = () => { const r = window.__game.rider, p = r.peakOf && r.peakOf(); return !!(p && r.airTime >= p.cut + 0.005); };
 const jams = (ev) => ev.filter((e) => e.type === 'grab-jam' || e.type === 'land-jam').map((e) => (e.type === 'grab-jam' ? 'grab' : `land ${e.when}`));
+// ---- coin's feedback: the PEAK timing circle by the rider instead of the bar at the top
+SCENARIOS.push({
+  name: 'peak-circle-shows', spot: 'medium', gesture: `no input in ${SPOTS.medium.label}`,
+  expected: 'a PEAK circle above the rider, in view and out of the top centre, its inner circle on the border in the lime band; no bar while it is up',
+  play: (h) => h.run(3000),
+  check: (r) => {
+    const a = airTrace(r.trace), on = a.filter((s) => s.peakOn), W = 844, H = 390;
+    const top = on.filter((s) => s.peakXY && s.peakXY[1] < 0.22 * H - 1 && Math.abs(s.peakXY[0] - W / 2) < 0.14 * W - 2).length;
+    const out = on.filter((s) => !s.peakXY || s.peakXY[0] < 20 || s.peakXY[0] > W - 20 || s.peakXY[1] < 20 || s.peakXY[1] > H - 20).length;
+    const both = on.filter((s) => s.tbarOn).length, inBand = on.filter((s) => s.peakIn), border = inBand.some((s) => Math.abs(s.peakU - 1) < 0.08);
+    return { pass: on.length > 20 && !top && !out && !both && border,
+      actual: `${on.length} frames up from ${on.length ? on[0].air : '-'} s at ${on.length ? on[0].peakXY : '-'}; ${top} top-centre, ${out} off screen, ${both} with the bar; ${inBand.length} in the band, border reached ${border ? 'yes' : 'no'}` };
+  },
+});
+SCENARIOS.push({
+  name: 'peak-circle-perfect', spot: 'medium', gesture: `tap top right with the inner circle on the border (the lime block's middle), ${SPOTS.medium.label}`,
+  expected: 'PERFECT GRAB, the PEAK circle flashes gold and goes',
+  play: async (h) => { await untilRider(h, IN_LIME); await h.tap({ at: [700, 90] }); await h.run(1500); },
+  check: (r) => { const l = latchesOf(r.events), p = r.trace.find((s) => s.peakState === 'perfect'), i = r.trace.findIndex((s) => s.peakState === 'perfect'), after = i >= 0 ? r.trace.slice(i + 30).filter((s) => s.peakOn).length : -1;
+    return { pass: l.length === 1 && !!l[0].peaked && !!p && after === 0, actual: `latched ${l.map((e) => `${e.name}${e.peaked ? ' PEAKED' : ''}`).join(',') || '-'}; circle ${p ? 'gold' : '-'}; ${after} frames up 0.5 s later` }; },
+});
+SCENARIOS.push({
+  name: 'peak-circle-none-short', spot: 'short', gesture: `no input in ${SPOTS.short.label}`, expected: 'no PEAK circle on a 1.0 s air (under 1.2 s)',
+  play: (h) => h.run(1500),
+  check: (r) => { const a = airTrace(r.trace); return { pass: a.length > 10 && !a.some((s) => s.peakOn), actual: `${a.length} air frames, ${a.filter((s) => s.peakOn).length} with the PEAK circle` }; },
+});
 SCENARIOS.push({
   name: 'bar-grab-perfect', spot: 'medium', gesture: `tap top right with the marker in the lime block, ${SPOTS.medium.label}`,
   expected: 'PERFECT GRAB: MUTE latched PEAKED, the bar shows the grab taken',
@@ -673,6 +702,10 @@ async function shots(browser, origin) {
     console.log(`shot ${name}.png`);
     await ctx.close();
   };
+  // the PEAK timing circle by the rider, its inner circle near the border
+  const peakNear = () => { const b = window.__game.bar, pk = b && b.circles && b.circles.peak; return !!(pk && pk.u > 0.85); };
+  await take('peak-circle-medium', 'medium', async () => {}, peakNear);
+  await take('peak-circle-big', 'big', async () => {}, peakNear);
   await takePipe('pipe-ring-halfway', { visit: 4, when: 'halfway' });
   await takePipe('pipe-ring-gold', { visit: 4, when: 'gold' });
   await take('cork-mid-air', 'big', (h) => h.flick(IDEAL['up-right'] + ERR['up-right']), () => { const a = window.__game.rider.tricks.state.active; return a && a.kind === 'cork' && a.progress / a.target > 0.4; });

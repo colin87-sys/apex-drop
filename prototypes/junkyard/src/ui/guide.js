@@ -137,7 +137,7 @@ export const PAGES = [
   { tag: 'IN THE AIR', list: [
     ['POP, TRICK, GRAB, LAND', 'one touch each, in that order'],
     ['SWIPE UP AND SIDEWAYS', 'pop into a spin &middot; SLIDE DOWN TO LOAD, FLICK UP TO POP'],
-    ['TAP A CORNER', 'grab: the corner picks it (MUTE, MELON, INDY, STALEFISH) and it stays on; with the line in the lime: PERFECT GRAB'],
+    ['TAP A CORNER', 'grab: the corner picks it (MUTE, MELON, INDY, STALEFISH) and it stays on; with the circle filling the ring: PERFECT GRAB'],
     ['TAP WHEN THE LINE HITS GOLD', 'STOMP (and the grab lets go) &middot; early or late: a jam, just no bonus'],
     ['FLICK THE OTHER WAY', 'shifty'],
     ['DOUBLE TAP', 'boost, when the bar is full'],

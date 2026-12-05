@@ -8,6 +8,7 @@
 // createBarView() draw it inside #hud.
 import { BAR } from '../config.js';
 import { barLayout, barZone } from '../sim/timingBar.js';
+import { circlesAt } from './timingCircles.js';
 
 const EASE_T = 0.1; // s: a new prediction of the touchdown moves the blocks over this long
 
@@ -23,7 +24,22 @@ const EASE_T = 0.1; // s: a new prediction of the touchdown moves the blocks ove
 export function createBarController() {
   let key = null, Ts = null, lay = null, opts = null, last = null, gone = 0;
   let grabbed = null, landHit = null, stopAt = null, jam = null, ticks = 0, limeIn = false, goldIn = false, labels = false, touchedSeen = false, blink = 0;
-  const reset = () => { Ts = null; lay = null; grabbed = null; landHit = null; stopAt = null; jam = null; ticks = 0; limeIn = false; goldIn = false; touchedSeen = false; };
+  // the two timing circles (src/ui/timingCircles.js): when the grab was taken (or jammed) on the air clock
+  let grabAt = null, grabPending = false, jamAt = null, jamPending = false;
+  const reset = () => { Ts = null; lay = null; grabbed = null; landHit = null; stopAt = null; jam = null; ticks = 0; limeIn = false; goldIn = false; touchedSeen = false; grabAt = null; grabPending = false; jamAt = null; jamPending = false; };
+  // the circles' state this frame: the radii from the layout, the hit or jam each shows
+  function circleDraw(l, mt, t) {
+    const c = circlesAt(l, t, grabbed === 'perfect' || grabbed === 'plain' ? grabAt ?? t : null);
+    let peak = c.peak ? { ...c.peak, in: barZone(l, mt) === 'grab' && !grabbed, state: grabbed === 'perfect' || grabbed === 'plain' ? grabbed : null } : null;
+    // a grab tap after the cut-off: a grey puff where the PEAK circle was, unless the LAND circle is already up
+    if (!peak && grabbed === 'jam' && jamAt !== null && t - jamAt < 0.3 && !c.land) peak = { u: 1, band: [1, 1], in: false, state: 'jam' };
+    let land = null;
+    if (c.land) {
+      const st = jam ? 'jam' : landHit;
+      land = { ...c.land, u: stopAt !== null ? (circlesAt(l, stopAt).land?.u ?? c.land.u) : c.land.u, in: barZone(l, mt) === 'land' && !touchedSeen, state: st };
+    }
+    return { peak, land };
+  }
   const ctl = {
     frame({ air, key: k, t, lv, top, dt = 1 / 60, portrait = false, labels: words = false }) {
       const cues = [];
@@ -42,6 +58,8 @@ export function createBarController() {
       if (Math.abs(lv.T - Ts) < 0.002 || lv.left < 0.6) Ts = lv.T; // the last 0.6 s is predicted every step
       opts = { portrait };
       lay = barLayout(Ts, top ?? Ts / 2, lv.W, { ...opts, d: lv.d ?? 1 });
+      if (grabPending) { grabPending = false; grabAt = t; }
+      if (jamPending) { jamPending = false; jamAt = t; }
       if (!lay || t < lay.show) { last = null; return { draw: null, cues, rim: null }; }
       // the landing touch: the marker stops where it was, the block it was in flashes
       if (lv.jam === 'EARLY' && !jam) jam = 'EARLY';
@@ -65,16 +83,20 @@ export function createBarController() {
         L: lay.L, y: portrait ? BAR.Y_PORTRAIT : BAR.Y, marker: x(mt), td: x(lay.T), cut: lay.grab ? x(lay.cut) : null,
         grab: lay.grab ? [x(lay.grab[0]), x(lay.grab[1])] : null, good: [x(lay.land.good[0]), x(lay.land.good[1])], bright: [x(lay.land.bright[0]), x(lay.land.bright[1])],
         grabbed, landHit, jam, labels, blink, gone: false,
+        circles: circleDraw(lay, mt, t),
       };
       return { draw: last, cues, rim };
     },
     /** A tap latched a grab (PEAKED: the marker was in the lime block). */
-    grab(peaked) { if (!grabbed) grabbed = peaked ? 'perfect' : 'plain'; },
+    grab(peaked) { if (!grabbed) { grabbed = peaked ? 'perfect' : 'plain'; grabPending = true; } },
     /** The simulation's verdict on the landing touch (a late STOMP after the touchdown flashes what is left). */
     land(kind) { landHit = kind === 'STOMPED' ? 'STOMPED' : 'GOOD'; if (last) last = { ...last, landHit }; },
     /** A jam: 'EARLY' or 'LATE' (the landing tap; the whole bar greys) or 'GRAB' (a grab tap after the cut-off: the lime
      * block greys and says LATE; the landing tap is still there). */
-    jam(word) { if (word === 'GRAB') { grabbed = grabbed || 'jam'; if (last) last = { ...last, grabbed }; return; } jam = word; if (last) last = { ...last, jam }; },
+    jam(word) {
+      if (word === 'GRAB') { if (!grabbed) jamPending = true; grabbed = grabbed || 'jam'; if (last) last = { ...last, grabbed }; return; }
+      jam = word; if (last) last = { ...last, jam, circles: last.circles && last.circles.land ? { ...last.circles, land: { ...last.circles.land, state: 'jam' } } : last.circles };
+    },
     /** Active-reload A2: an input the lifecycle refused: the marker blinks once. */
     refuse() { blink++; if (last) last = { ...last, blink }; },
     get layout() { return lay; },
