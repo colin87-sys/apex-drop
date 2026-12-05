@@ -155,7 +155,7 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       const cv = carve.update(adt, {
         steer: clamp(p.steer + (rider.mode === 'RIDE' ? anim.carveOut : 0), -1, 1), speed: state.speed, mode: rider.mode,
         flowLean: (fm.e > 0 ? fm.lean : 0) + slashLean, trick: state.trick, grab: grabbing,
-        grind: state.grind, press: state.press, lip: state.lip, wall: !!rider.wallRide, paused,
+        grind: state.grind, press: state.press, lip: state.lip, wall: !!rider.wallRide, wallTheta: rider.wallTheta || 0, paused,
       });
       state.carve = cv;
       // the trick rotation, interpolated like the position (not across a take-off or a landing), then filtered
@@ -179,6 +179,7 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       out.tp = tp;
       out.p = p;
       out.roll = cv.roll;
+      out.bank = cv.bank; // P5: the pipe wall's part of the roll (the face's own tilt; the ride metrics leave it out)
       out.viewYaw = p.yaw + tw + fm.yaw;
       const share = portrait ? CAM_SWAY_SHARE.portrait : CAM_SWAY_SHARE.landscape;
       out.cam = { x: p.x - fm.dx * (1 - share), y: p.y, z: p.z - fm.dz * (1 - share), yaw: p.yaw + fm.yaw * share, lean: p.lean };

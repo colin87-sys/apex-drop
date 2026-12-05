@@ -43,7 +43,7 @@ test('rider jank J11 mean: 30 against 120 fps, mean under 0.5 cm', { todo: DONE_
 // carve rolls the board, the ride layer's weights, the slash, the lip pop's fade) makes J20b and J24s hard.
 // P4 (rails: the feet swing between the bindings instead of jumping, the stances cross-fade on a spring, the air's
 // rate limit starts on at the rail's end with lower caps for 0.4 s) makes J24 hard.
-export const RIDE_DONE = 4;
+export const RIDE_DONE = 5;
 const ride = rideVerdicts(groundReport());
 for (const M of RIDE_METRICS) {
   const todo = M.stage > RIDE_DONE ? `stage P${M.stage} of the ride lean and flow plan` : false;

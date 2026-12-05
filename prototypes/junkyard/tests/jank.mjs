@@ -71,6 +71,11 @@ export const SCENARIOS = {
   slashCarve: { ground: { at: 9.0, dur: 1.6, steer: () => 1, input: (t, r, st) => ({ slash: t >= 0.6 && !st.slashed && (st.slashed = true) }) } },
   // the pipe: 17 m/s across it at 45 deg, steer +1 held on the walls and in their airs
   pipeCarve: { ground: { at: 0.2, dur: 6, spawn: { x: -85, z: 962, heading: 45 * Math.PI / 180 }, speed: 17, line: null, steer: (t, r) => (r.wallRide || r.mode === 'AIR' ? 1 : 0) } },
+  // P5: a push-off flicked on the first wall's way up; a tap on a 12 m/s carve (a wall hop)
+  pipePush: { ground: { at: 0.2, dur: 4, spawn: { x: -85, z: 962, heading: 45 * Math.PI / 180 }, speed: 17, line: null, steer: (t, r) => (r.wallRide || r.mode === 'AIR' ? 1 : 0),
+    input: (t, r, st) => ({ push: !!(r.wallRide && !st.pushed && (st.pushed = true)) && 'down' }) } },
+  pipeHop: { ground: { at: 0.2, dur: 4, spawn: { x: -85, z: 962, heading: 45 * Math.PI / 180 }, speed: 12, line: null, steer: (t, r) => (r.wallRide || r.mode === 'AIR' ? 1 : 0),
+    input: (t, r, st) => ({ pop: !!(r.wallRide && !st.popped && (st.popped = true)) }) } },
 };
 /** The airs (J1 to J16 run on these); GROUND_NAMES are the ride windows (J17 to J25). */
 export const SCENARIO_NAMES = Object.keys(SCENARIOS).filter((n) => !SCENARIOS[n].ground);
@@ -135,7 +140,7 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
     } });
     const rand = seeded(12345);
     const frames = [], pre = [];
-    const v = new THREE.Vector3(), qPiv = new THREE.Quaternion(), qHold = new THREE.Quaternion(), qLean = new THREE.Quaternion(), qBoard = new THREE.Quaternion();
+    const v = new THREE.Vector3(), qPiv = new THREE.Quaternion(), qHold = new THREE.Quaternion(), qLean = new THREE.Quaternion(), qBoard = new THREE.Quaternion(), qBank = new THREE.Quaternion(), u = new THREE.Vector3();
     const Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
     const P = [0, 0, 0], Q = [0, 0, 0, 1], hp = [0, 0, 0], hq = [0, 0, 0, 1], hj = [0, 0, 0];
     let wall = 0, ms = 0, msN = 0;
@@ -181,6 +186,8 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
       qPiv.fromArray(out.q);
       qHold.setFromAxisAngle(Y, -out.viewYaw);
       qLean.setFromAxisAngle(Z, -out.roll);
+      // (P5: figure space is the face under the board: a pipe wall's bank, its own tilt, is taken back out)
+      qBank.setFromAxisAngle(Z, out.bank || 0);
       const sq = out.squash;
       cam.updateMatrixWorld();
       const body = {}, rel = {}, scr = {};
@@ -188,7 +195,8 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
         body[k] = [P[0], P[1], P[2]];
         v.set(P[0], P[1], P[2]); v.y -= PIVOT_Y; v.applyQuaternion(qPiv); v.y += PIVOT_Y; v.applyQuaternion(qLean);
         v.x *= 1 + sq * 0.5; v.y *= 1 - sq; v.z *= 1 + sq * 0.5;
-        rel[k] = [v.x, v.y, v.z];
+        u.copy(v).applyQuaternion(qBank);
+        rel[k] = [u.x, u.y, u.z];
         v.applyQuaternion(qHold); v.x += p.x; v.y += p.y; v.z += -p.z;
         v.project(cam);
         scr[k] = [(v.x * 0.5 + 0.5) * W, (1 - (v.y * 0.5 + 0.5)) * H];
@@ -205,6 +213,7 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
         P[0] = (aL[0] + aR[0]) / 2; P[1] = (aL[1] + aR[1]) / 2; P[2] = (aL[2] + aR[2]) / 2;
         const sb = [P[0], P[1], P[2]];
         v.set(P[0], P[1] - PIVOT_Y, P[2]).applyQuaternion(qPiv); v.y += PIVOT_Y; v.applyQuaternion(qLean);
+        v.applyQuaternion(qBank);
         sho = { body: sb, rel: [v.x, v.y, v.z] };
         mountWorld(pose, 'bindFront', P, Q);
         qBoard.fromArray(Q).premultiply(qPiv).premultiply(qLean);
@@ -237,7 +246,7 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
         omega: out.tp ? out.tp.omega : null, active: tr.active, grab: tr.grab, gb: tr.grabBlend,
         q: Array.from(pose.q), qPiv: out.q.slice(), body, rel, scr, stand, leg, twist, ankle, swapping: !!anim.swapping,
         rL: anim.grabState ? anim.grabState.hands.L.r.x : 0, rR: anim.grabState ? anim.grabState.hands.R.r.x : 0, gname: anim.grabState ? anim.grabState.name : null,
-        roll: out.roll * DEG, steer: r.steer, sw: !!r.switch, onWall: !!r.wallRide, wallTheta: (r.wallTheta || 0) * DEG, grind: r.grind ? `${r.grind.kind}:${r.grind.style || ''}` : null, sho, boardRoll,
+        roll: out.roll * DEG, bank: (out.bank || 0) * DEG, steer: r.steer, sw: !!r.switch, onWall: !!r.wallRide, wallTheta: (r.wallTheta || 0) * DEG, grind: r.grind ? `${r.grind.kind}:${r.grind.style || ''}` : null, sho, boardRoll,
         clips: anim.clips(), camDist: Math.hypot(cam.position.x - p.x, cam.position.y - (p.y + 0.8), cam.position.z + p.z), fov: cam.fov,
       };
       if (keep) {
@@ -390,7 +399,7 @@ export function groundMetrics(run) {
   const slash = run.events.find((e) => e.type === 'slash');
   for (let i = 0; i < F.length; i++) {
     const b = F[i], a = F[i - 1], c = F[i + 1];
-    up('roll', Math.abs(b.roll), b);
+    up('roll', Math.abs(b.roll - b.bank), b); // (the carve's lean: a pipe wall's bank is J25's)
     if (!b.swapping) up('ankle', b.ankle * 100, b);
     if (Math.min(b.leg.L, b.leg.R) < m.leg) { m.leg = Math.min(b.leg.L, b.leg.R); at.leg = `${b.t.toFixed(3)} ${b.mode}`; }
     if (b.onWall) up('wallAngle', Math.min(Math.abs(Math.abs(b.wallTheta) - Math.abs(b.boardRoll)), 90), b);
@@ -430,7 +439,7 @@ export const RIDE_METRICS = [
     value: (g, on) => Math.max(...on.map((n) => g[n].hand)), pass: (v) => v <= 4, show: (v) => v.toFixed(2) },
   { id: 'J20', what: 'the same windows: landmark move a frame, figure space (cm)', before: '24 to 46', limit: '<= 10 (P1), <= 8 (P3)', stage: 1, on: ['popCarve', 'popCarveHeel', 'lipCarve'],
     value: (g, on) => Math.max(...on.map((n) => g[n].handMove)), pass: (v) => v <= 10, show: (v) => v.toFixed(1) },
-  { id: 'J20b', what: 'P3: the same, short hops and the pipe (the long landing\'s own fold, LF2, is J7\'s): landmark move a frame (cm)', before: '24 to 46', limit: '<= 8', stage: 3, on: ['popCarve', 'popCarveHeel', 'pipeCarve'],
+  { id: 'J20b', what: 'P3: the same, short hops and the pipe (the long landing\'s own fold, LF2, is J7\'s): landmark move a frame (cm)', before: '24 to 46', limit: '<= 8', stage: 3, on: ['popCarve', 'popCarveHeel', 'pipeCarve', 'pipePush', 'pipeHop'],
     value: (g, on) => Math.max(...on.map((n) => g[n].handMove)), pass: (v) => v <= 8, show: (v) => v.toFixed(1) },
   { id: 'J24s', what: 'the slash: pose-only landmark move a frame (cm)', before: '26.2', limit: '<= 8', stage: 3,
     value: (g) => g.slashCarve.poseSlash, pass: (v) => v <= 8, show: (v) => v.toFixed(1) },

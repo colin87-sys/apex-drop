@@ -67,3 +67,28 @@ test('carve lean: modes are targets (air 0.35, tricks and grabs 0, styled rails 
   assert.equal(cl.out.roll, 0);
   assert.ok(Math.abs(cl.update(1 / 60, ride()).roll) < 1e-9, 'starts from flat after a reset');
 });
+
+test('carve lean P5: a pipe wall banks the figure (share of the face, capped), holds half through a wall air, none on a lip', () => {
+  const cl = createCarveLean();
+  const wall = (th, o = {}) => ride({ wall: true, wallTheta: th, ...o });
+  run(cl, wall(60 / DEG), 1);
+  assert.ok(Math.abs(cl.out.bank - CARVE.BANK_SHARE * 60 / DEG) < 1e-3, `bank ${(cl.out.bank * DEG).toFixed(1)}`);
+  assert.ok(Math.abs(cl.out.roll - cl.out.bank) < 1e-3, 'no steer: the roll is the bank');
+  run(cl, wall(88 / DEG), 1);
+  assert.ok(Math.abs(cl.out.bank - CARVE.BANK_MAX) < 1e-3, 'capped at BANK_MAX');
+  // the steer adds on top, scaled down by half at the cap
+  run(cl, wall(88 / DEG, { steer: 1 }), 1);
+  assert.ok(Math.abs(cl.out.roll - CARVE.BANK_MAX - 0.5 * CARVE.ROLL_MAX) < 1e-3, `roll ${(cl.out.roll * DEG).toFixed(1)}`);
+  // off the wall into the air: half held, then gone after BANK_HOLD
+  run(cl, ride({ mode: 'AIR' }), 0.8);
+  assert.ok(Math.abs(cl.out.bank - CARVE.BANK_AIR * CARVE.BANK_MAX) < 0.01, `air bank ${(cl.out.bank * DEG).toFixed(1)}`);
+  run(cl, ride({ mode: 'AIR' }), 1.5);
+  assert.ok(Math.abs(cl.out.bank) < 0.01, 'let go after BANK_HOLD');
+  // a lip stall: the handplant's roll is trickPose's
+  run(cl, wall(85 / DEG), 1);
+  run(cl, wall(85 / DEG, { lip: { kind: 'plant' } }), 1);
+  assert.ok(Math.abs(cl.out.bank) < 1e-3, 'no bank on the lip');
+  const off = createCarveLean({ ...CARVE, WALL_BANK: false });
+  run(off, wall(60 / DEG), 1);
+  assert.equal(off.out.bank, 0, 'behind the flag');
+});
