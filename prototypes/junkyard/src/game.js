@@ -35,6 +35,7 @@ import { createTracks } from './render/tracks.js';
 import { createPaintRules, heatOf } from './render/paintRules.js';
 import { SHARED } from './render/shaderLib.js';
 import { laneTheme } from './park/layout/themes.js';
+import { SPOT_IDS } from './park/layout.js';
 import { skinOf, paintColours, hudVars } from './render/skins.js';
 import { createSfx } from './audio/sfx.js';
 import { createCuePlayer } from './audio/cues.js';
@@ -255,7 +256,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   function setPaused(on) {
     game.paused = on;
     if (!on) guide.hide();
-    hud.showPause(on, SPOTS.map((p) => ({ label: p.label, done: score.spots[p.id] })));
+    hud.showPause(on, SPOTS.filter((p) => SPOT_IDS.includes(p.id)).map((p) => ({ label: p.label, done: score.spots[p.id] })));
     // air plan S1: what the one multiplier is made of
     if (on) { const m = score.multiplier(), l = score.linkMul(), st = score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0;
       hud.setMulBreak(score.line ? `MULTIPLIER x${score.shownMul()} = NEW TRICKS x${+m.toFixed(2)} \u00d7 LINK x${+l.toFixed(2)}${st ? ` · STYLE +${Math.round(st * 100)}% at the bank` : ''}` : 'NO LINE OPEN'); }

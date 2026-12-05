@@ -113,7 +113,7 @@ export function laneAt(px, pz) {
 export { RAIL_BY_ID };
 
 // ---- Zone identity (junkyard-proto/v2-zones/FABLE-ZONE-THEMES-PLAN.md, section 5.3) ----
-import { ZONE_IDENTITY } from './layout/identity.js';
+import { ZONE_IDENTITY } from './layout.js';
 const ZONE_CARDS = ZONES.map((zn) => ({ ...zn, ...ZONE_IDENTITY[zn.name], name: zn.name }));
 /** The zone a point is in, with its identity card (layout/identity.js), or null. */
 export function zoneAt(px, pz) {

@@ -1,0 +1,53 @@
+// Map selection. Junkyard Jam has two maps: 'junkyard' (the default) and 'glacier'. The id is resolved once at load
+// (every park module caches its data at import), so changing maps reloads the page.
+// Precedence: env JJ_MAP (Node tests and tools) or globalThis.JJ_MAP, then a worker name 'jj-map:<id>' (the tile
+// worker has no page URL and no storage), then ?map=<id> (also written to storage), then storage, then 'junkyard'.
+export const MAPS = ['junkyard', 'glacier'];
+export const MAP_KEY = 'junkyard-jam-map';
+const WORKER_PREFIX = 'jj-map:';
+const valid = (id) => (MAPS.includes(id) ? id : null);
+
+export function resolveMap({ env, workerName, search, storage } = {}) {
+  if (valid(env)) return env;
+  if (typeof workerName === 'string' && workerName.startsWith(WORKER_PREFIX)) {
+    const id = valid(workerName.slice(WORKER_PREFIX.length));
+    if (id) return id;
+  }
+  let fromUrl = null;
+  try {
+    const v = new URLSearchParams(search || '').get('map');
+    fromUrl = valid(v);
+  } catch (e) { fromUrl = null; }
+  if (fromUrl) {
+    try { storage?.setItem(MAP_KEY, fromUrl); } catch (e) { /* private mode */ }
+    return fromUrl;
+  }
+  try {
+    const s = valid(storage?.getItem(MAP_KEY));
+    if (s) return s;
+  } catch (e) { /* private mode */ }
+  return 'junkyard';
+}
+
+const safe = (f) => { try { return f(); } catch (e) { return undefined; } };
+const inPage = typeof window !== 'undefined' && typeof location !== 'undefined';
+
+export const MAP_ID = resolveMap({
+  env: safe(() => (typeof process !== 'undefined' ? process.env?.JJ_MAP : undefined)) || safe(() => globalThis.JJ_MAP),
+  workerName: safe(() => (typeof self !== 'undefined' ? self.name : undefined)),
+  search: inPage ? safe(() => location.search) : undefined,
+  storage: inPage ? safe(() => localStorage) : undefined,
+});
+
+/** Switch maps from the UI: store the other id and reload (every park module caches at load). */
+export function setMapAndReload(id) {
+  if (!inPage || !valid(id)) return;
+  try { localStorage.setItem(MAP_KEY, id); } catch (e) { /* private mode */ }
+  // drop ?map= so the stored choice rules
+  try {
+    const u = new URL(location.href);
+    u.searchParams.set('map', id);
+    location.href = u.toString();
+  } catch (e) { location.reload(); }
+}
+export const OTHER_MAP = (id) => (id === 'glacier' ? 'junkyard' : 'glacier');
