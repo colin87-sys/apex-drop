@@ -11,6 +11,7 @@
 //   lower centre the trick name while it turns, under the rider
 // Style: slanted ink-black chips with white text, one accent per trick family (cyan spins, pink flips, lime grabs,
 // orange rails; gold for gaps and pops).
+import { MAP_ID, OTHER_MAP, setMapAndReload } from '../park/map.js';
 import { FEEL } from '../config.js';
 import { BAR_CSS, BAR_HTML, createBarView } from './timingBar.js';
 import { CIRCLE_CSS, circleHtml, createPeakView, createRingView } from './timingCircles.js';
@@ -332,7 +333,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = fal
     <div class="finish"><b>FINISH</b><div class="medal"></div><small></small><div class="more"></div></div>
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2>
-      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button></div>
+      <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button><button class="map">MAP: JUNKYARD</button></div>
       <div class="settings"><button data-k="sound">SOUND: ON</button><button data-k="cues">CUES: ON</button><button data-k="buzz">BUZZ: ON</button></div>
       <div class="mulbreak"></div><h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div><button class="copyperf">COPY PERF</button><textarea class="perfcopy" readonly></textarea></div></div>
     <div class="touch"></div><div class="touch"></div>`;
@@ -390,6 +391,10 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = fal
   feelLabel(FEEL.PROFILE);
   feelBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); window.dispatchEvent(new Event('jj:feel-toggle')); });
   window.addEventListener('jj:feel', (e) => feelLabel(e.detail));
+  // maps: the other map, from the pause menu. A change of map reloads the page (every park module caches its map at load)
+  const mapBtn = $('.map');
+  mapBtn.textContent = `MAP: ${MAP_ID.toUpperCase()}`;
+  mapBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); setMapAndReload(OTHER_MAP(MAP_ID)); });
   // v2-circles2 A2: the three settings cycle on a press (game.js keeps and saves them)
   const setBtns = [...root.querySelectorAll('.paused .settings button')];
   for (const b of setBtns) b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onSetting && onSetting(b.dataset.k); });

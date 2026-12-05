@@ -42,3 +42,39 @@ test('M6: unknown ids and a throwing storage give junkyard', () => {
   assert.equal(resolveMap({ storage: bad }), 'junkyard');
   assert.equal(resolveMap({ search: '?map=glacier', storage: bad }), 'glacier');
 });
+
+// ---- M7: per-map progress in the save ----
+const { loadSave, writeSave, progressOf, recordBest } = await import('../src/ui/shell.js');
+const memStore = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, v), m }; };
+
+test('M7: a glacier best leaves save.best unchanged and sets save.maps.glacier.best', () => {
+  const st = memStore();
+  const save = loadSave(st);
+  recordBest(save, 'junkyard', 4200);
+  assert.equal(save.best, 4200);
+  assert.equal(recordBest(save, 'glacier', 9000), true);
+  assert.equal(save.best, 4200);
+  assert.equal(save.maps.glacier.best, 9000);
+  progressOf(save, 'glacier').spots.perfects = true;
+  assert.deepEqual(save.spots, {});
+  writeSave(save, st);
+  const again = loadSave(st);
+  assert.equal(again.best, 4200);
+  assert.equal(again.maps.glacier.best, 9000);
+  assert.equal(again.maps.glacier.spots.perfects, true);
+  assert.equal(recordBest(again, 'glacier', 100), false);
+});
+
+test('M7: a junkyard save round-trips byte-identical when the glacier is never chosen', () => {
+  const st = memStore();
+  const save = loadSave(st);
+  recordBest(save, 'junkyard', 1500);
+  progressOf(save, 'junkyard').spots.bus = true;
+  progressOf(save, 'junkyard').tags.push('T1');
+  writeSave(save, st);
+  const first = st.m.get('junkyard-jam-save-v1');
+  const second = loadSave(st);
+  writeSave(second, st);
+  assert.equal(st.m.get('junkyard-jam-save-v1'), first);
+  assert.equal('maps' in JSON.parse(first), false);
+});
