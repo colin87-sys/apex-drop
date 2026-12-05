@@ -44,7 +44,8 @@
 //   never used             board_bail_faceplant, board_bail_backslam, board_getup (no bail state),
 //                          board_uber_superman, board_uber_onefoot (their feet leave the bindings)
 import { boardPack } from './animPack.js';
-import { LANDFX, TRICK, CARVE } from '../config.js';
+import { LANDFX, TRICK, CARVE, FLOWLAYER } from '../config.js';
+import { createFlowLayer } from './flowLayer.js';
 import { videoClips } from './riderAnimClips.js';
 import { sampleClip } from '../vendor/apex/library.js';
 import { Pose, maskFor } from '../vendor/apex/pose.js';
@@ -258,6 +259,9 @@ export function riderState(r, { zone = false, paused = false } = {}) {
     // ({ kind: 'plant' | 'stall', end: 'tail' | 'nose', side: -1 | 1 }), else null
     lip: r.jib && r.jib.lip ? { kind: r.jib.lip.kind, end: r.jib.lip.end || 'tail', side: r.jib.lip.side || 1 } : null,
     airLeft: r.mode === 'AIR' && r.landing ? Math.max(0, r.landing.time - (r.time - (r.landingAt ?? r.time))) : 0,
+    // flow layer plan 2.6: the circle's clock (the per-step prediction over the last 0.6 s), the body's one clock for the
+    // landing; 0 when there is no window (an air under LANDING.MIN_AIR, so a small hop never pre-loads)
+    landLeft: typeof r.landView === 'function' ? (r.landView()?.left ?? 0) : 0,
     paused,
     // control review: the take-off set (read-only), and whether the duck is held
     set: typeof r.setView === 'function' ? r.setView() : null, duck: (r.duckT || 0) > 0,
@@ -309,6 +313,98 @@ export function createRiderAnim() {
   // air's predicted length (from the take-off), the STOMPs in a row, and the press's own settle
   let land = null, airTotal = 0, stompRow = 0;
   let lastSide = 1;
+  // ---- the flow layer (FABLE-FLOW-LAYER-PORT-PLAN 2.3, 2.4): see applyFlow() ----
+  const flow = createFlowLayer(), ownSp = spring(), stageSp = spring(), armSp2 = spring();
+  const flowInfo = { phase: 'ground', stretch: 1, own: 0, apply: 0, refH: 0, refP: 0, hipNow: 0, hipWant: 0, pitchNow: 0, pitchWant: 0 };
+  let hitUntil = -1; // s of animator time: a knockback or a smack's stagger keeps the layer off
+  const REFS = new Map(), refTmp = new Pose(L), mNow = { hip: 0, phi: 0, fx: 0, fz: 1 };
+  const _fp0 = [0, 0, 0], _fq0 = [0, 0, 0, 1], _fa = [0, 0, 0], _fb = [0, 0, 0], _ff = [0, 0, 0], _fzero = [0, 0, -1];
+  /** The pose's hips height above the board and the spine's forward pitch (hips to the shoulders' midpoint, in the figure's own front). */
+  function measureBody(p, o) {
+    riderWorld(p, 'hips', _fp0, _fq0);
+    const hx = _fp0[0], hy = _fp0[1], hz = _fp0[2];
+    o.hip = hy - p.t[L.tindex.board * 3 + 1];
+    qrot(_fq0, _fzero, _ff);
+    const fl = Math.hypot(_ff[0], _ff[2]) || 1;
+    o.fx = _ff[0] / fl; o.fz = _ff[2] / fl;
+    riderWorld(p, 'armL', _fa, _fq0); riderWorld(p, 'armR', _fb, _fq0);
+    const sx = (_fa[0] + _fb[0]) / 2 - hx, sy = (_fa[1] + _fb[1]) / 2 - hy, sz = (_fa[2] + _fb[2]) / 2 - hz;
+    o.phi = Math.atan2(sx * o.fx + sz * o.fz, sy);
+    return o;
+  }
+  /** A clip's own height and pitch at its first key (cached): the stance reference table of plan 2.3. */
+  function refOf(n) {
+    let r = REFS.get(n);
+    if (!r) { sampleClip(clip(n), 0, refTmp); r = measureBody(refTmp, { hip: 0, phi: 0, fx: 0, fz: 1 }); REFS.set(n, r); }
+    return r;
+  }
+  // which base clips the flow layer owns the height of (the ride's own is the reference), which keep a share of their own
+  // drop (the speed tuck, the gold zone's preload: FLOWLAYER.TUCK_KEEP), and which keep the ride's / the air's pitch
+  const OWN_H = new Set(['board_ride', 'board_carve_toe', 'board_carve_heel', 'board_land_low', 'board_air', 'board_land_spot', 'board_land_reach', 'board_flip_tuck', 'board_spin_l', 'board_spin_r']);
+  const TRIM_H = new Set(['board_tuck', 'board_preload']);
+  // the stage each phase's output is applied from (FLOWLAYER.STAGE: 1 nothing, 2 the landing, 3 the crouch and pop, 4 the
+  // carve, 5 the air): the ground phase is the carve's and the neutral's
+  const PHASE_STAGE = { prepare: 2, absorb: 2, hold: 2, recover: 2, crouch: 3, pop: 3, ground: 4, air: 5, off: 5 };
+  /** The stage-by-stage flow layer: step it, set the body's height and pitch by ownership, add the arms. */
+  function applyFlow(pose, s, dt, tr, bodyW) {
+    const F = FLOWLAYER;
+    const ride = s.mode === 'RIDE' && !s.press && !s.paused && !s.lip && pushT <= 0 && time >= hitUntil;
+    const air = s.mode === 'AIR';
+    const cv = s.carve, stg = F.STAGE;
+    const ch = ride && s.duck && s.set ? clamp(s.set.charge, 0, 1) : 0;
+    const spinK = s.tp ? smooth01((Math.abs(s.tp.omega) - ANIM.SPIN_FROM) / (ANIM.SPIN_FULL - ANIM.SPIN_FROM)) : 0;
+    const o = flow.step(dt, {
+      mode: ride ? 'ride' : air && time >= hitUntil ? 'air' : 'off', speed: s.speed,
+      edge: stg >= 4 && !land ? (cv ? cv.load : Math.abs(s.steer)) : 0,
+      crouch: stg >= 3 ? ch : 0, pull: stg >= 3 ? clamp(s.pull || 0, 0, 1) : 0, armed: stg >= 3 && ride && s.armed,
+      turn: cv ? Math.abs(cv.edge) : Math.abs(s.steer), tuck: stg >= 5 ? spinK : 0, airLeft: s.landLeft || 0,
+    });
+    // ownership (2.4): the layer's share of the body now
+    const trick = air && tr.active && tr.active !== 'shifty';
+    const to = time < hitUntil ? 0 : ride ? (slashT < 0.4 ? 0.5 : 1) : air ? (trick ? 0 : 1) * (1 - bodyW) : 0;
+    crit(ownSp, to, air ? FLOWLAYER.OWN_T_AIR : FLOWLAYER.OWN_T, dt);
+    // the stage's share: a phase not yet taken over by the layer is the old body's, eased over OWN_T so a stage's edge never snaps
+    crit(stageSp, stg >= (PHASE_STAGE[o.phase] ?? 99) ? 1 : 0, FLOWLAYER.OWN_T, dt);
+    const own = clamp(ownSp.x, 0, 1), apply = own * clamp(stageSp.x, 0, 1);
+    flowInfo.phase = o.phase; flowInfo.stretch = o.stretch; flowInfo.own = own; flowInfo.apply = apply;
+    if (apply < 1e-4) return;
+    // the stance's reference: the ride's own, the tuck's and the preload's trimmed to TUCK_KEEP of their drop
+    const R = refOf('board_ride'), A = refOf('board_air');
+    let refH = 0, refP = 0, wsum = 0;
+    for (const [n, b] of base) {
+      if (b.w <= 0) continue;
+      const r0 = refOf(n);
+      wsum += b.w;
+      refH += b.w * (OWN_H.has(n) ? R.hip : TRIM_H.has(n) ? R.hip + (r0.hip - R.hip) * F.TUCK_KEEP : r0.hip);
+      refP += b.w * (n === 'board_land_low' ? R.phi : n === 'board_land_spot' || n === 'board_land_reach' ? A.phi : r0.phi);
+    }
+    if (wsum > 0) { refH /= wsum; refP /= wsum; } else { refH = R.hip; refP = R.phi; }
+    const FLOOR = R.hip - (1 - F.STRETCH_MIN) * F.LEG_TRAVEL;
+    const m = measureBody(pose, mNow);
+    let wantH = refH + o.hip;
+    { const sw = 0.03; if (wantH < FLOOR + sw) wantH = FLOOR + sw * Math.exp((wantH - FLOOR - sw) / sw); }
+    const wantP = refP + o.pitch;
+    flowInfo.refH = refH; flowInfo.refP = refP; flowInfo.hipNow = m.hip; flowInfo.hipWant = wantH; flowInfo.pitchNow = m.phi; flowInfo.pitchWant = wantP;
+    if (stg < 2) return; // stage F1: stepped and measured, owning nothing
+    pose.t[L.tindex.root * 3 + 1] += apply * (wantH - m.hip);
+    const dphi = apply * (wantP - m.phi);
+    if (Math.abs(dphi) > 1e-5) {
+      // tilt the spine toward the figure's own front: about (up x front)
+      rotateBody(pose, 'torso', m.fz, 0, -m.fx, dphi * 0.6);
+      rotateBody(pose, 'chest', m.fz, 0, -m.fx, dphi * 0.4);
+      rotateBody(pose, 'head', m.fz, 0, -m.fx, -dphi * 0.5);
+    }
+    if (stg >= 5) {
+      let shotW = 0;
+      for (const sh of shots) shotW = Math.max(shotW, sh.w * smooth01(Math.min(clamp(sh.t / sh.fadeIn, 0, 1), clamp((sh.end + sh.fadeOut - sh.t) / sh.fadeOut, 0, 1))));
+      crit(armSp2, apply * (1 - shotW) * F.ARMS_GAIN, 0.12, dt);
+      const lift = o.arms * F.ARM_LIFT * clamp(armSp2.x, 0, 1);
+      if (Math.abs(lift) > 1e-4) {
+        pose.getQ('armL', _fq0); qmul(_fq0, qaxis(0, 0, 1, -lift, _sa), _fq0); pose.setQ('armL', _fq0[0], _fq0[1], _fq0[2], _fq0[3]);
+        pose.getQ('armR', _fq0); qmul(_fq0, qaxis(0, 0, 1, lift, _sa), _fq0); pose.setQ('armR', _fq0[0], _fq0[1], _fq0[2], _fq0[3]);
+      }
+    }
+  }
   /** The stand-up after a landing: a STOMP's flourish by what the air was, else the grade's own. */
   function rideoutClip(grade, e) {
     if (grade === 'SKETCHY') return 'board_rideout_sketchy';
@@ -343,6 +439,7 @@ export function createRiderAnim() {
     event(e) {
       switch (e.type) {
         case 'takeoff':
+          if (FLOWLAYER.ON) flow.takeoff(e.kind);
           airTotal = e.air || 0;
           endLand(0.12);
           if (e.kind === 'push') { play('board_push_off', { fadeIn: 0.04, fadeOut: 0.15 }); break; }
@@ -373,6 +470,7 @@ export function createRiderAnim() {
             land = { t: 0, low: ANIM.LAND_LOW[grade] ?? ANIM.LAND_LOW.CLEAN, out: ANIM.RIDEOUT[grade] ?? ANIM.RIDEOUT.CLEAN, grade, side: 0, standing: false,
               clip: rideoutClip(grade, e), spin: spinSide(e), ev: e };
           } else { land = null; play(name, { fadeIn: 0.05, fadeOut: 0.2 }); }
+          if (FLOWLAYER.ON) flow.land({ kind: e.cased ? 'HARD' : e.stomp === 'STOMPED' ? 'STOMPED' : e.stomp === 'GOOD' ? 'GOOD' : e.grade, impact: e.impact || 0, air: e.airTime ?? airTotal });
           const k = drop > 4 ? ANIM.CROUCH_LAND + (ANIM.CROUCH_LAND_BIG - ANIM.CROUCH_LAND) * smooth01((drop - 4) / (ANIM.CROUCH_BIG_DROP - 4)) : ANIM.CROUCH_LAND;
           sinkDepth = Math.min(ANIM.CROUCH_MAX, ANIM.SINK_PER_KICK * k * clamp(0.5 + drop / 4, 0.5, 1.6) * (e.stomp === 'STOMPED' ? ANIM.STOMP_KICK : 1)); sinkT = 0;
           // air plan LF1: the crouch holds by grade (the video's held crouch after a STOMP)
@@ -380,7 +478,7 @@ export function createRiderAnim() {
           break;
         }
         // control review L1: a STOMP touched late (after the land event) still gets its knees-absorb
-        case 'stomp': if (e.late && e.kind === 'STOMPED' && sinkT < 0.5) {
+        case 'stomp': if (FLOWLAYER.ON && e.late && e.kind === 'STOMPED') flow.stomp(); if (e.late && e.kind === 'STOMPED' && sinkT < 0.5) {
           sinkDepth *= ANIM.STOMP_KICK; sinkT = Math.min(sinkT, ANIM.SINK_HOLD * 0.5); if (LANDFX.ON) sinkHold = LANDFX.HOLD.STOMPED;
           // LF2: a late STOMP still holds low and stands up with its flourish
           if (land && !land.standing && land.grade !== 'STOMPED') { stompRow++; land.grade = 'STOMPED'; land.low = ANIM.LAND_LOW.STOMPED; land.out = ANIM.RIDEOUT.STOMPED; land.clip = rideoutClip('STOMPED', land.ev); }
@@ -402,18 +500,19 @@ export function createRiderAnim() {
         // collisions stage C8: a knockback plays its own clip and stands up sketchy at the knock's exit; a BUMP is the
         // sketchy landing's first 0.3 s at 0.6 weight; a CLIP is the flinch (the arms pulled in for a moment)
         case 'smack':
+          hitUntil = time + (e.knockback ? 0.7 : 0.2); // flow layer 2.4: off while the knockback plays, 0.2 s for a stagger
           if (e.knockback) { play('board_knockback', { fadeIn: 0.03, fadeOut: 0.15 }); crouchV -= 0.8; break; }
           play('board_land_sketchy', { fadeIn: 0.04, fadeOut: 0.2, end: 0.5 }); crouchV -= 0.5; break;
         case 'knock-exit': play('board_rideout_sketchy', { fadeIn: 0.12, fadeOut: 0.2 }); break;
         case 'wall': case 'air-hit':
           if (e.smack) break;
-          if (e.sev === 'bump') { play('board_land_sketchy', { w: 0.6, fadeIn: 0.04, fadeOut: 0.15, end: 0.3 }); crouchV -= 0.25; }
+          if (e.sev === 'bump') { hitUntil = time + 0.2; play('board_land_sketchy', { w: 0.6, fadeIn: 0.04, fadeOut: 0.15, end: 0.3 }); crouchV -= 0.25; }
           else if (e.sev === 'clip') flinchT = 0;
           break;
         case 'pop-held': crouchV -= 0.3; break; // pipe plan P3: a pop taken on a wall compresses the rider
         case 'graze': if (e.how === 'tap' || e.how === 'wire' || e.how === 'roof') crouchV -= 0.25; break;
         case 'tow': if (e.phase === 'on') play('board_gate_hop', { fadeOut: 0.2 }); break;
-        case 'respawn': pushT = 1.0; stompRow = 0; endLand(0.05); break;
+        case 'respawn': flow.reset(); hitUntil = -1; pushT = 1.0; stompRow = 0; endLand(0.05); break;
         case 'celebrate': play('board_celebrate', { mask: upper, fadeIn: 0.1, fadeOut: 0.2 }); break;
         case 'trick-check': checkT = 0; break;
         // active-reload A2: a flourish is the arms' check gesture, off the board
@@ -435,6 +534,8 @@ export function createRiderAnim() {
     get grabState() { return grab; },
     /** True while a mirrored clip (the lipslide) leads: the right foot is then on the front binding. */
     get mirrored() { return mirrored; },
+    /** The flow layer's state for the tests, the strips and ?flowdebug=1 (read-only; the same object every call). */
+    get flow() { return flowInfo; },
     /** P4: true while the legs swing between the bindings (the feet are off them on purpose). */
     get swapping() { return swapT < ANIM.SWAP_T; },
     /** P3: the ride-out carve's bump on the steer (LF2), for the carve signal (riderFrame reads it, a frame late). */
@@ -650,6 +751,7 @@ export function createRiderAnim() {
       // SWAP_T, so it reads as a switch of the feet (a hop one-shot on top was tried: its fade over a stance held
       // across the rail moved a hand 22 cm in a frame)
       if (mirrored !== wasMirrored && legFrom) { swapT = 0; legFromSet.set(legFrom); }
+      if (FLOWLAYER.ON) applyFlow(pose, s, dt, tr, clamp(grab.body.x, 0, 1) ** 2);
       // ---- code layers ----
       // 1. crouch: a spring the landings kick, plus a little through hard carves at speed
       // (pipe plan P3: and the transition crouch while a locked wall carries the rider up)
