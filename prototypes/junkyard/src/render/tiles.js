@@ -28,7 +28,8 @@ import { PARK } from '../park/layout.js';
 import { MAP_ID } from '../park/map.js';
 
 export const TILES = {
-  X0: -512, Z0: -512, COLS: 4, ROWS: 16, // level-2 blocks of 256 m: px -512 to 512, pz -512 to 3584
+  // level-2 blocks of 256 m: px -512 to 512, pz -512 to 3584 (the Glacier: px -768 to 512, its heightmap's extent; pz as map 1)
+  X0: MAP_ID === 'glacier' ? -768 : -512, Z0: -512, COLS: MAP_ID === 'glacier' ? 5 : 4, ROWS: 16,
   L0_RANGE: 110, // m from the camera: level-0 tiles (plan 150, its fallback 110; QUALITY[tier].l0Range sets it)
   L1_RANGE: 340, // level-1 blocks (plan 520; 400 in step 4; 340 with the dense park's fields, V2-CHANGES stage 6)
   HYSTERESIS: 20,

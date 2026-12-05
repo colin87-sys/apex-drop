@@ -510,8 +510,8 @@ function makeField(x0, z0, x1, z1, step) {
   }
   return { x0, z0, nx, nz, step, inv: 1 / step, d };
 }
-// (the Glacier has no noise, so no field: a 2 x 2 stub)
-const FIELD = HEIGHTFIELD ? makeField(0, 0, 2, 2, 2) : makeField(-180, -36, 180, 2368, 2);
+// (the Glacier has no noise but its tiles split cells near features (tilebuild): a 2 m field over its px -768 to 368, pz -128 to 1776)
+const FIELD = HEIGHTFIELD ? makeField(-768, -128, 368, 1776, 2) : makeField(-180, -36, 180, 2368, 2);
 const FIELD_FINE = HEIGHTFIELD ? makeField(0, 0, 2, 2, 1) : makeField(-74, 1600, 74, 1860, 1);
 
 function sampleField(F, px, pz) {
