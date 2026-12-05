@@ -97,7 +97,7 @@ test('G2: zone cards: keys equal the zone names; icons and beds are in the allow
 });
 
 test('G3: every kicker curve has kk in [1.5, 3.0] (the wide edges and wind lip excepted, as the plan allows)', () => {
-  const EXCEPT = { GK3: [0.5, 1.0], GK7: [0.5, 2.0], GK0: [1.5, 3.8], GK6: [1.5, 5.2] };
+  const EXCEPT = { GK3: [0.5, 1.0], GK0: [1.5, 3.8], GK6: [1.5, 5.2] };
   for (const k of L.KICKERS) {
     const { lip } = L.kickerSpan(k);
     const fall = T.profileAt(k.c[0], lip - 0.5) - T.profileAt(k.c[0], lip + 0.5);

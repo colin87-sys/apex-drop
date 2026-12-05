@@ -43,7 +43,7 @@ export const MAP_ID = resolveMap({
 export function setMapAndReload(id) {
   if (!inPage || !valid(id)) return;
   try { localStorage.setItem(MAP_KEY, id); } catch (e) { /* private mode */ }
-  // drop ?map= so the stored choice rules
+  // set ?map= in the address so the choice shows in the link
   try {
     const u = new URL(location.href);
     u.searchParams.set('map', id);
