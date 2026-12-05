@@ -67,7 +67,8 @@ test('ten simulated minutes: no invalid position, no stuck respawn, never under 
     const inp = ap.input(r);
     r.step(DT, { steer: Math.max(-1, Math.min(1, inp.steer + noise)), pop: rnd() < 0.002 });
     modes.add(r.mode);
-    if (!(r.mode === MODE.GRIND && r.grind.kind === 'tow')) assert.ok(r.speedNow >= RIDE.SPEED_MIN - 1e-6, `speed ${r.speedNow} at ${t.toFixed(2)}`);
+    // (stage C3: a knockback slides back under the floor for at most 0.45 s; it is exempt)
+    if (!(r.mode === MODE.GRIND && r.grind.kind === 'tow') && !(r.knockT > 0)) assert.ok(r.speedNow >= RIDE.SPEED_MIN - 1e-6, `speed ${r.speedNow} at ${t.toFixed(2)}`);
     assert.ok(r.y >= groundAt(r.x, r.z) - 0.05, `under the snow at ${t.toFixed(2)}`);
     t += DT;
   }

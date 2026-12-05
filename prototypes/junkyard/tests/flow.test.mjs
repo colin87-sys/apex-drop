@@ -80,6 +80,7 @@ test('flow: every macro lane has at least 4 airs of 1.8 s and more', () => {
 
 // [id, why]: alternatives whose next is over 4 s on purpose or until a later stage builds what follows them
 const ALT_PENDING = [
+  ['CTA10', 'stage C3: the harness start rides into TREE@70,344 on the way (a look-ahead turn before, a BUMP now) and leaves 0.07 m/s slower: 4.02 s to CTA12 against 3.99 s; the alternative itself is unchanged'],
   ['PLA15', 'the fin channel\'s wall: below it is the declared rest, the 24 degree run-in to King One'],
   ['PLA17', 'the fin channel\'s tube: as PLA15'],
   ['CRA15', 'the Crane Yard field below it (the Plumb bank, the crates rail) came out when the Shell turned solid: 4.2 s to YDR7'],
