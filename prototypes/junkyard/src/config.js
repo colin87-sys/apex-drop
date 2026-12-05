@@ -1281,6 +1281,27 @@ export const DEFLECT = {
   TAP_SAVE_THICK: ['wall', 'trunk'],
 };
 
+// Collisions stage C7 (FABLE-OBJECT-COLLISION-PLAN.md 3): how a hit feels, by severity (CLIP, BUMP, SMACK, KNOCKBACK).
+// SHAKE: chase.shake; SQUASH: the landing squash's weight (FEEL.SQUASH x) and its time (s); ROLL: a roll kick away from
+// the object (degrees, over ROLL_T s; the knockback's is its pose, stage C8); SPRAY: snow particles (x quality);
+// HAPTIC: ms. KICK: a knockback pushes the camera KICK m away from the object, decaying over KICK_T s. SOUND: the hit
+// voice's gain k = clamp(I / SOUND_I, SOUND_K_MIN, 1), at most one every SOUND_GAP s.
+export const HITFX = {
+  SHAKE: { clip: 0.03, bump: 0.07, smack: 0.14, knockback: 0.2 },
+  SQUASH: { clip: 0, bump: 0.25, smack: 0.5, knockback: 0.8 },
+  SQUASH_T: { bump: 0.12 },
+  ROLL: { clip: 3, bump: 6, smack: 12, knockback: 0 },
+  ROLL_T: 0.25,
+  SPRAY: { clip: 6, bump: 12, smack: 26, knockback: 40 },
+  HAPTIC: { clip: 0, bump: 15, smack: 40, knockback: 80 },
+  KICK: 0.25,
+  KICK_T: 0.25,
+  SOUND_I: 14,
+  SOUND_K_MIN: 0.25,
+  SOUND_GAP: 0.08,
+  DUCK_T: 0.3, // s: a knockback ducks the wind and ride loops
+};
+
 // World objects (junkyard-proto/v2-objects/FABLE-WORLD-OBJECTS-PLAN.md 4.1, stage W1): the sensors of
 // src/sim/objects.js and their points in src/sim/score.js. Owner defaults (D1 to D3): the scrap arcs stay, a ring after
 // the first on its lane pulls more weakly, the knock groups stay on the track.

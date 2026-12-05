@@ -6,7 +6,7 @@
 //
 // The controller (src/ui/timingBar.js createBarController) names the cues: 'peak-open', 'tick1..3', 'land-open',
 // 'hit:peak:perfect', 'hit:peak:good', 'hit:land:perfect', 'hit:land:good', 'miss'. createCuePlayer plays them.
-import { CUES } from '../config.js';
+import { CUES, HITFX } from '../config.js';
 
 /** Note names to Hz (equal temperament, A4 440). */
 export const NOTE = { D5: 587.33, G5: 783.99, D6: 1174.66, E6: 1318.51, G6: 1567.98, A6: 1760.0, C7: 2093.0, E7: 2637.02, G7: 3135.96 };
@@ -75,3 +75,26 @@ export function createCuePlayer({ sfx = null, haptics = null, settings = { cues:
 
 /** The one-shot form: plays `cues` through a fresh player (no MIN_GAP memory). */
 export const playCues = (cues, opts) => createCuePlayer(opts).play(cues, 0);
+
+// ---- collisions stage C7 (FABLE-OBJECT-COLLISION-PLAN.md 3): a hit on an object, by its material (the collider's
+// `mat`). Same partial format as CUE_VOICES; peaks are at full strength and hitVoice scales them by k.
+export const HIT_VOICES = {
+  wood: [{ wave: 'sine', hz: 150, to: 70, d: 0.1, peak: 0.3 }, { noise: 'bandpass', hz: 900, q: 1.5, d: 0.05, peak: 0.25 }],
+  metal: [{ wave: 'triangle', hz: 310, d: 0.35, peak: 0.18 }, { wave: 'sine', hz: 823, d: 0.25, peak: 0.1 }, { noise: 'highpass', hz: 3500, d: 0.03, peak: 0.3 }],
+  rock: [{ wave: 'sine', hz: 95, to: 55, d: 0.09, peak: 0.4 }, { noise: 'lowpass', hz: 500, d: 0.07, peak: 0.35 }],
+  net: [{ noise: 'bandpass', hz: 2200, q: 0.7, d: 0.18, peak: 0.25 }],
+  // (a snow bank or a padded object: a muffled thump)
+  soft: [{ wave: 'sine', hz: 80, to: 50, d: 0.08, peak: 0.25 }, { noise: 'lowpass', hz: 350, d: 0.08, peak: 0.25 }],
+};
+// a gate pole folding (no k: always this level), and the knockback's low thud on top of the material
+export const FLEX_VOICE = [{ wave: 'triangle', hz: 520, to: 260, d: 0.06, peak: 0.1 }, { noise: 'highpass', hz: 5000, d: 0.02, peak: 0.12 }];
+export const KNOCK_VOICE = [{ wave: 'sine', hz: 60, to: 38, d: 0.2, peak: 0.5 }];
+
+/** The hit's gain from its impulse I (m/s): clamp(I / SOUND_I, SOUND_K_MIN, 1). */
+export const hitGain = (I) => Math.max(HITFX.SOUND_K_MIN, Math.min(1, (I || 0) / HITFX.SOUND_I));
+/** The partials a hit plays: the material's (rock for an unknown one) at hitGain(I), plus KNOCK_VOICE on a knockback. */
+export function hitVoice(mat, I, { knockback = false } = {}) {
+  const k = hitGain(I);
+  const v = (HIT_VOICES[mat] || HIT_VOICES.rock).map((p) => ({ ...p, peak: p.peak * k }));
+  return knockback ? v.concat(KNOCK_VOICE) : v;
+}

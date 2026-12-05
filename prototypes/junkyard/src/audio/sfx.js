@@ -4,8 +4,8 @@
 // target, the PERFECT chime, a sweep when a line banks, and a spray can (tag spots). Fun pass: wind roar, pump
 // chimes, boost, chain ticks, and music in layers that build with the LINE multiplier and Flow.
 
-import { FEEL, CUES } from '../config.js';
-import { CUE_VOICES } from './cues.js';
+import { FEEL, CUES, HITFX } from '../config.js';
+import { CUE_VOICES, hitVoice, FLEX_VOICE } from './cues.js';
 import { OBJECT_BY_ID } from '../park/objects.js';
 
 // Zone themes Z2: the zone's sound bed (plan 5.2 "Sound bed"). One slot, two voices that cross-fade when the zone
@@ -189,6 +189,13 @@ export function createSfx() {
     env(g, t, a, peak, d);
     s.connect(f).connect(g).connect(dest); s.start(t); s.stop(t + a + d + 0.05);
   }
+  /** A list of partials (src/audio/cues.js) on `dest`. */
+  function voice(v, at = 0, dest = master) {
+    for (const p of v) {
+      if (p.noise) burst({ type: p.noise, freq: p.hz, q: p.q ?? 0.7, d: p.d, peak: p.peak, at: at + (p.at || 0), dest });
+      else tone(p.hz, { type: p.wave, d: p.d, peak: p.peak, to: p.to ?? null, at: at + (p.at || 0), dest });
+    }
+  }
   /** A timing cue's voice (src/audio/cues.js CUE_VOICES) on the cue bus. */
   function cue(name, at = 0) {
     const v = CUE_VOICES[name];
@@ -271,6 +278,16 @@ export function createSfx() {
       if (!state.unlocked || state.muted) return;
       switch (name) {
         case 'cue': if (state.cues) cue(o.voice, o.at || 0); break;
+        // collisions stage C7: a hit on an object by its material and impulse (at most one every SOUND_GAP s); a
+        // knockback adds a low thud and ducks the wind for DUCK_T s. A gate pole folding has its own snap.
+        case 'hit': {
+          if (now() - (state.hitAt ?? -9) < HITFX.SOUND_GAP && !o.knockback) break;
+          state.hitAt = now();
+          voice(hitVoice(o.mat, o.I, { knockback: !!o.knockback }));
+          if (o.knockback) state.windDip = state.hitDuck = now() + HITFX.DUCK_T;
+          break;
+        }
+        case 'flex': voice(FLEX_VOICE); break;
         case 'pop': tone(190, { to: 95, d: 0.12, peak: 0.35 }); burst({ type: 'highpass', freq: 3000, d: 0.04, peak: 0.2 }); break;
         case 'land': {
           const k = Math.max(0.2, Math.min(1, (o.drop || 1) / 4));
@@ -349,7 +366,7 @@ export function createSfx() {
       // air plan A1: a press is heard as a louder, lower scrape of the carve hiss
       const pressing = r.mode === 'RIDE' && !!(r.jib && r.jib.ground);
       const carve = r.mode === 'RIDE' ? Math.max(pressing ? 0.2 : 0, Math.min(1, 0.15 + Math.abs(r.lean || 0) * 1.6) * 0.22) * Math.min(1, sp / 18) : 0;
-      loops.carve.g.gain.setTargetAtTime(carve * m, t, 0.05);
+      loops.carve.g.gain.setTargetAtTime(carve * m * (t < (state.hitDuck || 0) ? FEEL.WIND_DIP : 1), t, 0.05);
       loops.carve.f.frequency.setTargetAtTime((1600 + sp * 80) * (pressing ? 0.55 : 1), t, 0.1);
       // (physics audit C4: a ceiling slide under a beam rings like a metal rail)
       const rail = (r.mode === 'GRIND' && r.grind && r.grind.kind === 'rail') || !!(r.mode === 'AIR' && r.contacts && r.contacts.slide);
@@ -393,7 +410,11 @@ export function createSfx() {
       if (e.type === 'under') sfx.play('limbo');
       if (e.type === 'spray') sfx.play('slash');
       if (e.type === 'graze' && (e.how === 'tap' || e.how === 'wire')) sfx.play('bonk', { id: e.id });
-      if (e.type === 'smack') sfx.play('land', { drop: 3 });
+      // collisions stage C7: hits on objects sound by material (a smack with no material, the older contacts, thumps)
+      if (e.type === 'smack') { if (e.mat) sfx.play('hit', { mat: e.mat, I: e.I ?? e.speed, knockback: !!e.knockback }); else sfx.play('land', { drop: 3 }); }
+      if ((e.type === 'wall' && e.sev && !e.smack) || e.type === 'air-hit') sfx.play('hit', { mat: e.mat, I: e.I });
+      if (e.type === 'flex') sfx.play('flex');
+      if (e.type === 'rock-bump') sfx.play('hit', { mat: 'rock', I: 0 });
       if (e.type === 'graze' && e.how === 'close') sfx.play(e.obj ? 'close' : 'slash'); // a whoosh past the object
       if (e.type === 'slash') sfx.play('slash');
       if (e.type === 'boost') sfx.play('boost');

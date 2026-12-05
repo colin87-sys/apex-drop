@@ -754,8 +754,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (sev === 'knockback') tricks.dropChain();
     else if ((sev === 'bump' || sev === 'smack') && DEFLECT.TAP_SAVE_THICK.includes(w.thick)) jib.wallHit(r.time, { solid: w.id, save: { speed: hyp(vx, vz), sev } });
     r.stats.walls++;
-    emit({ type: 'wall', solid: w.id, object: true, sev, smack: hard, thick: w.thick, mat: w.mat, I: out.I, turned: out.turned });
-    if (hard) emit({ type: 'smack', id: w.id, kind: 'solid', part: 'body', ground: true, inverted: false, knockback: sev === 'knockback', speed: out.I, lost: Math.max(0, hyp(vx, vz) - out.speed), cancelled: false, x: r.x, y: r.y, z: r.z, nx: hnx, ny: 0, nz: hnz });
+    // (stage C7: where and which way, for the hit's snow, roll kick and camera push)
+    emit({ type: 'wall', solid: w.id, object: true, sev, smack: hard, thick: w.thick, mat: w.mat, I: out.I, turned: out.turned, x: px, y: r.y, z: pz, nx: hnx, nz: hnz });
+    if (hard) emit({ type: 'smack', id: w.id, kind: 'solid', part: 'body', ground: true, inverted: false, knockback: sev === 'knockback', sev, thick: w.thick, mat: w.mat, I: out.I, speed: out.I, lost: Math.max(0, hyp(vx, vz) - out.speed), cancelled: false, x: r.x, y: r.y, z: r.z, nx: hnx, ny: 0, nz: hnz });
     if (sev === 'knockback') {
       if (r.time - r.knockWin > DEFLECT.BOXED_T) { r.knockWin = r.time; r.knockCount = 0; }
       if (++r.knockCount >= DEFLECT.BOXED_N) { r.knockCount = 0; respawn('boxed'); return [r.x, r.z, false]; }

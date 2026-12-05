@@ -10,7 +10,7 @@ import { createJunkMaterial } from './junk.js';
 import { BONK_TARGETS, HOOP_ZONE } from '../park/zones.js';
 import { SCENERY_BOXES } from '../park/layout.js';
 import { groundAt, surfaceAt } from '../park/terrain.js';
-import { PALETTE, FEEL, LANDFX } from '../config.js';
+import { PALETTE, FEEL, LANDFX, HITFX } from '../config.js';
 
 export const FX = {
   SPRAY_MAX: 400, OTHER_MAX: 160, // snow spray (feel plan 4: 300 to 400 for the roost; the low tier halves it), then sparks / dust / mist
@@ -243,8 +243,14 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
         const w = wob.find((o) => o.id === e.id);
         if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = e.type === 'smack' ? 0.6 : 0.35; }
         // physics audit C.4: a puff at the contact (sparks of snow off the board, more for a smack)
-        const n = Math.round((e.type === 'smack' ? 26 : 14) * quality), cx = e.x ?? r.x, cy = (e.y ?? r.y) + 1, cz = -(e.z ?? r.z);
+        // (collisions stage C7: a smack's by its severity, HITFX.SPRAY)
+        const sv = e.type === 'smack' ? HITFX.SPRAY[e.knockback ? 'knockback' : 'smack'] : 14;
+        const n = Math.round(sv * quality), cx = e.x ?? r.x, cy = (e.y ?? r.y) + 1, cz = -(e.z ?? r.z);
         spray(n, cx, cy, cz, e.nx || 0, -(e.nz || 0), e.type === 'smack' ? 4 : 2.5, 2.5, Math.PI, 0.22);
+      } else if ((e.type === 'wall' && e.sev && !e.smack && e.x !== undefined) || e.type === 'air-hit') {
+        // collisions stage C7: a CLIP or BUMP on an object: a little snow off the board at the contact, away from it
+        const n = Math.round((HITFX.SPRAY[e.sev] || 0) * quality);
+        if (n > 0) spray(n, e.x, (e.y ?? r.y) + 0.6, -e.z, e.nx || 0, -(e.nz || 0), e.sev === 'bump' ? 3 : 2, 1.8, Math.PI, 0.2);
       } else if (e.type === 'pump') {
         // fun pass 1b: a puff off the edge on each pump stroke, to the outside of the turn
         const h = r.heading, side = e.side > 0 ? -1 : 1;

@@ -19,7 +19,7 @@
 // The view's transform chain (riderView.js): holder (position, heading, squash scale) -> lean (roll by -out.roll
 // about the travel axis, at the feet) -> pivot (PIVOT_Y above the feet: out.q) -> body (back down) -> the skeleton.
 // The roll sits outside the trick pivot, so a switch rider (the pivot turned 180 deg) leans into the turn too.
-import { FEEL, TRICK, SET, RIDE, CARVE } from '../config.js';
+import { FEEL, TRICK, SET, RIDE, CARVE, HITFX } from '../config.js';
 import { createFlowMotion } from './flowMotion.js';
 import { createCarveLean } from './carveLean.js';
 import { createRiderAnim, riderState } from './riderAnim.js';
@@ -112,13 +112,20 @@ export function bonePointWorld(pose, f, bone, local, outP, outQ = _r) {
 
 export function createRiderFrame({ anim = createRiderAnim(), trickPose = createTrickPose(), flow = createFlowMotion(), carve = createCarveLean() } = {}) {
   let squashT = 9, squashK = 1, twistT = 1, twistAmp = 0, twistDur = 0.3, slashT = 9;
+  // collisions stage C7 (plan 3): a hit's squash (weight and time by severity) and roll kick away from the object
+  let squashDur = FEEL.SQUASH_TIME, kickT = 9, kickDeg = 0, kickNx = 0, kickNz = 0;
   const out = { p: null, q: [0, 0, 0, 1], squash: 0, roll: 0, carve: carve.out, trick: null, flow: flow.out, cam: null };
   return {
     anim, trickPose, flow, carve,
     event(e) {
       anim.event(e);
       if (e.type === 'respawn') carve.reset();
-      if (e.type === 'land') { squashT = 0; squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); }
+      if (e.type === 'land') { squashT = 0; squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); squashDur = FEEL.SQUASH_TIME; }
+      const sev = e.type === 'smack' ? (e.knockback ? 'knockback' : 'smack') : (e.type === 'wall' || e.type === 'air-hit') && !e.smack ? e.sev : null;
+      if (sev && HITFX.SQUASH[sev] !== undefined) {
+        if (HITFX.SQUASH[sev] > 0) { squashT = 0; squashK = HITFX.SQUASH[sev]; squashDur = HITFX.SQUASH_T[sev] || FEEL.SQUASH_TIME; }
+        if (HITFX.ROLL[sev] > 0 && (e.nx || e.nz)) { kickT = 0; kickDeg = HITFX.ROLL[sev]; kickNx = e.nx || 0; kickNz = e.nz || 0; }
+      }
       if (e.type === 'slash') { twistAmp = -0.55; twistDur = 0.38; twistT = 0; slashT = 0; }
     },
     /**
@@ -170,7 +177,7 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       anim.update(adt, state);
       // fun pass 1g: landing squash, down fast and back over FEEL.SQUASH_TIME
       squashT += adt;
-      const sqk = squashT / FEEL.SQUASH_TIME;
+      const sqk = squashT / squashDur;
       // (none while the landing still unwinds a turn: the holder's scale would shear the turning figure)
       out.squash = sqk < 1 ? FEEL.SQUASH * squashK * (sqk < 0.25 ? sqk / 0.25 : 1 - (sqk - 0.25) / 0.75) : 0;
       out.squash *= Math.min(1, Math.max(0, (10 - tp.residual) / 5));
@@ -179,6 +186,13 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       out.tp = tp;
       out.p = p;
       out.roll = cv.roll;
+      // the hit's roll kick: toward the object's normal (a positive roll leans to where a positive steer turns:
+      // (cos h, -sin h) in park axes), up and back over HITFX.ROLL_T
+      kickT += adt;
+      if (kickT < HITFX.ROLL_T) {
+        const h = rider.heading || 0, side = Math.sign(kickNx * Math.cos(h) - kickNz * Math.sin(h)) || 0;
+        out.roll += side * kickDeg * (Math.PI / 180) * Math.sin(Math.PI * kickT / HITFX.ROLL_T);
+      }
       out.bank = cv.bank; // P5: the pipe wall's part of the roll (the face's own tilt; the ride metrics leave it out)
       out.viewYaw = p.yaw + tw + fm.yaw;
       const share = portrait ? CAM_SWAY_SHARE.portrait : CAM_SWAY_SHARE.landscape;
