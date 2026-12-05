@@ -5,6 +5,7 @@
 // 'hidden', as, ref, reason, notes }. `approx` is true for every record that is not EXACT (derived or placeholder), and
 // the switch GLACIER.SHOW_APPROX = false leaves those out. Plan: glacier-faithful/PLAN.md sections 3, 5, 7, 14.
 import { FEATURES, STAMPS, PREFABS, FRAME } from './data/features.real.js';
+import { makeProfile } from '../../profileShape.js';
 import { worldToMap, hfAt } from '../../heightfield.js';
 import { ADAPT, GLACIER, designSpeedOf } from './adapt.js';
 
@@ -179,9 +180,12 @@ function gshape(rec) {
   const rot = rotOf(rec.heading_deg);
   const wood = rec.kind === 'wood_pad' || rec.kind === 'wood_double_rail' || rec.kind === 'wall';
   const hip = rec.cls === 'HIP' || rec.cls === 'COMBO';
-  let pts;
-  if (clt) pts = clt.profile_s_y.map(([s, y]) => [s, y - Y0]);
-  else { // the wall: a flat top at the box top over the box length
+  let pts, rel = false;
+  const r0 = rot * DEG, sn = Math.sin(r0), cs = Math.cos(r0);
+  if (clt) { // the measured centre-line top as HEIGHT ABOVE THE TERRAIN along the centre line (a pad on a slope is not a level slab)
+    rel = true;
+    pts = clt.profile_s_y.map(([s, y]) => [s, Math.max(0, +(y - Y0 - hfAt(cen[0] + s * sn, cen[1] + s * cs)).toFixed(3))]);
+  } else { // the wall: a flat top at the box top over the box length
     const top = rec.bbox_max[1] - Y0, h = rec.dims.length_m / 2;
     pts = [[-h, top], [h, top]];
   }
@@ -189,7 +193,35 @@ function gshape(rec) {
   const mode = hip ? 'taper' : 'wall';
   const side = wood ? Math.tan(PLACEHOLDER.WOOD_SIDE_DEG * DEG) : PLACEHOLDER.PAD_SIDE;
   return { id: rec.id, name: `${rec.id} ${rec.scene_name}`, kind: rec.kind, cls: rec.cls, approx: true, grade: rec.grade, src: rec.id, zone: 'glacier',
-    profile: { c: cen, rot, pts, halfW, mode, side, taper: PLACEHOLDER.HIP_TAPER, reach: mode === 'taper' ? 0 : 3 } };
+    profile: { c: cen, rot, pts, halfW, mode, side, taper: PLACEHOLDER.HIP_TAPER, reach: mode === 'taper' ? 0 : 3, rel },
+    placeholderNote: rel ? 'height above terrain = measured centre-line top minus the terrain on the centre line, constant across the width (the data holds a box and one centre-line profile only)' : 'flat top at the mesh box top' };
+}
+
+/** Footprints a placeholder shape must never raise ground in: every kicker/jump (lip frame, plus a metre of side), every rail (1.5 m round it) and every gate (3 m round the pole pair). */
+function exclusions(KICKERS, RAILS, POLES, GATES) {
+  const ex = { k: [], r: [] };
+  for (const k of KICKERS) {
+    const p = k.profile; if (!p) continue;
+    const rr = p.rot * DEG, sn = Math.sin(rr), cs = Math.cos(rr);
+    const s0 = Math.min(...p.pts.map((q) => q[0])) - 1, s1 = Math.max(...p.pts.map((q) => q[0])) + 1, h = (p.halfW || 0) + 1;
+    const P = (s, u) => [p.c[0] + s * sn + u * cs, p.c[1] + s * cs - u * sn];
+    ex.k.push({ id: k.id, q: [...P(s0, -h), ...P(s0, h), ...P(s1, h), ...P(s1, -h)] });
+  }
+  for (const r of RAILS) for (let i = 0; i + 1 < r.pts.length; i++) ex.r.push({ id: r.id, ax: r.pts[i][0], az: r.pts[i][1], bx: r.pts[i + 1][0], bz: r.pts[i + 1][1], r: 1.5 });
+  // a gate: the pole pair and the line between (the rider passes through it; the exact poles stand at their scene heights)
+  const pole = (id) => POLES.find((q) => q.id === id);
+  for (const g of GATES) { const a = pole(g.a), b = pole(g.b); if (a && b) ex.r.push({ id: `gate${g.order}`, ax: a.px, az: a.pz, bx: b.px, bz: b.pz, r: 3 }); }
+  return ex;
+}
+function applyExclusions(PROFILES, KICKERS, RAILS, POLES, GATES) {
+  const ex = exclusions(KICKERS, RAILS, POLES, GATES);
+  for (const s of PROFILES) {
+    if (!s.profile.rel) continue;
+    const m = makeProfile(s.profile), pad = 3;
+    const hit = (e) => { const xs = e.q ? e.q.filter((_, i) => i % 2 === 0) : [e.ax, e.bx], zs = e.q ? e.q.filter((_, i) => i % 2) : [e.az, e.bz];
+      return Math.max(...xs) >= m.x0 - pad && Math.min(...xs) <= m.x1 + pad && Math.max(...zs) >= m.z0 - pad && Math.min(...zs) <= m.z1 + pad; };
+    s.profile.excl = [...ex.k, ...ex.r].filter(hit).map(({ id, ...g }) => g);
+  }
 }
 
 function gstructure(rec) {
@@ -341,7 +373,7 @@ export function build() {
     for (const r of byCls[cls]) {
       if (!shown(r)) { row(r, { status: 'hidden' }); continue; }
       const s = gshape(r); PROFILES.push(s);
-      row(r, { as: `placeholder ${s.profile.mode} shape inside the mesh box`, ref: s.id, approx: true, notes: 'shape inside the box is a placeholder' });
+      row(r, { as: `placeholder ${s.profile.mode} shape inside the mesh box`, ref: s.id, approx: true, notes: s.placeholderNote });
     }
   }
   // unmeasured placements
@@ -388,6 +420,7 @@ export function build() {
   const POLES = byCls.GATE.map((g) => ({ id: g.id, colour: g.kind === 'gate_red' ? 'red' : 'blue', px: g.map[0], pz: g.map[1], py: g.map[2], yaw: g.heading_deg, rot: g.rot_deg, scale: g.scale[0], h: PLACEHOLDER.GATE_POLE_H * g.scale[0], approx: false, sizeApprox: true }));
   for (const g of byCls.GATE) row(g, { as: 'gate pole', ref: g.id, approx: false, notes: 'transform exact; pole size is a placeholder (not in the pack)' });
   const GATES = GATE_ORDER.map(([colour, a, b], i) => ({ order: i + 1, colour, a, b }));
+  applyExclusions(PROFILES, KICKERS, RAILS, POLES, GATES);
   const LIFT = { stations: [], supports: [], cables: [] };
   for (const l of byCls.LIFT) {
     if (l.kind === 'lift_station') LIFT.stations.push({ id: l.id, px: l.map[0], pz: l.map[1], py: l.map[2], rot: l.rot_deg ?? rotOf(l.heading_deg), yaw: l.heading_deg, scale: l.scale ? l.scale[0] : 1 });

@@ -8,6 +8,8 @@
 // rows to 0.01 m). The snow is max(terrain, shape): the shape returns the height it adds over the base terrain there.
 //   'wall'    flat across `halfW`, then a side wall of slope `side` (tan, 80 degrees for a cut block); `tilt` (tan) rolls the top
 //   'taper'   as 'wall' but the height over the terrain falls linearly to 0 over the outer `taper` share of the half width
+//   `rel`     the centre-line profile is height ABOVE THE TERRAIN (not absolute); the snow is base + profile across the width
+//   `excl`    footprints (kickers, rails) inside which the shape never adds height: [{ q: [x0,z0,x1,z1,x2,z2,x3,z3] } | { ax, az, bx, bz, r }]
 //   'quarter' a pipe wall: from the coping line (u = 0, running along s, inward toward `dir`) a quarter circle of radius R
 //             whose tangent is vertical at the coping and level at the floor R below it
 const DEG = Math.PI / 180;
@@ -72,7 +74,7 @@ export function makeProfile(def) {
 }
 
 /** The top surface of the shape at (px, pz) regardless of the terrain (-Infinity where the shape is not). */
-export function topAt(o, px, pz) {
+export function topAt(o, px, pz, base = 0) {
   const dx = px - o.cx, dz = pz - o.cz;
   const s = dx * o.sin + dz * o.cos, u = dx * o.cos - dz * o.sin;
   if (o.mode === 'quarter') {
@@ -86,7 +88,7 @@ export function topAt(o, px, pz) {
   if (t === -Infinity) return -Infinity;
   const a = Math.abs(u), over = a - o.halfW;
   if (over > o.reach) return -Infinity;
-  let top = t + o.tilt * u;
+  let top = t + o.tilt * u + (o.rel ? base : 0);
   if (o.mode === 'wall') { if (over > 0) top -= over * o.side; return top; }
   return top;
 }
@@ -94,14 +96,37 @@ export function topAt(o, px, pz) {
 /** The height the shape adds over a base terrain of height `base` at (px, pz); 0 where it adds none. */
 export function profileAddAt(o, px, pz, base) {
   if (px < o.x0 || px > o.x1 || pz < o.z0 || pz > o.z1) return 0;
-  const top = topAt(o, px, pz);
+  const top = topAt(o, px, pz, base);
   if (top === -Infinity) return 0;
   let h = top - base;
   if (h <= 0) return 0;
+  if (o.excl && excluded(o.excl, px, pz)) return 0;
   if (o.mode === 'taper') {
     const u = (px - o.cx) * o.cos - (pz - o.cz) * o.sin, a = Math.abs(u);
     const w = Math.min(1, Math.max(0, (o.halfW - a) / (o.taper * o.halfW || 1)));
     h *= w;
   }
   return h;
+}
+
+/** Is (px, pz) inside any exclusion footprint (convex quad, or capsule round a segment)? */
+export function excluded(list, px, pz) {
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (e.q) {
+      const q = e.q; let pos = 0, neg = 0;
+      for (let k = 0; k < 4; k++) {
+        const ax = q[2 * k], az = q[2 * k + 1], bx = q[(2 * k + 2) % 8], bz = q[(2 * k + 3) % 8];
+        const c = (bx - ax) * (pz - az) - (bz - az) * (px - ax);
+        if (c > 0) pos++; else if (c < 0) neg++;
+      }
+      if (pos === 0 || neg === 0) return true;
+    } else {
+      const dx = e.bx - e.ax, dz = e.bz - e.az, l2 = dx * dx + dz * dz;
+      const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - e.ax) * dx + (pz - e.az) * dz) / l2)) : 0;
+      const ex = e.ax + dx * t - px, ez = e.az + dz * t - pz;
+      if (ex * ex + ez * ez <= e.r * e.r) return true;
+    }
+  }
+  return false;
 }

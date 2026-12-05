@@ -630,7 +630,7 @@ export function inGarden(px, pz) {
 /** The surface of one profile shape at a point, by feature id, whatever the terrain does (-Infinity where it is not):
  *  for the parity checks, which measure a feature by itself (docs: glacier PLAN 10). */
 export function profileTopAt(id, px, pz) {
-  for (const o of SHAPES) if (o.kind === S_PROFILE && o.f.id === id) return topAt(o.p, px, pz);
+  for (const o of SHAPES) if (o.kind === S_PROFILE && o.f.id === id) return topAt(o.p, px, pz, baseAt(px, pz));
   return -Infinity;
 }
 export { binIndex };
