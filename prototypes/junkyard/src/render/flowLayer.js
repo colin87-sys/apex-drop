@@ -16,6 +16,7 @@
 //   o.stretch  1 neutral, under 1 crouched        o.hip    m, offset from the stance's reference height
 //   o.pitch    rad, forward, added to the stance's  o.arms   lift relative to rest (-0.3..0.7)
 //   o.phase    'ground' | 'crouch' | 'pop' | 'air' | 'prepare' | 'absorb' | 'hold' | 'recover' | 'off' (tests, the debug text)
+//   o.crouch   0..1 how much of a crouch the inputs ask for (the pull, the charge, an armed pop)
 //   o.target   the stretch the spring is heading for
 // The returned object is the same one every call.
 import { FLOWLAYER as F } from '../config.js';
@@ -33,7 +34,7 @@ export function createFlowLayer() {
     lastOk: false, lastT: 1, lastP: 0, lastA: A.rest,
     gate: { x: 0, v: 0 }, lean: { x: 0, v: 0 },
   };
-  const out = { stretch: 1, hip: 0, pitch: 0, arms: 0, phase: 'ground', target: 1 };
+  const out = { stretch: 1, hip: 0, pitch: 0, arms: 0, phase: 'ground', target: 1, crouch: 0 };
   const enter = (ph) => { st.phase = ph; st.t = 0; };
   const known = (k) => (F.LAND_DEPTH[k] !== undefined ? k : 'CLEAN');
   return {
@@ -64,7 +65,7 @@ export function createFlowLayer() {
       }
       st.t += dt;
       if (mode === 'air') st.airT += dt;
-      let tgt = 1, pT = 0, aT = A.rest, key = 'ground';
+      let tgt = 1, pT = 0, aT = A.rest, key = 'ground', crouchNow = 0;
       if (mode === 'ride') {
         const K = st.kind;
         if (st.phase === 'absorb') {
@@ -91,6 +92,7 @@ export function createFlowLayer() {
           if (ch > 0.05 || inp.armed) st.crouchT += dt; else st.crouchT = 0;
           const wind = inp.armed ? 1 : st.crouchT < F.WINDUP_RISE ? smooth01(st.crouchT / F.WINDUP_RISE) : 1 - F.WINDUP_DECAY * smooth01((st.crouchT - F.WINDUP_RISE) / F.WINDUP_DECAY_T);
           const crouch = inp.armed ? 1 : Math.max(F.PULL_SHARE * clamp(inp.pull || 0, 0, 1), smooth01(ch) * wind);
+          crouchNow = crouch;
           const gate = clamp(st.gate.x, 0, 1), lean = clamp(st.lean.x, 0, 1);
           const carve = 1 - gate * (1 - (F.CARVE_LOW + (F.CARVE_HIGH - F.CARVE_LOW) * lean));
           const rt = Math.min(1 - (1 - F.CROUCH_STRETCH) * crouch, carve);
@@ -102,7 +104,7 @@ export function createFlowLayer() {
         const tuck = clamp(inp.tuck || 0, 0, 1);
         if (st.phase === 'pop') {
           const k = clamp(st.t / F.POP_TIME, 0, 1), top = 1 + ((st.turning ? F.KICKER_STRETCH : F.POP_STRETCH) - 1) * st.popW;
-          tgt = k < 0.5 ? st.s0 + (top - st.s0) * smooth01(k / 0.5) : top + (F.AIR_STRETCH - top) * smooth01((k - 0.5) / 0.5);
+          tgt = k < F.POP_PEAK ? st.s0 + (top - st.s0) * smooth01(k / F.POP_PEAK) : top + (F.AIR_STRETCH - top) * smooth01((k - F.POP_PEAK) / (1 - F.POP_PEAK));
           pT = F.PITCH.pop; aT = A.pop + A.popKick * (1 - k); key = 'pop';
           if (st.t >= F.POP_TIME) enter('air');
         }
@@ -130,6 +132,7 @@ export function createFlowLayer() {
       st.s = clamp(st.s, F.STRETCH_MIN, F.STRETCH_MAX);
       out.stretch = st.s; out.target = tgt; out.phase = st.phase === 'ride' ? key : st.phase;
       out.hip = st.s < 1 ? (st.s - 1) * F.LEG_TRAVEL : (st.s - 1) * F.LEG_REACH;
+      out.crouch = crouchNow;
       out.pitch = st.p; out.arms = clamp(st.a, 0, 1) - A.rest;
       return out;
     },

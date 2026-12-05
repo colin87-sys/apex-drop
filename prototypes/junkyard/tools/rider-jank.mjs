@@ -7,7 +7,7 @@
 //   node tools/rider-jank.mjs --json out.json          also write the numbers
 //   node tools/rider-jank.mjs --strip dir [--landscape] [--scenario ...]   PNG frame strips (every 2nd frame,
 //                                                       rider-centred 260 px crops at 3x a phone's CSS size)
-//   --flowoff                                          run with the flow layer off (?flowlayer=0); --every N: every Nth frame in a strip
+//   --flowoff                                          run with the flow layer off (?flowlayer=0); --every N: every Nth frame in a strip, --zoom Z: its scale (default 1.6, the whole rider)
 //   node tools/rider-jank.mjs --ride                   only the ride report (FABLE-RIDE-LEAN-AND-FLOW-PLAN: J17 to
 //                                                       J25 on the ground windows: carveWeave, popCarve, ...)
 //   node tools/rider-jank.mjs --flow [--scenario flowLandStomp,flowPop] [--step 3]
@@ -38,6 +38,7 @@ const rideOnly = !!opt('ride');
 const flowOnly = !!opt('flow');
 if (opt('flowoff')) FLOWLAYER.ON = false; // --flowoff: today's body (the before of a strip)
 const every = +opt('every', 2);
+const zoom = +opt('zoom', 1.6); // strips: the camera's picture at this times a phone's CSS size (1.6 frames the whole rider; 3 the torso)
 
 const result = {};
 if (fpsList) {
@@ -109,13 +110,13 @@ if (strip) {
       page.on('pageerror', (e) => console.error('page error', e.message));
       await page.goto('http://127.0.0.1:5192/?view=rider&set=strip', { waitUntil: 'load' });
       await page.waitForFunction(() => typeof window.__strip === 'function', null, { timeout: 120000 });
-      await page.evaluate(({ cols, cell, frames }) => {
-        window.__strip({ cols, cell, frames });
+      await page.evaluate(({ cols, cell, frames, zoom }) => {
+        window.__strip({ cols, cell, frames, zoom });
         const box = document.createElement('div');
         box.style.cssText = `position:fixed;inset:0;display:grid;grid-template-columns:repeat(${cols},${cell}px);grid-auto-rows:${cell}px;pointer-events:none;font:600 13px system-ui;color:#24324a;`;
         for (const f of frames) { const d = document.createElement('div'); d.textContent = f.label; d.style.cssText = 'padding:4px 6px;border:1px solid rgba(36,50,74,0.15);'; box.appendChild(d); }
         document.body.appendChild(box);
-      }, { cols, cell, frames });
+      }, { cols, cell, frames, zoom });
       await page.waitForFunction(() => window.__stripDone === true, null, { timeout: 300000 });
       const file = path.join(strip, `${s}-${FLOWLAYER.ON ? '' : 'off-'}${landscape ? 'landscape' : 'portrait'}.png`);
       await page.screenshot({ path: file });

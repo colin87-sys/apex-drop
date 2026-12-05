@@ -1,6 +1,7 @@
 // Step 8: the rider animator. Feet stay on the bindings in every frame of a 60 s run with tricks, grabs and
 // rails; the clip table covers the whole pack; every frame's pose is finite.
 import test from 'node:test';
+import { FLOWLAYER } from '../src/config.js';
 import assert from 'node:assert/strict';
 import { createRider, MODE, popZoneAt } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
@@ -157,7 +158,9 @@ test('the carve posture: spine near upright, knees deeper than riding, feet on t
   const ride = pose(0);
   for (const steer of [1, -1]) {
     const c = pose(steer);
-    assert.ok(Math.abs(c.spine - 13) <= 16, `steer ${steer}: spine ${c.spine.toFixed(1)} deg`);
+    // (flow layer: with the layer owning the height the counter-lean is CARVE.ANGULATE 0.62 (FLOWLAYER.ANGULATE), so the spine
+    // leans a little further back, 20 deg of the 13; J17b holds the body's share of the roll)
+    assert.ok(Math.abs(c.spine - 13) <= (FLOWLAYER.ON ? 20 : 16), `steer ${steer}: spine ${c.spine.toFixed(1)} deg`);
     assert.ok(c.hipsY < ride.hipsY - 0.03, `steer ${steer}: hips ${c.hipsY.toFixed(3)} under the ride's ${ride.hipsY.toFixed(3)}`);
     for (const [side, mount] of [['L', 'bindFront'], ['R', 'bindBack']]) {
       const k = ankleWorld(c.a.pose, side), p = [0, 0, 0], q = [0, 0, 0, 1], d = [0, 0, 0];
