@@ -2,7 +2,7 @@
 // buildings, vehicles, masts, signs, cables, fences, the finish arch, the hanging blocks. Built once from the layout
 // at load. Pure: no three.js, no DOM. The rider's body tests against them in sim/collide.js.
 //
-//   COLLIDERS                  [{ id, name, cls, shape: 'box' | 'capsule', box | a, b, r, setPiece? }]
+//   COLLIDERS                  [{ id, name, cls, shape: 'box' | 'capsule', box | a, b, r, thick, mat, setPiece? }]
 //   collidersNear(x, z, out)   the colliders in the 16 m strips of pz around z
 //
 // cls: 'solid'    stands on the snow, taller than a rider can hop: buildings, vehicles, masts, towers, fences
@@ -17,6 +17,8 @@ import { buttressStations } from './crags.js';
 import { SKINS } from './layout/identity.js';
 import { skinOf } from './zones.js';
 import { hyp } from '../sim/hyp.js';
+import { thickOf as thickOfWidth } from '../sim/deflect.js';
+import { OBJECTS, collidersOf } from '../park/objects.js';
 
 const g = groundAt;
 const out = [];
@@ -137,6 +139,37 @@ for (const c of CRAGS) if (c.solid) {
   }
 }
 
+// stage C2 (FABLE-OBJECT-COLLISION-PLAN.md 1.2): the world objects flagged solid that no scenery collider carries
+// (the fir gates, the pass firs, the Lone Birch, the pass rocks, the cairns) are solid now, under today's rules: a
+// ground wall on the snow, a SMACK in the air. Forgiving: a round object at OBJ_SOLID_R of its drawn radius, its top
+// where it is drawn (a fir collides on its trunk only: the canopy above is never wider than this). The sensors (CLOSE
+// CALL, the gate count) keep the true sizes in park/objects.js.
+const OBJ_SOLID_R = 0.85, OBJ_SOLID_TOP = 0.05; // and its top this much under the drawn one (a cairn drawn 1.8 m is hopped)
+for (const o of OBJECTS) {
+  if (o.existing) continue; // drawn and carried by its scenery collider (or a rideable box)
+  collidersOf(o).forEach((p, k) => {
+    if (!p.solid || p.shape !== 'capsule') return;
+    const r = p.r * OBJ_SOLID_R, [x, y, z] = p.a, top = p.b[1] - OBJ_SOLID_TOP;
+    cap(`${o.id}#${k}`, `${o.name}: ${o.kind}`, 'solid', [x, y, z], [x, Math.max(y + 0.05, top - r), z], r, { obj: o.id, part: k, group: o.id });
+  });
+}
+
+// stage C0 (FABLE-OBJECT-COLLISION-PLAN.md 1.2 and 3): each collider's `thick`, the collision law's class by the
+// footprint across the travel (sim/deflect.js: 'pole' up to 0.5 m, 'trunk' to 1.5 m, 'wall' above, and every box and
+// fence; 'net' for the net and chain-link fences), and its `mat`, the material its hit sounds like. Data only: nothing
+// reads them yet.
+const NET = /Net fence|chain-link|Tennis net/, WOOD = /^Tree|Trail sign|Chalet|Clubhouse|cabin$|hut$|Fallen|fir|birch/i;
+const ROCK = /^Rock|: rock$|Shelf|cairn|Lift top station|Wall panel/i, SOFT = /flag|Tyre hoop/i;
+export function thickOf(c) {
+  if (NET.test(c.name)) return 'net';
+  if (c.shape === 'box') return 'wall';
+  const upright = hyp(c.a[0] - c.b[0], c.a[2] - c.b[2]) < 1e-6;
+  if (!upright) return c.cls === 'solid' ? 'wall' : 'pole'; // a lying capsule: a fence, or a cable or jib
+  return thickOfWidth(2 * c.r);
+}
+export const matOf = (c) => (NET.test(c.name) ? 'net' : SOFT.test(c.name) ? 'soft' : ROCK.test(c.name) ? 'rock' : WOOD.test(c.name) ? 'wood' : 'metal');
+for (const c of out) { c.thick = thickOf(c); c.mat = matOf(c); }
+
 // extents, for the strips
 for (const c of out) {
   const xs = c.shape === 'box' ? [c.box.x0, c.box.x1] : [c.a[0], c.b[0]], zs = c.shape === 'box' ? [c.box.z0, c.box.z1] : [c.a[2], c.b[2]];
@@ -170,7 +203,7 @@ for (const c of out) {
   if (c.shape === 'box') {
     const b = c.box, gy = g((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2);
     if (b.y0 > gy + WALL_FOOT || b.y1 - Math.max(b.y0, gy) < WALL_MIN) continue;
-    GROUND_WALLS.push({ id: c.id, kind: 'box', px0: b.x0, px1: b.x1, pz0: b.z0, pz1: b.z1, y0: b.y0, y1: b.y1 });
+    GROUND_WALLS.push({ id: c.id, kind: 'box', px0: b.x0, px1: b.x1, pz0: b.z0, pz1: b.z1, y0: b.y0, y1: b.y1, thick: c.thick, mat: c.mat });
     continue;
   }
   const lo = c.a[1] < c.b[1] ? c.a : c.b, hi = lo === c.a ? c.b : c.a;
@@ -178,10 +211,10 @@ for (const c of out) {
   const y0 = Math.min(c.a[1], c.b[1]) - c.r, y1 = Math.max(c.a[1], c.b[1]) + c.r;
   if (upright) {
     if (lo[1] > g(lo[0], lo[2]) + WALL_FOOT || y1 - lo[1] < WALL_MIN) continue;
-    GROUND_WALLS.push({ id: c.id, kind: 'box', px0: lo[0] - c.r, px1: lo[0] + c.r, pz0: lo[2] - c.r, pz1: lo[2] + c.r, y0: lo[1], y1 });
+    GROUND_WALLS.push({ id: c.id, kind: 'box', px0: lo[0] - c.r, px1: lo[0] + c.r, pz0: lo[2] - c.r, pz1: lo[2] + c.r, y0: lo[1], y1, thick: c.thick, mat: c.mat });
   } else {
     if (y0 > g(c.a[0], c.a[2]) + WALL_FOOT || y1 - y0 < WALL_MIN) continue;
-    GROUND_WALLS.push({ id: c.group || c.id, kind: 'seg', a: [c.a[0], c.a[2]], b: [c.b[0], c.b[2]], half: FENCE_HALF, y0, y1, ya: c.a[1], yb: c.b[1], r: c.r,
+    GROUND_WALLS.push({ id: c.group || c.id, kind: 'seg', a: [c.a[0], c.a[2]], b: [c.b[0], c.b[2]], half: FENCE_HALF, y0, y1, ya: c.a[1], yb: c.b[1], r: c.r, thick: c.thick, mat: c.mat,
       px0: Math.min(c.a[0], c.b[0]) - FENCE_HALF, px1: Math.max(c.a[0], c.b[0]) + FENCE_HALF, pz0: Math.min(c.a[2], c.b[2]) - FENCE_HALF, pz1: Math.max(c.a[2], c.b[2]) + FENCE_HALF });
   }
 }

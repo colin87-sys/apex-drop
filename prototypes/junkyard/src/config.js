@@ -1218,6 +1218,32 @@ export const COLLIDE = {
   // any board contact, a tap (phone test 1: a board graze while inverted never knocks the rider back)
 };
 
+// The object collision law (junkyard-proto/v2-collide/FABLE-OBJECT-COLLISION-PLAN.md 2.1 and 2.2, stage C1):
+// sim/deflect.js. Restitution e, friction f and the share S of the hit a thin object takes, by class.
+export const DEFLECT = {
+  POLE_MAX: 0.5, // m across: a POLE up to this, a TRUNK to TRUNK_MAX, a WALL above (and every box and fence)
+  TRUNK_MAX: 1.5,
+  CLASS: {
+    wall: { e: 0.5, f: 0.25, S: 1, air: true },
+    net: { e: 0.15, f: 0.35, S: 1, air: true }, // the net and chain-link fences: a low bounce
+    trunk: { e: 0.35, f: 0.2, S: 1, air: true },
+    pole: { e: 0.2, f: 0.15, S: 0.25 }, // never reflects: a nudge and a speed cost
+  },
+  AIR: { e: 0.3, f: 0.25, S: 1 }, // walls, nets and trunks in the air
+  CLIP_MAX: 4, // m/s of impact speed: under this a CLIP (nothing lost but the law's speed)
+  BUMP_MAX: 10, // under this a BUMP; at or over it a SMACK, or a KNOCKBACK on the snow when...
+  KNOCK_TURN: 120, // ... the travel turns this many degrees or more
+  AWAY_BONUS: 10, // degrees more glancing when the thumb steers away from the object at contact
+  KNOCK_MIN: 3, // m/s: the knock's back speed, clamped
+  KNOCK_MAX: 9,
+  KNOCK_TAU: 0.18, // s: its decay
+  KNOCK_T0: 0.25, // s: the knock lasts T0 at KNOCK_MIN up to T0 + T1 at KNOCK_MAX
+  KNOCK_T1: 0.2,
+  RIDER_R: 0.22, // m: the rider's radius on the snow (forgiving: drawn about 0.3)
+  GRAZE_DEPTH: 0.08, // m: a contact shallower than this...
+  GRAZE_ANGLE: 75, // ... at this many degrees or more is a free graze
+};
+
 // World objects (junkyard-proto/v2-objects/FABLE-WORLD-OBJECTS-PLAN.md 4.1, stage W1): the sensors of
 // src/sim/objects.js and their points in src/sim/score.js. Owner defaults (D1 to D3): the scrap arcs stay, a ring after
 // the first on its lane pulls more weakly, the knock groups stay on the track.
