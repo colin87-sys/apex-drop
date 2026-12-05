@@ -9,12 +9,16 @@
 //                                                       rider-centred 260 px crops at 3x a phone's CSS size)
 //   node tools/rider-jank.mjs --ride                   only the ride report (FABLE-RIDE-LEAN-AND-FLOW-PLAN: J17 to
 //                                                       J25 on the ground windows: carveWeave, popCarve, ...)
+//   node tools/rider-jank.mjs --flow [--scenario flowLandStomp,flowPop] [--step 3]
+//                                                       the flow windows (FABLE-FLOW-LAYER-PORT-PLAN, F0): J27 to J33, the
+//                                                       landings' table, and with --step N the hips' height, the spine's
+//                                                       pitch and the legs every Nth frame (the phase table)
 // Ground windows (GROUND_NAMES) work with --scenario too, in --fps (their ride numbers) and --strip.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
-import { runScenario, scenarioMetrics, fullReport, verdicts, METRICS, JUDGED, SCENARIO_NAMES, SCENARIOS, groundMetrics, groundReport, rideVerdicts, RIDE_METRICS } from '../tests/jank.mjs';
+import { runScenario, scenarioMetrics, fullReport, verdicts, METRICS, JUDGED, SCENARIO_NAMES, SCENARIOS, groundMetrics, groundReport, rideVerdicts, RIDE_METRICS, FLOW_NAMES, FLOW_METRICS, flowVerdicts, flowRun, landingOf } from '../tests/jank.mjs';
 import { groundAt } from '../src/park/terrain.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -22,13 +26,14 @@ const root = path.resolve(here, '..');
 const args = process.argv.slice(2);
 const opt = (k, d = null) => { const i = args.indexOf(`--${k}`); return i >= 0 ? (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true) : d; };
 const scen = opt('scenario', 'all');
-const names = scen === 'all' ? SCENARIO_NAMES : String(scen).split(',');
+const names = scen === 'all' ? (opt('flow') ? FLOW_NAMES : SCENARIO_NAMES) : String(scen).split(',');
 const fpsList = opt('fps') ? String(opt('fps')).split(',').map(Number) : null;
 const jitter = +opt('jitter', 0);
 const json = opt('json');
 const strip = opt('strip');
 const landscape = !!opt('landscape');
 const rideOnly = !!opt('ride');
+const flowOnly = !!opt('flow');
 
 const result = {};
 if (fpsList) {
@@ -46,6 +51,8 @@ if (fpsList) {
     const f = (v, n = 1) => v.toFixed(n);
     console.log(`| ${s} | ${fps}${jitter ? ` +-${jitter * 100}%` : ''} | ${f(m.J1)} | ${f(m.J1all)} | ${f(m.J2)} | ${f(m.J3)} | ${f(m.J4)} | ${f(m.J5)} | ${f(m.J6)} | ${f(m.J7move)}; ${f(m.J7bone)} | ${f(m.J8, 3)} | ${f(m.J9thigh, 0)}; ${f(m.J9arm, 0)} | ${f(m.J12, 2)} | ${f(m.J13)} | ${f(m.J14, 2)} | ${f(m.ms, 3)} |`);
   }
+} else if (flowOnly) {
+  printFlow();
 } else if (rideOnly) {
   printRide();
 } else if (!strip || opt('report')) {
@@ -115,4 +122,32 @@ if (strip) {
     await browser.close();
     await server.close();
   }
+}
+
+// F0: the flow windows. The phase table is the hips' height above the board (m), the spine's pitch from vertical
+// (deg, + forward), the smaller leg (m), and the clips, at every --step th frame.
+function printFlow() {
+  const step = +opt('step', 0);
+  if (step) for (const n of names) {
+    const r = flowRun(n);
+    console.log(`\n== ${n}: ${r.events.filter((e) => ['takeoff', 'land', 'stomp', 'pop', 'hop', 'grind'].includes(e.type)).map((e) => `${e.t} ${e.type} ${e.kind || ''} ${e.grade || ''} ${e.stomp || ''}`.trim()).join(' | ')}`);
+    r.frames.filter((f) => f.t >= 0).forEach((f, i) => {
+      if (i % step) return;
+      console.log(`${f.t.toFixed(3)} ${f.mode.padEnd(5)} hip ${f.m.hip.toFixed(3)} pitch ${f.m.pitch.toFixed(1)} leg ${f.m.leg.toFixed(3)} hands ${f.m.hands.toFixed(2)}${f.left != null ? ` left ${f.left.toFixed(2)}` : ''}${f.flow ? ` flow ${f.flow.phase} ${f.flow.stretch.toFixed(2)} own ${f.flow.own.toFixed(2)}` : ''} ${f.clips.map((c) => c.replace('board_', '')).join(',')}`);
+    });
+  }
+  console.log('\n| landing | grade | air (s) | drop (m) | impact (m/s) | cased | bottom hips (m) | bottom at (s) | standing at (s) |');
+  console.log('|---|---|---|---|---|---|---|---|---|');
+  const land = {};
+  for (const n of FLOW_NAMES.filter((x) => /^flowLand|flowGrabLand|flowPop|flowHop/.test(x))) {
+    const l = landingOf(flowRun(n));
+    if (!l) continue;
+    land[n] = { grade: l.grade, bottom: l.bottom, bottomU: l.bottomU, stand: l.stand, ...l.ev };
+    console.log(`| ${n} | ${l.grade} | ${(l.ev.airTime ?? 0).toFixed(2)} | ${l.ev.drop != null && !Number.isNaN(l.ev.drop) ? l.ev.drop.toFixed(1) : '-'} | ${l.ev.impact.toFixed(1)} | ${l.ev.cased ? 'yes' : ''} | ${l.bottom.toFixed(3)} | +${l.bottomU.toFixed(2)} | ${l.stand == null ? '-' : `+${l.stand.toFixed(2)}`} |`);
+  }
+  const v = flowVerdicts();
+  result.flow = { landings: land, verdicts: v };
+  console.log('\n| # | Metric | Now | Pass | Stage | |');
+  console.log('|---|---|---|---|---|---|');
+  for (const M of FLOW_METRICS) console.log(`| ${M.id} | ${M.what} | ${v[M.id].text} | ${M.limit} | F${M.stage} | ${v[M.id].ok ? 'pass' : 'FAIL'} |`);
 }
