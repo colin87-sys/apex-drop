@@ -1391,7 +1391,7 @@ export const FLOWLAYER = {
   ON: true,
   // the stage the layer is built to (the port's PRs): 1 steps it and owns nothing, 2 the landing (the load, the absorb, the
   // hold, the recover), 3 the crouch and the pop, 4 the carve, 5 the air and the arms. Deleted with the flag in F6
-  STAGE: 4,
+  STAGE: 5,
   LEG_TRAVEL: 0.38, LEG_REACH: 0.2, // m of hips per unit of stretch under 1 (P, main 0.40), over 1 (O)
   STRETCH_MIN: 0.56, STRETCH_MAX: 1.4, // O (main 0.50 / 1.40): the IK's soft floor is never what stops a landing
   TUCK_KEEP: 0.35, // P: the share of the speed tuck's and the gold zone preload's own height drop that is kept

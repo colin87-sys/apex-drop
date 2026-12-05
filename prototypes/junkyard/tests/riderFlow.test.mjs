@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { flowVerdicts, FLOW_METRICS } from './jank.mjs';
 
-export const FLOW_DONE = 4;
+export const FLOW_DONE = 5;
 const v = flowVerdicts();
 for (const M of FLOW_METRICS) {
   const todo = M.stage > FLOW_DONE ? `stage F${M.stage} of the flow layer port` : false;
