@@ -86,7 +86,7 @@ export async function check(C) {
     add({ id: 'counts', cls: 'COUNT', check: 'P6', quantity: 'stamp lines', spec: 110, built: L.STAMP_LINES.length, tol: 0 });
     const missing = L.MANIFEST.filter((m) => m.status === 'marker' || m.status === 'not built').map((m) => m.id).sort().join(',');
     const wantMissing = ['X2', 'X3', 'X7', 'X8', 'X9', 'X10', 'X11', 'X12', 'MP1'];
-    add({ id: 'counts', cls: 'COUNT', check: 'P6', quantity: `the missing list (markers and not built): ${missing}`, spec: 9, built: L.MANIFEST.filter((m) => m.status === 'marker' || m.status === 'not built').length, tol: 0, note: `plan: ${wantMissing.join(', ')} (the mini pipe mesh is MP1 or its record)` });
+    add({ id: 'counts', cls: 'COUNT', check: 'P6', quantity: `the missing list (markers and not built): ${missing}`, spec: 9 + 2, built: L.MANIFEST.filter((m) => m.status === 'marker' || m.status === 'not built').length, tol: 0, note: `plan: ${wantMissing.join(', ')} (the mini pipe mesh is MP1 or its record); plus XR7 and XR8, whose transform makes the pipe axis vertical (upright pieces, not rails)` });
   }
 
   // ---- P8: handedness. The clockwise order of three landmarks in the built map equals the order in the data's world frame

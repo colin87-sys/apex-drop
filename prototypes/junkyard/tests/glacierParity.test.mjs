@@ -37,14 +37,14 @@ for (const r of gated.filter((q) => KNOWN.has(keyOf(q)))) {
 }
 
 test('P10 honesty: the manifest has a row for every spec record, and each non-exact one says why', () => {
-  assert.equal(manifest.length, 436);
+  assert.equal(manifest.length, 424);
   for (const m of manifest) if (m.grade !== 'EXACT') { assert.ok(m.approx, `${m.id} not flagged approx`); assert.ok(m.reason, `${m.id} has no reason`); }
 });
 
-test('the report counts: the tiers add up to the 436 records, and nothing is dropped silently', () => {
+test('the report counts: the tiers add up to the 424 records, and nothing is dropped silently', () => {
   const t = {};
   for (const m of manifest) t[m.status] = (t[m.status] || 0) + 1;
-  assert.equal(Object.values(t).reduce((a, b) => a + b, 0), 436);
+  assert.equal(Object.values(t).reduce((a, b) => a + b, 0), 424);
   assert.ok(summary.total > 2000);
   // the known list holds only rows that exist (a stale entry would hide a regression of its neighbours)
   const keys = new Set(rows.map(keyOf));

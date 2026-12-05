@@ -23,13 +23,13 @@
   "MARK/EXACT": 1,
   "PAD/POSITION-ONLY": 22,
   "PIPE/POSITION-ONLY": 3,
-  "PK/DERIVED": 15,
-  "PK/EXACT": 75,
+  "PK/DERIVED": 24,
+  "PK/EXACT": 66,
   "PROP/POSITION-ONLY": 28,
-  "RL/DERIVED": 28,
+  "RL/DERIVED": 16,
   "RL/EXACT": 18,
-  "RL/POSITION-ONLY": 39,
-  "RL_EXTRA/POSITION-ONLY": 9,
+  "RL/POSITION-ONLY": 40,
+  "RL_EXTRA/POSITION-ONLY": 8,
   "RL_SPLINE/DERIVED": 2,
   "TREE/POSITION-ONLY": 60,
   "WALL/POSITION-ONLY": 1
@@ -43,9 +43,9 @@
   "COMBO": 1,
   "WALL": 1,
   "EXTRA": 12,
-  "RL": 85,
+  "RL": 74,
   "PROP": 28,
-  "RL_EXTRA": 9,
+  "RL_EXTRA": 8,
   "RL_SPLINE": 2,
   "GATE": 28,
   "LIFT": 14,
@@ -23122,18 +23122,18 @@
      "impact": 39.9
     }
    },
-   "grade": "EXACT",
+   "grade": "DERIVED",
    "field_grades": {
     "position": "EXACT",
     "heading": "EXACT",
     "length": "EXACT",
     "width": "EXACT",
-    "lip_height": "EXACT",
+    "lip_height": "DERIVED",
     "lip_angle": "EXACT",
-    "curvature": "EXACT",
+    "curvature": "DERIVED",
     "landing": "EXACT"
    },
-   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.034 m, max 0.072 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt.",
+   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.034 m, max 0.072 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt. REGRADED from EXACT to DERIVED (accuracy pass): the pack 1 m bins hold up to 2.0 m of mesh height at the far end that the prefab rows do not (P4b: a rear or skirt part not in the rows).",
    "checks": {
     "pack_heading_minus_yaw_deg": 179.7,
     "pack_measured": "along the ramp",
@@ -24931,18 +24931,18 @@
      "impact": 30.0
     }
    },
-   "grade": "EXACT",
+   "grade": "DERIVED",
    "field_grades": {
     "position": "EXACT",
     "heading": "EXACT",
     "length": "EXACT",
     "width": "EXACT",
-    "lip_height": "EXACT",
+    "lip_height": "DERIVED",
     "lip_angle": "EXACT",
-    "curvature": "EXACT",
+    "curvature": "DERIVED",
     "landing": "EXACT"
    },
-   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.014 m, max 0.040 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt.",
+   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.014 m, max 0.040 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt. REGRADED from EXACT to DERIVED (accuracy pass): the pack 1 m bins hold up to 1.7 m of mesh height at the far end that the prefab rows do not (P4b: a rear or skirt part not in the rows).",
    "checks": {
     "pack_heading_minus_yaw_deg": 179.8,
     "pack_measured": "along the ramp",
@@ -25189,18 +25189,18 @@
      "impact": 52.6
     }
    },
-   "grade": "EXACT",
+   "grade": "DERIVED",
    "field_grades": {
     "position": "EXACT",
     "heading": "EXACT",
     "length": "EXACT",
     "width": "EXACT",
-    "lip_height": "EXACT",
+    "lip_height": "DERIVED",
     "lip_angle": "EXACT",
-    "curvature": "EXACT",
+    "curvature": "DERIVED",
     "landing": "EXACT"
    },
-   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.038 m, max 0.108 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt.",
+   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.038 m, max 0.108 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt. REGRADED from EXACT to DERIVED (accuracy pass): the rows x scale profile reaches 0.11 m off the pack mesh profile (rms 0.04) and the length differs by 0.13 m.",
    "checks": {
     "pack_heading_minus_yaw_deg": 179.6,
     "pack_measured": "along the ramp",
@@ -29836,18 +29836,18 @@
      "impact": 2.0
     }
    },
-   "grade": "EXACT",
+   "grade": "DERIVED",
    "field_grades": {
     "position": "EXACT",
     "heading": "EXACT",
     "length": "EXACT",
     "width": "EXACT",
-    "lip_height": "EXACT",
+    "lip_height": "DERIVED",
     "lip_angle": "EXACT",
-    "curvature": "EXACT",
+    "curvature": "DERIVED",
     "landing": "EXACT"
    },
-   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.102 m, max 0.128 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt.",
+   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.102 m, max 0.128 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt. REGRADED from EXACT to DERIVED (accuracy pass): the rows x scale profile is 0.10 m rms (max 0.13 m) off the pack mesh profile and the model top is 0.12 m under the pack bbox top (pitch -7.7, roll -3.1).",
    "checks": {
     "pack_heading_minus_yaw_deg": 179.1,
     "pack_measured": "along the ramp",
@@ -32412,18 +32412,18 @@
      "impact": 40.0
     }
    },
-   "grade": "EXACT",
+   "grade": "DERIVED",
    "field_grades": {
     "position": "EXACT",
     "heading": "EXACT",
     "length": "EXACT",
     "width": "EXACT",
-    "lip_height": "EXACT",
+    "lip_height": "DERIVED",
     "lip_angle": "EXACT",
-    "curvature": "EXACT",
+    "curvature": "DERIVED",
     "landing": "EXACT"
    },
-   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.188 m, max 0.278 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt.",
+   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.188 m, max 0.278 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt. REGRADED from EXACT to DERIVED (accuracy pass): pitch -17.8 and roll -9.2: the rows x scale profile sits 0.19 m rms (max 0.28 m) off the pack mesh profile and the model top is 0.30 m under the pack bbox top; the roll and pitch composition of the pitched mesh is not reproduced.",
    "checks": {
     "pack_heading_minus_yaw_deg": 179.1,
     "pack_measured": "along the ramp",
@@ -34125,18 +34125,18 @@
      "impact": 33.6
     }
    },
-   "grade": "EXACT",
+   "grade": "DERIVED",
    "field_grades": {
     "position": "EXACT",
     "heading": "EXACT",
     "length": "EXACT",
     "width": "EXACT",
-    "lip_height": "EXACT",
+    "lip_height": "DERIVED",
     "lip_angle": "EXACT",
-    "curvature": "EXACT",
+    "curvature": "DERIVED",
     "landing": "EXACT"
    },
-   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.068 m, max 0.121 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt.",
+   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.068 m, max 0.121 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt. REGRADED from EXACT to DERIVED (accuracy pass): the rows x scale profile reaches 0.12 m off the pack mesh profile (rms 0.07); the pack bins hold 5.8 m of mesh at the far end that the rows do not (rear or skirt part).",
    "checks": {
     "pack_heading_minus_yaw_deg": 179.8,
     "pack_measured": "along the ramp",
@@ -35481,18 +35481,18 @@
      "impact": 15.5
     }
    },
-   "grade": "EXACT",
+   "grade": "DERIVED",
    "field_grades": {
     "position": "EXACT",
     "heading": "EXACT",
     "length": "EXACT",
     "width": "EXACT",
-    "lip_height": "EXACT",
+    "lip_height": "DERIVED",
     "lip_angle": "EXACT",
-    "curvature": "EXACT",
+    "curvature": "DERIVED",
     "landing": "EXACT"
    },
-   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.003 m, max 0.006 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt.",
+   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.003 m, max 0.006 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt. REGRADED from EXACT to DERIVED (accuracy pass): the pack marks its own measurement of this kicker low confidence (length 9.69 against 9.80 m, width 0.15 m off).",
    "checks": {
     "pack_heading_minus_yaw_deg": 178.5,
     "pack_measured": "along the ramp",
@@ -37292,18 +37292,18 @@
      "impact": 31.6
     }
    },
-   "grade": "EXACT",
+   "grade": "DERIVED",
    "field_grades": {
     "position": "EXACT",
     "heading": "EXACT",
     "length": "EXACT",
     "width": "EXACT",
-    "lip_height": "EXACT",
+    "lip_height": "DERIVED",
     "lip_angle": "EXACT",
-    "curvature": "EXACT",
+    "curvature": "DERIVED",
     "landing": "EXACT"
    },
-   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.131 m, max 0.286 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt.",
+   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.131 m, max 0.286 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt. REGRADED from EXACT to DERIVED (accuracy pass): the rows x scale profile is 0.13 m rms (max 0.29 m) off the pack mesh profile.",
    "checks": {
     "pack_heading_minus_yaw_deg": 179.8,
     "pack_measured": "along the ramp",
@@ -37518,18 +37518,18 @@
      "impact": 21.5
     }
    },
-   "grade": "EXACT",
+   "grade": "DERIVED",
    "field_grades": {
     "position": "EXACT",
     "heading": "EXACT",
     "length": "EXACT",
     "width": "EXACT",
-    "lip_height": "EXACT",
+    "lip_height": "DERIVED",
     "lip_angle": "EXACT",
-    "curvature": "EXACT",
+    "curvature": "DERIVED",
     "landing": "EXACT"
    },
-   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.194 m, max 0.472 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt.",
+   "reason": "Scene transform (position, yaw, pitch, scale) read directly. Riding direction = prefab yaw + 180, the convention the pack's own mesh measurement confirms on 75 of 90. Pack measured this one along the ramp. Profile = prefab rows x scale; it reproduces the pack's measured mesh profile to rms 0.194 m, max 0.472 m. Not captured: runtime MeshModifier / GroundAlign deformation, the side-wall shape, any snow skirt. REGRADED from EXACT to DERIVED (accuracy pass): the rows x scale profile is 0.19 m rms (max 0.47 m) off the pack mesh profile.",
    "checks": {
     "pack_heading_minus_yaw_deg": 179.8,
     "pack_measured": "along the ramp",
@@ -58850,73 +58850,6 @@
    "reason": "The two measured points are not the rail ends: chord 11.4 m against a collider path of 17.3 m (2 segments). Midpoint, rough axis and total length only."
   },
   {
-   "id": "LR8",
-   "cls": "RL",
-   "scene_name": "LogRailLong",
-   "prefab": "LogRailLong",
-   "group": "Glacier - Backcountry right",
-   "section": "Backcountry right",
-   "zone": "Lower",
-   "kind": "log",
-   "pack_type": "log",
-   "src": "capsule",
-   "pos": [
-    3042.5,
-    345.11,
-    -2683.85
-   ],
-   "map": [
-    -16.33,
-    1006.15,
-    -494.73
-   ],
-   "start": [
-    3042.5,
-    345.11,
-    -2683.85
-   ],
-   "end": [
-    3042.5,
-    345.11,
-    -2683.85
-   ],
-   "start_map": [
-    -16.33,
-    1006.15,
-    -494.73
-   ],
-   "end_map": [
-    -16.33,
-    1006.15,
-    -494.73
-   ],
-   "heading_deg": null,
-   "rot_deg": null,
-   "dims": {
-    "path_length_m": 9.7,
-    "chord_m": 0.0,
-    "horizontal_span_m": 0.0,
-    "segments": 1,
-    "mean_angle_deg": 0.0,
-    "max_segment_angle_deg": 0.0,
-    "height_above_terrain_pack_m": 1.27,
-    "start_above_heightmap_m": 1.17,
-    "end_above_heightmap_m": 1.17
-   },
-   "curvature": null,
-   "grade": "POSITION-ONLY",
-   "field_grades": {
-    "position": "EXACT",
-    "heading": "NOT AVAILABLE",
-    "length": "DERIVED",
-    "angle": "NOT AVAILABLE",
-    "height": "DERIVED",
-    "curvature": "NOT AVAILABLE",
-    "cross_section": "NOT AVAILABLE"
-   },
-   "reason": "The pack holds one point (start = end) and the collider path length: no direction, no ends, no angle."
-  },
-  {
    "id": "LR11",
    "cls": "RL",
    "scene_name": "LogRailLong",
@@ -59319,73 +59252,6 @@
    "reason": "One straight collider; both ends measured (capsule centres, 0.35 m inside the 9.7 m path at each end)."
   },
   {
-   "id": "LR25",
-   "cls": "RL",
-   "scene_name": "LogRailLong",
-   "prefab": "LogRailLong",
-   "group": "Glacier - Backcountry right",
-   "section": "Backcountry right",
-   "zone": "Lower",
-   "kind": "log",
-   "pack_type": "log",
-   "src": "capsule",
-   "pos": [
-    2845.45,
-    254.86,
-    -2506.17
-   ],
-   "map": [
-    99.09,
-    1245.06,
-    -584.98
-   ],
-   "start": [
-    2845.45,
-    254.86,
-    -2506.17
-   ],
-   "end": [
-    2845.45,
-    254.86,
-    -2506.17
-   ],
-   "start_map": [
-    99.09,
-    1245.06,
-    -584.98
-   ],
-   "end_map": [
-    99.09,
-    1245.06,
-    -584.98
-   ],
-   "heading_deg": null,
-   "rot_deg": null,
-   "dims": {
-    "path_length_m": 9.7,
-    "chord_m": 0.0,
-    "horizontal_span_m": 0.0,
-    "segments": 1,
-    "mean_angle_deg": 0.0,
-    "max_segment_angle_deg": 0.0,
-    "height_above_terrain_pack_m": 1.31,
-    "start_above_heightmap_m": 1.84,
-    "end_above_heightmap_m": 1.84
-   },
-   "curvature": null,
-   "grade": "POSITION-ONLY",
-   "field_grades": {
-    "position": "EXACT",
-    "heading": "NOT AVAILABLE",
-    "length": "DERIVED",
-    "angle": "NOT AVAILABLE",
-    "height": "DERIVED",
-    "curvature": "NOT AVAILABLE",
-    "cross_section": "NOT AVAILABLE"
-   },
-   "reason": "The pack holds one point (start = end) and the collider path length: no direction, no ends, no angle."
-  },
-  {
    "id": "LR9",
    "cls": "RL",
    "scene_name": "LogRailLong",
@@ -59451,73 +59317,6 @@
     "cross_section": "NOT AVAILABLE"
    },
    "reason": "One straight collider; both ends measured (capsule centres, 0.35 m inside the 9.7 m path at each end)."
-  },
-  {
-   "id": "MR17",
-   "cls": "RL",
-   "scene_name": "LogRailLong",
-   "prefab": "LogRailLong",
-   "group": "Glacier - Backcountry right",
-   "section": "Backcountry right",
-   "zone": "Mid",
-   "kind": "log",
-   "pack_type": "log",
-   "src": "capsule",
-   "pos": [
-    3155.83,
-    384.61,
-    -2656.88
-   ],
-   "map": [
-    41.29,
-    904.9,
-    -455.23
-   ],
-   "start": [
-    3155.83,
-    384.61,
-    -2656.88
-   ],
-   "end": [
-    3155.83,
-    384.61,
-    -2656.88
-   ],
-   "start_map": [
-    41.29,
-    904.9,
-    -455.23
-   ],
-   "end_map": [
-    41.29,
-    904.9,
-    -455.23
-   ],
-   "heading_deg": null,
-   "rot_deg": null,
-   "dims": {
-    "path_length_m": 9.7,
-    "chord_m": 0.0,
-    "horizontal_span_m": 0.0,
-    "segments": 1,
-    "mean_angle_deg": 0.0,
-    "max_segment_angle_deg": 0.0,
-    "height_above_terrain_pack_m": 1.35,
-    "start_above_heightmap_m": 1.6,
-    "end_above_heightmap_m": 1.6
-   },
-   "curvature": null,
-   "grade": "POSITION-ONLY",
-   "field_grades": {
-    "position": "EXACT",
-    "heading": "NOT AVAILABLE",
-    "length": "DERIVED",
-    "angle": "NOT AVAILABLE",
-    "height": "DERIVED",
-    "curvature": "NOT AVAILABLE",
-    "cross_section": "NOT AVAILABLE"
-   },
-   "reason": "The pack holds one point (start = end) and the collider path length: no direction, no ends, no angle."
   },
   {
    "id": "MR18",
@@ -59654,73 +59453,6 @@
    "reason": "Ends measured on the rail mesh axis (not the collider). Straight line between them is known; any arc or kink between them is not."
   },
   {
-   "id": "MR22",
-   "cls": "RL",
-   "scene_name": "LogRailLong",
-   "prefab": "LogRailLong",
-   "group": "Glacier - Backcountry right",
-   "section": "Backcountry right",
-   "zone": "Mid",
-   "kind": "log",
-   "pack_type": "log",
-   "src": "mesh",
-   "pos": [
-    3160.59,
-    381.5,
-    -2655.24
-   ],
-   "map": [
-    44.19,
-    900.79,
-    -458.35
-   ],
-   "start": [
-    3165.22,
-    383.11,
-    -2653.62
-   ],
-   "end": [
-    3155.95,
-    379.88,
-    -2656.86
-   ],
-   "start_map": [
-    47.04,
-    896.8,
-    -456.73
-   ],
-   "end_map": [
-    41.34,
-    904.79,
-    -459.96
-   ],
-   "heading_deg": 250.73,
-   "rot_deg": -35.52,
-   "dims": {
-    "path_length_m": 10.34,
-    "chord_m": 10.34,
-    "horizontal_span_m": 9.82,
-    "segments": 3,
-    "mean_angle_deg": 18.2,
-    "max_segment_angle_deg": null,
-    "height_above_terrain_pack_m": 2.74,
-    "start_above_heightmap_m": 1.45,
-    "end_above_heightmap_m": -3.12
-   },
-   "curvature": null,
-   "grade": "DERIVED",
-   "field_grades": {
-    "position": "EXACT",
-    "heading": "DERIVED",
-    "length": "DERIVED",
-    "angle": "DERIVED",
-    "height": "DERIVED",
-    "curvature": "NOT AVAILABLE",
-    "cross_section": "NOT AVAILABLE"
-   },
-   "reason": "Ends measured on the rail mesh axis (not the collider). Straight line between them is known; any arc or kink between them is not."
-  },
-  {
    "id": "LR24",
    "cls": "RL",
    "scene_name": "LogRailLong",
@@ -59773,475 +59505,6 @@
     "height_above_terrain_pack_m": 1.68,
     "start_above_heightmap_m": 2.1,
     "end_above_heightmap_m": 1.49
-   },
-   "curvature": null,
-   "grade": "DERIVED",
-   "field_grades": {
-    "position": "EXACT",
-    "heading": "DERIVED",
-    "length": "DERIVED",
-    "angle": "DERIVED",
-    "height": "DERIVED",
-    "curvature": "NOT AVAILABLE",
-    "cross_section": "NOT AVAILABLE"
-   },
-   "reason": "Ends measured on the rail mesh axis (not the collider). Straight line between them is known; any arc or kink between them is not."
-  },
-  {
-   "id": "LR10",
-   "cls": "RL",
-   "scene_name": "LogRailLong",
-   "prefab": "LogRailLong",
-   "group": "Glacier - Backcountry right",
-   "section": "Backcountry right",
-   "zone": "Lower",
-   "kind": "log",
-   "pack_type": "log",
-   "src": "mesh",
-   "pos": [
-    3029.31,
-    341.21,
-    -2687.57
-   ],
-   "map": [
-    -23.59,
-    1017.77,
-    -498.63
-   ],
-   "start": [
-    3024.41,
-    342.18,
-    -2688.84
-   ],
-   "end": [
-    3034.21,
-    340.24,
-    -2686.29
-   ],
-   "start_map": [
-    -26.18,
-    1022.12,
-    -497.66
-   ],
-   "end_map": [
-    -20.99,
-    1013.42,
-    -499.6
-   ],
-   "heading_deg": 75.41,
-   "rot_deg": 149.16,
-   "dims": {
-    "path_length_m": 10.31,
-    "chord_m": 10.31,
-    "horizontal_span_m": 10.13,
-    "segments": 3,
-    "mean_angle_deg": 10.8,
-    "max_segment_angle_deg": null,
-    "height_above_terrain_pack_m": 3.06,
-    "start_above_heightmap_m": 2.09,
-    "end_above_heightmap_m": -3.17
-   },
-   "curvature": null,
-   "grade": "DERIVED",
-   "field_grades": {
-    "position": "EXACT",
-    "heading": "DERIVED",
-    "length": "DERIVED",
-    "angle": "DERIVED",
-    "height": "DERIVED",
-    "curvature": "NOT AVAILABLE",
-    "cross_section": "NOT AVAILABLE"
-   },
-   "reason": "Ends measured on the rail mesh axis (not the collider). Straight line between them is known; any arc or kink between them is not."
-  },
-  {
-   "id": "MR4",
-   "cls": "RL",
-   "scene_name": "LogRailLong",
-   "prefab": "LogRailLong",
-   "group": "Glacier - Backcountry right",
-   "section": "Backcountry right",
-   "zone": "Mid",
-   "kind": "log",
-   "pack_type": "log",
-   "src": "mesh",
-   "pos": [
-    3331.01,
-    443.61,
-    -2610.55
-   ],
-   "map": [
-    134.8,
-    749.69,
-    -396.24
-   ],
-   "start": [
-    3335.53,
-    444.57,
-    -2612.88
-   ],
-   "end": [
-    3326.49,
-    442.64,
-    -2608.22
-   ],
-   "start_map": [
-    133.83,
-    744.7,
-    -395.27
-   ],
-   "end_map": [
-    135.77,
-    754.68,
-    -397.2
-   ],
-   "heading_deg": 297.27,
-   "rot_deg": 11.02,
-   "dims": {
-    "path_length_m": 10.35,
-    "chord_m": 10.35,
-    "horizontal_span_m": 10.17,
-    "segments": 3,
-    "mean_angle_deg": 10.8,
-    "max_segment_angle_deg": null,
-    "height_above_terrain_pack_m": 3.97,
-    "start_above_heightmap_m": 1.4,
-    "end_above_heightmap_m": -1.14
-   },
-   "curvature": null,
-   "grade": "DERIVED",
-   "field_grades": {
-    "position": "EXACT",
-    "heading": "DERIVED",
-    "length": "DERIVED",
-    "angle": "DERIVED",
-    "height": "DERIVED",
-    "curvature": "NOT AVAILABLE",
-    "cross_section": "NOT AVAILABLE"
-   },
-   "reason": "Ends measured on the rail mesh axis (not the collider). Straight line between them is known; any arc or kink between them is not."
-  },
-  {
-   "id": "LR27",
-   "cls": "RL",
-   "scene_name": "LogRailLong",
-   "prefab": "LogRailLong",
-   "group": "Glacier - Backcountry right",
-   "section": "Backcountry right",
-   "zone": "Lower",
-   "kind": "log",
-   "pack_type": "log",
-   "src": "mesh",
-   "pos": [
-    2849.47,
-    251.41,
-    -2509.16
-   ],
-   "map": [
-    97.34,
-    1240.37,
-    -588.43
-   ],
-   "start": [
-    2853.48,
-    252.68,
-    -2512.16
-   ],
-   "end": [
-    2845.45,
-    250.14,
-    -2506.16
-   ],
-   "start_map": [
-    95.59,
-    1235.67,
-    -587.16
-   ],
-   "end_map": [
-    99.1,
-    1245.06,
-    -589.7
-   ],
-   "heading_deg": 306.77,
-   "rot_deg": 20.51,
-   "dims": {
-    "path_length_m": 10.34,
-    "chord_m": 10.34,
-    "horizontal_span_m": 10.02,
-    "segments": 3,
-    "mean_angle_deg": 14.2,
-    "max_segment_angle_deg": null,
-    "height_above_terrain_pack_m": 3.04,
-    "start_above_heightmap_m": 1.91,
-    "end_above_heightmap_m": -2.88
-   },
-   "curvature": null,
-   "grade": "DERIVED",
-   "field_grades": {
-    "position": "EXACT",
-    "heading": "DERIVED",
-    "length": "DERIVED",
-    "angle": "DERIVED",
-    "height": "DERIVED",
-    "curvature": "NOT AVAILABLE",
-    "cross_section": "NOT AVAILABLE"
-   },
-   "reason": "Ends measured on the rail mesh axis (not the collider). Straight line between them is known; any arc or kink between them is not."
-  },
-  {
-   "id": "MR23",
-   "cls": "RL",
-   "scene_name": "LogRailLong",
-   "prefab": "LogRailLong",
-   "group": "Glacier - Backcountry right",
-   "section": "Backcountry right",
-   "zone": "Mid",
-   "kind": "log",
-   "pack_type": "log",
-   "src": "mesh",
-   "pos": [
-    3142.78,
-    380.96,
-    -2661.51
-   ],
-   "map": [
-    33.19,
-    916.13,
-    -458.88
-   ],
-   "start": [
-    3138.02,
-    382.15,
-    -2663.09
-   ],
-   "end": [
-    3147.55,
-    379.77,
-    -2659.93
-   ],
-   "start_map": [
-    30.34,
-    920.26,
-    -457.69
-   ],
-   "end_map": [
-    36.04,
-    911.99,
-    -460.07
-   ],
-   "heading_deg": 71.66,
-   "rot_deg": 145.4,
-   "dims": {
-    "path_length_m": 10.31,
-    "chord_m": 10.31,
-    "horizontal_span_m": 10.04,
-    "segments": 3,
-    "mean_angle_deg": 13.3,
-    "max_segment_angle_deg": null,
-    "height_above_terrain_pack_m": 3.13,
-    "start_above_heightmap_m": 2.15,
-    "end_above_heightmap_m": -3.12
-   },
-   "curvature": null,
-   "grade": "DERIVED",
-   "field_grades": {
-    "position": "EXACT",
-    "heading": "DERIVED",
-    "length": "DERIVED",
-    "angle": "DERIVED",
-    "height": "DERIVED",
-    "curvature": "NOT AVAILABLE",
-    "cross_section": "NOT AVAILABLE"
-   },
-   "reason": "Ends measured on the rail mesh axis (not the collider). Straight line between them is known; any arc or kink between them is not."
-  },
-  {
-   "id": "LR4",
-   "cls": "RL",
-   "scene_name": "LogRailLong",
-   "prefab": "LogRailLong",
-   "group": "Glacier - Backcountry right",
-   "section": "Backcountry right",
-   "zone": "Lower",
-   "kind": "log",
-   "pack_type": "log",
-   "src": "mesh",
-   "pos": [
-    3061.46,
-    347.61,
-    -2592.64
-   ],
-   "map": [
-    76.55,
-    1013.48,
-    -492.24
-   ],
-   "start": [
-    3066.16,
-    348.89,
-    -2590.9
-   ],
-   "end": [
-    3056.76,
-    346.32,
-    -2594.37
-   ],
-   "start_map": [
-    79.53,
-    1009.45,
-    -490.95
-   ],
-   "end_map": [
-    73.56,
-    1017.51,
-    -493.52
-   ],
-   "heading_deg": 249.74,
-   "rot_deg": -36.52,
-   "dims": {
-    "path_length_m": 10.34,
-    "chord_m": 10.34,
-    "horizontal_span_m": 10.01,
-    "segments": 3,
-    "mean_angle_deg": 14.4,
-    "max_segment_angle_deg": null,
-    "height_above_terrain_pack_m": 3.02,
-    "start_above_heightmap_m": 1.55,
-    "end_above_heightmap_m": -2.83
-   },
-   "curvature": null,
-   "grade": "DERIVED",
-   "field_grades": {
-    "position": "EXACT",
-    "heading": "DERIVED",
-    "length": "DERIVED",
-    "angle": "DERIVED",
-    "height": "DERIVED",
-    "curvature": "NOT AVAILABLE",
-    "cross_section": "NOT AVAILABLE"
-   },
-   "reason": "Ends measured on the rail mesh axis (not the collider). Straight line between them is known; any arc or kink between them is not."
-  },
-  {
-   "id": "LR12",
-   "cls": "RL",
-   "scene_name": "LogRailLong",
-   "prefab": "LogRailLong",
-   "group": "Glacier - Backcountry right",
-   "section": "Backcountry right",
-   "zone": "Lower",
-   "kind": "log",
-   "pack_type": "log",
-   "src": "mesh",
-   "pos": [
-    2991.49,
-    331.19,
-    -2628.95
-   ],
-   "map": [
-    22.1,
-    1070.48,
-    -508.65
-   ],
-   "start": [
-    2987.41,
-    332.38,
-    -2631.87
-   ],
-   "end": [
-    2995.58,
-    330.0,
-    -2626.03
-   ],
-   "start_map": [
-    18.15,
-    1073.59,
-    -507.46
-   ],
-   "end_map": [
-    26.04,
-    1067.38,
-    -509.84
-   ],
-   "heading_deg": 54.44,
-   "rot_deg": 128.19,
-   "dims": {
-    "path_length_m": 10.31,
-    "chord_m": 10.31,
-    "horizontal_span_m": 10.04,
-    "segments": 3,
-    "mean_angle_deg": 13.4,
-    "max_segment_angle_deg": null,
-    "height_above_terrain_pack_m": 4.66,
-    "start_above_heightmap_m": 3.47,
-    "end_above_heightmap_m": -1.87
-   },
-   "curvature": null,
-   "grade": "DERIVED",
-   "field_grades": {
-    "position": "EXACT",
-    "heading": "DERIVED",
-    "length": "DERIVED",
-    "angle": "DERIVED",
-    "height": "DERIVED",
-    "curvature": "NOT AVAILABLE",
-    "cross_section": "NOT AVAILABLE"
-   },
-   "reason": "Ends measured on the rail mesh axis (not the collider). Straight line between them is known; any arc or kink between them is not."
-  },
-  {
-   "id": "LR6",
-   "cls": "RL",
-   "scene_name": "LogRailLong",
-   "prefab": "LogRailLong",
-   "group": "Glacier - Backcountry right",
-   "section": "Backcountry right",
-   "zone": "Lower",
-   "kind": "log",
-   "pack_type": "log",
-   "src": "mesh",
-   "pos": [
-    3070.39,
-    345.91,
-    -2589.18
-   ],
-   "map": [
-    82.36,
-    1005.87,
-    -493.93
-   ],
-   "start": [
-    3075.09,
-    347.2,
-    -2587.45
-   ],
-   "end": [
-    3065.7,
-    344.63,
-    -2590.92
-   ],
-   "start_map": [
-    85.34,
-    1001.84,
-    -492.64
-   ],
-   "end_map": [
-    79.38,
-    1009.89,
-    -495.21
-   ],
-   "heading_deg": 249.72,
-   "rot_deg": -36.54,
-   "dims": {
-    "path_length_m": 10.34,
-    "chord_m": 10.34,
-    "horizontal_span_m": 10.01,
-    "segments": 3,
-    "mean_angle_deg": 14.4,
-    "max_segment_angle_deg": null,
-    "height_above_terrain_pack_m": 2.98,
-    "start_above_heightmap_m": 1.14,
-    "end_above_heightmap_m": -2.79
    },
    "curvature": null,
    "grade": "DERIVED",
@@ -60536,50 +59799,50 @@
    "pack_type": "rainbow",
    "src": "mesh",
    "pos": [
-    2690.55,
-    214.44,
+    2689.07,
+    210.23,
     -2631.4
    ],
    "map": [
-    -64.5,
-    1358.71,
-    -625.4
+    -64.91,
+    1360.13,
+    -629.61
    ],
    "start": [
-    2681.84,
-    220.4,
+    2681.89,
+    220.49,
     -2631.4
    ],
    "end": [
-    2699.25,
-    208.47,
+    2696.25,
+    199.97,
     -2631.4
    ],
    "start_map": [
-    -66.93,
-    1367.07,
-    -619.44
+    -66.92,
+    1367.03,
+    -619.35
    ],
    "end_map": [
-    -62.06,
-    1350.36,
-    -631.37
+    -62.9,
+    1353.23,
+    -639.87
    ],
    "heading_deg": 90.0,
    "rot_deg": 163.74,
    "dims": {
-    "path_length_m": 21.1,
-    "chord_m": 21.1,
-    "horizontal_span_m": 17.41,
+    "path_length_m": 25.05,
+    "chord_m": 25.05,
+    "horizontal_span_m": 14.37,
     "segments": 1,
-    "mean_angle_deg": 34.4,
+    "mean_angle_deg": 55.0,
     "max_segment_angle_deg": null,
     "height_above_terrain_pack_m": 5.66,
-    "start_above_heightmap_m": 5.01,
-    "end_above_heightmap_m": -6.79
+    "start_above_heightmap_m": 5.12,
+    "end_above_heightmap_m": -15.75
    },
    "curvature": null,
-   "grade": "DERIVED",
+   "grade": "POSITION-ONLY",
    "field_grades": {
     "position": "EXACT",
     "heading": "DERIVED",
@@ -60589,7 +59852,39 @@
     "curvature": "NOT AVAILABLE",
     "cross_section": "NOT AVAILABLE"
    },
-   "reason": "Ends measured on the rail mesh axis (not the collider). Straight line between them is known; any arc or kink between them is not."
+   "reason": "Ends rebuilt from the scene piece (Rails 06 - 08 - Big Rainbow (2), position [2693.89, 213.61, -2631.4], euler [35.0, -90.0, 0.0], scale [1.0, 1.0, 1.0]) and the prefab local axis y with half length 12.525 m at local z 5.885, measured on UR7 (both mesh ends on the piece axis at local y +-12.52, z 5.9); LR47-LR49 start ends agree (12.47, 5.98). The pack's mesh extremes ([2681.84, 220.4, -2631.4] to [2699.25, 208.47, -2631.4], 5.0 and -6.8 m above the heightmap) are wrong for this pitched mesh (the inverted end sits under the snow). The curve between the ends is not known.",
+   "mesh_measured_ends_discarded": {
+    "start": [
+     2681.84,
+     220.4,
+     -2631.4
+    ],
+    "end": [
+     2699.25,
+     208.47,
+     -2631.4
+    ],
+    "start_above": 5.01,
+    "end_above": -6.79
+   },
+   "piece": {
+    "name": "Rails 06 - 08 - Big Rainbow (2)",
+    "pos": [
+     2693.89,
+     213.61,
+     -2631.4
+    ],
+    "euler": [
+     35.0,
+     -90.0,
+     0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
   },
   {
    "id": "LR48",
@@ -60603,50 +59898,50 @@
    "pack_type": "rainbow",
    "src": "mesh",
    "pos": [
-    2681.84,
-    213.7,
+    2683.31,
+    209.5,
     -2629.17
    ],
    "map": [
-    -64.79,
-    1367.7,
-    -626.13
+    -64.38,
+    1366.28,
+    -630.34
    ],
    "start": [
-    2690.54,
-    219.67,
+    2690.49,
+    219.76,
     -2629.17
    ],
    "end": [
-    2673.13,
-    207.74,
+    2676.13,
+    199.24,
     -2629.17
    ],
    "start_map": [
-    -62.36,
-    1359.34,
-    -620.17
+    -62.37,
+    1359.39,
+    -620.08
    ],
    "end_map": [
-    -67.23,
-    1376.06,
-    -632.1
+    -66.39,
+    1373.18,
+    -640.6
    ],
    "heading_deg": 270.0,
    "rot_deg": -16.26,
    "dims": {
-    "path_length_m": 21.1,
-    "chord_m": 21.1,
-    "horizontal_span_m": 17.41,
+    "path_length_m": 25.05,
+    "chord_m": 25.05,
+    "horizontal_span_m": 14.37,
     "segments": 1,
-    "mean_angle_deg": 34.4,
+    "mean_angle_deg": 55.0,
     "max_segment_angle_deg": null,
     "height_above_terrain_pack_m": 4.87,
-    "start_above_heightmap_m": 4.02,
-    "end_above_heightmap_m": -5.08
+    "start_above_heightmap_m": 4.12,
+    "end_above_heightmap_m": -15.25
    },
    "curvature": null,
-   "grade": "DERIVED",
+   "grade": "POSITION-ONLY",
    "field_grades": {
     "position": "EXACT",
     "heading": "DERIVED",
@@ -60656,7 +59951,39 @@
     "curvature": "NOT AVAILABLE",
     "cross_section": "NOT AVAILABLE"
    },
-   "reason": "Ends measured on the rail mesh axis (not the collider). Straight line between them is known; any arc or kink between them is not."
+   "reason": "Ends rebuilt from the scene piece (Rails 06 - 08 - Big Rainbow (1), position [2678.49, 212.88, -2629.17], euler [35.0, 90.0, 180.0], scale [1.0, 1.0, 1.0]) and the prefab local axis y with half length 12.525 m at local z 5.885, measured on UR7 (both mesh ends on the piece axis at local y +-12.52, z 5.9); LR47-LR49 start ends agree (12.47, 5.98). The pack's mesh extremes ([2690.54, 219.67, -2629.17] to [2673.13, 207.74, -2629.17], 4.0 and -5.1 m above the heightmap) are wrong for this pitched mesh (the inverted end sits under the snow). The curve between the ends is not known.",
+   "mesh_measured_ends_discarded": {
+    "start": [
+     2690.54,
+     219.67,
+     -2629.17
+    ],
+    "end": [
+     2673.13,
+     207.74,
+     -2629.17
+    ],
+    "start_above": 4.02,
+    "end_above": -5.08
+   },
+   "piece": {
+    "name": "Rails 06 - 08 - Big Rainbow (1)",
+    "pos": [
+     2678.49,
+     212.88,
+     -2629.17
+    ],
+    "euler": [
+     35.0,
+     90.0,
+     180.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
   },
   {
    "id": "LR49",
@@ -60670,50 +59997,50 @@
    "pack_type": "rainbow",
    "src": "mesh",
    "pos": [
-    2681.84,
-    213.7,
+    2683.31,
+    209.5,
     -2633.43
    ],
    "map": [
-    -68.88,
-    1366.51,
-    -626.13
+    -68.47,
+    1365.09,
+    -630.34
    ],
    "start": [
-    2690.54,
-    219.67,
+    2690.49,
+    219.76,
     -2633.43
    ],
    "end": [
-    2673.13,
-    207.74,
+    2676.13,
+    199.24,
     -2633.43
    ],
    "start_map": [
-    -66.45,
-    1358.15,
-    -620.17
+    -66.46,
+    1358.19,
+    -620.08
    ],
    "end_map": [
-    -71.32,
-    1374.86,
-    -632.1
+    -70.48,
+    1371.99,
+    -640.6
    ],
    "heading_deg": 270.0,
    "rot_deg": -16.26,
    "dims": {
-    "path_length_m": 21.1,
-    "chord_m": 21.1,
-    "horizontal_span_m": 17.41,
+    "path_length_m": 25.05,
+    "chord_m": 25.05,
+    "horizontal_span_m": 14.37,
     "segments": 1,
-    "mean_angle_deg": 34.4,
+    "mean_angle_deg": 55.0,
     "max_segment_angle_deg": null,
     "height_above_terrain_pack_m": 4.29,
-    "start_above_heightmap_m": 4.66,
-    "end_above_heightmap_m": -5.94
+    "start_above_heightmap_m": 4.77,
+    "end_above_heightmap_m": -16.34
    },
    "curvature": null,
-   "grade": "DERIVED",
+   "grade": "POSITION-ONLY",
    "field_grades": {
     "position": "EXACT",
     "heading": "DERIVED",
@@ -60723,7 +60050,39 @@
     "curvature": "NOT AVAILABLE",
     "cross_section": "NOT AVAILABLE"
    },
-   "reason": "Ends measured on the rail mesh axis (not the collider). Straight line between them is known; any arc or kink between them is not."
+   "reason": "Ends rebuilt from the scene piece (Rails 06 - 08 - Big Rainbow (3), position [2678.49, 212.88, -2633.43], euler [35.0, 90.0, 180.0], scale [1.0, 1.0, 1.0]) and the prefab local axis y with half length 12.525 m at local z 5.885, measured on UR7 (both mesh ends on the piece axis at local y +-12.52, z 5.9); LR47-LR49 start ends agree (12.47, 5.98). The pack's mesh extremes ([2690.54, 219.67, -2633.43] to [2673.13, 207.74, -2633.43], 4.7 and -5.9 m above the heightmap) are wrong for this pitched mesh (the inverted end sits under the snow). The curve between the ends is not known.",
+   "mesh_measured_ends_discarded": {
+    "start": [
+     2690.54,
+     219.67,
+     -2633.43
+    ],
+    "end": [
+     2673.13,
+     207.74,
+     -2633.43
+    ],
+    "start_above": 4.66,
+    "end_above": -5.94
+   },
+   "piece": {
+    "name": "Rails 06 - 08 - Big Rainbow (3)",
+    "pos": [
+     2678.49,
+     212.88,
+     -2633.43
+    ],
+    "euler": [
+     35.0,
+     90.0,
+     180.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
   },
   {
    "id": "UR7",
@@ -60748,39 +60107,39 @@
    ],
    "start": [
     3724.1,
-    598.69,
+    598.71,
     -2784.91
    ],
    "end": [
     3734.18,
-    594.82,
-    -2762.3
+    594.81,
+    -2762.31
    ],
    "start_map": [
-    77.44,
-    323.51,
-    -241.15
+    77.45,
+    323.5,
+    -241.13
    ],
    "end_map": [
-    101.97,
+    101.96,
     320.16,
-    -245.02
+    -245.03
    ],
    "heading_deg": 24.03,
    "rot_deg": 97.77,
    "dims": {
     "path_length_m": 25.05,
     "chord_m": 25.05,
-    "horizontal_span_m": 24.75,
+    "horizontal_span_m": 24.74,
     "segments": 1,
-    "mean_angle_deg": 8.9,
+    "mean_angle_deg": 9.0,
     "max_segment_angle_deg": null,
     "height_above_terrain_pack_m": 5.64,
-    "start_above_heightmap_m": -4.06,
-    "end_above_heightmap_m": -2.25
+    "start_above_heightmap_m": -4.04,
+    "end_above_heightmap_m": -2.26
    },
    "curvature": null,
-   "grade": "DERIVED",
+   "grade": "POSITION-ONLY",
    "field_grades": {
     "position": "EXACT",
     "heading": "DERIVED",
@@ -60790,7 +60149,39 @@
     "curvature": "NOT AVAILABLE",
     "cross_section": "NOT AVAILABLE"
    },
-   "reason": "Ends measured on the rail mesh axis (not the collider). Straight line between them is known; any arc or kink between them is not."
+   "reason": "Ends rebuilt from the scene piece (Rails 06 - 08 - Big Rainbow (4), position [3729.42, 602.57, -2772.73], euler [80.99, -162.38, -6.33], scale [1.0, 1.0, 1.0]) and the prefab local axis y with half length 12.525 m at local z 5.885, measured on UR7 (both mesh ends on the piece axis at local y +-12.52, z 5.9); LR47-LR49 start ends agree (12.47, 5.98). The pack's mesh extremes ([3724.1, 598.69, -2784.91] to [3734.18, 594.82, -2762.3], -4.1 and -2.2 m above the heightmap) are wrong for this pitched mesh (the inverted end sits under the snow). The curve between the ends is not known.",
+   "mesh_measured_ends_discarded": {
+    "start": [
+     3724.1,
+     598.69,
+     -2784.91
+    ],
+    "end": [
+     3734.18,
+     594.82,
+     -2762.3
+    ],
+    "start_above": -4.06,
+    "end_above": -2.25
+   },
+   "piece": {
+    "name": "Rails 06 - 08 - Big Rainbow (4)",
+    "pos": [
+     3729.42,
+     602.57,
+     -2772.73
+    ],
+    "euler": [
+     80.99,
+     -162.38,
+     -6.33
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   }
   },
   {
    "id": "LR13",
@@ -61027,12 +60418,68 @@
     "position": "EXACT",
     "heading": "DERIVED",
     "length": "NOT AVAILABLE",
-    "angle": "NOT AVAILABLE",
-    "height": "NOT AVAILABLE",
+    "angle": "DERIVED",
+    "height": "DERIVED",
     "curvature": "NOT AVAILABLE",
     "cross_section": "NOT AVAILABLE"
    },
-   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json: this rail placement is missing from the 88. Only the part position and rotation are known."
+   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json. Ends = position +- the prefab local axis half length through the part rotation (Unity Y*X*Z): prefab length and axis NOT measured anywhere in the pack: local y axis and 12 m assumed (placeholder).",
+   "start": [
+    2635.42,
+    204.23,
+    -2594.03
+   ],
+   "end": [
+    2635.42,
+    204.23,
+    -2606.03
+   ],
+   "start_map": [
+    -44.05,
+    1422.1,
+    -635.61
+   ],
+   "end_map": [
+    -55.57,
+    1418.74,
+    -635.61
+   ],
+   "heading_deg": 180.0,
+   "rot_deg": -106.26,
+   "dims": {
+    "path_length_m": 12.0,
+    "chord_m": 12.0,
+    "horizontal_span_m": 12.0,
+    "segments": 1,
+    "mean_angle_deg": 0.0,
+    "start_above_heightmap_m": 4.71,
+    "end_above_heightmap_m": 4.65
+   },
+   "src": "piece",
+   "piece": {
+    "name": "Rails 06 - 10 - Mesh",
+    "pos": [
+     2635.421,
+     204.228,
+     -2600.027
+    ],
+    "euler": [
+     90.0,
+     180.0,
+     180.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "piece_axis_world": [
+    0.0,
+    -0.0,
+    1.0
+   ],
+   "upright": false
   },
   {
    "id": "XR2",
@@ -61068,12 +60515,68 @@
     "position": "EXACT",
     "heading": "DERIVED",
     "length": "NOT AVAILABLE",
-    "angle": "NOT AVAILABLE",
-    "height": "NOT AVAILABLE",
+    "angle": "DERIVED",
+    "height": "DERIVED",
     "curvature": "NOT AVAILABLE",
     "cross_section": "NOT AVAILABLE"
    },
-   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json: this rail placement is missing from the 88. Only the part position and rotation are known."
+   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json. Ends = position +- the prefab local axis half length through the part rotation (Unity Y*X*Z): prefab length and axis NOT measured anywhere in the pack: local y axis and 12 m assumed (placeholder).",
+   "start": [
+    2763.87,
+    233.41,
+    -2638.41
+   ],
+   "end": [
+    2763.87,
+    233.41,
+    -2650.41
+   ],
+   "start_map": [
+    -50.71,
+    1286.36,
+    -606.43
+   ],
+   "end_map": [
+    -62.23,
+    1283.0,
+    -606.43
+   ],
+   "heading_deg": 180.0,
+   "rot_deg": -106.26,
+   "dims": {
+    "path_length_m": 12.0,
+    "chord_m": 12.0,
+    "horizontal_span_m": 12.0,
+    "segments": 1,
+    "mean_angle_deg": 0.0,
+    "start_above_heightmap_m": 2.01,
+    "end_above_heightmap_m": 2.03
+   },
+   "src": "piece",
+   "piece": {
+    "name": "Rails 06 - 10 - Mesh",
+    "pos": [
+     2763.866,
+     233.414,
+     -2644.413
+    ],
+    "euler": [
+     90.0,
+     180.0,
+     180.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "piece_axis_world": [
+    0.0,
+    -0.0,
+    1.0
+   ],
+   "upright": false
   },
   {
    "id": "XR3",
@@ -61083,14 +60586,14 @@
    "group": "Glacier - Park Lower",
    "section": "Park Lower",
    "pos": [
-    2700.34,
-    242.42,
-    -2778.97
+    2700.32,
+    242.17,
+    -2778.96
    ],
    "map": [
-    -203.43,
-    1308.0,
-    -597.42
+    -203.42,
+    1308.02,
+    -597.67
    ],
    "euler_deg": [
     85.21,
@@ -61108,13 +60611,69 @@
    "field_grades": {
     "position": "EXACT",
     "heading": "DERIVED",
-    "length": "NOT AVAILABLE",
-    "angle": "NOT AVAILABLE",
-    "height": "NOT AVAILABLE",
+    "length": "DERIVED",
+    "angle": "DERIVED",
+    "height": "DERIVED",
     "curvature": "NOT AVAILABLE",
     "cross_section": "NOT AVAILABLE"
    },
-   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json: this rail placement is missing from the 88. Only the part position and rotation are known."
+   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json. Ends = position +- the prefab local axis half length through the part rotation (Unity Y*X*Z): LR13 (both ends at local y +-6.47, z 0.25).",
+   "start": [
+    2695.16,
+    242.71,
+    -2775.1
+   ],
+   "end": [
+    2705.49,
+    241.63,
+    -2782.82
+   ],
+   "start_map": [
+    -201.16,
+    1314.06,
+    -597.13
+   ],
+   "end_map": [
+    -205.68,
+    1301.98,
+    -598.21
+   ],
+   "heading_deg": 126.75,
+   "rot_deg": -159.51,
+   "dims": {
+    "path_length_m": 12.94,
+    "chord_m": 12.94,
+    "horizontal_span_m": 12.89,
+    "segments": 1,
+    "mean_angle_deg": 4.8,
+    "start_above_heightmap_m": 1.64,
+    "end_above_heightmap_m": 0.92
+   },
+   "src": "piece",
+   "piece": {
+    "name": "Rails 05 - Mailbox 05 - Rainbow - small(Clone)",
+    "pos": [
+     2700.34,
+     242.42,
+     -2778.97
+    ],
+    "euler": [
+     85.21,
+     -53.25,
+     -0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "piece_axis_world": [
+    -0.798,
+    0.084,
+    0.596
+   ],
+   "upright": false
   },
   {
    "id": "XR4",
@@ -61124,14 +60683,14 @@
    "group": "Glacier - Park Lower",
    "section": "Park Lower",
    "pos": [
-    2676.7,
-    229.23,
-    -2685.3
+    2676.8,
+    223.35,
+    -2685.38
    ],
    "map": [
-    -120.12,
-    1356.92,
-    -610.61
+    -120.17,
+    1356.8,
+    -616.49
    ],
    "euler_deg": [
     88.75,
@@ -61149,13 +60708,69 @@
    "field_grades": {
     "position": "EXACT",
     "heading": "DERIVED",
-    "length": "NOT AVAILABLE",
-    "angle": "NOT AVAILABLE",
-    "height": "NOT AVAILABLE",
+    "length": "DERIVED",
+    "angle": "DERIVED",
+    "height": "DERIVED",
     "curvature": "NOT AVAILABLE",
     "cross_section": "NOT AVAILABLE"
    },
-   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json: this rail placement is missing from the 88. Only the part position and rotation are known."
+   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json. Ends = position +- the prefab local axis half length through the part rotation (Unity Y*X*Z): UR7 (both mesh ends on the piece axis at local y +-12.52, z 5.9); LR47-LR49 start ends agree (12.47, 5.98).",
+   "start": [
+    2686.67,
+    223.62,
+    -2693.09
+   ],
+   "end": [
+    2666.93,
+    223.07,
+    -2677.67
+   ],
+   "start_map": [
+    -124.81,
+    1345.17,
+    -616.22
+   ],
+   "end_map": [
+    -115.52,
+    1368.43,
+    -616.77
+   ],
+   "heading_deg": 308.01,
+   "rot_deg": 21.75,
+   "dims": {
+    "path_length_m": 25.05,
+    "chord_m": 25.05,
+    "horizontal_span_m": 25.04,
+    "segments": 1,
+    "mean_angle_deg": 1.2,
+    "start_above_heightmap_m": -3.98,
+    "end_above_heightmap_m": -1.91
+   },
+   "src": "piece",
+   "piece": {
+    "name": "Rails 06 - 08 - Big Rainbow",
+    "pos": [
+     2676.7,
+     229.23,
+     -2685.3
+    ],
+    "euler": [
+     88.75,
+     128.02,
+     0.01
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "piece_axis_world": [
+    0.788,
+    0.022,
+    -0.616
+   ],
+   "upright": false
   },
   {
    "id": "XR5",
@@ -61165,14 +60780,14 @@
    "group": "Glacier - Park Mid",
    "section": "Park Mid",
    "pos": [
-    3294.88,
-    405.23,
-    -2854.71
+    3294.92,
+    404.99,
+    -2854.66
    ],
    "map": [
-    -109.71,
-    716.03,
-    -434.61
+    -109.65,
+    716.0,
+    -434.85
    ],
    "euler_deg": [
     73.75,
@@ -61190,13 +60805,69 @@
    "field_grades": {
     "position": "EXACT",
     "heading": "DERIVED",
-    "length": "NOT AVAILABLE",
-    "angle": "NOT AVAILABLE",
-    "height": "NOT AVAILABLE",
+    "length": "DERIVED",
+    "angle": "DERIVED",
+    "height": "DERIVED",
     "curvature": "NOT AVAILABLE",
     "cross_section": "NOT AVAILABLE"
    },
-   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json: this rail placement is missing from the 88. Only the part position and rotation are known."
+   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json. Ends = position +- the prefab local axis half length through the part rotation (Unity Y*X*Z): LR13 (both ends at local y +-6.47, z 0.25).",
+   "start": [
+    3298.92,
+    406.8,
+    -2849.9
+   ],
+   "end": [
+    3290.93,
+    403.18,
+    -2859.41
+   ],
+   "start_map": [
+    -103.96,
+    713.5,
+    -433.04
+   ],
+   "end_map": [
+    -115.33,
+    718.5,
+    -436.66
+   ],
+   "heading_deg": 220.0,
+   "rot_deg": -66.26,
+   "dims": {
+    "path_length_m": 12.94,
+    "chord_m": 12.94,
+    "horizontal_span_m": 12.42,
+    "segments": 1,
+    "mean_angle_deg": 16.2,
+    "start_above_heightmap_m": 1.51,
+    "end_above_heightmap_m": 1.71
+   },
+   "src": "piece",
+   "piece": {
+    "name": "Rails 05 - Mailbox 05 - Rainbow - small(Clone)",
+    "pos": [
+     3294.88,
+     405.23,
+     -2854.71
+    ],
+    "euler": [
+     73.75,
+     40.0,
+     -0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "piece_axis_world": [
+    0.617,
+    0.28,
+    0.735
+   ],
+   "upright": false
   },
   {
    "id": "XR6",
@@ -61206,14 +60877,14 @@
    "group": "Glacier - Park Lower",
    "section": "Park Lower",
    "pos": [
-    2486.36,
-    165.41,
-    -2594.18
+    2486.4,
+    165.16,
+    -2594.22
    ],
    "map": [
-    -85.92,
-    1565.16,
-    -674.43
+    -85.94,
+    1565.1,
+    -674.68
    ],
    "euler_deg": [
     76.0,
@@ -61231,13 +60902,69 @@
    "field_grades": {
     "position": "EXACT",
     "heading": "DERIVED",
-    "length": "NOT AVAILABLE",
-    "angle": "NOT AVAILABLE",
-    "height": "NOT AVAILABLE",
+    "length": "DERIVED",
+    "angle": "DERIVED",
+    "height": "DERIVED",
     "curvature": "NOT AVAILABLE",
     "cross_section": "NOT AVAILABLE"
    },
-   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json: this rail placement is missing from the 88. Only the part position and rotation are known."
+   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json. Ends = position +- the prefab local axis half length through the part rotation (Unity Y*X*Z): LR13 (both ends at local y +-6.47, z 0.25).",
+   "start": [
+    2491.48,
+    166.73,
+    -2597.91
+   ],
+   "end": [
+    2481.33,
+    163.6,
+    -2590.53
+   ],
+   "start_map": [
+    -88.06,
+    1559.19,
+    -673.11
+   ],
+   "end_map": [
+    -83.82,
+    1571.01,
+    -676.24
+   ],
+   "heading_deg": 306.0,
+   "rot_deg": 19.74,
+   "dims": {
+    "path_length_m": 12.94,
+    "chord_m": 12.94,
+    "horizontal_span_m": 12.56,
+    "segments": 1,
+    "mean_angle_deg": 14.0,
+    "start_above_heightmap_m": 1.43,
+    "end_above_heightmap_m": 2.04
+   },
+   "src": "piece",
+   "piece": {
+    "name": "Rails 05 - Mailbox 05 - Rainbow - small(Clone)",
+    "pos": [
+     2486.356,
+     165.407,
+     -2594.182
+    ],
+    "euler": [
+     76.0,
+     126.0,
+     -0.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "piece_axis_world": [
+    0.785,
+    0.242,
+    -0.57
+   ],
+   "upright": false
   },
   {
    "id": "XR7",
@@ -61272,13 +60999,69 @@
    "field_grades": {
     "position": "EXACT",
     "heading": "DERIVED",
-    "length": "NOT AVAILABLE",
-    "angle": "NOT AVAILABLE",
-    "height": "NOT AVAILABLE",
+    "length": "DERIVED",
+    "angle": "DERIVED",
+    "height": "DERIVED",
     "curvature": "NOT AVAILABLE",
     "cross_section": "NOT AVAILABLE"
    },
-   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json: this rail placement is missing from the 88. Only the part position and rotation are known."
+   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json. Ends = position +- the prefab local axis half length through the part rotation (Unity Y*X*Z): LR21, LR54, MR21 (capsule ends at local z +-6.63 on the axis). The axis comes out vertical (90 deg from level): an upright piece, not a rideable rail; not built as a rail.",
+   "start": [
+    3267.48,
+    390.41,
+    -2820.47
+   ],
+   "end": [
+    3267.48,
+    403.67,
+    -2820.47
+   ],
+   "start_map": [
+    -84.51,
+    751.92,
+    -449.43
+   ],
+   "end_map": [
+    -84.51,
+    751.92,
+    -436.17
+   ],
+   "heading_deg": null,
+   "rot_deg": null,
+   "dims": {
+    "path_length_m": 13.26,
+    "chord_m": 13.26,
+    "horizontal_span_m": 0.0,
+    "segments": 1,
+    "mean_angle_deg": 90.0,
+    "start_above_heightmap_m": -4.85,
+    "end_above_heightmap_m": 8.41
+   },
+   "src": "piece",
+   "piece": {
+    "name": "Rails 02 - Pipe 22",
+    "pos": [
+     3267.48,
+     397.04,
+     -2820.47
+    ],
+    "euler": [
+     90.0,
+     -180.0,
+     -180.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "piece_axis_world": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "upright": true
   },
   {
    "id": "XR8",
@@ -61313,54 +61096,69 @@
    "field_grades": {
     "position": "EXACT",
     "heading": "DERIVED",
-    "length": "NOT AVAILABLE",
-    "angle": "NOT AVAILABLE",
-    "height": "NOT AVAILABLE",
+    "length": "DERIVED",
+    "angle": "DERIVED",
+    "height": "DERIVED",
     "curvature": "NOT AVAILABLE",
     "cross_section": "NOT AVAILABLE"
    },
-   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json: this rail placement is missing from the 88. Only the part position and rotation are known."
-  },
-  {
-   "id": "XR9",
-   "cls": "RL_EXTRA",
-   "scene_name": "Rails 02 - Pipe 15 - S right - Small",
-   "prefab": "Rails 02 - Pipe 15 - S right - Small",
-   "group": "Glacier - Park Lower",
-   "section": "Park Lower",
-   "pos": [
-    2773.26,
-    247.6,
-    -2713.98
+   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json. Ends = position +- the prefab local axis half length through the part rotation (Unity Y*X*Z): LR21, LR54, MR21 (capsule ends at local z +-6.63 on the axis). The axis comes out vertical (90 deg from level): an upright piece, not a rideable rail; not built as a rail.",
+   "start": [
+    2964.52,
+    306.13,
+    -2869.57
    ],
-   "map": [
-    -120.62,
-    1256.19,
-    -592.24
+   "end": [
+    2964.52,
+    319.39,
+    -2869.57
    ],
-   "euler_deg": [
-    6.55,
-    -42.87,
-    3.42
+   "start_map": [
+    -216.45,
+    1029.03,
+    -533.71
    ],
-   "scale": [
-    1.0,
-    1.0,
-    1.0
+   "end_map": [
+    -216.45,
+    1029.03,
+    -520.45
    ],
-   "kind": "rail_missing_from_rails_list",
-   "nearest_listed_rail_of_same_family_m": null,
-   "grade": "POSITION-ONLY",
-   "field_grades": {
-    "position": "EXACT",
-    "heading": "DERIVED",
-    "length": "NOT AVAILABLE",
-    "angle": "NOT AVAILABLE",
-    "height": "NOT AVAILABLE",
-    "curvature": "NOT AVAILABLE",
-    "cross_section": "NOT AVAILABLE"
+   "heading_deg": null,
+   "rot_deg": null,
+   "dims": {
+    "path_length_m": 13.26,
+    "chord_m": 13.26,
+    "horizontal_span_m": 0.0,
+    "segments": 1,
+    "mean_angle_deg": 90.0,
+    "start_above_heightmap_m": -11.72,
+    "end_above_heightmap_m": 1.54
    },
-   "reason": "A rail part in glacier_map_data.json (rail_pieces) with no rail of its family within 25 m in glacier_features_resolved.json: this rail placement is missing from the 88. Only the part position and rotation are known."
+   "src": "piece",
+   "piece": {
+    "name": "Rails 02 - Pipe 22",
+    "pos": [
+     2964.519,
+     312.76,
+     -2869.565
+    ],
+    "euler": [
+     90.0,
+     180.0,
+     180.0
+    ],
+    "scale": [
+     1.0,
+     1.0,
+     1.0
+    ]
+   },
+   "piece_axis_world": [
+    0.0,
+    -1.0,
+    -0.0
+   ],
+   "upright": true
   },
   {
    "id": "BR_Pipe15",
@@ -69771,7 +69569,7 @@
     "section": "QSection Park Lower",
     "name": "Rails 02 - Pipe 15 - S right - Small",
     "listed": 1,
-    "records_with_this_name_in_all_sections": 1
+    "records_with_this_name_in_all_sections": 0
    },
    {
     "section": "QSection Park Lower",
@@ -69860,6 +69658,7 @@
   ],
   "named_without_position": [
    "2024 Park - Custom Meshes 13",
+   "Rails 02 - Pipe 15 - S right - Small",
    "SBX gate - Temp 01 - Blue",
    "SBX gate - Temp 01 - Red",
    "Sign_2x4",

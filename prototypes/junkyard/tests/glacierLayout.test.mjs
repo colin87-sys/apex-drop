@@ -26,9 +26,9 @@ test('G0: the glacier layout exports every name map 1 does, reports its id, and 
   assert.equal(L.LIFT.supports.length, 8); assert.equal(L.LIFT.stations.length, 2);
 });
 
-test('G1: the manifest has one row per spec record (436), each with a grade, a status and an approx flag; no record is silently dropped', () => {
+test('G1: the manifest has one row per spec record (424), each with a grade, a status and an approx flag; no record is silently dropped', () => {
   const M = G.MANIFEST;
-  assert.equal(M.length, 436);
+  assert.equal(M.length, 424);
   const ids = new Set();
   for (const r of M) {
     assert.ok(r.id && !ids.has(r.id), `duplicate or missing id ${r.id}`); ids.add(r.id);

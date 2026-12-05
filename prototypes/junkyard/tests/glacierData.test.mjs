@@ -73,9 +73,9 @@ test('heightfield: exact at stored samples (to float rounding); Catmull-Rom betw
   assert.ok(Math.abs(hc - hb) < 1.2);
 });
 
-test('data: the spec is whole: 436 records, 110 stamps, the counts of the plan', () => {
-  assert.equal(D.FEATURES.length, 436);
+test('data: the spec is whole: 424 records, 110 stamps, the counts of the plan', () => {
+  assert.equal(D.FEATURES.length, 424);
   assert.equal(D.STAMPS.length, 110);
-  assert.equal(SPEC.features.length, 436);
-  assert.equal(D.COUNTS['PK/EXACT'], 75);
+  assert.equal(SPEC.features.length, 424);
+  assert.equal(D.COUNTS['PK/EXACT'], 66);
 });

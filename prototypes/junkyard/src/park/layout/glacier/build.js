@@ -279,8 +279,10 @@ function pipeWalls(rec, edges) {
 // Rails (PLAN 7.6)
 // ---------------------------------------------------------------------------------------------------------
 const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+/** The rail kind of an extra rail part, from its prefab name (the pack's own naming of the listed rails of the same family). */
+const extraKind = (prefab) => (/Big Rainbow/.test(prefab) ? 'rainbow' : /Mailbox 05 - Rainbow/.test(prefab) ? 'mailbox_rainbow' : /Pipe 22/.test(prefab) ? 'tube' : /Pipe 15/.test(prefab) ? 'tube' : 'bar');
 function gtail(rec, ctx) {
-  const K = RAIL_KINDS[rec.kind] || { shape: 'round', d: 0.06, colour: 'orange' };
+  const K = RAIL_KINDS[rec.cls === 'RL_EXTRA' ? extraKind(rec.prefab) : rec.kind] || { shape: 'round', d: 0.06, colour: 'orange' };
   const base = { id: rec.id, name: `${rec.id} ${rec.scene_name}`, shape: K.shape, d: K.d, colour: K.colour, material: K.material, ref: 'abs', street: true, zone: 'glacier', alt: false,
     kind: rec.kind, approx: approxOf(rec), grade: rec.grade, src: rec.id, noProps: false };
   const path = rec.dims ? rec.dims.path_length_m : null;
@@ -291,13 +293,11 @@ function gtail(rec, ctx) {
   if (rec.cls === 'RL_SPLINE') {
     const cp = rec.control_points.map(([x, y, z]) => [...m2(x, z), y - Y0]);
     pts = cp; how = 'straight between the two control points (spline type not decoded)';
-  } else if (rec.cls === 'RL_EXTRA') {
-    // a rail part with a position and a rotation only (the part's yaw gives the axis); length unknown: the kind's median 12 m
-    const c = [...rec.map]; const hd = (rec.euler_deg ? rec.euler_deg[1] : 0) * DEG, rot = rotOf(((rec.euler_deg ? rec.euler_deg[1] : 0) + 360) % 360) * DEG;
-    const half = 6, dxz = [Math.sin(rot), Math.cos(rot)];
-    const g0 = hfAt(c[0] - dxz[0] * half, c[1] - dxz[1] * half), g1 = hfAt(c[0] + dxz[0] * half, c[1] + dxz[1] * half);
-    pts = [[c[0] - dxz[0] * half, c[1] - dxz[1] * half, c[2] + (g0 - hfAt(c[0], c[1]))], [c[0] + dxz[0] * half, c[1] + dxz[1] * half, c[2] + (g1 - hfAt(c[0], c[1]))]];
-    how = 'placeholder: the part\'s position and yaw only; 12 m long, level to the snow slope'; void hd;
+  } else if (rec.piece) {
+    // ends rebuilt from the scene piece's transform and the prefab's local axis (scripts/v2_spec.py piece_ends): position-only, the curve is not known
+    pts = [A, B];
+    if (K.arch) { const m = lerp3(A, B, 0.5); m[2] += PLACEHOLDER.RAINBOW_RISE * hyp(B[0] - A[0], B[1] - A[1]); pts = [A, m, B]; }
+    how = `from the scene piece transform (${rec.piece.name}) and the prefab's local axis${K.arch ? '; placeholder arch (8% of the span)' : ''}; length ${rec.dims.path_length_m} m`;
   } else if (rec.grade === 'EXACT') {
     const u = lerp3([0, 0, 0], [B[0] - A[0], B[1] - A[1], B[2] - A[2]], 1 / chord);
     // each end extended by half the difference between the pack's collider path length and the measured chord (the capsule's end caps:
@@ -411,6 +411,10 @@ export function build() {
   for (const cls of ['RL', 'RL_EXTRA', 'RL_SPLINE']) {
     for (const r of byCls[cls]) {
       if (!shown(r)) { row(r, { status: 'hidden' }); continue; }
+      if (r.upright) { // the part's axis is vertical: an upright piece, not a rideable rail
+        MARKERS.push({ id: r.id, name: r.scene_name, px: r.map[0], pz: r.map[1], py: r.map[2], rot: rotOf(r.heading_deg ?? 0) });
+        row(r, { status: 'marker', as: 'marker only: the part\'s axis is vertical (upright piece), not a rideable rail', approx: true, notes: 'NOT BUILT as a rail' }); continue;
+      }
       const rail = gtail(r, ctx); RAILS.push(rail);
       row(r, { as: `rail: ${rail.how}`, ref: rail.id, approx: approxOf(r) });
     }
