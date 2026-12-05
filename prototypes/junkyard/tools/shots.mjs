@@ -224,6 +224,12 @@ export const SETS = {
     { name: 'g6-rail', q: '?t=35.9&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
     { name: 'g7-wall', q: '?t=39.3&freeze=1&play=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
   ],
+  // collisions stage C8: the knockback pose from the impact to the stand-up, and the lighter hits (three cameras)
+  knock: [
+    { name: 'knock', q: '?view=rider&set=knock', view: 'sheet', wait: '__shotReady', settle: 300 },
+    { name: 'knock-face', q: '?view=rider&set=knock&cam=face', view: 'sheet', wait: '__shotReady', settle: 300 },
+    { name: 'knock-chase', q: '?view=rider&set=knock&cam=chase', view: 'sheet', wait: '__shotReady', settle: 300 },
+  ],
   step08: [
     { name: 'contact-sheet', q: '?view=rider', view: 'sheet', wait: '__shotReady', settle: 300 },
     { name: 'contact-sheet-face', q: '?view=rider&cam=face', view: 'sheet', wait: '__shotReady', settle: 300 },

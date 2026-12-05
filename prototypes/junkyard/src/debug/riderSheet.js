@@ -47,6 +47,23 @@ const MOVES = [
 const RAILS = ['5050', 'boardslide', 'lipslide', 'nosepress', 'tailpress', 'noseslide', 'tailslide', 'noseblunt', 'bluntslide'].map((style) => (
   { label: `rail ${style}`, s: { mode: 'GRIND', grind: { kind: 'rail', style } }, t: 1.0 }));
 
+// &set=knock (collisions stage C8): the knockback from the impact to the ridden-out stand-up (a 0.45 s knock: the
+// sim's knock-exit at KX), and the lighter hits for scale. `then` is a second event at its time.
+const KX = 0.45, KNOCK = { type: 'smack', knockback: true }, EXIT = { at: KX, ev: { type: 'knock-exit' } };
+const KNOCKS = [
+  { label: 'riding (for scale)', s: {}, t: 1.0 },
+  { label: 'knockback: impact 0.05 s', s: {}, ev: KNOCK, t: 0.05 },
+  { label: 'knockback: thrown back 0.12 s', s: {}, ev: KNOCK, t: 0.12 },
+  { label: 'knockback: slide 0.3 s', s: {}, ev: KNOCK, t: 0.3 },
+  { label: 'knockback: low ride 0.45 s', s: {}, ev: KNOCK, t: 0.45 },
+  { label: 'stand-up +0.15 s', s: {}, ev: KNOCK, then: EXIT, t: KX + 0.15 },
+  { label: 'stand-up +0.35 s', s: {}, ev: KNOCK, then: EXIT, t: KX + 0.35 },
+  { label: 'ridden out +0.9 s', s: {}, ev: KNOCK, then: EXIT, t: KX + 0.9 },
+  { label: 'smack 0.2 s', s: {}, ev: { type: 'smack' }, t: 0.2 },
+  { label: 'bump 0.1 s', s: {}, ev: { type: 'wall', sev: 'bump' }, t: 0.1 },
+  { label: 'clip (flinch) 0.08 s', s: {}, ev: { type: 'wall', sev: 'clip' }, t: 0.08 },
+];
+
 export function buildRiderSheet(scene, params) {
   if (params.get('set') === 'strip') return buildStrip(scene);
   const chase = params.get('cam') === 'chase', face = params.get('cam') === 'face';
@@ -55,7 +72,7 @@ export function buildRiderSheet(scene, params) {
   floor.rotation.x = -Math.PI / 2;
   scene.add(floor);
   const { geometry } = buildRiderGeometry();
-  const list = params.get('set') === 'moves' ? MOVES : params.get('set') === 'rails' ? RAILS : CELLS;
+  const list = params.get('set') === 'moves' ? MOVES : params.get('set') === 'rails' ? RAILS : params.get('set') === 'knock' ? KNOCKS : CELLS;
   const cells = list.map((c, i) => {
     const x = (i % 4) * 40, z = Math.floor(i / 4) * 40;
     const view = createRiderView(scene, { geometry });
@@ -70,6 +87,7 @@ export function buildRiderSheet(scene, params) {
     if (c.pre) for (let t = 0; t < 1; t += dt) run({ ...BASE, ...c.pre, trick: { ...TRICK0 } });
     for (let t = 0; t < total; t += dt) {
       if (c.ev && t === 0) anim.event(c.ev);
+      if (c.then && t < c.then.at && t + dt >= c.then.at) anim.event(c.then.ev);
       const tr = { ...TRICK0, ...(c.trick || {}) };
       if (tr.spin) { yaw += tr.spin * dt; tr.yaw = yaw; }
       if (tr.grab) tr.grabT = t;

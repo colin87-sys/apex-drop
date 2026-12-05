@@ -30,6 +30,14 @@ import { wallsNear, wallAt, wallDist, wallSpan } from '../park/colliders.js';
 import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, TOWS_Q, towAt } from './railQuery.js';
 import { hyp } from './hyp.js';
 
+// collisions stage C9 (FABLE-OBJECT-COLLISION-PLAN.md 1.2): the rideable boxes' sides as walls under the law, for the
+// sides out of the hop's reach (top more than BOX_HOP_MAX + 0.1 over the feet); lower sides keep the hop and riding on
+const BOX_MAT = { container: 'metal', bus: 'metal', funbox: 'wood', cabin: 'wood', box: 'wood', slab: 'rock', block: 'rock', building: 'rock', dock: 'rock' };
+const BOX_AIR = { air: true };
+// (the same fields in the same order as colliders.js's box walls, so the hot paths see one shape; a Set marks them)
+const BOX_WALLS = SOLIDS.map((b) => ({ id: b.id, kind: 'box', px0: b.px0, px1: b.px1, pz0: b.pz0, pz1: b.pz1, y0: b.bottom + 0.3, y1: b.top, thick: 'wall', mat: BOX_MAT[b.kind] || 'wood' }));
+const RIDE_BOX = new Set(BOX_WALLS);
+
 const QUARTER_BY_ID = Object.fromEntries(QUARTERS.map((q) => [q.id, q]));
 const BOX_BY_ID = Object.fromEntries(SOLIDS.map((b) => [b.id, b]));
 const GAP_BY_RAIL = Object.fromEntries(GAPS.filter((g) => g.to).map((g) => [g.from, g]));
@@ -532,7 +540,17 @@ export function createRider({ spawn = SPAWN } = {}) {
       const t = (zt - r.z) / vz;
       if (r.y + vy * t - 0.5 * AIR.GRAVITY * t * t >= box.top + AIR.GAP_CARRY_ABOVE) return sp;
     }
-    return r.speed; // a pop too early to clear it this way flies as before (onto the kicker, then the roof)
+    // collisions stage C9: a pop too early to clear it at least reaches the roof (the box's side is a wall under the law
+    // now, no longer a turn along it): the least speed that meets the near face no lower than AIR.STEP_UP under the top
+    for (let sp = r.speed; sp < most; sp += 0.25) {
+      const s = launchShape(r.x, r.z, sp, r.vy * sp / Math.max(1e-6, r.speed));
+      const vy = s.vy + popUp, vz = s.speed * cz;
+      if (vz <= 0) break;
+      const t = (box.pz0 - r.z) / vz;
+      if (t <= 0) break;
+      if (r.y + vy * t - 0.5 * AIR.GRAVITY * t * t >= box.top - AIR.STEP_UP + 0.35) return sp;
+    }
+    return r.speed; // (else it flies as before)
   }
 
   function boxSide() {
@@ -569,6 +587,8 @@ export function createRider({ spawn = SPAWN } = {}) {
         emit({ type: 'hop', solid: s.id });
         return;
       }
+      // stage C9: too tall to hop: the side answers with the law when it is met (blockSolids); no turn ahead of it
+      if (DEFLECT.LAW && DEFLECT.BOX_LAW) continue;
       // too tall: turn along the wall within WALL_TURN_TIME and lose 15% of the speed
       const onX = Math.abs(ex - s.px0) < 1e-6 || Math.abs(ex - s.px1) < 1e-6;
       const tx = onX ? 0 : 1, tz = onX ? 1 : 0; // wall tangent
@@ -656,6 +676,9 @@ export function createRider({ spawn = SPAWN } = {}) {
   /** Is a wall in reach of a body with its feet at footY at (x, z) (not under it, not over it, not hopped over)? */
   function wallInReach(w, x, z, footY) {
     if (x < w.px0 - 1 || x > w.px1 + 1 || z < w.pz0 - 1 || z > w.pz1 + 1) return false;
+    // (stage C9: a rideable box's side only out of the hop's reach; under it the box rules hop or ride on. Checked
+    // before the snow's height: riding on its top passes every step)
+    if (RIDE_BOX.has(w)) return w.y1 - footY > RIDE.BOX_HOP_MAX + 0.1 && footY + 1.5 >= Math.min(w.y0, groundAt(x, z));
     // (a fence follows the snow under it: a long segment's straight line between its ends does not)
     // (and a box that stands on the snow reaches down to it on a slope: its y0 is the snow at its centre)
     const y0 = w.kind === 'box' ? Math.min(w.y0, groundAt(x, z)) : groundAt(x, z), y1 = w.kind === 'box' ? w.y1 : y0 + 2 * w.r;
@@ -666,6 +689,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     for (let t = 0.25; t <= len; t += 0.25) {
       const px = x + dx * t, pz = z + dz * t;
       for (const w of wallsNear(pz)) if (wallInReach(w, px, pz, footY) && gapTo(w, px, pz) <= DEFLECT.RIDER_R) return false;
+      if (DEFLECT.BOX_LAW) for (const w of BOX_WALLS) if (wallInReach(w, px, pz, footY) && gapTo(w, px, pz) <= DEFLECT.RIDER_R) return false;
     }
     return true;
   }
@@ -681,10 +705,13 @@ export function createRider({ spawn = SPAWN } = {}) {
     const R = DEFLECT.RIDER_R, mx = nx - ox, mz = nz - oz;
     const n = Math.max(1, Math.ceil(Math.sqrt(mx * mx + mz * mz) / DEFLECT.SAMPLE));
     let hw = null, hs = 2, hnx = 0, hnz = 0, hg = 0, inside = false;
-    for (const w of wallsNear(nz)) {
+    const near = wallsNear(nz), nNear = near.length, nAll = nNear + (DEFLECT.BOX_LAW ? BOX_WALLS.length : 0);
+    for (let wi = 0; wi < nAll; wi++) {
+      const w = wi < nNear ? near[wi] : BOX_WALLS[wi - nNear]; // (stage C9: then the rideable boxes' tall sides)
       if (Math.max(ox, nx) < w.px0 - R - 0.1 || Math.min(ox, nx) > w.px1 + R + 0.1 || Math.max(oz, nz) < w.pz0 - R - 0.1 || Math.min(oz, nz) > w.pz1 + R + 0.1) continue;
       // (the feet where the step ends: on a slope they are lower than where it starts)
-      if (!wallInReach(w, nx, nz, Math.min(footY, groundAt(nx, nz)))) continue;
+      // (a rideable box's top is level: the feet now, not the snow's)
+      if (!wallInReach(w, nx, nz, RIDE_BOX.has(w) ? footY : Math.min(footY, groundAt(nx, nz)))) continue;
       const again = w.id === r.hitId && r.time - r.hitAt < DEFLECT.AGAIN;
       if (again && w.thick === 'pole') continue; // a pole is ignored once it has nudged
       const g0 = gapTo(w, ox, oz);
@@ -752,7 +779,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     // stage C6 (plan 2.2, 2.4): a KNOCKBACK drops the trick chain a step; a BUMP or SMACK on a wall or trunk can be
     // saved by a tap inside WALL_TAP_AFTER (a WALL TAP: the speed back to TAP_SAVE_KEEP, no stagger, no LINE cost)
     if (sev === 'knockback') tricks.dropChain();
-    else if ((sev === 'bump' || sev === 'smack') && DEFLECT.TAP_SAVE_THICK.includes(w.thick)) jib.wallHit(r.time, { solid: w.id, save: { speed: hyp(vx, vz), sev } });
+    // (stage C9: a rideable box's side keeps its WALL TAP after a CLIP too, as its wall turn had it)
+    else if ((sev === 'bump' || sev === 'smack' || (sev === 'clip' && RIDE_BOX.has(w))) && DEFLECT.TAP_SAVE_THICK.includes(w.thick)) jib.wallHit(r.time, { solid: w.id, save: { speed: hyp(vx, vz), sev } });
     r.stats.walls++;
     // (stage C7: where and which way, for the hit's snow, roll kick and camera push)
     emit({ type: 'wall', solid: w.id, object: true, sev, smack: hard, thick: w.thick, mat: w.mat, I: out.I, turned: out.turned, x: px, y: r.y, z: pz, nx: hnx, nz: hnz });
@@ -803,6 +831,43 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.heading = Math.atan2(ex, ez);
     r.speed = DEFLECT.KNOCK_EXIT;
     if (knocked) emit({ type: 'knock-exit', heading: r.heading });
+  }
+
+  /** Collisions stage C9: a rideable box's side met in the air, face normal (nx, 0, nz): the AIR law (deflect.js), as
+   *  collide.js answers an object's side: a tap just before is a WALL BONK (TAP_SAVE_KEEP of the speed), a dead-on hit
+   *  comes back at most AIR_BACK m/s and the landing leaves along the face, a SMACK cancels the trick. */
+  function airBoxHit(s, nx, nz) {
+    const hs0 = hyp(r.vx, r.vz), sp0 = hyp(r.vx, r.vy, r.vz), vin0x = r.vx, vin0z = r.vz;
+    const o = deflect(r.vx, r.vy, r.vz, nx, 0, nz, 'wall', BOX_AIR);
+    if (o.leaving) return;
+    r.vx = o.vx; r.vy = o.vy; r.vz = o.vz;
+    const hs = hyp(r.vx, r.vz), mat = BOX_MAT[s.kind] || 'wood';
+    const ev = { solid: s.id, I: o.I, turned: o.turned, thick: 'wall', mat, x: r.x, y: r.y, z: r.z, nx, ny: 0, nz };
+    const wb = (o.sev === 'smack' || o.sev === 'bump') && o.turned < DEFLECT.KNOCK_TURN ? jib.wallHit(r.time, { air: true, solid: s.id }) : null;
+    if (wb) {
+      const keep = DEFLECT.TAP_SAVE_KEEP * hs0;
+      if (hs > 1e-3) { r.vx *= keep / hs; r.vz *= keep / hs; }
+      r.vy = Math.max(r.vy, wb.vy);
+      tricks.touched();
+      emit({ type: 'wall-tap', ...ev, air: true, points: wb.points, saved: o.sev });
+      return;
+    }
+    if (o.turned >= DEFLECT.KNOCK_TURN) {
+      if (hs > DEFLECT.AIR_BACK) { r.vx *= DEFLECT.AIR_BACK / hs; r.vz *= DEFLECT.AIR_BACK / hs; }
+      const tang = vin0x * -nz + vin0z * nx;
+      r.airKnock = { nx, nz, side: Math.abs(tang) > 0.05 * hs0 ? Math.sign(tang) : 0 };
+    } else if (hs < RIDE.SPEED_MIN && hs0 >= RIDE.SPEED_MIN) {
+      const m = hs > 1e-3 ? RIDE.SPEED_MIN / hs : 0;
+      if (m) { r.vx *= m; r.vz *= m; } else { r.vx = nx * RIDE.SPEED_MIN; r.vz = nz * RIDE.SPEED_MIN; }
+    }
+    emit({ type: 'wall', solid: s.id, air: true }); // (as the box side's air event was; the hit is the smack or air-hit)
+    if (o.sev === 'smack') {
+      const cancelled = CONTACT_CB.smack();
+      emit({ type: 'smack', id: s.id, kind: 'solid', part: 'body', inverted: false, speed: o.I, sev: 'smack', I: o.I, turned: o.turned, thick: 'wall', mat, lost: sp0 - hyp(r.vx, r.vy, r.vz), cancelled, x: r.x, y: r.y, z: r.z, nx, ny: 0, nz });
+    } else if (o.sev === 'bump' || o.sev === 'clip') {
+      if (o.sev === 'bump') r.airBump = true;
+      emit({ type: 'air-hit', id: s.id, kind: 'solid', sev: o.sev, part: 'body', inverted: false, I: o.I, turned: o.turned, thick: 'wall', mat, lost: sp0 - hyp(r.vx, r.vy, r.vz), x: r.x, y: r.y, z: r.z, nx, ny: 0, nz });
+    }
   }
 
   /** Never move into a box whose top is out of reach: slide along its wall instead. */
@@ -2355,7 +2420,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     // keeping 85% of the speed, as on the ground, and fall beside it
     const s = solidAt(nx, nz);
     if (s && s.top !== undefined && ny < s.top && !solidAt(ox, oz)) {
-      if (s.top - ny > AIR.STEP_UP) {
+      if (s.top - ny > AIR.STEP_UP && DEFLECT.LAW && DEFLECT.BOX_LAW) {
+        // collisions stage C9: the side answers with the law in the air, as an object's does (sim/collide.js)
+        const inX = ox >= s.px0 && ox <= s.px1;
+        const fnx = inX ? 0 : ox < s.px0 ? -1 : 1, fnz = inX ? (oz < s.pz0 ? -1 : 1) : 0;
+        airBoxHit(s, fnx, fnz);
+        nx = r.x + r.vx * dt; nz = r.z + r.vz * dt;
+        if (solidAt(nx, nz)) { nx = r.x; nz = r.z; }
+      } else if (s.top - ny > AIR.STEP_UP) {
         const inX = ox >= s.px0 && ox <= s.px1; // crossed a z face: the wall runs along x
         // trick depth W5: a tap just before the hit is a WALL BONK: no speed lost, and a lift off the wall
         const wb = jib.wallHit(r.time, { air: true, solid: s.id });
