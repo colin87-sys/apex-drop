@@ -714,7 +714,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = fal
       flash(laneBan, ms);
     },
     /** Park v2: the finish card at the arch: the run's time, top speed and score. */
-    finish({ time, top, total: t, medal = null, bestLine = 0, bestLane = null, lane = null, tags = null, bestEntry = null, tricks: nTricks = 0, different = 0, peak = 1, tip = null }, ms = 5000) {
+    finish({ time, top, total: t, medal = null, bestLine = 0, bestLane = null, lane = null, tags = null, bestEntry = null, tricks: nTricks = 0, different = 0, peak = 1, tip = null, hits = null }, ms = 5000) {
       const m = Math.floor(time / 60), sec = (time - m * 60).toFixed(1).padStart(4, '0');
       finishText.textContent = `${m}:${sec}  ·  top ${Math.round(top)} km/h  ·  ${fmt(t)}`;
       // fun pass 1e/1f: the medal, the best line, the lane that scored most and the tags per lane
@@ -733,6 +733,8 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = fal
       const add = (cls, text) => { const d = document.createElement('div'); if (cls) d.className = cls; d.textContent = text; moreEl.appendChild(d); };
       if (bestEntry) add('', `BEST: ${bestEntry.name} ${fmt(bestEntry.pts)}`);
       if (nTricks) add('', `TRICKS ${nTricks} (${different} different)  ·  MULTIPLIER PEAK x${peak % 1 ? peak.toFixed(1) : peak}`);
+      // collisions stage C6 (plan 2.4): the run's hits (smacks and knockbacks), a count only: no bonus, no penalty
+      if (hits !== null) add('', `HITS ${hits}`);
       if (tip) add('tip', tip);
       flash(finish, ms);
     },

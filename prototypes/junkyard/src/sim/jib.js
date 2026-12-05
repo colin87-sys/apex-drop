@@ -303,13 +303,14 @@ export function createJib(emit = () => {}) {
     const w = j.wallPending;
     if (w && now - w.at <= JIB.WALL_TAP_AFTER + 1e-9) {
       j.wallPending = null; j.wallTapAt = now;
-      return { type: 'wall-tap', solid: w.solid, speedMul: 1 / 0.85, up: JIB.WALL_TAP_UP, points: JIB.WALL_TAP };
+      // (collisions stage C6: after a BUMP or SMACK under the law, `save` carries what the tap undoes)
+      return { type: 'wall-tap', solid: w.solid, speedMul: 1 / 0.85, up: JIB.WALL_TAP_UP, points: JIB.WALL_TAP, save: w.save || null };
     }
     if (now - j.bonkPending <= JIB.BONK_TAP + 1e-9) { j.bonkPending = -Infinity; return { type: 'bonk-tap', points: JIB.BONK_TAPPED }; }
     return null;
   };
   /** A box side met (`air`: in the air). In the air a tap just before it is a WALL BONK; on the snow a tap may follow. */
-  j.wallHit = (now, { air = false, solid = null } = {}) => {
+  j.wallHit = (now, { air = false, solid = null, save = null } = {}) => {
     if (air) {
       if (now - j.lastTapAt <= JIB.WALL_BONK_BEFORE + 1e-9) {
         j.lastTapAt = -Infinity; j.wallTapAt = now;
@@ -317,7 +318,7 @@ export function createJib(emit = () => {}) {
       }
       return null;
     }
-    j.wallPending = { at: now, solid };
+    j.wallPending = { at: now, solid, save };
     return null;
   };
   /** A bonk in the air: tapped when a tap came inside BONK_TAP before it (or comes inside it after: j.tap). */

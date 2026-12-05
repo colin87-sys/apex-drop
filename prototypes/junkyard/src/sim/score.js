@@ -5,7 +5,7 @@
 //   s.event(e, rider)  // every rider event, in order
 //   s.step(dt, rider)  // once per simulation step: the line timer, Flow
 //   s.out              // [{ type: 'entry' | 'bank' | 'flow' | 'spot', ... }] for the display, drained by it
-import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING, JIB, STYLE, TRANSFER } from '../config.js';
+import { SCORE, LINK, LANE_STAKES, MEDALS, TAGS, PIPE, OBJECTS, LANDING, JIB, STYLE, TRANSFER, DEFLECT } from '../config.js';
 import { laneAt, zoneAt } from '../park/zones.js';
 import { QUARTERS, SPINES, KICKERS, RAILS } from '../park/layout.js';
 
@@ -78,7 +78,7 @@ export function createScore() {
     run: newRun(),
   };
   // air plan S1: the run's numbers for the finish card (best entry, tricks and names, the peak multiplier, what was used)
-  function newRun() { return { banked: 0, lanes: { yard: 0, main: 0, courts: 0 }, bestLine: 0, bestLane: 'main', tags: {}, best: null, tricks: 0, names: new Set(), peak: 1, used: {} }; }
+  function newRun() { return { banked: 0, lanes: { yard: 0, main: 0, courts: 0 }, bestLine: 0, bestLane: 'main', tags: {}, best: null, tricks: 0, names: new Set(), peak: 1, used: {}, hits: 0 }; }
   const TRICK_FAMILIES = new Set(['spin', 'flip', 'grab', 'rail', 'ground', 'wall']);
   /** Air plan S1: the one multiplier the HUD shows, the line multiplier times the LINK, to the nearest half. */
   const shownMul = () => Math.round(multiplier() * linkMul() * 2) / 2;
@@ -350,6 +350,13 @@ export function createScore() {
       case 'press': guard.pressEnded(); add(e.name, 'ground', e.points, { ground: true }); s.pressEndAt = s.time; break;
       case 'ollie': add(e.name, 'ground', e.name === 'NOLLIE' ? JIB.NOLLIE : JIB.OLLIE, { ground: true }); s.popped = true; break;
       case 'wall-tap': {
+        // collisions stage C6: a tap after a SMACK on the snow saves it: the LINE step back, and it is not a hit
+        const h = s.lastHit;
+        if (e.saved === 'smack' && !e.air && h && h.id === e.solid && s.time - h.at <= JIB.WALL_TAP_AFTER + 0.05) {
+          if (h.d) { s.link.steps = Math.min(maxSteps, s.link.steps + h.d); s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul() }); }
+          s.run.hits = Math.max(0, s.run.hits - 1);
+          s.lastHit = null;
+        }
         // a wall tap on a solid new to this line is a feature (once per solid per line)
         const fresh = !(s.line && s.line.wallTaps && s.line.wallTaps.has(e.solid));
         if (fresh) feature();
@@ -392,10 +399,15 @@ export function createScore() {
         break;
       case 'graze-end': if (e.time > 0.05) add('CEILING SLIDE', 'other', SCORE.CEILING_PER_S * e.time); break;
       // a smack scores nothing and drops the LINE link a step (the trick chain drops in the trick director)
-      case 'smack':
-        if (s.link.steps > 0) { s.link.steps--; s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul(), drop: true }); }
-        s.out.push({ type: 'smack', id: e.id });
+      // (collisions stage C6: a KNOCKBACK drops it DEFLECT.KNOCK_LINE steps; every hit counts on the finish card's HITS)
+      case 'smack': {
+        const d = Math.min(s.link.steps, e.knockback ? DEFLECT.KNOCK_LINE : 1);
+        if (d > 0) { s.link.steps -= d; s.out.push({ type: 'link', steps: s.link.steps, mult: linkMul(), drop: true }); }
+        s.run.hits++;
+        s.lastHit = { id: e.id, d, at: s.time };
+        s.out.push({ type: 'smack', id: e.id, knockback: !!e.knockback });
         break;
+      }
       // world objects (sim/objects.js, FABLE-WORLD-OBJECTS-PLAN.md 4.1): H1 scores through 'gap' (THREADED)
       case 'hoop':
         if (e.through && !e.h1 && e.gold) goldLine(e, e.points ?? OBJECTS.THREAD);
@@ -506,7 +518,7 @@ export function createScore() {
           : !R.used.ground ? 'NO MANUALS THIS RUN: SLIDE DOWN AND KEEP ON THE SNOW'
             : R.names.size < 6 ? 'NEW TRICKS RAISE THE MULTIPLIER: MIX THEM UP' : null;
     return { total: t, medal, lane: top, bestLine: best, bestLane: best > s.run.bestLine ? (s.lane || 'main') : s.run.bestLane, lanes: { ...lanes }, tags: { ...s.run.tags },
-      bestEntry: R.best ? { ...R.best } : null, tricks: R.tricks, different: R.names.size, peak: R.peak, tip };
+      bestEntry: R.best ? { ...R.best } : null, tricks: R.tricks, different: R.names.size, peak: R.peak, tip, hits: R.hits };
   };
   /** Air plan S1: the run so far (banked plus the open line). */
   s.runTotal = () => s.run.banked + lineTotal();

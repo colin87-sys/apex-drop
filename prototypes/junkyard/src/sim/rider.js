@@ -317,7 +317,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     hitId: null, hitAt: -9, // the last object that responded (it cannot again for DEFLECT.AGAIN s)
     hitGrace: 0, // s left of push-out-only after a respawn
     airKnock: null, // stage C4: { nx, nz, side } after a dead-on hit in the air: the landing leaves along the face
-    airBump: false, // stage C4: a BUMP in this air (the landing grade cap is stage C6's)
+    airBump: false, // stage C4: a BUMP in this air (stage C6: the landing grades CLEAN at best)
     events: [],
     stats: { pumps: 0, bursts: 0, respawns: 0, laps: 0, takeoffs: 0, landings: 0, minSpeed: Infinity, invalid: 0, walls: 0, hops: 0, grinds: 0, gaps: 0, bonks: 0, tows: 0, lifts: 0 },
     // this run (park v2): from the drop-in (or the lift) to the finish arch; `chain` is the TRIPLE CROWN's progress
@@ -749,6 +749,10 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (sev === 'bump') r.stagger = Math.max(r.stagger, DEFLECT.BUMP_STAGGER);
     const hard = sev === 'smack' || sev === 'knockback';
     if (hard) { r.stagger = COLLIDE.STAGGER; r.stats.smacks = (r.stats.smacks || 0) + 1; r.wallSmackAt = r.time; }
+    // stage C6 (plan 2.2, 2.4): a KNOCKBACK drops the trick chain a step; a BUMP or SMACK on a wall or trunk can be
+    // saved by a tap inside WALL_TAP_AFTER (a WALL TAP: the speed back to TAP_SAVE_KEEP, no stagger, no LINE cost)
+    if (sev === 'knockback') tricks.dropChain();
+    else if ((sev === 'bump' || sev === 'smack') && DEFLECT.TAP_SAVE_THICK.includes(w.thick)) jib.wallHit(r.time, { solid: w.id, save: { speed: hyp(vx, vz), sev } });
     r.stats.walls++;
     emit({ type: 'wall', solid: w.id, object: true, sev, smack: hard, thick: w.thick, mat: w.mat, I: out.I, turned: out.turned });
     if (hard) emit({ type: 'smack', id: w.id, kind: 'solid', part: 'body', ground: true, inverted: false, knockback: sev === 'knockback', speed: out.I, lost: Math.max(0, hyp(vx, vz) - out.speed), cancelled: false, x: r.x, y: r.y, z: r.z, nx: hnx, ny: 0, nz: hnz });
@@ -1049,6 +1053,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     const res = tricks.land(landOpts); // landOpts.on: a rail lock's stance (trick depth: spin ON)
     if (res.switched) r.switch = !r.switch;
     let grade = cased ? 'SKETCHY' : res.e < AIR.PERFECT_E && res.endedEarly >= AIR.PERFECT_EARLY ? 'PERFECT' : res.e < AIR.CLEAN_E ? 'CLEAN' : 'SKETCHY';
+    // collisions stage C6 (plan 2.4): a BUMP in the air caps the landing at CLEAN
+    if (r.airBump && grade === 'PERFECT') grade = 'CLEAN';
     // a STOMP saves a SKETCHY rotation (CLEAN, chain kept, no speed lost); a case it cannot save
     const saved = stomp === 'STOMPED' && grade === 'SKETCHY' && !cased && LANDING.SAVE;
     if (saved) grade = 'CLEAN';
@@ -1994,6 +2000,18 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (r.pressPop && r.pressPop.name) emit({ type: 'ollie', name: r.pressPop.name, charge });
       // W4: a tap just after meeting a box side on the snow is a WALL TAP: the speed back, and off along the wall
       const wt = jib.tap(r.time);
+      if (wt && wt.type === 'wall-tap' && wt.save) {
+        // collisions stage C6: the tap saves a BUMP or SMACK under the law: off the face at TAP_SAVE_KEEP of the
+        // speed before the hit, no stagger, and the hit no longer counts (score.js gives the LINE step back)
+        const sv = wt.save;
+        r.speed = clamp(Math.max(r.speed, sv.speed * DEFLECT.TAP_SAVE_KEEP), RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+        r.stagger = 0;
+        if (sv.sev === 'smack') r.stats.smacks = Math.max(0, (r.stats.smacks || 0) - 1);
+        r.wall = null;
+        emit({ type: 'wall-tap', solid: wt.solid, points: wt.points, saved: sv.sev });
+        takeoff(r.vy + wt.up, 'pop', { pop: true });
+        return;
+      }
       if (wt && wt.type === 'wall-tap') {
         r.speed = clamp(r.speed * wt.speedMul, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
         if (r.wall) r.heading = r.wall.target; // off along the wall
@@ -2193,6 +2211,8 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   const CONTACT_CB = {
     smack: () => { r.stagger = COLLIDE.STAGGER; r.stats.smacks = (r.stats.smacks || 0) + 1; return tricks.smack(); },
+    // collisions stage C6: a tap just before a BUMP or SMACK on a wall or trunk in the air is a WALL BONK (W5's rule)
+    wallBonk: (id) => { const wb = jib.wallHit(r.time, { air: true, solid: id }); if (wb) tricks.touched(); return wb; },
     tapRecent: () => r.time - r.tapAt <= COLLIDE.TAP_BUFFER,
   };
   /** The end of an air: a ceiling slide in progress ends with it. */

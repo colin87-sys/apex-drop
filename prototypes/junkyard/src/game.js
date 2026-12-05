@@ -461,7 +461,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         }
       }
       // (stage C3: a lighter hit on the snow: a BUMP shakes a little, a CLIP barely)
-      if ((e.type === 'wall' || e.type === 'air-hit') && e.sev === 'bump') { chase.shake(0.07); haptics.pulse(15); }
+      if ((e.type === 'wall' || e.type === 'air-hit') && e.sev === 'bump') { chase.shake(0.07); haptics.pulse(15); hud.note('BUMP', 600); }
       if ((e.type === 'wall' || e.type === 'air-hit') && e.sev === 'clip') chase.shake(0.03);
       if (e.type === 'rock-bump') { chase.shake(0.05); haptics.pulse(10); } // (C5: a low rock ridden over)
       // pipe plan P3 (2.10): the wall answers every input. At the take-off: POP, PERFECT POP or AIR with the height

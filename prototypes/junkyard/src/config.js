@@ -1273,6 +1273,12 @@ export const DEFLECT = {
   BOXED_N: 3, // this many knockbacks...
   BOXED_T: 4, // ... inside this many seconds: respawn('boxed')
   AIR_BACK: 4, // m/s: stage C4, a dead-on hit in the air comes back at most this fast across the ground
+  // stage C6 (plan 2.2, 2.4): the LINE steps a KNOCKBACK costs (of LINK's 8; a SMACK costs 1, today's rule), and the
+  // tap save: a tap inside JIB's WALL_BONK_BEFORE / WALL_TAP_AFTER of a BUMP or SMACK on a WALL or TRUNK is a WALL TAP
+  // (or WALL BONK in the air) that keeps TAP_SAVE_KEEP of the speed and costs nothing (a KNOCKBACK is never saved)
+  KNOCK_LINE: 4,
+  TAP_SAVE_KEEP: 0.92,
+  TAP_SAVE_THICK: ['wall', 'trunk'],
 };
 
 // World objects (junkyard-proto/v2-objects/FABLE-WORLD-OBJECTS-PLAN.md 4.1, stage W1): the sensors of
