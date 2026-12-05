@@ -7,11 +7,14 @@
 //   node tools/rider-jank.mjs --json out.json          also write the numbers
 //   node tools/rider-jank.mjs --strip dir [--landscape] [--scenario ...]   PNG frame strips (every 2nd frame,
 //                                                       rider-centred 260 px crops at 3x a phone's CSS size)
+//   node tools/rider-jank.mjs --ride                   only the ride report (FABLE-RIDE-LEAN-AND-FLOW-PLAN: J17 to
+//                                                       J25 on the ground windows: carveWeave, popCarve, ...)
+// Ground windows (GROUND_NAMES) work with --scenario too, in --fps (their ride numbers) and --strip.
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
-import { runScenario, scenarioMetrics, fullReport, verdicts, METRICS, JUDGED, SCENARIO_NAMES } from '../tests/jank.mjs';
+import { runScenario, scenarioMetrics, fullReport, verdicts, METRICS, JUDGED, SCENARIO_NAMES, SCENARIOS, groundMetrics, groundReport, rideVerdicts, RIDE_METRICS } from '../tests/jank.mjs';
 import { groundAt } from '../src/park/terrain.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -25,17 +28,26 @@ const jitter = +opt('jitter', 0);
 const json = opt('json');
 const strip = opt('strip');
 const landscape = !!opt('landscape');
+const rideOnly = !!opt('ride');
 
 const result = {};
 if (fpsList) {
   console.log('| scenario | fps | J1 | J1all | J2 | J3 | J4 | J5 | J6 | J7 move; bone | J8 | J9 thigh; arm | J12 | J13 | J14 | ms/frame |');
   console.log('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
   for (const s of names) for (const fps of fpsList) {
+    if (SCENARIOS[s].ground) {
+      const g = groundMetrics(runScenario(s, { fps, jitter, portrait: !landscape }));
+      result[`${s}@${fps}${jitter ? 'j' : ''}`] = g;
+      console.log(`| ${s} | ${fps} | roll max ${g.roll.toFixed(1)} deg, per frame ${g.dRoll.toFixed(2)}, 2nd diff ${g.ddRoll.toFixed(2)}; landmark per frame ${g.move.toFixed(1)} cm, 2nd diff ${g.acc.toFixed(1)}; hand-overs: roll step ${g.hand.toFixed(2)}, move ${g.handMove.toFixed(1)} cm |`);
+      continue;
+    }
     const m = scenarioMetrics(runScenario(s, { fps, jitter, portrait: !landscape }));
     result[`${s}@${fps}${jitter ? 'j' : ''}`] = m;
     const f = (v, n = 1) => v.toFixed(n);
     console.log(`| ${s} | ${fps}${jitter ? ` +-${jitter * 100}%` : ''} | ${f(m.J1)} | ${f(m.J1all)} | ${f(m.J2)} | ${f(m.J3)} | ${f(m.J4)} | ${f(m.J5)} | ${f(m.J6)} | ${f(m.J7move)}; ${f(m.J7bone)} | ${f(m.J8, 3)} | ${f(m.J9thigh, 0)}; ${f(m.J9arm, 0)} | ${f(m.J12, 2)} | ${f(m.J13)} | ${f(m.J14, 2)} | ${f(m.ms, 3)} |`);
   }
+} else if (rideOnly) {
+  printRide();
 } else if (!strip || opt('report')) {
   const rep = fullReport({ portrait: !landscape });
   const v = verdicts(rep);
@@ -52,6 +64,16 @@ if (fpsList) {
   const ms = Object.values(rep.per).map((m) => m.ms);
   console.log(`\nrider frame cost (animator + trick rotation, Node): mean ${(ms.reduce((a, b) => a + b, 0) / ms.length).toFixed(3)} ms per frame`);
   console.log(`judged on: ${Object.entries(JUDGED).map(([k, s]) => `${k} ${s.length === SCENARIO_NAMES.length ? 'all' : s.join('/')}`).join('; ')}`);
+  printRide();
+}
+function printRide() {
+  const g = groundReport({ portrait: !landscape });
+  const v = rideVerdicts(g);
+  result.ride = { per: g.per, j23: g.j23, verdicts: v };
+  console.log(`\nRide report (FABLE-RIDE-LEAN-AND-FLOW-PLAN 4.2: ground windows with the finger steering, ${landscape ? 'landscape' : 'portrait'}, 60 fps)\n`);
+  console.log('| # | Metric | Before (plan, 1.2 to 1.4) | Now | Pass | Stage | |');
+  console.log('|---|---|---|---|---|---|---|');
+  for (const M of RIDE_METRICS) console.log(`| ${M.id} | ${M.what} | ${M.before} | ${v[M.id].text} | ${M.limit} | P${M.stage} | ${v[M.id].ok ? 'pass' : 'FAIL'} |`);
 }
 if (json) fs.writeFileSync(json, JSON.stringify(result, null, 1));
 

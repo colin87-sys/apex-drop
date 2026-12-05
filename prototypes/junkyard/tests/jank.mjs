@@ -2,12 +2,15 @@
 // rider frame (src/render/riderFrame.js: interpolation, hang time, hit pause, the animator, the trick rotation)
 // and the chase camera headlessly by repeating what game.frame() does, on scripted airs, and measures the 14
 // smoothness metrics J1 to J14. Used by tests/riderJank.test.mjs and tools/rider-jank.mjs.
+// FABLE-RIDE-LEAN-AND-FLOW-PLAN (4.1, 4.2) adds `ground` scenarios (a stretch of riding with the steer scripted over
+// the autopilot's) and the ride metrics J17 to J25: the carve's lean, its motion, and the hand-overs with the
+// finger steering through a take-off, a landing or a rail.
 import * as THREE from 'three';
 import { createRider, popZoneAt } from '../src/sim/rider.js';
 import { createAutopilot } from '../src/sim/autopilot.js';
 import { SPAWN } from '../src/park/zones.js';
 import { createFixedStep } from '../src/sim/loop.js';
-import { createRiderFrame, snapRider, hangOf, PIVOT_Y, LEAN_ROLL } from '../src/render/riderFrame.js';
+import { createRiderFrame, snapRider, hangOf, PIVOT_Y } from '../src/render/riderFrame.js';
 import { createChaseCamera } from '../src/render/camera.js';
 import { riderWorld, mountWorld, ankleWorld, qmul, qaxis, qrot } from '../src/vendor/apex/ik.js';
 import { ANKLE_HEIGHT } from '../src/vendor/apex/vehicleRigs.js';
@@ -45,8 +48,30 @@ export const SCENARIOS = {
   tapGrabShort: { from: 'CRK0', script: (ta) => ({ flick: flickAt(ta, 0.1, 'left'), grabTap: onceAt(ta, 0.4, MUTE) }) },
   lateFlick: { from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 1.95, 'left') }) },
   threeFlicks: { from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.15, 'left') || flickAt(ta, 0.5, 'up') || flickAt(ta, 0.9, 'right') }) },
+  // FABLE-RIDE-LEAN-AND-FLOW-PLAN 4.1: ground windows. `ground`: { at (s of ride time the window starts), dur, steer
+  // (t from `at`, r, st: a scratch object) -> the finger's steer or null (the autopilot's), input (t, r, st) -> more
+  // input, spawn / speed / line (a spawn of its own; line null: no autopilot), sw (ride switch) }
+  carveWeave: { ground: { at: 8.8, dur: 2.6, steer: (t) => (Math.floor(t / 0.65) % 2 ? -1 : 1) } },
+  carveWeaveFast: { ground: { at: 8.8, dur: 2.6, steer: (t) => (Math.floor(t / 0.325) % 2 ? -1 : 1) } },
+  carveSine: { ground: { at: 8.8, dur: 2.6, steer: (t) => Math.sin(2 * Math.PI * t / 1.3) } },
+  carveHalf: { ground: { at: 8.8, dur: 2.6, steer: (t) => (Math.floor(t / 0.65) % 2 ? -0.5 : 0.5) } },
+  carveFlat: { ground: { at: 8.9, dur: 0.9, steer: () => 0 } },
+  carveHoldToe: { ground: { at: 8.9, dur: 0.9, steer: () => 1 } },
+  carveHoldHeel: { ground: { at: 8.9, dur: 0.9, steer: () => -1 } },
+  carveSwitch: { ground: { at: 8.9, dur: 0.9, steer: () => 1, sw: true } },
+  // steer held through a pop on the snow and its landing; through the first Sister's lip and its long landing
+  popCarve: { ground: { at: 14.0, dur: 2.2, steer: () => 1, input: (t, r, st) => ({ pop: t >= 0.6 && !st.popped && (st.popped = true) }) } },
+  popCarveHeel: { ground: { at: 14.0, dur: 2.2, steer: () => -1, input: (t, r, st) => ({ pop: t >= 0.6 && !st.popped && (st.popped = true) }) } },
+  lipCarve: { ground: { at: 16.6, dur: 4.4, steer: (t) => ((t >= 0.15 && t < 0.6) || (t > 2.0 && t < 4.0) ? 1 : null) } },
+  // steer 0.6 from the hop on to BTR0 to past its end (a boardslide column), and a slash with the steer held
+  railCarve: { ground: { at: 33.9, dur: 3.1, steer: (t, r, st) => ((st.hop ||= r.events.some((e) => e.type === 'hop' && e.rail === 'BTR0')) && t < 2.7 ? 0.6 : null) } },
+  slashCarve: { ground: { at: 9.0, dur: 1.6, steer: () => 1, input: (t, r, st) => ({ slash: t >= 0.6 && !st.slashed && (st.slashed = true) }) } },
+  // the pipe: 17 m/s across it at 45 deg, steer +1 held on the walls and in their airs
+  pipeCarve: { ground: { at: 0.2, dur: 6, spawn: { x: -85, z: 962, heading: 45 * Math.PI / 180 }, speed: 17, line: null, steer: (t, r) => (r.wallRide || r.mode === 'AIR' ? 1 : 0) } },
 };
-export const SCENARIO_NAMES = Object.keys(SCENARIOS);
+/** The airs (J1 to J16 run on these); GROUND_NAMES are the ride windows (J17 to J25). */
+export const SCENARIO_NAMES = Object.keys(SCENARIOS).filter((n) => !SCENARIOS[n].ground);
+export const GROUND_NAMES = Object.keys(SCENARIOS).filter((n) => SCENARIOS[n].ground);
 
 export const LANDMARKS = ['head', 'handL', 'handR', 'elbowL', 'elbowR', 'kneeL', 'kneeR', 'footL', 'footR', 'hips', 'chest'];
 const SKIP_BONES = new Set(['board', 'nose', 'tail', 'root']);
@@ -79,8 +104,10 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
   const realRandom = Math.random;
   Math.random = seeded(777); // the camera's shake seed
   try {
-    const r = createRider({ spawn: SPAWN });
-    const ap = createAutopilot({ line: 'main', railPops: true, tricks: false, pops: sc.pop ? (rr) => rr.mode !== 'AIR' && !!popZoneAt(rr.x, rr.z) : null });
+    const g = sc.ground || null, gst = {};
+    const r = createRider({ spawn: g?.spawn || SPAWN });
+    if (g?.speed != null) r.speed = g.speed;
+    const ap = g && g.line === null ? null : createAutopilot({ line: g?.line || 'main', railPops: true, tricks: false, pops: sc.pop ? (rr) => rr.mode !== 'AIR' && !!popZoneAt(rr.x, rr.z) : null });
     const rf = createRiderFrame();
     const anim = rf.anim, pose = anim.pose, L = pose.L;
     const W = portrait ? 390 : 844, H = portrait ? 844 : 390;
@@ -90,14 +117,22 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
     const events = [];
     const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step: (dt) => {
       prev = snapRider(r);
-      const inp = ap.input(r);
+      const inp = ap ? ap.input(r) : {};
       if (sc.tier != null && r.mode !== 'AIR') r.pendingSet = { tier: sc.tier };
-      if (t0 !== null && !sc.rail && r.mode === 'AIR' && landT === null) Object.assign(inp, sc.script(r.time - t0));
+      if (g) {
+        // the ground window: the finger's steer over the autopilot's from `at`
+        if (r.time >= g.at) {
+          const tg = r.time - g.at, st = g.steer ? g.steer(tg, r, gst) : null;
+          if (st != null) inp.steer = st;
+          if (g.input) Object.assign(inp, g.input(tg, r, gst));
+          if (g.sw) r.switch = true;
+        }
+      } else if (t0 !== null && !sc.rail && r.mode === 'AIR' && landT === null) Object.assign(inp, sc.script(r.time - t0));
       r.step(dt, inp);
     } });
     const rand = seeded(12345);
     const frames = [], pre = [];
-    const v = new THREE.Vector3(), qPiv = new THREE.Quaternion(), qHold = new THREE.Quaternion(), qLean = new THREE.Quaternion();
+    const v = new THREE.Vector3(), qPiv = new THREE.Quaternion(), qHold = new THREE.Quaternion(), qLean = new THREE.Quaternion(), qBoard = new THREE.Quaternion();
     const Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1);
     const P = [0, 0, 0], Q = [0, 0, 0, 1], hp = [0, 0, 0], hq = [0, 0, 0, 1], hj = [0, 0, 0];
     let wall = 0, ms = 0, msN = 0;
@@ -116,6 +151,7 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
         // animation plan A1 (as game.js): a PERFECT POP kept for the lip pauses at the lip, where the body moves
         if (e.type === 'pop-armed' && e.perfect) { hitPause = 0; hitAtLip = true; }
         if (e.type === 'takeoff') { if (hitAtLip && e.perfect) hitPause = FEEL.HIT_PAUSE; hitAtLip = false; }
+        if (g) { if (t0 !== null) events.push({ t: +(r.time - t0).toFixed(4), type: e.type, kind: e.kind, from: e.from, rail: e.rail }); continue; }
         if (t0 === null) {
           if (sc.from && e.type === 'takeoff' && e.from === sc.from) t0 = r.time;
           if (sc.pop && e.type === 'takeoff' && (e.kind === 'perfect-pop' || e.kind === 'pop') && r.landing && r.landing.time > 1.5) t0 = r.time;
@@ -126,6 +162,8 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
         }
         if (t0 !== null) events.push({ t: +(r.time - t0).toFixed(3), type: e.type, name: e.name, kind: e.kind, grade: e.grade, from: e.from, ...(e.type === 'land' && e.tricks ? { grabS: e.tricks.filter((k) => k.family === 'grab').reduce((a, k) => a + (k.time || 0), 0) } : {}) });
       }
+      if (g && t0 === null && r.time >= g.at) t0 = g.at;
+      if (g && t0 !== null && r.time > g.at + g.dur) done = true;
       const adt = held ? dt * 0.05 : Math.min(dt, 0.1) * hang;
       const c0 = performance.now();
       const out = rf.frame({ dt, adt, alpha, prev, now: snapRider(r), rider: r, zone: !!popZoneAt(r.x, r.z), portrait });
@@ -135,16 +173,17 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
       if (landT !== null && r.time > landT + 0.8) done = true;
       // frames before the window: keep the last 0.6 s (the rail window starts before the grind)
       const tDisp = r.time - (1 - alpha) * SIM.DT;
-      // the view's chain: holder (position, heading, squash) > pivot (PIVOT_Y, out.q) > body > lean > bones
+      // the view's chain: holder (position, heading, squash) > lean (out.roll, travel frame) > pivot (PIVOT_Y, out.q)
+      // > body > bones
       qPiv.fromArray(out.q);
       qHold.setFromAxisAngle(Y, -out.viewYaw);
-      qLean.setFromAxisAngle(Z, -p.lean * (LEAN_ROLL + FEEL.EDGE_ROLL));
+      qLean.setFromAxisAngle(Z, -out.roll);
       const sq = out.squash;
       cam.updateMatrixWorld();
       const body = {}, rel = {}, scr = {};
       const put = (k) => {
         body[k] = [P[0], P[1], P[2]];
-        v.set(P[0], P[1], P[2]).applyQuaternion(qLean); v.y -= PIVOT_Y; v.applyQuaternion(qPiv); v.y += PIVOT_Y;
+        v.set(P[0], P[1], P[2]); v.y -= PIVOT_Y; v.applyQuaternion(qPiv); v.y += PIVOT_Y; v.applyQuaternion(qLean);
         v.x *= 1 + sq * 0.5; v.y *= 1 - sq; v.z *= 1 + sq * 0.5;
         rel[k] = [v.x, v.y, v.z];
         v.applyQuaternion(qHold); v.x += p.x; v.y += p.y; v.z += -p.z;
@@ -154,6 +193,21 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
       for (const b of LANDMARKS) { riderWorld(pose, b, P, Q); put(b); }
       mountWorld(pose, 'noseTip', P, Q); put('nose');
       mountWorld(pose, 'tailTip', P, Q); put('tail');
+      // the ride metrics (J17, J22): the shoulders' midpoint, figure space; the board's roll on screen (its toe-side
+      // axis after the pivot and the roll, + toward up)
+      let sho = null, boardRoll = 0;
+      if (g) {
+        const aL = [0, 0, 0], aR = [0, 0, 0];
+        riderWorld(pose, 'armL', aL, Q); riderWorld(pose, 'armR', aR, Q);
+        P[0] = (aL[0] + aR[0]) / 2; P[1] = (aL[1] + aR[1]) / 2; P[2] = (aL[2] + aR[2]) / 2;
+        const sb = [P[0], P[1], P[2]];
+        v.set(P[0], P[1] - PIVOT_Y, P[2]).applyQuaternion(qPiv); v.y += PIVOT_Y; v.applyQuaternion(qLean);
+        sho = { body: sb, rel: [v.x, v.y, v.z] };
+        mountWorld(pose, 'bindFront', P, Q);
+        qBoard.fromArray(Q).premultiply(qPiv).premultiply(qLean);
+        v.set(1, 0, 0).applyQuaternion(qBoard);
+        boardRoll = Math.asin(Math.max(-1, Math.min(1, v.y))) * DEG;
+      }
       // a standing 1.7 m figure at the rider, on screen
       const a = new THREE.Vector3(p.x, p.y, -p.z).project(cam), b = new THREE.Vector3(p.x, p.y + 1.7, -p.z).project(cam);
       const stand = Math.abs(a.y - b.y) / 2;
@@ -180,10 +234,11 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
         omega: out.tp ? out.tp.omega : null, active: tr.active, grab: tr.grab, gb: tr.grabBlend,
         q: Array.from(pose.q), qPiv: out.q.slice(), body, rel, scr, stand, leg, twist, ankle,
         rL: anim.grabState ? anim.grabState.hands.L.r.x : 0, rR: anim.grabState ? anim.grabState.hands.R.r.x : 0, gname: anim.grabState ? anim.grabState.name : null,
+        roll: out.roll * DEG, steer: r.steer, sw: !!r.switch, onWall: !!r.wallRide, wallTheta: (r.wallTheta || 0) * DEG, grind: r.grind ? `${r.grind.kind}:${r.grind.style || ''}` : null, sho, boardRoll,
         clips: anim.clips(), camDist: Math.hypot(cam.position.x - p.x, cam.position.y - (p.y + 0.8), cam.position.z + p.z), fov: cam.fov,
       };
       if (keep) {
-        f.view = { x: p.x, y: p.y, z: p.z, yaw: out.viewYaw, lean: p.lean, trickQ: out.q.slice(), switch: r.switch, squash: sq, t: Array.from(pose.t) };
+        f.view = { x: p.x, y: p.y, z: p.z, yaw: out.viewYaw, roll: out.roll, lean: p.lean, trickQ: out.q.slice(), switch: r.switch, squash: sq, t: Array.from(pose.t) };
         f.cam = { pos: cam.position.toArray(), quat: cam.quaternion.toArray(), fov: cam.fov, aspect: W / H, W, H, hips: scr.hips };
       }
       if (t0 === null) { pre.push(f); if (pre.length > 0.6 * fps) pre.shift(); continue; }
@@ -317,6 +372,96 @@ export const JUDGED = {
   J15: ['tapGrabPeak', 'tapGrabLate', 'tapGrabShort'], J16: ['lateFlick', 'threeFlicks', 'tapGrabPeak'],
 };
 export const J10_PASS = 3, J11_PASS = { mean: 0.5, max: 3 };
+
+// ---- FABLE-RIDE-LEAN-AND-FLOW-PLAN 4.2: the ride metrics (J17 to J25) on the ground windows ----
+/** The spine's tilt across the travel (deg, + toward +x: into a right turn), hips to the shoulders' midpoint. */
+const spineTilt = (hips, sho) => Math.atan2(sho[0] - hips[0], sho[1] - hips[1]) * DEG;
+const HANDOVER = ['takeoff', 'land', 'grind', 'grind-end'];
+/** Per ground window: the roll, its steps, the hand-overs, the steady pose at the end. Distances in cm, angles in deg. */
+export function groundMetrics(run) {
+  const F = run.frames.filter((f) => f.t >= 0);
+  const m = { roll: 0, dRoll: 0, ddRoll: 0, move: 0, acc: 0, hand: 0, handMove: 0, poseRail: 0, poseSlash: 0, wallAngle: 0 };
+  const at = {};
+  const up = (k, v, f) => { if (v > m[k]) { m[k] = v; at[k] = `${f.t.toFixed(3)} ${f.mode}`; } };
+  const near = (f, types, a = -0.02, b = 0.3) => run.events.some((e) => types.includes(e.type) && f.t >= e.t + a && f.t <= e.t + b);
+  const slash = run.events.find((e) => e.type === 'slash');
+  for (let i = 0; i < F.length; i++) {
+    const b = F[i], a = F[i - 1], c = F[i + 1];
+    up('roll', Math.abs(b.roll), b);
+    if (b.onWall) up('wallAngle', Math.min(Math.abs(Math.abs(b.wallTheta) - Math.abs(b.boardRoll)), 90), b);
+    if (!a) continue;
+    let move = 0, pose = 0;
+    for (const k of Object.keys(b.rel)) { move = Math.max(move, dist3(a.rel[k], b.rel[k])); pose = Math.max(pose, dist3(a.body[k], b.body[k])); }
+    const ride = a.mode === 'RIDE' && b.mode === 'RIDE';
+    if (ride) { up('dRoll', Math.abs(b.roll - a.roll), b); up('move', move * 100, b); }
+    if (ride && c && c.mode === 'RIDE') {
+      up('ddRoll', Math.abs(c.roll - 2 * b.roll + a.roll), b);
+      let acc = 0; for (const k of Object.keys(b.rel)) acc = Math.max(acc, acc3(a.rel[k], b.rel[k], c.rel[k]));
+      up('acc', acc * 100, b);
+    }
+    if (near(b, HANDOVER)) { up('hand', Math.abs(b.roll - a.roll), b); up('handMove', move * 100, b); }
+    if (b.mode === 'GRIND' || near(b, ['grind', 'grind-end'], -0.02, 0.3)) up('poseRail', pose * 100, b);
+    if (slash && b.t >= slash.t - 0.02 && b.t <= slash.t + 0.6) up('poseSlash', pose * 100, b);
+  }
+  const e = F.at(-1);
+  m.end = { roll: e.roll, steer: e.steer, headX: e.rel.head[0] * 100, hipsX: e.rel.hips[0] * 100, spineRel: spineTilt(e.rel.hips, e.sho.rel), spineBody: spineTilt(e.body.hips, e.sho.body) };
+  return { ...m, at };
+}
+
+/** The ride metrics' rows: stage is the plan's (P1 to P5); RIDE_DONE in tests/riderJank.test.mjs makes them hard. */
+export const RIDE_METRICS = [
+  { id: 'J17', what: 'carve lean: whole-figure roll on screen, max over the ground windows (deg)', before: '38.4', limit: '<= 30', stage: 1,
+    value: (g) => Math.max(...Object.values(g).map((x) => x.roll)), pass: (v) => v <= 30, show: (v) => v.toFixed(1) },
+  { id: 'J17b', what: 'carve lean, the body: spine on screen less its neutral, share of the roll; head to the side, toe / heel (cm)', before: '1.6; 100 / 88', limit: '<= 0.6; <= 65', stage: 2,
+    value: (g) => {
+      const n = g.carveFlat.end.spineBody, sh = (x) => Math.abs(x.end.spineRel - n) / Math.max(1e-6, Math.abs(x.end.roll));
+      return { share: Math.max(sh(g.carveHoldToe), sh(g.carveHoldHeel)), toe: Math.abs(g.carveHoldToe.end.headX), heel: Math.abs(g.carveHoldHeel.end.headX) };
+    }, pass: (v) => v.share <= 0.6 && v.toe <= 65 && v.heel <= 65, show: (v) => `${v.share.toFixed(2)}; ${v.toe.toFixed(0)} / ${v.heel.toFixed(0)}` },
+  { id: 'J18', what: 'roll per frame on the snow, max (deg); its second difference (deg)', before: '6.4; 3.3 to 6.4', limit: '<= 4.5; <= 1.0', stage: 1, on: ['carveWeave', 'carveWeaveFast', 'carveSine', 'carveHalf'],
+    value: (g, on) => ({ d: Math.max(...on.map((n) => g[n].dRoll)), dd: Math.max(...on.map((n) => g[n].ddRoll)) }), pass: (v) => v.d <= 4.5 && v.dd <= 1.0, show: (v) => `${v.d.toFixed(2)}; ${v.dd.toFixed(2)}` },
+  { id: 'J19', what: 'no snap: roll step in a frame within 0.3 s of a take-off, landing, grind start or end, steer held (deg)', before: '19.2', limit: '<= 4', stage: 1, on: ['popCarve', 'popCarveHeel', 'lipCarve', 'railCarve'],
+    value: (g, on) => Math.max(...on.map((n) => g[n].hand)), pass: (v) => v <= 4, show: (v) => v.toFixed(2) },
+  { id: 'J20', what: 'the same windows: landmark move a frame, figure space (cm)', before: '24 to 46', limit: '<= 10 (P1), <= 8 (P3)', stage: 1, on: ['popCarve', 'popCarveHeel', 'lipCarve'],
+    value: (g, on) => Math.max(...on.map((n) => g[n].handMove)), pass: (v) => v <= 10, show: (v) => v.toFixed(1) },
+  { id: 'J21', what: 'ground weave: landmark move a frame, figure space (cm); second difference (cm)', before: '18.6; 9.2 to 15.2', limit: '<= 10; <= 3', stage: 1, on: ['carveWeave', 'carveSine', 'carveHalf'],
+    value: (g, on) => ({ d: Math.max(...on.map((n) => g[n].move)), dd: Math.max(...on.map((n) => g[n].acc)) }), pass: (v) => v.d <= 10 && v.dd <= 3, show: (v) => `${v.d.toFixed(1)}; ${v.dd.toFixed(1)}` },
+  { id: 'J22', what: 'switch: the hips on the inside of the turn (cm, + inside)', before: '-38', limit: '>= +10', stage: 1,
+    value: (g) => g.carveSwitch.end.hipsX * Math.sign(g.carveSwitch.end.steer || 1), pass: (v) => v >= 10, show: (v) => v.toFixed(0) },
+  { id: 'J23', what: 'ground carve at 30 against 120 fps: figure-space landmarks, mean / max (cm)', before: 'not measured', limit: '<= 0.5 / <= 3', stage: 1,
+    value: (g, on, rep) => rep.j23, pass: (v) => v.mean <= 0.5 && v.max <= 3, show: (v) => `${v.mean.toFixed(2)} / ${v.max.toFixed(1)}` },
+  { id: 'J24', what: 'rails and the slash: pose-only landmark move a frame (cm): rail; slash', before: 'rail 29.4 and 30.7; slash 26.2', limit: '<= 8', stage: 4,
+    value: (g) => ({ rail: g.railCarve.poseRail, slash: g.slashCarve.poseSlash }), pass: (v) => v.rail <= 8 && v.slash <= 8, show: (v) => `${v.rail.toFixed(1)}; ${v.slash.toFixed(1)}` },
+  { id: 'J25', what: "pipe walls: the board's angle to the wall under it, max over a wall ride (deg)", before: '85', limit: '<= 25', stage: 5,
+    value: (g) => g.pipeCarve.wallAngle, pass: (v) => v <= 25, show: (v) => v.toFixed(1) },
+];
+
+/** J23's pair: figure-space landmarks at the same shown time, 30 against 120 fps. */
+export function fpsDifferenceRel(A, B, keys = ['handL', 'handR', 'hips', 'kneeL', 'kneeR', 'head', 'nose', 'tail']) {
+  const at = (F, t, k) => { let i = 1; while (i < F.length - 1 && F[i].td < t) i++; const a = F[i - 1], b = F[i]; const u = Math.min(1, Math.max(0, (t - a.td) / Math.max(1e-6, b.td - a.td))); return a.rel[k].map((x, j) => x + (b.rel[k][j] - x) * u); };
+  const FA = A.frames, FB = B.frames;
+  let worst = 0, sum = 0, n = 0;
+  const end = Math.min(FA.at(-1).td, FB.at(-1).td) - 0.05;
+  for (let t = 0.1; t < end; t += 1 / 60) for (const k of keys) { const d = dist3(at(FA, t, k), at(FB, t, k)); sum += d; n++; worst = Math.max(worst, d); }
+  return { mean: (sum / n) * 100, max: worst * 100 };
+}
+
+/** The ride report: every ground window at 60 fps, and J23's 30 / 120 fps pair on the square weave. */
+export function groundReport({ scenarios = GROUND_NAMES, portrait = true } = {}) {
+  const per = {};
+  for (const s of scenarios) per[s] = groundMetrics(runScenario(s, { fps: 60, portrait }));
+  const j23 = fpsDifferenceRel(runScenario('carveWeave', { fps: 30 }), runScenario('carveWeave', { fps: 120 }));
+  return { per, j23 };
+}
+
+/** The ride metrics' pass / fail: { id: { ok, value, text } }. */
+export function rideVerdicts(g) {
+  const out = {};
+  for (const M of RIDE_METRICS) {
+    const v = M.value(g.per, M.on, g);
+    out[M.id] = { ok: M.pass(v), value: v, text: M.show(v) + (M.on ? ` (${M.on.join(', ')})` : '') };
+  }
+  return out;
+}
 
 /** Everything: every scenario at 60 fps (portrait), J10's three runs, J11's 30 / 120 fps pairs. */
 export function fullReport({ scenarios = SCENARIO_NAMES, portrait = true } = {}) {

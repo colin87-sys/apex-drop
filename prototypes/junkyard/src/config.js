@@ -956,6 +956,29 @@ export const FEEL = {
   SWISH_GAP: 1.2,
 };
 
+// ---- The drawn carve (FABLE-RIDE-LEAN-AND-FLOW-PLAN.md 2.2; src/render/carveLean.js). Render only: the
+// simulation's r.lean still feeds the tracks, the spray and the sound. The whole figure (board included) rolls by
+// the edge, capped, scaled with speed and eased on a critically damped spring; the torso leans back by ANGULATE of
+// it, so the legs show the edge and the upper body stays quiet.
+export const CARVE = {
+  ROLL_MAX: 27 * DEG, // board roll at full steer at speed (owner decision 1; was 38.4 deg with no cap)
+  ROLL_HARD: 30 * DEG, // a clamp after the spring: the cap the jank gate J17 checks
+  SLOW_SHARE: 0.55, V_SLOW: 4, V_FULL: 14, // K(speed): 55% of the roll at walking pace, smoothstep to all of it by 14 m/s
+  T_ROLL: 0.12, // s, the spring's 80% time on the snow (edge to edge about 0.3 s)
+  T_LEAD: 0.07, // s, the lead spring (head and hips, stage P2)
+  T_BODY: 0.18, // s, the torso's counter-lean follows the roll on this
+  T_OFF: 0.22, // s, off the snow (take-off, on to a rail, a lip trick)
+  // s: a touchdown. The mode's share comes back from the air's over ON_FOR, eased in (the landing's fold owns the
+  // first frames: a long landing's head moved 12 cm a frame with the share back in one step), on a T_ON spring
+  T_ON: 0.16, ON_FOR: 0.4,
+  T_SET: 0.15, // s, a pause or a lip stall
+  SUB_DT: 1 / 240, // s, the springs' fixed sub-step (the same roll at 30 and 120 frames a second)
+  // the target's share of the snow's law in each mode (modes change the target, never the value)
+  M: { RIDE: 1, WALL: 1, AIR: 0.35, AIR_TRICK: 0, RAIL_5050: 0.3, RAIL_STYLE: 0, TOW: 0.4, PRESS: 0.3, LIP: 0, PAUSED: 0 },
+  ANGULATE: 0.45, // the spine (hips to shoulders, turned at the torso joint) leans back by this share of the roll
+  HEAD_LEVEL: 0.5, // the head rolls back by this share of what is left, so the eyes stay near level
+};
+
 // ---- Feel profiles (feel plan 3.4): 'calm' is the default (the values written above); ?feel=arcade puts back the
 // values from before the plan. Each profile lists only what differs from the defaults, by block.
 export const FEEL_PROFILES = {

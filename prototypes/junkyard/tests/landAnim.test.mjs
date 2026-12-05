@@ -48,8 +48,18 @@ function landing({ air = 1.6, land = {}, after = 2.2, ride = {}, at = null } = {
   }
   return { rest, out, clips, reach, worst, a };
 }
-/** Seconds after touchdown the hips stay at least `dy` under riding height (the longest such stretch's end). */
-const lowFor = (r, dy) => { let end = 0; for (const o of r.out) if (o.hips < r.rest - dy) end = o.t; return end; };
+/**
+ * Seconds after touchdown the hips stay at least `dy` under riding height (the longest such stretch's end). (It took
+ * the last low sample until FABLE-RIDE-LEAN-AND-FLOW-PLAN's carve keys: their deeper knees take the carve out's own
+ * dip, a separate and shorter stretch about 0.3 s after the stand-up, under 6 cm too.)
+ */
+const lowFor = (r, dy) => {
+  let best = 0, bestEnd = 0, start = null;
+  for (const o of r.out) {
+    if (o.hips < r.rest - dy) { if (start === null) start = o.t; if (o.t - start >= best) { best = o.t - start; bestEnd = o.t; } } else start = null;
+  }
+  return bestEnd;
+};
 
 test('a long landing holds the low ride 0.5 to 1 s, then stands up; a short hop does not hold', () => {
   for (const grade of ['CLEAN', 'PERFECT', 'STOMPED', 'SKETCHY']) {

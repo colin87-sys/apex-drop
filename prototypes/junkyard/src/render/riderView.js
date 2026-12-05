@@ -1,8 +1,8 @@
 // The rider on screen: the runtime-built skinned figure and board (riderModel.js) on a three.js skeleton driven
 // by the animator's Pose (riderAnim.js). Three draw calls: the toon body, its ink hull and its live shadow.
 //
-//   holder (park position, heading) -> pivot (at the hips: trick rotation, switch) -> body (back down) ->
-//   lean (roll into the carve) -> the skeleton's top bones (root, board) and the skinned meshes
+//   holder (park position, heading) -> lean (roll into the carve, about the travel axis at the feet) -> pivot (at
+//   the hips: trick rotation, switch) -> body (back down) -> the skeleton's top bones (root, board) and the meshes
 //
 // Shading: the props' toon steps (100% / 72% / violet 55%), the park's cast shadows, and a warm rim light on the
 // sun side. Cloth (the hoodie hem, hood, drawstrings and pant legs) flutters with speed in the vertex shader,
@@ -13,9 +13,9 @@ import { buildRiderGeometry, RIDER_BONES, BIND } from './riderModel.js';
 import { TOY_PARENT, TOY_REST } from '../vendor/apex/rig.js';
 import { VEHICLE_RIGS } from '../vendor/apex/vehicleRigs.js';
 import { GLSL_COMMON, GLSL_SHADOW, withShared } from './shaderLib.js';
-import { LIGHT, PALETTE, FEEL } from '../config.js';
+import { LIGHT, PALETTE } from '../config.js';
 import { groundAt, normalAt } from '../park/terrain.js';
-import { PIVOT_Y, LEAN_ROLL } from './riderFrame.js';
+import { PIVOT_Y } from './riderFrame.js';
 
 export const RIDER_LOOK = {
   RIM: '#FFC98A', // warm rim on the sun side
@@ -23,7 +23,6 @@ export const RIDER_LOOK = {
   SHADE: [0.4, 0.38, 0.52], // the deepest toon step (linear): the props use (0.27, 0.25, 0.43); lifted so the cream hoodie stays cream on the shadow side
   FLUTTER_MAX: 0.025, // m
   FLUTTER_FROM: 6, FLUTTER_FULL: 22, // m/s
-  LEAN_ROLL, // share of the simulation's lean the whole figure rolls by (the clips lean the body too)
 };
 
 
@@ -217,9 +216,11 @@ export function createRiderView(scene, { geometry = null, shadowKind = 'map' } =
   pivot.position.y = PIVOT_Y;
   const body = new THREE.Group();
   body.position.y = -PIVOT_Y;
+  // FABLE-RIDE-LEAN-AND-FLOW-PLAN P1: the roll group sits outside the trick pivot (holder > lean > pivot > body), so
+  // the roll is in the travel frame and a switch rider (the pivot turned 180 deg) leans into the turn as well
   const lean = new THREE.Group();
-  holder.add(pivot); pivot.add(body); body.add(lean);
-  for (const t of tops) lean.add(t);
+  holder.add(lean); lean.add(pivot); pivot.add(body);
+  for (const t of tops) body.add(t);
   const mats = { toon: toonMaterial(), ink: inkMaterial(), shadow: shadowMaterial() };
   // the live shadow only shows the silhouette on the snow: a coarser copy of the rider (about 60% of the triangles)
   const shadowGeo = buildRiderGeometry({ ao: false, detail: SHADOW_DETAIL }).geometry;
@@ -227,7 +228,7 @@ export function createRiderView(scene, { geometry = null, shadowKind = 'map' } =
     const m = new THREE.SkinnedMesh(g, mat);
     m.name = name;
     m.frustumCulled = false;
-    lean.add(m);
+    body.add(m);
     m.bind(skeleton, new THREE.Matrix4());
     return m;
   };
@@ -275,13 +276,16 @@ export function createRiderView(scene, { geometry = null, shadowKind = 'map' } =
       if (color) u.uGlow.value.set(color);
       u.uGlowK.value = Math.max(0, Math.min(1, k || 0));
     },
-    /** Place from a rider pose { x, y, z, yaw, lean, trickQ? [x, y, z, w] or trick, switch, speed, ground? { y } } in park axes. */
+    /**
+     * Place from a rider pose { x, y, z, yaw, roll, trickQ? [x, y, z, w] or trick, switch, speed, ground? { y } } in
+     * park axes. roll: rad, + into a right turn (riderFrame's out.roll, from carveLean.js).
+     */
     update(p, dt = 0) {
       time += dt;
       holder.position.set(p.x, p.y, -p.z);
       holder.rotation.set(0, -p.yaw, 0);
-      // fun pass 1a: the board rolls onto its edge in a carve (FEEL.EDGE_ROLL on top of the clip's own lean)
-      lean.rotation.set(0, 0, -p.lean * (RIDER_LOOK.LEAN_ROLL + FEEL.EDGE_ROLL));
+      // the board rolls onto its edge in a carve: capped, speed-scaled and springed (carveLean.js)
+      lean.rotation.set(0, 0, -(p.roll || 0));
       // fun pass 1g: landing squash about the feet (p.squash 0..1)
       const sq = p.squash || 0;
       holder.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);

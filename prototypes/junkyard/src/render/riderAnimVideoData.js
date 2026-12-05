@@ -47,12 +47,15 @@ function slide(end, pitch, dx, dy, blunt = false) {
 export const VIDEO_MEASURED = {
   ride,
   air,
-  // carves: no window of its own in the tracking (the chase camera hides the edge); the ride's numbers, deeper
-  // and leaning over the edge, the inside hand low
-  carveToe: { ...ride, hip: [0.08, 0.7, 0], kneeFlex: d(70), bend: d(22), lean: d(12), yaw: 0.34, head: [0.72, 0.22],
-    aL: [0.45, -0.85, 0.35], aR: [0.5, -0.6, -0.15] },
-  carveHeel: { ...ride, hip: [-0.08, 0.7, 0], kneeFlex: d(72), bend: d(2), lean: d(4), yaw: 0.5, head: [0.72, 0.08],
-    aL: [0.45, -0.55, 0.45], aR: [0.4, -0.7, 0.2] },
+  // carves: no window of its own in the tracking (the chase camera hides the edge). FABLE-RIDE-LEAN-AND-FLOW-PLAN
+  // 2.3: the board shows the edge (the view's roll), the legs carry it: knees deeper, the hips over the edge. Toeside
+  // the chest stays up and the knees drive forward (was a 22 deg fold at the waist over the toes); heelside the
+  // rider sits back with the chest over the knees. The hands: toeside the front hand forward and level, the back
+  // hand out over the heel edge; heelside both forward of the chest
+  carveToe: { ...ride, hip: [0.10, 0.7, 0], kneeFlex: d(78), bend: d(6), lean: d(6), yaw: 0.40, twist: d(20), head: [0.72, 0.20],
+    aL: [0.50, -0.55, 0.30], aR: [0.55, -0.45, -0.10] },
+  carveHeel: { ...ride, hip: [-0.10, 0.7, 0], kneeFlex: d(82), bend: d(16), lean: d(12), yaw: 0.5, twist: d(20), head: [0.72, 0.10],
+    aL: [0.50, -0.50, 0.45], aR: [0.45, -0.55, 0.30] },
   // tuck and the gold-zone preload: the compression before a pop on the pipe's walls (309.1 to 311.2 s): knees
   // 75 to 90 deg, spine 40 to 50, arms back and low
   tuck: { ...ride, kneeFlex: d(92), bend: d(26), lean: d(16), yaw: 0.55, twist: d(24), head: [0.6, -0.15],

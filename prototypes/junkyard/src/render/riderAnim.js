@@ -44,7 +44,7 @@
 //   never used             board_bail_faceplant, board_bail_backslam, board_getup (no bail state),
 //                          board_uber_superman, board_uber_onefoot (their feet leave the bindings)
 import { boardPack } from './animPack.js';
-import { LANDFX, TRICK } from '../config.js';
+import { LANDFX, TRICK, CARVE } from '../config.js';
 import { videoClips } from './riderAnimClips.js';
 import { sampleClip } from '../vendor/apex/library.js';
 import { Pose, maskFor } from '../vendor/apex/pose.js';
@@ -71,7 +71,8 @@ function crit(sp, to, T, dt) {
 export const ANIM = {
   BLEND_RATE: 9, // base clip weights ease toward their targets at this rate (1/s)
   TUCK_FROM: 16, TUCK_FULL: 20, // m/s
-  CARVE_GAIN: 1.25, // steer -> carve clip weight
+  CARVE_GAIN: 1.0, // steer -> carve clip weight, when no carve signal is given (riderFrame gives one: the clips then
+  // follow its springed edge, so the clip and the board's roll arrive together)
   CROUCH_LAND: 0.11, // the landing's kick of the crouch (x 6 m/s per m, scaled by the drop), springing back
   // feel plan 3.2: big drops sink deeper and come up slower. The landing's sink is SINK_PER_KICK x the kick
   // (CROUCH_LAND, growing to CROUCH_LAND_BIG from 4 m to CROUCH_BIG_DROP), reached on a critically damped spring
@@ -98,7 +99,8 @@ export const ANIM = {
   CHECK_ARMS: 0.5, CHECK_IN: 0.15, CHECK_OUT: 0.25, // rad and s: a check opens the arms out to the sides
   CROUCH_CARVE: 0.05, // m of crouch at full steer at speed
   LOCK_CROUCH: 0.05, // m: pipe plan P3, the crouch up a locked wall
-  LEAN_BODY: 0.22, // rad of upper-body lean into a turn (the view rolls the whole figure too)
+  // (LEAN_BODY, the upper body's lean further into a turn, is gone: FABLE-RIDE-LEAN-AND-FLOW-PLAN P1 counter-leans it
+  // by CARVE.ANGULATE of the view's roll instead)
   HEAD_LOOK: 0.55, // rad, the most the head turns toward where the rider is going
   ROCKET: false, // a long method may become a rocket air. Off: its entry (the second hand crossing to the toe edge
   // while the board pitches 45 deg) turns the upper arm 68 deg in a frame and twists the back thigh 71 deg (J3 126,
@@ -447,7 +449,8 @@ export function createRiderAnim() {
       } else if (s.mode === 'GRIND') {
         set('board_tuck', 1); // the tow
       } else {
-        const st = clamp(steer * ANIM.CARVE_GAIN, -1, 1);
+        // (FABLE-RIDE-LEAN-AND-FLOW-PLAN 2.3: by the carve's springed edge, plus the ride-out carve's bump)
+        const st = s.carve ? clamp(s.carve.edge + (steer - s.steer), -1, 1) : clamp(steer * ANIM.CARVE_GAIN, -1, 1);
         // regular stance: the toes face the rider's right, so a right turn is a toeside carve (flipped when switch)
         const toe = s.switch ? -st : st;
         const tuck = smooth01((s.speed - ANIM.TUCK_FROM) / (ANIM.TUCK_FULL - ANIM.TUCK_FROM));
@@ -602,9 +605,19 @@ export function createRiderAnim() {
       const sinking = sinkT < ANIM.SINK_DOWN + sinkHold;
       crit(sinkSp, sinking ? -sinkDepth : 0, sinking ? ANIM.SINK_DOWN : ANIM.SINK_UP, dt);
       pose.t[L.tindex.root * 3 + 1] += Math.max(-ANIM.CROUCH_MAX, Math.min(0, crouch) + Math.min(0, sinkSp.x));
-      // 2. lean: the upper body leans into the turn (body space roll about the travel axis)
-      const lean = s.mode === 'RIDE' ? -steer * ANIM.LEAN_BODY * (s.switch ? -1 : 1) : 0;
-      if (Math.abs(lean) > 1e-3) rotateBody(pose, 'torso', 0, 0, 1, lean);
+      // 2. counter-lean (FABLE-RIDE-LEAN-AND-FLOW-PLAN P1): the view rolls the whole figure by the carve's roll
+      // (carveLean.js, in the travel frame); the spine (turned at the torso joint, so the hips-to-shoulders line
+      // carries it: the chest's own joint sits by the shoulders) leans back by CARVE.ANGULATE of it on its own spring
+      // (T_BODY), and the head by HEAD_LEVEL of what is left, so the legs show the edge and the upper body stays
+      // quiet. Body space: the pivot turns switch riders 180 deg, so the travel axis is body -z there. In every
+      // mode, through the spring (the roll's own target goes to 0 in tricks, lip stalls and styled rails)
+      if (s.carve) {
+        const back = s.carve.body * (s.switch ? -1 : 1);
+        if (Math.abs(back) > 1e-4) {
+          rotateBody(pose, 'torso', 0, 0, 1, back * CARVE.ANGULATE);
+          rotateBody(pose, 'head', 0, 0, 1, back * (1 - CARVE.ANGULATE) * CARVE.HEAD_LEVEL);
+        }
+      }
       // 3. head look: toward the turn on snow (in the air the rotation layer below owns the head)
       const lookT = s.mode === 'RIDE' ? clamp(-steer, -1, 1) : 0;
       look = approach(look, lookT * ANIM.HEAD_LOOK, 6, dt);
