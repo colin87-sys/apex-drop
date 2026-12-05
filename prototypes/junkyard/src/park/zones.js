@@ -104,6 +104,7 @@ function lineXAt(pts, pz) {
 }
 /** 'yard', 'main' or 'courts' for a point. */
 export function laneAt(px, pz) {
+  if (!LANE_PTS[0] || !LANE_PTS[2]) return 'main'; // a map without the yard and courts lanes (the Glacier) has one lane
   const xs = LANE_PTS.map((p) => lineXAt(p, pz));
   // lines within 8 m of the main one are the main lane there
   let best = 1, bd = Math.abs(px - xs[1]);

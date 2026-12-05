@@ -99,7 +99,7 @@ function sbxLine() {
   for (const [, a, b] of GATE_ORDER) pts.push([(p[a].px + p[b].px) / 2, (p[a].pz + p[b].pz) / 2]);
   return densify(pts, 10);
 }
-export const LINES = ACTIVE ? { fall: RUN_LINES.fall.pts, sbx: sbxLine(), A: RUN_LINES.A.pts, B: RUN_LINES.B.pts, C: RUN_LINES.C.pts, E: RUN_LINES.E.pts, F: RUN_LINES.F.pts, D: RUN_LINES.D.pts } : {};
+export const LINES = ACTIVE ? { main: RUN_LINES.A.pts, fall: RUN_LINES.fall.pts, sbx: sbxLine(), A: RUN_LINES.A.pts, B: RUN_LINES.B.pts, C: RUN_LINES.C.pts, E: RUN_LINES.E.pts, F: RUN_LINES.F.pts, D: RUN_LINES.D.pts } : {};
 export const START_PAD = { id: 'S0', name: 'Lift top', px0: -2, px1: 2, pz0: 0, pz1: 4 }; // a footprint only (the real start is the lift top station)
 export const CHECKPOINTS = [];
 // finish: the lift bottom station, a zone of 45 m around it, or pz above 1700 (PLAN 3.4)

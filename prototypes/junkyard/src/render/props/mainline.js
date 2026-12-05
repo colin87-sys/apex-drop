@@ -888,7 +888,7 @@ export function buildMainlineProps() {
     solidProp(pick((s.pz0 + s.pz1) / 2, (s.px0 + s.px1) / 2), s, b, i);
   });
   for (const k of KICKERS) {
-    if (!k.zone || k.zone === 'garden') continue;
+    if (!k.zone || k.zone === 'garden' || k.noProps) continue; // (noProps: the Glacier's kickers are dressed by render/props/glacier.js)
     const pb = pick(k.c[1], k.c[0]);
     // zone themes Z3a: a natural-skin kicker has no paint and no flags, one wand at its lip (naturalLip)
     const natural = !SKINS[skinOf(k)].paint;
@@ -922,8 +922,8 @@ export function buildMainlineProps() {
   }
   for (const l of PAINT_LINES) paintLine(pick(l.pz, (l.px0 + l.px1) / 2), l);
   for (const p of PAINT_PATHS) paintPath(pick(p.pts[0][1], p.pts[0][0]), p);
-  finishArch(pick(FINISH.pz), FINISH);
-  for (const g of LIFT_GATES) liftGate(pick(g.at[1], g.at[0]), g);
+  if (!FINISH.noArch) finishArch(pick(FINISH.pz), FINISH);
+  if (MAP_ID === 'junkyard') for (const g of LIFT_GATES) liftGate(pick(g.at[1], g.at[0]), g);
   // world objects (stage W2): rings, taps, rocks, gates, spray targets, in their own small builders (120 m of a zone),
   // so a ring standing off to the side does not stretch a zone builder's bounds and keep it drawn when out of view
   buildObjectProps((pz, px = 0) => (builders[`objects:${zoneKey(pz, px)}:${Math.floor(pz / 120)}`] ||= new PropBuilder()), 'mountain');
