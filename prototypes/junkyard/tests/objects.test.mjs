@@ -206,10 +206,10 @@ test(`objects N1: the ${GOLD_DOTS} gold dots of each GOLD arc lie on its PERFECT
   }
 });
 
-test('objects: only the sim, the colliders, the object props and the sounds read the objects (W1: src/sim/objects.js; W2: render/props/objects.js, objectIds.js, audio/sfx.js; C2: park/colliders.js)', () => {
+test('objects: only the sim, the colliders, the object props and the sounds read the objects (W1: src/sim/objects.js; W2: render/props/objects.js, objectIds.js, audio/sfx.js; C2: park/colliders.js; C5: sim/touches.js)', () => {
   const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
   const users = [];
   const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.js$/.test(e.name) && /from '[^']*park\/objects\.js'|from '\.\/layout\/objects\.js'/.test(fs.readFileSync(p, 'utf8'))) users.push(path.relative(root, p)); } };
   walk(root);
-  assert.deepEqual(users.sort(), ['audio/sfx.js', 'park/colliders.js', 'park/objects.js', 'render/props/objectIds.js', 'render/props/objects.js', 'sim/objects.js']);
+  assert.deepEqual(users.sort(), ['audio/sfx.js', 'park/colliders.js', 'park/objects.js', 'render/props/objectIds.js', 'render/props/objects.js', 'sim/objects.js', 'sim/touches.js']);
 });

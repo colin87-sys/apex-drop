@@ -12,7 +12,9 @@ import { mulberry32 } from '../src/park/layout.js';
 const DT = 1 / 120, DEG = Math.PI / 180;
 const W = (id) => GROUND_WALLS.find((w) => w.id === id);
 /** Inside an object on the snow: in its circle (a trunk, a mast) or its box or fence footprint. */
-const isInside = (r) => { const w = wallAt(r.x, r.z, r.y); return !!w && (!w.round || Math.hypot(r.x - w.round.x, r.z - w.round.z) < w.round.r); };
+// (a wall whose top is within RIDE.BOX_HOP_MIN of the feet is ridden over, as a box's edge is: a low rock's corner on a
+// slope, stage C5)
+const isInside = (r) => { const w = wallAt(r.x, r.z, r.y); return !!w && w.y1 - r.y > RIDE.BOX_HOP_MIN && (!w.round || Math.hypot(r.x - w.round.x, r.z - w.round.z) < w.round.r); };
 /** Its centre, and the heading across its thin side. */
 const centre = (w) => (w.round ? [w.round.x, w.round.z] : w.kind === 'seg' ? [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2] : [(w.px0 + w.px1) / 2, (w.pz0 + w.pz1) / 2]);
 const across = (w) => (w.kind === 'seg' ? Math.atan2(-(w.b[1] - w.a[1]), w.b[0] - w.a[0]) : !w.round && w.px1 - w.px0 < w.pz1 - w.pz0 ? Math.PI / 2 : 0);

@@ -196,7 +196,7 @@ export function collidersNear(x, z) {
 // A box or an upright capsule (a mast, a tree) is a square; a lying capsule (a fence) is a segment with a thickness.
 // Only what stands on the snow (its foot within WALL_FOOT of the ground) and is WALL_MIN or taller: lower things
 // are hopped or ridden by the existing rules, and overhead objects are passed under.
-const WALL_FOOT = 0.6, WALL_MIN = 1.0, FENCE_HALF = 0.3;
+const WALL_FOOT = 0.6, WALL_MIN = 1.0, FENCE_HALF = 0.3, ROCK_WALL_MIN = 0.45;
 export const GROUND_WALLS = [];
 for (const c of out) {
   // (collisions stage C4: a thin post standing on the snow, a sign's or a tent's, is a POLE on the snow too: `post`)
@@ -204,7 +204,8 @@ for (const c of out) {
   if (c.cls !== 'solid' && !post) continue;
   if (c.shape === 'box') {
     const b = c.box, gy = g((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2);
-    if (b.y0 > gy + WALL_FOOT || b.y1 - Math.max(b.y0, gy) < WALL_MIN) continue;
+    // (collisions C5: a rock is a wall from ROCK_WALL_MIN, knee high: hopped, or met; lower ones bump, sim/touches.js)
+    if (b.y0 > gy + WALL_FOOT || b.y1 - Math.max(b.y0, gy) < (c.name === 'Rock' ? ROCK_WALL_MIN : WALL_MIN)) continue;
     GROUND_WALLS.push({ id: c.id, kind: 'box', px0: b.x0, px1: b.x1, pz0: b.z0, pz1: b.z1, y0: b.y0, y1: b.y1, thick: c.thick, mat: c.mat });
     continue;
   }

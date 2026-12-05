@@ -15,7 +15,7 @@ const GHOSTS = [];
 const THIN_WALLS = [];
 const PINNED = {
   thinPostSnow: 0, // sign, billboard and tent posts on the snow: a POLE since stage C4
-  lowSolid: 19, // scattered rocks under 1 m: ridden through (stage C5: a bump)
+  lowSolid: 0, // scattered rocks: hopped or met from 0.45 m, a bump under it (stage C5)
   turnWalls: 0, // ground walls the look-ahead turns the rider along: none since stage C3 (the law answers instead)
 };
 

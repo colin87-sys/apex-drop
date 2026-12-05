@@ -11,6 +11,7 @@ import { SOLIDS } from '../../src/park/solids.js';
 import { groundAt } from '../../src/park/terrain.js';
 import { RIDE, DEFLECT } from '../../src/config.js';
 import { hyp } from '../../src/sim/hyp.js';
+import { TOUCH_PARTS } from '../../src/sim/touches.js';
 
 const WALL_FOOT = 0.6; // as park/colliders.js: a foot this close to the snow stands on it
 const STEP_MAX = 38 / 120; // m: the longest ground step (the speed cap at the 120 Hz fixed step)
@@ -27,6 +28,7 @@ const upright = (c) => c.shape === 'capsule' && hyp(c.a[0] - c.b[0], c.a[2] - c.
 export function census() {
   const wallIds = new Set(GROUND_WALLS.map((w) => w.id));
   const wallOf = new Map(GROUND_WALLS.map((w) => [w.id, w]));
+  const bumps = new Set(TOUCH_PARTS.filter((p) => p.kind === 'rock-bump').map((p) => p.id));
   const rows = new Map();
   const ghostSolid = [], thinPostSnow = [], lowSolid = [], turnWalls = [], thinWalls = [];
   const row = (key, init) => { if (!rows.has(key)) rows.set(key, { key, n: 0, ...init }); const r = rows.get(key); r.n++; return r; };
@@ -37,7 +39,7 @@ export function census() {
     else if (c.cls === 'soft') snow = 'nothing (by design)';
     else if (c.cls === 'thin') snow = onSnow ? 'nothing' : 'out of reach';
     else if (!onSnow) snow = 'out of reach';
-    else if (!wallIds.has(c.group || c.id) && !wallIds.has(c.id)) snow = 'ridden through';
+    else if (!wallIds.has(c.group || c.id) && !wallIds.has(c.id)) snow = bumps.has(c.id) ? 'bump (C5)' : 'ridden through';
     else {
       const gy = c.shape === 'box' ? groundAt((c.box.x0 + c.box.x1) / 2, (c.box.z0 + c.box.z1) / 2) : groundAt(c.a[0], c.a[2]);
       snow = w && w.y1 - gy <= RIDE.BOX_HOP_MAX ? 'auto hop' : DEFLECT.LAW ? `the law (${c.thick})` : 'look-ahead turn x0.85';
