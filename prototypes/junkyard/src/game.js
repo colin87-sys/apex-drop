@@ -46,7 +46,7 @@ import { snowAt, groundAt } from './park/terrain.js';
 import { createShell, loadSave, writeSave, progressOf } from './ui/shell.js';
 import { MAP_ID } from './park/map.js';
 import { createTags } from './render/tags.js';
-import { zoneAt, POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT } from './park/zones.js';
+import { zoneAt, POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT, TAG_ZONES, LINE_TAG_ZONES } from './park/zones.js';
 import * as THREE from 'three';
 import { COLLIDERS } from './park/colliders.js';
 
@@ -172,7 +172,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   }
   function openGuide() { hud.showPause(false); guide.show(); }
   const shell = createShell(hud, { title: titleMode, save });
-  const tags = scene.userData.atlas ? createTags(scene, scene.userData.atlas, { done: progressOf(save, MAP_ID).tags }) : null;
+  const tags = scene.userData.atlas && (TAG_ZONES.length || LINE_TAG_ZONES.length) ? createTags(scene, scene.userData.atlas, { done: progressOf(save, MAP_ID).tags }) : null;
   const tagsDone = new Set(progressOf(save, MAP_ID).tags);
   const runTags = new Set(), tagQueue = []; // fun pass 1f: the line tags sprayed this run, and those to show
   const orbit = { a: -0.6, c: null };

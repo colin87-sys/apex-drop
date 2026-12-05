@@ -84,6 +84,7 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   const { builders: mainline } = buildMainlineProps();
   const decalSets = [];
   for (const [key, pb] of [...Object.entries(builders), ['tows', tows], ...Object.entries(mainline).map(([k, b]) => [`main:${k}`, b])]) {
+    if (!pb.parts.length) continue; // (a map with no tows or no Garden props has empty builders)
     const { geo, ink } = pb.build();
     const props = new THREE.Mesh(geo, junkMat);
     props.name = `props:${key}`;
@@ -112,19 +113,23 @@ export async function buildLookScene(scene, renderer, camera, cam) {
     jam.applyMatrix4(c1.toWorld);
     jamExtra = [toAtlas(jam, 'JAM')];
   }
-  const decalGeo = buildDecalGeometry(decals, fences, jamExtra);
-  const decalMesh = new THREE.Mesh(decalGeo, createJunkMaterial({ map: atlas, name: 'Graffiti', side: THREE.DoubleSide }));
-  decalMesh.name = 'graffiti';
-  decalMesh.userData.far = true;
+  const decalGeo = decals.length || fences.length || jamExtra.length ? buildDecalGeometry(decals, fences, jamExtra) : null; // (none on a map without the Garden)
+  const decalMat = createJunkMaterial({ map: atlas, name: 'Graffiti', side: THREE.DoubleSide });
   for (const [key, parts] of decalSets) {
-    const g = new THREE.Mesh(mergeGeometries(parts), decalMesh.material);
+    if (!parts.length) continue;
+    const g = new THREE.Mesh(mergeGeometries(parts), decalMat);
     g.name = `graffiti:${key}`;
     g.renderOrder = 2;
     g.userData.far = true;
     scene.add(g);
   }
-  decalMesh.renderOrder = 2;
-  scene.add(decalMesh);
+  if (decalGeo) {
+    const decalMesh = new THREE.Mesh(decalGeo, decalMat);
+    decalMesh.name = 'graffiti';
+    decalMesh.userData.far = true;
+    decalMesh.renderOrder = 2;
+    scene.add(decalMesh);
+  }
 
   // stand-in rider for scale, with a planar shadow
   if (cam.rider) {
