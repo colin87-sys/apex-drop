@@ -25,6 +25,7 @@ import { createCarveLean } from './carveLean.js';
 import { createRiderAnim, riderState } from './riderAnim.js';
 import { createTrickPose } from './trickPose.js';
 import { qaxis, qmul, qrot, riderWorld } from '../vendor/apex/ik.js';
+import { normalAt } from '../park/terrain.js';
 
 export const PIVOT_Y = 0.78; // tricks turn the figure about the hips (riding height)
 /** Feel plan 3.3: the share of the drawn arcs' offset and yaw the camera follows (landscape, portrait). */
@@ -111,6 +112,7 @@ export function bonePointWorld(pose, f, bone, local, outP, outQ = _r) {
 }
 
 export function createRiderFrame({ anim = createRiderAnim(), trickPose = createTrickPose(), flow = createFlowMotion(), carve = createCarveLean() } = {}) {
+  const vAir = [0, 0, 0]; // the rider's velocity in its last airborne frame
   let squashT = 9, squashK = 1, twistT = 1, twistAmp = 0, twistDur = 0.3, slashT = 9;
   // collisions stage C7 (plan 3): a hit's squash (weight and time by severity) and roll kick away from the object
   let squashDur = FEEL.SQUASH_TIME, kickT = 9, kickDeg = 0, kickNx = 0, kickNz = 0;
@@ -118,6 +120,12 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
   return {
     anim, trickPose, flow, carve,
     event(e) {
+      // flow layer 2.6: a landing's impact is the last airborne velocity along the snow's normal (m/s, + into the slope);
+      // render side only, the event and the simulation are not changed
+      if (e.type === 'land' && !e.rail) {
+        const n = normalAt(e.x, e.z);
+        e = { ...e, impact: Math.max(0, -(vAir[0] * n[0] + vAir[1] * n[1] + vAir[2] * n[2])) };
+      }
       anim.event(e);
       if (e.type === 'respawn') carve.reset();
       if (e.type === 'land') { squashT = 0; squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); squashDur = FEEL.SQUASH_TIME; }
@@ -137,6 +145,7 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
         x: lerp(prev.x, now.x, alpha), y: lerp(prev.y, now.y, alpha), z: lerp(prev.z, now.z, alpha),
         yaw: lerpAngle(prev.yaw, now.yaw, alpha), lean: lerp(prev.lean, now.lean, alpha), steer: lerp(prev.steer ?? now.steer, now.steer, alpha),
       } : { x: now.x, y: now.y, z: now.z, yaw: now.yaw, lean: now.lean, steer: now.steer };
+      if (rider.mode === 'AIR') { vAir[0] = rider.vx; vAir[1] = rider.vy; vAir[2] = rider.vz; }
       twistT += dt;
       const tw = twistT < twistDur ? twistAmp * Math.sin(Math.PI * twistT / twistDur) : 0;
       const state = riderState(rider, { zone, paused });

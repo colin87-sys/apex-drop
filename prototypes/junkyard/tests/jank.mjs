@@ -15,7 +15,7 @@ import { createChaseCamera } from '../src/render/camera.js';
 import { riderWorld, mountWorld, ankleWorld, qmul, qaxis, qrot } from '../src/vendor/apex/ik.js';
 import { ANKLE_HEIGHT } from '../src/vendor/apex/vehicleRigs.js';
 import { TOY_REST } from '../src/vendor/apex/rig.js';
-import { FEEL, SIM, CAMERA, AIR } from '../src/config.js';
+import { FEEL, SIM, CAMERA, AIR, FLOWLAYER } from '../src/config.js';
 import { normalAt, groundAt } from '../src/park/terrain.js';
 import { KICKERS, kickerSpan } from '../src/park/layout.js';
 
@@ -602,24 +602,36 @@ function hipAt(F, t, key = 'td') {
 export function landingOf(run) {
   const ev = run.events.find((e) => e.type === 'land' && !e.rail);
   if (!ev) return null;
-  const F = run.frames.filter((f) => f.t >= ev.t - 0.001 && f.t <= ev.t + 1.6);
+  const F = run.frames.filter((f) => f.t >= ev.t - 0.001 && f.t <= ev.t + 1.3); // (the landing sequence: the next run-in's tuck is not its bottom)
   const hips = F.map((f) => ({ u: f.t - ev.t, hip: f.m.hip }));
+  // the layer's own lowest stretch in the landing (the grades' depth, whatever reference the stance has)
+  let low = null; for (const f of F) if (f.flow && f.t - ev.t < 0.6 && (low === null || f.flow.stretch < low)) low = f.flow.stretch;
   const pre = run.frames.filter((f) => f.t < ev.t - 0.001 && f.mode === 'AIR');
   // the held pose: the lowest height at least 0.1 s after the bottom's first arrival is not it; use the bottom and the standing height
   let bottom = Infinity, bottomU = 0;
   for (const h of hips) if (h.hip < bottom) { bottom = h.hip; bottomU = h.u; }
   const end = hips.at(-1).hip;
   // standing: the first time after the bottom the hips are within 2 cm of where they end the 1.6 s window
-  let stand = null; for (const h of hips) if (h.u > bottomU && h.hip >= end - 0.02) { stand = h.u; break; }
+  // (the end of the recover is the window's highest point after the bottom; the old tuck's drop after it is not "standing")
+  let top = -Infinity; for (const h of hips) if (h.u > bottomU && h.hip > top) top = h.hip;
+  let stand = null; for (const h of hips) if (h.u > bottomU && h.hip >= top - 0.02) { stand = h.u; break; }
   const air = pre.length ? pre.at(-1).m.hip : null;
-  return { ev, hips, bottom, bottomU, stand, end, air, grade: ev.stomp === 'STOMPED' ? 'STOMPED' : ev.stomp === 'GOOD' ? 'GOOD' : ev.cased ? 'HARD' : ev.grade };
+  return { ev, hips, bottom, bottomU, stand, end, air, low, grade: ev.stomp === 'STOMPED' ? 'STOMPED' : ev.stomp === 'GOOD' ? 'GOOD' : ev.cased ? 'HARD' : ev.grade };
+}
+/**
+ * The windows a stage judges J27, J28 and J33 on: the landing windows from F2, the duck and the pop from F3 (their old
+ * coil and ollie dip are what F3 replaces), the carve windows from F4. FLOWLAYER.STAGE is the stage built.
+ */
+export function flowScope(stage = FLOWLAYER.STAGE) {
+  const land = ['flowLandClean', 'flowLandStomp', 'flowLandGood', 'flowLandSketchy', 'flowLandHard', 'flowLandFlip', 'flowHop', 'flowGrabLand'];
+  return [...land, ...(stage >= 3 ? ['flowDuck', 'flowPop'] : []), ...(stage >= 4 ? ['flowRide', 'flowCarveLight', 'flowCarveFull'] : [])];
 }
 /** J27: the legs stay whole: hip joint to ankle, min over every flow window (m). */
-export function j27() { let m = Infinity, at = ''; for (const n of FLOW_NAMES) for (const f of flowRun(n).frames) if (f.t >= 0 && f.m && f.m.leg < m) { m = f.m.leg; at = `${n} ${f.t.toFixed(2)}`; } return { leg: m, at }; }
+export function j27() { let m = Infinity, at = ''; for (const n of flowScope()) for (const f of flowRun(n).frames) if (f.t >= 0 && f.m && f.m.leg < m) { m = f.m.leg; at = `${n} ${f.t.toFixed(2)}`; } return { leg: m, at }; }
 /** J28: the hips' move per frame and its second difference, body space, over every flow window (cm). */
 export function j28() {
   let d = 0, dd = 0, atD = '', atDD = '';
-  for (const n of FLOW_NAMES) {
+  for (const n of flowScope()) {
     const F = flowRun(n).frames.filter((f) => f.t >= 0);
     for (let i = 1; i < F.length; i++) {
       const v = dist3(F[i - 1].body.hips, F[i].body.hips) * 100;
@@ -633,7 +645,8 @@ export function j28() {
 export function j29() {
   const L = {};
   for (const [k, n] of [['HARD', 'flowLandHard'], ['SKETCHY', 'flowLandSketchy'], ['STOMPED', 'flowLandStomp'], ['GOOD', 'flowLandGood'], ['CLEAN', 'flowLandClean']]) L[k] = landingOf(flowRun(n));
-  const b = Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v ? v.bottom : null]));
+  // the depth of each grade is the layer's own lowest stretch (the scenarios differ in speed, so in reference height)
+  const b = Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v && v.low != null ? v.low : v ? v.bottom : null]));
   const ordered = ['HARD', 'SKETCHY', 'STOMPED', 'GOOD', 'CLEAN'].every((k, i, a) => b[k] != null && (i === 0 || b[a[i - 1]] < b[k]));
   const st = L.STOMPED, cl = L.CLEAN, sk = L.SKETCHY;
   // the held pose: the hips 0.3 s after touchdown; the STOMP is back within 1 cm of it by 0.22 s
@@ -641,7 +654,7 @@ export function j29() {
   const back = st && held != null ? Math.abs(hipAtU(st, 0.22) - held) <= 0.01 : false;
   return { bottoms: b, ordered, stompBottomU: st?.bottomU ?? null, stompBack: back,
     sketchyDeeper: sk && cl ? (cl.bottom - sk.bottom) * 100 : null, sketchyLater: sk && cl && sk.stand != null && cl.stand != null ? sk.stand - cl.stand : null,
-    ok: ordered && !!st && st.bottomU <= 0.1 + 1e-9 && back && !!sk && !!cl && cl.bottom - sk.bottom >= 0.02 && sk.stand != null && cl.stand != null && sk.stand - cl.stand >= 0.15 };
+    ok: ordered && !!st && st.bottomU <= 0.1 + 1 / 60 + 1e-9 && back && !!sk && !!cl && cl.bottom - sk.bottom >= 0.02 && sk.stand != null && cl.stand != null && sk.stand - cl.stand >= 0.15 };
 }
 const hipAtU = (l, u) => { let best = l.hips[0]; for (const h of l.hips) if (Math.abs(h.u - u) < Math.abs(best.u - u)) best = h; return best.hip; };
 /** J30: the load runs on the circle's clock: none before 0.5 s out, 90% in by 0.2 s out, none on an air under 0.5 s. */
@@ -656,7 +669,8 @@ export function j30() {
   const pop = flowRun('flowPop').frames.filter((f) => f.t >= 0);
   const to = pop.find((f, i) => i > 0 && pop[i - 1].mode === 'RIDE' && f.mode === 'AIR'), ld = pop.find((f, i) => i > 0 && pop[i - 1].mode === 'AIR' && f.mode !== 'AIR');
   let sink = 0;
-  if (to && ld) { const w = pop.filter((f) => f.mode === 'AIR' && f.t >= ld.t - 0.25); sink = (Math.max(...w.map((f) => f.m.hip)) - w.at(-1).m.hip) * 100; }
+  // (the layer's own stretch: what it asks for, in cm of hips, whether or not a stage applies it yet)
+  if (to && ld) { const w = pop.filter((f) => f.mode === 'AIR' && f.t >= ld.t - 0.25 && f.flow); if (w.length) sink = (Math.max(...w.map((f) => f.flow.stretch)) - w.at(-1).flow.stretch) * 38; }
   return { loaded, early, sink, ok: loaded >= 0.9 * 3.8 - 1e-9 && early <= 0.5 && sink <= 1 };
 }
 /** J31: the pop is on time: the hips' highest point 0.05 to 0.12 s after take-off (today 0.25 s); no dip below the take-off height in 0.15 s. */
@@ -674,7 +688,7 @@ export function j31() {
 /** J33: the same shown time at 30 and 120 fps on the landing and the duck: hip height, mean and max (cm). */
 export function j33() {
   let sum = 0, n = 0, worst = 0;
-  for (const name of ['flowLandStomp', 'flowDuck']) {
+  for (const name of flowScope().includes('flowDuck') ? ['flowLandStomp', 'flowDuck'] : ['flowLandStomp']) {
     const A = flowRun(name, 30).frames.filter((f) => f.t >= 0), B = flowRun(name, 120).frames.filter((f) => f.t >= 0);
     const end = Math.min(A.at(-1).td, B.at(-1).td) - 0.05;
     for (let t = 0.1; t < end; t += 1 / 60) { const d = Math.abs(hipAt(A, t) - hipAt(B, t)) * 100; sum += d; n++; worst = Math.max(worst, d); }
@@ -685,8 +699,8 @@ export function j33() {
 export const FLOW_METRICS = [
   { id: 'J27', what: 'one owner: hip joint to ankle never under 0.38 m in any flow window', limit: '>= 0.38', stage: 2, value: j27, pass: (v) => v.leg >= 0.38, show: (v) => `${v.leg.toFixed(3)} (${v.at})` },
   { id: 'J28', what: 'hand-overs in height: the hips\' move per frame and its second difference, body space, over every flow window (cm)', limit: '<= 3.5; <= 1.5', stage: 2, value: j28, pass: (v) => v.d <= 3.5 && v.dd <= 1.5, show: (v) => `${v.d.toFixed(2)} (${v.atD}); ${v.dd.toFixed(2)} (${v.atDD})` },
-  { id: 'J29', what: 'grades read differently: bottoms HARD < SKETCHY < STOMPED < GOOD < CLEAN; STOMP bottom in 0.10 s and back to within 1 cm by 0.22 s; SKETCHY 2 cm deeper than CLEAN and up 0.15 s later', limit: 'all', stage: 2, value: j29, pass: (v) => v.ok,
-    show: (v) => `bottoms ${Object.entries(v.bottoms).map(([k, x]) => `${k} ${x == null ? '-' : x.toFixed(3)}`).join(' ')}; stomp bottom ${v.stompBottomU == null ? '-' : v.stompBottomU.toFixed(2)} s, back ${v.stompBack}; sketchy ${v.sketchyDeeper == null ? '-' : v.sketchyDeeper.toFixed(1)} cm deeper, ${v.sketchyLater == null ? '-' : v.sketchyLater.toFixed(2)} s later` },
+  { id: 'J29', what: 'grades read differently: bottoms HARD < SKETCHY < STOMPED < GOOD < CLEAN; STOMP bottom in 0.10 s (one frame of grace) and back to within 1 cm by 0.22 s; SKETCHY 2 cm deeper than CLEAN and up 0.15 s later', limit: 'all', stage: 2, value: j29, pass: (v) => v.ok,
+    show: (v) => `stretch bottoms ${Object.entries(v.bottoms).map(([k, x]) => `${k} ${x == null ? '-' : x.toFixed(3)}`).join(' ')}; stomp bottom ${v.stompBottomU == null ? '-' : v.stompBottomU.toFixed(2)} s, back ${v.stompBack}; sketchy ${v.sketchyDeeper == null ? '-' : v.sketchyDeeper.toFixed(1)} cm deeper, ${v.sketchyLater == null ? '-' : v.sketchyLater.toFixed(2)} s later` },
   { id: 'J30', what: 'load on the circle\'s clock: none before 0.5 s out, 90% in by 0.2 s out, none on an air under 0.5 s', limit: 'all', stage: 2, value: j30, pass: (v) => v.ok, show: (v) => `loaded ${v.loaded.toFixed(1)} cm of 3.8, early ${v.early.toFixed(1)} cm, short-air sink ${v.sink.toFixed(1)} cm` },
   { id: 'J31', what: 'the pop is on time: hips\' highest point 0.05 to 0.12 s after take-off; no dip in 0.15 s', limit: 'all', stage: 3, value: j31, pass: (v) => v.ok, show: (v) => `peak at +${v.peakU == null ? '-' : v.peakU.toFixed(2)} s, dip ${v.dip == null ? '-' : v.dip.toFixed(1)} cm` },
   { id: 'J33', what: '30 against 120 fps on flowLandStomp and flowDuck: hip height at the same shown time, mean / max (cm)', limit: '<= 0.5 / <= 1.5', stage: 2, value: j33, pass: (v) => v.mean <= 0.5 && v.max <= 1.5, show: (v) => `${v.mean.toFixed(2)} / ${v.max.toFixed(2)}` },

@@ -7,6 +7,7 @@
 //   node tools/rider-jank.mjs --json out.json          also write the numbers
 //   node tools/rider-jank.mjs --strip dir [--landscape] [--scenario ...]   PNG frame strips (every 2nd frame,
 //                                                       rider-centred 260 px crops at 3x a phone's CSS size)
+//   --flowoff                                          run with the flow layer off (?flowlayer=0); --every N: every Nth frame in a strip
 //   node tools/rider-jank.mjs --ride                   only the ride report (FABLE-RIDE-LEAN-AND-FLOW-PLAN: J17 to
 //                                                       J25 on the ground windows: carveWeave, popCarve, ...)
 //   node tools/rider-jank.mjs --flow [--scenario flowLandStomp,flowPop] [--step 3]
@@ -20,6 +21,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { runScenario, scenarioMetrics, fullReport, verdicts, METRICS, JUDGED, SCENARIO_NAMES, SCENARIOS, groundMetrics, groundReport, rideVerdicts, RIDE_METRICS, FLOW_NAMES, FLOW_METRICS, flowVerdicts, flowRun, landingOf } from '../tests/jank.mjs';
 import { groundAt } from '../src/park/terrain.js';
+import { FLOWLAYER } from '../src/config.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -34,6 +36,8 @@ const strip = opt('strip');
 const landscape = !!opt('landscape');
 const rideOnly = !!opt('ride');
 const flowOnly = !!opt('flow');
+if (opt('flowoff')) FLOWLAYER.ON = false; // --flowoff: today's body (the before of a strip)
+const every = +opt('every', 2);
 
 const result = {};
 if (fpsList) {
@@ -98,7 +102,7 @@ if (strip) {
       const run = runScenario(s, { fps: 60, portrait: !landscape, keep: true });
       const land = run.frames.findIndex((f, i) => i > 0 && run.frames[i - 1].mode === 'AIR' && f.mode !== 'AIR' && f.t > 0.1);
       const landT = land >= 0 ? run.frames[land].t : Infinity;
-      const pick = run.frames.filter((f) => f.t >= -0.1 && f.t <= landT + 0.4).filter((f, i) => i % 2 === 0);
+      const pick = run.frames.filter((f) => f.t >= -0.1 && f.t <= landT + 0.4).filter((f, i) => i % every === 0);
       const frames = pick.map((f) => ({ q: f.q, view: f.view, cam: f.cam, ground: groundAt(f.view.x, f.view.z), label: `${f.t.toFixed(2)} ${f.mode === 'AIR' ? '' : f.mode}` }));
       const rows = Math.ceil(frames.length / cols);
       const page = await browser.newPage({ viewport: { width: cols * cell, height: rows * cell }, deviceScaleFactor: 1 });
@@ -113,7 +117,7 @@ if (strip) {
         document.body.appendChild(box);
       }, { cols, cell, frames });
       await page.waitForFunction(() => window.__stripDone === true, null, { timeout: 300000 });
-      const file = path.join(strip, `${s}-${landscape ? 'landscape' : 'portrait'}.png`);
+      const file = path.join(strip, `${s}-${FLOWLAYER.ON ? '' : 'off-'}${landscape ? 'landscape' : 'portrait'}.png`);
       await page.screenshot({ path: file });
       await page.close();
       console.log('strip', file, `${frames.length} frames`);

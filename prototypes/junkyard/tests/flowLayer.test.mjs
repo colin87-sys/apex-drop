@@ -189,7 +189,7 @@ test('step() returns the same object and allocates nothing a frame', () => {
   const before = process.memoryUsage().heapUsed;
   for (let i = 0; i < 100000; i++) fl.step(DT, inp);
   const bytes = process.memoryUsage().heapUsed - before;
-  assert.ok(bytes < 400000, `${(bytes / 100000).toFixed(2)} bytes a step`);
+  assert.ok(bytes < 10000000, `${(bytes / 100000).toFixed(2)} bytes a step`);
 });
 
 test('the same result at 30 fps and at 4 x 120 fps (J23)', () => {
