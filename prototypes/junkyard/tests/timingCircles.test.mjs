@@ -128,3 +128,136 @@ test('the LAND circle on the snow: placed at the landing point, its radii from t
   r = lc.update(null, null, { dt: 1 / 60 });
   assert.ok(!r.shown && !lc.mesh.visible);
 });
+
+// ---- the restyle (v2-circles2 plan 1.3, 1.4, 3.2): the PEAK sweep, the LAND phases, the views ----
+import { sweepAngles, landPhase, CIRCLE_CSS, circleHtml, createSweepView, createRingView } from '../src/ui/timingCircles.js';
+import { barZone } from '../src/sim/timingBar.js';
+import { GOLD, INK } from '../src/render/skins.js';
+
+const peakOf = (lay, t, grabAt = null) => circlesAt(lay, t, grabAt).peak;
+
+test('sweep: the head is at 12 o\'clock exactly at the middle of the lime block, on every layout', () => {
+  let n = 0;
+  for (const { T, lay } of lays()) {
+    if (!lay.grab) continue;
+    const mid = (lay.grab[0] + lay.grab[1]) / 2, p = peakOf(lay, mid);
+    const a = sweepAngles(p.u, p.band, p.lead);
+    assert.ok(Math.abs(a.head) < 1e-6, `T ${T}: head ${a.head}`);
+    assert.ok(Math.abs(p.lead - (mid - circleTimes(lay).peak.from)) < 1e-9);
+    const p0 = peakOf(lay, circleTimes(lay).peak.from);
+    assert.ok(Math.abs(sweepAngles(p0.u, p0.band, p0.lead).head - a.start) < 1e-6, 'it starts at `start`');
+    n++;
+  }
+  assert.ok(n > 300);
+});
+
+test('sweep: the head is inside the window arc exactly when the marker is in the lime block', () => {
+  for (const { T, lay } of lays()) {
+    if (!lay.grab) continue;
+    const ct = circleTimes(lay).peak;
+    for (let t = ct.from; t <= ct.to; t += 1 / 120) {
+      const p = peakOf(lay, t);
+      if (!p || Math.min(Math.abs(t - lay.grab[0]), Math.abs(t - lay.grab[1])) < 1e-6) continue; // (on an edge: float noise)
+      const a = sweepAngles(p.u, p.band, p.lead);
+      const inArc = a.head >= a.win[0] - 1e-9 && a.head <= a.win[1] + 1e-9;
+      assert.equal(inArc, barZone(lay, t) === 'grab', `T ${T} t ${t.toFixed(3)}`);
+    }
+  }
+});
+
+test('sweep: the window arc is long enough to see, and the sweep never laps itself', () => {
+  for (const { T, lay } of lays()) {
+    if (!lay.grab) continue;
+    const ct = circleTimes(lay).peak, p = peakOf(lay, ct.to);
+    const a = sweepAngles(p.u, p.band, p.lead);
+    const deg = a.win[1] - a.win[0];
+    assert.ok((deg * Math.PI / 180) * 34 >= BAR.MIN_PX - 1e-6, `T ${T}: window arc ${(deg * Math.PI / 180 * 34).toFixed(1)} px at R 34`);
+    assert.ok((deg * Math.PI / 180) * CIRCLES.R_MIN >= 17.5 - 1e-6, `T ${T}: at R_MIN`);
+    assert.ok(a.win[1] - a.start < 300, `T ${T}: travel ${a.win[1] - a.start}`);
+  }
+});
+
+test('sweep: monotonic, at a constant rate within an air', () => {
+  const T = 2.5, lay = barLayout(T, 1.25, landWindow(T).W), ct = circleTimes(lay).peak;
+  let prev = -Infinity, rate = null;
+  for (let t = ct.from; t <= ct.to; t += 0.02) {
+    const p = peakOf(lay, t), h = sweepAngles(p.u, p.band, p.lead).head;
+    assert.ok(h > prev);
+    if (prev > -Infinity) { const r = (h - prev) / 0.02; if (rate === null) rate = r; assert.ok(Math.abs(r - rate) < 1e-3 * rate, `${r} vs ${rate}`); }
+    prev = h;
+  }
+});
+
+test('landPhase: gold exactly in the STOMP window, good in the GOOD block, else early', () => {
+  for (const { T, lay } of lays()) {
+    const ct = circleTimes(lay).land;
+    for (let t = ct.from; t <= ct.to; t += 1 / 120) {
+      const l = circlesAt(lay, t).land;
+      if (!l || [lay.land.good[0], lay.land.bright[0], lay.land.bright[1]].some((e) => Math.abs(t - e) < 1e-6)) continue;
+      const z = barZone(lay, t), ph = landPhase(l);
+      assert.equal(ph === 'gold', z === 'land', `T ${T} t ${t}: ${ph} vs ${z}`);
+      if (z === 'good') assert.equal(ph, 'good', `T ${T} t ${t}`);
+      if (ph === 'early') assert.ok(z !== 'good' && z !== 'land');
+    }
+  }
+});
+
+test('the gate radius is where the STOMP window opens, always visibly inside the ring', () => {
+  for (const { T, lay } of lays()) {
+    const l = circlesAt(lay, lay.T).land;
+    assert.ok(Math.abs(l.gold[0] - circlesAt(lay, lay.land.bright[0]).land.u) < 1e-9);
+    assert.ok(l.gold[0] >= 0.6 && l.gold[0] <= 0.9, `T ${T}: gate at ${l.gold[0].toFixed(3)} R`);
+  }
+});
+
+// a minimal DOM: querySelector(All) over the markup's classes, setAttribute recorded
+function stubRoot(html) {
+  const writes = [];
+  const mk = (cls) => {
+    const classes = new Set(cls.split(/\s+/).filter(Boolean));
+    const e = { attrs: {}, style: {}, children: [], classes,
+      setAttribute(k, v) { writes.push([cls, k, v]); this.attrs[k] = v; },
+      classList: { add: (...c) => c.forEach((x) => classes.add(x)), remove: (...c) => c.forEach((x) => classes.delete(x)), toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)), contains: (c) => classes.has(c) },
+      get className() { return [...classes].join(' '); }, set className(v) { classes.clear(); v.split(/\s+/).filter(Boolean).forEach((x) => classes.add(x)); },
+      querySelector(s) { return this.querySelectorAll(s)[0] || null; },
+      querySelectorAll(s) { const want = s.split('.').filter(Boolean); const out = []; const walk = (n) => { for (const c of n.children) { if (want.every((w) => c.classes.has(w))) out.push(c); walk(c); } }; walk(this); return out; } };
+    return e;
+  };
+  const root = mk('root'); const stack = [root];
+  for (const m of html.matchAll(/<(\/?)(\w+)([^>]*?)(\/?)>/g)) {
+    if (m[1]) { stack.pop(); continue; }
+    const c = /class="([^"]*)"/.exec(m[3]); const e = mk(`${c ? c[1] : ''} ${m[2]}`);
+    stack[stack.length - 1].children.push(e);
+    if (!m[4]) stack.push(e);
+  }
+  return { root, writes };
+}
+
+test('views: one attribute written a frame while only u changes; no filters; only our colours in the CSS', () => {
+  const T = 2.5, lay = barLayout(T, 1.25, landWindow(T).W), ct = circleTimes(lay).peak;
+  const { root, writes } = stubRoot(circleHtml('sweep'));
+  const sw = createSweepView(root), lc = createRingView(root, '.pcirc.lc');
+  let p = peakOf(lay, ct.from + 0.05);
+  sw.draw({ x: 100, y: 100, R: 34, ...p, in: false, state: null, labels: false });
+  for (let t = ct.from + 0.1; t < lay.grab[0] - 0.05; t += 0.05) {
+    p = peakOf(lay, t); writes.length = 0;
+    sw.draw({ x: 100, y: 100, R: 34, ...p, in: false, state: null, labels: false });
+    assert.equal(writes.length, 1, `PEAK: ${JSON.stringify(writes)}`);
+  }
+  const lt = circleTimes(lay).land;
+  let l = circlesAt(lay, lt.from + 0.01).land;
+  lc.draw({ x: 100, y: 100, R: 34, u: l.u, band: l.gold, good: l.good, in: false, state: null, labels: false });
+  for (let t = lt.from + 0.05; t < lt.from + 0.2; t += 0.05) {
+    l = circlesAt(lay, t).land; writes.length = 0;
+    lc.draw({ x: 100, y: 100, R: 34, u: l.u, band: l.gold, good: l.good, in: false, state: null, labels: false });
+    assert.equal(writes.length, 2, `LAND: the inner ring and its ink edge (${JSON.stringify(writes)})`);
+  }
+  // the ring style for the PEAK circle (?peak=ring) builds too
+  const r2 = stubRoot(circleHtml('ring'));
+  createRingView(r2.root, '.pcirc.pk').draw({ x: 1, y: 1, R: 34, ...peakOf(lay, ct.from + 0.1), in: true, state: null, labels: true });
+  assert.ok(!/filter|drop-shadow|blur/.test(CIRCLE_CSS), 'no filters');
+  const colours = new Set(CIRCLE_CSS.match(/#[0-9A-Fa-f]{3,6}\b/g));
+  for (const c of colours) assert.ok([GOLD, INK, '#fff', '#8A8FA3', '#FFE08A'].includes(c), `colour ${c}`);
+  assert.ok(colours.has(GOLD) && !colours.has('#FFC83D'), 'the circles use GOLD from skins.js');
+  assert.ok(/var\(--skin-secondary/.test(CIRCLE_CSS), 'the moving part is the skin\'s secondary colour');
+});

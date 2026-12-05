@@ -647,6 +647,16 @@ export const CIRCLES = {
   LAND_R_PORTRAIT: 1.1,
   LAND_RAIL_SCALE: 0.6, // at a rail's lock point
   LAND_MIN_PX: 28, // under this many px wide on screen (or out of sight) it is drawn on the HUD by the rider instead
+  // the restyle (v2-circles2 plan, owner decisions 1 to 5 at their defaults): thin line rings, no fills, no glow
+  PEAK_STYLE: 'sweep', // 'sweep': an arc sweeps round the ring to a short gold window arc; 'ring': a thin ring grows to the border (?peak=ring, for A/B)
+  SWEEP_DEG_S: 120, // the sweep's pace round the ring, deg per s of run-up ...
+  SWEEP_MAX: 270, // ... at most this many degrees from where it appears to the window's middle (it never laps)
+  SWEEP_INSET: 4, // CSS px: the sweep runs this far inside the border
+  GATE_DEG: 40, // the LAND ring's two gold gate arcs, each this many degrees long
+  POP: 0.08, // the ring pops by this share as its window opens ...
+  POP_T: 0.09, // ... and settles over this long (s)
+  HOLD: 0.06, // s: a hit holds gold this long before its rings expand
+  FLASH: { STOMPED: 0.36, GOOD: 0.18, jam: 0.3 }, // s: how long each result plays out on the snow ring
 };
 
 export const AIRFLOW = {

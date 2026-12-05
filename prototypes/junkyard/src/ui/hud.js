@@ -13,7 +13,7 @@
 // orange rails; gold for gaps and pops).
 import { FEEL } from '../config.js';
 import { BAR_CSS, BAR_HTML, createBarView } from './timingBar.js';
-import { CIRCLE_CSS, CIRCLE_HTML, createPeakView } from './timingCircles.js';
+import { CIRCLE_CSS, circleHtml, createPeakView, createRingView } from './timingCircles.js';
 
 const CSS = `
 #hud { position: fixed; inset: 0; pointer-events: none; color: #fff; font-family: "JJ Spray", system-ui, sans-serif;
@@ -290,7 +290,7 @@ export function createBandQueue(o = BAND) {
   return q;
 }
 
-export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) {
+export function createHud({ onPause, onRestart, onGuide, sticky = false, peakStyle } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -311,7 +311,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="stamp"></div>
     <div class="landstamp"><b></b><small></small></div>
     ${BAR_HTML}
-    ${CIRCLE_HTML}
+    ${circleHtml(peakStyle)}
     <div class="trickname"><b></b><small></small></div>
     <div class="presslive"><b></b><small></small><span class="arc"><i></i></span></div>
     <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
@@ -346,8 +346,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   // the pause panel's COPY PERF: main.js answers the window event (it holds the perf overlay)
   $('.paused .copyperf').addEventListener('click', () => window.dispatchEvent(new Event('jj:perf-copy')));
   const barView = createBarView(root); // active-reload plan R1: the timing bar
-  const peakView = createPeakView(root); // the PEAK timing circle by the rider (src/ui/timingCircles.js)
-  const landHudView = createPeakView(root, '.pcirc.lc'); // the LAND circle's stand-in when the snow's cannot be seen
+  const peakView = createPeakView(root); // the PEAK timing circle by the rider (src/ui/timingCircles.js): a sweep, or a ring with ?peak=ring
+  const landHudView = createRingView(root, '.pcirc.lc'); // the LAND circle's stand-in when the snow's cannot be seen
   let touchNext = 0;
   // air plan LF1: what flashes is hidden on the game's clock (hud.band), so the band's queue, the landing stamp and
   // what they show agree, also under a driven clock (tools)
