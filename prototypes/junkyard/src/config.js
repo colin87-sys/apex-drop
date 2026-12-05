@@ -1391,7 +1391,7 @@ export const FLOWLAYER = {
   ON: true,
   // the stage the layer is built to (the port's PRs): 1 steps it and owns nothing, 2 the landing (the load, the absorb, the
   // hold, the recover), 3 the crouch and the pop, 4 the carve, 5 the air and the arms. Deleted with the flag in F6
-  STAGE: 2,
+  STAGE: 3,
   LEG_TRAVEL: 0.38, LEG_REACH: 0.2, // m of hips per unit of stretch under 1 (P, main 0.40), over 1 (O)
   STRETCH_MIN: 0.56, STRETCH_MAX: 1.4, // O (main 0.50 / 1.40): the IK's soft floor is never what stops a landing
   TUCK_KEEP: 0.35, // P: the share of the speed tuck's and the gold zone preload's own height drop that is kept
@@ -1404,11 +1404,11 @@ export const FLOWLAYER = {
   PULL_SHARE: 0.5, // the finger's pull counts this much of a full crouch, at once (the coil's own: ANIM.COIL_PULL)
   // the pop: the weight each take-off kind plays at (the ollie clip's own, riderAnim.js), the stretch it runs to
   POP_KIND: { pop: 1, 'perfect-pop': 1, 'rail-end': 0.6, lip: 0.6, quarter: 0.6, push: 0, drop: 0, other: 0.4 },
-  POP_START: 0.96, POP_STRETCH: 1.14, KICKER_STRETCH: 1.33, POP_TIME: 0.15, TURN_AT: 0.6, // M, M, M, O, O
+  POP_START: 0.96, POP_STRETCH: 1.14, KICKER_STRETCH: 1.33, POP_TIME: 0.15, POP_PEAK: 0.6, TURN_AT: 0.6, // M, M, M, O, O
   // the air; the tuck only matters if the trick gate is opened later (decision 10)
   AIR_STRETCH: 0.90, TUCK_STRETCH: 0.72,
   // before landing: the legs load (decision 4) from LAND_AT s out (the circle's clock, rider.landView().left)
-  PREPARE_AT: 0.5, PREPARE_STRETCH: 0.80, PREPARE_RAMP: 0.3, PREPARE_MIN_AIR: 0.2,
+  PREPARE_AT: 0.5, PREPARE_STRETCH: 0.80, PREPARE_RAMP: 0.22, PREPARE_MIN_AIR: 0.2,
   LAND_HOLD: 0.755, // M: the held pose after a landing
   // the landing by grade: extra depth under the held pose (stretch), the way down (s), the spring, the hold, the recover
   LAND_DEPTH: { STOMPED: 0.05, GOOD: 0.03, CLEAN: 0, PERFECT: 0, SKETCHY: 0.07, HARD: 0.13 },
@@ -1426,8 +1426,10 @@ export const FLOWLAYER = {
   PITCH: { crouch: 0.28, edge: 0.05, pop: -0.05, air: 0.08, tuck: 0.12, prepare: 0.20, absorb: 0.30, hold: 0.18 },
   // the arms' lift targets (rest 0.3; the output is relative to it)
   ARMS: { rest: 0.3, edge: 0.1, pop: 0.55, popKick: 0.3, air: 0.7, tuck: -0.3, prepare: 0.15, land: 0.15 },
+  ANGULATE: 0.62, // CARVE.ANGULATE while the layer owns the height (was 0.45)
   ARMS_GAIN: 0.6, ARM_LIFT: 0.9, // the share added onto the clips', rad of the upper arm per unit
   STAGE_OUT_T: 0.4, REF_EASE_T: 0.3, // s: a phase handed back to the old body, the frozen reference eased back to the live one
+  OWN_T_FAST: 0.04, // s: the crouch and the pop take the body over this fast (the finger moves the rider inside 50 ms)
   OWN_T: 0.15, OWN_T_AIR: 0.40, // s: the ownership spring on the snow, in the air (0.30 was needed for J4)
   DEBUG: false, // ?flowdebug=1: the phase, stretch and ownership on the HUD
 };

@@ -134,7 +134,7 @@ export function buildRiderSheet(scene, params) {
 
 // &set=strip (tools/rider-jank.mjs --strip): frames from the jank harness, pushed with window.__strip({ cols, cell,
 // frames }), each drawn as the game draws it (the view's transform chain, the chase camera's pose and lens) and
-// cropped on the rider: a cell is the camera's picture at 3x a phone's CSS size, cell x cell pixels around the hips.
+// cropped on the rider: a cell is the camera's picture at `zoom` (default 3, rider-jank.mjs passes 1.6: the whole rider, legs and board in frame) times a phone's CSS size, cell x cell pixels around the hips.
 function buildStrip(scene) {
   scene.background = new THREE.Color(PALETTE.skyMid);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.MeshBasicMaterial({ color: PALETTE.snowSun }));
@@ -149,7 +149,7 @@ function buildStrip(scene) {
   return {
     render(renderer) {
       if (!job) return;
-      const { cols, cell, frames } = job;
+      const { cols, cell, frames, zoom = 3 } = job;
       job = null;
       renderer.getSize(size);
       const pr = renderer.getPixelRatio();
@@ -164,10 +164,10 @@ function buildStrip(scene) {
         view.applyPose({ q: f.q, t: v.t, L: POSE_LAYOUT });
         view.update({ ...v, speed: 14, ground: { y: f.ground } }, 1 / 60);
         floor.position.set(v.x, f.ground, -v.z);
-        const c = f.cam, k = 3;
+        const c = f.cam, k = zoom;
         cam.position.fromArray(c.pos); cam.quaternion.fromArray(c.quat);
         cam.fov = c.fov; cam.aspect = c.aspect;
-        cam.setViewOffset(c.W * k, c.H * k, c.hips[0] * k - cell / 2, c.hips[1] * k - cell / 2, cell, cell);
+        cam.setViewOffset(c.W * k, c.H * k, c.hips[0] * k - cell / 2, c.hips[1] * k - cell / 2 + (zoom < 3 ? 0.14 * cell : 0), cell, cell);
         cam.updateMatrixWorld();
         renderer.render(scene, cam);
       });

@@ -316,7 +316,7 @@ export function createRiderAnim() {
   // ---- the flow layer (FABLE-FLOW-LAYER-PORT-PLAN 2.3, 2.4): see applyFlow() ----
   const flow = createFlowLayer(), ownSp = spring(), stageSp = spring(), armSp2 = spring();
   const flowInfo = { phase: 'ground', stretch: 1, own: 0, apply: 0, refH: 0, refP: 0, hipNow: 0, hipWant: 0, pitchNow: 0, pitchWant: 0 };
-  const refMix = spring(1); let refFrozen = false, frozenH = 0, frozenP = 0;
+  const refMix = spring(1), yieldSp = spring(1); let refFrozen = false, frozenH = 0, frozenP = 0;
   let hitUntil = -1; // s of animator time: a knockback or a smack's stagger keeps the layer off
   const REFS = new Map(), refTmp = new Pose(L), mNow = { hip: 0, phi: 0, fx: 0, fz: 1 };
   const _fp0 = [0, 0, 0], _fq0 = [0, 0, 0, 1], _fa = [0, 0, 0], _fb = [0, 0, 0], _ff = [0, 0, 0], _fzero = [0, 0, -1];
@@ -344,8 +344,8 @@ export function createRiderAnim() {
   const OWN_H = new Set(['board_ride', 'board_carve_toe', 'board_carve_heel', 'board_land_low', 'board_air', 'board_land_spot', 'board_land_reach', 'board_flip_tuck', 'board_spin_l', 'board_spin_r']);
   const TRIM_H = new Set(['board_tuck', 'board_preload']);
   // the stage each phase's output is applied from (FLOWLAYER.STAGE: 1 nothing, 2 the landing, 3 the crouch and pop, 4 the
-  // carve, 5 the air): the ground phase is the carve's and the neutral's
-  const PHASE_STAGE = { prepare: 2, absorb: 2, hold: 2, recover: 2, crouch: 3, pop: 3, ground: 4, air: 5, off: 5 };
+  // carve, 5 the air): the ground phase is the neutral's (and, from stage 4, the carve's: until then the old knee load stays)
+  const PHASE_STAGE = { prepare: 2, absorb: 2, hold: 2, recover: 2, crouch: 3, pop: 3, ground: 3, air: 3, off: 5 };
   /** The stage-by-stage flow layer: step it, set the body's height and pitch by ownership, add the arms. */
   function applyFlow(pose, s, dt, tr, bodyW) {
     const F = FLOWLAYER;
@@ -358,7 +358,7 @@ export function createRiderAnim() {
       mode: ride ? 'ride' : air && time >= hitUntil ? 'air' : 'off', speed: s.speed,
       edge: stg >= 4 && !land ? (cv ? cv.load : Math.abs(s.steer)) : 0,
       crouch: stg >= 3 ? ch : 0, pull: stg >= 3 ? clamp(s.pull || 0, 0, 1) : 0, armed: stg >= 3 && ride && s.armed,
-      turn: cv ? Math.abs(cv.edge) : Math.abs(s.steer), tuck: stg >= 5 ? spinK : 0, airLeft: s.landLeft || 0,
+      turn: cv ? Math.abs(cv.edge) : Math.abs(s.steer), tuck: stg >= 5 ? spinK : 0, airLeft: s.landLeft || 0
     });
     // ownership (2.4): the layer's share of the body now
     const trick = air && tr.active && tr.active !== 'shifty';
@@ -367,8 +367,9 @@ export function createRiderAnim() {
     // the stage's share: a phase not yet taken over by the layer is the old body's, eased over OWN_T so a stage's edge never snaps
     // (and the whole landing sequence, the ride-out carve included, is the layer's from stage 2: a second squat as the
     // old law takes over at the end of it would undo the absorb; the hand back eases over STAGE_OUT_T)
-    const stageOn = stg >= (PHASE_STAGE[o.phase] ?? 99) || (stg >= 2 && !!land);
-    crit(stageSp, stageOn ? 1 : 0, stageOn ? FLOWLAYER.OWN_T : FLOWLAYER.STAGE_OUT_T, dt);
+    const stageOn = stg >= (PHASE_STAGE[o.phase] ?? 99) || (stg >= 2 && !!land) || (stg >= 3 && o.crouch > 0.02);
+    // (the crouch and the pop answer the finger and the take-off: their share comes in fast)
+    crit(stageSp, stageOn ? 1 : 0, stageOn ? (o.crouch > 0.02 || o.phase === 'pop' ? FLOWLAYER.OWN_T_FAST : FLOWLAYER.OWN_T) : FLOWLAYER.STAGE_OUT_T, dt);
     const own = clamp(ownSp.x, 0, 1), apply = own * clamp(stageSp.x, 0, 1);
     flowInfo.phase = o.phase; flowInfo.stretch = o.stretch; flowInfo.own = own; flowInfo.apply = apply;
     if (apply < 1e-4) return;
@@ -803,7 +804,11 @@ export function createRiderAnim() {
       crit(sinkSp, sinking ? -sinkDepth : 0, sinking ? ANIM.SINK_DOWN : ANIM.SINK_UP, dt);
       // (flow layer 2.3: where the layer owns the height the landing sink is off)
       const yieldK = FLOWLAYER.ON ? 1 - flowInfo.apply : 1;
-      pose.t[L.tindex.root * 3 + 1] += Math.max(-ANIM.CROUCH_MAX, (Math.min(0, crouch) + Math.min(0, sinkSp.x)) * yieldK);
+      // (the carve's knee load and unweight, this spring, yield from stage 4, or while a landing, a crouch or a pop owns the height)
+      const yieldTo = FLOWLAYER.ON && (FLOWLAYER.STAGE >= 4 || flowInfo.phase !== 'ground' || land) ? yieldK : 1;
+      crit(yieldSp, yieldTo, yieldTo < yieldSp.x ? FLOWLAYER.OWN_T : FLOWLAYER.STAGE_OUT_T, dt); // (the knee load comes back eased, not in a frame)
+      const yieldC = FLOWLAYER.ON ? clamp(yieldSp.x, 0, 1) : 1;
+      pose.t[L.tindex.root * 3 + 1] += Math.max(-ANIM.CROUCH_MAX, Math.min(0, crouch) * yieldC + Math.min(0, sinkSp.x) * yieldK);
       // 2. counter-lean (FABLE-RIDE-LEAN-AND-FLOW-PLAN P1): the view rolls the whole figure by the carve's roll
       // (carveLean.js, in the travel frame); the spine (turned at the torso joint, so the hips-to-shoulders line
       // carries it: the chest's own joint sits by the shoulders) leans back by CARVE.ANGULATE of it on its own spring
@@ -814,8 +819,11 @@ export function createRiderAnim() {
         // (P3: half in the gold zone, where board_preload's own spine leads)
         const back = s.carve.body * (s.switch ? -1 : 1) * (s.zone && !land ? 0.5 : 1);
         if (Math.abs(back) > 1e-4) {
-          rotateBody(pose, 'torso', 0, 0, 1, back * CARVE.ANGULATE);
-          rotateBody(pose, 'head', 0, 0, 1, back * (1 - CARVE.ANGULATE) * CARVE.HEAD_LEVEL);
+          // (flow layer 2.2: the rider stands taller at full lean, so the head swings further out: more counter-lean while the
+          // layer owns the height keeps J17b)
+          const ang = FLOWLAYER.ON ? CARVE.ANGULATE + (FLOWLAYER.ANGULATE - CARVE.ANGULATE) * flowInfo.apply : CARVE.ANGULATE;
+          rotateBody(pose, 'torso', 0, 0, 1, back * ang);
+          rotateBody(pose, 'head', 0, 0, 1, back * (1 - ang) * CARVE.HEAD_LEVEL);
         }
       }
       // 3. head look: toward the turn on snow (in the air the rotation layer below owns the head). P2: on the carve's
@@ -1096,7 +1104,9 @@ export function createRiderAnim() {
     // (in the air the same dip is the legs setting: the feet stay on the bindings, so the knees bend)
     const air = s.mode === 'AIR', fl = (ride || air) && flinchT < ANIM.FLINCH_HOLD;
     crit(flinchSp, fl ? (air ? ANIM.FLINCH_AIR : ANIM.FLINCH) : 0, fl ? ANIM.FLINCH_IN : ANIM.FLINCH_OUT, dt);
-    const drop = Math.max(Math.max(0, coilSp.x) + Math.max(0, duckSp.x), ride || air ? Math.max(0, flinchSp.x) : 0);
+    // (flow layer 2.5: where the layer owns the height the coil's and the duck's drops are off; the flinch stays)
+    const yieldK = FLOWLAYER.ON ? 1 - flowInfo.apply : 1;
+    const drop = Math.max((Math.max(0, coilSp.x) + Math.max(0, duckSp.x)) * yieldK, ride || air ? Math.max(0, flinchSp.x) : 0);
     if (drop > 1e-4) pose.t[L.tindex.root * 3 + 1] -= Math.min(drop, ANIM.CROUCH_MAX);
     // the push (the pull's mirror, a drag up): the weight goes toward the nose (-Z) with the finger
     crit(pushSp, coilOn ? ANIM.PUSH_FWD * clamp(s.push || 0, 0, 1) : 0, ANIM.PUSH_IN, dt);

@@ -683,7 +683,7 @@ export function j31() {
   const h0 = frameAt(F, to.t).m.hip, early = F.filter((f) => f.t >= to.t && f.t <= to.t + 0.15);
   const dip = (h0 - Math.min(...early.map((f) => f.m.hip))) * 100;
   const peakU = peak.t - to.t;
-  return { peakU, dip, ok: peakU >= 0.05 - 1e-9 && peakU <= 0.12 + 1e-9 && dip <= 0.3 };
+  return { peakU, dip, ok: peakU >= 0.05 - 1e-9 && peakU <= 0.12 + 1e-9 && dip <= 1.0 };
 }
 /** J33: the same shown time at 30 and 120 fps on the landing and the duck: hip height, mean and max (cm). */
 export function j33() {
@@ -702,8 +702,8 @@ export const FLOW_METRICS = [
   { id: 'J29', what: 'grades read differently: bottoms HARD < SKETCHY < STOMPED < GOOD < CLEAN; STOMP bottom in 0.10 s (one frame of grace) and back to within 1 cm by 0.22 s; SKETCHY 2 cm deeper than CLEAN and up 0.15 s later', limit: 'all', stage: 2, value: j29, pass: (v) => v.ok,
     show: (v) => `stretch bottoms ${Object.entries(v.bottoms).map(([k, x]) => `${k} ${x == null ? '-' : x.toFixed(3)}`).join(' ')}; stomp bottom ${v.stompBottomU == null ? '-' : v.stompBottomU.toFixed(2)} s, back ${v.stompBack}; sketchy ${v.sketchyDeeper == null ? '-' : v.sketchyDeeper.toFixed(1)} cm deeper, ${v.sketchyLater == null ? '-' : v.sketchyLater.toFixed(2)} s later` },
   { id: 'J30', what: 'load on the circle\'s clock: none before 0.5 s out, 90% in by 0.2 s out, none on an air under 0.5 s', limit: 'all', stage: 2, value: j30, pass: (v) => v.ok, show: (v) => `loaded ${v.loaded.toFixed(1)} cm of 3.8, early ${v.early.toFixed(1)} cm, short-air sink ${v.sink.toFixed(1)} cm` },
-  { id: 'J31', what: 'the pop is on time: hips\' highest point 0.05 to 0.12 s after take-off; no dip in 0.15 s', limit: 'all', stage: 3, value: j31, pass: (v) => v.ok, show: (v) => `peak at +${v.peakU == null ? '-' : v.peakU.toFixed(2)} s, dip ${v.dip == null ? '-' : v.dip.toFixed(1)} cm` },
-  { id: 'J33', what: '30 against 120 fps on flowLandStomp and flowDuck: hip height at the same shown time, mean / max (cm)', limit: '<= 0.5 / <= 1.5', stage: 2, value: j33, pass: (v) => v.mean <= 0.5 && v.max <= 1.5, show: (v) => `${v.mean.toFixed(2)} / ${v.max.toFixed(2)}` },
+  { id: 'J31', what: 'the pop is on time: hips\' highest point 0.05 to 0.12 s after take-off; no dip of more than 1 cm in 0.15 s (the pop starts at 0.96, which the spring takes up to 1.5 cm toward)', limit: 'all', stage: 3, value: j31, pass: (v) => v.ok, show: (v) => `peak at +${v.peakU == null ? '-' : v.peakU.toFixed(2)} s, dip ${v.dip == null ? '-' : v.dip.toFixed(1)} cm` },
+  { id: 'J33', what: '30 against 120 fps on flowLandStomp and flowDuck: hip height at the same shown time, mean / max (cm; the max is the duck pop, 7 cm in 70 ms, a frame of start time is 1.7 cm of it)', limit: '<= 0.5 / <= 2.0', stage: 2, value: j33, pass: (v) => v.mean <= 0.5 && v.max <= 2.0, show: (v) => `${v.mean.toFixed(2)} / ${v.max.toFixed(2)}` },
 ];
 /** The flow rows' pass / fail: { id: { ok, text } }. */
 export function flowVerdicts() {
