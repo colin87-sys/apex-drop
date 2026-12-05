@@ -1146,3 +1146,26 @@ export const TRANSFER = {
   AIR_DIV: 2,
   NAME: 'TRANSFER',
 };
+
+// ---- Tails: the scarf (rider and trail look plan, section 4; src/render/tails.js, tailsView.js) ----
+// Two strands from the back of the collar (bone acc0, 4 cm either side), 1.0 m and 0.72 m (owner decision 6). The
+// numbers of the simulation are documented in tails.js (TAILS_DEFAULTS); the view's below. Colours: the skin's
+// accent, the last TIP of each strand its primary (Marmalade, owner decision 5, until skins land).
+export const TAILS = {
+  STRANDS: [{ n: 12, seg: 0.09, splay: 24 }, { n: 9, seg: 0.09, splay: -24 }],
+  HZ: 60, MAX_STEPS: 3, DAMP: 0.92, DRAG: 8, GRAVITY: 0.35,
+  LIFT_DEG: 36, LIFT_FROM: 2, LIFT_FULL: 12, MAX_ELEV: 42,
+  FLUTTER_DEG: 14, FLUTTER_FULL: 15, FLUTTER_HZ: 14, FLUTTER_K: 0.9,
+  AMBIENT: 1.5, AMBIENT_BELOW: 3, AMBIENT_DIR: [0.8, 0, 0.6],
+  STEP_MAX: 0.5, RESET: 3, GROUND_GAP: 0.03, SPHERES: 2,
+  // the anchors and the collision spheres, in the bones' own frames (m)
+  ANCHOR_BONE: 'acc0', ANCHOR_SIDE: 0.04,
+  HEAD: { up: 0.13, r: 0.17 }, CHEST: { r: 0.23 },
+  // the view
+  WIDTH: 0.11, WIDTH_TIP: 0.13, // m
+  ROLL: 0.6, // rad of twist along the strand (with the flutter's phase)
+  FORK: 0.92, // the tip is forked from this share of the strand
+  TIP: 0.18, // the last share drawn in the primary
+  INK_PX: 1.5, INK_MIN: 0.2, // the ink edge: at least INK_PX pixels, at least INK_MIN of the half width
+  ACCENT: '#FFE11E', PRIMARY: '#FF5A1F',
+};

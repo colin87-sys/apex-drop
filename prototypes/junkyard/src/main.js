@@ -141,6 +141,7 @@ function frame(now, { fixedDt = 0, render = true } = {}) {
     if (s !== appliedScale) { appliedScale = s; renderer.setPixelRatio(r); }
   }
   loop.advance(dt);
+  if (game && adaptive) game.govLevel = adaptive.level;
   if (game) game.frame(dt, window.innerHeight > window.innerWidth);
   scene.userData.update?.(dt, simTime, camera);
   const tDraw = performance.now();

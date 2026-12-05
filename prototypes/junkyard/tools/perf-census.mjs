@@ -91,7 +91,7 @@ await step('install timers', 30000, page.evaluate(() => {
   wrap(g.score, 'event', 'sim'); wrap(g.score, 'step', 'sim');
   wrap(g.rider, 'landView', 'sim'); wrap(g.rider, 'peakOf', 'sim');
   if (g.tracks) { wrap(g.tracks, 'feed', 'sim'); wrap(g.tracks, 'flush', 'tracksPass'); }
-  wrap(g.anim, 'update', 'anim'); wrap(g.anim, 'event', 'anim'); wrap(g.view, 'applyPose', 'anim'); wrap(g.view, 'update', 'anim');
+  wrap(g.anim, 'update', 'anim'); wrap(g.anim, 'event', 'anim'); if (g.tails) wrap(g.tails, 'update', 'anim'); wrap(g.view, 'applyPose', 'anim'); wrap(g.view, 'update', 'anim');
   wrap(g.chase, 'update', 'camera');
   wrap(g.fx, 'update', 'fx'); wrap(g.fx, 'event', 'fx'); wrap(g.fx, 'mist', 'fx');
   wrap(g.zoneLook, 'update', 'fx'); if (g.tags) wrap(g.tags, 'update', 'fx'); wrap(g.lipMarker, 'update', 'fx');

@@ -20,7 +20,7 @@ import { FEEL, TRICK, SET, RIDE } from '../config.js';
 import { createFlowMotion } from './flowMotion.js';
 import { createRiderAnim, riderState } from './riderAnim.js';
 import { createTrickPose } from './trickPose.js';
-import { qaxis, qmul } from '../vendor/apex/ik.js';
+import { qaxis, qmul, qrot, riderWorld } from '../vendor/apex/ik.js';
 
 export const PIVOT_Y = 0.78; // tricks turn the figure about the hips (riding height)
 /** Feel plan 3.3: the share of the drawn arcs' offset and yaw the camera follows (landscape, portrait). */
@@ -74,6 +74,37 @@ export function qEulerYXZ(x, y, z, out = [0, 0, 0, 1]) {
   qaxis(0, 1, 0, y, out);
   qmul(out, qaxis(1, 0, 0, x, _a), out);
   return qmul(out, qaxis(0, 0, 1, z, _b), out);
+}
+
+/**
+ * Look plan 4.4: a point on a rider bone in world space (three.js axes), in plain JS, as riderView.js draws it:
+ * holder (position, heading, squash scale) -> pivot (PIVOT_Y up: the trick quaternion) -> body (back down) -> lean
+ * (roll by -lean * (LEAN_ROLL + FEEL.EDGE_ROLL)) -> the skeleton. `f` is a frame's output (p, viewYaw, q, squash);
+ * `local` is an offset in the bone's own frame. Writes the point to outP and the bone's world rotation (no scale) to
+ * outQ. No allocation.
+ */
+const _bp = [0, 0, 0], _bq = [0, 0, 0, 1], _r = [0, 0, 0, 1], _v = [0, 0, 0];
+export function bonePointWorld(pose, f, bone, local, outP, outQ = _r) {
+  riderWorld(pose, bone, _bp, _bq);
+  qrot(_bq, local, _v);
+  _v[0] += _bp[0]; _v[1] += _bp[1]; _v[2] += _bp[2];
+  // lean: a roll about z
+  qaxis(0, 0, 1, -f.p.lean * (LEAN_ROLL + FEEL.EDGE_ROLL), outQ);
+  qrot(outQ, _v, _v);
+  qmul(outQ, _bq, _bq);
+  // body (down) -> pivot (the trick) -> back up
+  _v[1] -= PIVOT_Y;
+  qrot(f.q, _v, _v);
+  _v[1] += PIVOT_Y;
+  qmul(f.q, _bq, _bq);
+  // the holder's squash scale, then its heading and position
+  const sq = f.squash || 0;
+  _v[0] *= 1 + sq * 0.5; _v[1] *= 1 - sq; _v[2] *= 1 + sq * 0.5;
+  qaxis(0, 1, 0, -f.viewYaw, outQ);
+  qrot(outQ, _v, _v);
+  qmul(outQ, _bq, outQ);
+  outP[0] = f.p.x + _v[0]; outP[1] = f.p.y + _v[1]; outP[2] = -f.p.z + _v[2];
+  return outP;
 }
 
 export function createRiderFrame({ anim = createRiderAnim(), trickPose = createTrickPose(), flow = createFlowMotion() } = {}) {
