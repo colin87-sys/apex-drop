@@ -289,6 +289,17 @@ export function airContacts(r, rot, emit, cb) {
       st.smackAt[key] = r.time;
       st.seen.add(key);
       const part = boardEnd ? 'board' : k.s * COLLIDE.BODY_LEN >= COLLIDE.BODY_LEN - 0.35 ? 'head' : 'body';
+      // stage C6 (plan 2.4): a tap just before a BUMP or SMACK on a wall or trunk saves it: a WALL BONK, off along
+      // the law's direction at TAP_SAVE_KEEP of the speed, the trick still turning (a dead-on hit is never saved)
+      const wb = (o.sev === 'smack' || o.sev === 'bump') && o.turned < DEFLECT.KNOCK_TURN && DEFLECT.TAP_SAVE_THICK.includes(c.thick) && cb.wallBonk ? cb.wallBonk(key) : null;
+      if (wb) {
+        const hs = hyp(r.vx, r.vz), keep = DEFLECT.TAP_SAVE_KEEP * hs0;
+        if (hs > 1e-3) { r.vx *= keep / hs; r.vz *= keep / hs; }
+        r.vy = Math.max(r.vy, wb.vy);
+        emit({ type: 'wall-tap', solid: key, air: true, points: wb.points, saved: o.sev, thick: c.thick, mat: c.mat, x: r.x, y: r.y, z: r.z });
+        done.push('wall-tap');
+        continue;
+      }
       if (o.sev === 'smack') {
         const cancelled = cb.smack();
         emit({ type: 'smack', id: key, kind: c.cls, part, inverted, speed: closing, sev: 'smack', I: o.I, turned: o.turned, thick: c.thick, mat: c.mat, lost: sp0 - hyp(r.vx, r.vy, r.vz), cancelled, x: r.x, y: r.y, z: r.z, nx: k.n[0], ny: k.n[1], nz: k.n[2] });
