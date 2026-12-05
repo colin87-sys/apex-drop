@@ -1092,6 +1092,7 @@ export const PAINT = {
   SKID_LEN: 3.0, INK_ONLY: 0.27, // field peak of an ink-only stamp: under the body threshold (0.30), over the ink band
   TICK_W: 2.5, // the perfect pop's tick across the lip
   SLASH_STROKES: 7,
+  NEAR: [2, 4.5], // m from the camera: paint right under the camera thins to 55% (coin's feedback: it blocked the view)
   STEEP_NY: 0.342, // faces steeper than 70 degrees are not painted
   // the zone accent (slot 3) by the lane's theme when the zone gives none: never gold (gold is "pop here")
   LANE: { FLOW: '#8A5CFF', AIR: '#FF4FA3', STREET: '#1FC7D4' },
