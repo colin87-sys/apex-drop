@@ -109,7 +109,7 @@ sprayed and the hint counts. Every read and write is wrapped in try/catch, so bl
 | `src/render/snow.js` | Snow mesh with LOD, toon snow shader, track map |
 | `src/render/props/` | Every prop, merged per region, plus one graffiti atlas |
 | `src/render/riderModel.js`, `riderView.js`, `riderAnim.js` | The rider: built in code, skinned, animated from the copied clip pack with code layers and IK |
-| `src/render/tails.js`, `tailsView.js` | The scarf: two strands from the collar (bone `acc0`), simulated in plain JS (fixed memory, Node-tested) and drawn as one strip mesh with its own ink edge (one draw call, 38 triangles). Numbers in `config.js` `TAILS` |
+| `src/render/tails.js`, `tailsView.js` | The scarf: one short strand from the collar (bone `acc0`), simulated in plain JS (fixed memory, Node-tested) and drawn as one strip mesh with its own ink edge (one draw call, 16 triangles). Numbers in `config.js` `TAILS` |
 | `src/render/effects.js` | Particles, ribbon, streaks, wobble |
 | `src/render/camera.js` | The chase camera |
 | `src/render/tags.js` | The tag spots |

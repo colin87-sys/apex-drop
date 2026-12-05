@@ -1249,22 +1249,23 @@ export const TRANSFER = {
 };
 
 // ---- Tails: the scarf (rider and trail look plan, section 4; src/render/tails.js, tailsView.js) ----
-// Two strands from the back of the collar (bone acc0, 4 cm either side), 1.0 m and 0.72 m (owner decision 6). The
+// One strand from the back of the collar (bone acc0, 3 cm to the rider's right), 0.64 m: the owner found two tails
+// of 1.0 and 0.72 m (owner decision 6's default) distracting, so it is shorter, thinner and calmer. The
 // numbers of the simulation are documented in tails.js (TAILS_DEFAULTS); the view's below. Colours: the skin's
-// accent, the last TIP of each strand its primary (skins.js tailColours; the view takes the skin from game.js).
+// accent, the last TIP its primary (skins.js tailColours; the view takes the skin from game.js).
 export const TAILS = {
-  STRANDS: [{ n: 12, seg: 0.09, splay: 24 }, { n: 9, seg: 0.09, splay: -24 }],
+  STRANDS: [{ n: 9, seg: 0.08, splay: 16 }],
   HZ: 60, MAX_STEPS: 3, DAMP: 0.92, DRAG: 8, GRAVITY: 0.35,
-  LIFT_DEG: 36, LIFT_FROM: 2, LIFT_FULL: 12, MAX_ELEV: 42,
-  FLUTTER_DEG: 14, FLUTTER_FULL: 15, FLUTTER_HZ: 14, FLUTTER_K: 0.9,
+  LIFT_DEG: 26, LIFT_FROM: 2, LIFT_FULL: 12, MAX_ELEV: 34,
+  FLUTTER_DEG: 7, FLUTTER_FULL: 15, FLUTTER_HZ: 14, FLUTTER_K: 0.9,
   AMBIENT: 1.5, AMBIENT_BELOW: 3, AMBIENT_DIR: [0.8, 0, 0.6],
   STEP_MAX: 0.5, RESET: 3, GROUND_GAP: 0.03, SPHERES: 2,
   // the anchors and the collision spheres, in the bones' own frames (m)
-  ANCHOR_BONE: 'acc0', ANCHOR_SIDE: 0.04,
+  ANCHOR_BONE: 'acc0', ANCHOR_SIDE: 0.03,
   HEAD: { up: 0.13, r: 0.17 }, CHEST: { r: 0.23 },
   // the view
-  WIDTH: 0.11, WIDTH_TIP: 0.13, // m
-  ROLL: 0.6, // rad of twist along the strand (with the flutter's phase)
+  WIDTH: 0.07, WIDTH_TIP: 0.08, // m
+  ROLL: 0.3, // rad of twist along the strand (with the flutter's phase)
   FORK: 0.92, // the tip is forked from this share of the strand
   TIP: 0.18, // the last share drawn in the primary
   INK_PX: 1.5, INK_MIN: 0.2, // the ink edge: at least INK_PX pixels, at least INK_MIN of the half width
