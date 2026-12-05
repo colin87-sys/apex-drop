@@ -9,15 +9,14 @@ import { COLLIDERS, GROUND_WALLS } from '../src/park/colliders.js';
 const C = census();
 
 // world-object parts flagged solid that no collider carries (the fir gates, the pass firs, the Lone Birch, the pass
-// rocks, the cairns): stage C2 makes them solid
-const GHOSTS = ['P-WR1#0', 'G-BF0#0', 'G-BF0#1', 'P-BF1L#0', 'P-BF1R#0', 'P-BC1#0', 'G-BC1#0', 'G-BC1#1', 'P-BC3a#0', 'P-BC3b#0', 'G-SP1#0', 'G-SP1#1',
-  'G-SP2#0', 'G-SP2#1', 'G-SP3#0', 'G-SP3#1', 'G-BC4#0', 'G-BC4#1', 'G-GL1#0', 'G-GL1#1', 'G-GL2#0', 'G-GL2#1', 'G-GL3#0', 'G-GL3#1'];
+// rocks, the cairns): none since stage C2 made them solid
+const GHOSTS = [];
 // ground walls thinner than one step at the speed cap (38 m/s at 120 Hz): stage C3's swept test
 const THIN_WALLS = ['TR-FENCE', 'PL-PANEL'];
 const PINNED = {
   thinPostSnow: 26, // sign, billboard and tent posts on the snow: nothing on the snow (stage C4/C5: a POLE clip)
   lowSolid: 19, // scattered rocks under 1 m: ridden through (stage C5: a bump)
-  turnWalls: 390, // ground walls the look-ahead turns the rider along (stage C3 removes it for objects)
+  turnWalls: 410, // ground walls the look-ahead turns the rider along (stage C3 removes it for objects); C2 added the 20 trunks
 };
 
 test('census: no world object flagged solid is passable (ratchet)', () => {

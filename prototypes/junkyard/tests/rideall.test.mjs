@@ -48,7 +48,6 @@ const KNOWN = [
   ['GDA1', 'crash-after', 'layout: steering back to the Garden line from the side rail cuts across container D2'],
   // physics audit (launch law, cased landings, snow walls): new on the re-measured physics, each a layout call for the
   // L4 pass (the airs are shorter and flatter, so landings and gaps tuned on the old launches moved)
-  ['WRM2', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-EXCAVATOR, now a wall on the snow'],
   ['BFF2', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-TRUCK2, now a wall on the snow'],
   ['BFB5', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-TRUCK1, now a wall on the snow'],
   ['Q2', 'crash', 'physics audit C3: the harness cuts straight from gardenRight through crane C2\'s mast (the line itself passes 6 m clear)'],

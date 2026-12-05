@@ -18,6 +18,7 @@ import { SKINS } from './layout/identity.js';
 import { skinOf } from './zones.js';
 import { hyp } from '../sim/hyp.js';
 import { thickOf as thickOfWidth } from '../sim/deflect.js';
+import { OBJECTS, collidersOf } from '../park/objects.js';
 
 const g = groundAt;
 const out = [];
@@ -138,12 +139,27 @@ for (const c of CRAGS) if (c.solid) {
   }
 }
 
+// stage C2 (FABLE-OBJECT-COLLISION-PLAN.md 1.2): the world objects flagged solid that no scenery collider carries
+// (the fir gates, the pass firs, the Lone Birch, the pass rocks, the cairns) are solid now, under today's rules: a
+// ground wall on the snow, a SMACK in the air. Forgiving: a round object at OBJ_SOLID_R of its drawn radius, its top
+// where it is drawn (a fir collides on its trunk only: the canopy above is never wider than this). The sensors (CLOSE
+// CALL, the gate count) keep the true sizes in park/objects.js.
+const OBJ_SOLID_R = 0.85, OBJ_SOLID_TOP = 0.05; // and its top this much under the drawn one (a cairn drawn 1.8 m is hopped)
+for (const o of OBJECTS) {
+  if (o.existing) continue; // drawn and carried by its scenery collider (or a rideable box)
+  collidersOf(o).forEach((p, k) => {
+    if (!p.solid || p.shape !== 'capsule') return;
+    const r = p.r * OBJ_SOLID_R, [x, y, z] = p.a, top = p.b[1] - OBJ_SOLID_TOP;
+    cap(`${o.id}#${k}`, `${o.name}: ${o.kind}`, 'solid', [x, y, z], [x, Math.max(y + 0.05, top - r), z], r, { obj: o.id, part: k, group: o.id });
+  });
+}
+
 // stage C0 (FABLE-OBJECT-COLLISION-PLAN.md 1.2 and 3): each collider's `thick`, the collision law's class by the
 // footprint across the travel (sim/deflect.js: 'pole' up to 0.5 m, 'trunk' to 1.5 m, 'wall' above, and every box and
 // fence; 'net' for the net and chain-link fences), and its `mat`, the material its hit sounds like. Data only: nothing
 // reads them yet.
 const NET = /Net fence|chain-link|Tennis net/, WOOD = /^Tree|Trail sign|Chalet|Clubhouse|cabin$|hut$|Fallen|fir|birch/i;
-const ROCK = /^Rock|Shelf|cairn|Lift top station|Wall panel/i, SOFT = /flag|Tyre hoop/i;
+const ROCK = /^Rock|: rock$|Shelf|cairn|Lift top station|Wall panel/i, SOFT = /flag|Tyre hoop/i;
 export function thickOf(c) {
   if (NET.test(c.name)) return 'net';
   if (c.shape === 'box') return 'wall';
