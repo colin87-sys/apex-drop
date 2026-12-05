@@ -10,7 +10,7 @@
 import * as THREE from 'three';
 import { PropBuilder, lin } from './builder.js';
 import { KICKERS, PROFILES, POLES, FENCES, LIFT, PROPS, MARKERS, STAMP_LINES } from '../../park/layout.js';
-import { snowAt } from '../../park/terrain.js';
+import { snowAt, poleSpan } from '../../park/terrain.js';
 
 const W = (x, y, z) => new THREE.Vector3(x, y, -z); // park axes -> world
 const DEG = Math.PI / 180;
@@ -78,11 +78,11 @@ function shapePaint(pb, p) {
 
 /** A boardercross gate pole (V19): a 2.2 m pole scaled by the data, with a triangular flag, red or blue as named. */
 function gatePole(pb, p) {
-  const y = snowAt(p.px, p.pz), hex = p.colour === 'red' ? COL.red : COL.blue;
-  pb.rod(W(p.px, y, p.pz), W(p.px, y + p.h, p.pz), 0.05 * p.scale, mi('#e9edf5', { chip: 0.1 }), 6);
+  const sp = poleSpan(p), y = sp.foot, hex = p.colour === 'red' ? COL.red : COL.blue; // the collider's own span (park/terrain.js poleSpan)
+  pb.rod(W(p.px, y, p.pz), W(p.px, sp.top, p.pz), 0.05 * p.scale, mi('#e9edf5', { chip: 0.1 }), 6);
   const g = new THREE.BufferGeometry();
   const yaw = p.rot * DEG, sx = Math.sin(yaw + Math.PI / 2) * 0.55, sz = Math.cos(yaw + Math.PI / 2) * 0.55;
-  const top = y + p.h, v = [p.px, top, p.pz, p.px + sx, top - 0.22, p.pz + sz, p.px, top - 0.44, p.pz];
+  const top = sp.top, v = [p.px, top, p.pz, p.px + sx, top - 0.22, p.pz + sz, p.px, top - 0.44, p.pz];
   g.setAttribute('position', new THREE.Float32BufferAttribute([v[0], v[1], -v[2], v[3], v[4], -v[5], v[6], v[7], -v[8]], 3));
   g.computeVertexNormals();
   pb.add(g, m(hex, { sway: 1 }));

@@ -154,3 +154,15 @@ test('G9: the finish is the lift bottom station zone (45 m) or pz above 1700, an
   assert.ok(Math.abs(L.FINISH.zone.z - 1628.54) < 0.05);
   assert.equal(L.LIFT_GATES.length, 1);
 });
+
+test('G9: a gate pole is drawn and collides over the same span (the scene height where it stands above the built ground; the missing runtime stamp terrain is the reason)', () => {
+  let floating = 0;
+  for (const p of L.POLES) {
+    const sp = T.poleSpan(p), c = COLLIDERS.find((x) => x.id === `POLE-${p.id}`);
+    assert.ok(c, p.id);
+    assert.ok(Math.abs(c.a[1] - sp.foot) < 1e-9 && Math.abs(c.b[1] - sp.top) < 1e-9, `${p.id}: collider ${c.a[1]}..${c.b[1]} against ${sp.foot}..${sp.top}`);
+    assert.ok(sp.top >= p.py + p.h - 1e-9 || sp.foot > p.py, p.id);
+    if (sp.floating > 0.3) floating++;
+  }
+  assert.ok(floating > 0, 'some poles stand above the built ground (the data has no stamp terrain)');
+});

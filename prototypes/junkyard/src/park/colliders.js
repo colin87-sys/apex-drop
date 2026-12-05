@@ -11,7 +11,7 @@
 //      'soft'     flags and nets: never a contact, a wobble only
 // Box: { x0, x1, z0, z1, y0, y1 } (axis-aligned, park axes). Capsule: points a, b ([x, y, z]) and radius r.
 import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS, CRAGS, MAP_ID, POLES, FENCES, LIFT } from './layout.js';
-import { groundAt } from './terrain.js';
+import { groundAt, poleSpan } from './terrain.js';
 import { rockTop } from './scatter.js';
 import { buttressStations } from './crags.js';
 import { SKINS } from './layout/identity.js';
@@ -120,7 +120,7 @@ if (MAP_ID === 'junkyard') { // map 1's coordinates
 // the Glacier's standing features, under the same classes and laws as map 1's: the boardercross gate poles (thin posts: a
 // pole on the snow), the snow fences (a thin post at every data position, a net between them), the lift supports (solid
 // cylinders). Sizes are the plan's placeholders (7.9); the lift stations are not solid (the rider starts at the top one).
-for (const p of POLES) cap(`POLE-${p.id}`, `Gate pole ${p.id}`, 'thin', [p.px, p.py, p.pz], [p.px, p.py + p.h, p.pz], 0.05);
+for (const p of POLES) { const sp = poleSpan(p); cap(`POLE-${p.id}`, `Gate pole ${p.id}`, 'thin', [p.px, sp.foot, p.pz], [p.px, sp.top, p.pz], 0.05); }
 for (const f of FENCES) {
   f.posts.forEach(([x, z, y], i) => cap(`${f.id}-P${i}`, 'Fence post', 'thin', [x, y, z], [x, y + 1.2, z], 0.05, { group: f.id }));
   for (let i = 0; i + 1 < f.posts.length; i++) {
