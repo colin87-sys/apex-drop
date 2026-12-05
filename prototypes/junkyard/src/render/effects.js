@@ -233,10 +233,11 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
         // a wall thrown out to the outside of the turn: world travel (sin h, -cos h), world right (cos h, sin h)
         const h = r.heading, side = (r.lean || 0) >= 0 ? -1 : 1;
         spray(Math.round(FX.SLASH_WALL * quality), x, y, z, Math.cos(h) * side + Math.sin(h) * 0.4, Math.sin(h) * side - Math.cos(h) * 0.4, 5.5, 3.6, 0.5, 0.3);
-      } else if (e.type === 'bonk' || e.type === 'hoop' || e.type === 'gate') {
+      } else if (e.type === 'bonk' || e.type === 'hoop' || e.type === 'gate' || e.type === 'flex' || e.type === 'wobble') {
+        // (collisions C5: a gate pole ridden through folds and springs back; a tap target ridden through wobbles)
         const id = e.type === 'hoop' ? (e.id || 'H1') : e.id;
         const w = wob.find((o) => o.id === id);
-        if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = e.type === 'hoop' ? (e.through ? 0.5 : 0.8) : e.type === 'gate' ? 1.4 : 1; }
+        if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = e.type === 'hoop' ? (e.through ? 0.5 : 0.8) : e.type === 'gate' || e.type === 'flex' ? 1.4 : 1; }
       } else if ((e.type === 'graze' && (e.how === 'tap' || e.how === 'wire' || e.how === 'roof')) || e.type === 'smack') {
         // a hung block swings when tapped or hit (physics audit C4)
         const w = wob.find((o) => o.id === e.id);

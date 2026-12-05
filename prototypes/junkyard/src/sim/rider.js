@@ -25,6 +25,7 @@ import { createJib, stanceCell, leanOf, columnOf } from './jib.js';
 import { shapeLaunch, perfectPopUp, popLaunch, snowWall } from './launch.js';
 import { airContacts, newContacts } from './collide.js';
 import { createObjectSense, ringFrom } from './objects.js';
+import { createTouches } from './touches.js';
 import { wallsNear, wallAt, wallDist, wallSpan } from '../park/colliders.js';
 import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, TOWS_Q, towAt } from './railQuery.js';
 import { hyp } from './hyp.js';
@@ -372,6 +373,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   // start moving with the ground, so a spawn on a steep face rides on instead of taking off
   r.vy = groundVy(r);
   const emit = (e) => { r.events.push({ t: r.time, ...e }); };
+  const touches = createTouches(emit); // collisions C5: gate poles flex, taps wobble, canopies brush, low rocks bump
   const objects = createObjectSense(emit, addMeter); // N1: a GOLD target fills the meter as a perfect pop does
   const tricks = createTricks(r, emit);
   // trick-depth stage 1: rail stances, switch-ups and the grind summary (src/sim/jib.js)
@@ -401,7 +403,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.slowT = 0; r.pushing = false; r.popAt = null; r.popDir = null; r.prewind = null; r.leanRing.length = 0; r.duckT = 0;
     r.vy = groundVy(r);
     r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
-    r.knockT = 0; r.hitGrace = DEFLECT.GRACE;
+    r.knockT = 0; r.hitGrace = DEFLECT.GRACE; touches.reset();
     r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
     jib.groundEnd('respawn');
     emit({ type: 'respawn', reason, wipe: RIDE.RESPAWN_WIPE });
@@ -681,7 +683,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     let hw = null, hs = 2, hnx = 0, hnz = 0, hg = 0, inside = false;
     for (const w of wallsNear(nz)) {
       if (Math.max(ox, nx) < w.px0 - R - 0.1 || Math.min(ox, nx) > w.px1 + R + 0.1 || Math.max(oz, nz) < w.pz0 - R - 0.1 || Math.min(oz, nz) > w.pz1 + R + 0.1) continue;
-      if (!wallInReach(w, nx, nz, footY)) continue;
+      // (the feet where the step ends: on a slope they are lower than where it starts)
+      if (!wallInReach(w, nx, nz, Math.min(footY, groundAt(nx, nz)))) continue;
       const again = w.id === r.hitId && r.time - r.hitAt < DEFLECT.AGAIN;
       if (again && w.thick === 'pole') continue; // a pole is ignored once it has nudged
       const g0 = gapTo(w, ox, oz);
@@ -2390,6 +2393,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.speedNow = r.mode === MODE.AIR ? hyp(r.vx, r.vz) : r.speed;
     r.stats.minSpeed = Math.min(r.stats.minSpeed, r.speedNow);
     objects.step(r, ox, oy, oz, ev0); // world objects' sensors (sim/objects.js): events only
+    touches.step(r);
     r.run.top = Math.max(r.run.top, r.speedNow);
     finishAndLift();
 
