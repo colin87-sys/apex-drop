@@ -29,7 +29,7 @@ export function createFlowLayer() {
   const A = F.ARMS;
   const st = {
     phase: 'ride', t: 0, airT: 0, crouchT: 0, turning: false, kind: 'CLEAN', boost: 0, hop: 1, popW: 1, s0: 1,
-    s: 1, sv: 0, p: 0, pv: 0, a: A.rest, av: 0, mode: null,
+    s: 1, sv: 0, entryS: 1, p: 0, pv: 0, a: A.rest, av: 0, mode: null,
     lastOk: false, lastT: 1, lastP: 0, lastA: A.rest,
     gate: { x: 0, v: 0 }, lean: { x: 0, v: 0 },
   };
@@ -49,6 +49,7 @@ export function createFlowLayer() {
       st.kind = known(kind);
       st.boost = F.IMPACT_DEPTH * smooth01((impact - F.IMPACT_FROM) / (F.IMPACT_FULL - F.IMPACT_FROM));
       st.hop = F.HOP_MIN + (1 - F.HOP_MIN) * smooth01((air - F.HOP_FROM) / (F.HOP_FULL - F.HOP_FROM));
+      st.entryS = st.s;
       enter('absorb');
     },
     takeoff(kind) { st.popW = F.POP_KIND[kind] ?? F.POP_KIND.other; },
@@ -67,7 +68,7 @@ export function createFlowLayer() {
       if (mode === 'ride') {
         const K = st.kind;
         if (st.phase === 'absorb') {
-          if (st.t < F.ABSORB_TIME[K] * st.hop) { tgt = 1 - (1 - F.LAND_HOLD + F.LAND_DEPTH[K] + st.boost) * st.hop; pT = F.PITCH.absorb * st.hop; aT = A.land; key = 'absorb'; }
+          if (st.t < F.ABSORB_TIME[K] * st.hop) { tgt = 1 - (1 - F.LAND_HOLD + F.LAND_DEPTH[K] + st.boost) * st.hop; tgt = st.entryS + (tgt - st.entryS) * smooth01(st.t / F.ABSORB_RAMP); pT = F.PITCH.absorb * st.hop; aT = A.land; key = 'absorb'; }
           else enter('hold');
         }
         if (st.phase === 'hold' || st.phase === 'recover') {

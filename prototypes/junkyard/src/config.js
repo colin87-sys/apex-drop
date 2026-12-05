@@ -1391,7 +1391,7 @@ export const FLOWLAYER = {
   ON: true,
   // the stage the layer is built to (the port's PRs): 1 steps it and owns nothing, 2 the landing (the load, the absorb, the
   // hold, the recover), 3 the crouch and the pop, 4 the carve, 5 the air and the arms. Deleted with the flag in F6
-  STAGE: 1,
+  STAGE: 2,
   LEG_TRAVEL: 0.38, LEG_REACH: 0.2, // m of hips per unit of stretch under 1 (P, main 0.40), over 1 (O)
   STRETCH_MIN: 0.56, STRETCH_MAX: 1.4, // O (main 0.50 / 1.40): the IK's soft floor is never what stops a landing
   TUCK_KEEP: 0.35, // P: the share of the speed tuck's and the gold zone preload's own height drop that is kept
@@ -1415,8 +1415,9 @@ export const FLOWLAYER = {
   LAND_SETTLE: { STOMPED: 0.045, GOOD: 0.06, CLEAN: 0.06, PERFECT: 0.06, SKETCHY: 0.07, HARD: 0.06 },
   LAND_ZETA: { STOMPED: 0.9, GOOD: 0.8, CLEAN: 0.8, PERFECT: 0.8, SKETCHY: 0.5, HARD: 0.8 },
   ABSORB_TIME: { STOMPED: 0.10, GOOD: 0.15, CLEAN: 0.15, PERFECT: 0.15, SKETCHY: 0.18, HARD: 0.20 },
-  HOLD_TIME: { STOMPED: 0.25, GOOD: 0.30, CLEAN: 0.30, PERFECT: 0.30, SKETCHY: 0.20, HARD: 0.35 },
-  RECOVER_TIME: { STOMPED: 0.25, GOOD: 0.30, CLEAN: 0.30, PERFECT: 0.30, SKETCHY: 0.45, HARD: 0.45 },
+  HOLD_TIME: { STOMPED: 0.25, GOOD: 0.30, CLEAN: 0.30, PERFECT: 0.30, SKETCHY: 0.25, HARD: 0.35 },
+  RECOVER_TIME: { STOMPED: 0.25, GOOD: 0.30, CLEAN: 0.30, PERFECT: 0.30, SKETCHY: 0.70, HARD: 0.45 },
+  ABSORB_RAMP: 0.025, // s: the absorb's target eases in from where the body is (a touchdown inside a frame moves the same at 30 and 120 fps)
   IMPACT_FROM: 5, IMPACT_FULL: 20, IMPACT_DEPTH: 0.10, // m/s into the slope's normal, and the most it adds (P, provisional)
   HOP_FROM: 0.2, HOP_FULL: 0.8, HOP_MIN: 0.35, // s of air: a short hop gets 35% of the absorb, a 0.8 s air all of it
   // the carve (F4): low through light turns, taller at full lean, gated so straight stays tall
@@ -1426,6 +1427,7 @@ export const FLOWLAYER = {
   // the arms' lift targets (rest 0.3; the output is relative to it)
   ARMS: { rest: 0.3, edge: 0.1, pop: 0.55, popKick: 0.3, air: 0.7, tuck: -0.3, prepare: 0.15, land: 0.15 },
   ARMS_GAIN: 0.6, ARM_LIFT: 0.9, // the share added onto the clips', rad of the upper arm per unit
-  OWN_T: 0.15, OWN_T_AIR: 0.30, // s: the ownership spring on the snow, in the air (0.30 was needed for J4)
+  STAGE_OUT_T: 0.4, REF_EASE_T: 0.3, // s: a phase handed back to the old body, the frozen reference eased back to the live one
+  OWN_T: 0.15, OWN_T_AIR: 0.40, // s: the ownership spring on the snow, in the air (0.30 was needed for J4)
   DEBUG: false, // ?flowdebug=1: the phase, stretch and ownership on the HUD
 };

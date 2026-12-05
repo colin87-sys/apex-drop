@@ -316,6 +316,7 @@ export function createRiderAnim() {
   // ---- the flow layer (FABLE-FLOW-LAYER-PORT-PLAN 2.3, 2.4): see applyFlow() ----
   const flow = createFlowLayer(), ownSp = spring(), stageSp = spring(), armSp2 = spring();
   const flowInfo = { phase: 'ground', stretch: 1, own: 0, apply: 0, refH: 0, refP: 0, hipNow: 0, hipWant: 0, pitchNow: 0, pitchWant: 0 };
+  const refMix = spring(1); let refFrozen = false, frozenH = 0, frozenP = 0;
   let hitUntil = -1; // s of animator time: a knockback or a smack's stagger keeps the layer off
   const REFS = new Map(), refTmp = new Pose(L), mNow = { hip: 0, phi: 0, fx: 0, fz: 1 };
   const _fp0 = [0, 0, 0], _fq0 = [0, 0, 0, 1], _fa = [0, 0, 0], _fb = [0, 0, 0], _ff = [0, 0, 0], _fzero = [0, 0, -1];
@@ -364,7 +365,10 @@ export function createRiderAnim() {
     const to = time < hitUntil ? 0 : ride ? (slashT < 0.4 ? 0.5 : 1) : air ? (trick ? 0 : 1) * (1 - bodyW) : 0;
     crit(ownSp, to, air ? FLOWLAYER.OWN_T_AIR : FLOWLAYER.OWN_T, dt);
     // the stage's share: a phase not yet taken over by the layer is the old body's, eased over OWN_T so a stage's edge never snaps
-    crit(stageSp, stg >= (PHASE_STAGE[o.phase] ?? 99) ? 1 : 0, FLOWLAYER.OWN_T, dt);
+    // (and the whole landing sequence, the ride-out carve included, is the layer's from stage 2: a second squat as the
+    // old law takes over at the end of it would undo the absorb; the hand back eases over STAGE_OUT_T)
+    const stageOn = stg >= (PHASE_STAGE[o.phase] ?? 99) || (stg >= 2 && !!land);
+    crit(stageSp, stageOn ? 1 : 0, stageOn ? FLOWLAYER.OWN_T : FLOWLAYER.STAGE_OUT_T, dt);
     const own = clamp(ownSp.x, 0, 1), apply = own * clamp(stageSp.x, 0, 1);
     flowInfo.phase = o.phase; flowInfo.stretch = o.stretch; flowInfo.own = own; flowInfo.apply = apply;
     if (apply < 1e-4) return;
@@ -379,6 +383,13 @@ export function createRiderAnim() {
       refP += b.w * (n === 'board_land_low' ? R.phi : n === 'board_land_spot' || n === 'board_land_reach' ? A.phi : r0.phi);
     }
     if (wsum > 0) { refH /= wsum; refP /= wsum; } else { refH = R.hip; refP = R.phi; }
+    // the reference is frozen from touchdown to the end of the recover (the clips cross-fade under the held pose, and the
+    // height must not follow them), then eased to the live one over REF_EASE_T
+    const landing = o.phase === 'absorb' || o.phase === 'hold' || o.phase === 'recover';
+    if (landing && !refFrozen) { refFrozen = true; frozenH = refH; frozenP = refP; }
+    if (!landing) refFrozen = false;
+    crit(refMix, landing ? 0 : 1, FLOWLAYER.REF_EASE_T, dt);
+    if (landing || refMix.x < 0.999) { const k = clamp(refMix.x, 0, 1); refH = frozenH + (refH - frozenH) * k; refP = frozenP + (refP - frozenP) * k; }
     const FLOOR = R.hip - (1 - F.STRETCH_MIN) * F.LEG_TRAVEL;
     const m = measureBody(pose, mNow);
     let wantH = refH + o.hip;
@@ -470,7 +481,17 @@ export function createRiderAnim() {
             land = { t: 0, low: ANIM.LAND_LOW[grade] ?? ANIM.LAND_LOW.CLEAN, out: ANIM.RIDEOUT[grade] ?? ANIM.RIDEOUT.CLEAN, grade, side: 0, standing: false,
               clip: rideoutClip(grade, e), spin: spinSide(e), ev: e };
           } else { land = null; play(name, { fadeIn: 0.05, fadeOut: 0.2 }); }
-          if (FLOWLAYER.ON) flow.land({ kind: e.cased ? 'HARD' : e.stomp === 'STOMPED' ? 'STOMPED' : e.stomp === 'GOOD' ? 'GOOD' : e.grade, impact: e.impact || 0, air: e.airTime ?? airTotal });
+          if (FLOWLAYER.ON) {
+            const kind = e.cased ? 'HARD' : e.stomp === 'STOMPED' ? 'STOMPED' : e.stomp === 'GOOD' ? 'GOOD' : e.grade;
+            flow.land({ kind, impact: e.impact || 0, air: e.airTime ?? airTotal });
+            // 2.6: the held low ride and the stand-up take their times from the layer (absorb + hold, then the recover); a
+            // STOMP's flourish keeps its own time for the arms
+            if (land && FLOWLAYER.STAGE >= 2) {
+              const K = FLOWLAYER.LAND_DEPTH[kind] !== undefined ? kind : 'CLEAN', hop = flow.state.hop;
+              land.low = (FLOWLAYER.ABSORB_TIME[K] + FLOWLAYER.HOLD_TIME[K]) * hop;
+              land.out = Math.max(FLOWLAYER.RECOVER_TIME[K], land.grade === 'STOMPED' ? ANIM.RIDEOUT.STOMPED : 0);
+            }
+          }
           const k = drop > 4 ? ANIM.CROUCH_LAND + (ANIM.CROUCH_LAND_BIG - ANIM.CROUCH_LAND) * smooth01((drop - 4) / (ANIM.CROUCH_BIG_DROP - 4)) : ANIM.CROUCH_LAND;
           sinkDepth = Math.min(ANIM.CROUCH_MAX, ANIM.SINK_PER_KICK * k * clamp(0.5 + drop / 4, 0.5, 1.6) * (e.stomp === 'STOMPED' ? ANIM.STOMP_KICK : 1)); sinkT = 0;
           // air plan LF1: the crouch holds by grade (the video's held crouch after a STOMP)
@@ -481,7 +502,7 @@ export function createRiderAnim() {
         case 'stomp': if (FLOWLAYER.ON && e.late && e.kind === 'STOMPED') flow.stomp(); if (e.late && e.kind === 'STOMPED' && sinkT < 0.5) {
           sinkDepth *= ANIM.STOMP_KICK; sinkT = Math.min(sinkT, ANIM.SINK_HOLD * 0.5); if (LANDFX.ON) sinkHold = LANDFX.HOLD.STOMPED;
           // LF2: a late STOMP still holds low and stands up with its flourish
-          if (land && !land.standing && land.grade !== 'STOMPED') { stompRow++; land.grade = 'STOMPED'; land.low = ANIM.LAND_LOW.STOMPED; land.out = ANIM.RIDEOUT.STOMPED; land.clip = rideoutClip('STOMPED', land.ev); }
+          if (land && !land.standing && land.grade !== 'STOMPED') { stompRow++; land.grade = 'STOMPED'; land.low = FLOWLAYER.ON && FLOWLAYER.STAGE >= 2 ? land.low : ANIM.LAND_LOW.STOMPED; land.out = ANIM.RIDEOUT.STOMPED; land.clip = rideoutClip('STOMPED', land.ev); }
         } break;
         case 'grind-style': railStyled = e.style !== '5050'; break;
         case 'grind': railStyled = false; play('board_rail_enter', { fadeIn: 0.03, fadeOut: 0.3, mask: noBoard }); crouchV -= 0.4; break;
@@ -780,7 +801,9 @@ export function createRiderAnim() {
       sinkT += dt;
       const sinking = sinkT < ANIM.SINK_DOWN + sinkHold;
       crit(sinkSp, sinking ? -sinkDepth : 0, sinking ? ANIM.SINK_DOWN : ANIM.SINK_UP, dt);
-      pose.t[L.tindex.root * 3 + 1] += Math.max(-ANIM.CROUCH_MAX, Math.min(0, crouch) + Math.min(0, sinkSp.x));
+      // (flow layer 2.3: where the layer owns the height the landing sink is off)
+      const yieldK = FLOWLAYER.ON ? 1 - flowInfo.apply : 1;
+      pose.t[L.tindex.root * 3 + 1] += Math.max(-ANIM.CROUCH_MAX, (Math.min(0, crouch) + Math.min(0, sinkSp.x)) * yieldK);
       // 2. counter-lean (FABLE-RIDE-LEAN-AND-FLOW-PLAN P1): the view rolls the whole figure by the carve's roll
       // (carveLean.js, in the travel frame); the spine (turned at the torso joint, so the hips-to-shoulders line
       // carries it: the chest's own joint sits by the shoulders) leans back by CARVE.ANGULATE of it on its own spring
