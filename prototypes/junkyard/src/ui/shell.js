@@ -39,14 +39,15 @@ export const HINT_SUCCESSES = 2;
 export const TAP_SHOWINGS = 3;
 export const FLICK_SHOWINGS = 2;
 
-/** The local save: { best, spots: { id: true }, tags: [ids], hints: { tap, flick, lean } }. Never throws. */
+/** The local save: { best, spots: { id: true }, tags: [ids], hints: { tap, flick, lean }, settings: { sound, cues, buzz } }. Never throws. */
 export function loadSave(storage = globalThis.localStorage) {
-  const empty = { best: 0, spots: {}, tags: [], hints: { tap: 0, flick: 0, lean: 0 } };
+  // (v2-circles2 A2: settings, the pause panel's SOUND / CUES / BUZZ; all on by default, so an old save reads fine)
+  const empty = { best: 0, spots: {}, tags: [], hints: { tap: 0, flick: 0, lean: 0 }, settings: { sound: true, cues: true, buzz: true } };
   try {
     const raw = storage && storage.getItem(KEY);
     if (!raw) return empty;
     const v = JSON.parse(raw);
-    return { ...empty, ...v, hints: { ...empty.hints, ...(v.hints || {}) }, spots: { ...(v.spots || {}) }, tags: Array.isArray(v.tags) ? v.tags : [] };
+    return { ...empty, ...v, hints: { ...empty.hints, ...(v.hints || {}) }, settings: { ...empty.settings, ...(v.settings || {}) }, spots: { ...(v.spots || {}) }, tags: Array.isArray(v.tags) ? v.tags : [] };
   } catch {
     return empty;
   }

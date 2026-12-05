@@ -69,7 +69,7 @@ test('the save round-trips and never throws', () => {
   const mem = new Map();
   const store = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, v) };
   const empty = loadSave(store);
-  assert.deepEqual(empty, { best: 0, spots: {}, tags: [], hints: { tap: 0, flick: 0, lean: 0 } });
+  assert.deepEqual(empty, { best: 0, spots: {}, tags: [], hints: { tap: 0, flick: 0, lean: 0 }, settings: { sound: true, cues: true, buzz: true } });
   empty.best = 1234; empty.tags.push('TAG3'); empty.spots.S1 = true; empty.hints.tap = 1;
   assert.equal(writeSave(empty, store), true);
   assert.deepEqual(loadSave(store), empty);
@@ -106,4 +106,13 @@ test('air plan L2: the TAP word stops after three kickers shown, the FLICK arrow
   for (let i = 0; i < 2; i++) { h.feed({ type: 'takeoff', kind: 'kicker', air: 1.1 }); assert.equal(h.state({ mode: 'AIR' }).flick, true); h.feed({ type: 'land' }); }
   h.feed({ type: 'takeoff', kind: 'kicker', air: 1.1 });
   assert.equal(h.state({ mode: 'AIR' }).flick, false, 'gone after two showings');
+});
+
+test('v2-circles2 A2: settings in the save: an old save reads all on; a saved off survives a round trip', () => {
+  const mem = () => { const m = new Map(); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) }; };
+  const old = mem(); old.setItem('junkyard-jam-save-v1', JSON.stringify({ best: 5, spots: {}, tags: [], hints: { tap: 1 } }));
+  assert.deepEqual(loadSave(old).settings, { sound: true, cues: true, buzz: true });
+  const s = mem(), v = loadSave(s);
+  v.settings.cues = false; writeSave(v, s);
+  assert.deepEqual(loadSave(s).settings, { sound: true, cues: false, buzz: true });
 });
