@@ -44,7 +44,7 @@ for (const [label, line, random] of [['the showcase on the right line', 'right',
   const rnd = mulberry32(8);
   let holdLeft = 0, grabName = 'indy';
   const anim = createRiderAnim();
-  let seen = 0, worst = 0, worstAt = null, frames = 0, grabFrames = 0, handWorst = 0;
+  let seen = 0, worst = 0, worstAt = null, frames = 0, grabFrames = 0, handWorst = 0, swapFrames = 0;
   const played = new Set();
   const modes = new Set();
   for (let t = 0; t < 60; t += DT) {
@@ -66,7 +66,10 @@ for (const [label, line, random] of [['the showcase on the right line', 'right',
     for (const c of anim.clips()) played.add(c);
     modes.add(r.mode);
     const mir = anim.mirrored;
-    for (const [side, mount] of [[mir ? 'R' : 'L', 'bindFront'], [mir ? 'L' : 'R', 'bindBack']]) {
+    // (FABLE-RIDE-LEAN-AND-FLOW-PLAN P4: while a mirrored rail stance takes over or lets go, the legs swing between
+    // the bindings for ANIM.SWAP_T on purpose, as J14 allows; every other frame they are on them)
+    if (anim.swapping) swapFrames++;
+    else for (const [side, mount] of [[mir ? 'R' : 'L', 'bindFront'], [mir ? 'L' : 'R', 'bindBack']]) {
       const a = ankleWorld(pose, side), b = ankleTarget(pose, mount);
       const e = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
       if (e > worst) { worst = e; worstAt = `${t.toFixed(2)} ${r.mode} ${side} ${anim.clips().join(',')}`; }
@@ -74,7 +77,7 @@ for (const [label, line, random] of [['the showcase on the right line', 'right',
     if (r.mode === MODE.AIR && r.tricks.view().grabBlend > 0.99) grabFrames++;
     frames++;
   }
-  console.log(`  ${label}: ${frames} frames, worst ankle error ${(worst * 1000).toFixed(2)} mm (${worstAt}); grab frames ${grabFrames}; clips: ${[...played].sort().join(' ')}`);
+  console.log(`  ${label}: ${frames} frames, worst ankle error ${(worst * 1000).toFixed(2)} mm (${worstAt}); grab frames ${grabFrames}; swap frames ${swapFrames}; clips: ${[...played].sort().join(' ')}`);
   assert.ok(worst < 0.01, `ankle off the binding by ${(worst * 100).toFixed(2)} cm at ${worstAt}`);
   assert.deepEqual([...modes].sort(), ['AIR', 'GRIND', 'RIDE']);
   assert.ok(grabFrames > 30, 'some grabs held');
