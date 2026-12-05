@@ -268,8 +268,11 @@ function gtail(rec, ctx) {
     how = 'placeholder: the part\'s position and yaw only; 12 m long, level to the snow slope'; void hd;
   } else if (rec.grade === 'EXACT') {
     const u = lerp3([0, 0, 0], [B[0] - A[0], B[1] - A[1], B[2] - A[2]], 1 / chord);
-    pts = [[A[0] - u[0] * 0.15, A[1] - u[1] * 0.15, A[2] - u[2] * 0.15], [B[0] + u[0] * 0.15, B[1] + u[1] * 0.15, B[2] + u[2] * 0.15]];
-    how = 'straight through both measured ends, each extended 0.15 m (the capsule radius)';
+    // each end extended by half the difference between the pack's collider path length and the measured chord (the capsule's end caps:
+    // 0.05 m on a bar, 0.35 m on a mailbox or log), so the built length equals the collider path; 0.15 m where the pack gives no length
+    const ext = path && path > chord ? (path - chord) / 2 : 0.15;
+    pts = [[A[0] - u[0] * ext, A[1] - u[1] * ext, A[2] - u[2] * ext], [B[0] + u[0] * ext, B[1] + u[1] * ext, B[2] + u[2] * ext]];
+    how = `straight through both measured ends, each extended ${ext.toFixed(2)} m (half the collider path less the chord: the capsule caps)`;
   } else if (rec.grade === 'DERIVED') {
     pts = [A, B];
     if (K.arch) { const m = lerp3(A, B, 0.5); m[2] += PLACEHOLDER.RAINBOW_RISE * hyp(B[0] - A[0], B[1] - A[1]); pts = [A, m, B]; }
@@ -286,13 +289,16 @@ function gtail(rec, ctx) {
       if (best) { ax = best.ax; axisFrom = `the nearest rail (${best.id}, ${bd.toFixed(0)} m)`; }
       else { ax = [Math.sin(0), Math.cos(0)]; axisFrom = 'the fall line'; }
     }
-    const len = path || 12, h = len / 2;
+    const len = path || 12, h3 = len / 2; // len is the collider PATH length (3D): the horizontal half is shorter on a slope
     // heights: along the measured line when there are two points, else along the snow slope under the rail
-    let yS, yE;
+    let yS, yE, h = h3;
     if (A && B && hyp(B[0] - A[0], B[1] - A[1]) > 0.5) {
       const tanA = (B[2] - A[2]) / hyp(B[0] - A[0], B[1] - A[1]);
+      h = h3 / Math.sqrt(1 + tanA * tanA);
       yS = mid[2] - tanA * h; yE = mid[2] + tanA * h;
     } else {
+      const sl = (hfAt(mid[0] + ax[0] * h3, mid[1] + ax[1] * h3) - hfAt(mid[0] - ax[0] * h3, mid[1] - ax[1] * h3)) / (2 * h3);
+      h = h3 / Math.sqrt(1 + sl * sl);
       const g0 = hfAt(mid[0] - ax[0] * h, mid[1] - ax[1] * h), g1 = hfAt(mid[0] + ax[0] * h, mid[1] + ax[1] * h), gm = hfAt(mid[0], mid[1]);
       yS = mid[2] + (g0 - gm); yE = mid[2] + (g1 - gm);
     }

@@ -1,5 +1,6 @@
 // Parity checks of the parametric kickers (P3, P4, P4b) and the authored jumps, with the landing check (PLAN 10.2).
 import { fitCircle, landingOf, interp } from './parity-lib.mjs';
+import { kickerPolyline } from '../../src/park/layout/glacier/build.js';
 
 /** the upper envelope of a spec polyline [[s, y]...] at s (the surface seen from above; overhanging faces are hidden), or null outside */
 function specEnv(ps, s) {
@@ -108,6 +109,14 @@ export async function checkKickers(C) {
     let deck = 0; const lt = top(rec.id, c[0], c[1]);
     for (let s = 0; s < 12; s += 0.02) { const v = along(rec.id, c, rot, s); if (v === -Infinity || v < lt - 0.25) { deck = s; break; } }
     row('P4', 'deck length after the lip (m)', t.top_len_m, deck, 0.10, { note: rec.prefab === 'ParkKickFeature08' ? 'sloping deck: spec top_len is its horizontal run' : '' });
+    // the same quantity as the spec defines it: the horizontal length of the top, to the edge where the front face starts (the first
+    // sample after the lip where the surface falls steeper than 45 degrees). The row above ("falls 0.25 m under the lip") is kept: it
+    // measures a vertical drop, which a sloping deck reaches earlier than its edge (PLAN 10.2 asks for the deck length)
+    {
+      let edge = 0;
+      for (let s = 0.02; s < 12; s += 0.02) { const a = along(rec.id, c, rot, s - 0.02), b = along(rec.id, c, rot, s); if (b === -Infinity || a - b > 0.02) { edge = s - 0.02; break; } }
+      row('P4', 'deck length: edge of the top where the front face starts (m)', t.top_len_m, edge, 0.10, { note: 'corrected probe of the same spec quantity; see "Parity findings"' });
+    }
 
     // P4b: the independent check, the pack's own 1 m bin maxima along its axis
     const pk = PACK[rec.id];
@@ -130,6 +139,21 @@ export async function checkKickers(C) {
       row('P4b', `built surface through the pack's 1 m bin maxima (${n} bins, ${skipped} off the mesh): rms (m)`, 0, rms, 0.20, { note: rms <= 0.10 ? '' : 'over 0.10' });
       row('P4b', 'largest single bin error (m)', 0, worstBin, 0.51);
       row('P4b', 'rms within 0.10 m (counted in the summary row)', 0, rms, 0.10, { gated: false });
+      // the same bins under a vertex-maximum model: the pack's bins are "the highest mesh vertex in each 1 m bin" (profile_origin), so the
+      // reference can only see vertices; the built polyline's vertices are the prefab's rows and front points
+      {
+        const { rows: vr, front: vf } = kickerPolyline(rec), verts = [...vr, ...vf];
+        let sv = 0, nv = 0, wv = 0;
+        const fw = (sx) => { H.mapToWorld(rec.map[0] + Math.sin(rot * DEG) * sx, rec.map[1] + Math.cos(rot * DEG) * sx, tmp); return (tmp[0] - cen[0]) * f[0] + (tmp[1] - cen[2]) * f[1]; };
+        const vt = verts.map(([sx, y]) => [fw(sx), y]);
+        for (const [sb, yb] of pk.bins) {
+          let bv = -Infinity;
+          for (const [tt, y] of vt) if (tt >= sb - 0.5 && tt < sb + 0.5 && y > bv) bv = y;
+          if (bv === -Infinity) continue;
+          const e = bv - (yb - Y0); sv += e * e; nv++; wv = Math.max(wv, Math.abs(e));
+        }
+        row('P4b', 'vertex-maximum model: rms over the bins that hold a vertex (m)', 0, Math.sqrt(sv / Math.max(1, nv)), 0.10, { gated: false, note: `largest bin ${wv.toFixed(2)} m; informational` });
+      }
     }
   }
   // the summary of P4b: at least 68 of 75 within 0.10
@@ -171,6 +195,12 @@ export async function checkKickers(C) {
       const n = pts.length, mx = pts.reduce((q, p) => q + p[0], 0) / n, my = pts.reduce((q, p) => q + p[1], 0) / n;
       const slope = Math.atan(pts.reduce((q, p) => q + (p[0] - mx) * (p[1] - my), 0) / pts.reduce((q, p) => q + (p[0] - mx) ** 2, 0)) / DEG;
       row('P4', 'take-off angle: LSQ slope of the last 6 m (degrees)', t.takeoff_angle_deg, slope, hasPaint ? 1.0 : 4.0, { note: hasPaint ? '' : 'pack axis: the spec angle is the pack 6 m value, stated +-4 degrees against the profile' });
+      // the pack's own angle is the CHORD from the lip bin to the bin 6 m before it (22.6 and 16.4 degrees for MJ13 and MJ12 are chords of their own
+      // bins to 0.1 degree), not a least-squares line; the LSQ row above is kept as the plan's probe
+      {
+        const ps = t.profile_s_y, a = ps[ps.length - 1], b = ps.find(([sb]) => Math.abs(sb - (a[0] - 6)) < 0.1);
+        if (b) { const ya = along(rec.id, c, rot, a[0]), yb = along(rec.id, c, rot, b[0]); row('P4', 'take-off angle: chord lip bin to the bin 6 m before it (degrees)', t.takeoff_angle_deg, Math.atan2(ya - yb, a[0] - b[0]) / DEG, hasPaint ? 1.0 : 4.0, { note: 'corrected estimator: the pack value is a chord' }); }
+      }
       let worst = 0;
       for (const [s, y] of t.profile_s_y) { if (s > 1e-6) continue; const v = along(rec.id, c, rot, s); if (v === -Infinity) continue; worst = Math.max(worst, Math.abs(v - (y - Y0))); }
       row('P4', 'profile at the pack\'s bins: max error (m)', 0, worst, 0.05, { gated: true });
