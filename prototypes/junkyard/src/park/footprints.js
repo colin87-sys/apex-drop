@@ -1,7 +1,8 @@
 // Ground footprints of every feature, in park coordinates: rectangles (turned by a shape's `rot`), capsules
 // (rails, pipes, gullies) and circles (bonk targets, bowls). Used for the snow-noise clearance (the feature
 // distance field), the overlap test, the bins and the debug maps. Pure data.
-import { kickerSpan, KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, RAILS, BONKS, START_PAD, GARDEN_DECK, TERRAFORM } from './layout.js';
+import { kickerSpan, KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, RAILS, BONKS, START_PAD, GARDEN_DECK, TERRAFORM, PROFILES } from './layout.js';
+import { makeProfile } from './profileShape.js';
 import { hyp } from '../sim/hyp.js';
 
 const DEG = Math.PI / 180;
@@ -70,6 +71,12 @@ export function buildFootprints() {
   for (const k of KICKERS) {
     const s = kickerSpan(k);
     rect(k, k.c[0] - k.W / 2, k.c[0] + k.W / 2, s.z0, s.z1, { kind: 'kicker', lip: s.lip });
+  }
+  // the Glacier's profile shapes (hips, pads, structures, pipe walls): the shape's own extent, in its frame (ground shapes: kept
+  // out of the overlap test, as the terraform shapes are)
+  for (const p of PROFILES || []) {
+    const o = makeProfile(p.profile);
+    rect({ id: p.id, c: p.profile.c, rot: p.profile.rot }, o.cx + o.u0, o.cx + o.u1, o.cz + o.s0, o.cz + o.s1, { kind: 'profile', terrain: true });
   }
   for (const r of RAMPS) {
     const back = r.backFace && typeof r.h1 === 'number' ? r.h1 : 0;

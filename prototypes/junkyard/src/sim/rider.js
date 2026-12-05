@@ -319,7 +319,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     predictIn: 0,
     takeoffFrom: null,
     stuckT: 0,
-    dispT: 0, dispX: 0, dispZ: 0, // the displacement guard (PARAMS.stuckDisplacement)
+    magnetId: null, dispT: 0, dispX: 0, dispZ: 0, // the displacement guard (PARAMS.stuckDisplacement)
     wall: null, // { target, left, id } while turning along a wall
     wallCooldown: 0,
     // stage C3 (FABLE-OBJECT-COLLISION-PLAN.md 2.2): the law on the snow. The knock state is plain numbers (no
@@ -494,6 +494,7 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   /** The line magnet. Returns true when it acted (the line guide then stays off). */
   function magnet(dt) {
+    r.magnetId = null; // (which entry acted: for tools and tests)
     let best = 0, found = false, bd = Math.max(RIDE.MAGNET_RANGE, RIDE.MAGNET_TIME * r.speed); // (a number, never null: no boxing)
     // on a feature's run: line up with it (index loops: no iterator per step, perf plan stage 3.4)
     for (let i = 0; i < MAGNET_ENTRIES.length; i++) {
@@ -502,6 +503,7 @@ export function createRider({ spawn = SPAWN } = {}) {
         toLocal(e.tf.fr, r.x, r.z, _mg);
         if (_mg[1] >= e.tf.v0 && _mg[1] <= e.tf.v1 && Math.abs(_mg[0] - e.tf.u0) <= e.half && Math.abs(wrap(e.dir - r.heading)) < Math.PI / 2) {
           r.heading = wrap(r.heading + clamp(wrap(e.dir - r.heading), -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt));
+          r.magnetId = e.id;
           return true;
         }
         continue;
@@ -509,6 +511,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (r.z >= e.z && r.z <= e.z1 && Math.abs(r.x - e.x) <= e.half && Math.abs(wrap(e.dir - r.heading)) < Math.PI / 2) {
         const diff = wrap(e.dir - r.heading);
         r.heading = wrap(r.heading + clamp(diff, -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt));
+        r.magnetId = e.id;
         return true;
       }
     }
@@ -527,7 +530,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       if ((e.alt || e.cluster) && Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)) > e.half + (e.cluster ? 0 : RIDE.ALT_MAGNET_SIDE)) continue;
       const diff = wrap(Math.atan2(dx, dz) - r.heading);
       if (Math.abs(diff) > RIDE.MAGNET_CONE) continue;
-      best = diff; bd = d; found = true;
+      best = diff; bd = d; found = true; r.magnetId = e.id;
     }
     if (found) { r.heading = wrap(r.heading + clamp(best, -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt)); return true; }
     return false;
