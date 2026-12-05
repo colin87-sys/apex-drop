@@ -17,6 +17,7 @@ import { createRider, popZoneAt, WALL_GEOM, pipeFloorAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
 import { createChaseCamera } from './render/camera.js';
 import { createRiderView } from './render/riderView.js';
+import { createTailsView } from './render/tailsView.js';
 import { createRiderAnim, riderState } from './render/riderAnim.js';
 import { createRiderFrame, snapRider, hangOf } from './render/riderFrame.js';
 import { buildPopZones, buildRailZones, buildWallZones, buildLipMarker } from './render/fx.js';
@@ -65,6 +66,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   let autopilot = createAutopilot({ line: firstLine, railPops, tricks: showTricks });
   const chase = createChaseCamera(camera);
   const view = createRiderView(scene, { shadowKind: QUALITY[scene.userData.shadowInfo?.tier || 'medium']?.riderShadow });
+  // look plan L2: the scarf (two tails from the collar; ?tails=0 leaves it out, to compare)
+  const tails = params.get('tails') !== '0' ? createTailsView(scene, { low: scene.userData.shadowInfo?.tier === 'low' }) : null;
   const anim = createRiderAnim();
   const riderFrame = createRiderFrame({ anim }); // the displayed rider (shared with tools/rider-jank.mjs)
   const zones = buildPopZones();
@@ -169,13 +172,14 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const control = createControl(source);
 
   const game = { zone: null, zoneLook, lipMarker,
-    rider, chase, autopilot, control, hud, gestures, guide: null, score, view, anim, fx, tracks, sfx, shell, tags, titleMode,
+    rider, chase, autopilot, control, hud, gestures, guide: null, score, view, tails, anim, fx, tracks, sfx, shell, tags, titleMode,
     playing: false,
     paused: false,
     scoreSeen: 0,
     timeScale: 1,
     prev: null,
     seen: 0,
+    govLevel: 0, // the resolution governor's level (main.js): the scarf drops a strand from level 2
     hitPause: 0, hang: 1, pipeCues: {}, // (pipe plan P3: MORE ANGLE and MORE SPEED shown so far)
     log: [], // recent events for tests and tools
     lineName: firstLine,
@@ -544,6 +548,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     const p = rf.p;
     view.applyPose(anim.pose);
     view.update({ ...p, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash }, adt);
+    if (tails) tails.update(rf, anim.pose, game.paused ? 0 : adt, game.govLevel || 0); // (main.js sets govLevel from the governor)
     if (game.camHold) {
       // a fixed camera for tools (shell-check screenshots): { pos: [x, y, z], at: [x, y, z] } in world space
       camera.position.set(...game.camHold.pos);
