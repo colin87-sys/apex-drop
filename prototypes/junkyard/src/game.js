@@ -32,6 +32,7 @@ import { createTracks } from './render/tracks.js';
 import { createPaintRules, heatOf } from './render/paintRules.js';
 import { SHARED } from './render/shaderLib.js';
 import { laneTheme } from './park/layout/themes.js';
+import { skinOf, paintColours, hudVars } from './render/skins.js';
 import { createSfx } from './audio/sfx.js';
 import { createZoneLook } from './render/zoneLook.js';
 import { createLaneCues } from './sim/laneCues.js';
@@ -67,7 +68,12 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const firstLine = lineOf(params.get('line') || (summit ? 'main' : 'centre'));
   let autopilot = createAutopilot({ line: firstLine, railPops, tricks: showTricks });
   const chase = createChaseCamera(camera);
-  const view = createRiderView(scene, { shadowKind: QUALITY[scene.userData.shadowInfo?.tier || 'medium']?.riderShadow });
+  // look plan L3: the skin (?skin=marmalade | grapeSoda | signal): the rider's parts, the paint slots, the air streak
+  // and the HUD's CSS variables (--skin-primary, --skin-secondary, --skin-accent, --skin-ink) take its colours
+  const skin = skinOf(params.get('skin'));
+  paintColours(skin).forEach((h, i) => SHARED.uPaint.value[i].set(h));
+  if (typeof document !== 'undefined') for (const [k, v] of Object.entries(hudVars(skin))) document.documentElement.style.setProperty(k, v);
+  const view = createRiderView(scene, { skin: params.get('skin'), shadowKind: QUALITY[scene.userData.shadowInfo?.tier || 'medium']?.riderShadow });
   const anim = createRiderAnim();
   const riderFrame = createRiderFrame({ anim }); // the displayed rider (shared with tools/rider-jank.mjs)
   const zones = buildPopZones();
@@ -85,7 +91,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const tracks = renderer ? createTracks(renderer, { low: scene.userData.shadowInfo?.tier === 'low' }) : null;
   const paint = tracks ? createPaintRules({ sink: tracks.push, paint: params.get('paint') !== '0' }) : null;
   const paintState = { px: 0, pz: 0, heading: 0, lean: 0, steer: 0, speed: 0, onSnow: false, ny: 1, heat: 0, line: false, press: null };
-  const accentC = new THREE.Color(PAINT.DEFAULT[2]);
+  const accentC = new THREE.Color(skin.accent);
   let paintFrame = 0;
   const sfx = createSfx();
   let score = createScore();

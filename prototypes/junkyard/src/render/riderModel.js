@@ -15,6 +15,7 @@ import { TOY_BONES, toyBindWorld, toyBonePoint } from '../vendor/apex/rig.js';
 import { buildBoard } from './riderBoard.js';
 import { addOutlineNormals } from './outline.js';
 import { PALETTE } from '../config.js';
+import { riderColours, skinOf, DEFAULT_SKIN } from './skins.js';
 
 // Detail: 1 for the drawn rider; buildRiderGeometry({ detail }) builds a coarser copy (fewer sides and rings on
 // every curved part) for the live shadow, where only the silhouette on the snow shows.
@@ -43,6 +44,9 @@ export const RIDER_COLOURS = {
   glove: '#1C1D22', boot: PALETTE.boots, bootPanel: '#CFCAC0', sole: '#3A3C44', lace: '#2F323B',
   string: '#F5F1E6',
 };
+// look plan L3: the skin's colours over the parts (jacket primary, trousers secondary, gloves, the beanie's cuff, boot
+// soles and the back print in the accent, an ink beanie). The board's colours ride along in RIDER_COLOURS.board
+Object.assign(RIDER_COLOURS, riderColours(skinOf(DEFAULT_SKIN)));
 
 // ---------------------------------------------------------------------------------------------------------
 // Skin weights by tag, from the vertex's bind position
@@ -184,7 +188,8 @@ class RiderBuilder {
       }
       idx.push(id);
     }
-    if (ao) bakeAO([{ slot: 'rider', positions: pos, normals: nrm, colors: colr, indices: idx }], { strength: 0.55, radius: 0.07, rays: 16, cell: 0.008, skip: 0.016 });
+    if (ao) bakeAO([{ slot: 'rider', positions: pos, normals: nrm, colors: colr, indices: idx }], { strength: 0.2, // look plan L3 (was 0.55): occlusion only in deep creases, flat blocks
+      radius: 0.07, rays: 16, cell: 0.008, skip: 0.016 });
     const vc = pos.length / 3;
     const si = new Uint16Array(vc * 4), sw = new Float32Array(vc * 4);
     for (let i = 0; i < vc; i++) {
@@ -240,7 +245,7 @@ function buildHead(b) {
   // the cuff: a fat ring around the brow
   b.add(tube(ring(0.128, 0.134, H.y + 0.035, H.z, 20), 0.024, { closed: true, seg: 6, samples: 28, rz: 0.03, caps: [false, false] }), R.beanieCuff, {
     rig: 'head',
-    paint: (c) => ((Math.round((Math.atan2(c.p.x, c.p.z - H.z) + Math.PI) * 9) % 2) ? R.beanieCuff : '#D3962A'), // ribs
+    paint: (c) => ((Math.round((Math.atan2(c.p.x, c.p.z - H.z) + Math.PI) * 9) % 2) ? R.beanieCuff : R.beanieRib), // ribs
   });
   // goggles: a wide curved lens band on the front, a black frame, a strap round the back
   const lens = [];
@@ -303,6 +308,8 @@ function buildHoodie(b) {
       if (c.p.y < 0.79) return R.hoodieRib; // ribbed hem band
       // a small red patch on the left chest
       if (c.n.z < -0.5 && Math.hypot(c.p.x + 0.1, c.p.y - 1.1) < 0.028) return R.patch;
+      // look plan L3: the back print, a big chevron between the shoulder blades (the back is the hero view)
+      if (c.n.z > 0.35 && Math.abs(c.p.x) < 0.19 && Math.abs(c.p.y - (0.93 + 0.75 * Math.abs(c.p.x))) < 0.05) return R.print;
       return null;
     },
   });
@@ -394,15 +401,16 @@ function buildBoots(b) {
 }
 
 /** Build the rider and board as one skinned geometry. Returns { geometry, bones: RIDER_BONES, tris }. */
-export function buildRiderGeometry({ ao = true, detail = 1 } = {}) {
+export function buildRiderGeometry({ ao = true, detail = 1, skin = null } = {}) {
   DETAIL = detail;
+  if (skin) Object.assign(RIDER_COLOURS, riderColours(skinOf(skin)));
   const b = new RiderBuilder();
   buildHead(b);
   buildHoodie(b);
   buildHands(b);
   buildPants(b);
   buildBoots(b);
-  b.addModel(buildBoard());
+  b.addModel(buildBoard(RIDER_COLOURS.board));
   const geometry = b.compile({ ao });
   DETAIL = 1;
   return { geometry, bones: RIDER_BONES, tris: geometry.index.count / 3 };

@@ -44,6 +44,8 @@ export const SHARED = {
   // (the stripe takes the zone's colour, slot 3), else the next slot's
   uPaint: { value: PAINT.DEFAULT.map((h) => C(h)) },
   uStripe: { value: new THREE.Vector2(0, 0) },
+  // look plan L3: the props' saturation (junk.js): the world is pale and quiet, the rider is the saturated thing
+  uPropSat: { value: 0.8 },
 };
 
 /** Vertex motion for props: wind sway and bonk wobble (needs the move attribute; absent = no motion). */

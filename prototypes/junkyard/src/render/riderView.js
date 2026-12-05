@@ -19,8 +19,10 @@ import { PIVOT_Y, LEAN_ROLL } from './riderFrame.js';
 
 export const RIDER_LOOK = {
   RIM: '#FFC98A', // warm rim on the sun side
-  RIM_STRENGTH: 0.42,
-  SHADE: [0.4, 0.38, 0.52], // the deepest toon step (linear): the props use (0.27, 0.25, 0.43); lifted so the cream hoodie stays cream on the shadow side
+  RIM_STRENGTH: 0, // look plan L3: the highlight band replaces the warm rim (was 0.42); the timing bar's rim is the ink's
+  // look plan L3: two tones per colour, hard edged: lit, and the colour times a violet multiply (cooler, not greyer)
+  SHADE: [0.55, 0.50, 0.72],
+  HIGHLIGHT_NDL: 0.86, HIGHLIGHT_MIX: 0.3, // one highlight band facing the sun: 30% toward white, hard edge
   FLUTTER_MAX: 0.025, // m
   FLUTTER_FROM: 6, FLUTTER_FULL: 22, // m/s
   LEAN_ROLL, // share of the simulation's lean the whole figure rolls by (the clips lean the body too)
@@ -47,6 +49,7 @@ function toonMaterial() {
   return new THREE.ShaderMaterial({
     name: 'Rider',
     fog: true,
+    defines: { HIGHLIGHT_NDL: RIDER_LOOK.HIGHLIGHT_NDL.toFixed(3), HIGHLIGHT_MIX: RIDER_LOOK.HIGHLIGHT_MIX.toFixed(3) },
     vertexColors: true,
     uniforms: withShared({ uTime: { value: 0 }, uFlutter: { value: 0 }, uRim: { value: new THREE.Color(RIDER_LOOK.RIM) }, uRimK: { value: RIDER_LOOK.RIM_STRENGTH }, uShade: { value: new THREE.Vector3(...RIDER_LOOK.SHADE) } }),
     vertexShader: /* glsl */ `
@@ -82,10 +85,10 @@ function toonMaterial() {
         vec3 base = vColor;
         float ndl = dot(n, uSunDir);
         float light = max(ndl, 0.0) * jjShadow(vWorld, n, uSunDir);
-        // the props' three steps, a touch softer so the figure stays readable when small
-        float s1 = smoothstep(0.26, 0.32, light);
-        float s2 = smoothstep(0.02, 0.07, light);
-        vec3 lit = mix(base * uShade, mix(base * 0.486, base, s1), s2);
+        // (look plan L3) two flat tones with a hard edge, and one highlight band where the face meets the sun
+        float s2 = smoothstep(0.03, 0.06, light);
+        vec3 lit = mix(base * uShade, base, s2);
+        lit = mix(lit, vec3(1.0), HIGHLIGHT_MIX * smoothstep(HIGHLIGHT_NDL - 0.015, HIGHLIGHT_NDL + 0.015, light));
         // warm rim on the sun side: grazing to the eye, facing the sun's side of the figure
         vec3 v = normalize(cameraPosition - vWorld);
         float fres = 1.0 - max(dot(n, v), 0.0);
@@ -208,8 +211,8 @@ function buildSkeleton() {
 export const SHADOW_DETAIL = 0.5;
 const UP = new THREE.Vector3(0, 1, 0);
 
-export function createRiderView(scene, { geometry = null, shadowKind = 'map' } = {}) {
-  const geo = geometry || buildRiderGeometry().geometry;
+export function createRiderView(scene, { geometry = null, shadowKind = 'map', skin = null } = {}) {
+  const geo = geometry || buildRiderGeometry({ skin }).geometry;
   const { skeleton, bones, tops } = buildSkeleton();
   const holder = new THREE.Group();
   holder.name = 'rider';
