@@ -981,6 +981,14 @@ export const CARVE = {
   M: { RIDE: 1, WALL: 1, AIR: 0.35, AIR_TRICK: 0, RAIL_5050: 0.3, RAIL_STYLE: 0, TOW: 0.4, PRESS: 0.3, LIP: 0, PAUSED: 0 },
   ANGULATE: 0.45, // the spine (hips to shoulders, turned at the torso joint) leans back by this share of the roll
   HEAD_LEVEL: 0.5, // the head rolls back by this share of what is left, so the eyes stay near level
+  // P2, the ride layer (the riding posture the carve signal drives; weight 1 on the snow, eased out elsewhere)
+  HEAD_LOOK: 0.45, // rad, the head's yaw into the turn, on the lead spring (looks down the line first; was 0.55 on steer)
+  HIP_IN: 0.04, // m, the hips slide toward the inside edge on the lead spring, ahead of the roll
+  CROUCH_LOAD: 0.07, // m, the knees sink with |edge| x K(speed) (was ANIM.CROUCH_CARVE 0.05 on the raw steer)
+  UNWEIGHT: 0.025, RATE_REF: 6, // m, and 1/s: the rise through an edge change, UNWEIGHT x min(1, |rate| / RATE_REF) x (1 - load)
+  CHEST_LEAD: 6, // deg, the chest turns into the new turn while the edge changes, back square as the roll settles
+  ARM_LAG: 0.25, ARM_W: 12, ARM_DAMP: 0.5, // rad, 1/s, damping ratio: both arms trail the roll's rate, one small overshoot
+  RIDE_W_T: 0.18, // s, the ride layer's weight in and out
 };
 
 // ---- Feel profiles (feel plan 3.4): 'calm' is the default (the values written above); ?feel=arcade puts back the
