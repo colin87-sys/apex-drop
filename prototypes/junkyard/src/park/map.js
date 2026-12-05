@@ -7,7 +7,7 @@ export const MAP_KEY = 'junkyard-jam-map';
 const WORKER_PREFIX = 'jj-map:';
 const valid = (id) => (MAPS.includes(id) ? id : null);
 
-export function resolveMap({ env, workerName, search, storage } = {}) {
+export function resolveMap({ env, workerName, search, hash, storage } = {}) {
   if (valid(env)) return env;
   if (typeof workerName === 'string' && workerName.startsWith(WORKER_PREFIX)) {
     const id = valid(workerName.slice(WORKER_PREFIX.length));
@@ -18,6 +18,8 @@ export function resolveMap({ env, workerName, search, storage } = {}) {
     const v = new URLSearchParams(search || '').get('map');
     fromUrl = valid(v);
   } catch (e) { fromUrl = null; }
+  // a framed page (an artifact viewer) may pass only a plain #name: '#glacier' or '#map-glacier'
+  if (!fromUrl && typeof hash === 'string') fromUrl = valid(hash.replace(/^#(map-)?/, ''));
   if (fromUrl) {
     try { storage?.setItem(MAP_KEY, fromUrl); } catch (e) { /* private mode */ }
     return fromUrl;
@@ -36,18 +38,24 @@ export const MAP_ID = resolveMap({
   env: safe(() => (typeof process !== 'undefined' ? process.env?.JJ_MAP : undefined)) || safe(() => globalThis.JJ_MAP),
   workerName: safe(() => (typeof self !== 'undefined' ? self.name : undefined)),
   search: inPage ? safe(() => location.search) : undefined,
+  hash: inPage ? safe(() => location.hash) : undefined,
   storage: inPage ? safe(() => localStorage) : undefined,
 });
 
-/** Switch maps from the UI: store the other id and reload (every park module caches at load). */
+/** Switch maps from the UI: store the other id and reload (every park module caches at load).
+ *  When the choice was stored, a plain reload is enough (and works in a framed page that cannot take a new query);
+ *  otherwise the address carries it: ?map= on a normal page, #map-<id> when the page is framed. */
 export function setMapAndReload(id) {
   if (!inPage || !valid(id)) return;
-  try { localStorage.setItem(MAP_KEY, id); } catch (e) { /* private mode */ }
-  // set ?map= in the address so the choice shows in the link
+  let stored = false;
+  try { localStorage.setItem(MAP_KEY, id); stored = localStorage.getItem(MAP_KEY) === id; } catch (e) { /* private mode */ }
   try {
     const u = new URL(location.href);
-    u.searchParams.set('map', id);
+    u.searchParams.delete('map');
+    u.hash = `map-${id}`; // wins over a stale stored choice on the next load, and shows in the link
+    if (stored) { history.replaceState(null, '', u.toString()); location.reload(); return; }
     location.href = u.toString();
+    location.reload();
   } catch (e) { location.reload(); }
 }
 export const OTHER_MAP = (id) => (id === 'glacier' ? 'junkyard' : 'glacier');
