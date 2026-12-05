@@ -1,0 +1,45 @@
+// The object collision census ratchet (junkyard-proto/v2-collide/FABLE-OBJECT-COLLISION-PLAN.md 5.1, stage C0): the
+// things a rider passes through that are not pass-through by design, pinned. Each collision stage removes its lines
+// here when it fixes them; nothing may add one. tools/physics/collide-census.mjs prints the full table.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { census } from '../tools/physics/collide-census.mjs';
+import { COLLIDERS, GROUND_WALLS } from '../src/park/colliders.js';
+
+const C = census();
+
+// world-object parts flagged solid that no collider carries (the fir gates, the pass firs, the Lone Birch, the pass
+// rocks, the cairns): none since stage C2 made them solid
+const GHOSTS = [];
+// ground walls thinner than one step at the speed cap (38 m/s at 120 Hz): none since stage C3 sweeps the step
+const THIN_WALLS = [];
+const PINNED = {
+  thinPostSnow: 0, // sign, billboard and tent posts on the snow: a POLE since stage C4
+  lowSolid: 0, // scattered rocks: hopped or met from 0.45 m, a bump under it (stage C5)
+  turnWalls: 0, // ground walls the look-ahead turns the rider along: none since stage C3 (the law answers instead)
+};
+
+test('census: no world object flagged solid is passable (ratchet)', () => {
+  assert.deepEqual(C.ghostSolid, GHOSTS, 'a stage fixed or added a ghost: update GHOSTS');
+});
+
+test('census: ground walls thinner than a step at the cap (ratchet)', () => {
+  assert.deepEqual(C.thinWalls, THIN_WALLS);
+});
+
+test('census: the other pass-through counts are pinned (ratchet)', () => {
+  for (const [k, n] of Object.entries(PINNED)) assert.equal(C[k].length, n, `${k}: ${C[k].length}, pinned ${n}`);
+});
+
+test('census: every collider and ground wall carries the law class and the material', () => {
+  for (const c of [...COLLIDERS, ...GROUND_WALLS]) {
+    assert.ok(['pole', 'trunk', 'wall', 'net'].includes(c.thick), `${c.id}: thick ${c.thick}`);
+    assert.ok(['wood', 'metal', 'rock', 'net', 'soft'].includes(c.mat), `${c.id}: mat ${c.mat}`);
+  }
+  const by = (name) => COLLIDERS.find((c) => c.name === name);
+  assert.deepEqual([by('Tree').thick, by('Tree').mat], ['trunk', 'wood']);
+  assert.deepEqual([by('Power pole').thick, by('Power pole').mat], ['pole', 'metal']);
+  assert.deepEqual([by('Dump truck').thick, by('Dump truck').mat], ['wall', 'metal']);
+  assert.deepEqual([by('Net fence').thick, by('Net fence').mat], ['net', 'net']);
+  assert.deepEqual([by('Rock').thick, by('Rock').mat], ['wall', 'rock']);
+});

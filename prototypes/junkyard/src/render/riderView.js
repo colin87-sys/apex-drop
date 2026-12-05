@@ -1,0 +1,318 @@
+// The rider on screen: the runtime-built skinned figure and board (riderModel.js) on a three.js skeleton driven
+// by the animator's Pose (riderAnim.js). Three draw calls: the toon body, its ink hull and its live shadow.
+//
+//   holder (park position, heading) -> lean (roll into the carve, about the travel axis at the feet) -> pivot (at
+//   the hips: trick rotation, switch) -> body (back down) -> the skeleton's top bones (root, board) and the meshes
+//
+// Shading: the props' toon steps (100% / 72% / violet 55%), the park's cast shadows, and a warm rim light on the
+// sun side. Cloth (the hoodie hem, hood, drawstrings and pant legs) flutters with speed in the vertex shader,
+// up to 2.5 cm. The shadow is the same skinned mesh flattened along the sun onto the snow's tangent plane under
+// the rider.
+import * as THREE from 'three';
+import { buildRiderGeometry, RIDER_BONES, BIND } from './riderModel.js';
+import { TOY_PARENT, TOY_REST } from '../vendor/apex/rig.js';
+import { VEHICLE_RIGS } from '../vendor/apex/vehicleRigs.js';
+import { GLSL_COMMON, GLSL_SHADOW, withShared } from './shaderLib.js';
+import { LIGHT, PALETTE } from '../config.js';
+import { groundAt, normalAt } from '../park/terrain.js';
+import { PIVOT_Y } from './riderFrame.js';
+
+export const RIDER_LOOK = {
+  RIM: '#FFC98A', // warm rim on the sun side
+  RIM_STRENGTH: 0, // look plan L3: the highlight band replaces the warm rim (was 0.42); the timing bar's rim is the ink's
+  // look plan L3: two tones per colour, hard edged: lit, and the colour times a violet multiply (cooler, not greyer)
+  SHADE: [0.55, 0.50, 0.72],
+  HIGHLIGHT_NDL: 0.86, HIGHLIGHT_MIX: 0.3, // one highlight band facing the sun: 30% toward white, hard edge
+  FLUTTER_MAX: 0.025, // m
+  FLUTTER_FROM: 6, FLUTTER_FULL: 22, // m/s
+};
+
+
+const SKIN_VERT_HEAD = /* glsl */ `
+  #include <common>
+  #include <skinning_pars_vertex>
+  attribute float flutter;
+  uniform float uTime, uFlutter;
+`;
+// skin position and normal (objectNormal is set by the caller), then flutter the cloth along the normal
+const SKIN_VERT_BODY = /* glsl */ `
+  #include <skinbase_vertex>
+  #include <skinnormal_vertex>
+  vec3 transformed = vec3(position);
+  #include <skinning_vertex>
+  float wave = sin(uTime * 17.0 + dot(position, vec3(23.0, 31.0, 17.0))) * 0.6 + sin(uTime * 29.0 + position.y * 41.0) * 0.4;
+  transformed += normalize(objectNormal) * flutter * uFlutter * (0.55 + 0.45 * wave);
+`;
+
+function toonMaterial() {
+  return new THREE.ShaderMaterial({
+    name: 'Rider',
+    fog: true,
+    defines: { HIGHLIGHT_NDL: RIDER_LOOK.HIGHLIGHT_NDL.toFixed(3), HIGHLIGHT_MIX: RIDER_LOOK.HIGHLIGHT_MIX.toFixed(3) },
+    vertexColors: true,
+    uniforms: withShared({ uTime: { value: 0 }, uFlutter: { value: 0 }, uRim: { value: new THREE.Color(RIDER_LOOK.RIM) }, uRimK: { value: RIDER_LOOK.RIM_STRENGTH }, uShade: { value: new THREE.Vector3(...RIDER_LOOK.SHADE) } }),
+    vertexShader: /* glsl */ `
+      ${SKIN_VERT_HEAD}
+      attribute float glow;
+      varying vec3 vWorld, vNormal, vColor;
+      varying float vGlow;
+      #include <fog_pars_vertex>
+      void main() {
+        vec3 objectNormal = normal;
+        vGlow = glow;
+        ${SKIN_VERT_BODY}
+        vec4 wp = modelMatrix * vec4(transformed, 1.0);
+        vWorld = wp.xyz;
+        vNormal = normalize(mat3(modelMatrix) * objectNormal);
+        vColor = color;
+        vec4 mvPosition = viewMatrix * wp;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uSunDir, uRim;
+      uniform float uRimK;
+      uniform vec3 uShade;
+      varying vec3 vWorld, vNormal, vColor;
+      varying float vGlow;
+      #include <fog_pars_fragment>
+      ${GLSL_COMMON}
+      ${GLSL_SHADOW}
+      void main() {
+        vec3 n = normalize(vNormal);
+        if (!gl_FrontFacing) n = -n;
+        vec3 base = vColor;
+        float ndl = dot(n, uSunDir);
+        float light = max(ndl, 0.0) * jjShadow(vWorld, n, uSunDir);
+        // (look plan L3) two flat tones with a hard edge, and one highlight band where the face meets the sun
+        float s2 = smoothstep(0.03, 0.06, light);
+        vec3 lit = mix(base * uShade, base, s2);
+        lit = mix(lit, vec3(1.0), HIGHLIGHT_MIX * smoothstep(HIGHLIGHT_NDL - 0.015, HIGHLIGHT_NDL + 0.015, light));
+        // warm rim on the sun side: grazing to the eye, facing the sun's side of the figure
+        vec3 v = normalize(cameraPosition - vWorld);
+        float fres = 1.0 - max(dot(n, v), 0.0);
+        float side = smoothstep(-0.1, 0.35, dot(normalize(n.xz + 1e-4), normalize(uSunDir.xz)));
+        float rim = smoothstep(0.58, 0.66, fres) * side * s2;
+        vec3 col = mix(lit + uRim * rim * uRimK, base, vGlow); // mirrored lenses shine in any light
+        gl_FragColor = vec4(col, 1.0);
+        #include <fog_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+function inkMaterial(widthPx = LIGHT.OUTLINE_RIDER_PX) {
+  return new THREE.ShaderMaterial({
+    name: 'RiderInk',
+    fog: true,
+    side: THREE.BackSide,
+    // (animation plan A1: uGlow, uGlowK tint and widen the outline: the charge's levels and the armed pop)
+    uniforms: withShared({ uWidth: { value: widthPx }, uFadeEnd: { value: LIGHT.OUTLINE_FADE_END }, uTime: { value: 0 }, uFlutter: { value: 0 },
+      uGlow: { value: new THREE.Color('#ffffff') }, uGlowK: { value: 0 } }),
+    vertexShader: /* glsl */ `
+      ${SKIN_VERT_HEAD}
+      attribute vec3 oNormal;
+      uniform vec2 uResolution;
+      uniform float uPixelRatio, uWidth, uFadeEnd, uGlowK;
+      ${GLSL_COMMON}
+      #include <fog_pars_vertex>
+      void main() {
+        vec3 objectNormal = oNormal;
+        ${SKIN_VERT_BODY}
+        vec4 wp = modelMatrix * vec4(transformed, 1.0);
+        vec4 mvPosition = viewMatrix * wp;
+        vec4 clip = projectionMatrix * mvPosition;
+        vec3 nv = normalize(mat3(viewMatrix) * normalize(mat3(modelMatrix) * objectNormal));
+        vec2 dir = (projectionMatrix * vec4(nv, 0.0)).xy;
+        float dl = length(dir);
+        dir = dl > 1e-5 ? dir / dl : vec2(0.0);
+        float dist = -mvPosition.z;
+        float fade = 1.0 - smoothstep(uFadeEnd * 0.15, uFadeEnd, dist);
+        float wobble = 0.8 + 0.4 * jjNoise3(position * 9.0);
+        float px = (uWidth + 1.5 * uGlowK) * uPixelRatio * fade * wobble;
+        clip.xy += dir * px * 2.0 / uResolution * clip.w;
+        clip.z += 0.0004 * clip.w;
+        gl_Position = clip;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uInk, uGlow;
+      uniform float uGlowK;
+      #include <fog_pars_fragment>
+      void main() {
+        gl_FragColor = vec4(mix(uInk, uGlow, clamp(uGlowK, 0.0, 1.0)), 1.0);
+        #include <fog_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+function shadowMaterial() {
+  return new THREE.ShaderMaterial({
+    name: 'RiderShadow',
+    fog: true,
+    depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8,
+    uniforms: withShared({ uTime: { value: 0 }, uFlutter: { value: 0 }, uPlaneP: { value: new THREE.Vector3() }, uPlaneN: { value: new THREE.Vector3(0, 1, 0) }, uColour: { value: new THREE.Color(PALETTE.snowShadow) } }),
+    vertexShader: /* glsl */ `
+      ${SKIN_VERT_HEAD}
+      uniform vec3 uSunDir, uPlaneP, uPlaneN;
+      #include <fog_pars_vertex>
+      void main() {
+        vec3 objectNormal = normal;
+        ${SKIN_VERT_BODY}
+        vec4 wp = modelMatrix * vec4(transformed, 1.0);
+        // slide along the sun onto the plane under the rider
+        float t = dot(wp.xyz - uPlaneP, uPlaneN) / max(0.05, dot(uSunDir, uPlaneN));
+        wp.xyz -= uSunDir * t;
+        vec4 mvPosition = viewMatrix * wp;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColour;
+      #include <fog_pars_fragment>
+      void main() {
+        gl_FragColor = vec4(uColour, 1.0);
+        #include <fog_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+/** The skeleton in the pose layout's bone order: rider bones from rig.js, then board, nose, tail. */
+function buildSkeleton() {
+  const bones = RIDER_BONES.map((name) => { const b = new THREE.Bone(); b.name = name; return b; });
+  const by = Object.fromEntries(bones.map((b) => [b.name, b]));
+  const tops = [];
+  for (const b of bones) {
+    const rest = TOY_REST[b.name];
+    if (rest) {
+      b.position.fromArray(rest);
+      const parent = TOY_PARENT[b.name];
+      if (parent) by[parent].add(b); else tops.push(b);
+    } else {
+      const v = VEHICLE_RIGS.board.bones.find((x) => x.name === b.name);
+      b.position.fromArray(v.rest);
+      if (v.parent) by[v.parent].add(b); else tops.push(b);
+    }
+  }
+  // inverse bind matrices: the rider's A-pose (rig.js) and the board at rest
+  const inverses = bones.map((b) => {
+    if (BIND[b.name]) return new THREE.Matrix4().fromArray(Array.from(BIND[b.name].m)).invert();
+    const v = VEHICLE_RIGS.board.bones.find((x) => x.name === b.name);
+    const p = v.parent ? VEHICLE_RIGS.board.bones.find((x) => x.name === v.parent).rest : [0, 0, 0];
+    return new THREE.Matrix4().makeTranslation(-(v.rest[0] + p[0]), -(v.rest[1] + p[1]), -(v.rest[2] + p[2]));
+  });
+  return { skeleton: new THREE.Skeleton(bones, inverses), bones, tops };
+}
+
+export const SHADOW_DETAIL = 0.5;
+const UP = new THREE.Vector3(0, 1, 0);
+
+export function createRiderView(scene, { geometry = null, shadowKind = 'map', skin = null } = {}) {
+  const geo = geometry || buildRiderGeometry({ skin }).geometry;
+  const { skeleton, bones, tops } = buildSkeleton();
+  const holder = new THREE.Group();
+  holder.name = 'rider';
+  const pivot = new THREE.Group();
+  pivot.position.y = PIVOT_Y;
+  const body = new THREE.Group();
+  body.position.y = -PIVOT_Y;
+  // FABLE-RIDE-LEAN-AND-FLOW-PLAN P1: the roll group sits outside the trick pivot (holder > lean > pivot > body), so
+  // the roll is in the travel frame and a switch rider (the pivot turned 180 deg) leans into the turn as well
+  const lean = new THREE.Group();
+  holder.add(lean); lean.add(pivot); pivot.add(body);
+  for (const t of tops) body.add(t);
+  const mats = { toon: toonMaterial(), ink: inkMaterial(), shadow: shadowMaterial() };
+  // the live shadow only shows the silhouette on the snow: a coarser copy of the rider (about 60% of the triangles)
+  const shadowGeo = buildRiderGeometry({ ao: false, detail: SHADOW_DETAIL }).geometry;
+  const mk = (mat, name, g = geo) => {
+    const m = new THREE.SkinnedMesh(g, mat);
+    m.name = name;
+    m.frustumCulled = false;
+    body.add(m);
+    m.bind(skeleton, new THREE.Matrix4());
+    return m;
+  };
+  const mesh = mk(mats.toon, 'rider:body');
+  const ink = mk(mats.ink, 'rider:ink');
+  const shadow = mk(mats.shadow, 'rider:shadow', shadowGeo);
+  shadow.renderOrder = -1;
+  scene.add(holder);
+  // the low tier (plan, "Budgets"): an ellipse on the snow instead of the projected body
+  let blob = null;
+  if (shadowKind === 'ellipse') {
+    shadow.visible = false;
+    blob = new THREE.Mesh(new THREE.CircleGeometry(0.5, 20).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: PALETTE.snowShadow, transparent: true, opacity: 0.55, depthWrite: false, fog: true }));
+    blob.name = 'rider:shadow-ellipse';
+    blob.renderOrder = -1;
+    scene.add(blob);
+  }
+
+  const n = new THREE.Vector3();
+  let time = 0;
+  // active-reload plan 1.3: the outline glows the timing bar's block colour while its marker is in it
+  const inkBase = mats.ink.uniforms.uInk.value.clone(), rimTo = new THREE.Color(), rimC = inkBase.clone();
+  mats.ink.uniforms.uInk = { value: rimC };
+  let rimK = 0;
+  return {
+    holder, mesh, ink, shadow, skeleton, materials: mats, tris: geo.index.count / 3,
+    /** Apply an animator Pose (22 bones, translations for root and board). */
+    applyPose(pose) {
+      const q = pose.q, t = pose.t;
+      for (let i = 0; i < bones.length; i++) bones[i].quaternion.set(q[i * 4], q[i * 4 + 1], q[i * 4 + 2], q[i * 4 + 3]);
+      const lt = pose.L.tindex;
+      bones[pose.L.index.root].position.set(t[lt.root * 3], t[lt.root * 3 + 1], t[lt.root * 3 + 2]);
+      bones[pose.L.index.board].position.set(t[lt.board * 3], t[lt.board * 3 + 1], t[lt.board * 3 + 2]);
+    },
+    /** The rim glow: hex colour (0xC6F432 lime, 0xFFC83D gold) or null; 0.06 s in, 0.1 s out. */
+    rim(hex, dt) {
+      if (hex != null) rimTo.set(hex);
+      rimK = hex != null ? Math.min(1, rimK + dt / 0.06) : Math.max(0, rimK - dt / 0.1);
+      rimC.copy(inkBase).lerp(rimTo, rimK);
+    },
+    /** Animation plan A1: tint the outline toward `color` by k (0..1): the charge's levels, the armed pop. */
+    glow(color, k) {
+      const u = mats.ink.uniforms;
+      if (color) u.uGlow.value.set(color);
+      u.uGlowK.value = Math.max(0, Math.min(1, k || 0));
+    },
+    /**
+     * Place from a rider pose { x, y, z, yaw, roll, trickQ? [x, y, z, w] or trick, switch, speed, ground? { y } } in
+     * park axes. roll: rad, + into a right turn (riderFrame's out.roll, from carveLean.js).
+     */
+    update(p, dt = 0) {
+      time += dt;
+      holder.position.set(p.x, p.y, -p.z);
+      holder.rotation.set(0, -p.yaw, 0);
+      // the board rolls onto its edge in a carve: capped, speed-scaled and springed (carveLean.js)
+      lean.rotation.set(0, 0, -(p.roll || 0));
+      // fun pass 1g: landing squash about the feet (p.squash 0..1)
+      const sq = p.squash || 0;
+      holder.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+      // the trick rotation and switch (src/render/riderFrame.js), or the old Euler trick angles (tools)
+      const tr = p.trick;
+      if (p.trickQ) pivot.quaternion.fromArray(p.trickQ);
+      else if (tr) pivot.rotation.set(tr.pitch, -tr.yaw + (p.switch ? Math.PI : 0), tr.tilt, 'YXZ');
+      else pivot.rotation.set(0, p.switch ? Math.PI : 0, 0);
+      const fl = RIDER_LOOK.FLUTTER_MAX * THREE.MathUtils.smoothstep(p.speed || 0, RIDER_LOOK.FLUTTER_FROM, RIDER_LOOK.FLUTTER_FULL);
+      for (const m of Object.values(mats)) { m.uniforms.uTime.value = time; m.uniforms.uFlutter.value = fl; }
+      // the snow's tangent plane under the rider, for the shadow
+      const gy = p.ground ? p.ground.y : groundAt(p.x, p.z);
+      const [nx, ny, nz] = p.ground ? [0, 1, 0] : normalAt(p.x, p.z);
+      n.set(nx, ny, -nz).normalize();
+      mats.shadow.uniforms.uPlaneP.value.set(p.x, gy + 0.02, -p.z);
+      mats.shadow.uniforms.uPlaneN.value.copy(n);
+      if (blob) {
+        // under the board, 1.6 m long along it and 0.7 m across, shrinking as the rider rises
+        const h = Math.max(0, (p.y ?? gy) - gy), k = 1 / (1 + h * 0.35);
+        blob.position.set(p.x, gy + 0.03, -p.z);
+        blob.quaternion.setFromUnitVectors(UP, n);
+        blob.rotateY(-(p.yaw || 0));
+        blob.scale.set(0.7 * k, 1, 1.6 * k);
+      }
+    },
+  };
+}

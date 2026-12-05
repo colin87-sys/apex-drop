@@ -1,0 +1,20 @@
+{
+  "about": "The ratchet of tools/perf-census.mjs --check (junkyard-proto/v2-perf2/FABLE-PERF-PLAN.md, stage 0). Each perf stage lowers its own line. Look plan L0 (v2-look/FABLE-RIDER-AND-TRAIL-LOOK-PLAN.md) adds groundPassPerFrame (median ground-map passes in a frame on snow), groundPassWorst, riderTris and fxCalls. L1 replaces fbBindsOutsideGarden (0: the Scrap-Garden-only track map) with groundPassPerFrame 1: the ground map now stamps on the whole mountain, half the pixels of the old pass.",
+  "budgets": {
+    "callsWorst": 110,
+    "trisWorst": 250000,
+    "snowTrisWorst": 115000,
+    "programsEnd": 32,
+    "compilesAfterStart": 0,
+    "subDataSnowKB": 60,
+    "subDataAirKB": 45,
+    "groundPassPerFrame": 1,
+    "groundPassWorst": 2,
+    "riderTris": 33000,
+    "fxCalls": 2,
+    "domMutationsMedian": 2,
+    "tileMsMean": 0.15,
+    "heapKBPerFrame": 180,
+    "domNodes": 450
+  }
+}

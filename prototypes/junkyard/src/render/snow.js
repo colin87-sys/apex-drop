@@ -1,0 +1,396 @@
+// The snow material, and today's one-piece snow mesh (kept for the grey-box view, ?view=grey). The look scene
+// draws the streamed tiles of src/render/tiles.js with this material.
+//
+// Today's mesh:
+// A 1 m grid over the park and its banks, and a coarse skirt beyond (4 m at the seam, growing to 16 m).
+// Cells within 4 m of any feature are split into four 0.5 m cells;
+// where a split cell meets an unsplit one, the edge midpoint is placed on the straight edge so there is no
+// crack. Only cells whose half-metre points leave the 1 m surface by more than SPLIT_ERROR are split, which
+// keeps the detail on shapes and saves triangles on flat snow beside rails and boxes. The mesh is cut into
+// chunks along pz for frustum culling.
+//
+// Attributes: position (world), normal (from the height function), groom (0..1: corduroy over the whole
+// rideable park, strongest on kickers and mounds), ao (1 = open snow, lower in creases and where props sit).
+import * as THREE from 'three';
+import { snowAt, featureDistance, groomAt, baseAt } from '../park/terrain.js';
+import { GARDEN } from '../park/layout.js';
+import { snowAo, corduroyAt } from './tilebuild.js';
+
+export { snowAo };
+
+// The contact shadow and the corduroy weight are the tile builder's (src/render/tilebuild.js).
+
+// A cell near a feature is split when its midpoints sit this far off the 1 m surface.
+const SPLIT_ERROR = 0.02;
+const LOD_ERROR = 0.04; // m: a 2 m block may differ from the true snow by this much at its edge midpoints and centre
+const LOD_FEATURE = 3; // m: blocks this close to a feature stay at 1 m (4 m blocks: 2 m further)
+const LOD_ERROR4 = 0.04; // m: the same test for a 4 m block, at 25 points
+const LOD4 = true; // the 4 m level (step 12)
+
+// Rideable snow: a 1 m grid over this rectangle (the park plus a margin onto the banks). The skirt outside it
+// uses SKIRT_STEP cells at the seam, growing outward; the inner mesh's outermost ring is placed on the straight
+// skirt edges so the two never crack.
+// Park v2, until the streaming tiles of step 3: the fine grid covers the Scrap Garden (today's park moved by
+// GARDEN.DZ), the skirt the rest within `reach`.
+const INNER = { px0: -72, px1: 72, pz0: -22 + GARDEN.DZ, pz1: 222 + GARDEN.DZ };
+const SKIRT_STEP = 4;
+
+function growAxis(lo, hi, from, to, step, maxStep = 24, grow = 1.45) {
+  // regular `step` cells from `from` to `to`, growing outward to lo and hi
+  const v = [];
+  for (let x = from; x <= to + 1e-9; x += step) v.push(x);
+  let s = step, x = to;
+  while (x < hi) { s = Math.min(maxStep, s * grow); x += s; v.push(x); }
+  s = step; x = from;
+  const low = [];
+  while (x > lo) { s = Math.min(maxStep, s * grow); x -= s; low.push(x); }
+  return [...low.reverse(), ...v];
+}
+
+function makeBuilder(height) {
+  const pos = [], nrm = [], groom = [], ao = [], idx = [];
+  const map = new Map();
+  const e = 0.3;
+  return {
+    pos, idx,
+    // `lin` = [ax, az, bx, bz]: place the vertex on the straight edge between those two corners
+    vert(px, pz, lin = null) {
+      const key = `${Math.round(px * 4)},${Math.round(pz * 4)}${lin ? 'L' : ''}`;
+      let id = map.get(key);
+      if (id !== undefined) return id;
+      id = pos.length / 3;
+      map.set(key, id);
+      let y;
+      if (lin) {
+        const ha = height(lin[0], lin[1]), hb = height(lin[2], lin[3]);
+        const L = Math.hypot(lin[2] - lin[0], lin[3] - lin[1]) || 1;
+        const t = Math.hypot(px - lin[0], pz - lin[1]) / L;
+        y = ha + (hb - ha) * t;
+      } else y = height(px, pz);
+      pos.push(px, y, -pz);
+      const hx = height(px + e, pz) - height(px - e, pz), hz = height(px, pz + e) - height(px, pz - e);
+      const nxw = -hx / (2 * e), nzw = hz / (2 * e); // world normal (x = px, z = -pz)
+      const l = Math.hypot(nxw, 1, nzw);
+      nrm.push(nxw / l, 1 / l, nzw / l);
+      const inner = px >= INNER.px0 && px <= INNER.px1 && pz >= INNER.pz0 && pz <= INNER.pz1;
+      groom.push(inner ? Math.max(groomAt(px, pz), corduroyAt(px, pz)) : 0);
+      ao.push(inner ? snowAo(px, pz, height) : 1);
+      return id;
+    },
+    // corners in park order (xa,za), (xb,za), (xb,zb), (xa,zb): wound so the front face points up
+    quad(a, b, c, d) { idx.push(a, b, c, a, c, d); },
+    geometry() {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+      g.setAttribute('groom', new THREE.Float32BufferAttribute(groom, 1));
+      g.setAttribute('ao', new THREE.Float32BufferAttribute(ao, 1));
+      g.setIndex(pos.length / 3 > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
+      g.computeBoundingSphere();
+      g.computeBoundingBox();
+      return g;
+    },
+  };
+}
+
+/** Build the snow: chunks of the 1 m park grid (culled per chunk) plus one coarse skirt out to `reach`. */
+export function buildSnowGeometries({ fine = true, lod = true, reach = 380, chunkRows = 40 } = {}) {
+  const height = (px, pz) => snowAt(px, pz);
+  const xs = [], zs = [];
+  for (let x = INNER.px0; x <= INNER.px1; x++) xs.push(x);
+  for (let z = INNER.pz0; z <= INNER.pz1; z++) zs.push(z);
+  const nx = xs.length, nz = zs.length;
+  const split = new Uint8Array((nx - 1) * (nz - 1));
+  if (fine) {
+    for (let j = 0; j < nz - 1; j++) for (let i = 0; i < nx - 1; i++) {
+      const xa = xs[i], xb = xs[i + 1], za = zs[j], zb = zs[j + 1];
+      const cx = (xa + xb) / 2, cz = (za + zb) / 2;
+      if (featureDistance(cx, cz) >= 4.7) continue;
+      // only where the half-metre points actually leave the 1 m surface (shapes, not flat snow beside a rail)
+      const a = height(xa, za), b = height(xb, za), c = height(xb, zb), d = height(xa, zb);
+      const err = Math.max(
+        Math.abs(height(cx, cz) - (a + b + c + d) / 4), Math.abs(height(cx, za) - (a + b) / 2),
+        Math.abs(height(cx, zb) - (c + d) / 2), Math.abs(height(xa, cz) - (a + d) / 2), Math.abs(height(xb, cz) - (b + c) / 2));
+      if (err > SPLIT_ERROR) split[j * (nx - 1) + i] = 1;
+    }
+  }
+  const isSplit = (i, j) => i >= 0 && j >= 0 && i < nx - 1 && j < nz - 1 && split[j * (nx - 1) + i] === 1;
+  // the outermost ring sits on the skirt's straight SKIRT_STEP edges
+  const seam = (px, pz) => {
+    const S = SKIRT_STEP;
+    if (px === INNER.px0 || px === INNER.px1) {
+      const a = INNER.pz0 + Math.floor((pz - INNER.pz0) / S) * S;
+      return (pz - INNER.pz0) % S === 0 ? null : [px, a, px, a + S];
+    }
+    if (pz === INNER.pz0 || pz === INNER.pz1) {
+      const a = INNER.px0 + Math.floor((px - INNER.px0) / S) * S;
+      return (px - INNER.px0) % S === 0 ? null : [a, pz, a + S, pz];
+    }
+    return null;
+  };
+  // LOD: 2 m blocks where four 1 m cells add nothing (smooth snow away from the features: the drop-ins, the
+  // terraces' flat middles, the banks), checked against the true height at the block's edge midpoints and
+  // centre. Fine cells beside a coarse block put the midpoint of the shared edge on the coarse edge's line, so
+  // the two never crack. Blocks touching the outer ring or a half-metre cell stay fine.
+  const nbx = Math.floor((nx - 1) / 2), nbz = Math.floor((nz - 1) / 2);
+  const coarse = new Uint8Array(nbx * nbz);
+  const isCoarse = (bi, bj) => bi >= 0 && bj >= 0 && bi < nbx && bj < nbz && coarse[bj * nbx + bi] === 1;
+  if (lod) {
+    for (let bj = 1; bj < nbz - 1; bj++) for (let bi = 1; bi < nbx - 1; bi++) {
+      const i = bi * 2, j = bj * 2;
+      let ok = true;
+      for (let jj = j - 1; jj <= j + 2 && ok; jj++) for (let ii = i - 1; ii <= i + 2; ii++) if (isSplit(ii, jj)) { ok = false; break; }
+      if (!ok) continue;
+      const xa = xs[i], za = zs[j], xb = xa + 2, zb = za + 2, xm = xa + 1, zm = za + 1;
+      if (featureDistance(xm, zm) < LOD_FEATURE) continue;
+      const a = height(xa, za), b = height(xb, za), c = height(xb, zb), d = height(xa, zb);
+      const err = Math.max(
+        Math.abs(height(xm, zm) - (a + c) / 2), Math.abs(height(xm, za) - (a + b) / 2), Math.abs(height(xm, zb) - (c + d) / 2),
+        Math.abs(height(xa, zm) - (a + d) / 2), Math.abs(height(xb, zm) - (b + c) / 2));
+      if (err > LOD_ERROR) continue;
+      // the grooming stripes on kickers and mounds need the 1 m vertices (the corduroy weight is smooth)
+      if (Math.max(groomAt(xm, zm), groomAt(xa, za), groomAt(xb, zb), groomAt(xa, zb), groomAt(xb, za)) > 0.01) continue;
+      coarse[bj * nbx + bi] = 1;
+    }
+  }
+  // A second level: 4 m blocks where four 2 m blocks are coarse and the 4 m quad stays within LOD_ERROR of the
+  // snow at 25 points. Any vertex of a smaller cell lying on a 4 m block's edge is placed on that edge's line.
+  const n4x = Math.floor(nbx / 2), n4z = Math.floor(nbz / 2);
+  const coarse4 = new Uint8Array(n4x * n4z);
+  const isCoarse4 = (ci, cj) => ci >= 0 && cj >= 0 && ci < n4x && cj < n4z && coarse4[cj * n4x + ci] === 1;
+  if (lod && LOD4) {
+    for (let cj = 1; cj < n4z - 1; cj++) for (let ci = 1; ci < n4x - 1; ci++) {
+      const bi = ci * 2, bj = cj * 2;
+      if (!(isCoarse(bi, bj) && isCoarse(bi + 1, bj) && isCoarse(bi, bj + 1) && isCoarse(bi + 1, bj + 1))) continue;
+      const xa = xs[bi * 2], za = zs[bj * 2];
+      if (featureDistance(xa + 2, za + 2) < LOD_FEATURE + 2) continue;
+      const a = height(xa, za), b = height(xa + 4, za), c = height(xa + 4, za + 4), d = height(xa, za + 4);
+      let err = 0;
+      for (let v = 0; v <= 4 && err <= LOD_ERROR4; v++) for (let u = 0; u <= 4; u++) {
+        const fu = u / 4, fv = v / 4;
+        // the quad is split along a-c: the triangle (a, b, c) or (a, c, d)
+        const lin = fu >= fv ? a + (b - a) * fu + (c - b) * fv : a + (c - d) * fu + (d - a) * fv;
+        err = Math.max(err, Math.abs(height(xa + u, za + v) - lin));
+      }
+      if (err > LOD_ERROR4) continue;
+      coarse4[cj * n4x + ci] = 1;
+    }
+  }
+  // a fine vertex at the midpoint of a coarse block's edge sits on that edge's line
+  const snap = (px, pz) => {
+    const ox = px - INNER.px0, oz = pz - INNER.pz0;
+    if (ox % 4 !== 0 && oz % 4 === 0) {
+      const ci = Math.floor(ox / 4), cj = oz / 4, x0 = px - (ox % 4);
+      if (isCoarse4(ci, cj) || isCoarse4(ci, cj - 1)) return [x0, pz, x0 + 4, pz];
+    } else if (ox % 4 === 0 && oz % 4 !== 0) {
+      const ci = ox / 4, cj = Math.floor(oz / 4), z0 = pz - (oz % 4);
+      if (isCoarse4(ci, cj) || isCoarse4(ci - 1, cj)) return [px, z0, px, z0 + 4];
+    }
+    if (ox % 2 === 1 && oz % 2 === 0) {
+      const bi = (ox - 1) / 2, bj = oz / 2;
+      if (isCoarse(bi, bj) || isCoarse(bi, bj - 1)) return [px - 1, pz, px + 1, pz];
+    } else if (ox % 2 === 0 && oz % 2 === 1) {
+      const bi = ox / 2, bj = (oz - 1) / 2;
+      if (isCoarse(bi, bj) || isCoarse(bi - 1, bj)) return [px, pz - 1, px, pz + 1];
+    }
+    return null;
+  };
+  const chunks = [];
+  for (let j0 = 0; j0 < nz - 1; j0 += chunkRows) {
+    const j1 = Math.min(nz - 1, j0 + chunkRows);
+    const B = makeBuilder(height);
+    const V = (px, pz, lin = null) => B.vert(px, pz, lin || seam(px, pz) || snap(px, pz));
+    for (let j = j0; j < j1; j++) for (let i = 0; i < nx - 1; i++) {
+      const xa = xs[i], xb = xs[i + 1], za = zs[j], zb = zs[j + 1];
+      if (isCoarse4(i >> 2, j >> 2) && i < n4x * 4 && j < n4z * 4) {
+        if (i % 4 === 0 && j % 4 === 0) B.quad(V(xa, za), V(xa + 4, za), V(xa + 4, za + 4), V(xa, za + 4));
+        continue;
+      }
+      if (isCoarse(i >> 1, j >> 1) && i < nbx * 2 && j < nbz * 2) {
+        // one quad for the whole block, emitted by its first cell
+        if (i % 2 === 0 && j % 2 === 0) B.quad(V(xa, za), V(xa + 2, za), V(xa + 2, za + 2), V(xa, za + 2));
+        continue;
+      }
+      const A = V(xa, za), Bv = V(xb, za), C = V(xb, zb), D = V(xa, zb);
+      if (!isSplit(i, j)) { B.quad(A, Bv, C, D); continue; }
+      const xm = (xa + xb) / 2, zm = (za + zb) / 2;
+      // edge midpoints sit on the straight edge when the neighbour across it is not split
+      const mTop = V(xm, za, isSplit(i, j - 1) ? null : [xa, za, xb, za]);
+      const mBot = V(xm, zb, isSplit(i, j + 1) ? null : [xa, zb, xb, zb]);
+      const mL = V(xa, zm, isSplit(i - 1, j) ? null : [xa, za, xa, zb]);
+      const mR = V(xb, zm, isSplit(i + 1, j) ? null : [xb, za, xb, zb]);
+      const c = V(xm, zm);
+      B.quad(A, mTop, c, mL); B.quad(mTop, Bv, mR, c); B.quad(c, mR, C, mBot); B.quad(mL, c, mBot, D);
+    }
+    chunks.push(B.geometry());
+  }
+  // skirt
+  const sx = growAxis(-reach, reach, INNER.px0, INNER.px1, SKIRT_STEP);
+  const sz = growAxis(INNER.pz0 - reach + 60, INNER.pz1 + reach - 40, INNER.pz0, INNER.pz1, SKIRT_STEP);
+  const K = makeBuilder(height);
+  for (let j = 0; j < sz.length - 1; j++) for (let i = 0; i < sx.length - 1; i++) {
+    const xa = sx[i], xb = sx[i + 1], za = sz[j], zb = sz[j + 1];
+    if (xa >= INNER.px0 && xb <= INNER.px1 && za >= INNER.pz0 && zb <= INNER.pz1) continue;
+    K.quad(K.vert(xa, za), K.vert(xb, za), K.vert(xb, zb), K.vert(xa, zb));
+  }
+  const skirt = K.geometry();
+  skirt.userData.skirt = true;
+  chunks.push(skirt);
+  return chunks;
+}
+
+/** Helper: park -> world position. */
+export const toWorld = (px, y, pz, out = new THREE.Vector3()) => out.set(px, y, -pz);
+export { baseAt };
+
+// ---- Snow material ----
+// Two soft tones by angle to the sun (white facing it, #C9D8FA turned away), cast shadows in #9DB4F0 with a
+// hard edge, sparkle from a 3 cm hash grid (strongest looking toward the sun, gone by 30 m), grooming stripes
+// down the fall line on kickers and mounds. No outline. The `surface` attribute (1 powder) drops the corduroy
+// and gives the powder a little more tooth; a mesh without it reads as groomed.
+import { SHARED, GLSL_COMMON, GLSL_SHADOW, withShared } from './shaderLib.js';
+import { LIGHT, PAINT } from '../config.js';
+
+export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {}) {
+  return new THREE.ShaderMaterial({
+    name: 'Snow',
+    fog: true,
+    uniforms: withShared(),
+    defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: LIGHT.SPARKLE_FADE.toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: LIGHT.GROOM_CONTRAST.toFixed(3), PAINT_NEAR0: PAINT.NEAR[0].toFixed(1), PAINT_NEAR1: PAINT.NEAR[1].toFixed(1),
+      ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}) },
+    vertexShader: /* glsl */ `
+      attribute float groom;
+      attribute float ao;
+      attribute float surface;
+      varying float vSurface;
+      varying vec3 vWorld;
+      varying vec3 vNormal;
+      varying float vGroom;
+      varying float vAo;
+      #include <fog_pars_vertex>
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorld = wp.xyz;
+        vNormal = normalize(mat3(modelMatrix) * normal);
+        vGroom = groom;
+        vAo = ao;
+        vSurface = surface;
+        vec4 mvPosition = viewMatrix * wp;
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uSunDir, uSnowSun, uSnowAway, uSnowShadow;
+      uniform float uSparkle, uGroundOn;
+      uniform sampler2D uGround;
+      uniform vec4 uGroundRect;
+      uniform vec3 uTrackTint, uInk;
+      uniform vec3 uPaint[4];
+      uniform vec2 uStripe;
+      varying vec3 vWorld;
+      varying vec3 vNormal;
+      varying float vGroom;
+      varying float vAo;
+      varying float vSurface;
+      #include <fog_pars_fragment>
+      ${GLSL_COMMON}
+      ${GLSL_SHADOW}
+      void main() {
+        vec3 n = normalize(vNormal);
+        // corduroy: ridges down the fall line (they vary across x), lit as a tilt of the normal so the sun side of
+        // each ridge is white and the far side pale blue; faded out before they alias
+        float cord = 0.0;
+        if (vGroom > 0.001 && vSurface < 0.999) {
+          float fw = fwidth(vWorld.x);
+          float aa = 1.0 - smoothstep(GROOM_SPACING * 0.18, GROOM_SPACING * 0.55, fw);
+          float ph = fract(vWorld.x / GROOM_SPACING);
+          // rounded ridge with a narrow groove
+          float slope = ph < 0.8 ? cos(3.14159 * ph / 0.8) * 0.9 : -sin(3.14159 * (ph - 0.8) / 0.2) * 0.9;
+          cord = slope * vGroom * aa * (1.0 - vSurface);
+        }
+        vec3 nl = normalize(n + vec3(cord * GROOM_CONTRAST * 4.0, 0.0, 0.0));
+        float ndl = dot(nl, uSunDir);
+        // facing the sun -> white, turned away -> pale blue. Flat snow (ndl 0.37) sits near white; the ramp is
+        // steep just below that so rolls, kicker sides and mound flanks read as form
+        float tone = smoothstep(0.04, 0.62, ndl);
+        // park v2 fidelity: looking toward the sun the snow is backlit and reads lavender-blue (the video's
+        // look), looking away it stays white; this gives the white run its form against white features
+        vec3 toCam = normalize(vWorld - cameraPosition);
+        float against = smoothstep(0.1, 0.85, dot(normalize(vec3(toCam.x, 0.0, toCam.z)), normalize(vec3(uSunDir.x, 0.0, uSunDir.z))));
+        tone *= 1.0 - 0.45 * against;
+        // very fine, cool micro-variation so the white has some tooth and glints can read on it
+        float grain = jjNoise3(vWorld * vec3(5.0, 5.0, 5.0)) * 0.6 + jjNoise3(vWorld * 1.3) * 0.4;
+        // powder: softer, lumpier tooth (wind ripples at a few metres) on top of the grain
+        float drift = vSurface > 0.001 ? vSurface * (jjNoise3(vWorld * vec3(0.35, 0.6, 0.9)) - 0.5) : 0.0;
+        vec3 sunCol = uSnowSun * (0.965 + 0.035 * grain + 0.03 * drift);
+        vec3 col = mix(uSnowAway, sunCol, tone);
+        // cast shadows (only where the face is lit at all), hard edge
+        float ndlFlat = dot(n, uSunDir);
+        float sh = jjShadow(vWorld, n, uSunDir);
+        // on faces nearly edge-on to the sun the map is stretched into stair steps: fade the cast shadow out
+        // there (those faces already take the pale-blue facing-away tone)
+        float sun = mix(1.0, sh, smoothstep(0.05, 0.24, ndlFlat));
+        vec3 shadowCol = uSnowShadow * (0.97 + 0.05 * grain);
+        // in shadow the corduroy still shows, faintly, as sky light on the ridges
+        shadowCol *= 1.0 + 0.05 * cord;
+        col = mix(shadowCol, col, sun);
+        // board tracks: the track map darkens toward the track blue, a little more on the shadow side of the groove
+        // (look plan L1) and the paint: the ground map's G field thresholded into flat colour with an ink edge, the
+        // stripe band inside it, two tones (lit, and a violet shade in shadow); no new texture fetch or noise call
+        float body = 0.0;
+        if (uGroundOn > 0.5) {
+          vec2 guv = (vec2(-vWorld.z, vWorld.x) - uGroundRect.xy) * uGroundRect.z;
+          float edgeK = smoothstep(0.0, uGroundRect.w, min(min(guv.x, 1.0 - guv.x), min(guv.y, 1.0 - guv.y)));
+          if (edgeK > 0.0) {
+            vec4 gm = texture2D(uGround, guv) * edgeK;
+            col *= mix(vec3(1.0), uTrackTint * uTrackTint / (uSnowSun * uSnowSun), gm.r);
+            if (gm.g > 0.02) {
+              float f = gm.g + (grain - 0.5) * 0.28;
+              float aa = fwidth(f) + 0.004;
+              float inkBand = max(0.13, 2.0 * fwidth(f));
+              body = smoothstep(0.30 - aa, 0.30 + aa, f);
+              float ink = smoothstep(0.30 - inkBand - aa, 0.30 - inkBand + aa, f) - body;
+              float band = smoothstep(0.62 - aa, 0.62 + aa, f) * step(0.62, fract((vWorld.x + vWorld.z) * 2.6)) * uStripe.x;
+              int slot = int(clamp(gm.b / max(edgeK, 1e-3) * 4.0, 0.0, 3.0));
+              int nextSlot = uStripe.y > 0.5 ? 3 : (slot == 2 ? 0 : slot + 1);
+              vec3 pa = slot == 0 ? uPaint[0] : slot == 1 ? uPaint[1] : slot == 2 ? uPaint[2] : uPaint[3];
+              vec3 pb = nextSlot == 0 ? uPaint[0] : nextSlot == 1 ? uPaint[1] : nextSlot == 2 ? uPaint[2] : uPaint[3];
+              vec3 pc = mix(pa, pb, band) * mix(vec3(0.55, 0.50, 0.72), vec3(1.0), sun * smoothstep(-0.05, 0.2, ndlFlat));
+              // coin's feedback: right under the camera the paint thins to a tint (it would fill the bottom of the
+              // screen when the camera rides low behind a descent)
+              float nearK = 0.55 + 0.45 * smoothstep(PAINT_NEAR0, PAINT_NEAR1, distance(vWorld, cameraPosition));
+              col = mix(col, pc, body * nearK);
+              col = mix(col, uInk, clamp(ink, 0.0, 1.0) * 0.92 * nearK);
+            }
+          }
+        }
+        // contact shadow at the foot of props and in creases: toward the cast-shadow blue, never grey
+        col = mix(uSnowShadow * 0.96, col, clamp(vAo, 0.0, 1.0));
+        #if SPARKLE
+        {
+          vec3 toP = vWorld - cameraPosition;
+          float dist = length(toP);
+          vec3 vd = toP / dist;
+          vec2 cell = floor(vWorld.xz / SPARKLE_CELL);
+          float h = jjHash12(cell);
+          // a random facet per cell; it glints when it mirrors the sun into the eye
+          float h2 = jjHash12(cell + 17.31);
+          float h3 = jjHash12(cell - 9.7);
+          vec3 facet = normalize(n + vec3(h2 - 0.5, 0.0, h3 - 0.5) * 0.9);
+          float mirror = dot(reflect(vd, facet), uSunDir);
+          float toward = max(0.0, dot(normalize(vd.xz + 1e-4), normalize(uSunDir.xz + 1e-4)));
+          float thresh = mix(0.9985, 0.985, toward);
+          float g = smoothstep(thresh, 1.0, mirror) * step(0.55, h);
+          float px = fwidth(vWorld.x) + fwidth(vWorld.z);
+          float sizeFade = 1.0 - smoothstep(SPARKLE_CELL * 0.8, SPARKLE_CELL * 2.5, px);
+          float fade = (1.0 - smoothstep(SPARKLE_FADE * 0.4, SPARKLE_FADE, dist)) * sizeFade * sun * tone * uSparkle * (1.0 - body); // paint does not glitter
+          col += vec3(0.9, 0.95, 1.0) * g * fade * (0.6 + 0.8 * toward);
+        }
+        #endif
+        gl_FragColor = vec4(col, 1.0);
+        #include <fog_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+export { SHARED };

@@ -1,0 +1,89 @@
+// The air predictor and the rail lock: step a ballistic path at 1/60 s for up to AIR.PREDICT_MAX (6 s) over the snow, box tops
+// and rails, and return the time left, the landing point and what it lands on. The same lock test decides in
+// the simulation when an airborne rider lands on a rail, so a predicted rail landing is the one the rider makes.
+// Pure: no three.js, no DOM.
+import { AIR } from '../config.js';
+import { groundAt, snowAt } from '../park/terrain.js';
+import { solidAt } from '../park/solids.js';
+import { railsNear, nearestOnRail, railAt } from './railQuery.js';
+import { bodyInside } from './collide.js';
+import { hyp } from './hyp.js';
+
+const COS_LOCK = Math.cos(AIR.RAIL_LOCK_ANGLE);
+const _n = {}, _a = {};
+
+/**
+ * railLock(x, y, z, vx, vy, vz, opts) -> { q, s, dir } or null
+ * Lock onto a rail when within RAIL_LOCK_SIDE to the side of it, between RAIL_LOCK_BELOW under and
+ * RAIL_LOCK_ABOVE above its riding line, falling, and travelling within RAIL_LOCK_ANGLE of it (either way).
+ * opts: { exclude: rail id, off: true for no rails at all (a hop off a rail end), target: rail id that is also
+ * caught while rising and with a wider window (a hop-on or a gap pop aimed at it) }.
+ */
+export function railLock(x, y, z, vx, vy, vz, opts = {}) {
+  for (const q of railsNear(x, z)) {
+    if (q.id === opts.exclude) continue;
+    const isT = q.id === opts.target;
+    if (!isT && (opts.off || vy > 0)) continue;
+    const n = nearestOnRail(q, x, z, _n);
+    if (n.d > (isT ? Math.max(q.lockSide, AIR.RAIL_TARGET_SIDE) : q.lockSide)) continue;
+    const dy = y - n.y;
+    if (dy > AIR.RAIL_LOCK_ABOVE || dy < -(isT ? AIR.RAIL_TARGET_BELOW : AIR.RAIL_LOCK_BELOW)) continue;
+    const a = railAt(q, n.s, _a);
+    const th = hyp(a.tx, a.tz) || 1, hs = hyp(vx, vz) || 1;
+    const c = (vx * a.tx + vz * a.tz) / (th * hs);
+    const dir = c >= COS_LOCK ? 1 : c <= -COS_LOCK ? -1 : 0;
+    if (!dir) continue;
+    const left = dir > 0 ? q.length - n.s : n.s;
+    if (left < 0.5) continue;
+    return { q, s: n.s, dir };
+  }
+  return null;
+}
+
+/**
+ * predictAir({ x, y, z, vx, vy, vz }, { rails }) -> { time, x, y, z, surface, rail, maxAbove }
+ * surface is 'snow', a solid id or a rail id (then `rail` is { q, s, dir }); time is Infinity if nothing is hit
+ * within AIR.PREDICT_MAX (6 s; the Last Send is 3.8 s). maxAbove is the greatest height of the path above the
+ * ground beneath it. `rails` is the railLock options of this air (false leaves rails out).
+ * `colliders` (physics audit C3): also test an upright body against the park's solid and overhead colliders at each
+ * step; the result's `hit` is the first one met, { id, cls, time, x, y, z }, or null (the landing is still computed
+ * as if it were passed through).
+ */
+export function predictAir(s, { dt = AIR.PREDICT_DT, maxTime = AIR.PREDICT_MAX, gravity = AIR.GRAVITY, rails = {}, colliders = false } = {}) {
+  let { x, y, z, vx, vy, vz } = s;
+  let t = 0, maxAbove = 0, hit = null;
+  while (t < maxTime) {
+    const nx = x + vx * dt, nz = z + vz * dt;
+    const nvy = vy - gravity * dt;
+    const ny = y + (vy + nvy) * 0.5 * dt;
+    if (rails) {
+      const lk = railLock(nx, ny, nz, vx, nvy, vz, rails);
+      if (lk) return { time: t + dt, x: nx, y: ny, z: nz, surface: lk.q.id, rail: lk, maxAbove, hit };
+    }
+    if (colliders && !hit) {
+      const c = bodyInside(nx, ny, nz, 0);
+      if (c) hit = { id: c.group || c.id, cls: c.cls, time: t + dt, x: nx, y: ny, z: nz };
+    }
+    const g = groundAt(nx, nz);
+    if (ny <= g) {
+      // refine the touchdown inside the step
+      const g0 = groundAt(x, z);
+      const a = y - g0, b = ny - g;
+      const f = a - b > 1e-6 ? Math.min(1, Math.max(0, a / (a - b))) : 1;
+      const lx = x + vx * dt * f, lz = z + vz * dt * f;
+      const solid = solidAt(lx, lz);
+      const surface = solid && groundAt(lx, lz) > snowAt(lx, lz) + 1e-3 ? solid.id : 'snow';
+      return { time: t + dt * f, x: lx, y: groundAt(lx, lz), z: lz, surface, rail: null, maxAbove, hit };
+    }
+    maxAbove = Math.max(maxAbove, ny - g);
+    x = nx; y = ny; z = nz; vy = nvy; t += dt;
+  }
+  return { time: Infinity, x, y, z, surface: null, rail: null, maxAbove, hit };
+}
+
+/** Time until a ballistic path from height y with upward speed vy falls to height h (Infinity if never). */
+export function timeToHeight(y, vy, h, gravity = AIR.GRAVITY) {
+  const disc = vy * vy + 2 * gravity * (y - h);
+  if (disc < 0) return Infinity;
+  return (vy + Math.sqrt(disc)) / gravity;
+}
