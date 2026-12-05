@@ -171,8 +171,9 @@ const INSTRUMENT = () => {
       // active-reload plan R1: the timing bar (up, its length, a grab block, the landing hit)
       rings: document.querySelectorAll('#hud .landring, #hud .grabring').length, bar: !!g.barUp, barL: g.bar ? Math.round(g.bar.L) : 0, barGrab: !!(g.bar && g.bar.grab), barHit: g.bar ? g.bar.landHit : null, barGrabbed: g.bar ? g.bar.grabbed : null,
       // the timing circles (coin's feedback): the PEAK circle drawn, where, its state, its inner radius; the bar drawn
-      ...(() => { const pc = document.querySelector('#hud .pcirc.on'), pk = g.bar && g.bar.circles && g.bar.circles.peak; const m = pc && /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(pc.style.transform);
-        return { peakOn: !!pc, peakXY: m ? [Math.round(+m[1]), Math.round(+m[2])] : null, peakU: pk ? +pk.u.toFixed(3) : null, peakIn: !!(pk && pk.in), peakState: pk ? pk.state : null, tbarOn: !!document.querySelector('#hud .tbar.on') }; })(),
+      ...(() => { const pc = document.querySelector('#hud .pcirc.pk.on'), pk = g.bar && g.bar.circles && g.bar.circles.peak; const m = pc && /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(pc.style.transform);
+        return { peakOn: !!pc, peakXY: m ? [Math.round(+m[1]), Math.round(+m[2])] : null, peakU: pk ? +pk.u.toFixed(3) : null, peakIn: !!(pk && pk.in), peakState: pk ? pk.state : null, tbarOn: !!document.querySelector('#hud .tbar.on'),
+          landOn: !!g.landUp, landSnow: !!g.landOnSnow, landU: g.bar && g.bar.circles && g.bar.circles.land ? +g.bar.circles.land.u.toFixed(3) : null, landState: g.bar && g.bar.circles && g.bar.circles.land ? g.bar.circles.land.state : null }; })(),
       // pipe plan P3: the lip marker drawn, and whether the rider rides up a locked wall
       lip: !!(g.lipMarker && g.lipMarker.state.on), lock: !!(r.wallRide && r.wallRide.lock && r.wallRide.ws > 0) });
   };
@@ -487,6 +488,24 @@ SCENARIOS.push({
   check: (r) => { const a = airTrace(r.trace); return { pass: a.length > 10 && !a.some((s) => s.peakOn), actual: `${a.length} air frames, ${a.filter((s) => s.peakOn).length} with the PEAK circle` }; },
 });
 SCENARIOS.push({
+  name: 'land-circle-shows', spot: 'medium', gesture: `no input in ${SPOTS.medium.label}`,
+  expected: 'the LAND circle on the snow for at most the last 0.6 s, its inner circle on the border at the touchdown; never with the PEAK circle; no bar',
+  play: (h) => h.run(3000),
+  check: (r) => {
+    const a = airTrace(r.trace), on = a.filter((s) => s.landOn), T = a.length ? a.at(-1).air : 0;
+    const both = a.filter((s) => s.landOn && s.peakOn).length, bar = r.trace.filter((s) => s.tbarOn).length, snow = on.filter((s) => s.landSnow).length;
+    const lastU = on.length ? on.at(-1).landU : null;
+    return { pass: on.length > 10 && on[0].air >= T - 0.62 && !both && !bar && snow > on.length / 2 && lastU !== null && Math.abs(lastU - 1) < 0.08,
+      actual: `up ${on.length} frames from ${on.length ? on[0].air : '-'} s of ${T} s, ${snow} on the snow; inner ${lastU} at the last frame; ${both} with the PEAK circle; ${bar} bar frames` };
+  },
+});
+SCENARIOS.push({
+  name: 'land-circle-stomp', spot: 'medium', gesture: `tap 0.08 s before the touchdown in ${SPOTS.medium.label}`,
+  expected: 'the inner circle in the gold band: STOMPED, the circle flashes gold',
+  play: async (h) => { await h.untilLeft(0.08); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1200); },
+  check: (r) => { const st = r.events.find((e) => e.type === 'stomp'), f = r.trace.find((s) => s.landState === 'STOMPED'); return { pass: !!st && st.kind === 'STOMPED' && !!f, actual: `${st ? st.kind : 'no stomp'}; circle ${f ? f.landState : '-'}` }; },
+});
+SCENARIOS.push({
   name: 'bar-grab-perfect', spot: 'medium', gesture: `tap top right with the marker in the lime block, ${SPOTS.medium.label}`,
   expected: 'PERFECT GRAB: MUTE latched PEAKED, the bar shows the grab taken',
   play: async (h) => { await untilRider(h, IN_LIME); await h.tap({ at: [700, 90] }); await h.run(2000); },
@@ -602,9 +621,9 @@ const PIPE_ROWS = [
   // through a slow lip)
   // active-reload plan A4: a wall air of 0.8 s or more gets the timing bar; a push-off does not
   { name: 'pipe-bar', stage: { visit: 4, when: 'gold' }, gesture: 'tap in the gold zone (fourth wall): a wall air of about 1.3 s', play: (h) => h.tap(),
-    expected: 'the timing bar shows in the wall air', check: (r) => { const a = r.trace.filter((s) => s.mode === 'AIR'); return a.length > 30 && a.some((s) => s.bar); } },
+    expected: 'the timing circles show in the wall air (the LAND circle at least), no bar', check: (r) => { const a = r.trace.filter((s) => s.mode === 'AIR'); return a.length > 30 && a.some((s) => s.bar) && a.some((s) => s.landOn) && !r.trace.some((s) => s.tbarOn); } },
   { name: 'pipe-push-off-no-bar', stage: { visit: 4, when: 'halfway' }, gesture: 'flick right (away) high on the fourth wall', play: (h) => h.flick(IDEAL.right + ERR.right),
-    expected: 'a push-off with no timing bar', check: (r) => { const k = r.events.find((e) => e.type === 'takeoff' && e.kind === 'push'); return !!k && !r.trace.some((s) => s.mode === 'AIR' && s.bar); } },
+    expected: 'a push-off with no timing circle', check: (r) => { const k = r.events.find((e) => e.type === 'takeoff' && e.kind === 'push'); return !!k && !r.trace.some((s) => s.mode === 'AIR' && (s.bar || s.peakOn || s.landOn)); } },
   { name: 'pipe-push-off', stage: { visit: 4, when: 'halfway' }, gesture: 'flick right (away) high on the fourth wall (the left one)', play: (h) => h.flick(IDEAL.right + ERR.right),
     expected: 'pipe plan P4: a push take-off, PUSH-OFF on screen, landed back on the wall', check: (r) => { const k = r.events.find((e) => e.type === 'takeoff' && e.kind === 'push'); const l = k && r.events.find((e) => e.type === 'land' && e.t > k.t); return !!(k && l && hudAll(r.trace).some((x) => /PUSH-OFF/.test(x))); } },
   { name: 'pipe-handplant', stage: { visit: 1, when: 'halfway', slow: 15.5 }, gesture: 'drag down 45 px and keep it 1.2 s, halfway up the first wall (entry held at 56 km/h)',
@@ -706,6 +725,7 @@ async function shots(browser, origin) {
   const peakNear = () => { const b = window.__game.bar, pk = b && b.circles && b.circles.peak; return !!(pk && pk.u > 0.85); };
   await take('peak-circle-medium', 'medium', async () => {}, peakNear);
   await take('peak-circle-big', 'big', async () => {}, peakNear);
+  await take('land-circle-medium', 'medium', async () => {}, () => { const b = window.__game.bar, l = b && b.circles && b.circles.land; return !!(l && l.u > 0.8); });
   await takePipe('pipe-ring-halfway', { visit: 4, when: 'halfway' });
   await takePipe('pipe-ring-gold', { visit: 4, when: 'gold' });
   await take('cork-mid-air', 'big', (h) => h.flick(IDEAL['up-right'] + ERR['up-right']), () => { const a = window.__game.rider.tricks.state.active; return a && a.kind === 'cork' && a.progress / a.target > 0.4; });

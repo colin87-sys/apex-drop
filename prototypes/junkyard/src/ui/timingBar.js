@@ -1,4 +1,5 @@
-// The timing bar on the HUD (FABLE-ACTIVE-RELOAD-AND-ANIMATION-PLAN 1.2 to 1.4, stage R1): the active reload. One
+// The timing bar on the HUD (FABLE-ACTIVE-RELOAD-AND-ANIMATION-PLAN 1.2 to 1.4, stage R1): the active reload. Since the
+// timing circles (src/ui/timingCircles.js) the bar is drawn only with ?bar=1; the controller still drives both. One
 // straight bar per air at the top centre; a white marker crosses it once at a steady pace and reaches the right end
 // at touchdown. A lime GRAB block around the top of the air, a pale GOOD block and a bright gold LAND block at the
 // end. A tap with the marker in a bright block is a flashy hit; ignoring the bar costs nothing.

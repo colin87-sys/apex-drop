@@ -347,6 +347,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   $('.paused .copyperf').addEventListener('click', () => window.dispatchEvent(new Event('jj:perf-copy')));
   const barView = createBarView(root); // active-reload plan R1: the timing bar
   const peakView = createPeakView(root); // the PEAK timing circle by the rider (src/ui/timingCircles.js)
+  const landHudView = createPeakView(root, '.pcirc.lc'); // the LAND circle's stand-in when the snow's cannot be seen
   let touchNext = 0;
   // air plan LF1: what flashes is hidden on the game's clock (hud.band), so the band's queue, the landing stamp and
   // what they show agree, also under a driven clock (tools)
@@ -516,6 +517,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     timingBar(s) { barView.draw(s); },
     /** The PEAK timing circle (src/ui/timingCircles.js createPeakView); null hides it. */
     peakCircle(s) { peakView.draw(s); },
+    /** The LAND timing circle drawn by the rider (when the one on the snow cannot be seen); null hides it. */
+    landCircle(s) { landHudView.draw(s); },
     /**
      * Air plan H1, active-reload plan A4 (the grab ring is gone): the corner words with the timing bar's lime block.
      * corners { tl, tr, bl, br } grab names or null; words: names (else ticks).

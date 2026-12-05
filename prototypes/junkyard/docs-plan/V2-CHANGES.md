@@ -1848,3 +1848,30 @@ Behind `TRICK.FILL` (on); off, the director is the one before (the old-director 
 - **Marks.** J3 to J7, J15 and J16 pass and are held. J11 (the same motion at 30 and 120 fps) stays open at 0.84 / 6.2 cm (was 1.03 / 17.4): what is left is the take-off hand-over and a steady head offset.
 - **Touch rows.** The five three-flicks rows and `chain-then-grab` now expect A2's lifecycle: left starts the spin, up queues a flip, right checks the spin (or, once the flip has started, is a flourish or a refusal tick). Each row prints what the game answered to every flick. 6 of 6 pass on the build.
 - Medals: main showcase 1.39 × GOLD, yard 1.23, courts 1.45.
+
+## Timing circles: two small circles by the rider instead of the bar (coin's phone feedback)
+
+> "the issue with the gears of war reload is it means you stare at the bar and can't see anything while playing"
+
+Presentation only: the rules, windows, scores and jams of active-reload R2 are unchanged and `src/sim/timingBar.js`
+stays the truth. `src/ui/timingCircles.js` draws the same windows as circles (`CIRCLES` in `src/config.js`).
+
+- **PEAK circle.** A border ring (34 px radius at 390 px tall, scaled 28 to 52) just above and ahead of the rider,
+  eased with the head, kept in view and never in the top centre (it slides out beside the rider there). An inner disc
+  grows from 8 px and fills the ring at the middle of the lime block; the lime band across the ring is the block
+  itself, so it is wide on short airs and narrow on long ones. Only on airs with a lime block (1.2 s or more). Gold
+  flash on PERFECT GRAB, white on a plain grab, a grey puff on a grab jam (unless the LAND circle is already up).
+- **LAND circle.** A ring on the snow at the predicted landing point (the old L2 ground ring's placement, tilt and
+  terrain check, `src/render/landCircle.js`), 1.6 m (1.1 m portrait, 0.6 x on a rail). The inner disc reaches the
+  border at the touchdown; the gold band is the STOMP window, the pale band inside it GOOD. Last 0.6 s of airs of
+  0.8 s or more, and never before the PEAK circle has gone (0.05 s gap). When the snow ring cannot be seen it is
+  drawn on the HUD by the rider instead. STOMPED fills it gold and it opens out, GOOD flashes white, a jam greys it.
+- **Reading of "just short or past is GOOD".** R2's rules have GOOD only before the gold band (a tap after the late
+  window is a late jam). Kept as is, since the rules were not to change.
+- **Unchanged.** Ticks, board rim glow, sounds and haptics; the pipe gets the same circles (wall airs; none on a
+  push-off or a wall hop); the grab corner words show only while the PEAK circle is up.
+- **`?bar=1`** (or `?bar=land`) brings the bar back for a comparison.
+- Guide and hint text: "TAP WHEN THE CIRCLE FILLS THE RING"; the guide's LAND drawing is the circle.
+- Tests: `tests/timingCircles.test.mjs` (8). Touch rows `peak-circle-shows`, `peak-circle-perfect`,
+  `peak-circle-none-short`, `land-circle-shows`, `land-circle-stomp`; `pipe-bar` and `pipe-push-off-no-bar` now check
+  the circles. Stills `peak-circle-medium`, `peak-circle-big`, `land-circle-medium`.
