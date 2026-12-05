@@ -68,7 +68,7 @@ test('objects: colliders and sensors in the physics audit\'s format (plan 4.2)',
 // kept until the layout moves it: [object id, rule, why].
 const KNOWN = [
   // (T-GD6 cleared: the propane tank B6 moved off main's landing to its run-out, garden (3.2, 175))
-  ['G-GL3', 'O1 approach', 'round 2 N4: the Glade\'s third fir gate is the way into the Pillow BCM1 (plan 5.2 A); moved 10 m up the hill it is no longer steered (ridden: 1.1 m off the chord), and the glade line then misses the Fallen log'],
+  ['G-GL3', 'O1 approach', 'round 2 N4: the Glade\'s third fir gate is the way into the Pillow BCM1 (plan 5.2 A); moved 10 m up the hill it is no longer steered (ridden: 1.1 m off the chord), and the glade line then misses the Fallen log. Collisions C4: its left trunk is solid since C2 and stood on the Pillow\'s centre line (x 86), so a rider aiming straight down the run-in was knocked back; it moved 1 m left (x 85: 0.5 m clear of a rider on the centre line), the gate 1 m wider'],
 ];
 
 test('objects: the flow-recipe lint (rules O1 to O7) passes on the 44 line rides', () => {

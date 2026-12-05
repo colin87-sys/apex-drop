@@ -315,6 +315,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     knockT: 0, knockVx: 0, knockVz: 0, knockNx: 0, knockNz: 0, knockSide: 0, knockWin: -9, knockCount: 0,
     hitId: null, hitAt: -9, // the last object that responded (it cannot again for DEFLECT.AGAIN s)
     hitGrace: 0, // s left of push-out-only after a respawn
+    airKnock: null, // stage C4: { nx, nz, side } after a dead-on hit in the air: the landing leaves along the face
+    airBump: false, // stage C4: a BUMP in this air (the landing grade cap is stage C6's)
     events: [],
     stats: { pumps: 0, bursts: 0, respawns: 0, laps: 0, takeoffs: 0, landings: 0, minSpeed: Infinity, invalid: 0, walls: 0, hops: 0, grinds: 0, gaps: 0, bonks: 0, tows: 0, lifts: 0 },
     // this run (park v2): from the drop-in (or the lift) to the finish arch; `chain` is the TRIPLE CROWN's progress
@@ -582,6 +584,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // physics audit C3: the objects that stand on the snow (buildings, vehicles, masts, trees, fences) are walls with
     // no top: the same look-ahead turn along the face and the same speed cost
     for (const w of wallsNear(r.z)) {
+      if (w.post) continue; // (stage C4: a post is never hopped nor turned along)
       const k = wallAhead(w, r.x, r.z, dx, dz, look);
       if (!k) continue;
       const [y0, y1] = wallSpan(w, r.x + dx * k.t, r.z + dz * k.t);
@@ -802,7 +805,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       if (h) return h;
     }
     const w = DEFLECT.LAW ? null : wallAt(nx, nz, footY);
-    if (w && wallSpan(w, nx, nz)[1] - footY > RIDE.BOX_HOP_MAX + 0.1) {
+    if (w && !w.post && wallSpan(w, nx, nz)[1] - footY > RIDE.BOX_HOP_MAX + 0.1) {
       const n = wallDist(w, ox, oz), mx = nx - ox, mz = nz - oz, into = -(mx * n.nx + mz * n.nz);
       const sx = into > 0 ? mx + into * n.nx : mx, sz = into > 0 ? mz + into * n.nz : mz;
       let px = ox + sx, pz = oz + sz;
@@ -867,6 +870,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (jib.ground) { const pe = jib.groundEnd('takeoff'); if (pe && pe.prewind) r.prewind = { dir: pe.prewind, t: r.time }; }
     if (r.burstT > 0 && kind !== 'hop-on' && kind !== 'hop') r.speed = Math.min(RIDE.SPEED_MAX, r.speed * BOOST.REACH); // fun pass 1d: wider reach
     r.mode = MODE.AIR;
+    r.airKnock = null; r.airBump = false;
     r.pump.pulse = 0;
     r.vx = Math.sin(r.heading) * r.speed;
     r.vz = Math.cos(r.heading) * r.speed;
@@ -954,6 +958,15 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.y = g;
     const hs = hyp(r.vx, r.vz);
     r.heading = Math.atan2(r.vx, r.vz);
+    // collisions stage C4: after a dead-on hit in the air the landing leaves along the face, as a knock does on the
+    // snow (never riding back up the hill)
+    if (r.airKnock) {
+      const a = r.airKnock;
+      r.airKnock = null;
+      r.knockNx = a.nx; r.knockNz = a.nz; r.knockSteer = Math.abs(r.steer) > DEFLECT.KNOCK_STEER ? r.steer : 0; r.knockSide = a.side;
+      knockExit(false);
+      r.vx = Math.sin(r.heading) * r.speed; r.vz = Math.cos(r.heading) * r.speed;
+    }
     // back down inside a quarter pipe: turn the travel toward the centre so the rider rides out
     const sh = shapeInfo(r.x, r.z);
     const contour = sh.kind === 'quarter' && WALL_GEOM[sh.id];

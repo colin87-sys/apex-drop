@@ -1272,6 +1272,7 @@ export const DEFLECT = {
   KNOCK_STEER: 0.2, // a steer held over this during the knock picks the exit side
   BOXED_N: 3, // this many knockbacks...
   BOXED_T: 4, // ... inside this many seconds: respawn('boxed')
+  AIR_BACK: 4, // m/s: stage C4, a dead-on hit in the air comes back at most this fast across the ground
 };
 
 // World objects (junkyard-proto/v2-objects/FABLE-WORLD-OBJECTS-PLAN.md 4.1, stage W1): the sensors of

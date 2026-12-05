@@ -51,7 +51,6 @@ const KNOWN = [
   ['BFB3', 'crash-after', 'stage C3: the harness steers straight back to the line through BF-CHALET4, a wall on the snow (its downhill side now reaches the snow on the slope)'],
   ['CTA2', 'crash', 'harness (N3) and stage C3: the fallback start is the main line at pz 267, 300 m above it, and that route meets BF-CHALET4 and TREE@69,423'],
   ['BFF2', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-TRUCK2, now a wall on the snow'],
-  ['BFB5', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-TRUCK1, now a wall on the snow'],
   ['GDA6', 'dead-after', 'physics audit C3: 5.4 s to the next hit after sliding round a wall on the way back'],
   ['WRB9', 'flat-landing', 'physics audit L4: the popped air off its kicker lands 1.25 s onto 8.4 degrees'],
   ['BFM4', 'dead-after', 'physics audit L4: 5.3 s to CRK2 (the shorter air lands further from it)'],

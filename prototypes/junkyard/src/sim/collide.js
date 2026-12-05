@@ -12,11 +12,13 @@
 //   brush   a soft object (flags, nets): a wobble only.
 // Events: { type: 'graze', how: 'tap' | 'slide' | 'wire' | 'roof' | 'close', id, inverted, ... }, { type: 'graze-end' },
 //         { type: 'smack', id, part, speed, lost, cancelled, ... }, { type: 'brush', id }.
-import { COLLIDE, RIDE } from '../config.js';
+import { COLLIDE, RIDE, DEFLECT } from '../config.js';
+import { deflect } from './deflect.js';
 import { collidersNear } from '../park/colliders.js';
 import { hyp } from './hyp.js';
 
 const HALF = COLLIDE.BODY_LEN / 2, R = COLLIDE.BODY_R;
+const AIR_OPTS = { air: true }, AIR_OUT = { vx: 0, vy: 0, vz: 0, speed: 0, kept: 1, turned: 0, th: 90, I: 0, sev: 'none', leaving: true };
 const SAMPLES = 9;
 
 /** The body's up axis from the heading and the trick director's rotation (riderView: YXZ, pitch, -yaw, tilt). */
@@ -170,7 +172,12 @@ export function airContacts(r, rot, emit, cb) {
     if (c.cls === 'thin') {
       if (k.clear <= 0 && !seen) {
         st.seen.add(key);
-        r.vx *= COLLIDE.WIRE_SPEED; r.vz *= COLLIDE.WIRE_SPEED;
+        // collisions stage C4: an upright post (a sign's, a tent's) is a POLE: the law's nudge and cost (still a
+        // WIRE TAP for the points); a cable or a flag line keeps the plain WIRE cost
+        if (DEFLECT.LAW && c.thick === 'pole' && c.shape === 'capsule' && hyp(c.a[0] - c.b[0], c.a[2] - c.b[2]) < 1e-6 && vn < 0) {
+          const o = deflect(r.vx, r.vy, r.vz, k.n[0], k.n[1], k.n[2], 'pole', AIR_OPTS, AIR_OUT);
+          r.vx = o.vx; r.vy = o.vy; r.vz = o.vz;
+        } else { r.vx *= COLLIDE.WIRE_SPEED; r.vz *= COLLIDE.WIRE_SPEED; }
         emit({ type: 'graze', how: 'wire', id: key, inverted, x: r.x, y: r.y, z: r.z });
         done.push('wire');
       }
@@ -256,6 +263,40 @@ export function airContacts(r, rot, emit, cb) {
         r.vx *= COLLIDE.ROOF_SPEED; r.vz *= COLLIDE.ROOF_SPEED;
         emit({ type: 'graze', how: 'roof', id: key, inverted, x: r.x, y: r.y, z: r.z });
         done.push('roof');
+      }
+      continue;
+    }
+    // collisions stage C4 (FABLE-OBJECT-COLLISION-PLAN.md 2.4): a solid object's side answers with the law (the AIR
+    // numbers for walls and trunks, the pole's for a pole): CLIP (the speed only), BUMP (the trick keeps turning) or
+    // SMACK (today's: the trick cancelled). A dead-on hit comes back at most AIR_BACK m/s and the landing leaves
+    // along the face. Leaving the face: pushed out only.
+    if (DEFLECT.LAW && c.cls === 'solid') {
+      if (!(vn < 0)) continue;
+      const hs0 = hyp(r.vx, r.vz), sp0 = hyp(r.vx, r.vy, r.vz), vin = { x: r.vx, z: r.vz };
+      const o = deflect(r.vx, r.vy, r.vz, k.n[0], k.n[1], k.n[2], c.thick, AIR_OPTS, AIR_OUT);
+      r.vx = o.vx; r.vy = o.vy; r.vz = o.vz;
+      if (k.n[1] < -0.7) r.vy = Math.min(r.vy, -1);
+      const hs = hyp(r.vx, r.vz);
+      if (o.turned >= DEFLECT.KNOCK_TURN) {
+        if (hs > DEFLECT.AIR_BACK) { r.vx *= DEFLECT.AIR_BACK / hs; r.vz *= DEFLECT.AIR_BACK / hs; }
+        const nh = hyp(k.n[0], k.n[2]) || 1, nx = k.n[0] / nh, nz = k.n[2] / nh, tang = vin.x * -nz + vin.z * nx;
+        r.airKnock = { nx, nz, side: Math.abs(tang) > 0.05 * hs0 ? Math.sign(tang) : 0 };
+      } else if (hs < RIDE.SPEED_MIN && hs0 >= RIDE.SPEED_MIN) {
+        const m = hs > 1e-3 ? RIDE.SPEED_MIN / hs : 0;
+        if (m) { r.vx *= m; r.vz *= m; } else { r.vx = k.n[0] * RIDE.SPEED_MIN; r.vz = k.n[2] * RIDE.SPEED_MIN; }
+      }
+      if (r.time < (st.smackAt[key] ?? -1e9) + COLLIDE.SMACK_AGAIN) continue;
+      st.smackAt[key] = r.time;
+      st.seen.add(key);
+      const part = boardEnd ? 'board' : k.s * COLLIDE.BODY_LEN >= COLLIDE.BODY_LEN - 0.35 ? 'head' : 'body';
+      if (o.sev === 'smack') {
+        const cancelled = cb.smack();
+        emit({ type: 'smack', id: key, kind: c.cls, part, inverted, speed: closing, sev: 'smack', I: o.I, turned: o.turned, thick: c.thick, mat: c.mat, lost: sp0 - hyp(r.vx, r.vy, r.vz), cancelled, x: r.x, y: r.y, z: r.z, nx: k.n[0], ny: k.n[1], nz: k.n[2] });
+        done.push('smack');
+      } else if (o.sev === 'bump' || o.sev === 'clip') {
+        if (o.sev === 'bump') r.airBump = true;
+        emit({ type: 'air-hit', id: key, kind: c.cls, sev: o.sev, part, inverted, I: o.I, turned: o.turned, thick: c.thick, mat: c.mat, lost: sp0 - hyp(r.vx, r.vy, r.vz), x: r.x, y: r.y, z: r.z, nx: k.n[0], ny: k.n[1], nz: k.n[2] });
+        done.push(o.sev);
       }
       continue;
     }

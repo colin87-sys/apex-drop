@@ -188,7 +188,7 @@ for (const [id, kind, x, z] of [['WRM1', 'stump', -24, 174], ['WRM2', 'fence pos
 // Each set is a slalom (sim/objects.js: SLALOM CLEAN for all of them in one pass)
 gate('G-GL1', 'Glade gate 1', 'fir', 'WRB6', [87, 192], [93, 192], { H: 9, r: 0.35, solid: true, phase: 'rest', alt: true, set: 'glade' });
 gate('G-GL2', 'Glade gate 2', 'fir', 'WRB6', [95.5, 214], [102.5, 214], { H: 9, r: 0.35, solid: true, phase: 'rest', alt: true, set: 'glade' });
-gate('G-GL3', 'Glade gate 3', 'fir', 'WRB6', [86, 234], [92, 234], { H: 9, r: 0.35, solid: true, phase: 'rest', alt: true, set: 'glade' });
+gate('G-GL3', 'Glade gate 3', 'fir', 'WRB6', [85, 234], [92, 234], { H: 9, r: 0.35, solid: true, phase: 'rest', alt: true, set: 'glade' });
 gate('G-GU1', 'Gut gate 1', 'stubby', 'BCA2', [141, 264], [147, 264], { phase: 'rest', alt: true, set: 'gut' });
 gate('G-GU2', 'Gut gate 2', 'stubby', 'BCA2', [127, 292], [133, 292], { phase: 'rest', alt: true, set: 'gut' });
 gate('G-GU3', 'Gut gate 3', 'stubby', 'BCA2', [141, 320], [147, 320], { phase: 'rest', alt: true, set: 'gut' });

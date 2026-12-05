@@ -44,7 +44,7 @@ export function census() {
     }
     const air = { solid: 'SMACK', overhead: 'ceiling rules', thin: 'WIRE TAP', soft: 'brush' }[c.cls];
     row(`${c.cls} | ${groupOf(c.name)} | ${snow}`, { cls: c.cls, thick: c.thick, mat: c.mat, snow, air, src: c.obj ? 'object' : 'scenery' });
-    if (c.cls === 'thin' && onSnow && upright(c)) thinPostSnow.push(c.id);
+    if (c.cls === 'thin' && onSnow && upright(c) && !wallIds.has(c.id)) thinPostSnow.push(c.id);
     if (c.cls === 'solid' && onSnow && snow === 'ridden through') lowSolid.push(c.id);
   }
   for (const w of GROUND_WALLS) {
