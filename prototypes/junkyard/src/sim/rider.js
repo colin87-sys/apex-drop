@@ -296,7 +296,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     speed: inGarden(spawn.x, spawn.z) ? RIDE.CRUISE : RIDE.SPAWN_SPEED,
     vx: 0, vy: 0, vz: 0, // vy always; vx, vz in the air
     steer: 0, // the smoothed steer actually applied (-1..1), before assists
-    lean: 0, // visual: radians, LEAN_MAX * steer
+    lean: 0, // radians, LEAN_MAX * steer: the tracks, the spray and the sound read it; the figure's roll is the render's (carveLean.js)
     boost: 0, // FLOW: the floor (or in the Garden the cruise) rises by this
     slowT: 0, // time under SLOW_PUSH_SPEED without being stuck
     pushing: false, // the slow push is on

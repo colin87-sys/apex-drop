@@ -52,7 +52,7 @@ export const RIDE = {
   TURN_SCALE_MIN: 0.35, // was 0.6: at 30 m/s the old floor gave a turn the camera could not follow
   TURN_SCALE_MAX: 1.3,
   STEER_FOLLOW: 10, // steer follows the finger at this rate per second
-  LEAN_MAX: 32 * DEG, // visual only
+  LEAN_MAX: 32 * DEG, // r.lean: the tracks, the spray and the sound (the figure's roll is CARVE's, src/render/carveLean.js)
   MAGNET_RATE: 0.7, // rad/s
   MAGNET_STEER_MAX: 0.15,
   MAGNET_RANGE: 28, // m, or MAGNET_TIME seconds of travel when that is further
@@ -908,10 +908,9 @@ export const FEEL = {
   WIND_GAIN: 0.28,
   WIND_AIR: 1.35, // louder in the air
   WIND_HZ: [320, 2600],
-  // carving: spray on every carve (from CARVE_SPRAY_STEER of steer), and the board rolls onto its edge
+  // carving: spray on every carve (from CARVE_SPRAY_STEER of steer; the board's roll onto its edge is CARVE's below)
   CARVE_SPRAY_STEER: 0.08,
   CARVE_SPRAY_RATE: 150, // puffs a second at full steer and 20 m/s
-  EDGE_ROLL: 0.45, // extra roll of the whole figure per radian of the simulation's lean
   // hang time: near the top of an air of HANG_AIR s or more (|vy| under HANG_VY) the world runs up to HANG_SLOW
   // slower (the fixed-step simulation just advances less per frame, so it stays deterministic)
   HANG_AIR: 1.1,
