@@ -99,8 +99,6 @@ export const ANIM = {
   CHECK_ARMS: 0.5, CHECK_IN: 0.15, CHECK_OUT: 0.25, // rad and s: a check opens the arms out to the sides
   CROUCH_CARVE: 0.05, // m of crouch at full steer at speed
   LOCK_CROUCH: 0.05, // m: pipe plan P3, the crouch up a locked wall
-  // (LEAN_BODY, the upper body's lean further into a turn, is gone: FABLE-RIDE-LEAN-AND-FLOW-PLAN P1 counter-leans it
-  // by CARVE.ANGULATE of the view's roll instead)
   HEAD_LOOK: 0.55, // rad, the most the head turns toward where the rider is going
   ROCKET: false, // a long method may become a rocket air. Off: its entry (the second hand crossing to the toe edge
   // while the board pitches 45 deg) turns the upper arm 68 deg in a frame and twists the back thigh 71 deg (J3 126,

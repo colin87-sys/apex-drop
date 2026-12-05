@@ -1875,3 +1875,38 @@ stays the truth. `src/ui/timingCircles.js` draws the same windows as circles (`C
 - Tests: `tests/timingCircles.test.mjs` (8). Touch rows `peak-circle-shows`, `peak-circle-perfect`,
   `peak-circle-none-short`, `land-circle-shows`, `land-circle-stomp`; `pipe-bar` and `pipe-push-off-no-bar` now check
   the circles. Stills `peak-circle-medium`, `peak-circle-big`, `land-circle-medium`.
+
+## Ride lean and flow (FABLE-RIDE-LEAN-AND-FLOW-PLAN, stages P0 to P6)
+
+> "When you carve, the rider leans extremely far left and right ... make sure it flows with the other moves too so
+> it's flowy and not janky"
+
+Render only: the simulation, its `r.lean` (still 32 deg at full steer: the tracks, the spray and the sound) and the
+scores are unchanged. The plan's seven owner decisions took their defaults.
+
+- **One carve signal** (`src/render/carveLean.js`, `CARVE` in `src/config.js`). The whole figure rolls by
+  `steer x K(speed) x M(mode)`, capped at `ROLL_MAX` 27 deg (hard clamp 30), 55% of it at walking pace, on
+  critically damped springs in fixed 1/240 s sub-steps (the same roll at 30 and 120 fps). The mode changes the
+  target, never the value: air 0.35, tricks and grabs 0, a 50-50 0.3, styled rails 0, the tow 0.4, a press 0.3.
+  The roll sits outside the trick pivot (holder > lean > pivot > body), so switch leans into the turn too. Before:
+  38.4 deg of whole-figure roll plus `ANIM.LEAN_BODY` and the carve keys, 74 deg of spine on screen toeside.
+- **Posture (P2).** The torso counter-leans by `ANGULATE` 0.45 of the roll and the head levels; the hips slide in,
+  the knees load with the edge and rise through an edge change, the head looks into the turn on a faster spring,
+  the arms trail the roll's rate. The carve keys (`carveToe`, `carveHeel`) were rebuilt.
+- **Hand-overs (P3).** Touchdowns bring the roll back over 0.4 s; the ride-out carve rolls the board; a slash leans
+  6 deg further and plays `board_hockey_stop` softly; the lip and quarter ollies fade in over 0.1 s.
+- **Rails (P4).** A mirrored stance's legs blend between the bindings over 0.22 s (the hop on a swap is gone); the
+  rail entry no longer turns the board back; stance changes on the rail blend over 0.25 s; the exit eases the pose
+  limits back over 0.4 s.
+- **Pipe walls (P5, `CARVE.WALL_BANK`, on).** The figure banks with the face: 0.85 x the wall's angle, capped at
+  70 deg, on 0.18 s, the steer's roll on top scaled down by up to half; half held through a wall air (up to 1.2 s);
+  none on a lip stall, so the handplant's `PLANT_ROLL` is unchanged.
+- **Removed (P6).** `FEEL.EDGE_ROLL`, the view's `LEAN_ROLL` and `ANIM.LEAN_BODY`.
+- **Marks** (`tests/jank.mjs` ground windows, `node tools/rider-jank.mjs --ride`). J17 carve roll 27.0 deg (was
+  38.4); J18 roll a frame 4.3 deg; J19 no snap 2.6 deg (was 19.2); J20 hand-overs 8.6 cm and J20b 7.6 cm (were 24
+  to 46); J21 weave 9.4 cm; J22 switch hips +40 cm inside (was -38); J23 30 against 120 fps 0.41 / 2.2 cm; J24 rails
+  7.7 and 7.5 cm (were 30.7 and 29.4); J24s slash 7.6 cm (was 26.2); J25 board to the pipe wall 11.1 deg (was 85).
+- **Known gap.** Right after a push-off lands back on a pipe wall, the board meets it at up to 45 deg for a few
+  frames while the bank returns from half to full (J25 gates `pipeCarve` only).
+- **Test readings.** The 60 s feet-on-bindings test and J14 skip the frames of a stance swap (the legs move between
+  the bindings on purpose); `landAnim`'s low-ride time is the longest stretch, as its comment says.
