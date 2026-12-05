@@ -1910,3 +1910,28 @@ scores are unchanged. The plan's seven owner decisions took their defaults.
   frames while the bank returns from half to full (J25 gates `pipeCarve` only).
 - **Test readings.** The 60 s feet-on-bindings test and J14 skip the frames of a stance swap (the legs move between
   the bindings on purpose); `landAnim`'s low-ride time is the longest stretch, as its comment says.
+
+## Flow layer (FABLE-FLOW-LAYER-PORT-PLAN, stages F0 to F5)
+
+Render only: the simulation, the scores, the timing windows, the controls, the sounds and the haptics are unchanged.
+`?flowlayer=0` gives back the old body (J34 holds the old numbers to the stored baseline); `FLOWLAYER.STAGE` (now 5)
+switches the stages off one by one. The ten owner decisions took the plan's defaults.
+
+- **The module** (`src/render/flowLayer.js`, `FLOWLAYER` in `config.js`). Three second-order springs (stretch, spine
+  pitch, arms) driven by phase targets: the layer owns the hips' height and the spine's pitch while on the snow or in a
+  plain air, by an ownership weight; the clips keep the rest. It owns nothing on rails, wall rides, the tow, presses,
+  lip stalls, knockbacks, staggers and flick tricks, and a grab owns `1 - bodyW`. No allocation in the step.
+- **Landing (F2).** Load in the air's last 0.5 s, absorb by grade, hold, recover; the impact speed into the slope sets
+  the HARD grade's depth; the landing sink and `land.low` come from the layer.
+- **Crouch and pop (F3).** The finger's pull goes straight to the layer; the charge holds with no decay; the hips peak
+  0.10 s after take-off with no dip; the coil and duck drops yield. Counter-lean 0.62 while the layer owns the height.
+- **Carve (F4).** Low through light steering, taller at full lean, tall when straight; the gate reads the finger's
+  steer only (the idle arcs keep their own small crouch).
+- **Air and arms (F5).** The air stretch on plain airs (0.90), the speed-tuck trim, and the arms channel (lifted on the
+  pop and in the air, relaxed on landing) are on; a shot clip or a grab takes the arms back.
+- **Unchanged on purpose.** The landing squash, the camera sink and plume (decision 9: reviewed on the phone).
+- **Marks** (`node tools/rider-jank.mjs`, `--flow`). J26 to J33 are the layer's rows (J27 to J30, J33 from F2, J31
+  from F3, J32 from F1, J34 from F0). J4 5.9, J17b 0.38 and 65 / 36 head, J33 mean 0.12 and max 1.70 cm (limit 2.0).
+  J11 stays open (0.85 / 6.3 cm, was 1.03 / 17.4 before the layer).
+- **Known gaps.** J33's max is over the plan's 1.5 (the duck's pop at 30 against 120 fps); J4 is thin (5.9 of 6.0);
+  nothing was looked at on a phone in landscape.
