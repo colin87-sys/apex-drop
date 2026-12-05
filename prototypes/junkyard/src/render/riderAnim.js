@@ -153,6 +153,9 @@ export const ANIM = {
   CARVE_OUT: 0.45, CARVE_OUT_T: 1.1,
   // pipe plan P4: the handplant turns the figure over the lip (trickPose.js PLANT_*); the knees take the air's pole
   FILTER_W: 45, FILTER_DT: 1 / 240, FILTER_BLEND: 0.05, FILTER_BLEND_OUT: 0.6, // animation plan A3: the air's rate limit (1/s, s, s)
+  RAIL_OUT_CAP: 0.6, RAIL_OUT_T: 0.4, // P4: the air's rate caps x RAIL_OUT_CAP just off a rail, back to full over RAIL_OUT_T s
+  RAIL_BLEND_T: 0.25, // s: P4, the rail stances' cross-fade (a critically damped spring)
+  SWAP_T: 0.22, // s: FABLE-RIDE-LEAN-AND-FLOW-PLAN P4, the legs swing between the bindings when a mirrored stance takes over
   FILTER_TV: 2.0, FILTER_TA: 50, // m/s, m/s^2: the root's and the board's translations
 };
 
@@ -272,6 +275,9 @@ export function createRiderAnim() {
   const pose = new Pose(L);
   const tmp = new Pose(L);
   const upper = maskFor(L, 'upper');
+  // P4: the rider without the board's turn (a hop on a rail must not turn back a board held across it)
+  const noBoard = new Uint8Array(L.nb).fill(255);
+  for (const b of ['board', 'nose', 'tail']) if (L.index[b] != null) noBoard[L.index[b]] = 0;
 
   // looping base clips: { w (eased weight), t (own clock) }
   const base = new Map();
@@ -292,6 +298,9 @@ export function createRiderAnim() {
   const rideW = spring(), armSp = spring();
   let crouch = 0, crouchV = 0, sinkDepth = 0, sinkT = 9, sinkHold = ANIM.SINK_HOLD, lastYaw = 0, spinning = 0, look = 0, time = 0, pushT = 0;
   let mirrored = false;
+  // P4: the feet's swap between bindings (the legs shown last frame, the legs at the swap, its clock)
+  let legFrom = null, swapT = 9, railStyled = false, railOutT = 9;
+  const legFromSet = new Float64Array(24), _sa = [0, 0, 0, 1], _sb = [0, 0, 0, 1];
   // LF2: the landing after an air of LANDFX.MIN_AIR or more ({ t since touchdown, low, out (s), clip, side }), the
   // air's predicted length (from the take-off), the STOMPs in a row, and the press's own settle
   let land = null, airTotal = 0, stompRow = 0;
@@ -334,7 +343,8 @@ export function createRiderAnim() {
           endLand(0.12);
           if (e.kind === 'push') { play('board_push_off', { fadeIn: 0.04, fadeOut: 0.15 }); break; }
           if (e.kind === 'pop' || e.kind === 'perfect-pop' || e.kind === 'rail-end') {
-            play(api.switch ? 'board_nollie' : 'board_ollie', { w: 1 });
+            // (P4: off a styled stance, the board held across the rail, the pop fades in over 0.1 s)
+            play(api.switch ? 'board_nollie' : 'board_ollie', { w: 1, fadeIn: e.kind === 'rail-end' && railStyled ? 0.1 : 0.06 });
             // out of a duck (or a coil, animation plan A1) the legs are already loaded: start at the loaded key, so
             // the body does not rise and dip
             if (lastCharge > 0.3 || coilAt > 0.04) { const o = shots[shots.length - 1]; o.t = ANIM.POP_LOADED; o.fadeIn = 0.02; }
@@ -371,8 +381,15 @@ export function createRiderAnim() {
           // LF2: a late STOMP still holds low and stands up with its flourish
           if (land && !land.standing && land.grade !== 'STOMPED') { stompRow++; land.grade = 'STOMPED'; land.low = ANIM.LAND_LOW.STOMPED; land.out = ANIM.RIDEOUT.STOMPED; land.clip = rideoutClip('STOMPED', land.ev); }
         } break;
-        case 'grind': play('board_rail_enter', { fadeIn: 0.03, fadeOut: 0.12 }); crouchV -= 0.4; break;
-        case 'grind-end': if (e.how === 'end') play('board_rail_exit', { fadeOut: 0.15 }); break;
+        case 'grind-style': railStyled = e.style !== '5050'; break;
+        case 'grind': railStyled = false; play('board_rail_enter', { fadeIn: 0.03, fadeOut: 0.3, mask: noBoard }); crouchV -= 0.4; break;
+        // (P4: out of a rail the air's rate limit starts fully on, seeded from the pose shown, so the board held across
+        // the rail turns back at the air's pace, not in the first frame; the exit fades in over 0.14 s, was 0.06)
+        case 'grind-end':
+          filt.on.x = 1; filt.on.v = 0; railOutT = 0;
+          railStyled = !!(e.style && e.style !== '5050') || railStyled;
+          if (e.how === 'end') play('board_rail_exit', { fadeIn: 0.14, fadeOut: 0.15 });
+          break;
         // (FABLE-RIDE-LEAN-AND-FLOW-PLAN P3: in over 0.12 s and out over 0.22, was 0.06 and 0.12: the head moved 26 cm
         // in a frame; the ride layer goes to half while it plays)
         case 'slash': play('board_hockey_stop', { w: 0.8, rate: 0.5, end: 0.2, fadeIn: 0.12, fadeOut: 0.22 }); slashT = 0; break;
@@ -404,6 +421,8 @@ export function createRiderAnim() {
     get grabState() { return grab; },
     /** True while a mirrored clip (the lipslide) leads: the right foot is then on the front binding. */
     get mirrored() { return mirrored; },
+    /** P4: true while the legs swing between the bindings (the feet are off them on purpose). */
+    get swapping() { return swapT < ANIM.SWAP_T; },
     /** P3: the ride-out carve's bump on the steer (LF2), for the carve signal (riderFrame reads it, a frame late). */
     get carveOut() { return carveOut; },
     update(dt, s) {
@@ -486,8 +505,12 @@ export function createRiderAnim() {
       if (pushT > 0) pushT -= dt;
       // ---- ease the weights, run the clocks, blend ----
       let acc = 0;
+      // (P4: on a rail the stances cross-fade on a critically damped spring, RAIL_BLEND_T, not the exponential ease:
+      // its first frames turned the board 90 deg at the full rate, the nose 12 cm a frame)
+      const railBlend = s.mode === 'GRIND' && s.grind && s.grind.kind === 'rail';
       for (const [n, b] of base) {
-        b.w = approach(b.w, b.target, ANIM.BLEND_RATE, dt);
+        if (railBlend) { const sp = { x: b.w, v: b.v || 0 }; crit(sp, b.target, ANIM.RAIL_BLEND_T, dt); b.w = clamp(sp.x, 0, 1); b.v = sp.v; }
+        else { b.w = approach(b.w, b.target, ANIM.BLEND_RATE, dt); b.v = 0; }
         if (b.w < 0.002 && b.target === 0) { b.w = 0; b.t = 0; continue; }
         b.t += dt;
         sampleClip(clip(n), b.t, tmp);
@@ -599,13 +622,20 @@ export function createRiderAnim() {
         if (o.t >= o.end + o.fadeOut) { shots.splice(i, 1); continue; }
         const w = o.w * smooth01(Math.min(clamp(o.t / o.fadeIn, 0, 1), clamp((o.end + o.fadeOut - o.t) / o.fadeOut, 0, 1)));
         sampleClip(clip(o.name), Math.min(o.t, o.end), tmp);
+        if (o.mask === noBoard) { const bt = L.tindex.board * 3; for (let k = 0; k < 3; k++) tmp.t[bt + k] = pose.t[bt + k]; } // (P4: nor its slide)
         pose.blend(tmp, w, o.mask);
       }
       // the feet swap bindings while mirrored clips carry more than half the base weight (summed, so a cross-fade
       // between two mirrored stances never swaps them for a frame)
       let mw = 0;
       for (const b of base.values()) if (b.mirror) mw += b.w;
+      const wasMirrored = mirrored;
       mirrored = acc > 0 && mw > 0.5 * acc;
+      // FABLE-RIDE-LEAN-AND-FLOW-PLAN P4: the feet swap bindings when a mirrored stance takes over (or lets go). That
+      // was a teleport (a foot 29 cm in a frame); now each leg swings from where it was to its new binding over
+      // SWAP_T, so it reads as a switch of the feet (a hop one-shot on top was tried: its fade over a stance held
+      // across the rail moved a hand 22 cm in a frame)
+      if (mirrored !== wasMirrored && legFrom) { swapT = 0; legFromSet.set(legFrom); }
       // ---- code layers ----
       // 1. crouch: a spring the landings kick, plus a little through hard carves at speed
       // (pipe plan P3: and the transition crouch while a locked wall carries the rider up)
@@ -695,6 +725,19 @@ export function createRiderAnim() {
       const sw = clamp(seedW.x, 0, 1);
       if (sw > 1e-3) { legTo(pose, front, 'bindFront', AIR_KNEE, sw); legTo(pose, back, 'bindBack', AIR_KNEE, sw); }
       else { ikFootToMount(pose, front, 'bindFront', 1, 'board'); ikFootToMount(pose, back, 'bindBack', 1, 'board'); }
+      // (P4) the legs' swing between bindings, from the legs shown before the swap toward the solved ones
+      swapT += dt;
+      if (swapT < ANIM.SWAP_T) {
+        const u = smooth01(swapT / ANIM.SWAP_T);
+        for (let b = 0; b < LEG_BONES.length; b++) {
+          const i = L.index[LEG_BONES[b]];
+          for (let k = 0; k < 4; k++) { _sa[k] = legFromSet[b * 4 + k]; _sb[k] = pose.q[i * 4 + k]; }
+          qnlerpTo(_sa, _sb, u);
+          pose.setQ(LEG_BONES[b], _sa[0], _sa[1], _sa[2], _sa[3]);
+        }
+      }
+      if (!legFrom) legFrom = new Float64Array(LEG_BONES.length * 4);
+      for (let b = 0; b < LEG_BONES.length; b++) { const i = L.index[LEG_BONES[b]]; for (let k = 0; k < 4; k++) legFrom[b * 4 + k] = pose.q[i * 4 + k]; }
       for (const side of ['L', 'R']) {
         const h = grab.hands[side];
         if (h.r.x >= 1e-3 && h.mount) reachHand(pose, side, h);
@@ -717,12 +760,16 @@ export function createRiderAnim() {
     const on = clamp(filt.on.x, 0, 1);
     if (!filt.st) filt.st = FB.map((i) => ({ q: pose.q.slice(i * 4, i * 4 + 4), w: [0, 0, 0] }));
     const n = Math.max(1, Math.ceil(dt / ANIM.FILTER_DT - 1e-9)), h = dt / n, W = ANIM.FILTER_W;
+    // (P4: just off a rail the pose crosses from a stance held across the rail to the air's; the caps are lower for
+    // RAIL_OUT_T, eased back, so it turns back at an even pace)
+    railOutT += dt;
+    const capK = 1 - (1 - ANIM.RAIL_OUT_CAP) * (1 - smooth01(railOutT / ANIM.RAIL_OUT_T));
     for (let b = 0; b < FB.length; b++) {
       const i = FB[b], st = filt.st[b], name = FILTER_BONES[b];
       for (let k = 0; k < 4; k++) _ft[k] = pose.q[i * 4 + k];
       if (!st.pt) st.pt = _ft.slice();
       if (on < 1e-3) { for (let k = 0; k < 4; k++) st.q[k] = st.pt[k] = _ft[k]; st.w[0] = st.w[1] = st.w[2] = 0; continue; }
-      const vmax = (FILTER_V[name] ?? FILTER_V.default) * DEG, amax = (FILTER_A[name] ?? FILTER_A.default) * DEG;
+      const vmax = (FILTER_V[name] ?? FILTER_V.default) * DEG * capK, amax = (FILTER_A[name] ?? FILTER_A.default) * DEG * capK;
       for (let j = 0; j < n; j++) {
         // the target moves through the frame (last frame's to this one's), so 30 and 120 fps lag alike
         for (let k = 0; k < 4; k++) _fx[k] = st.pt[k];
@@ -751,7 +798,7 @@ export function createRiderAnim() {
     for (const st of filt.tr) {
       const tgt = [pose.t[st.o], pose.t[st.o + 1], pose.t[st.o + 2]];
       if (on < 1e-3 || !st.init) { st.x = tgt.slice(); st.v = [0, 0, 0]; st.pt = tgt.slice(); st.init = true; continue; }
-      follow3(st, tgt, ANIM.FILTER_TV, ANIM.FILTER_TA, dt, st.pt);
+      follow3(st, tgt, ANIM.FILTER_TV * capK, ANIM.FILTER_TA * capK, dt, st.pt);
       st.pt = tgt;
       for (let k = 0; k < 3; k++) pose.t[st.o + k] = tgt[k] + (st.x[k] - tgt[k]) * on;
     }
@@ -975,6 +1022,8 @@ const FILTER_V = { default: 480, head: 420, board: 330, armL: 270, armR: 270, el
 const FILTER_A = { default: 9000, head: 4000, board: 6000, armL: 6000, armR: 6000, hips: 5000, torso: 5000, chest: 5000 };
 // the knees' pole in the air (body space): over the toes and up, whatever pose the clips blend to
 const AIR_KNEE = [1, 0.5, 0];
+// P4: the bones the feet's swap between bindings swings
+const LEG_BONES = ['hipL', 'kneeL', 'footL', 'hipR', 'kneeR', 'footR'];
 
 /** nlerp a toward b by w, into a (shortest way). */
 function qnlerpTo(a, b, w) {

@@ -65,6 +65,9 @@ export const SCENARIOS = {
   lipCarve: { ground: { at: 16.6, dur: 4.4, steer: (t) => ((t >= 0.15 && t < 0.6) || (t > 2.0 && t < 4.0) ? 1 : null) } },
   // steer 0.6 from the hop on to BTR0 to past its end (a boardslide column), and a slash with the steer held
   railCarve: { ground: { at: 33.9, dur: 3.1, steer: (t, r, st) => ((st.hop ||= r.events.some((e) => e.type === 'hop' && e.rail === 'BTR0')) && t < 2.7 ? 0.6 : null) } },
+  // a stance change on the rail under the finger: a 50-50 with a lean, then the lipslide (a mirrored stance: the feet
+  // change bindings)
+  railStance: { ground: { at: 33.9, dur: 3.1, steer: (t) => (t > 0.9 && t < 1.4 ? 0.3 : t >= 1.4 && t < 1.8 ? 0.8 : null) } },
   slashCarve: { ground: { at: 9.0, dur: 1.6, steer: () => 1, input: (t, r, st) => ({ slash: t >= 0.6 && !st.slashed && (st.slashed = true) }) } },
   // the pipe: 17 m/s across it at 45 deg, steer +1 held on the walls and in their airs
   pipeCarve: { ground: { at: 0.2, dur: 6, spawn: { x: -85, z: 962, heading: 45 * Math.PI / 180 }, speed: 17, line: null, steer: (t, r) => (r.wallRide || r.mode === 'AIR' ? 1 : 0) } },
@@ -232,7 +235,7 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
         wall, dt, adt, rt: r.time, rtd: tDisp, t: r.time - (t0 ?? r.time), td: tDisp - (t0 ?? r.time), mode: r.mode, alpha, hang, held,
         yaw: tr.yaw, pitch: tr.pitch, tilt: tr.tilt, cork: out.tp ? out.tp.corkC : tr.tilt, forced: out.tp ? !!out.tp.forced : false,
         omega: out.tp ? out.tp.omega : null, active: tr.active, grab: tr.grab, gb: tr.grabBlend,
-        q: Array.from(pose.q), qPiv: out.q.slice(), body, rel, scr, stand, leg, twist, ankle,
+        q: Array.from(pose.q), qPiv: out.q.slice(), body, rel, scr, stand, leg, twist, ankle, swapping: !!anim.swapping,
         rL: anim.grabState ? anim.grabState.hands.L.r.x : 0, rR: anim.grabState ? anim.grabState.hands.R.r.x : 0, gname: anim.grabState ? anim.grabState.name : null,
         roll: out.roll * DEG, steer: r.steer, sw: !!r.switch, onWall: !!r.wallRide, wallTheta: (r.wallTheta || 0) * DEG, grind: r.grind ? `${r.grind.kind}:${r.grind.style || ''}` : null, sho, boardRoll,
         clips: anim.clips(), camDist: Math.hypot(cam.position.x - p.x, cam.position.y - (p.y + 0.8), cam.position.z + p.z), fov: cam.fov,
@@ -302,7 +305,7 @@ export function scenarioMetrics(run) {
       up('J9arm', Math.max(Math.abs(f.twist.armL), Math.abs(f.twist.armR)), f);
       if (f.t > 0.15 && f.stand < m.J13) { m.J13 = f.stand; at.J13 = `${f.t.toFixed(3)}`; }
     }
-    up('J14', f.ankle * 100, f);
+    if (!f.swapping) up('J14', f.ankle * 100, f); // (P4: not while the legs swing between the bindings on purpose)
   }
   m.J13 *= 100; // per cent of the screen height
   // J15: the grab seconds the first landing scored, less the seconds a hand was at reach over 0.8 before it
@@ -388,7 +391,7 @@ export function groundMetrics(run) {
   for (let i = 0; i < F.length; i++) {
     const b = F[i], a = F[i - 1], c = F[i + 1];
     up('roll', Math.abs(b.roll), b);
-    up('ankle', b.ankle * 100, b);
+    if (!b.swapping) up('ankle', b.ankle * 100, b);
     if (Math.min(b.leg.L, b.leg.R) < m.leg) { m.leg = Math.min(b.leg.L, b.leg.R); at.leg = `${b.t.toFixed(3)} ${b.mode}`; }
     if (b.onWall) up('wallAngle', Math.min(Math.abs(Math.abs(b.wallTheta) - Math.abs(b.boardRoll)), 90), b);
     if (!a) continue;
@@ -437,8 +440,8 @@ export const RIDE_METRICS = [
     value: (g) => g.carveSwitch.end.hipsX * Math.sign(g.carveSwitch.end.steer || 1), pass: (v) => v >= 10, show: (v) => v.toFixed(0) },
   { id: 'J23', what: 'ground carve at 30 against 120 fps: figure-space landmarks, mean / max (cm)', before: 'not measured', limit: '<= 0.5 / <= 3', stage: 1,
     value: (g, on, rep) => rep.j23, pass: (v) => v.mean <= 0.5 && v.max <= 3, show: (v) => `${v.mean.toFixed(2)} / ${v.max.toFixed(1)}` },
-  { id: 'J24', what: 'rails: pose-only landmark move a frame (cm)', before: '29.4 and 30.7', limit: '<= 8', stage: 4,
-    value: (g) => g.railCarve.poseRail, pass: (v) => v <= 8, show: (v) => v.toFixed(1) },
+  { id: 'J24', what: 'rails: pose-only landmark move a frame, on the rail and 0.3 s off it (cm): a slide held; a stance change on the rail', before: '30.7; 29.4', limit: '<= 8', stage: 4,
+    value: (g) => ({ held: g.railCarve.poseRail, change: g.railStance.poseRail }), pass: (v) => v.held <= 8 && v.change <= 8, show: (v) => `${v.held.toFixed(1)}; ${v.change.toFixed(1)}` },
   { id: 'J25', what: "pipe walls: the board's angle to the wall under it, max over a wall ride (deg)", before: '85', limit: '<= 25', stage: 5,
     value: (g) => g.pipeCarve.wallAngle, pass: (v) => v <= 25, show: (v) => v.toFixed(1) },
 ];
