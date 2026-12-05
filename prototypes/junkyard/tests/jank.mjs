@@ -15,7 +15,9 @@ import { createChaseCamera } from '../src/render/camera.js';
 import { riderWorld, mountWorld, ankleWorld, qmul, qaxis, qrot } from '../src/vendor/apex/ik.js';
 import { ANKLE_HEIGHT } from '../src/vendor/apex/vehicleRigs.js';
 import { TOY_REST } from '../src/vendor/apex/rig.js';
-import { FEEL, SIM, CAMERA } from '../src/config.js';
+import { FEEL, SIM, CAMERA, AIR } from '../src/config.js';
+import { normalAt, groundAt } from '../src/park/terrain.js';
+import { KICKERS, kickerSpan } from '../src/park/layout.js';
 
 globalThis.atob ??= (s) => Buffer.from(s, 'base64').toString('binary');
 const DEG = 180 / Math.PI;
@@ -77,9 +79,48 @@ export const SCENARIOS = {
   pipeHop: { ground: { at: 0.2, dur: 4, spawn: { x: -85, z: 962, heading: 45 * Math.PI / 180 }, speed: 12, line: null, steer: (t, r) => (r.wallRide || r.mode === 'AIR' ? 1 : 0),
     input: (t, r, st) => ({ pop: !!(r.wallRide && !st.popped && (st.popped = true)) }) } },
 };
-/** The airs (J1 to J16 run on these); GROUND_NAMES are the ride windows (J17 to J25). */
+// FABLE-FLOW-LAYER-PORT-PLAN 3.2 (stage F0): the flow windows. Ground windows that run past a landing (the air scenarios
+// stop 0.8 s after touchdown), for the body's height and pitch through the phases a jump has. They are not in
+// GROUND_NAMES, so J17 to J25 are measured on the same windows as before; FLOW_NAMES are read by the J26 to J34 rows.
+// The first Sister's lip is at 16.84 s of ride time (the take-off), its air 2.27 s: STOMPED lands with a tap at
+// take-off + 2.20 s, GOOD at + 1.95 s (measured to give those grades), CLEAN with none.
+const once = (st, k, c) => !!c && !st[k] && (st[k] = true);
+export const FLOW_TAKEOFF = 16.8417;
+Object.assign(SCENARIOS, {
+  flowRide: { flow: true, ground: { at: 8.9, dur: 1.2, steer: () => 0 } },
+  flowCarveLight: { flow: true, ground: { at: 8.9, dur: 1.5, steer: () => 0.25 } },
+  flowCarveFull: { flow: true, ground: { at: 8.9, dur: 1.5, steer: () => 1 } },
+  // the duck on the first Sister's run: the finger pulled down from 16.0 s to the lip
+  flowDuck: { flow: true, ground: { at: 15.6, dur: 2.0, steer: () => null, input: (t, r) => (r.time > 16.0 && r.mode === 'RIDE' && r.time < FLOW_TAKEOFF ? { pressDir: 'down' } : {}) } },
+  flowPop: { flow: true, ground: { at: 14.0, dur: 2.2, steer: () => 0, input: (t, r, st) => ({ pop: once(st, 'p', t >= 0.6) }) } },
+  flowLandClean: { flow: true, ground: { at: 16.3, dur: 4.6, steer: () => null } },
+  flowLandStomp: { flow: true, ground: { at: 16.3, dur: 4.6, steer: () => null, input: (t, r, st) => ({ land: once(st, 'l', r.time >= FLOW_TAKEOFF + 2.2) }) } },
+  flowLandGood: { flow: true, ground: { at: 16.3, dur: 4.6, steer: () => null, input: (t, r, st) => ({ land: once(st, 'l', r.time >= FLOW_TAKEOFF + 1.95) }) } },
+  // SKETCHY: the sim lets every flick trick finish, so the rotation error is put on by hand, 0.4 s before touchdown (the
+  // shown turn is 1.0 rad short of a half turn: res.e 0.64 against AIR.CLEAN_E 0.35)
+  flowLandSketchy: { flow: true, ground: { at: 16.3, dur: 4.6, steer: () => null, input: (t, r, st) => { if (once(st, 'x', r.mode === 'AIR' && r.time >= FLOW_TAKEOFF + 1.85)) r.tricks.state.yaw += 1.0; return {}; } } },
+  // HARD: a landing on the face of BFS2's run that rises faster than LAUNCH.CASE_SLOPE (a case: SKETCHY at best, the speed lost).
+  // The window starts with the rider thrown into that air (as tests/launch.test.mjs does)
+  flowLandHard: { flow: true, ground: { at: 0, dur: 3, spawn: { x: KICKERS.find((k) => k.id === 'BFS2').c[0], z: kickerSpan(KICKERS.find((k) => k.id === 'BFS2')).lip - 1.5, heading: 0 }, speed: 18, line: null, steer: () => null,
+    input: (t, r, st) => {
+      if (once(st, 'air', true)) {
+        // thrown from 2.5 m up the run, so the air is about 0.9 s and ends on the rising face
+        const k = KICKERS.find((q) => q.id === 'BFS2'), z = kickerSpan(k).lip - 1, x = k.c[0], v = 12, T = 0.9;
+        r.mode = 'AIR'; r.z = z - v * T; r.x = x; r.y = groundAt(x, z) + 0.5 * AIR.GRAVITY * T * T; r.vx = 0; r.vz = v; r.vy = 0; r.landing = { time: T, x, z }; r.landingAt = 0;
+      }
+      return {};
+    } } },
+  // a flip on the long air with a method to the end, as the hardest the line gives
+  flowLandFlip: { flow: true, ground: { at: 16.3, dur: 4.6, steer: () => null, input: (t, r, st) => ({ flick: once(st, 'f', r.time >= FLOW_TAKEOFF + 0.05) ? 'up' : null }) } },
+  // the rail hop-on at 3.2 s (an air of 0.33 s): the absorb must stay small
+  flowHop: { flow: true, ground: { at: 2.6, dur: 2.2, steer: () => null } },
+  // plainMethod run on as a ground window: the grab's let-go against the pre-landing load
+  flowGrabLand: { flow: true, ground: { at: 16.3, dur: 4.6, steer: () => null, input: (t, r, st) => ({ hold: r.mode === 'AIR' && r.time > FLOW_TAKEOFF + 0.1, grab: 'method' }) } },
+});
+/** The airs (J1 to J16 run on these); GROUND_NAMES are the ride windows (J17 to J25); FLOW_NAMES the flow windows (J26 to J34). */
 export const SCENARIO_NAMES = Object.keys(SCENARIOS).filter((n) => !SCENARIOS[n].ground);
-export const GROUND_NAMES = Object.keys(SCENARIOS).filter((n) => SCENARIOS[n].ground);
+export const GROUND_NAMES = Object.keys(SCENARIOS).filter((n) => SCENARIOS[n].ground && !SCENARIOS[n].flow);
+export const FLOW_NAMES = Object.keys(SCENARIOS).filter((n) => SCENARIOS[n].flow);
 
 export const LANDMARKS = ['head', 'handL', 'handR', 'elbowL', 'elbowR', 'kneeL', 'kneeR', 'footL', 'footR', 'hips', 'chest'];
 const SKIP_BONES = new Set(['board', 'nose', 'tail', 'root']);
@@ -121,10 +162,12 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
     const W = portrait ? 390 : 844, H = portrait ? 844 : 390;
     const cam = new THREE.PerspectiveCamera(portrait ? CAMERA.FOV_PORTRAIT : CAMERA.FOV_LANDSCAPE, W / H, CAMERA.NEAR, CAMERA.FAR);
     const chase = createChaseCamera(cam);
+    const vAir = [0, 0, 0];
     let prev = null, seen = 0, t0 = null, landT = null, railEnd = null, done = false, hitPause = 0, hitAtLip = false;
     const events = [];
     const loop = createFixedStep({ dt: SIM.DT, maxSteps: SIM.MAX_STEPS_PER_FRAME, step: (dt) => {
       prev = snapRider(r);
+      if (r.mode === 'AIR') { vAir[0] = r.vx; vAir[1] = r.vy; vAir[2] = r.vz; } // (F0: the velocity going into the step, for the landing's impact)
       const inp = ap ? ap.input(r) : {};
       if (sc.tier != null && r.mode !== 'AIR') r.pendingSet = { tier: sc.tier };
       if (g) {
@@ -159,7 +202,19 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
         // animation plan A1 (as game.js): a PERFECT POP kept for the lip pauses at the lip, where the body moves
         if (e.type === 'pop-armed' && e.perfect) { hitPause = 0; hitAtLip = true; }
         if (e.type === 'takeoff') { if (hitAtLip && e.perfect) hitPause = FEEL.HIT_PAUSE; hitAtLip = false; }
-        if (g) { if (t0 !== null) events.push({ t: +(r.time - t0).toFixed(4), type: e.type, kind: e.kind, from: e.from, rail: e.rail }); continue; }
+        if (g) {
+          if (t0 !== null) {
+            const ev = { t: +(r.time - t0).toFixed(4), type: e.type, kind: e.kind, from: e.from, rail: e.rail };
+            if (e.type === 'land') {
+              // F0: what the flow layer's landing profiles read: the grade, a STOMP, the drop, a case, the air, and the
+              // speed into the slope (the last airborne velocity along the snow's normal, m/s)
+              const n = normalAt(e.x, e.z);
+              Object.assign(ev, { grade: e.grade, stomp: e.stomp, drop: e.drop, cased: !!e.cased, airTime: e.airTime, speed: e.speed, impact: -(vAir[0] * n[0] + vAir[1] * n[1] + vAir[2] * n[2]) });
+            }
+            events.push(ev);
+          }
+          continue;
+        }
         if (t0 === null) {
           if (sc.from && e.type === 'takeoff' && e.from === sc.from) t0 = r.time;
           if (sc.pop && e.type === 'takeoff' && (e.kind === 'perfect-pop' || e.kind === 'pop') && r.landing && r.landing.time > 1.5) t0 = r.time;
@@ -240,7 +295,19 @@ export function runScenario(name, { fps = 60, jitter = 0, portrait = true, keep 
         ankle = Math.max(ankle, Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]));
       }
       const tr = out.trick;
+      // F0: the body's height and pitch, as the flow layer's table reads them (hips above the board; the spine from
+      // vertical, hips to the shoulders' midpoint; the smaller leg; the hands under the shoulders)
+      let m = null;
+      {
+        const h = hp, c = sho ? sho.body : null;
+        if (c) {
+          const dx = c[0] - h[0], dy = c[1] - h[1], dz = c[2] - h[2];
+          riderWorld(pose, 'handL', P, Q); const hl = P[1]; riderWorld(pose, 'handR', P, Q);
+          m = { hip: h[1], pitch: Math.atan2(Math.hypot(dx, dz), dy) * DEG, toeward: Math.atan2(dx, dy) * DEG, leg: Math.min(leg.L, leg.R), hands: (hl + P[1]) / 2 - c[1] };
+        }
+      }
       const f = {
+        m, left: (r.mode === 'AIR' && r.landView ? r.landView()?.left : null) ?? null, flow: anim.flow ?? null,
         wall, dt, adt, rt: r.time, rtd: tDisp, t: r.time - (t0 ?? r.time), td: tDisp - (t0 ?? r.time), mode: r.mode, alpha, hang, held,
         yaw: tr.yaw, pitch: tr.pitch, tilt: tr.tilt, cork: out.tp ? out.tp.corkC : tr.tilt, forced: out.tp ? !!out.tp.forced : false,
         omega: out.tp ? out.tp.omega : null, active: tr.active, grab: tr.grab, gb: tr.grabBlend,
@@ -511,5 +578,141 @@ export function verdicts(rep) {
   out.J10 = { ok: j10.every((v) => v !== null && v <= J10_PASS), text: `60 ${rep.j10['60']?.toFixed(1)}%, 60 jitter ${rep.j10['60j']?.toFixed(1)}%, 120 ${rep.j10['120']?.toFixed(1)}%, popped ${rep.j10.popped?.toFixed(1)}%` };
   const j11 = Object.entries(rep.j11);
   out.J11 = { ok: j11.every(([, v]) => v.mean <= J11_PASS.mean && v.max <= J11_PASS.max), meanOk: j11.every(([, v]) => v.mean <= J11_PASS.mean), text: j11.map(([s, v]) => `${s} ${v.mean.toFixed(2)} / ${v.max.toFixed(1)} cm`).join(', ') };
+  return out;
+}
+
+// ---- FABLE-FLOW-LAYER-PORT-PLAN 3.3: the flow metrics (J26 to J34) on the flow windows ----
+// F0 builds the measurements; each stage makes its rows hard (FLOW_METRICS[].stage, FLOW_DONE in tests/riderFlow.test.mjs).
+// Heights are the hips above the board in metres, frames are 60 fps unless a row says otherwise.
+const FLOW_RUN_CACHE = new Map();
+/** A flow window's run, cached per name and rate (the rows share them). */
+export function flowRun(name, fps = 60) {
+  const k = `${name}@${fps}`;
+  if (!FLOW_RUN_CACHE.has(k)) FLOW_RUN_CACHE.set(k, runScenario(name, { fps, portrait: true }));
+  return FLOW_RUN_CACHE.get(k);
+}
+const frameAt = (F, t) => { let best = F[0]; for (const f of F) if (Math.abs(f.t - t) < Math.abs(best.t - t)) best = f; return best; };
+/** The hips' height at shown time `t` (interpolated), from frames. */
+function hipAt(F, t, key = 'td') {
+  let i = 1; while (i < F.length - 1 && F[i][key] < t) i++;
+  const a = F[i - 1], b = F[i], u = Math.min(1, Math.max(0, (t - a[key]) / Math.max(1e-6, b[key] - a[key])));
+  return a.m.hip + (b.m.hip - a.m.hip) * u;
+}
+/** The landing of a run: its event and the frames from touchdown (hips, time since touchdown). */
+export function landingOf(run) {
+  const ev = run.events.find((e) => e.type === 'land' && !e.rail);
+  if (!ev) return null;
+  const F = run.frames.filter((f) => f.t >= ev.t - 0.001 && f.t <= ev.t + 1.6);
+  const hips = F.map((f) => ({ u: f.t - ev.t, hip: f.m.hip }));
+  const pre = run.frames.filter((f) => f.t < ev.t - 0.001 && f.mode === 'AIR');
+  // the held pose: the lowest height at least 0.1 s after the bottom's first arrival is not it; use the bottom and the standing height
+  let bottom = Infinity, bottomU = 0;
+  for (const h of hips) if (h.hip < bottom) { bottom = h.hip; bottomU = h.u; }
+  const end = hips.at(-1).hip;
+  // standing: the first time after the bottom the hips are within 2 cm of where they end the 1.6 s window
+  let stand = null; for (const h of hips) if (h.u > bottomU && h.hip >= end - 0.02) { stand = h.u; break; }
+  const air = pre.length ? pre.at(-1).m.hip : null;
+  return { ev, hips, bottom, bottomU, stand, end, air, grade: ev.stomp === 'STOMPED' ? 'STOMPED' : ev.stomp === 'GOOD' ? 'GOOD' : ev.cased ? 'HARD' : ev.grade };
+}
+/** J27: the legs stay whole: hip joint to ankle, min over every flow window (m). */
+export function j27() { let m = Infinity, at = ''; for (const n of FLOW_NAMES) for (const f of flowRun(n).frames) if (f.t >= 0 && f.m && f.m.leg < m) { m = f.m.leg; at = `${n} ${f.t.toFixed(2)}`; } return { leg: m, at }; }
+/** J28: the hips' move per frame and its second difference, body space, over every flow window (cm). */
+export function j28() {
+  let d = 0, dd = 0, atD = '', atDD = '';
+  for (const n of FLOW_NAMES) {
+    const F = flowRun(n).frames.filter((f) => f.t >= 0);
+    for (let i = 1; i < F.length; i++) {
+      const v = dist3(F[i - 1].body.hips, F[i].body.hips) * 100;
+      if (v > d) { d = v; atD = `${n} ${F[i].t.toFixed(2)}`; }
+      if (i + 1 < F.length) { const a = acc3(F[i - 1].body.hips, F[i].body.hips, F[i + 1].body.hips) * 100; if (a > dd) { dd = a; atDD = `${n} ${F[i].t.toFixed(2)}`; } }
+    }
+  }
+  return { d, dd, atD, atDD };
+}
+/** J29: the grades read differently. Bottoms (m), STOMP's time to bottom and back, SKETCHY's depth and stand-up against CLEAN. */
+export function j29() {
+  const L = {};
+  for (const [k, n] of [['HARD', 'flowLandHard'], ['SKETCHY', 'flowLandSketchy'], ['STOMPED', 'flowLandStomp'], ['GOOD', 'flowLandGood'], ['CLEAN', 'flowLandClean']]) L[k] = landingOf(flowRun(n));
+  const b = Object.fromEntries(Object.entries(L).map(([k, v]) => [k, v ? v.bottom : null]));
+  const ordered = ['HARD', 'SKETCHY', 'STOMPED', 'GOOD', 'CLEAN'].every((k, i, a) => b[k] != null && (i === 0 || b[a[i - 1]] < b[k]));
+  const st = L.STOMPED, cl = L.CLEAN, sk = L.SKETCHY;
+  // the held pose: the hips 0.3 s after touchdown; the STOMP is back within 1 cm of it by 0.22 s
+  const held = st ? hipAtU(st, 0.3) : null;
+  const back = st && held != null ? Math.abs(hipAtU(st, 0.22) - held) <= 0.01 : false;
+  return { bottoms: b, ordered, stompBottomU: st?.bottomU ?? null, stompBack: back,
+    sketchyDeeper: sk && cl ? (cl.bottom - sk.bottom) * 100 : null, sketchyLater: sk && cl && sk.stand != null && cl.stand != null ? sk.stand - cl.stand : null,
+    ok: ordered && !!st && st.bottomU <= 0.1 + 1e-9 && back && !!sk && !!cl && cl.bottom - sk.bottom >= 0.02 && sk.stand != null && cl.stand != null && sk.stand - cl.stand >= 0.15 };
+}
+const hipAtU = (l, u) => { let best = l.hips[0]; for (const h of l.hips) if (Math.abs(h.u - u) < Math.abs(best.u - u)) best = h; return best.hip; };
+/** J30: the load runs on the circle's clock: none before 0.5 s out, 90% in by 0.2 s out, none on an air under 0.5 s. */
+export function j30() {
+  const F = flowRun('flowLandClean').frames.filter((f) => f.left != null && f.left > 0);
+  const at = (left) => { let best = F[0]; for (const f of F) if (Math.abs(f.left - left) < Math.abs(best.left - left)) best = f; return best.m.hip; };
+  const h60 = at(0.6), h50 = at(0.5), h20 = at(0.2);
+  // the load's size: the air's pose to the loaded pose, 7.6 - 3.8 = 3.8 cm of hips (FLOWLAYER prepare 0.80 against air 0.90)
+  const loaded = (h60 - h20) * 100;
+  const early = (h60 - h50) * 100;
+  // an air under 0.5 s: no load (the hips do not sink in its last 0.25 s)
+  const pop = flowRun('flowPop').frames.filter((f) => f.t >= 0);
+  const to = pop.find((f, i) => i > 0 && pop[i - 1].mode === 'RIDE' && f.mode === 'AIR'), ld = pop.find((f, i) => i > 0 && pop[i - 1].mode === 'AIR' && f.mode !== 'AIR');
+  let sink = 0;
+  if (to && ld) { const w = pop.filter((f) => f.mode === 'AIR' && f.t >= ld.t - 0.25); sink = (Math.max(...w.map((f) => f.m.hip)) - w.at(-1).m.hip) * 100; }
+  return { loaded, early, sink, ok: loaded >= 0.9 * 3.8 - 1e-9 && early <= 0.5 && sink <= 1 };
+}
+/** J31: the pop is on time: the hips' highest point 0.05 to 0.12 s after take-off (today 0.25 s); no dip below the take-off height in 0.15 s. */
+export function j31() {
+  const run = flowRun('flowPop'), F = run.frames.filter((f) => f.t >= 0);
+  const to = run.events.find((e) => e.type === 'takeoff');
+  if (!to) return { ok: false, peakU: null, dip: null };
+  const w = F.filter((f) => f.t >= to.t - 1e-6 && f.t <= to.t + 0.5);
+  let peak = w[0]; for (const f of w) if (f.m.hip > peak.m.hip) peak = f;
+  const h0 = frameAt(F, to.t).m.hip, early = F.filter((f) => f.t >= to.t && f.t <= to.t + 0.15);
+  const dip = (h0 - Math.min(...early.map((f) => f.m.hip))) * 100;
+  const peakU = peak.t - to.t;
+  return { peakU, dip, ok: peakU >= 0.05 - 1e-9 && peakU <= 0.12 + 1e-9 && dip <= 0.3 };
+}
+/** J33: the same shown time at 30 and 120 fps on the landing and the duck: hip height, mean and max (cm). */
+export function j33() {
+  let sum = 0, n = 0, worst = 0;
+  for (const name of ['flowLandStomp', 'flowDuck']) {
+    const A = flowRun(name, 30).frames.filter((f) => f.t >= 0), B = flowRun(name, 120).frames.filter((f) => f.t >= 0);
+    const end = Math.min(A.at(-1).td, B.at(-1).td) - 0.05;
+    for (let t = 0.1; t < end; t += 1 / 60) { const d = Math.abs(hipAt(A, t) - hipAt(B, t)) * 100; sum += d; n++; worst = Math.max(worst, d); }
+  }
+  return { mean: sum / n, max: worst };
+}
+/** The flow rows. `stage` is the plan's PR (F2 to F4); FLOW_DONE in tests/riderFlow.test.mjs makes the rows of earlier stages hard. */
+export const FLOW_METRICS = [
+  { id: 'J27', what: 'one owner: hip joint to ankle never under 0.38 m in any flow window', limit: '>= 0.38', stage: 2, value: j27, pass: (v) => v.leg >= 0.38, show: (v) => `${v.leg.toFixed(3)} (${v.at})` },
+  { id: 'J28', what: 'hand-overs in height: the hips\' move per frame and its second difference, body space, over every flow window (cm)', limit: '<= 3.5; <= 1.5', stage: 2, value: j28, pass: (v) => v.d <= 3.5 && v.dd <= 1.5, show: (v) => `${v.d.toFixed(2)} (${v.atD}); ${v.dd.toFixed(2)} (${v.atDD})` },
+  { id: 'J29', what: 'grades read differently: bottoms HARD < SKETCHY < STOMPED < GOOD < CLEAN; STOMP bottom in 0.10 s and back to within 1 cm by 0.22 s; SKETCHY 2 cm deeper than CLEAN and up 0.15 s later', limit: 'all', stage: 2, value: j29, pass: (v) => v.ok,
+    show: (v) => `bottoms ${Object.entries(v.bottoms).map(([k, x]) => `${k} ${x == null ? '-' : x.toFixed(3)}`).join(' ')}; stomp bottom ${v.stompBottomU == null ? '-' : v.stompBottomU.toFixed(2)} s, back ${v.stompBack}; sketchy ${v.sketchyDeeper == null ? '-' : v.sketchyDeeper.toFixed(1)} cm deeper, ${v.sketchyLater == null ? '-' : v.sketchyLater.toFixed(2)} s later` },
+  { id: 'J30', what: 'load on the circle\'s clock: none before 0.5 s out, 90% in by 0.2 s out, none on an air under 0.5 s', limit: 'all', stage: 2, value: j30, pass: (v) => v.ok, show: (v) => `loaded ${v.loaded.toFixed(1)} cm of 3.8, early ${v.early.toFixed(1)} cm, short-air sink ${v.sink.toFixed(1)} cm` },
+  { id: 'J31', what: 'the pop is on time: hips\' highest point 0.05 to 0.12 s after take-off; no dip in 0.15 s', limit: 'all', stage: 3, value: j31, pass: (v) => v.ok, show: (v) => `peak at +${v.peakU == null ? '-' : v.peakU.toFixed(2)} s, dip ${v.dip == null ? '-' : v.dip.toFixed(1)} cm` },
+  { id: 'J33', what: '30 against 120 fps on flowLandStomp and flowDuck: hip height at the same shown time, mean / max (cm)', limit: '<= 0.5 / <= 1.5', stage: 2, value: j33, pass: (v) => v.mean <= 0.5 && v.max <= 1.5, show: (v) => `${v.mean.toFixed(2)} / ${v.max.toFixed(2)}` },
+];
+/** The flow rows' pass / fail: { id: { ok, text } }. */
+export function flowVerdicts() {
+  const out = {};
+  for (const M of FLOW_METRICS) { const v = M.value(); out[M.id] = { ok: M.pass(v), value: v, text: M.show(v) }; }
+  return out;
+}
+
+/**
+ * J34's numbers: every J1 to J25 value of a full report and a ground report, flattened to { key: number }, so a run with
+ * the flow layer off can be held to the stored baseline (tests/fixtures/jank-baseline.json, written by
+ * tools/rider-baseline.mjs from the code before the layer).
+ */
+export function baselineOf(rep, g) {
+  const out = {};
+  const put = (k, v) => { if (typeof v === 'number' && Number.isFinite(v)) out[k] = +v.toFixed(3); };
+  for (const [sc, m] of Object.entries(rep.per)) for (const [k, v] of Object.entries(m)) if (k !== 'ms') put(`${sc}.${k}`, v);
+  for (const [k, v] of Object.entries(rep.j10)) put(`J10.${k}`, v);
+  for (const [sc, v] of Object.entries(rep.j11)) { put(`J11.${sc}.mean`, v.mean); put(`J11.${sc}.max`, v.max); }
+  for (const [sc, m] of Object.entries(g.per)) {
+    for (const [k, v] of Object.entries(m)) if (typeof v === 'number') put(`${sc}.${k}`, v);
+    for (const [k, v] of Object.entries(m.end || {})) put(`${sc}.end.${k}`, v);
+  }
+  put('J23.mean', g.j23.mean); put('J23.max', g.j23.max);
   return out;
 }
