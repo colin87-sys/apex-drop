@@ -59,6 +59,16 @@ frames per second, the render scale, the quality tier, draw calls and triangles.
 
 Keyboard: A/D steer, Space taps, the arrow keys flick, Shift holds, S presses.
 
+## Maps
+
+Two maps share one engine. **Junkyard** (map 1, the default) is the park described below. **Glacier** (map 2, "GLACIER: THE BLUE LINE") is a 1.8 km descent whose ground follows the measured Shredders Glacier fall line (DP 4 m, faces capped at 40 degrees, a 45 degree icefall), with the same three lanes: the yard (FLOW, px -40: hips, a wall, the Blue Pipe), the main line (AIR, px 0: the big kickers and the gaps CREVASSE GAP, ICEFALL and THE SENDOFF) and the courts (STREET, px +40: rails, a funbox, small kickers).
+
+- **Choosing a map.** The title has a map chip (bottom left) and the pause menu a MAP button; either stores the other map in `localStorage['junkyard-jam-map']` and reloads, since every park module caches its map at load. `?map=glacier` (or `junkyard`) works in a link and is stored too. Precedence in `src/park/map.js`: `JJ_MAP` (Node), a worker named `jj-map:<id>` (the tile worker), the URL, storage, junkyard.
+- **Layout.** `src/park/layout/index.js` re-exports the chosen map: `junkyard.js` (map 1, moved unchanged) or `glacier/` (`profile.js` knots, edges, terraform; `features.js`; `lines.js`; `identity.js`; `index.js` with the same export names). The glacier supplies only data of the same shapes: collisions, the rider, timing circles, tricks and scoring are the shared code. Map-1-only pieces (catch fences, pool, Garden props, the hoop, world objects) are gated on `MAP_ID`.
+- **Saves.** Map 1 keeps `best`, `spots`, `tags` on the save as before; the glacier keeps them in `save.maps.glacier`.
+- **Tuning.** The kicker sizes (H, W, lip) are the measured archetypes; the design speeds `v` are the measured sweet speeds times 1.2365 (the prototype's air gravity is 15, not 9.81) and, with the landing zones, were set by riding the real sim (autopilot, seeds 1 to 10), not by the 1-D model. The knots were not tuned. The datapack's `apex_drop_targets.json` targets the root Apex Drop game (gravity 31, design speed 49 m/s), not this one, and is not used. Rails and the funbox use map 1's rules (the datapack's rails would allow 12 to 20 m, 1.3 m high, but the plan keeps map 1's street rail sizes).
+- **Checks.** `JJ_MAP=glacier node --test tests/glacierLayout.test.mjs tests/glacierLines.test.mjs tests/glacierCircles.test.mjs`; `node tools/dist-check.mjs --map glacier`; `node tools/shots.mjs --set glacier --map glacier`; `JJ_MAP=glacier node tools/map.mjs`.
+
 ## The park
 
 There are three terraces down a 200 m hill: The Stacks (containers), The Car Lot (bus and cars) and The Pit
