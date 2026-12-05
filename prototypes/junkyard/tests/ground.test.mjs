@@ -58,9 +58,12 @@ test('a butter from a press spins 180 on the snow, names it and lands the rider 
   assert.equal(r.switch, true);
 });
 
+// (collisions stage C9: the box's side answers with the law, so the run meets it at 45 degrees: a dead-on hit is a
+// KNOCKBACK, which a tap never saves)
 test('wall tap: a pop just after meeting a tall box side keeps the speed and scores; late, it is a plain pop', () => {
   const wallRun = (tapAfter) => {
-    const r = createRider({ spawn: { x: 0, z: 1669.78 - 8, heading: 0 } }); // D1's front side, past K1's lip
+    const h = Math.PI / 4;
+    const r = createRider({ spawn: { x: -Math.sin(h) * 8, z: 1669.78 - Math.cos(h) * 8, heading: h } }); // D1's front side, past K1's lip
     r.speed = 10;
     let wallAt = null;
     for (let i = 0; i < 2 / DT; i++) {

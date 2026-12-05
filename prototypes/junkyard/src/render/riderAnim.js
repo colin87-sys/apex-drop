@@ -178,8 +178,8 @@ const stallKey = (end) => ({ ...M.ride, kneeFlex: d(74), elb: d(24), board: [end
 // trickPose.js turns the figure over), the head looking along it, the back arm out for balance
 const PLANT_KEY = { ...M.air, kneeFlex: d(100), elb: d(4), bend: d(18), lean: d(6), twist: d(10), head: [0.6, -0.45], aL: [0.08, 1.0, 0.04], aR: [0.85, -0.1, 0.25] };
 const RIDE_UP = M.ride;
-const KNOCK_IMPACT = { ...M.ride, kneeFlex: d(40), elb: d(18), bend: d(-14), lean: d(-25), twist: d(10), head: [0.72, -0.1], aL: [0.85, 0.3, -0.35], aR: [0.85, 0.3, 0.35] };
-const KNOCK_SLIDE = { ...LOW_KEY, kneeFlex: d(86), bend: d(22), lean: d(16), head: [0.72, 0.3], aL: [0.45, -0.95, -0.1], aR: [0.9, -0.2, 0.35] };
+const KNOCK_IMPACT = { ...M.ride, kneeFlex: d(40), elb: d(18), bend: d(-14), lean: d(-25), twist: d(10), head: [0.72, -0.1], aL: [0.95, 0.02, -0.3], aR: [0.95, 0.02, 0.3] };
+const KNOCK_SLIDE = { ...LOW_KEY, kneeFlex: d(86), elb: d(8), bend: d(26), lean: d(22), head: [0.72, 0.3], aL: [0.3, -1.0, -0.1], aR: [0.9, -0.2, 0.35] };
 const FL = { // a flourish key: the low ride's legs part risen, the arms as given
   arms: (aL, aR, elb = d(30), more = {}) => ({ ...LOW_KEY, kneeFlex: d(74), bend: d(20), lean: d(14), elb, aL, aR, ...more }),
 };

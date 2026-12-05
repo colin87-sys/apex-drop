@@ -38,7 +38,11 @@ const KNOWN = [
   ['TRK5', 'no-approach', 'pipe plan P5: the left deck line beside The Trough is reached by an exit over the left wall (tests/pipeexit.test.mjs), not from a line point'],
   ['TRR3', 'no-approach', 'pipe plan P5: the left deck line beside The Trough is reached by an exit over the left wall (tests/pipeexit.test.mjs), not from a line point'],
   ['TRK6', 'no-approach', 'pipe plan P5: the left deck line beside The Trough is reached by an exit over the left wall (tests/pipeexit.test.mjs), not from a line point'],
-  ['YDQ2', 'no-approach', 'layout: after the kicker swaps no Yard or main line point leads to the Sump quarter'],
+  // (collisions stage C9: the Shelf's slab sides now answer with the law, no look-ahead turn: the harness's straight way
+  // reaches the quarter, through the slabs, where the turn used to steer it off: no-approach before)
+  ['YDQ2', 'crash', 'layout: after the kicker swaps no Yard or main line point leads to the Sump quarter; the harness\'s straight way crosses the Shelf\'s slabs YDD3b, c and e'],
+  ['YDQ2', 'slow-out', 'harness: as above, the hits on the slabs on its way leave it slow at the quarter'],
+  // (stage C9: YDWR1's crash-after and air-crash no longer happen since YDD3e's side answers with the law)
   // round 2 N4 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 5.2): the Backcountry rebuilt as the Glade and the Gut
   ['BFF6', 'crash', 'harness: started from the courts line, the straight way to the Spur drift crosses the top of the Glade\'s forest; a player reaches it from the Spine, 4 m beside it'],
   ['BCC3', 'dead-after', 'layout: the Couloir lip BCC2 that followed the Snow fence came out in N4; the creek gap of N5 (pz 464) is its next hit'],
@@ -56,8 +60,6 @@ const KNOWN = [
   ['BFM4', 'dead-after', 'physics audit L4: 5.3 s to CRK2 (the shorter air lands further from it)'],
   ['FLA4', 'dead-after', 'physics audit L4: 5.2 s to BFB6'],
   ['PLA12', 'dead-after', 'physics audit L4: 9.3 s to PLK2 (was a flat landing; the popped air now lands short of the line)'],
-  ['YDWR1', 'crash-after', 'physics audit L4: the rail\'s end hop lands into a 40 degree face (a cased landing, 22 km/h) and rolls into YDD3e'],
-  ['YDWR1', 'air-crash', 'physics audit L4: as above, the hop after the case meets YDD3e\'s side'],
   ['YDWR1', 'slow-out', 'physics audit L4: as above'],
   ['FKR1', 'slow-out', 'physics audit L4: 31 km/h (marginal) off the rail\'s end'],
   ['FKA7', 'land-on-rail', 'physics audit L4: the hoop\'s popped air lands on rail FKB2 (was a flat landing)'],

@@ -1279,6 +1279,9 @@ export const DEFLECT = {
   KNOCK_LINE: 4,
   TAP_SAVE_KEEP: 0.92,
   TAP_SAVE_THICK: ['wall', 'trunk'],
+  // stage C9: the rideable boxes' sides out of the hop's reach answer with the law too (on the snow and in the air);
+  // false: today's look-ahead turn along the wall x0.85 and the air's turn
+  BOX_LAW: true,
 };
 
 // Collisions stage C7 (FABLE-OBJECT-COLLISION-PLAN.md 3): how a hit feels, by severity (CLIP, BUMP, SMACK, KNOCKBACK).
