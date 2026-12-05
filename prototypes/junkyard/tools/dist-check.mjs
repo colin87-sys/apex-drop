@@ -100,7 +100,8 @@ async function main() {
     report.checks.titleOnLoad = await game(() => window.__game.shell.titleVisible && !localStorage.getItem('junkyard-jam-save-v1'));
 
     // D1 (every map): the page reports the map it loaded; on the glacier the summit pad is at height 0
-    report.checks.map = await game(() => ({ id: window.__game.mapId, summitY: window.__game.rider.y, storage: localStorage.getItem('junkyard-jam-map') }));
+    report.checks.map = await game(() => ({ id: window.__game.mapId, summitY: window.__game.rider.y, riderTime: window.__game.rider.time, storage: localStorage.getItem('junkyard-jam-map') }));
+    // (the faithful glacier starts on a 45 to 54 degree drop and the title ride is already moving: the summit height is read against the time elapsed, at most 40 m/s of fall)
 
     // 1. tap to start
     await touch('touchStart', 422, 200); await touch('touchEnd', 0, 0, 70);
@@ -134,10 +135,14 @@ async function main() {
     await game(() => { window.__game.timeScale = 1 / 12; });
     let perfect = null;
     for (let attempt = 0; attempt < 6 && !perfect; attempt++) {
+      // glacier: an unsteered rider runs the fall line past every kicker, so each attempt starts 30 m up the approach of MK4 (an exact kicker, heading -6.26)
+      if (MAP === 'glacier') await game(() => { window.__game.rider.respawn('check', { x: -199.78, z: 460.56, heading: -6.2555 * Math.PI / 180 }); });
       await page.waitForFunction(() => {
         const g = window.__game, r = g.rider;
         const z = g.popZoneAt(r.x, r.z);
-        return r.mode === 'RIDE' && z && r.z > z.pz0 + 0.3 && r.z < z.pz1 - 0.8;
+        // (a turned kicker's zone is written in its own frame: `fr`, zones.js)
+        const lz = z && z.fr ? z.fr.cz + (r.x - z.fr.cx) * z.fr.sin + (r.z - z.fr.cz) * z.fr.cos : r.z;
+        return r.mode === 'RIDE' && z && lz > z.pz0 + 0.3 && lz < z.pz1 - 0.8;
       }, null, { timeout: 150000, polling: 'raf' });
       const before = await game(() => window.__events.length);
       await touch('touchStart', 600, 160); await touch('touchEnd', 0, 0, 60);
@@ -248,7 +253,7 @@ async function main() {
   const bad = report.consoleErrors.length + report.pageErrors.length + report.failedRequests.length + report.otherOrigin.length
     + report.checks.mapSwitch.consoleErrors.length + report.checks.mapSwitch.pageErrors.length + report.checks.mapSwitch.failedRequests.length
     + report.checks.iframe.consoleErrors.length + report.checks.iframe.pageErrors.length + report.checks.iframe.failedRequests.length + report.checks.iframe.otherOrigin.length;
-  const glacierOk = MAP !== 'glacier' || (Math.abs(report.checks.map.summitY) <= 0.5 && report.checks.tiles.worker && report.checks.tiles.names.every((n) => n === 'jj-map:glacier') && report.checks.tiles.vertex
+  const glacierOk = MAP !== 'glacier' || (Math.abs(report.checks.map.summitY) <= 0.5 + 40 * report.checks.map.riderTime && report.checks.tiles.worker && report.checks.tiles.names.every((n) => n === 'jj-map:glacier') && report.checks.tiles.vertex
     && Math.abs(report.checks.tiles.vertex.y - report.checks.tiles.riderY) <= 1.0 && Math.abs(report.checks.tiles.riderZ - 700) < 5);
   const ok = !bad && report.checks.map.id === MAP && glacierOk && report.checks.mapSwitch.after.id !== MAP && report.checks.mapSwitch.after.storage === report.checks.mapSwitch.after.id && report.checks.tapStarts && report.checks.promptGoneAfterStart && report.checks.titleOnLoad && report.checks.oneTapRiding && report.checks.touchRing.shown && report.checks.touchRing.latencyMs >= 0 && report.checks.touchRing.latencyMs < 100
     && report.checks.playControls.join() === 'pause' && report.checks.drag.turnedRight && report.checks.perfectPop && report.checks.flickUpPops
