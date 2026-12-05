@@ -39,6 +39,11 @@ const CSS = `
 #hud .speed { position: absolute; left: var(--l); bottom: var(--b); font: 800 20px/1 system-ui, -apple-system, sans-serif;
   text-shadow: 0 2px 0 var(--ink), 0 0 6px rgba(27,31,59,0.35); }
 #hud .speed small { font-size: 11px; font-weight: 700; margin-left: 2px; opacity: 0.9; }
+/* v2-circles2 V3: a jam's one small word (EARLY / LATE / GRAB LATE), bottom left above the boost, 0.9 s */
+#hud .jamchip { position: absolute; left: var(--l); bottom: calc(var(--b) + 64px); font: 900 10px/1 system-ui, sans-serif; letter-spacing: 1px;
+  background: var(--ink); color: #fff; padding: 4px 8px 3px 7px; border-left: 3px solid #8A8FA3; transform: skewX(-12deg); opacity: 0; pointer-events: none; }
+#hud .jamchip.show { animation: jjjamchip 0.9s linear forwards; }
+@keyframes jjjamchip { 0% { opacity: 0; translate: -6px 0; } 8% { opacity: 1; translate: 0 0; } 75% { opacity: 1; } 100% { opacity: 0; } }
 #hud .boost { position: absolute; left: var(--l); bottom: calc(var(--b) + 28px); width: 120px; }
 #hud .boost .bar { height: 9px; background: rgba(27,31,59,0.6); transform: skewX(-12deg); overflow: hidden; border: 1px solid rgba(255,255,255,0.35); }
 #hud .boost .bar i { display: block; height: 100%; width: 100%; transform: scaleX(0); transform-origin: left center; background: linear-gradient(90deg, #FF7A1A, #FFC21A); }
@@ -306,6 +311,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false, peakSty
       <div class="link"><div class="lbl"><em></em>LINE<b>x1</b></div><div class="bar"><i></i></div></div></div>
     <div class="tricks"><div class="timer"><i></i></div></div>
     <div class="speed"><span>0</span><small>km/h</small></div>
+    <div class="jamchip"></div>
     <div class="boost"><div class="lbl">BOOST</div><div class="bar"><i></i></div></div>
     <div class="chip grade"><span></span></div>
     <div class="stamp"></div>
@@ -643,6 +649,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false, peakSty
       flash(stamp, 1400);
     },
     /** A small word in the centre for things that are not scored (the rail style changing, a carve). */
+    /** v2-circles2 V3: a jam's small chip bottom left ('EARLY', 'LATE', 'GRAB LATE'), 0.9 s. */
+    jamWord(text) { const c = $('.jamchip'); c.textContent = text; c.classList.remove('show'); void c.offsetWidth; c.classList.add('show'); },
     note(text, ms = 700) { bandQ.push({ ms, run: () => { wordText.textContent = text; flash(word, ms); }, hide: () => word.classList.remove('show') }); },
     /** Air plan H1: a hint in the same spot, but it waits for the ground (and for anything showing there). */
     hint(text, ms = 2000) { bandQ.push({ ms, wait: true, run: () => { wordText.textContent = text; flash(word, ms); }, hide: () => word.classList.remove('show') }); },

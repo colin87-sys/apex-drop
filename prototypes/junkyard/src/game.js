@@ -347,13 +347,20 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     return out;
   }
 
+  /** v2-circles2 V3: a STOMP's snow spark at the LAND ring's radius and the speed lines' kick (owner decision 6). */
+  function stompKick() {
+    if (!circlesOn) return;
+    fx.sparks(rider.x, rider.y, rider.z, CIRCLES.LAND_R, skin.secondary);
+    fx.kick(0.6, 0.2);
+  }
+
   /** Air plan LF1: a touchdown (or a STOMP touched just after it) starts the landing beat. */
   function landBeat(e) {
     if (!LANDFX.ON) return;
     const vib = (p) => { if (navigator.vibrate && p) { try { navigator.vibrate(p); } catch { /* not allowed */ } } };
     if (e.type === 'stomp') { // late: the beat becomes a STOMP if its stamp has not shown yet
       const b = game.beat;
-      if (b && !b.stamped && e.kind === 'STOMPED') { b.kind = 'STOMPED'; b.saved = !!e.saved; sfx.play('stomp'); vib(LANDFX.HAPTIC.STOMPED); }
+      if (b && !b.stamped && e.kind === 'STOMPED') { b.kind = 'STOMPED'; b.saved = !!e.saved; sfx.play('stomp'); vib(LANDFX.HAPTIC.STOMPED); stompKick(); }
       return;
     }
     if (!(e.airTime >= LANDFX.MIN_AIR)) return;
@@ -361,7 +368,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (e.rail && !stomped) return; // a rail lock gets the beat only when stomped ("LOCKED")
     const kind = stomped ? 'STOMPED' : e.grade || 'CLEAN';
     game.beat = { at: rider.time + LANDFX.STAMP_AT, kind, rail: !!e.rail, pts: 0, plain: !(e.tricks && e.tricks.length), saved: !!e.saved, stamped: false };
-    if (stomped) sfx.play('stomp'); else if (kind === 'SKETCHY') sfx.play('scrape');
+    if (stomped) { sfx.play('stomp'); if (!e.rail) stompKick(); } else if (kind === 'SKETCHY') sfx.play('scrape');
     vib(LANDFX.HAPTIC[kind]);
   }
 
@@ -410,6 +417,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       // active-reload plan R2: the jams (a dull clunk, two short buzzes; the bar greys) and PERFECT GRAB
       if (e.type === 'grab-jam' || e.type === 'land-jam') {
         barCtl.jam(e.type === 'grab-jam' ? 'GRAB' : e.when);
+        if (circlesOn) hud.jamWord(e.type === 'grab-jam' ? 'GRAB LATE' : e.when); // v2-circles2 V3 (owner decision 10)
         sfx.play('jam');
         if (navigator.vibrate) { try { navigator.vibrate([8, 30, 8]); } catch { /* not allowed */ } }
       }
@@ -669,7 +677,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         else if (c.startsWith('tick')) sfx.play('ringtick', { n: +c[4] });
         else if (c === 'gold' && navigator.vibrate) { try { navigator.vibrate(5); } catch { /* not allowed */ } }
       }
-      view.rim(b.rim === 'lime' ? 0xC6F432 : b.rim === 'gold' ? 0xFFC83D : null, Math.min(dt, 0.1));
+      // (v2-circles2 owner decision 3: with the circles, gold means "tap now" for both windows; the bar keeps lime)
+      view.rim(b.rim === 'lime' ? (circlesOn ? 0xFFC21A : 0xC6F432) : b.rim === 'gold' ? (circlesOn ? 0xFFC21A : 0xFFC83D) : null, Math.min(dt, 0.1));
       game.barUp = !!(b.draw && !b.draw.gone);
       game.bar = b.draw;
       game.peakUp = !!(circlesOn && b.draw && !b.draw.gone && b.draw.circles && b.draw.circles.peak);

@@ -162,7 +162,7 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
   const ctx = canvas.getContext('2d');
   // fun pass 1a: the streaks grow with speed (FEEL.STREAK_*): more of them, longer, wider and brighter
   const streaks = Array.from({ length: FEEL.STREAK_COUNT[1] }, () => ({ a: Math.random() * Math.PI * 2, t: Math.random(), len: rand(0.6, 1.4), speed: rand(0.8, 1.2) }));
-  let streakK = 0, streaksDrawn = true;
+  let streakK = 0, streaksDrawn = true, kickK = 0, kickT = 0;
   const bufSize = new THREE.Vector2();
 
   // ---- the PERFECT POP flash (active-reload plan 1.8, owner decision 2; was fun pass 1c's gold ring): a gold streak
@@ -279,6 +279,17 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
         emit(3, x + rand(-1, 1), y + rand(-0.6, 0.6), z + rand(-0.3, 0.3), rand(-0.5, 0.5), rand(0.1, 0.6), rand(-0.5, 0.5), rand(0.6, 1.1), rand(0.35, 0.6), c);
       }
     },
+    /** v2-circles2 V3: a STOMP's snow spark: 8 fast small short-lived flecks thrown outward from the LAND ring's radius
+     * R (m) around sim (x, y, z), in `colour` (the skin's secondary) half mixed with white. Halved on the low tier. */
+    sparks(x, y, z, R, colour) {
+      const c = new THREE.Color(colour).lerp(white, 0.5), n = Math.round(8 * quality);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + rand(-0.2, 0.2), s = rand(5, 7.5);
+        emit(0, x + Math.cos(a) * R, y + 0.08, -z + Math.sin(a) * R, Math.cos(a) * s, rand(1.0, 2.2), Math.sin(a) * s, rand(0.25, 0.4), 0.14 * rand(0.8, 1.2), c);
+      }
+    },
+    /** v2-circles2 V3: the speed lines get a floor of k (0..1) of their full strength for t s (a STOMP's kick). */
+    kick(k = 0.6, t = 0.2) { kickK = Math.max(0, Math.min(1, k)); kickT = t; },
     /** Zone themes Z2: the falling snow's rate, 0 (none) to 1 (FX.FLURRY_MAX flakes); set by the zone look. */
     flurry(rate) { flurryRate = Math.max(0, Math.min(1, rate)); },
     update(dt, r, { streak = false, streakColor = null, camera = null, renderer = null, realDt = dt } = {}) {
@@ -430,6 +441,7 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
       // streaks (fun pass 1a): count, length, width and alpha all grow from STREAK_FROM to STREAK_FULL
       const want = Math.max(0, Math.min(1, (sp - FEEL.STREAK_FROM) / (FEEL.STREAK_FULL - FEEL.STREAK_FROM)));
       streakK += (want - streakK) * Math.min(1, dt * 4);
+      if (kickT > 0) { kickT -= dt; streakK = Math.max(streakK, kickK); } // (a STOMP's kick: a floor, then eases back)
       const W = innerWidth, H = innerHeight;
       // (perf plan stage 2) the canvas is cleared only when streaks were or are drawn, and hidden without them, so the
       // browser does not re-composite an empty full-screen layer every frame

@@ -175,7 +175,7 @@ const INSTRUMENT = () => {
       ...(() => { const pc = document.querySelector('#hud .pcirc.pk.on'), pk = g.bar && g.bar.circles && g.bar.circles.peak; const m = pc && /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(pc.style.transform);
         return { peakOn: !!pc, peakXY: m ? [Math.round(+m[1]), Math.round(+m[2])] : null, peakU: pk ? +pk.u.toFixed(3) : null, peakIn: !!(pk && pk.in), peakState: pk ? pk.state : null, tbarOn: !!document.querySelector('#hud .tbar.on'),
           landOn: !!g.landUp, landSnow: !!g.landOnSnow, landU: g.bar && g.bar.circles && g.bar.circles.land ? +g.bar.circles.land.u.toFixed(3) : null, landState: g.bar && g.bar.circles && g.bar.circles.land ? g.bar.circles.land.state : null,
-          peakHead: g.peakSweep ? +g.peakSweep.head.toFixed(1) : null, peakWin: g.peakSweep ? g.peakSweep.win.map((v) => +v.toFixed(1)) : null, landPhase: g.landPhase || null }; })(),
+          peakHead: g.peakSweep ? +g.peakSweep.head.toFixed(1) : null, peakWin: g.peakSweep ? g.peakSweep.win.map((v) => +v.toFixed(1)) : null, landPhase: g.landPhase || null, jamChip: (document.querySelector('#hud .jamchip.show') || {}).textContent || null }; })(),
       // pipe plan P3: the lip marker drawn, and whether the rider rides up a locked wall
       lip: !!(g.lipMarker && g.lipMarker.state.on), lock: !!(r.wallRide && r.wallRide.lock && r.wallRide.ws > 0) });
   };
@@ -529,6 +529,20 @@ SCENARIOS.push({
   check: (r) => { const st = r.events.find((e) => e.type === 'stomp'), f = r.trace.find((s) => s.landState === 'STOMPED'); return { pass: !!st && st.kind === 'STOMPED' && !!f, actual: `${st ? st.kind : 'no stomp'}; circle ${f ? f.landState : '-'}` }; },
 });
 SCENARIOS.push({
+  name: 'land-circle-early', spot: 'medium', gesture: `tap top right in the lime block, then tap just after the grab cut-off, ${SPOTS.medium.label}`,
+  expected: 'an early landing jam: the LAND circle greys (jam), the chip says EARLY',
+  play: async (h) => { await untilRider(h, IN_LIME); await h.tap({ at: [700, 90] }); await untilRider(h, AFTER_CUT); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1500); },
+  check: (r) => { const j = jams(r.events), chip = r.trace.find((s) => s.jamChip), st = r.trace.find((s) => s.landState === 'jam');
+    return { pass: j.includes('land EARLY') && !!chip && chip.jamChip === 'EARLY' && !!st, actual: `jams ${j.join(',') || '-'}; chip ${chip ? chip.jamChip : '-'}; circle ${st ? 'jam' : '-'}` }; },
+});
+SCENARIOS.push({
+  name: 'peak-circle-late', spot: 'medium', gesture: `tap top right after the grab cut-off, then tap 0.08 s before the touchdown, ${SPOTS.medium.label}`,
+  expected: 'a grab jam, the chip says GRAB LATE, and the landing tap still STOMPS',
+  play: async (h) => { await untilRider(h, AFTER_CUT); await h.tap({ at: [700, 90] }); await h.untilLeft(0.08); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1200); },
+  check: (r) => { const j = jams(r.events), chip = r.trace.find((s) => s.jamChip), st = r.events.find((e) => e.type === 'stomp');
+    return { pass: j.join() === 'grab' && !!chip && chip.jamChip === 'GRAB LATE' && !!st && st.kind === 'STOMPED', actual: `jams ${j.join(',') || '-'}; chip ${chip ? chip.jamChip : '-'}; ${st ? st.kind : 'no stomp'}` }; },
+});
+SCENARIOS.push({
   name: 'land-circle-no-tap', spot: 'medium', gesture: `no input in ${SPOTS.medium.label}`,
   expected: 'no result on the LAND circle; it fades after the touchdown',
   play: (h) => h.run(3000),
@@ -762,6 +776,9 @@ async function shots(browser, origin) {
   // the restyle (v2-circles2 3.3): the PEAK window open, the LAND gate (the inner ring at the gold arcs), in both orientations
   const peakOpen = () => { const b = window.__game.bar, pk = b && b.circles && b.circles.peak; return !!(pk && pk.in && pk.u > 0.97); };
   const landGate = () => { const b = window.__game.bar, l = b && b.circles && b.circles.land; return !!(l && l.u >= l.gold[0]); };
+  // the STOMP's burst: the rings expanding, the spark and the speed-line kick
+  await take('land-burst', 'medium', async (h) => { await h.untilLeft(0.08); await h.tap({ at: [420, 200], ms: 60 }); },
+    () => { const g = window.__game; return g.rider.mode !== 'AIR' && g.bar && g.bar.circles && g.bar.circles.land && g.bar.circles.land.state === 'STOMPED' && (g.__burstN = (g.__burstN || 0) + 1) > 10; });
   await take('land-circle-good-phase', 'medium', async () => {}, () => window.__game.landPhase === 'good' && window.__game.bar.circles.land.u > 0.6);
   for (const [sfx, size] of [['', {}], ['-portrait', { w: 390, h: 844 }]]) {
     await take(`peak-window-open${sfx}`, 'medium', async () => {}, peakOpen, size);
