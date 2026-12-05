@@ -21,9 +21,10 @@ export const BONK_TARGETS = BONKS.map((b) => {
   return { id: b.id, kind: b.kind, x: b.at[0], z: b.at[1], y0, y1: y0 + b.height, r: b.r };
 });
 
-export const HOOP_ZONE = {
+// (a map without the Garden's tyre hoop has none: null)
+export const HOOP_ZONE = HOOP ? {
   id: HOOP.id, x: HOOP.at[0], z: HOOP.at[1], y: baseAt(HOOP.refPx, HOOP.refPz) + HOOP.heightAbove, innerR: HOOP.innerR, from: HOOP.from,
-};
+} : null;
 
 export const GAP_ZONES = GAPS.map((g) => ({ ...g }));
 

@@ -329,7 +329,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (h) {
         runTags.add(h.id);
         const got = [...runTags].filter((id) => id[0] === h.id[0]).length;
-        score.event({ type: 'tag', id: h.id, lane: h.lane, set: got === LANE_TAG_COUNT[h.lane] }, rider);
+        score.event({ type: 'tag', id: h.id, lane: h.lane, set: got === (LANE_TAG_COUNT[h.lane] || 0) }, rider);
         tagQueue.push(h.id);
       }
     }
@@ -728,7 +728,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       // fun pass 1f: the line tags the step hit spray now
       for (const id of tagQueue.splice(0)) {
         const s = tags.spray(id);
-        if (s) { fx.mist(s.centre.x, s.centre.y, s.centre.z, s.colours, 70); sfx.play('spray'); hud.note(`TAG ${[...runTags].filter((x) => x[0] === id[0]).length}/${LANE_TAG_COUNT[s.lane]}`, 900); record({ type: 'tag', id, t: rider.time }); }
+        if (s) { fx.mist(s.centre.x, s.centre.y, s.centre.z, s.colours, 70); sfx.play('spray'); hud.note(`TAG ${[...runTags].filter((x) => x[0] === id[0]).length}/${LANE_TAG_COUNT[s.lane] || 0}`, 900); record({ type: 'tag', id, t: rider.time }); }
       }
       if (game.playing && !freeze) {
         const t = tagZoneAt(rider.x, rider.z, tagsDone);

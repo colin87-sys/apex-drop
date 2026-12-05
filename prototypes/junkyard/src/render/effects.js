@@ -204,7 +204,7 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
     const b = BONK_TARGETS.find((t) => t.id === id), hung = SCENERY_BOXES.find((q) => q.id === id && q.on);
     // a hung block (the Plumb) swings about its hook, 3.5 m above its top
     const pivot = hung ? new THREE.Vector3(hung.c[0], groundAt(hung.c[0], hung.c[1]) + hung.on + hung.H + 3.5, -hung.c[1])
-      : b ? new THREE.Vector3(b.x, b.y0, -b.z) : id === 'H1' ? new THREE.Vector3(HOOP_ZONE.x, HOOP_ZONE.y + HOOP_ZONE.innerR + 0.45 + 2.9, -HOOP_ZONE.z)
+      : b ? new THREE.Vector3(b.x, b.y0, -b.z) : id === 'H1' && HOOP_ZONE ? new THREE.Vector3(HOOP_ZONE.x, HOOP_ZONE.y + HOOP_ZONE.innerR + 0.45 + 2.9, -HOOP_ZONE.z)
         : objectPivot(id) || new THREE.Vector3(); // a world object's ring, tap or gate (props/objects.js)
     return { id, pivot, t: 99, dir: 1, amp: 1 };
   });

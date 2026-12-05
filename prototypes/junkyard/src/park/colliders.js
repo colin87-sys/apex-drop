@@ -10,7 +10,7 @@
 //      'thin'     cables, flag lines, thin posts (a touch is a WIRE TAP, never a crash)
 //      'soft'     flags and nets: never a contact, a wobble only
 // Box: { x0, x1, z0, z1, y0, y1 } (axis-aligned, park axes). Capsule: points a, b ([x, y, z]) and radius r.
-import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS, CRAGS } from './layout.js';
+import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS, CRAGS, MAP_ID } from './layout.js';
 import { groundAt } from './terrain.js';
 import { rockTop } from './scatter.js';
 import { buttressStations } from './crags.js';
@@ -113,8 +113,10 @@ for (const k of KICKERS) {
 }
 // the catch fences beside the Kings and the Last Send (1.2 m)
 const fence = (id, pts, h) => { for (let i = 0; i + 1 < pts.length; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1]; cap(`${id}-${i}`, 'Catch fence', 'solid', [ax, g(ax, az) + h / 2, az], [bx, g(bx, bz) + h / 2, bz], h / 2, { group: id }); } };
-fence('CATCH-KINGS', [[-17, 1160], [-17, 1240], [-17, 1320], [-17, 1400], [-17, 1480]], 1.2);
-for (const s of [-1, 1]) fence(`CATCH-LS${s < 0 ? 'L' : 'R'}`, [[s * 17.6, 2115], [s * 19, 2180]], 1.2);
+if (MAP_ID === 'junkyard') { // map 1's coordinates
+  fence('CATCH-KINGS', [[-17, 1160], [-17, 1240], [-17, 1320], [-17, 1400], [-17, 1480]], 1.2);
+  for (const s of [-1, 1]) fence(`CATCH-LS${s < 0 ? 'L' : 'R'}`, [[s * 17.6, 2115], [s * 19, 2180]], 1.2);
+}
 export const COURT_GATE = 598; // z where the tennis court's right fence stops (a gate to its downhill end)
 // the tennis court (COURT-1): the net across it (soft) and the chain-link fence on its long sides
 for (const t of TERRAFORM) if (t.id === 'COURT-1') {
