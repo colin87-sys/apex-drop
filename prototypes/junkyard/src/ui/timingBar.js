@@ -17,8 +17,9 @@ const EASE_T = 0.1; // s: a new prediction of the touchdown moves the blocks ove
  * The bar's state over the airs. frame() each frame with
  *   { air: in the air, key: the air's id, t: the air clock (s from the take-off), lv: rider.landView() (or null),
  *     top: the top of the air (s), dt, portrait, labels: words over the blocks }
- * returns { draw, cues, rim }: draw for the view (null: nothing), cues the sounds and haptics this frame ('lime',
- * 'tick1', 'tick2', 'tick3', 'gold'), rim the board rim's colour ('lime' | 'gold' | null).
+ * returns { draw, cues, rim }: draw for the view (null: nothing), cues the sounds and haptics this frame
+ * ('peak-open', 'tick1', 'tick2', 'tick3', 'land-open', and the results 'hit:peak:perfect', 'hit:peak:good',
+ * 'hit:land:perfect', 'hit:land:good', 'miss': src/audio/cues.js), rim the board rim's colour ('lime' | 'gold' | null).
  * grab(peaked) when a tap latches a grab; land(kind) when the simulation judges a landing touch; jam(word) for a
  * jam ('EARLY' | 'LATE', stage R2).
  */
@@ -27,7 +28,10 @@ export function createBarController() {
   let grabbed = null, landHit = null, stopAt = null, jam = null, ticks = 0, limeIn = false, goldIn = false, labels = false, touchedSeen = false, blink = 0;
   // the two timing circles (src/ui/timingCircles.js): when the grab was taken (or jammed) on the air clock
   let grabAt = null, grabPending = false, jamAt = null, jamPending = false;
-  const reset = () => { Ts = null; lay = null; grabbed = null; landHit = null; stopAt = null; jam = null; ticks = 0; limeIn = false; goldIn = false; touchedSeen = false; grabAt = null; grabPending = false; jamAt = null; jamPending = false; };
+  // v2-circles2 A1: the results' cues, queued by grab(), land(), jam() and returned by the next frame(); landCue is the
+  // landing result already played ('good' | 'perfect'), so a better verdict upgrades it once and a worse one is silent
+  let queued = [], landCue = null;
+  const reset = () => { landCue = null; Ts = null; lay = null; grabbed = null; landHit = null; stopAt = null; jam = null; ticks = 0; limeIn = false; goldIn = false; touchedSeen = false; grabAt = null; grabPending = false; jamAt = null; jamPending = false; };
   // the circles' state this frame: the radii from the layout, the hit or jam each shows
   function circleDraw(l, mt, t) {
     const c = circlesAt(l, t, grabbed === 'perfect' || grabbed === 'plain' ? grabAt ?? t : null);
@@ -43,8 +47,8 @@ export function createBarController() {
   }
   const ctl = {
     frame({ air, key: k, t, lv, top, dt = 1 / 60, portrait = false, labels: words = false }) {
-      const cues = [];
       if (air && k !== key) { key = k; reset(); labels = words; }
+      const cues = queued; queued = [];
       // (active-reload plan A4: a wall air gets the bar; a pipe push-off and a wall hop do not)
       const up = air && lv && lv.T >= BAR.MIN_AIR && !lv.hit && lv.kind !== 'push' && lv.kind !== 'wall-hop';
       if (!up) {
@@ -68,15 +72,17 @@ export function createBarController() {
         touchedSeen = true;
         stopAt = t;
         landHit = landHit || (barZone(lay, t) === 'land' ? 'STOMPED' : 'GOOD');
+        // the answer at the tap, on the frame the touch is seen (the thump stays at the touchdown)
+        if (!landCue) { landCue = landHit === 'STOMPED' ? 'perfect' : 'good'; cues.push(`hit:land:${landCue}`); }
       }
       const mt = stopAt ?? t;
       const zone = barZone(lay, mt);
       // the ticks: entering the lime block; 2 W and W before the gold block and entering it (the three rising ticks)
-      if (zone === 'grab' && !limeIn && !grabbed) { limeIn = true; cues.push('lime'); }
+      if (zone === 'grab' && !limeIn && !grabbed) { limeIn = true; cues.push('peak-open'); }
       if (!lv.touched) {
         const Wd = lv.Wd ?? lv.W;
         while (ticks < 3 && lv.left <= Wd + (2 - ticks) * lv.W + 1e-6) { ticks++; cues.push(`tick${ticks}`); }
-        if (zone === 'land' && !goldIn) { goldIn = true; cues.push('gold'); }
+        if (zone === 'land' && !goldIn) { goldIn = true; cues.push('land-open'); }
       }
       const rim = zone === 'grab' && !grabbed ? 'lime' : zone === 'land' && !lv.touched ? 'gold' : null;
       const x = (a) => lay.px(a);
@@ -89,16 +95,21 @@ export function createBarController() {
       return { draw: last, cues, rim };
     },
     /** A tap latched a grab (PEAKED: the marker was in the lime block). */
-    grab(peaked) { if (!grabbed) { grabbed = peaked ? 'perfect' : 'plain'; grabPending = true; } },
+    grab(peaked) { if (!grabbed) { grabbed = peaked ? 'perfect' : 'plain'; grabPending = true; queued.push(peaked ? 'hit:peak:perfect' : 'hit:peak:good'); } },
     /** The simulation's verdict on the landing touch (a late STOMP after the touchdown flashes what is left). */
     land(kind) {
       landHit = kind === 'STOMPED' ? 'STOMPED' : 'GOOD';
+      if (!jam) {
+        const want = landHit === 'STOMPED' ? 'perfect' : 'good';
+        if (!landCue || (landCue === 'good' && want === 'perfect')) { landCue = want; queued.push(`hit:land:${want}`); }
+      }
       // (v2-circles2 D1: the LAND circle shows the verdict too, as jam() does; a late STOMP after the touchdown flashed nothing)
       if (last) last = { ...last, landHit, circles: last.circles && last.circles.land && !jam ? { ...last.circles, land: { ...last.circles.land, state: landHit } } : last.circles };
     },
     /** A jam: 'EARLY' or 'LATE' (the landing tap; the whole bar greys) or 'GRAB' (a grab tap after the cut-off: the lime
      * block greys and says LATE; the landing tap is still there). */
     jam(word) {
+      queued.push('miss');
       if (word === 'GRAB') { if (!grabbed) jamPending = true; grabbed = grabbed || 'jam'; if (last) last = { ...last, grabbed }; return; }
       jam = word; if (last) last = { ...last, jam, circles: last.circles && last.circles.land ? { ...last.circles, land: { ...last.circles.land, state: 'jam' } } : last.circles };
     },

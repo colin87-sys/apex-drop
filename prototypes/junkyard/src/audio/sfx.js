@@ -4,7 +4,8 @@
 // target, the PERFECT chime, a sweep when a line banks, and a spray can (tag spots). Fun pass: wind roar, pump
 // chimes, boost, chain ticks, and music in layers that build with the LINE multiplier and Flow.
 
-import { FEEL } from '../config.js';
+import { FEEL, CUES } from '../config.js';
+import { CUE_VOICES } from './cues.js';
 import { OBJECT_BY_ID } from '../park/objects.js';
 
 // Zone themes Z2: the zone's sound bed (plan 5.2 "Sound bed"). One slot, two voices that cross-fade when the zone
@@ -36,9 +37,9 @@ const KIND_TONE = { lamp: 540, bell: 880, branch: 180, stump: 160, 'fence post':
 const KNOCK_TONE = { barrel: [500, 150], pallet: [1200, 110], cone: [2200, 330], barrier: [1600, 260], aboard: [1800, 240], foam: [700, 90], tyres: [400, 80] };
 
 export function createSfx() {
-  let ac = null, master = null, noise = null;
+  let ac = null, master = null, noise = null, cueBus = null;
   const loops = {};
-  const state = { muted: false, unlocked: false };
+  const state = { muted: false, unlocked: false, cues: CUES.ON };
 
   function noiseBuffer() {
     const len = ac.sampleRate * 2;
@@ -138,6 +139,8 @@ export function createSfx() {
       master = ac.createGain();
       master.gain.value = 0.55;
       master.connect(ac.destination);
+      // v2-circles2 A1: the timing cues on their own bus, so the CUES toggle silences them and nothing else
+      cueBus = ac.createGain(); cueBus.gain.value = state.cues ? CUES.LEVEL : 0; cueBus.connect(master);
       noise = noiseBuffer();
       makeLoops();
       state.unlocked = true;
@@ -158,19 +161,28 @@ export function createSfx() {
     g.gain.exponentialRampToValueAtTime(peak, t + a);
     g.gain.exponentialRampToValueAtTime(0.0001, t + a + d);
   }
-  function tone(freq, { type = 'sine', a = 0.005, d = 0.3, peak = 0.3, to = null, at = 0 } = {}) {
+  function tone(freq, { type = 'sine', a = 0.005, d = 0.3, peak = 0.3, to = null, at = 0, dest = master } = {}) {
     const t = now() + at, o = ac.createOscillator(), g = ac.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, t);
     if (to) o.frequency.exponentialRampToValueAtTime(to, t + a + d);
     env(g, t, a, peak, d);
-    o.connect(g).connect(master); o.start(t); o.stop(t + a + d + 0.05);
+    o.connect(g).connect(dest); o.start(t); o.stop(t + a + d + 0.05);
   }
-  function burst({ type = 'lowpass', freq = 800, q = 0.7, a = 0.003, d = 0.2, peak = 0.4, to = null, at = 0 } = {}) {
+  function burst({ type = 'lowpass', freq = 800, q = 0.7, a = 0.003, d = 0.2, peak = 0.4, to = null, at = 0, dest = master } = {}) {
     const t = now() + at, s = noiseSrc(), f = ac.createBiquadFilter(), g = ac.createGain();
     f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
     if (to) f.frequency.exponentialRampToValueAtTime(to, t + a + d);
     env(g, t, a, peak, d);
-    s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + a + d + 0.05);
+    s.connect(f).connect(g).connect(dest); s.start(t); s.stop(t + a + d + 0.05);
+  }
+  /** A timing cue's voice (src/audio/cues.js CUE_VOICES) on the cue bus. */
+  function cue(name, at = 0) {
+    const v = CUE_VOICES[name];
+    if (!v) return;
+    for (const p of v) {
+      if (p.noise) burst({ type: p.noise, freq: p.hz, q: p.q ?? 0.7, d: p.d, peak: p.peak, at: at + (p.at || 0), dest: cueBus });
+      else tone(p.hz, { type: p.wave, d: p.d, peak: p.peak, to: p.to ?? null, at: at + (p.at || 0), dest: cueBus });
+    }
   }
 
   // ---- fun pass 1g: the music. A pad always (while riding), then drums, bass and an arpeggio as the LINE
@@ -235,9 +247,12 @@ export function createSfx() {
       music.bus.gain.setTargetAtTime(on && !state.muted ? FEEL.MUSIC_LEVEL : 0, now(), 0.4);
     },
     unlock,
+    /** v2-circles2 A1: the timing cues on (CUES.LEVEL) or off, without touching the rest of the mix. */
+    setCues(on) { state.cues = !!on; if (cueBus) cueBus.gain.setTargetAtTime(state.cues ? CUES.LEVEL : 0, now(), 0.02); },
     play(name, o = {}) {
       if (!state.unlocked || state.muted) return;
       switch (name) {
+        case 'cue': if (state.cues) cue(o.voice, o.at || 0); break;
         case 'pop': tone(190, { to: 95, d: 0.12, peak: 0.35 }); burst({ type: 'highpass', freq: 3000, d: 0.04, peak: 0.2 }); break;
         case 'land': {
           const k = Math.max(0.2, Math.min(1, (o.drop || 1) / 4));
