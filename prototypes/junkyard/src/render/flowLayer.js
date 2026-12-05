@@ -116,6 +116,9 @@ export function createFlowLayer() {
           else { tgt = F.AIR_STRETCH + (F.TUCK_STRETCH - F.AIR_STRETCH) * tuck; pT = F.PITCH.air + F.PITCH.tuck * tuck; aT = A.air + A.tuck * tuck; key = 'air'; }
         }
       } else key = 'off';
+      // the gain: the depth of every crouch the layer draws (the landing, the load before it, the crouch, the carve), the
+      // pop and the air stay as measured. Soft-saturated at GAIN_MAX of depth (the grades keep their order) and floored where the legs still reach (J8)
+      if (tgt < 1 && key !== 'air' && key !== 'pop' && F.GAIN !== 1) tgt = Math.max(F.GAIN_FLOOR, 1 - F.GAIN_MAX * Math.tanh((1 - tgt) * F.GAIN / F.GAIN_MAX));
       // the targets move through the frame (last frame's to this one's) in fixed sub-steps: 30 and 120 fps alike
       if (!st.lastOk) { st.lastT = tgt; st.lastP = pT; st.lastA = aT; st.lastOk = true; }
       const absorb = key === 'absorb';

@@ -1392,8 +1392,11 @@ export const FLOWLAYER = {
   // the stage the layer is built to (the port's PRs): 1 steps it and owns nothing, 2 the landing (the load, the absorb, the
   // hold, the recover), 3 the crouch and the pop, 4 the carve, 5 the air and the arms. Deleted with the flag in F6
   STAGE: 5,
+  // GAIN: how much more the body reads on a phone than the study measured (1: as measured): scales the depth of the landing's
+  // absorb and load, the crouch, the carve and the arms' lift. GAIN_FLOOR: the stretch it never goes under
+  GAIN: 1.25, GAIN_MAX: 0.6, GAIN_FLOOR: 0.5,
   LEG_TRAVEL: 0.38, LEG_REACH: 0.2, // m of hips per unit of stretch under 1 (P, main 0.40), over 1 (O)
-  STRETCH_MIN: 0.56, STRETCH_MAX: 1.4, // O (main 0.50 / 1.40): the IK's soft floor is never what stops a landing
+  STRETCH_MIN: 0.5, STRETCH_MAX: 1.4, // O (main 0.50 / 1.40): the IK's soft floor is never what stops a landing
   TUCK_KEEP: 0.35, // P: the share of the speed tuck's and the gold zone preload's own height drop that is kept
   SUB_DT: 1 / 240, // s: the springs' fixed sub-step (30 and 120 frames a second alike, J23)
   // spring settle times (s) and damping ratios by what the target is
@@ -1411,7 +1414,7 @@ export const FLOWLAYER = {
   PREPARE_AT: 0.5, PREPARE_STRETCH: 0.80, PREPARE_RAMP: 0.22, PREPARE_MIN_AIR: 0.2,
   LAND_HOLD: 0.755, // M: the held pose after a landing
   // the landing by grade: extra depth under the held pose (stretch), the way down (s), the spring, the hold, the recover
-  LAND_DEPTH: { STOMPED: 0.05, GOOD: 0.03, CLEAN: 0, PERFECT: 0, SKETCHY: 0.07, HARD: 0.13 },
+  LAND_DEPTH: { STOMPED: 0.05, GOOD: 0.03, CLEAN: 0, PERFECT: 0, SKETCHY: 0.09, HARD: 0.13 },
   LAND_SETTLE: { STOMPED: 0.045, GOOD: 0.06, CLEAN: 0.06, PERFECT: 0.06, SKETCHY: 0.07, HARD: 0.06 },
   LAND_ZETA: { STOMPED: 0.9, GOOD: 0.8, CLEAN: 0.8, PERFECT: 0.8, SKETCHY: 0.5, HARD: 0.8 },
   ABSORB_TIME: { STOMPED: 0.10, GOOD: 0.15, CLEAN: 0.15, PERFECT: 0.15, SKETCHY: 0.18, HARD: 0.20 },
@@ -1419,7 +1422,7 @@ export const FLOWLAYER = {
   RECOVER_TIME: { STOMPED: 0.25, GOOD: 0.30, CLEAN: 0.30, PERFECT: 0.30, SKETCHY: 0.70, HARD: 0.45 },
   ABSORB_RAMP: 0.025, // s: the absorb's target eases in from where the body is (a touchdown inside a frame moves the same at 30 and 120 fps)
   IMPACT_FROM: 5, IMPACT_FULL: 20, IMPACT_DEPTH: 0.10, // m/s into the slope's normal, and the most it adds (P, provisional)
-  HOP_FROM: 0.2, HOP_FULL: 0.8, HOP_MIN: 0.35, // s of air: a short hop gets 35% of the absorb, a 0.8 s air all of it
+  HOP_FROM: 0.2, HOP_FULL: 0.8, HOP_MIN: 0.28, // s of air: a short hop gets 35% of the absorb, a 0.8 s air all of it
   // the carve (F4): low through light turns, taller at full lean, gated so straight stays tall
   CARVE_LOW: 0.66, CARVE_HIGH: 0.85, CARVE_GATE: 0.2, CARVE_V_FROM: 3, CARVE_V_SPAN: 10, CARVE_GATE_T: 0.22, CARVE_T: 0.10,
   // the spine's forward pitch targets (rad), added to the stance's own

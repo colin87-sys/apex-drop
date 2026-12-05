@@ -1935,3 +1935,13 @@ switches the stages off one by one. The ten owner decisions took the plan's defa
   J11 stays open (0.85 / 6.3 cm, was 1.03 / 17.4 before the layer).
 - **Known gaps.** J33's max is over the plan's 1.5 (the duck's pop at 30 against 120 fps); J4 is thin (5.9 of 6.0);
   nothing was looked at on a phone in landscape.
+
+### Flow layer gain (coin's phone check: "not a huge difference")
+
+`FLOWLAYER.GAIN` 1.25 (one knob, 1 is the study's numbers) scales the depth of the landing's absorb and the load before
+it, the crouch, the carve and the arms' lift; the pop and the plain air are not scaled. The depth saturates at
+`GAIN_MAX` 0.5 under neutral (a `tanh`, so the grades keep their order) and is floored at `GAIN_FLOOR`; `STRETCH_MIN`
+is 0.50 (was 0.56) so the spring's bottom is not what the landings stop on. SKETCHY's depth is 0.09 (was 0.07) so it sags.
+1.5 was tried: J28 (second difference 1.67 against 1.5) and J29 (the grades flattened onto the floor) failed. Marks: J4 5.8,
+J28 1.41, J29 SKETCHY 2.5 cm deeper than CLEAN, J33 max 1.88 (limit 2.0), J27 0.399. `HOP_MIN` 0.28 (was 0.35) keeps a
+short hop under the long landing by 0.2 s.
