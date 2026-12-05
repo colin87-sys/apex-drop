@@ -170,7 +170,7 @@ function frame(now, { fixedDt = 0, render = true } = {}) {
     fpsEl.textContent = `${fps.toFixed(0)} fps  ${info.calls} dc  ${(info.triangles / 1000).toFixed(0)}k tri`;
     if (game && game.paused) {
       const si = scene.userData.shadowInfo || {};
-      game.hud.setPerf(`${fps.toFixed(0)} FPS${adaptive?.cap ? ' (30 HZ CAP)' : ''}  ·  ${Math.round(appliedScale * 100)}% RES ${canvas.width}x${canvas.height} L${adaptive ? adaptive.level : 0}  ·  ${(si.tier || '').toUpperCase()}  ·  ${info.calls} DC  ${(info.triangles / 1000).toFixed(0)}K TRI`);
+      game.hud.setPerf(`${fps.toFixed(0)} FPS${adaptive?.cap ? ' (30 HZ CAP)' : ''}  ·  ${Math.round(appliedScale * 100)}% RES ${canvas.width}x${canvas.height} L${adaptive ? adaptive.level : 0}  ·  ${(si.tier || '').toUpperCase()}  ·  ${info.calls} DC  ${(info.triangles / 1000).toFixed(0)}K TRI  ·  AUDIO ${game.audioState ? String(game.audioState()).toUpperCase() : '-'}`);
     }
   }
   // window.__jj is for tools (automation, ?drive=1, ?stats) and the open overlay; the game never reads it, so a

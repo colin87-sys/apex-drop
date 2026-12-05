@@ -39,7 +39,7 @@ const KNOCK_TONE = { barrel: [500, 150], pallet: [1200, 110], cone: [2200, 330],
 export function createSfx() {
   let ac = null, master = null, noise = null, cueBus = null;
   const loops = {};
-  const state = { muted: false, unlocked: false, cues: CUES.ON };
+  const state = { muted: false, unlocked: false, cues: CUES.ON, ctx: 'none' };
 
   function noiseBuffer() {
     const len = ac.sampleRate * 2;
@@ -130,30 +130,44 @@ export function createSfx() {
     if (p) { const v = makeVoice(p); v.name = bed.want; v.out.gain.setTargetAtTime(level, t, 0.5); bed.voices.push(v); }
   }
 
+  // v2-circles2 A2 (D4): iOS may refuse the first resume() (a finger going down is not always the gesture that may
+  // start audio; lifting it is) and leaves the context suspended or interrupted after a call, Siri, a lock or an app
+  // switch. So every gesture resumes a context that is not running, and the state is watched (the perf line shows it).
+  function resume() {
+    if (ac && ac.state !== 'running' && ac.state !== 'closed') { try { const p = ac.resume(); if (p && p.catch) p.catch(() => {}); } catch { /* refused */ } }
+  }
   function unlock() {
-    if (state.unlocked) return;
+    if (state.unlocked) { resume(); return; }
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       ac = new AC();
       master = ac.createGain();
       master.gain.value = 0.55;
-      master.connect(ac.destination);
+      // D5: a limiter on the master, so a STOMP off a big drop (landing, stomp and chime together) cannot clip
+      if (CUES.LIMITER && ac.createDynamicsCompressor) {
+        const lim = ac.createDynamicsCompressor();
+        lim.threshold.value = -6; lim.knee.value = 0; lim.ratio.value = 12; lim.attack.value = 0.003; lim.release.value = 0.1;
+        master.connect(lim).connect(ac.destination);
+      } else master.connect(ac.destination);
+      ac.onstatechange = () => { state.ctx = ac.state; };
+      state.ctx = ac.state;
       // v2-circles2 A1: the timing cues on their own bus, so the CUES toggle silences them and nothing else
       cueBus = ac.createGain(); cueBus.gain.value = state.cues ? CUES.LEVEL : 0; cueBus.connect(master);
       noise = noiseBuffer();
       makeLoops();
       state.unlocked = true;
       bedApply();
-      if (ac.state === 'suspended') ac.resume();
+      resume();
     } catch (e) {
       console.warn('audio unavailable', e);
     }
   }
   const once = () => { unlock(); };
-  addEventListener('pointerdown', once, { passive: true });
-  addEventListener('touchstart', once, { passive: true });
+  for (const t of ['pointerdown', 'touchstart', 'touchend', 'pointerup', 'click']) addEventListener(t, once, { passive: true });
   addEventListener('keydown', once);
+  // back from the background: the next touch resumes it (iOS does not let a page resume without a gesture)
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (ac) state.ctx = ac.state; });
 
   const now = () => ac.currentTime;
   function env(g, t, a, peak, d) {
@@ -248,6 +262,10 @@ export function createSfx() {
     },
     unlock,
     /** v2-circles2 A1: the timing cues on (CUES.LEVEL) or off, without touching the rest of the mix. */
+    /** v2-circles2 A2: everything on or off (the SOUND setting): the loops and music fade with it next frame. */
+    setMuted(on) { state.muted = !!on; if (master) master.gain.setTargetAtTime(state.muted ? 0 : 0.55, now(), 0.03); },
+    /** The context's state for the perf line: 'none' (no gesture yet), 'running', 'suspended', 'interrupted'. */
+    get ctxState() { return ac ? ac.state : 'none'; },
     setCues(on) { state.cues = !!on; if (cueBus) cueBus.gain.setTargetAtTime(state.cues ? CUES.LEVEL : 0, now(), 0.02); },
     play(name, o = {}) {
       if (!state.unlocked || state.muted) return;

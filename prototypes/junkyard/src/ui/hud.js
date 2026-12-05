@@ -180,6 +180,10 @@ const CSS = `
 #hud .paused button.restart { background: #fff; }
 #hud .paused button.howto { background: #B6F01E; }
 #hud .paused button.feel { background: #7FD8FF; }
+/* v2-circles2 A2: SOUND / CUES / BUZZ, a second row of small buttons */
+#hud .paused .settings { display: flex; gap: 8px; margin-top: 10px; justify-content: center; }
+#hud .paused .settings button { font: 800 11px/1 system-ui, sans-serif; letter-spacing: 1px; padding: 6px 10px 5px; background: #fff; }
+#hud .paused .settings button.off { background: #8E94B8; color: #fff; }
 #hud .paused .perf { margin-top: 10px; font: 600 11px ui-monospace, Menlo, Consolas, monospace; color: #8E94B8; }
 #hud .paused button.copyperf { margin-top: 6px; font: 700 11px ui-monospace, Menlo, Consolas, monospace; padding: 4px 8px; background: #8E94B8; transform: none; box-shadow: none; }
 #hud .paused textarea.perfcopy { display: none; width: 100%; height: 64px; margin-top: 6px; font: 10px ui-monospace, Menlo, monospace; user-select: text; -webkit-user-select: text; }
@@ -295,7 +299,7 @@ export function createBandQueue(o = BAND) {
   return q;
 }
 
-export function createHud({ onPause, onRestart, onGuide, sticky = false, peakStyle } = {}) {
+export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = false, peakStyle } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -329,6 +333,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false, peakSty
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2>
       <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button></div>
+      <div class="settings"><button data-k="sound">SOUND: ON</button><button data-k="cues">CUES: ON</button><button data-k="buzz">BUZZ: ON</button></div>
       <div class="mulbreak"></div><h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div><button class="copyperf">COPY PERF</button><textarea class="perfcopy" readonly></textarea></div></div>
     <div class="touch"></div><div class="touch"></div>`;
   document.body.appendChild(root);
@@ -385,6 +390,9 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false, peakSty
   feelLabel(FEEL.PROFILE);
   feelBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); window.dispatchEvent(new Event('jj:feel-toggle')); });
   window.addEventListener('jj:feel', (e) => feelLabel(e.detail));
+  // v2-circles2 A2: the three settings cycle on a press (game.js keeps and saves them)
+  const setBtns = [...root.querySelectorAll('.paused .settings button')];
+  for (const b of setBtns) b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onSetting && onSetting(b.dataset.k); });
 
   const boostEl = $('.boost'), boostBar = $('.boost .bar i'), boostLbl = $('.boost .lbl');
   const chainEl = $('.chain'), chainText = $('.chain i'), chainPips = $('.chain .pips');
@@ -730,6 +738,14 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false, peakSty
     },
     hidePrompt() { prompt.classList.add('gone'); },
     /** The frame counter line in the pause menu (real frames per second, render scale, tier). */
+    /** v2-circles2 A2: the SOUND / CUES / BUZZ labels; `buzz` false hides BUZZ (no haptics on this device). */
+    setSettings(st, { buzz = true } = {}) {
+      for (const b of setBtns) {
+        const k = b.dataset.k, on = st[k] !== false;
+        b.textContent = `${k.toUpperCase()}: ${on ? 'ON' : 'OFF'}`; b.classList.toggle('off', !on);
+        if (k === 'buzz') b.style.display = buzz ? '' : 'none';
+      }
+    },
     setPerf(text) { if (perf.textContent !== text) perf.textContent = text; },
     /** COPY PERF (perf plan stage 0): 'COPIED' on the button, or the line in a text box to copy by hand. */
     perfCopied(text, ok) {

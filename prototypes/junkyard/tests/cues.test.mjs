@@ -106,3 +106,16 @@ test('the voices: ours, in A minor pentatonic, quiet and short; the two perfects
   assert.equal(cueSound('land-open'), null);
   assert.equal(cueHaptic('hit:land:perfect'), null, 'the STOMP buzz stays at the touchdown');
 });
+
+test('A2 haptics: one helper, BUZZ honoured, nothing where vibrate does not exist, never throws', async () => {
+  const { createHaptics } = await import('../src/ui/haptics.js');
+  const got = [];
+  const h = createHaptics({ nav: { vibrate: (p) => { got.push(p); return true; } } });
+  assert.ok(h.available && h.pulse([8, 30, 8]));
+  h.on = false; assert.ok(!h.pulse(10));
+  assert.deepEqual(got, [[8, 30, 8]]);
+  const ios = createHaptics({ nav: {} });
+  assert.ok(!ios.available && !ios.pulse(10));
+  const bad = createHaptics({ nav: { vibrate: () => { throw new Error('no'); } } });
+  assert.equal(bad.pulse(5), false);
+});

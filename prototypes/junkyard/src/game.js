@@ -38,10 +38,11 @@ import { laneTheme } from './park/layout/themes.js';
 import { skinOf, paintColours, hudVars } from './render/skins.js';
 import { createSfx } from './audio/sfx.js';
 import { createCuePlayer } from './audio/cues.js';
+import { createHaptics } from './ui/haptics.js';
 import { createZoneLook } from './render/zoneLook.js';
 import { createLaneCues } from './sim/laneCues.js';
 import { snowAt, groundAt } from './park/terrain.js';
-import { createShell, loadSave } from './ui/shell.js';
+import { createShell, loadSave, writeSave } from './ui/shell.js';
 import { createTags } from './render/tags.js';
 import { zoneAt, POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT } from './park/zones.js';
 import * as THREE from 'three';
@@ -101,9 +102,14 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   let paintFrame = 0;
   const sfx = createSfx();
   // v2-circles2 A1: the timing cues (src/audio/cues.js): a sound and a buzz for every result; ?cues=0 silences them
-  const settings = { cues: params.get('cues') !== '0', buzz: true };
-  if (!settings.cues) sfx.setCues(false);
-  const haptics = { pulse: (p) => { if (settings.buzz && navigator.vibrate && p) { try { navigator.vibrate(p); } catch { /* not allowed */ } } } };
+  // A2: the settings from the save (SOUND / CUES / BUZZ on the pause panel); ?sound=0 and ?cues=0 for the tools (not saved)
+  const save = loadSave();
+  const settings = { ...save.settings };
+  if (params.get('sound') === '0') settings.sound = false;
+  if (params.get('cues') === '0') settings.cues = false;
+  const haptics = createHaptics({ on: settings.buzz });
+  const applySettings = () => { sfx.setMuted(!settings.sound); sfx.setCues(settings.cues); haptics.on = settings.buzz; };
+  applySettings();
   const cuePlayer = createCuePlayer({ sfx, haptics, settings });
   let score = createScore();
   const titleMode = !params.has('t') && params.get('play') !== '1';
@@ -116,11 +122,12 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const peakXY = { x: null, y: null, dir: 0 };
   const landCircle = createLandCircle(scene, { colour: skin.secondary }); // the LAND circle on the snow (its moving ring in the skin's secondary)
   const barCtl = createBarController();
-  const save = loadSave();
   const restoreSpots = (sc) => { for (const id of Object.keys(save.spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
-  const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(), sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
+  const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(),
+    onSetting: (k) => { settings[k] = !settings[k]; save.settings = { ...save.settings, [k]: settings[k] }; writeSave(save); applySettings(); hud.setSettings(settings, { buzz: haptics.available }); }, sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
+  hud.setSettings(settings, { buzz: haptics.available });
   const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
   const laneCues = createLaneCues();
   // controls fix: "How to trick", from the pause menu (back to the menu on a tap), and a 6 s glance on the first ride
@@ -200,7 +207,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   };
   const control = createControl(source);
 
-  const game = { zone: null, zoneLook, lipMarker,
+  const game = { zone: null, zoneLook, lipMarker, settings, audioState: () => sfx.ctxState, // (v2-circles2 A2: for the perf line)
     rider, chase, autopilot, control, hud, gestures, guide: null, score, view, tails, anim, fx, tracks, sfx, shell, tags, titleMode,
     playing: false,
     paused: false,
@@ -269,7 +276,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     const lvl = ch >= 1 - 1e-6 ? 2 : ch >= SET.CHARGE_POINT ? 1 : 0;
     if (lvl > (game.coilLvl || 0)) {
       sfx.play('coiltick', { n: lvl });
-      if (navigator.vibrate) { try { navigator.vibrate(lvl === 2 ? 12 : 8); } catch { /* not allowed */ } }
+      haptics.pulse(lvl === 2 ? 12 : 8);
       game.coilFlash = 0;
     }
     game.coilLvl = lvl;
@@ -363,7 +370,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   /** Air plan LF1: a touchdown (or a STOMP touched just after it) starts the landing beat. */
   function landBeat(e) {
     if (!LANDFX.ON) return;
-    const vib = (p) => { if (navigator.vibrate && p) { try { navigator.vibrate(p); } catch { /* not allowed */ } } };
+    const vib = (p) => haptics.pulse(p);
     if (e.type === 'stomp') { // late: the beat becomes a STOMP if its stamp has not shown yet
       const b = game.beat;
       if (b && !b.stamped && e.kind === 'STOMPED') { b.kind = 'STOMPED'; b.saved = !!e.saved; sfx.play('stomp'); vib(LANDFX.HAPTIC.STOMPED); stompKick(); }
@@ -448,7 +455,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'graze-end' && e.time > 0.05) hud.note(`CEILING SLIDE ${e.time.toFixed(1)} s`, 1000);
       if (e.type === 'smack') {
         hud.stamp('SMACK'); if (FEEL.HIT_PAUSE_ALL) game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.14);
-        if (navigator.vibrate) { try { navigator.vibrate(40); } catch { /* not allowed */ } }
+        haptics.pulse(40);
       }
       // pipe plan P3 (2.10): the wall answers every input. At the take-off: POP, PERFECT POP or AIR with the height
       // over the lip; a lip slash names itself; a line too shallow to lock, or a locked one too slow for the lip, says
@@ -470,7 +477,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         // (off a pipe wall the take-off's note above names it, with the height)
         if (e.perfect) { if (!e.wall) hud.note('PERFECT POP', 900); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.06); }
         game.armed = false;
-        if (navigator.vibrate) { try { navigator.vibrate(e.perfect ? 18 : 8); } catch { /* not allowed */ } }
+        haptics.pulse(e.perfect ? 18 : 8);
       }
       // animation plan A1: a pop kept for the kicker's lip answers the finger now (the snap, the spray, the load
       // sound, the outline pulsing white to the lip); the PERFECT POP's hit pause waits for the lip, where the body
@@ -478,7 +485,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'pop-armed') {
         game.armed = true;
         if (e.perfect) { game.hitPause = 0; game.hitAtLip = true; }
-        if (navigator.vibrate) { try { navigator.vibrate(6); } catch { /* not allowed */ } }
+        haptics.pulse(6);
       }
       if (e.type === 'takeoff') {
         if (game.hitAtLip && e.perfect) game.hitPause = FEEL.HIT_PAUSE;
