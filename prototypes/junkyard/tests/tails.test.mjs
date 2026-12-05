@@ -25,8 +25,9 @@ function fill(input, x, y, z, vx, vy, vz, dir = [0, -1]) {
   input.anchors[3] = x - rx * 0.04; input.anchors[4] = y; input.anchors[5] = z - rz * 0.04;
   input.vel[0] = vx; input.vel[1] = vy; input.vel[2] = vz;
   const sp = input.spheres;
-  sp[0] = x - dir[0] * 0.1; sp[1] = y + 0.3; sp[2] = z - dir[1] * 0.1; sp[3] = 0.17;
-  sp[4] = x - dir[0] * 0.15; sp[5] = y - 0.1; sp[6] = z - dir[1] * 0.15; sp[7] = 0.23;
+  // (the head just ahead of the collar and above it, the chest ahead of it: acc0 is at the back of the collar)
+  sp[0] = x + dir[0] * 0.05; sp[1] = y + 0.3; sp[2] = z + dir[1] * 0.05; sp[3] = 0.17;
+  sp[4] = x + dir[0] * 0.13; sp[5] = y - 0.1; sp[6] = z + dir[1] * 0.13; sp[7] = 0.23;
   input.groundP[0] = x; input.groundP[1] = y - 1.4; input.groundP[2] = z;
 }
 const tip = (st, n = st.n) => [st.pos[(n - 1) * 3], st.pos[(n - 1) * 3 + 1], st.pos[(n - 1) * 3 + 2]];
@@ -40,11 +41,15 @@ function maxSegErr(tails) {
   return worst;
 }
 
-test('tails: the config is the plan\'s scarf (two strands, 12 and 9 points, 9 cm segments)', () => {
-  assert.equal(TAILS.STRANDS.length, 2);
-  assert.deepEqual(TAILS.STRANDS.map((s) => s.n), [12, 9]);
-  for (const s of TAILS.STRANDS) assert.equal(s.seg, 0.09);
+test('tails: the scarf is one subtle tail (9 points of 8 cm, 0.64 m; owner feedback: two tails were distracting)', () => {
+  assert.equal(TAILS.STRANDS.length, 1);
+  assert.equal(TAILS.STRANDS[0].n, 9);
+  assert.equal(TAILS.STRANDS[0].seg, 0.08);
+  assert.ok(TAILS.WIDTH_TIP <= 0.08, 'thin');
 });
+
+// the plan's original two strands: the governor test still covers a second strand (a later character may use one)
+const TWO = { ...TAILS, STRANDS: [{ n: 12, seg: 0.09, splay: 24 }, { n: 9, seg: 0.09, splay: -24 }] };
 
 test('tails: deterministic (two runs of 3,000 steps on the same anchor path are identical)', () => {
   const run = () => {
@@ -108,24 +113,21 @@ test('tails: robust to a 4 rev/s spin, a 40 m teleport, dt 0 and dt 0.1 (no NaN,
   assert.ok(t.update(0.1, inp) <= TAILS.MAX_STEPS); check();
 });
 
-test('tails: readable at 20 m/s straight (mean elevation 20 to 40 degrees, tips 0.35 m or more apart)', () => {
+test('tails: low key at 20 m/s straight (mean elevation 8 to 30 degrees, streaming behind the rider)', () => {
   const t = createTails(TAILS), inp = makeTailsInput();
   straight(t, inp, 20, 3);
-  let el = 0, n = 0;
-  t.strands.forEach((st, s) => {
-    const a = [inp.anchors[s * 3], inp.anchors[s * 3 + 1], inp.anchors[s * 3 + 2]];
-    for (let i = 1; i < st.n; i++) {
-      const o = i * 3, dx = st.pos[o] - a[0], dy = st.pos[o + 1] - a[1], dz = st.pos[o + 2] - a[2];
-      el += Math.atan2(dy, Math.hypot(dx, dz)) * 180 / Math.PI; n++;
-    }
-  });
-  el /= n;
-  const A = tip(t.strands[0]), B = tip(t.strands[1]);
-  const apart = Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]);
-  assert.ok(el >= 20 && el <= 40, `mean elevation ${el.toFixed(1)} degrees`);
-  assert.ok(apart >= 0.35, `tips ${apart.toFixed(2)} m apart`);
-  // and they stream behind the rider (+z: the rider rides along -z)
-  assert.ok(A[2] - inp.anchors[2] > 0.5 && B[2] - inp.anchors[5] > 0.4, 'behind');
+  const st = t.strands[0], a = [inp.anchors[0], inp.anchors[1], inp.anchors[2]];
+  let el = 0;
+  for (let i = 1; i < st.n; i++) {
+    const o = i * 3, dx = st.pos[o] - a[0], dy = st.pos[o + 1] - a[1], dz = st.pos[o + 2] - a[2];
+    el += Math.atan2(dy, Math.hypot(dx, dz)) * 180 / Math.PI;
+  }
+  el /= st.n - 1;
+  assert.ok(el >= 8 && el <= 30, `mean elevation ${el.toFixed(1)} degrees`);
+  // behind the rider (+z: the rider rides along -z), and not far off to the side
+  const A = tip(st);
+  assert.ok(A[2] - a[2] > 0.4, 'behind');
+  assert.ok(Math.abs(A[0] - a[0]) < 0.25, `${(A[0] - a[0]).toFixed(2)} m to the side`);
 });
 
 test('tails: settles (after a 90 degree heading change the tip is within 10 cm of its steady place in under 0.7 s)', () => {
@@ -157,7 +159,7 @@ test('tails: alive when the rider stands still (the ambient breeze lifts the tip
 });
 
 test('tails: the governor levels (2 hides strand B; 3 keeps one strand of 8 points at 30 Hz)', () => {
-  const t = createTails(TAILS), inp = makeTailsInput();
+  const t = createTails(TWO), inp = makeTailsInput();
   straight(t, inp, 12, 0.5);
   assert.ok(t.active(0) && t.active(1));
   t.setLevel(2);
