@@ -13,7 +13,7 @@
 // spring ("sink") instead of a shake. The aim is smoothed as an offset from the rider, so a fast fall does not drag
 // the rider down the screen.
 import * as THREE from 'three';
-import { CAMERA } from '../config.js';
+import { CAMERA, HITFX } from '../config.js';
 import { groundAt } from '../park/terrain.js';
 import { QUARTERS } from '../park/layout.js';
 import { quarterExtent } from '../park/footprints.js';
@@ -46,6 +46,7 @@ export function createChaseCamera(camera) {
     fovBase: CAMERA.FOV_LANDSCAPE,
     drop: 0, // fun pass: 0..1, how steeply the rider is dropping (smoothed)
     shake: 0, shakeT: 9, shakeSeed: 0,
+    kickX: 0, kickZ: 0, kickT: 9, // collisions stage C7: the knockback's camera push
     lead: null, // smoothed velocity for the position lead (park axes)
     trick: 0, // 0..1 trick framing
     pitch: null, // flow: smoothed view pitch (rad)
@@ -85,6 +86,9 @@ export function createChaseCamera(camera) {
       if (!(s > 0)) return;
       st.shake = Math.max(st.shakeT < CAMERA.SHAKE_TIME ? st.shake : 0, s); st.shakeT = 0;
     },
+    /** Collisions stage C7: a knockback pushes the camera HITFX.KICK m along (nx, nz) (park axes: away from the object),
+     *  decaying over HITFX.KICK_T s. */
+    kick(nx, nz) { const h = Math.hypot(nx, nz); if (!(h > 0)) return; st.kickX = nx / h; st.kickZ = nz / h; st.kickT = 0; },
     /** Animation plan A1: a pop left the snow; the lens opens CAMERA.POP_FOV and settles. */
     onPop() { st.popT = 0; },
     update(r, dt, { portrait = false, coil = 0 } = {}) {
@@ -265,6 +269,12 @@ export function createChaseCamera(camera) {
         camera.position.x += a * Math.sin(w * 1.07);
         camera.position.y += a * Math.sin(w * 0.93 + 1.3);
         camera.rotateZ(CAMERA.SHAKE_ROLL * (a / CAMERA.SHAKE_MAX) * Math.sin(w * 0.71 + 2.1));
+      }
+      // collisions stage C7: the knockback's push (three.js z is the park's -z)
+      if (st.kickT < HITFX.KICK_T) {
+        st.kickT += dt;
+        const a = HITFX.KICK * Math.max(0, 1 - st.kickT / HITFX.KICK_T);
+        camera.position.x += st.kickX * a; camera.position.z -= st.kickZ * a;
       }
       // lens: base by orientation, wider with speed
       // portrait: the lens is at least HFOV_MIN across (a tall screen otherwise shows a narrow strip of the park)

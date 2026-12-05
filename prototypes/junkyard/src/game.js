@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -454,15 +454,19 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'hoop' && !e.through && e.rim) hud.note('RIM', 600);
       if (e.type === 'graze-end' && e.time > 0.05) hud.note(`CEILING SLIDE ${e.time.toFixed(1)} s`, 1000);
       if (e.type === 'smack') {
-        // (collisions stage C3: a dead-on hit on the snow is a KNOCKBACK; the full feedback is stage C7)
-        if (e.knockback) { hud.stamp('KNOCKBACK'); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.2); haptics.pulse(80); } else {
-          hud.stamp('SMACK'); if (FEEL.HIT_PAUSE_ALL) game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.14);
-          haptics.pulse(40);
+        // collisions stage C7 (plan 3): the shake and haptic by severity (HITFX); a knockback always pauses and
+        // pushes the camera away from the object
+        const sev = e.knockback ? 'knockback' : 'smack';
+        if (e.knockback) { hud.stamp('KNOCKBACK'); game.hitPause = FEEL.HIT_PAUSE; chase.kick(e.nx || 0, e.nz || 0); } else {
+          hud.stamp('SMACK'); if (FEEL.HIT_PAUSE_ALL) game.hitPause = FEEL.HIT_PAUSE;
         }
+        chase.shake(HITFX.SHAKE[sev]); if (HITFX.HAPTIC[sev]) haptics.pulse(HITFX.HAPTIC[sev]);
       }
-      // (stage C3: a lighter hit on the snow: a BUMP shakes a little, a CLIP barely)
-      if ((e.type === 'wall' || e.type === 'air-hit') && e.sev === 'bump') { chase.shake(0.07); haptics.pulse(15); hud.note('BUMP', 600); }
-      if ((e.type === 'wall' || e.type === 'air-hit') && e.sev === 'clip') chase.shake(0.03);
+      // (a lighter hit: a BUMP shakes a little and shows a note, a CLIP barely)
+      if ((e.type === 'wall' || e.type === 'air-hit') && (e.sev === 'bump' || e.sev === 'clip')) {
+        chase.shake(HITFX.SHAKE[e.sev]); if (HITFX.HAPTIC[e.sev]) haptics.pulse(HITFX.HAPTIC[e.sev]);
+        if (e.sev === 'bump') hud.note('BUMP', 600);
+      }
       if (e.type === 'rock-bump') { chase.shake(0.05); haptics.pulse(10); } // (C5: a low rock ridden over)
       // pipe plan P3 (2.10): the wall answers every input. At the take-off: POP, PERFECT POP or AIR with the height
       // over the lip; a lip slash names itself; a line too shallow to lock, or a locked one too slow for the lip, says
