@@ -16,14 +16,16 @@ import { bonePointWorld } from './riderFrame.js';
 import { groundAt, normalAt } from '../park/terrain.js';
 import { withShared } from './shaderLib.js';
 import { TAILS } from '../config.js';
+import { skinOf, tailColours } from './skins.js';
 
-function tailsMaterial() {
+function tailsMaterial(skin) {
+  const tc = tailColours(skin);
   return new THREE.ShaderMaterial({
     name: 'Tails',
     fog: true,
     side: THREE.DoubleSide,
     uniforms: withShared({
-      uAccent: { value: new THREE.Color(TAILS.ACCENT) }, uPrimary: { value: new THREE.Color(TAILS.PRIMARY) },
+      uAccent: { value: new THREE.Color(tc.accent) }, uPrimary: { value: new THREE.Color(tc.primary) },
       uFork: { value: TAILS.FORK }, uTip: { value: TAILS.TIP }, uInkPx: { value: TAILS.INK_PX }, uInkMin: { value: TAILS.INK_MIN },
     }),
     vertexShader: /* glsl */ `
@@ -68,7 +70,7 @@ function tailsMaterial() {
 
 const RIGHT = [1, 0, 0];
 
-export function createTailsView(scene, { low = false, cfg = TAILS } = {}) {
+export function createTailsView(scene, { low = false, cfg = TAILS, skin = skinOf() } = {}) {
   const sim = createTails(cfg);
   const S = sim.strands.length;
   sim.setLevel(0, low);
@@ -92,7 +94,7 @@ export function createTailsView(scene, { low = false, cfg = TAILS } = {}) {
   geo.setAttribute('position', posAttr);
   geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(new THREE.BufferAttribute(index, 1));
-  const mat = tailsMaterial();
+  const mat = tailsMaterial(skin);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'tails';
   mesh.frustumCulled = false;
@@ -137,8 +139,8 @@ export function createTailsView(scene, { low = false, cfg = TAILS } = {}) {
 
   return {
     mesh, sim, input, tris, material: mat,
-    /** Set the skin's colours (accent, primary): hex or THREE.Color. */
-    colours(accent, primary) { if (accent != null) mat.uniforms.uAccent.value.set(accent); if (primary != null) mat.uniforms.uPrimary.value.set(primary); },
+    /** Take a skin's colours (skins.js): the accent, and the primary at the tips. */
+    setSkin(sk) { const tc = tailColours(sk); mat.uniforms.uAccent.value.set(tc.accent); mat.uniforms.uPrimary.value.set(tc.primary); },
     update(rf, pose, adt, level = 0) {
       if (level !== sim.level) sim.setLevel(level, low);
       // the anchors: acc0, ANCHOR_SIDE either side; the shoulder line from its +x axis

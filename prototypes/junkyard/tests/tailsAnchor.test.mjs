@@ -35,3 +35,22 @@ test('tails: bonePointWorld matches the three.js rider for acc0 and head in odd 
     }
   }
 });
+
+test('tails: the scarf takes the skin\'s accent and, at the tips, its primary (default Marmalade; ?skin= in game.js)', async () => {
+  const { createTailsView } = await import('../src/render/tailsView.js');
+  const { SKINS, skinOf } = await import('../src/render/skins.js');
+  const hexOf = (c) => `#${c.getHexString().toUpperCase()}`;
+  const def = createTailsView(new THREE.Scene()).material.uniforms;
+  assert.equal(hexOf(def.uAccent.value), skinOf().accent.toUpperCase());
+  assert.equal(hexOf(def.uPrimary.value), skinOf().primary.toUpperCase());
+  for (const sk of Object.values(SKINS)) {
+    const tv = createTailsView(new THREE.Scene(), { skin: sk }), u = tv.material.uniforms;
+    assert.equal(hexOf(u.uAccent.value), sk.accent.toUpperCase(), sk.name);
+    assert.equal(hexOf(u.uPrimary.value), sk.primary.toUpperCase(), sk.name);
+    tv.setSkin(SKINS.marmalade);
+    assert.equal(hexOf(u.uAccent.value), SKINS.marmalade.accent.toUpperCase());
+  }
+  // game.js hands the view the skin it reads from ?skin=
+  const src = (await import('node:fs')).readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
+  assert.match(src, /createTailsView\(scene, \{ skin,/);
+});

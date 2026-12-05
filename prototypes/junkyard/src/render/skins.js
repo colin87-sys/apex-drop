@@ -66,4 +66,7 @@ export function hudVars(skin) {
 }
 
 /** The skin named by ?skin= (or the default). */
+/** Look plan 4.5: the scarf is the skin's accent, its last share the primary. */
+export function tailColours(skin) { return { accent: skin.accent, primary: skin.primary }; }
+
 export const skinOf = (name) => SKINS[name] || SKINS[DEFAULT_SKIN];

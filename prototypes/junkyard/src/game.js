@@ -77,7 +77,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   if (typeof document !== 'undefined') for (const [k, v] of Object.entries(hudVars(skin))) document.documentElement.style.setProperty(k, v);
   const view = createRiderView(scene, { skin: params.get('skin'), shadowKind: QUALITY[scene.userData.shadowInfo?.tier || 'medium']?.riderShadow });
   // look plan L2: the scarf (two tails from the collar; ?tails=0 leaves it out, to compare)
-  const tails = params.get('tails') !== '0' ? createTailsView(scene, { low: scene.userData.shadowInfo?.tier === 'low' }) : null;
+  const tails = params.get('tails') !== '0' ? createTailsView(scene, { skin, low: scene.userData.shadowInfo?.tier === 'low' }) : null;
   const anim = createRiderAnim();
   const riderFrame = createRiderFrame({ anim }); // the displayed rider (shared with tools/rider-jank.mjs)
   const zones = buildPopZones();
