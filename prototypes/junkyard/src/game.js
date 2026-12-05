@@ -82,6 +82,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   let score = createScore();
   const titleMode = !params.has('t') && params.get('play') !== '1';
   const hintsAlways = params.get('hints') === '1';
+  const holdFlow = params.get('flow') === '1';
   // active-reload plan R1: the timing bar (?bar=land: only at the end of an air, owner decision 1's other option)
   if (params.get('bar') === 'land') BAR.MODE = 'land';
   const barCtl = createBarController();
@@ -267,6 +268,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     const ev = rider.events;
     for (; game.scoreSeen < ev.length; game.scoreSeen++) score.event(ev[game.scoreSeen], rider);
     score.step(dt, rider);
+    // look plan L0: ?flow=1 holds FLOW on (shots and A/B of the FLOW look)
+    if (holdFlow) { score.flowOn = true; score.flowT = SCORE.FLOW_TIME; score.flow = 100; }
     // fun pass 1f: a line tag hit with a trick sprays (in the fixed step, so fast-forwards spray the same)
     if (game.playing || params.get('tagsAuto') === '1') {
       const h = tagHitAt(rider, tricking(rider), runTags);
