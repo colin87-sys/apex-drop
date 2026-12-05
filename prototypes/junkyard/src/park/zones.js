@@ -36,7 +36,7 @@ export const TOW_LINES = TOWS.map((t) => {
   return { id: t.id, gate: pts[0], release: pts[pts.length - 1], pts, length, speed: t.speed, releaseSpeed: t.release, aim: t.aim || null };
 });
 
-export const RESPAWN_POINTS = RESPAWNS.map(([px, pz]) => ({ x: px, z: pz, y: groundAt(px, pz), heading: 0 }));
+export const RESPAWN_POINTS = RESPAWNS.map(([px, pz, h]) => ({ x: px, z: pz, y: groundAt(px, pz), heading: h || 0 })); // (a point may carry its heading: the Glacier's)
 const spawnOf = (s) => ({ x: s.px, z: s.pz, y: groundAt(s.px, s.pz), heading: s.heading });
 /** The summit pad, where a run starts. */
 export const SPAWN = spawnOf(PARK.SPAWN);

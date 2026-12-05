@@ -1400,6 +1400,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     g.s += g.dir * ds;
     g.t += dt;
     const b = railAt(q, g.s, _rb);
+    // a rail (a placeholder path on a measured end) that sinks under the snow ends there: the rider leaves it at the last point above
+    if (PARAMS?.buriedRailEnds && b.y < groundAt(b.x, b.z) - PARAMS.buriedRailEnds) { g.s -= g.dir * ds; r.y = Math.max(r.y, groundAt(r.x, r.z)); leaveRail('end'); return; }
     r.vy = (b.y - r.y) / dt;
     r.x = b.x; r.y = b.y; r.z = b.z;
     r.heading = Math.atan2(b.tx * g.dir, b.tz * g.dir);
