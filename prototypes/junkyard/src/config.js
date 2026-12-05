@@ -621,6 +621,30 @@ export const BAR = {
   PERFECT_GRAB_METER: 0.05, // PERFECT GRAB (the lime block) fills the boost meter this much
 };
 
+// ---- The two timing circles (coin's feedback on the timing bar: staring at a bar at the top hides the rider). Same
+// rules, windows and scores as BAR (the bar's layout, src/sim/timingBar.js, stays the truth); only the drawing moves
+// next to the rider. PEAK: a border ring just above and ahead of the rider, an inner circle growing from R0 to the
+// border at the middle of the lime GRAB block (a tap with it on the border is PERFECT GRAB). LAND: a ring on the
+// snow at the predicted landing point, its inner circle reaching the border at the touchdown (the STOMP window).
+// Never both at once. ?bar=1 (or ?bar=land) brings the bar back instead.
+export const CIRCLES = {
+  ON: true,
+  R: 34, // CSS px: the PEAK border's radius at a REF_H px tall (short side) screen, scaled with it
+  R0: 8, // CSS px at REF_H: where the inner circle starts
+  REF_H: 390,
+  R_MIN: 28,
+  R_MAX: 52,
+  ABOVE: 1.0, // the PEAK circle's centre this many R above the rider's head on screen,
+  AHEAD: 2.2, // and this many R ahead of it (the side the rider travels to on screen; right when straight away)
+  EASE: 0.08, // s: the PEAK circle follows the rider eased over this long
+  TOP_BAND: 0.22, // never in the top centre: a centre above this share of the height ...
+  TOP_HALF: 0.14, // ... and within this share of the width of the middle moves out sideways
+  PEAK_FADE: 0.12, // s: the PEAK circle stays this long past its block (or past the grab, for its flash: HIT_HOLD)
+  HIT_HOLD: 0.28,
+  LAND_LEAD: 0.6, // s: the LAND circle shows for the last this much of an air (MIN_AIR 0.8, as the bar)
+  GAP: 0.05, // s: at least this between the PEAK circle going and the LAND circle showing
+};
+
 export const AIRFLOW = {
   TAP_GRAB: true, // false: a tap in the air is a shifty, as before (the tests' direct tricks.tap() is untouched)
   GRAB_FROM: 0.15, // s after the take-off before a tap grabs

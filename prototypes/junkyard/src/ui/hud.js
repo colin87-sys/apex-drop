@@ -13,6 +13,7 @@
 // orange rails; gold for gaps and pops).
 import { FEEL } from '../config.js';
 import { BAR_CSS, BAR_HTML, createBarView } from './timingBar.js';
+import { CIRCLE_CSS, CIRCLE_HTML, createPeakView } from './timingCircles.js';
 
 const CSS = `
 #hud { position: fixed; inset: 0; pointer-events: none; color: #fff; font-family: "JJ Spray", system-ui, sans-serif;
@@ -221,6 +222,7 @@ const CSS = `
 @keyframes jjpulse { 0%, 100% { transform: translateX(-50%) scale(1); } 50% { transform: translateX(-50%) scale(1.07); } }
 @media (orientation: portrait) { #hud .stamp { top: 15%; font-size: 32px; } #hud .grade { top: 22%; } #hud .word { top: 27%; } #hud .trickname, #hud .presslive { top: 80%; } }
 ${BAR_CSS}
+${CIRCLE_CSS}
 `;
 
 const ACCENT = { spin: '#19D3F3', flip: '#FF2E88', grab: '#B6F01E', rail: '#FF7A1A', gap: '#FFC21A', wall: '#F5C518', ground: '#1FC7D4', other: '#FFFFFF' };
@@ -309,6 +311,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     <div class="stamp"></div>
     <div class="landstamp"><b></b><small></small></div>
     ${BAR_HTML}
+    ${CIRCLE_HTML}
     <div class="trickname"><b></b><small></small></div>
     <div class="presslive"><b></b><small></small><span class="arc"><i></i></span></div>
     <div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
@@ -343,6 +346,7 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
   // the pause panel's COPY PERF: main.js answers the window event (it holds the perf overlay)
   $('.paused .copyperf').addEventListener('click', () => window.dispatchEvent(new Event('jj:perf-copy')));
   const barView = createBarView(root); // active-reload plan R1: the timing bar
+  const peakView = createPeakView(root); // the PEAK timing circle by the rider (src/ui/timingCircles.js)
   let touchNext = 0;
   // air plan LF1: what flashes is hidden on the game's clock (hud.band), so the band's queue, the landing stamp and
   // what they show agree, also under a driven clock (tools)
@@ -510,6 +514,8 @@ export function createHud({ onPause, onRestart, onGuide, sticky = false } = {}) 
     },
     /** Active-reload plan R1: the timing bar (src/ui/timingBar.js); s from its controller, null hides it. */
     timingBar(s) { barView.draw(s); },
+    /** The PEAK timing circle (src/ui/timingCircles.js createPeakView); null hides it. */
+    peakCircle(s) { peakView.draw(s); },
     /**
      * Air plan H1, active-reload plan A4 (the grab ring is gone): the corner words with the timing bar's lime block.
      * corners { tl, tr, bl, br } grab names or null; words: names (else ticks).

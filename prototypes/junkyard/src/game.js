@@ -10,8 +10,9 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES } from './config.js';
 import { createBarController } from './ui/timingBar.js';
+import { circleR, peakSpot } from './ui/timingCircles.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt, WALL_GEOM, pipeFloorAt } from './sim/rider.js';
 import { createAutopilot } from './sim/autopilot.js';
@@ -87,6 +88,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const hintsAlways = params.get('hints') === '1';
   // active-reload plan R1: the timing bar (?bar=land: only at the end of an air, owner decision 1's other option)
   if (params.get('bar') === 'land') BAR.MODE = 'land';
+  // coin's feedback: two small circles by the rider instead of the bar (CIRCLES); ?bar=1 (or ?bar=land) brings the bar back
+  const circlesOn = CIRCLES.ON && !params.has('bar');
+  const peakXY = { x: null, y: null, dir: 0 };
   const barCtl = createBarController();
   const save = loadSave();
   const restoreSpots = (sc) => { for (const id of Object.keys(save.spots)) if (id in sc.spots) sc.spots[id] = true; };
@@ -591,7 +595,32 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       const key = rider.mode === 'AIR' ? `${rider.takeoffY}|${(rider.time - rider.airTime).toFixed(2)}` : null;
       if (key && key !== game.barKey && lv && lv.T >= BAR.MIN_AIR) { game.barKey = key; game.barWords = shell.barAir(); }
       const b = barCtl.frame({ air: rider.mode === 'AIR', key, t: rider.airTime, lv, top: pk ? pk.top : null, dt: Math.min(dt, 0.1) * (freeze ? 0 : 1), portrait, labels: !!game.barWords });
-      hud.timingBar(b.draw);
+      if (!circlesOn) hud.timingBar(b.draw);
+      else {
+        // the PEAK circle just above and ahead of the rider (eased, kept in view, out of the top centre); until the
+        // LAND circle is built the bar shows the landing once the PEAK circle is gone
+        const c = b.draw && b.draw.circles, pk = c && !b.draw.gone ? c.peak : null;
+        let ps = null;
+        if (pk) {
+          const W = innerWidth, H = innerHeight, R = circleR(W, H);
+          tmpV.set(p.x, p.y + 1.6, -p.z).project(camera);
+          const hx = (tmpV.x * 0.5 + 0.5) * W, hy = (-tmpV.y * 0.5 + 0.5) * H;
+          const sp = Math.hypot(rider.vx || 0, rider.vz || 0) || 1;
+          tmpV.set(p.x + (rider.vx || 0) / sp * 3, p.y + 1.6, -(p.z + (rider.vz || 0) / sp * 3)).project(camera);
+          const ax = (tmpV.x * 0.5 + 0.5) * W, dx = ax - hx;
+          // the rider's head eased (and the side it travels to held once picked), then placed: always in view
+          const e = peakXY.x === null || freeze ? 1 : 1 - Math.exp(-Math.min(dt, 0.1) / CIRCLES.EASE);
+          peakXY.x = peakXY.x === null ? hx : peakXY.x + (hx - peakXY.x) * e;
+          peakXY.y = peakXY.y === null ? hy : peakXY.y + (hy - peakXY.y) * e;
+          if (!peakXY.dir) peakXY.dir = Math.abs(dx) < 8 ? 1 : Math.sign(dx);
+          const [tx, ty] = peakSpot([peakXY.x, peakXY.y], peakXY.dir, W, H, R);
+          ps = { x: tx, y: ty, R, ...pk, labels: !!game.barWords };
+        } else if (!b.draw || b.draw.gone) { peakXY.x = peakXY.y = null; peakXY.dir = 0; }
+        hud.peakCircle(ps);
+        const lay = barCtl.layout;
+        const peakDone = !lay || !lay.grab || rider.airTime > lay.grab[1] + CIRCLES.PEAK_FADE || (b.draw && b.draw.grabbed);
+        hud.timingBar(b.draw && !pk && (b.draw.gone || peakDone) ? b.draw : null);
+      }
       for (const c of b.cues) {
         if (c === 'lime') sfx.play('ringtick', { n: 1 });
         else if (c.startsWith('tick')) sfx.play('ringtick', { n: +c[4] });
@@ -600,6 +629,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       view.rim(b.rim === 'lime' ? 0xC6F432 : b.rim === 'gold' ? 0xFFC83D : null, Math.min(dt, 0.1));
       game.barUp = !!(b.draw && !b.draw.gone);
       game.bar = b.draw;
+      game.peakUp = !!(circlesOn && b.draw && !b.draw.gone && b.draw.circles && b.draw.circles.peak);
       let corners = null;
       if (game.barUp && game.bar.grab && !st.latches && AIRFLOW.TAP_GRAB) {
         const toeRight = !st.switchAtTakeoff;
