@@ -24,41 +24,55 @@ test('standing riding sits at neutral stretch', () => {
 
 test('a charged crouch loads the legs toward the crouch stretch', () => {
   const f = new FlowLayer();
-  run(f, { ...ground, crouch: 1 }, 1);
-  assert.ok(f.stretch < FLOW.crouchStretch + 0.05 && f.stretch > FLOW.crouchStretch - 0.1, f.stretch);
-  assert.ok(f.out.torso > 0.1, 'leans forward');
+  run(f, { ...ground, crouch: 1 }, 0.6);
+  assert.ok(f.stretch < FLOW.crouchStretch + 0.12 && f.stretch > FLOW.crouchStretch - 0.1, f.stretch);
+  assert.ok(f.out.torso > 0.08, 'leans forward');
 });
 
-test('carving pumps: loads at the apex, overshoots past neutral on release', () => {
+test('carve stretch follows lean: deeper near flat, 0.85-0.91 at full lean, straight stays tall', () => {
+  const at = (steer) => { const f = new FlowLayer(); run(f, { ...ground, steer }, 1); return f.stretch; };
+  assert.ok(at(0) > 0.98, 'straight');
+  assert.ok(at(0.25) < at(1) - 0.04, 'low lean is deeper than full lean');
+  const full = at(1);
+  assert.ok(full > 0.84 && full < 0.92, 'full lean ' + full);
+});
+
+test('wind-up builds over 0.25 s then eases off rather than holding', () => {
   const f = new FlowLayer();
-  const a = run(f, { ...ground, steer: 1 }, 1);
-  assert.ok(a.min < 0.85);
-  const b = run(f, ground, 0.6);
-  assert.ok(b.max > 1.0, `release overshoot ${b.max}`);
+  const early = run(f, { ...ground, crouch: 1 }, 0.1).o.stretch;
+  const peak = run(f, { ...ground, crouch: 1 }, 0.3).min;
+  const late = run(f, { ...ground, crouch: 1 }, 1).o.stretch;
+  assert.ok(peak < early - 0.05, 'deepens');
+  assert.ok(late > peak + 0.03, 'decays after the peak');
 });
 
 test('pop kicks above the extension, then relaxes in the air', () => {
   const f = new FlowLayer();
   run(f, { ...ground, crouch: 1 }, 0.6);
   const a = run(f, { mode: 'air', speed: 20, vy: 12, h: 0.5 }, 0.25, () => 1.2);
-  assert.ok(a.max > FLOW.popStretch, `kick ${a.max}`);
+  assert.ok(a.max > FLOW.popStretch - 0.02 && a.max < FLOW.kickerStretch - 0.05, `straight ollie tops near 1.14, got ${a.max}`);
+  const g = new FlowLayer(); run(g, { ...ground, crouch: 1 }, 0.6);
+  const k = run(g, { mode: 'air', speed: 20, steer: 1, vy: 12, h: 0.5 }, 0.25, () => 1.2);
+  assert.ok(k.max > 1.25, `turning ollie kicks higher ${k.max}`);
   const b = run(f, { mode: 'air', speed: 20, vy: 3, h: 3 }, 0.6, () => 1.2);
   assert.ok(Math.abs(b.o.stretch - FLOW.airStretch) < 0.06, b.o.stretch);
 });
 
-test('legs load before touchdown, absorb on contact (hard deeper than soft), then recover to neutral', () => {
+test('legs load before touchdown, dip on contact (worse landing deeper), hold one pose at 0.755, then recover', () => {
   const air = { mode: 'air', speed: 20, vy: -8, h: 3 };
   const mk = () => { const f = new FlowLayer(); run(f, { ...ground }, 0.2); run(f, { mode: 'air', speed: 20, vy: 8, h: 1 }, 0.8, () => 2); return f; };
   const f = mk();
   const pl = run(f, air, 0.6, (t) => Math.max(0, 0.45 - t));
   assert.equal(f.phase, 'prepareLand');
   assert.ok(Math.abs(pl.o.stretch - FLOW.prepareLandStretch) < 0.06, pl.o.stretch);
-  const soft = run(f, { ...ground, kind: 'soft', vy: -8 }, 0.25);
+  const soft = run(f, { ...ground, kind: 'soft', vy: -8 }, 0.15);
   const g = mk(); run(g, air, 0.6, (t) => Math.max(0, 0.45 - t));
-  const hard = run(g, { ...ground, kind: 'hard', vy: -25 }, 0.25);
+  const hard = run(g, { ...ground, kind: 'hard', vy: -25 }, 0.15);
   assert.ok(hard.min < soft.min - 0.05, `hard ${hard.min} soft ${soft.min}`);
   assert.ok(hard.min >= 0.5, 'never past the floor');
-  run(f, { ...ground, kind: 'soft', vy: 0 }, 1.2);
+  const held = run(f, { ...ground, kind: 'soft', vy: 0 }, 0.3);
+  assert.ok(Math.abs(held.o.stretch - FLOW.landHoldStretch) < 0.04, 'held pose ' + held.o.stretch);
+  run(f, { ...ground, vy: 0 }, 1.2);
   assert.ok(Math.abs(f.stretch - 1) < 0.02, `recovered ${f.stretch}`);
 });
 
