@@ -12,7 +12,7 @@
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
 import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT } from './config.js';
 import { createBarController } from './ui/timingBar.js';
-import { circleR, peakSpot } from './ui/timingCircles.js';
+import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt, WALL_GEOM, pipeFloorAt } from './sim/rider.js';
@@ -114,7 +114,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const restoreSpots = (sc) => { for (const id of Object.keys(save.spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
-  const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(), sticky: params.get('freeze') === '1' });
+  const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(), sticky: params.get('freeze') === '1', peakStyle: params.get('peak') === 'ring' ? 'ring' : CIRCLES.PEAK_STYLE });
   const zoneLook = createZoneLook({ scene, fx, sfx, hud, fogLock: params.has('fog') });
   const laneCues = createLaneCues();
   // controls fix: "How to trick", from the pause menu (back to the menu on a tap), and a 6 s glance on the first ride
@@ -650,6 +650,9 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         };
         let ps = null, ls = null;
         if (pk) { const [x, y] = spot(); ps = { x, y, R, ...pk, labels: !!game.barWords }; }
+        // (for the tools: the sweep's head and window arc in degrees, the LAND circle's phase)
+        game.peakSweep = pk ? sweepAngles(pk.u, pk.band, pk.lead) : null;
+        game.landPhase = ld && !gone ? landPhase(ld) : null;
         const lr = landCircle.update(ld, lv, { dt: Math.min(dt, 0.1) * (freeze ? 0 : 1), camera, portrait, viewW: W, groundAt, gone });
         if (ld && !gone && lr.fallback) {
           const [x, y] = spot();

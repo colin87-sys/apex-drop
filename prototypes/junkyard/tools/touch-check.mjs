@@ -38,6 +38,7 @@ const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return 
 const out = path.resolve(arg('out', path.join(root, 'shots', 'touch-check')));
 const only = arg('only');
 const wantShots = process.argv.includes('--shots');
+const shotOnly = arg('shot'); // --shot name,name: only these stills
 fs.mkdirSync(out, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const DEG = Math.PI / 180;
@@ -173,7 +174,8 @@ const INSTRUMENT = () => {
       // the timing circles (coin's feedback): the PEAK circle drawn, where, its state, its inner radius; the bar drawn
       ...(() => { const pc = document.querySelector('#hud .pcirc.pk.on'), pk = g.bar && g.bar.circles && g.bar.circles.peak; const m = pc && /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(pc.style.transform);
         return { peakOn: !!pc, peakXY: m ? [Math.round(+m[1]), Math.round(+m[2])] : null, peakU: pk ? +pk.u.toFixed(3) : null, peakIn: !!(pk && pk.in), peakState: pk ? pk.state : null, tbarOn: !!document.querySelector('#hud .tbar.on'),
-          landOn: !!g.landUp, landSnow: !!g.landOnSnow, landU: g.bar && g.bar.circles && g.bar.circles.land ? +g.bar.circles.land.u.toFixed(3) : null, landState: g.bar && g.bar.circles && g.bar.circles.land ? g.bar.circles.land.state : null }; })(),
+          landOn: !!g.landUp, landSnow: !!g.landOnSnow, landU: g.bar && g.bar.circles && g.bar.circles.land ? +g.bar.circles.land.u.toFixed(3) : null, landState: g.bar && g.bar.circles && g.bar.circles.land ? g.bar.circles.land.state : null,
+          peakHead: g.peakSweep ? +g.peakSweep.head.toFixed(1) : null, peakWin: g.peakSweep ? g.peakSweep.win.map((v) => +v.toFixed(1)) : null, landPhase: g.landPhase || null }; })(),
       // pipe plan P3: the lip marker drawn, and whether the rider rides up a locked wall
       lip: !!(g.lipMarker && g.lipMarker.state.on), lock: !!(r.wallRide && r.wallRide.lock && r.wallRide.ws > 0) });
   };
@@ -471,8 +473,12 @@ SCENARIOS.push({
     const top = on.filter((s) => s.peakXY && s.peakXY[1] < 0.22 * H - 1 && Math.abs(s.peakXY[0] - W / 2) < 0.14 * W - 2).length;
     const out = on.filter((s) => !s.peakXY || s.peakXY[0] < 20 || s.peakXY[0] > W - 20 || s.peakXY[1] < 20 || s.peakXY[1] > H - 20).length;
     const both = on.filter((s) => s.tbarOn).length, inBand = on.filter((s) => s.peakIn), border = inBand.some((s) => Math.abs(s.peakU - 1) < 0.08);
-    return { pass: on.length > 20 && !top && !out && !both && border,
-      actual: `${on.length} frames up from ${on.length ? on[0].air : '-'} s at ${on.length ? on[0].peakXY : '-'}; ${top} top-centre, ${out} off screen, ${both} with the bar; ${inBand.length} in the band, border reached ${border ? 'yes' : 'no'}` };
+    // the restyle (v2-circles2 3.3): the sweep's head reaches 12 o'clock in the window (within 4 degrees on some frame),
+    // and is inside the window arc exactly while the marker is in the lime block
+    const noon = inBand.some((s) => s.peakHead !== null && Math.abs(s.peakHead) <= 4);
+    const arcOk = on.filter((s) => s.peakWin && !s.peakState).every((s) => (s.peakHead >= s.peakWin[0] - 0.5 && s.peakHead <= s.peakWin[1] + 0.5) === s.peakIn || Math.min(Math.abs(s.peakHead - s.peakWin[0]), Math.abs(s.peakHead - s.peakWin[1])) < 3);
+    return { pass: on.length > 20 && !top && !out && !both && border && noon && arcOk,
+      actual: `${on.length} frames up from ${on.length ? on[0].air : '-'} s at ${on.length ? on[0].peakXY : '-'}; ${top} top-centre, ${out} off screen, ${both} with the bar; ${inBand.length} in the band, border reached ${border ? 'yes' : 'no'}; head at 12 o'clock ${noon ? 'yes' : 'no'}, head in the arc with the block ${arcOk ? 'yes' : 'no'}` };
   },
 });
 SCENARIOS.push({
@@ -692,8 +698,10 @@ async function main() {
 
 /** Stills: a diagonal cork mid-air, a grab with its hint, a three-trick chain with the HUD. */
 async function shots(browser, origin) {
-  const take = async (name, spot, play, until) => {
-    const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const want = (name) => !shotOnly || shotOnly.split(',').some((n) => name.startsWith(n));
+  const take = async (name, spot, play, until, { w = 844, h: H = 390 } = {}) => {
+    if (!want(name)) return;
+    const ctx = await browser.newContext({ viewport: { width: w, height: H }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const page = await ctx.newPage();
     await page.addInitScript(() => { try { localStorage.setItem('junkyard-jam-guide-seen', '1'); } catch { /* none */ } });
     await page.goto(`${origin}/?line=main&t=${SPOTS[spot].t}&tricks=0&drive=1`, { waitUntil: 'load' });
@@ -710,6 +718,7 @@ async function shots(browser, origin) {
   };
   // pipe plan P3 (A9): the lip marker and its ring on a locked wall: halfway up (white, wide) and in the gold band
   const takePipe = async (name, opts) => {
+    if (!want(name)) return;
     const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const page = await ctx.newPage();
     await page.addInitScript(() => { try { localStorage.setItem('junkyard-jam-guide-seen', '1'); } catch { /* none */ } });
@@ -726,6 +735,13 @@ async function shots(browser, origin) {
   await take('peak-circle-medium', 'medium', async () => {}, peakNear);
   await take('peak-circle-big', 'big', async () => {}, peakNear);
   await take('land-circle-medium', 'medium', async () => {}, () => { const b = window.__game.bar, l = b && b.circles && b.circles.land; return !!(l && l.u > 0.8); });
+  // the restyle (v2-circles2 3.3): the PEAK window open, the LAND gate (the inner ring at the gold arcs), in both orientations
+  const peakOpen = () => { const b = window.__game.bar, pk = b && b.circles && b.circles.peak; return !!(pk && pk.in && pk.u > 0.97); };
+  const landGate = () => { const b = window.__game.bar, l = b && b.circles && b.circles.land; return !!(l && l.u >= l.gold[0]); };
+  for (const [sfx, size] of [['', {}], ['-portrait', { w: 390, h: 844 }]]) {
+    await take(`peak-window-open${sfx}`, 'medium', async () => {}, peakOpen, size);
+    await take(`land-gate${sfx}`, 'medium', async () => {}, landGate, size);
+  }
   await takePipe('pipe-ring-halfway', { visit: 4, when: 'halfway' });
   await takePipe('pipe-ring-gold', { visit: 4, when: 'gold' });
   await take('cork-mid-air', 'big', (h) => h.flick(IDEAL['up-right'] + ERR['up-right']), () => { const a = window.__game.rider.tricks.state.active; return a && a.kind === 'cork' && a.progress / a.target > 0.4; });
