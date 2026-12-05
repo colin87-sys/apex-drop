@@ -8,6 +8,7 @@ import { GRIND } from '../config.js';
 /** World height of a rail control point. */
 export function railPointY(rail, px, pz, h) {
   const ref = rail.ref || 'snow';
+  if (ref === 'abs') return h; // an absolute height in the map frame (the Glacier's rails keep their measured ends)
   if (ref === 'ground') return groundAt(px, pz) + h;
   if (ref.startsWith('roof:')) return boxTop(ref.slice(5)) + h;
   return baseAt(px, pz) + h;

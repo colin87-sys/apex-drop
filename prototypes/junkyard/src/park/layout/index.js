@@ -76,3 +76,11 @@ export const BIN_RANGE = M.BIN_RANGE;
 export const SPLIT_SIGNS = M.SPLIT_SIGNS;
 // per-map engine parameters (undefined on map 1: every use is a null check, so map 1 behaves as before)
 export const PARAMS = M.PARAMS;
+// the Glacier's own lists (empty on map 1)
+export const POLES = M.POLES || [];
+export const GATES = M.GATES || [];
+export const FENCES = M.FENCES || [];
+export const LIFT = M.LIFT || null;
+export const PROPS = M.PROPS || [];
+export const MARKERS = M.MARKERS || [];
+export const STAMP_LINES = M.STAMP_LINES || [];

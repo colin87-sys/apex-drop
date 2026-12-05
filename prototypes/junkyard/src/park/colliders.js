@@ -10,7 +10,7 @@
 //      'thin'     cables, flag lines, thin posts (a touch is a WIRE TAP, never a crash)
 //      'soft'     flags and nets: never a contact, a wobble only
 // Box: { x0, x1, z0, z1, y0, y1 } (axis-aligned, park axes). Capsule: points a, b ([x, y, z]) and radius r.
-import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS, CRAGS, MAP_ID } from './layout.js';
+import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS, CRAGS, MAP_ID, POLES, FENCES, LIFT } from './layout.js';
 import { groundAt } from './terrain.js';
 import { rockTop } from './scatter.js';
 import { buttressStations } from './crags.js';
@@ -98,15 +98,15 @@ if (HOOP) {
   }
 }
 // the finish arch: two towers and the truss with its banner
-{
+if (!FINISH.noArch) {
   const f = FINISH, top = Math.max(g(f.px0, f.pz), g(f.px1, f.pz)) + f.height;
   for (const x of [f.px0 - 0.6, f.px1 + 0.6]) cap(`FIN-tower${x < 0 ? 'L' : 'R'}`, 'Finish arch tower', 'solid', [x, g(x, f.pz), f.pz], [x, top, f.pz], 0.5);
   box('FIN-beam', 'Finish arch truss and banner', 'overhead', f.px0, f.px1, f.pz - 0.5, f.pz + 0.5, top - 2.2, top + 1.0);
 }
-for (const lg of LIFT_GATES) box(`${lg.id}-beam`, 'Lift gate bar', 'overhead', lg.at[0] - 2.4, lg.at[0] + 2.4, lg.at[1] - 0.2, lg.at[1] + 0.2, g(...lg.at) + 3.0, g(...lg.at) + 3.6);
+if (MAP_ID === 'junkyard') for (const lg of LIFT_GATES) box(`${lg.id}-beam`, 'Lift gate bar', 'overhead', lg.at[0] - 2.4, lg.at[0] + 2.4, lg.at[1] - 0.2, lg.at[1] + 0.2, g(...lg.at) + 3.0, g(...lg.at) + 3.6);
 // the event kit (render/props/mainline.js places it by rule): lip flags, flood towers at the Kings and the Last Send
 for (const k of KICKERS) {
-  if (!k.zone || k.zone === 'garden') continue;
+  if (!k.zone || k.zone === 'garden' || k.noProps) continue;
   if (k.H >= 2.5 && k.W >= 5 && SKINS[skinOf(k)].flags) for (const s of [-1, 1]) { const x = k.c[0] + s * (k.W / 2 + 2.2), z = k.c[1] - 1.5; cap(`FLAG-${k.id}${s < 0 ? 'L' : 'R'}`, 'Lip flag', 'soft', [x, g(x, z), z], [x, g(x, z) + 4, z], 0.1); }
   if (/^PLX/.test(k.id)) { const x = k.c[0] - k.W / 2 - 6, z = k.c[1] + 6; cap(`TOWER-${k.id}`, 'Floodlight tower', 'solid', [x, g(x, z), z], [x, g(x, z) + 14.6, z], 0.6); }
   if (k.id === 'LSK1') for (const s of [-1, 1]) { const x = s * (k.W / 2 + 22), z = k.c[1] + 12; /* (physics audit C3: outside the Quad row, LSA10/11 land at +-16) */ cap(`TOWER-LSK1${s < 0 ? 'L' : 'R'}`, 'Floodlight tower', 'solid', [x, g(x, z), z], [x, g(x, z) + 16.6, z], 0.6); }
@@ -117,6 +117,18 @@ if (MAP_ID === 'junkyard') { // map 1's coordinates
   fence('CATCH-KINGS', [[-17, 1160], [-17, 1240], [-17, 1320], [-17, 1400], [-17, 1480]], 1.2);
   for (const s of [-1, 1]) fence(`CATCH-LS${s < 0 ? 'L' : 'R'}`, [[s * 17.6, 2115], [s * 19, 2180]], 1.2);
 }
+// the Glacier's standing features, under the same classes and laws as map 1's: the boardercross gate poles (thin posts: a
+// pole on the snow), the snow fences (a thin post at every data position, a net between them), the lift supports (solid
+// cylinders). Sizes are the plan's placeholders (7.9); the lift stations are not solid (the rider starts at the top one).
+for (const p of POLES) cap(`POLE-${p.id}`, `Gate pole ${p.id}`, 'thin', [p.px, p.py, p.pz], [p.px, p.py + p.h, p.pz], 0.05);
+for (const f of FENCES) {
+  f.posts.forEach(([x, z, y], i) => cap(`${f.id}-P${i}`, 'Fence post', 'thin', [x, y, z], [x, y + 1.2, z], 0.05, { group: f.id }));
+  for (let i = 0; i + 1 < f.posts.length; i++) {
+    const [ax, az, ay] = f.posts[i], [bx, bz, by] = f.posts[i + 1];
+    cap(`${f.id}-N${i}`, 'Net fence', 'solid', [ax, ay + 0.6, az], [bx, by + 0.6, bz], 0.55, { group: f.id });
+  }
+}
+if (LIFT) for (const s of LIFT.supports) cap(`LIFT-${s.id}`, `Lift support ${s.id}`, 'solid', [s.px, s.py, s.pz], [s.px, s.py + 12, s.pz], 0.4 * s.scale);
 export const COURT_GATE = 598; // z where the tennis court's right fence stops (a gate to its downhill end)
 // the tennis court (COURT-1): the net across it (soft) and the chain-link fence on its long sides
 for (const t of TERRAFORM) if (t.id === 'COURT-1') {
