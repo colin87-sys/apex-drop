@@ -250,7 +250,6 @@ export { baseAt };
 // and gives the powder a little more tooth; a mesh without it reads as groomed.
 import { SHARED, GLSL_COMMON, GLSL_SHADOW, withShared } from './shaderLib.js';
 import { LIGHT } from '../config.js';
-import { TRACK } from './tracks.js';
 
 export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {}) {
   return new THREE.ShaderMaterial({
@@ -258,7 +257,7 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
     fog: true,
     uniforms: withShared(),
     defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: LIGHT.SPARKLE_FADE.toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: LIGHT.GROOM_CONTRAST.toFixed(3),
-      TRACK_PZ0: TRACK.PZ0.toFixed(3), TRACK_PX0: TRACK.PX0.toFixed(3), TRACK_LEN: (TRACK.PZ1 - TRACK.PZ0).toFixed(3), TRACK_WID: (TRACK.PX1 - TRACK.PX0).toFixed(3), ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}) },
+      ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute float groom;
       attribute float ao;
@@ -282,9 +281,12 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uSunDir, uSnowSun, uSnowAway, uSnowShadow;
-      uniform float uSparkle, uTrackOn;
-      uniform sampler2D uTrack;
-      uniform vec3 uTrackTint;
+      uniform float uSparkle, uGroundOn;
+      uniform sampler2D uGround;
+      uniform vec4 uGroundRect;
+      uniform vec3 uTrackTint, uInk;
+      uniform vec3 uPaint[4];
+      uniform vec2 uStripe;
       varying vec3 vWorld;
       varying vec3 vNormal;
       varying float vGroom;
@@ -333,11 +335,31 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
         shadowCol *= 1.0 + 0.05 * cord;
         col = mix(shadowCol, col, sun);
         // board tracks: the track map darkens toward the track blue, a little more on the shadow side of the groove
-        float trk = 0.0;
-        if (uTrackOn > 0.5) {
-          vec2 tuv = vec2((-vWorld.z - TRACK_PZ0) / TRACK_LEN, (vWorld.x - TRACK_PX0) / TRACK_WID);
-          if (tuv.x > 0.0 && tuv.x < 1.0 && tuv.y > 0.0 && tuv.y < 1.0) trk = texture2D(uTrack, tuv).r;
-          col *= mix(vec3(1.0), uTrackTint * uTrackTint / (uSnowSun * uSnowSun), trk);
+        // (look plan L1) and the paint: the ground map's G field thresholded into flat colour with an ink edge, the
+        // stripe band inside it, two tones (lit, and a violet shade in shadow); no new texture fetch or noise call
+        float body = 0.0;
+        if (uGroundOn > 0.5) {
+          vec2 guv = (vec2(-vWorld.z, vWorld.x) - uGroundRect.xy) * uGroundRect.z;
+          float edgeK = smoothstep(0.0, uGroundRect.w, min(min(guv.x, 1.0 - guv.x), min(guv.y, 1.0 - guv.y)));
+          if (edgeK > 0.0) {
+            vec4 gm = texture2D(uGround, guv) * edgeK;
+            col *= mix(vec3(1.0), uTrackTint * uTrackTint / (uSnowSun * uSnowSun), gm.r);
+            if (gm.g > 0.02) {
+              float f = gm.g + (grain - 0.5) * 0.28;
+              float aa = fwidth(f) + 0.004;
+              float inkBand = max(0.13, 2.0 * fwidth(f));
+              body = smoothstep(0.30 - aa, 0.30 + aa, f);
+              float ink = smoothstep(0.30 - inkBand - aa, 0.30 - inkBand + aa, f) - body;
+              float band = smoothstep(0.62 - aa, 0.62 + aa, f) * step(0.62, fract((vWorld.x + vWorld.z) * 2.6)) * uStripe.x;
+              int slot = int(clamp(gm.b / max(edgeK, 1e-3) * 4.0, 0.0, 3.0));
+              int nextSlot = uStripe.y > 0.5 ? 3 : (slot == 2 ? 0 : slot + 1);
+              vec3 pa = slot == 0 ? uPaint[0] : slot == 1 ? uPaint[1] : slot == 2 ? uPaint[2] : uPaint[3];
+              vec3 pb = nextSlot == 0 ? uPaint[0] : nextSlot == 1 ? uPaint[1] : nextSlot == 2 ? uPaint[2] : uPaint[3];
+              vec3 pc = mix(pa, pb, band) * mix(vec3(0.55, 0.50, 0.72), vec3(1.0), sun * smoothstep(-0.05, 0.2, ndlFlat));
+              col = mix(col, pc, body);
+              col = mix(col, uInk, clamp(ink, 0.0, 1.0) * 0.92);
+            }
+          }
         }
         // contact shadow at the foot of props and in creases: toward the cast-shadow blue, never grey
         col = mix(uSnowShadow * 0.96, col, clamp(vAo, 0.0, 1.0));
@@ -358,7 +380,7 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
           float g = smoothstep(thresh, 1.0, mirror) * step(0.55, h);
           float px = fwidth(vWorld.x) + fwidth(vWorld.z);
           float sizeFade = 1.0 - smoothstep(SPARKLE_CELL * 0.8, SPARKLE_CELL * 2.5, px);
-          float fade = (1.0 - smoothstep(SPARKLE_FADE * 0.4, SPARKLE_FADE, dist)) * sizeFade * sun * tone * uSparkle;
+          float fade = (1.0 - smoothstep(SPARKLE_FADE * 0.4, SPARKLE_FADE, dist)) * sizeFade * sun * tone * uSparkle * (1.0 - body); // paint does not glitter
           col += vec3(0.9, 0.95, 1.0) * g * fade * (0.6 + 0.8 * toward);
         }
         #endif

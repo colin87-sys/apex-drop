@@ -90,7 +90,8 @@ await step('install timers', 30000, page.evaluate(() => {
   wrap(g.loop, 'advance', 'sim'); wrap(g.rider, 'step', 'sim'); wrap(g.autopilot, 'input', 'sim');
   wrap(g.score, 'event', 'sim'); wrap(g.score, 'step', 'sim');
   wrap(g.rider, 'landView', 'sim'); wrap(g.rider, 'peakOf', 'sim');
-  if (g.tracks) { wrap(g.tracks, 'feed', 'sim'); wrap(g.tracks, 'flush', 'tracksPass'); }
+  if (g.tracks) { wrap(g.tracks, 'rider', 'sim'); wrap(g.tracks, 'push', 'sim'); wrap(g.tracks, 'flush', 'tracksPass'); }
+  if (g.paint) { wrap(g.paint, 'step', 'sim'); wrap(g.paint, 'event', 'sim'); }
   wrap(g.anim, 'update', 'anim'); wrap(g.anim, 'event', 'anim'); wrap(g.view, 'applyPose', 'anim'); wrap(g.view, 'update', 'anim');
   wrap(g.chase, 'update', 'camera');
   wrap(g.fx, 'update', 'fx'); wrap(g.fx, 'event', 'fx'); wrap(g.fx, 'mist', 'fx');

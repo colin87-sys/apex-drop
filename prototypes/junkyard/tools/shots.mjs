@@ -278,7 +278,7 @@ export const SETS = {
   // look plan L0 (junkyard-proto/v2-look/FABLE-RIDER-AND-TRAIL-LOOK-PLAN.md): five moments of the main line with FLOW
   // held on (?flow=1), portrait and landscape: the before and after of the paint trail and the rider palette.
   // The autopilot does not STOMP (a touch does), so the landing is its PERFECT one after the first rail
-  paint: [['straight', 10.3], ['carve', 55.8], ['air-grab', 8.3], ['landing', 5.75], ['rail-exit', 4.95]]
+  paint: [['straight', 10.3], ['carve', 55.8], ['air-grab', 7.95], ['landing', 5.4], ['rail-exit', 4.7]]
     .flatMap(([name, t]) => ['portrait', 'landscape'].map((view) => ({ name: `paint-${name}-${view}`, q: `?line=main&t=${t}&freeze=1&flow=1`, view, wait: '__shotReady', settle: 800 }))),
   step03b: [
     { name: 'start-pad', q: '?view=look&cam=start', view: 'landscape', wait: '__shotReady' },

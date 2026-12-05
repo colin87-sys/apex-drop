@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, PAINT } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { createFixedStep } from './sim/loop.js';
 import { createRider, popZoneAt, WALL_GEOM, pipeFloorAt } from './sim/rider.js';
@@ -29,13 +29,16 @@ import { createHints, HINT_MS } from './ui/hints.js';
 import { createScore, SPOTS } from './sim/score.js';
 import { createEffects } from './render/effects.js';
 import { createTracks } from './render/tracks.js';
+import { createPaintRules, heatOf } from './render/paintRules.js';
+import { SHARED } from './render/shaderLib.js';
+import { laneTheme } from './park/layout/themes.js';
 import { createSfx } from './audio/sfx.js';
 import { createZoneLook } from './render/zoneLook.js';
 import { createLaneCues } from './sim/laneCues.js';
 import { snowAt, groundAt } from './park/terrain.js';
 import { createShell, loadSave } from './ui/shell.js';
 import { createTags } from './render/tags.js';
-import { POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT } from './park/zones.js';
+import { zoneAt, POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT } from './park/zones.js';
 import * as THREE from 'three';
 import { COLLIDERS } from './park/colliders.js';
 
@@ -77,7 +80,13 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   scene.add(lipMarker.mesh);
   const towHandle = createTowHandle(scene);
   const fx = createEffects(scene, { quality: scene.userData.shadowInfo?.tier === 'low' ? 0.5 : 1, particles: params.get('fx') !== '0' });
-  const tracks = renderer ? createTracks(renderer) : null;
+  // look plan L1: the ground map follows the rider over the whole mountain (512 on the low tier); the paint rules
+  // stamp grooves, the paint band and the landing splats into it. ?paint=0 leaves the grooves only (A/B on a phone)
+  const tracks = renderer ? createTracks(renderer, { low: scene.userData.shadowInfo?.tier === 'low' }) : null;
+  const paint = tracks ? createPaintRules({ sink: tracks.push, paint: params.get('paint') !== '0' }) : null;
+  const paintState = { px: 0, pz: 0, heading: 0, lean: 0, steer: 0, speed: 0, onSnow: false, ny: 1, heat: 0, line: false, press: null };
+  const accentC = new THREE.Color(PAINT.DEFAULT[2]);
+  let paintFrame = 0;
   const sfx = createSfx();
   let score = createScore();
   const titleMode = !params.has('t') && params.get('play') !== '1';
@@ -263,7 +272,20 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     rider.step(dt, input);
     // the board cuts the track map while it rides on snow (not on box tops, rails or in the air)
     // (feel plan 3.3: where the drawn rider is, so the idle arcs cut an S)
-    if (tracks) { const fl = riderFrame.flow.out; tracks.feed(rider.x + fl.dx, rider.z + fl.dz, rider.heading + fl.yaw, rider.lean + fl.lean, rider.mode === 'RIDE' && rider.y - snowAt(rider.x, rider.z) < 0.15); }
+    if (tracks) {
+      const fl = riderFrame.flow.out, S = paintState;
+      S.px = rider.x + fl.dx; S.pz = rider.z + fl.dz; S.heading = rider.heading + fl.yaw; S.lean = rider.lean + fl.lean;
+      S.steer = rider.steer || 0; S.speed = rider.speedNow || 0; S.press = rider.press || null;
+      S.onSnow = rider.mode === 'RIDE' && rider.y - snowAt(rider.x, rider.z) < 0.15;
+      if (S.onSnow) { // the ground's normal y (central differences, no allocation)
+        const e = 0.3, hx = groundAt(S.px + e, S.pz) - groundAt(S.px - e, S.pz), hz = groundAt(S.px, S.pz + e) - groundAt(S.px, S.pz - e);
+        S.ny = 1 / Math.sqrt(1 + (hx * hx + hz * hz) / (4 * e * e));
+      }
+      S.heat = heatOf(score.shownMul(), score.flowOn); S.line = !!score.line;
+      tracks.rider(S.px, S.pz, dt);
+      paint.step(S);
+      for (let i = game.scoreSeen; i < rider.events.length; i++) paint.event(rider.events[i], S);
+    }
     // scoring runs with the simulation (deterministic for fast-forwards)
     const ev = rider.events;
     for (; game.scoreSeen < ev.length; game.scoreSeen++) score.event(ev[game.scoreSeen], rider);
@@ -289,7 +311,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         if (game.playing || hintsAlways) shell.event(ev[game.seen]);
       }
       anim.update(dt, animState());
-      if (fxOn) fx.update(dt, rider, { flow: score.flowOn });
+      if (fxOn) fx.update(dt, rider, { streak: rider.mode === 'AIR' && (!!rider.tricks.state.grab || rider.burstT > 0), streakColor: accentC });
     }
   }
   let ffwd = false, ffEnd = 0, portraitNow = false; // (the last frame's orientation: animState also runs in the ?t= fast-forward)
@@ -566,7 +588,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     wallZones.update(rider, dt, camera);
     lipMarker.update(rider, dt, camera);
     towHandle.update(rider, p);
-    fx.update(adt, { ...rider, coilPull: pull, coilCharge: game.coilCharge || 0, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { flow: score.flowOn || rider.burstT > 0, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
+    fx.update(adt, { ...rider, coilPull: pull, coilCharge: game.coilCharge || 0, x: p.x, y: p.y, z: p.z, mode: rider.mode, grind: rider.grind, heading: rider.heading, lean: rider.lean, speedNow: rider.speedNow, vx: rider.vx, vz: rider.vz }, { streak: rider.mode === 'AIR' && (!!rider.tricks.state.grab || rider.burstT > 0), streakColor: accentC, camera, renderer, realDt: freeze ? 0 : Math.min(dt, 0.1) });
     sfx.update(rider);
     // physics audit C4: the landing prediction meets a solid or overhead object ahead (not a set piece): a heads-up,
     // once per air per object, while there is still time to steer or flip
@@ -607,7 +629,17 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       hud.grabCorners(corners, !!game.barWords); }
     // air plan H1: the upper-centre band waits through an air and AIRFLOW's quiet beat after it
     hud.band(freeze ? 0 : Math.min(dt, 0.1), rider.mode === 'AIR');
-    if (tracks) tracks.flush();
+    if (tracks) {
+      // look plan L1: the stripe band (heat from 0.5, always under FLOW: the zone's colour), the zone's paint colour,
+      // and the governor's levels (2 and up: no stripes or drops, stamps every second frame)
+      const lvl = game.lookLevel || 0, heat = paintState.heat;
+      tracks.skipOdd = lvl >= 2; paint.lite = lvl >= 2;
+      SHARED.uStripe.value.set(lvl >= 2 ? 0 : score.flowOn || heat >= PAINT.STRIPE_HEAT ? 1 : 0, score.flowOn ? 1 : 0);
+      const zn = zoneAt(rider.x, rider.z), th = laneTheme(score.lane);
+      const zc = (zn && zn.paint) || PAINT.LANE[th] || PAINT.DEFAULT[3];
+      if (zc !== game.zonePaint) { game.zonePaint = zc; SHARED.uPaint.value[3].set(zc); }
+      tracks.flush(paintFrame++);
+    }
     // tag spots: riding past one sprays it in
     if (tags) {
       // fun pass 1f: the line tags the step hit spray now
@@ -666,6 +698,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     game.seen = rider.events.length;
   };
   game.loop = loop;
+  game.paint = paint;
   game.popZoneAt = popZoneAt;
   game.guide = guide;
   game.start = start; // tools (touch-check): hand the board to the player at a chosen moment, as the first touch does

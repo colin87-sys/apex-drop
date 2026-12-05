@@ -1,6 +1,6 @@
 // Riding effects (plan, "Effects"): snow spray (a fan when carving, 40 on landing, a wall of 60 on a slash), grind
-// sparks on steel and dust on concrete, paint mist (tag spots), the FLOW ribbon, speed streaks at the screen edge,
-// and the bonk wobble driver. Particles are one Points draw call; the ribbon one mesh; streaks a 2D overlay.
+// sparks on steel and dust on concrete, paint mist (tag spots), the air streak, speed streaks at the screen edge,
+// and the bonk wobble driver. Particles are one Points draw call; the air streak one mesh; streaks a 2D overlay.
 // Reads the rider state (park axes; world z = -pz) and the rider's events.
 import * as THREE from 'three';
 import { SHARED } from './shaderLib.js';
@@ -19,7 +19,7 @@ export const FX = {
   // animation plan A1: a twin spray off both edges while the finger pulls past COIL_SPRAY_FROM, puffs a second from
   // the first to the second number by the charge; COIL_BURST puffs when a pop is kept for the lip
   COIL_SPRAY: [6, 20], COIL_SPRAY_FROM: 0.2, COIL_BURST: 14,
-  RIBBON_TIME: 1.2,
+  AIR_STREAK_TIME: 0.5, AIR_STREAK_NODES: 40, AIR_STREAK_W: 0.09, // look plan L1: the air streak (half width, m)
   FLURRY_MAX: 150, FLURRY_BOX: 22, // zone themes Z2: flakes at flurry rate 1, in a box of +-22 m around the rider
   WOBBLE_ANGLE: 0.22, WOBBLE_FREQ: 11, WOBBLE_DECAY: 3.2,
 };
@@ -102,22 +102,52 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
     }
   }
 
-  // ---- ribbon (FLOW) ----
-  const RN = 64;
-  const rPos = new Float32Array(RN * 2 * 3), rCol = new Float32Array(RN * 2 * 4);
+  // ---- the air streak (look plan L1, 2.2: the FLOW ribbon restyled): drawn only in the air while a grab or tweak is
+  // held or a boost burst is on, from the board's trailing edge, AIR_STREAK_TIME long, a constant width, opaque in the
+  // skin's accent with an ink edge drawn in its own shader and a hard-cut tail. On touchdown its last point is where
+  // the landing's splat is painted. Fixed arrays, uploaded only while it shows ----
+  const RN = FX.AIR_STREAK_NODES;
+  const rPos = new Float32Array(RN * 2 * 3), rSide = new Float32Array(RN * 2);
+  for (let i = 0; i < RN * 2; i++) rSide[i] = i % 2 ? 1 : -1;
   const rGeo = new THREE.BufferGeometry();
   rGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3).setUsage(THREE.DynamicDrawUsage));
-  rGeo.setAttribute('color', new THREE.BufferAttribute(rCol, 4).setUsage(THREE.DynamicDrawUsage));
+  rGeo.setAttribute('aSide', new THREE.BufferAttribute(rSide, 1));
   const idx = [];
   for (let i = 0; i < RN - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   rGeo.setIndex(idx);
-  const ribbon = new THREE.Mesh(rGeo, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide, depthWrite: false, fog: true }));
+  const ribbon = new THREE.Mesh(rGeo, new THREE.ShaderMaterial({
+    name: 'AirStreak', side: THREE.DoubleSide, fog: true,
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uColor: { value: new THREE.Color(PALETTE.orange) }, uInk: SHARED.uInk },
+    vertexShader: /* glsl */ `
+      attribute float aSide;
+      varying float vSide;
+      #include <fog_pars_vertex>
+      void main() {
+        vSide = aSide;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uColor, uInk;
+      varying float vSide;
+      #include <fog_pars_fragment>
+      void main() {
+        // the ink edge: at least 1.5 px, at most a fifth of the half width each side
+        float ink = step(1.0 - max(0.2, 1.5 * fwidth(vSide)), abs(vSide));
+        gl_FragColor = vec4(mix(uColor, uInk, ink), 1.0);
+        #include <fog_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
   ribbon.frustumCulled = false;
   ribbon.name = 'fx:ribbon';
   ribbon.renderOrder = 3;
+  ribbon.visible = false;
   scene.add(ribbon);
-  const trail = []; // { x, y, z, sx, sz, t }
-  const pink = new THREE.Color(PALETTE.pink), cyan = new THREE.Color(PALETTE.cyan), tmpC = new THREE.Color();
+  // the trail: a ring of RN board positions (x, y, z, heading of travel, time)
+  const trail = new Float32Array(RN * 5);
+  let trailHead = 0, trailN = 0;
 
   // ---- speed streaks: a 2D overlay ----
   const canvas = document.createElement('canvas');
@@ -246,7 +276,7 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
     },
     /** Zone themes Z2: the falling snow's rate, 0 (none) to 1 (FX.FLURRY_MAX flakes); set by the zone look. */
     flurry(rate) { flurryRate = Math.max(0, Math.min(1, rate)); },
-    update(dt, r, { flow = false, camera = null, renderer = null, realDt = dt } = {}) {
+    update(dt, r, { streak = false, streakColor = null, camera = null, renderer = null, realDt = dt } = {}) {
       time += dt;
       SHARED.uTime.value = time;
       const x = r.x, y = r.y, z = -r.z, sp = r.speedNow || 0;
@@ -364,26 +394,28 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
         F.geo.attributes.aSize.needsUpdate = true;
       }
 
-      // ribbon: board positions over the last RIBBON_TIME while FLOW is on
-      if (flow && dt > 0) trail.push({ x, y: y + 0.08, z, h: r.mode === 'AIR' ? Math.atan2(r.vx, r.vz) : r.heading, t: time });
-      while (trail.length && (time - trail[0].t > FX.RIBBON_TIME || trail.length > RN)) trail.shift();
-      for (let i = 0; i < RN; i++) {
-        const q = trail[Math.max(0, trail.length - RN + i)] || null;
-        const o = i * 2;
-        if (!q || trail.length < 2) { rCol[o * 4 + 3] = 0; rCol[o * 4 + 7] = 0; rPos.fill(0, o * 3, o * 3 + 6); continue; }
-        const age = (time - q.t) / FX.RIBBON_TIME;
-        const w = 0.16 * (1 - age);
-        const sx = Math.cos(q.h) * w, sz = Math.sin(q.h) * w; // world right of travel
-        rPos[o * 3] = q.x - sx; rPos[o * 3 + 1] = q.y; rPos[o * 3 + 2] = q.z - sz;
-        rPos[o * 3 + 3] = q.x + sx; rPos[o * 3 + 4] = q.y; rPos[o * 3 + 5] = q.z + sz;
-        tmpC.copy(pink).lerp(cyan, age);
-        for (const k of [0, 1]) {
-          rCol[(o + k) * 4] = tmpC.r; rCol[(o + k) * 4 + 1] = tmpC.g; rCol[(o + k) * 4 + 2] = tmpC.b; rCol[(o + k) * 4 + 3] = 0.9 * (1 - age);
+      // the air streak: board positions over the last AIR_STREAK_TIME while it is on, from the trailing edge
+      if (streak && dt > 0 && r.mode === 'AIR') {
+        const sp2 = Math.hypot(r.vx || 0, r.vz || 0) || 1, fx0 = (r.vx || 0) / sp2, fz0 = -(r.vz || 0) / sp2;
+        const o = ((trailHead + trailN) % RN) * 5;
+        trail[o] = x - fx0 * 0.45; trail[o + 1] = y + 0.05; trail[o + 2] = z - fz0 * 0.45; trail[o + 3] = Math.atan2(r.vx || 0, r.vz || 0); trail[o + 4] = time;
+        if (trailN < RN) trailN++; else trailHead = (trailHead + 1) % RN;
+      } else if (r.mode !== 'AIR') trailN = 0;
+      while (trailN && time - trail[trailHead * 5 + 4] > FX.AIR_STREAK_TIME) { trailHead = (trailHead + 1) % RN; trailN--; }
+      const show = trailN > 1;
+      if (show) {
+        if (streakColor) ribbon.material.uniforms.uColor.value.copy(streakColor);
+        const w = FX.AIR_STREAK_W;
+        for (let i = 0; i < RN; i++) {
+          // the oldest node first; the unused tail collapses onto the oldest (a hard cut, no fade)
+          const k = Math.max(0, i - (RN - trailN)), q = ((trailHead + k) % RN) * 5, o = i * 6;
+          const h = trail[q + 3], sx = Math.cos(h) * w, sz = Math.sin(h) * w; // world right of travel
+          rPos[o] = trail[q] - sx; rPos[o + 1] = trail[q + 1]; rPos[o + 2] = trail[q + 2] - sz;
+          rPos[o + 3] = trail[q] + sx; rPos[o + 4] = trail[q + 1]; rPos[o + 5] = trail[q + 2] + sz;
         }
+        rGeo.attributes.position.needsUpdate = true;
       }
-      rGeo.attributes.position.needsUpdate = true;
-      rGeo.attributes.color.needsUpdate = true;
-      ribbon.visible = trail.length > 1;
+      ribbon.visible = show;
 
       // streaks (fun pass 1a): count, length, width and alpha all grow from STREAK_FROM to STREAK_FULL
       const want = Math.max(0, Math.min(1, (sp - FEEL.STREAK_FROM) / (FEEL.STREAK_FULL - FEEL.STREAK_FROM)));
