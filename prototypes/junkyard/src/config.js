@@ -990,6 +990,16 @@ export const CARVE = {
   ARM_LAG: 0.25, ARM_W: 12, ARM_DAMP: 0.5, // rad, 1/s, damping ratio: both arms trail the roll's rate, one small overshoot
   RIDE_W_T: 0.18, // s, the ride layer's weight in and out
   SLASH_LEAN: 6 * Math.PI / 180, // P3: a slash leans this much further toward its side for its 0.4 s (inside the cap)
+  // P5: the pipe's walls (behind the WALL_BANK flag). On a wall the figure banks with the face under it (BANK_SHARE x
+  // the wall's angle, up to
+  // BANK_MAX, on T_BANK) and the steer's roll adds on top, scaled down by up to half as the bank grows. Off a wall
+  // into the air the bank holds at BANK_AIR of itself for up to BANK_HOLD s and comes back on the landing on the wall
+  WALL_BANK: true,
+  BANK_SHARE: 0.85,
+  BANK_MAX: 70 * Math.PI / 180,
+  BANK_AIR: 0.5,
+  BANK_HOLD: 1.2,
+  T_BANK: 0.18,
 };
 
 // ---- Feel profiles (feel plan 3.4): 'calm' is the default (the values written above); ?feel=arcade puts back the
