@@ -1258,6 +1258,20 @@ export const DEFLECT = {
   RIDER_R: 0.22, // m: the rider's radius on the snow (forgiving: drawn about 0.3)
   GRAZE_DEPTH: 0.08, // m: a contact shallower than this...
   GRAZE_ANGLE: 75, // ... at this many degrees or more is a free graze
+  // stage C3: the law on the snow (rider.js objectHit), against the objects that stand on it (GROUND_WALLS)
+  LAW: true, // off: today's look-ahead turn along the face and the slide (tests compare)
+  SAMPLE: 0.05, // m: the swept test samples the step this finely (the thinnest wall, 0.2 m, is 0.64 m inflated)
+  CLEAR: 0.02, // m: placed this far clear of the face after any response
+  AGAIN: 0.5, // s: the same object cannot respond again for this long (push out and slide only; a pole is ignored)
+  GRACE: 1.0, // s after a spawn or respawn: push out and slide only
+  POLE_SHOVE: 0.35, // m: a pole's sideways shove, at most
+  BUMP_STAGGER: 0.25, // s
+  KNOCK_EXIT: 7, // m/s: the knock's exit speed...
+  KNOCK_EXIT_OUT: 20, // ... along the face, this many degrees outward
+  KNOCK_EXIT_RAY: 4, // m of exit checked clear (else the other side, else straight back)
+  KNOCK_STEER: 0.2, // a steer held over this during the knock picks the exit side
+  BOXED_N: 3, // this many knockbacks...
+  BOXED_T: 4, // ... inside this many seconds: respawn('boxed')
 };
 
 // World objects (junkyard-proto/v2-objects/FABLE-WORLD-OBJECTS-PLAN.md 4.1, stage W1): the sensors of

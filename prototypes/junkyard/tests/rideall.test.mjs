@@ -48,9 +48,10 @@ const KNOWN = [
   ['GDA1', 'crash-after', 'layout: steering back to the Garden line from the side rail cuts across container D2'],
   // physics audit (launch law, cased landings, snow walls): new on the re-measured physics, each a layout call for the
   // L4 pass (the airs are shorter and flatter, so landings and gaps tuned on the old launches moved)
+  ['BFB3', 'crash-after', 'stage C3: the harness steers straight back to the line through BF-CHALET4, a wall on the snow (its downhill side now reaches the snow on the slope)'],
+  ['CTA2', 'crash', 'harness (N3) and stage C3: the fallback start is the main line at pz 267, 300 m above it, and that route meets BF-CHALET4 and TREE@69,423'],
   ['BFF2', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-TRUCK2, now a wall on the snow'],
   ['BFB5', 'crash-after', 'physics audit C3: the harness steers straight back to the line through BF-TRUCK1, now a wall on the snow'],
-  ['Q2', 'crash', 'physics audit C3: the harness cuts straight from gardenRight through crane C2\'s mast (the line itself passes 6 m clear)'],
   ['GDA6', 'dead-after', 'physics audit C3: 5.4 s to the next hit after sliding round a wall on the way back'],
   ['WRB9', 'flat-landing', 'physics audit L4: the popped air off its kicker lands 1.25 s onto 8.4 degrees'],
   ['BFM4', 'dead-after', 'physics audit L4: 5.3 s to CRK2 (the shorter air lands further from it)'],
@@ -63,7 +64,6 @@ const KNOWN = [
   ['FKA7', 'land-on-rail', 'physics audit L4: the hoop\'s popped air lands on rail FKB2 (was a flat landing)'],
   // stage N3 (FABLE-NATURAL-AND-OBJECTS-ROUND2-PLAN 4.3, 4.4): the transfer rails take the line points these starts used
   ['CTR1', 'crash-after', 'harness (N3): the gas main CTR9 now fills the courts bench at pz 504 to 518, where its start was; from higher up the courts line meets CTK0 and CTR9 first, so the start falls back to the main line at pz 343'],
-  ['CTA2', 'crash', 'harness (N3): as CTR1, the fallback start is the main line at pz 267, 300 m above it'],
   ['CTA2', 'crash-after', 'harness (N3): as CTR1'],
   ['BTA21', 'crash', 'harness (N3): blockRight\'s Hop bar BTR10 (pz 725 to 739) takes the line point at pz 721 its start used; the fallback is the main line at pz 655, across the Block Hop container'],
   ['YDR7', 'slow-out', 'layout (N3): the idle rider grinds the Plumb bar YDR8 first and reaches the Crate bar at 33 km/h, so it leaves at the grind minimum, 29 km/h (a player can pop YDR8 to YDR7: gapTo)'],

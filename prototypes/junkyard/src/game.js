@@ -454,9 +454,15 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'hoop' && !e.through && e.rim) hud.note('RIM', 600);
       if (e.type === 'graze-end' && e.time > 0.05) hud.note(`CEILING SLIDE ${e.time.toFixed(1)} s`, 1000);
       if (e.type === 'smack') {
-        hud.stamp('SMACK'); if (FEEL.HIT_PAUSE_ALL) game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.14);
-        haptics.pulse(40);
+        // (collisions stage C3: a dead-on hit on the snow is a KNOCKBACK; the full feedback is stage C7)
+        if (e.knockback) { hud.stamp('KNOCKBACK'); game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.2); haptics.pulse(80); } else {
+          hud.stamp('SMACK'); if (FEEL.HIT_PAUSE_ALL) game.hitPause = FEEL.HIT_PAUSE; chase.shake(0.14);
+          haptics.pulse(40);
+        }
       }
+      // (stage C3: a lighter hit on the snow: a BUMP shakes a little, a CLIP barely)
+      if (e.type === 'wall' && e.sev === 'bump') { chase.shake(0.07); haptics.pulse(15); }
+      if (e.type === 'wall' && e.sev === 'clip') chase.shake(0.03);
       // pipe plan P3 (2.10): the wall answers every input. At the take-off: POP, PERFECT POP or AIR with the height
       // over the lip; a lip slash names itself; a line too shallow to lock, or a locked one too slow for the lip, says
       // so (the first two times each)

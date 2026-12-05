@@ -11,7 +11,8 @@
 // Input: { steer (-1..1), pop (one step: a tap or flick up on the ground or a rail), press (held drag-down),
 // flipPress (one step: flick down on a rail), flick (one step: a direction, in the air or popping off a rail),
 // tap (one step: in the air), slash (one step), hold (held), grab (indy | method | tail | mute | stalefish) }.
-import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, SET, JIB, LANDING, AIRFLOW, BAR, TRICK } from '../config.js';
+import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, DEFLECT, SET, JIB, LANDING, AIRFLOW, BAR, TRICK } from '../config.js';
+import { deflect, knockOf, freeGraze } from './deflect.js';
 import { barLayout } from './timingBar.js';
 import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM } from '../park/layout.js';
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
@@ -309,6 +310,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     stuckT: 0,
     wall: null, // { target, left, id } while turning along a wall
     wallCooldown: 0,
+    // stage C3 (FABLE-OBJECT-COLLISION-PLAN.md 2.2): the law on the snow. The knock state is plain numbers (no
+    // allocation): knockT s left, the back velocity, the face's normal and the side the hit glanced to
+    knockT: 0, knockVx: 0, knockVz: 0, knockNx: 0, knockNz: 0, knockSide: 0, knockWin: -9, knockCount: 0,
+    hitId: null, hitAt: -9, // the last object that responded (it cannot again for DEFLECT.AGAIN s)
+    hitGrace: 0, // s left of push-out-only after a respawn
     events: [],
     stats: { pumps: 0, bursts: 0, respawns: 0, laps: 0, takeoffs: 0, landings: 0, minSpeed: Infinity, invalid: 0, walls: 0, hops: 0, grinds: 0, gaps: 0, bonks: 0, tows: 0, lifts: 0 },
     // this run (park v2): from the drop-in (or the lift) to the finish arch; `chain` is the TRIPLE CROWN's progress
@@ -393,6 +399,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.slowT = 0; r.pushing = false; r.popAt = null; r.popDir = null; r.prewind = null; r.leanRing.length = 0; r.duckT = 0;
     r.vy = groundVy(r);
     r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
+    r.knockT = 0; r.hitGrace = DEFLECT.GRACE;
     r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
     jib.groundEnd('respawn');
     emit({ type: 'respawn', reason, wipe: RIDE.RESPAWN_WIPE });
@@ -590,6 +597,8 @@ export function createRider({ spawn = SPAWN } = {}) {
         emit({ type: 'hop', solid: w.id });
         return;
       }
+      // stage C3 (plan D7): no turn along an object's face; the rider meets it and the law answers (objectHit)
+      if (DEFLECT.LAW) continue;
       const along = dx * k.tx + dz * k.tz;
       const sgn = Math.abs(along) > 0.05 ? Math.sign(along) : 1;
       r.wall = { target: Math.atan2(k.tx * sgn, k.tz * sgn), left: RIDE.WALL_TURN_TIME, id: w.id };
@@ -614,10 +623,185 @@ export function createRider({ spawn = SPAWN } = {}) {
     return null;
   }
 
+  // ---- stage C3 (FABLE-OBJECT-COLLISION-PLAN.md 2 and 4): objects on the snow answer with the law ----
+  // gapTo: the plan distance from (x, z) to a wall's face (negative inside), its outward normal in GNX, GNZ. A round
+  // object (a trunk, a mast) is a circle, a box a box, a fence a segment with its thickness. No allocation.
+  let GNX = 0, GNZ = 0;
+  function gapTo(w, x, z) {
+    if (w.round) {
+      const dx = x - w.round.x, dz = z - w.round.z, d = Math.sqrt(dx * dx + dz * dz);
+      if (d > 1e-9) { GNX = dx / d; GNZ = dz / d; } else { GNX = 0; GNZ = -1; }
+      return d - w.round.r;
+    }
+    if (w.kind === 'box') {
+      const qx = Math.min(w.px1, Math.max(w.px0, x)), qz = Math.min(w.pz1, Math.max(w.pz0, z));
+      const dx = x - qx, dz = z - qz, d = Math.sqrt(dx * dx + dz * dz);
+      if (d > 1e-9) { GNX = dx / d; GNZ = dz / d; return d; }
+      // inside: out through the nearest face
+      const a = x - w.px0, b = w.px1 - x, c = z - w.pz0, e = w.pz1 - z, m = Math.min(a, b, c, e);
+      if (m === a) { GNX = -1; GNZ = 0; } else if (m === b) { GNX = 1; GNZ = 0; } else if (m === c) { GNX = 0; GNZ = -1; } else { GNX = 0; GNZ = 1; }
+      return -m;
+    }
+    const [ax, az] = w.a, [bx, bz] = w.b, ex = bx - ax, ez = bz - az, L2 = ex * ex + ez * ez || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * ex + (z - az) * ez) / L2)), dx = x - (ax + ex * t), dz = z - (az + ez * t);
+    const d = Math.sqrt(dx * dx + dz * dz);
+    if (d > 1e-9) { GNX = dx / d; GNZ = dz / d; } else { GNX = -ez / Math.sqrt(L2); GNZ = ex / Math.sqrt(L2); }
+    return d - w.half;
+  }
+  /** Is a wall in reach of a body with its feet at footY at (x, z) (not under it, not over it, not hopped over)? */
+  function wallInReach(w, x, z, footY) {
+    if (x < w.px0 - 1 || x > w.px1 + 1 || z < w.pz0 - 1 || z > w.pz1 + 1) return false;
+    // (a fence follows the snow under it: a long segment's straight line between its ends does not)
+    // (and a box that stands on the snow reaches down to it on a slope: its y0 is the snow at its centre)
+    const y0 = w.kind === 'box' ? Math.min(w.y0, groundAt(x, z)) : groundAt(x, z), y1 = w.kind === 'box' ? w.y1 : y0 + 2 * w.r;
+    return !(footY + 1.5 < y0 || y1 - footY <= RIDE.BOX_HOP_MIN);
+  }
+  /** Is the ray from (x, z) along (dx, dz) clear of every object for `len` m? */
+  function rayClear(x, z, dx, dz, len, footY) {
+    for (let t = 0.25; t <= len; t += 0.25) {
+      const px = x + dx * t, pz = z + dz * t;
+      for (const w of wallsNear(pz)) if (wallInReach(w, px, pz, footY) && gapTo(w, px, pz) <= DEFLECT.RIDER_R) return false;
+    }
+    return true;
+  }
+
+  /**
+   * The step from (ox, oz) to (nx, nz) swept against the objects on the snow (no tunnelling: sampled every
+   * DEFLECT.SAMPLE m against each face inflated by the rider's radius). The first contact answers with the law:
+   * CLIP, BUMP, SMACK (heading and speed from sim/deflect.js), a POLE's nudge, or a KNOCKBACK (the knock state). Inside
+   * already, in the grace after a respawn, in a knock, or the same object again within DEFLECT.AGAIN s: push out and
+   * slide only. Returns [x, z, blocked] or null when the step meets nothing.
+   */
+  function objectHit(ox, oz, nx, nz, footY) {
+    const R = DEFLECT.RIDER_R, mx = nx - ox, mz = nz - oz;
+    const n = Math.max(1, Math.ceil(Math.sqrt(mx * mx + mz * mz) / DEFLECT.SAMPLE));
+    let hw = null, hs = 2, hnx = 0, hnz = 0, hg = 0, inside = false;
+    for (const w of wallsNear(nz)) {
+      if (Math.max(ox, nx) < w.px0 - R - 0.1 || Math.min(ox, nx) > w.px1 + R + 0.1 || Math.max(oz, nz) < w.pz0 - R - 0.1 || Math.min(oz, nz) > w.pz1 + R + 0.1) continue;
+      if (!wallInReach(w, nx, nz, footY)) continue;
+      const again = w.id === r.hitId && r.time - r.hitAt < DEFLECT.AGAIN;
+      if (again && w.thick === 'pole') continue; // a pole is ignored once it has nudged
+      const g0 = gapTo(w, ox, oz);
+      if (g0 <= R) { // already touching: out along its normal, the rest of the step slid along the face
+        if (hs > 0 || !inside) { hw = w; hs = 0; hnx = GNX; hnz = GNZ; hg = g0; inside = true; }
+        continue;
+      }
+      for (let i = 1; i <= n && i / n < hs; i++) {
+        const s = i / n, g = gapTo(w, ox + mx * s, oz + mz * s);
+        if (g <= R) { hw = w; hs = s; hnx = GNX; hnz = GNZ; hg = g; break; }
+      }
+    }
+    if (!hw) return null;
+    const w = hw, sFree = inside ? 0 : hs - 1 / n;
+    let px = ox + mx * sFree, pz = oz + mz * sFree;
+    const vx = Math.sin(r.heading) * r.speed, vz = Math.cos(r.heading) * r.speed;
+    const slide = () => {
+      // the rest of the step without its part into the face, then clear of it
+      const rx = mx * (1 - sFree), rz = mz * (1 - sFree), into = -(rx * hnx + rz * hnz);
+      let qx = px + rx + (into > 0 ? into * hnx : 0), qz = pz + rz + (into > 0 ? into * hnz : 0);
+      const g = gapTo(w, qx, qz);
+      if (g < R + DEFLECT.CLEAR) { qx += GNX * (R + DEFLECT.CLEAR - g); qz += GNZ * (R + DEFLECT.CLEAR - g); }
+      return [qx, qz, true];
+    };
+    if (inside || r.hitGrace > 0 || r.knockT > 0 || (w.id === r.hitId && r.time - r.hitAt < DEFLECT.AGAIN)) return slide();
+    // the thumb steering away from the object reads the hit more glancing (plan 2.4)
+    const turnX = Math.cos(r.heading), turnZ = -Math.sin(r.heading); // where a positive steer turns the travel
+    const away = Math.abs(r.steer) > 0.2 && r.steer * (turnX * hnx + turnZ * hnz) > 0;
+    const o = deflect(vx, 0, vz, hnx, 0, hnz, w.thick, { away });
+    if (o.leaving || freeGraze(R - hg, o.th)) return slide();
+    r.hitId = w.id; r.hitAt = r.time;
+    // clear of the face
+    const g = gapTo(w, px, pz);
+    if (g < R + DEFLECT.CLEAR) { px += GNX * (R + DEFLECT.CLEAR - g); pz += GNZ * (R + DEFLECT.CLEAR - g); }
+    const sev = o.sev, out = { x: o.vx, z: o.vz, speed: o.speed, turned: o.turned, I: o.I, th: o.th };
+    if (w.thick === 'pole') {
+      // a pole never reflects: the law's nudge and speed, and a sideways shove past it (then it is ignored)
+      const rr = w.round ? w.round.r : 0.1, b = w.round ? (px - w.round.x) * turnX + (pz - w.round.z) * turnZ : 0;
+      const side = b >= 0 ? 1 : -1, shove = Math.max(0, Math.min(DEFLECT.POLE_SHOVE, R + rr - Math.abs(b)));
+      px += turnX * side * shove; pz += turnZ * side * shove;
+      if (out.speed > 1e-6) r.heading = Math.atan2(out.x, out.z);
+    } else if (sev === 'knockback') {
+      startKnock(w, hnx, hnz, vx, vz, out.speed);
+    } else if (out.turned >= DEFLECT.KNOCK_TURN) {
+      // a slow square hit (a BUMP or a CLIP that comes straight back): no knock, but out along the face as a knock
+      // leaves (never riding back up the hill)
+      r.knockNx = hnx; r.knockNz = hnz; r.knockSteer = Math.abs(r.steer) > DEFLECT.KNOCK_STEER ? r.steer : 0;
+      const tang = vx * -hnz + vz * hnx;
+      r.knockSide = Math.abs(tang) > 0.05 * hyp(vx, vz) ? Math.sign(tang) : 0;
+      r.x = px; r.z = pz;
+      knockExit(false);
+    } else {
+      // out along the law's direction, at least OUT_MIN m/s away from the face
+      let ex = out.x, ez = out.z;
+      const outward = ex * hnx + ez * hnz;
+      if (outward < 1.5) { ex += hnx * (1.5 - outward); ez += hnz * (1.5 - outward); }
+      r.heading = Math.atan2(ex, ez);
+    }
+    if (sev !== 'knockback') r.speed = clamp(out.speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+    if (sev !== 'knockback' && w.thick !== 'pole' && out.turned >= DEFLECT.KNOCK_TURN) r.speed = Math.max(r.speed, DEFLECT.KNOCK_EXIT);
+    r.wall = null;
+    if (sev === 'bump') r.stagger = Math.max(r.stagger, DEFLECT.BUMP_STAGGER);
+    const hard = sev === 'smack' || sev === 'knockback';
+    if (hard) { r.stagger = COLLIDE.STAGGER; r.stats.smacks = (r.stats.smacks || 0) + 1; r.wallSmackAt = r.time; }
+    r.stats.walls++;
+    emit({ type: 'wall', solid: w.id, object: true, sev, smack: hard, thick: w.thick, mat: w.mat, I: out.I, turned: out.turned });
+    if (hard) emit({ type: 'smack', id: w.id, kind: 'solid', part: 'body', ground: true, inverted: false, knockback: sev === 'knockback', speed: out.I, lost: Math.max(0, hyp(vx, vz) - out.speed), cancelled: false, x: r.x, y: r.y, z: r.z, nx: hnx, ny: 0, nz: hnz });
+    if (sev === 'knockback') {
+      if (r.time - r.knockWin > DEFLECT.BOXED_T) { r.knockWin = r.time; r.knockCount = 0; }
+      if (++r.knockCount >= DEFLECT.BOXED_N) { r.knockCount = 0; respawn('boxed'); return [r.x, r.z, false]; }
+    }
+    return [px, pz, false];
+  }
+
+  /** The knock state (plan 2.2): slide back from the face, the board still facing it, then out along the face. */
+  function startKnock(w, nx, nz, vx, vz, vOut) {
+    const k = knockOf(vOut);
+    r.knockT = k.T;
+    r.knockVx = nx * k.vb; r.knockVz = nz * k.vb;
+    r.knockNx = nx; r.knockNz = nz;
+    // the side the hit glanced to (the tangent (-nz, nx) is side +1)
+    const tang = vx * -nz + vz * nx;
+    r.knockSide = Math.abs(tang) > 0.05 * hyp(vx, vz) ? Math.sign(tang) : 0;
+    r.knockSteer = 0;
+    r.speed = k.vb;
+  }
+  /** One step of the knock: returns the move; at its end, the exit heading and speed. */
+  function knockStep(dt) {
+    if (Math.abs(r.steer) > DEFLECT.KNOCK_STEER) r.knockSteer = r.steer;
+    const mx = r.knockVx * dt, mz = r.knockVz * dt, f = Math.exp(-dt / DEFLECT.KNOCK_TAU);
+    r.knockVx *= f; r.knockVz *= f;
+    r.speed = Math.max(1, hyp(r.knockVx, r.knockVz));
+    r.knockT -= dt;
+    if (r.knockT <= 0) knockExit();
+    return [mx, mz];
+  }
+  function knockExit(knocked = true) {
+    r.knockT = 0;
+    const nx = r.knockNx, nz = r.knockNz, c = Math.cos(DEFLECT.KNOCK_EXIT_OUT * Math.PI / 180), s = Math.sin(DEFLECT.KNOCK_EXIT_OUT * Math.PI / 180);
+    // side: the steer held during the knock, else the side the hit glanced to, else downhill (+z)
+    let side;
+    if (r.knockSteer) { const tx = Math.cos(r.heading), tz = -Math.sin(r.heading); side = Math.sign(r.knockSteer * (tx * -nz + tz * nx)) || 1; }
+    else if (r.knockSide) side = r.knockSide;
+    else side = nx >= 0 ? 1 : -1; // the tangent (-nz, nx) points downhill when nx > 0
+    let ex = 0, ez = 0, found = false;
+    for (const sd of [side, -side]) {
+      ex = -nz * sd * c + nx * s; ez = nx * sd * c + nz * s;
+      if (rayClear(r.x, r.z, ex, ez, DEFLECT.KNOCK_EXIT_RAY, r.y)) { found = true; break; }
+    }
+    if (!found) { ex = nx; ez = nz; } // both blocked: straight back
+    r.heading = Math.atan2(ex, ez);
+    r.speed = DEFLECT.KNOCK_EXIT;
+    if (knocked) emit({ type: 'knock-exit', heading: r.heading });
+  }
+
   /** Never move into a box whose top is out of reach: slide along its wall instead. */
   function blockSolids(ox, oz, nx, nz, footY) {
     // physics audit C3: never into an object that stands on the snow; slide along its face, and a hard hit is a smack
-    const w = wallAt(nx, nz, footY);
+    if (DEFLECT.LAW) {
+      const h = objectHit(ox, oz, nx, nz, footY);
+      if (h) return h;
+    }
+    const w = DEFLECT.LAW ? null : wallAt(nx, nz, footY);
     if (w && wallSpan(w, nx, nz)[1] - footY > RIDE.BOX_HOP_MAX + 0.1) {
       const n = wallDist(w, ox, oz), mx = nx - ox, mz = nz - oz, into = -(mx * n.nx + mz * n.nz);
       const sx = into > 0 ? mx + into * n.nx : mx, sz = into > 0 ? mz + into * n.nz : mz;
@@ -1726,6 +1910,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     const target = clamp(input.steer || 0, -1, 1);
     r.steer += clamp(target - r.steer, -RIDE.STEER_FOLLOW * dt, RIDE.STEER_FOLLOW * dt);
     r.wallCooldown = Math.max(0, r.wallCooldown - dt);
+    r.hitGrace = Math.max(0, r.hitGrace - dt);
     if (Math.abs(input.steer || 0) >= PIPE.ASSIST_STEER) r.steerAt = r.time;
 
     if (input.slash) emit({ type: 'slash' });
@@ -1824,7 +2009,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.mode !== MODE.RIDE) return;
 
     // heading: wall turn, else steer plus assists, plus the line magnet when the finger is nearly still
-    if (r.wall) {
+    // (stage C3: during a knock the board keeps facing the object; the steer only picks the exit side)
+    if (r.knockT > 0) { /* held */ } else if (r.wall) {
       const k = Math.min(1, dt / Math.max(dt, r.wall.left));
       r.heading = wrap(r.heading + wrap(r.wall.target - r.heading) * k);
       r.wall.left -= dt;
@@ -1845,23 +2031,26 @@ export function createRider({ spawn = SPAWN } = {}) {
     }
     r.lean = RIDE.LEAN_MAX * r.steer;
 
-    // speed
-    const slope = slopeAlong(r.x, r.z, r.heading);
-    if (!garden) pump(dt);
-    r.speed += accel(slope, garden) * dt;
-    if (r.pressDrag) r.speed = Math.max(Math.min(r.speed, JIB.PRESS_DRAG_ABOVE), r.speed - r.pressDrag * dt); // never under PRESS_DRAG_ABOVE
-    r.speed = clamp(r.speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+    // speed (stage C3: a knock slides back at its own speed, exempt from the floor)
+    const knock = r.knockT > 0 ? knockStep(dt) : null;
+    if (!knock) {
+      const slope = slopeAlong(r.x, r.z, r.heading);
+      if (!garden) pump(dt);
+      r.speed += accel(slope, garden) * dt;
+      if (r.pressDrag) r.speed = Math.max(Math.min(r.speed, JIB.PRESS_DRAG_ABOVE), r.speed - r.pressDrag * dt); // never under PRESS_DRAG_ABOVE
+      r.speed = clamp(r.speed, RIDE.SPEED_MIN, RIDE.SPEED_MAX);
+    }
 
     // move
     const ox = r.x, oz = r.z;
-    let nx = ox + Math.sin(r.heading) * r.speed * dt, nz = oz + Math.cos(r.heading) * r.speed * dt;
+    let nx = knock ? ox + knock[0] : ox + Math.sin(r.heading) * r.speed * dt, nz = knock ? oz + knock[1] : oz + Math.cos(r.heading) * r.speed * dt;
     let hit, along;
     [nx, nz, hit, along] = clampEdges(nx, nz);
     if (hit === 'x') r.heading = Math.cos(r.heading) >= 0 ? along : wrap(along + Math.PI);
     if (hit === 'z') r.heading = (Math.sin(r.heading) >= 0 ? 1 : -1) * Math.PI / 2;
     let blocked;
     [nx, nz, blocked] = blockSolids(ox, oz, nx, nz, r.y);
-    if (blocked) { const mx = nx - ox, mz = nz - oz; if (mx * mx + mz * mz > 1e-10) r.heading = Math.atan2(mx, mz); }
+    if (blocked && !(r.knockT > 0)) { const mx = nx - ox, mz = nz - oz; if (mx * mx + mz * mz > 1e-10) r.heading = Math.atan2(mx, mz); }
     r.seamStep = null;
     [nx, nz] = sideWalls(ox, oz, nx, nz, dt);
 

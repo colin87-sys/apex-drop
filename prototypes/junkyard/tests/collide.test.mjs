@@ -177,28 +177,26 @@ test('C3 lines with a PERFECT POP in every gold zone: no smack and no object hit
   assert.deepEqual(bad, []);
 });
 
-test('C3 on the snow: riding into the dump truck is a wall (slide along, a smack when hard), never inside it', () => {
+test('C3 on the snow: riding into the dump truck at 45 degrees is a BUMP at 8 m/s and a SMACK at 20 (stage C3: the law, no look-ahead turn), never inside it', () => {
   const w = GROUND_WALLS.find((q) => q.id === 'BF-TRUCK2');
   assert.ok(w, 'the truck is a ground wall');
-  // the look-ahead turns a rider who sees it coming; with that turn spent (`wallCooldown`, a rider just off another
-  // wall) the hit itself is met: a smack at 20 m/s
-  for (const [v, hard] of [[8, false], [20, false], [20, true]]) {
+  for (const [v, sev] of [[8, 'bump'], [20, 'smack']]) for (const spent of [false, true]) {
     const z = (w.pz0 + w.pz1) / 2, x = w.px0 - 6;
     const r = createRider({ spawn: { x, z: z - 6, heading: Math.PI / 4 } });
     r.speed = v;
-    if (hard) r.wallCooldown = 5;
+    if (spent) r.wallCooldown = 5; // the old look-ahead spent: the same answer (it no longer turns the rider at objects)
     const ev = [];
     let inside = 0;
     for (let t = 0; t < 2.5; t += DT) {
-      r.speed = Math.max(r.speed, 0); // ride on whatever the snow gives
       r.step(DT, {});
       ev.push(...r.events); r.events.length = 0;
       if (r.mode === 'RIDE' && wallAt(r.x, r.z, r.y)) inside++;
     }
     assert.equal(inside, 0, `${v} m/s: inside for ${inside} steps`);
-    assert.ok(ev.some((e) => e.type === 'wall' && e.solid === 'BF-TRUCK2'), `${v} m/s: a wall event`);
-    if (hard) assert.ok(r.stagger > 0 || ev.some((e) => e.type === 'land'), 'staggered or already landed on');
-    assert.equal(ev.some((e) => e.type === 'smack' && e.ground && e.id === 'BF-TRUCK2'), hard, `${v} m/s: smack ${hard}`);
+    const hit = ev.find((e) => e.type === 'wall' && e.solid === 'BF-TRUCK2');
+    assert.ok(hit, `${v} m/s: a wall event`);
+    assert.equal(hit.sev, sev, `${v} m/s: ${hit.sev}`);
+    assert.equal(ev.some((e) => e.type === 'smack' && e.ground && e.id === 'BF-TRUCK2'), sev === 'smack', `${v} m/s: smack`);
     assert.equal(r.stats.respawns, 0);
   }
 });
@@ -213,16 +211,19 @@ test('C3 the predictor: at the take-off, r.landing.hit names the object the air 
     const r = createRider({ spawn: { x: e.x - Math.sin(e.dir) * 6, z: e.z - Math.cos(e.dir) * 6, heading: e.dir + (rnd() - 0.5) * 0.8 } });
     const v = 8 + rnd() * 30;
     r.speed = v;
-    let pred, touched = null, air = false;
+    let pred, touched = null, air = false, bounced = false;
     for (let t = 0; t < 7; t += DT) {
       if (!air) r.speed = v;
       r.step(DT, {});
       if (r.mode === 'AIR' && !air) { air = true; pred = r.landing.hit; }
-      for (const q of r.events) if (air && !touched && (q.type === 'smack' || (q.type === 'graze' && (q.how === 'tap' || q.how === 'roof')))) touched = q.id;
+      // (stage C3: a run-up that meets an object on the snow, such as G-GL3's trunk beside the Pillow, takes off
+      // off the bounce: not a predictor case)
+      for (const q of r.events) if (q.type === 'wall' && q.sev && q.sev !== 'none') bounced = true;
+      for (const q of r.events) if (air && !touched && !q.ground && (q.type === 'smack' || (q.type === 'graze' && (q.how === 'tap' || q.how === 'roof')))) touched = q.id;
       r.events.length = 0;
       if (air && r.mode !== 'AIR') break;
     }
-    if (!air || (r.mode === 'AIR' && !touched)) continue; // no air, or one still flying when the 7 s run ends
+    if (!air || bounced || (r.mode === 'AIR' && !touched)) continue; // no air, or one still flying when the 7 s run ends
     const p = pred && (pred.cls === 'solid' || pred.cls === 'overhead') ? pred.id : null;
     if (p) hits++;
     if (p !== touched) bad.push(`${k.id} at ${v.toFixed(1)}: predicted ${p}, touched ${touched}`);

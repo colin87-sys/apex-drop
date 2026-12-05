@@ -11,12 +11,12 @@ const C = census();
 // world-object parts flagged solid that no collider carries (the fir gates, the pass firs, the Lone Birch, the pass
 // rocks, the cairns): none since stage C2 made them solid
 const GHOSTS = [];
-// ground walls thinner than one step at the speed cap (38 m/s at 120 Hz): stage C3's swept test
-const THIN_WALLS = ['TR-FENCE', 'PL-PANEL'];
+// ground walls thinner than one step at the speed cap (38 m/s at 120 Hz): none since stage C3 sweeps the step
+const THIN_WALLS = [];
 const PINNED = {
   thinPostSnow: 26, // sign, billboard and tent posts on the snow: nothing on the snow (stage C4/C5: a POLE clip)
   lowSolid: 19, // scattered rocks under 1 m: ridden through (stage C5: a bump)
-  turnWalls: 410, // ground walls the look-ahead turns the rider along (stage C3 removes it for objects); C2 added the 20 trunks
+  turnWalls: 0, // ground walls the look-ahead turns the rider along: none since stage C3 (the law answers instead)
 };
 
 test('census: no world object flagged solid is passable (ratchet)', () => {

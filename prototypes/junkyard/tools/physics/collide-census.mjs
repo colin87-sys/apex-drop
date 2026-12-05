@@ -9,7 +9,7 @@ import { COLLIDERS, GROUND_WALLS } from '../../src/park/colliders.js';
 import { OBJECTS, collidersOf } from '../../src/park/objects.js';
 import { SOLIDS } from '../../src/park/solids.js';
 import { groundAt } from '../../src/park/terrain.js';
-import { RIDE } from '../../src/config.js';
+import { RIDE, DEFLECT } from '../../src/config.js';
 import { hyp } from '../../src/sim/hyp.js';
 
 const WALL_FOOT = 0.6; // as park/colliders.js: a foot this close to the snow stands on it
@@ -40,7 +40,7 @@ export function census() {
     else if (!wallIds.has(c.group || c.id) && !wallIds.has(c.id)) snow = 'ridden through';
     else {
       const gy = c.shape === 'box' ? groundAt((c.box.x0 + c.box.x1) / 2, (c.box.z0 + c.box.z1) / 2) : groundAt(c.a[0], c.a[2]);
-      snow = w && w.y1 - gy <= RIDE.BOX_HOP_MAX ? 'auto hop' : 'look-ahead turn x0.85';
+      snow = w && w.y1 - gy <= RIDE.BOX_HOP_MAX ? 'auto hop' : DEFLECT.LAW ? `the law (${c.thick})` : 'look-ahead turn x0.85';
     }
     const air = { solid: 'SMACK', overhead: 'ceiling rules', thin: 'WIRE TAP', soft: 'brush' }[c.cls];
     row(`${c.cls} | ${groupOf(c.name)} | ${snow}`, { cls: c.cls, thick: c.thick, mat: c.mat, snow, air, src: c.obj ? 'object' : 'scenery' });
@@ -49,9 +49,9 @@ export function census() {
   }
   for (const w of GROUND_WALLS) {
     const gy = w.kind === 'box' ? groundAt((w.px0 + w.px1) / 2, (w.pz0 + w.pz1) / 2) : Math.min(groundAt(...w.a), groundAt(...w.b));
-    if (w.y1 - gy > RIDE.BOX_HOP_MAX) turnWalls.push(w.id);
+    if (w.y1 - gy > RIDE.BOX_HOP_MAX && !DEFLECT.LAW) turnWalls.push(w.id);
     const thin = w.kind === 'box' ? Math.min(w.px1 - w.px0, w.pz1 - w.pz0) : 2 * w.half;
-    if (thin < STEP_MAX) thinWalls.push(w.id);
+    if (thin < STEP_MAX && !DEFLECT.LAW) thinWalls.push(w.id); // stage C3: the step is swept, so none can be skipped
   }
   // world objects: each part, and whether the park's colliders carry it
   const existing = new Set([...COLLIDERS.map((c) => c.id), ...SOLIDS.map((s) => s.id)].map((id) => id.toUpperCase()));

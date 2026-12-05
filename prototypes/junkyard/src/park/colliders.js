@@ -211,7 +211,7 @@ for (const c of out) {
   const y0 = Math.min(c.a[1], c.b[1]) - c.r, y1 = Math.max(c.a[1], c.b[1]) + c.r;
   if (upright) {
     if (lo[1] > g(lo[0], lo[2]) + WALL_FOOT || y1 - lo[1] < WALL_MIN) continue;
-    GROUND_WALLS.push({ id: c.id, kind: 'box', px0: lo[0] - c.r, px1: lo[0] + c.r, pz0: lo[2] - c.r, pz1: lo[2] + c.r, y0: lo[1], y1, thick: c.thick, mat: c.mat });
+    GROUND_WALLS.push({ id: c.id, kind: 'box', px0: lo[0] - c.r, px1: lo[0] + c.r, pz0: lo[2] - c.r, pz1: lo[2] + c.r, y0: lo[1], y1, thick: c.thick, mat: c.mat, round: { x: lo[0], z: lo[2], r: c.r } });
   } else {
     if (y0 > g(c.a[0], c.a[2]) + WALL_FOOT || y1 - y0 < WALL_MIN) continue;
     GROUND_WALLS.push({ id: c.group || c.id, kind: 'seg', a: [c.a[0], c.a[2]], b: [c.b[0], c.b[2]], half: FENCE_HALF, y0, y1, ya: c.a[1], yb: c.b[1], r: c.r, thick: c.thick, mat: c.mat,
