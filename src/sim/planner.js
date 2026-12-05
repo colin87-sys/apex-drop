@@ -16,6 +16,7 @@ import { courseLayout } from './layout.js';
 import { FLIGHT_DESIGN, flightFor, flightLapIx } from './flight.js';
 import { flyToTouchdown, gravityAccel, solveLaunchVy, descentDeg } from './air.js';
 import { ACTS_PHASE1, BEAT_INTENSITY, BIOME_DESIGN, BOUNDARY_GRADE, JUMP_SIZES } from './grammar.js';
+import { course2Lists, makeRealiseBiome2 } from './course2/generate.js';
 import {
   BOSS_FINALE_WINDUP_S, BOSS_GAPS, BOSS_KICKER, BOSS_LANDMARKS, bossLipHeight, BOSS_NAMES, BOSS_SIZES, BOSS_WINDUP_S,
   bossNumber, bossPerchExtra, bossTierNames, bossTierTargets, BOSS_RUN_S, isFinale,
@@ -186,6 +187,9 @@ export class CoursePlanner {
     this.seed = seed >>> 0;
     this.flight = !!opts.flight; // plans/flight-paths: flight implies boss
     this.boss = !!opts.boss || this.flight;
+    // plans/terrain-course: 2 builds the ground biomes terrain-first (course2/); boss and flight stay course 1
+    this.course = opts.course === 2 && !this.flight ? 2 : 1;
+    if (this.course === 2) this.boss = false;
     this.layout = courseLayout(this.boss, this.flight);
     this.cache = new Map();
   }
@@ -198,7 +202,7 @@ export class CoursePlanner {
   plan(lap) {
     let p = this.cache.get(lap);
     if (!p) {
-      p = buildLap(this.seed, lap, this.boss, this.layout, this.flight);
+      p = buildLap(this.seed, lap, this.boss, this.layout, this.flight, this.course);
       this.cache.set(lap, p);
       // Keep memory bounded on very long runs (plans are pure, so they can be rebuilt)
       if (this.cache.size > 4) {
@@ -214,12 +218,21 @@ export class CoursePlanner {
   }
 }
 
-function emptyLists() {
-  return {
+function emptyLists(course = 1) {
+  const L = {
     features: [], miniKickers: [], pads: [], slalomGates: [], skyEvents: [], obstacles: [], pickups: [],
     chasmLaunchers: [], zoneGates: [], forks: [], lulls: [], arches: [], speedChecks: [], jumps: [],
     anchors: [], segments: [], minDrops: [], bowls: [], bossJumps: [],
   };
+  // course 2 plans also carry stunts and funnels; course 1 plans never get the keys
+  return course === 2 ? { ...L, ...course2Lists() } : L;
+}
+
+/** Course 2 ground-biome generator, built once on first use (plans/terrain-course). */
+let realiseBiome2 = null;
+function course2Realiser() {
+  if (!realiseBiome2) realiseBiome2 = makeRealiseBiome2({ BiomeCtx, rngFor, emptyLists: () => emptyLists(1) });
+  return realiseBiome2;
 }
 
 /** What a calm flow stretch can hold, per biome (each apex picks one, never the same twice). */
@@ -255,10 +268,10 @@ function realiseBiome(seed, lap, b, biome, design, s0, template, actId, boss = f
   return { ctx, solved };
 }
 
-function buildLap(seed, lap, boss = false, layout = courseLayout(boss), flight = false) {
+function buildLap(seed, lap, boss = false, layout = courseLayout(boss), flight = false, course = 1) {
   const lapS0 = layout.lapStart(lap);
   const lapLen = layout.lapLen(lap);
-  const out = emptyLists();
+  const out = emptyLists(course);
   const ks = [];
   const kg = [];
   let rift = null;
@@ -285,14 +298,19 @@ function buildLap(seed, lap, boss = false, layout = courseLayout(boss), flight =
     // The very first act of a run opens on a fork, ~2.5 s in, so the run starts with a choice
     const isFlight = flight && biome.id === 'chasm';
     const template = isFlight ? FLIGHT_ACT : lap === 0 && b === 0 ? INTRO_ACT : variants[vIdx];
-    let { ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, template, isFlight ? 'flight' : lap === 0 && b === 0 ? 'intro' : vIdx, boss, bLen, bDrop, isFlight);
+    let ctx = null;
+    let solved = null;
+    // course 2 (plans/terrain-course): ground biomes are built terrain-first; the Rift is unchanged
+    const c2 = course === 2 && biome.id !== 'chasm' ? course2Realiser()(seed, lap, b, biome, design, s0, bLen, bDrop) : null;
+    if (c2) ({ ctx, solved } = c2);
+    else ({ ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, template, isFlight ? 'flight' : lap === 0 && b === 0 ? 'intro' : vIdx, boss, bLen, bDrop, isFlight));
     if (isFlight && !solved.reachable) throw new Error(`planner: the flight biome cannot reach its drop on lap ${lap}`);
     if (!ctx || !solved.reachable) {
       // Safety net for any seed: an act that cannot fit its biome or its drop falls back to a
       // simple calm-and-rhythm act, which always fits (no fixed-grade jumps)
       ({ ctx, solved } = realiseBiome(seed, lap, b, biome, design, s0, boss ? BOSS_FALLBACK_ACT : FALLBACK_ACT, 'fallback', boss, bLen, bDrop));
     }
-    for (const k of Object.keys(ctx.out)) out[k].push(...ctx.out[k]);
+    for (const k of Object.keys(ctx.out)) if (out[k]) out[k].push(...ctx.out[k]);
     out.minDrops.push({ id: biome.id, min: ctx.pb.minDrop(s0), reachable: solved.reachable, act: ctx.actId });
     ctx.gFlex = solved.gFlex;
     for (let i = 0; i < solved.ks.length; i++) {
@@ -322,7 +340,7 @@ function buildLap(seed, lap, boss = false, layout = courseLayout(boss), flight =
   // Designed bends: straight through every jump's run-in and take-off (the landing may sweep
   // round, as slopestyle landings do), every windup, and the Rift's Exit
   const blocked = [];
-  for (const j of out.jumps) blocked.push([j.rampS - 45, j.knuckleS]);
+  for (const j of out.jumps) blocked.push([j.rampS - 45, j.arc ? j.targetS + 10 : j.knuckleS]);
   for (const c of out.speedChecks) blocked.push([c.s - 10, c.sEnd]);
   for (const bj of out.bossJumps) blocked.push([bj.windupS - 20, bj.lipS + bj.landEndX]);
   if (rift && rift.flight) blocked.push([rift.biomeS0 + FLIGHT_DESIGN.edgeBlend + FLIGHT_DESIGN.ridge - 60, rift.biomeS0 + rift.flight.biomeLen + 60]);
@@ -396,7 +414,7 @@ export function designJump(spec, gApproach, vc) {
 // =====================================================================================
 // Biome context: realises one act into pieces and entities
 // =====================================================================================
-class BiomeCtx {
+export class BiomeCtx {
   constructor(seed, lap, b, biome, design, s0, out) {
     this.seed = seed;
     this.lap = lap;

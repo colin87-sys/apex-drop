@@ -33,6 +33,9 @@ export const STREAMED = {
   bowls: (x) => x.exitS,
   segments: (x) => x.s1,
   anchors: (x) => x.s + x.length,
+  // course 2 only (plans/terrain-course): hoops and jump-overs, and funnels
+  stunts: (x) => x.sEnd,
+  funnels: (x) => x.sEnd,
 };
 const KEYS = Object.keys(STREAMED);
 
@@ -40,7 +43,7 @@ export class CourseGenerator {
   constructor(terrain, seed = 1337) {
     this.terrain = terrain;
     this.seed = seed;
-    this.planner = terrain && terrain.planner && terrain.planner.seed === seed >>> 0 ? terrain.planner : new CoursePlanner(seed, { boss: !!(terrain && terrain.boss), flight: !!(terrain && terrain.flight) });
+    this.planner = terrain && terrain.planner && terrain.planner.seed === seed >>> 0 ? terrain.planner : new CoursePlanner(seed, { boss: !!(terrain && terrain.boss), flight: !!(terrain && terrain.flight), course: terrain && terrain.course === 2 ? 2 : 1 });
     for (const k of KEYS) this[k] = [];
     this._loaded = new Map(); // lap -> { lists (cloned), cursor per key }
     this._doneLaps = new Set();
@@ -51,7 +54,7 @@ export class CourseGenerator {
     if (!w) {
       const plan = this.planner.plan(lap);
       const src = {};
-      for (const k of KEYS) src[k] = plan[k];
+      for (const k of KEYS) src[k] = plan[k] || [];
       // One clone keeps shared references (fork lanes -> features, kicker -> jump record)
       const lists = structuredClone(src);
       const cursor = {};

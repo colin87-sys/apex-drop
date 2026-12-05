@@ -18,6 +18,7 @@ import {
 import { railU, railH } from '../sim/rails.js';
 import { BossScenery } from './bossScenery.js';
 import { FlightScenery } from './flightScenery.js';
+import { StuntProps } from './stunts.js';
 
 const SLICE_COUNT = 96;
 const SLICE_STEP = 4.5; // covers ~432m lengthwise smoothly!
@@ -857,6 +858,7 @@ export class MountainWorld {
     this._syncPads(game.course.pads || []);
     this._syncSkyEvents(game.course.skyEvents || [], game.time);
     this._syncBossJumps(game.course.bossJumps || [], game.s);
+    this._syncStunts(game, dt);
     if (this.bossScenery) this.bossScenery.update(game, dt);
     if (typeof game.bestDist === 'number') {
       this.syncRecordArch(game.bestDist);
@@ -1370,6 +1372,18 @@ export class MountainWorld {
         this.zoneGateMeshes.delete(id);
       }
     }
+  }
+
+  /** course 2 (plans/terrain-course): hoops, jump-over props and funnel walls, instanced. */
+  _syncStunts(game, dt) {
+    const want = game.terrain && game.terrain.course === 2;
+    if (this.stuntProps && (!want || this.stuntProps.terrain !== game.terrain)) {
+      this.stuntProps.dispose();
+      this.stuntProps = null;
+    }
+    if (!want) return;
+    if (!this.stuntProps) this.stuntProps = new StuntProps(this.root, game.terrain);
+    this.stuntProps.update(game, dt);
   }
 
   _syncBossJumps(bossJumps, s = null) {

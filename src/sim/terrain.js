@@ -4,6 +4,7 @@ import { BIOMES, TRACK, ZONES } from './constants.js';
 import { CoursePlanner, RIFT_PHASE1, riftAt, riftLineAt, riftWall } from './planner.js';
 import { sampleCentre } from './centreline.js';
 import { FLIGHT_DESIGN, flightLine } from './flight.js';
+import { biomeRamp, paceMulForGrade } from './course2/speed.js';
 
 const FLIGHT_HW = FLIGHT_DESIGN.laneHalf; // flight: the lane is 30 m either side, lip to touchdown
 
@@ -24,7 +25,9 @@ export class MountainTerrain {
     this.p2 = ((seed * 31) % 628) / 100;
     this.p3 = ((seed * 53) % 628) / 100;
     // The lap planner owns the fall line (profile), landforms and the Rift corridor
-    this.planner = new CoursePlanner(seed, { boss: this.boss, flight: this.flight });
+    // 2 = the terrain-first course (plans/terrain-course); 1 (default) = the classic course
+    this.course = opts.course === 2 && !this.flight ? 2 : 1;
+    this.planner = new CoursePlanner(seed, { boss: this.boss, flight: this.flight, course: this.course });
     this.layout = this.planner.layout;
     this._lap = -1;
     this._plan = null;
@@ -124,6 +127,35 @@ export class MountainTerrain {
   inFlight(s) {
     const r = this.planAt(s).rift;
     return !!(r && r.flight && s >= r.s0 && s <= r.s1);
+  }
+
+  /**
+   * Course 2 terrain pace (plans/terrain-course R7 and the biome speed ramp): benches slow you,
+   * faces speed you up, and each biome in a lap is faster than the last. 1 on the classic course.
+   */
+  paceMul(s) {
+    if (this.course !== 2) return 1;
+    const at = this.layout.biomeAt(Math.max(0, s), this._pAt || (this._pAt = {}));
+    const id = BIOMES[at.b].id;
+    // The Rift is flown on its own energy model: only the ramp applies there
+    return biomeRamp(id) * (id === 'chasm' ? 1 : paceMulForGrade(this.baseYSlope(s)));
+  }
+
+  /** Course 2 funnel half-width at s (Infinity outside a funnel). */
+  funnelHalfWidth(s) {
+    if (this.course !== 2) return Infinity;
+    const p = this.planAt(s);
+    const F = p.funnels;
+    if (!F) return Infinity;
+    for (let i = 0; i < F.length; i++) {
+      const f = F[i];
+      if (s < f.s || s > f.sEnd) continue;
+      if (s >= f.taperEnd) return f.hw1;
+      const t = (s - f.s) / (f.taperEnd - f.s);
+      const k = t * t * (3 - 2 * t);
+      return f.hw0 + (f.hw1 - f.hw0) * k;
+    }
+    return Infinity;
   }
 
   /** Landform grade curvature d(grade)/ds at s (negative over crests and knuckles). */
