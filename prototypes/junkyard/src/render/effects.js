@@ -19,7 +19,10 @@ export const FX = {
   // animation plan A1: a twin spray off both edges while the finger pulls past COIL_SPRAY_FROM, puffs a second from
   // the first to the second number by the charge; COIL_BURST puffs when a pop is kept for the lip
   COIL_SPRAY: [6, 20], COIL_SPRAY_FROM: 0.2, COIL_BURST: 14,
-  AIR_STREAK_TIME: 0.5, AIR_STREAK_NODES: 40, AIR_STREAK_W: 0.09, // look plan L1: the air streak (half width, m)
+  AIR_STREAK_TIME: 0.5, AIR_STREAK_NODES: 40, AIR_STREAK_W: 0.07, // look plan L1: the air streak (half width, m)
+  // coin's feedback (the yellow trail blocked the view on a descent): the streak lies flat at the board's height, at
+  // most AIR_STREAK_LEN m behind it, tapering to nothing, and fades out within AIR_STREAK_NEAR m of the camera
+  AIR_STREAK_LEN: 1.4, AIR_STREAK_NEAR: [3, 7],
   FLURRY_MAX: 150, FLURRY_BOX: 22, // zone themes Z2: flakes at flurry rate 1, in a box of +-22 m around the rider
   WOBBLE_ANGLE: 0.22, WOBBLE_FREQ: 11, WOBBLE_DECAY: 3.2,
 };
@@ -103,7 +106,7 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
   }
 
   // ---- the air streak (look plan L1, 2.2: the FLOW ribbon restyled): drawn only in the air while a grab or tweak is
-  // held or a boost burst is on, from the board's trailing edge, AIR_STREAK_TIME long, a constant width, opaque in the
+  // held or a boost burst is on, from the board's trailing edge, AIR_STREAK_TIME and at most AIR_STREAK_LEN long, flat at the board's height, tapering, in the
   // skin's accent with an ink edge drawn in its own shader and a hard-cut tail. On touchdown its last point is where
   // the landing's splat is painted. Fixed arrays, uploaded only while it shows ----
   const RN = FX.AIR_STREAK_NODES;
@@ -116,26 +119,28 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
   for (let i = 0; i < RN - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   rGeo.setIndex(idx);
   const ribbon = new THREE.Mesh(rGeo, new THREE.ShaderMaterial({
-    name: 'AirStreak', side: THREE.DoubleSide, fog: true,
+    name: 'AirStreak', side: THREE.DoubleSide, fog: true, transparent: true, depthWrite: false,
     uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), uColor: { value: new THREE.Color(PALETTE.orange) }, uInk: SHARED.uInk },
     vertexShader: /* glsl */ `
       attribute float aSide;
-      varying float vSide;
+      varying float vSide, vNear;
       #include <fog_pars_vertex>
       void main() {
         vSide = aSide;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vNear = smoothstep(${FX.AIR_STREAK_NEAR[0].toFixed(1)}, ${FX.AIR_STREAK_NEAR[1].toFixed(1)}, -mvPosition.z); // 0 near the camera
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 uColor, uInk;
-      varying float vSide;
+      varying float vSide, vNear;
       #include <fog_pars_fragment>
       void main() {
         // the ink edge: at least 1.5 px, at most a fifth of the half width each side
         float ink = step(1.0 - max(0.2, 1.5 * fwidth(vSide)), abs(vSide));
-        gl_FragColor = vec4(mix(uColor, uInk, ink), 1.0);
+        if (vNear < 0.02) discard;
+        gl_FragColor = vec4(mix(uColor, uInk, ink), vNear);
         #include <fog_fragment>
         #include <colorspace_fragment>
       }`,
@@ -405,13 +410,18 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
       const show = trailN > 1;
       if (show) {
         if (streakColor) ribbon.material.uniforms.uColor.value.copy(streakColor);
-        const w = FX.AIR_STREAK_W;
+        // newest node first, walking back: flat at the board's height (a descent never stands it up toward the camera),
+        // at most AIR_STREAK_LEN long, its width tapering to nothing at the tail
+        const newest = ((trailHead + trailN - 1) % RN) * 5, yb = trail[newest + 1];
+        let acc = 0, px0 = trail[newest], pz0 = trail[newest + 2], last = 0;
         for (let i = 0; i < RN; i++) {
-          // the oldest node first; the unused tail collapses onto the oldest (a hard cut, no fade)
-          const k = Math.max(0, i - (RN - trailN)), q = ((trailHead + k) % RN) * 5, o = i * 6;
-          const h = trail[q + 3], sx = Math.cos(h) * w, sz = Math.sin(h) * w; // world right of travel
-          rPos[o] = trail[q] - sx; rPos[o + 1] = trail[q + 1]; rPos[o + 2] = trail[q + 2] - sz;
-          rPos[o + 3] = trail[q] + sx; rPos[o + 4] = trail[q + 1]; rPos[o + 5] = trail[q + 2] + sz;
+          const k = Math.min(i, trailN - 1), q = ((trailHead + trailN - 1 - k) % RN) * 5, o = (RN - 1 - i) * 6;
+          if (i > 0 && i < trailN && acc < FX.AIR_STREAK_LEN) { acc += Math.hypot(trail[q] - px0, trail[q + 2] - pz0); px0 = trail[q]; pz0 = trail[q + 2]; last = i; }
+          const j = Math.min(i, last), qq = ((trailHead + trailN - 1 - j) % RN) * 5;
+          const w = FX.AIR_STREAK_W * Math.max(0, 1 - Math.min(acc, FX.AIR_STREAK_LEN) / FX.AIR_STREAK_LEN) * (i > last ? 0 : 1);
+          const h = trail[qq + 3], sx = Math.cos(h) * w, sz = Math.sin(h) * w; // world right of travel
+          rPos[o] = trail[qq] - sx; rPos[o + 1] = yb; rPos[o + 2] = trail[qq + 2] - sz;
+          rPos[o + 3] = trail[qq] + sx; rPos[o + 4] = yb; rPos[o + 5] = trail[qq + 2] + sz;
         }
         rGeo.attributes.position.needsUpdate = true;
       }

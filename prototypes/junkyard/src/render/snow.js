@@ -249,14 +249,14 @@ export { baseAt };
 // down the fall line on kickers and mounds. No outline. The `surface` attribute (1 powder) drops the corduroy
 // and gives the powder a little more tooth; a mesh without it reads as groomed.
 import { SHARED, GLSL_COMMON, GLSL_SHADOW, withShared } from './shaderLib.js';
-import { LIGHT } from '../config.js';
+import { LIGHT, PAINT } from '../config.js';
 
 export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {}) {
   return new THREE.ShaderMaterial({
     name: 'Snow',
     fog: true,
     uniforms: withShared(),
-    defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: LIGHT.SPARKLE_FADE.toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: LIGHT.GROOM_CONTRAST.toFixed(3),
+    defines: { SPARKLE: sparkle ? 1 : 0, SPARKLE_CELL: LIGHT.SPARKLE_CELL.toFixed(4), SPARKLE_FADE: LIGHT.SPARKLE_FADE.toFixed(1), GROOM_SPACING: LIGHT.GROOM_SPACING.toFixed(3), GROOM_CONTRAST: LIGHT.GROOM_CONTRAST.toFixed(3), PAINT_NEAR0: PAINT.NEAR[0].toFixed(1), PAINT_NEAR1: PAINT.NEAR[1].toFixed(1),
       ...(cheapShadow ? { JJ_SHADOW_CHEAP: 1 } : {}) },
     vertexShader: /* glsl */ `
       attribute float groom;
@@ -356,8 +356,11 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
               vec3 pa = slot == 0 ? uPaint[0] : slot == 1 ? uPaint[1] : slot == 2 ? uPaint[2] : uPaint[3];
               vec3 pb = nextSlot == 0 ? uPaint[0] : nextSlot == 1 ? uPaint[1] : nextSlot == 2 ? uPaint[2] : uPaint[3];
               vec3 pc = mix(pa, pb, band) * mix(vec3(0.55, 0.50, 0.72), vec3(1.0), sun * smoothstep(-0.05, 0.2, ndlFlat));
-              col = mix(col, pc, body);
-              col = mix(col, uInk, clamp(ink, 0.0, 1.0) * 0.92);
+              // coin's feedback: right under the camera the paint thins to a tint (it would fill the bottom of the
+              // screen when the camera rides low behind a descent)
+              float nearK = 0.55 + 0.45 * smoothstep(PAINT_NEAR0, PAINT_NEAR1, distance(vWorld, cameraPosition));
+              col = mix(col, pc, body * nearK);
+              col = mix(col, uInk, clamp(ink, 0.0, 1.0) * 0.92 * nearK);
             }
           }
         }
