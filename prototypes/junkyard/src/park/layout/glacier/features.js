@@ -7,7 +7,7 @@
 import { kick, rail, funbox, wall, cluster } from '../field.js';
 
 const Z = 'glacier';
-const line = (o) => ({ alt: false, zone: Z, ...o });
+const line = (o) => ({ ...o, alt: false, zone: Z });
 const K = (id, name, x, z, size, o) => line(kick(id, id, name, x, z, size, o));
 const built = { skin: 'park' }, snow = { skin: 'natural' };
 
@@ -81,7 +81,7 @@ export const QUARTERS = [
   W(wall('GQL', 'GQ', 'Blue Pipe, left wall', -82, -1, 905, 1055, { H: 6, R: 6.5, endFall: 8, deck: 4, pipe: true, contour: true })),
   W(wall('GQR', 'GQ', 'Blue Pipe, right wall', -58, 1, 905, 1055, { H: 6, R: 6.5, endFall: 8, deck: 4, pipe: true, contour: true })),
   W(wall('GQB0', 'GQ', 'Roll-in wall', -82, -1, 887, 905, { H: 3, R: 3.4, bank: true, run: 6, contour: true })),
-  // the Bench Wall stands on the yard line (the line runs at px -43 there; the wall's foot is at px -43.6)
+  // the Bench Wall stands on the yard line (the yard line runs at px -45.5 there, over the wall's foot at px -43.6)
   W(wall('GY8', 'GY8', 'Bench Wall', -47, -1, 812, 846, { H: 3, R: 3.4, contour: true })),
 ];
 export const PIPE = { id: 'GQ', px0: -82, px1: -58, pz0: 905, pz1: 1055 };
