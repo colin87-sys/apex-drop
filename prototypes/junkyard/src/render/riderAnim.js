@@ -178,6 +178,8 @@ const stallKey = (end) => ({ ...M.ride, kneeFlex: d(74), elb: d(24), board: [end
 // trickPose.js turns the figure over), the head looking along it, the back arm out for balance
 const PLANT_KEY = { ...M.air, kneeFlex: d(100), elb: d(4), bend: d(18), lean: d(6), twist: d(10), head: [0.6, -0.45], aL: [0.08, 1.0, 0.04], aR: [0.85, -0.1, 0.25] };
 const RIDE_UP = M.ride;
+const KNOCK_IMPACT = { ...M.ride, kneeFlex: d(40), elb: d(18), bend: d(-14), lean: d(-25), twist: d(10), head: [0.72, -0.1], aL: [0.85, 0.3, -0.35], aR: [0.85, 0.3, 0.35] };
+const KNOCK_SLIDE = { ...LOW_KEY, kneeFlex: d(86), bend: d(22), lean: d(16), head: [0.72, 0.3], aL: [0.45, -0.95, -0.1], aR: [0.9, -0.2, 0.35] };
 const FL = { // a flourish key: the low ride's legs part risen, the arms as given
   arms: (aL, aR, elb = d(30), more = {}) => ({ ...LOW_KEY, kneeFlex: d(74), bend: d(20), lean: d(14), elb, aL, aR, ...more }),
 };
@@ -198,6 +200,10 @@ export const LF2_CLIP_DEFS = {
   // after a SKETCHY: up slower, the head shaking
   board_rideout_sketchy: { dur: 0.6, keys: [[0, { ...LOW_KEY, head: [0.72, 0.24] }], [0.15, { ...LOW_KEY, kneeFlex: d(80), head: [1.05, 0.2] }],
     [0.3, { ...LOW_KEY, kneeFlex: d(72), head: [0.4, 0.2] }], [0.45, { ...RIDE_UP, head: [0.9, 0.16] }], [0.6, RIDE_UP]] },
+  // collisions stage C8 (FABLE-OBJECT-COLLISION-PLAN.md 3): the knockback. Impact (the torso thrown back 25 deg, the
+  // arms forward, knees at 40), the slide back (a low crouch, the front hand down to the snow), then the low ride the
+  // sketchy stand-up starts from (it plays at the knock's exit). Feet in the bindings throughout.
+  board_knockback: { dur: 0.7, keys: [[0, KNOCK_IMPACT], [0.1, { ...KNOCK_IMPACT, kneeFlex: d(46), bend: d(-20) }], [0.35, KNOCK_SLIDE], [0.7, LOW_KEY]] },
   board_press_tail: { dur: 1.4, loop: true, keys: [[0, TAIL_PRESS], [0.7, breathe(TAIL_PRESS, 4, 0.03, -0.03)]] },
   board_press_nose: { dur: 1.4, loop: true, keys: [[0, NOSE_PRESS], [0.7, breathe(NOSE_PRESS, 4, -0.03, 0.03)]] },
   // pipe plan P4: the push-off (loaded, the legs drive the board away from the wall, the arms swing up), C8, C9
@@ -393,7 +399,17 @@ export function createRiderAnim() {
         case 'slash': play('board_hockey_stop', { w: 0.8, rate: 0.5, end: 0.2, fadeIn: 0.12, fadeOut: 0.22 }); slashT = 0; break;
         // physics audit C4: a smack staggers the rider (the sketchy landing's arms-out check and recover, about the
         // sim's 0.45 s r.stagger) and jolts the crouch; a beam tap or wire tap gives a small kick of the legs
-        case 'smack': play('board_land_sketchy', { fadeIn: 0.04, fadeOut: 0.2, end: 0.5 }); crouchV -= 0.5; break;
+        // collisions stage C8: a knockback plays its own clip and stands up sketchy at the knock's exit; a BUMP is the
+        // sketchy landing's first 0.3 s at 0.6 weight; a CLIP is the flinch (the arms pulled in for a moment)
+        case 'smack':
+          if (e.knockback) { play('board_knockback', { fadeIn: 0.03, fadeOut: 0.15 }); crouchV -= 0.8; break; }
+          play('board_land_sketchy', { fadeIn: 0.04, fadeOut: 0.2, end: 0.5 }); crouchV -= 0.5; break;
+        case 'knock-exit': play('board_rideout_sketchy', { fadeIn: 0.12, fadeOut: 0.2 }); break;
+        case 'wall': case 'air-hit':
+          if (e.smack) break;
+          if (e.sev === 'bump') { play('board_land_sketchy', { w: 0.6, fadeIn: 0.04, fadeOut: 0.15, end: 0.3 }); crouchV -= 0.25; }
+          else if (e.sev === 'clip') flinchT = 0;
+          break;
         case 'pop-held': crouchV -= 0.3; break; // pipe plan P3: a pop taken on a wall compresses the rider
         case 'graze': if (e.how === 'tap' || e.how === 'wire' || e.how === 'roof') crouchV -= 0.25; break;
         case 'tow': if (e.phase === 'on') play('board_gate_hop', { fadeOut: 0.2 }); break;

@@ -98,6 +98,20 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
   }
 
   /** Snow spray around a world point, thrown toward (dx, dz) with spread. */
+  /** Collisions stage C8: a tree shedding its snow: DUMP particles falling from the branches over (x, y, z) (park). */
+  function dump(x, y, z) {
+    const n = Math.round(HITFX.DUMP * quality);
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, Math.PI * 2), d = rand(0, HITFX.DUMP_R);
+      emit(0, x + Math.cos(a) * d, y + rand(HITFX.DUMP_Y[0], HITFX.DUMP_Y[1]), -z + Math.sin(a) * d, rand(-0.4, 0.4), rand(-1.5, 0), rand(-0.4, 0.4), rand(0.8, 1.3), rand(0.18, 0.34));
+    }
+  }
+  /** Stage C8: an object hit shakes when it has a wobble id (a collider's id is its object's, or that plus '#k'). */
+  function hitWobble(id, amp, r) {
+    if (!id) return;
+    const base = String(id).split('#')[0], w = wob.find((o) => o.id === base);
+    if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = amp; }
+  }
   function spray(n, x, y, z, dx, dz, speed, up, spread = 0.6, size = 0.22) {
     for (let i = 0; i < n; i++) {
       const a = Math.atan2(dz, dx) + rand(-spread, spread), s = speed * rand(0.4, 1);
@@ -243,6 +257,9 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
         const w = wob.find((o) => o.id === e.id);
         if (w) { w.t = 0; w.dir = r.vx >= 0 ? -1 : 1; w.amp = e.type === 'smack' ? 0.6 : 0.35; }
         // physics audit C.4: a puff at the contact (sparks of snow off the board, more for a smack)
+        // (stage C8: a solid's id is its object's plus '#k'; a tree hit drops the snow off its branches)
+        if (!w) hitWobble(e.id, e.knockback ? 1 : 0.7, r);
+        if (e.thick === 'trunk') dump(e.x ?? r.x, e.y ?? r.y, e.z ?? r.z);
         // (collisions stage C7: a smack's by its severity, HITFX.SPRAY)
         const sv = e.type === 'smack' ? HITFX.SPRAY[e.knockback ? 'knockback' : 'smack'] : 14;
         const n = Math.round(sv * quality), cx = e.x ?? r.x, cy = (e.y ?? r.y) + 1, cz = -(e.z ?? r.z);
@@ -251,6 +268,12 @@ export function createEffects(scene, { quality = 1, particles = true } = {}) {
         // collisions stage C7: a CLIP or BUMP on an object: a little snow off the board at the contact, away from it
         const n = Math.round((HITFX.SPRAY[e.sev] || 0) * quality);
         if (n > 0) spray(n, e.x, (e.y ?? r.y) + 0.6, -e.z, e.nx || 0, -(e.nz || 0), e.sev === 'bump' ? 3 : 2, 1.8, Math.PI, 0.2);
+        // stage C8: the object shakes (a wobble id), and a tree's branches drop their snow on a BUMP
+        hitWobble(e.solid ?? e.id, e.sev === 'bump' ? 0.5 : 0.25, r);
+        if (e.sev === 'bump' && e.thick === 'trunk') dump(e.x, e.y ?? r.y, e.z);
+      } else if (e.type === 'brush') {
+        // stage C8: a pass through a canopy shakes snow off the branches
+        dump(e.x ?? r.x, e.y ?? r.y, e.z ?? r.z);
       } else if (e.type === 'pump') {
         // fun pass 1b: a puff off the edge on each pump stroke, to the outside of the turn
         const h = r.heading, side = e.side > 0 ? -1 : 1;
