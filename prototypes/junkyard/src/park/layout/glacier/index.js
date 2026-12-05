@@ -18,6 +18,14 @@ export { GLACIER, ADAPT, GATE_ORDER, rotOf, mulberry32, SLOPE_KNOTS };
 
 const B = ACTIVE ? build() : { KICKERS: [], PROFILES: [], RAILS: [], POLES: [], GATES: [], LIFT: { stations: [], supports: [], cables: [] }, FENCES: [], TREE_LIST: [], PROPS: [], MARKERS: [], STAMP_LINES: [], START_MARK: null, MANIFEST: [] };
 export const BUILT = B;
+/** Per-map engine parameters (read as `PARAMS?.x` by the shared systems; map 1 has none). Data, not code: no glacier-only collision paths. */
+export const PARAMS = {
+  turnedFeatures: true, // pop zones, governor zones and magnet entries are tested in each kicker's own turned frame (PLAN 7.3)
+  lineGuide: false, // the lane guide is off (PLAN 7.10)
+  respawn: { reach: 150, below: 2 }, // nearest respawn not below the rider (within 2 m) inside 150 m (PLAN 3.4)
+  stuckDisplacement: { dist: 3, time: 3 }, // under 3 m in 3 s on the ground (PLAN 7.10, AD11)
+  magnetTurnMax: 60 * (Math.PI / 180), // a turned kicker's magnet pulls only a rider heading within this of its own heading
+};
 
 // ---- the terrain: the real heightmap, and nothing else ----
 export const HEIGHTFIELD = ACTIVE ? { at: hfAt } : undefined;

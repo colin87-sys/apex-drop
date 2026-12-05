@@ -1,5 +1,6 @@
 // Gameplay zones: gold pop zones, named gaps, bonk targets, the hoop, tag spots, tow gates and respawns.
 // Pure: no three.js. Positions are park axes [x = px, y up, z = pz].
+import { rotFrame } from './footprints.js';
 import { kickerSpan, KICKERS, BONKS, HOOP, TOWS, GAPS, RESPAWNS, TAG_SPOTS, PARK, CHECKPOINTS, ZONES, LINES, LINE_TAGS } from './layout.js';
 import { baseAt, groundAt, boxTop, limitsAt } from './terrain.js';
 import { RAIL_BY_ID } from './rails.js';
@@ -10,7 +11,7 @@ import { RIDE, GRIND, TAGS } from '../config.js';
 export const popZoneLength = (k) => Math.max(RIDE.POP_ZONE_LEN, k.v ? RIDE.POP_ZONE_TIME * k.v : 0);
 export const POP_ZONES = KICKERS.map((k) => {
   const { lip } = kickerSpan(k);
-  return { id: k.id, px0: k.c[0] - k.W / 2, px1: k.c[0] + k.W / 2, pz0: lip - popZoneLength(k), pz1: lip, lipY: baseAt(k.c[0], lip) + k.H };
+  return { id: k.id, px0: k.c[0] - k.W / 2, px1: k.c[0] + k.W / 2, pz0: lip - popZoneLength(k), pz1: lip, lipY: baseAt(k.c[0], lip) + k.H, fr: k.turned && k.rot ? rotFrame(k) : null };
 });
 
 // Rail gold zones are time based (the last GRIND.POP_ZONE_TIME seconds of the rail): the sim decides at runtime.

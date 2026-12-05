@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { POP_ZONES } from '../park/zones.js';
 import { LIGHT } from '../config.js';
 import { groundAt } from '../park/terrain.js';
+import { toLocal, toWorldFrame } from '../park/footprints.js';
 import { RAILS_Q, railAt } from '../sim/railQuery.js';
 import { WALL_GEOM, wallSurfacePoint, wallArcLeft } from '../sim/rider.js';
 
@@ -32,6 +33,7 @@ function chevronTexture() {
   return t;
 }
 
+const _pw = [0, 0];
 function buildPopZoneChunk(ZONES_IN) {
   const pos = [], uv = [], zone = [], idx = [];
   const NX = 8, NZ = 10;
@@ -39,11 +41,13 @@ function buildPopZoneChunk(ZONES_IN) {
     const base = pos.length / 3;
     const W = p.px1 - p.px0, L = p.pz1 - p.pz0;
     for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) {
-      const px = p.px0 + 0.3 + (W - 0.6) * (i / NX), pz = p.pz0 + L * (j / NZ);
+      const lx = p.px0 + 0.3 + (W - 0.6) * (i / NX), lz = p.pz0 + L * (j / NZ);
+      // a turned kicker's zone is written in its own frame (zones.js `fr`); the chevrons are laid out in the world
+      const px = p.fr ? toWorldFrame(p.fr, lx, lz, _pw)[0] : lx, pz = p.fr ? _pw[1] : lz;
       pos.push(px, groundAt(px, pz) + 0.035, -pz);
       // chevrons about 1 m wide, two rows over the 3 m zone; v runs downhill
       // v grows toward the lip; the texture's chevron points to +v
-      uv.push((px - p.px0) / 1.4, (pz - p.pz0) / 1.5);
+      uv.push((lx - p.px0) / 1.4, (lz - p.pz0) / 1.5);
       zone.push(k);
     }
     for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) {
@@ -69,9 +73,11 @@ function buildPopZoneChunk(ZONES_IN) {
       mat.uniforms.uTime.value += dt;
       ZONES_IN.forEach((p, k) => {
         const cx = (p.px0 + p.px1) / 2;
-        const ahead = p.pz0 - r.z; // metres before the zone starts
-        const inside = r.x >= p.px0 - 1 && r.x <= p.px1 + 1 && r.z >= p.pz0 - 0.5 && r.z <= p.pz1;
-        const lateral = Math.abs(r.x - cx) - (p.px1 - p.px0) / 2;
+        let rx = r.x, rz = r.z;
+        if (p.fr) { toLocal(p.fr, r.x, r.z, _pw); rx = _pw[0]; rz = _pw[1]; }
+        const ahead = p.pz0 - rz; // metres before the zone starts
+        const inside = rx >= p.px0 - 1 && rx <= p.px1 + 1 && rz >= p.pz0 - 0.5 && rz <= p.pz1;
+        const lateral = Math.abs(rx - cx) - (p.px1 - p.px0) / 2;
         let g = 0;
         if (inside) g = 1;
         else if (ahead > 0 && ahead < 30 && lateral < 6) g = (1 - ahead / 30) * (1 - Math.max(0, lateral) / 6);

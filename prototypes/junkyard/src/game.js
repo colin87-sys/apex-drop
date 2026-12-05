@@ -43,6 +43,7 @@ import { createHaptics } from './ui/haptics.js';
 import { createZoneLook } from './render/zoneLook.js';
 import { createLaneCues } from './sim/laneCues.js';
 import { snowAt, groundAt } from './park/terrain.js';
+import { toLocal, toWorldFrame } from './park/footprints.js';
 import { createShell, loadSave, writeSave, progressOf } from './ui/shell.js';
 import { MAP_ID } from './park/map.js';
 import { createTags } from './render/tags.js';
@@ -60,6 +61,7 @@ const GRAB_SHORT = { indy: 'INDY', method: 'METHOD', melon: 'MELON', tail: 'TAIL
 import { STANCE_NAMES as STYLE_NAMES } from './sim/jib.js'; // trick depth: the nine rail stances
 import { grabOf, grabLabel } from './sim/tricks.js'; // control review C2: grabs by place
 
+const _zl = [0, 0];
 export function createGame({ scene, camera, canvas, params, renderer, clock = null }) {
   // Park v2 step 4: the game starts on the summit pad and the title ride follows the main line. `?start=garden`
   // or `?line=centre|left|right` starts in the Scrap Garden as before (the title ride then laps its three lines).
@@ -745,10 +747,16 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     }
     // hints (only while the player rides, or always with &hints=1)
     if (game.playing || hintsAlways) {
-      const zoneAhead = rider.mode === 'RIDE' ? POP_ZONES.find((z) => rider.x >= z.px0 - 1 && rider.x <= z.px1 + 1 && rider.z < z.pz1 - 0.3 && z.pz0 - rider.z < 15) : null;
+      const zoneAhead = rider.mode === 'RIDE' ? POP_ZONES.find((z) => {
+        let rx = rider.x, rz = rider.z;
+        if (z.fr) { toLocal(z.fr, rx, rz, _zl); rx = _zl[0]; rz = _zl[1]; }
+        return rx >= z.px0 - 1 && rx <= z.px1 + 1 && rz < z.pz1 - 0.3 && z.pz0 - rz < 15;
+      }) : null;
       let ring = null;
       if (zoneAhead) {
-        tmpV.set((zoneAhead.px0 + zoneAhead.px1) / 2, zoneAhead.lipY + 0.4, -(zoneAhead.pz0 + zoneAhead.pz1) / 2).project(camera);
+        let zx = (zoneAhead.px0 + zoneAhead.px1) / 2, zz = (zoneAhead.pz0 + zoneAhead.pz1) / 2;
+        if (zoneAhead.fr) { toWorldFrame(zoneAhead.fr, zx, zz, _zl); zx = _zl[0]; zz = _zl[1]; }
+        tmpV.set(zx, zoneAhead.lipY + 0.4, -zz).project(camera);
         if (tmpV.z < 1 && Math.abs(tmpV.x) < 1 && Math.abs(tmpV.y) < 1) ring = [(tmpV.x * 0.5 + 0.5) * innerWidth, (-tmpV.y * 0.5 + 0.5) * innerHeight];
       }
       shell.update({ mode: rider.mode, zoneAhead, ring });

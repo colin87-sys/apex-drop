@@ -14,7 +14,7 @@
 import { RIDE, AIR, GRIND, SCORE, KMH, PUMP, BOOST, LANE_STAKES, PIPE, LINK, LAUNCH, COLLIDE, DEFLECT, SET, JIB, LANDING, AIRFLOW, BAR, TRICK } from '../config.js';
 import { deflect, knockOf, freeGraze } from './deflect.js';
 import { barLayout } from './timingBar.js';
-import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM } from '../park/layout.js';
+import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM, PARAMS } from '../park/layout.js';
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
 import { groundAt, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
@@ -44,7 +44,7 @@ const GAP_BY_RAIL = Object.fromEntries(GAPS.filter((g) => g.to).map((g) => [g.fr
 const KICKER_BY_ID = Object.fromEntries(KICKERS.map((k) => [k.id, k]));
 /** Did a landing at pz z from kicker `id` come down inside that kicker's landing zone (`land`)? */
 export const inLandingZone = (id, z) => { const k = KICKER_BY_ID[id]; return !!(k && k.land && z >= k.land[0] && z <= k.land[1]); };
-const _ra = {}, _rb = {}, _rn = {}, _tw = {}, _hopCands = [];
+const _ra = {}, _rb = {}, _rn = {}, _tw = {}, _hopCands = [], _mg = [0, 0];
 
 export const MODE = { RIDE: 'RIDE', AIR: 'AIR', GRIND: 'GRIND' };
 
@@ -61,7 +61,9 @@ export const MAGNET_ENTRIES = [
   ...KICKERS.map((k) => {
     const s = kickerSpan(k), h = (k.rot || 0) * Math.PI / 180;
     const fr = k.rot ? rotFrame(k) : null, e = fr ? toWorldFrame(fr, k.c[0], s.z0) : [k.c[0], s.z0];
-    return { id: k.id, x: e[0], z: e[1], dir: h, z1: e[1] + (s.lip - s.z0) * Math.cos(h), half: k.W / 2, alt: !!k.alt, cluster: k.cluster || null };
+    // a map with turned features (the Glacier): the run and the approach are tested in the kicker's own frame (PLAN 7.3)
+    const tf = PARAMS?.turnedFeatures && k.turned && k.rot ? { fr, u0: k.c[0], v0: s.z0, v1: s.lip } : null;
+    return { id: k.id, x: e[0], z: e[1], dir: h, z1: e[1] + (s.lip - s.z0) * Math.cos(h), half: k.W / 2, alt: !!k.alt, cluster: k.cluster || null, tf };
   }),
   ...RAILS.map((r) => ({ id: r.id, x: r.pts[0][0], z: r.pts[0][1], dir: Math.atan2(r.pts[1][0] - r.pts[0][0], r.pts[1][1] - r.pts[0][1]), z1: r.pts[0][1] + 1, half: 0.6, alt: !!r.alt })),
   ...RAMPS.map((r) => ({ id: r.id, x: r.px, z: r.pz0, dir: 0, z1: r.pz1, half: r.W / 2, alt: !!(r.part && BOXES.find((b) => b.id === r.part)?.alt) })),
@@ -83,7 +85,7 @@ export const GOV_ZONES = KICKERS.filter((k) => k.v).map((k) => {
   const before = k.govBefore ?? (k.cluster && k.alt ? CLUSTER_GOV_BEFORE : RIDE.GOV_BEFORE);
   return { id: k.id, v: k.v, gain: k.gov ?? (tall ? RIDE.GOV_TALL : RIDE.GOV), oneSided: k.oneSided ?? k.H > RIDE.GOV_TALL_H,
     px0: k.c[0] - k.W / 2 - (k.seamL ? 0 : RIDE.GOV_SIDE), px1: k.c[0] + k.W / 2 + (k.seamR ? 0 : RIDE.GOV_SIDE), pz0: s.z0 - before, pz1: s.lip,
-    fr: k.cluster && k.rot ? rotFrame(k) : null };
+    fr: (k.cluster || (PARAMS?.turnedFeatures && k.turned)) && k.rot ? rotFrame(k) : null };
 });
 const _gz = [0, 0];
 export function govZoneAt(x, z) {
@@ -277,7 +279,7 @@ function wallArc(g, d, v) {
 
 /** The gold pop zone under (x, z), or null. */
 // a cluster member's gold zone is tested in its own frame (a turned outer member), and a seam belongs to one member
-const POP_FR = Object.fromEntries(KICKERS.filter((k) => k.cluster && k.rot).map((k) => [k.id, rotFrame(k)]));
+const POP_FR = Object.fromEntries(KICKERS.filter((k) => (k.cluster || (PARAMS?.turnedFeatures && k.turned)) && k.rot).map((k) => [k.id, rotFrame(k)]));
 const _pz = [0, 0];
 export function popZoneAt(x, z) {
   for (const p of POP_ZONES) {
@@ -317,6 +319,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     predictIn: 0,
     takeoffFrom: null,
     stuckT: 0,
+    dispT: 0, dispX: 0, dispZ: 0, // the displacement guard (PARAMS.stuckDisplacement)
     wall: null, // { target, left, id } while turning along a wall
     wallCooldown: 0,
     // stage C3 (FABLE-OBJECT-COLLISION-PLAN.md 2.2): the law on the snow. The knock state is plain numbers (no
@@ -396,7 +399,19 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (!p) {
       // the nearest respawn point behind the rider
       let best = null, bd = Infinity;
-      for (const q of RESPAWN_POINTS) {
+      const rr = PARAMS?.respawn;
+      if (rr) {
+        // a map whose run does not go down +pz (the Glacier): the nearest point not below the rider (within rr.below m of its
+        // height) inside rr.reach m; else the nearest such point at any distance (up the run)
+        let far = null, fd = Infinity;
+        for (const q of RESPAWN_POINTS) {
+          if (q.y < r.y - rr.below) continue;
+          const d = hyp(q.x - r.x, q.z - r.z);
+          if (d <= rr.reach && d < bd) { bd = d; best = q; }
+          if (d < fd) { fd = d; far = q; }
+        }
+        best = best || far;
+      } else for (const q of RESPAWN_POINTS) {
         if (q.z > r.z + 1) continue;
         const d = hyp(q.x - r.x, q.z - r.z);
         if (d < bd) { bd = d; best = q; }
@@ -410,7 +425,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.landJudge = null; r.airTouches.length = 0; r.landTouch = null; r.landFine = null; r.landJam = null; r.grabJam = false;
     r.slowT = 0; r.pushing = false; r.popAt = null; r.popDir = null; r.prewind = null; r.leanRing.length = 0; r.duckT = 0;
     r.vy = groundVy(r);
-    r.airTime = 0; r.stuckT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
+    r.airTime = 0; r.stuckT = 0; r.dispT = 0; r.wall = null; r.landing = null; r.grind = null; r.railZone = false;
     r.knockT = 0; r.hitGrace = DEFLECT.GRACE; touches.reset();
     r.wallRide = null; r.wallZone = false; r.wallTheta = 0;
     jib.groundEnd('respawn');
@@ -424,7 +439,7 @@ export function createRider({ spawn = SPAWN } = {}) {
 
   // ---- park v2, step 4: the finish arch and the lift (only a white wipe back to the summit until step 9) ----
   function finishAndLift() {
-    if (!r.run.finished && r.z >= FINISH.pz && r.x >= FINISH.px0 - 30 && r.x <= FINISH.px1 + 30) {
+    if (!r.run.finished && ((r.z >= FINISH.pz && r.x >= FINISH.px0 - 30 && r.x <= FINISH.px1 + 30) || (FINISH.zone && hyp(r.x - FINISH.zone.x, r.z - FINISH.zone.z) <= FINISH.zone.r))) {
       r.run.finished = true;
       emit({ type: 'finish', time: r.time - r.run.t0, top: r.run.top, respawns: r.stats.respawns });
     }
@@ -483,6 +498,14 @@ export function createRider({ spawn = SPAWN } = {}) {
     // on a feature's run: line up with it (index loops: no iterator per step, perf plan stage 3.4)
     for (let i = 0; i < MAGNET_ENTRIES.length; i++) {
       const e = MAGNET_ENTRIES[i];
+      if (e.tf) { // a turned kicker: on its run in its own frame, heading within 90 degrees of its own
+        toLocal(e.tf.fr, r.x, r.z, _mg);
+        if (_mg[1] >= e.tf.v0 && _mg[1] <= e.tf.v1 && Math.abs(_mg[0] - e.tf.u0) <= e.half && Math.abs(wrap(e.dir - r.heading)) < Math.PI / 2) {
+          r.heading = wrap(r.heading + clamp(wrap(e.dir - r.heading), -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt));
+          return true;
+        }
+        continue;
+      }
       if (r.z >= e.z && r.z <= e.z1 && Math.abs(r.x - e.x) <= e.half && Math.abs(wrap(e.dir - r.heading)) < Math.PI / 2) {
         const diff = wrap(e.dir - r.heading);
         r.heading = wrap(r.heading + clamp(diff, -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt));
@@ -494,6 +517,12 @@ export function createRider({ spawn = SPAWN } = {}) {
       const dx = e.x - r.x, dz = e.z - r.z;
       const d = hyp(dx, dz);
       if (d < 1.5 || d > bd) continue;
+      // a turned kicker pulls only a rider lined up with its own heading (within magnetTurnMax) and inside its width across
+      if (e.tf) {
+        if (Math.abs(wrap(e.dir - r.heading)) > PARAMS.magnetTurnMax) continue;
+        toLocal(e.tf.fr, r.x, r.z, _mg);
+        if (Math.abs(_mg[0] - e.tf.u0) > e.half + RIDE.ALT_MAGNET_SIDE || _mg[1] > e.tf.v0) continue;
+      }
       // a cluster member pulls only a rider already inside its own width: the magnet never drags across a seam
       if ((e.alt || e.cluster) && Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)) > e.half + (e.cluster ? 0 : RIDE.ALT_MAGNET_SIDE)) continue;
       const diff = wrap(Math.atan2(dx, dz) - r.heading);
@@ -2126,7 +2155,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       // the Scrap Garden keeps today's steering: no fall-line turn and no line guide there
       else if (!garden) {
         fallTurn(dt);
-        if (!magnetOn && Math.abs(r.steer) < RIDE.GUIDE_STEER_MAX) lineGuide(dt);
+        if (!magnetOn && Math.abs(r.steer) < RIDE.GUIDE_STEER_MAX && PARAMS?.lineGuide !== false) lineGuide(dt);
       }
     }
     r.lean = RIDE.LEAN_MAX * r.steer;
@@ -2499,6 +2528,19 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (!valid) { r.stats.invalid++; respawn('invalid'); return; }
     r.stuckT = r.speedNow < RIDE.STUCK_SPEED ? r.stuckT + dt : 0;
     if (r.stuckT >= RIDE.STUCK_TIME) { respawn('stuck'); return; }
+    // displacement guard (a map that sets it: a rider pinned on a wall keeps its speed): under `dist` m in `time` s on the ground
+    const sd = PARAMS?.stuckDisplacement;
+    if (sd) {
+      if (r.mode !== MODE.RIDE) r.dispT = 0;
+      else {
+        if (!(r.dispT > 0)) { r.dispT = dt; r.dispX = r.x; r.dispZ = r.z; }
+        else if ((r.dispT += dt) >= sd.time) {
+          const moved = hyp(r.x - r.dispX, r.z - r.dispZ);
+          r.dispT = 0;
+          if (moved < sd.dist) { respawn('stuck'); return; }
+        }
+      }
+    }
     // slow push: under SLOW_PUSH_SPEED for SLOW_PUSH_TIME (and not stuck): push until back at the floor
     r.slowT = r.mode === MODE.RIDE && r.speedNow < RIDE.SLOW_PUSH_SPEED ? r.slowT + dt : 0;
     if (r.slowT >= RIDE.SLOW_PUSH_TIME) r.pushing = true;
