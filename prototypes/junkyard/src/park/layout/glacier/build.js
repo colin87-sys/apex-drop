@@ -197,7 +197,7 @@ function gshape(rec) {
     placeholderNote: rel ? 'height above terrain = measured centre-line top minus the terrain on the centre line, constant across the width (the data holds a box and one centre-line profile only)' : 'flat top at the mesh box top' };
 }
 
-/** Footprints a placeholder shape must never raise ground in: every kicker/jump (lip frame, plus a metre of side), every rail (1.5 m round it) and every gate (3 m round the pole pair). */
+/** Footprints a placeholder shape must never raise ground in: every kicker/jump (lip frame, plus a metre of side), every rail (1.5 m round it) and every gate (6 m round the pole pair). */
 function exclusions(KICKERS, RAILS, POLES, GATES) {
   const ex = { k: [], r: [] };
   for (const k of KICKERS) {
@@ -210,7 +210,7 @@ function exclusions(KICKERS, RAILS, POLES, GATES) {
   for (const r of RAILS) for (let i = 0; i + 1 < r.pts.length; i++) ex.r.push({ id: r.id, ax: r.pts[i][0], az: r.pts[i][1], bx: r.pts[i + 1][0], bz: r.pts[i + 1][1], r: 1.5 });
   // a gate: the pole pair and the line between (the rider passes through it; the exact poles stand at their scene heights)
   const pole = (id) => POLES.find((q) => q.id === id);
-  for (const g of GATES) { const a = pole(g.a), b = pole(g.b); if (a && b) ex.r.push({ id: `gate${g.order}`, ax: a.px, az: a.pz, bx: b.px, bz: b.pz, r: 3 }); }
+  for (const g of GATES) { const a = pole(g.a), b = pole(g.b); if (a && b) ex.r.push({ id: `gate${g.order}`, ax: a.px, az: a.pz, bx: b.px, bz: b.pz, r: 6 }); }
   return ex;
 }
 function applyExclusions(PROFILES, KICKERS, RAILS, POLES, GATES) {

@@ -3,6 +3,7 @@
 // with no tone mapping, so the plan's palette shows as written.
 import * as THREE from 'three';
 import { PALETTE, LIGHT, PAINT } from '../config.js';
+import { rockUniforms } from './look.js'; // (first: it edits PALETTE and LIGHT for a map with a look profile before the uniforms below read them)
 
 /** Bonk wobble slots (builder.js WOBBLE_IDS: the park's eight, then the world objects'). */
 export const WOBBLE_SLOTS = 48;
@@ -46,6 +47,7 @@ export const SHARED = {
   uStripe: { value: new THREE.Vector2(0, 0) },
   // look plan L3: the props' saturation (junk.js): the world is pale and quiet, the rider is the saturated thing
   uPropSat: { value: 0.8 },
+  ...rockUniforms(), // slope-keyed rock (look.js): inert on a map without a look profile
 };
 
 /** Vertex motion for props: wind sway and bonk wobble (needs the move attribute; absent = no motion). */
