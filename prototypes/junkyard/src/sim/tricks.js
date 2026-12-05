@@ -19,6 +19,8 @@ import { spinName, columnOf } from './jib.js';
 
 const PI = Math.PI;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+/** The axis a flick asks to turn: up and down the pitch (a flip), sideways and the diagonals the yaw. */
+export const axisOf = (dir) => (dir === 'up' || dir === 'down' ? 'pitch' : 'yaw');
 const GRAB_NAMES = { indy: 'INDY', method: 'METHOD', tail: 'TAIL GRAB', mute: 'MUTE', stalefish: 'STALEFISH',
   // trick depth A1 and control review C2: grabs by board geometry
   melon: 'MELON', nose: 'NOSE GRAB', crail: 'CRAIL', seatbelt: 'SEATBELT', roastbeef: 'ROAST BEEF' };
@@ -364,7 +366,7 @@ export function createTricks(r, emit) {
       // PRETZEL when it turns the other way to the spin that locked on (`onSide`)
       st.out = opts.out ? { stance: opts.stance || '5050', onSide: opts.onSide || null } : null;
       st.yawSign = st.pitchSign = 0; st.axisN = { yaw: 0, pitch: 0 }; st.minTier = 0;
-      st.latched = null; st.latches = 0; st.peaked = false;
+      st.latched = null; st.latches = 0; st.peaked = false; st.lastRot = null;
     },
     /** The tier word a take-off with this set gives its best trick (for the HUD): null with no set. */
     tierName() {
@@ -396,6 +398,26 @@ export function createTricks(r, emit) {
       const thrown = !!opts.thrown || (r.airTime || 0) <= grace + 1e-9;
       // active-reload plan A2: in the descent only the landing tap is read (a thrown flick off a short hop still turns)
       if (TRICK.FILL && !thrown && left < descent()) { refuse('descent'); return; }
+      if (TRICK.FILL && TRICK.ONE_AXIS) {
+        // one rotation at a time: the rotation turning now, or the one that ended under AXIS_GAP s ago
+        const turning = a && !a.done && a.kind !== 'shifty' ? a : null;
+        const prev = turning || (st.lastRot && st.completedAt !== null && r.time - st.completedAt < TRICK.AXIS_GAP - 1e-9 ? st.lastRot : null);
+        const axis = axisOf(dir);
+        if (prev && prev.axis !== axis) {
+          const sign = axis === 'pitch' ? (dir === 'up' ? -1 : 1) : dir.includes('left') ? -1 : 1;
+          const c = committed(axis);
+          const endIn = turning ? remaining(turning) / Math.max(turning.rate, 1e-6) : 0;
+          const wait = turning ? endIn + TRICK.AXIS_GAP : TRICK.AXIS_GAP - (r.time - st.completedAt);
+          const need = axis === 'pitch' ? TRICK.FILL_FLIP_MIN : PI / TRICK.FILL_RATE;
+          const fits = left - descent() - wait >= need - 1e-9;
+          if (TRICK.AXIS_BUFFER && fits && st.airChain < CHAIN.PER_AIR && !(SET.COMMIT && c && sign !== c)) {
+            st.queue = [{ dir, thrown: false, calm: true }]; // the latest wins
+            emit({ type: 'trick-queued', dir, queued: 1, calm: true });
+          } else refuse('axis');
+          return;
+        }
+        if (st.queue.length && st.queue[0].calm) st.queue = []; // a flick on the turning axis takes the waiting one's place
+      }
       if (SET.COMMIT && a && !a.done && a.kind !== 'shifty') {
         const axis = dir === 'up' || dir === 'down' ? 'pitch' : 'yaw';
         const sign = axis === 'pitch' ? (dir === 'up' ? -1 : 1) : dir.includes('left') ? -1 : 1;
@@ -505,7 +527,7 @@ export function createTricks(r, emit) {
           const until = left - 0.02;
           if (until > 0 && rem / until > a.rate) a.rate = Math.min(TRICK.SPIN_RATE_RESCUE, rem / until);
           // a buffered flick waits: past HURRY_AT of the turn, finish within HURRY_TIME
-          if (st.queue.length && a.progress / a.target >= TRICK.HURRY_AT) a.hurry = true;
+          if (st.queue.length && !st.queue[0].calm && a.progress / a.target >= TRICK.HURRY_AT) a.hurry = true;
           if (a.hurry) a.rate = Math.max(a.rate, Math.min(TRICK.SPIN_RATE_RESCUE, rem / TRICK.HURRY_TIME));
           const d = Math.min(rem, a.rate * dt);
           a.progress += d;
@@ -515,13 +537,19 @@ export function createTricks(r, emit) {
             st.tilt = (a.kind === 'cork' ? 1 : -1) * TRICK.CORK_TILT * Math.sin(PI * clamp(a.progress / a.target, 0, 1));
           }
           if (a.progress >= a.target - 1e-6) {
-            a.done = true; st.tilt = 0; st.completedAt = r.time;
+            a.done = true; st.tilt = 0; st.completedAt = r.time; st.lastRot = a;
             emit({ type: 'trick-done', name: nameOf(a) });
           }
         }
       }
       // a buffered flick starts the moment the trick before it is done
-      if (st.queue.length && (!st.active || st.active.done)) { const q = st.queue.shift(); startFlick(q.dir, left, q.thrown); }
+      if (st.queue.length && (!st.active || st.active.done)) {
+        const q = st.queue[0];
+        // (a flick waiting for the other axis starts AXIS_GAP s after the rotation before it ended, never in the descent)
+        if (!q.calm) { st.queue.shift(); startFlick(q.dir, left, q.thrown); }
+        else if (left < descent()) { st.queue.shift(); refuse('axis'); }
+        else if (st.completedAt === null || r.time - st.completedAt >= TRICK.AXIS_GAP - 1e-9) { st.queue.shift(); startFlick(q.dir, left, q.thrown); }
+      }
       // shifty twist (also the flourish): out fast, held, and back over its time
       if (st.shiftyT >= 0) {
         st.shiftyT += dt;
