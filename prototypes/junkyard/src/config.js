@@ -1300,6 +1300,11 @@ export const HITFX = {
   SOUND_K_MIN: 0.25,
   SOUND_GAP: 0.08,
   DUCK_T: 0.3, // s: a knockback ducks the wind and ride loops
+  // stage C8: a tree hit (a BUMP or harder) or a pass through its canopy drops DUMP snow particles (x quality) from the
+  // branches, DUMP_Y m above the rider within DUMP_R m; a hit on the snow (a BUMP or harder) leaves a SCUFF m smear of
+  // the rider's paint along the face, SCUFF_W m wide
+  DUMP: 20, DUMP_R: 1.1, DUMP_Y: [2.2, 3.4],
+  SCUFF: 0.6, SCUFF_W: 0.14,
 };
 
 // World objects (junkyard-proto/v2-objects/FABLE-WORLD-OBJECTS-PLAN.md 4.1, stage W1): the sensors of

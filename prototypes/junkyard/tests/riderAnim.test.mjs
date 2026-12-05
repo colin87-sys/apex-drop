@@ -27,8 +27,8 @@ test('the clip table names every clip in the pack once', () => {
   const all = [...new Set([...boardPack().clips.keys(), ...Object.keys(CLIP_DEFS), ...Object.keys(LF2_CLIP_DEFS)])].sort();
   // the pack's 40, the video's wall ride and landing spot, four rail slides (trick depth stage 1), and air plan LF2's
   // 13 (reach, low ride, five stand-ups, two presses, the push-off, two lip stalls and the handplant), and the
-  // animation plan's coil (A1)
-  assert.equal(all.length, 46 + 13 + 1);
+  // animation plan's coil (A1), and the collisions plan's knockback (stage C8)
+  assert.equal(all.length, 46 + 13 + 1 + 1);
   assert.deepEqual([...new Set([...USED_CLIPS, ...UNUSED_CLIPS])].sort(), all);
 });
 

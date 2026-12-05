@@ -10,7 +10,7 @@
 // A peak of PAINT.INK_ONLY stays under the body threshold, so the stamp shows as ink only (a sketchy landing's skid).
 // Slots: 0 primary, 1 secondary, 2 accent, 3 the zone. Splat shapes come from a hash of the landing's position, never
 // Math.random(), so a fast-forward and a replay paint the same picture.
-import { PAINT } from '../config.js';
+import { PAINT, HITFX } from '../config.js';
 
 export const STAMP = { GROOVE: 0, SEG: 1, DOT: 2 };
 
@@ -85,6 +85,14 @@ export function createPaintRules({ sink, paint = true, P = PAINT } = {}) {
         return;
       }
       if (t === 'stomp' && ev.kind === 'STOMPED') { star(F[LX], F[LZ], F[DROP]); return; }
+      // collisions stage C8: a hit on the snow (a BUMP or harder) smears the rider's paint along the object's face at
+      // the contact foot
+      // (the ground law's `wall` event; its smack, if any, follows and paints nothing more)
+      if (t === 'wall' && (ev.sev === 'bump' || ev.sev === 'smack' || ev.sev === 'knockback') && ev.x !== undefined && (ev.nx || ev.nz)) {
+        const h = HITFX.SCUFF / 2, tx = -ev.nz, tz = ev.nx;
+        sink(STAMP.SEG, ev.z - tz * h, ev.x - tx * h, ev.z + tz * h, ev.x + tx * h, HITFX.SCUFF_W / 2, 1, 0.5, slot);
+        return;
+      }
       if (t === 'takeoff' && ev.perfect) {
         // the perfect pop's tick across the lip, in the accent
         const rx = Math.cos(s.heading), rz = -Math.sin(s.heading), h = P.TICK_W / 2;
