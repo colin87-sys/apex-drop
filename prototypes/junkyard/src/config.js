@@ -744,6 +744,14 @@ export const TRICK = {
   DESCENT: 0.55, DESCENT_SHORT: 0.45, DESCENT_SHORT_BELOW: 1.2,
   HOLD_RAMP: 3000 * DEG, // deg/s^2: holding after a flick raises the pace this fast toward the tier's hold pace
   SHIFTY_MIN: 0.3, // s: a shifty is never squeezed under this; with less air than that, nothing
+  // one rotation at a time (owner feedback): while a spin, cork, rodeo or flip turns, a flick on the other axis (up or
+  // down against a spin; sideways or diagonal against a flip) never changes it: no re-size, no hurry. It waits
+  // (AXIS_BUFFER) only when the rotation's own end leaves room for it before the descent, and then starts AXIS_GAP s
+  // after that end, so the two never blend on screen; otherwise it is refused with the soft tick (why: 'axis').
+  // false: the A2 director (the first re-sizes to half of what is left and hurries, the other starts the same step)
+  ONE_AXIS: true,
+  AXIS_BUFFER: true,
+  AXIS_GAP: 0.1, // s between the end of one rotation and the start of one on the other axis
 };
 
 // ---- Scoring ----

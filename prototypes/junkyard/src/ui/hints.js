@@ -22,6 +22,7 @@ export const HINTS = {
   pipeSpin: 'SWIPE UP AT AN ANGLE TO SPIN', // pipe plan P3: the third popped pipe wall with no thrown spin
   push: 'FLICK BACK TO PUSH OFF THE WALL', // pipe plan P4: the second carve over 60% with no input, or the fourth lip slash
   plant: 'DRAG DOWN AND HOLD AT THE LIP', // pipe plan P4: after the first push-off landed
+  axis: 'ONE AT A TIME: FLICK DIAGONALLY FOR A CORK', // one rotation at a time: the second flick refused for the other axis
 };
 
 export function createHints({ storage = globalThis.localStorage, max = 2, gap = 10, guideOn = () => false } = {}) {

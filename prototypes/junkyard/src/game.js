@@ -121,7 +121,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const guide = createGuide(hud.root, { onClose: () => { if (game.paused) hud.showPause(true); } });
   // trick depth stage 3: first-ride hints (one line, at most twice per device each, never two within 10 s)
   const hints = createHints({ guideOn: () => guide.visible });
-  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, pipePops: 0, highCarves: 0, pushed: false };
+  const hintTally = { grinds: 0, styled: false, railEnds: 0, walls: 0, golds: 0, slashes: 0, pipePops: 0, highCarves: 0, pushed: false, axis: 0 };
   const hint = (id) => { const t = hints.offer(id, rider.time); if (t) hud.hint(t, HINT_MS); }; // (air plan H1: hints wait for the ground)
   function hintOn(e) {
     const H = hintTally;
@@ -140,6 +140,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     if (e.type === 'wall' && e.kind === 'carve' && e.top >= 0.6 * e.height && ++H.highCarves >= 2) hint('push');
     if (e.type === 'takeoff') H.pushed = e.kind === 'push';
     if (e.type === 'land' && H.pushed) { H.pushed = false; hint('plant'); }
+    if (e.type === 'trick-refused' && e.why === 'axis' && ++H.axis >= 2) hint('axis'); // one rotation at a time
     if (e.type === 'takeoff' && e.kind === 'quarter' && e.pop && WALL_GEOM[e.from] && !(e.set && e.set.dir) && ++H.pipePops >= 3) hint('pipeSpin');
   }
   /** Each frame: the hints that wait on a state rather than an event. */
