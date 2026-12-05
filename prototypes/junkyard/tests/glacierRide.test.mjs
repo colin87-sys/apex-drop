@@ -55,6 +55,14 @@ test('R2: from 25 m up its heading with no input, at least 62 of the 66 exact ki
   assert.ok(clean.length >= 0.9 * landed.length, `${clean.length} of ${landed.length} clean`);
 });
 
+test('R2b: LK29 and LK54 launch from 25 m (a neighbour\'s magnet at 7 to 8 m no longer captures the idle rider: the smallest lateral offset wins)', () => {
+  for (const id of ['LK29', 'LK54']) {
+    const k = KICKERS.find((x) => x.id === id);
+    const a = approach(k, 25);
+    assert.ok(a.took && a.land, `${id}: took ${a.took}, landed ${!!a.land}`);
+  }
+});
+
 test('R4: 12 random 120 s runs: no NaN, never riding under the terrain, never outside the bounds', () => {
   for (let i = 0; i < 12; i++) {
     const rd = createRider();

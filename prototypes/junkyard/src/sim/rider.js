@@ -493,6 +493,7 @@ export function createRider({ spawn = SPAWN } = {}) {
   }
 
   /** The line magnet. Returns true when it acted (the line guide then stays off). */
+  const diffDir = (e) => wrap(e.dir - r.heading);
   function magnet(dt) {
     r.magnetId = null; // (which entry acted: for tools and tests)
     let best = 0, found = false, bd = Math.max(RIDE.MAGNET_RANGE, RIDE.MAGNET_TIME * r.speed); // (a number, never null: no boxing)
@@ -515,21 +516,29 @@ export function createRider({ spawn = SPAWN } = {}) {
         return true;
       }
     }
+    const range0 = bd; let latBest = Infinity, hdBest = Infinity; // turned kickers (the Glacier's only; map 1 has none): the smallest lateral offset wins, then the smallest heading error, then the nearest ahead
     for (let i = 0; i < MAGNET_ENTRIES.length; i++) {
       const e = MAGNET_ENTRIES[i];
       const dx = e.x - r.x, dz = e.z - r.z;
       const d = hyp(dx, dz);
-      if (d < 1.5 || d > bd) continue;
+      if (d < 1.5 || d > (e.tf ? range0 : bd)) continue;
       // a turned kicker pulls only a rider lined up with its own heading (within magnetTurnMax) and inside its width across
+      let lat = 0;
       if (e.tf) {
         if (Math.abs(wrap(e.dir - r.heading)) > PARAMS.magnetTurnMax) continue;
         toLocal(e.tf.fr, r.x, r.z, _mg);
-        if (Math.abs(_mg[0] - e.tf.u0) > e.half + RIDE.ALT_MAGNET_SIDE || _mg[1] > e.tf.v0) continue;
+        lat = Math.abs(_mg[0] - e.tf.u0);
+        if (lat > e.half + RIDE.ALT_MAGNET_SIDE || _mg[1] > e.tf.v0) continue;
       }
       // a cluster member pulls only a rider already inside its own width: the magnet never drags across a seam
       if ((e.alt || e.cluster) && Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)) > e.half + (e.cluster ? 0 : RIDE.ALT_MAGNET_SIDE)) continue;
       const diff = wrap(Math.atan2(dx, dz) - r.heading);
       if (Math.abs(diff) > RIDE.MAGNET_CONE) continue;
+      if (e.tf) { // a neighbour's magnet at 7 to 8 m must not capture a rider standing on another kicker's own line
+        const hd = Math.abs(diffDir(e));
+        if (latBest < Infinity && !(lat < latBest - 0.05 || (lat <= latBest + 0.05 && (hd < hdBest - 1e-6 || (hd <= hdBest + 1e-6 && d < bd))))) continue;
+        latBest = lat; hdBest = hd;
+      }
       best = diff; bd = d; found = true; r.magnetId = e.id;
     }
     if (found) { r.heading = wrap(r.heading + clamp(best, -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt)); return true; }
