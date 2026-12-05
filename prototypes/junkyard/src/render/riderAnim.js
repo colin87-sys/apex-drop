@@ -287,6 +287,7 @@ export function createRiderAnim() {
   const seedW = spring(), sinkSp = spring(), windSp = spring(), duckSp = spring(), checkSp = spring();
   // animation plan A1: the coil's depth (pull, armed) and shape weight, the flinch, the side flick's wind
   const coilSp = spring(), coilW = spring(), flinchSp = spring(), flickSp = spring(), pushSp = spring();
+  let slashT = 9, carveOut = 0;
   let windSign = 1, lastCharge = 0, checkT = 9, flinchT = 9, flickT = 9, flickDir = 1, coilAt = 0;
   const rideW = spring(), armSp = spring();
   let crouch = 0, crouchV = 0, sinkDepth = 0, sinkT = 9, sinkHold = ANIM.SINK_HOLD, lastYaw = 0, spinning = 0, look = 0, time = 0, pushT = 0;
@@ -338,8 +339,10 @@ export function createRiderAnim() {
             // the body does not rise and dip
             if (lastCharge > 0.3 || coilAt > 0.04) { const o = shots[shots.length - 1]; o.t = ANIM.POP_LOADED; o.fadeIn = 0.02; }
           }
-          else if (e.kind === 'quarter' || e.kind === 'lip') play('board_ollie', { w: 0.6 });
-          else play('board_ollie', { w: 0.4 });
+          // (FABLE-RIDE-LEAN-AND-FLOW-PLAN P3: a lip's or a terrain take-off's half-weight pop fades in over 0.1 s, was 0.06:
+          // with the finger steering through the lip the body moved 9 cm in the first frame)
+          else if (e.kind === 'quarter' || e.kind === 'lip') play('board_ollie', { w: 0.6, fadeIn: 0.1 });
+          else play('board_ollie', { w: 0.4, fadeIn: 0.1 });
           break;
         case 'land': {
           if (e.rail) break; // the grind's own enter clip
@@ -370,7 +373,9 @@ export function createRiderAnim() {
         } break;
         case 'grind': play('board_rail_enter', { fadeIn: 0.03, fadeOut: 0.12 }); crouchV -= 0.4; break;
         case 'grind-end': if (e.how === 'end') play('board_rail_exit', { fadeOut: 0.15 }); break;
-        case 'slash': play('board_hockey_stop', { end: 0.4, fadeOut: 0.12 }); break;
+        // (FABLE-RIDE-LEAN-AND-FLOW-PLAN P3: in over 0.12 s and out over 0.22, was 0.06 and 0.12: the head moved 26 cm
+        // in a frame; the ride layer goes to half while it plays)
+        case 'slash': play('board_hockey_stop', { w: 0.8, rate: 0.5, end: 0.2, fadeIn: 0.12, fadeOut: 0.22 }); slashT = 0; break;
         // physics audit C4: a smack staggers the rider (the sketchy landing's arms-out check and recover, about the
         // sim's 0.45 s r.stagger) and jolts the crouch; a beam tap or wire tap gives a small kick of the legs
         case 'smack': play('board_land_sketchy', { fadeIn: 0.04, fadeOut: 0.2, end: 0.5 }); crouchV -= 0.5; break;
@@ -399,6 +404,8 @@ export function createRiderAnim() {
     get grabState() { return grab; },
     /** True while a mirrored clip (the lipslide) leads: the right foot is then on the front binding. */
     get mirrored() { return mirrored; },
+    /** P3: the ride-out carve's bump on the steer (LF2), for the carve signal (riderFrame reads it, a frame late). */
+    get carveOut() { return carveOut; },
     update(dt, s) {
       time += dt;
       api.switch = s.switch;
@@ -406,6 +413,8 @@ export function createRiderAnim() {
       // ---- LF2: the landing's low ride, the stand-up and the carve out ----
       if (land && (s.mode !== 'RIDE' || s.press || s.paused || s.lip)) endLand(0.12);
       let steer = s.steer;
+      carveOut = 0;
+      slashT += dt;
       if (land) {
         if (!land.side) { land.side = Math.abs(s.steer) > 0.05 ? Math.sign(s.steer) : land.spin || (lastSide = -lastSide); }
         land.t += dt;
@@ -415,7 +424,8 @@ export function createRiderAnim() {
           play(land.clip, { fadeIn: 0.1, fadeOut: 0.15, rate: c.duration / land.out });
         }
         const u = (land.t - land.low) / ANIM.CARVE_OUT_T;
-        if (u > 0 && u < 1) steer = clamp(steer + land.side * ANIM.CARVE_OUT * Math.sin(Math.PI * u), -1, 1);
+        carveOut = u > 0 && u < 1 ? land.side * ANIM.CARVE_OUT * Math.sin(Math.PI * u) : 0;
+        steer = clamp(steer + carveOut, -1, 1);
         if (land.t >= land.low + Math.max(land.out, ANIM.CARVE_OUT_T)) land = null;
       }
       // ---- base targets ----
@@ -451,7 +461,8 @@ export function createRiderAnim() {
         set('board_tuck', 1); // the tow
       } else {
         // (FABLE-RIDE-LEAN-AND-FLOW-PLAN 2.3: by the carve's springed edge, plus the ride-out carve's bump)
-        const st = s.carve ? clamp(s.carve.edge + (steer - s.steer), -1, 1) : clamp(steer * ANIM.CARVE_GAIN, -1, 1);
+        // (P3: riderFrame adds the ride-out carve to the steer the carve signal sees, so the board rolls with it too)
+        const st = s.carve ? clamp(s.carve.edge, -1, 1) : clamp(steer * ANIM.CARVE_GAIN, -1, 1);
         // regular stance: the toes face the rider's right, so a right turn is a toeside carve (flipped when switch)
         const toe = s.switch ? -st : st;
         const tuck = smooth01((s.speed - ANIM.TUCK_FROM) / (ANIM.TUCK_FULL - ANIM.TUCK_FROM));
@@ -601,10 +612,17 @@ export function createRiderAnim() {
       // (FABLE-RIDE-LEAN-AND-FLOW-PLAN P2: with a carve signal the knees load with the springed edge and rise a little
       // through each edge change, the unweight, weighted by the ride layer)
       const cv = s.carve;
-      crit(rideW, s.mode === 'RIDE' && !s.lip && !s.press && !s.paused ? 1 : 0, CARVE.RIDE_W_T, dt);
+      // P3: the ride layer's weight by what else plays: none off the snow, in presses, stalls and pauses; the held low
+      // ride after a long landing owns the spine (1 - low); half while a slash plays and on the tow
+      const lowRide = land && !land.standing ? 1 : 0;
+      const tow = s.mode === 'GRIND' && !(s.grind && s.grind.kind === 'rail');
+      const rideTo = s.lip || s.press || s.paused ? 0 : s.mode === 'RIDE' ? (1 - lowRide) * (slashT < 0.4 ? 0.5 : 1) : tow ? 0.5 : 0;
+      crit(rideW, rideTo, CARVE.RIDE_W_T, dt);
       const rw = clamp(rideW.x, 0, 1);
+      // (the knees' load at most half during the ride-out carve: the stand-up should read as standing up)
+      const load = cv ? (land && land.standing ? Math.min(cv.load, 0.5) : cv.load) : 0;
       const carveCrouch = cv
-        ? rw * (-CARVE.CROUCH_LOAD * cv.load * (cv.k ?? 1) + CARVE.UNWEIGHT * Math.min(1, Math.abs(cv.rate) / CARVE.RATE_REF) * (1 - cv.load))
+        ? rw * (-CARVE.CROUCH_LOAD * load * (cv.k ?? 1) + CARVE.UNWEIGHT * Math.min(1, Math.abs(cv.rate) / CARVE.RATE_REF) * (1 - cv.load))
         : s.mode === 'RIDE' ? -ANIM.CROUCH_CARVE * Math.abs(steer) * clamp(s.speed / 16, 0, 1) : 0;
       const want = carveCrouch - (s.mode === 'RIDE' && s.wallLock ? ANIM.LOCK_CROUCH : 0);
       // (in fixed sub-steps, so 30 and 120 frames a second crouch alike: J23)
@@ -624,7 +642,8 @@ export function createRiderAnim() {
       // quiet. Body space: the pivot turns switch riders 180 deg, so the travel axis is body -z there. In every
       // mode, through the spring (the roll's own target goes to 0 in tricks, lip stalls and styled rails)
       if (s.carve) {
-        const back = s.carve.body * (s.switch ? -1 : 1);
+        // (P3: half in the gold zone, where board_preload's own spine leads)
+        const back = s.carve.body * (s.switch ? -1 : 1) * (s.zone && !land ? 0.5 : 1);
         if (Math.abs(back) > 1e-4) {
           rotateBody(pose, 'torso', 0, 0, 1, back * CARVE.ANGULATE);
           rotateBody(pose, 'head', 0, 0, 1, back * (1 - CARVE.ANGULATE) * CARVE.HEAD_LEVEL);

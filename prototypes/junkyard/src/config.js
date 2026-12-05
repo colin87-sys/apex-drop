@@ -989,6 +989,7 @@ export const CARVE = {
   CHEST_LEAD: 6, // deg, the chest turns into the new turn while the edge changes, back square as the roll settles
   ARM_LAG: 0.25, ARM_W: 12, ARM_DAMP: 0.5, // rad, 1/s, damping ratio: both arms trail the roll's rate, one small overshoot
   RIDE_W_T: 0.18, // s, the ride layer's weight in and out
+  SLASH_LEAN: 6 * Math.PI / 180, // P3: a slash leans this much further toward its side for its 0.4 s (inside the cap)
 };
 
 // ---- Feel profiles (feel plan 3.4): 'calm' is the default (the values written above); ?feel=arcade puts back the
