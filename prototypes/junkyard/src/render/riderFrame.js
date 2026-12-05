@@ -19,7 +19,7 @@
 // The view's transform chain (riderView.js): holder (position, heading, squash scale) -> lean (roll by -out.roll
 // about the travel axis, at the feet) -> pivot (PIVOT_Y above the feet: out.q) -> body (back down) -> the skeleton.
 // The roll sits outside the trick pivot, so a switch rider (the pivot turned 180 deg) leans into the turn too.
-import { FEEL, TRICK, SET, RIDE } from '../config.js';
+import { FEEL, TRICK, SET, RIDE, CARVE } from '../config.js';
 import { createFlowMotion } from './flowMotion.js';
 import { createCarveLean } from './carveLean.js';
 import { createRiderAnim, riderState } from './riderAnim.js';
@@ -111,7 +111,7 @@ export function bonePointWorld(pose, f, bone, local, outP, outQ = _r) {
 }
 
 export function createRiderFrame({ anim = createRiderAnim(), trickPose = createTrickPose(), flow = createFlowMotion(), carve = createCarveLean() } = {}) {
-  let squashT = 9, squashK = 1, twistT = 1, twistAmp = 0, twistDur = 0.3;
+  let squashT = 9, squashK = 1, twistT = 1, twistAmp = 0, twistDur = 0.3, slashT = 9;
   const out = { p: null, q: [0, 0, 0, 1], squash: 0, roll: 0, carve: carve.out, trick: null, flow: flow.out, cam: null };
   return {
     anim, trickPose, flow, carve,
@@ -119,7 +119,7 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       anim.event(e);
       if (e.type === 'respawn') carve.reset();
       if (e.type === 'land') { squashT = 0; squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); }
-      if (e.type === 'slash') { twistAmp = -0.55; twistDur = 0.38; twistT = 0; }
+      if (e.type === 'slash') { twistAmp = -0.55; twistDur = 0.38; twistT = 0; slashT = 0; }
     },
     /**
      * dt: real frame time; adt: the animation's time (dt with hang time and the hit pause); alpha: the fixed
@@ -148,8 +148,13 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       // take-off, a landing or a rail never snaps the roll. The animator's counter-lean reads it (state.carve)
       const gs = anim.grabState;
       const grabbing = !!(state.trick.grab || (gs && Math.max(gs.hands.L.r.x, gs.hands.R.r.x) > 0.02));
+      // P3: the ride-out carve (the animator's LF2 bump) rolls the board too; a slash leans CARVE.SLASH_LEAN further
+      // toward its side for its 0.4 s (inside the cap)
+      slashT += adt;
+      const slashLean = slashT < 0.4 ? Math.sign(p.steer || 1) * CARVE.SLASH_LEAN * Math.sin(Math.PI * slashT / 0.4) : 0;
       const cv = carve.update(adt, {
-        steer: p.steer, speed: state.speed, mode: rider.mode, flowLean: fm.e > 0 ? fm.lean : 0, trick: state.trick, grab: grabbing,
+        steer: clamp(p.steer + (rider.mode === 'RIDE' ? anim.carveOut : 0), -1, 1), speed: state.speed, mode: rider.mode,
+        flowLean: (fm.e > 0 ? fm.lean : 0) + slashLean, trick: state.trick, grab: grabbing,
         grind: state.grind, press: state.press, lip: state.lip, wall: !!rider.wallRide, paused,
       });
       state.carve = cv;

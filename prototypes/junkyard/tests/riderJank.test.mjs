@@ -39,8 +39,9 @@ test('rider jank J11 mean: 30 against 120 fps, mean under 0.5 cm', { todo: DONE_
 // Each row belongs to the plan's stage that makes it hard (RIDE_METRICS[].stage: P1 the lean, P2 the posture, P3
 // the hand-overs, P4 the rails, P5 the pipe's walls); a later stage's row is measured and reported as a todo.
 // P1 shipped with P2's carve keys and clip weight; P2's ride layer (hips lead, knee load and unweight, chest lead,
-// arm lag, head look on the lead spring) completes stage 2: J17b and J8g are hard.
-export const RIDE_DONE = 2;
+// arm lag, head look on the lead spring) completes stage 2: J17b and J8g are hard. P3 (the hand-overs: the ride-out
+// carve rolls the board, the ride layer's weights, the slash, the lip pop's fade) makes J20b and J24s hard.
+export const RIDE_DONE = 3;
 const ride = rideVerdicts(groundReport());
 for (const M of RIDE_METRICS) {
   const todo = M.stage > RIDE_DONE ? `stage P${M.stage} of the ride lean and flow plan` : false;
