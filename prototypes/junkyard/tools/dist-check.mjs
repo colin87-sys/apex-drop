@@ -64,6 +64,25 @@ async function main() {
     const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const page = await ctx.newPage();
     watch(page, origin, report);
+    // D2 setup: a spy on the tile worker (its name, and the vertices it returns within 2 m of pz 700 on the centre line)
+    await page.addInitScript(() => {
+      const W = window.Worker; window.__tileProbe = { names: [], best: null, count: 0 };
+      window.Worker = function (url, opts) {
+        const w = new W(url, opts);
+        window.__tileProbe.names.push(opts && opts.name);
+        w.addEventListener('message', (e) => {
+          const a = e.data && e.data.arrays; if (!a || !a.position) return;
+          window.__tileProbe.count++;
+          const p = a.position;
+          for (let k = 0; k < p.length; k += 3) {
+            const d = Math.hypot(p[k], -p[k + 2] - 700);
+            if (d < 2 && (!window.__tileProbe.best || d < window.__tileProbe.best.d)) window.__tileProbe.best = { y: p[k + 1], d };
+          }
+        });
+        return w;
+      };
+      window.Worker.prototype = W.prototype;
+    });
     await page.goto(origin + SUB + MAPQ, { waitUntil: 'load' });
     await page.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 250 });
     const cdp = await ctx.newCDPSession(page);
@@ -167,19 +186,10 @@ async function main() {
     // the tile cache and compared with the rider's own ground height there (the sim's groundAt).
     if (MAP === 'glacier') {
       report.checks.tiles = await page.evaluate(async () => {
-        const g = window.__game, T = g.terrain;
+        const g = window.__game, T = g.terrain, P = window.__tileProbe;
         g.rider.respawn('test', { x: 0, z: 700, heading: 0 });
-        let best = null;
-        for (let i = 0; i < 400 && !best; i++) {
-          await new Promise((r) => setTimeout(r, 250));
-          let d = Infinity, y = null;
-          for (const [, c] of T.cache) {
-            const p = c.mesh.geometry.attributes.position;
-            for (let k = 0; k < p.count; k++) { const dd = Math.hypot(p.getX(k) - 0, -p.getZ(k) - 700); if (dd < d) { d = dd; y = p.getY(k); } }
-          }
-          if (d < 2) best = { y, d };
-        }
-        return { worker: T.worker, vertex: best, riderY: g.rider.y, riderZ: g.rider.z };
+        for (let i = 0; i < 480 && !(P.best && P.best.d < 2); i++) await new Promise((r) => setTimeout(r, 250));
+        return { worker: T.worker, names: P.names, tilesFromWorker: P.count, vertex: P.best, riderY: g.rider.y, riderZ: g.rider.z };
       });
     }
     await ctx.close();
@@ -238,7 +248,7 @@ async function main() {
   const bad = report.consoleErrors.length + report.pageErrors.length + report.failedRequests.length + report.otherOrigin.length
     + report.checks.mapSwitch.consoleErrors.length + report.checks.mapSwitch.pageErrors.length + report.checks.mapSwitch.failedRequests.length
     + report.checks.iframe.consoleErrors.length + report.checks.iframe.pageErrors.length + report.checks.iframe.failedRequests.length + report.checks.iframe.otherOrigin.length;
-  const glacierOk = MAP !== 'glacier' || (Math.abs(report.checks.map.summitY) <= 0.5 && report.checks.tiles.worker && report.checks.tiles.vertex
+  const glacierOk = MAP !== 'glacier' || (Math.abs(report.checks.map.summitY) <= 0.5 && report.checks.tiles.worker && report.checks.tiles.names.every((n) => n === 'jj-map:glacier') && report.checks.tiles.vertex
     && Math.abs(report.checks.tiles.vertex.y - report.checks.tiles.riderY) <= 1.0 && Math.abs(report.checks.tiles.riderZ - 700) < 5);
   const ok = !bad && report.checks.map.id === MAP && glacierOk && report.checks.mapSwitch.after.id !== MAP && report.checks.mapSwitch.after.storage === report.checks.mapSwitch.after.id && report.checks.tapStarts && report.checks.promptGoneAfterStart && report.checks.titleOnLoad && report.checks.oneTapRiding && report.checks.touchRing.shown && report.checks.touchRing.latencyMs >= 0 && report.checks.touchRing.latencyMs < 100
     && report.checks.playControls.join() === 'pause' && report.checks.drag.turnedRight && report.checks.perfectPop && report.checks.flickUpPops
