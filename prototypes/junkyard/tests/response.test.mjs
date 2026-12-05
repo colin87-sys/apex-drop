@@ -24,7 +24,7 @@ const ROWS = [
   ['snow-flick-up', 'flick up on the snow (pop)', SNOW, flick(-90), (x) => x.poseCm[2], (x) => x.recognised + 20, 'ms', true],
   ['kicker-duck-1cm', 'slide down kept on a kicker run: 1 cm', LIP - 0.64, slideDown(500), (x) => x.poseCm[1], (x) => x.moved + 50, 'ms', true],
   ['kicker-duck-5cm', 'slide down kept on a kicker run: 5 cm', LIP - 0.64, slideDown(500), (x) => x.poseCm[5], (x) => x.moved + 90, 'ms', true],
-  ['kicker-coil-depth', 'slide down kept on a kicker run: the head drops (cm, at least)', LIP - 0.9, slideDown(700), (x) => -x.headDrop, () => -20, 'cm', true, 0.6],
+  ['kicker-coil-depth', 'slide down kept on a kicker run: the head drops (cm, at least)', LIP - 0.9, slideDown(700), (x) => -x.headDrop, () => -18, 'cm', true, 0.6], // (flow layer F4: 18 cm, the plan's section 5 number (the spike read 18.1): the carve's stance now starts a little lower)
   ['snow-tail-press', 'slide down kept on the snow (tail press)', SNOW, slideDown(800), (x) => x.poseCm[2], (x) => x.moved + 50, 'ms', true],
   ['snow-nose-press', 'drag up kept on the snow (nose press)', SNOW, G.path({ segs: [{ deg: -90, len: 50, ms: 260, prof: minjerk, keep: 800 }] }), (x) => x.poseCm[2], (x) => x.moved + 50, 'ms', true],
   ['snow-side-flick', 'side flick on the snow: the shoulder wind', SNOW, flick(0), (x) => Math.min(x.poseCm[2] ?? Infinity, x.rot ?? Infinity), (x) => x.recognised + 20, 'ms', true],

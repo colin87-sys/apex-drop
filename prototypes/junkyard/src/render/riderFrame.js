@@ -159,6 +159,8 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
         state.steer = clamp((rider.steer || 0) + fm.lean / RIDE.LEAN_MAX, -1, 1);
       }
       state.flowCrouch = fm.crouch;
+      // the finger's own steer (the idle arcs are not it): the flow layer's carve gate reads this (flow layer F4)
+      state.fingerSteer = p.steer;
       // FABLE-RIDE-LEAN-AND-FLOW-PLAN P1: the drawn carve. The steer shown (interpolated like the position) and the
       // arcs' own lean, capped, speed-scaled and springed; the mode changes the target, never the value, so a
       // take-off, a landing or a rail never snaps the roll. The animator's counter-lean reads it (state.carve)

@@ -356,7 +356,7 @@ export function createRiderAnim() {
     const spinK = s.tp ? smooth01((Math.abs(s.tp.omega) - ANIM.SPIN_FROM) / (ANIM.SPIN_FULL - ANIM.SPIN_FROM)) : 0;
     const o = flow.step(dt, {
       mode: ride ? 'ride' : air && time >= hitUntil ? 'air' : 'off', speed: s.speed,
-      edge: stg >= 4 && !land ? (cv ? cv.load : Math.abs(s.steer)) : 0,
+      edge: stg >= 4 && !land ? (cv ? Math.min(cv.load, s.fingerSteer != null ? Math.abs(s.fingerSteer) : 1) : Math.abs(s.steer)) : 0,
       crouch: stg >= 3 ? ch : 0, pull: stg >= 3 ? clamp(s.pull || 0, 0, 1) : 0, armed: stg >= 3 && ride && s.armed,
       turn: cv ? Math.abs(cv.edge) : Math.abs(s.steer), tuck: stg >= 5 ? spinK : 0, airLeft: s.landLeft || 0
     });
