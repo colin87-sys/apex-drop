@@ -7,7 +7,7 @@
 // stage raises DONE_STAGE, so from then on its metrics must pass.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fullReport, verdicts, METRICS } from './jank.mjs';
+import { fullReport, verdicts, METRICS, groundReport, rideVerdicts, RIDE_METRICS } from './jank.mjs';
 
 export const DONE_STAGE = 4;
 // metrics whose stage is built but which do not pass yet (measured and reported as todo; see
@@ -34,3 +34,18 @@ for (const id of ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10', '
 test('rider jank J11 mean: 30 against 120 fps, mean under 0.5 cm', { todo: DONE_STAGE < 2 ? 'stage 2 of the smooth trick animation' : 'open: the take-off hand-over and the head still depend on the frame rate (mean 0.84 cm)' }, () => {
   assert.ok(v.J11.meanOk, v.J11.text);
 });
+
+// ---- FABLE-RIDE-LEAN-AND-FLOW-PLAN (4.2): the ride metrics J17 to J25 on the ground windows ----
+// Each row belongs to the plan's stage that makes it hard (RIDE_METRICS[].stage: P1 the lean, P2 the posture, P3
+// the hand-overs, P4 the rails, P5 the pipe's walls); a later stage's row is measured and reported as a todo.
+// P1 shipped with the carve keys and the clip weight from P2 (they are what takes the toeside fold out), so J17b
+// is hard from stage 2's rows as well.
+export const RIDE_DONE = 2;
+const ride = rideVerdicts(groundReport());
+for (const M of RIDE_METRICS) {
+  const todo = M.stage > RIDE_DONE ? `stage P${M.stage} of the ride lean and flow plan` : false;
+  test(`ride jank ${M.id}: ${M.what}`, { todo }, (tc) => {
+    tc.diagnostic(ride[M.id].text);
+    assert.ok(ride[M.id].ok, `${M.id}: ${ride[M.id].text} (pass ${M.limit})`);
+  });
+}

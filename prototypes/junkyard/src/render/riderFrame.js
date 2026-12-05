@@ -6,7 +6,9 @@
 //   const rf = createRiderFrame();
 //   rf.event(e)                                   // every rider event, in order
 //   const out = rf.frame({ dt, adt, alpha, prev, now, rider, zone, paused, pull, push })  // pull, push: the finger (A1)
-//   out.p        interpolated { x, y, z, yaw, lean } (park axes)
+//   out.p        interpolated { x, y, z, yaw, lean, steer } (park axes; lean is the simulation's, with the arcs')
+//   out.roll     the whole figure's roll (rad, + into a right turn, travel frame): carveLean.js, capped and springed
+//   out.carve    the carve signal (carveLean.js: roll, edge, lead, body, rate, load)
 //   out.viewYaw  the holder's heading: out.p.yaw plus the slash twist
 //   out.q        the pivot's quaternion [x, y, z, w] (trick rotation and switch)
 //   out.squash   landing squash 0..1
@@ -14,10 +16,12 @@
 //   out.cam      what the camera follows: the simulation's position and heading plus CAM_SWAY_SHARE of the arcs
 //   rf.anim.pose the Pose to show
 //
-// The view's transform chain (riderView.js): holder (position, heading, squash scale) -> pivot (PIVOT_Y above the
-// feet: out.q) -> body (back down) -> lean (roll by -lean * LEAN_ROLL) -> the skeleton.
+// The view's transform chain (riderView.js): holder (position, heading, squash scale) -> lean (roll by -out.roll
+// about the travel axis, at the feet) -> pivot (PIVOT_Y above the feet: out.q) -> body (back down) -> the skeleton.
+// The roll sits outside the trick pivot, so a switch rider (the pivot turned 180 deg) leans into the turn too.
 import { FEEL, TRICK, SET, RIDE } from '../config.js';
 import { createFlowMotion } from './flowMotion.js';
+import { createCarveLean } from './carveLean.js';
 import { createRiderAnim, riderState } from './riderAnim.js';
 import { createTrickPose } from './trickPose.js';
 import { qaxis, qmul, qrot, riderWorld } from '../vendor/apex/ik.js';
@@ -25,7 +29,6 @@ import { qaxis, qmul, qrot, riderWorld } from '../vendor/apex/ik.js';
 export const PIVOT_Y = 0.78; // tricks turn the figure about the hips (riding height)
 /** Feel plan 3.3: the share of the drawn arcs' offset and yaw the camera follows (landscape, portrait). */
 export const CAM_SWAY_SHARE = { landscape: 0.5, portrait: 0.75 };
-export const LEAN_ROLL = 0.75; // share of the simulation's lean the whole figure rolls by (the clips lean the body too)
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
@@ -40,7 +43,7 @@ export function hangOf(r) {
 /** The state interpolated between two fixed steps (taken before and after each step). */
 export function snapRider(r) {
   const st = r.tricks.state;
-  return { x: r.x, y: r.y, z: r.z, yaw: r.mode === 'AIR' ? Math.atan2(r.vx, r.vz) : r.heading, lean: r.lean, mode: r.mode, ty: st.yaw, tp: st.pitch };
+  return { x: r.x, y: r.y, z: r.z, yaw: r.mode === 'AIR' ? Math.atan2(r.vx, r.vz) : r.heading, lean: r.lean, steer: r.steer || 0, mode: r.mode, ty: st.yaw, tp: st.pitch };
 }
 
 /**
@@ -78,8 +81,8 @@ export function qEulerYXZ(x, y, z, out = [0, 0, 0, 1]) {
 
 /**
  * Look plan 4.4: a point on a rider bone in world space (three.js axes), in plain JS, as riderView.js draws it:
- * holder (position, heading, squash scale) -> pivot (PIVOT_Y up: the trick quaternion) -> body (back down) -> lean
- * (roll by -lean * (LEAN_ROLL + FEEL.EDGE_ROLL)) -> the skeleton. `f` is a frame's output (p, viewYaw, q, squash);
+ * holder (position, heading, squash scale) -> lean (roll by -f.roll) -> pivot (PIVOT_Y up: the trick quaternion)
+ * -> body (back down) -> the skeleton. `f` is a frame's output (p, viewYaw, q, squash, roll);
  * `local` is an offset in the bone's own frame. Writes the point to outP and the bone's world rotation (no scale) to
  * outQ. No allocation.
  */
@@ -88,15 +91,15 @@ export function bonePointWorld(pose, f, bone, local, outP, outQ = _r) {
   riderWorld(pose, bone, _bp, _bq);
   qrot(_bq, local, _v);
   _v[0] += _bp[0]; _v[1] += _bp[1]; _v[2] += _bp[2];
-  // lean: a roll about z
-  qaxis(0, 0, 1, -f.p.lean * (LEAN_ROLL + FEEL.EDGE_ROLL), outQ);
-  qrot(outQ, _v, _v);
-  qmul(outQ, _bq, _bq);
   // body (down) -> pivot (the trick) -> back up
   _v[1] -= PIVOT_Y;
   qrot(f.q, _v, _v);
   _v[1] += PIVOT_Y;
   qmul(f.q, _bq, _bq);
+  // lean: a roll about the travel axis (z), outside the pivot
+  qaxis(0, 0, 1, -(f.roll || 0), outQ);
+  qrot(outQ, _v, _v);
+  qmul(outQ, _bq, _bq);
   // the holder's squash scale, then its heading and position
   const sq = f.squash || 0;
   _v[0] *= 1 + sq * 0.5; _v[1] *= 1 - sq; _v[2] *= 1 + sq * 0.5;
@@ -107,13 +110,14 @@ export function bonePointWorld(pose, f, bone, local, outP, outQ = _r) {
   return outP;
 }
 
-export function createRiderFrame({ anim = createRiderAnim(), trickPose = createTrickPose(), flow = createFlowMotion() } = {}) {
+export function createRiderFrame({ anim = createRiderAnim(), trickPose = createTrickPose(), flow = createFlowMotion(), carve = createCarveLean() } = {}) {
   let squashT = 9, squashK = 1, twistT = 1, twistAmp = 0, twistDur = 0.3;
-  const out = { p: null, q: [0, 0, 0, 1], squash: 0, trick: null, flow: flow.out, cam: null };
+  const out = { p: null, q: [0, 0, 0, 1], squash: 0, roll: 0, carve: carve.out, trick: null, flow: flow.out, cam: null };
   return {
-    anim, trickPose, flow,
+    anim, trickPose, flow, carve,
     event(e) {
       anim.event(e);
+      if (e.type === 'respawn') carve.reset();
       if (e.type === 'land') { squashT = 0; squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); }
       if (e.type === 'slash') { twistAmp = -0.55; twistDur = 0.38; twistT = 0; }
     },
@@ -124,8 +128,8 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
     frame({ dt, adt, alpha, prev, now, rider, zone = false, paused = false, portrait = false, pull = 0, push = 0 }) {
       const p = prev ? {
         x: lerp(prev.x, now.x, alpha), y: lerp(prev.y, now.y, alpha), z: lerp(prev.z, now.z, alpha),
-        yaw: lerpAngle(prev.yaw, now.yaw, alpha), lean: lerp(prev.lean, now.lean, alpha),
-      } : { x: now.x, y: now.y, z: now.z, yaw: now.yaw, lean: now.lean };
+        yaw: lerpAngle(prev.yaw, now.yaw, alpha), lean: lerp(prev.lean, now.lean, alpha), steer: lerp(prev.steer ?? now.steer, now.steer, alpha),
+      } : { x: now.x, y: now.y, z: now.z, yaw: now.yaw, lean: now.lean, steer: now.steer };
       twistT += dt;
       const tw = twistT < twistDur ? twistAmp * Math.sin(Math.PI * twistT / twistDur) : 0;
       const state = riderState(rider, { zone, paused });
@@ -139,6 +143,16 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
         state.steer = clamp((rider.steer || 0) + fm.lean / RIDE.LEAN_MAX, -1, 1);
       }
       state.flowCrouch = fm.crouch;
+      // FABLE-RIDE-LEAN-AND-FLOW-PLAN P1: the drawn carve. The steer shown (interpolated like the position) and the
+      // arcs' own lean, capped, speed-scaled and springed; the mode changes the target, never the value, so a
+      // take-off, a landing or a rail never snaps the roll. The animator's counter-lean reads it (state.carve)
+      const gs = anim.grabState;
+      const grabbing = !!(state.trick.grab || (gs && Math.max(gs.hands.L.r.x, gs.hands.R.r.x) > 0.02));
+      const cv = carve.update(adt, {
+        steer: p.steer, speed: state.speed, mode: rider.mode, flowLean: fm.e > 0 ? fm.lean : 0, trick: state.trick, grab: grabbing,
+        grind: state.grind, press: state.press, lip: state.lip, wall: !!rider.wallRide, paused,
+      });
+      state.carve = cv;
       // the trick rotation, interpolated like the position (not across a take-off or a landing), then filtered
       const same = prev && prev.mode === now.mode;
       const tr = state.trick;
@@ -159,6 +173,7 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       out.trick = tr;
       out.tp = tp;
       out.p = p;
+      out.roll = cv.roll;
       out.viewYaw = p.yaw + tw + fm.yaw;
       const share = portrait ? CAM_SWAY_SHARE.portrait : CAM_SWAY_SHARE.landscape;
       out.cam = { x: p.x - fm.dx * (1 - share), y: p.y, z: p.z - fm.dz * (1 - share), yaw: p.yaw + fm.yaw * share, lean: p.lean };

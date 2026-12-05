@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { createRiderView } from '../render/riderView.js';
 import { createRiderAnim } from '../render/riderAnim.js';
+import { createCarveLean } from '../render/carveLean.js';
 import { buildRiderGeometry } from '../render/riderModel.js';
 import { PALETTE } from '../config.js';
 import { SHARED } from '../render/shaderLib.js';
@@ -62,17 +63,20 @@ export function buildRiderSheet(scene, params) {
     const dt = 1 / 60;
     const total = c.t ?? 1.2;
     let yaw = 0;
+    // the drawn carve (carveLean.js) as riderFrame runs it: the view's roll and the animator's counter-lean
+    const carve = createCarveLean();
+    const run = (s) => anim.update(dt, { ...s, carve: carve.update(dt, s) });
     // a second of the state before (a landing comes out of the air), so the blend weights are where they would be
-    if (c.pre) for (let t = 0; t < 1; t += dt) anim.update(dt, { ...BASE, ...c.pre, trick: { ...TRICK0 } });
+    if (c.pre) for (let t = 0; t < 1; t += dt) run({ ...BASE, ...c.pre, trick: { ...TRICK0 } });
     for (let t = 0; t < total; t += dt) {
       if (c.ev && t === 0) anim.event(c.ev);
       const tr = { ...TRICK0, ...(c.trick || {}) };
       if (tr.spin) { yaw += tr.spin * dt; tr.yaw = yaw; }
       if (tr.grab) tr.grabT = t;
-      anim.update(dt, { ...BASE, ...c.s, trick: tr });
+      run({ ...BASE, ...c.s, trick: tr });
     }
     view.applyPose(anim.pose);
-    view.update({ x, y: 0, z, yaw: 0, lean: (c.s.steer || 0) * 0.5, trick: { ...TRICK0, ...(c.view || {}) }, switch: false, speed: 0, ground: { y: 0 } }, 0);
+    view.update({ x, y: 0, z, yaw: 0, roll: carve.out.roll, trick: { ...TRICK0, ...(c.view || {}) }, switch: false, speed: 0, ground: { y: 0 } }, 0);
     const cam = new THREE.PerspectiveCamera(chase ? 50 : 30, 1, 0.1, 100);
     // three-quarter front on the toe side (the rider faces +X in the park's axes, the board runs down the hill)
     if (face) { cam.fov = 18; cam.position.set(x + 2.2, 1.6, -(z + 1.2)); cam.lookAt(x, 1.2, -z); }

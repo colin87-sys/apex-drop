@@ -584,7 +584,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     coilCues(dt);
     const p = rf.p;
     view.applyPose(anim.pose);
-    view.update({ ...p, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash }, adt);
+    view.update({ ...p, roll: rf.roll, yaw: rf.viewYaw, trickQ: rf.q, switch: rider.switch, speed: rider.speedNow, squash: rf.squash }, adt);
     if (tails) tails.update(rf, anim.pose, game.paused ? 0 : adt, game.govLevel || 0); // (main.js sets govLevel from the governor)
     if (game.camHold) {
       // a fixed camera for tools (shell-check screenshots): { pos: [x, y, z], at: [x, y, z] } in world space
