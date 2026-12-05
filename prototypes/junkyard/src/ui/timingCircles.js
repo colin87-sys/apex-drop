@@ -93,6 +93,10 @@ export const CIRCLE_CSS = `
 #hud .pcirc.gone { opacity: 0; transition: opacity 0.15s linear; }
 #hud .pcirc svg { position: absolute; overflow: visible; }
 #hud .pcirc .band { fill: none; stroke: #C6F432; stroke-opacity: 0.25; }
+#hud .pcirc .good { fill: none; stroke: #fff; stroke-opacity: 0.35; }
+#hud .pcirc.lc .band { stroke: #FFC83D; stroke-opacity: 0.6; }
+#hud .pcirc.lc.in .band { stroke-opacity: 1; }
+#hud .pcirc.lc.in .edge { stroke: #FFC83D; filter: drop-shadow(0 0 4px #FFC83D); }
 #hud .pcirc.in .band { stroke-opacity: 0.7; }
 #hud .pcirc.in .edge { stroke: #C6F432; stroke-width: 3; filter: drop-shadow(0 0 4px #C6F432); }
 #hud .pcirc .edge { fill: none; stroke: #fff; stroke-width: 2.5; stroke-opacity: 0.95; }
@@ -112,23 +116,26 @@ export const CIRCLE_CSS = `
 @keyframes jjcircpuff { 0% { transform: scale(1); opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
 `;
 
-export const CIRCLE_HTML = '<div class="pcirc"><svg><circle class="back"/><circle class="band"/><circle class="edge"/><circle class="inner"/></svg><span class="lbl">GRAB</span></div>';
+const ONE = (k, word) => `<div class="pcirc ${k}"><svg><circle class="back"/><circle class="good"/><circle class="band"/><circle class="edge"/><circle class="inner"/></svg><span class="lbl">${word}</span></div>`;
+// the PEAK circle, and the LAND circle's stand-in by the rider when the one on the snow cannot be seen
+export const CIRCLE_HTML = ONE('pk', 'GRAB') + ONE('lc', 'LAND');
 
 /**
- * The PEAK circle's DOM view inside #hud (root). draw(s): s null fades it out, else
- *   { x, y, R (px), u, band: [u, u], in (the inner circle is in the band), state: null | 'perfect' | 'plain' | 'jam',
+ * A circle's DOM view inside #hud (root): the PEAK circle ('.pcirc.pk') or the LAND circle's stand-in ('.pcirc.lc').
+ * draw(s): s null fades it out, else
+ *   { x, y, R (px), u, band: [u, u] (lime, or the LAND circle's gold), good: [u, u] | null (pale), in (the inner circle is in the band), state: null | 'perfect' | 'plain' | 'jam',
  *     labels }
  */
-export function createPeakView(root) {
-  const el = root.querySelector('.pcirc');
-  const svg = el.querySelector('svg'), back = el.querySelector('.back'), band = el.querySelector('.band'), edge = el.querySelector('.edge'), inner = el.querySelector('.inner'), lbl = el.querySelector('.lbl');
+export function createPeakView(root, sel = '.pcirc.pk') {
+  const el = root.querySelector(sel), base = el.className;
+  const svg = el.querySelector('svg'), back = el.querySelector('.back'), band = el.querySelector('.band'), good = el.querySelector('.good'), edge = el.querySelector('.edge'), inner = el.querySelector('.inner'), lbl = el.querySelector('.lbl');
   let on = false, state = null, R = 0, bandKey = '', xy = '', uKey = '', lblOn = null, inOn = null;
   const set = (e, k, v) => e.setAttribute(k, v);
   return {
     el,
     draw(s) {
       if (!s || s.gone) { if (on) { el.classList.remove('on'); el.classList.add('gone'); on = false; state = null; } return; } // fades out
-      if (!on) { el.className = 'pcirc on'; on = true; state = null; inOn = null; }
+      if (!on) { el.className = `${base} on`; on = true; state = null; inOn = null; }
       const k = `${s.x.toFixed(0)},${s.y.toFixed(0)}`;
       if (k !== xy) { xy = k; el.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`; }
       if (s.R !== R) {
@@ -140,11 +147,14 @@ export function createPeakView(root) {
         lbl.style.top = `${(R + 6).toFixed(0)}px`;
         bandKey = ''; uKey = '';
       }
-      const bk = s.band.map((v) => v.toFixed(3)).join();
+      const bk = `${s.band.map((v) => v.toFixed(3)).join()}|${s.good ? s.good.map((v) => v.toFixed(3)).join() : ''}`;
       if (bk !== bandKey) {
         bandKey = bk;
         const a = s.band[0] * R, b = s.band[1] * R;
         set(band, 'r', ((a + b) / 2).toFixed(2)); set(band, 'stroke-width', Math.max(3, b - a).toFixed(2));
+        const g = s.good; // the LAND circle's pale GOOD band inside the gold one
+        good.style.display = g ? '' : 'none';
+        if (g) { set(good, 'r', (((g[0] + g[1]) / 2) * R).toFixed(2)); set(good, 'stroke-width', Math.max(1, (g[1] - g[0]) * R).toFixed(2)); }
       }
       const uk = s.u.toFixed(3);
       if (uk !== uKey) { uKey = uk; set(inner, 'r', Math.max(1, s.u * R).toFixed(2)); }

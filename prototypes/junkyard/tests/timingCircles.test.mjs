@@ -109,3 +109,22 @@ test('controller: the circles in its draw; a PERFECT GRAB flashes gold; a landin
   assert.equal(out.draw.circles.land.state, 'STOMPED');
   assert.ok(out.draw.circles.land.u < 1, 'frozen where the tap was');
 });
+
+test('the LAND circle on the snow: placed at the landing point, its radii from the controller, a STOMP flash, then gone', async () => {
+  const THREE = await import('three');
+  const { createLandCircle } = await import('../src/render/landCircle.js');
+  const scene = new THREE.Scene(), lc = createLandCircle(scene);
+  const lv = { x: 3, y: 10, z: 20, rail: false };
+  const land = { u: 0.9, good: [0.6, 0.85], gold: [0.85, 1.05], in: true, state: null };
+  let r = lc.update(land, lv, { dt: 1 / 60 });
+  assert.ok(r.shown && !r.fallback && lc.mesh.visible);
+  assert.ok(Math.abs(lc.mesh.position.x - 3) < 0.1 && Math.abs(lc.mesh.position.z + 20) < 0.1, 'at the landing point (three z = -sim z)');
+  const u = lc.mesh.material.uniforms;
+  assert.ok(Math.abs(u.uGrow.value - 0.9 * CIRCLES.LAND_R) < 1e-6 && Math.abs(u.uGold1.value - 1.05 * CIRCLES.LAND_R) < 1e-6);
+  r = lc.update({ ...land, state: 'STOMPED' }, lv, { dt: 1 / 60 });
+  assert.equal(u.uState.value, 1);
+  for (let i = 0; i < 30; i++) r = lc.update(null, null, { dt: 1 / 60, gone: true });
+  assert.ok(!lc.mesh.visible, 'gone after its flash');
+  r = lc.update(null, null, { dt: 1 / 60 });
+  assert.ok(!r.shown && !lc.mesh.visible);
+});

@@ -119,17 +119,16 @@ export function beatSvg(kind) {
     return `${open}<rect class="scr" x="8" y="14" width="94" height="82" rx="7"/><line class="cut" x1="8" y1="59" x2="102" y2="59"/><line class="cut" x1="55" y1="14" x2="55" y2="96"/>`
       + `<rect x="57" y="16" width="43" height="41" rx="5" fill="rgba(182,240,30,0.3)"/><text class="k-grab" x="78" y="31" text-anchor="middle">MUTE</text>${THUMB(78, 44)}</svg>`;
   }
-  // land (active-reload plan A4): the timing bar, its marker in the gold block, tapped
-  return `${open}<rect x="8" y="34" width="94" height="8" rx="4" fill="rgba(27,31,59,0.72)" stroke="#fff" stroke-width="1.5"/>`
-    + `<rect x="30" y="31" width="20" height="14" rx="3" fill="#C6F432" opacity="0.5"/><rect x="62" y="34" width="16" height="8" fill="rgba(255,255,255,0.45)"/>`
-    + `<rect x="78" y="31" width="20" height="14" rx="3" fill="#FFC83D"/><rect x="85" y="24" width="3" height="26" fill="#fff" stroke="#1B1F3B" stroke-width="1"/>`
-    + `${THUMB(55, 80)}</svg>`;
+  // land (the timing circles): the LAND circle, its inner disc filling the ring in the gold band, tapped
+  return `${open}<circle cx="55" cy="38" r="24" fill="rgba(27,31,59,0.28)"/><circle cx="55" cy="38" r="17.5" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="5"/>`
+    + `<circle cx="55" cy="38" r="23" fill="none" stroke="#FFC83D" stroke-width="7"/><circle cx="55" cy="38" r="21" fill="rgba(255,255,255,0.6)" stroke="#fff" stroke-width="1.5"/>`
+    + `<circle cx="55" cy="38" r="23" fill="none" stroke="#fff" stroke-width="2"/>${THUMB(55, 80)}</svg>`;
 }
 export const BEATS = [
   ['pop', 'POP', 'tap at the lip, or swipe up'],
   ['trick', 'TRICK', 'flick once: spin or flip'],
   ['grab', 'GRAB', 'tap a corner: it stays on'],
-  ['land', 'LAND', 'tap when the line hits gold'],
+  ['land', 'LAND', 'tap when the circle fills the ring'],
 ];
 
 // The pages' text (tests/controlsfix.test.mjs reads it)
@@ -138,7 +137,7 @@ export const PAGES = [
     ['POP, TRICK, GRAB, LAND', 'one touch each, in that order'],
     ['SWIPE UP AND SIDEWAYS', 'pop into a spin &middot; SLIDE DOWN TO LOAD, FLICK UP TO POP'],
     ['TAP A CORNER', 'grab: the corner picks it (MUTE, MELON, INDY, STALEFISH) and it stays on; with the circle filling the ring: PERFECT GRAB'],
-    ['TAP WHEN THE LINE HITS GOLD', 'STOMP (and the grab lets go) &middot; early or late: a jam, just no bonus'],
+    ['TAP WHEN THE CIRCLE FILLS THE RING', 'on the snow where you land: in the gold, STOMP (and the grab lets go) &middot; early or late: a jam, just no bonus'],
     ['FLICK THE OTHER WAY', 'shifty'],
     ['DOUBLE TAP', 'boost, when the bar is full'],
   ] },

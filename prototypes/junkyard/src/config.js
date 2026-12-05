@@ -643,6 +643,10 @@ export const CIRCLES = {
   HIT_HOLD: 0.28,
   LAND_LEAD: 0.6, // s: the LAND circle shows for the last this much of an air (MIN_AIR 0.8, as the bar)
   GAP: 0.05, // s: at least this between the PEAK circle going and the LAND circle showing
+  LAND_R: 1.6, // m: the LAND circle's border on the snow (landscape; the old landing ring's size)
+  LAND_R_PORTRAIT: 1.1,
+  LAND_RAIL_SCALE: 0.6, // at a rail's lock point
+  LAND_MIN_PX: 28, // under this many px wide on screen (or out of sight) it is drawn on the HUD by the rider instead
 };
 
 export const AIRFLOW = {
