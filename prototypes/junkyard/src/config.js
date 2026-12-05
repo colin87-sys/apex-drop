@@ -659,6 +659,22 @@ export const CIRCLES = {
   FLASH: { STOMPED: 0.36, GOOD: 0.18, jam: 0.3 }, // s: how long each result plays out on the snow ring
 };
 
+// The timing cues' sound and haptics (v2-circles2 plan 2.3; voices in src/audio/cues.js)
+export const CUES = {
+  ON: true, // the timing cues (the settings toggle and ?cues=0)
+  LEVEL: 0.8, // the cue bus
+  TICK: [0.05, 0.06, 0.09],
+  PEAK_OPEN: 0.05,
+  PERFECT_PEAK: [0.11, 0.12],
+  PERFECT_LAND: [0.14, 0.10],
+  GOOD: [0.09, 0.08],
+  MISS: [0.16, 0.10],
+  MIN_GAP: 0.04, // s: a cue never repeats sooner
+  LIMITER: true, // a limiter on the master (owner decision 9)
+  HAPTIC: { open: 5, peakPerfect: 10, landPerfect: [25], good: 6, miss: [8, 30, 8] }, // ms (navigator.vibrate)
+  IOS_HAPTIC: false, // the switch trick (plan 2.6, stage A3): off, not built yet
+};
+
 export const AIRFLOW = {
   TAP_GRAB: true, // false: a tap in the air is a shifty, as before (the tests' direct tricks.tap() is untouched)
   GRAB_FROM: 0.15, // s after the take-off before a tap grabs

@@ -123,7 +123,7 @@ test('no bar on a short hop or with a smack ahead', () => {
 
 test('the ticks: the lime block once, then three rising ticks at 3 W, 2 W and W; the gold haptic on entering the block', () => {
   const T = 2.5, f = fly(T), cues = f.flatMap((x) => x.cues.map((c) => [c, x.t]));
-  assert.deepEqual(cues.map((c) => c[0]), ['lime', 'tick1', 'tick2', 'tick3', 'gold']);
+  assert.deepEqual(cues.map((c) => c[0]), ['peak-open', 'tick1', 'tick2', 'tick3', 'land-open']);
   const { W } = landWindow(T);
   const at = (c) => cues.find((x) => x[0] === c)[1];
   assert.ok(Math.abs(T - at('tick1') - 3 * W) <= 1 / 60 + eps && Math.abs(T - at('tick3') - W) <= 1 / 60 + eps);
@@ -138,7 +138,7 @@ test('a landing touch in the gold block stops the marker and flashes STOMPED; in
   assert.ok(stopped.every((x) => Math.abs(x.draw.marker - stopped[0].draw.marker) < eps), 'the marker stops');
   const g = fly(T, { touchAt: T - 1.5 * W }).filter((x) => x.draw && !x.draw.gone).at(-1).draw;
   assert.equal(g.landHit, 'GOOD');
-  assert.ok(!fly(T, { touchAt: T - 1.5 * W }).some((x) => x.cues.includes('tick3') || x.cues.includes('gold')));
+  assert.ok(!fly(T, { touchAt: T - 1.5 * W }).some((x) => x.cues.includes('tick3') || x.cues.includes('land-open')));
 });
 
 test('the rim glows lime in the lime block, gold in the gold block, and stops when the block is taken', () => {

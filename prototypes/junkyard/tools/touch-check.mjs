@@ -175,7 +175,8 @@ const INSTRUMENT = () => {
       ...(() => { const pc = document.querySelector('#hud .pcirc.pk.on'), pk = g.bar && g.bar.circles && g.bar.circles.peak; const m = pc && /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(pc.style.transform);
         return { peakOn: !!pc, peakXY: m ? [Math.round(+m[1]), Math.round(+m[2])] : null, peakU: pk ? +pk.u.toFixed(3) : null, peakIn: !!(pk && pk.in), peakState: pk ? pk.state : null, tbarOn: !!document.querySelector('#hud .tbar.on'),
           landOn: !!g.landUp, landSnow: !!g.landOnSnow, landU: g.bar && g.bar.circles && g.bar.circles.land ? +g.bar.circles.land.u.toFixed(3) : null, landState: g.bar && g.bar.circles && g.bar.circles.land ? g.bar.circles.land.state : null,
-          peakHead: g.peakSweep ? +g.peakSweep.head.toFixed(1) : null, peakWin: g.peakSweep ? g.peakSweep.win.map((v) => +v.toFixed(1)) : null, landPhase: g.landPhase || null, jamChip: (document.querySelector('#hud .jamchip.show') || {}).textContent || null }; })(),
+          peakHead: g.peakSweep ? +g.peakSweep.head.toFixed(1) : null, peakWin: g.peakSweep ? g.peakSweep.win.map((v) => +v.toFixed(1)) : null, landPhase: g.landPhase || null, jamChip: (document.querySelector('#hud .jamchip.show') || {}).textContent || null,
+          cues: (g.cueFrame || []).map((x) => x.cue), voices: (g.cueFrame || []).map((x) => x.voice).filter(Boolean) }; })(),
       // pipe plan P3: the lip marker drawn, and whether the rider rides up a locked wall
       lip: !!(g.lipMarker && g.lipMarker.state.on), lock: !!(r.wallRide && r.wallRide.lock && r.wallRide.ws > 0) });
   };
@@ -486,7 +487,8 @@ SCENARIOS.push({
   expected: 'PERFECT GRAB, the PEAK circle flashes gold and goes',
   play: async (h) => { await untilRider(h, IN_LIME); await h.tap({ at: [700, 90] }); await h.run(1500); },
   check: (r) => { const l = latchesOf(r.events), p = r.trace.find((s) => s.peakState === 'perfect'), i = r.trace.findIndex((s) => s.peakState === 'perfect'), after = i >= 0 ? r.trace.slice(i + 30).filter((s) => s.peakOn).length : -1;
-    return { pass: l.length === 1 && !!l[0].peaked && !!p && after === 0, actual: `latched ${l.map((e) => `${e.name}${e.peaked ? ' PEAKED' : ''}`).join(',') || '-'}; circle ${p ? 'gold' : '-'}; ${after} frames up 0.5 s later` }; },
+    const cue = cuesOf(r).find((x) => x.c === 'hit:peak:perfect'), pf = r.trace.find((s) => s.peakState === 'perfect'), near = !!cue && !!pf && Math.abs(cue.t - pf.t) <= 1 / 30 + 1e-6;
+    return { pass: l.length === 1 && !!l[0].peaked && !!p && after === 0 && near, actual: `latched ${l.map((e) => `${e.name}${e.peaked ? ' PEAKED' : ''}`).join(',') || '-'}; circle ${p ? 'gold' : '-'}; ${after} frames up 0.5 s later; cue ${cue ? `hit:peak:perfect at ${cue.t}` : '-'} (circle gold at ${pf ? pf.t : '-'})` }; },
 });
 SCENARIOS.push({
   name: 'peak-circle-none-short', spot: 'short', gesture: `no input in ${SPOTS.short.label}`, expected: 'no PEAK circle on a 1.0 s air (under 1.2 s)',
@@ -512,42 +514,67 @@ SCENARIOS.push({
   name: 'land-circle-stomp', spot: 'medium', gesture: `tap 0.08 s before the touchdown in ${SPOTS.medium.label}`,
   expected: 'the inner circle in the gold band: STOMPED, the circle flashes gold',
   play: async (h) => { await h.untilLeft(0.08); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1200); },
-  check: (r) => { const st = r.events.find((e) => e.type === 'stomp'), f = r.trace.find((s) => s.landState === 'STOMPED'); return { pass: !!st && st.kind === 'STOMPED' && !!f, actual: `${st ? st.kind : 'no stomp'}; circle ${f ? f.landState : '-'}` }; },
+  check: (r) => { const st = r.events.find((e) => e.type === 'stomp'), f = r.trace.find((s) => s.landState === 'STOMPED'), cue = cuesOf(r).find((x) => x.c === 'hit:land:perfect'), ld = r.events.find((e) => e.type === 'land');
+    const before = !!cue && !!ld && cue.t <= ld.t + 1e-6, n = cueNames(r).filter((c) => c.startsWith('hit:land')).length;
+    return { pass: !!st && st.kind === 'STOMPED' && !!f && before && n === 1, actual: `${st ? st.kind : 'no stomp'}; circle ${f ? f.landState : '-'}; cue ${cue ? `at ${cue.t}` : '-'} (touchdown ${ld ? ld.t : '-'}), ${n} landing cue(s)` }; },
 });
+// v2-circles2 A1: the cues heard on each frame
+const cuesOf = (r) => r.trace.flatMap((s) => (s.cues || []).map((c) => ({ c, t: s.t })));
+const cueNames = (r) => cuesOf(r).map((x) => x.c);
 // the restyle (v2-circles2 3.3): a GOOD tap, a STOMP just after the touchdown (D1), no tap at all
 const IN_GOOD = () => { const r = window.__game.rider, lv = r.mode === 'AIR' && r.landView ? r.landView() : null; return !!(lv && lv.left <= 2 * lv.W); };
 SCENARIOS.push({
   name: 'land-circle-good', spot: 'medium', gesture: `tap 2 W before the touchdown (the pale block) in ${SPOTS.medium.label}`,
   expected: 'GOOD: the LAND circle shows GOOD, no STOMP',
   play: async (h) => { await untilRider(h, IN_GOOD); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1200); },
-  check: (r) => { const st = r.events.find((e) => e.type === 'stomp'), f = r.trace.find((s) => s.landState); return { pass: (!st || st.kind !== 'STOMPED') && !!f && f.landState === 'GOOD', actual: `${st ? st.kind : 'no stomp'}; circle ${f ? f.landState : '-'}` }; },
+  check: (r) => { const st = r.events.find((e) => e.type === 'stomp'), f = r.trace.find((s) => s.landState), c = cueNames(r);
+    return { pass: (!st || st.kind !== 'STOMPED') && !!f && f.landState === 'GOOD' && c.includes('hit:land:good') && !c.includes('hit:land:perfect'), actual: `${st ? st.kind : 'no stomp'}; circle ${f ? f.landState : '-'}; cues ${c.filter((x) => x.startsWith('hit')).join(',') || '-'}` }; },
 });
 SCENARIOS.push({
   name: 'land-circle-late-stomp', spot: 'medium', gesture: `tap just after the touchdown (within LANDING.AFTER) in ${SPOTS.medium.label}`,
   expected: 'the late STOMP: STOMPED, and the LAND circle shows it (D1)',
   play: async (h) => { await untilRider(h, () => window.__game.rider.mode !== 'AIR' && window.__game.rider.airTime === 0 || window.__game.rider.mode === 'RIDE'); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1200); },
-  check: (r) => { const st = r.events.find((e) => e.type === 'stomp'), f = r.trace.find((s) => s.landState === 'STOMPED'); return { pass: !!st && st.kind === 'STOMPED' && !!f, actual: `${st ? st.kind : 'no stomp'}; circle ${f ? f.landState : '-'}` }; },
+  check: (r) => { const st = r.events.find((e) => e.type === 'stomp'), f = r.trace.find((s) => s.landState === 'STOMPED'), n = cueNames(r).filter((c) => c === 'hit:land:perfect').length;
+    return { pass: !!st && st.kind === 'STOMPED' && !!f && n === 1, actual: `${st ? st.kind : 'no stomp'}; circle ${f ? f.landState : '-'}; ${n} perfect cue(s)` }; },
 });
 SCENARIOS.push({
   name: 'land-circle-early', spot: 'medium', gesture: `tap top right in the lime block, then tap just after the grab cut-off, ${SPOTS.medium.label}`,
   expected: 'an early landing jam: the LAND circle greys (jam), the chip says EARLY',
   play: async (h) => { await untilRider(h, IN_LIME); await h.tap({ at: [700, 90] }); await untilRider(h, AFTER_CUT); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1500); },
   check: (r) => { const j = jams(r.events), chip = r.trace.find((s) => s.jamChip), st = r.trace.find((s) => s.landState === 'jam');
-    return { pass: j.includes('land EARLY') && !!chip && chip.jamChip === 'EARLY' && !!st, actual: `jams ${j.join(',') || '-'}; chip ${chip ? chip.jamChip : '-'}; circle ${st ? 'jam' : '-'}` }; },
+    const miss = cueNames(r).filter((c) => c === 'miss').length;
+    return { pass: j.includes('land EARLY') && !!chip && chip.jamChip === 'EARLY' && !!st && miss === 1, actual: `jams ${j.join(',') || '-'}; chip ${chip ? chip.jamChip : '-'}; circle ${st ? 'jam' : '-'}; ${miss} miss cue(s)` }; },
 });
 SCENARIOS.push({
   name: 'peak-circle-late', spot: 'medium', gesture: `tap top right after the grab cut-off, then tap 0.08 s before the touchdown, ${SPOTS.medium.label}`,
   expected: 'a grab jam, the chip says GRAB LATE, and the landing tap still STOMPS',
   play: async (h) => { await untilRider(h, AFTER_CUT); await h.tap({ at: [700, 90] }); await h.untilLeft(0.08); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1200); },
   check: (r) => { const j = jams(r.events), chip = r.trace.find((s) => s.jamChip), st = r.events.find((e) => e.type === 'stomp');
-    return { pass: j.join() === 'grab' && !!chip && chip.jamChip === 'GRAB LATE' && !!st && st.kind === 'STOMPED', actual: `jams ${j.join(',') || '-'}; chip ${chip ? chip.jamChip : '-'}; ${st ? st.kind : 'no stomp'}` }; },
+    const c = cueNames(r);
+    return { pass: j.join() === 'grab' && !!chip && chip.jamChip === 'GRAB LATE' && !!st && st.kind === 'STOMPED' && c.includes('miss') && c.includes('hit:land:perfect'), actual: `jams ${j.join(',') || '-'}; chip ${chip ? chip.jamChip : '-'}; ${st ? st.kind : 'no stomp'}; cues ${c.filter((x) => x === 'miss' || x.startsWith('hit')).join(',')}` }; },
+});
+SCENARIOS.push({
+  name: 'peak-circle-plain', spot: 'medium', gesture: `tap top right after the PEAK circle shows, before the lime block, ${SPOTS.medium.label}`,
+  expected: 'a plain grab: the circle goes white (plain), the dull click, no PERFECT cue',
+  play: async (h) => { await untilRider(h, () => { const g = window.__game, r = g.rider, p = r.peakOf && r.peakOf(); return !!(g.peakUp && p && p.block && r.airTime < p.block[0] - 0.08); }); await h.tap({ at: [700, 90] }); await h.run(1500); },
+  check: (r) => { const l = latchesOf(r.events), p = r.trace.find((s) => s.peakState === 'plain'), c = cueNames(r);
+    return { pass: l.length === 1 && !l[0].peaked && !!p && c.includes('hit:peak:good') && !c.includes('hit:peak:perfect'), actual: `latched ${l.map((e) => `${e.name}${e.peaked ? ' PEAKED' : ''}`).join(',') || '-'}; circle ${p ? 'plain' : '-'}; cues ${c.filter((x) => x.startsWith('hit')).join(',') || '-'}` }; },
+});
+SCENARIOS.push({
+  name: 'cues-off', spot: 'medium', url: '&cues=0', gesture: `?cues=0: tap 0.08 s before the touchdown in ${SPOTS.medium.label}`,
+  expected: 'STOMPED as ever; the cues are named but no cue voice plays',
+  play: async (h) => { await h.untilLeft(0.08); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1200); },
+  check: (r) => { const st = r.events.find((e) => e.type === 'stomp'), c = cueNames(r), v = r.trace.flatMap((s) => s.voices || []);
+    return { pass: !!st && st.kind === 'STOMPED' && c.includes('hit:land:perfect') && !v.length, actual: `${st ? st.kind : 'no stomp'}; ${c.length} cues, ${v.length} voices` }; },
 });
 SCENARIOS.push({
   name: 'land-circle-no-tap', spot: 'medium', gesture: `no input in ${SPOTS.medium.label}`,
   expected: 'no result on the LAND circle; it fades after the touchdown',
   play: (h) => h.run(3000),
   check: (r) => { const f = r.trace.filter((s) => s.landState), on = r.trace.filter((s) => s.landOn), last = on.length ? on.at(-1).t : null, td = (r.events.find((e) => e.type === 'land') || {}).t;
-    return { pass: !f.length && on.length > 10 && td !== undefined && last !== null && last <= td + 0.3, actual: `${f.length} frames with a result; up ${on.length} frames, last ${last} s, touchdown ${td} s` }; },
+    const res = cueNames(r).filter((c) => c === 'miss' || c.startsWith('hit')), ticks = cueNames(r).filter((c) => /^tick\d$/.test(c) || c === 'land-open');
+    return { pass: !f.length && on.length > 10 && td !== undefined && last !== null && last <= td + 0.3 && !res.length && ticks.join() === 'tick1,tick2,tick3,land-open',
+      actual: `${f.length} frames with a result; up ${on.length} frames, last ${last} s, touchdown ${td} s; result cues ${res.join(',') || 'none'}; ${ticks.join(',')}` }; },
 });
 SCENARIOS.push({
   name: 'bar-grab-perfect', spot: 'medium', gesture: `tap top right with the marker in the lime block, ${SPOTS.medium.label}`,

@@ -37,6 +37,7 @@ import { SHARED } from './render/shaderLib.js';
 import { laneTheme } from './park/layout/themes.js';
 import { skinOf, paintColours, hudVars } from './render/skins.js';
 import { createSfx } from './audio/sfx.js';
+import { createCuePlayer } from './audio/cues.js';
 import { createZoneLook } from './render/zoneLook.js';
 import { createLaneCues } from './sim/laneCues.js';
 import { snowAt, groundAt } from './park/terrain.js';
@@ -99,6 +100,11 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const accentC = new THREE.Color(skin.accent);
   let paintFrame = 0;
   const sfx = createSfx();
+  // v2-circles2 A1: the timing cues (src/audio/cues.js): a sound and a buzz for every result; ?cues=0 silences them
+  const settings = { cues: params.get('cues') !== '0', buzz: true };
+  if (!settings.cues) sfx.setCues(false);
+  const haptics = { pulse: (p) => { if (settings.buzz && navigator.vibrate && p) { try { navigator.vibrate(p); } catch { /* not allowed */ } } } };
+  const cuePlayer = createCuePlayer({ sfx, haptics, settings });
   let score = createScore();
   const titleMode = !params.has('t') && params.get('play') !== '1';
   const hintsAlways = params.get('hints') === '1';
@@ -416,14 +422,11 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (e.type === 'trick-refused') { sfx.play('refuse'); barCtl.refuse(); }
       // active-reload plan R2: the jams (a dull clunk, two short buzzes; the bar greys) and PERFECT GRAB
       if (e.type === 'grab-jam' || e.type === 'land-jam') {
-        barCtl.jam(e.type === 'grab-jam' ? 'GRAB' : e.when);
+        barCtl.jam(e.type === 'grab-jam' ? 'GRAB' : e.when); // (its 'miss' cue: the soft thud and the buzz)
         if (circlesOn) hud.jamWord(e.type === 'grab-jam' ? 'GRAB LATE' : e.when); // v2-circles2 V3 (owner decision 10)
-        sfx.play('jam');
-        if (navigator.vibrate) { try { navigator.vibrate([8, 30, 8]); } catch { /* not allowed */ } }
       }
       if (e.type === 'grab-latch') {
-        barCtl.grab(!!e.peaked);
-        if (e.peaked) { sfx.play('perfectgrab'); if (navigator.vibrate) { try { navigator.vibrate(10); } catch { /* not allowed */ } } }
+        barCtl.grab(!!e.peaked); // (its cue: the PERFECT GRAB chime, or the dull click of a plain grab)
         game.airGrab = e.name;
         hud.trickName(game.airName ? `${game.airName} · ${e.name}` : e.name, '#B6F01E', '', 1400);
         if (e.place) hud.grabPick(`${e.place.row[0]}${e.place.col[0]}`);
@@ -672,11 +675,10 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
         game.landUp = !!(ld && !gone && (lr.shown || ls));
         game.landOnSnow = !!(ld && !gone && lr.shown && !ls);
       }
-      for (const c of b.cues) {
-        if (c === 'lime') sfx.play('ringtick', { n: 1 });
-        else if (c.startsWith('tick')) sfx.play('ringtick', { n: +c[4] });
-        else if (c === 'gold' && navigator.vibrate) { try { navigator.vibrate(5); } catch { /* not allowed */ } }
-      }
+      // v2-circles2 A1: every cue through the cue player (the ticks, the window opening, every result); the tools read cueLog
+      const played = cuePlayer.play(b.cues, rider.time);
+      game.cueFrame = played;
+      if (played.length) { (game.cueLog || (game.cueLog = [])).push(...played.map((x) => ({ ...x, t: +rider.time.toFixed(3), air: +(rider.airTime || 0).toFixed(3) }))); if (game.cueLog.length > 50) game.cueLog.splice(0, game.cueLog.length - 50); }
       // (v2-circles2 owner decision 3: with the circles, gold means "tap now" for both windows; the bar keeps lime)
       view.rim(b.rim === 'lime' ? (circlesOn ? 0xFFC21A : 0xC6F432) : b.rim === 'gold' ? (circlesOn ? 0xFFC21A : 0xFFC83D) : null, Math.min(dt, 0.1));
       game.barUp = !!(b.draw && !b.draw.gone);
