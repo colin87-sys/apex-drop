@@ -71,9 +71,11 @@ export function buildGreybox() {
     bonk.push(g.toNonIndexed());
   }
   group.add(new THREE.Mesh(mergeGeometries(bonk), greyDark));
-  const hoop = new THREE.Mesh(new THREE.TorusGeometry(HOOP_ZONE.innerR + 0.45, 0.45, 10, 24), greyDark);
-  hoop.position.set(HOOP_ZONE.x, HOOP_ZONE.y, -HOOP_ZONE.z);
-  group.add(hoop);
+  if (HOOP_ZONE) {
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(HOOP_ZONE.innerR + 0.45, 0.45, 10, 24), greyDark);
+    hoop.position.set(HOOP_ZONE.x, HOOP_ZONE.y, -HOOP_ZONE.z);
+    group.add(hoop);
+  }
 
   // tow ropes (at 1.2 m) and gold pop zones on the kickers
   for (const t of TOW_LINES) {

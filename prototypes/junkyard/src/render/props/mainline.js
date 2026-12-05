@@ -12,7 +12,7 @@ import { addPaintedTube, addPosts } from './rails.js';
 import { buildContainer } from './container.js';
 import { lattice, beam, rng } from './parts.js';
 import {
-  BOXES, BONKS, KICKERS, QUARTERS, STAIR_PROPS, SCENERY_BOXES, SCENERY_CABLES, PAINT_LINES, PAINT_PATHS, FINISH, LIFT_GATES, ZONES, TERRAFORM,
+  BOXES, BONKS, KICKERS, QUARTERS, STAIR_PROPS, SCENERY_BOXES, SCENERY_CABLES, PAINT_LINES, PAINT_PATHS, FINISH, LIFT_GATES, ZONES, TERRAFORM, MAP_ID,
 } from '../../park/layout.js';
 import { SOLIDS } from '../../park/solids.js';
 import { seamWalls } from '../../park/seams.js';
@@ -900,13 +900,17 @@ export function buildMainlineProps() {
   }
   for (const w of seamWalls(KICKERS)) seamWall(pick(w.pts[0][0], w.x), w);
   for (const q of QUARTERS) quarterProps(pick(q.pz0, q.lipPx), q);
+  if (MAP_ID === 'junkyard') { // map 1's fences, pool and stairs stand at map 1's coordinates
   catchFence(pick(1200), [[-17, 1160], [-17, 1480]]);
     for (const s of [-1, 1]) catchFence(pick(2100), [[s * 17.6, 2115], [s * 19, 2180]]); // (physics audit C3: from 2115 to 2180, clear of the Quad row's landings and the Array behind it)
+  }
   for (const t of TERRAFORM) if (t.id === 'COURT-1' || t.id === 'COURT-2') courtFloor(pick(t.pz0, t.px0), t);
   // fidelity pass: the tennis net, the pool and slides, the Spiral's stairs, the Sump's splash pad
   for (const t of TERRAFORM) if (t.id === 'COURT-1') courtNet(pick(t.pz0, t.px0), t);
-  poolAndSlides(pick(FIDELITY.POOL_AT[1], FIDELITY.POOL_AT[0]));
-  spiralStairs(pick(730, -115));
+  if (MAP_ID === 'junkyard') {
+    poolAndSlides(pick(FIDELITY.POOL_AT[1], FIDELITY.POOL_AT[0]));
+    spiralStairs(pick(730, -115));
+  }
   for (const g of TERRAFORM) if (g.id === 'SUMP') splashPad(pick(g.c[1], g.c[0]), g);
   for (const path of RAIL_PATHS) if (path.rail.zone && path.rail.zone !== 'garden') (WOOD_RAILS[path.rail.material] || railProp)(pick(path.pts[2], path.pts[0]), path);
   for (const s of STAIR_PROPS) stairProp(pick(s.pz0, s.px0), s);

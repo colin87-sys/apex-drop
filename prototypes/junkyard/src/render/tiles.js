@@ -25,6 +25,7 @@ import * as THREE from 'three';
 import { buildCoarse, buildTile, runToEnd, mergePieces, LEVELS, FAR_BLOCK } from './tilebuild.js';
 import { limitsAt } from '../park/terrain.js';
 import { PARK } from '../park/layout.js';
+import { MAP_ID } from '../park/map.js';
 
 export const TILES = {
   X0: -512, Z0: -512, COLS: 4, ROWS: 16, // level-2 blocks of 256 m: px -512 to 512, pz -512 to 3584
@@ -140,7 +141,7 @@ export function createTerrain(scene, material, opts = {}) {
   const keyOf = (p) => (p.level === 0 ? `t:${p.tile.key}` : p.q !== undefined ? `q:${p.node.key}:${p.q}` : `n:${p.node.key}`);
   if (T.worker && typeof Worker !== 'undefined') {
     try {
-      worker = new Worker(new URL('./tileWorker.js', import.meta.url), { type: 'module' });
+      worker = new Worker(new URL('./tileWorker.js', import.meta.url), { type: 'module', name: `jj-map:${MAP_ID}` }) // the worker has no page URL or storage: its name carries the map (park/map.js);
       const ids = new Map();
       worker.onmessage = (e) => {
         const p = ids.get(e.data.id);

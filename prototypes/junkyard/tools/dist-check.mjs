@@ -18,7 +18,10 @@ const root = path.resolve(here, '..');
 const dist = path.join(root, 'dist');
 const SUB = '/some/sub/path/';
 const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : d; };
-const out = path.resolve(arg('out', path.join(root, 'shots', 'dist-check')));
+// --map glacier: every page of the check loads ?map=glacier (src/park/map.js) and the glacier's own checks D1 to D3 run too
+const MAP = arg('map', 'junkyard');
+const MAPQ = MAP === 'junkyard' ? '' : `?map=${MAP}`;
+const out = path.resolve(arg('out', path.join(root, 'shots', MAP === 'junkyard' ? 'dist-check' : `dist-check-${MAP}`)));
 fs.mkdirSync(out, { recursive: true });
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.bin': 'application/octet-stream', '.glb': 'model/gltf-binary', '.ttf': 'font/ttf', '.txt': 'text/plain', '.png': 'image/png', '.svg': 'image/svg+xml' };
@@ -29,7 +32,7 @@ function serve() {
       const u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
       if (u === '/frame.html') {
         res.writeHead(200, { 'content-type': 'text/html' });
-        res.end(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;background:#222}iframe{border:0;width:100%;height:100%}</style><iframe src="${SUB}" allow="fullscreen"></iframe>`);
+        res.end(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><style>html,body{margin:0;height:100%;background:#222}iframe{border:0;width:100%;height:100%}</style><iframe src="${SUB}${MAPQ}" allow="fullscreen"></iframe>`);
         return;
       }
       if (!u.startsWith(SUB)) { res.writeHead(404); res.end('not here'); return; }
@@ -61,7 +64,26 @@ async function main() {
     const ctx = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
     const page = await ctx.newPage();
     watch(page, origin, report);
-    await page.goto(origin + SUB, { waitUntil: 'load' });
+    // D2 setup: a spy on the tile worker (its name, and the vertices it returns within 2 m of pz 700 on the centre line)
+    await page.addInitScript(() => {
+      const W = window.Worker; window.__tileProbe = { names: [], best: null, count: 0 };
+      window.Worker = function (url, opts) {
+        const w = new W(url, opts);
+        window.__tileProbe.names.push(opts && opts.name);
+        w.addEventListener('message', (e) => {
+          const a = e.data && e.data.arrays; if (!a || !a.position) return;
+          window.__tileProbe.count++;
+          const p = a.position;
+          for (let k = 0; k < p.length; k += 3) {
+            const d = Math.hypot(p[k], -p[k + 2] - 700);
+            if (d < 2 && (!window.__tileProbe.best || d < window.__tileProbe.best.d)) window.__tileProbe.best = { y: p[k + 1], d };
+          }
+        });
+        return w;
+      };
+      window.Worker.prototype = W.prototype;
+    });
+    await page.goto(origin + SUB + MAPQ, { waitUntil: 'load' });
     await page.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 250 });
     const cdp = await ctx.newCDPSession(page);
     // Each touch carries the time the finger moved, as in a recorded trace: under software rendering a frame
@@ -76,6 +98,9 @@ async function main() {
     report.checks.promptShown = await game(() => window.__game.hud.promptVisible && !window.__game.playing);
     // a first-time visitor (no save) lands on the title
     report.checks.titleOnLoad = await game(() => window.__game.shell.titleVisible && !localStorage.getItem('junkyard-jam-save-v1'));
+
+    // D1 (every map): the page reports the map it loaded; on the glacier the summit pad is at height 0
+    report.checks.map = await game(() => ({ id: window.__game.mapId, summitY: window.__game.rider.y, storage: localStorage.getItem('junkyard-jam-map') }));
 
     // 1. tap to start
     await touch('touchStart', 422, 200); await touch('touchEnd', 0, 0, 70);
@@ -156,6 +181,17 @@ async function main() {
       return { scrollX: window.scrollX, scrollY: window.scrollY, scale: window.visualViewport ? window.visualViewport.scale : 1, edgeTouchCancelled: ev.defaultPrevented };
     });
     report.checks.stats = await game(() => ({ ...window.__shotStats, rider: window.__jj.rider }));
+    // D2 (glacier): the snow tile under the rider at pz 700 (the icefall) is glacier snow built by the worker. The rider is put
+    // there with respawn(); the page then builds the tile (in the tile worker); its vertex nearest (0, 700) is read from
+    // the tile cache and compared with the rider's own ground height there (the sim's groundAt).
+    if (MAP === 'glacier') {
+      report.checks.tiles = await page.evaluate(async () => {
+        const g = window.__game, T = g.terrain, P = window.__tileProbe;
+        g.rider.respawn('test', { x: 0, z: 700, heading: 0 });
+        for (let i = 0; i < 480 && !(P.best && P.best.d < 2); i++) await new Promise((r) => setTimeout(r, 250));
+        return { worker: T.worker, names: P.names, tilesFromWorker: P.count, vertex: P.best, riderY: g.rider.y, riderZ: g.rider.z };
+      });
+    }
     await ctx.close();
 
     // 6. inside an iframe
@@ -177,7 +213,7 @@ async function main() {
     const p3 = await ctx3.newPage();
     const adaptReport = { consoleErrors: [], pageErrors: [], failedRequests: [], otherOrigin: [] };
     watch(p3, origin, adaptReport);
-    await p3.goto(origin + SUB + '?adapt=1', { waitUntil: 'load' });
+    await p3.goto(origin + SUB + '?adapt=1' + (MAPQ ? `&map=${MAP}` : ''), { waitUntil: 'load' });
     await p3.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 250 });
     await p3.touchscreen.tap(422, 200);
     const t0 = Date.now();
@@ -189,6 +225,20 @@ async function main() {
     a.pauseCounter = await p3.evaluate(() => document.querySelector('#hud .paused .perf').textContent);
     report.checks.performance = { ...a, ...adaptReport };
     await ctx3.close();
+
+    // D3: the pause menu's MAP button stores the other map and the reload lands on it
+    const ctx4 = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const p4 = await ctx4.newPage();
+    const mapReport = { consoleErrors: [], pageErrors: [], failedRequests: [], otherOrigin: [] };
+    watch(p4, origin, mapReport);
+    await p4.goto(origin + SUB + MAPQ, { waitUntil: 'load' });
+    await p4.waitForFunction(() => !!window.__shotReady && !!window.__game, null, { timeout: 180000, polling: 250 });
+    const before = await p4.evaluate(() => ({ id: window.__game.mapId, label: document.querySelector('#hud .paused .map').textContent, chip: document.querySelector('#hud .mapchip').textContent }));
+    await p4.evaluate(() => document.querySelector('#hud .paused .map').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })));
+    await p4.waitForFunction((id) => window.__game && window.__game.mapId && window.__game.mapId !== id, before.id, { timeout: 180000, polling: 250 });
+    const after = await p4.evaluate(() => ({ id: window.__game.mapId, storage: localStorage.getItem('junkyard-jam-map') }));
+    report.checks.mapSwitch = { before, after, ...mapReport };
+    await ctx4.close();
   } finally {
     await browser.close();
     srv.close();
@@ -196,8 +246,11 @@ async function main() {
   fs.writeFileSync(path.join(out, 'dist-check.json'), JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
   const bad = report.consoleErrors.length + report.pageErrors.length + report.failedRequests.length + report.otherOrigin.length
+    + report.checks.mapSwitch.consoleErrors.length + report.checks.mapSwitch.pageErrors.length + report.checks.mapSwitch.failedRequests.length
     + report.checks.iframe.consoleErrors.length + report.checks.iframe.pageErrors.length + report.checks.iframe.failedRequests.length + report.checks.iframe.otherOrigin.length;
-  const ok = !bad && report.checks.tapStarts && report.checks.promptGoneAfterStart && report.checks.titleOnLoad && report.checks.oneTapRiding && report.checks.touchRing.shown && report.checks.touchRing.latencyMs >= 0 && report.checks.touchRing.latencyMs < 100
+  const glacierOk = MAP !== 'glacier' || (Math.abs(report.checks.map.summitY) <= 0.5 && report.checks.tiles.worker && report.checks.tiles.names.every((n) => n === 'jj-map:glacier') && report.checks.tiles.vertex
+    && Math.abs(report.checks.tiles.vertex.y - report.checks.tiles.riderY) <= 1.0 && Math.abs(report.checks.tiles.riderZ - 700) < 5);
+  const ok = !bad && report.checks.map.id === MAP && glacierOk && report.checks.mapSwitch.after.id !== MAP && report.checks.mapSwitch.after.storage === report.checks.mapSwitch.after.id && report.checks.tapStarts && report.checks.promptGoneAfterStart && report.checks.titleOnLoad && report.checks.oneTapRiding && report.checks.touchRing.shown && report.checks.touchRing.latencyMs >= 0 && report.checks.touchRing.latencyMs < 100
     && report.checks.playControls.join() === 'pause' && report.checks.drag.turnedRight && report.checks.perfectPop && report.checks.flickUpPops
     && report.checks.performance.tier === 'medium' && report.checks.performance.adaptive && /FPS/.test(report.checks.performance.pauseCounter)
     && !report.checks.performance.pageErrors.length && !report.checks.performance.consoleErrors.length

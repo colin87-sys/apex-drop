@@ -6,7 +6,8 @@
 // identity cards keep the shifts small so that this does not show.
 import * as THREE from 'three';
 import { SHARED } from './shaderLib.js';
-import { ZONE_IDENTITY, DEFAULT_GRADE } from '../park/layout/identity.js';
+import { DEFAULT_GRADE } from '../park/layout/identity.js';
+import { ZONE_IDENTITY } from '../park/layout.js';
 import { zoneBlend } from '../park/zones.js';
 import { FEATURE_CARDS } from '../park/layout.js';
 

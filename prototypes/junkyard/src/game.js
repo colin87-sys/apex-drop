@@ -35,6 +35,7 @@ import { createTracks } from './render/tracks.js';
 import { createPaintRules, heatOf } from './render/paintRules.js';
 import { SHARED } from './render/shaderLib.js';
 import { laneTheme } from './park/layout/themes.js';
+import { SPOT_IDS } from './park/layout.js';
 import { skinOf, paintColours, hudVars } from './render/skins.js';
 import { createSfx } from './audio/sfx.js';
 import { createCuePlayer } from './audio/cues.js';
@@ -42,9 +43,10 @@ import { createHaptics } from './ui/haptics.js';
 import { createZoneLook } from './render/zoneLook.js';
 import { createLaneCues } from './sim/laneCues.js';
 import { snowAt, groundAt } from './park/terrain.js';
-import { createShell, loadSave, writeSave } from './ui/shell.js';
+import { createShell, loadSave, writeSave, progressOf } from './ui/shell.js';
+import { MAP_ID } from './park/map.js';
 import { createTags } from './render/tags.js';
-import { zoneAt, POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT } from './park/zones.js';
+import { zoneAt, POP_ZONES, GARDEN_SPAWN, SPAWN as SUMMIT_SPAWN, tagZoneAt, tagHitAt, tricking, LANE_TAG_COUNT, TAG_ZONES, LINE_TAG_ZONES } from './park/zones.js';
 import * as THREE from 'three';
 import { COLLIDERS } from './park/colliders.js';
 
@@ -61,8 +63,9 @@ import { grabOf, grabLabel } from './sim/tricks.js'; // control review C2: grabs
 export function createGame({ scene, camera, canvas, params, renderer, clock = null }) {
   // Park v2 step 4: the game starts on the summit pad and the title ride follows the main line. `?start=garden`
   // or `?line=centre|left|right` starts in the Scrap Garden as before (the title ride then laps its three lines).
-  const gardenLine = ['centre', 'left', 'right'].includes(params.get('line')) || /^garden/.test(params.get('line') || '');
-  const summit = params.get('start') !== 'garden' && !gardenLine;
+  // (the glacier has no Scrap Garden: those params fall back to the summit and the main line)
+  const gardenLine = MAP_ID === 'junkyard' && (['centre', 'left', 'right'].includes(params.get('line')) || /^garden/.test(params.get('line') || ''));
+  const summit = MAP_ID !== 'junkyard' || (params.get('start') !== 'garden' && !gardenLine);
   const SPAWN = summit ? SUMMIT_SPAWN : GARDEN_SPAWN;
   const rider = createRider({ spawn: SPAWN });
   const LINE_ALIAS = { centre: 'gardenCentreLap', left: 'gardenLeftLap', right: 'gardenRightLap' };
@@ -70,7 +73,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const LINE_ORDER = ['gardenCentreLap', 'gardenLeftLap', 'gardenRightLap'];
   const railPops = params.get('pops') !== '0'; // the autopilot pops the rail gaps (as a showcase)
   const showTricks = params.get('tricks') !== '0'; // and throws a trick in each big air
-  const firstLine = lineOf(params.get('line') || (summit ? 'main' : 'centre'));
+  const gardenParam = MAP_ID !== 'junkyard' && (['centre', 'left', 'right'].includes(params.get('line')) || /^garden/.test(params.get('line') || ''));
+  const firstLine = lineOf(gardenParam ? 'main' : (params.get('line') || (summit ? 'main' : 'centre')));
   let autopilot = createAutopilot({ line: firstLine, railPops, tricks: showTricks });
   const chase = createChaseCamera(camera);
   // look plan L3: the skin (?skin=marmalade | grapeSoda | signal): the rider's parts, the paint slots, the air streak
@@ -122,7 +126,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const peakXY = { x: null, y: null, dir: 0 };
   const landCircle = createLandCircle(scene, { colour: skin.secondary }); // the LAND circle on the snow (its moving ring in the skin's secondary)
   const barCtl = createBarController();
-  const restoreSpots = (sc) => { for (const id of Object.keys(save.spots)) if (id in sc.spots) sc.spots[id] = true; };
+  const restoreSpots = (sc) => { for (const id of Object.keys(progressOf(save, MAP_ID).spots)) if (id in sc.spots) sc.spots[id] = true; };
   restoreSpots(score);
   configurePopups({ TIME: FEEL.POPUP_TIME, MAX: FEEL.POPUP_MAX, RISE: FEEL.POPUP_RISE });
   const hud = createHud({ onPause: (on) => setPaused(on), onRestart: () => restart(), onGuide: () => openGuide(),
@@ -168,8 +172,8 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   }
   function openGuide() { hud.showPause(false); guide.show(); }
   const shell = createShell(hud, { title: titleMode, save });
-  const tags = scene.userData.atlas ? createTags(scene, scene.userData.atlas, { done: save.tags }) : null;
-  const tagsDone = new Set(save.tags);
+  const tags = scene.userData.atlas && (TAG_ZONES.length || LINE_TAG_ZONES.length) ? createTags(scene, scene.userData.atlas, { done: progressOf(save, MAP_ID).tags }) : null;
+  const tagsDone = new Set(progressOf(save, MAP_ID).tags);
   const runTags = new Set(), tagQueue = []; // fun pass 1f: the line tags sprayed this run, and those to show
   const orbit = { a: -0.6, c: null };
   const wipe = document.createElement('div');
@@ -207,7 +211,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   };
   const control = createControl(source);
 
-  const game = { zone: null, zoneLook, lipMarker, settings, audioState: () => sfx.ctxState, // (v2-circles2 A2: for the perf line)
+  const game = { mapId: MAP_ID, terrain: scene.userData.terrain, zone: null, zoneLook, lipMarker, settings, audioState: () => sfx.ctxState, // (v2-circles2 A2: for the perf line)
     rider, chase, autopilot, control, hud, gestures, guide: null, score, view, tails, anim, fx, tracks, sfx, shell, tags, titleMode,
     playing: false,
     paused: false,
@@ -255,7 +259,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   function setPaused(on) {
     game.paused = on;
     if (!on) guide.hide();
-    hud.showPause(on, SPOTS.map((p) => ({ label: p.label, done: score.spots[p.id] })));
+    hud.showPause(on, SPOTS.filter((p) => SPOT_IDS.includes(p.id)).map((p) => ({ label: p.label, done: score.spots[p.id] })));
     // air plan S1: what the one multiplier is made of
     if (on) { const m = score.multiplier(), l = score.linkMul(), st = score.line ? Math.min(STYLE.MAX_MARKS, score.styleMarks()) * STYLE.PER_MARK : 0;
       hud.setMulBreak(score.line ? `MULTIPLIER x${score.shownMul()} = NEW TRICKS x${+m.toFixed(2)} \u00d7 LINK x${+l.toFixed(2)}${st ? ` · STYLE +${Math.round(st * 100)}% at the bank` : ''}` : 'NO LINE OPEN'); }
@@ -328,7 +332,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       if (h) {
         runTags.add(h.id);
         const got = [...runTags].filter((id) => id[0] === h.id[0]).length;
-        score.event({ type: 'tag', id: h.id, lane: h.lane, set: got === LANE_TAG_COUNT[h.lane] }, rider);
+        score.event({ type: 'tag', id: h.id, lane: h.lane, set: got === (LANE_TAG_COUNT[h.lane] || 0) }, rider);
         tagQueue.push(h.id);
       }
     }
@@ -727,7 +731,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
       // fun pass 1f: the line tags the step hit spray now
       for (const id of tagQueue.splice(0)) {
         const s = tags.spray(id);
-        if (s) { fx.mist(s.centre.x, s.centre.y, s.centre.z, s.colours, 70); sfx.play('spray'); hud.note(`TAG ${[...runTags].filter((x) => x[0] === id[0]).length}/${LANE_TAG_COUNT[s.lane]}`, 900); record({ type: 'tag', id, t: rider.time }); }
+        if (s) { fx.mist(s.centre.x, s.centre.y, s.centre.z, s.colours, 70); sfx.play('spray'); hud.note(`TAG ${[...runTags].filter((x) => x[0] === id[0]).length}/${LANE_TAG_COUNT[s.lane] || 0}`, 900); record({ type: 'tag', id, t: rider.time }); }
       }
       if (game.playing && !freeze) {
         const t = tagZoneAt(rider.x, rider.z, tagsDone);

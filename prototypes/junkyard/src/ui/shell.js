@@ -8,6 +8,7 @@
 //   lean   a LEAN arrow on a rail; success = changing the rail style by leaning
 import { SPOTS } from '../sim/score.js';
 import { BAR } from '../config.js';
+import { MAP_ID, OTHER_MAP, setMapAndReload } from '../park/map.js';
 
 const CSS = `
 #hud .title { position: absolute; left: 50%; top: 9%; transform: translateX(-50%) rotate(-5deg); text-align: center; transition: opacity 0.3s, transform 0.3s; white-space: nowrap; }
@@ -30,6 +31,10 @@ const CSS = `
 @keyframes jjring { 0%, 100% { transform: scale(0.85); } 50% { transform: scale(1.1); } }
 @keyframes jjflick { 0%, 100% { transform: translateY(6px); opacity: 0.6; } 50% { transform: translateY(-8px); opacity: 1; } }
 @keyframes jjlean { 0%, 100% { transform: translateX(-6px); } 50% { transform: translateX(6px); } }
+#hud .mapchip { position: absolute; left: 14px; bottom: calc(env(safe-area-inset-bottom) + 14px); pointer-events: auto; font: 800 12px system-ui, sans-serif; letter-spacing: 1px;
+  color: #fff; background: rgba(20,24,40,0.62); border: 2px solid rgba(255,255,255,0.7); border-radius: 14px; padding: 7px 12px; touch-action: manipulation; }
+#hud .mapchip b { color: #FFC21A; }
+#hud:not(.title-on) .mapchip { display: none; }
 @media (orientation: portrait) { #hud .title { top: 13%; } #hud .title .l1 { font-size: 38px; } #hud .title .l2 { font-size: 62px; } }
 `;
 
@@ -54,6 +59,24 @@ export function loadSave(storage = globalThis.localStorage) {
 }
 export function writeSave(data, storage = globalThis.localStorage) {
   try { storage && storage.setItem(KEY, JSON.stringify(data)); return true; } catch { return false; }
+}
+
+/** The part of the save one map owns: map 1 keeps today's fields on the save itself (its shape never changes); the glacier
+ *  keeps { best, spots, tags } in save.maps.glacier, created on first use. Hints and settings stay shared. */
+export function progressOf(save, mapId) {
+  if (mapId !== 'glacier') return save;
+  const maps = (save.maps = save.maps && typeof save.maps === 'object' ? save.maps : {});
+  const g = (maps.glacier = maps.glacier && typeof maps.glacier === 'object' ? maps.glacier : {});
+  if (!(g.best > 0)) g.best = 0;
+  g.spots = g.spots && typeof g.spots === 'object' ? g.spots : {};
+  g.tags = Array.isArray(g.tags) ? g.tags : [];
+  return g;
+}
+/** Bank `total` as this map's best if it is higher; true when it was. */
+export function recordBest(save, mapId, total) {
+  const p = progressOf(save, mapId);
+  if (total > p.best) { p.best = total; return true; }
+  return false;
 }
 
 /**
@@ -102,8 +125,11 @@ export function createShell(hud, { title = true, save = loadSave() } = {}) {
   const tapEl = add('<div class="hint tap">TAP</div>');
   const flickEl = add('<div class="hint flick"><b>&#8679;</b>FLICK</div>');
   const leanEl = add('<div class="hint lean"><b>&#8678;</b> LEAN <b class="r">&#8680;</b></div>');
+  const mapChip = add(`<button class="mapchip">MAP: <b>${MAP_ID.toUpperCase()}</b> &#9656; ${OTHER_MAP(MAP_ID).toUpperCase()}</button>`);
+  mapChip.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); setMapAndReload(OTHER_MAP(MAP_ID)); });
+  const progress = () => progressOf(save, MAP_ID);
   const bestEl = titleEl.querySelector('.best');
-  const setBest = () => { bestEl.style.display = save.best > 0 ? '' : 'none'; bestEl.firstChild.textContent = `BEST LINE ${Math.round(save.best).toLocaleString('en-US')}`; };
+  const setBest = () => { const b = progress().best; bestEl.style.display = b > 0 ? '' : 'none'; bestEl.firstChild.textContent = `BEST LINE ${Math.round(b).toLocaleString('en-US')}`; };
   setBest();
   if (title) root.classList.add('title-on'); else titleEl.classList.add('gone');
   const hints = createHintLogic(save.hints);
@@ -117,9 +143,9 @@ export function createShell(hud, { title = true, save = loadSave() } = {}) {
       hints.feed(e);
       if (hints.changed) { hints.changed = false; writeSave(save); }
     },
-    best(total) { if (total > save.best) { save.best = total; setBest(); writeSave(save); } },
-    spot(id) { if (!save.spots[id]) { save.spots[id] = true; writeSave(save); } },
-    tag(id) { if (!save.tags.includes(id)) { save.tags.push(id); writeSave(save); } },
+    best(total) { if (recordBest(save, MAP_ID, total)) { setBest(); writeSave(save); } },
+    spot(id) { const p = progress(); if (!p.spots[id]) { p.spots[id] = true; writeSave(save); } },
+    tag(id) { const p = progress(); if (!p.tags.includes(id)) { p.tags.push(id); writeSave(save); } },
     /** Every frame while playing: which hints show, and where the TAP ring sits (screen px, or null). */
     update({ mode, zoneAhead, ring }) {
       const st = hints.state({ mode, zoneAhead });

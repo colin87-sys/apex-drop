@@ -66,7 +66,7 @@ export function buildFootprints() {
   };
   // the two groomed pads measure distance as today's start pad did: the larger of the two axis gaps (`cheb`)
   rect(START_PAD, START_PAD.px0, START_PAD.px1, START_PAD.pz0, START_PAD.pz1, { kind: 'pad', cheb: true });
-  rect(GARDEN_DECK, GARDEN_DECK.px0, GARDEN_DECK.px1, GARDEN_DECK.pz0, GARDEN_DECK.pz1, { kind: 'pad', cheb: true });
+  if (GARDEN_DECK) rect(GARDEN_DECK, GARDEN_DECK.px0, GARDEN_DECK.px1, GARDEN_DECK.pz0, GARDEN_DECK.pz1, { kind: 'pad', cheb: true });
   for (const k of KICKERS) {
     const s = kickerSpan(k);
     rect(k, k.c[0] - k.W / 2, k.c[0] + k.W / 2, s.z0, s.z1, { kind: 'kicker', lip: s.lip });
