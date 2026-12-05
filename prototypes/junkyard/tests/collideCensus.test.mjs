@@ -14,7 +14,7 @@ const GHOSTS = [];
 // ground walls thinner than one step at the speed cap (38 m/s at 120 Hz): none since stage C3 sweeps the step
 const THIN_WALLS = [];
 const PINNED = {
-  thinPostSnow: 26, // sign, billboard and tent posts on the snow: nothing on the snow (stage C4/C5: a POLE clip)
+  thinPostSnow: 0, // sign, billboard and tent posts on the snow: a POLE since stage C4
   lowSolid: 19, // scattered rocks under 1 m: ridden through (stage C5: a bump)
   turnWalls: 0, // ground walls the look-ahead turns the rider along: none since stage C3 (the law answers instead)
 };

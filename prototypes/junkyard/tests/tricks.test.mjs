@@ -67,8 +67,9 @@ test('30 simulated minutes of random flicks and holds: every flick makes a trick
     score.step(DT, r);
     modes.add(r.mode);
     assert.ok(r.mode === MODE.RIDE || r.mode === MODE.AIR || r.mode === MODE.GRIND, `state ${r.mode}`);
-    // (stage C3: a knockback slides back under the floor for at most 0.45 s; it is exempt)
-    if (!(r.mode === MODE.GRIND && r.grind.kind === 'tow') && !(r.knockT > 0)) assert.ok(r.speedNow >= RIDE.SPEED_MIN - 1e-6, `speed ${r.speedNow.toFixed(2)} at ${t.toFixed(2)}`);
+    // (stage C3: a knockback slides back under the floor for at most 0.45 s; stage C4: a dead-on air hit comes back
+    // at 4 m/s until it lands; both are exempt)
+    if (!(r.mode === MODE.GRIND && r.grind.kind === 'tow') && !(r.knockT > 0) && !r.airKnock) assert.ok(r.speedNow >= RIDE.SPEED_MIN - 1e-6, `speed ${r.speedNow.toFixed(2)} at ${t.toFixed(2)}`);
     t += DT;
   }
   // every trick either finished before its landing, was absorbed by the landing snap, or was cancelled by a smack

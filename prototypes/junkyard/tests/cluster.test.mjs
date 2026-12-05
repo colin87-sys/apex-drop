@@ -263,7 +263,7 @@ test('cluster 5: seam fuzz, diagonal crossings of every seam and outer edge', ()
       const zs = zf + (zl - zf) * fz - 14, xs = dir > 0 ? x0 - 1 - 14 * Math.tan(ang * DEG) : x1 + 1 + 14 * Math.tan(ang * DEG);
       const r = createRider({ spawn: { x: xs, z: zs, heading: dir * ang * DEG } });
       r.speed = sp;
-      let seen = 0;
+      let seen = 0, hopOver = false;
       const tag = `${id} ${dir > 0 ? 'right' : 'left'} ${ang} deg, ${fz} deep, ${sp} m/s`;
       for (let t = 0; t < 6; t += DT) {
         const err = dir * ang * DEG - r.heading;
@@ -273,7 +273,10 @@ test('cluster 5: seam fuzz, diagonal crossings of every seam and outer edge', ()
           if (e.type === 'respawn') bad.push(`${tag}: respawn (${e.reason})`);
           const overObject = r.events[seen + 1]?.type === 'hop' && r.events[seen + 1].solid; // (physics audit C3: a hop over a fence the crossing runs into, here the Kings catch fence)
           if (e.type === 'takeoff' && e.vy > maxVy && !overObject) bad.push(`${tag}: launched at ${e.vy.toFixed(1)} m/s up off ${e.from} (${e.kind})`);
-          if (e.type === 'land' && e.airTime > maxAir) bad.push(`${tag}: ${e.airTime.toFixed(2)} s of air`);
+          // (collisions C4: a hop over the Kings catch fence that only clips it flies on down the hill beside the
+          // cluster: not a seam's air)
+          if (e.type === 'takeoff') hopOver = !!overObject;
+          if (e.type === 'land' && e.airTime > maxAir && !hopOver) bad.push(`${tag}: ${e.airTime.toFixed(2)} s of air`);
         }
         if (r.mode === MODE.RIDE && r.y < T.groundAt(r.x, r.z) - 0.3) { bad.push(`${tag}: under the snow`); break; }
       }

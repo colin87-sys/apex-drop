@@ -46,12 +46,12 @@ test('C2: every world object flagged solid has a collider, a ground wall and its
   }
 });
 
-test('C2: ridden straight at on the snow, no solid object is passed through (and 4 m aside, the same ride passes)', () => {
+test('C2: ridden straight at on the snow, no solid object is passed through (and 4 m to one side, the same ride passes)', () => {
   const bad = [];
   for (const c of PARTS) {
-    const o = rideAt(c.a[0], c.a[2], c.r, 10), ctl = rideAt(c.a[0] + 4, c.a[2], c.r, 10);
+    const o = rideAt(c.a[0], c.a[2], c.r, 10), ctl = [4, -4].map((d) => rideAt(c.a[0] + d, c.a[2], c.r, 10)).find((q) => q.far) || { far: false };
     if (o.far || o.inside || !(o.ev.has('wall') || o.ev.has('hop'))) bad.push(`${c.id}: far ${o.far} inside ${o.inside} events ${[...o.ev].join(',')}`);
-    if (!ctl.far) bad.push(`${c.id}: the control ride 4 m aside did not pass`);
+    if (!ctl.far) bad.push(`${c.id}: neither control ride 4 m aside passed`);
   }
   assert.deepEqual(bad, []);
 });
