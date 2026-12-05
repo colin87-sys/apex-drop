@@ -113,16 +113,32 @@ test('controller: the circles in its draw; a PERFECT GRAB flashes gold; a landin
 test('the LAND circle on the snow: placed at the landing point, its radii from the controller, a STOMP flash, then gone', async () => {
   const THREE = await import('three');
   const { createLandCircle } = await import('../src/render/landCircle.js');
-  const scene = new THREE.Scene(), lc = createLandCircle(scene);
+  const scene = new THREE.Scene(), lc = createLandCircle(scene, { colour: '#12C8B4' });
   const lv = { x: 3, y: 10, z: 20, rail: false };
   const land = { u: 0.9, good: [0.6, 0.85], gold: [0.85, 1.05], in: true, state: null };
   let r = lc.update(land, lv, { dt: 1 / 60 });
   assert.ok(r.shown && !r.fallback && lc.mesh.visible);
   assert.ok(Math.abs(lc.mesh.position.x - 3) < 0.1 && Math.abs(lc.mesh.position.z + 20) < 0.1, 'at the landing point (three z = -sim z)');
   const u = lc.mesh.material.uniforms;
-  assert.ok(Math.abs(u.uGrow.value - 0.9 * CIRCLES.LAND_R) < 1e-6 && Math.abs(u.uGold1.value - 1.05 * CIRCLES.LAND_R) < 1e-6);
+  assert.ok(Math.abs(u.uGrow.value - 0.9 * CIRCLES.LAND_R) < 1e-6 && Math.abs(u.uGate.value - 0.85 * CIRCLES.LAND_R) < 1e-6, 'the gate arcs where the window opens');
+  assert.equal(u.uPhase.value, 2, 'in the window: the gold phase');
+  assert.ok(u.uPop.value > 0, 'it pops as the window opens');
+  for (let i = 0; i < 10; i++) lc.update(land, lv, { dt: 1 / 60 });
+  assert.equal(u.uPop.value, 0, '... and settles');
+  lc.update({ ...land, u: 0.7, in: false }, lv, { dt: 1 / 60 });
+  assert.equal(u.uPhase.value, 1, 'in the GOOD block: the skin colour');
+  lc.update({ ...land, u: 0.4, in: false }, lv, { dt: 1 / 60 });
+  assert.equal(u.uPhase.value, 0);
+  assert.ok(Math.abs(u.uSkin.value.x - 0x12 / 255) < 1e-3 && Math.abs(u.uSkin.value.y - 0xC8 / 255) < 1e-3, 'the skin\'s secondary');
+  for (const k of ['uGold0', 'uGold1', 'uGood0']) assert.ok(!(k in u) && !lc.mesh.material.fragmentShader.includes(k), `${k} gone`);
+  assert.ok(/fwidth/.test(lc.mesh.material.fragmentShader), 'strokes a constant width on screen');
   r = lc.update({ ...land, state: 'STOMPED' }, lv, { dt: 1 / 60 });
   assert.equal(u.uState.value, 1);
+  assert.ok(Math.abs(u.uFlash.value - CIRCLES.FLASH.STOMPED) < 1e-9);
+  let n = 1;
+  for (; n < 60 && lc.mesh.visible; n++) r = lc.update(null, null, { dt: 1 / 60, gone: true });
+  assert.ok(Math.abs(n / 60 - CIRCLES.FLASH.STOMPED) < 2 / 60, `the STOMP plays out over FLASH.STOMPED (${n} frames)`);
+  assert.equal(scene.children.filter((c) => c.isMesh).length, 1, 'one mesh');
   for (let i = 0; i < 30; i++) r = lc.update(null, null, { dt: 1 / 60, gone: true });
   assert.ok(!lc.mesh.visible, 'gone after its flash');
   r = lc.update(null, null, { dt: 1 / 60 });
@@ -260,4 +276,18 @@ test('views: one attribute written a frame while only u changes; no filters; onl
   for (const c of colours) assert.ok([GOLD, INK, '#fff', '#8A8FA3', '#FFE08A'].includes(c), `colour ${c}`);
   assert.ok(colours.has(GOLD) && !colours.has('#FFC83D'), 'the circles use GOLD from skins.js');
   assert.ok(/var\(--skin-secondary/.test(CIRCLE_CSS), 'the moving part is the skin\'s secondary colour');
+});
+
+test('D1: a late STOMP (judged after the touchdown with no touch seen) shows on the LAND circle', () => {
+  const ctl = createBarController();
+  const T = 2.5, W = landWindow(T).W;
+  const lv = (t, extra = {}) => ({ T, left: T - t, W, Wd: W, d: 1, touched: false, hit: false, ...extra });
+  let out, t = 0;
+  for (; t < T - 0.01; t += 1 / 60) out = ctl.frame({ air: true, key: 'a', t, lv: lv(t), top: 1.25 });
+  assert.ok(out.draw.circles.land);
+  out = ctl.frame({ air: false, key: null, t, lv: null, dt: 1 / 60 }); // the touchdown, no tap
+  ctl.land('STOMPED'); // the late STOMP (LANDING.AFTER)
+  out = ctl.frame({ air: false, key: null, t, lv: null, dt: 1 / 60 });
+  assert.equal(out.draw.circles.land.state, 'STOMPED');
+  assert.equal(out.draw.landHit, 'STOMPED');
 });

@@ -91,7 +91,11 @@ export function createBarController() {
     /** A tap latched a grab (PEAKED: the marker was in the lime block). */
     grab(peaked) { if (!grabbed) { grabbed = peaked ? 'perfect' : 'plain'; grabPending = true; } },
     /** The simulation's verdict on the landing touch (a late STOMP after the touchdown flashes what is left). */
-    land(kind) { landHit = kind === 'STOMPED' ? 'STOMPED' : 'GOOD'; if (last) last = { ...last, landHit }; },
+    land(kind) {
+      landHit = kind === 'STOMPED' ? 'STOMPED' : 'GOOD';
+      // (v2-circles2 D1: the LAND circle shows the verdict too, as jam() does; a late STOMP after the touchdown flashed nothing)
+      if (last) last = { ...last, landHit, circles: last.circles && last.circles.land && !jam ? { ...last.circles, land: { ...last.circles.land, state: landHit } } : last.circles };
+    },
     /** A jam: 'EARLY' or 'LATE' (the landing tap; the whole bar greys) or 'GRAB' (a grab tap after the cut-off: the lime
      * block greys and says LATE; the landing tap is still there). */
     jam(word) {

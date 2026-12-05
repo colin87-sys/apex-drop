@@ -501,8 +501,11 @@ SCENARIOS.push({
     const a = airTrace(r.trace), on = a.filter((s) => s.landOn), T = a.length ? a.at(-1).air : 0;
     const both = a.filter((s) => s.landOn && s.peakOn).length, bar = r.trace.filter((s) => s.tbarOn).length, snow = on.filter((s) => s.landSnow).length;
     const lastU = on.length ? on.at(-1).landU : null;
-    return { pass: on.length > 10 && on[0].air >= T - 0.62 && !both && !bar && snow > on.length / 2 && lastU !== null && Math.abs(lastU - 1) < 0.08,
-      actual: `up ${on.length} frames from ${on.length ? on[0].air : '-'} s of ${T} s, ${snow} on the snow; inner ${lastU} at the last frame; ${both} with the PEAK circle; ${bar} bar frames` };
+    // the restyle (v2-circles2 3.3): the phases in order early, good, gold, never a step back
+    const order = { early: 0, good: 1, gold: 2 }, ph = on.map((s) => s.landPhase).filter(Boolean);
+    const back = ph.some((x, i) => i && order[x] < order[ph[i - 1]]), seq = [...new Set(ph)].join('>');
+    return { pass: on.length > 10 && on[0].air >= T - 0.62 && !both && !bar && snow > on.length / 2 && lastU !== null && Math.abs(lastU - 1) < 0.08 && !back && ph.at(-1) === 'gold',
+      actual: `up ${on.length} frames from ${on.length ? on[0].air : '-'} s of ${T} s, ${snow} on the snow; inner ${lastU} at the last frame; ${both} with the PEAK circle; ${bar} bar frames; phases ${seq}${back ? ' (stepped back)' : ''}` };
   },
 });
 SCENARIOS.push({
@@ -510,6 +513,27 @@ SCENARIOS.push({
   expected: 'the inner circle in the gold band: STOMPED, the circle flashes gold',
   play: async (h) => { await h.untilLeft(0.08); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1200); },
   check: (r) => { const st = r.events.find((e) => e.type === 'stomp'), f = r.trace.find((s) => s.landState === 'STOMPED'); return { pass: !!st && st.kind === 'STOMPED' && !!f, actual: `${st ? st.kind : 'no stomp'}; circle ${f ? f.landState : '-'}` }; },
+});
+// the restyle (v2-circles2 3.3): a GOOD tap, a STOMP just after the touchdown (D1), no tap at all
+const IN_GOOD = () => { const r = window.__game.rider, lv = r.mode === 'AIR' && r.landView ? r.landView() : null; return !!(lv && lv.left <= 2 * lv.W); };
+SCENARIOS.push({
+  name: 'land-circle-good', spot: 'medium', gesture: `tap 2 W before the touchdown (the pale block) in ${SPOTS.medium.label}`,
+  expected: 'GOOD: the LAND circle shows GOOD, no STOMP',
+  play: async (h) => { await untilRider(h, IN_GOOD); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1200); },
+  check: (r) => { const st = r.events.find((e) => e.type === 'stomp'), f = r.trace.find((s) => s.landState); return { pass: (!st || st.kind !== 'STOMPED') && !!f && f.landState === 'GOOD', actual: `${st ? st.kind : 'no stomp'}; circle ${f ? f.landState : '-'}` }; },
+});
+SCENARIOS.push({
+  name: 'land-circle-late-stomp', spot: 'medium', gesture: `tap just after the touchdown (within LANDING.AFTER) in ${SPOTS.medium.label}`,
+  expected: 'the late STOMP: STOMPED, and the LAND circle shows it (D1)',
+  play: async (h) => { await untilRider(h, () => window.__game.rider.mode !== 'AIR' && window.__game.rider.airTime === 0 || window.__game.rider.mode === 'RIDE'); await h.tap({ at: [420, 200], ms: 60 }); await h.run(1200); },
+  check: (r) => { const st = r.events.find((e) => e.type === 'stomp'), f = r.trace.find((s) => s.landState === 'STOMPED'); return { pass: !!st && st.kind === 'STOMPED' && !!f, actual: `${st ? st.kind : 'no stomp'}; circle ${f ? f.landState : '-'}` }; },
+});
+SCENARIOS.push({
+  name: 'land-circle-no-tap', spot: 'medium', gesture: `no input in ${SPOTS.medium.label}`,
+  expected: 'no result on the LAND circle; it fades after the touchdown',
+  play: (h) => h.run(3000),
+  check: (r) => { const f = r.trace.filter((s) => s.landState), on = r.trace.filter((s) => s.landOn), last = on.length ? on.at(-1).t : null, td = (r.events.find((e) => e.type === 'land') || {}).t;
+    return { pass: !f.length && on.length > 10 && td !== undefined && last !== null && last <= td + 0.3, actual: `${f.length} frames with a result; up ${on.length} frames, last ${last} s, touchdown ${td} s` }; },
 });
 SCENARIOS.push({
   name: 'bar-grab-perfect', spot: 'medium', gesture: `tap top right with the marker in the lime block, ${SPOTS.medium.label}`,
@@ -738,6 +762,7 @@ async function shots(browser, origin) {
   // the restyle (v2-circles2 3.3): the PEAK window open, the LAND gate (the inner ring at the gold arcs), in both orientations
   const peakOpen = () => { const b = window.__game.bar, pk = b && b.circles && b.circles.peak; return !!(pk && pk.in && pk.u > 0.97); };
   const landGate = () => { const b = window.__game.bar, l = b && b.circles && b.circles.land; return !!(l && l.u >= l.gold[0]); };
+  await take('land-circle-good-phase', 'medium', async () => {}, () => window.__game.landPhase === 'good' && window.__game.bar.circles.land.u > 0.6);
   for (const [sfx, size] of [['', {}], ['-portrait', { w: 390, h: 844 }]]) {
     await take(`peak-window-open${sfx}`, 'medium', async () => {}, peakOpen, size);
     await take(`land-gate${sfx}`, 'medium', async () => {}, landGate, size);

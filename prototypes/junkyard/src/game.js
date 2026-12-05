@@ -108,7 +108,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   // coin's feedback: two small circles by the rider instead of the bar (CIRCLES); ?bar=1 (or ?bar=land) brings the bar back
   const circlesOn = CIRCLES.ON && !params.has('bar');
   const peakXY = { x: null, y: null, dir: 0 };
-  const landCircle = createLandCircle(scene); // the LAND circle on the snow
+  const landCircle = createLandCircle(scene, { colour: skin.secondary }); // the LAND circle on the snow (its moving ring in the skin's secondary)
   const barCtl = createBarController();
   const save = loadSave();
   const restoreSpots = (sc) => { for (const id of Object.keys(save.spots)) if (id in sc.spots) sc.spots[id] = true; };
