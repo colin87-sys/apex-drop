@@ -10,6 +10,7 @@
 //            Drives the hips down/up; the foot IK keeps the boots on the vehicle, so the knees do the bending.
 //   pitch    torso lean, radians, forward positive (settles slowly, 0.4 s).
 //   arms     how far the arms lift off the body, 0..1 (settles 0.25 s).
+// Interpretations were checked against the study's verification pass; see FLOW.md for which numbers are measured and which are ours.
 // Phases: ride / crouch / pop / air / prepareLand / absorb / recover. The time to touchdown is predicted from the
 // sim's own gravity, so the legs start loading half a second before the ground arrives.
 //
@@ -26,16 +27,21 @@ export const FLOW = {
   zeta: { ground: 0.62, pop: 0.7, air: 1, absorb: 0.8, recover: 0.75 },
   crouchStretch: 0.66,      // fully charged crouch
   popStretch: 1.14,         // extension through the pop
-  kickerStretch: 1.33,      // the first instant of the pop
+  popStartStretch: 0.96,    // the ollie runs 0.96 -> 1.14 (measured)
+  kickerStretch: 1.33,      // only a turning ollie reaches this (measured); used when steering hard at take-off
   popTime: 0.15,            // seconds of the pop (0.30 for a long one)
   airStretch: 0.9,          // relaxed in the air
   tuckStretch: 0.72,        // flipping
   prepareLandAt: 0.5,       // seconds before touchdown the legs start to load
-  prepareLandStretch: 0.8,
-  absorbStretch: { soft: 0.7, hard: 0.58, sketchy: 0.62 },
-  absorbTime: 0.33,
-  recoverTime: 0.4,
-  carveApexStretch: 0.78,   // deep in a carve the legs load, on release they pump back up
+  prepareLandStretch: 0.8,  // OUR tuning: the study has no prepare-to-land value
+  landHoldStretch: 0.755,   // landing recovery is one held pose (measured)
+  landDepth: { soft: 0, sketchy: 0.07, hard: 0.13 }, // extra dip on contact, keyed to how bad the landing is (ours)
+  absorbTime: 0.15,         // brief dip on contact (ours; the data keys landing poses to angle, not time)
+  holdTime: 0.3,            // hold the landing pose, then ease out (ours)
+  recoverTime: 0.3,
+  carveLow: 0.66,           // carve stretch follows lean: lowest near flat ...
+  carveHigh: 0.88,          // ... 0.85-0.91 at full lean (measured)
+  windupRise: 0.25,         // wind-up builds 0 -> full over 0.25 s, then decays (measured)
   legTravel: 0.4,           // metres of hip travel per unit of stretch below 1
   legReach: 0.2,            // ... above 1 (the legs are nearly straight already)
 };
@@ -49,6 +55,8 @@ export class FlowLayer {
     this.phase = 'ride';
     this.t = 0;             // time in this phase
     this.airT = 0;
+    this.crouchT = 0;
+    this.turning = false;
     this.kind = 'soft';
     this.long = false;
     this.stretch = 1; this.stretchV = 0;
@@ -81,6 +89,7 @@ export class FlowLayer {
     if (was !== mode) {
       if (air && was !== 'air') {
         this._enter('pop');
+        this.turning = Math.abs(inp.steer || 0) > 0.6;
         this.long = Boolean(inp.long);
         this.airT = 0;
       } else if (grounded && was === 'air') {
@@ -101,28 +110,36 @@ export class FlowLayer {
 
     if (grounded) {
       if (this.phase === 'absorb') {
-        const a = F.absorbStretch[this.kind] ?? F.absorbStretch.soft;
-        const depth = a - (this._depthBoost || 0);
+        const depth = (F.landDepth[this.kind] ?? 0) + (this._depthBoost || 0);
         if (this.t < F.absorbTime) {
-          tgt = depth; pTgt = 0.3; aTgt = 0.15;
+          tgt = F.landHoldStretch - depth; pTgt = 0.3; aTgt = 0.15;
           settle = F.settle.absorb; zeta = F.zeta.absorb; kind = 'absorb';
         } else {
           this._enter('recover');
         }
       }
       if (this.phase === 'recover') {
-        const k = smooth01(this.t / F.recoverTime);
-        tgt = F.prepareLandStretch + (1 - F.prepareLandStretch) * k;
+        // one held pose, then up
+        const k = smooth01((this.t - F.holdTime) / F.recoverTime);
+        tgt = F.landHoldStretch + (1 - F.landHoldStretch) * k;
         pTgt = 0.18 * (1 - k); aTgt = 0.15 + 0.15 * k;
         settle = F.settle.recover; zeta = F.zeta.recover; kind = 'recover';
-        if (this.t >= F.recoverTime) this._enter('ride');
+        if (this.t >= F.holdTime + F.recoverTime) this._enter('ride');
       }
       if (this.phase === 'ride' || this.phase === 'pop') {
         if (this.phase === 'pop') this._enter('ride');
         // crouch charge (holding jump) loads the legs; carving loads them toward the apex of the turn
-        const crouch = smooth01(inp.crouch || 0);
-        const edge = lobby ? 0 : clamp(Math.abs(inp.steer || 0) * 1.1 + (inp.carve || 0) * 0.25, 0, 1) * smooth01(((inp.speed || 0) - 3) / 10);
-        const carve = 1 - (1 - F.carveApexStretch) * edge;
+        // wind-up: builds 0 -> full over 0.25 s while the charge is held, then decays a little (not a hold)
+        if ((inp.crouch || 0) > 0.05) this.crouchT += dt; else this.crouchT = 0;
+        const ct = this.crouchT;
+        const windup = ct < F.windupRise ? smooth01(ct / F.windupRise) : 1 - 0.25 * smooth01((ct - F.windupRise) / 0.4);
+        const crouch = smooth01(inp.crouch || 0) * windup;
+        // carve: stretch follows lean (lowest near flat, 0.85-0.91 at full lean), gated so riding straight stays tall
+        const lean = lobby ? 0 : clamp(Math.abs(inp.steer || 0), 0, 1);
+        const gate = smooth01(lean / 0.2) * smooth01(((inp.speed || 0) - 3) / 10);
+        const carveS = F.carveLow + (F.carveHigh - F.carveLow) * lean;
+        const carve = 1 - gate * (1 - carveS);
+        const edge = gate * lean;
         tgt = Math.min(1 - (1 - F.crouchStretch) * crouch, carve);
         pTgt = 0.28 * crouch + 0.05 * edge;
         aTgt = 0.3 + 0.1 * edge;
@@ -135,8 +152,9 @@ export class FlowLayer {
       if (this.phase === 'pop') {
         const dur = this.long ? F.popTime * 2 : F.popTime;
         const k = clamp(this.t / dur, 0, 1);
-        // kicker: the first instant overshoots, then settles into the extension
-        tgt = k < 0.35 ? F.kickerStretch : F.popStretch + (F.airStretch - F.popStretch) * smooth01((k - 0.35) / 0.65);
+        // ollie: 0.96 -> 1.14 through the pop; a turning ollie kicks to 1.33 first
+        const top = this.turning ? F.kickerStretch : F.popStretch;
+        tgt = k < 0.5 ? F.popStartStretch + (top - F.popStartStretch) * smooth01(k / 0.5) : top + (F.airStretch - top) * smooth01((k - 0.5) / 0.5);
         pTgt = -0.05; aTgt = 0.55 + 0.3 * (1 - k);
         settle = F.settle.pop; zeta = F.zeta.pop; kind = 'pop';
         if (this.t >= dur) this._enter('air');
