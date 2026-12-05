@@ -10,7 +10,7 @@
 // &play=1 starts with the player in control. A fast-forward (&t) or &play=1 skips the title (chase camera).
 // &hints=1 runs the hints during the autopilot ride (screenshots). Park v2: &start=summit (or &line=main)
 // starts on the summit pad with the autopilot on the main line (the default from step 4).
-import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX } from './config.js';
+import { SIM, QUALITY, FEEL, BOOST, CHAIN, TRICK, STYLE, SCORE, JIB, SET, LANDING, AIRFLOW, LANDFX, AIR, BAR, CIRCLES, PAINT, HITFX, FLOWLAYER } from './config.js';
 import { createBarController } from './ui/timingBar.js';
 import { circleR, peakSpot, sweepAngles, landPhase } from './ui/timingCircles.js';
 import { createLandCircle } from './render/landCircle.js';
@@ -115,6 +115,14 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   const titleMode = !params.has('t') && params.get('play') !== '1';
   const hintsAlways = params.get('hints') === '1';
   const holdFlow = params.get('flow') === '1';
+  // flow layer plan 2.7: ?flowlayer=0 gives back the old body; ?flowdebug=1 prints the layer's phase, stretch and ownership
+  if (params.get('flowlayer') === '0') FLOWLAYER.ON = false;
+  let flowDebug = null;
+  if (params.get('flowdebug') === '1') {
+    flowDebug = document.createElement('div');
+    flowDebug.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:50;font:600 11px ui-monospace,monospace;color:#fff;background:rgba(0,0,0,0.55);padding:3px 6px;border-radius:4px;pointer-events:none;white-space:pre';
+    document.body.appendChild(flowDebug);
+  }
   // active-reload plan R1: the timing bar (?bar=land: only at the end of an air, owner decision 1's other option)
   if (params.get('bar') === 'land') BAR.MODE = 'land';
   // coin's feedback: two small circles by the rider instead of the bar (CIRCLES); ?bar=1 (or ?bar=land) brings the bar back
@@ -611,6 +619,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     const fingerOn = game.playing && rider.mode === 'RIDE';
     const pull = fingerOn ? gestures.pull() : 0, push = fingerOn ? gestures.push() : 0;
     const rf = riderFrame.frame({ dt, adt, alpha, prev: game.prev, now: snap(), rider, zone: !!popZoneAt(rider.x, rider.z), paused: game.paused, pull, push });
+    if (flowDebug) { const f = anim.flow; flowDebug.textContent = FLOWLAYER.ON ? `flow ${f.phase} stretch ${f.stretch.toFixed(2)} own ${f.own.toFixed(2)} apply ${f.apply.toFixed(2)} stage ${FLOWLAYER.STAGE}` : 'flow off'; }
     coilCues(dt);
     const p = rf.p;
     view.applyPose(anim.pose);

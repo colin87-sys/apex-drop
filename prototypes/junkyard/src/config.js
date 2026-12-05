@@ -1381,3 +1381,51 @@ export const TAILS = {
   TIP: 0.18, // the last share drawn in the primary
   INK_PX: 1.5, INK_MIN: 0.2, // the ink edge: at least INK_PX pixels, at least INK_MIN of the half width
 };
+
+// ---- The flow layer (FABLE-FLOW-LAYER-PORT-PLAN.md, 2.2; src/render/flowLayer.js) ----
+// One channel for the body's height through a jump: the rider's stretch (1 neutral, under 1 crouched), its forward
+// pitch and its arms. While the layer is on it owns the hips' height and the spine's pitch (the old height layers
+// yield); `?flowlayer=0` switches it off and gives back today's body. M: measured in the study, O: our tuning in
+// the main game, P: changed for the prototype.
+export const FLOWLAYER = {
+  ON: true,
+  // the stage the layer is built to (the port's PRs): 1 steps it and owns nothing, 2 the landing (the load, the absorb, the
+  // hold, the recover), 3 the crouch and the pop, 4 the carve, 5 the air and the arms. Deleted with the flag in F6
+  STAGE: 1,
+  LEG_TRAVEL: 0.38, LEG_REACH: 0.2, // m of hips per unit of stretch under 1 (P, main 0.40), over 1 (O)
+  STRETCH_MIN: 0.56, STRETCH_MAX: 1.4, // O (main 0.50 / 1.40): the IK's soft floor is never what stops a landing
+  TUCK_KEEP: 0.35, // P: the share of the speed tuck's and the gold zone preload's own height drop that is kept
+  SUB_DT: 1 / 240, // s: the springs' fixed sub-step (30 and 120 frames a second alike, J23)
+  // spring settle times (s) and damping ratios by what the target is
+  SETTLE: { ground: 0.05, crouch: 0.09, pop: 0.045, air: 0.16, prepare: 0.10, absorb: 0.06, recover: 0.2, pitch: 0.4, arms: 0.25, off: 0.1 },
+  ZETA: { ground: 0.62, crouch: 0.62, pop: 0.7, air: 1, prepare: 1, absorb: 0.8, recover: 0.75, off: 1 },
+  // the crouch: decision 7 (deepen to 0.61 so the head still drops 20 cm); no decay (decision 3: the charge is a hold)
+  CROUCH_STRETCH: 0.61, WINDUP_RISE: 0.25, WINDUP_DECAY: 0, WINDUP_DECAY_T: 0.4, // M, M, P, O
+  PULL_SHARE: 0.5, // the finger's pull counts this much of a full crouch, at once (the coil's own: ANIM.COIL_PULL)
+  // the pop: the weight each take-off kind plays at (the ollie clip's own, riderAnim.js), the stretch it runs to
+  POP_KIND: { pop: 1, 'perfect-pop': 1, 'rail-end': 0.6, lip: 0.6, quarter: 0.6, push: 0, drop: 0, other: 0.4 },
+  POP_START: 0.96, POP_STRETCH: 1.14, KICKER_STRETCH: 1.33, POP_TIME: 0.15, TURN_AT: 0.6, // M, M, M, O, O
+  // the air; the tuck only matters if the trick gate is opened later (decision 10)
+  AIR_STRETCH: 0.90, TUCK_STRETCH: 0.72,
+  // before landing: the legs load (decision 4) from LAND_AT s out (the circle's clock, rider.landView().left)
+  PREPARE_AT: 0.5, PREPARE_STRETCH: 0.80, PREPARE_RAMP: 0.3, PREPARE_MIN_AIR: 0.2,
+  LAND_HOLD: 0.755, // M: the held pose after a landing
+  // the landing by grade: extra depth under the held pose (stretch), the way down (s), the spring, the hold, the recover
+  LAND_DEPTH: { STOMPED: 0.05, GOOD: 0.03, CLEAN: 0, PERFECT: 0, SKETCHY: 0.07, HARD: 0.13 },
+  LAND_SETTLE: { STOMPED: 0.045, GOOD: 0.06, CLEAN: 0.06, PERFECT: 0.06, SKETCHY: 0.07, HARD: 0.06 },
+  LAND_ZETA: { STOMPED: 0.9, GOOD: 0.8, CLEAN: 0.8, PERFECT: 0.8, SKETCHY: 0.5, HARD: 0.8 },
+  ABSORB_TIME: { STOMPED: 0.10, GOOD: 0.15, CLEAN: 0.15, PERFECT: 0.15, SKETCHY: 0.18, HARD: 0.20 },
+  HOLD_TIME: { STOMPED: 0.25, GOOD: 0.30, CLEAN: 0.30, PERFECT: 0.30, SKETCHY: 0.20, HARD: 0.35 },
+  RECOVER_TIME: { STOMPED: 0.25, GOOD: 0.30, CLEAN: 0.30, PERFECT: 0.30, SKETCHY: 0.45, HARD: 0.45 },
+  IMPACT_FROM: 5, IMPACT_FULL: 20, IMPACT_DEPTH: 0.10, // m/s into the slope's normal, and the most it adds (P, provisional)
+  HOP_FROM: 0.2, HOP_FULL: 0.8, HOP_MIN: 0.35, // s of air: a short hop gets 35% of the absorb, a 0.8 s air all of it
+  // the carve (F4): low through light turns, taller at full lean, gated so straight stays tall
+  CARVE_LOW: 0.66, CARVE_HIGH: 0.85, CARVE_GATE: 0.2, CARVE_V_FROM: 3, CARVE_V_SPAN: 10, CARVE_GATE_T: 0.22, CARVE_T: 0.10,
+  // the spine's forward pitch targets (rad), added to the stance's own
+  PITCH: { crouch: 0.28, edge: 0.05, pop: -0.05, air: 0.08, tuck: 0.12, prepare: 0.20, absorb: 0.30, hold: 0.18 },
+  // the arms' lift targets (rest 0.3; the output is relative to it)
+  ARMS: { rest: 0.3, edge: 0.1, pop: 0.55, popKick: 0.3, air: 0.7, tuck: -0.3, prepare: 0.15, land: 0.15 },
+  ARMS_GAIN: 0.6, ARM_LIFT: 0.9, // the share added onto the clips', rad of the upper arm per unit
+  OWN_T: 0.15, OWN_T_AIR: 0.30, // s: the ownership spring on the snow, in the air (0.30 was needed for J4)
+  DEBUG: false, // ?flowdebug=1: the phase, stretch and ownership on the HUD
+};
