@@ -69,4 +69,8 @@ export const SPOT_IDS = M.SPOT_IDS;
 export const OBJECTS = M.OBJECTS;
 export const ZONE_IDENTITY = M.ZONE_IDENTITY;
 export const LANE_WINDOW = M.LANE_WINDOW;
+// the Glacier's terrain and shapes (undefined / empty on map 1)
+export const HEIGHTFIELD = M.HEIGHTFIELD;
+export const PROFILES = M.PROFILES;
+export const BIN_RANGE = M.BIN_RANGE;
 export const SPLIT_SIGNS = M.SPLIT_SIGNS;

@@ -1,0 +1,34 @@
+{
+ "points": 20000,
+ "terrainHash": "b60d96d736692f047aa15d96fc0ff0b3dca945e52e9f5b4726139e07b32ee5dd",
+ "sample": [
+  -26.595166952407283,
+  -26.595166952407283,
+  13.02949638162351,
+  -149.45268064767973,
+  99
+ ],
+ "rides": {
+  "main": {
+   "hash": "ea783bd1136e5a4989b824a8769f7b65d7798ffd3eeacb0e0585407ade8f599d",
+   "events": 4026446173,
+   "z": 1931.6379889687673,
+   "respawns": 0,
+   "takeoffs": 116
+  },
+  "yard": {
+   "hash": "aa91599f54625c777b5805a1aeb3e8ea200790e00ec8691d25a3ad42a70f559d",
+   "events": 1545035507,
+   "z": 1700.5519487879876,
+   "respawns": 0,
+   "takeoffs": 124
+  },
+  "courts": {
+   "hash": "c70e760591c6aee437393b2f8c005b87addebf814b625babb2b966788daf5b1e",
+   "events": 3822018575,
+   "z": 1550.424251657829,
+   "respawns": 0,
+   "takeoffs": 136
+  }
+ }
+}

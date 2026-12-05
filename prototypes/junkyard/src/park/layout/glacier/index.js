@@ -1,75 +1,117 @@
-// Glacier map (map 2): the assembler. Exports every name layout/junkyard.js exports, with glacier data of the same shapes,
-// so the engine (physics, scoring, circles, tricks, collisions, render) reads it unchanged. Plan: glacier-map/PLAN.md.
-import * as P from './profile.js';
-import * as F from './features.js';
-import * as L from './lines.js';
-import { ZONE_IDENTITY as ZI, ISLANDS } from './identity.js';
-import { scatter } from '../../scatter.js';
-import { kickerSpan, mulberry32, SLOPE_KNOTS } from '../garden.js';
+// Glacier map (map 2), the faithful rebuild: the assembler. Exports every name layout/junkyard.js exports, with glacier data of the
+// same shapes, so the engine (physics, scoring, circles, tricks, collisions, render) reads it unchanged, plus HEIGHTFIELD, PROFILES,
+// BIN_RANGE and the glacier-only lists. Everything is built from feature_spec.json by build.js; only the chosen map builds
+// (the module evaluates on every load). Plan: /mnt/project-files/glacier-faithful/PLAN.md.
+import { MAP_ID as CHOSEN } from '../../map.js';
+import { hfAt, mapToWorld, worldToMap } from '../../heightfield.js';
+import { build, rotOf, GATE_ORDER } from './build.js';
+import { RUN_LINES } from './data/lines.real.js';
+import { ZONE_IDENTITY as ZI } from './identity.js';
+import { makeRespawns } from './respawns.js';
+import { GLACIER, ADAPT } from './adapt.js';
+import { mulberry32, SLOPE_KNOTS } from '../garden.js';
 
+const ACTIVE = CHOSEN === 'glacier';
+const DEG = Math.PI / 180;
 export const MAP_ID = 'glacier';
-export const { GARDEN, PARK, LANES, MAIN_KNOTS, RIDGE_KNOTS, TROUGH_KNOTS, LANE_WEIGHTS, SHOULDER, REAR, LIMIT_KEYS, GROUND, TERRAFORM, PAD_RIM, SURFACES, ZONES } = P;
-export { SLOPE_KNOTS, kickerSpan, mulberry32 };
-// no Garden: no deck, no lap gate; a tow's release aim is read only by a tow (there are none)
+export { GLACIER, ADAPT, GATE_ORDER, rotOf, mulberry32, SLOPE_KNOTS };
+
+const B = ACTIVE ? build() : { KICKERS: [], PROFILES: [], RAILS: [], POLES: [], GATES: [], LIFT: { stations: [], supports: [], cables: [] }, FENCES: [], TREE_LIST: [], PROPS: [], MARKERS: [], STAMP_LINES: [], START_MARK: null, MANIFEST: [] };
+export const BUILT = B;
+
+// ---- the terrain: the real heightmap, and nothing else ----
+export const HEIGHTFIELD = ACTIVE ? { at: hfAt } : undefined;
+export const BIN_RANGE = ACTIVE ? [-128, 1776] : undefined;
+export const PROFILES = B.PROFILES;
+/** Kicker span along the kicker's heading: foot (c - L) to the end of its front face (c + after). */
+export const kickerSpan = (k) => (k.profile ? { z0: k.c[1] - k.L, lip: k.c[1], z1: k.c[1] + k.after } : { z0: k.c[1] - k.L, lip: k.c[1], z1: k.deck ? k.c[1] + k.deck + 6 : k.c[1] + k.H });
+
+// ---- stubs of the pz-lane mountain (never read: baseAt is the heightmap), kept so every engine module loads ----
+export const GARDEN = { DZ: 0, DY: -347, px0: 1e6, px1: 1e6, pz0: 1e6, pz1: 1e6 };
+export const PARK = {
+  PZ_MIN: -100, PZ_MAX: 1740,
+  SPAWN: { px: 0, pz: 2, heading: -22.8 * DEG }, // the lift top station, facing the fall line's first 30 m (rot -22.8 degrees)
+  GARDEN_SPAWN: { px: 0, pz: 2, heading: -22.8 * DEG },
+  LENGTH: 1840, DROP: 694.8,
+};
+const FLAT = [[-1000, 0], [4000, 0]];
+export const MAIN_KNOTS = FLAT, RIDGE_KNOTS = [], TROUGH_KNOTS = [];
+export const LANES = { main: FLAT, ridge: FLAT, trough: FLAT };
+export const LANE_WEIGHTS = { ridge: { inner: 12, outer: 46 }, trough: { full: -45, none: -25 } };
+export const SHOULDER = 3;
+export const REAR = { FROM: -60, SLOPE: 30, LENGTH: 150, ROUND: 10 };
+// the band of PLAN 3.4: left px -531.4 at pz -100, straight to -740 at pz 615.3, -740 to pz 1660.6, straight to -466.4 at pz 1740; right +340
+export const LIMIT_KEYS = { pz: [-100, 615.3, 1660.6, 1740], left: [-531.4, -740, -740, -466.4], right: [340, 340, 340, 340] };
+export const GROUND = {
+  VALLEY: [[0, 0]], EDGE_INSIDE: 6, EDGE_K: 0, BANK_TAU: 10, FLANK: [[0, 0]], FLANK_TAU: 90, FLANK_EASE: 8,
+  NOISE: [{ amp: 0, wavelength: 14 }, { amp: 0, wavelength: 4 }], NOISE_CLEAR: 3, ROLL: { amp: 0, wavelength: 55, from: 10, to: 30 }, SHAPE_SIDE_FALL: 1.5,
+};
+export const TERRAFORM = [];
+export const PAD_RIM = 2;
+export const SURFACES = [];
+// zones: the thirds of the fall line by grade (29, 20 and 14 degrees)
+const ALL = [-1e9, 1e9];
+export const ZONES = [
+  { name: 'UPPER', px: ALL, pz: [-1e9, 580] },
+  { name: 'MID', px: ALL, pz: [580, 1160] },
+  { name: 'LOWER', px: ALL, pz: [1160, 1e9] },
+];
+export const ZONE_IDENTITY = ZI;
+
+// ---- the features ----
+export const KICKERS = B.KICKERS;
+export const RAMPS = [], MOUNDS = [], SPINES = [], QUARTERS = [], BOXES = [], STAIRS = [], BONKS = [], GAPS = [];
+export const RAILS = B.RAILS;
+export const TAG_SPOTS = [], GRAFFITI = [], LINE_TAGS = [], SCENERY_BOXES = [], SCENERY_CABLES = [], PAINT_LINES = [], PAINT_PATHS = [], STAIR_PROPS = [];
 export const GARDEN_DECK = null;
 export const GARDEN_LAP_GATE = {};
 export const TOW_RELEASE_AIM = [0, 0];
-
-export const KICKERS = F.KICKERS;
-export const RAMPS = F.RAMPS;
-export const MOUNDS = [];
-export const SPINES = [];
-export const QUARTERS = F.QUARTERS;
-export const BOXES = F.BOXES;
-export const STAIRS = [];
-export const RAILS = F.RAILS;
-export const BONKS = [];
 export const TOWS = [];
-export const GAPS = F.GAPS;
-export const TAG_SPOTS = [];
-export const GRAFFITI = [];
-export const LINE_TAGS = [];
 export const HOOP = null;
-export const PIPE = F.PIPE;
-export const STAIR_PROPS = [];
-export const SCENERY_BOXES = F.SCENERY_BOXES;
-export const SCENERY_CABLES = [];
-export const PAINT_LINES = [];
-export const PAINT_PATHS = [];
-export const FINISH = L.FINISH;
-export const LIFT_GATES = L.LIFT_GATES;
-export const START_PAD = L.START_PAD;
-export const RESPAWNS = L.RESPAWNS;
-export const GARDEN_RESPAWNS = L.RESPAWNS;
-export const CHECKPOINTS = L.CHECKPOINTS;
-export const LINES = L.LINES;
-// the summit billboard is not built on this map (render/props/park.js, the Garden's props, is map 1's)
+export const PIPE = { id: 'GP', px0: 0, px1: 0, pz0: 0, pz1: 0 }; // the pipes are walls of snow (profile shapes), ridden by the ground law
 export const SCENERY = { containerWalls: [], carWalls: [], gateContainers: [], towerCranes: [], floodlights: [] };
-
-// Engine data that varies by map (the engine reads these through the layout)
-export const SPOT_IDS = ['perfects', 'big'];
 export const OBJECTS = [];
-export const ZONE_IDENTITY = ZI;
-export const LANE_WINDOW = [140, 1600];
+export const SPOT_IDS = [];
+export const LANE_WINDOW = [-1e9, 1e9];
 export const SPLIT_SIGNS = [];
-
-// Trees and rocks: the seeded scatter of the zones' islands, clear of every feature and line; no hand-placed trees.
-const LIM = P.LIMIT_KEYS;
-function limitsLinear(pz) {
-  const p = LIM.pz;
-  if (pz <= p[0]) return [LIM.left[0], LIM.right[0]];
-  for (let i = 1; i < p.length; i++) {
-    if (pz <= p[i]) { const t = (pz - p[i - 1]) / (p[i] - p[i - 1]); return [LIM.left[i - 1] + (LIM.left[i] - LIM.left[i - 1]) * t, LIM.right[i - 1] + (LIM.right[i] - LIM.right[i - 1]) * t]; }
-  }
-  return [LIM.left[p.length - 1], LIM.right[p.length - 1]];
-}
-export const TREES = [];
+export const FEATURE_ROCKS = [], FEATURE_BANDS = [], CRAGS = [], FEATURE_CARDS = [], ROCKS = [], ROCK_BANDS = [], FOREST = [];
 export const TALL_TREES = [];
-const SC = scatter({ KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, RAILS, BONKS, SCENERY_BOXES, TERRAFORM: P.TERRAFORM, LINES, OBJECTS, kickerSpan }, ISLANDS, limitsLinear);
-export const FOREST = SC.trees;
-export const ROCKS = SC.rocks;
-export const ROCK_BANDS = SC.bands;
-export const FEATURE_ROCKS = [];
-export const FEATURE_BANDS = [];
-export const CRAGS = [];
-export const FEATURE_CARDS = [];
+// the 60 listed trees (species and size are placeholders; the pack lists no others)
+export const TREES = B.TREE_LIST.map((t) => ({ ...t }));
+
+// ---- the glacier-only lists (read by the glacier props, parity and report) ----
+export const POLES = B.POLES, GATES = B.GATES, LIFT = B.LIFT, FENCES = B.FENCES, PROPS = B.PROPS, MARKERS = B.MARKERS, STAMP_LINES = B.STAMP_LINES;
+export const MANIFEST = B.MANIFEST;
+
+// ---- lines (the autopilot's and the line guide's polylines, in map coordinates) ----
+function densify(pts, step = 25) {
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, z0] = pts[i - 1], [x1, z1] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, z1 - z0) / step));
+    for (let j = 1; j <= n; j++) out.push([+(x0 + ((x1 - x0) * j) / n).toFixed(2), +(z0 + ((z1 - z0) * j) / n).toFixed(2)]);
+  }
+  return out;
+}
+function sbxLine() {
+  if (!B.START_MARK || !B.POLES.length) return [];
+  const p = Object.fromEntries(B.POLES.map((q) => [q.id, q]));
+  const pts = [[B.START_MARK.px, B.START_MARK.pz]];
+  for (const [, a, b] of GATE_ORDER) pts.push([(p[a].px + p[b].px) / 2, (p[a].pz + p[b].pz) / 2]);
+  return densify(pts, 10);
+}
+export const LINES = ACTIVE ? { fall: RUN_LINES.fall.pts, sbx: sbxLine(), A: RUN_LINES.A.pts, B: RUN_LINES.B.pts, C: RUN_LINES.C.pts, E: RUN_LINES.E.pts, F: RUN_LINES.F.pts, D: RUN_LINES.D.pts } : {};
+export const START_PAD = { id: 'S0', name: 'Lift top', px0: -2, px1: 2, pz0: 0, pz1: 4 }; // a footprint only (the real start is the lift top station)
+export const CHECKPOINTS = [];
+// finish: the lift bottom station, a zone of 45 m around it, or pz above 1700 (PLAN 3.4)
+const LB = B.LIFT.stations.find((s) => s.id === 'LST_B');
+export const FINISH = { id: 'FIN', name: 'Lift bottom station', pz: 1700, px0: -1e9, px1: 1e9, height: 0, zone: LB ? { x: LB.px, z: LB.pz, r: 45 } : null, noArch: true };
+export const LIFT_GATES = LB ? [{ id: 'LG1', name: 'Lift bottom station', at: [LB.px, LB.pz], r: 45 }] : [];
+export const RESPAWNS = ACTIVE ? makeRespawns(
+  LINES,
+  [...B.KICKERS.map((k) => k.c), ...B.RAILS.map((r) => [(r.pts[0][0] + r.pts[r.pts.length - 1][0]) / 2, (r.pts[0][1] + r.pts[r.pts.length - 1][1]) / 2]),
+    ...B.PROFILES.map((p) => p.profile.c), ...B.POLES.map((p) => [p.px, p.pz]), ...B.FENCES.flatMap((f) => f.posts.map((q) => [q[0], q[1]])), ...B.TREE_LIST.map((t) => [t.px, t.pz])],
+  B.KICKERS,
+  [[0, 2, -22.8 * DEG], ...(B.START_MARK ? [[B.START_MARK.px, B.START_MARK.pz, 0]] : [])],
+) : [];
+export const GARDEN_RESPAWNS = RESPAWNS;
+export { mapToWorld, worldToMap };
