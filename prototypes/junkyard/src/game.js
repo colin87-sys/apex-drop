@@ -211,7 +211,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
   };
   const control = createControl(source);
 
-  const game = { zone: null, zoneLook, lipMarker, settings, audioState: () => sfx.ctxState, // (v2-circles2 A2: for the perf line)
+  const game = { mapId: MAP_ID, terrain: scene.userData.terrain, zone: null, zoneLook, lipMarker, settings, audioState: () => sfx.ctxState, // (v2-circles2 A2: for the perf line)
     rider, chase, autopilot, control, hud, gestures, guide: null, score, view, tails, anim, fx, tracks, sfx, shell, tags, titleMode,
     playing: false,
     paused: false,
