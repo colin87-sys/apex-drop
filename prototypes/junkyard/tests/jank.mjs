@@ -380,7 +380,7 @@ const HANDOVER = ['takeoff', 'land', 'grind', 'grind-end'];
 /** Per ground window: the roll, its steps, the hand-overs, the steady pose at the end. Distances in cm, angles in deg. */
 export function groundMetrics(run) {
   const F = run.frames.filter((f) => f.t >= 0);
-  const m = { roll: 0, dRoll: 0, ddRoll: 0, move: 0, acc: 0, hand: 0, handMove: 0, poseRail: 0, poseSlash: 0, wallAngle: 0 };
+  const m = { roll: 0, dRoll: 0, ddRoll: 0, move: 0, acc: 0, hand: 0, handMove: 0, poseRail: 0, poseSlash: 0, wallAngle: 0, ankle: 0, leg: Infinity };
   const at = {};
   const up = (k, v, f) => { if (v > m[k]) { m[k] = v; at[k] = `${f.t.toFixed(3)} ${f.mode}`; } };
   const near = (f, types, a = -0.02, b = 0.3) => run.events.some((e) => types.includes(e.type) && f.t >= e.t + a && f.t <= e.t + b);
@@ -388,6 +388,8 @@ export function groundMetrics(run) {
   for (let i = 0; i < F.length; i++) {
     const b = F[i], a = F[i - 1], c = F[i + 1];
     up('roll', Math.abs(b.roll), b);
+    up('ankle', b.ankle * 100, b);
+    if (Math.min(b.leg.L, b.leg.R) < m.leg) { m.leg = Math.min(b.leg.L, b.leg.R); at.leg = `${b.t.toFixed(3)} ${b.mode}`; }
     if (b.onWall) up('wallAngle', Math.min(Math.abs(Math.abs(b.wallTheta) - Math.abs(b.boardRoll)), 90), b);
     if (!a) continue;
     let move = 0, pose = 0;
@@ -417,6 +419,8 @@ export const RIDE_METRICS = [
       const n = g.carveFlat.end.spineBody, sh = (x) => Math.abs(x.end.spineRel - n) / Math.max(1e-6, Math.abs(x.end.roll));
       return { share: Math.max(sh(g.carveHoldToe), sh(g.carveHoldHeel)), toe: Math.abs(g.carveHoldToe.end.headX), heel: Math.abs(g.carveHoldHeel.end.headX) };
     }, pass: (v) => v.share <= 0.6 && v.toe <= 65 && v.heel <= 65, show: (v) => `${v.share.toFixed(2)}; ${v.toe.toFixed(0)} / ${v.heel.toFixed(0)}` },
+  { id: 'J8g', what: 'the ride layer keeps the legs whole: hip joint to ankle, min (m); ankle off its binding, max (cm), every ground window', before: 'not measured', limit: '>= 0.34; < 1', stage: 2,
+    value: (g) => ({ leg: Math.min(...Object.values(g).map((x) => x.leg)), ankle: Math.max(...Object.values(g).map((x) => x.ankle)) }), pass: (v) => v.leg >= 0.34 && v.ankle < 1, show: (v) => `${v.leg.toFixed(3)}; ${v.ankle.toFixed(2)}` },
   { id: 'J18', what: 'roll per frame on the snow, max (deg); its second difference (deg)', before: '6.4; 3.3 to 6.4', limit: '<= 4.5; <= 1.0', stage: 1, on: ['carveWeave', 'carveWeaveFast', 'carveSine', 'carveHalf'],
     value: (g, on) => ({ d: Math.max(...on.map((n) => g[n].dRoll)), dd: Math.max(...on.map((n) => g[n].ddRoll)) }), pass: (v) => v.d <= 4.5 && v.dd <= 1.0, show: (v) => `${v.d.toFixed(2)}; ${v.dd.toFixed(2)}` },
   { id: 'J19', what: 'no snap: roll step in a frame within 0.3 s of a take-off, landing, grind start or end, steer held (deg)', before: '19.2', limit: '<= 4', stage: 1, on: ['popCarve', 'popCarveHeel', 'lipCarve', 'railCarve'],

@@ -135,3 +135,31 @@ test('the take-off set: a carve winds the shoulders, the duck crouches, a check 
   assert.ok(span(a1) > span(a0) + 0.1, `check arms ${span(a0).toFixed(2)} -> ${span(a1).toFixed(2)}`);
   assert.ok(Math.abs(span(a2) - span(run(air, 0.8))) < 0.02, 'and back');
 });
+
+// FABLE-RIDE-LEAN-AND-FLOW-PLAN 4.3: the carve posture. At steer +1 and -1 on 14 m/s, with the carve signal riderFrame
+// gives it, the spine (hips to the shoulders, pose only) stays within 13 +/- 16 deg of upright (the old toeside key
+// folded it 35.7 deg over the toes), the knees sit deeper than the ride pose's, and the feet stay on the bindings.
+test('the carve posture: spine near upright, knees deeper than riding, feet on the bindings', async () => {
+  const { createCarveLean } = await import('../src/render/carveLean.js');
+  const T0 = { yaw: 0, pitch: 0, tilt: 0, shifty: 0, grab: null, grabBlend: 0, grabT: 0, active: null, sign: 0 };
+  const S = (steer) => ({ mode: 'RIDE', speed: 14, steer, switch: false, grind: null, zone: false, press: false, airLeft: 0, paused: false, trick: { ...T0 } });
+  const P = (a, b) => { const p = [0, 0, 0]; riderWorld(a.pose, b, p, [0, 0, 0, 1]); return p; };
+  const pose = (steer) => {
+    const a = createRiderAnim(), cl = createCarveLean();
+    for (let t = 0; t < 1.5; t += DT) { const s = S(steer); a.update(DT, { ...s, carve: cl.update(DT, s) }); }
+    const h = P(a, 'hips'), l = P(a, 'armL'), r = P(a, 'armR');
+    const sho = [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2];
+    return { a, spine: Math.atan2(sho[0] - h[0], sho[1] - h[1]) * 180 / Math.PI, hipsY: h[1] };
+  };
+  const ride = pose(0);
+  for (const steer of [1, -1]) {
+    const c = pose(steer);
+    assert.ok(Math.abs(c.spine - 13) <= 16, `steer ${steer}: spine ${c.spine.toFixed(1)} deg`);
+    assert.ok(c.hipsY < ride.hipsY - 0.03, `steer ${steer}: hips ${c.hipsY.toFixed(3)} under the ride's ${ride.hipsY.toFixed(3)}`);
+    for (const [side, mount] of [['L', 'bindFront'], ['R', 'bindBack']]) {
+      const k = ankleWorld(c.a.pose, side), p = [0, 0, 0], q = [0, 0, 0, 1], d = [0, 0, 0];
+      mountWorld(c.a.pose, mount, p, q); qmul(q, qaxis(0, 1, 0, -Math.PI / 2, [0, 0, 0, 1]), q); qrot(q, [0, ANKLE_HEIGHT, 0.035], d);
+      assert.ok(Math.hypot(k[0] - p[0] - d[0], k[1] - p[1] - d[1], k[2] - p[2] - d[2]) < 0.01, `steer ${steer}: ${side} on its binding`);
+    }
+  }
+});

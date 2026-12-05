@@ -288,6 +288,7 @@ export function createRiderAnim() {
   // animation plan A1: the coil's depth (pull, armed) and shape weight, the flinch, the side flick's wind
   const coilSp = spring(), coilW = spring(), flinchSp = spring(), flickSp = spring(), pushSp = spring();
   let windSign = 1, lastCharge = 0, checkT = 9, flinchT = 9, flickT = 9, flickDir = 1, coilAt = 0;
+  const rideW = spring(), armSp = spring();
   let crouch = 0, crouchV = 0, sinkDepth = 0, sinkT = 9, sinkHold = ANIM.SINK_HOLD, lastYaw = 0, spinning = 0, look = 0, time = 0, pushT = 0;
   let mirrored = false;
   // LF2: the landing after an air of LANDFX.MIN_AIR or more ({ t since touchdown, low, out (s), clip, side }), the
@@ -597,9 +598,20 @@ export function createRiderAnim() {
       // ---- code layers ----
       // 1. crouch: a spring the landings kick, plus a little through hard carves at speed
       // (pipe plan P3: and the transition crouch while a locked wall carries the rider up)
-      const want = s.mode === 'RIDE' ? -ANIM.CROUCH_CARVE * Math.abs(steer) * clamp(s.speed / 16, 0, 1) - (s.wallLock ? ANIM.LOCK_CROUCH : 0) : 0;
-      crouchV += ((want - crouch) * 90 - crouchV * 14) * dt;
-      crouch = clamp(crouch + crouchV * dt, -0.16, 0.02);
+      // (FABLE-RIDE-LEAN-AND-FLOW-PLAN P2: with a carve signal the knees load with the springed edge and rise a little
+      // through each edge change, the unweight, weighted by the ride layer)
+      const cv = s.carve;
+      crit(rideW, s.mode === 'RIDE' && !s.lip && !s.press && !s.paused ? 1 : 0, CARVE.RIDE_W_T, dt);
+      const rw = clamp(rideW.x, 0, 1);
+      const carveCrouch = cv
+        ? rw * (-CARVE.CROUCH_LOAD * cv.load * (cv.k ?? 1) + CARVE.UNWEIGHT * Math.min(1, Math.abs(cv.rate) / CARVE.RATE_REF) * (1 - cv.load))
+        : s.mode === 'RIDE' ? -ANIM.CROUCH_CARVE * Math.abs(steer) * clamp(s.speed / 16, 0, 1) : 0;
+      const want = carveCrouch - (s.mode === 'RIDE' && s.wallLock ? ANIM.LOCK_CROUCH : 0);
+      // (in fixed sub-steps, so 30 and 120 frames a second crouch alike: J23)
+      for (let i = 0, n = Math.max(1, Math.ceil(dt / (1 / 240) - 1e-9)), h = dt / n; i < n; i++) {
+        crouchV += ((want - crouch) * 90 - crouchV * 14) * h;
+        crouch = clamp(crouch + crouchV * h, -0.16, 0.02);
+      }
       // the landing sink: stiff on the way down, soft on the way up (feel plan 3.2)
       sinkT += dt;
       const sinking = sinkT < ANIM.SINK_DOWN + sinkHold;
@@ -618,10 +630,24 @@ export function createRiderAnim() {
           rotateBody(pose, 'head', 0, 0, 1, back * (1 - CARVE.ANGULATE) * CARVE.HEAD_LEVEL);
         }
       }
-      // 3. head look: toward the turn on snow (in the air the rotation layer below owns the head)
-      const lookT = s.mode === 'RIDE' ? clamp(-steer, -1, 1) : 0;
-      look = approach(look, lookT * ANIM.HEAD_LOOK, 6, dt);
+      // 3. head look: toward the turn on snow (in the air the rotation layer below owns the head). P2: on the carve's
+      // lead spring, so the head looks down the line first, then the board rolls, then the shoulders follow
+      if (cv) look = -clamp(cv.lead, -1, 1) * CARVE.HEAD_LOOK * rw;
+      else look = approach(look, (s.mode === 'RIDE' ? clamp(-steer, -1, 1) : 0) * ANIM.HEAD_LOOK, 6, dt);
       if (Math.abs(look) > 1e-3) rotateBody(pose, 'head', 0, 1, 0, look);
+      // P2, the rest of the ride layer: the hips slide toward the inside edge on the lead spring (ahead of the roll;
+      // the feet stay on the bindings, the IK below), the chest turns into the new turn while the edge changes, and
+      // both arms trail the roll's rate on an under-damped spring (one small overshoot as the roll settles)
+      if (cv) {
+        const sg = s.switch ? -1 : 1, rr = clamp(cv.rate / CARVE.RATE_REF, -1, 1);
+        if (rw > 1e-3) {
+          pose.t[L.tindex.root * 3] += CARVE.HIP_IN * clamp(cv.lead, -1, 1) * sg * rw;
+          if (Math.abs(rr) > 1e-3) rotateBody(pose, 'chest', 0, 1, 0, -rr * (1 - cv.load) * CARVE.CHEST_LEAD * DEG * rw);
+        }
+        const n = Math.max(1, Math.ceil(dt / (1 / 240) - 1e-9)), h = dt / n, W = CARVE.ARM_W, to = CARVE.ARM_LAG * rr * sg * rw;
+        for (let i = 0; i < n; i++) { armSp.v += (W * W * (to - armSp.x) - 2 * CARVE.ARM_DAMP * W * armSp.v) * h; armSp.x += armSp.v * h; }
+        if (Math.abs(armSp.x) > 1e-4) { rotateBody(pose, 'armL', 0, 0, 1, armSp.x); rotateBody(pose, 'armR', 0, 0, 1, armSp.x); }
+      }
       layerAir(pose, s, tr, dt);
       // shifty: the board turns under the rider (the hips follow a little, the feet stay locked by the IK)
       if (s.mode === 'AIR' && Math.abs(tr.shifty) > 1e-3) {
