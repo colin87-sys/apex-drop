@@ -41,7 +41,7 @@ const VERT = /* glsl */ `
 
 const FRAG = /* glsl */ `
   uniform vec3 uSunDir, uSnowSun, uSnowAway, uSnowShadow, uRust;
-  uniform float uCapThreshold;
+  uniform float uCapThreshold, uPropSat;
   #ifdef USE_DECAL
   uniform sampler2D map;
   varying vec2 vUv;
@@ -65,6 +65,9 @@ const FRAG = /* glsl */ `
     if (alpha < 0.04) discard;
     base = tex.rgb;
     #endif
+    // (look plan L3, owner decision 4) the world grade: props at uPropSat of their saturation, so bus and crane
+    // yellow drop below the rider
+    base = mix(vec3(dot(base, vec3(0.2126, 0.7152, 0.0722))), base, uPropSat);
     vec3 w = vWorld;
     // grain
     float g = jjNoise3(w * 22.0) * 0.5 + jjNoise3(w * 7.0) * 0.5;

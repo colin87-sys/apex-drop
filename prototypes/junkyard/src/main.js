@@ -19,7 +19,8 @@ const view = params.get('view') || 'look';
 
 // Start flags for comparisons on a phone (perf plan stage 0), each read once: ?aa=0 no MSAA, ?pr=<n> a fixed pixel
 // ratio (governor off), ?hud=0 no HUD or streak canvas, ?fx=0 no particles (game.js), ?shadow=0 no shadow map
-// (lookScene.js), ?adapt=0 no governor.
+// (lookScene.js), ?adapt=0 no governor, ?paint=0 grooves only, no paint trail (game.js, look plan L1), ?flow=1 FLOW
+// held on (look plan L0).
 const flagPR = Number(params.get('pr')) > 0 ? Math.min(3, Number(params.get('pr'))) : 0;
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: params.get('aa') !== '0', powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -141,8 +142,8 @@ function frame(now, { fixedDt = 0, render = true } = {}) {
     if (s !== appliedScale) { appliedScale = s; renderer.setPixelRatio(r); }
   }
   loop.advance(dt);
-  if (game && adaptive) game.govLevel = adaptive.level;
-  if (game) game.frame(dt, window.innerHeight > window.innerWidth);
+  if (game) game.govLevel = adaptive ? adaptive.level : 0;
+  if (game) { game.lookLevel = adaptive ? adaptive.level : 0; game.frame(dt, window.innerHeight > window.innerWidth); }
   scene.userData.update?.(dt, simTime, camera);
   const tDraw = performance.now();
   if (render) { if (sheet) sheet.render(renderer); else renderer.render(scene, camera); }

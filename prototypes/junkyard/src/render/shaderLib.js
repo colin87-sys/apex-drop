@@ -2,7 +2,7 @@
 // Colours go into uniforms as THREE.Color (linear); shaders output through three's colour-space conversion,
 // with no tone mapping, so the plan's palette shows as written.
 import * as THREE from 'three';
-import { PALETTE, LIGHT } from '../config.js';
+import { PALETTE, LIGHT, PAINT } from '../config.js';
 
 /** Bonk wobble slots (builder.js WOBBLE_IDS: the park's eight, then the world objects'). */
 export const WOBBLE_SLOTS = 48;
@@ -35,10 +35,17 @@ export const SHARED = {
   uSparkle: { value: 1 },
   // bonk wobble: per target the pivot (xyz, world) and the tilt angle (w, radians, about world z)
   uWobble: { value: Array.from({ length: WOBBLE_SLOTS }, () => new THREE.Vector4(0, 0, 0, 0)) }, // xyz pivot, w angle (Vector4 defaults w to 1)
-  // the track map (src/render/tracks.js)
-  uTrack: { value: null },
-  uTrackOn: { value: 0 },
+  // the ground map (src/render/tracks.js; look plan L1): R groove, G paint field, B colour slot
+  uGround: { value: null },
+  uGroundOn: { value: 0 },
+  uGroundRect: { value: new THREE.Vector4(0, 0, 1 / 112.64, 6 / 112.64) }, // origin pz, origin px, 1 / span, edge fade (uv)
   uTrackTint: { value: C(PALETTE.track) },
+  // the paint colours by slot (primary, secondary, accent, the zone) and the stripe band: x on (0..1), y 1 = FLOW
+  // (the stripe takes the zone's colour, slot 3), else the next slot's
+  uPaint: { value: PAINT.DEFAULT.map((h) => C(h)) },
+  uStripe: { value: new THREE.Vector2(0, 0) },
+  // look plan L3: the props' saturation (junk.js): the world is pale and quiet, the rider is the saturated thing
+  uPropSat: { value: 0.8 },
 };
 
 /** Vertex motion for props: wind sway and bonk wobble (needs the move attribute; absent = no motion). */

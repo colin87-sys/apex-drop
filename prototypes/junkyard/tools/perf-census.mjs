@@ -90,7 +90,8 @@ await step('install timers', 30000, page.evaluate(() => {
   wrap(g.loop, 'advance', 'sim'); wrap(g.rider, 'step', 'sim'); wrap(g.autopilot, 'input', 'sim');
   wrap(g.score, 'event', 'sim'); wrap(g.score, 'step', 'sim');
   wrap(g.rider, 'landView', 'sim'); wrap(g.rider, 'peakOf', 'sim');
-  if (g.tracks) { wrap(g.tracks, 'feed', 'sim'); wrap(g.tracks, 'flush', 'tracksPass'); }
+  if (g.tracks) { wrap(g.tracks, 'rider', 'sim'); wrap(g.tracks, 'push', 'sim'); wrap(g.tracks, 'flush', 'tracksPass'); }
+  if (g.paint) { wrap(g.paint, 'step', 'sim'); wrap(g.paint, 'event', 'sim'); }
   wrap(g.anim, 'update', 'anim'); wrap(g.anim, 'event', 'anim'); if (g.tails) wrap(g.tails, 'update', 'anim'); wrap(g.view, 'applyPose', 'anim'); wrap(g.view, 'update', 'anim');
   wrap(g.chase, 'update', 'camera');
   wrap(g.fx, 'update', 'fx'); wrap(g.fx, 'event', 'fx'); wrap(g.fx, 'mist', 'fx');
@@ -106,7 +107,12 @@ await step('install timers', 30000, page.evaluate(() => {
   // the renderer: through fx.update's options (main.js does not expose it)
   const fu = g.fx.update;
   g.fx.update = function (dt, r, o) {
-    if (o && o.renderer && !window.__R) { window.__R = o.renderer; wrap(o.renderer, 'render', function () { return this.getRenderTarget() ? 'tracksPass' : 'render'; }); }
+    if (o && o.renderer && !window.__R) {
+      window.__R = o.renderer; wrap(o.renderer, 'render', function () { return this.getRenderTarget() ? 'tracksPass' : 'render'; });
+      // look plan L0: the ground-map passes (the track map today, the ground map from L1), by the target's texture name
+      const rr = o.renderer.render;
+      o.renderer.render = function (...a) { const t = this.getRenderTarget(); if (t && /^(Track|Ground)Map/.test(t.texture.name)) window.__groundPasses = (window.__groundPasses || 0) + 1; return rr.apply(this, a); };
+    }
     return fu.apply(this, arguments);
   };
   window.__mo = new MutationObserver(() => {});
@@ -129,12 +135,16 @@ for (;;) {
       window.__tick(every - 2, { render: false });
       window.__tick(1, { render: true });
       window.__mo.takeRecords();
-      C.n = {}; C.bytes = {};
+      C.n = {}; C.bytes = {}; window.__groundPasses = 0;
       const j = window.__tick(1, { render: true });
+      const ground = window.__groundPasses;
+      // look plan L0: draw calls of the effects (visible objects named fx:*)
+      let fxCalls = 0;
+      window.__scene.traverseVisible((o) => { if (o.name && o.name.startsWith('fx:') && (o.isMesh || o.isPoints || o.isLine)) fxCalls++; });
       const dom = window.__mo.takeRecords().length;
       const t = {}; for (const k in T) if (T[k].n) t[k] = T[k].ms;
       const r = g.rider;
-      outS.push({ t, tile: window.__tileMs, heap: performance.memory.usedJSHeapSize - h0, n: { ...C.n }, bytes: { ...C.bytes }, dom, calls: j.calls, tris: j.triangles, snow: j.snow?.tris || 0,
+      outS.push({ ground, fxCalls, t, tile: window.__tileMs, heap: performance.memory.usedJSHeapSize - h0, n: { ...C.n }, bytes: { ...C.bytes }, dom, calls: j.calls, tris: j.triangles, snow: j.snow?.tris || 0,
         shadowed: (j.shadow?.renders || 0) !== sh0, x: r.x, z: r.z, mode: r.mode, parts: g.fx.count(), prog: R ? R.info.programs.length : 0, geo: R ? R.info.memory.geometries : 0,
         nodes: document.getElementsByTagName('*').length, compiles: C.compiles });
       await new Promise((res) => setTimeout(res, 0));
@@ -147,6 +157,16 @@ for (;;) {
   if (frames >= nextLog) { nextLog += 600; log(`${frames} frames, pz ${last.z.toFixed(0)} (${zoneOf(last.x, last.z)}), ${last.calls} dc, ${(last.tris / 1000).toFixed(0)}k tri`); }
   if (last.z >= to || frames > 15000) break;
 }
+// look plan L0: the rider's triangles (rider:* and tails meshes, visible, as drawn)
+const riderTris = await page.evaluate(() => {
+  let n = 0;
+  window.__scene.traverseVisible((o) => {
+    if (!o.isMesh || !o.name || !/^(rider:|tails)/.test(o.name)) return;
+    const g = o.geometry, c = g.index ? g.index.count : g.attributes.position.count;
+    n += Math.min(c, g.drawRange.count) / 3;
+  });
+  return Math.round(n);
+});
 await browser.close(); await server.close();
 
 // ---- the tables ----
@@ -185,6 +205,12 @@ const measured = {
   subDataSnowKB: +(med(ride.map((s) => s.bytes.bufferSubData || 0)) / 1024).toFixed(1),
   subDataAirKB: +(med(air.map((s) => s.bytes.bufferSubData || 0)) / 1024).toFixed(1),
   fbBindsOutsideGarden: med(outsideNoShadow.map((s) => s.n.bindFramebuffer || 0)),
+  // look plan L0: ground-map passes in a frame on snow (shadow frames left out), everywhere and outside the garden
+  groundPassPerFrame: med(ride.filter((s) => !s.shadowed).map((s) => s.ground)),
+  groundPassWorst: Math.max(0, ...ride.filter((s) => !s.shadowed).map((s) => s.ground)),
+  groundPassOutsideGarden: med(outsideNoShadow.map((s) => s.ground)),
+  riderTris,
+  fxCalls: Math.max(...samples.map((s) => s.fxCalls)),
   domMutationsMedian: med(samples.map((s) => s.dom)),
   tileMsMean: +mean(samples.map((s) => s.tile / every)).toFixed(3),
   heapKBPerFrame: +(med(samples.filter((s) => s.heap > 0).map((s) => s.heap / every)) / 1024).toFixed(0),
@@ -203,7 +229,7 @@ if (errors.length) { fails++; console.log('page errors:', errors.slice(0, 3).joi
 if (out) {
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, `census-${line}.json`), JSON.stringify({ line, every, frames, measured, budget, rows, errors,
-    samples: samples.map((s) => ({ x: +s.x.toFixed(1), z: +s.z.toFixed(1), mode: s.mode, calls: s.calls, tris: s.tris, snow: s.snow, sub: s.bytes.bufferSubData || 0, data: s.bytes.bufferData || 0, fb: s.n.bindFramebuffer || 0, dom: s.dom, heap: s.heap, tile: +s.tile.toFixed(2), shadowed: s.shadowed })) }));
+    samples: samples.map((s) => ({ ground: s.ground, fx: s.fxCalls, x: +s.x.toFixed(1), z: +s.z.toFixed(1), mode: s.mode, calls: s.calls, tris: s.tris, snow: s.snow, sub: s.bytes.bufferSubData || 0, data: s.bytes.bufferData || 0, fb: s.n.bindFramebuffer || 0, dom: s.dom, heap: s.heap, tile: +s.tile.toFixed(2), shadowed: s.shadowed })) }));
   log(`wrote ${path.join(out, `census-${line}.json`)}`);
 }
 log(check ? (fails ? `FAIL: ${fails} line(s) over` : 'PASS') : 'done');

@@ -992,8 +992,8 @@ export const PALETTE = {
   snowAway: '#B4C3EC', // park v2 fidelity (was #C9D8FA): faces turned from the sun read lavender-blue, as in the video
   snowShadow: '#93A9E6', // park v2 fidelity (was #9DB4F0)
   track: '#C3D2F7',
-  skyTop: '#1E4FB8',
-  skyMid: '#4F86E0',
+  skyTop: '#5E8FDD', // look plan L3, owner decision 4 (was #1E4FB8): a paler sky, so the rider is the saturated thing
+  skyMid: '#6A9AE4', // look plan L3 (was #4F86E0): paler with the top
   skyHorizon: '#CFE3FF',
   sun: '#FFF4D6',
   haze: '#DCE9FF',
@@ -1021,6 +1021,38 @@ export const PALETTE = {
   firGreen: '#2E4A46',
 };
 
+// ---- The paint trail (junkyard-proto/v2-look/FABLE-RIDER-AND-TRAIL-LOOK-PLAN.md, sections 2.2 and 3; stage L1) ----
+// The board stamps grooves and paint into the ground map (render/tracks.js); the snow shader thresholds the paint
+// field into flat colour with an ink edge. The rules (render/paintRules.js) read these numbers.
+export const PAINT = {
+  // the map: S x S texels at CELL m, two render targets (ping-pong); the low tier: 512 at 0.16 m
+  SIZE: 1024, CELL: 0.11, SIZE_LOW: 512, CELL_LOW: 0.16,
+  RECENTRE: 24, // m from the window's centre before the window moves (about once a second at top speed)
+  FORCE_FLUSH: 40, // m: a fast-forward flushes and moves the window before a stamp could fall outside it
+  JUMP_CLEAR: 30, // m in one step (respawn, teleport): clear and re-centre
+  WEAR: 0.06, // G lost on each window copy: old paint shrinks from its edges and breaks up
+  WEAR_IDLE_S: 6, // with no re-centre for this long (a sessioned spot), one copy in place for the wear only
+  EDGE_FADE: 6, // m: the map fades to nothing over its last 6 m
+  MAX_STAMPS: 1024, // records in the ring (and quads per pass)
+  STEP: 0.12, // a groove and a paint segment every 12 cm of travel
+  GROOVE_W: 0.26,
+  // the band: carving (|steer| over CARVE_STEER) or fast (over FAST), width 0.30 + 0.9 carve + 0.25 heat, at most 1.4,
+  // offset to the outside of the turn by 35% of the width; before the line's first trick, THIN of that
+  CARVE_STEER: 0.25, FAST: 14, W0: 0.30, W_CARVE: 0.9, W_HEAT: 0.25, W_MAX: 1.4, OUTSIDE: 0.35, THIN: 0.5,
+  PRESS_AT: 0.7, // m along the board: a press stamps at the pressed end, so a butter spin draws loops
+  STRIPE_HEAT: 0.5, // heat from which the stripe band shows (always under FLOW)
+  // landings: clean a round splat; STOMPED (and PERFECT) a star burst, core 1.2 + 0.25 drop (at most 2.2) with
+  // 10 to 14 spokes and 6 drops; sketchy an ink-only broken skid
+  SPLAT_R: 0.8, STAR_R0: 1.2, STAR_R_DROP: 0.25, STAR_R_MAX: 2.2, SPOKES: [10, 14], DROPS: 6,
+  SKID_LEN: 3.0, INK_ONLY: 0.27, // field peak of an ink-only stamp: under the body threshold (0.30), over the ink band
+  TICK_W: 2.5, // the perfect pop's tick across the lip
+  SLASH_STROKES: 7,
+  STEEP_NY: 0.342, // faces steeper than 70 degrees are not painted
+  // the zone accent (slot 3) by the lane's theme when the zone gives none: never gold (gold is "pop here")
+  LANE: { FLOW: '#8A5CFF', AIR: '#FF4FA3', STREET: '#1FC7D4' },
+  DEFAULT: ['#FF5A1F', '#12C8B4', '#FFF41E', '#FF4FA3'], // the default skin (render/skins.js, Marmalade): primary, secondary, accent; the zone
+};
+
 export const LIGHT = {
   SUN_ELEVATION: 22 * DEG,
   SUN_AZIMUTH: 25 * DEG, // to the LEFT of straight downhill
@@ -1033,7 +1065,7 @@ export const LIGHT = {
   PROP_SHADOW: 0.55, // props in shadow: base colour at 55% with a violet shift
   TOON_STEPS: [1.0, 0.72, 0.5],
   OUTLINE_PX: 2.2,
-  OUTLINE_RIDER_PX: 2.5,
+  OUTLINE_RIDER_PX: 3.25, // look plan L3 (was 2.5): the rider's line is the heaviest on screen
   OUTLINE_FADE_END: 70,
   PROPS_FAR: 320, // m: a mountain zone's props further than this are not drawn (park v2 step 6, until the far view)
   SPARKLE_CELL: 0.03,

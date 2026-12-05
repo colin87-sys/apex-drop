@@ -3,6 +3,7 @@
 //
 //   node tools/shots.mjs --set step03 --out /path/to/folder
 //   node tools/shots.mjs --set step03 --only start-pad[,another]
+//   node tools/shots.mjs --paint --out dir      (the look plan's ten stills: the set `paint`)
 //
 // Pages signal readiness with window.__shotReady = true (or window.__ready when a shot sets no wait).
 // Stats (draw calls, triangles, console errors) go to <out>/shots.json.
@@ -274,6 +275,11 @@ export const SETS = {
     { name: 'pause-frame-counter', q: '?t=16.6&freeze=1&pause=1', view: 'landscape', wait: '__shotReady', settle: 1500 },
     { name: 'low-tier-ride', q: '?t=8.42&freeze=1&tier=low', view: 'landscape', wait: '__shotReady', settle: 600 },
   ],
+  // look plan L0 (junkyard-proto/v2-look/FABLE-RIDER-AND-TRAIL-LOOK-PLAN.md): five moments of the main line with FLOW
+  // held on (?flow=1), portrait and landscape: the before and after of the paint trail and the rider palette.
+  // The autopilot does not STOMP (a touch does), so the landing is its PERFECT one after the first rail
+  paint: [['straight', 10.3], ['carve', 55.8], ['air-grab', 7.95], ['landing', 5.4], ['rail-exit', 4.7]]
+    .flatMap(([name, t]) => ['portrait', 'landscape'].map((view) => ({ name: `paint-${name}-${view}`, q: `?line=main&t=${t}&freeze=1&flow=1`, view, wait: '__shotReady', settle: 800 }))),
   step03b: [
     { name: 'start-pad', q: '?view=look&cam=start', view: 'landscape', wait: '__shotReady' },
     { name: 'd1', q: '?view=look&cam=d1', view: 'landscape', wait: '__shotReady' },
@@ -290,7 +296,7 @@ function arg(name, def = null) {
 }
 
 async function main() {
-  const setName = arg('set', 'step01');
+  const setName = process.argv.includes('--paint') ? 'paint' : arg('set', 'step01');
   const only = arg('only');
   const out = path.resolve(arg('out', path.join(root, 'shots', setName)));
   const extraQ = arg('q', '');

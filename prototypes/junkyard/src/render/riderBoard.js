@@ -7,13 +7,13 @@
 // and tail flex in presses and butters.
 import { V3, Model, slab, box, cyl, tube, gridSurface, orientOutward, lerp, smooth, tri } from '../../tools/kit/kit.mjs';
 
-const C = {
+const C0 = {
   red: '#E5242E', redDeep: '#B7161F', white: '#F4F1EA', black: '#17181D', edge: '#2A2A30',
   rubber: '#2E3038', strap: '#E0A12B', steel: '#9CA3AE',
 };
 
 /** A binding: toes toward +X, centred on its own origin, baseplate resting at y = 0. */
-function binding(m, at) {
+function binding(m, at, C = C0) {
   const part = new Model('binding');
   part.add(box(0.25, 0.02, 0.125, 0.009), 'dark', C.black, { at: { p: [0.0, 0.01, 0] } });
   part.add(cyl(0.056, 0.058, 0.01, 14), 'metal', C.steel, { at: { p: [0, 0.021, 0] } });
@@ -57,7 +57,9 @@ function binding(m, at) {
 }
 
 /** The board: long axis on Z, toes toward +X. Bottom at y = 0, deck top ~0.02, bindings on top. */
-export function buildBoard() {
+export function buildBoard(colours = null) {
+  // look plan L3: the skin's deck (primary), band and base (accent)
+  const C = colours ? { ...C0, ...colours } : C0;
   const m = new Model('board_rig');
   m.ao = false; // the rider's builder bakes AO over the whole figure
   // the nose and tail flex for butters and presses
@@ -84,12 +86,12 @@ export function buildBoard() {
   m.add(deck, 'primary', C.red, {
     paint: (c) => {
       if (c.n.y > 0.55) return ['primary', top(c.p.x, c.p.z)];
-      if (c.n.y < -0.55) return Math.abs(c.p.z / L) > 0.8 ? ['accent', C.red] : ['white', C.white];
+      if (c.n.y < -0.55) return Math.abs(c.p.z / L) > 0.8 ? ['accent', C.red] : ['white', C.base || C.white];
       return ['dark', C.edge];
     },
   });
   const deckTop = 0.022;
-  binding(m, { p: [0.005, deckTop, -0.15], r: [0, 0.14, 0] });
-  binding(m, { p: [0.005, deckTop, 0.15], r: [0, -0.14, 0] });
+  binding(m, { p: [0.005, deckTop, -0.15], r: [0, 0.14, 0] }, C);
+  binding(m, { p: [0.005, deckTop, 0.15], r: [0, -0.14, 0] }, C);
   return m;
 }
