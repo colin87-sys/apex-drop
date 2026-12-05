@@ -125,6 +125,47 @@ function placeRiftArch(env, s0, s1, out) {
   }
 }
 
+/**
+ * Course redesign (PR #7): the Rift is flown deep in its trench (flight line down to ~42 m under
+ * the rim, floor up to ~66 m), so the fixed-depth gap clouds and crystals would sit in the flight
+ * path or poke through the floor. Here they rest on the Rift floor, 8 m under the line (and at
+ * least CLOUD_TOP_CLEAR under the rim).
+ */
+function riftTrench(out, env, s, side, k, uWall, rr, Rk) {
+  const { T } = env;
+  const deck = env.deck(s);
+  const floorY = deck - rr.depth;
+  const line = typeof T.riftLine === 'function' ? T.riftLine(s) : null;
+  const clear = deck + Math.min(-CLOUD_TOP_CLEAR, line ? line.h - 8 : 0);
+  if (k % 2 === (side < 0 ? 0 : 1)) {
+    // one bank on the floor (hides where the floor meets the walls)
+    const sc = 1.6 + Rk() * 0.6;
+    const ys = 0.8 + Rk() * 0.3;
+    const ss = s + (Rk() - 0.5) * 12;
+    const u = side * (2 + Rk() * Math.max(4, uWall - 6));
+    const y = floorY - 1.5;
+    if (y + CLOUD_TOP * sc * ys < clear) {
+      wpos(T, ss, u, y, _p);
+      _q.setFromEuler(_e.set(0, Rk() * 6.28, 0));
+      _s.set(sc, sc * ys, sc);
+      push(out, 'cloud', ss, _m.compose(_p, _q, _s), 0, 1, 2);
+    }
+  }
+  if (k % 6 === (side < 0 ? 1 : 4)) {
+    // a violet crystal standing on the floor, its top (~9 m x scale) under the line
+    const ss = s + (Rk() - 0.5) * 8;
+    const u = side * (4 + Rk() * 10);
+    const y = floorY - 2;
+    const sc = Math.min(2.6 + Rk() * 0.8, (clear - 0.5 - y) / 9);
+    if (sc >= 0.8) {
+      wpos(T, ss, u, y, _p);
+      _q.setFromEuler(_e.set((Rk() - 0.5) * 0.3, Rk() * 6.28, (Rk() - 0.5) * 0.3));
+      _s.set(sc, sc, sc);
+      push(out, 'abyss', ss, _m.compose(_p, _q, _s), 0, 2.6, 1);
+    }
+  }
+}
+
 /** A crystal cluster standing on a wall top (front of the module at |u| = uFront, top y). */
 function skyline(out, env, ss, side, uFront, y, R, big) {
   const sc = big ? 1.7 + R() * 0.9 : 1.3 + R() * 0.7;
@@ -320,6 +361,11 @@ export function placeChunk(env, c, out = []) {
         // ---- in a gap: two layers of cloud banks fill the trench under the flight line (this
         // side's half), a violet crystal far below rising through them
         const uWall = LIP_U + cl.dFront;
+        const rr = env.riftAt ? env.riftAt(s) : null;
+        if (rr) {
+          riftTrench(out, env, s, side, k, uWall, rr, Rk);
+          continue;
+        }
         if (Rk() < 0.7) {
           const sc = 1.0 + Rk() * 0.5;
           const ys = 0.85 + Rk() * 0.3;
