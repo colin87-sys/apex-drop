@@ -35,6 +35,10 @@ const CSS = `
   color: #fff; background: rgba(20,24,40,0.62); border: 2px solid rgba(255,255,255,0.7); border-radius: 14px; padding: 7px 12px; touch-action: manipulation; }
 #hud .mapchip b { color: #FFC21A; }
 #hud:not(.title-on) .mapchip { display: none; }
+#hud .spawnchip { position: absolute; left: 14px; bottom: calc(env(safe-area-inset-bottom) + 56px); pointer-events: auto; font: 800 14px system-ui, sans-serif; letter-spacing: 1px;
+  color: #1B1F3B; background: #FFC21A; border: 2px solid #fff; border-radius: 14px; padding: 9px 14px; touch-action: manipulation; box-shadow: 0 3px 0 rgba(27,31,59,0.5); }
+#hud .spawnchip small { display: block; font-size: 10px; letter-spacing: 0.5px; font-weight: 700; opacity: 0.8; }
+#hud:not(.title-on) .spawnchip { display: none; }
 @media (orientation: portrait) { #hud .title { top: 13%; } #hud .title .l1 { font-size: 38px; } #hud .title .l2 { font-size: 62px; } }
 `;
 
@@ -115,7 +119,7 @@ export function createHintLogic(counts) {
   return h;
 }
 
-export function createShell(hud, { title = true, save = loadSave() } = {}) {
+export function createShell(hud, { title = true, save = loadSave(), onSpawns = null, spawnName = '' } = {}) {
   const style = document.createElement('style');
   style.textContent = CSS;
   document.head.appendChild(style);
@@ -127,6 +131,11 @@ export function createShell(hud, { title = true, save = loadSave() } = {}) {
   const leanEl = add('<div class="hint lean"><b>&#8678;</b> LEAN <b class="r">&#8680;</b></div>');
   const mapChip = add(`<button class="mapchip">MAP: <b>${MAP_ID.toUpperCase()}</b> &#9656; ${OTHER_MAP(MAP_ID).toUpperCase()}</button>`);
   mapChip.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); setMapAndReload(OTHER_MAP(MAP_ID)); });
+  // the Glacier's spawn picker on the start screen (src/ui/spawnMap.js, opened by game.js)
+  const spawnChip = MAP_ID === 'glacier' && onSpawns ? add(`<button class="spawnchip">CHOOSE SPAWN &#9656;<small></small></button>`) : null;
+  if (spawnChip) spawnChip.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onSpawns(); });
+  const setSpawnName = (n) => { if (spawnChip) spawnChip.querySelector('small').textContent = `NOW: ${String(n).toUpperCase()}`; };
+  setSpawnName(spawnName);
   const progress = () => progressOf(save, MAP_ID);
   const bestEl = titleEl.querySelector('.best');
   const setBest = () => { const b = progress().best; bestEl.style.display = b > 0 ? '' : 'none'; bestEl.firstChild.textContent = `BEST LINE ${Math.round(b).toLocaleString('en-US')}`; };
@@ -136,6 +145,7 @@ export function createShell(hud, { title = true, save = loadSave() } = {}) {
 
   const shell = {
     save, hints,
+    setSpawnName,
     get titleVisible() { return !titleEl.classList.contains('gone'); },
     hideTitle() { titleEl.classList.add('gone'); root.classList.remove('title-on'); },
     /** Rider event while playing. */
