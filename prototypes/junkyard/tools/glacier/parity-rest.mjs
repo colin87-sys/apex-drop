@@ -35,16 +35,6 @@ export async function check(C) {
     } else if (rec.cls === 'PROP') {
       const p = props[rec.id];
       row(rec, 'P3', 'anchor: plan distance (m)', 0, Math.hypot(p.px - rec.map[0], p.pz - rec.map[1]), 0.10);
-    } else if (rec.cls === 'EDGE') {
-      const walls = L.PROFILES.filter((q) => q.edge === rec.id);
-      if (!walls.length) continue;
-      const a = rec.start_map || null, b = rec.end_map || null;
-      const w = walls[0].profile, sd = Math.sin(w.rot * DEG), cd = Math.cos(w.rot * DEG), len = w.pts[w.pts.length - 1][0];
-      if (a && b) {
-        const e0 = [w.c[0], w.c[1]], e1 = [w.c[0] + sd * len, w.c[1] + cd * len];
-        row(rec, 'P3', 'coping line start (m)', 0, Math.min(Math.hypot(e0[0] - a[0], e0[1] - a[1]), Math.hypot(e0[0] - b[0], e0[1] - b[1])), 0.05);
-        row(rec, 'P3', 'coping line end (m)', 0, Math.min(Math.hypot(e1[0] - a[0], e1[1] - a[1]), Math.hypot(e1[0] - b[0], e1[1] - b[1])), 0.05);
-      }
     } else if (rec.cls === 'MARK') {
       const s = L.BUILT.START_MARK;
       if (s) row(rec, 'P3', 'anchor: plan distance (m)', 0, Math.hypot(s.px - rec.map[0], s.pz - rec.map[1]), 0.10);

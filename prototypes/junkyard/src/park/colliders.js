@@ -10,7 +10,7 @@
 //      'thin'     cables, flag lines, thin posts (a touch is a WIRE TAP, never a crash)
 //      'soft'     flags and nets: never a contact, a wobble only
 // Box: { x0, x1, z0, z1, y0, y1 } (axis-aligned, park axes). Capsule: points a, b ([x, y, z]) and radius r.
-import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS, CRAGS, MAP_ID, POLES, FENCES, LIFT } from './layout.js';
+import { SCENERY_BOXES, SCENERY_CABLES, SCENERY, HOOP, FINISH, LIFT_GATES, KICKERS, TERRAFORM, TREES, TALL_TREES, FOREST, ROCKS, FEATURE_ROCKS, CRAGS, MAP_ID, POLES, FENCES, LIFT, OBSTACLES } from './layout.js';
 import { groundAt, poleSpan } from './terrain.js';
 import { rockTop } from './scatter.js';
 import { buttressStations } from './crags.js';
@@ -128,6 +128,8 @@ for (const f of FENCES) {
     cap(`${f.id}-N${i}`, 'Net fence', 'solid', [ax, ay + 0.6, az], [bx, by + 0.6, bz], 0.55, { group: f.id });
   }
 }
+// the obstacles (D6): solid boxes, the map-frame extent of the collider mesh (approx), under map 1's box class and law
+for (const o of OBSTACLES) box(`OBST-${o.id}`, o.name, 'solid', o.x0, o.x1, o.z0, o.z1, o.y0, o.y1);
 if (LIFT) for (const s of LIFT.supports) cap(`LIFT-${s.id}`, `Lift support ${s.id}`, 'solid', [s.px, s.py, s.pz], [s.px, s.py + 12, s.pz], 0.4 * s.scale);
 export const COURT_GATE = 598; // z where the tennis court's right fence stops (a gate to its downhill end)
 // the tennis court (COURT-1): the net across it (soft) and the chain-link fence on its long sides

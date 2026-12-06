@@ -9,7 +9,7 @@
 // plan's placeholders (7.9) and are named as such below. No third-party artwork, no logos.
 import * as THREE from 'three';
 import { PropBuilder, lin } from './builder.js';
-import { KICKERS, PROFILES, POLES, FENCES, LIFT, PROPS, MARKERS, STAMP_LINES } from '../../park/layout.js';
+import { KICKERS, COPING, POLES, FENCES, LIFT, PROPS, MARKERS, STAMP_LINES } from '../../park/layout.js';
 import { snowAt, poleSpan } from '../../park/terrain.js';
 
 const W = (x, y, z) => new THREE.Vector3(x, y, -z); // park axes -> world
@@ -61,20 +61,8 @@ function kickerPaint(pb, k) {
   if (k.approx) for (const s of [-1, 1]) { const [x, z] = f(s * (half + 0.4), -0.2), y = snowAt(x, z); pb.rod(W(x, y, z), W(x, y + 1.0, z), 0.03, m(COL.approx, { cap: 0 }), 5); }
 }
 
-/** The outline of a hip, pad, structure or pipe wall: its footprint in its own frame, solid when exact, dashed amber when not. */
-function shapePaint(pb, p) {
-  const pr = p.profile, f = framed(pr.c, pr.rot);
-  if (pr.mode === 'quarter') { // the coping line (exact): along s at u = 0
-    const a = pr.pts[0][0], b = pr.pts[pr.pts.length - 1][0];
-    stroke(pb, f(0, a), f(0, b), 0.3, COL.shape, false);
-    return;
-  }
-  let s0 = Infinity, s1 = -Infinity;
-  for (const q of pr.pts) { s0 = Math.min(s0, q[0]); s1 = Math.max(s1, q[0]); }
-  const h = pr.halfW, hex = p.kind.includes('wood') || p.kind === 'structure' ? '#B07A45' : p.kind.includes('pad') ? '#19D3F3' : COL.exactEdge;
-  const c = [f(-h, s0), f(h, s0), f(h, s1), f(-h, s1)];
-  for (let i = 0; i < 4; i++) stroke(pb, c[i], c[(i + 1) % 4], 0.2, p.approx ? COL.approx : hex, !!p.approx);
-}
+/** A coping line (EDGE1 to EDGE5): the exact lip marker of a pipe, a solid line. */
+const copingPaint = (pb, e) => stroke(pb, [e.a[0], e.a[1]], [e.b[0], e.b[1]], 0.3, COL.shape, false);
 
 /** A boardercross gate pole (V19): a 2.2 m pole scaled by the data, with a triangular flag, red or blue as named. */
 function gatePole(pb, p) {
@@ -176,7 +164,7 @@ export function buildGlacierProps() {
   const builders = {};
   const pick = (pz) => (builders[`glacier:${Math.floor(pz / 160)}`] ||= new PropBuilder());
   for (const k of KICKERS) kickerPaint(pick(k.c[1]), k);
-  for (const p of PROFILES) shapePaint(pick(p.profile.c[1]), p);
+  for (const e of COPING) copingPaint(pick(e.a[1]), e);
   for (const p of POLES) gatePole(pick(p.pz), p);
   for (const f of FENCES) fence(pick(f.posts[0][1]), f);
   if (LIFT) lift(pick(0), LIFT); // (the lift is one builder: its cable runs the whole mountain, so it is drawn while any of it is in range)

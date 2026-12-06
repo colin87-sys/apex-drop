@@ -32,7 +32,9 @@ export const PARAMS = {
 export const HEIGHTFIELD = ACTIVE ? { at: hfAt } : undefined;
 export const BIN_RANGE = ACTIVE ? [-160, 1776] : undefined;
 export const PROFILES = B.PROFILES;
-export const MESH_SURFACES = B.MESH_SURFACES || []; // E1 (src/park/meshSurface.js): the builder's surfaces (kickers, jumps; D6 adds the shapes)
+export const MESH_SURFACES = B.MESH_SURFACES || []; // E1 (src/park/meshSurface.js): the builder's surfaces (kickers, jumps, pipes, hips, pads, snow bodies)
+export const OBSTACLES = B.OBSTACLES || []; // solid boxes (colliders.js)
+export const COPING = B.COPING || []; // the coping lines EDGE1 to EDGE5: lip markers
 /** Kicker span along the kicker's heading: foot (c - L) to the end of its front face (c + after). */
 export const kickerSpan = (k) => (k.profile || k.mesh ? { z0: k.c[1] - k.L, lip: k.c[1], z1: k.c[1] + k.after } : { z0: k.c[1] - k.L, lip: k.c[1], z1: k.deck ? k.c[1] + k.deck + 6 : k.c[1] + k.H });
 
@@ -119,7 +121,7 @@ export const LIFT_GATES = LB ? [{ id: 'LG1', name: 'Lift bottom station', at: [L
 export const RESPAWNS = ACTIVE ? makeRespawns(
   LINES,
   [...B.KICKERS.map((k) => k.c), ...B.RAILS.map((r) => [(r.pts[0][0] + r.pts[r.pts.length - 1][0]) / 2, (r.pts[0][1] + r.pts[r.pts.length - 1][1]) / 2]),
-    ...B.PROFILES.map((p) => p.profile.c), ...B.POLES.map((p) => [p.px, p.pz]), ...B.FENCES.flatMap((f) => f.posts.map((q) => [q[0], q[1]])), ...B.TREE_LIST.map((t) => [t.px, t.pz])],
+    ...B.POLES.map((p) => [p.px, p.pz]), ...B.FENCES.flatMap((f) => f.posts.map((q) => [q[0], q[1]])), ...B.TREE_LIST.map((t) => [t.px, t.pz])],
   B.KICKERS,
   [[0, 2, -22.8 * DEG], ...(B.START_MARK ? [[B.START_MARK.px, B.START_MARK.pz, 0]] : [])],
 ) : [];
