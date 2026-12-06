@@ -3,6 +3,7 @@
 // the screen = the hands' X, board angle), not just the hips. Numbers are ours; the shapes and their order follow Shredders' study (crouch
 // deep, unwind in one short pop, tuck in the air, reach the legs for the snow, absorb low, recover below neutral).
 import { RIDE_DATA } from './shredRideData.js';
+import { POSE_DATA as SP } from './shredPoseData.js';
 
 const D = Math.PI / 180;
 
@@ -37,6 +38,14 @@ export const RIDE = {
 };
 
 const P = (o) => ({ ...RIDE, ...o });
+/** An air pose's body: the hips held at AIR_HIP over the take-off, the board brought up under them to the legs' bend. */
+const AIR_HIP = 0.74;
+// (their air clips turn the hips and chest 19 deg toward the heels; with that our head cannot reach the travel (J35),
+// so in the air the hips and chest keep the ride's turn and the rest is theirs)
+const airBody = (f, twist) => ({ hipY: AIR_HIP, bY: AIR_HIP - f.hipY, yaw: RIDE.yaw, twist });
+/** The head's turn that keeps the look where it was before the hips and chest were theirs (the gaze's tuning, J35):
+ * the old pose's hips + chest turn (the ride's yaw and `twist`) and head turn `h`, less theirs. */
+const look = (f, twist, h = RIDE.headY) => h - (RIDE.yaw + twist - f.yaw - f.twist);
 
 export const POSES = {
   RIDE,
@@ -45,26 +54,25 @@ export const POSES = {
   // the nose and the back arm swept behind; on the heel edge sat back, both arms reaching over the toes
   CARVE_TOE: P({ hipY: hipForKnee(62), hipX: 0.07, ...torso(40), twist: 0.35, side: 0.1, hLx: 0.45, hLy: 0.0, hLz: -0.35, hRx: -0.35, hRy: 0.1, hRz: 0.35, knee: 0.05 }),
   CARVE_HEEL: P({ hipY: hipForKnee(62), hipX: -0.1, bend: -0.12, lean: 0.12, twist: -0.1, side: -0.1, hLx: 0.45, hLy: 0.1, hLz: -0.25, hRx: 0.42, hRy: 0.1, hRz: 0.25, knee: 0.3, headP: 0.2 }),
-  // preparestraight (its start): knees 101 / 115, torso 61 deg, wrists 13.4 units under the pelvis (down by the knees)
-  WINDUP: P({ hipY: hipForKnee(108), hipX: 0.03, ...torso(61), twist: 0.25, hLx: 0.05, hLy: -13.4 * U, hLz: -0.3, hRx: -0.1, hRy: -13.4 * U, hRz: 0.3, headP: -0.25, squash: 0.1 }),
-  // olly (its end): knees 38 / 40, torso 19 deg, wrists 8.2 units over the pelvis (swung up), the tail snapped (our
-  // legs keep 56 deg: straighter, the back foot leaves its binding when the board pitches)
-  POP: P({ hipY: hipForKnee(56) - 0.035, hipX: 0, ...torso(19), twist: 0.05, hLx: 0.35, hLy: 8.2 * U, hLz: -0.3, hRx: -0.3, hRy: 8.2 * U, hRz: 0.3, bPitch: 15 * D, headP: -0.05, squash: -0.06 }),
-  // air (0.2 s on): knees 98 / 111 (the board pulled up), torso 57 deg, wrists 2.4 units over the pelvis, elbows bent
-  // (the arms spread wider than the clip's, so they clear the folded chest on a phone)
-  AIR: P({ hipY: 0.74, ...torso(57), twist: 0.1, bY: 0.74 - hipForKnee(100), hLx: 0.55, hLy: 2.4 * U + 0.08, hLz: -0.42, hRx: -0.5, hRy: 2.4 * U + 0.08, hRz: 0.42, headP: 0.1, headY: 0.85, knee: 0.1 }),
-  // spinleft: a tuck, knees 81 / 125, torso 27 deg, arms wrapped across the chest toward the turn
-  SPIN: P({ hipY: 0.74, ...torso(27), twist: 0.6, bY: 0.74 - hipForKnee(103), hLx: 0.38, hLy: -0.05, hLz: -0.12, hRx: 0.36, hRy: -0.05, hRz: 0.14, headY: 1.1, headP: 0.1 }),
-  // flipcrouchforward: knees 89 to 105, torso 48 to 53 deg, the hands down by the shins
-  BALL: P({ hipY: 0.76, ...torso(52), twist: 0.1, bY: 0.76 - hipForKnee(100), hLx: 0.15, hLy: -0.15, hLz: -0.15, hRx: 0.15, hRy: -0.15, hRz: 0.15, headP: 0.45, knee: 0.0 }),
+  // (P10) the take-off crouch: Shredders' own, at its deepest (shredPoseData.js), squashed
+  WINDUP: P({ ...SP.windup, headY: look(SP.windup, 0.25), headP: -0.25, squash: 0.1 }),
+  // (P10) the pop, at its tallest: theirs, the hips 6 cm lower and the tail snapped 15 deg (our back leg would lock
+  // straight on the wider stance)
+  POP: P({ ...SP.pop, headY: look(SP.pop, 0.05), hipY: SP.pop.hipY - 0.06, bPitch: 15 * D, headP: -0.05, squash: -0.06 }),
+  // (P10) the air: theirs mid-air; the hips stay up, the board comes up to the legs (bY)
+  AIR: P({ ...SP.air, ...airBody(SP.air, 0.1), headP: 0.1, headY: 0.85, knee: 0.1 }),
+  // (P10) a spin's tuck: theirs (upright, the hips turned into the spin, the arms wrapped)
+  SPIN: P({ ...SP.spin, ...airBody(SP.spin, SP.spin.twist), yaw: SP.spin.yaw, headY: 1.1, headP: 0.1 }),
+  // (P10) a flip's ball: theirs
+  BALL: P({ ...SP.ball, ...airBody(SP.ball, 0.1), headP: 0.45, knee: 0.0 }),
   // a grab (nosegrab: torso 51 deg): the board pulled up to the hand (the director sets the hand and mount)
   GRAB: P({ hipY: 0.74, ...torso(51), twist: 0.2, bY: 0.74 - hipForKnee(104), hLx: 0.5, hLy: 0.2, hLz: -0.3, hRx: -0.45, hRy: 0.2, hRz: 0.3, headP: 0.35, reach: 1 }),
-  // prepareland1 (its start, the reach): knees 52 / 64, torso 24 deg, wrists 6.3 units over the pelvis
-  PREPLAND: P({ hipY: hipForKnee(58), hipX: 0.02, ...torso(24), twist: 0.05, bY: 0, hLx: 0.5, hLy: 6.3 * U, hLz: -0.25, hRx: -0.45, hRy: 6.3 * U, hRz: 0.25, headP: 0.3, squash: -0.04 }),
-  // landStraight: knees 87 to 95, torso 36 then 25 deg, arms nearly straight (elbows 24), wrists 6 units under
-  LAND: P({ hipY: hipForKnee(93), hipX: 0.04, ...torso(36), twist: 0.2, hLx: 0.5, hLy: -6.2 * U, hLz: -0.3, hRx: -0.45, hRy: -6.2 * U, hRz: 0.3, headP: -0.1, squash: 0.22 }),
-  // landStraightDeep (a STOMP's or a hard landing's absorb): knees 92 / 97, torso 62 to 66 deg, wrists 11 units under
-  LAND_DEEP: P({ hipY: hipForKnee(97), hipX: 0.04, ...torso(64), twist: 0.2, hLx: 0.45, hLy: -11 * U, hLz: -0.3, hRx: -0.4, hRy: -11 * U, hRz: 0.3, headP: -0.2, squash: 0.3 }),
+  // (P10) reaching for the landing: theirs
+  PREPLAND: P({ ...SP.prepland, headY: look(SP.prepland, 0.05), bY: 0, headP: 0.3, squash: -0.04 }),
+  // (P10) the landing's absorb: theirs at its lowest
+  LAND: P({ ...SP.land, headY: look(SP.land, 0.2), headP: -0.1, squash: 0.22 }),
+  // (P10) a STOMP's or a hard landing's absorb: theirs
+  LAND_DEEP: P({ ...SP.landDeep, headY: look(SP.landDeep, 0.2), headP: -0.2, squash: 0.3 }),
   // a STOMP's rebound: up tall, chest open, the front fist punched up
   STOMP_UP: P({ hipY: hipForKnee(42), ...torso(5), twist: 0.25, hLx: 0.1, hLy: 0.6, hLz: -0.2, hRx: -0.35, hRy: 0.1, hRz: 0.3, headP: -0.2, squash: -0.1 }),
   // a sketchy landing: low and twisted, arms out wide (the director windmills them)

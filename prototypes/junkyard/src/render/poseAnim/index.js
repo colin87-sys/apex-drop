@@ -170,7 +170,8 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       if (active) {
         trickKind = active; trickSign = tr.sign || trickSign;
         if (active === 'spin') {
-          mix(POSES.SPIN, 1); want.twist *= trickSign; want.headY = RIDE.headY + (POSES.SPIN.headY - RIDE.headY) * trickSign;
+          mix(POSES.SPIN, 1); want.twist *= trickSign; want.yaw = RIDE.yaw + (POSES.SPIN.yaw - RIDE.yaw) * trickSign; // (P10: theirs is a spin left; the other way mirrors the hips' turn too)
+          want.headY = RIDE.headY + (POSES.SPIN.headY - RIDE.headY) * trickSign;
           // (P7) the arms wrapped with the turn: SpinLeft when the chest turns toward the nose, else SpinRight
           mixArms(want, sampleArms(trickSign > 0 ? SHRED.spinL : SHRED.spinR, time / ARM_LOOP.SPIN, true, _h), 1);
         }
