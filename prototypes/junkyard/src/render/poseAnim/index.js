@@ -19,13 +19,16 @@ import { toArc } from './arms.js';
 import { POSES, RIDE, GRABS } from './poses.js';
 import { solvePose } from './solve.js';
 import { capture } from './capture.js';
+import { DATA as SHRED, sampleArms, mixArms } from './shredAir.js';
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth01 = (x) => { const t = clamp(x, 0, 1); return t * t * (3 - 2 * t); };
 
 /** Times (s) of the one-shot sequences. */
 /** m: the arms' balance drift in the air (each hand on a slow circle of this radius) */
-export const AIR_DRIFT = 0.2;
+export const AIR_DRIFT = 0.1;
+/** s: one turn of Shredders' ArmIdleAir loop, and of a spin's wrapped arms (P7) */
+export const ARM_LOOP = { IDLE: 1.5, SPIN: 0.9 };
 
 export const SEQ = {
   POP_UP: 0.1, // the pop pose holds this long, then the air takes over
@@ -142,11 +145,17 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
     } else {
       // the air: the pop, then the tuck; spins and flips their own shapes; grabs; the reach for the landing
       mix(POSES.AIR, 1);
+      // (P7) the arms: Shredders' ArmIdleAir, four keys looping (forward and up, out, back down)
+      mixArms(want, sampleArms(SHRED.idle, time / ARM_LOOP.IDLE, true, _h), 1);
       phase = 'air';
       const active = tr.active && tr.active !== 'shifty' ? tr.active : null;
       if (active) {
         trickKind = active; trickSign = tr.sign || trickSign;
-        if (active === 'spin') { mix(POSES.SPIN, 1); want.twist *= trickSign; want.headY = RIDE.headY + (POSES.SPIN.headY - RIDE.headY) * trickSign; }
+        if (active === 'spin') {
+          mix(POSES.SPIN, 1); want.twist *= trickSign; want.headY = RIDE.headY + (POSES.SPIN.headY - RIDE.headY) * trickSign;
+          // (P7) the arms wrapped with the turn: SpinLeft when the chest turns toward the nose, else SpinRight
+          mixArms(want, sampleArms(trickSign > 0 ? SHRED.spinL : SHRED.spinR, time / ARM_LOOP.SPIN, true, _h), 1);
+        }
         else mix(POSES.BALL, 1);
         phase = active;
       }
@@ -163,8 +172,14 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
         want.reach = on ? 1 : 0;
         // the grab hand's side reaches down; the other arm flung out wide (not overhead: the chest is folded, and a hand
         // up along the spine is where the elbow's swing turns over)
-        const G = GRABS[held];
-        if (G.hand === 'L') { want.hRx = -0.45; want.hRy = 0.4; want.hRz = 0.3; } else { want.hLx = 0.5; want.hLy = 0.4; want.hLz = -0.3; }
+        const G = GRABS[held], free = G.hand === 'L' ? 'R' : 'L';
+        // (P7) the free arm from the grab's own sequences: its start (the reach), then its held loop, and its tweak1
+        // thrown over that once the tweak comes in
+        const A = SHRED.grabs[held];
+        const st = A.start.len;
+        if (grabT < st) sampleArms(A.start, grabT / st, false, _h);
+        else sampleArms(A.idle, (grabT - st) / (A.idle.len * 1.1), true, _h);
+        mixArms(want, _h, 1, free);
         // the grab hand's own target goes down by its mount (the reach then only closes the last few cm onto the board):
         // a hand never sweeps across the body on its way to the board
         const gx = /^heel/.test(G.mount) ? -0.22 : /^toe/.test(G.mount) ? 0.3 : 0.15;
@@ -173,6 +188,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
         // the tweak, after a third of a second held: the board turns hard
         const tw = on ? smooth01((grabT - 0.35) / 0.3) : 0;
         want.bPitch += G.tweak[0] * tw; want.bYaw += G.tweak[1] * tw; want.bRoll += G.tweak[2] * tw;
+        if (tw > 0) mixArms(want, sampleArms(A.tweak, (grabT - 0.35) / A.tweak.len, false, _h), tw * 0.85, free);
         phase = 'grab';
       } else want.reach = 0;
       // the pop's first moment: up tall, arms overhead
@@ -194,6 +210,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       if (airTotal >= SEQ.PREPLAND_MIN_AIR && left > 0 && left < SEQ.PREPLAND && !g) {
         const w = smooth01(1 - left / SEQ.PREPLAND) * (active ? 0.5 : 1);
         mix(POSES.PREPLAND, w);
+        mixArms(want, sampleArms(SHRED.prepLand, 0, false, _h), w); // (P7) PrepareLand's arms
         if (w > 0.5) phase = 'prepland';
       }
     }
@@ -204,8 +221,11 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
     // the balance drift on the arcs themselves (an angle never runs into the reach's limits, so the hands keep moving
     // wherever the pose puts them; out of phase between the arms)
     if (air && !cap) {
-      tgt.hLa += 0.22 * Math.sin(time * 3.7); tgt.hLe += 0.18 * Math.cos(time * 3.7);
-      tgt.hRa += 0.22 * Math.sin(time * 3.3 + 1.3); tgt.hRe += 0.18 * Math.cos(time * 3.3 + 1.3);
+      // (P7: small now: the arms' own motion is Shredders' loops)
+      // a spin's wrap and a grab's start are held (SpinStraightLow, startIndy barely move): there the arms keep a little more of the circle
+      const dr = trickKind === 'spin' || held ? 3.4 : phase === 'prepland' ? 2.6 : 1;
+      tgt.hLa += 0.06 * dr * Math.sin(time * 3.7); tgt.hLe += 0.05 * dr * Math.cos(time * 3.7);
+      tgt.hRa += 0.06 * dr * Math.sin(time * 3.3 + 1.3); tgt.hRe += 0.05 * dr * Math.cos(time * 3.3 + 1.3);
     }
     return phase;
   }
@@ -399,7 +419,7 @@ function limitArms(pose, prev, dt, first) {
     pose.setQ(b, _p[0], _p[1], _p[2], _p[3]);
   }
 }
-const _arc = { a: 0, e: 0, r: 0 };
+const _arc = { a: 0, e: 0, r: 0 }, _h = [0, 0, 0, 0, 0, 0];
 /** The hands of `p` (hLx..hRz) as arcs (hLa, hLe, hLr, ...) into `o` (default: p itself). */
 function arcOf(p, o = p) {
   toArc('L', p.hLx, p.hLy, p.hLz, _arc); o.hLa = _arc.a; o.hLe = _arc.e; o.hLr = _arc.r;
