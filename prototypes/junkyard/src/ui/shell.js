@@ -8,7 +8,7 @@
 //   lean   a LEAN arrow on a rail; success = changing the rail style by leaning
 import { SPOTS } from '../sim/score.js';
 import { BAR } from '../config.js';
-import { MAP_ID, OTHER_MAP, setMapAndReload } from '../park/map.js';
+import { MAP_ID, NEXT_MAP, labelOf, setMapAndReload } from '../park/map.js';
 
 const CSS = `
 #hud .title { position: absolute; left: 50%; top: 9%; transform: translateX(-50%) rotate(-5deg); text-align: center; transition: opacity 0.3s, transform 0.3s; white-space: nowrap; }
@@ -62,11 +62,11 @@ export function writeSave(data, storage = globalThis.localStorage) {
 }
 
 /** The part of the save one map owns: map 1 keeps today's fields on the save itself (its shape never changes); the glacier
- *  keeps { best, spots, tags } in save.maps.glacier, created on first use. Hints and settings stay shared. */
+ *  keeps { best, spots, tags } in save.maps.glacier (and map 3 in save.maps.indy540), created on first use. Hints and settings stay shared. */
 export function progressOf(save, mapId) {
-  if (mapId !== 'glacier') return save;
+  if (mapId === 'junkyard' || !mapId) return save;
   const maps = (save.maps = save.maps && typeof save.maps === 'object' ? save.maps : {});
-  const g = (maps.glacier = maps.glacier && typeof maps.glacier === 'object' ? maps.glacier : {});
+  const g = (maps[mapId] = maps[mapId] && typeof maps[mapId] === 'object' ? maps[mapId] : {});
   if (!(g.best > 0)) g.best = 0;
   g.spots = g.spots && typeof g.spots === 'object' ? g.spots : {};
   g.tags = Array.isArray(g.tags) ? g.tags : [];
@@ -125,8 +125,8 @@ export function createShell(hud, { title = true, save = loadSave() } = {}) {
   const tapEl = add('<div class="hint tap">TAP</div>');
   const flickEl = add('<div class="hint flick"><b>&#8679;</b>FLICK</div>');
   const leanEl = add('<div class="hint lean"><b>&#8678;</b> LEAN <b class="r">&#8680;</b></div>');
-  const mapChip = add(`<button class="mapchip">MAP: <b>${MAP_ID.toUpperCase()}</b> &#9656; ${OTHER_MAP(MAP_ID).toUpperCase()}</button>`);
-  mapChip.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); setMapAndReload(OTHER_MAP(MAP_ID)); });
+  const mapChip = add(`<button class="mapchip">MAP: <b>${labelOf(MAP_ID)}</b> &#9656; ${labelOf(NEXT_MAP(MAP_ID))}</button>`);
+  mapChip.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); setMapAndReload(NEXT_MAP(MAP_ID)); });
   const progress = () => progressOf(save, MAP_ID);
   const bestEl = titleEl.querySelector('.best');
   const setBest = () => { const b = progress().best; bestEl.style.display = b > 0 ? '' : 'none'; bestEl.firstChild.textContent = `BEST LINE ${Math.round(b).toLocaleString('en-US')}`; };

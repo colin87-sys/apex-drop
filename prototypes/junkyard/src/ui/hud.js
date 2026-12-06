@@ -11,7 +11,7 @@
 //   lower centre the trick name while it turns, under the rider
 // Style: slanted ink-black chips with white text, one accent per trick family (cyan spins, pink flips, lime grabs,
 // orange rails; gold for gaps and pops).
-import { MAP_ID, OTHER_MAP, setMapAndReload } from '../park/map.js';
+import { MAP_ID, NEXT_MAP, labelOf, setMapAndReload } from '../park/map.js';
 import { FEEL } from '../config.js';
 import { BAR_CSS, BAR_HTML, createBarView } from './timingBar.js';
 import { CIRCLE_CSS, circleHtml, createPeakView, createRingView } from './timingCircles.js';
@@ -396,8 +396,8 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = fal
   window.addEventListener('jj:feel', (e) => feelLabel(e.detail));
   // maps: the other map, from the pause menu. A change of map reloads the page (every park module caches its map at load)
   const mapBtn = $('.map');
-  mapBtn.textContent = `MAP: ${MAP_ID.toUpperCase()}`;
-  mapBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); setMapAndReload(OTHER_MAP(MAP_ID)); });
+  mapBtn.textContent = `MAP: ${labelOf(MAP_ID)}`;
+  mapBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); setMapAndReload(NEXT_MAP(MAP_ID)); });
   // v2-circles2 A2: the three settings cycle on a press (game.js keeps and saves them)
   const setBtns = [...root.querySelectorAll('.paused .settings button')];
   for (const b of setBtns) b.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onSetting && onSetting(b.dataset.k); });
