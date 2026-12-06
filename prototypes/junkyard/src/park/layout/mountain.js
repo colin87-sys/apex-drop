@@ -104,6 +104,8 @@ export const TERRAFORM = [
   // pipe plan P5 (section 3): The Trough levelled across, so both lips stand 6 m over its floor (the floor fell
   // 0.067 to the right: the left lip stood 7.1 m over the centre line, the right 5.1 m). It ends at pz 1130 (blended
   // to 1132): past it the pipe's exit keeps its old fall, which takes the yard line to the S-Bend TRR1
+  { id: 'YG-LEVEL-FRAME', kind: 'level', px0: -162, px1: -139, pz0: 574, pz1: 618 },
+  { id: 'YG-LEVEL-CANTEEN', kind: 'level', px0: -157, px1: -143, pz0: 640, pz1: 680 },
   { id: 'TROUGH-LEVEL', kind: 'level', px0: -101, px1: -69, pz0: 950, pz1: 1130 },
   ...[
     ['RO1', 0, 20, 8, 6, 0.9], ['RO2', -52, 132, 10, 8, 1.2], ['RO3', 62, 118, 10, 8, 1.2],

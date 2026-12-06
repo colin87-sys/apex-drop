@@ -15,6 +15,7 @@ import * as TP from './toppark.js';
 import * as LU from './luge.js';
 import * as CL from './clusters.js';
 import * as LD from './lanedress.js';
+import * as YG from './yardgaps.js';
 import { THEMES, LANE_WINDOW as TH_LANE_WINDOW, SPLIT_SIGNS as TH_SPLIT_SIGNS } from './themes.js';
 import { ISLANDS, ZONE_IDENTITY as ID_ZONE_IDENTITY } from './identity.js';
 import { scatter } from '../scatter.js';
@@ -36,6 +37,7 @@ export { SLOPE_KNOTS, GARDEN_DECK, GARDEN_LAP_GATE, TOW_RELEASE_AIM, kickerSpan,
 // step 2's speed table was measured on (tests/speed.test.mjs).
 const BARE = typeof process !== 'undefined' && process.env?.JJ_BARE_LANE === '1';
 const ZONE_MODULES = BARE ? [G] : [MAST, BF, BT, YD, CT, FK, TP, TR, LU, PL, G, LS, CL,
+  YG,
   LD, // lane themes L4: the lane signs (lanedress.js)
 ];
 const all = (key) => ZONE_MODULES.flatMap((m) => m[key] || []);
@@ -144,6 +146,9 @@ const branch = (from, pts, to) => {
   return [...m.slice(0, i + 1), ...pts, ...(to ? m.slice(j) : [])];
 };
 const yardFrom = (z) => LINES.yard.slice(LINES.yard.findIndex(([, pz]) => pz === z));
+const yardTo = (z) => LINES.yard.slice(0, LINES.yard.findIndex(([, pz]) => pz === z) + 1);
+const SID_TOP = [...yardTo(398), [-115, 436], [-124, 452], [-136, 468], [-145, 482], [-145, 506], [-146, 520]];
+const SID_END = [[-150, 632], [-150, 648], [-150, 677], [-150, 690], [-148, 700], [-144, 716], [-138, 734], [-128, 754], ...yardFrom(763.5)];
 LINES.forkLeft = [...branch([-30, 826], [[-36, 866], [-50, 878], [-56, 886], [-62, 894], [-68, 904], [-78, 918], [-90, 934], [-97, 946], [-99, 954], [-85, 970]]), ...yardFrom(1152)];
 LINES.blockLeft = branch([0, 488], [[-6, 512], [-13, 532], [-16, 566], [-28, 600], [-28, 612], [-37.5, 642], [-37.5, 656], [-31, 670], [-27, 684], [-20, 706], [-17.4, 729], [-14, 752], [0, 777]], [-28.5, 780]);
 // lane themes L2 (X2): blockRight is Scaffold Alley, the STREET way: the Crossroads bar CRA2, the sub-lane bar BTA24,
@@ -168,6 +173,9 @@ LINES.gut = courtsCut([92, 146], [[125, 175], [136, 190], [136, 206], [136, 240]
 // lane themes L2 (FABLE-LANE-THEMES-PLAN 4.1, X1): the main line (AIR) takes the Sawblade PLK5 in the flow section;
 // the pad to the cannon rail (today's main route) is the STREET way, provingRight. provingMiddle is gone.
 LINES.provingRight = branch([8, 989], [[14, 998], [14, 1035], [4, 1056]], [0, 1082]);
+LINES.sidings = [...SID_TOP, [-147, 536], [-147, 552], [-147, 566], [-155.5, 579], [-155.5, 587.5], [-155.5, 608.5], [-155.5, 616], ...SID_END];
+LINES.frameGap = [...SID_TOP, [-147, 536], [-147, 552], [-147, 566], [-145.5, 578], [-145.5, 587.5], [-145.5, 612], ...SID_END];
+LINES.yardCross = [...yardTo(520), [-116, 527], [-122, 536], [-128.5, 543.15], [-137.5, 549.45], [-142.2, 552.75], [-150.5, 558.55], [-154.8, 564], [-155.5, 570], [-155.5, 587.5], [-155.5, 608.5], [-155.5, 616], ...SID_END];
 
 // Lane themes L4: the painted lane lines (layout/lanedress.js LANE_PAINT), sampled every 2 m along their line and
 // moved `off` m to the rider's right: { id, theme, colour, width, pts: [[px, pz], ...] }.

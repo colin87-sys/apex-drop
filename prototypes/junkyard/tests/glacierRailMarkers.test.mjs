@@ -61,5 +61,5 @@ test('M5: colours: each kind has its style, every colour is in the renderer pale
 });
 test('M6: map 1 is untouched: its rails have no `exit` (zone at the last 3.5 m of the path)', () => {
   const out = execFileSync(process.execPath, ['-e', "process.env.JJ_MAP='junkyard';import('./src/park/layout.js').then(m=>console.log(JSON.stringify([m.RAILS.length,m.RAILS.filter(r=>r.exit!==undefined).length])))"], { cwd: new URL('..', import.meta.url).pathname, env: { ...process.env, JJ_MAP: 'junkyard' } }).toString().trim();
-  assert.deepEqual(JSON.parse(out), [170, 0]);
+  assert.deepEqual(JSON.parse(out), [173, 0]);
 });
