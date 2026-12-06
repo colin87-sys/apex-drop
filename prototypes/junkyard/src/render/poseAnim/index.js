@@ -16,6 +16,7 @@ import { qnlerp, ikFootToMount, riderWorld, qrot, qinv } from '../../vendor/apex
 import { POSEANIM } from '../../config.js';
 import { createChannels, NAMES } from './channels.js';
 import { toArc } from './arms.js';
+import { ARM_BALANCE as AB } from './shredArmData.js';
 import { POSES, RIDE, GRABS, GRAB_BODY } from './poses.js';
 import { solvePose } from './solve.js';
 import { capture } from './capture.js';
@@ -45,6 +46,8 @@ function sampleFrames(tab, u, out) {
 const _pr = {};
 /** s: (P12) a grab's copied body and board are all out by GRAB_OUT[0] before touchdown, over GRAB_OUT[1] */
 export const GRAB_OUT = [0.12, 0.3];
+/** (plan step 3) the arm balance layer: the counter's full turn rate (deg/s), the compression's fade (s), the noise's weight */
+export const BAL = { FULL: 500, COMP: 0.3, NOISE: 1 };
 const RAIL_LOOP = 0.33; // s: one turn of their rail loops
 /** s: one turn of Shredders' ArmIdleAir loop, and of a spin's wrapped arms (P7) */
 export const ARM_LOOP = { IDLE: 1.5, SPIN: 0.9 };
@@ -286,6 +289,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       }
     }
     if (!cap) responses(dt, s, air, tr);
+    balance(dt, s, air, cap);
     if (cap && !s.switch) { groundT = 99; spotW = 0; spotV = 0; } else look(dt, s, air, tr);
     for (const n of NAMES) if (want[n] !== undefined) tgt[n] = want[n];
     arcOf(want, tgt);
@@ -332,6 +336,35 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
     // a pop held on a wall, a graze: a dip
     if (dipT < 0.3) { const d = Math.sin(Math.PI * dipT / 0.3) * dipK; want.hipY -= 0.07 * d; want.squash += 0.06 * d; }
   }
+
+  // (plan step 3) Shredders' arm balance layer (8050_ArmBalance) on top of every pose's own arms: the hands wander
+  // (ArmNoise) on the snow and on rails, rise on a landing or a rail lock (ArmCompression, out over BAL.COMP s), and
+  // swing against the figure's turn (ArmRotationCounterLeft / Right, in full at BAL.FULL deg/s: their weight's input
+  // is in code we do not have, so that rate is a stand-in). Not on a held grab (the hand is on the board).
+  let balYaw = null, balRate = 0, lockT = 9;
+  const _bn = [0, 0, 0, 0, 0, 0];
+  function balance(dt, s, air, cap) {
+    lockT += dt;
+    if (cap === 'rail' && phaseWas !== 'rail') lockT = 0;
+    phaseWas = cap === 'rail' ? 'rail' : air ? 'air' : 'snow';
+    // the figure's turn: the trick's spin in the air, the body's and the board's own yaw on the snow and the rail
+    const y = ch.x.yaw + ch.x.bYaw;
+    const own = balYaw === null || dt <= 0 ? 0 : wrapA(y - balYaw) / dt * 180 / Math.PI; balYaw = y;
+    const rate = (air && s.tp ? s.tp.omega || 0 : 0) + own;
+    balRate += (rate - balRate) * Math.min(1, dt / 0.1);
+    if (held) return;
+    const add = (o, w) => { want.hLx += o[0] * w; want.hLy += o[1] * w; want.hLz += o[2] * w; want.hRx += o[3] * w; want.hRy += o[4] * w; want.hRz += o[5] * w; };
+    const turn = clamp(balRate / BAL.FULL, -1, 1);
+    if (turn > 0) add(AB.left, smooth01(turn)); else if (turn < 0) add(AB.right, smooth01(-turn));
+    const comp = Math.max(landT < BAL.COMP ? 1 - smooth01(landT / BAL.COMP) : 0, lockT < BAL.COMP ? 1 - smooth01(lockT / BAL.COMP) : 0);
+    if (comp > 0) add(AB.compression, comp);
+    if (!air) {
+      const n = AB.noise, x = (time / AB.loop % 1) * n.length, i = Math.floor(x), f = smooth01(x - i), a = n[i], b = n[(i + 1) % n.length];
+      for (let k = 0; k < 6; k++) _bn[k] = a[k] + (b[k] - a[k]) * f;
+      add(_bn, BAL.NOISE);
+    }
+  }
+  let phaseWas = 'snow';
 
   // the look: the head (and on a switch line the chest) turned onto the travel. The travel in the figure's space is the
   // pivot's rotation undone from the holder's forward; the hips' yaw (which no look moves) is read off the last solved
