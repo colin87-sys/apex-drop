@@ -1436,3 +1436,53 @@ export const FLOWLAYER = {
   OWN_T: 0.15, OWN_T_AIR: 0.40, // s: the ownership spring on the snow, in the air (0.30 was needed for J4)
   DEBUG: false, // ?flowdebug=1: the phase, stretch and ownership on the HUD
 };
+
+// ---- The trick layer (FABLE-TRICK-JUMP-LANDING-ANIMATION-PLAN.md 4; src/render/trickFlow.js) ----
+// The rotating air, the grab's timing, the take-off's throw, the head's aim and the reach and the graded landing, as one pure
+// module the animator reads from; `?tricklayer=0` gives back today's body exactly. STAGE (1 to 6) lets each PR apply only its
+// phases, as FLOWLAYER.STAGE did: 1 the module steps and owns nothing, 2 the head, 3 the landing, 4 the rotation, 5 the grabs, 6 the
+// take-off. GAIN scales every offset from its neutral (?trickgain=, 0.6 to 1.6) before the safety clamps. Deleted with the flag in T8.
+export const TRICKLAYER = {
+  ON: true, STAGE: 1, GAIN: 1.0, GAIN_MIN: 0.6, GAIN_MAX: 1.6,
+  DEBUG: false, // ?trickdebug=1: the phase, tuck, pull and gain on the HUD
+  // the tuck curve over the rotation (4.3)
+  TUCK_IN: 0.16, TUCK_ZETA: 0.9, // s, the spring that brings the tuck in
+  OPEN_MIN: 0.18, OPEN_MAX: 0.34, OPEN_SHARE: 0.3, // s: the open's length, a share of the trick's length
+  FILL_RATE_MIN: 90, // deg/s: the rate floor `te` is read at
+  TUCK: { spin: 0.76, cork: 0.70, rodeo: 0.70, flip: 0.64 }, // the stretch asked at the tuck's hold (the plain air's is FLOWLAYER.AIR_STRETCH)
+  TUCK_HOLD_EXTRA: -0.04, HOLD_RATE: 600, // a held trick (over HOLD_RATE deg/s) tucks tighter
+  TUCK_PITCH: { spin: 0.10, cork: 0.20, rodeo: 0.14, flip: 0.30 }, // rad, added to the air's pitch
+  TUCK_W: { spin: 0.6, cork: 0.85, rodeo: 0.85, flip: 1.0 }, // the flip-tuck clip's weight at the full tuck
+  SPIN_ARMS_W: { spin: 0.5, cork: 0.3, rodeo: 0, flip: 0 }, // the spin clips' weight
+  OPEN_STRETCH: 1.00, OPEN_PITCH: 0.02, SPREAD: 0.85, SPREAD_T: 0.22, SPREAD_ZETA: 0.5,
+  SHORT_FROM: 0.35, SHORT_SPAN: 0.4, // s: a trick under SHORT_FROM s long gets none of its depth, over FROM + SPAN all of it
+  TRAIL: 0.314, TRAIL_W: 14, TRAIL_ZETA: 0.45, TRAIL_RATE: 400, // rad: the arms hang back about the body's up axis (18 deg); the spring
+  CHECK: 0.28, CHECK_AT: 0.12, CHECK_T: 0.3, // rad (16 deg): the chest against the turn as it stops, keyed on `te`
+  // the throw (4.4)
+  WIND: 0.244, WIND_T: 0.07, THROW_T: 0.25, LEAD_THROW: 0.454, LEAD: 0.21, BOARD_TRAIL: 0.21, // rad (14, 26, 12 deg)
+  TIER_K: [0.6, 0.8, 1.0, 1.2], // LATE, POPPED, SET, WOUND
+  FLIP_WIND: 0.175, // rad: a flip's chest and head back before the chin comes in
+  RAIL_OUT_T: 0.4, PIPE_K: 0.5,
+  // the head (4.5)
+  HEAD_YAW_MAX: 1.4, SPOT_CONE: 1.745, SPOT_OMEGA_MAX: 500, HEAD_LEAD: 0.61, SPOT_LAST: 0.6, // rad, rad, deg/s, rad, s
+  HEAD_PITCH: [-0.785, -0.175], HEAD_PITCH_NONE: -0.436, HEAD_FLIP_IN: 0.35, HEAD_FLIP_BACK: -0.436, FLIP_CHIN_SHARE: 0.55,
+  SWITCH_OPEN: 0.436, // rad: riding or landing switch, the chest opens toward the travel by this much
+  // the grab (4.6)
+  PULL_T: 0.16, HAND_DELAY: 0.05, PEAK_OVER: 1.10, PEAK_ZETA: 0.55, PEAK_T: 0.2, PULL_AIR_FROM: 0.45, PULL_AIR_SPAN: 0.45,
+  UNWIND_AT: 0.57, UNWIND_T: 0.5, READY_KNEE: 0.02, READY_HAND: 0.05,
+  // before landing (4.7)
+  REACH_AT: 0.5, REACH_RAMP: 0.25, REACH_STRETCH: 0.97, SOFT_AT: 0.12, SOFT_STRETCH: 0.92, REACH_PITCH: 0.14, REACH_SPREAD: 0.75, REACH_MIN_AIR: 0.8, LEVEL_T: 0.2,
+  // the absorb by grade (4.7): bottom stretch asked, the way down (s), the spring's damping, the spine added (rad), the squash share, the hold (s), the way up (s), the rebound
+  LAND: {
+    STOMPED: { bottom: 0.60, down: 0.08, settle: 0.04, zeta: 0.9, spine: 0.38, squash: 1.0, hold: 0.12, up: 0.25, rebound: 1.04, reboundAt: 0.38, reboundZeta: 0.55 },
+    GOOD: { bottom: 0.66, down: 0.12, settle: 0.06, zeta: 0.8, spine: 0.30, squash: 0.75, hold: 0.22, up: 0.30, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
+    PERFECT: { bottom: 0.70, down: 0.16, settle: 0.06, zeta: 0.8, spine: 0.22, squash: 0.5, hold: 0.30, up: 0.30, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
+    CLEAN: { bottom: 0.70, down: 0.16, settle: 0.06, zeta: 0.8, spine: 0.22, squash: 0.5, hold: 0.30, up: 0.30, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
+    SKETCHY: { bottom: 0.62, down: 0.18, settle: 0.07, zeta: 0.5, spine: 0.30, squash: 0.7, hold: 0.20, up: 0.70, rebound: 1, reboundAt: 0, reboundZeta: 0.5 },
+    HARD: { bottom: 0.56, down: 0.20, settle: 0.06, zeta: 0.8, spine: 0.42, squash: 1.0, hold: 0.35, up: 0.45, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
+  },
+  BIG_K: 1.15, BIG_AIR: 2.0, // the hop factor continues to this at BIG_AIR s of air (ANIM.BIG_AIR)
+  ROT_DEPTH: 0.03, ROT_SPINE: 0.06, ROT_FULL: 12.566, // rad of stretch and spine at 720 deg landed or more
+  SETTLE_TWIST: 0.314, SETTLE_PER: 0.105, SETTLE_T: 0.35, SETTLE_ZETA: 0.5, // rad (18 deg at most, 6 per 180), the chest's carry-on after a landed rotation
+  FLIP_SETTLE: 0.14, // rad (8 deg) on the pitch axis after a flip
+};

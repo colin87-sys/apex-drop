@@ -18,3 +18,15 @@ test('J51: with the trick layer off the rider jank numbers equal the stored base
   for (const k of Object.keys(now)) if (!(k in base)) bad.push(`${k} is new`);
   assert.equal(bad.length, 0, `${bad.length} numbers moved: ${bad.slice(0, 12).join('; ')}`);
 });
+
+// Stage T1 owns nothing: with the layer ON the numbers are the baseline's too. The later stages move them on purpose (this row goes
+// with the stage that first changes a number).
+test('J51 (T1): with the trick layer on and owning nothing the numbers equal the baseline as well', { skip: !CONFIG.TRICKLAYER || CONFIG.TRICKLAYER.STAGE > 1 }, () => {
+  CONFIG.TRICKLAYER.ON = true;
+  try {
+    const on = baselineOf(fullReport(), groundReport());
+    const bad = [];
+    for (const [k, v] of Object.entries(base)) if (!(k in on) || Math.abs(on[k] - v) > 0.05) bad.push(`${k} ${v} -> ${on[k]}`);
+    assert.equal(bad.length, 0, `${bad.length} numbers moved: ${bad.slice(0, 12).join('; ')}`);
+  } finally { CONFIG.TRICKLAYER.ON = false; }
+});

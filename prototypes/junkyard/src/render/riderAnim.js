@@ -44,8 +44,9 @@
 //   never used             board_bail_faceplant, board_bail_backslam, board_getup (no bail state),
 //                          board_uber_superman, board_uber_onefoot (their feet leave the bindings)
 import { boardPack } from './animPack.js';
-import { LANDFX, TRICK, CARVE, FLOWLAYER } from '../config.js';
+import { LANDFX, TRICK, CARVE, FLOWLAYER, TRICKLAYER } from '../config.js';
 import { createFlowLayer } from './flowLayer.js';
+import { createTrickFlow } from './trickFlow.js';
 import { videoClips } from './riderAnimClips.js';
 import { sampleClip } from '../vendor/apex/library.js';
 import { Pose, maskFor } from '../vendor/apex/pose.js';
@@ -314,6 +315,8 @@ export function createRiderAnim() {
   let land = null, airTotal = 0, stompRow = 0;
   let lastSide = 1;
   // ---- the flow layer (FABLE-FLOW-LAYER-PORT-PLAN 2.3, 2.4): see applyFlow() ----
+  const tflow = createTrickFlow(), trickInfo = tflow.out;
+  let lastTrickSign = 1;
   const flow = createFlowLayer(), ownSp = spring(), stageSp = spring(), armSp2 = spring();
   const flowInfo = { phase: 'ground', stretch: 1, own: 0, apply: 0, refH: 0, refP: 0, hipNow: 0, hipWant: 0, pitchNow: 0, pitchWant: 0 };
   const refMix = spring(1), yieldSp = spring(1); let refFrozen = false, frozenH = 0, frozenP = 0;
@@ -452,6 +455,7 @@ export function createRiderAnim() {
       switch (e.type) {
         case 'takeoff':
           if (FLOWLAYER.ON) flow.takeoff(e.kind);
+          if (TRICKLAYER.ON) tflow.takeoff({ kind: e.kind, air: e.air || 0, tier: e.tier ? ['LATE', 'POPPED', 'SET', 'WOUND'].indexOf(String(e.tier).toUpperCase()) : 2, wind: e.set && e.set.wind ? e.set.wind : 0 });
           airTotal = e.air || 0;
           endLand(0.12);
           if (e.kind === 'push') { play('board_push_off', { fadeIn: 0.04, fadeOut: 0.15 }); break; }
@@ -485,6 +489,7 @@ export function createRiderAnim() {
           if (FLOWLAYER.ON) {
             const kind = e.cased ? 'HARD' : e.stomp === 'STOMPED' ? 'STOMPED' : e.stomp === 'GOOD' ? 'GOOD' : e.grade;
             flow.land({ kind, impact: e.impact || 0, air: e.airTime ?? airTotal });
+            if (TRICKLAYER.ON) tflow.land({ kind, air: e.airTime ?? airTotal, turned: e.turned || 0, impact: e.impact || 0 });
             // 2.6: the held low ride and the stand-up take their times from the layer (absorb + hold, then the recover); a
             // STOMP's flourish keeps its own time for the arms
             if (land && FLOWLAYER.STAGE >= 2) {
@@ -500,7 +505,8 @@ export function createRiderAnim() {
           break;
         }
         // control review L1: a STOMP touched late (after the land event) still gets its knees-absorb
-        case 'stomp': if (FLOWLAYER.ON && e.late && e.kind === 'STOMPED') flow.stomp(); if (e.late && e.kind === 'STOMPED' && sinkT < 0.5) {
+        case 'stomp': if (FLOWLAYER.ON && e.late && e.kind === 'STOMPED') flow.stomp();
+          if (TRICKLAYER.ON && e.late && e.kind === 'STOMPED') tflow.stomp(); if (e.late && e.kind === 'STOMPED' && sinkT < 0.5) {
           sinkDepth *= ANIM.STOMP_KICK; sinkT = Math.min(sinkT, ANIM.SINK_HOLD * 0.5); if (LANDFX.ON) sinkHold = LANDFX.HOLD.STOMPED;
           // LF2: a late STOMP still holds low and stands up with its flourish
           if (land && !land.standing && land.grade !== 'STOMPED') { stompRow++; land.grade = 'STOMPED'; land.low = FLOWLAYER.ON && FLOWLAYER.STAGE >= 2 ? land.low : ANIM.LAND_LOW.STOMPED; land.out = ANIM.RIDEOUT.STOMPED; land.clip = rideoutClip('STOMPED', land.ev); }
@@ -534,7 +540,7 @@ export function createRiderAnim() {
         case 'pop-held': crouchV -= 0.3; break; // pipe plan P3: a pop taken on a wall compresses the rider
         case 'graze': if (e.how === 'tap' || e.how === 'wire' || e.how === 'roof') crouchV -= 0.25; break;
         case 'tow': if (e.phase === 'on') play('board_gate_hop', { fadeOut: 0.2 }); break;
-        case 'respawn': flow.reset(); hitUntil = -1; pushT = 1.0; stompRow = 0; endLand(0.05); break;
+        case 'respawn': flow.reset(); tflow.reset(); hitUntil = -1; pushT = 1.0; stompRow = 0; endLand(0.05); break;
         case 'celebrate': play('board_celebrate', { mask: upper, fadeIn: 0.1, fadeOut: 0.2 }); break;
         case 'trick-check': checkT = 0; break;
         // active-reload A2: a flourish is the arms' check gesture, off the board
@@ -547,7 +553,9 @@ export function createRiderAnim() {
         case 'trick-start':
           // the pop gives way to the trick: it fades out over POP_CUT from where it is
           if (e.kind !== 'shifty') for (const o of shots) if (o.name === 'board_ollie' || o.name === 'board_nollie') { if (o.t < o.end) { o.end = o.t; o.fadeOut = ANIM.POP_CUT; } }
+          if (TRICKLAYER.ON && e.kind !== 'shifty') tflow.trickStart({ kind: e.kind, sign: lastTrickSign });
           break;
+        case 'grab': if (TRICKLAYER.ON) tflow.grabStart({ peaked: !!e.peaked, lead: 0 }); break;
         default: break;
       }
     },
@@ -558,6 +566,8 @@ export function createRiderAnim() {
     get mirrored() { return mirrored; },
     /** The flow layer's state for the tests, the strips and ?flowdebug=1 (read-only; the same object every call). */
     get flow() { return flowInfo; },
+    /** The trick layer's outputs (FABLE-TRICK-JUMP-LANDING-ANIMATION-PLAN 4.1): read-only; stage T1 steps it and owns nothing. */
+    get trick() { return trickInfo; },
     /** P4: true while the legs swing between the bindings (the feet are off them on purpose). */
     get swapping() { return swapT < ANIM.SWAP_T; },
     /** P3: the ride-out carve's bump on the steer (LF2), for the carve signal (riderFrame reads it, a frame late). */
@@ -566,6 +576,17 @@ export function createRiderAnim() {
       time += dt;
       api.switch = s.switch;
       const tr = s.trick;
+      // ---- the trick layer (FABLE-TRICK-JUMP-LANDING-ANIMATION-PLAN 4.2): stepped first, everything below may read it; stage T1 owns nothing ----
+      if (tr && tr.sign) lastTrickSign = tr.sign < 0 ? -1 : 1;
+      if (TRICKLAYER.ON) {
+        const tg = s.trick, off = s.mode === 'GRIND' || !!s.press || !!s.paused || !!s.lip || time < hitUntil;
+        tflow.step(dt, {
+          mode: off ? 'off' : s.mode === 'AIR' ? 'air' : s.mode === 'RIDE' ? 'ride' : 'off',
+          active: tg ? tg.active : null, sign: tg ? tg.sign : 0, progress: tg ? tg.progress : 0, target: tg ? tg.target : 0, omega: s.tp ? s.tp.omega : 0,
+          canGrow: !!s.canGrow, airT: 0, airLeft: s.airLeft || 0, landLeft: s.landLeft || 0, peak: s.peak || null,
+          grab: !!(tg && tg.grab), grabReach: grab ? Math.max(grab.hands.L.r.x, grab.hands.R.r.x) : 0, switch: !!s.switch, speed: s.speed || 0,
+        });
+      }
       // ---- LF2: the landing's low ride, the stand-up and the carve out ----
       if (land && (s.mode !== 'RIDE' || s.press || s.paused || s.lip)) endLand(0.12);
       let steer = s.steer;
