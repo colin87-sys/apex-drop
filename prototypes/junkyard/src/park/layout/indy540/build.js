@@ -10,7 +10,7 @@
 import { FEATURES as SPEC, FRAME, PAINT } from './data/features.real.js';
 import { MESHES } from './data/meshes.js';
 import { makeMeshes } from '../real/meshes.js';
-import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
+import { makeMeshSurface, meshAddAt, meshTopAt } from '../../meshSurface.js';
 import { worldToMap, hfAt, HF } from '../../heightfield.js';
 import { makeObb, makeHull, obbCorners } from '../../../sim/convex.js';
 import { ADAPT, INDY, designSpeedOf } from './adapt.js';
@@ -73,12 +73,14 @@ function bodyOf(p) {
 }
 
 /** The top of a collider part as triangles in the map frame (for a roof surface or a ground surface). */
+/** A mesh surface with the strict plan tolerance (REVIEW_C fix 3: no phantom tops from sliver triangles; the Glacier's surfaces keep the shared default). */
+const surf = (id, tri) => makeMeshSurface({ id, tri, strict: true });
 function topTriangles(p) {
   if (p.shape === 'mesh') return instanceTriangles(p.mesh, p.matrix);
   if (p.shape === 'hull') return instanceTriangles(p.hull, p.matrix);
   if (p.shape === 'box') { const v = boxCorners(p); return tris9(v, BOX_IDX); }
-  // a sphere: a UV sphere of 96 x 48 (the facets lie inside by under 2 mm at the ball's 3.17 m radius)
-  const s = p.sphere, c = toMap(...s.world_center), R = s.world_radius, NU = 96, NV = 48, pts = [];
+  // a sphere: a UV sphere of 256 x 128 (REVIEW_C fix 6: the facets lie inside by under 0.3 mm at the ball radius of 3.17 m; the rim error of the 96 x 48 mesh was 0.09 m)
+  const s = p.sphere, c = toMap(...s.world_center), R = s.world_radius, NU = 256, NV = 128, pts = [];
   for (let j = 0; j <= NV; j++) { const th = (j / NV) * Math.PI; for (let i = 0; i < NU; i++) { const ph = (i / NU) * 2 * Math.PI; pts.push([c[0] + R * Math.sin(th) * Math.cos(ph), c[1] + R * Math.cos(th), c[2] + R * Math.sin(th) * Math.sin(ph)]); } }
   const idx = [];
   for (let j = 0; j < NV; j++) for (let i = 0; i < NU; i++) { const a = j * NU + i, b = j * NU + ((i + 1) % NU), c2 = (j + 1) * NU + i, d = (j + 1) * NU + ((i + 1) % NU); idx.push(a, b, d, a, d, c2); }
@@ -102,14 +104,62 @@ function afterOf(surface, c, rotDeg) {
   }
   return MAX;
 }
+/** The take-off measured on the exact collider mesh (REVIEW_C fix 4; the spec's `takeoff` block is a 0.25 m raster of it): the lip is the end of the crest (the last point before the surface
+ *  drops away at more than 8 degrees), found on profiles along the heading every 5 mm and refined to 0.05 mm; the lip ends are where the crest ends sideways (the top within 0.1 m of the lip
+ *  height); the record's centre is the crest's midpoint and W its true length. Returns { c: [px, pz], y, W } in the map frame. */
+export function measureLip(surface, c0, rotDeg, W0) {
+  const r = rotDeg * DEG, hx = Math.sin(r), hz = Math.cos(r), lx = hz, lz = -hx, ST = 0.005;
+  const top = (s, o) => { const t = meshTopAt(surface, c0[0] + hx * s + lx * o, c0[1] + hz * s + lz * o); return t > -1e8 ? t : NaN; };
+  const DROP = -Math.tan(8 * DEG);
+  const lipAt = (o) => {
+    let i0 = -1, best = -Infinity, n = Math.round(9 / ST);
+    const y = new Float64Array(n);
+    for (let i = 0; i < n; i++) { const s = -6 + i * ST; y[i] = top(s, o); if (s > -4 && s < 2 && y[i] > best) { best = y[i]; i0 = i; } }
+    if (i0 < 0) return null;
+    let i = i0;
+    while (i + 1 < n && !Number.isNaN(y[i + 1]) && !Number.isNaN(y[i]) && (y[i + 1] - y[i]) / ST > DROP) i++; // forward over the crest to the drop
+    const s0 = -6 + i * ST - ST, N = 400, ds = 2 * ST / N;
+    let k = 0, prev = top(s0, o);
+    while (k < N) { const cur = top(s0 + (k + 1) * ds, o); if (Number.isNaN(cur) || Number.isNaN(prev) || (cur - prev) / ds <= DROP) break; prev = cur; k++; }
+    return s0 + k * ds;
+  };
+  let o = 0, sL = lipAt(o);
+  if (sL === null) return null;
+  let ep = 0, em = 0, yL = NaN;
+  for (let it = 0; it < 3; it++) { // the crest's midpoint, then the lip line through it
+    yL = top(sL - 1e-4, o);
+    const edge = (sign) => { let lo = 0, hi = Math.max(W0, 40); for (let q = 0; q < 34; q++) { const m = (lo + hi) / 2, yy = top(sL - 0.002, o + sign * m); if (!Number.isNaN(yy) && yy > yL - 0.1) lo = m; else hi = m; } return lo; };
+    ep = edge(1); em = edge(-1);
+    const mid = o + (ep - em) / 2, s2 = lipAt(mid);
+    if (s2 === null) break;
+    const moved = Math.abs(mid - o) + Math.abs(s2 - sL);
+    o = mid; sL = s2;
+    if (moved < 1e-5) break;
+  }
+  yL = top(sL - 1e-4, o);
+  const q = 0.3 * (ep + em), sp = lipAt(o + q), sm = lipAt(o - q); // the lip line's tilt against the perpendicular of the heading
+  return { c: [c0[0] + hx * sL + lx * o, c0[1] + hz * sL + lz * o], y: yL, W: ep + em, tilt: sp !== null && sm !== null ? Math.atan2(sp - sm, 2 * q) / DEG : 0 };
+}
 function gkick(rec, surface) {
   const t = rec.takeoff, ds = designSpeedOf(rec);
   const c = [t.lip_map[0], t.lip_map[1]], rot = rotOf(rec.heading_deg);
   return {
-    id: rec.id, name: `${rec.id} ${rec.scene_name}`, c, L: t.ramp_length_above_snow_m, W: t.top_width_m, H: Math.max(0, t.lip_above_ground_m.at_lip), lip: t.takeoff_angle_deg,
+    id: rec.id, name: `${rec.id} ${rec.scene_name}`, c, L: t.ramp_length_above_snow_m, W: t.top_width_m, H: t.lip_above_ground_m.at_lip, lip: t.takeoff_angle_deg,
     rot, v: ds.v, vReal: ds.vReal, after: afterOf(surface, c, rot), alt: false, zone: 'indy540', noProps: true, turned: true, mesh: true,
     exact: rec.grade === 'EXACT', approx: approxOf(rec), grade: rec.grade, src: rec.id, lipY: t.lip_map[2],
   };
+}
+/** After every surface is built: cut each kicker's lip, W and H from its own exact mesh (measureLip); H is the lip's height over the ground under it (the terrain, or a lower surface of anything else there). */
+function cutKickers(pending, others) {
+  for (const { k, surface, row } of pending) {
+    let m = measureLip(surface, k.c, k.rot, k.W);
+    if (!m) continue;
+    if (Math.abs(m.tilt) > 0.02) { k.rot -= m.tilt; m = measureLip(surface, m.c, k.rot, m.W) || m; } // the crest is a hair off the spec's heading (PK18, 0.067 degrees): the heading is the crest's perpendicular
+    let g = hfAt(m.c[0], m.c[1]);
+    for (const o of others) { if (o.surface === surface) continue; const t = meshTopAt(o.surface, m.c[0], m.c[1]); if (t > -1e8 && t < m.y - 0.05 && t > g) g = t; }
+    k.c = m.c; k.W = m.W; k.H = m.y - g; k.lipY = m.y; k.after = afterOf(surface, k.c, k.rot);
+    row.notes = `design speed ${k.v} m/s (real ${k.vReal}); take-off angle ${k.lip} degrees; lip ${k.H.toFixed(2)} m above the ground, W ${k.W.toFixed(3)} m (cut from the collider mesh)`;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -162,13 +212,14 @@ function zoneBands() {
 }
 export const ZONE_BANDS = zoneBands();
 
-const mkRoof = (id, tri, solid) => ({ id, surface: makeMeshSurface({ id, tri }), solid, tri });
+const mkRoof = (id, tri, solid) => ({ id, surface: surf(id, tri), solid, tri });
 export const BOX_FACES = BOX_IDX;
+
 export function build() {
   const M = []; // manifest
   const row = (r, o) => M.push({ id: r.id, cls: r.cls, kind: r.kind || null, grade: r.grade, specGrade: r.spec_grade || r.grade, approx: approxOf(r), reason: r.reason || '', status: 'built', as: null, ref: null, notes: '', ...o });
   const KICKERS = [], MESH_SURFACES = [], ROOFS = [], SOLIDS3D = [], SOFTS = [], RAILS = [], FLAGS = [], PROPS = [], MARKERS = [], VISUALS = [];
-  const COPING = [];
+  const COPING = [], PENDING_K = [];
   const cnt = (o, k) => { o[k] = (o[k] || 0) + 1; };
 
   for (const r of SPEC) {
@@ -186,13 +237,14 @@ export function build() {
       const gp = live.filter((p) => p.shape === 'mesh');
       let surface = null;
       for (const p of gp) {
-        const tri = topTriangles(p), s = makeMeshSurface({ id: r.id, tri });
+        const tri = topTriangles(p), s = surf(r.id, tri);
         if (p.role === 'ground') MESH_SURFACES.push(s); else ROOFS.push({ id: r.id, surface: s, solid: false, tri });
         surface = surface || s;
       }
       if (r.cls === 'QP') { row(r, { as: 'mesh surface (quarter wall; drawn as a steep face)', ref: r.id, notes: `max wall slope ${r.takeoff?.quarter?.max_wall_slope_deg} degrees (under the 60 degree snow limit)` }); continue; }
       const k = gkick(r, surface); KICKERS.push(k);
-      row(r, { as: `mesh kicker (${gp[0].role})`, ref: k.id, notes: `design speed ${k.v} m/s (real ${k.vReal}); take-off angle ${k.lip} degrees; lip ${k.H.toFixed(2)} m above the ground` });
+      row(r, { as: `mesh kicker (${gp[0].role})`, ref: k.id, notes: '' });
+      PENDING_K.push({ k, surface, row: M[M.length - 1] });
       continue;
     }
     // ---- snow bodies, bridges, panel: roof meshes (rides on top, passes beneath) ----
@@ -212,7 +264,7 @@ export function build() {
       const used = [];
       live.forEach((p, i) => {
         const id = `${r.id}.${i}`;
-        if (p.role === 'ground') { MESH_SURFACES.push(makeMeshSurface({ id, tri: topTriangles(p) })); used.push('ground hull'); return; }
+        if (p.role === 'ground') { MESH_SURFACES.push(surf(id, topTriangles(p))); used.push('ground hull'); return; }
         const cls = p.overhead ? 'overhead' : 'solid';
         if (p.rideable_top) ROOFS.push(mkRoof(id, topTriangles(p), !SNOWY.has(r.cls)));
         if (p.shape === 'mesh') { used.push('roof mesh'); return; } // a sheet (panels, billboard faces): a top, no body
@@ -259,6 +311,7 @@ export function build() {
     }
     row(r, { status: 'not built', reason: 'no rule for this class' });
   }
+  cutKickers(PENDING_K, [...MESH_SURFACES.map((surface) => ({ surface })), ...ROOFS]);
   // SOLIDS3D 'capsule2': a capsule with two ends is a plain engine capsule (colliders.js `cap`)
   for (const s of SOLIDS3D) if (s.shape === 'capsule2') { s.shape = 'capsule'; s.body = { shape: 'capsule', a: s.a, b: s.b, r: s.r }; delete s.a; delete s.b; delete s.r; }
 

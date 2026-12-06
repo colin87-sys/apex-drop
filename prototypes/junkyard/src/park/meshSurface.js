@@ -16,13 +16,14 @@
 export const CELL = 2;
 export const EDGE = 1e-6;
 export const MARGIN = 1e-3;
+const STEEP_NY = 0.3;
 const MIN_AREA2 = 1e-12; // twice the plan area under which a triangle is vertical in plan
 
-export function makeMeshSurface({ id, tri }) {
+export function makeMeshSurface({ id, tri, strict = false }) {
   const n = Math.floor(tri.length / 9);
   // per triangle, the barycentric form (Float64): weights l1, l2 from the point, l3 = 1 - l1 - l2, and the three heights
   const bar = new Float64Array(n * 12); // cx, cz, a, b, c, d, yA, yB, yC, t1, t2, t3  (l1 = a (px-cx) + b (pz-cz), l2 = c (px-cx) + d (pz-cz); t = -MARGIN / altitude)
-  const live = new Uint8Array(n);
+  const live = new Uint8Array(n), wall = new Uint8Array(n);
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (let t = 0; t < n; t++) {
     const o = t * 9;
@@ -30,6 +31,11 @@ export function makeMeshSurface({ id, tri }) {
     const den = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
     if (Math.abs(den) < MIN_AREA2) continue; // no plan area
     live[t] = 1;
+    if (strict) { // a face steeper than STEEP_NY (normal's y under 0.3, about 73 degrees) is a wall: the 1 mm loose margin never lifts a point onto it (it is not a top)
+      const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      if (Math.abs(ny) < STEEP_NY * Math.hypot(nx, ny, nz)) wall[t] = 1;
+    }
     const k = t * 12, ad = Math.abs(den);
     bar[k + 9] = -MARGIN * Math.hypot(bx - cx, bz - cz) / ad; bar[k + 10] = -MARGIN * Math.hypot(cx - ax, cz - az) / ad; bar[k + 11] = -MARGIN * Math.hypot(ax - bx, az - bz) / ad;
     bar[k] = cx; bar[k + 1] = cz; bar[k + 2] = (bz - cz) / den; bar[k + 3] = (cx - bx) / den; bar[k + 4] = (cz - az) / den; bar[k + 5] = (ax - cx) / den;
@@ -56,7 +62,7 @@ export function makeMeshSurface({ id, tri }) {
   for (let c = 0; c < nx * nz; c++) count[c + 1] += count[c];
   const list = new Int32Array(count[nx * nz]), fill = count.slice(0, nx * nz);
   each((c, t) => { list[fill[c]++] = t; });
-  return { id, n, tri, bar, cellStart: count, cellTris: list, x0, x1, z0, z1, nx, nz, inv: 1 / CELL, live: live.reduce((a, b) => a + b, 0) }; // live = triangles with plan area
+  return { id, n, tri, strict, wall, bar, cellStart: count, cellTris: list, x0, x1, z0, z1, nx, nz, inv: 1 / CELL, live: live.reduce((a, b) => a + b, 0) }; // live = triangles with plan area
 }
 
 // does the plan triangle (a, b, c) touch the rectangle [rx0, rx1] x [rz0, rz1]? (separating-axis test with a small tolerance: a list may be
@@ -76,6 +82,16 @@ function touches(ax, az, bx, bz, cx, cz, rx0, rz0, rx1, rz1) {
   return true;
 }
 
+// plan distance from the point to the triangle at tri[o..o+8] is at most MARGIN (the point is outside it: the distance to its nearest edge)
+function withinMargin(tri, o, px, pz) {
+  for (let e = 0; e < 3; e++) {
+    const a = o + e * 3, b = o + ((e + 1) % 3) * 3, ax = tri[a], az = tri[a + 2], dx = tri[b] - ax, dz = tri[b + 2] - az, l2 = dx * dx + dz * dz;
+    const t = l2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / l2)) : 0;
+    if (Math.hypot(px - ax - dx * t, pz - az - dz * t) <= MARGIN) return true;
+  }
+  return false;
+}
+
 /** The highest plane height among the triangles of the point's cell that contain the point in plan; -Infinity if none. */
 export function meshTopAt(o, px, pz) {
   if (px < o.x0 - MARGIN || px > o.x1 + MARGIN || pz < o.z0 - MARGIN || pz > o.z1 + MARGIN) return -Infinity;
@@ -89,6 +105,7 @@ export function meshTopAt(o, px, pz) {
     if (l1 < bar[q + 9] || l2 < bar[q + 10] || l3 < bar[q + 11]) continue; // more than MARGIN outside an edge
     let y = l1 * bar[q + 6] + l2 * bar[q + 7] + l3 * bar[q + 8];
     if (l1 >= -EDGE && l2 >= -EDGE && l3 >= -EDGE) { if (y > top) top = y; continue; }
+    if (o.strict && (o.wall[list[k]] || !withinMargin(o.tri, list[k] * 9, px, pz))) continue; // `strict` (540 INDY): not a wall face, and the point must really lie within MARGIN of the triangle in plan, not only of its three edge lines
     const lo = Math.min(bar[q + 6], bar[q + 7], bar[q + 8]), hi = Math.max(bar[q + 6], bar[q + 7], bar[q + 8]);
     y = y < lo ? lo : y > hi ? hi : y;
     if (y > loose) loose = y;

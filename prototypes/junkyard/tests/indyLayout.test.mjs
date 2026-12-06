@@ -33,7 +33,8 @@ test('kickers: one per non-duplicate PK, AJ and JUMP record, from the spec takeo
   assert.equal(L.KICKERS.length, want.length);
   for (const k of L.KICKERS) {
     const r = recs.find((x) => x.id === k.id), t = r.takeoff;
-    assert.equal(k.c[0], t.lip_map[0]); assert.equal(k.c[1], t.lip_map[1]); assert.equal(k.lip, t.takeoff_angle_deg);
+    // (REVIEW_C fix 4: the lip is cut from the exact collider mesh, not the spec's 0.25 m raster: it lies within 1.5 m of the spec lip: the raster is off by 1.1 m on PK18, 0.67 m on PK03 and PK08)
+    assert.ok(Math.hypot(k.c[0] - t.lip_map[0], k.c[1] - t.lip_map[1]) < 1.5, `${k.id} lip ${Math.hypot(k.c[0] - t.lip_map[0], k.c[1] - t.lip_map[1])}`); assert.equal(k.lip, t.takeoff_angle_deg);
     assert.ok(k.after > 0.01 && k.after < 80, `${k.id} after ${k.after}`);
     assert.ok(k.v > 4 && k.v < 40, `${k.id} v ${k.v}`);
   }
