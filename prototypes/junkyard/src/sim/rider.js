@@ -18,7 +18,7 @@ import { barLayout } from './timingBar.js';
 import { SCENERY_BOXES, KICKERS, RAMPS, RAILS, BOXES, PARK, QUARTERS, SPINES, GAPS, LINES, kickerSpan, TOW_RELEASE_AIM, FINISH, LIFT_GATES, GROUND, TERRAFORM, PARAMS } from '../park/layout.js';
 import { rotFrame, toLocal, toWorldFrame, quarterExtent } from '../park/footprints.js';
 import { polyQuery } from './convex.js';
-import { groundAt, groundTopAt, setRoofRef, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
+import { groundAt, groundTopAt, HAS_ROOFS, setRoofRef, snowAt, slopeAlong, shapeInfo, limitsAt, surfaceAt, inGarden } from '../park/terrain.js';
 import { SOLIDS, solidAt } from '../park/solids.js';
 import { POP_ZONES, RESPAWN_POINTS, SPAWN, BONK_TARGETS, laneAt } from '../park/zones.js';
 import { predictAir, railLock, timeToHeight } from './predict.js';
@@ -1466,6 +1466,11 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.gapFrom = kind !== 'end' ? q.id : null;
     // popping off with a sideways or diagonal flick spins (or corks) off the rail: a spin OUT
     if (flick) { r.landing = predict(); r.landingAt = r.time; tricks.flick(flick, airLeft(), { thrown: true }); }
+    // play assist (PARAMS.play.sideHop, 540 INDY): the steer held at the hop adds a sideways speed, so a rail 2 to 3 m to the side is a hop away (rail to rail across a gap)
+    if (PLAY?.sideHop && r.input && r.mode === MODE.AIR) {
+      const st = clamp(r.input.steer || 0, -1, 1) * PLAY.sideHop.speed, ch = Math.cos(r.heading), sh = Math.sin(r.heading);
+      r.vx += ch * st; r.vz -= sh * st; // right of the heading is (cos, -sin), as a positive steer turns the travel
+    }
   }
 
   function stepRail(dt, input) {
@@ -2767,7 +2772,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     finishAndLift();
 
     // stuck guard: too slow for 1 s, or an invalid position, or under the ground
-    const g = groundAt(r.x, r.z);
+    // a grinding rider is held to its rail, which may lie under a roof top (a panel or box roof beside the line, the D19 blend below it): on a map with roofs the 'under the ground' test uses the snow only
+    const g = HAS_ROOFS && r.mode === MODE.GRIND ? snowAt(r.x, r.z) : groundAt(r.x, r.z);
     const [lx, rx] = limitsAt(r.z);
     const valid = Number.isFinite(r.x + r.y + r.z + r.heading + r.speed)
       && r.x >= lx - 0.01 && r.x <= rx + 0.01 && r.z >= PARK.PZ_MIN - 0.01 && r.z <= PARK.PZ_MAX + 0.01

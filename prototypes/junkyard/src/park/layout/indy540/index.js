@@ -9,6 +9,7 @@ import { ZONE_IDENTITY as ZI } from './identity.js';
 import { makeRespawns } from '../real/respawns.js';
 import { INDY, ADAPT, LIMIT_KEYS } from './adapt.js';
 import { EVENT } from './data/features.real.js';
+import { PLAY } from './play.js';
 import { mulberry32, SLOPE_KNOTS } from '../garden.js';
 
 const ACTIVE = CHOSEN === 'indy540';
@@ -21,7 +22,7 @@ const B = ACTIVE ? build() : EMPTY;
 export const BUILT = B;
 export const PARAMS = {
   turnedFeatures: true, lineGuide: false, respawn: { reach: 150, below: 2 }, stuckDisplacement: { dist: 3, time: 3 }, steepQuarter: true,
-  magnetTurnMax: 60 * DEG, play: null,
+  magnetTurnMax: 60 * DEG, play: PLAY,
   meshRoofs: true, roofStep: 1.0, // E6: a roof top counts as ground when it is within 1 m above the rider's feet (pass beneath anything higher)
 };
 
