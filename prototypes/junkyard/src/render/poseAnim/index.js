@@ -33,7 +33,9 @@ export const AIR_DRIFT = 0.1;
 const CARVE_IN = 0.25; // (heel fix) the depth by which the carve pose is all in
 /** (P11) Shredders' ground presses: one turn of their jibbing loop (s), and how far a butter leans into its turn
  * (their jibbingnoseleft / right's last frame) */
-export const PRESS = { LOOP: 0.37, BUTTER_LEAN: 0.6 };
+export const PRESS = { LOOP: 0.37, BUTTER_LEAN: 0.6, CROUCH_FOR: 0.35, IN: 0.25 };
+// (P13) a drag down is the pop's crouch first (the charge it builds is the pop's): Shredders' preparestraight for
+// CROUCH_FOR s, then the tail press comes in over IN s; at a lip or in a gold zone it stays the crouch
 /** a frame of a looping table of channel frames at `u` turns (linear between frames) */
 function sampleFrames(tab, u, out) {
   const n = tab.length, x = (((u % 1) + 1) % 1) * n, i = Math.floor(x) % n, f = x - Math.floor(x), a = tab[i], b = tab[(i + 1) % n];
@@ -118,11 +120,14 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       // raised so the low end stays on the snow, the hips over the pressed end), and a butter leans into its turn as
       // their jibbingnoseleft / right do. The ends are the board's (a switch rider's travel ends are swapped)
       const nose = (s.pressSide === 'nose') !== !!s.switch;
-      mixP(sampleFrames(nose ? GD.nose : GD.tail, time / PRESS.LOOP, _pr), 1);
+      const tailDrag = s.pressSide === 'tail' && !s.butter;
+      const k = !tailDrag ? 1 : s.zone || s.armed ? 0 : smooth01(((s.pressT ?? 9) - PRESS.CROUCH_FOR) / PRESS.IN);
+      if (k < 1) mix(POSES.WINDUP, 1);
+      mixP(sampleFrames(nose ? GD.nose : GD.tail, time / PRESS.LOOP, _pr), k);
       if (s.butter) mixP(nose ? (s.butter < 0 ? GD.noseL : GD.noseR) : (s.butter < 0 ? GD.tailL : GD.tailR), PRESS.BUTTER_LEAN);
-      want.reach = 0; want.squash = 0;
+      want.reach = 0; want.squash *= 1 - k;
       held = null;
-      phase = s.butter ? 'butter' : 'press';
+      phase = s.butter ? 'butter' : k < 0.5 ? 'windup' : 'press';
     } else if (cap === 'rail' && s.grind && RAIL_FOR[s.grind.style]) {
       // (P11) on a rail: the board where the old pose has it (on the rail, across it for a boardslide), and on it
       // Shredders' body for that stance, measured in their board's frame and turned with ours

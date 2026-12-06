@@ -259,6 +259,8 @@ export function riderState(r, { zone = false, paused = false } = {}) {
     // (P11) the pressed end through a butter too, and the butter's way round (-1 left, 1 right, 0 none)
     pressSide: r.pressT > 0 && r.jib && r.jib.ground ? r.jib.ground.end : null,
     butter: r.pressT > 0 && r.jib && r.jib.ground && r.jib.ground.spin ? r.jib.ground.spin.sign : 0,
+    // (P13) how long the press has been held (s): a drag down shows the jump's crouch before it reads as a tail press
+    pressT: r.pressT || 0,
     // pipe plan P4: a lip stall or handplant in progress, as the pipe thread's jib.lip gives it
     // ({ kind: 'plant' | 'stall', end: 'tail' | 'nose', side: -1 | 1 }), else null
     lip: r.jib && r.jib.lip ? { kind: r.jib.lip.kind, end: r.jib.lip.end || 'tail', side: r.jib.lip.side || 1 } : null,
