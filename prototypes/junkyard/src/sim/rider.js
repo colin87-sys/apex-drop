@@ -46,7 +46,10 @@ const GAP_BY_RAIL = Object.fromEntries(GAPS.filter((g) => g.to).map((g) => [g.fr
 const KICKER_BY_ID = Object.fromEntries(KICKERS.map((k) => [k.id, k]));
 /** Did a landing at pz z from kicker `id` come down inside that kicker's landing zone (`land`)? */
 export const inLandingZone = (id, z) => { const k = KICKER_BY_ID[id]; return !!(k && k.land && z >= k.land[0] && z <= k.land[1]); };
-const _ra = {}, _rb = {}, _rn = {}, _tw = {}, _hopCands = [], _mg = [0, 0];
+// the rail query outputs: their own literal shapes holding doubles (a bare {} shares V8's map transitions with every other {} that
+// gains an x, and one that stores a non-number there makes every double stored here a new heap number: most of a step's garbage)
+const RAIL_OUT = () => ({ x: 0.5, y: 0.5, z: 0.5, tx: 0.5, ty: 0.5, tz: 0.5 });
+const _ra = RAIL_OUT(), _rb = RAIL_OUT(), _rn = { s: 0.5, d: 0.5, y: 0.5 }, _tw = { x: 0.5, z: 0.5, dx: 0.5, dz: 0.5, y: 0.5 }, _hopCands = [], _hopPool = [], _nearHop = [], _nearLand = [], _mg = [0, 0];
 // Per-map play assist (glacier only, layout/glacier/play.js): null on map 1, so every `PLAY?.x ?? default` below is the engine's own value there.
 const PLAY = PARAMS?.play || null;
 const PRED = PLAY?.predict || null; // D19: predictive, smooth capture (null: the D18 layer, or map 1)
@@ -1580,7 +1583,11 @@ export function createRider({ spawn = SPAWN } = {}) {
         if (!ents && q.spans && !inSpan(q, tgt)) continue; // E3: the hop-on target must be above the ground
         const th = hyp(tx, tz) || 1;
         if (Math.abs(wrap(Math.atan2(tx / th, tz / th) - r.heading)) > angMax) continue;
-        cands.push({ q, signed, side, ahead, s0: ents ? es : 0, hop: ahead <= range && side <= sideMax, ang: Math.abs(wrap(Math.atan2(tx / th, tz / th) - r.heading)), dy: a.y - r.y });
+        // (the candidate records are pooled: a fresh object per rail per step was most of the step's garbage)
+        const c = _hopPool[cands.length] || (_hopPool[cands.length] = {});
+        c.q = q; c.signed = signed; c.side = side; c.ahead = ahead; c.s0 = ents ? es : 0; c.hop = ahead <= range && side <= sideMax;
+        c.ang = Math.abs(wrap(Math.atan2(tx / th, tz / th) - r.heading)); c.dy = a.y - r.y; c.score = undefined;
+        cands.push(c);
         if (signed < 0) { nL++; minL = Math.min(minL, side); } else if (signed > 0) { nR++; minR = Math.min(minR, side); }
       }
     }
@@ -1638,7 +1645,9 @@ export function createRider({ spawn = SPAWN } = {}) {
       return true;
     }
     // riding into a low rail part way along (never under it): hop up onto it where it is
-    for (const q of railsNear(r.x, r.z)) {
+    const into = railsNear(r.x, r.z, _nearHop);
+    for (let qi = 0; qi < into.length; qi++) {
+      const q = into[qi];
       if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
       const n = nearestOnRail(q, r.x + dx * 0.5, r.z + dz * 0.5, _rn);
       const dh = n.y - r.y;
@@ -2516,8 +2525,9 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (tq) pull(tq, false);
     else if (!r.air.off && r.vy < 0 && r.landing && !r.landing.rail) {
       // the nearest rail around the landing that the rider is still above
-      const cands = railsNear(r.landing.x, r.landing.z);
-      for (const q of cands) {
+      const cands = railsNear(r.landing.x, r.landing.z, _nearLand);
+      for (let qi = 0; qi < cands.length; qi++) {
+        const q = cands[qi];
         if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
         const n = nearestOnRail(q, r.landing.x, r.landing.z, _rn);
         if (n.d > (PLAY?.airMagnet ? PLAY.airMagnet.range * 2 : AIR.RAIL_MAGNET_RANGE * 2) || r.y < n.y + 0.1) continue;
