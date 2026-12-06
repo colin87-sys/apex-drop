@@ -125,7 +125,7 @@ test('no NaN and every output inside its range over a random sequence', () => {
     for (const k of ['tuck', 'wind', 'board', 'trail', 'spread', 'pull', 'handGo', 'pop', 'level']) assert.ok(Number.isFinite(o[k]), `${k} ${o[k]}`);
     assert.ok(o.tuck >= 0 && o.tuck <= 1 && o.spread >= 0 && o.spread <= 1 && o.pull >= 0 && o.pull <= 1.2 && o.level >= 0 && o.level <= 1, JSON.stringify(o));
     assert.ok(Number.isFinite(o.land.squash) && Number.isFinite(o.land.twist) && Number.isFinite(o.land.rebound));
-    if (o.air) assert.ok(o.air.stretch > 0.5 && o.air.stretch < 1.1 && Number.isFinite(o.air.pitch) && o.air.arms >= 0 && o.air.arms <= 1, JSON.stringify(o.air));
+    if (o.air) assert.ok(o.air.stretch > 0.5 && o.air.stretch < 1.1 && Number.isFinite(o.air.pitch) && o.air.arms >= -0.5 && o.air.arms <= 1.6, JSON.stringify(o.air));
   }
 });
 

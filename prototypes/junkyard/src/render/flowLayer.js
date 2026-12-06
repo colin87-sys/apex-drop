@@ -158,7 +158,7 @@ export function createFlowLayer() {
       out.stretch = st.s; out.target = tgt; out.phase = st.phase === 'ride' ? key : st.phase;
       out.hip = st.s < 1 ? (st.s - 1) * F.LEG_TRAVEL : (st.s - 1) * F.LEG_REACH;
       out.crouch = crouchNow;
-      out.pitch = st.p; out.arms = clamp(st.a, -0.5, FLOWLAYER_ARMS_MAX) - A.rest;
+      out.pitch = st.p; out.arms = clamp(st.a, 0, inp.air ? FLOWLAYER_ARMS_MAX : 1) - A.rest;
       return out;
     },
   };

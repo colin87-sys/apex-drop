@@ -1481,7 +1481,7 @@ export const TRICKLAYER = {
     PERFECT: { bottom: 0.70, down: 0.16, settle: 0.06, zeta: 0.8, spine: 0.22, squash: 0.5, hold: 0.30, up: 0.30, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
     CLEAN: { bottom: 0.70, down: 0.16, settle: 0.06, zeta: 0.8, spine: 0.22, squash: 0.5, hold: 0.30, up: 0.30, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
     SKETCHY: { bottom: 0.62, down: 0.18, settle: 0.07, zeta: 0.5, spine: 0.30, squash: 0.7, hold: 0.20, up: 0.70, rebound: 1, reboundAt: 0, reboundZeta: 0.5 },
-    HARD: { bottom: 0.56, down: 0.20, settle: 0.06, zeta: 0.8, spine: 0.42, squash: 1.0, hold: 0.35, up: 0.45, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
+    HARD: { bottom: 0.50, down: 0.20, settle: 0.06, zeta: 0.8, spine: 0.42, squash: 1.0, hold: 0.35, up: 0.45, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
   },
   BIG_K: 1.15, BIG_AIR: 2.0, // the hop factor continues to this at BIG_AIR s of air (ANIM.BIG_AIR)
   ROT_DEPTH: 0.03, ROT_SPINE: 0.06, ROT_FULL: 12.566, // rad of stretch and spine at 720 deg landed or more

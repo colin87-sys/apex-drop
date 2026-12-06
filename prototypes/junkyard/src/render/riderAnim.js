@@ -350,6 +350,9 @@ export function createRiderAnim() {
   // carve, 5 the air): the ground phase is the neutral's (and, from stage 4, the carve's: until then the old knee load stays)
   const PHASE_STAGE = { prepare: 2, absorb: 2, hold: 2, recover: 2, crouch: 3, pop: 3, ground: 3, air: 3, off: 5 };
   /** The stage-by-stage flow layer: step it, set the body's height and pitch by ownership, add the arms. */
+  // (a hand on the board is not a hand held out: with a grab on, the flow layer keeps its own air and its pre-landing load,
+  // which brings the board up to the hand; the grab's own arms and reach stay as they were, T5 builds the rest)
+  const airTarget = () => (grab.wanted ? null : trickInfo.air);
   function applyFlow(pose, s, dt, tr, bodyW) {
     const F = FLOWLAYER;
     const ride = s.mode === 'RIDE' && !s.press && !s.paused && !s.lip && pushT <= 0 && time >= hitUntil;
@@ -363,7 +366,7 @@ export function createRiderAnim() {
       crouch: stg >= 3 ? ch : 0, pull: stg >= 3 ? clamp(s.pull || 0, 0, 1) : 0, armed: stg >= 3 && ride && s.armed,
       turn: cv ? Math.abs(cv.edge) : Math.abs(s.steer), tuck: stg >= 5 ? spinK : 0, airLeft: s.landLeft || 0,
       // the trick layer's air (4.2): the reach, the tuck, the open; the pre-landing load is then its reach's
-      air: TRICKLAYER.ON ? trickInfo.air : null, noPrepare: TRICKLAYER.ON && trickInfo.reachMode
+      air: TRICKLAYER.ON ? airTarget() : null, noPrepare: TRICKLAYER.ON && trickInfo.reachMode && !grab.wanted
     });
     // ownership (2.4): the layer's share of the body now
     const trick = air && tr.active && tr.active !== 'shifty';
@@ -876,7 +879,7 @@ export function createRiderAnim() {
       layerAir(pose, s, tr, dt);
       // shifty: the board turns under the rider (the hips follow a little, the feet stay locked by the IK)
       // (T3: while the body is reaching for the snow the board's own offsets fade out, the level board is the reach's)
-      const lvl = TRICKLAYER.ON && TRICKLAYER.STAGE >= 3 ? 1 - clamp(trickInfo.level, 0, 1) : 1;
+      const lvl = TRICKLAYER.ON && FLOWLAYER.ON && TRICKLAYER.STAGE >= 3 ? 1 - clamp(trickInfo.level, 0, 1) : 1;
       if (s.mode === 'AIR' && Math.abs(tr.shifty) > 1e-3) {
         qaxis(0, 1, 0, tr.shifty * 0.9 * lvl, _r);
         pose.getQ('board', _c); qmul(_r, _c, _c); pose.setQ('board', _c[0], _c[1], _c[2], _c[3]);

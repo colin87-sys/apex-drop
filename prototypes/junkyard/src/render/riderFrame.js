@@ -19,7 +19,7 @@
 // The view's transform chain (riderView.js): holder (position, heading, squash scale) -> lean (roll by -out.roll
 // about the travel axis, at the feet) -> pivot (PIVOT_Y above the feet: out.q) -> body (back down) -> the skeleton.
 // The roll sits outside the trick pivot, so a switch rider (the pivot turned 180 deg) leans into the turn too.
-import { FEEL, TRICK, SET, RIDE, CARVE, HITFX, TRICKLAYER } from '../config.js';
+import { FEEL, TRICK, SET, RIDE, CARVE, HITFX, TRICKLAYER, FLOWLAYER } from '../config.js';
 import { createFlowMotion } from './flowMotion.js';
 import { createCarveLean } from './carveLean.js';
 import { createRiderAnim, riderState } from './riderAnim.js';
@@ -133,10 +133,10 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       if (e.type === 'land') {
         squashT = 0; squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); squashDur = FEEL.SQUASH_TIME;
         // trick layer T3: the squash by grade, a STOMP the whole of it and a CLEAN landing half
-        if (TRICKLAYER.ON && TRICKLAYER.STAGE >= 3) { const g = e.cased ? 'HARD' : e.stomp === 'STOMPED' ? 'STOMPED' : e.stomp === 'GOOD' ? 'GOOD' : e.grade; lastShare = (TRICKLAYER.LAND[g] || TRICKLAYER.LAND.CLEAN).squash; squashK *= lastShare; }
+        if (TRICKLAYER.ON && FLOWLAYER.ON && TRICKLAYER.STAGE >= 3) { const g = e.cased ? 'HARD' : e.stomp === 'STOMPED' ? 'STOMPED' : e.stomp === 'GOOD' ? 'GOOD' : e.grade; lastShare = (TRICKLAYER.LAND[g] || TRICKLAYER.LAND.CLEAN).squash; squashK *= lastShare; }
       }
       // a late STOMP raises the landing's squash to the STOMP's, without restarting it
-      if (e.type === 'stomp' && e.late && e.kind === 'STOMPED' && TRICKLAYER.ON && TRICKLAYER.STAGE >= 3 && squashT < squashDur) squashK = Math.min(1, Math.max(squashK, squashK / Math.max(0.01, lastShare) * TRICKLAYER.LAND.STOMPED.squash));
+      if (e.type === 'stomp' && e.late && e.kind === 'STOMPED' && TRICKLAYER.ON && FLOWLAYER.ON && TRICKLAYER.STAGE >= 3 && squashT < squashDur) squashK = Math.min(1, Math.max(squashK, squashK / Math.max(0.01, lastShare) * TRICKLAYER.LAND.STOMPED.squash));
       const sev = e.type === 'smack' ? (e.knockback ? 'knockback' : 'smack') : (e.type === 'wall' || e.type === 'air-hit') && !e.smack ? e.sev : null;
       if (sev && HITFX.SQUASH[sev] !== undefined) {
         if (HITFX.SQUASH[sev] > 0) { squashT = 0; squashK = HITFX.SQUASH[sev]; squashDur = HITFX.SQUASH_T[sev] || FEEL.SQUASH_TIME; }
