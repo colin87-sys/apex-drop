@@ -1037,7 +1037,7 @@ export function createRiderAnim() {
   }
 
   // ---- stage 3: the rotation spread over the body, the float, the head spotting the landing ----
-  const lay = { wind: spring(), chest: spring(), head: spring(), board: spring(), flip: spring(), spotW: spring(), float: spring(), floatT: 0, lastDir: 1 };
+  const lay = { wind: spring(), chest: spring(), head: spring(), board: spring(), flip: spring(), spotW: spring(), open: spring(), float: spring(), floatT: 0, lastDir: 1, groundT: 99 };
   const _f = [0, 0, 0], _fq = [0, 0, 0, 1], _fp = [0, 0, 0], _dir = [0, 0, 0], _iq = [0, 0, 0, 1];
   function layerAir(pose, s, tr, dt) {
     const air = s.mode === 'AIR', tp = s.tp;
@@ -1074,9 +1074,18 @@ export function createRiderAnim() {
       rotateBody(pose, 'torso', 0, 1, 0, a * 0.08 * Math.cos(ph));
     } else lay.floatT = 0;
     // the head: spots the travel direction when it is within SPOT_CONE of the chest, else leads the turn
+    // (trick layer 4.5, T2: the spot aims the head's own yaw on the chest onto the travel, not past it (the clips already turn it 50
+    // deg toward the nose); it spots while the travel is inside the cone and the turn is under SPOT_OMEGA_MAX, leads by HEAD_LEAD
+    // otherwise, always spots in the last SPOT_LAST s and for HEAD_AFTER s on the snow, and on a switch ride the chest opens and the head turns the rest)
+    const tl = TRICKLAYER.ON && FLOWLAYER.ON && TRICKLAYER.STAGE >= 2; // (4.8: the trick layer needs the flow layer's height channel)
+    const TL = TRICKLAYER;
+    lay.groundT = air ? 0 : (lay.groundT ?? 99) + dt;
     let headYaw = sgn * lay.head.x;
+    if (tl && air && !(tr.active === 'flip')) headYaw = sgn * TL.HEAD_LEAD * smooth01((Math.abs(om) - 150) / 200);
+    if (tl && flipAxis) headYaw = 0; // a flip's head stays on the travel's axis (today it sits 175 deg off for half the flip)
     let spotW = 0;
-    if (air && tp) {
+    const track = air || (tl && (s.switch || lay.groundT < TL.HEAD_AFTER));
+    if (track && tp) {
       riderWorld(pose, 'chest', _fp, _fq);
       qrot(_fq, [0, 0, -1], _f); // the chest faces its -Z
       // the travel in body space: the pivot's rotation undone from the holder's forward (nose, -Z)
@@ -1084,15 +1093,32 @@ export function createRiderAnim() {
       const chestYaw = Math.atan2(-_f[2], _f[0]), travelYaw = Math.atan2(-_dir[2], _dir[0]);
       let dy = travelYaw - chestYaw; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
       const horiz = Math.hypot(_dir[0], _dir[2]);
-      const want = Math.abs(dy) < ANIM.SPOT_CONE * DEG && horiz > 0.5 && (spin < 0.5 || s.airLeft < ANIM.SPOT_BEFORE) ? 1 : 0;
-      crit(lay.spotW, want, 0.1, dt);
+      let own = 0;
+      if (tl) {
+        // the switch ride: the chest opens toward the travel (on the ride layer's weight), the head turns the rest
+        const lastN = air && s.airLeft > 0 && s.airLeft < TL.SPOT_LAST;
+        const opn = (s.switch || lastN || !air) && !flipAxis && !(air && tr.grab) && Math.abs(dy) > 1.2 ? Math.sign(dy) * TL.SWITCH_OPEN : 0;
+        crit(lay.open, opn, 0.25, dt);
+        const o = lay.open.x * (air || lay.groundT < TL.HEAD_AFTER ? 1 : clamp(rideW.x, 0, 1));
+        if (Math.abs(o) > 1e-4) { rotateBody(pose, 'torso', 0, 1, 0, o * 0.45); rotateBody(pose, 'chest', 0, 1, 0, o * 0.55); dy -= o; }
+        // the head's own yaw on the chest (its clip), read after the chest is placed
+        riderWorld(pose, 'chest', _fp, _fq); qrot(_fq, [0, 0, -1], _f); const cy = Math.atan2(-_f[2], _f[0]);
+        riderWorld(pose, 'head', _fp, _fq); qrot(_fq, [0, 0, -1], _f); own = Math.atan2(-_f[2], _f[0]) - cy; while (own > Math.PI) own -= 2 * Math.PI; while (own < -Math.PI) own += 2 * Math.PI;
+      }
+      const last = air && s.airLeft > 0 && s.airLeft < TL.SPOT_LAST;
+      const want = tl
+        ? ((Math.abs(dy) < TL.SPOT_CONE && Math.abs(om) < TL.SPOT_OMEGA_MAX && horiz > 0.5) || last || !air) && !flipAxis ? 1 : (flipAxis && last ? 1 : 0)
+        : Math.abs(dy) < ANIM.SPOT_CONE * DEG && horiz > 0.5 && (spin < 0.5 || s.airLeft < ANIM.SPOT_BEFORE) ? 1 : 0;
+      crit(lay.spotW, want, tl && !air ? 0.25 : 0.1, dt);
       spotW = clamp(lay.spotW.x, 0, 1);
-      const spotYaw = clamp(dy, -ANIM.HEAD_YAW_MAX * DEG, ANIM.HEAD_YAW_MAX * DEG);
+      const yawMax = tl && Math.abs(dy) > 1.2 ? TL.HEAD_YAW_SWITCH : ANIM.HEAD_YAW_MAX * DEG; // (a switch look turns further)
+      const spotYaw = clamp(dy, -yawMax, yawMax) - (tl ? own : 0);
       lay.spotYaw = lay.spotYaw === undefined ? spotYaw : lay.spotYaw + clamp(spotYaw - lay.spotYaw, -6 * dt, 6 * dt);
       headYaw = headYaw * (1 - spotW) + lay.spotYaw * spotW;
     } else {
       // on the ground the spot lets go smoothly (the landing clips own the head)
       crit(lay.spotW, 0, 0.15, dt);
+      crit(lay.open, 0, 0.25, dt);
       spotW = clamp(lay.spotW.x, 0, 1);
       if (lay.spotYaw !== undefined) headYaw = headYaw * (1 - spotW) + lay.spotYaw * spotW;
     }
