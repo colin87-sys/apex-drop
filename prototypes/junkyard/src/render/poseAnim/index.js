@@ -18,6 +18,7 @@ import { createChannels, NAMES } from './channels.js';
 import { toArc } from './arms.js';
 import { ARM_BALANCE as AB } from './shredArmData.js';
 import { RAIL_SEQ as RS } from './shredRailSeqData.js';
+import { LAND_SEQ as LS } from './shredLandSeqData.js';
 import { POSES, RIDE, GRABS, GRAB_BODY } from './poses.js';
 import { solvePose } from './solve.js';
 import { capture } from './capture.js';
@@ -48,6 +49,15 @@ const _pr = {};
 /** s: (P12) a grab's copied body and board are all out by GRAB_OUT[0] before touchdown, over GRAB_OUT[1] */
 export const GRAB_OUT = [0.12, 0.3];
 /** (plan step 3) the arm balance layer: the counter's full turn rate (deg/s), the compression's fade (s), the noise's weight */
+/** s: (step 5) a clean landing's PerfectLanding rise holds this long after the absorb, then lets go over this */
+export const LAND_RISE = [0.75, 0.5];
+/** A sequence's hip height (hipY per key) at phase f, linear between keys, held at the ends. */
+function seqHip(q, f) {
+  const k = q.keys, h = q.hipY;
+  if (f <= k[0][0]) return h[0];
+  for (let i = 1; i < k.length; i++) if (f <= k[i][0]) { const a = k[i - 1][0], t = (f - a) / Math.max(1e-6, k[i][0] - a); return h[i - 1] + (h[i] - h[i - 1]) * t; }
+  return h[h.length - 1];
+}
 export const BAL = { FULL: 500, COMP: 0.3, NOISE: 1 };
 /** (plan step 4) getting on a rail: the lock's dip (m) on a hop on, DEEP more after a drop (the rail clip's crouch
  * scrub, 0.72 to 0.60), in over IN s, held LOCK s plus HOLD after a drop, out over OUT; the drop's weight by the air
@@ -217,7 +227,8 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
           // landStraight, or landStraightDeep for a STOMP or a hard landing; a hop barely folds
           mix(deep !== 1 ? POSES.LAND_DEEP : POSES.LAND, landGrade === 'HOP' ? 0.45 : 1);
           if (landOff > 0) { want.twist += landSide * 0.4 * landOff; want.side += landSide * 0.25 * landOff; want.roll += landSide * 0.1 * landOff; want.hipX -= 0.04 * landOff; }
-          if (sk) { mix(POSES.SKETCHY, 0.75); want.side += 0.25 * Math.sin(landT * 22) ; want.hLy += 0.25 * Math.sin(landT * 18); want.hRy -= 0.25 * Math.sin(landT * 18); }
+          // (step 5) a sketchy landing: the hands thrown out by Shredders' LandDragLeft / Right, toward the way it slid
+          if (sk) { mix(POSES.SKETCHY, 0.75); want.side += 0.25 * Math.sin(landT * 22); mixArms(want, sampleArms(landSide > 0 ? LS.dragR : LS.dragL, landT / LS.dragL.len, false, _h), 0.85); }
           // the board's settle is slower on a landing (Shredders' board position +0.3 s)
           setT({ bPitch: 0.3, bYaw: 0.3, bRoll: 0.3, hipY: 0.14 });
           phase = 'land';
@@ -226,8 +237,24 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
           if (landGrade === 'STOMPED' && u < SEQ.STOMP_UP) { mix(POSES.STOMP_UP, 1); phase = 'stomp'; }
           else {
             const u2 = landGrade === 'STOMPED' ? u - SEQ.STOMP_UP : u;
-            const w = 1 - smooth01(u2 / SEQ.RECOVER);
-            if (w > 0) { mix(POSES.RECOVER, w); if (sk) want.side += 0.15 * Math.sin(landT * 14) * w; phase = 'recover'; }
+            if (!sk && landGrade !== 'HOP') {
+              // (step 5) a clean landing stays low and rises slowly, Shredders' PerfectLanding (the owner's footage: low
+              // for 1.0 to 1.3 s, the arms forward and low), then hands back to the ride over LAND_RISE[1]
+              const P = LS.perfect, f = u2 / P.len, w = 1 - smooth01((u2 - LAND_RISE[0]) / LAND_RISE[1]);
+              if (w > 0) {
+                want.hipY += (seqHip(P, f) - want.hipY) * w;
+                mixArms(want, sampleArms(P, f, false, _h), w);
+                want.bend += 0.12 * w * (1 - smooth01(f / 0.5));
+                phase = 'recover';
+              }
+            } else {
+              const w = 1 - smooth01(u2 / SEQ.RECOVER);
+              if (w > 0) {
+                mix(POSES.RECOVER, w);
+                if (sk) mixArms(want, sampleArms(landSide > 0 ? LS.dragR : LS.dragL, (landT) / LS.dragL.len, false, _h), 0.85 * w);
+                phase = 'recover';
+              }
+            }
           }
           setT({ hipY: 0.18, lean: 0.35, bend: 0.3 });
         }
