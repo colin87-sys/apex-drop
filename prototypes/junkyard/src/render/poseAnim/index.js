@@ -191,7 +191,10 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       const cv = s.carve;
       const e = cv ? clamp(cv.edge ?? 0, -1, 1) : clamp(s.steer || 0, -1, 1);
       const sp = smooth01(((s.speed || 0) - 2) / 6);
-      const k = Math.pow(Math.abs(e), 0.8) * sp;
+      // (carve slant) their carve clips are the board 45 deg on its edge, the deepest carve there is; RideSettings' own
+      // lean at a full stick is far less (RadialLean 22, and about 30 in their footage). The clip is scrubbed by the
+      // board's real angle over 45, so a full steer at CARVE_ROLL 30 shows two thirds of the clip, not its end
+      const k = Math.pow(Math.abs(e), 0.8) * sp * Math.min(1, (POSEANIM.CARVE_ROLL || 27) / 45);
       // (P8) Shredders' carveright (toe) / carveleft (heel), scrubbed by the depth: the hips out over the edge, the
       // knees folding deeper the harder the edge, the chest square to the board on the toes and sat back on the heels
       // (heel fix) the carve pose comes in fully once an edge is set (CARVE_IN of depth), then deepens with it: mixing it
