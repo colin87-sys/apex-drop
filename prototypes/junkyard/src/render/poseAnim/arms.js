@@ -3,7 +3,7 @@
 // swings on an arc around the shoulder. NOMINAL: the shoulders' place over the hips in a standing figure (board frame).
 export const ARM = 0.435; // m, upper arm + forearm
 export const REACH_MIN = 0.58, REACH_MAX = 0.98; // of ARM: never folded onto the shoulder, never locked straight
-const NOMINAL = { L: [0.05, 0.4, -0.22], R: [0.05, 0.4, 0.22] };
+export const NOMINAL = { L: [0.05, 0.4, -0.22], R: [0.05, 0.4, 0.22] };
 
 /** Board-frame offset from the hips -> { a, e, r } for side L | R. Azimuth 0 = the shoulder's outward side, + toward the toes. */
 export function toArc(side, x, y, z, out) {

@@ -6,8 +6,8 @@
 //   - the rows that cap how far and fast the body moves were set for the old layers' 1.5 to 6 px moves; the pose
 //     animator's beats are 30 to 70 px, so their limits are re-based on its own numbers with margin (old limit -> new):
 //     J3 12 -> 15 deg a frame (the arms' rate guard ARM_RATE is 12), J4 6 -> 14 cm, J5 3 -> 11, J6 5 -> 11, J7 8; 12 ->
-//     12; 18, J20 / J20b 10 / 9 -> 26 (the take-off's and landing's squash), J21 10; 5 -> 14; 8, J24 8 -> 24 (the cross-fade
-//     onto the old animator's rail stances, P4 replaces it)
+//     12; 18, J20 / J20b 10 / 9 -> 26 (the take-off's and landing's squash), J21 10; 5 -> 14; 8, J24 8 -> 14 (P3: the rail
+//     stances read back onto the springs, was 21 with the P1 cross-fade)
 //   - the beats must read on a phone: each at least 20 px (PLAN 3.3)
 //   - the look (P2): the head on the travel keeps the trick layer's limits, J35 15 deg, J36 35 deg (switch), J37 45% spotted
 import test from 'node:test';
@@ -52,7 +52,7 @@ test('pose animator J20 / J20b / J21 / J24 (re-based)', (tc) => {
   tc.diagnostic(`J20 ${rv.J20.text}; J20b ${rv.J20b.text}; J21 ${rv.J21.text}; J24 ${rv.J24.text}`);
   assert.ok(n(rv.J20.text) <= 26 && n(rv.J20b.text) <= 26, 'J20');
   const [a, b] = rv.J21.text.split(';').map(n); assert.ok(a <= 14 && b <= 8, 'J21');
-  const [c, d] = rv.J24.text.split(';').map(n); assert.ok(c <= 24 && d <= 24, 'J24');
+  const [c, d] = rv.J24.text.split(';').map(n); assert.ok(c <= 14 && d <= 14, 'J24');
 });
 
 test('the beats read on a phone: pop, air and landing each move the outline 20 px or more (portrait 390 x 844)', (tc) => {

@@ -17,6 +17,7 @@
 //                      (the arm folded onto itself is where the elbow flips); arms.js converts
 //   bPitch, bYaw, bRoll   the board against the body (rad; pitch + lifts the nose)
 //   bY                 the board's lift toward the hips (m): the air's tuck
+//   bX, bZ             the board's shift under the body (m): a slide on one end (P3)
 //   knee               the knees' direction: 0 over the toes, + toward the nose (rad)
 //   reach              a grab: 0 free hands, 1 the grab hand on the board
 //   squash             whole-figure scale: + squashes (wider, lower), - stretches (taller)
@@ -29,7 +30,7 @@ export const CHANNELS = {
   headY: [0.14, 1], headP: [0.14, 1],
   hLa: [0.24, 0.65, 8], hLe: [0.24, 0.65, 8], hLr: [0.2, 0.8, 3],
   hRa: [0.28, 0.65, 8], hRe: [0.28, 0.65, 8], hRr: [0.22, 0.8, 3],
-  bPitch: [0.08, 0.55], bYaw: [0.1, 0.6], bRoll: [0.1, 0.6], bY: [0.1, 0.85],
+  bPitch: [0.08, 0.55], bYaw: [0.1, 0.6], bRoll: [0.1, 0.6], bY: [0.1, 0.85], bX: [0.1, 0.85], bZ: [0.1, 0.85],
   knee: [0.15, 1],
   reach: [0.28, 1, 3],
   squash: [0.12, 0.5],
