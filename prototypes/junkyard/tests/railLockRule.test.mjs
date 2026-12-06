@@ -45,7 +45,7 @@ test('R2 every rail locks itself 0.75 m to either side, apart from the listed sp
   }
   assert.deepEqual(bad, []);
 });
-test('R2b the Garden handrail R7 locks itself 0.75 m to either side (not its side ledges R8, R9)', { todo: 'open: needs L2 (the ground magnet picks the rail nearest the rider\'s line); today R8 and R9 are nearer ahead' }, () => {
+test('R2b the Garden handrail R7 locks itself 0.75 m to either side (not its side ledges R8, R9)', { todo: 'open: needs L2, tried and reverted (it moves the LSA16 ride-all landing onto 5.9 degrees); today R8 and R9 are nearer ahead' }, () => {
   const q = RAIL_Q_BY_ID.R7;
   assert.equal(idAt(q, 0.75), 'R7');
   assert.equal(idAt(q, -0.75), 'R7');
