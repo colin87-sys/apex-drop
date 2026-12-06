@@ -7,6 +7,8 @@
 // rows: { id, cls, check, quantity, spec, built, tol, approx }.
 import { fitCircle } from './parity-lib.mjs';
 import { MESHES } from '../../src/park/layout/glacier/data/meshes.js';
+import { FRAME } from '../../src/park/layout/glacier/data/features.real.js';
+import { worldToMap } from '../../src/park/heightfield.js';
 
 export async function checkRails(C) {
   const { add, T, SPEC, L, Rl } = C;
@@ -42,10 +44,16 @@ export async function checkRails(C) {
       row('P3', `anchor ${k}: height difference (m)`, p[2], path.pts[i * 3 + 1], 0.005);
     }
     // P4: every chain vertex on the built path
-    let worst = 0;
-    for (const [x, z, y] of poly) worst = Math.max(worst, dist3(path, x, z, y));
-    row('P4', `every chain vertex (${poly.length}) on the built path: worst distance (m)`, 0, worst, 0.003);
-    row('P4', 'path length (m)', main.length_m, path.length, 0.001 * main.length_m, { note: '0.1%' });
+    // S2a: with the record's capsules (`segments`) every capsule END is checked (the spec's polyline_map is lossy at the joints of 15 jointed rails); without them the polyline's vertices
+    let worst = 0, nv = poly.length;
+    if (main.segments) {
+      const tmp = [0, 0], ends = main.segments.flatMap((g) => [[g[0], g[1], g[2]], [g[3], g[4], g[5]]]);
+      nv = ends.length;
+      for (const [wx, wy, wz] of ends) { worldToMap(wx, wz, tmp); worst = Math.max(worst, dist3(path, tmp[0], tmp[1], wy - FRAME.y0)); }
+    } else for (const [x, z, y] of poly) worst = Math.max(worst, dist3(path, x, z, y));
+    row('P4', `every chain vertex (${nv}) on the built path: worst distance (m)`, 0, worst, 0.003);
+    // the built path also crosses the small gaps between consecutive capsules (e(k) to s(k+1), up to about 0.3 m): the length of the capsules alone is the spec's length_m, the path's own is that plus the gaps
+    row('P4', 'path length (m)', main.length_m, br.capsuleLen != null ? br.capsuleLen : path.length, 0.001 * main.length_m, { note: br.capsuleLen != null ? '0.1%, the capsules\' own lengths (the built path adds the joint gaps)' : '0.1%' });
     row('P4', 'radius (m): the built rail against radius_m', main.radius_m, br.r, 0);
     // clearance over the base terrain, sampled every 0.25 m: lowest top and the share of the length under it
     const cl = main.clearance, o = [0, 0, 0];

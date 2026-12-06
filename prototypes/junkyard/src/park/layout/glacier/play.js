@@ -83,7 +83,7 @@ export const PLAY = {
   /** Air magnet toward the rail the landing nearly meets (rider.airMagnet). Engine: 1.6 m, 5 m/s2. */
   airMagnet: { range: 3.0, accel: 9 },
   /** Aim in the air (rider.airAim): a rider whose heading line meets a rail entry within range m ahead and side m across, and who arrives within above / below of its line, aims at it. */
-  airAim: { bothEnds: true, range: 10, side: 2.0, above: 0.6, below: 1.0, angle: 55 * DEG },
+  airAim: { bothEnds: true, late: true, range: 10, side: 2.0, above: 0.6, below: 1.0, angle: 55 * DEG },
   /** Entry choice (sim/entryChoice.js): of every rail or take-off that could take the rider, the best fit wins, not the nearest (hop-on, ground magnet, air aim, air lock). Lower score wins. */
   choose: {
     wSide: 1, wAng: 1.5, wAhead: 0.03, wClimb: 0.15, climbFree: 0.5, steerShift: 1.5, // hop-on / aim / magnet: m of lateral, m per rad of heading error, m per m ahead, m per m climbed above climbFree; steer x steerShift m shifts the line meant
@@ -95,6 +95,17 @@ export const PLAY = {
     endExclude: 2.0, // s the rail just left (by its end) stays excluded when transfer is on
     transfer: true, // the hop off a rail's end may lock a neighbouring rail (rail to rail); the engine hops off with no rails at all
   },
+  /** S2c (backcountry flow): the capture rule. The rail whose line the predicted path passes closest to takes the rider; a rider who is well off keeps the snow. `miss` is the plan distance from the path
+   *  (read `PLAY.predict.horizon` s ahead, at most `maxLen` m) to the rail's first `railLen` m from the entry (sim/approachPredict.js pathMiss), at decision time.
+   *   auto   a rail is taken with no input only if the path passes within this (pipes and walls: plus `pipe`, their body half-width). Was the hop window's 3.0 m side reach.
+   *   tap    the reach with a tap.
+   *   never  beyond this nothing locks by any mechanism (hop, magnet-then-hop, air aim, air lock): 3.0 m with no input, 4.5 m with a tap.
+   *   angle  travel to rail direction: no input, tap (cross rails keep their own 100 degrees in `features`).
+   *   tie    two candidates whose misses differ by less than this: the steering side decides (choose.steerShift), then the smaller heading error, then the nearer ahead.
+   *   magnetMiss  the ground magnet steers toward a rail entry only while the path already passes within this (it was any entry inside a 34 degree cone).
+   *   transfer    rail to rail on a pop in the end zone: the next rail's entry within `dist` m of the exit and the arc miss within `miss` after the pop's aim.
+   *  `auto` 1.5 m is the owner's rule; if the clean-line aim rate fell under 70 percent it would be raised in 0.25 m steps to 2.0 m (BUILD_NOTES S2 records what was measured). */
+  capture: !GLACIER.CAPTURE ? null : { auto: 1.5, tap: 2.5, never: 3.0, neverTap: 4.5, angle: 40 * DEG, angleTap: 55 * DEG, tie: 0.3, magnetMiss: 3.0, pipe: 0.5, transfer: { dist: 14, miss: 1.5, none: 1.0 } },
   /** D19, predictive and smooth capture (sim/approachPredict.js; GLACIER.PLAY_PREDICT, env JJ_GLACIER_PREDICT=0 turns this layer off alone). While a rider closes on a rail or take-off its path
    *  (a line on the ground, the ballistic arc in the air) is read `horizon` s ahead (at most `maxLen` m on the ground); the candidate the path passes closest to wins, the D18 score is the tie-break
    *  (`wFit`), a switch needs a better score by `hyst` (no flicker). The capture is eased: the magnet's steering rate is `turnRate` (a player turns 2.4 rad/s at full steer), ramped in over `ramp` s;

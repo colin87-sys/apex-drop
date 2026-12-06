@@ -45,6 +45,8 @@ export const GLACIER = {
   PLAY_PREDICT: flag('JJ_GLACIER_PREDICT', true),
   /** Backcountry flow (PLAN backcountry-flow S1): the playable region opens to the south shelf and bowl of the video, and line V exists. Off (JJ_GLACIER_BC=0) is the old region and no line V. */
   BACKCOUNTRY: flag('JJ_GLACIER_BC', true),
+  /** S2c: the capture rule (play.js PLAY.capture: automatic reach 1.5 m, tap 2.5 m, never beyond 3.0 / 4.5 m). Off (JJ_GLACIER_CAPTURE=0): the D17 to D19 windows as before (A/B for the audit). */
+  CAPTURE: flag('JJ_GLACIER_CAPTURE', true),
   /** The snowmobile (S3): the tow button, the sim and the sled. Off (JJ_GLACIER_SLED=0): no `PARAMS.sled`, no button. */
   SLED: flag('JJ_GLACIER_SLED', true),
 };

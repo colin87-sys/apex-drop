@@ -22,7 +22,8 @@ const pct = (a, n) => (n ? 100 * a / n : 0);
 // thresholds (percent), from the audit of this layer on the glacier (BUILD_NOTES D17); the sub-grid here is offsets -4, 0, 4 and heading errors -10, 0, 10
 // D18 (entry choice) measured on this sub-grid: unburied clean 87.2, flat 81.6, any rail on an aimed line 88.9, kickers 97.7 / jumps 92.8, chains aim any 86 / tap 95, paired rail (aim) 82;
 // the thresholds are those measures less 2 to 3 points, except where D17 had a looser one that still holds (aim assist alone 70)
-const T = { railsClean: 85, railsFlat: 79, railsAnyAimed: 86, kickClean: 90, jumpClean: 91, chainAny: 93, chainAnyAim: 84, chainPaired: 78, transferEither: 82, transferAim: 74 };
+// S2c re-pin (capture rule: automatic reach 3.0 -> 1.5 m, tap 4.5 -> 2.5 m): railsClean 85 -> 81, railsFlat 79 -> 72, railsAnyAimed 86 -> 84, transferAim 74 -> 69, transfers aim 64 -> 61, chainAny 93 -> 89, transferEither 82 -> 78 (measured less 2 to 3 points; before-and-after numbers in BUILD_NOTES S2)
+const T = { railsClean: 81, railsFlat: 72, railsAnyAimed: 84, kickClean: 90, jumpClean: 91, chainAny: 89, chainAnyAim: 84, chainPaired: 78, transferEither: 78, transferAim: 69 };
 
 test('P0: the play layer is on for the glacier and holds only assist data (no geometry key anywhere)', () => {
   assert.ok(L.PARAMS.play, 'PARAMS.play');
@@ -189,7 +190,7 @@ test('P12: transfers both ways: leaving a rail by its end or a pop, the rider lo
   const NEW = ['LR49(up)>LR47', 'LR47(up)>LR48', 'LR48(up)>LR47'], old = rr.filter((r) => !NEW.includes(`${r.from}>${r.to}`)), nOld = old.reduce((s, r) => s + r.n, 0);
   console.log(`transfers without the three pairs new in D19: ${old.length} pairs, aim ${pct(old.reduce((s, r) => s + r.aim, 0), nOld).toFixed(1)}%`);
   assert.ok(pct(old.reduce((s, r) => s + r.aim, 0), nOld) >= T.transferAim, `aim (the D18 pairs) ${pct(old.reduce((s, r) => s + r.aim, 0), nOld).toFixed(0)}%`);
-  assert.ok(pct(aim, n) >= 64, `aim ${pct(aim, n).toFixed(0)}%`);
+  assert.ok(pct(aim, n) >= 61, `aim ${pct(aim, n).toFixed(0)}%`);
   // the rail just left is never the lock of that flight: no pair reports it as `other`
   for (const r of transfers) assert.ok(!r.other[r.from.replace('(up)', '')], `${r.from} re-locked`);
 });
