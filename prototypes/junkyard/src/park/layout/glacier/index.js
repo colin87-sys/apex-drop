@@ -33,6 +33,8 @@ export const PARAMS = {
 // ---- the terrain: the real heightmap, and nothing else ----
 export const HEIGHTFIELD = ACTIVE ? { at: hfAt } : undefined;
 export const BIN_RANGE = ACTIVE ? [-160, 1776] : undefined;
+export const TILE_RANGE = { X0: -768, Z0: -512, COLS: 5, ROWS: 16 }; // the tile grid (render/tiles.js): its heightmap's extent
+export const FIELD_RANGE = [-768, -160, 368, 1776]; // the feature-distance field (terrain.js)
 export const PROFILES = B.PROFILES;
 export const MESH_SURFACES = B.MESH_SURFACES || []; // E1 (src/park/meshSurface.js): the builder's surfaces (kickers, jumps, pipes, hips, pads, snow bodies)
 export const PATCH_SURFACES = B.PATCH_SURFACES || []; // E2 (src/park/heightPatch.js): the 10 timber pads' height patches

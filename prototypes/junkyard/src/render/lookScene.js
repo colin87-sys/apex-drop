@@ -82,7 +82,9 @@ export async function buildLookScene(scene, renderer, camera, cam) {
   const inkMat = createOutlineMaterial();
   // park v2 step 4: the main line above and below the Garden, one merged mesh per zone (grey boxes)
   const { builders: mainline } = buildMainlineProps(); // (the Glacier's rails come from here too: the rail kinds are the shared ones)
-  if (MAP_ID === 'glacier') Object.assign(mainline, (await import('./props/glacier.js')).buildGlacierProps().builders); // its own dressing: render/props/glacier.js
+  // a real map's own dressing: render/props/<map>.js
+  const REAL_PROPS = { glacier: async () => (await import('./props/glacier.js')).buildGlacierProps().builders, indy540: async () => (await import('./props/indy540.js')).buildIndyProps().builders };
+  if (REAL_PROPS[MAP_ID]) Object.assign(mainline, await REAL_PROPS[MAP_ID]());
   const decalSets = [];
   for (const [key, pb] of [...Object.entries(builders), ['tows', tows], ...Object.entries(mainline).map(([k, b]) => [`main:${k}`, b])]) {
     if (!pb.parts.length) continue; // (a map with no tows or no Garden props has empty builders)

@@ -13,7 +13,7 @@
 // Everything that loops over features looks only at the 16 m bin along pz that holds the point.
 import {
   kickerSpan, LANES, LANE_WEIGHTS, SHOULDER, REAR, LIMIT_KEYS, GROUND, TERRAFORM, PAD_RIM, SURFACES, GARDEN,
-  KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, HEIGHTFIELD, PROFILES, MESH_SURFACES, PATCH_SURFACES, BIN_RANGE,
+  KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, HEIGHTFIELD, PROFILES, MESH_SURFACES, PATCH_SURFACES, BIN_RANGE, FIELD_RANGE,
 } from './layout.js';
 import { makeProfile, profileAddAt, topAt } from './profileShape.js';
 import { meshAddAt, meshTopAt } from './meshSurface.js';
@@ -523,7 +523,8 @@ function makeField(x0, z0, x1, z1, step) {
   return { x0, z0, nx, nz, step, inv: 1 / step, d };
 }
 // (the Glacier has no noise but its tiles split cells near features (tilebuild): a 2 m field over its px -768 to 368, pz -160 to 1776)
-const FIELD = HEIGHTFIELD ? makeField(-768, -160, 368, 1776, 2) : makeField(-180, -36, 180, 2368, 2);
+const FR = FIELD_RANGE || [-768, -160, 368, 1776]; // a real map names its extent (layout FIELD_RANGE); the Glacier's is the default
+const FIELD = HEIGHTFIELD ? makeField(FR[0], FR[1], FR[2], FR[3], 2) : makeField(-180, -36, 180, 2368, 2);
 const FIELD_FINE = HEIGHTFIELD ? makeField(0, 0, 2, 2, 1) : makeField(-74, 1600, 74, 1860, 1);
 
 function sampleField(F, px, pz) {

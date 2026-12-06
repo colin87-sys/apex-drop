@@ -4,15 +4,9 @@
 //
 // Both switches can be set from the environment for tests and tools (JJ_GLACIER_APPROX=0, JJ_GLACIER_SPEED_MAP=0) or on
 // globalThis before the first import; defaults are on.
-const env = (k) => {
-  try { if (typeof process !== 'undefined' && process.env && process.env[k] !== undefined) return process.env[k]; } catch (e) { /* no process */ }
-  try { if (typeof globalThis !== 'undefined' && globalThis[k] !== undefined) return String(globalThis[k]); } catch (e) { /* none */ }
-  return undefined;
-};
-const flag = (k, d) => { const v = env(k); return v === undefined ? d : !(v === '0' || v === 'false' || v === 'off'); };
+import { flag, GRAVITY, designSpeedOf as designSpeed, insideBand as insideBandOf } from '../real/adapt.js';
 
-/** Our air gravity (config AIR.GRAVITY) against the real one (PhysicsManager gravity -10: feature_spec.json physics). */
-export const GRAVITY = { OURS: 15, REAL: 10 };
+export { GRAVITY };
 
 export const ADAPT = {
   /** AD1: design speed = SPEED_FACTOR x the real speed whose ballistic landing meets the real landing; off = the real speed. */
@@ -23,14 +17,7 @@ export const ADAPT = {
 // the band of PLAN 3.4 (D3: starts at pz -130, the left bound on the same straight line): left px -522.7 at pz -130 (-531.4 at pz -100), straight to -740 at pz 615.3, -740 to pz 1660.6, straight to -466.4 at pz 1740; right +340
 export const LIMIT_KEYS = { pz: [-130, 615.3, 1660.6, 1740], left: [-522.7, -740, -740, -466.4], right: [340, 340, 340, 340] };
 /** Is a map point inside the band (linear between the keys)? */
-export function insideBand(px, pz) {
-  const k = LIMIT_KEYS;
-  if (pz < k.pz[0] || pz > k.pz[k.pz.length - 1]) return false;
-  let i = 0;
-  while (i + 2 < k.pz.length && pz > k.pz[i + 1]) i++;
-  const t = (pz - k.pz[i]) / (k.pz[i + 1] - k.pz[i]);
-  return px >= k.left[i] + (k.left[i + 1] - k.left[i]) * t && px <= k.right[i] + (k.right[i + 1] - k.right[i]) * t;
-}
+export const insideBand = (px, pz) => insideBandOf(LIMIT_KEYS, px, pz);
 
 export const GLACIER = {
   /** One switch for every object that is not exact: placeholders and derived shapes. Off: only the EXACT records are built
@@ -46,14 +33,4 @@ export const GLACIER = {
 };
 
 /** The design speed of a jump: the real speed whose flight meets the real landing at the smallest angle, mapped (AD1). */
-export function designSpeedOf(rec) {
-  const b = rec.ballistic_real_g;
-  let vReal = GLACIER.DEFAULT_REAL_V, fromTable = false;
-  if (b) {
-    let best = Infinity;
-    for (const [k, t] of Object.entries(b)) {
-      if (t && typeof t.impact === 'number' && t.impact < best) { best = t.impact; vReal = +k.slice(1); fromTable = true; }
-    }
-  }
-  return { vReal, fromTable, v: ADAPT.SPEED_MAP ? +(vReal * ADAPT.SPEED_FACTOR).toFixed(2) : vReal };
-}
+export const designSpeedOf = (rec) => designSpeed(rec, ADAPT, GLACIER.DEFAULT_REAL_V);

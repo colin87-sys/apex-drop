@@ -1,10 +1,11 @@
-// The park layout of the chosen map (src/park/map.js): junkyard.js (map 1, the default) or glacier/index.js.
-// Both modules evaluate on every load; only the chosen one's lists are exported. A change of map reloads the page.
+// The park layout of the chosen map (src/park/map.js): junkyard.js (map 1, the default), glacier/index.js or indy540/index.js.
+// All three modules evaluate on every load; only the chosen one's lists are exported. A change of map reloads the page.
 import * as J from './junkyard.js';
 import * as G from './glacier/index.js';
+import * as I from './indy540/index.js';
 import { MAP_ID as CHOSEN } from '../map.js';
 
-const M = CHOSEN === 'glacier' ? G : J;
+const M = { junkyard: J, glacier: G, indy540: I }[CHOSEN] || J;
 export const BONKS = M.BONKS;
 export const BOXES = M.BOXES;
 export const CHECKPOINTS = M.CHECKPOINTS;
@@ -79,6 +80,9 @@ export const SCENERY_MESHES = M.SCENERY_MESHES || [];
 export const RAIL_LEGS = M.RAIL_LEGS || [], RAIL_BODIES = M.RAIL_BODIES || [];
 export const COPING = M.COPING || [];
 export const BIN_RANGE = M.BIN_RANGE;
+// per-map extents of the tile grid and the feature-distance field (a real map names them; map 1 keeps its own)
+export const TILE_RANGE = M.TILE_RANGE || { X0: -512, Z0: -512, COLS: 4, ROWS: 16 };
+export const FIELD_RANGE = M.FIELD_RANGE || null;
 export const SPLIT_SIGNS = M.SPLIT_SIGNS;
 // per-map engine parameters (undefined on map 1: every use is a null check, so map 1 behaves as before)
 export const PARAMS = M.PARAMS;

@@ -7,7 +7,7 @@ import { PALETTE, LIGHT } from '../config.js';
 import { MAP_ID } from '../park/map.js';
 
 const DEG = Math.PI / 180;
-export const LOOK = MAP_ID !== 'glacier' ? null : {
+const GLACIER_LOOK = {
   palette: {
     snowSun: '#E2E9F6', snowAway: '#8EA4D6', snowShadow: '#7088C2', // exposure: the lit snow sits under white, shade and away faces carry the form
     skyTop: '#2C62B5', skyMid: '#4A84CC', skyHorizon: '#B9D3EE', haze: '#C8D8EC', sun: '#FFE7C2',
@@ -16,6 +16,9 @@ export const LOOK = MAP_ID !== 'glacier' ? null : {
   light: { SUN_ELEVATION: 25 * DEG, SUN_AZIMUTH: 48 * DEG, SUN_COLOUR: '#FFE7C2', FOG_DENSITY: 0.0009 },
   rock: { colour: '#7A7468', shade: '#4A4C5C', slope: [0.27, 0.42] }, // 1 - n.y: from 43 degrees (a trace) to 54 degrees (all rock): the real heightmap slope
 };
+// per-map profiles: 540 INDY starts as a copy of the Glacier's (a snow course on a real mountain); map 1 has none
+const PROFILES = { glacier: GLACIER_LOOK, indy540: { ...GLACIER_LOOK } };
+export const LOOK = PROFILES[MAP_ID] || null;
 if (LOOK) { Object.assign(PALETTE, LOOK.palette); Object.assign(LIGHT, LOOK.light); }
 
 /** Uniform values of the slope-keyed rock term (snow.js): off (the smoothstep never leaves 0) for a map without a profile. */
