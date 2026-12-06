@@ -91,7 +91,8 @@ export function buildBoard(colours = null) {
     },
   });
   const deckTop = 0.022;
-  binding(m, { p: [0.005, deckTop, -0.15], r: [0, 0.14, 0] }, C);
-  binding(m, { p: [0.005, deckTop, 0.15], r: [0, -0.14, 0] }, C);
+  // (stance fix: where the rig's bindFront / bindBack mounts are)
+  binding(m, { p: [0.005, deckTop, -0.22], r: [0, 0.22, 0] }, C);
+  binding(m, { p: [0.005, deckTop, 0.22], r: [0, 0.04, 0] }, C);
   return m;
 }

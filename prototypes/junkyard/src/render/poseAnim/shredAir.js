@@ -1,14 +1,21 @@
 // Sampling Shredders' air-arm sequences (shredAirData.js) in our frame: a sequence is keys at phases over its length;
 // between keys the hands ease (smoothstep), a loop wraps from its last key back to its first.
 import { DATA, SCALE, OFFSET } from './shredAirData.js';
+import { ARM, NOMINAL } from './arms.js';
 
 export { DATA };
 
+// (arm retarget) their target is taken from their shoulder (the standing skeleton's, over the pelvis: 0.04 toward the
+// toes, 0.44 up, 0.18 out) and scaled by the arms' lengths (ours 0.435 m, theirs 0.511), then placed from our NOMINAL
+// shoulder: our arm takes their arm's direction and bend. (Scaled from the pelvis instead, our hands sat ~10 cm off
+// theirs: our shoulders are 9 cm lower and 7 cm wider, our forearm shorter.)
+const K = ARM / 0.511, SH = { L: [0.04, 0.44, -0.18], R: [0.04, 0.44, 0.18] };
 /** Their target -> ours (board frame from the hips joint, the nose at -Z), into out[o..o+2]. */
 function conv(v, out, o) {
-  out[o] = v[0] * SCALE + OFFSET[0];
-  out[o + 1] = v[1] * SCALE + OFFSET[1];
-  out[o + 2] = -v[2] * SCALE + OFFSET[2];
+  const side = o === 0 ? 'L' : 'R', n = NOMINAL[side], h = SH[side];
+  out[o] = n[0] + (v[0] * SCALE + OFFSET[0] - h[0]) * K;
+  out[o + 1] = n[1] + (v[1] * SCALE + OFFSET[1] - h[1]) * K;
+  out[o + 2] = n[2] + (-v[2] * SCALE + OFFSET[2] - h[2]) * K;
 }
 const ease = (t) => t * t * (3 - 2 * t);
 const _a = [0, 0, 0, 0, 0, 0], _b = [0, 0, 0, 0, 0, 0];

@@ -102,7 +102,9 @@ test('one axis: no step turns both axes, in the sim or as drawn', () => {
 test('one axis: corks, going bigger, spin then cork and the check are unchanged', () => {
   assert.deepEqual(run(2.0, [{ dir: 'up-left', at: 0.1 }]).names, ['FS CORK 360']);
   assert.deepEqual(run(2.0, [{ dir: 'left', at: 0.1 }, { dir: 'left', at: 0.3 }]).names, ['FS 540']);
-  assert.deepEqual(run(2.0, [{ dir: 'left', at: 0.1 }, { dir: 'up-left', at: 0.3 }]).names, ['FS 360', 'FS CORK 360']);
+  // (spin-speed fix, owner's choice: a queued flick keeps the spin's speed, so the first trick drops the half turn
+  // that only fitted by spinning faster)
+  assert.deepEqual(run(2.0, [{ dir: 'left', at: 0.1 }, { dir: 'up-left', at: 0.3 }]).names, ['FS 180', 'FS CORK 360']);
   const chk = run(2.0, [{ dir: 'left', at: 0.1 }, { dir: 'right', at: 0.3 }]);
   assert.equal(of(chk.ev, 'trick-check').length, 1, chk.ev.map((e) => e.type).join());
   assert.ok(!axisRefused(chk.ev));
@@ -135,6 +137,6 @@ test('one axis: ONE_AXIS false is a true off switch (left, up on 2.0 s queues th
     const { ev, names } = run(2.0, [{ dir: 'left', at: 0.1 }, { dir: 'up', at: 0.3 }]);
     assert.ok(!axisRefused(ev));
     assert.ok(of(ev, 'trick-queued').some((e) => !e.calm));
-    assert.deepEqual(names, ['FS 360', 'BACKFLIP']);
+    assert.deepEqual(names, ['FS 180', 'BACKFLIP']); // (the 180: steady speed, fewer turns)
   } finally { TRICK.ONE_AXIS = was; }
 });
