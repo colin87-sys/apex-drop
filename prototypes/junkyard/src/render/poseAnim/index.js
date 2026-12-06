@@ -17,6 +17,7 @@ import { POSEANIM } from '../../config.js';
 import { createChannels, NAMES } from './channels.js';
 import { toArc } from './arms.js';
 import { ARM_BALANCE as AB } from './shredArmData.js';
+import { RAIL_SEQ as RS } from './shredRailSeqData.js';
 import { POSES, RIDE, GRABS, GRAB_BODY } from './poses.js';
 import { solvePose } from './solve.js';
 import { capture } from './capture.js';
@@ -48,6 +49,10 @@ const _pr = {};
 export const GRAB_OUT = [0.12, 0.3];
 /** (plan step 3) the arm balance layer: the counter's full turn rate (deg/s), the compression's fade (s), the noise's weight */
 export const BAL = { FULL: 500, COMP: 0.3, NOISE: 1 };
+/** (plan step 4) getting on a rail: the lock's dip (m) on a hop on, DEEP more after a drop (the rail clip's crouch
+ * scrub, 0.72 to 0.60), in over IN s, held LOCK s plus HOLD after a drop, out over OUT; the drop's weight by the air
+ * before the lock, from HOP s over DROP s */
+export const RAILSEQ = { DIP: 0.02, DEEP: 0.11, IN: 0.08, LOCK: 0.1, HOLD: 0.55, OUT: 0.25, HOP: 0.35, DROP: 0.6 };
 const RAIL_LOOP = 0.33; // s: one turn of their rail loops
 /** s: one turn of Shredders' ArmIdleAir loop, and of a spin's wrapped arms (P7) */
 export const ARM_LOOP = { IDLE: 1.5, SPIN: 0.9 };
@@ -134,8 +139,27 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       // one frame (held), a loop clip turns
       const tab = RD[s.grind.style];
       if (tab.length > 1) sampleFrames(tab, time / RAIL_LOOP, _pr); else Object.assign(_pr, tab[0]);
-      for (const n in _pr) if (n !== 'yaw') want[n] = ANGLES.has(n) ? ch.x[n] + wrapA(_pr[n] - ch.x[n]) : _pr[n];
-      want.yaw = ch.x.yaw + wrapA(_pr.yaw - ch.x.yaw);
+      // (step 4) a stance change across the rail (a boardslide to a lipslide: the board half a turn round) turns
+      // through the 50-50, the board's way along the rail, never past its back
+      for (const n in _pr) if (ANGLES.has(n)) { const d = wrapA(_pr[n] - ch.x[n]); want[n] = Math.abs(d) > 2.4 && Math.abs(_pr[n]) < Math.PI ? _pr[n] : ch.x[n] + d; } else want[n] = _pr[n];
+      // (step 4) the lock: the fold scales with the drop onto the rail (the owner's reference footage: a hop on from
+      // the snow barely gives, a drop from a gap folds deep, to the rail clip's deepest frame, and holds 0.5 to 0.8 s
+      // with the hands low and wide: RailLand; a board landed across the rail RailLandBoardLeft / Right's arms)
+      const hold = RAILSEQ.LOCK + RAILSEQ.HOLD * lockK;
+      if (lockT < hold + RAILSEQ.OUT) {
+        const k = lockT < RAILSEQ.IN ? smooth01(lockT / RAILSEQ.IN) : lockT < hold ? 1 : 1 - smooth01((lockT - hold) / RAILSEQ.OUT);
+        want.hipY -= (RAILSEQ.DIP + RAILSEQ.DEEP * lockK) * k;
+        const by = _pr.bYaw || 0, L = by > 0.8 ? RS.landR : by < -0.8 ? RS.landL : RS.land;
+        mixArms(want, sampleArms(L, 0, false, _h), k * (0.25 + 0.75 * lockK));
+      }
+      // (step 4) in the pop zone: RailPrepare, the crouch before the pop (their stretch 0.70 to 0.62 against the
+      // idle's 0.73: the hips down by the difference), its arms in
+      railZoneW += ((s.zone ? 1 : 0) - railZoneW) * Math.min(1, dt / 0.12);
+      if (railZoneW > 0.01) {
+        const P = RS.prepare, u = railZoneW;
+        want.hipY += (P.hipY[2] - RS.idle.hipY[0]) * u;
+        mixArms(want, sampleArms(P, 0.5 + 0.5 * u, false, _h), u);
+      }
       capture(legacy.pose, caught); want.headP = caught.headP; want.headY = caught.headY;
       want.reach = 0; want.squash = 0;
       held = null;
@@ -269,6 +293,11 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       if (popT < SEQ.POP_UP + SEQ.POP_OUT) {
         const w = popT < SEQ.POP_UP ? 1 : 1 - smooth01((popT - SEQ.POP_UP) / SEQ.POP_OUT);
         mix(POSES.POP, w);
+        if (railOff) {
+          // (step 4) a spin out takes RailTakeoffLeft / Right (their spin out starts 0.2 s sooner)
+          const k = railOff === 'takeoff' && tr.active === 'spin' ? (tr.sign > 0 ? 'takeoffL' : 'takeoffR') : railOff, Q = RS[k];
+          mixArms(want, sampleArms(Q, popT / Math.max(Q.len, 0.1), false, _h), w);
+        }
         // the arms lead the pop (Shredders: the leading arm 0.1 s ahead): the front arm and the hips faster
         setT({ hipY: 0.14, hLa: 0.2, hLe: 0.2, hLr: 0.2, bPitch: 0.13, squash: 0.08 });
         if (w > 0.5) phase = 'pop';
@@ -341,22 +370,23 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
   // (ArmNoise) on the snow and on rails, rise on a landing or a rail lock (ArmCompression, out over BAL.COMP s), and
   // swing against the figure's turn (ArmRotationCounterLeft / Right, in full at BAL.FULL deg/s: their weight's input
   // is in code we do not have, so that rate is a stand-in). Not on a held grab (the hand is on the board).
-  let balYaw = null, balRate = 0, lockT = 9;
+  let balYaw = null, balRate = 0, lockT = 9, lockK = 0, airRun = 0, jibYaw = null, railZoneW = 0, railOff = null, lastCap = null, lastStyle = null;
   const _bn = [0, 0, 0, 0, 0, 0];
   function balance(dt, s, air, cap) {
-    lockT += dt;
-    if (cap === 'rail' && phaseWas !== 'rail') lockT = 0;
-    phaseWas = cap === 'rail' ? 'rail' : air ? 'air' : 'snow';
+    lockT += dt; if (air) airRun += dt;
+    lastCap = cap; if (cap === 'rail' && s.grind) lastStyle = s.grind.style;
     // the figure's turn: the trick's spin in the air, the body's and the board's own yaw on the snow and the rail
     const y = ch.x.yaw + ch.x.bYaw;
     const own = balYaw === null || dt <= 0 ? 0 : wrapA(y - balYaw) / dt * 180 / Math.PI; balYaw = y;
-    const rate = (air && s.tp ? s.tp.omega || 0 : 0) + own;
+    // a butter's and a switch-up's turn is the figure's own (the sim's jib spin)
+    const jy = s.jibYaw ?? 0, jib = jibYaw === null || dt <= 0 ? 0 : wrapA(jy - jibYaw) / dt * 180 / Math.PI; jibYaw = jy;
+    const rate = (air && s.tp ? s.tp.omega || 0 : 0) + own + (Math.abs(jib) < 3000 ? jib : 0);
     balRate += (rate - balRate) * Math.min(1, dt / 0.1);
     if (held) return;
     const add = (o, w) => { want.hLx += o[0] * w; want.hLy += o[1] * w; want.hLz += o[2] * w; want.hRx += o[3] * w; want.hRy += o[4] * w; want.hRz += o[5] * w; };
     const turn = clamp(balRate / BAL.FULL, -1, 1);
     if (turn > 0) add(AB.left, smooth01(turn)); else if (turn < 0) add(AB.right, smooth01(-turn));
-    const comp = Math.max(landT < BAL.COMP ? 1 - smooth01(landT / BAL.COMP) : 0, lockT < BAL.COMP ? 1 - smooth01(lockT / BAL.COMP) : 0);
+    const comp = Math.max(landT < BAL.COMP ? 1 - smooth01(landT / BAL.COMP) : 0, cap === 'rail' && lockT < BAL.COMP ? 1 - smooth01(lockT / BAL.COMP) : 0);
     if (comp > 0) add(AB.compression, comp);
     if (!air) {
       const n = AB.noise, x = (time / AB.loop % 1) * n.length, i = Math.floor(x), f = smooth01(x - i), a = n[i], b = n[(i + 1) % n.length];
@@ -364,7 +394,6 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       add(_bn, BAL.NOISE);
     }
   }
-  let phaseWas = 'snow';
 
   // the look: the head (and on a switch line the chest) turned onto the travel. The travel in the figure's space is the
   // pivot's rotation undone from the holder's forward; the hips' yaw (which no look moves) is read off the last solved
@@ -439,7 +468,9 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       legacy.event(e);
       switch (e.type) {
         case 'takeoff':
-          airTotal = e.air || 0;
+          airTotal = e.air || 0; airRun = 0;
+          // (step 4) off a rail: RailTakeoff's arms (both hands high), a press's own nollie / ollie off its end
+          railOff = lastCap === 'rail' ? (lastStyle === 'nosepress' ? 'noseTakeoff' : lastStyle === 'tailpress' ? 'tailTakeoff' : 'takeoff') : null;
           landT = 9; trickKind = null;
           if (e.kind !== 'push') popT = e.kind === 'pop' || e.kind === 'perfect-pop' || e.kind === 'rail-end' ? 0 : 0.05;
           break;
@@ -454,6 +485,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
           if ((e.airTime ?? airTotal) < 0.35 && landGrade !== 'STOMPED') landGrade = 'HOP';
           break;
         case 'stomp': if (e.late && e.kind === 'STOMPED' && landT < 0.3) landGrade = 'STOMPED'; break;
+        case 'grind': lockT = 0; lockK = smooth01((airRun - RAILSEQ.HOP) / RAILSEQ.DROP); break;
         case 'slash': slashT = 0; slashSide = lastEdge >= 0 ? 1 : -1; break;
         case 'touch': flinchT = 0; break;
         case 'flick-wind': flickT = 0; flickDir = e.dir === 'left' ? 1 : -1; break;
