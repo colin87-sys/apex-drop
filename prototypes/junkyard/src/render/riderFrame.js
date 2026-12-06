@@ -124,7 +124,9 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       // render side only, the event and the simulation are not changed
       if (e.type === 'land' && !e.rail) {
         const n = normalAt(e.x, e.z);
-        e = { ...e, impact: Math.max(0, -(vAir[0] * n[0] + vAir[1] * n[1] + vAir[2] * n[2])) };
+        // trick layer 4.2: and the rotation landed this air (rad, summed from the event's tricks), render side only
+        let turned = 0; if (e.tricks) for (const k of e.tricks) turned += Math.abs(k.turned ?? k.target ?? 0);
+        e = { ...e, impact: Math.max(0, -(vAir[0] * n[0] + vAir[1] * n[1] + vAir[2] * n[2])), turned };
       }
       anim.event(e);
       if (e.type === 'respawn') carve.reset();
@@ -179,9 +181,12 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       // the trick rotation, interpolated like the position (not across a take-off or a landing), then filtered
       const same = prev && prev.mode === now.mode;
       const tr = state.trick;
+      // trick layer 4.2: what the animator's trick layer reads, read-only: may the hold still grow the trick, and the PEAK circle's window
+      state.canGrow = canGrow(rider, tr, state.airLeft);
+      state.peak = typeof rider.peakOf === 'function' ? rider.peakOf() : null;
       const tp = trickPose.update(adt, {
         yaw: same ? lerp(prev.ty, now.ty, alpha) : now.ty, pitch: same ? lerp(prev.tp, now.tp, alpha) : now.tp,
-        active: tr.active, sign: tr.sign, target: tr.target, progress: tr.progress, hold: canGrow(rider, tr, state.airLeft), airLeft: state.airLeft,
+        active: tr.active, sign: tr.sign, target: tr.target, progress: tr.progress, hold: state.canGrow, airLeft: state.airLeft,
         mode: rider.mode, switch: rider.switch, snap: rider.tricks.state.snap, lip: state.lip,
       });
       state.tp = tp;
