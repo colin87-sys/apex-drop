@@ -12,7 +12,13 @@ ap.add_argument('--map', required=True)
 ap.add_argument('png'); ap.add_argument('spec'); ap.add_argument('npz'); ap.add_argument('out')
 ap.add_argument('--terrain-only', action='store_true')
 args = ap.parse_args()
-spec = json.load(open(args.spec))
+import math
+def clean(o):  # Python's json writes Infinity / NaN for non-finite numbers: not valid JSON for JSON.parse, so they become null
+    if isinstance(o, float) and not math.isfinite(o): return None
+    if isinstance(o, dict): return {k: clean(v) for k, v in o.items()}
+    if isinstance(o, list): return [clean(v) for v in o]
+    return o
+spec = clean(json.load(open(args.spec)))
 T = spec['terrain']; M = T['meta']; FR = spec['frame']
 
 a = np.asarray(Image.open(args.png)).astype('<u2')  # (nz, nx), row 0 south
@@ -56,7 +62,7 @@ have = lambda k: k and ('mesh/' + k + '/v') in Z.files
 keep_vis = lambda p: p['role'] == 'visual' and have(p.get('mesh')) and not p.get('batched') and not p.get('skinned')
 
 DROP_TOP = {'wm', 'not_live', 'extras', 'collider_bbox_size', 'anchor_world', 'anchor_map', 'field_grades', 'placement_id'}
-DROP_PART = {'bbox_min', 'bbox_max', 'role_evidence', 'sha_v', 'hull_sha_v', 'cavity_area_m2', 'baked_vertex_range', 'static_batch', 'materials', 'lod', 'skinned', 'batched', 'is_trigger', 'layer'}
+DROP_PART = {'bbox_min', 'bbox_max', 'role_evidence', 'sha_v', 'hull_sha_v', 'cavity_area_m2', 'baked_vertex_range', 'static_batch', 'materials', 'lod', 'skinned', 'batched', 'layer'}
 def trim(r):
     out = {k: v for k, v in r.items() if k not in DROP_TOP}
     parts = []
@@ -111,7 +117,7 @@ with open(args.out + '/features.real.js', 'w') as f:
     f.write('export const PHYSICS = ' + dump(spec['physics']) + ';\n')
     f.write('export const EVENT = ' + dump(spec['event']) + ';\n')
     f.write('export const LIGHTING = ' + dump(spec['lighting']['render_settings']) + ';\n')
-shutil.copy(args.spec, args.out + '/feature_spec.json')
+json.dump(spec, open(args.out + '/feature_spec.json', 'w'), separators=(',', ':'), allow_nan=False)  # the full spec (non-finite numbers as null), read by tests and tools, never bundled
 print('features', len(feats))
 
 def pack(arr):

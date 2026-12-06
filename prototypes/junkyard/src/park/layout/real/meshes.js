@@ -82,5 +82,16 @@ export function makeMeshes({ MESHES, PATCHES }) {
     return o;
   }
 
-  return { decodeMesh, instanceTriangles, recordTriangles, patchSurfaceOf };
+  /** A mesh through `matrix` as vertices in the map frame (Float64 [[x, y, z]]) and its index list: for hulls and oriented solids (E4). */
+  function instanceMesh(key, matrix) {
+    const m = decodeMesh(key), M = matrix, verts = new Array(m.nv);
+    for (let i = 0; i < m.nv; i++) {
+      const x = m.v[i * 3], y = m.v[i * 3 + 1], z = m.v[i * 3 + 2];
+      const wx = M[0] * x + M[1] * y + M[2] * z + M[3], wy = M[4] * x + M[5] * y + M[6] * z + M[7], wz = M[8] * x + M[9] * y + M[10] * z + M[11];
+      const dx = wx - OX, dz = wz - OZ;
+      verts[i] = [dx * RX + dz * RZ, wy - Y0, dx * UX + dz * UZ];
+    }
+    return { verts, idx: m.f, nt: m.nt };
+  }
+  return { decodeMesh, instanceTriangles, recordTriangles, patchSurfaceOf, instanceMesh };
 }
