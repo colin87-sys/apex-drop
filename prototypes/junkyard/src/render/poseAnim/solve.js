@@ -4,13 +4,16 @@
 // file maps the channels onto a key and adds the grab: the grab hand travels from its free target to the board
 // mount by `reach`.
 import { poseFromKey, armTo, gripPoint } from '../riderAnimKeys.js';
-import { riderWorld, qrot } from '../../vendor/apex/ik.js';
+import { riderWorld, qrot, ankleWorld } from '../../vendor/apex/ik.js';
 import { TOY_REST } from '../../vendor/apex/rig.js';
 import { fromArc } from './arms.js';
 
 /** m: hips joint over the board at the leg's floor (ankle 0.205 over the board, the leg 0.34, and room for the hips' pitch and shift) */
 export const LEG_FLOOR = 0.6;
 export const LEG_FLOOR_AIR = 0.56;
+/** m: (P12) hip joint to ankle, at least (the J8 gate's 0.34 and a little room) */
+export const LEG_MIN_3D = 0.352;
+const _lh = [0, 0, 0], _lq = [0, 0, 0, 1], _lo = [0, 0, 0], _la = [0, 0, 0];
 const key = { hip: [0, 0.7, 0], head: [0, 0], hL: [0, 0, 0], hR: [0, 0, 0], aL: null, aR: null, eL: null, eR: null, board: [0, 0, 0], boardP: [0, 0, 0] };
 const _w = [0, 0, 0], _q = [0, 0, 0, 1], _g = [0, 0, 0], _t = [0, 0, 0];
 
@@ -41,6 +44,22 @@ export function solvePose(c, pose, grab = null) {
   }
   key.knee = c.knee;
   poseFromKey(key, pose);
+  // (P12) the legs whole in three dimensions too (J8): a board turned and shifted under the hips (a copied grab, or the
+  // blend between two of them) can bring a binding nearer a hip joint than the vertical floor sees; the board then
+  // moves straight away from that hip by the shortfall, and the pose is solved again
+  if (c.bY > 0.05 && !c.ground) {
+    riderWorld(pose, 'hips', _lh, _lq);
+    let need = 0; const dir = [0, 0, 0];
+    for (const s of ['L', 'R']) {
+      qrot(_lq, TOY_REST[`hip${s}`], _lo); ankleWorld(pose, s, _la);
+      const dx = _la[0] - _lh[0] - _lo[0], dy = _la[1] - _lh[1] - _lo[1], dz = _la[2] - _lh[2] - _lo[2], n = Math.hypot(dx, dy, dz) || 1;
+      if (LEG_MIN_3D - n > need) { need = LEG_MIN_3D - n; dir[0] = dx / n; dir[1] = dy / n; dir[2] = dz / n; }
+    }
+    if (need > 0) {
+      key.boardP[0] += dir[0] * need; key.boardP[1] += dir[1] * need; key.boardP[2] += dir[2] * need;
+      poseFromKey(key, pose);
+    }
+  }
   // the arms on their arcs, from the shoulders where the spine put them
   for (const side of ['L', 'R']) {
     shoulderOf(pose, side, _sh);
