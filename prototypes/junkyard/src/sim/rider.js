@@ -45,6 +45,21 @@ const KICKER_BY_ID = Object.fromEntries(KICKERS.map((k) => [k.id, k]));
 /** Did a landing at pz z from kicker `id` come down inside that kicker's landing zone (`land`)? */
 export const inLandingZone = (id, z) => { const k = KICKER_BY_ID[id]; return !!(k && k.land && z >= k.land[0] && z <= k.land[1]); };
 const _ra = {}, _rb = {}, _rn = {}, _tw = {}, _hopCands = [], _mg = [0, 0];
+// Per-map play assist (glacier only, layout/glacier/play.js): null on map 1, so every `PLAY?.x ?? default` below is the engine's own value there.
+const PLAY = PARAMS?.play || null;
+const _rg0 = [0, 0], _rg1 = [0, 0], _rgm = [0, 0];
+const regionEdges = (z, out) => PLAY.regionAt(z, out);
+/** The entries of a rail: signed arc lengths, +s a forward entry at the start of a free span, -s a backward entry at its end (ridden the other way). Cached on the rail. */
+function railEntries(q, both) {
+  if (q._entries) return q._entries;
+  const sp = q.spans || [[0, q.length]], out = [];
+  for (const [a, b] of sp) {
+    if (b - a < 1.5) continue;
+    out.push(a);
+    if (both) out.push(-b);
+  }
+  return (q._entries = out.length ? out : [0]);
+}
 
 export const MODE = { RIDE: 'RIDE', AIR: 'AIR', GRIND: 'GRIND' };
 
@@ -67,7 +82,10 @@ export const MAGNET_ENTRIES = [
   }),
   ...RAILS.map((r) => ({ id: r.id, x: r.pts[0][0], z: r.pts[0][1], dir: Math.atan2(r.pts[1][0] - r.pts[0][0], r.pts[1][1] - r.pts[0][1]), z1: r.pts[0][1] + 1, half: 0.6, alt: !!r.alt })),
   ...RAMPS.map((r) => ({ id: r.id, x: r.px, z: r.pz0, dir: 0, z1: r.pz1, half: r.W / 2, alt: !!(r.part && BOXES.find((b) => b.id === r.part)?.alt) })),
+  // play assist: the far end of a rail pulls a rider heading along it the other way (never in the first loop: `z1` is behind its start)
+  ...(PLAY?.magnet?.bothEnds ? RAILS.map((r) => { const n = r.pts.length, a = r.pts[n - 1], b = r.pts[n - 2]; return { id: r.id, x: a[0], z: a[1], dir: Math.atan2(b[0] - a[0], b[1] - a[1]), z1: a[1] - 1, half: 0.6, alt: !!r.alt, rail: true }; }) : []),
 ];
+for (const e of MAGNET_ENTRIES) if (!('rail' in e) && RAILS.some((r) => r.id === e.id)) e.rail = true;
 
 // Run-in governor zones (PLAN-v2 section 6): every kicker with a design speed `v`, its width plus GOV_SIDE each
 // side, from GOV_BEFORE (or its own `govBefore`) before the ramp foot to the lip. Corrections C46: gain GOV_TALL
@@ -480,6 +498,19 @@ export function createRider({ spawn = SPAWN } = {}) {
       [r.z - PARK.PZ_MIN, 0, 1], // rear edge
       [PARK.PZ_MAX - r.z, 0, -1], // bottom edge
     ];
+    // play assist: the playable region's edges steer the same way, from further out, and harder once outside
+    if (PLAY?.region) {
+      const rg = PLAY.region, [l0, r0] = regionEdges(r.z - 0.5, _rg0), [l1, r1] = regionEdges(r.z + 0.5, _rg1), [lm, rm] = regionEdges(r.z, _rgm);
+      const sl = l1 - l0, sr = r1 - r0, nl = hyp(1, sl), nr = hyp(1, sr);
+      for (const [d, nx, nz] of [[(rm - r.x) / nr, -1 / nr, sr / nr], [(r.x - lm) / nl, 1 / nl, -sl / nl]]) {
+        if (d >= rg.range) continue;
+        const toward = -(dx * nx + dz * nz);
+        if (toward < -0.2) continue;
+        const cross = dz * nx - dx * nz;
+        const s = Math.abs(cross) < 1e-3 ? (r.x >= 0 ? -1 : 1) * Math.sign(dz || 1) : Math.sign(cross);
+        assist += s * Math.min(1.5, 1 - d / rg.range);
+      }
+    }
     for (const [d, nx, nz] of edges) {
       if (d >= R) continue;
       const toward = -(dx * nx + dz * nz); // > 0 when heading toward the edge
@@ -521,7 +552,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       const e = MAGNET_ENTRIES[i];
       const dx = e.x - r.x, dz = e.z - r.z;
       const d = hyp(dx, dz);
-      if (d < 1.5 || d > (e.tf ? range0 : bd)) continue;
+      if (d < 1.5 || d > (e.tf || (PLAY?.magnet && e.rail) ? range0 : bd)) continue;
       // a turned kicker pulls only a rider lined up with its own heading (within magnetTurnMax) and inside its width across
       let lat = 0;
       if (e.tf) {
@@ -533,10 +564,16 @@ export function createRider({ spawn = SPAWN } = {}) {
       // a cluster member pulls only a rider already inside its own width: the magnet never drags across a seam
       if ((e.alt || e.cluster) && Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)) > e.half + (e.cluster ? 0 : RIDE.ALT_MAGNET_SIDE)) continue;
       const diff = wrap(Math.atan2(dx, dz) - r.heading);
-      if (Math.abs(diff) > RIDE.MAGNET_CONE) continue;
-      if (e.tf) { // a neighbour's magnet at 7 to 8 m must not capture a rider standing on another kicker's own line
-        const hd = Math.abs(diffDir(e));
-        if (latBest < Infinity && !(lat < latBest - 0.05 || (lat <= latBest + 0.05 && (hd < hdBest - 1e-6 || (hd <= hdBest + 1e-6 && d < bd))))) continue;
+      // play assist: a rail pulls inside its own cone, and only a rider heading along it (within railAlign of its direction)
+      const pm = e.rail ? PLAY?.magnet : null;
+      if (pm) {
+        const ov = PLAY.features?.[e.id]?.magnet;
+        if (Math.abs(diff) > (ov?.cone ?? pm.railCone) || Math.abs(wrap(e.dir - r.heading)) > (ov?.align ?? pm.railAlign)) continue;
+      } else if (Math.abs(diff) > ((e.tf && PLAY?.magnet?.kickCone) || RIDE.MAGNET_CONE)) continue;
+      if (pm) lat = Math.abs(dx * Math.cos(r.heading) - dz * Math.sin(r.heading)); // a rail's: how far its entry lies from the heading line
+      if (e.tf || pm) { // a neighbour's magnet at 7 to 8 m must not capture a rider standing on another kicker's own line
+        const hd = Math.abs(diffDir(e)), tol = pm ? 0.4 : 0.05;
+        if (latBest < Infinity && !(lat < latBest - tol || (lat <= latBest + tol && (hd < hdBest - 1e-6 || (hd <= hdBest + 1e-6 && d < bd))))) continue;
         latBest = lat; hdBest = hd;
       }
       best = diff; bd = d; found = true; r.magnetId = e.id;
@@ -1462,8 +1499,10 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.vy = 0;
   }
 
-  /** In RIDE: a rail's first point under HOP_ON_RANGE ahead, lined up within HOP_ON_ANGLE and HOP_ON_SIDE: hop on. */
-  function autoHopOn() {
+  /** In RIDE: a rail's first point under HOP_ON_RANGE ahead, lined up within HOP_ON_ANGLE and HOP_ON_SIDE: hop on.
+   *  Play assist (PARAMS.play.hop): the far end of a rail is an entry too (ridden the other way), the window widens (side, angle, range), a tap (`loose`)
+   *  widens it again, per-rail `assist.hop` overrides apply, and the entry nearest the heading line wins (not the first in the list). */
+  function autoHopOn(loose = false) {
     if (kickerAt(r.x, r.z)) return false; // on a kicker's run-up the kicker launches the rider
     const dx = Math.sin(r.heading), dz = Math.cos(r.heading);
     // the rail starts ahead, in range and lined up; riding the lane between two of them (the stairs between the
@@ -1471,26 +1510,48 @@ export function createRider({ spawn = SPAWN } = {}) {
     // (stage 3.4: the candidates go into a reused list, and the lane test's minima are kept in the loop)
     const cands = _hopCands; cands.length = 0;
     let nL = 0, nR = 0, minL = Infinity, minR = Infinity;
-    const range = Math.max(GRIND.HOP_ON_RANGE, GRIND.HOP_ON_TIME * r.speed);
+    const ph = PLAY?.hop || null;
+    const range0 = Math.max(ph ? ph.range : GRIND.HOP_ON_RANGE, (ph ? ph.time : GRIND.HOP_ON_TIME) * r.speed) * (ph && loose ? ph.looseK : 1);
     for (let qi = 0; qi < RAILS_Q.length; qi++) {
       const q = RAILS_Q[qi];
       if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
-      const a = railAt(q, 0, _ra);
-      const ox = a.x - r.x, oz = a.z - r.z;
-      const ahead = ox * dx + oz * dz, signed = ox * dz - oz * dx, side = Math.abs(signed);
-      // (rails starting up to 2 m beyond the range count for the lane test only)
-      if (ahead < 0.3 || ahead > range + 2 || side > GRIND.HOP_ON_SIDE + 0.5) continue;
-      if (q.spans && !inSpan(q, Math.min(GRIND.HOP_ON_TARGET_S, q.length / 3))) continue; // E3: the hop-on target must be above the ground
-      const th = hyp(a.tx, a.tz) || 1;
-      if (Math.abs(wrap(Math.atan2(a.tx / th, a.tz / th) - r.heading)) > GRIND.HOP_ON_ANGLE) continue;
-      cands.push({ q, signed, side, hop: ahead <= range && side <= GRIND.HOP_ON_SIDE });
-      if (signed < 0) { nL++; minL = Math.min(minL, side); } else if (signed > 0) { nR++; minR = Math.min(minR, side); }
+      const ov = PLAY?.features?.[q.id]?.hop || null;
+      const sideMax = (ov?.side ?? ph?.side ?? GRIND.HOP_ON_SIDE) * (loose && ph ? ph.looseK : 1);
+      const angMax = ov?.angle ?? ph?.angle ?? GRIND.HOP_ON_ANGLE;
+      const range = ov?.range ? Math.max(ov.range, range0) : range0;
+      const ents = ph ? railEntries(q, ph.bothEnds) : null;
+      for (let ei = 0, ne = ents ? ents.length : 1; ei < ne; ei++) {
+        const es = ents ? ents[ei] : 0, back = ents ? ents[ei] < 0 : false, s0 = Math.abs(es);
+        const a = railAt(q, s0, _ra);
+        const tx = back ? -a.tx : a.tx, tz = back ? -a.tz : a.tz;
+        const ox = a.x - r.x, oz = a.z - r.z;
+        const ahead = ox * dx + oz * dz, signed = ox * dz - oz * dx, side = Math.abs(signed);
+        // (rails starting up to 2 m beyond the range count for the lane test only)
+        if (ahead < 0.3 || ahead > range + 2 || side > sideMax + 0.5) continue;
+        const tgt = Math.min(GRIND.HOP_ON_TARGET_S, q.length / 3);
+        if (!ents && q.spans && !inSpan(q, tgt)) continue; // E3: the hop-on target must be above the ground
+        const th = hyp(tx, tz) || 1;
+        if (Math.abs(wrap(Math.atan2(tx / th, tz / th) - r.heading)) > angMax) continue;
+        cands.push({ q, signed, side, ahead, s0: ents ? es : 0, hop: ahead <= range && side <= sideMax });
+        if (signed < 0) { nL++; minL = Math.min(minL, side); } else if (signed > 0) { nR++; minR = Math.min(minR, side); }
+      }
     }
-    const between = nL && nR && Math.abs(minL - minR) < GRIND.HOP_ON_BETWEEN;
+    // play assist: a rider lined up with a kicker's run (inside its width, heading within `kickerClaim` of its own, within 14 m of its foot) is aiming at the kicker:
+    // no rail takes it before the lip (a rail past the lip, or one more than 0.8 m off the line, is for the flight)
+    const toLip = ph && ph.kickerClaim && !loose ? kickerClaims(ph.kickerClaim) : -1; // (a tap is the player choosing the rail: no claim)
+    if (toLip >= 0) for (let ci = 0; ci < cands.length; ci++) if (cands[ci].ahead > toLip - 0.5 || cands[ci].side > 0.8) cands[ci].hop = false;
+    const between = !ph && nL && nR && Math.abs(minL - minR) < GRIND.HOP_ON_BETWEEN;
+    let pick = -1;
     for (let ci = 0; !between && ci < cands.length; ci++) {
       if (!cands[ci].hop) continue;
-      const q = cands[ci].q;
-      const b = railAt(q, Math.min(GRIND.HOP_ON_TARGET_S, q.length / 3), _rb);
+      if (!ph) { pick = ci; break; }
+      // the entry nearest the heading line wins; within 0.4 m of each other, the nearer one ahead
+      if (pick < 0 || cands[ci].side < cands[pick].side - 0.4 || (cands[ci].side <= cands[pick].side + 0.4 && cands[ci].ahead < cands[pick].ahead)) pick = ci;
+    }
+    if (pick >= 0) {
+      const q = cands[pick].q, es = cands[pick].s0, back = es < 0;
+      const tgt = Math.min(GRIND.HOP_ON_TARGET_S, q.length / 3);
+      const b = railAt(q, back ? Math.max(0, -es - tgt) : es + tgt, _rb);
       const D = hyp(b.x - r.x, b.z - r.z);
       const T = D / Math.max(1, r.speed);
       let vy = (b.y - r.y + 0.5 * AIR.GRAVITY * T * T) / T;
@@ -2084,6 +2145,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     if (r.wallPre !== null && r.time - r.wallPre > PIPE.PRE_BUFFER + 0.1) r.wallPre = null;
     // (a pop already kept for the lip ignores more presses: one pop per take-off)
     if (input.pop && !r.popAt) {
+      if (PLAY?.hop?.tapHops && autoHopOn(true)) return; // play assist: a tap with a rail ahead is the hop onto it
       const zone = popZoneAt(r.x, r.z);
       const perfect = !!zone;
       // fun pass 1c: on the mountain a PERFECT POP goes bigger and faster than in the Garden
@@ -2269,11 +2331,48 @@ export function createRider({ spawn = SPAWN } = {}) {
     r.heading = wrap(r.heading + clamp(wrap(want - r.heading), -RIDE.MAGNET_RATE * dt, RIDE.MAGNET_RATE * dt));
   }
 
+  /** Distance to the lip when the rider is on the approach of a take-off (a turned kicker's own frame, inside its width, within 26 m of its foot, heading within `ang` of its own), else -1. */
+  function kickerClaims(ang) {
+    for (let i = 0; i < MAGNET_ENTRIES.length; i++) {
+      const e = MAGNET_ENTRIES[i];
+      if (!e.tf || Math.abs(wrap(e.dir - r.heading)) > ang) continue;
+      toLocal(e.tf.fr, r.x, r.z, _mg);
+      if (Math.abs(_mg[0] - e.tf.u0) <= e.half + 0.5 && _mg[1] >= e.tf.v0 - 26 && _mg[1] <= e.tf.v1) return e.tf.v1 - _mg[1];
+    }
+    return -1;
+  }
+
+  /** Play assist (PARAMS.play.airAim): an airborne rider with no target whose heading line meets a rail's entry (either end of a free span) within `range` m ahead and
+   *  `side` m across, and who will arrive no more than `above` over and `below` under its riding line, is taken as aiming at it: it becomes the target (the wider lock window and the
+   *  magnet of a hop-on). The entry nearest the heading line wins. */
+  function airAim(ux, uz) {
+    if (r.landing && r.landing.rail) return; // the engine's own prediction already lands on a rail
+    const pa = PLAY.airAim, T0 = pa.range / Math.max(4, hyp(r.vx, r.vz));
+    let best = null, bs = Infinity;
+    for (let qi = 0; qi < RAILS_Q.length; qi++) {
+      const q = RAILS_Q[qi];
+      if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
+      const ents = railEntries(q, pa.bothEnds);
+      for (let ei = 0; ei < ents.length; ei++) {
+        const es = ents[ei], a = railAt(q, Math.abs(es), _ra);
+        const ox = a.x - r.x, oz = a.z - r.z, ahead = ox * ux + oz * uz, side = Math.abs(ox * uz - oz * ux);
+        if (ahead < 0.5 || ahead > pa.range || side > pa.side) continue;
+        const sgn = es < 0 ? -1 : 1, th = hyp(a.tx, a.tz) || 1;
+        if ((ux * a.tx + uz * a.tz) * sgn / th < Math.cos(pa.angle)) continue;
+        const T = ahead / Math.max(4, hyp(r.vx, r.vz)), yA = r.y + r.vy * T - 0.5 * AIR.GRAVITY * T * T, dy = yA - a.y;
+        if (dy > pa.above || dy < -pa.below || T > T0 + 0.01) continue;
+        if (ahead + 4 * side < bs) { bs = ahead + 4 * side; best = q.id; } // the first rail met on the line, not a farther one
+      }
+    }
+    if (best) r.air.target = best;
+  }
+
   /** Air magnets: toward the rail a pop aims at, toward a rail the landing nearly meets, and toward the hoop. */
   function airMagnet(dt) {
     const hs = hyp(r.vx, r.vz) || 1;
     const ux = r.vx / hs, uz = r.vz / hs;
     let ax = 0, az = 0;
+    if (PLAY?.airAim && !r.air.target && !r.air.off) airAim(ux, uz);
     const tq = r.air.target ? RAIL_Q_BY_ID[r.air.target] : null;
     const pull = (q, sideOnly) => {
       // where the rider comes down to the rail's height, and how far that is from the rail
@@ -2289,10 +2388,11 @@ export function createRider({ spawn = SPAWN } = {}) {
       let ex = p.x - px, ez = p.z - pz;
       if (sideOnly) { const l = ex * uz - ez * ux; ex = l * uz; ez = -l * ux; }
       const d = hyp(ex, ez);
-      if (!sideOnly || d <= AIR.RAIL_MAGNET_RANGE) {
+      const am = PLAY?.airMagnet;
+      if (!sideOnly || d <= (am ? am.range : AIR.RAIL_MAGNET_RANGE)) {
         r.railEta = r.time + T; // the trick director sizes to the rail the magnet is pulling onto
         const T2 = Math.max(0.08, T);
-        const a = Math.min(AIR.RAIL_MAGNET, (2 * d) / (T2 * T2));
+        const a = Math.min(am ? am.accel : AIR.RAIL_MAGNET, (2 * d) / (T2 * T2));
         if (d > 1e-4) { ax += (ex / d) * a; az += (ez / d) * a; }
         return true;
       }
@@ -2305,7 +2405,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       for (const q of cands) {
         if (q.id === r.air.exclude && r.time < r.excludeUntil) continue;
         const n = nearestOnRail(q, r.landing.x, r.landing.z, _rn);
-        if (n.d > AIR.RAIL_MAGNET_RANGE * 2 || r.y < n.y + 0.1) continue;
+        if (n.d > (PLAY?.airMagnet ? PLAY.airMagnet.range * 2 : AIR.RAIL_MAGNET_RANGE * 2) || r.y < n.y + 0.1) continue;
         const a = railAt(q, n.s, _ra), th = hyp(a.tx, a.tz) || 1;
         if (Math.abs(ux * a.tx + uz * a.tz) / th < Math.cos(AIR.RAIL_LOCK_ANGLE)) continue;
         if (pull(q, true)) break;

@@ -10,6 +10,7 @@ import { ZONE_IDENTITY as ZI } from './identity.js';
 import { makeRespawns } from './respawns.js';
 import { GLACIER, ADAPT, LIMIT_KEYS } from './adapt.js';
 import { mulberry32, SLOPE_KNOTS } from '../garden.js';
+import { PLAY } from './play.js';
 
 const ACTIVE = CHOSEN === 'glacier';
 const DEG = Math.PI / 180;
@@ -26,6 +27,7 @@ export const PARAMS = {
   stuckDisplacement: { dist: 3, time: 3 }, // under 3 m in 3 s on the ground (PLAN 7.10, AD11)
   steepQuarter: true, // D15: split cells with a face over 60 degrees are drawn on a quarter-metre grid (render/tilebuild.js)
   magnetTurnMax: 60 * (Math.PI / 180), // a turned kicker's magnet pulls only a rider heading within this of its own heading
+  play: ACTIVE && GLACIER.PLAY_ASSIST ? PLAY : null, // the play layer (play.js); null: the faithful first pass
 };
 
 // ---- the terrain: the real heightmap, and nothing else ----

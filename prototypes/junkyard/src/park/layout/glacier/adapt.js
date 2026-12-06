@@ -38,6 +38,9 @@ export const GLACIER = {
   SHOW_APPROX: flag('JJ_GLACIER_APPROX', true),
   /** The real speed used where a record has no ballistic table: the 12 m/s of the plan's reference set. */
   DEFAULT_REAL_V: 12,
+  /** The PLAY LAYER (layout/glacier/play.js): assists on top of the faithful geometry (hop-on reach, rail lock windows, magnets, the perimeter guide). One switch;
+   *  off (JJ_GLACIER_PLAY=0) is the first pass exactly. Never touches a feature, the terrain or a collider. */
+  PLAY_ASSIST: flag('JJ_GLACIER_PLAY', true),
 };
 
 /** The design speed of a jump: the real speed whose flight meets the real landing at the smallest angle, mapped (AD1). */

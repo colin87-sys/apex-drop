@@ -3,6 +3,7 @@
 // the simulation when an airborne rider lands on a rail, so a predicted rail landing is the one the rider makes.
 // Pure: no three.js, no DOM.
 import { AIR } from '../config.js';
+import { PARAMS } from '../park/layout.js';
 import { groundAt, snowAt } from '../park/terrain.js';
 import { solidAt } from '../park/solids.js';
 import { railsNear, nearestOnRail, railAt } from './railQuery.js';
@@ -10,6 +11,9 @@ import { bodyInside } from './collide.js';
 import { hyp } from './hyp.js';
 
 const COS_LOCK = Math.cos(AIR.RAIL_LOCK_ANGLE);
+// play assist (glacier only: layout/glacier/play.js): wider lock windows, and per-rail overrides; null on map 1
+const PL = PARAMS?.play?.railLock || null, PLF = PARAMS?.play?.features || null;
+const COS_PL = PL ? Math.cos(PL.angle) : COS_LOCK;
 const _n = {}, _a = {};
 
 /**
@@ -25,13 +29,15 @@ export function railLock(x, y, z, vx, vy, vz, opts = {}) {
     const isT = q.id === opts.target;
     if (!isT && (opts.off || vy > 0)) continue;
     const n = nearestOnRail(q, x, z, _n);
-    if (n.d > (isT ? Math.max(q.lockSide, AIR.RAIL_TARGET_SIDE) : q.lockSide)) continue;
+    const ov = PL ? PLF?.[q.id]?.lock : null;
+    if (n.d > (PL ? Math.max(q.lockSide, ov?.side ?? PL.side, isT ? PL.targetSide : 0) : isT ? Math.max(q.lockSide, AIR.RAIL_TARGET_SIDE) : q.lockSide)) continue;
     const dy = y - n.y;
-    if (dy > AIR.RAIL_LOCK_ABOVE || dy < -(isT ? AIR.RAIL_TARGET_BELOW : AIR.RAIL_LOCK_BELOW)) continue;
+    if (PL) { if (dy > (ov?.above ?? PL.above) || dy < -Math.max(ov?.below ?? PL.below, isT ? PL.targetBelow : 0)) continue; }
+    else if (dy > AIR.RAIL_LOCK_ABOVE || dy < -(isT ? AIR.RAIL_TARGET_BELOW : AIR.RAIL_LOCK_BELOW)) continue;
     const a = railAt(q, n.s, _a);
     const th = hyp(a.tx, a.tz) || 1, hs = hyp(vx, vz) || 1;
     const c = (vx * a.tx + vz * a.tz) / (th * hs);
-    const dir = c >= COS_LOCK ? 1 : c <= -COS_LOCK ? -1 : 0;
+    const cl = PL ? (ov?.angle ? Math.cos(ov.angle) : COS_PL) : COS_LOCK, dir = c >= cl ? 1 : c <= -cl ? -1 : 0;
     if (!dir) continue;
     const left = dir > 0 ? q.length - n.s : n.s;
     if (left < 0.5) continue;
