@@ -25,8 +25,9 @@
 /** name: [settle time T (s, ~95% there), damping (1 critical, under 1 overshoots), optional top speed (units/s)] */
 export const CHANNELS = {
   hipY: [0.07, 1], hipX: [0.12, 1], hipZ: [0.12, 1],
-  yaw: [0.22, 1], bend: [0.18, 1], roll: [0.22, 1],
-  twist: [0.22, 0.8], lean: [0.2, 0.9], side: [0.2, 0.8],
+  // (P4: Shredders' IKRigSettings and PoseWeights: key angles 0.1 s, the spine 0.1 + 0.3 s, arms 0.1 + 0.15 s)
+  yaw: [0.14, 1], bend: [0.12, 1], roll: [0.14, 1],
+  twist: [0.4, 0.8], lean: [0.4, 0.9], side: [0.4, 0.8],
   headY: [0.14, 1], headP: [0.14, 1],
   hLa: [0.24, 0.65, 8], hLe: [0.24, 0.65, 8], hLr: [0.2, 0.8, 3],
   hRa: [0.28, 0.65, 8], hRe: [0.28, 0.65, 8], hRr: [0.22, 0.8, 3],
