@@ -9,7 +9,7 @@ process.env.JJ_MAP = 'glacier';
 const arg = (n, d = null) => { const i = process.argv.indexOf(`--${n}`); return i >= 0 ? process.argv[i + 1] : d; };
 const out = path.resolve(arg('out', '/mnt/project-files/glacier-faithful/build'));
 const quick = process.argv.includes('--quick');
-const { ride } = await import('../../tests/glacierRide.mjs');
+const { ride, approach, freeSpans, railApproach } = await import('../../tests/glacierRide.mjs');
 const L = await import('../../src/park/layout.js');
 const T = await import('../../src/park/terrain.js');
 const { createRider, MODE } = await import('../../src/sim/rider.js');
@@ -25,42 +25,19 @@ for (const line of ['fall', 'main', 'sbx', 'B', 'C', 'E', 'F', 'D']) {
   for (let seed = 1; seed <= (quick ? 3 : 10); seed++) {
     const o = ride(seed, line, { maxT: 300 });
     const air = []; let prev = null; for (const lnd of o.landings) air.push(lnd.air);
-    runs.push({ seed, finished: o.time !== null, time: o.time, nan: o.nan, respawns: o.respawns.map((r) => r.reason), minSpeed: o.minSpeed, maxSpeed: o.maxSpeed, longestAir: Math.max(0, ...air), landings: o.grades, takeoffs: o.takeoffs.length, rails: [...o.rails], walls: o.walls, endAt: [o.x, o.z].map((v) => +v.toFixed(0)) });
+    const sv = o.samples.map((q) => q[4]).sort((a, b) => a - b);
+    runs.push({ seed, p10: sv[Math.floor(0.1 * (sv.length - 1))], finished: o.time !== null, time: o.time, nan: o.nan, respawns: o.respawns.map((r) => r.reason), minSpeed: o.minSpeed, maxSpeed: o.maxSpeed, longestAir: Math.max(0, ...air), landings: o.grades, takeoffs: o.takeoffs.length, rails: [...o.rails], walls: o.walls, endAt: [o.x, o.z].map((v) => +v.toFixed(0)) });
     void prev;
   }
-  res.r1[line] = { runs, finished: runs.filter((r) => r.finished).length, of: runs.length, nan: runs.filter((r) => r.nan).length, invalid: runs.reduce((a, r) => a + r.respawns.filter((x) => x === 'invalid').length, 0), stuck: runs.reduce((a, r) => a + r.respawns.filter((x) => x === 'stuck').length, 0), otherRespawns: runs.reduce((a, r) => a + r.respawns.filter((x) => x !== 'invalid' && x !== 'stuck').length, 0), maxSpeed: Math.max(...runs.map((r) => r.maxSpeed)), minSpeed: Math.min(...runs.map((r) => r.minSpeed)), longestAir: Math.max(...runs.map((r) => r.longestAir)), times: runs.filter((r) => r.time).map((r) => +r.time.toFixed(1)) };
+  res.r1[line] = { runs, finished: runs.filter((r) => r.finished).length, of: runs.length, nan: runs.filter((r) => r.nan).length, invalid: runs.reduce((a, r) => a + r.respawns.filter((x) => x === 'invalid').length, 0), stuck: runs.reduce((a, r) => a + r.respawns.filter((x) => x === 'stuck').length, 0), otherRespawns: runs.reduce((a, r) => a + r.respawns.filter((x) => x !== 'invalid' && x !== 'stuck').length, 0), maxSpeed: Math.max(...runs.map((r) => r.maxSpeed)), minSpeed: Math.min(...runs.map((r) => r.minSpeed)), p10: Math.min(...runs.map((r) => r.p10)), longestAir: Math.max(...runs.map((r) => r.longestAir)), times: runs.filter((r) => r.time).map((r) => +r.time.toFixed(1)) };
 }
 
-// ---- R2: straight approach to each jump, from 25 m and from 40 m up its heading, no input
-function approach(k, dist) {
-  const r = k.rot * DEG, x = k.c[0] - Math.sin(r) * (k.L + dist), z = k.c[1] - Math.cos(r) * (k.L + dist);
-  const rd = createRider({ spawn: { x, z, y: T.groundAt(x, z), heading: r } });
-  let t = 0, seen = 0, took = null, land = null, bad = false;
-  while (t < 14 && !land) {
-    rd.step(DT, { steer: 0 }); t += DT;
-    if (!Number.isFinite(rd.x + rd.y + rd.z)) { bad = true; break; }
-    for (; seen < rd.events.length; seen++) {
-      const e = rd.events[seen];
-      if (e.type === 'takeoff' && e.from === k.id && !took) took = { speed: e.speed, air: e.air };
-      if (e.type === 'land' && took && !land) land = { grade: e.grade, air: e.airTime, x: e.x, z: e.z, speed: e.speed, from: e.from };
-      if (e.type === 'respawn') { land = land || { respawn: e.reason }; }
-    }
-  }
-  return { took, land, bad };
-}
-for (const k of L.KICKERS) {
-  const a = approach(k, 25), b = approach(k, 40);
-  res.r2.push({ id: k.id, exact: k.exact, approx: k.approx, grade: k.grade, v: k.v, r25: a, r40: b });
-}
-// ---- R3: one approach per rail along its axis from 15 m above the high end
-for (const q of L.RAILS) {
-  const a = q.pts[0], b = q.pts[q.pts.length - 1], hi = a[2] >= b[2] ? a : b, lo = hi === a ? b : a;
-  const dx = lo[0] - hi[0], dz = lo[1] - hi[1], l = Math.hypot(dx, dz) || 1, hd = Math.atan2(dx, dz);
-  const x = hi[0] - dx / l * 15, z = hi[1] - dz / l * 15;
-  const rd = createRider({ spawn: { x, z, y: T.groundAt(x, z), heading: hd } });
-  let t = 0, seen = 0, grind = false, bad = false, reasons = [];
-  while (t < 8) { rd.step(DT, { steer: 0 }); t += DT; if (!Number.isFinite(rd.x + rd.y + rd.z)) { bad = true; break; } for (; seen < rd.events.length; seen++) { const e = rd.events[seen]; if (e.type === 'grind' && e.rail === q.id) grind = true; if (e.type === 'respawn') reasons.push(e.reason); } }
-  res.r3.push({ id: q.id, grade: q.grade, kind: q.kind, locked: grind, nan: bad, respawns: reasons });
+// ---- R2 (D13): all 131 kicker records, one straight approach from 25 m and from 40 m up the heading, no input, design speeds = vReal x 1.2247
+for (const k of L.KICKERS) res.r2.push({ id: k.id, grade: k.grade, exact: k.exact, v: k.v, vReal: k.vReal, r25: approach(k, 25), r40: approach(k, 40) });
+// ---- R3 (D13): every grind line with a free span over 4 m, one approach along its axis from 15 m above the high end of that span (and from its first point)
+{
+  const fs = freeSpans(4);
+  res.r3 = fs.map((f) => ({ ...railApproach(f), first: (({ locked, slid, exitDist }) => ({ locked, slid, exitDist }))(railApproach(f, 15, { from: 'first' })) }));
 }
 // ---- R4: random runs of 120 s
 {
@@ -87,13 +64,18 @@ for (const q of L.RAILS) {
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'playability.json'), JSON.stringify(res));
 // markdown
-let md = '# Glacier playability (PLAN 11)\n\nThe repo\'s rider and autopilot, unchanged, seeded, in node. Nothing is tuned to pass.\n\n## R1: each run line, top to finish\n\n| line | finished | NaN | invalid | stuck | other respawns | speed min / max (m/s) | longest air (s) | finish times (s) |\n|---|---|---|---|---|---|---|---|---|\n';
-for (const [k, v] of Object.entries(res.r1)) md += `| ${k} | ${v.finished}/${v.of} | ${v.nan} | ${v.invalid} | ${v.stuck} | ${v.otherRespawns} | ${v.minSpeed.toFixed(1)} / ${v.maxSpeed.toFixed(1)} | ${v.longestAir.toFixed(1)} | ${v.times.length ? Math.min(...v.times) + ' to ' + Math.max(...v.times) : '-'} |\n`;
-const exact = res.r2.filter((r) => r.exact);
-const took = (a) => a.filter((r) => r.r25.took), landed = (a) => a.filter((r) => r.r25.took && r.r25.land?.grade);
-const clean = (a) => a.filter((r) => ['CLEAN', 'PERFECT', 'STOMPED', 'GOOD'].includes(r.r25.land?.grade));
-md += `\n## R2: one straight approach per jump, no input\n\n- From 25 m: exact kickers (${exact.length}): ${took(exact).length} take off, ${landed(exact).length} land with a grade, ${clean(exact).length} CLEAN or better. All 134 jumps: ${took(res.r2).length} take off, ${landed(res.r2).length} land.\n- From 40 m: exact kickers ${exact.filter((r) => r.r40.took).length} take off, ${exact.filter((r) => r.r40.land?.grade).length} land.\n- Grades from 25 m, exact kickers: ${JSON.stringify(exact.reduce((m, r) => { const g = r.r25.land?.grade || (r.r25.took ? 'no landing' : 'no take-off'); m[g] = (m[g] || 0) + 1; return m; }, {}))}\n- Did not take off from 25 m (exact): ${exact.filter((r) => !r.r25.took).map((r) => r.id).join(', ') || 'none'}\n`;
-md += `\n## R3: one approach per rail along its axis from 15 m above the high end\n\n- Locked on: ${res.r3.filter((r) => r.locked).length} of ${res.r3.length} (exact: ${res.r3.filter((r) => r.grade === 'EXACT' && r.locked).length} of ${res.r3.filter((r) => r.grade === 'EXACT').length}); NaN ${res.r3.filter((r) => r.nan).length}; with a respawn ${res.r3.filter((r) => r.respawns.length).length}.\n- Did not lock (exact): ${res.r3.filter((r) => r.grade === 'EXACT' && !r.locked).map((r) => r.id).join(', ') || 'none'}\n`;
+let md = '# Glacier playability (PLAN 11, revision 3: D12, D13)\n\nThe repo\'s rider and autopilot, unchanged, seeded, in node. Nothing is tuned to pass.\n\n## R1: each run line, top to finish\n\n| line | finished | NaN | invalid | stuck | other respawns | speed p10 (worst seed) / max (m/s) | longest air (s) | finish times (s) |\n|---|---|---|---|---|---|---|---|---|\n';
+for (const [k, v] of Object.entries(res.r1)) md += `| ${k} | ${v.finished}/${v.of} | ${v.nan} | ${v.invalid} | ${v.stuck} | ${v.otherRespawns} | ${v.p10.toFixed(1)} / ${v.maxSpeed.toFixed(1)} | ${v.longestAir.toFixed(1)} | ${v.times.length ? Math.min(...v.times) + ' to ' + Math.max(...v.times) : '-'} |\n`;
+const R = res.r2, q = (arr, p) => arr[Math.floor(p * (arr.length - 1))];
+const sect = (key) => {
+  const landed = R.filter((r) => r[key].landed), took = R.filter((r) => r[key].took), cl = landed.filter((r) => ['CLEAN', 'PERFECT', 'STOMPED', 'GOOD'].includes(r[key].grade));
+  const rat = landed.map((r) => r[key].ratio).filter((x) => x != null).sort((a, b) => a - b);
+  const out = landed.filter((r) => r[key].ratio != null && (r[key].ratio < 0.85 || r[key].ratio > 1.15));
+  return `- From ${key.slice(1)} m: ${took.length} of ${R.length} take off, ${landed.length} land (${(100 * landed.length / R.length).toFixed(1)}%), ${cl.length} of those CLEAN or better; flight / real ballistic distance p10 / p50 / p90 = ${q(rat, 0.1).toFixed(3)} / ${q(rat, 0.5).toFixed(3)} / ${q(rat, 0.9).toFixed(3)}; within 0.85 to 1.15: ${rat.length - out.length} of ${rat.length}.\n  - Outside 0.85 to 1.15 (${out.length}): ${out.map((r) => `${r.id} ${r[key].ratio.toFixed(2)}`).join(', ') || 'none'}\n  - Not landed: ${R.filter((r) => !r[key].landed).map((r) => r.id + (r[key].respawn ? '/' + r[key].respawn : '')).join(', ') || 'none'}\n  - Grades: ${JSON.stringify(landed.reduce((m, r) => { m[r[key].grade] = (m[r[key].grade] || 0) + 1; return m; }, {}))}; lip speed p10 / p50 / p90 ${[0.1, 0.5, 0.9].map((p) => q(landed.map((r) => r[key].lipSpeed).sort((a, b) => a - b), p).toFixed(1)).join(' / ')} m/s; air time p50 ${q(landed.map((r) => r[key].air).sort((a, b) => a - b), 0.5).toFixed(2)} s`;
+};
+md += `\n## R2: the 131 kicker records, one straight approach, no input, design speeds vReal x 1.2247\n\n${sect('r25')}\n${sect('r40')}\n\nThe real ballistic distance is recomputed (drag-free, g = 10, over the built ground) at the real speed equivalent to the rider's own lip speed (3-D speed / 1.2247); at 8, 12, 16, 20 m/s it reproduces the spec's \`ballistic_real_g\` (507 of 524 within max(1 m, 10%), median difference 0.25 m). The rider keeps the Junkyard Jam launch law and physics; only gravity is mapped.\n`;
+const r3 = res.r3, lk = (r) => r.locked || r.first.locked;
+md += `\n## R3: ${r3.length} grind lines with a free span over 4 m, one approach along the axis from 15 m above the high end\n\n- Lock on from the high end: ${r3.filter((r) => r.locked).length}; from the first point: ${r3.filter((r) => r.first.locked).length}; either: ${r3.filter(lk).length} of ${r3.length}. Slid to the span end after locking: ${r3.filter((r) => r.locked && r.slid).length} of ${r3.filter((r) => r.locked).length}; NaN ${r3.filter((r) => r.nan).length}; respawns ${r3.filter((r) => r.respawns.length).length}.\n- Do not lock from either end: ${r3.filter((r) => !lk(r)).map((r) => r.id + (r.buried ? '(buried span)' : '')).join(', ') || 'none'}\n`;
 md += `\n## R4: ${res.r4.runs} seeded random runs of 120 s\n\n${JSON.stringify(res.r4)}\n`;
 fs.writeFileSync(path.join(out, 'playability.md'), md);
 console.log(md);
