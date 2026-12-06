@@ -145,7 +145,9 @@ if (LIFT) for (const s of LIFT.supports) {
 }
 // E4 (540 INDY PLAN C6): the oriented boxes, convex hulls and spheres of a real map's solids, soft objects and arches, in one loop: class by behaviour
 // (solid, overhead, thin, soft). A sphere is a capsule with a = b.
+const CEILINGS = []; // E6: a roof's underside is a ground wall for a rider beneath it only (below); the air never meets it (the roof is a top there)
 for (const o of [...(SOLIDS3D || []), ...(SOFTS || [])]) {
+  if (o.extra?.ceil) { CEILINGS.push(o); continue; }
   if (o.shape === 'sphere') cap(o.id, o.name, o.cls, o.c, o.c, o.r, o.extra || {});
   else out.push({ id: o.id, name: o.name, cls: o.cls, ...o.body, ...(o.extra || {}) });
 }
@@ -265,6 +267,10 @@ for (const c of out) {
       px0: Math.min(c.a[0], c.b[0]) - FENCE_HALF, px1: Math.max(c.a[0], c.b[0]) + FENCE_HALF, pz0: Math.min(c.a[2], c.b[2]) - FENCE_HALF, pz1: Math.max(c.a[2], c.b[2]) + FENCE_HALF });
   }
 }
+for (const o of CEILINGS) { // E6 (540 INDY): a plane over a plan triangle: a wall only to a rider under it (rider.js wallInReach)
+  const h = o.body, a3 = h.aabb3, poly = planPolygon(h.verts.map((v) => [v[0], v[2]]));
+  if (poly.length >= 3) GROUND_WALLS.push({ id: o.id, kind: 'poly', px0: a3.x0, px1: a3.x1, pz0: a3.z0, pz1: a3.z1, y0: a3.y0, y1: a3.y1, thick: 'wall', mat: 'rock', poly: makePoly(poly), ceil: o.extra.ceil });
+}
 const wallStrips = new Map();
 for (const w of GROUND_WALLS) for (let i = Math.floor((w.pz0 - PAD) / STRIP); i <= Math.floor((w.pz1 + PAD) / STRIP); i++) {
   if (!wallStrips.has(i)) wallStrips.set(i, []);
@@ -297,6 +303,7 @@ export function wallSpan(w, x, z) {
 /** The ground wall a body standing at (x, footY, z) is inside, or null. */
 export function wallAt(x, z, footY) {
   for (const w of wallsNear(z)) {
+    if (w.ceil) continue; // (a roof's underside is met by rider.js wallInReach only)
     if (x < w.px0 || x > w.px1 || z < w.pz0 || z > w.pz1) continue;
     const [y0, y1] = wallSpan(w, x, z);
     if (footY + 1.5 < y0 || footY > y1 - 0.3) continue;

@@ -46,6 +46,7 @@ export function buildIndyProps() {
   const draw = (tri, hex, o = {}) => { for (const [k, a] of bins(tri)) pick(k * 160 + 80).add(geo(a), m(hex, o)); };
   for (const r of ROOFS) if (r.tri) draw(Array.from(r.tri), r.solid ? (/^ST/.test(r.id) ? COL.stair : /^BA|^BALL/.test(r.id) ? COL.ball : COL.box) : COL.snow, r.solid ? { cap: 0.4, ink: true } : {});
   for (const s of SOLIDS3D) {
+    if (s.extra?.ceil) continue; // a ceiling is the roof's own surface seen from below: collision only
     if (s.shape === 'sphere' || s.body?.shape === 'capsule') {
       const b = s.body;
       if (s.shape === 'sphere') { const g = new THREE.SphereGeometry(s.r, 32, 16); g.translate(s.c[0], s.c[1], -s.c[2]); pick(s.c[2]).add(g, m(COL.ball, { ink: true })); }

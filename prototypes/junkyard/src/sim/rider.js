@@ -327,6 +327,8 @@ export function launchShape(x, z, v, vyGround) {
   return shapeLaunch(v, vyGround, k, k ? k.zone === 'garden' : inGarden(x, z));
 }
 
+const ROOF_HEAD = 1.7; // m: feet to head (COLLIDE.BODY_LEN)
+const ROOF_BELOW = 0.35; // m: a rider whose feet are within this of a roof's surface is on it, not under it
 const ROOF_STEP = PARAMS?.meshRoofs ? (PARAMS.roofStep ?? 1.0) : null; // per map: null on map 1 and the Glacier (no roofs)
 
 const _gp = { d: 0, nx: 0, nz: 0 };
@@ -719,7 +721,7 @@ export function createRider({ spawn = SPAWN } = {}) {
     // physics audit C3: the objects that stand on the snow (buildings, vehicles, masts, trees, fences) are walls with
     // no top: the same look-ahead turn along the face and the same speed cost
     for (const w of wallsNear(r.z)) {
-      if (w.post) continue; // (stage C4: a post is never hopped nor turned along)
+      if (w.post || w.ceil) continue; // (stage C4: a post is never hopped nor turned along; a roof's underside is no wall to hop)
       const k = wallAhead(w, r.x, r.z, dx, dz, look);
       if (!k) continue;
       const [y0, y1] = wallSpan(w, r.x + dx * k.t, r.z + dz * k.t);
@@ -790,6 +792,8 @@ export function createRider({ spawn = SPAWN } = {}) {
   /** Is a wall in reach of a body with its feet at footY at (x, z) (not under it, not over it, not hopped over)? */
   function wallInReach(w, x, z, footY) {
     if (x < w.px0 - 1 || x > w.px1 + 1 || z < w.pz0 - 1 || z > w.pz1 + 1) return false;
+    // E6 (a roof's underside, w.ceil = the plane y = A x + B z + C): a wall only to a rider whose feet are under the surface (not riding on it) and whose head reaches it
+    if (w.ceil) { const t = Math.min(w.y1, Math.max(w.y0, w.ceil[0] * Math.min(w.px1, Math.max(w.px0, x)) + w.ceil[1] * Math.min(w.pz1, Math.max(w.pz0, z)) + w.ceil[2])); return footY < t - ROOF_BELOW && footY + ROOF_HEAD >= t; }
     // (stage C9: a rideable box's side only out of the hop's reach; under it the box rules hop or ride on. Checked
     // before the snow's height: riding on its top passes every step)
     if (RIDE_BOX.has(w)) return w.y1 - footY > RIDE.BOX_HOP_MAX + 0.1 && footY + 1.5 >= Math.min(w.y0, groundAt(x, z));
@@ -1462,15 +1466,15 @@ export function createRider({ spawn = SPAWN } = {}) {
     takeoff(Math.max(up * 0.6, up + railVy), kind === 'end' ? 'rail-end' : kind === 'perfect' ? 'perfect-pop' : 'pop',
       { from: q.id, air: { exclude: q.id, off: kind === 'end' && !PLAY?.choose?.transfer, target },
         trick: flick && sum ? { out: true, stance: sum.last, onSide: sum.on ? sum.on.side : null } : {} });
-    if (kind !== 'end') tricks.touched(); // touching the rail frees the spin commitment
-    r.gapFrom = kind !== 'end' ? q.id : null;
-    // popping off with a sideways or diagonal flick spins (or corks) off the rail: a spin OUT
-    if (flick) { r.landing = predict(); r.landingAt = r.time; tricks.flick(flick, airLeft(), { thrown: true }); }
     // play assist (PARAMS.play.sideHop, 540 INDY): the steer held at the hop adds a sideways speed, so a rail 2 to 3 m to the side is a hop away (rail to rail across a gap)
     if (PLAY?.sideHop && r.input && r.mode === MODE.AIR) {
       const st = clamp(r.input.steer || 0, -1, 1) * PLAY.sideHop.speed, ch = Math.cos(r.heading), sh = Math.sin(r.heading);
       r.vx += ch * st; r.vz -= sh * st; // right of the heading is (cos, -sin), as a positive steer turns the travel
     }
+    if (kind !== 'end') tricks.touched(); // touching the rail frees the spin commitment
+    r.gapFrom = kind !== 'end' ? q.id : null;
+    // popping off with a sideways or diagonal flick spins (or corks) off the rail: a spin OUT
+    if (flick) { r.landing = predict(); r.landingAt = r.time; tricks.flick(flick, airLeft(), { thrown: true }); }
   }
 
   function stepRail(dt, input) {

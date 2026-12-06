@@ -17,9 +17,11 @@ test('G0: the layout is the 540 INDY layout; terrain at the origin is 0', () => 
 });
 
 test('manifest: one row per spec record; counts per class and grade equal the spec', () => {
-  assert.equal(L.MANIFEST.length, 256);
+  const byDesign = L.MANIFEST.filter((m) => m.as === 'by design'); // REVIEW_C fix 9: three rows list the ground-truth colliders that are not built, by design (not spec records)
+  assert.equal(byDesign.length, 3);
+  assert.equal(L.MANIFEST.length, 256 + 3);
   assert.equal(recs.length, 256);
-  const byId = new Map(L.MANIFEST.map((m) => [m.id, m]));
+  const byId = new Map(L.MANIFEST.filter((m) => m.as !== 'by design').map((m) => [m.id, m]));
   assert.equal(byId.size, 256);
   for (const r of recs) { const m = byId.get(r.id); assert.ok(m, r.id); assert.equal(m.cls, r.cls); assert.equal(m.grade, r.grade); }
   const not = L.MANIFEST.filter((m) => m.status === 'not built').map((m) => m.cls + (m.as === 'duplicate' ? '*' : ''));
