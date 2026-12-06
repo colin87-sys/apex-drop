@@ -280,7 +280,8 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */ `
-      uniform vec3 uSunDir, uSnowSun, uSnowAway, uSnowShadow;
+      uniform vec3 uSunDir, uSnowSun, uSnowAway, uSnowShadow, uRock, uRockShade;
+      uniform vec2 uRockSlope;
       uniform float uSparkle, uGroundOn;
       uniform sampler2D uGround;
       uniform vec4 uGroundRect;
@@ -363,6 +364,13 @@ export function createSnowMaterial({ sparkle = true, cheapShadow = false } = {})
               col = mix(col, uInk, clamp(ink, 0.0, 1.0) * 0.92 * nearK);
             }
           }
+        }
+        // rock where the real slope is too steep to hold snow (look.js; the smoothstep stays at 0 on a map without a profile): lit and shade tones, broken by the grain
+        {
+          float steep = 1.0 - n.y;
+          float rk = smoothstep(uRockSlope.x, uRockSlope.y, steep + (grain - 0.5) * 0.015);
+          vec3 rockCol = mix(uRockShade, uRock, clamp(tone * sun, 0.0, 1.0)) * (0.9 + 0.2 * grain);
+          col = mix(col, rockCol, rk);
         }
         // contact shadow at the foot of props and in creases: toward the cast-shadow blue, never grey
         col = mix(uSnowShadow * 0.96, col, clamp(vAo, 0.0, 1.0));

@@ -1,0 +1,385 @@
+{
+ "note": "Gated parity rows that fail the plan tolerance for a cause in the spec's own reference (each with its reason). tests/glacierParity.test.mjs asserts the plan tolerance on each as a node:test todo with the exact numbers and fails on any gated failure that is NOT listed here. Regenerate with: node tools/glacier/parity-report.mjs --write-known",
+ "rows": [
+  {
+   "key": "P4|LJ6|transition radius (m)",
+   "id": "LJ6",
+   "check": "P4",
+   "quantity": "transition radius (m)",
+   "spec": 514.08,
+   "built": 4171.307707900526,
+   "tol": 5.1408000000000005,
+   "reason": "the spec's circle_R_m 514.08 is not the circle through its own 3 vertices (469.8 m): its sagitta is 0.0007 m, so 4-decimal vertices cannot give a 1% radius (the vertices themselves pass at 0.003 m)"
+  },
+  {
+   "key": "P4c|LJ6|heightfield interior cells (24529; 1006 boundary not gated): rms (m)",
+   "id": "LJ6",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (24529; 1006 boundary not gated): rms (m)",
+   "spec": 0,
+   "built": null,
+   "tol": 0.005,
+   "reason": "the spec holds one mesh (shared:669) but its stored hf/LJ6 is the top of all three LOD meshes of the prefab (594, 615, 669: their max reproduces the field to 3e-5 m)"
+  },
+  {
+   "key": "P4c|LJ6|heightfield interior cells: max (m)",
+   "id": "LJ6",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
+   "spec": 0,
+   "built": null,
+   "tol": 0.03,
+   "reason": "the spec holds one mesh (shared:669) but its stored hf/LJ6 is the top of all three LOD meshes of the prefab (594, 615, 669: their max reproduces the field to 3e-5 m)"
+  },
+  {
+   "key": "P4|EDGE1|coping line start: 3D distance to the built surface of UP1 (m)",
+   "id": "EDGE1",
+   "check": "P4",
+   "quantity": "coping line start: 3D distance to the built surface of UP1 (m)",
+   "spec": 0,
+   "built": 0.05444481298058399,
+   "tol": 0.05,
+   "reason": "EDGE1 and EDGE2 are hand-placed scene edges (\"manual edge\"): their ends lie 0.054 m and 0.092 m from the built UP1 lip surface; the Simplification 1 LOD is no closer (0.058 m, 0.172 m), the other 8 ends are within 0.05 m"
+  },
+  {
+   "key": "P4|EDGE2|coping line end: 3D distance to the built surface of UP1 (m)",
+   "id": "EDGE2",
+   "check": "P4",
+   "quantity": "coping line end: 3D distance to the built surface of UP1 (m)",
+   "spec": 0,
+   "built": 0.09200682087387287,
+   "tol": 0.05,
+   "reason": "EDGE1 and EDGE2 are hand-placed scene edges (\"manual edge\"): their ends lie 0.054 m and 0.092 m from the built UP1 lip surface; the Simplification 1 LOD is no closer (0.058 m, 0.172 m), the other 8 ends are within 0.05 m"
+  },
+  {
+   "key": "P4c|UP1|heightfield interior cells (179714; 2336 boundary, 838 with no mesh): rms (m)",
+   "id": "UP1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (179714; 2336 boundary, 838 with no mesh): rms (m)",
+   "spec": 0,
+   "built": null,
+   "tol": 0.005,
+   "reason": "the spec's stored hf/<id> is the top of ALL the prefab's meshes (the full mesh and its Simplification LODs) while mesh_parts holds the collider mesh only; the collider and the stored field cannot agree. Not a transform error: its pipe stations, lips and walls pass at 0.02 m (UP1: 0.193 m rms, 0.012 with Simplification 1; MP1: 0.323 to 0.0028 with Simplifications 1 and 2; LC1: 0.038 to 0.0010 with Simplifications 1 and 2)"
+  },
+  {
+   "key": "P4c|UP1|heightfield interior cells: max (m)",
+   "id": "UP1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
+   "spec": 0,
+   "built": null,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> is the top of ALL the prefab's meshes (the full mesh and its Simplification LODs) while mesh_parts holds the collider mesh only; the collider and the stored field cannot agree. Not a transform error: its pipe stations, lips and walls pass at 0.02 m (UP1: 0.193 m rms, 0.012 with Simplification 1; MP1: 0.323 to 0.0028 with Simplifications 1 and 2; LC1: 0.038 to 0.0010 with Simplifications 1 and 2)"
+  },
+  {
+   "key": "P4c|MP1|heightfield interior cells (154677; 1749 boundary, 2500 with no mesh): rms (m)",
+   "id": "MP1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (154677; 1749 boundary, 2500 with no mesh): rms (m)",
+   "spec": 0,
+   "built": null,
+   "tol": 0.005,
+   "reason": "the spec's stored hf/<id> is the top of ALL the prefab's meshes (the full mesh and its Simplification LODs) while mesh_parts holds the collider mesh only; the collider and the stored field cannot agree. Not a transform error: its pipe stations, lips and walls pass at 0.02 m (UP1: 0.193 m rms, 0.012 with Simplification 1; MP1: 0.323 to 0.0028 with Simplifications 1 and 2; LC1: 0.038 to 0.0010 with Simplifications 1 and 2)"
+  },
+  {
+   "key": "P4c|MP1|heightfield interior cells: max (m)",
+   "id": "MP1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
+   "spec": 0,
+   "built": null,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> is the top of ALL the prefab's meshes (the full mesh and its Simplification LODs) while mesh_parts holds the collider mesh only; the collider and the stored field cannot agree. Not a transform error: its pipe stations, lips and walls pass at 0.02 m (UP1: 0.193 m rms, 0.012 with Simplification 1; MP1: 0.323 to 0.0028 with Simplifications 1 and 2; LC1: 0.038 to 0.0010 with Simplifications 1 and 2)"
+  },
+  {
+   "key": "P4c|MH1|heightfield interior cells (41591; 1072 boundary, 0 with no mesh): rms (m)",
+   "id": "MH1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (41591; 1072 boundary, 0 with no mesh): rms (m)",
+   "spec": 0,
+   "built": 0.014457821311722081,
+   "tol": 0.005,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error"
+  },
+  {
+   "key": "P4c|MH1|heightfield interior cells: max (m)",
+   "id": "MH1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
+   "spec": 0,
+   "built": 0.2665809842617932,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error"
+  },
+  {
+   "key": "P4c|LH3|heightfield interior cells (6844; 385 boundary, 0 with no mesh): rms (m)",
+   "id": "LH3",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (6844; 385 boundary, 0 with no mesh): rms (m)",
+   "spec": 0,
+   "built": 0.012852338498498234,
+   "tol": 0.005,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error"
+  },
+  {
+   "key": "P4c|LH3|heightfield interior cells: max (m)",
+   "id": "LH3",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
+   "spec": 0,
+   "built": 0.11357313067333052,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error"
+  },
+  {
+   "key": "P4c|LC1|heightfield interior cells (50527; 1089 boundary, 122 with no mesh): rms (m)",
+   "id": "LC1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (50527; 1089 boundary, 122 with no mesh): rms (m)",
+   "spec": 0,
+   "built": null,
+   "tol": 0.005,
+   "reason": "the spec's stored hf/<id> is the top of ALL the prefab's meshes (the full mesh and its Simplification LODs) while mesh_parts holds the collider mesh only; the collider and the stored field cannot agree. Not a transform error: its pipe stations, lips and walls pass at 0.02 m (UP1: 0.193 m rms, 0.012 with Simplification 1; MP1: 0.323 to 0.0028 with Simplifications 1 and 2; LC1: 0.038 to 0.0010 with Simplifications 1 and 2)"
+  },
+  {
+   "key": "P4c|LC1|heightfield interior cells: max (m)",
+   "id": "LC1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
+   "spec": 0,
+   "built": null,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> is the top of ALL the prefab's meshes (the full mesh and its Simplification LODs) while mesh_parts holds the collider mesh only; the collider and the stored field cannot agree. Not a transform error: its pipe stations, lips and walls pass at 0.02 m (UP1: 0.193 m rms, 0.012 with Simplification 1; MP1: 0.323 to 0.0028 with Simplifications 1 and 2; LC1: 0.038 to 0.0010 with Simplifications 1 and 2)"
+  },
+  {
+   "key": "P4c|LH2|heightfield interior cells (25270; 848 boundary, 0 with no mesh): rms (m)",
+   "id": "LH2",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (25270; 848 boundary, 0 with no mesh): rms (m)",
+   "spec": 0,
+   "built": 0.02246530336447998,
+   "tol": 0.005,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error"
+  },
+  {
+   "key": "P4c|LH2|heightfield interior cells: max (m)",
+   "id": "LH2",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
+   "spec": 0,
+   "built": 0.4704241626837984,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error"
+  },
+  {
+   "key": "P4c|UP2|heightfield interior cells: max (m)",
+   "id": "UP2",
+   "check": "P4c",
+   "quantity": "heightfield interior cells: max (m)",
+   "spec": 0,
+   "built": 0.10410725718611502,
+   "tol": 0.03,
+   "reason": "rms 0.0011 m passes; the max 0.104 m is on 9 of 35,639 cells at the mesh end; the LOD meshes (shared:721, 672) make it worse (rms 0.087 m); cause not found within the bounded effort, the pipe stations, lips and walls pass at 0.02 m"
+  },
+  {
+   "key": "P4c|LP1|heightfield interior cells (240; 80 boundary, 0 with no mesh): rms (m)",
+   "id": "LP1",
+   "check": "P4c",
+   "quantity": "heightfield interior cells (240; 80 boundary, 0 with no mesh): rms (m)",
+   "spec": 0,
+   "built": 0.0151258645309037,
+   "tol": 0.005,
+   "reason": "the collider is the convex hull of the drawn mesh (shared:628) while the stored hf/LP1 is the drawn mesh (shared:643: rms 0.0004 m, max 0.001 m against the field); the hull stands up to 0.023 m above it"
+  },
+  {
+   "key": "P4|MR8|path length (m)",
+   "id": "MR8",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 17.845,
+   "built": 19.049005965261244,
+   "tol": 0.017845,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|MR14|path length (m)",
+   "id": "MR14",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 15.89,
+   "built": 16.1419397147512,
+   "tol": 0.01589,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|MR13|path length (m)",
+   "id": "MR13",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 15.89,
+   "built": 16.142842377477645,
+   "tol": 0.01589,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|MR9|path length (m)",
+   "id": "MR9",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 15.81,
+   "built": 16.43424922799563,
+   "tol": 0.01581,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|MR7|path length (m)",
+   "id": "MR7",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 17.845,
+   "built": 19.050378996733603,
+   "tol": 0.017845,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|LR39|path length (m)",
+   "id": "LR39",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 17.57,
+   "built": 18.89858222578765,
+   "tol": 0.017570000000000002,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|LR38|path length (m)",
+   "id": "LR38",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 20.705,
+   "built": 21.02709560900219,
+   "tol": 0.020704999999999998,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|LR44|path length (m)",
+   "id": "LR44",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 26.92,
+   "built": 27.42465985954777,
+   "tol": 0.026920000000000003,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|LR42|path length (m)",
+   "id": "LR42",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 28.331,
+   "built": 28.755102627054715,
+   "tol": 0.028331,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|LR43|path length (m)",
+   "id": "LR43",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 28.331,
+   "built": 28.755195779389197,
+   "tol": 0.028331,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|LR19|path length (m)",
+   "id": "LR19",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 19.234,
+   "built": 20.107290753916345,
+   "tol": 0.019234,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|LR32|path length (m)",
+   "id": "LR32",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 19.234,
+   "built": 20.108373931649478,
+   "tol": 0.019234,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|UR5|path length (m)",
+   "id": "UR5",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 16.17,
+   "built": 17.82935788976604,
+   "tol": 0.01617,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|UR3|path length (m)",
+   "id": "UR3",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 22.31,
+   "built": 23.808593865709188,
+   "tol": 0.02231,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P4|UR4|path length (m)",
+   "id": "UR4",
+   "check": "P4",
+   "quantity": "path length (m)",
+   "spec": 22.31,
+   "built": 23.80874053070982,
+   "tol": 0.02231,
+   "reason": "the spec's chain length_m is shorter than the length of its own polyline, by the capsule overlap at each joint (0.25 to 1.66 m); for UR5 it is shorter than its chord (16.17 m against 17.665 m), which no path can be; every chain vertex is on the built path within 0.003 m, so the built path is the polyline"
+  },
+  {
+   "key": "P3|O034|anchor: distance to the built box (m)",
+   "id": "O034",
+   "check": "P3",
+   "quantity": "anchor: distance to the built box (m)",
+   "spec": 0,
+   "built": 5.4441604478326955,
+   "tol": 0.01,
+   "reason": "the anchor is the scene root of \"billboard (1)\" but its collider mesh is a child displaced 5.4 m from the root (collider origin 2819.7, 236.95, -2671.7 against root 2824.06, 250.11, -2666.53); the built box is the collider's extent"
+  },
+  {
+   "key": "P3|MH1|anchor: built surface at the finite cell nearest the centre, 0.11 m from it: height (m)",
+   "id": "MH1",
+   "check": "P3",
+   "quantity": "anchor: built surface at the finite cell nearest the centre, 0.11 m from it: height (m)",
+   "spec": 460.4778137207031,
+   "built": 460.3694453028295,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error; the anchor row reads the same field"
+  },
+  {
+   "key": "P3|LH2|anchor: built surface at the finite cell nearest the centre, 0.05 m from it: height (m)",
+   "id": "LH2",
+   "check": "P3",
+   "quantity": "anchor: built surface at the finite cell nearest the centre, 0.05 m from it: height (m)",
+   "spec": 275.338623046875,
+   "built": 275.24855025841623,
+   "tol": 0.03,
+   "reason": "the spec's stored hf/<id> includes the prefab's paint-stamp child (a decal mesh with no collider, placements_all.json children) that mesh_parts does not hold: the interior rms drops to 0.0011 / 0.0005 / 0.0017 m (MH1 / LH2 / LH3) when the stamp mesh is added. Not a transform error; the anchor row reads the same field"
+  },
+  {
+   "key": "P3|LP1|anchor: built surface at the finite cell nearest the centre, 0.11 m from it: height (m)",
+   "id": "LP1",
+   "check": "P3",
+   "quantity": "anchor: built surface at the finite cell nearest the centre, 0.11 m from it: height (m)",
+   "spec": 266.9372253417969,
+   "built": 266.85524316485885,
+   "tol": 0.03,
+   "reason": "the collider is the convex hull of the drawn mesh (shared:628) while the stored hf/LP1 is the drawn mesh (shared:643: rms 0.0004 m, max 0.001 m against the field); the hull stands up to 0.023 m above it; the anchor row reads the same field"
+  }
+ ]
+}

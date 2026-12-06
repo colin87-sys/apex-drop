@@ -1,5 +1,6 @@
 // Gameplay zones: gold pop zones, named gaps, bonk targets, the hoop, tag spots, tow gates and respawns.
 // Pure: no three.js. Positions are park axes [x = px, y up, z = pz].
+import { rotFrame } from './footprints.js';
 import { kickerSpan, KICKERS, BONKS, HOOP, TOWS, GAPS, RESPAWNS, TAG_SPOTS, PARK, CHECKPOINTS, ZONES, LINES, LINE_TAGS } from './layout.js';
 import { baseAt, groundAt, boxTop, limitsAt } from './terrain.js';
 import { RAIL_BY_ID } from './rails.js';
@@ -10,7 +11,7 @@ import { RIDE, GRIND, TAGS } from '../config.js';
 export const popZoneLength = (k) => Math.max(RIDE.POP_ZONE_LEN, k.v ? RIDE.POP_ZONE_TIME * k.v : 0);
 export const POP_ZONES = KICKERS.map((k) => {
   const { lip } = kickerSpan(k);
-  return { id: k.id, px0: k.c[0] - k.W / 2, px1: k.c[0] + k.W / 2, pz0: lip - popZoneLength(k), pz1: lip, lipY: baseAt(k.c[0], lip) + k.H };
+  return { id: k.id, px0: k.c[0] + (k.popU ? k.popU[0] : -k.W / 2), px1: k.c[0] + (k.popU ? k.popU[1] : k.W / 2), pz0: lip - popZoneLength(k), pz1: lip, lipY: baseAt(k.c[0], lip) + k.H, fr: k.turned && k.rot ? rotFrame(k) : null };
 });
 
 // Rail gold zones are time based (the last GRIND.POP_ZONE_TIME seconds of the rail): the sim decides at runtime.
@@ -21,9 +22,10 @@ export const BONK_TARGETS = BONKS.map((b) => {
   return { id: b.id, kind: b.kind, x: b.at[0], z: b.at[1], y0, y1: y0 + b.height, r: b.r };
 });
 
-export const HOOP_ZONE = {
+// (a map without the Garden's tyre hoop has none: null)
+export const HOOP_ZONE = HOOP ? {
   id: HOOP.id, x: HOOP.at[0], z: HOOP.at[1], y: baseAt(HOOP.refPx, HOOP.refPz) + HOOP.heightAbove, innerR: HOOP.innerR, from: HOOP.from,
-};
+} : null;
 
 export const GAP_ZONES = GAPS.map((g) => ({ ...g }));
 
@@ -34,7 +36,7 @@ export const TOW_LINES = TOWS.map((t) => {
   return { id: t.id, gate: pts[0], release: pts[pts.length - 1], pts, length, speed: t.speed, releaseSpeed: t.release, aim: t.aim || null };
 });
 
-export const RESPAWN_POINTS = RESPAWNS.map(([px, pz]) => ({ x: px, z: pz, y: groundAt(px, pz), heading: 0 }));
+export const RESPAWN_POINTS = RESPAWNS.map(([px, pz, h]) => ({ x: px, z: pz, y: groundAt(px, pz), heading: h || 0 })); // (a point may carry its heading: the Glacier's)
 const spawnOf = (s) => ({ x: s.px, z: s.pz, y: groundAt(s.px, s.pz), heading: s.heading });
 /** The summit pad, where a run starts. */
 export const SPAWN = spawnOf(PARK.SPAWN);
@@ -103,6 +105,7 @@ function lineXAt(pts, pz) {
 }
 /** 'yard', 'main' or 'courts' for a point. */
 export function laneAt(px, pz) {
+  if (!LANE_PTS[0] || !LANE_PTS[2]) return 'main'; // a map without the yard and courts lanes (the Glacier) has one lane
   const xs = LANE_PTS.map((p) => lineXAt(p, pz));
   // lines within 8 m of the main one are the main lane there
   let best = 1, bd = Math.abs(px - xs[1]);
@@ -113,7 +116,7 @@ export function laneAt(px, pz) {
 export { RAIL_BY_ID };
 
 // ---- Zone identity (junkyard-proto/v2-zones/FABLE-ZONE-THEMES-PLAN.md, section 5.3) ----
-import { ZONE_IDENTITY } from './layout/identity.js';
+import { ZONE_IDENTITY } from './layout.js';
 const ZONE_CARDS = ZONES.map((zn) => ({ ...zn, ...ZONE_IDENTITY[zn.name], name: zn.name }));
 /** The zone a point is in, with its identity card (layout/identity.js), or null. */
 export function zoneAt(px, pz) {

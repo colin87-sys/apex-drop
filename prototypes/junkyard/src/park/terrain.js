@@ -13,8 +13,11 @@
 // Everything that loops over features looks only at the 16 m bin along pz that holds the point.
 import {
   kickerSpan, LANES, LANE_WEIGHTS, SHOULDER, REAR, LIMIT_KEYS, GROUND, TERRAFORM, PAD_RIM, SURFACES, GARDEN,
-  KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS,
+  KICKERS, RAMPS, MOUNDS, SPINES, QUARTERS, BOXES, STAIRS, HEIGHTFIELD, PROFILES, MESH_SURFACES, PATCH_SURFACES, BIN_RANGE,
 } from './layout.js';
+import { makeProfile, profileAddAt, topAt } from './profileShape.js';
+import { meshAddAt, meshTopAt } from './meshSurface.js';
+import { patchAddAt, patchTopAt } from './heightPatch.js';
 import { SHAPES as SHAPE_CFG } from '../config.js';
 import { SKINS } from './layout/identity.js';
 import { FOOTPRINTS, distanceTo, footprintBounds, quarterExtent, rotFrame, toLocal, toWorldFrame } from './footprints.js';
@@ -154,7 +157,8 @@ export function lateralAt(px, pz, lim = limitsAt(pz)) {
 // ---------------------------------------------------------------------------------------------------------
 // Bins: features sorted into 16 m bins along pz (footprint plus 2 m)
 // ---------------------------------------------------------------------------------------------------------
-export const BIN = { SIZE: 16, Z0: -64, Z1: 2432 };
+// (a map with a wider, longer play area names its range: the Glacier's BIN_RANGE; map 1 keeps -64 to 2432)
+export const BIN = { SIZE: 16, Z0: BIN_RANGE ? BIN_RANGE[0] : -64, Z1: BIN_RANGE ? BIN_RANGE[1] : 2432 };
 BIN.N = Math.ceil((BIN.Z1 - BIN.Z0) / BIN.SIZE);
 const binIndex = (pz) => { const i = Math.floor((pz - BIN.Z0) / BIN.SIZE); return i < 0 || i >= BIN.N ? -1 : i; };
 function makeBins() { return Array.from({ length: BIN.N }, () => []); }
@@ -279,8 +283,10 @@ export function terraformAt(px, pz, pl = null) {
   return h;
 }
 
-/** Base snow: profile, cross-section and terraform. */
+/** Base snow: profile, cross-section and terraform. On a map with a HEIGHTFIELD (the Glacier) it is the real terrain, and
+ *  nothing else: no lane, valley, terraform or noise (glacier-faithful PLAN 7.1). */
 export function baseAt(px, pz) {
+  if (HEIGHTFIELD) return HEIGHTFIELD.at(px, pz);
   const pl = profileAt(px, pz) + lateralAt(px, pz);
   return pl + terraformAt(px, pz, pl);
 }
@@ -315,8 +321,8 @@ function sideFall(px, cx, halfW, fall = GROUND.SHAPE_SIDE_FALL) {
   return d <= 0 ? 1 : 1 - smooth01(d / fall);
 }
 
-const S_KICKER = 1, S_RAMP = 2, S_MOUND = 3, S_SPINE = 4, S_QUARTER = 5;
-const KIND_NAME = { [S_KICKER]: 'kicker', [S_RAMP]: 'ramp', [S_MOUND]: 'mound', [S_SPINE]: 'spine', [S_QUARTER]: 'quarter' };
+const S_KICKER = 1, S_RAMP = 2, S_MOUND = 3, S_SPINE = 4, S_QUARTER = 5, S_PROFILE = 6, S_MESH = 7, S_PATCH = 8;
+const KIND_NAME = { [S_KICKER]: 'kicker', [S_RAMP]: 'ramp', [S_MOUND]: 'mound', [S_SPINE]: 'spine', [S_QUARTER]: 'quarter', [S_PROFILE]: 'profile', [S_MESH]: 'mesh', [S_PATCH]: 'patch' };
 const _loc = [0, 0];
 
 function makeKicker(k) {
@@ -413,6 +419,9 @@ function quarterAt(o, px, pz) {
 
 function shapeBounds(o) {
   const f = o.f;
+  if (o.kind === S_PROFILE) return [o.p.x0, o.p.x1, o.p.z0, o.p.z1];
+  if (o.kind === S_MESH) return [o.m.x0, o.m.x1, o.m.z0, o.m.z1];
+  if (o.kind === S_PATCH) return [o.m.x0, o.m.x1, o.m.z0, o.m.z1];
   if (o.kind === S_KICKER || o.kind === S_QUARTER) {
     const fp = FOOTPRINTS.find((p) => p.id === f.id);
     return footprintBounds(fp, Math.max(GROUND.SHAPE_SIDE_FALL, f.endFall || 0, o.sideW || 0) + 0.5);
@@ -422,8 +431,18 @@ function shapeBounds(o) {
   return [f.px - f.W / 2 - 2, f.px + f.W / 2 + 2, f.pz0, f.pz1];
 }
 
+// a profile shape (the Glacier's kickers, jumps, pads and pipe walls): the snow is max(terrain, its surface)
+const makeProfileShape = (f) => ({ f, kind: S_PROFILE, p: makeProfile(f.profile) });
+// a mesh surface (E1, glacier-faithful PLAN 7.11): the snow is max(terrain, the top of its triangles)
+const makeMeshShape = (m) => ({ f: m, kind: S_MESH, m });
+// a height patch (E2): the snow is max(terrain, the patch's bilinear top)
+const makePatchShape = (m) => ({ f: m, kind: S_PATCH, m });
 const SHAPES = [
-  ...KICKERS.map(makeKicker),
+  ...KICKERS.filter((k) => !k.profile && !k.mesh).map(makeKicker),
+  ...KICKERS.filter((k) => k.profile).map(makeProfileShape),
+  ...(PROFILES || []).map(makeProfileShape),
+  ...(MESH_SURFACES || []).map(makeMeshShape),
+  ...(PATCH_SURFACES || []).map(makePatchShape),
   ...RAMPS.map((f) => ({ f, kind: S_RAMP })),
   ...MOUNDS.map((f) => ({ f, kind: S_MOUND })),
   ...SPINES.map((f) => ({ f, kind: S_SPINE })),
@@ -435,6 +454,9 @@ for (const o of SHAPES) { const b = shapeBounds(o); o.x0 = b[0]; o.x1 = b[1]; ad
 function evalShape(o, px, pz) {
   if (px < o.x0 || px > o.x1) return 0;
   switch (o.kind) {
+    case S_PROFILE: return profileAddAt(o.p, px, pz, baseAt(px, pz));
+    case S_MESH: return meshAddAt(o.m, px, pz, baseAt(px, pz));
+    case S_PATCH: return patchAddAt(o.m, px, pz, baseAt(px, pz));
     case S_KICKER: return kickerAt(o, px, pz);
     case S_RAMP: return rampAt(o.f, px, pz);
     case S_MOUND: return moundAt(o.f, px, pz);
@@ -500,8 +522,9 @@ function makeField(x0, z0, x1, z1, step) {
   }
   return { x0, z0, nx, nz, step, inv: 1 / step, d };
 }
-const FIELD = makeField(-180, -36, 180, 2368, 2);
-const FIELD_FINE = makeField(-74, 1600, 74, 1860, 1);
+// (the Glacier has no noise but its tiles split cells near features (tilebuild): a 2 m field over its px -768 to 368, pz -160 to 1776)
+const FIELD = HEIGHTFIELD ? makeField(-768, -160, 368, 1776, 2) : makeField(-180, -36, 180, 2368, 2);
+const FIELD_FINE = HEIGHTFIELD ? makeField(0, 0, 2, 2, 1) : makeField(-74, 1600, 74, 1860, 1);
 
 function sampleField(F, px, pz) {
   const fx = (px - F.x0) * F.inv, fz = (pz - F.z0) * F.inv;
@@ -527,6 +550,7 @@ function gardenMask(px, pz) {
 const NZ = GARDEN.DZ; // the small noise layers are sampled at pz - DZ, so the Garden keeps today's noise exactly
 const N0 = GROUND.NOISE[0], N1 = GROUND.NOISE[1], ROLL = GROUND.ROLL;
 export function noiseAt(px, pz) {
+  if (HEIGHTFIELD) return 0; // the real terrain carries no noise of ours
   const fd = featureDistance(px, pz);
   let n = 0;
   const fade = smooth01(fd / GROUND.NOISE_CLEAR);
@@ -615,4 +639,26 @@ export function inGarden(px, pz) {
   return pz >= GARDEN.pz0 && pz <= GARDEN.pz1 && px >= GARDEN.px0 && px <= GARDEN.px1;
 }
 
+/** The surface of one profile shape at a point, by feature id, whatever the terrain does (-Infinity where it is not):
+ *  for the parity checks, which measure a feature by itself (docs: glacier PLAN 10). */
+export function profileTopAt(id, px, pz) {
+  for (const o of SHAPES) if (o.kind === S_PROFILE && o.f.id === id) return topAt(o.p, px, pz, baseAt(px, pz));
+  return -Infinity;
+}
+/** The top of one mesh surface at a point, by feature id, whatever the terrain does (-Infinity where it has none): for the parity checks (PLAN 10). */
+export function meshTopOf(id, px, pz) {
+  for (const o of SHAPES) if (o.kind === S_MESH && o.f.id === id) return meshTopAt(o.m, px, pz);
+  return -Infinity;
+}
+/** The top of one height patch at a point, by feature id (-Infinity where it has none): for the parity checks. */
+export function patchTopOf(id, px, pz) {
+  for (const o of SHAPES) if (o.kind === S_PATCH && o.f.id === id) return patchTopAt(o.m, px, pz);
+  return -Infinity;
+}
 export { binIndex };
+
+/** A Glacier gate pole's foot and top: a plain pole standing on the built ground (D9; the spec's pole feet are within 0.08 m of a surface). */
+export function poleSpan(p) {
+  const foot = groundAt(p.px, p.pz);
+  return { foot, top: foot + p.h, floating: p.py - foot };
+}
