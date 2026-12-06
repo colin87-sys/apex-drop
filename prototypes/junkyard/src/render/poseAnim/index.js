@@ -38,6 +38,8 @@ export const SEQ = {
   PREPLAND_MIN_AIR: 0.45, // airs shorter than this skip the reach (a hop)
   SLASH: 0.45,
   HIT_HOLD: 0.7, // s the old animator's stagger shows after a hit
+  WIND_TWIST: 0.75, // rad: a turning take-off's counter-wind at full approach lean (Shredders' 60 deg takeoff rotation)
+  THROW_TWIST: 0.6, // rad: the shoulders thrown with the spin at the pop
   FADE: 0.25, // s, the cross-fade to and from the old animator's pose (the feet are re-locked after it)
 };
 
@@ -65,6 +67,8 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
   let time = 0, popT = 9, landT = 9, landGrade = 'CLEAN', slashT = 9, hitT = 9, airTotal = 0, wasAir = false;
   let trickKind = null, trickSign = 1, held = null, grabT = 0, wobble = 0, legacyW = 0, legacyV = 0;
   let lastEdge = 0, edgeRate = 0;
+  // (P5) the responses: a finger down, a side flick, the arms' check, a dip
+  let flinchT = 9, flickT = 9, flickDir = 1, checkT = 9, dipT = 9, dipK = 0, windSign = 1;
   let groundT = 99, spotW = 0, spotV = 0, lastDir = 1, lookD = 0, lookR = 0, lookOk = false, shownHeadY = RIDE.headY;
   const info = { phase: 'ride', legacy: 0, onCh: ch.x };
 
@@ -192,6 +196,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
         if (w > 0.5) phase = 'prepland';
       }
     }
+    if (!cap) responses(dt, s, air, tr);
     if (cap && !s.switch) { groundT = 99; spotW = 0; spotV = 0; } else look(dt, s, air, tr);
     for (const n of NAMES) if (want[n] !== undefined) tgt[n] = want[n];
     arcOf(want, tgt);
@@ -202,6 +207,38 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       tgt.hRa += 0.22 * Math.sin(time * 3.3 + 1.3); tgt.hRe += 0.18 * Math.cos(time * 3.3 + 1.3);
     }
     return phase;
+  }
+
+  // (P5) the turning take-off, the flip's open, the grab's idle and the touch responses, over whatever the phase set
+  function responses(dt, s, air, tr) {
+    const sv = s.set;
+    // a turning take-off (Shredders' prepareleft / right then takeoffleft / right; TakeoffSettings.TakeoffRotation
+    // 60 deg): on a kicker's run a carve winds the shoulders against the spin it powers, and the pop throws them
+    // with it
+    if (!air && sv && sv.zone && Math.abs(sv.lean || 0) > 1e-3) windSign = Math.sign(sv.lean);
+    const lean = !air && sv && sv.zone ? smooth01((Math.abs(sv.lean || 0) - 0.15) / 0.45) : 0;
+    if (lean > 0) { want.twist -= windSign * SEQ.WIND_TWIST * lean; want.roll += windSign * 0.08 * lean; }
+    if (air && popT < SEQ.POP_UP + SEQ.POP_OUT && tr.active === 'spin') want.twist += (tr.sign || windSign) * SEQ.THROW_TWIST * (1 - smooth01(popT / (SEQ.POP_UP + SEQ.POP_OUT)));
+    // a flip opens out of its ball for its last third (flipcrouch, then flipstretch)
+    if (air && tr.active === 'flip' && tr.target > 0) {
+      const o = smooth01(((tr.progress || 0) / tr.target - 0.62) / 0.28);
+      if (o > 0) { mix(POSES.AIR, o * 0.8); want.hipY += 0.04 * o; want.squash -= 0.05 * o; }
+    }
+    // a held grab is never still (indyIdle: four poses over 2.3 s): the board rocks under the hand
+    if (air && held && tr.grab === held) {
+      const k = smooth01((grabT - 0.2) / 0.3);
+      want.bPitch += 0.07 * k * Math.sin(time * 2.7); want.bRoll += 0.06 * k * Math.sin(time * 2.1 + 1);
+    }
+    // a finger down: the body answers inside two frames (on the snow a dip, in the air the legs set)
+    if (flinchT < 0.14) { const f = Math.sin(Math.PI * flinchT / 0.14); want.hipY -= 0.06 * f; want.squash += 0.04 * f; overT.hipY = 0.025; }
+    // the push (a drag up): the weight toward the nose
+    if (!air && s.push > 0) { const p = clamp(s.push, 0, 1); want.hipZ -= 0.08 * p; want.lean += 0.15 * p; overT.hipZ = 0.04; }
+    // a side flick on the snow: the shoulders wind that way, out at once and eased back
+    if (!air && flickT < 0.35) { const f = flickT < 0.06 ? Math.sin(Math.PI / 2 * flickT / 0.06) : Math.cos(Math.PI / 2 * (flickT - 0.06) / 0.29); want.twist += flickDir * 0.6 * f; overT.twist = 0.08; }
+    // the check: the arms thrown out to the sides and back
+    if (checkT < 0.45) { const c = checkT < 0.12 ? smooth01(checkT / 0.12) : 1 - smooth01((checkT - 0.12) / 0.33); want.hLx += 0.15 * c; want.hLy += 0.25 * c; want.hLz -= 0.2 * c; want.hRx -= 0.1 * c; want.hRy += 0.25 * c; want.hRz += 0.2 * c; }
+    // a pop held on a wall, a graze: a dip
+    if (dipT < 0.3) { const d = Math.sin(Math.PI * dipT / 0.3) * dipK; want.hipY -= 0.07 * d; want.squash += 0.06 * d; }
   }
 
   // the look: the head (and on a switch line the chest) turned onto the travel. The travel in the figure's space is the
@@ -290,6 +327,11 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
           break;
         case 'stomp': if (e.late && e.kind === 'STOMPED' && landT < 0.3) landGrade = 'STOMPED'; break;
         case 'slash': slashT = 0; break;
+        case 'touch': flinchT = 0; break;
+        case 'flick-wind': flickT = 0; flickDir = e.dir === 'left' ? 1 : -1; break;
+        case 'trick-check': case 'trick-flourish': case 'grab-jam': case 'land-jam': checkT = 0; break;
+        case 'pop-held': dipT = 0; dipK = 1; break;
+        case 'graze': if (e.how === 'tap' || e.how === 'wire' || e.how === 'roof') { dipT = 0; dipK = 0.8; } break;
         case 'smack': case 'knock-exit': case 'wall': case 'air-hit': hitT = 0; break;
         case 'respawn': landT = 9; popT = 9; hitT = 0.3; ch.reset(arcOf({ ...RIDE })); first = true; break;
         default: break;
@@ -297,7 +339,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
     },
     update(dt, s) {
       legacy.update(dt, s);
-      time += Math.max(dt, s.rdt ?? 0); popT += dt; landT += dt; slashT += dt; hitT += dt;
+      time += Math.max(dt, s.rdt ?? 0); popT += dt; flinchT += dt; flickT += dt; checkT += dt; dipT += dt; landT += dt; slashT += dt; hitT += dt;
       const air = s.mode === 'AIR';
       if (air && !wasAir && popT > 1) popT = 0.08; // left the snow without a take-off event (a roll off a lip)
       wasAir = air;
