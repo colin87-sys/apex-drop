@@ -370,7 +370,7 @@ export function createRiderAnim() {
     });
     // ownership (2.4): the layer's share of the body now
     const trick = air && tr.active && tr.active !== 'shifty';
-    const to = time < hitUntil ? 0 : ride ? (slashT < 0.4 ? 0.5 : 1) : air ? (trick ? 0 : 1) * (1 - bodyW) : 0;
+    const to = time < hitUntil ? 0 : ride ? (slashT < 0.4 ? 0.5 : 1) : air ? (trick && !(TRICKLAYER.ON && TRICKLAYER.STAGE >= 4) ? 0 : 1) * (1 - bodyW) : 0; // (T4: the layer's air targets own the body through a trick)
     crit(ownSp, to, air ? FLOWLAYER.OWN_T_AIR : FLOWLAYER.OWN_T, dt);
     // the stage's share: a phase not yet taken over by the layer is the old body's, eased over OWN_T so a stage's edge never snaps
     // (and the whole landing sequence, the ride-out carve included, is the layer's from stage 2: a second squat as the

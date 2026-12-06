@@ -1445,7 +1445,7 @@ export const FLOWLAYER = {
 // phases, as FLOWLAYER.STAGE did: 1 the module steps and owns nothing, 2 the head, 3 the landing, 4 the rotation, 5 the grabs, 6 the
 // take-off. GAIN scales every offset from its neutral (?trickgain=, 0.6 to 1.6) before the safety clamps. Deleted with the flag in T8.
 export const TRICKLAYER = {
-  ON: true, STAGE: 3, GAIN: 1.4, GAIN_MIN: 0.6, GAIN_MAX: 3.0, // (visibility pass: was 1.0 and 1.6; ?look=big is 2.4)
+  ON: true, STAGE: 4, GAIN: 1.4, GAIN_MIN: 0.6, GAIN_MAX: 3.0, // (visibility pass: was 1.0 and 1.6; ?look=big is 2.4)
   DEBUG: false, // ?trickdebug=1: the phase, tuck, pull and gain on the HUD
   // the tuck curve over the rotation (4.3)
   TUCK_IN: 0.16, TUCK_ZETA: 0.9, // s, the spring that brings the tuck in
