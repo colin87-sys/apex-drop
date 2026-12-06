@@ -28,7 +28,7 @@ const sup = L.LIFT.supports, top = L.LIFT.stations.find((s) => s.id === 'LST_A')
 // 16 fixed cameras (no title, no HUD, no fps counter): the start, a wide Park Mid view, three exact kickers, an authored take-off, a log rail,
 // a rainbow rail, the superpipe, a hip, a timber pad, the gates, the lift, a kicker side wall and a pipe wall close up, the net fence, the summit
 const SH = [
-  ['01_start', at([-9, -20], 4.5, [0, 40], 0, 62)],
+  ['01_start', at([-14, -48], 10, [0, 30], -3, 70)],
   ['02_wide_park_mid', at([-230, 560], 90, [-40, 760], -10, 62)],
   ['03_exact_kicker_MK4', kick('MK4', 15, 9, 3.5)],
   ['04_exact_kicker_LK42_turned', kick('LK42', 16, 8, 4)],
@@ -40,11 +40,11 @@ const SH = [
   ['10_hip_MH1', at([mid('MH1')[0] - 30, mid('MH1')[1] - 34], 9, mid('MH1'), 3, 60)],
   ['11_timber_pad_LB1', at([22 + 16, 1060 - 18], 7, [22, 1067], 1, 60)],
   ['12_gates_GT25_GT23', at([gm[0] + 20, gm[1] - 30], 14, gm, 3, 55)],
-  ['13_lift_supports', (() => { const a = sup[2], b = sup[3]; return at([a.px + 24, a.pz - 18], 8, [(a.px + b.px) / 2, (a.pz + b.pz) / 2], 8, 60); })()],
-  ['14_kicker_side_wall_MK4', (() => { const k = K('MK4'), r = k.rot * DEG, sn = Math.sin(r), cs = Math.cos(r); const x = k.c[0] - sn * 2 + cs * (k.W / 2 + 4), z = k.c[1] - cs * 2 - sn * (k.W / 2 + 4); return at([x, z], 1.6, [k.c[0] - sn * 2 + cs * (k.W / 2), k.c[1] - cs * 2 - sn * (k.W / 2)], 1.0, 55); })()],
+  ['13_lift_supports', (() => { const a = sup[2], b = sup[3]; return at([a.px + 60, a.pz - 40], 22, [(a.px + b.px) / 2, (a.pz + b.pz) / 2], 6, 60); })()],
+  ['14_kicker_side_wall_MK4', (() => { const k = K('MK4'), r = k.rot * DEG, sn = Math.sin(r), cs = Math.cos(r); const x = k.c[0] - sn * 2 + cs * (k.W / 2 + 4), z = k.c[1] - cs * 2 - sn * (k.W / 2 + 4); return at([x + cs * 8 - sn * 10, z - sn * 8 - cs * 10], 3.2, [k.c[0] - sn * 2 + cs * (k.W / 2), k.c[1] - cs * 2 - sn * (k.W / 2)], 1.6, 60); })()],
   ['15_pipe_wall_UP1_close', at([-80, 70], 2.2, [-41, 70], 6, 70)],
   ['16_net_fence', (() => { const p = L.FENCES[0].posts[2]; return at([p[0] + 10, p[1] - 12], 3.5, [p[0], p[1]], 1); })()],
-  ['17_summit_icefall', (() => { return at([top.px - 6, top.pz - 22], 7, [top.px + 10, top.pz + 70], -14, 70); })()],
+  ['17_summit_icefall', (() => { return at([top.px - 30, top.pz - 60], 30, [top.px + 10, top.pz + 120], -20, 70); })()],
 ];
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'] });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
