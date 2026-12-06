@@ -566,6 +566,12 @@ function liftGate(pb, g) {
 
 /** A quarter's or a pipe wall's steel coping along its lip, and flags on its deck. */
 function quarterProps(pb, q) {
+  // a berm (the Luge): no coping; a row of flags along its deck marks the outside of the bend from up the hill
+  if (q.berm) {
+    const fr = q.rot ? rotFrame(q) : null, u = q.lipPx + (q.side || 1) * 1.2;
+    for (let v = q.pz0 + 6; v < q.pz1 - 2; v += 8) { const p = fr ? toWorldFrame(fr, u, v) : [u, v]; flag(pb, p[0], p[1], lineColour(q.lipPx)); }
+    return;
+  }
   if (q.zone === 'garden' || q.bank || q.rot) return;
   const e = quarterExtent(q), s = e.side;
   const x = q.lipPx;

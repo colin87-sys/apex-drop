@@ -9,10 +9,10 @@ const LINE = collect(
     // D-082, D-085: banks on the outside of the bends, 20 m long
     // low enough (1 m) that the rider's speed across the gully airs their lips today; with the contour walls of
     // FABLE-REVIEW 2a they are carved or aired by choice
-    { id: 'LUB1', name: 'Luge bank', lipPx: -102, side: -1, pz0: 1322, pz1: 1342, H: 1.0, R: 3.4, bank: true, run: 3, contour: true },
-    { id: 'LUB2', name: 'Luge bank', lipPx: -77, side: 1, pz0: 1355, pz1: 1375, H: 1.0, R: 3.4, bank: true, run: 3, contour: true },
-    { id: 'LUB3', name: 'Luge bank', lipPx: -100, side: -1, pz0: 1388, pz1: 1408, H: 1.0, R: 3.4, bank: true, run: 3, contour: true },
-    { id: 'LUB4', name: 'Luge bank', lipPx: -83, side: 1, pz0: 1418, pz1: 1438, H: 1.0, R: 3.4, bank: true, run: 3, contour: true },
+    { id: 'LUB1', name: 'Luge berm', c: [-97, 1330], rot: 14, lipPx: -104, side: -1, pz0: 1312, pz1: 1346, H: 3.0, R: 3.4, bank: true, berm: true, run: 7, endFall: 8, contour: true },
+    { id: 'LUB2', name: 'Luge berm', c: [-76, 1364], rot: -14, lipPx: -69, side: 1, pz0: 1346, pz1: 1382, H: 3.0, R: 3.4, bank: true, berm: true, run: 7, endFall: 8, contour: true },
+    { id: 'LUB3', name: 'Luge berm', c: [-96, 1399], rot: 14, lipPx: -103, side: -1, pz0: 1382, pz1: 1416, H: 3.0, R: 3.4, bank: true, berm: true, run: 7, endFall: 8, contour: true },
+    { id: 'LUB4', name: 'Luge berm', c: [-80, 1430], rot: -8, lipPx: -73, side: 1, pz0: 1414, pz1: 1442, H: 2.4, R: 3.4, bank: true, berm: true, run: 7, endFall: 8, contour: true },
   ] },
   { KICKERS: [
     // D-084: the kicker at the gully's mouth

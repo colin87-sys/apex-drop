@@ -1644,6 +1644,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     const ws0 = w.ws, fr = PIPE.FRICTION * dt;
     w.ws -= AIR.GRAVITY * ca * Math.sin(th) * dt;
     w.ws = Math.abs(w.ws) <= fr ? 0 : w.ws - Math.sign(w.ws) * fr;
+    // a berm's end taper takes the speed up its face the way its lip does, so the rider leaves along its axis
+    if (q.berm && w.ws > 0 && w.v > q.pz1) w.ws *= Math.exp(-dt / PIPE.BERM_TAU);
     // along the axis: the lane's speed rule (no floor pull), capped at VA_MAX
     const dir = w.va < 0 ? -1 : 1;
     const acc = RIDE.SLOPE_ACCEL * Math.sin(w.a) * dir - RIDE.FRICTION / 2 - RIDE.DRAG * w.va * w.va;
@@ -1672,7 +1674,13 @@ export function createRider({ spawn = SPAWN } = {}) {
       // nose); a pop wins
       const plantOn = !w.pop && !popIn && w.ws < PIPE.PLANT_WS && (input.pressDir === 'down' || (input.pressDir === 'up' && thL(g, w.v) < PIPE.PLANT_ANGLE));
       if (plantOn) { startPlant(input.pressDir); return; }
-      if (!w.pop && w.ws < PIPE.AIR_MIN) {
+      if (q.berm && !w.pop) {
+        // a berm (the Luge): its lip never throws the rider. The speed up the face is taken smoothly while the rider
+        // runs the crest, then gravity brings it back down the face: carried, and dropped back in
+        if (!w.crest) { w.crest = true; w.top = wallHeight(g, w.d, w.v); emit({ type: 'wall', id: q.id, kind: 'lip', top: w.top, height: g.H * taperAt(g, w.v), berm: true }); }
+        w.ws *= Math.exp(-dt / PIPE.BERM_TAU);
+        if (w.ws < 0.3) w.ws = -0.05;
+      } else if (!w.pop && w.ws < PIPE.AIR_MIN) {
         w.top = wallHeight(g, w.d, w.v);
         emit({ type: 'wall', id: q.id, kind: 'lip', top: w.top, height: g.H * taperAt(g, w.v) });
         w.slash = { t: r.time, ws: w.ws };
@@ -1681,7 +1689,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     }
     // back on the floor, or off a tapered end
     if (w.d <= 0 && w.ws < 0) { w.d = 0; wallPlace(dt); if (r.wallRide) wallExit('floor'); return; }
-    if (taperAt(g, w.v) < PIPE.TAPER_EXIT) { wallPlace(dt); if (r.wallRide) wallExit('end'); return; }
+    // (a berm's end lets the rider go along its axis, which points back down the gully: never up and over its end)
+    if (taperAt(g, w.v) < PIPE.TAPER_EXIT) { if (q.berm && w.ws > 0) w.ws = 0; wallPlace(dt); if (r.wallRide) wallExit('end'); return; }
     wallPlace(dt);
     if (!r.wallRide) return;
     // another shape stands higher here (where two walls meet): ride on over it as snow

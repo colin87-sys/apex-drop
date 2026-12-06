@@ -98,7 +98,7 @@ export function buildFootprints() {
     else if (t.kind === 'pad') out.push({ id: t.id, type: 'rect', cx: (t.px0 + t.px1) / 2, cz: (t.pz0 + t.pz1) / 2, hx: (t.px1 - t.px0) / 2, hz: (t.pz1 - t.pz0) / 2, rot: 0, kind: 'pad', ...extra });
     else if (t.kind === 'bowl') out.push({ id: t.id, type: 'circle', cx: t.c[0], cz: t.c[1], r: t.r, kind: 'bowl', ...extra });
     else if (t.kind === 'ridge' && t.field !== false) {
-      for (let i = 0; i + 1 < t.pts.length; i++) out.push({ id: t.id, type: 'capsule', ax: t.pts[i][0], az: t.pts[i][1], bx: t.pts[i + 1][0], bz: t.pts[i + 1][1], r: t.hw * 0.6, kind: 'gully', ...extra });
+      for (let i = 0; i + 1 < t.pts.length; i++) out.push({ id: t.id, type: 'capsule', ax: t.pts[i][0], az: t.pts[i][1], bx: t.pts[i + 1][0], bz: t.pts[i + 1][1], r: t.foot ?? t.hw * 0.6, kind: 'gully', ...extra });
     }
   }
   for (const f of out) if (f.type === 'rect') { f.cos = Math.cos(f.rot || 0); f.sin = Math.sin(f.rot || 0); }

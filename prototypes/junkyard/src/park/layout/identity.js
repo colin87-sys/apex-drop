@@ -150,7 +150,7 @@ export const ZONE_IDENTITY = {
     // (hw + 2 = 12 m from its centre line) and the banks' footprints hold them on the rims, above the rider
     islands: [
       { id: 'LU-RIM-L', box: [-128, -92, 1300, 1445], trees: 30, kind: 'fir', rocks: 2, clear: [[-112, -96, 1342, 1362]] },
-      { id: 'LU-RIM-R', box: [-92, -56, 1300, 1445], trees: 30, kind: 'fir', rocks: 2 },
+      { id: 'LU-RIM-R', box: [-92, -46, 1300, 1445], trees: 30, kind: 'fir', rocks: 2 },
     ],
   },
   'PROVING LINE': {
