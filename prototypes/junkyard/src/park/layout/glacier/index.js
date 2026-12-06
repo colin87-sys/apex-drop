@@ -8,7 +8,7 @@ import { build, rotOf, GATE_ORDER } from './build.js';
 import { RUN_LINES } from './data/lines.real.js';
 import { ZONE_IDENTITY as ZI } from './identity.js';
 import { makeRespawns } from './respawns.js';
-import { GLACIER, ADAPT } from './adapt.js';
+import { GLACIER, ADAPT, LIMIT_KEYS } from './adapt.js';
 import { mulberry32, SLOPE_KNOTS } from '../garden.js';
 
 const ACTIVE = CHOSEN === 'glacier';
@@ -16,7 +16,7 @@ const DEG = Math.PI / 180;
 export const MAP_ID = 'glacier';
 export { GLACIER, ADAPT, GATE_ORDER, rotOf, mulberry32, SLOPE_KNOTS };
 
-const B = ACTIVE ? build() : { KICKERS: [], PROFILES: [], RAILS: [], POLES: [], GATES: [], LIFT: { stations: [], supports: [], cables: [] }, FENCES: [], TREE_LIST: [], PROPS: [], MARKERS: [], STAMP_LINES: [], START_MARK: null, MANIFEST: [] };
+const B = ACTIVE ? build() : { KICKERS: [], PROFILES: [], RAILS: [], POLES: [], GATES: [], LIFT: { stations: [], supports: [], cables: [] }, FENCES: [], TREE_LIST: [], PROPS: [], MARKERS: [], STAMP_LINES: [], START_MARK: null, MANIFEST: [], SCENERY_MESHES: [] };
 export const BUILT = B;
 /** Per-map engine parameters (read as `PARAMS?.x` by the shared systems; map 1 has none). Data, not code: no glacier-only collision paths. */
 export const PARAMS = {
@@ -53,8 +53,7 @@ export const LANES = { main: FLAT, ridge: FLAT, trough: FLAT };
 export const LANE_WEIGHTS = { ridge: { inner: 12, outer: 46 }, trough: { full: -45, none: -25 } };
 export const SHOULDER = 3;
 export const REAR = { FROM: -60, SLOPE: 30, LENGTH: 150, ROUND: 10 };
-// the band of PLAN 3.4 (D3: starts at pz -130, the left bound on the same straight line): left px -522.7 at pz -130 (-531.4 at pz -100), straight to -740 at pz 615.3, -740 to pz 1660.6, straight to -466.4 at pz 1740; right +340
-export const LIMIT_KEYS = { pz: [-130, 615.3, 1660.6, 1740], left: [-522.7, -740, -740, -466.4], right: [340, 340, 340, 340] };
+export { LIMIT_KEYS }; // (adapt.js: the band of PLAN 3.4, the left bound on one straight line from pz -130)
 export const GROUND = {
   VALLEY: [[0, 0]], EDGE_INSIDE: 6, EDGE_K: 0, BANK_TAU: 10, FLANK: [[0, 0]], FLANK_TAU: 90, FLANK_EASE: 8,
   NOISE: [{ amp: 0, wavelength: 14 }, { amp: 0, wavelength: 4 }], NOISE_CLEAR: 3, ROLL: { amp: 0, wavelength: 55, from: 10, to: 30 }, SHAPE_SIDE_FALL: 1.5,
@@ -89,11 +88,12 @@ export const LANE_WINDOW = [-1e9, 1e9];
 export const SPLIT_SIGNS = [];
 export const FEATURE_ROCKS = [], FEATURE_BANDS = [], CRAGS = [], FEATURE_CARDS = [], ROCKS = [], ROCK_BANDS = [], FOREST = [];
 export const TALL_TREES = [];
-// the 60 listed trees (species and size are placeholders; the pack lists no others)
+// the 30 listed trees TR01 to TR22 and TR36 to TR43 (species and size are placeholders; the pack lists no others)
 export const TREES = B.TREE_LIST.map((t) => ({ ...t }));
 
 // ---- the glacier-only lists (read by the glacier props, parity and report) ----
 export const POLES = B.POLES, GATES = B.GATES, LIFT = B.LIFT, FENCES = B.FENCES, PROPS = B.PROPS, MARKERS = B.MARKERS, STAMP_LINES = B.STAMP_LINES;
+export const SCENERY_MESHES = B.SCENERY_MESHES || []; // the 37 flags and 2 signs built from their visual meshes (no collider): { id, kind, tri } in the map frame
 export const MANIFEST = B.MANIFEST;
 
 // ---- lines (the autopilot's and the line guide's polylines, in map coordinates) ----

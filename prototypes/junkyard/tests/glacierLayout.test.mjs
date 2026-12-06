@@ -22,13 +22,13 @@ test('G0: the glacier layout exports every name map 1 does, reports its id, and 
   for (const k of Object.keys(J)) assert.ok(k in L, `missing export ${k}`);
   for (const k of ['HEIGHTFIELD', 'PROFILES', 'POLES', 'GATES', 'FENCES', 'LIFT', 'PROPS', 'MARKERS', 'STAMP_LINES', 'PARAMS']) assert.ok(L[k], `missing ${k}`);
   assert.equal(L.POLES.length, 28); assert.equal(L.GATES.length, 14); assert.equal(L.FENCES.length, 24);
-  assert.equal(L.TREES.length, 60); assert.equal(L.PROPS.length, 28); assert.equal(L.STAMP_LINES.length, 110);
-  assert.equal(L.LIFT.supports.length, 8); assert.equal(L.LIFT.stations.length, 2);
+  assert.equal(L.TREES.length, 30); assert.equal(L.PROPS.length, 25); assert.equal(L.STAMP_LINES.length, 110);
+  assert.equal(L.LIFT.supports.length, 8); assert.equal(L.LIFT.stations.length, 2); assert.equal(L.LIFT.cables.length, 4);
 });
 
-test('G1: the manifest has one row per spec record (424), each with a grade, a status and an approx flag; no record is silently dropped', () => {
+test('G1: the manifest has one row per spec record (461), each with a grade, a status and an approx flag; no record is silently dropped', () => {
   const M = G.MANIFEST;
-  assert.equal(M.length, 424);
+  assert.equal(M.length, 461);
   const ids = new Set();
   for (const r of M) {
     assert.ok(r.id && !ids.has(r.id), `duplicate or missing id ${r.id}`); ids.add(r.id);
@@ -41,6 +41,36 @@ test('G1: the manifest has one row per spec record (424), each with a grade, a s
   for (const k of L.KICKERS) if (!k.exact) assert.equal(k.approx, true, `${k.id}`);
   for (const r of L.RAILS) if (r.grade !== 'EXACT') assert.equal(r.approx, true, `${r.id}`);
   for (const p of L.PROFILES) if (p.grade !== 'EXACT') assert.equal(p.approx, true, `${p.id}`);
+});
+
+test('D10: manifest rows per class and grade equal the spec\'s counts exactly; the not-built list is XR1, XR2, O056 and the 5 scenery records without a mesh', async () => {
+  const { COUNTS } = await import('../src/park/layout/glacier/data/features.real.js');
+  const SPEC = JSON.parse((await import('node:fs')).readFileSync(new URL('../src/park/layout/glacier/data/feature_spec.json', import.meta.url), 'utf8'));
+  const got = {};
+  for (const r of G.MANIFEST) { const k = `${r.cls}/${r.specGrade}`; got[k] = (got[k] || 0) + 1; }
+  assert.deepEqual(got, SPEC.counts); // by the spec's own grade (a regrade is listed below, never hidden)
+  assert.equal(Object.values(got).reduce((a, b) => a + b, 0), 461);
+  const tier = { EXACT: 0, DERIVED: 0, 'POSITION-ONLY': 0 };
+  for (const r of G.MANIFEST) tier[r.specGrade]++;
+  assert.deepEqual(tier, { EXACT: 372, DERIVED: 17, 'POSITION-ONLY': 72 });
+  assert.ok(COUNTS);
+  const regraded = G.MANIFEST.filter((r) => r.grade !== r.specGrade).map((r) => `${r.id} ${r.specGrade}->${r.grade}`);
+  assert.deepEqual(regraded, ['LJ6 EXACT->DERIVED']);
+  assert.deepEqual(G.MANIFEST.filter((r) => r.status !== 'built').map((r) => r.id).sort(), ['O017', 'O032', 'O035', 'O036', 'O055', 'O056', 'XR1', 'XR2']);
+  for (const id of ['O017', 'O035', 'O036']) assert.equal(G.MANIFEST.find((r) => r.id === id).status, 'marker'); // the 3 snowmobiles
+  // 37 flags and 2 signs from their visual mesh, no collider
+  assert.equal(L.SCENERY_MESHES.length, 39);
+  assert.equal(L.SCENERY_MESHES.filter((o) => /^flag/.test(o.kind)).length, 37);
+  assert.ok(!COLLIDERS.some((c) => L.SCENERY_MESHES.some((o) => c.id.includes(o.id))));
+  // every cable vertex
+  for (const c of L.LIFT.cables) {
+    const rec = SPEC.features.find((f) => f.id === c.id);
+    assert.equal(c.pts.length, rec.polyline_map.length);
+    rec.polyline_map.forEach((v, i) => { assert.ok(Math.hypot(c.pts[i][0] - v[0], c.pts[i][1] - v[1], c.pts[i][2] - v[2]) <= 0.01, `${c.id} vertex ${i}`); });
+  }
+  // support box, fence panel
+  for (const s of L.LIFT.supports) { assert.ok(Math.abs(s.h - 19.51) < 0.01 && Math.abs(s.w - 10.06) < 0.01, s.id); }
+  for (const f of L.FENCES) { assert.equal(f.H, 1.0); assert.equal(f.panel, 3.04); }
 });
 
 test('G2: ids are unique across kickers, rails and shapes; no map-1 id or list leaks in', () => {

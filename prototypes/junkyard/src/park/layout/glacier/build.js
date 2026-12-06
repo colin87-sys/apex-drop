@@ -9,7 +9,7 @@ import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
 import { recordTriangles, patchSurfaceOf, instanceTriangles } from './meshes.js';
 import { MESHES } from './data/meshes.js';
 import { worldToMap, hfAt } from '../../heightfield.js';
-import { ADAPT, GLACIER, designSpeedOf } from './adapt.js';
+import { ADAPT, GLACIER, designSpeedOf, insideBand } from './adapt.js';
 
 const DEG = Math.PI / 180;
 const Y0 = FRAME.y0;
@@ -25,9 +25,7 @@ const m2 = (x, z) => { worldToMap(x, z, tmp); return [tmp[0], tmp[1]]; };
 // ---------------------------------------------------------------------------------------------------------
 export const PLACEHOLDER = {
   GATE_POLE_H: 2.2, GATE_POLE_R: 0.05,
-  FENCE_POST_H: 1.2,
   TREE_SCALE: 1.5, // a tree of 9 m (the engine's fir model is 6 m at scale 1)
-  SUPPORT_H: 12, // lift support height
   LIFT_STATION_H: 6,
 };
 
@@ -204,7 +202,7 @@ export function build() {
   const byCls = {};
   for (const f of FEATURES) (byCls[f.cls] ||= []).push(f);
   const M = []; // manifest
-  const row = (r, o) => M.push({ id: r.id, cls: r.cls, kind: r.kind || null, grade: r.grade, approx: approxOf(r), reason: r.reason || '', status: 'built', as: null, ref: null, notes: '', ...o });
+  const row = (r, o) => M.push({ id: r.id, cls: r.cls, kind: r.kind || null, grade: r.grade, specGrade: r.spec_grade || r.grade, approx: approxOf(r), reason: r.reason || '', status: 'built', as: null, ref: null, notes: '', ...o });
 
   const KICKERS = [], PROFILES = [], RAILS = [], MARKERS = []; // PROFILES stays empty on the glacier: every shape is a mesh surface now
   const MESH_SURFACES = [], PATCH_SURFACES = [];
@@ -273,25 +271,41 @@ export function build() {
   const POLES = byCls.GATE.map((g) => ({ id: g.id, colour: g.kind === 'gate_red' ? 'red' : 'blue', px: g.map[0], pz: g.map[1], py: g.map[2], yaw: g.heading_deg, rot: g.rot_deg, scale: g.scale[0], h: PLACEHOLDER.GATE_POLE_H * g.scale[0], approx: false, sizeApprox: true, nameIndex: g.name_index }));
   for (const g of byCls.GATE) row(g, { as: 'gate pole', ref: g.id, approx: false, notes: 'transform exact; pole size is a placeholder (not in the pack)' });
   const GATES = GATE_ORDER.map(([colour, a, b], i) => ({ order: i + 1, colour, a, b, width: BOARDERCROSS.gates[i].width_m }));
-  const LIFT = { stations: [], supports: [], cables: [] };
+  const LIFT = { stations: [], supports: [], cables: [], SUPPORT_H: 19.51, SUPPORT_W: 10.06 }; // the support's impostor box (R11): 19.5 m tall, 10.1 m wide at the prefab scale
   for (const l of byCls.LIFT) {
     if (l.kind === 'lift_station') LIFT.stations.push({ id: l.id, px: l.map[0], pz: l.map[1], py: l.map[2], rot: l.rot_deg ?? rotOf(l.heading_deg), yaw: l.heading_deg, scale: l.scale ? l.scale[0] : 1 });
-    else if (l.kind === 'lift_support') LIFT.supports.push({ id: l.id, px: l.map[0], pz: l.map[1], py: l.map[2], yaw: l.heading_deg, scale: l.scale[0] });
-    else LIFT.cables.push({ id: l.id, px: l.map[0], pz: l.map[1], py: l.map[2] });
-    row(l, { as: l.kind, ref: l.id, approx: approxOf(l), notes: l.kind === 'lift_cable_spline' ? 'cable runs straight between support heads; spline points not decoded' : 'transform exact; mesh size placeholder' });
+    else if (l.kind === 'lift_support') LIFT.supports.push({ id: l.id, px: l.map[0], pz: l.map[1], py: l.map[2], yaw: l.heading_deg, rot: l.rot_deg, scale: l.scale[0], h: l.size.height_m, w: l.size.width_m });
+    else LIFT.cables.push({ id: l.id, pts: l.polyline_map.map(([x, z, y]) => [x, z, y]), length: l.length_m }); // the lift cable's 85 vertices (drawn; grindable only with PARAMS.cableGrind)
+    row(l, { as: l.kind, ref: l.id, approx: approxOf(l), notes: l.kind === 'lift_cable_spline' ? `cable polyline, ${l.polyline_map.length} vertices (drawn, not grindable)` : l.kind === 'lift_support' ? `solid tower from the impostor box ${l.size.height_m} x ${l.size.width_m} m (the shape is batched)` : 'transform exact; mesh size placeholder' });
   }
   LIFT.supports.sort((a, b) => a.pz - b.pz);
-  const FENCES = byCls.FENCE.map((f) => ({ id: f.id, posts: f.posts.map(([x, y, z]) => [...m2(x, z), y - Y0]), length: f.length_m }));
-  for (const f of byCls.FENCE) row(f, { as: 'snow fence', ref: f.id, approx: false, notes: 'every post position exact; post height and net are placeholders' });
+  const FENCES = byCls.FENCE.map((f) => ({ id: f.id, posts: f.posts.map(([x, y, z]) => [...m2(x, z), y - Y0]), length: f.length_m, H: f.size.panel_height_m, panel: f.size.panel_length_m })); // panel 1.00 m high, 3.04 m long (R11)
+  for (const f of byCls.FENCE) row(f, { as: 'snow fence', ref: f.id, approx: false, notes: 'every post position exact; panel 1.00 x 3.04 m (R11)' });
   const TREE_LIST = byCls.TREE.map((t) => ({ id: t.id, px: t.map[0], pz: t.map[1], py: t.map[2], kind: 'fir', scale: PLACEHOLDER.TREE_SCALE, solid: true }));
   for (const t of byCls.TREE) row(t, { as: 'tree', ref: t.id, approx: true, notes: 'position exact; species and size are placeholders (9 m fir)' });
   const PROPS = byCls.PROP.filter((p) => !isObstacle(p) && !mainChain(p)).map((p) => ({ id: p.id, kind: p.kind, name: p.scene_name, px: p.map[0], pz: p.map[1], py: p.map[2], rot: p.rot_deg ?? 0 }));
   for (const p of byCls.PROP.filter((q) => !isObstacle(q) && !mainChain(q))) row(p, { as: `prop panel (${p.kind})`, ref: p.id, approx: true, notes: 'position only; plain placeholder, no artwork' });
   for (const m of byCls.MARK) row(m, { as: 'start marker (second start)', ref: m.id, approx: false });
+  // scenery (D10): the 37 flags and 2 signs from their visual mesh (no collider), O056 (a flag outside the left bound) not built, the 3 snowmobiles,
+  // the finish line and the water (no mesh) as markers. A flag record has two visual parts, the flag (shared:697) and its wind-test variant (shared:640,
+  // 3,088 triangles) at the same transform: the flag is drawn, the variant is not (both would double the geometry, 114,000 of the 250,000 triangles).
+  const SCENERY_MESHES = [];
+  for (const r of byCls.SCENERY) {
+    const vis = (r.mesh_parts || []).filter((p) => p.role === 'visual');
+    if (!vis.length) {
+      MARKERS.push({ id: r.id, name: r.scene_name, kind: r.kind, px: r.map[0], pz: r.map[1], py: r.map[2], rot: rotOf(r.heading_deg ?? 0) });
+      row(r, { status: 'marker', as: `marker: ${r.kind} (no mesh in the data)`, approx: approxOf(r), notes: 'position only; NOT BUILT as a mesh' }); continue;
+    }
+    if (!insideBand(r.map[0], r.map[1])) { row(r, { status: 'not built', as: null, approx: approxOf(r), notes: `outside the left bound (px ${r.map[0]}, pz ${r.map[1]})` }); continue; }
+    const part = vis[0]; // the flag or the sign itself
+    const tri = new Float32Array(MESHES[part.mesh].nt * 9); instanceTriangles(part.mesh, part.matrix, tri, 0);
+    SCENERY_MESHES.push({ id: r.id, kind: r.kind, tri });
+    row(r, { as: `visual mesh ${part.mesh} (${part.name}), no collider`, ref: r.id, approx: approxOf(r), notes: vis.length > 1 ? 'the wind-test variant part is not drawn' : '' });
+  }
   const START_MARK = byCls.MARK[0] ? { px: byCls.MARK[0].map[0], pz: byCls.MARK[0].map[1], py: byCls.MARK[0].map[2] } : null;
   const STAMP_LINES = STAMPS.map((s) => ({ name: s.name, kind: s.kind, nodes: s.nodes.map(([x, y, z]) => [...m2(x, z), y - Y0]), conn: s.connections }));
 
-  return { KICKERS, MESH_SURFACES, PATCH_SURFACES, SBX_START, RAIL_LEGS, RAIL_BODIES, OBSTACLES, COPING, PROFILES, RAILS, POLES, GATES, LIFT, FENCES, TREE_LIST, PROPS, MARKERS, STAMP_LINES, START_MARK, MANIFEST: M };
+  return { KICKERS, MESH_SURFACES, PATCH_SURFACES, SBX_START, RAIL_LEGS, RAIL_BODIES, SCENERY_MESHES, OBSTACLES, COPING, PROFILES, RAILS, POLES, GATES, LIFT, FENCES, TREE_LIST, PROPS, MARKERS, STAMP_LINES, START_MARK, MANIFEST: M };
 }
 
 export { rotOf, m2 };

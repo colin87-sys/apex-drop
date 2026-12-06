@@ -20,6 +20,18 @@ export const ADAPT = {
   SPEED_FACTOR: Math.sqrt(GRAVITY.OURS / GRAVITY.REAL),
 };
 
+// the band of PLAN 3.4 (D3: starts at pz -130, the left bound on the same straight line): left px -522.7 at pz -130 (-531.4 at pz -100), straight to -740 at pz 615.3, -740 to pz 1660.6, straight to -466.4 at pz 1740; right +340
+export const LIMIT_KEYS = { pz: [-130, 615.3, 1660.6, 1740], left: [-522.7, -740, -740, -466.4], right: [340, 340, 340, 340] };
+/** Is a map point inside the band (linear between the keys)? */
+export function insideBand(px, pz) {
+  const k = LIMIT_KEYS;
+  if (pz < k.pz[0] || pz > k.pz[k.pz.length - 1]) return false;
+  let i = 0;
+  while (i + 2 < k.pz.length && pz > k.pz[i + 1]) i++;
+  const t = (pz - k.pz[i]) / (k.pz[i + 1] - k.pz[i]);
+  return px >= k.left[i] + (k.left[i + 1] - k.left[i]) * t && px <= k.right[i] + (k.right[i + 1] - k.right[i]) * t;
+}
+
 export const GLACIER = {
   /** One switch for every object that is not exact: placeholders and derived shapes. Off: only the EXACT records are built
    *  (the heightmap, the 75 exact kickers, 18 exact rails, gate poles, lift, fences, coping lines). */

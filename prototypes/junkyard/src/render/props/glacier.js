@@ -9,7 +9,7 @@
 // plan's placeholders (7.9) and are named as such below. No third-party artwork, no logos.
 import * as THREE from 'three';
 import { PropBuilder, lin } from './builder.js';
-import { KICKERS, COPING, POLES, FENCES, LIFT, PROPS, MARKERS, STAMP_LINES } from '../../park/layout.js';
+import { KICKERS, COPING, POLES, FENCES, LIFT, PROPS, MARKERS, STAMP_LINES, SCENERY_MESHES } from '../../park/layout.js';
 import { snowAt, poleSpan } from '../../park/terrain.js';
 
 const W = (x, y, z) => new THREE.Vector3(x, y, -z); // park axes -> world
@@ -76,9 +76,9 @@ function gatePole(pb, p) {
   pb.add(g, m(hex, { sway: 1 }));
 }
 
-/** A snow fence (V18): a post at every data position, 1.2 m (placeholder height), an orange net strip between posts. */
+/** A snow fence (V18, D10): a post at every data position, a panel 1.00 m high and 3.04 m long (R11), an orange net strip between posts. */
 function fence(pb, f) {
-  const P = f.posts, H = 1.2, pos = [];
+  const P = f.posts, H = f.H || 1.0, pos = [];
   P.forEach(([x, z, y], i) => {
     pb.rod(W(x, y, z), W(x, y + H, z), 0.04, m('#4a3a2e', { chip: 0.3 }), 5);
     if (i + 1 < P.length) {
@@ -94,39 +94,36 @@ function fence(pb, f) {
   pb.add(g, m(COL.net, { sway: 0.4 }));
 }
 
-/** The lift (V21): the two stations and eight supports at the data positions; support 12 m tall and the stations 6 m, both our placeholder
- *  sizes (the real mesh sizes are not in the pack), a cable through the support heads from the top station to the bottom one, static chairs. */
+/** The lift (V21, D10): the two stations at the data positions (placeholder boxes: the shape is batched), the eight supports as towers of the impostor box
+ *  (19.5 m tall, 10.1 m wide: a mast and a cross arm along the support's yaw), and the four cables as their real polylines (85 vertices each, not
+ *  grindable), with static chairs along them. */
 function lift(pb, L) {
-  const head = (s) => [s.px, s.py + 12 * (s.scale / 1.34 || 1), s.pz];
-  const heads = [];
   for (const s of L.stations) {
-    const y = s.py, r = s.rot * DEG, ux = Math.cos(r), uz = -Math.sin(r), fx = Math.sin(r), fz = Math.cos(r);
+    const y = s.py, r = s.rot * DEG;
     const box = (hu, hf, y0, y1, hex, o = {}) => {
       const g = new THREE.BoxGeometry(hu * 2, y1 - y0, hf * 2);
       g.rotateY(r); g.translate(s.px, (y0 + y1) / 2, -s.pz);
       pb.add(g, mi(hex, o));
     };
-    void ux; void uz; void fx; void fz;
     box(2.2, 3.0, y, y + 0.8, '#62666d');
     box(1.6, 2.6, y + 0.8, y + 5.2, '#9b9ea4');
     box(2.4, 3.2, y + 5.2, y + 6.0, '#2c2f36');
-    heads.push({ s, h: [s.px, y + 4.6, s.pz] });
   }
-  const sup = [...L.supports].sort((a, b) => a.pz - b.pz);
-  for (const s of sup) {
-    const sc = s.scale, y = s.py, top = y + 12;
-    pb.rod(W(s.px, y - 0.3, s.pz), W(s.px, top, s.pz), 0.38 * sc, mi(COL.steel, { rust: 0.2 }), 10, 0.3 * sc);
-    const yaw = s.yaw * DEG, ax = Math.cos(yaw) * 1.6, az = -Math.sin(yaw) * 1.6;
-    pb.rod(W(s.px - ax, top, s.pz - az), W(s.px + ax, top, s.pz + az), 0.12, mi(COL.steelDark), 6);
-    heads.push({ s, h: head(s) });
+  for (const s of L.supports) {
+    const sc = s.scale, y = s.py, top = y + s.h;
+    pb.rod(W(s.px, y - 0.3, s.pz), W(s.px, top, s.pz), 0.4 * sc, mi(COL.steel, { rust: 0.2 }), 10, 0.3 * sc);
+    const yaw = s.yaw * DEG, ax = Math.cos(yaw) * s.w / 2, az = -Math.sin(yaw) * s.w / 2, ty = top - 0.5 * sc;
+    pb.rod(W(s.px - ax, ty, s.pz - az), W(s.px + ax, ty, s.pz + az), 0.3 * sc, mi(COL.steelDark), 6);
   }
-  heads.sort((a, b) => a.h[2] - b.h[2]);
-  for (let i = 0; i + 1 < heads.length; i++) {
-    const a = heads[i].h, b = heads[i + 1].h;
-    pb.rod(W(...a), W(...b), 0.03, m('#2a2c31', { ink: false, cap: 0 }), 4);
-    const n = Math.floor(Math.hypot(b[0] - a[0], b[2] - a[2]) / 45);
-    for (let k = 1; k <= n; k++) { // static chairs
-      const t = k / (n + 1), x = a[0] + (b[0] - a[0]) * t, y = a[1] + (b[1] - a[1]) * t, z = a[2] + (b[2] - a[2]) * t;
+  for (const c of L.cables) {
+    for (let i = 0; i + 1 < c.pts.length; i++) { const a = c.pts[i], b = c.pts[i + 1]; pb.rod(W(a[0], a[2], a[1]), W(b[0], b[2], b[1]), 0.03, m('#2a2c31', { ink: false, cap: 0 }), 4); }
+    let acc = 0;
+    for (let i = 0; i + 1 < c.pts.length; i++) { // static chairs every 45 m along the cable
+      const a = c.pts[i], b = c.pts[i + 1], seg = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      acc += seg;
+      if (acc < 45) continue;
+      acc = 0;
+      const x = b[0], y = b[2], z = b[1];
       pb.rod(W(x, y, z), W(x, y - 1.6, z), 0.02, m('#2a2c31'), 4);
       pb.box(x - 0.6, y - 2.0, -(z + 0.3), x + 0.6, y - 1.6, -(z - 0.3), mi(COL.red, { chip: 0.2 }));
     }
@@ -148,8 +145,23 @@ function plainProp(pb, p) {
 /** A marker only (PLAN 7.7): a thin amber post with a flag where the pack names a shape it gives no size for. */
 function markerPost(pb, k) {
   const y = snowAt(k.px, k.pz);
+  if (k.kind === 'water') return; // the water is a huge scaled plane in the scene: no geometry in the data, no marker
   pb.rod(W(k.px, y, k.pz), W(k.px, y + 2.6, k.pz), 0.04, m(COL.approx), 5);
   pb.box(k.px, y + 2.2, -k.pz, k.px + 0.7, y + 2.6, -k.pz - 0.02, m(COL.approx, { cap: 0 }));
+}
+
+/** A scenery mesh (D10): a flag or a sign from its real visual mesh (no collider), the triangles in the map frame, flipped to the renderer's z. */
+const FLAG_COL = { flag_glacier2: '#E8EEF7', flag_glacier3: '#7FB6E6', flag_540indy_blue: '#2F6DB5', sign_2x4: '#d9dde3', sign_large: '#d9dde3' };
+function sceneryMesh(pb, o) {
+  const t = o.tri, n = t.length / 9, pos = new Float32Array(n * 9);
+  for (let i = 0; i < n; i++) { // (x, y, z) -> (x, y, -z) reverses the winding: swap the 2nd and 3rd vertex
+    const a = i * 9;
+    pos.set([t[a], t[a + 1], -t[a + 2], t[a + 6], t[a + 7], -t[a + 8], t[a + 3], t[a + 4], -t[a + 5]], a);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  pb.add(g, m(FLAG_COL[o.kind] || '#e9edf5', { sway: /^flag/.test(o.kind) ? 0.5 : 0 }));
 }
 
 /** The 110 painted stamp lines (V16, PLAN 4 A13): the polylines of the pack's decals, along their connections. */
@@ -170,6 +182,7 @@ export function buildGlacierProps() {
   if (LIFT) lift(pick(0), LIFT); // (the lift is one builder: its cable runs the whole mountain, so it is drawn while any of it is in range)
   for (const p of PROPS) plainProp(pick(p.pz), p);
   for (const k of MARKERS) markerPost(pick(k.pz), k);
+  for (const o of SCENERY_MESHES) { let z = 0, n = 0; for (let i = 2; i < o.tri.length; i += 3) { z += o.tri[i]; n++; } sceneryMesh(pick(z / n), o); }
   for (const s of STAMP_LINES) if (s.nodes.length) stamps(pick(s.nodes[0][1]), s);
   for (const k of Object.keys(builders)) if (!builders[k].parts.length) delete builders[k];
   return { builders };

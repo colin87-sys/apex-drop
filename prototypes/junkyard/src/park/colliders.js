@@ -121,11 +121,12 @@ if (MAP_ID === 'junkyard') { // map 1's coordinates
 // pole on the snow), the snow fences (a thin post at every data position, a net between them), the lift supports (solid
 // cylinders). Sizes are the plan's placeholders (7.9); the lift stations are not solid (the rider starts at the top one).
 for (const p of POLES) { const sp = poleSpan(p); cap(`POLE-${p.id}`, `Gate pole ${p.id}`, 'thin', [p.px, sp.foot, p.pz], [p.px, sp.top, p.pz], 0.05); }
-for (const f of FENCES) {
-  f.posts.forEach(([x, z, y], i) => cap(`${f.id}-P${i}`, 'Fence post', 'thin', [x, y, z], [x, y + 1.2, z], 0.05, { group: f.id }));
+for (const f of FENCES) { // a panel 1.00 m high and 3.04 m long (R11): a post at every data position, a net between them
+  const H = f.H || 1.0;
+  f.posts.forEach(([x, z, y], i) => cap(`${f.id}-P${i}`, 'Fence post', 'thin', [x, y, z], [x, y + H, z], 0.05, { group: f.id }));
   for (let i = 0; i + 1 < f.posts.length; i++) {
     const [ax, az, ay] = f.posts[i], [bx, bz, by] = f.posts[i + 1];
-    cap(`${f.id}-N${i}`, 'Net fence', 'solid', [ax, ay + 0.6, az], [bx, by + 0.6, bz], 0.55, { group: f.id });
+    cap(`${f.id}-N${i}`, 'Net fence', 'solid', [ax, ay + H / 2, az], [bx, by + H / 2, bz], H / 2, { group: f.id });
   }
 }
 // the obstacles (D6): solid boxes, the map-frame extent of the collider mesh (approx), under map 1's box class and law
@@ -133,7 +134,13 @@ for (const f of FENCES) {
 for (const l of RAIL_LEGS) cap(`LEG-${l.id}`, `Rail support ${l.id}`, 'solid', l.a, l.b, l.r);
 for (const b of RAIL_BODIES) { if (b.shape === 'box') box(`BODY-${b.id}`, `Rail body ${b.id}`, 'solid', b.x0, b.x1, b.z0, b.z1, b.y0, b.y1); else cap(`BODY-${b.id}`, `Rail body ${b.id}`, 'solid', b.a, b.b, b.r); }
 for (const o of OBSTACLES) box(`OBST-${o.id}`, o.name, 'solid', o.x0, o.x1, o.z0, o.z1, o.y0, o.y1);
-if (LIFT) for (const s of LIFT.supports) cap(`LIFT-${s.id}`, `Lift support ${s.id}`, 'solid', [s.px, s.py, s.pz], [s.px, s.py + 12, s.pz], 0.4 * s.scale);
+// a lift support: a solid tower of the impostor box's size (19.5 m tall, 10.1 m wide at the prefab scale; the shape is batched in the data): the mast and the
+// cross arm along the support's own yaw, at the top
+if (LIFT) for (const s of LIFT.supports) {
+  cap(`LIFT-${s.id}`, `Lift support ${s.id}`, 'solid', [s.px, s.py, s.pz], [s.px, s.py + s.h, s.pz], 0.4 * s.scale);
+  const yaw = (s.yaw || 0) * Math.PI / 180, ax = Math.cos(yaw) * (s.w / 2 - 0.3 * s.scale), az = -Math.sin(yaw) * (s.w / 2 - 0.3 * s.scale), ty = s.py + s.h - 0.5 * s.scale;
+  cap(`LIFT-${s.id}-arm`, `Lift support ${s.id}: cross arm`, 'solid', [s.px - ax, ty, s.pz - az], [s.px + ax, ty, s.pz + az], 0.3 * s.scale);
+}
 export const COURT_GATE = 598; // z where the tennis court's right fence stops (a gate to its downhill end)
 // the tennis court (COURT-1): the net across it (soft) and the chain-link fence on its long sides
 for (const t of TERRAFORM) if (t.id === 'COURT-1') {
