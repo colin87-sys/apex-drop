@@ -137,6 +137,8 @@ async function main() {
     for (let attempt = 0; attempt < 6 && !perfect; attempt++) {
       // glacier: an unsteered rider runs the fall line past every kicker, so each attempt starts 30 m up the approach of MK4 (an exact kicker, heading -6.26)
       if (MAP === 'glacier') await game(() => { window.__game.rider.respawn('check', { x: -199.78, z: 460.56, heading: -6.2555 * Math.PI / 180 }); });
+      // 540 INDY: the centre line has no kicker near the start, so each attempt starts 30 m up the approach of JUMP1 (an exact big jump, lip at px 1.12, pz 474.3, heading 0.3 degrees)
+      if (MAP === 'indy540') await game(() => { window.__game.rider.respawn('check', { x: 1.0, z: 421.5, heading: 0.3 * Math.PI / 180 }); });
       await page.waitForFunction(() => {
         const g = window.__game, r = g.rider;
         const z = g.popZoneAt(r.x, r.z);

@@ -76,6 +76,9 @@ export const PROFILES = M.PROFILES;
 export const PATCH_SURFACES = M.PATCH_SURFACES; // E2 height patches (undefined on map 1)
 export const MESH_SURFACES = M.MESH_SURFACES; // E1 mesh surfaces (undefined on map 1)
 export const OBSTACLES = M.OBSTACLES || [];
+export const ROOFS = M.ROOFS || []; // E6: rideable tops that can be passed beneath (540 INDY)
+export const SOLIDS3D = M.SOLIDS3D || []; // E4: oriented boxes, hulls and spheres (540 INDY)
+export const SOFTS = M.SOFTS || []; // soft objects: nets and flags (540 INDY)
 export const SCENERY_MESHES = M.SCENERY_MESHES || [];
 export const RAIL_LEGS = M.RAIL_LEGS || [], RAIL_BODIES = M.RAIL_BODIES || [];
 export const COPING = M.COPING || [];
@@ -94,3 +97,6 @@ export const LIFT = M.LIFT || null;
 export const PROPS = M.PROPS || [];
 export const MARKERS = M.MARKERS || [];
 export const STAMP_LINES = M.STAMP_LINES || [];
+export const MANIFEST = M.MANIFEST || [];
+export const FLAGS = M.FLAGS || [];
+export const DECALS = M.DECALS || [];
