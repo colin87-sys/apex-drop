@@ -7,6 +7,9 @@
 //   node tools/rider-jank.mjs --json out.json          also write the numbers
 //   node tools/rider-jank.mjs --strip dir [--landscape] [--scenario ...]   PNG frame strips (every 2nd frame,
 //                                                       rider-centred 260 px crops at 3x a phone's CSS size)
+//   --trick [--scenario spinClean,flipStomp] [--step 3]   the trick windows (FABLE-TRICK-JUMP-LANDING-ANIMATION-PLAN, T0): J35 to J48 and, with --step N, the
+//                                                       per-frame table of the plan's section 1 (hips, spine, chest, head to the travel, hands, board)
+//   --trickoff                                          run without the trick layer (?tricklayer=0), as --flowoff does for the flow layer
 //   --flowoff                                          run with the flow layer off (?flowlayer=0); --every N: every Nth frame in a strip, --zoom Z: its scale (default 1.6, the whole rider)
 //   node tools/rider-jank.mjs --ride                   only the ride report (FABLE-RIDE-LEAN-AND-FLOW-PLAN: J17 to
 //                                                       J25 on the ground windows: carveWeave, popCarve, ...)
@@ -19,16 +22,18 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
-import { runScenario, scenarioMetrics, fullReport, verdicts, METRICS, JUDGED, SCENARIO_NAMES, SCENARIOS, groundMetrics, groundReport, rideVerdicts, RIDE_METRICS, FLOW_NAMES, FLOW_METRICS, flowVerdicts, flowRun, landingOf } from '../tests/jank.mjs';
+import { runScenario, scenarioMetrics, fullReport, verdicts, METRICS, JUDGED, SCENARIO_NAMES, SCENARIOS, groundMetrics, groundReport, rideVerdicts, RIDE_METRICS, FLOW_NAMES, TRICK_NAMES, FLOW_METRICS, flowVerdicts, flowRun, landingOf } from '../tests/jank.mjs';
 import { groundAt } from '../src/park/terrain.js';
-import { FLOWLAYER } from '../src/config.js';
+import * as CONFIG from '../src/config.js';
+import { trickRows, trickVerdicts, TRICK_METRICS } from '../tests/trickJank.mjs';
+const { FLOWLAYER } = CONFIG;
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 const args = process.argv.slice(2);
 const opt = (k, d = null) => { const i = args.indexOf(`--${k}`); return i >= 0 ? (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true) : d; };
 const scen = opt('scenario', 'all');
-const names = scen === 'all' ? (opt('flow') ? FLOW_NAMES : SCENARIO_NAMES) : String(scen).split(',');
+const names = scen === 'all' ? (opt('flow') ? FLOW_NAMES : opt('trick') ? TRICK_NAMES : SCENARIO_NAMES) : String(scen).split(',');
 const fpsList = opt('fps') ? String(opt('fps')).split(',').map(Number) : null;
 const jitter = +opt('jitter', 0);
 const json = opt('json');
@@ -36,6 +41,9 @@ const strip = opt('strip');
 const landscape = !!opt('landscape');
 const rideOnly = !!opt('ride');
 const flowOnly = !!opt('flow');
+const trickOnly = !!opt('trick');
+if (opt('trickoff') && CONFIG.TRICKLAYER) CONFIG.TRICKLAYER.ON = false; // --trickoff: the body without the trick layer (the before of a strip)
+const trickOff = !!opt('trickoff');
 if (opt('flowoff')) FLOWLAYER.ON = false; // --flowoff: today's body (the before of a strip)
 const every = +opt('every', 2);
 const zoom = +opt('zoom', 1.6); // strips: the camera's picture at this times a phone's CSS size (1.6 frames the whole rider; 3 the torso)
@@ -58,6 +66,8 @@ if (fpsList) {
   }
 } else if (flowOnly) {
   printFlow();
+} else if (trickOnly) {
+  printTrick();
 } else if (rideOnly) {
   printRide();
 } else if (!strip || opt('report')) {
@@ -118,7 +128,7 @@ if (strip) {
         document.body.appendChild(box);
       }, { cols, cell, frames, zoom });
       await page.waitForFunction(() => window.__stripDone === true, null, { timeout: 300000 });
-      const file = path.join(strip, `${s}-${FLOWLAYER.ON ? '' : 'off-'}${landscape ? 'landscape' : 'portrait'}.png`);
+      const file = path.join(strip, `${s}-${FLOWLAYER.ON ? '' : 'off-'}${trickOff ? 'trickoff-' : ''}${landscape ? 'landscape' : 'portrait'}.png`);
       await page.screenshot({ path: file });
       await page.close();
       console.log('strip', file, `${frames.length} frames`);
@@ -155,4 +165,26 @@ function printFlow() {
   console.log('\n| # | Metric | Now | Pass | Stage | |');
   console.log('|---|---|---|---|---|---|');
   for (const M of FLOW_METRICS) console.log(`| ${M.id} | ${M.what} | ${v[M.id].text} | ${M.limit} | F${M.stage} | ${v[M.id].ok ? 'pass' : 'FAIL'} |`);
+}
+
+// T0: the trick windows. The per-frame table is the hips above the board (m), the smaller leg (m), the spine from vertical (deg),
+// the chest on the hips and the head on the chest (deg), where the head faces against the travel (deg yaw, deg elevation),
+// the hands under the shoulders (m), the board's height and tilt, the grip's reach and the clips, at every --step th frame.
+function printTrick() {
+  const step = +opt('step', 0);
+  if (step) for (const n of names) {
+    const { run, rows } = trickRows(n);
+    console.log(`\n== ${n}: air ${run.air != null ? run.air.toFixed(2) : '-'} | ${run.events.filter((e) => ['takeoff', 'land', 'stomp', 'trick-start', 'trick-end', 'grab', 'pop'].includes(e.type)).map((e) => `${e.t} ${e.type} ${e.kind || e.name || ''} ${e.grade || ''}`.trim()).join(' | ')}`);
+    console.log('t mode act | omega | hip leg spine | chestTw headTw headTravYaw headElev | handsY L/R | boardY tilt | reach L/R | squash | clips');
+    const f = (x, n = 1) => (x == null || Number.isNaN(x) ? '-' : x.toFixed(n));
+    rows.forEach((r, i) => {
+      if (i % step || r.t < -0.3) return;
+      console.log(`${f(r.t, 2)} ${r.mode.padEnd(4)} ${String(r.active || '-').padEnd(5)} | ${f(r.omega, 0)} | ${f(r.hip, 3)} ${f(r.leg, 3)} ${f(r.spine, 0)} | ${f(r.chestTwist, 0)} ${f(r.headTwist, 0)} ${f(r.headTravelYaw, 0)} ${f(r.headElev, 0)} | ${f(r.hLy, 2)}/${f(r.hRy, 2)} | ${f(r.boardY, 3)} ${f(r.boardTilt, 0)} | ${f(r.rL, 2)}/${f(r.rR, 2)} | ${f(r.squash, 2)} | ${r.clips}${r.left != null ? ` left ${f(r.left, 2)}` : ''}`);
+    });
+  }
+  const v = trickVerdicts();
+  result.trick = v;
+  console.log('\n| # | Metric | Today (plan) | Now | Pass | Stage | |');
+  console.log('|---|---|---|---|---|---|---|');
+  for (const M of TRICK_METRICS) console.log(`| ${M.id} | ${M.what} | ${M.before} | ${v[M.id].text} | ${M.limit} | T${M.stage} | ${M.value ? (v[M.id].ok ? 'pass' : 'FAIL') : 'later'} |`);
 }
