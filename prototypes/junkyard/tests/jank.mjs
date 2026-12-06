@@ -117,10 +117,36 @@ Object.assign(SCENARIOS, {
   // plainMethod run on as a ground window: the grab's let-go against the pre-landing load
   flowGrabLand: { flow: true, ground: { at: 16.3, dur: 4.6, steer: () => null, input: (t, r, st) => ({ hold: r.mode === 'AIR' && r.time > FLOW_TAKEOFF + 0.1, grab: 'method' }) } },
 });
-/** The airs (J1 to J16 run on these); GROUND_NAMES are the ride windows (J17 to J25); FLOW_NAMES the flow windows (J26 to J34). */
-export const SCENARIO_NAMES = Object.keys(SCENARIOS).filter((n) => !SCENARIOS[n].ground);
-export const GROUND_NAMES = Object.keys(SCENARIOS).filter((n) => SCENARIOS[n].ground && !SCENARIOS[n].flow);
+// FABLE-TRICK-JUMP-LANDING-ANIMATION-PLAN 6.2 (stage T0): the trick, grab, take-off and landing scenarios. Airs on the first
+// Sister's long air (BFS1, 2.27 s) and the short one (CRK0, 1.06 s); a land tap at 2.20 s is a STOMP. They are not in
+// SCENARIO_NAMES, so J1 to J16 are measured on the same airs as before; TRICK_NAMES are read by the J35 to J52 rows.
+const INDY = { row: 'bottom', col: 'right' }, MELON = { row: 'top', col: 'left' }, STALE = { row: 'bottom', col: 'left' };
+Object.assign(SCENARIOS, {
+  spinStomp: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left'), land: !!onceAt(ta, 2.2, true) }) },
+  spinClean: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left') }) },
+  spinHold: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left'), hold: ta > 0.27 && ta < 1.2 }) },
+  spin720Hold: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'left'), hold: ta > 0.27 && ta < 1.2, land: !!onceAt(ta, 2.2, true) }) },
+  flipStomp: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'up'), land: !!onceAt(ta, 2.2, true) }) },
+  corkPlain: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'up-left') }) },
+  rodeoPlain: { trick: true, from: 'BFS1', script: (ta) => ({ flick: flickAt(ta, 0.05, 'down-left') }) },
+  plainStomp: { trick: true, from: 'BFS1', script: (ta) => ({ land: !!onceAt(ta, 2.2, true) }) },
+  spinShort: { trick: true, from: 'CRK0', script: (ta) => ({ flick: flickAt(ta, 0.1, 'left') }) },
+  tapGrabIndy: { trick: true, from: 'BFS1', script: (ta) => ({ grabTap: onceAt(ta, 1.0, INDY) }) },
+  tapGrabMute: { trick: true, from: 'BFS1', script: (ta) => ({ grabTap: onceAt(ta, 1.0, MUTE) }) },
+  tapGrabMelon: { trick: true, from: 'BFS1', script: (ta) => ({ grabTap: onceAt(ta, 1.0, MELON) }) },
+  tapGrabStale: { trick: true, from: 'BFS1', script: (ta) => ({ grabTap: onceAt(ta, 1.0, STALE) }) },
+  tapGrabShortOnly: { trick: true, from: 'CRK0', script: (ta) => ({ grabTap: onceAt(ta, 0.4, MUTE) }) },
+  // ground windows: steer 0.6 from 15.8 s to the lip with a flick right at the take-off (the set zone's wind), and the clean
+  // 540 run on 1.5 s past touchdown (landing and riding switch: the head's look)
+  windSpin: { trick: true, ground: { at: 15.8, dur: 2.6, steer: (t, r) => (r.mode === 'RIDE' && r.time < FLOW_TAKEOFF ? 0.6 : null),
+    input: (t, r, st) => ({ flick: once(st, 'f', r.time >= FLOW_TAKEOFF + 0.05) ? 'right' : null }) } },
+  landSwitchRide: { trick: true, ground: { at: 16.3, dur: 5.6, steer: () => null, input: (t, r, st) => ({ flick: once(st, 'f', r.time >= FLOW_TAKEOFF + 0.05) ? 'left' : null }) } },
+});
+/** The airs (J1 to J16 run on these); GROUND_NAMES are the ride windows (J17 to J25); FLOW_NAMES the flow windows (J26 to J34); TRICK_NAMES the trick windows. */
+export const SCENARIO_NAMES = Object.keys(SCENARIOS).filter((n) => !SCENARIOS[n].ground && !SCENARIOS[n].trick);
+export const GROUND_NAMES = Object.keys(SCENARIOS).filter((n) => SCENARIOS[n].ground && !SCENARIOS[n].flow && !SCENARIOS[n].trick);
 export const FLOW_NAMES = Object.keys(SCENARIOS).filter((n) => SCENARIOS[n].flow);
+export const TRICK_NAMES = Object.keys(SCENARIOS).filter((n) => SCENARIOS[n].trick);
 
 export const LANDMARKS = ['head', 'handL', 'handR', 'elbowL', 'elbowR', 'kneeL', 'kneeR', 'footL', 'footR', 'hips', 'chest'];
 const SKIP_BONES = new Set(['board', 'nose', 'tail', 'root']);
