@@ -21,11 +21,14 @@ for (const name of ['rail', 'railCarve', 'railStance']) {
   test(`trick J52: on ${name} the trick layer is off and the pose is the flag-off run's`, () => {
     const [A, B] = both(name);
     assert.equal(A.frames.length, B.frames.length);
-    let n = 0, move = 0, live = 0, prevMode = null, since = 0;
+    let n = 0, move = 0, live = 0, prevMode = null, since = 0, seenAir = false;
     for (let i = 0; i < A.frames.length; i++) {
       const f = A.frames[i];
       since = f.mode === prevMode ? since + f.dt : 0; prevMode = f.mode;
-      for (const k of ['hips', 'chest', 'head', 'handL', 'handR', 'kneeL', 'kneeR']) move = Math.max(move, dist3(f.body[k], B.frames[i].body[k]) * 100);
+      // (from T3 the layer reaches for the snow in a long air before the rail and lands it: that part is the stage's own; the gate is
+      // the pose on the rail itself, from 0.5 s after the grab on, and the ground before the first air)
+      if (f.mode === 'AIR') seenAir = true;
+      if (f.mode === 'GRIND' && since >= 0.5) for (const k of ['hips', 'chest', 'head', 'handL', 'handR', 'kneeL', 'kneeR']) move = Math.max(move, dist3(f.body[k], B.frames[i].body[k]) * 100);
       if (f.mode !== 'GRIND' || since < 0.5) continue;
       n++; if (f.trick && f.trick.phase !== 'off') live++;
     }
@@ -37,7 +40,7 @@ for (const name of ['rail', 'railCarve', 'railStance']) {
 test("trick J52: the pipe's wall take-off window is the flag-off run's (the layer gives nothing before a trick starts)", () => {
   const [A, B] = both('pipeCarve');
   let move = 0;
-  for (let i = 0; i < A.frames.length; i++) for (const k of ['hips', 'chest', 'head', 'handL', 'handR', 'kneeL', 'kneeR']) move = Math.max(move, dist3(A.frames[i].body[k], B.frames[i].body[k]) * 100);
+  for (let i = 0; i < A.frames.length; i++) { if (A.frames[i].mode === 'AIR') break; for (const k of ['hips', 'chest', 'head', 'handL', 'handR', 'kneeL', 'kneeR']) move = Math.max(move, dist3(A.frames[i].body[k], B.frames[i].body[k]) * 100); }
   assert.ok(move <= 0.5, `${move.toFixed(2)} cm`);
 });
 function drive(mut, frames, setup) {

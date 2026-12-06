@@ -26,6 +26,8 @@ const smooth01 = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 /** A critically damped follower { x, v } toward `to`, 80% there in about T seconds; exact for any dt. */
 const crit = (sp, to, T, dt) => { const w = 3 / T, e = sp.x - to, k = sp.v + w * e, ex = Math.exp(-w * dt); sp.x = to + (e + k * dt) * ex; sp.v = (sp.v - w * k * dt) * ex; return sp.x; };
 
+
+const FLOWLAYER_ARMS_MAX = 1.5; // the trick layer's open reaches past 1 (the hands over the shoulders)
 export function createFlowLayer() {
   const A = F.ARMS;
   const st = {
@@ -51,10 +53,13 @@ export function createFlowLayer() {
       st.boost = F.IMPACT_DEPTH * smooth01((impact - F.IMPACT_FROM) / (F.IMPACT_FULL - F.IMPACT_FROM));
       st.hop = F.HOP_MIN + (1 - F.HOP_MIN) * smooth01((air - F.HOP_FROM) / (F.HOP_FULL - F.HOP_FROM));
       st.entryS = st.s;
+      // trick layer 4.7: the graded profile (TRICKLAYER.LAND[kind], passed by the animator; null: the flow layer's own table), scaled by
+      // the air (hop, then BIG_K at 2 s) and the rotation landed (ROT_DEPTH of stretch)
+      st.prof = (e && e.prof) || null; st.big = (e && e.big) || 1; st.rot = (e && e.rot) || 0;
       enter('absorb');
     },
     takeoff(kind) { st.popW = F.POP_KIND[kind] ?? F.POP_KIND.other; },
-    stomp() { if (st.phase === 'absorb' || st.phase === 'hold') st.kind = 'STOMPED'; },
+    stomp(prof) { if (st.phase === 'absorb' || st.phase === 'hold') { st.kind = 'STOMPED'; if (prof && st.prof) { st.prof = prof; st.entryS = st.s; enter('absorb'); } } }, // (a graded profile re-lands from where the body is)
     step(dt, inp) {
       const mode = inp.mode;
       if (mode !== st.mode) {
@@ -66,13 +71,29 @@ export function createFlowLayer() {
       st.t += dt;
       if (mode === 'air') st.airT += dt;
       let tgt = 1, pT = 0, aT = A.rest, key = 'ground', crouchNow = 0;
+      const P = st.prof;
       if (mode === 'ride') {
         const K = st.kind;
-        if (st.phase === 'absorb') {
+        if (P && (st.phase === 'absorb' || st.phase === 'hold' || st.phase === 'recover')) {
+          // the graded profile: down to the bottom, held, up (a STOMP over standing height, then back), the spine added by grade
+          const d = (1 - P.bottom) * st.hop * st.big + st.rot, sp = P.spine * st.hop * st.big;
+          const wasA = st.phase === 'absorb';
+          if (wasA && st.t >= P.down) enter('hold');
+          if (st.phase === 'absorb') { tgt = 1 - d; tgt = st.entryS + (tgt - st.entryS) * smooth01(st.t / F.ABSORB_RAMP); pT = sp; aT = A.land; key = 'absorb'; }
+          else {
+            const hs = P.hold, k = smooth01((st.t - hs) / P.up);
+            // (the held bottom creeps up by HOLD_CREEP of its depth: the knees take the load, and the bottom is a time, not a plateau)
+            const creep = F.HOLD_CREEP * smooth01(st.t / Math.max(0.5 * P.hold, 0.04));
+            tgt = 1 - d * (1 - Math.max(k, creep)) + (P.rebound - 1) * Math.sin(Math.PI * k);
+            pT = sp * (1 - k); aT = A.land + (A.rest - A.land) * k; key = 'recover';
+            st.phase = st.t < hs ? 'hold' : 'recover';
+            if (st.t >= hs + P.up) enter('ride');
+          }
+        } else if (st.phase === 'absorb') {
           if (st.t < F.ABSORB_TIME[K] * st.hop) { tgt = 1 - (1 - F.LAND_HOLD + F.LAND_DEPTH[K] + st.boost) * st.hop; tgt = st.entryS + (tgt - st.entryS) * smooth01(st.t / F.ABSORB_RAMP); pT = F.PITCH.absorb * st.hop; aT = A.land; key = 'absorb'; }
           else enter('hold');
         }
-        if (st.phase === 'hold' || st.phase === 'recover') {
+        if (!P && (st.phase === 'hold' || st.phase === 'recover')) {
           const hold = F.HOLD_TIME[K] * st.hop, rec = F.RECOVER_TIME[K];
           const k = smooth01((st.t - hold) / rec);
           tgt = 1 - (1 - F.LAND_HOLD) * st.hop * (1 - k); pT = F.PITCH.hold * st.hop * (1 - k); aT = A.land + (A.rest - A.land) * k; key = 'recover';
@@ -110,19 +131,20 @@ export function createFlowLayer() {
         }
         if (st.phase === 'air' || st.phase === 'prepare') {
           const left = inp.airLeft || 0;
-          if (left > 0 && left < F.PREPARE_AT && st.airT > F.PREPARE_MIN_AIR) { if (st.phase !== 'prepare') enter('prepare'); }
+          if (left > 0 && left < F.PREPARE_AT && st.airT > F.PREPARE_MIN_AIR && !inp.noPrepare) { if (st.phase !== 'prepare') enter('prepare'); }
           else if (st.phase === 'prepare') enter('air');
           if (st.phase === 'prepare') { const k = smooth01(st.t / F.PREPARE_RAMP); tgt = F.AIR_STRETCH + (F.PREPARE_STRETCH - F.AIR_STRETCH) * k; pT = F.PITCH.prepare * k; aT = A.rest * (1 - 0.5 * k); key = 'prepare'; }
+          else if (inp.air) { tgt = inp.air.stretch; pT = inp.air.pitch; aT = inp.air.arms; key = 'air'; } // the trick layer's air (4.2)
           else { tgt = F.AIR_STRETCH + (F.TUCK_STRETCH - F.AIR_STRETCH) * tuck; pT = F.PITCH.air + F.PITCH.tuck * tuck; aT = A.air + A.tuck * tuck; key = 'air'; }
         }
       } else key = 'off';
       // the gain: the depth of every crouch the layer draws (the landing, the load before it, the crouch, the carve), the
       // pop and the air stay as measured. Soft-saturated at GAIN_MAX of depth (the grades keep their order) and floored where the legs still reach (J8)
-      if (tgt < 1 && key !== 'air' && key !== 'pop' && F.GAIN !== 1) tgt = Math.max(F.GAIN_FLOOR, 1 - F.GAIN_MAX * Math.tanh((1 - tgt) * F.GAIN / F.GAIN_MAX));
+      if (tgt < 1 && key !== 'air' && key !== 'pop' && F.GAIN !== 1 && !(P && (key === 'absorb' || key === 'recover'))) tgt = Math.max(F.GAIN_FLOOR, 1 - F.GAIN_MAX * Math.tanh((1 - tgt) * F.GAIN / F.GAIN_MAX));
       // the targets move through the frame (last frame's to this one's) in fixed sub-steps: 30 and 120 fps alike
       if (!st.lastOk) { st.lastT = tgt; st.lastP = pT; st.lastA = aT; st.lastOk = true; }
-      const absorb = key === 'absorb';
-      const zeta = absorb ? F.LAND_ZETA[st.kind] : F.ZETA[key], w = 4 / ((absorb ? F.LAND_SETTLE[st.kind] : F.SETTLE[key]) * Math.max(0.3, zeta));
+      const absorb = key === 'absorb' || (!!P && st.phase === 'hold' && mode === 'ride'); // (the graded hold keeps the absorb's spring until it lets go)
+      const zeta = absorb ? (P ? P.zeta : F.LAND_ZETA[st.kind]) : P && key === 'recover' && P.rebound > 1 ? P.reboundZeta : F.ZETA[key], w = 4 / ((absorb ? (P ? P.settle : F.LAND_SETTLE[st.kind]) : F.SETTLE[key]) * Math.max(0.3, zeta));
       const pw = 4 / F.SETTLE.pitch, aw = 4 / F.SETTLE.arms;
       const n = dt > 0 ? Math.max(1, Math.ceil(dt / F.SUB_DT - 1e-9)) : 0, h = n ? dt / n : 0;
       for (let i = 1; i <= n; i++) {
@@ -136,7 +158,7 @@ export function createFlowLayer() {
       out.stretch = st.s; out.target = tgt; out.phase = st.phase === 'ride' ? key : st.phase;
       out.hip = st.s < 1 ? (st.s - 1) * F.LEG_TRAVEL : (st.s - 1) * F.LEG_REACH;
       out.crouch = crouchNow;
-      out.pitch = st.p; out.arms = clamp(st.a, 0, 1) - A.rest;
+      out.pitch = st.p; out.arms = clamp(st.a, 0, inp.air ? FLOWLAYER_ARMS_MAX : 1) - A.rest;
       return out;
     },
   };

@@ -6,7 +6,7 @@ import test from 'node:test';
 import { trickVerdicts, TRICK_METRICS } from './trickJank.mjs';
 import assert from 'node:assert/strict';
 
-export const TRICK_DONE = 2;
+export const TRICK_DONE = 3;
 const v = trickVerdicts();
 for (const M of TRICK_METRICS) {
   const todo = !M.value ? 'measured from the stage that builds it' : M.stage > TRICK_DONE ? `stage T${M.stage} of the trick layer` : false;

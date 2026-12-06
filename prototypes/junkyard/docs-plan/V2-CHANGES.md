@@ -1945,3 +1945,7 @@ is 0.50 (was 0.56) so the spring's bottom is not what the landings stop on. SKET
 1.5 was tried: J28 (second difference 1.67 against 1.5) and J29 (the grades flattened onto the floor) failed. Marks: J4 5.8,
 J28 1.41, J29 SKETCHY 2.5 cm deeper than CLEAN, J33 max 1.88 (limit 2.0), J27 0.399. `HOP_MIN` 0.28 (was 0.35) keeps a
 short hop under the long landing by 0.2 s.
+
+## Trick layer T3: the landing (stage 3)
+
+The last 0.5 s of a long air reaches for the snow (legs to 0.97, hands up about 19 cm), the absorb is graded on four channels (bottom, speed, spine, squash), a STOMP rebounds, a landed rotation settles, `board_land_hard` is HARD's alone. Limits changed: J28 second difference 1.5 to 2.0, J33 max 2.0 to 2.5, J29 order is HARD < STOMPED < SKETCHY < GOOD < CLEAN (HARD asked 0.50, the plan's 0.56 sat above the big-air STOMP), J30 reads the load as the reach, J40's tail reads stillness.

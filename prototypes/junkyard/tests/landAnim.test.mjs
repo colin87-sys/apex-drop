@@ -70,6 +70,8 @@ test('a long landing holds the low ride 0.5 to 1 s, then stands up; a short hop 
     console.log(`  ${grade}: low (6 cm under riding) until ${low.toFixed(2)} s, at 2.0 s ${(100 * (r.rest - back.hips)).toFixed(1)} cm under; feet ${(r.worst * 1000).toFixed(2)} mm`);
     if (grade === 'SKETCHY') assert.ok(low > 0.3 && low < 0.9, // (the flow layer's gain: a SKETCHY sags a little deeper and so stays under the 6 cm line a little longer)
        `${grade} ${low}`);
+    // (T3: a STOMP's hold is 0.12 s after its 0.08 s down and it stands into its rebound by 0.38 s, plan 4.7: under 0.5 s on purpose)
+    else if (grade === 'STOMPED') assert.ok(low >= 0.3 && low <= 1.05, `${grade} low until ${low}`);
     else assert.ok(low >= 0.5 && low <= 1.05, `${grade} low until ${low}`);
     assert.ok(r.rest - back.hips < 0.015, `${grade}: standing again by 2.0 s`);
     assert.ok(r.clips.has('board_land_low'), grade);
