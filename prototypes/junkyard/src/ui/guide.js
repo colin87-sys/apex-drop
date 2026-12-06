@@ -147,7 +147,6 @@ export const PAGES = [
     ['FLICK, THEN TAP A CORNER', 'the grab tucks the spin: it goes bigger'],
     ['FLICK + KEEP DOWN', 'go bigger, with a grab'],
     ['HOLD 0.5 s', 'tweaked grab (a tweaked MELON is a METHOD)'],
-    ['DRAG ACROSS', 'back hand up: CRAIL &middot; front hand down: SEATBELT &middot; back hand across: ROAST BEEF'],
   ] },
   { tag: 'ON A RAIL', list: [
     ['SLIDE YOUR THUMB', 'pick the slide: lean left or right, drag up or down'],

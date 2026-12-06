@@ -786,7 +786,7 @@ export function createGame({ scene, camera, canvas, params, renderer, clock = nu
     hud.setWalls(score.walls()); // pipe plan P6: the wall chain
     // controls fix: while a hold is on in the air, the four grab drags around the finger and the grab's name
     { const st = rider.tricks.state, at = gestures.recognizer.holdAt || (gestures.keys.shift ? { x: innerWidth / 2, y: innerHeight * 0.6 } : null);
-      const on = game.playing && rider.mode === 'AIR' && gestures.holding() && at;
+      const on = JIB.GRAB_DRAG && game.playing && rider.mode === 'AIR' && gestures.holding() && at; // (off: corner taps only, no picker)
       // control review C2: the four drags from here, named for this place and the stance at the take-off
       const toeRight = !st.switchAtTakeoff, place = gestures.grabPlace(), dir = gestures.grabDir();
       const g = on ? (st.grabBlend > 0.3 && st.grab ? st.grab : grabOf(dir, place, toeRight)) : null;

@@ -386,6 +386,7 @@ export const JIB = {
   // -- the 8-way grab pick: diagonals only past GRAB_DIAG_PX from the hold point
   GRAB_DIAG_PX: 28,
   GRAB_DIAG_SECTOR: 40, // degrees, each diagonal; the straight ones get 50
+  GRAB_DRAG: false, // coin: corner taps only. true: a held finger's drag also picks the grab (control review C2) and its labels show
   GRAB_ROW_SPLIT: 0.55, // control review C2: a second finger above this fraction of the screen height is the front hand
   GRAB_HYST: 8, // degrees of hysteresis at a sector border, and px (half of it) at GRAB_DIAG_PX
   // -- rail stances
