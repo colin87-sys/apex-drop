@@ -1,0 +1,79 @@
+// Channels to the 22-bone pose on the shared toy rig (PLAN.md section 3): the board, the hips, the spine split over
+// the torso and chest, the legs' IK onto the bindings, the arms' IK to their targets and the head. The rig-level
+// work is riderAnimKeys.js poseFromKey (the board-frame key solver: feet on the bindings, wrists on targets); this
+// file maps the channels onto a key and adds the grab: the grab hand travels from its free target to the board
+// mount by `reach`.
+import { poseFromKey, armTo, gripPoint } from '../riderAnimKeys.js';
+import { riderWorld, qrot } from '../../vendor/apex/ik.js';
+import { TOY_REST } from '../../vendor/apex/rig.js';
+import { fromArc } from './arms.js';
+
+/** m: hips joint over the board at the leg's floor (ankle 0.205 over the board, the leg 0.34, and room for the hips' pitch and shift) */
+export const LEG_FLOOR = 0.6;
+const key = { hip: [0, 0.7, 0], head: [0, 0], hL: [0, 0, 0], hR: [0, 0, 0], aL: null, aR: null, eL: null, eR: null, board: [0, 0, 0], boardP: [0, 0, 0] };
+const _w = [0, 0, 0], _q = [0, 0, 0, 1], _g = [0, 0, 0], _t = [0, 0, 0];
+
+/** Write channel values `c` into `pose`. grab: { hand: 'L' | 'R', mount } or null. */
+export function solvePose(c, pose, grab = null) {
+  key.hip[0] = c.hipX; key.hip[1] = Math.max(0.36, Math.min(0.86, c.hipY)); key.hip[2] = c.hipZ;
+  key.yaw = c.yaw; key.bend = c.bend; key.roll = c.roll;
+  key.twist = c.twist; key.lean = c.lean; key.side = c.side;
+  key.head[0] = c.headY; key.head[1] = c.headP;
+  // (placeholders: poseFromKey solves the arms once, then they are re-aimed from the real shoulders below)
+  key.hL[0] = key.hip[0] + 0.3; key.hL[1] = key.hip[1]; key.hL[2] = key.hip[2] - 0.3;
+  key.hR[0] = key.hip[0] + 0.3; key.hR[1] = key.hip[1]; key.hR[2] = key.hip[2] + 0.3;
+  key.board[0] = c.bPitch; key.board[1] = c.bYaw; key.board[2] = c.bRoll;
+  // the leg's floor (hip joint to ankle 0.34 m, the old gates' J8): the hips never come nearer the board than LEG_FLOOR;
+  // a deeper crouch reads through the figure's squash and the chest's fold instead
+  key.boardP[0] = c.bX || 0; key.boardP[2] = c.bZ || 0;
+  key.boardP[1] = Math.min(c.bY, key.hip[1] - LEG_FLOOR);
+  if (key.hip[1] - key.boardP[1] < LEG_FLOOR) key.hip[1] = key.boardP[1] + LEG_FLOOR;
+  key.knee = c.knee;
+  poseFromKey(key, pose);
+  // the arms on their arcs, from the shoulders where the spine put them
+  for (const side of ['L', 'R']) {
+    shoulderOf(pose, side, _sh);
+    if (side === 'L') fromArc('L', c.hLa, c.hLe, c.hLr, _sh, _tt); else fromArc('R', c.hRa, c.hRe, c.hRr, _sh, _tt);
+    armTo(pose, side, _tt, elbowPole(side, _sh, _tt, _pole));
+  }
+  const r = Math.max(0, Math.min(1, c.reach));
+  if (grab && r > 0.01) {
+    const side = grab.hand;
+    riderWorld(pose, `hand${side}`, _w, _q);
+    gripPoint(pose, grab.mount, _g);
+    const k = r * r * (3 - 2 * r);
+    for (let i = 0; i < 3; i++) _t[i] = _w[i] + (_g[i] - _w[i]) * k;
+    // the elbow's pole from the same swing as a free arm's, so the reach never turns the upper arm over
+    shoulderOf(pose, side, _sh);
+    armTo(pose, side, _t, elbowPole(side, _sh, _t, _pole));
+  }
+  return pose;
+}
+
+const _cp = [0, 0, 0], _cq = [0, 0, 0, 1], _sh = [0, 0, 0], _tt = [0, 0, 0], _so = [0, 0, 0], _pole = [0, 0, 0];
+const _iq = [0, 0, 0, 1], _d = [0, 0, 0], _sw = [0, 0, 0, 1];
+/**
+ * The elbow's pole for a wrist at `t`: the rest arm (hanging, the elbow pointing back) swung by the shortest turn to
+ * point at the target. A pure swing from the rest has no twist about the arm (J9), and it only turns over for a target
+ * straight up from the shoulder, which no pose asks for (overhead hands go up and forward or back).
+ * The chest's frame (riderWorld left it in _cq): the figure faces -Z, its left is -X; the rest arm hangs along -Y.
+ */
+function elbowPole(side, sh, t, out) {
+  _iq[0] = -_cq[0]; _iq[1] = -_cq[1]; _iq[2] = -_cq[2]; _iq[3] = _cq[3];
+  _d[0] = t[0] - sh[0]; _d[1] = t[1] - sh[1]; _d[2] = t[2] - sh[2];
+  qrot(_iq, _d, _d);
+  const l = Math.hypot(_d[0], _d[1], _d[2]) || 1; _d[0] /= l; _d[1] /= l; _d[2] /= l;
+  // swing quaternion from (0, -1, 0) to d: axis (0,-1,0) x d = (-d.z, 0, d.x), w = 1 + (0,-1,0).d
+  const ax = -_d[2], az = _d[0], w = Math.max(1e-3, 1 - _d[1]);
+  const n = Math.hypot(ax, az, w);
+  _sw[0] = ax / n; _sw[1] = 0; _sw[2] = az / n; _sw[3] = w / n;
+  out[0] = 0; out[1] = 0; out[2] = 1; // the rest elbow points back
+  qrot(_sw, out, out);
+  return qrot(_cq, out, out);
+}
+function shoulderOf(pose, side, out) {
+  riderWorld(pose, 'chest', _cp, _cq); // (leaves the chest's turn in _cq for elbowPole)
+  qrot(_cq, TOY_REST[`arm${side}`], _so);
+  out[0] = _cp[0] + _so[0]; out[1] = _cp[1] + _so[1]; out[2] = _cp[2] + _so[2];
+  return out;
+}

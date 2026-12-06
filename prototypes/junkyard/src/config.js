@@ -887,7 +887,7 @@ export const CAMERA = {
   // of about 103 degrees, capped at VFOV_MAX on very tall screens), and the camera sits closer so the rider keeps
   // its size (J13). Snow visible across the screen 20 m past the rider: 27 m, was 18 m (tools/camera-view.mjs).
   // Was RIDE 4.8 m, AIR 6.2 m, lens 74 degrees tall (38 across).
-  PORTRAIT: { RIDE: { dist: 3.1, height: 2.0 }, AIR: { dist: 3.6, height: 2.2 }, FOV_SPEED_ADD: 5, DROP_FOV_KICK: 2, HFOV_MIN: 60, VFOV_MAX: 110 },
+  PORTRAIT: { RIDE: { dist: 2.85, height: 1.95 }, AIR: { dist: 3.3, height: 2.15 }, FOV_SPEED_ADD: 5, DROP_FOV_KICK: 2, HFOV_MIN: 56, VFOV_MAX: 110 },
   POS_LEAD: 0.9, // (plan 0.75: 0.9 holds the figure over 13% of a portrait screen at 20 m/s) share of the position follow's lag (v * POS_HALF_LIFE / ln 2) added ahead of the wanted spot
   LEAD_HALF_LIFE: 0.05, // s, the lead's velocity is smoothed so a take-off or landing does not step it
   TRICK_DIST: 0.88, TRICK_FOV: -5, TRICK_EASE: 0.35, // while a trick turns or a grab is held (air only)
@@ -1394,7 +1394,7 @@ export const FLOWLAYER = {
   STAGE: 5,
   // GAIN: how much more the body reads on a phone than the study measured (1: as measured): scales the depth of the landing's
   // absorb and load, the crouch, the carve and the arms' lift. GAIN_FLOOR: the stretch it never goes under
-  GAIN: 1.25, GAIN_MAX: 0.6, GAIN_FLOOR: 0.5,
+  GAIN: 1.5, GAIN_MAX: 0.6, GAIN_FLOOR: 0.5, // (visibility pass: 1.25 was not seen on a phone; ?look=big is 2.4)
   LEG_TRAVEL: 0.38, LEG_REACH: 0.2, // m of hips per unit of stretch under 1 (P, main 0.40), over 1 (O)
   STRETCH_MIN: 0.5, STRETCH_MAX: 1.4, // O (main 0.50 / 1.40): the IK's soft floor is never what stops a landing
   TUCK_KEEP: 0.35, // P: the share of the speed tuck's and the gold zone preload's own height drop that is kept
@@ -1407,7 +1407,7 @@ export const FLOWLAYER = {
   PULL_SHARE: 0.5, // the finger's pull counts this much of a full crouch, at once (the coil's own: ANIM.COIL_PULL)
   // the pop: the weight each take-off kind plays at (the ollie clip's own, riderAnim.js), the stretch it runs to
   POP_KIND: { pop: 1, 'perfect-pop': 1, 'rail-end': 0.6, lip: 0.6, quarter: 0.6, push: 0, drop: 0, other: 0.4 },
-  POP_START: 0.96, POP_STRETCH: 1.14, KICKER_STRETCH: 1.33, POP_TIME: 0.15, POP_PEAK: 0.6, TURN_AT: 0.6, // M, M, M, O, O
+  POP_START: 0.96, POP_STRETCH: 1.22, KICKER_STRETCH: 1.33, POP_TIME: 0.15, POP_PEAK: 0.6, TURN_AT: 0.6, // M, M, M, O, O
   // the air; the tuck only matters if the trick gate is opened later (decision 10)
   AIR_STRETCH: 0.90, TUCK_STRETCH: 0.72,
   // before landing: the legs load (decision 4) from LAND_AT s out (the circle's clock, rider.landView().left)
@@ -1420,6 +1420,8 @@ export const FLOWLAYER = {
   ABSORB_TIME: { STOMPED: 0.10, GOOD: 0.15, CLEAN: 0.15, PERFECT: 0.15, SKETCHY: 0.18, HARD: 0.20 },
   HOLD_TIME: { STOMPED: 0.25, GOOD: 0.30, CLEAN: 0.30, PERFECT: 0.30, SKETCHY: 0.25, HARD: 0.35 },
   RECOVER_TIME: { STOMPED: 0.25, GOOD: 0.30, CLEAN: 0.30, PERFECT: 0.30, SKETCHY: 0.70, HARD: 0.45 },
+  FIGURE_SQ: 0.14, // visibility pass: the figure's squash and stretch about the feet per unit of stretch away from 1 (?look=big)
+  HOLD_CREEP: 0.2, // the graded hold rises by this share of its depth over the hold (T3)
   ABSORB_RAMP: 0.025, // s: the absorb's target eases in from where the body is (a touchdown inside a frame moves the same at 30 and 120 fps)
   IMPACT_FROM: 5, IMPACT_FULL: 20, IMPACT_DEPTH: 0.10, // m/s into the slope's normal, and the most it adds (P, provisional)
   HOP_FROM: 0.2, HOP_FULL: 0.8, HOP_MIN: 0.28, // s of air: a short hop gets 35% of the absorb, a 0.8 s air all of it
@@ -1443,7 +1445,7 @@ export const FLOWLAYER = {
 // phases, as FLOWLAYER.STAGE did: 1 the module steps and owns nothing, 2 the head, 3 the landing, 4 the rotation, 5 the grabs, 6 the
 // take-off. GAIN scales every offset from its neutral (?trickgain=, 0.6 to 1.6) before the safety clamps. Deleted with the flag in T8.
 export const TRICKLAYER = {
-  ON: true, STAGE: 2, GAIN: 1.0, GAIN_MIN: 0.6, GAIN_MAX: 1.6,
+  ON: true, STAGE: 4, GAIN: 1.4, GAIN_MIN: 0.6, GAIN_MAX: 3.0, // (visibility pass: was 1.0 and 1.6; ?look=big is 2.4)
   DEBUG: false, // ?trickdebug=1: the phase, tuck, pull and gain on the HUD
   // the tuck curve over the rotation (4.3)
   TUCK_IN: 0.16, TUCK_ZETA: 0.9, // s, the spring that brings the tuck in
@@ -1471,18 +1473,43 @@ export const TRICKLAYER = {
   PULL_T: 0.16, HAND_DELAY: 0.05, PEAK_OVER: 1.10, PEAK_ZETA: 0.55, PEAK_T: 0.2, PULL_AIR_FROM: 0.45, PULL_AIR_SPAN: 0.45,
   UNWIND_AT: 0.57, UNWIND_T: 0.5, READY_KNEE: 0.02, READY_HAND: 0.05,
   // before landing (4.7)
-  REACH_AT: 0.5, REACH_RAMP: 0.25, REACH_STRETCH: 0.97, SOFT_AT: 0.12, SOFT_STRETCH: 0.92, REACH_PITCH: 0.14, REACH_SPREAD: 0.75, REACH_MIN_AIR: 0.8, LEVEL_T: 0.2,
+  REACH_AT: 0.5, REACH_RAMP: 0.25, REACH_STRETCH: 0.97, SOFT_AT: 0.12, SOFT_STRETCH: 0.92, REACH_PITCH: 0.14, REACH_SPREAD: 0.75, ARMS_OPEN: 1.6, // arms value at spread 1 (flow ARMS air 0.7)
+   REACH_MIN_AIR: 0.8, LEVEL_T: 0.2,
   // the absorb by grade (4.7): bottom stretch asked, the way down (s), the spring's damping, the spine added (rad), the squash share, the hold (s), the way up (s), the rebound
   LAND: {
-    STOMPED: { bottom: 0.60, down: 0.08, settle: 0.04, zeta: 0.9, spine: 0.38, squash: 1.0, hold: 0.12, up: 0.25, rebound: 1.04, reboundAt: 0.38, reboundZeta: 0.55 },
+    STOMPED: { bottom: 0.60, down: 0.08, settle: 0.03, zeta: 0.9, spine: 0.38, squash: 1.0, hold: 0.12, up: 0.25, rebound: 1.04, reboundAt: 0.38, reboundZeta: 0.55 },
     GOOD: { bottom: 0.66, down: 0.12, settle: 0.06, zeta: 0.8, spine: 0.30, squash: 0.75, hold: 0.22, up: 0.30, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
     PERFECT: { bottom: 0.70, down: 0.16, settle: 0.06, zeta: 0.8, spine: 0.22, squash: 0.5, hold: 0.30, up: 0.30, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
     CLEAN: { bottom: 0.70, down: 0.16, settle: 0.06, zeta: 0.8, spine: 0.22, squash: 0.5, hold: 0.30, up: 0.30, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
     SKETCHY: { bottom: 0.62, down: 0.18, settle: 0.07, zeta: 0.5, spine: 0.30, squash: 0.7, hold: 0.20, up: 0.70, rebound: 1, reboundAt: 0, reboundZeta: 0.5 },
-    HARD: { bottom: 0.56, down: 0.20, settle: 0.06, zeta: 0.8, spine: 0.42, squash: 1.0, hold: 0.35, up: 0.45, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
+    HARD: { bottom: 0.50, down: 0.20, settle: 0.06, zeta: 0.8, spine: 0.42, squash: 1.0, hold: 0.35, up: 0.45, rebound: 1, reboundAt: 0, reboundZeta: 0.8 },
   },
   BIG_K: 1.15, BIG_AIR: 2.0, // the hop factor continues to this at BIG_AIR s of air (ANIM.BIG_AIR)
   ROT_DEPTH: 0.03, ROT_SPINE: 0.06, ROT_FULL: 12.566, // rad of stretch and spine at 720 deg landed or more
   SETTLE_TWIST: 0.314, SETTLE_PER: 0.105, SETTLE_T: 0.35, SETTLE_ZETA: 0.5, // rad (18 deg at most, 6 per 180), the chest's carry-on after a landed rotation
   FLIP_SETTLE: 0.14, // rad (8 deg) on the pitch axis after a flip
+};
+
+/**
+ * Visibility pass: ?look=big, the strongest settings in one go for A/B on a phone (arcade exaggeration, not realism). Every number is the
+ * shipped default raised: the layers' gains, the figure's squash and stretch, the pop's stretch, the reach, a closer portrait camera.
+ * `node tools/rider-beats.mjs` measures each beat in px on the phone render.
+ */
+export function applyLook(name) {
+  if (name !== 'big') return false;
+  FLOWLAYER.GAIN = 2.4; FLOWLAYER.GAIN_MAX = 0.62; FLOWLAYER.FIGURE_SQ = 0.3; FLOWLAYER.POP_STRETCH = 1.4;
+  TRICKLAYER.GAIN = 2.4; TRICKLAYER.REACH_STRETCH = 1.04; TRICKLAYER.ARMS_OPEN = 2.0;
+  FEEL.SQUASH = 0.3;
+  CAMERA.PORTRAIT.RIDE = { dist: 2.5, height: 1.9 }; CAMERA.PORTRAIT.AIR = { dist: 3.0, height: 2.1 }; CAMERA.PORTRAIT.HFOV_MIN = 50;
+  return true;
+}
+
+// Rider animation overhaul (/mnt/project-files/junkyard-proto/v3-pose-anim/PLAN.md): the pose animator
+// (src/render/poseAnim/) shows the rider's body. ON false (?anim=old, or ANIM: OLD on the pause panel) shows the old clip
+// animator and its layers exactly as before; the switch is live mid-run
+export const POSEANIM = {
+  ON: true,
+  // deg: the carve's board roll while the pose animator draws (Shredders' carve clips: 45); null keeps CARVE.ROLL_MAX
+  // (27). ?carveroll=27 in the URL for the old cap. The owner's call (2026-12-06): try Shredders' 45.
+  CARVE_ROLL: 45,
 };

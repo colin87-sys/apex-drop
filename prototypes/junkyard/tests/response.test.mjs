@@ -8,6 +8,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { latency, G, flick, minjerk } from './response.mjs';
+import { POSEANIM as _POSEANIM } from '../src/config.js';
+// rider animation overhaul: these rows measure the old clip animator and its layers (still shown by ANIM: OLD and wherever
+// the pose animator falls back); the pose animator has its own gates in tests/poseAnim.test.mjs
+_POSEANIM.ON = false;
 
 const LIP = 16.94; // the first Sister (BFS1) on `main`: the lip, no pop; the air is 2.27 s
 const SNOW = 14.4; // plain snow before it

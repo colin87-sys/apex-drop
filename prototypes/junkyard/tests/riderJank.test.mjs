@@ -8,6 +8,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fullReport, verdicts, METRICS, groundReport, rideVerdicts, RIDE_METRICS } from './jank.mjs';
+import { POSEANIM as _POSEANIM } from '../src/config.js';
+// rider animation overhaul: these rows measure the old clip animator and its layers (still shown by ANIM: OLD and wherever
+// the pose animator falls back); the pose animator has its own gates in tests/poseAnim.test.mjs
+_POSEANIM.ON = false;
 
 export const DONE_STAGE = 4;
 // metrics whose stage is built but which do not pass yet (measured and reported as todo; see
