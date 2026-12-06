@@ -66,7 +66,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
   // the phase clocks
   let time = 0, popT = 9, landT = 9, landGrade = 'CLEAN', slashT = 9, hitT = 9, airTotal = 0, wasAir = false;
   let trickKind = null, trickSign = 1, held = null, grabT = 0, wobble = 0, legacyW = 0, legacyV = 0;
-  let lastEdge = 0, edgeRate = 0;
+  let lastEdge = 0, edgeRate = 0, landOff = 0, landSide = 1;
   // (P5) the responses: a finger down, a side flick, the arms' check, a dip
   let flinchT = 9, flickT = 9, flickDir = 1, checkT = 9, dipT = 9, dipK = 0, windSign = 1;
   let groundT = 99, spotW = 0, spotV = 0, lastDir = 1, lookD = 0, lookR = 0, lookOk = false, shownHeadY = RIDE.headY;
@@ -123,6 +123,7 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
         if (landT < SEQ.LAND_IN + hold) {
           // landStraight, or landStraightDeep for a STOMP or a hard landing; a hop barely folds
           mix(deep !== 1 ? POSES.LAND_DEEP : POSES.LAND, landGrade === 'HOP' ? 0.45 : 1);
+          if (landOff > 0) { want.twist += landSide * 0.4 * landOff; want.side += landSide * 0.25 * landOff; want.roll += landSide * 0.1 * landOff; want.hipX -= 0.04 * landOff; }
           if (sk) { mix(POSES.SKETCHY, 0.75); want.side += 0.25 * Math.sin(landT * 22) ; want.hLy += 0.25 * Math.sin(landT * 18); want.hRy -= 0.25 * Math.sin(landT * 18); }
           // the board's settle is slower on a landing (Shredders' board position +0.3 s)
           setT({ bPitch: 0.3, bYaw: 0.3, bRoll: 0.3, hipY: 0.14 });
@@ -315,13 +316,16 @@ export function createPoseAnim({ legacy = createRiderAnim() } = {}) {
       switch (e.type) {
         case 'takeoff':
           airTotal = e.air || 0;
-          landT = 9;
+          landT = 9; trickKind = null;
           if (e.kind !== 'push') popT = e.kind === 'pop' || e.kind === 'perfect-pop' || e.kind === 'rail-end' ? 0 : 0.05;
           break;
         case 'land':
           if (e.rail) break;
           landT = 0; popT = 9;
           landGrade = e.cased ? 'HARD' : e.stomp === 'STOMPED' ? 'STOMPED' : e.grade || 'CLEAN';
+          // (P6) landLeft / landRight: a landing off its line (the judge's error, 0 clean) twists and leans the body
+          // toward the way the rotation was going (over-rotated) or the carve
+          landOff = clamp(((e.e ?? 0) - 0.08) / 0.5, 0, 1); landSide = trickKind === 'spin' ? trickSign : (lastEdge >= 0 ? 1 : -1);
           // a hop barely folds: the absorb's depth by air time
           if ((e.airTime ?? airTotal) < 0.35 && landGrade !== 'STOMPED') landGrade = 'HOP';
           break;
