@@ -24,7 +24,6 @@ export const PARAMS = {
   lineGuide: false, // the lane guide is off (PLAN 7.10)
   respawn: { reach: 150, below: 2 }, // nearest respawn not below the rider (within 2 m) inside 150 m (PLAN 3.4)
   stuckDisplacement: { dist: 3, time: 3 }, // under 3 m in 3 s on the ground (PLAN 7.10, AD11)
-  buriedRailEnds: 0.25, // a rail whose path sinks more than this under the snow ends the grind there (placeholder rail paths on measured ends)
   magnetTurnMax: 60 * (Math.PI / 180), // a turned kicker's magnet pulls only a rider heading within this of its own heading
 };
 
@@ -34,6 +33,7 @@ export const BIN_RANGE = ACTIVE ? [-160, 1776] : undefined;
 export const PROFILES = B.PROFILES;
 export const MESH_SURFACES = B.MESH_SURFACES || []; // E1 (src/park/meshSurface.js): the builder's surfaces (kickers, jumps, pipes, hips, pads, snow bodies)
 export const PATCH_SURFACES = B.PATCH_SURFACES || []; // E2 (src/park/heightPatch.js): the 10 timber pads' height patches
+export const RAIL_LEGS = B.RAIL_LEGS || [], RAIL_BODIES = B.RAIL_BODIES || []; // rail supports (solid capsules) and the bodies' static solids (colliders.js)
 export const OBSTACLES = B.OBSTACLES || []; // solid boxes (colliders.js)
 export const COPING = B.COPING || []; // the coping lines EDGE1 to EDGE5: lip markers
 /** Kicker span along the kicker's heading: foot (c - L) to the end of its front face (c + after). */

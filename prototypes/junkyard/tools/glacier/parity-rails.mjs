@@ -1,47 +1,107 @@
-// Parity checks of the rails (P3, P4 rail rows; PLAN 10.2): the spec's measured points against the built rail path
-// (src/park/rails.js, the path the grind law rides), the path length, and for the EXACT rails the angle and the heading.
-// Rows of a record are gated as the plan says: EXACT 0.10 m plan / 0.05 m height / 0.5% length / 0.5 degrees; DERIVED and
-// POSITION-ONLY: the known points on the built path within 0.10 m, the length within 2% (POSITION-ONLY rows are `approx`).
-export async function check(C) {
-  const { add, SPEC, L, Rl, rotOf } = C;
-  const DEG = Math.PI / 180;
+// D7 parity of the rails against feature_spec.json v3 (PLAN 10.2, rail rows). Probed on the built path (src/park/rails.js, the line the grind law rides)
+// and the built lists (RAIL_LEGS, RAIL_BODIES), against the spec's main chain (`polyline_map`, `length_m`, `radius_m`, `clearance`, `curvature`).
+//   P3  both ends of the main chain: plan <= 0.01 m, height <= 0.005 m
+//   P4  every chain vertex on the built path <= 0.003 m; length <= 0.1%; radius equal; lowest top above the base terrain <= 0.05 m and the share under it
+//       <= 2 points; best-circle radius of the built vertices against curvature.R_m <= 1% (chains with a fit under 0.1 m);
+//       supports: both ends of every solid capsule <= 0.01 m; bodies: mesh identity (triangles, vertices) equal
+// rows: { id, cls, check, quantity, spec, built, tol, approx }.
+import { fitCircle } from './parity-lib.mjs';
+import { MESHES } from '../../src/park/layout/glacier/data/meshes.js';
+
+export async function checkRails(C) {
+  const { add, T, SPEC, L, Rl } = C;
   const BR = Object.fromEntries(L.RAILS.map((r) => [r.id, r]));
-  /** distance (plan, height) from a map point to the built path: the nearest path sample's plan distance and the height difference there */
-  function nearest(path, x, z) {
-    let best = Infinity, by = 0;
+  const LEGS = {}; for (const l of L.RAIL_LEGS) (LEGS[l.rec] ||= []).push(l);
+  const BODIES = {}; for (const b of L.RAIL_BODIES) (BODIES[b.rec] ||= []).push(b);
+  /** distance (3D) from a map point (x, z, y) to the built polyline */
+  function dist3(path, x, z, y) {
+    let best = Infinity;
     const n = path.cum.length;
     for (let i = 0; i + 1 < n; i++) {
-      const ax = path.pts[i * 3], az = path.pts[i * 3 + 2], bx = path.pts[i * 3 + 3], bz = path.pts[i * 3 + 5], vx = bx - ax, vz = bz - az, L2 = vx * vx + vz * vz || 1e-12;
-      const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / L2)), d = Math.hypot(ax + vx * t - x, az + vz * t - z);
-      if (d < best) { best = d; by = path.pts[i * 3 + 1] + (path.pts[i * 3 + 4] - path.pts[i * 3 + 1]) * t; }
+      const a = i * 3, b = a + 3, vx = path.pts[b] - path.pts[a], vy = path.pts[b + 1] - path.pts[a + 1], vz = path.pts[b + 2] - path.pts[a + 2];
+      const L2 = vx * vx + vy * vy + vz * vz || 1e-12;
+      const t = Math.max(0, Math.min(1, ((x - path.pts[a]) * vx + (y - path.pts[a + 1]) * vy + (z - path.pts[a + 2]) * vz) / L2));
+      const d = Math.hypot(path.pts[a] + vx * t - x, path.pts[a + 1] + vy * t - y, path.pts[a + 2] + vz * t - z);
+      if (d < best) best = d;
     }
-    return { d: best, y: by };
+    return best;
   }
-  for (const rec of SPEC.features.filter((f) => f.cls === 'RL' || f.cls === 'RL_EXTRA' || f.cls === 'RL_SPLINE')) {
+  const point = (path, s, o) => Rl.railPointAt(path, s, o);
+  for (const rec of SPEC.features.filter((f) => f.cls === 'RL' || (f.cls === 'PROP' && (f.chains || []).some((c) => c.role === 'main')))) {
+    const main = (rec.chains || []).find((c) => c.role === 'main');
+    if (!main) continue; // XR1, XR2: markers
     const path = Rl.RAIL_BY_ID[rec.id], br = BR[rec.id];
-    if (!path || !br) continue;
     const approx = rec.grade !== 'EXACT';
-    const row = (check, quantity, spec, built, tol, extra = {}) => add({ id: rec.id, cls: rec.cls, check, quantity, spec, built, tol, approx, ...extra });
-    const pts = [];
-    if (rec.start_map && rec.end_map && (Math.hypot(rec.start_map[0] - rec.end_map[0], rec.start_map[1] - rec.end_map[1]) > 1e-6 || rec.cls === 'RL_SPLINE')) pts.push(rec.start_map, rec.end_map);
-    else pts.push(rec.map || rec.start_map);
-    pts.forEach((p, i) => {
-      if (!p) return;
-      const n = nearest(path, p[0], p[1]);
-      row('P3', `anchor ${pts.length > 1 ? (i ? 'end' : 'start') : 'point'}: plan distance to the built path (m)`, 0, n.d, 0.10);
-      if (rec.grade === 'EXACT' || rec.grade === 'DERIVED') row('P3', `anchor ${pts.length > 1 ? (i ? 'end' : 'start') : 'point'}: height difference on the built path (m)`, p[2], n.y, 0.05);
-    });
-    const len = rec.dims?.path_length_m;
-    if (len) row('P4', 'path length (m)', len, path.length, rec.grade === 'EXACT' ? 0.005 * len : 0.02 * len, { note: rec.grade === 'EXACT' ? '0.5%' : '2%' });
-    if (rec.grade === 'EXACT' && rec.start_map && rec.end_map) {
-      const a = rec.start_map, b = rec.end_map, h = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      const specAng = Math.atan2(Math.abs(b[2] - a[2]), h) / DEG, specHdg = Math.atan2(b[0] - a[0], b[1] - a[1]) / DEG;
-      const n = path.cum.length, p0 = [path.pts[0], path.pts[1], path.pts[2]], p1 = [path.pts[(n - 1) * 3], path.pts[(n - 1) * 3 + 1], path.pts[(n - 1) * 3 + 2]];
-      const bh = Math.hypot(p1[0] - p0[0], p1[2] - p0[2]);
-      row('P4', 'angle from level (degrees)', +specAng.toFixed(2), Math.atan2(Math.abs(p1[1] - p0[1]), bh) / DEG, 0.5);
-      let dh = Math.abs(Math.atan2(p1[0] - p0[0], p1[2] - p0[2]) / DEG - specHdg); dh = Math.min(dh, 360 - dh, Math.abs(dh - 180), Math.abs(dh - 180 + 360));
-      row('P4', 'heading, either direction (degrees)', +specHdg.toFixed(2), Math.atan2(p1[0] - p0[0], p1[2] - p0[2]) / DEG, 0.5, { diff: dh });
+    const base = { id: rec.id, cls: rec.cls, approx };
+    const row = (check, quantity, spec, built, tol, extra = {}) => add({ ...base, check, quantity, spec, built, tol, ...extra });
+    if (!path || !br) { row('P4', 'rail built', 1, 0, 0); continue; }
+    const poly = main.polyline_map, n = path.cum.length, last = n - 1;
+    // P3: both ends
+    for (const [k, p, i] of [['start', poly[0], 0], ['end', poly[poly.length - 1], last]]) {
+      row('P3', `anchor ${k}: plan distance to the chain end (m)`, 0, Math.hypot(path.pts[i * 3] - p[0], path.pts[i * 3 + 2] - p[1]), 0.01);
+      row('P3', `anchor ${k}: height difference (m)`, p[2], path.pts[i * 3 + 1], 0.005);
     }
+    // P4: every chain vertex on the built path
+    let worst = 0;
+    for (const [x, z, y] of poly) worst = Math.max(worst, dist3(path, x, z, y));
+    row('P4', `every chain vertex (${poly.length}) on the built path: worst distance (m)`, 0, worst, 0.003);
+    row('P4', 'path length (m)', main.length_m, path.length, 0.001 * main.length_m, { note: '0.1%' });
+    row('P4', 'radius (m): the built rail against radius_m', main.radius_m, br.r, 0);
+    // clearance over the base terrain, sampled every 0.25 m: lowest top and the share of the length under it
+    const cl = main.clearance, o = [0, 0, 0];
+    let minTop = Infinity, under = 0, cnt = 0;
+    const ss = []; for (let k = 0; k * 0.25 <= path.length; k++) ss.push(k * 0.25); ss.push(path.length); // every 0.25 m, and the end of the chain
+    for (const s of ss) {
+      point(path, Math.min(s, path.length), o);
+      const top = o[1] + br.r - T.baseAt(o[0], o[2]);
+      minTop = Math.min(minTop, top); if (top < 0) under++; cnt++;
+    }
+    row('P4', 'lowest top above the base terrain (m), every 0.25 m', cl.top_min_above_terrain_m, minTop, 0.05);
+    row('P4', 'share of the chain under the base terrain', cl.share_of_length_under_terrain, under / cnt, 0.02, { note: '2 percentage points' });
+    // curvature: the best circle through the built path vertices (the chain's own), chains with a fit under 0.1 m
+    const cv = main.curvature;
+    if (cv && cv.R_m && cv.R_fit_max_err_m !== undefined && cv.R_fit_max_err_m < 0.1) {
+      const pts3 = poly.map(([x, z, y]) => [x, y, z]);
+      row('P4', 'best-circle radius of the built vertices (m)', cv.R_m, circleRadius3(pts3), 0.01 * cv.R_m, { note: '1%' });
+    }
+    // supports: both ends of each solid capsule
+    const specLegs = (rec.chains || []).filter((c) => c.role === 'leg');
+    if (specLegs.length || LEGS[rec.id]) {
+      const built = LEGS[rec.id] || [];
+      let w = 0, count = 0;
+      for (const c of specLegs) for (let k = 0; k + 1 < c.polyline_map.length; k++) {
+        const a = c.polyline_map[k], b = c.polyline_map[k + 1], m = built[count++];
+        if (!m) { w = Infinity; continue; }
+        w = Math.max(w, Math.hypot(m.a[0] - a[0], m.a[1] - a[2], m.a[2] - a[1]), Math.hypot(m.b[0] - b[0], m.b[1] - b[2], m.b[2] - b[1]), Math.abs(m.r - c.radius_m));
+      }
+      row('P4', `supports (${specLegs.length}): both ends and radius of each solid capsule, worst (m)`, 0, w, 0.01);
+    }
+    // bodies: mesh identity
+    for (const p of (rec.mesh_parts || []).filter((q) => q.role === 'body')) {
+      const m = MESHES[p.mesh], idx = SPEC.mesh_index[p.mesh];
+      row('P4', `body ${p.mesh}: built triangles against the generator's`, idx.tris, m.nt, 0);
+      row('P4', `body ${p.mesh}: built vertices against the generator's`, idx.verts, m.nv, 0);
+    }
+    if (rec.mesh_parts && rec.mesh_parts.some((q) => q.role === 'body')) row('P4', 'body solids built (count of mesh parts of role body)', rec.mesh_parts.filter((q) => q.role === 'body').length, (BODIES[rec.id] || []).length, 0);
   }
-  void rotOf;
+}
+
+/** Radius of the best circle through 3D points: the points are put in their best plane (PCA) and fitted by the algebraic fit. Infinity when straight. */
+export function circleRadius3(pts) {
+  const n = pts.length;
+  if (n < 3) return Infinity;
+  const m = [0, 0, 0]; for (const p of pts) for (let k = 0; k < 3; k++) m[k] += p[k] / n;
+  const cov = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+  for (const p of pts) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) cov[i][j] += (p[i] - m[i]) * (p[j] - m[j]);
+  const eig = (skip) => { // power iteration, orthogonal to `skip` axes
+    let v = [0.577, 0.577, 0.577];
+    for (let it = 0; it < 200; it++) {
+      let w = [0, 1, 2].map((i) => cov[i][0] * v[0] + cov[i][1] * v[1] + cov[i][2] * v[2]);
+      for (const s of skip) { const d = w[0] * s[0] + w[1] * s[1] + w[2] * s[2]; w = w.map((x, i) => x - d * s[i]); }
+      const l = Math.hypot(...w) || 1; v = w.map((x) => x / l);
+    }
+    return v;
+  };
+  const e1 = eig([]), e2 = eig([e1]);
+  return fitCircle(pts.map((p) => [(p[0] - m[0]) * e1[0] + (p[1] - m[1]) * e1[1] + (p[2] - m[2]) * e1[2], (p[0] - m[0]) * e2[0] + (p[1] - m[1]) * e2[1] + (p[2] - m[2]) * e2[2]]));
 }

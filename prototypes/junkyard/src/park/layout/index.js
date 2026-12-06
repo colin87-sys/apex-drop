@@ -75,6 +75,7 @@ export const PROFILES = M.PROFILES;
 export const PATCH_SURFACES = M.PATCH_SURFACES; // E2 height patches (undefined on map 1)
 export const MESH_SURFACES = M.MESH_SURFACES; // E1 mesh surfaces (undefined on map 1)
 export const OBSTACLES = M.OBSTACLES || [];
+export const RAIL_LEGS = M.RAIL_LEGS || [], RAIL_BODIES = M.RAIL_BODIES || [];
 export const COPING = M.COPING || [];
 export const BIN_RANGE = M.BIN_RANGE;
 export const SPLIT_SIGNS = M.SPLIT_SIGNS;

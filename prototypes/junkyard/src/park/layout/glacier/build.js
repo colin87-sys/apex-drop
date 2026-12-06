@@ -6,7 +6,8 @@
 // the switch GLACIER.SHOW_APPROX = false leaves those out. Plan: glacier-faithful/PLAN.md sections 3, 5, 7, 14.
 import { FEATURES as SPEC_FEATURES, STAMPS, FRAME, BOARDERCROSS } from './data/features.real.js';
 import { makeMeshSurface, meshAddAt } from '../../meshSurface.js';
-import { recordTriangles, patchSurfaceOf } from './meshes.js';
+import { recordTriangles, patchSurfaceOf, instanceTriangles } from './meshes.js';
+import { MESHES } from './data/meshes.js';
 import { worldToMap, hfAt } from '../../heightfield.js';
 import { ADAPT, GLACIER, designSpeedOf } from './adapt.js';
 
@@ -23,7 +24,6 @@ const m2 = (x, z) => { worldToMap(x, z, tmp); return [tmp[0], tmp[1]]; };
 // Placeholder tables (one place, so a measurement replaces them in one line: PLAN 7.5 AJ_PLACEHOLDER, 7.6, 7.7)
 // ---------------------------------------------------------------------------------------------------------
 export const PLACEHOLDER = {
-  RAINBOW_RISE: 0.08, // rise of a rainbow rail as a share of its span
   GATE_POLE_H: 2.2, GATE_POLE_R: 0.05,
   FENCE_POST_H: 1.2,
   TREE_SCALE: 1.5, // a tree of 9 m (the engine's fir model is 6 m at scale 1)
@@ -31,22 +31,22 @@ export const PLACEHOLDER = {
   LIFT_STATION_H: 6,
 };
 
-/** Rail kinds: how the engine's rail data is shaped for each of the pack's 22 kinds. d is the placeholder section (m). */
+/** Rail kinds: the drawing style of each of the pack's 22 kinds (colour, shape, material). The section is the chain's own radius (D7: `rail.r`). */
 export const RAIL_KINDS = {
-  log: { shape: 'pipe', d: 0.45, material: 'log', colour: null },
-  bar: { shape: 'round', d: 0.06, colour: 'orange' }, bar_curve: { shape: 'round', d: 0.06, colour: 'orange' },
-  bar_kink: { shape: 'round', d: 0.06, colour: 'orange' }, bar_step: { shape: 'round', d: 0.06, colour: 'orange' },
-  arc: { shape: 'round', d: 0.06, colour: 'orange' }, wave: { shape: 'round', d: 0.06, colour: 'orange' },
-  polejam: { shape: 'round', d: 0.12, colour: 'cyan' },
-  tube: { shape: 'pipe', d: 0.30, material: 'steel', colour: null }, tube_kink: { shape: 'pipe', d: 0.30, material: 'steel', colour: null },
-  tube_machete: { shape: 'pipe', d: 0.30, material: 'steel', colour: null }, wall_pipe: { shape: 'pipe', d: 0.30, material: 'steel', colour: null },
-  tanker: { shape: 'pipe', d: 1.2, material: 'teal', colour: null },
-  rainbow: { shape: 'round', d: 0.30, colour: 'pink', arch: true },
-  mailbox: { shape: 'flat', d: 0.35, colour: 'yellow' }, mailbox_c: { shape: 'flat', d: 0.35, colour: 'yellow' },
-  mailbox_jam: { shape: 'flat', d: 0.35, colour: 'yellow' }, mailbox_kink: { shape: 'flat', d: 0.35, colour: 'yellow' },
-  mailbox_rainbow: { shape: 'flat', d: 0.35, colour: 'yellow', arch: true },
-  battleship: { shape: 'flat', d: 0.6, colour: 'cyan' }, mailbox_battleship: { shape: 'flat', d: 0.6, colour: 'cyan' },
-  wood_double: { shape: 'flat', d: 0.9, colour: null, material: 'log' },
+  log: { shape: 'pipe', material: 'log', colour: null },
+  bar: { shape: 'round', colour: 'orange' }, bar_curve: { shape: 'round', colour: 'orange' },
+  bar_kink: { shape: 'round', colour: 'orange' }, bar_step: { shape: 'round', colour: 'orange' },
+  arc: { shape: 'round', colour: 'orange' }, wave: { shape: 'round', colour: 'orange' },
+  polejam: { shape: 'round', colour: 'cyan' },
+  tube: { shape: 'pipe', material: 'steel', colour: null }, tube_kink: { shape: 'pipe', material: 'steel', colour: null },
+  tube_machete: { shape: 'pipe', material: 'steel', colour: null }, wall_pipe: { shape: 'pipe', material: 'steel', colour: null },
+  tanker: { shape: 'pipe', material: 'teal', colour: null },
+  rainbow: { shape: 'round', colour: 'pink' },
+  mailbox: { shape: 'flat', colour: 'yellow' }, mailbox_c: { shape: 'flat', colour: 'yellow' },
+  mailbox_jam: { shape: 'flat', colour: 'yellow' }, mailbox_kink: { shape: 'flat', colour: 'yellow' },
+  mailbox_rainbow: { shape: 'flat', colour: 'yellow' },
+  battleship: { shape: 'flat', colour: 'cyan' }, mailbox_battleship: { shape: 'flat', colour: 'cyan' },
+  wood_double: { shape: 'flat', colour: null, material: 'log' },
 };
 
 // The spec's own inconsistencies that regrade a record (the data is built as it is; the record says so). LJ6: the spec's stored hf/LJ6 is the top of
@@ -125,69 +125,68 @@ function obstacleBox(rec) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
-// Rails (PLAN 7.6)
+// Rails (D7, PLAN 7.6 and 7.11 E3): one engine rail per record, from its one chain of role `main`: the collider axis straight between its vertices
+// (`polyline_map`, every vertex kept), its own radius (contact = axis + r). The chains of role `leg` are solid capsules; the `body` meshes are static solids.
 // ---------------------------------------------------------------------------------------------------------
-const lerp3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
-/** The rail kind of an extra rail part, from its prefab name (the pack's own naming of the listed rails of the same family). */
-const extraKind = (prefab) => (/Big Rainbow/.test(prefab) ? 'rainbow' : /Mailbox 05 - Rainbow/.test(prefab) ? 'mailbox_rainbow' : /Pipe 22/.test(prefab) ? 'tube' : /Pipe 15/.test(prefab) ? 'tube' : 'bar');
-function gtail(rec, ctx) {
-  const K = RAIL_KINDS[rec.cls === 'RL_EXTRA' ? extraKind(rec.prefab) : rec.kind] || { shape: 'round', d: 0.06, colour: 'orange' };
-  const base = { id: rec.id, name: `${rec.id} ${rec.scene_name}`, shape: K.shape, d: K.d, colour: K.colour, material: K.material, ref: 'abs', street: true, zone: 'glacier', alt: false,
-    kind: rec.kind, approx: approxOf(rec), grade: rec.grade, src: rec.id, noProps: false };
-  const path = rec.dims ? rec.dims.path_length_m : null;
-  let pts, how;
-  const A = rec.start_map ? [rec.start_map[0], rec.start_map[1], rec.start_map[2]] : null;
-  const B = rec.end_map ? [rec.end_map[0], rec.end_map[1], rec.end_map[2]] : null;
-  const chord = A && B ? hyp(B[0] - A[0], B[1] - A[1], B[2] - A[2]) : 0;
-  if (rec.cls === 'RL_SPLINE') {
-    const cp = rec.control_points.map(([x, y, z]) => [...m2(x, z), y - Y0]);
-    pts = cp; how = 'straight between the two control points (spline type not decoded)';
-  } else if (rec.piece) {
-    // ends rebuilt from the scene piece's transform and the prefab's local axis (scripts/v2_spec.py piece_ends): position-only, the curve is not known
-    pts = [A, B];
-    if (K.arch) { const m = lerp3(A, B, 0.5); m[2] += PLACEHOLDER.RAINBOW_RISE * hyp(B[0] - A[0], B[1] - A[1]); pts = [A, m, B]; }
-    how = `from the scene piece transform (${rec.piece.name}) and the prefab's local axis${K.arch ? '; placeholder arch (8% of the span)' : ''}; length ${rec.dims.path_length_m} m`;
-  } else if (rec.grade === 'EXACT') {
-    const u = lerp3([0, 0, 0], [B[0] - A[0], B[1] - A[1], B[2] - A[2]], 1 / chord);
-    // each end extended by half the difference between the pack's collider path length and the measured chord (the capsule's end caps:
-    // 0.05 m on a bar, 0.35 m on a mailbox or log), so the built length equals the collider path; 0.15 m where the pack gives no length
-    const ext = path && path > chord ? (path - chord) / 2 : 0.15;
-    pts = [[A[0] - u[0] * ext, A[1] - u[1] * ext, A[2] - u[2] * ext], [B[0] + u[0] * ext, B[1] + u[1] * ext, B[2] + u[2] * ext]];
-    how = `straight through both measured ends, each extended ${ext.toFixed(2)} m (half the collider path less the chord: the capsule caps)`;
-  } else if (rec.grade === 'DERIVED') {
-    pts = [A, B];
-    if (K.arch) { const m = lerp3(A, B, 0.5); m[2] += PLACEHOLDER.RAINBOW_RISE * hyp(B[0] - A[0], B[1] - A[1]); pts = [A, m, B]; }
-    how = K.arch ? 'through both measured ends with a placeholder arch (8% of the span)' : 'straight between both measured ends (kinks and curvature not in the data)';
-  } else {
-    // position-only: the kind's template at the known point(s); length = the collider path; axis from the two points or a neighbour
-    const mid = A && B ? lerp3(A, B, 0.5) : (A ? A.slice() : [...rec.map]);
-    let ax = null;
-    if (A && B && hyp(B[0] - A[0], B[1] - A[1]) > 0.5) { const l = hyp(B[0] - A[0], B[1] - A[1]); ax = [(B[0] - A[0]) / l, (B[1] - A[1]) / l]; }
-    let axisFrom = 'the two measured points';
-    if (!ax) {
-      let best = null, bd = 25;
-      for (const o of ctx.dirRails) { const d = hyp(o.mid[0] - mid[0], o.mid[1] - mid[1]); if (d < bd) { bd = d; best = o; } }
-      if (best) { ax = best.ax; axisFrom = `the nearest rail (${best.id}, ${bd.toFixed(0)} m)`; }
-      else { ax = [Math.sin(0), Math.cos(0)]; axisFrom = 'the fall line'; }
+const mainChain = (rec) => (rec.chains || []).find((c) => c.role === 'main');
+const polyLen = (pts) => pts.slice(1).reduce((s, p, i) => s + hyp(p[0] - pts[i][0], p[1] - pts[i][1], p[2] - pts[i][2]), 0);
+const FLAT_TOP = { MR25: 1.234, LR1: 1.234 }; // 'Zone 02 - Rail 02': flat-topped, 1.23 m wide (the box law): the lock reaches over the whole top
+function gtail(rec) {
+  const K = RAIL_KINDS[rec.kind] || { shape: 'round', colour: 'orange' }, main = mainChain(rec);
+  const pts = main.polyline_map.map(([x, z, y]) => [x, z, y]); // px, pz, y (map frame)
+  const len = polyLen(pts);
+  return {
+    id: rec.id, name: `${rec.id} ${rec.scene_name}`, shape: K.shape, colour: K.colour, material: K.material, d: 2 * main.radius_m, r: main.radius_m,
+    path: 'linear', ref: 'abs', street: true, zone: 'glacier', alt: false, kind: rec.kind, approx: approxOf(rec), grade: rec.grade, src: rec.id, noProps: false,
+    pts, len: +len.toFixed(3), pathSpec: main.length_m, flatTop: FLAT_TOP[rec.id] || 0,
+    how: `rail chain: ${pts.length} vertices straight between them, radius ${main.radius_m} m (contact = axis + radius)${approxOf(rec) ? '; ' + rec.grade : ''}`,
+  };
+}
+/** The rail legs: one solid capsule per segment of every chain of role `leg`. */
+function railLegs(rec) {
+  const out = [];
+  (rec.chains || []).forEach((c, ci) => {
+    if (c.role !== 'leg') return;
+    for (let k = 0; k + 1 < c.polyline_map.length; k++) {
+      const a = c.polyline_map[k], b = c.polyline_map[k + 1];
+      out.push({ id: `${rec.id}-leg${ci}${c.polyline_map.length > 2 ? '-' + k : ''}`, rec: rec.id, a: [a[0], a[2], a[1]], b: [b[0], b[2], b[1]], r: c.radius_m }); // park axes: x, y up, z
     }
-    const len = path || 12, h3 = len / 2; // len is the collider PATH length (3D): the horizontal half is shorter on a slope
-    // heights: along the measured line when there are two points, else along the snow slope under the rail
-    let yS, yE, h = h3;
-    if (A && B && hyp(B[0] - A[0], B[1] - A[1]) > 0.5) {
-      const tanA = (B[2] - A[2]) / hyp(B[0] - A[0], B[1] - A[1]);
-      h = h3 / Math.sqrt(1 + tanA * tanA);
-      yS = mid[2] - tanA * h; yE = mid[2] + tanA * h;
+  });
+  return out;
+}
+/** The static solids of the rail bodies (mesh_parts of role `body`): a log is a capsule along its mesh's principal axis, the box and the hull their
+ *  extent in the map frame (approx: the engine's solids are capsules and axis-aligned boxes). */
+function railBodies(rec) {
+  const out = [];
+  (rec.mesh_parts || []).forEach((p, pi) => {
+    if (p.role !== 'body') return;
+    const tri = new Float32Array(MESHES[p.mesh].nt * 9); instanceTriangles(p.mesh, p.matrix, tri, 0);
+    const n = tri.length / 3;
+    let mx = 0, my = 0, mz = 0;
+    for (let i = 0; i < tri.length; i += 3) { mx += tri[i]; my += tri[i + 1]; mz += tri[i + 2]; }
+    mx /= n; my /= n; mz /= n;
+    const id = `${rec.id}-body${pi}`;
+    if (rec.kind === 'log') {
+      let ax = [1, 0.3, 0.2];
+      for (let it = 0; it < 40; it++) { // power iteration on the covariance
+        const o = [0, 0, 0];
+        for (let i = 0; i < tri.length; i += 3) { const dx = tri[i] - mx, dy = tri[i + 1] - my, dz = tri[i + 2] - mz, d = dx * ax[0] + dy * ax[1] + dz * ax[2]; o[0] += dx * d; o[1] += dy * d; o[2] += dz * d; }
+        const l = hyp(o[0], o[1], o[2]) || 1; ax = [o[0] / l, o[1] / l, o[2] / l];
+      }
+      let lo = Infinity, hi = -Infinity, rad = 0;
+      for (let i = 0; i < tri.length; i += 3) {
+        const dx = tri[i] - mx, dy = tri[i + 1] - my, dz = tri[i + 2] - mz, d = dx * ax[0] + dy * ax[1] + dz * ax[2];
+        lo = Math.min(lo, d); hi = Math.max(hi, d); rad = Math.max(rad, hyp(dx - ax[0] * d, dy - ax[1] * d, dz - ax[2] * d));
+      }
+      const e0 = lo + rad, e1 = hi - rad; // the capsule's end caps reach the mesh's extremes
+      out.push({ id, rec: rec.id, mesh: p.mesh, shape: 'capsule', a: [mx + ax[0] * e0, my + ax[1] * e0, mz + ax[2] * e0], b: [mx + ax[0] * e1, my + ax[1] * e1, mz + ax[2] * e1], r: rad, approx: true });
     } else {
-      const sl = (hfAt(mid[0] + ax[0] * h3, mid[1] + ax[1] * h3) - hfAt(mid[0] - ax[0] * h3, mid[1] - ax[1] * h3)) / (2 * h3);
-      h = h3 / Math.sqrt(1 + sl * sl);
-      const g0 = hfAt(mid[0] - ax[0] * h, mid[1] - ax[1] * h), g1 = hfAt(mid[0] + ax[0] * h, mid[1] + ax[1] * h), gm = hfAt(mid[0], mid[1]);
-      yS = mid[2] + (g0 - gm); yE = mid[2] + (g1 - gm);
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let i = 0; i < tri.length; i += 3) { x0 = Math.min(x0, tri[i]); x1 = Math.max(x1, tri[i]); y0 = Math.min(y0, tri[i + 1]); y1 = Math.max(y1, tri[i + 1]); z0 = Math.min(z0, tri[i + 2]); z1 = Math.max(z1, tri[i + 2]); }
+      out.push({ id, rec: rec.id, mesh: p.mesh, shape: 'box', x0, x1, z0, z1, y0, y1, approx: true });
     }
-    pts = [[mid[0] - ax[0] * h, mid[1] - ax[1] * h, yS], [mid[0] + ax[0] * h, mid[1] + ax[1] * h, yE]];
-    how = `placeholder template centred on the known point(s), ${len} m long (collider path), axis from ${axisFrom}`;
-  }
-  const length = pts.slice(1).reduce((s, p, i) => s + hyp(p[0] - pts[i][0], p[1] - pts[i][1], p[2] - pts[i][2]), 0);
-  return { ...base, pts: pts.map((p) => [+p[0].toFixed(4), +p[1].toFixed(4), +p[2].toFixed(4)]), len: +length.toFixed(3), how, pathSpec: path };
+  });
+  return out;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -208,10 +207,6 @@ export function build() {
   const row = (r, o) => M.push({ id: r.id, cls: r.cls, kind: r.kind || null, grade: r.grade, approx: approxOf(r), reason: r.reason || '', status: 'built', as: null, ref: null, notes: '', ...o });
 
   const KICKERS = [], PROFILES = [], RAILS = [], MARKERS = []; // PROFILES stays empty on the glacier: every shape is a mesh surface now
-  // D2 interim: the revision 2 builders read keys of the v2 spec; a record they cannot read is a manifest row 'not built' until
-  // its step (D5 kickers and jumps, D6 shapes, D7 rails) replaces the builder. Removed with them.
-  const attempt = (r, fn) => { try { return fn(); } catch (e) { row(r, { status: 'not built', notes: `D2 to D6 interim: ${e.message}` }); return null; } };
-
   const MESH_SURFACES = [], PATCH_SURFACES = [];
   for (const r of [...byCls.PK, ...byCls.AJ]) {
     if (!shown(r)) { row(r, { status: 'hidden', notes: 'approximate records hidden (GLACIER.SHOW_APPROX = false)' }); continue; }
@@ -259,22 +254,19 @@ export function build() {
   const COPING = byCls.EDGE.map((e) => ({ id: e.id, a: [...m2(e.start[0], e.start[2]), e.start[1] - Y0], b: [...m2(e.end[0], e.end[2]), e.end[1] - Y0] }));
   for (const e of byCls.EDGE) row(e, { as: 'coping line (lip marker)', ref: e.id, approx: false, notes: 'exact line, drawn as paint; the walls are the mesh surfaces of the pipes' });
 
-  // rails
-  const ctx = { dirRails: [] };
-  for (const r of byCls.RL) if (r.start_map && r.end_map && hyp(r.end_map[0] - r.start_map[0], r.end_map[1] - r.start_map[1]) > 0.5) {
-    const l = hyp(r.end_map[0] - r.start_map[0], r.end_map[1] - r.start_map[1]);
-    ctx.dirRails.push({ id: r.id, mid: [(r.start_map[0] + r.end_map[0]) / 2, (r.start_map[1] + r.end_map[1]) / 2], ax: [(r.end_map[0] - r.start_map[0]) / l, (r.end_map[1] - r.start_map[1]) / l] });
-  }
-  for (const cls of ['RL', 'RL_EXTRA', 'RL_SPLINE']) {
-    for (const r of byCls[cls] || []) {
-      if (!shown(r)) { row(r, { status: 'hidden' }); continue; }
-      if (r.upright) { // the part's axis is vertical: an upright piece, not a rideable rail
-        MARKERS.push({ id: r.id, name: r.scene_name, px: r.map[0], pz: r.map[1], py: r.map[2], rot: rotOf(r.heading_deg ?? 0) });
-        row(r, { status: 'marker', as: 'marker only: the part\'s axis is vertical (upright piece), not a rideable rail', approx: true, notes: 'NOT BUILT as a rail' }); continue;
-      }
-      const rail = attempt(r, () => gtail(r, ctx)); if (!rail) continue; RAILS.push(rail);
-      row(r, { as: `rail: ${rail.how}`, ref: rail.id, approx: approxOf(r) });
+  // rails (D7): one engine rail per record with a main chain (79 RL records, plus the bench edge UR1, a PROP record with one), leg capsules, body solids
+  const RAIL_LEGS = [], RAIL_BODIES = [];
+  const railRecs = [...byCls.RL, ...byCls.PROP.filter((r) => mainChain(r))];
+  for (const r of railRecs) {
+    if (!shown(r)) { row(r, { status: 'hidden' }); continue; }
+    if (!mainChain(r)) { // XR1, XR2: a mesh prop with no Rail component
+      const mp = r.map;
+      MARKERS.push({ id: r.id, name: r.scene_name, px: mp[0], pz: mp[1], py: mp[2], rot: rotOf(r.heading_deg ?? 0) });
+      row(r, { status: 'marker', as: 'marker only: no Rail component and no collider (a mesh prop)', approx: true, notes: 'NOT BUILT as a rail' }); continue;
     }
+    const rail = gtail(r); RAILS.push(rail);
+    const legs = railLegs(r), bodies = railBodies(r); RAIL_LEGS.push(...legs); RAIL_BODIES.push(...bodies);
+    row(r, { as: `rail: ${rail.how}`, ref: rail.id, approx: approxOf(r), notes: `${legs.length} leg capsule(s), ${bodies.length} body solid(s)` });
   }
 
   // gates, lift, fences, trees, props, start marker
@@ -293,13 +285,13 @@ export function build() {
   for (const f of byCls.FENCE) row(f, { as: 'snow fence', ref: f.id, approx: false, notes: 'every post position exact; post height and net are placeholders' });
   const TREE_LIST = byCls.TREE.map((t) => ({ id: t.id, px: t.map[0], pz: t.map[1], py: t.map[2], kind: 'fir', scale: PLACEHOLDER.TREE_SCALE, solid: true }));
   for (const t of byCls.TREE) row(t, { as: 'tree', ref: t.id, approx: true, notes: 'position exact; species and size are placeholders (9 m fir)' });
-  const PROPS = byCls.PROP.filter((p) => !isObstacle(p)).map((p) => ({ id: p.id, kind: p.kind, name: p.scene_name, px: p.map[0], pz: p.map[1], py: p.map[2], rot: p.rot_deg ?? 0 }));
-  for (const p of byCls.PROP.filter((q) => !isObstacle(q))) row(p, { as: `prop panel (${p.kind})`, ref: p.id, approx: true, notes: 'position only; plain placeholder, no artwork' });
+  const PROPS = byCls.PROP.filter((p) => !isObstacle(p) && !mainChain(p)).map((p) => ({ id: p.id, kind: p.kind, name: p.scene_name, px: p.map[0], pz: p.map[1], py: p.map[2], rot: p.rot_deg ?? 0 }));
+  for (const p of byCls.PROP.filter((q) => !isObstacle(q) && !mainChain(q))) row(p, { as: `prop panel (${p.kind})`, ref: p.id, approx: true, notes: 'position only; plain placeholder, no artwork' });
   for (const m of byCls.MARK) row(m, { as: 'start marker (second start)', ref: m.id, approx: false });
   const START_MARK = byCls.MARK[0] ? { px: byCls.MARK[0].map[0], pz: byCls.MARK[0].map[1], py: byCls.MARK[0].map[2] } : null;
   const STAMP_LINES = STAMPS.map((s) => ({ name: s.name, kind: s.kind, nodes: s.nodes.map(([x, y, z]) => [...m2(x, z), y - Y0]), conn: s.connections }));
 
-  return { KICKERS, MESH_SURFACES, PATCH_SURFACES, SBX_START, OBSTACLES, COPING, PROFILES, RAILS, POLES, GATES, LIFT, FENCES, TREE_LIST, PROPS, MARKERS, STAMP_LINES, START_MARK, MANIFEST: M };
+  return { KICKERS, MESH_SURFACES, PATCH_SURFACES, SBX_START, RAIL_LEGS, RAIL_BODIES, OBSTACLES, COPING, PROFILES, RAILS, POLES, GATES, LIFT, FENCES, TREE_LIST, PROPS, MARKERS, STAMP_LINES, START_MARK, MANIFEST: M };
 }
 
 export { rotOf, m2 };

@@ -40,15 +40,15 @@ const KNOWN_EDGE = new Map([
   ['EDGE2|end', 'the coping line is a hand-placed scene edge; its end is 0.092 m from the built surface of UP1'],
 ]);
 
-test('D6: 184 mesh surfaces (134 + 50), 7 obstacle boxes, 5 coping lines, no profile shapes left', () => {
-  assert.equal(G.MESH_SURFACES.length, 184);
+test('D6 + D8: 187 mesh surfaces (134 + 50 + the 3 snow meshes under timber), 7 obstacle boxes, 5 coping lines, no profile shapes left', () => {
+  assert.equal(G.MESH_SURFACES.length, 187);
   assert.equal(G.PROFILES.length, 0);
   assert.equal(G.OBSTACLES.length, 7);
   assert.deepEqual(G.OBSTACLES.map((o) => o.id).sort(), ['LR15', 'MR10', 'O016', 'O034', 'O037', 'O038', 'O057']);
   assert.ok(G.OBSTACLES.every((o) => o.approx && o.x1 > o.x0 && o.z1 > o.z0 && o.y1 > o.y0));
   assert.equal(G.COPING.length, 5);
   const by = (cls) => G.MESH_SURFACES.filter((m) => SPEC.features.find((f) => f.id === m.id).cls === cls).length;
-  assert.deepEqual(['PIPE', 'HIP', 'COMBO', 'WALL', 'PAD', 'EXTRA', 'SNOW'].map(by), [3, 7, 1, 1, 12, 6, 20]);
+  assert.deepEqual(['PIPE', 'HIP', 'COMBO', 'WALL', 'PAD', 'EXTRA', 'SNOW'].map(by), [3, 7, 1, 1, 15, 6, 20]);
   const man = Object.fromEntries(G.MANIFEST.map((m) => [m.id, m]));
   for (const id of ['X1', 'X4', 'X5', 'X6']) assert.match(man[id].as, /built with host/);
   for (const id of ['X2', 'X3']) assert.match(man[id].as, /paint/);

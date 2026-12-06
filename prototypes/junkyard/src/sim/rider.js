@@ -27,7 +27,7 @@ import { airContacts, newContacts } from './collide.js';
 import { createObjectSense, ringFrom } from './objects.js';
 import { createTouches } from './touches.js';
 import { wallsNear, wallAt, wallDist, wallSpan } from '../park/colliders.js';
-import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, TOWS_Q, towAt } from './railQuery.js';
+import { RAILS_Q, RAIL_Q_BY_ID, railAt, nearestOnRail, railsNear, inSpan, TOWS_Q, towAt } from './railQuery.js';
 import { hyp } from './hyp.js';
 
 // collisions stage C9 (FABLE-OBJECT-COLLISION-PLAN.md 1.2): the rideable boxes' sides as walls under the law, for the
@@ -1409,8 +1409,8 @@ export function createRider({ spawn = SPAWN } = {}) {
     g.s += g.dir * ds;
     g.t += dt;
     const b = railAt(q, g.s, _rb);
-    // a rail (a placeholder path on a measured end) that sinks under the snow ends there: the rider leaves it at the last point above
-    if (PARAMS?.buriedRailEnds && b.y < groundAt(b.x, b.z) - PARAMS.buriedRailEnds) { g.s -= g.dir * ds; r.y = Math.max(r.y, groundAt(r.x, r.z)); leaveRail('end'); return; }
+    // a rail chain (E3) whose stretch ahead is under the ground ends the grind at the last point above it: the rider leaves it there
+    if (q.spans && !inSpan(q, g.s)) { g.s -= g.dir * ds; r.y = Math.max(r.y, groundAt(r.x, r.z)); leaveRail('end'); return; }
     r.vy = (b.y - r.y) / dt;
     r.x = b.x; r.y = b.y; r.z = b.z;
     r.heading = Math.atan2(b.tx * g.dir, b.tz * g.dir);
@@ -1480,6 +1480,7 @@ export function createRider({ spawn = SPAWN } = {}) {
       const ahead = ox * dx + oz * dz, signed = ox * dz - oz * dx, side = Math.abs(signed);
       // (rails starting up to 2 m beyond the range count for the lane test only)
       if (ahead < 0.3 || ahead > range + 2 || side > GRIND.HOP_ON_SIDE + 0.5) continue;
+      if (q.spans && !inSpan(q, Math.min(GRIND.HOP_ON_TARGET_S, q.length / 3))) continue; // E3: the hop-on target must be above the ground
       const th = hyp(a.tx, a.tz) || 1;
       if (Math.abs(wrap(Math.atan2(a.tx / th, a.tz / th) - r.heading)) > GRIND.HOP_ON_ANGLE) continue;
       cands.push({ q, signed, side, hop: ahead <= range && side <= GRIND.HOP_ON_SIDE });

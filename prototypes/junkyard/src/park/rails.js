@@ -31,7 +31,44 @@ function catmull(p0, p1, p2, p3, t, out) {
   return out;
 }
 
+/** E3 (glacier-faithful PLAN 7.11): a rail chain. `rail.path === 'linear'`: straight between the control points, every control vertex kept as a sample
+ *  (kinks exact), the samples at most `step` apart; the grind line is the capsule axis, the contact height is axis + rail.r. Arc length is the true
+ *  length, so the samples are not equally spaced (railPointAt searches `cum` for such a path).
+ *  `spans`: the arc-length ranges where the rail's top is not under the built ground (axis + r >= groundAt - SPAN_CLEAR), found by sampling every
+ *  SPAN_STEP m; null where the whole rail is above it. The lock in railQuery honours them. */
+export const SPAN_CLEAR = 0.05, SPAN_STEP = 0.05;
+function buildLinearPath(rail, step) {
+  const ctrl = rail.pts.map(([px, pz, h]) => [px, railPointY(rail, px, pz, h), pz]);
+  const sx = [], sy = [], sz = [];
+  for (let i = 0; i + 1 < ctrl.length; i++) {
+    const a = ctrl[i], b = ctrl[i + 1], m = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / step));
+    for (let k = 0; k < m; k++) { const t = k / m; sx.push(a[0] + (b[0] - a[0]) * t); sy.push(a[1] + (b[1] - a[1]) * t); sz.push(a[2] + (b[2] - a[2]) * t); }
+  }
+  const e = ctrl[ctrl.length - 1]; sx.push(e[0]); sy.push(e[1]); sz.push(e[2]);
+  const n = sx.length, pts = new Float64Array(n * 3), cum = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    pts[i * 3] = sx[i]; pts[i * 3 + 1] = sy[i]; pts[i * 3 + 2] = sz[i];
+    if (i) cum[i] = cum[i - 1] + Math.hypot(sx[i] - sx[i - 1], sy[i] - sy[i - 1], sz[i] - sz[i - 1]);
+  }
+  const path = { id: rail.id, rail, pts, cum, length: cum[n - 1], ctrl, linear: true, spans: null };
+  const r = rail.r || 0;
+  const clear = (s) => { const q = railPointAt(path, s, _sp); return q[1] + r >= groundAt(q[0], q[2]) - SPAN_CLEAR; };
+  const L = path.length, spans = [];
+  let open = -1, allClear = true;
+  for (let s = 0; ; s += SPAN_STEP) {
+    const ss = Math.min(s, L), ok = clear(ss);
+    if (ok && open < 0) open = ss;
+    if (!ok) { allClear = false; if (open >= 0) { spans.push([open, ss - SPAN_STEP > open ? ss - SPAN_STEP : open]); open = -1; } }
+    if (ss >= L) break;
+  }
+  if (open >= 0) spans.push([open, L]);
+  path.spans = allClear ? null : spans;
+  return path;
+}
+const _sp = [0, 0, 0];
+
 export function buildRailPath(rail, step = GRIND.SAMPLE) {
+  if (rail.path === 'linear') return buildLinearPath(rail, step);
   const ctrl = rail.pts.map(([px, pz, h]) => [px, railPointY(rail, px, pz, h), pz]);
   const n = ctrl.length;
   const ext = (i) => {
@@ -74,6 +111,13 @@ export const RAIL_BY_ID = Object.fromEntries(RAIL_PATHS.map((p) => [p.id, p]));
 export function railPointAt(path, s, out = [0, 0, 0]) {
   const c = Math.max(0, Math.min(path.length, s));
   const n = path.cum.length;
+  if (path.linear) { // unequal sample spacing: binary search of the arc length
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (path.cum[mid] <= c) lo = mid; else hi = mid; }
+    const d = path.cum[hi] - path.cum[lo], t = d > 0 ? (c - path.cum[lo]) / d : 0;
+    for (let k = 0; k < 3; k++) out[k] = path.pts[lo * 3 + k] + (path.pts[hi * 3 + k] - path.pts[lo * 3 + k]) * t;
+    return out;
+  }
   const f = (c / path.length) * (n - 1);
   const i = Math.min(n - 2, Math.floor(f)), t = f - i;
   for (let k = 0; k < 3; k++) out[k] = path.pts[i * 3 + k] + (path.pts[(i + 1) * 3 + k] - path.pts[i * 3 + k]) * t;
