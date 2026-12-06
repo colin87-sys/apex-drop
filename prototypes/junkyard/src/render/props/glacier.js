@@ -9,7 +9,7 @@
 // plan's placeholders (7.9) and are named as such below. No third-party artwork, no logos.
 import * as THREE from 'three';
 import { PropBuilder, lin } from './builder.js';
-import { KICKERS, COPING, POLES, FENCES, LIFT, PROPS, MARKERS, STAMP_LINES, SCENERY_MESHES } from '../../park/layout.js';
+import { KICKERS, COPING, POLES, FENCES, LIFT, PROPS, MARKERS, STAMP_LINES, SCENERY_MESHES, PARAMS } from '../../park/layout.js';
 import { snowAt, poleSpan } from '../../park/terrain.js';
 
 const W = (x, y, z) => new THREE.Vector3(x, y, -z); // park axes -> world
@@ -92,6 +92,36 @@ function fence(pb, f) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.computeVertexNormals();
   pb.add(g, m(COL.net, { sway: 0.4 }));
+}
+
+/** The play layer's boundary fence (layout/glacier/play.js, regionFences): the same orange net and posts as the snow fences (fence()), 1.5 m high, on the edge of the playable
+ *  region, cut into 160 m runs so each is culled with its own tile; a NO RUN board every 150 m, on two posts, facing the playable side: red, a white bar across it. Nothing solid. */
+function playFence(pick, f) {
+  const H = f.H || 1.5, runs = new Map();
+  f.posts.forEach(([x, z], i) => {
+    const key = Math.floor(z / 160);
+    if (!runs.has(key)) runs.set(key, []);
+    runs.get(key).push([x, z, snowAt(x, z)]);
+    // the first post of the next run is also the last of this one: no gap in the net
+    const nk = i + 1 < f.posts.length ? Math.floor(f.posts[i + 1][1] / 160) : key;
+    if (nk !== key) { if (!runs.has(nk)) runs.set(nk, []); runs.get(nk).push([x, z, snowAt(x, z)]); }
+  });
+  for (const [key, posts] of runs) if (posts.length > 1) fence(pick(key * 160), { posts, H });
+  for (const [x, z, yaw] of f.signs || []) {
+    const pb = pick(z), y = snowAt(x, z), ux = Math.cos(yaw), uz = -Math.sin(yaw), hw = 0.9;
+    pb.rod(W(x - ux * hw, y, z - uz * hw), W(x - ux * hw, y + 2.4, z - uz * hw), 0.05, m('#4a3a2e', { chip: 0.3 }), 5);
+    pb.rod(W(x + ux * hw, y, z + uz * hw), W(x + ux * hw, y + 2.4, z + uz * hw), 0.05, m('#4a3a2e', { chip: 0.3 }), 5);
+    const nx = -uz * 0.04, nz = ux * 0.04; // the board's thickness, across its face
+    for (const [a, b, hex] of [[1.2, 2.3, COL.red], [1.65, 1.85, COL.white]]) { // a red board with a white bar across it (NO RUN)
+      const g = new THREE.BufferGeometry(), c = [[x - ux * hw, y + a, z - uz * hw], [x + ux * hw, y + a, z + uz * hw], [x + ux * hw, y + b, z + uz * hw], [x - ux * hw, y + b, z - uz * hw]];
+      const pos = [];
+      for (const q of [0, 1, 2, 0, 2, 3]) pos.push(c[q][0] + (hex === COL.white ? nx : 0), c[q][1], -(c[q][2] + (hex === COL.white ? nz : 0)));
+      for (const q of [0, 2, 1, 0, 3, 2]) pos.push(c[q][0] + (hex === COL.white ? nx : 0), c[q][1], -(c[q][2] + (hex === COL.white ? nz : 0)));
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.computeVertexNormals();
+      pb.add(g, m(hex, { chip: 0.1 }));
+    }
+  }
 }
 
 /** The lift (V21, D10): the two stations at the data positions (placeholder boxes: the shape is batched), the eight supports as towers of the impostor box
@@ -179,6 +209,7 @@ export function buildGlacierProps() {
   for (const e of COPING) copingPaint(pick(e.a[1]), e);
   for (const p of POLES) gatePole(pick(p.pz), p);
   for (const f of FENCES) fence(pick(f.posts[0][1]), f);
+  for (const f of PARAMS?.play?.fences || []) playFence(pick, f); // the play layer's boundary (null on map 1 and with JJ_GLACIER_PLAY=0)
   if (LIFT) lift(pick(0), LIFT); // (the lift is one builder: its cable runs the whole mountain, so it is drawn while any of it is in range)
   for (const p of PROPS) plainProp(pick(p.pz), p);
   for (const k of MARKERS) markerPost(pick(k.pz), k);
