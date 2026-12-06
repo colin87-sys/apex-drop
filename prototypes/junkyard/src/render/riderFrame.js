@@ -19,10 +19,11 @@
 // The view's transform chain (riderView.js): holder (position, heading, squash scale) -> lean (roll by -out.roll
 // about the travel axis, at the feet) -> pivot (PIVOT_Y above the feet: out.q) -> body (back down) -> the skeleton.
 // The roll sits outside the trick pivot, so a switch rider (the pivot turned 180 deg) leans into the turn too.
-import { FEEL, TRICK, SET, RIDE, CARVE, HITFX, TRICKLAYER, FLOWLAYER } from '../config.js';
+import { FEEL, TRICK, SET, RIDE, CARVE, HITFX, TRICKLAYER, FLOWLAYER, POSEANIM } from '../config.js';
 import { createFlowMotion } from './flowMotion.js';
 import { createCarveLean } from './carveLean.js';
-import { createRiderAnim, riderState } from './riderAnim.js';
+import { riderState } from './riderAnim.js';
+import { createPoseAnim } from './poseAnim/index.js';
 import { createTrickPose } from './trickPose.js';
 import { qaxis, qmul, qrot, riderWorld } from '../vendor/apex/ik.js';
 import { normalAt } from '../park/terrain.js';
@@ -111,7 +112,7 @@ export function bonePointWorld(pose, f, bone, local, outP, outQ = _r) {
   return outP;
 }
 
-export function createRiderFrame({ anim = createRiderAnim(), trickPose = createTrickPose(), flow = createFlowMotion(), carve = createCarveLean() } = {}) {
+export function createRiderFrame({ anim = createPoseAnim(), trickPose = createTrickPose(), flow = createFlowMotion(), carve = createCarveLean() } = {}) {
   const vAir = [0, 0, 0]; // the rider's velocity in its last airborne frame
   let lastShare = 1, squashT = 9, squashK = 1, twistT = 1, twistAmp = 0, twistDur = 0.3, slashT = 9;
   // collisions stage C7 (plan 3): a hit's squash (weight and time by severity) and roll kick away from the object
@@ -130,7 +131,8 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       }
       anim.event(e);
       if (e.type === 'respawn') carve.reset();
-      if (e.type === 'land') {
+      // the pose animator (POSEANIM) squashes the figure itself on a landing (anim.figureSquash)
+      if (e.type === 'land' && !(POSEANIM.ON && anim.figureSquash !== undefined)) {
         squashT = 0; squashK = Math.min(1, 0.35 + Math.max(0, e.drop || 0) / FEEL.SQUASH_DROP_FULL); squashDur = FEEL.SQUASH_TIME;
         // trick layer T3: the squash by grade, a STOMP the whole of it and a CLEAN landing half
         if (TRICKLAYER.ON && FLOWLAYER.ON && TRICKLAYER.STAGE >= 3) { const g = e.cased ? 'HARD' : e.stomp === 'STOMPED' ? 'STOMPED' : e.stomp === 'GOOD' ? 'GOOD' : e.grade; lastShare = (TRICKLAYER.LAND[g] || TRICKLAYER.LAND.CLEAN).squash; squashK *= lastShare; }
@@ -196,6 +198,7 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
         mode: rider.mode, switch: rider.switch, snap: rider.tricks.state.snap, lip: state.lip,
       });
       state.tp = tp;
+      state.rdt = dt; // the real frame time (the pose animator's balance drift runs on it through hang time)
       anim.update(adt, state);
       // fun pass 1g: landing squash, down fast and back over FEEL.SQUASH_TIME
       squashT += adt;
@@ -204,7 +207,9 @@ export function createRiderFrame({ anim = createRiderAnim(), trickPose = createT
       out.squash = sqk < 1 ? FEEL.SQUASH * squashK * (sqk < 0.25 ? sqk / 0.25 : 1 - (sqk - 0.25) / 0.75) : 0;
       // visibility pass: arcade squash and stretch on the figure from the flow layer's own stretch (a crouch squashes it, a pop and the
       // reach stretch it), FLOWLAYER.FIGURE_SQ of the stretch's distance from 1; ?look=big raises it
-      if (FLOWLAYER.ON && FLOWLAYER.FIGURE_SQ > 0) { const fi = anim.flow; out.squash += FLOWLAYER.FIGURE_SQ * (1 - fi.stretch) * fi.apply; }
+      const poseOn = POSEANIM.ON && anim.figureSquash !== undefined;
+      if (poseOn) out.squash += anim.figureSquash;
+      if (!poseOn && FLOWLAYER.ON && FLOWLAYER.FIGURE_SQ > 0) { const fi = anim.flow; out.squash += FLOWLAYER.FIGURE_SQ * (1 - fi.stretch) * fi.apply; }
       out.squash *= Math.min(1, Math.max(0, (10 - tp.residual) / 5));
       for (let i = 0; i < 4; i++) out.q[i] = tp.q[i];
       out.trick = tr;

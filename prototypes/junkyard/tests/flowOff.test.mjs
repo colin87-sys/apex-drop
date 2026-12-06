@@ -6,6 +6,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import * as CONFIG from '../src/config.js';
 import { fullReport, groundReport, baselineOf } from './jank.mjs';
+import { POSEANIM as _POSEANIM } from '../src/config.js';
+// rider animation overhaul: these rows measure the old clip animator and its layers (still shown by ANIM: OLD and wherever
+// the pose animator falls back); the pose animator has its own gates in tests/poseAnim.test.mjs
+_POSEANIM.ON = false;
 
 if (CONFIG.FLOWLAYER) CONFIG.FLOWLAYER.ON = false; // (from stage F1: the flag)
 const base = JSON.parse(fs.readFileSync(new URL('./fixtures/jank-baseline.json', import.meta.url), 'utf8'));

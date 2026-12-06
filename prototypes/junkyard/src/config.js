@@ -1503,3 +1503,10 @@ export function applyLook(name) {
   CAMERA.PORTRAIT.RIDE = { dist: 2.5, height: 1.9 }; CAMERA.PORTRAIT.AIR = { dist: 3.0, height: 2.1 }; CAMERA.PORTRAIT.HFOV_MIN = 50;
   return true;
 }
+
+// Rider animation overhaul (/mnt/project-files/junkyard-proto/v3-pose-anim/PLAN.md): the pose animator
+// (src/render/poseAnim/) shows the rider's body. ON false (?anim=old, or ANIM: OLD on the pause panel) shows the old clip
+// animator and its layers exactly as before; the switch is live mid-run
+export const POSEANIM = {
+  ON: true,
+};

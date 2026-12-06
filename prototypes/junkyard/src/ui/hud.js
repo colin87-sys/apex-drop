@@ -336,7 +336,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = fal
     <div class="prompt">TAP TO RIDE<small>drag to steer &middot; tap to pop &middot; flick in the air</small><small class="buildid">build ${BUILD_ID}</small></div>
     <div class="paused"><div class="panel"><h2>PAUSED</h2><small class="buildid">build ${BUILD_ID}</small>
       <div class="buttons"><button class="resume">RESUME</button><button class="restart">RESTART</button><button class="howto">HOW TO TRICK</button><button class="feel">CAMERA: CALM</button></div>
-      <div class="settings"><button data-k="sound">SOUND: ON</button><button data-k="cues">CUES: ON</button><button data-k="buzz">BUZZ: ON</button></div>
+      <div class="settings"><button data-k="sound">SOUND: ON</button><button data-k="cues">CUES: ON</button><button data-k="buzz">BUZZ: ON</button><button data-k="anim">ANIM: NEW</button></div>
       <div class="mulbreak"></div><h3>SPOTS <small></small></h3><ul></ul><div class="perf"></div><button class="copyperf">COPY PERF</button><textarea class="perfcopy" readonly></textarea></div></div>
     <div class="touch"></div><div class="touch"></div>`;
   document.body.appendChild(root);
@@ -747,7 +747,7 @@ export function createHud({ onPause, onRestart, onGuide, onSetting, sticky = fal
     setSettings(st, { buzz = true } = {}) {
       for (const b of setBtns) {
         const k = b.dataset.k, on = st[k] !== false;
-        b.textContent = `${k.toUpperCase()}: ${on ? 'ON' : 'OFF'}`; b.classList.toggle('off', !on);
+        b.textContent = k === 'anim' ? `ANIM: ${on ? 'NEW' : 'OLD'}` : `${k.toUpperCase()}: ${on ? 'ON' : 'OFF'}`; b.classList.toggle('off', !on);
         if (k === 'buzz') b.style.display = buzz ? '' : 'none';
       }
     },

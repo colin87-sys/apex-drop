@@ -5,6 +5,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { flowVerdicts, FLOW_METRICS } from './jank.mjs';
+import { POSEANIM as _POSEANIM } from '../src/config.js';
+// rider animation overhaul: these rows measure the old clip animator and its layers (still shown by ANIM: OLD and wherever
+// the pose animator falls back); the pose animator has its own gates in tests/poseAnim.test.mjs
+_POSEANIM.ON = false;
 
 export const FLOW_DONE = 5;
 const v = flowVerdicts();
