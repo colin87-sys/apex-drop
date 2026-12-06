@@ -34,7 +34,9 @@ export function solvePose(c, pose, grab = null) {
   // 0.55 of their length, which the ground's rule kept the board from (the spin stood tall)
   // (P12: 0.45 now that the legs are kept whole in three dimensions below, so the spin and flip tucks fold as deep as theirs)
   // (P11) not on the snow: a press's or a slash's board is raised to keep its end or edge on the snow, not pulled up
-  const floor = c.bY > 0.05 && !c.ground ? LEG_FLOOR_AIR : LEG_FLOOR;
+  // (P14) the ground too: the legs are kept whole by the three-dimensional guard below, so a crouch with the hips back
+  // over the heels sits as deep as Shredders' (preparestraight: hipY 0.53, the legs still 0.35 m or more)
+  const floor = LEG_FLOOR_AIR;
   key.boardP[1] = Math.min(c.bY, key.hip[1] - floor);
   if (key.hip[1] - key.boardP[1] < floor) key.hip[1] = key.boardP[1] + floor;
   // (P11) a board on its edge (a slash) tips the ankles toward the hips' side: the floor as a distance from them
@@ -48,7 +50,7 @@ export function solvePose(c, pose, grab = null) {
   // (P12) the legs whole in three dimensions too (J8): a board turned and shifted under the hips (a copied grab, or the
   // blend between two of them) can bring a binding nearer a hip joint than the vertical floor sees; the board then
   // moves straight away from that hip by the shortfall, and the pose is solved again
-  if (c.bY > 0.05 && !c.ground) {
+  for (let pass = 0; pass < 2; pass++) {
     riderWorld(pose, 'hips', _lh, _lq);
     let need = 0; const dir = [0, 0, 0];
     for (const s of ['L', 'R']) {
@@ -56,10 +58,11 @@ export function solvePose(c, pose, grab = null) {
       const dx = _la[0] - _lh[0] - _lo[0], dy = _la[1] - _lh[1] - _lo[1], dz = _la[2] - _lh[2] - _lo[2], n = Math.hypot(dx, dy, dz) || 1;
       if (LEG_MIN_3D - n > need) { need = LEG_MIN_3D - n; dir[0] = dx / n; dir[1] = dy / n; dir[2] = dz / n; }
     }
-    if (need > 0) {
-      key.boardP[0] += dir[0] * need; key.boardP[1] += dir[1] * need; key.boardP[2] += dir[2] * need;
-      poseFromKey(key, pose);
-    }
+    if (need <= 0) break;
+    // in the air the board moves away from the hip; on the snow (the board stays on it) the hips rise
+    if (c.bY > 0.05 && !c.ground) { key.boardP[0] += dir[0] * need; key.boardP[1] += dir[1] * need; key.boardP[2] += dir[2] * need; }
+    else key.hip[1] += need / Math.max(0.3, -dir[1]);
+    poseFromKey(key, pose);
   }
   // the arms on their arcs, from the shoulders where the spine put them
   for (const side of ['L', 'R']) {
